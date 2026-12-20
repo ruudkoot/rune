@@ -44,10 +44,12 @@ struct
         end
       val (_, lines) = List.foldl line (1, []) (String.fields (fn c => c = #"\n") text)
       val lines = rev lines
-      val byFixed = List.foldl (fn (l : line, m) =>
-                                  let val key = String.substring (#glob l, 0, #fixed l)
-                                  in StringMap.insert (m, key, getOpt (StringMap.find (m, key), []) @ [l]) end)
-                               StringMap.empty lines
+      val byFixed =
+        StringMap.map List.rev
+          (List.foldl (fn (l : line, m) =>
+                         let val key = String.substring (#glob l, 0, #fixed l)
+                         in StringMap.insert (m, key, l :: getOpt (StringMap.find (m, key), [])) end)
+                      StringMap.empty lines)
     in
       {lines = lines, byFixed = byFixed, lengths = ListSort.sortUnique Int.compare (List.map #fixed lines)}
     end

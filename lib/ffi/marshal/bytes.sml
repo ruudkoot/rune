@@ -1,5 +1,5 @@
 (* Implements: FOREIGN_BYTES *)
-structure ForeignBytes : FOREIGN_BYTES =
+structure ForeignBytes :> FOREIGN_BYTES =
 struct
   exception Error of string
   fun power n = IntInf.<< (1, Word.fromInt n)

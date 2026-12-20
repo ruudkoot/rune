@@ -30,12 +30,12 @@ struct
   structure C=CompilerApi
   structure A=C.Analysis
   structure U=LspUri
-  fun read file=let val input=BinIO.openIn file
-    in Byte.bytesToString (BinIO.inputAll input) before BinIO.closeIn input end
-  fun lines file=List.filter (fn line => line<>"") (String.fields (fn c => c= #"\n") (read file))
-  fun num n=Int.toString n
-  fun say text=(print text;TextIO.flushOut TextIO.stdOut)
-  fun seconds timer=Time.toReal (Timer.checkRealTimer timer)
+  structure LC=LspCommon
+  val read=LC.readFile
+  val lines=LC.lines o read
+  val num=Int.toString
+  val say=LC.say
+  val seconds=LC.elapsedSeconds
   fun main arguments =
     let val lib=ref "" val root=ref "" val out=ref "" val before'=ref false val compareOwned=ref false val everyTarget=ref false
         val differences=ref 0

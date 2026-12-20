@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 2 |
-| Documentation | 9 of 9 entries documented |
+| Documentation | 13 of 13 entries documented |
 | Tests | not listed |
 | Source | [lib/digest/blake2\_sig.sml](../../../../lib/digest/blake2_sig.sml) |
 
@@ -23,24 +23,36 @@ structure Blake2s :> BLAKE2
 | [`Blake2b`](../str/Blake2b.md) | Blake2b and Blake2s: RFC 7693 BLAKE2b and BLAKE2s cryptographic hashes and keyed MACs (docs/plans/lib/pki.md, M1). All 64-bit constants parsed via fromHex64 for 32-bit SML/NJ portability. | [lib/digest/blake2.sml](../../../../lib/digest/blake2.sml) |
 | [`Blake2s`](../str/Blake2s.md) | Blake2s: RFC 7693 BLAKE2s cryptographic hash and keyed MAC on Word32. | [lib/digest/blake2.sml](../../../../lib/digest/blake2.sml) |
 
-RFC 7693 BLAKE2 cryptographic hash and keyed MAC ([`Blake2b`](../str/Blake2b.md) and [`Blake2s`](../str/Blake2s.md)).
+Harmonized RFC 7693 BLAKE2 interface aligned with [`DIGEST`](../sig/DIGEST.md).
 
 ## Interface
 
 <pre>
 signature BLAKE2 =
 sig
+  val <a href="#val-name">name</a> : string
   val <a href="#val-maxoutlen">maxOutLen</a> : int
   val <a href="#val-maxkeylen">maxKeyLen</a> : int
   val <a href="#val-blocksize">blockSize</a> : int
   type <a href="#type-context">context</a>
   val <a href="#val-init">init</a> : {<a href="#fld-init.outlen">outLen</a> : int, <a href="#fld-init.key">key</a> : Word8Vector.vector} -&gt; context
-  val <a href="#val-updatebytes">updateBytes</a> : context * Word8Vector.vector -&gt; context
+  val <a href="#val-update">update</a> : context * Word8Vector.vector -&gt; context
   val <a href="#val-updateslice">updateSlice</a> : context * Word8VectorSlice.slice -&gt; context
-  val <a href="#val-finishbytes">finishBytes</a> : context -&gt; Word8Vector.vector
-  val <a href="#val-hash">hash</a> : {<a href="#fld-hash.outlen">outLen</a> : int, <a href="#fld-hash.key">key</a> : Word8Vector.vector, <a href="#fld-hash.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
+  val <a href="#val-updatestring">updateString</a> : context * string -&gt; context
+  val <a href="#val-finish">finish</a> : context -&gt; Word8Vector.vector
+  val <a href="#val-finishhex">finishHex</a> : context -&gt; string
+  val <a href="#val-digest">digest</a> : {<a href="#fld-digest.outlen">outLen</a> : int, <a href="#fld-digest.key">key</a> : Word8Vector.vector, <a href="#fld-digest.data">data</a> : Word8Vector.vector} -&gt; Word8Vector.vector
+  val <a href="#val-digesthex">digestHex</a> : {<a href="#fld-digesthex.outlen">outLen</a> : int, <a href="#fld-digesthex.key">key</a> : Word8Vector.vector, <a href="#fld-digesthex.data">data</a> : Word8Vector.vector} -&gt; string
 end
 </pre>
+
+### <a name="val-name"></a>`name`
+
+```sml
+val name : string
+```
+
+Standard algorithm name (`"BLAKE2b"` or `"BLAKE2s"`).
 
 ### <a name="val-maxoutlen"></a>`maxOutLen`
 
@@ -48,7 +60,7 @@ end
 val maxOutLen : int
 ```
 
-Maximum output digest size in bytes (`64` for BLAKE2b, `32` for BLAKE2s).
+Maximum digest size in bytes (`64` for BLAKE2b, `32` for BLAKE2s).
 
 ### <a name="val-maxkeylen"></a>`maxKeyLen`
 
@@ -72,7 +84,7 @@ Compression block size in bytes (`128` for BLAKE2b, `64` for BLAKE2s).
 type context
 ```
 
-Immutable running BLAKE2 hash context.
+Immutable running BLAKE2 context.
 
 ### <a name="val-init"></a>`init`
 
@@ -80,7 +92,7 @@ Immutable running BLAKE2 hash context.
 val init : {outLen : int, key : Word8Vector.vector} -> context
 ```
 
-`init {outLen, key}` initializes a BLAKE2 context producing `outLen` bytes (`1..maxOutLen`) with optional `key` (`0..maxKeyLen`).
+`init {outLen, key}` initializes a BLAKE2 context producing `outLen` bytes with optional `key`.
 
 **Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `outLen` or `key` length is out of range.
 
@@ -89,13 +101,13 @@ val init : {outLen : int, key : Word8Vector.vector} -> context
 | <a name="fld-init.outlen"></a>`outLen` | `int` |  |
 | <a name="fld-init.key"></a>`key` | `Word8Vector.vector` |  |
 
-### <a name="val-updatebytes"></a>`updateBytes`
+### <a name="val-update"></a>`update`
 
 ```sml
-val updateBytes : context * Word8Vector.vector -> context
+val update : context * Word8Vector.vector -> context
 ```
 
-`updateBytes (c, v)` feeds [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector) `v` into `c`.
+`update (c, v)` absorbs byte vector `v` into `c`.
 
 ### <a name="val-updateslice"></a>`updateSlice`
 
@@ -103,31 +115,61 @@ val updateBytes : context * Word8Vector.vector -> context
 val updateSlice : context * Word8VectorSlice.slice -> context
 ```
 
-`updateSlice (c, sl)` feeds [`Word8VectorSlice.slice`](../../basis/sig/MONO_VECTOR_SLICE.md#val-slice) `sl` into `c`.
+`updateSlice (c, sl)` absorbs slice `sl` into `c`.
 
-### <a name="val-finishbytes"></a>`finishBytes`
-
-```sml
-val finishBytes : context -> Word8Vector.vector
-```
-
-`finishBytes c` finalizes `c` and returns the digest vector of length `outLen`.
-
-### <a name="val-hash"></a>`hash`
+### <a name="val-updatestring"></a>`updateString`
 
 ```sml
-val hash : {outLen : int, key : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
+val updateString : context * string -> context
 ```
 
-`hash {outLen, key, data}` computes the BLAKE2 digest or keyed MAC of `data` in one shot.
+`updateString (c, s)` absorbs raw string bytes `s` into `c`.
 
-**Example** `Word8Vector.length (Blake2b.hash {outLen = 32, key = Word8Vector.fromList [], data = Word8Vector.fromList []}) = 32`
+### <a name="val-finish"></a>`finish`
+
+```sml
+val finish : context -> Word8Vector.vector
+```
+
+`finish c` finalizes `c` and returns the `outLen`\-byte digest vector.
+
+### <a name="val-finishhex"></a>`finishHex`
+
+```sml
+val finishHex : context -> string
+```
+
+`finishHex c` finalizes `c` and returns the digest as lowercase hex.
+
+### <a name="val-digest"></a>`digest`
+
+```sml
+val digest : {outLen : int, key : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector
+```
+
+`digest {outLen, key, data}` computes the BLAKE2 digest or keyed MAC in one shot.
+
+**Example** `Word8Vector.length (Blake2b.digest {outLen = 32, key = Word8Vector.fromList [], data = Word8Vector.fromList []}) = 32`
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-hash.outlen"></a>`outLen` | `int` |  |
-| <a name="fld-hash.key"></a>`key` | `Word8Vector.vector` |  |
-| <a name="fld-hash.data"></a>`data` | `Word8Vector.vector` |  |
+| <a name="fld-digest.outlen"></a>`outLen` | `int` |  |
+| <a name="fld-digest.key"></a>`key` | `Word8Vector.vector` |  |
+| <a name="fld-digest.data"></a>`data` | `Word8Vector.vector` |  |
+
+### <a name="val-digesthex"></a>`digestHex`
+
+```sml
+val digestHex : {outLen : int, key : Word8Vector.vector, data : Word8Vector.vector} -> string
+```
+
+`digestHex {outLen, key, data}` computes the BLAKE2 digest as lowercase hex.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-digesthex.outlen"></a>`outLen` | `int` |  |
+| <a name="fld-digesthex.key"></a>`key` | `Word8Vector.vector` |  |
+| <a name="fld-digesthex.data"></a>`data` | `Word8Vector.vector` |  |
 
 ---
 

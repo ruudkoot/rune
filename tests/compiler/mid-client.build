@@ -3,7 +3,7 @@
    (tests/runner/tools.sml, compiler/mid-client): a friend of the
    compiler's library, which may use the layer (docs/build.md, A library's
    header). *)
-libraries unicode end
+libraries unicode collections end
 ../../build/config.sml
 use ../../lib/compiler/mid.build
 files ../../tests/compiler/mid-client.sml ../../tests/compiler/mid-client-main.sml end

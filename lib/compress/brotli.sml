@@ -1057,14 +1057,54 @@ struct
 
   (* ---- Streaming Inflater & Deflater ---- *)
 
+  type stats = {
+    totalIn : IntInf.int,
+    totalOut : IntInf.int,
+    finished : bool
+  }
+
   type inflater = {
     opts : decode_options,
     inChunks : Word8Vector.vector list ref,
     inBytes : int ref,
+    totalOut : IntInf.int ref,
     done : bool ref
   }
 
-  fun newInflater opts : inflater = {opts = opts, inChunks = ref [], inBytes = ref 0, done = ref false}
+  fun newInflater opts : inflater = {
+    opts = opts,
+    inChunks = ref [],
+    inBytes = ref 0,
+    totalOut = ref 0,
+    done = ref false
+  }
+
+  fun inflaterStats (inf : inflater) : stats =
+    {totalIn = IntInf.fromInt (!(#inBytes inf)),
+     totalOut = !(#totalOut inf),
+     finished = !(#done inf)}
+
+  fun inflateInto (inf : inflater, sl : Word8VectorSlice.slice, emit : Word8VectorSlice.slice -> unit) =
+    if !(#done inf) then {consumed = 0, finished = true}
+    else
+      let
+        val n = Word8VectorSlice.length sl
+        val () = if n > 0 then (#inChunks inf := Word8VectorSlice.vector sl :: !(#inChunks inf); #inBytes inf := !(#inBytes inf) + n) else ()
+        val full = Word8Vector.concat (List.rev (!(#inChunks inf)))
+        val res =
+          if Word8Vector.length full = 0 then NONE
+          else (SOME (decompressWith (#opts inf) full))
+               handle Deflate.CompressError {code = "TRUNCATED", ...} => NONE
+      in
+        case res of
+          NONE => {consumed = n, finished = false}
+        | SOME out =>
+            (#done inf := true;
+             #inChunks inf := [];
+             #totalOut inf := IntInf.fromInt (Word8Vector.length out);
+             if Word8Vector.length out > 0 then emit (Word8VectorSlice.full out) else ();
+             {consumed = n, finished = true})
+      end
 
   fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
     if !(#done inf) then {out = Word8Vector.fromList [], consumed = 0, finished = true}
@@ -1081,12 +1121,16 @@ struct
         val () = #done inf := true
         val raw = Word8Vector.concat (List.rev (!(#inChunks inf)))
         val () = #inChunks inf := []
-      in decompressWith (#opts inf) raw end
+        val out = decompressWith (#opts inf) raw
+        val () = #totalOut inf := IntInf.fromInt (Word8Vector.length out)
+      in out end
 
   type deflater = {
     level : Deflate.level,
     w : bw,
     started : bool ref,
+    totalIn : IntInf.int ref,
+    totalOut : IntInf.int ref,
     done : bool ref
   }
 
@@ -1094,8 +1138,15 @@ struct
     level = level,
     w = newBw 256,
     started = ref false,
+    totalIn = ref 0,
+    totalOut = ref 0,
     done = ref false
   }
+
+  fun deflaterStats (d : deflater) : stats =
+    {totalIn = !(#totalIn d),
+     totalOut = !(#totalOut d),
+     finished = !(#done d)}
 
   fun drainBw (w : bw) =
     let val v = ByteBuf.toVector (#buf w)
@@ -1109,6 +1160,7 @@ struct
         val () = if not (!(#started d)) then (#started d := true; writeBits (#w d, 0, 1)) else ()
         val v = Word8VectorSlice.vector sl
         val n = Word8Vector.length v
+        val () = #totalIn d := IntInf.+ (!(#totalIn d), IntInf.fromInt n)
         fun lp off =
           if off >= n then ()
           else
@@ -1120,7 +1172,9 @@ struct
               lp (off + take)
             end
         val () = lp 0
-      in drainBw (#w d) end
+        val out = drainBw (#w d)
+        val () = #totalOut d := IntInf.+ (!(#totalOut d), IntInf.fromInt (Word8Vector.length out))
+      in out end
 
   fun finishDeflate (d : deflater) =
     if !(#done d) then fail ("BROTLI-FINISHED", "brotli deflater already finished", 0)
@@ -1129,5 +1183,7 @@ struct
         val () = #done d := true
         val () = if not (!(#started d)) then (#started d := true; writeBits (#w d, 0, 1)) else ()
         val () = emitLastEmptyMetaBlock (#w d)
-      in drainBw (#w d) end
+        val out = drainBw (#w d)
+        val () = #totalOut d := IntInf.+ (!(#totalOut d), IntInf.fromInt (Word8Vector.length out))
+      in out end
 end

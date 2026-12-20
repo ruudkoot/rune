@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BLAKE2`](../sig/BLAKE2.md) |
 | Status | required |
-| Members | 9 |
+| Members | 13 |
 | Tests | not listed |
 | Source | [lib/digest/blake2.sml](../../../../lib/digest/blake2.sml) |
 
@@ -26,13 +26,17 @@ What each means is on [`BLAKE2`](../sig/BLAKE2.md); the types are this structure
 | --- | --- | --- |
 | type | [`context`](../sig/BLAKE2.md#type-context) | *a type of its own* |
 | val | [`blockSize`](../sig/BLAKE2.md#val-blocksize) | `int` |
-| val | [`finishBytes`](../sig/BLAKE2.md#val-finishbytes) | `context -> Word8Vector.vector` |
-| val | [`hash`](../sig/BLAKE2.md#val-hash) | `{data : Word8Vector.vector, key : Word8Vector.vector, outLen : int} -> Word8Vector.vector` |
+| val | [`digest`](../sig/BLAKE2.md#val-digest) | `{data : Word8Vector.vector, key : Word8Vector.vector, outLen : int} -> Word8Vector.vector` |
+| val | [`digestHex`](../sig/BLAKE2.md#val-digesthex) | `{data : Word8Vector.vector, key : Word8Vector.vector, outLen : int} -> string` |
+| val | [`finish`](../sig/BLAKE2.md#val-finish) | `context -> Word8Vector.vector` |
+| val | [`finishHex`](../sig/BLAKE2.md#val-finishhex) | `context -> string` |
 | val | [`init`](../sig/BLAKE2.md#val-init) | `{key : Word8Vector.vector, outLen : int} -> context` |
 | val | [`maxKeyLen`](../sig/BLAKE2.md#val-maxkeylen) | `int` |
 | val | [`maxOutLen`](../sig/BLAKE2.md#val-maxoutlen) | `int` |
-| val | [`updateBytes`](../sig/BLAKE2.md#val-updatebytes) | `context * Word8Vector.vector -> context` |
+| val | [`name`](../sig/BLAKE2.md#val-name) | `string` |
+| val | [`update`](../sig/BLAKE2.md#val-update) | `context * Word8Vector.vector -> context` |
 | val | [`updateSlice`](../sig/BLAKE2.md#val-updateslice) | `context * Word8VectorSlice.slice -> context` |
+| val | [`updateString`](../sig/BLAKE2.md#val-updatestring) | `context * string -> context` |
 
 ---
 

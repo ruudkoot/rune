@@ -6,7 +6,7 @@ structure SqliteCatalogOps =
 struct
   structure S = SqliteSchemaInternal
 
-  fun norm (s : string) : string = Ascii.toLower s
+  val norm = SqliteUtil.norm
 
   fun sqlOfStmt (rawSql : string option, st : SqliteSql.stmt) : string =
     case rawSql of

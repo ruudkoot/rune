@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 30 of 30 entries documented |
+| Documentation | 26 of 26 entries documented |
 | Tests | not listed |
 | Source | [lib/asn1/asn1\_cursor\_sig.sml](../../../../lib/asn1/asn1_cursor_sig.sml) |
 
@@ -34,19 +34,15 @@ sig
   val <a href="#val-frompemblock">fromPemBlock</a> : Asn1Doc.doc * int -&gt; cursor option
   val <a href="#val-todoc">toDoc</a> : cursor -&gt; Asn1Doc.doc
   val <a href="#val-node">node</a> : cursor -&gt; Asn1.tlv
-  val <a href="#val-current">current</a> : cursor -&gt; Asn1.tlv
   val <a href="#val-tag">tag</a> : cursor -&gt; Asn1Tag.tag
   val <a href="#val-rawbytes">rawBytes</a> : cursor -&gt; Word8Vector.vector
   val <a href="#val-path">path</a> : cursor -&gt; Asn1Path.path
   val <a href="#val-depth">depth</a> : cursor -&gt; int
   val <a href="#val-up">up</a> : cursor -&gt; cursor option
-  val <a href="#val-parent">parent</a> : cursor -&gt; cursor option
   val <a href="#val-top">top</a> : cursor -&gt; cursor
-  val <a href="#val-root">root</a> : cursor -&gt; cursor
   val <a href="#val-firstchild">firstChild</a> : cursor -&gt; cursor option
   val <a href="#val-lastchild">lastChild</a> : cursor -&gt; cursor option
   val <a href="#val-nthchild">nthChild</a> : cursor * int -&gt; cursor option
-  val <a href="#val-downindex">downIndex</a> : cursor * int -&gt; cursor option
   val <a href="#val-findtag">findTag</a> : cursor * Asn1Tag.tag -&gt; cursor option
   val <a href="#val-nextsibling">nextSibling</a> : cursor -&gt; cursor option
   val <a href="#val-prevsibling">prevSibling</a> : cursor -&gt; cursor option
@@ -102,14 +98,6 @@ val node : cursor -> Asn1.tlv
 
 `node c` returns the [`Asn1.tlv`](../sig/ASN1.md#type-tlv) currently under focus.
 
-### <a name="val-current"></a>`current`
-
-```sml
-val current : cursor -> Asn1.tlv
-```
-
-`current c` returns the [`Asn1.tlv`](../sig/ASN1.md#type-tlv) currently under focus (alias for [`node`](#val-node)).
-
 ### <a name="val-tag"></a>`tag`
 
 ```sml
@@ -150,14 +138,6 @@ val up : cursor -> cursor option
 
 `up c` moves focus to the parent container, or `NONE` at root.
 
-### <a name="val-parent"></a>`parent`
-
-```sml
-val parent : cursor -> cursor option
-```
-
-`parent c` moves focus to the parent container, or `NONE` at root (alias for [`up`](#val-up)).
-
 ### <a name="val-top"></a>`top`
 
 ```sml
@@ -165,14 +145,6 @@ val top : cursor -> cursor
 ```
 
 `top c` moves focus to the root TLV.
-
-### <a name="val-root"></a>`root`
-
-```sml
-val root : cursor -> cursor
-```
-
-`root c` moves focus to the root TLV (alias for [`top`](#val-top)).
 
 ### <a name="val-firstchild"></a>`firstChild`
 
@@ -197,14 +169,6 @@ val nthChild : cursor * int -> cursor option
 ```
 
 `nthChild (c, i)` moves focus to child `i` (0-based or negative from end), or `NONE`.
-
-### <a name="val-downindex"></a>`downIndex`
-
-```sml
-val downIndex : cursor * int -> cursor option
-```
-
-`downIndex (c, i)` moves focus to child `i` (0-based or negative from end), or `NONE` (alias for [`nthChild`](#val-nthchild)).
 
 ### <a name="val-findtag"></a>`findTag`
 

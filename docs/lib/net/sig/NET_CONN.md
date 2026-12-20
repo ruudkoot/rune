@@ -47,7 +47,7 @@ sig
   val <a href="#val-read">read</a> : conn * Word8ArraySlice.slice -&gt; int
   val <a href="#val-readvec">readVec</a> : conn * int -&gt; Word8Vector.vector
   val <a href="#val-readexactly">readExactly</a> : conn * Word8ArraySlice.slice -&gt; unit
-  val <a href="#val-write">write</a> : conn * Word8VectorSlice.slice -&gt; int
+  val <a href="#val-write">write</a> : conn * Word8VectorSlice.slice list -&gt; int
   val <a href="#val-writearr">writeArr</a> : conn * Word8ArraySlice.slice -&gt; int
   val <a href="#val-writeall">writeAll</a> : conn * Word8VectorSlice.slice list -&gt; unit
   val <a href="#val-writestring">writeString</a> : conn * string -&gt; unit
@@ -152,10 +152,10 @@ first.
 ### <a name="val-write"></a>`write`
 
 ```sml
-val write : conn * Word8VectorSlice.slice -> int
+val write : conn * Word8VectorSlice.slice list -> int
 ```
 
-`write (c, slice)` writes some of `slice`: how many bytes went.
+`write (c, slices)` writes some of `slices`: how many bytes went.
 
 ### <a name="val-writearr"></a>`writeArr`
 

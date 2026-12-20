@@ -9,10 +9,10 @@ documented when a comment describes it, alone or together with the entry before 
 | [`SEVEN_ZIP`](sig/SEVEN_ZIP.md) | 55 | 55 | 100% | 33 | 33 |
 | [`SEVEN_ZIP_CRYPTO`](sig/SEVEN_ZIP_CRYPTO.md) | 10 | 10 | 100% | 6 | 6 |
 | [`SEVEN_ZIP_EDITOR`](sig/SEVEN_ZIP_EDITOR.md) | 32 | 32 | 100% | 27 | 27 |
-| [`SEVEN_ZIP_FORMAT`](sig/SEVEN_ZIP_FORMAT.md) | 28 | 28 | 100% | 15 | 15 |
+| [`SEVEN_ZIP_FORMAT`](sig/SEVEN_ZIP_FORMAT.md) | 24 | 24 | 100% | 13 | 13 |
 | [`SEVEN_ZIP_FS`](sig/SEVEN_ZIP_FS.md) | 13 | 13 | 100% | 4 | 4 |
-| [`SEVEN_ZIP_STREAM`](sig/SEVEN_ZIP_STREAM.md) | 26 | 26 | 100% | 21 | 21 |
-| **all** | 164 | 164 | 100% | 106 | 106 |
+| [`SEVEN_ZIP_STREAM`](sig/SEVEN_ZIP_STREAM.md) | 30 | 30 | 100% | 25 | 25 |
+| **all** | 164 | 164 | 100% | 108 | 108 |
 
 ## Members a signature describes
 

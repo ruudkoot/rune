@@ -39,24 +39,16 @@ struct
 
   fun eprint (s : string) : unit = TextIO.output (TextIO.stdErr, s)
 
-  fun readFile (path : string) : string =
-    let val ins = TextIO.openIn path in
-      TextIO.inputAll ins before TextIO.closeIn ins
-    end
+  fun readFile (path : string) : string = FileIo.readText path
 
   fun tryReadFile (path : string) : string option =
-    SOME (readFile path) handle IO.Io _ => NONE
+    SOME (FileIo.readText path) handle IO.Io _ => NONE
 
   fun bytesOf (path : string) : string =
-    let val ins = BinIO.openIn path in
-      Byte.bytesToString (BinIO.inputAll ins) before BinIO.closeIn ins
-    end
+    Byte.bytesToString (FileIo.readBytes path)
 
   fun writeBytes (path : string, data : string) : unit =
-    let val outs = BinIO.openOut path in
-      BinIO.output (outs, Byte.stringToBytes data);
-      BinIO.closeOut outs
-    end
+    FileIo.writeBytes (path, Byte.stringToBytes data)
 
   fun fileExists (path : string) : bool =
     (OS.FileSys.access (path, [OS.FileSys.A_READ])) handle OS.SysErr _ => false
@@ -71,24 +63,7 @@ struct
   fun pathJoin (a : string, b : string) : string =
     if a = "" then b else OS.Path.concat (a, b)
 
-  fun sortBy (cmp : 'a * 'a -> order) (xs : 'a list) : 'a list =
-    let
-      fun split [] = ([], [])
-        | split [x] = ([x], [])
-        | split (x :: y :: rest) =
-            let val (a, b) = split rest in (x :: a, y :: b) end
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            case cmp (x, y) of
-              GREATER => y :: merge (x :: xs, ys)
-            | _ => x :: merge (xs, y :: ys)
-      fun ms [] = []
-        | ms [x] = [x]
-        | ms l = let val (a, b) = split l in merge (ms a, ms b) end
-    in
-      ms xs
-    end
+  val sortBy = ListSort.sort
 
   fun findShareDir (opts : O.options, progName : string) : string =
     case #shareDir opts of
@@ -223,54 +198,77 @@ struct
 
   fun formatInterpValue (std : D.std, mode : P.mode, v0 : I.value) : string =
     let
-      datatype ptr_key = PairPtr of I.value ref | VecPtr of I.value array
-      fun ptrEq (PairPtr a, PairPtr b) = a = b
-        | ptrEq (VecPtr a, VecPtr b) = a = b
-        | ptrEq _ = false
-
-      val seen : (ptr_key * int) list ref = ref []
+      exception EScanMark of int * I.value
+      val restores : (unit -> unit) list ref = ref []
+      fun restoreAll () = List.app (fn f => f ()) (!restores)
       val nextId = ref 0
       val refCounts : int IntMap.map ref = ref IntMap.empty
 
-      fun findPtr k =
-        case List.find (fn (pk, _) => ptrEq (pk, k)) (!seen) of
-          SOME (_, id) => SOME id
-        | NONE => NONE
+      fun pairCar ca =
+        case !ca of
+          I.VOpaque (EScanMark (_, orig)) => orig
+        | v => v
+
+      fun pairId ca =
+        case !ca of
+          I.VOpaque (EScanMark (id, _)) => id
+        | _ => ~1
+
+      fun vecElem (arr, i) =
+        if i = 0 then
+          case Array.sub (arr, 0) of
+            I.VOpaque (EScanMark (_, orig)) => orig
+          | v => v
+        else Array.sub (arr, i)
+
+      fun vecIdOpt arr =
+        if Array.length arr = 0 then NONE
+        else
+          case Array.sub (arr, 0) of
+            I.VOpaque (EScanMark (id, _)) => SOME id
+          | _ => NONE
 
       fun scan v =
         case v of
           I.VPair (ca, cd, _) =>
-            let val k = PairPtr ca in
-              case findPtr k of
-                SOME id =>
-                  refCounts := IntMap.insert (!refCounts, id,
-                    Option.getOpt (IntMap.find (!refCounts, id), 1) + 1)
-              | NONE =>
-                  let val id = !nextId in
-                    nextId := id + 1;
-                    seen := (k, id) :: !seen;
-                    refCounts := IntMap.insert (!refCounts, id, 1);
-                    scan (!ca);
-                    scan (!cd)
-                  end
-            end
+            (case !ca of
+               I.VOpaque (EScanMark (id, _)) =>
+                 refCounts := IntMap.insert (!refCounts, id,
+                   Option.getOpt (IntMap.find (!refCounts, id), 1) + 1)
+             | origCar =>
+                 let val id = !nextId in
+                   nextId := id + 1;
+                   refCounts := IntMap.insert (!refCounts, id, 1);
+                   ca := I.VOpaque (EScanMark (id, origCar));
+                   restores := (fn () => ca := origCar) :: !restores;
+                   scan origCar;
+                   scan (!cd)
+                 end)
         | I.VVec (arr, _) =>
-            let val k = VecPtr arr in
-              case findPtr k of
-                SOME id =>
-                  refCounts := IntMap.insert (!refCounts, id,
-                    Option.getOpt (IntMap.find (!refCounts, id), 1) + 1)
-              | NONE =>
-                  let val id = !nextId in
-                    nextId := id + 1;
-                    seen := (k, id) :: !seen;
-                    refCounts := IntMap.insert (!refCounts, id, 1);
-                    Array.app scan arr
-                  end
+            let val n = Array.length arr in
+              if n = 0 then ()
+              else
+                case Array.sub (arr, 0) of
+                  I.VOpaque (EScanMark (id, _)) =>
+                    refCounts := IntMap.insert (!refCounts, id,
+                      Option.getOpt (IntMap.find (!refCounts, id), 1) + 1)
+                | orig0 =>
+                    let
+                      val id = !nextId
+                      fun scanRest i =
+                        if i >= n then ()
+                        else (scan (Array.sub (arr, i)); scanRest (i + 1))
+                    in
+                      nextId := id + 1;
+                      refCounts := IntMap.insert (!refCounts, id, 1);
+                      Array.update (arr, 0, I.VOpaque (EScanMark (id, orig0)));
+                      restores := (fn () => Array.update (arr, 0, orig0)) :: !restores;
+                      scan orig0;
+                      scanRest 1
+                    end
             end
         | _ => ()
 
-      val () = scan v0
       val emitted : int IntMap.map ref = ref IntMap.empty
       val nextLbl = ref 0
 
@@ -308,7 +306,7 @@ struct
             end
         | I.VPair (ca, cd, _) =>
             let
-              val id = Option.valOf (findPtr (PairPtr ca))
+              val id = pairId ca
               val cnt = Option.getOpt (IntMap.find (!refCounts, id), 1)
               fun emitPair () =
                 let
@@ -317,7 +315,7 @@ struct
                       I.VNull => ")"
                     | I.VPair (ca2, cd2, _) =>
                         let
-                          val id2 = Option.valOf (findPtr (PairPtr ca2))
+                          val id2 = pairId ca2
                           val cnt2 = Option.getOpt (IntMap.find (!refCounts, id2), 1)
                         in
                           if cnt2 > 1 andalso Option.isSome (IntMap.find (!emitted, id2)) then
@@ -325,11 +323,11 @@ struct
                           else if cnt2 > 1 andalso mode = P.WriteShared then
                             " . " ^ fmt cur ^ ")"
                           else
-                            " " ^ fmt (!ca2) ^ tailStr (!cd2)
+                            " " ^ fmt (pairCar ca2) ^ tailStr (!cd2)
                         end
                     | other => " . " ^ fmt other ^ ")"
                 in
-                  "(" ^ fmt (!ca) ^ tailStr (!cd)
+                  "(" ^ fmt (pairCar ca) ^ tailStr (!cd)
                 end
             in
               if cnt > 1 then
@@ -344,28 +342,34 @@ struct
               else emitPair ()
             end
         | I.VVec (arr, _) =>
-            let
-              val id = Option.valOf (findPtr (VecPtr arr))
-              val cnt = Option.getOpt (IntMap.find (!refCounts, id), 1)
-              fun emitVec () =
-                let val elems = Array.foldr (fn (x, acc) => fmt x :: acc) [] arr in
-                  "#(" ^ String.concatWith " " elems ^ ")"
-                end
-            in
-              if cnt > 1 then
-                case IntMap.find (!emitted, id) of
-                  SOME lbl => "#" ^ Int.toString lbl ^ "#"
-                | NONE =>
-                    let val lbl = !nextLbl in
-                      nextLbl := lbl + 1;
-                      emitted := IntMap.insert (!emitted, id, lbl);
-                      "#" ^ Int.toString lbl ^ "=" ^ emitVec ()
-                    end
-              else emitVec ()
-            end
+            (case vecIdOpt arr of
+               NONE => "#()"
+             | SOME id =>
+                 let
+                   val cnt = Option.getOpt (IntMap.find (!refCounts, id), 1)
+                   val n = Array.length arr
+                   fun emitVec () =
+                     let
+                       val elems = List.tabulate (n, fn i => fmt (vecElem (arr, i)))
+                     in
+                       "#(" ^ String.concatWith " " elems ^ ")"
+                     end
+                 in
+                   if cnt > 1 then
+                     case IntMap.find (!emitted, id) of
+                       SOME lbl => "#" ^ Int.toString lbl ^ "#"
+                     | NONE =>
+                         let val lbl = !nextLbl in
+                           nextLbl := lbl + 1;
+                           emitted := IntMap.insert (!emitted, id, lbl);
+                           "#" ^ Int.toString lbl ^ "=" ^ emitVec ()
+                         end
+                   else emitVec ()
+                 end)
         | _ => I.valueToString v
     in
-      fmt v0
+      ((scan v0; fmt v0) before restoreAll ())
+      handle e => (restoreAll (); raise e)
     end
 
   (* ---- Boot library globals (bridging M4-M8 before M11-M23 stdlibs) ---- *)
@@ -937,20 +941,28 @@ struct
             end
           | [I.VBytes (arr, _), I.VInt st] =>
             let
-              val i = IntInf.toInt st
               val n = Word8Array.length arr
+              val nInf = IntInf.fromInt n
             in
-              if i < 0 orelse i > n then err "bytevector-copy: start out of range"
-              else ok (I.VBytes (Word8Array.tabulate (n - i, fn k => Word8Array.sub (arr, i + k)), true))
+              if st < 0 orelse st > nInf then err "bytevector-copy: start out of range"
+              else
+                let val i = IntInf.toInt st in
+                  ok (I.VBytes (Word8Array.tabulate (n - i, fn k => Word8Array.sub (arr, i + k)), true))
+                end
             end
           | [I.VBytes (arr, _), I.VInt st, I.VInt sp] =>
             let
-              val i = IntInf.toInt st
-              val j = IntInf.toInt sp
               val n = Word8Array.length arr
+              val nInf = IntInf.fromInt n
             in
-              if i < 0 orelse j < i orelse j > n then err "bytevector-copy: bounds out of range"
-              else ok (I.VBytes (Word8Array.tabulate (j - i, fn k => Word8Array.sub (arr, i + k)), true))
+              if st < 0 orelse sp < st orelse sp > nInf then err "bytevector-copy: bounds out of range"
+              else
+                let
+                  val i = IntInf.toInt st
+                  val j = IntInf.toInt sp
+                in
+                  ok (I.VBytes (Word8Array.tabulate (j - i, fn k => Word8Array.sub (arr, i + k)), true))
+                end
             end
           | _ => err "bytevector-copy: invalid arguments"),
           ("bytevector=?", fn [I.VBytes (a, _), I.VBytes (b, _)] =>
@@ -1014,44 +1026,75 @@ struct
 
     fun interpValToDatum (v0 : I.value) : Da.datum option =
       let
-        datatype pkey = PairK of I.value ref | VecK of I.value array
-        fun pEq (PairK a, PairK b) = a = b
-          | pEq (VecK a, VecK b) = a = b
-          | pEq _ = false
-        val seen : (pkey * int) list ref = ref []
+        exception EScanMark of int * I.value
+        val restores : (unit -> unit) list ref = ref []
+        fun restoreAll () = List.app (fn f => f ()) (!restores)
         val counts : int IntMap.map ref = ref IntMap.empty
         val nextId = ref 0
-        fun findK k =
-          case List.find (fn (pk, _) => pEq (pk, k)) (!seen) of
-            SOME (_, id) => SOME id | NONE => NONE
+
+        fun pairCar ca =
+          case !ca of
+            I.VOpaque (EScanMark (_, orig)) => orig
+          | v => v
+
+        fun pairId ca =
+          case !ca of
+            I.VOpaque (EScanMark (id, _)) => id
+          | _ => ~1
+
+        fun vecElem (arr, i) =
+          if i = 0 then
+            case Array.sub (arr, 0) of
+              I.VOpaque (EScanMark (_, orig)) => orig
+            | v => v
+          else Array.sub (arr, i)
+
+        fun vecIdOpt arr =
+          if Array.length arr = 0 then NONE
+          else
+            case Array.sub (arr, 0) of
+              I.VOpaque (EScanMark (id, _)) => SOME id
+            | _ => NONE
+
         fun scan v =
           case v of
             I.VPair (ca, cd, _) =>
-              let val k = PairK ca in
-                case findK k of
-                  SOME id => counts := IntMap.insert (!counts, id, getOpt (IntMap.find (!counts, id), 1) + 1)
-                | NONE =>
-                    let val id = !nextId in
-                      nextId := id + 1;
-                      seen := (k, id) :: !seen;
-                      counts := IntMap.insert (!counts, id, 1);
-                      scan (!ca); scan (!cd)
-                    end
-              end
+              (case !ca of
+                 I.VOpaque (EScanMark (id, _)) =>
+                   counts := IntMap.insert (!counts, id, getOpt (IntMap.find (!counts, id), 1) + 1)
+               | origCar =>
+                   let val id = !nextId in
+                     nextId := id + 1;
+                     counts := IntMap.insert (!counts, id, 1);
+                     ca := I.VOpaque (EScanMark (id, origCar));
+                     restores := (fn () => ca := origCar) :: !restores;
+                     scan origCar;
+                     scan (!cd)
+                   end)
           | I.VVec (arr, _) =>
-              let val k = VecK arr in
-                case findK k of
-                  SOME id => counts := IntMap.insert (!counts, id, getOpt (IntMap.find (!counts, id), 1) + 1)
-                | NONE =>
-                    let val id = !nextId in
-                      nextId := id + 1;
-                      seen := (k, id) :: !seen;
-                      counts := IntMap.insert (!counts, id, 1);
-                      Array.app scan arr
-                    end
+              let val n = Array.length arr in
+                if n = 0 then ()
+                else
+                  case Array.sub (arr, 0) of
+                    I.VOpaque (EScanMark (id, _)) =>
+                      counts := IntMap.insert (!counts, id, getOpt (IntMap.find (!counts, id), 1) + 1)
+                  | orig0 =>
+                      let
+                        val id = !nextId
+                        fun scanRest i =
+                          if i >= n then ()
+                          else (scan (Array.sub (arr, i)); scanRest (i + 1))
+                      in
+                        nextId := id + 1;
+                        counts := IntMap.insert (!counts, id, 1);
+                        Array.update (arr, 0, I.VOpaque (EScanMark (id, orig0)));
+                        restores := (fn () => Array.update (arr, 0, orig0)) :: !restores;
+                        scan orig0;
+                        scanRest 1
+                      end
               end
           | _ => ()
-        val () = scan v0
+
         val emitted : IntSet.set ref = ref IntSet.empty
         exception BadDatum
         fun emit v =
@@ -1071,29 +1114,33 @@ struct
               Da.DBytevec (Word8Vector.tabulate (Word8Array.length arr, fn i => Word8Array.sub (arr, i)))
           | I.VPair (ca, cd, _) =>
               let
-                val id = Option.valOf (findK (PairK ca))
+                val id = pairId ca
                 val cnt = getOpt (IntMap.find (!counts, id), 1)
               in
                 if cnt > 1 then
                   if IntSet.member (!emitted, id) then Da.DLabelRef id
                   else (emitted := IntSet.add (!emitted, id);
-                        Da.DLabelDef (id, Da.DPair (emit (!ca), emit (!cd))))
-                else Da.DPair (emit (!ca), emit (!cd))
+                        Da.DLabelDef (id, Da.DPair (emit (pairCar ca), emit (!cd))))
+                else Da.DPair (emit (pairCar ca), emit (!cd))
               end
           | I.VVec (arr, _) =>
-              let
-                val id = Option.valOf (findK (VecK arr))
-                val cnt = getOpt (IntMap.find (!counts, id), 1)
-              in
-                if cnt > 1 then
-                  if IntSet.member (!emitted, id) then Da.DLabelRef id
-                  else (emitted := IntSet.add (!emitted, id);
-                        Da.DLabelDef (id, Da.DVec (Vector.tabulate (Array.length arr, fn i => emit (Array.sub (arr, i))))))
-                else Da.DVec (Vector.tabulate (Array.length arr, fn i => emit (Array.sub (arr, i))))
-              end
+              (case vecIdOpt arr of
+                 NONE => Da.DVec (Vector.fromList [])
+               | SOME id =>
+                   let
+                     val cnt = getOpt (IntMap.find (!counts, id), 1)
+                     val n = Array.length arr
+                   in
+                     if cnt > 1 then
+                       if IntSet.member (!emitted, id) then Da.DLabelRef id
+                       else (emitted := IntSet.add (!emitted, id);
+                             Da.DLabelDef (id, Da.DVec (Vector.tabulate (n, fn i => emit (vecElem (arr, i))))))
+                     else Da.DVec (Vector.tabulate (n, fn i => emit (vecElem (arr, i))))
+                   end)
           | _ => raise BadDatum
       in
-        SOME (emit v0) handle BadDatum => NONE
+        (((scan v0; SOME (emit v0)) handle BadDatum => NONE) before restoreAll ())
+        handle e => (restoreAll (); raise e)
       end
 
     type interp_session = {
@@ -2019,7 +2066,7 @@ struct
         | C.RaiseContinuable (ex, _) => walk ex
       val () = walk e
     in
-      StringMap.listItems (!seen)
+      StringMap.values (!seen)
     end
 
   fun substPromotedVars (promoted : (C.lib_ref * int * string) IntMap.map, exp : C.core_exp) : C.core_exp =
@@ -2408,7 +2455,7 @@ struct
                     else ()
               end) matches
         in
-          List.map #1 (IntMap.listItems (!byPhase))
+          List.map #1 (IntMap.values (!byPhase))
         end
 
       fun probeDefineStamp (nm : string) : int option =
@@ -2726,7 +2773,7 @@ struct
         hiddenExports = allHidden,
         origins = !outOrigins
       }
-      val originRows = StringMap.listItemsi (!outOrigins)
+      val originRows = StringMap.toList (!outOrigins)
     in
       (unit, entry, originRows)
     end
@@ -2742,12 +2789,16 @@ struct
       val shareRoot = findShareDir (opts, progName)
       val shareCanon = St.canonDir shareRoot
       val rootFile = case #files opts of f :: _ => f | [] => mainFile
-      val storeDirOpt =
-        if #whole opts then NONE
-        else St.storeFor {given = #store opts, none = #noStore opts, root = rootFile}
-      val readLayers =
-        if #whole opts then []
-        else #layers opts @ (case #snapshot opts of SOME d => [d] | NONE => [])
+      val {storeDir = storeDirOpt, readLayers} =
+        StoreCli.resolvePaths {
+          storeFor = St.storeFor,
+          store = #store opts,
+          noStore = #noStore opts,
+          layers = #layers opts,
+          snapshot = #snapshot opts,
+          whole = #whole opts,
+          root = rootFile
+        }
       val unitConfig = St.unitConfiguration opts
       val unitSettings = St.unitSettings opts
       val layerBaseConfigOpt =
@@ -2811,10 +2862,14 @@ struct
           in
             case storeDirOpt of
               SOME dir =>
-                SOME (tryBaseLayers (St.find {overlay = dir, layers = readLayers, config = unitConfig, key = k, holds = holdsFn}))
+                SOME (tryBaseLayers (
+                  if verify then St.findVerify {overlay = SOME dir, layers = readLayers, config = unitConfig, key = k, holds = holdsFn}
+                  else St.find {overlay = dir, layers = readLayers, config = unitConfig, key = k, holds = holdsFn}))
             | NONE =>
                 if null readLayers then NONE
-                else SOME (tryBaseLayers (St.findIn {layers = readLayers, config = unitConfig, key = k, holds = holdsFn}))
+                else SOME (tryBaseLayers (
+                  if verify then St.findVerify {overlay = NONE, layers = readLayers, config = unitConfig, key = k, holds = holdsFn}
+                  else St.findIn {layers = readLayers, config = unitConfig, key = k, holds = holdsFn}))
           end
 
       fun keepInStore (k : string, usages : St.usage list, priorStr : string,
@@ -3639,15 +3694,6 @@ struct
     else
       ScmOpt.defaultOptions
 
-  fun filterDeltaEvalUnits (supportUnits : Link.unitCode list, rawEvalUnits : Link.unitCode list) : Link.unitCode list =
-    let
-      val supIds =
-        List.foldl (fn (u : Link.unitCode, m) => StringMap.insert (m, #identity u, ()))
-                   StringMap.empty supportUnits
-    in
-      List.filter (fn (u : Link.unitCode) => not (StringMap.member (supIds, #identity u))) rawEvalUnits
-    end
-
   fun buildEvalImportedProcs (evalLayer : ScmSupportAbi.layer, prog : C.program) : ScmToMid.imported_proc list =
     let
       val seen : unit StringMap.map ref = ref StringMap.empty
@@ -3681,18 +3727,12 @@ struct
       List.rev (List.foldl step [] (#globals prog))
     end
 
-  fun memoFits (opts : O.options) : bool =
-    not (#whole opts)
-    andalso null (!Pass.dumpAfter)
-    andalso not (!Pass.stats)
-    andalso not (Option.isSome (!Pass.fuel))
-
   fun compileToBytecode
       {opts : O.options, progName : string, prog : C.program,
        isExprEntry : bool, out : string} : unit =
     let
       val target = !CompilerSettings.target
-      val () = if target = "registers" then Code.opcodeNames := RegCodes.names else ()
+      val () = StoreCli.setTargetOpcodes target
 
       val supRoot = findSupportDir (opts, progName)
       val supDir = pathJoin (supRoot, target)
@@ -3718,15 +3758,21 @@ struct
               raise Error "program references eval/load but eval support layer (bin/rscheme.eval.layer) is not available"
 
       val rootFile = case #files opts of f :: _ => f | [] => "."
-      val storeDir =
-        if #whole opts then NONE
-        else St.storeFor {given = #store opts, none = #noStore opts, root = rootFile}
-      val readLayers =
-        if #whole opts then []
-        else #layers opts @ (case #snapshot opts of SOME d => [d] | NONE => [])
+      val {storeDir, readLayers} =
+        StoreCli.resolvePaths {
+          storeFor = St.storeFor,
+          store = #store opts,
+          noStore = #noStore opts,
+          layers = #layers opts,
+          snapshot = #snapshot opts,
+          whole = #whole opts,
+          root = rootFile
+        }
       val codeConfig = St.codeConfiguration (opts, supportDigest, evalDigest)
       val codeSettings = St.codeSettings (opts, supportDigest, evalDigest)
-      val canMemo = memoFits opts andalso (Option.isSome storeDir orelse not (null readLayers))
+      val canMemo =
+        StoreCli.memoFits {whole = #whole opts}
+        andalso (Option.isSome storeDir orelse not (null readLayers))
 
       val entryTag = if isExprEntry then "print" else "run"
       val linkKey =
@@ -3741,116 +3787,106 @@ struct
       fun sayLink (what : string) : unit =
         if #showUnits opts then eprint ("rscheme: link: " ^ what ^ "\n") else ()
 
-      fun lookupLink () : string option =
-        if linkKey = "" orelse (not canMemo andalso not (#verifyStore opts)) then NONE
-        else
-          let
-            val holdsFn = St.holds {level = St.codeLintLevel (), current = fn _ => "?"}
-            val found =
-              case storeDir of
-                SOME dir => SOME (St.find {overlay = dir, layers = readLayers, config = codeConfig, key = linkKey, holds = holdsFn})
-              | NONE =>
-                  if null readLayers then NONE
-                  else SOME (St.findIn {layers = readLayers, config = codeConfig, key = linkKey, holds = holdsFn})
-          in
-            case found of
-              SOME (UnitStore.Found ({sections, ...}, _)) => SOME (#parts sections 0)
-            | SOME (UnitStore.FoundBehind ({sections, ...}, _)) => SOME (#parts sections 0)
-            | _ => NONE
-          end
+      fun produce () : unit =
+        let
+          val midProg0 = materializeBootGlobalsForMid (#std opts, prog)
+          val optOpts = scmOptOptionsForLevel ()
 
-      fun storeLink (bytes : string) : unit =
-        case storeDir of
-          SOME dir =>
-            ignore (St.store {
-              dir = dir,
-              settings = codeSettings,
-              config = codeConfig,
-              key = linkKey,
-              entry = {
-                head = {usages = [], exports = Pickle.hash bytes, level = St.codeLintLevel (), prior = ""},
-                sections = {iface = "", parts = fn _ => bytes, count = 1}
-              }
-            })
-        | NONE => ()
+          val () =
+            if Pass.asked (Pass.dumpAfter, "scmopt") then
+              ignore (Pass.stage {
+                name = "scmopt",
+                showIn = NONE,
+                show = fn (r : ScmOpt.opt_result) => CT.show (#program r),
+                check = fn _ => (),
+                size = fn (r : ScmOpt.opt_result) => String.size (CT.show (#program r))
+              } ScmOpt.optimize (optOpts, midProg0))
+            else ()
 
-      val cachedBytes = if #verifyStore opts then NONE else lookupLink ()
-    in
-      case cachedBytes of
-        SOME b => (writeBytes (out, b); sayLink "cached")
-      | NONE =>
-          let
-            val midProg0 = materializeBootGlobalsForMid (#std opts, prog)
-            val optOpts = scmOptOptionsForLevel ()
+          val evalImportedProcs =
+            case evalSupportOpt of
+              SOME el => buildEvalImportedProcs (el, prog)
+            | NONE => []
 
-            val () =
-              if Pass.asked (Pass.dumpAfter, "scmopt") then
-                ignore (Pass.stage {
-                  name = "scmopt",
-                  showIn = NONE,
-                  show = fn (r : ScmOpt.opt_result) => CT.show (#program r),
-                  check = fn _ => (),
-                  size = fn (r : ScmOpt.opt_result) => String.size (CT.show (#program r))
-                } ScmOpt.optimize (optOpts, midProg0))
-              else ()
+          val entryMode =
+            if isExprEntry then ScmToMid.EntryPrint
+            else ScmToMid.EntryRun
 
-            val evalImportedProcs =
+          val toMidOpts : ScmToMid.options = {
+            support = SOME support,
+            evalSupport = evalSupportOpt,
+            optOptions = optOpts,
+            importedProcs = evalImportedProcs,
+            importedGlobals = [],
+            entry = entryMode,
+            initRuntime = true
+          }
+
+          val () =
+            if Pass.asked (Pass.dumpAfter, "scmtomid") then
+              ignore (Pass.stage {
+                name = "scmtomid",
+                showIn = NONE,
+                show = fn (l : ScmToMid.lowered) => MidText.show (#mid l),
+                check = fn _ => (),
+                size = fn (l : ScmToMid.lowered) => Mid.size (#mid l)
+              } ScmToMid.lower (toMidOpts, midProg0))
+            else ()
+
+          val {unit, evalReachable, ...} =
+            ScmToMid.compileUnit ({identity = "rscheme:main", lower = toMidOpts}, midProg0)
+          val evalUnits =
+            if not evalReachable then []
+            else
               case evalSupportOpt of
-                SOME el => buildEvalImportedProcs (el, prog)
+                SOME el => StoreCli.filterDeltaEvalUnits (supportUnits, ScmSupportAbi.units el)
               | NONE => []
-
-            val entryMode =
-              if isExprEntry then ScmToMid.EntryPrint
-              else ScmToMid.EntryRun
-
-            val toMidOpts : ScmToMid.options = {
-              support = SOME support,
-              evalSupport = evalSupportOpt,
-              optOptions = optOpts,
-              importedProcs = evalImportedProcs,
-              importedGlobals = [],
-              entry = entryMode,
-              initRuntime = true
-            }
-
-            val () =
-              if Pass.asked (Pass.dumpAfter, "scmtomid") then
-                ignore (Pass.stage {
-                  name = "scmtomid",
-                  showIn = NONE,
-                  show = fn (l : ScmToMid.lowered) => MidText.show (#mid l),
-                  check = fn _ => (),
-                  size = fn (l : ScmToMid.lowered) => Mid.size (#mid l)
-                } ScmToMid.lower (toMidOpts, midProg0))
-              else ()
-
-            val {unit, evalReachable, ...} =
-              ScmToMid.compileUnit ({identity = "rscheme:main", lower = toMidOpts}, midProg0)
-            val evalUnits =
-              if not evalReachable then []
-              else
-                case evalSupportOpt of
-                  SOME el => filterDeltaEvalUnits (supportUnits, ScmSupportAbi.units el)
-                | NONE => []
-            val () =
-              ScmSupportAbi.linkWithSupport {
-                supportUnits = supportUnits,
-                evalUnits = evalUnits,
-                schemeUnits = [unit],
-                target = target,
-                out = out
-              }
-            val () =
-              if #verifyStore opts then
-                case lookupLink () of
-                  SOME oldB =>
-                    if bytesOf out = oldB then ()
-                    else raise Error "--verify-store: linked bytecode differs from store entry"
-                | NONE => if canMemo then storeLink (bytesOf out) else ()
-              else if canMemo then storeLink (bytesOf out)
-              else ()
-          in
-            sayLink (if #verifyStore opts then "compiled (verified)" else "compiled")
-          end
+        in
+          ScmSupportAbi.linkWithSupport {
+            supportUnits = supportUnits,
+            evalUnits = evalUnits,
+            schemeUnits = [unit],
+            target = target,
+            out = out
+          }
+        end
+    in
+      StoreCli.withLinkMemo {
+        memoFits = canMemo,
+        verify = #verifyStore opts,
+        out = out,
+        find = fn () =>
+          St.lookupLink {
+            storeDir = storeDir,
+            readLayers = readLayers,
+            config = codeConfig,
+            key = linkKey,
+            lintLevel = St.codeLintLevel (),
+            verify = false,
+            onVerifyError = Error
+          },
+        verifyFind = fn () =>
+          St.lookupLink {
+            storeDir = storeDir,
+            readLayers = readLayers,
+            config = codeConfig,
+            key = linkKey,
+            lintLevel = St.codeLintLevel (),
+            verify = true,
+            onVerifyError = Error
+          },
+        store = fn bytes =>
+          St.storeLink {
+            storeDir = storeDir,
+            settings = codeSettings,
+            config = codeConfig,
+            key = linkKey,
+            lintLevel = St.codeLintLevel (),
+            bytes = bytes
+          },
+        produce = produce,
+        onMismatch = fn () => Error "--verify-store: linked bytecode differs from store entry",
+        say = sayLink
+      }
     end
 end

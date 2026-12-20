@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 12 of 12 entries documented |
+| Documentation | 13 of 13 entries documented |
 | Tests | not listed |
 | Source | [lib/jpeg/jpeg\_stream\_sig.sml](../../../../lib/jpeg/jpeg_stream_sig.sml) |
 
@@ -38,6 +38,7 @@ sig
   type <a href="#type-writer">writer</a>
   val <a href="#val-openreader">openReader</a> : Jpeg.limits -&gt; string -&gt; reader
   val <a href="#val-readerinfo">readerInfo</a> : reader -&gt; Jpeg.header_info
+  val <a href="#val-readerheader">readerHeader</a> : reader -&gt; Jpeg.header_info
   val <a href="#val-rowsremaining">rowsRemaining</a> : reader -&gt; int
   val <a href="#val-readrows">readRows</a> : reader * int -&gt; Image.t option
   val <a href="#val-closereader">closeReader</a> : reader -&gt; unit
@@ -89,6 +90,14 @@ val readerInfo : reader -> Jpeg.header_info
 ```
 
 `readerInfo r` returns the [`Jpeg.header_info`](../sig/JPEG.md#type-header_info) parsed when `r` was opened.
+
+### <a name="val-readerheader"></a>`readerHeader`
+
+```sml
+val readerHeader : reader -> Jpeg.header_info
+```
+
+`readerHeader r` is an alias for `readerInfo r`.
 
 ### <a name="val-rowsremaining"></a>`rowsRemaining`
 

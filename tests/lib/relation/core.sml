@@ -1,4 +1,4 @@
-(* libraries: test/unit collections pretty random digest json calendar math rational sqlite csv relation *)
+(* libraries: test/unit unicode collections pretty random digest json calendar math rational sqlite csv relation *)
 (* Black-box unit tests for lib/relation core modules: OrdHash, FdSet, RelCol,
    RelExpr, Rel core, RelRecord, RelTableFn, RelIo, RelFmt, and RelRepl. *)
 structure RelationCoreTest =
@@ -80,11 +80,17 @@ struct
              #compare OrdHash.realStrict (negZero, posZero) = EQUAL
              andalso #compare OrdHash.realStrict (1.0, 2.0) = LESS);
       Expect.raises ("OrdHash.realStrict compare raises NaNKey",
-        fn OrdHash.NaNKey => true | _ => false,
+        fn OrdHash.NaNKey _ => true | _ => false,
         fn () => #compare OrdHash.realStrict (nan1, 1.0));
       Expect.raises ("OrdHash.realStrict hash raises NaNKey",
-        fn OrdHash.NaNKey => true | _ => false,
+        fn OrdHash.NaNKey _ => true | _ => false,
         fn () => #hash OrdHash.realStrict nan1);
+      (* B39 31-bit-safe OrdHash witnesses *)
+      check ("OrdHash B39 negative int/int64/IntInf hashing",
+             #hash OrdHash.int ~1 = #hash OrdHash.int ~1
+             andalso #hash OrdHash.int ~1 <> #hash OrdHash.int 1
+             andalso #hash OrdHash.int64 (Int64.fromInt ~42) <> #hash OrdHash.int64 (Int64.fromInt 42)
+             andalso (case (Rel.NaNKey "test") of OrdHash.NaNKey "test" => true | _ => false));
       check ("OrdHash combinators",
              #compare wOpt (NONE, SOME 0) = LESS
              andalso #compare wList ([1, 2], [1, 3]) = LESS
@@ -645,11 +651,38 @@ struct
           val () = RelIo.toCsvFile Csv.defaultOptions path rCsv
           val rFile = RelIo.fromCsvFile {schema = schema, options = Csv.defaultOptions} path
           val rFileInf = RelIo.fromCsvFileInfer {options = Csv.defaultOptions, sampleRows = 10} path
+          val rFileInf0 = RelIo.fromCsvFileInfer {options = Csv.defaultOptions, sampleRows = 0} path
+          val rFileInf1 = RelIo.fromCsvFileInfer {options = Csv.defaultOptions, sampleRows = 1} path
         in
           check ("RelIo CSV file round-trip & file infer",
                  relToSortedRowStrings rFile = relToSortedRowStrings rCsv
-                 andalso Rel.nrows rFileInf = 2)
+                 andalso Rel.nrows rFileInf = 2
+                 andalso Rel.nrows rFileInf0 = 2
+                 andalso Rel.nrows rFileInf1 = 2)
         end);
+      (* B26 CJK double-width and combining-mark DisplayWidth alignment *)
+      let
+        val cUni = RelCol.string "city"
+        val cNum = RelCol.int "n"
+        val rUni = Rel.fromColumns [
+          RelCol.fromList cUni ["Tokyo", "\230\157\177\228\186\172", "caf\195\169", "cafe\204\129"],
+          RelCol.fromList cNum [1, 22, 333, 4444]
+        ]
+        val renderedUni = RelFmt.toStringWith {
+          maxRows = 10, maxCols = 4, maxCellWidth = 20, ascii = true, showTypes = false, showFds = false
+        } rUni
+        val uniLines = List.filter (fn s => String.size s > 0 andalso (String.sub (s, 0) = #"+" orelse String.sub (s, 0) = #"|"))
+          (String.fields (fn c => c = #"\n") renderedUni)
+        val uniW = List.map DisplayWidth.columns uniLines
+        val widthsUniform =
+          case uniW of
+            w0 :: ws => List.all (fn w => w = w0) ws
+          | [] => false
+        val truncCjk = RelFmt.truncateCell (6, "\230\157\177\228\186\172\233\131\189")
+      in
+        check ("B26 DisplayWidth alignment for CJK and combining marks",
+               widthsUniform andalso #2 truncCjk <= 6 andalso DisplayWidth.columns (#1 truncCjk) = #2 truncCjk)
+      end;
       check ("RelFmt Unicode, ASCII truncated, ordered & OLTP docs",
              String.isSubstring "alpha" fmtUni
              andalso String.isSubstring "+" fmtAscii

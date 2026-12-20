@@ -1,6 +1,6 @@
 # structure ClSupport
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClSupport**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClSupport**
 
 |  |  |
 | --- | --- |
@@ -16,7 +16,7 @@
 structure ClSupport :> CL_SUPPORT
 ```
 
-Flat monomorphic runtime support ABI (`cl_support_sig.sml`).
+Flat monomorphic runtime support ABI ([`CL_SUPPORT`](../sig/CL_SUPPORT.md)).
 
 ## Members
 

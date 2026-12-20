@@ -43,7 +43,7 @@ sig
     | <a href="#con-cnumber">CNumber</a> of real
     | <a href="#con-cstring">CString</a> of string
     | <a href="#con-cbool">CBool</a> of bool
-    | <a href="#con-cerror">CError</a> of OoxmlFormula.excel_error
+    | <a href="#con-cerror">CError</a> of Formula.formula_error
     | <a href="#con-cdate">CDate</a> of DateTime.plain
   datatype <a href="#type-formula_kind">formula_kind</a> =
       <a href="#con-fnormal">FNormal</a>
@@ -130,7 +130,7 @@ sig
   val <a href="#val-sheetdrawings">sheetDrawings</a> : workbook * sheet_info -&gt; OoxmlDrawing.sheet_anchor list
   val <a href="#val-sheetcharts">sheetCharts</a> : workbook * sheet_info -&gt; (OpcUri.part_name * OoxmlChart.chart) list
   val <a href="#val-pivottableparts">pivotTableParts</a> : workbook * sheet_info -&gt; OpcUri.part_name list
-  val <a href="#val-evaluatecell">evaluateCell</a> : workbook * string * {<a href="#fld-evaluatecell.row">row</a> : int, <a href="#fld-evaluatecell.col">col</a> : int} -&gt; OoxmlFormula.value
+  val <a href="#val-evaluatecell">evaluateCell</a> : workbook * string * {<a href="#fld-evaluatecell.row">row</a> : int, <a href="#fld-evaluatecell.col">col</a> : int} -&gt; Formula.value
   val <a href="#val-topretty">toPretty</a> : workbook -&gt; unit Pretty.doc
   val <a href="#val-createeditor">createEditor</a> : {<a href="#fld-createeditor.conformance">conformance</a> : OoxmlNs.conformance, <a href="#fld-createeditor.datesystem">dateSystem</a> : OoxmlNumFmt.date_system} -&gt; editor
   val <a href="#val-editworkbook">editWorkbook</a> : workbook -&gt; editor
@@ -193,7 +193,7 @@ datatype cell_value =
   | CNumber of real
   | CString of string
   | CBool of bool
-  | CError of OoxmlFormula.excel_error
+  | CError of Formula.formula_error
   | CDate of DateTime.plain
 ```
 
@@ -205,7 +205,7 @@ Typed cell value.
 | <a name="con-cnumber"></a>`CNumber` | `real` |  |
 | <a name="con-cstring"></a>`CString` | `string` |  |
 | <a name="con-cbool"></a>`CBool` | `bool` |  |
-| <a name="con-cerror"></a>`CError` | `OoxmlFormula.excel_error` |  |
+| <a name="con-cerror"></a>`CError` | `Formula.formula_error` |  |
 | <a name="con-cdate"></a>`CDate` | `DateTime.plain` |  |
 
 ### <a name="type-formula_kind"></a>`formula_kind`
@@ -599,10 +599,10 @@ val pivotTableParts : workbook * sheet_info -> OpcUri.part_name list
 ### <a name="val-evaluatecell"></a>`evaluateCell`
 
 ```sml
-val evaluateCell : workbook * string * {row : int, col : int} -> OoxmlFormula.value
+val evaluateCell : workbook * string * {row : int, col : int} -> Formula.value
 ```
 
-`evaluateCell (wb, sheet, pos)` evaluates `(row, col)` on `sheet` via [`OoxmlFormula`](../str/OoxmlFormula.md) with cycle detection.
+`evaluateCell (wb, sheet, pos)` evaluates `(row, col)` on `sheet` via [`Formula`](../../formula/str/Formula.md) with cycle detection.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -798,7 +798,7 @@ val addComment : editor -> {sheet : string, cellRef : string, author : string, t
 val recalculate : editor -> unit
 ```
 
-`recalculate ed` evaluates all formulas via [`OoxmlFormula`](../str/OoxmlFormula.md) and updates their cached `<v>` values.
+`recalculate ed` evaluates all formulas via [`Formula`](../../formula/str/Formula.md) and updates their cached `<v>` values.
 
 ### <a name="val-committobytes"></a>`commitToBytes`
 

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`FILE_IO`](../sig/FILE_IO.md) |
 | Status | required |
-| Members | 10 |
+| Members | 17 |
 | Tests | not listed |
 | Source | [lib/io/file\_io.sml](../../../../lib/io/file_io.sml) |
 
@@ -16,8 +16,8 @@
 structure FileIo :> FILE_IO
 ```
 
-Portable bounded file reads and crash-atomic file replacement over the
-Standard ML Basis Library.
+Portable bounded file reads, crash-atomic file replacement, directory
+helpers, and seekable in-place R/W patching over the Standard ML Basis Library.
 
 ## Members
 
@@ -25,12 +25,19 @@ What each means is on [`FILE_IO`](../sig/FILE_IO.md); the types are this structu
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`patch_file`](../sig/FILE_IO.md#type-patch_file) | *a type of its own* |
 | exception | [`FileTooLarge`](../sig/FILE_IO.md#exn-filetoolarge) | `of {limit : IntInf.int, path : string}` |
+| val | [`mkdirs`](../sig/FILE_IO.md#val-mkdirs) | `string -> unit` |
+| val | [`patchTruncate`](../sig/FILE_IO.md#val-patchtruncate) | `patch_file * IntInf.int -> unit` |
+| val | [`patchWriteAt`](../sig/FILE_IO.md#val-patchwriteat) | `patch_file * IntInf.int * Word8VectorSlice.slice -> unit` |
 | val | [`readBytes`](../sig/FILE_IO.md#val-readbytes) | `string -> Word8Vector.vector` |
 | val | [`readBytesBounded`](../sig/FILE_IO.md#val-readbytesbounded) | `IntInf.int * string -> Word8Vector.vector` |
+| val | [`readPrefixBytes`](../sig/FILE_IO.md#val-readprefixbytes) | `int * string -> Word8Vector.vector` |
 | val | [`readText`](../sig/FILE_IO.md#val-readtext) | `string -> string` |
 | val | [`readTextBounded`](../sig/FILE_IO.md#val-readtextbounded) | `IntInf.int * string -> string` |
+| val | [`removeTree`](../sig/FILE_IO.md#val-removetree) | `string -> unit` |
 | val | [`withAtomicFile`](../sig/FILE_IO.md#val-withatomicfile) | `string -> (ByteSink.sink -> 'a) -> 'a` |
+| val | [`withPatchFile`](../sig/FILE_IO.md#val-withpatchfile) | `string -> (patch_file -> 'a) -> 'a` |
 | val | [`writeBytes`](../sig/FILE_IO.md#val-writebytes) | `string * Word8Vector.vector -> unit` |
 | val | [`writeBytesAtomic`](../sig/FILE_IO.md#val-writebytesatomic) | `string * Word8Vector.vector -> unit` |
 | val | [`writeText`](../sig/FILE_IO.md#val-writetext) | `string * string -> unit` |

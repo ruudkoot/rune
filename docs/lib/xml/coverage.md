@@ -14,8 +14,8 @@ documented when a comment describes it, alone or together with the entry before 
 | [`XML_DTD`](sig/XML_DTD.md) | 16 | 16 | 100% | 6 | 6 |
 | [`XML_NAME`](sig/XML_NAME.md) | 16 | 16 | 100% | 12 | 12 |
 | [`XML_POS`](sig/XML_POS.md) | 12 | 12 | 100% | 5 | 5 |
-| [`XML_STREAM`](sig/XML_STREAM.md) | 26 | 26 | 100% | 18 | 18 |
-| **all** | 241 | 241 | 100% | 183 | 183 |
+| [`XML_STREAM`](sig/XML_STREAM.md) | 27 | 27 | 100% | 19 | 19 |
+| **all** | 242 | 242 | 100% | 184 | 184 |
 
 ## Members a signature describes
 
@@ -24,7 +24,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-11 structures have a page, with 254 members, of which 241 (94%) are described by a signature.
+11 structures have a page, with 255 members, of which 242 (94%) are described by a signature.
 
 | Structure | Members | Described |  |
 | --- | --- | --- | --- |

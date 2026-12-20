@@ -85,6 +85,7 @@ struct
     owned : bool,
     closed : bool ref,
     slots : slot list ref,
+    addedRev : slot list ref,
     commentOverride : string option ref,
     archiveNameOverride : string option ref,
     prefixOverride : Word8Vector.vector option ref,
@@ -105,6 +106,7 @@ struct
        owned = false,
        closed = ref false,
        slots = ref initSlots,
+       addedRev = ref [],
        commentOverride = ref NONE,
        archiveNameOverride = ref NONE,
        prefixOverride = ref NONE,
@@ -117,10 +119,18 @@ struct
     let val ed = openArchive arch
     in
       {arch = #arch ed, owned = true, closed = #closed ed, slots = #slots ed,
+       addedRev = #addedRev ed,
        commentOverride = #commentOverride ed, archiveNameOverride = #archiveNameOverride ed,
        prefixOverride = #prefixOverride ed, protectionOverride = #protectionOverride ed,
        asNewChapter = #asNewChapter ed, deletedChapters = #deletedChapters ed}
     end
+
+  fun allSlots (ed : editor) : slot list =
+    case !(#addedRev ed) of
+      [] => !(#slots ed)
+    | revAdded =>
+        let val s = !(#slots ed) @ List.rev revAdded
+        in #slots ed := s; #addedRev ed := []; s end
 
   fun openBytesWith opts v = openOwned (Arj.openBytesWith opts v)
   fun openBytes v = openBytesWith Arj.defaultReadOptions v
@@ -144,10 +154,10 @@ struct
     | isLiveSlot _ = true
 
   fun addBytes (ed : editor) (hdr : Arj.entry_header, data : Word8Vector.vector) : unit =
-    #slots ed := !(#slots ed) @ [SlotAddBytes {header = hdr, data = data}]
+    #addedRev ed := SlotAddBytes {header = hdr, data = data} :: !(#addedRev ed)
 
   fun addFile (ed : editor) (hdr : Arj.entry_header, diskPath : string) : unit =
-    #slots ed := !(#slots ed) @ [SlotAddFile {header = hdr, diskPath = diskPath}]
+    #addedRev ed := SlotAddFile {header = hdr, diskPath = diskPath} :: !(#addedRev ed)
 
   fun addDirectory (ed : editor) (name : string) : unit =
     let
@@ -188,7 +198,7 @@ struct
              | SlotAddBytes {header, ...} => SlotAddBytes {header = header, data = data}
              | SlotAddFile {header, ...} => SlotAddBytes {header = header, data = data}
              | SlotRemoved _ => s)
-          else s) (!(#slots ed))
+          else s) (allSlots ed)
     in
       if not (!found) then fail (Arj.IoError, SOME name, "replaceBytes target not found: " ^ name)
       else #slots ed := next
@@ -208,7 +218,7 @@ struct
              | SlotAddBytes {header, ...} => SlotAddFile {header = header, diskPath = diskPath}
              | SlotAddFile {header, ...} => SlotAddFile {header = header, diskPath = diskPath}
              | SlotRemoved _ => s)
-          else s) (!(#slots ed))
+          else s) (allSlots ed)
     in
       if not (!found) then fail (Arj.IoError, SOME name, "replaceFile target not found: " ^ name)
       else #slots ed := next
@@ -229,7 +239,7 @@ struct
   fun updateBytes (ed : editor) (hdr : Arj.entry_header, data : Word8Vector.vector) : bool =
     let
       val nm = #name hdr
-      val existing = List.find (fn s => isLiveSlot s andalso slotCurrentName s = nm) (!(#slots ed))
+      val existing = List.find (fn s => isLiveSlot s andalso slotCurrentName s = nm) (allSlots ed)
     in
       case existing of
         NONE => (addBytes ed (hdr, data); true)
@@ -242,7 +252,7 @@ struct
   fun freshenBytes (ed : editor) (hdr : Arj.entry_header, data : Word8Vector.vector) : bool =
     let
       val nm = #name hdr
-      val existing = List.find (fn s => isLiveSlot s andalso slotCurrentName s = nm) (!(#slots ed))
+      val existing = List.find (fn s => isLiveSlot s andalso slotCurrentName s = nm) (allSlots ed)
     in
       case existing of
         NONE => false
@@ -264,7 +274,7 @@ struct
              | SlotReplaceBytes {orig, ...} => SOME (SlotRemoved orig)
              | SlotReplaceFile {orig, ...} => SOME (SlotRemoved orig)
              | _ => NONE)
-          else SOME s) (!(#slots ed))
+          else SOME s) (allSlots ed)
     in
       #slots ed := next;
       !removed
@@ -282,7 +292,7 @@ struct
               if #index orig = idx then (found := true; SlotRemoved orig) else s
           | SlotReplaceFile {orig, ...} =>
               if #index orig = idx then (found := true; SlotRemoved orig) else s
-          | _ => s) (!(#slots ed))
+          | _ => s) (allSlots ed)
     in
       if not (!found) then fail (Arj.IoError, NONE, "removeByIndex out of range: " ^ Int.toString idx)
       else #slots ed := next
@@ -300,7 +310,7 @@ struct
               if pred orig then (cnt := !cnt + 1; SlotRemoved orig) else s
           | SlotReplaceFile {orig, ...} =>
               if pred orig then (cnt := !cnt + 1; SlotRemoved orig) else s
-          | _ => s) (!(#slots ed))
+          | _ => s) (allSlots ed)
     in
       #slots ed := next;
       !cnt
@@ -334,7 +344,7 @@ struct
                    encryption = #encryption h, passwordModifier = #passwordModifier h
                  }, diskPath = diskPath}
              | _ => s)
-          else s) (!(#slots ed))
+          else s) (allSlots ed)
     in
       if not (!found) then fail (Arj.IoError, SOME from, "rename source not found: " ^ from)
       else #slots ed := next
@@ -360,7 +370,7 @@ struct
                              reEncrypt = reEncrypt, firstChapOverride = firstChapOverride, lastChapOverride = lastChapOverride})
                 else s
               end
-          | _ => s) (!(#slots ed))
+          | _ => s) (allSlots ed)
     in
       #slots ed := next;
       !changed
@@ -389,7 +399,7 @@ struct
                            metaTouched = true, reEncrypt = reEncrypt,
                            firstChapOverride = firstChapOverride, lastChapOverride = lastChapOverride}
              | _ => s)
-          else s) (!(#slots ed))
+          else s) (allSlots ed)
     in
       if not (!found) then fail (Arj.IoError, SOME name, "setMetadata target not found: " ^ name)
       else #slots ed := next
@@ -409,7 +419,7 @@ struct
                            reEncrypt = SOME {oldPassword = oldPassword, newEncryption = newEncryption},
                            firstChapOverride = firstChapOverride, lastChapOverride = lastChapOverride}
              | _ => s)
-          else s) (!(#slots ed))
+          else s) (allSlots ed)
     in
       if not (!found) then fail (Arj.IoError, SOME name, "setEncryption target not found: " ^ name)
       else #slots ed := next
@@ -439,7 +449,7 @@ struct
                             reEncrypt = reEncrypt, firstChapOverride = SOME fc, lastChapOverride = SOME (chap - 1)}
                 else s
               end
-          | _ => s) (!(#slots ed))
+          | _ => s) (allSlots ed)
     in
       #slots ed := next
     end
@@ -469,7 +479,7 @@ struct
                    | NONE =>
                        if metaTouched then (rawCnt := !rawCnt + 1; UpdateMetaRaw (#name entry))
                        else (rawCnt := !rawCnt + 1; KeepRaw (#name entry)))
-      val acts = List.map one (!(#slots ed))
+      val acts = List.map one (allSlots ed)
       val m0 = Arj.mainHeader (#arch ed)
       val secCleared = #secured (#flags m0) orelse #oldSecured (#flags m0)
       val nextChap =
@@ -487,11 +497,7 @@ struct
     end
 
   fun readDiskFile (path : string) : Word8Vector.vector =
-    let
-      val ins = BinIO.openIn path
-      val v = BinIO.inputAll ins handle ex => (BinIO.closeIn ins; raise ex)
-      val () = BinIO.closeIn ins
-    in v end
+    FileIo.readBytes path
 
   fun headerFromEntry (e : Arj.entry, nm : string, meta : metadata_patch,
                        fcOpt : int option, lcOpt : int option) : Arj.entry_header = {
@@ -639,7 +645,7 @@ struct
             | findE (SlotKeep {reEncrypt = SOME {newEncryption = SOME (m, _), ...}, ...} :: _) = m
             | findE (_ :: rest) = findE rest
         in
-          findE (!(#slots ed))
+          findE (allSlots ed)
         end
       val effOpts : Arj.write_options = {
         archiveName = effArchName,
@@ -771,7 +777,7 @@ struct
                       ArjStream.copyRawEntry w (arch, entry)
             end
 
-      val () = List.app emitSlot (!(#slots ed))
+      val () = List.app emitSlot (allSlots ed)
       val () =
         case newChapOpt of
           SOME c => ArjStream.addChapterMark w {chapter = c, mtime = #fixedTime opts0}
@@ -875,24 +881,10 @@ struct
                 val entriesOff = 4 + mSz + 4 + 2 (* no ext hdrs on freshly built main hdr *)
                 val deltaSlice = Word8VectorSlice.slice (deltaFull, entriesOff, NONE)
                 val eoaPos = IntInf.- (fSize, IntInf.fromInt 4)
-                val fd = Posix.FileSys.openf (path, Posix.FileSys.O_RDWR, Posix.FileSys.O.flags [])
-                val () =
-                  (ignore (Posix.IO.lseek (fd, Position.fromLarge eoaPos, Posix.IO.SEEK_SET));
-                   let
-                     val total = Word8VectorSlice.length deltaSlice
-                     fun writeAll off =
-                       if off >= total then ()
-                       else
-                         let val n = Posix.IO.writeVec (fd, Word8VectorSlice.subslice (deltaSlice, off, NONE))
-                         in if n <= 0 then fail (Arj.IoError, NONE, "short write during appendToFile")
-                            else writeAll (off + n) end
-                   in
-                     writeAll 0;
-                     Posix.IO.close fd
-                   end)
-                  handle ex => (Posix.IO.close fd handle _ => (); raise ex)
               in
-                ()
+                FileIo.withPatchFile path (fn pf => FileIo.patchWriteAt (pf, eoaPos, deltaSlice))
+                handle ex as Arj.ArjError _ => raise ex
+                     | ex => fail (Arj.IoError, NONE, exnMessage ex)
               end
           end
       end

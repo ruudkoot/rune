@@ -30,7 +30,7 @@ expressions, MUN identifiers, and pass-based `SCOPE`/`FREEZE` MDX scripts.
 <pre>
 signature MDX_PARSE =
 sig
-  type <a href="#type-span">span</a> = {<a href="#fld-span.line">line</a> : int, <a href="#fld-span.col">col</a> : int, <a href="#fld-span.offset">offset</a> : int}
+  type <a href="#type-span">span</a> = SourcePos.span
   exception <a href="#exn-syntaxerror">SyntaxError</a> of {<a href="#fld-syntaxerror.span">span</a> : span, <a href="#fld-syntaxerror.message">message</a> : string}
   val <a href="#val-parse">parse</a> : string -&gt; MdxAst.statement
   val <a href="#val-parsewith">parseWith</a> : CubeVal.limits -&gt; string -&gt; MdxAst.statement
@@ -45,16 +45,10 @@ end
 ### <a name="type-span"></a>`span`
 
 ```sml
-type span = {line : int, col : int, offset : int}
+type span = SourcePos.span
 ```
 
 Source span pointing into parsed MDX input.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-span.line"></a>`line` | `int` |  |
-| <a name="fld-span.col"></a>`col` | `int` |  |
-| <a name="fld-span.offset"></a>`offset` | `int` |  |
 
 ### <a name="exn-syntaxerror"></a>`SyntaxError`
 

@@ -3,29 +3,9 @@
    lib/xsd, and lib/xquery (docs/plans/lib/xml-part2.md, M9 / D15). *)
 structure XqfttsConfRunner =
 struct
-  fun trim s =
-    let
-      val n = size s
-      fun lo i = if i < n andalso Char.isSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun readBytesFile path =
-    let
-      val ins = BinIO.openIn path
-      fun loop acc =
-        let val v = BinIO.inputN (ins, 16384)
-        in if Word8Vector.length v = 0 then Word8Vector.concat (List.rev acc) else loop (v :: acc) end
-      val res = loop [] handle ex => (BinIO.closeIn ins; raise ex)
-      val () = BinIO.closeIn ins
-    in res end
-
-  fun readTextFile path = Byte.bytesToString (readBytesFile path)
-
-  fun fileExists path =
-    OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
+  val trim = Sh.trim
+  val readTextFile = FileIo.readText
+  val fileExists = Sh.exists
 
   fun normalizePath (p : string) : string =
     let
@@ -165,16 +145,15 @@ struct
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val dirRef = ref (case OS.Process.getEnv "RUNE_XQFTTS_DIR" of SOME d => d | NONE => "/tmp/xqftts")
-      val filterRef = ref (NONE : string option)
-      val maxPrintRef = ref 40
+      val maxPrintRef = ref (#maxPrint opts)
       fun parse [] = ()
         | parse ("--dir" :: d :: rest) = (dirRef := d; parse rest)
-        | parse ("--filter" :: f :: rest) = (filterRef := SOME f; parse rest)
         | parse ("--max-failures" :: m :: rest) =
             (case Int.fromString m of SOME n => maxPrintRef := n | NONE => (); parse rest)
         | parse (d :: rest) = (dirRef := d; parse rest)
-      val () = parse args
+      val () = parse (#rest opts)
       val dir = !dirRef
       val catPath = joinRel (dir, "XQFTTSCatalog.xml")
       val catDoc = parseXmlFile catPath
@@ -190,44 +169,28 @@ struct
                 (SOME id, SOME f) => SOME (id, f)
               | _ => NONE) (findChildren (sEl, "source"))
 
-      val passN = ref 0
-      val failN = ref 0
-      val skipN = ref 0
-      val failuresRev = ref ([] : string list)
+      val tally = ConfHarness.newTally {suite = "xqftts", maxPrint = !maxPrintRef}
 
       fun walk (el : Xml.element) =
         let val loc = #localName (#name el)
         in
           if loc = "test-case" then
-            let
-              val nm = Option.getOpt (attrOf (el, "name"), "?")
-              val keep =
-                case !filterRef of
-                  NONE => true
-                | SOME f => String.isSubstring f nm
+            let val nm = Option.getOpt (attrOf (el, "name"), "?")
             in
-              if not keep then ()
+              if not (ConfHarness.matchesFilter (opts, nm)) then ()
               else
                 case runTestCase (dir, queryBase, outBase, sources, el) of
-                  ("PASS", _) => passN := !passN + 1
-                | ("SKIP", _) => skipN := !skipN + 1
-                | ("FAIL", SOME msg) => (failN := !failN + 1; failuresRev := msg :: !failuresRev)
+                  ("PASS", _) => ConfHarness.recordPass (tally, nm)
+                | ("SKIP", _) => ConfHarness.recordSkip (tally, nm, "")
+                | ("FAIL", SOME msg) => ConfHarness.recordFail (tally, nm, msg)
                 | _ => ()
             end
           else List.app walk (elemChildren el)
         end
 
       val () = walk root
-      val failures = List.rev (!failuresRev)
-      val shown = if List.length failures > !maxPrintRef then List.take (failures, !maxPrintRef) else failures
-      val () = List.app (fn m => print ("  FAIL " ^ m ^ "\n")) shown
-      val total = !passN + !failN + !skipN
-      val status = if !failN = 0 then "PASS" else "FAIL"
     in
-      print (status ^ " xqftts: " ^ Int.toString (!passN) ^ " pass, " ^
-             Int.toString (!failN) ^ " fail, " ^
-             Int.toString (!skipN) ^ " skipped, " ^
-             Int.toString total ^ " total\n");
-      if !failN = 0 then () else Posix.Process.exit 0w1
+      if OS.Process.isSuccess (ConfHarness.finish tally) then ()
+      else Posix.Process.exit 0w1
     end
 end

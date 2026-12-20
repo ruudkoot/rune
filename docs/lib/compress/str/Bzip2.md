@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BZIP2`](../sig/BZIP2.md) |
 | Status | required |
-| Members | 14 |
+| Members | 19 |
 | Tests | not listed |
 | Source | [lib/compress/bzip2.sml](../../../../lib/compress/bzip2.sml) |
 
@@ -29,15 +29,20 @@ What each means is on [`BZIP2`](../sig/BZIP2.md); the types are this structure's
 | --- | --- | --- |
 | type | [`deflater`](../sig/BZIP2.md#type-deflater) | *a type of its own* |
 | type | [`inflater`](../sig/BZIP2.md#type-inflater) | *a type of its own* |
+| type | [`stats`](../sig/BZIP2.md#type-stats) | `{finished : bool, totalIn : IntInf.int, totalOut : IntInf.int}` |
 | val | [`compress`](../sig/BZIP2.md#val-compress) | `int -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompress`](../sig/BZIP2.md#val-decompress) | `Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompressSlice`](../sig/BZIP2.md#val-decompressslice) | `IntInf.int option -> Word8VectorSlice.slice -> {consumed : int, data : Word8Vector.vector}` |
+| val | [`decompressWith`](../sig/BZIP2.md#val-decompresswith) | `IntInf.int option -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompressWithLimit`](../sig/BZIP2.md#val-decompresswithlimit) | `IntInf.int option -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`defaultBlockSize`](../sig/BZIP2.md#val-defaultblocksize) | `int` |
 | val | [`deflateChunk`](../sig/BZIP2.md#val-deflatechunk) | `deflater * Word8VectorSlice.slice -> Word8Vector.vector` |
+| val | [`deflaterStats`](../sig/BZIP2.md#val-deflaterstats) | `deflater -> stats` |
 | val | [`finishDeflate`](../sig/BZIP2.md#val-finishdeflate) | `deflater -> Word8Vector.vector` |
 | val | [`finishInflate`](../sig/BZIP2.md#val-finishinflate) | `inflater -> unit` |
 | val | [`inflateChunk`](../sig/BZIP2.md#val-inflatechunk) | `inflater * Word8VectorSlice.slice -> {consumed : int, finished : bool, out : Word8Vector.vector}` |
+| val | [`inflateInto`](../sig/BZIP2.md#val-inflateinto) | `inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}` |
+| val | [`inflaterStats`](../sig/BZIP2.md#val-inflaterstats) | `inflater -> stats` |
 | val | [`isBzip2`](../sig/BZIP2.md#val-isbzip2) | `Word8Vector.vector -> bool` |
 | val | [`newDeflater`](../sig/BZIP2.md#val-newdeflater) | `int -> deflater` |
 | val | [`newInflater`](../sig/BZIP2.md#val-newinflater) | `{maxOutput : IntInf.int option, multiStream : bool} -> inflater` |

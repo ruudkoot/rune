@@ -18,31 +18,28 @@ struct
   (* YAML 1.2.2 section 5.2 Table 5.1 encoding & BOM detection from leading bytes.
      Returns (scheme, bomBytesToSkip). *)
   fun detectEncoding (bytes : Word8Vector.vector) : Encoding.scheme * int =
-    let
-      val n = Word8Vector.length bytes
-      fun b i = Word8.toInt (Word8Vector.sub (bytes, i))
-    in
-      if n >= 4 andalso b 0 = 0x00 andalso b 1 = 0x00 andalso b 2 = 0xFE andalso b 3 = 0xFF then
-        (Encoding.Utf32BE, 4)
-      else if n >= 4 andalso b 0 = 0xFF andalso b 1 = 0xFE andalso b 2 = 0x00 andalso b 3 = 0x00 then
-        (Encoding.Utf32LE, 4)
-      else if n >= 4 andalso b 0 = 0x00 andalso b 1 = 0x00 andalso b 2 = 0x00 andalso b 3 <> 0x00 then
-        (Encoding.Utf32BE, 0)
-      else if n >= 4 andalso b 0 <> 0x00 andalso b 1 = 0x00 andalso b 2 = 0x00 andalso b 3 = 0x00 then
-        (Encoding.Utf32LE, 0)
-      else if n >= 2 andalso b 0 = 0xFE andalso b 1 = 0xFF then
-        (Encoding.Utf16BE, 2)
-      else if n >= 2 andalso b 0 = 0xFF andalso b 1 = 0xFE then
-        (Encoding.Utf16LE, 2)
-      else if n >= 2 andalso b 0 = 0x00 andalso b 1 <> 0x00 then
-        (Encoding.Utf16BE, 0)
-      else if n >= 2 andalso b 0 <> 0x00 andalso b 1 = 0x00 then
-        (Encoding.Utf16LE, 0)
-      else if n >= 3 andalso b 0 = 0xEF andalso b 1 = 0xBB andalso b 2 = 0xBF then
-        (Encoding.Utf8, 3)
-      else
-        (Encoding.Utf8, 0)
-    end
+    case Encoding.sniffBom (Word8VectorSlice.full bytes) of
+      SOME (Encoding.BomUtf32BE, len) => (Encoding.Utf32BE, len)
+    | SOME (Encoding.BomUtf32LE, len) => (Encoding.Utf32LE, len)
+    | SOME (Encoding.BomUtf16BE, len) => (Encoding.Utf16BE, len)
+    | SOME (Encoding.BomUtf16LE, len) => (Encoding.Utf16LE, len)
+    | SOME (Encoding.BomUtf8, len) => (Encoding.Utf8, len)
+    | NONE =>
+        let
+          val n = Word8Vector.length bytes
+          fun b i = Word8.toInt (Word8Vector.sub (bytes, i))
+        in
+          if n >= 4 andalso b 0 = 0x00 andalso b 1 = 0x00 andalso b 2 = 0x00 andalso b 3 <> 0x00 then
+            (Encoding.Utf32BE, 0)
+          else if n >= 4 andalso b 0 <> 0x00 andalso b 1 = 0x00 andalso b 2 = 0x00 andalso b 3 = 0x00 then
+            (Encoding.Utf32LE, 0)
+          else if n >= 2 andalso b 0 = 0x00 andalso b 1 <> 0x00 then
+            (Encoding.Utf16BE, 0)
+          else if n >= 2 andalso b 0 <> 0x00 andalso b 1 = 0x00 then
+            (Encoding.Utf16LE, 0)
+          else
+            (Encoding.Utf8, 0)
+        end
 
   fun isSupportedYamlEncoding enc =
     case enc of

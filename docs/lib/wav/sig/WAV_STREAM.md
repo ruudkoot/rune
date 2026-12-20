@@ -39,7 +39,7 @@ sig
   val <a href="#val-openreader">openReader</a> : Wav.limits -&gt; string -&gt; reader
   val <a href="#val-readerheader">readerHeader</a> : reader -&gt; Wav.header_info
   val <a href="#val-framesremaining">framesRemaining</a> : reader -&gt; IntInf.int
-  val <a href="#val-readframes">readFrames</a> : reader * int -&gt; Audio.t
+  val <a href="#val-readframes">readFrames</a> : reader * int -&gt; Audio.t option
   val <a href="#val-closereader">closeReader</a> : reader -&gt; unit
   val <a href="#val-foldframes">foldFrames</a> : Wav.limits -&gt; {<a href="#fld-foldframes.path">path</a> : string, <a href="#fld-foldframes.blockframes">blockFrames</a> : int} -&gt; (Audio.t * 'a -&gt; 'a) -&gt; 'a -&gt; 'a
   val <a href="#val-openwriter">openWriter</a> : {
@@ -101,12 +101,12 @@ val framesRemaining : reader -> IntInf.int
 ### <a name="val-readframes"></a>`readFrames`
 
 ```sml
-val readFrames : reader * int -> Audio.t
+val readFrames : reader * int -> Audio.t option
 ```
 
 `readFrames (r, maxFrames)` reads up to `maxFrames` sample frames from `r` into a compact [`Audio.t`](../../audio/sig/AUDIO.md#type-t).
 
-Returns a 0-frame [`Audio.t`](../../audio/sig/AUDIO.md#type-t) at end-of-data.
+Returns `NONE` at end-of-data, if `r` is closed, or if `maxFrames <= 0`.
 
 ### <a name="val-closereader"></a>`closeReader`
 

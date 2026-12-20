@@ -14,7 +14,7 @@
 
 ```sml
 signature FOREIGN_TEXT
-structure ForeignText : FOREIGN_TEXT
+structure ForeignText :> FOREIGN_TEXT
 ```
 
 | Implementation |  | Source |

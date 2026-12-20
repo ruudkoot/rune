@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 648 requirements between the 166 files become 280 arrows.
+library and not a wall of lines: the 649 requirements between the 166 files become 280 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -129,8 +129,8 @@ flowchart TD
 flowchart TD
   n6["IntInf<br>LargeInt"]
   n7["Int"]
-  n8["Word"]
-  n9["Word64<br>LargeWord"]
+  n8["Word64<br>LargeWord"]
+  n9["Word"]
   n10(["WORD"])
   n11["SysWord"]
   n12(["INTEGER"])
@@ -163,7 +163,7 @@ flowchart TD
   n13 --> n12
   n14 --> n12
   n15 --> n12
-  n16 --> n7
+  n16 --> n12
   n17 --> n10
   n18 --> n10
   n19 --> n10
@@ -171,16 +171,16 @@ flowchart TD
   n23 --> n7
   n36 --> n23
   n36 --> n35
-  n60 --> n12
   n60 --> n16
   n119 --> n12
-  n119 --> n8
+  n119 --> n9
   n148 --> n23
   n148 --> n123
   n159 --> n148
-  n159 --> n8
+  n159 --> n9
   n160 --> n159
   n160 --> n35
+  n160 --> n19
 ```
 
 It also needs Text and characters (4), Lists and options (2), Sequences (3).

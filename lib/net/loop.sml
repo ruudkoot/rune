@@ -19,7 +19,7 @@ struct
      error; a paused one wants no readiness *)
   type work = {alive : bool ref, paused : bool ref, eager : bool, try : unit -> bool, fail : E.error -> unit}
 
-  type entry = {sock : int, token : int, readers : work list ref, writers : work list ref, interest : int ref}
+  type entry = {sock : int, token : int, readers : work Queue.t ref, writers : work Queue.t ref, interest : int ref}
 
   (* tables keyed by an int *)
   structure Table =
@@ -171,12 +171,19 @@ struct
 
   (* ---- entries *)
   fun alive (op' : work) = !(#alive op')
-  fun wants (ops : work list) = List.exists (fn w => alive w andalso not (!(#paused w))) ops
+  fun queueWants (q : work Queue.t) =
+    case Queue.dequeue q of
+      NONE => false
+    | SOME (w, rest) => if alive w andalso not (!(#paused w)) then true else queueWants rest
+  fun queueHasAlive (q : work Queue.t) =
+    case Queue.dequeue q of
+      NONE => false
+    | SOME (w, rest) => if alive w then true else queueHasAlive rest
 
   fun updateInterest (l as Loop {watched, ...}, e : entry) =
     let
-      val want = (if wants (!(#readers e)) then NetDriver.readable else 0)
-                 + (if wants (!(#writers e)) then NetDriver.writable else 0)
+      val want = (if queueWants (!(#readers e)) then NetDriver.readable else 0)
+                 + (if queueWants (!(#writers e)) then NetDriver.writable else 0)
     in
       if want <> !(#interest e) then
         (if !(#interest e) = 0 then watched := !watched + 1 else ();
@@ -187,15 +194,20 @@ struct
     end
 
   (* the queue's operations tried in order, until one would wait *)
-  fun processQueue (queue : work list ref) =
+  fun processQueue (queue : work Queue.t ref) =
     let
-      fun go [] = []
-        | go (w :: rest) =
-            if not (alive w) then go rest
-            else if !(#paused w) then w :: go rest
-            else if #try w () then go rest
-            else w :: rest
-    in queue := go (!queue) end
+      fun go (q, pausedRev) =
+        case Queue.dequeue q of
+          NONE => queue := Queue.fromList (List.rev pausedRev)
+        | SOME (w, rest) =>
+            if not (alive w) then go (rest, pausedRev)
+            else if !(#paused w) then go (rest, w :: pausedRev)
+            else if #try w () then go (rest, pausedRev)
+            else
+              case pausedRev of
+                [] => queue := q
+              | _ => queue := Queue.fromList (List.revAppend (pausedRev, Queue.toList q))
+    in go (!queue, []) end
 
   fun process (l, e : entry, readerSide) =
     (processQueue (if readerSide then #readers e else #writers e); updateInterest (l, e))
@@ -217,9 +229,9 @@ struct
         let
           val token = !nextToken
           val () = nextToken := (token + 1) mod 1073741824
-          val e = {sock = h, token = token, readers = ref [], writers = ref [], interest = ref 0}
+          val e = {sock = h, token = token, readers = ref Queue.empty, writers = ref Queue.empty, interest = ref 0}
           fun onClose () =
-            let val ops = !(#readers e) @ !(#writers e)
+            let val ops = Queue.toList (!(#readers e)) @ Queue.toList (!(#writers e))
             in removeEntry (l, e); List.app (fn w => if alive w then #fail w (closedError ()) else ()) ops end
         in
           Table.insert (byHandle, h, e);
@@ -257,7 +269,7 @@ struct
   fun enqueue (l, e : entry, readerSide, op' : work, fail, deadline) =
     let
       val queue = if readerSide then #readers e else #writers e
-      val first = not (List.exists alive (!queue))
+      val first = not (queueHasAlive (!queue))
       val timer =
         case NetDeadline.instant deadline of
           NONE => ref false
@@ -268,7 +280,7 @@ struct
       val op' = {alive = #alive op', paused = #paused op', eager = #eager op',
                  try = fn () => (#try op' () before (if alive op' then () else killTimer (l, timer))),
                  fail = fn err => (killTimer (l, timer); #fail op' err)}
-      val () = queue := !queue @ [op']
+      val () = queue := Queue.enqueue (!queue, op')
       (* a deadline that has passed ends the operation untried, as the
          driver's blocking calls do (R4) *)
       val () = if passed (l, deadline)
@@ -541,7 +553,7 @@ struct
                      try = fn () => (f (); false),
                      fail = fn _ => if !live then (live := false; ops := !ops - 1) else ()}
           val queue = if readerSide then #readers e else #writers e
-        in queue := !queue @ [op']; op' end
+        in queue := Queue.enqueue (!queue, op'); op' end
       val added = (if r then [add true] else []) @ (if w then [add false] else [])
       val () = updateInterest (l, e)
     in

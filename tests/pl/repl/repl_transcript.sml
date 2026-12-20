@@ -827,6 +827,42 @@ struct
           ()
         end)
 
+  (* ---- 8. B47 / B53 Regression: big arity use_module & cyclic/DAG answers ---- *)
+
+  fun testRegressionB47AndB53 () =
+    withTempDir ("rpl_b47_b53", fn dir =>
+      let
+        val modPl = OS.Path.joinDirFile {dir = dir, file = "huge_imp.pl"}
+        val () = writeFile (modPl, ":- module(huge_imp, [ok/1]).\nok(yes).\n")
+        val script =
+          "use_module('" ^ modPl ^ "', [ok/1, big/99999999999999999999999999999999]).\n\
+          \ok(A).\n\
+          \use_module('" ^ modPl ^ "', except([big//99999999999999999999999999999999])).\n\
+          \ok(B).\n\
+          \[user].\n\
+          \mk_dag(0, leaf(1)) :- !.\n\
+          \mk_dag(N, node(X, X)) :- N > 0, N1 is N - 1, mk_dag(N1, X).\n\
+          \mk_cyc(0, Root, Root) :- !.\n\
+          \mk_cyc(N, Root, step(N, Next)) :- N > 0, N1 is N - 1, mk_cyc(N1, Root, Next).\n\
+          \end_of_file.\n\
+          \set_prolog_flag(toplevel_print_factorized, true).\n\
+          \mk_dag(30, Dag).\n\
+          \mk_cyc(300, Cyc, Cyc), Cyc = step(300, _).\n\
+          \halt.\n"
+        val res = runSwiRepl (dir, script)
+        val out = #stdout res
+      in
+        check ("B47/B53 session exits 0 without Overflow or hang", #ok res);
+        check ("B47 use_module with oversized / arity still imports ok/1 -> A = yes.",
+               has (out, "A = yes."));
+        check ("B47 use_module with oversized // except arity keeps ok/1 -> B = yes.",
+               has (out, "B = yes."));
+        check ("B53 factorized 2^30 DAG formats with shared bindings",
+               has (out, "Dag = node(_S") andalso has (out, "leaf(1)"));
+        check ("B53 300-step cycle terminates and prints Cyc =",
+               has (out, "Cyc = step(300,"))
+      end)
+
   val tests =
     Test.describe "prolog/repl/transcript" [
       Test.it "answers-and-single-key-actions" testAnswerActions,
@@ -835,7 +871,8 @@ struct
       Test.it "byrd-6-port-debugger" testByrd6PortDebugger,
       Test.it "break-abort-utilities-and-commands" testBreakAbortUtilitiesAndCommands,
       Test.it "strict-iso-gating" testStrictIsoGating,
-      Test.it "swipl-differential-oracle" testSwiplDifferentialOracle
+      Test.it "swipl-differential-oracle" testSwiplDifferentialOracle,
+      Test.it "b47-b53-regressions" testRegressionB47AndB53
     ]
 end
 

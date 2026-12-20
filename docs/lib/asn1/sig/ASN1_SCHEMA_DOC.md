@@ -14,7 +14,7 @@
 
 ```sml
 signature ASN1_SCHEMA_DOC
-structure Asn1SchemaDoc :> ASN1_SCHEMA_DOC
+structure Asn1SchemaDoc : ASN1_SCHEMA_DOC
 ```
 
 | Implementation |  | Source |

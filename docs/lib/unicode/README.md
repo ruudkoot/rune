@@ -37,7 +37,6 @@ version too.
 | [`NORMALIZE`](sig/NORMALIZE.md) | Normalisation: the canonical forms of Unicode Standard Annex \#15. |
 | [`SCRIPT`](sig/SCRIPT.md) | Unicode UAX \#24 Script, Script\_Extensions, Arabic Joining\_Type, and Unicode Blocks property lookups and script-run resolution. |
 | [`UNICODE_CASE_FOLD`](sig/UNICODE_CASE_FOLD.md) | Case folding and full Unicode case mappings (Unicode Standard section 3\.13, CaseFolding.txt, SpecialCasing.txt). |
-| [`UNICODE_CODE_POINT_DATA`](sig/UNICODE_CODE_POINT_DATA.md) | Generated Unicode 18.0.0 raw lookup tables for [`CodePoint`](str/CodePoint.md) and external language runtimes. |
 | [`UNICODE_SECURITY`](sig/UNICODE_SECURITY.md) | The security mechanisms of Unicode Technical Standard \#39 for identifiers: which code points the standard allows in identifiers and of what type they are, the scripts of a string and how far they mix, and the skeletons by which two strings are confusable. |
 | [`UTF8`](sig/UTF8.md) | UTF-8: code points written as bytes and read back, strictly. |
 

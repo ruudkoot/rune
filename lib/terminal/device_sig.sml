@@ -62,6 +62,9 @@ sig
   (* `write s` writes `s` to the standard output at once. *)
   val write : string -> unit
 
+  (* `clearScreen ()` clears the terminal display and moves the cursor to the top-left home position. *)
+  val clearScreen : unit -> unit
+
   (* `policy ()` is how the terminal measures a grapheme cluster.
 
      By code point in VS Code's terminal on Windows (`TERM_PROGRAM`),

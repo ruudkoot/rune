@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 5 of 5 entries documented |
+| Documentation | 8 of 8 entries documented |
 | Tests | not listed |
 | Source | [lib/crypto/crypto\_hash\_sig.sml](../../../../lib/crypto/crypto_hash_sig.sml) |
 
@@ -38,6 +38,9 @@ sig
   val <a href="#val-blocksize">blockSize</a> : alg -&gt; int
   val <a href="#val-digest">digest</a> : alg * Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-hmac">hmac</a> : alg * {<a href="#fld-hmac.key">key</a> : Word8Vector.vector, <a href="#fld-hmac.message">message</a> : Word8Vector.vector} -&gt; Word8Vector.vector
+  val <a href="#val-hkdfextract">hkdfExtract</a> : {<a href="#fld-hkdfextract.hash">hash</a> : alg, <a href="#fld-hkdfextract.salt">salt</a> : Word8Vector.vector, <a href="#fld-hkdfextract.ikm">ikm</a> : Word8Vector.vector} -&gt; Word8Vector.vector
+  val <a href="#val-hkdfexpand">hkdfExpand</a> : {<a href="#fld-hkdfexpand.hash">hash</a> : alg, <a href="#fld-hkdfexpand.prk">prk</a> : Word8Vector.vector, <a href="#fld-hkdfexpand.info">info</a> : Word8Vector.vector, <a href="#fld-hkdfexpand.length">length</a> : int} -&gt; Word8Vector.vector
+  val <a href="#val-tls13expandlabel">tls13ExpandLabel</a> : {<a href="#fld-tls13expandlabel.hash">hash</a> : alg, <a href="#fld-tls13expandlabel.secret">secret</a> : Word8Vector.vector, <a href="#fld-tls13expandlabel.label">label</a> : string, <a href="#fld-tls13expandlabel.context">context</a> : Word8Vector.vector, <a href="#fld-tls13expandlabel.length">length</a> : int} -&gt; Word8Vector.vector
 end
 </pre>
 
@@ -100,6 +103,57 @@ val hmac : alg * {key : Word8Vector.vector, message : Word8Vector.vector} -> Wor
 | --- | --- | --- |
 | <a name="fld-hmac.key"></a>`key` | `Word8Vector.vector` |  |
 | <a name="fld-hmac.message"></a>`message` | `Word8Vector.vector` |  |
+
+### <a name="val-hkdfextract"></a>`hkdfExtract`
+
+```sml
+val hkdfExtract : {hash : alg, salt : Word8Vector.vector, ikm : Word8Vector.vector} -> Word8Vector.vector
+```
+
+`hkdfExtract {hash, salt, ikm}` computes the RFC 5869 HKDF-Extract pseudorandom key from `salt` and `ikm` under `hash`.
+
+**Example** `Word8Vector.length (CryptoHash.hkdfExtract {hash = CryptoHash.Sha256, salt = Word8Vector.fromList [], ikm = Byte.stringToBytes "ikm"}) = 32`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-hkdfextract.hash"></a>`hash` | `alg` |  |
+| <a name="fld-hkdfextract.salt"></a>`salt` | `Word8Vector.vector` |  |
+| <a name="fld-hkdfextract.ikm"></a>`ikm` | `Word8Vector.vector` |  |
+
+### <a name="val-hkdfexpand"></a>`hkdfExpand`
+
+```sml
+val hkdfExpand : {hash : alg, prk : Word8Vector.vector, info : Word8Vector.vector, length : int} -> Word8Vector.vector
+```
+
+`hkdfExpand {hash, prk, info, length}` expands `prk` to `length` bytes per RFC 5869 HKDF-Expand.
+
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `length < 0` or `length > 255 * digestSize hash`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-hkdfexpand.hash"></a>`hash` | `alg` |  |
+| <a name="fld-hkdfexpand.prk"></a>`prk` | `Word8Vector.vector` |  |
+| <a name="fld-hkdfexpand.info"></a>`info` | `Word8Vector.vector` |  |
+| <a name="fld-hkdfexpand.length"></a>`length` | `int` |  |
+
+### <a name="val-tls13expandlabel"></a>`tls13ExpandLabel`
+
+```sml
+val tls13ExpandLabel : {hash : alg, secret : Word8Vector.vector, label : string, context : Word8Vector.vector, length : int} -> Word8Vector.vector
+```
+
+`tls13ExpandLabel {hash, secret, label, context, length}` computes RFC 8446 section 7.1 HKDF-Expand-Label.
+
+**Raises** [`Size`](../../basis/sig/GENERAL.md#exn-size) if `length < 0`, `length > 65535`, `length > 255 * digestSize hash`, or label/context exceeds 255 bytes.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-tls13expandlabel.hash"></a>`hash` | `alg` |  |
+| <a name="fld-tls13expandlabel.secret"></a>`secret` | `Word8Vector.vector` |  |
+| <a name="fld-tls13expandlabel.label"></a>`label` | `string` |  |
+| <a name="fld-tls13expandlabel.context"></a>`context` | `Word8Vector.vector` |  |
+| <a name="fld-tls13expandlabel.length"></a>`length` | `int` |  |
 
 ---
 

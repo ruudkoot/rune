@@ -10,16 +10,15 @@
      7. scalar-and-doc-floods: maxScalarBytes, maxDocuments, maxInputBytes *)
 structure YamlBombBound =
 struct
-  fun raisesYaml (cats : YamlPos.error_category list) (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle YamlPos.YamlError e => List.exists (fn c => #category e = c) cats
-
-  fun repeatStr (s : string, n : int) : string =
-    String.concat (List.tabulate (n, fn _ => s))
+  fun raisesYaml (name : string) (cats : YamlPos.error_category list) (f : unit -> 'a) : bool =
+    BombHarness.expectReject {
+      name = name,
+      run = f,
+      isExpected = fn YamlPos.YamlError e => List.exists (fn c => #category e = c) cats | _ => false
+    }
 
   fun main () =
     let
-      (* 1. Billion Laughs alias bomb (10^9 leaves from ~400 bytes) *)
       val lolBomb =
         "a: &a [\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\",\"lol\"]\n"
         ^ "b: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a,*a]\n"
@@ -30,14 +29,7 @@ struct
         ^ "g: &g [*f,*f,*f,*f,*f,*f,*f,*f,*f,*f]\n"
         ^ "h: &h [*g,*g,*g,*g,*g,*g,*g,*g,*g,*g]\n"
         ^ "i: &i [*h,*h,*h,*h,*h,*h,*h,*h,*h,*h]\n"
-      val b1 = raisesYaml [YamlPos.Limit] (fn () => Yaml.parse lolBomb)
 
-      (* 2. Cyclic aliases (direct & mapping-key self-cycle) *)
-      val b2a = raisesYaml [YamlPos.CyclicAlias] (fn () => Yaml.parse "&a [ *a ]\n")
-      val b2b = raisesYaml [YamlPos.CyclicAlias] (fn () => Yaml.parse "&a { k: *a }\n")
-      val b2c = YamlNode.hasCycles (YamlNode.parse "&a [ *a ]\n")
-
-      (* 3. Merge-key amplification bomb *)
       val mergeBomb =
         "m0: &m0 {k0: 1, k1: 2, k2: 3, k3: 4, k4: 5}\n"
         ^ "m1: &m1 {<<: [*m0, *m0, *m0, *m0, *m0]}\n"
@@ -47,25 +39,14 @@ struct
         ^ "m5: &m5 {<<: [*m4, *m4, *m4, *m4, *m4]}\n"
         ^ "m6: &m6 {<<: [*m5, *m5, *m5, *m5, *m5]}\n"
         ^ "m7: &m7 {<<: [*m6, *m6, *m6, *m6, *m6]}\n"
-      val b3 = raisesYaml [YamlPos.Limit] (fn () => Yaml.parseWith YamlConfig.compat11 mergeBomb)
 
-      (* 4. Deep flow nesting bomb *)
-      val flowSeqBomb = repeatStr ("[", 5000) ^ repeatStr ("]", 5000)
-      val flowMapBomb = repeatStr ("{a: ", 2000) ^ "1" ^ repeatStr ("}", 2000)
-      val b4a = raisesYaml [YamlPos.Limit] (fn () => Yaml.parse flowSeqBomb)
-      val b4b = raisesYaml [YamlPos.Limit] (fn () => Yaml.parse flowMapBomb)
-
-      (* 5. Deep block indentation bomb *)
+      val flowSeqBomb = BombHarness.repeatStr ("[", 5000) ^ BombHarness.repeatStr ("]", 5000)
+      val flowMapBomb = BombHarness.repeatStr ("{a: ", 2000) ^ "1" ^ BombHarness.repeatStr ("}", 2000)
       val blockLines =
         String.concat (List.tabulate (600, fn i =>
           CharVector.tabulate (i, fn _ => #" ") ^ "a:\n")) ^ CharVector.tabulate (600, fn _ => #" ") ^ "1\n"
-      val b5 = raisesYaml [YamlPos.Limit] (fn () => Yaml.parse blockLines)
+      val longKey = "[" ^ BombHarness.repeatStr ("a", 200000) ^ ": 1]"
 
-      (* 6. Unclosed simple-key lookahead bomb *)
-      val longKey = "[" ^ repeatStr ("a", 200000) ^ ": 1]"
-      val b6 = raisesYaml [YamlPos.Syntax, YamlPos.Limit] (fn () => Yaml.parse longKey)
-
-      (* 7. Scalar, document-count & input-byte caps *)
       val smallLim : YamlConfig.limits = {
         maxDepth = SOME 64,
         maxAliasExpansions = SOME 100,
@@ -77,24 +58,24 @@ struct
         maxInputBytes = SOME 8192
       }
       val smallCfg = YamlConfig.withLimits smallLim YamlConfig.default
-      val b7a = raisesYaml [YamlPos.Limit] (fn () => Yaml.parseWith smallCfg ("a: \"" ^ repeatStr ("x", 5000) ^ "\"\n"))
-      val b7b = raisesYaml [YamlPos.Limit] (fn () => Yaml.parseAllWith smallCfg (repeatStr ("---\n1\n", 25)))
-      val b7c = raisesYaml [YamlPos.Limit] (fn () =>
-        Yaml.parseBytes smallCfg (Byte.stringToBytes (repeatStr ("a: 1\n", 2000))))
-
-      val allOk = b1 andalso b2a andalso b2b andalso b2c andalso b3
-                  andalso b4a andalso b4b andalso b5 andalso b6
-                  andalso b7a andalso b7b andalso b7c
     in
-      print ((if allOk then "PASS" else "FAIL")
-             ^ " yaml-bomb-bound: b1=" ^ Bool.toString b1
-             ^ " b2=" ^ Bool.toString (b2a andalso b2b andalso b2c)
-             ^ " b3=" ^ Bool.toString b3
-             ^ " b4=" ^ Bool.toString (b4a andalso b4b)
-             ^ " b5=" ^ Bool.toString b5
-             ^ " b6=" ^ Bool.toString b6
-             ^ " b7=" ^ Bool.toString (b7a andalso b7b andalso b7c) ^ "\n");
-      if allOk then () else OS.Process.exit OS.Process.failure
+      BombHarness.runSuite {
+        suite = "yaml-bomb-bound",
+        checks = [
+          ("billion-laughs", fn () => raisesYaml "billion-laughs" [YamlPos.Limit] (fn () => Yaml.parse lolBomb)),
+          ("cyclic-alias-seq", fn () => raisesYaml "cyclic-alias-seq" [YamlPos.CyclicAlias] (fn () => Yaml.parse "&a [ *a ]\n")),
+          ("cyclic-alias-map", fn () => raisesYaml "cyclic-alias-map" [YamlPos.CyclicAlias] (fn () => Yaml.parse "&a { k: *a }\n")),
+          ("cyclic-node-detect", fn () => YamlNode.hasCycles (YamlNode.parse "&a [ *a ]\n")),
+          ("merge-amplification", fn () => raisesYaml "merge-amplification" [YamlPos.Limit] (fn () => Yaml.parseWith YamlConfig.compat11 mergeBomb)),
+          ("deep-flow-seq", fn () => raisesYaml "deep-flow-seq" [YamlPos.Limit] (fn () => Yaml.parse flowSeqBomb)),
+          ("deep-flow-map", fn () => raisesYaml "deep-flow-map" [YamlPos.Limit] (fn () => Yaml.parse flowMapBomb)),
+          ("deep-block-nesting", fn () => raisesYaml "deep-block-nesting" [YamlPos.Limit] (fn () => Yaml.parse blockLines)),
+          ("simple-key-lookahead", fn () => raisesYaml "simple-key-lookahead" [YamlPos.Syntax, YamlPos.Limit] (fn () => Yaml.parse longKey)),
+          ("scalar-byte-cap", fn () => raisesYaml "scalar-byte-cap" [YamlPos.Limit] (fn () => Yaml.parseWith smallCfg ("a: \"" ^ BombHarness.repeatStr ("x", 5000) ^ "\"\n"))),
+          ("doc-count-cap", fn () => raisesYaml "doc-count-cap" [YamlPos.Limit] (fn () => Yaml.parseAllWith smallCfg (BombHarness.repeatStr ("---\n1\n", 25)))),
+          ("input-byte-cap", fn () => raisesYaml "input-byte-cap" [YamlPos.Limit] (fn () => Yaml.parseBytes smallCfg (Byte.stringToBytes (BombHarness.repeatStr ("a: 1\n", 2000)))))
+        ]
+      }
     end
 end
 

@@ -2082,8 +2082,10 @@ struct
           val docLen = Real.fromInt (List.foldl op+ 0 docColSizes)
           val k1 = 1.2
           val b = 0.75
+          val weightVec = Vector.fromList colWeights
+          val nWeights = Vector.length weightVec
           fun weightAt c =
-            if c < List.length colWeights then List.nth (colWeights, c) else 1.0
+            if c < nWeights then Vector.sub (weightVec, c) else 1.0
           fun sumPhrase ((_, pm), acc) =
             let
               val df = Real.fromInt (RowMap.size pm)
@@ -2719,9 +2721,11 @@ struct
       fun insertRow (rowidOpt : Int64.int option, colVals : SqliteValue.value list) : Int64.int =
         let
           val rid = case rowidOpt of SOME r => r | NONE => nextRowid ()
+          val colValVec = Vector.fromList colVals
+          val nColVals = Vector.length colValVec
           val padded =
             List.tabulate (nCols, fn i =>
-              if i < List.length colVals then List.nth (colVals, i) else SqliteValue.Null)
+              if i < nColVals then Vector.sub (colValVec, i) else SqliteValue.Null)
           val texts = List.map SqliteValue.toText padded
           val counts = indexDocument (rid, texts)
           val () =
@@ -2751,10 +2755,11 @@ struct
           SqliteVtab.VtabDelete rid => (deleteRow rid; rid)
         | SqliteVtab.VtabInsert {rowid, values} =>
             let
-              val tblColVal =
-                if List.length values > nCols then List.nth (values, nCols) else SqliteValue.Null
-              val rankColVal =
-                if List.length values > nCols + 1 then List.nth (values, nCols + 1) else SqliteValue.Null
+              val (tblColVal, rankColVal) =
+                case List.drop (values, Int.min (nCols, List.length values)) of
+                  t :: r :: _ => (t, r)
+                | [t] => (t, SqliteValue.Null)
+                | [] => (SqliteValue.Null, SqliteValue.Null)
             in
               case tblColVal of
                 SqliteValue.Text cmd =>
@@ -2891,13 +2896,16 @@ struct
                     val termMap = termMapFromList allTerms
                     val (matchedMap, phraseMaps) = evalQuery (#detail cfg, nCols, termMap, fetchAllRowids, NONE, fq)
                     val matchedList =
-                      if hasRowid andalso List.length argv >= 2 then
-                        let val targetRid = SqliteValue.toInt64 (List.nth (argv, 1))
-                        in
-                          case RowMap.find (matchedMap, targetRid) of
-                            NONE => []
-                          | SOME _ => [targetRid]
-                        end
+                      if hasRowid then
+                        (case argv of
+                           _ :: ridVal :: _ =>
+                             let val targetRid = SqliteValue.toInt64 ridVal
+                             in
+                               case RowMap.find (matchedMap, targetRid) of
+                                 NONE => []
+                               | SOME _ => [targetRid]
+                             end
+                         | _ => RowMap.keys matchedMap)
                       else RowMap.keys matchedMap
                     val weights =
                       case execSql ("SELECT v FROM " ^ qConfig ^ " WHERE k = 'rank'", []) of
@@ -2987,7 +2995,7 @@ struct
                 (case rankOpt of SOME r => SqliteValue.Real r | NONE => SqliteValue.Null)
               else if col >= 0 andalso col < nCols then
                 (case valsOpt of
-                   SOME vs => if col < List.length vs then List.nth (vs, col) else SqliteValue.Null
+                   SOME vs => Option.getOpt (SqliteUtil.listNthOpt (vs, col), SqliteValue.Null)
                  | NONE => SqliteValue.Null)
               else SqliteValue.Null
             end
@@ -3287,7 +3295,9 @@ struct
           val docLen = Real.fromInt (List.foldl op+ 0 docLengths)
           val k1 = 1.2
           val b = 0.75
-          fun weightAt c = if c < List.length colWeights then List.nth (colWeights, c) else 1.0
+          val weightVec = Vector.fromList colWeights
+          val nWeights = Vector.length weightVec
+          fun weightAt c = if c < nWeights then Vector.sub (weightVec, c) else 1.0
           fun sumTerm ((df, colCounts), acc) =
             let
               val rDf = Real.fromInt df

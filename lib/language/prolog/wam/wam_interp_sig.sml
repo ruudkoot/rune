@@ -7,7 +7,7 @@
    attributed-variable wakeup hooks, and pluggable built-in and dynamic-DB
    dispatch.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature WAM_INTERP =
 sig
   (* Outcome of executing a single built-in operation. *)

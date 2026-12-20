@@ -10,7 +10,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`ASN1_BUILD`](sig/ASN1_BUILD.md) | 36 | 36 | 100% | 35 | 35 |
 | [`ASN1_CODEC`](sig/ASN1_CODEC.md) | 26 | 26 | 100% | 24 | 24 |
 | [`ASN1_CONFIG`](sig/ASN1_CONFIG.md) | 28 | 28 | 100% | 15 | 15 |
-| [`ASN1_CURSOR`](sig/ASN1_CURSOR.md) | 30 | 30 | 100% | 29 | 29 |
+| [`ASN1_CURSOR`](sig/ASN1_CURSOR.md) | 26 | 26 | 100% | 25 | 25 |
 | [`ASN1_DOC`](sig/ASN1_DOC.md) | 33 | 33 | 100% | 31 | 31 |
 | [`ASN1_OID`](sig/ASN1_OID.md) | 26 | 26 | 100% | 22 | 22 |
 | [`ASN1_PATCH`](sig/ASN1_PATCH.md) | 8 | 8 | 100% | 6 | 6 |
@@ -22,7 +22,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`ASN1_STREAM`](sig/ASN1_STREAM.md) | 20 | 20 | 100% | 15 | 15 |
 | [`ASN1_TAG`](sig/ASN1_TAG.md) | 47 | 47 | 100% | 11 | 11 |
 | [`ASN1_TIME`](sig/ASN1_TIME.md) | 24 | 24 | 100% | 21 | 21 |
-| **all** | 433 | 433 | 100% | 327 | 327 |
+| **all** | 429 | 429 | 100% | 323 | 323 |
 
 ## Members a signature describes
 
@@ -31,7 +31,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-16 structures have a page, with 433 members, of which 433 (100%) are described by a signature.
+16 structures have a page, with 429 members, of which 429 (100%) are described by a signature.
 
 ## Examples that are run
 

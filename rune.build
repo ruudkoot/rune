@@ -2,7 +2,7 @@
 (* build/config.sml, the version and the compiler's identity, is what make
    writes with scripts/gen-version.sh (docs/building.md, The compiler's
    identity) *)
-libraries unicode digest binary end
+libraries collections unicode digest binary end
 build/config.sml
 use lib/compiler/internal.build
 files
@@ -17,5 +17,6 @@ files
   src/driver/steps.sml
   src/driver/main.sml
   src/driver/serve.sml
+  src/main/rune-hooks.sml
 end
 src/main/rune-main.sml

@@ -799,14 +799,31 @@ struct
         res
       end)
 
+  val maxTiffFileCap : IntInf.int = IntInf.fromInt (256 * 1024 * 1024)
+
+  fun maxTiffBytesFor (lim : limits) : IntInf.int =
+    let
+      val pages = Int.min (16, Int.max (1, #maxPages lim))
+      val pxBytes = IntInf.* (IntInf.* (IntInf.fromInt (Int.max (0, #maxPixels lim)), IntInf.fromInt 16), IntInf.fromInt pages)
+      val meta = IntInf.fromInt (Int.max (0, #maxMetadataBytes lim))
+    in
+      IntInf.min (maxTiffFileCap, IntInf.+ (pxBytes, IntInf.+ (meta, IntInf.fromInt 65536)))
+    end
+
+  fun readTiffBounded (cap : IntInf.int, path : string) : Word8Vector.vector =
+    wrap (fn () =>
+      FileIo.readBytesBounded (cap, path)
+      handle FileIo.FileTooLarge _ =>
+        TiffIfd.fail (TiffIfd.ELimitExceeded, NONE, "TIFF file exceeds bounded size limit: " ^ path))
+
   fun decodeFileWithLimits (lim : limits) (path : string) : Image.t =
-    decodeWithLimits lim (FileIo.readBytes path)
+    decodeWithLimits lim (readTiffBounded (maxTiffBytesFor lim, path))
 
   fun decodeFile (path : string) : Image.t =
     decodeFileWithLimits defaultLimits path
 
   fun decodeDocumentFileWithLimits (lim : limits) (path : string) : document =
-    decodeDocumentWithLimits lim (FileIo.readBytes path)
+    decodeDocumentWithLimits lim (readTiffBounded (maxTiffBytesFor lim, path))
 
   fun decodeDocumentFile (path : string) : document =
     decodeDocumentFileWithLimits defaultLimits path
@@ -957,8 +974,8 @@ struct
       end)
 
   fun updateMetadataFile (f : metadata -> metadata) (path : string) : unit =
-    FileIo.writeBytes (path, updateMetadata f (FileIo.readBytes path))
+    FileIo.writeBytes (path, updateMetadata f (readTiffBounded (maxTiffFileCap, path)))
 
   fun updateMetadataAtomic (f : metadata -> metadata) (path : string) : unit =
-    FileIo.writeBytesAtomic (path, updateMetadata f (FileIo.readBytes path))
+    FileIo.writeBytesAtomic (path, updateMetadata f (readTiffBounded (maxTiffFileCap, path)))
 end

@@ -3,6 +3,7 @@
    header). *)
 libraries unicode json binary digest compiler end
 files
+  ../../tools/lsp/common.sml
   ../../tools/lsp/service-baseline.sml
   ../../tools/lsp/bench.sml
 end

@@ -16,55 +16,43 @@ struct
 
   val oneRecord =
     "<rec lvl=info>Worker <em/ok/ processed batch cleanly.\n"
-
-  val bodyChunk =
-    Byte.stringToBytes (String.concat (List.tabulate (256, fn _ => oneRecord)))
-  val chunkLen = Word8Vector.length bodyChunk
+  val bodyChunk = Byte.stringToBytes (BombHarness.repeatStr (oneRecord, 256))
   val footerBytes = Byte.stringToBytes "</log>\n"
-
-  val targetBytes =
-    case CommandLine.arguments () of
-      [s] => (case Int.fromString s of SOME mb => mb * 1024 * 1024 | NONE => 32 * 1024 * 1024)
-    | _ => 32 * 1024 * 1024
-
-  val targetChunks = (targetBytes + chunkLen - 1) div chunkLen
 
   fun main () =
     let
-      val phase = ref 0 (* 0 = header, 1 = body chunks, 2 = footer, 3 = done *)
-      val sentChunks = ref 0
-      val totalBytes = ref 0
-      fun refill () =
-        case !phase of
-          0 => (phase := 1; totalBytes := !totalBytes + Word8Vector.length headerBytes;
-                SOME (Word8VectorSlice.full headerBytes))
-        | 1 =>
-            if !sentChunks < targetChunks then
-              (sentChunks := !sentChunks + 1;
-               totalBytes := !totalBytes + chunkLen;
-               SOME (Word8VectorSlice.full bodyChunk))
-            else
-              (phase := 2; totalBytes := !totalBytes + Word8Vector.length footerBytes;
-               SOME (Word8VectorSlice.full footerBytes))
-        | _ => NONE
-
+      val targetBytes = BombHarness.parseTargetBytes {
+        defaultBytes = IntInf.fromInt (32 * 1024 * 1024),
+        args = CommandLine.arguments ()
+      }
+      val feed = StreamBound.makeChunkRefill {
+        header = SOME headerBytes,
+        chunk = bodyChunk,
+        footer = SOME footerBytes,
+        targetBytes = targetBytes
+      }
       val cfg = SgmlConfig.withLimits SgmlConfig.unlimited SgmlConfig.default
-      val r = SgmlStream.fromChunks cfg refill
+      val r = SgmlStream.fromChunks cfg (#refill feed)
       val (elems, maxOff) =
         SgmlStream.fold
           (fn (SgmlStream.StartElement _, sp, (e, _)) => (e + 1, #byteOffset (#endPos sp))
             | (_, sp, (e, m)) => (e, IntInf.max (m, #byteOffset (#endPos sp))))
           (0, IntInf.fromInt 0) r
-      val expectedElems = 1 + targetChunks * 256 * 2 (* log + rec + em *)
+      val expectedElems = 1 + (#targetChunks feed) * 256 * 2 (* log + rec + em *)
+      val sent = #totalBytes feed ()
       val ok =
         elems = expectedElems
-        andalso !totalBytes >= targetBytes
-        andalso maxOff >= IntInf.fromInt (targetBytes - 128)
+        andalso IntInf.>= (sent, targetBytes)
+        andalso IntInf.>= (maxOff, IntInf.- (targetBytes, IntInf.fromInt 128))
     in
-      print ((if ok then "PASS" else "FAIL") ^ " sgml-stream-bound: bytes=" ^
-             Int.toString (!totalBytes) ^ " elements=" ^ Int.toString elems ^
-             " maxOffset=" ^ IntInf.toString maxOff ^ "\n");
-      if ok then () else OS.Process.exit OS.Process.failure
+      StreamBound.finish {
+        suite = "sgml-stream-bound",
+        ok = ok,
+        detail =
+          "bytes=" ^ IntInf.toString sent ^
+          " elements=" ^ Int.toString elems ^
+          " maxOffset=" ^ IntInf.toString maxOff
+      }
     end
 end
 

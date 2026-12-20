@@ -220,37 +220,22 @@ struct
                            parsed = X509Ext.ExtUnknown (Word8Vector.fromList [])}])
           val extPart = if null entExts then [] else [X509Ext.encodeExtensions entExts]
         in
-          Asn1.TlvConstructed {
-            tag = Asn1Tag.sequenceTag,
-            children = Asn1.toTlv Asn1Config.der (Asn1.Integer (#serialNumber e)) :: encodeTimeTlv (#revocationDate e) :: extPart
-          }
+          PkiAsn1.seqTlv (PkiAsn1.intInfTlv (#serialNumber e) :: encodeTimeTlv (#revocationDate e) :: extPart)
         end) revoked
-      val revPart = if null revTlvs then [] else [Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = revTlvs}]
+      val revPart = if null revTlvs then [] else [PkiAsn1.seqTlv revTlvs]
       val crlExts =
         (case crlNumber of
            SOME n => [{oid = PkiOid.extCrlNumber, critical = false,
                        rawValue = Asn1.encodeDer (Asn1.Integer n),
                        parsed = X509Ext.ExtUnknown (Word8Vector.fromList [])}]
          | NONE => [])
-      val extPart = if null crlExts then [] else [Asn1.TlvConstructed {tag = Asn1Tag.context (true, 0), children = [X509Ext.encodeExtensions crlExts]}]
+      val extPart = if null crlExts then [] else [PkiAsn1.ctxTlv (0, [X509Ext.encodeExtensions crlExts])]
       val nextPart = case nextUpdate of SOME nu => [encodeTimeTlv nu] | NONE => []
-      val tbsTlv = Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children =
-          [Asn1.toTlv Asn1Config.der (Asn1.Integer (IntInf.fromInt 1)),
-           PkiAlg.encodeSigAlgId sigAlg,
-           PkiName.toTlv issuer,
-           encodeTimeTlv thisUpdate]
-          @ nextPart @ revPart @ extPart
-      }
+      val tbsTlv = PkiAsn1.seqTlv (
+        [PkiAsn1.intTlv 1, PkiAlg.encodeSigAlgId sigAlg, PkiName.toTlv issuer, encodeTimeTlv thisUpdate]
+        @ nextPart @ revPart @ extPart)
       val tbsDer = Asn1.encodeTlvDer tbsTlv
       val sigBytes = PkiKey.sign rng {key = issuerKey, alg = sigAlg, data = tbsDer}
-      val rawDer = Asn1.encodeTlvDer (Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [
-          tbsTlv, PkiAlg.encodeSigAlgId sigAlg,
-          Asn1.TlvPrimitive {tag = Asn1Tag.bitStringTag, bytes = Word8Vector.concat [Word8Vector.fromList [0w0], sigBytes]}
-        ]
-      })
+      val rawDer = Asn1.encodeTlvDer (PkiAsn1.seqTlv [tbsTlv, PkiAlg.encodeSigAlgId sigAlg, PkiAsn1.bitStringTlv sigBytes])
     in parseDerWith (PkiConfig.StrictDer, PkiConfig.defaultLimits) rawDer end
 end

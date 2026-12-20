@@ -6,7 +6,7 @@
 signature MDX_PARSE =
 sig
   (* Source span pointing into parsed MDX input. *)
-  type span = {line : int, col : int, offset : int}
+  type span = SourcePos.span
 
   (* Raised on lexical, syntax, or nesting-depth errors in MDX input. *)
   exception SyntaxError of {span : span, message : string}

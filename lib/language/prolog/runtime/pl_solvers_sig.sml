@@ -7,7 +7,7 @@
    and integer handle checkpoints (`checkpointMark`/`restoreMark`) rewind every
    solver state in lockstep with Prolog backtracking.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_SOLVERS =
 sig
   (* ---- Types and exceptions ---- *)

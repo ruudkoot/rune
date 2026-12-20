@@ -31,7 +31,8 @@ struct
 
   type deframer = {
     maxCtLen : int ref,
-    chunks : Word8Vector.vector list ref,
+    headChunk : Word8Vector.vector option ref,
+    chunks : Word8Vector.vector Queue.t ref,
     total : int ref,
     headOff : int ref
   }
@@ -239,7 +240,8 @@ struct
 
   fun newDeframer {maxCiphertextLen} : deframer = {
     maxCtLen = ref (Int.max (64, maxCiphertextLen)),
-    chunks = ref [],
+    headChunk = ref NONE,
+    chunks = ref Queue.empty,
     total = ref 0,
     headOff = ref 0
   }
@@ -249,47 +251,61 @@ struct
 
   fun bufferedBytes ({total, ...} : deframer) = !total
 
-  fun feedDeframer ({chunks, total, ...} : deframer, sl : Word8VectorSlice.slice) =
+  fun feedDeframer ({headChunk, chunks, total, ...} : deframer, sl : Word8VectorSlice.slice) =
     let val n = Word8VectorSlice.length sl
     in
       if n = 0 then ()
-      else (chunks := !chunks @ [Word8VectorSlice.vector sl]; total := !total + n)
+      else
+        let val v = Word8VectorSlice.vector sl
+        in
+          if isSome (!headChunk) then chunks := Queue.enqueue (!chunks, v)
+          else headChunk := SOME v;
+          total := !total + n
+        end
     end
 
-  fun peekBytes ({chunks, headOff, ...} : deframer, count : int) : Word8Vector.vector =
+  fun peekBytes ({headChunk, chunks, headOff, ...} : deframer, count : int) : Word8Vector.vector =
     let
       val out = Word8Array.array (count, 0w0)
-      fun lp (_, _, done) =
-            if done >= count then ()
-            else ()
-      fun walk ([], _, _) = ()
-        | walk (c :: rest, off, done) =
-            if done >= count then ()
-            else
-              let
-                val avail = Word8Vector.length c - off
-                val take = Int.min (avail, count - done)
-                val () = Word8ArraySlice.copyVec {
-                  src = Word8VectorSlice.slice (c, off, SOME take),
-                  dst = out, di = done
-                }
-              in walk (rest, 0, done + take) end
-      val _ = lp
-    in walk (!chunks, !headOff, 0); Word8Array.vector out end
+      fun copySlice (c, off, done) =
+        let
+          val avail = Word8Vector.length c - off
+          val take = Int.min (avail, count - done)
+          val () = Word8ArraySlice.copyVec {
+            src = Word8VectorSlice.slice (c, off, SOME take),
+            dst = out, di = done
+          }
+        in done + take end
+      fun walkQ (q, done) =
+        if done >= count then ()
+        else
+          case Queue.dequeue q of
+            NONE => ()
+          | SOME (c, rest) => walkQ (rest, copySlice (c, 0, done))
+      val done0 =
+        case !headChunk of
+          NONE => 0
+        | SOME c => copySlice (c, !headOff, 0)
+    in walkQ (!chunks, done0); Word8Array.vector out end
 
-  fun consumeBytes ({chunks, total, headOff, ...} : deframer, count : int) =
+  fun consumeBytes ({headChunk, chunks, total, headOff, ...} : deframer, count : int) =
     let
-      fun drop ([], _, _) = ([], 0)
-        | drop (c :: rest, off, left) =
-            if left = 0 then (c :: rest, off)
-            else
+      fun drop (curHead, q, off, left) =
+        if left = 0 then (curHead, q, off)
+        else
+          case curHead of
+            SOME c =>
               let val avail = Word8Vector.length c - off
               in
-                if left < avail then (c :: rest, off + left)
-                else drop (rest, 0, left - avail)
+                if left < avail then (SOME c, q, off + left)
+                else
+                  (case Queue.dequeue q of
+                     NONE => (NONE, q, 0)
+                   | SOME (nxt, rest) => drop (SOME nxt, rest, 0, left - avail))
               end
-      val (cs', off') = drop (!chunks, !headOff, count)
-    in chunks := cs'; headOff := off'; total := !total - count end
+          | NONE => (NONE, q, 0)
+      val (h', q', off') = drop (!headChunk, !chunks, !headOff, count)
+    in headChunk := h'; chunks := q'; headOff := off'; total := !total - count end
 
   fun nextRecord (df as {maxCtLen, total, ...} : deframer) : record option =
     if !total < 5 then NONE

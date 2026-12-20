@@ -14,6 +14,7 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
+| [`LineTable`](str/LineTable.md) | :> | [`LINE_TABLE`](sig/LINE_TABLE.md) |  |  | [lib/source/line\_table.sml](../../../lib/source/line_table.sml) |
 | [`SourcePos`](str/SourcePos.md) | :> | [`SOURCE_POS`](sig/SOURCE_POS.md) |  |  | [lib/source/source\_pos.sml](../../../lib/source/source_pos.sml) |
 
 ---

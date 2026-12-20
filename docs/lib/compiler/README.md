@@ -73,11 +73,12 @@ identity, installed with the sources and never committed.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Not yet assigned to an area
+## Compiler and languages
 
 | Signature |  |
 | --- | --- |
 | [`COMPILER_API`](sig/COMPILER_API.md) | The reusable Rune compiler. Compilation and queries are static; execution is an explicit operation on a compiled unit. |
+| [`STAMP_TABLE`](sig/STAMP_TABLE.md) | Dense integer-keyed mutable stamp table, keeping bucket-array backing storage for O(1) session storage swaps and O(min(range, buckets)) range operations while avoiding flat-build collisions with `lib/collections`. |
 
 ---
 

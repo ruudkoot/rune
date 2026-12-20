@@ -13,8 +13,35 @@ struct
   (* what the store's test is compiled from: the store's own closure,
      RhcStore and the test *)
   val storeSources =
-    ["lib/compiler/util/ordmap.sml", "lib/compiler/util/inttable.sml", "lib/compiler/state_sig.sml",
-     "lib/compiler/state.sml", "lib/compiler/util/pickle.sml", "lib/compiler/driver/unitstore.sml",
+    ["src/rhc/config.sml",
+     "lib/compiler/util/scon.sml", "lib/compiler/util/stamp_table.sml",
+     "lib/compiler/state_sig.sml", "lib/compiler/state.sml",
+     "lib/compiler/util/stamp.sml", "lib/compiler/util/literal.sml",
+     "lib/compiler/util/ident.sml", "lib/compiler/util/source.sml",
+     "lib/compiler/util/error.sml", "lib/compiler/util/jsonemit.sml",
+     "lib/compiler/util/color.sml", "lib/compiler/util/diagnostic.sml",
+     "lib/compiler/util/pass.sml", "lib/compiler/util/usage.sml",
+     "lib/compiler/util/pickle.sml",
+     "lib/compiler/elab/types.sml", "lib/compiler/core/ty.sml",
+     "lib/compiler/backend/opcodes.sml", "lib/compiler/backend/prims.sml",
+     "lib/compiler/settings.sml", "lib/compiler/driver/unitstore.sml",
+     "lib/compiler/driver/storepolicy.sml",
+     "lib/compiler/core/lambda.sml", "lib/compiler/core/irrules.sml",
+     "lib/compiler/core/mid.sml", "lib/compiler/core/midlint.sml",
+     "lib/compiler/core/midtext.sml", "lib/compiler/core/midcodec.sml",
+     "lib/compiler/core/midcanon.sml", "lib/compiler/core/target.sml",
+     "lib/compiler/core/shake.sml", "lib/compiler/core/lift.sml",
+     "lib/compiler/core/simplify.sml", "lib/compiler/core/workers.sml",
+     "lib/compiler/core/refs.sml",
+     "lib/compiler/backend/code.sml", "lib/compiler/backend/low.sml",
+     "lib/compiler/backend/target.sml", "lib/compiler/backend/lowlint.sml",
+     "lib/compiler/backend/rep.sml", "lib/compiler/backend/results.sml",
+     "lib/compiler/backend/lower.sml", "lib/compiler/backend/lowshapes.sml",
+     "lib/compiler/backend/fault.sml", "lib/compiler/backend/stack.sml",
+     "lib/compiler/backend/regcodes.sml", "lib/compiler/backend/regs.sml",
+     "lib/compiler/backend/regverify.sml", "lib/compiler/backend/emit.sml",
+     "lib/compiler/backend/link.sml", "lib/compiler/backend/unitfile.sml",
+     "lib/compiler/driver/midpipeline.sml", "lib/compiler/driver/sectionedstore.sml",
      "src/rhc/store.sml", "tests/hs/units/store.sml"]
 
   fun store () =
@@ -24,7 +51,7 @@ struct
       val log = out ^ "/store-tests.compile"
       val ran = out ^ "/store-tests.out"
     in
-      if exec {cmd = [fromRoot "bin/rune", "--library", "test/unit"] @ List.map fromRoot storeSources @ ["-o", rbc],
+      if exec {cmd = [fromRoot "bin/rune", "--library", "collections", "--library", "unicode", "--library", "test/unit"] @ List.map fromRoot storeSources @ ["-o", rbc],
                dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 600} <> 0
       then say ("FAIL hs.units.store: the test does not compile: " ^ firstLine log ^ "\n")
       else if exec {cmd = [fromRoot "bin/runevm", rbc], dir = NONE, stdin = "", stdout = ran, stderr = ran, timeout = 300} = 0

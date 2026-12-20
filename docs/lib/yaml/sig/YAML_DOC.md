@@ -14,7 +14,7 @@
 
 ```sml
 signature YAML_DOC
-structure YamlDoc :> YAML_DOC
+structure YamlDoc : YAML_DOC
 ```
 
 | Implementation |  | Source |

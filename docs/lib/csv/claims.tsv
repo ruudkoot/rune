@@ -1,3 +1,9 @@
 name	kind	signature	realisations	status	origin	source
 CSV	signature			required	declared	lib/csv/csv_sig.sml
+CSV_CONFIG	signature			required	declared	lib/csv/csv_config_sig.sml
+CSV_POS	signature			required	declared	lib/csv/csv_pos_sig.sml
+CSV_STREAM	signature			required	declared	lib/csv/csv_stream_sig.sml
 Csv	structure	CSV		required	claimed	lib/csv/csv.sml
+CsvConfig	structure	CSV_CONFIG		required	claimed	lib/csv/csv_config.sml
+CsvPos	structure	CSV_POS		required	claimed	lib/csv/csv_pos.sml
+CsvStream	structure	CSV_STREAM		required	claimed	lib/csv/csv_stream.sml

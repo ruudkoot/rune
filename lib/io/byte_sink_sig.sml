@@ -46,6 +46,9 @@ sig
   (* `writeBytes (s, v)` appends vector `v` to `s`. *)
   val writeBytes : sink * Word8Vector.vector -> unit
 
+  (* `writeString (s, text)` appends the raw bytes of `text` to `s`. *)
+  val writeString : sink * string -> unit
+
   (* `patchAt (s, offset, sl)` overwrites bytes at `offset` and restores the cursor.
 
      Raises: `IO.Io` if `s` is not seekable. *)

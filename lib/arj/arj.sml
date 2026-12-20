@@ -13,7 +13,7 @@ struct
     | CorruptMultiVolume
     | CorruptChapter
     | DuplicateEntry
-    | UnsafePath of ArjFormat.path_issue
+    | UnsafePath of ArchivePath.path_issue
     | OutputLimitExceeded
     | RatioLimitExceeded
     | EntryLimitExceeded
@@ -692,7 +692,9 @@ struct
                                         unixSpecial = #unixSpecial prev,
                                         ownerName = #ownerName prev,
                                         ownerNumeric = #ownerNumeric prev,
-                                        fragments = #fragments prev @ [frag]
+                                        fragments =
+                                          if #volume fl then frag :: #fragments prev
+                                          else List.rev (frag :: #fragments prev)
                                       }
                                     in
                                       if #volume fl then pendingSplit := SOME merged
@@ -1254,15 +1256,15 @@ struct
       val () = List.app (fn e : entry =>
         let val nm = #name e
         in
-          (case ArjFormat.validateSafePath nm of
-             ArjFormat.SafePath _ => ()
-           | ArjFormat.UnsafePath iss =>
+          (case ArchivePath.validateSafePath nm of
+             ArchivePath.SafePath _ => ()
+           | ArchivePath.UnsafePath iss =>
                add (SeverityWarning, UnsafePath iss, SOME nm, "unsafe archive member path: " ^ nm));
           (case #altName e of
              SOME alt =>
-               (case ArjFormat.validateSafePath alt of
-                  ArjFormat.SafePath _ => ()
-                | ArjFormat.UnsafePath iss =>
+               (case ArchivePath.validateSafePath alt of
+                  ArchivePath.SafePath _ => ()
+                | ArchivePath.UnsafePath iss =>
                     add (SeverityWarning, UnsafePath iss, SOME alt, "unsafe dual-name alternate path: " ^ alt))
            | NONE => ());
           if not isChap andalso StringSet.member (!seen, nm) then

@@ -774,7 +774,7 @@ struct
       build root
     end
 
-  (* ---- Backquote expansion (CLHS §2.4.6) ---- *)
+  (* ---- Backquote expansion (CLHS section 2.4.6) ---- *)
 
   fun isReaderMarker (form : R.spanned, sym : ClSym.sym) : R.spanned option =
     case R.nodeOf form of
@@ -1204,10 +1204,97 @@ struct
       {decls = decls, specialBoundSet = specSet, doc = doc, body = body}
     end
 
+  fun makeEnvFromCtx (c : ctx) : env =
+    Env {
+      ctx = c, vars = IntMap.empty, funs = StringMap.empty,
+      blocks = IntMap.empty, tags = StringMap.empty,
+      inlines = StringMap.empty, ftypes = StringMap.empty, varTypes = IntMap.empty,
+      ignored = IntSet.empty, ignoredFuns = StringSet.empty,
+      dynExtent = IntSet.empty, dynExtentFuns = StringSet.empty,
+      optimize = NONE, macroDepth = 0
+    }
+
+  fun setEnvVars (Env r, v) =
+    Env {ctx = #ctx r, vars = v, funs = #funs r, blocks = #blocks r, tags = #tags r,
+         inlines = #inlines r, ftypes = #ftypes r, varTypes = #varTypes r,
+         ignored = #ignored r, ignoredFuns = #ignoredFuns r,
+         dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
+         optimize = #optimize r, macroDepth = #macroDepth r}
+
+  fun setEnvFuns (Env r, v) =
+    Env {ctx = #ctx r, vars = #vars r, funs = v, blocks = #blocks r, tags = #tags r,
+         inlines = #inlines r, ftypes = #ftypes r, varTypes = #varTypes r,
+         ignored = #ignored r, ignoredFuns = #ignoredFuns r,
+         dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
+         optimize = #optimize r, macroDepth = #macroDepth r}
+
+  fun setEnvBlocks (Env r, v) =
+    Env {ctx = #ctx r, vars = #vars r, funs = #funs r, blocks = v, tags = #tags r,
+         inlines = #inlines r, ftypes = #ftypes r, varTypes = #varTypes r,
+         ignored = #ignored r, ignoredFuns = #ignoredFuns r,
+         dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
+         optimize = #optimize r, macroDepth = #macroDepth r}
+
+  fun setEnvTags (Env r, v) =
+    Env {ctx = #ctx r, vars = #vars r, funs = #funs r, blocks = #blocks r, tags = v,
+         inlines = #inlines r, ftypes = #ftypes r, varTypes = #varTypes r,
+         ignored = #ignored r, ignoredFuns = #ignoredFuns r,
+         dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
+         optimize = #optimize r, macroDepth = #macroDepth r}
+
+  fun setEnvInlines (Env r, v) =
+    Env {ctx = #ctx r, vars = #vars r, funs = #funs r, blocks = #blocks r, tags = #tags r,
+         inlines = v, ftypes = #ftypes r, varTypes = #varTypes r,
+         ignored = #ignored r, ignoredFuns = #ignoredFuns r,
+         dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
+         optimize = #optimize r, macroDepth = #macroDepth r}
+
+  fun setEnvFtypes (Env r, v) =
+    Env {ctx = #ctx r, vars = #vars r, funs = #funs r, blocks = #blocks r, tags = #tags r,
+         inlines = #inlines r, ftypes = v, varTypes = #varTypes r,
+         ignored = #ignored r, ignoredFuns = #ignoredFuns r,
+         dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
+         optimize = #optimize r, macroDepth = #macroDepth r}
+
+  fun setEnvVarTypes (Env r, v) =
+    Env {ctx = #ctx r, vars = #vars r, funs = #funs r, blocks = #blocks r, tags = #tags r,
+         inlines = #inlines r, ftypes = #ftypes r, varTypes = v,
+         ignored = #ignored r, ignoredFuns = #ignoredFuns r,
+         dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
+         optimize = #optimize r, macroDepth = #macroDepth r}
+
+  fun setEnvIgnored (Env r, vs, fs) =
+    Env {ctx = #ctx r, vars = #vars r, funs = #funs r, blocks = #blocks r, tags = #tags r,
+         inlines = #inlines r, ftypes = #ftypes r, varTypes = #varTypes r,
+         ignored = vs, ignoredFuns = fs,
+         dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
+         optimize = #optimize r, macroDepth = #macroDepth r}
+
+  fun setEnvDynExtent (Env r, vs, fs) =
+    Env {ctx = #ctx r, vars = #vars r, funs = #funs r, blocks = #blocks r, tags = #tags r,
+         inlines = #inlines r, ftypes = #ftypes r, varTypes = #varTypes r,
+         ignored = #ignored r, ignoredFuns = #ignoredFuns r,
+         dynExtent = vs, dynExtentFuns = fs,
+         optimize = #optimize r, macroDepth = #macroDepth r}
+
+  fun setEnvOptimize (Env r, v) =
+    Env {ctx = #ctx r, vars = #vars r, funs = #funs r, blocks = #blocks r, tags = #tags r,
+         inlines = #inlines r, ftypes = #ftypes r, varTypes = #varTypes r,
+         ignored = #ignored r, ignoredFuns = #ignoredFuns r,
+         dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
+         optimize = v, macroDepth = #macroDepth r}
+
+  fun setEnvMacroDepth (Env r, v) =
+    Env {ctx = #ctx r, vars = #vars r, funs = #funs r, blocks = #blocks r, tags = #tags r,
+         inlines = #inlines r, ftypes = #ftypes r, varTypes = #varTypes r,
+         ignored = #ignored r, ignoredFuns = #ignoredFuns r,
+         dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
+         optimize = #optimize r, macroDepth = v}
+
   fun applyFreeDecls (e : env, boundVarIds : IntSet.set, decls : decl_spec list) : env =
     let
       val r = unEnv e
-      fun step (d, Env cur) =
+      fun step (d, curEnv as Env cur) =
         case d of
           DeclSpecial vs =>
             let
@@ -1221,56 +1308,28 @@ struct
                     | _ => IntMap.insert (m, ClSym.id sym, VarSpecial))
                 (#vars cur) vs
             in
-              Env {
-                ctx = #ctx cur, vars = vars', funs = #funs cur,
-                blocks = #blocks cur, tags = #tags cur,
-                inlines = #inlines cur, ftypes = #ftypes cur, varTypes = #varTypes cur,
-                ignored = #ignored cur, ignoredFuns = #ignoredFuns cur,
-                dynExtent = #dynExtent cur, dynExtentFuns = #dynExtentFuns cur,
-                optimize = #optimize cur, macroDepth = #macroDepth cur
-              }
+              setEnvVars (curEnv, vars')
             end
         | DeclInline (status, fns) =>
             let
               val inlines' = List.foldl (fn ((fnNm, _), m) =>
                 StringMap.insert (m, funNameKey fnNm, status)) (#inlines cur) fns
             in
-              Env {
-                ctx = #ctx cur, vars = #vars cur, funs = #funs cur,
-                blocks = #blocks cur, tags = #tags cur,
-                inlines = inlines', ftypes = #ftypes cur, varTypes = #varTypes cur,
-                ignored = #ignored cur, ignoredFuns = #ignoredFuns cur,
-                dynExtent = #dynExtent cur, dynExtentFuns = #dynExtentFuns cur,
-                optimize = #optimize cur, macroDepth = #macroDepth cur
-              }
+              setEnvInlines (curEnv, inlines')
             end
         | DeclFtype (tySpec, fns) =>
             let
               val ftypes' = List.foldl (fn ((fnNm, _), m) =>
                 StringMap.insert (m, funNameKey fnNm, tySpec)) (#ftypes cur) fns
             in
-              Env {
-                ctx = #ctx cur, vars = #vars cur, funs = #funs cur,
-                blocks = #blocks cur, tags = #tags cur,
-                inlines = #inlines cur, ftypes = ftypes', varTypes = #varTypes cur,
-                ignored = #ignored cur, ignoredFuns = #ignoredFuns cur,
-                dynExtent = #dynExtent cur, dynExtentFuns = #dynExtentFuns cur,
-                optimize = #optimize cur, macroDepth = #macroDepth cur
-              }
+              setEnvFtypes (curEnv, ftypes')
             end
         | DeclType (tySpec, vs) =>
             let
               val vt' = List.foldl (fn ((sym, _), m) =>
                 IntMap.insert (m, ClSym.id sym, tySpec)) (#varTypes cur) vs
             in
-              Env {
-                ctx = #ctx cur, vars = #vars cur, funs = #funs cur,
-                blocks = #blocks cur, tags = #tags cur,
-                inlines = #inlines cur, ftypes = #ftypes cur, varTypes = vt',
-                ignored = #ignored cur, ignoredFuns = #ignoredFuns cur,
-                dynExtent = #dynExtent cur, dynExtentFuns = #dynExtentFuns cur,
-                optimize = #optimize cur, macroDepth = #macroDepth cur
-              }
+              setEnvVarTypes (curEnv, vt')
             end
         | DeclIgnore (_, targets) =>
             let
@@ -1284,14 +1343,7 @@ struct
                     (IntSet.add (vs, ClSym.id sym), fs))
                 (#ignored cur, #ignoredFuns cur) targets
             in
-              Env {
-                ctx = #ctx cur, vars = #vars cur, funs = #funs cur,
-                blocks = #blocks cur, tags = #tags cur,
-                inlines = #inlines cur, ftypes = #ftypes cur, varTypes = #varTypes cur,
-                ignored = igV', ignoredFuns = igF',
-                dynExtent = #dynExtent cur, dynExtentFuns = #dynExtentFuns cur,
-                optimize = #optimize cur, macroDepth = #macroDepth cur
-              }
+              setEnvIgnored (curEnv, igV', igF')
             end
         | DeclDynExtent targets =>
             let
@@ -1305,14 +1357,7 @@ struct
                     (IntSet.add (vs, ClSym.id sym), fs))
                 (#dynExtent cur, #dynExtentFuns cur) targets
             in
-              Env {
-                ctx = #ctx cur, vars = #vars cur, funs = #funs cur,
-                blocks = #blocks cur, tags = #tags cur,
-                inlines = #inlines cur, ftypes = #ftypes cur, varTypes = #varTypes cur,
-                ignored = #ignored cur, ignoredFuns = #ignoredFuns cur,
-                dynExtent = deV', dynExtentFuns = deF',
-                optimize = #optimize cur, macroDepth = #macroDepth cur
-              }
+              setEnvDynExtent (curEnv, deV', deF')
             end
         | DeclOptimize pairs =>
             let
@@ -1321,16 +1366,9 @@ struct
                   SOME o0 => o0
                 | NONE => !(#globalOptimize (unCtx (#ctx cur)))
             in
-              Env {
-                ctx = #ctx cur, vars = #vars cur, funs = #funs cur,
-                blocks = #blocks cur, tags = #tags cur,
-                inlines = #inlines cur, ftypes = #ftypes cur, varTypes = #varTypes cur,
-                ignored = #ignored cur, ignoredFuns = #ignoredFuns cur,
-                dynExtent = #dynExtent cur, dynExtentFuns = #dynExtentFuns cur,
-                optimize = SOME (applyOptimize (curOpt, pairs)), macroDepth = #macroDepth cur
-              }
+              setEnvOptimize (curEnv, SOME (applyOptimize (curOpt, pairs)))
             end
-        | DeclDeclaration _ => Env cur
+        | DeclDeclaration _ => curEnv
     in
       List.foldl step e decls
     end
@@ -1463,7 +1501,7 @@ struct
   fun customDeclarations (e : env) : string list =
     StringSet.toList (!(#customDecls (unCtx (#ctx (unEnv e)))))
 
-  (* ---- EVAL-WHEN §3.2.3.1 matrix ---- *)
+  (* ---- EVAL-WHEN section 3.2.3.1 matrix ---- *)
 
   fun evalWhenTransition (mode : processing_mode, sits : eval_when_situations) : eval_when_action =
     let
@@ -1956,28 +1994,13 @@ struct
 
   fun nullLexEnv (e : env) : env =
     let val r = unEnv e in
-      Env {
-        ctx = #ctx r,
-        vars = IntMap.empty,
-        funs = StringMap.empty,
-        blocks = IntMap.empty,
-        tags = StringMap.empty,
-        inlines = StringMap.empty,
-        ftypes = StringMap.empty,
-        varTypes = IntMap.empty,
-        ignored = IntSet.empty,
-        ignoredFuns = StringSet.empty,
-        dynExtent = IntSet.empty,
-        dynExtentFuns = StringSet.empty,
-        optimize = NONE,
-        macroDepth = #macroDepth r
-      }
+      setEnvMacroDepth (makeEnvFromCtx (#ctx r), #macroDepth r)
     end
 
   fun macroDefLexEnv (e : env) : env =
     let
       val r = unEnv e
-      (* Keep macrolet, symbol-macrolet, and special declarations per CLHS §3.8 *)
+      (* Keep macrolet, symbol-macrolet, and special declarations per CLHS section 3.8 *)
       val vars' =
         IntMap.filter (fn VarLex _ => false | _ => true) (#vars r)
       val funs' =
@@ -2002,96 +2025,29 @@ struct
     end
 
   fun bindLexVar (e : env, sym : ClSym.sym, stamp : int) : env =
-    let val r = unEnv e in
-      Env {
-        ctx = #ctx r,
-        vars = IntMap.insert (#vars r, ClSym.id sym, VarLex stamp),
-        funs = #funs r, blocks = #blocks r, tags = #tags r,
-        inlines = #inlines r, ftypes = #ftypes r, varTypes = #varTypes r,
-        ignored = #ignored r, ignoredFuns = #ignoredFuns r,
-        dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
-        optimize = #optimize r, macroDepth = #macroDepth r
-      }
-    end
+    setEnvVars (e, IntMap.insert (#vars (unEnv e), ClSym.id sym, VarLex stamp))
 
   fun bindSpecVar (e : env, sym : ClSym.sym) : env =
-    let val r = unEnv e in
-      Env {
-        ctx = #ctx r,
-        vars = IntMap.insert (#vars r, ClSym.id sym, VarSpecial),
-        funs = #funs r, blocks = #blocks r, tags = #tags r,
-        inlines = #inlines r, ftypes = #ftypes r, varTypes = #varTypes r,
-        ignored = #ignored r, ignoredFuns = #ignoredFuns r,
-        dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
-        optimize = #optimize r, macroDepth = #macroDepth r
-      }
-    end
+    setEnvVars (e, IntMap.insert (#vars (unEnv e), ClSym.id sym, VarSpecial))
 
   fun bindSymMacro (e : env, sym : ClSym.sym, expForm : R.spanned) : env =
-    let val r = unEnv e in
-      Env {
-        ctx = #ctx r,
-        vars = IntMap.insert (#vars r, ClSym.id sym, VarSymMacro expForm),
-        funs = #funs r, blocks = #blocks r, tags = #tags r,
-        inlines = #inlines r, ftypes = #ftypes r, varTypes = #varTypes r,
-        ignored = #ignored r, ignoredFuns = #ignoredFuns r,
-        dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
-        optimize = #optimize r, macroDepth = #macroDepth r
-      }
-    end
+    setEnvVars (e, IntMap.insert (#vars (unEnv e), ClSym.id sym, VarSymMacro expForm))
 
   fun bindFun (e : env, fnName : C.fun_name, binding : fun_binding) : env =
-    let val r = unEnv e in
-      Env {
-        ctx = #ctx r, vars = #vars r,
-        funs = StringMap.insert (#funs r, funNameKey fnName, binding),
-        blocks = #blocks r, tags = #tags r,
-        inlines = #inlines r, ftypes = #ftypes r, varTypes = #varTypes r,
-        ignored = #ignored r, ignoredFuns = #ignoredFuns r,
-        dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
-        optimize = #optimize r, macroDepth = #macroDepth r
-      }
-    end
+    setEnvFuns (e, StringMap.insert (#funs (unEnv e), funNameKey fnName, binding))
 
   fun bindBlock (e : env, sym : ClSym.sym, bid : int) : env =
-    let val r = unEnv e in
-      Env {
-        ctx = #ctx r, vars = #vars r, funs = #funs r,
-        blocks = IntMap.insert (#blocks r, ClSym.id sym, bid),
-        tags = #tags r,
-        inlines = #inlines r, ftypes = #ftypes r, varTypes = #varTypes r,
-        ignored = #ignored r, ignoredFuns = #ignoredFuns r,
-        dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
-        optimize = #optimize r, macroDepth = #macroDepth r
-      }
-    end
+    setEnvBlocks (e, IntMap.insert (#blocks (unEnv e), ClSym.id sym, bid))
 
   fun bindTags (e : env, tagEntries : (string * (int * int)) list) : env =
-    let val r = unEnv e in
-      Env {
-        ctx = #ctx r, vars = #vars r, funs = #funs r, blocks = #blocks r,
-        tags = List.foldl (fn ((k, v), m) => StringMap.insert (m, k, v)) (#tags r) tagEntries,
-        inlines = #inlines r, ftypes = #ftypes r, varTypes = #varTypes r,
-        ignored = #ignored r, ignoredFuns = #ignoredFuns r,
-        dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
-        optimize = #optimize r, macroDepth = #macroDepth r
-      }
-    end
+    setEnvTags (e, List.foldl (fn ((k, v), m) => StringMap.insert (m, k, v)) (#tags (unEnv e)) tagEntries)
 
   fun incMacroDepth (sp : S.span, e : env) : env =
     let
-      val r = unEnv e
-      val d = #macroDepth r + 1
+      val d = #macroDepth (unEnv e) + 1
     in
       if d > 10000 then fail (sp, "Symbol-macro expansion exceeded depth limit")
-      else
-        Env {
-          ctx = #ctx r, vars = #vars r, funs = #funs r, blocks = #blocks r,
-          tags = #tags r, inlines = #inlines r, ftypes = #ftypes r, varTypes = #varTypes r,
-          ignored = #ignored r, ignoredFuns = #ignoredFuns r,
-          dynExtent = #dynExtent r, dynExtentFuns = #dynExtentFuns r,
-          optimize = #optimize r, macroDepth = d
-        }
+      else setEnvMacroDepth (e, d)
     end
 
   fun wrapProgn (exps : C.cl_exp list) : C.cl_exp =
@@ -2397,7 +2353,7 @@ struct
       fun isSymSpecial (s : ClSym.sym) : bool =
         IntSet.member (specialBoundSet, ClSym.id s) orelse ClSym.isSpecial s
 
-      (* Per CLHS §3.3.4 / §3.4.4, free SPECIAL declarations apply only to the body,
+      (* Per CLHS section 3.3.4 / section 3.4.4, free SPECIAL declarations apply only to the body,
          not to &optional/&key lambda-list initforms; DEFMACRO/DEFINE-COMPILER-MACRO
          capture the enclosing lexical environment whereas MACROLET does not. *)
       val baseEnv = if captureLex then e else macroDefLexEnv e
@@ -2416,7 +2372,7 @@ struct
         span = sp
       }
 
-      (* Compiler macros handle (FUNCALL #'fn ...) vs (fn ...) per CLHS §3.2.2.1.3 *)
+      (* Compiler macros handle (FUNCALL #'fn ...) vs (fn ...) per CLHS section 3.2.2.1.3 *)
       val argsExp =
         if isCompilerMacro then
           let
@@ -4529,15 +4485,7 @@ struct
       fun getActiveEnv () : env =
         case !(#activeEnvRef r) of
           SOME ae => ae
-        | NONE =>
-            Env {
-              ctx = c, vars = IntMap.empty, funs = StringMap.empty,
-              blocks = IntMap.empty, tags = StringMap.empty,
-              inlines = StringMap.empty, ftypes = StringMap.empty, varTypes = IntMap.empty,
-              ignored = IntSet.empty, ignoredFuns = StringSet.empty,
-              dynExtent = IntSet.empty, dynExtentFuns = StringSet.empty,
-              optimize = NONE, macroDepth = 0
-            }
+        | NONE => makeEnvFromCtx c
 
       fun envArgOf (optEnv : I.value list) : env =
         case optEnv of
@@ -5133,24 +5081,6 @@ struct
     in
       c
     end
-
-  fun makeEnvFromCtx (c : ctx) : env =
-    Env {
-      ctx = c,
-      vars = IntMap.empty,
-      funs = StringMap.empty,
-      blocks = IntMap.empty,
-      tags = StringMap.empty,
-      inlines = StringMap.empty,
-      ftypes = StringMap.empty,
-      varTypes = IntMap.empty,
-      ignored = IntSet.empty,
-      ignoredFuns = StringSet.empty,
-      dynExtent = IntSet.empty,
-      dynExtentFuns = StringSet.empty,
-      optimize = NONE,
-      macroDepth = 0
-    }
 
   fun initialEnv (reg : P.registry) : env =
     makeEnvFromCtx (makeCtx (reg, NONE))

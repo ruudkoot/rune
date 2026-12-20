@@ -10,30 +10,30 @@ struct
 
   fun bug msg = Error.bug ("Results: " ^ msg)
 
-  val useCounts : int IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Results.useCounts", useCounts, IntTable.copy)
+  val useCounts : int StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Results.useCounts", useCounts, StampTable.copy)
 
   (* How many uses of each variable take a field of it (Select) in the
      function it is bound in: where that is all its uses, the argument of a
      constructor made of its fields is never made whole (Rep, M11). *)
-  val selectUses : int IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Results.selectUses", selectUses, IntTable.copy)
-  val binderFn : int IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Results.binderFn", binderFn, IntTable.copy)
+  val selectUses : int StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Results.selectUses", selectUses, StampTable.copy)
+  val binderFn : int StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Results.binderFn", binderFn, StampTable.copy)
   val nextFn = ref 0
   val () = CompilerState.cellRoot ("Results.nextFn", nextFn)
   val () = Pass.counter nextFn
   (* and the fields each takes (results in globals, below) *)
-  val selectFields : int list IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Results.selectFields", selectFields, IntTable.copy)
+  val selectFields : int list StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Results.selectFields", selectFields, StampTable.copy)
   (* and, of a variable bound to a call, the uses that only ask its
      constructor or take its argument: ConTag, Decon, ptr_eq with a nullary
      constructor (datatypes returned in globals, below) *)
-  val sumUses : int IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Results.sumUses", sumUses, IntTable.copy)
+  val sumUses : int StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Results.sumUses", sumUses, StampTable.copy)
   (* and how many of its globals the deconstructions of it read *)
-  val sumRead : int IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Results.sumRead", sumRead, IntTable.copy)
+  val sumRead : int StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Results.sumRead", sumRead, StampTable.copy)
   fun countSelects (e : M.exp) : unit =
     let
       val f = !nextFn
@@ -43,36 +43,36 @@ struct
       fun sel r =
         case r of
           M.Select (i, M.Var (y, _)) =>
-            (case IntTable.find (!binderFn, y) of
+            (case StampTable.find (!binderFn, y) of
                SOME k =>
                  if k div 2 <> f then ()
                  else
-                   (IntTable.bump (!selectUses, y);
+                   (StampTable.bump (!selectUses, y);
                     if k mod 2 = 0 then ()
                     else
-                      case IntTable.find (!selectFields, y) of
-                        SOME is => if List.exists (fn j => j = i) is then () else IntTable.insert (!selectFields, y, i :: is)
-                      | NONE => IntTable.insert (!selectFields, y, [i]))
+                      case StampTable.find (!selectFields, y) of
+                        SOME is => if List.exists (fn j => j = i) is then () else StampTable.insert (!selectFields, y, i :: is)
+                      | NONE => StampTable.insert (!selectFields, y, [i]))
              | NONE => ())
         | M.ConTag (M.Var (y, _)) => sum y
         | M.Decon (tag, t, M.Var (y, _)) =>
             (sum y;
              let val n = case Rep.fields (t, tag) of SOME n => n | NONE => 1
-             in case IntTable.find (!sumRead, y) of
-                  SOME m => if m >= n then () else IntTable.insert (!sumRead, y, n)
-                | NONE => IntTable.insert (!sumRead, y, n)
+             in case StampTable.find (!sumRead, y) of
+                  SOME m => if m >= n then () else StampTable.insert (!sumRead, y, n)
+                | NONE => StampTable.insert (!sumRead, y, n)
              end)
         | M.Prim ("ptr_eq", _, [M.Var (y, _), M.Con0 _]) => sum y
         | M.Prim ("ptr_eq", _, [M.Con0 _, M.Var (y, _)]) => sum y
         | _ => ()
       and sum y =
-        case IntTable.find (!binderFn, y) of
-          SOME k => if k = 2 * f + 1 then IntTable.bump (!sumUses, y) else ()
+        case StampTable.find (!binderFn, y) of
+          SOME k => if k = 2 * f + 1 then StampTable.bump (!sumUses, y) else ()
         | NONE => ()
       fun go e =
         case e of
           M.Let (x, _, r, b) =>
-            (sel r; IntTable.insert (!binderFn, x, 2 * f + (case r of M.App _ => 1 | _ => 0)); go b)
+            (sel r; StampTable.insert (!binderFn, x, 2 * f + (case r of M.App _ => 1 | _ => 0)); go b)
         | M.Fun (fs, b) => (List.app (countSelects o #body) fs; go b)
         | M.Join (_, _, jb, sc) => (go jb; go sc)
         | M.JoinRec (_, _, jb, sc) => (go jb; go sc)
@@ -85,10 +85,10 @@ struct
         | M.Jump _ => ()
         | M.Raise _ => ()
     in go e end
-  fun selectsOf x = case IntTable.find (!selectUses, x) of SOME n => n | NONE => 0
+  fun selectsOf x = case StampTable.find (!selectUses, x) of SOME n => n | NONE => 0
 
-  fun count x = IntTable.bump (!useCounts, x)
-  fun usesOf x = case IntTable.find (!useCounts, x) of SOME n => n | NONE => 0
+  fun count x = StampTable.bump (!useCounts, x)
+  fun usesOf x = case StampTable.find (!useCounts, x) of SOME n => n | NONE => 0
 
   fun countAtom a = case a of M.Var (x, _) => count x | _ => ()
   fun countRhs r = M.appAtomsOfRhs countAtom r
@@ -162,7 +162,7 @@ struct
     | NONE => 0
   (* the fields a call's result has taken, where it is only taken apart *)
   fun takenOnly (x : int) : int list option =
-    if usesOf x = selectsOf x then SOME (case IntTable.find (!selectFields, x) of SOME is => is | NONE => []) else NONE
+    if usesOf x = selectsOf x then SOME (case StampTable.find (!selectFields, x) of SOME is => is | NONE => []) else NONE
   (* the n of the function being made, where it returns so *)
   val currentSlots : int option ref = ref NONE
   val () = CompilerState.cellRoot ("Results.currentSlots", currentSlots)
@@ -204,7 +204,7 @@ struct
   fun sumsOf (stamp : int) : int list = case IntMap.find (!sumGlobals, stamp) of SOME gs => gs | NONE => []
 
   fun takenSum (x : int) : bool =
-    usesOf x = (case IntTable.find (!sumUses, x) of SOME n => n | NONE => 0)
+    usesOf x = (case StampTable.find (!sumUses, x) of SOME n => n | NONE => 0)
 
   fun slotsOf (n : int) : int list =
     case IntMap.find (!slotGlobals, n) of
@@ -248,8 +248,8 @@ struct
     in go e end
 
   (* the calls whose tuple is made where it is needed (above) *)
-  val lazyCalls : unit IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Results.lazyCalls", lazyCalls, IntTable.copy)
+  val lazyCalls : unit StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Results.lazyCalls", lazyCalls, StampTable.copy)
 
   (* how many places of the area a function fills, by its global *)
   fun placesOf (g : int) : int =
@@ -257,30 +257,30 @@ struct
       SOME n => slotPlaces n
     | NONE => (case IntMap.find (!sumFuns, g) of SOME stamp => sumPlacesOf stamp | NONE => 0)
 
-  fun findSumFuns (p : M.program, asValue : unit IntTable.table) : unit =
+  fun findSumFuns (p : M.program, asValue : unit StampTable.table) : unit =
     let
       (* the candidates: functions of a datatype with a constructor of an
          argument, never used as a value, nor returning a tuple in globals *)
-      val cands : (int * int) IntTable.table = IntTable.table 256    (* the function -> its datatype, its width *)
+      val cands : (int * int) StampTable.table = StampTable.table 256    (* the function -> its datatype, its width *)
       val () =
         List.app (fn M.Funs fs =>
                        List.app (fn f =>
-                                   case (Ty.view (#result f), IntTable.find (asValue, #name f), IntMap.member (!slotFuns, #name f)) of
+                                   case (Ty.view (#result f), StampTable.find (asValue, #name f), IntMap.member (!slotFuns, #name f)) of
                                      (Ty.Con (stamp, _, _), NONE, false) =>
                                        (case sumWidth (#result f) of
                                           SOME w => if w + 1 > areaMax then ()
-                                                    else IntTable.insert (cands, #name f, (stamp, w))
+                                                    else StampTable.insert (cands, #name f, (stamp, w))
                                         | NONE => ())
                                    | _ => ()) fs
                    | _ => ()) p
-      fun stampOf g = Option.map #1 (IntTable.find (cands, g))
+      fun stampOf g = Option.map #1 (StampTable.find (cands, g))
       (* one walk of the program: the candidates that cannot be, and which
          candidate's returns are another's tail calls (both ways) *)
-      val bad : unit IntTable.table = IntTable.table 256
-      val tails : int list IntTable.table = IntTable.table 256       (* g -> the candidates whose tail calls call it *)
-      val tailsOf : int list IntTable.table = IntTable.table 256     (* f -> the candidates it tail calls *)
-      fun push (t, k, v) = IntTable.insert (t, k, v :: (case IntTable.find (t, k) of SOME vs => vs | NONE => []))
-      fun no g = IntTable.insert (bad, g, ())
+      val bad : unit StampTable.table = StampTable.table 256
+      val tails : int list StampTable.table = StampTable.table 256       (* g -> the candidates whose tail calls call it *)
+      val tailsOf : int list StampTable.table = StampTable.table 256     (* f -> the candidates it tail calls *)
+      fun push (t, k, v) = StampTable.insert (t, k, v :: (case StampTable.find (t, k) of SOME vs => vs | NONE => []))
+      fun no g = StampTable.insert (bad, g, ())
       fun visit (own : int option) e =
         case e of
           M.Let (x, _, M.App (M.Global (g, _), _), b) =>
@@ -314,21 +314,21 @@ struct
       fun spread [] = ()
         | spread (g :: rest) =
             let
-              val next = (case IntTable.find (tails, g) of SOME fs => fs | NONE => [])
-                         @ (case IntTable.find (tailsOf, g) of SOME hs => hs | NONE => [])
-              val fresh = List.filter (fn h => not (isSome (IntTable.find (bad, h)))) next
+              val next = (case StampTable.find (tails, g) of SOME fs => fs | NONE => [])
+                         @ (case StampTable.find (tailsOf, g) of SOME hs => hs | NONE => [])
+              val fresh = List.filter (fn h => not (isSome (StampTable.find (bad, h)))) next
             in
               List.app no fresh; spread (fresh @ rest)
             end
       val badNow = ref []
-      val () = List.app (fn M.Funs fs => List.app (fn f => if isSome (IntTable.find (bad, #name f)) then badNow := #name f :: !badNow else ()) fs
+      val () = List.app (fn M.Funs fs => List.app (fn f => if isSome (StampTable.find (bad, #name f)) then badNow := #name f :: !badNow else ()) fs
                           | _ => ()) p
       val () = spread (!badNow)
       val found =
         List.foldl (fn (M.Funs fs, acc) =>
                          List.foldl (fn (f, acc) =>
-                                       case IntTable.find (cands, #name f) of
-                                         SOME (stamp, w) => if isSome (IntTable.find (bad, #name f)) then acc else (#name f, stamp, w) :: acc
+                                       case StampTable.find (cands, #name f) of
+                                         SOME (stamp, w) => if isSome (StampTable.find (bad, #name f)) then acc else (#name f, stamp, w) :: acc
                                        | NONE => acc) acc fs
                      | (_, acc) => acc) [] p
     in
@@ -352,8 +352,8 @@ struct
                                        | _ => m) m fs
                      | (_, m) => m) IntMap.empty p
       (* the globals used other than as the function a call calls *)
-      val asValue : unit IntTable.table = IntTable.table 256
-      fun atom a = case a of M.Global (g, _) => IntTable.insert (asValue, g, ()) | _ => ()
+      val asValue : unit StampTable.table = StampTable.table 256
+      fun atom a = case a of M.Global (g, _) => StampTable.insert (asValue, g, ()) | _ => ()
       fun rhs r =
         case r of
           M.App (M.Global _, xs) => List.app atom xs
@@ -372,7 +372,7 @@ struct
         | M.Mark (_, a) => exp a
         | M.Case (a, arms, d) => (atom a; List.app exp (M.caseExps (arms, d)))
       val () = List.app (fn M.Val (_, _, e) => exp e | M.Funs fs => List.app (exp o #body) fs | M.Do (_, e) => exp e) p
-      val cands1 = IntMap.filteri (fn (g, _) => not (isSome (IntTable.find (asValue, g)))) cands0
+      val cands1 = IntMap.filteri (fn (g, _) => not (isSome (StampTable.find (asValue, g)))) cands0
       (* whether every return of a function's own code is a tuple of n
          made there, or a tail call of a candidate of n *)
       fun returns (cands, n) e =
@@ -399,8 +399,8 @@ struct
          that tail call one of them, which then return otherwise *)
       fun found cands =
         let
-          val bad : unit IntTable.table = IntTable.table 64
-          fun no g = IntTable.insert (bad, g, ())
+          val bad : unit StampTable.table = StampTable.table 64
+          fun no g = StampTable.insert (bad, g, ())
           (* of each candidate, the calls and those that need the tuple more
              than once on a way, where it is made at once: a tuple of four
              fields at most, made so by no more than a quarter of its calls,
@@ -413,15 +413,15 @@ struct
           (* a use of x that needs it whole on each way after it, at most *)
           fun lazy (x, b) = usesOf x - selectsOf x <= 1 orelse wholeOnEachPath (x, b) <= 1
           (* the tail calls between candidates, both ways *)
-          val tails : int list IntTable.table = IntTable.table 64
-          fun push (k, v) = IntTable.insert (tails, k, v :: (case IntTable.find (tails, k) of SOME vs => vs | NONE => []))
+          val tails : int list StampTable.table = StampTable.table 64
+          fun push (k, v) = StampTable.insert (tails, k, v :: (case StampTable.find (tails, k) of SOME vs => vs | NONE => []))
           fun ownOf f = Option.map (fn (n, _) => (f, n)) (IntMap.find (cands, f))
           fun visit (own : (int * int) option) e =
             case e of
               M.Let (x, _, M.App (M.Global (g, _), _), b) =>
                 ((if IntMap.member (cands, g) then
                     if isSome (takenOnly x) then count (g, false)
-                    else if small g andalso lazy (x, b) then (IntTable.insert (!lazyCalls, x, ()); count (g, false))
+                    else if small g andalso lazy (x, b) then (StampTable.insert (!lazyCalls, x, ()); count (g, false))
                     else if small g then count (g, true)
                     else no g
                   else ());
@@ -450,12 +450,12 @@ struct
           val () = IntMap.appi (fn (g, (n, body)) => if returns (cands, n) body then () else no g) cands
           fun spread [] = ()
             | spread (g :: rest) =
-                let val fresh = List.filter (fn h => not (isSome (IntTable.find (bad, h))))
-                                            (case IntTable.find (tails, g) of SOME hs => hs | NONE => [])
+                let val fresh = List.filter (fn h => not (isSome (StampTable.find (bad, h))))
+                                            (case StampTable.find (tails, g) of SOME hs => hs | NONE => [])
                 in List.app no fresh; spread (fresh @ rest) end
-          val () = spread (IntMap.foldli (fn (g, _, acc) => if isSome (IntTable.find (bad, g)) then g :: acc else acc) [] cands)
+          val () = spread (IntMap.foldli (fn (g, _, acc) => if isSome (StampTable.find (bad, g)) then g :: acc else acc) [] cands)
         in
-          IntMap.filteri (fn (g, _) => not (isSome (IntTable.find (bad, g)))) cands
+          IntMap.filteri (fn (g, _) => not (isSome (StampTable.find (bad, g)))) cands
         end
       val () = slotFuns := (if !resultsOn then IntMap.map #1 (found cands1) else IntMap.empty)
       (* what each call reads: the fields it takes, where it only takes
@@ -468,7 +468,7 @@ struct
       (* and of a datatype's, how many of its first fields: those its
          deconstructions read, of the widest *)
       fun reads (x, stamp) =
-        let val k = Int.min (case IntTable.find (!sumRead, x) of SOME k => k | NONE => 0, List.length (sumsOf stamp))
+        let val k = Int.min (case StampTable.find (!sumRead, x) of SOME k => k | NONE => 0, List.length (sumsOf stamp))
         in if k > sumPlacesOf stamp then sumPlaces := IntMap.insert (!sumPlaces, stamp, k) else () end
       fun callIn (own : int option) e =
         case e of

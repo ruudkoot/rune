@@ -1073,13 +1073,6 @@
     },
     {
      "kind": "val",
-     "name": "current",
-     "spec": "val current : cursor -> Asn1.tlv",
-     "doc": "`current c` returns the `Asn1.tlv` currently under focus (alias for `node`).\n\n",
-     "page": "sig/ASN1_CURSOR.md#val-current"
-    },
-    {
-     "kind": "val",
      "name": "tag",
      "spec": "val tag : cursor -> Asn1Tag.tag",
      "doc": "`tag c` returns the `Asn1Tag.tag` of the focused TLV.\n\n",
@@ -1115,24 +1108,10 @@
     },
     {
      "kind": "val",
-     "name": "parent",
-     "spec": "val parent : cursor -> cursor option",
-     "doc": "`parent c` moves focus to the parent container, or `NONE` at root (alias for `up`).\n\n",
-     "page": "sig/ASN1_CURSOR.md#val-parent"
-    },
-    {
-     "kind": "val",
      "name": "top",
      "spec": "val top : cursor -> cursor",
      "doc": "`top c` moves focus to the root TLV.\n\n",
      "page": "sig/ASN1_CURSOR.md#val-top"
-    },
-    {
-     "kind": "val",
-     "name": "root",
-     "spec": "val root : cursor -> cursor",
-     "doc": "`root c` moves focus to the root TLV (alias for `top`).\n\n",
-     "page": "sig/ASN1_CURSOR.md#val-root"
     },
     {
      "kind": "val",
@@ -1154,13 +1133,6 @@
      "spec": "val nthChild : cursor * int -> cursor option",
      "doc": "`nthChild (c, i)` moves focus to child `i` (0-based or negative from end), or `NONE`.\n\n",
      "page": "sig/ASN1_CURSOR.md#val-nthchild"
-    },
-    {
-     "kind": "val",
-     "name": "downIndex",
-     "spec": "val downIndex : cursor * int -> cursor option",
-     "doc": "`downIndex (c, i)` moves focus to child `i` (0-based or negative from end), or `NONE` (alias for `nthChild`).\n\n",
-     "page": "sig/ASN1_CURSOR.md#val-downindex"
     },
     {
      "kind": "val",

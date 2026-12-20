@@ -5,7 +5,7 @@
 (* Implements: CSS_SYNTAX *)
 structure CssSyntax : CSS_SYNTAX =
 struct
-  type span = {startByte : int, endByte : int, line : int, col : int}
+  type span = CssPos.span
 
   datatype token =
       Ident of string
@@ -76,14 +76,12 @@ struct
   fun isLetter cp = isUpper cp orelse isLower cp
 
   fun isHexDigit cp =
-    isDigit cp
-    orelse (cp >= 0x41 andalso cp <= 0x46)
-    orelse (cp >= 0x61 andalso cp <= 0x66)
+    cp >= 0 andalso cp < 128 andalso Ascii.isHexDigit (Char.chr cp)
 
   fun hexVal cp =
-    if isDigit cp then cp - 0x30
-    else if cp >= 0x41 andalso cp <= 0x46 then cp - 0x41 + 10
-    else cp - 0x61 + 10
+    if cp >= 0 andalso cp < 128 then
+      Option.getOpt (Ascii.hexVal (Char.chr cp), 0)
+    else 0
 
   fun isWs cp = cp = 0x0A orelse cp = 0x09 orelse cp = 0x20
 
@@ -181,13 +179,15 @@ struct
     ends : int vector,
     lines : int vector,
     cols : int vector,
+    endLines : int vector,
+    endCols : int vector,
     len : int
   }
 
   fun preprocess (src : string) : stream =
     let
       val n = String.size src
-      fun loop (i, line, col, cAcc, sAcc, eAcc, lAcc, colAcc) =
+      fun loop (i, line, col, cAcc, sAcc, eAcc, lAcc, colAcc, elAcc, ecAcc) =
         if i >= n then
           let
             val cps = Vector.fromList (List.rev cAcc)
@@ -198,6 +198,8 @@ struct
               ends = Vector.fromList (List.rev eAcc),
               lines = Vector.fromList (List.rev lAcc),
               cols = Vector.fromList (List.rev colAcc),
+              endLines = Vector.fromList (List.rev elAcc),
+              endCols = Vector.fromList (List.rev ecAcc),
               len = Vector.length cps
             }
           end
@@ -217,10 +219,10 @@ struct
           in
             loop (i + step, nextLine, nextCol,
                   cp :: cAcc, i :: sAcc, (i + step) :: eAcc,
-                  line :: lAcc, col :: colAcc)
+                  line :: lAcc, col :: colAcc, nextLine :: elAcc, nextCol :: ecAcc)
           end
     in
-      loop (0, 1, 1, [], [], [], [], [])
+      loop (0, 1, 1, [], [], [], [], [], [], [])
     end
 
   (* ---- Section 4.3 tokenizer ---- *)
@@ -525,10 +527,19 @@ struct
               val endIdx = !pos
               val lastIdx = if endIdx > startIdx then endIdx - 1 else startIdx
               val sp : span = {
-                startByte = Vector.sub (starts, startIdx),
-                endByte = Vector.sub (ends, lastIdx),
-                line = Vector.sub (lines, startIdx),
-                col = Vector.sub (cols, startIdx)
+                source = NONE,
+                startPos = {
+                  byteOffset = IntInf.fromInt (Vector.sub (starts, startIdx)),
+                  bitOffset = 0,
+                  line = Vector.sub (lines, startIdx),
+                  column = Vector.sub (cols, startIdx)
+                },
+                endPos = {
+                  byteOffset = IntInf.fromInt (Vector.sub (ends, lastIdx)),
+                  bitOffset = 0,
+                  line = Vector.sub (#endLines st, lastIdx),
+                  column = Vector.sub (#endCols st, lastIdx)
+                }
               }
             in
               SOME {token = tok, span = sp}
@@ -729,20 +740,7 @@ struct
   (* ---- Serialization ---- *)
 
   fun hexEscapeCp (cp : int) : string =
-    let
-      val digits = "0123456789abcdef"
-      fun toHex 0 = "0"
-        | toHex n =
-            let
-              fun go (0, acc) = String.implode acc
-                | go (k, acc) =
-                    go (k div 16, String.sub (digits, k mod 16) :: acc)
-            in
-              go (n, [])
-            end
-    in
-      "\\" ^ toHex cp ^ " "
-    end
+    "\\" ^ Ascii.toLower (Int.fmt StringCvt.HEX cp) ^ " "
 
   fun escapeIdent (s : string) : string =
     let

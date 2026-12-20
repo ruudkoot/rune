@@ -5,8 +5,8 @@ functor OrdSetFn (Key : ORD_KEY) :> ORD_SET where type item = Key.ord_key =
 struct
   type item = Key.ord_key
 
-  (* E | T (height, size, left, item, right) *)
-  datatype set = E | T of int * int * set * item * set
+  (* E | T (hs, left, item, right) where hs = Word.orb (Word.<< (size, 0w6), height) *)
+  datatype set = E | T of word * set * item * set
 
   exception EmptySet
   exception Unchanged
@@ -16,70 +16,213 @@ struct
   fun isEmpty E = true
     | isEmpty _ = false
 
-  fun height E = 0
-    | height (T (h, _, _, _, _)) = h
+  fun height E = 0w0
+    | height (T (hs, _, _, _)) = Word.andb (hs, 0w63)
 
   fun size E = 0
-    | size (T (_, n, _, _, _)) = n
+    | size (T (hs, _, _, _)) = Word.toInt (Word.>> (hs, 0w6))
 
-  fun singleton x = T (1, 1, E, x, E)
+  fun singleton x = T (0w65, E, x, E)
 
   fun mk (l, x, r) =
     let
-      val hl = height l
-      val hr = height r
-      val h = (if hl > hr then hl else hr) + 1
-      val n = size l + size r + 1
+      val (hsl, hl) = case l of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+      val (hsr, hr) = case r of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+      val h = (if hl > hr then hl else hr) + 0w1
     in
-      T (h, n, l, x, r)
+      T ((hsl - hl) + (hsr - hr) + 0w64 + h, l, x, r)
+    end
+
+  fun balL (l, x, r) =
+    let
+      val (hsl, hl) = case l of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+      val (hsr, hr) = case r of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+    in
+      if hl > hr + 0w1 then
+        (case l of
+           T (_, ll, lx, lr) =>
+             let
+               val (hsll, hll) = case ll of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+               val (hslr, hlr) = case lr of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+             in
+               if hll >= hlr then
+                 let
+                   val hr' = (if hlr > hr then hlr else hr) + 0w1
+                   val h' = (if hll > hr' then hll else hr') + 0w1
+                 in
+                   T ((hsl - hl) + (hsr - hr) + 0w64 + h',
+                      ll, lx,
+                      T ((hslr - hlr) + (hsr - hr) + 0w64 + hr', lr, x, r))
+                 end
+               else
+                 (case lr of
+                    T (_, lrl, lrx, lrr) =>
+                      let
+                        val (hslrl, hlrl) = case lrl of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+                        val (hslrr, hlrr) = case lrr of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+                        val hl' = (if hll > hlrl then hll else hlrl) + 0w1
+                        val hr' = (if hlrr > hr then hlrr else hr) + 0w1
+                        val h' = (if hl' > hr' then hl' else hr') + 0w1
+                      in
+                        T ((hsl - hl) + (hsr - hr) + 0w64 + h',
+                           T ((hsll - hll) + (hslrl - hlrl) + 0w64 + hl', ll, lx, lrl),
+                           lrx,
+                           T ((hslrr - hlrr) + (hsr - hr) + 0w64 + hr', lrr, x, r))
+                      end
+                  | E => mk (l, x, r))
+             end
+         | E => mk (l, x, r))
+      else
+        let
+          val h = (if hl > hr then hl else hr) + 0w1
+        in
+          T ((hsl - hl) + (hsr - hr) + 0w64 + h, l, x, r)
+        end
+    end
+
+  fun balR (l, x, r) =
+    let
+      val (hsl, hl) = case l of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+      val (hsr, hr) = case r of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+    in
+      if hr > hl + 0w1 then
+        (case r of
+           T (_, rl, rx, rr) =>
+             let
+               val (hsrl, hrl) = case rl of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+               val (hsrr, hrr) = case rr of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+             in
+               if hrr >= hrl then
+                 let
+                   val hl' = (if hl > hrl then hl else hrl) + 0w1
+                   val h' = (if hl' > hrr then hl' else hrr) + 0w1
+                 in
+                   T ((hsl - hl) + (hsr - hr) + 0w64 + h',
+                      T ((hsl - hl) + (hsrl - hrl) + 0w64 + hl', l, x, rl),
+                      rx, rr)
+                 end
+               else
+                 (case rl of
+                    T (_, rll, rlx, rlr) =>
+                      let
+                        val (hsrll, hrll) = case rll of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+                        val (hsrlr, hrlr) = case rlr of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+                        val hl' = (if hl > hrll then hl else hrll) + 0w1
+                        val hr' = (if hrlr > hrr then hrlr else hrr) + 0w1
+                        val h' = (if hl' > hr' then hl' else hr') + 0w1
+                      in
+                        T ((hsl - hl) + (hsr - hr) + 0w64 + h',
+                           T ((hsl - hl) + (hsrll - hrll) + 0w64 + hl', l, x, rll),
+                           rlx,
+                           T ((hsrlr - hrlr) + (hsrr - hrr) + 0w64 + hr', rlr, rx, rr))
+                      end
+                  | E => mk (l, x, r))
+             end
+         | E => mk (l, x, r))
+      else
+        let
+          val h = (if hl > hr then hl else hr) + 0w1
+        in
+          T ((hsl - hl) + (hsr - hr) + 0w64 + h, l, x, r)
+        end
     end
 
   fun bal (l, x, r) =
     let
-      val hl = height l
-      val hr = height r
+      val (hsl, hl) = case l of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+      val (hsr, hr) = case r of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
     in
-      if hl > hr + 1 then
+      if hl > hr + 0w1 then
         (case l of
-           T (_, _, ll, lx, lr) =>
-             if height ll >= height lr then
-               mk (ll, lx, mk (lr, x, r))
-             else
-               (case lr of
-                  T (_, _, lrl, lrx, lrr) =>
-                    mk (mk (ll, lx, lrl), lrx, mk (lrr, x, r))
-                | E => mk (l, x, r))
+           T (_, ll, lx, lr) =>
+             let
+               val (hsll, hll) = case ll of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+               val (hslr, hlr) = case lr of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+             in
+               if hll >= hlr then
+                 let
+                   val hr' = (if hlr > hr then hlr else hr) + 0w1
+                   val h' = (if hll > hr' then hll else hr') + 0w1
+                 in
+                   T ((hsl - hl) + (hsr - hr) + 0w64 + h',
+                      ll, lx,
+                      T ((hslr - hlr) + (hsr - hr) + 0w64 + hr', lr, x, r))
+                 end
+               else
+                 (case lr of
+                    T (_, lrl, lrx, lrr) =>
+                      let
+                        val (hslrl, hlrl) = case lrl of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+                        val (hslrr, hlrr) = case lrr of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+                        val hl' = (if hll > hlrl then hll else hlrl) + 0w1
+                        val hr' = (if hlrr > hr then hlrr else hr) + 0w1
+                        val h' = (if hl' > hr' then hl' else hr') + 0w1
+                      in
+                        T ((hsl - hl) + (hsr - hr) + 0w64 + h',
+                           T ((hsll - hll) + (hslrl - hlrl) + 0w64 + hl', ll, lx, lrl),
+                           lrx,
+                           T ((hslrr - hlrr) + (hsr - hr) + 0w64 + hr', lrr, x, r))
+                      end
+                  | E => mk (l, x, r))
+             end
          | E => mk (l, x, r))
-      else if hr > hl + 1 then
+      else if hr > hl + 0w1 then
         (case r of
-           T (_, _, rl, rx, rr) =>
-             if height rr >= height rl then
-               mk (mk (l, x, rl), rx, rr)
-             else
-               (case rl of
-                  T (_, _, rll, rlx, rlr) =>
-                    mk (mk (l, x, rll), rlx, mk (rlr, rx, rr))
-                | E => mk (l, x, r))
+           T (_, rl, rx, rr) =>
+             let
+               val (hsrl, hrl) = case rl of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+               val (hsrr, hrr) = case rr of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+             in
+               if hrr >= hrl then
+                 let
+                   val hl' = (if hl > hrl then hl else hrl) + 0w1
+                   val h' = (if hl' > hrr then hl' else hrr) + 0w1
+                 in
+                   T ((hsl - hl) + (hsr - hr) + 0w64 + h',
+                      T ((hsl - hl) + (hsrl - hrl) + 0w64 + hl', l, x, rl),
+                      rx, rr)
+                 end
+               else
+                 (case rl of
+                    T (_, rll, rlx, rlr) =>
+                      let
+                        val (hsrll, hrll) = case rll of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+                        val (hsrlr, hrlr) = case rlr of E => (0w0, 0w0) | T (hs, _, _, _) => (hs, Word.andb (hs, 0w63))
+                        val hl' = (if hl > hrll then hl else hrll) + 0w1
+                        val hr' = (if hrlr > hrr then hrlr else hrr) + 0w1
+                        val h' = (if hl' > hr' then hl' else hr') + 0w1
+                      in
+                        T ((hsl - hl) + (hsr - hr) + 0w64 + h',
+                           T ((hsl - hl) + (hsrll - hrll) + 0w64 + hl', l, x, rll),
+                           rlx,
+                           T ((hsrlr - hrlr) + (hsrr - hrr) + 0w64 + hr', rlr, rx, rr))
+                      end
+                  | E => mk (l, x, r))
+             end
          | E => mk (l, x, r))
       else
-        T ((if hl > hr then hl else hr) + 1, size l + size r + 1, l, x, r)
+        let
+          val h = (if hl > hr then hl else hr) + 0w1
+        in
+          T ((hsl - hl) + (hsr - hr) + 0w64 + h, l, x, r)
+        end
     end
 
-  fun removeMin (T (_, _, E, x, r)) = (x, r)
-    | removeMin (T (_, _, l, x, r)) =
+  fun removeMin (T (_, E, x, r)) = (x, r)
+    | removeMin (T (_, l, x, r)) =
         let
           val (mx, l') = removeMin l
         in
-          (mx, bal (l', x, r))
+          (mx, balR (l', x, r))
         end
     | removeMin E = raise EmptySet
 
-  fun removeMax (T (_, _, l, x, E)) = (x, l)
-    | removeMax (T (_, _, l, x, r)) =
+  fun removeMax (T (_, l, x, E)) = (x, l)
+    | removeMax (T (_, l, x, r)) =
         let
           val (mx, r') = removeMax r
         in
-          (mx, bal (l, x, r'))
+          (mx, balL (l, x, r'))
         end
     | removeMax E = raise EmptySet
 
@@ -88,13 +231,13 @@ struct
       val hl = height l
       val hr = height r
     in
-      if hl > hr + 1 then
+      if hl > hr + 0w1 then
         (case l of
-           T (_, _, ll, lx, lr) => bal (ll, lx, join (lr, x, r))
+           T (_, ll, lx, lr) => balR (ll, lx, join (lr, x, r))
          | E => mk (l, x, r))
-      else if hr > hl + 1 then
+      else if hr > hl + 0w1 then
         (case r of
-           T (_, _, rl, rx, rr) => bal (join (l, x, rl), rx, rr)
+           T (_, rl, rx, rr) => balL (join (l, x, rl), rx, rr)
          | E => mk (l, x, r))
       else
         mk (l, x, r)
@@ -116,72 +259,63 @@ struct
             join (l, mx, r')
           end
 
-  fun split (s, x) =
-    let
-      fun go E = (E, false, E)
-        | go (T (_, _, l, x', r)) =
-            (case Key.compare (x, x') of
-               LESS =>
-                 let
-                   val (ll, found, lr) = go l
-                 in
-                   (ll, found, join (lr, x', r))
-                 end
-             | GREATER =>
-                 let
-                   val (rl, found, rr) = go r
-                 in
-                   (join (l, x', rl), found, rr)
-                 end
-             | EQUAL => (l, true, r))
-    in
-      go s
-    end
+  fun split (E, _) = (E, false, E)
+    | split (T (_, l, x', r), x) =
+        (case Key.compare (x, x') of
+           LESS =>
+             let
+               val (ll, found, lr) = split (l, x)
+             in
+               (ll, found, join (lr, x', r))
+             end
+         | GREATER =>
+             let
+               val (rl, found, rr) = split (r, x)
+             in
+               (join (l, x', rl), found, rr)
+             end
+         | EQUAL => (l, true, r))
 
-  fun add (s, x) =
-    let
-      fun go E = T (1, 1, E, x, E)
-        | go (T (_, _, l, x', r)) =
-            (case Key.compare (x, x') of
-               LESS => bal (go l, x', r)
-             | GREATER => bal (l, x', go r)
-             | EQUAL => raise Unchanged)
-    in
-      go s handle Unchanged => s
-    end
+  fun add' (E, x) = T (0w65, E, x, E)
+    | add' (T (_, l, x', r), x) =
+        (case Key.compare (x, x') of
+           LESS => balL (add' (l, x), x', r)
+         | GREATER => balR (l, x', add' (r, x))
+         | EQUAL => raise Unchanged)
 
-  fun member (s, x) =
-    let
-      fun go E = false
-        | go (T (_, _, l, x', r)) =
-            (case Key.compare (x, x') of
-               LESS => go l
-             | GREATER => go r
-             | EQUAL => true)
-    in
-      go s
-    end
+  fun add (s, x) = add' (s, x) handle Unchanged => s
 
-  fun remove (s, x) =
-    let
-      fun go E = raise Unchanged
-        | go (T (_, _, l, x', r)) =
-            (case Key.compare (x, x') of
-               LESS => bal (go l, x', r)
-             | GREATER => bal (l, x', go r)
-             | EQUAL =>
-                 (case (l, r) of
-                    (E, _) => r
-                  | (_, E) => l
-                  | _ =>
-                      let
-                        val (mx, r') = removeMin r
-                      in
-                        bal (l, mx, r')
-                      end))
-    in
-      go s handle Unchanged => s
-    end
+  fun addKeep (E, x) = T (0w65, E, x, E)
+    | addKeep (t as T (_, l, x', r), x) =
+        (case Key.compare (x, x') of
+           LESS => balL (addKeep (l, x), x', r)
+         | GREATER => balR (l, x', addKeep (r, x))
+         | EQUAL => t)
+
+  fun member (E, _) = false
+    | member (T (_, l, x', r), x) =
+        (case Key.compare (x, x') of
+           LESS => member (l, x)
+         | GREATER => member (r, x)
+         | EQUAL => true)
+
+  fun rem (E, _) = raise Unchanged
+    | rem (T (_, l, x', r), x) =
+        (case Key.compare (x, x') of
+           LESS => balR (rem (l, x), x', r)
+         | GREATER => balL (l, x', rem (r, x))
+         | EQUAL =>
+             (case (l, r) of
+                (E, _) => r
+              | (_, E) => l
+              | _ =>
+                  let
+                    val (mx, r') = removeMin r
+                  in
+                    balL (l, mx, r')
+                  end))
+
+  fun remove (s, x) = rem (s, x) handle Unchanged => s
 
   fun minView E = NONE
     | minView s = SOME (removeMin s)
@@ -190,79 +324,97 @@ struct
     | maxView s = SOME (removeMax s)
 
   fun first E = NONE
-    | first (T (_, _, E, x, _)) = SOME x
-    | first (T (_, _, l, _, _)) = first l
+    | first (T (_, E, x, _)) = SOME x
+    | first (T (_, l, _, _)) = first l
 
   fun last E = NONE
-    | last (T (_, _, _, x, E)) = SOME x
-    | last (T (_, _, _, _, r)) = last r
+    | last (T (_, _, x, E)) = SOME x
+    | last (T (_, _, _, r)) = last r
 
-  fun union (s1, s2) =
-    let
-      fun go (E, t2) = t2
-        | go (t1, E) = t1
-        | go (t1 as T (h1, _, l1, x1, r1), t2 as T (h2, _, l2, x2, r2)) =
-            if h1 >= h2 then
-              let
-                val (s2l, _, s2r) = split (t2, x1)
-              in
-                join (go (l1, s2l), x1, go (r1, s2r))
-              end
-            else
-              let
-                val (s1l, _, s1r) = split (t1, x2)
-              in
-                join (go (s1l, l2), x2, go (s1r, r2))
-              end
-    in
-      go (s1, s2)
-    end
+  fun foldAdd (E, acc) = acc
+    | foldAdd (T (_, E, x, E), acc) = addKeep (acc, x)
+    | foldAdd (T (_, l, x, r), acc) = foldAdd (r, addKeep (foldAdd (l, acc), x))
 
-  fun intersection (s1, s2) =
-    let
-      fun go (E, _) = E
-        | go (_, E) = E
-        | go (t1 as T (h1, _, l1, x1, r1), t2 as T (h2, _, l2, x2, r2)) =
-            if h1 >= h2 then
-              let
-                val (s2l, found, s2r) = split (t2, x1)
-                val l' = go (l1, s2l)
-                val r' = go (r1, s2r)
-              in
-                if found then join (l', x1, r') else join2 (l', r')
-              end
-            else
-              let
-                val (s1l, found, s1r) = split (t1, x2)
-                val l' = go (s1l, l2)
-                val r' = go (s1r, r2)
-              in
-                if found then join (l', x2, r') else join2 (l', r')
-              end
-    in
-      go (s1, s2)
-    end
+  fun union' (E, t2) = t2
+    | union' (t1, E) = t1
+    | union' (t1, T (0w65, E, x2, E)) = add (t1, x2)
+    | union' (T (0w65, E, x1, E), t2) = add (t2, x1)
+    | union' (t1 as T (hs1, l1, x1, r1), t2 as T (hs2, l2, x2, r2)) =
+        if hs2 <= hs1 andalso (hs2 < 0w1088 orelse hs2 <= Word.>> (hs1, 0w2)) then
+          foldAdd (t2, t1)
+        else if hs1 < hs2 andalso (hs1 < 0w1088 orelse hs1 <= Word.>> (hs2, 0w2)) then
+          foldAdd (t1, t2)
+        else if Word.andb (hs1, 0w63) <= Word.andb (hs2, 0w63) then
+          let
+            val (s2l, _, s2r) = split (t2, x1)
+          in
+            join (union' (l1, s2l), x1, union' (r1, s2r))
+          end
+        else
+          let
+            val (s1l, _, s1r) = split (t1, x2)
+          in
+            join (union' (s1l, l2), x2, union' (s1r, r2))
+          end
 
-  fun difference (s1, s2) =
-    let
-      fun go (E, _) = E
-        | go (t1, E) = t1
-        | go (t1, T (_, _, l2, x2, r2)) =
-            let
-              val (s1l, _, s1r) = split (t1, x2)
-            in
-              join2 (go (s1l, l2), go (s1r, r2))
-            end
-    in
-      go (s1, s2)
-    end
+  fun union (s1, s2) = union' (s1, s2)
+
+  fun foldInter (E, _, acc) = acc
+    | foldInter (T (_, E, x, E), t2, acc) = if member (t2, x) then addKeep (acc, x) else acc
+    | foldInter (T (_, l, x, r), t2, acc) =
+        let
+          val acc1 = foldInter (l, t2, acc)
+          val acc2 = if member (t2, x) then addKeep (acc1, x) else acc1
+        in
+          foldInter (r, t2, acc2)
+        end
+
+  fun intersection' (E, _) = E
+    | intersection' (_, E) = E
+    | intersection' (t1, T (0w65, E, x2, E)) = if member (t1, x2) then T (0w65, E, x2, E) else E
+    | intersection' (T (0w65, E, x1, E), t2) = if member (t2, x1) then T (0w65, E, x1, E) else E
+    | intersection' (t1 as T (hs1, l1, x1, r1), t2 as T (hs2, l2, x2, r2)) =
+        if hs1 <= hs2 andalso (hs1 < 0w1088 orelse hs1 <= Word.>> (hs2, 0w2)) then
+          foldInter (t1, t2, E)
+        else if hs2 < hs1 andalso (hs2 < 0w1088 orelse hs2 <= Word.>> (hs1, 0w2)) then
+          foldInter (t2, t1, E)
+        else if Word.andb (hs1, 0w63) <= Word.andb (hs2, 0w63) then
+          let
+            val (s2l, found, s2r) = split (t2, x1)
+            val l' = intersection' (l1, s2l)
+            val r' = intersection' (r1, s2r)
+          in
+            if found then join (l', x1, r') else join2 (l', r')
+          end
+        else
+          let
+            val (s1l, found, s1r) = split (t1, x2)
+            val l' = intersection' (s1l, l2)
+            val r' = intersection' (s1r, r2)
+          in
+            if found then join (l', x2, r') else join2 (l', r')
+          end
+
+  fun intersection (s1, s2) = intersection' (s1, s2)
+
+  fun difference' (E, _) = E
+    | difference' (t1, E) = t1
+    | difference' (t1, T (0w65, E, x2, E)) = remove (t1, x2)
+    | difference' (t1, T (_, l2, x2, r2)) =
+        let
+          val (s1l, _, s1r) = split (t1, x2)
+        in
+          join2 (difference' (s1l, l2), difference' (s1r, r2))
+        end
+
+  fun difference (s1, s2) = difference' (s1, s2)
 
   fun isSubset (s1, s2) =
     let
       fun go (E, _) = true
         | go (_, E) = false
-        | go (T (_, n1, l1, x1, r1), t2 as T (_, n2, _, _, _)) =
-            if n1 > n2 then
+        | go (T (hs1, l1, x1, r1), t2 as T (hs2, _, _, _)) =
+            if Word.>> (hs1, 0w6) > Word.>> (hs2, 0w6) then
               false
             else
               let
@@ -277,7 +429,7 @@ struct
   fun foldl f init s =
     let
       fun go (E, acc) = acc
-        | go (T (_, _, l, x, r), acc) = go (r, f (x, go (l, acc)))
+        | go (T (_, l, x, r), acc) = go (r, f (x, go (l, acc)))
     in
       go (s, init)
     end
@@ -285,7 +437,7 @@ struct
   fun foldr f init s =
     let
       fun go (E, acc) = acc
-        | go (T (_, _, l, x, r), acc) = go (l, f (x, go (r, acc)))
+        | go (T (_, l, x, r), acc) = go (l, f (x, go (r, acc)))
     in
       go (s, init)
     end
@@ -293,7 +445,7 @@ struct
   fun app f s =
     let
       fun go E = ()
-        | go (T (_, _, l, x, r)) = (go l; f x; go r)
+        | go (T (_, l, x, r)) = (go l; f x; go r)
     in
       go s
     end
@@ -301,7 +453,7 @@ struct
   fun filter p s =
     let
       fun go E = E
-        | go (T (_, _, l, x, r)) =
+        | go (T (_, l, x, r)) =
             let
               val l' = go l
               val keep = p x
@@ -318,7 +470,7 @@ struct
   fun fromList xs = List.foldl (fn (x, acc) => add (acc, x)) E xs
 
   fun pushLeft (E, stk) = stk
-    | pushLeft (T (_, _, l, x, r), stk) = pushLeft (l, (x, r) :: stk)
+    | pushLeft (T (_, l, x, r), stk) = pushLeft (l, (x, r) :: stk)
 
   fun equal (s1, s2) =
     if size s1 <> size s2 then false
@@ -362,7 +514,7 @@ struct
   fun exists p s =
     let
       fun go E = false
-        | go (T (_, _, l, x, r)) = go l orelse p x orelse go r
+        | go (T (_, l, x, r)) = go l orelse p x orelse go r
     in
       go s
     end
@@ -370,7 +522,7 @@ struct
   fun all p s =
     let
       fun go E = true
-        | go (T (_, _, l, x, r)) = go l andalso p x andalso go r
+        | go (T (_, l, x, r)) = go l andalso p x andalso go r
     in
       go s
     end

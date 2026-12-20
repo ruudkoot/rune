@@ -22,22 +22,9 @@ struct
 
   exception ExitReplLoop of int
 
-  fun masked (f : unit -> 'a) : 'a =
-    let val was = Runtime.maskInterrupt true in
-      (f () before ignore (Runtime.maskInterrupt was))
-      handle e => (ignore (Runtime.maskInterrupt was); raise e)
-    end
-
-  fun unmasked (f : unit -> 'a) : 'a =
-    ((ignore (Runtime.maskInterrupt false); f ()) before ignore (Runtime.maskInterrupt true))
-    handle e => (ignore (Runtime.maskInterrupt true); raise e)
-
-  fun trim (s : string) : string =
-    let
-      val sub = Substring.dropr Char.isSpace (Substring.dropl Char.isSpace (Substring.full s))
-    in
-      Substring.string sub
-    end
+  val masked = ReplFront.masked
+  val unmasked = ReplFront.unmasked
+  val trim = Ascii.trim
 
   fun suppressPrefix (sess : ReplSession.session) : bool =
     !(#quiet sess) andalso not (ReplFront.isTty ())
@@ -217,7 +204,7 @@ struct
         else
           case #historyFile opts of
             SOME f => SOME f
-          | NONE => ReplFront.defaultHistoryFile ()
+          | NONE => ReplFront.defaultHistoryFile "rscheme"
       val () =
         ReplFront.start {
           quiet = #quiet opts,
@@ -273,7 +260,7 @@ struct
            val () =
              if #noInit opts then ()
              else
-               case ReplFront.defaultInitFile () of
+               case ReplFront.defaultInitFile "rscheme/init.scm" of
                  SOME initPath =>
                    ((case ReplSession.loadFile (sess, initPath) of
                        I.Done _ => ()

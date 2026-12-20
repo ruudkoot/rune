@@ -266,18 +266,16 @@ struct
             val (patterns,typed)=List.foldl event (IntMap.empty,IntMap.empty) (SyntaxAst.shape (CompilerSyntax.bridge syntax))
             val pieces=Vector.fromList (CompilerSyntax.pieces syntax)
             val count=Vector.length pieces
-            fun lower (at,lo,hi)=if lo>=hi then lo else
-              let val mid=lo+(hi-lo) div 2
-              in if #start (Vector.sub (pieces,mid))<at then lower (at,mid+1,hi) else lower (at,lo,mid) end
             fun token (from,until,name) =
-              let fun find (at,found)=if at=count then found else
+              let val startIdx = BinarySearch.lowerBound (fn (piece, at) => Int.compare (#start piece, at)) (pieces, from)
+                  fun find (at,found)=if at=count then found else
                     let val piece=Vector.sub (pieces,at)
                     in if #start piece>=until then found else
                        if #stop piece<=until andalso #text piece=name andalso
                          (#kind piece="identifier" orelse #kind piece="operator") then
                          (case found of NONE => find (at+1,SOME piece) | SOME _ => NONE)
                        else find (at+1,found) end
-              in find (lower (from,0,count),NONE) end
+              in find (startIdx,NONE) end
             fun advance (from,(at,until)::rest,covered)=if at<=from then advance (from,rest,Int.max (covered,until))
                   else ((at,until)::rest,covered)
               | advance (_,[],covered)=([],covered)
@@ -294,7 +292,7 @@ struct
                           location={file= #file input,start= #start piece,stop= #stop piece}}:typeHint option
                       | _ => NONE
                 in collect (rest,typed,covered,case hint of NONE => kept | SOME hint => hint::kept) end
-        in if start<0 orelse stop<start then [] else collect (IntMap.listItemsi patterns,IntMap.listItemsi typed,~1,[]) end
+        in if start<0 orelse stop<start then [] else collect (IntMap.toList patterns,IntMap.toList typed,~1,[]) end
     | _ => []
   fun queryAt (snapshot:snapshot,{ordinal,offset,path},accept:E.snapshot->bool) =
     if ordinal<0 orelse ordinal>=Vector.length (#ordered snapshot) then NONE else

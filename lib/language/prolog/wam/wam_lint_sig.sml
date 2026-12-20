@@ -4,7 +4,7 @@
    Each rule has a short identifier prefixed in brackets to every error
    message, such as `[reg] in user:append/3 block 0: ...`.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature WAM_LINT =
 sig
   (* Raised when a WAM-lite program violates a validation rule; the message

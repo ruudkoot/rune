@@ -6,7 +6,7 @@
    `ref` accesses while unwinding cleanly across `UNWIND-PROTECT`,
    `RETURN-FROM`, `GO`, and `THROW`.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_SPECIAL =
 sig
   (* Raised when attempting to bind or assign a constant symbol (`NIL`, `T`,

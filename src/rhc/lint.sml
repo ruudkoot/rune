@@ -17,7 +17,7 @@
    the program.
 
    Where the checker has accepted the program, its evidence records (`r`'s
-   `evidence`, with the environment `types`) are replayed by Faxén's rules
+   `evidence`, with the environment `types`) are replayed by Faxen's rules
    and held to the inference as claims (HsLint.check), in every check at
    level 2; and once it is desugared and CoreLint has accepted its Core,
    that Core is held to the inference too, each type at the translation of
@@ -37,9 +37,9 @@ struct
   (* the program's groups of modules as HsLint reads them *)
   fun groups (g : G.graph, r : RhcNames.result) : HsLint.module list list =
     let
-      val byId = List.foldl (fn ((n : G.node, m), acc) => HsStringMap.insert (acc, #id n, m)) HsStringMap.empty (#modules r)
+      val byId = List.foldl (fn ((n : G.node, m), acc) => StringMap.insert (acc, #id n, m)) StringMap.empty (#modules r)
       fun one (n : G.node) =
-        case HsStringMap.find (byId, #id n) of
+        case StringMap.find (byId, #id n) of
           SOME m => SOME {id = #id n, ast = m, library = #library n, language = #language n}
         | NONE => NONE
     in
@@ -72,9 +72,7 @@ struct
      (M13) *)
   val claims : string option ref = ref NONE
 
-  fun readFile path =
-    let val ins = TextIO.openIn path
-    in TextIO.inputAll ins before TextIO.closeIn ins end
+  fun readFile path = FileIo.readText path
 
   fun fault () = getOpt (OS.Process.getEnv "RHC_HSLINT_FAULT", "")
 

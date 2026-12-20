@@ -17,7 +17,7 @@ sig
     | CorruptHeader
     | CorruptFolder
     | DuplicateEntry
-    | UnsafePath of SevenZipFormat.path_issue
+    | UnsafePath of ArchivePath.path_issue
     | OutputLimitExceeded
     | RatioLimitExceeded
     | EntryLimitExceeded

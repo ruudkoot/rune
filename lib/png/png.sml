@@ -344,14 +344,31 @@ struct
       inspectHeader bytes
     end
 
+  val maxPngFileCap : IntInf.int = IntInf.fromInt (128 * 1024 * 1024)
+  val maxPngDocCap : IntInf.int = IntInf.fromInt (256 * 1024 * 1024)
+
+  fun maxFileBytesFor (lim : limits, framesMult : int) : IntInf.int =
+    let
+      val pxBytes = IntInf.* (IntInf.* (IntInf.fromInt (Int.max (0, #maxPixels lim)), IntInf.fromInt 16), IntInf.fromInt framesMult)
+      val meta = IntInf.fromInt (Int.max (0, #maxMetadataBytes lim))
+      val total = IntInf.+ (pxBytes, IntInf.+ (meta, IntInf.fromInt 65536))
+    in
+      IntInf.min (if framesMult > 1 then maxPngDocCap else maxPngFileCap, total)
+    end
+
+  fun readPngBounded (cap : IntInf.int, path : string) : Word8Vector.vector =
+    FileIo.readBytesBounded (cap, path)
+    handle FileIo.FileTooLarge _ =>
+      PngChunks.fail (PngChunks.LimitExceeded, NONE, "PNG file exceeds bounded size limit: " ^ path)
+
   fun decodeFileWithLimits (lim : limits) (path : string) : Image.t =
-    decodeWithLimits lim (FileIo.readBytes path)
+    decodeWithLimits lim (readPngBounded (maxFileBytesFor (lim, 1), path))
 
   fun decodeFile (path : string) : Image.t =
     decodeFileWithLimits defaultLimits path
 
   fun decodeDocumentFileWithLimits (lim : limits) (path : string) : document =
-    decodeDocumentWithLimits lim (FileIo.readBytes path)
+    decodeDocumentWithLimits lim (readPngBounded (maxFileBytesFor (lim, Int.min (64, Int.max (1, #maxFrames lim))), path))
 
   fun decodeDocumentFile (path : string) : document =
     decodeDocumentFileWithLimits defaultLimits path
@@ -476,7 +493,7 @@ struct
 
   fun updateMetadataFile (f : metadata -> metadata) (path : string) : unit =
     let
-      val bytes = FileIo.readBytes path
+      val bytes = readPngBounded (maxPngFileCap, path)
       val updated = updateMetadata f bytes
     in
       FileIo.writeBytes (path, updated)
@@ -484,7 +501,7 @@ struct
 
   fun updateMetadataAtomic (f : metadata -> metadata) (path : string) : unit =
     let
-      val bytes = FileIo.readBytes path
+      val bytes = readPngBounded (maxPngFileCap, path)
       val updated = updateMetadata f bytes
     in
       FileIo.writeBytesAtomic (path, updated)

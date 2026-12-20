@@ -236,7 +236,7 @@ struct
       val b = PdfLex.mkBuf (String.size psName + Vector.length retainedGids * 4 + 8)
       val () = PdfLex.bufPushString (b, psName ^ ":")
       val () = Vector.app (fn g => PdfLex.bufPushString (b, PdfLex.formatInt g ^ ",")) retainedGids
-      val digest = Sha256.digestBytes (PdfLex.bufToVector b)
+      val digest = Sha256.digest (PdfLex.bufToVector b)
       fun letter i =
         Char.chr (Char.ord #"A" + (Word8.toInt (Word8Vector.sub (digest, i)) mod 26))
     in

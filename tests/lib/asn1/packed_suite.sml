@@ -214,11 +214,34 @@ struct
              andalso Asn1Codec.equal (Asn1Xer.decode tgt (Asn1Xer.encode tgt nanVal), nanVal))
     end
 
+  fun testXerJerHugeTagAndBitBound () =
+    let
+      val bigTagSchema =
+        Asn1Schema.compileString Asn1Config.der
+          "BigTag DEFINITIONS ::= BEGIN Wrap ::= SEQUENCE { a [APPLICATION 99999999999] IMPLICIT UTF8String, b BIT STRING (SIZE (1..99999999999)) } END\n"
+      val tgt = {schema = bigTagSchema, typeName = "Wrap"}
+      val v = Asn1Codec.VSequence {
+        fields = [
+          ("a", Asn1Codec.VString "ok"),
+          ("b", Asn1Codec.VBitString {bytes = Word8Vector.fromList [0wx80], unusedBits = 0})
+        ],
+        unknownExtensions = []
+      }
+      val xerOut = Asn1Xer.encode tgt v
+      val jerOut = Asn1Jer.encode tgt v
+    in
+      check ("XER handles >31-bit tag number without Overflow",
+        Asn1Codec.equal (Asn1Xer.decode tgt xerOut, v));
+      check ("JER handles >31-bit SIZE upper bound without Overflow",
+        Asn1Codec.equal (Asn1Jer.decode tgt jerOut, v))
+    end
+
   val suite = Test.describe "asn1/packed" [
     Test.it "all-12-transfer-syntaxes-and-transcode" testAllTransferSyntaxesAndTranscode,
     Test.it "oer-fixed-width-and-quantity" testOerFixedWidthAndQuantity,
     Test.it "per-fragmentation-and-extensions" testPerFragmentationAndExtChoice,
-    Test.it "jer-xer-real-strict-formatting" testJerXerRealStrictFormatting
+    Test.it "jer-xer-real-strict-formatting" testJerXerRealStrictFormatting,
+    Test.it "xer-jer-31bit-overflow-guards" testXerJerHugeTagAndBitBound
   ]
 end
 

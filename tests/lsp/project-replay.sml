@@ -57,12 +57,12 @@ struct
               val ()=if List.all(fn answer=>not(isSome(Json.member("error",answer))))answers then () else raise Fail "project replay contains failed requests"
               val hover=timed("warm-hover",fn()=>(C.request(client,20,"textDocument/hover",params);C.result(response 20)))
               val ()=if hover=Json.Null then raise Fail "project hover is empty" else ()
-              val navigation=after("Pass.liveBytes",6)
+              val navigation=after("RuneMainHooks.installPass",15)
               val _=timed("warm-hover-navigation",fn()=>(C.request(client,23,"textDocument/hover",navigation);C.result(response 23)))
               val definition=timed("warm-definition",fn()=>(C.request(client,21,"textDocument/definition",navigation);C.result(response 21)))
               fun definitionOk value=case value of Json.Array targets=>List.exists(fn target=>
-                case Json.member("uri",target) of SOME(Json.String uri)=>String.isSuffix "/lib/compiler/util/pass.sml" uri | _=>false)targets | _=>false
-              val ()=if definitionOk definition then () else raise Fail "project definition did not locate Pass.liveBytes"
+                case Json.member("uri",target) of SOME(Json.String uri)=>String.isSuffix "/src/main/rune-hooks.sml" uri | _=>false)targets | _=>false
+              val ()=if definitionOk definition then () else raise Fail "project definition did not locate RuneMainHooks.installPass"
               val completion=timed("warm-completion",fn()=>(C.request(client,22,"textDocument/completion",params);C.result(response 22)))
               fun completionOk value=case Json.member("items",value) of SOME(Json.Array items)=>
                 List.exists(fn item=>Json.member("label",item)=SOME(Json.String "OS"))items | _=>false

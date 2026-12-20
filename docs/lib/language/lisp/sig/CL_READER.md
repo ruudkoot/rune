@@ -1,6 +1,6 @@
 # signature CL_READER
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_READER**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_READER**
 
 |  |  |
 | --- | --- |
@@ -142,7 +142,7 @@ datatype float_format =
   | LongFloat
 ```
 
-CLHS §23.1.1 `*read-default-float-format*` float format selector.
+CLHS section 23.1.1 `*read-default-float-format*` float format selector.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |

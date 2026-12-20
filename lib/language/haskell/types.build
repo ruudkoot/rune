@@ -4,8 +4,6 @@
    the Basis Library, syntax.build and names.build alone, and is used by
    the library's library.build. *)
 files
-  scc_sig.sml
-  scc.sml
   types_sig.sml
   types.sml
   classes_sig.sml

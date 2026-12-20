@@ -175,9 +175,9 @@ struct
   fun parsePemBundle pem = parsePemBundleWith (PkiConfig.WebPkiCompat, PkiConfig.defaultLimits) pem
   fun encodePem (c : certificate) = Asn1.encodePem {label = "CERTIFICATE", headers = [], bytes = #rawDer c}
 
-  fun fingerprintSha256 (c : certificate) = Sha256.digestBytes (#rawDer c)
-  fun fingerprintSha1 (c : certificate) = Sha1.digestBytes (#rawDer c)
-  fun spkiSha256 (c : certificate) = Sha256.digestBytes (#rawSpkiDer c)
+  fun fingerprintSha256 (c : certificate) = Sha256.digest (#rawDer c)
+  fun fingerprintSha1 (c : certificate) = Sha1.digest (#rawDer c)
+  fun spkiSha256 (c : certificate) = Sha256.digest (#rawSpkiDer c)
 
   fun findExtension (c : certificate, oid : Asn1Oid.oid) =
     List.find (fn e => #oid e = oid) (#extensions c)

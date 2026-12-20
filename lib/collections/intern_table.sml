@@ -19,6 +19,8 @@ struct
 
   fun size ({len, ...} : table) = !len
 
+  fun isEmpty ({len, ...} : table) = !len = 0
+
   fun find ({byKey, ...} : table, k) = Table.find (byKey, k)
 
   fun lookup ({byKey, ...} : table, k) =

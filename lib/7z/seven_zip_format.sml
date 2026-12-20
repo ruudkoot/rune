@@ -6,9 +6,6 @@
    Implements: SEVEN_ZIP_FORMAT *)
 structure SevenZipFormat :> SEVEN_ZIP_FORMAT =
 struct
-  datatype path_issue = datatype ArchivePath.path_issue
-  datatype path_check = datatype ArchivePath.path_check
-
   val signatureMagic : Word8Vector.vector =
     Word8Vector.fromList [0wx37, 0wx7A, 0wxBC, 0wxAF, 0wx27, 0wx1C]
 
@@ -105,9 +102,6 @@ struct
         unknownFileProperties : raw_property list
       }
     | EncodedHeader of streams_info
-
-  val validateSafePath = ArchivePath.validateSafePath
-  val isSafeRelativeSymlinkTarget = ArchivePath.isSafeRelativeSymlinkTarget
 
   (* ---- Method ID Codecs ---- *)
 

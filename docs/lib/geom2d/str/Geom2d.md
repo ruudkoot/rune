@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`GEOM2D`](../sig/GEOM2D.md) |
 | Status | required |
-| Members | 75 |
+| Members | 83 |
 | Tests | not listed |
 | Source | [lib/geom2d/geom2d.sml](../../../../lib/geom2d/geom2d.sml) |
 
@@ -47,6 +47,7 @@ What each means is on [`GEOM2D`](../sig/GEOM2D.md); the types are this structure
 | val | [`boxFromRect`](../sig/GEOM2D.md#val-boxfromrect) | `{height : real, width : real, x : real, y : real} -> box` |
 | val | [`boxSize`](../sig/GEOM2D.md#val-boxsize) | `box -> size` |
 | val | [`containsPoint`](../sig/GEOM2D.md#val-containspoint) | `box * point -> bool` |
+| val | [`contoursBounds`](../sig/GEOM2D.md#val-contoursbounds) | `segment list list -> bbox` |
 | val | [`cross`](../sig/GEOM2D.md#val-cross) | `vec * vec -> real` |
 | val | [`decompose`](../sig/GEOM2D.md#val-decompose) | `matrix -> decomposed option` |
 | val | [`det`](../sig/GEOM2D.md#val-det) | `matrix -> real` |
@@ -61,6 +62,10 @@ What each means is on [`GEOM2D`](../sig/GEOM2D.md); the types are this structure
 | val | [`identity`](../sig/GEOM2D.md#val-identity) | `matrix` |
 | val | [`intersectBox`](../sig/GEOM2D.md#val-intersectbox) | `box * box -> box option` |
 | val | [`inverse`](../sig/GEOM2D.md#val-inverse) | `matrix -> matrix option` |
+| val | [`isFiniteMatrix`](../sig/GEOM2D.md#val-isfinitematrix) | `matrix -> bool` |
+| val | [`isFinitePoint`](../sig/GEOM2D.md#val-isfinitepoint) | `point -> bool` |
+| val | [`isFiniteSegment`](../sig/GEOM2D.md#val-isfinitesegment) | `segment -> bool` |
+| val | [`isIdentityMatrix`](../sig/GEOM2D.md#val-isidentitymatrix) | `matrix -> bool` |
 | val | [`lerpPt`](../sig/GEOM2D.md#val-lerppt) | `real -> point * point -> point` |
 | val | [`mul`](../sig/GEOM2D.md#val-mul) | `matrix * matrix -> matrix` |
 | val | [`negVec`](../sig/GEOM2D.md#val-negvec) | `vec -> vec` |
@@ -80,7 +85,9 @@ What each means is on [`GEOM2D`](../sig/GEOM2D.md); the types are this structure
 | val | [`scale`](../sig/GEOM2D.md#val-scale) | `real * real -> matrix` |
 | val | [`scaleVec`](../sig/GEOM2D.md#val-scalevec) | `real * vec -> vec` |
 | val | [`segmentBounds`](../sig/GEOM2D.md#val-segmentbounds) | `segment -> box` |
+| val | [`segmentEnd`](../sig/GEOM2D.md#val-segmentend) | `segment -> point` |
 | val | [`segmentLength`](../sig/GEOM2D.md#val-segmentlength) | `segment -> real` |
+| val | [`segmentStart`](../sig/GEOM2D.md#val-segmentstart) | `segment -> point` |
 | val | [`skewXDeg`](../sig/GEOM2D.md#val-skewxdeg) | `real -> matrix` |
 | val | [`skewYDeg`](../sig/GEOM2D.md#val-skewydeg) | `real -> matrix` |
 | val | [`splitSegment`](../sig/GEOM2D.md#val-splitsegment) | `segment * real -> segment * segment` |
@@ -89,6 +96,7 @@ What each means is on [`GEOM2D`](../sig/GEOM2D.md); the types are this structure
 | val | [`subVec`](../sig/GEOM2D.md#val-subvec) | `point * vec -> point` |
 | val | [`subVecs`](../sig/GEOM2D.md#val-subvecs) | `vec * vec -> vec` |
 | val | [`tangentAt`](../sig/GEOM2D.md#val-tangentat) | `segment * real -> vec` |
+| val | [`transformContours`](../sig/GEOM2D.md#val-transformcontours) | `matrix * segment list list -> segment list list` |
 | val | [`transformSegment`](../sig/GEOM2D.md#val-transformsegment) | `matrix * segment -> segment` |
 | val | [`translate`](../sig/GEOM2D.md#val-translate) | `real * real -> matrix` |
 | val | [`unionBBox`](../sig/GEOM2D.md#val-unionbbox) | `bbox * bbox -> bbox` |

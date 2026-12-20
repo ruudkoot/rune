@@ -34,7 +34,7 @@ What each means is on [`ODF_CRYPTO`](../sig/ODF_CRYPTO.md); the types are this s
 | datatype | [`error_kind`](../sig/ODF_CRYPTO.md#type-error_kind) | `UnsupportedAlgorithm` &#124; `CorruptEncryptionData` &#124; `LimitExceeded` &#124; `WrongPassword` &#124; `IntegrityCheckFailed` |
 | datatype | [`kdf_alg`](../sig/ODF_CRYPTO.md#type-kdf_alg) | `Pbkdf2Sha1` &#124; `Pbkdf2Sha256` &#124; `Argon2id` |
 | datatype | [`start_key_alg`](../sig/ODF_CRYPTO.md#type-start_key_alg) | `StartSha1` &#124; `StartSha256` &#124; `StartNone` |
-| exception | [`OdfCryptoError`](../sig/ODF_CRYPTO.md#exn-odfcryptoerror) | `of {kind : error_kind, message : string}` |
+| exception | [`CryptoError`](../sig/ODF_CRYPTO.md#exn-cryptoerror) | `of {kind : error_kind, message : string}` |
 | val | [`argon2idFull`](../sig/ODF_CRYPTO.md#val-argon2idfull) | `{associatedData : Word8Vector.vector, dkLen : int, iterations : int, lanes : int, memoryKiB : int, password : Word8Vector.vector, salt : Word8Vector.vector, secret : Word8Vector.vector} -> Word8Vector.vector` |
 | val | [`decryptEntry`](../sig/ODF_CRYPTO.md#val-decryptentry) | `decrypt_limits -> {ciphertext : Word8Vector.vector, meta : entry_encryption, password : string} -> Word8Vector.vector` |
 | val | [`defaultDecryptLimits`](../sig/ODF_CRYPTO.md#val-defaultdecryptlimits) | `decrypt_limits` |

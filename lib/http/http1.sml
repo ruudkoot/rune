@@ -61,16 +61,13 @@ struct
   type response_parser = response_head parser_core
 
   val i0 = IntInf.fromInt 0
-  fun toLower s = String.map Char.toLower s
+  val toLower = Ascii.toLower
+  val trimOws = Ascii.trim
 
-  fun trimOws (s : string) : string =
-    let
-      val n = String.size s
-      fun isW c = c = #" " orelse c = #"\t"
-      fun lo i = if i < n andalso isW (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isW (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0 val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
+  fun checkNoCrlf (field : string, s : string) =
+    if CharVector.exists (fn c => c = #"\r" orelse c = #"\n" orelse c = #"\000") s then
+      HttpError.fail (HttpError.InvalidHeader, "HTTP1-STARTLINE-CRLF", field ^ " contains CR, LF, or NUL")
+    else ()
 
   fun newCore (isReq, reqM, limits) : 'h parser_core = {
     isRequest = isReq,
@@ -478,6 +475,7 @@ struct
 
   fun serializeRequestHead (req : HttpTypes.request) : Word8Vector.vector =
     let
+      val () = checkNoCrlf ("request target", #target req)
       val buf = ByteBuf.new 256
       val verStr = case #version req of HttpTypes.Http10 => "HTTP/1.0" | _ => "HTTP/1.1"
       val () = ByteBuf.pushString (buf, HttpTypes.methodToString (#method req) ^ " " ^ #target req ^ " " ^ verStr ^ "\r\n")
@@ -503,6 +501,7 @@ struct
       val buf = ByteBuf.new 256
       val verStr = case #version resp of HttpTypes.Http10 => "HTTP/1.0" | _ => "HTTP/1.1"
       val rsn = if #reason resp = "" then HttpTypes.reasonPhrase (#status resp) else #reason resp
+      val () = checkNoCrlf ("response reason phrase", rsn)
       val () = ByteBuf.pushString (buf, verStr ^ " " ^ Int.toString (#status resp) ^ " " ^ rsn ^ "\r\n")
       val hdrs0 = #headers resp
       val noBodyStatus = (#status resp >= 100 andalso #status resp < 200) orelse #status resp = 204 orelse #status resp = 304
@@ -516,12 +515,7 @@ struct
       val () = ByteBuf.pushString (buf, "\r\n")
     in ByteBuf.toVector buf end
 
-  fun toHexLower (n : int) : string =
-    let
-      val digits = "0123456789abcdef"
-      fun lp (0, acc) = if null acc then "0" else String.implode acc
-        | lp (k, acc) = lp (k div 16, String.sub (digits, k mod 16) :: acc)
-    in lp (n, []) end
+  fun toHexLower (n : int) : string = Ascii.toLower (Int.fmt StringCvt.HEX n)
 
   fun encodeChunk (data : Word8Vector.vector) : Word8Vector.vector =
     let

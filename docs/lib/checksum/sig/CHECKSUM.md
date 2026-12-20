@@ -5,7 +5,7 @@
 |  |  |
 | --- | --- |
 | Status | required |
-| Implementations | 8 |
+| Implementations | 10 |
 | Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/checksum/checksum\_sig.sml](../../../../lib/checksum/checksum_sig.sml) |
@@ -22,6 +22,8 @@ structure Crc32Bzip2 :> CHECKSUM where type value = Word32.word
 structure Crc32Ogg :> CHECKSUM where type value = Word32.word
 structure Crc64Xz :> CHECKSUM where type value = Word64.word
 structure Crc8 :> CHECKSUM where type value = Word8.word
+structure Fnv1a32 :> CHECKSUM where type value = Word32.word
+structure Fnv1a64 :> CHECKSUM where type value = Word64.word
 ```
 
 | Implementation |  | Source |
@@ -34,11 +36,13 @@ structure Crc8 :> CHECKSUM where type value = Word8.word
 | [`Crc32Ogg`](../str/Crc32Ogg.md) |  | [lib/checksum/crc32.sml](../../../../lib/checksum/crc32.sml) |
 | [`Crc64Xz`](../str/Crc64Xz.md) |  | [lib/checksum/crc64.sml](../../../../lib/checksum/crc64.sml) |
 | [`Crc8`](../str/Crc8.md) |  | [lib/checksum/crc8.sml](../../../../lib/checksum/crc8.sml) |
+| [`Fnv1a32`](../str/Fnv1a32.md) |  | [lib/checksum/fnv1a.sml](../../../../lib/checksum/fnv1a.sml) |
+| [`Fnv1a64`](../str/Fnv1a64.md) |  | [lib/checksum/fnv1a.sml](../../../../lib/checksum/fnv1a.sml) |
 
 Uniform incremental and one-shot byte checksum interface.
 
 Implemented by [`Crc8`](../str/Crc8.md), [`Crc16Ibm`](../str/Crc16Ibm.md), [`Crc16Ccitt`](../str/Crc16Ccitt.md), [`Crc16Buypass`](../str/Crc16Buypass.md), [`Crc32`](../str/Crc32.md),
-[`Crc32Ogg`](../str/Crc32Ogg.md), [`Crc32Bzip2`](../str/Crc32Bzip2.md), [`Crc64Xz`](../str/Crc64Xz.md), and [`Adler32`](../str/Adler32.md).
+[`Crc32Ogg`](../str/Crc32Ogg.md), [`Crc32Bzip2`](../str/Crc32Bzip2.md), [`Crc64Xz`](../str/Crc64Xz.md), [`Adler32`](../str/Adler32.md), [`Fnv1a32`](../str/Fnv1a32.md), and [`Fnv1a64`](../str/Fnv1a64.md).
 
 ## Interface
 

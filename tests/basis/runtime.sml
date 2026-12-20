@@ -351,6 +351,6 @@ struct
                       let val a = Runtime.randomBytes 32
                           val b = Runtime.randomBytes 32
                       in String.size a = 32 andalso String.size b = 32 andalso a <> b end)
-  val () = T.raises ("Runtime.randomBytes/negative-raises-Size", "Size",
+  val () = T.raises ("Runtime.randomBytes/negative-raises-Size", (fn Size => true | _ => false),
                      fn () => ignore (Runtime.randomBytes ~1))
 end

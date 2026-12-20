@@ -23,7 +23,7 @@
    fields (RecordWildCards), and a field without its selector names no
    value (NoFieldSelectors).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_RENAME =
 sig
   (* The associativity and the precedence of an operator. *)
@@ -32,7 +32,7 @@ sig
   (* What a module's renaming gives: the tree, the fixities declared for
      its local operators, by their unique names, and the errors, in the
      order of the source. *)
-  type renamed = {module : HsAst.module, localFixities : fixity HsStringMap.map,
+  type renamed = {module : HsAst.module, localFixities : fixity StringMap.map,
                   errors : (HsSource.span * string) list}
 
   (* `rename {id, scope, defOf, language, fieldsOf, withheld} m` renames

@@ -1,5 +1,5 @@
 (* Constant folding for the Core simplifier (the haskell98 roadmap's M23,
-   with Augustsson 1993, §4.3): a primitive given literals, where its value
+   with Augustsson 1993, sec. 4.3): a primitive given literals, where its value
    is the one the primitive gives at run time and it cannot raise, and a
    literal of `fromInteger` and `fromRational` at the Prelude's own instance
    of `Double` or `Float`, as desugaring writes one where it knows the

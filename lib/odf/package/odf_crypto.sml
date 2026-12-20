@@ -71,9 +71,9 @@ struct
     | WrongPassword
     | IntegrityCheckFailed
 
-  exception OdfCryptoError of {kind : error_kind, message : string}
+  exception CryptoError of {kind : error_kind, message : string}
 
-  fun fail (k, msg) = raise OdfCryptoError {kind = k, message = msg}
+  fun fail (k, msg) = raise CryptoError {kind = k, message = msg}
 
   (* Delegate Argon2id directly to lib/crypto Kdf *)
   fun argon2idFull {password, salt, secret, associatedData, iterations, memoryKiB, lanes, dkLen} =
@@ -256,8 +256,8 @@ struct
     let val pwBytes = Byte.stringToBytes password
     in
       case sk of
-        StartSha256 => Sha256.digestBytes pwBytes
-      | StartSha1 => Sha1.digestBytes pwBytes
+        StartSha256 => Sha256.digest pwBytes
+      | StartSha1 => Sha1.digest pwBytes
       | StartNone => pwBytes
     end
 
@@ -295,8 +295,8 @@ struct
       val prefix = Word8VectorSlice.vector (Word8VectorSlice.slice (compBytes, 0, SOME prefixLen))
     in
       case alg of
-        ChecksumSha256_1K => SOME (Sha256.digestBytes prefix)
-      | ChecksumSha1_1K => SOME (Sha1.digestBytes prefix)
+        ChecksumSha256_1K => SOME (Sha256.digest prefix)
+      | ChecksumSha1_1K => SOME (Sha1.digest prefix)
       | ChecksumNone => NONE
     end
 
@@ -314,7 +314,7 @@ struct
             if rem <= 0 then Word8Vector.concat (List.rev acc)
             else
               let
-                val digest = Sha256.digestBytes (Word8Vector.concat [base, word64ToBytesBE ctr])
+                val digest = Sha256.digest (Word8Vector.concat [base, word64ToBytesBE ctr])
                 val take = Int.min (rem, Word8Vector.length digest)
                 val piece =
                   if take = Word8Vector.length digest then digest

@@ -1,0 +1,10 @@
+(* MathML Core & MathML 3.0 OpenType MATH layout, Draw/SVG/Image rendering,
+   and `FontMath` AST bridge built on `lib/mathml`, `lib/font`, `lib/draw`,
+   and `lib/svg/draw`. Rune-only (AGENTS.md). *)
+requires mathml unicode xml css color geom2d opentype image font draw svg svg/draw end
+exports (signature MATHML_LAYOUT, structure MathmlLayout,
+         signature MATHML_DRAW,   structure MathmlDraw)
+annotate "demand" in
+  mathml_layout_sig.sml  mathml_layout.sml
+  mathml_draw_sig.sml    mathml_draw.sml
+end

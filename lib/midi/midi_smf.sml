@@ -367,11 +367,13 @@ struct
           end
     in readChunks (8 + hdrLen, [], [], 0, 0) end
 
-  fun parseFile opts path =
+  fun parseFile (opts : parse_options) (path : string) : smf =
     let
-      val ins = BinIO.openIn path
-      val v = (BinIO.inputAll ins handle e => (BinIO.closeIn ins; raise e))
-      val () = BinIO.closeIn ins
+      val cap = IntInf.fromInt (Int.max (0, #maxFileBytes (#limits opts)))
+      val v =
+        FileIo.readBytesBounded (cap, path)
+        handle FileIo.FileTooLarge _ =>
+          MidiError.fail (MidiError.LimitExceeded, "MIDI-SMF-SIZE", "MIDI file exceeds maxFileBytes limit: " ^ path)
     in parseBytes opts v end
 
   (* ---- SMF Encoder ---- *)
@@ -482,11 +484,7 @@ struct
     in ByteBuf.toVector buf end
 
   fun writeFile opts path doc =
-    let
-      val outs = BinIO.openOut path
-      val () = (BinIO.output (outs, encodeBytes opts doc); BinIO.closeOut outs)
-               handle e => (BinIO.closeOut outs; raise e)
-    in () end
+    FileIo.writeBytes (path, encodeBytes opts doc)
 
   fun makeTrack evs : track = {events = evs, rawBytes = NONE}
 

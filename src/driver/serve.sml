@@ -30,12 +30,15 @@ struct
   fun parse (s : string) : json =
     let
       val n = String.size s
-      fun at i = if i < n then String.sub (s, i) else #"\000"
-      fun skip i = if i < n andalso Char.isSpace (at i) then skip (i + 1) else i
+      fun isWs c = c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r"
+      fun skip i = if i < n andalso isWs (String.sub (s, i)) then skip (i + 1) else i
       fun hex4 i =
-        case StringCvt.scanString (Int.scan StringCvt.HEX) (String.substring (s, i, 4)) handle Subscript => NONE of
-          SOME c => c
-        | NONE => raise Bad "a \\u escape"
+        if i + 4 > n then raise Bad "a \\u escape"
+        else
+          case (Ascii.hexVal (String.sub (s, i)), Ascii.hexVal (String.sub (s, i + 1)),
+                Ascii.hexVal (String.sub (s, i + 2)), Ascii.hexVal (String.sub (s, i + 3))) of
+            (SOME a, SOME b, SOME c, SOME d) => ((a * 16 + b) * 16 + c) * 16 + d
+          | _ => raise Bad "a \\u escape"
       (* \u escapes from i: a code point, one of beyond 16 bits as a pair of
          surrogates, and where the next escape begins. A surrogate that is
          not one of a pair names no character, and has no UTF-8 that the
@@ -46,7 +49,7 @@ struct
           fun lone () = raise Bad "a lone surrogate in a \\u escape"
         in
           if c >= 0xD800 andalso c < 0xDC00 then
-            if at (i + 4) = #"\\" andalso at (i + 5) = #"u" then
+            if i + 5 < n andalso String.sub (s, i + 4) = #"\\" andalso String.sub (s, i + 5) = #"u" then
               let val d = hex4 (i + 6)
               in
                 if d >= 0xDC00 andalso d < 0xE000 then (0x10000 + (c - 0xD800) * 1024 + (d - 0xDC00), i + 10)
@@ -57,75 +60,164 @@ struct
           else (c, i + 4)
         end
       fun str (i, acc) =
-        case at i of
-          #"\"" => (String.concat (List.rev acc), i + 1)
-        | #"\\" =>
-            (case at (i + 1) of
-               #"n" => str (i + 2, "\n" :: acc) | #"t" => str (i + 2, "\t" :: acc) | #"r" => str (i + 2, "\r" :: acc)
-             | #"b" => str (i + 2, "\b" :: acc) | #"f" => str (i + 2, "\f" :: acc)
-             | #"u" => let val (c, j) = escape (i + 2) in str (j, Utf8.encode c :: acc) end
-             | c => str (i + 2, String.str c :: acc))
-        | #"\000" => raise Bad "a string that does not end"
-        | c => str (i + 1, String.str c :: acc)
+        if i >= n then raise Bad "a string that does not end"
+        else
+          case String.sub (s, i) of
+            #"\"" => (String.concat (List.rev acc), i + 1)
+          | #"\\" =>
+              if i + 1 >= n then raise Bad "a string that does not end"
+              else
+                (case String.sub (s, i + 1) of
+                   #"\"" => str (i + 2, "\"" :: acc)
+                 | #"\\" => str (i + 2, "\\" :: acc)
+                 | #"/" => str (i + 2, "/" :: acc)
+                 | #"b" => str (i + 2, "\b" :: acc)
+                 | #"f" => str (i + 2, "\f" :: acc)
+                 | #"n" => str (i + 2, "\n" :: acc)
+                 | #"r" => str (i + 2, "\r" :: acc)
+                 | #"t" => str (i + 2, "\t" :: acc)
+                 | #"u" => let val (c, j) = escape (i + 2) in str (j, Utf8.encode c :: acc) end
+                 | _ => raise Bad "an escape in a string")
+          | c =>
+              if Char.ord c < 32 then raise Bad "an unescaped control character in a string"
+              else str (i + 1, String.str c :: acc)
+      fun scanDigits j =
+        if j < n andalso Ascii.isDigit (String.sub (s, j)) then scanDigits (j + 1) else j
+      fun scanNumber i =
+        let
+          val j = if i < n andalso String.sub (s, i) = #"-" then i + 1 else i
+          val j =
+            if j >= n then raise Bad "a value"
+            else if String.sub (s, j) = #"0" then j + 1
+            else if Ascii.isDigit (String.sub (s, j)) then scanDigits (j + 1)
+            else raise Bad "a number"
+          val j =
+            if j < n andalso String.sub (s, j) = #"." then
+              let val k = scanDigits (j + 1)
+              in if k = j + 1 then raise Bad "a fraction" else k end
+            else j
+          val j =
+            if j < n andalso (String.sub (s, j) = #"e" orelse String.sub (s, j) = #"E") then
+              let
+                val k = if j + 1 < n andalso (String.sub (s, j + 1) = #"+" orelse String.sub (s, j + 1) = #"-")
+                        then j + 2 else j + 1
+                val m = scanDigits k
+              in if m = k then raise Bad "an exponent" else m end
+            else j
+        in
+          (Num (String.substring (s, i, j - i)), j)
+        end
+      fun expectWord (i, word, result) =
+        let val wlen = String.size word
+        in
+          if i + wlen <= n andalso String.substring (s, i, wlen) = word
+          then (result, i + wlen)
+          else raise Bad word
+        end
       fun value i =
         let val i = skip i
         in
-          case at i of
-            #"{" =>
-              let
-                fun fields (i, acc) =
-                  let val i = skip i
-                  in
-                    if at i = #"}" then (Obj (List.rev acc), i + 1)
-                    else
-                      let
-                        val i = if at i = #"," then skip (i + 1) else i
-                        val (k, i) = if at i = #"\"" then str (i + 1, []) else raise Bad "a key"
-                        val i = skip i
-                        val i = if at i = #":" then i + 1 else raise Bad "a colon"
-                        val (v, i) = value i
-                      in fields (i, (k, v) :: acc) end
-                  end
-              in fields (i + 1, []) end
-          | #"[" =>
-              let
-                fun items (i, acc) =
-                  let val i = skip i
-                  in
-                    if at i = #"]" then (Arr (List.rev acc), i + 1)
-                    else let val i = if at i = #"," then i + 1 else i
-                             val (v, i) = value i
-                         in items (i, v :: acc) end
-                  end
-              in items (i + 1, []) end
-          | #"\"" => let val (v, i) = str (i + 1, []) in (Str v, i) end
-          | #"t" => (Bool true, i + 4)
-          | #"f" => (Bool false, i + 5)
-          | #"n" => (Null, i + 4)
-          | _ =>
-              let fun num j = if j < n andalso (Char.isDigit (at j) orelse Char.contains "+-.eE" (at j)) then num (j + 1) else j
-                  val j = num i
-              in if j = i then raise Bad "a value" else (Num (String.substring (s, i, j - i)), j) end
+          if i >= n then raise Bad "a value"
+          else
+            case String.sub (s, i) of
+              #"{" =>
+                let
+                  val i = skip (i + 1)
+                  fun fields (i, acc) =
+                    let
+                      val i = skip i
+                      val (k, i) =
+                        if i < n andalso String.sub (s, i) = #"\"" then str (i + 1, [])
+                        else raise Bad "a key"
+                      val i = skip i
+                      val i = if i < n andalso String.sub (s, i) = #":" then i + 1 else raise Bad "a colon"
+                      val (v, i) = value i
+                      val acc = (k, v) :: acc
+                      val i = skip i
+                    in
+                      if i >= n then raise Bad "a closing brace"
+                      else case String.sub (s, i) of
+                             #"," => fields (i + 1, acc)
+                           | #"}" => (Obj (List.rev acc), i + 1)
+                           | _ => raise Bad "a comma or closing brace"
+                    end
+                in
+                  if i < n andalso String.sub (s, i) = #"}" then (Obj [], i + 1)
+                  else fields (i, [])
+                end
+            | #"[" =>
+                let
+                  val i = skip (i + 1)
+                  fun items (i, acc) =
+                    let
+                      val (v, i) = value i
+                      val acc = v :: acc
+                      val i = skip i
+                    in
+                      if i >= n then raise Bad "a closing bracket"
+                      else case String.sub (s, i) of
+                             #"," => items (i + 1, acc)
+                           | #"]" => (Arr (List.rev acc), i + 1)
+                           | _ => raise Bad "a comma or closing bracket"
+                    end
+                in
+                  if i < n andalso String.sub (s, i) = #"]" then (Arr [], i + 1)
+                  else items (i, [])
+                end
+            | #"\"" => let val (v, i) = str (i + 1, []) in (Str v, i) end
+            | #"t" => expectWord (i, "true", Bool true)
+            | #"f" => expectWord (i, "false", Bool false)
+            | #"n" => expectWord (i, "null", Null)
+            | _ => scanNumber i
         end
-    in #1 (value 0) end
+      val (v, j) = value 0
+      val j = skip j
+    in
+      if j = n then v else raise Bad "trailing characters"
+    end
 
-  fun quote (s : string) : string =
-    "\"" ^ String.translate (fn #"\"" => "\\\"" | #"\\" => "\\\\" | #"\n" => "\\n" | #"\r" => "\\r" | #"\t" => "\\t"
-                              | c => if Char.ord c < 32 then "\\u" ^ StringCvt.padLeft #"0" 4 (Int.fmt StringCvt.HEX (Char.ord c))
-                                     else String.str c) s ^ "\""
+  fun toEmit (j : json) : JsonEmit.t option =
+    case j of
+      Null => SOME JsonEmit.Null
+    | Bool b => SOME (JsonEmit.Bool b)
+    | Num s =>
+        ((case Int.fromString s of
+            SOME n => if JsonEmit.formatInt n = s then SOME (JsonEmit.Int n) else NONE
+          | NONE => NONE)
+         handle Overflow => NONE)
+    | Str s => SOME (JsonEmit.Str s)
+    | Arr js =>
+        let
+          fun go ([], acc) = SOME (JsonEmit.Arr (List.rev acc))
+            | go (x :: xs, acc) =
+                case toEmit x of
+                  SOME y => go (xs, y :: acc)
+                | NONE => NONE
+        in go (js, []) end
+    | Obj fs =>
+        let
+          fun go ([], acc) = SOME (JsonEmit.Obj (List.rev acc))
+            | go ((k, x) :: xs, acc) =
+                case toEmit x of
+                  SOME y => go (xs, (k, y) :: acc)
+                | NONE => NONE
+        in go (fs, []) end
 
   fun show (j : json) : string =
-    case j of
-      Null => "null"
-    | Bool b => if b then "true" else "false"
-    | Num s => s
-    | Str s => quote s
-    | Arr js => "[" ^ String.concatWith "," (List.map show js) ^ "]"
-    | Obj fs => "{" ^ String.concatWith "," (List.map (fn (k, v) => quote k ^ ":" ^ show v) fs) ^ "}"
+    case toEmit j of
+      SOME e => JsonEmit.encode e
+    | NONE =>
+        (case j of
+           Null => JsonEmit.encode JsonEmit.Null
+         | Bool b => JsonEmit.encode (JsonEmit.Bool b)
+         | Num s => s
+         | Str s => JsonEmit.encode (JsonEmit.Str s)
+         | Arr js => "[" ^ String.concatWith "," (List.map show js) ^ "]"
+         | Obj fs => "{" ^ String.concatWith "," (List.map (fn (k, v) => JsonEmit.escape k ^ ":" ^ show v) fs) ^ "}")
 
   fun field (Obj fs, k) = (case List.find (fn (k', _) => k' = k) fs of SOME (_, v) => v | NONE => Null)
     | field _ = Null
-  fun int n = Num (if n < 0 then "-" ^ Int.toString (~ n) else Int.toString n)
+  fun int n = Num (JsonEmit.formatInt n)
   fun strings j = case j of Arr js => List.mapPartial (fn Str s => SOME s | _ => NONE) js | _ => []
 
   (* ---- the answers ---- *)

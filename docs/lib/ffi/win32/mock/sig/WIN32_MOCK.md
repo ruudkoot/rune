@@ -14,7 +14,7 @@
 
 ```sml
 signature WIN32_MOCK
-structure Win32Mock : WIN32_MOCK
+structure Win32Mock :> WIN32_MOCK
 ```
 
 | Implementation |  | Source |

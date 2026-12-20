@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 80 requirements between the 29 files become 34 arrows.
+library and not a wall of lines: the 82 requirements between the 29 files become 33 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -61,6 +61,7 @@ flowchart TD
   n28["CssCascadeFn"]
   n1 --> n0
   n3 --> n2
+  n4 --> n1
   n5 --> n4
   n6 --> n5
   n7 --> n6
@@ -77,11 +78,9 @@ flowchart TD
   n16 --> n15
   n17 --> n16
   n18 --> n17
-  n18 --> n1
   n19 --> n3
   n19 --> n16
   n20 --> n19
-  n20 --> n1
   n21 --> n20
   n22 --> n21
   n23 --> n3

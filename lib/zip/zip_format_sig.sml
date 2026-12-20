@@ -95,12 +95,6 @@ sig
         data : Word8Vector.vector
       }
 
-  (* Path-safety violation reasons shared with `ArchivePath`. *)
-  datatype path_issue = datatype ArchivePath.path_issue
-
-  (* Result of validating and normalizing an archive member path. *)
-  datatype path_check = datatype ArchivePath.path_check
-
   (* ---- Method & OS Codecs ---- *)
 
   (* `methodToCode m` returns the 16-bit PKWARE compression method identifier for `m`.
@@ -124,27 +118,6 @@ sig
 
   (* `parseFlags raw` decodes a 16-bit General Purpose Bit Flag integer into structured booleans. *)
   val parseFlags : int -> flags
-
-  (* ---- MS-DOS, Info-ZIP & NTFS Timestamp Codecs ---- *)
-
-  (* MS-DOS epoch `1980-01-01 00:00:00`. *)
-  val dosEpoch : DateTime.plain
-
-  (* `decodeDosDateTime {dosDate, dosTime}` decodes MS-DOS 16-bit date and time to a `DateTime.plain` (clamping invalid calendar fields safely). *)
-  val decodeDosDateTime : {dosDate : int, dosTime : int} -> DateTime.plain
-
-  (* `encodeDosDateTime plain` packs `plain` into `{dosDate, dosTime}`, clamping to `1980-01-01 00:00:00 .. 2107-12-31 23:59:58`.
-
-     Example: `decodeDosDateTime (encodeDosDateTime dosEpoch) = dosEpoch` *)
-  val encodeDosDateTime : DateTime.plain -> {dosDate : int, dosTime : int}
-
-  (* `ntfsTicksToInstant ticks` converts Windows FILETIME 100-ns ticks since `1601-01-01T00:00:00Z` to `DateTime.instant`. *)
-  val ntfsTicksToInstant : IntInf.int -> DateTime.instant
-
-  (* `instantToNtfsTicks inst` converts `DateTime.instant` to Windows FILETIME 100-ns ticks.
-
-     Example: `ntfsTicksToInstant (instantToNtfsTicks DateTime.unixEpochInstant) = DateTime.unixEpochInstant` *)
-  val instantToNtfsTicks : DateTime.instant -> IntInf.int
 
   (* ---- Extra Field Codecs ---- *)
 
@@ -171,14 +144,4 @@ sig
 
   (* `encodeUnixExternalAttrs {kind, perms}` packs POSIX file type + permissions and MS-DOS directory bit. *)
   val encodeUnixExternalAttrs : {kind : entry_kind, perms : Word32.word} -> Word32.word
-
-  (* `validateSafePath name` normalizes `\` to `/`, strips redundant `.` segments, and rejects Zip-Slip / absolute / drive / NUL paths.
-
-     Example: `validateSafePath "a/b/c.txt" = SafePath "a/b/c.txt" andalso validateSafePath "../etc/passwd" = UnsafePath ParentTraversal` *)
-  val validateSafePath : string -> path_check
-
-  (* `isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies that resolving `linkTarget` relative to `entryPath` never escapes the archive root.
-
-     Example: `isSafeRelativeSymlinkTarget {entryPath = "a/b/link", linkTarget = "../c.txt"} andalso not (isSafeRelativeSymlinkTarget {entryPath = "a/link", linkTarget = "../../etc/passwd"})` *)
-  val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool
 end

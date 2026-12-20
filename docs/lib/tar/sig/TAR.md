@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 45 of 45 entries documented |
+| Documentation | 46 of 46 entries documented |
 | Tests | not listed |
 | Source | [lib/tar/tar\_sig.sml](../../../../lib/tar/tar_sig.sml) |
 
@@ -46,7 +46,7 @@ sig
     | <a href="#con-corruptpax">CorruptPax</a>
     | <a href="#con-corruptsparse">CorruptSparse</a>
     | <a href="#con-duplicateentry">DuplicateEntry</a>
-    | <a href="#con-unsafepath">UnsafePath</a> of TarFormat.path_issue
+    | <a href="#con-unsafepath">UnsafePath</a> of ArchivePath.path_issue
     | <a href="#con-outputlimitexceeded">OutputLimitExceeded</a>
     | <a href="#con-ratiolimitexceeded">RatioLimitExceeded</a>
     | <a href="#con-entrylimitexceeded">EntryLimitExceeded</a>
@@ -170,6 +170,7 @@ sig
   val <a href="#val-find">find</a> : archive * string -&gt; entry option
   val <a href="#val-findall">findAll</a> : archive * string -&gt; entry list
   val <a href="#val-validate">validate</a> : archive -&gt; validation_report
+  val <a href="#val-verifyall">verifyAll</a> : archive -&gt; validation_issue list
   val <a href="#val-topretty">toPretty</a> : archive -&gt; unit Pretty.doc
   val <a href="#val-formatlisting">formatListing</a> : archive -&gt; string
   val <a href="#val-readentry">readEntry</a> : archive * entry -&gt; Word8Vector.vector
@@ -199,7 +200,7 @@ datatype error_kind =
   | CorruptPax
   | CorruptSparse
   | DuplicateEntry
-  | UnsafePath of TarFormat.path_issue
+  | UnsafePath of ArchivePath.path_issue
   | OutputLimitExceeded
   | RatioLimitExceeded
   | EntryLimitExceeded
@@ -221,7 +222,7 @@ Structured failure categories raised by [`Tar`](../str/Tar.md), [`TarStream`](..
 | <a name="con-corruptpax"></a>`CorruptPax` |  |  |
 | <a name="con-corruptsparse"></a>`CorruptSparse` |  |  |
 | <a name="con-duplicateentry"></a>`DuplicateEntry` |  |  |
-| <a name="con-unsafepath"></a>`UnsafePath` | `TarFormat.path_issue` |  |
+| <a name="con-unsafepath"></a>`UnsafePath` | `ArchivePath.path_issue` |  |
 | <a name="con-outputlimitexceeded"></a>`OutputLimitExceeded` |  |  |
 | <a name="con-ratiolimitexceeded"></a>`RatioLimitExceeded` |  |  |
 | <a name="con-entrylimitexceeded"></a>`EntryLimitExceeded` |  |  |
@@ -693,6 +694,14 @@ val validate : archive -> validation_report
 ```
 
 `validate arch` performs a non-throwing structural and security audit of `arch`.
+
+### <a name="val-verifyall"></a>`verifyAll`
+
+```sml
+val verifyAll : archive -> validation_issue list
+```
+
+`verifyAll arch` streams and verifies payload bounds/readability for every entry in `arch`.
 
 ### <a name="val-topretty"></a>`toPretty`
 

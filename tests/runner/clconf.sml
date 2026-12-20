@@ -90,17 +90,7 @@ struct
   fun member (x : string, xs : string list) : bool =
     List.exists (fn y => y = x) xs
 
-  fun trim (s : string) : string =
-    let
-      val n = String.size s
-      fun isWs c = c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r"
-      fun left i = if i < n andalso isWs (String.sub (s, i)) then left (i + 1) else i
-      fun right j = if j > 0 andalso isWs (String.sub (s, j - 1)) then right (j - 1) else j
-      val i = left 0
-      val j = right n
-    in
-      if j <= i then "" else String.substring (s, i, j - i)
-    end
+  val trim = S.trim
 
   fun splitLinesRaw (text : string) : string list =
     let
@@ -1481,11 +1471,12 @@ struct
 
   fun main (args : string list) : unit =
     let
-      val cfg = parseArgs args
+      val opts = ConfHarness.parseCli args
+      val cfg = parseArgs (#rest opts)
     in
       if #help cfg then
         S.say usageText
-      else if #listOnly cfg then
+      else if #listOnly opts orelse #listOnly cfg then
         List.app (fn (cat, name) => S.say (name ^ " (" ^ cat ^ ")\n")) allCases
       else
         let
@@ -1496,23 +1487,23 @@ struct
           val clispBin = probeBinary (#clisp cfg, ["clisp", "/usr/bin/clisp"])
           val eclBin = probeBinary (#ecl cfg, ["ecl", "/usr/bin/ecl"])
 
-          val passCount = ref 0
-          val failCount = ref 0
-          val skipCount = ref 0
+          val tally = ConfHarness.newTally {suite = "clconf", maxPrint = #maxPrint opts}
+          val ranTotal = ref 0
 
           fun runOne (cat : string, name : string, f : unit -> verdict) : unit =
-            if not (wantCase (cfg, cat, name)) then ()
+            if not (wantCase (cfg, cat, name) andalso ConfHarness.matchesFilter (opts, name)) then ()
             else
-              case f () of
-                VPass detail =>
-                  (passCount := !passCount + 1;
-                   S.say ("PASS clconf [" ^ name ^ "]: " ^ detail ^ "\n"))
-              | VFail reason =>
-                  (failCount := !failCount + 1;
-                   S.say ("FAIL clconf [" ^ name ^ "]: " ^ reason ^ "\n"))
-              | VSkip reason =>
-                  (skipCount := !skipCount + 1;
-                   S.say ("SKIP clconf [" ^ name ^ "]: " ^ reason ^ "\n"))
+              (ranTotal := !ranTotal + 1;
+               case f () of
+                 VPass detail =>
+                   (ConfHarness.recordPass (tally, name);
+                    S.say ("PASS clconf [" ^ name ^ "]: " ^ detail ^ "\n"))
+               | VFail reason =>
+                   (ConfHarness.recordFail (tally, name, reason);
+                    S.say ("FAIL clconf [" ^ name ^ "]: " ^ reason ^ "\n"))
+               | VSkip reason =>
+                   (ConfHarness.recordSkip (tally, name, reason);
+                    S.say ("SKIP clconf [" ^ name ^ "]: " ^ reason ^ "\n")))
 
           val () = runOne ("conformance", "conformance-audit", runConformanceAudit)
           val () = runOne ("conformance", "ansi-suite", fn () =>
@@ -1586,22 +1577,13 @@ struct
           val () = runOne ("bench", "bench-gabriel", fn () =>
             runBenchGabriel (cfg, sbclBin, clispBin))
 
-          val total = !passCount + !failCount + !skipCount
           val () =
-            if total = 0 then
+            if !ranTotal = 0 then
               raise Usage "no clconf cases matched selection"
             else ()
-          val status = if !failCount = 0 then "PASS" else "FAIL"
+          val st = ConfHarness.finish tally
         in
-          S.say ("SUMMARY clconf: " ^ Int.toString (!passCount) ^ " pass, "
-                 ^ Int.toString (!failCount) ^ " fail, "
-                 ^ Int.toString (!skipCount) ^ " skipped ("
-                 ^ Int.toString total ^ " total)\n");
-          S.say (status ^ " clconf: " ^ Int.toString (!passCount) ^ " pass, "
-                 ^ Int.toString (!failCount) ^ " fail, "
-                 ^ Int.toString (!skipCount) ^ " skipped ("
-                 ^ Int.toString total ^ " total)\n");
-          if !failCount > 0 then Posix.Process.exit 0w1 else ()
+          if OS.Process.isSuccess st then () else Posix.Process.exit 0w1
         end
     end
 end

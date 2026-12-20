@@ -25,9 +25,9 @@ struct
   val () = CompilerState.cellRoot ("Elaborate.lintRecords", lintRecords)
   val tops : {dec : dec, env : env, delta : env} list ref = ref []
   val () = CompilerState.cellRoot ("Elaborate.tops", tops)
-  val moduleResults : env IntTable.table = IntTable.table 64
+  val moduleResults : env StampTable.table = StampTable.table 64
   val () = CompilerState.tableRoot ("Elaborate.moduleResults", moduleResults)
-  val functorParams : env IntTable.table = IntTable.table 16
+  val functorParams : env StampTable.table = StampTable.table 16
   val () = CompilerState.tableRoot ("Elaborate.functorParams", functorParams)
   (* The fresh names the module language chose (the roadmap's M13, D5 A),
      as schemes, not stamps (E6: one stamp carries several schemes after an
@@ -36,14 +36,14 @@ struct
      by the id of an opaque ascription, an application, a dynamic module or
      an export the type counter before the names it made (rules 53, 54); by
      an application's id the names it made for the body's (rule 54's T') *)
-  val sigRecords : {first : int, sigma : SigMatch.sigma} IntTable.table = IntTable.table 64
+  val sigRecords : {first : int, sigma : SigMatch.sigma} StampTable.table = StampTable.table 64
   val () = CompilerState.tableRoot ("Elaborate.sigRecords", sigRecords)
-  val freshFrom : int IntTable.table = IntTable.table 64
+  val freshFrom : int StampTable.table = StampTable.table 64
   val () = CompilerState.tableRoot ("Elaborate.freshFrom", freshFrom)
-  val appliedNames : (tycon * tycon) list IntTable.table = IntTable.table 16
+  val appliedNames : (tycon * tycon) list StampTable.table = StampTable.table 16
   val () = CompilerState.tableRoot ("Elaborate.appliedNames", appliedNames)
   fun noteModule (table, id : int, x : 'a) : 'a =
-    (if !lintRecords andalso id >= 0 then IntTable.insert (table, id, x) else (); x)
+    (if !lintRecords andalso id >= 0 then StampTable.insert (table, id, x) else (); x)
 
   (* Signatures and functors are components of the basis, not of
      environments (Section 5.1); both are declared at top level only. *)
@@ -69,13 +69,13 @@ struct
   (* by a functor binding's id, for AstLint: the functor's signature, and
      the type counter where its body began, from which T' is the names E'
      has (generatedDeep) *)
-  val functorRecords : {sigma : SigMatch.sigma, summary : summary, lo : int} IntTable.table = IntTable.table 16
+  val functorRecords : {sigma : SigMatch.sigma, summary : summary, lo : int} StampTable.table = StampTable.table 16
   val () = CompilerState.tableRoot ("Elaborate.functorRecords", functorRecords)
   fun forgetLintRecords () =
     (tops := [];
-     IntTable.removeRange (moduleResults, 0, !Ast.nextId); IntTable.removeRange (functorParams, 0, !Ast.nextId);
-     IntTable.removeRange (sigRecords, 0, !Ast.nextId); IntTable.removeRange (freshFrom, 0, !Ast.nextId);
-     IntTable.removeRange (appliedNames, 0, !Ast.nextId); IntTable.removeRange (functorRecords, 0, !Ast.nextId))
+     StampTable.removeRange (moduleResults, 0, !Ast.nextId); StampTable.removeRange (functorParams, 0, !Ast.nextId);
+     StampTable.removeRange (sigRecords, 0, !Ast.nextId); StampTable.removeRange (freshFrom, 0, !Ast.nextId);
+     StampTable.removeRange (appliedNames, 0, !Ast.nextId); StampTable.removeRange (functorRecords, 0, !Ast.nextId))
 
   (* A functor's body is elaborated once, at its declaration, and compiled
      there to a function of its argument's record to its result's
@@ -92,10 +92,10 @@ struct
      session has, from their units' bases *)
   val inlineFunctors : unit StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("Elaborate.inlineFunctors", inlineFunctors)
-  val markedFunctions : unit IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Elaborate.markedFunctions", markedFunctions, IntTable.copy)
-  val inlinedFunctions : unit IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Elaborate.inlinedFunctions", inlinedFunctions, IntTable.copy)
+  val markedFunctions : unit StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Elaborate.markedFunctions", markedFunctions, StampTable.copy)
+  val inlinedFunctions : unit StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Elaborate.inlinedFunctions", inlinedFunctions, StampTable.copy)
 
   (* The functions to inline across units (docs/build.md, Inline
      functions; functors-units M10), by the long names their units declare
@@ -106,8 +106,8 @@ struct
      compiled declares (markValues) *)
   val inlineValues : unit StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("Elaborate.inlineValues", inlineValues)
-  val markedValues : unit IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Elaborate.markedValues", markedValues, IntTable.copy)
+  val markedValues : unit StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Elaborate.markedValues", markedValues, StampTable.copy)
   val markedList : int list ref = ref []
   val () = CompilerState.cellRoot ("Elaborate.markedList", markedList)
 
@@ -124,7 +124,7 @@ struct
                                case Env.findStr' (delta, strs) of
                                  SOME e => (case StringMap.find (Env.vals e, List.last path) of
                                               SOME (Env.Val {stamp, global = true, ...}) =>
-                                                (IntTable.insert (!markedValues, stamp, ()); stamp :: acc)
+                                                (StampTable.insert (!markedValues, stamp, ()); stamp :: acc)
                                             | _ => acc)
                                | NONE => acc
                              end)
@@ -385,9 +385,15 @@ struct
                           TVar (r' as ref (Unbound {kind = KOverload names, ...})) =>
                             let
                               val default =
-                                if List.exists (fn n => n = "int") names then !intDefault
+                                if List.exists (fn n => n = "int") names then
+                                  (case prune (!intDefault) of
+                                     TCon (c, []) => if sameTycon (c, int64Tycon) then defaultInt64Ty () else !intDefault
+                                   | _ => !intDefault)
                                 else if List.exists (fn n => n = "real") names then realTy
-                                else if List.exists (fn n => n = "word") names then !wordDefault
+                                else if List.exists (fn n => n = "word") names then
+                                  (case prune (!wordDefault) of
+                                     TCon (c, []) => if sameTycon (c, word64Tycon) then defaultWord64Ty () else !wordDefault
+                                   | _ => !wordDefault)
                                 else if List.exists (fn n => n = "char") names then charTy
                                 else if List.exists (fn n => n = "string") names then stringTy
                                 else Error.bug "resolvePending: empty overload class"
@@ -977,7 +983,7 @@ struct
   (* the values of an environment that are slots: all but the
      constructors, which are the datatype's, the same in every instance *)
   fun valSlots (Env {vals, ...}) : (string * valstatus) list =
-    List.filter (fn (_, Con _) => false | _ => true) (StringMap.listItemsi vals)
+    List.filter (fn (_, Con _) => false | _ => true) (StringMap.toList vals)
 
   (* The records of one top-level declaration, each with a number of what
      its slots hold (id): its own slots' variables and descriptors, and its
@@ -1031,7 +1037,7 @@ struct
     in Record {vals = vals, descs = descs, strs = strs, id = id, shared = shared} end
 
   fun recordOf (e : env) : record =
-    mkRecord (valSlots e, [], List.map (fn (n, s) => (n, recordOf s)) (StringMap.listItemsi (strs e)), NONE)
+    mkRecord (valSlots e, [], List.map (fn (n, s) => (n, recordOf s)) (StringMap.toList (strs e)), NONE)
 
   (* the record of an environment, each of its substructures' one in reach
      where there is one, and itself: a body's result, which gives back what
@@ -1040,7 +1046,7 @@ struct
   fun recordInReach (e : env) : record =
     let
       val vals = valSlots e
-      val strs = List.map (fn (n, s) => (n, recordInReach s)) (StringMap.listItemsi (strs e))
+      val strs = List.map (fn (n, s) => (n, recordInReach s)) (StringMap.toList (strs e))
       val r as Record {id, ...} = mkRecord (vals, [], strs, NONE)
     in
       case Option.mapPartial (fn i => IntMap.find (!inReach, i)) id of
@@ -1076,8 +1082,8 @@ struct
         | (Val _, Con {scheme, info}) => SOME (n, ConAsVal {scheme = scheme, info = info})
         | (Val _, Exn {ty, info}) => SOME (n, ExnAsVal {ty = ty, info = info})
         | (_, v) => SOME (n, v)
-      val vals = List.mapPartial slot (StringMap.listItemsi (Env.vals specE))
-      val strs = List.map (fn (n, s) => (n, argRecordOf (s, get (Env.strs actual, n), []))) (StringMap.listItemsi (Env.strs specE))
+      val vals = List.mapPartial slot (StringMap.toList (Env.vals specE))
+      val strs = List.map (fn (n, s) => (n, argRecordOf (s, get (Env.strs actual, n), []))) (StringMap.toList (Env.strs specE))
       val r as Record {id, ...} = mkRecord (vals, descs, strs, NONE)
     in
       case Option.mapPartial (fn i => IntMap.find (!inReach, i)) id of
@@ -1133,7 +1139,7 @@ struct
     let
       val named : tycon IntMap.map ref = ref IntMap.empty
       fun resolve (c : tycon) = case IntMap.find (!named, #stamp c) of SOME c' => resolve c' | NONE => c
-      fun free (c : tycon) = own c andalso not (isSome (IntTable.find (Ty.realizations, #stamp c)))
+      fun free (c : tycon) = own c andalso not (isSome (StampTable.find (Ty.realizations, #stamp c)))
       val work = ref pairs
       fun name (y : tycon, x : tycon) =
         (named := IntMap.insert (!named, #stamp y, x);
@@ -1276,7 +1282,7 @@ struct
         if #stamp c < lo orelse IntMap.member (!seen, #stamp c) then ()
         else
           (seen := IntMap.insert (!seen, #stamp c, c);
-           case IntTable.find (Ty.realizations, #stamp c) of
+           case StampTable.find (Ty.realizations, #stamp c) of
              SOME (TName c') => name c'
            | SOME (TAbbrev (_, t)) => ty t
            | NONE => ())
@@ -1286,7 +1292,7 @@ struct
         | TCon (c, args) => (name c; List.app ty args)
         | TRecord fields => List.app (fn (_, a) => ty a) fields
         | TArrow (a, b) => (ty a; ty b)
-    in appEnvTypes ty e; IntMap.listItems (!seen) end
+    in appEnvTypes ty e; IntMap.values (!seen) end
 
   (* A name an application's summary made fresh (c'), in place of the
      body's (c): a datatype's constructors with the types the application
@@ -1300,7 +1306,7 @@ struct
       | NONE =>
           (* all a static layer read alone says of how it lies *)
           Option.app (fn l => Ty.pinLayout (#stamp c', l)) (IntMap.find (!Ty.pinned, #stamp c)));
-     (case IntTable.find (Ty.realizations, #stamp c) of
+     (case StampTable.find (Ty.realizations, #stamp c) of
         SOME f => Ty.bindRealization (#stamp c', realizeFcn (phi, f))
       | NONE => ());
      (case IntMap.find (!dataCons, #stamp c) of
@@ -1353,8 +1359,8 @@ struct
                              then (IntMap.insert (seen, #stamp c, ()), List.revAppend (List.map #2 (byTag (opens (c, cs))), acc))
                              else (seen, acc)
                          | (_, x) => x)
-                       (seen, acc) (StringMap.listItemsi tys)
-        in List.foldl (fn ((_, e), x) => go (e, x)) (seen, acc) (StringMap.listItemsi strs) end
+                       (seen, acc) (StringMap.toList tys)
+        in List.foldl (fn ((_, e), x) => go (e, x)) (seen, acc) (StringMap.toList strs) end
     in List.rev (#2 (go (pe, (IntMap.empty, [])))) end
 
   (* What a virtual or dynamic functor's ABI is that its signatures do not
@@ -1371,7 +1377,7 @@ struct
   val functorConvention = "the function of the parameter's record to the result's, the one slot of the record exported"
   fun recordShape (e : env, descs : string list) : string =
     "(" ^ String.concatWith " " (List.map #1 (valSlots e) @ descs
-                                 @ List.map (fn (n, s) => n ^ " " ^ recordShape (s, [])) (StringMap.listItemsi (strs e))) ^ ")"
+                                 @ List.map (fn (n, s) => n ^ " " ^ recordShape (s, [])) (StringMap.toList (strs e))) ^ ")"
   fun functorShape (param : SigMatch.sigma, result : SigMatch.sigma) : string =
     String.concatWith "\000"
       [functorAbiVersion, functorConvention,
@@ -1382,8 +1388,8 @@ struct
      result's *)
   fun functorTy (param : SigMatch.sigma, result : env) : ty =
     TArrow (recordTyOf (List.length (valSlots (#env param)) + List.length (openConstructors param)
-                        + StringMap.numItems (strs (#env param))),
-            recordTyOf (List.length (valSlots result) + StringMap.numItems (strs result)))
+                        + StringMap.size (strs (#env param))),
+            recordTyOf (List.length (valSlots result) + StringMap.size (strs result)))
 
   (* How the constructors of a datatype lie, by tag (Ty.elabLayout): what
      its specification's constructors give, an abstract type's argument
@@ -1414,7 +1420,7 @@ struct
                                    fun fixed (c : tycon) =
                                      case IntMap.find (!Ty.pinned, #stamp c) of
                                        SOME l => SOME l
-                                     | NONE => (case IntTable.find (Ty.realizations, #stamp c) of
+                                     | NONE => (case StampTable.find (Ty.realizations, #stamp c) of
                                                   SOME (TName c') => fixed c'
                                                 | _ => NONE)
                                    val given = case fixed c of SOME l => l | NONE => consLayout cs'
@@ -1472,8 +1478,8 @@ struct
      descriptor *)
   (* a functor's open constructors, by the global of its function, worked
      out once: its parameter's signature does not change *)
-  val openMemo : (tycon * int * ty) list IntTable.table ref = ref (IntTable.table 64)
-  val () = CompilerState.refRoot ("Elaborate.openMemo", openMemo, IntTable.copy)
+  val openMemo : (tycon * int * ty) list StampTable.table ref = ref (StampTable.table 64)
+  val () = CompilerState.refRoot ("Elaborate.openMemo", openMemo, StampTable.copy)
   (* how a datatype's constructors lie, as the code's tables say
      (Ty.elabLayout); where no code is made a datatype a functor's parameter
      specifies is not in them (specDatatypes), so from the constructors
@@ -1519,9 +1525,9 @@ struct
                                 else DescLayout {stamp = #stamp a, name = #name a, arity = #arity a, tag = tag}
                             | _ => DescLayout {stamp = #stamp a, name = #name a, arity = #arity a, tag = tag}))
                   | _ => Error.bug ("a datatype of a parameter realised by no type name: " ^ #name c))
-               (case IntTable.find (!openMemo, code) of
+               (case StampTable.find (!openMemo, code) of
                   SOME l => l
-                | NONE => let val l = openConstructors paramSig in IntTable.insert (!openMemo, code, l); l end)
+                | NONE => let val l = openConstructors paramSig in StampTable.insert (!openMemo, code, l); l end)
     end
 
   (* ------------------------------------------------------------------ *)
@@ -2159,7 +2165,7 @@ struct
               val assume' =
                 List.foldl (fn ((tc : tycon, args), m) => IntMap.insert (m, #stamp tc, List.all (admitsUnder assume) args))
                            IntMap.empty groups
-            in if IntMap.listItems assume' = IntMap.listItems assume then assume else iterate assume' end
+            in if IntMap.values assume' = IntMap.values assume then assume else iterate assume' end
           val final = iterate (List.foldl (fn ((tc : tycon, _), m) => IntMap.insert (m, #stamp tc, true)) IntMap.empty groups)
           val () =
             let val made = List.map (fn (tc : tycon, _) => withEq (tc, IntMap.lookup (final, #stamp tc))) (List.rev groups)
@@ -2263,7 +2269,12 @@ struct
         in
           case Overload.kindOf tycon of
             SOME _ => ()
-          | NONE => Overload.register (tycon, kind, List.map operator (Overload.operators kind), lit);
+          | NONE =>
+              if kind = "int" andalso Types.isInt64Stamp (#stamp tycon) andalso literal = OvBits 64 then
+                Overload.registerInt64 tycon
+              else if kind = "word" andalso Types.isWord64Stamp (#stamp tycon) andalso literal = OvBits 64 then
+                Overload.registerWord64 tycon
+              else Overload.register (tycon, kind, List.map operator (Overload.operators kind), lit);
           Env.empty
         end
     | DStructure (binds, _, _) =>
@@ -2416,7 +2427,7 @@ struct
                 if not code then ()
                 else
                   let
-                    val () = if StringMap.member (!inlineFunctors, #name b) then IntTable.insert (!markedFunctions, func, ()) else ()
+                    val () = if StringMap.member (!inlineFunctors, #name b) then StampTable.insert (!markedFunctions, func, ()) else ()
                     val resultRecord = recordInReach result
                     val () = let fun note (Record {vals, strs, ...}) =
                                    (List.app (fn (_, ConAsVal {scheme, info}) => noteOpen (scheme, info) | _ => ()) vals;
@@ -2549,7 +2560,7 @@ struct
                    val func = code
                    (* a functor inlined where it is applied: the unit depends on
                       its body (UnitBasis.fingerprint, "inl") *)
-                   val () = if isSome (IntTable.find (!inlinedFunctions, func)) then Usage.use ("inl", funid) else ()
+                   val () = if isSome (StampTable.find (!inlinedFunctions, func)) then Usage.use ("inl", funid) else ()
                    val {generated, result} = summary
                    val (phi, specE) = ElabStats.during ElabStats.Match (fn () => SigMatch.match (paramSig, argEnv, sp))
                    val descs = descriptors (code, paramSig, phi, sp)
@@ -2652,8 +2663,8 @@ struct
                     end
                 | other => other
               val vals' = List.foldl (fn ((n, v), m) => StringMap.insert (m, n, slotOf v)) StringMap.empty
-                                     (StringMap.listItemsi vals)
-              val subs = List.map (fn (n, e) => (n, restamp e)) (StringMap.listItemsi strs)
+                                     (StringMap.toList vals)
+              val subs = List.map (fn (n, e) => (n, restamp e)) (StringMap.toList strs)
               val strs' = List.foldl (fn ((n, (e, _)), m) => StringMap.insert (m, n, e)) StringMap.empty subs
             in (Env {vals = vals', tys = tys, strs = strs',origins=origins}, DynRecord (List.rev (!slots), List.map (#2 o #2) subs)) end
           val (e, slots) = restamp inst
@@ -2688,8 +2699,8 @@ struct
                                           | ConAsVal _ => err (sp, "_export: a constructor given as the value " ^ n ^ " is not supported")
                                           | ExnAsVal _ => err (sp, "_export: an exception given as the value " ^ n ^ " is not supported")
                                           | _ => NONE)
-                                       (StringMap.listItemsi vals),
-                       List.map (fn (_, e) => collect e) (StringMap.listItemsi strs))
+                                       (StringMap.toList vals),
+                       List.map (fn (_, e) => collect e) (StringMap.toList strs))
         in
           slot := SOME {fingerprint = !sigFingerprint sigma, slots = collect ascribed, via = via, temp = 0, reloadable = false};
           noteModule (moduleResults, n, ascribed)
@@ -2831,12 +2842,14 @@ struct
   type snapshot = {sigs : SigMatch.sigma StringMap.map, funs : funinfo StringMap.map,
                    datatypes : Ty.datatypeInfo IntMap.map, overloads : Overload.entry IntMap.map,
                    dataCons : (string * valstatus) list IntMap.map,
+                   sealedInt64 : int option, sealedWord64 : int option, sealedIntInf : int option,
                    pendingFlex : (tvar ref * span) list, pendingChecks : (unit -> unit) list,
                    pendingClosed : (env * span * string option) list,
                    pendingOverloads : (tvar ref * int * span) list, pendingLiterals : (scon * ty * Source.span) list,
                    witnesses : int}
   fun snapshot () : snapshot =
     {sigs = !sigs, funs = !funs, datatypes = !Ty.datatypes, overloads = !Overload.table, dataCons = !dataCons,
+     sealedInt64 = !Types.sealedInt64, sealedWord64 = !Types.sealedWord64, sealedIntInf = !Types.sealedIntInf,
      pendingFlex = !pendingFlex, pendingChecks = !pendingChecks, pendingClosed = !pendingClosed,
      pendingOverloads = !pendingOverloads, pendingLiterals = !pendingLiterals, witnesses = Witness.mark ()}
   (* also the declarations whose free variables wait for the topdec's end:
@@ -2844,9 +2857,12 @@ struct
      the overloading the declarations before it leave to the topdec's end
      (--overloading=topdec), none in the other modes; and what the
      elaborator recorded of the nodes since (Witness) *)
-  fun restore ({sigs = s, funs = f, datatypes = d, overloads = ov, dataCons = dc, pendingFlex = pf, pendingChecks = pc,
+  fun restore ({sigs = s, funs = f, datatypes = d, overloads = ov, dataCons = dc,
+                sealedInt64 = si64, sealedWord64 = sw64, sealedIntInf = sii,
+                pendingFlex = pf, pendingChecks = pc,
                 pendingClosed = pcl, pendingOverloads = po, pendingLiterals = pl, witnesses = w} : snapshot) =
     (sigs := s; funs := f; Ty.datatypes := d; Ty.extras := Ty.Unknown; Overload.table := ov; dataCons := dc;
+     Types.sealedInt64 := si64; Types.sealedWord64 := sw64; Types.sealedIntInf := sii;
      pendingOverloads := po; pendingLiterals := pl; pendingFlex := pf; pendingChecks := pc; pendingClosed := pcl;
      Witness.dropSince w)
 

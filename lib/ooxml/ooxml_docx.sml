@@ -598,7 +598,7 @@ struct
     in if n <= 0 then Int.toString n else lp (n, tbl) end
 
   fun toAlpha (n : int) : string =
-    if n <= 0 then "" else OoxmlFormula.colToLetters (n - 1)
+    if n <= 0 then "" else Formula.colToLetters (n - 1)
 
   fun formatCounter (fmt : string, n : int) : string =
     case fmt of

@@ -123,14 +123,10 @@ struct
             }
           end
 
-  val parent = up
-
   fun top c =
     case up c of
         NONE => c
       | SOME c' => top c'
-
-  val root = top
 
   fun mapPemEntry (items, targetIdx, f) =
     let
@@ -174,7 +170,6 @@ struct
     end
 
   fun node ({focus, ...} : cursor) = C.cstToTlv focus
-  val current = node
   fun tag ({focus, ...} : cursor) = C.tagOfCst focus
   fun rawBytes ({source, focus, ...} : cursor) = C.emitNode (source, focus)
 
@@ -232,7 +227,6 @@ struct
                   end
           end
 
-  val downIndex = nthChild
   fun firstChild c = nthChild (c, 0)
   fun lastChild c = nthChild (c, ~1)
 

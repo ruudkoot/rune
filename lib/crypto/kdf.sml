@@ -35,7 +35,7 @@ struct
   (* ---- RFC 9106 Argon2d / Argon2i / Argon2id (reusing lib/digest Blake2b!) ---- *)
 
   fun blake2bUnkeyed (outLen : int, data : Word8Vector.vector) : Word8Vector.vector =
-    Blake2b.hash {outLen = outLen, key = emptyBytes, data = data}
+    Blake2b.digest {outLen = outLen, key = emptyBytes, data = data}
 
   fun blake2bLong (outLen : int, x : Word8Vector.vector) : Word8Vector.vector =
     let val inp = Word8Vector.concat [le32Bytes outLen, x]

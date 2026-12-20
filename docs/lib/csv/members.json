@@ -117,9 +117,191 @@
      "page": "sig/CSV.md#val-tofile"
     }
    ]
+  },
+  "CSV_CONFIG": {
+   "doc": "Configuration and resource-limit presets for RFC 4180 CSV and TSV parsing.\n\n",
+   "page": "sig/CSV_CONFIG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxRows : int,\n  maxFields : int,\n  maxCellBytes : int,\n  maxInputBytes : IntInf.int\n}",
+     "doc": "Resource limits guarding CSV ingestion against DoS payloads.\n\n",
+     "page": "sig/CSV_CONFIG.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config = {\n  delim : char,\n  quote : char,\n  hasHeader : bool,\n  trimWhitespace : bool,\n  missingTokens : string list,\n  limits : limits\n}",
+     "doc": "Full CSV parser and serializer configuration.\n\n",
+     "page": "sig/CSV_CONFIG.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Standard bounded limits (1M rows, 4,096 fields/row, 1 MiB cell, 128 MiB input).\n\n",
+     "page": "sig/CSV_CONFIG.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "strictLimits",
+     "spec": "val strictLimits : limits",
+     "doc": "Strict limits for untrusted network or upload CSV payloads.\n\n",
+     "page": "sig/CSV_CONFIG.md#val-strictlimits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : config",
+     "doc": "Default RFC 4180 comma-separated configuration.\n\n",
+     "page": "sig/CSV_CONFIG.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "tsvConfig",
+     "spec": "val tsvConfig : config",
+     "doc": "Tab-separated configuration with headers enabled.\n\n",
+     "page": "sig/CSV_CONFIG.md#val-tsvconfig"
+    }
+   ]
+  },
+  "CSV_POS": {
+   "doc": "Source positions and structured diagnostics for RFC 4180 CSV/TSV parsing.\n\n",
+   "page": "sig/CSV_POS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "pos",
+     "spec": "type pos = SourcePos.pos",
+     "doc": "Alias to `SourcePos.pos`.\n\n",
+     "page": "sig/CSV_POS.md#type-pos"
+    },
+    {
+     "kind": "type",
+     "name": "span",
+     "spec": "type span = SourcePos.span",
+     "doc": "Alias to `SourcePos.span`.\n\n",
+     "page": "sig/CSV_POS.md#type-span"
+    },
+    {
+     "kind": "datatype",
+     "name": "error_kind",
+     "spec": "datatype error_kind =\n    SyntaxError\n  | LimitError\n  | IoError",
+     "doc": "CSV error categories.\n\n",
+     "page": "sig/CSV_POS.md#type-error_kind"
+    },
+    {
+     "kind": "type",
+     "name": "error_info",
+     "spec": "type error_info = {\n  kind : error_kind,\n  code : string,\n  message : string,\n  span : span\n}",
+     "doc": "Structured CSV diagnostic payload.\n\n",
+     "page": "sig/CSV_POS.md#type-error_info"
+    },
+    {
+     "kind": "exception",
+     "name": "CsvError",
+     "spec": "exception CsvError of error_info",
+     "doc": "Raised on malformed CSV input or violated resource limits.\n\n",
+     "page": "sig/CSV_POS.md#exn-csverror"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : error_info -> string",
+     "doc": "`formatError err` renders `err` with its source span, category, and code.\n\n**Example** `let val p = {byteOffset = IntInf.fromInt 0, bitOffset = 0, line = 1, column = 1} in String.isSubstring \"SyntaxError\" (CsvPos.formatError {kind = CsvPos.SyntaxError, code = \"E1\", message = \"bad\", span = {source = NONE, startPos = p, endPos = p}}) end`\n\n",
+     "page": "sig/CSV_POS.md#val-formaterror"
+    }
+   ]
+  },
+  "CSV_STREAM": {
+   "doc": "Constant-memory incremental pull and push streaming interface for RFC 4180 CSV/TSV.\n\n",
+   "page": "sig/CSV_STREAM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "event",
+     "spec": "datatype event =\n    Header of string vector\n  | Row of int * string vector\n  | EndOfStream",
+     "doc": "One streamed CSV record event.\n\n",
+     "page": "sig/CSV_STREAM.md#type-event"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Incremental pull-parser state over a `ByteSource.source` or string.\n\n",
+     "page": "sig/CSV_STREAM.md#type-reader"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "Streaming CSV row writer over a `ByteSink.sink`.\n\n",
+     "page": "sig/CSV_STREAM.md#type-writer"
+    },
+    {
+     "kind": "val",
+     "name": "fromSource",
+     "spec": "val fromSource : CsvConfig.config -> ByteSource.source -> reader",
+     "doc": "`fromSource cfg src` creates a streaming CSV reader over `src` enforcing `#limits cfg`.\n\n**Raises** `CsvPos.CsvError` if `cfg` is invalid.\n\n",
+     "page": "sig/CSV_STREAM.md#val-fromsource"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : CsvConfig.config -> string -> reader",
+     "doc": "`fromString cfg text` creates a streaming CSV reader over `text`.\n\n**Raises** `CsvPos.CsvError` if `cfg` is invalid.\n\n",
+     "page": "sig/CSV_STREAM.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : reader -> event",
+     "doc": "`next r` pulls the next CSV event from `r`.\n\n**Raises** `CsvPos.CsvError` on syntax errors or limit violations.\n\n**Example** `CsvStream.next (CsvStream.fromString CsvConfig.defaultConfig \"a,b\\n1,2\\n\") = CsvStream.Header (Vector.fromList [\"a\", \"b\"])`\n\n",
+     "page": "sig/CSV_STREAM.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "fold",
+     "spec": "val fold : (event * 'a -> 'a) -> 'a -> reader -> 'a",
+     "doc": "`fold f init r` folds all remaining `Header` and `Row` events from `r` in constant memory.\n\n",
+     "page": "sig/CSV_STREAM.md#val-fold"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : reader -> event list",
+     "doc": "`toList r` collects all remaining `Header` and `Row` events from `r` into a list.\n\n",
+     "page": "sig/CSV_STREAM.md#val-tolist"
+    },
+    {
+     "kind": "val",
+     "name": "writerToSink",
+     "spec": "val writerToSink : CsvConfig.config -> ByteSink.sink -> writer",
+     "doc": "`writerToSink cfg sink` creates a streaming RFC 4180 writer emitting CRLF binary output to `sink`.\n\n**Raises** `CsvPos.CsvError` if `cfg` is invalid.\n\n",
+     "page": "sig/CSV_STREAM.md#val-writertosink"
+    },
+    {
+     "kind": "val",
+     "name": "writeRow",
+     "spec": "val writeRow : writer * string vector -> unit",
+     "doc": "`writeRow (w, fields)` writes one properly quoted RFC 4180 record to `w`.\n\n",
+     "page": "sig/CSV_STREAM.md#val-writerow"
+    },
+    {
+     "kind": "val",
+     "name": "finishWriter",
+     "spec": "val finishWriter : writer -> unit",
+     "doc": "`finishWriter w` flushes `w`.\n\n",
+     "page": "sig/CSV_STREAM.md#val-finishwriter"
+    }
+   ]
   }
  },
  "structures": {
-  "Csv": "CSV"
+  "Csv": "CSV",
+  "CsvConfig": "CSV_CONFIG",
+  "CsvPos": "CSV_POS",
+  "CsvStream": "CSV_STREAM"
  }
 }

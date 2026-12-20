@@ -174,13 +174,7 @@ struct
     | member (x, y :: ys) = y = x orelse member (x, ys)
 
   (* strings in order, by insertion: the lists here are short *)
-  fun sorted xs =
-    let
-      fun insert (x, []) = [x]
-        | insert (x, y :: ys) = if String.< (x, y) then x :: y :: ys else if x = y then y :: ys else y :: insert (x, ys)
-    in
-      List.foldl insert [] xs
-    end
+  fun sorted xs = ListSort.sortUnique String.compare xs
 
   (* every feature, in order of its name: the canonical order *)
   val all =
@@ -201,10 +195,8 @@ struct
                 StandaloneKindSignatures, StarIsType, Strict, StrictData, TraditionalRecordSyntax, TupleSections,
                 TypeApplications, TypeOperators, TypeSynonymInstances, UndecidableInstances, UnicodeSyntax,
                 ViewPatterns]
-      fun insert (f, []) = [f]
-        | insert (f, g :: gs) = if String.< (featureName f, featureName g) then f :: g :: gs else g :: insert (f, gs)
     in
-      List.foldl insert [] fs
+      ListSort.sort (fn (f, g) => String.compare (featureName f, featureName g)) fs
     end
 
   (* ---- The closed table (D4, D7): GHC 9.14.1's 141 names of extensions,
@@ -484,16 +476,17 @@ struct
      edits away at most; three at most, the nearest first *)
   fun nearest name =
     let
-      val lower = String.map Char.toLower
+      val lower = Ascii.toLower
       fun score k =
         if lower k = lower name then SOME 0
         else let val d = distance (k, name) in if d <= 2 then SOME d else NONE end
       val scored = List.mapPartial (fn k => Option.map (fn d => (d, k)) (score k)) (known ())
-      fun insert (x, []) = [x]
-        | insert (x as (d, k), (y as (e, l)) :: ys) =
-            if d < e orelse (d = e andalso String.< (k, l)) then x :: y :: ys else y :: insert (x, ys)
+      val ordered =
+        ListSort.sort
+          (fn ((d, k), (e, l)) => case Int.compare (d, e) of EQUAL => String.compare (k, l) | r => r)
+          scored
     in
-      List.map #2 (List.take (List.foldl insert [] scored, Int.min (3, length scored)))
+      List.map #2 (List.take (ordered, Int.min (3, length ordered)))
     end
 
   fun read name =

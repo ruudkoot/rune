@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode color icc exif image *)
+(* libraries: test/unit io unicode color icc exif image jpeg *)
 (* JPEG security, bounds, and negative error-code tests:
    exercises all 12 Jpeg.error_code variants, pre-allocation pixel-bomb
    rejection (65535x65535), progressive scan-bomb cap, metadata-size cap,
@@ -232,11 +232,50 @@ struct
         } tinyImg)
     end
 
+  fun testBoundedFileAndHeaderReads () =
+    let
+      val tinyImg = Image.fromBytes {
+        width = 8, height = 8, layout = Image.Gray8,
+        colorSpace = Image.SGray, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (64, fn _ => 0w128)
+      }
+      val validJpg = Jpeg.encode tinyImg
+      val jpgFile = OS.FileSys.tmpName () ^ ".jpg"
+      val () = Jpeg.writeFile jpgFile tinyImg
+      val tightJpgLim : Jpeg.limits = {
+        maxWidth = 1, maxHeight = 1, maxPixels = 1, maxMetadataBytes = 0, maxScans = 1
+      }
+      val bigJpgFile = OS.FileSys.tmpName () ^ ".big.jpg"
+      val () = FileIo.writeBytes (bigJpgFile, Word8Vector.tabulate (70000, fn _ => 0w0))
+      val docDef = Jpeg.decodeDocumentDefault validJpg
+      val js = JpegStream.openReader Jpeg.defaultLimits jpgFile
+      val jsHdr = JpegStream.readerHeader js
+      val () = JpegStream.closeReader js
+
+      val emptyApps = Word8Vector.concat (List.tabulate (4105, fn _ => Word8Vector.fromList [0wxFF, 0wxE0, 0w0, 0w2]))
+      val appBomb = Word8Vector.concat [Word8Vector.fromList [0wxFF, 0wxD8], emptyApps, Word8Vector.fromList [0wxFF, 0wxD9]]
+      val appBombPath = OS.FileSys.tmpName () ^ ".bomb.jpg"
+      val () = FileIo.writeBytes (appBombPath, appBomb)
+    in
+      expectErr ("B7: Jpeg.decodeFileWithLimits enforces dimension/pixel limits",
+                 Jpeg.LimitExceeded, fn () => Jpeg.decodeFileWithLimits tightJpgLim jpgFile);
+      expectErr ("B7: Jpeg.decodeFileWithLimits FileTooLarge wraps as LimitExceeded",
+                 Jpeg.LimitExceeded, fn () => Jpeg.decodeFileWithLimits tightJpgLim bigJpgFile);
+      expectErr ("B7: Jpeg.inspectHeaderFile rejects >4096 empty APP0 segments",
+                 Jpeg.LimitExceeded, fn () => Jpeg.inspectHeaderFile appBombPath);
+      check ("Jpeg.decodeDocumentDefault & JpegStream.readerHeader agree",
+             #width (#info docDef) = #width jsHdr andalso #height jsHdr = 8);
+      OS.FileSys.remove jpgFile handle _ => ();
+      OS.FileSys.remove bigJpgFile handle _ => ();
+      OS.FileSys.remove appBombPath handle _ => ()
+    end
+
   val tests =
     Test.describe "jpeg/security"
       [Test.it "unsupported-arithmetic-and-hierarchical" testUnsupportedArithmeticAndHierarchical,
        Test.it "pre-allocation-bomb-limits" testPreAllocationBombLimits,
-       Test.it "all-remaining-error-codes" testAllRemainingErrorCodes]
+       Test.it "all-remaining-error-codes" testAllRemainingErrorCodes,
+       Test.it "bounded-file-and-header-reads-b7" testBoundedFileAndHeaderReads]
 end
 
 structure JpegSecurityMain =

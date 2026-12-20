@@ -159,6 +159,33 @@ struct
       val () = expectError ("extractPages negative index -> MissingObject",
                             PdfCos.MissingObject,
                             fn () => PdfEdit.extractPages (doc5, [~1]))
+
+      (* 6. B3/B4 Filter pre-allocation bombs via PdfFilter.decodeStream *)
+      val tightFilterLim : PdfFilter.limits = {maxChainDepth = 8, maxOutputBytes = 4096}
+      val predBombDict = [
+        ("Filter", PdfCos.Name "FlateDecode"),
+        ("DecodeParms", PdfCos.Dict [
+          ("Predictor", PdfCos.Int 12),
+          ("Columns", PdfCos.Int 50000000),
+          ("Colors", PdfCos.Int 4)
+        ])
+      ]
+      val predEmptyFlate = Deflate.compress Deflate.Default (Word8Vector.fromList [])
+      val () = check ("PdfFilter Predictor empty input + huge Columns does not OOM",
+        PdfFilter.decodeStream tightFilterLim (PdfCos.emptyStore, predBombDict, predEmptyFlate)
+        = Word8Vector.fromList [])
+      val ccittBombDict = [
+        ("Filter", PdfCos.Name "CCITTFaxDecode"),
+        ("DecodeParms", PdfCos.Dict [
+          ("K", PdfCos.Int ~1),
+          ("Columns", PdfCos.Int 5000000),
+          ("Rows", PdfCos.Int 5000000)
+        ])
+      ]
+      val () = expectError ("PdfFilter CCITTFaxDecode huge Columns*Rows -> LimitExceeded before alloc",
+                            PdfCos.LimitExceeded,
+                            fn () => PdfFilter.decodeStream tightFilterLim
+                                       (PdfCos.emptyStore, ccittBombDict, Word8Vector.fromList [0w0]))
     in () end
 
   val tests =

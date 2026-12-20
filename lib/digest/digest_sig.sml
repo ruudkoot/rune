@@ -1,43 +1,51 @@
-(* Extended streaming cryptographic digest signature supporting both `string` and `Word8Vector.vector`.
+(* Harmonized `Word8Vector.vector`-primary streaming cryptographic digest
+   interface (`DIGEST`), aligning `Sha256`, `Sha512`, `Sha3`, `Sha1`, and
+   `Md5` with `HMAC` and `BLAKE2`.
 
    Area: Cryptography and digests *)
 signature DIGEST =
 sig
-  (* The algorithm's standard name (e.g. `"SHA-256"`, `"MD5"`). *)
+  (* Standard algorithm name (e.g. `"SHA-256"`). *)
   val name : string
 
-  (* The digest output size in bytes (32 for SHA-256, 16 for MD5). *)
+  (* Digest output length in bytes. *)
   val size : int
 
-  (* The compression block size in bytes (64 for SHA-256 and MD5). *)
+  (* Compression block size in bytes. *)
   val blockSize : int
 
-  (* Immutable running hash state. *)
+  (* Immutable running hash context. *)
   type context
 
-  (* Fresh initial context before reading any message bytes. *)
+  (* Fresh initial context before absorbing any bytes. *)
   val empty : context
 
-  (* `update (c, s)` feeds raw string bytes `s` into `c`. *)
-  val update : context * string -> context
+  (* `update (c, v)` feeds byte vector `v` into `c`. *)
+  val update : context * Word8Vector.vector -> context
 
-  (* `updateBytes (c, v)` feeds `Word8Vector.vector` `v` into `c`. *)
-  val updateBytes : context * Word8Vector.vector -> context
-
-  (* `updateSlice (c, sl)` feeds `Word8VectorSlice.slice` `sl` into `c` without copying. *)
+  (* `updateSlice (c, sl)` feeds immutable byte slice `sl` into `c` without copying. *)
   val updateSlice : context * Word8VectorSlice.slice -> context
 
-  (* `finish c` finalizes `c` and returns the raw digest byte string. *)
-  val finish : context -> string
+  (* `updateString (c, s)` feeds raw string bytes `s` into `c`. *)
+  val updateString : context * string -> context
 
-  (* `finishBytes c` finalizes `c` and returns the raw digest as a `Word8Vector.vector`. *)
-  val finishBytes : context -> Word8Vector.vector
+  (* `finish c` finalizes `c` and returns the raw `size`-byte digest vector. *)
+  val finish : context -> Word8Vector.vector
 
-  (* `digest s` hashes raw byte string `s` in one shot.
+  (* `finishHex c` finalizes `c` and returns the lowercase hexadecimal digest string. *)
+  val finishHex : context -> string
 
-     Example: `String.size (Md5.digest "") = 16 andalso Char.ord (String.sub (Md5.digest "", 0)) = 0xd4` *)
-  val digest : string -> string
+  (* `digest v` hashes byte vector `v` in one shot.
 
-  (* `digestBytes v` hashes `Word8Vector.vector` `v` in one shot. *)
-  val digestBytes : Word8Vector.vector -> Word8Vector.vector
+     Example: `Word8Vector.length (Sha256.digest (Byte.stringToBytes "")) = Sha256.size` *)
+  val digest : Word8Vector.vector -> Word8Vector.vector
+
+  (* `digestSlice sl` hashes slice `sl` in one shot without copying. *)
+  val digestSlice : Word8VectorSlice.slice -> Word8Vector.vector
+
+  (* `digestString s` hashes raw string bytes `s` and returns raw digest bytes. *)
+  val digestString : string -> Word8Vector.vector
+
+  (* `digestHex v` hashes byte vector `v` and returns the lowercase hexadecimal digest string. *)
+  val digestHex : Word8Vector.vector -> string
 end

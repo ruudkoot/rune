@@ -145,6 +145,16 @@ struct
         "No/Such/Zone/999",
         hugeZoneName
       ]
+      val tzDir = OS.FileSys.tmpName ()
+      val () = (OS.FileSys.remove tzDir handle _ => ())
+      val () = OS.FileSys.mkDir tzDir
+      val bigZonePath = OS.Path.concat (tzDir, "BigZone")
+      val out = BinIO.openOut bigZonePath
+      val () = (BinIO.output (out, Word8Vector.tabulate (1100000, fn _ => 0w0)); BinIO.closeOut out)
+               handle e => (BinIO.closeOut out handle _ => (); raise e)
+      val dirCache = TimeZone.createCache {zoneinfoDir = tzDir, maxEntries = 8}
+      val tzBoundedRej = raisesTimeZoneError (fn () => TimeZone.load (dirCache, "BigZone"))
+      val () = ((OS.FileSys.remove bigZonePath handle _ => ()); (OS.FileSys.rmDir tzDir handle _ => ()))
     in
       check ("Class 1a: malformed/truncated/billion-transition TZif payloads rejected pre-allocation",
         List.all (fn bs => raisesTimeZoneError (fn () => TimeZone.fromTzifBytes ("Bomb", bs))) [
@@ -159,7 +169,8 @@ struct
         andalso raisesTimeZoneError (fn () => TimeZone.createCache {zoneinfoDir = "/usr/share/zoneinfo", maxEntries = 0})
         andalso raisesTimeZoneError (fn () => TimeZone.createCache {zoneinfoDir = "/usr/share/zoneinfo", maxEntries = ~5})
         andalso raisesTimeZoneError (fn () => TimeZone.fixedOffset 86400)
-        andalso raisesTimeZoneError (fn () => TimeZone.fixedOffset ~86400))
+        andalso raisesTimeZoneError (fn () => TimeZone.fixedOffset ~86400)
+        andalso tzBoundedRej)
     end
 
   (* ---- Bomb Class 2: Extreme Year, Period, Duration & Overflow Bombs ---- *)

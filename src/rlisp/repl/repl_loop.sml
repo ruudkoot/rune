@@ -22,22 +22,9 @@ struct
 
   exception ExitReplLoop of int
 
-  fun masked (f : unit -> 'a) : 'a =
-    let val was = Runtime.maskInterrupt true in
-      (f () before ignore (Runtime.maskInterrupt was))
-      handle e => (ignore (Runtime.maskInterrupt was); raise e)
-    end
-
-  fun unmasked (f : unit -> 'a) : 'a =
-    ((ignore (Runtime.maskInterrupt false); f ()) before ignore (Runtime.maskInterrupt true))
-    handle e => (ignore (Runtime.maskInterrupt true); raise e)
-
-  fun trim (s : string) : string =
-    let
-      val sub = Substring.dropr Char.isSpace (Substring.dropl Char.isSpace (Substring.full s))
-    in
-      Substring.string sub
-    end
+  val masked = ReplFront.masked
+  val unmasked = ReplFront.unmasked
+  val trim = Ascii.trimWith Char.isSpace
 
   fun suppressPrefix (sess : ReplSession.session) : bool =
     !(#quiet sess) andalso not (ReplFront.isTty ())

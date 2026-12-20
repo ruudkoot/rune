@@ -1057,6 +1057,88 @@ struct
       | _ => Expect.fail "WamInterp integration failed"
     end
 
+  (* ---- 11. B52 Scaling Regression: O(1) assertz & O(1) tabling answers/consumers ---- *)
+
+  fun testDbAndTablingScaling () =
+    let
+      val st = PlTerm.newState ()
+      val db = PlDb.create ()
+      val piScale : Wam.pi = {module = "user", name = "scale_p", arity = 1}
+      val tTrue = PlTerm.Atom PlTerm.atomTrue
+      val nClauses = 3000
+      fun assertLoop i =
+        if i >= nClauses then ()
+        else
+          let
+            val _ = PlDb.assertz (db, st, piScale, str1 (st, "scale_p", PlTerm.Int (z i)), tTrue)
+          in
+            assertLoop (i + 1)
+          end
+      val () = assertLoop 0
+      val snap = PlDb.snapshot (db, piScale, NONE)
+      fun checkOrder ([], i) = i = nClauses
+        | checkOrder (c :: cs, i) =
+            (case #head c of
+               PlTerm.Str1 (_, PlTerm.Int k) => IntInf.toInt k = i andalso checkOrder (cs, i + 1)
+             | _ => false)
+      val () = check ("B52 assertz preserves FIFO order across " ^ Int.toString nClauses ^ " clauses",
+                      checkOrder (#clauses snap, 0))
+
+      val tbl = PlTabling.create ()
+      val piTab : Wam.pi = {module = "user", name = "scale_t", arity = 1}
+      val (tid, _, _) =
+        PlTabling.lookupOrCreate (tbl, st, piTab, Vector.fromList [PlTerm.freshVar st],
+                                  PlTabling.SubVariant, false)
+      val nAns = 2000
+      fun ansLoop i =
+        if i >= nAns then ()
+        else
+          let
+            val _ = PlTabling.addAnswer (tbl, st, tid, Vector.fromList [PlTerm.Int (z i)], [])
+          in
+            ansLoop (i + 1)
+          end
+      val () = ansLoop 0
+      val dupRes = PlTabling.addAnswer (tbl, st, tid, Vector.fromList [PlTerm.Int (z 1234)], [])
+      val ansList = PlTabling.answers (tbl, tid)
+      fun checkAns ([], i) = i = nAns
+        | checkAns (a :: rest, i) =
+            PlTerm.termEq (Vector.sub (#skel a, 0), PlTerm.Int (z i))
+            andalso #idx a = i
+            andalso checkAns (rest, i + 1)
+      val () = check ("B52 addAnswer duplicate detected at existing idx",
+                      case dupRes of PlTabling.AnswerDup 1234 => true | _ => false)
+      val () = check ("B52 answers returns all " ^ Int.toString nAns ^ " in index order",
+                      checkAns (ansList, 0))
+
+      val nCons = 2000
+      fun consLoop i =
+        if i >= nCons then ()
+        else
+          let
+            val c : PlTabling.consumer = {
+              contBlob = PlTerm.Int (z i),
+              targetVars = Vector.fromList [],
+              delayCtx = [],
+              nextAnsIdx = ref 0,
+              ownerMeta = tTrue
+            }
+            val () = PlTabling.addConsumer (tbl, tid, c)
+          in
+            consLoop (i + 1)
+          end
+      val () = consLoop 0
+      val consList = PlTabling.consumers (tbl, tid)
+      fun checkCons ([], i) = i = nCons
+        | checkCons (c :: rest, i) =
+            PlTerm.termEq (#contBlob c, PlTerm.Int (z i))
+            andalso checkCons (rest, i + 1)
+      val () = check ("B52 consumers preserves registration order across " ^ Int.toString nCons ^ " entries",
+                      checkCons (consList, 0))
+    in
+      ()
+    end
+
   val tests =
     Test.describe "prolog/runtime" [
       Test.it "pl-arith-iso-core" testArithIsoCore,
@@ -1068,7 +1150,8 @@ struct
       Test.it "pl-builtins-dispatch-and-wiring" testBuiltinsDispatchAndWiring,
       Test.it "pl-library-glue-additions" testLibraryGlueAdditions,
       Test.it "pl-builtins-and-support-abi" testBuiltinsAndSupportAbi,
-      Test.it "wam-interp-integration" testWamInterpIntegration
+      Test.it "wam-interp-integration" testWamInterpIntegration,
+      Test.it "b52-db-and-tabling-scaling" testDbAndTablingScaling
     ]
 end
 

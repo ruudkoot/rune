@@ -12,9 +12,7 @@ struct
                  else str (Char.chr cp)
     in "\"" ^ String.concat (List.rev (Utf8.foldl (fn (cp,parts) => point cp :: parts) [] text)) ^ "\"" end
   fun sorted (fields : (string * Json.value) list) =
-    let fun insert (row as (key,_)) []=[row]
-          | insert (row as (key,_)) (first as (other,_) :: rest)=if key<other then row :: first else hd first :: insert row rest
-    in List.foldl (fn (row,fields) => insert row fields) [] fields end
+    Sh.sortBy (fn ((a, _), (b, _)) => a < b) fields
   fun encode Json.Null="null"
     | encode (Json.Bool value)=Bool.toString value
     | encode (Json.Number value)=value

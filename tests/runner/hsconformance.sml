@@ -129,20 +129,10 @@ struct
   val unsharedHeader = ["program", "why"]
 
   fun member (x, xs) = List.exists (fn y => y = x) xs
-  fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
+  val trim = Sh.trim
 
   (* ---- a map of strings, sorted *)
-  fun sortBy (key : 'a -> string) xs =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) = if key y < key x then y :: merge (x :: xs, ys) else x :: merge (xs, y :: ys)
-      fun split (x :: y :: rest) = let val (a, b) = split rest in (x :: a, y :: b) end
-        | split xs = (xs, [])
-      fun go [] = []
-        | go [x] = [x]
-        | go xs = let val (a, b) = split xs in merge (go a, go b) end
-    in go xs end
+  fun sortBy (key : 'a -> string) xs = ListSort.sort (fn (a, b) => String.compare (key a, key b)) xs
   (* the entries of a sorted vector whose key is k *)
   fun lookup (v, key : 'a -> string) k =
     let

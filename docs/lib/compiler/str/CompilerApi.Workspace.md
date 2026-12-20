@@ -1,6 +1,6 @@
 # structure CompilerApi.Workspace
 
-[Compiler](../README.md) &rsaquo; [Structures](../structures.md) &rsaquo; **CompilerApi.Workspace**
+[Compiler](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **CompilerApi.Workspace**
 
 |  |  |
 | --- | --- |

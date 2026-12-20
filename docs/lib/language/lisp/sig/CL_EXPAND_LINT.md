@@ -1,6 +1,6 @@
 # signature CL_EXPAND_LINT
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_EXPAND_LINT**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_EXPAND_LINT**
 
 |  |  |
 | --- | --- |
@@ -26,7 +26,7 @@ Static invariant validator for Common Lisp macroexpansion, lambda lists,
 (docs/plans/language/lisp.md, M5).
 
 Checks lexical/dynamic scope integrity, non-constant `SpecBind`/`SpecSet`
-targets, `CLHS §3.4` lambda-list kind rules, `CLHS §3.2.3.1` `EVAL-WHEN`
+targets, `CLHS section 3.4` lambda-list kind rules, `CLHS section 3.2.3.1` `EVAL-WHEN`
 processing-mode consistency, duplicate binders, and delegates [`ClCore`](../str/ClCore.md)
 structural checks to [`ClCoreLint`](../str/ClCoreLint.md).
 
@@ -120,7 +120,7 @@ val checkLambdaList : ClLambdaList.kind * ClLambdaList.parsed -> unit
 ```
 
 `checkLambdaList (kind, parsed)` validates that `parsed` obeys all
-`CLHS §3.4` structural and binder rules for `kind`.
+`CLHS section 3.4` structural and binder rules for `kind`.
 
 **Raises** [`LintError`](#exn-linterror) on the first violated invariant.
 
@@ -132,9 +132,9 @@ val checkEvalWhen :
 ```
 
 `checkEvalWhen (mode, sits, action)` validates that `action` matches the
-exact `CLHS §3.2.3.1` processing-mode transition for `(mode, sits)`.
+exact `CLHS section 3.2.3.1` processing-mode transition for `(mode, sits)`.
 
-**Raises** [`LintError`](#exn-linterror) if `action` disagrees with `CLHS §3.2.3.1`.
+**Raises** [`LintError`](#exn-linterror) if `action` disagrees with `CLHS section 3.2.3.1`.
 
 ---
 

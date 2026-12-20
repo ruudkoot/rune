@@ -585,7 +585,7 @@ struct
           in c ^ ": " ^ Int.toString (length ls) ^ "\n" ^ String.concat (List.map (fn l => if l = "" then "" else "  " ^ l ^ "\n") ls) end)
           categories)
       val summary = "build files: " ^ Int.toString (length builds) ^ ", libraries: " ^ Int.toString (length libraries)
-                    ^ ", sources read: " ^ Int.toString (StringMap.numItems (!known))
+                    ^ ", sources read: " ^ Int.toString (StringMap.size (!known))
                     ^ ", changed: " ^ Int.toString (length changes) ^ (if #write opts then " (written)" else " (not written)") ^ "\n"
     in
       case #report opts of

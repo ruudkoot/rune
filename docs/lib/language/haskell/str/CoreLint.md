@@ -1,6 +1,6 @@
 # structure CoreLint
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **CoreLint**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **CoreLint**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure CoreLint : CORE_LINT
 CoreLint: the rules of corelint\_sig.sml. A type is checked where it is
 written, by where it stands (a slot, which may be [`!`](../../../basis/sig/GENERAL.md#val-op-bang), or inside a type,
 which may not); an expression's type is worked out from its parts, and
-compared with what its place wants by `sub`, under which an evaluated
+compared with what its place wants by [`sub`](../../../rational/sig/RATIONAL.md#val-op-minus), under which an evaluated
 value stands where a lazy one is wanted.
 
 ## Members

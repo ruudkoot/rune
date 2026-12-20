@@ -24,6 +24,13 @@ sig
      variables that is set. *)
   val defaultFile : unit -> string option
 
+  (* `defaultFileFor appName` is where `appName` keeps its history, or `NONE` when `appName` is empty or the environment names no directory.
+
+     Uses `$XDG_STATE_HOME/<appName>/history`, `%LOCALAPPDATA%\<appName>\history`,
+     or `~/.local/state/<appName>/history`, by the first of those variables
+     that is set. *)
+  val defaultFileFor : string -> string option
+
   (* `load {file, limit}` is the history of `file`, its last `limit`
      entries; an empty one when the file does not exist yet, and one that
      is not kept when `file` is `NONE`. *)

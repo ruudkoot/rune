@@ -229,65 +229,41 @@ struct
 
   (* ---- Internal Error & Validation Helpers ---- *)
 
+  fun failExn (whereName : string, msg : string) : exn =
+    Money.FinanceError ("Instrument." ^ whereName ^ ": " ^ msg)
+
   fun fail (whereName : string, msg : string) : 'a =
-    raise Money.FinanceError ("Instrument." ^ whereName ^ ": " ^ msg)
+    raise (failExn (whereName, msg))
 
   fun checkNonEmpty (whereName : string, fieldName : string, s : string) : unit =
-    if String.size s > 0 then ()
-    else fail (whereName, fieldName ^ " must be non-empty")
+    ignore (FinanceUtil.checkNonEmpty failExn (whereName, fieldName, s))
 
   fun checkFinite (whereName : string, fieldName : string, x : real) : unit =
-    if Real.isFinite x then ()
-    else fail (whereName, fieldName ^ " must be finite")
+    ignore (FinanceUtil.checkFinite failExn (whereName, fieldName, x))
 
   fun checkPosFinite (whereName : string, fieldName : string, x : real) : unit =
-    if Real.isFinite x andalso x > 0.0 then ()
-    else fail (whereName, fieldName ^ " must be strictly positive and finite")
+    ignore (FinanceUtil.checkPosFinite failExn (whereName, fieldName, x))
 
   fun checkNonNegFinite (whereName : string, fieldName : string, x : real) : unit =
-    if Real.isFinite x andalso x >= 0.0 then ()
-    else fail (whereName, fieldName ^ " must be non-negative and finite")
+    ignore (FinanceUtil.checkNonNegFinite failExn (whereName, fieldName, x))
 
   fun checkDistinctCcys (whereName : string, b : Money.currency, q : Money.currency) : unit =
     if b = q then
       fail (whereName, "baseCcy and quoteCcy must differ (" ^ Money.currencyCode b ^ ")")
     else ()
 
-  fun safeGenerateSchedule (whereName : string, spec : BusinessCalendar.schedule_spec) : CivilDate.t list =
-    BusinessCalendar.generateSchedule spec
-    handle CivilDate.CalendarError msg => fail (whereName, "invalid schedule: " ^ msg)
+  val safeGenerateSchedule = FinanceUtil.safeGenerateSchedule failExn
 
   fun safeYearFrac (whereName : string, dc : BusinessCalendar.day_count, d1 : CivilDate.t, d2 : CivilDate.t) : real =
     let
-      val yf =
-        BusinessCalendar.yearFraction dc (d1, d2)
-        handle CivilDate.CalendarError msg => fail (whereName, "day-count error: " ^ msg)
+      val yf = FinanceUtil.safeYearFrac failExn (whereName, dc, d1, d2)
     in
-      if Real.isFinite yf andalso yf > 0.0 then yf
+      if yf > 0.0 then yf
       else fail (whereName, "non-positive or non-finite accrual year fraction")
     end
 
-  fun schedulePeriods (whereName : string, spec : BusinessCalendar.schedule_spec) : (CivilDate.t * CivilDate.t) list =
-    let
-      val dates = safeGenerateSchedule (whereName, spec)
-      fun pairUp (ds, acc) =
-        case ds of
-          [] => List.rev acc
-        | [_] => List.rev acc
-        | d1 :: (rest as d2 :: _) =>
-            (case CivilDate.compare (d1, d2) of
-               LESS => pairUp (rest, (d1, d2) :: acc)
-             | _ => fail (whereName, "schedule produced non-increasing dates"))
-      val periods = pairUp (dates, [])
-    in
-      case periods of
-        [] => fail (whereName, "schedule produced fewer than 2 dates")
-      | _ => periods
-    end
-
-  fun listLastOpt [] = NONE
-    | listLastOpt [x] = SOME x
-    | listLastOpt (_ :: rest) = listLastOpt rest
+  val schedulePeriods = FinanceUtil.schedulePeriods failExn
+  val listLastOpt = FinanceUtil.listLastOpt
 
   fun scheduleLastDate (spec : BusinessCalendar.schedule_spec) : CivilDate.t =
     let
@@ -884,22 +860,7 @@ struct
       Contract.MulObs (Contract.Const scaleAmt, Contract.MaxObs (diff, Contract.Const 0.0))
     end
 
-  fun partitionPastFuture (asOf : CivilDate.t, dates : CivilDate.t vector) : CivilDate.t list * CivilDate.t list =
-    let
-      val len = Vector.length dates
-      fun go (i, pastRev, futRev) =
-        if i >= len then (List.rev pastRev, List.rev futRev)
-        else
-          let
-            val d = Vector.sub (dates, i)
-          in
-            case CivilDate.compare (d, asOf) of
-              LESS => go (i + 1, d :: pastRev, futRev)
-            | _ => go (i + 1, pastRev, d :: futRev)
-          end
-    in
-      go (0, [], [])
-    end
+  val partitionPastFuture = FinanceUtil.partitionPastFuture
 
   fun checkHistoricalBarrierHit (
       fixings : Market.fixings,
@@ -1111,18 +1072,7 @@ struct
             end
       end
 
-  fun lookupNotional (defaultN : real, schedOpt : (CivilDate.t * real) list option, d : CivilDate.t) : real =
-    case schedOpt of
-      NONE => defaultN
-    | SOME rows =>
-        let
-          fun go ([], cur) = cur
-            | go ((dt, nv) :: rest, cur) =
-                if CivilDate.compare (dt, d) <> GREATER then go (rest, nv)
-                else cur
-        in
-          go (rows, defaultN)
-        end
+  val lookupNotional = FinanceUtil.lookupNotional
 
   fun defaultIntervalCond (entityId : string, asOf : CivilDate.t, prevDate : CivilDate.t, payDate : CivilDate.t) : Contract.cond =
     let

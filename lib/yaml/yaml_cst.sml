@@ -605,73 +605,85 @@ struct
       }
     end
 
-  fun fromNodeFresh (opts : YamlConfig.emit_config, ndoc : YamlNode.document) : cst_doc =
-    let
-      fun mkNode (indent : int, n : YamlNode.node) : cst_node =
-        case n of
-          YamlNode.Scalar sc =>
-            CstNode {
-              kind = CstScalar sc, rawSpan = NONE, indent = indent,
-              headerComment = NONE, inlineComment = NONE, footerComment = NONE,
-              triviaDirty = false, dirty = true
-            }
-        | YamlNode.Alias a =>
-            CstNode {
-              kind = CstAlias a, rawSpan = NONE, indent = indent,
-              headerComment = NONE, inlineComment = NONE, footerComment = NONE,
-              triviaDirty = false, dirty = true
-            }
-        | YamlNode.Seq {anchor, tag, style, items, span} =>
-            CstNode {
-              kind = CstSeq {
-                anchor = anchor, tag = tag, style = style, span = span,
-                items = List.map (fn it =>
-                  CstItem {
-                    node = mkNode (indent + #indent opts, it),
-                    itemSpan = NONE, valSpan = NONE, dirty = true
-                  }) items
-              },
-              rawSpan = NONE, indent = indent,
-              headerComment = NONE, inlineComment = NONE, footerComment = NONE,
-              triviaDirty = false, dirty = true
-            }
-        | YamlNode.Map {anchor, tag, style, entries, span} =>
-            CstNode {
-              kind = CstMap {
-                anchor = anchor, tag = tag, style = style, span = span,
-                entries = List.map (fn {key, value} =>
-                  CstEntry {
-                    keyNode = mkNode (indent, key),
-                    valNode = mkNode (indent + #indent opts, value),
-                    entrySpan = NONE, keySpan = NONE, valSpan = NONE,
-                    headerComment = NONE, inlineComment = NONE, footerComment = NONE,
-                    dirty = true
-                  }) entries
-              },
-              rawSpan = NONE, indent = indent,
-              headerComment = NONE, inlineComment = NONE, footerComment = NONE,
-              triviaDirty = false, dirty = true
-            }
-    in
-      {
-        source = "",
-        cfg = YamlConfig.default,
-        emitOpts = opts,
-        lineEnding = #lineEnding opts,
-        defaultIndent = Int.max (1, #indent opts),
-        version = #version ndoc,
-        tags = #tags ndoc,
-        explicitStart = #explicitStart ndoc,
-        explicitEnd = #explicitEnd ndoc,
-        docSpan = NONE,
-        headerSpan = NONE,
-        footerSpan = NONE,
-        root = mkNode (0, #root ndoc),
-        inserted = 0,
-        deleted = 0,
-        dirty = true
-      }
+  fun freshCstFromNode (opts : YamlConfig.emit_config, indent : int, n : YamlNode.node) : cst_node =
+    let val step = Int.max (1, #indent opts) in
+      case n of
+        YamlNode.Scalar sc =>
+          CstNode {
+            kind = CstScalar sc, rawSpan = NONE, indent = indent,
+            headerComment = NONE, inlineComment = NONE, footerComment = NONE,
+            triviaDirty = false, dirty = true
+          }
+      | YamlNode.Alias a =>
+          CstNode {
+            kind = CstAlias a, rawSpan = NONE, indent = indent,
+            headerComment = NONE, inlineComment = NONE, footerComment = NONE,
+            triviaDirty = false, dirty = true
+          }
+      | YamlNode.Seq {anchor, tag, style, items, span} =>
+          CstNode {
+            kind = CstSeq {
+              anchor = anchor, tag = tag, style = style, span = span,
+              items = List.map (fn it =>
+                CstItem {
+                  node = freshCstFromNode (opts, indent + step, it),
+                  itemSpan = NONE, valSpan = NONE, dirty = true
+                }) items
+            },
+            rawSpan = NONE, indent = indent,
+            headerComment = NONE, inlineComment = NONE, footerComment = NONE,
+            triviaDirty = false, dirty = true
+          }
+      | YamlNode.Map {anchor, tag, style, entries, span} =>
+          CstNode {
+            kind = CstMap {
+              anchor = anchor, tag = tag, style = style, span = span,
+              entries = List.map (fn {key, value} =>
+                CstEntry {
+                  keyNode = freshCstFromNode (opts, indent, key),
+                  valNode = freshCstFromNode (opts, indent + step, value),
+                  entrySpan = NONE, keySpan = NONE, valSpan = NONE,
+                  headerComment = NONE, inlineComment = NONE, footerComment = NONE,
+                  dirty = true
+                }) entries
+            },
+            rawSpan = NONE, indent = indent,
+            headerComment = NONE, inlineComment = NONE, footerComment = NONE,
+            triviaDirty = false, dirty = true
+          }
     end
+
+  fun freshCstFromValue (opts : YamlConfig.emit_config, indent : int, v : Yaml.value) : cst_node =
+    freshCstFromNode (opts, indent, Yaml.toNode v)
+
+  fun mkFreshEntry (opts : YamlConfig.emit_config, mapIndent : int, kNode : YamlNode.node, vNode : YamlNode.node) : cst_entry =
+    CstEntry {
+      keyNode = freshCstFromNode (opts, mapIndent, kNode),
+      valNode = freshCstFromNode (opts, mapIndent + Int.max (1, #indent opts), vNode),
+      entrySpan = NONE, keySpan = NONE, valSpan = NONE,
+      headerComment = NONE, inlineComment = NONE, footerComment = NONE,
+      dirty = true
+    }
+
+  fun fromNodeFresh (opts : YamlConfig.emit_config, ndoc : YamlNode.document) : cst_doc =
+    {
+      source = "",
+      cfg = YamlConfig.default,
+      emitOpts = opts,
+      lineEnding = #lineEnding opts,
+      defaultIndent = Int.max (1, #indent opts),
+      version = #version ndoc,
+      tags = #tags ndoc,
+      explicitStart = #explicitStart ndoc,
+      explicitEnd = #explicitEnd ndoc,
+      docSpan = NONE,
+      headerSpan = NONE,
+      footerSpan = NONE,
+      root = freshCstFromNode (opts, 0, #root ndoc),
+      inserted = 0,
+      deleted = 0,
+      dirty = true
+    }
 
   (* ---- Projection back to YamlNode ---- *)
 

@@ -25,13 +25,22 @@ sig
 
   (* Production defaults safe for untrusted inputs while allowing large graphs.
 
-     Example: `#maxNestingDepth RdfLimits.defaults >= 128` *)
+     Example: `#maxNestingDepth RdfLimits.defaultLimits >= 128` *)
+  val defaultLimits : limits
+
+  (* Alias for `defaultLimits`. *)
   val defaults : limits
 
   (* Tighter limits intended for adversarial bomb testing and untrusted endpoints.
 
-     Example: `#maxCanonWork RdfLimits.strict < #maxCanonWork RdfLimits.defaults` *)
+     Example: `#maxCanonWork RdfLimits.strictLimits < #maxCanonWork RdfLimits.defaultLimits` *)
+  val strictLimits : limits
+
+  (* Alias for `strictLimits`. *)
   val strict : limits
+
+  (* Unbounded-style high-ceiling limits for trusted inputs. *)
+  val unlimited : limits
 
   (* High-ceiling limits for trusted bulk-processing pipelines. *)
   val generous : limits

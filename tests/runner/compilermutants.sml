@@ -152,9 +152,9 @@ struct
   fun hash file =
     let val s = BinIO.openIn file
         fun loop ctx = let val b = BinIO.inputN (s, 65536)
-                       in if Word8Vector.length b = 0 then ctx else loop (Sha256.update (ctx, Byte.bytesToString b)) end
+                       in if Word8Vector.length b = 0 then ctx else loop (Sha256.update (ctx, b)) end
         val ctx = loop Sha256.empty before BinIO.closeIn s
-    in String.substring (Hex.encodeString (Sha256.finish ctx), 0, 16) end
+    in String.substring (Sha256.finishHex ctx, 0, 16) end
     handle IO.Io _ => "-"
   (* the first line of a compile's or a run's standard error that says
      what went wrong *)

@@ -35,7 +35,7 @@ What each means is on [`INI_CURSOR`](../sig/INI_CURSOR.md); the types are this s
 | val | [`downKeyAt`](../sig/INI_CURSOR.md#val-downkeyat) | `cursor * string * int -> cursor option` |
 | val | [`downSection`](../sig/INI_CURSOR.md#val-downsection) | `cursor * Ini.section_key -> cursor option` |
 | val | [`firstChild`](../sig/INI_CURSOR.md#val-firstchild) | `cursor -> cursor option` |
-| val | [`fromDoc`](../sig/INI_CURSOR.md#val-fromdoc) | `IniDoc.doc -> cursor` |
+| val | [`fromDoc`](../sig/INI_CURSOR.md#val-fromdoc) | `{blocks : {header : Ini.section_key, headerNode : {beforeCommentWs : string, eol : string, header : Ini.section_key, indent : string, inlineComment : (char * string) option, raw : span_text} option, items : item list} list, cfg : IniConfig.config, deletedNodes : int, encoding : Encoding.scheme, hasBom : bool, insertedNodes : int, lineEnding : string, rewrittenNodes : int, source : string} -> cursor` |
 | val | [`insertAfterEntry`](../sig/INI_CURSOR.md#val-insertafterentry) | `string * string -> cursor -> cursor` |
 | val | [`insertBeforeEntry`](../sig/INI_CURSOR.md#val-insertbeforeentry) | `string * string -> cursor -> cursor` |
 | val | [`lastChild`](../sig/INI_CURSOR.md#val-lastchild) | `cursor -> cursor option` |
@@ -48,7 +48,7 @@ What each means is on [`INI_CURSOR`](../sig/INI_CURSOR.md); the types are this s
 | val | [`root`](../sig/INI_CURSOR.md#val-root) | `cursor -> cursor` |
 | val | [`setHeaderComment`](../sig/INI_CURSOR.md#val-setheadercomment) | `string option -> cursor -> cursor` |
 | val | [`setInlineComment`](../sig/INI_CURSOR.md#val-setinlinecomment) | `string option -> cursor -> cursor` |
-| val | [`toDoc`](../sig/INI_CURSOR.md#val-todoc) | `cursor -> IniDoc.doc` |
+| val | [`toDoc`](../sig/INI_CURSOR.md#val-todoc) | `cursor -> {blocks : {header : Ini.section_key, headerNode : {beforeCommentWs : string, eol : string, header : Ini.section_key, indent : string, inlineComment : (char * string) option, raw : span_text} option, items : item list} list, cfg : IniConfig.config, deletedNodes : int, encoding : Encoding.scheme, hasBom : bool, insertedNodes : int, lineEnding : string, rewrittenNodes : int, source : string}` |
 
 ---
 

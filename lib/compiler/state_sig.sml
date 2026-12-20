@@ -1,5 +1,7 @@
 (* Ownership of the compiler's persistent mutable roots. Drivers execute
-   compiler operations serially in an owning session. *)
+   compiler operations serially in an owning session.
+
+   Area: Compiler and languages *)
 signature COMPILER_STATE =
 sig
   (* A compiler owner. Values retained by that owner's roots keep their
@@ -23,9 +25,9 @@ sig
   val arrayRoot : string * 'a array -> unit
   (* Register an integer table whose identity remains fixed. Bucket and
      binding cells are copied; stored values retain their identities. *)
-  val tableRoot : string * 'a IntTable.table -> unit
+  val tableRoot : string * 'a StampTable.table -> unit
   (* Register a fixed vector of independently owned integer tables. *)
-  val tableVectorRoot : string * 'a IntTable.table vector -> unit
+  val tableVectorRoot : string * 'a StampTable.table vector -> unit
   (* The registered root names, in initialization order. *)
   val names : unit -> string list
 

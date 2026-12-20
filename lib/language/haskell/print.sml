@@ -237,13 +237,7 @@ struct
      given, the operator first, `(:+:) a b`. *)
   fun inOrder (parts : (int * (unit -> unit)) list) =
     case !mode of
-      Exact =>
-        let
-          fun insert (x, []) = [x]
-            | insert (x, y :: ys) = if #1 x < #1 y then x :: y :: ys else y :: insert (x, ys)
-        in
-          List.app (fn (_, f) => f ()) (List.foldl insert [] parts)
-        end
+      Exact => List.app (fn (_, f) => f ()) (ListSort.sort (fn (x, y) => Int.compare (#1 x, #1 y)) parts)
     | _ => List.app (fn (_, f) => f ()) parts
   fun startOf ({span = {start, ...}, ...} : A.ann) = start
   fun nameStart (A.Name (a, _)) = startOf a

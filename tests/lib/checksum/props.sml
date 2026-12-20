@@ -1,7 +1,7 @@
 (* libraries: test/unit test/property *)
 (* QuickCheck property tests for lib/checksum:
-   streaming/chunking/slice/array-slice parity across all CHECKSUM and XXHASH
-   structures, Crc32.combine associativity, and Fnv1a/Murmur2 slice parity.
+   streaming/chunking/slice/array-slice parity across all CHECKSUM and
+   SEEDED_HASH structures, and Crc32.combine associativity.
    100% 6-host SML '97 portable. *)
 structure ChecksumProps =
 struct
@@ -92,9 +92,12 @@ struct
           val ok32b = checkMod (Crc32Bzip2.init, Crc32Bzip2.updateByte, Crc32Bzip2.updateSlice, Crc32Bzip2.update, Crc32Bzip2.updateArraySlice, Crc32Bzip2.finish, Crc32Bzip2.compute, Crc32Bzip2.computeSlice, Crc32Bzip2.computeString)
           val ok64 = checkMod (Crc64Xz.init, Crc64Xz.updateByte, Crc64Xz.updateSlice, Crc64Xz.update, Crc64Xz.updateArraySlice, Crc64Xz.finish, Crc64Xz.compute, Crc64Xz.computeSlice, Crc64Xz.computeString)
           val okAdl = checkMod (Adler32.init, Adler32.updateByte, Adler32.updateSlice, Adler32.update, Adler32.updateArraySlice, Adler32.finish, Adler32.compute, Adler32.computeSlice, Adler32.computeString)
+          val okFnv32 = checkMod (Fnv1a32.init, Fnv1a32.updateByte, Fnv1a32.updateSlice, Fnv1a32.update, Fnv1a32.updateArraySlice, Fnv1a32.finish, Fnv1a32.compute, Fnv1a32.computeSlice, Fnv1a32.computeString)
+          val okFnv64 = checkMod (Fnv1a64.init, Fnv1a64.updateByte, Fnv1a64.updateSlice, Fnv1a64.update, Fnv1a64.updateArraySlice, Fnv1a64.finish, Fnv1a64.compute, Fnv1a64.computeSlice, Fnv1a64.computeString)
         in
           Prop.holds (ok8 andalso ok16i andalso ok16c andalso ok16b
-                      andalso ok32 andalso ok32o andalso ok32b andalso ok64 andalso okAdl)
+                      andalso ok32 andalso ok32o andalso ok32b andalso ok64 andalso okAdl
+                      andalso okFnv32 andalso okFnv64)
         end)
 
   fun propCrc32CombineAssoc () =
@@ -114,7 +117,7 @@ struct
           Prop.holds (left = direct andalso right = direct)
         end)
 
-  fun propXxHashChunkAndSnapshot () =
+  fun propSeededHashChunkAndSnapshot () =
     Prop.forAllGen (Gen.triple (chunkedGen, w32Gen, w64Gen),
                     fn (cs, s32, _) => "chunks=" ^ Int.toString (List.length cs) ^ " seed=" ^ Word32.toString s32)
       (fn (chunks, s32, s64) =>
@@ -129,6 +132,7 @@ struct
           val st32More = Xxh32.update (st32, Byte.stringToBytes "extra")
           val snap32b = Xxh32.finish st32
           val st32Arr = Xxh32.updateArraySlice (Xxh32.init s32, asl)
+          val st32Byte = Word8Vector.foldl (fn (b, s) => Xxh32.updateByte (s, b)) (Xxh32.init s32) flat
           val h32 = Xxh32.hash (s32, flat)
 
           val st64 = List.foldl (fn (c, s) => Xxh64.update (s, c)) (Xxh64.init s64) chunks
@@ -136,49 +140,36 @@ struct
           val st64More = Xxh64.update (st64, Byte.stringToBytes "extra")
           val snap64b = Xxh64.finish st64
           val st64Arr = Xxh64.updateArraySlice (Xxh64.init s64, asl)
+          val st64Byte = Word8Vector.foldl (fn (b, s) => Xxh64.updateByte (s, b)) (Xxh64.init s64) flat
           val h64 = Xxh64.hash (s64, flat)
+
+          val stM = List.foldl (fn (c, s) => Murmur2.update (s, c)) (Murmur2.init s32) chunks
+          val snapMa = Murmur2.finish stM
+          val stMMore = Murmur2.update (stM, Byte.stringToBytes "extra")
+          val snapMb = Murmur2.finish stM
+          val stMArr = Murmur2.updateArraySlice (Murmur2.init s32, asl)
+          val stMByte = Word8Vector.foldl (fn (b, s) => Murmur2.updateByte (s, b)) (Murmur2.init s32) flat
+          val hM = Murmur2.hash (s32, flat)
         in
           Prop.holds (
             snap32a = h32 andalso snap32b = h32
             andalso Xxh32.hashSlice (s32, sl) = h32
             andalso Xxh32.hashString (s32, str) = h32
             andalso Xxh32.finish st32Arr = h32
+            andalso Xxh32.finish st32Byte = h32
             andalso Xxh32.finish st32More = Xxh32.hash (s32, Word8Vector.concat [flat, Byte.stringToBytes "extra"])
             andalso snap64a = h64 andalso snap64b = h64
             andalso Xxh64.hashSlice (s64, sl) = h64
             andalso Xxh64.hashString (s64, str) = h64
             andalso Xxh64.finish st64Arr = h64
+            andalso Xxh64.finish st64Byte = h64
             andalso Xxh64.finish st64More = Xxh64.hash (s64, Word8Vector.concat [flat, Byte.stringToBytes "extra"])
-          )
-        end)
-
-  fun propFnv1aAndMurmur2Parity () =
-    Prop.forAllGen (Gen.pair (bytesGen, w32Gen),
-                    fn (v, s) => showLen v ^ " seed=" ^ Word32.toString s)
-      (fn (v, seed) =>
-        let
-          val sl = padVec v
-          val s = Byte.bytesToString v
-          val n = Word8Vector.length v
-          fun fnv32Bytes (i, h) =
-            if i >= n then h
-            else fnv32Bytes (i + 1, Fnv1a.updateByte32 (h, Word8Vector.sub (v, i)))
-          fun fnv64Bytes (i, h) =
-            if i >= n then h
-            else fnv64Bytes (i + 1, Fnv1a.updateByte64 (h, Word8Vector.sub (v, i)))
-          val h32 = Fnv1a.hashBytes32 v
-          val h64 = Fnv1a.hashBytes64 v
-          val hm2 = Murmur2.hash {seed = seed, data = v}
-        in
-          Prop.holds (
-            h32 = Fnv1a.hash32 s
-            andalso h32 = Fnv1a.updateSlice32 (Fnv1a.init32, sl)
-            andalso h32 = fnv32Bytes (0, Fnv1a.init32)
-            andalso h64 = Fnv1a.hash64 s
-            andalso h64 = Fnv1a.updateSlice64 (Fnv1a.init64, sl)
-            andalso h64 = fnv64Bytes (0, Fnv1a.init64)
-            andalso hm2 = Murmur2.hashString {seed = seed, data = s}
-            andalso hm2 = Murmur2.hashSlice {seed = seed, slice = sl}
+            andalso snapMa = hM andalso snapMb = hM
+            andalso Murmur2.hashSlice (s32, sl) = hM
+            andalso Murmur2.hashString (s32, str) = hM
+            andalso Murmur2.finish stMArr = hM
+            andalso Murmur2.finish stMByte = hM
+            andalso Murmur2.finish stMMore = Murmur2.hash (s32, Word8Vector.concat [flat, Byte.stringToBytes "extra"])
           )
         end)
 
@@ -186,8 +177,7 @@ struct
     Test.describe "checksum/props"
       [Test.property "checksum-chunk-and-slice-parity" propChecksumChunkParity,
        Test.property "crc32-combine-associative" propCrc32CombineAssoc,
-       Test.property "xxhash-chunk-and-snapshot-immutability" propXxHashChunkAndSnapshot,
-       Test.property "fnv1a-and-murmur2-parity" propFnv1aAndMurmur2Parity]
+       Test.property "seeded-hash-chunk-and-snapshot-immutability" propSeededHashChunkAndSnapshot]
 end
 
 structure ChecksumPropsMain = Main (struct val name = "checksum/props" val tests = ChecksumProps.tests end)

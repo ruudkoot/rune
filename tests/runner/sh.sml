@@ -16,6 +16,7 @@ struct
     else "'" ^ String.translate (fn #"'" => "'\\''" | c => str c) w ^ "'"
 
   fun say s = (TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
+  fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
   (* an exception as a harness error's log says it: IO.Io's function, file
      and cause, an OS.SysErr's message and errno's name, and any other
      exception's message (exnMessage says only "Io" of IO.Io) *)
@@ -62,18 +63,20 @@ struct
             end
     in go ("", String.fields (fn c => c = #"/") path) end
 
-  (* merge sort of strings *)
-  fun sort (xs : string list) =
+  (* merge sort with comparator *)
+  fun sortBy (lt : 'a * 'a -> bool) (xs : 'a list) : 'a list =
     let
       fun merge ([], ys) = ys
         | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) = if y < x then y :: merge (x :: xs, ys) else x :: merge (xs, y :: ys)
+        | merge (x :: xs, y :: ys) = if lt (y, x) then y :: merge (x :: xs, ys) else x :: merge (xs, y :: ys)
       fun split (x :: y :: rest) = let val (a, b) = split rest in (x :: a, y :: b) end
         | split xs = (xs, [])
       fun go [] = []
         | go [x] = [x]
         | go xs = let val (a, b) = split xs in merge (go a, go b) end
     in go xs end
+
+  fun sort (xs : string list) = sortBy (op <) xs
 
   (* the files of a directory with a suffix, by name, with the directory *)
   fun glob (dir, suffix) =

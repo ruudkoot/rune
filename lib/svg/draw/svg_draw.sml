@@ -46,28 +46,10 @@ struct
     else if x >= 1.0 then 1.0
     else x
 
-  fun isFinitePt ({x, y} : G.point) : bool =
-    Real.isFinite x andalso Real.isFinite y
-
-  fun isFiniteSeg (s : G.segment) : bool =
-    case s of
-      G.SegLine (p0, p1) => isFinitePt p0 andalso isFinitePt p1
-    | G.SegQuad (p0, p1, p2) => isFinitePt p0 andalso isFinitePt p1 andalso isFinitePt p2
-    | G.SegCubic (p0, p1, p2, p3) =>
-        isFinitePt p0 andalso isFinitePt p1 andalso isFinitePt p2 andalso isFinitePt p3
-    | G.SegArc a =>
-        isFinitePt (#from a) andalso isFinitePt (#to a)
-        andalso Real.isFinite (#rx a) andalso Real.isFinite (#ry a)
-        andalso Real.isFinite (#xAxisRotationDeg a)
-
-  fun isFiniteMat ({a, b, c, d, e, f} : G.matrix) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.isFinite c
-    andalso Real.isFinite d andalso Real.isFinite e andalso Real.isFinite f
-
-  fun isIdentityMat ({a, b, c, d, e, f} : G.matrix) : bool =
-    Real.abs (a - 1.0) <= 1.0e~12 andalso Real.abs b <= 1.0e~12
-    andalso Real.abs c <= 1.0e~12 andalso Real.abs (d - 1.0) <= 1.0e~12
-    andalso Real.abs e <= 1.0e~12 andalso Real.abs f <= 1.0e~12
+  val isFinitePt = G.isFinitePoint
+  val isFiniteSeg = G.isFiniteSegment
+  val isFiniteMat = G.isFiniteMatrix
+  val isIdentityMat = G.isIdentityMatrix
 
   val asciiLower = Ascii.toLower
   val trimAscii = Ascii.trim
@@ -96,7 +78,7 @@ struct
 
   fun hashIdToTagInt (s : string) : int =
     let
-      val h = Fnv1a.hash32 s
+      val h = Fnv1a32.computeString s
       val v = Word32.toInt (Word32.andb (h, 0wx3FFFFFFF))
     in
       if v = 0 then 1 else v
@@ -665,19 +647,8 @@ struct
       | Svg.Path {d, ...} => SvgPath.toSubpaths (SvgPath.arcsToCubics d)
     end
 
-  fun contoursBBox (contours : G.segment list list) : G.bbox =
-    List.foldl (fn (segs, bb0) =>
-      List.foldl (fn (s, bb) =>
-        if isFiniteSeg s then G.unionBBox (bb, G.Box (G.segmentBounds s)) else bb) bb0 segs)
-      G.EmptyBox contours
-
-  fun transformContours (m : G.matrix, contours : G.segment list list) : G.segment list list =
-    List.map (fn segs =>
-      List.mapPartial (fn s =>
-        if isFiniteSeg s then
-          let val s' = G.transformSegment (m, s)
-          in if isFiniteSeg s' then SOME s' else NONE end
-        else NONE) segs) contours
+  val contoursBBox = G.contoursBounds
+  val transformContours = G.transformContours
 
   fun combineGroup (ns : Draw.node list) : Draw.node =
     let
@@ -2534,17 +2505,11 @@ struct
       fun q100 (x : real) : int = Real.round (x * 100.0)
       fun ptQ (qx : int, qy : int) : G.point =
         G.pt (Real.fromInt qx / 100.0, Real.fromInt qy / 100.0)
-      fun isFinitePt (p : G.point) = Real.isFinite (#x p) andalso Real.isFinite (#y p)
+      val isFinitePt = G.isFinitePoint
       fun isFiniteSeg (G.SegLine (a, b)) = isFinitePt a andalso isFinitePt b
         | isFiniteSeg _ = false
-      fun segStart (G.SegLine (p, _)) = p
-        | segStart (G.SegQuad (p, _, _)) = p
-        | segStart (G.SegCubic (p, _, _, _)) = p
-        | segStart (G.SegArc a) = #from a
-      fun segEnd (G.SegLine (_, p)) = p
-        | segEnd (G.SegQuad (_, _, p)) = p
-        | segEnd (G.SegCubic (_, _, _, p)) = p
-        | segEnd (G.SegArc a) = #to a
+      val segStart = G.segmentStart
+      val segEnd = G.segmentEnd
       fun cmpPt ((x1 : int, y1 : int), (x2 : int, y2 : int)) =
         if x1 < x2 then LESS
         else if x1 > x2 then GREATER
@@ -3066,17 +3031,7 @@ struct
         end
     end
 
-  fun sortGradientStops (stops : Draw.gradient_stop list) : (real * Color.t) list =
-    let
-      val pairs =
-        List.mapPartial (fn {offset, color} =>
-          if Real.isFinite offset then SOME (clamp01 offset, color) else NONE) stops
-      fun insert (x as (ox, _), []) = [x]
-        | insert (x as (ox, _), (y as (oy, _)) :: ys) =
-            if ox <= oy then x :: y :: ys else y :: insert (x, ys)
-    in
-      List.foldl insert [] pairs
-    end
+  val sortGradientStops = Draw.sortGradientStops
 
   fun makeSvgStops (space : ColorPalette.interp_space, stops : Draw.gradient_stop list)
       : Svg.gradient_stop list * SvgStyle.color_interp option =
@@ -3160,16 +3115,16 @@ struct
 
   fun hashBoundedTable (h0 : Word64.word, tag : string, b : Word8Vector.vector) : Word64.word =
     let
-      val h1 = Fnv1a.updateSlice64 (h0, Word8VectorSlice.full (Byte.stringToBytes tag))
+      val h1 = Fnv1a64.updateSlice (h0, Word8VectorSlice.full (Byte.stringToBytes tag))
       val n = Word8Vector.length b
     in
-      if n <= 16384 then Fnv1a.updateSlice64 (h1, Word8VectorSlice.full b)
+      if n <= 16384 then Fnv1a64.updateSlice (h1, Word8VectorSlice.full b)
       else
         let
-          val h2 = Fnv1a.updateSlice64 (h1, Word8VectorSlice.full (Byte.stringToBytes (Int.toString n)))
-          val h3 = Fnv1a.updateSlice64 (h2, Word8VectorSlice.slice (b, 0, SOME 2048))
+          val h2 = Fnv1a64.updateSlice (h1, Word8VectorSlice.full (Byte.stringToBytes (Int.toString n)))
+          val h3 = Fnv1a64.updateSlice (h2, Word8VectorSlice.slice (b, 0, SOME 2048))
         in
-          Fnv1a.updateSlice64 (h3, Word8VectorSlice.slice (b, n - 2048, SOME 2048))
+          Fnv1a64.updateSlice (h3, Word8VectorSlice.slice (b, n - 2048, SOME 2048))
         end
     end
 
@@ -3179,7 +3134,7 @@ struct
         let
           val hHead =
             case OpenType.rawTable (font, "head") of
-              SOME b => Word64.toString (Fnv1a.hashBytes64 b)
+              SOME b => Word64.toString (Fnv1a64.compute b)
             | NONE => ""
         in
           "ps:" ^ ps ^ ":" ^ hHead
@@ -3195,7 +3150,7 @@ struct
               NONE => h
             | SOME b => hashBoundedTable (h, tag, b)
           val h1 =
-            List.foldl addTag Fnv1a.init64
+            List.foldl addTag Fnv1a64.init
               ["head", "OS/2", "hhea", "maxp", "post", "glyf", "CFF ", "CFF2"]
         in
           "anon:" ^ fam ^ ":" ^ sty ^ ":" ^ Int.toString (#unitsPerEm m)

@@ -15,65 +15,23 @@
      --list               List available check groups *)
 structure SevenZipConf : sig val run : string list -> unit end =
 struct
-  val tmpSeq = ref 0
-
-  fun trim s =
-    let
-      val n = String.size s
-      fun isSp c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
-      fun lo i = if i < n andalso isSp (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isSp (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s =
-    "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-
-  fun exists p = OS.FileSys.access (p, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  fun pyQuote (s : string) : string =
+    "\"" ^ String.translate (fn #"\\" => "\\\\" | #"\"" => "\\\"" | #"\n" => "\\n" | #"\r" => "\\r" | #"\t" => "\\t" | c => String.str c) s ^ "\""
+  val exists = Sh.exists
   fun isExec p = OS.FileSys.access (p, [OS.FileSys.A_EXEC]) handle OS.SysErr _ => false
-  fun isDir p = OS.FileSys.isDir p handle OS.SysErr _ => false
-
-  fun readBytes p =
-    let val ins = BinIO.openIn p
-        val v = BinIO.inputAll ins handle e => (BinIO.closeIn ins; raise e)
-        val () = BinIO.closeIn ins
-    in v end
-
-  fun writeBytes (p, v) =
-    let val outs = BinIO.openOut p
-        val () = (BinIO.output (outs, v); BinIO.closeOut outs) handle e => (BinIO.closeOut outs; raise e)
-    in () end
-
-  fun mkTmp suffix =
-    let
-      val id = !tmpSeq
-      val () = tmpSeq := id + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-    in "/tmp/opencode/7zconf_" ^ Int.toString pid ^ "_" ^ Int.toString id ^ suffix end
-
-  fun rmFile p = (OS.FileSys.remove p) handle OS.SysErr _ => ()
-
-  fun rmTree path =
-    if not (ArchiveFs.pathExists path) then ()
-    else if OS.FileSys.isLink path then OS.FileSys.remove path
-    else if OS.FileSys.isDir path then
-      let
-        val ds = OS.FileSys.openDir path
-        fun lp () =
-          case OS.FileSys.readDir ds of
-            NONE => OS.FileSys.closeDir ds
-          | SOME n => (if n <> "." andalso n <> ".." then rmTree (OS.Path.concat (path, n)) else (); lp ())
-      in lp (); OS.FileSys.rmDir path end
-    else OS.FileSys.remove path
+  val isDir = Sh.isDir
+  val readBytes = FileIo.readBytes
+  val writeBytes = FileIo.writeBytes
 
   fun runShell cmd =
-    let
-      val outFile = mkTmp ".out"
-      val status = OS.Process.system ("{ " ^ cmd ^ " ; } > " ^ shQuote outFile ^ " 2>&1")
-      val output = if exists outFile then Byte.bytesToString (readBytes outFile) else ""
-      val () = rmFile outFile
-    in (OS.Process.isSuccess status, output) end
+    ConfHarness.withTempDir "7zconf_sh" (fn dir =>
+      let
+        val outFile = dir ^ "/out.txt"
+        val status = OS.Process.system ("{ " ^ cmd ^ " ; } > " ^ shQuote outFile ^ " 2>&1")
+        val output = if exists outFile then Byte.bytesToString (readBytes outFile) else ""
+      in (OS.Process.isSuccess status, output) end)
 
   fun whichCmd name =
     let val (ok, out) = runShell ("command -v " ^ shQuote name)
@@ -533,36 +491,38 @@ struct
              ("7zAES-Header", SevenZip.WriteLzma2 ({lc = 3, lp = 0, pb = 2, dictSize = 65536}, Deflate.Fast), SevenZip.NoFilter, SevenZip.Solid, SOME "rune7z!", true)
            ]
            fun testRuneTo7z (lbl, m, f, sol, pwdOpt, encH) =
-             let
-               val p = mkTmp ".7z"
-               val () = writeBytes (p, mkRichArchive (m, f, sol, pwdOpt, encH, 12))
-               val pwArg = case pwdOpt of SOME pw => " -p" ^ shQuote pw | NONE => ""
-               val (ok, out) = runShell (shQuote z7 ^ " t" ^ pwArg ^ " " ^ shQuote p)
-               val () = rmFile p
-             in checkCond (ok andalso String.isSubstring "Everything is Ok" out, "7z t failed for " ^ lbl ^ ": " ^ out) end
+             ConfHarness.withTempDir "7zconf_7z" (fn dir =>
+               let
+                 val p = dir ^ "/test.7z"
+                 val () = writeBytes (p, mkRichArchive (m, f, sol, pwdOpt, encH, 12))
+                 val pwArg = case pwdOpt of SOME pw => " -p" ^ shQuote pw | NONE => ""
+                 val (ok, out) = runShell (shQuote z7 ^ " t" ^ pwArg ^ " " ^ shQuote p)
+               in checkCond (ok andalso String.isSubstring "Everything is Ok" out, "7z t failed for " ^ lbl ^ ": " ^ out) end)
            val () = List.app testRuneTo7z combos
 
-           val work = mkTmp "_7zbidir"
-           val () = OS.FileSys.mkDir work
-           val sampleP = work ^ "/data.txt"
-           val sampleB = mkRepeat ("Bidirectional 7-Zip <-> Rune verification line!\n", 80)
-           val () = writeBytes (sampleP, sampleB)
-           fun checkFrom7z (lbl, flags, pwdOpt, archivePath) =
-             let
-               val (ok, out) = runShell ("cd " ^ shQuote work ^ " && " ^ shQuote z7 ^ " a " ^ flags ^ " " ^ shQuote archivePath ^ " data.txt")
-               val () = checkCond (ok, "7z a failed (" ^ lbl ^ "): " ^ out)
-               val openPath = if exists (archivePath ^ ".001") then archivePath ^ ".001" else archivePath
-               val a = SevenZip.openFileWith {limits = SevenZip.defaultLimits, password = pwdOpt} openPath
-               val got = SevenZip.readEntry (a, Option.valOf (SevenZip.find (a, "data.txt")))
-               val errs = SevenZip.verifyAll a
-               val () = SevenZip.close a
-             in checkCond (got = sampleB andalso null errs, "Rune failed reading 7z archive (" ^ lbl ^ ")") end
-           val () = checkFrom7z ("7z-LZMA2", "-m0=LZMA2", NONE, work ^ "/r_lz2.7z")
-           val () = checkFrom7z ("7z-PPMd", "-m0=PPMd", NONE, work ^ "/r_ppmd.7z")
-           val () = checkFrom7z ("7z-BZip2", "-m0=BZip2", NONE, work ^ "/r_bz2.7z")
-           val () = checkFrom7z ("7z-EncHdr", "-m0=LZMA2 -mhe=on -psecret99", SOME "secret99", work ^ "/r_enc.7z")
-           val () = checkFrom7z ("7z-MultiVol", "-m0=Copy -v500b", NONE, work ^ "/r_mv.7z")
-           val () = rmTree work
+           val () =
+             ConfHarness.withTempDir "7zconf_7zbidir" (fn work =>
+               let
+                 val sampleP = work ^ "/data.txt"
+                 val sampleB = mkRepeat ("Bidirectional 7-Zip <-> Rune verification line!\n", 80)
+                 val () = writeBytes (sampleP, sampleB)
+                 fun checkFrom7z (lbl, flags, pwdOpt, archivePath) =
+                   let
+                     val (ok, out) = runShell ("cd " ^ shQuote work ^ " && " ^ shQuote z7 ^ " a " ^ flags ^ " " ^ shQuote archivePath ^ " data.txt")
+                     val () = checkCond (ok, "7z a failed (" ^ lbl ^ "): " ^ out)
+                     val openPath = if exists (archivePath ^ ".001") then archivePath ^ ".001" else archivePath
+                     val a = SevenZip.openFileWith {limits = SevenZip.defaultLimits, password = pwdOpt} openPath
+                     val got = SevenZip.readEntry (a, Option.valOf (SevenZip.find (a, "data.txt")))
+                     val errs = SevenZip.verifyAll a
+                     val () = SevenZip.close a
+                   in checkCond (got = sampleB andalso null errs, "Rune failed reading 7z archive (" ^ lbl ^ ")") end
+                 val () = checkFrom7z ("7z-LZMA2", "-m0=LZMA2", NONE, work ^ "/r_lz2.7z")
+                 val () = checkFrom7z ("7z-PPMd", "-m0=PPMd", NONE, work ^ "/r_ppmd.7z")
+                 val () = checkFrom7z ("7z-BZip2", "-m0=BZip2", NONE, work ^ "/r_bz2.7z")
+                 val () = checkFrom7z ("7z-EncHdr", "-m0=LZMA2 -mhe=on -psecret99", SOME "secret99", work ^ "/r_enc.7z")
+               in
+                 checkFrom7z ("7z-MultiVol", "-m0=Copy -v500b", NONE, work ^ "/r_mv.7z")
+               end)
          in StPass "17 bidirectional 7-Zip 23.01 <-> Rune checks (12 Rune->7z incl. BCJ2/PPMd/7zAES-Header + 5 7z->Rune incl. MultiVol)" end)
         handle Fail m => StFail m
              | ex => StFail (exnMessage ex)
@@ -583,31 +543,31 @@ struct
              ("Delta4+LZMA2", SevenZip.WriteLzma2 ({lc = 3, lp = 0, pb = 2, dictSize = 65536}, Deflate.Fast), SevenZip.FilterSingle (Bcj.Delta 4))
            ]
            fun checkOne (lbl, m, f) =
-             let
-               val work = mkTmp "_bsdtar"
-               val () = OS.FileSys.mkDir work
-               val p = work ^ "/a.7z"
-               val outD = work ^ "/out"
-               val () = OS.FileSys.mkDir outD
-               val () = writeBytes (p, mkRichArchive (m, f, SevenZip.Solid, NONE, false, 12))
-               val (ok, out) = runShell (shQuote bsdtar ^ " -xf " ^ shQuote p ^ " -C " ^ shQuote outD)
-               val okF = ok andalso exists (outD ^ "/big.txt") andalso exists (outD ^ "/sub/code.bin")
-               val () = rmTree work
-             in checkCond (okF, "bsdtar -xf failed for " ^ lbl ^ ": " ^ out) end
+             ConfHarness.withTempDir "7zconf_bsdtar" (fn work =>
+               let
+                 val p = work ^ "/a.7z"
+                 val outD = work ^ "/out"
+                 val () = FileIo.mkdirs outD
+                 val () = writeBytes (p, mkRichArchive (m, f, SevenZip.Solid, NONE, false, 12))
+                 val (ok, out) = runShell (shQuote bsdtar ^ " -xf " ^ shQuote p ^ " -C " ^ shQuote outD)
+                 val okF = ok andalso exists (outD ^ "/big.txt") andalso exists (outD ^ "/sub/code.bin")
+               in checkCond (okF, "bsdtar -xf failed for " ^ lbl ^ ": " ^ out) end)
            val () = List.app checkOne combos
-           val work2 = mkTmp "_bsdtar_c"
-           val () = OS.FileSys.mkDir work2
-           val sP = work2 ^ "/in.txt"
-           val sB = Byte.stringToBytes "Created by libarchive bsdtar --format 7zip!\n"
-           val () = writeBytes (sP, sB)
-           val ref7z = work2 ^ "/ref.7z"
-           val (okC, outC) = runShell ("cd " ^ shQuote work2 ^ " && " ^ shQuote bsdtar ^ " --format 7zip -cf " ^ shQuote ref7z ^ " in.txt")
-           val () = checkCond (okC, "bsdtar -cf failed: " ^ outC)
-           val a = SevenZip.openFile ref7z
-           val got = SevenZip.readEntry (a, Option.valOf (SevenZip.find (a, "in.txt")))
-           val () = SevenZip.close a
-           val () = rmTree work2
-           val () = checkCond (got = sB, "Rune mismatch on bsdtar-created 7z")
+           val () =
+             ConfHarness.withTempDir "7zconf_bsdtar_c" (fn work2 =>
+               let
+                 val sP = work2 ^ "/in.txt"
+                 val sB = Byte.stringToBytes "Created by libarchive bsdtar --format 7zip!\n"
+                 val () = writeBytes (sP, sB)
+                 val ref7z = work2 ^ "/ref.7z"
+                 val (okC, outC) = runShell ("cd " ^ shQuote work2 ^ " && " ^ shQuote bsdtar ^ " --format 7zip -cf " ^ shQuote ref7z ^ " in.txt")
+                 val () = checkCond (okC, "bsdtar -cf failed: " ^ outC)
+                 val a = SevenZip.openFile ref7z
+                 val got = SevenZip.readEntry (a, Option.valOf (SevenZip.find (a, "in.txt")))
+                 val () = SevenZip.close a
+               in
+                 checkCond (got = sB, "Rune mismatch on bsdtar-created 7z")
+               end)
          in StPass "9 bidirectional bsdtar/libarchive <-> Rune checks (8 Rune->bsdtar incl. BCJ2/PPMd + bsdtar->Rune)" end)
         handle Fail m => StFail m
              | ex => StFail (exnMessage ex)
@@ -626,16 +586,14 @@ struct
              ("7zAES", SevenZip.WriteLzma2 ({lc = 3, lp = 0, pb = 2, dictSize = 65536}, Deflate.Fast), SevenZip.NoFilter, SOME "unarpass")
            ]
            fun checkOne (lbl, m, f, pwdOpt) =
-             let
-               val work = mkTmp "_unar"
-               val () = OS.FileSys.mkDir work
-               val p = work ^ "/a.7z"
-               val outD = work ^ "/out"
-               val () = writeBytes (p, mkRichArchive (m, f, SevenZip.Solid, pwdOpt, Option.isSome pwdOpt, 12))
-               val pwArg = case pwdOpt of SOME pw => " -p " ^ shQuote pw | NONE => ""
-               val (ok, out) = runShell (ldPref ^ shQuote unar ^ " -q" ^ pwArg ^ " -o " ^ shQuote outD ^ " " ^ shQuote p)
-               val () = rmTree work
-             in checkCond (ok, "unar failed for " ^ lbl ^ ": " ^ out) end
+             ConfHarness.withTempDir "7zconf_unar" (fn work =>
+               let
+                 val p = work ^ "/a.7z"
+                 val outD = work ^ "/out"
+                 val () = writeBytes (p, mkRichArchive (m, f, SevenZip.Solid, pwdOpt, Option.isSome pwdOpt, 12))
+                 val pwArg = case pwdOpt of SOME pw => " -p " ^ shQuote pw | NONE => ""
+                 val (ok, out) = runShell (ldPref ^ shQuote unar ^ " -q" ^ pwArg ^ " -o " ^ shQuote outD ^ " " ^ shQuote p)
+               in checkCond (ok, "unar failed for " ^ lbl ^ ": " ^ out) end)
            val () = List.app checkOne combos
          in StPass "5 Rune -> unar checks (LZMA2, PPMd7, BZip2, BCJ+LZMA2, 7zAES encrypted headers)" end)
         handle Fail m => StFail m
@@ -650,33 +608,31 @@ struct
         in
           if not hasMod then StSkip "python3 lacks py7zr module (install: sudo apt-get install python3-py7zr)"
           else
-            (let
-               val work = mkTmp "_py7zr"
-               val () = OS.FileSys.mkDir work
-               val rune7z = work ^ "/from_rune.7z"
-               val () = writeBytes (rune7z, mkRichArchive (
-                 SevenZip.WriteLzma2 ({lc = 3, lp = 0, pb = 2, dictSize = 65536}, Deflate.Fast),
-                 SevenZip.NoFilter, SevenZip.Solid, SOME "pypass", true, 12))
-               val py7z = work ^ "/from_py7zr.7z"
-               val script =
-                 "import py7zr, os\n" ^
-                 "with py7zr.SevenZipFile(" ^ shQuote rune7z ^ ", mode='r', password='pypass') as z:\n" ^
-                 "  d = z.readall()\n" ^
-                 "  assert 'big.txt' in d\n" ^
-                 "p = os.path.join(" ^ shQuote work ^ ", 'py.txt')\n" ^
-                 "open(p, 'wb').write(b'Hello from py7zr!\\n' * 20)\n" ^
-                 "with py7zr.SevenZipFile(" ^ shQuote py7z ^ ", mode='w', password='pypass2') as z:\n" ^
-                 "  z.write(p, 'py.txt')\n"
-               val pyScript = work ^ "/check.py"
-               val () = writeBytes (pyScript, Byte.stringToBytes script)
-               val (ok, out) = runShell (shQuote py ^ " " ^ shQuote pyScript)
-               val () = checkCond (ok, "py7zr failed: " ^ out)
-               val a = SevenZip.openFileWith {limits = SevenZip.defaultLimits, password = SOME "pypass2"} py7z
-               val got = SevenZip.readEntry (a, Option.valOf (SevenZip.find (a, "py.txt")))
-               val () = SevenZip.close a
-               val () = rmTree work
-               val () = checkCond (got = mkRepeat ("Hello from py7zr!\n", 20), "Rune mismatch on py7zr encrypted archive")
-             in StPass "bidirectional py7zr <-> Rune verified (encrypted headers + LZMA2)" end)
+            ConfHarness.withTempDir "7zconf_py7zr" (fn work =>
+              let
+                val rune7z = work ^ "/from_rune.7z"
+                val () = writeBytes (rune7z, mkRichArchive (
+                  SevenZip.WriteLzma2 ({lc = 3, lp = 0, pb = 2, dictSize = 65536}, Deflate.Fast),
+                  SevenZip.NoFilter, SevenZip.Solid, SOME "pypass", true, 12))
+                val py7z = work ^ "/from_py7zr.7z"
+                val script =
+                  "import py7zr, os\n" ^
+                  "with py7zr.SevenZipFile(" ^ pyQuote rune7z ^ ", mode='r', password='pypass') as z:\n" ^
+                  "  d = z.readall()\n" ^
+                  "  assert 'big.txt' in d\n" ^
+                  "p = os.path.join(" ^ pyQuote work ^ ", 'py.txt')\n" ^
+                  "open(p, 'wb').write(b'Hello from py7zr!\\n' * 20)\n" ^
+                  "with py7zr.SevenZipFile(" ^ pyQuote py7z ^ ", mode='w', password='pypass2') as z:\n" ^
+                  "  z.write(p, 'py.txt')\n"
+                val pyScript = work ^ "/check.py"
+                val () = writeBytes (pyScript, Byte.stringToBytes script)
+                val (ok, out) = runShell (shQuote py ^ " " ^ shQuote pyScript)
+                val () = checkCond (ok, "py7zr failed: " ^ out)
+                val a = SevenZip.openFileWith {limits = SevenZip.defaultLimits, password = SOME "pypass2"} py7z
+                val got = SevenZip.readEntry (a, Option.valOf (SevenZip.find (a, "py.txt")))
+                val () = SevenZip.close a
+                val () = checkCond (got = mkRepeat ("Hello from py7zr!\n", 20), "Rune mismatch on py7zr encrypted archive")
+              in StPass "bidirectional py7zr <-> Rune verified (encrypted headers + LZMA2)" end)
             handle Fail m => StFail m
                  | ex => StFail (exnMessage ex)
         end
@@ -692,6 +648,7 @@ struct
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val noOracle = ref false
       val requireOracles = ref false
       val z7Bin = ref (NONE : string option)
@@ -701,12 +658,10 @@ struct
       val pyBin = ref (NONE : string option)
       val corpusDirs = ref ([] : string list)
       val onlyGroup = ref (NONE : string option)
-      val listOnly = ref false
 
       fun parse [] = ()
         | parse ("--no-oracle" :: r) = (noOracle := true; parse r)
         | parse ("--require-oracles" :: r) = (requireOracles := true; parse r)
-        | parse ("--list" :: r) = (listOnly := true; parse r)
         | parse ("--7z-bin" :: p :: r) = (z7Bin := SOME p; parse r)
         | parse ("--bsdtar-bin" :: p :: r) = (bsdtarBin := SOME p; parse r)
         | parse ("--unar-bin" :: p :: r) = (unarBin := SOME p; parse r)
@@ -717,9 +672,9 @@ struct
         | parse ("--corpus-dir" :: d :: r) = (corpusDirs := d :: !corpusDirs; parse r)
         | parse ("--only" :: g :: r) = (onlyGroup := SOME g; parse r)
         | parse (u :: _) = raise Fail ("unknown sevenzipconf option: " ^ u)
-      val () = parse args
+      val () = parse (#rest opts)
     in
-      if !listOnly then List.app (fn g => print (g ^ "\n")) allGroupNames
+      if #listOnly opts then List.app (fn g => print (g ^ "\n")) allGroupNames
       else
         let
           fun resolve (explicit, cmds) =
@@ -742,10 +697,11 @@ struct
             ("oracle-unar", fn () => groupOracleUnar (rUnar, !unarLd)),
             ("oracle-py7zr", fn () => groupOraclePy7zr rPy)
           ]
-          val selected = case !onlyGroup of NONE => groups | SOME w => List.filter (fn (nm, _) => nm = w) groups
-          val passed = ref 0
-          val failed = ref 0
-          val skipped = ref 0
+          val selected =
+            List.filter (fn (nm, _) =>
+              (case !onlyGroup of NONE => true | SOME w => nm = w)
+              andalso ConfHarness.matchesFilter (opts, nm)) groups
+          val tally = ConfHarness.newTally {suite = "sevenzipconf", maxPrint = #maxPrint opts}
           fun runOne (nm, f) =
             let
               val st = f ()
@@ -759,15 +715,14 @@ struct
                 | other => other
             in
               case st' of
-                StPass m => (passed := !passed + 1; print ("PASS " ^ nm ^ ": " ^ m ^ "\n"))
-              | StSkip m => (skipped := !skipped + 1; print ("SKIP " ^ nm ^ ": " ^ m ^ "\n"))
-              | StFail m => (failed := !failed + 1; print ("FAIL " ^ nm ^ ": " ^ m ^ "\n"))
+                StPass m => (ConfHarness.recordPass (tally, nm); print ("PASS " ^ nm ^ ": " ^ m ^ "\n"))
+              | StSkip m => (ConfHarness.recordSkip (tally, nm, m); print ("SKIP " ^ nm ^ ": " ^ m ^ "\n"))
+              | StFail m => (ConfHarness.recordFail (tally, nm, m); print ("FAIL " ^ nm ^ ": " ^ m ^ "\n"))
             end
           val () = List.app runOne selected
-          val () = print ("SUMMARY sevenzipconf: " ^ Int.toString (!passed) ^ " pass, " ^
-                          Int.toString (!failed) ^ " fail, " ^ Int.toString (!skipped) ^ " skip\n")
+          val st = ConfHarness.finish tally
         in
-          if !failed > 0 then OS.Process.exit OS.Process.failure else ()
+          if OS.Process.isSuccess st then () else OS.Process.exit OS.Process.failure
         end
     end
 end

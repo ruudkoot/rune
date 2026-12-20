@@ -40,7 +40,7 @@
    quotation mark, `;` or a backquote, is written between backquotes, with
    `\\` and a backslashed backquote inside.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CORE_TEXT =
 sig
   (* A fault in the text: the line it is on, and what is wrong. *)

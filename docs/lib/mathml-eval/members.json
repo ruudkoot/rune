@@ -1,0 +1,69 @@
+{
+ "signatures": {
+  "MATHML_EVAL": {
+   "doc": "Symbolic and certified multi-domain Content MathML evaluator bridging\n`lib/rational` (`Rational`), `lib/math` (`Complex`), `lib/realinf`\n(`RealBall` arbitrary-precision ball arithmetic), and boolean logic, plus\nsymbolic differentiation and algebraic simplification.\n\n**See also** `MATHML_CONTENT`, `MATHML_TYPES`, `RATIONAL`, `REAL_BALL`\n\n",
+   "page": "sig/MATHML_EVAL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "value",
+     "spec": "datatype value =\n    VBool of bool\n  | VInt of IntInf.int\n  | VRat of Rational.t\n  | VReal of real\n  | VComplex of Complex.t\n  | VBall of RealBall.t\n  | VVector of value list\n  | VMatrix of value list list\n  | VSet of value list",
+     "doc": "Evaluation result spanning exact integers/rationals, IEEE reals/complex, certified `RealBall`, vectors, matrices, sets, and booleans.\n\n",
+     "page": "sig/MATHML_EVAL.md#type-value"
+    },
+    {
+     "kind": "type",
+     "name": "eval_config",
+     "spec": "type eval_config = {\n  env : (string * value) list,\n  precisionBits : int,\n  limits : MathmlLimits.limits\n}",
+     "doc": "Evaluation configuration: variable environment, ball precision in bits (`0` \\= exact/IEEE mode, `> 0` \\= certified `RealBall` mode), and step cap.\n\n",
+     "page": "sig/MATHML_EVAL.md#type-eval_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : eval_config",
+     "doc": "Default evaluation configuration (empty environment, exact/IEEE mode, `MathmlLimits.defaults`).\n\n",
+     "page": "sig/MATHML_EVAL.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : eval_config -> MathmlTypes.node -> value",
+     "doc": "`eval cfg node` evaluates a Strict or Pragmatic Content MathML expression under `cfg`.\n\n**Raises** `MathmlError.Error` (`EvalError` or `LimitExceeded`) on unbound variables, domain errors, or step-budget breach.\n\n",
+     "page": "sig/MATHML_EVAL.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "evalBall",
+     "spec": "val evalBall : {env : (string * RealBall.t) list, precisionBits : int, limits : MathmlLimits.limits} -> MathmlTypes.node -> RealBall.t",
+     "doc": "`evalBall {env, precisionBits, limits} node` evaluates `node` directly into a certified `RealBall.t` enclosure at `precisionBits` bits of precision.\n\n",
+     "page": "sig/MATHML_EVAL.md#val-evalball"
+    },
+    {
+     "kind": "val",
+     "name": "toReal",
+     "spec": "val toReal : value -> real option",
+     "doc": "`toReal v` projects numeric `v` (`VInt`, `VRat`, `VReal`, `VBall`) to an IEEE `real` approximation.\n\n",
+     "page": "sig/MATHML_EVAL.md#val-toreal"
+    },
+    {
+     "kind": "val",
+     "name": "diff",
+     "spec": "val diff : {var : string} -> MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`diff {var} node` computes the symbolic derivative `d/d(var)` of Content MathML expression `node`.\n\n",
+     "page": "sig/MATHML_EVAL.md#val-diff"
+    },
+    {
+     "kind": "val",
+     "name": "simplify",
+     "spec": "val simplify : MathmlTypes.node -> MathmlTypes.node",
+     "doc": "`simplify node` applies algebraic identities and constant folding to Content MathML expression `node`.\n\n",
+     "page": "sig/MATHML_EVAL.md#val-simplify"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MathmlEval": "MATHML_EVAL"
+ }
+}

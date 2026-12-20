@@ -36,29 +36,14 @@ struct
   fun z (n : int) : IntInf.int = IntInf.fromInt n
   fun q (p : int, d : int) : R.t = R.make (z p, z d)
 
-  fun containsSubstr (needle : string, hay : string) : bool =
-    let
-      val nLen = String.size needle
-      val hLen = String.size hay
-      fun loop i =
-        if i + nLen > hLen then false
-        else if String.substring (hay, i, nLen) = needle then true
-        else loop (i + 1)
-    in
-      if nLen = 0 then true else loop 0
-    end
-
   fun raisesBudgetError (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle BF.BudgetError _ => true
+    BombHarness.expectReject {name = "budget-error", run = f, isExpected = fn BF.BudgetError _ => true | _ => false}
 
   fun raisesPrecisionLimit (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle RI.PrecisionLimit _ => true
+    BombHarness.expectReject {name = "precision-limit", run = f, isExpected = fn RI.PrecisionLimit _ => true | _ => false}
 
   fun raisesLinAlgError (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle BL.LinAlgError _ => true
+    BombHarness.expectReject {name = "linalg-error", run = f, isExpected = fn BL.LinAlgError _ => true | _ => false}
 
   (* ---- Bomb 1: Huge-Exponent Parse & Scale Bombs ---- *)
 
@@ -151,7 +136,7 @@ struct
       andalso not (Option.isSome (RI.decideSign {maxBits = 256} zSqrt2))
       andalso not (Option.isSome (CI.decideZero {maxBits = 256} zEuler))
       andalso RB.containsZero zZetaNeg2
-      andalso (containsSubstr ("+/-", sTie) orelse containsSubstr ("\194\177", sTie))
+      andalso (String.isSubstring "+/-" sTie orelse String.isSubstring "\194\177" sTie)
       andalso String.size sSinPi > 0
       andalso String.size sEuler > 0
     end
@@ -229,34 +214,17 @@ struct
     end
 
   fun main () : unit =
-    let
-      val b1 = testBomb1HugeExponents ()
-      val b2 = testBomb2PrecisionAndMisaligned ()
-      val b3 = testBomb3SharedDagAndDepth ()
-      val b4 = testBomb4UnseparatedAndHalfUlp ()
-      val b5 = testBomb5SpecialBombs ()
-      val b6 = testBomb6NumericalBombs ()
-      val passed =
-        (if b1 then 1 else 0)
-        + (if b2 then 1 else 0)
-        + (if b3 then 1 else 0)
-        + (if b4 then 1 else 0)
-        + (if b5 then 1 else 0)
-        + (if b6 then 1 else 0)
-    in
-      if passed = 6 then
-        print "PASS realinf-bomb-bound: 6/6 bombs rejected cleanly under 16 MiB heap limit\n"
-      else (
-        print ("FAIL realinf-bomb-bound: " ^ Int.toString passed ^ "/6 bombs rejected"
-               ^ " (huge-exp=" ^ Bool.toString b1
-               ^ " prec-misaligned=" ^ Bool.toString b2
-               ^ " dag-depth=" ^ Bool.toString b3
-               ^ " unseparated-tie=" ^ Bool.toString b4
-               ^ " special-bombs=" ^ Bool.toString b5
-               ^ " num-bombs=" ^ Bool.toString b6 ^ ")\n");
-        OS.Process.exit OS.Process.failure
-      )
-    end
+    BombHarness.runSuite {
+      suite = "realinf-bomb-bound",
+      checks = [
+        ("huge-exp", testBomb1HugeExponents),
+        ("prec-misaligned", testBomb2PrecisionAndMisaligned),
+        ("dag-depth", testBomb3SharedDagAndDepth),
+        ("unseparated-tie", testBomb4UnseparatedAndHalfUlp),
+        ("special-bombs", testBomb5SpecialBombs),
+        ("num-bombs", testBomb6NumericalBombs)
+      ]
+    }
 end
 
 val () = RealInfBombBound.main ()

@@ -18,7 +18,7 @@ struct
   val maxDenseCells : int = 2000000
   val maxLatticeExact : int = 512
 
-  fun lowerAscii (s : string) : string = String.map Char.toLower s
+  val lowerAscii = CubeUtil.lowerAscii
 
   fun compareIdPair ((d1 : string, l1 : int), (d2 : string, l2 : int)) : order =
     case String.compare (d1, d2) of
@@ -303,11 +303,11 @@ struct
   fun fnvUpdateInt32 (h : Word32.word, x : int) : Word32.word =
     let
       val w = Word32.fromInt x
-      val h1 = Fnv1a.updateByte32 (h, Word8.fromLargeWord (Word32.toLargeWord w))
-      val h2 = Fnv1a.updateByte32 (h1, Word8.fromLargeWord (Word32.toLargeWord (Word32.>> (w, 0w8))))
-      val h3 = Fnv1a.updateByte32 (h2, Word8.fromLargeWord (Word32.toLargeWord (Word32.>> (w, 0w16))))
+      val h1 = Fnv1a32.updateByte (h, Word8.fromLargeWord (Word32.toLargeWord w))
+      val h2 = Fnv1a32.updateByte (h1, Word8.fromLargeWord (Word32.toLargeWord (Word32.>> (w, 0w8))))
+      val h3 = Fnv1a32.updateByte (h2, Word8.fromLargeWord (Word32.toLargeWord (Word32.>> (w, 0w16))))
     in
-      Fnv1a.updateByte32 (h3, Word8.fromLargeWord (Word32.toLargeWord (Word32.>> (w, 0w24))))
+      Fnv1a32.updateByte (h3, Word8.fromLargeWord (Word32.toLargeWord (Word32.>> (w, 0w24))))
     end
 
   fun hashIntVec (v : int vector) : Word32.word =
@@ -317,7 +317,7 @@ struct
         if i >= k then h
         else loop (i + 1, fnvUpdateInt32 (h, Vector.sub (v, i)))
     in
-      loop (0, Fnv1a.init32)
+      loop (0, Fnv1a32.init)
     end
 
   fun hashIntList (xs : int list) : Word32.word =
@@ -325,7 +325,7 @@ struct
       fun loop ([], h) = h
         | loop (x :: rest, h) = loop (rest, fnvUpdateInt32 (h, x))
     in
-      loop (xs, Fnv1a.init32)
+      loop (xs, Fnv1a32.init)
     end
 
   fun hashDimColsRow (dimCols : int vector vector, r : int) : Word32.word =
@@ -335,7 +335,7 @@ struct
         if i >= k then h
         else loop (i + 1, fnvUpdateInt32 (h, Vector.sub (Vector.sub (dimCols, i), r)))
     in
-      loop (0, Fnv1a.init32)
+      loop (0, Fnv1a32.init)
     end
 
   fun nextPow2 (n : int) : int =

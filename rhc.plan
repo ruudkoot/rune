@@ -1,73 +1,5 @@
 rune-plan 1
 basis demand
-library unicode lib/unicode
-  form header
-  export signature ASCII
-  export signature BCP47
-  export signature BIDI
-  export signature CODE_POINT
-  export signature DISPLAY_WIDTH
-  export signature GRAPHEME
-  export signature IDENTIFIER
-  export signature LINE_BREAK
-  export signature NORMALIZE
-  export signature SCRIPT
-  export signature UNICODE_CASE_FOLD
-  export signature UNICODE_CODE_POINT_DATA
-  export signature UNICODE_SECURITY
-  export signature UTF8
-  export structure Ascii
-  export structure Bcp47
-  export structure Bidi
-  export structure CaseFold
-  export structure CodePoint
-  export structure DisplayWidth
-  export structure Grapheme
-  export structure Identifier
-  export structure LineBreak
-  export structure Normalize
-  export structure Script
-  export structure UnicodeCodePointData
-  export structure UnicodeSecurity
-  export structure Utf8
-  unit unicode:utf8_sig.sml lib/unicode/utf8_sig.sml ascii demand
-  unit unicode:utf8.sml lib/unicode/utf8.sml ascii demand
-  unit unicode:width_data.sml lib/unicode/width_data.sml ascii demand
-  unit unicode:display_width_sig.sml lib/unicode/display_width_sig.sml ascii demand
-  unit unicode:display_width.sml lib/unicode/display_width.sml ascii demand
-  unit unicode:grapheme_data.sml lib/unicode/grapheme_data.sml ascii demand
-  unit unicode:grapheme_sig.sml lib/unicode/grapheme_sig.sml ascii demand
-  unit unicode:grapheme.sml lib/unicode/grapheme.sml ascii demand
-  unit unicode:normalize_data.sml lib/unicode/normalize_data.sml ascii demand
-  unit unicode:normalize_sig.sml lib/unicode/normalize_sig.sml ascii demand
-  unit unicode:normalize.sml lib/unicode/normalize.sml ascii demand
-  unit unicode:identifier_data.sml lib/unicode/identifier_data.sml ascii demand
-  unit unicode:identifier_sig.sml lib/unicode/identifier_sig.sml ascii demand
-  unit unicode:identifier.sml lib/unicode/identifier.sml ascii demand
-  unit unicode:security_data.sml lib/unicode/security_data.sml ascii demand
-  unit unicode:security_sig.sml lib/unicode/security_sig.sml ascii demand
-  unit unicode:security.sml lib/unicode/security.sml ascii demand
-  unit unicode:code_point_data_sig.sml lib/unicode/code_point_data_sig.sml ascii demand
-  unit unicode:code_point_data.sml lib/unicode/code_point_data.sml ascii demand
-  unit unicode:code_point_sig.sml lib/unicode/code_point_sig.sml ascii demand
-  unit unicode:code_point.sml lib/unicode/code_point.sml ascii demand
-  unit unicode:case_fold_data.sml lib/unicode/case_fold_data.sml ascii demand
-  unit unicode:case_fold_sig.sml lib/unicode/case_fold_sig.sml ascii demand
-  unit unicode:case_fold.sml lib/unicode/case_fold.sml ascii demand
-  unit unicode:ascii_sig.sml lib/unicode/ascii_sig.sml ascii demand
-  unit unicode:ascii.sml lib/unicode/ascii.sml ascii demand
-  unit unicode:bidi_data.sml lib/unicode/bidi_data.sml ascii demand
-  unit unicode:bidi_sig.sml lib/unicode/bidi_sig.sml ascii demand
-  unit unicode:bidi.sml lib/unicode/bidi.sml ascii demand
-  unit unicode:line_break_data.sml lib/unicode/line_break_data.sml ascii demand
-  unit unicode:line_break_sig.sml lib/unicode/line_break_sig.sml ascii demand
-  unit unicode:line_break.sml lib/unicode/line_break.sml ascii demand
-  unit unicode:script_data.sml lib/unicode/script_data.sml ascii demand
-  unit unicode:script_sig.sml lib/unicode/script_sig.sml ascii demand
-  unit unicode:script.sml lib/unicode/script.sml ascii demand
-  unit unicode:bcp47_sig.sml lib/unicode/bcp47_sig.sml ascii demand
-  unit unicode:bcp47.sml lib/unicode/bcp47.sml ascii demand
-end
 library collections lib/collections
   form header
   export functor HashTableFn
@@ -146,9 +78,160 @@ library collections lib/collections
   unit collections:graph_sig.sml lib/collections/graph_sig.sml ascii demand
   unit collections:graph.sml lib/collections/graph.sml ascii demand
 end
+library binary lib/binary
+  form header
+  export signature BASE64
+  export signature BINARY
+  export signature BINARY_FLOAT
+  export signature BIT_READER
+  export signature BIT_WRITER
+  export signature BYTE_BUF
+  export signature BYTE_READER
+  export signature HEX
+  export signature LEB128
+  export signature PEM
+  export structure Base64
+  export structure Binary
+  export structure BinaryFloat
+  export structure BitReader
+  export structure BitWriter
+  export structure ByteBuf
+  export structure ByteReader
+  export structure Hex
+  export structure Leb128
+  export structure Pem
+  unit binary:binary_sig.sml lib/binary/binary_sig.sml ascii demand
+  unit binary:binary.sml lib/binary/binary.sml ascii demand
+  unit binary:binary_float_sig.sml lib/binary/binary_float_sig.sml ascii demand
+  unit binary:binary_float.sml lib/binary/binary_float.sml ascii demand
+  unit binary:byte_buf_sig.sml lib/binary/byte_buf_sig.sml ascii demand
+  unit binary:byte_buf.sml lib/binary/byte_buf.sml ascii demand
+  unit binary:byte_reader_sig.sml lib/binary/byte_reader_sig.sml ascii demand
+  unit binary:byte_reader.sml lib/binary/byte_reader.sml ascii demand
+  unit binary:bit_reader_sig.sml lib/binary/bit_reader_sig.sml ascii demand
+  unit binary:bit_reader.sml lib/binary/bit_reader.sml ascii demand
+  unit binary:bit_writer_sig.sml lib/binary/bit_writer_sig.sml ascii demand
+  unit binary:bit_writer.sml lib/binary/bit_writer.sml ascii demand
+  unit binary:base64_sig.sml lib/binary/base64_sig.sml ascii demand
+  unit binary:base64.sml lib/binary/base64.sml ascii demand
+  unit binary:pem_sig.sml lib/binary/pem_sig.sml ascii demand
+  unit binary:pem.sml lib/binary/pem.sml ascii demand
+  unit binary:leb128_sig.sml lib/binary/leb128_sig.sml ascii demand
+  unit binary:leb128.sml lib/binary/leb128.sml ascii demand
+  unit binary:hex_sig.sml lib/binary/hex_sig.sml ascii demand
+  unit binary:hex.sml lib/binary/hex.sml ascii demand
+end
+library unicode lib/unicode
+  form header
+  export signature ASCII
+  export signature BCP47
+  export signature BIDI
+  export signature CODE_POINT
+  export signature DISPLAY_WIDTH
+  export signature GRAPHEME
+  export signature IDENTIFIER
+  export signature LINE_BREAK
+  export signature NORMALIZE
+  export signature SCRIPT
+  export signature UNICODE_CASE_FOLD
+  export signature UNICODE_SECURITY
+  export signature UTF8
+  export structure Ascii
+  export structure Bcp47
+  export structure Bidi
+  export structure CaseFold
+  export structure CodePoint
+  export structure DisplayWidth
+  export structure Grapheme
+  export structure Identifier
+  export structure LineBreak
+  export structure Normalize
+  export structure Script
+  export structure UnicodeSecurity
+  export structure Utf8
+  unit unicode:unicode_util.sml lib/unicode/unicode_util.sml ascii demand
+  unit unicode:utf8_sig.sml lib/unicode/utf8_sig.sml ascii demand
+  unit unicode:utf8.sml lib/unicode/utf8.sml ascii demand
+  unit unicode:width_data.sml lib/unicode/width_data.sml ascii demand
+  unit unicode:display_width_sig.sml lib/unicode/display_width_sig.sml ascii demand
+  unit unicode:display_width.sml lib/unicode/display_width.sml ascii demand
+  unit unicode:grapheme_data.sml lib/unicode/grapheme_data.sml ascii demand
+  unit unicode:grapheme_sig.sml lib/unicode/grapheme_sig.sml ascii demand
+  unit unicode:grapheme.sml lib/unicode/grapheme.sml ascii demand
+  unit unicode:normalize_data.sml lib/unicode/normalize_data.sml ascii demand
+  unit unicode:normalize_sig.sml lib/unicode/normalize_sig.sml ascii demand
+  unit unicode:normalize.sml lib/unicode/normalize.sml ascii demand
+  unit unicode:identifier_data.sml lib/unicode/identifier_data.sml ascii demand
+  unit unicode:identifier_sig.sml lib/unicode/identifier_sig.sml ascii demand
+  unit unicode:identifier.sml lib/unicode/identifier.sml ascii demand
+  unit unicode:security_data.sml lib/unicode/security_data.sml ascii demand
+  unit unicode:security_sig.sml lib/unicode/security_sig.sml ascii demand
+  unit unicode:security.sml lib/unicode/security.sml ascii demand
+  unit unicode:code_point_data_sig.sml lib/unicode/code_point_data_sig.sml ascii demand
+  unit unicode:code_point_data.sml lib/unicode/code_point_data.sml ascii demand
+  unit unicode:code_point_sig.sml lib/unicode/code_point_sig.sml ascii demand
+  unit unicode:code_point.sml lib/unicode/code_point.sml ascii demand
+  unit unicode:case_fold_data.sml lib/unicode/case_fold_data.sml ascii demand
+  unit unicode:case_fold_sig.sml lib/unicode/case_fold_sig.sml ascii demand
+  unit unicode:case_fold.sml lib/unicode/case_fold.sml ascii demand
+  unit unicode:ascii_sig.sml lib/unicode/ascii_sig.sml ascii demand
+  unit unicode:ascii.sml lib/unicode/ascii.sml ascii demand
+  unit unicode:bidi_data.sml lib/unicode/bidi_data.sml ascii demand
+  unit unicode:bidi_sig.sml lib/unicode/bidi_sig.sml ascii demand
+  unit unicode:bidi.sml lib/unicode/bidi.sml ascii demand
+  unit unicode:line_break_data.sml lib/unicode/line_break_data.sml ascii demand
+  unit unicode:line_break_sig.sml lib/unicode/line_break_sig.sml ascii demand
+  unit unicode:line_break.sml lib/unicode/line_break.sml ascii demand
+  unit unicode:script_data.sml lib/unicode/script_data.sml ascii demand
+  unit unicode:script_sig.sml lib/unicode/script_sig.sml ascii demand
+  unit unicode:script.sml lib/unicode/script.sml ascii demand
+  unit unicode:bcp47_sig.sml lib/unicode/bcp47_sig.sml ascii demand
+  unit unicode:bcp47.sml lib/unicode/bcp47.sml ascii demand
+end
+library source lib/source
+  form header
+  requires unicode
+  export signature LINE_TABLE
+  export signature SOURCE_POS
+  export structure LineTable
+  export structure SourcePos
+  unit source:source_pos_sig.sml lib/source/source_pos_sig.sml ascii demand
+  unit source:source_pos.sml lib/source/source_pos.sml ascii demand
+  unit source:line_table_sig.sml lib/source/line_table_sig.sml ascii demand
+  unit source:line_table.sml lib/source/line_table.sml ascii demand
+end
+library rational lib/rational
+  form header
+  export signature RATIONAL
+  export structure Rational
+  unit rational:rational_sig.sml lib/rational/rational_sig.sml ascii demand
+  unit rational:rational.sml lib/rational/rational.sml ascii demand
+end
+library io lib/io
+  form header
+  requires binary
+  export signature BYTE_SINK
+  export signature BYTE_SOURCE
+  export signature FILE_IO
+  export signature PULL_BUF
+  export structure ByteSink
+  export structure ByteSource
+  export structure FileIo
+  export structure PullBuf
+  unit io:byte_source_sig.sml lib/io/byte_source_sig.sml ascii demand
+  unit io:byte_source.sml lib/io/byte_source.sml ascii demand
+  unit io:byte_sink_sig.sml lib/io/byte_sink_sig.sml ascii demand
+  unit io:byte_sink.sml lib/io/byte_sink.sml ascii demand
+  unit io:file_io_sig.sml lib/io/file_io_sig.sml ascii demand
+  unit io:file_io.sml lib/io/file_io.sml ascii demand
+  unit io:pull_buf_sig.sml lib/io/pull_buf_sig.sml ascii demand
+  unit io:pull_buf.sml lib/io/pull_buf.sml ascii demand
+end
 library language/c lib/language/c
   form header
   requires collections
+  requires io
+  requires unicode
   export signature C_ANALYSIS
   export signature C_CONST
   export signature C_DECLARATOR
@@ -201,6 +284,9 @@ end
 library language/cpp lib/language/cpp
   form header
   requires language/c
+  requires collections
+  requires io
+  requires unicode
   export signature CPP
   export structure Cpp
   unit language/cpp:cpp_sig.sml lib/language/cpp/cpp_sig.sml ascii demand
@@ -208,7 +294,11 @@ library language/cpp lib/language/cpp
 end
 library language/haskell lib/language/haskell
   form header
+  requires collections
+  requires binary
   requires unicode
+  requires source
+  requires rational
   requires language/cpp
   export signature CORE
   export signature CORE_GEN
@@ -251,9 +341,7 @@ library language/haskell lib/language/haskell
   export signature HS_PARSER
   export signature HS_PRINT
   export signature HS_RENAME
-  export signature HS_SCC
   export signature HS_SOURCE
-  export signature HS_STRING_MAP
   export signature HS_TOKEN
   export signature HS_TYPES
   export signature HS_USAGE
@@ -298,9 +386,7 @@ library language/haskell lib/language/haskell
   export structure HsParser
   export structure HsPrint
   export structure HsRename
-  export structure HsScc
   export structure HsSource
-  export structure HsStringMap
   export structure HsToken
   export structure HsTypes
   export structure HsUsage
@@ -338,8 +424,6 @@ library language/haskell lib/language/haskell
   use lib/language/haskell/names.build
     unit language/haskell:usage_sig.sml lib/language/haskell/usage_sig.sml ascii demand
     unit language/haskell:usage.sml lib/language/haskell/usage.sml ascii demand
-    unit language/haskell:strmap_sig.sml lib/language/haskell/strmap_sig.sml ascii demand
-    unit language/haskell:strmap.sml lib/language/haskell/strmap.sml ascii demand
     unit language/haskell:modules_sig.sml lib/language/haskell/modules_sig.sml ascii demand
     unit language/haskell:modules.sml lib/language/haskell/modules.sml ascii demand
     unit language/haskell:foreign_sig.sml lib/language/haskell/foreign_sig.sml ascii demand
@@ -350,8 +434,6 @@ library language/haskell lib/language/haskell
     unit language/haskell:rename.sml lib/language/haskell/rename.sml ascii demand
   end
   use lib/language/haskell/types.build
-    unit language/haskell:scc_sig.sml lib/language/haskell/scc_sig.sml ascii demand
-    unit language/haskell:scc.sml lib/language/haskell/scc.sml ascii demand
     unit language/haskell:types_sig.sml lib/language/haskell/types_sig.sml ascii demand
     unit language/haskell:types.sml lib/language/haskell/types.sml ascii demand
     unit language/haskell:classes_sig.sml lib/language/haskell/classes_sig.sml ascii demand
@@ -372,7 +454,6 @@ library language/haskell lib/language/haskell
   use lib/language/haskell/core.build
     unit language/haskell:core_sig.sml lib/language/haskell/core_sig.sml ascii demand
     unit language/haskell:core.sml lib/language/haskell/core.sml ascii demand
-    unit language/haskell:coremap.sml lib/language/haskell/coremap.sml ascii demand
     unit language/haskell:coretext_sig.sml lib/language/haskell/coretext_sig.sml ascii demand
     unit language/haskell:coretext.sml lib/language/haskell/coretext.sml ascii demand
     unit language/haskell:coreunits_sig.sml lib/language/haskell/coreunits_sig.sml ascii demand
@@ -412,7 +493,6 @@ library language/haskell lib/language/haskell
   end
   use lib/language/haskell/hslint.build
     unit language/haskell:hslint_types.sml lib/language/haskell/hslint_types.sml ascii demand
-    unit language/haskell:hslint_scc.sml lib/language/haskell/hslint_scc.sml ascii demand
     unit language/haskell:hslint_classes.sml lib/language/haskell/hslint_classes.sml ascii demand
     unit language/haskell:hslint_kinds.sml lib/language/haskell/hslint_kinds.sml ascii demand
     unit language/haskell:hslint_env.sml lib/language/haskell/hslint_env.sml ascii demand
@@ -439,64 +519,72 @@ library language/haskell lib/language/haskell
 end
 program
   requires language/haskell
+  requires collections
   requires unicode
+  requires io
   unit src/rhc/config.sml src/rhc/config.sml ascii
-  use lib/compiler/mid.build
-    use lib/compiler/util.build
-      unit compiler:util/scon.sml lib/compiler/util/scon.sml ascii
-      unit compiler:util/ordmap.sml lib/compiler/util/ordmap.sml ascii
-      unit compiler:util/inttable.sml lib/compiler/util/inttable.sml ascii
-      unit compiler:state_sig.sml lib/compiler/state_sig.sml ascii
-      unit compiler:state.sml lib/compiler/state.sml ascii
-      unit compiler:util/stamp.sml lib/compiler/util/stamp.sml ascii
-      unit compiler:util/literal.sml lib/compiler/util/literal.sml ascii
-      unit compiler:util/ident.sml lib/compiler/util/ident.sml ascii
-      unit compiler:util/source.sml lib/compiler/util/source.sml ascii
-      unit compiler:util/error.sml lib/compiler/util/error.sml ascii
-      unit compiler:util/jsonemit.sml lib/compiler/util/jsonemit.sml ascii
-      unit compiler:util/color.sml lib/compiler/util/color.sml ascii
-      unit compiler:util/diagnostic.sml lib/compiler/util/diagnostic.sml ascii
-      unit compiler:util/pass.sml lib/compiler/util/pass.sml ascii
-      unit compiler:util/usage.sml lib/compiler/util/usage.sml ascii
-      unit compiler:util/pickle.sml lib/compiler/util/pickle.sml ascii
+  use lib/compiler/mid_lang.build
+    use lib/compiler/mid.build
+      use lib/compiler/util.build
+        unit compiler:util/scon.sml lib/compiler/util/scon.sml ascii
+        unit compiler:util/stamp_table.sml lib/compiler/util/stamp_table.sml ascii
+        unit compiler:state_sig.sml lib/compiler/state_sig.sml ascii
+        unit compiler:state.sml lib/compiler/state.sml ascii
+        unit compiler:util/stamp.sml lib/compiler/util/stamp.sml ascii
+        unit compiler:util/literal.sml lib/compiler/util/literal.sml ascii
+        unit compiler:util/ident.sml lib/compiler/util/ident.sml ascii
+        unit compiler:util/source.sml lib/compiler/util/source.sml ascii
+        unit compiler:util/error.sml lib/compiler/util/error.sml ascii
+        unit compiler:util/jsonemit.sml lib/compiler/util/jsonemit.sml ascii
+        unit compiler:util/color.sml lib/compiler/util/color.sml ascii
+        unit compiler:util/diagnostic.sml lib/compiler/util/diagnostic.sml ascii
+        unit compiler:util/pass.sml lib/compiler/util/pass.sml ascii
+        unit compiler:util/usage.sml lib/compiler/util/usage.sml ascii
+        unit compiler:util/pickle.sml lib/compiler/util/pickle.sml ascii
+      end
+      unit compiler:elab/types.sml lib/compiler/elab/types.sml ascii
+      unit compiler:core/ty.sml lib/compiler/core/ty.sml ascii
+      unit compiler:backend/opcodes.sml lib/compiler/backend/opcodes.sml ascii
+      unit compiler:backend/prims.sml lib/compiler/backend/prims.sml ascii
+      unit compiler:settings.sml lib/compiler/settings.sml ascii
+      unit compiler:driver/unitstore.sml lib/compiler/driver/unitstore.sml ascii
+      unit compiler:driver/storepolicy.sml lib/compiler/driver/storepolicy.sml ascii
+      unit compiler:core/lambda.sml lib/compiler/core/lambda.sml ascii
+      unit compiler:core/irrules.sml lib/compiler/core/irrules.sml ascii
+      unit compiler:core/mid.sml lib/compiler/core/mid.sml ascii
+      unit compiler:core/midlint.sml lib/compiler/core/midlint.sml ascii
+      unit compiler:core/midtext.sml lib/compiler/core/midtext.sml ascii
+      unit compiler:core/midcodec.sml lib/compiler/core/midcodec.sml ascii
+      unit compiler:core/midcanon.sml lib/compiler/core/midcanon.sml ascii
+      unit compiler:core/target.sml lib/compiler/core/target.sml ascii
+      unit compiler:core/shake.sml lib/compiler/core/shake.sml ascii
+      unit compiler:core/lift.sml lib/compiler/core/lift.sml ascii
+      unit compiler:core/simplify.sml lib/compiler/core/simplify.sml ascii
+      unit compiler:core/workers.sml lib/compiler/core/workers.sml ascii
+      unit compiler:core/refs.sml lib/compiler/core/refs.sml ascii
+      unit compiler:backend/code.sml lib/compiler/backend/code.sml ascii
+      unit compiler:backend/low.sml lib/compiler/backend/low.sml ascii
+      unit compiler:backend/target.sml lib/compiler/backend/target.sml ascii
+      unit compiler:backend/lowlint.sml lib/compiler/backend/lowlint.sml ascii
+      unit compiler:backend/rep.sml lib/compiler/backend/rep.sml ascii
+      unit compiler:backend/results.sml lib/compiler/backend/results.sml ascii
+      unit compiler:backend/lower.sml lib/compiler/backend/lower.sml ascii
+      unit compiler:backend/lowshapes.sml lib/compiler/backend/lowshapes.sml ascii
+      unit compiler:backend/fault.sml lib/compiler/backend/fault.sml ascii
+      unit compiler:backend/stack.sml lib/compiler/backend/stack.sml ascii
+      unit compiler:backend/regcodes.sml lib/compiler/backend/regcodes.sml ascii
+      unit compiler:backend/regs.sml lib/compiler/backend/regs.sml ascii
+      unit compiler:backend/regverify.sml lib/compiler/backend/regverify.sml ascii
+      unit compiler:backend/emit.sml lib/compiler/backend/emit.sml ascii
+      unit compiler:backend/link.sml lib/compiler/backend/link.sml ascii
+      unit compiler:backend/unitfile.sml lib/compiler/backend/unitfile.sml ascii
+      unit compiler:driver/midpipeline.sml lib/compiler/driver/midpipeline.sml ascii
     end
-    unit compiler:elab/types.sml lib/compiler/elab/types.sml ascii
-    unit compiler:core/ty.sml lib/compiler/core/ty.sml ascii
-    unit compiler:backend/opcodes.sml lib/compiler/backend/opcodes.sml ascii
-    unit compiler:backend/prims.sml lib/compiler/backend/prims.sml ascii
-    unit compiler:settings.sml lib/compiler/settings.sml ascii
-    unit compiler:driver/unitstore.sml lib/compiler/driver/unitstore.sml ascii
-    unit compiler:driver/storepolicy.sml lib/compiler/driver/storepolicy.sml ascii
-    unit compiler:core/lambda.sml lib/compiler/core/lambda.sml ascii
-    unit compiler:core/irrules.sml lib/compiler/core/irrules.sml ascii
-    unit compiler:core/mid.sml lib/compiler/core/mid.sml ascii
-    unit compiler:core/midlint.sml lib/compiler/core/midlint.sml ascii
-    unit compiler:core/midtext.sml lib/compiler/core/midtext.sml ascii
-    unit compiler:core/midcodec.sml lib/compiler/core/midcodec.sml ascii
-    unit compiler:core/midcanon.sml lib/compiler/core/midcanon.sml ascii
-    unit compiler:core/target.sml lib/compiler/core/target.sml ascii
-    unit compiler:core/shake.sml lib/compiler/core/shake.sml ascii
-    unit compiler:core/lift.sml lib/compiler/core/lift.sml ascii
-    unit compiler:core/simplify.sml lib/compiler/core/simplify.sml ascii
-    unit compiler:core/workers.sml lib/compiler/core/workers.sml ascii
-    unit compiler:core/refs.sml lib/compiler/core/refs.sml ascii
-    unit compiler:backend/code.sml lib/compiler/backend/code.sml ascii
-    unit compiler:backend/low.sml lib/compiler/backend/low.sml ascii
-    unit compiler:backend/target.sml lib/compiler/backend/target.sml ascii
-    unit compiler:backend/lowlint.sml lib/compiler/backend/lowlint.sml ascii
-    unit compiler:backend/rep.sml lib/compiler/backend/rep.sml ascii
-    unit compiler:backend/results.sml lib/compiler/backend/results.sml ascii
-    unit compiler:backend/lower.sml lib/compiler/backend/lower.sml ascii
-    unit compiler:backend/lowshapes.sml lib/compiler/backend/lowshapes.sml ascii
-    unit compiler:backend/fault.sml lib/compiler/backend/fault.sml ascii
-    unit compiler:backend/stack.sml lib/compiler/backend/stack.sml ascii
-    unit compiler:backend/regcodes.sml lib/compiler/backend/regcodes.sml ascii
-    unit compiler:backend/regs.sml lib/compiler/backend/regs.sml ascii
-    unit compiler:backend/regverify.sml lib/compiler/backend/regverify.sml ascii
-    unit compiler:backend/emit.sml lib/compiler/backend/emit.sml ascii
-    unit compiler:backend/link.sml lib/compiler/backend/link.sml ascii
-    unit compiler:backend/unitfile.sml lib/compiler/backend/unitfile.sml ascii
-    unit compiler:driver/midpipeline.sml lib/compiler/driver/midpipeline.sml ascii
+    unit compiler:backend/rlb1.sml lib/compiler/backend/rlb1.sml ascii
+    unit compiler:driver/midsupport.sml lib/compiler/driver/midsupport.sml ascii
+    unit compiler:driver/midbuilder.sml lib/compiler/driver/midbuilder.sml ascii
+    unit compiler:driver/sectionedstore.sml lib/compiler/driver/sectionedstore.sml ascii
+    unit compiler:driver/cli.sml lib/compiler/driver/cli.sml ascii
   end
   unit src/rhc/address.sml src/rhc/address.sml ascii allowPrim allowAddress
   unit src/rhc/options.sml src/rhc/options.sml ascii
@@ -513,22 +601,28 @@ program
   unit src/rhc/syntax.sml src/rhc/syntax.sml ascii
   unit src/rhc/units.sml src/rhc/units.sml ascii
   unit src/rhc/main.sml src/rhc/main.sml ascii
+  unit src/main/rune-hooks.sml src/main/rune-hooks.sml ascii
   unit src/main/rhc-main.sml src/main/rhc-main.sml ascii
 end
 provenance
-  input rhc.build 79dbfda9ddcb2f54872808e19592c917521882d3f304e37d03d0e6313d6ce659
+  input rhc.build 3b08df17e751ea225bffe6a3e53f195a31966f4444159f26168389b94a98099a
+  input lib/compiler/mid_lang.build a370ce15529f6cffe246ebc21fd056ecdea714b4e9d50bd9a44c9aa411235f26
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
-  input lib/compiler/util.build 8e16c7714fe60569ae26f9cff7c702107c8a1bd883b1db8fba5e66f2ee201b1c
-  input lib/unicode/library.build 86e1774a08026a394859300bd9a1774f055a94401340d8da15e4e430f3584b8b
+  input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
   input lib/collections/library.build a1ba6281f8d6bb16991fddfa6f12a6175703157d22ebc392db05fd41b4273368
-  input lib/language/c/library.build 9a1739604ef8bdc035d480c6b6c14cf289a1ed77bf8f30c3dcaee84be2c75416
-  input lib/language/cpp/library.build 73a89a55c18589750eaefa5c24d395ceeea79d1b722b27fe8a6041277ef344d4
-  input lib/language/haskell/library.build 89ef7e6378a7aba51ee6166f3a30ea5e5b3a8d55c0cd9114374789cfc21e5d65
+  input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
+  input lib/unicode/library.build cf085ad28da3535d51ac3196342e9b5b8d7828e5fee6021e392619e660af7ff5
+  input lib/source/library.build e94a0f1d0a7c3309920ece9121d869e79d09cf46f99d61f7256cfab4e240b6a1
+  input lib/rational/library.build 678821a56e025375c702be22ee465802cd422c889365f6f57e61c13598b65b26
+  input lib/io/library.build b8cb8f28168d68142cbc2a14feef88f7e1ff160eb369e6f105f488fc2a6d3cef
+  input lib/language/c/library.build 52e609877a0cec491f42ca551c6be38ab73e452ebcd3d4af7983243eebeecf6d
+  input lib/language/cpp/library.build 8e78d43cfd27077421740044722cf195cb18dfd51dabaf03201a8e7cee9863b8
+  input lib/language/haskell/library.build 1869127f652e7e001a30a6d3b9c305fb1ae804ce82e1bce069bc98d19c07985b
   input lib/language/haskell/syntax.build c11a7f04518bcfa1bfdbfb2fc7304eb765a9ba268008cfbee37e6c1cf6829e7f
-  input lib/language/haskell/names.build c874994484b39400f4eb6af139e78a130f48782a995556d4bf89efad98f4feed
-  input lib/language/haskell/types.build 13df92c0a6b5c865dcaa065fb1b66bfaa90fb492b51b563dc4b7648d0bdd5826
-  input lib/language/haskell/core.build 5cabd3096a8e4d2c52787c33be940b8fe1b89c997e823c4da4cc81a7730419ea
+  input lib/language/haskell/names.build 4663833c234963f667e090fce5a5ec7b5c7d0d28e5c25cbfd3d1ed98176d5d5d
+  input lib/language/haskell/types.build 7130426e4ffd4fe7b08f9c2d08b399b3d39b4b8ed9cea32e92968989ebd430cc
+  input lib/language/haskell/core.build d7ae5ea7b882c331be38c8bc5444bdbac409671807539a364c66fc82b0b114e3
   input lib/language/haskell/simplify.build 86f9d41579e68d44f15969a062153141a73fa272a22c422c5bb949b63953e36e
-  input lib/language/haskell/hslint.build 7e8f3acbc749b534e692c60e721770baf553a7663faee36f84a769f4af119198
+  input lib/language/haskell/hslint.build 1eaef5ee65db45d16f194ea32f53dafd83cb751ffcbaf9031f35eb6c41e006fc
   input lib/language/haskell/desugar.build 6c6d742c8ef03984293bece95d7675b0f74cfd37f741f2ecf286eff308d45f2a
 end

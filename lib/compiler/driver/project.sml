@@ -48,21 +48,19 @@ struct
     in {steps= #steps p,libraries= #libraries p,header= #header p,inputs= #inputs p,inline= #inline p,
         inlineValues= #inlineValues p,references= #references p,basis=basis,view=view,generates= #generates p,
         preprocessors= #preprocessors p} end
-  fun alpha c=(c>= #"a" andalso c<= #"z") orelse (c>= #"A" andalso c<= #"Z")
-  fun lower text=String.map (fn c => if c>= #"A" andalso c<= #"Z" then Char.chr (Char.ord c+32) else c) text
   fun normalize windows path =
     if not windows then path else
       let val path=String.map (fn #"\\" => #"/" | c => c) path
-      in if String.size path>=2 andalso alpha (String.sub (path,0)) andalso String.sub (path,1)= #":" then
-           String.str (Char.toUpper (String.sub (path,0))) ^ String.extract (path,1,NONE)
+      in if String.size path>=2 andalso Ascii.isAlpha (String.sub (path,0)) andalso String.sub (path,1)= #":" then
+           String.str (Ascii.toUpperChar (String.sub (path,0))) ^ String.extract (path,1,NONE)
          else if String.isPrefix "//" path then
            let fun stop i=if i=String.size path orelse String.sub (path,i)= #"/" then i else stop (i+1)
                val at=stop 2
-           in "//" ^ lower (String.substring (path,2,at-2)) ^ String.extract (path,at,NONE) end
+           in "//" ^ Ascii.toLower (String.substring (path,2,at-2)) ^ String.extract (path,at,NONE) end
          else path end
   (* The selected project syntax is independent of the host OS.Path. This
      also lets a Windows server inspect a POSIX build using decoded overlays. *)
-  fun drive path = size path>=2 andalso alpha (String.sub (path,0)) andalso String.sub (path,1)= #":"
+  fun drive path = size path>=2 andalso Ascii.isAlpha (String.sub (path,0)) andalso String.sub (path,1)= #":"
   fun absolute windows path =
     let val path=normalize windows path
     in String.isPrefix "/" path orelse
@@ -79,7 +77,7 @@ struct
     let val directory=normalize windows directory
         val path=normalize windows path
         val path=if windows andalso drive path then
-          if drive directory andalso lower (String.substring (directory,0,2))=lower (String.substring (path,0,2))
+          if drive directory andalso Ascii.toLower (String.substring (directory,0,2))=Ascii.toLower (String.substring (path,0,2))
           then String.extract (path,2,NONE) else raise Invalid "relative build path uses a different drive"
           else path
         val root=directory="/" orelse (windows andalso drive directory andalso size directory=3) orelse

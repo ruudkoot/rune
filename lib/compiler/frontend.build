@@ -10,6 +10,7 @@ files
   elab/overload.sml
   frontend/ast.sml
   frontend/fixity.sml
+  frontend/parser_core.sml
   frontend/parser.sml
   elab/unify.sml
   elab/env.sml

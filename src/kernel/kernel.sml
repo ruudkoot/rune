@@ -1,4 +1,4 @@
-(* libraries: jupyter jsonrpc checksum *)
+(* libraries: jupyter jsonrpc collections io binary checksum digest unicode json net net/addr *)
 (* rune-kernel: a Jupyter kernel for Standard ML (docs/plans/repl.md, D21 and
    M11; docs/kernel.md). A bridge in SML: it owns Jupyter's five sockets
    (lib/jupyter, over lib/zmtp and lib/digest) and drives the REPL's engine
@@ -36,10 +36,10 @@ struct
   (* the engine, a child of the kernel's (src/front/engine.sml: its
      descriptors 3 and 4 where the system forks, a connection on Windows),
      and the messages of its channel read and not yet taken *)
-  type engine = {client : EngineClient.engine, reader : Framing.reader ref, waiting : string list ref, serial : int ref}
+  type engine = {client : EngineClient.engine, reader : Framing.reader ref, waiting : string Queue.t ref, serial : int ref}
 
   fun start (vm : string, image : string) : engine =
-    {client = EngineClient.start (vm, image, err), reader = ref (Framing.reader Framing.Lines), waiting = ref [],
+    {client = EngineClient.start (vm, image, err), reader = ref (Framing.reader Framing.Lines), waiting = ref Queue.empty,
      serial = ref 0}
 
   fun send (e : engine, m : R.message) : unit =
@@ -84,9 +84,9 @@ struct
         if ready (f, Time.zeroTime) then (case readSome f of "" => () | s => (publishStream (name, s); drain (f, name)))
         else ()
       fun messages () =
-        case !(#waiting e) of
-          m :: rest => (#waiting e := rest; SOME m)
-        | [] => NONE
+        case Queue.dequeue (!(#waiting e)) of
+          SOME (m, rest) => (#waiting e := rest; SOME m)
+        | NONE => NONE
       fun step () =
         case messages () of
           SOME text =>
@@ -136,7 +136,7 @@ struct
         case (case stashed () of SOME found => SOME found | NONE => step ()) of
           SOME outcome => (drain (#out (#client e), "stdout"); drain (#errs (#client e), "stderr"); outcome)
         | NONE =>
-            if not (List.null (!(#waiting e))) then loop ()
+            if not (Queue.isEmpty (!(#waiting e))) then loop ()
             else
               let
                 (* the interrupt: Jupyter's SIGINT, while the kernel waits *)
@@ -157,7 +157,9 @@ struct
                      "" => raise Died
                    | bytes =>
                        let val (ms, r) = Framing.feed (!(#reader e), bytes)
-                       in #reader e := r; #waiting e := !(#waiting e) @ ms end)
+                       in #reader e := r;
+                          #waiting e := List.foldl (fn (m, q) => Queue.enqueue (q, m)) (!(#waiting e)) ms
+                       end)
                 else ();
                 loop ()
               end
@@ -178,16 +180,20 @@ struct
 
   (* a byte offset of a text, as the code points Jupyter counts *)
   fun codePoints (text : string, bytes : int) : int =
-    CharVector.foldli (fn (i, c, n) => if i < bytes andalso (Char.ord c < 128 orelse Char.ord c >= 192) then n + 1 else n)
-                      0 text
+    let
+      val limit = Int.min (bytes, String.size text)
+      fun go (i, n) =
+        if i >= limit then n
+        else let val (_, k) = Utf8.next (text, i)
+             in go (i + k, n + 1) end
+    in go (0, 0) end
   fun byteOf (text : string, points : int) : int =
     let
+      val len = String.size text
       fun go (i, n) =
-        if i >= String.size text orelse n >= points then i
-        else
-          let val c = Char.ord (String.sub (text, i))
-              val k = if c < 128 then 1 else if c >= 240 then 4 else if c >= 224 then 3 else if c >= 192 then 2 else 1
-          in go (i + k, n + 1) end
+        if i >= len orelse n >= points then i
+        else let val (_, k) = Utf8.next (text, i)
+             in go (i + k, n + 1) end
     in go (0, 0) end
 
   val count = ref 0
@@ -226,12 +232,10 @@ struct
           d ^ "/"
         end
   fun cellFile (code : string) : string =
-    cellDir () ^ Word32.fmt StringCvt.DEC (Murmur2.hashString {seed = seed, data = code}) ^ ".sml"
+    cellDir () ^ Word32.fmt StringCvt.DEC (Murmur2.hashString (seed, code)) ^ ".sml"
   fun dumpCell (code : string) : string =
-    let
-      val path = cellFile code
-      val out = TextIO.openOut path
-    in TextIO.output (out, code); TextIO.closeOut out; path end
+    let val path = cellFile code
+    in FileIo.writeText (path, code); path end
 
   fun execute (e : engine, req : Jupyter.request) : Json.value =
     let
@@ -330,8 +334,7 @@ struct
                    ("metadata", Json.Object [])]
     end
 
-  fun readFile (path : string) : string =
-    let val ins = TextIO.openIn path in TextIO.inputAll ins before TextIO.closeIn ins end
+  fun readFile (path : string) : string = FileIo.readText path
 
   (* ---- the debugger: JupyterLab's, by DAP over the control channel ----
      A debug_request is a request of DAP (src/dap/translate.sml), and its
@@ -361,7 +364,7 @@ struct
       | "attach" => (debugging := true; quietly ("debug/configure", Json.Object [("pause", Json.Bool true)]); ok (Json.Object []))
       | "debugInfo" =>
           ok (Json.Object [("isStarted", Json.Bool (!debugging)), ("hashMethod", Json.String "Murmur2"),
-                           ("hashSeed", Json.int (Word32.toInt seed)), ("tmpFilePrefix", Json.String (cellDir ())),
+                           ("hashSeed", Json.intInf (Word32.toLargeInt seed)), ("tmpFilePrefix", Json.String (cellDir ())),
                            ("tmpFileSuffix", Json.String ".sml"),
                            ("breakpoints", Json.Array (List.map (fn (p, bs) => Json.Object [("source", Json.String p),
                                                                                              ("breakpoints", bs)])
@@ -483,22 +486,16 @@ struct
            | _ => raise Fail "no place for the kernelspec: set HOME or JUPYTER_DATA_DIR")
         else "/usr/local/share/jupyter"
 
-  fun mkdirs (path : string) : unit =
-    if path = "" orelse (OS.FileSys.isDir path handle OS.SysErr _ => false) then ()
-    else (mkdirs (OS.Path.dir path); OS.FileSys.mkDir path handle OS.SysErr _ => ())
-
   fun install (vm : string, image : string, program : string, prefix : string option, user : bool) : unit =
     let
       val dir = OS.Path.concat (jupyterData (prefix, user), "kernels/rune")
-      val () = mkdirs dir
+      val () = FileIo.mkdirs dir
       val spec =
         Json.Object [("argv", Json.Array (List.map Json.String [vm, program, "--vm", vm, "--image", image, "{connection_file}"])),
                      ("display_name", Json.String "Rune (Standard ML)"), ("language", Json.String "sml"),
                      ("interrupt_mode", Json.String "signal")]
-      val out = TextIO.openOut (OS.Path.concat (dir, "kernel.json"))
     in
-      TextIO.output (out, Json.encodeIndented 1 spec ^ "\n");
-      TextIO.closeOut out;
+      FileIo.writeText (OS.Path.concat (dir, "kernel.json"), Json.encodeIndented 1 spec ^ "\n");
       print ("installed the kernelspec in " ^ dir ^ "\n")
     end
 

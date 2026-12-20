@@ -37,7 +37,7 @@ struct
   structure T = HsLintTypes
   structure C = HsLintClasses
   structure E = HsLintEnv
-  structure M = HsStringMap
+  structure M = StringMap
   structure K = Core
 
   fun breach (rule, msg) = raise T.Refuse (HsSource.noSpan, "[" ^ rule ^ "] " ^ msg)
@@ -157,13 +157,7 @@ struct
     | peelArgs (n, K.TFun (a, b)) = let val (args, t) = peelArgs (n - 1, b) in (a :: args, t) end
     | peelArgs (_, t) = ([], t)
 
-  fun sortBy key xs =
-    let
-      fun ins (x, []) = [x]
-        | ins (x, y :: ys) = if String.< (key x, key y) then x :: y :: ys else y :: ins (x, ys)
-    in
-      List.foldl ins [] xs
-    end
+  fun sortBy key xs = ListSort.sort (fn (a, b) => String.compare (key a, key b)) xs
 
   (* the canonical text of a type of `dicts` dictionaries, `free` its
      variables bound elsewhere, with their canonical names: its variables
@@ -177,9 +171,10 @@ struct
       val blank = List.map (fn v => (v, "_")) tops @ free
       val args = sortBy (txt blank) args
       val order =
-        List.foldl (fn (v, acc) => if List.exists (fn w => w = v) acc orelse not (List.exists (fn w => w = v) tops) then acc
-                                   else acc @ [v])
-          [] (occurrences body @ List.concat (List.map occurrences args))
+        List.rev
+          (List.foldl (fn (v, acc) => if List.exists (fn w => w = v) acc orelse not (List.exists (fn w => w = v) tops) then acc
+                                      else v :: acc)
+             [] (occurrences body @ List.concat (List.map occurrences args)))
       val names = ListPair.map (fn (v, i) => (v, "v" ^ Int.toString i)) (order, List.tabulate (length order, fn i => i))
       val env = names @ free
       val kinds = List.map (fn (v, n) => n ^ ":" ^ showKind (#2 (valOf (List.find (fn (w, _) => w = v) vs)))) names
@@ -285,7 +280,7 @@ struct
              end)
           classList
       val dfuns =
-        M.foldl
+        M.foldli
           (fn (_, is, acc) =>
              List.mapPartial
                (fn i as {head = p as T.IsIn (cls, hs), context, arity, span, ...} : C.inst =>

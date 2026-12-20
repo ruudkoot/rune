@@ -266,15 +266,6 @@ struct
         (case extractSyms rest of SOME ss => SOME (s :: ss) | NONE => NONE)
     | extractSyms _ = NONE
 
-  fun gcdInt (a : IntInf.int, b : IntInf.int) : IntInf.int =
-    let fun g (x, y) = if y = 0 then x else g (y, x mod y) in
-      g (IntInf.abs a, IntInf.abs b)
-    end
-
-  fun lcmInt (a : IntInf.int, b : IntInf.int) : IntInf.int =
-    if a = 0 orelse b = 0 then 0
-    else IntInf.abs (IntInf.quot (a, gcdInt (a, b)) * b)
-
   fun cmpChain (_ : 'a * 'a -> bool, []) : bool = true
     | cmpChain (_, [_]) = true
     | cmpChain (pred, a :: (rest as b :: _)) = pred (a, b) andalso cmpChain (pred, rest)
@@ -311,11 +302,11 @@ struct
          | NONE => NONE)
     | ("gcd", _) =>
         (case extractInts args of
-           SOME zs => SOME (C.Lit (C.CInt (List.foldl gcdInt (IntInf.fromInt 0) zs)))
+           SOME zs => SOME (C.Lit (C.CInt (List.foldl Rational.gcd (IntInf.fromInt 0) zs)))
          | NONE => NONE)
     | ("lcm", _) =>
         (case extractInts args of
-           SOME zs => SOME (C.Lit (C.CInt (List.foldl lcmInt (IntInf.fromInt 1) zs)))
+           SOME zs => SOME (C.Lit (C.CInt (List.foldl Rational.lcm (IntInf.fromInt 1) zs)))
          | NONE => NONE)
     | ("zero?", [C.Lit (C.CInt z)]) => SOME (C.Lit (C.CBool (z = 0)))
     | ("positive?", [C.Lit (C.CInt z)]) => SOME (C.Lit (C.CBool (z > 0)))
@@ -900,7 +891,7 @@ struct
         end
       fun fix (cur : results IntMap.map) : results IntMap.map =
         let val next = round cur in
-          if IntMap.listItems next = IntMap.listItems cur then cur else fix next
+          if IntMap.values next = IntMap.values cur then cur else fix next
         end
     in
       IntMap.foldli (fn (id, Exactly n, m) => IntMap.insert (m, id, n) | (_, _, m) => m)
@@ -1084,7 +1075,7 @@ struct
       fun lamClauses id = Option.map #clauses (IntMap.find (!lamDefs, id))
       val fuses = #fuseCallWithValues opts
       val resultsMap : int IntMap.map =
-        if fuses then resultsOf (lamClauses, IntMap.listKeys (!lamDefs), !varToLam)
+        if fuses then resultsOf (lamClauses, IntMap.keys (!lamDefs), !varToLam)
         else IntMap.empty
       fun fusedResults (p, c) =
         if fuses then fusedResultsWith (lamClauses, !varToLam, fn id => IntMap.find (resultsMap, id)) (p, c)

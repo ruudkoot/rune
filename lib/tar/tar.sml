@@ -11,7 +11,7 @@ struct
     | CorruptPax
     | CorruptSparse
     | DuplicateEntry
-    | UnsafePath of TarFormat.path_issue
+    | UnsafePath of ArchivePath.path_issue
     | OutputLimitExceeded
     | RatioLimitExceeded
     | EntryLimitExceeded
@@ -728,20 +728,20 @@ struct
             val () =
               if #entryType e = TarFormat.TypeDirectory andalso TarFormat.isRootDotPath nm then ()
               else
-                case TarFormat.validateSafePath nm of
-                  TarFormat.SafePath _ => ()
-                | TarFormat.UnsafePath iss =>
+                case ArchivePath.validateSafePath nm of
+                  ArchivePath.SafePath _ => ()
+                | ArchivePath.UnsafePath iss =>
                     addIssue (SeverityError, UnsafePath iss, nm, "unsafe TAR member path")
             val () =
               case #entryType e of
                 TarFormat.TypeSymlink =>
-                  if TarFormat.isSafeRelativeSymlinkTarget {entryPath = nm, linkTarget = #linkName e} then ()
-                  else addIssue (SeverityWarning, UnsafePath TarFormat.ParentTraversal, nm,
+                  if ArchivePath.isSafeRelativeSymlinkTarget {entryPath = nm, linkTarget = #linkName e} then ()
+                  else addIssue (SeverityWarning, UnsafePath ArchivePath.ParentTraversal, nm,
                                  "symlink target escapes archive root")
               | TarFormat.TypeHardlink =>
-                  (case TarFormat.validateSafePath (#linkName e) of
-                     TarFormat.SafePath _ => ()
-                   | TarFormat.UnsafePath iss =>
+                  (case ArchivePath.validateSafePath (#linkName e) of
+                     ArchivePath.SafePath _ => ()
+                   | ArchivePath.UnsafePath iss =>
                        addIssue (SeverityError, UnsafePath iss, nm, "unsafe hardlink target path"))
               | TarFormat.TypeCharDev =>
                   addIssue (SeverityWarning, UnsupportedFeature "char-device", nm, "character device entry")
@@ -890,6 +890,19 @@ struct
     in
       if Utf8.isValid s then s
       else raiseErr (CorruptHeader, SOME (#name e), SOME (#dataOffset e), "entry payload is not valid UTF-8")
+    end
+
+  fun verifyAll (a : archive) : validation_issue list =
+    let
+      val issues = ref ([] : validation_issue list)
+      val () =
+        Vector.app (fn e =>
+          (streamEntry (a, e, fn _ => ())
+           handle TarError {kind, entry, message, ...} =>
+             issues := {severity = SeverityError, kind = kind, entry = entry, message = message} :: !issues))
+          (#entriesVec a)
+    in
+      List.rev (!issues)
     end
 
   (* ---- One-Shot Archive Creation ---- *)

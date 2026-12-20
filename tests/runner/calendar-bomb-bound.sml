@@ -22,12 +22,10 @@ struct
   (* ---- Compact byte & exception helpers ---- *)
 
   fun raisesTzError (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle TimeZone.TimeZoneError _ => true
+    BombHarness.expectReject {name = "timezone-error", run = f, isExpected = fn TimeZone.TimeZoneError _ => true | _ => false}
 
   fun raisesCalError (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle CivilDate.CalendarError _ => true
+    BombHarness.expectReject {name = "calendar-error", run = f, isExpected = fn CivilDate.CalendarError _ => true | _ => false}
 
   fun ymd (y, m, d) : CivilDate.t =
     CivilDate.fromYmd {year = y, month = m, day = d}
@@ -530,34 +528,17 @@ struct
     end
 
   fun main () : unit =
-    let
-      val b1 = testBomb1TzifAndPosixBombs ()
-      val b2 = testBomb2YearPeriodOverflowBombs ()
-      val b3 = testBomb3RruleStarvationBombs ()
-      val b4 = testBomb4FormatParserLeapBombs ()
-      val b5 = testBomb5BusinessBitmapScheduleBombs ()
-      val b6 = testBomb6RangeAndPivotExpansionBombs ()
-      val passed =
-        (if b1 then 1 else 0)
-        + (if b2 then 1 else 0)
-        + (if b3 then 1 else 0)
-        + (if b4 then 1 else 0)
-        + (if b5 then 1 else 0)
-        + (if b6 then 1 else 0)
-    in
-      if passed = 6 then
-        print "PASS calendar-bomb-bound: 6/6 bombs rejected cleanly under 16 MiB heap limit\n"
-      else (
-        print ("FAIL calendar-bomb-bound: " ^ Int.toString passed ^ "/6 bombs rejected"
-               ^ " (tzif-and-posix=" ^ Bool.toString b1
-               ^ " year-period-overflow=" ^ Bool.toString b2
-               ^ " rrule-starvation=" ^ Bool.toString b3
-               ^ " format-parser-leap=" ^ Bool.toString b4
-               ^ " business-bitmap-schedule=" ^ Bool.toString b5
-               ^ " range-and-pivot-expansion=" ^ Bool.toString b6 ^ ")\n");
-        OS.Process.exit OS.Process.failure
-      )
-    end
+    BombHarness.runSuite {
+      suite = "calendar-bomb-bound",
+      checks = [
+        ("tzif-and-posix", testBomb1TzifAndPosixBombs),
+        ("year-period-overflow", testBomb2YearPeriodOverflowBombs),
+        ("rrule-starvation", testBomb3RruleStarvationBombs),
+        ("format-parser-leap", testBomb4FormatParserLeapBombs),
+        ("business-bitmap-schedule", testBomb5BusinessBitmapScheduleBombs),
+        ("range-and-pivot-expansion", testBomb6RangeAndPivotExpansionBombs)
+      ]
+    }
 end
 
 val () = CalendarBombBound.main ()

@@ -2,8 +2,8 @@
 
 Pure Standard ML '97 Office Open XML (ISO/IEC 29500-1 Strict, ISO/IEC 29500-4
 Transitional, and Office 2010-365 extensions) library built over `lib/opc`,
-`lib/xml`, `lib/xsd`, `lib/zip`, `lib/color`, `lib/geom2d`, `lib/font`,
-`lib/calendar`, and `lib/math`. Provides reading, from-scratch creation,
+`lib/xml`, `lib/xsd`, `lib/zip`, `lib/color`, `lib/geom2d`, `lib/image`,
+`lib/mathml`, `lib/formula`, and `lib/calendar`. Provides reading, from-scratch creation,
 \$O(1)\$-memory worksheet streaming, ECMA-376 formula evaluation, three-tier
 validation (OPC + semantic + XSD via `lib/xsd`), and preservation-first
 lossless surgical updating for WordprocessingML (`.docx`/`.docm`),
@@ -21,8 +21,7 @@ OMML math, Charts, and VML.
 | [`OOXML_COLOR`](sig/OOXML_COLOR.md) | DrawingML, WordprocessingML, and SpreadsheetML color model, all 28 DrawingML color transforms, Theme color/font/format schemes, and `lib/color` bridge. |
 | [`OOXML_DOCX`](sig/OOXML_DOCX.md) | ISO/IEC 29500-1 section 17 &amp; Part 4 WordprocessingML (`.docx`, `.docm`, `.dotx`, `.dotm`) reader, style/numbering cascade resolver, creator, and lossless surgical updater (`editor`). |
 | [`OOXML_DRAWING`](sig/OOXML_DRAWING.md) | DrawingML (ISO/IEC 29500-1 sections 20.1, 20.4, 20.5, 21.4) and Part 4 VML: fills, lines, effects, transforms, preset &amp; custom geometry (`lib/geom2d`), 3D scene flags, text bodies, shapes, pictures (`lib/png`/`jpeg`/`tiff` EMU probing), groups, connectors, DrawingML tables, SmartArt, Word/Excel anchors, and legacy VML. |
-| [`OOXML_FORMULA`](sig/OOXML_FORMULA.md) | ECMA-376 section 18.17 SpreadsheetML formula lexer, parser, AST, A1 \<-\> R1C1 reference codec, shared-formula relative shifter, dependency extractor, and pure-SML evaluator over `calendar`, `math`, and `finance`. |
-| [`OOXML_MATH`](sig/OOXML_MATH.md) | ISO/IEC 29500-1 section 22.1 Office Math Markup Language (OMML `m:`) parser, AST, serializer, plain-text linearization, and bidirectional bridge to `lib/font` `FontMath.math_ast` (and LaTeX math). |
+| [`OOXML_MATH`](sig/OOXML_MATH.md) | ISO/IEC 29500-1 section 22.1 Office Math Markup Language (OMML `m:`) parser, AST, serializer, plain-text linearization, and bidirectional bridge to `lib/mathml` `MathmlTypes.document` (and LaTeX math). |
 | [`OOXML_NS`](sig/OOXML_NS.md) | Unified ISO/IEC 29500-1 (Strict), ISO/IEC 29500-4 (Transitional), and Office 2010-365 namespace, relationship-type, content-type, and ST\_Xstring (`_xHHHH_`) registry. |
 | [`OOXML_NUM_FMT`](sig/OOXML_NUM_FMT.md) | SpreadsheetML Excel date serials (1900 with Lotus 1900-02-29 bug, and 1904) bridged to `lib/calendar`, plus full 4-section Excel custom number-format compiler and formatter (built-in IDs 0..49 and custom format strings). |
 | [`OOXML_PPTX`](sig/OOXML_PPTX.md) | ISO/IEC 29500-1 section 19 &amp; Part 4 PresentationML (`.pptx`, `.pptm`, `.potx`, `.potm`, `.ppsx`, `.ppsm`) reader with 3-tier Master -\> Layout -\> Slide placeholder inheritance, creator, and lossless surgical updater. |

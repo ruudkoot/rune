@@ -12,7 +12,7 @@ struct
     | CNumber of real
     | CString of string
     | CBool of bool
-    | CError of OoxmlFormula.excel_error
+    | CError of Formula.formula_error
     | CDate of DateTime.plain
 
   datatype formula_kind =
@@ -295,7 +295,7 @@ struct
            | NONE => CEmpty)
       | "str" => (case vTxtOpt of SOME s => CString (OoxmlNs.decodeXstring s) | NONE => CString "")
       | "b" => (case Option.mapPartial OoxmlUnit.parseOnOff vTxtOpt of SOME b => CBool b | NONE => CBool false)
-      | "e" => (case Option.mapPartial OoxmlFormula.parseError vTxtOpt of SOME err => CError err | NONE => CError OoxmlFormula.ErrValue)
+      | "e" => (case Option.mapPartial Formula.parseError vTxtOpt of SOME err => CError err | NONE => CError Formula.ErrValue)
       | "d" =>
           (case vTxtOpt of
              SOME iso =>
@@ -316,7 +316,7 @@ struct
       let
         val doc = Opc.readPartXml (#pkg wb, #partName sh)
         val sst = #sst wb
-        val sharedMasters = ref (IntMap.empty : (int * int * OoxmlFormula.expr) IntMap.map)
+        val sharedMasters = ref (IntMap.empty : (int * int * Formula.expr) IntMap.map)
         val cellsRev = ref ([] : cell list)
         val () =
           case findLoc (#root doc, "sheetData") of
@@ -335,7 +335,7 @@ struct
                     List.app (fn cEl =>
                       let
                         val (row, col) =
-                          case Option.mapPartial OoxmlFormula.parseA1 (anyAttr (cEl, "r")) of
+                          case Option.mapPartial Formula.parseA1 (anyAttr (cEl, "r")) of
                             SOME cr => (autoCol := #col cr + 1; (#row cr, #col cr))
                           | NONE => let val c = !autoCol in autoCol := c + 1; (rIdx, c) end
                         val sIdx = Option.mapPartial parseIntA (anyAttr (cEl, "s"))
@@ -354,15 +354,15 @@ struct
                                     in
                                       case anyAttr (fEl, "ref") of
                                         SOME refRng =>
-                                          ((sharedMasters := IntMap.insert (!sharedMasters, si, (row, col, OoxmlFormula.parse rawTxt)))
-                                           handle OoxmlFormula.FormulaError _ => ();
+                                          ((sharedMasters := IntMap.insert (!sharedMasters, si, (row, col, Formula.parse Formula.ExcelA1 rawTxt)))
+                                           handle Formula.FormulaError _ => ();
                                            SOME {text = rawTxt, kind = FSharedMaster {si = si, refRange = refRng}})
                                       | NONE =>
                                           let
                                             val expanded =
                                               case IntMap.find (!sharedMasters, si) of
                                                 SOME (mR, mC, mExpr) =>
-                                                  OoxmlFormula.toString (OoxmlFormula.shift {dRow = row - mR, dCol = col - mC} mExpr)
+                                                  Formula.toString Formula.ExcelA1 (Formula.shift {dRow = row - mR, dCol = col - mC} mExpr)
                                               | NONE => rawTxt
                                           in SOME {text = expanded, kind = FSharedRef si} end
                                     end
@@ -394,7 +394,7 @@ struct
       | CString s => OoxmlNumFmt.formatText cf s
       | CBool true => "TRUE"
       | CBool false => "FALSE"
-      | CError e => OoxmlFormula.errorToString e
+      | CError e => Formula.errorToString e
       | CDate pl => CalendarFormat.toIsoPlain pl
     end
 
@@ -496,20 +496,25 @@ struct
 
   (* ---- Workbook-wide formula evaluation with cycle guard ---- *)
 
-  fun cellValToFormula (sys : OoxmlNumFmt.date_system) (cv : cell_value) : OoxmlFormula.value =
+  fun cellValToFormula (sys : OoxmlNumFmt.date_system) (cv : cell_value) : Formula.value =
     case cv of
-      CEmpty => OoxmlFormula.VEmpty
-    | CNumber r => OoxmlFormula.VNum r
-    | CString s => OoxmlFormula.VStr s
-    | CBool b => OoxmlFormula.VBool b
-    | CError e => OoxmlFormula.VErr e
-    | CDate pl => OoxmlFormula.VNum (OoxmlNumFmt.dateTimeToSerial sys pl)
+      CEmpty => Formula.VEmpty
+    | CNumber r => Formula.VNum r
+    | CString s => Formula.VStr s
+    | CBool b => Formula.VBool b
+    | CError e => Formula.VErr e
+    | CDate pl => Formula.VNum (OoxmlNumFmt.dateTimeToSerial sys pl)
 
-  fun evaluateCell (wb : workbook, sheetName : string, {row, col}) : OoxmlFormula.value =
+  fun dateSysToEpoch (sys : OoxmlNumFmt.date_system) : Formula.date_epoch =
+    case sys of
+      OoxmlNumFmt.Date1900 => Formula.EpochExcel1900
+    | OoxmlNumFmt.Date1904 => Formula.EpochExcel1904
+
+  fun evaluateCell (wb : workbook, sheetName : string, {row, col}) : Formula.value =
     let
       (* Cache parsed cell grids per sheet lazily *)
       val gridCache = ref (StringMap.empty : cell StringMap.map StringMap.map)
-      val valCache = ref (StringMap.empty : OoxmlFormula.value StringMap.map)
+      val valCache = ref (StringMap.empty : Formula.value StringMap.map)
       fun cellKey (r, c) = Int.toString r ^ ":" ^ Int.toString c
       fun fullKey (sh, r, c) = Ascii.toLower sh ^ "!" ^ cellKey (r, c)
 
@@ -529,39 +534,39 @@ struct
               in gridCache := StringMap.insert (!gridCache, sk, g); g end
         end
 
-      fun evalRec (visiting : StringSet.set) (sh : string, r : int, c : int) : OoxmlFormula.value =
+      fun evalRec (visiting : StringSet.set) (sh : string, r : int, c : int) : Formula.value =
         let val fk = fullKey (sh, r, c)
         in
           case StringMap.find (!valCache, fk) of
             SOME v => v
           | NONE =>
-              if StringSet.member (visiting, fk) then OoxmlFormula.VErr OoxmlFormula.ErrRef
+              if StringSet.member (visiting, fk) then Formula.VErr Formula.ErrRef
               else
                 let
                   val g = sheetGrid sh
                   val v =
                     case StringMap.find (g, cellKey (r, c)) of
-                      NONE => OoxmlFormula.VEmpty
+                      NONE => Formula.VEmpty
                     | SOME cell =>
                         (case #formula cell of
                            NONE => cellValToFormula (#dateSys wb) (#value cell)
                          | SOME {text, ...} =>
                              let
                                val visiting' = StringSet.add (visiting, fk)
-                               val env : OoxmlFormula.eval_env = {
+                               val env : Formula.eval_env = {
                                  currentSheet = sh,
                                  currentCell = {row = r, col = c},
-                                 dateSystem = #dateSys wb,
+                                 dateEpoch = dateSysToEpoch (#dateSys wb),
                                  resolveCell = evalRec visiting',
                                  resolveName = fn (_, nm) =>
                                    (case List.find (fn dn => Ascii.toLower (#name dn) = Ascii.toLower nm) (#defNames wb) of
-                                      SOME dn => (SOME (OoxmlFormula.parse (#formula dn)) handle _ => NONE)
+                                      SOME dn => (SOME (Formula.parse Formula.ExcelA1 (#formula dn)) handle _ => NONE)
                                     | NONE => NONE),
                                  resolveStructRef = fn _ => NONE
                                }
                              in
-                               OoxmlFormula.eval env (OoxmlFormula.parse text)
-                               handle OoxmlFormula.FormulaError _ => cellValToFormula (#dateSys wb) (#value cell)
+                               Formula.eval env (Formula.parse Formula.ExcelA1 text)
+                               handle Formula.FormulaError _ => cellValToFormula (#dateSys wb) (#value cell)
                              end)
                 in
                   valCache := StringMap.insert (!valCache, fk, v);
@@ -831,7 +836,7 @@ struct
   fun buildCellElem (ed : editor, prefixOpt : string option, row : int, col : int, v : cell_value, formulaOpt : string option, styleIdx : int option) : Xml.element =
     let
       val s = XmlBuild.ns {prefix = prefixOpt, uri = OoxmlNs.nsUri (#conf ed, OoxmlNs.NsSml)}
-      val a1 = OoxmlFormula.formatA1 {row = row, col = col, rowAbs = false, colAbs = false}
+      val a1 = Formula.formatA1 {row = row, col = col, rowAbs = false, colAbs = false}
       val styleAttr = case styleIdx of SOME i => [XmlBuild.attr ("s", Int.toString i)] | NONE => []
       val fNodes = case formulaOpt of SOME f => [#node s "f" [] [XmlBuild.txt f]] | NONE => []
       val (tAttr, vNodes) =
@@ -845,7 +850,7 @@ struct
                  let val idx = internSst (ed, str)
                  in ([XmlBuild.attr ("t", "s")], [#node s "v" [] [XmlBuild.txt (Int.toString idx)]]) end)
         | CBool b => ([XmlBuild.attr ("t", "b")], [#node s "v" [] [XmlBuild.txt (if b then "1" else "0")]])
-        | CError e => ([XmlBuild.attr ("t", "e")], [#node s "v" [] [XmlBuild.txt (OoxmlFormula.errorToString e)]])
+        | CError e => ([XmlBuild.attr ("t", "e")], [#node s "v" [] [XmlBuild.txt (Formula.errorToString e)]])
         | CDate pl =>
             (case #conf ed of
                OoxmlNs.Strict => ([XmlBuild.attr ("t", "d")], [#node s "v" [] [XmlBuild.txt (CalendarFormat.toIsoPlain pl)]])
@@ -865,7 +870,7 @@ struct
       val s = XmlBuild.ns {prefix = prefOpt, uri = OoxmlNs.nsUri (#conf ed, OoxmlNs.NsSml)}
       val targetR1 = row + 1
       fun cellColOf (cEl : Xml.element) : int =
-        case Option.mapPartial OoxmlFormula.parseA1 (anyAttr (cEl, "r")) of SOME cr => #col cr | NONE => ~1
+        case Option.mapPartial Formula.parseA1 (anyAttr (cEl, "r")) of SOME cr => #col cr | NONE => ~1
       fun rowNumOf (rEl : Xml.element) : int =
         Option.getOpt (Option.mapPartial parseIntA (anyAttr (rEl, "r")), ~1)
 
@@ -1143,13 +1148,13 @@ struct
                   val res = evaluateCell (snapWb, #name si, {row = #row c, col = #col c})
                   val cv =
                     case res of
-                      OoxmlFormula.VEmpty => CEmpty
-                    | OoxmlFormula.VNum r => CNumber r
-                    | OoxmlFormula.VStr s => CString s
-                    | OoxmlFormula.VBool b => CBool b
-                    | OoxmlFormula.VErr e => CError e
-                    | OoxmlFormula.VArray ((OoxmlFormula.VNum r :: _) :: _) => CNumber r
-                    | OoxmlFormula.VArray ((OoxmlFormula.VStr s :: _) :: _) => CString s
+                      Formula.VEmpty => CEmpty
+                    | Formula.VNum r => CNumber r
+                    | Formula.VStr s => CString s
+                    | Formula.VBool b => CBool b
+                    | Formula.VErr e => CError e
+                    | Formula.VArray ((Formula.VNum r :: _) :: _) => CNumber r
+                    | Formula.VArray ((Formula.VStr s :: _) :: _) => CString s
                     | _ => CEmpty
                 in setFormula ed {sheet = #name si, row = #row c, col = #col c, formula = text, cachedValue = SOME cv, styleIdx = #styleIdx c} end)
             (readSheetCells (snapWb, si)))

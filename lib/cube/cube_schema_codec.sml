@@ -8,22 +8,8 @@ struct
 
   (* ---- Shared Helpers ---- *)
 
-  fun lowerAscii (s : string) : string = String.map Char.toLower s
-
-  fun trimAscii (s : string) : string =
-    let
-      val n = String.size s
-      fun left i =
-        if i < n andalso Char.isSpace (String.sub (s, i)) then left (i + 1)
-        else i
-      fun right j =
-        if j > 0 andalso Char.isSpace (String.sub (s, j - 1)) then right (j - 1)
-        else j
-      val l = left 0
-      val r = right n
-    in
-      if l >= r then "" else String.substring (s, l, r - l)
-    end
+  val lowerAscii = CubeUtil.lowerAscii
+  val trimAscii = CubeUtil.trimAscii
 
   fun splitCommaTrim (s : string) : string list =
     if trimAscii s = "" then []
@@ -38,52 +24,9 @@ struct
           parts
       end
 
-  fun tildeToMinus (s : string) : string =
-    String.translate (fn #"~" => "-" | c => String.str c) s
-
-  fun parseSignedInt (s : string) : int option =
-    let
-      val t = trimAscii s
-      val n = String.size t
-    in
-      if n = 0 then NONE
-      else
-        let
-          val (neg, startIdx) =
-            case String.sub (t, 0) of
-              #"-" => (true, 1)
-            | #"~" => (true, 1)
-            | #"+" => (false, 1)
-            | _ => (false, 0)
-        in
-          if startIdx >= n then NONE
-          else
-            let
-              fun allDigits i =
-                if i >= n then true
-                else Char.isDigit (String.sub (t, i)) andalso allDigits (i + 1)
-            in
-              if not (allDigits startIdx) then NONE
-              else
-                let
-                  val magStr = String.substring (t, startIdx, n - startIdx)
-                  val smlStr = if neg then "~" ^ magStr else magStr
-                in
-                  Int.fromString smlStr
-                end
-            end
-        end
-    end
-
-  fun parseBoolStr (s : string) : bool option =
-    case lowerAscii (trimAscii s) of
-      "true" => SOME true
-    | "1" => SOME true
-    | "yes" => SOME true
-    | "false" => SOME false
-    | "0" => SOME false
-    | "no" => SOME false
-    | _ => NONE
+  val tildeToMinus = CubeUtil.tildeToMinus
+  val parseSignedInt = CubeUtil.parseSignedInt
+  val parseBoolStr = CubeUtil.parseBoolStr
 
   (* ---- Account / Aggregator / Precision / Dialect Codecs ---- *)
 
@@ -245,47 +188,13 @@ struct
 
   (* ---- Mondrian 3/4 XML Codec (`lib/xml`) ---- *)
 
-  fun elLocalName (e : Xml.element) : string = #localName (#name e)
-  fun elLocalLower (e : Xml.element) : string = lowerAscii (elLocalName e)
-
-  fun childElements (e : Xml.element) : Xml.element list =
-    List.mapPartial
-      (fn Xml.Element child => SOME child
-        | _ => NONE)
-      (#children e)
-
-  fun childElementsNamed (e : Xml.element, nameLower : string) : Xml.element list =
-    List.filter (fn c => elLocalLower c = nameLower) (childElements e)
-
-  fun firstChildNamed (e : Xml.element, nameLower : string) : Xml.element option =
-    List.find (fn c => elLocalLower c = nameLower) (childElements e)
-
-  fun elementText (e : Xml.element) : string =
-    let
-      val parts =
-        List.mapPartial
-          (fn Xml.Text s => SOME s
-            | _ => NONE)
-          (#children e)
-    in
-      String.concat parts
-    end
-
-  fun findAttr (e : Xml.element, attrName : string) : string option =
-    let
-      val attrs = #attributes e
-      val exact = List.find (fn a => #localName (#name a) = attrName) attrs
-    in
-      case exact of
-        SOME a => SOME (#value a)
-      | NONE =>
-          let val low = lowerAscii attrName
-          in
-            case List.find (fn a => lowerAscii (#localName (#name a)) = low) attrs of
-              SOME a => SOME (#value a)
-            | NONE => NONE
-          end
-    end
+  val elLocalName = CubeXmlUtil.elLocalName
+  val elLocalLower = CubeXmlUtil.elLocalLower
+  val childElements = CubeXmlUtil.childElements
+  val childElementsNamed = CubeXmlUtil.childElementsNamed
+  val firstChildNamed = CubeXmlUtil.firstChildNamed
+  val elementText = CubeXmlUtil.elementText
+  val findAttr = CubeXmlUtil.findAttr
 
   fun reqAttr (ctx : string, e : Xml.element, attrName : string) : string =
     case findAttr (e, attrName) of
@@ -1099,13 +1008,7 @@ struct
       }
     end
 
-  fun rejectUnexpandedEntities (e : Xml.element) : unit =
-    List.app
-      (fn Xml.UnexpandedEntity nm =>
-            raise CodecError ("Unexpanded XML entity '&" ^ nm ^ ";' is not permitted in Mondrian schema")
-        | Xml.Element ch => rejectUnexpandedEntities ch
-        | _ => ())
-      (#children e)
+  val rejectUnexpandedEntities = CubeXmlUtil.rejectUnexpandedEntities CodecError
 
   fun fromMondrianDoc (doc : Xml.document) : CubeSchema.catalog_def =
     let
@@ -1159,30 +1062,7 @@ struct
     end
 
   fun fromMondrianXmlWith (limits : CubeVal.limits) (xml : string) : CubeSchema.catalog_def =
-    let
-      val maxBytes = #maxSchemaBytes limits
-      val () =
-        if String.size xml > maxBytes then
-          raise CodecError ("Mondrian XML payload (" ^ Int.toString (String.size xml) ^
-                            " bytes) exceeds maxSchemaBytes (" ^ Int.toString maxBytes ^ ")")
-        else ()
-      val xlimits : XmlConfig.limits = {
-        maxInputBytes = SOME maxBytes,
-        maxElementDepth = SOME (#maxXmlDepth limits),
-        maxEntityDepth = #maxEntityDepth XmlConfig.defaultLimits,
-        maxEntityExpansions = #maxEntityExpansions XmlConfig.defaultLimits,
-        maxExpandedBytes = SOME maxBytes,
-        maxAttributes = #maxAttributes XmlConfig.defaultLimits,
-        maxTokenBytes = SOME maxBytes,
-        maxDtdStates = #maxDtdStates XmlConfig.defaultLimits
-      }
-      val cfg = XmlConfig.withLimits xlimits (XmlConfig.withResolver XmlConfig.Deny XmlConfig.default)
-      val doc =
-        Xml.parseWith cfg xml
-        handle XmlPos.XmlError e => raise CodecError (XmlPos.formatError e)
-    in
-      fromMondrianDoc doc
-    end
+    fromMondrianDoc (CubeXmlUtil.parseXmlWithLimits CodecError limits "Mondrian XML" xml)
 
   fun fromMondrianXml (xml : string) : CubeSchema.catalog_def =
     fromMondrianXmlWith CubeVal.defaultLimits xml

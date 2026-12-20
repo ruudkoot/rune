@@ -115,10 +115,7 @@ struct
      customAggregate = fn _ => NONE,
      customWindow = fn _ => NONE}
 
-  fun normVal (v : SqliteValue.value) : SqliteValue.value =
-    case v of
-      SqliteValue.Real r => if Real.isNan r then SqliteValue.Null else v
-    | _ => v
+  val normVal = SqliteUtil.normVal
 
   fun boolToVal (b : bool) : SqliteValue.value =
     SqliteValue.Int (if b then 1 : Int64.int else 0 : Int64.int)

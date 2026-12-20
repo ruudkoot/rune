@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure Asn1SchemaDoc :> ASN1_SCHEMA_DOC
+structure Asn1SchemaDoc : ASN1_SCHEMA_DOC
 ```
 
 ## Members
@@ -23,7 +23,7 @@ What each means is on [`ASN1_SCHEMA_DOC`](../sig/ASN1_SCHEMA_DOC.md); the types 
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`diff_stats`](../sig/ASN1_SCHEMA_DOC.md#type-diff_stats) | `{deletedNodes : int, insertedNodes : int, preservedBytes : int, rewrittenNodes : int, totalBytes : int}` |
-| type | [`doc`](../sig/ASN1_SCHEMA_DOC.md#type-doc) | *a type of its own* |
+| type | [`doc`](../sig/ASN1_SCHEMA_DOC.md#type-doc) | `{cfg : Asn1Config.config, deleted : int, inserted : int, modules : {assignments : Asn1Schema.assignment list, defaultTags : Asn1Schema.default_tags, exports : string list option, extensibilityImplied : bool, imports : {fromModule : string, fromOid : Asn1Oid.oid option, symbols : string list} list, name : string, oid : Asn1Oid.oid option, span : {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}} list, originalLen : int, rewritten : int, text : string, untouchedBytes : int}` |
 | val | [`addExtensionField`](../sig/ASN1_SCHEMA_DOC.md#val-addextensionfield) | `doc * string * string * {defaultVal : Asn1.value option, extensionGroup : int option, name : string, optional : bool, typ : Asn1Schema.asn_type} -> doc` |
 | val | [`addField`](../sig/ASN1_SCHEMA_DOC.md#val-addfield) | `doc * string * string * {defaultVal : Asn1.value option, extensionGroup : int option, name : string, optional : bool, typ : Asn1Schema.asn_type} -> doc` |
 | val | [`addImport`](../sig/ASN1_SCHEMA_DOC.md#val-addimport) | `doc * string * string * string -> doc` |

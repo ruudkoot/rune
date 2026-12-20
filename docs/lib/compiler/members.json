@@ -796,9 +796,128 @@
      "page": "sig/COMPILER_API.md#val-analysis.documentationat"
     }
    ]
+  },
+  "STAMP_TABLE": {
+   "doc": "Dense integer-keyed mutable stamp table, keeping bucket-array backing\nstorage for O(1) session storage swaps and O(min(range, buckets)) range\noperations while avoiding flat-build collisions with `lib/collections`.\n\n",
+   "page": "sig/STAMP_TABLE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "table",
+     "spec": "type 'a table",
+     "doc": "Mutable dense stamp-keyed map supporting O(1) session storage swaps and range rollback.\n\n",
+     "page": "sig/STAMP_TABLE.md#type-table"
+    },
+    {
+     "kind": "type",
+     "name": "storage",
+     "spec": "type 'a storage",
+     "doc": "Opaque snapshot of a table's backing storage for session switching.\n\n",
+     "page": "sig/STAMP_TABLE.md#type-storage"
+    },
+    {
+     "kind": "val",
+     "name": "table",
+     "spec": "val table : int -> 'a table",
+     "doc": "`table cap` allocates a fresh stamp table with initial bucket capacity `cap`.\n\n",
+     "page": "sig/STAMP_TABLE.md#val-table"
+    },
+    {
+     "kind": "val",
+     "name": "find",
+     "spec": "val find : 'a table * int -> 'a option",
+     "doc": "`find (t, k)` returns `SOME v` if stamp `k` is bound in `t`, or `NONE`.\n\n**Example** `let val t = StampTable.table 8 in StampTable.insert (t, 3, \"x\"); StampTable.find (t, 3) end = SOME \"x\"`\n\n",
+     "page": "sig/STAMP_TABLE.md#val-find"
+    },
+    {
+     "kind": "val",
+     "name": "insert",
+     "spec": "val insert : 'a table * int * 'a -> unit",
+     "doc": "`insert (t, k, v)` binds or overwrites stamp `k` in place with `v`.\n\n",
+     "page": "sig/STAMP_TABLE.md#val-insert"
+    },
+    {
+     "kind": "val",
+     "name": "remove",
+     "spec": "val remove : 'a table * int -> unit",
+     "doc": "`remove (t, k)` removes stamp `k` from `t` if present.\n\n",
+     "page": "sig/STAMP_TABLE.md#val-remove"
+    },
+    {
+     "kind": "val",
+     "name": "clear",
+     "spec": "val clear : 'a table -> unit",
+     "doc": "`clear t` removes all entries from `t`.\n\n",
+     "page": "sig/STAMP_TABLE.md#val-clear"
+    },
+    {
+     "kind": "val",
+     "name": "app",
+     "spec": "val app : (int * 'a -> unit) -> 'a table -> unit",
+     "doc": "`app f t` invokes `f (k, v)` for each binding in `t`.\n\n",
+     "page": "sig/STAMP_TABLE.md#val-app"
+    },
+    {
+     "kind": "val",
+     "name": "update",
+     "spec": "val update : 'a table * int * ('a option -> 'a) -> unit",
+     "doc": "`update (t, k, f)` sets stamp `k` to `f (find (t, k))` in a single bucket lookup.\n\n",
+     "page": "sig/STAMP_TABLE.md#val-update"
+    },
+    {
+     "kind": "val",
+     "name": "bump",
+     "spec": "val bump : int table * int -> unit",
+     "doc": "`bump (t, k)` increments the integer count at stamp `k` (initializing to `1` if absent).\n\n",
+     "page": "sig/STAMP_TABLE.md#val-bump"
+    },
+    {
+     "kind": "val",
+     "name": "copy",
+     "spec": "val copy : 'a table -> 'a table",
+     "doc": "`copy t` returns an independent shallow copy of `t` with fresh buckets and binding cells.\n\n",
+     "page": "sig/STAMP_TABLE.md#val-copy"
+    },
+    {
+     "kind": "val",
+     "name": "restore",
+     "spec": "val restore : 'a table * 'a table -> unit",
+     "doc": "`restore (dst, src)` replaces `dst`'s contents in place from `src` without sharing buckets or cells.\n\n",
+     "page": "sig/STAMP_TABLE.md#val-restore"
+    },
+    {
+     "kind": "val",
+     "name": "saveStorage",
+     "spec": "val saveStorage : 'a table -> 'a storage",
+     "doc": "`saveStorage t` captures `t`'s backing storage handle in O(1).\n\n",
+     "page": "sig/STAMP_TABLE.md#val-savestorage"
+    },
+    {
+     "kind": "val",
+     "name": "restoreStorage",
+     "spec": "val restoreStorage : 'a table * 'a storage -> unit",
+     "doc": "`restoreStorage (t, st)` swaps `t`'s backing storage handle to `st` in O(1).\n\n",
+     "page": "sig/STAMP_TABLE.md#val-restorestorage"
+    },
+    {
+     "kind": "val",
+     "name": "removeRange",
+     "spec": "val removeRange : 'a table * int * int -> unit",
+     "doc": "`removeRange (t, lo, hi)` removes all stamps `k` with `lo <= k < hi`.\n\n",
+     "page": "sig/STAMP_TABLE.md#val-removerange"
+    },
+    {
+     "kind": "val",
+     "name": "copyRange",
+     "spec": "val copyRange : 'a table * int * int -> 'a table",
+     "doc": "`copyRange (t, lo, hi)` returns a fresh table holding all bindings in `t` with `lo <= k < hi`.\n\n",
+     "page": "sig/STAMP_TABLE.md#val-copyrange"
+    }
+   ]
   }
  },
  "structures": {
-  "CompilerApi": "COMPILER_API"
+  "CompilerApi": "COMPILER_API",
+  "StampTable": "STAMP_TABLE"
  }
 }

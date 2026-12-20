@@ -86,17 +86,17 @@ struct
 
   fun hashBytes (alg : hash_alg, bv : Word8Vector.vector) : Word8Vector.vector =
     case alg of
-      Sha1 => Sha1.digestBytes bv
-    | Sha256 => Sha256.digestBytes bv
-    | Sha384 => Sha384.digestBytes bv
-    | Sha512 => Sha512.digestBytes bv
+      Sha1 => Sha1.digest bv
+    | Sha256 => Sha256.digest bv
+    | Sha384 => Sha384.digest bv
+    | Sha512 => Sha512.digest bv
 
   fun hashPair (alg : hash_alg, a : Word8Vector.vector, b : Word8Vector.vector) : Word8Vector.vector =
     case alg of
-      Sha1 => Sha1.finishBytes (Sha1.updateBytes (Sha1.updateBytes (Sha1.empty, a), b))
-    | Sha256 => Sha256.finishBytes (Sha256.updateBytes (Sha256.updateBytes (Sha256.empty, a), b))
-    | Sha384 => Sha384.finishBytes (Sha384.updateBytes (Sha384.updateBytes (Sha384.empty, a), b))
-    | Sha512 => Sha512.finishBytes (Sha512.updateBytes (Sha512.updateBytes (Sha512.empty, a), b))
+      Sha1 => Sha1.finish (Sha1.update (Sha1.update (Sha1.empty, a), b))
+    | Sha256 => Sha256.finish (Sha256.update (Sha256.update (Sha256.empty, a), b))
+    | Sha384 => Sha384.finish (Sha384.update (Sha384.update (Sha384.empty, a), b))
+    | Sha512 => Sha512.finish (Sha512.update (Sha512.update (Sha512.empty, a), b))
 
   fun hmacBytes (alg : hash_alg, key : Word8Vector.vector, msg : Word8Vector.vector) : Word8Vector.vector =
     case alg of
@@ -189,8 +189,8 @@ struct
       fun xpad padByte =
         Word8Vector.tabulate (64, fn i =>
           if i < 20 then Word8.xorb (Word8Vector.sub (hFinal, i), padByte) else padByte)
-      val x1 = Sha1.digestBytes (xpad 0wx36)
-      val x2 = Sha1.digestBytes (xpad 0wx5C)
+      val x1 = Sha1.digest (xpad 0wx36)
+      val x2 = Sha1.digest (xpad 0wx5C)
       val x3 = Word8Vector.concat [x1, x2]
     in
       Word8VectorSlice.vector (Word8VectorSlice.slice (x3, 0, SOME keyBytes))
@@ -379,7 +379,7 @@ struct
             val aesKey = Aes.expandKey rawKey
             val verif = Aes.ecbDecrypt {key = aesKey, data = encVerifier}
             val verifHashDec = Aes.ecbDecrypt {key = aesKey, data = encVerifierHash}
-            val expectedHash = Sha1.digestBytes verif
+            val expectedHash = Sha1.digest verif
             val actualHash = Word8VectorSlice.vector (Word8VectorSlice.slice (verifHashDec, 0, SOME 20))
             val () =
               if not (ConstantTime.equalBytes (expectedHash, actualHash)) then
@@ -585,7 +585,7 @@ struct
             val rawKey = standardDeriveAesKey (salt, password, keyBytes)
             val aesKey = Aes.expandKey rawKey
             val encVerif = Aes.ecbEncryptZeroPad {key = aesKey, data = verifier}
-            val encVerifHash = Aes.ecbEncryptZeroPad {key = aesKey, data = Sha1.digestBytes verifier}
+            val encVerifHash = Aes.ecbEncryptZeroPad {key = aesKey, data = Sha1.digest verifier}
             val encBody = Aes.ecbEncryptZeroPad {key = aesKey, data = packageBytes}
             val encPkgBytes = Word8Vector.concat [lenHdrVec, encBody]
             val cspName = Encoding.encodeString (Encoding.Utf16LE, "Microsoft Enhanced RSA and AES Cryptographic Provider\000")

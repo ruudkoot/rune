@@ -8,16 +8,16 @@ structure Usage =
 struct
   val recording = ref false
   val () = CompilerState.cellRoot ("Usage.recording", recording)
-  val used : unit StringMap.map ref = ref StringMap.empty
+  val used : StringSet.set ref = ref StringSet.empty
   val () = CompilerState.cellRoot ("Usage.used", used)
 
   fun use (kind : string, name : string) : unit =
-    if !recording then used := StringMap.insert (!used, kind ^ " " ^ name, ()) else ()
+    if !recording then used := StringSet.add (!used, kind ^ " " ^ name) else ()
 
   (* f () recorded: its result, and the names it looked up, each once *)
   fun record (f : unit -> 'a) : 'a * string list =
     let
-      val () = (recording := true; used := StringMap.empty)
+      val () = (recording := true; used := StringSet.empty)
       val r = f () handle e => (recording := false; raise e)
-    in recording := false; (r, StringMap.listKeys (!used)) end
+    in recording := false; (r, StringSet.toList (!used)) end
 end

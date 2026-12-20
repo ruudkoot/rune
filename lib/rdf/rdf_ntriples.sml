@@ -25,7 +25,8 @@ struct
     limits = RdfLimits.defaults
   }
 
-  fun posOf (line, col, off) : RdfError.pos = {line = line, col = col, offset = off}
+  fun posOf (line, col, off) : RdfError.pos =
+    {byteOffset = IntInf.fromInt off, bitOffset = 0, line = line, column = col}
   fun failAt (kind, code, line, col, msg) = RdfError.failAt (kind, code, SOME (posOf (line, col, col - 1)), msg)
 
   val hexVal = Ascii.hexVal

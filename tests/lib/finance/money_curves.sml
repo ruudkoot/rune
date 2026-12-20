@@ -137,6 +137,12 @@ struct
         andalso approxEq (#amount scaledA, 100.208, 1.0e~12)
         andalso approxEq (#amount roundedUsd, 12.35, 1.0e~12)
         andalso approxEq (#amount roundedJpy, 1235.0, 1.0e~12)
+        andalso Real.== (#amount (Money.roundMinor (Money.money (Money.jpy, 0.49999999999999994))), 0.0)
+        andalso Real.== (#amount (Money.roundMinor (Money.money (Money.jpy, ~0.49999999999999994))), 0.0)
+        andalso not (Real.signBit (#amount (Money.roundMinor (Money.money (Money.jpy, ~0.49999999999999994)))))
+        andalso Real.== (#amount (Money.roundMinor (Money.money (Money.jpy, 4503599627370497.0))), 4503599627370497.0)
+        andalso Real.== (#amount (Money.roundMinor (Money.money (Money.usd, 1.0e307))), 1.0e307)
+        andalso not (Real.signBit (#amount (Money.roundMinor (Money.money (Money.usd, ~0.0)))))
         andalso #currency eurToUsd = Money.usd
         andalso approxEq (#amount eurToUsd, 110.0, 1.0e~12)
         andalso Money.formatAmount (Money.money (Money.usd, 1234.5)) = "1234.50 USD"

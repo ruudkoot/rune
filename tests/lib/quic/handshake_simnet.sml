@@ -108,12 +108,20 @@ struct
         case QuicConn.connectionInfo cli of
           SOME info => #alpnProtocol info = SOME "h3"
         | NONE => false
+      val cBidi2 = QuicConn.openBidiStream cli
+      val small = Byte.stringToBytes "ab"
+      fun spamStream 0 = QuicConn.writeStream (cli, cBidi2, Word8Vector.fromList [], true)
+        | spamStream k = (QuicConn.writeStream (cli, cBidi2, small, false); spamStream (k - 1))
+      val () = spamStream 600
+      val () = pump (60, [], [])
+      val (b2Got, b2Fin) = QuicConn.readStream (srv, cBidi2, 65536)
     in
       (QuicConn.isEstablished cli andalso QuicConn.isEstablished srv andalso alpnOk,
        ampOk,
        sGot0 = msg0 andalso sFin0 andalso sGot4 = msg4 andalso sFin4
        andalso sGot2 = msg2 andalso sFin2 andalso sDgram = SOME dgramPayload
-       andalso cGot0 = reply0 andalso cFin0)
+       andalso cGot0 = reply0 andalso cFin0
+       andalso Word8Vector.length b2Got = 1200 andalso b2Fin)
     end
 
   fun testQuicV1AndV2 () =
@@ -201,7 +209,7 @@ struct
           val st = Quic.toStream (cli, sid2)
           val () = NetStream.writeString (st, "via-toStream")
           val () = NetStream.shutdownWrite st
-          val res2 = Byte.bytesToString (NetStream.readAll st)
+          val res2 = Byte.bytesToString (NetStream.readAll {maxBytes = 65536} st)
           val () = NetStream.close st
           val () = Quic.closeClient (cli, {isApp = false, errorCode = QuicTypes.noError, reason = "done"})
         in (res, res2) end)

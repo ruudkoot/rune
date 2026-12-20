@@ -94,6 +94,13 @@
      "spec": "val rotateDeg : real -> node -> node",
      "doc": "`rotateDeg deg n` wraps `n` in a rotation `Transform` by `deg` degrees around the origin.\n\n**Example** `case bounds (rotateDeg 90.0 (Fill {contours = DrawPath.rect {minX = 0.0, minY = 0.0, maxX = 10.0, maxY = 0.0}, rule = NonZero, paint = Solid Color.black})) of Geom2d.Box b => Real.abs (#maxY b - 10.0) < 1.0e~9 | Geom2d.EmptyBox => false`\n\n",
      "page": "sig/DRAW.md#val-rotatedeg"
+    },
+    {
+     "kind": "val",
+     "name": "sortGradientStops",
+     "spec": "val sortGradientStops : gradient_stop list -> (real * Color.t) list",
+     "doc": "`sortGradientStops stops` filters non-finite offsets, clamps offsets to `[0.0, 1.0]`, and stably sorts `stops` by offset.\n\n**Example** `List.length (sortGradientStops [{offset = 1.5, color = Color.white}, {offset = 0.0 / 0.0, color = Color.transparent}, {offset = ~0.2, color = Color.black}]) = 2`\n\n",
+     "page": "sig/DRAW.md#val-sortgradientstops"
     }
    ]
   },

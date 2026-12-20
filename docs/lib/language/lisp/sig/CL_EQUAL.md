@@ -1,6 +1,6 @@
 # signature CL_EQUAL
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_EQUAL**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_EQUAL**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure ClEqual :> CL_EQUAL
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ClEqual`](../str/ClEqual.md) | ANSI Common Lisp equality predicates (`EQ`, `EQL`, `EQUAL`, `EQUALP`) and GC-safe hashing (`cl_equal_sig.sml`). | [lib/language/lisp/runtime/cl\_equal.sml](../../../../../lib/language/lisp/runtime/cl_equal.sml) |
+| [`ClEqual`](../str/ClEqual.md) | ANSI Common Lisp equality predicates (`EQ`, `EQL`, `EQUAL`, `EQUALP`) and GC-safe hashing ([`CL_EQUAL`](CL_EQUAL.md)). | [lib/language/lisp/runtime/cl\_equal.sml](../../../../../lib/language/lisp/runtime/cl_equal.sml) |
 
 ANSI Common Lisp equality predicates (`EQ`, `EQL`, cycle-safe `EQUAL`,
 cycle-safe `EQUALP`) and deterministic `SXHASH` over [`ClVal`](../str/ClVal.md)

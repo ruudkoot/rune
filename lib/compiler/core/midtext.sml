@@ -109,13 +109,13 @@ struct
       (* each node once: a type of 2^n nodes as a tree is n here; and one
          of more than bigType as a tree an abbreviation, numbered after its
          parts' (%N) *)
-      val collected : unit IntTable.table = IntTable.table 256
-      val abbrevs : int IntTable.table = IntTable.table 16
+      val collected : unit StampTable.table = StampTable.table 256
+      val abbrevs : int StampTable.table = StampTable.table 16
       val abbrevOrder : Ty.ty list ref = ref []
       fun collect (t : Ty.ty) : unit =
-        if isSome (IntTable.find (collected, Ty.id t)) then ()
+        if isSome (StampTable.find (collected, Ty.id t)) then ()
         else
-          (IntTable.insert (collected, Ty.id t, ());
+          (StampTable.insert (collected, Ty.id t, ());
            case Ty.view t of
              Ty.Con (stamp, name, args) =>
                (List.app collect args;
@@ -141,7 +141,7 @@ struct
            | Ty.Var _ => ()
            | Ty.ExnCon => ();
            if Ty.size t > bigType then
-             (IntTable.insert (abbrevs, Ty.id t, List.length (!abbrevOrder) + 1); abbrevOrder := t :: !abbrevOrder)
+             (StampTable.insert (abbrevs, Ty.id t, List.length (!abbrevOrder) + 1); abbrevOrder := t :: !abbrevOrder)
            else ())
       fun collectAtom a =
         case a of
@@ -173,7 +173,7 @@ struct
                    | Do (gs, e) => (List.app (collect o #2 o #2) gs; collectExp e)) p
 
       fun tyName (stamp, name) = case IntMap.find (!tycons, stamp) of SOME (n, _) => n | NONE => name
-      fun abbrevOf t = Option.map (fn k => "%" ^ Int.toString k) (IntTable.find (abbrevs, Ty.id t))
+      fun abbrevOf t = Option.map (fn k => "%" ^ Int.toString k) (StampTable.find (abbrevs, Ty.id t))
       val ty = Ty.formatWith (gen, free, tyName, abbrevOf) false
       (* a type abbreviated, as its abbreviation says it *)
       fun abbrev t =
@@ -473,12 +473,12 @@ struct
          argument -- of a type name, of a type variable applied, or of a use
          (Ty.App) -- and where a value's type is read (valueTy), one is
          refused with the message it was made with. *)
-      val partials : string IntTable.table = IntTable.table 8
-      val saturatedOnes : unit IntTable.table = IntTable.table 64
+      val partials : string StampTable.table = StampTable.table 8
+      val saturatedOnes : unit StampTable.table = StampTable.table 64
       fun saturated (t : Ty.ty) : unit =
-        if isSome (IntTable.find (saturatedOnes, Ty.id t)) then ()
+        if isSome (StampTable.find (saturatedOnes, Ty.id t)) then ()
         else
-          (case IntTable.find (partials, Ty.id t) of
+          (case StampTable.find (partials, Ty.id t) of
              SOME msg => raise Syntax msg
            | NONE =>
                (case Ty.view t of
@@ -486,7 +486,7 @@ struct
                 | Ty.Arrow (a, b) => (saturated a; saturated b)
                 | Ty.Forall (_, b) => saturated b
                 | _ => ());
-           IntTable.insert (saturatedOnes, Ty.id t, ()))
+           StampTable.insert (saturatedOnes, Ty.id t, ()))
       fun ty () : Ty.ty =
         let val t = tuple ()
         in if peek () = SOME ARROW then (ignore (next ()); Ty.arrow (t, ty ())) else t end
@@ -522,7 +522,7 @@ struct
                    val t = Ty.con (stamp, b, args)
                  in
                    if List.length args > arity then raise Syntax msg
-                   else if List.length args < arity then (IntTable.insert (partials, Ty.id t, msg); t)
+                   else if List.length args < arity then (StampTable.insert (partials, Ty.id t, msg); t)
                    else t
                  end
              | NONE => raise Syntax ("an undeclared type " ^ n ^ where' ()))
@@ -538,7 +538,7 @@ struct
           val t = make args
         in
           if k > 2 then raise Syntax msg
-          else if k < 2 then (IntTable.insert (partials, Ty.id t, msg); t)
+          else if k < 2 then (StampTable.insert (partials, Ty.id t, msg); t)
           else t
         end
       and atomic () : Ty.ty list =

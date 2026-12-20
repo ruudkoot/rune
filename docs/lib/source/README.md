@@ -16,6 +16,7 @@ dumps.
 
 | Signature |  |
 | --- | --- |
+| [`LINE_TABLE`](sig/LINE_TABLE.md) | Precomputed line-start offset index over a source string for O(log lines) byte-offset to `(line, column)` and [`SourcePos.span`](sig/SOURCE_POS.md#type-span) resolution. |
 | [`SOURCE_POS`](sig/SOURCE_POS.md) | Portable source positions, byte/bit spans, and caret-underlined diagnostic rendering shared across parsers, validators, and lossless CST editors. |
 
 ---

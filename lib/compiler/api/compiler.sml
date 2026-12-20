@@ -157,7 +157,7 @@ struct
       let val ()=C.checked compiler
           val bindings=StringMap.fromList variables
           val ()=BuildFile.variables:=bindings
-      in CompilerBuildQuery.completions {file=file,text=text,offset=offset,variables=StringMap.listItemsi bindings,
+      in CompilerBuildQuery.completions {file=file,text=text,offset=offset,variables=StringMap.toList bindings,
            windows=windows,lib= #lib config} end))
     fun readHolding (Session {compiler=compiler as C.Session {config,token,...},mode},{file,workspace,variables,overlays,windows},
                      {held,read}) =

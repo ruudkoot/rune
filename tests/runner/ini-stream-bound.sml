@@ -7,49 +7,45 @@ structure IniStreamBound =
 struct
   val oneRecord =
     "[service]\nname = rune-worker\nport = 8080\nmode = release\nworkers = 16\n\n"
-
-  val chunkBytes =
-    Byte.stringToBytes (String.concat (List.tabulate (256, fn _ => oneRecord)))
-  val chunkLen = Word8Vector.length chunkBytes
-
-  val targetBytes =
-    case CommandLine.arguments () of
-      [s] => (case Int.fromString s of SOME mb => mb * 1024 * 1024 | NONE => 32 * 1024 * 1024)
-    | _ => 32 * 1024 * 1024
-
-  val targetChunks = (targetBytes + chunkLen - 1) div chunkLen
+  val chunkBytes = Byte.stringToBytes (BombHarness.repeatStr (oneRecord, 256))
 
   fun main () =
     let
-      val sentChunks = ref 0
-      val totalBytes = ref 0
-      fun refill () =
-        if !sentChunks < targetChunks then
-          (sentChunks := !sentChunks + 1;
-           totalBytes := !totalBytes + chunkLen;
-           SOME (Word8VectorSlice.full chunkBytes))
-        else NONE
-
+      val targetBytes = BombHarness.parseTargetBytes {
+        defaultBytes = IntInf.fromInt (32 * 1024 * 1024),
+        args = CommandLine.arguments ()
+      }
+      val feed = StreamBound.makeChunkRefill {
+        header = NONE,
+        chunk = chunkBytes,
+        footer = NONE,
+        targetBytes = targetBytes
+      }
       val cfg = IniConfig.withLimits IniConfig.unlimited IniConfig.default
-      val r = IniStream.fromChunks cfg refill
+      val r = IniStream.fromChunks cfg (#refill feed)
       val (secs, ents, maxOff) =
         IniStream.fold
           (fn (IniStream.SectionHeader _, sp, (s, e, m)) => (s + 1, e, IntInf.max (m, #byteOffset (#endPos sp)))
             | (IniStream.Entry _, sp, (s, e, m)) => (s, e + 1, IntInf.max (m, #byteOffset (#endPos sp)))
             | (_, sp, (s, e, m)) => (s, e, IntInf.max (m, #byteOffset (#endPos sp))))
           (0, 0, IntInf.fromInt 0) r
-      val expectedSecs = targetChunks * 256
+      val expectedSecs = (#targetChunks feed) * 256
+      val sent = #totalBytes feed ()
       val ok =
         secs = expectedSecs
         andalso ents = expectedSecs * 4
-        andalso !totalBytes >= targetBytes
-        andalso IntInf.>= (maxOff, IntInf.fromInt (targetBytes - 64))
+        andalso IntInf.>= (sent, targetBytes)
+        andalso IntInf.>= (maxOff, IntInf.- (targetBytes, IntInf.fromInt 64))
     in
-      print ((if ok then "PASS" else "FAIL") ^ " ini-stream-bound: bytes="
-             ^ Int.toString (!totalBytes) ^ " sections=" ^ Int.toString secs
-             ^ " entries=" ^ Int.toString ents
-             ^ " maxOffset=" ^ IntInf.toString maxOff ^ "\n");
-      if ok then () else OS.Process.exit OS.Process.failure
+      StreamBound.finish {
+        suite = "ini-stream-bound",
+        ok = ok,
+        detail =
+          "bytes=" ^ IntInf.toString sent ^
+          " sections=" ^ Int.toString secs ^
+          " entries=" ^ Int.toString ents ^
+          " maxOffset=" ^ IntInf.toString maxOff
+      }
     end
 end
 

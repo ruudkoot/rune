@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`XML_STREAM`](../sig/XML_STREAM.md) |
 | Status | required |
-| Members | 26 |
+| Members | 27 |
 | Tests | not listed |
 | Source | [lib/xml/xml\_stream.sml](../../../../lib/xml/xml_stream.sml) |
 
@@ -43,6 +43,7 @@ What each means is on [`XML_STREAM`](../sig/XML_STREAM.md); the types are this s
 | val | [`fromTextStream`](../sig/XML_STREAM.md#val-fromtextstream) | `XmlConfig.config -> TextIO.instream -> reader` |
 | val | [`next`](../sig/XML_STREAM.md#val-next) | `reader -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) option` |
 | val | [`pushDecoder`](../sig/XML_STREAM.md#val-pushdecoder) | `XmlConfig.config -> push_decoder` |
+| val | [`toList`](../sig/XML_STREAM.md#val-tolist) | `reader -> (event * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}) list` |
 | val | [`writeEvent`](../sig/XML_STREAM.md#val-writeevent) | `writer * event -> unit` |
 | val | [`writerToBinStream`](../sig/XML_STREAM.md#val-writertobinstream) | `write_options -> BinIO.outstream -> writer` |
 | val | [`writerToByteSink`](../sig/XML_STREAM.md#val-writertobytesink) | `write_options -> (Word8VectorSlice.slice -> unit) -> writer` |

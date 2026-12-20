@@ -75,7 +75,7 @@ struct
 
   (* The globals a unit's code sets, by stamp, each once: its own. *)
   fun defines (p : Low.program) : int list =
-    IntMap.listKeys
+    IntMap.keys
       (List.foldl (fn ({blocks, ...} : Low.func, acc) =>
                      List.foldl (fn ({instrs, ...} : Low.block, acc) =>
                                    List.foldl (fn (Low.Def (_, Low.SetGlobal (g, _)), acc) => IntMap.insert (acc, g, ())
@@ -141,17 +141,29 @@ struct
       val sourceHashes=List.foldl (fn (u : unitCode,m) => case #provenance u of NONE => m
         | SOME hash => StringMap.insert (m,#identity u,hash)) StringMap.empty units
       (* every key a number of the link's own: next is next *)
-      val keyIds : int StringMap.map ref = ref StringMap.empty
-      (* how many: StringMap.numItems would walk the map at each new key *)
+      val unitKeys : int StampTable.table StringMap.map ref = ref StringMap.empty
+      val lastUnit : string ref = ref "\000\001"
+      val lastTable : int StampTable.table ref = ref (StampTable.table 16)
       val nkeyIds = ref 0
+      fun tableFor u =
+        if !lastUnit = u then !lastTable
+        else
+          let
+            val tbl =
+              case StringMap.find (!unitKeys, u) of
+                SOME t => t
+              | NONE => let val t = StampTable.table 16 in unitKeys := StringMap.insert (!unitKeys, u, t); t end
+          in
+            lastUnit := u; lastTable := tbl; tbl
+          end
       fun keyId ({unit, number} : key) : int =
         if unit = "" andalso number = ~1 then next
         else
-          let val k = unit ^ "\000" ^ Int.toString number
+          let val tbl = tableFor unit
           in
-            case StringMap.find (!keyIds, k) of
+            case StampTable.find (tbl, number) of
               SOME i => i
-            | NONE => let val i = !nkeyIds in nkeyIds := i + 1; keyIds := StringMap.insert (!keyIds, k, i); i end
+            | NONE => let val i = !nkeyIds in nkeyIds := i + 1; StampTable.insert (tbl, number, i); i end
           end
       (* the bases of each unit's functions *)
       val nunits = List.length units
@@ -326,19 +338,11 @@ struct
                     an insertion sort, which took the square of a unit's
                     exports (functors-units, E3) *)
                  SOME (#identity u,
-                       let
-                         fun lt ((k, n, _), (k', n', _)) = k < k' orelse (k = k' andalso n < n')
-                         fun merge ([], ys) = ys
-                           | merge (xs, []) = xs
-                           | merge (x :: xs, y :: ys) =
-                               if lt (y, x) then y :: merge (x :: xs, ys)
-                               else if lt (x, y) then x :: merge (xs, y :: ys)
-                               else x :: merge (xs, ys)
-                         fun sort [] = []
-                           | sort [x] = [x]
-                           | sort xs = let val h = List.length xs div 2
-                                       in merge (sort (List.take (xs, h)), sort (List.drop (xs, h))) end
-                       in sort end
+                       ListSort.sortUnique
+                         (fn ((k, n, _), (k', n', _)) =>
+                            case Int.compare (k, k') of
+                              EQUAL => Int.compare (n, n')
+                            | ord => ord)
                                   ((0, ~1, Vector.sub (fbases, i)) ::
                                    List.map (fn (n, f) => (0, n, Vector.sub (fbases, i) + f)) (#exports u)
                                    @ List.mapPartial (fn (k : key, _) =>

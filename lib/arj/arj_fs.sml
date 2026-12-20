@@ -60,10 +60,10 @@ struct
   fun mapFsError (entryName : string) (err : ArchiveFs.fs_error) =
     case err of
       ArchiveFs.EscapedRoot p =>
-        fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME entryName,
+        fail (Arj.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
               "extracted path escaped destination root: " ^ p)
     | ArchiveFs.SymlinkTraversal p =>
-        fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME entryName,
+        fail (Arj.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
               "refusing to traverse symlink during extraction: " ^ p)
     | ArchiveFs.BlockedByFile p =>
         fail (Arj.IoError, SOME entryName,
@@ -74,7 +74,7 @@ struct
       ArchiveFs.TargetExists p =>
         fail (Arj.IoError, SOME entryName, "target already exists: " ^ p)
     | ArchiveFs.ExistingSymlink p =>
-        fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME entryName,
+        fail (Arj.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
               "refusing to overwrite existing symlink: " ^ p)
     | ArchiveFs.CannotOverwriteDirectory p =>
         fail (Arj.IoError, SOME entryName, "cannot overwrite directory: " ^ p)
@@ -84,16 +84,16 @@ struct
       ArchiveFs.UnsafeTargetPath (iss, tgt) =>
         fail (Arj.UnsafePath iss, SOME entryName, "unsafe hardlink target rejected: " ^ tgt)
     | ArchiveFs.MissingTarget tgt =>
-        fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME entryName,
+        fail (Arj.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
               "hardlink target missing or is symlink: " ^ tgt)
     | ArchiveFs.SymlinkTarget tgt =>
-        fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME entryName,
+        fail (Arj.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
               "hardlink target missing or is symlink: " ^ tgt)
     | ArchiveFs.DirectoryTarget tgt =>
-        fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME entryName,
+        fail (Arj.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
               "refusing hardlink to directory: " ^ tgt)
     | ArchiveFs.EscapedTarget tgt =>
-        fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME entryName,
+        fail (Arj.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
               "hardlink target escaped extraction root: " ^ tgt)
     | ArchiveFs.HardlinkFsError fe => mapFsError entryName fe
     | ArchiveFs.HardlinkExistingError ee => mapExistingError entryName ee
@@ -175,35 +175,38 @@ struct
                          SOME (ArjFormat.UxSymlink target) =>
                            (case #symlinks opts of
                               SymlinkReject =>
-                                fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME nm,
+                                fail (Arj.UnsafePath ArchivePath.ParentTraversal, SOME nm,
                                       "symlink extraction rejected by policy: " ^ nm)
                             | SymlinkIgnore => entriesSkipped := !entriesSkipped + 1
                             | SymlinkExtractSafe =>
-                                if not (ArchivePath.isSafeRelativeSymlinkTarget {entryPath = clean, linkTarget = target}) then
-                                  fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME nm,
-                                        "symlink target escapes extraction root: " ^ target)
-                                else
-                                  let
-                                    val (parentSegs, leaf) = ArchiveFs.splitParentAndLeaf segs
-                                    val () = if leaf = "" then fail (Arj.UnsafePath ArjFormat.EmptyPath, SOME nm, "empty symlink path") else ()
-                                    val (parentDir, created) = mkdirsSafe (rootReal, parentSegs, nm)
-                                    val () = dirsCreated := !dirsCreated + created
-                                    val destPath = OS.Path.concat (parentDir, leaf)
-                                    val skip = checkExisting (destPath, nm)
-                                  in
-                                    if skip then entriesSkipped := !entriesSkipped + 1
-                                    else
-                                      (Posix.FileSys.symlink {old = target, new = destPath};
-                                       symlinksCreated := !symlinksCreated + 1)
-                                  end)
+                                let
+                                  val res =
+                                    ArchiveFs.createSymlinkSafe {
+                                      rootReal = rootReal,
+                                      entrySegments = segs,
+                                      targetRaw = target,
+                                      overwrite = #overwrite opts,
+                                      onError = fn err =>
+                                        case err of
+                                          ArchiveFs.UnsafeLinkTarget t =>
+                                            fail (Arj.UnsafePath ArchivePath.ParentTraversal, SOME nm,
+                                                  "symlink target escapes extraction root: " ^ t)
+                                        | ArchiveFs.SymlinkFsError fe => mapFsError nm fe
+                                        | ArchiveFs.SymlinkExistingError ee => mapExistingError nm ee
+                                    }
+                                in
+                                  dirsCreated := !dirsCreated + #dirsCreated res;
+                                  if #created res then symlinksCreated := !symlinksCreated + 1
+                                  else entriesSkipped := !entriesSkipped + 1
+                                end)
                        | SOME (ArjFormat.UxHardlink target) =>
                            (case #hardlinks opts of
                               HardlinkReject =>
-                                fail (Arj.UnsafePath ArjFormat.ParentTraversal, SOME nm,
+                                fail (Arj.UnsafePath ArchivePath.ParentTraversal, SOME nm,
                                       "hardlink extraction rejected by policy: " ^ nm)
                             | HardlinkIgnore => entriesSkipped := !entriesSkipped + 1
                             | HardlinkExtractSafe =>
-                                if null segs then fail (Arj.UnsafePath ArjFormat.EmptyPath, SOME nm, "empty hardlink path")
+                                if null segs then fail (Arj.UnsafePath ArchivePath.EmptyPath, SOME nm, "empty hardlink path")
                                 else
                                   let
                                     val {dirsCreated = created, created = madeLink} =
@@ -222,50 +225,44 @@ struct
                        | _ =>
                            (case #specialDevices opts of
                               SpecialReject =>
-                                fail (Arj.UnsafePath ArjFormat.ControlCharacter, SOME nm,
+                                fail (Arj.UnsafePath ArchivePath.ControlCharacter, SOME nm,
                                       "UNIX special device/FIFO rejected by policy: " ^ nm)
                             | SpecialIgnore => entriesSkipped := !entriesSkipped + 1))
                   | _ =>
                       let
-                        val (parentSegs, leaf) =
-                          case List.rev segs of
-                            l :: pRev => (List.rev pRev, l)
-                          | [] => fail (Arj.UnsafePath ArjFormat.EmptyPath, SOME nm, "empty file path")
-                        val (parentDir, created) = mkdirsSafe (rootReal, parentSegs, nm)
-                        val () = dirsCreated := !dirsCreated + created
-                        val destPath = OS.Path.concat (parentDir, leaf)
-                        val skip = checkExisting (destPath, nm)
+                        val () =
+                          if null segs then fail (Arj.UnsafePath ArchivePath.EmptyPath, SOME nm, "empty file path") else ()
+                        val modeOpt = if #restorePermissions opts then #unixMode e else NONE
+                        val mtimeOpt = if #restoreTimestamps opts then SOME (Arj.effectiveUtcTime e) else NONE
+                        val res =
+                          ArchiveFs.extractFileSafe {
+                            rootReal = rootReal,
+                            entrySegments = segs,
+                            overwrite = #overwrite opts,
+                            mode = modeOpt,
+                            mtime = mtimeOpt,
+                            stripSpecial = #stripSpecialModeBits opts,
+                            writeTo = fn sink =>
+                              let
+                                val writtenThis = ref (IntInf.fromInt 0)
+                                fun emit sl =
+                                  (checkTotalQuota (Word8VectorSlice.length sl, nm);
+                                   ByteSink.writeSlice (sink, sl);
+                                   writtenThis := IntInf.+ (!writtenThis, IntInf.fromInt (Word8VectorSlice.length sl)))
+                                val () =
+                                  case #password opts of
+                                    NONE => Arj.streamEntry (archive, e, emit)
+                                  | SOME pw => Arj.streamEntryWithPassword (archive, e, pw, emit)
+                              in
+                                !writtenThis
+                              end,
+                            onFsError = mapFsError nm,
+                            onExistingError = mapExistingError nm
+                          }
                       in
-                        if skip then entriesSkipped := !entriesSkipped + 1
-                        else
-                          let
-                            val out = BinIO.openOut destPath
-                              handle ex => fail (Arj.IoError, SOME nm, exnMessage ex)
-                            fun emit sl =
-                              (checkTotalQuota (Word8VectorSlice.length sl, nm);
-                               BinIO.output (out, Word8VectorSlice.vector sl))
-                            val () =
-                              ((case #password opts of
-                                  NONE => Arj.streamEntry (archive, e, emit)
-                                | SOME pw => Arj.streamEntryWithPassword (archive, e, pw, emit));
-                               BinIO.closeOut out)
-                              handle ex =>
-                                (BinIO.closeOut out;
-                                 (OS.FileSys.remove destPath handle _ => ());
-                                 raise ex)
-                            val () =
-                              if #restorePermissions opts then
-                                (case #unixMode e of
-                                   SOME m => ArchiveFs.applyUnixMode {path = destPath, mode = m, stripSpecial = #stripSpecialModeBits opts}
-                                 | NONE => ())
-                              else ()
-                            val () =
-                              if #restoreTimestamps opts then
-                                ArchiveFs.applyMtime {path = destPath, instant = Arj.effectiveUtcTime e}
-                              else ()
-                          in
-                            filesExtracted := !filesExtracted + 1
-                          end
+                        dirsCreated := !dirsCreated + #dirsCreated res;
+                        if #extracted res then filesExtracted := !filesExtracted + 1
+                        else entriesSkipped := !entriesSkipped + 1
                       end
                 end
         end
@@ -302,13 +299,12 @@ struct
   fun streamFileIntoWriter (w : ArjStream.writer, archiveName : string, diskPath : string,
                             writeOpts : Arj.write_options) : unit =
     let
-      val mtimeOpt =
-        if #reproducible writeOpts then #fixedTime writeOpts
-        else SOME (DateTime.instantFromBasisTime (OS.FileSys.modTime diskPath))
-             handle _ => NONE
-      val permsOpt =
-        if #reproducible writeOpts then SOME (0wx81A4 : Word32.word)
-        else (SOME (Word32.orb (0wx8000, ArchiveFs.posixModeToWord32 (Posix.FileSys.stat diskPath))) handle _ => NONE)
+      val (mtimeOpt, permsOpt) =
+        if #reproducible writeOpts then (#fixedTime writeOpts, SOME (0wx81A4 : Word32.word))
+        else
+          (let val st = ArchiveFs.statMeta diskPath
+           in (SOME (#mtime st), SOME (Word32.orb (0wx8000, #mode st))) end
+           handle _ => (NONE, NONE))
       val hdr : Arj.entry_header = {
         name = archiveName,
         fileType = ArjFormat.Binary,
@@ -325,18 +321,16 @@ struct
         encryption = NONE,
         passwordModifier = NONE
       }
-      val ins = BinIO.openIn diskPath
-        handle ex => fail (Arj.IoError, SOME archiveName, exnMessage ex)
       val ew = ArjStream.beginEntry w hdr
-      fun pump () =
-        let val chunk = BinIO.inputN (ins, 65536)
-        in
-          if Word8Vector.length chunk = 0 then ()
-          else (ArjStream.writeChunk (ew, Word8VectorSlice.full chunk); pump ())
-        end
+      val _ =
+        ArchiveFs.streamDiskFile {
+          path = diskPath,
+          chunkSize = 65536,
+          onChunk = fn sl => ArjStream.writeChunk (ew, sl)
+        }
+        handle ex => fail (Arj.IoError, SOME archiveName, exnMessage ex)
     in
-      (pump (); BinIO.closeIn ins; ArjStream.endEntry ew)
-      handle ex => (BinIO.closeIn ins; raise ex)
+      ArjStream.endEntry ew
     end
 
   fun packDir (opts : pack_options) {sourceDir : string, outArjPath : string} : unit =

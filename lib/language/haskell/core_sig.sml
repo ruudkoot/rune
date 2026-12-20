@@ -18,7 +18,7 @@
    never suspended: no `let` binds it, and a `case` takes it apart. `IO a`
    is `World -> (utuple World a)` in the Prelude's Core (D25).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CORE =
 sig
   (* ---- Types ---- *)

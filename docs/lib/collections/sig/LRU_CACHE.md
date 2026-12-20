@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 11 of 11 entries documented |
+| Documentation | 12 of 12 entries documented |
 | Tests | not listed |
 | Source | [lib/collections/lru\_cache\_sig.sml](../../../../lib/collections/lru_cache_sig.sml) |
 
@@ -35,6 +35,7 @@ sig
   type 'a <a href="#type-cache">cache</a>
   val <a href="#val-new">new</a> : {<a href="#fld-new.maxentries">maxEntries</a> : int, <a href="#fld-new.maxweight">maxWeight</a> : int option} -&gt; 'a cache
   val <a href="#val-size">size</a> : 'a cache -&gt; int
+  val <a href="#val-isempty">isEmpty</a> : 'a cache -&gt; bool
   val <a href="#val-totalweight">totalWeight</a> : 'a cache -&gt; int
   val <a href="#val-find">find</a> : 'a cache * key -&gt; 'a option
   val <a href="#val-peek">peek</a> : 'a cache * key -&gt; 'a option
@@ -83,6 +84,14 @@ val size : 'a cache -> int
 ```
 
 `size c` returns the number of cached entries in `c`.
+
+### <a name="val-isempty"></a>`isEmpty`
+
+```sml
+val isEmpty : 'a cache -> bool
+```
+
+`isEmpty c` is `true` iff `c` contains no cached entries.
 
 ### <a name="val-totalweight"></a>`totalWeight`
 

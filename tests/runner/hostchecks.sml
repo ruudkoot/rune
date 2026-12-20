@@ -32,6 +32,8 @@ struct
       val () = check ("Poly/ML heap budget", lines (read (dir ^ "/poly.args")) = ["-q", "--maxheap", "256"])
       val err = build ("smlnj32", "printf 'input.sml:1.1 Error: planted\nPASS suite\n'", 5)
       val () = check ("static error with status 0", not (#built err) andalso #status err = 0)
+      val sigWrap = build ("smlnj-dev", "printf '                               onError:string -> exn, startOff:int}\nPASS suite\n'", 5)
+      val () = check ("SML/NJ wrapped signature field onError is not an error", #built sigWrap andalso #status sigWrap = 0)
       val err = build ("polyml", "printf 'input.sml:1: error: planted\nPASS suite\n'", 5)
       val () = check ("Poly/ML static error with status 0", not (#built err))
       val nonzero = build ("smlnj-dev", "printf 'PASS suite\n'; exit 7", 5)
@@ -86,19 +88,19 @@ struct
       val () = check ("matching failure uses deviation", null (LibHosts.unused ls "mlton" ["random.kat"]))
       val () = check ("stale strict deviation", length (LibHosts.unused ls "mlton" []) = 1)
       val () = check ("another host's deviation", null (LibHosts.unused ls "smlnj32" []))
-      val () = check ("library inventory", length LibHosts.tests = 87)
+      val () = check ("library inventory", length LibHosts.tests = 106)
       val () = check ("C frontend host coverage", List.exists (fn t : LibHosts.test =>
-        #label t = "language.c.frontend" andalso #libraries t = ["unit", "collections", "language/c"]
+        #label t = "language.c.frontend" andalso #libraries t = ["unit", "collections", "binary", "io", "unicode", "language/c"]
         andalso #source t = "tests/lib/language/c/frontend.sml") LibHosts.tests)
       val () = check ("C target host coverage", List.exists (fn t : LibHosts.test =>
-        #label t = "language.c.target" andalso #libraries t = ["unit", "collections", "language/c"]
+        #label t = "language.c.target" andalso #libraries t = ["unit", "collections", "binary", "io", "unicode", "language/c"]
         andalso #source t = "tests/lib/language/c/target.sml") LibHosts.tests)
       val () = check ("FFI model host coverage", List.exists (fn t : LibHosts.test =>
         #label t = "ffi.model.policy"
         andalso #libraries t = "unit" :: Hosts.ffiModel
         andalso #source t = "tests/lib/ffi/model/policy.sml") LibHosts.tests)
       val () = check ("C preprocessor host coverage", List.exists (fn t : LibHosts.test =>
-        #label t = "language.cpp.cpp" andalso #libraries t = ["unit", "collections", "language/c", "language/cpp"]
+        #label t = "language.cpp.cpp" andalso #libraries t = ["unit", "collections", "binary", "io", "unicode", "language/c", "language/cpp"]
         andalso #source t = "tests/lib/language/cpp/cpp.sml") LibHosts.tests)
       (* The hosts have no library.build: a host's source list names each
          library after those its library.build requires or is written on.

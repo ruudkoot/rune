@@ -989,7 +989,7 @@ struct
                  let
                    val src = place (field r "path")
                    val text = read src
-                   val hash = Hex.encodeString (Sha256.digest text)
+                   val hash = Hex.encode (Sha256.digestString text)
                    val () = need (String.isPrefix (field r "sha256") hash, field r "id" ^ ": " ^ field r "path" ^ " is not the file E3 sampled")
                    val () = mkdirs (work r)
                    val () = HsCorpus.copyFile (src, work r ^ "/" ^ base r)

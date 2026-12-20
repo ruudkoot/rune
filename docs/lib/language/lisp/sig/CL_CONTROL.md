@@ -1,6 +1,6 @@
 # signature CL_CONTROL
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_CONTROL**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_CONTROL**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure ClControl :> CL_CONTROL
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ClControl`](../str/ClControl.md) | Direct-style Common Lisp control runtime (`cl_control_sig.sml`). | [lib/language/lisp/runtime/cl\_control.sml](../../../../../lib/language/lisp/runtime/cl_control.sml) |
+| [`ClControl`](../str/ClControl.md) | Direct-style Common Lisp control runtime ([`CL_CONTROL`](CL_CONTROL.md)). | [lib/language/lisp/runtime/cl\_control.sml](../../../../../lib/language/lisp/runtime/cl_control.sml) |
 
 Direct-style Common Lisp control runtime: multiple-value side buffer (`D21`),
 dynamic exit/throw tokens with live-extent checks (`D19`), non-unwinding

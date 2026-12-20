@@ -27,6 +27,7 @@ struct
       else (leaves := !leaves + 1; mode := Cooked)
     fun read _ = NONE
     fun write s = written := !written ^ s
+    fun clearScreen () = write "\027[2J\027[H"
     fun policy () = Grapheme.ByCluster
   end
   structure S = TerminalSessionFn (structure Device = Device)

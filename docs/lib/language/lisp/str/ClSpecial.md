@@ -1,6 +1,6 @@
 # structure ClSpecial
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClSpecial**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClSpecial**
 
 |  |  |
 | --- | --- |
@@ -16,7 +16,7 @@
 structure ClSpecial :> CL_SPECIAL
 ```
 
-Shallow-bound dynamic [`SPECIAL`](../../../math/sig/SPECIAL.md) variable trail and `PROGV` (`cl_special_sig.sml`).
+Shallow-bound dynamic [`SPECIAL`](../../../math/sig/SPECIAL.md) variable trail and `PROGV` ([`CL_SPECIAL`](../sig/CL_SPECIAL.md)).
 
 ## Members
 

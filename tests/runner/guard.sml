@@ -615,8 +615,7 @@ struct
      path, as HsLang's sample) *)
   fun shuffle (seed, xs) =
     let
-      fun h s = CharVector.foldl (fn (c, h) => Word32.* (Word32.xorb (h, Word32.fromInt (ord c)), 0w16777619)) 0w2166136261 s
-      val keyed = List.map (fn x => StringCvt.padLeft #"0" 8 (Word32.toString (h (seed ^ "/" ^ x))) ^ " " ^ x) xs
+      val keyed = List.map (fn x => StringCvt.padLeft #"0" 8 (Word32.toString (Fnv1a32.computeString (seed ^ "/" ^ x))) ^ " " ^ x) xs
     in List.map (fn k => String.extract (k, 9, NONE)) (sort keyed) end
 
   val stages =

@@ -3,7 +3,7 @@
  * Installed at startup by `ClEvalEntry` when `bin/rlisp.eval.layer` is linked
  * into a compiled `rlisp` program.
  *
- * Area: runtime
+ * Area: Compiler and languages
  *)
 signature CL_EVAL_BRIDGE =
 sig

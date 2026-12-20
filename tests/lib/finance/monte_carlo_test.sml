@@ -56,15 +56,15 @@ struct
           val dPos = if #re d < 0.0 then Complex.neg d else d
           val bMinusD = Complex.sub (b, dPos)
           val bPlusD = Complex.add (b, dPos)
-          val g = Complex.div (bMinusD, bPlusD)
+          val g = Complex.divide (bMinusD, bPlusD)
           val expNegDt = Complex.exp (Complex.scale (~t, dPos))
           val one = Complex.one
           val gExp = Complex.mul (g, expNegDt)
-          val logTerm = Complex.ln (Complex.div (Complex.sub (one, gExp), Complex.sub (one, g)))
+          val logTerm = Complex.ln (Complex.divide (Complex.sub (one, gExp), Complex.sub (one, g)))
           val bigC = Complex.scale (kappa * theta / xi2,
             Complex.sub (Complex.scale (t, bMinusD), Complex.scale (2.0, logTerm)))
           val bigD = Complex.mul (Complex.scale (1.0 / xi2, bMinusD),
-            Complex.div (Complex.sub (one, expNegDt), Complex.sub (one, gExp)))
+            Complex.divide (Complex.sub (one, expNegDt), Complex.sub (one, gExp)))
           val exponent = Complex.add (bigC, Complex.scale (v0, bigD))
         in
           Complex.exp exponent

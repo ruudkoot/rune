@@ -5,10 +5,10 @@
    `NAME/` (Lang.programsOf). *)
 structure LangChecks =
 struct
-  fun env (name, default) = case OS.Process.getEnv name of SOME v => if v = "" then default else v | NONE => default
-  fun exists f = OS.FileSys.access (f, []) handle OS.SysErr _ => false
-  fun read f = (let val s = TextIO.openIn f in TextIO.inputAll s before TextIO.closeIn s end) handle IO.Io _ => ""
-  fun write (f, text) = let val s = TextIO.openOut f in TextIO.output (s, text); TextIO.closeOut s end
+  val env = Sh.env
+  val exists = Sh.exists
+  val read = Sh.read
+  val write = Sh.write
   (* with --accept, a golden file that differs is written, by one way only *)
   fun accept (writes, file, text) =
     if writes andalso !Run.accept then (write (file, text); SOME ("ACCEPTED", "wrote " ^ file)) else NONE

@@ -706,6 +706,35 @@ struct
       val errs = SqliteBtree.integrityCheck (bt, 5)
       val () = check ("integrityCheck detects freelist mismatch", errs <> ["ok"] andalso not (null errs))
 
+      (* B54 multi-sibling gatherStream balance under heavy non-sequential churn *)
+      val pB54 = SqlitePager.openPager (cfg (mv, ":memory:", 512, SqlitePager.JournalMemory))
+      val btB54 = SqliteBtree.openBtree pB54
+      val rB54 = SqliteBtree.createTable (btB54, SqliteBtree.TableTree)
+      val cB54 = SqliteBtree.openCursor
+        {tree = btB54, root = rB54, kind = SqliteBtree.TableTree, cmp = NONE, writable = true}
+      fun insB54 i =
+        if i > 600 then ()
+        else
+          (SqliteBtree.insertTable (cB54, Int64.fromInt i,
+             encRow [SqliteValue.Int (Int64.fromInt i),
+                     SqliteValue.Text ("payload-" ^ Int.toString i ^ "-" ^ StringCvt.padLeft #"x" 24 "")]);
+           insB54 (i + 1))
+      fun delB54 i =
+        if i > 600 then ()
+        else
+          (if i mod 3 <> 0 then
+             case SqliteBtree.seekRowid (cB54, Int64.fromInt i) of
+               SqliteBtree.Exact => SqliteBtree.deleteCurrent cB54
+             | _ => ()
+           else ();
+           delB54 (i + 1))
+      val () = insB54 1
+      val () = delB54 1
+      val () = check ("B54 balance after 600 inserts + 400 deletes integrityCheck = ok",
+        SqliteBtree.integrityCheck (btB54, 10) = ["ok"])
+      val () = SqliteBtree.closeCursor cB54
+      val () = SqlitePager.closePager pB54
+
       val () = SqliteBtree.closeCursor c
       val () = SqlitePager.closePager p
     in

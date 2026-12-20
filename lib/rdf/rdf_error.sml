@@ -3,7 +3,7 @@
    Implements: RDF_ERROR *)
 structure RdfError :> RDF_ERROR =
 struct
-  type pos = {line : int, col : int, offset : int}
+  type pos = SourcePos.pos
 
   datatype kind =
       SyntaxError
@@ -54,7 +54,7 @@ struct
       val loc =
         case pos of
           NONE => ""
-        | SOME {line, col, ...} => " (line " ^ Int.toString line ^ ", col " ^ Int.toString col ^ ")"
+        | SOME {line, column, ...} => " (line " ^ Int.toString line ^ ", col " ^ Int.toString column ^ ")"
     in
       "[" ^ code ^ "]" ^ loc ^ " " ^ message
     end

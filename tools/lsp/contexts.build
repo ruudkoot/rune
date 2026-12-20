@@ -1,6 +1,6 @@
 (* What the language server makes of a tree's files: contexts and prompts,
    and the implicit library of a file in no build (D26). *)
-libraries compiler lsp binary digest json jsonrpc unicode end
+libraries compiler lsp collections binary digest json jsonrpc unicode end
 files
   ../../src/lsp/profile.sml
   ../../src/lsp/documents.sml
@@ -16,6 +16,7 @@ files
   ../../src/lsp/hints.sml
   ../../src/lsp/completion.sml
   ../../src/lsp/worker-analysis.sml
+  common.sml
   seconds.sml
   contexts.sml
   ../../src/main/lsp-contexts-main.sml

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 43 of 43 entries documented |
+| Documentation | 44 of 44 entries documented |
 | Tests | not listed |
 | Source | [lib/odf/odf\_ods\_sig.sml](../../../../lib/odf/odf_ods_sig.sml) |
 
@@ -88,8 +88,9 @@ sig
   val <a href="#val-readsheetcellswith">readSheetCellsWith</a> : read_limits -&gt; workbook * string -&gt; cell list
   val <a href="#val-readsheetcells">readSheetCells</a> : workbook * string -&gt; cell list
   val <a href="#val-readcell">readCell</a> : workbook * string * int * int -&gt; cell option
-  val <a href="#val-evaluatecell">evaluateCell</a> : workbook * string * int * int -&gt; OdfFormula.value
+  val <a href="#val-evaluatecell">evaluateCell</a> : workbook * string * int * int -&gt; Formula.value
   val <a href="#val-extracttext">extractText</a> : workbook -&gt; string
+  val <a href="#val-topretty">toPretty</a> : workbook -&gt; unit Pretty.doc
   val <a href="#val-createeditor">createEditor</a> : {<a href="#fld-createeditor.version">version</a> : OdfNs.odf_version} -&gt; editor
   val <a href="#val-editworkbook">editWorkbook</a> : workbook -&gt; editor
   val <a href="#val-editbytes">editBytes</a> : Word8Vector.vector -&gt; editor
@@ -366,7 +367,7 @@ val readCell : workbook * string * int * int -> cell option
 ### <a name="val-evaluatecell"></a>`evaluateCell`
 
 ```sml
-val evaluateCell : workbook * string * int * int -> OdfFormula.value
+val evaluateCell : workbook * string * int * int -> Formula.value
 ```
 
 `evaluateCell (wb, sheetName, row, col)` evaluates the cell's OpenFormula (or returns its literal value) with cycle detection.
@@ -378,6 +379,14 @@ val extractText : workbook -> string
 ```
 
 `extractText wb` extracts tab/newline-separated plain text of all sheets.
+
+### <a name="val-topretty"></a>`toPretty`
+
+```sml
+val toPretty : workbook -> unit Pretty.doc
+```
+
+`toPretty wb` renders a readable workbook summary as a `unit Pretty.doc`.
 
 ## Creation &amp; Lossless Surgical Editor
 

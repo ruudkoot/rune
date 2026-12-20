@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 17 of 17 entries documented |
+| Documentation | 20 of 20 entries documented |
 | Tests | not listed |
 | Source | [lib/math/special\_sig.sml](../../../../lib/math/special_sig.sml) |
 
@@ -46,6 +46,9 @@ sig
   val <a href="#val-besseli0">besselI0</a> : real -&gt; real
   val <a href="#val-sinc">sinc</a> : real -&gt; real
   val <a href="#val-sincpi">sincPi</a> : real -&gt; real
+  val <a href="#val-expm1">expm1</a> : real -&gt; real
+  val <a href="#val-log1p">log1p</a> : real -&gt; real
+  val <a href="#val-hypot">hypot</a> : real * real -&gt; real
 end
 </pre>
 
@@ -204,6 +207,36 @@ val sincPi : real -> real
 `sincPi x` evaluates the normalized cardinal sine `sin(pi * x) / (pi * x)` with `sincPi 0.0 = 1.0`.
 
 **Example** `Real.== (sincPi 0.0, 1.0) andalso Real.abs (sincPi 0.5 - 2.0 / Math.pi) < 1.0e~15`
+
+### <a name="val-expm1"></a>`expm1`
+
+```sml
+val expm1 : real -> real
+```
+
+`expm1 x` evaluates `exp(x) - 1` accurately without cancellation near `0.0`.
+
+**Example** `Real.abs (expm1 1.0e~12 - 1.0e~12) <= 1.0e~24`
+
+### <a name="val-log1p"></a>`log1p`
+
+```sml
+val log1p : real -> real
+```
+
+`log1p x` evaluates `ln(1 + x)` accurately without cancellation near `0.0`.
+
+**Example** `Real.abs (log1p 1.0e~12 - 1.0e~12) <= 1.0e~24`
+
+### <a name="val-hypot"></a>`hypot`
+
+```sml
+val hypot : real * real -> real
+```
+
+`hypot (x, y)` evaluates `sqrt(x^2 + y^2)` without spurious intermediate overflow or underflow.
+
+**Example** `Real.abs (hypot (3.0e200, 4.0e200) - 5.0e200) < 1.0e186`
 
 ---
 

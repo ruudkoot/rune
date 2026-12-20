@@ -6,7 +6,7 @@
    direct-style `cl_exp` AST (with zero CPS nodes), top-level programs,
    primitive arity specifications, and AST traversal utilities.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_CORE =
 sig
   (* ---- Source spans and symbol/function names ---- *)

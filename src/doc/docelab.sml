@@ -109,8 +109,8 @@ struct
                                 ^ ", as its comment claims: " ^ msg)
 
   fun namesIn (Env.Env {vals, tys, strs,...}) : string list =
-    StringMap.listKeys (List.foldl (fn (n, m) => StringMap.insert (m, n, ())) StringMap.empty
-                                   (StringMap.listKeys vals @ StringMap.listKeys tys @ StringMap.listKeys strs))
+    StringMap.keys (List.foldl (fn (n, m) => StringMap.insert (m, n, ())) StringMap.empty
+                                   (StringMap.keys vals @ StringMap.keys tys @ StringMap.keys strs))
 
   (* What the structure at a path declares: its values, constructors and
      exceptions, its types and its substructures, as elaboration knows them,
@@ -171,9 +171,9 @@ struct
       fun walk (prefix : string, Env.Env {tys, strs, ...}) =
         List.mapPartial (fn (name, Env.TyStr {fcn, ...}) =>
                            Option.map (fn c : Types.tycon => (prefix ^ name, #stamp c, #arity c)) (tyconOf fcn))
-                        (StringMap.listItemsi tys)
+                        (StringMap.toList tys)
         @ List.concat (List.map (fn (name, sub) => if public name then walk (prefix ^ name ^ ".", sub) else [])
-                                (StringMap.listItemsi strs))
+                                (StringMap.toList strs))
     in
       walk ("", env)
     end
@@ -207,10 +207,10 @@ struct
                                                   case fcn of Types.TName _ => true | _ => false)
                                        else NONE
                            | NONE => NONE)
-                        (StringMap.listItemsi tys)
+                        (StringMap.toList tys)
         @ List.concat (List.map (fn (name, sub) =>
                                    if into name then namedTypes into (prefix ^ name ^ ".", sub) else [])
-                                (StringMap.listItemsi strs))
+                                (StringMap.toList strs))
 
   (* Of the names of one type, the one that declares it: where the type is a
      type name and not an abbreviation of one. The byte vector is
@@ -290,17 +290,12 @@ struct
                                       if isSome (tyconOf fcn) then NONE
                                       else SOME (ids, body, Types.freshTycon (prefix ^ name, List.length ids, false))
                                   | _ => NONE)
-                                (StringMap.listItemsi tys)
-                @ List.concat (List.map (fn (name, sub) => walk (prefix ^ name ^ ".", sub)) (StringMap.listItemsi strs))
-              (* the shortest name first, as for the names of types *)
-              fun sortBy [] = []
-                | sortBy (x :: xs) =
-                    let fun name (_, _, c : Types.tycon) = #name c
-                    in sortBy (List.filter (fn y => better (name y, name x)) xs) @ [x]
-                       @ sortBy (List.filter (fn y => not (better (name y, name x))) xs)
-                    end
+                                (StringMap.toList tys)
+                @ List.concat (List.map (fn (name, sub) => walk (prefix ^ name ^ ".", sub)) (StringMap.toList strs))
+              fun cmp ((_, _, a : Types.tycon), (_, _, b : Types.tycon)) =
+                if #name a = #name b then EQUAL else if better (#name a, #name b) then LESS else GREATER
             in
-              sortBy (walk ("", structure'))
+              ListSort.sort cmp (walk ("", structure'))
             end
           (* the parameters of an abbreviation that make its body the type *)
           fun instance (ids : int list, pat : Types.ty, t : Types.ty) : Types.ty list option =
@@ -393,14 +388,14 @@ struct
           val consOf =
             List.foldl (fn ((name, Env.TyStr {cons, ...}), m) =>
                           List.foldl (fn ((c, _), m) => StringMap.insert (m, c, name)) m cons)
-                       StringMap.empty (StringMap.listItemsi tys)
+                       StringMap.empty (StringMap.toList tys)
           val tyMembers =
             List.map (fn (name, Env.TyStr {fcn, cons}) =>
                         (name,
                          if List.null cons
                          then MType {arity = Types.fcnArity fcn, defn = defnOf (name, fcn)}
                          else MData {arity = Types.fcnArity fcn, cons = List.map #1 cons}))
-                     (StringMap.listItemsi tys)
+                     (StringMap.toList tys)
           val valMembers =
             List.map (fn (name, v) =>
                         (name,
@@ -415,8 +410,8 @@ struct
                               | NONE => MVal (show scheme))
                          | Env.Exn {ty, ...} =>
                              MExn (case Types.prune ty of Types.TArrow (a, _) => SOME (show a) | _ => NONE)))
-                     (StringMap.listItemsi vals)
-          val strMembers = List.map (fn (name, _) => (name, MStr)) (StringMap.listItemsi strs)
+                     (StringMap.toList vals)
+          val strMembers = List.map (fn (name, _) => (name, MStr)) (StringMap.toList strs)
         in
           SOME (tyMembers @ valMembers @ strMembers)
         end
@@ -473,8 +468,8 @@ struct
              List.mapPartial (fn (name, Env.TyStr {fcn = Types.TName c, ...}) =>
                                    if SigMatch.isBound (bound, c) then SOME (path, name) else NONE
                                | _ => NONE)
-                             (StringMap.listItemsi tys)
-             @ List.concat (List.map (fn (name, sub) => walk (path @ [name], sub)) (StringMap.listItemsi strs))
+                             (StringMap.toList tys)
+             @ List.concat (List.map (fn (name, sub) => walk (path @ [name], sub)) (StringMap.toList strs))
          in
            walk ([], sigEnv)
          end
@@ -623,15 +618,14 @@ struct
                  | #"}" => depth > 0 andalso go (i + 1, depth - 1)
                  | _ => go (i + 1, depth)
         in go (0, 0) end
-      fun trim t = Substring.string (Substring.dropr Char.isSpace (Substring.dropl Char.isSpace (Substring.full t)))
     in
       case prog of
         [Ast.DVal (_, [(_, Ast.EApp (Ast.EVar (([], opr), _, {start, stop, ...}, _), Ast.ETuple ([_, _], _, _), _, _))], _, _)] =>
           if not (List.exists (fn o' => o' = opr) ops) then NONE
           else
             let
-              val l = trim (String.substring (code, 0, start - n))
-              val r = trim (String.extract (code, stop - n, NONE))
+              val l = Ascii.trim (String.substring (code, 0, start - n))
+              val r = Ascii.trim (String.extract (code, stop - n, NONE))
             in
               if String.substring (code, start - n, stop - start) = opr andalso balanced l andalso balanced r
               then SOME (l, opr, r) else NONE

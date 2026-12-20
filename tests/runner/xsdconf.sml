@@ -6,34 +6,10 @@ structure XsdConfRunner =
 struct
   val xlinkNs = "http://www.w3.org/1999/xlink"
 
-  fun trim s =
-    let
-      val n = size s
-      fun lo i = if i < n andalso Char.isSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in
-      if a >= b then "" else String.substring (s, a, b - a)
-    end
-
-  fun readBytesFile path =
-    let
-      val ins = BinIO.openIn path
-      fun loop acc =
-        let val v = BinIO.inputN (ins, 16384)
-        in if Word8Vector.length v = 0 then Word8Vector.concat (List.rev acc) else loop (v :: acc) end
-      val res = loop [] handle ex => (BinIO.closeIn ins; raise ex)
-      val () = BinIO.closeIn ins
-    in
-      res
-    end
-
-  fun fileExists path =
-    OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-
-  fun isDir path =
-    OS.FileSys.isDir path handle OS.SysErr _ => false
+  val trim = Sh.trim
+  val readBytesFile = FileIo.readBytes
+  val fileExists = Sh.exists
+  val isDir = Sh.isDir
 
   fun normalizePath (p : string) : string =
     let
@@ -280,9 +256,7 @@ struct
       List.rev (!accRev)
     end
 
-  fun runGroup (xsd1_0 : bool, grp : group_case,
-                passN : int ref, failN : int ref, skipN : int ref,
-                failuresRev : string list ref) : unit =
+  fun runGroup (xsd1_0 : bool, grp : group_case, tally : ConfHarness.tally) : unit =
     let
       val cfg =
         Xsd.withXsdVersion1_0 xsd1_0
@@ -302,20 +276,18 @@ struct
           NONE => ()
         | SOME exp =>
             if exp = "indeterminate" orelse exp = "notKnown" then
-              skipN := !skipN + 1
+              ConfHarness.recordSkip (tally, #id grp ^ " [schema]", exp)
             else if exp = "valid" then
               (case compiledRes of
-                 Xsd.Ok _ => passN := !passN + 1
+                 Xsd.Ok _ => ConfHarness.recordPass (tally, #id grp ^ " [schema]")
                | Xsd.Err msg =>
-                   (failN := !failN + 1;
-                    failuresRev := (#id grp ^ " [schema]: expected valid, got error: " ^ msg) :: !failuresRev))
+                   ConfHarness.recordFail (tally, #id grp ^ " [schema]", "expected valid, got error: " ^ msg))
             else if exp = "invalid" orelse exp = "runtime-schema-error" then
               (case compiledRes of
-                 Xsd.Err _ => passN := !passN + 1
+                 Xsd.Err _ => ConfHarness.recordPass (tally, #id grp ^ " [schema]")
                | Xsd.Ok _ =>
-                   (failN := !failN + 1;
-                    failuresRev := (#id grp ^ " [schema]: expected invalid, but compiled cleanly") :: !failuresRev))
-            else skipN := !skipN + 1
+                   ConfHarness.recordFail (tally, #id grp ^ " [schema]", "expected invalid, but compiled cleanly"))
+            else ConfHarness.recordSkip (tally, #id grp ^ " [schema]", exp)
     in
       case compiledRes of
         Xsd.Err _ => ()
@@ -323,10 +295,9 @@ struct
           List.app (fn inst =>
             let val tid = #id grp ^ "/" ^ #name inst
             in
-              if #expected inst = "indeterminate" then skipN := !skipN + 1
+              if #expected inst = "indeterminate" then ConfHarness.recordSkip (tally, tid, "indeterminate")
               else if not (fileExists (#docPath inst)) then
-                (failN := !failN + 1;
-                 failuresRev := (tid ^ ": missing instance file " ^ #docPath inst) :: !failuresRev)
+                ConfHarness.recordFail (tally, tid, "missing instance file " ^ #docPath inst)
               else
                 let
                   val resOpt =
@@ -335,7 +306,7 @@ struct
                 in
                   case (#expected inst, resOpt) of
                     ("valid", SOME r) =>
-                      if #valid r then passN := !passN + 1
+                      if #valid r then ConfHarness.recordPass (tally, tid)
                       else
                         let
                           val firstErr =
@@ -343,65 +314,41 @@ struct
                               e :: _ => "[" ^ #code e ^ "] " ^ #message e
                             | [] => "invalid"
                         in
-                          failN := !failN + 1;
-                          failuresRev := (tid ^ ": expected valid, got invalid: " ^ firstErr) :: !failuresRev
+                          ConfHarness.recordFail (tally, tid, "expected valid, got invalid: " ^ firstErr)
                         end
                   | ("valid", NONE) =>
-                      (failN := !failN + 1;
-                       failuresRev := (tid ^ ": expected valid, XML parse failed") :: !failuresRev)
+                      ConfHarness.recordFail (tally, tid, "expected valid, XML parse failed")
                   | ("invalid", SOME r) =>
-                      if not (#valid r) then passN := !passN + 1
-                      else
-                        (failN := !failN + 1;
-                         failuresRev := (tid ^ ": expected invalid, got valid") :: !failuresRev)
-                  | ("invalid", NONE) => passN := !passN + 1
+                      if not (#valid r) then ConfHarness.recordPass (tally, tid)
+                      else ConfHarness.recordFail (tally, tid, "expected invalid, got valid")
+                  | ("invalid", NONE) => ConfHarness.recordPass (tally, tid)
                   | ("notKnown", SOME r) =>
-                      if #validity r = Xsd.NotKnown orelse #valid r then passN := !passN + 1
-                      else (failN := !failN + 1;
-                            failuresRev := (tid ^ ": expected notKnown, got invalid") :: !failuresRev)
-                  | _ => skipN := !skipN + 1
+                      if #validity r = Xsd.NotKnown orelse #valid r then ConfHarness.recordPass (tally, tid)
+                      else ConfHarness.recordFail (tally, tid, "expected notKnown, got invalid")
+                  | _ => ConfHarness.recordSkip (tally, tid, #expected inst)
                 end
             end) (#instances grp)
     end
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val dirRef = ref (case OS.Process.getEnv "RUNE_XSDTESTS_DIR" of SOME d => d | NONE => "/tmp/xsdtests")
-      val filterRef = ref (NONE : string option)
-      val maxPrintRef = ref 40
+      val maxPrintRef = ref (#maxPrint opts)
       val xsd10Ref = ref false
       fun parse [] = ()
         | parse ("--dir" :: d :: rest) = (dirRef := d; parse rest)
-        | parse ("--filter" :: f :: rest) = (filterRef := SOME f; parse rest)
         | parse ("--xsd10" :: rest) = (xsd10Ref := true; parse rest)
         | parse ("--max-failures" :: m :: rest) =
             (case Int.fromString m of SOME n => maxPrintRef := n | NONE => (); parse rest)
         | parse (d :: rest) = (dirRef := d; parse rest)
-      val () = parse args
+      val () = parse (#rest opts)
       val groups0 = collectSuite (!xsd10Ref, !dirRef)
-      val groups =
-        case !filterRef of
-          NONE => groups0
-        | SOME f => List.filter (fn g => String.isSubstring f (#id g)) groups0
-      val passN = ref 0
-      val failN = ref 0
-      val skipN = ref 0
-      val failuresRev = ref ([] : string list)
-      val () = List.app (fn g => runGroup (!xsd10Ref, g, passN, failN, skipN, failuresRev)) groups
-      val failures = List.rev (!failuresRev)
-      val shown = if List.length failures > !maxPrintRef then List.take (failures, !maxPrintRef) else failures
-      val () = List.app (fn m => print ("  FAIL " ^ m ^ "\n")) shown
-      val () =
-        if List.length failures > !maxPrintRef then
-          print ("  ... (" ^ Int.toString (List.length failures - !maxPrintRef) ^ " more failures omitted)\n")
-        else ()
-      val total = !passN + !failN + !skipN
-      val status = if !failN = 0 then "PASS" else "FAIL"
+      val groups = List.filter (fn g => ConfHarness.matchesFilter (opts, #id g)) groups0
+      val tally = ConfHarness.newTally {suite = "xsdconf", maxPrint = !maxPrintRef}
+      val () = List.app (fn g => runGroup (!xsd10Ref, g, tally)) groups
     in
-      print (status ^ " xsdconf: " ^ Int.toString (!passN) ^ " pass, " ^
-             Int.toString (!failN) ^ " fail, " ^
-             Int.toString (!skipN) ^ " skipped, " ^
-             Int.toString total ^ " total\n");
-      if !failN = 0 then () else Posix.Process.exit 0w1
+      if OS.Process.isSuccess (ConfHarness.finish tally) then ()
+      else Posix.Process.exit 0w1
     end
 end

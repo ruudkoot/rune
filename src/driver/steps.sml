@@ -37,7 +37,7 @@ struct
   type generate = CompilerProject.generate
   type preprocessor = CompilerProject.preprocessor
 
-  fun hash (text : string) : string = Hex.encodeString (Sha256.digest text)
+  fun hash (text : string) : string = Hex.encode (Sha256.digestString text)
   fun exists (path : string) : bool = OS.FileSys.access (path, []) handle OS.SysErr _ => false
   fun bytes (path : string) : string =
     let val i = BinIO.openIn path
@@ -48,12 +48,7 @@ struct
   (* a file written whole or not at all *)
   fun write (path : string, text : string) : unit =
     (UnitStore.mkdirs (OS.Path.dir path);
-     UnitStore.withTemporary path (fn tmp =>
-       (let val out = BinIO.openOut tmp
-        in (BinIO.output (out, Byte.stringToBytes text); BinIO.closeOut out)
-           handle e => (BinIO.closeOut out handle _ => (); raise e)
-        end;
-        OS.FileSys.rename {old = tmp, new = path})))
+     UnitStore.publish (path, text))
 
   (* a path as the tool is given it, from where it runs *)
   fun full (path : string) : string =

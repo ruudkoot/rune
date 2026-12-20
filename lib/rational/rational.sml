@@ -20,6 +20,18 @@ struct
     if IntInf.compare (b, z0) = EQUAL then a
     else gcdPos (b, IntInf.rem (a, b))
 
+  fun gcd (a : IntInf.int, b : IntInf.int) : IntInf.int =
+    gcdPos (IntInf.abs a, IntInf.abs b)
+
+  fun lcm (a : IntInf.int, b : IntInf.int) : IntInf.int =
+    let
+      val aa = IntInf.abs a
+      val bb = IntInf.abs b
+    in
+      if IntInf.compare (aa, z0) = EQUAL orelse IntInf.compare (bb, z0) = EQUAL then z0
+      else IntInf.* (IntInf.quot (aa, gcdPos (aa, bb)), bb)
+    end
+
   fun fromInt (n : int) : t = (IntInf.fromInt n, z1)
 
   fun fromIntInf (n : IntInf.int) : t = (n, z1)
@@ -241,6 +253,60 @@ struct
       EQUAL => 0.0
     | GREATER => toRealPos (n, d)
     | LESS => Real.~ (toRealPos (IntInf.~ n, d))
+
+  (* Correctly-rounded IEEE-754 binary32 conversion via exact bit-length
+     scaling and single round-to-nearest-even division (no double-rounding). *)
+  fun toReal32Pos (a : IntInf.int, b : IntInf.int) : Real32.real =
+    let
+      val ka = IntInf.log2 a
+      val kb = IntInf.log2 b
+      val e0 = Int.- (ka, kb)
+    in
+      if Int.> (e0, 128) then Real32.posInf
+      else if Int.< (e0, ~150) then Real32.fromInt 0
+      else
+        let
+          val e =
+            if Int.>= (e0, 0) then
+              if IntInf.compare (a, IntInf.<< (b, Word.fromInt e0)) = LESS then Int.- (e0, 1) else e0
+            else
+              if IntInf.compare (IntInf.<< (a, Word.fromInt (Int.~ e0)), b) = LESS then Int.- (e0, 1) else e0
+        in
+          if Int.> (e, 127) then Real32.posInf
+          else if Int.< (e, ~150) then Real32.fromInt 0
+          else
+            let
+              (* Normal binary32 has 24 bits (LSB at 2^(e-23)); subnormals have LSB at 2^(-149). *)
+              val shift = if Int.>= (e, ~126) then Int.- (23, e) else 149
+              val (q, r, denom) =
+                if Int.>= (shift, 0) then
+                  let val (q, r) = IntInf.divMod (IntInf.<< (a, Word.fromInt shift), b)
+                  in (q, r, b) end
+                else
+                  let
+                    val b' = IntInf.<< (b, Word.fromInt (Int.~ shift))
+                    val (q, r) = IntInf.divMod (a, b')
+                  in (q, r, b') end
+              val r2 = IntInf.+ (r, r)
+              val m =
+                case IntInf.compare (r2, denom) of
+                  LESS => q
+                | GREATER => IntInf.+ (q, z1)
+                | EQUAL =>
+                    if IntInf.compare (IntInf.andb (q, z1), z0) = EQUAL then q
+                    else IntInf.+ (q, z1)
+              val d = Real.fromManExp {man = Real.fromLargeInt m, exp = Int.~ shift}
+            in
+              Real32.fromLarge IEEEReal.TO_NEAREST (Real.toLarge d)
+            end
+        end
+    end
+
+  fun toReal32 ((n, d) : t) : Real32.real =
+    case IntInf.compare (n, z0) of
+      EQUAL => Real32.fromInt 0
+    | GREATER => toReal32Pos (n, d)
+    | LESS => Real32.~ (toReal32Pos (IntInf.~ n, d))
 
   (* Exact IEEE-754 binary64 decomposition via Real.toManExp. *)
   fun fromRealExact (x : real) : t option =

@@ -159,11 +159,30 @@ struct
       Opc.close signedPkg; Opc.close tamperedPkg; Opc.close editedPkg
     end
 
+  fun testCfbFatLimitBeforeAlloc () =
+    let
+      val bv = OpcCfb.createBytes {version = OpcCfb.V3, rootClsid = NONE} [
+        {path = "Mini", data = Byte.stringToBytes "small", clsid = NONE, mtime = NONE}
+      ]
+      val tightFatLim : OpcCfb.limits = {
+        maxEntries = 100,
+        maxStreamBytes = IntInf.fromInt 65536,
+        maxTotalBytes = IntInf.fromInt 65536,
+        maxFatChainSteps = 1
+      }
+      val hitLimit =
+        (ignore (OpcCfb.openBytesWith tightFatLim bv); false)
+        handle OpcCfb.CfbError {kind = OpcCfb.LimitExceeded, ...} => true
+    in
+      check ("CFB FAT/MiniFAT limit checked before allocation", hitLimit)
+    end
+
   val tests =
     Test.describe "opc/security" [
       Test.it "cfb-v3-and-v4" testCfbV3AndV4,
       Test.it "offcrypto-agile-and-standard" testOffCrypto,
-      Test.it "xmldsig-ecdsa-and-x509" testOpcDigitalSignatures
+      Test.it "xmldsig-ecdsa-and-x509" testOpcDigitalSignatures,
+      Test.it "cfb-fat-limit-before-alloc" testCfbFatLimitBeforeAlloc
     ]
 end
 

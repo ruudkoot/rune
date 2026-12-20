@@ -194,8 +194,14 @@ sig
   (* `decodeFile path` reads and decodes a `.flac` or `.oga` file from disk using `defaultLimits`. *)
   val decodeFile : string -> Audio.t
 
+  (* `decodeFileWithLimits limits path` reads and decodes a `.flac` or `.oga` file enforcing `limits` and bounded file I/O. *)
+  val decodeFileWithLimits : limits -> string -> Audio.t
+
   (* `decodeDocumentFile path` reads and decodes a full `.flac` or `.oga` document from disk. *)
   val decodeDocumentFile : string -> document
+
+  (* `decodeDocumentFileWithLimits limits path` reads and decodes a full `.flac` or `.oga` document enforcing `limits` and bounded file I/O. *)
+  val decodeDocumentFileWithLimits : limits -> string -> document
 
   (* ---- Encoding & Surgical Metadata Update ---- *)
 
@@ -213,11 +219,32 @@ sig
   (* `encodeFileWith opts path audio` writes `encodeWith opts audio` directly to `path`. *)
   val encodeFileWith : encode_options -> string -> Audio.t -> unit
 
+  (* `writeFile path audio` writes `encode audio` directly to `path`. *)
+  val writeFile : string -> Audio.t -> unit
+
+  (* `writeFileWith opts path audio` writes `encodeWith opts audio` directly to `path`. *)
+  val writeFileWith : encode_options -> string -> Audio.t -> unit
+
+  (* `writeAtomic path audio` crash-atomically writes `encode audio` to `path`. *)
+  val writeAtomic : string -> Audio.t -> unit
+
+  (* `writeAtomicWith opts path audio` crash-atomically writes `encodeWith opts audio` to `path`. *)
+  val writeAtomicWith : encode_options -> string -> Audio.t -> unit
+
   (* `updateMetadata {bytes, metadata}` rewrites metadata blocks in a Native FLAC buffer.
 
      Preserves `STREAMINFO` and every encoded audio frame byte-for-byte without
      re-encoding audio samples. *)
   val updateMetadata : {bytes : Word8Vector.vector, metadata : metadata} -> Word8Vector.vector
+
+  (* `updateMetadataWith f bytes` transforms existing Native FLAC metadata in `bytes` via `f` while preserving audio frames. *)
+  val updateMetadataWith : (metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector
+
+  (* `updateMetadataFile f path` rewrites metadata in the Native FLAC file at `path` via `f`. *)
+  val updateMetadataFile : (metadata -> metadata) -> string -> unit
+
+  (* `updateMetadataAtomic f path` crash-atomically updates metadata in the Native FLAC file at `path` via `f`. *)
+  val updateMetadataAtomic : (metadata -> metadata) -> string -> unit
 
   (* `computePcmMd5 {bitsPerSample} audio` computes the normative RFC 9639 16-byte MD5 signature of `audio`. *)
   val computePcmMd5 : {bitsPerSample : int} -> Audio.t -> Word8Vector.vector

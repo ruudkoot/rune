@@ -83,6 +83,13 @@
     },
     {
      "kind": "val",
+     "name": "writeString",
+     "spec": "val writeString : sink * string -> unit",
+     "doc": "`writeString (s, text)` appends the raw bytes of `text` to `s`.\n\n",
+     "page": "sig/BYTE_SINK.md#val-writestring"
+    },
+    {
+     "kind": "val",
      "name": "patchAt",
      "spec": "val patchAt : sink * IntInf.int * Word8VectorSlice.slice -> unit",
      "doc": "`patchAt (s, offset, sl)` overwrites bytes at `offset` and restores the cursor.\n\n**Raises** `IO.Io` if `s` is not seekable.\n\n",
@@ -181,7 +188,7 @@
    ]
   },
   "FILE_IO": {
-   "doc": "Portable bounded file reads and crash-atomic file replacement over the\nStandard ML Basis Library (replacing nine ad-hoc POSIX and `BinIO` copies\nacross data formats and archives).\n\n",
+   "doc": "Portable bounded file reads, crash-atomic file replacement, directory\nhelpers, and seekable in-place R/W patching over the Standard ML Basis\nLibrary (replacing ad-hoc POSIX and `BinIO` copies across data formats\nand archives).\n\n",
    "page": "sig/FILE_IO.md",
    "members": [
     {
@@ -190,6 +197,13 @@
      "spec": "exception FileTooLarge of {path : string, limit : IntInf.int}",
      "doc": "Raised when a bounded read exceeds its configured byte limit.\n\n",
      "page": "sig/FILE_IO.md#exn-filetoolarge"
+    },
+    {
+     "kind": "type",
+     "name": "patch_file",
+     "spec": "type patch_file",
+     "doc": "Open random-access read-write file handle for in-place patching and truncation.\n\n",
+     "page": "sig/FILE_IO.md#type-patch_file"
     },
     {
      "kind": "val",
@@ -204,6 +218,13 @@
      "spec": "val readBytesBounded : IntInf.int * string -> Word8Vector.vector",
      "doc": "`readBytesBounded (maxBytes, path)` reads `path` strictly capped at `maxBytes` bytes.\n\n**Raises** `FileTooLarge` if `path` exceeds `maxBytes`; `Domain` if `maxBytes < 0`.\n\n",
      "page": "sig/FILE_IO.md#val-readbytesbounded"
+    },
+    {
+     "kind": "val",
+     "name": "readPrefixBytes",
+     "spec": "val readPrefixBytes : int * string -> Word8Vector.vector",
+     "doc": "`readPrefixBytes (maxBytes, path)` reads at most the first `maxBytes` bytes of `path` without raising on larger files.\n\n**Raises** `Domain` if `maxBytes < 0`.\n\n",
+     "page": "sig/FILE_IO.md#val-readprefixbytes"
     },
     {
      "kind": "val",
@@ -253,6 +274,41 @@
      "spec": "val writeTextAtomic : string * string -> unit",
      "doc": "`writeTextAtomic (path, text)` atomically replaces `path` with `text`.\n\n",
      "page": "sig/FILE_IO.md#val-writetextatomic"
+    },
+    {
+     "kind": "val",
+     "name": "withPatchFile",
+     "spec": "val withPatchFile : string -> (patch_file -> 'a) -> 'a",
+     "doc": "`withPatchFile path f` opens `path` for in-place random-access writes and guarantees closing on exit.\n\n",
+     "page": "sig/FILE_IO.md#val-withpatchfile"
+    },
+    {
+     "kind": "val",
+     "name": "patchWriteAt",
+     "spec": "val patchWriteAt : patch_file * IntInf.int * Word8VectorSlice.slice -> unit",
+     "doc": "`patchWriteAt (pf, offset, sl)` writes all bytes of `sl` at byte `offset` in `pf`.\n\n**Raises** `Subscript` if `offset < 0`; `IO.Io` if `pf` is closed or a short write occurs.\n\n",
+     "page": "sig/FILE_IO.md#val-patchwriteat"
+    },
+    {
+     "kind": "val",
+     "name": "patchTruncate",
+     "spec": "val patchTruncate : patch_file * IntInf.int -> unit",
+     "doc": "`patchTruncate (pf, newSize)` truncates or extends `pf` to `newSize` bytes.\n\n**Raises** `Domain` if `newSize < 0`; `IO.Io` if `pf` is closed.\n\n",
+     "page": "sig/FILE_IO.md#val-patchtruncate"
+    },
+    {
+     "kind": "val",
+     "name": "mkdirs",
+     "spec": "val mkdirs : string -> unit",
+     "doc": "`mkdirs dir` creates `dir` and any missing parent directories (idempotent if `dir` exists).\n\n",
+     "page": "sig/FILE_IO.md#val-mkdirs"
+    },
+    {
+     "kind": "val",
+     "name": "removeTree",
+     "spec": "val removeTree : string -> unit",
+     "doc": "`removeTree path` recursively removes `path` (file, symlink, or directory tree); succeeds if absent.\n\n",
+     "page": "sig/FILE_IO.md#val-removetree"
     }
    ]
   },

@@ -14,7 +14,7 @@
 
 ```sml
 signature FOREIGN_GENERATE
-structure ForeignGenerate : FOREIGN_GENERATE
+structure ForeignGenerate :> FOREIGN_GENERATE
 ```
 
 | Implementation |  | Source |

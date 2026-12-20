@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`DRAW`](../sig/DRAW.md) |
 | Status | required |
-| Members | 13 |
+| Members | 14 |
 | Tests | not listed |
 | Source | [lib/draw/draw.sml](../../../../lib/draw/draw.sml) |
 
@@ -34,6 +34,7 @@ What each means is on [`DRAW`](../sig/DRAW.md); the types are this structure's o
 | val | [`hitTest`](../sig/DRAW.md#val-hittest) | `scene * {x : real, y : real} * real -> int list` |
 | val | [`rotateDeg`](../sig/DRAW.md#val-rotatedeg) | `real -> node -> node` |
 | val | [`scale`](../sig/DRAW.md#val-scale) | `real * real -> node -> node` |
+| val | [`sortGradientStops`](../sig/DRAW.md#val-sortgradientstops) | `gradient_stop list -> (real * Color.t) list` |
 | val | [`translate`](../sig/DRAW.md#val-translate) | `real * real -> node -> node` |
 
 ---

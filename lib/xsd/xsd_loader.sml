@@ -2090,16 +2090,24 @@ struct
       val resolvedAG = ref (M.qEmpty : (M.attr_use list * M.wildcard option) M.qmap)
       val resolvingAG = ref ([] : XmlName.qname list)
 
+      fun dedupUsesKeepLast (usesRev : M.attr_use list) : M.attr_use list =
+        let
+          fun step (u : M.attr_use, (seen, acc)) =
+            let val q = #name (#decl u)
+            in
+              case M.qFind (seen, q) of
+                SOME _ => (seen, acc)
+              | NONE => (M.qInsert (seen, q, ()), u :: acc)
+            end
+          val (_, res) = List.foldl step (M.qEmpty, []) usesRev
+        in
+          res
+        end
+
       fun resolveAttrItems (items : raw_attr_item list, initWild : M.wildcard option)
           : M.attr_use list * M.wildcard option =
         let
-          fun addUse (u : M.attr_use, uses : M.attr_use list) : M.attr_use list =
-            let
-              val filtered = List.filter (fn prev => not (M.qnameEq (#name (#decl prev), #name (#decl u)))) uses
-            in
-              filtered @ [u]
-            end
-          fun step (it, (uses, wcOpt)) =
+          fun step (it, (usesRev, wcOpt)) =
             case it of
               RawAttrLocal {name, typeName, use, valueConstraint, inheritable} =>
                 let
@@ -2113,7 +2121,7 @@ struct
                     valueConstraint = valueConstraint, inheritable = inheritable
                   }
                 in
-                  (addUse (u, uses), wcOpt)
+                  (u :: usesRev, wcOpt)
                 end
             | RawAttrRef {refQName, use, valueConstraint, inheritable} =>
                 let
@@ -2137,22 +2145,23 @@ struct
                     valueConstraint = effVc, inheritable = effInh
                   }
                 in
-                  (addUse (u, uses), wcOpt)
+                  (u :: usesRev, wcOpt)
                 end
             | RawAttrGroupRef agQ =>
                 let
                   val (gUses, gWc) = resolveAttrGroup agQ
-                  val mergedUses = List.foldl addUse uses gUses
+                  val mergedUsesRev = List.revAppend (gUses, usesRev)
                   val mergedWc =
                     case (wcOpt, gWc) of
                       (NONE, x) => x
                     | (x, NONE) => x
                     | (SOME w1, SOME w2) => SOME (M.intersectWildcards (w1, w2))
                 in
-                  (mergedUses, mergedWc)
+                  (mergedUsesRev, mergedWc)
                 end
+          val (allRev, finalWc) = List.foldl step ([], initWild) items
         in
-          List.foldl step ([], initWild) items
+          (dedupUsesKeepLast allRev, finalWc)
         end
 
       and resolveAttrGroup (q : XmlName.qname) : M.attr_use list * M.wildcard option =
@@ -2362,12 +2371,7 @@ struct
         end
 
       and mergeAttrsExtension (baseUses : M.attr_use list, localUses : M.attr_use list) : M.attr_use list =
-        let
-          fun overrideOne (u : M.attr_use, acc : M.attr_use list) =
-            List.filter (fn prev => not (M.qnameEq (#name (#decl prev), #name (#decl u)))) acc @ [u]
-        in
-          List.foldl overrideOne baseUses localUses
-        end
+        dedupUsesKeepLast (List.revAppend (localUses, List.rev baseUses))
 
       and effectiveDefaultOpenContent (explicitOc : M.open_content_mode option,
                                        docDefault : raw_default_oc option,

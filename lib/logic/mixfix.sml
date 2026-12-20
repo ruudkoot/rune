@@ -16,7 +16,7 @@ struct
     showTypes : bool
   }
 
-  type span = {line : int, col : int, endLine : int, endCol : int}
+  type span = SourcePos.span
 
   datatype parse_error =
       SyntaxError of {span : span, message : string}
@@ -89,23 +89,16 @@ struct
   fun formatError (err : parse_error) : string =
     case err of
       SyntaxError {span, message} =>
-        "syntax error at " ^ Int.toString (#line span) ^ ":"
-        ^ Int.toString (#col span) ^ ": " ^ message
+        "syntax error at " ^ SourcePos.formatSpan span ^ ": " ^ message
     | AmbiguousParse {span, readings} =>
-        "ambiguous parse at " ^ Int.toString (#line span) ^ ":"
-        ^ Int.toString (#col span) ^ " (" ^ Int.toString (List.length readings)
+        "ambiguous parse at " ^ SourcePos.formatSpan span ^ " (" ^ Int.toString (List.length readings)
         ^ " readings): " ^ String.concatWith " | " readings
     | LimitExceeded msg =>
         "limit exceeded: " ^ msg
 
-  val emptySpan : span = {line = 1, col = 1, endLine = 1, endCol = 1}
+  val emptySpan : span = SourcePos.emptySpan
 
-  fun mergeSpan (a : span, b : span) : span = {
-    line = #line a,
-    col = #col a,
-    endLine = #endLine b,
-    endCol = #endCol b
-  }
+  val mergeSpan : span * span -> span = SourcePos.spanBetween
 
   fun isAsciiIdentStart (c : char) : bool =
     Ascii.isAlpha c orelse c = #"_"
@@ -251,25 +244,6 @@ struct
       pos + patLen <= inLen andalso eq 0
     end
 
-  fun advancePos (input : string, pos : int, stop : int, line : int, col : int)
-        : int * int =
-    if pos >= stop then (line, col)
-    else
-      let
-        val c = String.sub (input, pos)
-      in
-        if c = #"\n" then
-          advancePos (input, pos + 1, stop, line + 1, 1)
-        else if Char.ord c < 128 then
-          advancePos (input, pos + 1, stop, line, col + 1)
-        else
-          let
-            val (_, step) = Utf8.next (input, pos)
-          in
-            advancePos (input, pos + step, stop, line, col + 1)
-          end
-      end
-
   fun tokenize
         {maxInputBytes : int,
          maxTokens : int,
@@ -283,6 +257,7 @@ struct
         ParseFailed (LimitExceeded "input exceeds maxInputBytes")
       else
         let
+          val lt = LineTable.build input
           val table = buildTokenTable declaredTokens
 
           fun findDeclared (pos : int, candidates : string list) : string option =
@@ -314,20 +289,20 @@ struct
               scanDigitsEnd (p + 1)
             else p
 
-          fun skipWs (p : int, ln : int, cl : int) : int * int * int =
-            if p >= inLen then (p, ln, cl)
+          fun skipWs (p : int) : int =
+            if p >= inLen then p
             else
               case String.sub (input, p) of
-                #" " => skipWs (p + 1, ln, cl + 1)
-              | #"\t" => skipWs (p + 1, ln, cl + 1)
-              | #"\r" => skipWs (p + 1, ln, cl + 1)
-              | #"\n" => skipWs (p + 1, ln + 1, 1)
-              | _ => (p, ln, cl)
+                #" " => skipWs (p + 1)
+              | #"\t" => skipWs (p + 1)
+              | #"\r" => skipWs (p + 1)
+              | #"\n" => skipWs (p + 1)
+              | _ => p
 
-          fun loop (p0 : int, ln0 : int, cl0 : int, count : int, revAcc : tok list)
+          fun loop (p0 : int, count : int, revAcc : tok list)
                 : tok vector parse_result =
             let
-              val (p, ln, cl) = skipWs (p0, ln0, cl0)
+              val p = skipWs p0
             in
               if p >= inLen then
                 Parsed (Vector.fromList (List.rev revAcc))
@@ -353,51 +328,45 @@ struct
                       val stop = scanIdentEnd (p + 1)
                       val name = String.substring (input, p + 1, stop - (p + 1))
                       val fullText = String.substring (input, p, stop - p)
-                      val (ln', cl') = advancePos (input, p, stop, ln, cl)
-                      val sp : span = {line = ln, col = cl, endLine = ln', endCol = cl'}
+                      val sp = LineTable.spanOf (lt, NONE, p, stop)
                       val tk : tok = {kind = TokMeta name, text = fullText, span = sp}
                     in
-                      loop (stop, ln', cl', count + 1, tk :: revAcc)
+                      loop (stop, count + 1, tk :: revAcc)
                     end
                   else
                     case declOpt of
                       SOME pat =>
                         let
                           val stop = p + String.size pat
-                          val (ln', cl') = advancePos (input, p, stop, ln, cl)
-                          val sp : span = {line = ln, col = cl, endLine = ln', endCol = cl'}
+                          val sp = LineTable.spanOf (lt, NONE, p, stop)
                           val tk : tok = {kind = TokText pat, text = pat, span = sp}
                         in
-                          loop (stop, ln', cl', count + 1, tk :: revAcc)
+                          loop (stop, count + 1, tk :: revAcc)
                         end
                     | NONE =>
                         if isAsciiIdentStart ch then
                           let
                             val stop = scanIdentEnd (p + 1)
                             val word = String.substring (input, p, stop - p)
-                            val (ln', cl') = advancePos (input, p, stop, ln, cl)
-                            val sp : span = {line = ln, col = cl, endLine = ln', endCol = cl'}
+                            val sp = LineTable.spanOf (lt, NONE, p, stop)
                             val tk : tok = {kind = TokText word, text = word, span = sp}
                           in
-                            loop (stop, ln', cl', count + 1, tk :: revAcc)
+                            loop (stop, count + 1, tk :: revAcc)
                           end
                         else if Char.isDigit ch then
                           let
                             val stop = scanDigitsEnd (p + 1)
                             val num = String.substring (input, p, stop - p)
-                            val (ln', cl') = advancePos (input, p, stop, ln, cl)
-                            val sp : span = {line = ln, col = cl, endLine = ln', endCol = cl'}
+                            val sp = LineTable.spanOf (lt, NONE, p, stop)
                             val tk : tok = {kind = TokText num, text = num, span = sp}
                           in
-                            loop (stop, ln', cl', count + 1, tk :: revAcc)
+                            loop (stop, count + 1, tk :: revAcc)
                           end
                         else
                           let
                             val (_, step) = Utf8.next (input, p)
                             val bad = String.substring (input, p, step)
-                            val sp : span = {
-                              line = ln, col = cl, endLine = ln, endCol = cl + 1
-                            }
+                            val sp = LineTable.spanOf (lt, NONE, p, p + step)
                           in
                             ParseFailed
                               (SyntaxError
@@ -407,7 +376,7 @@ struct
                 end
             end
         in
-          loop (0, 1, 1, 0, [])
+          loop (0, 0, [])
         end
     end
 

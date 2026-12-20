@@ -38,6 +38,7 @@ struct
     fun write s =
       (written := !written ^ s;
        screen := Emulator.write (!screen, s))
+    fun clearScreen () = write "\027[2J\027[H"
     fun policy () = Grapheme.ByCluster
   end
 
@@ -577,12 +578,51 @@ struct
       handle e => (ReplFront.theme := savedTheme; ReplFront.styleCache := savedCache; raise e)
     end
 
+  (* ---- 5. B53 Regression: Keyword Highlight Scaling & Completion Sorting ---- *)
+
+  fun testRegressionB53HighlightAndComplete () =
+    let
+      val sess = getSharedSession ()
+      val savedTheme = !(ReplFront.theme)
+      val savedCache = !(ReplFront.styleCache)
+      val () =
+        (ReplFront.theme := SOME Color.Dark;
+         ReplFront.styleCache := StringMap.empty)
+      fun runChecks () =
+        let
+          fun buildLong (i, acc) =
+            if i >= 200 then List.rev acc
+            else
+              buildLong (i + 1,
+                ("X" ^ Int.toString i ^ " is " ^ Int.toString i ^ " + 1, true") :: acc)
+          val bigQuery = String.concatWith ", " (buildLong (0, [])) ^ ", false."
+          val spans = ReplHighlight.highlight sess bigQuery
+          val kwStyle = ReplFront.styleOf "syn.keyword"
+          val kwCount =
+            List.length (List.filter (fn (_, _, st) => st = kwStyle) spans)
+          val cands = #candidates (ReplComplete.complete sess ("a", 1))
+          fun isStrictlySorted [] = true
+            | isStrictlySorted [_] = true
+            | isStrictlySorted (x :: y :: xs) =
+                String.compare (x, y) = LESS andalso isStrictlySorted (y :: xs)
+        in
+          check ("B53 highlights >= 400 keyword tokens in 200-clause query", kwCount >= 400);
+          check ("B53 Tab completion returns multiple sorted unique candidates for 'a'",
+                 List.length cands >= 5 andalso isStrictlySorted cands)
+        end
+    in
+      (runChecks ()
+       before (ReplFront.theme := savedTheme; ReplFront.styleCache := savedCache))
+      handle e => (ReplFront.theme := savedTheme; ReplFront.styleCache := savedCache; raise e)
+    end
+
   val tests =
     Test.describe "prolog/repl/emulator" [
       Test.it "repl-scan-completeness" testReplScan,
       Test.it "repl-highlight-spans" testReplHighlight,
       Test.it "repl-complete-and-hints" testReplComplete,
-      Test.it "headless-lineedit-emulator-and-typeahead" testHeadlessEmulator
+      Test.it "headless-lineedit-emulator-and-typeahead" testHeadlessEmulator,
+      Test.it "b53-highlight-and-complete-scaling" testRegressionB53HighlightAndComplete
     ]
 end
 

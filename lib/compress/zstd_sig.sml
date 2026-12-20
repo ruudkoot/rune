@@ -17,6 +17,13 @@ sig
   (* Mutable streaming Zstandard encoder state. *)
   type deflater
 
+  (* Byte counters and completion status of a streaming Zstandard codec. *)
+  type stats = {
+    totalIn : IntInf.int,
+    totalOut : IntInf.int,
+    finished : bool
+  }
+
   (* Parsed RFC 8878 Zstandard frame header metadata. *)
   type frame_header = {
     windowSize : IntInf.int,
@@ -101,8 +108,15 @@ sig
   val inflateChunk :
     inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}
 
+  (* `inflateInto (inf, sl, emit)` decodes `sl` while streaming output slices directly to `emit`. *)
+  val inflateInto :
+    inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}
+
   (* `finishInflate inf` verifies frame completion and trailing XXH64 checksum. *)
   val finishInflate : inflater -> unit
+
+  (* `inflaterStats inf` returns input/output byte counts and completion status of `inf`. *)
+  val inflaterStats : inflater -> stats
 
   (* `newDeflater opts` allocates a streaming Zstandard encoder emitting <= 128 KiB blocks. *)
   val newDeflater : encode_options -> deflater
@@ -112,4 +126,7 @@ sig
 
   (* `finishDeflate def` emits the final block (`Last_Block = 1`), writes the optional XXH64 checksum, and seals `def`. *)
   val finishDeflate : deflater -> Word8Vector.vector
+
+  (* `deflaterStats def` returns input/output byte counts and completion status of `def`. *)
+  val deflaterStats : deflater -> stats
 end

@@ -1,6 +1,7 @@
 libraries lsp binary digest json end
 files
   ../../build/config.sml
+  ../../tools/lsp/common.sml
   ../../tools/lsp/documents-bench.sml
 end
 ../../src/main/lsp-documents-bench-main.sml

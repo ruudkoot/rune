@@ -5,7 +5,7 @@
    rhc's interface of a unit, holds one for each of its modules beside its
    Core, and codes them.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_MOD_IFACE =
 sig
   (* A module's interface, what a client is named and checked by.

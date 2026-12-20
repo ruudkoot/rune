@@ -26,8 +26,17 @@ struct
     | SetFailed of bool
     | CustomUndo of unit -> unit
 
-  type int_queue =
-    {buf : int array ref, head : int ref, tail : int ref}
+  type int_queue = int Queue.t ref
+
+  type budget = {maxPropSteps : int, maxSearchNodes : int}
+
+  val defaultBudget : budget =
+    {maxPropSteps = 1000000, maxSearchNodes = 1000000}
+
+  exception BudgetExceeded of string
+
+  fun validateBudget ({maxPropSteps, maxSearchNodes} : budget) : unit =
+    if maxPropSteps < 0 orelse maxSearchNodes < 0 then raise Domain else ()
 
   type store =
     {numVars : int ref,
@@ -47,7 +56,8 @@ struct
      epoch : int ref,
      failed : bool ref,
      inPropagate : bool ref,
-     unboundedShifts : int ref}
+     unboundedShifts : int ref,
+     propStepsRemaining : int ref option ref}
 
   val zero : IntInf.int = IntInf.fromInt 0
   val one : IntInf.int = IntInf.fromInt 1
@@ -65,7 +75,7 @@ struct
   fun hasDupInts (xs : int list) : bool =
     let
       val sorted = ListSort.sort Int.compare xs
-      fun check (a :: (rest as b :: _)) = a = b orelse check rest
+      fun check (a :: (rest as b :: _)) = (a : int) = b orelse check rest
         | check _ = false
     in
       check sorted
@@ -121,61 +131,22 @@ struct
 
   (* ---- Queue helpers ---- *)
 
-  fun newQueue () : int_queue =
-    {buf = ref (Array.array (16, 0)), head = ref 0, tail = ref 0}
+  fun newQueue () : int_queue = ref Queue.empty
 
-  fun qIsEmpty ({head, tail, ...} : int_queue) : bool = !head = !tail
+  fun qPush (q : int_queue, x : int) : unit =
+    q := Queue.enqueue (!q, x)
 
-  fun qPush ({buf, head, tail} : int_queue, x : int) : unit =
-    let
-      val t = !tail
-      val cur = !buf
-      val len = Array.length cur
-    in
-      if t >= len then
-        let
-          val h = !head
-          val count = t - h
-          val newCap = if count * 2 >= len then len * 2 else len
-          val newBuf = Array.array (newCap, 0)
-          fun copyLoop i =
-            if i >= count then ()
-            else (Array.update (newBuf, i, Array.sub (cur, h + i)); copyLoop (i + 1))
-          val () = copyLoop 0
-        in
-          buf := newBuf;
-          head := 0;
-          tail := count + 1;
-          Array.update (newBuf, count, x)
-        end
-      else
-        (Array.update (cur, t, x); tail := t + 1)
-    end
-
-  fun qPop ({buf, head, tail} : int_queue) : int option =
-    let
-      val h = !head
-      val t = !tail
-    in
-      if h >= t then NONE
-      else
-        let
-          val x = Array.sub (!buf, h)
-          val h' = h + 1
-        in
-          if h' = t then (head := 0; tail := 0) else head := h';
-          SOME x
-        end
-    end
+  fun qPop (q : int_queue) : int option =
+    case Queue.dequeue (!q) of
+      NONE => NONE
+    | SOME (x, q') => (q := q'; SOME x)
 
   fun qDrainToList (q : int_queue) : int list =
     let
-      fun go acc =
-        case qPop q of
-          NONE => List.rev acc
-        | SOME x => go (x :: acc)
+      val xs = Queue.toList (!q)
     in
-      go []
+      q := Queue.empty;
+      xs
     end
 
   (* ---- Store & Trail ---- *)
@@ -202,7 +173,8 @@ struct
      epoch = ref 0,
      failed = ref false,
      inPropagate = ref false,
-     unboundedShifts = ref 0}
+     unboundedShifts = ref 0,
+     propStepsRemaining = ref NONE}
 
   fun pushTrail (st : store, entry : trail_entry) : unit =
     DynArray.push (#trail st, entry)
@@ -430,6 +402,10 @@ struct
     else if !(#inPropagate st) then true
     else
       let
+        val limitRef =
+          case !(#propStepsRemaining st) of
+            SOME r => r
+          | NONE => ref (#maxPropSteps defaultBudget)
         val () = #inPropagate st := true
         val () = #unboundedShifts st := 0
         fun loop () =
@@ -442,11 +418,17 @@ struct
                   val () = Array.update (!(#propInQueue st), p, false)
                 in
                   if not (Array.sub (!(#propActive st), p)) then loop ()
+                  else if !limitRef <= 0 then
+                    raise BudgetExceeded "FdSolver: propagation step budget exceeded"
                   else
-                    case Array.sub (!(#propFns st), p) () of
-                      Failed => (failStore st; false)
-                    | Entailed => (deactivateProp (st, p); loop ())
-                    | Keep => loop ()
+                    let
+                      val () = limitRef := !limitRef - 1
+                    in
+                      case Array.sub (!(#propFns st), p) () of
+                        Failed => (failStore st; false)
+                      | Entailed => (deactivateProp (st, p); loop ())
+                      | Keep => loop ()
+                    end
                 end
         val res = loop ()
           handle e => (#inPropagate st := false; raise e)
@@ -454,6 +436,18 @@ struct
         #inPropagate st := false;
         res
       end
+
+  fun propagateWithBudget (budget : budget) (st : store) : bool =
+    let
+      val () = validateBudget budget
+      val savedRem = !(#propStepsRemaining st)
+      val () = #propStepsRemaining st := SOME (ref (#maxPropSteps budget))
+      val res = propagate st
+        handle e => (#propStepsRemaining st := savedRem; raise e)
+    in
+      #propStepsRemaining st := savedRem;
+      res
+    end
 
   fun constrainDomain (st : store, v : var, dom : D.t) : bool =
     (checkVar (st, v);
@@ -470,7 +464,7 @@ struct
         | combine ((c, v) :: rest, []) =
             if c = zero then combine (rest, []) else combine (rest, [(c, v)])
         | combine ((c, v) :: rest, (c0, v0) :: acc) =
-            if v = v0 then
+            if (v : var) = v0 then
               let val c' = IntInf.+ (c0, c)
               in if c' = zero then combine (rest, acc) else combine (rest, (c', v0) :: acc) end
             else if c = zero then
@@ -1167,6 +1161,7 @@ struct
   fun probe (st : store, f : store -> bool) : bool * var list =
     let
       val savedInProp = !(#inPropagate st)
+      val savedPropRem = !(#propStepsRemaining st)
       val savedFast = qDrainToList (#fastQ st)
       val savedSlow = qDrainToList (#slowQ st)
       val inQ = !(#propInQueue st)
@@ -1181,6 +1176,7 @@ struct
         let
           val () = restore (st, cp)
           val () = #inPropagate st := savedInProp
+          val () = #propStepsRemaining st := savedPropRem
           val inQ' = !(#propInQueue st)
           val act = !(#propActive st)
           fun rePush q ps =
@@ -1514,7 +1510,8 @@ struct
           if narrowEq (st, r, zero) then propagate st else false
         else
           let
-            fun xorVal (a, b) = if a = b then zero else one
+            fun xorVal (a : IntInf.int, b : IntInf.int) =
+              if IntInf.compare (a, b) = EQUAL then zero else one
             fun step st =
               let
                 val dr = D.isSingleton (Array.sub (!(#doms st), r))
@@ -1602,7 +1599,8 @@ struct
           if narrowEq (st, r, one) then propagate st else false
         else
           let
-            fun eqVal (a, b) = if a = b then one else zero
+            fun eqVal (a : IntInf.int, b : IntInf.int) =
+              if IntInf.compare (a, b) = EQUAL then one else zero
             fun step st =
               let
                 val dr = D.isSingleton (Array.sub (!(#doms st), r))
@@ -1651,7 +1649,7 @@ struct
                     | NONE => collect (i + 1, fixed)
                 val fixed = collect (0, [])
                 val sortedFixed = ListSort.sort IntInf.compare fixed
-                fun hasDupInf (a :: (rest as b :: _)) = a = b orelse hasDupInf rest
+                fun hasDupInf (a :: (rest as b :: _)) = IntInf.compare (a, b) = EQUAL orelse hasDupInf rest
                   | hasDupInf _ = false
               in
                 if hasDupInf sortedFixed then Failed
@@ -2025,7 +2023,7 @@ struct
                       SOME x => collectFixed (i + 1, x :: acc)
                     | NONE => collectFixed (i + 1, acc)
                 val fixed = ListSort.sort IntInf.compare (collectFixed (0, []))
-                fun hasDupInf (a :: (rest as b :: _)) = a = b orelse hasDupInf rest
+                fun hasDupInf (a :: (rest as b :: _)) = IntInf.compare (a, b) = EQUAL orelse hasDupInf rest
                   | hasDupInf _ = false
               in
                 if hasDupInf fixed then Failed
@@ -2112,7 +2110,7 @@ struct
         fun dedupCounts ([], acc) = SOME (List.rev acc)
           | dedupCounts ((k, c) :: rest, []) = dedupCounts (rest, [(k, c)])
           | dedupCounts ((k, c) :: rest, (k0, c0) :: acc) =
-              if k = k0 then
+              if IntInf.compare (k, k0) = EQUAL then
                 if linear (st, [(one, c), (negOne, c0)], Eq, zero) then
                   dedupCounts (rest, (k0, c0) :: acc)
                 else NONE
@@ -3433,8 +3431,10 @@ struct
           end
     end
 
-  fun label (st : store, {vars, sel, ord, obj}) (onSolution : (var * IntInf.int) list -> bool) : unit =
+  fun labelWithBudget (budget : budget) (st : store, {vars, sel, ord, obj})
+                      (onSolution : (var * IntInf.int) list -> bool) : unit =
     let
+      val () = validateBudget budget
       val () = List.app (fn v => checkVar (st, v)) vars
       val () =
         case obj of
@@ -3443,6 +3443,18 @@ struct
         | Maximize v => checkVar (st, v)
 
       val cp0 = checkpoint st
+      val savedPropRem = !(#propStepsRemaining st)
+      val () = #propStepsRemaining st := SOME (ref (#maxPropSteps budget))
+      val maxNodes = #maxSearchNodes budget
+      val nodes = ref 0
+      fun tickNode () : unit =
+        let val n = !nodes + 1
+        in
+          nodes := n;
+          if n > maxNodes then
+            raise BudgetExceeded "FdSolver: search node budget exceeded"
+          else ()
+        end
       val best : IntInf.int option ref = ref NONE
 
       fun applyIncumbent () : bool =
@@ -3515,7 +3527,7 @@ struct
                                val cp1 = checkpoint st
                                val keep =
                                  if constrainDomain (st, v, D.singleton lo) then cont ()
-                                 else true
+                                 else (tickNode (); true)
                                val () = restore (st, cp1)
                              in
                                if not keep then false
@@ -3549,7 +3561,7 @@ struct
                                val cp1 = checkpoint st
                                val keep =
                                  if constrainDomain (st, v, D.singleton hi) then cont ()
-                                 else true
+                                 else (tickNode (); true)
                                val () = restore (st, cp1)
                              in
                                if not keep then false
@@ -3598,26 +3610,32 @@ struct
             end
 
       fun finishObj () : bool =
-        case obj of
-          NoObj => emitSolution ()
-        | Minimize ov =>
-            (case D.isSingleton (Array.sub (!(#doms st), ov)) of
-               SOME _ => emitSolution ()
-             | NONE => branchVar (ov, Up, finishObj))
-        | Maximize ov =>
-            (case D.isSingleton (Array.sub (!(#doms st), ov)) of
-               SOME _ => emitSolution ()
-             | NONE => branchVar (ov, Down, finishObj))
+        (tickNode ();
+         case obj of
+           NoObj => emitSolution ()
+         | Minimize ov =>
+             (case D.isSingleton (Array.sub (!(#doms st), ov)) of
+                SOME _ => emitSolution ()
+              | NONE => branchVar (ov, Up, finishObj))
+         | Maximize ov =>
+             (case D.isSingleton (Array.sub (!(#doms st), ov)) of
+                SOME _ => emitSolution ()
+              | NONE => branchVar (ov, Down, finishObj)))
 
       fun search () : bool =
-        if not (applyIncumbent ()) then true
-        else
-          case selectVar (st, sel, vars) of
-            NONE => finishObj ()
-          | SOME v => branchVar (v, ord, search)
+        (tickNode ();
+         if not (applyIncumbent ()) then true
+         else
+           case selectVar (st, sel, vars) of
+             NONE => finishObj ()
+           | SOME v => branchVar (v, ord, search))
     in
       (if propagate st then ignore (search ()) else ())
-      handle e => (restore (st, cp0); raise e);
+      handle e => (#propStepsRemaining st := savedPropRem; restore (st, cp0); raise e);
+      #propStepsRemaining st := savedPropRem;
       restore (st, cp0)
     end
+
+  fun label (st : store, opts) (onSolution : (var * IntInf.int) list -> bool) : unit =
+    labelWithBudget defaultBudget (st, opts) onSolution
 end

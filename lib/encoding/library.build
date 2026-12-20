@@ -2,7 +2,7 @@ requires
   unicode
 end
 
-exports (structure Encoding, signature ENCODING, structure WhatwgEncoding, signature WHATWG_ENCODING)
+exports (structure Encoding, signature ENCODING)
 
 annotate "demand" in
   encoding_sig.sml
@@ -10,6 +10,4 @@ annotate "demand" in
   whatwg_cjk_data.sml
   encoding_core.sml
   encoding.sml
-  whatwg_encoding_sig.sml
-  whatwg_encoding.sml
 end

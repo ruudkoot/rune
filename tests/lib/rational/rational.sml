@@ -101,6 +101,21 @@ struct
       val aboveHalfMinPos = R.make (IntInf.+ (IntInf.<< (z 1, 0w20), z 1), IntInf.<< (z 1, 0w1095))
       val hugePos = R.fromIntInf (IntInf.<< (z 1, 0w1025))
       val hugeNeg = R.fromIntInf (IntInf.~ (IntInf.<< (z 1, 0w1025)))
+      fun r32 (x : real) : Real32.real = Real32.fromLarge IEEEReal.TO_NEAREST (Real.toLarge x)
+      val tiny32 = R.make (z 1, IntInf.<< (z 1, 0w149))
+      val halfMin32 = R.make (z 1, IntInf.<< (z 1, 0w150))
+      val aboveHalfMin32 = R.make (IntInf.+ (IntInf.<< (z 1, 0w10), z 1), IntInf.<< (z 1, 0w160))
+      val hugePos32 = R.fromIntInf (IntInf.<< (z 1, 0w129))
+      val hugeNeg32 = R.fromIntInf (IntInf.~ (IntInf.<< (z 1, 0w129)))
+      val tieMax32 = R.fromIntInf (IntInf.<< (IntInf.- (IntInf.<< (z 1, 0w25), z 1), 0w103))
+      val justBelowTie32 = R.fromIntInf (IntInf.- (IntInf.<< (IntInf.- (IntInf.<< (z 1, 0w25), z 1), 0w103), z 1))
+      (* Double-rounding trap: 1 + 2^-24 + 2^-60 rounds to 1 + 2^-24 in binary64, then down to 1 in binary32,
+         whereas direct single rounding rounds up to 1 + 2^-23. *)
+      val noDoubleRound = R.make (IntInf.+ (IntInf.+ (IntInf.<< (z 1, 0w60), IntInf.<< (z 1, 0w36)), z 1), IntInf.<< (z 1, 0w60))
+      val tieEvenDown32 = R.make (IntInf.+ (IntInf.<< (z 1, 0w24), z 1), IntInf.<< (z 1, 0w24))
+      val tieEvenUp32 = R.make (IntInf.+ (IntInf.<< (z 1, 0w24), z 3), IntInf.<< (z 1, 0w24))
+      val onePlusUlp32 = r32 (1.0 + Math.pow (2.0, ~23.0))
+      val onePlus2Ulp32 = r32 (1.0 + Math.pow (2.0, ~22.0))
       val finiteCases =
         [0.0, ~0.0, 1.0, ~1.0, 0.5, ~3.75, 0.1, ~0.3, 3.141592653589793,
          Real.minPos, Real.~ Real.minPos,
@@ -125,8 +140,31 @@ struct
             NONE => Expect.fail ("expected SOME for " ^ Real.toString x)
           | SOME rx =>
               Expect.equal (Real.==, Real.toString) ("roundtrip-" ^ Real.toString x, x, fn () => R.toReal rx))
-        finiteCases
+        finiteCases;
+      Expect.equal (Real32.==, Real32.toString) ("toReal32-zero", Real32.fromInt 0, fn () => R.toReal32 R.zero);
+      Expect.equal (Real32.==, Real32.toString) ("toReal32-big-ratio", r32 1.5, fn () => R.toReal32 bigRatio);
+      Expect.equal (Real32.==, Real32.toString) ("toReal32-minPos", Real32.minPos, fn () => R.toReal32 tiny32);
+      Expect.equal (Real32.==, Real32.toString) ("toReal32-half-minPos-even", Real32.fromInt 0, fn () => R.toReal32 halfMin32);
+      Expect.equal (Real32.==, Real32.toString) ("toReal32-above-half-minPos", Real32.minPos, fn () => R.toReal32 aboveHalfMin32);
+      Expect.equal (Real32.==, Real32.toString) ("toReal32-overflow-pos", Real32.posInf, fn () => R.toReal32 hugePos32);
+      Expect.equal (Real32.==, Real32.toString) ("toReal32-overflow-neg", Real32.negInf, fn () => R.toReal32 hugeNeg32);
+      Expect.equal (Real32.==, Real32.toString) ("toReal32-tie-to-inf", Real32.posInf, fn () => R.toReal32 tieMax32);
+      Expect.equal (Real32.==, Real32.toString) ("toReal32-below-tie-maxFinite", Real32.maxFinite, fn () => R.toReal32 justBelowTie32);
+      Expect.equal (Real32.==, Real32.toString) ("toReal32-no-double-rounding", onePlusUlp32, fn () => R.toReal32 noDoubleRound);
+      Expect.equal (Real32.==, Real32.toString) ("toReal32-tie-even-down", r32 1.0, fn () => R.toReal32 tieEvenDown32);
+      Expect.equal (Real32.==, Real32.toString) ("toReal32-tie-even-up", onePlus2Ulp32, fn () => R.toReal32 tieEvenUp32)
     end
+
+  fun testGcdLcm () =
+    (Expect.eq IntInf.toString ("gcd-0-0", z 0, fn () => R.gcd (z 0, z 0));
+     Expect.eq IntInf.toString ("gcd-0-neg", z 15, fn () => R.gcd (z 0, z ~15));
+     Expect.eq IntInf.toString ("gcd-neg-pos", z 6, fn () => R.gcd (z ~12, z 18));
+     Expect.eq IntInf.toString ("gcd-both-neg", z 7, fn () => R.gcd (z ~21, z ~35));
+     Expect.eq IntInf.toString ("lcm-0-x", z 0, fn () => R.lcm (z 0, z 42));
+     Expect.eq IntInf.toString ("lcm-neg-pos", z 12, fn () => R.lcm (z ~4, z 6));
+     Expect.eq IntInf.toString ("lcm-coprime", z 35, fn () => R.lcm (z 5, z 7));
+     Expect.eq IntInf.toString ("gcd-big", IntInf.<< (z 1, 0w100),
+       fn () => R.gcd (IntInf.* (z 3, IntInf.<< (z 1, 0w100)), IntInf.* (z 5, IntInf.<< (z 1, 0w100)))))
 
   fun testRationalize () =
     (Expect.eq R.toString ("pi-1e-6", q (355, 113), fn () => Option.valOf (R.rationalize (3.141592653589793, 1.0E~6)));
@@ -216,6 +254,7 @@ struct
   val tests =
     Test.describe "rational/unit"
       [Test.it "canonical" testCanonical,
+       Test.it "gcd-lcm" testGcdLcm,
        Test.it "arithmetic" testArithmetic,
        Test.it "ordering" testOrdering,
        Test.it "rounding" testRounding,

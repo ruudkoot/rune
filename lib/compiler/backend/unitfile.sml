@@ -35,18 +35,20 @@ struct
       val self = #identity u
       (* the units it names, in the order it first names them *)
       val keys = List.map #1 (#globals u) @ List.map #2 (#imports u)
-      val named =
-        List.rev (List.foldl (fn ({unit, ...} : Link.key, acc) =>
-                                if unit = self orelse unit = "" orelse List.exists (fn x => x = unit) acc then acc
-                                else unit :: acc) [] keys)
-      val named=case #provenance u of NONE => named
-        | SOME hash => named @ [Link.sourceName (self,hash)]
+      val unitIds = StringIntern.new 16
+      val () = List.app (fn ({unit, ...} : Link.key) =>
+                           if unit = self orelse unit = "" then ()
+                           else ignore (StringIntern.intern (unitIds, unit))) keys
+      val () = case #provenance u of
+                 NONE => ()
+               | SOME hash => ignore (StringIntern.intern (unitIds, Link.sourceName (self, hash)))
+      val named = Vector.foldr (op ::) [] (StringIntern.toVector unitIds)
       fun place unit =
         if unit = self orelse unit = "" then 0
         else
-          let fun go (_, []) = raise Bad "a unit not among those named"
-                | go (i, x :: rest) = if x = unit then i else go (i + 1, rest)
-          in go (1, named) end
+          case StringIntern.find (unitIds, unit) of
+            SOME i => i + 1
+          | NONE => raise Bad "a unit not among those named"
       fun key ({unit, number} : Link.key) = u32 (place unit) ^ u32 number
       val globals = Array.array (#nglobals code, Link.nextKey)
       val () = List.app (fn (k, ix) => Array.update (globals, ix, k)) (#globals u)
@@ -92,8 +94,9 @@ struct
   fun write (path : string, fingerprint : int, u : Link.unitCode) : unit =
     let val out = BinIO.openOut path
     in
-      List.app (fn s => BinIO.output (out, Byte.stringToBytes s)) (chunks (fingerprint, u));
-      BinIO.closeOut out
+      (List.app (fn s => BinIO.output (out, Byte.stringToBytes s)) (chunks (fingerprint, u));
+       BinIO.closeOut out)
+      handle e => (BinIO.closeOut out handle _ => (); raise e)
     end
 
   (* ---- reading ---- *)
@@ -122,13 +125,39 @@ struct
   fun list (r, f) = List.tabulate (count r, fn _ => f r)
 
   (* the numbers of the line table and the frames, base 128 (Emit.uvar) *)
+  val maxUvarLast = case Int.maxInt of SOME m => Int.min (127, m div 268435456) | NONE => 127
+  val maxSvarHi = case Int.maxInt of SOME m => (m - 63) div 64 | NONE => ~1
   fun uvar r =
     let
-      fun go (shift, acc) =
-        let val b = u8 r
-        in if b < 128 then acc + b * shift else go (shift * 128, acc + (b - 128) * shift) end
-    in go (1, 0) end
-  fun svar r = let val v = uvar r in if v mod 2 = 0 then v div 2 else ~ ((v + 1) div 2) end
+      val b0 = u8 r
+    in
+      if b0 < 128 then b0
+      else
+        let
+          fun go (shift, acc, k) =
+            let val b = u8 r
+            in
+              if b < 128 then
+                if k = 4 andalso b > maxUvarLast then raise Bad "a number out of range"
+                else acc + b * shift
+              else if k = 4 then raise Bad "a number out of range"
+              else go (shift * 128, acc + (b - 128) * shift, k + 1)
+            end
+        in go (128, b0 - 128, 1) end
+    end
+  fun svar r =
+    let
+      val b = u8 r
+      val low = (b mod 128) div 2
+      val m =
+        if b < 128 then low
+        else
+          let val u = uvar r
+          in
+            if maxSvarHi >= 0 andalso u > maxSvarHi then raise Bad "a number out of range"
+            else low + 64 * u
+          end
+    in if b mod 2 = 0 then m else ~m - 1 end
 
   (* SML's text of a real, which Emit wrote with C's minus signs *)
   fun realOf t = String.map (fn #"-" => #"~" | c => c) t
@@ -319,7 +348,7 @@ struct
                         {id = i, nlocals = nlocals, code = items (off, stop), name = name, meta = metaOf i})
                      (ListPair.zip (funcs, ends), List.tabulate (List.length funcs, fn i => i))
       val code = {consts = consts, nglobals = nglobals, funcs = funcs', files = files, inlines = inlines,
-                  nlabels = IntMap.numItems targets, globalReps = globalReps, expects = {calls = calls, reads = reads}}
+                  nlabels = IntMap.size targets, globalReps = globalReps, expects = {calls = calls, reads = reads}}
     in
       (fingerprint,
        {code = code, identity = self,provenance=provenance, globals = ListPair.zip (globals, List.tabulate (nglobals, fn i => i)),
@@ -357,6 +386,8 @@ struct
   fun readFile (path : string) : int * Link.unitCode =
     let
       val inp = BinIO.openIn path
-      val s = Byte.bytesToString (BinIO.inputAll inp) before BinIO.closeIn inp
+      val s = Byte.bytesToString (BinIO.inputAll inp)
+              handle e => (BinIO.closeIn inp handle _ => (); raise e)
+      val () = BinIO.closeIn inp
     in read s handle Bad why => raise Bad (path ^ ": " ^ why) end
 end

@@ -1,7 +1,7 @@
 (* Lossless dual physical/logical span-preserving CST document editor (M6 & M7). *)
 
 (* Implements: TOML_DOC *)
-structure TomlDoc :> TOML_DOC =
+structure TomlDoc : TOML_DOC =
 struct
   type doc = TomlCst.doc
   datatype table_form = datatype TomlCst.table_form
@@ -391,38 +391,8 @@ struct
       if List.null cmts then NONE else SOME (String.concatWith "\n" cmts)
     end
 
-  fun keepLeadingBlanks (trivia : string, nl : string) : string =
-    let
-      val ls = String.fields (fn c => c = #"\n") (String.translate (fn #"\r" => "" | c => String.str c) trivia)
-      fun takeBlanks [] = []
-        | takeBlanks (l :: rest) =
-            let val t = Substring.dropl (fn c => c = #" " orelse c = #"\t") (Substring.full l) in
-              if Substring.size t = 0 then nl :: takeBlanks rest
-              else []
-            end
-    in
-      (* Drop trailing empty string after final '\n' *)
-      let
-        val linesWithoutEnd =
-          case List.rev ls of
-            "" :: revRest => List.rev revRest
-          | _ => ls
-      in
-        String.concat (takeBlanks linesWithoutEnd)
-      end
-    end
-
-  fun formatHeaderCommentBlock (indent : string, nl : string, cmtOpt : string option) : string =
-    case cmtOpt of
-      NONE => ""
-    | SOME text =>
-        let
-          val ls = String.fields (fn c => c = #"\n") text
-        in
-          String.concat (List.map (fn l =>
-            if String.size l = 0 then indent ^ "#" ^ nl
-            else indent ^ "# " ^ l ^ nl) ls)
-        end
+  val keepLeadingBlanks = TomlCst.keepLeadingBlanks
+  val formatHeaderCommentBlock = TomlCst.formatHeaderCommentBlock
 
   fun trimLeadingSpace (s : string) : string =
     if String.size s > 0 andalso String.sub (s, 0) = #" " then String.extract (s, 1, NONE) else s

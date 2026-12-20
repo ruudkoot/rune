@@ -13,7 +13,7 @@
    reads them, and any other flag is one rhc does not read. A pragma after
    the first token is not the header's.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_HEADER =
 sig
   (* A word a pragma writes, and its offset in the text. *)

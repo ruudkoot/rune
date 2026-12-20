@@ -1,5 +1,5 @@
 (* The compiler's internals and the tests of its witnesses (witness-tests.sml):
    a friend of the compiler's library, which sees all it declares (docs/build.md,
    A library's header). *)
-libraries unicode compiler end
+libraries collections unicode compiler end
 files ../../tests/compiler/witness-tests.sml end

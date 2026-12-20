@@ -41,136 +41,20 @@ struct
 
   (* ---- String Sanitization, DisplayWidth Truncation & Padding ---- *)
 
-  fun lowerAscii (s : string) : string =
-    String.map Char.toLower s
-
-  fun sanitizeCell (s : string) : string =
-    let
-      val n = String.size s
-      fun needsEscape i =
-        if i >= n then false
-        else
-          let val c = Char.ord (String.sub (s, i))
-          in c < 32 orelse c = 127 orelse needsEscape (i + 1) end
-    in
-      if not (needsEscape 0) then s
-      else
-        let
-          val buf = CharBuf.new n
-          fun loop i =
-            if i >= n then ()
-            else
-              let
-                val ch = String.sub (s, i)
-                val code = Char.ord ch
-              in
-                (case ch of
-                   #"\n" => CharBuf.pushString (buf, "\\n")
-                 | #"\r" => CharBuf.pushString (buf, "\\r")
-                 | #"\t" => CharBuf.pushString (buf, "\\t")
-                 | _ =>
-                     if code < 32 orelse code = 127 then
-                       CharBuf.pushChar (buf, #" ")
-                     else
-                       CharBuf.pushChar (buf, ch));
-                loop (i + 1)
-              end
-        in
-          loop 0;
-          CharBuf.toString buf
-        end
-    end
-
-  fun truncateCell (maxW : int, raw : string) : string * int =
-    let
-      val s = sanitizeCell raw
-      val w = DisplayWidth.columns s
-      val lim = Int.max (0, maxW)
-    in
-      if w <= lim then (s, w)
-      else if lim <= 0 then ("", 0)
-      else if lim <= 3 then (String.substring ("...", 0, lim), lim)
-      else
-        let
-          val target = lim - 3
-          val n = String.size s
-          fun cut (i, cols) =
-            if i >= n then (i, cols)
-            else
-              let
-                val (cp, step) = Utf8.next (s, i)
-                val cw = DisplayWidth.codePoint cp
-              in
-                if cols + cw > target then (i, cols)
-                else cut (i + step, cols + cw)
-              end
-          val (byteEnd, usedCols) = cut (0, 0)
-        in
-          (String.substring (s, 0, byteEnd) ^ "...", usedCols + 3)
-        end
-    end
-
-  fun repeatStr (unitStr : string, k : int) : string =
-    if k <= 0 then ""
-    else if String.size unitStr = 1 then
-      CharVector.tabulate (k, fn _ => String.sub (unitStr, 0))
-    else
-      let
-        val buf = CharBuf.new (k * String.size unitStr)
-        fun loop i =
-          if i >= k then ()
-          else (CharBuf.pushString (buf, unitStr); loop (i + 1))
-      in
-        loop 0;
-        CharBuf.toString buf
-      end
-
-  fun padLeft (s : string, w : int, targetW : int) : string =
-    if w >= targetW then s else repeatStr (" ", targetW - w) ^ s
-
-  fun padRight (s : string, w : int, targetW : int) : string =
-    if w >= targetW then s else s ^ repeatStr (" ", targetW - w)
-
-  fun padCenter (s : string, w : int, targetW : int) : string =
-    if w >= targetW then s
-    else
-      let
-        val total = targetW - w
-        val left = total div 2
-        val right = total - left
-      in
-        repeatStr (" ", left) ^ s ^ repeatStr (" ", right)
-      end
+  val lowerAscii = CubeUtil.lowerAscii
+  val sanitizeCell = RelFmt.sanitizeCell
+  val truncateCell = RelFmt.truncateCell
+  val repeatStr = RelFmt.repeatStr
+  val padLeft = RelFmt.padLeft
+  val padRight = RelFmt.padRight
+  val padCenter = RelFmt.padCenter
 
   (* ---- Box-Drawing & Annotations ---- *)
 
-  type box_chars = {
-    tl : string, tm : string, tr : string,
-    ml : string, mm : string, mr : string,
-    bl : string, bm : string, br : string,
-    hz : string, vt : string
-  }
+  type box_chars = RelFmt.box_chars
 
-  val unicodeBox : box_chars = {
-    tl = "\226\148\140",
-    tm = "\226\148\172",
-    tr = "\226\148\144",
-    ml = "\226\148\156",
-    mm = "\226\148\188",
-    mr = "\226\148\164",
-    bl = "\226\148\148",
-    bm = "\226\148\180",
-    br = "\226\148\152",
-    hz = "\226\148\128",
-    vt = "\226\148\130"
-  }
-
-  val asciiBox : box_chars = {
-    tl = "+", tm = "+", tr = "+",
-    ml = "+", mm = "+", mr = "+",
-    bl = "+", bm = "+", br = "+",
-    hz = "-", vt = "|"
-  }
+  val unicodeBox = RelFmt.unicodeBox
+  val asciiBox = RelFmt.asciiBox
 
   fun ann (r : role, s : string) : role Pretty.doc =
     Pretty.annotate (r, Pretty.text s)
@@ -1112,20 +996,24 @@ struct
 
   (* ---- CSV Export ---- *)
 
-  fun toCsvString (cs : CellSet.t) : string =
+  fun toCsvStringWith (cfg : CsvConfig.config) (cs : CellSet.t) : string =
     let
       val r = Rel.materialize (CellSet.toRel cs)
-      val cols = Rel.columns r
-      val headers = Vector.fromList (List.map RelCol.dataName cols)
-      val nr = Rel.nrows r
-      val rows =
-        Vector.tabulate (nr, fn rowIdx =>
-          Vector.fromList
-            (List.map (fn cd =>
-               case RelCol.showOptAt (cd, rowIdx) of
-                 NONE => ""
-               | SOME s => s) cols))
+      val lims = #limits cfg
+      val opts : Csv.options = {
+        delim = #delim cfg,
+        quote = #quote cfg,
+        hasHeader = #hasHeader cfg,
+        trimWhitespace = #trimWhitespace cfg,
+        missingTokens = #missingTokens cfg,
+        maxRows = #maxRows lims,
+        maxFields = #maxFields lims,
+        maxCellBytes = #maxCellBytes lims
+      }
     in
-      Csv.toString Csv.defaultOptions {headers = headers, rows = rows}
+      RelIo.toCsvString opts r
     end
+
+  fun toCsvString (cs : CellSet.t) : string =
+    toCsvStringWith CsvConfig.defaultConfig cs
 end

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CUBE_FMT`](../sig/CUBE_FMT.md) |
 | Status | required |
-| Members | 9 |
+| Members | 10 |
 | Tests | not listed |
 | Source | [lib/cube/cube\_fmt.sml](../../../../lib/cube/cube_fmt.sml) |
 
@@ -34,6 +34,7 @@ What each means is on [`CUBE_FMT`](../sig/CUBE_FMT.md); the types are this struc
 | val | [`cubeSummaryToString`](../sig/CUBE_FMT.md#val-cubesummarytostring) | `Cube.t -> string` |
 | val | [`defaultOptions`](../sig/CUBE_FMT.md#val-defaultoptions) | `options` |
 | val | [`toCsvString`](../sig/CUBE_FMT.md#val-tocsvstring) | `CellSet.t -> string` |
+| val | [`toCsvStringWith`](../sig/CUBE_FMT.md#val-tocsvstringwith) | `{delim : char, hasHeader : bool, limits : {maxCellBytes : int, maxFields : int, maxInputBytes : IntInf.int, maxRows : int}, missingTokens : string list, quote : char, trimWhitespace : bool} -> CellSet.t -> string` |
 
 ---
 

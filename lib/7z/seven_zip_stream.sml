@@ -192,6 +192,8 @@ struct
     let val (sink, done) = ByteSink.toBytes ()
     in (newWriter opts sink, done) end
 
+  fun writeToOutstream opts outs = newWriter opts (ByteSink.toOutstream outs)
+
   fun ensureReady (w : writer) =
     if !(#finished w) then fail (SevenZip.IoError, NONE, "SevenZipStream writer already finished")
     else if !(#entryOpen w) then fail (SevenZip.IoError, NONE, "SevenZipStream entry still open")
@@ -456,6 +458,9 @@ struct
 
   fun newReader (arch : SevenZip.archive) : reader = mkReader (arch, false)
   fun readFromBytes opts data = mkReader (SevenZip.openBytesWith opts data, true)
+  fun readFromFile opts path = mkReader (SevenZip.openFileWith opts path, true)
+  fun readFromSource opts src = mkReader (SevenZip.openSource opts src, false)
+  fun readFromInstream opts ins = readFromBytes opts (BinIO.inputAll ins)
 
   fun nextEntry (r : reader) : stream_entry option =
     case !(#queue r) of

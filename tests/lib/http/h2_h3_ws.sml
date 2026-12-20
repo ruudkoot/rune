@@ -218,12 +218,45 @@ struct
              andalso unmaskedRejected)
     end
 
+  fun testHttp2AndBodyQueuesB51 () =
+    let
+      val h2Cli = Http2.newClient HttpLimits.defaults
+      val h2Srv = Http2.newServer HttpLimits.defaults
+      val initC = Http2.takeOutput h2Cli
+      val _ = Http2.feed (h2Srv, Word8VectorSlice.full initC)
+      val initS = Http2.takeOutput h2Srv
+      val _ = Http2.feed (h2Cli, Word8VectorSlice.full initS)
+      val req = HttpTypes.makeRequest {method = HttpTypes.Post, url = "https://h2.local/bulk", headers = HttpTypes.emptyHeaders, body = HttpTypes.Empty}
+      val sid = Http2.openRequest (h2Cli, req, {protocol = NONE, endStream = false})
+      val chunk = Byte.stringToBytes "0123456789abcdef"
+      val nChunks = 600
+      fun push 0 = Http2.sendData (h2Cli, sid, Word8Vector.fromList [], {endStream = true})
+        | push k = (Http2.sendData (h2Cli, sid, chunk, {endStream = false}); push (k - 1))
+      val () = push nChunks
+      val totalRecv = ref 0
+      fun step () =
+        let
+          val cOut = Http2.takeOutput h2Cli
+          val sEv = if Word8Vector.length cOut > 0 then Http2.feed (h2Srv, Word8VectorSlice.full cOut) else []
+          val () = List.app (fn Http2.DataChunk {data, ...} => totalRecv := !totalRecv + Word8Vector.length data | _ => ()) sEv
+          val sOut = Http2.takeOutput h2Srv
+          val _ = if Word8Vector.length sOut > 0 then Http2.feed (h2Cli, Word8VectorSlice.full sOut) else []
+        in Word8Vector.length cOut + Word8Vector.length sOut end
+      fun drain 0 = ()
+        | drain k = if step () = 0 then () else drain (k - 1)
+      val () = drain 40
+    in
+      check ("B51: Http2 Queue delivers 600 queued DATA frames cleanly",
+             !totalRecv = nChunks * Word8Vector.length chunk)
+    end
+
   val tests =
     Test.describe "http/h2_h3_ws"
       [Test.it "hpack-rfc7541-kats" testHpackKats,
        Test.it "http2-sans-io-and-rapid-reset" testHttp2SansIoAndRapidReset,
        Test.it "qpack-and-http3-sans-io" testQpackAndHttp3SansIo,
-       Test.it "websocket-rfc6455" testWebSocket]
+       Test.it "websocket-rfc6455" testWebSocket,
+       Test.it "http2-queue-b51" testHttp2AndBodyQueuesB51]
 end
 
 structure HttpH2H3WsMain = Main (struct val name = "http/h2_h3_ws" val tests = HttpH2H3WsTests.tests end)

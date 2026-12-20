@@ -7,7 +7,7 @@ subdocuments, bidirectional Flat XML `.fodt`/`.fods`/`.fodp`/`.fodg`,
 per-entry Blowfish-CFB / AES-256-CBC W3C-pad / ODF 1.4 AES-256-GCM + RFC 9106
 Argon2id encryption, XMLDSig + ETSI XAdES-BES over `lib/xmldsig`, and
 `manifest.rdf` metadata), Schema (styles cascade, `number:*` data styles,
-MathML \<-\> `lib/font` `FontMath`, Charts, Drawings over `lib/svg`/`lib/geom2d`/
+MathML, Charts, Drawings over `lib/svg`/`lib/geom2d`/
 `lib/geom3d`, Text `.odt`, Spreadsheets `.ods` \+ \$O(1)\$-memory [`OdfOdsStream`](str/OdfOdsStream.md),
 and Presentations/Drawings `.odp`/`.odg`), Part 4 OpenFormula (`of:=...`)
 evaluation, preservation-first lossless surgical editing, and three-tier
@@ -24,7 +24,6 @@ validation including direct pure-SML OASIS RELAX NG validation via
 | [`ODF_CHART`](sig/ODF_CHART.md) | OASIS ODF Part 3 section 11 Charts (`<office:chart>` / `.odc` / `Object N/`). |
 | [`ODF_DATA_STYLE`](sig/ODF_DATA_STYLE.md) | ODF Part 3 section 16.29 `number:*` Data Style Compiler and Formatter (numbers, currency, percentages, dates, times, booleans, and text). |
 | [`ODF_DRAW`](sig/ODF_DRAW.md) | OASIS ODF Part 3 section 10 Drawing Shapes and 3D Scenes (`draw:*`, `dr3d:*`), bridging `svg:d` to `lib/svg` `SvgPath` / `lib/geom2d`, `dr3d:scene` to `lib/geom3d`, and raster images to `lib/png`/`lib/jpeg`/`lib/tiff`. |
-| [`ODF_FORMULA`](sig/ODF_FORMULA.md) | OASIS ODF Part 4 Recalculated Formula (OpenFormula `of:=...`) lexer, parser, AST, serializer, relative address shifter, Excel A1 syntax converter, and pure-SML evaluator with configurable `<table:null-date>`. |
 | [`ODF_MATH`](sig/ODF_MATH.md) | W3C MathML 2.0/3.0 Presentation Markup embedded in ODF (`Object N/content.xml` or `.odf`), delegating directly onto `lib/mathml` `MathmlTypes.document`. |
 | [`ODF_ODP`](sig/ODF_ODP.md) | OASIS ODF Part 3 Presentations (`.odp`, `.otp`, `.fodp`) and Drawings (`.odg`, `.otg`, `.fodg`): `<draw:page>` reader, Master Pages, vector shapes via [`OdfDraw`](str/OdfDraw.md)/`lib/svg`, speaker notes, SMIL transitions, RELAX-NG-valid creation, and lossless surgical editor. |
 | [`ODF_ODS`](sig/ODF_ODS.md) | OASIS ODF Part 3 Spreadsheets (`.ods`, `.ots`, `.fods`): all 8 `office:value-type`s, bounded repetition defense, `<table:null-date>`, named expressions, OpenFormula evaluation with cycle detection, RELAX-NG-valid creation, and lossless surgical updating with automatic `table:number-rows-repeated` / `table:number-columns-repeated` splitting. |

@@ -394,11 +394,56 @@ struct
              andalso isSome (!cAppW) andalso !cAppW = !sAppR)
     end
 
+  fun testSessionLruAndEngineQueueB50B51 () =
+    let
+      val cache = TlsSession.inMemoryClientCache {maxEntries = 4}
+      fun mkTicket (i : int) : TlsSession.client_ticket = {
+        version = TlsTypes.Tls13,
+        cipherSuite = TlsTypes.Tls13Aes128GcmSha256,
+        ticket = Byte.stringToBytes ("tk-" ^ Int.toString i),
+        sessionId = Word8Vector.fromList [],
+        secret = Byte.stringToBytes "secret",
+        ageAdd = 0w1,
+        lifetimeSecs = 3600,
+        issuedMonotonic = Time.zeroTime,
+        issuedWall = DateTime.instantFromEpochSeconds (IntInf.fromInt 1767225600, 0),
+        maxEarlyData = 0,
+        alpnProtocol = SOME "h2",
+        serverName = SOME ("h" ^ Int.toString i ^ ".test"),
+        extendedMasterSecret = true,
+        peerCertificates = []
+      }
+      fun fill 0 = ()
+        | fill k = (#put cache ("k" ^ Int.toString k, mkTicket k); fill (k - 1))
+      val () = fill 400
+      val oldestEvicted = not (Option.isSome (#get cache "k400"))
+      val newestPresent = Option.isSome (#get cache "k1")
+
+      val cli = TlsEngine.newClient (TlsConfig.withClientTls13Only (baseClient ()), {host = SOME "alpha.example.com"})
+      val srv = TlsEngine.newServer (TlsConfig.withServerTls13Only (baseServer (#srvEcId pkiFixture)))
+      val () = pumpEngines (cli, srv)
+      val chunk = Byte.stringToBytes "0123456789"
+      fun sendMany 0 = ()
+        | sendMany k = (ignore (TlsEngine.writeApp (cli, Word8VectorSlice.full chunk)); sendMany (k - 1))
+      val () = sendMany 600
+      val () = pumpEngines (cli, srv)
+      fun takeAll acc =
+        let val v = TlsEngine.takeApp (srv, 4096)
+        in if Word8Vector.length v = 0 then acc else takeAll (acc + Word8Vector.length v) end
+      val gotBytes = takeAll 0
+    in
+      check ("B50: TlsSession.inMemoryClientCache evicts oldest at maxEntries",
+             oldestEvicted andalso newestPresent);
+      check ("B51: TlsEngine Queue delivers 600 queued writes intact",
+             gotBytes = 600 * Word8Vector.length chunk)
+    end
+
   val tests =
     Test.describe "tls/handshakes"
       [Test.it "tls13-suites-groups-hrr-vhost-ocsp-ct-keyupdate" testTls13SuitesGroupsHrrAndFeatures,
        Test.it "tls13-resumption-0rtt-mtls-pha" testResumption0RttMtlsAndPha,
-       Test.it "tls12-aead-downgrade-and-rfc9001-quic" testTls12AndQuic]
+       Test.it "tls12-aead-downgrade-and-rfc9001-quic" testTls12AndQuic,
+       Test.it "tls-session-lru-and-engine-queue-b50-b51" testSessionLruAndEngineQueueB50B51]
 end
 
 structure TlsHandshakeTestsMain = Main (struct val name = "tls/handshakes" val tests = TlsHandshakeTests.tests end)

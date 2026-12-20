@@ -66,15 +66,11 @@ struct
 
   (* f () with the interrupt's mask on, and as it was after, which raises
      an interrupt that waited where the mask was off *)
-  fun masked (f : unit -> 'a) : 'a =
-    let val was = Runtime.maskInterrupt true
-    in (f () before ignore (Runtime.maskInterrupt was)) handle e => (ignore (Runtime.maskInterrupt was); raise e) end
+  val masked : (unit -> 'a) -> 'a = ReplFront.masked
 
   (* f () with the mask off, where it is on, and on again after: an
      interrupt that waited is raised as it goes *)
-  fun unmasked (f : unit -> 'a) : 'a =
-    ((ignore (Runtime.maskInterrupt false); f ()) before ignore (Runtime.maskInterrupt true))
-    handle e => (ignore (Runtime.maskInterrupt true); raise e)
+  val unmasked : (unit -> 'a) -> 'a = ReplFront.unmasked
 
 
   (* the entries of the session, the newest first, and whether each went
@@ -415,9 +411,7 @@ struct
          else acc)
       [] (!ReplSession.defined)
 
-  fun sorted (names : string list) : string list =
-    let fun insert (x, []) = [x] | insert (x, y :: ys) = if x <= y then x :: y :: ys else y :: insert (x, ys)
-    in List.foldl insert [] names end
+  fun sorted (names : string list) : string list = ListSort.sort String.compare names
 
   (* :reload: the files to use again, used again in their places, through
      the cache, so that a declaration that did not change is linked and not
@@ -498,7 +492,7 @@ struct
     if !ReplFront.editing orelse !numbered then "stdIn#" ^ Int.toString (!entryCount + 1) else "stdIn"
 
   (* what :time says of an entry *)
-  fun ms (t : Time.time) = Real.fmt (StringCvt.FIX (SOME 1)) (Time.toReal t * 1000.0) ^ " ms"
+  fun ms (t : Time.time) = ReplUtil.fmtDurationMs (Time.toMilliseconds t)
   fun report' (cpu : Timer.cpu_timer, s0 : Runtime.stats, w0 : Time.time) =
     let
       val s1 = Runtime.stats ()

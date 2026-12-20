@@ -36,19 +36,11 @@ struct
 
   val getU32LE = Binary.getU32LEArr
 
-  fun setU32LE (a : Word8Array.array, i : int, v : Word32.word) : unit =
-    (Word8Array.update (a, i, w32ToW8 v);
-     Word8Array.update (a, i + 1, w32ToW8 (Word32.>> (v, 0w8)));
-     Word8Array.update (a, i + 2, w32ToW8 (Word32.>> (v, 0w16)));
-     Word8Array.update (a, i + 3, w32ToW8 (Word32.>> (v, 0w24))))
+  val setU32LE = Binary.setU32LE
 
   val getU32BE = Binary.getU32BEArr
 
-  fun setU32BE (a : Word8Array.array, i : int, v : Word32.word) : unit =
-    (Word8Array.update (a, i, w32ToW8 (Word32.>> (v, 0w24)));
-     Word8Array.update (a, i + 1, w32ToW8 (Word32.>> (v, 0w16)));
-     Word8Array.update (a, i + 2, w32ToW8 (Word32.>> (v, 0w8)));
-     Word8Array.update (a, i + 3, w32ToW8 v))
+  val setU32BE = Binary.setU32BE
 
   (* ---- 1. x86 BCJ (LZMA SDK Bra86.c) ---- *)
 
@@ -534,6 +526,12 @@ struct
 
   (* ---- Streaming Single-Stream Filter Wrapper ---- *)
 
+  type stats = {
+    totalIn : IntInf.int,
+    totalOut : IntInf.int,
+    finished : bool
+  }
+
   type state = {
     filter : filter,
     encoding : bool,
@@ -541,7 +539,10 @@ struct
     x86Mask : Word32.word ref,
     deltaHist : Word8Array.array,
     deltaPos : int ref,
-    tail : Word8Vector.vector ref
+    tail : Word8Vector.vector ref,
+    totalIn : IntInf.int ref,
+    totalOut : IntInf.int ref,
+    finished : bool ref
   }
 
   fun newState (f : filter, startOff : Word32.word, enc : bool) : state =
@@ -557,8 +558,14 @@ struct
        x86Mask = ref 0w0,
        deltaHist = Word8Array.array (256, 0w0),
        deltaPos = ref 0,
-       tail = ref (Word8Vector.fromList [])}
+       tail = ref (Word8Vector.fromList []),
+       totalIn = ref 0,
+       totalOut = ref 0,
+       finished = ref false}
     end
+
+  fun stateStats (st : state) : stats =
+    {totalIn = !(#totalIn st), totalOut = !(#totalOut st), finished = !(#finished st)}
 
   fun newEncoder (f, startOff) = newState (f, startOff, true)
   fun newDecoder (f, startOff) = newState (f, startOff, false)
@@ -598,6 +605,8 @@ struct
             #tail st :=
               (if rem <= 0 then Word8Vector.fromList []
                else Word8ArraySlice.vector (Word8ArraySlice.slice (arr, processed, SOME rem)))
+          val () = #totalIn st := IntInf.+ (!(#totalIn st), IntInf.fromInt sLen)
+          val () = #totalOut st := IntInf.+ (!(#totalOut st), IntInf.fromInt (Int.max (0, processed)))
         in
           if processed <= 0 then Word8Vector.fromList []
           else Word8ArraySlice.vector (Word8ArraySlice.slice (arr, 0, SOME processed))
@@ -606,7 +615,12 @@ struct
 
   fun finish (st : state) : Word8Vector.vector =
     let val t = !(#tail st)
-    in #tail st := Word8Vector.fromList []; t end
+    in
+      #tail st := Word8Vector.fromList [];
+      #finished st := true;
+      #totalOut st := IntInf.+ (!(#totalOut st), IntInf.fromInt (Word8Vector.length t));
+      t
+    end
 
   fun runAll (f, startOff, enc, data) =
     let
@@ -647,6 +661,17 @@ struct
         case maxOutput of
           SOME m => if IntInf.> (outSize, m) then fail ("OUTPUT-LIMIT", "BCJ2 outSize exceeds maxOutput") else ()
         | NONE => ()
+      val mainLen = Word8Vector.length main
+      val callLen = Word8Vector.length call
+      val jumpLen = Word8Vector.length jump
+      val maxPossibleOut =
+        IntInf.+ (IntInf.+ (IntInf.fromInt mainLen, IntInf.fromInt callLen), IntInf.fromInt jumpLen)
+      val () =
+        if IntInf.> (outSize, maxPossibleOut) then
+          fail ("TRUNCATED", "BCJ2 outSize exceeds input stream lengths")
+        else if IntInf.> (outSize, IntInf.fromInt Word8Array.maxLen) then
+          fail ("OUTPUT-LIMIT", "BCJ2 outSize exceeds maximum array length")
+        else ()
     in
       if outSize = IntInf.fromInt 0 then Word8Vector.fromList []
       else
@@ -682,9 +707,6 @@ struct
                 else ()
             in bit end
 
-          val mainLen = Word8Vector.length main
-          val callLen = Word8Vector.length call
-          val jumpLen = Word8Vector.length jump
           val mPos = ref 0
           val cPos = ref 0
           val jPos = ref 0

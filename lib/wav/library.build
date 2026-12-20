@@ -2,7 +2,7 @@
    PCM/Float/G.711/IMA-ADPCM/MS-ADPCM, surgical metadata update, and O(1)
    streaming codec over lib/riff and lib/audio (docs/plans/lib/audio.md, M5-M8).
    Counterpart to lib/png. Rune-only (D4). *)
-requires binary riff audio end
+requires binary io riff audio end
 exports (signature WAV, structure Wav,
          signature WAV_STREAM, structure WavStream)
 annotate "demand" in

@@ -172,13 +172,73 @@ struct
       val bareLf = isSmuggled "GET / HTTP/1.1\nHost: a\n\n"
       val bareCr = isSmuggled "GET / HTTP/1.1\rHost: a\r\n\r\n"
       val spColon = isSmuggled "GET / HTTP/1.1\r\nHost : a\r\n\r\n"
+      (* B1: HTTP CONNECT target/auth CRLF/NUL & Http1.serializeRequestHead target CRLF rejection *)
+      val crlfTargetRej = raisesKind HttpError.InvalidHeader (fn () =>
+        Http1.serializeRequestHead {
+          version = HttpTypes.Http11,
+          method = HttpTypes.Get,
+          scheme = "http",
+          authority = "example.com",
+          target = "/ok\r\nX-Injected: 1",
+          headers = HttpTypes.emptyHeaders,
+          body = HttpTypes.Empty,
+          trailers = ref NONE,
+          remoteAddr = NONE,
+          tlsInfo = NONE
+        })
+      val listener = Tcp.listen (SockAddr.ip (IpAddr.loopbackV4, 0))
+      val port = valOf (SockAddr.port (hd (NetConn.listenerAddresses listener)))
+      val cfgBadAuth = let val d = HttpClient.defaultConfig () in {
+        tls = #tls d, quicVersion = #quicVersion d,
+        resolver = NetResolver.static [("127.0.0.1", [IpAddr.loopbackV4])],
+        protocolPolicy = HttpClient.Http1Only, enableAltSvc = false,
+        cookieJar = NONE,
+        proxy = HttpClient.HttpProxy {host = "127.0.0.1", port = port, auth = SOME "Basic bad\r\nEvil: 1"},
+        followRedirects = false, maxRedirects = 0, autoDecompress = false,
+        defaultHeaders = HttpTypes.emptyHeaders,
+        connectTimeout = #connectTimeout d, requestTimeout = #requestTimeout d,
+        limits = #limits d, clock = #clock d
+      } end
+      val cliBadAuth = HttpClient.new cfgBadAuth
+      val connectCrlfRej =
+        raisesKind HttpError.InvalidHeader (fn () =>
+          HttpClient.get (cliBadAuth, "https://example.com/secret"))
+      val cfgSpaceAuth = let val d = HttpClient.defaultConfig () in {
+        tls = #tls d, quicVersion = #quicVersion d,
+        resolver = NetResolver.static [("127.0.0.1", [IpAddr.loopbackV4])],
+        protocolPolicy = HttpClient.Http1Only, enableAltSvc = false,
+        cookieJar = NONE,
+        proxy = HttpClient.HttpProxy {host = "127.0.0.1", port = port, auth = NONE},
+        followRedirects = false, maxRedirects = 0, autoDecompress = false,
+        defaultHeaders = HttpTypes.emptyHeaders,
+        connectTimeout = #connectTimeout d, requestTimeout = #requestTimeout d,
+        limits = #limits d, clock = #clock d
+      } end
+      val cliSpaceAuth = HttpClient.new cfgSpaceAuth
+      val connectSpaceRej =
+        raisesKind HttpError.InvalidHeader (fn () =>
+          HttpClient.send (cliSpaceAuth, {
+            version = HttpTypes.Http11,
+            method = HttpTypes.Get,
+            scheme = "https",
+            authority = "evil.test HTTP/1.1:443",
+            target = "/",
+            headers = HttpTypes.emptyHeaders,
+            body = HttpTypes.Empty,
+            trailers = ref NONE,
+            remoteAddr = NONE,
+            tlsInfo = NONE
+          }))
+      val () = NetConn.closeListener listener
     in
       check ("HTTP/1.1 1-byte chunk invariance across pipelined chunked+trailers and keep-alive",
              length heads = 2 andalso dones = 2
              andalso Byte.bytesToString chunks = "Hello World"
              andalso length trs = 1 andalso HttpTypes.getHeader (hd trs, "x-checksum") = SOME "ok");
       check ("HTTP/1.1 strict smuggling defenses (CL+TE, dup CL, obs-fold, bare LF, bare CR, space before ':')",
-             clTe andalso dupCl andalso obsFold andalso bareLf andalso bareCr andalso spColon)
+             clTe andalso dupCl andalso obsFold andalso bareLf andalso bareCr andalso spColon);
+      check ("B1: Http1.serializeRequestHead & HttpClient CONNECT reject CRLF and whitespace/CTL injection",
+             crlfTargetRej andalso connectCrlfRej andalso connectSpaceRej)
     end
 
   val tests =

@@ -76,7 +76,13 @@ struct
     | _ => []
 
   fun distinct (xs : string list) : string list =
-    List.foldl (fn (x, acc) => if List.exists (fn y => y = x) acc then acc else acc @ [x]) [] xs
+    let
+      val (_, revAcc) =
+        List.foldl (fn (x, (seen, acc)) =>
+                      if StringSet.member (seen, x) then (seen, acc)
+                      else (StringSet.add (seen, x), x :: acc))
+                   (StringSet.empty, []) xs
+    in List.rev revAcc end
 
   (* The heads among pieces of code: those that apply an unqualified
      identifier to at least one argument. *)

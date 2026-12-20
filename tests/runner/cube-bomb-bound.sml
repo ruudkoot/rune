@@ -21,44 +21,31 @@
         DRILLTHROUGH MAXROWS 20, and covered HOLAP cuboid -> maxLive < 5.00 MiB *)
 structure CubeBombBound =
 struct
-  fun repeatStr (s : string, n : int) : string =
-    if n <= 0 then ""
-    else if String.size s = 1 then
-      let val ch = String.sub (s, 0)
-      in CharVector.tabulate (n, fn _ => ch) end
-    else
-      let
-        fun pow (base, k, acc) =
-          if k <= 0 then acc
-          else if k mod 2 = 1 then pow (base ^ base, k div 2, acc ^ base)
-          else pow (base ^ base, k div 2, acc)
-      in
-        pow (s, n, "")
-      end
+  val repeatStr = BombHarness.repeatStr
 
   fun sampleLiveBytes () : int =
     (Runtime.collect (); #live (Runtime.stats ()))
 
   fun raisesCubeErr (f : unit -> 'a) : bool =
-    (ignore (f ()); false) handle Cube.CubeError _ => true
+    BombHarness.expectReject {name = "cube-error", run = f, isExpected = fn Cube.CubeError _ => true | _ => false}
 
   fun raisesSyntaxErr (f : unit -> 'a) : bool =
-    (ignore (f ()); false) handle MdxParse.SyntaxError _ => true
+    BombHarness.expectReject {name = "mdx-syntax-error", run = f, isExpected = fn MdxParse.SyntaxError _ => true | _ => false}
 
   fun raisesDimErr (f : unit -> 'a) : bool =
-    (ignore (f ()); false) handle CubeDim.DimError _ => true
+    BombHarness.expectReject {name = "cube-dim-error", run = f, isExpected = fn CubeDim.DimError _ => true | _ => false}
 
   fun raisesCodecErr (f : unit -> 'a) : bool =
-    (ignore (f ()); false) handle CubeSchemaCodec.CodecError _ => true
+    BombHarness.expectReject {name = "cube-codec-error", run = f, isExpected = fn CubeSchemaCodec.CodecError _ => true | _ => false}
 
   fun raisesXmlaErr (f : unit -> 'a) : bool =
-    (ignore (f ()); false) handle CubeXmla.XmlaError _ => true
+    BombHarness.expectReject {name = "cube-xmla-error", run = f, isExpected = fn CubeXmla.XmlaError _ => true | _ => false}
 
   fun raisesStoreErr (f : unit -> 'a) : bool =
-    (ignore (f ()); false) handle CubeStore.StoreError _ => true
+    BombHarness.expectReject {name = "cube-store-error", run = f, isExpected = fn CubeStore.StoreError _ => true | _ => false}
 
   fun raisesWritebackErr (f : unit -> 'a) : bool =
-    (ignore (f ()); false) handle CubeWriteback.WritebackError _ => true
+    BombHarness.expectReject {name = "cube-writeback-error", run = f, isExpected = fn CubeWriteback.WritebackError _ => true | _ => false}
 
   fun withLimits (override : {maxCells : int option, maxAxisTuples : int option,
                               maxRecursionDepth : int option, maxSetSize : int option,
@@ -600,36 +587,51 @@ struct
   fun fmtMiB (b : int) : string =
     Real.fmt (StringCvt.FIX (SOME 2)) (Real.fromInt b / 1048576.0)
 
+  fun testBomb7FormulaDepthAndCycle () : bool =
+    let
+      val deep = repeatStr ("(", 300) ^ "1" ^ repeatStr (")", 300)
+      val depthRej =
+        BombHarness.expectReject {
+          name = "formula-depth-bomb",
+          run = fn () => Formula.parse Formula.ExcelA1 deep,
+          isExpected = fn Formula.FormulaError _ => true | _ => false
+        }
+      val env : Formula.eval_env = {
+        currentSheet = "Sheet1",
+        currentCell = {row = 0, col = 0},
+        dateEpoch = Formula.EpochExcel1900,
+        resolveCell = fn _ => Formula.VEmpty,
+        resolveName = fn (_, nm) =>
+          if nm = "Foo" then
+            SOME (Formula.EBinary ("+", Formula.EName {sheet = NONE, name = "Foo"}, Formula.ENum 1.0))
+          else NONE,
+        resolveStructRef = fn _ => NONE
+      }
+      val resOk =
+        case Formula.eval env (Formula.EName {sheet = NONE, name = "Foo"}) of
+          Formula.VErr Formula.ErrRef => true
+        | _ => false
+    in
+      depthRej andalso resOk
+    end
+
   fun main () : unit =
     let
-      val b1 = testBomb1MdxCycleAndRecursion ()
-      val b2 = testBomb2CartesianCrossJoin ()
-      val b3 = testBomb3ParentChildCycleAndDeepTree ()
-      val b4 = testBomb4XmlAndSoapBombs ()
-      val b5 = testBomb5BudgetAndWritebackBombs ()
       val (b6, maxLive) = testBomb6Sqlite100kHolap ()
-      val passed =
-        (if b1 then 1 else 0)
-        + (if b2 then 1 else 0)
-        + (if b3 then 1 else 0)
-        + (if b4 then 1 else 0)
-        + (if b5 then 1 else 0)
-        + (if b6 then 1 else 0)
     in
-      if passed = 6 then
-        print ("PASS cube-bomb-bound: 6/6 bombs bounded and 100k FactSqlite HOLAP/ROLAP pushdown maxLive="
-               ^ fmtMiB maxLive ^ " MiB (< 5.00 MiB) under 16 MiB heap limit\n")
-      else (
-        print ("FAIL cube-bomb-bound: " ^ Int.toString passed ^ "/6 passed"
-               ^ " (mdx-cycle-rec=" ^ Bool.toString b1
-               ^ " crossjoin-bomb=" ^ Bool.toString b2
-               ^ " pc-cycle-deep=" ^ Bool.toString b3
-               ^ " xml-soap-bomb=" ^ Bool.toString b4
-               ^ " budget-writeback=" ^ Bool.toString b5
-               ^ " sqlite-100k=" ^ Bool.toString b6
-               ^ " maxLive=" ^ fmtMiB maxLive ^ " MiB)\n");
-        OS.Process.exit OS.Process.failure
-      )
+      BombHarness.runSuite {
+        suite = "cube-bomb-bound",
+        checks = [
+          ("mdx-cycle-rec", testBomb1MdxCycleAndRecursion),
+          ("crossjoin-bomb", testBomb2CartesianCrossJoin),
+          ("pc-cycle-deep", testBomb3ParentChildCycleAndDeepTree),
+          ("xml-soap-bomb", testBomb4XmlAndSoapBombs),
+          ("budget-writeback", testBomb5BudgetAndWritebackBombs),
+          ("sqlite-100k", fn () => b6),
+          ("formula-depth-cycle", testBomb7FormulaDepthAndCycle)
+        ]
+      };
+      print ("INFO cube-bomb-bound: maxLive=" ^ fmtMiB maxLive ^ " MiB\n")
     end
 end
 

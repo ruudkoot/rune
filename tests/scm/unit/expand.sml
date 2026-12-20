@@ -211,7 +211,7 @@ struct
       val () = expectInt ("cond => shadowed", r7,
         "(let ((=> (lambda (x) 77))) (cond (10 => 88)))", 88)
 
-      (* Internal definition splicing & Flatt 2016 §4 use-site scopes *)
+      (* Internal definition splicing & Flatt 2016 sec. 4 use-site scopes *)
       val () = expectInt ("def-var binds user ident in body", r6,
         "(let ()\n\
         \  (define-syntax def-var\n\
@@ -267,7 +267,7 @@ struct
         \  (if (even-m (a b c d)) 10 20))",
         10)
 
-      (* Ambiguous binding error (Flatt 2016 §3.2): two incomparable maximal subsets `{1,2}` and `{1,3}` on `{1,2,3}` *)
+      (* Ambiguous binding error (Flatt 2016 sec. 3.2): two incomparable maximal subsets `{1,2}` and `{1,3}` on `{1,2,3}` *)
       val () =
         let
           val env0 = Ex.initialEnv r6
@@ -569,7 +569,7 @@ struct
         \(cc-ok)",
         42)
 
-      (* call/cc escaping across expansion boundary MUST be rejected (R6RS §12.3) *)
+      (* call/cc escaping across expansion boundary MUST be rejected (R6RS sec. 12.3) *)
       val () = expectExpandErrCfg ("call/cc across transformer calls rejected", r6,
         "(define-syntax cc-leak\n\
         \  (let ((saved #f))\n\
@@ -747,7 +747,7 @@ struct
         \    (list (check-ids x x) (check-ids x y))))");
 
       (* Explicit phasing differential test: `plt-r6rs` MUST reject phase-0 `(rnrs syntax-case)` at phase 1,
-         whereas `chezscheme` (implicit phasing) MUST accept it — matching our `--phasing=explicit` vs `--phasing=implicit`! *)
+         whereas `chezscheme` (implicit phasing) MUST accept it -- matching our `--phasing=explicit` vs `--phasing=implicit`! *)
       if hasPlt andalso hasChez then
         let
           val baseOnlyPhaseProg =
@@ -1062,6 +1062,26 @@ struct
         "(let ((x 1))\n\
         \  (let-syntax ((id (identifier-syntax x)))\n\
         \    (set! id 2)))")
+
+      (* 14. Regression B38: ScmScopes.hash determinism without 31-bit Word overflow *)
+      val () =
+        let
+          val s1 = Sc.fromList [1, 2, 3]
+          val h1 = Sc.hash s1
+          val h2 = Sc.hash (Sc.fromList [1, 2, 3])
+        in
+          check ("ScmScopes.hash deterministic non-zero (B38)", h1 = h2 andalso h1 <> 0w0)
+        end
+
+      (* 15. Regression B34: internal body define-syntax catches errors identically to top-level *)
+      val () = expectExpandErrCfg ("B34 internal define-syntax non-proc transformer rejected", r6,
+        "(let ()\n\
+        \  (define-syntax bad 42)\n\
+        \  1)")
+      val () = expectExpandErrCfg ("B34 internal letrec-syntax non-proc transformer rejected", r6,
+        "(let ()\n\
+        \  (letrec-syntax ((bad 42))\n\
+        \    1))")
     in
       ()
     end

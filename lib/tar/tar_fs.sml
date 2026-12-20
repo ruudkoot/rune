@@ -57,9 +57,9 @@ struct
   fun mapFsError (nm : string) (fe : ArchiveFs.fs_error) =
     case fe of
       ArchiveFs.EscapedRoot p =>
-        raiseErr (Tar.UnsafePath TarFormat.ParentTraversal, SOME nm, "path escapes extraction root: " ^ p)
+        raiseErr (Tar.UnsafePath ArchivePath.ParentTraversal, SOME nm, "path escapes extraction root: " ^ p)
     | ArchiveFs.SymlinkTraversal p =>
-        raiseErr (Tar.UnsafePath TarFormat.ParentTraversal, SOME nm, "refusing to traverse symlink component: " ^ p)
+        raiseErr (Tar.UnsafePath ArchivePath.ParentTraversal, SOME nm, "refusing to traverse symlink component: " ^ p)
     | ArchiveFs.BlockedByFile p =>
         raiseErr (Tar.IoError, SOME nm, "directory creation blocked by non-directory: " ^ p)
 
@@ -72,6 +72,14 @@ struct
     | ArchiveFs.CannotOverwriteDirectory p =>
         raiseErr (Tar.IoError, SOME nm, "cannot overwrite directory with file/link: " ^ p)
 
+  fun mapSymlinkError (nm : string) (se : ArchiveFs.symlink_error) =
+    case se of
+      ArchiveFs.UnsafeLinkTarget target =>
+        raiseErr (Tar.UnsafePath ArchivePath.ParentTraversal, SOME nm,
+                  "symlink target escapes extraction root: " ^ target)
+    | ArchiveFs.SymlinkFsError fe => mapFsError nm fe
+    | ArchiveFs.SymlinkExistingError ee => mapExistingError nm ee
+
   fun mapHardlinkError (nm : string) (he : ArchiveFs.hardlink_error) =
     case he of
       ArchiveFs.UnsafeTargetPath (iss, t) =>
@@ -79,25 +87,16 @@ struct
     | ArchiveFs.MissingTarget t =>
         raiseErr (Tar.IoError, SOME nm, "hardlink target does not exist: " ^ t)
     | ArchiveFs.SymlinkTarget t =>
-        raiseErr (Tar.UnsafePath TarFormat.ParentTraversal, SOME nm, "refusing hardlink to symlink: " ^ t)
+        raiseErr (Tar.UnsafePath ArchivePath.ParentTraversal, SOME nm, "refusing hardlink to symlink: " ^ t)
     | ArchiveFs.DirectoryTarget t =>
-        raiseErr (Tar.UnsafePath TarFormat.ParentTraversal, SOME nm, "refusing hardlink to directory: " ^ t)
+        raiseErr (Tar.UnsafePath ArchivePath.ParentTraversal, SOME nm, "refusing hardlink to directory: " ^ t)
     | ArchiveFs.EscapedTarget t =>
-        raiseErr (Tar.UnsafePath TarFormat.ParentTraversal, SOME nm, "hardlink target escapes extraction root: " ^ t)
+        raiseErr (Tar.UnsafePath ArchivePath.ParentTraversal, SOME nm, "hardlink target escapes extraction root: " ^ t)
     | ArchiveFs.HardlinkFsError fe => mapFsError nm fe
     | ArchiveFs.HardlinkExistingError ee => mapExistingError nm ee
 
-  fun checkExisting (opts : extract_options, nm : string, targetPath : string) : bool =
-    case ArchiveFs.checkExisting {
-           overwrite = #overwrite opts,
-           targetPath = targetPath,
-           onError = mapExistingError nm
-         } of
-      ArchiveFs.Proceed => true
-    | ArchiveFs.Skip => false
-
   fun extractOne (opts : extract_options, rootReal : string, hdr : TarFormat.header,
-                  streamToOut : BinIO.outstream -> IntInf.int,
+                  writeTo : ByteSink.sink -> IntInf.int,
                   filesExt : int ref, dirsCr : int ref, symsCr : int ref,
                   hlinksCr : int ref, skipped : int ref, written : IntInf.int ref) : unit =
     let
@@ -115,9 +114,9 @@ struct
       else
         let
           val cleanPath =
-            case TarFormat.validateSafePath nm of
-              TarFormat.SafePath p => p
-            | TarFormat.UnsafePath iss =>
+            case ArchivePath.validateSafePath nm of
+              ArchivePath.SafePath p => p
+            | ArchivePath.UnsafePath iss =>
                 raiseErr (Tar.UnsafePath iss, SOME nm, "unsafe TAR member path: " ^ nm)
           val segs = ArchivePath.splitSegments cleanPath
         in
@@ -141,31 +140,28 @@ struct
           | TarFormat.TypeSymlink =>
               (case #symlinks opts of
                  SymlinkReject =>
-                   raiseErr (Tar.UnsafePath TarFormat.ParentTraversal, SOME nm,
+                   raiseErr (Tar.UnsafePath ArchivePath.ParentTraversal, SOME nm,
                              "symlink extraction rejected by policy: " ^ nm)
                | SymlinkIgnore => skipped := !skipped + 1
                | SymlinkExtractSafe =>
                    let
-                     val target = #linkName hdr
-                     val () =
-                       if TarFormat.isSafeRelativeSymlinkTarget {entryPath = cleanPath, linkTarget = target} then ()
-                       else raiseErr (Tar.UnsafePath TarFormat.ParentTraversal, SOME nm,
-                                      "symlink target escapes extraction root: " ^ target)
-                     val (parentSegs, leaf) = ArchiveFs.splitParentAndLeaf segs
-                     val (parentDir, made) =
-                       ArchiveFs.mkdirsSafe {rootReal = rootReal, relSegments = parentSegs, onError = mapFsError nm}
+                     val {dirsCreated = made, created} =
+                       ArchiveFs.createSymlinkSafe {
+                         rootReal = rootReal,
+                         entrySegments = segs,
+                         targetRaw = #linkName hdr,
+                         overwrite = #overwrite opts,
+                         onError = mapSymlinkError nm
+                       }
                      val () = dirsCr := !dirsCr + made
-                     val destPath = OS.Path.concat (parentDir, leaf)
                    in
-                     if checkExisting (opts, nm, destPath) then
-                       (Posix.FileSys.symlink {old = target, new = destPath};
-                        symsCr := !symsCr + 1)
+                     if created then symsCr := !symsCr + 1
                      else skipped := !skipped + 1
                    end)
           | TarFormat.TypeHardlink =>
               (case #hardlinks opts of
                  HardlinkReject =>
-                   raiseErr (Tar.UnsafePath TarFormat.ParentTraversal, SOME nm,
+                   raiseErr (Tar.UnsafePath ArchivePath.ParentTraversal, SOME nm,
                              "hardlink extraction rejected by policy: " ^ nm)
                | HardlinkIgnore => skipped := !skipped + 1
                | HardlinkExtractSafe =>
@@ -185,33 +181,21 @@ struct
                    end)
           | TarFormat.TypeRegular =>
               let
-                val (parentSegs, leaf) = ArchiveFs.splitParentAndLeaf segs
-                val (parentDir, made) =
-                  ArchiveFs.mkdirsSafe {rootReal = rootReal, relSegments = parentSegs, onError = mapFsError nm}
+                val {dirsCreated = made, extracted, bytesWritten = nWrote} =
+                  ArchiveFs.extractFileSafe {
+                    rootReal = rootReal,
+                    entrySegments = segs,
+                    overwrite = #overwrite opts,
+                    mode = if #restorePermissions opts then SOME (#mode hdr) else NONE,
+                    mtime = if #restoreTimestamps opts then SOME (#mtime hdr) else NONE,
+                    stripSpecial = #stripSpecialModeBits opts,
+                    writeTo = writeTo,
+                    onFsError = mapFsError nm,
+                    onExistingError = mapExistingError nm
+                  }
                 val () = dirsCr := !dirsCr + made
-                val destPath = OS.Path.concat (parentDir, leaf)
               in
-                if checkExisting (opts, nm, destPath) then
-                  let
-                    val outs = BinIO.openOut destPath
-                    val nWrote =
-                      (streamToOut outs before BinIO.closeOut outs)
-                      handle ex =>
-                        (BinIO.closeOut outs handle _ => ();
-                         OS.FileSys.remove destPath handle _ => ();
-                         raise ex)
-                    val () =
-                      if #restorePermissions opts then
-                        ArchiveFs.applyUnixMode {path = destPath, mode = #mode hdr, stripSpecial = #stripSpecialModeBits opts}
-                      else ()
-                    val () =
-                      if #restoreTimestamps opts then
-                        ArchiveFs.applyMtime {path = destPath, instant = #mtime hdr}
-                      else ()
-                  in
-                    filesExt := !filesExt + 1;
-                    written := IntInf.+ (!written, nWrote)
-                  end
+                if extracted then (filesExt := !filesExt + 1; written := IntInf.+ (!written, nWrote))
                 else skipped := !skipped + 1
               end
           | TarFormat.TypeContiguous =>
@@ -222,7 +206,7 @@ struct
                  mtime = #mtime hdr, atime = #atime hdr, ctime = #ctime hdr, devMajor = #devMajor hdr,
                  devMinor = #devMinor hdr, sparseMap = #sparseMap hdr, xattrs = #xattrs hdr,
                  paxRecords = #paxRecords hdr},
-                streamToOut, filesExt, dirsCr, symsCr, hlinksCr, skipped, written)
+                writeTo, filesExt, dirsCr, symsCr, hlinksCr, skipped, written)
           | TarFormat.TypeGnuSparse =>
               extractOne (opts, rootReal,
                 {format = #format hdr, entryType = TarFormat.TypeRegular, name = #name hdr,
@@ -231,7 +215,7 @@ struct
                  mtime = #mtime hdr, atime = #atime hdr, ctime = #ctime hdr, devMajor = #devMajor hdr,
                  devMinor = #devMinor hdr, sparseMap = #sparseMap hdr, xattrs = #xattrs hdr,
                  paxRecords = #paxRecords hdr},
-                streamToOut, filesExt, dirsCr, symsCr, hlinksCr, skipped, written)
+                writeTo, filesExt, dirsCr, symsCr, hlinksCr, skipped, written)
           | _ =>
               (case #specialFiles opts of
                  SpecialReject =>
@@ -253,11 +237,11 @@ struct
       val () =
         List.app (fn e =>
           extractOne (opts, rootReal, #header e,
-            fn outs =>
+            fn sink =>
               let val n = ref (IntInf.fromInt 0)
               in
                 Tar.streamEntry (archive, e, fn sl =>
-                  (BinIO.output (outs, Word8VectorSlice.vector sl);
+                  (ByteSink.writeSlice (sink, sl);
                    n := IntInf.+ (!n, IntInf.fromInt (Word8VectorSlice.length sl))));
                 !n
               end,
@@ -288,7 +272,7 @@ struct
               val hdr = TarStream.entryInfo se
               val () =
                 extractOne (opts, rootReal, hdr,
-                  fn outs =>
+                  fn sink =>
                     let
                       val n = ref (IntInf.fromInt 0)
                       fun pump () =
@@ -296,7 +280,7 @@ struct
                         in
                           if Word8Vector.length ch = 0 then ()
                           else
-                            (BinIO.output (outs, ch);
+                            (ByteSink.writeBytes (sink, ch);
                              n := IntInf.+ (!n, IntInf.fromInt (Word8Vector.length ch));
                              pump ())
                         end
@@ -339,15 +323,18 @@ struct
 
   fun statHeader (relPath : string, fullPath : string, et : TarFormat.entry_type, linkTarget : string) : Tar.entry_header =
     let
+      val metaOpt = SOME (ArchiveFs.lstatMeta fullPath) handle _ => NONE
       val stOpt = SOME (Posix.FileSys.lstat fullPath) handle _ => NONE
-      val (modeOpt, mtimeOpt, uidOpt, gidOpt) =
+      val (modeOpt, mtimeOpt) =
+        case metaOpt of
+          SOME m => (SOME (#mode m), SOME (#mtime m))
+        | NONE => (NONE, NONE)
+      val (uidOpt, gidOpt) =
         case stOpt of
           SOME st =>
-            (SOME (ArchiveFs.posixModeToWord32 st),
-             SOME (DateTime.instantFromBasisTime (Posix.FileSys.ST.mtime st)),
-             SOME (SysWord.toLargeInt (Posix.ProcEnv.uidToWord (Posix.FileSys.ST.uid st))),
+            (SOME (SysWord.toLargeInt (Posix.ProcEnv.uidToWord (Posix.FileSys.ST.uid st))),
              SOME (SysWord.toLargeInt (Posix.ProcEnv.gidToWord (Posix.FileSys.ST.gid st))))
-        | NONE => (NONE, NONE, SOME (IntInf.fromInt 0), SOME (IntInf.fromInt 0))
+        | NONE => (SOME (IntInf.fromInt 0), SOME (IntInf.fromInt 0))
     in
       {name = relPath,
        entryType = et,
@@ -379,16 +366,13 @@ struct
 
   fun streamDiskFile (w : TarStream.writer, hdr : Tar.entry_header, fullPath : string) : unit =
     let
-      val sz = Position.toLarge (OS.FileSys.fileSize fullPath)
+      val sz = #size (ArchiveFs.lstatMeta fullPath)
       val ew = TarStream.beginEntry w (hdr, sz)
-      val ins = BinIO.openIn fullPath
-      fun pump () =
-        let val ch = BinIO.inputN (ins, 65536)
-        in
-          if Word8Vector.length ch = 0 then ()
-          else (TarStream.writeChunk (ew, Word8VectorSlice.full ch); pump ())
-        end
-      val () = (pump (); BinIO.closeIn ins) handle ex => (BinIO.closeIn ins handle _ => (); raise ex)
+      val _ =
+        ArchiveFs.streamDiskFile {
+          path = fullPath, chunkSize = 65536,
+          onChunk = fn sl => TarStream.writeChunk (ew, sl)
+        }
     in
       TarStream.endEntry ew
     end

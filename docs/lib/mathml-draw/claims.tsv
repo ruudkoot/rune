@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+MATHML_DRAW	signature			required	declared	lib/mathml/draw/mathml_draw_sig.sml
+MATHML_LAYOUT	signature			required	declared	lib/mathml/draw/mathml_layout_sig.sml
+MathmlDraw	structure	MATHML_DRAW		required	claimed	lib/mathml/draw/mathml_draw.sml
+MathmlLayout	structure	MATHML_LAYOUT		required	claimed	lib/mathml/draw/mathml_layout.sml

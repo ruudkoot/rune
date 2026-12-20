@@ -25,6 +25,8 @@ What each means is on [`CSS_DOC`](../sig/CSS_DOC.md); the types are this structu
 | type | [`diff_stats`](../sig/CSS_DOC.md#type-diff_stats) | `{deletedNodes : int, insertedNodes : int, preservedBytes : int, rewrittenNodes : int, totalBytes : int}` |
 | type | [`doc`](../sig/CSS_DOC.md#type-doc) | `{deleted : int, entries : {leadTrivia : string, node : cst_node} list, inserted : int, trailingTrivia : string}` |
 | val | [`appendItem`](../sig/CSS_DOC.md#val-appenditem) | `doc * CssSheet.sheet_item -> doc` |
+| val | [`deleteDeclaration`](../sig/CSS_DOC.md#val-deletedeclaration) | `doc * int * string -> doc` |
+| val | [`deleteItem`](../sig/CSS_DOC.md#val-deleteitem) | `doc * int -> doc` |
 | val | [`diffStats`](../sig/CSS_DOC.md#val-diffstats) | `doc -> diff_stats` |
 | val | [`findRules`](../sig/CSS_DOC.md#val-findrules) | `doc * string -> int list` |
 | val | [`fromSheet`](../sig/CSS_DOC.md#val-fromsheet) | `{indent : int, lineEnding : string, minify : bool, width : int} -> CssSheet.sheet_item list -> doc` |
@@ -33,8 +35,6 @@ What each means is on [`CSS_DOC`](../sig/CSS_DOC.md); the types are this structu
 | val | [`parseBytes`](../sig/CSS_DOC.md#val-parsebytes) | `CssConfig.config -> Word8Vector.vector -> doc` |
 | val | [`parseFile`](../sig/CSS_DOC.md#val-parsefile) | `CssConfig.config -> string -> doc` |
 | val | [`parseWith`](../sig/CSS_DOC.md#val-parsewith) | `CssConfig.config -> string -> doc` |
-| val | [`removeDeclaration`](../sig/CSS_DOC.md#val-removedeclaration) | `doc * int * string -> doc` |
-| val | [`removeItem`](../sig/CSS_DOC.md#val-removeitem) | `doc * int -> doc` |
 | val | [`ruleCount`](../sig/CSS_DOC.md#val-rulecount) | `doc -> int` |
 | val | [`setDeclaration`](../sig/CSS_DOC.md#val-setdeclaration) | `doc * int * string * string * bool -> doc` |
 | val | [`toBytes`](../sig/CSS_DOC.md#val-tobytes) | `doc -> Word8Vector.vector` |

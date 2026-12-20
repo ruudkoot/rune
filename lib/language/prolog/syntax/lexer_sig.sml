@@ -6,7 +6,7 @@
    Unicode escapes with surrogate rejection, `TokOpenCT` versus `TokOpen`
    tracking, and opt-in SWI-7 strings, dicts, and rational literals.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_LEXER =
 sig
   (* How double-quoted literals `"..."` are interpreted (ISO `double_quotes` flag). *)

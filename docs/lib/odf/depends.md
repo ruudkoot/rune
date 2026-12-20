@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 35 requirements between the 24 files become 25 arrows.
+library and not a wall of lines: the 32 requirements between the 22 files become 23 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,7 +23,7 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Data formats<br>(24)"]
+  a0["Data formats<br>(22)"]
 ```
 
 ## Data formats
@@ -40,45 +40,41 @@ flowchart TD
   n7["OdfChart"]
   n8(["ODF_DRAW"])
   n9["OdfDraw"]
-  n10(["ODF_FORMULA"])
-  n11["OdfFormula"]
-  n12(["ODF_ODT"])
-  n13["OdfOdt"]
-  n14(["ODF_ODS"])
-  n15["OdfOds"]
-  n16(["ODF_ODS_STREAM"])
-  n17["OdfOdsStream"]
-  n18(["ODF_ODP"])
-  n19["OdfOdp"]
-  n20(["ODF_VALIDATE"])
-  n21["OdfValidate"]
-  n22(["ODF"])
-  n23["Odf"]
+  n10(["ODF_ODT"])
+  n11["OdfOdt"]
+  n12(["ODF_ODS"])
+  n13["OdfOds"]
+  n14(["ODF_ODS_STREAM"])
+  n15["OdfOdsStream"]
+  n16(["ODF_ODP"])
+  n17["OdfOdp"]
+  n18(["ODF_VALIDATE"])
+  n19["OdfValidate"]
+  n20(["ODF"])
+  n21["Odf"]
   n1 --> n0
   n3 --> n2
   n5 --> n4
   n7 --> n6
   n9 --> n8
+  n10 --> n5
+  n10 --> n1
   n11 --> n10
-  n12 --> n5
+  n11 --> n9
+  n12 --> n3
   n12 --> n1
   n13 --> n12
-  n13 --> n9
-  n14 --> n3
-  n14 --> n11
-  n14 --> n1
+  n13 --> n11
+  n14 --> n13
   n15 --> n14
-  n15 --> n13
-  n16 --> n15
+  n16 --> n9
+  n16 --> n1
   n17 --> n16
-  n18 --> n9
-  n18 --> n1
+  n17 --> n11
   n19 --> n18
-  n19 --> n13
   n21 --> n20
-  n23 --> n22
-  n23 --> n19
-  n23 --> n15
+  n21 --> n17
+  n21 --> n13
 ```
 
 ---

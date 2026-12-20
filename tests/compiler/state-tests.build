@@ -1,5 +1,14 @@
 (* The compiler's internals and the tests of its state (state-analysis.sml,
    lazy-units.sml): a friend of the compiler's library, which sees all it
    declares (docs/build.md, A library's header). *)
-libraries unicode compiler end
-files ../../tests/compiler/state-analysis.sml ../../tests/compiler/lazy-units.sml end
+libraries collections unicode compiler end
+files
+  ../../tests/compiler/state-analysis.sml
+  ../../tests/compiler/lazy-units.sml
+  ../../lib/compiler/backend/rlb1.sml
+  ../../lib/compiler/driver/midsupport.sml
+  ../../lib/compiler/driver/midbuilder.sml
+  ../../lib/compiler/driver/sectionedstore.sml
+  ../../lib/compiler/driver/cli.sml
+  ../../tests/compiler/mid-infra-tests.sml
+end

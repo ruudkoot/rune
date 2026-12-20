@@ -1,3 +1,5 @@
+structure RuneIntInfBase = struct type int = int end
+
 (* IntInf: an immediate where the number fits the word, else a sign and an
    immutable packed magnitude (haskell98 M31, D20 D). The VM's primitives
    add, subtract, multiply, divide and compare, two immediates in line and
@@ -11,7 +13,49 @@
    Implements: INTEGER
 
    Status: optional *)
-structure IntInf =
+structure IntInf :>
+sig
+  eqtype int
+  val toLarge : int -> int
+  val fromLarge : int -> int
+  val toInt : int -> RuneIntInfBase.int
+  val fromInt : RuneIntInfBase.int -> int
+  val precision : RuneIntInfBase.int option
+  val minInt : int option
+  val maxInt : int option
+  val + : int * int -> int
+  val - : int * int -> int
+  val * : int * int -> int
+  val div : int * int -> int
+  val mod : int * int -> int
+  val quot : int * int -> int
+  val rem : int * int -> int
+  val compare : int * int -> order
+  val < : int * int -> bool
+  val <= : int * int -> bool
+  val > : int * int -> bool
+  val >= : int * int -> bool
+  val ~ : int -> int
+  val abs : int -> int
+  val min : int * int -> int
+  val max : int * int -> int
+  val sign : int -> RuneIntInfBase.int
+  val sameSign : int * int -> bool
+  val fmt : StringCvt.radix -> int -> string
+  val toString : int -> string
+  val scan : StringCvt.radix -> (char, 'a) StringCvt.reader -> (int, 'a) StringCvt.reader
+  val fromString : string -> int option
+  val divMod : int * int -> int * int
+  val quotRem : int * int -> int * int
+  val pow : int * RuneIntInfBase.int -> int
+  val log2 : int -> RuneIntInfBase.int
+  val orb : int * int -> int
+  val xorb : int * int -> int
+  val andb : int * int -> int
+  val notb : int -> int
+  val << : int * word -> int
+  val ~>> : int * word -> int
+end =
 struct
   type limb = int
   type int = _prim "intinf"

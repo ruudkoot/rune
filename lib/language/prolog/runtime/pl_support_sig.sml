@@ -7,7 +7,7 @@
    and `-O2`. Multi-argument helpers pack operands into a `PlTerm.List (a, b)`
    pair or a `PlTerm.term vector`.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_SUPPORT =
 sig
   (* ---- ABI conventions ----

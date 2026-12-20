@@ -122,7 +122,7 @@ struct
               Plot.complexSurface3d ({
                 reRange = (~2.0, 2.0), imRange = (~2.0, 2.0),
                 grid = (10, 10), maxModulus = 3.0
-              }, fn z => Complex.div (Complex.one, Complex.add (Complex.mul (z, z), Complex.one))),
+              }, fn z => Complex.divide (Complex.one, Complex.add (Complex.mul (z, z), Complex.one))),
               Plot.withLabel3d "pts" (Plot.scatter3d pts3),
               Plot.curve3d ((0.0, 4.0 * Math.pi), fn t => G3.pt3 (Math.cos t, Math.sin t, t * 0.2)),
               Plot.quiver3d ({

@@ -50,12 +50,13 @@ struct
      plan does a minute after, as the bound of a missed file event *)
   datatype t=Worker of {contexts:context list ref,views:view list ref,tokens:RuneLspTokens.t,namespace:string ref,
     progress:(V.value->unit) ref,diagnosticCache:diagnosticCache option ref,plans:planned list ref,planSerial:int ref,
-    symbolMemo:(string*Json.value list) W.table ref,builds:kept W.store,unvouched:unit W.store,watching:string list ref,
-    seen:IntInf.int ref,looked:Time.time ref,
+    symbolMemo:(string*Json.value list) StringTable.table ref,builds:kept StringMap.map ref,unvouched:unit StringMap.map ref,
+    watching:string list ref,seen:IntInf.int ref,looked:Time.time ref,
     recent:bool ref,index:RuneLspProjects.index}
   fun new ()=Worker {contexts=ref [],views=ref [],tokens=RuneLspTokens.new (),namespace=ref "local",
-    progress=ref(fn _=>()),diagnosticCache=ref NONE,plans=ref [],planSerial=ref 0,symbolMemo=ref (W.table 0),
-    builds=W.store (),unvouched=W.store (),watching=ref [],seen=ref 0,looked=ref Time.zeroTime,recent=ref false,index=RuneLspProjects.index ()}
+    progress=ref(fn _=>()),diagnosticCache=ref NONE,plans=ref [],planSerial=ref 0,symbolMemo=ref (StringTable.new 0),
+    builds=ref StringMap.empty,unvouched=ref StringMap.empty,watching=ref [],seen=ref 0,looked=ref Time.zeroTime,
+    recent=ref false,index=RuneLspProjects.index ()}
   fun onProgress (Worker{progress,...},report)=progress:=report
   (* how many plans this worker has made, and the builds read since it began *)
   fun planStats (Worker {planSerial,...})={plans= !planSerial,builds= !W.buildsRead}
@@ -72,8 +73,8 @@ struct
     (List.app (fn context:context => (A.close (#analysis context);C.close (#compiler context))) (!contexts);
      contexts:=[];views:=[])
   fun clear (worker as Worker {tokens,diagnosticCache,plans,symbolMemo,builds,unvouched,index,...}) =
-    (clearAnalysis worker;diagnosticCache:=NONE;plans:=[];symbolMemo:=W.table 0;RuneLspTokens.clear tokens;
-     W.empty builds;W.empty unvouched;RuneLspProjects.forgetIndex index)
+    (clearAnalysis worker;diagnosticCache:=NONE;plans:=[];symbolMemo:=StringTable.new 0;RuneLspTokens.clear tokens;
+     builds:=StringMap.empty;unvouched:=StringMap.empty;RuneLspProjects.forgetIndex index)
   val retainedSourceBudget=2*1024*1024
   fun inputBytes inputs=List.foldl(fn (input:A.input,n)=>size(#text input)+n)0 inputs
   fun snapshotBytes snapshot=inputBytes(A.inputs snapshot)+inputBytes(A.dependencies snapshot)
@@ -136,15 +137,16 @@ struct
      where those events are not whole since then, or a minute after the disk
      was last looked at, its stamp. changed: the keys of the files named
      since, and of the directories of those that came or went. *)
-  type look={changed:unit W.table option,roots:string list,platform:U.platform}
+  type look={changed:StringSet.set option,roots:string list,platform:U.platform}
   fun stateGeneration state=V.integer (V.field (state,"inputGeneration"))
   fun looking (workspace as W.Workspace {platform,...},state,generation,recent) : look=
     let val roots=List.mapPartial (W.nativeKey platform) ((M.unstrings (V.field (state,"watchedRoots"))) handle V.Invalid _ => [])
         val changed=if not recent orelse null roots then NONE else
           Option.map (fn keys =>
-            let val table=W.table (2*length keys)
-            in List.app (fn (key,moved) => (W.add (table,key,());if moved then W.add (table,W.directory platform key,()) else ())) keys;
-               table end)
+            List.foldl (fn ((key,moved),s) =>
+              let val s=StringSet.add (s,key)
+              in if moved then StringSet.add (s,W.directory platform key) else s end)
+              StringSet.empty keys)
             (W.changedSince (workspace,generation))
     in {changed=changed,roots=roots,platform=platform} end
   fun watchedKey (look:look) key=isSome (#changed look) andalso List.exists (fn root => W.below (root,key)) (#roots look)
@@ -152,7 +154,7 @@ struct
   fun eventKey (look:look) path=if not (isSome (#changed look)) then NONE else
     case W.eventKey (#platform look) path of SOME key => if watchedKey look key then SOME key else NONE | NONE => NONE
   fun vouched (look:look) file=if W.watchable file then eventKey look file else NONE
-  fun named (look:look) key=isSome (W.lookup (valOf (#changed look),key))
+  fun named (look:look) key=StringSet.member (valOf (#changed look),key)
   fun fileStands (look:look) (file,stamp)=
     case vouched look file of SOME key => not (named look key) | NONE => stampOf file=stamp
   fun placeStands (look:look) (directory,stamp)=
@@ -163,15 +165,17 @@ struct
      they read where an event would say if it changed or it is settled. *)
   fun holdBuilds (Worker {builds,unvouched,watching,seen,...},workspace as W.Workspace {platform,...},state,recent) =
     let val look=looking (workspace,state,!seen,recent)
-        fun byStamp key=case W.fetch (builds,key) of NONE => W.remove (unvouched,key)
-          | SOME {path,stamp,...} => if stampOf path=stamp then () else (W.remove (builds,key);W.remove (unvouched,key))
+        fun byStamp key=case StringMap.find (!builds,key) of NONE => unvouched:=StringMap.remove (!unvouched,key)
+          | SOME {path,stamp,...} => if stampOf path=stamp then () else
+              (builds:=StringMap.remove (!builds,key);unvouched:=StringMap.remove (!unvouched,key))
         (* those the events since name go, and those no event vouches for are
            looked at; where the events are not whole, or the folders watched
            are others, every one *)
         val ()=case (#changed look,W.changedSince (workspace,!seen)) of
-            (SOME _,SOME changed) => if #roots look<> !watching then List.app (fn (key,_) => byStamp key) (W.entries builds) else
-              (List.app (fn (key,_) => W.remove (builds,key)) changed;List.app (fn (key,_) => byStamp key) (W.entries unvouched))
-          | _ => List.app (fn (key,_) => byStamp key) (W.entries builds)
+            (SOME _,SOME changed) => if #roots look<> !watching then StringMap.appi (fn (key,_) => byStamp key) (!builds) else
+              (List.app (fn (key,_) => builds:=StringMap.remove (!builds,key)) changed;
+               StringMap.appi (fn (key,_) => byStamp key) (!unvouched))
+          | _ => StringMap.appi (fn (key,_) => byStamp key) (!builds)
         val ()=watching:= #roots look
         val ()=W.unknow (case #changed look of NONE => NONE
           | SOME _ => Option.map (List.map #1) (W.changedSince (workspace,!seen)))
@@ -180,13 +184,14 @@ struct
         val ()=W.vouch:=vouched now
         (* a build is kept by the key events name it by, where there is one *)
         fun keyOf path=getOpt (W.eventKey platform path,W.pathKey platform path)
-        fun held path=Option.map #text (W.fetch (builds,keyOf path))
+        fun held path=Option.map #text (StringMap.find (!builds,keyOf path))
         fun read (path,text)=
           let val vouch=isSome (vouched now path)
               val key=keyOf path
           in if vouch orelse settled path then
-               (W.keep (builds,key,{path=path,text=text,stamp=stampOf path});
-                if vouch then W.remove (unvouched,key) else W.keep (unvouched,key,())) else () end
+               (builds:=StringMap.insert (!builds,key,{path=path,text=text,stamp=stampOf path});
+                if vouch then unvouched:=StringMap.remove (!unvouched,key)
+                else unvouched:=StringMap.insert (!unvouched,key,())) else () end
     in W.holding:={held=held,read=read} end
   (* The index of what each build names, brought up to a state, as the kept
      texts are just before: where the events since are not whole, every
@@ -274,7 +279,17 @@ struct
   fun location (view:view,location:A.location)=case sourceFor (view,#file location) of NONE => NONE
     | SOME source => SOME (Json.Object [("uri",Json.String (#uri source)),
         ("range",range (source,#encoding view,#start location,#stop location))])
-  fun unique values=List.foldl (fn (value,all) => if List.exists (fn prior => prior=value) all then all else all @ [value]) [] values
+  fun uniqueStrings values=
+    let val (_,revAcc)=List.foldl (fn (v,(seen,acc)) =>
+          if StringSet.member (seen,v) then (seen,acc) else (StringSet.add (seen,v),v::acc))
+          (StringSet.empty,[]) values
+    in List.rev revAcc end
+  fun uniqueJson values=
+    let val (_,revAcc)=List.foldl (fn (v,(seen,acc)) =>
+          let val k=Json.encode v
+          in if StringSet.member (seen,k) then (seen,acc) else (StringSet.add (seen,k),v::acc) end)
+          (StringSet.empty,[]) values
+    in List.rev revAcc end
   fun highlights (view:view,source:source,offset) =
     case (case at (view,source,offset) of NONE => if offset>0 then at (view,source,offset-1) else NONE
           | found => found) of NONE => Json.Array [] | SOME (selected,_) =>
@@ -288,17 +303,16 @@ struct
               else (count+1,(start,stop,if #kind occurrence="value" andalso not (#isDefinition occurrence) then 2 else 1)::kept))
               (count,kept) (selections (source,occurrence))
           val (_,ranges)=List.foldl collect (0,[]) (ownOccurrences view)
-          fun before' ((a,b,k),(c,d,l))=a<c orelse a=c andalso (b<d orelse b=d andalso k<=l)
-          fun merge ([],ys)=ys | merge (xs,[])=xs
-            | merge (xs as x::xt,ys as y::yt)=if before' (x,y) then x::merge (xt,ys) else y::merge (xs,yt)
-          fun split (x::y::rest)=let val (a,b)=split rest in (x::a,y::b) end | split xs=(xs,[])
-          fun sort []=[] | sort [x]=[x] | sort xs=let val (a,b)=split xs in merge (sort a,sort b) end
+          fun cmp ((a,b,k),(c,d,l))=
+            case Int.compare (a,c) of
+              EQUAL => (case Int.compare (b,d) of EQUAL => Int.compare (k,l) | ord => ord)
+            | ord => ord
           fun emit ([],_)=[]
             | emit ((start,stop,kind)::rest,previous)=
                 if previous=SOME (start,stop) then emit (rest,previous) else
                 Json.Object [("range",range (source,#encoding view,start,stop)),("kind",Json.int kind)]::
                   emit (rest,SOME (start,stop))
-        in Json.Array (emit (sort ranges,NONE)) end
+        in Json.Array (emit (ListSort.sort cmp ranges,NONE)) end
   fun symbolNodes (view:view,source:source) =
     let val definitions=List.filter (fn occurrence:A.occurrence => #file occurrence= #file source andalso #isDefinition occurrence
           andalso not (#derived occurrence)) (ownOccurrences view)
@@ -405,8 +419,10 @@ struct
                    val own=case U.native (platform,U.parse uri) of NONE => [] | SOME {path,...} => W.directories (workspace,path)
                in (configuration,selection,contexts,implicit,read,own,implicitRead) end
            fun unique items=
-             let val seen=W.table (length items)
-             in List.foldl (fn (item,all) => if isSome (W.lookup (seen,item)) then all else (W.add (seen,item,());item::all)) [] items end
+             let val (_,all)=List.foldl (fn (item,(seen,all)) =>
+                   if StringSet.member (seen,item) then (seen,all) else (StringSet.add (seen,item),item::all))
+                   (StringSet.empty,[]) items
+             in all end
            val inputs=List.concat (List.map (fn context:W.context =>
              List.filter (fn file => not (isSome implicit) orelse file<> #file (valOf implicit))
                (List.map #file (C.Project.inputs (#project context)))) contexts)
@@ -723,7 +739,7 @@ struct
               ("severity",Json.int 3),("source",Json.String "runelsp"),("code",Json.String "rune.analysis.blocked"),
               ("message",Json.String "analysis is unavailable because an earlier source could not be checked")] @
               (if relatedSupported then [("relatedInformation",Json.Array related)] else []))] end
-        val resultId=Hex.encodeString (Sha256.digest (A.context (#snapshot view) ^ "\000" ^ uri ^ "\000" ^ Json.encode (Json.Array items)))
+        val resultId=Hex.encode (Sha256.digestString (A.context (#snapshot view) ^ "\000" ^ uri ^ "\000" ^ Json.encode (Json.Array items)))
     in if previous=SOME resultId then Json.Object [("kind",Json.String "unchanged"),("resultId",Json.String resultId)]
        else Json.Object [("kind",Json.String "full"),("resultId",Json.String resultId),("items",Json.Array items)] end
   fun reports (view:view) =
@@ -739,7 +755,7 @@ struct
         val {uris,problems,...}=vouching (fn () => RuneLspProjects.enrich (workspace,documents,cancelled))
         (* Closed-project diagnostics do not acquire extra contexts as editor
            tabs open. Open documents have their own diagnostic provider. *)
-        val uris=unique ((if transient then [] else List.map #uri (D.all documents)) @ uris)
+        val uris=uniqueStrings ((if transient then [] else List.map #uri (D.all documents)) @ uris)
         val captured=M.capture (workspace,documents)
         fun contextKey (context:W.context)= #build context ^ "#" ^ #target context ^ ":" ^ C.Project.fingerprint (#project context)
         (* a sweep covers every file, and asks no one to choose: a file with
@@ -788,7 +804,7 @@ struct
         val state=M.capture(workspace,documents)
         val semanticState=V.Object(List.filter(fn (name,_)=>name<>"documents" andalso name<>"generation")(V.object state))
         val hashes=ref 0 val skipped=ref 0
-        fun hash text=Hex.encodeString(Sha256.digest text)
+        fun hash text=Hex.encode(Sha256.digestString text)
         val key=hash(V.encode(V.Array[semanticState,V.Bytes(LspProtocol.encodingName encoding),V.json capabilities]))
         fun disk (file,mode)=let val text=readFile(file,mode) in hashes:= !hashes+1;SOME(hash text) end
           handle OS.SysErr _=>NONE | IO.Io _=>NONE
@@ -860,7 +876,7 @@ struct
                 List.filter(fn (name,_)=>name<>"kind" andalso name<>"items")fields) | _=>report)
           | _=>report end
     in Json.Object [("items",Json.Array(List.map reuse reports))] end
-  fun symbolToken symbol=Hex.encodeString (Sha256.digest (Json.encode symbol))
+  fun symbolToken symbol=Hex.encode (Sha256.digestString (Json.encode symbol))
   fun workspaceSymbols (worker as Worker {symbolMemo,...},{state,encoding,capabilities,cancelled,query}) =
     let val generation=V.integer (V.field (state,"generation"))
         (* A closed unit opens to say its symbols: once, while it stays as it is. *)
@@ -869,7 +885,7 @@ struct
           case Option.mapPartial (fn unit => A.versionOf (#snapshot view,unit)) (#activeUnit view) of
             NONE => symbols (view,source)
           | SOME version =>
-              let val found=case W.lookup (!symbolMemo,#uri source) of
+              let val found=case StringTable.find (!symbolMemo,#uri source) of
                       SOME (known,all) => if known=version then SOME all else NONE | NONE => NONE
                   val all=case found of SOME all => all | NONE => symbols (view,source)
               in remembered:=(#uri source,(version,all)):: !remembered;all end
@@ -890,18 +906,17 @@ struct
               (symbolsOf (view,source))
         val {results,...}=workspaceResults (worker,
           {state=state,encoding=encoding,capabilities=capabilities,cancelled=cancelled},false,fn _=>(),viewSymbols)
-        val memo=W.table (length (!remembered))
-        val ()=List.app (fn (uri,item) => W.add (memo,uri,item)) (!remembered)
+        val memo=StringTable.new (length (!remembered))
+        val ()=List.app (fn (uri,item) => StringTable.insert (memo,uri,item)) (!remembered)
         val ()=symbolMemo:=memo
         (* the first thousand that differ, each looked at once *)
-        val seen=W.table 1000
-        fun first (0,_,kept)=List.rev kept
-          | first (_,[],kept)=List.rev kept
-          | first (left,symbol::rest,kept)=
+        fun first (0,_,_,kept)=List.rev kept
+          | first (_,[],_,kept)=List.rev kept
+          | first (left,symbol::rest,seen,kept)=
               let val key=Json.encode symbol
-              in if isSome (W.lookup (seen,key)) then first (left,rest,kept)
-                 else (W.add (seen,key,());first (left-1,rest,symbol::kept)) end
-    in Json.Array (first (1000,List.concat results,[])) end
+              in if StringSet.member (seen,key) then first (left,rest,seen,kept)
+                 else first (left-1,rest,StringSet.add (seen,key),symbol::kept) end
+    in Json.Array (first (1000,List.concat results,StringSet.empty,[])) end
   fun resolveSymbol (worker,params,state) =
     let val data=J.object (J.required (J.object params,"data"))
         val generation=case Json.toIntInf (J.required (data,"generation")) of SOME generation => generation
@@ -1065,14 +1080,14 @@ struct
                  (List.filter (fn fact:A.fact => #file fact= #file source andalso not (#derived fact)
                    andalso #start fact<=offset andalso offset< #stop fact) (ownFacts view)))
                val definitions=List.filter (fn definition:A.typeDefinition => List.exists (fn id => id= #id definition) constructors) (A.types (#snapshot view))
-           in Json.Array (unique (List.mapPartial (fn definition:A.typeDefinition =>
+           in Json.Array (uniqueJson (List.mapPartial (fn definition:A.typeDefinition =>
                 Option.mapPartial (fn target => location (view,target)) (#definition definition)) definitions)) end
        | "textDocument/implementation" =>
            let val declaration=case occurrence () of NONE => NONE | SOME (occurrence,_) => #declaration occurrence
                val implementations=case declaration of NONE => [] | SOME declared => A.implementationsOf (#snapshot view,declared)
                val typeImplementations=List.filter (fn definition:A.typeDefinition => #declaration definition=declaration
                  andalso isSome declaration andalso #implementation definition<>declaration) (A.types (#snapshot view))
-           in Json.Array (unique (List.mapPartial (fn occurrence:A.occurrence =>
+           in Json.Array (uniqueJson (List.mapPartial (fn occurrence:A.occurrence =>
                 Option.mapPartial (fn target => location (view,target)) (#definition occurrence)) implementations @
                 List.mapPartial (fn definition:A.typeDefinition => Option.mapPartial (fn target => location (view,target))
                   (#implementation definition)) typeImplementations)) end

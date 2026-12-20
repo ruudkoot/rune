@@ -1,7 +1,27 @@
 (* Implements: HS_CLASSES *)
 structure HsClasses :> HS_CLASSES =
 struct
-  structure M = HsStringMap
+  structure M = StringMap
+
+  fun foldPrefix f init (m, p) =
+    let
+      fun nextPrefix s =
+        let
+          fun find i =
+            if i < 0 then NONE
+            else if Char.ord (String.sub (s, i)) < 255 then
+              SOME (String.substring (s, 0, i) ^ String.str (Char.chr (Char.ord (String.sub (s, i)) + 1)))
+            else find (i - 1)
+        in
+          find (String.size s - 1)
+        end
+    in
+      if p = "" then M.foldli f init m
+      else
+        case nextPrefix p of
+          SOME hi => M.foldRange f init (p, hi) m
+        | NONE => M.foldli (fn (k, v, acc) => if String.isPrefix p k then f (k, v, acc) else acc) init m
+    end
 
   type class = {key : string, supers : HsTypes.pred list, methods : string list, kinds : HsTypes.kind list,
                 defaults : string list, fundeps : (int list * int list) list}
@@ -69,27 +89,27 @@ struct
 
   fun ofClass ({instances, byClass, ...} : env, cls) =
     (HsUsage.read (HsUsage.Instance {cls = cls, tycon = ""});
-     List.rev (M.foldl (fn (k, (), acc) => case M.find (instances, k) of SOME i => i :: acc | NONE => acc) []
-                 (getOpt (M.find (byClass, cls), M.empty))))
+     List.rev (M.foldli (fn (k, (), acc) => case M.find (instances, k) of SOME i => i :: acc | NONE => acc) []
+                  (getOpt (M.find (byClass, cls), M.empty))))
   fun byMatching ({matching, ...} : env, cls) = M.member (matching, cls)
 
   fun findClass ({classes, ...} : env, k) = M.find (classes, k)
   fun findInstance ({instances, ...} : env, cls, tycon) =
     (HsUsage.read (HsUsage.Instance {cls = cls, tycon = tycon}); M.find (instances, instanceId (cls, tycon)))
-  fun instances ({instances, ...} : env) = List.map #2 (M.listItems instances)
+  fun instances ({instances, ...} : env) = M.values instances
   fun instanceById ({instances, ...} : env, id) = M.find (instances, id)
   fun instancesOf ({instances, byHome, ...} : env, homes : string list) =
     let
       val ids = List.foldl (fn (h, s) => case M.find (byHome, h) of
-                                           SOME is => M.foldl (fn (k, (), s) => M.insert (s, k, ())) s is
+                                           SOME is => M.foldli (fn (k, (), s) => M.insert (s, k, ())) s is
                                          | NONE => s)
                   M.empty homes
     in
-      List.rev (M.foldl (fn (k, (), acc) => case M.find (instances, k) of SOME i => i :: acc | NONE => acc) [] ids)
+      List.rev (M.foldli (fn (k, (), acc) => case M.find (instances, k) of SOME i => i :: acc | NONE => acc) [] ids)
     end
-  fun classList ({classes, ...} : env) = List.map #2 (M.listItems classes)
+  fun classList ({classes, ...} : env) = M.values classes
   fun classesAt ({classes, ...} : env, prefixes : string list) =
-    List.rev (List.foldl (fn (p, acc) => M.foldPrefix (fn (_, c, acc) => c :: acc) acc (classes, p)) [] prefixes)
+    List.rev (List.foldl (fn (p, acc) => foldPrefix (fn (_, c, acc) => c :: acc) acc (classes, p)) [] prefixes)
 
   fun superPath (env, c, s) =
     if c = s then SOME [c]

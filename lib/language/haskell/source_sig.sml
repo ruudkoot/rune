@@ -6,7 +6,7 @@
    driver can show a diagnostic of `lib/language/haskell` as it shows its own. A line and a
    column are worked out only where a diagnostic is shown.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_SOURCE =
 sig
   (* The bytes from `start` up to `stop` of the file named `file`. *)

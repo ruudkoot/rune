@@ -101,13 +101,27 @@ struct
 
   (* ---- Encoder ---- *)
 
+  val maxRowBytes = 1048576
+
   fun encode (p : params) data =
     let
       val {mode, columns, rows, blackIs1, endOfLine, encodedByteAlign,
            endOfBlock, lsbFirst, maxOutput = _} = p
       val () = validateCommon (mode, columns, rows)
-      val rowBytes = (columns + 7) div 8
+      val rowBytesInf =
+        IntInf.div (IntInf.+ (IntInf.fromInt columns, IntInf.fromInt 7), IntInf.fromInt 8)
+      val () =
+        if IntInf.> (rowBytesInf, IntInf.fromInt maxRowBytes)
+           orelse IntInf.> (rowBytesInf, IntInf.fromInt Word8Array.maxLen) then
+          fail ("OUTPUT-LIMIT", "CCITT scanline exceeds maximum buffer size", 0)
+        else ()
       val inLen = Word8Vector.length data
+      val () =
+        if IntInf.> (rowBytesInf, IntInf.fromInt inLen) then
+          if inLen = 0 then ()
+          else fail ("CCITT-PARAM", "input length is not a multiple of scanline byte width", 0)
+        else ()
+      val rowBytes = IntInf.toInt rowBytesInf
       val () =
         if inLen mod rowBytes <> 0 then
           fail ("CCITT-PARAM", "input length is not a multiple of scanline byte width", 0)
@@ -199,8 +213,8 @@ struct
           emitRem runLen
         end
 
-      val refArr = Array.array (columns, 0)
-      val curArr = Array.array (columns, 0)
+      val refArr = Array.array (if numRows = 0 then 0 else columns, 0)
+      val curArr = Array.array (if numRows = 0 then 0 else columns, 0)
 
       fun unpackRow rowIdx =
         let
@@ -397,25 +411,118 @@ struct
   datatype eol_res = GotEol | EolEofZeros | EolFail
   datatype row_res = RowOk | RowEol | RowEofZeros
 
-  fun decode (p : params) data =
+  fun getPx (arr : Word8Array.array, col : int) : int =
+    let
+      val b = Word8Array.sub (arr, col div 8)
+      val sh = Word.fromInt (7 - (col mod 8))
+    in
+      Word8.toInt (Word8.andb (Word8.>> (b, sh), 0w1))
+    end
+
+  fun findNextChangeBits (arr : Word8Array.array, cols : int, start : int, curColor : int) : int =
+    if start >= cols then cols
+    else
+      let
+        val skipByte = if curColor = 0 then (0w0 : Word8.word) else 0wxFF
+        fun scanPx i =
+          if i >= cols then cols
+          else if (i mod 8 = 0) andalso (i + 8 <= cols) andalso Word8Array.sub (arr, i div 8) = skipByte then
+            scanByte ((i div 8) + 1)
+          else if getPx (arr, i) <> curColor then i
+          else scanPx (i + 1)
+        and scanByte bi =
+          let val base = bi * 8
+          in
+            if base >= cols then cols
+            else if base + 8 <= cols andalso Word8Array.sub (arr, bi) = skipByte then
+              scanByte (bi + 1)
+            else scanPx base
+          end
+      in
+        scanPx start
+      end
+
+  fun findB1Bits (refArr : Word8Array.array, cols : int, a0 : int, color : int) : int =
+    if a0 < 0 then
+      findNextChangeBits (refArr, cols, 0, color)
+    else if a0 >= cols then
+      cols
+    else if getPx (refArr, a0) = color then
+      findNextChangeBits (refArr, cols, a0 + 1, color)
+    else
+      let
+        val samePos = findNextChangeBits (refArr, cols, a0 + 1, 1 - color)
+      in
+        if samePos >= cols then cols
+        else findNextChangeBits (refArr, cols, samePos + 1, color)
+      end
+
+  fun findB2Bits (refArr : Word8Array.array, cols : int, b1 : int, color : int) : int =
+    if b1 >= cols then cols
+    else findNextChangeBits (refArr, cols, b1 + 1, 1 - color)
+
+  fun decodeWithInf (maxOutputInf : IntInf.int option) (p : params) data =
     let
       val {mode, columns, rows, blackIs1, endOfLine, encodedByteAlign,
-           endOfBlock, lsbFirst, maxOutput} = p
+           endOfBlock, lsbFirst, maxOutput = _} = p
       val () = validateCommon (mode, columns, rows)
       val () =
-        case maxOutput of
+        case maxOutputInf of
           SOME m =>
-            if m < 0 then fail ("INVALID-LIMIT", "negative maxOutput limit", 0)
+            if IntInf.< (m, 0) then fail ("INVALID-LIMIT", "negative maxOutput limit", 0)
             else ()
         | NONE => ()
-      val rowBytes = (columns + 7) div 8
+      val rowBytesInf =
+        IntInf.div (IntInf.+ (IntInf.fromInt columns, IntInf.fromInt 7), IntInf.fromInt 8)
+      val inLen = Word8Vector.length data
+      val () =
+        case rows of
+          SOME 0 => ()
+        | SOME r =>
+            let
+              val totalBytesInf = IntInf.* (IntInf.fromInt r, rowBytesInf)
+              val () =
+                case maxOutputInf of
+                  SOME m =>
+                    if IntInf.> (totalBytesInf, m) then
+                      fail ("OUTPUT-LIMIT", "CCITT output size exceeds maxOutput limit", 0)
+                    else ()
+                | NONE => ()
+              val () =
+                if IntInf.> (rowBytesInf, IntInf.fromInt maxRowBytes)
+                   orelse IntInf.> (rowBytesInf, IntInf.fromInt Word8Array.maxLen) then
+                  fail ("OUTPUT-LIMIT", "CCITT scanline exceeds maximum buffer size", 0)
+                else ()
+            in
+              if inLen = 0 then
+                fail ("TRUNCATED", "truncated CCITT stream", 0)
+              else ()
+            end
+        | NONE =>
+            (case maxOutputInf of
+               SOME m =>
+                 if IntInf.> (rowBytesInf, m) then
+                   fail ("OUTPUT-LIMIT", "CCITT scanline exceeds maxOutput limit", 0)
+                 else ()
+             | NONE => ();
+             if IntInf.> (rowBytesInf, IntInf.fromInt maxRowBytes)
+                orelse IntInf.> (rowBytesInf, IntInf.fromInt Word8Array.maxLen) then
+               fail ("OUTPUT-LIMIT", "CCITT scanline exceeds maximum buffer size", 0)
+             else ())
+      val maxOutput =
+        case maxOutputInf of
+          NONE => NONE
+        | SOME m =>
+            case Int.maxInt of
+              SOME hi => if IntInf.> (m, IntInf.fromInt hi) then SOME hi else SOME (IntInf.toInt m)
+            | NONE => SOME (IntInf.toInt m)
     in
-      case rows of
-        SOME 0 => Word8Vector.fromList []
-      | _ =>
-          let
-            val inLen = Word8Vector.length data
-            val bytePos = ref 0
+      if rows = SOME 0 orelse (rows = NONE andalso inLen = 0) then
+        Word8Vector.fromList []
+      else
+        let
+          val rowBytes = IntInf.toInt rowBytesInf
+          val bytePos = ref 0
             val curByte = ref 0
             val bitsLeft = ref 0
 
@@ -529,27 +636,53 @@ struct
                 SOME m => ByteBuf.newBounded {initial = initCap, maxBytes = m}
               | NONE => ByteBuf.new initCap
 
-            val refArr = Array.array (columns, 0)
-            val curArr = Array.array (columns, 0)
+            val needsRef =
+              case mode of
+                Group3_2D _ => true
+              | Group4 => true
+              | _ => false
+            val refArr = Word8Array.array (if needsRef then rowBytes else 0, 0w0)
+            val curArr = Word8Array.array (rowBytes, 0w0)
 
             fun fillSpan (start, count, color) =
-              let
-                val stop = start + count
-                fun go i =
-                  if i >= stop then ()
-                  else (Array.update (curArr, i, color); go (i + 1))
-              in
-                go start
-              end
+              if count <= 0 then ()
+              else
+                let
+                  val stop = start + count
+                  val sb = start div 8
+                  val eb = (stop - 1) div 8
+                  val startBit = start mod 8
+                  val endBit = (stop - 1) mod 8
+                  val maskHi = Word8.>> (0wxFF, Word.fromInt startBit)
+                  val maskLo = Word8.<< (0wxFF, Word.fromInt (7 - endBit))
+                  fun applyMask (bi, m) =
+                    let
+                      val old = Word8Array.sub (curArr, bi)
+                      val next = if color = 1 then Word8.orb (old, m) else Word8.andb (old, Word8.notb m)
+                    in
+                      Word8Array.update (curArr, bi, next)
+                    end
+                  val fillByte = if color = 1 then (0wxFF : Word8.word) else 0w0
+                  fun fillMid bi =
+                    if bi >= eb then ()
+                    else (Word8Array.update (curArr, bi, fillByte); fillMid (bi + 1))
+                in
+                  if sb = eb then
+                    applyMask (sb, Word8.andb (maskHi, maskLo))
+                  else
+                    (applyMask (sb, maskHi);
+                     fillMid (sb + 1);
+                     applyMask (eb, maskLo))
+                end
 
             fun copyCurToRef () =
-              let
-                fun go i =
-                  if i >= columns then ()
-                  else (Array.update (refArr, i, Array.sub (curArr, i)); go (i + 1))
-              in
-                go 0
-              end
+              if needsRef then Word8Array.copy {src = curArr, dst = refArr, di = 0}
+              else ()
+
+            val tailBits = columns mod 8
+            val lastMask =
+              if tailBits = 0 then (0wxFF : Word8.word)
+              else Word8.<< (0wxFF, Word.fromInt (8 - tailBits))
 
             fun packCurRow () =
               let
@@ -557,30 +690,19 @@ struct
                   ByteBuf.reserve (out, rowBytes)
                   handle ByteBuf.CapacityExceeded =>
                     fail ("OUTPUT-LIMIT", "CCITT output exceeds maxOutput limit", byteOffset ())
-                fun packByte bi =
+                fun go bi =
                   if bi >= rowBytes then ()
                   else
                     let
-                      val colBase = bi * 8
-                      fun packBits (k, acc) =
-                        if k >= 8 then acc
-                        else
-                          let
-                            val col = colBase + k
-                            val outBit =
-                              if col < columns then
-                                let val px = Array.sub (curArr, col)
-                                in if blackIs1 then px else (1 - px) end
-                              else 0
-                          in
-                            packBits (k + 1, acc * 2 + outBit)
-                          end
+                      val rawB = Word8Array.sub (curArr, bi)
+                      val polarityB = if blackIs1 then rawB else Word8.xorb (rawB, 0wxFF)
+                      val outB = if bi = rowBytes - 1 then Word8.andb (polarityB, lastMask) else polarityB
                     in
-                      ByteBuf.pushIntByte (out, packBits (0, 0));
-                      packByte (bi + 1)
+                      ByteBuf.pushByte (out, outB);
+                      go (bi + 1)
                     end
               in
-                packByte 0
+                go 0
               end
 
             fun decodeRun (color, remaining) =
@@ -645,8 +767,8 @@ struct
                   else
                     let
                       val a0Pos = if a0 < 0 then 0 else a0
-                      val b1 = findB1 (refArr, columns, a0, color)
-                      val b2 = findB2 (refArr, columns, b1, color)
+                      val b1 = findB1Bits (refArr, columns, a0, color)
+                      val b2 = findB2Bits (refArr, columns, b1, color)
                     in
                       case decodeTrie CcittTables.mode2DTrie of
                         TEofZeros =>
@@ -865,4 +987,16 @@ struct
             ByteBuf.toVector out
           end
     end
+
+  fun decode (p : params) data =
+    let
+      val lim =
+        case #maxOutput p of
+          NONE => NONE
+        | SOME m => SOME (IntInf.fromInt m)
+    in
+      decodeWithInf lim p data
+    end
+
+  val decompressWith = decodeWithInf
 end

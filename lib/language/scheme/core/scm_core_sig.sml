@@ -5,7 +5,7 @@
    global references, the core expression AST, top-level programs, primitive
    arity specifications, and pure AST traversal utilities.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature SCM_CORE =
 sig
   (* ---- Source spans and arities ---- *)

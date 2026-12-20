@@ -2,7 +2,7 @@
 (* build/config.sml, the version and the compiler's identity, is what make
    writes with scripts/gen-version.sh (docs/building.md, The compiler's
    identity) *)
-libraries unicode json end
+libraries collections unicode json io end
 build/config.sml
 use lib/compiler/frontend.build
 files
@@ -27,5 +27,6 @@ files
   src/doc/doclaws.sml
   src/doc/docsite.sml
   src/doc/docmain.sml
+  src/main/rune-hooks.sml
 end
 src/main/runedoc-rune-main.sml

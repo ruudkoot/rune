@@ -1,5 +1,5 @@
 (* Implements: FOREIGN_MODEL *)
-structure ForeignModel : FOREIGN_MODEL =
+structure ForeignModel :> FOREIGN_MODEL =
 struct
   type source = {file : string, line : int, column : int}
   type identity = {family : string, namespace : string, name : string}

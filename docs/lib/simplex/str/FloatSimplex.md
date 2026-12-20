@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SIMPLEX`](../sig/SIMPLEX.md) |
 | Status | required |
-| Members | 19 |
+| Members | 27 |
 | Tests | not listed |
 | Source | [lib/simplex/float\_simplex.sml](../../../../lib/simplex/float_simplex.sml) |
 
@@ -29,24 +29,32 @@ What each means is on [`SIMPLEX`](../sig/SIMPLEX.md); the types are this structu
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`budget`](../sig/SIMPLEX.md#type-budget) | `{maxIneqs : int, maxNodes : int, maxPivots : int}` |
 | type | [`lin`](../sig/SIMPLEX.md#type-lin) | `(real * int) list * real` |
 | datatype | [`opt_result`](../sig/SIMPLEX.md#type-opt_result) | `Unbounded` &#124; `Infeasible` &#124; `Optimal` |
 | datatype | [`rel`](../sig/SIMPLEX.md#type-rel) | `Eq` &#124; `Le` &#124; `Lt` &#124; `Ge` &#124; `Gt` |
 | type | [`state`](../sig/SIMPLEX.md#type-state) | *a type of its own* |
 | type | [`var`](../sig/SIMPLEX.md#type-var) | `int` |
+| exception | [`BudgetExceeded`](../sig/SIMPLEX.md#exn-budgetexceeded) | `of string` |
 | val | [`addConstraint`](../sig/SIMPLEX.md#val-addconstraint) | `state * lin * rel -> bool` |
+| val | [`addConstraintWithBudget`](../sig/SIMPLEX.md#val-addconstraintwithbudget) | `budget -> state * lin * rel -> bool` |
 | val | [`bbInf`](../sig/SIMPLEX.md#val-bbinf) | `state * int list * lin * real -> (real * (int * real) list) option` |
+| val | [`bbInfWithBudget`](../sig/SIMPLEX.md#val-bbinfwithbudget) | `budget -> state * int list * lin * real -> (real * (int * real) list) option` |
 | val | [`checkpoint`](../sig/SIMPLEX.md#val-checkpoint) | `state -> int` |
 | val | [`create`](../sig/SIMPLEX.md#val-create) | `unit -> state` |
+| val | [`defaultBudget`](../sig/SIMPLEX.md#val-defaultbudget) | `budget` |
 | val | [`entailed`](../sig/SIMPLEX.md#val-entailed) | `state * lin * rel -> bool` |
 | val | [`fixedValue`](../sig/SIMPLEX.md#val-fixedvalue) | `state * int -> real option` |
 | val | [`freshVar`](../sig/SIMPLEX.md#val-freshvar) | `state -> int` |
 | val | [`inf`](../sig/SIMPLEX.md#val-inf) | `state * lin -> opt_result` |
+| val | [`infWithBudget`](../sig/SIMPLEX.md#val-infwithbudget) | `budget -> state * lin -> opt_result` |
 | val | [`maximize`](../sig/SIMPLEX.md#val-maximize) | `state * lin -> bool` |
 | val | [`minimize`](../sig/SIMPLEX.md#val-minimize) | `state * lin -> bool` |
 | val | [`project`](../sig/SIMPLEX.md#val-project) | `state * int list -> (lin * rel) list` |
+| val | [`projectWithBudget`](../sig/SIMPLEX.md#val-projectwithbudget) | `budget -> state * int list -> (lin * rel) list` |
 | val | [`restore`](../sig/SIMPLEX.md#val-restore) | `state * int -> unit` |
 | val | [`sup`](../sig/SIMPLEX.md#val-sup) | `state * lin -> opt_result` |
+| val | [`supWithBudget`](../sig/SIMPLEX.md#val-supwithbudget) | `budget -> state * lin -> opt_result` |
 | structure | [`F`](../sig/SIMPLEX.md#str-f) |  |
 
 ---

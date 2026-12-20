@@ -1,5 +1,5 @@
 # Csv
 
-<!-- Area: Text and terminals -->
+<!-- Area: Data formats -->
 
-Strict RFC 4180 CSV and TSV parser, writer, streaming fold, zero-copy `Substring` scanner, and schema inference over bounded DoS limits.
+Strict RFC 4180 CSV and TSV parser, writer, streaming reader/writer (`CsvStream`), zero-copy `Substring` scanner, and schema inference over bounded DoS limits (`CsvConfig`, `CsvPos`).

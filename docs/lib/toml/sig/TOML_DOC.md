@@ -14,7 +14,7 @@
 
 ```sml
 signature TOML_DOC
-structure TomlDoc :> TOML_DOC
+structure TomlDoc : TOML_DOC
 ```
 
 | Implementation |  | Source |

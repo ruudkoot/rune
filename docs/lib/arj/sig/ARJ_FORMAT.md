@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 39 of 39 entries documented |
+| Documentation | 35 of 35 entries documented |
 | Tests | not listed |
 | Source | [lib/arj/arj\_format\_sig.sml](../../../../lib/arj/arj_format_sig.sml) |
 
@@ -34,8 +34,6 @@ DOS/Unix timestamp dispatch via [`ArchiveTime`](../../archive/str/ArchiveTime.md
 <pre>
 signature ARJ_FORMAT =
 sig
-  datatype <a href="#type-path_issue">path_issue</a> = datatype ArchivePath.path_issue
-  datatype <a href="#type-path_check">path_check</a> = datatype ArchivePath.path_check
   val <a href="#val-headerid">headerId</a> : int
   val <a href="#val-minfirstheadersize">minFirstHeaderSize</a> : int
   val <a href="#val-extendedmainfirstheadersize">extendedMainFirstHeaderSize</a> : int
@@ -212,26 +210,8 @@ sig
     <a href="#fld-parselocalheaderbasic.texterrormode">textErrorMode</a> : Encoding.error_mode
   } -&gt; local_header
   val <a href="#val-endofarchivemarker">endOfArchiveMarker</a> : Word8Vector.vector
-  val <a href="#val-validatesafepath">validateSafePath</a> : string -&gt; path_check
-  val <a href="#val-issaferelativesymlinktarget">isSafeRelativeSymlinkTarget</a> : {<a href="#fld-issaferelativesymlinktarget.entrypath">entryPath</a> : string, <a href="#fld-issaferelativesymlinktarget.linktarget">linkTarget</a> : string} -&gt; bool
 end
 </pre>
-
-### <a name="type-path_issue"></a>`path_issue`
-
-```sml
-datatype path_issue = datatype ArchivePath.path_issue
-```
-
-Path-safety violation reasons shared with [`ArchivePath`](../../archive/str/ArchivePath.md).
-
-### <a name="type-path_check"></a>`path_check`
-
-```sml
-datatype path_check = datatype ArchivePath.path_check
-```
-
-Result of validating and normalizing an archive member path.
 
 ### <a name="val-headerid"></a>`headerId`
 
@@ -859,27 +839,6 @@ val endOfArchiveMarker : Word8Vector.vector
 ```
 
 [`endOfArchiveMarker`](#val-endofarchivemarker) is the 4-byte ARJ End-Of-Archive marker `0x60 0xEA 0x00 0x00`.
-
-### <a name="val-validatesafepath"></a>`validateSafePath`
-
-```sml
-val validateSafePath : string -> path_check
-```
-
-`validateSafePath name` validates and normalizes an ARJ member path via [`ArchivePath.validateSafePath`](../../archive/sig/ARCHIVE_PATH.md#val-validatesafepath).
-
-### <a name="val-issaferelativesymlinktarget"></a>`isSafeRelativeSymlinkTarget`
-
-```sml
-val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool
-```
-
-`isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies symlink containment via [`ArchivePath`](../../archive/str/ArchivePath.md).
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-issaferelativesymlinktarget.entrypath"></a>`entryPath` | `string` |  |
-| <a name="fld-issaferelativesymlinktarget.linktarget"></a>`linkTarget` | `string` |  |
 
 ---
 

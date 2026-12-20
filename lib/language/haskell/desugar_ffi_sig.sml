@@ -24,7 +24,7 @@
    the function, and encodes its result, a pointer as an identity adopted;
    the wrapper's `FunPtr` is the callback's thunk's address.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_DS_FOREIGN =
 sig
   (* A foreign import the desugarer cannot make: a type that is no

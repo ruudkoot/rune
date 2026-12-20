@@ -1,5 +1,5 @@
 (* Implements: FOREIGN_ADAPTER *)
-structure ForeignAdapter : FOREIGN_ADAPTER =
+structure ForeignAdapter :> FOREIGN_ADAPTER =
 struct
   type prepared={policy:ForeignPolicy.policy,declarations:CParse.declaration list}
   exception Error=ForeignModel.Error

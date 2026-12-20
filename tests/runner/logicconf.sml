@@ -29,8 +29,6 @@ structure LogicConfG101 = GroebnerFn (structure F = LogicConfGF101)
 
 structure LogicConf : sig val run : string list -> unit end =
 struct
-  val tmpSeq : int ref = ref 0
-
   val allCaseNames : string list = [
     "unify-syntactic-swipl",
     "unify-e-and-ho-verifiers",
@@ -48,92 +46,25 @@ struct
 
   (* ---- Shell, Temp-Dir, File & Formatting Helpers ---- *)
 
-  fun shQuote (s : string) : string =
-    "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-
-  fun trim (s : string) : string =
-    let
-      val n = String.size s
-      fun lo i = if i < n andalso Char.isSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in
-      if a >= b then "" else String.substring (s, a, b - a)
-    end
+  val shQuote = Sh.quote
+  val trim = Sh.trim
 
   fun firstLine (s : string) : string =
     case String.fields (fn c => c = #"\n") s of
       [] => ""
     | h :: _ => trim h
 
-  fun isDir (path : string) : bool =
-    OS.FileSys.isDir path handle OS.SysErr _ => false
+  val isDir = Sh.isDir
 
-  fun isReadable (path : string) : bool =
-    OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
+  fun isReadable (path : string) : bool = Sh.exists path
 
   fun isExec (path : string) : bool =
     OS.FileSys.access (path, [OS.FileSys.A_EXEC]) handle OS.SysErr _ => false
 
-  fun joinPath (dir : string, name : string) : string =
-    if String.size dir > 0 andalso String.sub (dir, String.size dir - 1) = #"/" then dir ^ name
-    else dir ^ "/" ^ name
-
-  fun writeTextFile (path : string, content : string) : unit =
-    let
-      val outs = TextIO.openOut path
-      val () = (TextIO.output (outs, content); TextIO.closeOut outs)
-               handle ex => (TextIO.closeOut outs; raise ex)
-    in () end
-
-  fun readTextFile (path : string) : string =
-    let
-      val ins = TextIO.openIn path
-      val s = TextIO.inputAll ins handle ex => (TextIO.closeIn ins; raise ex)
-      val () = TextIO.closeIn ins
-    in s end
-
-  fun mkTempDir (tag : string) : string =
-    let
-      val pid = SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      fun tryNext () =
-        let
-          val () = tmpSeq := !tmpSeq + 1
-          val path = "/tmp/" ^ tag ^ "-" ^ pid ^ "-" ^ Int.toString (!tmpSeq)
-        in
-          (OS.FileSys.mkDir path; path)
-          handle OS.SysErr _ => tryNext ()
-        end
-    in tryNext () end
-
-  fun rmTree (path : string) : unit =
-    (if isDir path then
-       let
-         val ds = OS.FileSys.openDir path
-         fun loop () =
-           case OS.FileSys.readDir ds of
-             NONE => ()
-           | SOME "." => loop ()
-           | SOME ".." => loop ()
-           | SOME name => (rmTree (joinPath (path, name)); loop ())
-         val () = loop () handle ex => (OS.FileSys.closeDir ds; raise ex)
-         val () = OS.FileSys.closeDir ds
-       in
-         OS.FileSys.rmDir path
-       end
-     else
-       OS.FileSys.remove path)
-    handle OS.SysErr _ => ()
-
-  fun withTempDir (tag : string) (f : string -> 'a) : 'a =
-    let
-      val dir = mkTempDir tag
-    in
-      let val res = f dir
-      in rmTree dir; res end
-      handle ex => (rmTree dir; raise ex)
-    end
+  val joinPath = OS.Path.concat
+  val writeTextFile = FileIo.writeText
+  val readTextFile = FileIo.readText
+  val withTempDir = ConfHarness.withTempDir
 
   fun runShellCapture (dir : string, tag : string, cmd : string) : int * string * string =
     let
@@ -333,11 +264,10 @@ struct
     oracles : oracles,
     verbose : bool,
     onlyName : string option,
-    filter : string option,
-    passN : int ref,
-    failN : int ref,
+    opts : ConfHarness.cli_options,
+    tally : ConfHarness.tally,
     skipN : int ref,
-    failuresRev : string list ref
+    totalN : int ref
   }
 
   fun wantCheck (c : ctx, name : string) : bool =
@@ -346,25 +276,24 @@ struct
         case #onlyName c of
           NONE => true
         | SOME target => name = target
-      val okFilter =
-        case #filter c of
-          NONE => true
-        | SOME sub => String.isSubstring sub name
     in
-      okOnly andalso okFilter
+      okOnly andalso ConfHarness.matchesFilter (#opts c, name)
     end
 
   fun recordPass (c : ctx, name : string, detail : string) : unit =
-    (#passN c := !(#passN c) + 1;
+    (#totalN c := !(#totalN c) + 1;
+     ConfHarness.recordPass (#tally c, name);
      print ("PASS logicconf [" ^ name ^ "]: " ^ detail ^ "\n"))
 
   fun recordFail (c : ctx, name : string, detail : string) : unit =
-    (#failN c := !(#failN c) + 1;
-     #failuresRev c := ("[" ^ name ^ "] " ^ detail) :: !(#failuresRev c);
+    (#totalN c := !(#totalN c) + 1;
+     ConfHarness.recordFail (#tally c, "[" ^ name ^ "] " ^ detail, "");
      print ("FAIL logicconf [" ^ name ^ "]: " ^ detail ^ "\n"))
 
   fun recordSkip (c : ctx, name : string, detail : string) : unit =
     (#skipN c := !(#skipN c) + 1;
+     #totalN c := !(#totalN c) + 1;
+     ConfHarness.recordSkip (#tally c, name, detail);
      print ("SKIP logicconf [" ^ name ^ "]: " ^ detail ^ "\n"))
 
   fun recordBool (c : ctx, name : string, ok : bool, detail : string) : unit =
@@ -2655,50 +2584,44 @@ struct
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val oracleRef : bool ref = ref true
       val strictOracleRef : bool ref = ref false
-      val verboseRef : bool ref = ref false
-      val listRef : bool ref = ref false
       val onlyRef : string option ref = ref NONE
-      val filterRef : string option ref = ref NONE
-      val maxPrintRef : int ref = ref 40
+      val maxPrintRef : int ref = ref (if List.exists (fn a => a = "--max-print" orelse a = "--max-errors" orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args then #maxPrint opts else 40)
       val helpRef : bool ref = ref false
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true
         | parse ("-h" :: _) = helpRef := true
-        | parse ("--list" :: rest) = (listRef := true; parse rest)
         | parse ("--oracle-check" :: rest) = (oracleRef := true; strictOracleRef := true; parse rest)
         | parse ("--no-oracle" :: rest) = (oracleRef := false; strictOracleRef := false; parse rest)
-        | parse ("-v" :: rest) = (verboseRef := true; parse rest)
-        | parse ("--verbose" :: rest) = (verboseRef := true; parse rest)
         | parse ("--only" :: nm :: rest) = (onlyRef := SOME nm; parse rest)
-        | parse ("--filter" :: f :: rest) = (filterRef := SOME f; parse rest)
         | parse ("--max-failures" :: m :: rest) =
             (case Int.fromString m of SOME n => maxPrintRef := n | NONE => (); parse rest)
-        | parse ("--max-print" :: m :: rest) =
-            (case Int.fromString m of SOME n => maxPrintRef := n | NONE => (); parse rest)
         | parse (_ :: rest) = parse rest
-      val () = parse args
+      val () = parse (#rest opts)
     in
       if !helpRef then
         print "Usage: bin/rune-external logicconf [--oracle-check|--no-oracle] [--list] [--only NAME] [--filter SUBSTR] [-v|--verbose]\n"
-      else if !listRef then
+      else if #listOnly opts then
         List.app (fn nm => print (nm ^ "\n")) allCaseNames
       else
         let
           val orcs = if !oracleRef then probeAllOracles () else offlineOracles
           val () = if !oracleRef then printOracleBanner orcs else ()
+          val tally = ConfHarness.newTally {suite = "logicconf", maxPrint = !maxPrintRef}
+          val skipNRef = ref 0
+          val totalNRef = ref 0
           val c : ctx = {
             oracleEnabled = !oracleRef,
             strictOracle = !strictOracleRef,
             oracles = orcs,
-            verbose = !verboseRef,
+            verbose = #verbose opts,
             onlyName = !onlyRef,
-            filter = !filterRef,
-            passN = ref 0,
-            failN = ref 0,
-            skipN = ref 0,
-            failuresRev = ref ([] : string list)
+            opts = opts,
+            tally = tally,
+            skipN = skipNRef,
+            totalN = totalNRef
           }
           val () = case1UnifySyntacticSwipl c
           val () = case2UnifyEAndHoVerifiers c
@@ -2713,33 +2636,17 @@ struct
           val () = case11RocqHoBetaEtaProofs c
           val () = case12MixfixAndUalgSelfChecks c
 
-          val failures = List.rev (!(#failuresRev c))
-          val shown =
-            if List.length failures > !maxPrintRef then List.take (failures, !maxPrintRef)
-            else failures
           val () =
-            if not (List.null shown) then
-              (print "Failures:\n";
-               List.app (fn m => print ("  FAIL " ^ m ^ "\n")) shown)
+            if !strictOracleRef andalso !skipNRef > 0 then
+              ConfHarness.recordFail (tally, "strict-oracle", "skipped checks under --oracle-check")
             else ()
-          val passN = !(#passN c)
-          val failN = !(#failN c)
-          val skipN = !(#skipN c)
-          val total = passN + failN + skipN
-          val okExit =
-            failN = 0 andalso (not (!strictOracleRef) orelse skipN = 0)
-            andalso (total > 0)
-          val status = if okExit then "PASS" else "FAIL"
+          val () =
+            if !totalNRef = 0 then
+              ConfHarness.recordFail (tally, "logicconf", "no checks ran")
+            else ()
+          val st = ConfHarness.finish tally
         in
-          print ("SUMMARY logicconf: " ^ Int.toString passN ^ " pass, "
-                 ^ Int.toString failN ^ " fail, "
-                 ^ Int.toString skipN ^ " skipped ("
-                 ^ Int.toString total ^ " total)\n");
-          print (status ^ " logicconf: " ^ Int.toString passN ^ " pass, "
-                 ^ Int.toString failN ^ " fail, "
-                 ^ Int.toString skipN ^ " skipped ("
-                 ^ Int.toString total ^ " total)\n");
-          if okExit then () else Posix.Process.exit 0w1
+          if OS.Process.isSuccess st then () else Posix.Process.exit 0w1
         end
     end
 end

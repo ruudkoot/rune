@@ -14,7 +14,7 @@
    A local overloaded binding, a let or letrec of an overloaded lambda, is
    copied the same way beside itself where its scope applies it to closed
    types and constant dictionaries: a specialised `sum` whose local `sum'`
-   stayed overloaded "is hardly an improvement" (Augustsson 1993, §5.4).
+   stayed overloaded "is hardly an improvement" (Augustsson 1993, sec. 5.4).
 
    Fuel bounds it, since polymorphic recursion makes the dictionaries a
    function is given without end (Augustsson 1993, fig 9; Jones 1995): so
@@ -90,35 +90,35 @@ struct
       val dt = B.datatypes p
       val () = S.prepare p
       val overloads = ref (List.foldl (fn (Val (x, t, e), m) =>
-                                           (case overloadedOf dt (t, e) of SOME ov => CoreMap.insert (m, x, ov) | NONE => m)
+                                           (case overloadedOf dt (t, e) of SOME ov => StringMap.insert (m, x, ov) | NONE => m)
                                          | (_, m) => m)
-                                      CoreMap.empty p)
+                                      StringMap.empty p)
       fun constantTy t = B.isDictTy dt t andalso null (freeTyVars t)
                          andalso (case stripEval t of TForall _ => false | TFun _ => false | _ => true)
-      val constants = ref (List.foldl (fn (Val (x, t, _), m) => if constantTy t then CoreMap.insert (m, x, true) else m
-                                        | (Import (x, t), m) => if constantTy t then CoreMap.insert (m, x, true) else m
+      val constants = ref (List.foldl (fn (Val (x, t, _), m) => if constantTy t then StringMap.insert (m, x, true) else m
+                                        | (Import (x, t), m) => if constantTy t then StringMap.insert (m, x, true) else m
                                         | (_, m) => m)
-                                      CoreMap.empty p)
-      val taken = ref (List.foldl (fn (Val (x, _, _), m) => CoreMap.insert (m, x, true)
-                                    | (Import (x, _), m) => CoreMap.insert (m, x, true)
+                                      StringMap.empty p)
+      val taken = ref (List.foldl (fn (Val (x, _, _), m) => StringMap.insert (m, x, true)
+                                    | (Import (x, _), m) => StringMap.insert (m, x, true)
                                     | (_, m) => m)
-                                  CoreMap.empty p)
-      val memo = ref (CoreMap.empty : string CoreMap.map)
-      val perFunction = ref (CoreMap.empty : int CoreMap.map)
+                                  StringMap.empty p)
+      val memo = ref (StringMap.empty : string StringMap.map)
+      val perFunction = ref (StringMap.empty : int StringMap.map)
       val made = ref ([] : decl list)
       val copies = ref 0
-      fun isConstant (Var g) = CoreMap.member (!constants, g)
+      fun isConstant (Var g) = StringMap.member (!constants, g)
         | isConstant (Lit _) = false
       fun closed tys = List.all (fn t => null (freeTyVars t)) tys
       fun keyOf (f, tys, ds) =
         String.concatWith "\t" (f :: List.map CoreText.showTy tys @ List.map (fn Var g => g | Lit l => CoreText.showLit l) ds)
       fun nameFor (f, tys) =
         let val n = f ^ "{" ^ String.concatWith "," (List.map CoreText.showTy tys) ^ "}"
-        in if CoreMap.member (!taken, n) then B.fresh n else n end
+        in if StringMap.member (!taken, n) then B.fresh n else n end
       fun budget f =
-        !copies < maxCopies andalso getOpt (CoreMap.find (!perFunction, f), 0) < maxPerFunction
+        !copies < maxCopies andalso getOpt (StringMap.find (!perFunction, f), 0) < maxPerFunction
       fun spend f =
-        (copies := !copies + 1; perFunction := CoreMap.insert (!perFunction, f, getOpt (CoreMap.find (!perFunction, f), 0) + 1))
+        (copies := !copies + 1; perFunction := StringMap.insert (!perFunction, f, getOpt (StringMap.find (!perFunction, f), 0) + 1))
 
       (* ---- The walk ---- *)
 
@@ -145,7 +145,7 @@ struct
       (* an application of the global f, to its copy where it has one or
          may be given one *)
       and global (f : string, args : arg list) : exp option =
-        case CoreMap.find (!overloads, f) of
+        case StringMap.find (!overloads, f) of
           NONE => NONE
         | SOME ov =>
             case split (ov, args) of
@@ -156,7 +156,7 @@ struct
                   let
                     val key = keyOf (f, tys, ds)
                     val name =
-                      case CoreMap.find (!memo, key) of
+                      case StringMap.find (!memo, key) of
                         SOME n => SOME n
                       | NONE =>
                           if budget f andalso not (S.losesEval (#binders ov, #body ov, List.map TyArg tys @ List.map ValArg ds))
@@ -172,11 +172,11 @@ struct
       and copy (f, ov : overloaded, tys, ds, key) : string =
         let
           val name = nameFor (f, tys)
-          val () = memo := CoreMap.insert (!memo, key, name)
-          val () = taken := CoreMap.insert (!taken, name, true)
+          val () = memo := StringMap.insert (!memo, key, name)
+          val () = taken := StringMap.insert (!taken, name, true)
           val () = spend f
           val t = instantiateTy (#ty ov, tys, #dicts ov)
-          val () = if constantTy t then constants := CoreMap.insert (!constants, name, true) else ()
+          val () = if constantTy t then constants := StringMap.insert (!constants, name, true) else ()
           val body = S.instantiate ([f, name], #binders ov, #body ov, List.map TyArg tys @ List.map ValArg ds)
           (* the copy is itself overloaded no more; what it applies is
              specialised in turn *)
@@ -234,7 +234,7 @@ struct
          copy at closed types and constant dictionaries, made beside it *)
       and localSpec (tvs, x, ov : overloaded, copies) : arg list -> exp option =
         let
-          val memoL = ref (CoreMap.empty : string CoreMap.map)
+          val memoL = ref (StringMap.empty : string StringMap.map)
           val count = ref 0
         in
           fn args =>
@@ -247,7 +247,7 @@ struct
                   let
                     val key = keyOf (x, tys, ds)
                     val name =
-                      case CoreMap.find (!memoL, key) of
+                      case StringMap.find (!memoL, key) of
                         SOME n => SOME n
                       | NONE =>
                           if !count < maxPerFunction
@@ -255,7 +255,7 @@ struct
                              andalso B.tick "specialise-local" then
                             let
                               val y = B.fresh x
-                              val () = memoL := CoreMap.insert (!memoL, key, y)
+                              val () = memoL := StringMap.insert (!memoL, key, y)
                               val () = count := !count + 1
                               val t = instantiateTy (#ty ov, tys, #dicts ov)
                               val e = S.instantiate ([], #binders ov, #body ov, List.map TyArg tys @ List.map ValArg ds)

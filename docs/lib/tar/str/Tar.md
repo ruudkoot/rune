@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`TAR`](../sig/TAR.md) |
 | Status | required |
-| Members | 45 |
+| Members | 46 |
 | Tests | not listed |
 | Source | [lib/tar/tar.sml](../../../../lib/tar/tar.sml) |
 
@@ -68,6 +68,7 @@ What each means is on [`TAR`](../sig/TAR.md); the types are this structure's own
 | val | [`toPretty`](../sig/TAR.md#val-topretty) | `archive -> unit Pretty.doc` |
 | val | [`uncompressedSize`](../sig/TAR.md#val-uncompressedsize) | `archive -> IntInf.int` |
 | val | [`validate`](../sig/TAR.md#val-validate) | `archive -> validation_report` |
+| val | [`verifyAll`](../sig/TAR.md#val-verifyall) | `archive -> validation_issue list` |
 | val | [`withArchive`](../sig/TAR.md#val-witharchive) | `string -> (archive -> 'a) -> 'a` |
 | val | [`withArchiveWith`](../sig/TAR.md#val-witharchivewith) | `read_options -> string -> (archive -> 'a) -> 'a` |
 

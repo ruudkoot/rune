@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`JPEG`](../sig/JPEG.md) |
 | Status | required |
-| Members | 40 |
+| Members | 41 |
 | Tests | not listed |
 | Source | [lib/jpeg/jpeg.sml](../../../../lib/jpeg/jpeg.sml) |
 
@@ -39,6 +39,7 @@ What each means is on [`JPEG`](../sig/JPEG.md); the types are this structure's o
 | exception | [`JpegError`](../sig/JPEG.md#exn-jpegerror) | `of {code : error_code, message : string, offset : int option}` |
 | val | [`decode`](../sig/JPEG.md#val-decode) | `Word8Vector.vector -> Image.t` |
 | val | [`decodeDocument`](../sig/JPEG.md#val-decodedocument) | `decode_options -> Word8Vector.vector -> document` |
+| val | [`decodeDocumentDefault`](../sig/JPEG.md#val-decodedocumentdefault) | `Word8Vector.vector -> document` |
 | val | [`decodeDocumentFile`](../sig/JPEG.md#val-decodedocumentfile) | `decode_options -> string -> document` |
 | val | [`decodeDocumentFileWithLimits`](../sig/JPEG.md#val-decodedocumentfilewithlimits) | `limits -> string -> document` |
 | val | [`decodeDocumentWithLimits`](../sig/JPEG.md#val-decodedocumentwithlimits) | `limits -> Word8Vector.vector -> document` |

@@ -1,0 +1,8 @@
+(* Shared bottom-up REPL utilities (`ReplUtil`) and terminal session front
+   (`ReplFront`) reused by `rune-repl`, `rprolog`, `rscheme`, and `rlisp`. *)
+files
+  repl_util_sig.sml
+  repl_util.sml
+  repl_front_sig.sml
+  repl_front.sml
+end

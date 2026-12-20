@@ -19,7 +19,7 @@ structure Asn1SchemaCursor :> ASN1_SCHEMA_CURSOR
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`Asn1SchemaCursor`](../str/Asn1SchemaCursor.md) |  | [lib/asn1/asn1\_schema\_cursor.sml](../../../../lib/asn1/asn1_schema_cursor.sml) |
+| [`Asn1SchemaCursor`](../str/Asn1SchemaCursor.md) | Genuine O(1) Huet CST zipper over [`Asn1SchemaDoc.doc`](../sig/ASN1_SCHEMA_DOC.md#type-doc). | [lib/asn1/asn1\_schema\_cursor.sml](../../../../lib/asn1/asn1_schema_cursor.sml) |
 
 Pure functional Huet zipper over [`Asn1SchemaDoc.doc`](../sig/ASN1_SCHEMA_DOC.md#type-doc) providing O(1) module,
 assignment, and component navigation with local lossless `.asn` source edits.

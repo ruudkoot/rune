@@ -1,0 +1,1 @@
+tests/doc/annot-glob.lib/ANNOTATIONS:3:1: error: `Unit.it/a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*b` is the label of no check of a documented member

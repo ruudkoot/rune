@@ -1,6 +1,6 @@
 # Compiler
 
-<!-- Area: Compiler tools -->
+<!-- Area: Compiler and languages -->
 
 The reusable Rune compiler implementation: source positions and
 diagnostics, lexical/syntactic analysis, elaboration, intermediate passes,

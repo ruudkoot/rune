@@ -14,7 +14,7 @@
 
 ```sml
 signature FOREIGN_POLICY
-structure ForeignPolicy : FOREIGN_POLICY
+structure ForeignPolicy :> FOREIGN_POLICY
 ```
 
 | Implementation |  | Source |

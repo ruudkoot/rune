@@ -17,10 +17,9 @@ documented when a comment describes it, alone or together with the entry before 
 | [`NORMALIZE`](sig/NORMALIZE.md) | 11 | 11 | 100% | 9 | 9 |
 | [`SCRIPT`](sig/SCRIPT.md) | 9 | 9 | 100% | 7 | 7 |
 | [`UNICODE_CASE_FOLD`](sig/UNICODE_CASE_FOLD.md) | 16 | 16 | 100% | 15 | 15 |
-| [`UNICODE_CODE_POINT_DATA`](sig/UNICODE_CODE_POINT_DATA.md) | 8 | 8 | 100% | 6 | 6 |
 | [`UNICODE_SECURITY`](sig/UNICODE_SECURITY.md) | 12 | 12 | 100% | 8 | 8 |
 | [`UTF8`](sig/UTF8.md) | 11 | 11 | 100% | 10 | 10 |
-| **all** | 142 | 142 | 100% | 112 | 112 |
+| **all** | 134 | 134 | 100% | 106 | 106 |
 
 ## Members a signature describes
 
@@ -29,12 +28,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-14 structures have a page, with 142 members, of which 142 (100%) are described by a signature.
+13 structures have a page, with 134 members, of which 134 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 114 of them, 1 of them counterexamples, in [`ASCII`](sig/ASCII.md) (3), [`BCP47`](sig/BCP47.md) (7), [`BIDI`](sig/BIDI.md) (8), [`CODE_POINT`](sig/CODE_POINT.md) (17), [`DISPLAY_WIDTH`](sig/DISPLAY_WIDTH.md) (4), [`GRAPHEME`](sig/GRAPHEME.md) (6), [`IDENTIFIER`](sig/IDENTIFIER.md) (9), [`LINE_BREAK`](sig/LINE_BREAK.md) (3), [`NORMALIZE`](sig/NORMALIZE.md) (8), [`SCRIPT`](sig/SCRIPT.md) (8), [`UNICODE_CASE_FOLD`](sig/UNICODE_CASE_FOLD.md) (18), [`UNICODE_CODE_POINT_DATA`](sig/UNICODE_CODE_POINT_DATA.md) (1), [`UNICODE_SECURITY`](sig/UNICODE_SECURITY.md) (11), [`UTF8`](sig/UTF8.md) (11).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 113 of them, 1 of them counterexamples, in [`ASCII`](sig/ASCII.md) (3), [`BCP47`](sig/BCP47.md) (7), [`BIDI`](sig/BIDI.md) (8), [`CODE_POINT`](sig/CODE_POINT.md) (17), [`DISPLAY_WIDTH`](sig/DISPLAY_WIDTH.md) (4), [`GRAPHEME`](sig/GRAPHEME.md) (6), [`IDENTIFIER`](sig/IDENTIFIER.md) (9), [`LINE_BREAK`](sig/LINE_BREAK.md) (3), [`NORMALIZE`](sig/NORMALIZE.md) (8), [`SCRIPT`](sig/SCRIPT.md) (8), [`UNICODE_CASE_FOLD`](sig/UNICODE_CASE_FOLD.md) (18), [`UNICODE_SECURITY`](sig/UNICODE_SECURITY.md) (11), [`UTF8`](sig/UTF8.md) (11).
 
 ## Laws that are run
 

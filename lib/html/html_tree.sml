@@ -55,8 +55,7 @@ struct
 
   type tree_builder = {
     cfg : HtmlConfig.config,
-    arena : arena_entry array ref,
-    arenaCount : int ref,
+    arena : arena_entry DynArray.t,
     docId : node_id,
     mode : insertion_mode ref,
     origMode : insertion_mode ref,
@@ -73,7 +72,7 @@ struct
     errors : HtmlPos.error list ref,
     pendingSwitch : Tok.initial_state option ref,
     encTentative : bool ref,
-    curEncoding : WhatwgEncoding.encoding ref,
+    curEncoding : Encoding.scheme ref,
     currentSpan : HtmlPos.span ref
   }
 
@@ -87,20 +86,10 @@ struct
       b
     end
 
-  fun newArena () =
-    let
-      val initSize = 64
-      val dummy = AE_Comment ""
-      val arr = Array.array (initSize, dummy)
-    in
-      (ref arr, ref 0)
-    end
-
   fun allocNode (tb : tree_builder, entry : arena_entry) : node_id =
     let
-      val arrRef = #arena tb
-      val countRef = #arenaCount tb
-      val id = !countRef
+      val arena = #arena tb
+      val id = DynArray.length arena
       val () =
         case #maxNodes (HtmlConfig.limitsOf (#cfg tb)) of
             SOME maxN =>
@@ -114,27 +103,13 @@ struct
                 }
               else ()
           | NONE => ()
-      val len = Array.length (!arrRef)
     in
-      if id >= len then
-        let
-          val newLen = len * 2
-          val newArr = Array.array (newLen, entry)
-          val () = Array.copy {src = !arrRef, dst = newArr, di = 0}
-        in
-          arrRef := newArr;
-          Array.update (!arrRef, id, entry);
-          countRef := id + 1;
-          id
-        end
-      else
-        (Array.update (!arrRef, id, entry);
-         countRef := id + 1;
-         id)
+      DynArray.push (arena, entry);
+      id
     end
 
   fun getNode (tb : tree_builder, id : node_id) : arena_entry =
-    Array.sub (!(#arena tb), id)
+    DynArray.sub (#arena tb, id)
 
   fun currentElement (tb : tree_builder) : node_id =
     case !(#openStack tb) of
@@ -244,7 +219,7 @@ struct
 
   fun findParent (tb : tree_builder, childId : node_id) : node_id option =
     let
-      val count = !(#arenaCount tb)
+      val count = DynArray.length (#arena tb)
       fun loop i =
         if i >= count then NONE
         else
@@ -1215,7 +1190,7 @@ struct
 
   (* ==== WHATWG section 13.2.6 tree construction ==== *)
 
-  exception Reparse of WhatwgEncoding.encoding
+  exception Reparse of Encoding.scheme
 
   fun isWsChar c = c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\012"
 
@@ -1336,20 +1311,20 @@ struct
      pushTemplateMode (tb, InTemplate))
 
   (* section 13.2.3.4 changing the encoding while parsing. *)
-  fun changeEncoding (tb : tree_builder, newEnc : WhatwgEncoding.encoding) =
+  fun changeEncoding (tb : tree_builder, newEnc : Encoding.scheme) =
     let
       val cur = !(#curEncoding tb)
     in
       if not (!(#encTentative tb)) then ()
-      else if cur = WhatwgEncoding.Utf16BE orelse cur = WhatwgEncoding.Utf16LE then
+      else if cur = Encoding.Utf16BE orelse cur = Encoding.Utf16LE then
         #encTentative tb := false
       else
         let
           val enc =
             case newEnc of
-                WhatwgEncoding.Utf16BE => WhatwgEncoding.Utf8
-              | WhatwgEncoding.Utf16LE => WhatwgEncoding.Utf8
-              | WhatwgEncoding.XUserDefined => WhatwgEncoding.Windows1252
+                Encoding.Utf16BE => Encoding.Utf8
+              | Encoding.Utf16LE => Encoding.Utf8
+              | Encoding.XUserDefined => Encoding.Windows1252
               | e => e
         in
           if enc = cur then #encTentative tb := false
@@ -1362,14 +1337,14 @@ struct
     else
       case attrValue (attrs, "charset") of
           SOME label =>
-            (case WhatwgEncoding.fromLabel label of SOME e => changeEncoding (tb, e) | NONE => ())
+            (case Encoding.fromWhatwgLabel label of SOME e => changeEncoding (tb, e) | NONE => ())
         | NONE =>
             (case (attrValue (attrs, "http-equiv"), attrValue (attrs, "content")) of
                  (SOME he, SOME content) =>
                    if HtmlTables.lowerStr he = "content-type" then
                      (case HtmlEncoding.extractCharsetFromContent content of
                           SOME label =>
-                            (case WhatwgEncoding.fromLabel label of SOME e => changeEncoding (tb, e) | NONE => ())
+                            (case Encoding.fromWhatwgLabel label of SOME e => changeEncoding (tb, e) | NONE => ())
                         | NONE => ())
                    else ()
                | _ => ())
@@ -2676,7 +2651,7 @@ struct
           end
       | _ => NONE
 
-  fun freezeDocument (tb : tree_builder, encoding : WhatwgEncoding.encoding) : document =
+  fun freezeDocument (tb : tree_builder, encoding : Encoding.scheme) : document =
     let
       val () = applySelectedcontent (tb, #docId tb)
       val (q, ch) =
@@ -2695,11 +2670,9 @@ struct
 
   fun createBuilder (cfg : HtmlConfig.config) : tree_builder =
     let
-      val (arenaArr, arenaCnt) = newArena ()
       val tb : tree_builder = {
         cfg = cfg,
-        arena = arenaArr,
-        arenaCount = arenaCnt,
+        arena = DynArray.new (64, AE_Comment ""),
         docId = 0,
         mode = ref Initial,
         origMode = ref Initial,
@@ -2716,7 +2689,7 @@ struct
         errors = ref [],
         pendingSwitch = ref NONE,
         encTentative = ref false,
-        curEncoding = ref WhatwgEncoding.Utf8,
+        curEncoding = ref Encoding.Utf8,
         currentSpan = ref (HtmlPos.spanAt (HtmlConfig.sourceNameOf cfg, HtmlPos.start))
       }
       val docEntry = AE_Doc {quirks = ref NoQuirks, children = ref []}

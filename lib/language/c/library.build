@@ -1,5 +1,5 @@
 (* Reusable C declaration frontend; no FFI ownership or SML naming policy. *)
-requires collections end
+requires collections io unicode end
 (* exports: what the library's clients use (tools/migrate; docs/build.md, Migrating a tree) *)
 exports (structure CAnalysis, structure CConst, structure CDeclarator, structure CEnumConst,
          structure CExpression, structure CFiles, structure CInteger, structure CLayout, structure CLex,

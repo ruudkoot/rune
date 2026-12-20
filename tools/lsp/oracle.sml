@@ -71,24 +71,13 @@ structure RuneLspOracle =
 struct
   structure C=CompilerApi
   structure A=C.Analysis
-  fun read file=let val input=BinIO.openIn file
-    in Byte.bytesToString (BinIO.inputAll input) before BinIO.closeIn input end
-  fun num n=Int.toString n
-  fun say text=(print text;TextIO.flushOut TextIO.stdOut)
-  fun substitute (text,old,new)=
-    let val (before',found)=Substring.position old (Substring.full text)
-    in if Substring.isEmpty found then raise Fail ("no such text: " ^ old)
-       else Substring.string before' ^ new ^ String.extract (text,Substring.size before'+size old,NONE) end
+  structure LC=LspCommon
+  val read=LC.readFile
+  val num=Int.toString
+  val say=LC.say
+  val substitute=LC.substitute
   fun fields (separator,text)=String.fields (fn c => c=separator) text
-  (* a string with each $N made n *)
-  fun expand (text,n)=
-    let val pieces=ref [] val at=ref 0 val start=ref 0
-        val count=size text
-    in while !at<count do
-         if !at+1<count andalso String.sub (text,!at)= #"$" andalso String.sub (text,!at+1)= #"N" then
-           (pieces:=num n::String.substring (text,!start,!at- !start):: !pieces;at:= !at+2;start:= !at)
-         else at:= !at+1;
-       String.concat (List.rev (String.extract (text,!start,NONE):: !pieces)) end
+  val expand=LC.expandN
   fun unescape text=
     let fun go ([],kept)=String.implode (List.rev kept)
           | go (#"\\" :: #"n" :: rest,kept)=go (rest,#"\n"::kept)
@@ -108,7 +97,7 @@ struct
               {name=name,repetitions=valOf (Int.fromString repetitions),edits=[{suffix=suffix,kind=kind,arguments=arguments}]}::all
           | _ => raise Fail ("not a scenario: " ^ text)
     in List.rev (List.foldl line [] (fields (#"\n",text))):scenario list end
-  fun hex text=Hex.encodeString (Sha256.digest text)
+  fun hex text=Hex.encode (Sha256.digestString text)
   fun location (NONE:A.location option)="-"
     | location (SOME {file,start,stop})=file ^ ":" ^ num start ^ ":" ^ num stop
   fun occurrenceText (o':A.occurrence)=String.concatWith "|" [#unit o',#file o',num (#start o'),num (#stop o'),#kind o',#name o',

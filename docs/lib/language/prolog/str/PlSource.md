@@ -1,6 +1,6 @@
 # structure PlSource
 
-[Prolog front end and WAM-lite compiler](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **PlSource**
+[Prolog front end and WAM-lite compiler](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **PlSource**
 
 |  |  |
 | --- | --- |

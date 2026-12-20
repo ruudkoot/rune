@@ -1,3 +1,5 @@
 name	kind	signature	realisations	status	origin	source
 COMPILER_API	signature			required	declared	lib/compiler/api/compiler_sig.sml
+STAMP_TABLE	signature			required	declared	lib/compiler/util/stamp_table.sml
 CompilerApi	structure	COMPILER_API		required	claimed	lib/compiler/api/compiler.sml
+StampTable	structure	STAMP_TABLE		required	claimed	lib/compiler/util/stamp_table.sml

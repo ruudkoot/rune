@@ -1,6 +1,6 @@
 # Common Lisp front end, direct-style core IR, expander, and runtime support
 
-Area: Languages
+<!-- Area: Compiler and languages -->
 
 This library is the front end, direct-style intermediate representation, macroexpander, runtime support layer, and standard library manifest manager of `rlisp`, the ANSI Common Lisp compiler and interpreter planned in `docs/plans/language/lisp.md`. Rune alone builds it.
 

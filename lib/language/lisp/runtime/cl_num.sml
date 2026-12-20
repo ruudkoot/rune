@@ -1,4 +1,4 @@
-(* Full ANSI Common Lisp Chapter 12 numeric tower (`cl_num_sig.sml`).
+(* Full ANSI Common Lisp Chapter 12 numeric tower (`CL_NUM`).
 
    Implements: CL_NUM *)
 structure ClNum :> CL_NUM =
@@ -88,65 +88,7 @@ struct
     | V.DoubleFloat f => f
 
   fun ratToSingleFloat (q : Rational.t) : real =
-    let
-      val n0 = Rational.num q
-      val d = Rational.den q
-    in
-      if IntInf.compare (n0, z0) = EQUAL then 0.0
-      else
-        let
-          val neg = IntInf.< (n0, z0)
-          val n = if neg then IntInf.~ n0 else n0
-          val ln = IntInf.log2 n
-          val ld = IntInf.log2 d
-          (* Initial estimate of floor(log2(n/d)): either ln - ld or ln - ld - 1 *)
-          val k0 = ln - ld
-          val cmpK0 =
-            if k0 >= 0 then IntInf.compare (n, IntInf.<< (d, Word.fromInt k0))
-            else IntInf.compare (IntInf.<< (n, Word.fromInt (~k0)), d)
-          val k = if cmpK0 = LESS then k0 - 1 else k0
-        in
-          if k > 127 then
-            if neg then Real.negInf else Real.posInf
-          else if k < ~150 then
-            if neg then ~0.0 else 0.0
-          else
-            let
-              (* Binary32 precision: 24 bits for normals (k >= -126), fewer for subnormals *)
-              val expMin = ~149
-              val shift =
-                if k >= ~126 then 23 - k
-                else 149
-              val (numS, denS) =
-                if shift >= 0 then (IntInf.<< (n, Word.fromInt shift), d)
-                else (n, IntInf.<< (d, Word.fromInt (~shift)))
-              val (qInt, rem) = IntInf.quotRem (numS, denS)
-              val twiceRem = IntInf.<< (rem, 0w1)
-              val roundUp =
-                case IntInf.compare (twiceRem, denS) of
-                  GREATER => true
-                | LESS => false
-                | EQUAL => IntInf.compare (IntInf.andb (qInt, z1), z1) = EQUAL
-              val mInt = if roundUp then IntInf.+ (qInt, z1) else qInt
-              val (mFinal, eFinal) =
-                if shift = 149 then (mInt, expMin)
-                else if IntInf.>= (mInt, IntInf.<< (z1, 0w24)) then
-                  (IntInf.~>> (mInt, 0w1), 24 - shift)
-                else (mInt, ~shift)
-              val mag =
-                if eFinal > 127 - 23 then Real.posInf
-                else
-                  let
-                    val mReal = Real.fromLargeInt mFinal
-                    val raw = Real.fromManExp {man = mReal, exp = eFinal}
-                  in
-                    V.realToSingle raw
-                  end
-            in
-              if neg then Real.~ mag else mag
-            end
-        end
-    end
+    Real32.toLarge (Rational.toReal32 q)
 
   fun realToSingleFloat (rn : V.cl_real) : real =
     case rn of
@@ -358,7 +300,7 @@ struct
               let
                 val za = {re = realToDouble ar, im = realToDouble ai}
                 val zb = {re = realToDouble br, im = realToDouble bi}
-                val w = Complex.div (za, zb)
+                val w = Complex.divide (za, zb)
               in
                 if isDF then
                   NumOk (V.makeComplex (V.DoubleFloat (#re w), V.DoubleFloat (#im w)))
@@ -680,17 +622,10 @@ struct
   (* ---- GCD, LCM, ISQRT, Rational, Complex parts ---- *)
 
   fun gcdIntInf (a : IntInf.int, b : IntInf.int) : IntInf.int =
-    let
-      fun g (x, y) =
-        if IntInf.compare (y, z0) = EQUAL then x
-        else g (y, IntInf.rem (x, y))
-    in
-      g (IntInf.abs a, IntInf.abs b)
-    end
+    Rational.gcd (a, b)
 
   fun lcmIntInf (a : IntInf.int, b : IntInf.int) : IntInf.int =
-    if IntInf.compare (a, z0) = EQUAL orelse IntInf.compare (b, z0) = EQUAL then z0
-    else IntInf.abs (IntInf.* (IntInf.quot (a, gcdIntInf (a, b)), b))
+    Rational.lcm (a, b)
 
   fun gcd xs =
     let
@@ -872,65 +807,11 @@ struct
         | SOME (V.DFloat _) => NumOk (V.DFloat (realToDouble rx))
         | SOME proto => errTypeOf (proto, "FLOAT", "float: prototype must be a float")
 
-  (* ---- Complex elementary functions with CLHS §12.1.5.3 branch cuts ---- *)
+  (* ---- Complex elementary functions with CLHS section 12.1.5.3 branch cuts ---- *)
 
-  fun cexp ({re = x, im = y} : Complex.t) : Complex.t =
-    if Real.== (y, 0.0) then {re = Math.exp x, im = y}
-    else
-      let val r = Math.exp x in
-        {re = r * Math.cos y, im = r * Math.sin y}
-      end
-
-  fun cln ({re = x, im = y} : Complex.t) : Complex.t =
-    let
-      val r =
-        if (not (Real.isFinite x) andalso not (Real.isNan x))
-           orelse (not (Real.isFinite y) andalso not (Real.isNan y)) then
-          Real.posInf
-        else if Real.isNan x orelse Real.isNan y then
-          nanVal
-        else
-          let
-            val ax = Real.abs x
-            val ay = Real.abs y
-            val m = Real.max (ax, ay)
-            val n = Real.min (ax, ay)
-          in
-            if Real.== (m, 0.0) then Real.negInf
-            else let val ratio = n / m in Math.ln m + 0.5 * Math.ln (1.0 + ratio * ratio) end
-          end
-      val theta = Math.atan2 (y, x)
-    in
-      {re = r, im = theta}
-    end
-
-  fun csqrt ({re = x, im = y} : Complex.t) : Complex.t =
-    if Real.isNan x orelse Real.isNan y then {re = nanVal, im = nanVal}
-    else if Real.== (x, 0.0) andalso Real.== (y, 0.0) then
-      {re = 0.0, im = Real.copySign (0.0, y)}
-    else if (not (Real.isFinite y)) andalso (not (Real.isNan y)) then
-      {re = Real.posInf, im = y}
-    else if (not (Real.isFinite x)) andalso (not (Real.isNan x)) then
-      if x < 0.0 then {re = 0.0, im = Real.copySign (Real.posInf, y)}
-      else {re = Real.posInf, im = Real.copySign (0.0, y)}
-    else
-      let val r = Complex.abs {re = x, im = y} in
-        if x >= 0.0 then
-          let
-            val u = Math.sqrt (0.5 * r + 0.5 * x)
-            val v = if Real.== (u, 0.0) then Real.copySign (0.0, y) else y / (2.0 * u)
-          in
-            {re = u, im = v}
-          end
-        else
-          let
-            val vMag = Math.sqrt (0.5 * r - 0.5 * x)
-            val v = Real.copySign (vMag, y)
-            val u = if Real.== (vMag, 0.0) then 0.0 else Real.abs y / (2.0 * vMag)
-          in
-            {re = u, im = v}
-          end
-      end
+  val cexp : Complex.t -> Complex.t = Complex.exp
+  val cln : Complex.t -> Complex.t = Complex.ln
+  val csqrt : Complex.t -> Complex.t = Complex.sqrt
 
   fun casin (z as {re = x, im = y} : Complex.t) : Complex.t =
     if Real.isNan x orelse Real.isNan y then {re = nanVal, im = nanVal}
@@ -980,7 +861,7 @@ struct
     else
       Complex.atan z
 
-  (* CLHS §12.1.5.3: asinh(z) = -i * asin(i * z) *)
+  (* CLHS section 12.1.5.3: asinh(z) = -i * asin(i * z) *)
   fun casinh ({re = x, im = y} : Complex.t) : Complex.t =
     if Real.isNan x orelse Real.isNan y then {re = nanVal, im = nanVal}
     else if Real.== (y, 0.0) then
@@ -1000,7 +881,7 @@ struct
         {re = #im w, im = ~(#re w)}
       end
 
-  (* CLHS §12.1.5.3: acosh(z) = 2 * log(sqrt((z+1)/2) + sqrt((z-1)/2)) *)
+  (* CLHS section 12.1.5.3: acosh(z) = 2 * log(sqrt((z+1)/2) + sqrt((z-1)/2)) *)
   fun cacosh ({re = x, im = y} : Complex.t) : Complex.t =
     if Real.isNan x orelse Real.isNan y then {re = nanVal, im = nanVal}
     else if Real.== (y, 0.0) andalso x >= 1.0 then
@@ -1014,7 +895,7 @@ struct
         {re = 2.0 * #re w, im = 2.0 * #im w}
       end
 
-  (* CLHS §12.1.5.3: atanh(z) = (log(1 + z) - log(1 - z)) / 2 *)
+  (* CLHS section 12.1.5.3: atanh(z) = (log(1 + z) - log(1 - z)) / 2 *)
   fun catanh ({re = x, im = y} : Complex.t) : Complex.t =
     if Real.isNan x orelse Real.isNan y then {re = nanVal, im = nanVal}
     else if Real.== (y, 0.0) andalso Real.abs x < 1.0 then

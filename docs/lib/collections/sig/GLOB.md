@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 2 of 2 entries documented |
+| Documentation | 6 of 6 entries documented |
 | Tests | not listed |
 | Source | [lib/collections/glob\_sig.sml](../../../../lib/collections/glob_sig.sml) |
 
@@ -34,6 +34,10 @@ signature GLOB =
 sig
   val <a href="#val-matches">matches</a> : string * string -&gt; bool
   val <a href="#val-matchescaseinsensitive">matchesCaseInsensitive</a> : string * string -&gt; bool
+  type <a href="#type-compiled_utf8">compiled_utf8</a>
+  val <a href="#val-compileutf8">compileUtf8</a> : string -&gt; compiled_utf8
+  val <a href="#val-matchescompiledutf8">matchesCompiledUtf8</a> : compiled_utf8 * string -&gt; bool
+  val <a href="#val-matchesutf8">matchesUtf8</a> : string * string -&gt; bool
 end
 </pre>
 
@@ -54,6 +58,40 @@ val matchesCaseInsensitive : string * string -> bool
 ```
 
 `matchesCaseInsensitive (pattern, text)` matches ASCII case-insensitively.
+
+### <a name="type-compiled_utf8"></a>`compiled_utf8`
+
+```sml
+type compiled_utf8
+```
+
+A pre-compiled UTF-8 codepoint glob pattern for repeated matching.
+
+### <a name="val-compileutf8"></a>`compileUtf8`
+
+```sml
+val compileUtf8 : string -> compiled_utf8
+```
+
+`compileUtf8 pattern` compiles `pattern` over Unicode codepoints for repeated matching.
+
+### <a name="val-matchescompiledutf8"></a>`matchesCompiledUtf8`
+
+```sml
+val matchesCompiledUtf8 : compiled_utf8 * string -> bool
+```
+
+`matchesCompiledUtf8 (compiled, text)` reports whether UTF-8 `text` matches `compiled` in linear worst-case time.
+
+### <a name="val-matchesutf8"></a>`matchesUtf8`
+
+```sml
+val matchesUtf8 : string * string -> bool
+```
+
+`matchesUtf8 (pattern, text)` reports whether UTF-8 `text` matches `pattern` by Unicode codepoints in linear worst-case time.
+
+**Example** `Glob.matchesUtf8 ("a?c", "a\195\169c")`
 
 ---
 

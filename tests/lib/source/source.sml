@@ -155,12 +155,85 @@ struct
         String.isSubstring "00000000:" negDump andalso String.isSubstring "          ^^" negDump)
     end
 
+  fun testLineTable () =
+    let
+      val emptyTbl = LineTable.build ""
+      val singleTbl = LineTable.build "hello"
+      val multiTbl = LineTable.build "a\nb\nc"
+      val crlfTbl = LineTable.build "one\r\ntwo\r\n\r\nfour"
+      val crTbl = LineTable.build "first\rsecond"
+      (* UTF-8: "a" (1B) + U+00E9 (2B: \195\169) + U+4E2D (3B: \228\184\173)
+                + U+1F600 (4B: \240\159\152\128) + "z\nb" *)
+      val utf8Src = "a\195\169\228\184\173\240\159\152\128z\nb"
+      val utf8Tbl = LineTable.build utf8Src
+      val p0 = LineTable.posAt (utf8Tbl, 0)
+      val pZ = LineTable.posAt (utf8Tbl, 10)
+      val pB = LineTable.posAt (utf8Tbl, 12)
+      val sp = LineTable.spanOf (utf8Tbl, SOME "u.sml", 1, 10)
+      val escaped = LineTable.escapeFileName "dir/file\n\r\t\000\027name.sml"
+      fun noControls s =
+        List.all (fn c => Char.ord c >= 32 andalso Char.ord c <> 127) (String.explode s)
+    in
+      check ("LineTable.lineCount across LF, CRLF, CR, empty",
+        LineTable.lineCount emptyTbl = 1
+        andalso LineTable.lineCount singleTbl = 1
+        andalso LineTable.lineCount multiTbl = 3
+        andalso LineTable.lineCount crlfTbl = 4
+        andalso LineTable.lineCount crTbl = 2);
+      check ("LineTable.lineCol 1-based byte columns & clamping",
+        LineTable.lineCol (multiTbl, 0) = (1, 1)
+        andalso LineTable.lineCol (multiTbl, 2) = (2, 1)
+        andalso LineTable.lineCol (multiTbl, 4) = (3, 1)
+        andalso LineTable.lineCol (multiTbl, ~5) = (1, 1)
+        andalso LineTable.lineCol (crlfTbl, 5) = (2, 1)
+        andalso LineTable.lineCol (crlfTbl, 10) = (3, 1)
+        andalso LineTable.lineCol (crlfTbl, 12) = (4, 1)
+        andalso LineTable.lineCol (crTbl, 6) = (2, 1));
+      check ("LineTable.utf8Col scalar vs byte columns",
+        LineTable.lineCol (utf8Tbl, 0) = (1, 1)
+        andalso LineTable.utf8Col (utf8Tbl, 0) = (1, 1)
+        andalso LineTable.lineCol (utf8Tbl, 1) = (1, 2)
+        andalso LineTable.utf8Col (utf8Tbl, 1) = (1, 2)
+        andalso LineTable.lineCol (utf8Tbl, 3) = (1, 4)
+        andalso LineTable.utf8Col (utf8Tbl, 3) = (1, 3)
+        andalso LineTable.lineCol (utf8Tbl, 6) = (1, 7)
+        andalso LineTable.utf8Col (utf8Tbl, 6) = (1, 4)
+        andalso LineTable.lineCol (utf8Tbl, 10) = (1, 11)
+        andalso LineTable.utf8Col (utf8Tbl, 10) = (1, 5)
+        andalso LineTable.lineCol (utf8Tbl, 12) = (2, 1)
+        andalso LineTable.utf8Col (utf8Tbl, 12) = (2, 1));
+      check ("LineTable.posAt and spanOf",
+        #byteOffset p0 = IntInf.fromInt 0
+        andalso #bitOffset p0 = 0
+        andalso #line p0 = 1
+        andalso #column p0 = 1
+        andalso #byteOffset pZ = IntInf.fromInt 10
+        andalso #line pZ = 1
+        andalso #column pZ = 5
+        andalso #byteOffset pB = IntInf.fromInt 12
+        andalso #line pB = 2
+        andalso #column pB = 1
+        andalso #source sp = SOME "u.sml"
+        andalso #byteOffset (#startPos sp) = IntInf.fromInt 1
+        andalso #line (#startPos sp) = 1
+        andalso #column (#startPos sp) = 2
+        andalso #byteOffset (#endPos sp) = IntInf.fromInt 10
+        andalso #line (#endPos sp) = 1
+        andalso #column (#endPos sp) = 5);
+      check ("LineTable.escapeFileName preserves safe paths & escapes controls",
+        LineTable.escapeFileName "src/foo/bar.sml" = "src/foo/bar.sml"
+        andalso noControls escaped
+        andalso String.isSubstring "dir/file" escaped
+        andalso String.isSubstring "name.sml" escaped)
+    end
+
   val tests =
     Test.describe "source"
       [Test.it "positions-and-spans" testPositionsAndSpans,
        Test.it "extract-line" testExtractLine,
        Test.it "diagnostics" testDiagnostics,
-       Test.it "hex-dump" testHexDump]
+       Test.it "hex-dump" testHexDump,
+       Test.it "line-table" testLineTable]
 end
 
 structure SourceMain = Main (struct val name = "source" val tests = SourceTest.tests end)

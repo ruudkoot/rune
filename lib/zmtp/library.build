@@ -2,7 +2,7 @@
    sockets over ZMTP 3.1 with the NULL mechanism; its files in load order,
    in the form of lib/basis/library.build. *)
 (* exports: what the library's clients use (tools/migrate; docs/build.md, Migrating a tree) *)
-requires binary net/addr net end
+requires collections binary net/addr net end
 exports (structure Zmtp, structure ZmtpWire, signature ZMTP, signature ZMTP_WIRE)
 annotate "demand" in
   wire_sig.sml

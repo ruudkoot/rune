@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 28 of 28 entries documented |
+| Documentation | 24 of 24 entries documented |
 | Tests | not listed |
 | Source | [lib/7z/seven\_zip\_format\_sig.sml](../../../../lib/7z/seven_zip_format_sig.sml) |
 
@@ -35,8 +35,6 @@ symlink attributes, and [`ArchivePath`](../../archive/str/ArchivePath.md) / [`Ar
 <pre>
 signature SEVEN_ZIP_FORMAT =
 sig
-  datatype <a href="#type-path_issue">path_issue</a> = datatype ArchivePath.path_issue
-  datatype <a href="#type-path_check">path_check</a> = datatype ArchivePath.path_check
   val <a href="#val-signaturemagic">signatureMagic</a> : Word8Vector.vector
   type <a href="#type-signature_header">signature_header</a> = {
     <a href="#fld-signature_header.majorversion">majorVersion</a> : int,
@@ -147,26 +145,8 @@ sig
     <a href="#fld-decodenextheader.maxcodersperfolder">maxCodersPerFolder</a> : int
   } -&gt; next_header
   val <a href="#val-encodenextheader">encodeNextHeader</a> : next_header -&gt; Word8Vector.vector
-  val <a href="#val-validatesafepath">validateSafePath</a> : string -&gt; path_check
-  val <a href="#val-issaferelativesymlinktarget">isSafeRelativeSymlinkTarget</a> : {<a href="#fld-issaferelativesymlinktarget.entrypath">entryPath</a> : string, <a href="#fld-issaferelativesymlinktarget.linktarget">linkTarget</a> : string} -&gt; bool
 end
 </pre>
-
-### <a name="type-path_issue"></a>`path_issue`
-
-```sml
-datatype path_issue = datatype ArchivePath.path_issue
-```
-
-Path-safety types shared with [`ArchivePath`](../../archive/str/ArchivePath.md).
-
-### <a name="type-path_check"></a>`path_check`
-
-```sml
-datatype path_check = datatype ArchivePath.path_check
-```
-
-Result of validating and normalizing an archive member path.
 
 ### <a name="val-signaturemagic"></a>`signatureMagic`
 
@@ -577,27 +557,6 @@ val encodeNextHeader : next_header -> Word8Vector.vector
 ```
 
 `encodeNextHeader nh` serializes a [`PlainHeader`](#con-plainheader) or [`EncodedHeader`](#con-encodedheader) into wire bytes.
-
-### <a name="val-validatesafepath"></a>`validateSafePath`
-
-```sml
-val validateSafePath : string -> path_check
-```
-
-`validateSafePath name` validates and normalizes a 7z member path via [`ArchivePath.validateSafePath`](../../archive/sig/ARCHIVE_PATH.md#val-validatesafepath).
-
-### <a name="val-issaferelativesymlinktarget"></a>`isSafeRelativeSymlinkTarget`
-
-```sml
-val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool
-```
-
-`isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies symlink containment via [`ArchivePath`](../../archive/str/ArchivePath.md).
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-issaferelativesymlinktarget.entrypath"></a>`entryPath` | `string` |  |
-| <a name="fld-issaferelativesymlinktarget.linktarget"></a>`linkTarget` | `string` |  |
 
 ---
 

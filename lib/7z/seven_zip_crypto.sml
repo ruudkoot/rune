@@ -150,10 +150,10 @@ struct
                   else (stampCounter (j * unitLen, IntInf.+ (done, IntInf.fromInt j)); stamp (j + 1))
                 val () = stamp 0
                 val chunk = Word8ArraySlice.vector (Word8ArraySlice.slice (buf, 0, SOME (count * unitLen)))
-                val ctx' = Sha256.updateBytes (ctx, chunk)
+                val ctx' = Sha256.update (ctx, chunk)
               in runBatches (IntInf.+ (done, IntInf.fromInt count), ctx') end
           val finalCtx = runBatches (IntInf.fromInt 0, Sha256.empty)
-        in Sha256.finishBytes finalCtx end
+        in Sha256.finish finalCtx end
     end
 
   fun encrypt {password : string, props : aes_props, data : Word8Vector.vector} : Word8Vector.vector =

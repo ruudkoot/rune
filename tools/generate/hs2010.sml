@@ -42,9 +42,9 @@ struct
   exception Skip of string
 
   fun tabs line = String.fields (fn c => c = #"\t") line
-  fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
+  val trim = Ascii.trim
   fun member x xs = List.exists (fn y => y = x) xs
-  fun dedup xs = List.foldl (fn (x, acc) => if member x acc then acc else acc @ [x]) [] xs
+  val dedup = GenerateText.distinctStrings
 
   (* ---- the 2010 table *)
   type row = {id : string, delta : string, map98 : string list, how : string, statement : string, reading : string list,
@@ -96,7 +96,10 @@ struct
     in go (String.tokens Char.isSpace (#how r)) end
   fun importMap (rows : row list) =
     let
-      val pairs = dedup (List.mapPartial renameOf rows)
+      val pairs =
+        ListSort.sortUnique (fn ((a1, b1), (a2, b2)) =>
+          case String.compare (a1, a2) of EQUAL => String.compare (b1, b2) | r => r)
+          (List.mapPartial renameOf rows)
     in
       List.map (fn m => case List.mapPartial (fn (a, b) => if a = m then SOME b else NONE) pairs of
                           [] => (m, if null (exportsOf rows m) then [] else [m])
@@ -305,13 +308,7 @@ struct
 
   (* ---- writing *)
   fun replaceAll (text, from, to) =
-    let
-      val n = size from
-      fun go (i, start, acc) =
-        if i > size text - n then String.concat (List.rev (String.extract (text, start, NONE) :: acc))
-        else if String.substring (text, i, n) = from then go (i + n, i + n, to :: String.substring (text, start, i - start) :: acc)
-        else go (i + 1, start, acc)
-    in if n = 0 orelse size text < n then text else go (0, 0, []) end
+    if from = "" then text else GenerateText.replace text from to
 
   fun main args =
     let

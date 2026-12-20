@@ -63,7 +63,7 @@ struct
   fun smallIntInf (c : Types.tycon, sc) : IntInf.int option =
     case sc of
       SInt i =>
-        if Types.sameTycon (c, Types.intinfTycon) andalso IntInf.>= (i, immMin) andalso IntInf.<= (i, immMax)
+        if Types.isIntInfStamp (#stamp c) andalso IntInf.>= (i, immMin) andalso IntInf.<= (i, immMax)
         then SOME i
         else NONE
     | _ => NONE
@@ -157,7 +157,7 @@ struct
 
   (* The type of an exception's payload. *)
   fun exnArgTy (info : exninfo) : Ty.ty =
-    case IntTable.find (Ty.exnArgs, #stamp info) of
+    case StampTable.find (Ty.exnArgs, #stamp info) of
       SOME (SOME t) => Ty.fromTypes t
     | _ => Error.bug ("exception " ^ #name info ^ " has no payload")
 
@@ -324,7 +324,7 @@ struct
   fun boundVars (global : bool) (ps : pat list) : (int * Ty.ty) list =
     let
       fun ty stamp =
-        case IntTable.find (Ty.binders, stamp) of
+        case StampTable.find (Ty.binders, stamp) of
           SOME t => Ty.fromTypes t
         | NONE => Error.bug ("pattern variable v" ^ Int.toString stamp ^ " has no type")
       fun localVar (slot, sp, acc) =
@@ -544,7 +544,7 @@ struct
         let
           val groups = List.foldl (fn (x, m) => let val k = key x in IntMap.insert (m, k, x :: getOpt (IntMap.find (m, k), [])) end)
                                   IntMap.empty xs
-        in List.map (fn (k, ys) => (k, List.rev ys)) (IntMap.listItemsi groups) end
+        in List.map (fn (k, ys) => (k, List.rev ys)) (IntMap.toList groups) end
       (* the code of each group by the key in w, of type ty: a test of
          equality for each of a few, else a halving by lt *)
       fun dispatch (w : int, ty : Ty.ty, lt : string, const : int -> lexp, groups : (int * lexp) list) : lexp =
@@ -675,22 +675,22 @@ struct
                    that name none, with their places: one walk (big-adts
                    M4), which keeps each constructor's rows, with their
                    places and arguments, by its tag, reversed *)
-                val named : (int * (row * pat option)) list IntTable.table = IntTable.table 16
+                val named : (int * (row * pat option)) list StampTable.table = StampTable.table 16
                 fun walk ([], _, tags, wilds) = (List.rev tags, List.rev wilds)
                   | walk (r :: more, i, tags, wilds) =
                       case conOf (cell r) of
                         NONE => walk (more, i + 1, tags, (i, r) :: wilds)
                       | SOME (t, hasArg, arg) =>
-                          (case IntTable.find (named, t) of
-                             NONE => (IntTable.insert (named, t, [(i, (r, arg))]); walk (more, i + 1, (t, hasArg) :: tags, wilds))
-                           | SOME mine => (IntTable.insert (named, t, (i, (r, arg)) :: mine); walk (more, i + 1, tags, wilds)))
+                          (case StampTable.find (named, t) of
+                             NONE => (StampTable.insert (named, t, [(i, (r, arg))]); walk (more, i + 1, (t, hasArg) :: tags, wilds))
+                           | SOME mine => (StampTable.insert (named, t, (i, (r, arg)) :: mine); walk (more, i + 1, tags, wilds)))
                 val (tags, wilds) = walk (rows, 0, [], [])
                 fun branch (t, hasArg) =
                   let
                     val w = freshVar ()
                     fun namedRow (r, arg) = put (r, if hasArg then [case arg of SOME a => a | NONE => PWild (sp, noId)] else [])
                     fun wildRow r = put (r, if hasArg then [PWild (sp, noId)] else [])
-                    val mine = List.rev (valOf (IntTable.find (named, t)))
+                    val mine = List.rev (valOf (StampTable.find (named, t)))
                     val sub = tree (replace (cols, c, if hasArg then [w] else []), merge (namedRow, wildRow) (mine, wilds))
                   in
                     if hasArg then Let (w, Decon (t, Var v), sub) else sub
@@ -760,11 +760,14 @@ struct
                    a Word64.word's by halving only *)
                 val charTy = Ty.con (#stamp Types.charTycon, "char", [])
                 val wordTy = Ty.con (#stamp Types.wordTycon, "word", [])
-                val word64Ty = Ty.con (#stamp Types.word64Tycon, "Word64.word", [])
+                fun isWord64Ty t =
+                  case Ty.view t of
+                    Ty.Con (s, _, _) => Types.isWord64Stamp s
+                  | _ => false
                 fun manyValues ({groups, ...} : constants) =
                   Vector.length groups >= valueSwitchMin
                   andalso (let val t = sconTy (sc, slot)
-                           in Ty.equal (t, Ty.int) orelse Ty.equal (t, charTy) orelse Ty.equal (t, wordTy) orelse Ty.equal (t, word64Ty) end)
+                           in Ty.equal (t, Ty.int) orelse Ty.equal (t, charTy) orelse Ty.equal (t, wordTy) orelse isWord64Ty t end)
                   andalso Vector.all (fn {scon = SInt _, ...} => true | {scon = SChar _, ...} => true | {scon = SWord _, ...} => true
                                        | _ => false) groups
                 fun valueCases ({groups, wilds, ...} : constants) =
@@ -778,10 +781,10 @@ struct
                     val (lt, constOf) =
                       if Ty.equal (ty, charTy) then ("char_lt", fn k => CChar (IntInf.toInt k))
                       else if Ty.equal (ty, wordTy) then ("word_lt", fn k => CWord k)
-                      else if Ty.equal (ty, word64Ty) then ("word64_lt", fn k => CWord k)
+                      else if isWord64Ty ty then ("word64_lt", fn k => CWord k)
                       else ("int_lt", fn k => CInt k)
                     (* a run's table: of a value an immediate always is *)
-                    val tables = not (Ty.equal (ty, word64Ty))
+                    val tables = not (isWord64Ty ty)
                     fun keyOf sc' =
                       case sc' of
                         SInt i => i
@@ -955,15 +958,15 @@ struct
          place each in a walk of the rest (big-adts D2 B). A leaf is in the
          tree's If, Let, Seq, Join and Switch (a run of int or char
          constants, big-adts M9), which is all the tree makes around one. *)
-      val placed : ((int * Ty.ty) list * lexp) IntTable.table = IntTable.table 16
+      val placed : ((int * Ty.ty) list * lexp) StampTable.table = StampTable.table 16
       val () = Vector.appi (fn (i, (j, params, body, _, _)) =>
-                              if Array.sub (leaves, i) = 1 then IntTable.insert (placed, j, (params, body)) else ()) joins
+                              if Array.sub (leaves, i) = 1 then StampTable.insert (placed, j, (params, body)) else ()) joins
       val nplaced = Array.foldl (fn (n, k) => if n = 1 then k + 1 else k) 0 leaves
       val found = ref 0
       fun place e =
         case e of
           Jump (j, xs) =>
-            (case IntTable.find (placed, j) of
+            (case StampTable.find (placed, j) of
                SOME (params, body) => (found := !found + 1; ListPair.foldr (fn ((p, _), x, k) => Let (p, x, k)) body (params, xs))
              | NONE => e)
         | If (c, t, f) => If (c, place t, place f)
@@ -975,7 +978,7 @@ struct
       val tree = if nplaced = 0 then tree else place tree
       val () = if !found = nplaced then () else Error.bug "a rule's one leaf not found in its tree"
     in
-      Vector.foldr (fn ((j, params, body, _, _), k) => if isSome (IntTable.find (placed, j)) then k else Join (j, params, body, k))
+      Vector.foldr (fn ((j, params, body, _, _), k) => if isSome (StampTable.find (placed, j)) then k else Join (j, params, body, k))
                    tree joins
     end
 

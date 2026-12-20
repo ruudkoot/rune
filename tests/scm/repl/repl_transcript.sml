@@ -291,6 +291,7 @@ struct
           \,stats\n\
           \,help\n\
           \,help expand\n\
+          \,h nonexistent-topic\n\
           \,quit\n")
         val oCmd = #stdout rCmds
         val () = check ("commands session exits 0", #ok rCmds)
@@ -311,6 +312,13 @@ struct
                         has (oCmd, ";; loaded libraries:")
                         andalso has (oCmd, "rscheme Interactive REPL Help")
                         andalso has (oCmd, ",expand EXPR"))
+        val () = check ("B33 ,h <unknown> prints no help available",
+                        has (oCmd, ";; no help available for 'nonexistent-topic'"))
+
+        (* B33: --color=always works under --basic *)
+        val rColor = runRepl (dir, ["--color=always"], "(+ 1 2)\n,quit\n")
+        val () = check ("B33 --color=always emits ANSI under --basic",
+                        #ok rColor andalso has (#stdout rColor, "\027["))
 
         (* XDG init.scm vs --no-init and -q quiet *)
         val xdgDir = OS.Path.joinDirFile {dir = dir, file = "xdg"}

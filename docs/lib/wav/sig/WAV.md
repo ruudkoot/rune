@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 35 of 35 entries documented |
+| Documentation | 44 of 44 entries documented |
 | Tests | not listed |
 | Source | [lib/wav/wav\_sig.sml](../../../../lib/wav/wav_sig.sml) |
 
@@ -187,12 +187,21 @@ sig
   val <a href="#val-decodedocument">decodeDocument</a> : Word8Vector.vector -&gt; document
   val <a href="#val-decodedocumentwithlimits">decodeDocumentWithLimits</a> : limits -&gt; Word8Vector.vector -&gt; document
   val <a href="#val-decodefile">decodeFile</a> : string -&gt; Audio.t
+  val <a href="#val-decodefilewithlimits">decodeFileWithLimits</a> : limits -&gt; string -&gt; Audio.t
   val <a href="#val-decodedocumentfile">decodeDocumentFile</a> : string -&gt; document
+  val <a href="#val-decodedocumentfilewithlimits">decodeDocumentFileWithLimits</a> : limits -&gt; string -&gt; document
   val <a href="#val-encode">encode</a> : Audio.t -&gt; Word8Vector.vector
   val <a href="#val-encodewith">encodeWith</a> : encode_options -&gt; Audio.t -&gt; Word8Vector.vector
   val <a href="#val-encodefile">encodeFile</a> : string -&gt; Audio.t -&gt; unit
   val <a href="#val-encodefilewith">encodeFileWith</a> : encode_options -&gt; string -&gt; Audio.t -&gt; unit
+  val <a href="#val-writefile">writeFile</a> : string -&gt; Audio.t -&gt; unit
+  val <a href="#val-writefilewith">writeFileWith</a> : encode_options -&gt; string -&gt; Audio.t -&gt; unit
+  val <a href="#val-writeatomic">writeAtomic</a> : string -&gt; Audio.t -&gt; unit
+  val <a href="#val-writeatomicwith">writeAtomicWith</a> : encode_options -&gt; string -&gt; Audio.t -&gt; unit
   val <a href="#val-updatemetadata">updateMetadata</a> : {<a href="#fld-updatemetadata.bytes">bytes</a> : Word8Vector.vector, <a href="#fld-updatemetadata.metadata">metadata</a> : metadata} -&gt; Word8Vector.vector
+  val <a href="#val-updatemetadatawith">updateMetadataWith</a> : (metadata -&gt; metadata) -&gt; Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-updatemetadatafile">updateMetadataFile</a> : (metadata -&gt; metadata) -&gt; string -&gt; unit
+  val <a href="#val-updatemetadataatomic">updateMetadataAtomic</a> : (metadata -&gt; metadata) -&gt; string -&gt; unit
   val <a href="#val-computepeak">computePeak</a> : Audio.t -&gt; peak
 end
 </pre>
@@ -723,6 +732,14 @@ val decodeFile : string -> Audio.t
 
 `decodeFile path` reads and decodes a WAV/RF64 file from disk using [`defaultLimits`](#val-defaultlimits).
 
+### <a name="val-decodefilewithlimits"></a>`decodeFileWithLimits`
+
+```sml
+val decodeFileWithLimits : limits -> string -> Audio.t
+```
+
+`decodeFileWithLimits limits path` reads and decodes a WAV/RF64 file enforcing `limits` and bounded file I/O.
+
 ### <a name="val-decodedocumentfile"></a>`decodeDocumentFile`
 
 ```sml
@@ -730,6 +747,14 @@ val decodeDocumentFile : string -> document
 ```
 
 `decodeDocumentFile path` reads and decodes a full WAV/RF64 document from disk using [`defaultLimits`](#val-defaultlimits).
+
+### <a name="val-decodedocumentfilewithlimits"></a>`decodeDocumentFileWithLimits`
+
+```sml
+val decodeDocumentFileWithLimits : limits -> string -> document
+```
+
+`decodeDocumentFileWithLimits limits path` reads and decodes a full WAV/RF64 document enforcing `limits` and bounded file I/O.
 
 ## Encoding &amp; Surgical Metadata Update
 
@@ -767,6 +792,38 @@ val encodeFileWith : encode_options -> string -> Audio.t -> unit
 
 `encodeFileWith opts path audio` writes `encodeWith opts audio` directly to `path`.
 
+### <a name="val-writefile"></a>`writeFile`
+
+```sml
+val writeFile : string -> Audio.t -> unit
+```
+
+`writeFile path audio` writes `encode audio` directly to `path`.
+
+### <a name="val-writefilewith"></a>`writeFileWith`
+
+```sml
+val writeFileWith : encode_options -> string -> Audio.t -> unit
+```
+
+`writeFileWith opts path audio` writes `encodeWith opts audio` directly to `path`.
+
+### <a name="val-writeatomic"></a>`writeAtomic`
+
+```sml
+val writeAtomic : string -> Audio.t -> unit
+```
+
+`writeAtomic path audio` crash-atomically writes `encode audio` to `path`.
+
+### <a name="val-writeatomicwith"></a>`writeAtomicWith`
+
+```sml
+val writeAtomicWith : encode_options -> string -> Audio.t -> unit
+```
+
+`writeAtomicWith opts path audio` crash-atomically writes `encodeWith opts audio` to `path`.
+
 ### <a name="val-updatemetadata"></a>`updateMetadata`
 
 ```sml
@@ -782,6 +839,30 @@ or re-encoding audio samples.
 | --- | --- | --- |
 | <a name="fld-updatemetadata.bytes"></a>`bytes` | `Word8Vector.vector` |  |
 | <a name="fld-updatemetadata.metadata"></a>`metadata` | `metadata` |  |
+
+### <a name="val-updatemetadatawith"></a>`updateMetadataWith`
+
+```sml
+val updateMetadataWith : (metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector
+```
+
+`updateMetadataWith f bytes` transforms existing WAV/RF64 metadata in `bytes` via `f` while preserving audio samples.
+
+### <a name="val-updatemetadatafile"></a>`updateMetadataFile`
+
+```sml
+val updateMetadataFile : (metadata -> metadata) -> string -> unit
+```
+
+`updateMetadataFile f path` rewrites metadata in the WAV/RF64 file at `path` in-place via `f`.
+
+### <a name="val-updatemetadataatomic"></a>`updateMetadataAtomic`
+
+```sml
+val updateMetadataAtomic : (metadata -> metadata) -> string -> unit
+```
+
+`updateMetadataAtomic f path` crash-atomically updates metadata in the WAV/RF64 file at `path` via `f`.
 
 ### <a name="val-computepeak"></a>`computePeak`
 

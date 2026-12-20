@@ -15,67 +15,30 @@
      3. Optional auto-detected toml-test Go CLI, tomlkit, taplo, dasel *)
 structure TomlConf : sig val run : string list -> unit end =
 struct
-  val tmpSeq = ref 0
-
-  fun trim s =
-    let
-      val n = String.size s
-      fun lo i = if i < n andalso Char.isSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s =
-    "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-
-  fun exists path =
-    OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-
-  fun isDir path =
-    OS.FileSys.isDir path handle OS.SysErr _ => false
-
-  fun readBytes path =
-    let
-      val ins = BinIO.openIn path
-      val v = BinIO.inputAll ins handle e => (BinIO.closeIn ins; raise e)
-      val () = BinIO.closeIn ins
-    in v end
-
-  fun readText path = Byte.bytesToString (readBytes path)
-
-  fun writeText (path, content) =
-    let
-      val outs = TextIO.openOut path
-      val () = (TextIO.output (outs, content); TextIO.closeOut outs)
-               handle e => (TextIO.closeOut outs; raise e)
-    in () end
-
-  fun mkTmpFile suffix =
-    let
-      val id = !tmpSeq
-      val () = tmpSeq := id + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-    in
-      "/tmp/opencode/tomlconf_" ^ Int.toString pid ^ "_" ^ Int.toString id ^ suffix
-    end
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  val exists = Sh.exists
+  val isDir = Sh.isDir
+  val readText = FileIo.readText
+  val readBytes = FileIo.readBytes
+  val writeText = FileIo.writeText
 
   fun runShell (cmd : string) : int * string =
-    let
-      val outFile = mkTmpFile ".out"
-      val status = Sh.exec {
-        cmd = ["/bin/sh", "-c", cmd],
-        dir = NONE,
-        stdin = "",
-        stdout = outFile,
-        stderr = outFile,
-        timeout = 60
-      }
-      val output = if exists outFile then readText outFile else ""
-      val () = OS.FileSys.remove outFile handle _ => ()
-    in
-      (status, output)
-    end
+    ConfHarness.withTempDir "tomlconf_sh" (fn dir =>
+      let
+        val outFile = OS.Path.concat (dir, "out.txt")
+        val status = Sh.exec {
+          cmd = ["/bin/sh", "-c", cmd],
+          dir = NONE,
+          stdin = "",
+          stdout = outFile,
+          stderr = outFile,
+          timeout = 60
+        }
+        val output = if exists outFile then readText outFile else ""
+      in
+        (status, output)
+      end)
 
   fun hasTool cmd =
     let val (st, _) = runShell ("command -v " ^ shQuote cmd ^ " >/dev/null 2>&1") in
@@ -258,55 +221,53 @@ struct
       if chkSt <> 0 then
         (0, 0, ["SKIP python3-tomllib: tomllib not installed"])
       else
-        let
-          val scriptFile = mkTmpFile ".py"
-          val () = writeText (scriptFile, pyTagScript)
-          val pass = ref 0
-          val fail = ref 0
-          val msgs = ref ([] : string list)
-          val cfg10 = TomlConfig.withIntRange TomlConfig.Int64 TomlConfig.v1_0
+        ConfHarness.withTempDir "tomlconf_py" (fn dir =>
+          let
+            val scriptFile = OS.Path.concat (dir, "toml_oracle.py")
+            val () = writeText (scriptFile, pyTagScript)
+            val pass = ref 0
+            val fail = ref 0
+            val msgs = ref ([] : string list)
+            val cfg10 = TomlConfig.withIntRange TomlConfig.Int64 TomlConfig.v1_0
 
-          fun runOne (name, src, expectValid) =
-            let
-              val inFile = mkTmpFile ".toml"
-              val () = writeText (inFile, src)
-              val (pySt, pyOut) = runShell ("python3 " ^ shQuote scriptFile ^ " " ^ shQuote inFile)
-              val () = OS.FileSys.remove inFile handle _ => ()
-              val runeRes =
-                SOME (Toml.parseWith cfg10 src)
-                handle TomlPos.TomlError _ => NONE
-            in
-              if expectValid then
-                (case (pySt = 0, runeRes) of
-                   (true, SOME rv) =>
-                     let
-                       val pv = Toml.fromTaggedJson (Json.decode (trim pyOut))
-                       val reEnc = Toml.encodeWith TomlConfig.emitV1_0 rv
-                       val reFile = mkTmpFile "_re.toml"
-                       val () = writeText (reFile, reEnc)
-                       val (pySt2, pyOut2) = runShell ("python3 " ^ shQuote scriptFile ^ " " ^ shQuote reFile)
-                       val () = OS.FileSys.remove reFile handle _ => ()
-                       val ok2 = pySt2 = 0 andalso Toml.equalSemantic (Toml.fromTaggedJson (Json.decode (trim pyOut2)), rv)
-                     in
-                       if Toml.equalSemantic (rv, pv) andalso ok2 then
-                         pass := !pass + 1
-                       else
-                         (fail := !fail + 1; msgs := ("FAIL tomllib/" ^ name ^ ": semantic mismatch") :: !msgs)
-                     end
-                 | _ =>
-                     (fail := !fail + 1; msgs := ("FAIL tomllib/" ^ name ^ ": expected both valid") :: !msgs))
-              else
-                if pySt <> 0 andalso not (Option.isSome runeRes) then
-                  pass := !pass + 1
+            fun runOne (name, src, expectValid) =
+              let
+                val inFile = OS.Path.concat (dir, "in.toml")
+                val () = writeText (inFile, src)
+                val (pySt, pyOut) = runShell ("python3 " ^ shQuote scriptFile ^ " " ^ shQuote inFile)
+                val runeRes =
+                  SOME (Toml.parseWith cfg10 src)
+                  handle TomlPos.TomlError _ => NONE
+              in
+                if expectValid then
+                  (case (pySt = 0, runeRes) of
+                     (true, SOME rv) =>
+                       let
+                         val pv = Toml.fromTaggedJson (Json.decode (trim pyOut))
+                         val reEnc = Toml.encodeWith TomlConfig.emitV1_0 rv
+                         val reFile = OS.Path.concat (dir, "re.toml")
+                         val () = writeText (reFile, reEnc)
+                         val (pySt2, pyOut2) = runShell ("python3 " ^ shQuote scriptFile ^ " " ^ shQuote reFile)
+                         val ok2 = pySt2 = 0 andalso Toml.equalSemantic (Toml.fromTaggedJson (Json.decode (trim pyOut2)), rv)
+                       in
+                         if Toml.equalSemantic (rv, pv) andalso ok2 then
+                           pass := !pass + 1
+                         else
+                           (fail := !fail + 1; msgs := ("FAIL tomllib/" ^ name ^ ": semantic mismatch") :: !msgs)
+                       end
+                   | _ =>
+                       (fail := !fail + 1; msgs := ("FAIL tomllib/" ^ name ^ ": expected both valid") :: !msgs))
                 else
-                  (fail := !fail + 1; msgs := ("FAIL tomllib/" ^ name ^ ": expected both invalid") :: !msgs)
-            end
+                  if pySt <> 0 andalso not (Option.isSome runeRes) then
+                    pass := !pass + 1
+                  else
+                    (fail := !fail + 1; msgs := ("FAIL tomllib/" ^ name ^ ": expected both invalid") :: !msgs)
+              end
 
-          val () = List.app runOne tomllibDiffCases
-          val () = OS.FileSys.remove scriptFile handle _ => ()
-        in
-          (!pass, !fail, List.rev (!msgs))
-        end
+            val () = List.app runOne tomllibDiffCases
+          in
+            (!pass, !fail, List.rev (!msgs))
+          end)
     end
 
   (* ---- Optional live oracles: tomlkit / taplo ---- *)
@@ -317,16 +278,16 @@ struct
       val msgs = ref ([] : string list)
       val () =
         if hasTool "taplo" then
-          let
-            val f = mkTmpFile "_taplo.toml"
-            val sample = "[pkg]\nname = \"rune\"\nver = \"1.0\"\n"
-            val () = writeText (f, sample)
-            val (st, _) = runShell ("taplo check " ^ shQuote f)
-            val () = OS.FileSys.remove f handle _ => ()
-          in
-            if st = 0 then pass := !pass + 1
-            else (fail := !fail + 1; msgs := "FAIL taplo: check failed" :: !msgs)
-          end
+          ConfHarness.withTempDir "tomlconf_taplo" (fn dir =>
+            let
+              val f = OS.Path.concat (dir, "taplo.toml")
+              val sample = "[pkg]\nname = \"rune\"\nver = \"1.0\"\n"
+              val () = writeText (f, sample)
+              val (st, _) = runShell ("taplo check " ^ shQuote f)
+            in
+              if st = 0 then pass := !pass + 1
+              else (fail := !fail + 1; msgs := "FAIL taplo: check failed" :: !msgs)
+            end)
         else
           msgs := "SKIP taplo: not installed" :: !msgs
       val (tkSt, _) = runShell "python3 -c 'import tomlkit'"
@@ -377,15 +338,14 @@ struct
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val suiteDir = ref (NONE : string option)
       val noOracle = ref false
-      val listOnly = ref false
       val adapter = ref (NONE : string option)
 
       fun parseArgs [] = ()
         | parseArgs ("--suite" :: d :: rest) = (suiteDir := SOME d; parseArgs rest)
         | parseArgs ("--no-oracle" :: rest) = (noOracle := true; parseArgs rest)
-        | parseArgs ("--list" :: rest) = (listOnly := true; parseArgs rest)
         | parseArgs ("--decoder-v11" :: rest) = (adapter := SOME "dec11"; parseArgs rest)
         | parseArgs ("--decoder-v10" :: rest) = (adapter := SOME "dec10"; parseArgs rest)
         | parseArgs ("--encoder-v11" :: rest) = (adapter := SOME "enc11"; parseArgs rest)
@@ -395,7 +355,7 @@ struct
               (suiteDir := SOME arg; parseArgs rest)
             else parseArgs rest
 
-      val () = parseArgs args
+      val () = parseArgs (#rest opts)
     in
       case !adapter of
         SOME "dec11" => runDecoderAdapter TomlConfig.V1_1
@@ -403,18 +363,22 @@ struct
       | SOME "enc11" => runEncoderAdapter TomlConfig.V1_1
       | SOME "enc10" => runEncoderAdapter TomlConfig.V1_0
       | _ =>
-          if !listOnly then
+          if #listOnly opts then
             print "toml-test-1.1.0\ntoml-test-1.0.0\npython-tomllib\noptional-oracles\noffline-goldens\n"
           else
             let
-              val totalPass = ref 0
-              val totalFail = ref 0
+              val tally = ConfHarness.newTally {suite = "tomlconf", maxPrint = #maxPrint opts}
               fun add (label, (p, f, ms)) =
-                (totalPass := !totalPass + p;
-                 totalFail := !totalFail + f;
-                 print ((if f = 0 then "PASS " else "FAIL ") ^ label ^ ": "
-                        ^ Int.toString p ^ " pass, " ^ Int.toString f ^ " fail\n");
-                 List.app (fn m => print ("  " ^ m ^ "\n")) ms)
+                let
+                  fun nPass 0 = () | nPass k = (ConfHarness.recordPass (tally, label); nPass (k - 1))
+                  fun nFail 0 = () | nFail k = (ConfHarness.recordFail (tally, label, ""); nFail (k - 1))
+                in
+                  nPass p;
+                  nFail f;
+                  print ((if f = 0 then "PASS " else "FAIL ") ^ label ^ ": "
+                         ^ Int.toString p ^ " pass, " ^ Int.toString f ^ " fail\n");
+                  List.app (fn m => print ("  " ^ m ^ "\n")) ms
+                end
 
               val () =
                 case !suiteDir of
@@ -436,9 +400,8 @@ struct
 
               val () = add ("offline-goldens", runOfflineGoldens ())
             in
-              print ((if !totalFail = 0 then "PASS" else "FAIL") ^ " tomlconf: "
-                     ^ Int.toString (!totalPass) ^ " pass, " ^ Int.toString (!totalFail) ^ " fail\n");
-              if !totalFail = 0 then () else OS.Process.exit OS.Process.failure
+              if OS.Process.isSuccess (ConfHarness.finish tally) then ()
+              else OS.Process.exit OS.Process.failure
             end
     end
 end

@@ -4,7 +4,6 @@ structure DocChecks =
 struct
   open Sh
   exception Failed of string
-  fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
   fun require (ok, message) = if ok then () else raise Failed message
   fun member (x, xs) = List.exists (fn y => y = x) xs
   fun unique xs = List.foldl (fn (x, xs) => if member (x, xs) then xs else xs @ [x]) [] xs

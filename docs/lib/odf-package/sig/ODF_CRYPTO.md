@@ -74,7 +74,7 @@ sig
     | <a href="#con-limitexceeded">LimitExceeded</a>
     | <a href="#con-wrongpassword">WrongPassword</a>
     | <a href="#con-integritycheckfailed">IntegrityCheckFailed</a>
-  exception <a href="#exn-odfcryptoerror">OdfCryptoError</a> of {<a href="#fld-odfcryptoerror.kind">kind</a> : error_kind, <a href="#fld-odfcryptoerror.message">message</a> : string}
+  exception <a href="#exn-cryptoerror">CryptoError</a> of {<a href="#fld-cryptoerror.kind">kind</a> : error_kind, <a href="#fld-cryptoerror.message">message</a> : string}
   val <a href="#val-deriveargon2id">deriveArgon2id</a> : {
     <a href="#fld-deriveargon2id.password">password</a> : Word8Vector.vector,
     <a href="#fld-deriveargon2id.salt">salt</a> : Word8Vector.vector,
@@ -293,18 +293,18 @@ Error categories raised by [`OdfCrypto`](../str/OdfCrypto.md).
 | <a name="con-wrongpassword"></a>`WrongPassword` |  |  |
 | <a name="con-integritycheckfailed"></a>`IntegrityCheckFailed` |  |  |
 
-### <a name="exn-odfcryptoerror"></a>`OdfCryptoError`
+### <a name="exn-cryptoerror"></a>`CryptoError`
 
 ```sml
-exception OdfCryptoError of {kind : error_kind, message : string}
+exception CryptoError of {kind : error_kind, message : string}
 ```
 
 Raised on encryption, decryption, KDF limit, or authentication failures.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-odfcryptoerror.kind"></a>`kind` | `error_kind` |  |
-| <a name="fld-odfcryptoerror.message"></a>`message` | `string` |  |
+| <a name="fld-cryptoerror.kind"></a>`kind` | `error_kind` |  |
+| <a name="fld-cryptoerror.message"></a>`message` | `string` |  |
 
 ### <a name="val-deriveargon2id"></a>`deriveArgon2id`
 

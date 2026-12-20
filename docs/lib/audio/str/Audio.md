@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`AUDIO`](../sig/AUDIO.md) |
 | Status | required |
-| Members | 61 |
+| Members | 62 |
 | Tests | not listed |
 | Source | [lib/audio/audio.sml](../../../../lib/audio/audio.sml) |
 
@@ -44,6 +44,7 @@ What each means is on [`AUDIO`](../sig/AUDIO.md); the types are this structure's
 | val | [`concat`](../sig/AUDIO.md#val-concat) | `t list -> t` |
 | val | [`cropFrames`](../sig/AUDIO.md#val-cropframes) | `t * frame_range -> t` |
 | val | [`dcOffset`](../sig/AUDIO.md#val-dcoffset) | `t * int -> real` |
+| val | [`defaultLayout`](../sig/AUDIO.md#val-defaultlayout) | `int -> channel_layout` |
 | val | [`durationRational`](../sig/AUDIO.md#val-durationrational) | `t -> Rational.t` |
 | val | [`durationSeconds`](../sig/AUDIO.md#val-durationseconds) | `t -> real` |
 | val | [`extractChannel`](../sig/AUDIO.md#val-extractchannel) | `t * int -> t` |

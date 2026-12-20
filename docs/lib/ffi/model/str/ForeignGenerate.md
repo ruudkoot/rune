@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure ForeignGenerate : FOREIGN_GENERATE
+structure ForeignGenerate :> FOREIGN_GENERATE
 ```
 
 ## Members

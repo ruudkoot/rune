@@ -29,7 +29,7 @@
    the parameter to `T` and not to `susp T` (D3), and Mid's `workers`
    takes it from there; nothing changes in Rune (D50).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CORE_STRICT =
 sig
   (* A function's signature: for each value parameter, whether it is
@@ -38,7 +38,7 @@ sig
 
   (* `signatures p` is the signature of each function of the top level of
      `p`, by its name. *)
-  val signatures : Core.program -> strictness CoreMap.map
+  val signatures : Core.program -> strictness StringMap.map
 
   (* `program (spend, p)` is `p` with each function of the top level strict
      in a parameter a worker and a wrapper; `spend ()` is asked before each

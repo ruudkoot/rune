@@ -207,8 +207,8 @@
     {
      "kind": "val",
      "name": "write",
-     "spec": "val write : conn * Word8VectorSlice.slice -> int",
-     "doc": "`write (c, slice)` writes some of `slice`: how many bytes went.\n\n",
+     "spec": "val write : conn * Word8VectorSlice.slice list -> int",
+     "doc": "`write (c, slices)` writes some of `slices`: how many bytes went.\n\n",
      "page": "sig/NET_CONN.md#val-write"
     },
     {
@@ -970,8 +970,8 @@
     {
      "kind": "val",
      "name": "readAll",
-     "spec": "val readAll : stream -> Word8Vector.vector",
-     "doc": "`readAll s` is everything until the end of the stream.\n\n",
+     "spec": "val readAll : {maxBytes : int} -> stream -> Word8Vector.vector",
+     "doc": "`readAll {maxBytes} s` reads everything until the end of `s`, up to `maxBytes` bytes.\n\n**Raises** `NetError.Error` with `NetError.LimitExceeded` if more than `maxBytes` bytes arrive before end of stream, or `Domain` if `maxBytes < 0`.\n\n",
      "page": "sig/NET_STREAM.md#val-readall"
     },
     {
@@ -1041,7 +1041,7 @@
      "kind": "val",
      "name": "scripted",
      "spec": "val scripted : Word8Vector.vector list -> stream * (unit -> Word8Vector.vector)",
-     "doc": "`scripted pieces` is a stream whose reads give the pieces, then the end,\nand the function that gives what was written to it: a peer for a test.\n\nA read gives at most one piece.\n\n**Example** `let val (s, written) = scripted [Byte.stringToBytes \"hi\"] in writeString (s, \"yo\"); Byte.bytesToString (readAll s) = \"hi\" andalso Byte.bytesToString (written ()) = \"yo\" end = true`\n\n",
+     "doc": "`scripted pieces` is a stream whose reads give the pieces, then the end,\nand the function that gives what was written to it: a peer for a test.\n\nA read gives at most one piece.\n\n**Example** `let val (s, written) = scripted [Byte.stringToBytes \"hi\"] in writeString (s, \"yo\"); Byte.bytesToString (readAll {maxBytes = 1024} s) = \"hi\" andalso Byte.bytesToString (written ()) = \"yo\" end = true`\n\n",
      "page": "sig/NET_STREAM.md#val-scripted"
     },
     {

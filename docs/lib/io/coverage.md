@@ -6,11 +6,11 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`BYTE_SINK`](sig/BYTE_SINK.md) | 15 | 15 | 100% | 13 | 13 |
+| [`BYTE_SINK`](sig/BYTE_SINK.md) | 16 | 16 | 100% | 14 | 14 |
 | [`BYTE_SOURCE`](sig/BYTE_SOURCE.md) | 9 | 9 | 100% | 8 | 8 |
-| [`FILE_IO`](sig/FILE_IO.md) | 10 | 10 | 100% | 9 | 9 |
+| [`FILE_IO`](sig/FILE_IO.md) | 17 | 17 | 100% | 15 | 15 |
 | [`PULL_BUF`](sig/PULL_BUF.md) | 14 | 14 | 100% | 11 | 11 |
-| **all** | 48 | 48 | 100% | 41 | 41 |
+| **all** | 56 | 56 | 100% | 48 | 48 |
 
 ## Members a signature describes
 
@@ -19,7 +19,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-4 structures have a page, with 48 members, of which 48 (100%) are described by a signature.
+4 structures have a page, with 56 members, of which 56 (100%) are described by a signature.
 
 ## Examples that are run
 

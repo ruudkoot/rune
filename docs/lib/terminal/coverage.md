@@ -6,14 +6,14 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`DEVICE`](sig/DEVICE.md) | 9 | 9 | 100% | 9 | 9 |
+| [`DEVICE`](sig/DEVICE.md) | 10 | 10 | 100% | 10 | 10 |
 | [`EMULATOR`](sig/EMULATOR.md) | 10 | 10 | 100% | 8 | 8 |
 | [`KEY`](sig/KEY.md) | 10 | 10 | 100% | 4 | 4 |
 | [`LINE_EDIT`](sig/LINE_EDIT.md) | 25 | 25 | 100% | 11 | 11 |
-| [`PROMPT_HISTORY`](sig/PROMPT_HISTORY.md) | 8 | 8 | 100% | 7 | 7 |
+| [`PROMPT_HISTORY`](sig/PROMPT_HISTORY.md) | 9 | 9 | 100% | 8 | 8 |
 | [`STYLE`](sig/STYLE.md) | 11 | 11 | 100% | 6 | 6 |
 | [`TERMINAL_SESSION`](sig/TERMINAL_SESSION.md) | 15 | 15 | 100% | 14 | 14 |
-| **all** | 88 | 88 | 100% | 59 | 59 |
+| **all** | 90 | 90 | 100% | 61 | 61 |
 
 ## Members a signature describes
 
@@ -22,7 +22,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-8 structures have a page, with 97 members, of which 97 (100%) are described by a signature.
+8 structures have a page, with 100 members, of which 100 (100%) are described by a signature.
 
 ## Examples that are run
 

@@ -16,67 +16,30 @@
      5. Python iniconfig (pytest INI parser) *)
 structure IniConf : sig val run : string list -> unit end =
 struct
-  val tmpSeq = ref 0
-
-  fun trim s =
-    let
-      val n = String.size s
-      fun lo i = if i < n andalso Char.isSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s =
-    "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-
-  fun exists path =
-    OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-
-  fun isDir path =
-    OS.FileSys.isDir path handle OS.SysErr _ => false
-
-  fun readBytes path =
-    let
-      val ins = BinIO.openIn path
-      val v = BinIO.inputAll ins handle e => (BinIO.closeIn ins; raise e)
-      val () = BinIO.closeIn ins
-    in v end
-
-  fun readText path = Byte.bytesToString (readBytes path)
-
-  fun writeText (path, content) =
-    let
-      val outs = TextIO.openOut path
-      val () = (TextIO.output (outs, content); TextIO.closeOut outs)
-               handle e => (TextIO.closeOut outs; raise e)
-    in () end
-
-  fun mkTmpFile suffix =
-    let
-      val id = !tmpSeq
-      val () = tmpSeq := id + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-    in
-      "/tmp/opencode/iniconf_" ^ Int.toString pid ^ "_" ^ Int.toString id ^ suffix
-    end
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  val exists = Sh.exists
+  val isDir = Sh.isDir
+  val readBytes = FileIo.readBytes
+  val readText = FileIo.readText
+  fun writeText (path, content) = FileIo.writeText (path, content)
 
   fun runShell (cmd : string) : int * string =
-    let
-      val outFile = mkTmpFile ".out"
-      val status = Sh.exec {
-        cmd = ["/bin/sh", "-c", cmd],
-        dir = NONE,
-        stdin = "",
-        stdout = outFile,
-        stderr = outFile,
-        timeout = 60
-      }
-      val output = if exists outFile then readText outFile else ""
-      val () = OS.FileSys.remove outFile handle _ => ()
-    in
-      (status, output)
-    end
+    ConfHarness.withTempDir "iniconf_sh" (fn dir =>
+      let
+        val outFile = dir ^ "/out.txt"
+        val status = Sh.exec {
+          cmd = ["/bin/sh", "-c", cmd],
+          dir = NONE,
+          stdin = "",
+          stdout = outFile,
+          stderr = outFile,
+          timeout = 60
+        }
+        val output = if exists outFile then readText outFile else ""
+      in
+        (status, output)
+      end)
 
   fun hasTool cmd =
     let val (st, _) = runShell ("command -v " ^ shQuote cmd ^ " >/dev/null 2>&1")
@@ -104,19 +67,14 @@ struct
     (ignore (f ()); false) handle IniPos.IniError _ => true
 
   (* ---- Accumulator for pass/fail/skip ---- *)
-  type tally = {passed : int ref, failed : int ref, skipped : int ref}
-
-  fun newTally () : tally = {passed = ref 0, failed = ref 0, skipped = ref 0}
+  type tally = ConfHarness.tally
 
   fun record (t : tally, label : string, ok : bool, detail : string) =
-    if ok then #passed t := !(#passed t) + 1
-    else
-      (#failed t := !(#failed t) + 1;
-       print ("FAIL " ^ label ^ ": " ^ detail ^ "\n"))
+    if ok then ConfHarness.recordPass (t, label)
+    else (ConfHarness.recordFail (t, label, detail); print ("FAIL " ^ label ^ ": " ^ detail ^ "\n"))
 
   fun recordSkip (t : tally, label : string, reason : string) =
-    (#skipped t := !(#skipped t) + 1;
-     ignore (label, reason))
+    ConfHarness.recordSkip (t, label, reason)
 
   (* ---- 1. Embedded offline upstream conformance vectors ---- *)
   fun runOfflineVectors (t : tally) =
@@ -437,15 +395,19 @@ struct
       let
         val sampleBasic =
           "[DEFAULT]\nbase = /opt\nmode : fast\n\n[App]\nbin = %(base)s/bin\nnotes = alpha\n  # skip\n  beta\n\n  delta\n"
-        val pyBasicFile = mkTmpFile "_py_basic.ini"
-        val () = writeText (pyBasicFile, sampleBasic)
-        val (st1, out1) = runShell (
-          "python3 -c " ^ shQuote (
-            "import configparser, json, sys; cp = configparser.ConfigParser(); "
-            ^ "cp.read(sys.argv[1], encoding='utf-8'); "
-            ^ "print(json.dumps({s: {k: cp[s][k] for k in cp[s]} for s in cp.sections()}, sort_keys=True))"
-          ) ^ " " ^ shQuote pyBasicFile)
-        val () = OS.FileSys.remove pyBasicFile handle _ => ()
+        val (st1, out1) =
+          ConfHarness.withTempDir "iniconf_pyb" (fn dir =>
+            let
+              val pyBasicFile = dir ^ "/py_basic.ini"
+              val () = writeText (pyBasicFile, sampleBasic)
+            in
+              runShell (
+                "python3 -c " ^ shQuote (
+                  "import configparser, json, sys; cp = configparser.ConfigParser(); "
+                  ^ "cp.read(sys.argv[1], encoding='utf-8'); "
+                  ^ "print(json.dumps({s: {k: cp[s][k] for k in cp[s]} for s in cp.sections()}, sort_keys=True))"
+                ) ^ " " ^ shQuote pyBasicFile)
+            end)
         val runeBasic = Ini.parseWith IniConfig.python sampleBasic
         val okBasic =
           st1 = 0
@@ -461,15 +423,19 @@ struct
 
         val sampleExt =
           "[paths]\nhome = /srv\ndata = ${home}/data\n[svc]\nlog = ${paths:data}/log\nprice = $$50\n"
-        val pyExtFile = mkTmpFile "_py_ext.ini"
-        val () = writeText (pyExtFile, sampleExt)
-        val (st2, out2) = runShell (
-          "python3 -c " ^ shQuote (
-            "import configparser, json, sys; cp = configparser.ConfigParser(interpolation=configparser.ExtendedInterpolation()); "
-            ^ "cp.read(sys.argv[1], encoding='utf-8'); "
-            ^ "print(json.dumps({s: {k: cp[s][k] for k in cp[s]} for s in cp.sections()}, sort_keys=True))"
-          ) ^ " " ^ shQuote pyExtFile)
-        val () = OS.FileSys.remove pyExtFile handle _ => ()
+        val (st2, out2) =
+          ConfHarness.withTempDir "iniconf_pye" (fn dir =>
+            let
+              val pyExtFile = dir ^ "/py_ext.ini"
+              val () = writeText (pyExtFile, sampleExt)
+            in
+              runShell (
+                "python3 -c " ^ shQuote (
+                  "import configparser, json, sys; cp = configparser.ConfigParser(interpolation=configparser.ExtendedInterpolation()); "
+                  ^ "cp.read(sys.argv[1], encoding='utf-8'); "
+                  ^ "print(json.dumps({s: {k: cp[s][k] for k in cp[s]} for s in cp.sections()}, sort_keys=True))"
+                ) ^ " " ^ shQuote pyExtFile)
+            end)
         val extCfg = IniConfig.withInterpolation IniConfig.ExtendedInterpolation IniConfig.python
         val runeExt = Ini.parseWith extCfg sampleExt
         val okExt =
@@ -517,67 +483,66 @@ struct
   fun runOracleGitConfig (t : tally) =
     if not (hasTool "git") then recordSkip (t, "oracle.git.config", "git missing")
     else
-      let
-        val gitSrc =
-          "[core]\n"
-          ^ "\tbare = false\n"
-          ^ "\tautocrlf\n"
-          ^ "\tpackedGitLimit = 256m\n"
-          ^ "\tcont = foo\\\n"
-          ^ "bar\n"
-          ^ "\tmixed = a\"b # keep\"c # drop\n"
-          ^ "[remote \"Origin\"]\n"
-          ^ "\turl = https://example.com/a.git\n"
-          ^ "\tfetch = +refs/heads/*:refs/remotes/origin/*\n"
-          ^ "\tfetch = +refs/tags/*:refs/tags/*\n"
-          ^ "[remote \"Sub\\\"B]C\"]\n"
-          ^ "\turl = ssh://git@host/repo.git\n"
-          ^ "[Branch.Main]\n"
-          ^ "\tmerge = refs/heads/main\n"
-        val f = mkTmpFile "_git.conf"
-        val () = writeText (f, gitSrc)
-        val (st1, out1) = runShell (
-          "python3 -c " ^ shQuote (
-            "import subprocess, json, sys; "
-            ^ "raw = subprocess.check_output(['git', 'config', '--file', sys.argv[1], '--list', '--null']); "
-            ^ "items = [x.decode('utf-8') for x in raw.split(b'\\x00') if x]; "
-            ^ "lim = subprocess.check_output(['git', 'config', '--file', sys.argv[1], '--type=int', 'core.packedgitlimit']).decode().strip(); "
-            ^ "ac = subprocess.check_output(['git', 'config', '--file', sys.argv[1], '--type=bool', 'core.autocrlf']).decode().strip(); "
-            ^ "print(json.dumps({'items': items, 'lim': lim, 'ac': ac}))"
-          ) ^ " " ^ shQuote f)
-        val rDoc = Ini.parseWith IniConfig.git gitSrc
-        val okGit =
-          st1 = 0
-          andalso (let
-                     val j = Json.decode (trim out1)
-                     val limOk = Json.member ("lim", j) = SOME (Json.String (IntInf.toString (valOf (Ini.getGitInt (rDoc, Ini.sec "core", "packedgitlimit")))))
-                     val acOk = Json.member ("ac", j) = SOME (Json.String (if valOf (Ini.getBool (rDoc, Ini.sec "core", "autocrlf")) then "true" else "false"))
-                     val items = case Json.member ("items", j) of SOME (Json.Array xs) => xs | _ => []
-                     fun hasPair (k, v) = List.exists (fn Json.String s => s = k ^ "\n" ^ v | _ => false) items
-                   in
-                     limOk andalso acOk
-                     andalso hasPair ("core.cont", valOf (Ini.get (rDoc, Ini.sec "core", "cont")))
-                     andalso hasPair ("core.mixed", valOf (Ini.get (rDoc, Ini.sec "core", "mixed")))
-                     andalso hasPair ("remote.Origin.url", valOf (Ini.get (rDoc, Ini.subsec ("remote", "Origin"), "url")))
-                     andalso hasPair ("remote.Sub\"B]C.url", valOf (Ini.get (rDoc, Ini.subsec ("remote", "Sub\"B]C"), "url")))
-                     andalso hasPair ("branch.main.merge", valOf (Ini.get (rDoc, Ini.subsec ("branch", "main"), "merge")))
-                   end handle _ => false)
-        val () = record (t, "oracle.git.config.parse_and_types", okGit, "output=" ^ out1)
+      ConfHarness.withTempDir "iniconf_git" (fn dir =>
+        let
+          val gitSrc =
+            "[core]\n"
+            ^ "\tbare = false\n"
+            ^ "\tautocrlf\n"
+            ^ "\tpackedGitLimit = 256m\n"
+            ^ "\tcont = foo\\\n"
+            ^ "bar\n"
+            ^ "\tmixed = a\"b # keep\"c # drop\n"
+            ^ "[remote \"Origin\"]\n"
+            ^ "\turl = https://example.com/a.git\n"
+            ^ "\tfetch = +refs/heads/*:refs/remotes/origin/*\n"
+            ^ "\tfetch = +refs/tags/*:refs/tags/*\n"
+            ^ "[remote \"Sub\\\"B]C\"]\n"
+            ^ "\turl = ssh://git@host/repo.git\n"
+            ^ "[Branch.Main]\n"
+            ^ "\tmerge = refs/heads/main\n"
+          val f = dir ^ "/git.conf"
+          val () = writeText (f, gitSrc)
+          val (st1, out1) = runShell (
+            "python3 -c " ^ shQuote (
+              "import subprocess, json, sys; "
+              ^ "raw = subprocess.check_output(['git', 'config', '--file', sys.argv[1], '--list', '--null']); "
+              ^ "items = [x.decode('utf-8') for x in raw.split(b'\\x00') if x]; "
+              ^ "lim = subprocess.check_output(['git', 'config', '--file', sys.argv[1], '--type=int', 'core.packedgitlimit']).decode().strip(); "
+              ^ "ac = subprocess.check_output(['git', 'config', '--file', sys.argv[1], '--type=bool', 'core.autocrlf']).decode().strip(); "
+              ^ "print(json.dumps({'items': items, 'lim': lim, 'ac': ac}))"
+            ) ^ " " ^ shQuote f)
+          val rDoc = Ini.parseWith IniConfig.git gitSrc
+          val okGit =
+            st1 = 0
+            andalso (let
+                       val j = Json.decode (trim out1)
+                       val limOk = Json.member ("lim", j) = SOME (Json.String (IntInf.toString (valOf (Ini.getGitInt (rDoc, Ini.sec "core", "packedgitlimit")))))
+                       val acOk = Json.member ("ac", j) = SOME (Json.String (if valOf (Ini.getBool (rDoc, Ini.sec "core", "autocrlf")) then "true" else "false"))
+                       val items = case Json.member ("items", j) of SOME (Json.Array xs) => xs | _ => []
+                       fun hasPair (k, v) = List.exists (fn Json.String s => s = k ^ "\n" ^ v | _ => false) items
+                     in
+                       limOk andalso acOk
+                       andalso hasPair ("core.cont", valOf (Ini.get (rDoc, Ini.sec "core", "cont")))
+                       andalso hasPair ("core.mixed", valOf (Ini.get (rDoc, Ini.sec "core", "mixed")))
+                       andalso hasPair ("remote.Origin.url", valOf (Ini.get (rDoc, Ini.subsec ("remote", "Origin"), "url")))
+                       andalso hasPair ("remote.Sub\"B]C.url", valOf (Ini.get (rDoc, Ini.subsec ("remote", "Sub\"B]C"), "url")))
+                       andalso hasPair ("branch.main.merge", valOf (Ini.get (rDoc, Ini.subsec ("branch", "main"), "merge")))
+                     end handle _ => false)
+          val () = record (t, "oracle.git.config.parse_and_types", okGit, "output=" ^ out1)
 
-        (* Live surgical edit oracle: edit with IniDoc AND verify git reads the exact updated value + untouched comments! *)
-        val edited = IniDoc.set (IniDoc.parseWith IniConfig.git gitSrc, Ini.subsec ("remote", "Origin"), "url", "https://rune.dev/new.git")
-        val f2 = mkTmpFile "_git_edited.conf"
-        val () = IniDoc.writeFile f2 edited
-        val (st2, out2) = runShell ("git config --file " ^ shQuote f2 ^ " --get remote.Origin.url")
-        val () = OS.FileSys.remove f handle _ => ()
-        val () = OS.FileSys.remove f2 handle _ => ()
-        val () = record (t, "oracle.git.config.surgical_edit",
-          st2 = 0 andalso trim out2 = "https://rune.dev/new.git"
-          andalso String.isSubstring "# drop\n" (IniDoc.toString edited),
-          "git edit verification failed: " ^ out2)
-      in
-        ()
-      end
+          (* Live surgical edit oracle: edit with IniDoc AND verify git reads the exact updated value + untouched comments! *)
+          val edited = IniDoc.set (IniDoc.parseWith IniConfig.git gitSrc, Ini.subsec ("remote", "Origin"), "url", "https://rune.dev/new.git")
+          val f2 = dir ^ "/git_edited.conf"
+          val () = IniDoc.writeFile f2 edited
+          val (st2, out2) = runShell ("git config --file " ^ shQuote f2 ^ " --get remote.Origin.url")
+          val () = record (t, "oracle.git.config.surgical_edit",
+            st2 = 0 andalso trim out2 = "https://rune.dev/new.git"
+            andalso String.isSubstring "# drop\n" (IniDoc.toString edited),
+            "git edit verification failed: " ^ out2)
+        in
+          ()
+        end)
 
   fun runOracleGLibKeyFile (t : tally) =
     let
@@ -585,101 +550,101 @@ struct
     in
       if probeSt <> 0 then recordSkip (t, "oracle.glib.keyfile", "GLib GI bindings absent")
       else
-        let
-          val src =
-            "# Freedesktop Desktop Entry\n"
-            ^ "[Desktop Entry]\n"
-            ^ "Type=Application\n"
-            ^ "Name=Rune\n"
-            ^ "Name[sr]=Serb\n"
-            ^ "Name[sr@latin]=SerbLat\n"
-            ^ "Name[sr_RS]=SerbRS\n"
-            ^ "Name[sr_RS@latin]=SerbRSLat\n"
-            ^ "Comment=\\sLead\\nLine2\\tTab\\\\Back\n"
-            ^ "MimeType=text/plain;text/x-sml\\;v2;application/x-rune;\n"
-          val f = mkTmpFile "_glib.desktop"
-          val () = writeText (f, src)
-          val (st, out) = runShell (
-            "python3 -c " ^ shQuote (
-              "import gi, json, sys; gi.require_version('GLib', '2.0'); from gi.repository import GLib; "
-              ^ "data = open(sys.argv[1], 'rb').read(); "
-              ^ "kf = GLib.KeyFile.new(); "
-              ^ "kf.load_from_data(data.decode('utf-8'), len(data), GLib.KeyFileFlags.KEEP_COMMENTS | GLib.KeyFileFlags.KEEP_TRANSLATIONS); "
-              ^ "print(json.dumps({"
-              ^ "'comment': kf.get_string('Desktop Entry', 'Comment'), "
-              ^ "'mime': kf.get_string_list('Desktop Entry', 'MimeType'), "
-              ^ "'loc1': kf.get_locale_string('Desktop Entry', 'Name', 'sr_RS.UTF-8@latin'), "
-              ^ "'loc2': kf.get_locale_string('Desktop Entry', 'Name', 'sr_RS.UTF-8'), "
-              ^ "'loc3': kf.get_locale_string('Desktop Entry', 'Name', 'sr_BA.UTF-8@latin'), "
-              ^ "'loc4': kf.get_locale_string('Desktop Entry', 'Name', 'sr_ME.UTF-8'), "
-              ^ "'loc5': kf.get_locale_string('Desktop Entry', 'Name', 'ja_JP.UTF-8')"
-              ^ "}))"
-            ) ^ " " ^ shQuote f)
-          val () = OS.FileSys.remove f handle _ => ()
-          val rDoc = Ini.parseWith IniConfig.freedesktop src
-          val de = Ini.sec "Desktop Entry"
-          val ok =
-            st = 0
-            andalso (let
-                       val j = Json.decode (trim out)
-                       val cOk = Json.member ("comment", j) = SOME (Json.String (valOf (Ini.get (rDoc, de, "Comment"))))
-                       val mOk = Json.member ("mime", j) = SOME (Json.Array (List.map Json.String (valOf (Ini.getList #";" (rDoc, de, "MimeType")))))
-                       val l1 = Json.member ("loc1", j) = SOME (Json.String (valOf (Ini.getLocalized (rDoc, de, "Name", "sr_RS.UTF-8@latin"))))
-                       val l2 = Json.member ("loc2", j) = SOME (Json.String (valOf (Ini.getLocalized (rDoc, de, "Name", "sr_RS.UTF-8"))))
-                       val l3 = Json.member ("loc3", j) = SOME (Json.String (valOf (Ini.getLocalized (rDoc, de, "Name", "sr_BA.UTF-8@latin"))))
-                       val l4 = Json.member ("loc4", j) = SOME (Json.String (valOf (Ini.getLocalized (rDoc, de, "Name", "sr_ME.UTF-8"))))
-                       val l5 = Json.member ("loc5", j) = SOME (Json.String (valOf (Ini.getLocalized (rDoc, de, "Name", "ja_JP.UTF-8"))))
-                     in
-                       cOk andalso mOk andalso l1 andalso l2 andalso l3 andalso l4 andalso l5
-                     end handle _ => false)
-        in
-          record (t, "oracle.glib.keyfile.differential", ok, "output=" ^ out)
-        end
+        ConfHarness.withTempDir "iniconf_glib" (fn dir =>
+          let
+            val src =
+              "# Freedesktop Desktop Entry\n"
+              ^ "[Desktop Entry]\n"
+              ^ "Type=Application\n"
+              ^ "Name=Rune\n"
+              ^ "Name[sr]=Serb\n"
+              ^ "Name[sr@latin]=SerbLat\n"
+              ^ "Name[sr_RS]=SerbRS\n"
+              ^ "Name[sr_RS@latin]=SerbRSLat\n"
+              ^ "Comment=\\sLead\\nLine2\\tTab\\\\Back\n"
+              ^ "MimeType=text/plain;text/x-sml\\;v2;application/x-rune;\n"
+            val f = dir ^ "/glib.desktop"
+            val () = writeText (f, src)
+            val (st, out) = runShell (
+              "python3 -c " ^ shQuote (
+                "import gi, json, sys; gi.require_version('GLib', '2.0'); from gi.repository import GLib; "
+                ^ "data = open(sys.argv[1], 'rb').read(); "
+                ^ "kf = GLib.KeyFile.new(); "
+                ^ "kf.load_from_data(data.decode('utf-8'), len(data), GLib.KeyFileFlags.KEEP_COMMENTS | GLib.KeyFileFlags.KEEP_TRANSLATIONS); "
+                ^ "print(json.dumps({"
+                ^ "'comment': kf.get_string('Desktop Entry', 'Comment'), "
+                ^ "'mime': kf.get_string_list('Desktop Entry', 'MimeType'), "
+                ^ "'loc1': kf.get_locale_string('Desktop Entry', 'Name', 'sr_RS.UTF-8@latin'), "
+                ^ "'loc2': kf.get_locale_string('Desktop Entry', 'Name', 'sr_RS.UTF-8'), "
+                ^ "'loc3': kf.get_locale_string('Desktop Entry', 'Name', 'sr_BA.UTF-8@latin'), "
+                ^ "'loc4': kf.get_locale_string('Desktop Entry', 'Name', 'sr_ME.UTF-8'), "
+                ^ "'loc5': kf.get_locale_string('Desktop Entry', 'Name', 'ja_JP.UTF-8')"
+                ^ "}))"
+              ) ^ " " ^ shQuote f)
+            val rDoc = Ini.parseWith IniConfig.freedesktop src
+            val de = Ini.sec "Desktop Entry"
+            val ok =
+              st = 0
+              andalso (let
+                         val j = Json.decode (trim out)
+                         val cOk = Json.member ("comment", j) = SOME (Json.String (valOf (Ini.get (rDoc, de, "Comment"))))
+                         val mOk = Json.member ("mime", j) = SOME (Json.Array (List.map Json.String (valOf (Ini.getList #";" (rDoc, de, "MimeType")))))
+                         val l1 = Json.member ("loc1", j) = SOME (Json.String (valOf (Ini.getLocalized (rDoc, de, "Name", "sr_RS.UTF-8@latin"))))
+                         val l2 = Json.member ("loc2", j) = SOME (Json.String (valOf (Ini.getLocalized (rDoc, de, "Name", "sr_RS.UTF-8"))))
+                         val l3 = Json.member ("loc3", j) = SOME (Json.String (valOf (Ini.getLocalized (rDoc, de, "Name", "sr_BA.UTF-8@latin"))))
+                         val l4 = Json.member ("loc4", j) = SOME (Json.String (valOf (Ini.getLocalized (rDoc, de, "Name", "sr_ME.UTF-8"))))
+                         val l5 = Json.member ("loc5", j) = SOME (Json.String (valOf (Ini.getLocalized (rDoc, de, "Name", "ja_JP.UTF-8"))))
+                       in
+                         cOk andalso mOk andalso l1 andalso l2 andalso l3 andalso l4 andalso l5
+                       end handle _ => false)
+          in
+            record (t, "oracle.glib.keyfile.differential", ok, "output=" ^ out)
+          end)
     end
 
   fun runOraclePhp (t : tally) =
     if not (hasTool "php") then recordSkip (t, "oracle.php.parse_ini", "php missing")
     else
-      let
-        val src =
-          "; php.ini test\n"
-          ^ "[s]\n"
-          ^ "msg = \"line1\nline2\" ; inline\n"
-          ^ "flag = Off\n"
-          ^ "port = 8080\n"
-          ^ "arr[] = x\n"
-          ^ "arr[] = y\n"
-          ^ "map[k] = v\n"
-        val f = mkTmpFile "_php.ini"
-        val () = writeText (f, src)
-        val (st, out) = runShell (
-          "php -r " ^ shQuote (
-            "$a = parse_ini_file($argv[1], true, INI_SCANNER_TYPED); echo json_encode($a);"
-          ) ^ " -- " ^ shQuote f)
-        val () = OS.FileSys.remove f handle _ => ()
-        val rDoc = Ini.parseWith IniConfig.php src
-        val s = Ini.sec "s"
-        val ok =
-          st = 0
-          andalso (let
-                     val j = Json.decode (trim out)
-                     val sObj = valOf (Json.member ("s", j))
-                     val msgOk = Json.member ("msg", sObj) = SOME (Json.String (valOf (Ini.get (rDoc, s, "msg"))))
-                     val flagOk = Json.member ("flag", sObj) = SOME (Json.Bool (valOf (Ini.getBool (rDoc, s, "flag"))))
-                     val portOk = Json.member ("port", sObj) = SOME (Json.Number (Int.toString (valOf (Ini.getInt (rDoc, s, "port")))))
-                     val arrVals = List.mapPartial (fn e => if #key e = "arr" andalso #arrayKey e = SOME IniStream.ArrayPush then #value e else NONE) (Ini.entries (rDoc, s))
-                     val arrOk = Json.member ("arr", sObj) = SOME (Json.Array (List.map Json.String arrVals))
-                     val mapVal = List.find (fn e => #key e = "map" andalso #arrayKey e = SOME (IniStream.ArrayAssoc "k")) (Ini.entries (rDoc, s))
-                     val mapOk =
-                       case (Json.member ("map", sObj), mapVal) of
-                         (SOME mObj, SOME e) => Json.member ("k", mObj) = SOME (Json.String (valOf (#value e)))
-                       | _ => false
-                   in
-                     msgOk andalso flagOk andalso portOk andalso arrOk andalso mapOk
-                   end handle _ => false)
-      in
-        record (t, "oracle.php.parse_ini_typed", ok, "output=" ^ out)
-      end
+      ConfHarness.withTempDir "iniconf_php" (fn dir =>
+        let
+          val src =
+            "; php.ini test\n"
+            ^ "[s]\n"
+            ^ "msg = \"line1\nline2\" ; inline\n"
+            ^ "flag = Off\n"
+            ^ "port = 8080\n"
+            ^ "arr[] = x\n"
+            ^ "arr[] = y\n"
+            ^ "map[k] = v\n"
+          val f = dir ^ "/php.ini"
+          val () = writeText (f, src)
+          val (st, out) = runShell (
+            "php -r " ^ shQuote (
+              "$a = parse_ini_file($argv[1], true, INI_SCANNER_TYPED); echo json_encode($a);"
+            ) ^ " -- " ^ shQuote f)
+          val rDoc = Ini.parseWith IniConfig.php src
+          val s = Ini.sec "s"
+          val ok =
+            st = 0
+            andalso (let
+                       val j = Json.decode (trim out)
+                       val sObj = valOf (Json.member ("s", j))
+                       val msgOk = Json.member ("msg", sObj) = SOME (Json.String (valOf (Ini.get (rDoc, s, "msg"))))
+                       val flagOk = Json.member ("flag", sObj) = SOME (Json.Bool (valOf (Ini.getBool (rDoc, s, "flag"))))
+                       val portOk = Json.member ("port", sObj) = SOME (Json.Number (Int.toString (valOf (Ini.getInt (rDoc, s, "port")))))
+                       val arrVals = List.mapPartial (fn e => if #key e = "arr" andalso #arrayKey e = SOME IniStream.ArrayPush then #value e else NONE) (Ini.entries (rDoc, s))
+                       val arrOk = Json.member ("arr", sObj) = SOME (Json.Array (List.map Json.String arrVals))
+                       val mapVal = List.find (fn e => #key e = "map" andalso #arrayKey e = SOME (IniStream.ArrayAssoc "k")) (Ini.entries (rDoc, s))
+                       val mapOk =
+                         case (Json.member ("map", sObj), mapVal) of
+                           (SOME mObj, SOME e) => Json.member ("k", mObj) = SOME (Json.String (valOf (#value e)))
+                         | _ => false
+                     in
+                       msgOk andalso flagOk andalso portOk andalso arrOk andalso mapOk
+                     end handle _ => false)
+        in
+          record (t, "oracle.php.parse_ini_typed", ok, "output=" ^ out)
+        end)
 
   fun runOraclePythonIniconfig (t : tally) =
     let
@@ -687,31 +652,31 @@ struct
     in
       if probeSt <> 0 then recordSkip (t, "oracle.python.iniconfig", "iniconfig missing")
       else
-        let
-          val src = "[pytest]\naddopts = -q\n  -ra\nminversion = 7.0\n"
-          val f = mkTmpFile "_pytest.ini"
-          val () = writeText (f, src)
-          val (st, out) = runShell (
-            "python3 -c " ^ shQuote (
-              "import iniconfig, json, sys; c = iniconfig.IniConfig(sys.argv[1]); "
-              ^ "print(json.dumps({s: dict(c[s].items()) for s in c.sections}))"
-            ) ^ " " ^ shQuote f)
-          val () = OS.FileSys.remove f handle _ => ()
-          val cfg = IniConfig.withInterpolation IniConfig.NoInterpolation IniConfig.python
-          val rDoc = Ini.parseWith cfg src
-          val ps = Ini.sec "pytest"
-          val ok =
-            st = 0
-            andalso (let
-                       val j = Json.decode (trim out)
-                       val pObj = valOf (Json.member ("pytest", j))
-                     in
-                       Json.member ("addopts", pObj) = SOME (Json.String (valOf (Ini.get (rDoc, ps, "addopts"))))
-                       andalso Json.member ("minversion", pObj) = SOME (Json.String (valOf (Ini.get (rDoc, ps, "minversion"))))
-                     end handle _ => false)
-        in
-          record (t, "oracle.python.iniconfig", ok, "output=" ^ out)
-        end
+        ConfHarness.withTempDir "iniconf_pytest" (fn dir =>
+          let
+            val src = "[pytest]\naddopts = -q\n  -ra\nminversion = 7.0\n"
+            val f = dir ^ "/pytest.ini"
+            val () = writeText (f, src)
+            val (st, out) = runShell (
+              "python3 -c " ^ shQuote (
+                "import iniconfig, json, sys; c = iniconfig.IniConfig(sys.argv[1]); "
+                ^ "print(json.dumps({s: dict(c[s].items()) for s in c.sections}))"
+              ) ^ " " ^ shQuote f)
+            val cfg = IniConfig.withInterpolation IniConfig.NoInterpolation IniConfig.python
+            val rDoc = Ini.parseWith cfg src
+            val ps = Ini.sec "pytest"
+            val ok =
+              st = 0
+              andalso (let
+                         val j = Json.decode (trim out)
+                         val pObj = valOf (Json.member ("pytest", j))
+                       in
+                         Json.member ("addopts", pObj) = SOME (Json.String (valOf (Ini.get (rDoc, ps, "addopts"))))
+                         andalso Json.member ("minversion", pObj) = SOME (Json.String (valOf (Ini.get (rDoc, ps, "minversion"))))
+                       end handle _ => false)
+          in
+            record (t, "oracle.python.iniconfig", ok, "output=" ^ out)
+          end)
     end
 
   val allGroups = [
@@ -721,13 +686,13 @@ struct
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val inihDir = ref "/tmp/opencode/inih"
       val goIniDir = ref "/tmp/opencode/go-ini"
       val ecDir = ref "/tmp/opencode/editorconfig-core-test"
       val cuDir = ref "/tmp/opencode/configupdater"
       val noOracle = ref false
       val only = ref (NONE : string option)
-      val listMode = ref false
 
       fun parseArgs [] = ()
         | parseArgs ("--inih" :: d :: rest) = (inihDir := d; parseArgs rest)
@@ -736,20 +701,18 @@ struct
         | parseArgs ("--configupdater" :: d :: rest) = (cuDir := d; parseArgs rest)
         | parseArgs ("--no-oracle" :: rest) = (noOracle := true; parseArgs rest)
         | parseArgs ("--only" :: c :: rest) = (only := SOME c; parseArgs rest)
-        | parseArgs ("--list" :: rest) = (listMode := true; parseArgs rest)
         | parseArgs (_ :: rest) = parseArgs rest
 
-      val () = parseArgs args
+      val () = parseArgs (#rest opts)
     in
-      if !listMode then
+      if #listOnly opts then
         List.app (fn g => print (g ^ "\n")) allGroups
       else
         let
-          val t = newTally ()
+          val t = ConfHarness.newTally {suite = "iniconf", maxPrint = #maxPrint opts}
           fun want name =
-            case !only of
-              NONE => true
-            | SOME target => target = name
+            (case !only of NONE => true | SOME target => target = name)
+            andalso ConfHarness.matchesFilter (opts, name)
           val () = if want "offline" then runOfflineVectors t else ()
           val () = if want "inih" then runInihCorpus (t, !inihDir) else ()
           val () = if want "go-ini" then runGoIniCorpus (t, !goIniDir) else ()
@@ -763,15 +726,9 @@ struct
                if want "oracle-php" then runOraclePhp t else ();
                if want "oracle-iniconfig" then runOraclePythonIniconfig t else ())
             else ()
-          val p = !(#passed t)
-          val f = !(#failed t)
-          val total = p + f
+          val st = ConfHarness.finish t
         in
-          if f = 0 then
-            print ("PASS iniconf: " ^ Int.toString p ^ "/" ^ Int.toString total ^ " passed (0 failed)\n")
-          else
-            (print ("FAIL iniconf: " ^ Int.toString p ^ "/" ^ Int.toString total ^ " passed (" ^ Int.toString f ^ " failed)\n");
-             OS.Process.exit OS.Process.failure)
+          if OS.Process.isSuccess st then () else OS.Process.exit OS.Process.failure
         end
     end
 end

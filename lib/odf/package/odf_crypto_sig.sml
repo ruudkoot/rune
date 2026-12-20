@@ -74,7 +74,7 @@ sig
     | IntegrityCheckFailed
 
   (* Raised on encryption, decryption, KDF limit, or authentication failures. *)
-  exception OdfCryptoError of {kind : error_kind, message : string}
+  exception CryptoError of {kind : error_kind, message : string}
 
   (* `deriveArgon2id spec` computes RFC 9106 Argon2id with empty secret and associated data.
 

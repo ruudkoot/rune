@@ -29,8 +29,8 @@ What each means is on [`HTML_CONFIG`](../sig/HTML_CONFIG.md); the types are this
 | val | [`collectErrorsOf`](../sig/HTML_CONFIG.md#val-collecterrorsof) | `config -> bool` |
 | val | [`default`](../sig/HTML_CONFIG.md#val-default) | `config` |
 | val | [`defaultLimits`](../sig/HTML_CONFIG.md#val-defaultlimits) | `limits` |
-| val | [`encodingOf`](../sig/HTML_CONFIG.md#val-encodingof) | `config -> WhatwgEncoding.encoding option` |
-| val | [`fallbackEncodingOf`](../sig/HTML_CONFIG.md#val-fallbackencodingof) | `config -> WhatwgEncoding.encoding` |
+| val | [`encodingOf`](../sig/HTML_CONFIG.md#val-encodingof) | `config -> Encoding.scheme option` |
+| val | [`fallbackEncodingOf`](../sig/HTML_CONFIG.md#val-fallbackencodingof) | `config -> Encoding.scheme` |
 | val | [`limitsOf`](../sig/HTML_CONFIG.md#val-limitsof) | `config -> limits` |
 | val | [`preserveCommentsOf`](../sig/HTML_CONFIG.md#val-preservecommentsof) | `config -> bool` |
 | val | [`scriptingOf`](../sig/HTML_CONFIG.md#val-scriptingof) | `config -> bool` |
@@ -40,8 +40,8 @@ What each means is on [`HTML_CONFIG`](../sig/HTML_CONFIG.md); the types are this
 | val | [`withAllowMetaEncodingChange`](../sig/HTML_CONFIG.md#val-withallowmetaencodingchange) | `bool -> config -> config` |
 | val | [`withBaseUri`](../sig/HTML_CONFIG.md#val-withbaseuri) | `string option -> config -> config` |
 | val | [`withCollectErrors`](../sig/HTML_CONFIG.md#val-withcollecterrors) | `bool -> config -> config` |
-| val | [`withEncoding`](../sig/HTML_CONFIG.md#val-withencoding) | `WhatwgEncoding.encoding option -> config -> config` |
-| val | [`withFallbackEncoding`](../sig/HTML_CONFIG.md#val-withfallbackencoding) | `WhatwgEncoding.encoding -> config -> config` |
+| val | [`withEncoding`](../sig/HTML_CONFIG.md#val-withencoding) | `Encoding.scheme option -> config -> config` |
+| val | [`withFallbackEncoding`](../sig/HTML_CONFIG.md#val-withfallbackencoding) | `Encoding.scheme -> config -> config` |
 | val | [`withLimits`](../sig/HTML_CONFIG.md#val-withlimits) | `limits -> config -> config` |
 | val | [`withPreserveComments`](../sig/HTML_CONFIG.md#val-withpreservecomments) | `bool -> config -> config` |
 | val | [`withScripting`](../sig/HTML_CONFIG.md#val-withscripting) | `bool -> config -> config` |

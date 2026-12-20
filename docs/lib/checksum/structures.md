@@ -23,10 +23,11 @@ the signature names and no others.
 | [`Crc32Ogg`](str/Crc32Ogg.md) | :> | [`CHECKSUM`](sig/CHECKSUM.md) | `where type value = Word32.word` |  | [lib/checksum/crc32.sml](../../../lib/checksum/crc32.sml) |
 | [`Crc64Xz`](str/Crc64Xz.md) | :> | [`CHECKSUM`](sig/CHECKSUM.md) | `where type value = Word64.word` |  | [lib/checksum/crc64.sml](../../../lib/checksum/crc64.sml) |
 | [`Crc8`](str/Crc8.md) | :> | [`CHECKSUM`](sig/CHECKSUM.md) | `where type value = Word8.word` |  | [lib/checksum/crc8.sml](../../../lib/checksum/crc8.sml) |
-| [`Fnv1a`](str/Fnv1a.md) | :> | [`FNV1A`](sig/FNV1A.md) |  |  | [lib/checksum/fnv1a.sml](../../../lib/checksum/fnv1a.sml) |
-| [`Murmur2`](str/Murmur2.md) | :> | [`MURMUR2`](sig/MURMUR2.md) |  |  | [lib/checksum/murmur2.sml](../../../lib/checksum/murmur2.sml) |
-| [`Xxh32`](str/Xxh32.md) | :> | [`XXHASH`](sig/XXHASH.md) | `where type digest = Word32.word` |  | [lib/checksum/xxh32.sml](../../../lib/checksum/xxh32.sml) |
-| [`Xxh64`](str/Xxh64.md) | :> | [`XXHASH`](sig/XXHASH.md) | `where type digest = Word64.word` |  | [lib/checksum/xxh64.sml](../../../lib/checksum/xxh64.sml) |
+| [`Fnv1a32`](str/Fnv1a32.md) | :> | [`CHECKSUM`](sig/CHECKSUM.md) | `where type value = Word32.word` |  | [lib/checksum/fnv1a.sml](../../../lib/checksum/fnv1a.sml) |
+| [`Fnv1a64`](str/Fnv1a64.md) | :> | [`CHECKSUM`](sig/CHECKSUM.md) | `where type value = Word64.word` |  | [lib/checksum/fnv1a.sml](../../../lib/checksum/fnv1a.sml) |
+| [`Murmur2`](str/Murmur2.md) | :> | [`SEEDED_HASH`](sig/SEEDED_HASH.md) | `where type value = Word32.word` |  | [lib/checksum/murmur2.sml](../../../lib/checksum/murmur2.sml) |
+| [`Xxh32`](str/Xxh32.md) | :> | [`SEEDED_HASH`](sig/SEEDED_HASH.md) | `where type value = Word32.word` |  | [lib/checksum/xxh32.sml](../../../lib/checksum/xxh32.sml) |
+| [`Xxh64`](str/Xxh64.md) | :> | [`SEEDED_HASH`](sig/SEEDED_HASH.md) | `where type value = Word64.word` |  | [lib/checksum/xxh64.sml](../../../lib/checksum/xxh64.sml) |
 
 ---
 

@@ -1131,24 +1131,24 @@ struct
            | ("md5", SOME v) => fail ("XC0036", "p:hash unsupported MD version '" ^ v ^ "' (supported: 5)")
            | _ => ();
            case keyOpt of
-             SOME k => Hex.encodeString (HmacMd5.macString {key = k, message = value})
+             SOME k => Hex.encode (HmacMd5.macString {key = k, message = value})
            | NONE => fail ("XC0036", "p:hash HMAC-MD5 requires 'key' in parameters map"))
         else if alg = "md5" orelse alg = "md" then
           (case verNorm of
-             NONE => Hex.encodeString (Md5.digest value)
-           | SOME "" => Hex.encodeString (Md5.digest value)
-           | SOME "5" => Hex.encodeString (Md5.digest value)
+             NONE => Hex.encode (Md5.digestString value)
+           | SOME "" => Hex.encode (Md5.digestString value)
+           | SOME "5" => Hex.encode (Md5.digestString value)
            | SOME v => fail ("XC0036", "p:hash unsupported MD version '" ^ v ^ "' (supported: 5)"))
         else if alg = "hmac" orelse alg = "hmac-sha-256" orelse alg = "hmac-sha256" orelse
                 ((alg = "sha" orelse alg = "sha-256" orelse alg = "sha256") andalso isSome keyOpt) then
           (case keyOpt of
-             SOME k => Hex.encodeString (HmacSha256.macString {key = k, message = value})
+             SOME k => Hex.encode (HmacSha256.macString {key = k, message = value})
            | NONE => fail ("XC0036", "p:hash HMAC requires 'key' in parameters map"))
         else if alg = "sha" orelse alg = "sha-256" orelse alg = "sha256" then
           (case verOpt of
-             NONE => Hex.encodeString (Sha256.digest value)
+             NONE => Hex.encode (Sha256.digestString value)
            | SOME v =>
-               if trim v = "256" orelse trim v = "" then Hex.encodeString (Sha256.digest value)
+               if trim v = "256" orelse trim v = "" then Hex.encode (Sha256.digestString value)
                else fail ("XC0036", "p:hash unsupported SHA version '" ^ v ^ "' (supported: 256)"))
         else
           fail ("XC0036", "p:hash unsupported algorithm '" ^ alg ^ "' (supported: md5, hmac-md5, sha-256, hmac-sha-256)")

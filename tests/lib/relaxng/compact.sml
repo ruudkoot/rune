@@ -67,7 +67,18 @@ struct
       check "duplicate annotation attr rejected"
         (rejects "namespace e = \"urn:e\"\n[ e:k = \"1\" e:k = \"2\" ] element a { empty }");
       check "raw newline in single-quoted string rejected"
-        (rejects "element a { \"bad\nline\" }")
+        (rejects "element a { \"bad\nline\" }");
+      (* B17: malformed UTF-8 and invalid \x{...} scalar escapes rejected cleanly *)
+      check "B17 rejects lone UTF-8 surrogate in raw input"
+        (rejects "element \237\160\128 { empty }");
+      check "B17 rejects > U+10FFFF UTF-8 sequence in raw input"
+        (rejects "element \244\144\128\128 { empty }");
+      check "B17 rejects truncated UTF-8 sequence in raw input"
+        (rejects "element \195 { empty }");
+      check "B17 rejects surrogate \\x{D800} escape"
+        (rejects "element a { \"\\x{D800}\" }");
+      check "B17 rejects > U+10FFFF \\x{110000} escape"
+        (rejects "element a { \"\\x{110000}\" }")
     end
 
   val tests =

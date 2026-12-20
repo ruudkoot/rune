@@ -1,7 +1,7 @@
-(* libraries: test/unit test/property xml calendar odf/package *)
+(* libraries: test/unit test/property xml calendar formula odf/package *)
 (* QuickCheck property tests for lib/odf invariants:
    - OdfOdt section 6.1.2 whitespace encode/decode inverse law
-   - OdfFormula parse (toString e), Excel A1 roundtrip, and shift inverse law
+   - Formula OpenFormula/ExcelA1 parse, roundtrip, and shift inverse law
    - OdfUnit ISO 8601 duration roundtrip
    - OdfPackage Flat XML roundtrip and offset-30 mimetype invariant
    (docs/plans/lib/odf.md, M11). *)
@@ -31,17 +31,17 @@ struct
           Prop.holds (OdfOdt.decodeWhitespaceNodes (OdfOdt.encodeWhitespaceNodes s) = s)))
 
       val coordArb = Arb.pair (Arb.intRange (1, 100), Arb.intRange (1, 50))
-      val () = propOk ("OdfFormula shift inverse & A1 roundtrip",
+      val () = propOk ("Formula OpenFormula shift inverse & ExcelA1 roundtrip",
         Prop.forAll coordArb (fn (r, c) =>
           let
-            val colL = OdfFormula.colToLetters c
-            val src = "of:=SUM([." ^ colL ^ Int.toString r ^ ":." ^ OdfFormula.colToLetters (c + 2) ^ Int.toString (r + 3) ^ "];10)"
-            val e = OdfFormula.parse src
-            val rt = OdfFormula.toString (OdfFormula.parse (OdfFormula.toString e))
-            val exRt = OdfFormula.toString (OdfFormula.fromExcelA1 (OdfFormula.toExcelA1 e))
-            val sh = OdfFormula.shift {dRow = ~5, dCol = ~2} (OdfFormula.shift {dRow = 5, dCol = 2} e)
+            val colL = Formula.colToLetters (c - 1)
+            val src = "of:=SUM([." ^ colL ^ Int.toString r ^ ":." ^ Formula.colToLetters (c + 1) ^ Int.toString (r + 3) ^ "];10)"
+            val e = Formula.parse Formula.OpenFormula src
+            val rt = Formula.toString Formula.OpenFormula (Formula.parse Formula.OpenFormula (Formula.toString Formula.OpenFormula e))
+            val exRt = Formula.toString Formula.OpenFormula (Formula.parse Formula.ExcelA1 (Formula.toString Formula.ExcelA1 e))
+            val sh = Formula.shift {dRow = ~5, dCol = ~2} (Formula.shift {dRow = 5, dCol = 2} e)
           in
-            Prop.holds (rt = src andalso exRt = src andalso OdfFormula.toString sh = src)
+            Prop.holds (rt = src andalso exRt = src andalso Formula.toString Formula.OpenFormula sh = src)
           end))
 
       val secArb = Arb.intRange (0, 500000)

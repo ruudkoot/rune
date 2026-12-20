@@ -492,7 +492,7 @@ keep these invariants:
   `make test-lib-hosts`, the host builds and `make check-cross` leave them
   out. The same Rune-only policy applies to `lib/geom3d`, `lib/math`,
   `lib/font`, `lib/draw`, `lib/calendar`, `lib/plot`, `lib/finance`,
-  `lib/logic`, `lib/realinf`, `lib/html`, `lib/yaml`, `lib/toml`, `lib/markdown/frontmatter`, `lib/asn1`, `lib/asn1/xer`, `lib/asn1/jer`, `lib/ini`, `lib/sgml`, `lib/archive`, `lib/zip`, `lib/arj`, `lib/lha`, `lib/7z`, `lib/tar`, `lib/crypto`, `lib/pki`, `lib/tls`, `lib/quic`, `lib/http`, `lib/zmtp`, `lib/jupyter`, `lib/xmldsig`, `lib/formula`, `lib/opc`, `lib/ooxml`, `lib/relaxng`, `lib/odf/package`, `lib/odf`, `lib/mathml`, `lib/rdf`, `lib/rdf/http`, `lib/rdf/sqlite`, `lib/sqlite`, `lib/csv`, `lib/relation`, `lib/cube`, `lib/svg/draw`, `lib/pdf/draw`, `lib/pdf/xmp`, `lib/riff`, `lib/ogg`, `lib/midi`, `lib/midi/net`, `lib/audio`, `lib/wav`, `lib/flac`, and their `RuneOnly` examples under
+  `lib/logic`, `lib/realinf`, `lib/html`, `lib/yaml`, `lib/toml`, `lib/markdown/frontmatter`, `lib/asn1`, `lib/asn1/xer`, `lib/asn1/jer`, `lib/ini`, `lib/sgml`, `lib/archive`, `lib/zip`, `lib/arj`, `lib/lha`, `lib/7z`, `lib/tar`, `lib/crypto`, `lib/pki`, `lib/tls`, `lib/quic`, `lib/http`, `lib/zmtp`, `lib/jupyter`, `lib/xmldsig`, `lib/formula`, `lib/opc`, `lib/ooxml`, `lib/relaxng`, `lib/odf/package`, `lib/odf`, `lib/mathml`, `lib/mathml/draw`, `lib/mathml/eval`, `lib/rdf`, `lib/rdf/http`, `lib/rdf/sqlite`, `lib/sqlite`, `lib/relation`, `lib/cube`, `lib/svg/draw`, `lib/pdf/draw`, `lib/pdf/xmp`, `lib/riff`, `lib/ogg`, `lib/midi`, `lib/midi/net`, `lib/audio`, `lib/wav`, `lib/flac`, `lib/test/runner`, `lib/ffi/runtime`, `lib/sdl`, `lib/ffi/win32/sdldriver`, `lib/ffi/win32/native`, and their `RuneOnly` examples under
   `examples/{font,draw,calendar,plot,finance,logic,realinf,html,yaml,toml,markdown,asn1,ini,sgml,zip,arj,lha,7z,tar,ooxml,relaxng,odf,crypto,pki,tls,quic,http,mathml,rdf,midi,audio,flac,sqlite,relation,cube,net}/`
   (`docs/plans/lib/plot.md`, D9; `docs/plans/lib/calendar.md`, D9;
   `docs/plans/lib/finance.md`, D11; `docs/plans/lib/logic.md`, D11;
@@ -512,13 +512,14 @@ keep these invariants:
   `docs/plans/lib/relation.md`, D2/D12; `docs/plans/lib/cube.md`, D1/D12): Rune alone
   builds and tests them (`make test-lib`), while `make test-lib-hosts`, the
   host builds, and `make check-cross` leave them out.
-  The same Rune-only rule applies to `lib/language/prolog`, rprolog
-  (`rprolog.build`, `src/rprolog`), and the four standalone solver libraries
-  `lib/rational`, `lib/bdd`, `lib/simplex`, and `lib/fd`
+  The same Rune-only rule applies to `lib/language/prolog` and rprolog
+  (`rprolog.build`, `src/rprolog`)
   (docs/plans/language/prolog.md, D17): Rune alone builds and tests them
   (`make test-lib`, `make test-rprolog`), and other SML host compilers are not
   tested (`tests/runner/libhosts.sml`, `make test-lib-hosts`, the host builds,
-  and `make check-cross` leave them out).
+  and `make check-cross` leave them out); `lib/rational`, `lib/bdd`,
+  `lib/simplex`, and `lib/fd` are portable to all six SML hosts and tested in
+  `tests/runner/libhosts.sml`.
   The same Rune-only rule applies to `lib/net` and `lib/net/sim`
   (docs/plans/lib/net.md, D1 and Q1): Rune alone builds and tests them
   (`make test-lib`), while `make test-lib-hosts`, the host builds, and `make

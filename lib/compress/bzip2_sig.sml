@@ -16,6 +16,13 @@ sig
   (* Mutable streaming BZip2 encoder state. *)
   type deflater
 
+  (* Byte counters and completion status of a streaming BZip2 codec. *)
+  type stats = {
+    totalIn : IntInf.int,
+    totalOut : IntInf.int,
+    finished : bool
+  }
+
   (* Default BZip2 block size factor (`9`, i.e., 900,000 bytes per block).
 
      Example: `defaultBlockSize = 9` *)
@@ -44,6 +51,9 @@ sig
      Raises: `Deflate.CompressError` on malformed streams or `"OUTPUT-LIMIT"`. *)
   val decompressWithLimit : IntInf.int option -> Word8Vector.vector -> Word8Vector.vector
 
+  (* `decompressWith maxOut data` decodes BZip2 `data` capped at `IntInf.int option` `maxOut` bytes. *)
+  val decompressWith : IntInf.int option -> Word8Vector.vector -> Word8Vector.vector
+
   (* `decompressSlice maxOut sl` decodes one BZip2 stream from `sl`, returning `{data, consumed}`.
 
      Stops after the first complete BZip2 end-of-stream marker so framed
@@ -65,8 +75,15 @@ sig
   val inflateChunk :
     inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}
 
+  (* `inflateInto (inf, sl, emit)` decodes `sl` while streaming output slices directly to `emit`. *)
+  val inflateInto :
+    inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}
+
   (* `finishInflate inf` verifies that `inf` reached a valid BZip2 end-of-stream marker and combined CRC. *)
   val finishInflate : inflater -> unit
+
+  (* `inflaterStats inf` returns input/output byte counts and completion status of `inf`. *)
+  val inflaterStats : inflater -> stats
 
   (* `newDeflater blockSize100k` allocates a streaming BZip2 encoder with block size `1..9`. *)
   val newDeflater : int -> deflater
@@ -76,4 +93,7 @@ sig
 
   (* `finishDeflate def` flushes the final BZip2 block, writes the end-of-stream marker and combined CRC, and seals `def`. *)
   val finishDeflate : deflater -> Word8Vector.vector
+
+  (* `deflaterStats def` returns input/output byte counts and completion status of `def`. *)
+  val deflaterStats : deflater -> stats
 end

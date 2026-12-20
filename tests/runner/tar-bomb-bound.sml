@@ -3,17 +3,16 @@
    PEP 706 / CVE-2007-4559 extraction attack classes are rejected cleanly! *)
 structure TarBombBound =
 struct
-  fun expectReject (tag : string, f : unit -> unit) : unit =
-    let
-      val rejected =
-        (f (); false)
-        handle Tar.TarError _ => true
-             | Deflate.CompressError _ => true
-             | TarFormat.FormatError _ => true
-    in
-      if rejected then ()
-      else raise Fail ("FAIL tar-bomb-bound: accepted " ^ tag)
-    end
+  fun checkReject (tag : string, f : unit -> 'a) : bool =
+    BombHarness.expectReject {
+      name = tag,
+      run = f,
+      isExpected =
+        fn Tar.TarError _ => true
+         | Deflate.CompressError _ => true
+         | TarFormat.FormatError _ => true
+         | _ => false
+    }
 
   val tightLimits : Tar.limits = {
     maxEntries = SOME 16,
@@ -77,6 +76,17 @@ struct
       finalizeHdr arr
     end
 
+  fun withTmpDir (f : string -> bool) : bool =
+    let
+      val tmpDir = OS.FileSys.tmpName ()
+      val () = OS.FileSys.remove tmpDir handle _ => ()
+      val () = OS.FileSys.mkDir tmpDir
+      val ok = f tmpDir handle ex => (OS.FileSys.rmDir tmpDir handle _ => (); raise ex)
+      val () = OS.FileSys.rmDir tmpDir handle _ => ()
+    in
+      ok
+    end
+
   fun run () =
     let
       val bigZeroPayload = Word8Vector.tabulate (131072, fn _ => 0wx41)
@@ -86,19 +96,12 @@ struct
           reproducible = false, fixedTime = NONE, sortEntries = false
         } [{header = Tar.makeEntryHeader "bomb.bin", data = bigZeroPayload}]
 
-      (* 1..5: High-ratio .tar.gz / .tar.xz / .tar.lz4 / .tar.zst / .tar.Z decompression bombs *)
       val gzBomb = makeBombTar (TarCodec.Gzip Deflate.Best)
       val xzBomb = makeBombTar (TarCodec.Xz Xz.defaultEncodeOptions)
       val lz4Bomb = makeBombTar (TarCodec.Lz4 Lz4.defaultEncodeOptions)
       val zstBomb = makeBombTar (TarCodec.Zstd Zstd.defaultEncodeOptions)
       val zBomb = makeBombTar TarCodec.UnixCompress
-      val () = expectReject ("1. .tar.gz bomb", fn () => ignore (Tar.openBytesWith tightRead gzBomb))
-      val () = expectReject ("2. .tar.xz bomb", fn () => ignore (Tar.openBytesWith tightRead xzBomb))
-      val () = expectReject ("3. .tar.lz4 bomb", fn () => ignore (Tar.openBytesWith tightRead lz4Bomb))
-      val () = expectReject ("4. .tar.zst bomb", fn () => ignore (Tar.openBytesWith tightRead zstBomb))
-      val () = expectReject ("5. .tar.Z bomb", fn () => ignore (Tar.openBytesWith tightRead zBomb))
 
-      (* 6. Uncompressed TAR sparse-file bomb: GNU.sparse.realsize = 100 GiB in < 2 KiB .tar! *)
       val sparseBomb =
         let
           val (w, done) = TarStream.writeToBytes Tar.defaultWriteOptions
@@ -112,12 +115,7 @@ struct
           TarStream.finishWriter w;
           done ()
         end
-      val () = expectReject ("6. 100 GiB uncompressed sparse bomb (Tar)", fn () => ignore (Tar.openBytes sparseBomb))
-      val () = expectReject ("6b. 100 GiB uncompressed sparse bomb (TarStream)", fn () =>
-        let val r = TarStream.readFromBytes Tar.defaultReadOptions sparseBomb
-        in ignore (TarStream.nextEntry r) end)
 
-      (* 7. Crafted XZ 4 GiB LZMA2 dict OOM bomb rejected BEFORE allocation *)
       val xzDictBomb =
         let
           val flags = Word8Vector.fromList [0w0, 0w4]
@@ -134,18 +132,11 @@ struct
           ByteBuf.pushByte (b, 0w0);
           ByteBuf.toVector b
         end
-      val () = expectReject ("7. XZ 4 GiB dict OOM bomb", fn () => ignore (Tar.openBytesWith tightRead xzDictBomb))
 
-      (* 8. Crafted PAX 'x' 2 GiB metadata header OOM bomb *)
       val twoGiB = IntInf.* (IntInf.fromInt 2, IntInf.fromInt 1073741824)
       val paxMetaBomb = Word8Vector.concat [makeRawHeader ("PaxHeaders/evil", #"x", twoGiB), TarFormat.endOfArchiveBlocks]
-      val () = expectReject ("8. PAX 2 GiB metadata OOM", fn () => ignore (Tar.openBytes paxMetaBomb))
-
-      (* 9. Crafted GNU 'L' 2 GiB long-name OOM bomb *)
       val gnuMetaBomb = Word8Vector.concat [makeRawHeader ("././@LongLink", #"L", twoGiB), TarFormat.endOfArchiveBlocks]
-      val () = expectReject ("9. GNU 'L' 2 GiB longname OOM", fn () => ignore (Tar.openBytes gnuMetaBomb))
 
-      (* 10. Overlapping / out-of-bounds sparse map *)
       val badSpRecs = TarFormat.encodePaxRecords [
         ("GNU.sparse.size", "1000"),
         ("GNU.sparse.map", "0,500,200,500")
@@ -158,16 +149,11 @@ struct
         Word8Vector.tabulate (1024, fn _ => 0w0),
         TarFormat.endOfArchiveBlocks
       ]
-      val () = expectReject ("10. overlapping sparse map", fn () => ignore (Tar.openBytes badSpTar))
 
-      (* 11. Entry-count metadata flood (> tightLimits.maxEntries = 16) *)
       val floodTar = Tar.createBytes Tar.defaultWriteOptions
         (List.tabulate (24, fn i => {header = Tar.makeEntryHeader ("f" ^ Int.toString i), data = Word8Vector.fromList []}))
-      val () = expectReject ("11. entry-count flood", fn () => ignore (Tar.openBytesWith tightRead floodTar))
-
-      (* 12. Corrupt header checksum / negative size / bad XZ & LZ4 checksums *)
       val badChk = Word8Vector.tabulate (1024, fn i => if i = 0 then 0wx41 else 0w0)
-      val () = expectReject ("12a. bad header checksum", fn () => ignore (Tar.openBytes badChk))
+
       val validXz = Tar.createBytes {
         format = TarFormat.FormatPax, compression = TarCodec.Xz Xz.defaultEncodeOptions,
         reproducible = false, fixedTime = NONE, sortEntries = false
@@ -175,21 +161,10 @@ struct
       val badXz = Word8Vector.tabulate (Word8Vector.length validXz, fn i =>
         if i = Word8Vector.length validXz - 26 then Word8.xorb (Word8Vector.sub (validXz, i), 0wxFF)
         else Word8Vector.sub (validXz, i))
-      val () = expectReject ("12b. bad XZ CRC-64", fn () => ignore (Tar.openBytes badXz))
-
-      (* 13..15. Extraction defenses: Zip-Slip, two-entry symlink-jail + hardlink-jail, device node *)
-      val tmpDir = OS.FileSys.tmpName ()
-      val () = OS.FileSys.remove tmpDir handle _ => ()
-      val () = OS.FileSys.mkDir tmpDir
 
       val slipTar = Tar.createBytes Tar.defaultWriteOptions [
         {header = Tar.makeEntryHeader "../../etc/pwn", data = Byte.stringToBytes "x"}
       ]
-      val () = expectReject ("13. Zip-Slip traversal", fn () =>
-        let val a = Tar.openBytes slipTar
-        in (ignore (TarFs.extractToDir TarFs.defaultExtractOptions {archive = a, destDir = tmpDir}); Tar.close a)
-           handle ex => (Tar.close a; raise ex) end)
-
       val twoStepSym =
         let val (w, done) = TarStream.writeToBytes Tar.defaultWriteOptions
         in
@@ -204,11 +179,6 @@ struct
         specialFiles = TarFs.SpecialReject, restoreTimestamps = false,
         restorePermissions = false, stripSpecialModeBits = true, filter = NONE
       }
-      val () = expectReject ("14a. symlink-jail escape", fn () =>
-        let val a = Tar.openBytes twoStepSym
-        in (ignore (TarFs.extractToDir safeOpts {archive = a, destDir = tmpDir}); Tar.close a)
-           handle ex => (Tar.close a; raise ex) end)
-
       val badHl =
         let val (w, done) = TarStream.writeToBytes Tar.defaultWriteOptions
         in
@@ -216,11 +186,6 @@ struct
           TarStream.finishWriter w;
           done ()
         end
-      val () = expectReject ("14b. hardlink-jail escape", fn () =>
-        let val a = Tar.openBytes badHl
-        in (ignore (TarFs.extractToDir safeOpts {archive = a, destDir = tmpDir}); Tar.close a)
-           handle ex => (Tar.close a; raise ex) end)
-
       val devHdr : Tar.entry_header = {
         name = "dev_null", entryType = TarFormat.TypeCharDev, linkName = "",
         mode = SOME 0wx01B6, uid = SOME (IntInf.fromInt 0), gid = SOME (IntInf.fromInt 0),
@@ -228,14 +193,43 @@ struct
         devMajor = IntInf.fromInt 1, devMinor = IntInf.fromInt 3, xattrs = [], paxRecords = []
       }
       val devTar = Tar.createBytes Tar.defaultWriteOptions [{header = devHdr, data = Word8Vector.fromList []}]
-      val () = expectReject ("15. char device rejected", fn () =>
-        let val a = Tar.openBytes devTar
-        in (ignore (TarFs.extractToDir TarFs.defaultExtractOptions {archive = a, destDir = tmpDir}); Tar.close a)
-           handle ex => (Tar.close a; raise ex) end)
-
-      val () = OS.FileSys.rmDir tmpDir handle _ => ()
     in
-      print "PASS tar-bomb-bound: 15/15 adversarial vectors rejected within 16 MiB heap\n"
+      BombHarness.runSuite {
+        suite = "tar-bomb-bound",
+        checks = [
+          ("1-targz-bomb", fn () => checkReject ("1. .tar.gz bomb", fn () => Tar.openBytesWith tightRead gzBomb)),
+          ("2-tarxz-bomb", fn () => checkReject ("2. .tar.xz bomb", fn () => Tar.openBytesWith tightRead xzBomb)),
+          ("3-tarlz4-bomb", fn () => checkReject ("3. .tar.lz4 bomb", fn () => Tar.openBytesWith tightRead lz4Bomb)),
+          ("4-tarzst-bomb", fn () => checkReject ("4. .tar.zst bomb", fn () => Tar.openBytesWith tightRead zstBomb)),
+          ("5-tarZ-bomb", fn () => checkReject ("5. .tar.Z bomb", fn () => Tar.openBytesWith tightRead zBomb)),
+          ("6a-sparse-100gib-tar", fn () => checkReject ("6. 100 GiB uncompressed sparse bomb (Tar)", fn () => Tar.openBytes sparseBomb)),
+          ("6b-sparse-100gib-stream", fn () => checkReject ("6b. 100 GiB uncompressed sparse bomb (TarStream)", fn () =>
+            TarStream.nextEntry (TarStream.readFromBytes Tar.defaultReadOptions sparseBomb))),
+          ("7-xz-4gib-dict", fn () => checkReject ("7. XZ 4 GiB dict OOM bomb", fn () => Tar.openBytesWith tightRead xzDictBomb)),
+          ("8-pax-2gib-meta", fn () => checkReject ("8. PAX 2 GiB metadata OOM", fn () => Tar.openBytes paxMetaBomb)),
+          ("9-gnu-L-2gib-meta", fn () => checkReject ("9. GNU 'L' 2 GiB longname OOM", fn () => Tar.openBytes gnuMetaBomb)),
+          ("10-overlapping-sparse", fn () => checkReject ("10. overlapping sparse map", fn () => Tar.openBytes badSpTar)),
+          ("11-entry-flood", fn () => checkReject ("11. entry-count flood", fn () => Tar.openBytesWith tightRead floodTar)),
+          ("12a-bad-hdr-checksum", fn () => checkReject ("12a. bad header checksum", fn () => Tar.openBytes badChk)),
+          ("12b-bad-xz-crc64", fn () => checkReject ("12b. bad XZ CRC-64", fn () => Tar.openBytes badXz)),
+          ("13-zip-slip", fn () => withTmpDir (fn tmpDir => checkReject ("13. Zip-Slip traversal", fn () =>
+            let val a = Tar.openBytes slipTar
+            in (ignore (TarFs.extractToDir TarFs.defaultExtractOptions {archive = a, destDir = tmpDir}); Tar.close a)
+               handle ex => (Tar.close a; raise ex) end))),
+          ("14a-symlink-jail", fn () => withTmpDir (fn tmpDir => checkReject ("14a. symlink-jail escape", fn () =>
+            let val a = Tar.openBytes twoStepSym
+            in (ignore (TarFs.extractToDir safeOpts {archive = a, destDir = tmpDir}); Tar.close a)
+               handle ex => (Tar.close a; raise ex) end))),
+          ("14b-hardlink-jail", fn () => withTmpDir (fn tmpDir => checkReject ("14b. hardlink-jail escape", fn () =>
+            let val a = Tar.openBytes badHl
+            in (ignore (TarFs.extractToDir safeOpts {archive = a, destDir = tmpDir}); Tar.close a)
+               handle ex => (Tar.close a; raise ex) end))),
+          ("15-char-device", fn () => withTmpDir (fn tmpDir => checkReject ("15. char device rejected", fn () =>
+            let val a = Tar.openBytes devTar
+            in (ignore (TarFs.extractToDir TarFs.defaultExtractOptions {archive = a, destDir = tmpDir}); Tar.close a)
+               handle ex => (Tar.close a; raise ex) end)))
+        ]
+      }
     end
 end
 

@@ -16,96 +16,21 @@ struct
   structure G2 = Geom2d
   structure G3 = Geom3d
 
-  val tmpSeq = ref 0
-
-  fun shQuote (s : string) : string =
-    "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-
-  fun trim (s : string) : string =
-    let
-      val n = String.size s
-      fun lo i = if i < n andalso Char.isSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in
-      if a >= b then "" else String.substring (s, a, b - a)
-    end
-
-  fun isDir (path : string) : bool =
-    OS.FileSys.isDir path handle OS.SysErr _ => false
-
-  fun isReadable (path : string) : bool =
-    OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
+  val shQuote = Sh.quote
+  val trim = Sh.trim
+  val isDir = Sh.isDir
+  val isReadable = Sh.exists
 
   fun isExec (path : string) : bool =
     OS.FileSys.access (path, [OS.FileSys.A_EXEC]) handle OS.SysErr _ => false
 
   fun joinPath (dir : string, name : string) : string =
-    if String.size dir > 0 andalso String.sub (dir, String.size dir - 1) = #"/" then dir ^ name
-    else dir ^ "/" ^ name
+    OS.Path.concat (dir, name)
 
-  fun writeTextFile (path : string, content : string) : unit =
-    let
-      val outs = TextIO.openOut path
-      val () = (TextIO.output (outs, content); TextIO.closeOut outs)
-               handle ex => (TextIO.closeOut outs; raise ex)
-    in () end
-
-  fun readTextFile (path : string) : string =
-    let
-      val ins = TextIO.openIn path
-      val s = TextIO.inputAll ins handle ex => (TextIO.closeIn ins; raise ex)
-      val () = TextIO.closeIn ins
-    in s end
-
-  fun writeBytesFile (path : string, bytes : Word8Vector.vector) : unit =
-    let
-      val outs = BinIO.openOut path
-      val () = (BinIO.output (outs, bytes); BinIO.closeOut outs)
-               handle ex => (BinIO.closeOut outs; raise ex)
-    in () end
-
-  fun mkTempDir (tag : string) : string =
-    let
-      val pid = SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      fun tryNext () =
-        let
-          val () = tmpSeq := !tmpSeq + 1
-          val path = "/tmp/" ^ tag ^ "-" ^ pid ^ "-" ^ Int.toString (!tmpSeq)
-        in
-          (OS.FileSys.mkDir path; path)
-          handle OS.SysErr _ => tryNext ()
-        end
-    in tryNext () end
-
-  fun rmTree (path : string) : unit =
-    (if isDir path then
-       let
-         val ds = OS.FileSys.openDir path
-         fun loop () =
-           case OS.FileSys.readDir ds of
-             NONE => ()
-           | SOME "." => loop ()
-           | SOME ".." => loop ()
-           | SOME name => (rmTree (joinPath (path, name)); loop ())
-         val () = loop () handle ex => (OS.FileSys.closeDir ds; raise ex)
-         val () = OS.FileSys.closeDir ds
-       in
-         OS.FileSys.rmDir path
-       end
-     else
-       OS.FileSys.remove path)
-    handle OS.SysErr _ => ()
-
-  fun withTempDir (tag : string) (f : string -> 'a) : 'a =
-    let
-      val dir = mkTempDir tag
-    in
-      let val res = f dir
-      in rmTree dir; res end
-      handle ex => (rmTree dir; raise ex)
-    end
+  fun writeTextFile (path : string, content : string) : unit = FileIo.writeText (path, content)
+  val readTextFile = FileIo.readText
+  fun writeBytesFile (path : string, bytes : Word8Vector.vector) : unit = FileIo.writeBytes (path, bytes)
+  val withTempDir = ConfHarness.withTempDir
 
   fun parseReal (s : string) : real option =
     Real.fromString (String.translate (fn #"-" => "~" | c => String.str c) (trim s))
@@ -131,29 +56,23 @@ struct
   type ctx = {
     oracleEnabled : bool,
     verbose : bool,
-    filter : string option,
-    passN : int ref,
-    failN : int ref,
-    skipN : int ref,
-    failuresRev : string list ref
+    opts : ConfHarness.cli_options,
+    tally : ConfHarness.tally
   }
 
   fun wantSection (c : ctx, name : string) : bool =
-    case #filter c of
-      NONE => true
-    | SOME f => String.isSubstring f name
+    ConfHarness.matchesFilter (#opts c, name)
 
   fun recordPass (c : ctx, section : string, detail : string) : unit =
-    (#passN c := !(#passN c) + 1;
+    (ConfHarness.recordPass (#tally c, section);
      print ("PASS plotconf [" ^ section ^ "]: " ^ detail ^ "\n"))
 
   fun recordFail (c : ctx, section : string, detail : string) : unit =
-    (#failN c := !(#failN c) + 1;
-     #failuresRev c := ("[" ^ section ^ "] " ^ detail) :: !(#failuresRev c);
+    (ConfHarness.recordFail (#tally c, "[" ^ section ^ "] " ^ detail, "");
      print ("FAIL plotconf [" ^ section ^ "]: " ^ detail ^ "\n"))
 
   fun recordSkip (c : ctx, section : string, detail : string) : unit =
-    (#skipN c := !(#skipN c) + 1;
+    (ConfHarness.recordSkip (#tally c, section, detail);
      print ("SKIP plotconf [" ^ section ^ "]: " ^ detail ^ "\n"))
 
   fun recordBool (c : ctx, section : string, ok : bool, detail : string) : unit =
@@ -466,7 +385,7 @@ struct
                       [(0, Complex.rect (2.0, 0.0)), (1, Complex.rect (~2.0, 0.0)),
                        (2, Complex.rect (0.0, 2.0)), (3, Complex.rect (0.0, ~2.0)),
                        (4, Complex.rect (1.3, ~0.7))]
-                    andalso approxAbs (1.0e~12, #re (Complex.div (Complex.rect (3.0e200, 4.0e200), Complex.rect (1.0e200, 2.0e200))), 2.2)
+                    andalso approxAbs (1.0e~12, #re (Complex.divide (Complex.rect (3.0e200, 4.0e200), Complex.rect (1.0e200, 2.0e200))), 2.2)
                     andalso approxAbs (1.0e~13, #re (Complex.zeta (Complex.fromReal 2.0)), Math.pi * Math.pi / 6.0)
                     andalso approxAbs (1.0e~12, #re (Complex.zeta (Complex.fromReal ~1.0)), ~1.0 / 12.0)
                   val () = recordBool (c, "math/complex-vs-scipy", cpxOk,
@@ -774,8 +693,8 @@ struct
 
         (* 3b. Oklch complex domain coloring *)
         fun fCpx (z : Complex.t) : Complex.t =
-          Complex.div (Complex.sub (Complex.mul (z, z), Complex.one),
-                       Complex.add (z, Complex.rect (0.0, 2.0)))
+          Complex.divide (Complex.sub (Complex.mul (z, z), Complex.one),
+                          Complex.add (z, Complex.rect (0.0, 2.0)))
         val cfDom = Plot.compile book (Plot.single (
           Plot.withSizePt (220.0, 200.0) (
             Plot.plot2d [Plot.complexDomain ({
@@ -1022,69 +941,39 @@ struct
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val oracleRef = ref true
-      val verboseRef = ref false
-      val filterRef = ref (NONE : string option)
-      val maxPrintRef = ref 40
+      val maxPrintRef = ref (if List.exists (fn a => a = "--max-print" orelse a = "--max-errors" orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args then #maxPrint opts else 40)
       val helpRef = ref false
       fun parse [] = ()
         | parse ("--help" :: _) = helpRef := true
         | parse ("-h" :: _) = helpRef := true
         | parse ("--oracle-check" :: rest) = (oracleRef := true; parse rest)
         | parse ("--no-oracle" :: rest) = (oracleRef := false; parse rest)
-        | parse ("-v" :: rest) = (verboseRef := true; parse rest)
-        | parse ("--verbose" :: rest) = (verboseRef := true; parse rest)
-        | parse ("--filter" :: f :: rest) = (filterRef := SOME f; parse rest)
         | parse ("--max-failures" :: m :: rest) =
             (case Int.fromString m of SOME n => maxPrintRef := n | NONE => (); parse rest)
-        | parse ("--max-print" :: m :: rest) =
-            (case Int.fromString m of SOME n => maxPrintRef := n | NONE => (); parse rest)
         | parse (_ :: rest) = parse rest
-      val () = parse args
+      val () = parse (#rest opts)
     in
       if !helpRef then
         print "Usage: bin/rune-external plotconf [--oracle-check|--no-oracle] [--filter SUBSTR] [-v|--verbose]\n"
       else
         let
+          val tally = ConfHarness.newTally {suite = "plotconf", maxPrint = !maxPrintRef}
           val c : ctx = {
             oracleEnabled = !oracleRef,
-            verbose = !verboseRef,
-            filter = !filterRef,
-            passN = ref 0,
-            failN = ref 0,
-            skipN = ref 0,
-            failuresRev = ref []
+            verbose = #verbose opts,
+            opts = opts,
+            tally = tally
           }
           val book = FontBook.default ()
           val () = runNistStrdChecks c
           val () = runNumpyScipyMatplotlibOracle (c, book)
           val () = runPlotAlgorithmChecks (c, book)
           val () = runEndToEndExportChecks (c, book)
-
-          val failures = List.rev (!(#failuresRev c))
-          val shown =
-            if List.length failures > !maxPrintRef then List.take (failures, !maxPrintRef)
-            else failures
-          val () =
-            if not (List.null shown) then
-              (print "Failures:\n";
-               List.app (fn m => print ("  FAIL " ^ m ^ "\n")) shown)
-            else ()
-          val passN = !(#passN c)
-          val failN = !(#failN c)
-          val skipN = !(#skipN c)
-          val total = passN + failN + skipN
-          val status = if failN = 0 then "PASS" else "FAIL"
+          val st = ConfHarness.finish tally
         in
-          print ("SUMMARY plotconf: " ^ Int.toString passN ^ " pass, "
-                 ^ Int.toString failN ^ " fail, "
-                 ^ Int.toString skipN ^ " skipped ("
-                 ^ Int.toString total ^ " total)\n");
-          print (status ^ " plotconf: " ^ Int.toString passN ^ " pass, "
-                 ^ Int.toString failN ^ " fail, "
-                 ^ Int.toString skipN ^ " skipped ("
-                 ^ Int.toString total ^ " total)\n");
-          if failN = 0 then () else Posix.Process.exit 0w1
+          if OS.Process.isSuccess st then () else Posix.Process.exit 0w1
         end
     end
 end

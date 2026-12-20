@@ -22,7 +22,7 @@ struct
   val sourcePaths=List.map(fn path=>lib ^ "/" ^ path)librarySources @
     List.map(fn path=>selected ^ "/" ^ path)["raw_sig.sml","raw.sml","layout_sig.sml","layout.sml"] @
     [OS.Path.dir lib ^ "/ffi/sdl/instantiate.sml",fromRoot "tests/ffi/sdl/repl-session.sml"]
-  fun hash path=Hex.encodeString(Sha256.digest(read path))
+  fun hash path=Hex.encode(Sha256.digestString(read path))
   val hashes=List.map(fn path=>(path,hash path))(vm::image::library::adapter::sourcePaths)
   fun frozen(index,path)=let val target=directory ^ "/source-" ^ Int.toString index ^ ".sml"
     in write(target,read path);target end

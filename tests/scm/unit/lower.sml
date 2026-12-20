@@ -238,7 +238,7 @@ struct
       val cfRes = O.optimize (O.defaultOptions, cfProg)
       (* Find lams by name in #lamInfo cfRes *)
       fun findLamByName nm =
-        List.find (fn (inf : O.lam_info) => #name inf = SOME nm) (IntMap.listItems (#lamInfo cfRes))
+        List.find (fn (inf : O.lam_info) => #name inf = SOME nm) (IntMap.values (#lamInfo cfRes))
       val () =
         case findLamByName "leaf" of
           SOME inf => check ("leaf contFree & total & canDirect", #contFree inf andalso #total inf andalso #canDirect inf)
@@ -294,7 +294,7 @@ struct
       (* lambdas are renumbered: found by name *)
       fun resultsOfLam (res : O.opt_result, nm : string) =
         Option.mapPartial #results
-          (List.find (fn (inf : O.lam_info) => #name inf = SOME nm) (IntMap.listItems (#lamInfo res)))
+          (List.find (fn (inf : O.lam_info) => #name inf = SOME nm) (IntMap.values (#lamInfo res)))
       val () = check ("procedure of two values has results 2", resultsOfLam (resRes, "dm") = SOME 2)
       val () = check ("loop ending in values has results 2", resultsOfLam (resRes, "lp") = SOME 2)
       val () = check ("fused call-with-values leaves the program contFree", #progContFree resRes)
@@ -1141,6 +1141,21 @@ struct
     end
     handle Error.Bug msg => raise Fail ("sep Error.Bug: " ^ msg)
          | M2M.LowerError msg => raise Fail ("sep LowerError: " ^ msg)
+
+  fun testFixnumTargetBounds () : unit =
+    let
+      val savedBits = !Target.intBits
+      val two30 = IntInf.pow (IntInf.fromInt 2, 30)
+      val two30m1 = IntInf.- (two30, IntInf.fromInt 1)
+    in
+      (Target.intBits := 31;
+       check ("B46 31-bit fitsFixnum (2^30 - 1) is true", MidBuilder.fitsFixnum two30m1);
+       check ("B46 31-bit fitsFixnum (2^30) is false", not (MidBuilder.fitsFixnum two30));
+       Target.intBits := 63;
+       check ("B46 63-bit fitsFixnum (2^30) is true", MidBuilder.fitsFixnum two30);
+       Target.intBits := savedBits)
+      handle e => (Target.intBits := savedBits; raise e)
+    end
 end
 
 structure ScmLowerTestMain = Main (struct
@@ -1204,7 +1219,8 @@ structure ScmLowerTestMain = Main (struct
     Test.it "separate-units" (fn () =>
       (ScmLowerTest.testSeparateUnits ();
        ScmLowerTest.cleanupTempDirs ())
-      handle e => (ScmLowerTest.cleanupTempDirs (); raise e))
+      handle e => (ScmLowerTest.cleanupTempDirs (); raise e)),
+    Test.it "fixnum-target-bounds" ScmLowerTest.testFixnumTargetBounds
   ]
 end)
 val () = ScmLowerTestMain.main ()

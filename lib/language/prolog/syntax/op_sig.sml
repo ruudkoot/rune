@@ -6,7 +6,7 @@
    `XF`/`YF`, never both). Predefined tables cover strict ISO 13211-1 (TC1/2/3),
    ISO 13211-2 modules, and opt-in SWI/CLP/CHR extension layers.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_OP =
 sig
   (* The ISO 13211-1 fixity and associativity specifier of an operator. *)

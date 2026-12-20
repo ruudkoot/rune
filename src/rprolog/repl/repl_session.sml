@@ -801,4 +801,69 @@ struct
         | WI.Success _ => true
         | _ => false
     end
+
+  (* ---- Shared Term & ISO error helpers for ReplDebug / ReplLoader / ReplLoop ---- *)
+
+  fun atomT (st : PlTerm.state, nm : string) : PlTerm.term =
+    PlTerm.Atom (PlTerm.internAtom (PlTerm.atoms st, nm))
+
+  fun atomNameOf (st : PlTerm.state, aid : int) : string =
+    PlTerm.atomName (PlTerm.atoms st, aid)
+
+  fun str1 (st : PlTerm.state, nm : string, a1 : PlTerm.term) : PlTerm.term =
+    let
+      val aid = PlTerm.internAtom (PlTerm.atoms st, nm)
+      val fid = PlTerm.internFunctor (PlTerm.functors st, aid, 1)
+    in
+      PlTerm.Str1 (fid, a1)
+    end
+
+  fun str2 (st : PlTerm.state, nm : string, a1 : PlTerm.term, a2 : PlTerm.term) : PlTerm.term =
+    let
+      val aid = PlTerm.internAtom (PlTerm.atoms st, nm)
+      val fid = PlTerm.internFunctor (PlTerm.functors st, aid, 2)
+    in
+      PlTerm.Str2 (fid, a1, a2)
+    end
+
+  fun mkIsoError (st : PlTerm.state, errTerm : PlTerm.term, ctx : string) : PlTerm.term =
+    str2 (st, "error", errTerm, atomT (st, ctx))
+
+  fun compoundParts (st : PlTerm.state, t : PlTerm.term)
+      : (string * int * PlTerm.term list) option =
+    case PlTerm.deref t of
+      PlTerm.List (h, tl) => SOME (".", 2, [h, tl])
+    | PlTerm.Str1 (fid, a1) =>
+        let val (aid, _) = PlTerm.functorInfo (PlTerm.functors st, fid) in
+          SOME (atomNameOf (st, aid), 1, [a1])
+        end
+    | PlTerm.Str2 (fid, a1, a2) =>
+        let val (aid, _) = PlTerm.functorInfo (PlTerm.functors st, fid) in
+          SOME (atomNameOf (st, aid), 2, [a1, a2])
+        end
+    | PlTerm.Str3 (fid, a1, a2, a3) =>
+        let val (aid, _) = PlTerm.functorInfo (PlTerm.functors st, fid) in
+          SOME (atomNameOf (st, aid), 3, [a1, a2, a3])
+        end
+    | PlTerm.Str (fid, args) =>
+        let val (aid, ar) = PlTerm.functorInfo (PlTerm.functors st, fid) in
+          SOME (atomNameOf (st, aid), ar, Vector.foldr op :: [] args)
+        end
+    | _ => NONE
+
+  fun listToSmlWith (onInst : PlTerm.state * string -> PlTerm.term list,
+                     onType : PlTerm.state * string * PlTerm.term * string -> PlTerm.term list)
+                    (st : PlTerm.state, t : PlTerm.term, ctx : string) : PlTerm.term list =
+    let
+      fun go (cur, acc) =
+        case PlTerm.deref cur of
+          PlTerm.Var _ => onInst (st, ctx)
+        | PlTerm.Atom aid =>
+            if aid = PlTerm.atomNil then List.rev acc
+            else onType (st, "list", t, ctx)
+        | PlTerm.List (h, tl) => go (tl, h :: acc)
+        | _ => onType (st, "list", t, ctx)
+    in
+      go (t, [])
+    end
 end

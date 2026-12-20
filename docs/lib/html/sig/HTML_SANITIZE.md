@@ -233,7 +233,7 @@ val sanitizeDocument : policy -> Html.document -> Html.document
 
 `sanitizeDocument policy doc` sanitizes HTML document `doc` according to `policy`.
 
-**Example** List.null (\#nodes (HtmlSanitize.sanitizeDocument HtmlSanitize.emptyPolicy {quirks = Html.NoQuirks, encoding = WhatwgEncoding.Utf8, baseUri = NONE, nodes = \[\]}))
+**Example** List.null (\#nodes (HtmlSanitize.sanitizeDocument HtmlSanitize.emptyPolicy {quirks = Html.NoQuirks, encoding = Encoding.Utf8, baseUri = NONE, nodes = \[\]}))
 
 ### <a name="val-sanitizefragment"></a>`sanitizeFragment`
 

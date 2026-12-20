@@ -81,13 +81,22 @@ struct
         resolveUri = fn "content.xml" => SOME payload | _ => NONE,
         customTransforms = []
       }
+      val clsKey = XmlDsig.classifyError "unsupported PKCS#8 PEM key"
+      val clsRef = XmlDsig.classifyError "missing URI reference"
+      val fmtKey = XmlDsig.formatError clsKey
+      val errCaught =
+        (raise XmlDsig.XmlDsigError {kind = XmlDsig.ErrMalformedDer, code = "XMLDSIG-DER", message = "bad der"}; false)
+        handle XmlDsig.XmlDsigError {kind = XmlDsig.ErrMalformedDer, ...} => true
     in
       check "cert subject parsed" (String.isSubstring "CN=Rune Test Signer" (PkiName.toRfc4514 (#subject certInfo)));
       check "ECDSA+XAdES valid" (#status resOk = XmlDsig.Valid);
       check "XAdES signingTime extracted" (isSome (#signingTime resOk) andalso isSome (#xades resOk));
       check "tampered content detected" (case #status resBad of XmlDsig.DigestMismatch {reference = "content.xml"} => true | _ => false);
       check "RSA PKCS#1 v1.5 sign/verify roundtrip" rsaOk;
-      check "XAdES CertDigest mismatch rejected" (#status resWrongXades <> XmlDsig.Valid)
+      check "XAdES CertDigest mismatch rejected" (#status resWrongXades <> XmlDsig.Valid);
+      check "XmlDsig structured error classify/format"
+        (#kind clsKey = XmlDsig.ErrMalformedKey andalso #kind clsRef = XmlDsig.ErrReference
+         andalso String.isPrefix "[XMLDSIG-KEY/MalformedKey]" fmtKey andalso errCaught)
     end
 
   val tests =

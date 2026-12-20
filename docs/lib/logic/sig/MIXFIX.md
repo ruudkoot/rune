@@ -38,7 +38,7 @@ sig
     <a href="#fld-print_options.width">width</a> : int,
     <a href="#fld-print_options.showtypes">showTypes</a> : bool
   }
-  type <a href="#type-span">span</a> = {<a href="#fld-span.line">line</a> : int, <a href="#fld-span.col">col</a> : int, <a href="#fld-span.endline">endLine</a> : int, <a href="#fld-span.endcol">endCol</a> : int}
+  type <a href="#type-span">span</a> = SourcePos.span
   datatype <a href="#type-parse_error">parse_error</a> =
       <a href="#con-syntaxerror">SyntaxError</a> of {<a href="#fld-syntaxerror.span">span</a> : span, <a href="#fld-syntaxerror.message">message</a> : string}
     | <a href="#con-ambiguousparse">AmbiguousParse</a> of {<a href="#fld-ambiguousparse.span">span</a> : span, <a href="#fld-ambiguousparse.readings">readings</a> : string list}
@@ -114,17 +114,10 @@ Printing layout options controlling line width and symbol notation.
 ### <a name="type-span"></a>`span`
 
 ```sml
-type span = {line : int, col : int, endLine : int, endCol : int}
+type span = SourcePos.span
 ```
 
-Source location span in 1-based line and column coordinates.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-span.line"></a>`line` | `int` |  |
-| <a name="fld-span.col"></a>`col` | `int` |  |
-| <a name="fld-span.endline"></a>`endLine` | `int` |  |
-| <a name="fld-span.endcol"></a>`endCol` | `int` |  |
+Source location span ([`SourcePos.span`](../../source/sig/SOURCE_POS.md#type-span) from `lib/source`).
 
 ### <a name="type-parse_error"></a>`parse_error`
 

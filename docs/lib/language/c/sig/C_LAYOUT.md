@@ -1,6 +1,6 @@
 # signature C_LAYOUT
 
-[C declaration frontend](../README.md) &rsaquo; Languages &rsaquo; **C_LAYOUT**
+[C declaration frontend](../README.md) &rsaquo; Compiler and languages &rsaquo; **C_LAYOUT**
 
 |  |  |
 | --- | --- |

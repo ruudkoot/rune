@@ -1,0 +1,3 @@
+label	kind	exception	file	functor
+Unit.it/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	check		tests/doc/annot-glob.lib/tests/unit.sml	
+Unit.openIt/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa*	check		tests/doc/annot-glob.lib/tests/unit.sml	

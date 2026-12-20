@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ODF_ODT`](../sig/ODF_ODT.md) |
 | Status | required |
-| Members | 48 |
+| Members | 49 |
 | Tests | not listed |
 | Source | [lib/odf/odf\_odt.sml](../../../../lib/odf/odf_odt.sml) |
 
@@ -32,8 +32,8 @@ What each means is on [`ODF_ODT`](../sig/ODF_ODT.md); the types are this structu
 | type | [`note`](../sig/ODF_ODT.md#type-note) | `{citation : string option, id : string option, isEndnote : bool, text : string}` |
 | type | [`table_cell`](../sig/ODF_ODT.md#type-table_cell) | `{colSpan : int, rowSpan : int, styleName : string option, text : string}` |
 | type | [`tracked_change`](../sig/ODF_ODT.md#type-tracked_change) | `{creator : string option, date : string option, id : string, kind : string}` |
-| val | [`acceptAllChanges`](../sig/ODF_ODT.md#val-acceptallchanges) | `editor -> unit` |
-| val | [`addAnnotation`](../sig/ODF_ODT.md#val-addannotation) | `editor -> {creator : string, date : string option, text : string} -> unit` |
+| val | [`acceptAllRevisions`](../sig/ODF_ODT.md#val-acceptallrevisions) | `editor -> int` |
+| val | [`addComment`](../sig/ODF_ODT.md#val-addcomment) | `editor -> {creator : string, date : string option, text : string} -> unit` |
 | val | [`addFootnote`](../sig/ODF_ODT.md#val-addfootnote) | `editor -> {citation : string, id : string, text : string} -> unit` |
 | val | [`addImage`](../sig/ODF_ODT.md#val-addimage) | `editor -> {bytes : Word8Vector.vector, caption : string option, heightMm : real option, widthMm : real option} -> string` |
 | val | [`addMath`](../sig/ODF_ODT.md#val-addmath) | `editor -> {formula : {altimg : string option, alttext : string option, attrs : {arg : string option, class : string option, dir : MathmlTypes.direction option, displaystyle : bool option, extraAttrs : (string * string) list, href : string option, id : string option, intent : string option, mathbackground : string option, mathcolor : string option, mathsize : MathmlTypes.length option, mathvariant : MathmlOpDict.math_variant option, scriptlevel : string option, style : string option, xref : string option}, body : MathmlTypes.node list, cdgroup : string option, dir : MathmlTypes.direction option, display : MathmlTypes.display_mode, maxwidth : MathmlTypes.length option, overflow : MathmlTypes.overflow_mode option, xmlDoc : {baseUri : string option, doctype : {name : string, notations : {baseUri : string option, name : string, publicId : string option, systemId : string option} list, publicId : string option, systemId : string option, unparsedEntities : {baseUri : string option, name : string, notationName : string, publicId : string option, systemId : string} list} option, encoding : string option, epilog : Xml.prolog_item list, prolog : Xml.prolog_item list, root : {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list}, standalone : bool option, version : XmlName.version} option}, heightMm : real, widthMm : real} -> string` |
@@ -64,13 +64,14 @@ What each means is on [`ODF_ODT`](../sig/ODF_ODT.md); the types are this structu
 | val | [`openFile`](../sig/ODF_ODT.md#val-openfile) | `string -> document` |
 | val | [`packageEditor`](../sig/ODF_ODT.md#val-packageeditor) | `editor -> OdfPackage.editor` |
 | val | [`packageOf`](../sig/ODF_ODT.md#val-packageof) | `document -> OdfPackage.package` |
-| val | [`rejectAllChanges`](../sig/ODF_ODT.md#val-rejectallchanges) | `editor -> unit` |
+| val | [`rejectAllRevisions`](../sig/ODF_ODT.md#val-rejectallrevisions) | `editor -> int` |
 | val | [`replaceText`](../sig/ODF_ODT.md#val-replacetext) | `editor -> {find : string, replace : string} -> int` |
 | val | [`setFooter`](../sig/ODF_ODT.md#val-setfooter) | `editor -> string -> unit` |
 | val | [`setHeader`](../sig/ODF_ODT.md#val-setheader) | `editor -> string -> unit` |
 | val | [`setTableCellText`](../sig/ODF_ODT.md#val-settablecelltext) | `editor -> {col : int, row : int, tableIdx : int, text : string} -> bool` |
 | val | [`setUserField`](../sig/ODF_ODT.md#val-setuserfield) | `editor -> {name : string, value : string} -> unit` |
 | val | [`styleSheet`](../sig/ODF_ODT.md#val-stylesheet) | `document -> OdfStyle.style_sheet` |
+| val | [`toPretty`](../sig/ODF_ODT.md#val-topretty) | `document -> unit Pretty.doc` |
 | val | [`trackedChanges`](../sig/ODF_ODT.md#val-trackedchanges) | `document -> tracked_change list` |
 | val | [`userFields`](../sig/ODF_ODT.md#val-userfields) | `document -> (string * string) list` |
 

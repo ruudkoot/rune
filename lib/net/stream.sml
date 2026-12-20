@@ -32,14 +32,27 @@ struct
           | n => loop (k + n)
     in loop 0 end
 
-  fun readAll s =
-    let
-      val buffer = Word8Array.array (65536, 0w0)
-      fun loop acc =
-        case read (s, Word8ArraySlice.full buffer) of
-          0 => Word8Vector.concat (List.rev acc)
-        | n => loop (Word8ArraySlice.vector (Word8ArraySlice.slice (buffer, 0, SOME n)) :: acc)
-    in loop [] end
+  fun readAll {maxBytes} s =
+    if maxBytes < 0 then raise Domain
+    else
+      let
+        val buffer = Word8Array.array (65536, 0w0)
+        fun loop (total, acc) =
+          let
+            val want = Int.min (65536, maxBytes - total + 1)
+          in
+            case read (s, Word8ArraySlice.slice (buffer, 0, SOME want)) of
+              0 => Word8Vector.concat (List.rev acc)
+            | n =>
+                let val total' = total + n
+                in
+                  if total' > maxBytes then
+                    NetError.raiseKind (NetError.LimitExceeded, "readAll", NONE)
+                  else
+                    loop (total', Word8ArraySlice.vector (Word8ArraySlice.slice (buffer, 0, SOME n)) :: acc)
+                end
+          end
+      in loop (0, []) end
 
   (* the slices after the first n bytes of them *)
   fun drop (slices, 0) = slices

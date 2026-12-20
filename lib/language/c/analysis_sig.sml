@@ -1,6 +1,6 @@
 (* Typed declaration analysis over explicit target C facts.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature C_ANALYSIS =
 sig
   (* Compiler enum policy for the supported full-int ABI profiles. *)

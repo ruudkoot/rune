@@ -9,7 +9,7 @@
      beta, a case of a known constructor or literal, a case of a case,
      floating of lets, the folding of primitives and of `fromInteger` and
      `fromRational` of literals at the Prelude's instances (Augustsson 1993,
-     §4.3), and with the whole program the values main does not reach
+     sec. 4.3), and with the whole program the values main does not reach
      dropped (CoreSimplifySimp);
    - `specialise`: each overloaded function applied to closed types and
      constant dictionaries copied at them, local overloaded bindings too,
@@ -21,12 +21,12 @@
      made at once and no suspension built (D51's C; CoreSimplifyCheap).
 
    What it refuses of GHC's: foldr/build, which `seq` makes unsound (Hudak
-   et al. 2007, §10.3); general full laziness, which changes strictness
-   (Pałka 2012); eta through a case, and through `IO`, the state hack,
+   et al. 2007, sec. 10.3); general full laziness, which changes strictness
+   (Palka 2012); eta through a case, and through `IO`, the state hack,
    but as D's option. A thunk is never copied where it may run twice: a
    binding is inlined into a lambda only where it is a value.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CORE_SIMPLIFY =
 sig
   (* How eta-expansion is done: by the pedantic rule (D48's C), or as GHC

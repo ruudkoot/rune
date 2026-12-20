@@ -112,15 +112,15 @@ struct
   (* the code points whose skeleton holds a star or a closing parenthesis,
      each looked up once a run: the parts of a lookalike of a comment's
      end *)
-  val starOrParen : bool IntTable.table = IntTable.table 64
+  val starOrParen : bool StampTable.table = StampTable.table 64
   val () = CompilerState.tableRoot ("Lexer.starOrParen", starOrParen)
   fun isStarOrParen (c : int) : bool =
-    case IntTable.find (starOrParen, c) of
+    case StampTable.find (starOrParen, c) of
       SOME b => b
     | NONE =>
         let val k = UnicodeSecurity.skeleton (Utf8.encode c)
             val b = CharVector.exists (fn x => x = #"*" orelse x = #")") k
-        in IntTable.insert (starOrParen, c, b); b end
+        in StampTable.insert (starOrParen, c, b); b end
 
   (* An escape of a code point: \uXXXX, or \UXXXXXXXX above U+FFFF *)
   fun escapeOf c =
@@ -596,7 +596,7 @@ struct
                             | (LONGID (path, s), sp) => (List.app (fn q => add (q, sp)) path; add (s, sp))
                             | (TYVAR s, sp) => add (unprimed s, sp)
                             | _ => ()) toks
-      val names = StringMap.listItemsi (!firstAt)
+      val names = StringMap.toList (!firstAt)
       fun above s = CharVector.exists (fn c => Char.ord c >= 128) s
       val unicodeNames = List.filter (above o #1) names
       (* the names by their skeletons: the first two of each skeleton, so

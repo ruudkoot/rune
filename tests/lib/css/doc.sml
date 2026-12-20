@@ -59,14 +59,14 @@ struct
         andalso String.isSubstring "/* keep banner */\r\n" s1
         andalso String.isSubstring ".card { margin: 8px; }" s1)
 
-      val d2 = CssDoc.removeDeclaration (d1, 0, "font-size")
-      val () = check ("removeDeclaration deletes font-size",
+      val d2 = CssDoc.deleteDeclaration (d1, 0, "font-size")
+      val () = check ("deleteDeclaration deletes font-size",
         not (String.isSubstring "font-size" (CssDoc.toString d2)))
 
       val d3 = CssDoc.appendItem (d2, CssBuild.rule ("footer", [CssBuild.decl ("border", "none")]))
       val () = check ("appendItem increments ruleCount", CssDoc.ruleCount d3 = 3)
-      val d4 = CssDoc.removeItem (d3, 1)
-      val () = check ("removeItem removes .card", CssDoc.ruleCount d4 = 2)
+      val d4 = CssDoc.deleteItem (d3, 1)
+      val () = check ("deleteItem removes .card", CssDoc.ruleCount d4 = 2)
 
       val dFromSheet = CssDoc.fromSheet CssConfig.compactEmit (CssDoc.toSheet d0)
       val () = check ("fromSheet non-empty", String.size (CssDoc.toString dFromSheet) > 10)

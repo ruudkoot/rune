@@ -61,7 +61,7 @@ struct
       fun own e = StringMap.foldl (fn (Env.TyStr {fcn, ...}, acc) => case Types.fcnIsName fcn of SOME c => c :: acc | NONE => acc) [] (Env.tys e)
     in
       if depth = 0 then own env
-      else own env @ List.concat (List.map (fn e => tycons (e, depth - 1)) (StringMap.listItems (Env.strs env)))
+      else own env @ List.concat (List.map (fn e => tycons (e, depth - 1)) (StringMap.values (Env.strs env)))
     end
 
   (* A type prints in a view, with what lies beyond it, as in the whole
@@ -83,7 +83,7 @@ struct
                                         in (env, (name, exported, identity, r) :: acc) end) (Env.initial, []) units
       val loaded = List.rev loaded
       val all = tycons (env, 4)
-      val names = StringMap.listKeys (Env.strs env) @ StringMap.listKeys (Env.tys env)
+      val names = StringMap.keys (Env.strs env) @ StringMap.keys (Env.tys env)
       fun same (label, views) =
         List.app (fn c =>
                     let
@@ -96,7 +96,7 @@ struct
                                     val got = Env.qualifiedName (view, c)
                                   in
                                     need (got = expected, label ^ ": " ^ #name c ^ " prints " ^ getOpt (got, "-") ^ " in a view of "
-                                                          ^ String.concatWith "," (StringMap.listKeys names) ^ ", "
+                                                          ^ String.concatWith "," (StringMap.keys names) ^ ", "
                                                           ^ getOpt (expected, "-") ^ " in the whole")
                                   end) views
                     end) all
@@ -137,7 +137,7 @@ struct
                                     val got = Env.qualifiedName (view, c)
                                   in
                                     need (got = expected, "by need: " ^ #name c ^ " prints " ^ getOpt (got, "-") ^ " in a view of "
-                                                          ^ String.concatWith "," (StringMap.listKeys names) ^ ", "
+                                                          ^ String.concatWith "," (StringMap.keys names) ^ ", "
                                                           ^ getOpt (expected, "-") ^ " in the whole")
                                   end) [StringMap.empty, StringMap.insert (StringMap.empty, "OS", ())]
                     end) allAgain

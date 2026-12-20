@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 2 |
-| Documentation | 9 of 9 entries documented |
+| Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/terminal/device\_sig.sml](../../../../lib/terminal/device_sig.sml) |
 
@@ -47,6 +47,7 @@ sig
   val <a href="#val-leave">leave</a> : unit -&gt; unit
   val <a href="#val-read">read</a> : Time.time option -&gt; string option
   val <a href="#val-write">write</a> : string -&gt; unit
+  val <a href="#val-clearscreen">clearScreen</a> : unit -&gt; unit
   val <a href="#val-policy">policy</a> : unit -&gt; Grapheme.policy
 end
 </pre>
@@ -149,6 +150,14 @@ val write : string -> unit
 ```
 
 `write s` writes `s` to the standard output at once.
+
+### <a name="val-clearscreen"></a>`clearScreen`
+
+```sml
+val clearScreen : unit -> unit
+```
+
+`clearScreen ()` clears the terminal display and moves the cursor to the top-left home position.
 
 ### <a name="val-policy"></a>`policy`
 

@@ -1,6 +1,6 @@
 # signature CL_LIBRARY
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_LIBRARY**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_LIBRARY**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure ClLibrary :> CL_LIBRARY
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ClLibrary`](../str/ClLibrary.md) | ANSI Common Lisp standard library manifest loader and opt-in extension registry (`cl_library_sig.sml`). | [lib/language/lisp/library/cl\_library.sml](../../../../../lib/language/lisp/library/cl_library.sml) |
+| [`ClLibrary`](../str/ClLibrary.md) | ANSI Common Lisp standard library manifest loader and opt-in extension registry ([`CL_LIBRARY`](CL_LIBRARY.md)). | [lib/language/lisp/library/cl\_library.sml](../../../../../lib/language/lisp/library/cl_library.sml) |
 
 ANSI Common Lisp standard library manifest loader and opt-in extension
 registry for rlisp (docs/plans/language/lisp.md, D2, D11, D14, M9).

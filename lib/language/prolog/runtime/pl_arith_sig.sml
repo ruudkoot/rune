@@ -7,7 +7,7 @@
    `IsoError`. Numeric comparisons compare integers, rationals, and finite
    floats without precision loss via `Rational.fromRealExact`.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_ARITH =
 sig
   (* ---- Types and exceptions ---- *)

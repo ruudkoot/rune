@@ -20,7 +20,7 @@ struct
     | NoAction
 
   type space_state = {
-    sent : sent_packet list ref,
+    sent : sent_packet Queue.t ref,
     largestAcked : IntInf.int option ref,
     lossTime : Time.time option ref,
     lastAckEliciting : Time.time option ref,
@@ -61,7 +61,7 @@ struct
   fun timeMin (a, b) = if Time.< (a, b) then a else b
 
   fun newSpace () : space_state = {
-    sent = ref [],
+    sent = ref Queue.empty,
     largestAcked = ref NONE,
     lossTime = ref NONE,
     lastAckEliciting = ref NONE,
@@ -109,7 +109,7 @@ struct
     in
       if !(#discarded sp) then ()
       else
-        (#sent sp := !(#sent sp) @ [pkt];
+        (#sent sp := Queue.enqueue (!(#sent sp), pkt);
          if #inFlight pkt then
            (#bytesInFlight st := !(#bytesInFlight st) + #bytes pkt;
             if #ackEliciting pkt then
@@ -248,8 +248,8 @@ struct
                           NONE => earliestLoss := SOME lt
                         | SOME cur => if Time.< (lt, cur) then earliestLoss := SOME lt else ()
                     in keepRev := pkt :: !keepRev end
-                end) (!(#sent sp))
-            val () = #sent sp := List.rev (!keepRev)
+                end) (Queue.toList (!(#sent sp)))
+            val () = #sent sp := Queue.fromList (List.rev (!keepRev))
             val () = #lossTime sp := !earliestLoss
             val lost = List.rev (!lostRev)
             val () =
@@ -281,8 +281,8 @@ struct
                 #ackElicitingInFlight sp := Int.max (0, !(#ackElicitingInFlight sp) - 1)
               else ())
            else ())
-        else keepRev := pkt :: !keepRev) (!(#sent sp))
-      val () = #sent sp := List.rev (!keepRev)
+        else keepRev := pkt :: !keepRev) (Queue.toList (!(#sent sp)))
+      val () = #sent sp := Queue.fromList (List.rev (!keepRev))
       val newlyAcked = List.rev (!ackedRev)
     in
       if null newlyAcked then {newlyAcked = [], lost = []}
@@ -315,8 +315,8 @@ struct
       else
         (List.app (fn pkt =>
            if #inFlight pkt then #bytesInFlight st := Int.max (0, !(#bytesInFlight st) - #bytes pkt)
-           else ()) (!(#sent sp));
-         #sent sp := [];
+           else ()) (Queue.toList (!(#sent sp)));
+         #sent sp := Queue.empty;
          #lossTime sp := NONE;
          #lastAckEliciting sp := NONE;
          #ackElicitingInFlight sp := 0;
@@ -422,5 +422,5 @@ struct
 
   fun inFlightFrames (st : state, space : QuicFrame.pn_space) : QuicFrame.frame list =
     let val sp = spaceOf (st, space)
-    in List.concat (List.map #frames (!(#sent sp))) end
+    in List.concat (List.map #frames (Queue.toList (!(#sent sp)))) end
 end

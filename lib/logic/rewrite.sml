@@ -43,32 +43,17 @@ struct
     maxTermNodes = 50000
   }
 
-  structure VarMap = LogicMaps.VarMap
-  structure VarSet = LogicMaps.VarSet
+  structure VarMap = LogicUtil.VarMap
+  structure VarSet = LogicUtil.VarSet
 
   val mergeSort = ListSort.sort
-
-  fun eqVar (a : Term.var, b : Term.var) : bool =
-    Term.compareVar (a, b) = EQUAL
+  val eqVar = LogicUtil.eqVar
 
   fun validateBudget (ctx : string, bdg : rewrite_budget) : int =
-    if #maxSteps bdg < 0 then
-      raise Signature.LogicError (ctx ^ ": budget maxSteps must be non-negative")
-    else if #maxTermNodes bdg <= 0 then
-      raise Signature.LogicError (ctx ^ ": budget maxTermNodes must be positive")
-    else
-      Int.min (#maxTermNodes bdg, Term.maxTermNodes)
+    LogicUtil.validateRewriteBudgetFields (ctx, bdg)
 
   fun validateUnifyBudget (ctx : string, bdg : Unify.budget) : unit =
-    if #maxUnifiers bdg <= 0 then
-      raise Signature.LogicError (ctx ^ ": unify budget maxUnifiers must be positive")
-    else if #maxSteps bdg <= 0 then
-      raise Signature.LogicError (ctx ^ ": unify budget maxSteps must be positive")
-    else if #maxDiophantineBasis bdg <= 0 then
-      raise Signature.LogicError (ctx ^ ": unify budget maxDiophantineBasis must be positive")
-    else if #maxTermNodes bdg <= 0 then
-      raise Signature.LogicError (ctx ^ ": unify budget maxTermNodes must be positive")
-    else ()
+    ignore (LogicUtil.validateUnifyBudgetFields (ctx, bdg))
 
   fun checkTermBounds (ctx : string, maxNodes : int, tm : Term.t) : unit =
     let
@@ -180,15 +165,7 @@ struct
       go (0, tm)
     end
 
-  fun checkSubstWellSorted (sig0 : Signature.t, sub : Term.subst) : bool =
-    List.all
-      (fn (v, rhs) =>
-         let
-           val _ = Signature.sortName (sig0, #sort v)
-         in
-           Term.sortOf (sig0, rhs) = #sort v
-         end)
-      (Term.substToList sub)
+  val checkSubstWellSorted = LogicUtil.checkSubstWellSorted
 
   (* ---- TRS Validation ---- *)
 
@@ -380,12 +357,7 @@ struct
 
   fun acTheoryOf (sig0 : Signature.t) : Unify.eq_theory =
     let
-      val syms = Signature.symbols sig0
-      val hasAc = List.exists (fn s => Signature.isAc (sig0, s)) syms
-      val hasCOnly =
-        List.exists
-          (fn s => Signature.isCommutative (sig0, s) andalso not (Signature.isAc (sig0, s)))
-          syms
+      val {hasAc, hasCOnly} = LogicUtil.classifyAc sig0
     in
       if hasAc andalso hasCOnly then
         Unify.CombinedTheory [Unify.TheoryAc, Unify.TheoryC]
@@ -397,67 +369,12 @@ struct
         Unify.EmptyTheory
     end
 
-  fun hasAcOrC (sig0 : Signature.t) : bool =
-    case acTheoryOf sig0 of
-      Unify.EmptyTheory => false
-    | _ => true
-
-  fun flattenAc (acSym : Signature.symbol_id, tm : Term.t, acc : Term.t list) : Term.t list =
-    case tm of
-      Term.App (f, [a, b]) =>
-        if f = acSym then flattenAc (acSym, a, flattenAc (acSym, b, acc))
-        else tm :: acc
-    | _ => tm :: acc
-
-  fun rebuildAc (acSym : Signature.symbol_id, terms : Term.t list) : Term.t =
-    case terms of
-      [] => raise Signature.LogicError "Rewrite: internal empty AC term"
-    | [a] => a
-    | a :: rest =>
-        List.foldl (fn (b, acc) => Term.App (acSym, [acc, b])) a rest
-
-  fun canonAcC (sig0 : Signature.t, tm : Term.t) : Term.t =
-    case tm of
-      Term.Var _ => tm
-    | Term.App (f, args) =>
-        let
-          val cArgs = List.map (fn a => canonAcC (sig0, a)) args
-          val rebuilt = Term.App (f, cArgs)
-        in
-          if Signature.isAc (sig0, f) then
-            let
-              val flat = flattenAc (f, rebuilt, [])
-              val sorted = mergeSort Term.compare flat
-            in
-              rebuildAc (f, sorted)
-            end
-          else if Signature.isCommutative (sig0, f) then
-            (case cArgs of
-               [a, b] =>
-                 if Term.compare (a, b) = GREATER then Term.App (f, [b, a])
-                 else Term.App (f, [a, b])
-             | _ => rebuilt)
-          else
-            rebuilt
-        end
-
-  fun acEqual (sig0 : Signature.t, a : Term.t, b : Term.t) : bool =
-    Term.equal (canonAcC (sig0, a), canonAcC (sig0, b))
-
-  (* Subtract sorted canonical list `subList` from sorted canonical list `superList`. *)
-  fun multisetSubtractSorted (superList : Term.t list, subList : Term.t list)
-        : Term.t list option =
-    let
-      fun go (xs, [], revRem) = SOME (List.revAppend (revRem, xs))
-        | go ([], _ :: _, _) = NONE
-        | go (x :: xs, y :: ys, revRem) =
-            (case Term.compare (x, y) of
-               EQUAL => go (xs, ys, revRem)
-             | LESS => go (xs, y :: ys, x :: revRem)
-             | GREATER => NONE)
-    in
-      go (superList, subList, [])
-    end
+  val hasAcOrC = LogicUtil.hasAcOrC
+  val flattenAc = LogicUtil.flattenAc
+  val rebuildAc = LogicUtil.rebuildAc "Rewrite"
+  val canonAcC = LogicUtil.canonAcC "Rewrite"
+  val acEqual = LogicUtil.acEqual "Rewrite"
+  val multisetSubtractSorted = LogicUtil.multisetSubtractSorted
 
   (* Remove one canonicalized element matching `targetCanon` from `(canon, orig)` list. *)
   fun removeOneCanon (targetCanon : Term.t, items : (Term.t * Term.t) list)
@@ -1015,45 +932,11 @@ struct
 
   (* ---- Variant Equivalence & Critical Pairs ---- *)
 
-  fun variantPair ((a1, b1) : Term.t * Term.t, (a2, b2) : Term.t * Term.t) : bool =
-    let
-      fun goList ([], [], maps) = SOME maps
-        | goList (x :: xs, y :: ys, maps) =
-            (case go (x, y, maps) of
-               NONE => NONE
-             | SOME maps' => goList (xs, ys, maps'))
-        | goList _ = NONE
-
-      and go (Term.Var v1, Term.Var v2, (fwd, bwd)) =
-            if #sort v1 <> #sort v2 then NONE
-            else
-              (case (VarMap.find (fwd, v1), VarMap.find (bwd, v2)) of
-                 (NONE, NONE) =>
-                   SOME (VarMap.insert (fwd, v1, v2),
-                         VarMap.insert (bwd, v2, v1))
-               | (SOME u2, SOME u1) =>
-                   if eqVar (u2, v2) andalso eqVar (u1, v1) then SOME (fwd, bwd)
-                   else NONE
-               | _ => NONE)
-        | go (Term.App (f1, args1), Term.App (f2, args2), maps) =
-            if f1 = f2 then goList (args1, args2, maps) else NONE
-        | go _ = NONE
-    in
-      case go (a1, a2, (VarMap.empty, VarMap.empty)) of
-        NONE => false
-      | SOME maps1 => Option.isSome (go (b1, b2, maps1))
-    end
-
-  fun unorderedVariantPair (p1 : Term.t * Term.t, (a2, b2) : Term.t * Term.t) : bool =
-    variantPair (p1, (a2, b2)) orelse variantPair (p1, (b2, a2))
+  val variantPair = LogicUtil.variantPair
+  val unorderedVariantPair = LogicUtil.unorderedVariantPair
 
   fun renameRuleApart (avoidVars : Term.var list, r : rule) : Term.t * Term.t =
-    let
-      val (lhs', renSub) = Term.renameApart (avoidVars, #lhs r)
-      val rhs' = Term.applySubst (renSub, #rhs r)
-    in
-      (lhs', rhs')
-    end
+    LogicUtil.renamePairApart (avoidVars, #lhs r, #rhs r)
 
   fun criticalPairs (trs0 : trs) : critical_pair list =
     let
@@ -1127,68 +1010,7 @@ struct
 
   (* ---- AC Critical Pairs (Peterson-Stickel Extended Rules) ---- *)
 
-  fun countVarInTerm (target : Term.var, tm : Term.t) : int =
-    case tm of
-      Term.Var v => if eqVar (v, target) then 1 else 0
-    | Term.App (_, args) =>
-        List.foldl (fn (a, acc) => acc + countVarInTerm (target, a)) 0 args
-
-  (* A rule `l -> r` with AC top `f` is self-extending if some direct summand of `l`
-     is a linear variable `x` that is also a direct summand (or entire term) of `r`
-     with no other occurrences in `l` or `r` (e.g. `0 + x -> x`). *)
-  fun isSelfExtendingAcRule (f : Signature.symbol_id, r : rule) : bool =
-    let
-      val lFlat = flattenAc (f, #lhs r, [])
-      val rFlat = flattenAc (f, #rhs r, [])
-    in
-      List.exists
-        (fn summand =>
-           case summand of
-             Term.Var v =>
-               countVarInTerm (v, #lhs r) = 1
-               andalso countVarInTerm (v, #rhs r) = 1
-               andalso List.exists (fn rs => Term.equal (rs, Term.Var v)) rFlat
-           | _ => false)
-        lFlat
-    end
-
-  fun makeExtendedRule (sig0 : Signature.t, r : rule) : (Signature.symbol_id * rule * Term.var) option =
-    case #lhs r of
-      Term.App (f, [_, _]) =>
-        if Signature.isAc (sig0, f) andalso not (isSelfExtendingAcRule (f, r)) then
-          let
-            val fSort = #resultSort (Signature.symbolInfo (sig0, f))
-            val maxIdx =
-              List.foldl (fn (v, m) => Int.max (#index v, m)) 0 (Term.vars (#lhs r))
-            val zVar : Term.var = {name = "_ext", index = maxIdx + 1, sort = fSort}
-            val zTm = Term.Var zVar
-          in
-            SOME (f,
-                  {name = #name r,
-                   lhs = Term.App (f, [#lhs r, zTm]),
-                   rhs = Term.App (f, [#rhs r, zTm])},
-                  zVar)
-          end
-        else NONE
-    | _ => NONE
-
-  (* Generate all non-empty proper subsets `(chosen, remainder)` of a small list *)
-  fun nonEmptyProperSplits (xs : Term.t list) : (Term.t list * Term.t list) list =
-    let
-      fun allSplits [] = [([], [])]
-        | allSplits (a :: rest) =
-            let
-              val subs = allSplits rest
-            in
-              List.map (fn (c, r) => (a :: c, r)) subs
-              @ List.map (fn (c, r) => (c, a :: r)) subs
-            end
-    in
-      List.filter (fn (c, r) => not (List.null c) andalso not (List.null r)) (allSplits xs)
-    end
-
-  fun hasBareVar (ts : Term.t list) : bool =
-    List.exists (fn Term.Var _ => true | Term.App _ => false) ts
+  val makeExtendedRule = LogicUtil.makeExtendedRule
 
   fun acCriticalPairs (bdg : Unify.budget) (trs0 : trs) : critical_pair list =
     let
@@ -1271,89 +1093,27 @@ struct
                avoiding redundant shared extension variables and disjoint parallel overlaps *)
             fun overlapExtPair
                   (f : Signature.symbol_id, r1 : rule, r2 : rule, sameRule : bool) : unit =
-              let
-                val (l1, rhs1) = renameRuleApart (Term.vars (#lhs r2), r1)
-                val l2 = #lhs r2
-                val rhs2 = #rhs r2
-                val flat1 = flattenAc (f, l1, [])
-                val flat2 = flattenAc (f, l2, [])
-                val fSort = #resultSort (Signature.symbolInfo (sig0, f))
-                val maxIdx =
-                  List.foldl (fn (v, m) => Int.max (#index v, m)) 0
-                    (Term.vars l1 @ Term.vars l2)
-                val freshY = Term.Var {name = "_y", index = maxIdx + 1, sort = fSort}
-
-                fun wrapRem (tm : Term.t, rem : Term.t list) : Term.t =
-                  case rem of
-                    [] => tm
-                  | _ => Term.App (f, [tm, rebuildAc (f, rem)])
-
-                fun solveAndEmit (eq : Term.equation, peakTm : Term.t, leftTm : Term.t, rightTm : Term.t) =
-                  case Unify.unifyModulo bdg (sig0, theory, [eq]) of
-                    Unify.NotUnifiable => ()
-                  | Unify.Unifiers {unifiers, ...} =>
-                      List.app
-                        (fn mgu =>
-                           addIfNew {
-                             outerRule = #name r1,
-                             innerRule = #name r2,
-                             pos = [],
-                             peak = Term.applySubst (mgu, peakTm),
-                             left = Term.applySubst (mgu, leftTm),
-                             right = Term.applySubst (mgu, rightTm)
-                           })
-                        unifiers
-              in
-                if List.length flat1 <= 5 andalso List.length flat2 <= 5 then
-                  let
-                    val splits1 = nonEmptyProperSplits flat1
-                    val splits2 = nonEmptyProperSplits flat2
-                  in
-                    List.app
-                      (fn (s1, rem1) =>
-                         let
-                           val s1Tm = rebuildAc (f, s1)
-                           val s1HasVar = hasBareVar s1
-                         in
-                           List.app
-                             (fn (s2, rem2) =>
-                                let
-                                  val s2Tm = rebuildAc (f, s2)
-                                  val s2HasVar = hasBareVar s2
-                                  (* Case A: exact subset overlap S1 =_AC S2 *)
-                                  val () =
-                                    solveAndEmit
-                                      ((s1Tm, s2Tm),
-                                       wrapRem (l1, rem2),
-                                       wrapRem (rhs1, rem2),
-                                       wrapRem (rhs2, rem1))
-                                  (* Case B1: S1 + y =_AC S2 when S2 has a bare var *)
-                                  val () =
-                                    if s2HasVar then
-                                      solveAndEmit
-                                        ((Term.App (f, [s1Tm, freshY]), s2Tm),
-                                         wrapRem (l1, freshY :: rem2),
-                                         wrapRem (rhs1, freshY :: rem2),
-                                         wrapRem (rhs2, rem1))
-                                    else ()
-                                  (* Case B2: S1 =_AC S2 + y when S1 has a bare var (skip if sameRule) *)
-                                  val () =
-                                    if (not sameRule) andalso s1HasVar then
-                                      solveAndEmit
-                                        ((s1Tm, Term.App (f, [s2Tm, freshY])),
-                                         wrapRem (l2, freshY :: rem1),
-                                         wrapRem (rhs1, rem2),
-                                         wrapRem (rhs2, freshY :: rem1))
-                                    else ()
-                                in
-                                  ()
-                                end)
-                             splits2
-                         end)
-                      splits1
-                  end
-                else ()
-              end
+              LogicUtil.overlapExtPair {
+                ctx = "Rewrite",
+                sig0 = sig0,
+                f = f,
+                r1 = r1,
+                r2 = r2,
+                sameRule = sameRule,
+                solveUnify = fn eq =>
+                  (case Unify.unifyModulo bdg (sig0, theory, [eq]) of
+                     Unify.NotUnifiable => []
+                   | Unify.Unifiers {unifiers, ...} => unifiers),
+                emitCp = fn (peakTm, leftTm, rightTm) =>
+                  addIfNew {
+                    outerRule = #name r1,
+                    innerRule = #name r2,
+                    pos = [],
+                    peak = peakTm,
+                    left = leftTm,
+                    right = rightTm
+                  }
+              }
 
             (* 1. Standard AC/C overlaps between original rules at all non-var positions,
                   plus proper subterm overlaps into extended rules for matching AC symbols *)

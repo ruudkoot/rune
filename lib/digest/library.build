@@ -26,6 +26,7 @@ exports (structure Blake2b, structure Blake2b256, structure Blake2b512,
          signature PBKDF2, signature XOF,
          functor HkdfFn, functor HmacFn, functor Pbkdf2Fn)
 annotate "demand" in
+  digest_util.sml
   digest_sig.sml
   xof_sig.sml
   blake2_sig.sml

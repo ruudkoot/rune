@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure ForeignProjection : FOREIGN_PROJECTION
+structure ForeignProjection :> FOREIGN_PROJECTION
 ```
 
 ## Members

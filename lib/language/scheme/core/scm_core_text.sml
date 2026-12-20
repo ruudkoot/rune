@@ -1,42 +1,3 @@
-(* Deterministic S-expression text codec for ScmCore
-   (docs/plans/language/scheme.md, M6).
-
-   Provides lossless `show` and `parse` functions satisfying
-   `show (parse (show p)) = show p` across all `ScmCore` forms, including
-   cyclic `CGraph` literals, rationals, complex numbers, IEEE-754 special
-   floats (`-0.0`, `+inf.0`, `-inf.0`, `+nan.0`), bytevectors, and spans.
-
-   Area: Languages *)
-signature SCM_CORE_TEXT =
-sig
-  (* Raised on malformed S-expression syntax with the 0-based byte offset and reason. *)
-  exception ParseError of int * string
-
-  (* `show prog` renders `prog` as a deterministic S-expression string. *)
-  val show : ScmCore.program -> string
-
-  (* `parse s` parses a `program` from `s`.
-
-     Raises: `ParseError` on invalid syntax or trailing junk. *)
-  val parse : string -> ScmCore.program
-
-  (* `showExp e` renders a `core_exp` as an S-expression string. *)
-  val showExp : ScmCore.core_exp -> string
-
-  (* `parseExp s` parses a `core_exp` from `s`.
-
-     Raises: `ParseError` on invalid syntax or trailing junk. *)
-  val parseExp : string -> ScmCore.core_exp
-
-  (* `showConst d` renders a `const_datum` as an S-expression string. *)
-  val showConst : ScmCore.const_datum -> string
-
-  (* `parseConst s` parses a `const_datum` from `s`.
-
-     Raises: `ParseError` on invalid syntax or trailing junk. *)
-  val parseConst : string -> ScmCore.const_datum
-end
-
 (* Implements: SCM_CORE_TEXT *)
 structure ScmCoreText :> SCM_CORE_TEXT =
 struct
@@ -46,69 +7,10 @@ struct
 
   (* ---- Deterministic S-expression formatter ---- *)
 
-  fun hexDigit (n : int) : char =
-    if n < 10 then Char.chr (48 + n) else Char.chr (87 + n)
-
-  fun pushEscapedString (buf : CharBuf.t, s : string) : unit =
-    let
-      val n = String.size s
-      fun loop i =
-        if i >= n then ()
-        else
-          let
-            val ch = String.sub (s, i)
-            val code = Char.ord ch
-          in
-            case ch of
-              #"\"" => CharBuf.pushString (buf, "\\\"")
-            | #"\\" => CharBuf.pushString (buf, "\\\\")
-            | #"\n" => CharBuf.pushString (buf, "\\n")
-            | #"\r" => CharBuf.pushString (buf, "\\r")
-            | #"\t" => CharBuf.pushString (buf, "\\t")
-            | _ =>
-                if code < 32 orelse code = 127 then (
-                  CharBuf.pushString (buf, "\\x");
-                  CharBuf.pushChar (buf, hexDigit (code div 16));
-                  CharBuf.pushChar (buf, hexDigit (code mod 16));
-                  CharBuf.pushChar (buf, #";")
-                ) else
-                  CharBuf.pushChar (buf, ch);
-            loop (i + 1)
-          end
-    in
-      CharBuf.pushChar (buf, #"\"");
-      loop 0;
-      CharBuf.pushChar (buf, #"\"")
-    end
-
-  fun pushIntInf (buf : CharBuf.t, z : IntInf.int) : unit =
-    if z < 0 then (
-      CharBuf.pushChar (buf, #"-");
-      CharBuf.pushString (buf, IntInf.toString (IntInf.~ z))
-    ) else
-      CharBuf.pushString (buf, IntInf.toString z)
-
-  fun pushInt (buf : CharBuf.t, n : int) : unit =
-    if n < 0 then (
-      CharBuf.pushChar (buf, #"-");
-      CharBuf.pushString (buf, IntInf.toString (IntInf.~ (IntInf.fromInt n)))
-    ) else
-      CharBuf.pushString (buf, Int.toString n)
-
-  fun pushReal (buf : CharBuf.t, r : real) : unit =
-    if Real.isNan r then
-      CharBuf.pushString (buf, "+nan.0")
-    else if not (Real.isFinite r) then
-      CharBuf.pushString (buf, if Real.signBit r then "-inf.0" else "+inf.0")
-    else if Real.== (r, 0.0) then
-      CharBuf.pushString (buf, if Real.signBit r then "-0.0" else "0.0")
-    else
-      let
-        val txt = Real.fmt StringCvt.EXACT r
-        val mapped = String.map (fn #"~" => #"-" | c => c) txt
-      in
-        CharBuf.pushString (buf, mapped)
-      end
+  val pushEscapedString = Sexpr.pushEscapedString
+  val pushIntInf = Sexpr.pushIntInf
+  val pushInt = Sexpr.pushInt
+  val pushReal = Sexpr.pushReal
 
   fun pushSpan (buf : CharBuf.t, {file, line, col} : C.span) : unit =
     if file = "" andalso line = 0 andalso col = 0 then
@@ -454,117 +356,19 @@ struct
 
   (* ---- S-expression parser ---- *)
 
-  datatype sexpr =
-      SAtom of int * string
-    | SStr of int * string
-    | SList of int * sexpr list
+  datatype sexpr = datatype Sexpr.t
 
-  fun sexprPos (SAtom (p, _)) = p
-    | sexprPos (SStr (p, _)) = p
-    | sexprPos (SList (p, _)) = p
+  val coreCfg : Sexpr.config = {
+    lineComment = SOME #";",
+    blockComment = NONE,
+    allowBrackets = false,
+    maxDepth = 65536,
+    maxNodes = 50000000,
+    maxStringBytes = 67108864
+  }
 
-  fun parseSexprs (src : string) : sexpr list =
-    let
-      val len = String.size src
-
-      fun skipWs (i : int) : int =
-        if i >= len then i
-        else
-          let val c = String.sub (src, i) in
-            if Char.isSpace c then skipWs (i + 1)
-            else if c = #";" then skipComment (i + 1)
-            else i
-          end
-      and skipComment (i : int) : int =
-        if i >= len then i
-        else if String.sub (src, i) = #"\n" then skipWs (i + 1)
-        else skipComment (i + 1)
-
-      fun hexVal (pos : int, c : char) : int =
-        if c >= #"0" andalso c <= #"9" then Char.ord c - 48
-        else if c >= #"a" andalso c <= #"f" then Char.ord c - 87
-        else if c >= #"A" andalso c <= #"F" then Char.ord c - 55
-        else raise ParseError (pos, "invalid hex escape digit")
-
-      fun readString (startPos : int, i : int, buf : CharBuf.t) : sexpr * int =
-        if i >= len then raise ParseError (startPos, "unterminated string literal")
-        else
-          let val c = String.sub (src, i) in
-            if c = #"\"" then (SStr (startPos, CharBuf.toString buf), i + 1)
-            else if c = #"\\" then
-              if i + 1 >= len then raise ParseError (i, "unterminated string escape")
-              else
-                let val e = String.sub (src, i + 1) in
-                  case e of
-                    #"\"" => (CharBuf.pushChar (buf, #"\""); readString (startPos, i + 2, buf))
-                  | #"\\" => (CharBuf.pushChar (buf, #"\\"); readString (startPos, i + 2, buf))
-                  | #"n" => (CharBuf.pushChar (buf, #"\n"); readString (startPos, i + 2, buf))
-                  | #"r" => (CharBuf.pushChar (buf, #"\r"); readString (startPos, i + 2, buf))
-                  | #"t" => (CharBuf.pushChar (buf, #"\t"); readString (startPos, i + 2, buf))
-                  | #"x" =>
-                      let
-                        fun readHex (j : int, acc : int, digits : int) : int * int =
-                          if j >= len then raise ParseError (i, "unterminated \\x escape")
-                          else
-                            let val hc = String.sub (src, j) in
-                              if hc = #";" then
-                                if digits = 0 then raise ParseError (i, "empty \\x escape")
-                                else (acc, j + 1)
-                              else if acc > 255 then raise ParseError (j, "\\x escape out of byte range")
-                              else readHex (j + 1, acc * 16 + hexVal (j, hc), digits + 1)
-                            end
-                        val (b, nextIdx) = readHex (i + 2, 0, 0)
-                      in
-                        if b > 255 then raise ParseError (i, "\\x escape exceeds byte 255")
-                        else (CharBuf.pushChar (buf, Char.chr b); readString (startPos, nextIdx, buf))
-                      end
-                  | _ => raise ParseError (i, "unknown string escape")
-                end
-            else (CharBuf.pushChar (buf, c); readString (startPos, i + 1, buf))
-          end
-
-      fun isAtomStop (c : char) : bool =
-        Char.isSpace c orelse c = #"(" orelse c = #")" orelse c = #"\"" orelse c = #";"
-
-      fun readAtom (startPos : int, i : int) : sexpr * int =
-        if i >= len orelse isAtomStop (String.sub (src, i)) then
-          (SAtom (startPos, String.substring (src, startPos, i - startPos)), i)
-        else
-          readAtom (startPos, i + 1)
-
-      fun readOne (i0 : int) : sexpr * int =
-        let val i = skipWs i0 in
-          if i >= len then raise ParseError (i, "unexpected end of input")
-          else
-            let val c = String.sub (src, i) in
-              if c = #"(" then readList (i, i + 1, [])
-              else if c = #")" then raise ParseError (i, "unexpected closing parenthesis")
-              else if c = #"\"" then readString (i, i + 1, CharBuf.new 16)
-              else readAtom (i, i + 1)
-            end
-        end
-
-      and readList (openPos : int, i0 : int, acc : sexpr list) : sexpr * int =
-        let val i = skipWs i0 in
-          if i >= len then raise ParseError (openPos, "unterminated list")
-          else if String.sub (src, i) = #")" then (SList (openPos, List.rev acc), i + 1)
-          else
-            let val (elem, nextIdx) = readOne i in
-              readList (openPos, nextIdx, elem :: acc)
-            end
-        end
-
-      fun readAll (i0 : int, acc : sexpr list) : sexpr list =
-        let val i = skipWs i0 in
-          if i >= len then List.rev acc
-          else
-            let val (s, nextIdx) = readOne i in
-              readAll (nextIdx, s :: acc)
-            end
-        end
-    in
-      readAll (0, [])
-    end
+  fun spanPos sp =
+    IntInf.toInt (#byteOffset (#startPos sp)) handle Overflow => 0
 
   fun parseIntInfAtom (pos : int, s : string) : IntInf.int =
     let
@@ -588,121 +392,110 @@ struct
       | NONE => raise ParseError (pos, "invalid integer literal: " ^ s)
     end
 
-  fun expectIntInf (SAtom (p, s)) = parseIntInfAtom (p, s)
-    | expectIntInf sx = raise ParseError (sexprPos sx, "expected integer")
+  fun expectIntInf (Atom s) = parseIntInfAtom (0, s)
+    | expectIntInf _ = raise ParseError (0, "expected integer")
 
   fun expectInt (sx : sexpr) : int =
     let val z = expectIntInf sx in
-      IntInf.toInt z handle Overflow => raise ParseError (sexprPos sx, "integer out of range")
+      IntInf.toInt z handle Overflow => raise ParseError (0, "integer out of range")
     end
 
-  fun expectStr (SStr (_, s)) = s
-    | expectStr sx = raise ParseError (sexprPos sx, "expected string literal")
+  fun expectStr (Str s) = s
+    | expectStr _ = raise ParseError (0, "expected string literal")
 
-  fun expectList (SList (_, xs)) = xs
-    | expectList sx = raise ParseError (sexprPos sx, "expected list")
+  fun expectList (List xs) = xs
+    | expectList _ = raise ParseError (0, "expected list")
 
   fun parseReal (pos : int, s : string) : real =
-    case s of
-      "+inf.0" => Real.posInf
-    | "-inf.0" => Real.negInf
-    | "+nan.0" => Real.posInf - Real.posInf
-    | "-0.0" => ~0.0
-    | "0.0" => 0.0
-    | _ =>
-        let
-          val s' = String.map (fn #"-" => #"~" | c => c) s
-        in
-          case Real.fromString s' of
-            SOME r => r
-          | NONE => raise ParseError (pos, "invalid flonum literal: " ^ s)
-        end
+    case Sexpr.decodeReal s of
+      SOME r => r
+    | NONE => raise ParseError (pos, "invalid flonum literal: " ^ s)
 
   fun decodeSpan (sx : sexpr) : C.span =
     case sx of
-      SList (_, [SAtom (_, "span")]) => C.noSpan
-    | SList (_, [SAtom (_, "span"), fSx, lSx, cSx]) =>
+      List [Atom "span"] => C.noSpan
+    | List [Atom "span", fSx, lSx, cSx] =>
         {file = expectStr fSx, line = expectInt lSx, col = expectInt cSx}
-    | _ => raise ParseError (sexprPos sx, "invalid span")
+    | _ => raise ParseError (0, "invalid span")
 
   fun decodeLibRef (sx : sexpr) : C.lib_ref =
     case sx of
-      SList (_, [SAtom (_, "lib"), pathSx, nameSx]) =>
+      List [Atom "lib", pathSx, nameSx] =>
         {libPath = List.map expectStr (expectList pathSx), name = expectStr nameSx}
-    | _ => raise ParseError (sexprPos sx, "invalid lib_ref")
+    | _ => raise ParseError (0, "invalid lib_ref")
 
   fun decodeArity (sx : sexpr) : C.arity =
     case sx of
-      SList (_, [SAtom (_, "fixed"), nSx]) => C.Fixed (expectInt nSx)
-    | SList (_, [SAtom (_, "at-least"), nSx]) => C.AtLeast (expectInt nSx)
-    | _ => raise ParseError (sexprPos sx, "invalid arity")
+      List [Atom "fixed", nSx] => C.Fixed (expectInt nSx)
+    | List [Atom "at-least", nSx] => C.AtLeast (expectInt nSx)
+    | _ => raise ParseError (0, "invalid arity")
 
   fun decodeGraphNode (sx : sexpr) : C.graph_node =
     case sx of
-      SList (_, [SAtom (_, "gatom"), dSx]) => C.GAtom (decodeConst dSx)
-    | SList (_, [SAtom (_, "gpair"), aSx, bSx]) => C.GPair (expectInt aSx, expectInt bSx)
-    | SList (_, SAtom (_, "gvec") :: xs) => C.GVec (Vector.fromList (List.map expectInt xs))
-    | _ => raise ParseError (sexprPos sx, "invalid graph node")
+      List [Atom "gatom", dSx] => C.GAtom (decodeConst dSx)
+    | List [Atom "gpair", aSx, bSx] => C.GPair (expectInt aSx, expectInt bSx)
+    | List (Atom "gvec" :: xs) => C.GVec (Vector.fromList (List.map expectInt xs))
+    | _ => raise ParseError (0, "invalid graph node")
 
   and decodeConst (sx : sexpr) : C.const_datum =
     case sx of
-      SAtom (_, "null") => C.CNull
-    | SAtom (_, "#t") => C.CBool true
-    | SAtom (_, "#f") => C.CBool false
-    | SList (_, [SAtom (_, "void")]) => C.CVoid
-    | SList (_, [SAtom (_, "eof")]) => C.CEof
-    | SList (_, [SAtom (_, "char"), cSx]) => C.CChar (expectInt cSx)
-    | SList (_, [SAtom (_, "sym"), sSx]) => C.CSym (expectStr sSx)
-    | SList (_, [SAtom (_, "str"), sSx]) => C.CStr (expectStr sSx)
-    | SList (_, SAtom (_, "bytes") :: xs) =>
+      Atom "null" => C.CNull
+    | Atom "#t" => C.CBool true
+    | Atom "#f" => C.CBool false
+    | List [Atom "void"] => C.CVoid
+    | List [Atom "eof"] => C.CEof
+    | List [Atom "char", cSx] => C.CChar (expectInt cSx)
+    | List [Atom "sym", sSx] => C.CSym (expectStr sSx)
+    | List [Atom "str", sSx] => C.CStr (expectStr sSx)
+    | List (Atom "bytes" :: xs) =>
         let
           fun toW8 x =
             let val n = expectInt x in
               if n < 0 orelse n > 255 then
-                raise ParseError (sexprPos x, "byte out of range 0..255")
+                raise ParseError (0, "byte out of range 0..255")
               else Word8.fromInt n
             end
         in
           C.CBytes (Word8Vector.fromList (List.map toW8 xs))
         end
-    | SList (_, [SAtom (_, "int"), zSx]) => C.CInt (expectIntInf zSx)
-    | SList (_, [SAtom (_, "rat"), pSx, qSx]) => C.CRat (expectIntInf pSx, expectIntInf qSx)
-    | SList (_, [SAtom (_, "flo"), SAtom (p, rStr)]) => C.CFlo (parseReal (p, rStr))
-    | SList (_, [SAtom (_, "comp"), reSx, imSx]) => C.CComp (decodeConst reSx, decodeConst imSx)
-    | SList (_, [SAtom (_, "pair"), aSx, bSx]) => C.CPair (decodeConst aSx, decodeConst bSx)
-    | SList (_, SAtom (_, "vec") :: xs) => C.CVec (Vector.fromList (List.map decodeConst xs))
-    | SList (_, SAtom (_, "graph") :: rSx :: nodesSx) =>
+    | List [Atom "int", zSx] => C.CInt (expectIntInf zSx)
+    | List [Atom "rat", pSx, qSx] => C.CRat (expectIntInf pSx, expectIntInf qSx)
+    | List [Atom "flo", Atom rStr] => C.CFlo (parseReal (0, rStr))
+    | List [Atom "comp", reSx, imSx] => C.CComp (decodeConst reSx, decodeConst imSx)
+    | List [Atom "pair", aSx, bSx] => C.CPair (decodeConst aSx, decodeConst bSx)
+    | List (Atom "vec" :: xs) => C.CVec (Vector.fromList (List.map decodeConst xs))
+    | List (Atom "graph" :: rSx :: nodesSx) =>
         C.CGraph {root = expectInt rSx, nodes = Vector.fromList (List.map decodeGraphNode nodesSx)}
-    | _ => raise ParseError (sexprPos sx, "invalid const_datum")
+    | _ => raise ParseError (0, "invalid const_datum")
 
   fun decodeBinding (sx : sexpr) : int * C.core_exp =
     case sx of
-      SList (_, [vSx, rhsSx]) => (expectInt vSx, decodeExp rhsSx)
-    | _ => raise ParseError (sexprPos sx, "invalid let binding")
+      List [vSx, rhsSx] => (expectInt vSx, decodeExp rhsSx)
+    | _ => raise ParseError (0, "invalid let binding")
 
   and decodeClause (sx : sexpr) : C.arity * int list * C.core_exp =
     case sx of
-      SList (_, [arSx, psSx, bodySx]) =>
+      List [arSx, psSx, bodySx] =>
         (decodeArity arSx, List.map expectInt (expectList psSx), decodeExp bodySx)
-    | _ => raise ParseError (sexprPos sx, "invalid lam clause")
+    | _ => raise ParseError (0, "invalid lam clause")
 
   and decodeExp (sx : sexpr) : C.core_exp =
     case sx of
-      SList (_, [SAtom (_, "lit"), dSx]) => C.Lit (decodeConst dSx)
-    | SList (_, [SAtom (_, "var"), vSx]) => C.Var (expectInt vSx)
-    | SList (_, [SAtom (_, "global"), lSx, sSx]) =>
+      List [Atom "lit", dSx] => C.Lit (decodeConst dSx)
+    | List [Atom "var", vSx] => C.Var (expectInt vSx)
+    | List [Atom "global", lSx, sSx] =>
         C.Global (decodeLibRef lSx, expectInt sSx)
-    | SList (_, [SAtom (_, "set-var"), vSx, rhsSx]) =>
+    | List [Atom "set-var", vSx, rhsSx] =>
         C.SetVar (expectInt vSx, decodeExp rhsSx)
-    | SList (_, [SAtom (_, "set-global"), lSx, sSx, rhsSx]) =>
+    | List [Atom "set-global", lSx, sSx, rhsSx] =>
         C.SetGlobal (decodeLibRef lSx, expectInt sSx, decodeExp rhsSx)
-    | SList (_, [SAtom (_, "lam"), idSx, nmSx, spSx, clsSx]) =>
+    | List [Atom "lam", idSx, nmSx, spSx, clsSx] =>
         let
           val name =
             case nmSx of
-              SAtom (_, "#f") => NONE
-            | SStr (_, s) => SOME s
-            | _ => raise ParseError (sexprPos nmSx, "invalid lam name")
+              Atom "#f" => NONE
+            | Str s => SOME s
+            | _ => raise ParseError (0, "invalid lam name")
         in
           C.Lam {
             id = expectInt idSx,
@@ -711,50 +504,48 @@ struct
             span = decodeSpan spSx
           }
         end
-    | SList (_, [SAtom (_, "app"), spSx, fSx, argsSx]) =>
+    | List [Atom "app", spSx, fSx, argsSx] =>
         C.App (decodeExp fSx, List.map decodeExp (expectList argsSx), decodeSpan spSx)
-    | SList (_, [SAtom (_, "if"), cSx, tSx, eSx]) =>
+    | List [Atom "if", cSx, tSx, eSx] =>
         C.If (decodeExp cSx, decodeExp tSx, decodeExp eSx)
-    | SList (_, SAtom (_, "begin") :: es) =>
+    | List (Atom "begin" :: es) =>
         C.Begin (List.map decodeExp es)
-    | SList (_, [SAtom (_, "let"), bsSx, bodySx]) =>
+    | List [Atom "let", bsSx, bodySx] =>
         C.Let (List.map decodeBinding (expectList bsSx), decodeExp bodySx)
-    | SList (_, [SAtom (_, "letrec*"), bsSx, bodySx]) =>
+    | List [Atom "letrec*", bsSx, bodySx] =>
         C.LetrecStar (List.map decodeBinding (expectList bsSx), decodeExp bodySx)
-    | SList (_, [SAtom (_, "prim"), nmSx, spSx, argsSx]) =>
+    | List [Atom "prim", nmSx, spSx, argsSx] =>
         C.PrimOp (expectStr nmSx, List.map decodeExp (expectList argsSx), decodeSpan spSx)
-    | SList (_, [SAtom (_, "call/cc"), spSx, fSx]) =>
+    | List [Atom "call/cc", spSx, fSx] =>
         C.CallCC (decodeExp fSx, decodeSpan spSx)
-    | SList (_, SAtom (_, "values") :: es) =>
+    | List (Atom "values" :: es) =>
         C.Values (List.map decodeExp es)
-    | SList (_, [SAtom (_, "call-with-values"), spSx, pSx, cSx]) =>
+    | List [Atom "call-with-values", spSx, pSx, cSx] =>
         C.CallWithValues (decodeExp pSx, decodeExp cSx, decodeSpan spSx)
-    | SList (_, [SAtom (_, "dynamic-wind"), spSx, bSx, tSx, aSx]) =>
+    | List [Atom "dynamic-wind", spSx, bSx, tSx, aSx] =>
         C.DynamicWind (decodeExp bSx, decodeExp tSx, decodeExp aSx, decodeSpan spSx)
-    | SList (_, [SAtom (_, "with-exception-handler"), spSx, hSx, tSx]) =>
+    | List [Atom "with-exception-handler", spSx, hSx, tSx] =>
         C.WithExnHandler (decodeExp hSx, decodeExp tSx, decodeSpan spSx)
-    | SList (_, [SAtom (_, "raise"), spSx, exSx]) =>
+    | List [Atom "raise", spSx, exSx] =>
         C.Raise (decodeExp exSx, decodeSpan spSx)
-    | SList (_, [SAtom (_, "raise-continuable"), spSx, exSx]) =>
+    | List [Atom "raise-continuable", spSx, exSx] =>
         C.RaiseContinuable (decodeExp exSx, decodeSpan spSx)
-    | _ => raise ParseError (sexprPos sx, "invalid core_exp")
+    | _ => raise ParseError (0, "invalid core_exp")
 
   fun decodeGlobal (sx : sexpr) : C.lib_ref * int * string =
     case sx of
-      SList (_, [lSx, sSx, nSx]) => (decodeLibRef lSx, expectInt sSx, expectStr nSx)
-    | _ => raise ParseError (sexprPos sx, "invalid global declaration")
+      List [lSx, sSx, nSx] => (decodeLibRef lSx, expectInt sSx, expectStr nSx)
+    | _ => raise ParseError (0, "invalid global declaration")
 
   fun decodeProgram (sx : sexpr) : C.program =
     case sx of
-      SList (_, [SAtom (_, "program"), gsSx, initSx]) =>
+      List [Atom "program", gsSx, initSx] =>
         {globals = List.map decodeGlobal (expectList gsSx), init = decodeExp initSx}
-    | _ => raise ParseError (sexprPos sx, "expected (program ...)")
+    | _ => raise ParseError (0, "expected (program ...)")
 
   fun parseSingle (s : string) : sexpr =
-    case parseSexprs s of
-      [sx] => sx
-    | [] => raise ParseError (0, "empty input")
-    | _ :: second :: _ => raise ParseError (sexprPos second, "trailing tokens after top-level form")
+    Sexpr.parseWith coreCfg s
+    handle Sexpr.ParseError (sp, msg) => raise ParseError (spanPos sp, msg)
 
   fun parse (s : string) : C.program = decodeProgram (parseSingle s)
   fun parseExp (s : string) : C.core_exp = decodeExp (parseSingle s)

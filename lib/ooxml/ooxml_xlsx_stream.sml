@@ -62,7 +62,7 @@ struct
                    if !inRow then
                      let
                        val (r, c) =
-                         case Option.mapPartial OoxmlFormula.parseA1 (rawAttr (attributes, "r")) of
+                         case Option.mapPartial Formula.parseA1 (rawAttr (attributes, "r")) of
                            SOME cr => (nextAutoCol := #col cr + 1; (#row cr, #col cr))
                          | NONE => let val col = !nextAutoCol in nextAutoCol := col + 1; (!curRowIdx, col) end
                      in
@@ -103,7 +103,7 @@ struct
                          | "inlineStr" => OoxmlXlsx.CString isTxt
                          | "str" => OoxmlXlsx.CString (OoxmlNs.decodeXstring vTxt)
                          | "b" => OoxmlXlsx.CBool (Option.getOpt (OoxmlUnit.parseOnOff vTxt, false))
-                         | "e" => OoxmlXlsx.CError (Option.getOpt (OoxmlFormula.parseError vTxt, OoxmlFormula.ErrValue))
+                         | "e" => OoxmlXlsx.CError (Option.getOpt (Formula.parseError vTxt, Formula.ErrValue))
                          | "d" =>
                              (OoxmlXlsx.CDate (CalendarFormat.fromIsoPlain DateTime.RejectLeapSecond (Ascii.trim vTxt))
                               handle _ => OoxmlXlsx.CString vTxt)
@@ -223,7 +223,7 @@ struct
       })
       fun emitCell (col, cv) =
         let
-          val a1 = OoxmlFormula.formatA1 {row = rowIndex, col = col, rowAbs = false, colAbs = false}
+          val a1 = Formula.formatA1 {row = rowIndex, col = col, rowAbs = false, colAbs = false}
           fun emitV (tOpt, txt) =
             let
               val attrs = rawAttrOf ("r", a1) :: (case tOpt of SOME t => [rawAttrOf ("t", t)] | NONE => [])
@@ -239,7 +239,7 @@ struct
             OoxmlXlsx.CEmpty => ()
           | OoxmlXlsx.CNumber r => emitV (NONE, fmtRealA r)
           | OoxmlXlsx.CBool b => emitV (SOME "b", if b then "1" else "0")
-          | OoxmlXlsx.CError e => emitV (SOME "e", OoxmlFormula.errorToString e)
+          | OoxmlXlsx.CError e => emitV (SOME "e", Formula.errorToString e)
           | OoxmlXlsx.CDate pl =>
               (case #conf (#parent sw) of
                  OoxmlNs.Strict => emitV (SOME "d", CalendarFormat.toIsoPlain pl)

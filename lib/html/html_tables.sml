@@ -3,8 +3,62 @@
 
 structure HtmlTables =
 struct
-  fun lowerStr s =
-    String.map (fn c => if c >= #"A" andalso c <= #"Z" then chr (ord c + 32) else c) s
+  val lowerStr = Ascii.toLower
+
+  fun escapeTextWith {escapeNbsp : bool, escapeNonAscii : bool} (s : string) : string =
+    let
+      val n = String.size s
+      val buf = CharBuf.new (n + 16)
+      fun loop i =
+        if i >= n then CharBuf.toString buf
+        else
+          let val c = String.sub (s, i) in
+            if c = #"&" then (CharBuf.pushString (buf, "&amp;"); loop (i + 1))
+            else if c = #"<" then (CharBuf.pushString (buf, "&lt;"); loop (i + 1))
+            else if c = #">" then (CharBuf.pushString (buf, "&gt;"); loop (i + 1))
+            else if escapeNbsp andalso i + 1 < n andalso
+                    String.sub (s, i) = #"\194" andalso String.sub (s, i + 1) = #"\160" then
+              (CharBuf.pushString (buf, "&nbsp;"); loop (i + 2))
+            else if escapeNonAscii andalso Char.ord c >= 128 then
+              let
+                val (cp, width) = case Utf8.decode (s, i) of SOME v => v | NONE => (Char.ord c, 1)
+              in
+                CharBuf.pushString (buf, "&#x" ^ Int.fmt StringCvt.HEX cp ^ ";");
+                loop (i + width)
+              end
+            else
+              (CharBuf.pushChar (buf, c); loop (i + 1))
+          end
+    in
+      loop 0
+    end
+
+  fun escapeAttrWith {escapeNbsp : bool, escapeNonAscii : bool} (s : string) : string =
+    let
+      val n = String.size s
+      val buf = CharBuf.new (n + 16)
+      fun loop i =
+        if i >= n then CharBuf.toString buf
+        else
+          let val c = String.sub (s, i) in
+            if c = #"&" then (CharBuf.pushString (buf, "&amp;"); loop (i + 1))
+            else if c = #"\"" then (CharBuf.pushString (buf, "&quot;"); loop (i + 1))
+            else if escapeNbsp andalso i + 1 < n andalso
+                    String.sub (s, i) = #"\194" andalso String.sub (s, i + 1) = #"\160" then
+              (CharBuf.pushString (buf, "&nbsp;"); loop (i + 2))
+            else if escapeNonAscii andalso Char.ord c >= 128 then
+              let
+                val (cp, width) = case Utf8.decode (s, i) of SOME v => v | NONE => (Char.ord c, 1)
+              in
+                CharBuf.pushString (buf, "&#x" ^ Int.fmt StringCvt.HEX cp ^ ";");
+                loop (i + width)
+              end
+            else
+              (CharBuf.pushChar (buf, c); loop (i + 1))
+          end
+    in
+      loop 0
+    end
 
   fun isVoidElement name =
     case lowerStr name of

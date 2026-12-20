@@ -15,7 +15,7 @@ sig
     | CorruptHeader
     | CorruptExtendedHeader
     | DuplicateEntry
-    | UnsafePath of LhaFormat.path_issue
+    | UnsafePath of ArchivePath.path_issue
     | OutputLimitExceeded
     | RatioLimitExceeded
     | EntryLimitExceeded

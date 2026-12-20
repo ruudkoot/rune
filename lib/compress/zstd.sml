@@ -360,9 +360,7 @@ struct
                           if blkOff + 3 > blkStop then fail ("TRUNCATED", "truncated Zstd compressed literals header", blkOff)
                           else
                             let
-                              val b1 = Word8.toInt (Word8Vector.sub (vec, blkOff + 1))
-                              val b2 = Word8.toInt (Word8Vector.sub (vec, blkOff + 2))
-                              val v = b0 + b1 * 256 + b2 * 65536
+                              val v = Binary.getU24LE (vec, blkOff)
                               val rs = (v div 16) mod 1024
                               val cs = (v div 16384) mod 1024
                             in (false, rs, cs, 3) end
@@ -370,9 +368,7 @@ struct
                           if blkOff + 3 > blkStop then fail ("TRUNCATED", "truncated Zstd compressed literals header", blkOff)
                           else
                             let
-                              val b1 = Word8.toInt (Word8Vector.sub (vec, blkOff + 1))
-                              val b2 = Word8.toInt (Word8Vector.sub (vec, blkOff + 2))
-                              val v = b0 + b1 * 256 + b2 * 65536
+                              val v = Binary.getU24LE (vec, blkOff)
                               val rs = (v div 16) mod 1024
                               val cs = (v div 16384) mod 1024
                             in (true, rs, cs, 3) end
@@ -666,10 +662,7 @@ struct
               fail ("TRUNCATED", "truncated Zstd block header", pos)
             else
               let
-                val bh =
-                  Word8.toInt (Word8Vector.sub (vec, pos)) +
-                  Word8.toInt (Word8Vector.sub (vec, pos + 1)) * 256 +
-                  Word8.toInt (Word8Vector.sub (vec, pos + 2)) * 65536
+                val bh = Binary.getU24LE (vec, pos)
                 val lastBlock = (bh mod 2) = 1
                 val blockType = (bh div 2) mod 4
                 val blockSize = bh div 8
@@ -828,9 +821,7 @@ struct
     let
       val v = (if isLast then 1 else 0) + btype * 2 + bsize * 8
     in
-      ByteBuf.pushIntByte (out, v mod 256);
-      ByteBuf.pushIntByte (out, (v div 256) mod 256);
-      ByteBuf.pushIntByte (out, (v div 65536) mod 256)
+      ByteBuf.pushU24LE (out, v)
     end
 
   fun isAllSame (vec : Word8Vector.vector, off : int, len : int) : bool =
@@ -1080,9 +1071,7 @@ struct
                         if litLen < 1024 andalso totalComp < 1024 andalso totalComp + 3 < litLen then
                           let
                             val hdr = 2 + litLen * 16 + totalComp * 16384 (* litType=2, sizeFmt=0 (1-stream) *)
-                            val () = ByteBuf.pushIntByte (out, hdr mod 256)
-                            val () = ByteBuf.pushIntByte (out, (hdr div 256) mod 256)
-                            val () = ByteBuf.pushIntByte (out, (hdr div 65536) mod 256)
+                            val () = ByteBuf.pushU24LE (out, hdr)
                             val () = ByteBuf.pushIntByte (out, 127 + numW)
                             fun emitW i =
                               if i >= numW then ()
@@ -1247,10 +1236,17 @@ struct
 
   (* ---- Streaming Zstandard Inflater & Deflater ---- *)
 
+  type stats = {
+    totalIn : IntInf.int,
+    totalOut : IntInf.int,
+    finished : bool
+  }
+
   type inflater = {
     opts : decode_options,
     inBuf : ByteBuf.t,
     inOff : int ref,
+    totalIn : IntInf.int ref,
     totalOut : IntInf.int ref,
     framesDecoded : int ref,
     finished : bool ref
@@ -1261,13 +1257,19 @@ struct
      {opts = opts,
       inBuf = ByteBuf.new 4096,
       inOff = ref 0,
+      totalIn = ref 0,
       totalOut = ref 0,
       framesDecoded = ref 0,
       finished = ref false})
 
-  fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
+  fun inflaterStats (inf : inflater) : stats =
+    {totalIn = !(#totalIn inf),
+     totalOut = !(#totalOut inf),
+     finished = !(#finished inf)}
+
+  fun inflateInto (inf : inflater, sl : Word8VectorSlice.slice, emit : Word8VectorSlice.slice -> unit) =
     if !(#finished inf) then
-      {out = Word8Vector.fromList [], consumed = 0, finished = true}
+      {consumed = 0, finished = true}
     else
       let
         val sliceLen = Word8VectorSlice.length sl
@@ -1275,7 +1277,7 @@ struct
         val full = ByteBuf.toVector (#inBuf inf)
         val total = Word8Vector.length full
         val chunks = ref ([] : Word8Vector.vector list)
-        fun emit v = chunks := v :: !chunks
+        fun emitBuf v = if Word8Vector.length v > 0 then chunks := v :: !chunks else ()
 
         fun loop off =
           if off >= total then (off, false)
@@ -1284,7 +1286,7 @@ struct
               val savedOut = !(#totalOut inf)
               val savedChunks = !chunks
               val res =
-                (SOME (decodeOneFrame (full, off, total, #opts inf, #totalOut inf, emit)))
+                (SOME (decodeOneFrame (full, off, total, #opts inf, #totalOut inf, emitBuf)))
                 handle Deflate.CompressError {code = "TRUNCATED", ...} =>
                   (#totalOut inf := savedOut; chunks := savedChunks; NONE)
             in
@@ -1297,29 +1299,41 @@ struct
             end
 
         val (endOff, doneSingle) = loop (!(#inOff inf))
-        val out =
-          case !chunks of
-            [] => Word8Vector.fromList []
-          | [only] => only
-          | xs => Word8Vector.concat (List.rev xs)
+        val () = List.app (fn v => emit (Word8VectorSlice.full v)) (List.rev (!chunks))
       in
         if doneSingle then
           let
             val unused = total - endOff
             val consumed = Int.max (0, sliceLen - unused)
           in
+            #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt consumed);
             #finished inf := true;
-            {out = out, consumed = consumed, finished = true}
+            {consumed = consumed, finished = true}
           end
         else
           let
             val () =
               if endOff >= total then (ByteBuf.clear (#inBuf inf); #inOff inf := 0)
               else #inOff inf := endOff
+            val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt sliceLen)
           in
-            {out = out, consumed = sliceLen, finished = false}
+            {consumed = sliceLen, finished = false}
           end
       end
+
+  fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
+    let
+      val chunks = ref ([] : Word8Vector.vector list)
+      fun emit s = if Word8VectorSlice.length s > 0 then chunks := Word8VectorSlice.vector s :: !chunks else ()
+      val {consumed, finished} = inflateInto (inf, sl, emit)
+      val out =
+        case !chunks of
+          [] => Word8Vector.fromList []
+        | [only] => only
+        | xs => Word8Vector.concat (List.rev xs)
+    in
+      {out = out, consumed = consumed, finished = finished}
+    end
 
   fun finishInflate (inf : inflater) : unit =
     if !(#finished inf) then ()
@@ -1337,6 +1351,8 @@ struct
     rep1 : int ref,
     rep2 : int ref,
     rep3 : int ref,
+    totalIn : IntInf.int ref,
+    totalOut : IntInf.int ref,
     finished : bool ref
   }
 
@@ -1349,7 +1365,14 @@ struct
       rep1 = ref 1,
       rep2 = ref 4,
       rep3 = ref 8,
+      totalIn = ref 0,
+      totalOut = ref 0,
       finished = ref false})
+
+  fun deflaterStats (d : deflater) : stats =
+    {totalIn = !(#totalIn d),
+     totalOut = !(#totalOut d),
+     finished = !(#finished d)}
 
   fun emitPendingBlock (d : deflater, out : ByteBuf.t, isLast : bool) =
     let
@@ -1384,27 +1407,32 @@ struct
       let
         val (srcVec, baseOff, len) = Word8VectorSlice.base sl
         val () =
-          case #xxh d of
-            SOME st => st := Xxh64.updateSlice (!st, sl)
-          | NONE => ()
+          if len > 0 then
+            (#totalIn d := IntInf.+ (!(#totalIn d), IntInf.fromInt len);
+             case #xxh d of
+               SOME st => st := Xxh64.updateSlice (!st, sl)
+             | NONE => ())
+          else ()
         val out = ByteBuf.new (Int.max (64, len div 2 + 32))
-        fun feed off =
-          if off >= baseOff + len then ()
+        fun feed pos =
+          if pos >= baseOff + len then ()
           else
             let
               val room = maxBlockSize - ByteBuf.length (#pending d)
-              val take = Int.min (room, (baseOff + len) - off)
-              val () = ByteBuf.pushSlice (#pending d, Word8VectorSlice.slice (srcVec, off, SOME take))
+              val take = Int.min (room, (baseOff + len) - pos)
+              val () = ByteBuf.pushSlice (#pending d, Word8VectorSlice.slice (srcVec, pos, SOME take))
               val () =
                 if ByteBuf.length (#pending d) >= maxBlockSize then
                   emitPendingBlock (d, out, false)
                 else ()
             in
-              feed (off + take)
+              feed (pos + take)
             end
         val () = feed baseOff
+        val vec = ByteBuf.toVector out
+        val () = #totalOut d := IntInf.+ (!(#totalOut d), IntInf.fromInt (Word8Vector.length vec))
       in
-        ByteBuf.toVector out
+        vec
       end
 
   fun finishDeflate (d : deflater) : Word8Vector.vector =
@@ -1419,7 +1447,9 @@ struct
             SOME st => ByteBuf.pushU32LE (out, Word32.fromLarge (Word64.toLarge (Word64.andb (Xxh64.finish (!st), Word64.fromLarge (Word32.toLarge 0wxFFFFFFFF)))))
           | NONE => ()
         val () = #finished d := true
+        val vec = ByteBuf.toVector out
+        val () = #totalOut d := IntInf.+ (!(#totalOut d), IntInf.fromInt (Word8Vector.length vec))
       in
-        ByteBuf.toVector out
+        vec
       end
 end

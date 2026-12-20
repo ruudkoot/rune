@@ -24,6 +24,8 @@ struct
 
   fun write s = (TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
 
+  fun clearScreen () = write "\027[2J\027[H"
+
   fun onWindows () =
     List.exists (fn (k, v) => k = "sysname" andalso v = "Windows") (Posix.ProcEnv.uname ())
     handle _ => false

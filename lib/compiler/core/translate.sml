@@ -102,11 +102,11 @@ struct
   val () = CompilerState.cellRoot ("Translate.inBody", inBody)
   (* the local variables read so far: a record's slot a body sets is one of
      them (bindUsed), the rest of the body having been made first *)
-  val read : unit IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Translate.read", read, IntTable.copy)
-  fun noteRead (x : int) = IntTable.insert (!read, x, ())
+  val read : unit StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Translate.read", read, StampTable.copy)
+  fun noteRead (x : int) = StampTable.insert (!read, x, ())
   val () = MatchComp.noteLocal := noteRead
-  fun wasRead (x : int) = isSome (IntTable.find (!read, x))
+  fun wasRead (x : int) = isSome (StampTable.find (!read, x))
 
   fun qualified name = String.concatWith "." (List.rev (name :: !structPath))
 
@@ -134,18 +134,18 @@ struct
      a use of one says at which instance (Inst), unless it is the scheme
      itself, as a recursive call's is. *)
   datatype scheme = Mono | Poly of Ty.ty | Unknown
-  val schemes : scheme IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Translate.schemes", schemes, IntTable.copy)
+  val schemes : scheme StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Translate.schemes", schemes, StampTable.copy)
   fun schemeOf (stamp : int) : scheme =
-    case IntTable.find (!schemes, stamp) of
+    case StampTable.find (!schemes, stamp) of
       SOME s => s
     | NONE =>
         let
           fun has t = not (List.null (Ty.gens t))
-          val s = case IntTable.find (Ty.binders, stamp) of
+          val s = case StampTable.find (Ty.binders, stamp) of
                     SOME t => let val t = Ty.fromTypes t in if has t then Poly t else Mono end
                   | NONE => Unknown
-        in IntTable.insert (!schemes, stamp, s); s end
+        in StampTable.insert (!schemes, stamp, s); s end
 
   (* A use of a variable at the type elaboration found for this use. *)
   (* a type with its generic variables made unit: an instance of a scheme
@@ -520,7 +520,7 @@ struct
               val fty =
                 case patInfo (#info f, #span f) of
                   PIVar (stamp, _) =>
-                    (case IntTable.find (Ty.binders, stamp) of
+                    (case StampTable.find (Ty.binders, stamp) of
                        SOME t => Ty.fromTypes t
                      | NONE => bug (#span f, "function without a type"))
                 | _ => bug (#span f, "function declared as no variable")
@@ -819,7 +819,7 @@ struct
         let
           val saved = (!structPath, !inBody)
           val () = (structPath := [#name b]; inBody := true)
-          val () = read := IntTable.table 1024
+          val () = read := StampTable.table 1024
           (* an exported functor's body is its implementation's: what it
              exports is the function, after it *)
           val (bodyExp, export) = case #body b of
@@ -955,7 +955,7 @@ struct
         end
 
   fun transProgram (decs : dec list) : lexp =
-    (funNames := IntMap.empty; structPath := []; schemes := IntTable.table 4096; MatchComp.hoisted := [];
+    (funNames := IntMap.empty; structPath := []; schemes := StampTable.table 4096; MatchComp.hoisted := [];
      let val e = transTopLevel decs handle x => (Types.stopWork (); raise x)
      in Types.stopWork (); e end)
 end

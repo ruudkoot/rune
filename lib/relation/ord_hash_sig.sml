@@ -14,7 +14,7 @@ sig
   }
 
   (* Raised by `realStrict` when comparing or hashing an IEEE-754 `NaN` key. *)
-  exception NaNKey
+  exception NaNKey of string
 
   (* ---- Equality & Built-In Witnesses ---- *)
 

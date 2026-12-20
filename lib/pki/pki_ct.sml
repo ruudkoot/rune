@@ -22,14 +22,13 @@ struct
 
   fun makeLog pub = {logId = PkiKey.spkiSha256 pub, publicKey = pub}
 
-  fun u16BE (v : Word8Vector.vector, off : int) : int =
-    Word8.toInt (Word8Vector.sub (v, off)) * 256 + Word8.toInt (Word8Vector.sub (v, off + 1))
-
   fun putU16BE (n : int) : Word8Vector.vector =
-    Word8Vector.fromList [Word8.fromInt ((n div 256) mod 256), Word8.fromInt (n mod 256)]
+    let val a = Word8Array.array (2, 0w0)
+    in Binary.setU16BE (a, 0, n); Word8Array.vector a end
 
   fun putU24BE (n : int) : Word8Vector.vector =
-    Word8Vector.fromList [Word8.fromInt ((n div 65536) mod 256), Word8.fromInt ((n div 256) mod 256), Word8.fromInt (n mod 256)]
+    let val a = Word8Array.array (3, 0w0)
+    in Binary.setU24BE (a, 0, n); Word8Array.vector a end
 
   fun parseOneSct (v : Word8Vector.vector) : sct option =
     let val n = Word8Vector.length v
@@ -40,7 +39,7 @@ struct
           val ver = Word8.toInt (Word8Vector.sub (v, 0))
           val logId = Word8VectorSlice.vector (Word8VectorSlice.slice (v, 1, SOME 32))
           val ts = BigIntCrypto.os2ip (Word8VectorSlice.vector (Word8VectorSlice.slice (v, 33, SOME 8)))
-          val extLen = u16BE (v, 41)
+          val extLen = Binary.getU16BE (v, 41)
           val sigHdrOff = 43 + extLen
         in
           if ver <> 0 orelse sigHdrOff + 4 > n then NONE
@@ -49,7 +48,7 @@ struct
               val exts = Word8VectorSlice.vector (Word8VectorSlice.slice (v, 43, SOME extLen))
               val hashAlg = Word8.toInt (Word8Vector.sub (v, sigHdrOff))
               val sigAlg = Word8.toInt (Word8Vector.sub (v, sigHdrOff + 1))
-              val sigLen = u16BE (v, sigHdrOff + 2)
+              val sigLen = Binary.getU16BE (v, sigHdrOff + 2)
             in
               if sigHdrOff + 4 + sigLen <> n then NONE
               else SOME {
@@ -67,11 +66,11 @@ struct
       if n < 2 then []
       else
         let
-          val listLen = u16BE (raw, 0)
+          val listLen = Binary.getU16BE (raw, 0)
           fun lp (off, acc) =
             if off >= 2 + listLen orelse off + 2 > n then List.rev acc
             else
-              let val itemLen = u16BE (raw, off)
+              let val itemLen = Binary.getU16BE (raw, off)
               in
                 if off + 2 + itemLen > n then List.rev acc
                 else

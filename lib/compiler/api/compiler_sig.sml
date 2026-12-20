@@ -1,5 +1,7 @@
 (* The reusable Rune compiler. Compilation and queries are static;
-   execution is an explicit operation on a compiled unit. *)
+   execution is an explicit operation on a compiled unit.
+
+   Area: Compiler and languages *)
 signature COMPILER_API =
 sig
   (* An independent ordered compilation context. *)

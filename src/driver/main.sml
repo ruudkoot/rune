@@ -140,7 +140,7 @@ struct
       val declaredKinds = ref StringMap.empty : unit StringMap.map ref
       fun declarationKey (dir,kind,name) = dir ^ "\000" ^ kind ^ " " ^ name
       fun complain (e : entry, msg) = (eprintln ("rune: the index of " ^ #dir e ^ ": " ^ #file e ^ ": " ^ msg); ok := false)
-      fun sorted l = StringMap.listKeys (List.foldl (fn (n, m) => StringMap.insert (m, n, ())) StringMap.empty l)
+      fun sorted l = StringMap.keys (List.foldl (fn (n, m) => StringMap.insert (m, n, ())) StringMap.empty l)
       fun show l = String.concatWith " " l
       (* A file of the basis library is checked against the basis library;
          one of another library against it and all that comes before it, or
@@ -168,7 +168,7 @@ struct
                                  andalso (case StringMap.find (provider, n) of
                                             SOME files => List.exists (fn f => f <> BasisManifest.path e) files
                                           | NONE => false))
-                        (StringMap.listKeys
+                        (StringMap.keys
                            (List.foldl (fn ((_, n), m) => StringMap.insert (m, n, ())) StringMap.empty
                                        (#uses deps)))
           (* -Name in the column: named, but not required *)
@@ -305,7 +305,7 @@ struct
                         | SOME f => go (if String.isSuffix ".sml" f then OS.Path.joinDirFile {dir = d, file = f} :: acc else acc)
          in go [] before OS.FileSys.closeDir s end)
         handle OS.SysErr _ => raise Options.Usage ("-I: cannot read the directory " ^ d)
-      fun sorted l = StringMap.listKeys (List.foldl (fn (n, m) => StringMap.insert (m, n, ())) StringMap.empty l)
+      fun sorted l = StringMap.keys (List.foldl (fn (n, m) => StringMap.insert (m, n, ())) StringMap.empty l)
       val same = fn (a, b) => OS.Path.mkCanonical a = OS.Path.mkCanonical b
       val candidates = List.filter (fn p => not (same (p, main)))
                                    (sorted (List.concat (List.map smlFiles (OS.Path.dir main :: !Options.includeDirs))))
@@ -479,7 +479,7 @@ struct
       let
         val names = List.foldl (fn (f : Deps.file, m) => List.foldl (fn ((_, n), m) => StringMap.insert (m, n, ())) m (#uses f))
                                StringMap.empty (analysedInOrder Deps.analyse (!Options.inputs))
-      in List.app println (StringMap.listKeys names); OS.Process.success end
+      in List.app println (StringMap.keys names); OS.Process.success end
     else
     let
       val files =
@@ -547,7 +547,7 @@ struct
                                         "" => "." | relative => relative) (!Options.libDir)
     in
       CompilerPlan.make {project = project, libraries = libraries, lib = lib, mode = !Options.sourceMode, scope = scopeWith lib,
-                         windows = windows, read = readBuild, hash = Hex.encodeString o Sha256.digest}
+                         windows = windows, read = readBuild, hash = Hex.encode o Sha256.digestString}
       handle CompilerProject.Invalid message => raise Options.Usage message
     end
 
@@ -606,7 +606,7 @@ struct
   val editorGave = ref false
   fun editorOverlays () : bool =
     !editorGave
-    orelse List.exists (fn (file, text) => StringMap.find (!Steps.made, file) <> SOME text) (StringMap.listItemsi (!Source.overlays))
+    orelse List.exists (fn (file, text) => StringMap.find (!Steps.made, file) <> SOME text) (StringMap.toList (!Source.overlays))
 
   fun compile () : OS.Process.status =
     let

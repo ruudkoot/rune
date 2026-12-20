@@ -37,6 +37,9 @@ sig
   (* `compare (x, y)` orders `x` and `y` in the field's total order. *)
   val compare : num * num -> order
 
+  (* `isFinite x` is `true` when `x` is a finite value (always `true` for exact fields). *)
+  val isFinite : num -> bool
+
   (* `isZero x` is `true` when `x` is zero (exact for rationals, within epsilon for floats). *)
   val isZero : num -> bool
 

@@ -1,4 +1,4 @@
-(* Flat monomorphic runtime support ABI (`cl_support_sig.sml`).
+(* Flat monomorphic runtime support ABI (`CL_SUPPORT`).
 
    Implements: CL_SUPPORT *)
 structure ClSupport :> CL_SUPPORT =

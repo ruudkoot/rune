@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 34 of 34 entries documented |
+| Documentation | 35 of 35 entries documented |
 | Tests | not listed |
 | Source | [lib/odf/odf\_odp\_sig.sml](../../../../lib/odf/odf_odp_sig.sml) |
 
@@ -57,6 +57,7 @@ sig
   val <a href="#val-pages">pages</a> : deck -&gt; page list
   val <a href="#val-pagecount">pageCount</a> : deck -&gt; int
   val <a href="#val-extracttext">extractText</a> : deck -&gt; string
+  val <a href="#val-topretty">toPretty</a> : deck -&gt; unit Pretty.doc
   val <a href="#val-createpresentationeditor">createPresentationEditor</a> : {<a href="#fld-createpresentationeditor.version">version</a> : OdfNs.odf_version} -&gt; editor
   val <a href="#val-createdrawingeditor">createDrawingEditor</a> : {<a href="#fld-createdrawingeditor.version">version</a> : OdfNs.odf_version} -&gt; editor
   val <a href="#val-editdeck">editDeck</a> : deck -&gt; editor
@@ -204,6 +205,14 @@ val extractText : deck -> string
 ```
 
 `extractText d` extracts plain text across all pages/slides and speaker notes.
+
+### <a name="val-topretty"></a>`toPretty`
+
+```sml
+val toPretty : deck -> unit Pretty.doc
+```
+
+`toPretty d` renders a readable deck summary as a `unit Pretty.doc`.
 
 ## Creation &amp; Lossless Surgical Editor
 

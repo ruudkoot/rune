@@ -680,11 +680,7 @@ struct
     end
 
   fun readFileAll (path : string) : Word8Vector.vector =
-    let
-      val ins = BinIO.openIn path
-      val v = BinIO.inputAll ins handle e => (BinIO.closeIn ins; raise e)
-      val () = BinIO.closeIn ins
-    in v end
+    FileIo.readBytes path
 
   fun recoverFile (lims : limits) {archivePath, externalXrjPath, outPath} : recovery_report =
     let

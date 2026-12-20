@@ -74,4 +74,19 @@ sig
 
      Example: `Real.== (sincPi 0.0, 1.0) andalso Real.abs (sincPi 0.5 - 2.0 / Math.pi) < 1.0e~15` *)
   val sincPi : real -> real
+
+  (* `expm1 x` evaluates `exp(x) - 1` accurately without cancellation near `0.0`.
+
+     Example: `Real.abs (expm1 1.0e~12 - 1.0e~12) <= 1.0e~24` *)
+  val expm1 : real -> real
+
+  (* `log1p x` evaluates `ln(1 + x)` accurately without cancellation near `0.0`.
+
+     Example: `Real.abs (log1p 1.0e~12 - 1.0e~12) <= 1.0e~24` *)
+  val log1p : real -> real
+
+  (* `hypot (x, y)` evaluates `sqrt(x^2 + y^2)` without spurious intermediate overflow or underflow.
+
+     Example: `Real.abs (hypot (3.0e200, 4.0e200) - 5.0e200) < 1.0e186` *)
+  val hypot : real * real -> real
 end

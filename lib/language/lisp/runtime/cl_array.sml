@@ -1,5 +1,5 @@
 (* Specialized packed and general multi-dimensional Common Lisp arrays
-   (`cl_array_sig.sml`).
+   (`CL_ARRAY`).
 
    Implements: CL_ARRAY *)
 structure ClArray :> CL_ARRAY =

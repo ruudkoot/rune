@@ -4,6 +4,7 @@
 structure WamToMid : WAM_TO_MID =
 struct
   structure M = Mid
+  structure B = MidBuilder
 
   exception LowerError of string
 
@@ -88,10 +89,10 @@ struct
 
   (* ---- Built-in Mid types and PlTerm alphabetical constructor tags ---- *)
 
-  val realTy : Ty.ty = Ty.con (#stamp Types.realTycon, #name Types.realTycon, [])
-  val intinfTy : Ty.ty = Ty.con (#stamp Types.intinfTycon, #name Types.intinfTycon, [])
-  fun arrayTy (t : Ty.ty) : Ty.ty = Ty.con (#stamp Types.arrayTycon, #name Types.arrayTycon, [t])
-  fun vectorTy (t : Ty.ty) : Ty.ty = Ty.con (#stamp Types.vectorTycon, #name Types.vectorTycon, [t])
+  val realTy : Ty.ty = B.realTy
+  val intinfTy : Ty.ty = B.intinfTy
+  fun arrayTy (t : Ty.ty) : Ty.ty = B.arrayTy t
+  fun vectorTy (t : Ty.ty) : Ty.ty = B.vectorTy t
 
   val fkTy : Ty.ty = Ty.arrow (Ty.unit, Ty.unit)
   val skTy : Ty.ty = Ty.arrow (fkTy, Ty.unit)
@@ -237,47 +238,33 @@ struct
        ftrailTy = ftrailTy}
     end
 
-  fun exportNumber (name : string) : int =
-    65536 + valOf (StringCvt.scanString (Int.scan StringCvt.HEX) (String.substring (Pickle.hash name, 0, 6)))
+  val exportNumber = B.exportNumber
 
-  (* ---- Small Mid AST builder combinators ---- *)
+  (* ---- Small Mid AST builder combinators (delegated to MidBuilder) ---- *)
 
-  fun fresh () : int = Stamp.fresh ()
-  fun aVar v = M.Var (v, [])
-  fun aGlob g = M.Global (g, [])
-  fun cInt (n : int) = M.Const (Literal.CInt (IntInf.fromInt n), Ty.int)
-  fun cIntInf (z : IntInf.int) = M.Const (Literal.CInt z, Ty.int)
-  fun cBool (b : bool) = M.Con0 (if b then 1 else 0, Ty.bool)
-  fun cStr (s : string) = M.Const (Literal.CString s, Ty.string)
-  fun cNil (elemTy : Ty.ty) = M.Con0 (Types.nilTag (), Ty.list elemTy)
-
-  fun let1 (ty : Ty.ty, r : M.rhs, k : M.atom -> M.exp) : M.exp =
-    let val v = fresh ()
-    in M.Let (v, ([], ty), r, k (aVar v)) end
-
-  fun letU (r : M.rhs, body : M.exp) : M.exp =
-    M.Let (fresh (), ([], Ty.unit), r, body)
-
-  fun prim1 (name, t1, res, a) = M.Prim (name, Ty.arrow (t1, res), [a])
-  fun prim2 (name, t1, t2, res, a, b) = M.Prim (name, Ty.arrow (Ty.tuple [t1, t2], res), [a, b])
-  fun prim3 (name, t1, t2, t3, res, a, b, c) = M.Prim (name, Ty.arrow (Ty.tuple [t1, t2, t3], res), [a, b, c])
-
-  fun appG (g : int, xs : M.atom list) = M.App (aGlob g, xs)
-  fun app1 (f : M.atom, x : M.atom) = M.App (f, [x])
-
-  fun mkConN (tag : int, dtTy : Ty.ty, elemTys : Ty.ty list, elems : M.atom list, k : M.atom -> M.exp) : M.exp =
-    let1 (Ty.tuple elemTys, M.Tuple elems, fn tup =>
-      let1 (dtTy, M.Con (tag, dtTy, tup), k))
-
-  fun deconN (tag : int, dtTy : Ty.ty, elemTys : Ty.ty list, scrut : M.atom, k : M.atom list -> M.exp) : M.exp =
-    let1 (Ty.tuple elemTys, M.Decon (tag, dtTy, scrut), fn tup =>
-      let
-        fun selAll (_, [], acc) = k (List.rev acc)
-          | selAll (i, ty :: rest, acc) =
-              let1 (ty, M.Select (i, tup), fn v => selAll (i + 1, rest, v :: acc))
-      in
-        selAll (0, elemTys, [])
-      end)
+  val fresh = B.fresh
+  val aVar = B.aVar
+  val aGlob = B.aGlob
+  val cInt = B.cInt
+  val cIntInf = B.cIntInf
+  val cBool = B.cBool
+  val cStr = B.cStr
+  val cNil = B.cNil
+  val let1 = B.let1
+  val letU = B.letU
+  val prim1 = B.prim1
+  val prim2 = B.prim2
+  val prim3 = B.prim3
+  val appG = B.appG
+  val app1 = B.app1
+  val mkConN = B.mkConN
+  val deconN = B.deconN
+  val mkCons = B.mkCons
+  val mkFun1 = B.mkFun1
+  val mkJoin = B.mkJoin
+  val emitIntInf = B.emitIntInf
+  val emitReal = B.emitReal
+  val emitVector = B.emitVector
 
   fun decon2 (tag, dtTy, elemTys, scrut, k) =
     deconN (tag, dtTy, elemTys, scrut, fn [a, b] => k (a, b) | _ => raise LowerError "decon2")
@@ -290,31 +277,6 @@ struct
   fun decon10 (tag, dtTy, elemTys, scrut, k) =
     deconN (tag, dtTy, elemTys, scrut, fn [a, b, c, d, e, f, g, h, i, j] => k (a, b, c, d, e, f, g, h, i, j) | _ => raise LowerError "decon10")
 
-  fun mkCons (elemTy : Ty.ty, h : M.atom, tl : M.atom, k : M.atom -> M.exp) : M.exp =
-    mkConN (Types.consTag (), Ty.list elemTy, [elemTy, Ty.list elemTy], [h, tl], k)
-
-  fun mkFun1 (labelOpt : string option, pTy : Ty.ty, rTy : Ty.ty,
-              mkBody : M.atom -> M.exp, k : M.atom -> M.exp) : M.exp =
-    let
-      val f = fresh ()
-      val p = fresh ()
-      val fd : M.fundef = {
-        name = f, label = labelOpt, tyvars = [], params = [(p, pTy)],
-        result = rTy, body = mkBody (aVar p)
-      }
-    in
-      M.Fun ([fd], k (aVar f))
-    end
-
-  fun mkJoin (paramTys : Ty.ty list, mkBody : M.atom list -> M.exp, k : M.label -> M.exp) : M.exp =
-    let
-      val j = fresh ()
-      val ps = List.map (fn t => (fresh (), t)) paramTys
-      val atoms = List.map (fn (v, _) => aVar v) ps
-    in
-      M.Join (j, ps, mkBody atoms, k j)
-    end
-
   fun mkJoin0 (paramTys, mkBody, k) =
     mkJoin (paramTys, fn [] => mkBody () | _ => raise LowerError "mkJoin0", k)
   fun mkJoin1 (paramTys, mkBody, k) =
@@ -323,78 +285,6 @@ struct
     mkJoin (paramTys, fn [a, b] => mkBody (a, b) | _ => raise LowerError "mkJoin2", k)
   fun mkJoin3 (paramTys, mkBody, k) =
     mkJoin (paramTys, fn [a, b, c] => mkBody (a, b, c) | _ => raise LowerError "mkJoin3", k)
-
-  val smallMin : IntInf.int = IntInf.fromInt ~1073741824
-  val smallMax : IntInf.int = IntInf.fromInt 1073741823
-  val base30 : IntInf.int = IntInf.fromInt 1073741824
-
-  (* Emit an arbitrary-precision `IntInf.int` constant atom. *)
-  fun emitIntInf (z : IntInf.int, k : M.atom -> M.exp) : M.exp =
-    if IntInf.>= (z, smallMin) andalso IntInf.<= (z, smallMax) then
-      let1 (intinfTy, prim1 ("intinf_from_int", Ty.int, intinfTy, cIntInf z), k)
-    else if IntInf.< (z, IntInf.fromInt 0) then
-      emitIntInf (IntInf.~ z, fn pos =>
-        let1 (intinfTy, prim1 ("intinf_neg", intinfTy, intinfTy, pos), k))
-    else
-      let
-        val q = IntInf.quot (z, base30)
-        val r = IntInf.rem (z, base30)
-      in
-        emitIntInf (q, fn qv =>
-          let1 (intinfTy, prim1 ("intinf_from_int", Ty.int, intinfTy, cIntInf base30), fn bv =>
-            let1 (intinfTy, prim2 ("intinf_mul", intinfTy, intinfTy, intinfTy, qv, bv), fn prod =>
-              if r = IntInf.fromInt 0 then k prod
-              else
-                let1 (intinfTy, prim1 ("intinf_from_int", Ty.int, intinfTy, cIntInf r), fn rv =>
-                  let1 (intinfTy, prim2 ("intinf_add", intinfTy, intinfTy, intinfTy, prod, rv), k)))))
-      end
-
-  (* Format a finite non-zero real in MidText-compatible SML syntax (`~` minus, no `+`). *)
-  fun formatFiniteReal (r : real) : string =
-    let
-      val raw = Real.fmt (StringCvt.GEN (SOME 17)) r
-      val cleaned =
-        String.translate (fn #"-" => "~" | #"+" => "" | c => String.str c) raw
-      val hasDotOrExp =
-        CharVector.exists (fn c => c = #"." orelse c = #"E" orelse c = #"e") cleaned
-    in
-      if hasDotOrExp then cleaned else cleaned ^ ".0"
-    end
-
-  fun emitReal (r : real, k : M.atom -> M.exp) : M.exp =
-    if Real.isNan r then
-      let1 (realTy, prim2 ("real_div", realTy, realTy, realTy,
-                           M.Const (Literal.CReal "0.0", realTy),
-                           M.Const (Literal.CReal "0.0", realTy)), k)
-    else if not (Real.isFinite r) then
-      let val num = if Real.> (r, 0.0) then "1.0" else "~1.0"
-      in
-        let1 (realTy, prim2 ("real_div", realTy, realTy, realTy,
-                             M.Const (Literal.CReal num, realTy),
-                             M.Const (Literal.CReal "0.0", realTy)), k)
-      end
-    else if Real.== (r, 0.0) then
-      let val s = if Real.signBit r then "~0.0" else "0.0"
-      in k (M.Const (Literal.CReal s, realTy)) end
-    else
-      k (M.Const (Literal.CReal (formatFiniteReal r), realTy))
-
-  (* Build a `vector` of type `elemTy vector` from a list of atoms. *)
-  fun emitVector (elemTy : Ty.ty, defaultAtom : M.atom, elems : M.atom list, k : M.atom -> M.exp) : M.exp =
-    let
-      val n = List.length elems
-    in
-      let1 (arrayTy elemTy, prim2 ("array_new", Ty.int, elemTy, arrayTy elemTy, cInt n, defaultAtom), fn arr =>
-        let
-          fun fill (_, []) =
-                let1 (vectorTy elemTy, prim1 ("array_to_vector", arrayTy elemTy, vectorTy elemTy, arr), k)
-            | fill (i, a :: rest) =
-                letU (prim3 ("array_update", arrayTy elemTy, Ty.int, elemTy, Ty.unit, arr, cInt i, a),
-                      fill (i + 1, rest))
-        in
-          fill (0, elems)
-        end)
-    end
 
   (* ---- Static helpers on Wam.program ---- *)
 
@@ -421,27 +311,33 @@ struct
       go 0
     end
 
+  fun dedupSortedAsc (xs : (int * 'a) list) : (int * 'a) list =
+    case xs of
+      [] => []
+    | (k, v) :: rest =>
+        let
+          fun go (_, [], acc) = List.rev acc
+            | go (prevK, (p as (k', _)) :: ps, acc) =
+                if k' = prevK then go (prevK, ps, acc)
+                else go (k', ps, p :: acc)
+        in
+          go (k, rest, [(k, v)])
+        end
+
   fun sortDictEntries (kvs : (int * Wam.reg) list) : (int * Wam.reg) list =
     let
-      fun insert (kv as (k, _), []) = [kv]
-        | insert (kv as (k, _), (x as (kx, _)) :: rest) =
-            if k < kx then kv :: x :: rest
-            else if k = kx then kv :: rest
-            else x :: insert (kv, rest)
+      val revSorted =
+        ListSort.sort (fn ((k1, _), (k2, _)) => Int.compare (k1, k2)) (List.rev kvs)
     in
-      List.foldl insert [] kvs
+      dedupSortedAsc revSorted
     end
 
   (* Deduplicate and sort `(int * 'a)` list by ascending key, keeping first occurrence. *)
   fun sortIntEntries (xs : (int * 'a) list) : (int * 'a) list =
     let
-      fun ins (p as (k, _), []) = [p]
-        | ins (p as (k, _), (q as (kq, _)) :: rest) =
-            if k < kq then p :: q :: rest
-            else if k = kq then q :: rest
-            else q :: ins (p, rest)
+      val sorted = ListSort.sort (fn ((k1, _), (k2, _)) => Int.compare (k1, k2)) xs
     in
-      List.foldl ins [] xs
+      dedupSortedAsc sorted
     end
 
   (* Emit an integer switch using dense `Mid.Case` (`SwitchInt`), small linear
@@ -671,29 +567,58 @@ struct
       val idFalse = findAtomId (atoms, "false", PlTerm.atomFalse)
       val consFid = findFunctorId (functors, idCons, 2)
       (* Ensure ISO error atoms and functors have valid indices for standalone mode *)
-      val stAtomsRef = ref (Vector.foldr op :: [] atoms)
-      val stFunctorsRef = ref (Vector.foldr op :: [] functors)
+      val atomMapRef = ref StringMap.empty
+      val atomNextRef = ref 0
+      val stAtomsRevRef = ref ([] : string list)
+      val () =
+        Vector.app
+          (fn s =>
+             let val i = !atomNextRef in
+               atomNextRef := i + 1;
+               stAtomsRevRef := s :: !stAtomsRevRef;
+               if StringMap.member (!atomMapRef, s) then ()
+               else atomMapRef := StringMap.insert (!atomMapRef, s, i)
+             end)
+          atoms
       fun internStAtom (name : string) : int =
-        let
-          fun go (_, []) =
-                let val idx = List.length (!stAtomsRef) in
-                  stAtomsRef := !stAtomsRef @ [name];
-                  idx
-                end
-            | go (i, s :: rest) = if s = name then i else go (i + 1, rest)
-        in
-          go (0, !stAtomsRef)
-        end
+        case StringMap.find (!atomMapRef, name) of
+          SOME i => i
+        | NONE =>
+            let val idx = !atomNextRef in
+              atomNextRef := idx + 1;
+              stAtomsRevRef := name :: !stAtomsRevRef;
+              atomMapRef := StringMap.insert (!atomMapRef, name, idx);
+              idx
+            end
+      fun functorKey (aid : int, ar : int) : string =
+        Int.toString aid ^ ":" ^ Int.toString ar
+      val functorMapRef = ref StringMap.empty
+      val functorNextRef = ref 0
+      val stFunctorsRevRef = ref ([] : (int * int) list)
+      val () =
+        Vector.app
+          (fn (a, r) =>
+             let
+               val i = !functorNextRef
+               val k = functorKey (a, r)
+             in
+               functorNextRef := i + 1;
+               stFunctorsRevRef := (a, r) :: !stFunctorsRevRef;
+               if StringMap.member (!functorMapRef, k) then ()
+               else functorMapRef := StringMap.insert (!functorMapRef, k, i)
+             end)
+          functors
       fun internStFunctor (aid : int, ar : int) : int =
-        let
-          fun go (_, []) =
-                let val idx = List.length (!stFunctorsRef) in
-                  stFunctorsRef := !stFunctorsRef @ [(aid, ar)];
-                  idx
-                end
-            | go (i, (a, r) :: rest) = if a = aid andalso r = ar then i else go (i + 1, rest)
-        in
-          go (0, !stFunctorsRef)
+        let val k = functorKey (aid, ar) in
+          case StringMap.find (!functorMapRef, k) of
+            SOME i => i
+          | NONE =>
+              let val idx = !functorNextRef in
+                functorNextRef := idx + 1;
+                stFunctorsRevRef := (aid, ar) :: !stFunctorsRevRef;
+                functorMapRef := StringMap.insert (!functorMapRef, k, idx);
+                idx
+              end
         end
       val idError = internStAtom "error"
       val idRepError = internStAtom "representation_error"
@@ -712,7 +637,8 @@ struct
        idRepError = idRepError, idTerm = idTerm, idUnify = idUnify,
        idExistError = idExistError, idReset = idReset, idShift = idShift,
        fidError2 = fidError2, fidRep1 = fidRep1, fidExist2 = fidExist2,
-       standaloneAtoms = !stAtomsRef, standaloneFunctors = !stFunctorsRef,
+       standaloneAtoms = List.rev (!stAtomsRevRef),
+       standaloneFunctors = List.rev (!stFunctorsRevRef),
        consFid = consFid,
        gAttrNil = fresh (), gDummyBind = fresh (), gDummyRef = fresh (),
        gNilAtom = fresh (), gTrueAtom = fresh (), gFalseAtom = fresh (),
@@ -3031,7 +2957,7 @@ struct
                       let
                         val old = liveOf (m, #label b)
                         val nw = blockLive (m, #instrs b)
-                        val changed = IntMap.numItems nw <> IntMap.numItems old
+                        val changed = IntMap.size nw <> IntMap.size old
                       in
                         (IntMap.insert (m', #label b, nw), ch orelse changed)
                       end)
@@ -3041,7 +2967,7 @@ struct
         in if ch then fix m' else m' end
       val finalMap = fix IntMap.empty
     in
-      IntMap.map IntMap.listKeys finalMap
+      IntMap.map IntMap.keys finalMap
     end
 
   fun blockTermTargets (b : Wam.block) : int list =
@@ -3179,38 +3105,9 @@ struct
 
   (* ---- Import registry for SupportAbi & external Prolog units ---- *)
 
-  type import_reg = {
-    entries : (int * Link.key * M.scheme * bool) list ref,
-    byKey : (int * int) StringMap.map ref   (* keyStr -> (stamp, arity) *)
-  }
-
-  fun newImportReg () : import_reg =
-    {entries = ref [], byKey = ref StringMap.empty}
-
-  fun keyStr ({unit, number} : Link.key) : string =
-    unit ^ "\000" ^ Int.toString number
-
-  fun registerImport (reg : import_reg, key : Link.key, paramTys : Ty.ty list, resTy : Ty.ty, isFun : bool) : int =
-    let
-      val ks = keyStr key
-    in
-      case StringMap.find (!(#byKey reg), ks) of
-        SOME (st, _) => st
-      | NONE =>
-          let
-            val st = fresh ()
-            val ty =
-              case paramTys of
-                [] => resTy
-              | [t1] => Ty.arrow (t1, resTy)
-              | ts => List.foldr Ty.arrow resTy ts
-            val scheme : M.scheme = ([], ty)
-          in
-            #entries reg := (st, key, scheme, isFun) :: !(#entries reg);
-            #byKey reg := StringMap.insert (!(#byKey reg), ks, (st, List.length paramTys));
-            st
-          end
-    end
+  type import_reg = B.import_registry
+  val newImportReg = B.newImportRegistry
+  val registerImport = B.registerImport
 
   fun resolvePlSupport (opts : options, imports : import_reg, termTy : Ty.ty) : pl_support_syms option =
     if #standalone opts then NONE
@@ -3868,8 +3765,10 @@ struct
     let
       val termTy = #termTy (#tt rt)
       fun defExp () = case default of SOME l => jumpLbl l | NONE => onFail ()
+      val lo31 = IntInf.fromInt ~1073741824
+      val hi31 = IntInf.fromInt 1073741823
       val (smallInts, bigInts) =
-        List.partition (fn (z, _) => IntInf.>= (z, smallMin) andalso IntInf.<= (z, smallMax)) ints
+        List.partition (fn (z, _) => IntInf.>= (z, lo31) andalso IntInf.<= (z, hi31)) ints
     in
       emitDeref (rt, arg, fn d =>
         mkJoin0 ([], fn () => defExp (), fn jDef =>
@@ -3957,6 +3856,202 @@ struct
             ], SOME (M.Jump (jFalse, []))))))
     end
 
+  (* ---- Shared CPS / Direct lowering for basic WAM instructions ---- *)
+
+  fun emitBasicInstr (
+    rt : rt,
+    ins : Wam.instr,
+    env : M.atom IntMap.map,
+    cont : M.atom IntMap.map -> M.exp,
+    jumpLbl : int -> M.exp,
+    fail : unit -> M.exp,
+    onOccursThrow : M.atom -> M.exp
+  ) : M.exp option =
+    let
+      val termTy = #termTy (#tt rt)
+      val bindRefTy = Ty.refTy (#bindingTy (#tt rt))
+    in
+      case ins of
+        Wam.Span (file, line, col) =>
+          SOME (M.Mark (spanToPos (file, line, col), cont env))
+
+      | Wam.GetVar (dst, src) =>
+          SOME (cont (regSet (env, dst, regGet (env, rt, src))))
+
+      | Wam.GetVal (r1, r2) =>
+          SOME (
+            let1 (Ty.int, appG (#fUnify rt, [regGet (env, rt, r1), regGet (env, rt, r2)]), fn res =>
+              M.Case (res, [
+                (0, cont env),
+                (1, fail ())
+              ], SOME (
+                let1 (termTy, appG (#fMakeOccursError rt, [M.Unit]), fn ball =>
+                  onOccursThrow ball)))))
+
+      | Wam.GetAtom (aid, r) =>
+          SOME (
+            emitDeref (rt, regGet (env, rt, r), fn d =>
+              mkJoin0 ([], fn () => cont env, fn jOk =>
+                M.Case (d, [
+                  (tagAtom,
+                   let1 (Ty.int, M.Decon (tagAtom, termTy, d), fn a' =>
+                     let1 (Ty.bool, prim2 ("imm_eq", Ty.int, Ty.int, Ty.bool, a', cInt aid), fn eq =>
+                       M.If (eq, M.Jump (jOk, []), fail ())))),
+                  (tagVar,
+                   let1 (bindRefTy, M.Decon (tagVar, termTy, d), fn cell =>
+                     let1 (termTy, M.Con (tagAtom, termTy, cInt aid), fn at =>
+                       letU (appG (#fBind rt, [cell, at]), M.Jump (jOk, [])))))
+                ], SOME (fail ())))))
+
+      | Wam.GetInt (z, r) =>
+          SOME (
+            emitDeref (rt, regGet (env, rt, r), fn d =>
+              mkJoin0 ([], fn () => cont env, fn jOk =>
+                emitIntInf (z, fn zAtom =>
+                  M.Case (d, [
+                    (tagInt,
+                     let1 (intinfTy, M.Decon (tagInt, termTy, d), fn z' =>
+                       let1 (Ty.bool, prim2 ("poly_eq", intinfTy, intinfTy, Ty.bool, z', zAtom), fn eq =>
+                         M.If (eq, M.Jump (jOk, []), fail ())))),
+                    (tagVar,
+                     let1 (bindRefTy, M.Decon (tagVar, termTy, d), fn cell =>
+                       let1 (termTy, M.Con (tagInt, termTy, zAtom), fn it =>
+                         letU (appG (#fBind rt, [cell, it]), M.Jump (jOk, [])))))
+                  ], SOME (fail ()))))))
+
+      | Wam.GetFloat (f, r) =>
+          SOME (
+            emitDeref (rt, regGet (env, rt, r), fn d =>
+              mkJoin0 ([], fn () => cont env, fn jOk =>
+                emitReal (f, fn fAtom =>
+                  M.Case (d, [
+                    (tagFloat,
+                     let1 (realTy, M.Decon (tagFloat, termTy, d), fn f' =>
+                       let1 (Ty.bool, appG (#fFloatEq rt, [f', fAtom]), fn eq =>
+                         M.If (eq, M.Jump (jOk, []), fail ())))),
+                    (tagVar,
+                     let1 (bindRefTy, M.Decon (tagVar, termTy, d), fn cell =>
+                       let1 (termTy, M.Con (tagFloat, termTy, fAtom), fn ft =>
+                         letU (appG (#fBind rt, [cell, ft]), M.Jump (jOk, [])))))
+                  ], SOME (fail ()))))))
+
+      | Wam.GetString (s, r) =>
+          SOME (
+            emitDeref (rt, regGet (env, rt, r), fn d =>
+              mkJoin0 ([], fn () => cont env, fn jOk =>
+                M.Case (d, [
+                  (tagString,
+                   let1 (Ty.string, M.Decon (tagString, termTy, d), fn s' =>
+                     let1 (Ty.bool, prim2 ("string_eq", Ty.string, Ty.string, Ty.bool, s', cStr s), fn eq =>
+                       M.If (eq, M.Jump (jOk, []), fail ())))),
+                  (tagVar,
+                   let1 (bindRefTy, M.Decon (tagVar, termTy, d), fn cell =>
+                     let1 (termTy, M.Con (tagString, termTy, cStr s), fn st =>
+                       letU (appG (#fBind rt, [cell, st]), M.Jump (jOk, [])))))
+                ], SOME (fail ())))))
+
+      | Wam.GetRat (p, q, r) =>
+          SOME (
+            emitDeref (rt, regGet (env, rt, r), fn d =>
+              mkJoin0 ([], fn () => cont env, fn jOk =>
+                emitIntInf (p, fn pA =>
+                  emitIntInf (q, fn qA =>
+                    M.Case (d, [
+                      (tagRat,
+                       decon2 (tagRat, termTy, [intinfTy, intinfTy], d, fn (p', q') =>
+                         let1 (Ty.bool, prim2 ("poly_eq", intinfTy, intinfTy, Ty.bool, p', pA), fn ep =>
+                           M.If (ep,
+                             let1 (Ty.bool, prim2 ("poly_eq", intinfTy, intinfTy, Ty.bool, q', qA), fn eq =>
+                               M.If (eq, M.Jump (jOk, []), fail ())),
+                             fail ())))),
+                      (tagVar,
+                       let1 (bindRefTy, M.Decon (tagVar, termTy, d), fn cell =>
+                         mkConN (tagRat, termTy, [intinfTy, intinfTy], [pA, qA], fn rt' =>
+                           letU (appG (#fBind rt, [cell, rt']), M.Jump (jOk, [])))))
+                    ], SOME (fail ())))))))
+
+      | Wam.GetList (src, rh, rtReg) =>
+          SOME (
+            emitGetList (rt, regGet (env, rt, src),
+              fn (h, tl) => cont (regSet (regSet (env, rh, h), rtReg, tl)),
+              fail))
+
+      | Wam.GetStr (fid, arity, src, argRegs) =>
+          SOME (
+            emitGetStr (rt, fid, arity, regGet (env, rt, src),
+              fn vs => cont (ListPair.foldl (fn (r, v, e) => regSet (e, r, v)) env (argRegs, vs)),
+              fail))
+
+      | Wam.PutVar dst =>
+          SOME (let1 (termTy, appG (#fFreshVar rt, [M.Unit]), fn v => cont (regSet (env, dst, v))))
+
+      | Wam.PutAtom (dst, aid) =>
+          SOME (let1 (termTy, M.Con (tagAtom, termTy, cInt aid), fn v => cont (regSet (env, dst, v))))
+
+      | Wam.PutInt (dst, z) =>
+          SOME (emitIntInf (z, fn zA => let1 (termTy, M.Con (tagInt, termTy, zA), fn v => cont (regSet (env, dst, v)))))
+
+      | Wam.PutFloat (dst, f) =>
+          SOME (emitReal (f, fn fA => let1 (termTy, M.Con (tagFloat, termTy, fA), fn v => cont (regSet (env, dst, v)))))
+
+      | Wam.PutString (dst, s) =>
+          SOME (let1 (termTy, M.Con (tagString, termTy, cStr s), fn v => cont (regSet (env, dst, v))))
+
+      | Wam.PutRat (dst, p, q) =>
+          SOME (
+            emitIntInf (p, fn pA =>
+              emitIntInf (q, fn qA =>
+                mkConN (tagRat, termTy, [intinfTy, intinfTy], [pA, qA], fn v =>
+                  cont (regSet (env, dst, v))))))
+
+      | Wam.PutList (dst, rh, rtReg) =>
+          SOME (
+            mkConN (tagList, termTy, [termTy, termTy],
+                    [regGet (env, rt, rh), regGet (env, rt, rtReg)], fn v =>
+              cont (regSet (env, dst, v))))
+
+      | Wam.PutStr (dst, fid, argRegs) =>
+          SOME (
+            emitPutStr (rt, fid, List.map (fn r => regGet (env, rt, r)) argRegs, fn v =>
+              cont (regSet (env, dst, v))))
+
+      | Wam.PutDict (dst, tgReg, kvs) =>
+          SOME (
+            let
+              val sorted = sortDictEntries kvs
+              val kvAtoms = List.map (fn (k, r) => (k, regGet (env, rt, r))) sorted
+            in
+              emitPutDict (rt, regGet (env, rt, tgReg), kvAtoms, fn v =>
+                cont (regSet (env, dst, v)))
+            end)
+
+      | Wam.SwitchOnTerm {arg, l_var, l_atom, l_int, l_float, l_list, l_str, l_other} =>
+          SOME (
+            emitSwitchOnTerm (rt, regGet (env, rt, arg),
+              {l_var = l_var, l_atom = l_atom, l_int = l_int, l_float = l_float,
+               l_list = l_list, l_str = l_str, l_other = l_other},
+              jumpLbl, fail))
+
+      | Wam.SwitchOnConst {arg, atoms, ints, default} =>
+          SOME (
+            emitSwitchOnConst (rt, regGet (env, rt, arg),
+              {atoms = atoms, ints = ints, default = default},
+              jumpLbl, fail))
+
+      | Wam.SwitchOnStruct {arg, table, default} =>
+          SOME (
+            emitSwitchOnStruct (rt, regGet (env, rt, arg),
+              {table = table, default = default},
+              jumpLbl, fail))
+
+      | Wam.BranchBool (r, lTrue, lFalse) =>
+          SOME (emitBranchBool (rt, regGet (env, rt, r), fn () => jumpLbl lTrue, fn () => jumpLbl lFalse))
+
+      | Wam.Trust lbl => SOME (jumpLbl lbl)
+      | Wam.Jump lbl => SOME (jumpLbl lbl)
+      | _ => NONE
+    end
+
   (* ---- CPS Lowering for a general procedure ---- *)
 
   type b0_state = (M.atom * M.atom * M.atom) option (* (b0_fk, b0_mark, b0_gen) *)
@@ -4035,186 +4130,18 @@ struct
               let
                 fun cont (env', fk') = lowerInstrs (visiting, rest, env', sk, fk', b0)
               in
-                case ins of
-                  Wam.Span (file, line, col) =>
-                    M.Mark (spanToPos (file, line, col), cont (env, fk))
+                case emitBasicInstr (rt, ins, env, fn env' => cont (env', fk), jumpLbl, fail,
+                                     fn ball => M.Return (appG (#fDoThrow rt, [ball]))) of
+                  SOME exp => exp
+                | NONE =>
+                    case ins of
+                      Wam.Try (bodyLbl, altLbl) =>
+                        emitChoice (visiting, bodyLbl, altLbl, env, sk, fk, b0)
 
-                | Wam.GetVar (dst, src) =>
-                    cont (regSet (env, dst, regGet (env, rt, src)), fk)
+                    | Wam.Retry (bodyLbl, altLbl) =>
+                        emitChoice (visiting, bodyLbl, altLbl, env, sk, fk, b0)
 
-                | Wam.GetVal (r1, r2) =>
-                    let1 (Ty.int, appG (#fUnify rt, [regGet (env, rt, r1), regGet (env, rt, r2)]), fn res =>
-                      M.Case (res, [
-                        (0, cont (env, fk)),
-                        (1, fail ())
-                      ], SOME (
-                        let1 (termTy, appG (#fMakeOccursError rt, [M.Unit]), fn ball =>
-                          M.Return (appG (#fDoThrow rt, [ball]))))))
-
-                | Wam.GetAtom (aid, r) =>
-                    emitDeref (rt, regGet (env, rt, r), fn d =>
-                      mkJoin0 ([], fn () => cont (env, fk), fn jOk =>
-                        M.Case (d, [
-                          (tagAtom,
-                           let1 (Ty.int, M.Decon (tagAtom, termTy, d), fn a' =>
-                             let1 (Ty.bool, prim2 ("imm_eq", Ty.int, Ty.int, Ty.bool, a', cInt aid), fn eq =>
-                               M.If (eq, M.Jump (jOk, []), fail ())))),
-                          (tagVar,
-                           let1 (bindRefTy, M.Decon (tagVar, termTy, d), fn cell =>
-                             let1 (termTy, M.Con (tagAtom, termTy, cInt aid), fn at =>
-                               letU (appG (#fBind rt, [cell, at]), M.Jump (jOk, [])))))
-                        ], SOME (fail ()))))
-
-                | Wam.GetInt (z, r) =>
-                    emitDeref (rt, regGet (env, rt, r), fn d =>
-                      mkJoin0 ([], fn () => cont (env, fk), fn jOk =>
-                        emitIntInf (z, fn zAtom =>
-                          M.Case (d, [
-                            (tagInt,
-                             let1 (intinfTy, M.Decon (tagInt, termTy, d), fn z' =>
-                               let1 (Ty.bool, prim2 ("poly_eq", intinfTy, intinfTy, Ty.bool, z', zAtom), fn eq =>
-                                 M.If (eq, M.Jump (jOk, []), fail ())))),
-                            (tagVar,
-                             let1 (bindRefTy, M.Decon (tagVar, termTy, d), fn cell =>
-                               let1 (termTy, M.Con (tagInt, termTy, zAtom), fn it =>
-                                 letU (appG (#fBind rt, [cell, it]), M.Jump (jOk, [])))))
-                          ], SOME (fail ())))))
-
-                | Wam.GetFloat (f, r) =>
-                    emitDeref (rt, regGet (env, rt, r), fn d =>
-                      mkJoin0 ([], fn () => cont (env, fk), fn jOk =>
-                        emitReal (f, fn fAtom =>
-                          M.Case (d, [
-                            (tagFloat,
-                             let1 (realTy, M.Decon (tagFloat, termTy, d), fn f' =>
-                               let1 (Ty.bool, appG (#fFloatEq rt, [f', fAtom]), fn eq =>
-                                 M.If (eq, M.Jump (jOk, []), fail ())))),
-                            (tagVar,
-                             let1 (bindRefTy, M.Decon (tagVar, termTy, d), fn cell =>
-                               let1 (termTy, M.Con (tagFloat, termTy, fAtom), fn ft =>
-                                 letU (appG (#fBind rt, [cell, ft]), M.Jump (jOk, [])))))
-                          ], SOME (fail ())))))
-
-                | Wam.GetString (s, r) =>
-                    emitDeref (rt, regGet (env, rt, r), fn d =>
-                      mkJoin0 ([], fn () => cont (env, fk), fn jOk =>
-                        M.Case (d, [
-                          (tagString,
-                           let1 (Ty.string, M.Decon (tagString, termTy, d), fn s' =>
-                             let1 (Ty.bool, prim2 ("string_eq", Ty.string, Ty.string, Ty.bool, s', cStr s), fn eq =>
-                               M.If (eq, M.Jump (jOk, []), fail ())))),
-                          (tagVar,
-                           let1 (bindRefTy, M.Decon (tagVar, termTy, d), fn cell =>
-                             let1 (termTy, M.Con (tagString, termTy, cStr s), fn st =>
-                               letU (appG (#fBind rt, [cell, st]), M.Jump (jOk, [])))))
-                        ], SOME (fail ()))))
-
-                | Wam.GetRat (p, q, r) =>
-                    emitDeref (rt, regGet (env, rt, r), fn d =>
-                      mkJoin0 ([], fn () => cont (env, fk), fn jOk =>
-                        emitIntInf (p, fn pA =>
-                          emitIntInf (q, fn qA =>
-                            M.Case (d, [
-                              (tagRat,
-                               decon2 (tagRat, termTy, [intinfTy, intinfTy], d, fn (p', q') =>
-                                 let1 (Ty.bool, prim2 ("poly_eq", intinfTy, intinfTy, Ty.bool, p', pA), fn ep =>
-                                   M.If (ep,
-                                     let1 (Ty.bool, prim2 ("poly_eq", intinfTy, intinfTy, Ty.bool, q', qA), fn eq =>
-                                       M.If (eq, M.Jump (jOk, []), fail ())),
-                                     fail ())))),
-                              (tagVar,
-                               let1 (bindRefTy, M.Decon (tagVar, termTy, d), fn cell =>
-                                 mkConN (tagRat, termTy, [intinfTy, intinfTy], [pA, qA], fn rt' =>
-                                   letU (appG (#fBind rt, [cell, rt']), M.Jump (jOk, [])))))
-                            ], SOME (fail ()))))))
-
-                | Wam.GetList (src, rh, rtReg) =>
-                    emitGetList (rt, regGet (env, rt, src),
-                      fn (h, tl) => cont (regSet (regSet (env, rh, h), rtReg, tl), fk),
-                      fail)
-
-                | Wam.GetStr (fid, arity, src, argRegs) =>
-                    emitGetStr (rt, fid, arity, regGet (env, rt, src),
-                      fn vs =>
-                        let val env' = ListPair.foldl (fn (r, v, e) => regSet (e, r, v)) env (argRegs, vs)
-                        in cont (env', fk) end,
-                      fail)
-
-                | Wam.PutVar dst =>
-                    let1 (termTy, appG (#fFreshVar rt, [M.Unit]), fn v =>
-                      cont (regSet (env, dst, v), fk))
-
-                | Wam.PutAtom (dst, aid) =>
-                    let1 (termTy, M.Con (tagAtom, termTy, cInt aid), fn v =>
-                      cont (regSet (env, dst, v), fk))
-
-                | Wam.PutInt (dst, z) =>
-                    emitIntInf (z, fn zA =>
-                      let1 (termTy, M.Con (tagInt, termTy, zA), fn v =>
-                        cont (regSet (env, dst, v), fk)))
-
-                | Wam.PutFloat (dst, f) =>
-                    emitReal (f, fn fA =>
-                      let1 (termTy, M.Con (tagFloat, termTy, fA), fn v =>
-                        cont (regSet (env, dst, v), fk)))
-
-                | Wam.PutString (dst, s) =>
-                    let1 (termTy, M.Con (tagString, termTy, cStr s), fn v =>
-                      cont (regSet (env, dst, v), fk))
-
-                | Wam.PutRat (dst, p, q) =>
-                    emitIntInf (p, fn pA =>
-                      emitIntInf (q, fn qA =>
-                        mkConN (tagRat, termTy, [intinfTy, intinfTy], [pA, qA], fn v =>
-                          cont (regSet (env, dst, v), fk))))
-
-                | Wam.PutList (dst, rh, rtReg) =>
-                    mkConN (tagList, termTy, [termTy, termTy],
-                            [regGet (env, rt, rh), regGet (env, rt, rtReg)], fn v =>
-                      cont (regSet (env, dst, v), fk))
-
-                | Wam.PutStr (dst, fid, argRegs) =>
-                    emitPutStr (rt, fid, List.map (fn r => regGet (env, rt, r)) argRegs, fn v =>
-                      cont (regSet (env, dst, v), fk))
-
-                | Wam.PutDict (dst, tgReg, kvs) =>
-                    let
-                      val sorted = sortDictEntries kvs
-                      val kvAtoms = List.map (fn (k, r) => (k, regGet (env, rt, r))) sorted
-                    in
-                      emitPutDict (rt, regGet (env, rt, tgReg), kvAtoms, fn v =>
-                        cont (regSet (env, dst, v), fk))
-                    end
-
-                | Wam.SwitchOnTerm {arg, l_var, l_atom, l_int, l_float, l_list, l_str, l_other} =>
-                    emitSwitchOnTerm (rt, regGet (env, rt, arg),
-                      {l_var = l_var, l_atom = l_atom, l_int = l_int, l_float = l_float,
-                       l_list = l_list, l_str = l_str, l_other = l_other},
-                      jumpLbl, fail)
-
-                | Wam.SwitchOnConst {arg, atoms, ints, default} =>
-                    emitSwitchOnConst (rt, regGet (env, rt, arg),
-                      {atoms = atoms, ints = ints, default = default},
-                      jumpLbl, fail)
-
-                | Wam.SwitchOnStruct {arg, table, default} =>
-                    emitSwitchOnStruct (rt, regGet (env, rt, arg),
-                      {table = table, default = default},
-                      jumpLbl, fail)
-
-                | Wam.Try (bodyLbl, altLbl) =>
-                    emitChoice (visiting, bodyLbl, altLbl, env, sk, fk, b0)
-
-                | Wam.Retry (bodyLbl, altLbl) =>
-                    emitChoice (visiting, bodyLbl, altLbl, env, sk, fk, b0)
-
-                | Wam.Trust bodyLbl =>
-                    callBlock (visiting, bodyLbl, env, sk, fk, b0)
-
-                | Wam.Jump lbl =>
-                    callBlock (visiting, lbl, env, sk, fk, b0)
-
-                | Wam.GetLevel dst =>
+                    | Wam.GetLevel dst =>
                     (case b0 of
                        SOME (b0Fk, b0Mark, b0Gen) =>
                          mkConN (0, #cutTy ct, [fkTy, Ty.int, Ty.int], [b0Fk, b0Mark, b0Gen], fn cutVal =>
@@ -4379,9 +4306,6 @@ struct
                               emitPackArgs (cx, #arity pe, argAtoms, fn callArgs =>
                                 M.Return (appG (#cpsStamp pe, callArgs @ [skOne, fk'])))))
                     end
-
-                | Wam.BranchBool (r, lTrue, lFalse) =>
-                    emitBranchBool (rt, regGet (env, rt, r), fn () => jumpLbl lTrue, fn () => jumpLbl lFalse)
 
                 | Wam.Catch (bodyLbl, ballReg, handlerLbl) =>
                     emitFlush (fk, fn fk' =>
@@ -4657,6 +4581,7 @@ struct
                             in cont (env', fk') end,
                           fn () => M.Return (app1 (fk', M.Unit))))
                     end
+                | _ => raise LowerError ("unsupported instruction in CPS proc " ^ Wam.piToString (#pi proc))
               end
         end
 
@@ -4860,139 +4785,12 @@ struct
           | ins :: rest =>
               let fun cont env' = lowerInstrs (visiting, rest, env')
               in
-                case ins of
-                  Wam.Span (file, line, col) => M.Mark (spanToPos (file, line, col), cont env)
-                | Wam.GetVar (dst, src) => cont (regSet (env, dst, regGet (env, rt, src)))
-                | Wam.GetVal (r1, r2) =>
-                    let1 (Ty.int, appG (#fUnify rt, [regGet (env, rt, r1), regGet (env, rt, r2)]), fn r =>
-                      M.Case (r, [
-                        (0, cont env),
-                        (1, fail ())
-                      ], SOME (
-                        let1 (termTy, appG (#fMakeOccursError rt, [M.Unit]), fn ball =>
-                          letU (appG (#fDoThrow rt, [ball]), fail ())))))
-                | Wam.GetAtom (aid, r) =>
-                    emitDeref (rt, regGet (env, rt, r), fn d =>
-                      mkJoin0 ([], fn () => cont env, fn jOk =>
-                        M.Case (d, [
-                          (tagAtom,
-                           let1 (Ty.int, M.Decon (tagAtom, termTy, d), fn a' =>
-                             let1 (Ty.bool, prim2 ("imm_eq", Ty.int, Ty.int, Ty.bool, a', cInt aid), fn eq =>
-                               M.If (eq, M.Jump (jOk, []), fail ())))),
-                          (tagVar,
-                           let1 (bindRefTy, M.Decon (tagVar, termTy, d), fn cell =>
-                             let1 (termTy, M.Con (tagAtom, termTy, cInt aid), fn at =>
-                               letU (appG (#fBind rt, [cell, at]), M.Jump (jOk, [])))))
-                        ], SOME (fail ()))))
-                | Wam.GetInt (z, r) =>
-                    emitDeref (rt, regGet (env, rt, r), fn d =>
-                      mkJoin0 ([], fn () => cont env, fn jOk =>
-                        emitIntInf (z, fn zA =>
-                          M.Case (d, [
-                            (tagInt,
-                             let1 (intinfTy, M.Decon (tagInt, termTy, d), fn z' =>
-                               let1 (Ty.bool, prim2 ("poly_eq", intinfTy, intinfTy, Ty.bool, z', zA), fn eq =>
-                                 M.If (eq, M.Jump (jOk, []), fail ())))),
-                            (tagVar,
-                             let1 (bindRefTy, M.Decon (tagVar, termTy, d), fn cell =>
-                               let1 (termTy, M.Con (tagInt, termTy, zA), fn it =>
-                                 letU (appG (#fBind rt, [cell, it]), M.Jump (jOk, [])))))
-                          ], SOME (fail ())))))
-                | Wam.GetFloat (f, r) =>
-                    emitDeref (rt, regGet (env, rt, r), fn d =>
-                      mkJoin0 ([], fn () => cont env, fn jOk =>
-                        emitReal (f, fn fA =>
-                          M.Case (d, [
-                            (tagFloat,
-                             let1 (realTy, M.Decon (tagFloat, termTy, d), fn f' =>
-                               let1 (Ty.bool, appG (#fFloatEq rt, [f', fA]), fn eq =>
-                                 M.If (eq, M.Jump (jOk, []), fail ())))),
-                            (tagVar,
-                             let1 (bindRefTy, M.Decon (tagVar, termTy, d), fn cell =>
-                               let1 (termTy, M.Con (tagFloat, termTy, fA), fn ft =>
-                                 letU (appG (#fBind rt, [cell, ft]), M.Jump (jOk, [])))))
-                          ], SOME (fail ())))))
-                | Wam.GetString (s, r) =>
-                    emitDeref (rt, regGet (env, rt, r), fn d =>
-                      mkJoin0 ([], fn () => cont env, fn jOk =>
-                        M.Case (d, [
-                          (tagString,
-                           let1 (Ty.string, M.Decon (tagString, termTy, d), fn s' =>
-                             let1 (Ty.bool, prim2 ("string_eq", Ty.string, Ty.string, Ty.bool, s', cStr s), fn eq =>
-                               M.If (eq, M.Jump (jOk, []), fail ())))),
-                          (tagVar,
-                           let1 (bindRefTy, M.Decon (tagVar, termTy, d), fn cell =>
-                             let1 (termTy, M.Con (tagString, termTy, cStr s), fn st =>
-                               letU (appG (#fBind rt, [cell, st]), M.Jump (jOk, [])))))
-                        ], SOME (fail ()))))
-                | Wam.GetRat (p, q, r) =>
-                    emitDeref (rt, regGet (env, rt, r), fn d =>
-                      mkJoin0 ([], fn () => cont env, fn jOk =>
-                        emitIntInf (p, fn pA =>
-                          emitIntInf (q, fn qA =>
-                            M.Case (d, [
-                              (tagRat,
-                               decon2 (tagRat, termTy, [intinfTy, intinfTy], d, fn (p', q') =>
-                                 let1 (Ty.bool, prim2 ("poly_eq", intinfTy, intinfTy, Ty.bool, p', pA), fn ep =>
-                                   M.If (ep,
-                                     let1 (Ty.bool, prim2 ("poly_eq", intinfTy, intinfTy, Ty.bool, q', qA), fn eq =>
-                                       M.If (eq, M.Jump (jOk, []), fail ())),
-                                     fail ())))),
-                              (tagVar,
-                               let1 (bindRefTy, M.Decon (tagVar, termTy, d), fn cell =>
-                                 mkConN (tagRat, termTy, [intinfTy, intinfTy], [pA, qA], fn rt' =>
-                                   letU (appG (#fBind rt, [cell, rt']), M.Jump (jOk, [])))))
-                            ], SOME (fail ()))))))
-                | Wam.GetList (src, rh, rtReg) =>
-                    emitGetList (rt, regGet (env, rt, src),
-                      fn (h, tl) => cont (regSet (regSet (env, rh, h), rtReg, tl)),
-                      fail)
-                | Wam.GetStr (fid, arity, src, argRegs) =>
-                    emitGetStr (rt, fid, arity, regGet (env, rt, src),
-                      fn vs => cont (ListPair.foldl (fn (r, v, e) => regSet (e, r, v)) env (argRegs, vs)),
-                      fail)
-                | Wam.PutVar dst =>
-                    let1 (termTy, appG (#fFreshVar rt, [M.Unit]), fn v => cont (regSet (env, dst, v)))
-                | Wam.PutAtom (dst, aid) =>
-                    let1 (termTy, M.Con (tagAtom, termTy, cInt aid), fn v => cont (regSet (env, dst, v)))
-                | Wam.PutInt (dst, z) =>
-                    emitIntInf (z, fn zA =>
-                      let1 (termTy, M.Con (tagInt, termTy, zA), fn v => cont (regSet (env, dst, v))))
-                | Wam.PutFloat (dst, f) =>
-                    emitReal (f, fn fA =>
-                      let1 (termTy, M.Con (tagFloat, termTy, fA), fn v => cont (regSet (env, dst, v))))
-                | Wam.PutString (dst, s) =>
-                    let1 (termTy, M.Con (tagString, termTy, cStr s), fn v => cont (regSet (env, dst, v)))
-                | Wam.PutRat (dst, p, q) =>
-                    emitIntInf (p, fn pA =>
-                      emitIntInf (q, fn qA =>
-                        mkConN (tagRat, termTy, [intinfTy, intinfTy], [pA, qA], fn v => cont (regSet (env, dst, v)))))
-                | Wam.PutList (dst, rh, rtReg) =>
-                    mkConN (tagList, termTy, [termTy, termTy],
-                            [regGet (env, rt, rh), regGet (env, rt, rtReg)], fn v => cont (regSet (env, dst, v)))
-                | Wam.PutStr (dst, fid, argRegs) =>
-                    emitPutStr (rt, fid, List.map (fn r => regGet (env, rt, r)) argRegs, fn v => cont (regSet (env, dst, v)))
-                | Wam.PutDict (dst, tgReg, kvs) =>
-                    let
-                      val sorted = sortDictEntries kvs
-                      val kvAtoms = List.map (fn (k, r) => (k, regGet (env, rt, r))) sorted
-                    in emitPutDict (rt, regGet (env, rt, tgReg), kvAtoms, fn v => cont (regSet (env, dst, v))) end
-                | Wam.SwitchOnTerm {arg, l_var, l_atom, l_int, l_float, l_list, l_str, l_other} =>
-                    emitSwitchOnTerm (rt, regGet (env, rt, arg),
-                      {l_var = l_var, l_atom = l_atom, l_int = l_int, l_float = l_float,
-                       l_list = l_list, l_str = l_str, l_other = l_other},
-                      jumpLbl, fail)
-                | Wam.SwitchOnConst {arg, atoms, ints, default} =>
-                    emitSwitchOnConst (rt, regGet (env, rt, arg),
-                      {atoms = atoms, ints = ints, default = default},
-                      jumpLbl, fail)
-                | Wam.SwitchOnStruct {arg, table, default} =>
-                    emitSwitchOnStruct (rt, regGet (env, rt, arg),
-                      {table = table, default = default},
-                      jumpLbl, fail)
-                | Wam.Trust b => callBlock (visiting, b, env)
-                | Wam.Jump b => callBlock (visiting, b, env)
-                | Wam.NeckCut => cont env
+                case emitBasicInstr (rt, ins, env, cont, jumpLbl, fail,
+                                     fn ball => letU (appG (#fDoThrow rt, [ball]), fail ())) of
+                  SOME exp => exp
+                | NONE =>
+                    case ins of
+                      Wam.NeckCut => cont env
                 | Wam.Call (callee, argRegs, contLbl) =>
                     let
                       val pe = lookupProc (cx, callee)
@@ -5073,8 +4871,6 @@ struct
                                 let1 (Ty.bool, appG (dStamp, dArgs), fn ok =>
                                   M.If (ok, cont env, fail ())))
                     end
-                | Wam.BranchBool (r, lt, lf) =>
-                    emitBranchBool (rt, regGet (env, rt, r), fn () => jumpLbl lt, fn () => jumpLbl lf)
                 | Wam.Throw r =>
                     letU (appG (#fDoThrow rt, [regGet (env, rt, r)]), fail ())
                 | Wam.Builtin (name, argRegs, dstOpt) =>
@@ -5553,7 +5349,7 @@ struct
           ([], []) localProcs
     in
       {mid = midProg,
-       imports = List.rev (!(#entries imports)),
+       imports = B.importEntries imports,
        exports = List.rev exportsRev,
        procExports = List.rev procExportsRev,
        termTypes = tt}
@@ -5561,112 +5357,31 @@ struct
 
   fun compileWhole (opts : options, prog : Wam.program) : Code.program =
     let
-      val savedWhole = !Pass.whole
-      val savedImp = !MidLint.importedScheme
-      val savedKnown = !Lower.knownBefore
-      fun restore () =
-        (Pass.whole := savedWhole;
-         MidLint.importedScheme := savedImp;
-         Lower.knownBefore := savedKnown)
+      val lowered = lower (opts, prog)
     in
-      (let
-         val lowered = lower (opts, prog)
-         val () =
-           if null (#imports lowered) then ()
-           else raise LowerError "compileWhole cannot have external unit imports (use compileUnit + SupportAbi.linkWithSupport)"
-         val () = Pass.whole := true
-         val () = MidLint.importedScheme := (fn _ => NONE)
-         val () = Lower.knownBefore := IntMap.empty
-         val mid = MidPipeline.midStage NONE (fn m => m) (#mid lowered)
-         val low = MidPipeline.lowOfMid MidPipeline.standardPasses mid
-         val code = MidPipeline.targetStage low
-       in
-         restore ();
-         code
-       end)
-      handle e => (restore (); raise e)
+      if null (#imports lowered) then B.compileWholeMid (#mid lowered)
+      else raise LowerError "compileWhole cannot have external unit imports (use compileUnit + SupportAbi.linkWithSupport)"
     end
 
   fun compileUnit ({identity, lower = opts} : unit_options, prog : Wam.program)
       : Link.unitCode * exported_proc list =
     let
-      val () = if identity = "" then raise LowerError "unit identity must be non-empty" else ()
-      val savedWhole = !Pass.whole
-      val savedImp = !MidLint.importedScheme
-      val savedKnown = !Lower.knownBefore
-      fun restore () =
-        (Pass.whole := savedWhole;
-         MidLint.importedScheme := savedImp;
-         Lower.knownBefore := savedKnown)
+      val lowered = lower (opts, prog)
+      val u = B.compileMidUnit {
+        identity = identity,
+        mid = #mid lowered,
+        imports = #imports lowered,
+        exports = #exports lowered,
+        onError = LowerError
+      }
+      val procKeys : exported_proc list =
+        List.map (fn {pi, cpsName, directName, det} =>
+                    {pi = pi,
+                     cpsKey = {unit = identity, number = exportNumber cpsName},
+                     directKey = Option.map (fn n => {unit = identity, number = exportNumber n}) directName,
+                     det = det})
+                 (#procExports lowered)
     in
-      (let
-         val lowered = lower (opts, prog)
-         val impSchemes =
-           List.foldl (fn ((st, _, sc, _), m) => IntMap.insert (m, st, sc)) IntMap.empty (#imports lowered)
-         val impKeys =
-           List.foldl (fn ((st, k, _, _), m) => IntMap.insert (m, st, k)) IntMap.empty (#imports lowered)
-         val known =
-           List.foldl (fn ((st, _, _, isFun), m) => if isFun then IntMap.insert (m, st, ()) else m)
-                      IntMap.empty (#imports lowered)
-         val expNames =
-           List.foldl (fn ((st, nm), m) => IntMap.insert (m, st, nm)) IntMap.empty (#exports lowered)
-         (* Check for export number collisions *)
-         val expNums = List.map (exportNumber o #2) (#exports lowered)
-         val () =
-           case List.find (fn n => List.length (List.filter (fn m => m = n) expNums) > 1) expNums of
-             SOME n => raise LowerError ("two exports of unit \"" ^ identity ^ "\" collide on link number " ^ Int.toString n)
-           | NONE => ()
-         val () = Pass.whole := false
-         val () = MidLint.importedScheme := (fn g => IntMap.find (impSchemes, g))
-         val () = Lower.knownBefore := known
-         val mid = MidPipeline.midStage NONE (fn m => m) (#mid lowered)
-         val low = MidPipeline.lowOfMid MidPipeline.standardPasses mid
-         val code = MidPipeline.targetStage low
-         val sc : Link.sessionCode = {
-           code = code,
-           globals = IntMap.listItemsi (!Code.globals),
-           defines = Link.defines low,
-           imports = List.map (fn (s, i) => (i, s)) (IntMap.listItemsi (!Lower.imported)),
-           exports = IntMap.listItemsi (!Lower.globalFids)
-         }
-         val privates : int IntMap.map ref = ref IntMap.empty
-         fun keyOf (s : int) : Link.key =
-           if s = Link.next then Link.nextKey
-           else
-             case IntMap.find (impKeys, s) of
-               SOME k => k
-             | NONE =>
-                 case IntMap.find (expNames, s) of
-                   SOME nm => {unit = identity, number = exportNumber nm}
-                 | NONE =>
-                     {unit = identity,
-                      number =
-                        case IntMap.find (!privates, s) of
-                          SOME n => n
-                        | NONE =>
-                            let val n = IntMap.numItems (!privates)
-                            in privates := IntMap.insert (!privates, s, n); n end}
-         fun byPlace (place : 'a -> int) (l : 'a list) : 'a list =
-           IntMap.listItems (List.foldl (fn (x, m) => IntMap.insert (m, place x, x)) IntMap.empty l)
-         val u : Link.unitCode = {
-           code = #code sc,
-           identity = identity,
-           provenance = NONE,
-           globals = byPlace #2 (List.map (fn (s, ix) => (keyOf s, ix)) (#globals sc)),
-           imports = byPlace #1 (List.map (fn (ix, s) => (ix, keyOf s)) (#imports sc)),
-           exports = byPlace #1 (List.map (fn (s, ix) => (#number (keyOf s), ix)) (#exports sc))
-         }
-         val procKeys : exported_proc list =
-           List.map (fn {pi, cpsName, directName, det} =>
-                       {pi = pi,
-                        cpsKey = {unit = identity, number = exportNumber cpsName},
-                        directKey = Option.map (fn n => {unit = identity, number = exportNumber n}) directName,
-                        det = det})
-                    (#procExports lowered)
-       in
-         restore ();
-         (u, procKeys)
-       end)
-      handle e => (restore (); raise e)
+      (u, procKeys)
     end
 end

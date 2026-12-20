@@ -20,20 +20,7 @@ struct
   infix 1 |>
   fun x |> f = f x
 
-  fun repeatStr (s : string, n : int) : string =
-    if n <= 0 then ""
-    else if String.size s = 1 then
-      let val ch = String.sub (s, 0)
-      in CharVector.tabulate (n, fn _ => ch) end
-    else
-      let
-        fun pow (base, k, acc) =
-          if k <= 0 then acc
-          else if k mod 2 = 1 then pow (base ^ base, k div 2, acc ^ base)
-          else pow (base ^ base, k div 2, acc)
-      in
-        pow (s, n, "")
-      end
+  val repeatStr = BombHarness.repeatStr
 
   fun setCsvLimits (mr, mf, mb) (o0 : Csv.options) : Csv.options = {
     delim = #delim o0,
@@ -47,13 +34,13 @@ struct
   }
 
   fun raisesCsvErr (f : unit -> 'a) : bool =
-    (ignore (f ()); false) handle Csv.CsvError _ => true
+    BombHarness.expectReject {name = "csv-error", run = f, isExpected = fn Csv.CsvError _ => true | _ => false}
 
   fun raisesExecErr (f : unit -> 'a) : bool =
-    (ignore (f ()); false) handle Rel.ExecError _ => true
+    BombHarness.expectReject {name = "rel-exec-error", run = f, isExpected = fn Rel.ExecError _ => true | _ => false}
 
   fun raisesDatalogErr (f : unit -> 'a) : bool =
-    (ignore (f ()); false) handle RelWcoj.DatalogError _ => true
+    BombHarness.expectReject {name = "rel-datalog-error", run = f, isExpected = fn RelWcoj.DatalogError _ => true | _ => false}
 
   fun sampleLiveBytes () : int =
     (Runtime.collect (); #live (Runtime.stats ()))
@@ -388,39 +375,77 @@ struct
         handle ex => ((Sqlite.close db handle _ => ()); raise ex)
       end)
 
+  (* ---- Bomb 7: RelIo.fromCsvFileInfer 20 MiB streaming guard (B8) ---- *)
+
+  fun testBomb7RelIoCsvInfer () : bool =
+    let
+      val base = OS.FileSys.tmpName ()
+      val () = OS.FileSys.remove base handle OS.SysErr _ => ()
+      val bigCsv = base ^ "_rel_20m.csv"
+      val okCsv = base ^ "_rel_ok.csv"
+      fun rmFiles () = (
+        OS.FileSys.remove bigCsv handle OS.SysErr _ => ();
+        OS.FileSys.remove okCsv handle OS.SysErr _ => ()
+      )
+      (* Write a 20 MiB CSV in bounded ~64 KiB chunks so writer stays O(1) inside 16 MiB heap *)
+      val rowLine = "42,alpha,3.25\n"
+      val chunkStr = repeatStr (rowLine, 4681) (* 4681 * 14 = 65534 bytes *)
+      fun write20M () =
+        let
+          val os = TextIO.openOut bigCsv
+          val () = TextIO.output (os, "id,name,score\n")
+          fun lp 0 = () | lp k = (TextIO.output (os, chunkStr); lp (k - 1))
+        in
+          (lp 320; TextIO.closeOut os)
+          handle ex => ((TextIO.closeOut os handle _ => ()); raise ex)
+        end
+      fun writeOk10k () =
+        let
+          val os = TextIO.openOut okCsv
+          val () = TextIO.output (os, "id,tag\n")
+          fun lp i =
+            if i >= 10000 then ()
+            else (TextIO.output (os, Int.toString i ^ ",row\n"); lp (i + 1))
+        in
+          (lp 0; TextIO.closeOut os)
+          handle ex => ((TextIO.closeOut os handle _ => ()); raise ex)
+        end
+      val tightOpts = setCsvLimits (100, 32, 1024) Csv.defaultOptions
+      val ok =
+        (write20M ();
+         (* Old TextIO.inputAll would OOM reading 20 MiB before checking row 1;
+            streaming CsvStream infers 16 rows and rejects at row 101 cleanly. *)
+         raisesCsvErr (fn () => RelIo.fromCsvFileInfer {options = tightOpts, sampleRows = 16} bigCsv)
+         andalso
+         (writeOk10k ();
+          let val r = RelIo.fromCsvFileInfer {options = Csv.defaultOptions, sampleRows = 16} okCsv
+          in Rel.nrows r = 10000 andalso Rel.ncols r = 2 end))
+        handle ex => (rmFiles (); raise ex)
+      val () = rmFiles ()
+    in
+      ok
+    end
+
   fun fmtMiB (b : int) : string =
     Real.fmt (StringCvt.FIX (SOME 2)) (Real.fromInt b / 1048576.0)
 
   fun main () : unit =
     let
-      val b1 = testBomb1CsvDos ()
-      val b2 = testBomb2FdSetWideProject ()
-      val b3 = testBomb3CubeDims ()
-      val b4 = testBomb4DepthBounds ()
-      val b5 = testBomb5DatalogMaxIters ()
       val (b6, maxLive) = testBomb6Sqlite100k ()
-      val passed =
-        (if b1 then 1 else 0)
-        + (if b2 then 1 else 0)
-        + (if b3 then 1 else 0)
-        + (if b4 then 1 else 0)
-        + (if b5 then 1 else 0)
-        + (if b6 then 1 else 0)
     in
-      if passed = 6 then
-        print ("PASS relation-bomb-bound: 6/6 bombs bounded and 100k RelSqlite pushdown/hybrid maxLive="
-               ^ fmtMiB maxLive ^ " MiB (< 5.00 MiB) under 16 MiB heap limit\n")
-      else (
-        print ("FAIL relation-bomb-bound: " ^ Int.toString passed ^ "/6 passed"
-               ^ " (csv-dos=" ^ Bool.toString b1
-               ^ " fdset-wide=" ^ Bool.toString b2
-               ^ " cube-dims=" ^ Bool.toString b3
-               ^ " plan-expr-depth=" ^ Bool.toString b4
-               ^ " datalog-iters=" ^ Bool.toString b5
-               ^ " sqlite-100k=" ^ Bool.toString b6
-               ^ " maxLive=" ^ fmtMiB maxLive ^ " MiB)\n");
-        OS.Process.exit OS.Process.failure
-      )
+      BombHarness.runSuite {
+        suite = "relation-bomb-bound",
+        checks = [
+          ("csv-dos", testBomb1CsvDos),
+          ("fdset-wide", testBomb2FdSetWideProject),
+          ("cube-dims", testBomb3CubeDims),
+          ("plan-expr-depth", testBomb4DepthBounds),
+          ("datalog-iters", testBomb5DatalogMaxIters),
+          ("sqlite-100k", fn () => b6),
+          ("relio-csv-infer", testBomb7RelIoCsvInfer)
+        ]
+      };
+      print ("INFO relation-bomb-bound: maxLive=" ^ fmtMiB maxLive ^ " MiB\n")
     end
 end
 

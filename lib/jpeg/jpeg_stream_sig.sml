@@ -25,6 +25,9 @@ sig
   (* `readerInfo r` returns the `Jpeg.header_info` parsed when `r` was opened. *)
   val readerInfo : reader -> Jpeg.header_info
 
+  (* `readerHeader r` is an alias for `readerInfo r`. *)
+  val readerHeader : reader -> Jpeg.header_info
+
   (* `rowsRemaining r` returns the number of unread scanline rows left in `r`. *)
   val rowsRemaining : reader -> int
 

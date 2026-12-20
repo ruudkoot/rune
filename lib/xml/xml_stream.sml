@@ -2410,6 +2410,9 @@ struct
       NONE => ()
     | SOME pair => (f pair; app f r)
 
+  fun toList r =
+    List.rev (fold (fn (ev, sp, acc) => (ev, sp) :: acc) [] r)
+
   (* Fragment helper for Xml.parseFragment *)
   fun parseFragmentEvents (cfg : XmlConfig.config) (s : string) : (event * XmlPos.span) list =
     let
@@ -2704,6 +2707,7 @@ struct
   val next = XmlStreamCore.next
   val fold = XmlStreamCore.fold
   val app = XmlStreamCore.app
+  val toList = XmlStreamCore.toList
 
   val pushDecoder = XmlStreamCore.pushDecoder
   val feed = XmlStreamCore.feed

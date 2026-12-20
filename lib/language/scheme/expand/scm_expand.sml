@@ -2427,6 +2427,149 @@ struct
       }
     end
 
+  (* ---- Shared macro/definition helpers for expandExpr, expandBody, and expand ---- *)
+
+  fun stripUseSitesFrom (useSiteScopes : Sc.scope list ref) (id : Stx.stx) : Stx.stx =
+    Stx.removeScopes (id, Sc.fromList (!useSiteScopes))
+
+  fun invokeMacroWithUseSite (
+        ctx : expand_ctx,
+        useSiteScopes : Sc.scope list ref,
+        curTbl : table,
+        phase : int,
+        mid : int,
+        form : Stx.stx
+      ) : Stx.stx =
+    let
+      val MacroEntry {proc, ...} = DynArray.sub (#macros ctx, mid)
+      val sp = Stx.syntaxSourceSpan form
+      val scUse = freshScope ctx
+      val () = useSiteScopes := scUse :: !useSiteScopes
+      val scIntro = freshScope ctx
+      val inStx = Stx.flipScope (Stx.useSiteScope (form, scUse), scIntro)
+    in
+      Stx.flipScope (applyTransformerInVm (ctx, sp, curTbl, phase, proc, inStx), scIntro)
+    end
+
+  fun parseDefineForm (
+        ctx : expand_ctx,
+        args : Stx.stx list,
+        dSp : S.span,
+        idErrMsg : string
+      ) : Stx.stx * Stx.stx =
+    case args of
+      [id, rhs] =>
+        if Stx.isIdentifier id then (id, rhs)
+        else
+          (case Stx.syntaxPair id of
+             SOME (fnId, formals) =>
+               if Stx.isIdentifier fnId then
+                 (fnId, Stx.makeList ([Stx.makeIdent ("lambda", Sc.empty, dSp), formals, rhs], dSp))
+               else fail (Stx.syntaxSourceSpan fnId, idErrMsg)
+           | NONE => fail (Stx.syntaxSourceSpan id, idErrMsg))
+    | (sigS :: rhs1 :: rest) =>
+        (case Stx.syntaxPair sigS of
+           SOME (fnId, formals) =>
+             if Stx.isIdentifier fnId then
+               (fnId, Stx.makeList (Stx.makeIdent ("lambda", Sc.empty, dSp) :: formals :: rhs1 :: rest, dSp))
+             else fail (Stx.syntaxSourceSpan fnId, idErrMsg)
+         | NONE => fail (dSp, "define: expected 2 arguments"))
+    | [id] =>
+        if Stx.isIdentifier id andalso #std (#cfg ctx) = D.R6rs then
+          (id, Stx.makeList ([Stx.makeIdent ("void", Sc.empty, dSp)], dSp))
+        else fail (dSp, "define: expected initializer expression")
+    | [] => fail (dSp, "define: malformed syntax")
+
+  fun parseSyntaxBindings (kw : string, idMsg : string, bindsS : Stx.stx) : (Stx.stx * Stx.stx) list =
+    case Stx.syntaxList bindsS of
+      SOME ps =>
+        List.map (fn p =>
+          case Stx.syntaxList p of
+            SOME [id, rhs] =>
+              if Stx.isIdentifier id then (id, rhs)
+              else fail (Stx.syntaxSourceSpan id, idMsg)
+          | _ => fail (Stx.syntaxSourceSpan p, kw ^ ": invalid binding")) ps
+    | NONE => fail (Stx.syntaxSourceSpan bindsS, kw ^ ": expected binding list")
+
+  fun preallocMacroSlots (
+        ctx : expand_ctx,
+        scLs : Sc.scope,
+        pairs : (Stx.stx * Stx.stx) list
+      ) : (Stx.stx * Stx.stx * int) list =
+    List.map (fn (id, rhs) =>
+      let
+        val mid = DynArray.length (#macros ctx)
+        val () = DynArray.push (#macros ctx, MacroEntry {
+          id = mid,
+          isVarTrans = false,
+          proc = I.VVoid,
+          program = {globals = [], init = C.Lit C.CVoid},
+          scopesUsed = []
+        })
+      in
+        (Stx.addScope (id, scLs), rhs, mid)
+      end) pairs
+
+  fun installMacroBindings (
+        ctx : expand_ctx,
+        phase : int,
+        tbl : table,
+        idMids : (Stx.stx * int) list
+      ) : table =
+    List.foldl (fn ((id, mid), t) =>
+      tableInsert (t, Option.valOf (Stx.identName id), phase,
+        Option.valOf (Stx.identScopes id),
+        {id = freshBindId ctx, kind = BindMacro mid, imported = false}))
+      tbl idMids
+
+  fun pass1SyntaxScope (
+        ctx : expand_ctx,
+        phase : int,
+        useSiteScopes : Sc.scope list ref,
+        evalSyntax : Stx.stx * table -> int * macro_entry,
+        pass1Fn : Stx.stx * table ref -> unit,
+        isRec : bool,
+        curTbl : table,
+        fsp : S.span,
+        argsS : Stx.stx
+      ) : unit =
+    let val kw = if isRec then "letrec-syntax" else "let-syntax" in
+      case Stx.syntaxList argsS of
+        SOME (bindsS :: subs) =>
+          let
+            val pairs = parseSyntaxBindings (kw, kw ^ ": expected identifier", bindsS)
+            val scLs = freshScope ctx
+            val () = useSiteScopes := scLs :: !useSiteScopes
+            val innerTbl =
+              if isRec then
+                let
+                  val pre = preallocMacroSlots (ctx, scLs, pairs)
+                  val recTbl =
+                    installMacroBindings (ctx, phase, curTbl,
+                      List.map (fn (id, _, mid) => (id, mid)) pre)
+                  val () =
+                    List.app (fn (_, rhs, mid) =>
+                      let val (_, entry) = evalSyntax (Stx.addScope (rhs, scLs), recTbl) in
+                        DynArray.update (#macros ctx, mid, entry)
+                      end) pre
+                in
+                  recTbl
+                end
+              else
+                let
+                  val compiled =
+                    List.map (fn (id, rhs) =>
+                      (Stx.addScope (id, scLs), #1 (evalSyntax (rhs, curTbl)))) pairs
+                in
+                  installMacroBindings (ctx, phase, curTbl, compiled)
+                end
+            val innerRef = ref innerTbl
+          in
+            List.app (fn sub => pass1Fn (Stx.addScope (sub, scLs), innerRef)) subs
+          end
+      | _ => fail (fsp, kw ^ ": malformed syntax")
+    end
+
   (* ---- Main recursive expander ---- *)
 
   fun expandExpr (
@@ -3599,32 +3742,8 @@ struct
             end
 
       and compileAndEvalTransformer (rhs : Stx.stx) : macro_entry =
-        let
-          val rhsSp = Stx.syntaxSourceSpan rhs
-          val rhsExp = expandExpr (ctx, tbl, phase + 1, rhs)
-          val usedGlobals = collectReferencedGlobals rhsExp
-          val prog : C.program = {globals = usedGlobals, init = rhsExp}
-          val () = CL.check prog
-            handle CL.LintError msg => fail (rhsSp, "transformer core lint failed: " ^ msg)
-          val v = runInVm (ctx, rhsSp, tbl, phase + 1, prog)
-          val (isVar, proc) =
-            case v of
-              I.VOpaque (EVarTrans p) => (true, p)
-            | I.VProc _ => (false, v)
-            | I.VCont _ => (false, v)
-            | _ => fail (rhsSp, "syntax transformer must evaluate to a procedure or variable transformer")
-          val mid = DynArray.length (#macros ctx)
-          val entry = MacroEntry {
-            id = mid,
-            isVarTrans = isVar,
-            proc = proc,
-            program = prog,
-            scopesUsed = []
-          }
-          val () = DynArray.push (#macros ctx, entry)
-        in
-          entry
-        end
+        #2 (evalSyntaxTransformer (ctx, tbl, phase, rhs,
+          "syntax transformer must evaluate to a procedure or variable transformer"))
 
       and expandLetSyntax (isRec : bool, args : Stx.stx list, lsSp : S.span) : C.core_exp =
         case args of
@@ -3632,16 +3751,7 @@ struct
             if null bodyStxs then fail (lsSp, "let-syntax: expected body")
             else
               let
-                val pairs =
-                  case Stx.syntaxList bindsS of
-                    SOME ps =>
-                      List.map (fn p =>
-                        case Stx.syntaxList p of
-                          SOME [id, rhs] =>
-                            if Stx.isIdentifier id then (id, rhs)
-                            else fail (Stx.syntaxSourceSpan id, "let-syntax: keyword must be an identifier")
-                        | _ => fail (Stx.syntaxSourceSpan p, "let-syntax: invalid binding")) ps
-                  | NONE => fail (Stx.syntaxSourceSpan bindsS, "let-syntax: expected binding list")
+                val pairs = parseSyntaxBindings ("let-syntax", "let-syntax: keyword must be an identifier", bindsS)
                 val scLs = freshScope ctx
                 val bindEntries = List.map (fn (id, rhs) => (Stx.addScope (id, scLs), rhs)) pairs
                 fun checkDup [] = ()
@@ -3653,60 +3763,29 @@ struct
                 val tbl' =
                   if isRec then
                     let
-                      val preSlots = List.map (fn (id, rhs) =>
-                        let
-                          val mid = DynArray.length (#macros ctx)
-                          val () = DynArray.push (#macros ctx, MacroEntry {
-                            id = mid,
-                            isVarTrans = false,
-                            proc = I.VVoid,
-                            program = {globals = [], init = C.Lit C.CVoid},
-                            scopesUsed = []
-                          })
-                        in
-                          (id, rhs, mid)
-                        end) bindEntries
+                      val preSlots = preallocMacroSlots (ctx, scLs, pairs)
                       val recTbl =
-                        List.foldl (fn ((id, _, mid), t) =>
-                          tableInsert (t, Option.valOf (Stx.identName id), phase,
-                            Option.valOf (Stx.identScopes id),
-                            {id = freshBindId ctx, kind = BindMacro mid, imported = false}))
-                          tbl preSlots
+                        installMacroBindings (ctx, phase, tbl,
+                          List.map (fn (id, _, mid) => (id, mid)) preSlots)
                       val () =
                         List.app (fn (_, rhs, mid) =>
                           let
-                            val rhsSp = Stx.syntaxSourceSpan rhs
-                            val rhsExp = expandExpr (ctx, recTbl, phase + 1, Stx.addScope (rhs, scLs))
-                            val prog : C.program = {globals = collectReferencedGlobals rhsExp, init = rhsExp}
-                            val () = CL.check prog
-                            val v = runInVm (ctx, rhsSp, recTbl, phase + 1, prog)
-                            val (isVar, proc) =
-                              case v of
-                                I.VOpaque (EVarTrans p) => (true, p)
-                              | I.VProc _ => (false, v)
-                              | I.VCont _ => (false, v)
-                              | _ => fail (rhsSp, "letrec-syntax transformer must evaluate to a procedure")
+                            val (_, entry) =
+                              evalSyntaxTransformer (ctx, recTbl, phase, Stx.addScope (rhs, scLs),
+                                "letrec-syntax transformer must evaluate to a procedure")
                           in
-                            DynArray.update (#macros ctx, mid, MacroEntry {
-                              id = mid,
-                              isVarTrans = isVar,
-                              proc = proc,
-                              program = prog,
-                              scopesUsed = []
-                            })
+                            DynArray.update (#macros ctx, mid, entry)
                           end) preSlots
                     in
                       recTbl
                     end
                   else
                     let
-                      val compiled = List.map (fn (id, rhs) => (id, compileAndEvalTransformer rhs)) bindEntries
+                      val compiled =
+                        List.map (fn (id, rhs) => (id, #1 (evalSyntaxTransformer (ctx, tbl, phase, rhs,
+                          "syntax transformer must evaluate to a procedure or variable transformer")))) bindEntries
                     in
-                      List.foldl (fn ((id, MacroEntry {id = mid, ...}), t) =>
-                        tableInsert (t, Option.valOf (Stx.identName id), phase,
-                          Option.valOf (Stx.identScopes id),
-                          {id = freshBindId ctx, kind = BindMacro mid, imported = false}))
-                        tbl compiled
+                      installMacroBindings (ctx, phase, tbl, compiled)
                     end
                 val bodyWithSc = List.map (fn b => Stx.addScope (b, scLs)) bodyStxs
               in
@@ -4436,7 +4515,7 @@ struct
       StringMap.values (!seen)
     end
 
-  (* ---- Internal definition body splicing (Flatt 2016 §4 use-site scopes) ---- *)
+  (* ---- Internal definition body splicing (Flatt 2016 sec. 4 use-site scopes) ---- *)
 
   and expandBody (
         ctx : expand_ctx,
@@ -4460,77 +4539,14 @@ struct
       val items : body_item list ref = ref []
       val seenExpr = ref false
 
-      fun stripUseSites (id : Stx.stx) : Stx.stx =
-        Stx.removeScopes (id, Sc.fromList (!useSiteScopes))
+      val stripUseSites = stripUseSitesFrom useSiteScopes
 
       fun invokeInDefCtx (mid : int, form : Stx.stx) : Stx.stx =
-        let
-          val MacroEntry {proc, ...} = DynArray.sub (#macros ctx, mid)
-          val sp = Stx.syntaxSourceSpan form
-          val scUse = freshScope ctx
-          val () = useSiteScopes := scUse :: !useSiteScopes
-          val scIntro = freshScope ctx
-          val inStx = Stx.flipScope (Stx.useSiteScope (form, scUse), scIntro)
-          val outStx = Stx.flipScope (applyTransformerInVm (ctx, sp, !tblRef, phase, proc, inStx), scIntro)
-        in
-          outStx
-        end
+        invokeMacroWithUseSite (ctx, useSiteScopes, !tblRef, phase, mid, form)
 
-      fun evalDefSyntaxRhs (rhs : Stx.stx) : int =
-        let
-          val rhsSp = Stx.syntaxSourceSpan rhs
-          val rhsExp = expandExpr (ctx, !tblRef, phase + 1, rhs)
-          val prog : C.program = {globals = collectReferencedGlobals rhsExp, init = rhsExp}
-          val () = CL.check prog
-          val v = runInVm (ctx, rhsSp, !tblRef, phase + 1, prog)
-          val (isVar, proc) =
-            case v of
-              I.VOpaque (EVarTrans p) => (true, p)
-            | I.VProc _ => (false, v)
-            | I.VCont _ => (false, v)
-            | _ => fail (rhsSp, "define-syntax: transformer must evaluate to a procedure")
-          val mid = DynArray.length (#macros ctx)
-          val () = DynArray.push (#macros ctx, MacroEntry {
-            id = mid,
-            isVarTrans = isVar,
-            proc = proc,
-            program = prog,
-            scopesUsed = []
-          })
-        in
-          mid
-        end
-
-      fun parseDefine (args : Stx.stx list, dSp : S.span) : Stx.stx * Stx.stx =
-        case args of
-          [id, rhs] =>
-            if Stx.isIdentifier id then (id, rhs)
-            else
-              (case Stx.syntaxPair id of
-                 SOME (fnId, formals) =>
-                   if Stx.isIdentifier fnId then
-                     let val lamS = Stx.makeList ([Stx.makeIdent ("lambda", Sc.empty, dSp), formals, rhs], dSp) in
-                       (fnId, lamS)
-                     end
-                   else fail (Stx.syntaxSourceSpan fnId, "define: expected function name identifier")
-               | NONE => fail (Stx.syntaxSourceSpan id, "define: expected identifier or signature"))
-        | (sigS :: rhs1 :: rest) =>
-            (case Stx.syntaxPair sigS of
-               SOME (fnId, formals) =>
-                 if Stx.isIdentifier fnId then
-                   let
-                     val lamKw = Stx.makeIdent ("lambda", Sc.empty, dSp)
-                     val lamS = Stx.makeList (lamKw :: formals :: rhs1 :: rest, dSp)
-                   in
-                     (fnId, lamS)
-                   end
-                 else fail (Stx.syntaxSourceSpan fnId, "define: expected function name identifier")
-             | NONE => fail (dSp, "define: expected 2 arguments"))
-        | [id] =>
-            if Stx.isIdentifier id andalso #std (#cfg ctx) = D.R6rs then
-              (id, Stx.makeList ([Stx.makeIdent ("void", Sc.empty, dSp)], dSp))
-            else fail (dSp, "define: expected initializer expression")
-        | [] => fail (dSp, "define: malformed syntax")
+      fun evalDefSyntaxRhs (rhs : Stx.stx, curTbl : table) : int * macro_entry =
+        evalSyntaxTransformer (ctx, curTbl, phase, rhs,
+          "define-syntax: transformer must evaluate to a procedure")
 
       fun pass1 (f : Stx.stx, localTblRef : table ref) : unit =
         let
@@ -4554,7 +4570,7 @@ struct
                     (checkNotAfterExpr "define";
                      case Stx.syntaxList argsS of
                        SOME args =>
-                         let val (lhs, rhs) = parseDefine (args, fsp) in
+                         let val (lhs, rhs) = parseDefineForm (ctx, args, fsp, "define: expected function name identifier") in
                            items := DefVal (lhs, rhs, curTbl) :: !items
                          end
                      | NONE => fail (fsp, "define: malformed syntax"))
@@ -4573,10 +4589,7 @@ struct
                          else
                            let
                              val idClean = stripUseSites id
-                             val prevTbl = !tblRef
-                             val () = tblRef := curTbl
-                             val mid = evalDefSyntaxRhs rhs
-                             val () = tblRef := prevTbl
+                             val (mid, _) = evalDefSyntaxRhs (rhs, curTbl)
                              val nm = Option.valOf (Stx.identName idClean)
                              val scs = Option.valOf (Stx.identScopes idClean)
                              val b : binding = {id = freshBindId ctx, kind = BindMacro mid, imported = false}
@@ -4588,84 +4601,9 @@ struct
                            end
                      | _ => fail (fsp, "define-syntax: expected identifier and transformer"))
                 | SOME {kind = BindCore "let-syntax", ...} =>
-                    (case Stx.syntaxList argsS of
-                       SOME (bindsS :: subs) =>
-                         let
-                           val pairs =
-                             case Stx.syntaxList bindsS of
-                               SOME ps =>
-                                 List.map (fn p =>
-                                   case Stx.syntaxList p of
-                                     SOME [id, rhs] =>
-                                       if Stx.isIdentifier id then (id, rhs)
-                                       else fail (Stx.syntaxSourceSpan id, "let-syntax: expected identifier")
-                                   | _ => fail (Stx.syntaxSourceSpan p, "let-syntax: invalid binding")) ps
-                             | NONE => fail (Stx.syntaxSourceSpan bindsS, "let-syntax: expected binding list")
-                           val scLs = freshScope ctx
-                           val () = useSiteScopes := scLs :: !useSiteScopes
-                           val prevTbl = !tblRef
-                           val () = tblRef := curTbl
-                           val compiled = List.map (fn (id, rhs) => (Stx.addScope (id, scLs), evalDefSyntaxRhs rhs)) pairs
-                           val () = tblRef := prevTbl
-                           val innerTbl =
-                             List.foldl (fn ((id, mid), t) =>
-                               tableInsert (t, Option.valOf (Stx.identName id), phase,
-                                 Option.valOf (Stx.identScopes id),
-                                 {id = freshBindId ctx, kind = BindMacro mid, imported = false}))
-                               curTbl compiled
-                           val innerRef = ref innerTbl
-                         in
-                           List.app (fn sub => pass1 (Stx.addScope (sub, scLs), innerRef)) subs
-                         end
-                     | _ => fail (fsp, "let-syntax: malformed syntax"))
+                    pass1SyntaxScope (ctx, phase, useSiteScopes, evalDefSyntaxRhs, pass1, false, curTbl, fsp, argsS)
                 | SOME {kind = BindCore "letrec-syntax", ...} =>
-                    (case Stx.syntaxList argsS of
-                       SOME (bindsS :: subs) =>
-                         let
-                           val pairs =
-                             case Stx.syntaxList bindsS of
-                               SOME ps =>
-                                 List.map (fn p =>
-                                   case Stx.syntaxList p of
-                                     SOME [id, rhs] =>
-                                       if Stx.isIdentifier id then (id, rhs)
-                                       else fail (Stx.syntaxSourceSpan id, "letrec-syntax: expected identifier")
-                                   | _ => fail (Stx.syntaxSourceSpan p, "letrec-syntax: invalid binding")) ps
-                             | NONE => fail (Stx.syntaxSourceSpan bindsS, "letrec-syntax: expected binding list")
-                           val scLs = freshScope ctx
-                           val () = useSiteScopes := scLs :: !useSiteScopes
-                           val pre = List.map (fn (id, rhs) =>
-                             let
-                               val mid = DynArray.length (#macros ctx)
-                               val () = DynArray.push (#macros ctx, MacroEntry {
-                                 id = mid, isVarTrans = false, proc = I.VVoid,
-                                 program = {globals = [], init = C.Lit C.CVoid}, scopesUsed = []
-                               })
-                             in
-                               (Stx.addScope (id, scLs), rhs, mid)
-                             end) pairs
-                           val innerTbl =
-                             List.foldl (fn ((id, _, mid), t) =>
-                               tableInsert (t, Option.valOf (Stx.identName id), phase,
-                                 Option.valOf (Stx.identScopes id),
-                                 {id = freshBindId ctx, kind = BindMacro mid, imported = false}))
-                               curTbl pre
-                           val prevTbl = !tblRef
-                           val () = tblRef := innerTbl
-                           val () =
-                             List.app (fn (_, rhs, mid) =>
-                               let
-                                 val midNew = evalDefSyntaxRhs (Stx.addScope (rhs, scLs))
-                                 val entry = DynArray.sub (#macros ctx, midNew)
-                               in
-                                 DynArray.update (#macros ctx, mid, entry)
-                               end) pre
-                           val () = tblRef := prevTbl
-                           val innerRef = ref innerTbl
-                         in
-                           List.app (fn sub => pass1 (Stx.addScope (sub, scLs), innerRef)) subs
-                         end
-                     | _ => fail (fsp, "letrec-syntax: malformed syntax"))
+                    pass1SyntaxScope (ctx, phase, useSiteScopes, evalDefSyntaxRhs, pass1, true, curTbl, fsp, argsS)
                 | _ => (
                     seenExpr := true;
                     items := ExprItem (f, curTbl) :: !items
@@ -4822,6 +4760,39 @@ struct
     in
       if null recBinds then withMulti
       else C.LetrecStar (recBinds, withMulti)
+    end
+
+  and evalSyntaxTransformer (
+        ctx : expand_ctx,
+        curTbl : table,
+        phase : int,
+        rhs : Stx.stx,
+        notProcMsg : string
+      ) : int * macro_entry =
+    let
+      val rhsSp = Stx.syntaxSourceSpan rhs
+      val rhsExp = expandExpr (ctx, curTbl, phase + 1, rhs)
+      val prog : C.program = {globals = collectReferencedGlobals rhsExp, init = rhsExp}
+      val () = CL.check prog
+        handle CL.LintError msg => fail (rhsSp, "transformer core lint failed: " ^ msg)
+      val v = runInVm (ctx, rhsSp, curTbl, phase + 1, prog)
+      val (isVar, proc) =
+        case v of
+          I.VOpaque (EVarTrans p) => (true, p)
+        | I.VProc _ => (false, v)
+        | I.VCont _ => (false, v)
+        | _ => fail (rhsSp, notProcMsg)
+      val mid = DynArray.length (#macros ctx)
+      val entry = MacroEntry {
+        id = mid,
+        isVarTrans = isVar,
+        proc = proc,
+        program = prog,
+        scopesUsed = []
+      }
+      val () = DynArray.push (#macros ctx, entry)
+    in
+      (mid, entry)
     end
 
   (* ---- Single-step expansion (`expand1`) and syntax-to-syntax expansion (`expandToSyntax`) ---- *)
@@ -4999,70 +4970,14 @@ struct
       val items : top_item list ref = ref []
       val topDefs : (Stx.stx * int) list ref = ref []
 
-      fun stripUseSites (id : Stx.stx) : Stx.stx =
-        Stx.removeScopes (id, Sc.fromList (!useSiteScopes))
+      val stripUseSites = stripUseSitesFrom useSiteScopes
 
       fun invokeTopMacro (mid : int, form : Stx.stx) : Stx.stx =
-        let
-          val MacroEntry {proc, ...} = DynArray.sub (#macros ctx, mid)
-          val sp = Stx.syntaxSourceSpan form
-          val scUse = freshScope ctx
-          val () = useSiteScopes := scUse :: !useSiteScopes
-          val scIntro = freshScope ctx
-          val inStx = Stx.flipScope (Stx.useSiteScope (form, scUse), scIntro)
-        in
-          Stx.flipScope (applyTransformerInVm (ctx, sp, !tblRef, 0, proc, inStx), scIntro)
-        end
+        invokeMacroWithUseSite (ctx, useSiteScopes, !tblRef, 0, mid, form)
 
-      fun evalTopSyntax (rhs : Stx.stx, curTbl : table) : int =
-        let
-          val rhsSp = Stx.syntaxSourceSpan rhs
-          val rhsExp = expandExpr (ctx, curTbl, 1, rhs)
-          val prog : C.program = {globals = collectReferencedGlobals rhsExp, init = rhsExp}
-          val () = CL.check prog
-            handle CL.LintError msg => fail (rhsSp, "transformer core lint failed: " ^ msg)
-          val v = runInVm (ctx, rhsSp, curTbl, 1, prog)
-          val (isVar, proc) =
-            case v of
-              I.VOpaque (EVarTrans p) => (true, p)
-            | I.VProc _ => (false, v)
-            | I.VCont _ => (false, v)
-            | _ => fail (rhsSp, "define-syntax: transformer must evaluate to a procedure")
-          val mid = DynArray.length (#macros ctx)
-          val () = DynArray.push (#macros ctx, MacroEntry {
-            id = mid,
-            isVarTrans = isVar,
-            proc = proc,
-            program = prog,
-            scopesUsed = []
-          })
-        in
-          mid
-        end
-
-      fun parseDefine (args : Stx.stx list, dSp : S.span) : Stx.stx * Stx.stx =
-        case args of
-          [id, rhs] =>
-            if Stx.isIdentifier id then (id, rhs)
-            else
-              (case Stx.syntaxPair id of
-                 SOME (fnId, formals) =>
-                   if Stx.isIdentifier fnId then
-                     (fnId, Stx.makeList ([Stx.makeIdent ("lambda", Sc.empty, dSp), formals, rhs], dSp))
-                   else fail (Stx.syntaxSourceSpan fnId, "define: expected identifier")
-               | NONE => fail (Stx.syntaxSourceSpan id, "define: expected identifier"))
-        | (sigS :: rhs1 :: rest) =>
-            (case Stx.syntaxPair sigS of
-               SOME (fnId, formals) =>
-                 if Stx.isIdentifier fnId then
-                   (fnId, Stx.makeList (Stx.makeIdent ("lambda", Sc.empty, dSp) :: formals :: rhs1 :: rest, dSp))
-                 else fail (Stx.syntaxSourceSpan fnId, "define: expected identifier")
-             | NONE => fail (dSp, "define: expected 2 arguments"))
-        | [id] =>
-            if Stx.isIdentifier id andalso #std (#cfg ctx) = D.R6rs then
-              (id, Stx.makeList ([Stx.makeIdent ("void", Sc.empty, dSp)], dSp))
-            else fail (dSp, "define: expected initializer expression")
-        | [] => fail (dSp, "define: malformed syntax")
+      fun evalTopSyntax (rhs : Stx.stx, curTbl : table) : int * macro_entry =
+        evalSyntaxTransformer (ctx, curTbl, 0, rhs,
+          "define-syntax: transformer must evaluate to a procedure")
 
       fun pass1 (f : Stx.stx, localTblRef : table ref) : unit =
         let
@@ -5083,7 +4998,7 @@ struct
                     (case Stx.syntaxList argsS of
                        SOME args =>
                          let
-                           val (lhs0, rhs) = parseDefine (args, fsp)
+                           val (lhs0, rhs) = parseDefineForm (ctx, args, fsp, "define: expected identifier")
                            val lhs = stripUseSites lhs0
                            val nm = Option.valOf (Stx.identName lhs)
                            val scs = Option.valOf (Stx.identScopes lhs)
@@ -5133,7 +5048,7 @@ struct
                          else
                            let
                              val idClean = stripUseSites id
-                             val mid = evalTopSyntax (rhs, curTbl)
+                             val (mid, _) = evalTopSyntax (rhs, curTbl)
                              val nm = Option.valOf (Stx.identName idClean)
                              val scs = Option.valOf (Stx.identScopes idClean)
                              val b : binding = {id = freshBindId ctx, kind = BindMacro mid, imported = false}
@@ -5145,78 +5060,9 @@ struct
                            end
                      | _ => fail (fsp, "define-syntax: expected identifier and transformer"))
                 | SOME {kind = BindCore "let-syntax", ...} =>
-                    (case Stx.syntaxList argsS of
-                       SOME (bindsS :: subs) =>
-                         let
-                           val pairs =
-                             case Stx.syntaxList bindsS of
-                               SOME ps =>
-                                 List.map (fn p =>
-                                   case Stx.syntaxList p of
-                                     SOME [id, rhs] =>
-                                       if Stx.isIdentifier id then (id, rhs)
-                                       else fail (Stx.syntaxSourceSpan id, "let-syntax: expected identifier")
-                                   | _ => fail (Stx.syntaxSourceSpan p, "let-syntax: invalid binding")) ps
-                             | NONE => fail (Stx.syntaxSourceSpan bindsS, "let-syntax: expected binding list")
-                           val scLs = freshScope ctx
-                           val () = useSiteScopes := scLs :: !useSiteScopes
-                           val compiled = List.map (fn (id, rhs) => (Stx.addScope (id, scLs), evalTopSyntax (rhs, curTbl))) pairs
-                           val innerTbl =
-                             List.foldl (fn ((id, mid), t) =>
-                               tableInsert (t, Option.valOf (Stx.identName id), 0,
-                                 Option.valOf (Stx.identScopes id),
-                                 {id = freshBindId ctx, kind = BindMacro mid, imported = false}))
-                               curTbl compiled
-                           val innerRef = ref innerTbl
-                         in
-                           List.app (fn sub => pass1 (Stx.addScope (sub, scLs), innerRef)) subs
-                         end
-                     | _ => fail (fsp, "let-syntax: malformed syntax"))
+                    pass1SyntaxScope (ctx, 0, useSiteScopes, evalTopSyntax, pass1, false, curTbl, fsp, argsS)
                 | SOME {kind = BindCore "letrec-syntax", ...} =>
-                    (case Stx.syntaxList argsS of
-                       SOME (bindsS :: subs) =>
-                         let
-                           val pairs =
-                             case Stx.syntaxList bindsS of
-                               SOME ps =>
-                                 List.map (fn p =>
-                                   case Stx.syntaxList p of
-                                     SOME [id, rhs] =>
-                                       if Stx.isIdentifier id then (id, rhs)
-                                       else fail (Stx.syntaxSourceSpan id, "letrec-syntax: expected identifier")
-                                   | _ => fail (Stx.syntaxSourceSpan p, "letrec-syntax: invalid binding")) ps
-                             | NONE => fail (Stx.syntaxSourceSpan bindsS, "letrec-syntax: expected binding list")
-                           val scLs = freshScope ctx
-                           val () = useSiteScopes := scLs :: !useSiteScopes
-                           val pre = List.map (fn (id, rhs) =>
-                             let
-                               val mid = DynArray.length (#macros ctx)
-                               val () = DynArray.push (#macros ctx, MacroEntry {
-                                 id = mid, isVarTrans = false, proc = I.VVoid,
-                                 program = {globals = [], init = C.Lit C.CVoid}, scopesUsed = []
-                               })
-                             in
-                               (Stx.addScope (id, scLs), rhs, mid)
-                             end) pairs
-                           val innerTbl =
-                             List.foldl (fn ((id, _, mid), t) =>
-                               tableInsert (t, Option.valOf (Stx.identName id), 0,
-                                 Option.valOf (Stx.identScopes id),
-                                 {id = freshBindId ctx, kind = BindMacro mid, imported = false}))
-                               curTbl pre
-                           val () =
-                             List.app (fn (_, rhs, mid) =>
-                               let
-                                 val midNew = evalTopSyntax (Stx.addScope (rhs, scLs), innerTbl)
-                                 val entry = DynArray.sub (#macros ctx, midNew)
-                               in
-                                 DynArray.update (#macros ctx, mid, entry)
-                               end) pre
-                           val innerRef = ref innerTbl
-                         in
-                           List.app (fn sub => pass1 (Stx.addScope (sub, scLs), innerRef)) subs
-                         end
-                     | _ => fail (fsp, "letrec-syntax: malformed syntax"))
+                    pass1SyntaxScope (ctx, 0, useSiteScopes, evalTopSyntax, pass1, true, curTbl, fsp, argsS)
                 | _ => items := TopExpr (f, curTbl) :: !items
               else items := TopExpr (f, curTbl) :: !items
           | NONE => items := TopExpr (f, curTbl) :: !items

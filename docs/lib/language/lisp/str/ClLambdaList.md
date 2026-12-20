@@ -1,6 +1,6 @@
 # structure ClLambdaList
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClLambdaList**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClLambdaList**
 
 |  |  |
 | --- | --- |
@@ -16,7 +16,7 @@
 structure ClLambdaList :> CL_LAMBDA_LIST
 ```
 
-Parser and destructuring compiler for all 10 ANSI Common Lisp §3.4
+Parser and destructuring compiler for all 10 ANSI Common Lisp section 3.4
 lambda-list kinds.
 
 ## Members

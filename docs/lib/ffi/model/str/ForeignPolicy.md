@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure ForeignPolicy : FOREIGN_POLICY
+structure ForeignPolicy :> FOREIGN_POLICY
 ```
 
 ## Members

@@ -301,22 +301,12 @@ struct
   (* palette.css: a custom property of each role in the light theme, the
      dark theme's under prefers-color-scheme, and a class of each role *)
   fun css () =
-    let
-      fun cls role =
-        let val n = String.translate (fn #"." => "-" | c => String.str c) role
-        in
-          ".rune-" ^ n ^ " { color: var(--rune-" ^ n ^ "-color); background: var(--rune-" ^ n ^ "-background); " ^
-          "font-weight: var(--rune-" ^ n ^ "-weight); font-style: var(--rune-" ^ n ^ "-style); " ^
-          "text-decoration: var(--rune-" ^ n ^ "-decoration); opacity: var(--rune-" ^ n ^ "-opacity); }\n"
-        end
-    in
-      "/* The palette of docs/diagnostics.md, written by runedoc --palette: a role's\n" ^
-      "   style as custom properties, the light theme's by default and the dark\n" ^
-      "   theme's where the reader prefers dark, and a class of each role. */\n" ^
-      ":root {\n" ^ cssRules (lightColours, Light, "ffffff", "333333") ^ "}\n" ^
-      "@media (prefers-color-scheme: dark) {\n:root {\n" ^ cssRules (darkColours, Dark, "0c0c0c", "cccccc") ^ "}\n}\n" ^
-      String.concat (map cls roles)
-    end
+    "/* The palette of docs/diagnostics.md, written by runedoc --palette: a role's\n" ^
+    "   style as custom properties, the light theme's by default and the dark\n" ^
+    "   theme's where the reader prefers dark, and a class of each role. */\n" ^
+    ":root {\n" ^ cssRules (lightColours, Light, "ffffff", "333333") ^ "}\n" ^
+    "@media (prefers-color-scheme: dark) {\n:root {\n" ^ cssRules (darkColours, Dark, "0c0c0c", "cccccc") ^ "}\n}\n" ^
+    String.concat (map cssClass roles)
 
   (* palette.json: the rules of a Monaco theme, dark and light, for the
      tokens rune-ide's highlighter names *)

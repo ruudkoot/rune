@@ -57,8 +57,15 @@ sig
   (* `toBytes d` renders `d` in its preserved `Encoding.scheme` and BOM. *)
   val toBytes : doc -> Word8Vector.vector
 
-  (* `toSgml d` projects `d` to its current logical `Sgml.document`. *)
+  (* `toDocument d` projects `d` to its current logical `Sgml.document`. *)
+  val toDocument : doc -> Sgml.document
+
+  (* `toSgml d` is an alias for `toDocument d`. *)
   val toSgml : doc -> Sgml.document
+
+  (* `fromDocument doc` constructs a lossless CST document from a logical
+     `Sgml.document`. *)
+  val fromDocument : Sgml.document -> doc
 
   (* `diffStats d` computes preserved-vs-rewritten byte and node metrics for `d`. *)
   val diffStats : doc -> diff_stats

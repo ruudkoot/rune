@@ -25,7 +25,7 @@
    fewer arguments than its parameters is a box, as one that reaches
    itself is.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CORE_TO_MID =
 sig
   (* A fault made on purpose, for the tests of what catches it.

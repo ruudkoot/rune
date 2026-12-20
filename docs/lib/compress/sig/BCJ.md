@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 11 of 11 entries documented |
+| Documentation | 13 of 13 entries documented |
 | Tests | not listed |
 | Source | [lib/compress/bcj\_sig.sml](../../../../lib/compress/bcj_sig.sml) |
 
@@ -47,12 +47,18 @@ sig
     | <a href="#con-swap2">Swap2</a>
     | <a href="#con-swap4">Swap4</a>
   type <a href="#type-state">state</a>
+  type <a href="#type-stats">stats</a> = {
+    <a href="#fld-stats.totalin">totalIn</a> : IntInf.int,
+    <a href="#fld-stats.totalout">totalOut</a> : IntInf.int,
+    <a href="#fld-stats.finished">finished</a> : bool
+  }
   val <a href="#val-encode">encode</a> : filter * Word32.word -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decode">decode</a> : filter * Word32.word -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-newencoder">newEncoder</a> : filter * Word32.word -&gt; state
   val <a href="#val-newdecoder">newDecoder</a> : filter * Word32.word -&gt; state
   val <a href="#val-processchunk">processChunk</a> : state * Word8VectorSlice.slice -&gt; Word8Vector.vector
   val <a href="#val-finish">finish</a> : state -&gt; Word8Vector.vector
+  val <a href="#val-statestats">stateStats</a> : state -&gt; stats
   type <a href="#type-bcj2_streams">bcj2_streams</a> = {
     <a href="#fld-bcj2_streams.main">main</a> : Word8Vector.vector,
     <a href="#fld-bcj2_streams.call">call</a> : Word8Vector.vector,
@@ -109,6 +115,24 @@ type state
 
 Mutable streaming state for single-stream filters.
 
+### <a name="type-stats"></a>`stats`
+
+```sml
+type stats = {
+  totalIn : IntInf.int,
+  totalOut : IntInf.int,
+  finished : bool
+}
+```
+
+Byte counters and completion status of a streaming BCJ filter.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-stats.totalin"></a>`totalIn` | `IntInf.int` |  |
+| <a name="fld-stats.totalout"></a>`totalOut` | `IntInf.int` |  |
+| <a name="fld-stats.finished"></a>`finished` | `bool` |  |
+
 ### <a name="val-encode"></a>`encode`
 
 ```sml
@@ -160,6 +184,14 @@ val finish : state -> Word8Vector.vector
 ```
 
 `finish st` flushes any trailing unaligned bytes buffered in `st`.
+
+### <a name="val-statestats"></a>`stateStats`
+
+```sml
+val stateStats : state -> stats
+```
+
+`stateStats st` returns total input/output byte counts and completion status of `st`.
 
 ## 4-Stream BCJ2 (7z Method \`03 03 01 1B\`)
 

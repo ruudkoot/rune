@@ -251,6 +251,9 @@ datatype encode_error_mode = EncodeFatal | EncodeHtmlNumeric
 
 Error handling policy for unrepresentable scalar values during encoding.
 
+[`EncodeFatal`](#con-encodefatal) raises [`EncodingError`](#exn-encodingerror); [`EncodeHtmlNumeric`](#con-encodehtmlnumeric) emits decimal
+HTML numeric character references `&#D;`.
+
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-encodefatal"></a>`EncodeFatal` |  |  |

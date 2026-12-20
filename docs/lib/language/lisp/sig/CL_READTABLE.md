@@ -1,6 +1,6 @@
 # signature CL_READTABLE
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_READTABLE**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_READTABLE**
 
 |  |  |
 | --- | --- |
@@ -133,7 +133,7 @@ datatype syntax_trait =
   | NonTerminatingMacro
 ```
 
-ANSI CLHS §2.1.4 character syntax types.
+ANSI CLHS section 2.1.4 character syntax types.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -154,7 +154,7 @@ datatype readtable_case =
   | Invert
 ```
 
-ANSI CLHS §23.1.2 `readtable-case` case-conversion modes.
+ANSI CLHS section 23.1.2 `readtable-case` case-conversion modes.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -387,7 +387,7 @@ into a UTF-8 symbol/package name string according to `mode`.
 val syntaxTrait : 'd readtable * int -> syntax_trait
 ```
 
-`syntaxTrait (rt, cp)` returns the CLHS §2.1.4 syntactic trait of code
+`syntaxTrait (rt, cp)` returns the CLHS section 2.1.4 syntactic trait of code
 point `cp` in `rt`.
 
 ### <a name="val-isinvalidconstituent"></a>`isInvalidConstituent`

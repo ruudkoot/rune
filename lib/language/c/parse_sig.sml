@@ -1,6 +1,6 @@
 (* Target-neutral C declarations, retaining layout-affecting syntax.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature C_PARSE =
 sig
   (* Aggregate kind, kept distinct even when layouts happen to coincide. *)

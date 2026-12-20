@@ -1607,9 +1607,9 @@ struct
           val isTbl = isTableKind targetKind
           val isInt = isInteriorKind targetKind
 
-          fun gatherStream (i : int, acc : mem_cell list, lastRmc : Word32.word option)
+          fun gatherStream (i : int, accRev : mem_cell list, lastRmc : Word32.word option)
                 : mem_cell list * Word32.word option =
-            if i > endIdx then (acc, lastRmc)
+            if i > endIdx then (List.rev accRev, lastRmc)
             else
               let
                 val pg = sibPgno i
@@ -1622,9 +1622,9 @@ struct
                     in
                       (scells, #rightMostChild sbh)
                     end
-                val nextAcc = acc @ cellsHere
+                val nextAccRev = List.revAppend (cellsHere, accRev)
               in
-                if i = endIdx then (nextAcc, rmcHere)
+                if i = endIdx then (List.rev nextAccRev, rmcHere)
                 else
                   let
                     val divCell = Array.sub (parCellsArr, i)
@@ -1634,12 +1634,12 @@ struct
                         val rmcW = case rmcHere of SOME r => r | NONE => raise BtreeError "missing sibling rmc"
                         val combinedDiv = setCellLeftChild (divCell, rmcW)
                       in
-                        gatherStream (i + 1, nextAcc @ [combinedDiv], NONE)
+                        gatherStream (i + 1, combinedDiv :: nextAccRev, NONE)
                       end
                     else if isTbl then
-                      gatherStream (i + 1, nextAcc, NONE)
+                      gatherStream (i + 1, nextAccRev, NONE)
                     else
-                      gatherStream (i + 1, nextAcc @ [toLeafIndexCell divCell], NONE)
+                      gatherStream (i + 1, toLeafIndexCell divCell :: nextAccRev, NONE)
                   end
               end
 

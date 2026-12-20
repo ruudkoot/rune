@@ -5,8 +5,8 @@
    Area: Data formats *)
 signature OOXML_NUM_FMT =
 sig
-  (* Workbook date system (`workbookPr/@date1904`). *)
-  datatype date_system = Date1900 | Date1904
+  (* Workbook date system (`workbookPr/@date1904`), unified with `FormulaNumFmt.date_system`. *)
+  datatype date_system = datatype FormulaNumFmt.date_system
 
   (* Compiled 4-section Excel number format (`pos;neg;zero;text`). *)
   type compiled_format

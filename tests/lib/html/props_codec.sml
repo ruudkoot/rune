@@ -679,7 +679,7 @@ struct
           val doc = Html.parse src
           val partsRev = ref ([] : string list)
           val opts : HtmlStream.write_options = {
-            encoding = WhatwgEncoding.Utf8,
+            encoding = Encoding.Utf8,
             escapeNbsp = false,
             escapeNonAscii = false,
             minimizeBooleanAttrs = true,
@@ -700,7 +700,7 @@ struct
   fun testStreamingWriterNegativeBalance () =
     let
       val opts : HtmlStream.write_options = {
-        encoding = WhatwgEncoding.Utf8,
+        encoding = Encoding.Utf8,
         escapeNbsp = false,
         escapeNonAscii = false,
         minimizeBooleanAttrs = true,
@@ -775,7 +775,7 @@ struct
       (* Comment ending with - *)
       val badCommentTrailingDoc : Html.document = {
         quirks = Html.NoQuirks,
-        encoding = WhatwgEncoding.Utf8,
+        encoding = Encoding.Utf8,
         baseUri = NONE,
         nodes = [Html.DocComment "bad comment-",
                  Html.DocElement {
@@ -831,54 +831,54 @@ struct
       val docUtf8Actual = Html.parseBytes cfg bytesUtf8
       val () = check ("utf8-no-bom-nodes", #nodes docUtf8Actual = #nodes docUtf8Expected)
       val () = check ("utf8-no-bom-quirks", #quirks docUtf8Actual = #quirks docUtf8Expected)
-      val () = check ("utf8-no-bom-encoding", #encoding docUtf8Actual = WhatwgEncoding.Utf8)
+      val () = check ("utf8-no-bom-encoding", #encoding docUtf8Actual = Encoding.Utf8)
 
       (* Test 2: UTF-8 with BOM *)
       val bomUtf8 = Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF]
       val bytesUtf8Bom = Word8Vector.concat [bomUtf8, bytesUtf8]
       val docUtf8Bom = Html.parseBytes cfg bytesUtf8Bom
       val () = check ("utf8-bom-nodes", #nodes docUtf8Bom = #nodes docUtf8Expected)
-      val () = check ("utf8-bom-encoding", #encoding docUtf8Bom = WhatwgEncoding.Utf8)
+      val () = check ("utf8-bom-encoding", #encoding docUtf8Bom = Encoding.Utf8)
 
       (* Test 3: UTF-16BE with BOM *)
       val bomUtf16BE = Word8Vector.fromList [0wxFE, 0wxFF]
-      val rawUtf16BE = WhatwgEncoding.encodeString (WhatwgEncoding.Utf16BE, WhatwgEncoding.EncodeFatal, srcUtf8)
+      val rawUtf16BE = Encoding.encodeStringWith (Encoding.Utf16BE, Encoding.EncodeFatal, srcUtf8)
       val bytesUtf16BE = Word8Vector.concat [bomUtf16BE, rawUtf16BE]
       val docUtf16BE = Html.parseBytes cfg bytesUtf16BE
       val () = check ("utf16be-bom-nodes", #nodes docUtf16BE = #nodes docUtf8Expected)
-      val () = check ("utf16be-bom-encoding", #encoding docUtf16BE = WhatwgEncoding.Utf16BE)
+      val () = check ("utf16be-bom-encoding", #encoding docUtf16BE = Encoding.Utf16BE)
 
       (* Test 4: UTF-16LE with BOM *)
       val bomUtf16LE = Word8Vector.fromList [0wxFF, 0wxFE]
-      val rawUtf16LE = WhatwgEncoding.encodeString (WhatwgEncoding.Utf16LE, WhatwgEncoding.EncodeFatal, srcUtf8)
+      val rawUtf16LE = Encoding.encodeStringWith (Encoding.Utf16LE, Encoding.EncodeFatal, srcUtf8)
       val bytesUtf16LE = Word8Vector.concat [bomUtf16LE, rawUtf16LE]
       val docUtf16LE = Html.parseBytes cfg bytesUtf16LE
       val () = check ("utf16le-bom-nodes", #nodes docUtf16LE = #nodes docUtf8Expected)
-      val () = check ("utf16le-bom-encoding", #encoding docUtf16LE = WhatwgEncoding.Utf16LE)
+      val () = check ("utf16le-bom-encoding", #encoding docUtf16LE = Encoding.Utf16LE)
 
       (* Test 5: Windows-1252 with <meta charset="windows-1252"> *)
       val srcWin = "<!DOCTYPE html><html><head><meta charset=\"windows-1252\"><title>Win</title></head><body><p>Hello \194\169 2026</p></body></html>"
       val docWinExpected = Html.parse srcWin
-      val bytesWin = WhatwgEncoding.encodeString (WhatwgEncoding.Windows1252, WhatwgEncoding.EncodeFatal, srcWin)
+      val bytesWin = Encoding.encodeStringWith (Encoding.Windows1252, Encoding.EncodeFatal, srcWin)
       val docWinActual = Html.parseBytes cfg bytesWin
       val () = check ("win1252-meta-nodes", #nodes docWinActual = #nodes docWinExpected)
-      val () = check ("win1252-meta-encoding", #encoding docWinActual = WhatwgEncoding.Windows1252)
+      val () = check ("win1252-meta-encoding", #encoding docWinActual = Encoding.Windows1252)
 
       (* Test 6: Shift_JIS with <meta charset="shift_jis"> *)
       val srcSjis = "<!DOCTYPE html><html><head><meta charset=\"shift_jis\"><title>" ^ Utf8.implode [0x30C6, 0x30B9, 0x30C8] ^ "</title></head><body><p>OK</p></body></html>"
       val docSjisExpected = Html.parse srcSjis
-      val bytesSjis = WhatwgEncoding.encodeString (WhatwgEncoding.ShiftJis, WhatwgEncoding.EncodeFatal, srcSjis)
+      val bytesSjis = Encoding.encodeStringWith (Encoding.ShiftJis, Encoding.EncodeFatal, srcSjis)
       val docSjisActual = Html.parseBytes cfg bytesSjis
       val () = check ("sjis-meta-nodes", #nodes docSjisActual = #nodes docSjisExpected)
-      val () = check ("sjis-meta-encoding", #encoding docSjisActual = WhatwgEncoding.ShiftJis)
+      val () = check ("sjis-meta-encoding", #encoding docSjisActual = Encoding.ShiftJis)
 
       (* Test 7: GBK with <meta charset="gbk"> *)
       val srcGbk = "<!DOCTYPE html><html><head><meta charset=\"gbk\"><title>" ^ Utf8.implode [0x4E2D, 0x6587] ^ "</title></head><body><p>OK</p></body></html>"
       val docGbkExpected = Html.parse srcGbk
-      val bytesGbk = WhatwgEncoding.encodeString (WhatwgEncoding.Gbk, WhatwgEncoding.EncodeFatal, srcGbk)
+      val bytesGbk = Encoding.encodeStringWith (Encoding.Gbk, Encoding.EncodeFatal, srcGbk)
       val docGbkActual = Html.parseBytes cfg bytesGbk
       val () = check ("gbk-meta-nodes", #nodes docGbkActual = #nodes docGbkExpected)
-      val () = check ("gbk-meta-encoding", #encoding docGbkActual = WhatwgEncoding.Gbk)
+      val () = check ("gbk-meta-encoding", #encoding docGbkActual = Encoding.Gbk)
     in
       ()
     end
@@ -892,22 +892,22 @@ struct
       val bomUtf8 = Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF]
       val bytesWithBom = Word8Vector.concat [bomUtf8, Byte.stringToBytes srcWithWinMeta]
       val docBom = Html.parseBytes cfg bytesWithBom
-      val () = check ("utf8-bom-overrides-win1252-meta", #encoding docBom = WhatwgEncoding.Utf8)
+      val () = check ("utf8-bom-overrides-win1252-meta", #encoding docBom = Encoding.Utf8)
 
       (* Document declares <meta charset="utf-8">, but starts with UTF-16BE BOM *)
       val srcWithUtf8Meta = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>UTF-16BE wins</p></body></html>"
       val bomUtf16BE = Word8Vector.fromList [0wxFE, 0wxFF]
-      val rawUtf16BE = WhatwgEncoding.encodeString (WhatwgEncoding.Utf16BE, WhatwgEncoding.EncodeFatal, srcWithUtf8Meta)
+      val rawUtf16BE = Encoding.encodeStringWith (Encoding.Utf16BE, Encoding.EncodeFatal, srcWithUtf8Meta)
       val bytesWithUtf16Bom = Word8Vector.concat [bomUtf16BE, rawUtf16BE]
       val docUtf16Bom = Html.parseBytes cfg bytesWithUtf16Bom
-      val () = check ("utf16be-bom-overrides-utf8-meta", #encoding docUtf16Bom = WhatwgEncoding.Utf16BE)
+      val () = check ("utf16be-bom-overrides-utf8-meta", #encoding docUtf16Bom = Encoding.Utf16BE)
 
       (* Document declares <meta charset="utf-8">, but starts with UTF-16LE BOM *)
       val bomUtf16LE = Word8Vector.fromList [0wxFF, 0wxFE]
-      val rawUtf16LE = WhatwgEncoding.encodeString (WhatwgEncoding.Utf16LE, WhatwgEncoding.EncodeFatal, srcWithUtf8Meta)
+      val rawUtf16LE = Encoding.encodeStringWith (Encoding.Utf16LE, Encoding.EncodeFatal, srcWithUtf8Meta)
       val bytesWithUtf16LeBom = Word8Vector.concat [bomUtf16LE, rawUtf16LE]
       val docUtf16LeBom = Html.parseBytes cfg bytesWithUtf16LeBom
-      val () = check ("utf16le-bom-overrides-utf8-meta", #encoding docUtf16LeBom = WhatwgEncoding.Utf16LE)
+      val () = check ("utf16le-bom-overrides-utf8-meta", #encoding docUtf16LeBom = Encoding.Utf16LE)
     in
       ()
     end
@@ -915,13 +915,13 @@ struct
   fun lawTransportEncodingPrecedence () =
     let
       val defaultCfg = HtmlConfig.default
-      val overrideCfg = HtmlConfig.withEncoding (SOME WhatwgEncoding.Windows1252) defaultCfg
+      val overrideCfg = HtmlConfig.withEncoding (SOME Encoding.Windows1252) defaultCfg
 
       (* Document has <meta charset="utf-8"> and no BOM, but transport specifies windows-1252 *)
       val src = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Euro: \128</p></body></html>"
       val rawBytes = Byte.stringToBytes src
       val doc = Html.parseBytes overrideCfg rawBytes
-      val () = check ("transport-encoding-overrides-meta", #encoding doc = WhatwgEncoding.Windows1252)
+      val () = check ("transport-encoding-overrides-meta", #encoding doc = Encoding.Windows1252)
 
       (* Check that byte 0x80 was decoded as Euro sign in windows-1252 rather than replacement *)
       val pText =

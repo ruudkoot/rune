@@ -1,6 +1,6 @@
 # structure ClEqual
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClEqual**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClEqual**
 
 |  |  |
 | --- | --- |
@@ -17,7 +17,7 @@ structure ClEqual :> CL_EQUAL
 ```
 
 ANSI Common Lisp equality predicates (`EQ`, `EQL`, `EQUAL`, `EQUALP`) and
-GC-safe hashing (`cl_equal_sig.sml`).
+GC-safe hashing ([`CL_EQUAL`](../sig/CL_EQUAL.md)).
 
 ## Members
 

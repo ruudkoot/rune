@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 39 of 39 entries documented |
+| Documentation | 40 of 40 entries documented |
 | Tests | not listed |
 | Source | [lib/sqlite/sqlite\_sql\_sig.sml](../../../../lib/sqlite/sqlite_sql_sig.sml) |
 
@@ -274,6 +274,7 @@ sig
   val <a href="#val-prettystmt">prettyStmt</a> : stmt -&gt; unit Pretty.doc
   val <a href="#val-prettyexpr">prettyExpr</a> : expr -&gt; unit Pretty.doc
   val <a href="#val-formatstmt">formatStmt</a> : stmt -&gt; string
+  val <a href="#val-quoteident">quoteIdent</a> : string -&gt; string
 end
 </pre>
 
@@ -1239,6 +1240,17 @@ val formatStmt : stmt -> string
 ```
 
 `formatStmt s` renders `s` as canonical SQL text at width 80.
+
+### <a name="val-quoteident"></a>`quoteIdent`
+
+```sml
+val quoteIdent : string -> string
+```
+
+`quoteIdent s` quotes SQL identifier `s` in double quotes, doubling any
+embedded `"` characters.
+
+**Example** `SqliteSql.quoteIdent "a\"b" = "\"a\"\"b\""`
 
 ---
 

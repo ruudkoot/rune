@@ -1111,6 +1111,9 @@ struct
   fun decodeWith (opts : decode_options) (v : Word8Vector.vector) : Image.t =
     #image (decodeDocument opts v)
 
+  fun decodeDocumentDefault (v : Word8Vector.vector) : document =
+    decodeDocument defaultDecodeOptions v
+
   fun decodeDocumentWithLimits (lim : limits) (v : Word8Vector.vector) : document =
     decodeDocument {
       limits = lim,
@@ -1681,20 +1684,71 @@ struct
 
   (* ---- File I/O and lossless metadata editing ---- *)
 
+  val maxJpegFileCap : IntInf.int = IntInf.fromInt (128 * 1024 * 1024)
+
+  fun maxJpegBytesFor (lim : limits) : IntInf.int =
+    let
+      val pxBytes = IntInf.* (IntInf.fromInt (Int.max (0, #maxPixels lim)), IntInf.fromInt 8)
+      val meta = IntInf.fromInt (Int.max (0, #maxMetadataBytes lim))
+    in
+      IntInf.min (maxJpegFileCap, IntInf.+ (pxBytes, IntInf.+ (meta, IntInf.fromInt 65536)))
+    end
+
+  fun readJpegBounded (cap : IntInf.int, path : string) : Word8Vector.vector =
+    FileIo.readBytesBounded (cap, path)
+    handle FileIo.FileTooLarge _ =>
+      raiseErr (LimitExceeded, NONE, "JPEG file exceeds bounded size limit: " ^ path)
+
   fun inspectHeaderFile (path : string) : header_info =
     let
-      val ins = BinIO.openIn path
+      val src = ByteSource.fromFile path
+      val pos = ref (IntInf.fromInt 0)
+      val cBuf = ref (Word8Vector.fromList [])
+      val cOff = ref 0
+      val totalRead = ref 0
+      val segCount = ref 0
+      val maxHeaderBytes = #maxMetadataBytes defaultLimits + 65536
+      val maxSegments = 4096
+      fun ensureChunk () =
+        if !cOff < Word8Vector.length (!cBuf) then true
+        else
+          let val ch = ByteSource.readAt (src, !pos, 4096)
+          in
+            if Word8Vector.length ch = 0 then false
+            else (pos := IntInf.+ (!pos, IntInf.fromInt (Word8Vector.length ch));
+                  cBuf := ch; cOff := 0; true)
+          end
+      fun countBytes k =
+        (totalRead := !totalRead + k;
+         if !totalRead > maxHeaderBytes then
+           raiseErr (LimitExceeded, NONE, "JPEG header exceeds maximum bounded bytes in " ^ path)
+         else ())
       fun readByte () =
-        case BinIO.input1 ins of
-          NONE => NONE
-        | SOME b => SOME (Word8.toInt b)
+        if not (ensureChunk ()) then NONE
+        else
+          let
+            val () = countBytes 1
+            val b = Word8Vector.sub (!cBuf, !cOff)
+          in cOff := !cOff + 1; SOME (Word8.toInt b) end
       fun readN n =
-        let val v = BinIO.inputN (ins, n)
-        in
-          if Word8Vector.length v <> n then
-            raiseErr (TruncatedData, NONE, "truncated JPEG header in " ^ path)
-          else v
-        end
+        if n <= 0 then Word8Vector.fromList []
+        else
+          let
+            val () = countBytes n
+            fun gather (left, acc) =
+              if left <= 0 then Word8Vector.concat (List.rev acc)
+              else if not (ensureChunk ()) then
+                raiseErr (TruncatedData, NONE, "truncated JPEG header in " ^ path)
+              else
+                let
+                  val avail = Word8Vector.length (!cBuf) - !cOff
+                  val take = Int.min (left, avail)
+                  val piece = Word8VectorSlice.vector (Word8VectorSlice.slice (!cBuf, !cOff, SOME take))
+                in
+                  cOff := !cOff + take;
+                  gather (left - take, piece :: acc)
+                end
+          in gather (n, []) end
       val buf = JpegBits.bufNew 4096
       val () =
         (let
@@ -1719,6 +1773,11 @@ struct
              end
            fun loop () =
              let
+               val () = segCount := !segCount + 1
+               val () =
+                 if !segCount > maxSegments then
+                   raiseErr (LimitExceeded, NONE, "JPEG header exceeds maximum marker segment count")
+                 else ()
                val m = readMarker ()
              in
                JpegBits.bufPush8 (buf, 0xFF);
@@ -1743,26 +1802,26 @@ struct
          in
            loop ()
          end)
-        handle e => (BinIO.closeIn ins handle _ => (); raise e)
-      val () = BinIO.closeIn ins handle _ => ()
+        handle e => (ByteSource.close src handle _ => (); raise e)
+      val () = ByteSource.close src handle _ => ()
     in
       inspectHeader (JpegBits.bufToVector buf)
     end
 
   fun decodeFileWith (opts : decode_options) (path : string) : Image.t =
-    decodeWith opts (FileIo.readBytes path)
+    decodeWith opts (readJpegBounded (maxJpegBytesFor (#limits opts), path))
 
   fun decodeFileWithLimits (lim : limits) (path : string) : Image.t =
-    decodeWithLimits lim (FileIo.readBytes path)
+    decodeWithLimits lim (readJpegBounded (maxJpegBytesFor lim, path))
 
   fun decodeFile (path : string) : Image.t =
     decodeFileWith defaultDecodeOptions path
 
   fun decodeDocumentFile (opts : decode_options) (path : string) : document =
-    decodeDocument opts (FileIo.readBytes path)
+    decodeDocument opts (readJpegBounded (maxJpegBytesFor (#limits opts), path))
 
   fun decodeDocumentFileWithLimits (lim : limits) (path : string) : document =
-    decodeDocumentWithLimits lim (FileIo.readBytes path)
+    decodeDocumentWithLimits lim (readJpegBounded (maxJpegBytesFor lim, path))
 
   fun writeFileWith (opts : encode_options) (path : string) (img : Image.t) : unit =
     FileIo.writeBytes (path, encodeWith opts img)
@@ -1876,8 +1935,8 @@ struct
       end)
 
   fun updateMetadataFile (f : metadata -> metadata) (path : string) : unit =
-    FileIo.writeBytes (path, updateMetadata f (FileIo.readBytes path))
+    FileIo.writeBytes (path, updateMetadata f (readJpegBounded (maxJpegFileCap, path)))
 
   fun updateMetadataAtomic (f : metadata -> metadata) (path : string) : unit =
-    FileIo.writeBytesAtomic (path, updateMetadata f (FileIo.readBytes path))
+    FileIo.writeBytesAtomic (path, updateMetadata f (readJpegBounded (maxJpegFileCap, path)))
 end

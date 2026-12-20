@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 9 of 9 entries documented |
+| Documentation | 12 of 12 entries documented |
 | Tests | not listed |
 | Source | [lib/relation/rel\_repl\_sig.sml](../../../../lib/relation/rel_repl_sig.sml) |
 
@@ -38,6 +38,9 @@ sig
   val <a href="#val-showfds">showFds</a> : bool ref
   val <a href="#val-prettyrel">prettyRel</a> : int -&gt; Rel.t -&gt; Compiler.pretty
   val <a href="#val-prettyordered">prettyOrdered</a> : int -&gt; Rel.ordered -&gt; Compiler.pretty
+  val <a href="#val-textnode">textNode</a> : string -&gt; Compiler.pretty
+  val <a href="#val-doctoprettywith">docToPrettyWith</a> : ('role -&gt; string) -&gt; 'role Pretty.doc -&gt; Compiler.pretty
+  val <a href="#val-unitdoctopretty">unitDocToPretty</a> : unit Pretty.doc -&gt; Compiler.pretty
   val <a href="#val-prettyoltp">prettyOltp</a> : int -&gt; RelOltp.t -&gt; Compiler.pretty
 end
 </pre>
@@ -105,6 +108,30 @@ val prettyOrdered : int -> Rel.ordered -> Compiler.pretty
 ```
 
 `prettyOrdered depth ord` formats `ord` as a styled [`Compiler.pretty`](../../basis/sig/COMPILER.md#type-pretty) document.
+
+### <a name="val-textnode"></a>`textNode`
+
+```sml
+val textNode : string -> Compiler.pretty
+```
+
+`textNode s` builds a [`Compiler.pretty`](../../basis/sig/COMPILER.md#type-pretty) text leaf annotated with `DisplayWidth.columns s` when UTF-8 display width differs from byte length.
+
+### <a name="val-doctoprettywith"></a>`docToPrettyWith`
+
+```sml
+val docToPrettyWith : ('role -> string) -> 'role Pretty.doc -> Compiler.pretty
+```
+
+`docToPrettyWith roleName doc` renders a `role Pretty.doc` into a styled [`Compiler.pretty`](../../basis/sig/COMPILER.md#type-pretty) tree using `roleName`.
+
+### <a name="val-unitdoctopretty"></a>`unitDocToPretty`
+
+```sml
+val unitDocToPretty : unit Pretty.doc -> Compiler.pretty
+```
+
+`unitDocToPretty doc` renders an unstyled `unit Pretty.doc` into a [`Compiler.pretty`](../../basis/sig/COMPILER.md#type-pretty) tree.
 
 ### <a name="val-prettyoltp"></a>`prettyOltp`
 

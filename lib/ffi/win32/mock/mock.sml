@@ -1,5 +1,5 @@
 (* Implements: WIN32_MOCK *)
-structure Win32Mock : WIN32_MOCK
+structure Win32Mock :> WIN32_MOCK
     where type Types.window = Win32Common.Types.window
       and type Types.module = Win32Common.Types.module
       and type Types.atom = Win32Common.Types.atom

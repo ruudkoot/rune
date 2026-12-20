@@ -15,67 +15,30 @@
         OpenJade DSSSL DTD, /usr/share/doc/opensp/*.htm via /etc/sgml/catalog *)
 structure SgmlConf : sig val run : string list -> unit end =
 struct
-  val tmpSeq = ref 0
-
-  fun trim s =
-    let
-      val n = String.size s
-      fun lo i = if i < n andalso Char.isSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s =
-    "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-
-  fun exists path =
-    OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-
-  fun isDir path =
-    OS.FileSys.isDir path handle OS.SysErr _ => false
-
-  fun readBytes path =
-    let
-      val ins = BinIO.openIn path
-      val v = BinIO.inputAll ins handle e => (BinIO.closeIn ins; raise e)
-      val () = BinIO.closeIn ins
-    in v end
-
-  fun readText path = Byte.bytesToString (readBytes path)
-
-  fun writeText (path, content) =
-    let
-      val outs = TextIO.openOut path
-      val () = (TextIO.output (outs, content); TextIO.closeOut outs)
-               handle e => (TextIO.closeOut outs; raise e)
-    in () end
-
-  fun mkTmpFile suffix =
-    let
-      val id = !tmpSeq
-      val () = tmpSeq := id + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-    in
-      "/tmp/opencode/sgmlconf_" ^ Int.toString pid ^ "_" ^ Int.toString id ^ suffix
-    end
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  val exists = Sh.exists
+  val isDir = Sh.isDir
+  val readBytes = FileIo.readBytes
+  val readText = FileIo.readText
+  fun writeText (path, content) = FileIo.writeText (path, content)
 
   fun runShell (cmd : string) : int * string =
-    let
-      val outFile = mkTmpFile ".out"
-      val status = Sh.exec {
-        cmd = ["/bin/sh", "-c", cmd],
-        dir = NONE,
-        stdin = "",
-        stdout = outFile,
-        stderr = outFile,
-        timeout = 60
-      }
-      val output = if exists outFile then readText outFile else ""
-      val () = OS.FileSys.remove outFile handle _ => ()
-    in
-      (status, output)
-    end
+    ConfHarness.withTempDir "sgmlconf_sh" (fn dir =>
+      let
+        val outFile = dir ^ "/out.txt"
+        val status = Sh.exec {
+          cmd = ["/bin/sh", "-c", cmd],
+          dir = NONE,
+          stdin = "",
+          stdout = outFile,
+          stderr = outFile,
+          timeout = 60
+        }
+        val output = if exists outFile then readText outFile else ""
+      in
+        (status, output)
+      end)
 
   fun hasBinary name =
     let val (st, _) = runShell ("command -v " ^ shQuote name ^ " >/dev/null 2>&1")
@@ -104,42 +67,40 @@ struct
     handle _ => false
 
   fun runOnsgmlsRast (docSrc : string, extraArgs : string) : int * string =
-    let
-      val inFile = mkTmpFile ".sgm"
-      val rastFile = mkTmpFile ".rast"
-      val () = writeText (inFile, docSrc)
-      val (st, _) = runShell ("onsgmls -t " ^ shQuote rastFile ^ " " ^ extraArgs ^ " " ^ shQuote inFile ^ " 2>/dev/null")
-      val rast = if exists rastFile then readText rastFile else ""
-      val () = OS.FileSys.remove inFile handle _ => ()
-      val () = OS.FileSys.remove rastFile handle _ => ()
-    in (st, rast)
-    end
+    ConfHarness.withTempDir "sgmlconf_rast" (fn dir =>
+      let
+        val inFile = dir ^ "/doc.sgm"
+        val rastFile = dir ^ "/doc.rast"
+        val () = writeText (inFile, docSrc)
+        val (st, _) = runShell ("onsgmls -t " ^ shQuote rastFile ^ " " ^ extraArgs ^ " " ^ shQuote inFile ^ " 2>/dev/null")
+        val rast = if exists rastFile then readText rastFile else ""
+      in (st, rast)
+      end)
 
   fun runOnsgmlsEsis (docSrc : string, extraArgs : string) : int * string =
-    let
-      val inFile = mkTmpFile ".sgm"
-      val () = writeText (inFile, docSrc)
-      val (st, out) = runShell ("onsgmls " ^ extraArgs ^ " " ^ shQuote inFile ^ " 2>/dev/null")
-      val () = OS.FileSys.remove inFile handle _ => ()
-    in (st, out)
-    end
+    ConfHarness.withTempDir "sgmlconf_esis" (fn dir =>
+      let
+        val inFile = dir ^ "/doc.sgm"
+        val () = writeText (inFile, docSrc)
+        val (st, out) = runShell ("onsgmls " ^ extraArgs ^ " " ^ shQuote inFile ^ " 2>/dev/null")
+      in (st, out)
+      end)
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val openspDir = ref "/tmp/opencode/opensp"
       val w3cDir = ref "/tmp/opencode/w3c-markup-validator"
       val noOracle = ref false
       val only = ref (NONE : string option)
-      val listMode = ref false
 
       fun parseArgs [] = ()
         | parseArgs ("--opensp" :: d :: rest) = (openspDir := d; parseArgs rest)
         | parseArgs ("--w3c-validator" :: d :: rest) = (w3cDir := d; parseArgs rest)
         | parseArgs ("--no-oracle" :: rest) = (noOracle := true; parseArgs rest)
         | parseArgs ("--only" :: c :: rest) = (only := SOME c; parseArgs rest)
-        | parseArgs ("--list" :: rest) = (listMode := true; parseArgs rest)
         | parseArgs (_ :: rest) = parseArgs rest
-      val () = parseArgs args
+      val () = parseArgs (#rest opts)
 
       val groups = [
         "iso8879_offline_vectors",
@@ -148,28 +109,28 @@ struct
         "system_real_world",
         "w3c_validator_sgml"
       ]
+    in
+      if #listOnly opts then
+        List.app (fn g => print (g ^ "\n")) groups
+      else
+        let
+          val tally = ConfHarness.newTally {suite = "sgmlconf", maxPrint = #maxPrint opts}
+          fun record (label : string, ok : bool, detail : string) =
+            if ok then
+              (ConfHarness.recordPass (tally, label);
+               print ("PASS " ^ label ^ (if detail = "" then "" else " (" ^ detail ^ ")") ^ "\n"))
+            else
+              (ConfHarness.recordFail (tally, label, detail);
+               print ("FAIL " ^ label ^ (if detail = "" then "" else ": " ^ detail) ^ "\n"))
 
-      val () =
-        if !listMode then
-          (List.app (fn g => print (g ^ "\n")) groups; OS.Process.exit OS.Process.success)
-        else ()
+          fun want g =
+            (case !only of NONE => true | SOME x => x = g)
+            andalso ConfHarness.matchesFilter (opts, g)
 
-      val passed = ref 0
-      val failed = ref 0
-      fun record (label : string, ok : bool, detail : string) =
-        if ok then
-          (passed := !passed + 1;
-           print ("PASS " ^ label ^ (if detail = "" then "" else " (" ^ detail ^ ")") ^ "\n"))
-        else
-          (failed := !failed + 1;
-           print ("FAIL " ^ label ^ (if detail = "" then "" else ": " ^ detail) ^ "\n"))
-
-      fun want g = case !only of NONE => true | SOME x => x = g
-
-      val useLive = not (!noOracle) andalso hasBinary "onsgmls"
-      val sysCatOpt =
-        if exists "/etc/sgml/catalog" then SOME (SgmlCatalog.parseFile "/etc/sgml/catalog")
-        else NONE
+          val useLive = not (!noOracle) andalso hasBinary "onsgmls"
+          val sysCatOpt =
+            if exists "/etc/sgml/catalog" then SOME (SgmlCatalog.parseFile "/etc/sgml/catalog")
+            else NONE
 
       (* ---- Group 1: Offline ISO 8879:1986 + Amd 1 + TC1 + TC2 + DATATAG + XML ---- *)
       val () =
@@ -310,16 +271,17 @@ struct
             val () = record ("opensp/catalog-1_dtddecl_and_sgmldecl", cat1Ok, tag)
 
             (* catalog-2: BASE relative SYSTEM DTD + #FIXED unquoted attr *)
-            val tmpDir = mkTmpFile "_cat2"
-            val () = OS.FileSys.mkDir tmpDir handle _ => ()
-            val () = writeText (tmpDir ^ "/cat-test2.dtd",
-              "<!ELEMENT html - o (#PCDATA)>\n<!ATTLIST html\n  x CDATA #FIXED y>\n")
-            val cat2 = SgmlCatalog.parse {baseUri = NONE}
-              ("BASE \"" ^ tmpDir ^ "/\"\nSYSTEM \"cat-test2.dtd\" \"cat-test2.dtd\"\n")
-            val dCat2 = Sgml.parseWith (SgmlConfig.withCatalog cat2 SgmlConfig.default)
-              "<!DOCTYPE html SYSTEM \"cat-test2.dtd\">\n<html>\n"
-            val () = OS.FileSys.remove (tmpDir ^ "/cat-test2.dtd") handle _ => ()
-            val () = OS.FileSys.rmDir tmpDir handle _ => ()
+            val dCat2 =
+              ConfHarness.withTempDir "sgmlconf_cat2" (fn tmpDir =>
+                let
+                  val () = writeText (tmpDir ^ "/cat-test2.dtd",
+                    "<!ELEMENT html - o (#PCDATA)>\n<!ATTLIST html\n  x CDATA #FIXED y>\n")
+                  val cat2 = SgmlCatalog.parse {baseUri = NONE}
+                    ("BASE \"" ^ tmpDir ^ "/\"\nSYSTEM \"cat-test2.dtd\" \"cat-test2.dtd\"\n")
+                in
+                  Sgml.parseWith (SgmlConfig.withCatalog cat2 SgmlConfig.default)
+                    "<!DOCTYPE html SYSTEM \"cat-test2.dtd\">\n<html>\n"
+                end)
             val () = record ("opensp/catalog-2_base_system_fixed",
               Sgml.attrOf (Sgml.rootOf dCat2, "X") = SOME "y", tag)
           in ()
@@ -400,10 +362,12 @@ struct
             (* osgmlnorm differential *)
             val dtdHdr = "<!DOCTYPE doc [<!ELEMENT doc - - (p+)><!ELEMENT p - O (#PCDATA)><!ATTLIST p a CDATA #IMPLIED>]>\n"
             val normSrc = dtdHdr ^ "<doc><p a=1>one<p a=2>two</doc>\n"
-            val inF = mkTmpFile ".sgm"
-            val () = writeText (inF, normSrc)
-            val (stN, refNorm) = runShell ("osgmlnorm " ^ shQuote inF ^ " 2>/dev/null")
-            val () = OS.FileSys.remove inF handle _ => ()
+            val (stN, refNorm) =
+              ConfHarness.withTempDir "sgmlconf_norm" (fn dir =>
+                let
+                  val inF = dir ^ "/norm.sgm"
+                  val () = writeText (inF, normSrc)
+                in runShell ("osgmlnorm " ^ shQuote inF ^ " 2>/dev/null") end)
             val ourNorm = Sgml.toString (Sgml.parse normSrc)
             val () = record ("oracle/osgmlnorm_parity",
               stN = 0 andalso
@@ -414,10 +378,12 @@ struct
             val xSrc =
               "<!DOCTYPE doc [<!ELEMENT doc - - (p)><!ELEMENT p - O (#PCDATA)><!ATTLIST p id ID #IMPLIED>]>\n" ^
               "<doc><p id=x1>hello</doc>\n"
-            val inX = mkTmpFile ".sgm"
-            val () = writeText (inX, xSrc)
-            val (stX, refXmlStr) = runShell ("osx " ^ shQuote inX ^ " 2>/dev/null")
-            val () = OS.FileSys.remove inX handle _ => ()
+            val (stX, refXmlStr) =
+              ConfHarness.withTempDir "sgmlconf_osx" (fn dir =>
+                let
+                  val inX = dir ^ "/osx.sgm"
+                  val () = writeText (inX, xSrc)
+                in runShell ("osx " ^ shQuote inX ^ " 2>/dev/null") end)
             val refXml = Xml.parse refXmlStr
             val ourXml = Sgml.toXml {lowercaseNames = false, mapSdataViaEntities = true, sdataFallbackPI = true} (Sgml.parse xSrc)
             val () = record ("oracle/osx_xml_parity",
@@ -575,10 +541,9 @@ struct
               end
           | _ => ()
 
-      val total = !passed + !failed
-    in
-      print ("SGMLCONF SUMMARY: " ^ Int.toString (!passed) ^ " / " ^ Int.toString total ^
-             " passed (" ^ Int.toString (!failed) ^ " failed)\n");
-      if !failed = 0 then () else OS.Process.exit OS.Process.failure
+          val st = ConfHarness.finish tally
+        in
+          if OS.Process.isSuccess st then () else OS.Process.exit OS.Process.failure
+        end
     end
 end

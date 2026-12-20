@@ -255,48 +255,16 @@ struct
     end
 
   fun wFloat32 (w : P.writer, x : real) : unit =
-    let val v = BinaryFloat.encodeF32 (Binary.BigEndian, x) in
-      P.byte (w, Word8.toInt (Word8Vector.sub (v, 0)));
-      P.byte (w, Word8.toInt (Word8Vector.sub (v, 1)));
-      P.byte (w, Word8.toInt (Word8Vector.sub (v, 2)));
-      P.byte (w, Word8.toInt (Word8Vector.sub (v, 3)))
-    end
+    P.bytes (w, Byte.bytesToString (BinaryFloat.encodeF32 (Binary.BigEndian, x)))
 
   fun rFloat32 (r : P.reader) : real =
-    let
-      val b0 = Word8.fromInt (P.rbyte r)
-      val b1 = Word8.fromInt (P.rbyte r)
-      val b2 = Word8.fromInt (P.rbyte r)
-      val b3 = Word8.fromInt (P.rbyte r)
-    in
-      BinaryFloat.getF32BE (Word8Vector.fromList [b0, b1, b2, b3], 0)
-    end
+    BinaryFloat.getF32BE (Byte.stringToBytes (P.rbytes (r, 4)), 0)
 
   fun wFloat64 (w : P.writer, x : real) : unit =
-    let val v = BinaryFloat.encodeF64 (Binary.BigEndian, x) in
-      P.byte (w, Word8.toInt (Word8Vector.sub (v, 0)));
-      P.byte (w, Word8.toInt (Word8Vector.sub (v, 1)));
-      P.byte (w, Word8.toInt (Word8Vector.sub (v, 2)));
-      P.byte (w, Word8.toInt (Word8Vector.sub (v, 3)));
-      P.byte (w, Word8.toInt (Word8Vector.sub (v, 4)));
-      P.byte (w, Word8.toInt (Word8Vector.sub (v, 5)));
-      P.byte (w, Word8.toInt (Word8Vector.sub (v, 6)));
-      P.byte (w, Word8.toInt (Word8Vector.sub (v, 7)))
-    end
+    P.bytes (w, Byte.bytesToString (BinaryFloat.encodeF64 (Binary.BigEndian, x)))
 
   fun rFloat64 (r : P.reader) : real =
-    let
-      val b0 = Word8.fromInt (P.rbyte r)
-      val b1 = Word8.fromInt (P.rbyte r)
-      val b2 = Word8.fromInt (P.rbyte r)
-      val b3 = Word8.fromInt (P.rbyte r)
-      val b4 = Word8.fromInt (P.rbyte r)
-      val b5 = Word8.fromInt (P.rbyte r)
-      val b6 = Word8.fromInt (P.rbyte r)
-      val b7 = Word8.fromInt (P.rbyte r)
-    in
-      BinaryFloat.getF64BE (Word8Vector.fromList [b0, b1, b2, b3, b4, b5, b6, b7], 0)
-    end
+    BinaryFloat.getF64BE (Byte.stringToBytes (P.rbytes (r, 8)), 0)
 
   fun wVector (f : P.writer * 'a -> unit) (w : P.writer, v : 'a vector) : unit =
     (P.nat (w, Vector.length v); Vector.app (fn x => f (w, x)) v)

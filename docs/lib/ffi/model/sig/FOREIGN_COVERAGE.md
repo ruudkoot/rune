@@ -14,7 +14,7 @@
 
 ```sml
 signature FOREIGN_COVERAGE
-structure ForeignCoverage : FOREIGN_COVERAGE
+structure ForeignCoverage :> FOREIGN_COVERAGE
 ```
 
 | Implementation |  | Source |

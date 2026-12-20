@@ -3,7 +3,6 @@ ODF	signature			required	declared	lib/odf/odf_facade_sig.sml
 ODF_CHART	signature			required	declared	lib/odf/odf_chart_sig.sml
 ODF_DATA_STYLE	signature			required	declared	lib/odf/odf_data_style_sig.sml
 ODF_DRAW	signature			required	declared	lib/odf/odf_draw_sig.sml
-ODF_FORMULA	signature			required	declared	lib/odf/odf_formula_sig.sml
 ODF_MATH	signature			required	declared	lib/odf/odf_math_sig.sml
 ODF_ODP	signature			required	declared	lib/odf/odf_odp_sig.sml
 ODF_ODS	signature			required	declared	lib/odf/odf_ods_sig.sml
@@ -15,7 +14,6 @@ Odf	structure	ODF		required	claimed	lib/odf/odf_facade.sml
 OdfChart	structure	ODF_CHART		required	claimed	lib/odf/odf_chart.sml
 OdfDataStyle	structure	ODF_DATA_STYLE		required	claimed	lib/odf/odf_data_style.sml
 OdfDraw	structure	ODF_DRAW		required	claimed	lib/odf/odf_draw.sml
-OdfFormula	structure	ODF_FORMULA		required	claimed	lib/odf/odf_formula.sml
 OdfMath	structure	ODF_MATH		required	claimed	lib/odf/odf_math.sml
 OdfOdp	structure	ODF_ODP		required	claimed	lib/odf/odf_odp.sml
 OdfOds	structure	ODF_ODS		required	claimed	lib/odf/odf_ods.sml

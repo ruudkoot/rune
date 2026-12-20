@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 7 of 7 entries documented |
+| Documentation | 5 of 5 entries documented |
 | Tests | not listed |
 | Source | [lib/odf/odf\_math\_sig.sml](../../../../lib/odf/odf_math_sig.sml) |
 
@@ -33,8 +33,6 @@ sig
   val <a href="#val-parsedocument">parseDocument</a> : Xml.document -&gt; MathmlTypes.document
   val <a href="#val-writedocument">writeDocument</a> : MathmlTypes.document -&gt; Xml.document
   val <a href="#val-toplaintext">toPlainText</a> : MathmlTypes.document -&gt; string
-  val <a href="#val-tofontmath">toFontMath</a> : MathmlTypes.document -&gt; FontMath.math_ast
-  val <a href="#val-fromfontmath">fromFontMath</a> : FontMath.math_ast -&gt; MathmlTypes.document
   val <a href="#val-fromlatex">fromLatex</a> : string -&gt; MathmlTypes.document
 end
 </pre>
@@ -72,22 +70,6 @@ val toPlainText : MathmlTypes.document -> string
 `toPlainText m` extracts a readable plain-text approximation of `m`.
 
 **Example** `OdfMath.toPlainText (OdfMath.fromLatex "\\frac{a}{b}") = "(a)/(b)"`
-
-### <a name="val-tofontmath"></a>`toFontMath`
-
-```sml
-val toFontMath : MathmlTypes.document -> FontMath.math_ast
-```
-
-`toFontMath m` converts Presentation MathML `m` into `lib/font`'s [`FontMath.math_ast`](../../font/sig/FONT_MATH.md#type-math_ast).
-
-### <a name="val-fromfontmath"></a>`fromFontMath`
-
-```sml
-val fromFontMath : FontMath.math_ast -> MathmlTypes.document
-```
-
-`fromFontMath ast` converts [`FontMath.math_ast`](../../font/sig/FONT_MATH.md#type-math_ast) into [`MathmlTypes.document`](../../mathml/sig/MATHML_TYPES.md#type-document).
 
 ### <a name="val-fromlatex"></a>`fromLatex`
 

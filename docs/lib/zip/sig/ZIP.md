@@ -46,7 +46,7 @@ sig
     | <a href="#con-localcentralmismatch">LocalCentralMismatch</a>
     | <a href="#con-overlappingentries">OverlappingEntries</a>
     | <a href="#con-duplicateentry">DuplicateEntry</a>
-    | <a href="#con-unsafepath">UnsafePath</a> of ZipFormat.path_issue
+    | <a href="#con-unsafepath">UnsafePath</a> of ArchivePath.path_issue
     | <a href="#con-outputlimitexceeded">OutputLimitExceeded</a>
     | <a href="#con-ratiolimitexceeded">RatioLimitExceeded</a>
     | <a href="#con-entrylimitexceeded">EntryLimitExceeded</a>
@@ -240,7 +240,7 @@ datatype error_kind =
   | LocalCentralMismatch
   | OverlappingEntries
   | DuplicateEntry
-  | UnsafePath of ZipFormat.path_issue
+  | UnsafePath of ArchivePath.path_issue
   | OutputLimitExceeded
   | RatioLimitExceeded
   | EntryLimitExceeded
@@ -269,7 +269,7 @@ Structured failure categories raised by [`Zip`](../str/Zip.md), [`ZipStream`](..
 | <a name="con-localcentralmismatch"></a>`LocalCentralMismatch` |  |  |
 | <a name="con-overlappingentries"></a>`OverlappingEntries` |  |  |
 | <a name="con-duplicateentry"></a>`DuplicateEntry` |  |  |
-| <a name="con-unsafepath"></a>`UnsafePath` | `ZipFormat.path_issue` |  |
+| <a name="con-unsafepath"></a>`UnsafePath` | `ArchivePath.path_issue` |  |
 | <a name="con-outputlimitexceeded"></a>`OutputLimitExceeded` |  |  |
 | <a name="con-ratiolimitexceeded"></a>`RatioLimitExceeded` |  |  |
 | <a name="con-entrylimitexceeded"></a>`EntryLimitExceeded` |  |  |

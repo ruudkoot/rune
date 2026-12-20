@@ -35,16 +35,8 @@ struct
     | NotModified304
     | PreconditionFailed412
 
-  fun toLower s = String.map Char.toLower s
-
-  fun trim s =
-    let
-      val n = String.size s
-      fun isW c = c = #" " orelse c = #"\t"
-      fun lo i = if i < n andalso isW (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isW (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0 val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
+  val toLower = Ascii.toLower
+  val trim = Ascii.trim
 
   (* ---- Content-Encoding ---- *)
 
@@ -136,11 +128,11 @@ struct
                val emptyVec = Word8Vector.fromList []
                val outCur = ref emptyVec
                val outPos = ref 0
-               val outTail = ref ([] : Word8Vector.vector list)
+               val outTail = ref (Queue.empty : Word8Vector.vector Queue.t)
                fun pushOut v =
                  if Word8Vector.length v = 0 then ()
                  else if !outPos >= Word8Vector.length (!outCur) then (outCur := v; outPos := 0)
-                 else outTail := !outTail @ [v]
+                 else outTail := Queue.enqueue (!outTail, v)
                val finished = ref false
                datatype dec_state =
                    DGzip of Gzip.inflater
@@ -188,9 +180,9 @@ struct
                fun advanceQueue () =
                  if !outPos < Word8Vector.length (!outCur) then true
                  else
-                   case !outTail of
-                     c :: rest => (outCur := c; outPos := 0; outTail := rest; true)
-                   | [] => false
+                   case Queue.dequeue (!outTail) of
+                     SOME (c, rest) => (outCur := c; outPos := 0; outTail := rest; true)
+                   | NONE => false
                fun readDecoded n =
                  if n <= 0 then emptyVec
                  else
@@ -218,54 +210,27 @@ struct
 
   (* ---- URL Query / Form ---- *)
 
-  fun hexVal c =
-    if c >= #"0" andalso c <= #"9" then SOME (Char.ord c - Char.ord #"0")
-    else if c >= #"a" andalso c <= #"f" then SOME (10 + Char.ord c - Char.ord #"a")
-    else if c >= #"A" andalso c <= #"F" then SOME (10 + Char.ord c - Char.ord #"A")
-    else NONE
-
   fun pctDecodeForm (s : string) : string =
     let
-      val n = String.size s
-      val buf = ByteBuf.new n
-      fun lp i =
-        if i >= n then Byte.bytesToString (ByteBuf.toVector buf)
-        else
-          let val c = String.sub (s, i)
-          in
-            if c = #"+" then (ByteBuf.pushByte (buf, 0wx20); lp (i + 1))
-            else if c = #"%" andalso i + 2 < n then
-              (case (hexVal (String.sub (s, i + 1)), hexVal (String.sub (s, i + 2))) of
-                 (SOME h1, SOME h2) => (ByteBuf.pushByte (buf, Word8.fromInt (h1 * 16 + h2)); lp (i + 3))
-               | _ => (ByteBuf.pushByte (buf, Word8.fromInt (Char.ord c)); lp (i + 1)))
-            else (ByteBuf.pushByte (buf, Word8.fromInt (Char.ord c)); lp (i + 1))
-          end
-    in lp 0 end
+      val mapped = String.translate (fn #"+" => " " | c => String.str c) s
+    in
+      case Uri.percentDecode mapped of
+        SOME d => d
+      | NONE =>
+          let
+            val n = String.size mapped
+            val buf = ByteBuf.new n
+            fun lp i =
+              if i >= n then Byte.bytesToString (ByteBuf.toVector buf)
+              else if String.sub (mapped, i) = #"%" andalso i + 2 < n then
+                (case Uri.percentDecode (String.substring (mapped, i, 3)) of
+                   SOME ch => (ByteBuf.pushString (buf, ch); lp (i + 3))
+                 | NONE => (ByteBuf.pushByte (buf, 0wx25); lp (i + 1)))
+              else (ByteBuf.pushByte (buf, Word8.fromInt (Char.ord (String.sub (mapped, i)))); lp (i + 1))
+          in lp 0 end
+    end
 
-  fun isUnreserved c =
-    Char.isAlphaNum c orelse c = #"-" orelse c = #"." orelse c = #"_" orelse c = #"~"
-
-  val hexChars = "0123456789ABCDEF"
-  fun pctEncode (s : string) : string =
-    let
-      val n = String.size s
-      val buf = ByteBuf.new (n * 2)
-      fun lp i =
-        if i >= n then Byte.bytesToString (ByteBuf.toVector buf)
-        else
-          let val c = String.sub (s, i)
-          in
-            if isUnreserved c then ByteBuf.pushByte (buf, Word8.fromInt (Char.ord c))
-            else
-              let val o0 = Char.ord c
-              in
-                ByteBuf.pushByte (buf, 0wx25);
-                ByteBuf.pushByte (buf, Word8.fromInt (Char.ord (String.sub (hexChars, o0 div 16))));
-                ByteBuf.pushByte (buf, Word8.fromInt (Char.ord (String.sub (hexChars, o0 mod 16))))
-              end;
-            lp (i + 1)
-          end
-    in lp 0 end
+  fun pctEncode (s : string) : string = Uri.percentEncode Uri.isUnreserved s
 
   fun parseQuery (s : string) : (string * string) list =
     if s = "" then []

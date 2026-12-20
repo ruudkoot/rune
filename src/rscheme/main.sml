@@ -15,11 +15,9 @@ struct
     print ("rscheme " ^ Config.version ^ " (identity " ^ Config.identity ^ ")\n")
 
   fun validateDumpAfter () : unit =
-    List.app (fn s =>
-      if s = "all" orelse List.exists (fn t => t = s) O.stages then ()
-      else raise O.Usage ("--dump-after: unknown stage " ^ s
-                          ^ " (valid: " ^ String.concatWith ", " O.stages ^ ")"))
-      (!Pass.dumpAfter)
+    case BackendCli.validateDumpAfter {valid = O.stages, requested = !Pass.dumpAfter} of
+      SOME msg => raise O.Usage msg
+    | NONE => ()
 
   fun run (progName : string, args : string list) : int =
     let
@@ -30,11 +28,7 @@ struct
       else if #identity opts then (print (Config.identity ^ "\n"); 0)
       else
         case #pruneStore opts of
-          SOME dir =>
-            let val n = ScmStore.dropOthers (dir, Config.identity) in
-              print ("rscheme: " ^ Int.toString n ^ " other configurations dropped from " ^ dir ^ "\n");
-              0
-            end
+          SOME dir => StoreCli.runPruneStore {tool = "rscheme", dir = dir, identity = Config.identity}
         | NONE =>
             let
               val () = validateDumpAfter ()

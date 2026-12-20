@@ -16,11 +16,9 @@ struct
     print ("rlisp " ^ Config.version ^ " (identity " ^ Config.identity ^ ")\n")
 
   fun validateDumpAfter () : unit =
-    List.app (fn s =>
-      if s = "all" orelse List.exists (fn t => t = s) O.stages then ()
-      else raise O.Usage ("--dump-after: unknown stage " ^ s
-                          ^ " (valid: " ^ String.concatWith ", " O.stages ^ ")"))
-      (!Pass.dumpAfter)
+    case BackendCli.validateDumpAfter {valid = O.stages, requested = !Pass.dumpAfter} of
+      NONE => ()
+    | SOME msg => raise O.Usage msg
 
   fun run (progName : string, args : string list) : int =
     let
@@ -32,10 +30,7 @@ struct
       else
         case #pruneStore opts of
           SOME dir =>
-            let val n = ClStore.dropOthers (dir, Config.identity) in
-              print ("rlisp: " ^ Int.toString n ^ " other configurations dropped from " ^ dir ^ "\n");
-              0
-            end
+            StoreCli.runPruneStore {tool = "rlisp", dir = dir, identity = Config.identity}
         | NONE =>
             let
               val () = validateDumpAfter ()

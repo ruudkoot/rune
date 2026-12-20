@@ -3,8 +3,7 @@
    exact ECMAScript binary64 shortest-decimal formatting (Burger-Dybvig Dragon4),
    RFC 8259 string escaping, and atomic file persistence.
 
-   Uses only CharBuf, DynArray, and ListSort from lib/collections so flat builds
-   that also include lib/compiler/util/ordmap.sml never collide. *)
+   Uses CharBuf, DynArray, and ListSort from lib/collections. *)
 structure JsonUtil =
 struct
   (* ---- RFC 8259 number grammar validation ---- *)

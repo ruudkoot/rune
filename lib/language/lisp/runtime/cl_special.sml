@@ -1,4 +1,4 @@
-(* Shallow-bound dynamic `SPECIAL` variable trail and `PROGV` (`cl_special_sig.sml`).
+(* Shallow-bound dynamic `SPECIAL` variable trail and `PROGV` (`CL_SPECIAL`).
 
    Implements: CL_SPECIAL *)
 structure ClSpecial :> CL_SPECIAL =

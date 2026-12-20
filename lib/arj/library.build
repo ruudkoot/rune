@@ -5,7 +5,7 @@
    recovery records, constant-memory streaming, surgical lossless updating,
    and Zip-Slip / symlink-jail / hardlink-jail defenses over lib/compress,
    lib/encoding, lib/calendar, and lib/archive. *)
-requires binary collections unicode encoding calendar checksum compress pretty io archive end
+requires binary collections encoding calendar checksum compress pretty io archive end
 exports (signature ARJ_FORMAT, structure ArjFormat,
          signature ARJ_CRYPTO, structure ArjCrypto,
          signature ARJ_PROTECT, structure ArjProtect,

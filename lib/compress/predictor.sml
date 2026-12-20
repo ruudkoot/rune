@@ -78,6 +78,14 @@ struct
       else c
     end
 
+  fun rowBytesInf (columns, colors, bpc) =
+    IntInf.div (
+      IntInf.+ (
+        IntInf.* (IntInf.* (IntInf.fromInt columns, IntInf.fromInt colors),
+                  IntInf.fromInt bpc),
+        IntInf.fromInt 7),
+      IntInf.fromInt 8)
+
   (* ---- TIFF Horizontal Predictor (Code 2) ---- *)
 
   fun tiffHoriz (isApply, {columns, colors, bitsPerComponent, kind = _} : params, data) =
@@ -86,16 +94,25 @@ struct
         if not (isTiffHorizBpc bitsPerComponent) then
           fail ("PREDICTOR-PARAM", "TiffHorizontal requires bitsPerComponent in {1,2,4,8,16,32}", 0)
         else ()
-      val wc = columns * colors
-      val rowBytes = (wc * bitsPerComponent + 7) div 8
+      val wcInf = IntInf.* (IntInf.fromInt columns, IntInf.fromInt colors)
+      val rBytesInf = rowBytesInf (columns, colors, bitsPerComponent)
       val inLen = Word8Vector.length data
-      val () =
-        if inLen mod rowBytes <> 0 then
-          fail ("PREDICTOR-SIZE", "input length is not a multiple of row byte width", 0)
-        else ()
-      val numRows = inLen div rowBytes
-      val out = Word8Array.array (inLen, 0w0)
     in
+      if inLen = 0 then Word8Vector.fromList []
+      else
+        let
+          val inLenInf = IntInf.fromInt inLen
+          val () =
+            if IntInf.> (rBytesInf, inLenInf) orelse IntInf.mod (inLenInf, rBytesInf) <> IntInf.fromInt 0 then
+              fail ("PREDICTOR-SIZE", "input length is not a multiple of row byte width", 0)
+            else if IntInf.> (wcInf, IntInf.fromInt Array.maxLen) then
+              fail ("PREDICTOR-SIZE", "row sample count exceeds Array.maxLen", 0)
+            else ()
+          val wc = IntInf.toInt wcInf
+          val rowBytes = IntInf.toInt rBytesInf
+          val numRows = inLen div rowBytes
+          val out = Word8Array.array (inLen, 0w0)
+        in
       if bitsPerComponent = 8 then
         let
           fun doRow r =
@@ -303,6 +320,7 @@ struct
           doRow 0;
           Word8Array.vector out
         end
+        end
     end
 
   (* ---- TIFF Floating-Point Predictor (Code 3, Adobe Tech Note 3) ---- *)
@@ -314,17 +332,24 @@ struct
           fail ("PREDICTOR-PARAM", "TiffFloat requires bitsPerComponent in {16,32,64}", 0)
         else ()
       val bps = bitsPerComponent div 8
-      val wc = columns * colors
-      val rowBytes = wc * bps
+      val wcInf = IntInf.* (IntInf.fromInt columns, IntInf.fromInt colors)
+      val rBytesInf = IntInf.* (wcInf, IntInf.fromInt bps)
       val inLen = Word8Vector.length data
-      val () =
-        if inLen mod rowBytes <> 0 then
-          fail ("PREDICTOR-SIZE", "input length is not a multiple of float row byte width", 0)
-        else ()
-      val numRows = inLen div rowBytes
-      val out = Word8Array.array (inLen, 0w0)
-      val shuffled = Word8Array.array (rowBytes, 0w0)
-      val initLimit = Int.min (colors, rowBytes)
+    in
+      if inLen = 0 then Word8Vector.fromList []
+      else
+        let
+          val inLenInf = IntInf.fromInt inLen
+          val () =
+            if IntInf.> (rBytesInf, inLenInf) orelse IntInf.mod (inLenInf, rBytesInf) <> IntInf.fromInt 0 then
+              fail ("PREDICTOR-SIZE", "input length is not a multiple of float row byte width", 0)
+            else ()
+          val wc = IntInf.toInt wcInf
+          val rowBytes = IntInf.toInt rBytesInf
+          val numRows = inLen div rowBytes
+          val out = Word8Array.array (inLen, 0w0)
+          val shuffled = Word8Array.array (rowBytes, 0w0)
+          val initLimit = Int.min (colors, rowBytes)
 
       fun doRow r =
         if r >= numRows then ()
@@ -402,6 +427,7 @@ struct
     in
       doRow 0;
       Word8Array.vector out
+    end
     end
 
   (* ---- PNG Predictors (Codes 10..15) ---- *)
@@ -584,37 +610,51 @@ struct
         if not (isPngBpc bitsPerComponent) then
           fail ("PREDICTOR-PARAM", "PNG predictor requires bitsPerComponent in {1,2,4,8,16,32}", 0)
         else ()
-      val rawRowBytes = (columns * colors * bitsPerComponent + 7) div 8
-      val bpp = Int.max (1, (colors * bitsPerComponent + 7) div 8)
-      val encRowBytes = 1 + rawRowBytes
+      val rBytesInf = rowBytesInf (columns, colors, bitsPerComponent)
       val inLen = Word8Vector.length data
-      val () =
-        if inLen mod rawRowBytes <> 0 then
-          fail ("PREDICTOR-SIZE", "input length is not a multiple of raw row byte width", 0)
-        else ()
-      val numRows = inLen div rawRowBytes
-      val out = Word8Array.array (numRows * encRowBytes, 0w0)
-      val cur = Word8Array.array (rawRowBytes, 0w0)
-      val prev = Word8Array.array (rawRowBytes, 0w0)
-      val trial = Word8Array.array (rawRowBytes, 0w0)
-      val best = Word8Array.array (rawRowBytes, 0w0)
-      fun doRow r =
-        if r >= numRows then ()
-        else
-          (Word8ArraySlice.copyVec {
-             src = Word8VectorSlice.slice (data, r * rawRowBytes, SOME rawRowBytes),
-             dst = cur, di = 0
-           };
-           filterPngRow {
-             kind = kind, cur = cur, prev = prev, hasPrev = r > 0,
-             out = out, outOff = r * encRowBytes, rowBytes = rawRowBytes,
-             bpp = bpp, trial = trial, best = best
-           };
-           Word8Array.copy {src = cur, dst = prev, di = 0};
-           doRow (r + 1))
     in
-      doRow 0;
-      Word8Array.vector out
+      if inLen = 0 then Word8Vector.fromList []
+      else
+        let
+          val inLenInf = IntInf.fromInt inLen
+          val () =
+            if IntInf.> (rBytesInf, inLenInf) orelse IntInf.mod (inLenInf, rBytesInf) <> IntInf.fromInt 0 then
+              fail ("PREDICTOR-SIZE", "input length is not a multiple of raw row byte width", 0)
+            else ()
+          val rawRowBytes = IntInf.toInt rBytesInf
+          val encRowBytesInf = IntInf.+ (rBytesInf, IntInf.fromInt 1)
+          val numRowsInf = IntInf.div (inLenInf, rBytesInf)
+          val outLenInf = IntInf.* (numRowsInf, encRowBytesInf)
+          val () =
+            if IntInf.> (outLenInf, IntInf.fromInt Word8Array.maxLen) then
+              fail ("OUTPUT-LIMIT", "PNG predictor output exceeds maximum array length", 0)
+            else ()
+          val bpp = Int.max (1, IntInf.toInt (rowBytesInf (1, colors, bitsPerComponent)))
+          val encRowBytes = IntInf.toInt encRowBytesInf
+          val numRows = IntInf.toInt numRowsInf
+          val out = Word8Array.array (IntInf.toInt outLenInf, 0w0)
+          val cur = Word8Array.array (rawRowBytes, 0w0)
+          val prev = Word8Array.array (rawRowBytes, 0w0)
+          val trial = Word8Array.array (rawRowBytes, 0w0)
+          val best = Word8Array.array (rawRowBytes, 0w0)
+          fun doRow r =
+            if r >= numRows then ()
+            else
+              (Word8ArraySlice.copyVec {
+                 src = Word8VectorSlice.slice (data, r * rawRowBytes, SOME rawRowBytes),
+                 dst = cur, di = 0
+               };
+               filterPngRow {
+                 kind = kind, cur = cur, prev = prev, hasPrev = r > 0,
+                 out = out, outOff = r * encRowBytes, rowBytes = rawRowBytes,
+                 bpp = bpp, trial = trial, best = best
+               };
+               Word8Array.copy {src = cur, dst = prev, di = 0};
+               doRow (r + 1))
+        in
+          doRow 0;
+          Word8Array.vector out
+        end
     end
 
   fun pngUnapply ({kind = _, columns, colors, bitsPerComponent} : params, data) =
@@ -623,35 +663,43 @@ struct
         if not (isPngBpc bitsPerComponent) then
           fail ("PREDICTOR-PARAM", "PNG predictor requires bitsPerComponent in {1,2,4,8,16,32}", 0)
         else ()
-      val rawRowBytes = (columns * colors * bitsPerComponent + 7) div 8
-      val bpp = Int.max (1, (colors * bitsPerComponent + 7) div 8)
-      val encRowBytes = 1 + rawRowBytes
+      val rBytesInf = rowBytesInf (columns, colors, bitsPerComponent)
+      val encRowBytesInf = IntInf.+ (rBytesInf, IntInf.fromInt 1)
       val inLen = Word8Vector.length data
-      val () =
-        if inLen mod encRowBytes <> 0 then
-          fail ("PREDICTOR-SIZE", "input length is not a multiple of filtered PNG row width", 0)
-        else ()
-      val numRows = inLen div encRowBytes
-      val out = Word8Array.array (numRows * rawRowBytes, 0w0)
-      val cur = Word8Array.array (rawRowBytes, 0w0)
-      val prev = Word8Array.array (rawRowBytes, 0w0)
-      fun doRow r =
-        if r >= numRows then ()
-        else
-          (unfilterPngRow {
-             src = data, srcOff = r * encRowBytes,
-             prev = prev, hasPrev = r > 0, dst = cur,
-             rowBytes = rawRowBytes, bpp = bpp
-           };
-           Word8ArraySlice.copy {
-             src = Word8ArraySlice.slice (cur, 0, SOME rawRowBytes),
-             dst = out, di = r * rawRowBytes
-           };
-           Word8Array.copy {src = cur, dst = prev, di = 0};
-           doRow (r + 1))
     in
-      doRow 0;
-      Word8Array.vector out
+      if inLen = 0 then Word8Vector.fromList []
+      else
+        let
+          val inLenInf = IntInf.fromInt inLen
+          val () =
+            if IntInf.> (encRowBytesInf, inLenInf) orelse IntInf.mod (inLenInf, encRowBytesInf) <> IntInf.fromInt 0 then
+              fail ("PREDICTOR-SIZE", "input length is not a multiple of filtered PNG row width", 0)
+            else ()
+          val rawRowBytes = IntInf.toInt rBytesInf
+          val encRowBytes = IntInf.toInt encRowBytesInf
+          val bpp = Int.max (1, IntInf.toInt (rowBytesInf (1, colors, bitsPerComponent)))
+          val numRows = inLen div encRowBytes
+          val out = Word8Array.array (numRows * rawRowBytes, 0w0)
+          val cur = Word8Array.array (rawRowBytes, 0w0)
+          val prev = Word8Array.array (rawRowBytes, 0w0)
+          fun doRow r =
+            if r >= numRows then ()
+            else
+              (unfilterPngRow {
+                 src = data, srcOff = r * encRowBytes,
+                 prev = prev, hasPrev = r > 0, dst = cur,
+                 rowBytes = rawRowBytes, bpp = bpp
+               };
+               Word8ArraySlice.copy {
+                 src = Word8ArraySlice.slice (cur, 0, SOME rawRowBytes),
+                 dst = out, di = r * rawRowBytes
+               };
+               Word8Array.copy {src = cur, dst = prev, di = 0};
+               doRow (r + 1))
+        in
+          doRow 0;
+          Word8Array.vector out
+        end
     end
 
   fun apply (p : params) data =

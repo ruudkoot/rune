@@ -70,8 +70,8 @@ annotate "demand" in
   runebytes.sml
   intinf.sml
   int.sml
-  word.sml
   word64.sml
+  word.sml
   word_sig.sml
   sysword.sml
   int_sig.sml

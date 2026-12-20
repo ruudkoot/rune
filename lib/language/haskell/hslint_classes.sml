@@ -10,7 +10,7 @@
 structure HsLintClasses =
 struct
   structure T = HsLintTypes
-  structure M = HsStringMap
+  structure M = StringMap
 
   (* A class of several parameters, or one whose superclasses are not
      each on its variable alone (the haskell2010 roadmap's M22): its
@@ -67,7 +67,7 @@ struct
            [(T.TCon {id, ...}, _)] => headKey (c, id)
          | _ => matchKey c
   fun headsOf (is : inst list M.map) : inst M.map =
-    M.foldl (fn (_, is, m) => List.foldl (fn (i, m) => M.insert (m, headOf i, i)) m is)
+    M.foldli (fn (_, is, m) => List.foldl (fn (i, m) => M.insert (m, headOf i, i)) m is)
       M.empty is
 
   (* the Prelude's `Num`, which makes a class numeric (4.3.4) *)
@@ -88,8 +88,8 @@ struct
      meets of them where `take` takes none of those set before *)
   fun addedBy (take : inst -> bool) : inst list M.map =
     List.foldl (fn (i as {head = T.IsIn (c, _), ...} : inst, m) =>
-                  if take i then M.insert (m, T.idKey c, getOpt (M.find (m, T.idKey c), []) @ [i]) else m)
-      M.empty (List.rev (!added))
+                  if take i then M.insert (m, T.idKey c, i :: getOpt (M.find (m, T.idKey c), [])) else m)
+      M.empty (!added)
 
   (* every class `c` is a subclass of, `c` among them *)
   fun closure c =
@@ -260,7 +260,7 @@ struct
      waits for: `noteDependent` sets it from the classes *)
   val dependent = ref false
   fun noteDependent () =
-    dependent := M.foldl (fn (_, {more = SOME {fundeps = _ :: _, ...}, ...} : class, _) => true | (_, _, b) => b) false
+    dependent := M.foldli (fn (_, {more = SOME {fundeps = _ :: _, ...}, ...} : class, _) => true | (_, _, b) => b) false
                    (!classes)
 
   (* the library's IsString and the Prelude's Char, where the program has

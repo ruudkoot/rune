@@ -3,7 +3,20 @@ structure HsKinds :> HS_KINDS =
 struct
   structure A = HsAst
   structure T = HsTypes
-  structure M = HsStringMap
+  structure M = StringMap
+
+  fun sccsByOrder (nodes : string list, edges : string -> string list) : string list list =
+    if null nodes then []
+    else
+      let
+        val pos =
+          #2 (List.foldl (fn (k, (i, m)) => if M.member (m, k) then (i + 1, m) else (i + 1, M.insert (m, k, i)))
+                (0, M.empty) nodes)
+        fun rank k = case M.find (pos, k) of SOME i => i | NONE => ~1
+        fun cmp (a, b) = case Int.compare (rank a, rank b) of EQUAL => String.compare (a, b) | r => r
+      in
+        Graph.sccs cmp (nodes, edges)
+      end
 
   type tycon = {key : string, kind : T.kind, params : int, synonym : T.ty option, cons : string list, newtype : bool}
   type env = tycon M.map
@@ -305,7 +318,7 @@ struct
               in
                 List.app (fn (b, _, k) => boundKinds := M.insert (!boundKinds, placeKey b, k)) fresh;
                 List.app (fn (n, SOME k) => vars := M.insert (!vars, n, k)
-                           | (n, NONE) => vars := M.foldl (fn (m, k, acc) => if m = n then acc else M.insert (acc, m, k)) M.empty (!vars))
+                           | (n, NONE) => vars := M.foldli (fn (m, k, acc) => if m = n then acc else M.insert (acc, m, k)) M.empty (!vars))
                   saved;
                 T.KStar
               end
@@ -519,7 +532,7 @@ struct
       val errors : (HsSource.span * string) list ref = ref []
       val typeDecls = List.mapPartial (fn (home, d) => Option.map (fn k => (k, (home, d))) (declKey (home, d))) decls
       val byKey = List.foldl (fn ((k, hd), m) => M.insert (m, k, hd)) M.empty typeDecls
-      val groups = HsScc.sccs (List.map #1 typeDecls, fn k => mentions (#2 (valOf (M.find (byKey, k)))))
+      val groups = sccsByOrder (List.map #1 typeDecls, fn k => mentions (#2 (valOf (M.find (byKey, k)))))
       val env = ref env
       val classKinds : T.kind list M.map ref = ref M.empty
       fun ck key = case M.find (!classKinds, key) of SOME k => SOME k | NONE => classKind key
@@ -729,7 +742,7 @@ struct
                  let
                    fun isSyn k = case M.find (byKey, k) of SOME (_, A.D (_, A.DType _)) => true | _ => false
                    val syns = List.filter isSyn ks
-                   val synGroups = HsScc.sccs (syns, fn k => List.filter isSyn (mentions (#2 (valOf (M.find (byKey, k))))))
+                   val synGroups = sccsByOrder (syns, fn k => List.filter isSyn (mentions (#2 (valOf (M.find (byKey, k))))))
                  in
                    List.app
                      (fn [k] =>
@@ -753,6 +766,6 @@ struct
                  end)
           groups
     in
-      {env = !env, classKinds = M.listItems (!classKinds), errors = List.rev (!errors)}
+      {env = !env, classKinds = M.toList (!classKinds), errors = List.rev (!errors)}
     end
 end

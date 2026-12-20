@@ -120,6 +120,14 @@ struct
          val diskBytes = BinIO.inputAll ins
            handle ex => (BinIO.closeIn ins; raise ex)
          val () = BinIO.closeIn ins
+         val svgLim = {
+           profile = #profile Svg.defaultParseConfig,
+           xmlConfig = #xmlConfig Svg.defaultParseConfig,
+           allowSvgz = false,
+           maxDecompressedBytes = SOME 16
+         }
+         val svgFileLimRej =
+           raisesSvgCode "SVG-LIMIT" (fn () => Svg.parseFile svgLim svgPath)
        in
          check ("writeFile -> parseFile round-trip",
                 Svg.toString dPlain = Svg.toString doc);
@@ -127,6 +135,7 @@ struct
                 Gzip.isGzip diskBytes andalso diskBytes = Svg.toSvgz Svg.defaultWriteConfig doc);
          check ("writeSvgzFile -> parseFile transparent round-trip",
                 Svg.toString dGz = Svg.toString doc);
+         check ("B7: Svg.parseFile enforces maxDecompressedBytes bounded file read", svgFileLimRej);
          cleanup ()
        end)
       handle ex => (cleanup (); raise ex)

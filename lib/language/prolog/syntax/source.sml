@@ -20,56 +20,17 @@ struct
       {file = #file b, start = #start b, stop = Int.max (#stop a, #stop b),
        line = #line b, column = #column b}
 
-  type text = {file : string, bytes : string, lines : int vector}
+  type text = {file : string, bytes : string, table : LineTable.t}
 
   fun text {file, bytes} : text =
-    let
-      val n = String.size bytes
-      fun go (i, acc) =
-        if i >= n then Vector.fromList (List.rev acc)
-        else
-          let val c = String.sub (bytes, i) in
-            if c = #"\n" then go (i + 1, (i + 1) :: acc)
-            else if c = #"\r" then
-              if i + 1 < n andalso String.sub (bytes, i + 1) = #"\n" then
-                go (i + 2, (i + 2) :: acc)
-              else
-                go (i + 1, (i + 1) :: acc)
-            else go (i + 1, acc)
-          end
-    in
-      {file = file, bytes = bytes, lines = go (0, [0])}
-    end
+    {file = file, bytes = bytes, table = LineTable.build bytes}
 
   fun file (t : text) = #file t
   fun bytes (t : text) = #bytes t
 
-  fun characters (s, from, to) =
-    let
-      fun go (i, k) =
-        if i >= to then k
-        else if Char.ord (String.sub (s, i)) < 128 then go (i + 1, k + 1)
-        else
-          case Utf8.decode (s, i) of
-            SOME (_, w) => go (i + w, k + 1)
-          | NONE => go (i + 1, k + 1)
-    in
-      go (from, 0)
-    end
-
-  fun position ({bytes, lines, ...} : text, offset) =
-    let
-      val offset = Int.max (0, Int.min (offset, String.size bytes))
-      fun search (lo, hi) =
-        if lo >= hi then lo
-        else
-          let val mid = (lo + hi + 1) div 2 in
-            if Vector.sub (lines, mid) <= offset then search (mid, hi)
-            else search (lo, mid - 1)
-          end
-      val line = search (0, Vector.length lines - 1)
-    in
-      {line = line + 1, column = characters (bytes, Vector.sub (lines, line), offset) + 1}
+  fun position ({table, ...} : text, offset) =
+    let val (line, column) = LineTable.utf8Col (table, offset) in
+      {line = line, column = column}
     end
 
   fun spanOf (t : text, start, stop) : span =

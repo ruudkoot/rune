@@ -642,7 +642,7 @@ struct
          inserted = inserted + (if !sawInsert then 1 else 0), deleted = deleted}
       end
 
-  fun removeDeclaration ({entries, trailingTrivia, inserted, deleted} : doc, ruleIdx, prop) =
+  fun deleteDeclaration ({entries, trailingTrivia, inserted, deleted} : doc, ruleIdx, prop) =
     if ruleIdx < 0 orelse ruleIdx >= length entries then
       docFail (CssConfig.default, CssPos.Syntax, "E_RULE_INDEX", "rule index out of range", 0)
     else
@@ -708,7 +708,7 @@ struct
        inserted = inserted + length newEntries, deleted = deleted}
     end
 
-  fun removeItem ({entries, trailingTrivia, inserted, deleted} : doc, idx) =
+  fun deleteItem ({entries, trailingTrivia, inserted, deleted} : doc, idx) =
     if idx < 0 orelse idx >= length entries then
       docFail (CssConfig.default, CssPos.Syntax, "E_RULE_INDEX", "item index out of range", 0)
     else

@@ -861,6 +861,13 @@
      "spec": "val toCsvString : CellSet.t -> string",
      "doc": "`toCsvString cs` exports a flattened 2D/N-D `CellSet.t` as strict RFC 4180 CSV via `lib/csv`.\n\n",
      "page": "sig/CUBE_FMT.md#val-tocsvstring"
+    },
+    {
+     "kind": "val",
+     "name": "toCsvStringWith",
+     "spec": "val toCsvStringWith : CsvConfig.config -> CellSet.t -> string",
+     "doc": "`toCsvStringWith cfg cs` exports a flattened 2D/N-D `CellSet.t` as CSV using `cfg : CsvConfig.config` (for instance `CubeFmt.toCsvStringWith CsvConfig.tsvConfig cs`).\n\n",
+     "page": "sig/CUBE_FMT.md#val-tocsvstringwith"
     }
    ]
   },
@@ -2722,7 +2729,7 @@
     {
      "kind": "type",
      "name": "span",
-     "spec": "type span = {line : int, col : int, offset : int}",
+     "spec": "type span = SourcePos.span",
      "doc": "Source span pointing into parsed MDX input.\n\n",
      "page": "sig/MDX_PARSE.md#type-span"
     },

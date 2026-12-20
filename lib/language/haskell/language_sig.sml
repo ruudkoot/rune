@@ -25,7 +25,7 @@
    the command line's steps apply to every module of the program alike. The
    library is read under its own language, whatever the program's.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_LANGUAGE =
 sig
   (* The Reports rhc reads a module by. *)
@@ -130,7 +130,7 @@ sig
     | TypeOperators              (* operators in types, constructors all, `a + b` and `` a `T` b ``, and declared so *)
     | TypeSynonymInstances       (* an instance at a type synonym, expanded (M22) *)
     | UndecidableInstances       (* an instance's context past the Paterson conditions, a depth of 200 (M22) *)
-    | UnicodeSyntax              (* `∷`, `⇒`, `→`, `←` as `::`, `=>`, `->`, `<-`, `★` as `*` in a kind, `∀` as `forall` *)
+    | UnicodeSyntax              (* Unicode symbols for `::`, `=>`, `->`, `<-`, `*` in a kind, and `forall` *)
     | ViewPatterns               (* `(e -> p)`: e applied to the value, and its result matched against p *)
 
   (* A step of a setting.

@@ -18,7 +18,7 @@ struct
                 not (List.exists (fn s => s = "..") (String.fields (fn c => c = #"/") path)), "unsafe source path")
               val file = base ^ "/" ^ path
               val () = need (exists file, "missing original source " ^ path)
-          in need (Hex.encodeString (Sha256.digest (read file)) = string (field "sha256" v),
+          in need (Hex.encode (Sha256.digestString (read file)) = string (field "sha256" v),
                    "original source hash differs: " ^ path) end
     in List.app one files; say ("PASS ffi/sources: " ^ Int.toString (length files) ^ " original files\n") end
   fun inventories () =

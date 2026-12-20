@@ -50,19 +50,8 @@ struct
   val traceDepth : int ref = ref 0
   val suspended : bool ref = ref false
 
-  fun trim (s : string) : string =
-    let
-      val n = String.size s
-      fun left i = if i < n andalso Char.isSpace (String.sub (s, i)) then left (i + 1) else i
-      fun right i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then right (i - 1) else i
-      val a = left 0
-      val b = right n
-    in
-      if b <= a then "" else String.substring (s, a, b - a)
-    end
-
-  fun splitWords (s : string) : string list =
-    String.tokens Char.isSpace s
+  val trim = Ascii.trim
+  val splitWords = ReplUtil.splitWords
 
   fun containsName (xs : string list, nm : string) : bool =
     List.exists (fn x => x = nm) xs
@@ -359,10 +348,7 @@ struct
             | NONE => def
 
       fun readExprUnmasked cfg =
-        let val was = Runtime.maskInterrupt false in
-          (ReplFront.readExpr cfg before ignore (Runtime.maskInterrupt was))
-          handle e => (ignore (Runtime.maskInterrupt was); raise e)
-        end
+        ReplFront.unmasked (fn () => ReplFront.readExpr cfg)
 
       fun debugPrompt () : string =
         "[debug " ^ Int.toString lvl ^ "] > "
@@ -690,11 +676,7 @@ struct
                  "\nInterrupted! [c]ontinue, [d]ebug sub-REPL, [b]acktrace, [a]bort, [q]uit: "
                else
                  "\nInterrupted! [d]ebug sub-REPL, [b]acktrace, [a]bort, [q]uit: "));
-         case (let val was = Runtime.maskInterrupt false in
-                 (ReplFront.readKey {prompt = "", promptRole = "repl.interrupt"}
-                  before ignore (Runtime.maskInterrupt was))
-                 handle e => (ignore (Runtime.maskInterrupt was); raise e)
-               end) of
+         case ReplFront.unmasked (fn () => ReplFront.readKey {prompt = "", promptRole = "repl.interrupt"}) of
            LineEdit.KeyEnd => (ReplFront.out "\n"; IntAbort)
          | LineEdit.KeyInterrupted => (ReplFront.out "\n"; IntAbort)
          | LineEdit.KeyEvent ev =>

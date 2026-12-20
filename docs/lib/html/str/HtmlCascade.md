@@ -18,7 +18,7 @@ The types are this structure's own.
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | `document` | `{baseUri : string option, encoding : WhatwgEncoding.encoding, nodes : Html.doc_node list, quirks : Html.quirks_mode}` |
+| type | `document` | `{baseUri : string option, encoding : Encoding.scheme, nodes : Html.doc_node list, quirks : Html.quirks_mode}` |
 | type | `elem_cursor` | `HtmlCursor.cursor` |
 | val | `cascadeDocument` | `{authorSheets : CssSheet.sheet_item list list, importResolver : (string -> string option) option, matchEnv : {activeStates : string list, namespaces : (string option * string) list, targetId : string option}, media : {colorScheme : CssMedia.color_scheme, heightPx : real, mediaType : CssMedia.media_type, reducedMotion : bool, resolutionDpi : real, widthPx : real}, presAttrNames : string list -> string list, registry : {inherited : bool, initial : string, name : string} StringMap.map, userAgentSheets : CssSheet.sheet_item list list} -> document -> {customs : string StringMap.map, props : string StringMap.map} vector` |
 | val | `cascadeElement` | `{authorSheets : CssSheet.sheet_item list list, importResolver : (string -> string option) option, matchEnv : {activeStates : string list, namespaces : (string option * string) list, targetId : string option}, media : {colorScheme : CssMedia.color_scheme, heightPx : real, mediaType : CssMedia.media_type, reducedMotion : bool, resolutionDpi : real, widthPx : real}, presAttrNames : string list -> string list, registry : {inherited : bool, initial : string, name : string} StringMap.map, userAgentSheets : CssSheet.sheet_item list list} -> HtmlCursor.cursor -> {customs : string StringMap.map, props : string StringMap.map}` |

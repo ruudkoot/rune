@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 9 |
-| Documentation | 9 of 9 entries documented |
+| Documentation | 12 of 12 entries documented |
 | Tests | not listed |
 | Source | [lib/digest/hmac\_sig.sml](../../../../lib/digest/hmac_sig.sml) |
 
@@ -37,33 +37,35 @@ structure HmacSha512 : HMAC
 | [`HmacSha3_512`](../str/HmacSha3_512.md) | HmacSha3\_512: HMAC-SHA3-512. | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
 | [`HmacSha512`](../str/HmacSha512.md) | HmacSha512: HMAC-SHA-512, the code RFC 4231's vectors check. | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
 
-RFC 2104 HMAC ([`HMAC`](HMAC.md)) with [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector) primary operations and
-incremental streaming state ([`init`](#val-init), [`updateSlice`](#val-updateslice), [`update`](#val-update), [`finish`](#val-finish)).
+Harmonized [`Word8Vector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector)\-primary streaming HMAC interface.
 
 ## Interface
 
 <pre>
 signature HMAC =
 sig
-  type <a href="#type-state">state</a>
+  type <a href="#type-context">context</a>
   val <a href="#val-size">size</a> : int
-  val <a href="#val-init">init</a> : Word8Vector.vector -&gt; state
-  val <a href="#val-updateslice">updateSlice</a> : state * Word8VectorSlice.slice -&gt; state
-  val <a href="#val-update">update</a> : state * Word8Vector.vector -&gt; state
-  val <a href="#val-finish">finish</a> : state -&gt; Word8Vector.vector
+  val <a href="#val-init">init</a> : Word8Vector.vector -&gt; context
+  val <a href="#val-update">update</a> : context * Word8Vector.vector -&gt; context
+  val <a href="#val-updateslice">updateSlice</a> : context * Word8VectorSlice.slice -&gt; context
+  val <a href="#val-updatestring">updateString</a> : context * string -&gt; context
+  val <a href="#val-finish">finish</a> : context -&gt; Word8Vector.vector
+  val <a href="#val-finishhex">finishHex</a> : context -&gt; string
   val <a href="#val-mac">mac</a> : {<a href="#fld-mac.key">key</a> : Word8Vector.vector, <a href="#fld-mac.message">message</a> : Word8Vector.vector} -&gt; Word8Vector.vector
   val <a href="#val-macparts">macParts</a> : {<a href="#fld-macparts.key">key</a> : Word8Vector.vector, <a href="#fld-macparts.parts">parts</a> : Word8Vector.vector list} -&gt; Word8Vector.vector
-  val <a href="#val-macstring">macString</a> : {<a href="#fld-macstring.key">key</a> : string, <a href="#fld-macstring.message">message</a> : string} -&gt; string
+  val <a href="#val-machex">macHex</a> : {<a href="#fld-machex.key">key</a> : Word8Vector.vector, <a href="#fld-machex.message">message</a> : Word8Vector.vector} -&gt; string
+  val <a href="#val-macstring">macString</a> : {<a href="#fld-macstring.key">key</a> : string, <a href="#fld-macstring.message">message</a> : string} -&gt; Word8Vector.vector
 end
 </pre>
 
-### <a name="type-state"></a>`state`
+### <a name="type-context"></a>`context`
 
 ```sml
-type state
+type context
 ```
 
-Streaming HMAC state.
+Immutable running HMAC context.
 
 ### <a name="val-size"></a>`size`
 
@@ -71,39 +73,55 @@ Streaming HMAC state.
 val size : int
 ```
 
-Output MAC length in bytes (equals the underlying digest size).
+Output MAC length in bytes.
 
 ### <a name="val-init"></a>`init`
 
 ```sml
-val init : Word8Vector.vector -> state
+val init : Word8Vector.vector -> context
 ```
 
-`init key` initializes a streaming HMAC state keyed by `key`.
-
-### <a name="val-updateslice"></a>`updateSlice`
-
-```sml
-val updateSlice : state * Word8VectorSlice.slice -> state
-```
-
-`updateSlice (st, sl)` absorbs slice `sl` into `st`.
+`init key` initializes a streaming HMAC context keyed by `key`.
 
 ### <a name="val-update"></a>`update`
 
 ```sml
-val update : state * Word8Vector.vector -> state
+val update : context * Word8Vector.vector -> context
 ```
 
-`update (st, v)` absorbs byte vector `v` into `st`.
+`update (c, v)` absorbs byte vector `v` into `c`.
+
+### <a name="val-updateslice"></a>`updateSlice`
+
+```sml
+val updateSlice : context * Word8VectorSlice.slice -> context
+```
+
+`updateSlice (c, sl)` absorbs slice `sl` into `c`.
+
+### <a name="val-updatestring"></a>`updateString`
+
+```sml
+val updateString : context * string -> context
+```
+
+`updateString (c, s)` absorbs raw string bytes `s` into `c`.
 
 ### <a name="val-finish"></a>`finish`
 
 ```sml
-val finish : state -> Word8Vector.vector
+val finish : context -> Word8Vector.vector
 ```
 
-`finish st` returns the finalized [`size`](#val-size)\-byte MAC.
+`finish c` returns the finalized [`size`](#val-size)\-byte MAC vector.
+
+### <a name="val-finishhex"></a>`finishHex`
+
+```sml
+val finishHex : context -> string
+```
+
+`finishHex c` returns the finalized MAC as lowercase hex.
 
 ### <a name="val-mac"></a>`mac`
 
@@ -131,13 +149,26 @@ val macParts : {key : Word8Vector.vector, parts : Word8Vector.vector list} -> Wo
 | <a name="fld-macparts.key"></a>`key` | `Word8Vector.vector` |  |
 | <a name="fld-macparts.parts"></a>`parts` | `Word8Vector.vector list` |  |
 
+### <a name="val-machex"></a>`macHex`
+
+```sml
+val macHex : {key : Word8Vector.vector, message : Word8Vector.vector} -> string
+```
+
+`macHex {key, message}` computes the MAC and encodes it as lowercase hex.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-machex.key"></a>`key` | `Word8Vector.vector` |  |
+| <a name="fld-machex.message"></a>`message` | `Word8Vector.vector` |  |
+
 ### <a name="val-macstring"></a>`macString`
 
 ```sml
-val macString : {key : string, message : string} -> string
+val macString : {key : string, message : string} -> Word8Vector.vector
 ```
 
-`macString {key, message}` computes the MAC over raw byte strings.
+`macString {key, message}` computes the raw MAC over string inputs and returns raw bytes.
 
 | Field | Type | Description |
 | --- | --- | --- |

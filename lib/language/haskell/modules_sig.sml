@@ -13,7 +13,7 @@
    no export justifies itself. Instances are not names, and every instance
    a program declares is visible in all of it.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_MODULES =
 sig
   (* The two name spaces: values (variables, constructors, fields,
@@ -88,7 +88,7 @@ sig
 
   (* What is in scope in a module: the entities a name stands for, by
      `scopeKey`. *)
-  type scope = entity list HsStringMap.map
+  type scope = entity list StringMap.map
 
   (* `scopeKey (space, qual, name)` is the key of the name `name` qualified
      by `qual`, `""` for none, in the space `space`. *)
@@ -100,7 +100,7 @@ sig
 
   (* What `solve` makes of a group: each module's exports and scope, by
      identity, and the errors of the group's export and import lists. *)
-  type solved = {exports : entity list HsStringMap.map, scopes : scope HsStringMap.map,
+  type solved = {exports : entity list StringMap.map, scopes : scope StringMap.map,
                  errors : (HsSource.span * string) list}
 
   (* `solve {group, exportsOf, defOf}` solves the exports and the scopes

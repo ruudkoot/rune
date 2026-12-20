@@ -107,17 +107,16 @@ struct
 
   (* ---- Validation Helpers ---- *)
 
+  fun failExn (whereName, msg) = Money.FinanceError (whereName ^ ": " ^ msg)
+
   fun checkNonEmpty (whereName, fieldName, s) =
-    if String.size s > 0 then ()
-    else raise Money.FinanceError (whereName ^ ": " ^ fieldName ^ " must be non-empty")
+    ignore (FinanceUtil.checkNonEmpty failExn (whereName, fieldName, s))
 
   fun checkFinite (whereName, fieldName, x) =
-    if Real.isFinite x then ()
-    else raise Money.FinanceError (whereName ^ ": " ^ fieldName ^ " must be finite")
+    ignore (FinanceUtil.checkFinite failExn (whereName, fieldName, x))
 
   fun checkNonNegReal (whereName, fieldName, x) =
-    if Real.isFinite x andalso x >= 0.0 then ()
-    else raise Money.FinanceError (whereName ^ ": " ^ fieldName ^ " must be finite and non-negative")
+    ignore (FinanceUtil.checkNonNegFinite failExn (whereName, fieldName, x))
 
   fun checkDateWindow (whereName, eff, termOpt) =
     case termOpt of

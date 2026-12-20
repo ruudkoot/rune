@@ -5,7 +5,7 @@
    round-trip IEEE-754 binary64 flonums, and escapes strings, characters, and
    symbols cleanly per standard lexical rules.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature SCM_PRINT =
 sig
   (* ---- Printing modes ---- *)

@@ -3,7 +3,7 @@
    `TWO-WAY-STREAM`, `ECHO-STREAM`), Gray stream hook, and core I/O
    operations (docs/plans/language/lisp.md, M7, M22).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_STREAM =
 sig
   (* ---- Standard streams and lifecycle ---- *)

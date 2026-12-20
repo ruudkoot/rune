@@ -10,9 +10,8 @@ struct
   type settings={targets:target list,flags:string list,variables:(string*string) list,activeContext:string option,libraryRoot:string option}
   type context={id:string,label:string,name:string,target:string,build:string,ordinal:int,project:C.Project.t,source:C.Project.source}
   datatype selection=Loose | Selected of context | Ambiguous of context list
-  (* A table of chains, in which a name's first entry is the one a search of the
-     list it was made from finds. *)
-  type 'a table=(string*'a) list array
+  (* Lookup-only hash table backed by StringTable. *)
+  type 'a table='a StringTable.table
   (* changes: the files a client's watcher said changed, newest first, each by
      the input generation its event made, its key, and whether it came or
      went, which changes its directory too; changeFloor: the generation from
@@ -82,52 +81,30 @@ struct
   fun setRoots (workspace as Workspace {platform,roots,...},values) =
     let val ()=if length values>64 then invalid "too many workspace folders" else ()
         val ()=List.app (fn uri => ignore (U.parse uri)) values
-        val unique=List.foldl (fn (uri,all) => if List.exists (fn prior => prior=uri) all then all else all @ [uri]) [] values
-    in roots:=unique;invalidate workspace end
+        val (_,revUnique)=List.foldl (fn (uri,(seen,all)) =>
+          if StringSet.member (seen,uri) then (seen,all) else (StringSet.add (seen,uri),uri::all))
+          (StringSet.empty,[]) values
+    in roots:=List.rev revUnique;invalidate workspace end
   fun configure (workspace as Workspace {platform,settings=stored,...},value) =
     let val parsed=settings platform value
     in if parsed= !stored then () else (stored:=parsed;invalidate workspace) end
-  fun table count : 'a table=Array.array (2*count+1,[])
-  (* by a name's last 32 characters and its size: paths share long prefixes,
-     and a chain compares whole names *)
-  fun slot (chains:'a table,name)=
-    let val n=size name
-        fun go (i,hash)=if i>=n then hash else go (i+1,(hash*31+Char.ord (String.sub (name,i))) mod 1048573)
-    in go (Int.max (0,n-32),n mod 1048573) mod Array.length chains end
-  fun lookup (chains,name)=Option.map #2 (List.find (fn (other,_) => other=name) (Array.sub (chains,slot (chains,name))))
-  fun add (chains,name,value)=let val at=slot (chains,name) in Array.update (chains,at,(name,value) :: Array.sub (chains,at)) end
-  (* a table that grows, in which a name has one entry *)
-  type 'a store={chains:'a table ref,count:int ref}
-  fun store () : 'a store={chains=ref (table 32),count=ref 0}
-  fun fetch ({chains,...}:'a store,name)=lookup (!chains,name)
-  fun remove ({chains,count}:'a store,name)=
-    let val at=slot (!chains,name)
-        val (gone,kept)=List.partition (fn (other,_) => other=name) (Array.sub (!chains,at))
-    in Array.update (!chains,at,kept);count:= !count-length gone end
-  fun keep (s as {chains,count}:'a store,name,value)=
-    (remove (s,name);
-     if 2*(!count+1)<=Array.length (!chains) then () else
-       let val old= !chains
-           val grown=table (2*Array.length old)
-       in Array.app (List.app (fn (other,item) => add (grown,other,item))) old;chains:=grown end;
-     add (!chains,name,value);count:= !count+1)
-  fun entries ({chains,...}:'a store)=Array.foldl (op @) [] (!chains)
-  fun empty ({chains,count}:'a store)=(chains:=table 32;count:=0)
-  fun stored ({count,...}:'a store)= !count
+  fun table count : 'a table=StringTable.new count
+  fun lookup (chains:'a table,name)=StringTable.find (chains,name)
+  fun add (chains:'a table,name,value)=StringTable.insert (chains,name,value)
   (* Scoped settings by URI and by native key, made after a change to them, so
      that a file's configuration costs its depth and not the number of scopes. *)
   fun indexed (Workspace {platform,scoped,index,...}) =
     case !index of SOME tables => tables | NONE =>
-      let val uris=table (length (!scoped)) val keys=table (length (!scoped))
-          val ()=List.app (fn (uri,value) => (add (uris,uri,value);
-            Option.app (fn key => add (keys,key,value)) (nativeKey platform uri))) (List.rev (!scoped))
+      let val uris=StringTable.new (length (!scoped)) val keys=StringTable.new (length (!scoped))
+          val ()=List.app (fn (uri,value) => (StringTable.insert (uris,uri,value);
+            Option.app (fn key => StringTable.insert (keys,key,value)) (nativeKey platform uri))) (List.rev (!scoped))
           val tables={uris=uris,keys=keys}
       in index:=SOME tables;tables end
-  fun scopedAt (workspace,uri)=lookup (#uris (indexed workspace),uri)
+  fun scopedAt (workspace,uri)=StringTable.find (#uris (indexed workspace),uri)
   (* The longest key that holds a file's: itself, or a directory above it, with
      or without the slash that ends it. *)
   fun nearest (keys,key) =
-    let fun prefix count=lookup (keys,String.substring (key,0,count))
+    let fun prefix count=StringTable.find (keys,String.substring (key,0,count))
         fun above at=if at<0 then NONE else if String.sub (key,at)<> #"/" then above (at-1) else
           case prefix (at+1) of SOME value => SOME value | NONE =>
             (case prefix at of SOME value => SOME value | NONE => above (at-1))
@@ -138,7 +115,7 @@ struct
   fun configurationFor (workspace as Workspace {platform,settings,scoped,...},uri) =
     if null (!scoped) then !settings else
     let val {uris,keys}=indexed workspace
-    in case lookup (uris,uri) of SOME settings => settings
+    in case StringTable.find (uris,uri) of SOME settings => settings
        | NONE => getOpt (Option.mapPartial (fn key => nearest (keys,key)) (nativeKey platform uri),!settings) end
   fun configureAt (workspace as Workspace {platform,scoped,index,...},uri,value) =
     let val previous=configurationFor(workspace,uri)
@@ -150,9 +127,8 @@ struct
   (* Settings for many documents at once, each as one configureAt would leave
      them, the last in the list the newest. A worker's plan, so no generation moves. *)
   fun assign (Workspace {scoped,index,...},entries) =
-    let val fresh=table (length entries)
-        val ()=List.app (fn (uri,value) => add (fresh,uri,value)) entries
-    in scoped:=List.rev entries @ List.filter (fn (uri,_) => not (isSome (lookup (fresh,uri)))) (!scoped);index:=NONE end
+    let val fresh=List.foldl (fn ((uri,_),s) => StringSet.add (s,uri)) StringSet.empty entries
+    in scoped:=List.rev entries @ List.filter (fn (uri,_) => not (StringSet.member (fresh,uri))) (!scoped);index:=NONE end
   fun choose (Workspace {choices,generation,...},uri,id) =
     (choices:=(uri,id) :: List.filter (fn (document,_) => document<>uri) (!choices);
      generation:=IntInf.+(!generation,1))
@@ -186,13 +162,13 @@ struct
   fun below (root,path)=root=path orelse String.isPrefix (if String.isSuffix "/" root then root else root ^ "/") path
   (* What a path is known by: remembered, for a path's key does not change
      where the path alone gives it (at most a million) *)
-  val known=store () : string store
+  val known=StringTable.new 32 : string StringTable.table
   fun pathKey platform path =
     let val name=(if platform=U.Windows then "w:" else "p:") ^ path
-    in case fetch (known,name) of SOME key => key | NONE =>
+    in case StringTable.find (known,name) of SOME key => key | NONE =>
        let val (uri,pure)=(U.fromPath (platform,path),true) handle U.Invalid => (U.fromPath (platform,OS.FileSys.fullPath path),false)
            val key=case U.native (platform,uri) of SOME {key,...} => key | NONE => path
-       in if pure andalso stored known<1000000 then keep (known,name,key) else ();key end end
+       in if pure andalso StringTable.size known<1000000 then StringTable.insert (known,name,key) else ();key end end
     handle OS.SysErr _ => path
   (* The file a key names, remembered where the client's events would say
      that it changed (vouch, which the worker sets, and unknow, which it
@@ -215,25 +191,26 @@ struct
   (* The key by which a client's file events name what a path names: its key,
      or with its ".." arcs taken out where that is the same file (it is not
      through a symbolic link to a directory), remembered; NONE where not. *)
-  val eventKeys=store () : string option store
+  val eventKeys=StringTable.new 32 : string option StringTable.table
   fun eventKey platform path=
     let val key=pathKey platform path
     in if not (String.isSubstring ".." key) then SOME key else
-       case fetch (eventKeys,key) of SOME known => known | NONE =>
+       case StringTable.find (eventKeys,key) of SOME known => known | NONE =>
        if not (List.exists (fn arc => arc="..") (String.fields (fn c => c= #"/") key)) then SOME key else
        let val clean=case lexical key of NONE => NONE | SOME clean =>
              ((if OS.FileSys.compare (OS.FileSys.fileId path,OS.FileSys.fileId clean)=EQUAL then SOME clean else NONE)
               handle OS.SysErr _ => NONE)
-       in if stored eventKeys<1000000 then keep (eventKeys,key,clean) else ();clean end end
-  val identities=store () : OS.FileSys.file_id option store
+       in if StringTable.size eventKeys<1000000 then StringTable.insert (eventKeys,key,clean) else ();clean end end
+  val identities=StringTable.new 32 : OS.FileSys.file_id option StringTable.table
   (* the key by which events vouch for a file, where they do; the worker says *)
   val vouch=ref (fn _ : string => NONE : string option)
-  fun unknow NONE=empty identities
-    | unknow (SOME keys)=List.app (fn key => remove (identities,key)) keys
+  fun unknow NONE=StringTable.clear identities
+    | unknow (SOME keys)=List.app (fn key => ignore (StringTable.remove (identities,key))) keys
   fun identityOf (path,_)=
     let fun look ()=SOME (OS.FileSys.fileId path) handle OS.SysErr _ => NONE
     in case !vouch path of NONE => look () | SOME key =>
-       case fetch (identities,key) of SOME id => id | NONE => let val id=look () in keep (identities,key,id);id end end
+       case StringTable.find (identities,key) of SOME id => id | NONE =>
+         let val id=look () in StringTable.insert (identities,key,id);id end end
   (* whether a path names a file, its key and its file found once *)
   fun sameAs platform path=
     let val key=pathKey platform path
@@ -243,11 +220,12 @@ struct
        in otherKey=key orelse (case mine () of NONE => false
             | SOME a => case identityOf (other,otherKey) of SOME b => OS.FileSys.compare (a,b)=EQUAL | NONE => false) end end
   (* the path of a file URI, remembered, for it does not change *)
-  val uriPaths=store () : string store
+  val uriPaths=StringTable.new 32 : string StringTable.table
   fun uriPath platform uri=
     let val name=(if platform=U.Windows then "w:" else "p:") ^ uri
-    in case fetch (uriPaths,name) of SOME path => path | NONE =>
-       let val path=filePath platform uri in if stored uriPaths<1000000 then keep (uriPaths,name,path) else ();path end end
+    in case StringTable.find (uriPaths,name) of SOME path => path | NONE =>
+       let val path=filePath platform uri
+       in if StringTable.size uriPaths<1000000 then StringTable.insert (uriPaths,name,path) else ();path end end
   (* Files the client's watcher says changed (workspace/didChangeWatchedFiles):
      a plan made at an input generation sees what changed since without a
      look at the disk, where the client watches (D28). The last 4096 are
@@ -290,8 +268,7 @@ struct
           read (if String.isSuffix ".build" file then join platform (directory,file) :: result else result)
         val files=(read [] before OS.FileSys.closeDir stream)
           handle e => (OS.FileSys.closeDir stream handle _ => ();raise e)
-        fun insert (x,[])= [x] | insert (x,y::rest)=if x<y then x::y::rest else y::insert (x,rest)
-    in List.foldl insert [] files end handle OS.SysErr _ => []
+    in ListSort.sort String.compare files end handle OS.SysErr _ => []
   (* the directories a file's builds are looked for in: its own and those above
      it, up to the folder of the client that holds it *)
   fun directories (Workspace {platform,roots,...},path) =

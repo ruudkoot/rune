@@ -140,8 +140,8 @@ struct
             if v >= #1 (Vector.sub (rs, 0)) then search (rs, 0, Vector.length rs) else piece older
     in piece (Array.sub (ranges, k)) end
   (* the type variables of the units loaded, by their ids: one cell for each *)
-  val tvars : T.tvar ref IntTable.table ref = ref (IntTable.table 1024)
-  val () = CompilerState.refRoot ("UnitBasis.tvars", tvars, IntTable.copy)
+  val tvars : T.tvar ref StampTable.table ref = ref (StampTable.table 1024)
+  val () = CompilerState.refRoot ("UnitBasis.tvars", tvars, StampTable.copy)
 
   (* Who bound each name of the top level the session has, by its kind and
      name as Usage records them ("v x", "s A", "fix ++", ...): the identity of
@@ -175,17 +175,17 @@ struct
      and what the copies take of the globals it names, and that a reader
      would only throw away (bodyHash); and the names a read function's own
      names get, below 0, each read its own *)
-  val inlineHashes : string IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("UnitBasis.inlineHashes", inlineHashes, IntTable.copy)
-  fun inlineHash (g : int) : string option = IntTable.find (!inlineHashes, g)
+  val inlineHashes : string StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("UnitBasis.inlineHashes", inlineHashes, StampTable.copy)
+  fun inlineHash (g : int) : string option = StampTable.find (!inlineHashes, g)
   val privateNext = ref ~2
   val () = CompilerState.cellRoot ("UnitBasis.privateNext", privateNext)
   val () = Pass.counter privateNext
   val fpMemo : string option StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("UnitBasis.fpMemo", fpMemo)
   (* the static layer's fingerprints of the type names, as tyconFps below *)
-  val staticTycons : string IntTable.table ref = ref (IntTable.table 64)
-  val () = CompilerState.refRoot ("UnitBasis.staticTycons", staticTycons, IntTable.copy)
+  val staticTycons : string StampTable.table ref = ref (StampTable.table 64)
+  val () = CompilerState.refRoot ("UnitBasis.staticTycons", staticTycons, StampTable.copy)
   (* RUNE_STATIC_LOAD: a load in a compile that makes no code enters nothing of
      the ABI layer in the compiler's tables: what a reader of the static
      layer alone gets, which must be what elaboration needs (docs/units.md) *)
@@ -216,8 +216,8 @@ struct
   val oracleFile : string option ref = ref NONE
   val () = CompilerState.cellRoot ("UnitBasis.oracleFile", oracleFile)
   (* what an import that is a value is, by stamp, once worked out (importStamp) *)
-  val stampFps : string IntTable.table ref = ref (IntTable.table 64)
-  val () = CompilerState.refRoot ("UnitBasis.stampFps", stampFps, IntTable.copy)
+  val stampFps : string StampTable.table ref = ref (StampTable.table 64)
+  val () = CompilerState.refRoot ("UnitBasis.stampFps", stampFps, StampTable.copy)
   (* the fingerprints of the signatures' structures that a usage's stream
      names by reference (fpChild), by mode, unit, signature and path, once
      worked out (functors-units M11) *)
@@ -249,9 +249,10 @@ struct
      the globals of the units before them, which ToMid keeps *)
   fun startSession () =
     (units := []; byIdentity := StringMap.empty; aliases := StringMap.empty; builtin := counters ();
-     Array.modify (fn _ => []) ranges; tvars := IntTable.table 1024; binders := StringMap.empty;
+     T.sealedInt64 := NONE; T.sealedWord64 := NONE; T.sealedIntInf := NONE;
+     Array.modify (fn _ => []) ranges; tvars := StampTable.table 1024; binders := StringMap.empty;
      fpMemo := StringMap.empty; refMemo := StringMap.empty; unitSigs := StringMap.empty; schemeMemo := IntMap.empty;
-     stampFps := IntTable.table 64; staticTycons := IntTable.table 64; layerDump := OS.Process.getEnv "RUNE_LAYER_DUMP";
+     stampFps := StampTable.table 64; staticTycons := StampTable.table 64; layerDump := OS.Process.getEnv "RUNE_LAYER_DUMP";
      oracleFile := OS.Process.getEnv "RUNE_FP_ORACLE";
      staticLoad := isSome (OS.Process.getEnv "RUNE_STATIC_LOAD");
      sigLocals := StringMap.empty; targetOrders := StringMap.empty; templates := StringMap.empty;
@@ -308,7 +309,7 @@ struct
 
   (* The path that reaches each name of a loaded unit in what it declared,
      by kind and stamp: the first, in the order of the names *)
-  val paths : string IntTable.table vector = Vector.tabulate (3, fn _ => IntTable.table 64)
+  val paths : string StampTable.table vector = Vector.tabulate (3, fn _ => StampTable.table 64)
   val () = CompilerState.tableVectorRoot ("UnitBasis.paths", paths)
   (* and the other way: by a loaded unit's identity, the name of each kind that
      a path reaches in it, by kind and path *)
@@ -341,7 +342,7 @@ struct
         if not (own (k, s)) then ()
         else
           (reached := StringMap.insert (!reached, pathKey (k, p), s);
-           if isSome (IntTable.find (Vector.sub (paths, k), s)) then () else IntTable.insert (Vector.sub (paths, k), s, p))
+           if isSome (StampTable.find (Vector.sub (paths, k), s)) then () else StampTable.insert (Vector.sub (paths, k), s, p))
     in
       walkPaths (delta, sigs, put);
       byPath := StringMap.insert (!byPath, #identity u, !reached);
@@ -352,11 +353,11 @@ struct
   (* the same paths, of the type names of a unit not loaded: by each the path
      notePaths would give it, which an entry names a type by while its
      identity moves (the compiler library's analysis) *)
-  fun typePaths (delta : Env.env, sigs : (string * SigMatch.sigma) list) : string IntTable.table =
+  fun typePaths (delta : Env.env, sigs : (string * SigMatch.sigma) list) : string StampTable.table =
     let
-      val found = IntTable.table 64
+      val found = StampTable.table 64
       fun put (k, s, p) =
-        if k <> kTycon orelse isSome (IntTable.find (found, s)) then () else IntTable.insert (found, s, p)
+        if k <> kTycon orelse isSome (StampTable.find (found, s)) then () else StampTable.insert (found, s, p)
     in walkPaths (delta, sigs, put); found end
 
   (* What the cache keeps of a unit by its identity, for a unit compiled
@@ -366,7 +367,7 @@ struct
     List.concat
       (List.map (fn k =>
                    List.mapPartial (fn i => Option.map (fn p => (k, i, p))
-                                                       (IntTable.find (Vector.sub (paths, k), Vector.sub (#base u, k) + i)))
+                                                       (StampTable.find (Vector.sub (paths, k), Vector.sub (#base u, k) + i)))
                                    (List.tabulate (Vector.sub (#count u, k), fn i => i)))
                 [kStamp, kTycon])
 
@@ -378,7 +379,7 @@ struct
     else
       case rangeOf (k, s) of
         SOME (b, u) =>
-          #name u ^ ":" ^ (case IntTable.find (Vector.sub (paths, k), s) of
+          #name u ^ ":" ^ (case StampTable.find (Vector.sub (paths, k), s) of
                              SOME p => p
                            | NONE => "#" ^ Int.toString (s - b))
       | NONE => "?" ^ Int.toString s
@@ -389,7 +390,7 @@ struct
   (* what a type name is, by stamp, once worked out: its anchor and what
      defines it, so that a change of the definition shows in every
      fingerprint that names it *)
-  val tyconFps : string IntTable.table = IntTable.table 64
+  val tyconFps : string StampTable.table = StampTable.table 64
   val () = CompilerState.tableRoot ("UnitBasis.tyconFps", tyconFps)
   (* whether a value's fingerprint names the value (not for a signature's
      ABI: sigFingerprint) *)
@@ -457,8 +458,8 @@ struct
 
   (* the type names worked out in this fingerprint that are not kept: the
      unit's own, whose stamps are given again after it is loaded *)
-  val scratch : string IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("UnitBasis.scratch", scratch, IntTable.copy)
+  val scratch : string StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("UnitBasis.scratch", scratch, StampTable.copy)
   (* the group of type names whose definitions are being written, by stamp *)
   val members : unit IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("UnitBasis.members", members)
@@ -475,19 +476,19 @@ struct
   (* f under the static layer, or as it is *)
   fun inStatic (f : unit -> 'a) : 'a =
     let
-      val () = (staticLayer := true; scratch := IntTable.table 16)
+      val () = (staticLayer := true; scratch := StampTable.table 16)
       val x = f () handle e => (staticLayer := false; raise e)
     in staticLayer := false; x end
 
   fun knownTycon (s : int) : string option =
     if !staticLayer then
-      (case IntTable.find (!staticTycons, s) of
+      (case StampTable.find (!staticTycons, s) of
          SOME f => SOME f
-       | NONE => IntTable.find (!scratch, s))
+       | NONE => StampTable.find (!scratch, s))
     else
-      case IntTable.find (tyconFps, s) of
+      case StampTable.find (tyconFps, s) of
         SOME f => SOME f
-      | NONE => IntTable.find (!scratch, s)
+      | NONE => StampTable.find (!scratch, s)
 
   fun hashed (site : string) (f : P.writer -> unit) : string = let val w = P.writer () in f w; hashAt (site, P.contents w) end
 
@@ -518,7 +519,7 @@ struct
                      | NONE => []
     in
       if !staticLayer then fromCons else
-      case IntTable.find (Ty.realizations, s) of
+      case StampTable.find (Ty.realizations, s) of
         SOME (T.TName c) => if IntMap.member (local', #stamp c) then fromCons else c :: fromCons
       | SOME (T.TAbbrev (_, body)) => tyconsOf (local', body, fromCons)
       | NONE => fromCons
@@ -560,14 +561,14 @@ struct
      (* the global it is (Expand.globalAliases), which a use of it
         is, and what that one is to a call *)
      if !anchorValues then
-       ((case IntTable.find (!Expand.globalAliases, stamp) of
+       ((case StampTable.find (!Expand.globalAliases, stamp) of
            SOME h =>
              (P.byte (w, 1); P.string (w, anchor (kStamp, h));
               P.option P.string (w, IntMap.find (!Translate.primAliases, h));
-              P.option P.string (w, IntTable.find (!Expand.primGlobals, h));
+              P.option P.string (w, StampTable.find (!Expand.primGlobals, h));
               P.bool (w, IntMap.member (!Lower.knownBefore, h)))
          | NONE => P.byte (w, 0));
-        P.option P.string (w, IntTable.find (!Expand.primGlobals, stamp)))
+        P.option P.string (w, StampTable.find (!Expand.primGlobals, stamp)))
      else ())
 
   (* of a type: its generic variables numbered by first occurrence (tvs) *)
@@ -612,25 +613,25 @@ struct
      completed: the groups it names are done before it *)
   and groups (local', root : T.tycon) : unit =
     let
-      val index : int IntTable.table = IntTable.table 16
-      val low : int IntTable.table = IntTable.table 16
+      val index : int StampTable.table = StampTable.table 16
+      val low : int StampTable.table = StampTable.table 16
       val stack : T.tycon list ref = ref []
       val counter = ref 0
-      fun lowOf s = valOf (IntTable.find (low, s))
+      fun lowOf s = valOf (StampTable.find (low, s))
       fun visit (c : T.tycon) : unit =
         let
           val s = #stamp c
           val i = !counter
-          val () = (counter := i + 1; IntTable.insert (index, s, i); IntTable.insert (low, s, i); stack := c :: !stack)
+          val () = (counter := i + 1; StampTable.insert (index, s, i); StampTable.insert (low, s, i); stack := c :: !stack)
           fun edge (d : T.tycon) =
             let val t = #stamp d
             in
               if isSome (knownTycon t) then ()
               else
-                case IntTable.find (index, t) of
+                case StampTable.find (index, t) of
                   (* visited, not done: on the stack *)
-                  SOME ti => IntTable.insert (low, s, Int.min (lowOf s, ti))
-                | NONE => (visit d; IntTable.insert (low, s, Int.min (lowOf s, lowOf t)))
+                  SOME ti => StampTable.insert (low, s, Int.min (lowOf s, ti))
+                | NONE => (visit d; StampTable.insert (low, s, Int.min (lowOf s, lowOf t)))
             end
           val () = List.app edge (definitionNames (local', s))
           fun pop acc =
@@ -658,7 +659,7 @@ struct
       val () = members := outer
       fun keep s = isSome (rangeOf (kTycon, s)) orelse s < Vector.sub (!builtin, kTycon)
     in
-      List.app (fn (a, c) => IntTable.insert (if not (keep (#stamp c)) then !scratch
+      List.app (fn (a, c) => StampTable.insert (if not (keep (#stamp c)) then !scratch
                                               else if !staticLayer then !staticTycons else tyconFps,
                                               #stamp c, a ^ "#" ^ g)) named
     end
@@ -678,7 +679,7 @@ struct
       | NONE => P.nat (w, 0));
      if !staticLayer then P.byte (w, 0)
      else
-       case IntTable.find (Ty.realizations, s) of
+       case StampTable.find (Ty.realizations, s) of
          SOME f => (P.byte (w, 1); fpFcn (w, local', f))
        | NONE => P.byte (w, 0))
 
@@ -865,7 +866,7 @@ struct
      q of a structure may say the structure is: the unit, the signature's
      name and itself, the path, and the structure *)
   fun candidateAt (q : string list, s : int) : (loaded * string * SigMatch.sigma * string list * Env.env) option =
-    case (IntTable.find (Vector.sub (paths, kStamp), s), rangeOf (kStamp, s)) of
+    case (StampTable.find (Vector.sub (paths, kStamp), s), rangeOf (kStamp, s)) of
       (SOME p, SOME (_, u)) =>
         if not (String.isPrefix "sig:" p) then NONE
         else
@@ -1008,7 +1009,7 @@ struct
          then ListPair.app (fn ((n1, v1), (n2, v2)) => if n1 = n2 then value (v1, v2) else raise NoMatch) (c1, c2)
          else raise NoMatch)
       fun keysEq (m1 : 'a StringMap.map, m2 : 'b StringMap.map) : bool =
-        StringMap.numItems m1 = StringMap.numItems m2
+        StringMap.size m1 = StringMap.size m2
         andalso StringMap.foldli (fn (n, _, ok) => ok andalso isSome (StringMap.find (m2, n))) true m1
       fun env (Env.Env {vals = v1, tys = t1, strs = s1, ...}, Env.Env {vals = v2, tys = t2, strs = s2, ...}) : unit =
         if not (keysEq (v1, v2) andalso keysEq (t1, t2) andalso keysEq (s1, s2)) then raise NoMatch
@@ -1142,7 +1143,7 @@ struct
          then ListPair.app (fn ((n1, v1), (n2, v2)) => if n1 = n2 then con (v1, v2) else raise NoMatch) (c1, c2)
          else raise NoMatch)
       fun keysEq (m1 : 'a StringMap.map, m2 : 'b StringMap.map) : bool =
-        StringMap.numItems m1 = StringMap.numItems m2
+        StringMap.size m1 = StringMap.size m2
         andalso StringMap.foldli (fn (n, _, ok) => ok andalso isSome (StringMap.find (m2, n))) true m1
       fun env (Env.Env {vals = v1, tys = t1, strs = s1, ...}, Env.Env {vals = v2, tys = t2, strs = s2, ...}) : unit =
         if not (keysEq (v1, v2) andalso keysEq (t1, t2) andalso keysEq (s1, s2))
@@ -1169,39 +1170,39 @@ struct
 
   (* the types an environment has, in the order a template numbers them *)
   fun envTypes (f : T.ty -> unit) (Env.Env {vals, tys, strs, ...}) : unit =
-    (List.app (fn (_, v) => f (schemeOf v)) (StringMap.listItemsi vals);
+    (List.app (fn (_, v) => f (schemeOf v)) (StringMap.toList vals);
      List.app (fn (_, Env.TyStr {fcn, cons}) =>
                  ((case fcn of T.TAbbrev (_, b) => f b | T.TName _ => ());
-                  List.app (fn (_, v) => f (schemeOf v)) cons)) (StringMap.listItemsi tys);
-     List.app (fn (_, e) => envTypes f e) (StringMap.listItemsi strs))
+                  List.app (fn (_, v) => f (schemeOf v)) cons)) (StringMap.toList tys);
+     List.app (fn (_, e) => envTypes f e) (StringMap.toList strs))
 
   fun makeTemplate (cl : int IntMap.map, c : Env.env) : template =
     let
-      val table : (int list * string list * int) list IntTable.table = IntTable.table 1024
+      val table : (int list * string list * int) list StampTable.table = StampTable.table 1024
       val nodes : tnode list ref = ref []
       val origs : T.ty list ref = ref []
       val owns : bool list ref = ref []
       val count = ref 0
-      val ownedSoFar : bool IntTable.table = IntTable.table 1024
-      fun owned i = getOpt (IntTable.find (ownedSoFar, i), false)
+      val ownedSoFar : bool StampTable.table = StampTable.table 1024
+      fun owned i = getOpt (StampTable.find (ownedSoFar, i), false)
       fun fresh (node : tnode, orig : T.ty, own : bool) : int =
         let val i = !count
         in count := i + 1; nodes := node :: !nodes; origs := orig :: !origs; owns := own :: !owns;
-           IntTable.insert (ownedSoFar, i, own); i end
+           StampTable.insert (ownedSoFar, i, own); i end
       fun add (ints : int list, labels : string list, node : tnode, orig : T.ty, own : bool) : int =
         let
           val h = List.foldl (fn (x, h) => (h * 31 + x mod 1000003) mod 1000003) (List.length labels) ints
-          val bucket = getOpt (IntTable.find (table, h), [])
+          val bucket = getOpt (StampTable.find (table, h), [])
         in
           case List.find (fn (is, ls, _) => is = ints andalso ls = labels) bucket of
             SOME (_, _, i) => i
-          | NONE => let val i = fresh (node, orig, own) in IntTable.insert (table, h, (ints, labels, i) :: bucket); i end
+          | NONE => let val i = fresh (node, orig, own) in StampTable.insert (table, h, (ints, labels, i) :: bucket); i end
         end
       fun intern (t : T.ty) : int =
         case T.prune t of
           t' as T.TVar (r as ref (T.Unbound {id, ...})) =>
             (* by its id where it is the variable of that id the session has *)
-            (case IntTable.find (!tvars, id) of
+            (case StampTable.find (!tvars, id) of
                SOME cell => if cell = r then add ([0, id], [], NVar, t', false) else fresh (NVar, t', false)
              | NONE => fresh (NVar, t', false))
         | t' as T.TVar _ => fresh (NVar, t', false)
@@ -1296,9 +1297,9 @@ struct
         in Env.TyStr {fcn = fcn', cons = cons'} end
       fun go (Env.Env {vals, tys, strs, origins}) : Env.env =
         let
-          val vals' = List.foldl (fn ((n, v), m) => StringMap.insert (m, n, value v)) StringMap.empty (StringMap.listItemsi vals)
-          val tys' = List.foldl (fn ((n, t), m) => StringMap.insert (m, n, tystr t)) StringMap.empty (StringMap.listItemsi tys)
-          val strs' = List.foldl (fn ((n, e), m) => StringMap.insert (m, n, go e)) StringMap.empty (StringMap.listItemsi strs)
+          val vals' = List.foldl (fn ((n, v), m) => StringMap.insert (m, n, value v)) StringMap.empty (StringMap.toList vals)
+          val tys' = List.foldl (fn ((n, t), m) => StringMap.insert (m, n, tystr t)) StringMap.empty (StringMap.toList tys)
+          val strs' = List.foldl (fn ((n, e), m) => StringMap.insert (m, n, go e)) StringMap.empty (StringMap.toList strs)
         in Env.Env {vals = vals', tys = tys', strs = strs', origins = origins} end
       val en = go c
     in
@@ -1332,9 +1333,9 @@ struct
   fun fpEnvInto (w : P.writer, local' : int IntMap.map, v : Env.env) : unit =
     case v of
       Env.Env {vals = vals', tys = tys', strs = strs', origins = _} =>
-        ((P.nat (w, StringMap.numItems vals'); StringMap.appi (fn (n_1, x_2) => (P.string (w, n_1); fpVal (w, local', x_2))) vals');
-         (P.nat (w, StringMap.numItems tys'); StringMap.appi (fn (n_3, x_4) => (P.string (w, n_3); fpTyStr (w, local', x_4))) tys');
-         (P.nat (w, StringMap.numItems strs'); StringMap.appi (fn (n_5, x_6) => (P.string (w, n_5); fpChild (w, local', x_6))) strs'))
+        ((P.nat (w, StringMap.size vals'); StringMap.appi (fn (n_1, x_2) => (P.string (w, n_1); fpVal (w, local', x_2))) vals');
+         (P.nat (w, StringMap.size tys'); StringMap.appi (fn (n_3, x_4) => (P.string (w, n_3); fpTyStr (w, local', x_4))) tys');
+         (P.nat (w, StringMap.size strs'); StringMap.appi (fn (n_5, x_6) => (P.string (w, n_5); fpChild (w, local', x_6))) strs'))
   (* ---- end of fingerprints of environments ---- *)
 
   (* a child: whole as before but in a usage's stream, and there a byte, 0
@@ -1408,7 +1409,7 @@ struct
       fun child (kind : string, n : string, f : unit -> string) : string =
         case memo (binder, kind ^ " " ^ prefix ^ n, fn () => SOME (f ())) of SOME d => d | NONE => ""
       fun entries (kind : string, m : 'a StringMap.map, f : string * 'a -> unit -> string) =
-        (P.nat (w, StringMap.numItems m); StringMap.appi (fn (n, x) => (P.string (w, n); P.string (w, child (kind, n, f (n, x))))) m)
+        (P.nat (w, StringMap.size m); StringMap.appi (fn (n, x) => (P.string (w, n); P.string (w, child (kind, n, f (n, x))))) m)
     in
       entries ("v", vals, fn (_, v) => fn () => hashed "v" (fn w => fpVal (w, IntMap.empty, v)));
       entries ("t", tys, fn (_, t) => fn () => hashed "t" (fn w => fpTyStr (w, IntMap.empty, t)));
@@ -1444,7 +1445,7 @@ struct
              (* a usage too: a unit made with one is not the other's *)
              (fn sg => if (Usage.use ("whole", "on"); !wholeFingerprints) then "whole"
                        else
-                         let val () = (anchorValues := false; scratch := IntTable.table 16)
+                         let val () = (anchorValues := false; scratch := StampTable.table 16)
                              (* the ABI's form too: a structure's record with
                                 its substructures' records nested (D3), so that
                                 a module made for the flat records before is
@@ -1468,7 +1469,7 @@ struct
                 if (Usage.use ("whole", "on"); !wholeFingerprints) then "whole"
                 else
                   let
-                    val () = (anchorValues := false; scratch := IntTable.table 16)
+                    val () = (anchorValues := false; scratch := StampTable.table 16)
                     val local' = localsOf (#bound param @ #bound result)
                     val f = labelled "funabi"
                               (fn () => hashed "funabi"
@@ -1539,7 +1540,7 @@ struct
       val (strs, last) = (List.take (path, List.length path - 1), List.last path)
       val env = case !Env.session of SOME e => e | NONE => Env.initial
       fun inStr f = case Env.findStr' (env, strs) of SOME e => f e | NONE => NONE
-      val () = scratch := IntTable.table 16
+      val () = scratch := StampTable.table 16
     in
       case kind of
         "v" => inStr (fn e => Option.map (fn v => hashed "v" (fn w => fpVal (w, IntMap.empty, v))) (StringMap.find (Env.vals e, last)))
@@ -1808,19 +1809,22 @@ struct
       fun range k = (Vector.sub (#counters s, k), Vector.sub (now, k))
       val (s0, s1) = range kStamp
       val (t0, t1) = range kTycon
+      fun clearSealed (r : int option ref) =
+        case !r of SOME st => if st >= t0 andalso st < t1 then r := NONE else () | NONE => ()
       fun withoutRange m = IntMap.foldRange (fn (stamp, _, kept) => IntMap.remove (kept, stamp)) m (t0, t1) m
     in
       Elaborate.restore (#snapshot s); Translate.primAliases := #primAliases s; Lower.knownBefore := #knownBefore s;
-      IntTable.removeRange (Ty.binders, s0, s1);
-      IntTable.removeRange (Ty.exnArgs, s0, s1);
-      IntTable.removeRange (!Expand.globalAliases, s0, s1);
-      IntTable.removeRange (!Expand.primGlobals, s0, s1);
-      IntTable.removeRange (!Expand.importedValues, s0, s1);
-      IntTable.removeRange (!ToMid.importedSchemes, s0, s1);
-      IntTable.removeRange (!inlineHashes, s0, s1);
-      IntTable.removeRange (Env.stampOrigins, s0, s1);
-      IntTable.removeRange (Ty.realizations, t0, t1);
-      IntTable.removeRange (!staticTycons, t0, t1);
+      clearSealed T.sealedInt64; clearSealed T.sealedWord64; clearSealed T.sealedIntInf;
+      StampTable.removeRange (Ty.binders, s0, s1);
+      StampTable.removeRange (Ty.exnArgs, s0, s1);
+      StampTable.removeRange (!Expand.globalAliases, s0, s1);
+      StampTable.removeRange (!Expand.primGlobals, s0, s1);
+      StampTable.removeRange (!Expand.importedValues, s0, s1);
+      StampTable.removeRange (!ToMid.importedSchemes, s0, s1);
+      StampTable.removeRange (!inlineHashes, s0, s1);
+      StampTable.removeRange (Env.stampOrigins, s0, s1);
+      StampTable.removeRange (Ty.realizations, t0, t1);
+      StampTable.removeRange (!staticTycons, t0, t1);
       Ty.pinned := withoutRange (!Ty.pinned);
       Ty.openTypes := withoutRange (!Ty.openTypes);
       Env.typeOrigins := withoutRange (!Env.typeOrigins)
@@ -1834,16 +1838,19 @@ struct
     let
       val now = counters ()
       fun outside k s = s < Vector.sub (at, k) orelse s >= Vector.sub (now, k)
+      fun dropSealed (r : int option ref) =
+        case !r of SOME st => if outside kTycon st then () else r := NONE | NONE => ()
     in
-      IntTable.removeRange (Ty.binders, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
-      IntTable.removeRange (Ty.exnArgs, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
-      IntTable.removeRange (!Expand.globalAliases, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
-      IntTable.removeRange (!Expand.primGlobals, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
-      IntTable.removeRange (!Expand.importedValues, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
-      IntTable.removeRange (!ToMid.importedSchemes, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
-      IntTable.removeRange (!inlineHashes, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
-      IntTable.removeRange (Ty.realizations, Vector.sub (at, kTycon), Vector.sub (now, kTycon));
-      IntTable.removeRange (!staticTycons, Vector.sub (at, kTycon), Vector.sub (now, kTycon));
+      dropSealed T.sealedInt64; dropSealed T.sealedWord64; dropSealed T.sealedIntInf;
+      StampTable.removeRange (Ty.binders, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (Ty.exnArgs, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (!Expand.globalAliases, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (!Expand.primGlobals, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (!Expand.importedValues, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (!ToMid.importedSchemes, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (!inlineHashes, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (Ty.realizations, Vector.sub (at, kTycon), Vector.sub (now, kTycon));
+      StampTable.removeRange (!staticTycons, Vector.sub (at, kTycon), Vector.sub (now, kTycon));
       Ty.datatypes := IntMap.filteri (fn (s, _) => outside kTycon s) (!Ty.datatypes);
       Ty.pinned := IntMap.filteri (fn (s, _) => outside kTycon s) (!Ty.pinned);
       Ty.openTypes := IntMap.filteri (fn (s, _) => outside kTycon s) (!Ty.openTypes);
@@ -1870,43 +1877,43 @@ struct
               side : P.writer,                         (* the sidecar: origins, in the order they are met *)
               spans : bool ref,                        (* whether an origin was written at all *)
               start : int vector,
-              own : int IntTable.table vector,         (* per kind: a value -> its number *)
+              own : int StampTable.table vector,         (* per kind: a value -> its number *)
               count : int ref vector,
               queue : (int * int) list ref,            (* own names whose tables are to be written, newest first *)
               names : int StringMap.map ref,           (* the identities named, by their place in the header *)
               nnames : int ref,                        (* how many *)
-              refs : int IntTable.table,               (* the same, by the unit's range of a kind (3 * base + kind) *)
+              refs : int StampTable.table,               (* the same, by the unit's range of a kind (3 * base + kind) *)
               nameList : string list ref,              (* the same, newest first *)
-              imports : int IntTable.table vector,     (* per kind: another unit's name -> its place in the imports *)
+              imports : int StampTable.table vector,     (* per kind: another unit's name -> its place in the imports *)
               nimports : int ref vector,               (* how many *)
               importList : (int * int * int) list ref vector, (* per kind, newest first: the name, its unit's place, its number *)
-              records : T.tycon IntTable.table,        (* type names of other units written, by stamp *)
+              records : T.tycon StampTable.table,        (* type names of other units written, by stamp *)
               targets : (loaded * string) list ref,    (* signatures of other units referred to, newest first *)
               sigUnits : int StringMap.map ref,        (* the units of those, by their place in the static layer *)
               sigUnitList : string list ref,           (* the same, newest first *)
-              tycons : int IntTable.table, ntycons : int ref,
-              keys : (int list * string list * int) list IntTable.table,   (* each type's key, by what it is made of (intern) *)
+              tycons : int StampTable.table, ntycons : int ref,
+              keys : (int list * string list * int) list StampTable.table,   (* each type's key, by what it is made of (intern) *)
               nkeys : int ref,
               types : int IntMap.map ref, ntypes : int ref,    (* the types written, by their key *)
               cons : int StringMap.map ref, ncons : int ref,   (* the constructors written, by their key *)
               sibs : (int * (string * bool) list) StringMap.map ref,  (* their lists of siblings, by their datatype's
                                                                          stamp (onceBy): the place, the list first met *)
               nsibs : int ref,
-              funsDone : unit IntTable.table,          (* own functors written, by their functions *)
+              funsDone : unit StampTable.table,          (* own functors written, by their functions *)
               bodies : (int * SigMatch.sigma) list ref,  (* the same with their parameters, newest first *)
               sTycons : int list ref,                  (* own type names the static layer entered, newest first *)
-              stampLists : (int list * int) list IntTable.table,  (* references' stamps written, by a hash: the list, its place *)
+              stampLists : (int list * int) list StampTable.table,  (* references' stamps written, by a hash: the list, its place *)
               nstampLists : int ref,
               file : string}                           (* the unit's source, as its spans name it *)
 
   fun ownNumber (e : enc, k, v) : int =
     let val t = Vector.sub (#own e, k)
     in
-      case IntTable.find (t, v) of
+      case StampTable.find (t, v) of
         SOME i => i
       | NONE =>
           let val c = Vector.sub (#count e, k) val i = !c
-          in IntTable.insert (t, v, i); c := i + 1; #queue e := (k, v) :: !(#queue e); i end
+          in StampTable.insert (t, v, i); c := i + 1; #queue e := (k, v) :: !(#queue e); i end
     end
 
   fun unitRef (e : enc, identity : string) : int =
@@ -1918,7 +1925,7 @@ struct
 
   (* another unit's name: its place among the unit's imports, of its kind *)
   fun importOf (e : enc, k : int, v : int) : int =
-    case IntTable.find (Vector.sub (#imports e, k), v) of
+    case StampTable.find (Vector.sub (#imports e, k), v) of
       SOME i => i
     | NONE =>
         case rangeOf (k, v) of
@@ -1926,13 +1933,13 @@ struct
             (* the unit's place by its range, not by its identity's text,
                which a name of another unit would look up each time *)
             let
-              val r = case IntTable.find (#refs e, 3 * b + k) of
+              val r = case StampTable.find (#refs e, 3 * b + k) of
                         SOME r => r
-                      | NONE => let val r = unitRef (e, #identity u) in IntTable.insert (#refs e, 3 * b + k, r); r end
+                      | NONE => let val r = unitRef (e, #identity u) in StampTable.insert (#refs e, 3 * b + k, r); r end
               val n = Vector.sub (#nimports e, k)
               val i = !n
               val l = Vector.sub (#importList e, k)
-            in IntTable.insert (Vector.sub (#imports e, k), v, i); n := i + 1; l := (v, r, v - b) :: !l; i end
+            in StampTable.insert (Vector.sub (#imports e, k), v, i); n := i + 1; l := (v, r, v - b) :: !l; i end
         | NONE => bug ("a name of no unit: kind " ^ Int.toString k ^ ", " ^ Int.toString v)
 
   fun nameTo (w : P.writer, e : enc, k : int, v : int) : unit =
@@ -1949,18 +1956,18 @@ struct
     case StringMap.find (!(#sigUnits e), identity) of
       SOME i => i
     | NONE =>
-        let val i = StringMap.numItems (!(#sigUnits e))
+        let val i = StringMap.size (!(#sigUnits e))
         in ignore (unitRef (e, identity)); #sigUnits e := StringMap.insert (!(#sigUnits e), identity, i);
            #sigUnitList e := identity :: !(#sigUnitList e); i end
 
   fun tycon (e : enc, c : T.tycon) : unit =
     let val w = #w e
     in
-      case IntTable.find (#tycons e, #stamp c) of
+      case StampTable.find (#tycons e, #stamp c) of
         SOME i => (P.byte (w, 1); P.nat (w, i))
       | NONE =>
-          (IntTable.insert (#tycons e, #stamp c, !(#ntycons e)); #ntycons e := !(#ntycons e) + 1;
-           if #stamp c < Vector.sub (#start e, kTycon) then IntTable.insert (#records e, #stamp c, c) else ();
+          (StampTable.insert (#tycons e, #stamp c, !(#ntycons e)); #ntycons e := !(#ntycons e) + 1;
+           if #stamp c < Vector.sub (#start e, kTycon) then StampTable.insert (#records e, #stamp c, c) else ();
            P.byte (w, 0); name (e, kTycon, #stamp c); P.string (w, #name c); P.nat (w, #arity c); P.bool (w, #eq c))
     end
 
@@ -1997,11 +2004,11 @@ struct
         let
           val ints = ints @ List.map (fn Keyed (k, _, _) => k) parts
           val h = List.foldl (fn (x, h) => (h * 31 + x mod 1000003) mod 1000003) (List.length labels) ints
-          val bucket = getOpt (IntTable.find (#keys e, h), [])
+          val bucket = getOpt (StampTable.find (#keys e, h), [])
           val k = case List.find (fn (is, ls, _) => is = ints andalso ls = labels) bucket of
                     SOME (_, _, k) => k
                   | NONE => let val k = !(#nkeys e)
-                            in IntTable.insert (#keys e, h, (ints, labels, k) :: bucket); #nkeys e := k + 1; k end
+                            in StampTable.insert (#keys e, h, (ints, labels, k) :: bucket); #nkeys e := k + 1; k end
         in Keyed (k, t, parts) end
     in
       case T.prune t of
@@ -2230,8 +2237,8 @@ struct
      values' stamps first has in them *)
   val ownSigs : SigMatch.sigma StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("UnitBasis.ownSigs", ownSigs)
-  val ownPaths : (string * string list) IntTable.table ref = ref (IntTable.table 64)
-  val () = CompilerState.refRoot ("UnitBasis.ownPaths", ownPaths, IntTable.copy)
+  val ownPaths : (string * string list) StampTable.table ref = ref (StampTable.table 64)
+  val () = CompilerState.refRoot ("UnitBasis.ownPaths", ownPaths, StampTable.copy)
   val ownLocals : int IntMap.map StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("UnitBasis.ownLocals", ownLocals)
   fun ownLocalsOf (n : string, sg : SigMatch.sigma) : int IntMap.map =
@@ -2253,8 +2260,8 @@ struct
       val start = Vector.sub (#start e, kStamp)
       fun walk (path : string list, Env.Env {vals, strs, ...}) =
         (StringMap.app (fn v => case valueStamp v of
-                                  SOME st => if st >= start andalso not (isSome (IntTable.find (!ownPaths, st)))
-                                             then IntTable.insert (!ownPaths, st, (n, List.rev path)) else ()
+                                  SOME st => if st >= start andalso not (isSome (StampTable.find (!ownPaths, st)))
+                                             then StampTable.insert (!ownPaths, st, (n, List.rev path)) else ()
                                 | NONE => ()) vals;
          StringMap.appi (fn (m, c) => walk (m :: path, c)) strs)
     in ownSigs := StringMap.insert (!ownSigs, n, sg); walk ([], #env sg) end
@@ -2274,7 +2281,7 @@ struct
       NONE => NONE
     | SOME (q, st) =>
         if st >= Vector.sub (#start e, kStamp) then
-          (case IntTable.find (!ownPaths, st) of
+          (case StampTable.find (!ownPaths, st) of
              SOME (n, strPath) =>
                (case (stripPath (q, strPath), StringMap.find (!ownSigs, n)) of
                   (SOME cpath, SOME sg) =>
@@ -2341,14 +2348,14 @@ struct
     let
       val a = #a e
       val h = List.foldl (fn (x, h) => (h * 31 + x mod 1000003) mod 1000003) (List.length stamps) stamps
-      val bucket = getOpt (IntTable.find (#stampLists e, h), [])
+      val bucket = getOpt (StampTable.find (#stampLists e, h), [])
     in
       case List.find (fn (l, _) => l = stamps) bucket of
         SOME (_, i) => (P.byte (a, 2); P.nat (a, i))
       | NONE =>
           let val i = !(#nstampLists e)
           in
-            IntTable.insert (#stampLists e, h, (stamps, i) :: bucket); #nstampLists e := i + 1;
+            StampTable.insert (#stampLists e, h, (stamps, i) :: bucket); #nstampLists e := i + 1;
             P.byte (a, 1); nameRuns (a, e, kStamp, stamps)
           end
     end
@@ -2369,13 +2376,13 @@ struct
      all the same: its own, and each of its structures' in the order of their
      names *)
   fun originTree (e : enc, Env.Env {strs, origins, ...}) : unit =
-    (P.list (fn (_, (key, origin)) => (P.string (#side e, key); writeOrigin (e, origin))) (#side e, StringMap.listItemsi origins);
-     List.app (fn (_, s) => originTree (e, s)) (StringMap.listItemsi strs))
+    (P.list (fn (_, (key, origin)) => (P.string (#side e, key); writeOrigin (e, origin))) (#side e, StringMap.toList origins);
+     List.app (fn (_, s) => originTree (e, s)) (StringMap.toList strs))
 
   (* whether two environments of one shape have the same origins throughout *)
   fun sameOrigins (Env.Env {strs = s1, origins = o1, ...}, Env.Env {strs = s2, origins = o2, ...}) : bool =
-    StringMap.listItemsi o1 = StringMap.listItemsi o2
-    andalso ListPair.allEq (fn ((_, a), (_, b)) => sameOrigins (a, b)) (StringMap.listItemsi s1, StringMap.listItemsi s2)
+    StringMap.toList o1 = StringMap.toList o2
+    andalso ListPair.allEq (fn ((_, a), (_, b)) => sameOrigins (a, b)) (StringMap.toList s1, StringMap.toList s2)
 
   (* an environment: a byte, 0 and the environment whole, or 1 and a
      reference (above) *)
@@ -2404,10 +2411,10 @@ struct
   and envWhole (e : enc, v : Env.env) : unit =
     case v of
       Env.Env {vals = vals', tys = tys', strs = strs', origins = origins'} =>
-        (P.list (fn (_, (n_1, x_2)) => (P.string (#w e, n_1); valstatus (e, x_2))) (#w e, StringMap.listItemsi vals');
-         P.list (fn (_, (n_3, x_4)) => (P.string (#w e, n_3); tystatus (e, x_4))) (#w e, StringMap.listItemsi tys');
-         P.list (fn (_, (n_5, x_6)) => (P.string (#w e, n_5); env (e, x_6))) (#w e, StringMap.listItemsi strs');
-         P.list (fn (_, (n_7, x_8)) => (P.string (#side e, n_7); writeOrigin (e, x_8))) (#side e, StringMap.listItemsi origins'))
+        (P.list (fn (_, (n_1, x_2)) => (P.string (#w e, n_1); valstatus (e, x_2))) (#w e, StringMap.toList vals');
+         P.list (fn (_, (n_3, x_4)) => (P.string (#w e, n_3); tystatus (e, x_4))) (#w e, StringMap.toList tys');
+         P.list (fn (_, (n_5, x_6)) => (P.string (#w e, n_5); env (e, x_6))) (#w e, StringMap.toList strs');
+         P.list (fn (_, (n_7, x_8)) => (P.string (#side e, n_7); writeOrigin (e, x_8))) (#side e, StringMap.toList origins'))
 
   and sigma (e : enc, v : SigMatch.sigma) : unit =
     case v of
@@ -2437,7 +2444,7 @@ struct
 
   (* two maps of the same names, each entry the same by eq *)
   fun sameMap (eq : 'a * 'a -> bool) (m1 : 'a StringMap.map, m2 : 'a StringMap.map) : bool =
-    StringMap.numItems m1 = StringMap.numItems m2
+    StringMap.size m1 = StringMap.size m2
     andalso StringMap.foldli (fn (n, x, ok) => ok andalso (case StringMap.find (m2, n) of
                                                              SOME y => eq (x, y)
                                                            | NONE => false)) true m1
@@ -2546,12 +2553,12 @@ struct
     let
       val t = P.writer ()
       fun prim h = (P.option P.string (t, IntMap.find (!Translate.primAliases, h));
-                    P.option P.string (t, IntTable.find (!Expand.primGlobals, h)))
+                    P.option P.string (t, StampTable.find (!Expand.primGlobals, h)))
     in
       P.string (t, bytes);
       P.list (fn (_, g) =>
                 (P.string (t, nameText (e, kStamp, g)); prim g;
-                 P.option (fn (_, h) => (P.string (t, nameText (e, kStamp, h)); prim h)) (t, IntTable.find (!Expand.globalAliases, g));
+                 P.option (fn (_, h) => (P.string (t, nameText (e, kStamp, h)); prim h)) (t, StampTable.find (!Expand.globalAliases, g));
                  P.bool (t, IntMap.member (!Lower.knownBefore, g));
                  P.option P.string (t, inlineHash g)))
              (t, named);
@@ -2589,8 +2596,8 @@ struct
   fun funref (e : enc, f as Elaborate.FunInfo {code, ...}) : unit =
     let val w = #w e
     in
-      if IntTable.find (#funsDone e, code) = NONE then
-        (IntTable.insert (#funsDone e, code, ()); P.byte (w, 1); funcode (e, f))
+      if StampTable.find (#funsDone e, code) = NONE then
+        (StampTable.insert (#funsDone e, code, ()); P.byte (w, 1); funcode (e, f))
       else (P.byte (w, 0); nameTo (#a e, e, kStamp, code))
     end
 
@@ -2606,13 +2613,13 @@ struct
       val w = #w e
       (* the unit's own globals those are, numbered here however the hash
          comes, for a basis written again to number its names as this does *)
-      val () = List.app (fn g => case IntTable.find (!Expand.globalAliases, g) of
+      val () = List.app (fn g => case StampTable.find (!Expand.globalAliases, g) of
                                    SOME h => if h >= Vector.sub (#start e, kStamp) then ignore (ownNumber (e, kStamp, h)) else ()
                                  | NONE => ()) named
       val h = case (#again k, inlineHash g) of
                 (true, SOME h) => h
               | _ => bodyHash (e, bytesFrom (w, p0), named, lines)
-    in P.string (w, h); IntTable.insert (!inlineHashes, g, h) end
+    in P.string (w, h); StampTable.insert (!inlineHashes, g, h) end
 
   (* in the ABI layer, for each functor written: where it is marked to be
      inlined, its function's Mid, its globals and type names named as the basis
@@ -2623,9 +2630,9 @@ struct
                 let
                   val p0 = !(#used w)
                   val named : int list ref = ref []
-                  val seen : unit IntTable.table = IntTable.table 64
+                  val seen : unit StampTable.table = StampTable.table 64
                   fun global s =
-                    (if isSome (IntTable.find (seen, s)) then () else (IntTable.insert (seen, s, ()); named := s :: !named);
+                    (if isSome (StampTable.find (seen, s)) then () else (StampTable.insert (seen, s, ()); named := s :: !named);
                      name (e, kStamp, s))
                   val lines = P.writer ()
                 in
@@ -2652,9 +2659,9 @@ struct
       val () = name (e, kStamp, s)
       val p0 = !(#used w)
       val named : int list ref = ref []
-      val seen : unit IntTable.table = IntTable.table 64
+      val seen : unit StampTable.table = StampTable.table 64
       fun global g =
-        (if isSome (IntTable.find (seen, g)) then () else (IntTable.insert (seen, g, ()); named := g :: !named);
+        (if isSome (StampTable.find (seen, g)) then () else (StampTable.insert (seen, g, ()); named := g :: !named);
          name (e, kStamp, g))
       (* a position's file: the unit's own by nothing, another unit's source
          (a functor's whose copy the function is) by that unit's name, which
@@ -2693,7 +2700,7 @@ struct
     case v of
       {kind = kind', ops = ops', literal = literal'} =>
         (P.string (#w e, kind');
-         P.list (fn (_, (n_1, x_2)) => (P.string (#w e, n_1); impl (e, x_2))) (#w e, StringMap.listItemsi ops');
+         P.list (fn (_, (n_1, x_2)) => (P.string (#w e, n_1); impl (e, x_2))) (#w e, StringMap.toList ops');
          literal (e, literal'))
   (* ---- end of writers of overloading ---- *)
 
@@ -2732,7 +2739,7 @@ struct
                                                | Ty.Direct t => (P.byte (w, 1); irTy (e, t))) (w, a)))
                                cons))
                (w, IntMap.find (!Ty.datatypes, v));
-      P.option (fn (_, f) => tyfcn (e, f)) (w, IntTable.find (Ty.realizations, v));
+      P.option (fn (_, f) => tyfcn (e, f)) (w, StampTable.find (Ty.realizations, v));
       (* the layout a body gave an instance of its datatype (Ty.pinned) *)
       P.option (P.list (fn (w, (t, n)) => (P.nat (w, t); P.option P.nat (w, n)))) (w, IntMap.find (!Ty.pinned, v))
     end
@@ -2769,13 +2776,13 @@ struct
       and entry (k, v) =
         if k = kStamp then
           (P.byte (w, 1); P.nat (w, ownNumber (e, k, v));
-           P.option (fn (_, t) => ty (e, t)) (w, IntTable.find (Ty.binders, v));
-           P.option (P.option (fn (_, t) => ty (e, t))) (w, IntTable.find (Ty.exnArgs, v));
+           P.option (fn (_, t) => ty (e, t)) (w, StampTable.find (Ty.binders, v));
+           P.option (P.option (fn (_, t) => ty (e, t))) (w, StampTable.find (Ty.exnArgs, v));
            P.option P.string (w, IntMap.find (!Translate.primAliases, v));
            P.bool (w, IntMap.member (!Lower.knownBefore, v));
            (* the global it is (Expand.globalAliases) *)
-           P.option (fn (_, h) => name (e, kStamp, h)) (w, IntTable.find (!Expand.globalAliases, v));
-           P.option P.string (w, IntTable.find (!Expand.primGlobals, v)))
+           P.option (fn (_, h) => name (e, kStamp, h)) (w, StampTable.find (!Expand.globalAliases, v));
+           P.option P.string (w, StampTable.find (!Expand.primGlobals, v)))
         else if k = kTycon then
           (P.byte (w, 3); P.nat (w, ownNumber (e, k, v)); staticTycon (e, v); abiTycon (e, v))
         else ()
@@ -2792,7 +2799,7 @@ struct
      layer (an analysis's identity, NAME@STATIC), and the number each of its
      own names was given, for the code of the unit (relative) *)
   type exported = {pickle : string, sidecar : string, identity : string, static : string, provenance : string,
-                   own : int IntTable.table vector, counts : int vector}
+                   own : int StampTable.table vector, counts : int vector}
 
   (* What a unit's imports are, for its identity to hold: of each type name its
      fingerprint, of each value and exception what fingerprints say of one,
@@ -2802,33 +2809,33 @@ struct
      read of an import through it; the identities of the units named have no
      part in it. A type variable is its place alone. *)
   fun importStamp (s : int) : string =
-    case IntTable.find (!stampFps, s) of
+    case StampTable.find (!stampFps, s) of
       SOME f => f
     | NONE =>
         let
           val f = hashed "import" (fn w =>
             let
               fun prim h = (P.option P.string (w, IntMap.find (!Translate.primAliases, h));
-                            P.option P.string (w, IntTable.find (!Expand.primGlobals, h)))
+                            P.option P.string (w, StampTable.find (!Expand.primGlobals, h)))
               fun ty t = fpTy (w, ref [], IntMap.empty, t)
             in
               P.string (w, anchor (kStamp, s)); prim s;
               P.bool (w, IntMap.member (!Lower.knownBefore, s));
               P.option (fn (_, h) => (P.string (w, anchor (kStamp, h)); prim h; P.bool (w, IntMap.member (!Lower.knownBefore, h))))
-                       (w, IntTable.find (!Expand.globalAliases, s));
+                       (w, StampTable.find (!Expand.globalAliases, s));
               (* what a copy of it is: itself a function kept to be copied, or
                  one through the globals that are others *)
               P.option P.string (w, inlineHash s);
               P.option P.string (w, Option.mapPartial inlineHash (Expand.inlinedValue s));
-              P.option (fn (_, t) => ty t) (w, IntTable.find (Ty.binders, s));
-              P.option (P.option (fn (_, t) => ty t)) (w, IntTable.find (Ty.exnArgs, s))
+              P.option (fn (_, t) => ty t) (w, StampTable.find (Ty.binders, s));
+              P.option (P.option (fn (_, t) => ty t)) (w, StampTable.find (Ty.exnArgs, s))
             end)
-        in IntTable.insert (!stampFps, s, f); f end
+        in StampTable.insert (!stampFps, s, f); f end
 
   (* of an import that is a type name, and of a signature referred to, its
      fingerprint in the layer at hand *)
   fun importTycon (e : enc, w : P.writer) (s : int, _ : int, _ : int) : unit =
-    P.string (w, case IntTable.find (#records e, s) of
+    P.string (w, case StampTable.find (#records e, s) of
                    SOME c => fpTycon (IntMap.empty, c)
                  | NONE => fpStampOnly s)
   fun importSig (w : P.writer) ({identity, ...} : loaded, n : string) : unit =
@@ -2840,7 +2847,7 @@ struct
   fun importsHash (e : enc) : string =
     let
       val w = P.writer ()
-      val () = scratch := IntTable.table 16
+      val () = scratch := StampTable.table 16
     in
       List.app (importTycon (e, w)) (List.rev (!(Vector.sub (#importList e, kTycon))));
       P.nat (w, !(Vector.sub (#nimports e, kTvar)));
@@ -2872,26 +2879,26 @@ struct
       val w = P.writer ()
       val a = P.writer ()
       val e : enc = {w = w, a = a, side = P.writer (), spans = ref false, start = #counters start,
-                     own = Vector.tabulate (3, fn _ => IntTable.table 256),
+                     own = Vector.tabulate (3, fn _ => StampTable.table 256),
                      count = Vector.tabulate (3, fn _ => ref 0), queue = ref [], names = ref StringMap.empty,
-                     nnames = ref 0, refs = IntTable.table 64,
-                     nameList = ref [], imports = Vector.tabulate (3, fn _ => IntTable.table 256),
+                     nnames = ref 0, refs = StampTable.table 64,
+                     nameList = ref [], imports = Vector.tabulate (3, fn _ => StampTable.table 256),
                      nimports = Vector.tabulate (3, fn _ => ref 0), importList = Vector.tabulate (3, fn _ => ref []),
-                     records = IntTable.table 64, targets = ref [], sigUnits = ref StringMap.empty, sigUnitList = ref [],
-                     tycons = IntTable.table 256, ntycons = ref 0,
-                     keys = IntTable.table 1024, nkeys = ref 0,
+                     records = StampTable.table 64, targets = ref [], sigUnits = ref StringMap.empty, sigUnitList = ref [],
+                     tycons = StampTable.table 256, ntycons = ref 0,
+                     keys = StampTable.table 1024, nkeys = ref 0,
                      types = ref IntMap.empty, ntypes = ref 0, cons = ref StringMap.empty, ncons = ref 0,
-                     sibs = ref StringMap.empty, nsibs = ref 0, funsDone = IntTable.table 16,
-                     bodies = ref [], sTycons = ref [], stampLists = IntTable.table 64, nstampLists = ref 0, file = file}
+                     sibs = ref StringMap.empty, nsibs = ref 0, funsDone = StampTable.table 16,
+                     bodies = ref [], sTycons = ref [], stampLists = StampTable.table 64, nstampLists = ref 0, file = file}
       (* the static layer: fixity, the directives the unit added, newest first *)
       val directives = List.take (#list fixity, List.length (#list fixity) - List.length (#list (#fixity start)))
       val () = P.list (fn (w, (n, f)) => (P.string (w, n); writeFixity (w, f))) (w, directives)
       val () = env (e, delta)
       (* its signatures and functors, where an environment may be a
          reference to one written before *)
-      val () = (refsOK := true; ownSigs := StringMap.empty; ownPaths := IntTable.table 64; ownLocals := StringMap.empty;
+      val () = (refsOK := true; ownSigs := StringMap.empty; ownPaths := StampTable.table 64; ownLocals := StringMap.empty;
                 paramTargets := StringMap.empty; inParamB := false; inResultB := false)
-      fun aside () = (refsOK := false; ownSigs := StringMap.empty; ownPaths := IntTable.table 64; ownLocals := StringMap.empty;
+      fun aside () = (refsOK := false; ownSigs := StringMap.empty; ownPaths := StampTable.table 64; ownLocals := StringMap.empty;
                       paramTargets := StringMap.empty; inParamB := false; inResultB := false)
       val () = (P.list (fn (w, n) => (P.string (w, n);
                                       case StringMap.find (!Elaborate.sigs, n) of
@@ -2905,7 +2912,7 @@ struct
                handle x => (aside (); raise x)
       val before' = #overloads (#snapshot start)
       val () = P.list (fn (_, x) => overload (e, x))
-                      (w, IntMap.listItemsi (IntMap.filteri (fn (s, _) => not (IntMap.member (before', s))) (!Overload.table)))
+                      (w, IntMap.toList (IntMap.filteri (fn (s, _) => not (IntMap.member (before', s))) (!Overload.table)))
       val () = staticTables e
       val staticTycons = !(Vector.sub (#nimports e, kTycon))
       val staticTvars = !(Vector.sub (#nimports e, kTvar))
@@ -2983,9 +2990,9 @@ struct
       (* signatures and functors, in the order the unit declared them, the
          last of each name *)
       write ({sigs = List.rev (distinct (!Elaborate.insertedSigs)), funs = List.rev (distinct (!Elaborate.insertedFuns)),
-              values = List.mapPartial (fn s => Option.map (fn f => (s, f)) (IntTable.find (!Expand.declaredValues, s)))
+              values = List.mapPartial (fn s => Option.map (fn f => (s, f)) (StampTable.find (!Expand.declaredValues, s)))
                                        (!Expand.declaredOrder),
-              schemes = !Expand.declaredSchemes, body = fn g => IntTable.find (!Expand.declaredBodies, g),
+              schemes = !Expand.declaredSchemes, body = fn g => StampTable.find (!Expand.declaredBodies, g),
               again = false}, a)
     end
 
@@ -3002,7 +3009,7 @@ struct
      is renamed by, to be one program with the units' after it (M7) *)
   fun sessionNames (x : exported, l : loaded) : {stamp : int -> int, tycon : int -> int, tvar : int -> int} =
     let
-      fun f k s = case IntTable.find (Vector.sub (#own x, k), s) of
+      fun f k s = case StampTable.find (Vector.sub (#own x, k), s) of
                     SOME n => Vector.sub (#base l, k) + n
                   | NONE => s
     in {stamp = f kStamp, tycon = f kTycon, tvar = f kTvar} end
@@ -3011,12 +3018,12 @@ struct
     let
       val own = Vector.sub (#own x, kStamp)
       val start = Vector.sub (#counts x, kStamp)
-      val private : int IntTable.table = IntTable.table 64
+      val private : int StampTable.table = StampTable.table 64
       val nprivate = ref 0
       fun key (s : int) : Link.key =
         if s = Link.next then Link.nextKey
         else
-          case IntTable.find (own, s) of
+          case StampTable.find (own, s) of
             SOME n => {unit = #identity x, number = n}
           | NONE =>
               if s >= Vector.sub (!builtin, kStamp) then
@@ -3024,10 +3031,10 @@ struct
                   SOME (b, lu) => {unit = #identity lu, number = s - b}
                 | NONE =>
                     {unit = #identity x,
-                     number = case IntTable.find (private, s) of
+                     number = case StampTable.find (private, s) of
                                 SOME n => n
                               | NONE => let val n = start + !nprivate
-                                        in IntTable.insert (private, s, n); nprivate := !nprivate + 1; n end}
+                                        in StampTable.insert (private, s, n); nprivate := !nprivate + 1; n end}
               else bug ("a built-in name in a unit's code: " ^ Int.toString s)
       (* a global the unit sets is its own: no unit before it has it *)
       val () = List.app (fn s => if #unit (key s) = #identity x then () else bug "a global set by a unit is another's")
@@ -3037,7 +3044,7 @@ struct
          them as it loaded those units, so a unit compiled in two sessions
          would list them in two orders (found verifying HOL4's build) *)
       fun byPlace (place : 'a -> int) (l : 'a list) : 'a list =
-        let val sorted = IntMap.listItems (List.foldl (fn (x, m) => IntMap.insert (m, place x, x)) IntMap.empty l)
+        let val sorted = IntMap.values (List.foldl (fn (x, m) => IntMap.insert (m, place x, x)) IntMap.empty l)
         in if List.length sorted = List.length l then sorted else bug "two names of a unit's code at one place" end
     in
       {code = #code u, identity = #identity x,provenance=SOME (#provenance x),
@@ -3136,11 +3143,11 @@ struct
             val kind = rkind d
             val eq = P.rbool r
           in
-            case IntTable.find (!tvars, id) of
+            case StampTable.find (!tvars, id) of
               SOME cell => T.TVar cell
             | NONE =>
                 let val cell = ref (T.Unbound {id = id, level = if lv = 0 then T.genericLevel else lv - 1, kind = kind, eq = eq})
-                in IntTable.insert (!tvars, id, cell); T.TVar cell end
+                in StampTable.insert (!tvars, id, cell); T.TVar cell end
           end
       | 1 => let val c = rtycon d in T.TCon (c, P.rlist (fn _ => rty d) r) end
       | 2 => T.TRecord (P.rlist (fn r => let val l = P.rstring r in (l, rty d) end) r)
@@ -3298,7 +3305,7 @@ struct
                                                              val origin = ownOrigin (readOrigin' r)
                                                          in (key, origin) end) side)
       val strs' = List.foldl (fn ((n, s), m) => StringMap.insert (m, n, withOrigins (side, s))) StringMap.empty
-                             (StringMap.listItemsi strs)
+                             (StringMap.toList strs)
     in Env.Env {vals = vals, tys = tys, strs = strs', origins = origins} end
 
   fun renv (d : dec) : Env.env =
@@ -3497,7 +3504,7 @@ struct
       val lines = ref []
       fun line (k, f : unit -> string) =
         let
-          val () = scratch := IntTable.table 16
+          val () = scratch := StampTable.table 16
           val full = f ()
         in lines := (k, inStatic f, full) :: !lines end
       fun walk (prefix, Env.Env {vals, tys, strs, ...}) =
@@ -3663,7 +3670,7 @@ struct
             TextIO.output (out, String.concatWith "\t" [if ok then "ok" else "FAIL", #name unit, key, label, what] ^ "\n")
           (* x's fingerprints, the static layer's and the full one *)
           fun both (f : unit -> string) : string * string =
-            let val () = scratch := IntTable.table 16 val full = f () in (inStatic f, full) end
+            let val () = scratch := StampTable.table 16 val full = f () in (inStatic f, full) end
           fun moved b = if b then "moved" else "held"
           fun judge (key, label, level, (s0, f0) : string * string, (s1, f1) : string * string) =
             let
@@ -3684,10 +3691,10 @@ struct
           fun fact (key, label, v, base, apply, undo) =
             let val () = apply () val x = both (valFp v) handle e => (undo (); raise e)
             in undo (); judge (key, "facts." ^ label, 1, base, x) end
-          fun intTable (t : 'a IntTable.table, k : int, other : 'a) =
-            let val old = IntTable.find (t, k)
-            in (fn () => (case old of SOME _ => IntTable.removeRange (t, k, k + 1) | NONE => IntTable.insert (t, k, other)),
-                fn () => (IntTable.removeRange (t, k, k + 1); Option.app (fn x => IntTable.insert (t, k, x)) old)) end
+          fun intTable (t : 'a StampTable.table, k : int, other : 'a) =
+            let val old = StampTable.find (t, k)
+            in (fn () => (case old of SOME _ => StampTable.removeRange (t, k, k + 1) | NONE => StampTable.insert (t, k, other)),
+                fn () => (StampTable.removeRange (t, k, k + 1); Option.app (fn x => StampTable.insert (t, k, x)) old)) end
           fun intMap (m : 'a IntMap.map ref, k : int, other : 'a) =
             let val old = !m
             in (fn () => m := (case IntMap.find (old, k) of SOME _ => IntMap.remove (old, k) | NONE => IntMap.insert (old, k, other)),
@@ -3722,7 +3729,7 @@ struct
                       in undo (); judge (key, "definition." ^ label, level, base, x) end
                   in
                     judge (key, "definition.eq", 2, base, both (defFp {name = #name c, stamp = s, arity = #arity c, eq = not (#eq c)}));
-                    (case IntTable.find (Ty.realizations, s) of
+                    (case StampTable.find (Ty.realizations, s) of
                        SOME f => changed ("realisation", 1, intTable (Ty.realizations, s, f))
                      | NONE => ());
                     (case IntMap.find (!Elaborate.dataCons, s) of
@@ -3747,9 +3754,9 @@ struct
       fun put (kind, names) = List.app (fn n => (binders := StringMap.insert (!binders, kind ^ " " ^ n, id);
                                                  bindLog := (kind ^ " " ^ n) :: !bindLog)) names
     in
-      put ("v", StringMap.listKeys (Env.vals delta));
-      put ("t", StringMap.listKeys (Env.tys delta));
-      put ("s", StringMap.listKeys (Env.strs delta));
+      put ("v", StringMap.keys (Env.vals delta));
+      put ("t", StringMap.keys (Env.tys delta));
+      put ("s", StringMap.keys (Env.strs delta));
       put ("fix", List.map #1 directives);
       put ("sig", sigs);
       put ("fun", funs);
@@ -4208,9 +4215,9 @@ struct
             in
               privateNext := base - !most - 1;
               List.app Ty.markOpen opens;
-              IntTable.insert (!Expand.imported, code, body);
-              IntTable.insert (!Elaborate.inlinedFunctions, code, ());
-              IntTable.insert (!inlineHashes, code, h)
+              StampTable.insert (!Expand.imported, code, body);
+              StampTable.insert (!Elaborate.inlinedFunctions, code, ());
+              StampTable.insert (!inlineHashes, code, h)
             end
         | _ => raise P.Bad "not an option"
       val () = if only then () else List.app rbody (List.rev (!written))
@@ -4241,9 +4248,9 @@ struct
                      val h = P.rstring a
                    in
                      privateNext := base - !most - 1;
-                     IntTable.insert (!Expand.importedValues, s, body);
+                     StampTable.insert (!Expand.importedValues, s, body);
                      Expand.anyImported := true;
-                     IntTable.insert (!inlineHashes, s, h);
+                     StampTable.insert (!inlineHashes, s, h);
                      s
                    end) a
       val schemes =
@@ -4255,7 +4262,7 @@ struct
                                           tvar = fn () => rname (da, kTvar), file = fn () => (P.roption P.rstring a; file),
                                           local' = fn i => ~1 - i})
                        handle MidCodec.Bad m => raise P.Bad m
-                   in IntTable.insert (!ToMid.importedSchemes, g, (tyvars, result)); g end) a
+                   in StampTable.insert (!ToMid.importedSchemes, g, (tyvars, result)); g end) a
       (* what the ABI layer says of a type name *)
       fun rabi (c : int) : unit =
         let
@@ -4279,11 +4286,12 @@ struct
           val real = P.roption (fn _ => rtyfcn da) a
           val pin = P.roption (P.rlist (fn a => let val t = P.rnat a in (t, P.roption P.rnat a) end)) a
         in
+          Option.app (fn f => T.noteSealed (c, f)) real;
           if blank then ()
           else
             (Option.app (fn l => Ty.pinLayout (c, l)) pin;
              Option.app (fn i => Ty.bindInfo (c, i)) dt;
-             Option.app (fn f => IntTable.insert (Ty.realizations, c, f)) real)
+             Option.app (fn f => StampTable.insert (Ty.realizations, c, f)) real)
         end
       (* the tables *)
       fun entries () =
@@ -4301,8 +4309,8 @@ struct
             in
               if blank then ()
               else
-                (Option.app (fn h => IntTable.insert (!Expand.globalAliases, v, h)) same;
-                 Option.app (fn p => IntTable.insert (!Expand.primGlobals, v, p)) prim;
+                (Option.app (fn h => StampTable.insert (!Expand.globalAliases, v, h)) same;
+                 Option.app (fn p => StampTable.insert (!Expand.primGlobals, v, p)) prim;
                  Option.app (fn t => Ty.bindVar (v, t)) binder;
                  Option.app (fn e => Ty.bindExn (v, e)) exnArg;
                  Option.app (fn p => Translate.primAliases := IntMap.insert (!Translate.primAliases, v, p)) alias;
@@ -4350,8 +4358,8 @@ struct
   fun bindKeys ({delta, directives, sigs, funs, overloads, ...} : result) : string list =
     let fun put (kind, names) = List.map (fn n => kind ^ " " ^ n) names
     in
-      put ("v", StringMap.listKeys (Env.vals delta)) @ put ("t", StringMap.listKeys (Env.tys delta))
-      @ put ("s", StringMap.listKeys (Env.strs delta)) @ put ("fix", List.map #1 directives)
+      put ("v", StringMap.keys (Env.vals delta)) @ put ("t", StringMap.keys (Env.tys delta))
+      @ put ("s", StringMap.keys (Env.strs delta)) @ put ("fix", List.map #1 directives)
       @ put ("sig", sigs) @ put ("fun", funs)
       @ put ("o", List.mapPartial (fn s => stableName (kTycon, s)) overloads)
     end
@@ -4481,7 +4489,7 @@ struct
               List.foldl (fn (kind, acc) => let val k = kind ^ " " ^ n
                                             in if StringMap.member (!binders, k) then k :: acc else acc end)
                          acc ["v", "t", "s", "sig", "fun"]) [] ns
-        | NONE => List.filter (fn k => not (String.isPrefix "fix " k orelse String.isPrefix "o " k)) (StringMap.listKeys (!binders))
+        | NONE => List.filter (fn k => not (String.isPrefix "fix " k orelse String.isPrefix "o " k)) (StringMap.keys (!binders))
       val () = viewKeys := (case names of
                               NONE => NONE
                             | SOME _ => SOME (List.foldl (fn (k, m) => StringMap.insert (m, k, ())) StringMap.empty wanted))
@@ -4711,12 +4719,12 @@ struct
       List.app (fn u => byPath := StringMap.remove (!byPath, #identity u)) leaving;
       unitSigs := StringMap.filteri (fn (key, _) => not (StringMap.member (dead, hd (String.fields (fn c => c = #"\000") key)))) (!unitSigs);
       if List.null leaving then ()
-      else (IntTable.removeRange (Vector.sub (paths, kStamp), Vector.sub (low, kStamp), Vector.sub (top, kStamp));
-            IntTable.removeRange (Vector.sub (paths, kTycon), Vector.sub (low, kTycon), Vector.sub (top, kTycon));
-            IntTable.removeRange (tyconFps, Vector.sub (low, kTycon), Vector.sub (top, kTycon));
-            IntTable.removeRange (!tvars, Vector.sub (low, kTvar), Vector.sub (top, kTvar));
+      else (StampTable.removeRange (Vector.sub (paths, kStamp), Vector.sub (low, kStamp), Vector.sub (top, kStamp));
+            StampTable.removeRange (Vector.sub (paths, kTycon), Vector.sub (low, kTycon), Vector.sub (top, kTycon));
+            StampTable.removeRange (tyconFps, Vector.sub (low, kTycon), Vector.sub (top, kTycon));
+            StampTable.removeRange (!tvars, Vector.sub (low, kTvar), Vector.sub (top, kTvar));
             abandon low; setCounters top);
-      fpMemo := StringMap.empty; refMemo := StringMap.empty; schemeMemo := IntMap.empty; stampFps := IntTable.table 64;
+      fpMemo := StringMap.empty; refMemo := StringMap.empty; schemeMemo := IntMap.empty; stampFps := StampTable.table 64;
       sigLocals := StringMap.empty; targetOrders := StringMap.empty; templates := StringMap.empty;
       (* and what a load by need kept of them (M6's tables): a view after
          this would take a gone load's environment, whose names are of no
@@ -4737,9 +4745,9 @@ struct
      new unit, and is what compiling it would give. *)
   fun exportAgain ({start : start, name : string, file : string, mode : Source.mode}, l : result) : exported =
       write ({sigs = #sigs l, funs = #funs l,
-              values = List.map (fn s => (s, valOf (IntTable.find (!Expand.importedValues, s)))) (#values l),
-              schemes = List.map (fn g => (g, valOf (IntTable.find (!ToMid.importedSchemes, g)))) (#schemes l),
-              body = fn g => IntTable.find (!Expand.imported, g), again = true},
+              values = List.map (fn s => (s, valOf (StampTable.find (!Expand.importedValues, s)))) (#values l),
+              schemes = List.map (fn g => (g, valOf (StampTable.find (!ToMid.importedSchemes, g)))) (#schemes l),
+              body = fn g => StampTable.find (!Expand.imported, g), again = true},
              {start = start, name = name, file = file, text = fn () => "", mode = mode, delta = #delta l,
               fixity = Fixity.extend (#fixity start, #directives l)})
 

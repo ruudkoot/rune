@@ -183,8 +183,7 @@ struct
   val compilerMidAndLowerSrcs =
     ["lib/compiler/config.sml",
      "lib/compiler/util/scon.sml",
-     "lib/compiler/util/ordmap.sml",
-     "lib/compiler/util/inttable.sml",
+     "lib/compiler/util/stamp_table.sml",
      "lib/compiler/state_sig.sml",
      "lib/compiler/state.sml",
      "lib/compiler/util/stamp.sml",
@@ -235,6 +234,11 @@ struct
      "lib/compiler/backend/link.sml",
      "lib/compiler/backend/unitfile.sml",
      "lib/compiler/driver/midpipeline.sml",
+     "lib/compiler/backend/rlb1.sml",
+     "lib/compiler/driver/midsupport.sml",
+     "lib/compiler/driver/midbuilder.sml",
+     "lib/compiler/driver/sectionedstore.sml",
+     "lib/compiler/driver/cli.sml",
      "lib/language/lisp/lower/cl_support_abi_sig.sml",
      "lib/language/lisp/lower/cl_support_abi.sml",
      "lib/language/lisp/lower/cl_opt_sig.sml",
@@ -249,6 +253,10 @@ struct
        "src/rlisp/iface.sml",
        "src/rlisp/store.sml",
        "src/rlisp/units.sml",
+       "src/repl/common/repl_util_sig.sml",
+       "src/repl/common/repl_util.sml",
+       "src/repl/common/repl_front_sig.sml",
+       "src/repl/common/repl_front.sml",
        "src/rlisp/repl/repl_front.sml",
        "src/rlisp/repl/repl_scan.sml",
        "src/rlisp/repl/repl_session.sml",
@@ -262,7 +270,8 @@ struct
   val lowerEvalCompileBase =
     ["bin/rune", "--units", "--cache-dir", "lib/cache",
      "--library", "language/lisp", "--library", "collections",
-     "--library", "binary", "--library", "unicode", "--library", "digest",
+     "--library", "binary", "--library", "unicode", "--library", "io",
+     "--library", "sexpr", "--library", "digest",
      "--library", "rational", "--library", "math", "--library", "random",
      "--library", "bdd", "--library", "json", "--library", "test/unit"]
     @ compilerMidAndLowerSrcs
@@ -283,12 +292,14 @@ struct
     | "core" =>
         runRbcSuite ("cl/unit/core",
                      ["bin/rune", "--library", "test/unit", "--library", "collections", "--library", "unicode",
+                      "--library", "io", "--library", "sexpr",
                       "--library", "rational", "--library", "math", "--library", "binary", "--library", "random"]
                      @ pkgSrcs @ syntaxSrcs @ coreSrcs @ ["tests/cl/unit/core_tests.sml"],
                      120)
     | "expand" =>
         runRbcSuite ("cl/unit/expand",
                      ["bin/rune", "--library", "test/unit", "--library", "collections", "--library", "unicode",
+                      "--library", "io", "--library", "sexpr",
                       "--library", "rational", "--library", "math", "--library", "binary", "--library", "random"]
                      @ pkgSrcs @ syntaxSrcs @ coreSrcs @ expandSrcs @ ["tests/cl/unit/expand_tests.sml"],
                      120)
@@ -343,7 +354,7 @@ struct
       val emuCmd =
         ["bin/rune", "--units", "--cache-dir", "lib/cache",
          "--library", "collections", "--library", "binary",
-         "--library", "unicode", "--library", "digest",
+         "--library", "unicode", "--library", "io", "--library", "sexpr", "--library", "digest",
          "--library", "rational", "--library", "math",
          "--library", "bdd", "--library", "random",
          "--library", "json", "--library", "terminal",

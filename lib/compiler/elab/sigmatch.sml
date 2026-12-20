@@ -269,18 +269,9 @@ struct
     | ConAsVal {scheme, ...} => scheme
     | ExnAsVal {ty, ...} => ty
 
-  (* the names of the constructors in order, by a merge sort *)
+  (* the names of the constructors in order *)
   fun sortedNames (cons : (string * 'a) list) : string list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) = if String.<= (x, y) then x :: merge (xs, y :: ys) else y :: merge (x :: xs, ys)
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort xs =
-          let val k = List.length xs div 2
-          in merge (sort (List.take (xs, k)), sort (List.drop (xs, k))) end
-    in sort (List.map #1 cons) end
+    ListSort.sort String.compare (List.map #1 cons)
 
   (* Check that `actual` enriches the realised signature environment `specE`. *)
   fun checkEnrich (specE : env, actual : env, path : string list, sp) : unit =
@@ -401,13 +392,13 @@ struct
             let val c' = freshTycon (#name c, #arity c, #eq c)
             in
               case IntMap.find (phi, #stamp c) of
-                SOME fcn => Ty.bindRealization (#stamp c', fcn)
+                SOME fcn => (Ty.bindRealization (#stamp c', fcn); Types.noteSealed (#stamp c', fcn))
               | NONE => ();
               IntMap.insert (m, #stamp c, TName c')
             end
           val rho = List.foldl abstract IntMap.empty bound
           val result=mergeInfo (realizeEnv (rho,env),actual)
-          val generated=List.mapPartial (fn (_,fcn) => case fcn of TName c => SOME (#stamp c) | _ => NONE) (IntMap.listItemsi rho)
+          val generated=List.mapPartial (fn (_,fcn) => case fcn of TName c => SOME (#stamp c) | _ => NONE) (IntMap.toList rho)
           fun origins (env:Env.env) =
             (StringMap.appi (fn (name,TyStr {fcn,...}) => case fcn of TName c =>
                if List.exists (fn stamp => stamp= #stamp c) generated then

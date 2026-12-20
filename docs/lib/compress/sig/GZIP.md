@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 21 of 21 entries documented |
+| Documentation | 22 of 22 entries documented |
 | Tests | not listed |
 | Source | [lib/compress/gzip\_sig.sml](../../../../lib/compress/gzip_sig.sml) |
 
@@ -50,6 +50,7 @@ sig
   val <a href="#val-compresswithheader">compressWithHeader</a> : Deflate.level * header -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decompress">decompress</a> : Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decompresswithlimit">decompressWithLimit</a> : int option -&gt; Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-decompresswith">decompressWith</a> : IntInf.int option -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decompresswithheader">decompressWithHeader</a> :
     int option -&gt; Word8Vector.vector -&gt; {<a href="#fld-decompresswithheader.header">header</a> : header, <a href="#fld-decompresswithheader.data">data</a> : Word8Vector.vector}
   type <a href="#type-inflater">inflater</a>
@@ -166,6 +167,14 @@ Pass `SOME n` to bound total output across all members to `n` bytes or
 
 **Raises** [`Deflate.CompressError`](../sig/DEFLATE.md#exn-compresserror) on invalid headers, `"OUTPUT-LIMIT"`,
 corrupt DEFLATE data, CRC-32 mismatch, or ISIZE mismatch.
+
+### <a name="val-decompresswith"></a>`decompressWith`
+
+```sml
+val decompressWith : IntInf.int option -> Word8Vector.vector -> Word8Vector.vector
+```
+
+`decompressWith maxOut data` inflates GZIP data bounded by `IntInf.int option` `maxOut`.
 
 ### <a name="val-decompresswithheader"></a>`decompressWithHeader`
 

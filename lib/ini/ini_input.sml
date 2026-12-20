@@ -29,61 +29,17 @@ struct
   fun validateUtf8 (src : string option, s : string) : unit =
     let
       val n = String.size s
-      fun b i = Char.ord (String.sub (s, i))
       fun loop (i, line, col) =
         if i >= n then ()
         else
-          let
-            val c0 = b i
-          in
+          let val c0 = Char.ord (String.sub (s, i)) in
             if c0 < 0x80 then
               if c0 = 0x0A then loop (i + 1, line + 1, 1)
               else loop (i + 1, line, col + 1)
-            else if c0 >= 0xC2 andalso c0 <= 0xDF then
-              if i + 1 >= n then
-                failAt (src, i, line, col, IniPos.Utf8, "U001", "truncated 2-byte UTF-8 sequence")
-              else
-                let val c1 = b (i + 1)
-                in
-                  if c1 >= 0x80 andalso c1 <= 0xBF then loop (i + 2, line, col + 1)
-                  else failAt (src, i, line, col, IniPos.Utf8, "U002", "invalid UTF-8 continuation byte")
-                end
-            else if c0 >= 0xE0 andalso c0 <= 0xEF then
-              if i + 2 >= n then
-                failAt (src, i, line, col, IniPos.Utf8, "U001", "truncated 3-byte UTF-8 sequence")
-              else
-                let
-                  val c1 = b (i + 1)
-                  val c2 = b (i + 2)
-                  val ok =
-                    c2 >= 0x80 andalso c2 <= 0xBF
-                    andalso (if c0 = 0xE0 then c1 >= 0xA0 andalso c1 <= 0xBF
-                             else if c0 = 0xED then c1 >= 0x80 andalso c1 <= 0x9F
-                             else c1 >= 0x80 andalso c1 <= 0xBF)
-                in
-                  if ok then loop (i + 3, line, col + 1)
-                  else failAt (src, i, line, col, IniPos.Utf8, "U003", "invalid 3-byte UTF-8 sequence or surrogate")
-                end
-            else if c0 >= 0xF0 andalso c0 <= 0xF4 then
-              if i + 3 >= n then
-                failAt (src, i, line, col, IniPos.Utf8, "U001", "truncated 4-byte UTF-8 sequence")
-              else
-                let
-                  val c1 = b (i + 1)
-                  val c2 = b (i + 2)
-                  val c3 = b (i + 3)
-                  val ok =
-                    c2 >= 0x80 andalso c2 <= 0xBF
-                    andalso c3 >= 0x80 andalso c3 <= 0xBF
-                    andalso (if c0 = 0xF0 then c1 >= 0x90 andalso c1 <= 0xBF
-                             else if c0 = 0xF4 then c1 >= 0x80 andalso c1 <= 0x8F
-                             else c1 >= 0x80 andalso c1 <= 0xBF)
-                in
-                  if ok then loop (i + 4, line, col + 1)
-                  else failAt (src, i, line, col, IniPos.Utf8, "U004", "invalid 4-byte UTF-8 sequence")
-                end
             else
-              failAt (src, i, line, col, IniPos.Utf8, "U005", "invalid UTF-8 lead byte")
+              case Utf8.decode (s, i) of
+                SOME (_, step) => loop (i + step, line, col + 1)
+              | NONE => failAt (src, i, line, col, IniPos.Utf8, "U001", "invalid UTF-8 byte sequence")
           end
     in
       loop (0, 1, 1)

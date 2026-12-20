@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 28 of 28 entries documented |
+| Documentation | 33 of 33 entries documented |
 | Tests | not listed |
 | Source | [lib/xmldsig/xmldsig\_sig.sml](../../../../lib/xmldsig/xmldsig_sig.sml) |
 
@@ -63,6 +63,22 @@ sig
     <a href="#fld-verify_result.status">status</a> : verify_status
   }
   exception <a href="#exn-sigerror">SigError</a> of string
+  datatype <a href="#type-error_kind">error_kind</a> =
+      <a href="#con-errmalformedxml">ErrMalformedXml</a>
+    | <a href="#con-errmalformedder">ErrMalformedDer</a>
+    | <a href="#con-errmalformedbase64">ErrMalformedBase64</a>
+    | <a href="#con-errmalformedkey">ErrMalformedKey</a>
+    | <a href="#con-errunsupportedalgorithm">ErrUnsupportedAlgorithm</a>
+    | <a href="#con-errcryptographicfailure">ErrCryptographicFailure</a>
+    | <a href="#con-errreference">ErrReference</a>
+  type <a href="#type-error_info">error_info</a> = {
+    <a href="#fld-error_info.kind">kind</a> : error_kind,
+    <a href="#fld-error_info.code">code</a> : string,
+    <a href="#fld-error_info.message">message</a> : string
+  }
+  exception <a href="#exn-xmldsigerror">XmlDsigError</a> of error_info
+  val <a href="#val-classifyerror">classifyError</a> : string -&gt; error_info
+  val <a href="#val-formaterror">formatError</a> : error_info -&gt; string
   val <a href="#val-digestbytes">digestBytes</a> : digest_alg * Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-digesturi">digestUri</a> : digest_alg -&gt; string
   val <a href="#val-parsedigesturi">parseDigestUri</a> : string -&gt; digest_alg option
@@ -252,6 +268,73 @@ exception SigError of string
 ```
 
 Raised on malformed key material or X.509 DER errors.
+
+### <a name="type-error_kind"></a>`error_kind`
+
+```sml
+datatype error_kind =
+    ErrMalformedXml
+  | ErrMalformedDer
+  | ErrMalformedBase64
+  | ErrMalformedKey
+  | ErrUnsupportedAlgorithm
+  | ErrCryptographicFailure
+  | ErrReference
+```
+
+Structured classification of XMLDSig key, certificate, and signature errors.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-errmalformedxml"></a>`ErrMalformedXml` |  |  |
+| <a name="con-errmalformedder"></a>`ErrMalformedDer` |  |  |
+| <a name="con-errmalformedbase64"></a>`ErrMalformedBase64` |  |  |
+| <a name="con-errmalformedkey"></a>`ErrMalformedKey` |  |  |
+| <a name="con-errunsupportedalgorithm"></a>`ErrUnsupportedAlgorithm` |  |  |
+| <a name="con-errcryptographicfailure"></a>`ErrCryptographicFailure` |  |  |
+| <a name="con-errreference"></a>`ErrReference` |  |  |
+
+### <a name="type-error_info"></a>`error_info`
+
+```sml
+type error_info = {
+  kind : error_kind,
+  code : string,
+  message : string
+}
+```
+
+Structured error payload carried by [`XmlDsigError`](#exn-xmldsigerror) or returned by [`classifyError`](#val-classifyerror).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-error_info.kind"></a>`kind` | `error_kind` |  |
+| <a name="fld-error_info.code"></a>`code` | `string` |  |
+| <a name="fld-error_info.message"></a>`message` | `string` |  |
+
+### <a name="exn-xmldsigerror"></a>`XmlDsigError`
+
+```sml
+exception XmlDsigError of error_info
+```
+
+Structured exception raised when explicit structured diagnostics are requested.
+
+### <a name="val-classifyerror"></a>`classifyError`
+
+```sml
+val classifyError : string -> error_info
+```
+
+`classifyError msg` maps a [`SigError`](#exn-sigerror) message `msg` to structured [`error_info`](#type-error_info).
+
+### <a name="val-formaterror"></a>`formatError`
+
+```sml
+val formatError : error_info -> string
+```
+
+`formatError info` formats structured [`error_info`](#type-error_info) into a human-readable string.
 
 ### <a name="val-digestbytes"></a>`digestBytes`
 

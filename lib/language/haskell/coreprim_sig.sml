@@ -10,7 +10,7 @@
    `int_add_wrap` does, and a division by zero raises `Div`. Core to Mid
    lowers each; the Core interpreter runs each (CoreInterp).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CORE_PRIM =
 sig
   (* A primitive: its name, its type in Core, and what it does. *)

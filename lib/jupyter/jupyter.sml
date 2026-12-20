@@ -18,11 +18,8 @@ struct
   fun str (name, v) = case field (name, v) of SOME (Json.String s) => SOME s | _ => NONE
   fun int (name, v) = Option.mapPartial Json.toInt (field (name, v))
 
-  fun lowerAscii s =
-    String.map (fn c => if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c) s
-
   fun macPartsFor (scheme : string) ({key, parts} : {key : Word8Vector.vector, parts : Word8Vector.vector list}) : Word8Vector.vector =
-    case lowerAscii scheme of
+    case Ascii.toLower scheme of
       "hmac-sha256" => HmacSha256.macParts {key = key, parts = parts}
     | "hmac-sha512" => HmacSha512.macParts {key = key, parts = parts}
     | "hmac-sha384" => HmacSha384.macParts {key = key, parts = parts}
@@ -34,7 +31,7 @@ struct
     | _ => raise Connection ("unsupported signature_scheme: " ^ scheme)
 
   fun validateScheme (scheme : string) : string =
-    let val norm = lowerAscii scheme in
+    let val norm = Ascii.toLower scheme in
       ignore (macPartsFor norm {key = Byte.stringToBytes "", parts = []});
       norm
     end
@@ -121,11 +118,11 @@ struct
       val c' = {transport = #transport c, ip = #ip c, shell = #shell c, iopub = #iopub c, stdin = #stdin c,
                 control = #control c, heartbeat = #heartbeat c, key = #key c, scheme = scheme}
       fun at (k, p) = Zmtp.bind (k, {host = #ip c', port = p})
-      val now = Time.toMilliseconds (Time.now ())
+      val sid = Hex.encode (CryptoRandom.osBytes 16)
     in
       {connection = c', shell = at (Zmtp.Router, #shell c'), control = at (Zmtp.Router, #control c'),
        stdin = at (Zmtp.Router, #stdin c'), iopub = at (Zmtp.Pub, #iopub c'), heartbeat = at (Zmtp.Rep, #heartbeat c'),
-       session = "rune-" ^ LargeInt.toString now, count = ref 0, serial = ref 0}
+       session = "rune-" ^ sid, count = ref 0, serial = ref 0}
     end
 
   fun close (k : kernel) = List.app Zmtp.close [#shell k, #control k, #stdin k, #iopub k, #heartbeat k]

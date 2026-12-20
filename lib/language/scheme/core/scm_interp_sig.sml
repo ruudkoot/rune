@@ -9,7 +9,7 @@
    a fixed-size 64-entry circular tail-call trace ring, and pluggable
    `runtime_hooks` for cross-boundary compilation/eval interop (M10).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature SCM_INTERP =
 sig
   (* ---- Runtime values ---- *)

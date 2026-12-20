@@ -1,6 +1,6 @@
 # structure ClHashtab
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClHashtab**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClHashtab**
 
 |  |  |
 | --- | --- |
@@ -16,7 +16,7 @@
 structure ClHashtab :> CL_HASHTAB
 ```
 
-GC-safe ANSI Common Lisp hash tables (`cl_hashtab_sig.sml`).
+GC-safe ANSI Common Lisp hash tables ([`CL_HASHTAB`](../sig/CL_HASHTAB.md)).
 
 ## Members
 

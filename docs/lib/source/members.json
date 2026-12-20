@@ -1,5 +1,67 @@
 {
  "signatures": {
+  "LINE_TABLE": {
+   "doc": "Precomputed line-start offset index over a source string for O(log lines)\nbyte-offset to `(line, column)` and `SourcePos.span` resolution.\n\n",
+   "page": "sig/LINE_TABLE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable line-start offset index over a source text.\n\n",
+     "page": "sig/LINE_TABLE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "build",
+     "spec": "val build : string -> t",
+     "doc": "`build src` indexes every line start in `src` in a single linear pass.\n\n",
+     "page": "sig/LINE_TABLE.md#val-build"
+    },
+    {
+     "kind": "val",
+     "name": "lineCount",
+     "spec": "val lineCount : t -> int",
+     "doc": "`lineCount tbl` returns the number of lines in `tbl` (at least `1`).\n\n**Example** `LineTable.lineCount (LineTable.build \"a\\nb\\nc\") = 3`\n\n",
+     "page": "sig/LINE_TABLE.md#val-linecount"
+    },
+    {
+     "kind": "val",
+     "name": "lineCol",
+     "spec": "val lineCol : t * int -> int * int",
+     "doc": "`lineCol (tbl, byteOffset)` returns 1-based `(line, byteColumn)` for `byteOffset`.\n\n",
+     "page": "sig/LINE_TABLE.md#val-linecol"
+    },
+    {
+     "kind": "val",
+     "name": "utf8Col",
+     "spec": "val utf8Col : t * int -> int * int",
+     "doc": "`utf8Col (tbl, byteOffset)` returns 1-based `(line, scalarColumn)` counting UTF-8 scalar values on the line.\n\n",
+     "page": "sig/LINE_TABLE.md#val-utf8col"
+    },
+    {
+     "kind": "val",
+     "name": "posAt",
+     "spec": "val posAt : t * int -> SourcePos.pos",
+     "doc": "`posAt (tbl, byteOffset)` constructs a `SourcePos.pos` at `byteOffset` with 1-based line and UTF-8 column.\n\n",
+     "page": "sig/LINE_TABLE.md#val-posat"
+    },
+    {
+     "kind": "val",
+     "name": "spanOf",
+     "spec": "val spanOf : t * string option * int * int -> SourcePos.span",
+     "doc": "`spanOf (tbl, source, startByte, endByte)` constructs a `SourcePos.span` from byte range `[startByte, endByte)`.\n\n",
+     "page": "sig/LINE_TABLE.md#val-spanof"
+    },
+    {
+     "kind": "val",
+     "name": "escapeFileName",
+     "spec": "val escapeFileName : string -> string",
+     "doc": "`escapeFileName name` escapes control characters in `name` for safe single-line diagnostic rendering.\n\n",
+     "page": "sig/LINE_TABLE.md#val-escapefilename"
+    }
+   ]
+  },
   "SOURCE_POS": {
    "doc": "Portable source positions, byte/bit spans, and caret-underlined diagnostic\nrendering shared across parsers, validators, and lossless CST editors.\n\nByte offsets use `IntInf.int` for large-stream safety on both 31-bit and\n63-bit hosts (`bitOffset` is `0` for byte-oriented formats and `0..7` for\nbit-oriented formats such as ASN.1 PER). Line and column numbers are\n1-based, with columns counted in Unicode scalar values.\n\n",
    "page": "sig/SOURCE_POS.md",
@@ -113,6 +175,7 @@
   }
  },
  "structures": {
+  "LineTable": "LINE_TABLE",
   "SourcePos": "SOURCE_POS"
  }
 }

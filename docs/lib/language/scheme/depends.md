@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 109 requirements between the 36 files become 51 arrows.
+library and not a wall of lines: the 157 requirements between the 58 files become 79 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,100 +23,150 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Languages<br>(36)"]
+  a0["Compiler and languages<br>(58)"]
 ```
 
-## Languages
+## Compiler and languages
 
 ```mermaid
 flowchart TD
-  n0["SCM_SOURCE<br>ScmSource"]
-  n1["SCM_DIALECT<br>ScmDialect"]
-  n2["SCM_DATUM<br>ScmDatum"]
-  n3(["SCM_LEXER"])
-  n4["ScmLexer"]
-  n5(["SCM_READER"])
-  n6["ScmReader"]
-  n7(["SCM_PRINT"])
-  n8["ScmPrint"]
-  n9(["SCM_CORE"])
-  n10["ScmCore"]
-  n11["SCM_LETREC<br>ScmLetrec"]
-  n12["SCM_ASSIGN_CONV<br>ScmAssignConv"]
-  n13["SCM_CORE_TEXT<br>ScmCoreText"]
-  n14["SCM_CORE_LINT<br>ScmCoreLint"]
-  n15(["SCM_INTERP"])
-  n16["ScmInterp"]
-  n17["SCM_SCOPES<br>ScmScopes"]
-  n18["SCM_SYNTAX_OBJ<br>ScmSyntaxObj"]
-  n19(["SCM_EXPAND"])
-  n20["ScmExpand"]
-  n21["SCM_EXPAND_LINT<br>ScmExpandLint"]
-  n22["SCM_VAL<br>ScmVal"]
-  n23["SCM_NUM<br>ScmNum"]
-  n24["SCM_EQUAL<br>ScmEqual"]
-  n25["SCM_CONTROL<br>ScmControl"]
-  n26["SCM_RECORDS<br>ScmRecords"]
-  n27["SCM_PORTS<br>ScmPorts"]
-  n28["SCM_BYTEVEC<br>ScmBytevec"]
-  n29["SCM_HASHTAB<br>ScmHashtab"]
-  n30["SCM_ENUMS<br>ScmEnums"]
-  n31["SCM_PRIMS<br>ScmPrims"]
-  n32["SCM_SUPPORT<br>ScmSupport"]
-  n33(["SCM_LIBRARY"])
-  n34["SCM_R6RS_LIB<br>ScmR6rsLib"]
-  n35["ScmLibrary"]
-  n2 --> n0
-  n3 --> n1
-  n3 --> n0
-  n4 --> n3
-  n5 --> n2
-  n5 --> n1
-  n6 --> n5
-  n6 --> n4
-  n7 --> n2
-  n7 --> n1
-  n8 --> n7
-  n8 --> n4
-  n10 --> n9
+  n0(["SCM_SOURCE"])
+  n1["ScmSource"]
+  n2(["SCM_DIALECT"])
+  n3["ScmDialect"]
+  n4(["SCM_DATUM"])
+  n5["ScmDatum"]
+  n6(["SCM_LEXER"])
+  n7["ScmLexer"]
+  n8(["SCM_READER"])
+  n9["ScmReader"]
+  n10(["SCM_PRINT"])
+  n11["ScmPrint"]
+  n12(["SCM_CORE"])
+  n13["ScmCore"]
+  n14(["SCM_LETREC"])
+  n15["ScmLetrec"]
+  n16(["SCM_ASSIGN_CONV"])
+  n17["ScmAssignConv"]
+  n18(["SCM_CORE_TEXT"])
+  n19["ScmCoreText"]
+  n20(["SCM_CORE_LINT"])
+  n21["ScmCoreLint"]
+  n22(["SCM_INTERP"])
+  n23["ScmInterp"]
+  n24(["SCM_SCOPES"])
+  n25["ScmScopes"]
+  n26(["SCM_SYNTAX_OBJ"])
+  n27["ScmSyntaxObj"]
+  n28(["SCM_EXPAND"])
+  n29["ScmExpand"]
+  n30(["SCM_EXPAND_LINT"])
+  n31["ScmExpandLint"]
+  n32(["SCM_VAL"])
+  n33["ScmVal"]
+  n34(["SCM_NUM"])
+  n35["ScmNum"]
+  n36(["SCM_EQUAL"])
+  n37["ScmEqual"]
+  n38(["SCM_CONTROL"])
+  n39["ScmControl"]
+  n40(["SCM_RECORDS"])
+  n41["ScmRecords"]
+  n42(["SCM_PORTS"])
+  n43["ScmPorts"]
+  n44(["SCM_BYTEVEC"])
+  n45["ScmBytevec"]
+  n46(["SCM_HASHTAB"])
+  n47["ScmHashtab"]
+  n48(["SCM_ENUMS"])
+  n49["ScmEnums"]
+  n50(["SCM_PRIMS"])
+  n51["ScmPrims"]
+  n52(["SCM_SUPPORT"])
+  n53["ScmSupport"]
+  n54(["SCM_LIBRARY"])
+  n55(["SCM_R6RS_LIB"])
+  n56["ScmR6rsLib"]
+  n57["ScmLibrary"]
+  n1 --> n0
+  n3 --> n2
+  n4 --> n1
+  n5 --> n4
+  n6 --> n3
+  n6 --> n1
+  n7 --> n6
+  n8 --> n5
+  n8 --> n3
+  n9 --> n8
+  n9 --> n7
+  n10 --> n5
+  n10 --> n3
   n11 --> n10
-  n12 --> n10
-  n13 --> n10
-  n14 --> n10
-  n15 --> n10
-  n16 --> n15
-  n18 --> n8
-  n18 --> n17
-  n19 --> n10
+  n11 --> n7
+  n13 --> n12
+  n14 --> n13
+  n15 --> n14
+  n16 --> n13
+  n17 --> n16
+  n18 --> n13
   n19 --> n18
-  n20 --> n19
-  n20 --> n14
-  n20 --> n16
-  n20 --> n11
-  n20 --> n6
+  n20 --> n13
   n21 --> n20
+  n22 --> n13
   n23 --> n22
-  n24 --> n22
-  n25 --> n22
+  n25 --> n24
+  n26 --> n5
   n26 --> n25
-  n27 --> n23
   n27 --> n26
-  n28 --> n22
-  n29 --> n25
+  n27 --> n11
+  n28 --> n13
+  n28 --> n27
+  n29 --> n28
+  n29 --> n21
   n29 --> n23
-  n30 --> n22
-  n31 --> n28
+  n29 --> n15
+  n29 --> n9
+  n30 --> n29
   n31 --> n30
-  n31 --> n24
-  n31 --> n29
-  n31 --> n27
-  n32 --> n31
-  n33 --> n20
-  n34 --> n20
-  n35 --> n33
-  n35 --> n13
-  n35 --> n21
+  n33 --> n32
+  n34 --> n33
   n35 --> n34
+  n36 --> n33
+  n37 --> n36
+  n38 --> n33
+  n39 --> n38
+  n40 --> n33
+  n41 --> n40
+  n41 --> n39
+  n42 --> n33
+  n43 --> n42
+  n43 --> n35
+  n43 --> n41
+  n44 --> n33
+  n45 --> n44
+  n46 --> n33
+  n47 --> n46
+  n47 --> n39
+  n47 --> n35
+  n48 --> n33
+  n49 --> n48
+  n50 --> n33
+  n51 --> n50
+  n51 --> n45
+  n51 --> n49
+  n51 --> n37
+  n51 --> n47
+  n51 --> n43
+  n52 --> n33
+  n53 --> n52
+  n53 --> n51
+  n54 --> n29
+  n55 --> n29
+  n56 --> n55
+  n57 --> n54
+  n57 --> n19
+  n57 --> n31
+  n57 --> n56
 ```
 
 ---

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`GZIP`](../sig/GZIP.md) |
 | Status | required |
-| Members | 21 |
+| Members | 22 |
 | Tests | not listed |
 | Source | [lib/compress/gzip.sml](../../../../lib/compress/gzip.sml) |
 
@@ -31,6 +31,7 @@ What each means is on [`GZIP`](../sig/GZIP.md); the types are this structure's o
 | val | [`compress`](../sig/GZIP.md#val-compress) | `Deflate.level -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`compressWithHeader`](../sig/GZIP.md#val-compresswithheader) | `Deflate.level * header -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompress`](../sig/GZIP.md#val-decompress) | `Word8Vector.vector -> Word8Vector.vector` |
+| val | [`decompressWith`](../sig/GZIP.md#val-decompresswith) | `IntInf.int option -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompressWithHeader`](../sig/GZIP.md#val-decompresswithheader) | `int option -> Word8Vector.vector -> {data : Word8Vector.vector, header : header}` |
 | val | [`decompressWithLimit`](../sig/GZIP.md#val-decompresswithlimit) | `int option -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`defaultHeader`](../sig/GZIP.md#val-defaultheader) | `header` |

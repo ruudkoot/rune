@@ -11,7 +11,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`RDF_FORMAT`](sig/RDF_FORMAT.md) | 8 | 8 | 100% | 7 | 7 |
 | [`RDF_GRAPH`](sig/RDF_GRAPH.md) | 46 | 46 | 100% | 41 | 41 |
 | [`RDF_JSONLD`](sig/RDF_JSONLD.md) | 11 | 11 | 100% | 8 | 8 |
-| [`RDF_LIMITS`](sig/RDF_LIMITS.md) | 4 | 4 | 100% | 0 | 0 |
+| [`RDF_LIMITS`](sig/RDF_LIMITS.md) | 7 | 7 | 100% | 0 | 0 |
 | [`RDF_NTRIPLES`](sig/RDF_NTRIPLES.md) | 16 | 16 | 100% | 13 | 13 |
 | [`RDF_PATCH`](sig/RDF_PATCH.md) | 7 | 7 | 100% | 6 | 6 |
 | [`RDF_RDFA`](sig/RDF_RDFA.md) | 3 | 3 | 100% | 2 | 2 |
@@ -22,7 +22,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`RDF_TURTLE`](sig/RDF_TURTLE.md) | 9 | 9 | 100% | 4 | 4 |
 | [`RDF_VOCAB`](sig/RDF_VOCAB.md) | 116 | 116 | 100% | 6 | 6 |
 | [`RDF_XML`](sig/RDF_XML.md) | 10 | 10 | 100% | 5 | 5 |
-| **all** | 324 | 324 | 100% | 158 | 158 |
+| **all** | 327 | 327 | 100% | 158 | 158 |
 
 ## Members a signature describes
 
@@ -31,7 +31,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-16 structures have a page, with 324 members, of which 324 (100%) are described by a signature.
+16 structures have a page, with 327 members, of which 327 (100%) are described by a signature.
 
 ## Examples that are run
 

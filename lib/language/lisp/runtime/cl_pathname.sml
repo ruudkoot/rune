@@ -322,7 +322,7 @@ struct
               end
       end
 
-  (* Logical word validation (CLHS §19.3.1): letters, digits, hyphen; wildcards may contain `*`. *)
+  (* Logical word validation (CLHS section 19.3.1): letters, digits, hyphen; wildcards may contain `*`. *)
   fun isLogicalWordChar (c : char) : bool =
     Char.isAlphaNum c orelse c = #"-"
 
@@ -1238,8 +1238,9 @@ struct
       else
         let
           val ins = TextIO.openIn s
-          val content = TextIO.inputAll ins
-          val () = TextIO.closeIn ins
+          val content =
+            (TextIO.inputAll ins before TextIO.closeIn ins)
+            handle exn => (TextIO.closeIn ins handle _ => (); raise exn)
           (* Parse simple lines or Lisp pairs `(("from" "to") ...)` *)
           val n = String.size content
           fun skipWs i =
@@ -1431,17 +1432,7 @@ struct
           loop []
         end handle OS.SysErr _ => []
       fun sortUnique (xs : V.cl_pathname list) : V.cl_pathname list =
-        let
-          fun cmp (a, b) = String.compare (namestring a, namestring b)
-          fun insert (x, []) = [x]
-            | insert (x, y :: ys) =
-                case cmp (x, y) of
-                  LESS => x :: y :: ys
-                | EQUAL => y :: ys
-                | GREATER => y :: insert (x, ys)
-        in
-          List.foldl insert [] xs
-        end
+        ListSort.sortUnique (fn (a, b) => String.compare (namestring a, namestring b)) xs
       fun collectAtLeaf (curDir : string, acc : V.cl_pathname list) : V.cl_pathname list =
         if wantDirsOnly then
           ((let

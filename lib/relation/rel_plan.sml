@@ -126,7 +126,7 @@ struct
   exception ColumnNotFound of string
   exception LengthMismatch of string
   exception KeyConflict of string
-  exception NaNKey of string
+  exception NaNKey = OrdHash.NaNKey
 
   val maxPlanDepth : int = 512
   val maxExprDepth : int = 512

@@ -377,6 +377,34 @@
      "spec": "val matchesCaseInsensitive : string * string -> bool",
      "doc": "`matchesCaseInsensitive (pattern, text)` matches ASCII case-insensitively.\n\n",
      "page": "sig/GLOB.md#val-matchescaseinsensitive"
+    },
+    {
+     "kind": "type",
+     "name": "compiled_utf8",
+     "spec": "type compiled_utf8",
+     "doc": "A pre-compiled UTF-8 codepoint glob pattern for repeated matching.\n\n",
+     "page": "sig/GLOB.md#type-compiled_utf8"
+    },
+    {
+     "kind": "val",
+     "name": "compileUtf8",
+     "spec": "val compileUtf8 : string -> compiled_utf8",
+     "doc": "`compileUtf8 pattern` compiles `pattern` over Unicode codepoints for repeated matching.\n\n",
+     "page": "sig/GLOB.md#val-compileutf8"
+    },
+    {
+     "kind": "val",
+     "name": "matchesCompiledUtf8",
+     "spec": "val matchesCompiledUtf8 : compiled_utf8 * string -> bool",
+     "doc": "`matchesCompiledUtf8 (compiled, text)` reports whether UTF-8 `text` matches `compiled` in linear worst-case time.\n\n",
+     "page": "sig/GLOB.md#val-matchescompiledutf8"
+    },
+    {
+     "kind": "val",
+     "name": "matchesUtf8",
+     "spec": "val matchesUtf8 : string * string -> bool",
+     "doc": "`matchesUtf8 (pattern, text)` reports whether UTF-8 `text` matches `pattern` by Unicode codepoints in linear worst-case time.\n\n**Example** `Glob.matchesUtf8 (\"a?c\", \"a\\195\\169c\")`\n\n",
+     "page": "sig/GLOB.md#val-matchesutf8"
     }
    ]
   },
@@ -711,6 +739,13 @@
     },
     {
      "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : table -> bool",
+     "doc": "`isEmpty t` is `true` iff no keys are interned in `t`.\n\n",
+     "page": "sig/INTERN_TABLE.md#val-isempty"
+    },
+    {
+     "kind": "val",
      "name": "toVector",
      "spec": "val toVector : table -> key vector",
      "doc": "`toVector t` snapshots all interned keys in ID order `0 .. size t - 1`.\n\n",
@@ -804,6 +839,13 @@
      "spec": "val size : 'a cache -> int",
      "doc": "`size c` returns the number of cached entries in `c`.\n\n",
      "page": "sig/LRU_CACHE.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : 'a cache -> bool",
+     "doc": "`isEmpty c` is `true` iff `c` contains no cached entries.\n\n",
+     "page": "sig/LRU_CACHE.md#val-isempty"
     },
     {
      "kind": "val",
@@ -1527,6 +1569,13 @@
      "spec": "val length : 'a t -> int",
      "doc": "`length q` returns the number of elements in `q`.\n\n",
      "page": "sig/QUEUE.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : 'a t -> int",
+     "doc": "`size q` returns the number of elements in `q`.\n\n",
+     "page": "sig/QUEUE.md#val-size"
     }
    ]
   },

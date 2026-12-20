@@ -5,7 +5,7 @@
    `Compound ("{}", [inner], span)`, keeping sugar and canonical syntax
    identical across parsing, analysis, and printing.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_AST =
 sig
   (* A parsed Prolog term carrying its source span. *)

@@ -1,6 +1,6 @@
 (* C declarator output for verified native adapters.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature C_DECLARATOR =
 sig
   (* A type needing an original named alias or an unsupported declarator. *)

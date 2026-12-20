@@ -48,6 +48,12 @@ sig
      `maxOut`, or on malformed or truncated input. *)
   val decompressWithLimit : int option -> Word8Vector.vector -> Word8Vector.vector
 
+  (* `decompressWith maxOut data` inflates `data` with `IntInf.int` output limit `maxOut`.
+
+     Raises: `CompressError` with code `"OUTPUT-LIMIT"` if output would exceed
+     `maxOut`, `"INVALID-LIMIT"` if negative, or on malformed/truncated input. *)
+  val decompressWith : IntInf.int option -> Word8Vector.vector -> Word8Vector.vector
+
   (* `decompressSlice maxOut sl` inflates one DEFLATE stream from `sl`, returning `{data, consumed}`.
 
      `consumed` is the exact number of input bytes consumed from `sl` up to
@@ -58,4 +64,8 @@ sig
      `maxOut`, or on malformed or truncated input. *)
   val decompressSlice :
     int option -> Word8VectorSlice.slice -> {data : Word8Vector.vector, consumed : int}
+
+  (* `decompressSliceWith maxOut sl` inflates one DEFLATE stream from `sl` bounded by `IntInf.int option` `maxOut`. *)
+  val decompressSliceWith :
+    IntInf.int option -> Word8VectorSlice.slice -> {data : Word8Vector.vector, consumed : int}
 end

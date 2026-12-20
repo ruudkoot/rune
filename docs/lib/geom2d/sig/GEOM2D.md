@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 75 of 75 entries documented |
+| Documentation | 83 of 83 entries documented |
 | Tests | not listed |
 | Source | [lib/geom2d/geom2d\_sig.sml](../../../../lib/geom2d/geom2d_sig.sml) |
 
@@ -116,6 +116,7 @@ sig
   val <a href="#val-normalize">normalize</a> : vec -&gt; vec
   val <a href="#val-dist">dist</a> : point * point -&gt; real
   val <a href="#val-lerppt">lerpPt</a> : real -&gt; point * point -&gt; point
+  val <a href="#val-isfinitepoint">isFinitePoint</a> : point -&gt; bool
   val <a href="#val-emptybbox">emptyBBox</a> : bbox
   val <a href="#val-pointbbox">pointBBox</a> : point -&gt; bbox
   val <a href="#val-expandbbox">expandBBox</a> : bbox * point -&gt; bbox
@@ -145,6 +146,8 @@ sig
   val <a href="#val-applybox">applyBox</a> : matrix * box -&gt; box
   val <a href="#val-applybbox">applyBBox</a> : matrix * bbox -&gt; bbox
   val <a href="#val-decompose">decompose</a> : matrix -&gt; decomposed option
+  val <a href="#val-isfinitematrix">isFiniteMatrix</a> : matrix -&gt; bool
+  val <a href="#val-isidentitymatrix">isIdentityMatrix</a> : matrix -&gt; bool
   val <a href="#val-viewboxmatrix">viewBoxMatrix</a> : {
     <a href="#fld-viewboxmatrix.viewbox">viewBox</a> : box,
     <a href="#fld-viewboxmatrix.viewport">viewport</a> : box,
@@ -163,6 +166,11 @@ sig
   val <a href="#val-segmentlength">segmentLength</a> : segment -&gt; real
   val <a href="#val-flattensegment">flattenSegment</a> : real * segment -&gt; point list
   val <a href="#val-transformsegment">transformSegment</a> : matrix * segment -&gt; segment
+  val <a href="#val-isfinitesegment">isFiniteSegment</a> : segment -&gt; bool
+  val <a href="#val-segmentstart">segmentStart</a> : segment -&gt; point
+  val <a href="#val-segmentend">segmentEnd</a> : segment -&gt; point
+  val <a href="#val-contoursbounds">contoursBounds</a> : segment list list -&gt; bbox
+  val <a href="#val-transformcontours">transformContours</a> : matrix * segment list list -&gt; segment list list
   val <a href="#val-pointtosegdistsq">pointToSegDistSq</a> : point * point * point -&gt; real
   val <a href="#val-windingnumber">windingNumber</a> : point * (point * point) list -&gt; int
   val <a href="#val-flattencontours">flattenContours</a> : real * segment list list -&gt; (point * point) list
@@ -580,6 +588,14 @@ val lerpPt : real -> point * point -> point
 
 **Example** `Real.== (#x (lerpPt 0.25 (pt (0.0, 0.0), pt (8.0, 4.0))), 2.0)`
 
+### <a name="val-isfinitepoint"></a>`isFinitePoint`
+
+```sml
+val isFinitePoint : point -> bool
+```
+
+`isFinitePoint p` returns `true` iff both coordinates of `p` are finite reals.
+
 ## Axis-aligned bounding boxes
 
 ### <a name="val-emptybbox"></a>`emptyBBox`
@@ -895,6 +911,22 @@ Recomposition obeys `mul (translate (tx, ty), mul (rotateRad angleRad, mul (skew
 
 **Example** `case decompose (translate (3.0, 4.0)) of SOME d => Real.== (#tx d, 3.0) andalso Real.== (#ty d, 4.0) | NONE => false`
 
+### <a name="val-isfinitematrix"></a>`isFiniteMatrix`
+
+```sml
+val isFiniteMatrix : matrix -> bool
+```
+
+`isFiniteMatrix m` returns `true` iff all six entries of `m` are finite reals.
+
+### <a name="val-isidentitymatrix"></a>`isIdentityMatrix`
+
+```sml
+val isIdentityMatrix : matrix -> bool
+```
+
+`isIdentityMatrix m` returns `true` iff `m` equals [`identity`](#val-identity) within `1.0e~12` in every entry.
+
 ## SVG viewBox mapping
 
 ### <a name="val-viewboxmatrix"></a>`viewBoxMatrix`
@@ -1060,6 +1092,46 @@ val transformSegment : matrix * segment -> segment
 Elliptical arcs are transformed exactly via 2x2 symmetric eigendecomposition of the transformed axes, flipping `sweep` when `det m < 0.0`.
 
 **Example** `Real.== (#x (evalSegment (transformSegment (translate (5.0, 0.0), SegLine (pt (1.0, 0.0), pt (2.0, 0.0))), 1.0)), 7.0)`
+
+### <a name="val-isfinitesegment"></a>`isFiniteSegment`
+
+```sml
+val isFiniteSegment : segment -> bool
+```
+
+`isFiniteSegment seg` returns `true` iff every coordinate and parameter of `seg` is finite.
+
+### <a name="val-segmentstart"></a>`segmentStart`
+
+```sml
+val segmentStart : segment -> point
+```
+
+`segmentStart seg` returns the starting endpoint of `seg`.
+
+### <a name="val-segmentend"></a>`segmentEnd`
+
+```sml
+val segmentEnd : segment -> point
+```
+
+`segmentEnd seg` returns the ending endpoint of `seg`.
+
+### <a name="val-contoursbounds"></a>`contoursBounds`
+
+```sml
+val contoursBounds : segment list list -> bbox
+```
+
+`contoursBounds contours` computes the tight bounding box of all finite segments in `contours`, or [`EmptyBox`](#con-emptybox).
+
+### <a name="val-transformcontours"></a>`transformContours`
+
+```sml
+val transformContours : matrix * segment list list -> segment list list
+```
+
+`transformContours (m, contours)` applies finite affine transform `m` to every finite segment in `contours`, returning `[]` if `m` is non-finite.
 
 ## Distance, winding, and contour flattening
 

@@ -238,6 +238,7 @@ struct
 
       (* toCsvString RFC 4180 (checks quoting of comma in "café, Paris" and quotes in "New \"York\"") *)
       val csvOut = CubeFmt.toCsvString cs2D
+      val tsvOut = CubeFmt.toCsvStringWith CsvConfig.tsvConfig cs2D
     in
       check ("0D scalar CellSet formats Value, empty 0D cell, and empty axis",
              hasSub "Value" s0D andalso hasSub "690" s0D
@@ -279,7 +280,11 @@ struct
       check ("toCsvString produces valid RFC 4180 quoted CSV",
              hasSub "\"caf\195\169, Paris\"" csvOut
              andalso hasSub "\"New \"\"York\"\"\"" csvOut
-             andalso hasSub "value" csvOut)
+             andalso hasSub "value" csvOut);
+      check ("toCsvStringWith supports TSV and custom CsvConfig",
+             hasSub "\t" tsvOut
+             andalso hasSub "caf\195\169, Paris" tsvOut
+             andalso hasSub "value" tsvOut)
     end
 
   (* ---- 2. CubeRepl: pretty printers at depth 0 and >0, ref toggling ---- *)

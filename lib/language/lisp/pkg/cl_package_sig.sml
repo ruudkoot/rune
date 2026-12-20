@@ -6,7 +6,7 @@
    `COMMON-LISP-USER` (`CL-USER`) using `CL`, and `KEYWORD` with
    self-evaluating external constants.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_PACKAGE =
 sig
   (* ---- Types and exceptions ---- *)
@@ -30,7 +30,7 @@ sig
     | IterExternal
     | IterInherited
 
-  (* Classification of CLHS §11.1.1.2.5 / Chapter 11 package errors and name
+  (* Classification of CLHS section 11.1.1.2.5 / Chapter 11 package errors and name
      conflicts. *)
   datatype conflict_kind =
       ImportConflict
@@ -279,7 +279,7 @@ sig
   val usePackage : registry * package list * package -> unit
 
   (* `usePackageWith (reg, r, uses, p)` adds `uses` to `p`'s use list,
-     invoking `r` on any §11.1.1.2.5 name conflicts.
+     invoking `r` on any section 11.1.1.2.5 name conflicts.
 
      Raises: `PackageError` if any package is deleted or `r` aborts. *)
   val usePackageWith : registry * resolver * package list * package -> unit

@@ -2,13 +2,12 @@
 
 Portable zero-dependency non-cryptographic checksums and fast hashes: CRC-8,
 CRC-16 (IBM/ARC, CCITT/XMODEM, BUYPASS/FLAC), CRC-32 (IEEE 802.3, Ogg, BZip2),
-CRC-64-XZ, Adler-32, xxHash32, xxHash64, FNV-1a, and MurmurHash2.
+CRC-64-XZ, Adler-32, FNV-1a, xxHash32, xxHash64, and MurmurHash2.
 
 [`Crc8`](str/Crc8.md), [`Crc16Ibm`](str/Crc16Ibm.md), [`Crc16Ccitt`](str/Crc16Ccitt.md), [`Crc16Buypass`](str/Crc16Buypass.md), [`Crc32`](str/Crc32.md) (with O(log n) GF(2)
-`combine`), [`Crc32Ogg`](str/Crc32Ogg.md), [`Crc32Bzip2`](str/Crc32Bzip2.md), [`Crc64Xz`](str/Crc64Xz.md), and [`Adler32`](str/Adler32.md) share the uniform
-[`CHECKSUM`](sig/CHECKSUM.md) interface. [`Xxh32`](str/Xxh32.md) and [`Xxh64`](str/Xxh64.md) provide seeded persistent streaming
-and one-shot [`XXHASH`](sig/XXHASH.md) digests, while [`Fnv1a`](str/Fnv1a.md) and [`Murmur2`](str/Murmur2.md) provide fast
-non-cryptographic hashing for tables, deduplication, and protocols.
+`combine`), [`Crc32Ogg`](str/Crc32Ogg.md), [`Crc32Bzip2`](str/Crc32Bzip2.md), [`Crc64Xz`](str/Crc64Xz.md), [`Adler32`](str/Adler32.md), [`Fnv1a32`](str/Fnv1a32.md), and
+[`Fnv1a64`](str/Fnv1a64.md) share the uniform [`CHECKSUM`](sig/CHECKSUM.md) interface. [`Xxh32`](str/Xxh32.md), [`Xxh64`](str/Xxh64.md), and
+[`Murmur2`](str/Murmur2.md) share the uniform [`SEEDED_HASH`](sig/SEEDED_HASH.md) interface for seeded hashing.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -18,9 +17,7 @@ non-cryptographic hashing for tables, deduplication, and protocols.
 | --- | --- |
 | [`CHECKSUM`](sig/CHECKSUM.md) | Uniform incremental and one-shot byte checksum interface. |
 | [`CRC32`](sig/CRC32.md) | IEEE 802.3 CRC-32 checksum (RFC 1952, reflected polynomial `0xEDB88320`) with O(log n) GF(2) stream combination for parallel and ZIP64 streams. |
-| [`FNV1A`](sig/FNV1A.md) | Portable 32-bit and 64-bit FNV-1a non-cryptographic hashes (relocated from `lib/digest`). |
-| [`MURMUR2`](sig/MURMUR2.md) | 32-bit MurmurHash2 non-cryptographic hash (relocated from `lib/digest`). |
-| [`XXHASH`](sig/XXHASH.md) | Seeded streaming and one-shot xxHash ([`Xxh32`](str/Xxh32.md) for LZ4, [`Xxh64`](str/Xxh64.md) for Zstandard). |
+| [`SEEDED_HASH`](sig/SEEDED_HASH.md) | Harmonized seeded non-cryptographic hash interface ([`Xxh32`](str/Xxh32.md), [`Xxh64`](str/Xxh64.md), [`Murmur2`](str/Murmur2.md)), uniformly `Word8Vector.vector`\-primary with `(seed, data)` tuple arguments. |
 
 ---
 

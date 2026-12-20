@@ -101,7 +101,26 @@ struct
       val () = (WavStream.writeFrames (w1, clip); WavStream.writeFrames (w1, clip); WavStream.closeWriter w1)
       val acc1 = WavStream.foldFrames Wav.defaultLimits {path = p1, blockFrames = 300} (fn (b, xs) => b :: xs) []
       val full1 = Audio.concat (List.rev acc1)
+
+      (* B7 & API alignment: writeAtomic, decodeFileWithLimits bounded read, curried updateMetadataFile, readFrames -> option *)
+      val r1 = WavStream.openReader Wav.defaultLimits p1
+      val chunkOpt1 = WavStream.readFrames (r1, 2000)
+      val chunkOptEof = WavStream.readFrames (r1, 2000)
+      val () = WavStream.closeReader r1
       val () = OS.FileSys.remove p1
+
+      val p2 = OS.FileSys.tmpName () ^ ".wav"
+      val () = Wav.writeAtomic p2 clip
+      val () = Wav.updateMetadataFile (fn _ => newMeta) p2
+      val doc2 = Wav.decodeDocumentFile p2
+      val tightWavLim : Wav.limits = {
+        mode = Wav.Lenient, maxChannels = 2, maxSampleRate = 48000,
+        maxFrames = 1, maxDataBytes = 4, maxMetadataBytes = 4, maxChunks = 8
+      }
+      val boundedRej =
+        (ignore (Wav.decodeFileWithLimits tightWavLim p2); false)
+        handle Wav.WavError {code = Wav.LimitExceeded, ...} => true | _ => false
+      val () = (OS.FileSys.remove p2 handle _ => ())
     in
       check ("RF64 full metadata (bext v2, LIST/INFO, cue+adtl, smpl, inst, PEAK, iXML, aXML, _PMX, id3, rawChunks) roundtrips",
              #container (#header doc) = Wav.Rf64Wave
@@ -119,9 +138,13 @@ struct
       check ("Surgical updateMetadata rewrites INFO while preserving audio data bit-for-bit",
              Option.map #name (#info (#metadata updDoc)) = SOME (SOME "Updated Title")
              andalso Audio.toCompactBytes (#audio updDoc) = Audio.toCompactBytes clip);
-      check ("WavStream block-streaming writer and foldFrames reader roundtrip bit-for-bit",
+      check ("WavStream block-streaming writer and foldFrames/readFrames option roundtrip bit-for-bit",
              Audio.frameCount full1 = 1024
-             andalso Audio.toCompactBytes full1 = Audio.toCompactBytes (Audio.concat [clip, clip]))
+             andalso Audio.toCompactBytes full1 = Audio.toCompactBytes (Audio.concat [clip, clip])
+             andalso Option.isSome chunkOpt1 andalso not (Option.isSome chunkOptEof));
+      check ("B7 & API: Wav writeAtomic, curried updateMetadataFile, and decodeFileWithLimits bounded read",
+             Option.map #name (#info (#metadata doc2)) = SOME (SOME "Updated Title")
+             andalso boundedRej)
     end
 
   val tests =

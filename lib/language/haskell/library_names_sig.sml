@@ -8,7 +8,7 @@
    descriptor of a library holds them (src/rhc/library.sml); a stage is
    given the program's.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_LIBRARY_NAMES =
 sig
   (* A library's names. *)

@@ -18,7 +18,7 @@ the signature names and no others.
 | [`YamlBuild`](str/YamlBuild.md) | :> | [`YAML_BUILD`](sig/YAML_BUILD.md) |  |  | [lib/yaml/yaml\_build.sml](../../../lib/yaml/yaml_build.sml) |
 | [`YamlConfig`](str/YamlConfig.md) | :> | [`YAML_CONFIG`](sig/YAML_CONFIG.md) |  |  | [lib/yaml/yaml\_config.sml](../../../lib/yaml/yaml_config.sml) |
 | [`YamlCursor`](str/YamlCursor.md) | :> | [`YAML_CURSOR`](sig/YAML_CURSOR.md) |  |  | [lib/yaml/yaml\_cursor.sml](../../../lib/yaml/yaml_cursor.sml) |
-| [`YamlDoc`](str/YamlDoc.md) | :> | [`YAML_DOC`](sig/YAML_DOC.md) |  |  | [lib/yaml/yaml\_doc.sml](../../../lib/yaml/yaml_doc.sml) |
+| [`YamlDoc`](str/YamlDoc.md) | : | [`YAML_DOC`](sig/YAML_DOC.md) |  |  | [lib/yaml/yaml\_doc.sml](../../../lib/yaml/yaml_doc.sml) |
 | [`YamlNode`](str/YamlNode.md) | :> | [`YAML_NODE`](sig/YAML_NODE.md) |  |  | [lib/yaml/yaml\_node.sml](../../../lib/yaml/yaml_node.sml) |
 | [`YamlPatch`](str/YamlPatch.md) | :> | [`YAML_PATCH`](sig/YAML_PATCH.md) |  |  | [lib/yaml/yaml\_patch.sml](../../../lib/yaml/yaml_patch.sml) |
 | [`YamlPath`](str/YamlPath.md) | :> | [`YAML_PATH`](sig/YAML_PATH.md) |  |  | [lib/yaml/yaml\_path.sml](../../../lib/yaml/yaml_path.sml) |

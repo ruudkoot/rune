@@ -7,16 +7,21 @@ struct
 
   fun env name = case OS.Process.getEnv name of SOME "" => NONE | v => v
 
-  fun defaultFile () =
-    case env "XDG_STATE_HOME" of
-      SOME d => SOME (OS.Path.concat (d, "rune/history"))
-    | NONE =>
-        case env "LOCALAPPDATA" of
-          SOME d => SOME (OS.Path.concat (d, "rune/history"))
-        | NONE =>
-            case env "HOME" of
-              SOME d => SOME (OS.Path.concat (d, ".local/state/rune/history"))
-            | NONE => NONE
+  fun defaultFileFor appName =
+    if appName = "" then NONE
+    else
+      case env "XDG_STATE_HOME" of
+        SOME d => SOME (OS.Path.concat (d, OS.Path.concat (appName, "history")))
+      | NONE =>
+          case env "LOCALAPPDATA" of
+            SOME d => SOME (OS.Path.concat (d, OS.Path.concat (appName, "history")))
+          | NONE =>
+              case env "HOME" of
+                SOME d =>
+                  SOME (OS.Path.concat (d, OS.Path.concat (".local", OS.Path.concat ("state", OS.Path.concat (appName, "history")))))
+              | NONE => NONE
+
+  fun defaultFile () = defaultFileFor "rune"
 
   fun escape e =
     String.translate (fn #"\n" => "\\n" | #"\r" => "\\r" | #"\\" => "\\\\" | c => String.str c) e
@@ -39,28 +44,19 @@ struct
 
   fun linesOf text = List.filter (fn l => l <> "") (String.fields (fn c => c = #"\n") text)
 
-  fun readFile path =
-    let val i = BinIO.openIn path
-    in Byte.bytesToString (BinIO.inputAll i) before BinIO.closeIn i end
+  fun readFile path = Byte.bytesToString (FileIo.readBytes path)
 
   fun size path = OS.FileSys.fileSize path handle OS.SysErr _ => Position.fromInt 0
 
-  fun makeDirectories dir =
-    if dir = "" orelse OS.FileSys.access (dir, []) then ()
-    else (makeDirectories (OS.Path.dir dir); OS.FileSys.mkDir dir handle OS.SysErr _ => ())
-
-  (* the file rewritten with its last limit entries, when it has more than
-     twice that *)
+  (* the file rewritten atomically with its last limit entries, when it has
+     more than twice that *)
   fun trim (path, limit, es) =
     if List.length es <= 2 * limit then ()
     else
       let
-        val tmp = path ^ ".new"
-        val out = BinIO.openOut tmp
+        val data = Byte.stringToBytes (String.concat (map (fn e => escape e ^ "\n") (lastOf (limit, es))))
       in
-        BinIO.output (out, Byte.stringToBytes (String.concat (map (fn e => escape e ^ "\n") (lastOf (limit, es)))));
-        BinIO.closeOut out;
-        OS.FileSys.rename {old = tmp, new = path}
+        FileIo.writeBytesAtomic (path, data)
       end
       handle IO.Io _ => () | OS.SysErr _ => ()
 
@@ -108,11 +104,13 @@ struct
            NONE => ()
          | SOME path =>
              (let
-                val () = makeDirectories (OS.Path.dir path)
+                val () = FileIo.mkdirs (OS.Path.dir path)
                 val out = BinIO.openAppend path
               in
-                BinIO.output (out, Byte.stringToBytes (escape e ^ "\n"));
-                BinIO.closeOut out;
+                (BinIO.output (out, Byte.stringToBytes (escape e ^ "\n"));
+                 BinIO.flushOut out;
+                 BinIO.closeOut out)
+                handle ex => ((BinIO.closeOut out handle _ => ()); raise ex);
                 #read h := size path
               end
               handle IO.Io _ => () | OS.SysErr _ => ()))

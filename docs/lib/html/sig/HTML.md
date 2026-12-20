@@ -84,7 +84,7 @@ sig
     | <a href="#con-docelement">DocElement</a> of element
   type <a href="#type-document">document</a> = {
     <a href="#fld-document.quirks">quirks</a> : quirks_mode,
-    <a href="#fld-document.encoding">encoding</a> : WhatwgEncoding.encoding,
+    <a href="#fld-document.encoding">encoding</a> : Encoding.scheme,
     <a href="#fld-document.baseuri">baseUri</a> : string option,
     <a href="#fld-document.nodes">nodes</a> : doc_node list
   }
@@ -138,7 +138,7 @@ sig
   val <a href="#val-writefragment">writeFragment</a> : write_config -&gt; node list -&gt; string
   val <a href="#val-writeto">writeTo</a> : write_config * TextIO.outstream * document -&gt; unit
   val <a href="#val-tobytes">toBytes</a> : document -&gt; Word8Vector.vector
-  val <a href="#val-writebytes">writeBytes</a> : write_config * WhatwgEncoding.encoding -&gt; document -&gt; Word8Vector.vector
+  val <a href="#val-writebytes">writeBytes</a> : write_config * Encoding.scheme -&gt; document -&gt; Word8Vector.vector
   val <a href="#val-writefile">writeFile</a> : write_config -&gt; string -&gt; document -&gt; unit
   datatype <a href="#type-role">role</a> =
       <a href="#con-tagrole">TagRole</a>
@@ -347,7 +347,7 @@ A top-level node in an HTML document.
 ```sml
 type document = {
   quirks : quirks_mode,
-  encoding : WhatwgEncoding.encoding,
+  encoding : Encoding.scheme,
   baseUri : string option,
   nodes : doc_node list
 }
@@ -358,7 +358,7 @@ A complete parsed HTML document.
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-document.quirks"></a>`quirks` | `quirks_mode` |  |
-| <a name="fld-document.encoding"></a>`encoding` | `WhatwgEncoding.encoding` |  |
+| <a name="fld-document.encoding"></a>`encoding` | `Encoding.scheme` |  |
 | <a name="fld-document.baseuri"></a>`baseUri` | `string option` |  |
 | <a name="fld-document.nodes"></a>`nodes` | `doc_node list` |  |
 
@@ -725,7 +725,7 @@ output bytes using `#encoding doc`.
 ### <a name="val-writebytes"></a>`writeBytes`
 
 ```sml
-val writeBytes : write_config * WhatwgEncoding.encoding -> document -> Word8Vector.vector
+val writeBytes : write_config * Encoding.scheme -> document -> Word8Vector.vector
 ```
 
 `writeBytes (cfg, enc) doc` serializes `doc` with `cfg` and encodes the

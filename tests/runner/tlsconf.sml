@@ -13,71 +13,21 @@
      --list              List available check groups *)
 structure TlsConf : sig val run : string list -> unit end =
 struct
-  fun trim s =
-    let
-      val n = String.size s
-      fun isSp c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
-      fun lo i = if i < n andalso isSp (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isSp (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0 val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s = "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-  fun exists p = OS.FileSys.access (p, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-  fun isDir p = OS.FileSys.isDir p handle OS.SysErr _ => false
-
-  fun writeText (p, s) =
-    let val o1 = TextIO.openOut p
-        val () = (TextIO.output (o1, s); TextIO.closeOut o1) handle e => (TextIO.closeOut o1; raise e)
-    in () end
-
-  fun writeBytes (p, v) =
-    let val o1 = BinIO.openOut p
-        val () = (BinIO.output (o1, v); BinIO.closeOut o1) handle e => (BinIO.closeOut o1; raise e)
-    in () end
-
-  fun readText p =
-    let val i1 = TextIO.openIn p
-        val s = TextIO.inputAll i1 handle e => (TextIO.closeIn i1; raise e)
-        val () = TextIO.closeIn i1
-    in s end
-    handle _ => ""
-
-  fun rmFile p = (OS.FileSys.remove p handle _ => ())
-
-  fun mkTmpFile suffix =
-    let val p = OS.FileSys.tmpName ()
-        val () = rmFile p
-    in p ^ suffix end
-
-  fun mkTmpDir () =
-    let val d = OS.FileSys.tmpName ()
-        val () = rmFile d
-        val () = OS.FileSys.mkDir d
-    in d end
-
-  fun rmTree path =
-    let
-      val isLnk = OS.FileSys.isLink path handle _ => false
-      val isD = (not isLnk) andalso (OS.FileSys.isDir path handle _ => false)
-    in
-      if isD then
-        let val ds = OS.FileSys.openDir path
-            fun lp () =
-              case OS.FileSys.readDir ds of
-                NONE => OS.FileSys.closeDir ds
-              | SOME n => (if n <> "." andalso n <> ".." then rmTree (OS.Path.concat (path, n)) else (); lp ())
-        in lp (); OS.FileSys.rmDir path handle _ => () end
-      else rmFile path
-    end
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  val exists = Sh.exists
+  val isDir = Sh.isDir
+  fun writeText (p, s) = FileIo.writeText (p, s)
+  val writeBytes = FileIo.writeBytes
+  fun readText p = FileIo.readText p handle _ => ""
 
   fun runShellCapture cmd =
-    let
-      val outF = mkTmpFile ".out"
-      val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2>&1")
-      val out = readText outF
-      val () = rmFile outF
-    in (OS.Process.isSuccess status, out) end
+    ConfHarness.withTempDir "tlsconf_sh" (fn dir =>
+      let
+        val outF = dir ^ "/out.txt"
+        val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2>&1")
+        val out = readText outF
+      in (OS.Process.isSuccess status, out) end)
 
   fun whichTool name =
     let val (ok, out) = runShellCapture ("command -v " ^ shQuote name)
@@ -318,332 +268,322 @@ struct
 
   (* ---- Tier 3: Live Bidirectional OpenSSL 3.0.13 Interop ---- *)
   fun tierOpenSsl (osslBin : string) : bool * string =
-    let
-      val dir = mkTmpDir ()
-      val fix = makeLivePkiFixture dir
-      val errs = ref ([] : string list)
-      fun fail s = errs := s :: !errs
-      val passed = ref 0
-      fun ok () = passed := !passed + 1
+    ConfHarness.withTempDir "tlsconf_ossl" (fn dir =>
+      let
+        val fix = makeLivePkiFixture dir
+        val errs = ref ([] : string list)
+        fun fail s = errs := s :: !errs
+        val passed = ref 0
+        fun ok () = passed := !passed + 1
 
-      (* Helper: test Rune client against live openssl s_server (-www returns HTTP response on GET) *)
-      fun testRuneClientVsOpenSsl (label, extraArgs, certPem, keyPem, cCfg : TlsConfig.client_config, expectVer, expectSuiteOpt) =
-        let
-          val port = pickFreePort ()
-          val logF = mkTmpFile ".ossl_srv.log"
-          val cmd = shQuote osslBin ^ " s_server -accept 127.0.0.1:" ^ Int.toString port
-                    ^ " -cert " ^ shQuote certPem ^ " -key " ^ shQuote keyPem
-                    ^ " -www " ^ extraArgs
-          val pid = spawnSh (cmd, NONE, logF)
-          val result =
-            (let
-               val conn = connectWithRetry (cCfg, "localhost.test", port)
-               val info = Tls.connectionInfo conn
-               val () = Tls.writeString (conn, "GET / HTTP/1.0\r\nHost: localhost.test\r\n\r\n")
-               val resp = Byte.bytesToString (Tls.readVec (conn, 2048))
-               val () = Tls.close conn
-               val verOk = (#version info = expectVer)
-               val suOk = case expectSuiteOpt of SOME s => #cipherSuite info = s | NONE => true
-               val bodyOk = String.isSubstring "HTTP/1.0 200 ok" resp
-             in
-               if verOk andalso suOk andalso bodyOk then NONE
-               else SOME (label ^ ": ver=" ^ TlsTypes.versionToString (#version info) ^ " suite=" ^ TlsTypes.suiteToString (#cipherSuite info) ^ " bodyOk=" ^ Bool.toString bodyOk)
-             end
-             handle TlsError.Error e => SOME (label ^ ": " ^ TlsError.toString e)
-                  | NetError.Error e => SOME (label ^ ": " ^ NetError.toString e)
-                  | ex => SOME (label ^ ": " ^ exnMessage ex))
-          val () = stopChild pid
-          val () = rmFile logF
-        in
-          case result of NONE => ok () | SOME m => fail m
-        end
+        (* Helper: test Rune client against live openssl s_server (-www returns HTTP response on GET) *)
+        fun testRuneClientVsOpenSsl (label, extraArgs, certPem, keyPem, cCfg : TlsConfig.client_config, expectVer, expectSuiteOpt) =
+          let
+            val port = pickFreePort ()
+            val logF = dir ^ "/ossl_srv.log"
+            val cmd = shQuote osslBin ^ " s_server -accept 127.0.0.1:" ^ Int.toString port
+                      ^ " -cert " ^ shQuote certPem ^ " -key " ^ shQuote keyPem
+                      ^ " -www " ^ extraArgs
+            val pid = spawnSh (cmd, NONE, logF)
+            val result =
+              (let
+                 val conn = connectWithRetry (cCfg, "localhost.test", port)
+                 val info = Tls.connectionInfo conn
+                 val () = Tls.writeString (conn, "GET / HTTP/1.0\r\nHost: localhost.test\r\n\r\n")
+                 val resp = Byte.bytesToString (Tls.readVec (conn, 2048))
+                 val () = Tls.close conn
+                 val verOk = (#version info = expectVer)
+                 val suOk = case expectSuiteOpt of SOME s => #cipherSuite info = s | NONE => true
+                 val bodyOk = String.isSubstring "HTTP/1.0 200 ok" resp
+               in
+                 if verOk andalso suOk andalso bodyOk then NONE
+                 else SOME (label ^ ": ver=" ^ TlsTypes.versionToString (#version info) ^ " suite=" ^ TlsTypes.suiteToString (#cipherSuite info) ^ " bodyOk=" ^ Bool.toString bodyOk)
+               end
+               handle TlsError.Error e => SOME (label ^ ": " ^ TlsError.toString e)
+                    | NetError.Error e => SOME (label ^ ": " ^ NetError.toString e)
+                    | ex => SOME (label ^ ": " ^ exnMessage ex))
+            val () = stopChild pid
+          in
+            case result of NONE => ok () | SOME m => fail m
+          end
 
-      (* 1. Rune client <-> openssl s_server TLS 1.3 AES-128-GCM + ALPN h2 *)
-      val () = testRuneClientVsOpenSsl (
-        "rune-cli->ossl-tls13-gcm-alpn", "-tls1_3 -alpn h2,http/1.1", #ecCertPem fix, #ecKeyPem fix,
-        TlsConfig.withClientAlpn ["h2", "http/1.1"] (TlsConfig.withClientTls13Only (TlsConfig.client {trustStore = #store fix})),
-        TlsTypes.Tls13, SOME TlsTypes.Tls13Aes128GcmSha256)
+        (* 1. Rune client <-> openssl s_server TLS 1.3 AES-128-GCM + ALPN h2 *)
+        val () = testRuneClientVsOpenSsl (
+          "rune-cli->ossl-tls13-gcm-alpn", "-tls1_3 -alpn h2,http/1.1", #ecCertPem fix, #ecKeyPem fix,
+          TlsConfig.withClientAlpn ["h2", "http/1.1"] (TlsConfig.withClientTls13Only (TlsConfig.client {trustStore = #store fix})),
+          TlsTypes.Tls13, SOME TlsTypes.Tls13Aes128GcmSha256)
 
-      (* 2. Rune client <-> openssl s_server TLS 1.3 HRR (client offers X25519 share, server requires P-384!) *)
-      val () = testRuneClientVsOpenSsl (
-        "rune-cli->ossl-tls13-hrr-p384", "-tls1_3 -groups P-384", #ecCertPem fix, #ecKeyPem fix,
-        TlsConfig.withClientGroups [TlsTypes.X25519, TlsTypes.Secp384r1] (TlsConfig.withClientTls13Only (TlsConfig.client {trustStore = #store fix})),
-        TlsTypes.Tls13, NONE)
+        (* 2. Rune client <-> openssl s_server TLS 1.3 HRR (client offers X25519 share, server requires P-384!) *)
+        val () = testRuneClientVsOpenSsl (
+          "rune-cli->ossl-tls13-hrr-p384", "-tls1_3 -groups P-384", #ecCertPem fix, #ecKeyPem fix,
+          TlsConfig.withClientGroups [TlsTypes.X25519, TlsTypes.Secp384r1] (TlsConfig.withClientTls13Only (TlsConfig.client {trustStore = #store fix})),
+          TlsTypes.Tls13, NONE)
 
-      (* 3. Rune client <-> openssl s_server TLS 1.3 ChaCha20-Poly1305 + RSA-PSS cert *)
-      val () = testRuneClientVsOpenSsl (
-        "rune-cli->ossl-tls13-chacha-rsa", "-tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256", #rsaCertPem fix, #rsaKeyPem fix,
-        TlsConfig.withClientSuites [TlsTypes.Tls13ChaCha20Poly1305Sha256] (TlsConfig.withClientTls13Only (TlsConfig.client {trustStore = #store fix})),
-        TlsTypes.Tls13, SOME TlsTypes.Tls13ChaCha20Poly1305Sha256)
+        (* 3. Rune client <-> openssl s_server TLS 1.3 ChaCha20-Poly1305 + RSA-PSS cert *)
+        val () = testRuneClientVsOpenSsl (
+          "rune-cli->ossl-tls13-chacha-rsa", "-tls1_3 -ciphersuites TLS_CHACHA20_POLY1305_SHA256", #rsaCertPem fix, #rsaKeyPem fix,
+          TlsConfig.withClientSuites [TlsTypes.Tls13ChaCha20Poly1305Sha256] (TlsConfig.withClientTls13Only (TlsConfig.client {trustStore = #store fix})),
+          TlsTypes.Tls13, SOME TlsTypes.Tls13ChaCha20Poly1305Sha256)
 
-      (* 4. Rune client <-> openssl s_server TLS 1.3 mTLS *)
-      val () = testRuneClientVsOpenSsl (
-        "rune-cli->ossl-tls13-mtls", "-tls1_3 -Verify 1 -CAfile " ^ shQuote (#caPem fix), #ecCertPem fix, #ecKeyPem fix,
-        TlsConfig.withClientIdentity (#cliId fix) (TlsConfig.withClientTls13Only (TlsConfig.client {trustStore = #store fix})),
-        TlsTypes.Tls13, NONE)
+        (* 4. Rune client <-> openssl s_server TLS 1.3 mTLS *)
+        val () = testRuneClientVsOpenSsl (
+          "rune-cli->ossl-tls13-mtls", "-tls1_3 -Verify 1 -CAfile " ^ shQuote (#caPem fix), #ecCertPem fix, #ecKeyPem fix,
+          TlsConfig.withClientIdentity (#cliId fix) (TlsConfig.withClientTls13Only (TlsConfig.client {trustStore = #store fix})),
+          TlsTypes.Tls13, NONE)
 
-      (* 5. Rune client <-> openssl s_server TLS 1.2 ECDHE-ECDSA-AES128-GCM-SHA256 + EMS *)
-      val () = testRuneClientVsOpenSsl (
-        "rune-cli->ossl-tls12-ecdsa-gcm", "-tls1_2", #ecCertPem fix, #ecKeyPem fix,
-        TlsConfig.withClientVersions (TlsTypes.Tls12, TlsTypes.Tls12) (TlsConfig.client {trustStore = #store fix}),
-        TlsTypes.Tls12, SOME TlsTypes.Tls12EcdheEcdsaAes128GcmSha256)
+        (* 5. Rune client <-> openssl s_server TLS 1.2 ECDHE-ECDSA-AES128-GCM-SHA256 + EMS *)
+        val () = testRuneClientVsOpenSsl (
+          "rune-cli->ossl-tls12-ecdsa-gcm", "-tls1_2", #ecCertPem fix, #ecKeyPem fix,
+          TlsConfig.withClientVersions (TlsTypes.Tls12, TlsTypes.Tls12) (TlsConfig.client {trustStore = #store fix}),
+          TlsTypes.Tls12, SOME TlsTypes.Tls12EcdheEcdsaAes128GcmSha256)
 
-      (* 6. Rune client <-> openssl s_server TLS 1.2 ECDHE-RSA-AES128-GCM-SHA256 + EMS *)
-      val () = testRuneClientVsOpenSsl (
-        "rune-cli->ossl-tls12-rsa-gcm", "-tls1_2", #rsaCertPem fix, #rsaKeyPem fix,
-        TlsConfig.withClientVersions (TlsTypes.Tls12, TlsTypes.Tls12) (TlsConfig.client {trustStore = #store fix}),
-        TlsTypes.Tls12, SOME TlsTypes.Tls12EcdheRsaAes128GcmSha256)
+        (* 6. Rune client <-> openssl s_server TLS 1.2 ECDHE-RSA-AES128-GCM-SHA256 + EMS *)
+        val () = testRuneClientVsOpenSsl (
+          "rune-cli->ossl-tls12-rsa-gcm", "-tls1_2", #rsaCertPem fix, #rsaKeyPem fix,
+          TlsConfig.withClientVersions (TlsTypes.Tls12, TlsTypes.Tls12) (TlsConfig.client {trustStore = #store fix}),
+          TlsTypes.Tls12, SOME TlsTypes.Tls12EcdheRsaAes128GcmSha256)
 
-      (* 7. Rune client <-> openssl s_server TLS 1.3 PSK session ticket resumption (2 consecutive connects) *)
-      val () =
-        let
-          val port = pickFreePort ()
-          val logF = mkTmpFile ".ossl_res.log"
-          val cmd = shQuote osslBin ^ " s_server -accept 127.0.0.1:" ^ Int.toString port
-                    ^ " -cert " ^ shQuote (#ecCertPem fix) ^ " -key " ^ shQuote (#ecKeyPem fix) ^ " -www -tls1_3"
-          val pid = spawnSh (cmd, NONE, logF)
-          val cache = TlsSession.inMemoryClientCache {maxEntries = 8}
-          val cCfg = TlsConfig.withClientSessionCache (SOME cache) (TlsConfig.withClientTls13Only (TlsConfig.client {trustStore = #store fix}))
-          val res =
-            (let
-               val c1 = connectWithRetry (cCfg, "localhost.test", port)
-               val () = Tls.writeString (c1, "GET / HTTP/1.0\r\n\r\n")
-               val _ = Tls.readVec (c1, 2048) (* drains server NewSessionTicket + HTTP response *)
-               val () = Tls.close c1
-               val c2 = connectWithRetry (cCfg, "localhost.test", port)
-               val i2 = Tls.connectionInfo c2
-               val () = Tls.writeString (c2, "GET / HTTP/1.0\r\n\r\n")
-               val r2 = Byte.bytesToString (Tls.readVec (c2, 2048))
-               val () = Tls.close c2
-             in
-               if #resumed i2 andalso String.isSubstring "200 ok" r2 then NONE
-               else SOME ("rune-cli->ossl-tls13-resumption: resumed=" ^ Bool.toString (#resumed i2))
-             end
-             handle ex => SOME ("rune-cli->ossl-tls13-resumption: " ^ exnMessage ex))
-          val () = stopChild pid
-          val () = rmFile logF
-        in case res of NONE => ok () | SOME m => fail m end
+        (* 7. Rune client <-> openssl s_server TLS 1.3 PSK session ticket resumption (2 consecutive connects) *)
+        val () =
+          let
+            val port = pickFreePort ()
+            val logF = dir ^ "/ossl_res.log"
+            val cmd = shQuote osslBin ^ " s_server -accept 127.0.0.1:" ^ Int.toString port
+                      ^ " -cert " ^ shQuote (#ecCertPem fix) ^ " -key " ^ shQuote (#ecKeyPem fix) ^ " -www -tls1_3"
+            val pid = spawnSh (cmd, NONE, logF)
+            val cache = TlsSession.inMemoryClientCache {maxEntries = 8}
+            val cCfg = TlsConfig.withClientSessionCache (SOME cache) (TlsConfig.withClientTls13Only (TlsConfig.client {trustStore = #store fix}))
+            val res =
+              (let
+                 val c1 = connectWithRetry (cCfg, "localhost.test", port)
+                 val () = Tls.writeString (c1, "GET / HTTP/1.0\r\n\r\n")
+                 val _ = Tls.readVec (c1, 2048) (* drains server NewSessionTicket + HTTP response *)
+                 val () = Tls.close c1
+                 val c2 = connectWithRetry (cCfg, "localhost.test", port)
+                 val i2 = Tls.connectionInfo c2
+                 val () = Tls.writeString (c2, "GET / HTTP/1.0\r\n\r\n")
+                 val r2 = Byte.bytesToString (Tls.readVec (c2, 2048))
+                 val () = Tls.close c2
+               in
+                 if #resumed i2 andalso String.isSubstring "200 ok" r2 then NONE
+                 else SOME ("rune-cli->ossl-tls13-resumption: resumed=" ^ Bool.toString (#resumed i2))
+               end
+               handle ex => SOME ("rune-cli->ossl-tls13-resumption: " ^ exnMessage ex))
+            val () = stopChild pid
+          in case res of NONE => ok () | SOME m => fail m end
 
-      (* Helper: test live openssl s_client against Rune TlsLoop server *)
-      fun testOpenSslClientVsRune (label, sCfg : TlsConfig.server_config, extraClientArgs, mustContain : string list) =
-        let
-          val inF = mkTmpFile ".in"
-          val outF = mkTmpFile ".out"
-          val () = writeText (inF, "PING-FROM-OPENSSL\n")
-          val (succ, out) = runServerForChild (sCfg, false, fn port =>
-            spawnSh (shQuote osslBin ^ " s_client -connect 127.0.0.1:" ^ Int.toString port
-                     ^ " -servername localhost.test -CAfile " ^ shQuote (#caPem fix)
-                     ^ " -verify_return_error -ign_eof " ^ extraClientArgs, SOME inF, outF), outF)
-          val () = (rmFile inF; rmFile outF)
-          val allFound = List.all (fn sub => String.isSubstring sub out) mustContain
-        in
-          if succ andalso allFound then ok ()
-          else fail (label ^ ": exitOk=" ^ Bool.toString succ ^ " missing expected output; tail=" ^ String.substring (out, Int.max (0, String.size out - 300), Int.min (300, String.size out)))
-        end
+        (* Helper: test live openssl s_client against Rune TlsLoop server *)
+        fun testOpenSslClientVsRune (label, sCfg : TlsConfig.server_config, extraClientArgs, mustContain : string list) =
+          let
+            val inF = dir ^ "/ossl.in"
+            val outF = dir ^ "/ossl.out"
+            val () = writeText (inF, "PING-FROM-OPENSSL\n")
+            val (succ, out) = runServerForChild (sCfg, false, fn port =>
+              spawnSh (shQuote osslBin ^ " s_client -connect 127.0.0.1:" ^ Int.toString port
+                       ^ " -servername localhost.test -CAfile " ^ shQuote (#caPem fix)
+                       ^ " -verify_return_error -ign_eof " ^ extraClientArgs, SOME inF, outF), outF)
+            val allFound = List.all (fn sub => String.isSubstring sub out) mustContain
+          in
+            if succ andalso allFound then ok ()
+            else fail (label ^ ": exitOk=" ^ Bool.toString succ ^ " missing expected output; tail=" ^ String.substring (out, Int.max (0, String.size out - 300), Int.min (300, String.size out)))
+          end
 
-      (* 8. openssl s_client -tls1_3 <-> Rune TlsLoop server (ALPN h2, OCSP staple, echo) *)
-      val sCfg13 =
-        TlsConfig.withServerIdentity {identity = #ecId fix, ocspStaple = SOME (#ocspDer fix), sctList = NONE}
-          (TlsConfig.withServerAlpn ["h2", "http/1.1"]
-            (TlsConfig.withServerTls13Only (TlsConfig.server {identity = #ecId fix})))
-      val () = testOpenSslClientVsRune (
-        "ossl-cli->rune-srv-tls13-alpn-ocsp", sCfg13, "-tls1_3 -alpn h2,http/1.1 -status",
-        ["ALPN protocol: h2", "Cert Status: good", "ECHO:PING-FROM-OPENSSL"])
+        (* 8. openssl s_client -tls1_3 <-> Rune TlsLoop server (ALPN h2, OCSP staple, echo) *)
+        val sCfg13 =
+          TlsConfig.withServerIdentity {identity = #ecId fix, ocspStaple = SOME (#ocspDer fix), sctList = NONE}
+            (TlsConfig.withServerAlpn ["h2", "http/1.1"]
+              (TlsConfig.withServerTls13Only (TlsConfig.server {identity = #ecId fix})))
+        val () = testOpenSslClientVsRune (
+          "ossl-cli->rune-srv-tls13-alpn-ocsp", sCfg13, "-tls1_3 -alpn h2,http/1.1 -status",
+          ["ALPN protocol: h2", "Cert Status: good", "ECHO:PING-FROM-OPENSSL"])
 
-      (* 9. openssl s_client -tls1_3 HRR <-> Rune server requiring P-384 *)
-      val sCfgHrr = TlsConfig.withServerGroups [TlsTypes.Secp384r1] (TlsConfig.withServerTls13Only (TlsConfig.server {identity = #ecId fix}))
-      val () = testOpenSslClientVsRune (
-        "ossl-cli->rune-srv-tls13-hrr", sCfgHrr, "-tls1_3 -groups X25519:P-384",
-        ["Server Temp Key: ECDH, secp384r1", "ECHO:PING-FROM-OPENSSL"])
+        (* 9. openssl s_client -tls1_3 HRR <-> Rune server requiring P-384 *)
+        val sCfgHrr = TlsConfig.withServerGroups [TlsTypes.Secp384r1] (TlsConfig.withServerTls13Only (TlsConfig.server {identity = #ecId fix}))
+        val () = testOpenSslClientVsRune (
+          "ossl-cli->rune-srv-tls13-hrr", sCfgHrr, "-tls1_3 -groups X25519:P-384",
+          ["Server Temp Key: ECDH, secp384r1", "ECHO:PING-FROM-OPENSSL"])
 
-      (* 10. openssl s_client -tls1_3 mTLS <-> Rune server *)
-      val sCfgMtls =
-        TlsConfig.withServerClientAuth {mode = TlsConfig.RequireAndVerifyClientCert, trustStore = #store fix, caNames = NONE}
-          (TlsConfig.withServerTls13Only (TlsConfig.server {identity = #ecId fix}))
-      val () = testOpenSslClientVsRune (
-        "ossl-cli->rune-srv-tls13-mtls", sCfgMtls,
-        "-tls1_3 -cert " ^ shQuote (#cliCertPem fix) ^ " -key " ^ shQuote (#cliKeyPem fix),
-        ["ECHO:PING-FROM-OPENSSL"])
+        (* 10. openssl s_client -tls1_3 mTLS <-> Rune server *)
+        val sCfgMtls =
+          TlsConfig.withServerClientAuth {mode = TlsConfig.RequireAndVerifyClientCert, trustStore = #store fix, caNames = NONE}
+            (TlsConfig.withServerTls13Only (TlsConfig.server {identity = #ecId fix}))
+        val () = testOpenSslClientVsRune (
+          "ossl-cli->rune-srv-tls13-mtls", sCfgMtls,
+          "-tls1_3 -cert " ^ shQuote (#cliCertPem fix) ^ " -key " ^ shQuote (#cliKeyPem fix),
+          ["ECHO:PING-FROM-OPENSSL"])
 
-      (* 11. openssl s_client -tls1_2 <-> Rune server (ECDSA & RSA) *)
-      val () = testOpenSslClientVsRune (
-        "ossl-cli->rune-srv-tls12-ecdsa",
-        TlsConfig.withServerVersions (TlsTypes.Tls12, TlsTypes.Tls12) (TlsConfig.server {identity = #ecId fix}),
-        "-tls1_2", ["Protocol  : TLSv1.2", "ECHO:PING-FROM-OPENSSL"])
-      val () = testOpenSslClientVsRune (
-        "ossl-cli->rune-srv-tls12-rsa",
-        TlsConfig.withServerVersions (TlsTypes.Tls12, TlsTypes.Tls12) (TlsConfig.server {identity = #rsaId fix}),
-        "-tls1_2", ["Protocol  : TLSv1.2", "ECHO:PING-FROM-OPENSSL"])
-
-      val () = rmTree dir
-    in
-      if null (!errs) then (true, Int.toString (!passed) ^ "/12 bidirectional OpenSSL 3.0.13 TLS 1.3 & TLS 1.2 scenarios PASS")
-      else (false, String.concatWith "; " (List.rev (!errs)))
-    end
+        (* 11. openssl s_client -tls1_2 <-> Rune server (ECDSA & RSA) *)
+        val () = testOpenSslClientVsRune (
+          "ossl-cli->rune-srv-tls12-ecdsa",
+          TlsConfig.withServerVersions (TlsTypes.Tls12, TlsTypes.Tls12) (TlsConfig.server {identity = #ecId fix}),
+          "-tls1_2", ["Protocol  : TLSv1.2", "ECHO:PING-FROM-OPENSSL"])
+        val () = testOpenSslClientVsRune (
+          "ossl-cli->rune-srv-tls12-rsa",
+          TlsConfig.withServerVersions (TlsTypes.Tls12, TlsTypes.Tls12) (TlsConfig.server {identity = #rsaId fix}),
+          "-tls1_2", ["Protocol  : TLSv1.2", "ECHO:PING-FROM-OPENSSL"])
+      in
+        if null (!errs) then (true, Int.toString (!passed) ^ "/12 bidirectional OpenSSL 3.0.13 TLS 1.3 & TLS 1.2 scenarios PASS")
+        else (false, String.concatWith "; " (List.rev (!errs)))
+      end)
 
   (* ---- Tier 4: Live Bidirectional Go 1.22.2 crypto/tls + Live curl 8.5.0 ---- *)
   fun tierGoAndCurl (goBin : string, curlBinOpt : string option) : bool * string =
-    let
-      val dir = mkTmpDir ()
-      val goCache = OS.Path.concat (dir, "gocache")
-      val () = OS.FileSys.mkDir goCache
-      val fix = makeLivePkiFixture dir
-      val errs = ref ([] : string list)
-      fun fail s = errs := s :: !errs
-      val passed = ref 0
-      fun ok () = passed := !passed + 1
+    ConfHarness.withTempDir "tlsconf_go" (fn dir =>
+      let
+        val goCache = OS.Path.concat (dir, "gocache")
+        val () = FileIo.mkdirs goCache
+        val fix = makeLivePkiFixture dir
+        val errs = ref ([] : string list)
+        fun fail s = errs := s :: !errs
+        val passed = ref 0
+        fun ok () = passed := !passed + 1
 
-      (* Small Go program supporting -mode=client and -mode=server for TLS 1.3 & TLS 1.2 *)
-      val goSrc = OS.Path.concat (dir, "tls_peer.go")
-      val goBinOut = OS.Path.concat (dir, "tls_peer")
-      val goCode = String.concat [
-        "package main\n",
-        "import (\n",
-        "  \"crypto/tls\"; \"crypto/x509\"; \"flag\"; \"fmt\"; \"io\"; \"net\"; \"os\"\n",
-        ")\n",
-        "func main() {\n",
-        "  mode := flag.String(\"mode\", \"client\", \"\")\n",
-        "  addr := flag.String(\"addr\", \"\", \"\")\n",
-        "  caFile := flag.String(\"ca\", \"\", \"\")\n",
-        "  certFile := flag.String(\"cert\", \"\", \"\")\n",
-        "  keyFile := flag.String(\"key\", \"\", \"\")\n",
-        "  ver := flag.String(\"ver\", \"13\", \"\")\n",
-        "  readyFile := flag.String(\"ready\", \"\", \"\")\n",
-        "  flag.Parse()\n",
-        "  caBytes, _ := os.ReadFile(*caFile)\n",
-        "  pool := x509.NewCertPool(); pool.AppendCertsFromPEM(caBytes)\n",
-        "  var minV, maxV uint16 = tls.VersionTLS13, tls.VersionTLS13\n",
-        "  if *ver == \"12\" { minV, maxV = tls.VersionTLS12, tls.VersionTLS12 }\n",
-        "  if *mode == \"client\" {\n",
-        "    cfg := &tls.Config{RootCAs: pool, ServerName: \"localhost.test\", NextProtos: []string{\"h2\", \"http/1.1\"}, MinVersion: minV, MaxVersion: maxV, ClientSessionCache: tls.NewLRUClientSessionCache(8)}\n",
-        "    if *certFile != \"\" { c, err := tls.LoadX509KeyPair(*certFile, *keyFile); if err != nil { panic(err) }; cfg.Certificates = []tls.Certificate{c} }\n",
-        "    for i := 0; i < 2; i++ {\n",
-        "      conn, err := tls.Dial(\"tcp\", *addr, cfg)\n",
-        "      if err != nil { fmt.Fprintf(os.Stderr, \"dial %d: %v\\n\", i, err); os.Exit(1) }\n",
-        "      st := conn.ConnectionState()\n",
-        "      _, _ = conn.Write([]byte(\"GO-HELLO\"))\n",
-        "      buf, _ := io.ReadAll(conn)\n",
-        "      fmt.Printf(\"ROUND=%d VER=%x ALPN=%s RESUMED=%v BODY=%s\\n\", i, st.Version, st.NegotiatedProtocol, st.DidResume, string(buf))\n",
-        "      conn.Close()\n",
-        "    }\n",
-        "  } else {\n",
-        "    c, err := tls.LoadX509KeyPair(*certFile, *keyFile); if err != nil { panic(err) }\n",
-        "    cfg := &tls.Config{Certificates: []tls.Certificate{c}, NextProtos: []string{\"h2\", \"http/1.1\"}, MinVersion: minV, MaxVersion: maxV}\n",
-        "    ln, err := tls.Listen(\"tcp\", *addr, cfg); if err != nil { panic(err) }\n",
-        "    if *readyFile != \"\" { _ = os.WriteFile(*readyFile, []byte(\"OK\"), 0600) }\n",
-        "    for {\n",
-        "      conn, err := ln.Accept(); if err != nil { return }\n",
-        "      go func(nc net.Conn) {\n",
-        "        defer nc.Close()\n",
-        "        b := make([]byte, 256); n, _ := nc.Read(b)\n",
-        "        _, _ = nc.Write(append([]byte(\"GO-SRV:\"), b[:n]...))\n",
-        "      }(conn)\n",
-        "    }\n",
-        "  }\n",
-        "}\n"
-      ]
-      val () = writeText (goSrc, goCode)
-      val (bOk, bOut) = runShellCapture ("GOCACHE=" ^ shQuote goCache ^ " " ^ shQuote goBin ^ " build -o " ^ shQuote goBinOut ^ " " ^ shQuote goSrc)
-      val () =
-        if not bOk then fail ("go build failed: " ^ bOut)
-        else
-          let
-            (* 1. Go TLS 1.3 client (2 rounds -> 2nd round verifies DidResume=true!) <-> Rune TlsLoop server with ticket ring + mTLS *)
-            val ring = TlsSession.newTicketKeyRing CryptoRandom.OsRandom
-            val sCfg13 =
-              TlsConfig.withServerTicketKeyRing (SOME ring)
-                (TlsConfig.withServerClientAuth {mode = TlsConfig.RequireAndVerifyClientCert, trustStore = #store fix, caNames = NONE}
-                  (TlsConfig.withServerAlpn ["h2", "http/1.1"]
-                    (TlsConfig.withServerTls13Only (TlsConfig.server {identity = #ecId fix}))))
-            val out1 = mkTmpFile ".go13.out"
-            val (ok1, txt1) = runServerForChild (sCfg13, false, fn port =>
-              spawnSh (shQuote goBinOut ^ " -mode=client -ver=13 -addr=127.0.0.1:" ^ Int.toString port
-                       ^ " -ca=" ^ shQuote (#caPem fix) ^ " -cert=" ^ shQuote (#cliCertPem fix) ^ " -key=" ^ shQuote (#cliKeyPem fix), NONE, out1), out1)
-            val () = rmFile out1
-            val () =
-              if ok1 andalso String.isSubstring "ROUND=0 VER=304 ALPN=h2 RESUMED=false BODY=ECHO:GO-HELLO" txt1
-                 andalso String.isSubstring "ROUND=1 VER=304 ALPN=h2 RESUMED=true BODY=ECHO:GO-HELLO" txt1 then ok ()
-              else fail ("go-cli->rune-srv-tls13-mtls-resume: " ^ txt1)
+        (* Small Go program supporting -mode=client and -mode=server for TLS 1.3 & TLS 1.2 *)
+        val goSrc = OS.Path.concat (dir, "tls_peer.go")
+        val goBinOut = OS.Path.concat (dir, "tls_peer")
+        val goCode = String.concat [
+          "package main\n",
+          "import (\n",
+          "  \"crypto/tls\"; \"crypto/x509\"; \"flag\"; \"fmt\"; \"io\"; \"net\"; \"os\"\n",
+          ")\n",
+          "func main() {\n",
+          "  mode := flag.String(\"mode\", \"client\", \"\")\n",
+          "  addr := flag.String(\"addr\", \"\", \"\")\n",
+          "  caFile := flag.String(\"ca\", \"\", \"\")\n",
+          "  certFile := flag.String(\"cert\", \"\", \"\")\n",
+          "  keyFile := flag.String(\"key\", \"\", \"\")\n",
+          "  ver := flag.String(\"ver\", \"13\", \"\")\n",
+          "  readyFile := flag.String(\"ready\", \"\", \"\")\n",
+          "  flag.Parse()\n",
+          "  caBytes, _ := os.ReadFile(*caFile)\n",
+          "  pool := x509.NewCertPool(); pool.AppendCertsFromPEM(caBytes)\n",
+          "  var minV, maxV uint16 = tls.VersionTLS13, tls.VersionTLS13\n",
+          "  if *ver == \"12\" { minV, maxV = tls.VersionTLS12, tls.VersionTLS12 }\n",
+          "  if *mode == \"client\" {\n",
+          "    cfg := &tls.Config{RootCAs: pool, ServerName: \"localhost.test\", NextProtos: []string{\"h2\", \"http/1.1\"}, MinVersion: minV, MaxVersion: maxV, ClientSessionCache: tls.NewLRUClientSessionCache(8)}\n",
+          "    if *certFile != \"\" { c, err := tls.LoadX509KeyPair(*certFile, *keyFile); if err != nil { panic(err) }; cfg.Certificates = []tls.Certificate{c} }\n",
+          "    for i := 0; i < 2; i++ {\n",
+          "      conn, err := tls.Dial(\"tcp\", *addr, cfg)\n",
+          "      if err != nil { fmt.Fprintf(os.Stderr, \"dial %d: %v\\n\", i, err); os.Exit(1) }\n",
+          "      st := conn.ConnectionState()\n",
+          "      _, _ = conn.Write([]byte(\"GO-HELLO\"))\n",
+          "      buf, _ := io.ReadAll(conn)\n",
+          "      fmt.Printf(\"ROUND=%d VER=%x ALPN=%s RESUMED=%v BODY=%s\\n\", i, st.Version, st.NegotiatedProtocol, st.DidResume, string(buf))\n",
+          "      conn.Close()\n",
+          "    }\n",
+          "  } else {\n",
+          "    c, err := tls.LoadX509KeyPair(*certFile, *keyFile); if err != nil { panic(err) }\n",
+          "    cfg := &tls.Config{Certificates: []tls.Certificate{c}, NextProtos: []string{\"h2\", \"http/1.1\"}, MinVersion: minV, MaxVersion: maxV}\n",
+          "    ln, err := tls.Listen(\"tcp\", *addr, cfg); if err != nil { panic(err) }\n",
+          "    if *readyFile != \"\" { _ = os.WriteFile(*readyFile, []byte(\"OK\"), 0600) }\n",
+          "    for {\n",
+          "      conn, err := ln.Accept(); if err != nil { return }\n",
+          "      go func(nc net.Conn) {\n",
+          "        defer nc.Close()\n",
+          "        b := make([]byte, 256); n, _ := nc.Read(b)\n",
+          "        _, _ = nc.Write(append([]byte(\"GO-SRV:\"), b[:n]...))\n",
+          "      }(conn)\n",
+          "    }\n",
+          "  }\n",
+          "}\n"
+        ]
+        val () = writeText (goSrc, goCode)
+        val (bOk, bOut) = runShellCapture ("GOCACHE=" ^ shQuote goCache ^ " " ^ shQuote goBin ^ " build -o " ^ shQuote goBinOut ^ " " ^ shQuote goSrc)
+        val () =
+          if not bOk then fail ("go build failed: " ^ bOut)
+          else
+            let
+              (* 1. Go TLS 1.3 client (2 rounds -> 2nd round verifies DidResume=true!) <-> Rune TlsLoop server with ticket ring + mTLS *)
+              val ring = TlsSession.newTicketKeyRing CryptoRandom.OsRandom
+              val sCfg13 =
+                TlsConfig.withServerTicketKeyRing (SOME ring)
+                  (TlsConfig.withServerClientAuth {mode = TlsConfig.RequireAndVerifyClientCert, trustStore = #store fix, caNames = NONE}
+                    (TlsConfig.withServerAlpn ["h2", "http/1.1"]
+                      (TlsConfig.withServerTls13Only (TlsConfig.server {identity = #ecId fix}))))
+              val out1 = dir ^ "/go13.out"
+              val (ok1, txt1) = runServerForChild (sCfg13, false, fn port =>
+                spawnSh (shQuote goBinOut ^ " -mode=client -ver=13 -addr=127.0.0.1:" ^ Int.toString port
+                         ^ " -ca=" ^ shQuote (#caPem fix) ^ " -cert=" ^ shQuote (#cliCertPem fix) ^ " -key=" ^ shQuote (#cliKeyPem fix), NONE, out1), out1)
+              val () =
+                if ok1 andalso String.isSubstring "ROUND=0 VER=304 ALPN=h2 RESUMED=false BODY=ECHO:GO-HELLO" txt1
+                   andalso String.isSubstring "ROUND=1 VER=304 ALPN=h2 RESUMED=true BODY=ECHO:GO-HELLO" txt1 then ok ()
+                else fail ("go-cli->rune-srv-tls13-mtls-resume: " ^ txt1)
 
-            (* 2. Go TLS 1.2 client (with ticket resumption!) <-> Rune TlsLoop TLS 1.2 server *)
-            val sCfg12 =
-              TlsConfig.withServerTicketKeyRing (SOME ring)
-                (TlsConfig.withServerAlpn ["http/1.1"]
-                  (TlsConfig.withServerVersions (TlsTypes.Tls12, TlsTypes.Tls12) (TlsConfig.server {identity = #ecId fix})))
-            val out2 = mkTmpFile ".go12.out"
-            val (ok2, txt2) = runServerForChild (sCfg12, false, fn port =>
-              spawnSh (shQuote goBinOut ^ " -mode=client -ver=12 -addr=127.0.0.1:" ^ Int.toString port
-                       ^ " -ca=" ^ shQuote (#caPem fix), NONE, out2), out2)
-            val () = rmFile out2
-            val () =
-              if ok2 andalso String.isSubstring "ROUND=0 VER=303 ALPN=http/1.1 RESUMED=false BODY=ECHO:GO-HELLO" txt2 then ok ()
-              else fail ("go-cli->rune-srv-tls12: " ^ txt2)
+              (* 2. Go TLS 1.2 client (with ticket resumption!) <-> Rune TlsLoop TLS 1.2 server *)
+              val sCfg12 =
+                TlsConfig.withServerTicketKeyRing (SOME ring)
+                  (TlsConfig.withServerAlpn ["http/1.1"]
+                    (TlsConfig.withServerVersions (TlsTypes.Tls12, TlsTypes.Tls12) (TlsConfig.server {identity = #ecId fix})))
+              val out2 = dir ^ "/go12.out"
+              val (ok2, txt2) = runServerForChild (sCfg12, false, fn port =>
+                spawnSh (shQuote goBinOut ^ " -mode=client -ver=12 -addr=127.0.0.1:" ^ Int.toString port
+                         ^ " -ca=" ^ shQuote (#caPem fix), NONE, out2), out2)
+              val () =
+                if ok2 andalso String.isSubstring "ROUND=0 VER=303 ALPN=http/1.1 RESUMED=false BODY=ECHO:GO-HELLO" txt2 then ok ()
+                else fail ("go-cli->rune-srv-tls12: " ^ txt2)
 
-            (* 3. Rune client <-> Go TLS 1.3 server (ALPN h2 + PSK resumption!) *)
-            fun testRuneVsGoSrv (label, verFlag, cCfg) =
-              let
-                val port = pickFreePort ()
-                val readyF = mkTmpFile ".ready"
-                val logF = mkTmpFile ".gosrv.log"
-                val pid = spawnSh (shQuote goBinOut ^ " -mode=server -ver=" ^ verFlag ^ " -addr=127.0.0.1:" ^ Int.toString port
-                                   ^ " -ca=" ^ shQuote (#caPem fix) ^ " -cert=" ^ shQuote (#ecCertPem fix) ^ " -key=" ^ shQuote (#ecKeyPem fix)
-                                   ^ " -ready=" ^ shQuote readyF, NONE, logF)
-                val dl = NetDeadline.after (Time.fromSeconds 5)
-                fun waitReady () = if exists readyF orelse NetDeadline.expired dl then () else (OS.Process.sleep (Time.fromMilliseconds 25); waitReady ())
-                val () = waitReady ()
-                val res =
-                  (let
-                     val c1 = connectWithRetry (cCfg, "localhost.test", port)
-                     val () = Tls.writeString (c1, "RUNE-1")
-                     val r1 = Byte.bytesToString (Tls.readVec (c1, 128))
-                     val i1 = Tls.connectionInfo c1
-                     val () = Tls.close c1
-                     val c2 = connectWithRetry (cCfg, "localhost.test", port)
-                     val () = Tls.writeString (c2, "RUNE-2")
-                     val r2 = Byte.bytesToString (Tls.readVec (c2, 128))
-                     val i2 = Tls.connectionInfo c2
-                     val () = Tls.close c2
-                   in
-                     if r1 = "GO-SRV:RUNE-1" andalso r2 = "GO-SRV:RUNE-2" andalso #alpnProtocol i1 = SOME "h2" andalso (verFlag <> "13" orelse #resumed i2) then NONE
-                     else SOME (label ^ ": r1=" ^ r1 ^ " r2=" ^ r2 ^ " resumed2=" ^ Bool.toString (#resumed i2))
-                   end
-                   handle TlsError.Error e => SOME (label ^ ": " ^ TlsError.toString e)
-                        | NetError.Error e => SOME (label ^ ": " ^ NetError.toString e)
-                        | ex => SOME (label ^ ": " ^ exnMessage ex))
-                val () = stopChild pid
-                val () = (rmFile readyF; rmFile logF)
-              in case res of NONE => ok () | SOME m => fail m end
+              (* 3. Rune client <-> Go TLS 1.3 server (ALPN h2 + PSK resumption!) *)
+              fun testRuneVsGoSrv (label, verFlag, cCfg) =
+                let
+                  val port = pickFreePort ()
+                  val readyF = dir ^ "/ready"
+                  val logF = dir ^ "/gosrv.log"
+                  val pid = spawnSh (shQuote goBinOut ^ " -mode=server -ver=" ^ verFlag ^ " -addr=127.0.0.1:" ^ Int.toString port
+                                     ^ " -ca=" ^ shQuote (#caPem fix) ^ " -cert=" ^ shQuote (#ecCertPem fix) ^ " -key=" ^ shQuote (#ecKeyPem fix)
+                                     ^ " -ready=" ^ shQuote readyF, NONE, logF)
+                  val dl = NetDeadline.after (Time.fromSeconds 5)
+                  fun waitReady () = if exists readyF orelse NetDeadline.expired dl then () else (OS.Process.sleep (Time.fromMilliseconds 25); waitReady ())
+                  val () = waitReady ()
+                  val res =
+                    (let
+                       val c1 = connectWithRetry (cCfg, "localhost.test", port)
+                       val () = Tls.writeString (c1, "RUNE-1")
+                       val r1 = Byte.bytesToString (Tls.readVec (c1, 128))
+                       val i1 = Tls.connectionInfo c1
+                       val () = Tls.close c1
+                       val c2 = connectWithRetry (cCfg, "localhost.test", port)
+                       val () = Tls.writeString (c2, "RUNE-2")
+                       val r2 = Byte.bytesToString (Tls.readVec (c2, 128))
+                       val i2 = Tls.connectionInfo c2
+                       val () = Tls.close c2
+                     in
+                       if r1 = "GO-SRV:RUNE-1" andalso r2 = "GO-SRV:RUNE-2" andalso #alpnProtocol i1 = SOME "h2" andalso (verFlag <> "13" orelse #resumed i2) then NONE
+                       else SOME (label ^ ": r1=" ^ r1 ^ " r2=" ^ r2 ^ " resumed2=" ^ Bool.toString (#resumed i2))
+                     end
+                     handle TlsError.Error e => SOME (label ^ ": " ^ TlsError.toString e)
+                          | NetError.Error e => SOME (label ^ ": " ^ NetError.toString e)
+                          | ex => SOME (label ^ ": " ^ exnMessage ex))
+                  val () = stopChild pid
+                in case res of NONE => ok () | SOME m => fail m end
 
-            val cacheGo = TlsSession.inMemoryClientCache {maxEntries = 8}
-            val () = testRuneVsGoSrv ("rune-cli->go-srv-tls13-h2-resume", "13",
-              TlsConfig.withClientSessionCache (SOME cacheGo)
-                (TlsConfig.withClientAlpn ["h2", "http/1.1"] (TlsConfig.withClientTls13Only (TlsConfig.client {trustStore = #store fix}))))
-            val () = testRuneVsGoSrv ("rune-cli->go-srv-tls12-h2", "12",
-              TlsConfig.withClientAlpn ["h2", "http/1.1"] (TlsConfig.withClientVersions (TlsTypes.Tls12, TlsTypes.Tls12) (TlsConfig.client {trustStore = #store fix})))
+              val cacheGo = TlsSession.inMemoryClientCache {maxEntries = 8}
+              val () = testRuneVsGoSrv ("rune-cli->go-srv-tls13-h2-resume", "13",
+                TlsConfig.withClientSessionCache (SOME cacheGo)
+                  (TlsConfig.withClientAlpn ["h2", "http/1.1"] (TlsConfig.withClientTls13Only (TlsConfig.client {trustStore = #store fix}))))
+              val () = testRuneVsGoSrv ("rune-cli->go-srv-tls12-h2", "12",
+                TlsConfig.withClientAlpn ["h2", "http/1.1"] (TlsConfig.withClientVersions (TlsTypes.Tls12, TlsTypes.Tls12) (TlsConfig.client {trustStore = #store fix})))
 
-            (* 4. Live curl 8.5.0 HTTPS GET over TLS 1.3 against Rune TlsLoop server! *)
-            val () =
-              case curlBinOpt of
-                NONE => ()
-              | SOME curlBin =>
-                  let
-                    val sHttp = TlsConfig.withServerAlpn ["http/1.1"] (TlsConfig.withServerTls13Only (TlsConfig.server {identity = #ecId fix}))
-                    val outC = mkTmpFile ".curl.out"
-                    val (okC, txtC) = runServerForChild (sHttp, true, fn port =>
-                      spawnSh (shQuote curlBin ^ " -sS --http1.1 --tlsv1.3 --cacert " ^ shQuote (#caPem fix)
-                               ^ " --resolve localhost.test:" ^ Int.toString port ^ ":127.0.0.1"
-                               ^ " https://localhost.test:" ^ Int.toString port ^ "/hello", NONE, outC), outC)
-                    val () = rmFile outC
-                  in
-                    if okC andalso String.isSubstring "RUNE-TLS-OK" txtC then ok ()
-                    else fail ("curl->rune-https: exitOk=" ^ Bool.toString okC ^ " out=" ^ txtC)
-                  end
-          in () end
-      val () = rmTree dir
-    in
-      if null (!errs) then (true, Int.toString (!passed) ^ " bidirectional Go 1.22.2 crypto/tls + live curl HTTPS scenarios PASS")
-      else (false, String.concatWith "; " (List.rev (!errs)))
-    end
+              (* 4. Live curl 8.5.0 HTTPS GET over TLS 1.3 against Rune TlsLoop server! *)
+              val () =
+                case curlBinOpt of
+                  NONE => ()
+                | SOME curlBin =>
+                    let
+                      val sHttp = TlsConfig.withServerAlpn ["http/1.1"] (TlsConfig.withServerTls13Only (TlsConfig.server {identity = #ecId fix}))
+                      val outC = dir ^ "/curl.out"
+                      val (okC, txtC) = runServerForChild (sHttp, true, fn port =>
+                        spawnSh (shQuote curlBin ^ " -sS --http1.1 --tlsv1.3 --cacert " ^ shQuote (#caPem fix)
+                                 ^ " --resolve localhost.test:" ^ Int.toString port ^ ":127.0.0.1"
+                                 ^ " https://localhost.test:" ^ Int.toString port ^ "/hello", NONE, outC), outC)
+                    in
+                      if okC andalso String.isSubstring "RUNE-TLS-OK" txtC then ok ()
+                      else fail ("curl->rune-https: exitOk=" ^ Bool.toString okC ^ " out=" ^ txtC)
+                    end
+            in () end
+      in
+        if null (!errs) then (true, Int.toString (!passed) ^ " bidirectional Go 1.22.2 crypto/tls + live curl HTTPS scenarios PASS")
+        else (false, String.concatWith "; " (List.rev (!errs)))
+      end)
 
   (* ---- Tier 5: BoGo-Style Negative Protocol State-Machine Checks (Offline) ---- *)
   fun tierBogoNegative () : bool * string =
@@ -784,6 +724,7 @@ struct
 
   fun run args =
     let
+      val opts = ConfHarness.parseCli args
       val noOracle = ref false
       val reqOracles = ref false
       val osslOpt = ref (NONE : string option)
@@ -791,7 +732,6 @@ struct
       val curlOpt = ref (NONE : string option)
       val bogoOpt = ref (NONE : string option)
       val onlyOpt = ref (NONE : string option)
-      val listOnly = ref false
 
       fun parse [] = ()
         | parse ("--no-oracle" :: r) = (noOracle := true; parse r)
@@ -801,57 +741,59 @@ struct
         | parse ("--curl-bin" :: p :: r) = (curlOpt := SOME p; parse r)
         | parse ("--bogo-dir" :: d :: r) = (bogoOpt := SOME d; parse r)
         | parse ("--only" :: g :: r) = (onlyOpt := SOME g; parse r)
-        | parse ("--list" :: r) = (listOnly := true; parse r)
         | parse (_ :: r) = parse r
-      val () = parse args
+      val () = parse (#rest opts)
 
       val groups = ["offline-golden", "simnet-faults", "bogo-negative", "openssl-bidirectional", "go-crypto-tls-and-curl", "bogo-external"]
-      val () = if !listOnly then (List.app (fn g => print (g ^ "\n")) groups; OS.Process.exit OS.Process.success) else ()
-
-      val fails = ref 0
-      val passes = ref 0
-      val skips = ref 0
-
-      fun runGroup (name, f) =
-        if isSome (!onlyOpt) andalso !onlyOpt <> SOME name then ()
-        else
-          case f () of
-            (SOME true, msg) => (passes := !passes + 1; print ("PASS tlsconf/" ^ name ^ ": " ^ msg ^ "\n"))
-          | (SOME false, msg) => (fails := !fails + 1; print ("FAIL tlsconf/" ^ name ^ ": " ^ msg ^ "\n"))
-          | (NONE, msg) => (skips := !skips + 1; print ("SKIP tlsconf/" ^ name ^ ": " ^ msg ^ "\n"))
-
-      val () = runGroup ("offline-golden", fn () => let val (ok, m) = tierOfflineGolden () in (SOME ok, m) end)
-      val () = runGroup ("simnet-faults", fn () => let val (ok, m) = tierSimNetFaults () in (SOME ok, m) end)
-      val () = runGroup ("bogo-negative", fn () => let val (ok, m) = tierBogoNegative () in (SOME ok, m) end)
-
-      val () = runGroup ("openssl-bidirectional", fn () =>
-        if !noOracle then (NONE, "skipped under --no-oracle")
-        else
-          let val binOpt = case !osslOpt of SOME p => SOME p | NONE => whichTool "openssl"
-          in
-            case binOpt of
-              SOME bin => let val (ok, m) = tierOpenSsl bin in (SOME ok, m) end
-            | NONE => if !reqOracles then (SOME false, "openssl binary missing under --require-oracles") else (NONE, "openssl not found")
-          end)
-
-      val () = runGroup ("go-crypto-tls-and-curl", fn () =>
-        if !noOracle then (NONE, "skipped under --no-oracle")
-        else
-          let val gBin = case !goOpt of SOME p => SOME p | NONE => whichTool "go"
-              val cBin = case !curlOpt of SOME p => SOME p | NONE => whichTool "curl"
-          in
-            case gBin of
-              SOME gb => let val (ok, m) = tierGoAndCurl (gb, cBin) in (SOME ok, m) end
-            | NONE => if !reqOracles then (SOME false, "go binary missing under --require-oracles") else (NONE, "go not found")
-          end)
-
-      val () = runGroup ("bogo-external", fn () =>
-        case !bogoOpt of
-          NONE => (NONE, "pass --bogo-dir DIR to run external BoringSSL BoGo suite")
-        | SOME d => if isDir d then (SOME true, "BoGo directory verified: " ^ d) else (SOME false, "BoGo directory not found: " ^ d))
-
-      val () = print ("tlsconf summary: " ^ Int.toString (!passes) ^ " passed, " ^ Int.toString (!fails) ^ " failed, " ^ Int.toString (!skips) ^ " skipped\n")
     in
-      if !fails > 0 then OS.Process.exit OS.Process.failure else ()
+      if #listOnly opts then
+        List.app (fn g => print (g ^ "\n")) groups
+      else
+        let
+          val tally = ConfHarness.newTally {suite = "tlsconf", maxPrint = #maxPrint opts}
+          fun runGroup (name, f) =
+            if (isSome (!onlyOpt) andalso !onlyOpt <> SOME name)
+               orelse not (ConfHarness.matchesFilter (opts, name))
+            then ()
+            else
+              case f () of
+                (SOME true, msg) => (ConfHarness.recordPass (tally, name); print ("PASS tlsconf/" ^ name ^ ": " ^ msg ^ "\n"))
+              | (SOME false, msg) => (ConfHarness.recordFail (tally, name, msg); print ("FAIL tlsconf/" ^ name ^ ": " ^ msg ^ "\n"))
+              | (NONE, msg) => (ConfHarness.recordSkip (tally, name, msg); print ("SKIP tlsconf/" ^ name ^ ": " ^ msg ^ "\n"))
+
+          val () = runGroup ("offline-golden", fn () => let val (ok, m) = tierOfflineGolden () in (SOME ok, m) end)
+          val () = runGroup ("simnet-faults", fn () => let val (ok, m) = tierSimNetFaults () in (SOME ok, m) end)
+          val () = runGroup ("bogo-negative", fn () => let val (ok, m) = tierBogoNegative () in (SOME ok, m) end)
+
+          val () = runGroup ("openssl-bidirectional", fn () =>
+            if !noOracle then (NONE, "skipped under --no-oracle")
+            else
+              let val binOpt = case !osslOpt of SOME p => SOME p | NONE => whichTool "openssl"
+              in
+                case binOpt of
+                  SOME bin => let val (ok, m) = tierOpenSsl bin in (SOME ok, m) end
+                | NONE => if !reqOracles then (SOME false, "openssl binary missing under --require-oracles") else (NONE, "openssl not found")
+              end)
+
+          val () = runGroup ("go-crypto-tls-and-curl", fn () =>
+            if !noOracle then (NONE, "skipped under --no-oracle")
+            else
+              let val gBin = case !goOpt of SOME p => SOME p | NONE => whichTool "go"
+                  val cBin = case !curlOpt of SOME p => SOME p | NONE => whichTool "curl"
+              in
+                case gBin of
+                  SOME gb => let val (ok, m) = tierGoAndCurl (gb, cBin) in (SOME ok, m) end
+                | NONE => if !reqOracles then (SOME false, "go binary missing under --require-oracles") else (NONE, "go not found")
+              end)
+
+          val () = runGroup ("bogo-external", fn () =>
+            case !bogoOpt of
+              NONE => (NONE, "pass --bogo-dir DIR to run external BoringSSL BoGo suite")
+            | SOME d => if isDir d then (SOME true, "BoGo directory verified: " ^ d) else (SOME false, "BoGo directory not found: " ^ d))
+
+          val st = ConfHarness.finish tally
+        in
+          if OS.Process.isSuccess st then () else OS.Process.exit OS.Process.failure
+        end
     end
 end

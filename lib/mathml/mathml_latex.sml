@@ -1,170 +1,702 @@
-(* MathmlLatex: Bidirectional LaTeX math <-> Presentation MathML and
-   FontMath.math_ast bridge (docs/plans/lib/mathml.md, M8).
+(* MathmlLatex: Pure bidirectional LaTeX math <-> Presentation MathML converter
+   with no graphics or font dependency (docs/plans/lib/mathml.md, M8).
 
    Implements: MATHML_LATEX *)
 structure MathmlLatex :> MATHML_LATEX =
 struct
   structure T = MathmlTypes
   structure B = MathmlBuild
-  structure FM = FontMath
 
-  fun styleToVariant st =
-    case st of
-      FM.MathDefault => NONE
-    | FM.MathRoman => SOME MathmlOpDict.Normal
-    | FM.MathBold => SOME MathmlOpDict.Bold
-    | FM.MathItalic => SOME MathmlOpDict.Italic
-    | FM.MathSans => SOME MathmlOpDict.SansSerif
-    | FM.MathMono => SOME MathmlOpDict.Monospace
-    | FM.MathCal => SOME MathmlOpDict.Script
-    | FM.MathBlackboard => SOME MathmlOpDict.DoubleStruck
+  val maxNestingDepth = 64
 
-  fun variantToStyle v =
-    case v of
-      MathmlOpDict.Normal => FM.MathRoman
-    | MathmlOpDict.Bold => FM.MathBold
-    | MathmlOpDict.Italic => FM.MathItalic
-    | MathmlOpDict.SansSerif => FM.MathSans
-    | MathmlOpDict.Monospace => FM.MathMono
-    | MathmlOpDict.Script => FM.MathCal
-    | MathmlOpDict.DoubleStruck => FM.MathBlackboard
-    | _ => FM.MathDefault
+  fun u (cp : int) : string = Utf8.encode cp
 
   fun isDigitStr s =
     String.size s > 0 andalso CharVector.all (fn c => Char.isDigit c orelse c = #".") s
 
-  fun fromFontMath (ast : FM.math_ast) : T.node =
-    case ast of
-      FM.MOrd s => if isDigitStr s then B.mn s else B.mi s
-    | FM.MOp {text, limits} =>
-        T.Mo {
-          attrs = T.emptyAttrs,
-          moAttrs = {
-            form = SOME MathmlOpDict.Prefix, fence = NONE, separator = NONE, lspace = NONE, rspace = NONE,
-            stretchy = NONE, symmetric = NONE, maxsize = NONE, minsize = NONE,
-            largeop = SOME true, movablelimits = Option.map not limits, accent = NONE, linebreak = NONE
-          },
-          parts = [T.TokText text]
-        }
-    | FM.MBin s => B.mo s
-    | FM.MRel s => B.mo s
-    | FM.MOpen s => B.mo s
-    | FM.MClose s => B.mo s
-    | FM.MPunct s => B.mo s
-    | FM.MFrac {num, den, barThickness} =>
-        T.Mfrac {
-          attrs = T.emptyAttrs, num = fromFontMath num, den = fromFontMath den,
-          linethickness = Option.map T.Pt barThickness,
-          numalign = NONE, denomalign = NONE, bevelled = false
-        }
-    | FM.MSqrt {index = NONE, radicand} => B.msqrt [fromFontMath radicand]
-    | FM.MSqrt {index = SOME idx, radicand} => B.mroot (fromFontMath radicand, fromFontMath idx)
-    | FM.MScript {base, sub = SOME s, sup = NONE} =>
-        (case base of
-           FM.MOp {limits = SOME true, ...} => B.munder (fromFontMath base, fromFontMath s)
-         | _ => B.msub (fromFontMath base, fromFontMath s))
-    | FM.MScript {base, sub = NONE, sup = SOME p} =>
-        (case base of
-           FM.MOp {limits = SOME true, ...} => B.mover (fromFontMath base, fromFontMath p)
-         | _ => B.msup (fromFontMath base, fromFontMath p))
-    | FM.MScript {base, sub = SOME s, sup = SOME p} =>
-        (case base of
-           FM.MOp {limits = SOME true, ...} => B.munderover (fromFontMath base, fromFontMath s, fromFontMath p)
-         | _ => B.msubsup (fromFontMath base, fromFontMath s, fromFontMath p))
-    | FM.MScript {base, sub = NONE, sup = NONE} => fromFontMath base
-    | FM.MAccent {accent, body, ...} =>
-        T.Mover {attrs = T.emptyAttrs, base = fromFontMath body, over = B.mo accent, accent = SOME true}
-    | FM.MDelim {left, right, body} =>
-        let
-          val lPart = if left = "" orelse left = "." then [] else [B.mo left]
-          val rPart = if right = "" orelse right = "." then [] else [B.mo right]
-        in B.mrow (lPart @ [fromFontMath body] @ rPart) end
-    | FM.MMatrix {left, right, rows} =>
-        let
-          val tbl = B.mtable (List.map (List.map fromFontMath) rows)
-          val lPart = if left = "" orelse left = "." then [] else [B.mo left]
-          val rPart = if right = "" orelse right = "." then [] else [B.mo right]
-        in if null lPart andalso null rPart then tbl else B.mrow (lPart @ [tbl] @ rPart) end
-    | FM.MText s => B.mtext s
-    | FM.MStyled (st, body) =>
-        (case styleToVariant st of
-           SOME v => B.withVariant v (fromFontMath body)
-         | NONE => fromFontMath body)
-    | FM.MSpace mu => B.mspace (T.Em (mu / 18.0))
-    | FM.MRow xs => B.mrow (List.map fromFontMath xs)
+  fun mkOrdNode s =
+    if isDigitStr s then B.mn s else B.mi s
 
-  fun toFontMath (node : T.node) : FM.math_ast =
-    let
-      fun conv n =
-        case n of
-          T.Mi {attrs, parts} =>
-            let val base = FM.MOrd (T.tokenText parts)
-            in case #mathvariant attrs of SOME v => FM.MStyled (variantToStyle v, base) | NONE => base end
-        | T.Mn {parts, ...} => FM.MOrd (T.tokenText parts)
-        | T.Mo {parts, moAttrs, ...} =>
-            let
-              val s = T.tokenText parts
-              val e = MathmlOpDict.resolve (s, Option.getOpt (#form moAttrs, MathmlOpDict.Infix))
-            in
-              if Option.getOpt (#largeop moAttrs, #largeop e) then FM.MOp {text = s, limits = Option.map not (#movablelimits moAttrs)}
-              else if Option.getOpt (#fence moAttrs, #fence e) then
-                if #form e = MathmlOpDict.Prefix then FM.MOpen s else FM.MClose s
-              else if Option.getOpt (#separator moAttrs, #separator e) then FM.MPunct s
-              else if #lspace e >= 5 then FM.MRel s
-              else FM.MBin s
-            end
-        | T.Mtext {parts, ...} => FM.MText (T.tokenText parts)
-        | T.Ms {lquote, rquote, parts, ...} => FM.MText (Option.getOpt (lquote, "\"") ^ T.tokenText parts ^ Option.getOpt (rquote, "\""))
-        | T.Mspace {width, ...} =>
-            let val ems = case width of SOME l => T.lengthToPt {emPt = 1.0, exPt = 0.5, refPt = 1.0} l | NONE => 0.0
-            in FM.MSpace (ems * 18.0) end
-        | T.Mrow {children, ...} => FM.MRow (List.map conv children)
-        | T.Mfrac {num, den, linethickness, ...} =>
-            FM.MFrac {
-              num = conv num, den = conv den,
-              barThickness = Option.map (T.lengthToPt {emPt = 12.0, exPt = 6.0, refPt = 0.48}) linethickness
-            }
-        | T.Msqrt {children, ...} => FM.MSqrt {index = NONE, radicand = FM.MRow (List.map conv children)}
-        | T.Mroot {base, index, ...} => FM.MSqrt {index = SOME (conv index), radicand = conv base}
-        | T.Msub {base, sub, ...} => FM.MScript {base = conv base, sub = SOME (conv sub), sup = NONE}
-        | T.Msup {base, sup, ...} => FM.MScript {base = conv base, sub = NONE, sup = SOME (conv sup)}
-        | T.Msubsup {base, sub, sup, ...} => FM.MScript {base = conv base, sub = SOME (conv sub), sup = SOME (conv sup)}
-        | T.Munder {base, under, ...} => FM.MScript {base = conv base, sub = SOME (conv under), sup = NONE}
-        | T.Mover {base, over, accent, ...} =>
-            if accent = SOME true then FM.MAccent {accent = (case over of T.Mo {parts, ...} => T.tokenText parts | _ => "^"), wide = false, body = conv base}
-            else FM.MScript {base = conv base, sub = NONE, sup = SOME (conv over)}
-        | T.Munderover {base, under, over, ...} => FM.MScript {base = conv base, sub = SOME (conv under), sup = SOME (conv over)}
-        | T.Mfenced _ => conv (MathmlXml.expandMfenced n)
-        | T.Mtable {rows, ...} =>
-            let
-              fun rowCells (T.Mtr {cells, ...}) = List.map (fn T.Mtd {children, ...} => FM.MRow (List.map conv children)) cells
-                | rowCells (T.Mlabeledtr {cells, ...}) = List.map (fn T.Mtd {children, ...} => FM.MRow (List.map conv children)) cells
-            in FM.MMatrix {left = "", right = "", rows = List.map rowCells rows} end
-        | T.Mstyle {attrs, children} =>
-            let val inner = FM.MRow (List.map conv children)
-            in case #mathvariant attrs of SOME v => FM.MStyled (variantToStyle v, inner) | NONE => inner end
-        | T.Mpadded {children, ...} => FM.MRow (List.map conv children)
-        | T.Menclose {children, ...} => FM.MRow (List.map conv children)
-        | T.Merror {children, ...} => FM.MRow (List.map conv children)
-        | T.Mphantom _ => FM.MSpace 0.0
-        | T.Semantics {body, ...} => conv body
-        | T.Cn _ => conv (MathmlContent.toPresentation MathmlLimits.defaults n)
-        | T.Ci _ => conv (MathmlContent.toPresentation MathmlLimits.defaults n)
-        | T.Capply _ => conv (MathmlContent.toPresentation MathmlLimits.defaults n)
-        | T.Cbind _ => conv (MathmlContent.toPresentation MathmlLimits.defaults n)
-        | T.Cbuiltin _ => conv (MathmlContent.toPresentation MathmlLimits.defaults n)
-        | T.Ccontainer _ => conv (MathmlContent.toPresentation MathmlLimits.defaults n)
-        | _ => FM.MOrd ""
-    in conv node end
+  fun mkLargeOp (text : string, limitsOpt : bool option) : T.node =
+    T.Mo {
+      attrs = T.emptyAttrs,
+      moAttrs = {
+        form = SOME MathmlOpDict.Prefix, fence = NONE, separator = NONE, lspace = NONE, rspace = NONE,
+        stretchy = NONE, symmetric = NONE, maxsize = NONE, minsize = NONE,
+        largeop = SOME true, movablelimits = Option.map not limitsOpt, accent = NONE, linebreak = NONE
+      },
+      parts = [T.TokText text]
+    }
+
+  fun isForcedLimitsNode (n : T.node) : bool =
+    case n of
+      T.Mo {moAttrs = {largeop = SOME true, movablelimits = SOME false, ...}, ...} => true
+    | _ => false
+
+  fun lookupOrdSymbol (cmd : string) : string option =
+    case cmd of
+      "alpha"      => SOME (u 0x03B1)
+    | "beta"       => SOME (u 0x03B2)
+    | "gamma"      => SOME (u 0x03B3)
+    | "delta"      => SOME (u 0x03B4)
+    | "epsilon"    => SOME (u 0x03F5)
+    | "varepsilon" => SOME (u 0x03B5)
+    | "zeta"       => SOME (u 0x03B6)
+    | "eta"        => SOME (u 0x03B7)
+    | "theta"      => SOME (u 0x03B8)
+    | "vartheta"   => SOME (u 0x03D1)
+    | "iota"       => SOME (u 0x03B9)
+    | "kappa"      => SOME (u 0x03BA)
+    | "lambda"     => SOME (u 0x03BB)
+    | "mu"         => SOME (u 0x03BC)
+    | "nu"         => SOME (u 0x03BD)
+    | "xi"         => SOME (u 0x03BE)
+    | "omicron"    => SOME (u 0x03BF)
+    | "pi"         => SOME (u 0x03C0)
+    | "varpi"      => SOME (u 0x03D6)
+    | "rho"        => SOME (u 0x03C1)
+    | "varrho"     => SOME (u 0x03F1)
+    | "sigma"      => SOME (u 0x03C3)
+    | "varsigma"   => SOME (u 0x03C2)
+    | "tau"        => SOME (u 0x03C4)
+    | "upsilon"    => SOME (u 0x03C5)
+    | "phi"        => SOME (u 0x03D5)
+    | "varphi"     => SOME (u 0x03C6)
+    | "chi"        => SOME (u 0x03C7)
+    | "psi"        => SOME (u 0x03C8)
+    | "omega"      => SOME (u 0x03C9)
+    | "Gamma"      => SOME (u 0x0393)
+    | "Delta"      => SOME (u 0x0394)
+    | "Theta"      => SOME (u 0x0398)
+    | "Lambda"     => SOME (u 0x039B)
+    | "Xi"         => SOME (u 0x039E)
+    | "Pi"         => SOME (u 0x03A0)
+    | "Sigma"      => SOME (u 0x03A3)
+    | "Upsilon"    => SOME (u 0x03A5)
+    | "Phi"        => SOME (u 0x03A6)
+    | "Psi"        => SOME (u 0x03A8)
+    | "Omega"      => SOME (u 0x03A9)
+    | "infty"      => SOME (u 0x221E)
+    | "partial"    => SOME (u 0x2202)
+    | "nabla"      => SOME (u 0x2207)
+    | "forall"     => SOME (u 0x2200)
+    | "exists"     => SOME (u 0x2203)
+    | "emptyset"   => SOME (u 0x2205)
+    | "varnothing" => SOME (u 0x2205)
+    | "neg"        => SOME (u 0x00AC)
+    | "lnot"       => SOME (u 0x00AC)
+    | "aleph"      => SOME (u 0x2135)
+    | "hbar"       => SOME (u 0x210F)
+    | "ell"        => SOME (u 0x2113)
+    | "wp"         => SOME (u 0x2118)
+    | "Re"         => SOME (u 0x211C)
+    | "Im"         => SOME (u 0x2111)
+    | "angle"      => SOME (u 0x2220)
+    | "prime"      => SOME (u 0x2032)
+    | "ldots"      => SOME (u 0x2026)
+    | "dots"       => SOME (u 0x2026)
+    | "cdots"      => SOME (u 0x22EF)
+    | "vdots"      => SOME (u 0x22EE)
+    | "ddots"      => SOME (u 0x22F1)
+    | "imath"      => SOME (u 0x0131)
+    | "jmath"      => SOME (u 0x0237)
+    | "degree"     => SOME (u 0x00B0)
+    | "%"          => SOME "%"
+    | "$"          => SOME "$"
+    | "#"          => SOME "#"
+    | "&"          => SOME "&"
+    | "_"          => SOME "_"
+    | _ => NONE
+
+  fun lookupBinSymbol (cmd : string) : string option =
+    case cmd of
+      "pm"       => SOME (u 0x00B1)
+    | "mp"       => SOME (u 0x2213)
+    | "times"    => SOME (u 0x00D7)
+    | "div"      => SOME (u 0x00F7)
+    | "cdot"     => SOME (u 0x22C5)
+    | "ast"      => SOME (u 0x2217)
+    | "star"     => SOME (u 0x22C6)
+    | "circ"     => SOME (u 0x2218)
+    | "bullet"   => SOME (u 0x2219)
+    | "oplus"    => SOME (u 0x2295)
+    | "ominus"   => SOME (u 0x2296)
+    | "otimes"   => SOME (u 0x2297)
+    | "oslash"   => SOME (u 0x2298)
+    | "odot"     => SOME (u 0x2299)
+    | "cup"      => SOME (u 0x222A)
+    | "cap"      => SOME (u 0x2229)
+    | "setminus" => SOME (u 0x2216)
+    | "wedge"    => SOME (u 0x2227)
+    | "land"     => SOME (u 0x2227)
+    | "vee"      => SOME (u 0x2228)
+    | "lor"      => SOME (u 0x2228)
+    | "dagger"   => SOME (u 0x2020)
+    | "ddagger"  => SOME (u 0x2021)
+    | _ => NONE
+
+  fun lookupRelSymbol (cmd : string) : string option =
+    case cmd of
+      "le"             => SOME (u 0x2264)
+    | "leq"            => SOME (u 0x2264)
+    | "ge"             => SOME (u 0x2265)
+    | "geq"            => SOME (u 0x2265)
+    | "ne"             => SOME (u 0x2260)
+    | "neq"            => SOME (u 0x2260)
+    | "approx"         => SOME (u 0x2248)
+    | "equiv"          => SOME (u 0x2261)
+    | "cong"           => SOME (u 0x2245)
+    | "simeq"          => SOME (u 0x2243)
+    | "sim"            => SOME (u 0x223C)
+    | "propto"         => SOME (u 0x221D)
+    | "in"             => SOME (u 0x2208)
+    | "notin"          => SOME (u 0x2209)
+    | "ni"             => SOME (u 0x220B)
+    | "subset"         => SOME (u 0x2282)
+    | "supset"         => SOME (u 0x2283)
+    | "subseteq"       => SOME (u 0x2286)
+    | "supseteq"       => SOME (u 0x2287)
+    | "prec"           => SOME (u 0x227A)
+    | "succ"           => SOME (u 0x227B)
+    | "preceq"         => SOME (u 0x227C)
+    | "succeq"         => SOME (u 0x227D)
+    | "ll"             => SOME (u 0x226A)
+    | "gg"             => SOME (u 0x226B)
+    | "perp"           => SOME (u 0x22A5)
+    | "parallel"       => SOME (u 0x2225)
+    | "mid"            => SOME (u 0x2223)
+    | "models"         => SOME (u 0x22A8)
+    | "vdash"          => SOME (u 0x22A2)
+    | "dashv"          => SOME (u 0x22A3)
+    | "to"             => SOME (u 0x2192)
+    | "rightarrow"     => SOME (u 0x2192)
+    | "leftarrow"      => SOME (u 0x2190)
+    | "leftrightarrow" => SOME (u 0x2194)
+    | "Rightarrow"     => SOME (u 0x21D2)
+    | "Leftarrow"      => SOME (u 0x21D0)
+    | "Leftrightarrow" => SOME (u 0x21D4)
+    | "iff"            => SOME (u 0x21D4)
+    | "implies"        => SOME (u 0x21D2)
+    | "impliedby"      => SOME (u 0x21D0)
+    | "mapsto"         => SOME (u 0x21A6)
+    | "longrightarrow" => SOME (u 0x27F6)
+    | "longleftarrow"  => SOME (u 0x27F5)
+    | "uparrow"        => SOME (u 0x2191)
+    | "downarrow"      => SOME (u 0x2193)
+    | "colon"          => SOME ":"
+    | _ => NONE
+
+  fun lookupOpSymbol (cmd : string) : (string * bool option) option =
+    case cmd of
+      "sum"       => SOME (u 0x2211, NONE)
+    | "prod"      => SOME (u 0x220F, NONE)
+    | "coprod"    => SOME (u 0x2210, NONE)
+    | "bigcup"    => SOME (u 0x22C3, NONE)
+    | "bigcap"    => SOME (u 0x22C2, NONE)
+    | "bigoplus"  => SOME (u 0x2A01, NONE)
+    | "bigotimes" => SOME (u 0x2A02, NONE)
+    | "bigvee"    => SOME (u 0x22C1, NONE)
+    | "bigwedge"  => SOME (u 0x22C0, NONE)
+    | "int"       => SOME (u 0x222B, SOME false)
+    | "iint"      => SOME (u 0x222C, SOME false)
+    | "iiint"     => SOME (u 0x222D, SOME false)
+    | "oint"      => SOME (u 0x222E, SOME false)
+    | "lim"       => SOME ("lim", NONE)
+    | "limsup"    => SOME ("lim sup", NONE)
+    | "liminf"    => SOME ("lim inf", NONE)
+    | "sup"       => SOME ("sup", NONE)
+    | "inf"       => SOME ("inf", NONE)
+    | "max"       => SOME ("max", NONE)
+    | "min"       => SOME ("min", NONE)
+    | "arg"       => SOME ("arg", SOME false)
+    | "det"       => SOME ("det", NONE)
+    | "gcd"       => SOME ("gcd", NONE)
+    | "Pr"        => SOME ("Pr", NONE)
+    | "sin"       => SOME ("sin", SOME false)
+    | "cos"       => SOME ("cos", SOME false)
+    | "tan"       => SOME ("tan", SOME false)
+    | "cot"       => SOME ("cot", SOME false)
+    | "sec"       => SOME ("sec", SOME false)
+    | "csc"       => SOME ("csc", SOME false)
+    | "arcsin"    => SOME ("arcsin", SOME false)
+    | "arccos"    => SOME ("arccos", SOME false)
+    | "arctan"    => SOME ("arctan", SOME false)
+    | "sinh"      => SOME ("sinh", SOME false)
+    | "cosh"      => SOME ("cosh", SOME false)
+    | "tanh"      => SOME ("tanh", SOME false)
+    | "coth"      => SOME ("coth", SOME false)
+    | "exp"       => SOME ("exp", SOME false)
+    | "log"       => SOME ("log", SOME false)
+    | "ln"        => SOME ("ln", SOME false)
+    | "lg"        => SOME ("lg", SOME false)
+    | "deg"       => SOME ("deg", SOME false)
+    | "dim"       => SOME ("dim", SOME false)
+    | "hom"       => SOME ("hom", SOME false)
+    | "ker"       => SOME ("ker", SOME false)
+    | _ => NONE
+
+  fun lookupDelimCmd (cmd : string) : string option =
+    case cmd of
+      "{"         => SOME "{"
+    | "}"         => SOME "}"
+    | "lbrace"    => SOME "{"
+    | "rbrace"    => SOME "}"
+    | "|"         => SOME (u 0x2016)
+    | "Vert"      => SOME (u 0x2016)
+    | "lVert"     => SOME (u 0x2016)
+    | "rVert"     => SOME (u 0x2016)
+    | "vert"      => SOME "|"
+    | "lvert"     => SOME "|"
+    | "rvert"     => SOME "|"
+    | "langle"    => SOME (u 0x27E8)
+    | "rangle"    => SOME (u 0x27E9)
+    | "lfloor"    => SOME (u 0x230A)
+    | "rfloor"    => SOME (u 0x230B)
+    | "lceil"     => SOME (u 0x2308)
+    | "rceil"     => SOME (u 0x2309)
+    | "backslash" => SOME "\\"
+    | _ => NONE
+
+  fun lookupFontCmd (cmd : string) : MathmlOpDict.math_variant option =
+    case cmd of
+      "mathrm"     => SOME MathmlOpDict.Normal
+    | "rm"         => SOME MathmlOpDict.Normal
+    | "mathbf"     => SOME MathmlOpDict.Bold
+    | "bf"         => SOME MathmlOpDict.Bold
+    | "boldsymbol" => SOME MathmlOpDict.Bold
+    | "bm"         => SOME MathmlOpDict.Bold
+    | "mathit"     => SOME MathmlOpDict.Italic
+    | "it"         => SOME MathmlOpDict.Italic
+    | "mathsf"     => SOME MathmlOpDict.SansSerif
+    | "mathtt"     => SOME MathmlOpDict.Monospace
+    | "mathcal"    => SOME MathmlOpDict.Script
+    | "mathbb"     => SOME MathmlOpDict.DoubleStruck
+    | _ => NONE
+
+  fun lookupAccentCmd (cmd : string) : (string * bool) option =
+    case cmd of
+      "hat"       => SOME (u 0x02C6, false)
+    | "widehat"   => SOME (u 0x02C6, true)
+    | "tilde"     => SOME (u 0x02DC, false)
+    | "widetilde" => SOME (u 0x02DC, true)
+    | "vec"       => SOME (u 0x20D7, false)
+    | "bar"       => SOME (u 0x00AF, false)
+    | "overline"  => SOME ("overline", true)
+    | "underline" => SOME ("underline", true)
+    | "dot"       => SOME (u 0x02D9, false)
+    | "ddot"      => SOME (u 0x00A8, false)
+    | "acute"     => SOME (u 0x00B4, false)
+    | "grave"     => SOME (u 0x0060, false)
+    | "check"     => SOME (u 0x02C7, false)
+    | "breve"     => SOME (u 0x02D8, false)
+    | _ => NONE
+
+  fun lookupSpaceCmd (cmd : string) : real option =
+    case cmd of
+      ","          => SOME 3.0
+    | ":"          => SOME 4.0
+    | ";"          => SOME 5.0
+    | "!"          => SOME ~3.0
+    | " "          => SOME 4.0
+    | "thinspace"  => SOME 3.0
+    | "medspace"   => SOME 4.0
+    | "thickspace" => SOME 5.0
+    | "enspace"    => SOME 9.0
+    | "quad"       => SOME 18.0
+    | "qquad"      => SOME 36.0
+    | _ => NONE
 
   fun fromLatex {display} (src : string) : T.document =
     let
-      val ast =
-        FM.parseLatex src
-        handle FM.MathParseError {message, ...} =>
-          MathmlError.fail (MathmlError.XmlError, "MML-LATEX", message)
+      val n = String.size src
+      fun err (_, msg) = MathmlError.fail (MathmlError.XmlError, "MML-LATEX", msg)
+
+      fun skipWs i =
+        if i < n andalso (let val c = String.sub (src, i)
+                          in c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" end)
+        then skipWs (i + 1)
+        else i
+
+      fun readCmd (i : int) : string * int =
+        if i >= n then err (i, "trailing backslash at end of math expression")
+        else
+          let val c = String.sub (src, i)
+          in
+            if Char.isAlpha c then
+              let
+                fun scan j =
+                  if j < n andalso Char.isAlpha (String.sub (src, j)) then scan (j + 1)
+                  else j
+                val j = scan (i + 1)
+              in (String.substring (src, i, j - i), j) end
+            else
+              (String.str c, i + 1)
+          end
+
+      fun readRawBraced (i0 : int) : string * int =
+        let val i = skipWs i0
+        in
+          if i >= n orelse String.sub (src, i) <> #"{" then
+            err (i, "expected '{' for text argument")
+          else
+            let
+              fun lp (j, depth, acc) =
+                if j >= n then err (i, "unclosed '{' in text argument")
+                else
+                  let val c = String.sub (src, j)
+                  in
+                    if c = #"\\" andalso j + 1 < n then
+                      let val nx = String.sub (src, j + 1)
+                      in
+                        if nx = #"{" orelse nx = #"}" orelse nx = #"$" orelse nx = #"%" orelse nx = #"\\" then
+                          lp (j + 2, depth, String.str nx :: acc)
+                        else
+                          lp (j + 2, depth, String.str nx :: "\\" :: acc)
+                      end
+                    else if c = #"{" then lp (j + 1, depth + 1, "{" :: acc)
+                    else if c = #"}" then
+                      if depth = 0 then (String.concat (List.rev acc), j + 1)
+                      else lp (j + 1, depth - 1, "}" :: acc)
+                    else
+                      case Utf8.decode (src, j) of
+                        SOME (cp, len) => lp (j + len, depth, Utf8.encode cp :: acc)
+                      | NONE => lp (j + 1, depth, String.str c :: acc)
+                  end
+            in lp (i + 1, 0, []) end
+        end
+
+      fun readDelimiter (i0 : int) : string * int =
+        let val i = skipWs i0
+        in
+          if i >= n then err (i, "expected delimiter")
+          else
+            let val c = String.sub (src, i)
+            in
+              if c = #"." then ("", i + 1)
+              else if c = #"(" orelse c = #")" orelse c = #"[" orelse c = #"]"
+                      orelse c = #"|" orelse c = #"/" then
+                (String.str c, i + 1)
+              else if c = #"\\" then
+                let val (cmd, j) = readCmd (i + 1)
+                in
+                  case lookupDelimCmd cmd of
+                    SOME d => (d, j)
+                  | NONE => err (i, "unknown delimiter \\" ^ cmd)
+                end
+              else err (i, "invalid delimiter '" ^ String.str c ^ "'")
+            end
+        end
+
+      fun simplifyRow [] = B.mrow []
+        | simplifyRow [x] = x
+        | simplifyRow xs = B.mrow xs
+
+      fun parseSeq (i0 : int, depth : int, stopAt : string) : T.node list * int * string =
+        let
+          val () = if depth > maxNestingDepth then
+                     err (i0, "LaTeX math nesting depth exceeds limit (" ^ Int.toString maxNestingDepth ^ ")")
+                   else ()
+
+          fun loop (i : int, acc : T.node list) : T.node list * int * string =
+            let val i = skipWs i
+            in
+              if i >= n then
+                if stopAt = "eof" then (List.rev acc, i, "eof")
+                else err (i, "unexpected end of input while expecting " ^ stopAt)
+              else
+                let val c = String.sub (src, i)
+                in
+                  if c = #"}" then
+                    if stopAt = "}" then (List.rev acc, i + 1, "}")
+                    else err (i, "unexpected '}'")
+                  else if c = #"]" andalso stopAt = "]" then
+                    (List.rev acc, i + 1, "]")
+                  else if c = #"&" andalso stopAt = "env" then
+                    (List.rev acc, i + 1, "&")
+                  else if c = #"\\" then
+                    let val (cmd, j) = readCmd (i + 1)
+                    in
+                      if cmd = "\\" andalso stopAt = "env" then
+                        (List.rev acc, j, "\\\\")
+                      else if cmd = "right" then
+                        if stopAt = "right" then (List.rev acc, j, "right")
+                        else err (i, "unexpected \\right without matching \\left")
+                      else if cmd = "end" then
+                        if stopAt = "env" then (List.rev acc, j, "end")
+                        else err (i, "unexpected \\end without matching \\begin")
+                      else
+                        let
+                          val (atom, j2) = parseCommandAtom (i, cmd, j, depth)
+                          val (atomWithScripts, j3) = parsePostfix (atom, j2, depth)
+                        in loop (j3, atomWithScripts :: acc) end
+                    end
+                  else
+                    let
+                      val (atom, j2) = parsePrimary (i, depth)
+                      val (atomWithScripts, j3) = parsePostfix (atom, j2, depth)
+                    in loop (j3, atomWithScripts :: acc) end
+                end
+            end
+        in
+          loop (i0, [])
+        end
+
+      and parseRequiredArg (i0 : int, depth : int) : T.node * int =
+        let
+          val () = if depth > maxNestingDepth then
+                     err (i0, "LaTeX math nesting depth exceeds limit (" ^ Int.toString maxNestingDepth ^ ")")
+                   else ()
+          val i = skipWs i0
+        in
+          if i >= n then err (i, "missing required argument")
+          else if String.sub (src, i) = #"{" then
+            let val (xs, j, _) = parseSeq (i + 1, depth + 1, "}")
+            in (simplifyRow xs, j) end
+          else if String.sub (src, i) = #"\\" then
+            let val (cmd, j) = readCmd (i + 1)
+            in parseCommandAtom (i, cmd, j, depth + 1) end
+          else parsePrimary (i, depth + 1)
+        end
+
+      and parsePrimary (i : int, depth : int) : T.node * int =
+        let val c = String.sub (src, i)
+        in
+          if c = #"{" then
+            let val (xs, j, _) = parseSeq (i + 1, depth + 1, "}")
+            in (simplifyRow xs, j) end
+          else if c = #"+" then (B.mo "+", i + 1)
+          else if c = #"-" then (B.mo (u 0x2212), i + 1)
+          else if c = #"*" then (B.mo (u 0x2217), i + 1)
+          else if c = #"=" orelse c = #"<" orelse c = #">" then (B.mo (String.str c), i + 1)
+          else if c = #"(" orelse c = #"[" orelse c = #")" orelse c = #"]"
+                  orelse c = #"," orelse c = #";" orelse c = #":" then
+            (B.mo (String.str c), i + 1)
+          else if c = #"^" orelse c = #"_" then (B.mi "", i)
+          else if c = #"'" then (B.mi (u 0x2032), i + 1)
+          else
+            case Utf8.decode (src, i) of
+              SOME (cp, len) => (mkOrdNode (Utf8.encode cp), i + len)
+            | NONE => (mkOrdNode (String.str c), i + 1)
+        end
+
+      and parsePostfix (base0 : T.node, i0 : int, depth : int) : T.node * int =
+        let
+          fun setLimits (base, limVal) =
+            case base of
+              T.Mo {attrs, moAttrs = {form, fence, separator, lspace, rspace, stretchy, symmetric, maxsize, minsize, largeop = SOME true, accent, linebreak, ...}, parts} =>
+                T.Mo {
+                  attrs = attrs,
+                  moAttrs = {
+                    form = form, fence = fence, separator = separator, lspace = lspace, rspace = rspace,
+                    stretchy = stretchy, symmetric = symmetric, maxsize = maxsize, minsize = minsize,
+                    largeop = SOME true, movablelimits = SOME (not limVal), accent = accent, linebreak = linebreak
+                  },
+                  parts = parts
+                }
+            | _ => base
+
+          fun applyLimits (base, i) =
+            let val i1 = skipWs i
+            in
+              if i1 < n andalso String.sub (src, i1) = #"\\" then
+                let val (cmd, j) = readCmd (i1 + 1)
+                in
+                  if cmd = "limits" then applyLimits (setLimits (base, true), j)
+                  else if cmd = "nolimits" then applyLimits (setLimits (base, false), j)
+                  else (base, i)
+                end
+              else (base, i)
+            end
+
+          val (base, i1) = applyLimits (base0, i0)
+
+          fun collectScripts (i, subOpt, supOpt, primes) =
+            let val j = skipWs i
+            in
+              if j < n andalso String.sub (src, j) = #"'" then
+                collectScripts (j + 1, subOpt, supOpt, primes + 1)
+              else if j < n andalso String.sub (src, j) = #"_" then
+                (case subOpt of
+                   SOME _ => err (j, "double subscript")
+                 | NONE =>
+                     let val (subNode, k) = parseRequiredArg (j + 1, depth + 1)
+                     in collectScripts (k, SOME subNode, supOpt, primes) end)
+              else if j < n andalso String.sub (src, j) = #"^" then
+                (case supOpt of
+                   SOME _ => err (j, "double superscript")
+                 | NONE =>
+                     let val (supNode, k) = parseRequiredArg (j + 1, depth + 1)
+                     in collectScripts (k, subOpt, SOME supNode, primes) end)
+              else (i, subOpt, supOpt, primes)
+            end
+
+          val (iEnd, subOpt, supOpt0, primes) = collectScripts (i1, NONE, NONE, 0)
+          val supOpt =
+            if primes = 0 then supOpt0
+            else
+              let val pNodes = List.tabulate (primes, fn _ => B.mi (u 0x2032))
+              in
+                case supOpt0 of
+                  NONE => SOME (simplifyRow pNodes)
+                | SOME s => SOME (B.mrow (pNodes @ [s]))
+              end
+          val overUnder = isForcedLimitsNode base
+        in
+          case (subOpt, supOpt) of
+            (NONE, NONE) => (base, iEnd)
+          | (SOME sb, NONE) => (if overUnder then B.munder (base, sb) else B.msub (base, sb), iEnd)
+          | (NONE, SOME sp) => (if overUnder then B.mover (base, sp) else B.msup (base, sp), iEnd)
+          | (SOME sb, SOME sp) => (if overUnder then B.munderover (base, sb, sp) else B.msubsup (base, sb, sp), iEnd)
+        end
+
+      and parseCommandAtom (cmdOff : int, cmd : string, j : int, depth : int) : T.node * int =
+        if cmd = "frac" orelse cmd = "dfrac" orelse cmd = "tfrac" then
+          let
+            val (num, j1) = parseRequiredArg (j, depth + 1)
+            val (den, j2) = parseRequiredArg (j1, depth + 1)
+          in (B.mfrac (num, den), j2) end
+        else if cmd = "binom" orelse cmd = "dbinom" orelse cmd = "tbinom" then
+          let
+            val (num, j1) = parseRequiredArg (j, depth + 1)
+            val (den, j2) = parseRequiredArg (j1, depth + 1)
+            val frac = T.Mfrac {
+              attrs = T.emptyAttrs, num = num, den = den,
+              linethickness = SOME (T.Pt 0.0),
+              numalign = NONE, denomalign = NONE, bevelled = false
+            }
+          in (B.mrow [B.mo "(", frac, B.mo ")"], j2) end
+        else if cmd = "sqrt" then
+          let
+            val j0 = skipWs j
+            val (idxOpt, j1) =
+              if j0 < n andalso String.sub (src, j0) = #"[" then
+                let val (xs, k, _) = parseSeq (j0 + 1, depth + 1, "]")
+                in (SOME (simplifyRow xs), k) end
+              else (NONE, j0)
+            val (rad, j2) = parseRequiredArg (j1, depth + 1)
+          in
+            case idxOpt of
+              NONE => (B.msqrt [rad], j2)
+            | SOME idx => (B.mroot (rad, idx), j2)
+          end
+        else if cmd = "left" then
+          let
+            val (ld, j1) = readDelimiter j
+            val (bodyList, j2, _) = parseSeq (j1, depth + 1, "right")
+            val (rd, j3) = readDelimiter j2
+            val lPart = if ld = "" then [] else [B.mo ld]
+            val rPart = if rd = "" then [] else [B.mo rd]
+          in (B.mrow (lPart @ [simplifyRow bodyList] @ rPart), j3) end
+        else if cmd = "big" orelse cmd = "bigl" orelse cmd = "bigr"
+                orelse cmd = "Big" orelse cmd = "Bigl" orelse cmd = "Bigr"
+                orelse cmd = "bigg" orelse cmd = "biggl" orelse cmd = "biggr"
+                orelse cmd = "Bigg" orelse cmd = "Biggl" orelse cmd = "Biggr" then
+          let val (d, j1) = readDelimiter j
+          in
+            if d = "(" orelse d = "[" orelse d = "{" orelse d = ")" orelse d = "]" orelse d = "}"
+               orelse d = u 0x27E8 orelse d = u 0x230A orelse d = u 0x2308
+               orelse d = u 0x27E9 orelse d = u 0x230B orelse d = u 0x2309 then
+              (B.mo d, j1)
+            else (mkOrdNode d, j1)
+          end
+        else if cmd = "text" orelse cmd = "mbox" orelse cmd = "textrm" orelse cmd = "hbox" then
+          let val (txt, j1) = readRawBraced j
+          in (B.mtext txt, j1) end
+        else if cmd = "operatorname" then
+          let val (txt, j1) = readRawBraced j
+          in (mkLargeOp (txt, SOME false), j1) end
+        else if cmd = "begin" then
+          let
+            val (envName, j1) = readRawBraced j
+            val j2 =
+              if envName = "array" then
+                let val js = skipWs j1
+                in if js < n andalso String.sub (src, js) = #"{" then #2 (readRawBraced js) else js end
+              else j1
+            fun parseCells (pos, curRow, allRows) =
+              let
+                val (cellItems, nextPos, term) = parseSeq (pos, depth + 1, "env")
+                val cell = simplifyRow cellItems
+              in
+                if term = "&" then parseCells (nextPos, cell :: curRow, allRows)
+                else if term = "\\\\" then
+                  parseCells (nextPos, [], List.rev (cell :: curRow) :: allRows)
+                else if term = "end" then
+                  let
+                    val (endName, jEnd) = readRawBraced nextPos
+                    val () = if endName <> envName then
+                               err (nextPos, "mismatched \\end{" ^ endName ^ "} for \\begin{" ^ envName ^ "}")
+                             else ()
+                    val finalRows =
+                      if List.null curRow andalso List.null cellItems andalso not (List.null allRows) then
+                        List.rev allRows
+                      else List.rev (List.rev (cell :: curRow) :: allRows)
+                  in (finalRows, jEnd) end
+                else err (nextPos, "unexpected terminator in environment " ^ envName)
+              end
+            val (rows, jEnd) = parseCells (j2, [], [])
+            val (ld, rd) =
+              case envName of
+                "pmatrix" => ("(", ")")
+              | "bmatrix" => ("[", "]")
+              | "Bmatrix" => ("{", "}")
+              | "vmatrix" => ("|", "|")
+              | "Vmatrix" => (u 0x2016, u 0x2016)
+              | "cases"   => ("{", "")
+              | "matrix"  => ("", "")
+              | "aligned" => ("", "")
+              | "array"   => ("", "")
+              | _ => err (cmdOff, "unsupported LaTeX math environment: " ^ envName)
+            val tbl = B.mtable rows
+            val lPart = if ld = "" then [] else [B.mo ld]
+            val rPart = if rd = "" then [] else [B.mo rd]
+          in
+            (if null lPart andalso null rPart then tbl else B.mrow (lPart @ [tbl] @ rPart), jEnd)
+          end
+        else if cmd = "displaystyle" orelse cmd = "textstyle"
+                orelse cmd = "scriptstyle" orelse cmd = "scriptscriptstyle" then
+          (B.mspace (T.Em 0.0), j)
+        else
+          case lookupFontCmd cmd of
+            SOME v =>
+              let val (arg, j1) = parseRequiredArg (j, depth + 1)
+              in (B.withVariant v arg, j1) end
+          | NONE =>
+              (case lookupAccentCmd cmd of
+                 SOME (accStr, _) =>
+                   let val (body, j1) = parseRequiredArg (j, depth + 1)
+                   in (T.Mover {attrs = T.emptyAttrs, base = body, over = B.mo accStr, accent = SOME true}, j1) end
+               | NONE =>
+                   (case lookupSpaceCmd cmd of
+                      SOME mu => (B.mspace (T.Em (mu / 18.0)), j)
+                    | NONE =>
+                        (case lookupOpSymbol cmd of
+                           SOME (t, lim) => (mkLargeOp (t, lim), j)
+                         | NONE =>
+                             (case lookupBinSymbol cmd of
+                                SOME s => (B.mo s, j)
+                              | NONE =>
+                                  (case lookupRelSymbol cmd of
+                                     SOME s => (B.mo s, j)
+                                   | NONE =>
+                                       (case lookupOrdSymbol cmd of
+                                          SOME s => (mkOrdNode s, j)
+                                        | NONE =>
+                                            (case lookupDelimCmd cmd of
+                                               SOME d =>
+                                                 if cmd = "{" orelse cmd = "lbrace" orelse cmd = "langle"
+                                                    orelse cmd = "lfloor" orelse cmd = "lceil"
+                                                    orelse cmd = "lvert" orelse cmd = "lVert"
+                                                    orelse cmd = "}" orelse cmd = "rbrace" orelse cmd = "rangle"
+                                                    orelse cmd = "rfloor" orelse cmd = "rceil"
+                                                    orelse cmd = "rvert" orelse cmd = "rVert" then
+                                                   (B.mo d, j)
+                                                 else (mkOrdNode d, j)
+                                             | NONE => err (cmdOff, "unknown LaTeX command \\" ^ cmd))))))))
+
+      val (items, _, _) = parseSeq (0, 0, "eof")
     in
-      B.math (if display then T.Block else T.Inline) [fromFontMath ast]
+      B.math (if display then T.Block else T.Inline) [simplifyRow items]
     end
 
   fun unicodeToLatex (s : string) : string =

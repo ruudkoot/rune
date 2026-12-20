@@ -1331,28 +1331,18 @@ struct
         if isDirectory then
           raise TimeZoneError ("TimeZone.load: zoneinfo path is a directory: " ^ path)
         else ()
-      val sz =
-        Position.toInt (OS.FileSys.fileSize path)
-        handle OS.SysErr (msg, _) =>
-          raise TimeZoneError ("TimeZone.load: cannot stat zoneinfo file " ^ path ^ ": " ^ msg)
-             | Overflow =>
-          raise TimeZoneError ("TimeZone.load: zoneinfo file exceeds size limit: " ^ path)
+      val bytes =
+        FileIo.readBytesBounded (Int.toLarge maxTzifFileBytes, path)
+        handle FileIo.FileTooLarge _ =>
+          raise TimeZoneError ("TimeZone.load: zoneinfo file size out of bounds: " ^ path)
+             | IO.Io {name, ...} =>
+          raise TimeZoneError ("TimeZone.load: cannot open zoneinfo file " ^ name)
+             | OS.SysErr (msg, _) =>
+          raise TimeZoneError ("TimeZone.load: cannot open zoneinfo file " ^ path ^ ": " ^ msg)
       val _ =
-        if sz < 44 orelse sz > maxTzifFileBytes then
+        if Word8Vector.length bytes < 44 then
           raise TimeZoneError ("TimeZone.load: zoneinfo file size out of bounds: " ^ path)
         else ()
-      val ins =
-        BinIO.openIn path
-        handle IO.Io {name, ...} =>
-          raise TimeZoneError ("TimeZone.load: cannot open zoneinfo file " ^ name)
-      val bytes =
-        (BinIO.inputAll ins before BinIO.closeIn ins)
-        handle e =>
-          ((BinIO.closeIn ins handle _ => ());
-           case e of
-             IO.Io {name, ...} =>
-               raise TimeZoneError ("TimeZone.load: error reading zoneinfo file " ^ name)
-           | _ => raise e)
     in
       bytes
     end
@@ -1417,10 +1407,7 @@ struct
 
   fun hasTzifMagic path =
     let
-      val ins = BinIO.openIn path
-      val hdr =
-        (BinIO.inputN (ins, 4) before BinIO.closeIn ins)
-        handle _ => ((BinIO.closeIn ins handle _ => ()); Word8Vector.fromList [])
+      val hdr = FileIo.readPrefixBytes (4, path) handle _ => Word8Vector.fromList []
     in
       Word8Vector.length hdr = 4
       andalso byteAt (hdr, 0) = 84

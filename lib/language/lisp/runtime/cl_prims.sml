@@ -1,4 +1,4 @@
-(* Shared Common Lisp primitive table and direct execution (`cl_prims_sig.sml`).
+(* Shared Common Lisp primitive table and direct execution (`CL_PRIMS`).
 
    Implements: CL_PRIMS *)
 structure ClPrims :> CL_PRIMS =

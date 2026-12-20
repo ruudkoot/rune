@@ -195,8 +195,8 @@ struct
            ^ #eventsPath r ^ ", summary in " ^ summaryPath ^ "\n");
       say (result ^ "\n");
       append (summaryPath, markdown (r, result, slowest));
-      (let val s = TextIO.openOut (OS.Path.concat (OS.Path.dir (#eventsPath r), "junit.xml"))
-       in TextIO.output (s, junit r); TextIO.closeOut s end handle IO.Io _ => ());
+      (FileIo.writeTextAtomic (OS.Path.concat (OS.Path.dir (#eventsPath r), "junit.xml"), junit r)
+       handle IO.Io _ => ());
       (case OS.Process.getEnv "GITHUB_STEP_SUMMARY" of
          SOME f => if f = "" then () else append (f, markdown (r, result, slowest))
        | NONE => ());

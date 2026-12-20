@@ -310,7 +310,12 @@ struct
               val s = XsltAvt.seqToSimpleString arg
               val ar =
                 case XPathEval.atomize arArg of
-                  [a] => (case #value a of XdmAtomic.AInteger iv => IntInf.toInt iv | _ => ~1)
+                  [a] =>
+                    (case #value a of
+                       XdmAtomic.AInteger iv =>
+                         if IntInf.< (iv, IntInf.fromInt 0) orelse IntInf.> (iv, IntInf.fromInt 1000000) then ~1
+                         else IntInf.toInt iv
+                     | _ => ~1)
                 | _ => ~1
               val q = resolveQName (#nsMap env, SOME fnNs, true, s, NONE)
                 handle XsltError _ => {uri = NONE, localName = "", prefix = NONE}
@@ -1413,17 +1418,31 @@ struct
   }
 
   fun mergeBags (a : decl_bag, b : decl_bag) : decl_bag = {
-    templates = #templates a @ #templates b,
-    namedTemplates = #namedTemplates a @ #namedTemplates b,
-    functions = #functions a @ #functions b,
-    globals = #globals a @ #globals b,
-    modes = #modes a @ #modes b,
-    keys = #keys a @ #keys b,
-    accumulators = #accumulators a @ #accumulators b,
-    outputs = #outputs a @ #outputs b,
-    charMaps = #charMaps a @ #charMaps b,
-    stripRules = #stripRules a @ #stripRules b,
-    attrSets = #attrSets a @ #attrSets b
+    templates = #templates b @ #templates a,
+    namedTemplates = #namedTemplates b @ #namedTemplates a,
+    functions = #functions b @ #functions a,
+    globals = #globals b @ #globals a,
+    modes = #modes b @ #modes a,
+    keys = #keys b @ #keys a,
+    accumulators = #accumulators b @ #accumulators a,
+    outputs = #outputs b @ #outputs a,
+    charMaps = #charMaps b @ #charMaps a,
+    stripRules = #stripRules b @ #stripRules a,
+    attrSets = #attrSets b @ #attrSets a
+  }
+
+  fun revBag (b : decl_bag) : decl_bag = {
+    templates = List.rev (#templates b),
+    namedTemplates = List.rev (#namedTemplates b),
+    functions = List.rev (#functions b),
+    globals = List.rev (#globals b),
+    modes = List.rev (#modes b),
+    keys = List.rev (#keys b),
+    accumulators = List.rev (#accumulators b),
+    outputs = List.rev (#outputs b),
+    charMaps = List.rev (#charMaps b),
+    stripRules = List.rev (#stripRules b),
+    attrSets = List.rev (#attrSets b)
   }
 
   (* ---- Package Version Matching ---- *)
@@ -1636,8 +1655,8 @@ struct
                       }]
               in
                 (env, {
-                  templates = #templates bag @ matchDecls,
-                  namedTemplates = #namedTemplates bag @ namedDecls,
+                  templates = List.revAppend (matchDecls, #templates bag),
+                  namedTemplates = List.revAppend (namedDecls, #namedTemplates bag),
                   functions = #functions bag,
                   globals = #globals bag,
                   modes = #modes bag,
@@ -1685,7 +1704,7 @@ struct
                 (env, {
                   templates = #templates bag,
                   namedTemplates = #namedTemplates bag,
-                  functions = #functions bag @ [fnDecl],
+                  functions = fnDecl :: #functions bag,
                   globals = #globals bag,
                   modes = #modes bag,
                   keys = #keys bag,
@@ -1749,7 +1768,7 @@ struct
                   templates = #templates bag,
                   namedTemplates = #namedTemplates bag,
                   functions = #functions bag,
-                  globals = #globals bag @ [decl],
+                  globals = decl :: #globals bag,
                   modes = #modes bag,
                   keys = #keys bag,
                   accumulators = #accumulators bag,
@@ -1808,7 +1827,7 @@ struct
                   templates = #templates bag,
                   namedTemplates = #namedTemplates bag,
                   functions = #functions bag,
-                  globals = #globals bag @ [decl],
+                  globals = decl :: #globals bag,
                   modes = #modes bag,
                   keys = #keys bag,
                   accumulators = #accumulators bag,
@@ -1858,7 +1877,7 @@ struct
                   namedTemplates = #namedTemplates bag,
                   functions = #functions bag,
                   globals = #globals bag,
-                  modes = #modes bag @ [md],
+                  modes = md :: #modes bag,
                   keys = #keys bag,
                   accumulators = #accumulators bag,
                   outputs = #outputs bag,
@@ -1897,7 +1916,7 @@ struct
                   functions = #functions bag,
                   globals = #globals bag,
                   modes = #modes bag,
-                  keys = #keys bag @ [kd],
+                  keys = kd :: #keys bag,
                   accumulators = #accumulators bag,
                   outputs = #outputs bag,
                   charMaps = #charMaps bag,
@@ -1965,7 +1984,7 @@ struct
                   globals = #globals bag,
                   modes = #modes bag,
                   keys = #keys bag,
-                  accumulators = #accumulators bag @ [ad],
+                  accumulators = ad :: #accumulators bag,
                   outputs = #outputs bag,
                   charMaps = #charMaps bag,
                   stripRules = #stripRules bag,
@@ -1998,7 +2017,7 @@ struct
                   modes = #modes bag,
                   keys = #keys bag,
                   accumulators = #accumulators bag,
-                  outputs = #outputs bag @ [od],
+                  outputs = od :: #outputs bag,
                   charMaps = #charMaps bag,
                   stripRules = #stripRules bag,
                   attrSets = #attrSets bag
@@ -2048,7 +2067,7 @@ struct
                   keys = #keys bag,
                   accumulators = #accumulators bag,
                   outputs = #outputs bag,
-                  charMaps = #charMaps bag @ [cmd],
+                  charMaps = cmd :: #charMaps bag,
                   stripRules = #stripRules bag,
                   attrSets = #attrSets bag
                 })
@@ -2075,7 +2094,7 @@ struct
                   accumulators = #accumulators bag,
                   outputs = #outputs bag,
                   charMaps = #charMaps bag,
-                  stripRules = #stripRules bag @ rules,
+                  stripRules = List.revAppend (rules, #stripRules bag),
                   attrSets = #attrSets bag
                 })
               end
@@ -2101,7 +2120,7 @@ struct
                   accumulators = #accumulators bag,
                   outputs = #outputs bag,
                   charMaps = #charMaps bag,
-                  stripRules = #stripRules bag @ rules,
+                  stripRules = List.revAppend (rules, #stripRules bag),
                   attrSets = #attrSets bag
                 })
               end
@@ -2137,7 +2156,7 @@ struct
                   outputs = #outputs bag,
                   charMaps = #charMaps bag,
                   stripRules = #stripRules bag,
-                  attrSets = #attrSets bag @ [asd]
+                  attrSets = asd :: #attrSets bag
                 })
               end
 
@@ -2199,7 +2218,7 @@ struct
                           epilog = []
                         }
                       in
-                        schemaDocsRef := !schemaDocsRef @ [sdoc]
+                        schemaDocsRef := sdoc :: !schemaDocsRef
                       end
                   | (NONE, SOME loc) =>
                       let
@@ -2209,7 +2228,7 @@ struct
                           NONE => fail ("XTSE0165", "Cannot resolve xsl:import-schema schema-location='" ^ loc ^ "' (no import resolver)", NONE)
                         | SOME r =>
                             (case r u of
-                               SOME sdoc => schemaDocsRef := !schemaDocsRef @ [sdoc]
+                               SOME sdoc => schemaDocsRef := sdoc :: !schemaDocsRef
                              | NONE => fail ("XTSE0165", "Schema resolver did not find '" ^ Uri.toString u ^ "'", NONE))
                       end
                   | _ => ()
@@ -2252,7 +2271,7 @@ struct
                            val names = splitWs (case getAttr (cAttrs, "names") of SOME s => s | NONE => fail ("XTSE0010", "xsl:accept requires 'names'", NONE))
                            val vis = parseVisibility (case getAttr (cAttrs, "visibility") of SOME s => s | NONE => fail ("XTSE0010", "xsl:accept requires 'visibility'", NONE), true, NONE)
                          in
-                           accepts := !accepts @ [(comp, names, vis, #nsMap env1)]
+                           accepts := (comp, names, vis, #nsMap env1) :: !accepts
                          end
                        else if isXslElem (el, "override") then
                          List.app (fn oNode =>
@@ -2261,7 +2280,7 @@ struct
                                (case preprocessElement (env1, oEl) of
                                   NONE => ()
                                 | SOME (envO, oAttrs) =>
-                                    overrideElems := !overrideElems @ [(envO, oEl, oAttrs)])
+                                    overrideElems := (envO, oEl, oAttrs) :: !overrideElems)
                            | _ => ()
                          ) (#children el)
                        else
@@ -2269,7 +2288,7 @@ struct
               | _ => ()
             ) children
 
-          val acceptRules = !accepts
+          val acceptRules = List.rev (!accepts)
 
           (* Helper: compute effective visibility for a component from usedPkg under accept rules *)
           fun computeAcceptedVis (compKind : string, q : XmlName.qname, arityOpt : int option, origVis : visibility, label : string) : visibility =
@@ -2418,7 +2437,7 @@ struct
               end) (#modes usedPkg)
 
           (* Compile overrides with default visibility public (unless explicitly specified) *)
-          val (_, ovBag) =
+          val (_, ovBagRaw) =
             List.foldl (fn ((envO, oEl, oAttrs), (e, b)) =>
               let
                 val envOv : compile_env = {
@@ -2431,7 +2450,8 @@ struct
               in
                 compileSingleDecl (envOv, oEl, oAttrs, prec, b)
               end
-            ) (env, emptyBag) (!overrideElems)
+            ) (env, emptyBag) (List.rev (!overrideElems))
+          val ovBag = revBag ovBagRaw
 
           fun applyTemplateOverrides (baseList, ovList) =
             let
@@ -2558,7 +2578,7 @@ struct
               remainingBase @ linkedOvs
             end
         in
-          {
+          revBag {
             templates = #templates usedPkg @ #templates ovBag,
             namedTemplates = applyTemplateOverrides (accNamedTpls, #namedTemplates ovBag),
             functions = applyFuncOverrides (accFuncs, #functions ovBag),
@@ -2894,7 +2914,8 @@ struct
             end
         end
 
-      val (finalEnv, bag, pkgName, pkgVer) = compileModuleDoc (doc, NONE, NONE, [], [])
+      val (finalEnv, rawBag, pkgName, pkgVer) = compileModuleDoc (doc, NONE, NONE, [], [])
+      val bag = revBag rawBag
 
       (* If compiling a runnable top-level stylesheet, ensure no visible abstract components remain un-overridden *)
       val () =
@@ -2931,7 +2952,7 @@ struct
               case #importResolver cfg of
                 SOME r => Xsd.withSchemaResolver r Xsd.defaultConfig
               | NONE => Xsd.defaultConfig
-            val s = Xsd.compileDocuments xsdCfg (!schemaDocsRef)
+            val s = Xsd.compileDocuments xsdCfg (List.rev (!schemaDocsRef))
               handle Xsd.SchemaError {code, message, span} =>
                 fail ("XTSE0220", "Invalid imported schema [" ^ code ^ "]: " ^ message, span)
           in

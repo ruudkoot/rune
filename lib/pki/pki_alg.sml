@@ -33,15 +33,15 @@ struct
 
   fun hashBytes (h, bv) =
     case h of
-      Md5      => Md5.digestBytes bv
-    | Sha1     => Sha1.digestBytes bv
-    | Sha224   => Sha224.digestBytes bv
-    | Sha256   => Sha256.digestBytes bv
-    | Sha384   => Sha384.digestBytes bv
-    | Sha512   => Sha512.digestBytes bv
-    | Sha3_256 => Sha3_256.digestBytes bv
-    | Sha3_384 => Sha3_384.digestBytes bv
-    | Sha3_512 => Sha3_512.digestBytes bv
+      Md5      => Md5.digest bv
+    | Sha1     => Sha1.digest bv
+    | Sha224   => Sha224.digest bv
+    | Sha256   => Sha256.digest bv
+    | Sha384   => Sha384.digest bv
+    | Sha512   => Sha512.digest bv
+    | Sha3_256 => Sha3_256.digest bv
+    | Sha3_384 => Sha3_384.digest bv
+    | Sha3_512 => Sha3_512.digest bv
 
   fun hashSize Md5 = 16 | hashSize Sha1 = 20 | hashSize Sha224 = 28 | hashSize Sha256 = 32
     | hashSize Sha384 = 48 | hashSize Sha512 = 64 | hashSize Sha3_256 = 32 | hashSize Sha3_384 = 48 | hashSize Sha3_512 = 64
@@ -184,20 +184,13 @@ struct
             | Sha224 => PkiOid.sha224WithRSAEncryption | Sha256 => PkiOid.sha256WithRSAEncryption
             | Sha384 => PkiOid.sha384WithRSAEncryption | Sha512 => PkiOid.sha512WithRSAEncryption
             | _ => fail (PkiConfig.UnsupportedAlgorithm, "PKI-SIG-ENC", "unsupported RSA PKCS#1 hash")
-        in Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv oid, nullTlv]} end
+        in PkiAsn1.seqTlv [oidTlv oid, nullTlv] end
     | RsaPss {hash, mgfHash, saltLen} =>
         let
-          val f0 = if hash = Sha1 then [] else [Asn1.TlvConstructed {tag = Asn1Tag.context (true, 0), children = [encodeHashAlgId hash]}]
-          val f1 = if mgfHash = Sha1 then [] else [Asn1.TlvConstructed {
-            tag = Asn1Tag.context (true, 1),
-            children = [Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.idMgf1, encodeHashAlgId mgfHash]}]
-          }]
-          val f2 = if saltLen = 20 then [] else [Asn1.TlvConstructed {
-            tag = Asn1Tag.context (true, 2),
-            children = [Asn1.toTlv Asn1Config.der (Asn1.Integer (IntInf.fromInt saltLen))]
-          }]
-          val params = Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = f0 @ f1 @ f2}
-        in Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.rsassaPss, params]} end
+          val f0 = if hash = Sha1 then [] else [PkiAsn1.ctxTlv (0, [encodeHashAlgId hash])]
+          val f1 = if mgfHash = Sha1 then [] else [PkiAsn1.ctxTlv (1, [PkiAsn1.seqTlv [oidTlv PkiOid.idMgf1, encodeHashAlgId mgfHash]])]
+          val f2 = if saltLen = 20 then [] else [PkiAsn1.ctxTlv (2, [PkiAsn1.intTlv saltLen])]
+        in PkiAsn1.seqTlv [oidTlv PkiOid.rsassaPss, PkiAsn1.seqTlv (f0 @ f1 @ f2)] end
     | Ecdsa h =>
         let
           val oid =
@@ -206,9 +199,9 @@ struct
             | Sha256 => PkiOid.ecdsaWithSha256 | Sha384 => PkiOid.ecdsaWithSha384
             | Sha512 => PkiOid.ecdsaWithSha512
             | _ => fail (PkiConfig.UnsupportedAlgorithm, "PKI-SIG-ENC", "unsupported ECDSA hash")
-        in Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv oid]} end
-    | Ed25519 => Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.idEd25519]}
-    | Ed448 => Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.idEd448]}
+        in PkiAsn1.seqTlv [oidTlv oid] end
+    | Ed25519 => PkiAsn1.seqTlv [oidTlv PkiOid.idEd25519]
+    | Ed448 => PkiAsn1.seqTlv [oidTlv PkiOid.idEd448]
 
   fun isWeakSigAlg alg =
     case alg of

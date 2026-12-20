@@ -7,7 +7,7 @@
    scalar escapes, `[...]` R6RS brackets, `#u8(`/`#vu8(`, `#n=`/`#n#` datum
    labels, and the full Scheme numeric token syntax.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature SCM_LEXER =
 sig
   (* ---- Tokens and errors ---- *)

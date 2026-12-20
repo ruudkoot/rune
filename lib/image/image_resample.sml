@@ -30,13 +30,8 @@ struct
     else if x > 1.0 then 1.0
     else x
 
-  fun srgbToLinear (u : real) : real =
-    if u <= 0.04045 then u / 12.92
-    else Math.pow ((u + 0.055) / 1.055, 2.4)
-
-  fun linearToSrgb (v : real) : real =
-    if v <= 0.0031308 then v * 12.92
-    else 1.055 * Math.pow (v, 1.0 / 2.4) - 0.055
+  val srgbToLinear = ColorSpace.srgbToLinear
+  val linearToSrgb = ColorSpace.linearToSrgb
 
   fun isAlreadyLinear (cs : Image.color_space) : bool =
     case cs of

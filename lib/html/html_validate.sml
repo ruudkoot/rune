@@ -46,8 +46,7 @@ struct
     allowCustomElements = true
   }
 
-  fun lowerStr s =
-    String.map (fn c => if c >= #"A" andalso c <= #"Z" then chr (ord c + 32) else c) s
+  val lowerStr = Ascii.toLower
 
   fun trimWhitespace s =
     let

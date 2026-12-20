@@ -738,12 +738,18 @@ struct
       val prettyOk =
         stmtEq (SqliteSql.parseOne renderedNarrow, SqliteSql.parseOne renderedWide)
         andalso String.isSubstring "\n" renderedNarrow
+      val quoteOk =
+        SqliteSql.quoteIdent "users" = "\"users\""
+        andalso SqliteSql.quoteIdent "" = "\"\""
+        andalso SqliteSql.quoteIdent "a\"b" = "\"a\"\"b\""
+        andalso SqliteSql.quoteIdent "my table; DROP TABLE x" = "\"my table; DROP TABLE x\""
     in
       check ("bind parameter numbering", expectedParamsOk);
       check ("operator precedence", precOk);
       check ("LIMIT offset, count swap", limOk);
       check ("Int64 minInt vs Real promotion", intBoundaryOk);
-      check ("Pretty narrow width round-trip", prettyOk)
+      check ("Pretty narrow width round-trip", prettyOk);
+      check ("SqliteSql.quoteIdent escaping", quoteOk)
     end
 
   fun checkErrorAt (label : string, expectedLine : int, expectedCol : int, f : unit -> 'a) : unit =

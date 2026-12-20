@@ -6,7 +6,7 @@ struct
   datatype event=Message of W.value | Ended | Failed of string
   datatype t=Process of {pid:Subprocess.pid,input:Posix.FileSys.file_desc,output:Posix.FileSys.file_desc,
     errors:Posix.FileSys.file_desc,errorText:string ref,errorBytes:int ref,errorEnded:bool ref,
-    reader:Framing.reader ref,queue:(string*int) list ref,bytes:int ref,closed:bool ref,
+    reader:Framing.reader ref,head:(string*int) option ref,queue:(string*int) Queue.t ref,bytes:int ref,closed:bool ref,
     status:Subprocess.ended option ref}
   fun closeFd fd=Posix.IO.close fd handle OS.SysErr _ => ()
   fun nonblocking fd=let val (flags,_)=Posix.IO.getfl fd
@@ -35,16 +35,16 @@ struct
           in Process {pid=pid,input=writeInput,output=readOutput,
             errors=readError,errorText=ref "",errorBytes=ref 0,errorEnded=ref false,
             reader=ref (Framing.bounded {framing=Framing.ContentLength,maxHeaderBytes=8192,maxBodyBytes=W.maximum}),
-            queue=ref [],bytes=ref 0,closed=ref false,status=ref NONE} end
+            head=ref NONE,queue=ref Queue.empty,bytes=ref 0,closed=ref false,status=ref NONE} end
     in launch () handle error => (clean ();raise error) end
   fun closed (Process {closed,...})= !closed
   fun reap (Process {pid,status,...}) =
     case !status of SOME value => SOME value | NONE =>
       (case Subprocess.poll (SOME pid) of NONE => NONE
        | SOME value => (status:=SOME value;SOME value))
-  fun terminate (process as Process {pid,input,output,errors,closed,queue,bytes,...}) =
+  fun terminate (process as Process {pid,input,output,errors,closed,head,queue,bytes,...}) =
     (if !closed then () else
-       (closed:=true;queue:=[];bytes:=0;closeFd input;closeFd output;closeFd errors;
+       (closed:=true;head:=NONE;queue:=Queue.empty;bytes:=0;closeFd input;closeFd output;closeFd errors;
         Subprocess.kill (pid,Posix.Signal.kill) handle OS.SysErr _ => ());
      ignore (reap process) handle OS.SysErr _ => ())
   fun await (process as Process {pid,status,...}) =
@@ -56,15 +56,16 @@ struct
           val header="Content-Length: " ^ Int.toString count ^ "\r\n\r\n"
           val total=count+size header
           val ()=if total>W.maximum+8192- !bytes then raise W.Invalid "worker output queue exceeds byte limit" else ()
-      in queue:= !queue @ List.map (fn piece => (piece,0)) (header :: pieces);bytes:= !bytes+total end
+      in queue:=List.foldl (fn (piece,q) => Queue.enqueue (q,(piece,0))) (!queue) (header :: pieces);
+         bytes:= !bytes+total end
   fun descriptor fd=valOf (OS.IO.pollDesc (Posix.FileSys.fdToIOD fd))
-  fun descriptors (Process {input,output,errors,errorEnded,queue,closed,...}) =
+  fun descriptors (Process {input,output,errors,errorEnded,head,queue,closed,...}) =
     if !closed then [] else OS.IO.pollIn (descriptor output) ::
       ((if !errorEnded then [] else [OS.IO.pollIn(descriptor errors)]) @
-       (if null (!queue) then [] else [OS.IO.pollOut (descriptor input)]))
+       (if not (isSome (!head)) andalso Queue.isEmpty (!queue) then [] else [OS.IO.pollOut (descriptor input)]))
   fun ready (info,fd)=OS.IO.compare (OS.IO.pollToIODesc (OS.IO.infoToPollDesc info),Posix.FileSys.fdToIOD fd)=EQUAL
   fun again (SOME error)=error=Posix.Error.again orelse error=Posix.Error.intr | again NONE=false
-  fun pump (process as Process {input,output,errors,errorText,errorBytes,errorEnded,reader,queue,bytes,closed,...},events) =
+  fun pump (process as Process {input,output,errors,errorText,errorBytes,errorEnded,reader,head,queue,bytes,closed,...},events) =
     if !closed then [] else
     let fun readable info=ready (info,output) andalso OS.IO.isIn info
         fun writable info=ready (info,input) andalso OS.IO.isOut info
@@ -79,12 +80,15 @@ struct
         fun reason ()=if String.isSubstring "heap limit exceeded" (!errorText) then "analysis worker exhausted its heap budget"
           else if !errorBytes>=65536 then "analysis worker exceeded its stderr budget"
           else "analysis worker exited: " ^ Substring.string(Substring.takel(fn c=>c<> #"\n" andalso c<> #"\r")(Substring.full(!errorText)))
-        fun write ()=case !queue of [] => () | (text,offset) :: rest =>
-          if offset=size text then (queue:=rest;write ()) else
+        fun nextHead ()=case !head of SOME x => SOME x
+          | NONE => (case Queue.dequeue (!queue) of NONE => NONE | SOME (x,q) => (queue:=q;head:=SOME x;SOME x))
+        fun write ()=case nextHead () of NONE => () | SOME (text,offset) =>
+          if offset=size text then (head:=NONE;write ()) else
           let val count=Int.min (4096,size text-offset)
               val written=Posix.IO.writeVec (input,Word8VectorSlice.slice (Byte.stringToBytes text,offset,SOME count))
           in if written=0 then () else
-             (bytes:= !bytes-written;queue:=(if offset+written=size text then rest else (text,offset+written)::rest)) end
+             (bytes:= !bytes-written;
+              head:=(if offset+written=size text then NONE else SOME (text,offset+written))) end
         fun receive () =
           let val chunk=Posix.IO.readVec (output,16384)
           in if Word8Vector.length chunk=0 then

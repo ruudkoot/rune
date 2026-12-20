@@ -1,6 +1,6 @@
 # signature CL_CLOS_RT
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_CLOS_RT**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_CLOS_RT**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure ClClosRt :> CL_CLOS_RT
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ClClosRt`](../str/ClClosRt.md) | Metaobject-first CLOS runtime support and PIC4 cache (`cl_clos_rt_sig.sml`). | [lib/language/lisp/runtime/cl\_clos\_rt.sml](../../../../../lib/language/lisp/runtime/cl_clos_rt.sml) |
+| [`ClClosRt`](../str/ClClosRt.md) | Metaobject-first CLOS runtime support and PIC4 cache ([`CL_CLOS_RT`](CL_CLOS_RT.md)). | [lib/language/lisp/runtime/cl\_clos\_rt.sml](../../../../../lib/language/lisp/runtime/cl_clos_rt.sml) |
 
 Metaobject-first CLOS runtime support: `ClassWrapper`, obsolete instance
 lazy updates, slot accessors, and 4-entry polymorphic inline dispatch cache

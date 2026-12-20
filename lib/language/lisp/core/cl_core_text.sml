@@ -82,69 +82,10 @@ struct
 
   (* ---- Deterministic S-expression formatter ---- *)
 
-  fun hexDigit (n : int) : char =
-    if n < 10 then Char.chr (48 + n) else Char.chr (87 + n)
-
-  fun pushEscapedString (buf : CharBuf.t, s : string) : unit =
-    let
-      val n = String.size s
-      fun loop i =
-        if i >= n then ()
-        else
-          let
-            val ch = String.sub (s, i)
-            val code = Char.ord ch
-          in
-            case ch of
-              #"\"" => CharBuf.pushString (buf, "\\\"")
-            | #"\\" => CharBuf.pushString (buf, "\\\\")
-            | #"\n" => CharBuf.pushString (buf, "\\n")
-            | #"\r" => CharBuf.pushString (buf, "\\r")
-            | #"\t" => CharBuf.pushString (buf, "\\t")
-            | _ =>
-                if code < 32 orelse code = 127 then (
-                  CharBuf.pushString (buf, "\\x");
-                  CharBuf.pushChar (buf, hexDigit (code div 16));
-                  CharBuf.pushChar (buf, hexDigit (code mod 16));
-                  CharBuf.pushChar (buf, #";")
-                ) else
-                  CharBuf.pushChar (buf, ch);
-            loop (i + 1)
-          end
-    in
-      CharBuf.pushChar (buf, #"\"");
-      loop 0;
-      CharBuf.pushChar (buf, #"\"")
-    end
-
-  fun pushIntInf (buf : CharBuf.t, z : IntInf.int) : unit =
-    if z < 0 then (
-      CharBuf.pushChar (buf, #"-");
-      CharBuf.pushString (buf, IntInf.toString (IntInf.~ z))
-    ) else
-      CharBuf.pushString (buf, IntInf.toString z)
-
-  fun pushInt (buf : CharBuf.t, n : int) : unit =
-    if n < 0 then (
-      CharBuf.pushChar (buf, #"-");
-      CharBuf.pushString (buf, IntInf.toString (IntInf.~ (IntInf.fromInt n)))
-    ) else
-      CharBuf.pushString (buf, Int.toString n)
-
-  fun pushReal (buf : CharBuf.t, r : real) : unit =
-    if Real.isNan r then
-      CharBuf.pushString (buf, "+nan.0")
-    else if not (Real.isFinite r) then
-      CharBuf.pushString (buf, if Real.signBit r then "-inf.0" else "+inf.0")
-    else if Real.== (r, 0.0) then
-      CharBuf.pushString (buf, if Real.signBit r then "-0.0" else "0.0")
-    else
-      let
-        val txt = Real.fmt StringCvt.EXACT r
-        val mapped = String.map (fn #"~" => #"-" | c => c) txt
-      in
-        CharBuf.pushString (buf, mapped)
-      end
+  val pushEscapedString = Sexpr.pushEscapedString
+  val pushIntInf = Sexpr.pushIntInf
+  val pushInt = Sexpr.pushInt
+  val pushReal = Sexpr.pushReal
 
   fun pushBool (buf : CharBuf.t, b : bool) : unit =
     CharBuf.pushString (buf, if b then "#t" else "#f")
@@ -632,117 +573,14 @@ struct
 
   (* ---- S-expression parser ---- *)
 
-  datatype sexpr =
-      SAtom of int * string
-    | SStr of int * string
-    | SList of int * sexpr list
+  datatype sexpr = datatype Sexpr.spanned
 
-  fun sexprPos (SAtom (p, _)) = p
-    | sexprPos (SStr (p, _)) = p
-    | sexprPos (SList (p, _)) = p
+  fun spanBytePos ({startPos = {byteOffset, ...}, ...}) : int =
+    IntInf.toInt byteOffset handle Overflow => 0
 
-  fun parseSexprs (src : string) : sexpr list =
-    let
-      val len = String.size src
-
-      fun skipWs (i : int) : int =
-        if i >= len then i
-        else
-          let val c = String.sub (src, i) in
-            if Char.isSpace c then skipWs (i + 1)
-            else if c = #";" then skipComment (i + 1)
-            else i
-          end
-      and skipComment (i : int) : int =
-        if i >= len then i
-        else if String.sub (src, i) = #"\n" then skipWs (i + 1)
-        else skipComment (i + 1)
-
-      fun hexVal (pos : int, c : char) : int =
-        if c >= #"0" andalso c <= #"9" then Char.ord c - 48
-        else if c >= #"a" andalso c <= #"f" then Char.ord c - 87
-        else if c >= #"A" andalso c <= #"F" then Char.ord c - 55
-        else raise ParseError (pos, "invalid hex escape digit")
-
-      fun readString (startPos : int, i : int, buf : CharBuf.t) : sexpr * int =
-        if i >= len then raise ParseError (startPos, "unterminated string literal")
-        else
-          let val c = String.sub (src, i) in
-            if c = #"\"" then (SStr (startPos, CharBuf.toString buf), i + 1)
-            else if c = #"\\" then
-              if i + 1 >= len then raise ParseError (i, "unterminated string escape")
-              else
-                let val e = String.sub (src, i + 1) in
-                  case e of
-                    #"\"" => (CharBuf.pushChar (buf, #"\""); readString (startPos, i + 2, buf))
-                  | #"\\" => (CharBuf.pushChar (buf, #"\\"); readString (startPos, i + 2, buf))
-                  | #"n" => (CharBuf.pushChar (buf, #"\n"); readString (startPos, i + 2, buf))
-                  | #"r" => (CharBuf.pushChar (buf, #"\r"); readString (startPos, i + 2, buf))
-                  | #"t" => (CharBuf.pushChar (buf, #"\t"); readString (startPos, i + 2, buf))
-                  | #"x" =>
-                      let
-                        fun readHex (j : int, acc : int, digits : int) : int * int =
-                          if j >= len then raise ParseError (i, "unterminated \\x escape")
-                          else
-                            let val hc = String.sub (src, j) in
-                              if hc = #";" then
-                                if digits = 0 then raise ParseError (i, "empty \\x escape")
-                                else (acc, j + 1)
-                              else if acc > 255 then raise ParseError (j, "\\x escape out of byte range")
-                              else readHex (j + 1, acc * 16 + hexVal (j, hc), digits + 1)
-                            end
-                        val (b, nextIdx) = readHex (i + 2, 0, 0)
-                      in
-                        if b > 255 then raise ParseError (i, "\\x escape exceeds byte 255")
-                        else (CharBuf.pushChar (buf, Char.chr b); readString (startPos, nextIdx, buf))
-                      end
-                  | _ => raise ParseError (i, "unknown string escape")
-                end
-            else (CharBuf.pushChar (buf, c); readString (startPos, i + 1, buf))
-          end
-
-      fun isAtomStop (c : char) : bool =
-        Char.isSpace c orelse c = #"(" orelse c = #")" orelse c = #"\"" orelse c = #";"
-
-      fun readAtom (startPos : int, i : int) : sexpr * int =
-        if i >= len orelse isAtomStop (String.sub (src, i)) then
-          (SAtom (startPos, String.substring (src, startPos, i - startPos)), i)
-        else
-          readAtom (startPos, i + 1)
-
-      fun readOne (i0 : int) : sexpr * int =
-        let val i = skipWs i0 in
-          if i >= len then raise ParseError (i, "unexpected end of input")
-          else
-            let val c = String.sub (src, i) in
-              if c = #"(" then readList (i, i + 1, [])
-              else if c = #")" then raise ParseError (i, "unexpected closing parenthesis")
-              else if c = #"\"" then readString (i, i + 1, CharBuf.new 16)
-              else readAtom (i, i + 1)
-            end
-        end
-
-      and readList (openPos : int, i0 : int, acc : sexpr list) : sexpr * int =
-        let val i = skipWs i0 in
-          if i >= len then raise ParseError (openPos, "unterminated list")
-          else if String.sub (src, i) = #")" then (SList (openPos, List.rev acc), i + 1)
-          else
-            let val (elem, nextIdx) = readOne i in
-              readList (openPos, nextIdx, elem :: acc)
-            end
-        end
-
-      fun readAll (i0 : int, acc : sexpr list) : sexpr list =
-        let val i = skipWs i0 in
-          if i >= len then List.rev acc
-          else
-            let val (s, nextIdx) = readOne i in
-              readAll (nextIdx, s :: acc)
-            end
-        end
-    in
-      readAll (0, [])
-    end
+  fun sexprPos (SAtom (sp, _)) = spanBytePos sp
+    | sexprPos (SStr (sp, _)) = spanBytePos sp
+    | sexprPos (SList (sp, _)) = spanBytePos sp
 
   fun parseIntInfAtom (pos : int, s : string) : IntInf.int =
     let
@@ -765,7 +603,7 @@ struct
       | NONE => raise ParseError (pos, "invalid integer literal: " ^ s)
     end
 
-  fun expectIntInf (SAtom (p, s)) = parseIntInfAtom (p, s)
+  fun expectIntInf (SAtom (sp, s)) = parseIntInfAtom (spanBytePos sp, s)
     | expectIntInf sx = raise ParseError (sexprPos sx, "expected integer")
 
   fun expectInt (sx : sexpr) : int =
@@ -789,20 +627,9 @@ struct
     | expectList sx = raise ParseError (sexprPos sx, "expected list")
 
   fun parseReal (pos : int, s : string) : real =
-    case s of
-      "+inf.0" => Real.posInf
-    | "-inf.0" => Real.negInf
-    | "+nan.0" => Real.posInf - Real.posInf
-    | "-0.0" => ~0.0
-    | "0.0" => 0.0
-    | _ =>
-        let
-          val s' = String.map (fn #"-" => #"~" | c => c) s
-        in
-          case Real.fromString s' of
-            SOME r => r
-          | NONE => raise ParseError (pos, "invalid flonum literal: " ^ s)
-        end
+    case Sexpr.decodeReal s of
+      SOME r => r
+    | NONE => raise ParseError (pos, "invalid flonum literal: " ^ s)
 
   fun decodeSpan (sx : sexpr) : C.span =
     case sx of
@@ -846,10 +673,10 @@ struct
     | SList (_, [SAtom (_, "fix"), zSx]) => C.CFix (expectIntInf zSx)
     | SList (_, [SAtom (_, "rat"), pSx, qSx]) => C.CRat (expectIntInf pSx, expectIntInf qSx)
     | SList (_, [SAtom (_, "sfloat"), SAtom (p, rStr)]) =>
-        let val r = parseReal (p, rStr) in
+        let val r = parseReal (spanBytePos p, rStr) in
           C.CSFloat (BinaryFloat.getF32BE (BinaryFloat.encodeF32 (Binary.BigEndian, r), 0))
         end
-    | SList (_, [SAtom (_, "dfloat"), SAtom (p, rStr)]) => C.CDFloat (parseReal (p, rStr))
+    | SList (_, [SAtom (_, "dfloat"), SAtom (p, rStr)]) => C.CDFloat (parseReal (spanBytePos p, rStr))
     | SList (_, [SAtom (_, "comp"), reSx, imSx]) => C.CComp (decodeConst reSx, decodeConst imSx)
     | SList (_, [SAtom (_, "cons"), aSx, bSx]) => C.CCons (decodeConst aSx, decodeConst bSx)
     | SList (_, SAtom (_, "vec") :: xs) => C.CVec (Vector.fromList (List.map decodeConst xs))
@@ -1004,10 +831,8 @@ struct
     | _ => raise ParseError (sexprPos sx, "expected (cl-program ...)")
 
   fun parseSingle (s : string) : sexpr =
-    case parseSexprs s of
-      [sx] => sx
-    | [] => raise ParseError (0, "empty input")
-    | _ :: second :: _ => raise ParseError (sexprPos second, "trailing tokens after top-level form")
+    Sexpr.parseSpannedWith Sexpr.defaultConfig NONE s
+    handle Sexpr.ParseError (sp, msg) => raise ParseError (spanBytePos sp, msg)
 
   fun fromString (s : string) : C.program = decodeProgram (parseSingle s)
   fun expFromString (s : string) : C.cl_exp = decodeExp (parseSingle s)

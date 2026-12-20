@@ -1,9 +1,9 @@
-(* libraries: test/unit test/property binary xml calendar zip opc *)
+(* libraries: test/unit test/property binary xml calendar zip opc formula *)
 (* QuickCheck property tests for lib/opc and lib/ooxml invariants:
    - OpcUri normalization idempotence & Annex C piece split/reassemble
    - OoxmlNs ST_Xstring encode/decode inverse law
    - OoxmlNumFmt 1900 & 1904 date serial inverse law
-   - OoxmlFormula A1 <-> R1C1 & shared-formula shift inverse law
+   - Formula A1 <-> R1C1 & shared-formula shift inverse law
    - OpcCfb v3/v4 arbitrary multi-stream roundtrip *)
 structure OoxmlPropTests =
 struct
@@ -64,19 +64,19 @@ struct
                         andalso OoxmlNumFmt.serialToDateTime OoxmlNumFmt.Date1904 s1904 = SOME pl)
           end));
 
-      propOk ("OoxmlFormula A1 <-> R1C1 and shift inverse",
+      propOk ("Formula A1 <-> R1C1 and shift inverse",
         Prop.forAll cellArb (fn (r, c) =>
           let
             val cr = {row = r, col = c, rowAbs = false, colAbs = false}
-            val a1 = OoxmlFormula.formatA1 cr
-            val r1c1 = OoxmlFormula.formatR1C1 {baseRow = 10, baseCol = 5} cr
-            val e = OoxmlFormula.parse ("SUM(" ^ a1 ^ ":$A$1)+1")
-            val shifted = OoxmlFormula.shift {dRow = 7, dCol = 3} e
-            val back = OoxmlFormula.shift {dRow = ~7, dCol = ~3} shifted
+            val a1 = Formula.formatA1 cr
+            val r1c1 = Formula.formatR1C1 {baseRow = 10, baseCol = 5} cr
+            val e = Formula.parse Formula.ExcelA1 ("SUM(" ^ a1 ^ ":$A$1)+1")
+            val shifted = Formula.shift {dRow = 7, dCol = 3} e
+            val back = Formula.shift {dRow = ~7, dCol = ~3} shifted
           in
-            Prop.holds (OoxmlFormula.parseA1 a1 = SOME cr
-                        andalso OoxmlFormula.parseR1C1 {baseRow = 10, baseCol = 5} r1c1 = SOME cr
-                        andalso OoxmlFormula.toString back = OoxmlFormula.toString e)
+            Prop.holds (Formula.parseA1 a1 = SOME cr
+                        andalso Formula.parseR1C1 {baseRow = 10, baseCol = 5} r1c1 = SOME cr
+                        andalso Formula.toString Formula.ExcelA1 back = Formula.toString Formula.ExcelA1 e)
           end));
 
       propOk ("OpcCfb v4 mini & regular stream roundtrip",

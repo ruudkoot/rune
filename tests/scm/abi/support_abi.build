@@ -3,7 +3,7 @@
    `call/cc`/`dynamic-wind`, and `ScmSupportAbi` (docs/plans/language/scheme.md, M7). *)
 libraries collections binary unicode digest rational math random test/unit end
 ../../../lib/compiler/config.sml
-use ../../../lib/compiler/mid.build
+use ../../../lib/compiler/mid_lang.build
 use ../../../lib/language/scheme/runtime/runtime.build
 ../../../lib/language/scheme/lower/support_abi_sig.sml
 ../../../lib/language/scheme/lower/support_abi.sml

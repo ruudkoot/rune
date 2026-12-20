@@ -16,65 +16,23 @@
      --list                 List available check groups *)
 structure TarConf : sig val run : string list -> unit end =
 struct
-  val tmpSeq = ref 0
-
-  fun trim s =
-    let
-      val n = String.size s
-      fun isSp c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
-      fun lo i = if i < n andalso isSp (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isSp (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s =
-    "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-
-  fun exists p = OS.FileSys.access (p, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  fun pyQuote (s : string) : string =
+    "\"" ^ String.translate (fn #"\\" => "\\\\" | #"\"" => "\\\"" | #"\n" => "\\n" | #"\r" => "\\r" | #"\t" => "\\t" | c => String.str c) s ^ "\""
+  val exists = Sh.exists
   fun isExec p = OS.FileSys.access (p, [OS.FileSys.A_EXEC]) handle OS.SysErr _ => false
-  fun isDir p = OS.FileSys.isDir p handle OS.SysErr _ => false
-
-  fun readBytes p =
-    let val ins = BinIO.openIn p
-        val v = BinIO.inputAll ins handle e => (BinIO.closeIn ins; raise e)
-        val () = BinIO.closeIn ins
-    in v end
-
-  fun writeBytes (p, v) =
-    let val outs = BinIO.openOut p
-        val () = (BinIO.output (outs, v); BinIO.closeOut outs) handle e => (BinIO.closeOut outs; raise e)
-    in () end
-
-  fun mkTmp suffix =
-    let
-      val id = !tmpSeq
-      val () = tmpSeq := id + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-    in "/tmp/opencode/tarconf_" ^ Int.toString pid ^ "_" ^ Int.toString id ^ suffix end
-
-  fun rmFile p = (OS.FileSys.remove p) handle OS.SysErr _ => ()
-
-  fun rmTree path =
-    if not (ArchiveFs.pathExists path) then ()
-    else if OS.FileSys.isLink path then OS.FileSys.remove path
-    else if OS.FileSys.isDir path then
-      let
-        val ds = OS.FileSys.openDir path
-        fun lp () =
-          case OS.FileSys.readDir ds of
-            NONE => OS.FileSys.closeDir ds
-          | SOME n => (if n <> "." andalso n <> ".." then rmTree (OS.Path.concat (path, n)) else (); lp ())
-      in lp (); OS.FileSys.rmDir path end
-    else OS.FileSys.remove path
+  val isDir = Sh.isDir
+  val readBytes = FileIo.readBytes
+  val writeBytes = FileIo.writeBytes
 
   fun runShell cmd =
-    let
-      val outFile = mkTmp ".out"
-      val status = OS.Process.system ("{ " ^ cmd ^ " ; } > " ^ shQuote outFile ^ " 2>&1")
-      val output = if exists outFile then Byte.bytesToString (readBytes outFile) else ""
-      val () = rmFile outFile
-    in (OS.Process.isSuccess status, output) end
+    ConfHarness.withTempDir "tarconf_sh" (fn dir =>
+      let
+        val outFile = dir ^ "/out.txt"
+        val status = OS.Process.system ("{ " ^ cmd ^ " ; } > " ^ shQuote outFile ^ " 2>&1")
+        val output = if exists outFile then Byte.bytesToString (readBytes outFile) else ""
+      in (OS.Process.isSuccess status, output) end)
 
   fun whichCmd name =
     let val (ok, out) = runShell ("command -v " ^ shQuote name)
@@ -454,319 +412,308 @@ struct
   (* ---- Group 3: Live Bidirectional GNU tar ---- *)
 
   fun runOracleGnuTar (tarBin : string) =
-    let
-      val work = mkTmp "_gnutar"
-      val srcDir = OS.Path.concat (work, "src")
-      val () = OS.FileSys.mkDir work
-      val () = OS.FileSys.mkDir srcDir
-      val () = OS.FileSys.mkDir (OS.Path.concat (srcDir, "sub"))
-      val () = writeBytes (OS.Path.concat (srcDir, "hello.txt"), Byte.stringToBytes "Hello from GNU tar!\n")
-      val () = writeBytes (OS.Path.concat (OS.Path.concat (srcDir, "sub"), "data.bin"),
-                           Word8Vector.tabulate (2048, fn i => Word8.fromInt ((i * 29 + 3) mod 256)))
-      val () = Posix.FileSys.link {
-        old = OS.Path.concat (srcDir, "hello.txt"),
-        new = OS.Path.concat (srcDir, "hello_hl.txt")
-      }
-      val () = Posix.FileSys.symlink {
-        old = "hello.txt",
-        new = OS.Path.concat (srcDir, "hello_sym.txt")
-      }
+    ConfHarness.withTempDir "tarconf_gnutar" (fn work =>
+      let
+        val srcDir = OS.Path.concat (work, "src")
+        val () = FileIo.mkdirs (OS.Path.concat (srcDir, "sub"))
+        val () = writeBytes (OS.Path.concat (srcDir, "hello.txt"), Byte.stringToBytes "Hello from GNU tar!\n")
+        val () = writeBytes (OS.Path.concat (OS.Path.concat (srcDir, "sub"), "data.bin"),
+                             Word8Vector.tabulate (2048, fn i => Word8.fromInt ((i * 29 + 3) mod 256)))
+        val () = Posix.FileSys.link {
+          old = OS.Path.concat (srcDir, "hello.txt"),
+          new = OS.Path.concat (srcDir, "hello_hl.txt")
+        }
+        val () = Posix.FileSys.symlink {
+          old = "hello.txt",
+          new = OS.Path.concat (srcDir, "hello_sym.txt")
+        }
 
-      (* Create a real sparse file for GNU tar --sparse *)
-      val spPath = OS.Path.concat (srcDir, "sparse.bin")
-      val () =
-        let
-          val b = ByteBuf.new 16384
-          val () = ByteBuf.pushString (b, "START")
-          val () = ByteBuf.pushZeros (b, 12283)
-          val () = ByteBuf.pushString (b, "END!")
-        in writeBytes (spPath, ByteBuf.toVector b) end
-      val spExpected = readBytes spPath
-
-      val checks = ref 0
-      fun runCmd cmd =
-        let val (ok, out) = runShell cmd
-        in if ok then () else failMsg ("GNU tar command failed: " ^ cmd ^ " -> " ^ out) end
-
-      (* 1. GNU tar -> Rune across formats and compressions *)
-      val cases = [
-        ("ustar", "--format=ustar -cf"),
-        ("gnu", "--format=gnu -cf"),
-        ("oldgnu", "--format=oldgnu -cf"),
-        ("pax", "--format=posix -cf"),
-        ("pax_gz", "--format=posix -czf"),
-        ("pax_bz2", "--format=posix -cjf"),
-        ("pax_xz", "--format=posix -cJf"),
-        ("pax_zst", "--format=posix --zstd -cf"),
-        ("sparse10", "--format=posix --sparse --sparse-version=1.0 -cf"),
-        ("sparse01", "--format=posix --sparse --sparse-version=0.1 -cf"),
-        ("sparse00", "--format=posix --sparse --sparse-version=0.0 -cf")
-      ]
-      val () =
-        List.app (fn (tag, flags) =>
+        (* Create a real sparse file for GNU tar --sparse *)
+        val spPath = OS.Path.concat (srcDir, "sparse.bin")
+        val () =
           let
-            val arc = OS.Path.concat (work, "gnu_" ^ tag ^ ".tar")
-            val () = runCmd (shQuote tarBin ^ " " ^ flags ^ " " ^ shQuote arc ^ " -C " ^ shQuote srcDir ^ " .")
-          in
-            Tar.withArchive arc (fn a =>
-              let
-                val eH = Option.valOf (Tar.find (a, "./hello.txt"))
-                val eS = Option.valOf (Tar.find (a, "./sparse.bin"))
-              in
-                check ("gnu->" ^ tag ^ " hello", Tar.readEntryText (a, eH) = "Hello from GNU tar!\n");
-                check ("gnu->" ^ tag ^ " sparse", Tar.readEntry (a, eS) = spExpected);
-                checks := !checks + 1
-              end)
-          end) cases
+            val b = ByteBuf.new 16384
+            val () = ByteBuf.pushString (b, "START")
+            val () = ByteBuf.pushZeros (b, 12283)
+            val () = ByteBuf.pushString (b, "END!")
+          in writeBytes (spPath, ByteBuf.toVector b) end
+        val spExpected = readBytes spPath
 
-      (* 2. Rune -> GNU tar across PAX, GNU, USTAR, PAX 1.0 sparse, gz/bz2/xz/zst, and O(delta) append *)
-      val runeCases = [
-        ("pax", TarFormat.FormatPax, TarCodec.Uncompressed, ""),
-        ("gnu", TarFormat.FormatGnu, TarCodec.Uncompressed, ""),
-        ("ustar", TarFormat.FormatUstar, TarCodec.Uncompressed, ""),
-        ("gz", TarFormat.FormatPax, TarCodec.Gzip Deflate.Default, "-z"),
-        ("bz2", TarFormat.FormatPax, TarCodec.Bzip2 1, "-j"),
-        ("xz", TarFormat.FormatPax, TarCodec.Xz Xz.defaultEncodeOptions, "-J"),
-        ("zst", TarFormat.FormatPax, TarCodec.Zstd Zstd.defaultEncodeOptions, "--zstd")
-      ]
-      val () =
-        List.app (fn (tag, fmt, comp, flag) =>
+        val checks = ref 0
+        fun runCmd cmd =
+          let val (ok, out) = runShell cmd
+          in if ok then () else failMsg ("GNU tar command failed: " ^ cmd ^ " -> " ^ out) end
+
+        (* 1. GNU tar -> Rune across formats and compressions *)
+        val cases = [
+          ("ustar", "--format=ustar -cf"),
+          ("gnu", "--format=gnu -cf"),
+          ("oldgnu", "--format=oldgnu -cf"),
+          ("pax", "--format=posix -cf"),
+          ("pax_gz", "--format=posix -czf"),
+          ("pax_bz2", "--format=posix -cjf"),
+          ("pax_xz", "--format=posix -cJf"),
+          ("pax_zst", "--format=posix --zstd -cf"),
+          ("sparse10", "--format=posix --sparse --sparse-version=1.0 -cf"),
+          ("sparse01", "--format=posix --sparse --sparse-version=0.1 -cf"),
+          ("sparse00", "--format=posix --sparse --sparse-version=0.0 -cf")
+        ]
+        val () =
+          List.app (fn (tag, flags) =>
+            let
+              val arc = OS.Path.concat (work, "gnu_" ^ tag ^ ".tar")
+              val () = runCmd (shQuote tarBin ^ " " ^ flags ^ " " ^ shQuote arc ^ " -C " ^ shQuote srcDir ^ " .")
+            in
+              Tar.withArchive arc (fn a =>
+                let
+                  val eH = Option.valOf (Tar.find (a, "./hello.txt"))
+                  val eS = Option.valOf (Tar.find (a, "./sparse.bin"))
+                in
+                  check ("gnu->" ^ tag ^ " hello", Tar.readEntryText (a, eH) = "Hello from GNU tar!\n");
+                  check ("gnu->" ^ tag ^ " sparse", Tar.readEntry (a, eS) = spExpected);
+                  checks := !checks + 1
+                end)
+            end) cases
+
+        (* 2. Rune -> GNU tar across PAX, GNU, USTAR, PAX 1.0 sparse, gz/bz2/xz/zst, and O(delta) append *)
+        val runeCases = [
+          ("pax", TarFormat.FormatPax, TarCodec.Uncompressed, ""),
+          ("gnu", TarFormat.FormatGnu, TarCodec.Uncompressed, ""),
+          ("ustar", TarFormat.FormatUstar, TarCodec.Uncompressed, ""),
+          ("gz", TarFormat.FormatPax, TarCodec.Gzip Deflate.Default, "-z"),
+          ("bz2", TarFormat.FormatPax, TarCodec.Bzip2 1, "-j"),
+          ("xz", TarFormat.FormatPax, TarCodec.Xz Xz.defaultEncodeOptions, "-J"),
+          ("zst", TarFormat.FormatPax, TarCodec.Zstd Zstd.defaultEncodeOptions, "--zstd")
+        ]
+        val () =
+          List.app (fn (tag, fmt, comp, flag) =>
+            let
+              val arc = OS.Path.concat (work, "rune_" ^ tag ^ ".tar")
+              val ext = OS.Path.concat (work, "ext_" ^ tag)
+              val () = FileIo.mkdirs ext
+              val opts : Tar.write_options = {
+                format = fmt, compression = comp, reproducible = false, fixedTime = NONE, sortEntries = false
+              }
+              val () = Tar.createFile opts arc [
+                {header = Tar.makeEntryHeader "alpha.txt", data = Byte.stringToBytes ("rune-" ^ tag)},
+                {header = Tar.makeEntryHeader "sub/beta.txt", data = Byte.stringToBytes "beta-body"}
+              ]
+              val () = runCmd (shQuote tarBin ^ " " ^ flag ^ " -xf " ^ shQuote arc ^ " -C " ^ shQuote ext)
+              val got = Byte.bytesToString (readBytes (OS.Path.concat (ext, "alpha.txt")))
+            in
+              check ("rune->gnu " ^ tag, got = "rune-" ^ tag);
+              checks := !checks + 1
+            end) runeCases
+
+        (* 3. Rune PAX 1.0 sparse + O(delta) appendToFile verified by GNU tar *)
+        val spArc = OS.Path.concat (work, "rune_sparse.tar")
+        val () =
           let
-            val arc = OS.Path.concat (work, "rune_" ^ tag ^ ".tar")
-            val ext = OS.Path.concat (work, "ext_" ^ tag)
-            val () = OS.FileSys.mkDir ext
-            val opts : Tar.write_options = {
-              format = fmt, compression = comp, reproducible = false, fixedTime = NONE, sortEntries = false
-            }
-            val () = Tar.createFile opts arc [
-              {header = Tar.makeEntryHeader "alpha.txt", data = Byte.stringToBytes ("rune-" ^ tag)},
-              {header = Tar.makeEntryHeader "sub/beta.txt", data = Byte.stringToBytes "beta-body"}
-            ]
-            val () = runCmd (shQuote tarBin ^ " " ^ flag ^ " -xf " ^ shQuote arc ^ " -C " ^ shQuote ext)
-            val got = Byte.bytesToString (readBytes (OS.Path.concat (ext, "alpha.txt")))
+            val w = TarStream.writeToFile Tar.defaultWriteOptions spArc
           in
-            check ("rune->gnu " ^ tag, got = "rune-" ^ tag);
-            checks := !checks + 1
-          end) runeCases
-
-      (* 3. Rune PAX 1.0 sparse + O(delta) appendToFile verified by GNU tar *)
-      val spArc = OS.Path.concat (work, "rune_sparse.tar")
-      val () =
-        let
-          val w = TarStream.writeToFile Tar.defaultWriteOptions spArc
-        in
-          TarStream.addSparseEntry w {
-            header = Tar.makeEntryHeader "sp.img",
-            realSize = IntInf.fromInt 16384,
-            regions = [
-              {offset = IntInf.fromInt 0, data = Byte.stringToBytes "START"},
-              {offset = IntInf.fromInt 12288, data = Byte.stringToBytes "END!"}
-            ]
-          };
-          TarStream.finishWriter w
-        end
-      val () = TarEditor.appendToFile Tar.defaultWriteOptions spArc [
-        {header = Tar.makeEntryHeader "appended.txt", data = Byte.stringToBytes "o-delta-ok"}
-      ]
-      val spExt = OS.Path.concat (work, "ext_sparse")
-      val () = OS.FileSys.mkDir spExt
-      val () = runCmd (shQuote tarBin ^ " -xf " ^ shQuote spArc ^ " -C " ^ shQuote spExt)
-      val () = check ("rune->gnu sparse len", Word8Vector.length (readBytes (OS.Path.concat (spExt, "sp.img"))) = 16384)
-      val () = check ("rune->gnu append", Byte.bytesToString (readBytes (OS.Path.concat (spExt, "appended.txt"))) = "o-delta-ok")
-      val () = checks := !checks + 1
-
-      val () = rmTree work
-    in
-      Int.toString (!checks) ^ "/" ^ Int.toString (!checks) ^ " bidirectional checks with GNU tar (V7/USTAR/OldGNU/GNU/PAX, sparse 0.0/0.1/1.0, gz/bz2/xz/zst, O(delta) append)"
-    end
+            TarStream.addSparseEntry w {
+              header = Tar.makeEntryHeader "sp.img",
+              realSize = IntInf.fromInt 16384,
+              regions = [
+                {offset = IntInf.fromInt 0, data = Byte.stringToBytes "START"},
+                {offset = IntInf.fromInt 12288, data = Byte.stringToBytes "END!"}
+              ]
+            };
+            TarStream.finishWriter w
+          end
+        val () = TarEditor.appendToFile Tar.defaultWriteOptions spArc [
+          {header = Tar.makeEntryHeader "appended.txt", data = Byte.stringToBytes "o-delta-ok"}
+        ]
+        val spExt = OS.Path.concat (work, "ext_sparse")
+        val () = FileIo.mkdirs spExt
+        val () = runCmd (shQuote tarBin ^ " -xf " ^ shQuote spArc ^ " -C " ^ shQuote spExt)
+        val () = check ("rune->gnu sparse len", Word8Vector.length (readBytes (OS.Path.concat (spExt, "sp.img"))) = 16384)
+        val () = check ("rune->gnu append", Byte.bytesToString (readBytes (OS.Path.concat (spExt, "appended.txt"))) = "o-delta-ok")
+        val () = checks := !checks + 1
+      in
+        Int.toString (!checks) ^ "/" ^ Int.toString (!checks) ^ " bidirectional checks with GNU tar (V7/USTAR/OldGNU/GNU/PAX, sparse 0.0/0.1/1.0, gz/bz2/xz/zst, O(delta) append)"
+      end)
 
   (* ---- Group 4: Live Bidirectional bsdtar / libarchive ---- *)
 
   fun runOracleBsdtar (bsdtarBin : string) =
-    let
-      val work = mkTmp "_bsdtar"
-      val srcDir = OS.Path.concat (work, "src")
-      val () = OS.FileSys.mkDir work
-      val () = OS.FileSys.mkDir srcDir
-      val () = writeBytes (OS.Path.concat (srcDir, "msg.txt"), Byte.stringToBytes "Hello from bsdtar libarchive!\n")
-      val checks = ref 0
-      fun runCmd cmd =
-        let val (ok, out) = runShell cmd
-        in if ok then () else failMsg ("bsdtar command failed: " ^ cmd ^ " -> " ^ out) end
+    ConfHarness.withTempDir "tarconf_bsdtar" (fn work =>
+      let
+        val srcDir = OS.Path.concat (work, "src")
+        val () = FileIo.mkdirs srcDir
+        val () = writeBytes (OS.Path.concat (srcDir, "msg.txt"), Byte.stringToBytes "Hello from bsdtar libarchive!\n")
+        val checks = ref 0
+        fun runCmd cmd =
+          let val (ok, out) = runShell cmd
+          in if ok then () else failMsg ("bsdtar command failed: " ^ cmd ^ " -> " ^ out) end
 
-      val fmts = [
-        ("tar", ""),
-        ("gz", "-z"),
-        ("bz2", "-j"),
-        ("xz", "-J"),
-        ("zst", "--zstd"),
-        ("lz4", "--lz4"),
-        ("Z", "-Z")
-      ]
-      val () =
-        List.app (fn (tag, fl) =>
-          let
-            val arc = OS.Path.concat (work, "bsd_" ^ tag ^ ".tar")
-            val () = runCmd (shQuote bsdtarBin ^ " " ^ fl ^ " -cf " ^ shQuote arc ^ " -C " ^ shQuote srcDir ^ " msg.txt")
-          in
-            Tar.withArchive arc (fn a =>
-              let val e = Option.valOf (Tar.find (a, "msg.txt"))
-              in
-                check ("bsdtar->" ^ tag, Tar.readEntryText (a, e) = "Hello from bsdtar libarchive!\n");
-                checks := !checks + 1
-              end)
-          end) fmts
+        val fmts = [
+          ("tar", ""),
+          ("gz", "-z"),
+          ("bz2", "-j"),
+          ("xz", "-J"),
+          ("zst", "--zstd"),
+          ("lz4", "--lz4"),
+          ("Z", "-Z")
+        ]
+        val () =
+          List.app (fn (tag, fl) =>
+            let
+              val arc = OS.Path.concat (work, "bsd_" ^ tag ^ ".tar")
+              val () = runCmd (shQuote bsdtarBin ^ " " ^ fl ^ " -cf " ^ shQuote arc ^ " -C " ^ shQuote srcDir ^ " msg.txt")
+            in
+              Tar.withArchive arc (fn a =>
+                let val e = Option.valOf (Tar.find (a, "msg.txt"))
+                in
+                  check ("bsdtar->" ^ tag, Tar.readEntryText (a, e) = "Hello from bsdtar libarchive!\n");
+                  checks := !checks + 1
+                end)
+            end) fmts
 
-      val runeFmts = [
-        ("tar", TarCodec.Uncompressed),
-        ("gz", TarCodec.Gzip Deflate.Default),
-        ("bz2", TarCodec.Bzip2 1),
-        ("xz", TarCodec.Xz Xz.defaultEncodeOptions),
-        ("zst", TarCodec.Zstd Zstd.defaultEncodeOptions),
-        ("lz4", TarCodec.Lz4 Lz4.defaultEncodeOptions),
-        ("Z", TarCodec.UnixCompress)
-      ]
-      val () =
-        List.app (fn (tag, comp) =>
-          let
-            val arc = OS.Path.concat (work, "rune_bsd_" ^ tag)
-            val ext = OS.Path.concat (work, "ext_bsd_" ^ tag)
-            val () = OS.FileSys.mkDir ext
-            val opts : Tar.write_options = {
-              format = TarFormat.FormatPax, compression = comp,
-              reproducible = false, fixedTime = NONE, sortEntries = false
-            }
-            val () = Tar.createFile opts arc [
-              {header = Tar.makeEntryHeader "hello.txt", data = Byte.stringToBytes ("rune-bsd-" ^ tag)}
-            ]
-            val () = runCmd (shQuote bsdtarBin ^ " -xf " ^ shQuote arc ^ " -C " ^ shQuote ext)
-          in
-            check ("rune->bsdtar " ^ tag,
-                   Byte.bytesToString (readBytes (OS.Path.concat (ext, "hello.txt"))) = "rune-bsd-" ^ tag);
-            checks := !checks + 1
-          end) runeFmts
-
-      val () = rmTree work
-    in
-      Int.toString (!checks) ^ "/" ^ Int.toString (!checks) ^ " bidirectional checks with bsdtar/libarchive (.tar/.gz/.bz2/.xz/.zst/.lz4/.Z)"
-    end
+        val runeFmts = [
+          ("tar", TarCodec.Uncompressed),
+          ("gz", TarCodec.Gzip Deflate.Default),
+          ("bz2", TarCodec.Bzip2 1),
+          ("xz", TarCodec.Xz Xz.defaultEncodeOptions),
+          ("zst", TarCodec.Zstd Zstd.defaultEncodeOptions),
+          ("lz4", TarCodec.Lz4 Lz4.defaultEncodeOptions),
+          ("Z", TarCodec.UnixCompress)
+        ]
+        val () =
+          List.app (fn (tag, comp) =>
+            let
+              val arc = OS.Path.concat (work, "rune_bsd_" ^ tag)
+              val ext = OS.Path.concat (work, "ext_bsd_" ^ tag)
+              val () = FileIo.mkdirs ext
+              val opts : Tar.write_options = {
+                format = TarFormat.FormatPax, compression = comp,
+                reproducible = false, fixedTime = NONE, sortEntries = false
+              }
+              val () = Tar.createFile opts arc [
+                {header = Tar.makeEntryHeader "hello.txt", data = Byte.stringToBytes ("rune-bsd-" ^ tag)}
+              ]
+              val () = runCmd (shQuote bsdtarBin ^ " -xf " ^ shQuote arc ^ " -C " ^ shQuote ext)
+            in
+              check ("rune->bsdtar " ^ tag,
+                     Byte.bytesToString (readBytes (OS.Path.concat (ext, "hello.txt"))) = "rune-bsd-" ^ tag);
+              checks := !checks + 1
+            end) runeFmts
+      in
+        Int.toString (!checks) ^ "/" ^ Int.toString (!checks) ^ " bidirectional checks with bsdtar/libarchive (.tar/.gz/.bz2/.xz/.zst/.lz4/.Z)"
+      end)
 
   (* ---- Group 5: Live Bidirectional Python 3 tarfile + PEP 706 ---- *)
 
   fun runOraclePython (pyBin : string) =
-    let
-      val work = mkTmp "_pytar"
-      val () = OS.FileSys.mkDir work
-      val pyArc = OS.Path.concat (work, "py_pax.tar.xz")
-      val runeArc = OS.Path.concat (work, "rune_pax.tar.xz")
-      val pyExt = OS.Path.concat (work, "py_ext")
-      val () = OS.FileSys.mkDir pyExt
+    ConfHarness.withTempDir "tarconf_pytar" (fn work =>
+      let
+        val pyArc = OS.Path.concat (work, "py_pax.tar.xz")
+        val runeArc = OS.Path.concat (work, "rune_pax.tar.xz")
+        val pyExt = OS.Path.concat (work, "py_ext")
+        val () = FileIo.mkdirs pyExt
 
-      val mkPy =
-        "import io, tarfile; " ^
-        "tf = tarfile.open(" ^ shQuote pyArc ^ ", 'w:xz', format=tarfile.PAX_FORMAT); " ^
-        "ti = tarfile.TarInfo('pkg/hello.txt'); d = b'hello from python tarfile'; ti.size = len(d); " ^
-        "ti.pax_headers = {'SCHILY.xattr.user.py': 'ok'}; " ^
-        "tf.addfile(ti, io.BytesIO(d)); tf.close()"
-      val (ok1, out1) = runShell (shQuote pyBin ^ " -c " ^ shQuote mkPy)
-      val () = if ok1 then () else failMsg ("python create failed: " ^ out1)
+        val mkPy =
+          "import io, tarfile; " ^
+          "tf = tarfile.open(" ^ pyQuote pyArc ^ ", 'w:xz', format=tarfile.PAX_FORMAT); " ^
+          "ti = tarfile.TarInfo('pkg/hello.txt'); d = b'hello from python tarfile'; ti.size = len(d); " ^
+          "ti.pax_headers = {'SCHILY.xattr.user.py': 'ok'}; " ^
+          "tf.addfile(ti, io.BytesIO(d)); tf.close()"
+        val (ok1, out1) = runShell (shQuote pyBin ^ " -c " ^ shQuote mkPy)
+        val () = if ok1 then () else failMsg ("python create failed: " ^ out1)
 
-      val () = Tar.withArchive pyArc (fn a =>
-        let val e = Option.valOf (Tar.find (a, "pkg/hello.txt"))
-        in
-          check ("py->rune data", Tar.readEntryText (a, e) = "hello from python tarfile");
-          check ("py->rune xattr", #xattrs e = [("user.py", Byte.stringToBytes "ok")])
-        end)
+        val () = Tar.withArchive pyArc (fn a =>
+          let val e = Option.valOf (Tar.find (a, "pkg/hello.txt"))
+          in
+            check ("py->rune data", Tar.readEntryText (a, e) = "hello from python tarfile");
+            check ("py->rune xattr", #xattrs e = [("user.py", Byte.stringToBytes "ok")])
+          end)
 
-      val () = Tar.createFile {
-        format = TarFormat.FormatPax, compression = TarCodec.Xz Xz.defaultEncodeOptions,
-        reproducible = true, fixedTime = SOME DateTime.unixEpochInstant, sortEntries = true
-      } runeArc [
-        {header = Tar.makeEntryHeader "sub/rune.txt", data = Byte.stringToBytes "pep706-verified"}
-      ]
-      val chkPy =
-        "import os, tarfile; " ^
-        "tf = tarfile.open(" ^ shQuote runeArc ^ ", 'r:xz'); " ^
-        "tf.extractall(" ^ shQuote pyExt ^ ", filter='data'); tf.close(); " ^
-        "assert open(os.path.join(" ^ shQuote pyExt ^ ", 'sub/rune.txt'), 'rb').read() == b'pep706-verified'"
-      val (ok2, out2) = runShell (shQuote pyBin ^ " -c " ^ shQuote chkPy)
-      val () = if ok2 then () else failMsg ("python PEP 706 extractall failed: " ^ out2)
-      val () = rmTree work
-    in
-      "bidirectional Python 3 tarfile + PEP 706 extractall(filter='data') verified"
-    end
+        val () = Tar.createFile {
+          format = TarFormat.FormatPax, compression = TarCodec.Xz Xz.defaultEncodeOptions,
+          reproducible = true, fixedTime = SOME DateTime.unixEpochInstant, sortEntries = true
+        } runeArc [
+          {header = Tar.makeEntryHeader "sub/rune.txt", data = Byte.stringToBytes "pep706-verified"}
+        ]
+        val chkPy =
+          "import os, tarfile; " ^
+          "tf = tarfile.open(" ^ pyQuote runeArc ^ ", 'r:xz'); " ^
+          "tf.extractall(" ^ pyQuote pyExt ^ ", filter='data'); tf.close(); " ^
+          "assert open(os.path.join(" ^ pyQuote pyExt ^ ", 'sub/rune.txt'), 'rb').read() == b'pep706-verified'"
+        val (ok2, out2) = runShell (shQuote pyBin ^ " -c " ^ shQuote chkPy)
+        val () = if ok2 then () else failMsg ("python PEP 706 extractall failed: " ^ out2)
+      in
+        "bidirectional Python 3 tarfile + PEP 706 extractall(filter='data') verified"
+      end)
 
   (* ---- Group 6: Live Standalone xz / lz4 / ncompress ---- *)
 
   fun runOracleCodecs (xzOpt : string option, lz4Opt : string option, compOpt : string option) =
-    let
-      val work = mkTmp "_codecs"
-      val () = OS.FileSys.mkDir work
-      val raw = Word8Vector.tabulate (4096, fn i =>
-        if i mod 16 = 0 then 0wxE8 else Word8.fromInt ((i * 23 + 11) mod 256))
-      val rawPath = OS.Path.concat (work, "raw.bin")
-      val () = writeBytes (rawPath, raw)
-      val count = ref 0
+    ConfHarness.withTempDir "tarconf_codecs" (fn work =>
+      let
+        val raw = Word8Vector.tabulate (4096, fn i =>
+          if i mod 16 = 0 then 0wxE8 else Word8.fromInt ((i * 23 + 11) mod 256))
+        val rawPath = OS.Path.concat (work, "raw.bin")
+        val () = writeBytes (rawPath, raw)
+        val count = ref 0
 
-      val () =
-        case xzOpt of
-          NONE => ()
-        | SOME xzBin =>
-            let
-              val rXz = OS.Path.concat (work, "rune.xz")
-              val oXz = OS.Path.concat (work, "ref.xz")
-              val () = writeBytes (rXz, Xz.compress {
-                lzma2 = Lzma2.defaultEncodeOptions, filters = [Bcj.X86], check = Xz.CheckSha256, blockSize = SOME 1500
-              } raw)
-              val (ok1, out1) = runShell (shQuote xzBin ^ " -t " ^ shQuote rXz)
-              val () = if ok1 then () else failMsg ("xz -t failed: " ^ out1)
-              val (ok2, out2) = runShell (shQuote xzBin ^ " -c --arm64 --lzma2 --check=crc64 " ^ shQuote rawPath ^ " > " ^ shQuote oXz)
-              val () = if ok2 then () else failMsg ("xz encode failed: " ^ out2)
-              val () = check ("xz->rune", Xz.decompress (readBytes oXz) = raw)
-            in count := !count + 2 end
+        val () =
+          case xzOpt of
+            NONE => ()
+          | SOME xzBin =>
+              let
+                val rXz = OS.Path.concat (work, "rune.xz")
+                val oXz = OS.Path.concat (work, "ref.xz")
+                val () = writeBytes (rXz, Xz.compress {
+                  lzma2 = Lzma2.defaultEncodeOptions, filters = [Bcj.X86], check = Xz.CheckSha256, blockSize = SOME 1500
+                } raw)
+                val (ok1, out1) = runShell (shQuote xzBin ^ " -t " ^ shQuote rXz)
+                val () = if ok1 then () else failMsg ("xz -t failed: " ^ out1)
+                val (ok2, out2) = runShell (shQuote xzBin ^ " -c --arm64 --lzma2 --check=crc64 " ^ shQuote rawPath ^ " > " ^ shQuote oXz)
+                val () = if ok2 then () else failMsg ("xz encode failed: " ^ out2)
+                val () = check ("xz->rune", Xz.decompress (readBytes oXz) = raw)
+              in count := !count + 2 end
 
-      val () =
-        case lz4Opt of
-          NONE => ()
-        | SOME lz4Bin =>
-            let
-              val rLz = OS.Path.concat (work, "rune.lz4")
-              val oLz = OS.Path.concat (work, "ref.lz4")
-              val () = writeBytes (rLz, Lz4.compress {
-                blockMaxSize = Lz4.Block64K, blockIndependent = false, blockChecksum = true, contentChecksum = true
-              } raw)
-              val (ok1, out1) = runShell (shQuote lz4Bin ^ " -t " ^ shQuote rLz)
-              val () = if ok1 then () else failMsg ("lz4 -t failed: " ^ out1)
-              val (ok2, out2) = runShell (shQuote lz4Bin ^ " -c -B4 -BD -BX --content-size " ^ shQuote rawPath ^ " > " ^ shQuote oLz)
-              val () = if ok2 then () else failMsg ("lz4 encode failed: " ^ out2)
-              val () = check ("lz4->rune", Lz4.decompress (readBytes oLz) = raw)
-            in count := !count + 2 end
+        val () =
+          case lz4Opt of
+            NONE => ()
+          | SOME lz4Bin =>
+              let
+                val rLz = OS.Path.concat (work, "rune.lz4")
+                val oLz = OS.Path.concat (work, "ref.lz4")
+                val () = writeBytes (rLz, Lz4.compress {
+                  blockMaxSize = Lz4.Block64K, blockIndependent = false, blockChecksum = true, contentChecksum = true
+                } raw)
+                val (ok1, out1) = runShell (shQuote lz4Bin ^ " -t " ^ shQuote rLz)
+                val () = if ok1 then () else failMsg ("lz4 -t failed: " ^ out1)
+                val (ok2, out2) = runShell (shQuote lz4Bin ^ " -c -B4 -BD -BX --content-size " ^ shQuote rawPath ^ " > " ^ shQuote oLz)
+                val () = if ok2 then () else failMsg ("lz4 encode failed: " ^ out2)
+                val () = check ("lz4->rune", Lz4.decompress (readBytes oLz) = raw)
+              in count := !count + 2 end
 
-      val () =
-        case compOpt of
-          NONE => ()
-        | SOME cBin =>
-            let
-              val rZ = OS.Path.concat (work, "rune.Z")
-              val oZ = OS.Path.concat (work, "ref.Z")
-              val () = writeBytes (rZ, Lzw.compressUnix {maxBits = 12} raw)
-              val (ok1, out1) = runShell (shQuote cBin ^ " -dc " ^ shQuote rZ ^ " > " ^ shQuote (OS.Path.concat (work, "dec.bin")))
-              val () = if ok1 then () else failMsg ("ncompress -dc failed: " ^ out1)
-              val () = check ("rune->ncompress", readBytes (OS.Path.concat (work, "dec.bin")) = raw)
-              val (ok2, out2) = runShell (shQuote cBin ^ " -c -b 16 " ^ shQuote rawPath ^ " > " ^ shQuote oZ)
-              val () = if ok2 then () else failMsg ("ncompress encode failed: " ^ out2)
-              val () = check ("ncompress->rune", Lzw.decompressUnix {maxOutput = SOME (IntInf.fromInt 65536)} (readBytes oZ) = raw)
-            in count := !count + 2 end
-
-      val () = rmTree work
-    in
-      Int.toString (!count) ^ " live standalone codec parity checks (xz / lz4 / ncompress)"
-    end
+        val () =
+          case compOpt of
+            NONE => ()
+          | SOME cBin =>
+              let
+                val rZ = OS.Path.concat (work, "rune.Z")
+                val oZ = OS.Path.concat (work, "ref.Z")
+                val () = writeBytes (rZ, Lzw.compressUnix {maxBits = 12} raw)
+                val (ok1, out1) = runShell (shQuote cBin ^ " -dc " ^ shQuote rZ ^ " > " ^ shQuote (OS.Path.concat (work, "dec.bin")))
+                val () = if ok1 then () else failMsg ("ncompress -dc failed: " ^ out1)
+                val () = check ("rune->ncompress", readBytes (OS.Path.concat (work, "dec.bin")) = raw)
+                val (ok2, out2) = runShell (shQuote cBin ^ " -c -b 16 " ^ shQuote rawPath ^ " > " ^ shQuote oZ)
+                val () = if ok2 then () else failMsg ("ncompress encode failed: " ^ out2)
+                val () = check ("ncompress->rune", Lzw.decompressUnix {maxOutput = SOME (IntInf.fromInt 65536)} (readBytes oZ) = raw)
+              in count := !count + 2 end
+      in
+        Int.toString (!count) ^ " live standalone codec parity checks (xz / lz4 / ncompress)"
+      end)
 
   (* ---- CLI Driver ---- *)
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val noOracle = ref false
       val requireOracles = ref false
       val tarBinArg = ref (NONE : string option)
@@ -777,7 +724,6 @@ struct
       val compBinArg = ref (NONE : string option)
       val corpusDirs = ref ([] : string list)
       val onlyGroup = ref (NONE : string option)
-      val listOnly = ref false
 
       fun parse [] = ()
         | parse ("--no-oracle" :: r) = (noOracle := true; parse r)
@@ -793,9 +739,8 @@ struct
         | parse ("--commons-dir" :: d :: r) = (corpusDirs := !corpusDirs @ [d]; parse r)
         | parse ("--corpus-dir" :: d :: r) = (corpusDirs := !corpusDirs @ [d]; parse r)
         | parse ("--only" :: g :: r) = (onlyGroup := SOME g; parse r)
-        | parse ("--list" :: r) = (listOnly := true; parse r)
         | parse (a :: _) = failMsg ("unknown tarconf option: " ^ a)
-      val () = parse args
+      val () = parse (#rest opts)
 
       val groups = [
         "offline-go-and-libarchive-golden",
@@ -806,19 +751,19 @@ struct
         "oracle-xz-lz4-compress"
       ]
     in
-      if !listOnly then
+      if #listOnly opts then
         List.app (fn g => print (g ^ "\n")) groups
       else
         let
-          val pass = ref 0
-          val fail = ref 0
-          val skip = ref 0
-          fun selected g = case !onlyGroup of NONE => true | SOME x => x = g
-          fun reportPass (g, msg) = (pass := !pass + 1; print ("PASS " ^ g ^ ": " ^ msg ^ "\n"))
-          fun reportFail (g, msg) = (fail := !fail + 1; print ("FAIL " ^ g ^ ": " ^ msg ^ "\n"))
+          val tally = ConfHarness.newTally {suite = "tarconf", maxPrint = #maxPrint opts}
+          fun selected g =
+            (case !onlyGroup of NONE => true | SOME x => x = g)
+            andalso ConfHarness.matchesFilter (opts, g)
+          fun reportPass (g, msg) = (ConfHarness.recordPass (tally, g); print ("PASS " ^ g ^ ": " ^ msg ^ "\n"))
+          fun reportFail (g, msg) = (ConfHarness.recordFail (tally, g, msg); print ("FAIL " ^ g ^ ": " ^ msg ^ "\n"))
           fun reportSkip (g, msg) =
             if !requireOracles then reportFail (g, "required oracle missing: " ^ msg)
-            else (skip := !skip + 1; print ("SKIP " ^ g ^ ": " ^ msg ^ "\n"))
+            else (ConfHarness.recordSkip (tally, g, msg); print ("SKIP " ^ g ^ ": " ^ msg ^ "\n"))
 
           fun runGroup (g, f) =
             if not (selected g) then ()
@@ -838,7 +783,8 @@ struct
           val () =
             if not (selected "external-corpora") then ()
             else if null (!corpusDirs) then
-              (skip := !skip + 1; print "SKIP external-corpora: no external corpus dirs provided (pass --go-tar-dir / --libarchive-dir / --corpus-dir)\n")
+              (ConfHarness.recordSkip (tally, "external-corpora", "no external corpus dirs provided");
+               print "SKIP external-corpora: no external corpus dirs provided (pass --go-tar-dir / --libarchive-dir / --corpus-dir)\n")
             else runGroup ("external-corpora", fn () => runExternalCorpora (!corpusDirs))
 
           val () =
@@ -877,10 +823,9 @@ struct
                 else
                   runGroup ("oracle-xz-lz4-compress", fn () => runOracleCodecs (xz, lz4, comp))
               end
+          val st = ConfHarness.finish tally
         in
-          print ("SUMMARY tarconf: " ^ Int.toString (!pass) ^ " pass, " ^
-                 Int.toString (!fail) ^ " fail, " ^ Int.toString (!skip) ^ " skip\n");
-          if !fail > 0 then Posix.Process.exit 0w1 else ()
+          if OS.Process.isSuccess st then () else Posix.Process.exit 0w1
         end
     end
 end

@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 83 requirements between the 28 files become 34 arrows.
+library and not a wall of lines: the 76 requirements between the 26 files become 31 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,7 +23,7 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Data formats<br>(28)"]
+  a0["Data formats<br>(26)"]
 ```
 
 ## Data formats
@@ -44,20 +44,18 @@ flowchart TD
   n11["OoxmlChart"]
   n12(["OOXML_NUM_FMT"])
   n13["OoxmlNumFmt"]
-  n14(["OOXML_FORMULA"])
-  n15["OoxmlFormula"]
-  n16(["OOXML_DOCX"])
-  n17["OoxmlDocx"]
-  n18(["OOXML_XLSX"])
-  n19["OoxmlXlsx"]
-  n20(["OOXML_XLSX_STREAM"])
-  n21["OoxmlXlsxStream"]
-  n22(["OOXML_PPTX"])
-  n23["OoxmlPptx"]
-  n24(["OOXML_VALIDATE"])
-  n25["OoxmlValidate"]
-  n26(["OOXML"])
-  n27["Ooxml"]
+  n14(["OOXML_DOCX"])
+  n15["OoxmlDocx"]
+  n16(["OOXML_XLSX"])
+  n17["OoxmlXlsx"]
+  n18(["OOXML_XLSX_STREAM"])
+  n19["OoxmlXlsxStream"]
+  n20(["OOXML_PPTX"])
+  n21["OoxmlPptx"]
+  n22(["OOXML_VALIDATE"])
+  n23["OoxmlValidate"]
+  n24(["OOXML"])
+  n25["Ooxml"]
   n1 --> n0
   n2 --> n1
   n3 --> n2
@@ -72,26 +70,23 @@ flowchart TD
   n11 --> n10
   n11 --> n7
   n13 --> n12
-  n14 --> n13
+  n14 --> n11
+  n14 --> n9
   n15 --> n14
   n16 --> n11
-  n16 --> n9
+  n16 --> n13
   n17 --> n16
-  n17 --> n15
-  n18 --> n11
-  n18 --> n15
+  n18 --> n17
   n19 --> n18
-  n20 --> n19
+  n20 --> n7
   n21 --> n20
-  n22 --> n7
   n23 --> n22
+  n23 --> n21
+  n23 --> n17
+  n24 --> n1
   n25 --> n24
+  n25 --> n15
   n25 --> n23
-  n25 --> n19
-  n26 --> n1
-  n27 --> n26
-  n27 --> n17
-  n27 --> n25
 ```
 
 ---

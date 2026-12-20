@@ -37,7 +37,7 @@ struct
   fun mhsShim () = out () ^ "/mhs-shim"
   fun mhsCache () = out () ^ "/mhs-shim.cache"
 
-  fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
+  val trim = Sh.trim
   exception Failed of string
 
   (* ---- Running an oracle ---- *)

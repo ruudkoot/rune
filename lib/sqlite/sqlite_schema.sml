@@ -222,7 +222,7 @@ struct
      triggerMap : trigger_info StringMap.map,
      triggersByTable : trigger_info list StringMap.map}
 
-  fun normName (s : string) : string = Ascii.toLower s
+  val normName = SqliteUtil.norm
 
   fun isReservedSqliteName (s : string) : bool =
     String.isPrefix "sqlite_" (normName s)
@@ -307,17 +307,28 @@ struct
     | _ => (e, NONE)
 
   fun resolveOrderTerm (tblName : string,
-                        colNamesAndColls : (string * string) list,
+                        colVec : (string * string) vector,
                         SqliteSql.OrderTerm {expr, order, ...}) : index_col_info =
     let
       val (base, explicitCollOpt) = stripCollate expr
+      fun findColIdxVec target =
+        let
+          val key = normName target
+          val n = Vector.length colVec
+          fun loop i =
+            if i >= n then NONE
+            else if normName (#1 (Vector.sub (colVec, i))) = key then SOME i
+            else loop (i + 1)
+        in
+          loop 0
+        end
     in
       case base of
         SqliteSql.EColumn {schema = NONE, table = NONE, column = colName} =>
-          (case findColIdxInList (colNamesAndColls, colName) of
+          (case findColIdxVec colName of
              SOME idx =>
                let
-                 val (_, defColl) = List.nth (colNamesAndColls, idx)
+                 val (_, defColl) = Vector.sub (colVec, idx)
                  val coll = Option.getOpt (explicitCollOpt, defColl)
                in
                  {colIdx = SOME idx, expr = NONE, collation = coll, order = order}
@@ -326,10 +337,10 @@ struct
                raise SchemaError ("no such column: " ^ colName ^ " in table " ^ tblName))
       | SqliteSql.EColumn {table = SOME tRef, column = colName, ...} =>
           if normName tRef = normName tblName then
-            (case findColIdxInList (colNamesAndColls, colName) of
+            (case findColIdxVec colName of
                SOME idx =>
                  let
-                   val (_, defColl) = List.nth (colNamesAndColls, idx)
+                   val (_, defColl) = Vector.sub (colVec, idx)
                    val coll = Option.getOpt (explicitCollOpt, defColl)
                  in
                    {colIdx = SOME idx, expr = NONE, collation = coll, order = order}
@@ -395,6 +406,7 @@ struct
 
       val colNamesAndColls : (string * string) list =
         List.map (fn (cName, (_, _, cCons)) => (cName, getColCollation cCons)) colEntries
+      val colNamesAndCollsVec = Vector.fromList colNamesAndColls
 
       (* 2. Find PRIMARY KEY terms *)
       val colPkTerms : (int * SqliteSql.sort_order * bool) list =
@@ -444,7 +456,7 @@ struct
                 else ()
             in
               List.map (fn t =>
-                let val info = resolveOrderTerm (name, colNamesAndColls, t)
+                let val info = resolveOrderTerm (name, colNamesAndCollsVec, t)
                 in
                   case #colIdx info of
                     SOME idx => (idx, #order info)
@@ -462,9 +474,10 @@ struct
       fun isGeneratedCol (cCons : SqliteSql.col_constraint list) : bool =
         List.exists (fn cc => case cc of SqliteSql.ColGenerated _ => true | _ => false) cCons
 
+      val colEntryVec = Vector.fromList colEntries
       val () =
         List.app (fn (idx, _) =>
-          let val (cName, (_, _, cCons)) = List.nth (colEntries, idx)
+          let val (cName, (_, _, cCons)) = Vector.sub (colEntryVec, idx)
           in
             if isGeneratedCol cCons then
               raise SchemaError ("cannot define a PRIMARY KEY on generated column: " ^ cName)
@@ -475,7 +488,7 @@ struct
         if not withoutRowid andalso List.length pkCols = 1 then
           let
             val (pkIdx, pkOrd) = List.hd pkCols
-            val (_, (ty, _, _)) = List.nth (colEntries, pkIdx)
+            val (_, (ty, _, _)) = Vector.sub (colEntryVec, pkIdx)
           in
             if pkOrd = SqliteSql.Asc andalso Ascii.toUpper (Ascii.trim ty) = "INTEGER" then
               SOME pkIdx
@@ -601,7 +614,7 @@ struct
       fun mkColAutoIdx (colIdx : int, isPk : bool, ord : SqliteSql.sort_order) : index_info =
         let
           val idxName = nextAutoName ()
-          val (_, defColl) = List.nth (colNamesAndColls, colIdx)
+          val (_, defColl) = Vector.sub (colNamesAndCollsVec, colIdx)
           val rp =
             if isPk andalso withoutRowid then rootPage
             else lookupAutoindexRoot (autoindexRoots, idxName)
@@ -645,7 +658,7 @@ struct
             let
               val idxName = nextAutoName ()
               val resolvedColsIdx =
-                List.map (fn t => resolveOrderTerm (name, colNamesAndColls, t)) terms
+                List.map (fn t => resolveOrderTerm (name, colNamesAndCollsVec, t)) terms
               val rp =
                 if isPk andalso withoutRowid then rootPage
                 else lookupAutoindexRoot (autoindexRoots, idxName)
@@ -733,10 +746,10 @@ struct
             if Option.isSome (#virtualModule table) then
               raise SchemaError ("cannot create index on virtual table " ^ #name table)
             else ()
-          val colNamesAndColls =
-            List.map (fn c => (#name c, #collation c)) (#columns table)
+          val colNamesAndCollsVec =
+            Vector.fromList (List.map (fn c => (#name c, #collation c)) (#columns table))
           val resolvedCols =
-            List.map (fn t => resolveOrderTerm (#name table, colNamesAndColls, t)) columns
+            List.map (fn t => resolveOrderTerm (#name table, colNamesAndCollsVec, t)) columns
         in
           {name = name,
            tableName = #name table,

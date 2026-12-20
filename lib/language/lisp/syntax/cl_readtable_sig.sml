@@ -6,12 +6,12 @@
    target datum representation `'d` so user macro callbacks interoperate with
    `ClReader` streams without circular dependencies.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_READTABLE =
 sig
   (* ---- Types and exceptions ---- *)
 
-  (* ANSI CLHS §2.1.4 character syntax types. *)
+  (* ANSI CLHS section 2.1.4 character syntax types. *)
   datatype syntax_trait =
       Constituent
     | Whitespace
@@ -20,7 +20,7 @@ sig
     | TerminatingMacro
     | NonTerminatingMacro
 
-  (* ANSI CLHS §23.1.2 `readtable-case` case-conversion modes. *)
+  (* ANSI CLHS section 23.1.2 `readtable-case` case-conversion modes. *)
   datatype readtable_case =
       Upcase
     | Downcase
@@ -119,7 +119,7 @@ sig
 
   (* ---- Syntactic traits and macro character operations ---- *)
 
-  (* `syntaxTrait (rt, cp)` returns the CLHS §2.1.4 syntactic trait of code
+  (* `syntaxTrait (rt, cp)` returns the CLHS section 2.1.4 syntactic trait of code
      point `cp` in `rt`. *)
   val syntaxTrait : 'd readtable * int -> syntax_trait
 

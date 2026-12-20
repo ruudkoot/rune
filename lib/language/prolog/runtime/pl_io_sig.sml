@@ -7,7 +7,7 @@
    Supports full Unicode scalar values `0..0x10FFFF` via `Utf8`, cycle-safe
    `write_term`, and live-operator `read_term` via `PlParser` and `PlPrint`.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_IO =
 sig
   (* ---- Types and exceptions ---- *)

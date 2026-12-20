@@ -21,35 +21,8 @@ struct
 
   (* ---- Stage 0: Annex C section 1 line normalization & \x+{H+} escape decoding ---- *)
 
-  fun hexVal (c : char) : int option =
-    if c >= #"0" andalso c <= #"9" then SOME (Char.ord c - Char.ord #"0")
-    else if c >= #"a" andalso c <= #"f" then SOME (10 + Char.ord c - Char.ord #"a")
-    else if c >= #"A" andalso c <= #"F" then SOME (10 + Char.ord c - Char.ord #"A")
-    else NONE
-
-  fun encodeUtf8Cp (cp : int) : string =
-    if cp < 0x80 then String.str (Char.chr cp)
-    else if cp < 0x800 then
-      String.implode [
-        Char.chr (0xC0 + cp div 64),
-        Char.chr (0x80 + cp mod 64)
-      ]
-    else if cp < 0x10000 then
-      String.implode [
-        Char.chr (0xE0 + cp div 4096),
-        Char.chr (0x80 + (cp div 64) mod 64),
-        Char.chr (0x80 + cp mod 64)
-      ]
-    else
-      String.implode [
-        Char.chr (0xF0 + cp div 262144),
-        Char.chr (0x80 + (cp div 4096) mod 64),
-        Char.chr (0x80 + (cp div 64) mod 64),
-        Char.chr (0x80 + cp mod 64)
-      ]
-
-  (* Pre-pass: normalize CR/CRLF -> LF and decode \x+{H+} escapes while
-     recording whether each output byte originated from a \x{...} escape. *)
+  (* Pre-pass: normalize CR/CRLF -> LF, validate UTF-8, and decode \x+{H+}
+     escapes while recording whether each output byte originated from an escape. *)
   fun decodeStage0 (raw : string) : string * bool vector =
     let
       val n = size raw
@@ -90,7 +63,7 @@ struct
                               fail ("RNG-RNC-ESC", "Empty \\x{} escape sequence", line, col)
                             else (j + 1, acc)
                           else
-                            case hexVal ch of
+                            case Ascii.hexVal ch of
                               SOME d =>
                                 if acc > 0x10FFFF then
                                   fail ("RNG-RNC-ESC", "Unicode escape code point out of range", line, col)
@@ -100,15 +73,28 @@ struct
                         end
                     val (afterEsc, cp) = readHex (afterX + 1, 0, 0)
                   in
-                    if not (XmlName.isChar (XmlName.V1_0, cp)) then
+                    if not (Utf8.isScalar cp andalso XmlName.isChar (XmlName.V1_0, cp)) then
                       fail ("RNG-RNC-ESC", "Escaped code point is not a valid XML 1.0 Char", line, col)
                     else
-                      (pushEscStr (encodeUtf8Cp cp);
+                      (pushEscStr (Utf8.encode cp);
                        loop (afterEsc, line, col + (afterEsc - i)))
                   end
                 else
                   (pushRawChar c; loop (i + 1, line, col + 1))
               end
+            else if Char.ord c >= 0x80 then
+              (case Utf8.decode (raw, i) of
+                 SOME (_, w) =>
+                   let
+                     fun pushBytes k =
+                       if k >= w then ()
+                       else (pushRawChar (String.sub (raw, i + k)); pushBytes (k + 1))
+                   in
+                     pushBytes 0;
+                     loop (i + w, line, col + 1)
+                   end
+               | NONE =>
+                   fail ("RNG-RNC-UTF8", "Invalid UTF-8 byte sequence in Compact Syntax", line, col))
             else
               (pushRawChar c; loop (i + 1, line, col + 1))
           end
@@ -148,26 +134,8 @@ struct
     List.exists (fn k => k = s) keywords
 
   fun decodeUtf8At (s : string, i : int) : int * int =
-    let
-      val n = size s
-      val b0 = Char.ord (String.sub (s, i))
-    in
-      if b0 < 0x80 then (b0, i + 1)
-      else if b0 >= 0xC2 andalso b0 <= 0xDF andalso i + 1 < n then
-        let val b1 = Char.ord (String.sub (s, i + 1))
-        in ((b0 - 0xC0) * 64 + (b1 - 0x80), i + 2) end
-      else if b0 >= 0xE0 andalso b0 <= 0xEF andalso i + 2 < n then
-        let
-          val b1 = Char.ord (String.sub (s, i + 1))
-          val b2 = Char.ord (String.sub (s, i + 2))
-        in ((b0 - 0xE0) * 4096 + (b1 - 0x80) * 64 + (b2 - 0x80), i + 3) end
-      else if b0 >= 0xF0 andalso b0 <= 0xF4 andalso i + 3 < n then
-        let
-          val b1 = Char.ord (String.sub (s, i + 1))
-          val b2 = Char.ord (String.sub (s, i + 2))
-          val b3 = Char.ord (String.sub (s, i + 3))
-        in ((b0 - 0xF0) * 262144 + (b1 - 0x80) * 4096 + (b2 - 0x80) * 64 + (b3 - 0x80), i + 4) end
-      else (b0, i + 1)
+    let val (cp, w) = Utf8.next (s, i)
+    in (cp, i + w)
     end
 
   fun isNCNameStartCp (cp : int) : bool =
@@ -1351,11 +1319,9 @@ struct
 
   fun parseFile (path : string) : A.schema_doc =
     let
-      val ins = BinIO.openIn path
+      val bv = FileIo.readBytes path
         handle IO.Io {name, ...} => failSp ("RNG-IO", "Cannot open Compact Syntax file '" ^ name ^ "'", NONE)
-      val bv =
-        (BinIO.inputAll ins before BinIO.closeIn ins)
-        handle e => (BinIO.closeIn ins handle _ => (); raise e)
+             | OS.SysErr (msg, _) => failSp ("RNG-IO", "Cannot open Compact Syntax file '" ^ path ^ "': " ^ msg, NONE)
       val s = Byte.bytesToString bv
       val absPath = (OS.FileSys.fullPath path) handle OS.SysErr _ => path
     in

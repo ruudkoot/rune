@@ -24,7 +24,7 @@
    the end of the group (an extension). Defaulting by 4.3.4's conditions
    (R22).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_INFER =
 sig
   (* What the checker knows of the program before a unit: the types of

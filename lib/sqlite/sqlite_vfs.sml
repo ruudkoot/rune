@@ -5,53 +5,14 @@
    Implements: SQLITE_VFS *)
 structure SqliteVfs :> SQLITE_VFS =
 struct
-  datatype open_flag =
-      ReadOnly
-    | ReadWrite
-    | Create
-    | Exclusive
-    | MainDb
-    | MainJournal
-    | TempDb
-    | Wal
-    | Subjournal
+  datatype open_flag = datatype SqliteVfsTypes.open_flag
+  datatype lock_level = datatype SqliteVfsTypes.lock_level
+  datatype sync_mode = datatype SqliteVfsTypes.sync_mode
+  datatype shm_lock_op = datatype SqliteVfsTypes.shm_lock_op
+  datatype io_error_kind = datatype SqliteVfsTypes.io_error_kind
+  exception VfsError = SqliteVfsTypes.VfsError
 
-  datatype lock_level =
-      LockNone
-    | LockShared
-    | LockReserved
-    | LockPending
-    | LockExclusive
-
-  datatype sync_mode =
-      SyncNormal
-    | SyncFull
-    | SyncDataOnly
-
-  datatype shm_lock_op =
-      ShmLockShared
-    | ShmLockExclusive
-    | ShmUnlockShared
-    | ShmUnlockExclusive
-
-  datatype io_error_kind =
-      IoRead
-    | IoShortRead
-    | IoWrite
-    | IoFsync
-    | IoDirFsync
-    | IoTruncate
-    | IoFstat
-    | IoLock
-    | IoBusy
-    | IoNoSpc
-    | IoAcces
-    | IoCorrupt
-    | IoShmMap
-    | IoShmLock
-    | IoOther of string
-
-  exception VfsError of io_error_kind * string
+  val lockRank = SqliteVfsTypes.lockRank
 
   datatype file =
       DiskFile of SqliteVfsDisk.file
@@ -91,164 +52,8 @@ struct
 
   type sim_env = SqliteVfsSim.sim_env
 
-  fun toDiskFlag (f : open_flag) : SqliteVfsDisk.open_flag =
-    case f of
-      ReadOnly => SqliteVfsDisk.ReadOnly
-    | ReadWrite => SqliteVfsDisk.ReadWrite
-    | Create => SqliteVfsDisk.Create
-    | Exclusive => SqliteVfsDisk.Exclusive
-    | MainDb => SqliteVfsDisk.MainDb
-    | MainJournal => SqliteVfsDisk.MainJournal
-    | TempDb => SqliteVfsDisk.TempDb
-    | Wal => SqliteVfsDisk.Wal
-    | Subjournal => SqliteVfsDisk.Subjournal
-
-  fun toMemFlag (f : open_flag) : SqliteVfsMem.open_flag =
-    case f of
-      ReadOnly => SqliteVfsMem.ReadOnly
-    | ReadWrite => SqliteVfsMem.ReadWrite
-    | Create => SqliteVfsMem.Create
-    | Exclusive => SqliteVfsMem.Exclusive
-    | MainDb => SqliteVfsMem.MainDb
-    | MainJournal => SqliteVfsMem.MainJournal
-    | TempDb => SqliteVfsMem.TempDb
-    | Wal => SqliteVfsMem.Wal
-    | Subjournal => SqliteVfsMem.Subjournal
-
-  fun toSimFlag (f : open_flag) : SqliteVfsSim.open_flag =
-    case f of
-      ReadOnly => SqliteVfsSim.ReadOnly
-    | ReadWrite => SqliteVfsSim.ReadWrite
-    | Create => SqliteVfsSim.Create
-    | Exclusive => SqliteVfsSim.Exclusive
-    | MainDb => SqliteVfsSim.MainDb
-    | MainJournal => SqliteVfsSim.MainJournal
-    | TempDb => SqliteVfsSim.TempDb
-    | Wal => SqliteVfsSim.Wal
-    | Subjournal => SqliteVfsSim.Subjournal
-
-  fun toDiskLock (l : lock_level) : SqliteVfsDisk.lock_level =
-    case l of
-      LockNone => SqliteVfsDisk.LockNone
-    | LockShared => SqliteVfsDisk.LockShared
-    | LockReserved => SqliteVfsDisk.LockReserved
-    | LockPending => SqliteVfsDisk.LockPending
-    | LockExclusive => SqliteVfsDisk.LockExclusive
-
-  fun toMemLock (l : lock_level) : SqliteVfsMem.lock_level =
-    case l of
-      LockNone => SqliteVfsMem.LockNone
-    | LockShared => SqliteVfsMem.LockShared
-    | LockReserved => SqliteVfsMem.LockReserved
-    | LockPending => SqliteVfsMem.LockPending
-    | LockExclusive => SqliteVfsMem.LockExclusive
-
-  fun toSimLock (l : lock_level) : SqliteVfsSim.lock_level =
-    case l of
-      LockNone => SqliteVfsSim.LockNone
-    | LockShared => SqliteVfsSim.LockShared
-    | LockReserved => SqliteVfsSim.LockReserved
-    | LockPending => SqliteVfsSim.LockPending
-    | LockExclusive => SqliteVfsSim.LockExclusive
-
-  fun toDiskSync (m : sync_mode) : SqliteVfsDisk.sync_mode =
-    case m of
-      SyncNormal => SqliteVfsDisk.SyncNormal
-    | SyncFull => SqliteVfsDisk.SyncFull
-    | SyncDataOnly => SqliteVfsDisk.SyncDataOnly
-
-  fun toMemSync (m : sync_mode) : SqliteVfsMem.sync_mode =
-    case m of
-      SyncNormal => SqliteVfsMem.SyncNormal
-    | SyncFull => SqliteVfsMem.SyncFull
-    | SyncDataOnly => SqliteVfsMem.SyncDataOnly
-
-  fun toSimSync (m : sync_mode) : SqliteVfsSim.sync_mode =
-    case m of
-      SyncNormal => SqliteVfsSim.SyncNormal
-    | SyncFull => SqliteVfsSim.SyncFull
-    | SyncDataOnly => SqliteVfsSim.SyncDataOnly
-
-  fun toDiskShmOp (opKind : shm_lock_op) : SqliteVfsDisk.shm_lock_op =
-    case opKind of
-      ShmLockShared => SqliteVfsDisk.ShmLockShared
-    | ShmLockExclusive => SqliteVfsDisk.ShmLockExclusive
-    | ShmUnlockShared => SqliteVfsDisk.ShmUnlockShared
-    | ShmUnlockExclusive => SqliteVfsDisk.ShmUnlockExclusive
-
-  fun toMemShmOp (opKind : shm_lock_op) : SqliteVfsMem.shm_lock_op =
-    case opKind of
-      ShmLockShared => SqliteVfsMem.ShmLockShared
-    | ShmLockExclusive => SqliteVfsMem.ShmLockExclusive
-    | ShmUnlockShared => SqliteVfsMem.ShmUnlockShared
-    | ShmUnlockExclusive => SqliteVfsMem.ShmUnlockExclusive
-
-  fun toSimShmOp (opKind : shm_lock_op) : SqliteVfsSim.shm_lock_op =
-    case opKind of
-      ShmLockShared => SqliteVfsSim.ShmLockShared
-    | ShmLockExclusive => SqliteVfsSim.ShmLockExclusive
-    | ShmUnlockShared => SqliteVfsSim.ShmUnlockShared
-    | ShmUnlockExclusive => SqliteVfsSim.ShmUnlockExclusive
-
-  fun fromDiskErr (k : SqliteVfsDisk.io_error_kind) : io_error_kind =
-    case k of
-      SqliteVfsDisk.IoRead => IoRead
-    | SqliteVfsDisk.IoShortRead => IoShortRead
-    | SqliteVfsDisk.IoWrite => IoWrite
-    | SqliteVfsDisk.IoFsync => IoFsync
-    | SqliteVfsDisk.IoDirFsync => IoDirFsync
-    | SqliteVfsDisk.IoTruncate => IoTruncate
-    | SqliteVfsDisk.IoFstat => IoFstat
-    | SqliteVfsDisk.IoLock => IoLock
-    | SqliteVfsDisk.IoBusy => IoBusy
-    | SqliteVfsDisk.IoNoSpc => IoNoSpc
-    | SqliteVfsDisk.IoAcces => IoAcces
-    | SqliteVfsDisk.IoCorrupt => IoCorrupt
-    | SqliteVfsDisk.IoShmMap => IoShmMap
-    | SqliteVfsDisk.IoShmLock => IoShmLock
-    | SqliteVfsDisk.IoOther s => IoOther s
-
-  fun fromMemErr (k : SqliteVfsMem.io_error_kind) : io_error_kind =
-    case k of
-      SqliteVfsMem.IoRead => IoRead
-    | SqliteVfsMem.IoShortRead => IoShortRead
-    | SqliteVfsMem.IoWrite => IoWrite
-    | SqliteVfsMem.IoFsync => IoFsync
-    | SqliteVfsMem.IoDirFsync => IoDirFsync
-    | SqliteVfsMem.IoTruncate => IoTruncate
-    | SqliteVfsMem.IoFstat => IoFstat
-    | SqliteVfsMem.IoLock => IoLock
-    | SqliteVfsMem.IoBusy => IoBusy
-    | SqliteVfsMem.IoNoSpc => IoNoSpc
-    | SqliteVfsMem.IoAcces => IoAcces
-    | SqliteVfsMem.IoCorrupt => IoCorrupt
-    | SqliteVfsMem.IoShmMap => IoShmMap
-    | SqliteVfsMem.IoShmLock => IoShmLock
-    | SqliteVfsMem.IoOther s => IoOther s
-
-  fun fromSimErr (k : SqliteVfsSim.io_error_kind) : io_error_kind =
-    case k of
-      SqliteVfsSim.IoRead => IoRead
-    | SqliteVfsSim.IoShortRead => IoShortRead
-    | SqliteVfsSim.IoWrite => IoWrite
-    | SqliteVfsSim.IoFsync => IoFsync
-    | SqliteVfsSim.IoDirFsync => IoDirFsync
-    | SqliteVfsSim.IoTruncate => IoTruncate
-    | SqliteVfsSim.IoFstat => IoFstat
-    | SqliteVfsSim.IoLock => IoLock
-    | SqliteVfsSim.IoBusy => IoBusy
-    | SqliteVfsSim.IoNoSpc => IoNoSpc
-    | SqliteVfsSim.IoAcces => IoAcces
-    | SqliteVfsSim.IoCorrupt => IoCorrupt
-    | SqliteVfsSim.IoShmMap => IoShmMap
-    | SqliteVfsSim.IoShmLock => IoShmLock
-    | SqliteVfsSim.IoOther s => IoOther s
-
   fun wrap (f : unit -> 'a) : 'a =
     f ()
-    handle SqliteVfsDisk.VfsError (k, m) => raise VfsError (fromDiskErr k, m)
-         | SqliteVfsMem.VfsError (k, m) => raise VfsError (fromMemErr k, m)
-         | SqliteVfsSim.VfsError (k, m) => raise VfsError (fromSimErr k, m)
 
   fun defaultSimConfig (seed : Word64.word) : sim_config =
     SqliteVfsSim.defaultSimConfig seed
@@ -279,9 +84,9 @@ struct
   fun openFile (v : vfs, path : string, flags : open_flag list) : file =
     wrap (fn () =>
       case v of
-        DiskVfs => DiskFile (SqliteVfsDisk.openFile (path, List.map toDiskFlag flags))
-      | MemVfs e => MemFile (SqliteVfsMem.openFile (e, path, List.map toMemFlag flags))
-      | SimVfs e => SimFile (SqliteVfsSim.openFile (e, path, List.map toSimFlag flags)))
+        DiskVfs => DiskFile (SqliteVfsDisk.openFile (path, flags))
+      | MemVfs e => MemFile (SqliteVfsMem.openFile (e, path, flags))
+      | SimVfs e => SimFile (SqliteVfsSim.openFile (e, path, flags)))
 
   fun closeFile (f : file) : unit =
     wrap (fn () =>
@@ -314,9 +119,9 @@ struct
   fun sync (f : file, mode : sync_mode) : unit =
     wrap (fn () =>
       case f of
-        DiskFile df => SqliteVfsDisk.sync (df, toDiskSync mode)
-      | MemFile mf => SqliteVfsMem.sync (mf, toMemSync mode)
-      | SimFile sf => SqliteVfsSim.sync (sf, toSimSync mode))
+        DiskFile df => SqliteVfsDisk.sync (df, mode)
+      | MemFile mf => SqliteVfsMem.sync (mf, mode)
+      | SimFile sf => SqliteVfsSim.sync (sf, mode))
 
   fun fileSize (f : file) : Position.int =
     wrap (fn () =>
@@ -328,16 +133,16 @@ struct
   fun lock (f : file, level : lock_level) : bool =
     wrap (fn () =>
       case f of
-        DiskFile df => SqliteVfsDisk.lock (df, toDiskLock level)
-      | MemFile mf => SqliteVfsMem.lock (mf, toMemLock level)
-      | SimFile sf => SqliteVfsSim.lock (sf, toSimLock level))
+        DiskFile df => SqliteVfsDisk.lock (df, level)
+      | MemFile mf => SqliteVfsMem.lock (mf, level)
+      | SimFile sf => SqliteVfsSim.lock (sf, level))
 
   fun unlock (f : file, level : lock_level) : unit =
     wrap (fn () =>
       case f of
-        DiskFile df => SqliteVfsDisk.unlock (df, toDiskLock level)
-      | MemFile mf => SqliteVfsMem.unlock (mf, toMemLock level)
-      | SimFile sf => SqliteVfsSim.unlock (sf, toSimLock level))
+        DiskFile df => SqliteVfsDisk.unlock (df, level)
+      | MemFile mf => SqliteVfsMem.unlock (mf, level)
+      | SimFile sf => SqliteVfsSim.unlock (sf, level))
 
   fun checkReservedLock (f : file) : bool =
     wrap (fn () =>
@@ -363,9 +168,9 @@ struct
   fun shmLock (f : file, offset : int, count : int, opKind : shm_lock_op) : bool =
     wrap (fn () =>
       case f of
-        DiskFile df => SqliteVfsDisk.shmLock (df, offset, count, toDiskShmOp opKind)
-      | MemFile mf => SqliteVfsMem.shmLock (mf, offset, count, toMemShmOp opKind)
-      | SimFile sf => SqliteVfsSim.shmLock (sf, offset, count, toSimShmOp opKind))
+        DiskFile df => SqliteVfsDisk.shmLock (df, offset, count, opKind)
+      | MemFile mf => SqliteVfsMem.shmLock (mf, offset, count, opKind)
+      | SimFile sf => SqliteVfsSim.shmLock (sf, offset, count, opKind))
 
   fun shmRead (r : shm_region, off : int, len : int) : Word8Vector.vector =
     wrap (fn () =>

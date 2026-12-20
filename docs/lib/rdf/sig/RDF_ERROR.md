@@ -28,11 +28,7 @@ Structured error kinds, source positions, and exception helpers for `lib/rdf`.
 <pre>
 signature RDF_ERROR =
 sig
-  type <a href="#type-pos">pos</a> = {
-    <a href="#fld-pos.line">line</a> : int,
-    <a href="#fld-pos.col">col</a> : int,
-    <a href="#fld-pos.offset">offset</a> : int
-  }
+  type <a href="#type-pos">pos</a> = SourcePos.pos
   datatype <a href="#type-kind">kind</a> =
       <a href="#con-syntaxerror">SyntaxError</a>
     | <a href="#con-irierror">IriError</a>
@@ -63,20 +59,10 @@ end
 ### <a name="type-pos"></a>`pos`
 
 ```sml
-type pos = {
-  line : int,
-  col : int,
-  offset : int
-}
+type pos = SourcePos.pos
 ```
 
-Source position (1-based line and column, 0-based byte offset).
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-pos.line"></a>`line` | `int` |  |
-| <a name="fld-pos.col"></a>`col` | `int` |  |
-| <a name="fld-pos.offset"></a>`offset` | `int` |  |
+Source position ([`SourcePos.pos`](../../source/sig/SOURCE_POS.md#type-pos)).
 
 ### <a name="type-kind"></a>`kind`
 

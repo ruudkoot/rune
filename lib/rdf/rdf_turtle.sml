@@ -60,7 +60,8 @@ struct
     limits : RdfLimits.limits
   }
 
-  fun curPos (st : state) : RdfError.pos = {line = !(#line st), col = !(#col st), offset = !(#pos st)}
+  fun curPos (st : state) : RdfError.pos =
+    {byteOffset = IntInf.fromInt (!(#pos st)), bitOffset = 0, line = !(#line st), column = !(#col st)}
   fun fail (st : state, kind, code, msg) = RdfError.failAt (kind, code, SOME (curPos st), msg)
 
   fun eof (st : state) = !(#pos st) >= #len st

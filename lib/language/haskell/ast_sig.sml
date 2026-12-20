@@ -20,7 +20,7 @@
    that carry a type for the checker (M24's `forall`, a pattern's
    signature, a type argument) stay, and every stage reads them.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_AST =
 sig
   (* A token of the source as a node owns it: the bytes it covers, none

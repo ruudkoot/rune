@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 7 of 7 entries documented |
+| Documentation | 9 of 9 entries documented |
 | Tests | not listed |
 | Source | [lib/compress/deflate\_sig.sml](../../../../lib/compress/deflate_sig.sml) |
 
@@ -14,12 +14,12 @@
 
 ```sml
 signature DEFLATE
-structure Deflate : DEFLATE
+structure Deflate :> DEFLATE
 ```
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`Deflate`](../str/Deflate.md) | RFC 1951 DEFLATE decompression (9-bit table-driven canonical Huffman, overlapping LZ77 copies, bounded output) and compression (32 KiB hash-chain LZ77 + Package-Merge length-limited canonical Huffman). | [lib/compress/deflate.sml](../../../../lib/compress/deflate.sml) |
+| [`Deflate`](../str/Deflate.md) | RFC 1951 DEFLATE compression and bounded decompression backed by `DeflateCore`. | [lib/compress/deflate.sml](../../../../lib/compress/deflate.sml) |
 
 RFC 1951 raw DEFLATE compression and bounded decompression.
 
@@ -38,8 +38,11 @@ sig
   val <a href="#val-compress">compress</a> : level -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decompress">decompress</a> : Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decompresswithlimit">decompressWithLimit</a> : int option -&gt; Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-decompresswith">decompressWith</a> : IntInf.int option -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decompressslice">decompressSlice</a> :
     int option -&gt; Word8VectorSlice.slice -&gt; {<a href="#fld-decompressslice.data">data</a> : Word8Vector.vector, <a href="#fld-decompressslice.consumed">consumed</a> : int}
+  val <a href="#val-decompressslicewith">decompressSliceWith</a> :
+    IntInf.int option -&gt; Word8VectorSlice.slice -&gt; {<a href="#fld-decompressslicewith.data">data</a> : Word8Vector.vector, <a href="#fld-decompressslicewith.consumed">consumed</a> : int}
 end
 </pre>
 
@@ -127,6 +130,17 @@ Pass `SOME n` to cap output at `n` bytes or `NONE` for unbounded output.
 **Raises** [`CompressError`](#exn-compresserror) with code `"OUTPUT-LIMIT"` if output would exceed
 `maxOut`, or on malformed or truncated input.
 
+### <a name="val-decompresswith"></a>`decompressWith`
+
+```sml
+val decompressWith : IntInf.int option -> Word8Vector.vector -> Word8Vector.vector
+```
+
+`decompressWith maxOut data` inflates `data` with [`IntInf.int`](../../basis/sig/INTEGER.md#type-int) output limit `maxOut`.
+
+**Raises** [`CompressError`](#exn-compresserror) with code `"OUTPUT-LIMIT"` if output would exceed
+`maxOut`, `"INVALID-LIMIT"` if negative, or on malformed/truncated input.
+
 ### <a name="val-decompressslice"></a>`decompressSlice`
 
 ```sml
@@ -147,6 +161,20 @@ as ZLIB and GZIP to read trailers immediately after the payload.
 | --- | --- | --- |
 | <a name="fld-decompressslice.data"></a>`data` | `Word8Vector.vector` |  |
 | <a name="fld-decompressslice.consumed"></a>`consumed` | `int` |  |
+
+### <a name="val-decompressslicewith"></a>`decompressSliceWith`
+
+```sml
+val decompressSliceWith :
+  IntInf.int option -> Word8VectorSlice.slice -> {data : Word8Vector.vector, consumed : int}
+```
+
+`decompressSliceWith maxOut sl` inflates one DEFLATE stream from `sl` bounded by `IntInf.int option` `maxOut`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-decompressslicewith.data"></a>`data` | `Word8Vector.vector` |  |
+| <a name="fld-decompressslicewith.consumed"></a>`consumed` | `int` |  |
 
 ---
 

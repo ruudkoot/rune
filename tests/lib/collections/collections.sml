@@ -343,6 +343,7 @@ struct
   fun testInternTable () =
     let
       val t = StringIntern.new 2
+      val wasEmpty = StringIntern.isEmpty t
       val id0 = StringIntern.intern (t, "alpha")
       val id1 = StringIntern.intern (t, "beta")
       val id0Again = StringIntern.intern (t, "alpha")
@@ -362,7 +363,8 @@ struct
                  (List.tabulate (2000, fn i => i))
     in
       check ("dense sequential IDs",
-             id0 = 0 andalso id1 = 1 andalso id0Again = 0 andalso id2 = 2
+             wasEmpty andalso not (StringIntern.isEmpty t)
+             andalso id0 = 0 andalso id1 = 1 andalso id0Again = 0 andalso id2 = 2
              andalso StringIntern.size t = 3
              andalso StringIntern.find (t, "beta") = SOME 1
              andalso StringIntern.find (t, "delta") = NONE
@@ -514,12 +516,12 @@ struct
         | SOME (x, q') => x = i andalso deqCheck (i + 1, q')
       val q5k = enqAll (0, Queue.empty)
     in
-      check ("empty", Queue.isEmpty q0 andalso Queue.length q0 = 0
+      check ("empty", Queue.isEmpty q0 andalso Queue.length q0 = 0 andalso Queue.size q0 = 0
                       andalso Queue.peek q0 = NONE
                       andalso not (Option.isSome (Queue.dequeue q0))
                       andalso Queue.toList q0 = []);
       check ("FIFO & peek & persistence",
-             x1 = 1 andalso Queue.peek q3 = SOME 1 andalso Queue.length q3 = 3
+             x1 = 1 andalso Queue.peek q3 = SOME 1 andalso Queue.length q3 = 3 andalso Queue.size q3 = 3
              andalso Queue.toList q3 = [1, 2, 3]
              andalso Queue.toList branchA = [2, 3, 10]
              andalso Queue.toList branchB = [2, 3, 20]);
@@ -826,6 +828,7 @@ struct
   fun testLruCache () =
     let
       val c = StrLru.new {maxEntries = 3, maxWeight = NONE}
+      val wasEmpty = StrLru.isEmpty c
       val () = StrLru.insert (c, "a", 1)
       val () = StrLru.insert (c, "b", 2)
       val () = StrLru.insert (c, "c", 3)
@@ -858,9 +861,10 @@ struct
              andalso raisesDomain (fn () => StrLru.new {maxEntries = 2, maxWeight = SOME 0})
              andalso raisesDomain (fn () => StrLru.insertWeighted (wc, "bad", 0, ~1)));
       check ("entry cap, find vs peek, overwrite, remove, clear",
-             pA = SOME 1 andalso fA = SOME 1 andalso bGone andalso aKept
+             wasEmpty andalso not (StrLru.isEmpty wc)
+             andalso pA = SOME 1 andalso fA = SOME 1 andalso bGone andalso aKept
              andalso remD = SOME 4 andalso remMissing = NONE
-             andalso StrLru.size c = 0 andalso StrLru.totalWeight c = 0);
+             andalso StrLru.size c = 0 andalso StrLru.isEmpty c andalso StrLru.totalWeight c = 0);
       check ("weight cap & eviction",
              w1 = 5 andalso w2 = 4 andalso sz2 = 1 andalso StrLru.find (wc, "k3") = SOME 30
              andalso StrLru.peek (wc, "k1") = NONE andalso StrLru.peek (wc, "k2") = NONE)
@@ -874,6 +878,9 @@ struct
       val pathoPat = String.concat (List.tabulate (40, fn _ => "a*")) ^ "b"
       val pathoMatch = longAs ^ "b"
       val pathoFail = longAs ^ "c"
+      val compGreek = Glob.compileUtf8 "[\206\177-\207\137]?*"
+      val compPatho = Glob.compileUtf8 (String.concat (List.tabulate (40, fn _ => "\228\184\173*")) ^ "\240\159\152\128")
+      val longCjk = String.concat (List.tabulate (200, fn _ => "\228\184\173"))
     in
       check ("basic wildcards",
              Glob.matches ("", "")
@@ -897,7 +904,22 @@ struct
              andalso not (Glob.matches ("*.SML", "foo.sml")));
       check ("linear-time pathological backtracking avoidance",
              Glob.matches (pathoPat, pathoMatch)
-             andalso not (Glob.matches (pathoPat, pathoFail)))
+             andalso not (Glob.matches (pathoPat, pathoFail)));
+      check ("utf8 codepoint matching and compileUtf8",
+             Glob.matchesUtf8 ("a?c", "a\195\169c")
+             andalso Glob.matchesUtf8 ("a?c", "a\228\184\173c")
+             andalso Glob.matchesUtf8 ("a?c", "a\240\159\152\128c")
+             andalso not (Glob.matches ("a?c", "a\195\169c"))
+             andalso not (Glob.matchesUtf8 ("a?c", "a\195\169\195\169c"))
+             andalso Glob.matchesUtf8 ("[!a-z]", "\195\169")
+             andalso not (Glob.matchesUtf8 ("[a-z]", "\195\169"))
+             andalso Glob.matchesCompiledUtf8 (compGreek, "\206\178x")
+             andalso Glob.matchesCompiledUtf8 (compGreek, "\206\177\240\159\152\128tail")
+             andalso not (Glob.matchesCompiledUtf8 (compGreek, "a\206\178"))
+             andalso Glob.matchesUtf8 ("?", "\255")
+             andalso Glob.matchesUtf8 ("\239\191\189", "\255")
+             andalso Glob.matchesCompiledUtf8 (compPatho, longCjk ^ "\240\159\152\128")
+             andalso not (Glob.matchesCompiledUtf8 (compPatho, longCjk ^ "x")))
     end
 
   val tests =

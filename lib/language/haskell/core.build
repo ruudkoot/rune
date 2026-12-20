@@ -6,7 +6,6 @@
 files
   core_sig.sml
   core.sml
-  coremap.sml
   coretext_sig.sml
   coretext.sml
   coreunits_sig.sml

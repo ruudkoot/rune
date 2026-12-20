@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 40 of 40 entries documented |
+| Documentation | 41 of 41 entries documented |
 | Tests | not listed |
 | Source | [lib/jpeg/jpeg\_sig.sml](../../../../lib/jpeg/jpeg_sig.sml) |
 
@@ -144,6 +144,7 @@ sig
   val <a href="#val-decodewith">decodeWith</a> : decode_options -&gt; Word8Vector.vector -&gt; Image.t
   val <a href="#val-decodewithlimits">decodeWithLimits</a> : limits -&gt; Word8Vector.vector -&gt; Image.t
   val <a href="#val-decodedocument">decodeDocument</a> : decode_options -&gt; Word8Vector.vector -&gt; document
+  val <a href="#val-decodedocumentdefault">decodeDocumentDefault</a> : Word8Vector.vector -&gt; document
   val <a href="#val-decodedocumentwithlimits">decodeDocumentWithLimits</a> : limits -&gt; Word8Vector.vector -&gt; document
   val <a href="#val-encode">encode</a> : Image.t -&gt; Word8Vector.vector
   val <a href="#val-encodewith">encodeWith</a> : encode_options -&gt; Image.t -&gt; Word8Vector.vector
@@ -579,6 +580,14 @@ val decodeDocument : decode_options -> Word8Vector.vector -> document
 **Raises** [`JpegError`](#exn-jpegerror) if the stream is malformed, truncated, violates `limits`, or uses unsupported modes.
 
 **Example** `let val img = Image.fromBytes {width = 3, height = 2, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (18, fn _ => 0w120)} val doc = decodeDocument defaultDecodeOptions (encode img) in #width (#info doc) = 3 andalso Image.height (#image doc) = 2 end`
+
+### <a name="val-decodedocumentdefault"></a>`decodeDocumentDefault`
+
+```sml
+val decodeDocumentDefault : Word8Vector.vector -> document
+```
+
+`decodeDocumentDefault bytes` decodes both pixel image and metadata using [`defaultDecodeOptions`](#val-defaultdecodeoptions).
 
 ### <a name="val-decodedocumentwithlimits"></a>`decodeDocumentWithLimits`
 

@@ -13,8 +13,8 @@
 ## Synopsis
 
 ```sml
-structure IntInf : INT_INF
-structure IntInf : INTEGER
+structure IntInf :> INT_INF
+structure IntInf :> INTEGER
 ```
 
 IntInf: an immediate where the number fits the word, else a sign and an
@@ -31,7 +31,7 @@ What each means is on [`INT_INF`](../sig/INT_INF.md) and [`INTEGER`](../sig/INTE
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`int`](../sig/INTEGER.md#type-int) | `IntInf.int` |
+| type | [`int`](../sig/INTEGER.md#type-int) | *a type of its own* |
 | val | [`*`](../sig/INTEGER.md#val-op-star) | `IntInf.int * IntInf.int -> IntInf.int` |
 | val | [`+`](../sig/INTEGER.md#val-op-plus) | `IntInf.int * IntInf.int -> IntInf.int` |
 | val | [`-`](../sig/INTEGER.md#val-op-minus) | `IntInf.int * IntInf.int -> IntInf.int` |

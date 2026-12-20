@@ -26,7 +26,7 @@ What each means is on [`MDX_PARSE`](../sig/MDX_PARSE.md); the types are this str
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`span`](../sig/MDX_PARSE.md#type-span) | `{col : int, line : int, offset : int}` |
+| type | [`span`](../sig/MDX_PARSE.md#type-span) | `{endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}` |
 | exception | [`SyntaxError`](../sig/MDX_PARSE.md#exn-syntaxerror) | `of {message : string, span : span}` |
 | val | [`parse`](../sig/MDX_PARSE.md#val-parse) | `string -> MdxAst.statement` |
 | val | [`parseExpr`](../sig/MDX_PARSE.md#val-parseexpr) | `string -> MdxAst.expr` |

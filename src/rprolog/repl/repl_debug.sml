@@ -87,30 +87,12 @@ struct
 
   (* ---- Term & ISO error helpers ---- *)
 
-  fun atomT (st : PlTerm.state, nm : string) : PlTerm.term =
-    PlTerm.Atom (PlTerm.internAtom (PlTerm.atoms st, nm))
-
-  fun atomNameOf (st : PlTerm.state, aid : int) : string =
-    PlTerm.atomName (PlTerm.atoms st, aid)
-
-  fun str1 (st : PlTerm.state, nm : string, a1 : PlTerm.term) : PlTerm.term =
-    let
-      val aid = PlTerm.internAtom (PlTerm.atoms st, nm)
-      val fid = PlTerm.internFunctor (PlTerm.functors st, aid, 1)
-    in
-      PlTerm.Str1 (fid, a1)
-    end
-
-  fun str2 (st : PlTerm.state, nm : string, a1 : PlTerm.term, a2 : PlTerm.term) : PlTerm.term =
-    let
-      val aid = PlTerm.internAtom (PlTerm.atoms st, nm)
-      val fid = PlTerm.internFunctor (PlTerm.functors st, aid, 2)
-    in
-      PlTerm.Str2 (fid, a1, a2)
-    end
-
-  fun mkIsoError (st : PlTerm.state, errTerm : PlTerm.term, ctx : string) : PlTerm.term =
-    str2 (st, "error", errTerm, atomT (st, ctx))
+  val atomT = ReplSession.atomT
+  val atomNameOf = ReplSession.atomNameOf
+  val str1 = ReplSession.str1
+  val str2 = ReplSession.str2
+  val mkIsoError = ReplSession.mkIsoError
+  val compoundParts = ReplSession.compoundParts
 
   fun errInst (st : PlTerm.state, ctx : string) : 'a =
     raise DebugIsoError (mkIsoError (st, atomT (st, "instantiation_error"), ctx))
@@ -121,41 +103,8 @@ struct
   fun errDomain (st : PlTerm.state, dom : string, culprit : PlTerm.term, ctx : string) : 'a =
     raise DebugIsoError (mkIsoError (st, str2 (st, "domain_error", atomT (st, dom), culprit), ctx))
 
-  fun compoundParts (st : PlTerm.state, t : PlTerm.term)
-      : (string * int * PlTerm.term list) option =
-    case PlTerm.deref t of
-      PlTerm.List (h, tl) => SOME (".", 2, [h, tl])
-    | PlTerm.Str1 (fid, a1) =>
-        let val (aid, _) = PlTerm.functorInfo (PlTerm.functors st, fid) in
-          SOME (atomNameOf (st, aid), 1, [a1])
-        end
-    | PlTerm.Str2 (fid, a1, a2) =>
-        let val (aid, _) = PlTerm.functorInfo (PlTerm.functors st, fid) in
-          SOME (atomNameOf (st, aid), 2, [a1, a2])
-        end
-    | PlTerm.Str3 (fid, a1, a2, a3) =>
-        let val (aid, _) = PlTerm.functorInfo (PlTerm.functors st, fid) in
-          SOME (atomNameOf (st, aid), 3, [a1, a2, a3])
-        end
-    | PlTerm.Str (fid, args) =>
-        let val (aid, ar) = PlTerm.functorInfo (PlTerm.functors st, fid) in
-          SOME (atomNameOf (st, aid), ar, Vector.foldr op :: [] args)
-        end
-    | _ => NONE
-
   fun listToSml (st : PlTerm.state, t : PlTerm.term, ctx : string) : PlTerm.term list =
-    let
-      fun go (cur, acc) =
-        case PlTerm.deref cur of
-          PlTerm.Var _ => errInst (st, ctx)
-        | PlTerm.Atom aid =>
-            if aid = PlTerm.atomNil then List.rev acc
-            else errType (st, "list", t, ctx)
-        | PlTerm.List (h, tl) => go (tl, h :: acc)
-        | _ => errType (st, "list", t, ctx)
-    in
-      go (t, [])
-    end
+    ReplSession.listToSmlWith (errInst, errType) (st, t, ctx)
 
   (* Read `debugger_write_options` flag to initialize display settings. *)
   fun syncDisplayFromFlag (sess : ReplSession.session) : unit =

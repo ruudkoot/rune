@@ -2,7 +2,7 @@
    disabled-entry toggling, and atomic file persistence (docs/plans/lib/ini.md, M6/M7). *)
 
 (* Implements: INI_DOC *)
-structure IniDoc :> INI_DOC =
+structure IniDoc : INI_DOC =
 struct
   type doc = IniCst.doc
 
@@ -127,66 +127,8 @@ struct
         }
     end
 
-  fun makeFreshEntry (cfg : IniConfig.config, style, eol : string, k : string, v : string, rawOv : string option) : IniCst.entry_node =
-    let
-      val en0 : IniCst.entry_node = {
-        raw = IniCst.Dirty "",
-        indent = #indent style,
-        key = k,
-        arrayKey = NONE,
-        afterKeyWs = #afterKeyWs style,
-        delimiter = SOME (#delimiter style),
-        afterDelimWs = #afterDelimWs style,
-        value = SOME v,
-        rawValue = SOME (Option.getOpt (rawOv, v)),
-        quoteChar = NONE,
-        beforeCommentWs = "",
-        inlineComment = NONE,
-        eol = eol
-      }
-      val txt = IniCst.renderEntryDirty (cfg, en0, rawOv)
-    in
-      {
-        raw = IniCst.Dirty txt,
-        indent = #indent en0, key = #key en0, arrayKey = #arrayKey en0,
-        afterKeyWs = #afterKeyWs en0, delimiter = #delimiter en0, afterDelimWs = #afterDelimWs en0,
-        value = #value en0, rawValue = #rawValue en0, quoteChar = #quoteChar en0,
-        beforeCommentWs = "", inlineComment = NONE, eol = eol
-      }
-    end
-
-  (* Ensure the last item in a list has a trailing line ending before appending after it. *)
-  fun ensureTrailingEolOnItem (src : string, eol : string, it : IniCst.item) : IniCst.item =
-    let
-      fun addEolIfMissing st =
-        let val s = IniCst.renderSpan (src, st)
-        in
-          if String.size s = 0 orelse String.isSuffix "\n" s orelse String.isSuffix "\r" s then st
-          else IniCst.Dirty (s ^ eol)
-        end
-    in
-      case it of
-        IniCst.ItemEntry en =>
-          if #eol en <> "" then it
-          else
-            IniCst.ItemEntry {
-              raw = addEolIfMissing (#raw en),
-              indent = #indent en, key = #key en, arrayKey = #arrayKey en,
-              afterKeyWs = #afterKeyWs en, delimiter = #delimiter en, afterDelimWs = #afterDelimWs en,
-              value = #value en, rawValue = #rawValue en, quoteChar = #quoteChar en,
-              beforeCommentWs = #beforeCommentWs en, inlineComment = #inlineComment en, eol = eol
-            }
-      | IniCst.ItemComment cn =>
-          if #eol cn <> "" then it
-          else
-            IniCst.ItemComment {
-              raw = addEolIfMissing (#raw cn),
-              indent = #indent cn, prefix = #prefix cn, text = #text cn,
-              disabledEntry = #disabledEntry cn, eol = eol
-            }
-      | IniCst.ItemBlank {raw} =>
-          IniCst.ItemBlank {raw = addEolIfMissing raw}
-    end
+  val makeFreshEntry = IniCst.makeFreshEntry
+  val ensureTrailingEolOnItem = IniCst.ensureTrailingEolOnItem
 
   fun ensureBlockEndsWithEol (src : string, eol : string, b : IniCst.block) : IniCst.block =
     case List.rev (#items b) of
@@ -627,36 +569,8 @@ struct
       loop (itemsRev, [])
     end
 
-  fun dropTrailingComments (itemsRev : IniCst.item list) : IniCst.item list * int =
-    let
-      fun loop (IniCst.ItemComment _ :: rest, n) = loop (rest, n + 1)
-        | loop (rem, n) = (rem, n)
-    in
-      loop (itemsRev, 0)
-    end
-
-  fun makeCommentItems (cfg : IniConfig.config, indent : string, eol : string, text : string) : IniCst.item list =
-    let
-      val emit = IniConfig.emitFor (IniConfig.dialectOf cfg)
-      val pfx = #commentPrefix emit
-      val ls = String.fields (fn c => c = #"\n") text
-    in
-      List.map (fn ln =>
-        let
-          val body = if String.size ln = 0 then "" else " " ^ ln
-          val full = indent ^ String.str pfx ^ body ^ eol
-          val cn : IniCst.comment_node = {
-            raw = IniCst.Dirty full,
-            indent = indent,
-            prefix = pfx,
-            text = body,
-            disabledEntry = IniCst.detectDisabledEntry (cfg, body),
-            eol = eol
-          }
-        in
-          IniCst.ItemComment cn
-        end) ls
-    end
+  val dropTrailingComments = IniCst.dropTrailingComments
+  val makeCommentItems = IniCst.makeCommentItems
 
   fun headerComment (d : doc, p : IniPath.path) : string option =
     let

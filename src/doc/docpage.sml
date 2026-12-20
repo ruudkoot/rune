@@ -180,9 +180,12 @@ struct
                    val gens = List.map #2 (#domains parts)
                    val inl = M.inlines (fn c => linkWith (List.exists (fn g => g = c) gens) c)
                    fun labelled (label, body) = "**" ^ label ^ "** " ^ inl body ^ "\n\n"
-                   val once = List.foldl (fn (v : DocElab.variable, acc) =>
-                                            if List.exists (fn (w : DocElab.variable) => #name w = #name v) acc then acc
-                                            else acc @ [v]) [] vars
+                   val (_, onceRev) =
+                     List.foldl (fn (v : DocElab.variable, (seen, acc)) =>
+                                   if StringSet.member (seen, #name v) then (seen, acc)
+                                   else (StringSet.add (seen, #name v), v :: acc))
+                                (StringSet.empty, []) vars
+                   val once = List.rev onceRev
                    val head = case modifier of SOME m => "Law (" ^ M.escape m ^ ")" | NONE => "Law"
                    (* a law on the list of those that do not hold, or are
                       not tested, says so beneath it *)
@@ -298,7 +301,13 @@ struct
         end
 
   fun distinct (xs : string list) : string list =
-    List.foldl (fn (x, acc) => if List.exists (fn y => y = x) acc then acc else acc @ [x]) [] xs
+    let
+      val (_, revAcc) =
+        List.foldl (fn (x, (seen, acc)) =>
+                      if StringSet.member (seen, x) then (seen, acc)
+                      else (StringSet.add (seen, x), x :: acc))
+                   (StringSet.empty, []) xs
+    in List.rev revAcc end
 
   (* The number of different checks among some sites: a check of a test
      functor is one, however many structures the functor is applied to. *)

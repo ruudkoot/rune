@@ -1,6 +1,6 @@
 # signature HS_RENAME
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_RENAME**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; **HS_RENAME**
 
 |  |  |
 | --- | --- |
@@ -52,7 +52,7 @@ value (NoFieldSelectors).
 signature HS_RENAME =
 sig
   type <a href="#type-fixity">fixity</a> = HsAst.fixity * int
-  type <a href="#type-renamed">renamed</a> = {<a href="#fld-renamed.module">module</a> : HsAst.module, <a href="#fld-renamed.localfixities">localFixities</a> : fixity HsStringMap.map,
+  type <a href="#type-renamed">renamed</a> = {<a href="#fld-renamed.module">module</a> : HsAst.module, <a href="#fld-renamed.localfixities">localFixities</a> : fixity StringMap.map,
                   <a href="#fld-renamed.errors">errors</a> : (HsSource.span * string) list}
   val <a href="#val-rename">rename</a> : {<a href="#fld-rename.id">id</a> : string, <a href="#fld-rename.scope">scope</a> : HsModules.scope, <a href="#fld-rename.defof">defOf</a> : string -&gt; HsModules.def option, <a href="#fld-rename.language">language</a> : HsLanguage.t,
                 <a href="#fld-rename.fieldsof">fieldsOf</a> : string -&gt; string list option, <a href="#fld-rename.withheld">withheld</a> : HsModules.entity list}
@@ -72,7 +72,7 @@ The associativity and the precedence of an operator.
 ### <a name="type-renamed"></a>`renamed`
 
 ```sml
-type renamed = {module : HsAst.module, localFixities : fixity HsStringMap.map,
+type renamed = {module : HsAst.module, localFixities : fixity StringMap.map,
                 errors : (HsSource.span * string) list}
 ```
 
@@ -83,7 +83,7 @@ order of the source.
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-renamed.module"></a>`module` | `HsAst.module` |  |
-| <a name="fld-renamed.localfixities"></a>`localFixities` | `fixity HsStringMap.map` |  |
+| <a name="fld-renamed.localfixities"></a>`localFixities` | `fixity StringMap.map` |  |
 | <a name="fld-renamed.errors"></a>`errors` | `(HsSource.span * string) list` |  |
 
 ### <a name="val-rename"></a>`rename`

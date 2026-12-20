@@ -26,7 +26,7 @@ What each means is on [`ORD_HASH`](../sig/ORD_HASH.md); the types are this struc
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`t`](../sig/ORD_HASH.md#type-t) | `{compare : 'a * 'a -> order, hash : 'a -> word, show : 'a -> string}` |
-| exception | [`NaNKey`](../sig/ORD_HASH.md#exn-nankey) |  |
+| exception | [`NaNKey`](../sig/ORD_HASH.md#exn-nankey) | `of string` |
 | val | [`bool`](../sig/ORD_HASH.md#val-bool) | `bool t` |
 | val | [`chain`](../sig/ORD_HASH.md#val-chain) | `('a * 'a -> order) list -> 'a * 'a -> order` |
 | val | [`char`](../sig/ORD_HASH.md#val-char) | `char t` |

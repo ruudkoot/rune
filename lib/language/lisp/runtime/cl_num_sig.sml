@@ -1,10 +1,10 @@
 (* Full ANSI Common Lisp Chapter 12 numeric tower: 63-bit fixnums with bignum
    promotion, canonical ratios, 2-format IEEE floats (`SINGLE-FLOAT` binary32 and
-   `DOUBLE-FLOAT` binary64), `Complex` with CLHS §12.1.5.3 branch cuts, rounding,
+   `DOUBLE-FLOAT` binary64), `Complex` with CLHS section 12.1.5.3 branch cuts, rounding,
    bitwise/byte ops, float inspection, and `random`
    (docs/plans/language/lisp.md, D9, D20, M7).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_NUM =
 sig
   (* Error classification for numeric operations. *)
@@ -192,7 +192,7 @@ sig
   (* `floatConv (x, protoOpt)` converts real `x` to `SFloat` or the float format of `protoOpt`. *)
   val floatConv : ClVal.cl_val * ClVal.cl_val option -> ClVal.cl_val num_res
 
-  (* ---- Transcendentals & CLHS §12.1.5.3 branch cuts ---- *)
+  (* ---- Transcendentals & CLHS section 12.1.5.3 branch cuts ---- *)
 
   (* `exp z` computes `e^z` preserving single/double float contagion. *)
   val exp : ClVal.cl_val -> ClVal.cl_val num_res
@@ -203,7 +203,7 @@ sig
   (* `ln (z, baseOpt)` computes natural logarithm or logarithm in `baseOpt`. *)
   val ln : ClVal.cl_val * ClVal.cl_val option -> ClVal.cl_val num_res
 
-  (* `sqrt z` computes the principal square root of `z` per CLHS §12.1.5.3. *)
+  (* `sqrt z` computes the principal square root of `z` per CLHS section 12.1.5.3. *)
   val sqrt : ClVal.cl_val -> ClVal.cl_val num_res
 
   (* `sin z` computes circular sine of `z`. *)
@@ -215,13 +215,13 @@ sig
   (* `tan z` computes circular tangent of `z`. *)
   val tan : ClVal.cl_val -> ClVal.cl_val num_res
 
-  (* `asin z` computes principal inverse sine per CLHS §12.1.5.3 branch cuts. *)
+  (* `asin z` computes principal inverse sine per CLHS section 12.1.5.3 branch cuts. *)
   val asin : ClVal.cl_val -> ClVal.cl_val num_res
 
-  (* `acos z` computes principal inverse cosine per CLHS §12.1.5.3 branch cuts. *)
+  (* `acos z` computes principal inverse cosine per CLHS section 12.1.5.3 branch cuts. *)
   val acos : ClVal.cl_val -> ClVal.cl_val num_res
 
-  (* `atan1 z` computes single-argument inverse tangent per CLHS §12.1.5.3. *)
+  (* `atan1 z` computes single-argument inverse tangent per CLHS section 12.1.5.3. *)
   val atan1 : ClVal.cl_val -> ClVal.cl_val num_res
 
   (* `atan2 (y, x)` computes two-argument real arctangent `atan(y / x)`. *)
@@ -236,13 +236,13 @@ sig
   (* `tanh z` computes hyperbolic tangent of `z`. *)
   val tanh : ClVal.cl_val -> ClVal.cl_val num_res
 
-  (* `asinh z` computes inverse hyperbolic sine per CLHS §12.1.5.3 branch cuts. *)
+  (* `asinh z` computes inverse hyperbolic sine per CLHS section 12.1.5.3 branch cuts. *)
   val asinh : ClVal.cl_val -> ClVal.cl_val num_res
 
-  (* `acosh z` computes inverse hyperbolic cosine per CLHS §12.1.5.3 branch cuts. *)
+  (* `acosh z` computes inverse hyperbolic cosine per CLHS section 12.1.5.3 branch cuts. *)
   val acosh : ClVal.cl_val -> ClVal.cl_val num_res
 
-  (* `atanh z` computes inverse hyperbolic tangent per CLHS §12.1.5.3 branch cuts. *)
+  (* `atanh z` computes inverse hyperbolic tangent per CLHS section 12.1.5.3 branch cuts. *)
   val atanh : ClVal.cl_val -> ClVal.cl_val num_res
 
   (* ---- Bitwise, byte-specifier, float-inspection, and random ops ---- *)

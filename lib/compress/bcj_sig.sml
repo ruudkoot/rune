@@ -22,6 +22,13 @@ sig
   (* Mutable streaming state for single-stream filters. *)
   type state
 
+  (* Byte counters and completion status of a streaming BCJ filter. *)
+  type stats = {
+    totalIn : IntInf.int,
+    totalOut : IntInf.int,
+    finished : bool
+  }
+
   (* `encode (f, startOffset) data` applies forward filter `f` starting at virtual offset `startOffset`.
 
      Example: `decode (Delta 4, 0w0) (encode (Delta 4, 0w0) (Byte.stringToBytes "0123456789abcdef")) = Byte.stringToBytes "0123456789abcdef"` *)
@@ -43,6 +50,9 @@ sig
 
   (* `finish st` flushes any trailing unaligned bytes buffered in `st`. *)
   val finish : state -> Word8Vector.vector
+
+  (* `stateStats st` returns total input/output byte counts and completion status of `st`. *)
+  val stateStats : state -> stats
 
   (* ---- 4-Stream BCJ2 (7z Method `03 03 01 1B`) ---- *)
 

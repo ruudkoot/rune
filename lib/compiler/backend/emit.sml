@@ -51,6 +51,51 @@ struct
   (* SML real literal text to C strtod syntax. *)
   fun realText (r : string) = String.map (fn #"~" => #"-" | c => c) r
 
+  fun constBytes (c : Literal.const) : string =
+    case c of
+      CInt i => u8 0 ^ i64 i
+    | CWord w => u8 1 ^ i64 w
+    | CInt64 i => u8 5 ^ i64 i
+    | CWord64 w => u8 6 ^ i64 w
+    | CReal r => u8 2 ^ str (realText r)
+    | CString s => u8 3 ^ str s
+    | CChar c => u8 4 ^ u8 c
+
+  fun deltaEncodeLines (entries : (int * int * int * int * int) list, state0 : int * int * int * int * int)
+      : string * (int * int * int * int * int) =
+    let
+      fun go ([], st, acc) = (String.concat (List.rev acc), st)
+        | go ((pc, fi, ln, cl, inl) :: rest, (pc0, fi0, ln0, cl0, inl0), acc) =
+            let
+              val chunk =
+                uvar (pc - pc0) ^ svar (fi - fi0) ^ svar (ln - ln0) ^ svar (cl - cl0) ^ svar (inl - inl0)
+            in
+              go (rest, (pc, fi, ln, cl, inl), chunk :: acc)
+            end
+    in
+      go (entries, state0, [])
+    end
+
+  fun writeChunks (path : string, chunks : string list) : unit =
+    let
+      val {dir, file} = OS.Path.splitDirFile path
+      val reservation = OS.FileSys.tmpName ()
+      val temporary = OS.Path.joinDirFile {dir = dir, file = "." ^ file ^ "." ^ OS.Path.file reservation}
+      fun remove p = OS.FileSys.remove p handle _ => ()
+      fun clean () = (remove temporary; remove reservation)
+      (* bytes, which a text stream of Windows would give a CR before each LF *)
+      fun write () =
+        let val out = BinIO.openOut temporary
+        in
+          (List.app (fn s => if s = "" then () else BinIO.output (out, Byte.stringToBytes s)) chunks;
+           BinIO.closeOut out)
+          handle ex => (BinIO.closeOut out handle _ => (); raise ex)
+        end
+    in
+      (write (); OS.FileSys.rename {old = temporary, new = path}; remove reservation)
+      handle ex => (clean (); raise ex)
+    end
+
   val instrSize = itemSize
 
   (* What follows a program linked from units (rune --units): each unit's
@@ -95,25 +140,10 @@ struct
                        in ((#id f, off) :: starts, off') end) ([], 0) (#funcs p)
       val starts = List.rev starts
       (* The table, as differences from the entry before it. *)
-      val lineTable =
-        let
-          fun go ([], _) = []
-            | go ((pc, fi, ln, cl, inl) :: rest, (pc0, fi0, ln0, cl0, inl0)) =
-                (uvar (pc - pc0) ^ svar (fi - fi0) ^ svar (ln - ln0) ^ svar (cl - cl0) ^ svar (inl - inl0))
-                :: go (rest, (pc, fi, ln, cl, inl))
-        in String.concat (go (List.rev (!lineEntries), (0, 0, 0, 0, 0))) end
+      val (lineTable, _) = deltaEncodeLines (List.rev (!lineEntries), (0, 0, 0, 0, 0))
       val nlines = List.length (!lineEntries)
       fun labelOffset l =
         let val o' = Array.sub (labels, l) in if o' < 0 then Error.bug "unresolved label" else o' end
-      fun constBytes c =
-        case c of
-          CInt i => u8 0 ^ i64 i
-        | CWord w => u8 1 ^ i64 w
-        | CInt64 i => u8 5 ^ i64 i
-        | CWord64 w => u8 6 ^ i64 w
-        | CReal r => u8 2 ^ str (realText r)
-        | CString s => u8 3 ^ str s
-        | CChar c => u8 4 ^ u8 c
       fun funcEntry (f : func, (_, off)) = u32 off ^ u32 (#nlocals f) ^ str (#name f)
       (* A function's code is one concatenation of the pieces of its
          instructions, consed from its last instruction back. *)
@@ -191,24 +221,70 @@ struct
   (* The file of a program of the stack bytecode, or with the fingerprint of
      another instruction set (the register bytecode's, Regs). *)
   fun writeFileAs (fingerprint : int, path : string, p : program) : unit =
-    let
-      val chunks = serialize (fingerprint, p)
-      val {dir, file} = OS.Path.splitDirFile path
-      val reservation = OS.FileSys.tmpName ()
-      val temporary = OS.Path.joinDirFile {dir = dir, file = "." ^ file ^ "." ^ OS.Path.file reservation}
-      fun remove p = OS.FileSys.remove p handle _ => ()
-      fun clean () = (remove temporary; remove reservation)
-      (* bytes, which a text stream of Windows would give a CR before each LF *)
-      fun write () =
-        let val out = BinIO.openOut temporary
-        in
-          (List.app (fn s => BinIO.output (out, Byte.stringToBytes s)) chunks; BinIO.closeOut out)
-          handle ex => (BinIO.closeOut out handle _ => (); raise ex)
-        end
-    in
-      (write (); OS.FileSys.rename {old = temporary, new = path}; remove reservation)
-      handle ex => (clean (); raise ex)
-    end
+    writeChunks (path, serialize (fingerprint, p))
 
   fun writeFile (path : string, p : program) : unit = writeFileAs (Opcodes.fingerprint, path, p)
+
+  (* Shared function table, code chunk, line-entry, and metadata encoder used
+     by incremental `.rbc` emission (`EmitBase` in `rlb1.sml`). *)
+  fun encodeFuncsAndMeta {nlabels : int, funcs : func list, startOff : int, onError : string -> exn}
+      : {funcTableBytes : string, codeChunks : string list, endOff : int,
+         lineEntries : (int * int * int * int * int) list,
+         hasMeta : bool, metaBytes : string} =
+    let
+      val labels : int array = Array.array (nlabels, ~1)
+      val lineEntriesRev : (int * int * int * int * int) list ref = ref []
+      val (startsRev, endOff) =
+        List.foldl (fn (f : func, (stAcc, off)) =>
+          let
+            val off' =
+              List.foldl (fn (it, o') =>
+                (case it of
+                   Lab l => Array.update (labels, l, o')
+                 | Pos (fi, ln, cl, inl) => lineEntriesRev := (o', fi, ln, cl, inl) :: !lineEntriesRev
+                 | _ => ();
+                 o' + instrSize it)) off (#code f)
+          in
+            ((#id f, off) :: stAcc, off')
+          end) ([], startOff) funcs
+      val starts = List.rev startsRev
+      fun labelOffset l =
+        let val o' = Array.sub (labels, l) in
+          if o' < 0 then raise onError "unresolved label in prelinked code" else o'
+        end
+      fun funcEntry (f : func, (_, off)) = u32 off ^ u32 (#nlocals f) ^ str (#name f)
+      fun pieces (it, acc) =
+        case it of
+          Op (opc, []) => Vector.sub (byteString, opc) :: acc
+        | Op (opc, [a]) => Vector.sub (byteString, opc) :: operand a :: acc
+        | Op (opc, args) => Vector.sub (byteString, opc) :: List.foldr (fn (a, acc) => operand a :: acc) acc args
+        | Ops (opc, args) =>
+            Vector.sub (byteString, opc)
+            :: List.foldr (fn (I a, acc) => operand a :: acc | (L l, acc) => operand (labelOffset l) :: acc) acc args
+        | OpLab (opc, l) => Vector.sub (byteString, opc) :: operand (labelOffset l) :: acc
+        | OpLabImm (opc, l, i) => Vector.sub (byteString, opc) :: operand (labelOffset l) :: operand i :: acc
+        | Lab _ => acc
+        | Pos _ => acc
+      fun codeString (f : func) =
+        String.concat (List.foldr (fn (it, acc) => pieces (it, acc)) [] (#code f))
+      val hasMeta = not (List.all (fn f => not (isSome (#meta f))) funcs)
+      fun metaBytesOf (f : func) : string =
+        case #meta f of
+          NONE => raise onError "missing function meta"
+        | SOME m =>
+            u32 (#arity m) ^ u32 (List.length (#reps m))
+            ^ String.concat (List.map u8 (#reps m))
+            ^ u32 (List.length (#blocks m))
+            ^ String.concat (List.map (fn (l, ps) =>
+                u32 (labelOffset l) ^ u32 (List.length ps) ^ String.concat (List.map u32 ps)) (#blocks m))
+            ^ u32 (List.length (#loops m))
+            ^ String.concat (List.map (fn l => u32 (labelOffset l)) (#loops m))
+    in
+      {funcTableBytes = String.concat (ListPair.map funcEntry (funcs, starts)),
+       codeChunks = List.map codeString funcs,
+       endOff = endOff,
+       lineEntries = List.rev (!lineEntriesRev),
+       hasMeta = hasMeta,
+       metaBytes = if not hasMeta then "" else String.concat (List.map metaBytesOf funcs)}
+    end
 end

@@ -279,9 +279,48 @@ struct
     Prop.forAll arbRat (fn r =>
       Prop.holds (R.fromString (R.toString r) = SOME r))
 
+  fun propGcdLcm () =
+    Prop.forAll (Arb.pair (Arb.intInf, Arb.intInf)) (fn (a, b) =>
+      let
+        val g = R.gcd (a, b)
+        val l = R.lcm (a, b)
+        val nonNeg = IntInf.>= (g, z0) andalso IntInf.>= (l, z0)
+        val prodOk = IntInf.compare (IntInf.* (g, l), IntInf.abs (IntInf.* (a, b))) = EQUAL
+        val divOk =
+          if IntInf.compare (g, z0) = EQUAL then
+            IntInf.compare (a, z0) = EQUAL andalso IntInf.compare (b, z0) = EQUAL
+          else
+            IntInf.compare (IntInf.rem (a, g), z0) = EQUAL
+            andalso IntInf.compare (IntInf.rem (b, g), z0) = EQUAL
+      in
+        Prop.holds (nonNeg andalso prodOk andalso divOk)
+      end)
+
+  val arbReal32 : Real32.real Arb.arb =
+    {gen =
+       Gen.frequency
+         [(3, Gen.map (fn x => Real32.fromLarge IEEEReal.TO_NEAREST (Real.toLarge x)) (#gen Arb.real)),
+          (1, Gen.map2 (fn (m, e) =>
+                Real32.fromLarge IEEEReal.TO_NEAREST
+                  (Real.toLarge (Real.fromManExp {man = Real.fromInt m, exp = e})))
+                (Gen.intRange (~16777215, 16777215), Gen.intRange (~150, 127)))],
+     show = Real32.toString,
+     co = fn f => Co.string (Real32.toString f),
+     eq = SOME Real32.==}
+
+  fun propToReal32Exact () =
+    Prop.forAll arbReal32 (fn f =>
+      if not (Real32.isFinite f) then Prop.holds true
+      else
+        case R.fromRealExact (Real.fromLarge IEEEReal.TO_NEAREST (Real32.toLarge f)) of
+          NONE => Prop.holds false
+        | SOME r => Prop.holds (Real32.== (R.toReal32 r, f)))
+
   val tests =
     Test.describe "rational/props"
       [Test.property "canonical" propCanonical,
+       Test.property "gcd-lcm" propGcdLcm,
+       Test.property "toReal32-exact" propToReal32Exact,
        Test.property "add-comm" propAddComm,
        Test.property "add-assoc" propAddAssoc,
        Test.property "add-id-inv" propAddIdentityInverse,

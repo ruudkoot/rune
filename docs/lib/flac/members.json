@@ -195,10 +195,24 @@
     },
     {
      "kind": "val",
+     "name": "decodeFileWithLimits",
+     "spec": "val decodeFileWithLimits : limits -> string -> Audio.t",
+     "doc": "`decodeFileWithLimits limits path` reads and decodes a `.flac` or `.oga` file enforcing `limits` and bounded file I/O.\n\n",
+     "page": "sig/FLAC.md#val-decodefilewithlimits"
+    },
+    {
+     "kind": "val",
      "name": "decodeDocumentFile",
      "spec": "val decodeDocumentFile : string -> document",
      "doc": "`decodeDocumentFile path` reads and decodes a full `.flac` or `.oga` document from disk.\n\n",
      "page": "sig/FLAC.md#val-decodedocumentfile"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocumentFileWithLimits",
+     "spec": "val decodeDocumentFileWithLimits : limits -> string -> document",
+     "doc": "`decodeDocumentFileWithLimits limits path` reads and decodes a full `.flac` or `.oga` document enforcing `limits` and bounded file I/O.\n\n",
+     "page": "sig/FLAC.md#val-decodedocumentfilewithlimits"
     },
     {
      "kind": "val",
@@ -230,10 +244,59 @@
     },
     {
      "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> Audio.t -> unit",
+     "doc": "`writeFile path audio` writes `encode audio` directly to `path`.\n\n",
+     "page": "sig/FLAC.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFileWith",
+     "spec": "val writeFileWith : encode_options -> string -> Audio.t -> unit",
+     "doc": "`writeFileWith opts path audio` writes `encodeWith opts audio` directly to `path`.\n\n",
+     "page": "sig/FLAC.md#val-writefilewith"
+    },
+    {
+     "kind": "val",
+     "name": "writeAtomic",
+     "spec": "val writeAtomic : string -> Audio.t -> unit",
+     "doc": "`writeAtomic path audio` crash-atomically writes `encode audio` to `path`.\n\n",
+     "page": "sig/FLAC.md#val-writeatomic"
+    },
+    {
+     "kind": "val",
+     "name": "writeAtomicWith",
+     "spec": "val writeAtomicWith : encode_options -> string -> Audio.t -> unit",
+     "doc": "`writeAtomicWith opts path audio` crash-atomically writes `encodeWith opts audio` to `path`.\n\n",
+     "page": "sig/FLAC.md#val-writeatomicwith"
+    },
+    {
+     "kind": "val",
      "name": "updateMetadata",
      "spec": "val updateMetadata : {bytes : Word8Vector.vector, metadata : metadata} -> Word8Vector.vector",
      "doc": "`updateMetadata {bytes, metadata}` rewrites metadata blocks in a Native FLAC buffer.\n\nPreserves `STREAMINFO` and every encoded audio frame byte-for-byte without\nre-encoding audio samples.\n\n",
      "page": "sig/FLAC.md#val-updatemetadata"
+    },
+    {
+     "kind": "val",
+     "name": "updateMetadataWith",
+     "spec": "val updateMetadataWith : (metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`updateMetadataWith f bytes` transforms existing Native FLAC metadata in `bytes` via `f` while preserving audio frames.\n\n",
+     "page": "sig/FLAC.md#val-updatemetadatawith"
+    },
+    {
+     "kind": "val",
+     "name": "updateMetadataFile",
+     "spec": "val updateMetadataFile : (metadata -> metadata) -> string -> unit",
+     "doc": "`updateMetadataFile f path` rewrites metadata in the Native FLAC file at `path` via `f`.\n\n",
+     "page": "sig/FLAC.md#val-updatemetadatafile"
+    },
+    {
+     "kind": "val",
+     "name": "updateMetadataAtomic",
+     "spec": "val updateMetadataAtomic : (metadata -> metadata) -> string -> unit",
+     "doc": "`updateMetadataAtomic f path` crash-atomically updates metadata in the Native FLAC file at `path` via `f`.\n\n",
+     "page": "sig/FLAC.md#val-updatemetadataatomic"
     },
     {
      "kind": "val",

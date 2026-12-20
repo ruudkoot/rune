@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`FLAC`](../sig/FLAC.md) |
 | Status | required |
-| Members | 34 |
+| Members | 43 |
 | Tests | not listed |
 | Source | [lib/flac/flac.sml](../../../../lib/flac/flac.sml) |
 
@@ -45,8 +45,10 @@ What each means is on [`FLAC`](../sig/FLAC.md); the types are this structure's o
 | val | [`decode`](../sig/FLAC.md#val-decode) | `Word8Vector.vector -> Audio.t` |
 | val | [`decodeDocument`](../sig/FLAC.md#val-decodedocument) | `Word8Vector.vector -> document` |
 | val | [`decodeDocumentFile`](../sig/FLAC.md#val-decodedocumentfile) | `string -> document` |
+| val | [`decodeDocumentFileWithLimits`](../sig/FLAC.md#val-decodedocumentfilewithlimits) | `limits -> string -> document` |
 | val | [`decodeDocumentWithLimits`](../sig/FLAC.md#val-decodedocumentwithlimits) | `limits -> Word8Vector.vector -> document` |
 | val | [`decodeFile`](../sig/FLAC.md#val-decodefile) | `string -> Audio.t` |
+| val | [`decodeFileWithLimits`](../sig/FLAC.md#val-decodefilewithlimits) | `limits -> string -> Audio.t` |
 | val | [`decodeWithLimits`](../sig/FLAC.md#val-decodewithlimits) | `limits -> Word8Vector.vector -> Audio.t` |
 | val | [`defaultEncodeOptions`](../sig/FLAC.md#val-defaultencodeoptions) | `encode_options` |
 | val | [`defaultLimits`](../sig/FLAC.md#val-defaultlimits) | `limits` |
@@ -58,6 +60,13 @@ What each means is on [`FLAC`](../sig/FLAC.md); the types are this structure's o
 | val | [`inspectHeader`](../sig/FLAC.md#val-inspectheader) | `Word8Vector.vector -> header_info` |
 | val | [`strictLimits`](../sig/FLAC.md#val-strictlimits) | `limits` |
 | val | [`updateMetadata`](../sig/FLAC.md#val-updatemetadata) | `{bytes : Word8Vector.vector, metadata : metadata} -> Word8Vector.vector` |
+| val | [`updateMetadataAtomic`](../sig/FLAC.md#val-updatemetadataatomic) | `(metadata -> metadata) -> string -> unit` |
+| val | [`updateMetadataFile`](../sig/FLAC.md#val-updatemetadatafile) | `(metadata -> metadata) -> string -> unit` |
+| val | [`updateMetadataWith`](../sig/FLAC.md#val-updatemetadatawith) | `(metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector` |
+| val | [`writeAtomic`](../sig/FLAC.md#val-writeatomic) | `string -> Audio.t -> unit` |
+| val | [`writeAtomicWith`](../sig/FLAC.md#val-writeatomicwith) | `encode_options -> string -> Audio.t -> unit` |
+| val | [`writeFile`](../sig/FLAC.md#val-writefile) | `string -> Audio.t -> unit` |
+| val | [`writeFileWith`](../sig/FLAC.md#val-writefilewith) | `encode_options -> string -> Audio.t -> unit` |
 
 ---
 

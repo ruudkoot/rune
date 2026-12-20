@@ -23,10 +23,12 @@ struct
     maxSendFrag : int ref,
     maxRecvFrag : int ref,
     hsBuf : Word8Vector.vector ref,
-    wireOut : Word8Vector.vector list ref,
-    appIn : Word8Vector.vector list ref,
+    wireOut : Word8Vector.vector Queue.t ref,
+    appHead : Word8Vector.vector option ref,
+    appIn : Word8Vector.vector Queue.t ref,
     appInLen : int ref,
-    earlyIn : Word8Vector.vector list ref,
+    earlyHead : Word8Vector.vector option ref,
+    earlyIn : Word8Vector.vector Queue.t ref,
     earlyInLen : int ref,
     earlyReadActive : bool ref,
     earlyWriteActive : bool ref,
@@ -41,7 +43,7 @@ struct
 
   fun queueWire (e : engine, v : Word8Vector.vector) =
     if Word8Vector.length v = 0 then ()
-    else #wireOut e := !(#wireOut e) @ [v]
+    else #wireOut e := Queue.enqueue (!(#wireOut e), v)
 
   fun sendRecord (e : engine, ct : TlsWire.content_type, payload : Word8Vector.vector) =
     let
@@ -148,10 +150,12 @@ struct
       maxSendFrag = ref maxFrag,
       maxRecvFrag = ref maxFrag,
       hsBuf = ref (Word8Vector.fromList []),
-      wireOut = ref [],
-      appIn = ref [],
+      wireOut = ref Queue.empty,
+      appHead = ref NONE,
+      appIn = ref Queue.empty,
       appInLen = ref 0,
-      earlyIn = ref [],
+      earlyHead = ref NONE,
+      earlyIn = ref Queue.empty,
       earlyInLen = ref 0,
       earlyReadActive = ref false,
       earlyWriteActive = ref false,
@@ -288,7 +292,7 @@ struct
                 if !(#earlyInLen e) + flen > #maxEarlyDataBytes (#limits e) then
                   failWith (e, {kind = TlsError.LocalAlert TlsError.UnexpectedMessage, code = "TLS-0RTT-LIMIT", message = "peer 0-RTT early data exceeded maxEarlyDataBytes"})
                 else if flen > 0 then
-                  (#earlyIn e := !(#earlyIn e) @ [frag]; #earlyInLen e := !(#earlyInLen e) + flen)
+                  (#earlyIn e := Queue.enqueue (!(#earlyIn e), frag); #earlyInLen e := !(#earlyInLen e) + flen)
                 else ()
               else if not (isEstablished e) then
                 failWith (e, {kind = TlsError.LocalAlert TlsError.UnexpectedMessage, code = "TLS-APP-EARLY", message = "received application_data before handshake completed"})
@@ -299,7 +303,7 @@ struct
                  else ())
               else
                 (#emptyRecordStreak e := 0;
-                 #appIn e := !(#appIn e) @ [frag];
+                 #appIn e := Queue.enqueue (!(#appIn e), frag);
                  #appInLen e := !(#appInLen e) + flen)
         end
     end
@@ -320,11 +324,12 @@ struct
         handle TlsError.Error err => failWith (e, err)
 
   fun takeWire (e : engine) =
-    case !(#wireOut e) of
-      [] => Word8Vector.fromList []
-    | cs => (let val v = Word8Vector.concat cs in #wireOut e := []; v end)
+    if Queue.isEmpty (!(#wireOut e)) then Word8Vector.fromList []
+    else
+      let val v = Word8Vector.concat (Queue.toList (!(#wireOut e)))
+      in #wireOut e := Queue.empty; v end
 
-  fun hasWireOut (e : engine) = not (null (!(#wireOut e)))
+  fun hasWireOut (e : engine) = not (Queue.isEmpty (!(#wireOut e)))
 
   fun wantWireRead (e : engine) =
     case !(#fatalErr e) of
@@ -370,31 +375,38 @@ struct
           let val n = Word8VectorSlice.length sl
           in if n = 0 then 0 else (sendRecord (e, TlsWire.CtApplicationData, Word8VectorSlice.vector sl); n) end
 
-  fun drainQueue (qRef : Word8Vector.vector list ref, lenRef : int ref, maxBytes : int) : Word8Vector.vector =
+  fun drainQueue (headRef : Word8Vector.vector option ref, qRef : Word8Vector.vector Queue.t ref, lenRef : int ref, maxBytes : int) : Word8Vector.vector =
     if maxBytes <= 0 orelse !lenRef = 0 then Word8Vector.fromList []
     else
       let
         val want = Int.min (maxBytes, !lenRef)
         val out = Word8Array.array (want, 0w0)
-        fun lp ([], done) = ([], done)
-          | lp (c :: rest, done) =
-              if done >= want then (c :: rest, done)
-              else
+        fun popChunk q =
+          case !headRef of
+            SOME c => (headRef := NONE; SOME (c, q))
+          | NONE => Queue.dequeue q
+        fun lp (q, done) =
+          if done >= want then (q, done)
+          else
+            case popChunk q of
+              NONE => (q, done)
+            | SOME (c, rest) =>
                 let
                   val cl = Word8Vector.length c
                   val take = Int.min (cl, want - done)
                   val () = Word8ArraySlice.copyVec {src = Word8VectorSlice.slice (c, 0, SOME take), dst = out, di = done}
                 in
                   if take < cl then
-                    (Word8VectorSlice.vector (Word8VectorSlice.slice (c, take, NONE)) :: rest, done + take)
+                    (headRef := SOME (Word8VectorSlice.vector (Word8VectorSlice.slice (c, take, NONE)));
+                     (rest, done + take))
                   else lp (rest, done + take)
                 end
         val (rest', got) = lp (!qRef, 0)
         val () = (qRef := rest'; lenRef := !lenRef - got)
       in Word8Array.vector out end
 
-  fun takeApp (e : engine, maxBytes) = drainQueue (#appIn e, #appInLen e, maxBytes)
-  fun takeEarlyData (e : engine, maxBytes) = drainQueue (#earlyIn e, #earlyInLen e, maxBytes)
+  fun takeApp (e : engine, maxBytes) = drainQueue (#appHead e, #appIn e, #appInLen e, maxBytes)
+  fun takeEarlyData (e : engine, maxBytes) = drainQueue (#earlyHead e, #earlyIn e, #earlyInLen e, maxBytes)
   fun availableApp (e : engine) = !(#appInLen e)
 
   fun isHandshaking (e : engine) =

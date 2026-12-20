@@ -229,7 +229,7 @@ struct
               | addMacroGlobals _ = ()
             val () = List.app (fn (b, _) => addMacroGlobals (#target b)) pubBindings
             val () = List.app (fn b => addMacroGlobals (#target b)) depHidden
-            val allLoaded = StringMap.listItems (!(#loadedLibs sess))
+            val allLoaded = StringMap.values (!(#loadedLibs sess))
             val () =
               List.app (fn (u : Lib.compiled_unit) =>
                 let val uk = Lib.libNameKey (#name (#iface u)) in

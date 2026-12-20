@@ -1,6 +1,6 @@
 # signature HS_KINDS
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_KINDS**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; **HS_KINDS**
 
 |  |  |
 | --- | --- |
@@ -36,16 +36,16 @@ signature HS_KINDS =
 sig
   type <a href="#type-tycon">tycon</a> = {<a href="#fld-tycon.key">key</a> : string, <a href="#fld-tycon.kind">kind</a> : HsTypes.kind, <a href="#fld-tycon.params">params</a> : int, <a href="#fld-tycon.synonym">synonym</a> : HsTypes.ty option,
                 <a href="#fld-tycon.cons">cons</a> : string list, <a href="#fld-tycon.newtype">newtype</a> : bool}
-  type <a href="#type-env">env</a> = tycon HsStringMap.map
+  type <a href="#type-env">env</a> = tycon StringMap.map
   val <a href="#val-find">find</a> : env * string -&gt; tycon option
   val <a href="#val-keyof">keyOf</a> : HsAst.name -&gt; string
   val <a href="#val-typeasclass">typeAsClass</a> : HsAst.name * tycon * string -&gt; string
   val <a href="#val-infer">infer</a> : {<a href="#fld-infer.env">env</a> : env, <a href="#fld-infer.classkind">classKind</a> : string -&gt; HsTypes.kind list option, <a href="#fld-infer.decls">decls</a> : (string * HsAst.decl) list}
               -&gt; {env : env, classKinds : (string * HsTypes.kind list) list, errors : (HsSource.span * string) list}
   val <a href="#val-setlanguages">setLanguages</a> : (string -&gt; HsLanguage.t option) -&gt; unit
-  val <a href="#val-checktype">checkType</a> : {<a href="#fld-checktype.env">env</a> : env, <a href="#fld-checktype.classkind">classKind</a> : string -&gt; HsTypes.kind list option, <a href="#fld-checktype.vars">vars</a> : HsTypes.kind HsStringMap.map ref}
+  val <a href="#val-checktype">checkType</a> : {<a href="#fld-checktype.env">env</a> : env, <a href="#fld-checktype.classkind">classKind</a> : string -&gt; HsTypes.kind list option, <a href="#fld-checktype.vars">vars</a> : HsTypes.kind StringMap.map ref}
                   -&gt; HsAst.ty * HsTypes.kind -&gt; unit
-  val <a href="#val-checkcontext">checkContext</a> : {<a href="#fld-checkcontext.env">env</a> : env, <a href="#fld-checkcontext.classkind">classKind</a> : string -&gt; HsTypes.kind list option, <a href="#fld-checkcontext.vars">vars</a> : HsTypes.kind HsStringMap.map ref}
+  val <a href="#val-checkcontext">checkContext</a> : {<a href="#fld-checkcontext.env">env</a> : env, <a href="#fld-checkcontext.classkind">classKind</a> : string -&gt; HsTypes.kind list option, <a href="#fld-checkcontext.vars">vars</a> : HsTypes.kind StringMap.map ref}
                      -&gt; HsAst.ty option -&gt; unit
   val <a href="#val-convert">convert</a> : env * (string -&gt; HsTypes.ty) -&gt; HsAst.ty -&gt; HsTypes.ty
   val <a href="#val-contextpreds">contextPreds</a> : env * (string -&gt; HsTypes.ty) -&gt; HsAst.ty option -&gt; HsTypes.pred list
@@ -79,7 +79,7 @@ newtype.
 ### <a name="type-env"></a>`env`
 
 ```sml
-type env = tycon HsStringMap.map
+type env = tycon StringMap.map
 ```
 
 The type constructors of a program, by key.
@@ -157,7 +157,7 @@ is set, no module has it.
 ### <a name="val-checktype"></a>`checkType`
 
 ```sml
-val checkType : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind HsStringMap.map ref}
+val checkType : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind StringMap.map ref}
                 -> HsAst.ty * HsTypes.kind -> unit
 ```
 
@@ -172,12 +172,12 @@ Its variables' kinds are in `vars`, which it extends.
 | --- | --- | --- |
 | <a name="fld-checktype.env"></a>`env` | `env` |  |
 | <a name="fld-checktype.classkind"></a>`classKind` | `string -> HsTypes.kind list option` |  |
-| <a name="fld-checktype.vars"></a>`vars` | `HsTypes.kind HsStringMap.map ref` |  |
+| <a name="fld-checktype.vars"></a>`vars` | `HsTypes.kind StringMap.map ref` |  |
 
 ### <a name="val-checkcontext"></a>`checkContext`
 
 ```sml
-val checkContext : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind HsStringMap.map ref}
+val checkContext : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind StringMap.map ref}
                    -> HsAst.ty option -> unit
 ```
 
@@ -188,7 +188,7 @@ assertion of the context `ctx`.
 | --- | --- | --- |
 | <a name="fld-checkcontext.env"></a>`env` | `env` |  |
 | <a name="fld-checkcontext.classkind"></a>`classKind` | `string -> HsTypes.kind list option` |  |
-| <a name="fld-checkcontext.vars"></a>`vars` | `HsTypes.kind HsStringMap.map ref` |  |
+| <a name="fld-checkcontext.vars"></a>`vars` | `HsTypes.kind StringMap.map ref` |  |
 
 ### <a name="val-convert"></a>`convert`
 

@@ -17,11 +17,7 @@ structure UnicodeGraphemeData =
 struct
   val version = "18.0.0"
 
-  (* a table built at its first use: a program that never asks for it,
-     such as the compiler when it shows no excerpt, does not pay for it *)
-  fun once (build : unit -> int vector) : unit -> int vector =
-    let val made = ref NONE
-    in fn () => case !made of SOME v => v | NONE => let val v = build () in made := SOME v; v end end
+  val once : (unit -> int vector) -> unit -> int vector = UnicodeUtil.once
 
   (* the numbers of a string of six hexadecimal digits each *)
   fun decode (s : string) () : int vector =

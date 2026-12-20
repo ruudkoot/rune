@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 24 of 24 entries documented |
+| Documentation | 26 of 26 entries documented |
 | Tests | not listed |
 | Source | [lib/logic/sat\_sig.sml](../../../../lib/logic/sat_sig.sml) |
 
@@ -63,7 +63,9 @@ sig
   }
   val <a href="#val-defaultbudget">defaultBudget</a> : solver_budget
   val <a href="#val-maxdimacsclauses">maxDimacsClauses</a> : int
+  val <a href="#val-maxdimacsbytes">maxDimacsBytes</a> : int
   val <a href="#val-validatecnf">validateCnf</a> : cnf -&gt; unit
+  val <a href="#val-parsedimacswithlimit">parseDimacsWithLimit</a> : int -&gt; string -&gt; cnf
   val <a href="#val-parsedimacs">parseDimacs</a> : string -&gt; cnf
   val <a href="#val-todimacs">toDimacs</a> : cnf -&gt; string
   val <a href="#val-tseitinfromterm">tseitinFromTerm</a> : prop_encoding * Term.t -&gt; cnf * (Term.var * int) list
@@ -239,6 +241,14 @@ val maxDimacsClauses : int
 
 Maximum clauses permitted by [`parseDimacs`](#val-parsedimacs) (`1000000`).
 
+### <a name="val-maxdimacsbytes"></a>`maxDimacsBytes`
+
+```sml
+val maxDimacsBytes : int
+```
+
+Maximum input byte length permitted by [`parseDimacs`](#val-parsedimacs) (`1048576`).
+
 ### <a name="val-validatecnf"></a>`validateCnf`
 
 ```sml
@@ -248,6 +258,16 @@ val validateCnf : cnf -> unit
 `validateCnf cnf` verifies variable bounds `1 <= |lit| <= numVars`.
 
 **Raises** [`Signature.LogicError`](../sig/SIGNATURE.md#exn-logicerror) on zero literal or out-of-range variable index.
+
+### <a name="val-parsedimacswithlimit"></a>`parseDimacsWithLimit`
+
+```sml
+val parseDimacsWithLimit : int -> string -> cnf
+```
+
+`parseDimacsWithLimit maxBytes text` parses a DIMACS CNF string bounded by `maxBytes`.
+
+**Raises** [`Signature.LogicError`](../sig/SIGNATURE.md#exn-logicerror) on malformed header, out-of-range variable, or size cap exceeded.
 
 ### <a name="val-parsedimacs"></a>`parseDimacs`
 

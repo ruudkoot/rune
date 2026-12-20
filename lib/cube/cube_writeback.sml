@@ -55,32 +55,8 @@ struct
 
   (* ---- General Helpers ---- *)
 
-  fun tildeToMinus (s : string) : string =
-    let
-      val n = String.size s
-      fun hasTilde i =
-        if i >= n then false
-        else if String.sub (s, i) = #"~" then true
-        else hasTilde (i + 1)
-    in
-      if not (hasTilde 0) then s
-      else String.translate (fn #"~" => "-" | c => String.str c) s
-    end
-
-  fun trimAscii (s : string) : string =
-    let
-      val n = String.size s
-      fun left i =
-        if i < n andalso Char.isSpace (String.sub (s, i)) then left (i + 1)
-        else i
-      fun right j =
-        if j > 0 andalso Char.isSpace (String.sub (s, j - 1)) then right (j - 1)
-        else j
-      val l = left 0
-      val r = right n
-    in
-      if l >= r then "" else String.substring (s, l, r - l)
-    end
+  val tildeToMinus = CubeUtil.tildeToMinus
+  val trimAscii = CubeUtil.trimAscii
 
   fun formatCoords (dims : (string * CubeDim.member_id) list) : string =
     String.concatWith ","
@@ -574,13 +550,6 @@ struct
         end
     end
 
-  fun quoteSqliteIdent (s : string) : string =
-    let
-      val pieces = String.fields (fn c => c = #"\"") s
-    in
-      "\"" ^ String.concatWith "\"\"" pieces ^ "\""
-    end
-
   fun commitToSqlite {db : Sqlite.db, tableName : string, scenario : scenario} : unit =
     let
       val () =
@@ -589,7 +558,7 @@ struct
         else if CharVector.exists (fn c => c = #"\000") tableName then
           raise WritebackError "Writeback SQLite table name must not contain NUL byte"
         else ()
-      val tblQ = quoteSqliteIdent tableName
+      val tblQ = SqliteSql.quoteIdent tableName
       val createSql =
         "CREATE TABLE IF NOT EXISTS " ^ tblQ ^ " (" ^
         "scenario TEXT NOT NULL, " ^

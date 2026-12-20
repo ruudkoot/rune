@@ -167,7 +167,7 @@ struct
 
       val badCommentTrailingDoc : Html.document = {
         quirks = Html.NoQuirks,
-        encoding = WhatwgEncoding.Utf8,
+        encoding = Encoding.Utf8,
         baseUri = NONE,
         nodes = [Html.DocComment "bad comment-",
                  Html.DocElement {
@@ -244,14 +244,14 @@ struct
       val odd = [Html.DocElement {ns = Html.HtmlNs, tag = "p", attributes = [],
                                    children = [Html.ProcessingInstruction {target = "xml", data = "x?>y"}],
                                    templateContent = NONE}]
-      val oddDoc = {quirks = Html.NoQuirks, encoding = WhatwgEncoding.Utf8, baseUri = NONE, nodes = odd}
+      val oddDoc = {quirks = Html.NoQuirks, encoding = Encoding.Utf8, baseUri = NONE, nodes = odd}
       val () = check ("toXml rejects an xml target",
                       (Html.toXml oddDoc; false) handle HtmlPos.HtmlError e => #code e = "invalid-xml-pi-target");
       val () = check ("toXmlCoerce drops an xml target",
                       #children (#root (Html.toXmlCoerce oddDoc)) = [])
       val () = check ("toXmlCoerce repairs ?> in the data",
                       let
-                        val d = {quirks = Html.NoQuirks, encoding = WhatwgEncoding.Utf8, baseUri = NONE,
+                        val d = {quirks = Html.NoQuirks, encoding = Encoding.Utf8, baseUri = NONE,
                                  nodes = [Html.DocElement {ns = Html.HtmlNs, tag = "p", attributes = [],
                                                            children = [Html.ProcessingInstruction {target = "t", data = "x?>y"}],
                                                            templateContent = NONE}]}
@@ -302,7 +302,7 @@ struct
         let
           val doc = {
             quirks = Html.NoQuirks,
-            encoding = WhatwgEncoding.Utf8,
+            encoding = Encoding.Utf8,
             baseUri = NONE,
             nodes = [Html.DocComment s]
           }
@@ -322,7 +322,7 @@ struct
         let
           val doc = {
             quirks = Html.NoQuirks,
-            encoding = WhatwgEncoding.Utf8,
+            encoding = Encoding.Utf8,
             baseUri = NONE,
             nodes = [Html.DocComment s]
           }

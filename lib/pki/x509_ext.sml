@@ -64,6 +64,9 @@ struct
   val intTlv = PkiAsn1.intTlv
   val intInfTlv = PkiAsn1.intInfTlv
   val boolTlv = PkiAsn1.boolTlv
+  val seqTlv = PkiAsn1.seqTlv
+  val ctxTlv = PkiAsn1.ctxTlv
+  val expectSeq = PkiAsn1.expectSeq
 
   fun decodeInt (t : Asn1.tlv) : int =
     case Asn1.fromTlv Asn1Config.der t of
@@ -136,7 +139,7 @@ struct
     let
       val caPart = if isCa then [boolTlv true] else []
       val plPart = case pathLenConstraint of SOME k => [intTlv k] | NONE => []
-    in Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = caPart @ plPart}) end
+    in Asn1.encodeTlvDer (seqTlv (caPart @ plPart)) end
 
   fun parseSubtree (Asn1.TlvConstructed {children = baseTlv :: rest, ...}) : general_subtree =
         let
@@ -164,61 +167,57 @@ struct
         | t => t
       val minFs = if minimum = 0 then [] else [implInt (0, minimum)]
       val maxFs = case maximum of NONE => [] | SOME m => [implInt (1, m)]
-    in Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = PkiName.encodeGeneralName base :: minFs @ maxFs} end
+    in seqTlv (PkiName.encodeGeneralName base :: minFs @ maxFs) end
 
   fun parseNameConstraints (bs : Word8Vector.vector) : name_constraints =
-    case Asn1.parseTlvDer bs of
-      Asn1.TlvConstructed {children, ...} =>
-        let
-          val perm = ref ([] : general_subtree list)
-          val excl = ref ([] : general_subtree list)
-          val () = List.app (fn ch =>
-            case ch of
-              Asn1.TlvConstructed {tag, children = subs} =>
-                if #tagClass tag = Asn1Tag.Context then
-                  case IntInf.toInt (#number tag) of
-                    0 => perm := List.map parseSubtree subs
-                  | 1 => excl := List.map parseSubtree subs
-                  | _ => ()
-                else ()
-            | _ => ()) children
-        in {permitted = !perm, excluded = !excl} end
-    | _ => fail (PkiConfig.MalformedDer, "PKI-EXT-NC", "NameConstraints must be SEQUENCE")
+    let
+      val children = expectSeq ("PKI-EXT-NC", "NameConstraints must be SEQUENCE") (Asn1.parseTlvDer bs)
+      val perm = ref ([] : general_subtree list)
+      val excl = ref ([] : general_subtree list)
+      val () = List.app (fn ch =>
+        case ch of
+          Asn1.TlvConstructed {tag, children = subs} =>
+            if #tagClass tag = Asn1Tag.Context then
+              case IntInf.toInt (#number tag) of
+                0 => perm := List.map parseSubtree subs
+              | 1 => excl := List.map parseSubtree subs
+              | _ => ()
+            else ()
+        | _ => ()) children
+    in {permitted = !perm, excluded = !excl} end
 
   fun encodeNameConstraints ({permitted, excluded} : name_constraints) : Word8Vector.vector =
     let
-      val pPart = if null permitted then [] else [Asn1.TlvConstructed {tag = Asn1Tag.context (true, 0), children = List.map encodeSubtree permitted}]
-      val ePart = if null excluded then [] else [Asn1.TlvConstructed {tag = Asn1Tag.context (true, 1), children = List.map encodeSubtree excluded}]
-    in Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = pPart @ ePart}) end
+      val pPart = if null permitted then [] else [ctxTlv (0, List.map encodeSubtree permitted)]
+      val ePart = if null excluded then [] else [ctxTlv (1, List.map encodeSubtree excluded)]
+    in Asn1.encodeTlvDer (seqTlv (pPart @ ePart)) end
 
   fun parseAki (bs : Word8Vector.vector) : authority_key_id =
-    case Asn1.parseTlvDer bs of
-      Asn1.TlvConstructed {children, ...} =>
-        let
-          val kid = ref (NONE : Word8Vector.vector option)
-          val iss = ref ([] : PkiName.general_name list)
-          val ser = ref (NONE : IntInf.int option)
-          val () = List.app (fn ch =>
-            case ch of
-              Asn1.TlvPrimitive {tag, bytes} =>
-                if #tagClass tag = Asn1Tag.Context then
-                  case IntInf.toInt (#number tag) of
-                    0 => kid := SOME bytes
-                  | 2 => ser := SOME (decodeImplicitInt bytes)
-                  | _ => ()
-                else ()
-            | Asn1.TlvConstructed {tag, children = gns} =>
-                if #tagClass tag = Asn1Tag.Context andalso IntInf.toInt (#number tag) = 1 then
-                  iss := List.map PkiName.parseGeneralName gns
-                else ()
-          ) children
-        in {keyIdentifier = !kid, authorityCertIssuer = !iss, authorityCertSerialNumber = !ser} end
-    | _ => fail (PkiConfig.MalformedDer, "PKI-EXT-AKI", "AuthorityKeyIdentifier must be SEQUENCE")
+    let
+      val children = expectSeq ("PKI-EXT-AKI", "AuthorityKeyIdentifier must be SEQUENCE") (Asn1.parseTlvDer bs)
+      val kid = ref (NONE : Word8Vector.vector option)
+      val iss = ref ([] : PkiName.general_name list)
+      val ser = ref (NONE : IntInf.int option)
+      val () = List.app (fn ch =>
+        case ch of
+          Asn1.TlvPrimitive {tag, bytes} =>
+            if #tagClass tag = Asn1Tag.Context then
+              case IntInf.toInt (#number tag) of
+                0 => kid := SOME bytes
+              | 2 => ser := SOME (decodeImplicitInt bytes)
+              | _ => ()
+            else ()
+        | Asn1.TlvConstructed {tag, children = gns} =>
+            if #tagClass tag = Asn1Tag.Context andalso IntInf.toInt (#number tag) = 1 then
+              iss := List.map PkiName.parseGeneralName gns
+            else ()
+      ) children
+    in {keyIdentifier = !kid, authorityCertIssuer = !iss, authorityCertSerialNumber = !ser} end
 
   fun encodeAki ({keyIdentifier, authorityCertIssuer, authorityCertSerialNumber} : authority_key_id) : Word8Vector.vector =
     let
       val p0 = case keyIdentifier of SOME b => [Asn1.TlvPrimitive {tag = Asn1Tag.context (false, 0), bytes = b}] | NONE => []
-      val p1 = if null authorityCertIssuer then [] else [Asn1.TlvConstructed {tag = Asn1Tag.context (true, 1), children = List.map PkiName.encodeGeneralName authorityCertIssuer}]
+      val p1 = if null authorityCertIssuer then [] else [ctxTlv (1, List.map PkiName.encodeGeneralName authorityCertIssuer)]
       val p2 =
         case authorityCertSerialNumber of
           NONE => []
@@ -226,70 +225,57 @@ struct
             (case intInfTlv s of
                Asn1.TlvPrimitive {bytes, ...} => [Asn1.TlvPrimitive {tag = Asn1Tag.context (false, 2), bytes = bytes}]
              | _ => [])
-    in Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = p0 @ p1 @ p2}) end
+    in Asn1.encodeTlvDer (seqTlv (p0 @ p1 @ p2)) end
 
   fun parseCrlDistPoints (bs : Word8Vector.vector) : dist_point list =
-    case Asn1.parseTlvDer bs of
-      Asn1.TlvConstructed {children, ...} =>
-        List.map (fn dp =>
-          case dp of
-            Asn1.TlvConstructed {children = fs, ...} =>
-              let
-                val fns = ref ([] : PkiName.general_name list)
-                val cis = ref ([] : PkiName.general_name list)
-                val () = List.app (fn f =>
-                  case f of
-                    Asn1.TlvConstructed {tag, children = chs} =>
-                      if #tagClass tag = Asn1Tag.Context then
-                        case IntInf.toInt (#number tag) of
-                          0 =>
-                            (case chs of
-                               [Asn1.TlvConstructed {tag = nt, children = gns}] =>
-                                 if #tagClass nt = Asn1Tag.Context andalso IntInf.toInt (#number nt) = 0 then
-                                   fns := List.map PkiName.parseGeneralName gns
-                                 else ()
-                             | _ => ())
-                        | 2 => cis := List.map PkiName.parseGeneralName chs
-                        | _ => ()
-                      else ()
-                  | _ => ()) fs
-              in {fullNames = !fns, crlIssuer = !cis} end
-          | _ => {fullNames = [], crlIssuer = []}) children
-    | _ => fail (PkiConfig.MalformedDer, "PKI-EXT-CDP", "CRLDistributionPoints must be SEQUENCE")
+    List.map (fn dp =>
+      case dp of
+        Asn1.TlvConstructed {children = fs, ...} =>
+          let
+            val fns = ref ([] : PkiName.general_name list)
+            val cis = ref ([] : PkiName.general_name list)
+            val () = List.app (fn f =>
+              case f of
+                Asn1.TlvConstructed {tag, children = chs} =>
+                  if #tagClass tag = Asn1Tag.Context then
+                    case IntInf.toInt (#number tag) of
+                      0 =>
+                        (case chs of
+                           [Asn1.TlvConstructed {tag = nt, children = gns}] =>
+                             if #tagClass nt = Asn1Tag.Context andalso IntInf.toInt (#number nt) = 0 then
+                               fns := List.map PkiName.parseGeneralName gns
+                             else ()
+                         | _ => ())
+                    | 2 => cis := List.map PkiName.parseGeneralName chs
+                    | _ => ()
+                  else ()
+              | _ => ()) fs
+          in {fullNames = !fns, crlIssuer = !cis} end
+      | _ => {fullNames = [], crlIssuer = []})
+      (expectSeq ("PKI-EXT-CDP", "CRLDistributionPoints must be SEQUENCE") (Asn1.parseTlvDer bs))
 
   fun encodeCrlDistPoints (dps : dist_point list) : Word8Vector.vector =
-    Asn1.encodeTlvDer (Asn1.TlvConstructed {
-      tag = Asn1Tag.sequenceTag,
-      children = List.map (fn {fullNames, crlIssuer} =>
-        let
-          val p0 =
-            if null fullNames then []
-            else [Asn1.TlvConstructed {
-              tag = Asn1Tag.context (true, 0),
-              children = [Asn1.TlvConstructed {tag = Asn1Tag.context (true, 0), children = List.map PkiName.encodeGeneralName fullNames}]
-            }]
-          val p2 =
-            if null crlIssuer then []
-            else [Asn1.TlvConstructed {tag = Asn1Tag.context (true, 2), children = List.map PkiName.encodeGeneralName crlIssuer}]
-        in Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = p0 @ p2} end) dps
-    })
+    Asn1.encodeTlvDer (seqTlv (List.map (fn {fullNames, crlIssuer} =>
+      let
+        val p0 =
+          if null fullNames then []
+          else [ctxTlv (0, [ctxTlv (0, List.map PkiName.encodeGeneralName fullNames)])]
+        val p2 =
+          if null crlIssuer then []
+          else [ctxTlv (2, List.map PkiName.encodeGeneralName crlIssuer)]
+      in seqTlv (p0 @ p2) end) dps))
 
   fun parseAia (bs : Word8Vector.vector) : access_desc list =
-    case Asn1.parseTlvDer bs of
-      Asn1.TlvConstructed {children, ...} =>
-        List.mapPartial (fn ad =>
-          case ad of
-            Asn1.TlvConstructed {children = [Asn1.TlvPrimitive {bytes = ob, ...}, locTlv], ...} =>
-              SOME {accessMethod = Asn1Oid.decodeContent ob, accessLocation = PkiName.parseGeneralName locTlv}
-          | _ => NONE) children
-    | _ => fail (PkiConfig.MalformedDer, "PKI-EXT-AIA", "AuthorityInfoAccess must be SEQUENCE")
+    List.mapPartial (fn ad =>
+      case ad of
+        Asn1.TlvConstructed {children = [Asn1.TlvPrimitive {bytes = ob, ...}, locTlv], ...} =>
+          SOME {accessMethod = Asn1Oid.decodeContent ob, accessLocation = PkiName.parseGeneralName locTlv}
+      | _ => NONE)
+      (expectSeq ("PKI-EXT-AIA", "AuthorityInfoAccess must be SEQUENCE") (Asn1.parseTlvDer bs))
 
   fun encodeAia (ads : access_desc list) : Word8Vector.vector =
-    Asn1.encodeTlvDer (Asn1.TlvConstructed {
-      tag = Asn1Tag.sequenceTag,
-      children = List.map (fn {accessMethod, accessLocation} =>
-        Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv accessMethod, PkiName.encodeGeneralName accessLocation]}) ads
-    })
+    Asn1.encodeTlvDer (seqTlv (List.map (fn {accessMethod, accessLocation} =>
+      seqTlv [oidTlv accessMethod, PkiName.encodeGeneralName accessLocation]) ads))
 
   fun parseValue (oid : Asn1Oid.oid, raw : Word8Vector.vector) : ext_value =
     (if oid = PkiOid.extBasicConstraints then ExtBasicConstraints (parseBasicConstraints raw)
@@ -351,7 +337,7 @@ struct
     case v of
       ExtBasicConstraints bc => (PkiOid.extBasicConstraints, encodeBasicConstraints bc)
     | ExtKeyUsage ku => (PkiOid.extKeyUsage, encodeKeyUsage ku)
-    | ExtExtKeyUsage oids => (PkiOid.extExtKeyUsage, Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = List.map oidTlv oids}))
+    | ExtExtKeyUsage oids => (PkiOid.extExtKeyUsage, Asn1.encodeTlvDer (seqTlv (List.map oidTlv oids)))
     | ExtSubjectAltName gns => (PkiOid.extSubjectAltName, Asn1.encodeTlvDer (PkiName.encodeGeneralNames gns))
     | ExtIssuerAltName gns => (PkiOid.extIssuerAltName, Asn1.encodeTlvDer (PkiName.encodeGeneralNames gns))
     | ExtSubjectKeyId bs => (PkiOid.extSubjectKeyId, Asn1.encodeTlvDer (octTlv bs))
@@ -359,27 +345,25 @@ struct
     | ExtNameConstraints nc => (PkiOid.extNameConstraints, encodeNameConstraints nc)
     | ExtCertificatePolicies oids =>
         (PkiOid.extCertificatePolicies,
-         Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag,
-           children = List.map (fn o' => Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv o']}) oids}))
+         Asn1.encodeTlvDer (seqTlv (List.map (fn o' => seqTlv [oidTlv o']) oids)))
     | ExtPolicyMappings pairs =>
         (PkiOid.extPolicyMappings,
-         Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag,
-           children = List.map (fn (a, b) => Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv a, oidTlv b]}) pairs}))
+         Asn1.encodeTlvDer (seqTlv (List.map (fn (a, b) => seqTlv [oidTlv a, oidTlv b]) pairs)))
     | ExtPolicyConstraints {requireExplicitPolicy, inhibitPolicyMapping} =>
         let
           fun impl (n, x) = case intTlv x of Asn1.TlvPrimitive {bytes, ...} => Asn1.TlvPrimitive {tag = Asn1Tag.context (false, n), bytes = bytes} | t => t
           val p0 = case requireExplicitPolicy of SOME k => [impl (0, k)] | NONE => []
           val p1 = case inhibitPolicyMapping of SOME k => [impl (1, k)] | NONE => []
-        in (PkiOid.extPolicyConstraints, Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = p0 @ p1})) end
+        in (PkiOid.extPolicyConstraints, Asn1.encodeTlvDer (seqTlv (p0 @ p1))) end
     | ExtInhibitAnyPolicy k => (PkiOid.extInhibitAnyPolicy, Asn1.encodeTlvDer (intTlv k))
     | ExtCrlDistPoints dps => (PkiOid.extCrlDistPoints, encodeCrlDistPoints dps)
     | ExtFreshestCrl dps => (PkiOid.extFreshestCrl, encodeCrlDistPoints dps)
     | ExtAuthorityInfoAccess ads => (PkiOid.extAuthorityInfoAccess, encodeAia ads)
     | ExtSubjectInfoAccess ads => (PkiOid.extSubjectInfoAccess, encodeAia ads)
-    | ExtOcspNoCheck => (PkiOid.extOcspNoCheck, Asn1.encodeTlvDer (Asn1.TlvPrimitive {tag = Asn1Tag.nullTag, bytes = Word8Vector.fromList []}))
-    | ExtTlsFeature fs => (PkiOid.extTlsFeature, Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = List.map intTlv fs}))
+    | ExtOcspNoCheck => (PkiOid.extOcspNoCheck, Asn1.encodeTlvDer PkiAsn1.nullTlv)
+    | ExtTlsFeature fs => (PkiOid.extTlsFeature, Asn1.encodeTlvDer (seqTlv (List.map intTlv fs)))
     | ExtCtPrecertScts bs => (PkiOid.extCtPrecertScts, Asn1.encodeTlvDer (octTlv bs))
-    | ExtCtPrecertPoison => (PkiOid.extCtPrecertPoison, Asn1.encodeTlvDer (Asn1.TlvPrimitive {tag = Asn1Tag.nullTag, bytes = Word8Vector.fromList []}))
+    | ExtCtPrecertPoison => (PkiOid.extCtPrecertPoison, Asn1.encodeTlvDer PkiAsn1.nullTlv)
     | ExtUnknown _ => fail (PkiConfig.MalformedDer, "PKI-EXT-MAKE", "cannot call X509Ext.make on ExtUnknown without an OID")
 
   fun make {critical, value} =
@@ -407,30 +391,26 @@ struct
 
   fun encodeExtension ({oid, critical, rawValue, ...} : extension) : Asn1.tlv =
     let val cPart = if critical then [boolTlv true] else []
-    in Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = oidTlv oid :: cPart @ [octTlv rawValue]} end
+    in seqTlv (oidTlv oid :: cPart @ [octTlv rawValue]) end
 
   fun parseExtensions {maxExtensions} (tlv : Asn1.tlv) : extension list =
-    case tlv of
-      Asn1.TlvConstructed {tag, children} =>
-        if #tagClass tag <> Asn1Tag.Universal orelse #number tag <> IntInf.fromInt 16 then
-          fail (PkiConfig.MalformedDer, "PKI-EXTS", "Extensions must be SEQUENCE")
-        else if length children > maxExtensions then
+    let
+      val children = expectSeq ("PKI-EXTS", "Extensions must be SEQUENCE") tlv
+      val () =
+        if length children > maxExtensions then
           fail (PkiConfig.SecurityLimitExceeded, "PKI-EXTS-LIMIT", "certificate extension count exceeds maxExtensions")
-        else
-          let
-            val seen = ref StringSet.empty
-            fun step ch =
-              let
-                val ext = parseExtension ch
-                val k = Asn1Oid.toString (#oid ext)
-              in
-                if StringSet.member (!seen, k) then
-                  fail (PkiConfig.MalformedDer, "PKI-EXT-DUP", "duplicate X.509 extension OID " ^ k)
-                else (seen := StringSet.add (!seen, k); ext)
-              end
-          in List.map step children end
-    | _ => fail (PkiConfig.MalformedDer, "PKI-EXTS", "Extensions must be constructed SEQUENCE")
+        else ()
+      val seen = ref StringSet.empty
+      fun step ch =
+        let
+          val ext = parseExtension ch
+          val k = Asn1Oid.toString (#oid ext)
+        in
+          if StringSet.member (!seen, k) then
+            fail (PkiConfig.MalformedDer, "PKI-EXT-DUP", "duplicate X.509 extension OID " ^ k)
+          else (seen := StringSet.add (!seen, k); ext)
+        end
+    in List.map step children end
 
-  fun encodeExtensions exts =
-    Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = List.map encodeExtension exts}
+  fun encodeExtensions exts = seqTlv (List.map encodeExtension exts)
 end

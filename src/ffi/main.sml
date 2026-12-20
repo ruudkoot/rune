@@ -8,7 +8,7 @@ struct
   type publication={files:ForeignGenerate.artifact list,pointer:string,revision:string,api:string}
   fun fail message=raise Usage message
   fun read path= #text (CFiles.read path)
-  fun hash text=Hex.encodeString (Sha256.digest text)
+  fun hash text=Hex.encode (Sha256.digestString text)
   fun exists path=(OS.FileSys.access(path,[]) handle OS.SysErr _=>false)
   fun mkdirs path=if path="" orelse path="." orelse exists path then () else
     (mkdirs(OS.Path.dir path); OS.FileSys.mkDir path handle OS.SysErr e=>if exists path then () else raise OS.SysErr e)
@@ -191,7 +191,7 @@ struct
          end
     end
   fun diagnostic({file,line,column}:ForeignModel.source,message)=file ^ ":" ^ Int.toString line ^ ":" ^ Int.toString column ^ ": " ^ message
-  fun message e=case e of Usage s=>s | ForeignModel.Error p=>diagnostic p | ForeignJson.Error p=>diagnostic p
+  fun message e=case e of Usage s=>s | ForeignModel.Error p=>diagnostic p
     | IO.Io{name,function,cause}=>function ^ " " ^ name ^ ": " ^ message cause
     | OS.SysErr(text,_)=>text
     | CLex.Error p=>diagnostic p | CPreprocess.Error p=>diagnostic p | CParse.Error p=>diagnostic p

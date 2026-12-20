@@ -17,12 +17,9 @@ the signature names and no others.
 | [`MathmlBuild`](str/MathmlBuild.md) | :> | [`MATHML_BUILD`](sig/MATHML_BUILD.md) |  |  | [lib/mathml/mathml\_build.sml](../../../lib/mathml/mathml_build.sml) |
 | [`MathmlContent`](str/MathmlContent.md) | :> | [`MATHML_CONTENT`](sig/MATHML_CONTENT.md) |  |  | [lib/mathml/mathml\_content.sml](../../../lib/mathml/mathml_content.sml) |
 | [`MathmlCss`](str/MathmlCss.md) | :> | [`MATHML_CSS`](sig/MATHML_CSS.md) |  |  | [lib/mathml/mathml\_css.sml](../../../lib/mathml/mathml_css.sml) |
-| [`MathmlDraw`](str/MathmlDraw.md) | :> | [`MATHML_DRAW`](sig/MATHML_DRAW.md) |  |  | [lib/mathml/mathml\_draw.sml](../../../lib/mathml/mathml_draw.sml) |
 | [`MathmlError`](str/MathmlError.md) | :> | [`MATHML_ERROR`](sig/MATHML_ERROR.md) |  |  | [lib/mathml/mathml\_error.sml](../../../lib/mathml/mathml_error.sml) |
-| [`MathmlEval`](str/MathmlEval.md) | :> | [`MATHML_EVAL`](sig/MATHML_EVAL.md) |  |  | [lib/mathml/mathml\_eval.sml](../../../lib/mathml/mathml_eval.sml) |
 | [`MathmlIntent`](str/MathmlIntent.md) | :> | [`MATHML_INTENT`](sig/MATHML_INTENT.md) |  |  | [lib/mathml/mathml\_intent.sml](../../../lib/mathml/mathml_intent.sml) |
 | [`MathmlLatex`](str/MathmlLatex.md) | :> | [`MATHML_LATEX`](sig/MATHML_LATEX.md) |  |  | [lib/mathml/mathml\_latex.sml](../../../lib/mathml/mathml_latex.sml) |
-| [`MathmlLayout`](str/MathmlLayout.md) | :> | [`MATHML_LAYOUT`](sig/MATHML_LAYOUT.md) |  |  | [lib/mathml/mathml\_layout.sml](../../../lib/mathml/mathml_layout.sml) |
 | [`MathmlLimits`](str/MathmlLimits.md) | :> | [`MATHML_LIMITS`](sig/MATHML_LIMITS.md) |  |  | [lib/mathml/mathml\_limits.sml](../../../lib/mathml/mathml_limits.sml) |
 | [`MathmlOpDict`](str/MathmlOpDict.md) | :> | [`MATHML_OP_DICT`](sig/MATHML_OP_DICT.md) |  |  | [lib/mathml/mathml\_op\_dict.sml](../../../lib/mathml/mathml_op_dict.sml) |
 | [`MathmlTypes`](str/MathmlTypes.md) | :> | [`MATHML_TYPES`](sig/MATHML_TYPES.md) |  |  | [lib/mathml/mathml\_types.sml](../../../lib/mathml/mathml_types.sml) |

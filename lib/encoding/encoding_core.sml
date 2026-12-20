@@ -1,5 +1,5 @@
 (* Unified internal encoding tables, alias lookup, and streaming byte codecs.
-   Shared by Encoding and WhatwgEncoding. Not exported in library.build.
+   Not exported in library.build.
    Area: Text and terminals *)
 structure EncodingCore =
 struct
@@ -461,20 +461,6 @@ struct
       then SOME (BomUtf16BE, 2)
       else if n >= 2 andalso byteAt (sl, 0) = 0xFF andalso byteAt (sl, 1) = 0xFE
       then SOME (BomUtf16LE, 2)
-      else NONE
-    end
-
-  fun sniffWhatwgBom (sl : Word8VectorSlice.slice) : (scheme * int) option =
-    let
-      val n = Word8VectorSlice.length sl
-    in
-      if n >= 3 andalso byteAt (sl, 0) = 0xEF andalso byteAt (sl, 1) = 0xBB
-         andalso byteAt (sl, 2) = 0xBF
-      then SOME (Utf8, 3)
-      else if n >= 2 andalso byteAt (sl, 0) = 0xFE andalso byteAt (sl, 1) = 0xFF
-      then SOME (Utf16BE, 2)
-      else if n >= 2 andalso byteAt (sl, 0) = 0xFF andalso byteAt (sl, 1) = 0xFE
-      then SOME (Utf16LE, 2)
       else NONE
     end
 
@@ -1292,25 +1278,8 @@ struct
           (fallback, decodeBytesWith (fallback, Strict, bytes))
     end
 
-  fun decodeWhatwgWithBom (fallback : scheme, bytes : Word8Vector.vector) : scheme * string =
-    let
-      val slice = Word8VectorSlice.full bytes
-    in
-      case sniffWhatwgBom slice of
-        SOME (bomEnc, skip) =>
-          let
-            val rest = Word8VectorSlice.subslice (slice, skip, NONE)
-            val dec = decoderWith (bomEnc, Replace)
-            val (s, dec') = decodeChunk (dec, rest)
-          in
-            (bomEnc, s ^ finishDecode dec')
-          end
-      | NONE =>
-          (fallback, decodeBytesWith (fallback, Replace, bytes))
-    end
-
   (* Reverse lookup caches for encoders *)
-  fun makeSingleRev table =
+  fun once (build : unit -> 'a) : unit -> 'a =
     let
       val memo = ref NONE
     in
@@ -1318,9 +1287,12 @@ struct
         case !memo of
           SOME v => v
         | NONE =>
-            let val v = WhatwgSingleByteData.makeReverseTable table
+            let val v = build ()
             in memo := SOME v; v end
     end
+
+  fun makeSingleRev table =
+    once (fn () => WhatwgSingleByteData.makeReverseTable table)
 
   val revIbm866 = makeSingleRev WhatwgSingleByteData.ibm866
   val revIso8859_2 = makeSingleRev WhatwgSingleByteData.iso8859_2
@@ -1351,21 +1323,12 @@ struct
   val revXMacCyrillic = makeSingleRev WhatwgSingleByteData.x_mac_cyrillic
 
   val revCp437 =
-    let
-      val memo = ref NONE
-    in
-      fn () =>
-        case !memo of
-          SOME v => v
-        | NONE =>
-            let
-              val pairs = List.tabulate (128, fn i => (Vector.sub (cp437Table, i), 0x80 + i))
-              val v = Vector.fromList (WhatwgSingleByteData.sortPairs pairs)
-            in
-              memo := SOME v;
-              v
-            end
-    end
+    once (fn () =>
+      let
+        val pairs = List.tabulate (128, fn i => (Vector.sub (cp437Table, i), 0x80 + i))
+      in
+        Vector.fromList (WhatwgSingleByteData.sortPairs pairs)
+      end)
 
   fun getSingleRev Ibm866 = revIbm866 ()
     | getSingleRev Iso8859_2 = revIso8859_2 ()
@@ -1398,28 +1361,18 @@ struct
     | getSingleRev _ = revWindows1252 ()
 
   fun makeCjkRev (maxPtr : int, lookup : int -> int) =
-    let
-      val memo = ref NONE
-    in
-      fn () =>
-        case !memo of
-          SOME v => v
-        | NONE =>
-            let
-              fun collect (p, acc) =
-                if p >= maxPtr then acc
-                else
-                  let val cp = lookup p in
-                    if cp <> 0 then collect (p + 1, (cp, p) :: acc)
-                    else collect (p + 1, acc)
-                  end
-              val pairs = WhatwgSingleByteData.sortPairs (collect (0, []))
-              val v = Vector.fromList pairs
-            in
-              memo := SOME v;
-              v
+    once (fn () =>
+      let
+        fun collect (p, acc) =
+          if p >= maxPtr then acc
+          else
+            let val cp = lookup p in
+              if cp <> 0 then collect (p + 1, (cp, p) :: acc)
+              else collect (p + 1, acc)
             end
-    end
+      in
+        Vector.fromList (WhatwgSingleByteData.sortPairs (collect (0, [])))
+      end)
 
   val revJis0208 = makeCjkRev (8836, WhatwgCjkData.jis0208Lookup)
   val revJis0212 = makeCjkRev (8836, WhatwgCjkData.jis0212Lookup)

@@ -16,20 +16,10 @@
 structure ReplHighlight =
 struct
   (* the theme of the REPL's output, NONE for no colours (ReplFront) *)
-  val theme : Color.theme option ref = ref NONE
-
-  val styles : Style.style StringMap.map ref = ref StringMap.empty
+  val theme : Color.theme option ref = ReplFront.theme
 
   (* the editor's style of a role of the palette *)
-  fun styleOf (role : string) : Style.style =
-    case !theme of
-      NONE => Style.plain
-    | SOME t =>
-        case StringMap.find (!styles, role) of
-          SOME s => s
-        | NONE =>
-            let val s = Style.parameters (Color.style (t, role))
-            in styles := StringMap.insert (!styles, role, s); s end
+  val styleOf : string -> Style.style = ReplFront.styleOf
 
   (* ---- what a name is in the session ---- *)
 
@@ -231,7 +221,7 @@ struct
             val r = (roles, (after, ctx'))
           in
             (* a bound on what is kept: a session types far fewer lines *)
-            if StringMap.numItems (!lines) > 20000 then lines := StringMap.empty else ();
+            if StringMap.size (!lines) > 20000 then lines := StringMap.empty else ();
             lines := StringMap.insert (!lines, key, r);
             r
           end

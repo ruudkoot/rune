@@ -80,15 +80,15 @@ sig
      Raises: `CssPos.CssError` (`Syntax`) if `ruleIdx` is out of range or not a style rule. *)
   val setDeclaration : doc * int * string * string * bool -> doc
 
-  (* `removeDeclaration (d, ruleIdx, prop)` removes declaration `prop` from top-level
+  (* `deleteDeclaration (d, ruleIdx, prop)` deletes declaration `prop` from top-level
      style rule `ruleIdx`. *)
-  val removeDeclaration : doc * int * string -> doc
+  val deleteDeclaration : doc * int * string -> doc
 
   (* `appendItem (d, item)` appends a `CssSheet.sheet_item` to the end of `d`. *)
   val appendItem : doc * CssSheet.sheet_item -> doc
 
-  (* `removeItem (d, idx)` removes the 0-based top-level item `idx` from `d`. *)
-  val removeItem : doc * int -> doc
+  (* `deleteItem (d, idx)` deletes the 0-based top-level item `idx` from `d`. *)
+  val deleteItem : doc * int -> doc
 
   (* ---- Atomic file persistence ---- *)
 

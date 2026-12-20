@@ -1,7 +1,7 @@
 (* Pure-SML '97 relational algebra, unboxed columnar DataFrames, relational-OLAP,
    pluggable SQL pushdown, OLTP HAMT/AVL, WCOJ/Datalog, and DBSP IVM
    (docs/plans/lib/relation.md, M2-M11). *)
-requires collections pretty random json calendar rational sqlite csv end
+requires collections pretty random json calendar rational sqlite csv io binary checksum unicode end
 exports (signature ORD_HASH, structure OrdHash,
          signature FD_SET, structure FdSet,
          signature REL_COL, structure RelCol,
@@ -36,6 +36,7 @@ annotate "demand" in
   rel.sml
   rel_record_sig.sml
   rel_record.sml
+  rel_avl.sml
   rel_table_sig.sml
   rel_table_fn.sml
   rel_oltp_sig.sml

@@ -1,5 +1,5 @@
 (* Implements: FOREIGN_PROJECTION *)
-structure ForeignProjection : FOREIGN_PROJECTION =
+structure ForeignProjection :> FOREIGN_PROJECTION =
 struct
   datatype tree = datatype ForeignPolicy.tree
   exception Error = ForeignModel.Error

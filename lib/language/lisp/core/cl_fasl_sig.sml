@@ -6,7 +6,7 @@
    `LoadTimeValue` records, macro definitions, and `ClCore` / `ClCoreText` /
    `.rbu` payloads in a portable big-endian binary format.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_FASL =
 sig
   (* Raised on malformed, truncated, or version-incompatible FASL data. *)

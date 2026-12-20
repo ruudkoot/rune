@@ -367,16 +367,22 @@ struct
       {headers = !headersRef, rows = DynArray.toVector rowsArr}
     end
 
-  datatype stream_state =
-      LineStart
-    | LineStartCR
-    | FieldStart
-    | InUnquoted
-    | UnquotedCR
-    | InQuoted
-    | QuoteMaybeEnd
-    | AfterQuoteWS
-    | AfterQuoteCR
+  val oneTiB : IntInf.int = IntInf.* (IntInf.fromInt 1048576, IntInf.fromInt 1048576)
+
+  fun toConfig (opts : options) : CsvConfig.config =
+    {
+      delim = #delim opts,
+      quote = #quote opts,
+      hasHeader = #hasHeader opts,
+      trimWhitespace = #trimWhitespace opts,
+      missingTokens = #missingTokens opts,
+      limits = {
+        maxRows = #maxRows opts,
+        maxFields = #maxFields opts,
+        maxCellBytes = #maxCellBytes opts,
+        maxInputBytes = oneTiB
+      }
+    }
 
   fun foldFileCore
         (opts : options,
@@ -386,233 +392,20 @@ struct
          path : string) : 'a =
     let
       val () = validateOptions opts
-      val delim = #delim opts
-      val quote = #quote opts
-      val trim = #trimWhitespace opts
-      val maxRows = #maxRows opts
-      val maxFields = #maxFields opts
-      val maxCellBytes = #maxCellBytes opts
-      val rawUnquotedCap =
-        if trim then
-          let
-            val dbl =
-              if maxCellBytes > (valOf Int.maxInt - 1024) div 2 then
-                valOf Int.maxInt
-              else
-                maxCellBytes * 2 + 1024
-          in
-            Int.max (dbl, 65536)
-          end
-        else
-          maxCellBytes
-
-      val strm = TextIO.openIn path
-      val cellBuf = CharBuf.new 128
-      val lastNonSpaceLen = ref 0
-      val rowArr = DynArray.new (16, "")
-      val headersRef = ref (Vector.fromList [])
-      val sawHeaderRef = ref (not (#hasHeader opts))
-      val rowIdxRef = ref 0
-      val accRef = ref init
-
-      fun pushQuotedChar c =
-        if CharBuf.length cellBuf >= maxCellBytes then
-          raise CsvError "CSV cell exceeds maxCellBytes"
-        else
-          CharBuf.pushChar (cellBuf, c)
-
-      fun pushUnquotedChar c =
-        let
-          val curLen = CharBuf.length cellBuf
-        in
-          if curLen >= rawUnquotedCap then
-            raise CsvError "CSV cell exceeds maxCellBytes"
-          else
-            (CharBuf.pushChar (cellBuf, c);
-             if not trim orelse not (isSpaceNotDelim (delim, c)) then
-               lastNonSpaceLen := curLen + 1
-             else
-               ())
-        end
-
-      fun pushCell s =
-        if DynArray.length rowArr >= maxFields then
-          raise CsvError "CSV row exceeds maxFields"
-        else
-          DynArray.push (rowArr, s)
-
-      fun emitEmptyCell () = pushCell ""
-
-      fun finalizeQuotedCell () =
-        let
-          val s = CharBuf.toString cellBuf
-        in
-          CharBuf.clear cellBuf;
-          lastNonSpaceLen := 0;
-          pushCell s
-        end
-
-      fun finalizeUnquotedCell () =
-        let
-          val rawLen = CharBuf.length cellBuf
-          val keepLen = if trim then !lastNonSpaceLen else rawLen
-        in
-          if keepLen > maxCellBytes then
-            raise CsvError "CSV cell exceeds maxCellBytes"
-          else
-            let
-              val s =
-                if keepLen = 0 then
-                  ""
-                else if keepLen = rawLen then
-                  CharBuf.toString cellBuf
-                else
-                  String.substring (CharBuf.toString cellBuf, 0, keepLen)
-            in
-              CharBuf.clear cellBuf;
-              lastNonSpaceLen := 0;
-              pushCell s
-            end
-        end
-
-      fun finishRecord () =
-        let
-          val rowVec = DynArray.toVector rowArr
-        in
-          DynArray.clear rowArr;
-          if not (!sawHeaderRef) then
-            (sawHeaderRef := true;
-             headersRef := rowVec;
-             onHeader rowVec)
-          else
-            let
-              val r = !rowIdxRef
-            in
-              if r >= maxRows then
-                raise CsvError "CSV exceeds maxRows"
-              else
-                (rowIdxRef := r + 1;
-                 accRef := f (!headersRef, r, rowVec, !accRef))
-            end
-        end
-
-      fun stepChar (st : stream_state, c : char) : stream_state =
-        case st of
-          LineStart =>
-            if c = #"\n" then LineStart
-            else if c = #"\r" then LineStartCR
-            else stepChar (FieldStart, c)
-        | LineStartCR =>
-            if c = #"\n" then LineStart
-            else (pushUnquotedChar #"\r"; stepChar (InUnquoted, c))
-        | FieldStart =>
-            if trim andalso isSpaceNotDelim (delim, c) then
-              FieldStart
-            else if c = quote then
-              InQuoted
-            else if c = delim then
-              (emitEmptyCell (); FieldStart)
-            else if c = #"\n" then
-              (emitEmptyCell (); finishRecord (); LineStart)
-            else if c = #"\r" then
-              UnquotedCR
-            else
-              (pushUnquotedChar c; InUnquoted)
-        | InUnquoted =>
-            if c = quote then
-              raise CsvError "unexpected quote character in unquoted field"
-            else if c = delim then
-              (finalizeUnquotedCell (); FieldStart)
-            else if c = #"\n" then
-              (finalizeUnquotedCell (); finishRecord (); LineStart)
-            else if c = #"\r" then
-              UnquotedCR
-            else
-              (pushUnquotedChar c; InUnquoted)
-        | UnquotedCR =>
-            if c = #"\n" then
-              (finalizeUnquotedCell (); finishRecord (); LineStart)
-            else
-              (pushUnquotedChar #"\r"; stepChar (InUnquoted, c))
-        | InQuoted =>
-            if c = quote then
-              QuoteMaybeEnd
-            else
-              (pushQuotedChar c; InQuoted)
-        | QuoteMaybeEnd =>
-            if c = quote then
-              (pushQuotedChar quote; InQuoted)
-            else if c = delim then
-              (finalizeQuotedCell (); FieldStart)
-            else if c = #"\n" then
-              (finalizeQuotedCell (); finishRecord (); LineStart)
-            else if c = #"\r" then
-              AfterQuoteCR
-            else if trim andalso isSpaceNotDelim (delim, c) then
-              AfterQuoteWS
-            else
-              raise CsvError "unexpected character after closing quote"
-        | AfterQuoteWS =>
-            if c = delim then
-              (finalizeQuotedCell (); FieldStart)
-            else if c = #"\n" then
-              (finalizeQuotedCell (); finishRecord (); LineStart)
-            else if c = #"\r" then
-              AfterQuoteCR
-            else if isSpaceNotDelim (delim, c) then
-              AfterQuoteWS
-            else
-              raise CsvError "unexpected character after closing quote"
-        | AfterQuoteCR =>
-            if c = #"\n" then
-              (finalizeQuotedCell (); finishRecord (); LineStart)
-            else
-              raise CsvError "unexpected character after closing quote"
-
-      fun finishEof (st : stream_state) : unit =
-        case st of
-          LineStart => ()
-        | LineStartCR =>
-            (pushUnquotedChar #"\r"; finalizeUnquotedCell (); finishRecord ())
-        | FieldStart =>
-            (emitEmptyCell (); finishRecord ())
-        | InUnquoted =>
-            (finalizeUnquotedCell (); finishRecord ())
-        | UnquotedCR =>
-            (pushUnquotedChar #"\r"; finalizeUnquotedCell (); finishRecord ())
-        | InQuoted =>
-            raise CsvError "unclosed quoted field"
-        | QuoteMaybeEnd =>
-            (finalizeQuotedCell (); finishRecord ())
-        | AfterQuoteWS =>
-            (finalizeQuotedCell (); finishRecord ())
-        | AfterQuoteCR =>
-            raise CsvError "unexpected character after closing quote"
-
-      fun readLoop (st : stream_state) : unit =
-        let
-          val chunk = TextIO.inputN (strm, 65536)
-          val clen = String.size chunk
-        in
-          if clen = 0 then
-            finishEof st
-          else
-            let
-              fun scanChunk (i, curState) =
-                if i >= clen then
-                  curState
-                else
-                  scanChunk (i + 1, stepChar (curState, String.sub (chunk, i)))
-              val nextState = scanChunk (0, st)
-            in
-              readLoop nextState
-            end
-        end
+      val cfg = toConfig opts
+      val src = ByteSource.fromFile path
+      val reader = CsvStream.fromSource cfg src
+      fun loop (hdrs, acc) =
+        case CsvStream.next reader of
+          CsvStream.Header h => (onHeader h; loop (h, acc))
+        | CsvStream.Row (r, rowVec) => loop (hdrs, f (hdrs, r, rowVec, acc))
+        | CsvStream.EndOfStream => acc
+      val emptyHdrs = Vector.fromList []
     in
-      (readLoop LineStart;
-       TextIO.closeIn strm;
-       !accRef)
-      handle e => (TextIO.closeIn strm; raise e)
+      (loop (emptyHdrs, init) before ByteSource.close src)
+      handle CsvPos.CsvError {message, ...} =>
+               ((ByteSource.close src handle _ => ()); raise CsvError message)
+           | e => ((ByteSource.close src handle _ => ()); raise e)
     end
 
   fun foldFile opts f init path =
@@ -678,21 +471,6 @@ struct
     else
       false
 
-  fun parseDecIntSlice (s : string, off : int, len : int) : int option =
-    let
-      fun go (i, acc) =
-        if i >= off + len then
-          SOME acc
-        else
-          let
-            val d = digitVal (String.sub (s, i))
-          in
-            go (i + 1, acc * 10 - d)
-          end
-    in
-      (go (off, 0)) handle Overflow => NONE
-    end
-
   fun isLeapYear (y : int) : bool =
     y mod 4 = 0 andalso (y mod 100 <> 0 orelse y mod 400 = 0)
 
@@ -752,14 +530,30 @@ struct
 
   fun fitsInt64 (s : string, start : int, finish : int, neg : bool) : bool =
     let
-      val ten = Int64.fromInt 10
-      fun go (i, acc : Int64.int) =
-        if i >= finish then
-          if neg then true else (ignore (Int64.~ acc); true)
-        else
-          go (i + 1, Int64.- (Int64.* (acc, ten), Int64.fromInt (digitVal (String.sub (s, i)))))
+      fun skipZeros i =
+        if i < finish andalso String.sub (s, i) = #"0" then skipZeros (i + 1) else i
+      val nzStart = skipZeros start
+      val len = finish - nzStart
     in
-      go (start, Int64.fromInt 0) handle Overflow => false
+      if len < 19 then true
+      else if len > 19 then false
+      else
+        let
+          val limit = if neg then "9223372036854775808" else "9223372036854775807"
+          fun cmp k =
+            if k >= 19 then true
+            else
+              let
+                val a = String.sub (s, nzStart + k)
+                val b = String.sub (limit, k)
+              in
+                if a < b then true
+                else if a > b then false
+                else cmp (k + 1)
+              end
+        in
+          cmp 0
+        end
     end
 
   fun classifyNumericSlice (s : string, off : int, len : int) : inferred_type =
@@ -790,7 +584,7 @@ struct
               if intDigits = 0 then TString
               else if fitsInt (s, start, finish, neg) then TInt
               else if fitsInt64 (s, start, finish, neg) then TInt64
-              else TReal
+              else TString
             else
               let
                 val (i2, fracDigits) =
@@ -943,119 +737,40 @@ struct
           (DynArray.toList colsArr)
       end
 
-  fun needsQuoting (opts : options, isSingleCol : bool, s : string) : bool =
+  fun writeTableToSink (opts : options, cfg : CsvConfig.config, sink : ByteSink.sink, {headers, rows} : table) : unit =
     let
-      val delim = #delim opts
-      val quote = #quote opts
-      val trim = #trimWhitespace opts
-      val n = String.size s
-    in
-      if n = 0 then
-        isSingleCol
-      else if trim andalso (isSpaceNotDelim (delim, String.sub (s, 0))
-                            orelse isSpaceNotDelim (delim, String.sub (s, n - 1))) then
-        true
-      else
-        let
-          fun scan i =
-            if i >= n then false
-            else
-              let
-                val c = String.sub (s, i)
-              in
-                if c = delim orelse c = quote orelse c = #"\r" orelse c = #"\n" then
-                  true
-                else
-                  scan (i + 1)
-              end
-        in
-          scan 0
-        end
-    end
-
-  fun writeCell (buf : CharBuf.t, opts : options, isSingleCol : bool, s : string) : unit =
-    if needsQuoting (opts, isSingleCol, s) then
-      let
-        val quote = #quote opts
-        val n = String.size s
-        fun writeBody i =
-          if i >= n then ()
-          else
-            let
-              val c = String.sub (s, i)
-            in
-              CharBuf.pushChar (buf, c);
-              if c = quote then CharBuf.pushChar (buf, quote) else ();
-              writeBody (i + 1)
-            end
-      in
-        CharBuf.pushChar (buf, quote);
-        writeBody 0;
-        CharBuf.pushChar (buf, quote)
-      end
-    else
-      CharBuf.pushString (buf, s)
-
-  fun writeRow (buf : CharBuf.t, opts : options, row : string vector) : unit =
-    let
-      val delim = #delim opts
-      val n = Vector.length row
-      val isSingleCol = n = 1
-      fun go i =
-        if i >= n then ()
-        else
-          (if i > 0 then CharBuf.pushChar (buf, delim) else ();
-           writeCell (buf, opts, isSingleCol, Vector.sub (row, i));
-           go (i + 1))
-    in
-      go 0;
-      CharBuf.pushString (buf, "\r\n")
-    end
-
-  fun toString (opts : options) ({headers, rows} : table) : string =
-    let
-      val () = validateOptions opts
-      val buf = CharBuf.new 256
+      val w = CsvStream.writerToSink cfg sink
       val () =
         if #hasHeader opts andalso Vector.length headers > 0 then
-          writeRow (buf, opts, headers)
+          CsvStream.writeRow (w, headers)
         else
           ()
       val nrows = Vector.length rows
       fun go i =
         if i >= nrows then ()
-        else (writeRow (buf, opts, Vector.sub (rows, i)); go (i + 1))
+        else (CsvStream.writeRow (w, Vector.sub (rows, i)); go (i + 1))
     in
       go 0;
-      CharBuf.toString buf
+      CsvStream.finishWriter w
     end
 
-  fun toFile (opts : options) (path : string) ({headers, rows} : table) : unit =
+  fun toString (opts : options) (tbl : table) : string =
     let
       val () = validateOptions opts
-      val strm = TextIO.openOut path
-      val buf = CharBuf.new 4096
-      fun flushIfLarge () =
-        if CharBuf.length buf >= 65536 then
-          (TextIO.output (strm, CharBuf.toString buf);
-           CharBuf.clear buf)
-        else
-          ()
-      val nrows = Vector.length rows
-      fun go i =
-        if i >= nrows then ()
-        else (writeRow (buf, opts, Vector.sub (rows, i)); flushIfLarge (); go (i + 1))
+      val cfg = toConfig opts
+      val (sink, finish) = ByteSink.toBytes ()
     in
-      (if #hasHeader opts andalso Vector.length headers > 0 then
-         writeRow (buf, opts, headers)
-       else
-         ();
-       go 0;
-       if CharBuf.length buf > 0 then
-         TextIO.output (strm, CharBuf.toString buf)
-       else
-         ();
-       TextIO.closeOut strm)
-      handle e => (TextIO.closeOut strm; raise e)
+      writeTableToSink (opts, cfg, sink, tbl)
+      handle CsvPos.CsvError {message, ...} => raise CsvError message;
+      Byte.bytesToString (finish ())
+    end
+
+  fun toFile (opts : options) (path : string) (tbl : table) : unit =
+    let
+      val () = validateOptions opts
+      val cfg = toConfig opts
+    in
+      FileIo.withAtomicFile path (fn sink => writeTableToSink (opts, cfg, sink, tbl))
+      handle CsvPos.CsvError {message, ...} => raise CsvError message
     end
 end

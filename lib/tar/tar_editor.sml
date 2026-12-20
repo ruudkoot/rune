@@ -456,18 +456,13 @@ struct
       FromBytes v => TarStream.addEntry w (hdr, v)
     | FromFile path =>
         let
-          val sz = Position.toLarge (OS.FileSys.fileSize path)
+          val sz = #size (ArchiveFs.statMeta path)
           val ew = TarStream.beginEntry w (hdr, sz)
-          val ins = BinIO.openIn path
-          fun copyLoop () =
-            let val ch = BinIO.inputN (ins, 65536)
-            in
-              if Word8Vector.length ch = 0 then ()
-              else (TarStream.writeChunk (ew, Word8VectorSlice.full ch); copyLoop ())
-            end
-          val () =
-            (copyLoop (); BinIO.closeIn ins)
-            handle ex => (BinIO.closeIn ins handle _ => (); raise ex)
+          val _ =
+            ArchiveFs.streamDiskFile {
+              path = path, chunkSize = 65536,
+              onChunk = fn sl => TarStream.writeChunk (ew, sl)
+            }
         in
           TarStream.endEntry ew
         end
@@ -513,22 +508,6 @@ struct
 
   fun commitAtomic opts ed targetPath =
     FileIo.withAtomicFile targetPath (fn sink => commitToSink opts ed sink)
-
-  fun writeAllFd (fd : Posix.FileSys.file_desc, v : Word8Vector.vector) : unit =
-    let
-      val n = Word8Vector.length v
-      fun go off =
-        if off >= n then ()
-        else
-          let
-            val wrote = Posix.IO.writeVec (fd, Word8VectorSlice.slice (v, off, NONE))
-          in
-            if wrote <= 0 then raiseErr (Tar.IoError, NONE, "short write during TAR appendToFile")
-            else go (off + wrote)
-          end
-    in
-      go 0
-    end
 
   fun allZerosFrom (path : string, startOff : IntInf.int, totalSz : IntInf.int) : bool =
     let
@@ -577,14 +556,11 @@ struct
           let
             val deltaBytes = Tar.createBytes opts additions
             val newEnd = IntInf.+ (eoaOff, IntInf.fromInt (Word8Vector.length deltaBytes))
-            val fd = Posix.FileSys.openf (path, Posix.FileSys.O_RDWR, Posix.FileSys.O.flags [])
             val () =
-              (ignore (Posix.IO.lseek (fd, Position.fromLarge eoaOff, Posix.IO.SEEK_SET));
-               writeAllFd (fd, deltaBytes);
-               Posix.FileSys.ftruncate (fd, Position.fromLarge newEnd);
-               Posix.IO.fsync fd;
-               Posix.IO.close fd)
-              handle ex => (Posix.IO.close fd handle _ => (); raise ex)
+              FileIo.withPatchFile path (fn pf =>
+                (FileIo.patchWriteAt (pf, eoaOff, Word8VectorSlice.full deltaBytes);
+                 FileIo.patchTruncate (pf, newEnd)))
+              handle ex => raiseErr (Tar.IoError, NONE, exnMessage ex)
           in
             ()
           end

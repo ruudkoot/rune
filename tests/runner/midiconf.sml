@@ -9,72 +9,21 @@
      --list               List available check groups *)
 structure MidiConf : sig val run : string list -> unit end =
 struct
-  fun trim s =
-    let
-      val n = String.size s
-      fun isSp c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
-      fun lo i = if i < n andalso isSp (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isSp (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0 val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s = "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-  fun exists p = OS.FileSys.access (p, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-  fun isDir p = OS.FileSys.isDir p handle OS.SysErr _ => false
-  fun rmFile p = (OS.FileSys.remove p handle _ => ())
-
-  fun writeText (p, s) =
-    let val o1 = TextIO.openOut p
-        val () = (TextIO.output (o1, s); TextIO.closeOut o1) handle e => (TextIO.closeOut o1; raise e)
-    in () end
-
-  fun readText p =
-    let val i1 = TextIO.openIn p
-        val s = (TextIO.inputAll i1 handle e => (TextIO.closeIn i1; raise e))
-        val () = TextIO.closeIn i1
-    in s end handle _ => ""
-
-  fun writeBytes (p, v) =
-    let val o1 = BinIO.openOut p
-        val () = (BinIO.output (o1, v); BinIO.closeOut o1) handle e => (BinIO.closeOut o1; raise e)
-    in () end
-
-  fun readBytes p =
-    let val i1 = BinIO.openIn p
-        val v = (BinIO.inputAll i1 handle e => (BinIO.closeIn i1; raise e))
-        val () = BinIO.closeIn i1
-    in v end
-
-  fun mkTmpFile suffix =
-    let val p = OS.FileSys.tmpName () val () = rmFile p in p ^ suffix end
-
-  fun mkTmpDir () =
-    let val d = OS.FileSys.tmpName () val () = rmFile d val () = OS.FileSys.mkDir d in d end
-
-  fun rmTree path =
-    let
-      val isLnk = OS.FileSys.isLink path handle _ => false
-      val isD = (not isLnk) andalso (OS.FileSys.isDir path handle _ => false)
-    in
-      if isD then
-        let val ds = OS.FileSys.openDir path
-            fun lp () =
-              case OS.FileSys.readDir ds of
-                NONE => OS.FileSys.closeDir ds
-              | SOME n => (if n <> "." andalso n <> ".." then rmTree (OS.Path.concat (path, n)) else (); lp ())
-        in lp (); OS.FileSys.rmDir path handle _ => () end
-      else rmFile path
-    end
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  val exists = Sh.exists
+  val isDir = Sh.isDir
+  val writeText = FileIo.writeText
+  fun readText p = FileIo.readText p handle _ => ""
+  val readBytes = FileIo.readBytes
 
   fun runShellStdout cmd =
-    let
-      val outF = mkTmpFile ".out"
-      val errF = mkTmpFile ".err"
-      val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2> " ^ shQuote errF)
-      val out = readText outF
-      val err = readText errF
-      val () = (rmFile outF; rmFile errF)
-    in (OS.Process.isSuccess status, out, err) end
+    ConfHarness.withTempDir "midiconf_sh" (fn dir =>
+      let
+        val outF = OS.Path.concat (dir, "out")
+        val errF = OS.Path.concat (dir, "err")
+        val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2> " ^ shQuote errF)
+      in (OS.Process.isSuccess status, readText outF, readText errF) end)
 
   fun whichTool name =
     let val (ok, out, _) = runShellStdout ("command -v " ^ shQuote name)
@@ -293,24 +242,7 @@ struct
     if not (isDir dir) then (false, "corpus directory not found: " ^ dir)
     else
       let
-        val files = ref ([] : string list)
-        fun walk d =
-          let val ds = OS.FileSys.openDir d
-              fun lp () =
-                case OS.FileSys.readDir ds of
-                  NONE => OS.FileSys.closeDir ds
-                | SOME n =>
-                    (if n <> "." andalso n <> ".." then
-                       let val p = OS.Path.concat (d, n)
-                       in
-                         if isDir p then walk p
-                         else if String.isSuffix ".mid" n orelse String.isSuffix ".rmi" n orelse String.isSuffix ".midi2" n then
-                           files := p :: !files
-                         else ()
-                       end
-                     else (); lp ())
-          in lp () end handle _ => ()
-        val () = walk dir
+        val files = ConfHarness.walkFiles {root = dir, exts = [".mid", ".rmi", ".midi2"]}
         val okCnt = ref 0 val failCnt = ref 0
         val () = List.app (fn f =>
           let val b = readBytes f
@@ -322,80 +254,81 @@ struct
                     val rt = MidiSmf.parseBytes MidiSmf.defaultParseOptions (MidiSmf.encodeBytes MidiSmf.defaultWriteOptions s)
                 in if length (#tracks s) = length (#tracks rt) then okCnt := !okCnt + 1 else failCnt := !failCnt + 1 end)
                handle _ => failCnt := !failCnt + 1)
-          end) (List.rev (!files))
+          end) files
       in
         (!failCnt = 0, "corpus: " ^ Int.toString (!okCnt) ^ " passed, " ^ Int.toString (!failCnt) ^ " failed")
       end
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val noOracle = ref false
       val reqOracles = ref false
       val onlyRef = ref (NONE : string option)
       val corpusDir = ref (NONE : string option)
-      val listOnly = ref false
       fun parseArgs [] = ()
         | parseArgs ("--no-oracle" :: r) = (noOracle := true; parseArgs r)
         | parseArgs ("--require-oracles" :: r) = (reqOracles := true; parseArgs r)
-        | parseArgs ("--list" :: r) = (listOnly := true; parseArgs r)
         | parseArgs ("--only" :: g :: r) = (onlyRef := SOME g; parseArgs r)
         | parseArgs ("--midi-corpus" :: d :: r) = (corpusDir := SOME d; parseArgs r)
         | parseArgs ("--ump-vectors" :: d :: r) = (corpusDir := SOME d; parseArgs r)
         | parseArgs (_ :: r) = parseArgs r
-      val () = parseArgs args
+      val () = parseArgs (#rest opts)
       val groupNames = [
         "offline-midi-golden", "midicsv-oracle", "mido-python-oracle",
         "smfsh-libsmf-oracle", "abcmidi-oracle", "fluidsynth-oracle", "midi-corpus"
       ]
     in
-      if !listOnly then List.app (fn g => print (g ^ "\n")) groupNames
+      if #listOnly opts then List.app (fn g => print (g ^ "\n")) groupNames
       else
-        let
-          val dir = mkTmpDir ()
-          val passes = ref 0 val fails = ref 0 val skips = ref 0
-          fun runGroup (name, f : unit -> bool option * string) =
-            let val shouldRun = case !onlyRef of SOME g => g = name | NONE => true
-            in
-              if not shouldRun then ()
-              else
-                case (f () handle MidiError.Error e => (SOME false, MidiError.toString e)
-                                 | ex => (SOME false, "exception: " ^ General.exnMessage ex)) of
-                  (SOME true, m) => (passes := !passes + 1; print ("PASS midiconf/" ^ name ^ ": " ^ m ^ "\n"))
-                | (SOME false, m) => (fails := !fails + 1; print ("FAIL midiconf/" ^ name ^ ": " ^ m ^ "\n"))
-                | (NONE, m) => (skips := !skips + 1; print ("SKIP midiconf/" ^ name ^ ": " ^ m ^ "\n"))
-            end
+        ConfHarness.withTempDir "midiconf" (fn dir =>
+          let
+            val tally = ConfHarness.newTally {suite = "midiconf", maxPrint = #maxPrint opts}
+            fun runGroup (name, f : unit -> bool option * string) =
+              let
+                val shouldRun =
+                  (case !onlyRef of SOME g => g = name | NONE => true)
+                  andalso ConfHarness.matchesFilter (opts, name)
+              in
+                if not shouldRun then ()
+                else
+                  case (f () handle MidiError.Error e => (SOME false, MidiError.toString e)
+                                   | ex => (SOME false, "exception: " ^ General.exnMessage ex)) of
+                    (SOME true, m) => (ConfHarness.recordPass (tally, name); print ("PASS midiconf/" ^ name ^ ": " ^ m ^ "\n"))
+                  | (SOME false, m) => ConfHarness.recordFail (tally, "midiconf/" ^ name, m)
+                  | (NONE, m) => (ConfHarness.recordSkip (tally, name, m); print ("SKIP midiconf/" ^ name ^ ": " ^ m ^ "\n"))
+              end
 
-          val () = runGroup ("offline-midi-golden", fn () => let val (ok, m) = checkOfflineGolden () in (SOME ok, m) end)
-          val () = runGroup ("midicsv-oracle", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case (whichTool "midicsv", whichTool "csvmidi") of
-              (SOME b1, SOME b2) => let val (ok, m) = checkMidicsv (b1, b2, dir) in (SOME ok, m) end
-            | _ => if !reqOracles then (SOME false, "midicsv/csvmidi not found") else (NONE, "midicsv not installed"))
-          val () = runGroup ("mido-python-oracle", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case whichTool "python3" of
-              NONE => if !reqOracles then (SOME false, "python3 not found") else (NONE, "python3 not installed")
-            | SOME b => let val (ok, m) = checkMido (b, dir) in (SOME ok, m) end)
-          val () = runGroup ("smfsh-libsmf-oracle", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case whichTool "smfsh" of
-              NONE => if !reqOracles then (SOME false, "smfsh not found") else (NONE, "smfsh not installed")
-            | SOME b => let val (ok, m) = checkSmfsh (b, dir) in (SOME ok, m) end)
-          val () = runGroup ("abcmidi-oracle", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case (whichTool "abc2midi", whichTool "midi2abc") of
-              (SOME b1, SOME b2) => let val (ok, m) = checkAbcMidi (b1, b2, dir) in (SOME ok, m) end
-            | _ => if !reqOracles then (SOME false, "abc2midi/midi2abc not found") else (NONE, "abcmidi not installed"))
-          val () = runGroup ("fluidsynth-oracle", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case whichTool "fluidsynth" of
-              NONE => if !reqOracles then (SOME false, "fluidsynth not found") else (NONE, "fluidsynth not installed")
-            | SOME b => let val (ok, m) = checkFluidSynth (b, dir) in (SOME ok, m) end)
-          val () = case !corpusDir of NONE => () | SOME d => runGroup ("midi-corpus", fn () => let val (ok, m) = checkCorpus d in (SOME ok, m) end)
-          val () = rmTree dir
-          val () = print ("midiconf summary: " ^ Int.toString (!passes) ^ " passed, " ^ Int.toString (!fails) ^ " failed, " ^ Int.toString (!skips) ^ " skipped\n")
-        in
-          if !fails > 0 then OS.Process.exit OS.Process.failure else ()
-        end
+            val () = runGroup ("offline-midi-golden", fn () => let val (ok, m) = checkOfflineGolden () in (SOME ok, m) end)
+            val () = runGroup ("midicsv-oracle", fn () =>
+              if !noOracle then (NONE, "--no-oracle")
+              else case (whichTool "midicsv", whichTool "csvmidi") of
+                (SOME b1, SOME b2) => let val (ok, m) = checkMidicsv (b1, b2, dir) in (SOME ok, m) end
+              | _ => if !reqOracles then (SOME false, "midicsv/csvmidi not found") else (NONE, "midicsv not installed"))
+            val () = runGroup ("mido-python-oracle", fn () =>
+              if !noOracle then (NONE, "--no-oracle")
+              else case whichTool "python3" of
+                NONE => if !reqOracles then (SOME false, "python3 not found") else (NONE, "python3 not installed")
+              | SOME b => let val (ok, m) = checkMido (b, dir) in (SOME ok, m) end)
+            val () = runGroup ("smfsh-libsmf-oracle", fn () =>
+              if !noOracle then (NONE, "--no-oracle")
+              else case whichTool "smfsh" of
+                NONE => if !reqOracles then (SOME false, "smfsh not found") else (NONE, "smfsh not installed")
+              | SOME b => let val (ok, m) = checkSmfsh (b, dir) in (SOME ok, m) end)
+            val () = runGroup ("abcmidi-oracle", fn () =>
+              if !noOracle then (NONE, "--no-oracle")
+              else case (whichTool "abc2midi", whichTool "midi2abc") of
+                (SOME b1, SOME b2) => let val (ok, m) = checkAbcMidi (b1, b2, dir) in (SOME ok, m) end
+              | _ => if !reqOracles then (SOME false, "abc2midi/midi2abc not found") else (NONE, "abcmidi not installed"))
+            val () = runGroup ("fluidsynth-oracle", fn () =>
+              if !noOracle then (NONE, "--no-oracle")
+              else case whichTool "fluidsynth" of
+                NONE => if !reqOracles then (SOME false, "fluidsynth not found") else (NONE, "fluidsynth not installed")
+              | SOME b => let val (ok, m) = checkFluidSynth (b, dir) in (SOME ok, m) end)
+            val () = case !corpusDir of NONE => () | SOME d => runGroup ("midi-corpus", fn () => let val (ok, m) = checkCorpus d in (SOME ok, m) end)
+          in
+            if OS.Process.isSuccess (ConfHarness.finish tally) then ()
+            else OS.Process.exit OS.Process.failure
+          end)
     end
 end

@@ -9,61 +9,20 @@
      --list                 List available check groups *)
 structure FlacConf : sig val run : string list -> unit end =
 struct
-  fun trim s =
-    let
-      val n = String.size s
-      fun isSp c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
-      fun lo i = if i < n andalso isSp (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isSp (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0 val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s = "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-  fun exists p = OS.FileSys.access (p, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-  fun isDir p = OS.FileSys.isDir p handle OS.SysErr _ => false
-  fun rmFile p = (OS.FileSys.remove p handle _ => ())
-
-  fun writeText (p, s) =
-    let val o1 = TextIO.openOut p
-        val () = (TextIO.output (o1, s); TextIO.closeOut o1) handle e => (TextIO.closeOut o1; raise e)
-    in () end
-
-  fun readText p =
-    let val i1 = TextIO.openIn p
-        val s = (TextIO.inputAll i1 handle e => (TextIO.closeIn i1; raise e))
-        val () = TextIO.closeIn i1
-    in s end handle _ => ""
-
-  fun mkTmpFile suffix =
-    let val p = OS.FileSys.tmpName () val () = rmFile p in p ^ suffix end
-
-  fun mkTmpDir () =
-    let val d = OS.FileSys.tmpName () val () = rmFile d val () = OS.FileSys.mkDir d in d end
-
-  fun rmTree path =
-    let
-      val isLnk = OS.FileSys.isLink path handle _ => false
-      val isD = (not isLnk) andalso (OS.FileSys.isDir path handle _ => false)
-    in
-      if isD then
-        let val ds = OS.FileSys.openDir path
-            fun lp () =
-              case OS.FileSys.readDir ds of
-                NONE => OS.FileSys.closeDir ds
-              | SOME n => (if n <> "." andalso n <> ".." then rmTree (OS.Path.concat (path, n)) else (); lp ())
-        in lp (); OS.FileSys.rmDir path handle _ => () end
-      else rmFile path
-    end
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  val exists = Sh.exists
+  val isDir = Sh.isDir
+  val writeText = FileIo.writeText
+  fun readText p = FileIo.readText p handle _ => ""
 
   fun runShellStdout cmd =
-    let
-      val outF = mkTmpFile ".out"
-      val errF = mkTmpFile ".err"
-      val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2> " ^ shQuote errF)
-      val out = readText outF
-      val err = readText errF
-      val () = (rmFile outF; rmFile errF)
-    in (OS.Process.isSuccess status, out, err) end
+    ConfHarness.withTempDir "flacconf_sh" (fn dir =>
+      let
+        val outF = OS.Path.concat (dir, "out")
+        val errF = OS.Path.concat (dir, "err")
+        val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2> " ^ shQuote errF)
+      in (OS.Process.isSuccess status, readText outF, readText errF) end)
 
   fun whichTool name =
     let val (ok, out, _) = runShellStdout ("command -v " ^ shQuote name)
@@ -349,94 +308,78 @@ struct
     if not (isDir dir) then (false, "corpus directory not found: " ^ dir)
     else
       let
-        val files = ref ([] : (string * bool) list) (* (path, isFaulty) *)
-        fun walk (d, inFaulty) =
-          let val ds = OS.FileSys.openDir d
-              fun lp () =
-                case OS.FileSys.readDir ds of
-                  NONE => OS.FileSys.closeDir ds
-                | SOME n =>
-                    (if n <> "." andalso n <> ".." then
-                       let val fp = OS.Path.concat (d, n)
-                           val fNow = inFaulty orelse String.isSubstring "faulty" n
-                       in
-                         if isDir fp then walk (fp, fNow)
-                         else if String.isSuffix ".flac" n orelse String.isSuffix ".oga" n then
-                           files := (fp, fNow) :: !files
-                         else ()
-                       end
-                     else (); lp ())
-          in lp () end handle _ => ()
-        val () = walk (dir, false)
+        val files = ConfHarness.walkFiles {root = dir, exts = [".flac", ".oga"]}
         val okCnt = ref 0 val failCnt = ref 0
-        val () = List.app (fn (f, isFaulty) =>
+        val () = List.app (fn f =>
           let
-            val raw = let val i = BinIO.openIn f val v = BinIO.inputAll i val () = BinIO.closeIn i in v end
+            val isFaulty = String.isSubstring "faulty" f
+            val raw = FileIo.readBytes f
           in
             if isFaulty then
               let val rej = (ignore (Flac.decodeWithLimits Flac.strictLimits raw); false) handle Flac.FlacError _ => true | _ => true
               in if rej then okCnt := !okCnt + 1 else failCnt := !failCnt + 1 end
             else
               ((ignore (Flac.decodeWithLimits Flac.strictLimits raw); okCnt := !okCnt + 1) handle _ => failCnt := !failCnt + 1)
-          end) (List.rev (!files))
+          end) files
       in (!failCnt = 0, "flac-corpus: " ^ Int.toString (!okCnt) ^ " passed, " ^ Int.toString (!failCnt) ^ " failed") end
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val noOracle = ref false
       val reqOracles = ref false
       val onlyRef = ref (NONE : string option)
       val corpusDir = ref (NONE : string option)
-      val listOnly = ref false
       fun parseArgs [] = ()
         | parseArgs ("--no-oracle" :: r) = (noOracle := true; parseArgs r)
         | parseArgs ("--require-oracles" :: r) = (reqOracles := true; parseArgs r)
-        | parseArgs ("--list" :: r) = (listOnly := true; parseArgs r)
         | parseArgs ("--only" :: g :: r) = (onlyRef := SOME g; parseArgs r)
         | parseArgs ("--flac-test-files" :: d :: r) = (corpusDir := SOME d; parseArgs r)
         | parseArgs ("--flac-corpus" :: d :: r) = (corpusDir := SOME d; parseArgs r)
         | parseArgs (_ :: r) = parseArgs r
-      val () = parseArgs args
+      val () = parseArgs (#rest opts)
       val groups = [
         "offline-flac-golden", "libflac-reference-oracle",
         "libsndfile-flac-oracle", "fluidsynth-wav-flac-oracle", "flac-test-files"
       ]
     in
-      if !listOnly then List.app (fn g => print (g ^ "\n")) groups
+      if #listOnly opts then List.app (fn g => print (g ^ "\n")) groups
       else
-        let
-          val dir = mkTmpDir ()
-          val passes = ref 0 val fails = ref 0 val skips = ref 0
-          fun runGroup (name, f : unit -> bool option * string) =
-            let val shouldRun = case !onlyRef of SOME g => g = name | NONE => true
-            in
-              if not shouldRun then ()
-              else
-                case (f () handle Flac.FlacError {message, ...} => (SOME false, "FlacError: " ^ message)
-                                 | ex => (SOME false, "exception: " ^ General.exnMessage ex)) of
-                  (SOME true, m) => (passes := !passes + 1; print ("PASS flacconf/" ^ name ^ ": " ^ m ^ "\n"))
-                | (SOME false, m) => (fails := !fails + 1; print ("FAIL flacconf/" ^ name ^ ": " ^ m ^ "\n"))
-                | (NONE, m) => (skips := !skips + 1; print ("SKIP flacconf/" ^ name ^ ": " ^ m ^ "\n"))
-            end
-          fun withPy f =
-            if !noOracle then (NONE, "--no-oracle")
-            else case whichTool "python3" of
-              NONE => if !reqOracles then (SOME false, "python3 not found") else (NONE, "python3 not installed")
-            | SOME py => let val (ok, m) = f py in (SOME ok, m) end
+        ConfHarness.withTempDir "flacconf" (fn dir =>
+          let
+            val tally = ConfHarness.newTally {suite = "flacconf", maxPrint = #maxPrint opts}
+            fun runGroup (name, f : unit -> bool option * string) =
+              let
+                val shouldRun =
+                  (case !onlyRef of SOME g => g = name | NONE => true)
+                  andalso ConfHarness.matchesFilter (opts, name)
+              in
+                if not shouldRun then ()
+                else
+                  case (f () handle Flac.FlacError {message, ...} => (SOME false, "FlacError: " ^ message)
+                                   | ex => (SOME false, "exception: " ^ General.exnMessage ex)) of
+                    (SOME true, m) => (ConfHarness.recordPass (tally, name); print ("PASS flacconf/" ^ name ^ ": " ^ m ^ "\n"))
+                  | (SOME false, m) => ConfHarness.recordFail (tally, "flacconf/" ^ name, m)
+                  | (NONE, m) => (ConfHarness.recordSkip (tally, name, m); print ("SKIP flacconf/" ^ name ^ ": " ^ m ^ "\n"))
+              end
+            fun withPy f =
+              if !noOracle then (NONE, "--no-oracle")
+              else case whichTool "python3" of
+                NONE => if !reqOracles then (SOME false, "python3 not found") else (NONE, "python3 not installed")
+              | SOME py => let val (ok, m) = f py in (SOME ok, m) end
 
-          val () = runGroup ("offline-flac-golden", fn () => let val (ok, m) = checkOfflineGolden () in (SOME ok, m) end)
-          val () = runGroup ("libflac-reference-oracle", fn () => withPy (fn py => checkLibFlac (py, dir)))
-          val () = runGroup ("libsndfile-flac-oracle", fn () => withPy (fn py => checkLibsndfileFlac (py, dir)))
-          val () = runGroup ("fluidsynth-wav-flac-oracle", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case whichTool "fluidsynth" of
-              NONE => if !reqOracles then (SOME false, "fluidsynth not found") else (NONE, "fluidsynth not installed")
-            | SOME fs => let val (ok, m) = checkFluidSynthFlac (fs, dir) in (SOME ok, m) end)
-          val () = case !corpusDir of NONE => () | SOME d => runGroup ("flac-test-files", fn () => let val (ok, m) = checkCorpus d in (SOME ok, m) end)
-          val () = rmTree dir
-          val () = print ("flacconf summary: " ^ Int.toString (!passes) ^ " passed, " ^ Int.toString (!fails) ^ " failed, " ^ Int.toString (!skips) ^ " skipped\n")
-        in
-          if !fails > 0 then OS.Process.exit OS.Process.failure else ()
-        end
+            val () = runGroup ("offline-flac-golden", fn () => let val (ok, m) = checkOfflineGolden () in (SOME ok, m) end)
+            val () = runGroup ("libflac-reference-oracle", fn () => withPy (fn py => checkLibFlac (py, dir)))
+            val () = runGroup ("libsndfile-flac-oracle", fn () => withPy (fn py => checkLibsndfileFlac (py, dir)))
+            val () = runGroup ("fluidsynth-wav-flac-oracle", fn () =>
+              if !noOracle then (NONE, "--no-oracle")
+              else case whichTool "fluidsynth" of
+                NONE => if !reqOracles then (SOME false, "fluidsynth not found") else (NONE, "fluidsynth not installed")
+              | SOME fs => let val (ok, m) = checkFluidSynthFlac (fs, dir) in (SOME ok, m) end)
+            val () = case !corpusDir of NONE => () | SOME d => runGroup ("flac-test-files", fn () => let val (ok, m) = checkCorpus d in (SOME ok, m) end)
+          in
+            if OS.Process.isSuccess (ConfHarness.finish tally) then ()
+            else OS.Process.exit OS.Process.failure
+          end)
     end
 end

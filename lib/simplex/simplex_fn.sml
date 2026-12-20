@@ -14,6 +14,22 @@ struct
   type lin = (F.num * var) list * F.num
   datatype rel = Eq | Le | Lt | Ge | Gt
   datatype opt_result = Unbounded | Infeasible | Optimal of F.num * bool
+  type budget = {maxPivots : int, maxNodes : int, maxIneqs : int}
+
+  val defaultBudget : budget =
+    {maxPivots = 100000, maxNodes = 100000, maxIneqs = 50000}
+
+  exception BudgetExceeded of string
+
+  fun validateBudget ({maxPivots, maxNodes, maxIneqs} : budget) : unit =
+    if Int.< (maxPivots, 0) orelse Int.< (maxNodes, 0) orelse Int.< (maxIneqs, 0) then
+      raise Domain
+    else ()
+
+  fun checkLinFinite ((terms, const) : lin) : unit =
+    if not (F.isFinite const) orelse not (List.all (fn (c, _) => F.isFinite c) terms) then
+      raise Domain
+    else ()
 
   (* Symbolic extended numbers v + k * eps with infinitesimal eps > 0. *)
   type ext = F.num * F.num
@@ -296,7 +312,7 @@ struct
   (* Dutertre-de Moura feasibility restoration with Bland's anti-cycling rule:
      always picks the smallest violating basic variable i and the smallest
      suitable non-basic variable j in row i. *)
-  fun check (st : state) : bool =
+  fun checkWithLimit (maxPivots : int, st : state) : bool =
     let
       val n = !(#nVars st)
       val basicArr = !(#isBasic st)
@@ -341,16 +357,22 @@ struct
               else findSuitable (needIncrease, rest)
             end
 
-      fun loop () =
+      fun loop (pivots : int) =
         case findViolating 0 of
           NONE => true
         | SOME (i, needInc, targetI) =>
             (case findSuitable (needInc, Array.sub (rowsArr, i)) of
                NONE => false
-             | SOME j => (pivotAndUpdate (st, i, j, targetI); loop ()))
+             | SOME j =>
+                 if Int.>= (pivots, maxPivots) then
+                   raise BudgetExceeded "Simplex: pivot budget exceeded"
+                 else
+                   (pivotAndUpdate (st, i, j, targetI); loop (Int.+ (pivots, 1))))
     in
-      loop ()
+      loop 0
     end
+
+  fun check (st : state) : bool = checkWithLimit (#maxPivots defaultBudget, st)
 
   fun recomputeBasicBetas (st : state) : unit =
     let
@@ -589,90 +611,108 @@ struct
         terms
     end
 
-  fun addConstraint (st : state, (terms, const) : lin, rel : rel) : bool =
-    if not (!(#feasible st)) then false
-    else
-      let
-        val n0 = !(#nVars st)
-        val norm = normalizeTerms terms
-        val () =
-          List.app
-            (fn (v, _) => if Int.< (v, 0) orelse Int.>= (v, n0) then raise Subscript else ())
-            norm
-      in
-        case norm of
-          [] =>
-            if checkConstRel (const, rel) then true
-            else (pushTrail (st, TrailSetInfeasible); #feasible st := false; false)
-        | _ =>
-            let
-              (* Snapshot current feasible assignment so rollback on failure
-                 restores a valid feasible point in O(n) without extra pivots. *)
-              val betaArr = !(#beta st)
-              val savedBeta = Vector.tabulate (n0, fn i => Array.sub (betaArr, i))
-              val innerMark = checkpoint st
+  fun addConstraintWithBudget (budget : budget) (st : state, (terms, const) : lin, rel : rel) : bool =
+    let
+      val () = validateBudget budget
+      val n0 = !(#nVars st)
+      val () =
+        List.app
+          (fn (_, v) => if Int.< (v, 0) orelse Int.>= (v, n0) then raise Subscript else ())
+          terms
+      val () = checkLinFinite (terms, const)
+    in
+      if not (!(#feasible st)) then false
+      else
+        let
+          val norm = normalizeTerms terms
+        in
+          case norm of
+            [] =>
+              if checkConstRel (const, rel) then true
+              else (pushTrail (st, TrailSetInfeasible); #feasible st := false; false)
+          | _ =>
+              let
+                (* Snapshot current feasible assignment so rollback on failure
+                   restores a valid feasible point in O(n) without extra pivots. *)
+                val betaArr = !(#beta st)
+                val savedBeta = Vector.tabulate (n0, fn i => Array.sub (betaArr, i))
+                val innerMark = checkpoint st
 
-              fun failConstraint () =
-                let
-                  val () = restore (st, innerMark)
-                  val curBeta = !(#beta st)
-                  val basicArr = !(#isBasic st)
-                  fun restoreNonBasic i =
-                    if i = n0 then ()
-                    else
-                      (if not (Array.sub (basicArr, i)) then
-                         Array.update (curBeta, i, Vector.sub (savedBeta, i))
-                       else ();
-                       restoreNonBasic (Int.+ (i, 1)))
-                in
-                  restoreNonBasic 0;
-                  recomputeBasicBetas st;
-                  ignore (check st);
-                  pushTrail (st, TrailSetInfeasible);
-                  #feasible st := false;
-                  false
-                end
+                fun rollbackToMark () =
+                  let
+                    val () = restore (st, innerMark)
+                    val curBeta = !(#beta st)
+                    val basicArr = !(#isBasic st)
+                    fun restoreNonBasic i =
+                      if i = n0 then ()
+                      else
+                        (if not (Array.sub (basicArr, i)) then
+                           Array.update (curBeta, i, Vector.sub (savedBeta, i))
+                         else ();
+                         restoreNonBasic (Int.+ (i, 1)))
+                  in
+                    restoreNonBasic 0;
+                    recomputeBasicBetas st
+                  end
 
-              val okBound =
-                case norm of
-                  [(v, c)] =>
-                    let
-                      val rhs = F.div (F.neg const, c)
-                      val rel' = if F.compare (c, F.zero) = LESS then flipRel rel else rel
-                    in
-                      assertBound (st, v, rel', rhs)
-                    end
-                | _ =>
-                    let
-                      val nbRow = expressNonBasic (st, norm)
-                    in
-                      case nbRow of
-                        [] => checkConstRel (const, rel)
-                      | [(j, c)] =>
-                          let
-                            val rhs = F.div (F.neg const, c)
-                            val rel' = if F.compare (c, F.zero) = LESS then flipRel rel else rel
-                          in
-                            assertBound (st, j, rel', rhs)
-                          end
-                      | _ =>
-                          let
-                            val s = allocVar st
-                            val basicArr = !(#isBasic st)
-                            val rowsArr = !(#rows st)
-                            val betaCur = !(#beta st)
-                            val () = Array.update (basicArr, s, true)
-                            val () = Array.update (rowsArr, s, nbRow)
-                            val () = Array.update (betaCur, s, evalRow (st, nbRow))
-                          in
-                            assertBound (st, s, rel, F.neg const)
-                          end
-                    end
-            in
-              if okBound andalso check st then true
-              else failConstraint ()
-            end
-      end
+                fun failConstraint () =
+                  (rollbackToMark ();
+                   ignore (check st);
+                   pushTrail (st, TrailSetInfeasible);
+                   #feasible st := false;
+                   false)
+
+                val okBound =
+                  (case norm of
+                     [(v, c)] =>
+                       let
+                         val rhs = F.div (F.neg const, c)
+                         val rel' = if F.compare (c, F.zero) = LESS then flipRel rel else rel
+                       in
+                         assertBound (st, v, rel', rhs)
+                       end
+                   | _ =>
+                       let
+                         val nbRow = expressNonBasic (st, norm)
+                       in
+                         case nbRow of
+                           [] => checkConstRel (const, rel)
+                         | [(j, c)] =>
+                             let
+                               val rhs = F.div (F.neg const, c)
+                               val rel' = if F.compare (c, F.zero) = LESS then flipRel rel else rel
+                             in
+                               assertBound (st, j, rel', rhs)
+                             end
+                         | _ =>
+                             let
+                               val s = allocVar st
+                               val basicArr = !(#isBasic st)
+                               val rowsArr = !(#rows st)
+                               val betaCur = !(#beta st)
+                               val () = Array.update (basicArr, s, true)
+                               val () = Array.update (rowsArr, s, nbRow)
+                               val () = Array.update (betaCur, s, evalRow (st, nbRow))
+                             in
+                               assertBound (st, s, rel, F.neg const)
+                             end
+                       end)
+                  handle e => (rollbackToMark (); raise e)
+              in
+                if okBound then
+                  let
+                    val sat = checkWithLimit (#maxPivots budget, st)
+                      handle e => (rollbackToMark (); raise e)
+                  in
+                    if sat then true else failConstraint ()
+                  end
+                else failConstraint ()
+              end
+        end
+    end
+
+  fun addConstraint (st : state, lin : lin, rel : rel) : bool =
+    addConstraintWithBudget defaultBudget (st, lin, rel)
 
   fun entailed (st : state, lin : lin, rel : rel) : bool =
     if not (!(#feasible st)) then true
@@ -701,17 +741,21 @@ struct
       FlipSelf of ext
     | PivotBasic of var * ext
 
-  fun inf (st : state, (terms, const) : lin) : opt_result =
-    if not (!(#feasible st)) then Infeasible
-    else
-      let
-        val n = !(#nVars st)
-        val norm = normalizeTerms terms
-        val () =
-          List.app
-            (fn (v, _) => if Int.< (v, 0) orelse Int.>= (v, n) then raise Subscript else ())
-            norm
-        val basicArr = !(#isBasic st)
+  fun infWithBudget (budget : budget) (st : state, (terms, const) : lin) : opt_result =
+    let
+      val () = validateBudget budget
+      val n = !(#nVars st)
+      val () =
+        List.app
+          (fn (_, v) => if Int.< (v, 0) orelse Int.>= (v, n) then raise Subscript else ())
+          terms
+      val () = checkLinFinite (terms, const)
+    in
+      if not (!(#feasible st)) then Infeasible
+      else
+        let
+          val norm = normalizeTerms terms
+          val basicArr = !(#isBasic st)
         val rowsArr = !(#rows st)
         val lowerArr = !(#lower st)
         val upperArr = !(#upper st)
@@ -810,40 +854,57 @@ struct
             scan (0, initBest)
           end
 
-        fun loop (obj : row) : opt_result =
-          case findEntering obj of
-            NONE =>
-              let
-                val (v, k) = eAdd (evalRow (st, obj), eOf const)
-                val strict = F.compare (k, F.zero) = GREATER
-              in
-                Optimal (v, strict)
-              end
-          | SOME (j, dj, incJ) =>
-              (case findLeaving (j, incJ) of
-                 NONE => Unbounded
-               | SOME (_, FlipSelf targetJ) =>
-                   (updateNonBasic (st, j, targetJ); loop obj)
-               | SOME (_, PivotBasic (i, targetI)) =>
-                   let
-                     val () = pivotAndUpdate (st, i, j, targetI)
-                     val obj' = addScaledRow (removeRow (obj, j), dj, Array.sub (rowsArr, j))
-                   in
-                     loop obj'
-                   end)
-      in
-        loop (expressNonBasic (st, norm))
-      end
+          val maxPivots = #maxPivots budget
 
-  fun sup (st : state, (terms, const) : lin) : opt_result =
+          fun loop (obj : row, pivots : int) : opt_result =
+            case findEntering obj of
+              NONE =>
+                let
+                  val (v, k) = eAdd (evalRow (st, obj), eOf const)
+                  val strict = F.compare (k, F.zero) = GREATER
+                in
+                  Optimal (v, strict)
+                end
+            | SOME (j, dj, incJ) =>
+                (case findLeaving (j, incJ) of
+                   NONE => Unbounded
+                 | SOME (_, FlipSelf targetJ) =>
+                     if Int.>= (pivots, maxPivots) then
+                       raise BudgetExceeded "Simplex: pivot budget exceeded"
+                     else
+                       (updateNonBasic (st, j, targetJ); loop (obj, Int.+ (pivots, 1)))
+                 | SOME (_, PivotBasic (i, targetI)) =>
+                     if Int.>= (pivots, maxPivots) then
+                       raise BudgetExceeded "Simplex: pivot budget exceeded"
+                     else
+                       let
+                         val () = pivotAndUpdate (st, i, j, targetI)
+                         val obj' = addScaledRow (removeRow (obj, j), dj, Array.sub (rowsArr, j))
+                       in
+                         loop (obj', Int.+ (pivots, 1))
+                       end)
+        in
+          loop (expressNonBasic (st, norm), 0)
+        end
+    end
+
+  fun inf (st : state, lin : lin) : opt_result =
+    infWithBudget defaultBudget (st, lin)
+
+  fun supWithBudget (budget : budget) (st : state, (terms, const) : lin) : opt_result =
     let
+      val () = validateBudget budget
+      val () = checkLinFinite (terms, const)
       val negLin = (List.map (fn (c, v) => (F.neg c, v)) terms, F.neg const)
     in
-      case inf (st, negLin) of
+      case infWithBudget budget (st, negLin) of
         Unbounded => Unbounded
       | Infeasible => Infeasible
       | Optimal (v, strict) => Optimal (F.neg v, strict)
     end
+
+  fun sup (st : state, lin : lin) : opt_result =
+    supWithBudget defaultBudget (st, lin)
 
   fun fixedValue (st : state, v : var) : F.num option =
     if not (!(#feasible st)) then NONE
@@ -896,21 +957,28 @@ struct
     end
 
   (* Branch-and-bound mixed-integer minimization. *)
-  fun bbInf (st : state, intVars : var list, lin : lin, eps : F.num)
+  fun bbInfWithBudget (budget : budget) (st : state, intVars : var list, lin : lin, eps : F.num)
       : (F.num * (var * F.num) list) option =
-    if not (!(#feasible st)) then NONE
-    else
-      let
-        val n0 = !(#nVars st)
-        val () =
-          List.app
-            (fn v => if Int.< (v, 0) orelse Int.>= (v, n0) then raise Subscript else ())
-            intVars
-        val uniqInts = dedupVars intVars
-        val epsPos = F.compare (eps, F.zero) = GREATER
-        val half = F.div (F.one, F.add (F.one, F.one))
-        val z1 = IntInf.fromInt 1
-        val best : (F.num * bool * (var * F.num) list) option ref = ref NONE
+    let
+      val () = validateBudget budget
+      val () = if not (F.isFinite eps) then raise Domain else ()
+      val () = checkLinFinite lin
+      val n0 = !(#nVars st)
+      val () =
+        List.app
+          (fn v => if Int.< (v, 0) orelse Int.>= (v, n0) then raise Subscript else ())
+          intVars
+    in
+      if not (!(#feasible st)) then NONE
+      else
+        let
+          val uniqInts = dedupVars intVars
+          val epsPos = F.compare (eps, F.zero) = GREATER
+          val half = F.div (F.one, F.add (F.one, F.one))
+          val z1 = IntInf.fromInt 1
+          val best : (F.num * bool * (var * F.num) list) option ref = ref NONE
+          val maxNodes = #maxNodes budget
+          val nodes = ref 0
 
         fun shouldPrune (lb : F.num, lbStrict : bool) : bool =
           case !best of
@@ -986,41 +1054,57 @@ struct
           end
 
         fun search () : unit =
-          case inf (st, lin) of
-            Infeasible => ()
-          | Unbounded => ()
-          | Optimal (lb, lbStrict) =>
-              if shouldPrune (lb, lbStrict) then ()
-              else
-                case pickBranchVar () of
-                  NONE => best := SOME (lb, lbStrict, snapshotInts ())
-                | SOME (v, fl, cl, preferLower) =>
-                    let
-                      val cLo = ([(F.one, v)], F.neg (fromIntInf fl))
-                      val cHi = ([(F.one, v)], F.neg (fromIntInf cl))
-                      fun tryBranch (c, rel) =
-                        let
-                          val m = checkpoint st
-                          val sat = addConstraint (st, c, rel)
-                          val () = if sat then search () else ()
-                        in
-                          restore (st, m)
-                        end
-                    in
-                      if preferLower then
-                        (tryBranch (cLo, Le); tryBranch (cHi, Ge))
-                      else
-                        (tryBranch (cHi, Ge); tryBranch (cLo, Le))
-                    end
+          let
+            val () = nodes := Int.+ (!nodes, 1)
+            val () =
+              if Int.> (!nodes, maxNodes) then
+                raise BudgetExceeded "Simplex: branch-and-bound node budget exceeded"
+              else ()
+          in
+            case infWithBudget budget (st, lin) of
+              Infeasible => ()
+            | Unbounded => ()
+            | Optimal (lb, lbStrict) =>
+                if shouldPrune (lb, lbStrict) then ()
+                else
+                  case pickBranchVar () of
+                    NONE => best := SOME (lb, lbStrict, snapshotInts ())
+                  | SOME (v, fl, cl, preferLower) =>
+                      let
+                        val cLo = ([(F.one, v)], F.neg (fromIntInf fl))
+                        val cHi = ([(F.one, v)], F.neg (fromIntInf cl))
+                        fun tryBranch (c, rel) =
+                          let
+                            val m = checkpoint st
+                            val sat = addConstraintWithBudget budget (st, c, rel)
+                              handle e => (restore (st, m); raise e)
+                            val () =
+                              (if sat then search () else ())
+                              handle e => (restore (st, m); raise e)
+                          in
+                            restore (st, m)
+                          end
+                      in
+                        if preferLower then
+                          (tryBranch (cLo, Le); tryBranch (cHi, Ge))
+                        else
+                          (tryBranch (cHi, Ge); tryBranch (cLo, Le))
+                      end
+          end
 
         val rootMark = checkpoint st
-        val () = search ()
+        val () = search () handle e => (restore (st, rootMark); raise e)
         val () = restore (st, rootMark)
       in
         case !best of
           NONE => NONE
         | SOME (v, _, assign) => SOME (v, assign)
       end
+    end
+
+  fun bbInf (st : state, intVars : var list, lin : lin, eps : F.num)
+      : (F.num * (var * F.num) list) option =
+    bbInfWithBudget defaultBudget (st, intVars, lin, eps)
 
   (* ---- Projection (Gaussian elimination + Fourier-Motzkin + redundancy removal) ---- *)
 
@@ -1151,16 +1235,19 @@ struct
         pivots
     end
 
-  fun project (st : state, keepVars : var list) : (lin * rel) list =
-    if not (!(#feasible st)) then [(([], F.zero), Lt)]
-    else
-      let
-        val n = !(#nVars st)
-        val keep = dedupVars keepVars
-        val () =
-          List.app
-            (fn v => if Int.< (v, 0) orelse Int.>= (v, n) then raise Subscript else ())
-            keep
+  fun projectWithBudget (budget : budget) (st : state, keepVars : var list) : (lin * rel) list =
+    let
+      val () = validateBudget budget
+      val n = !(#nVars st)
+      val keep = dedupVars keepVars
+      val () =
+        List.app
+          (fn v => if Int.< (v, 0) orelse Int.>= (v, n) then raise Subscript else ())
+          keep
+    in
+      if not (!(#feasible st)) then [(([], F.zero), Lt)]
+      else
+        let
         val isKeep = Array.array (n, false)
         val () = List.app (fn v => Array.update (isKeep, v, true)) keep
 
@@ -1261,10 +1348,16 @@ struct
             go (ineqs, [], [], [])
           end
 
+        val maxIneqs = #maxIneqs budget
+
         fun eliminateAll (eqs : raw_lin list, ineqs : (raw_lin * bool) list) : raw_lin list * (raw_lin * bool) list =
           let
             val (eqs1, ineqs1) = gaussElim (eqs, ineqs)
             val (newEqs, ineqs2) = simplifyIneqs ineqs1
+            val () =
+              if Int.> (List.length ineqs2, maxIneqs) then
+                raise BudgetExceeded "Simplex: projection inequality budget exceeded"
+              else ()
           in
             if not (List.null newEqs) then
               eliminateAll (newEqs @ eqs1, ineqs2)
@@ -1285,19 +1378,26 @@ struct
                         v0 :: rest => pickBest (rest, (v0, score v0))
                       | [] => raise Fail "SimplexFn.project: impossible"
                     val (pos, neg, zero) = partitionVar (v, ineqs2)
-                    val combined =
+                    val (combined, _) =
                       List.foldl
-                        (fn ((lp, sp), acc) =>
+                        (fn ((lp, sp), accPair) =>
                           List.foldl
-                            (fn ((ln, sn), acc2) =>
+                            (fn ((ln, sn), (acc2, count)) =>
                               let val (rt, rc) = addLin (lp, ln)
                               in
-                                if List.null rt then acc2
-                                else ((rt, rc), sp orelse sn) :: acc2
+                                if List.null rt then (acc2, count)
+                                else
+                                  let val count' = Int.+ (count, 1)
+                                  in
+                                    if Int.> (count', maxIneqs) then
+                                      raise BudgetExceeded "Simplex: projection inequality budget exceeded"
+                                    else
+                                      (((rt, rc), sp orelse sn) :: acc2, count')
+                                  end
                               end)
-                            acc
+                            accPair
                             neg)
-                        zero
+                        (zero, List.length zero)
                         pos
                   in
                     eliminateAll (eqs1, combined)
@@ -1326,8 +1426,8 @@ struct
         val () =
           let fun mk 0 = () | mk k = (ignore (freshVar pSt); mk (Int.- (k, 1)))
           in mk keepCount end
-        val () = List.app (fn e => ignore (addConstraint (pSt, remapLin e, Eq))) projEqs0
-        val () = List.app (fn (l, s) => ignore (addConstraint (pSt, remapLin l, if s then Lt else Le))) projIneqs0
+        val () = List.app (fn e => ignore (addConstraintWithBudget budget (pSt, remapLin e, Eq))) projEqs0
+        val () = List.app (fn (l, s) => ignore (addConstraintWithBudget budget (pSt, remapLin l, if s then Lt else Le))) projIneqs0
 
         (* Detect implicit equalities among non-strict inequalities *)
         val (extraEqs, remIneqs0) =
@@ -1362,7 +1462,7 @@ struct
         val () =
           let fun mk 0 = () | mk k = (ignore (freshVar rSt); mk (Int.- (k, 1)))
           in mk keepCount end
-        val () = List.app (fn e => ignore (addConstraint (rSt, remapLin e, Eq))) finalEqs
+        val () = List.app (fn e => ignore (addConstraintWithBudget budget (rSt, remapLin e, Eq))) finalEqs
 
         fun filterRedundant (cs : (raw_lin * bool) list) : (raw_lin * bool) list =
           case cs of
@@ -1378,14 +1478,14 @@ struct
                 val m1 = checkpoint rSt
                 val () =
                   List.app
-                    (fn (l, s) => ignore (addConstraint (rSt, remapLin l, if s then Lt else Le)))
+                    (fn (l, s) => ignore (addConstraintWithBudget budget (rSt, remapLin l, if s then Lt else Le)))
                     left
                 val keptRight = filterRedundant right
                 val () = restore (rSt, m1)
                 val m2 = checkpoint rSt
                 val () =
                   List.app
-                    (fn (l, s) => ignore (addConstraint (rSt, remapLin l, if s then Lt else Le)))
+                    (fn (l, s) => ignore (addConstraintWithBudget budget (rSt, remapLin l, if s then Lt else Le)))
                     keptRight
                 val keptLeft = filterRedundant left
                 val () = restore (rSt, m2)
@@ -1411,4 +1511,8 @@ struct
       in
         eqOut @ ineqOut
       end
+    end
+
+  fun project (st : state, keepVars : var list) : (lin * rel) list =
+    projectWithBudget defaultBudget (st, keepVars)
 end

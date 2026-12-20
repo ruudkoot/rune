@@ -400,6 +400,9 @@ struct
       val () = lp 0
     in List.rev (!toksRev) end
 
+  val maxParseDepth : int = 256
+  val maxEvalDepth : int = 256
+
   fun parse (dl : dialect) (src : string) : expr =
     let
       val ts = Vector.fromList (lexFormula (dl, src))
@@ -407,6 +410,10 @@ struct
       fun peek () = Vector.sub (ts, !pos)
       fun peekAt k = if !pos + k < Vector.length ts then Vector.sub (ts, !pos + k) else (TEof, String.size src)
       fun bump () = let val t = peek () in (case #1 t of TEof => () | _ => pos := !pos + 1); t end
+      fun enterDepth (d, off) =
+        if d > maxParseDepth then
+          fail (off, "formula nesting depth exceeds limit (" ^ Int.toString maxParseDepth ^ ")")
+        else ()
 
       fun isArgSep t =
         case (dl, t) of
@@ -414,79 +421,79 @@ struct
         | (OpenFormula, TOp ";") => true
         | _ => false
 
-      fun parseExpr () = parseCompare ()
+      fun parseExpr d = parseCompare d
 
-      and parseCompare () =
+      and parseCompare d =
         let
           fun lp lhs =
             case #1 (peek ()) of
               TOp opStr =>
                 if opStr = "=" orelse opStr = "<>" orelse opStr = "<" orelse opStr = "<=" orelse opStr = ">" orelse opStr = ">=" then
-                  (ignore (bump ()); lp (EBinary (opStr, lhs, parseConcat ())))
+                  (ignore (bump ()); lp (EBinary (opStr, lhs, parseConcat d)))
                 else lhs
             | _ => lhs
-        in lp (parseConcat ()) end
+        in lp (parseConcat d) end
 
-      and parseConcat () =
+      and parseConcat d =
         let
           fun lp lhs =
             case #1 (peek ()) of
-              TOp "&" => (ignore (bump ()); lp (EBinary ("&", lhs, parseAdd ())))
+              TOp "&" => (ignore (bump ()); lp (EBinary ("&", lhs, parseAdd d)))
             | _ => lhs
-        in lp (parseAdd ()) end
+        in lp (parseAdd d) end
 
-      and parseAdd () =
+      and parseAdd d =
         let
           fun lp lhs =
             case #1 (peek ()) of
-              TOp "+" => (ignore (bump ()); lp (EBinary ("+", lhs, parseMul ())))
-            | TOp "-" => (ignore (bump ()); lp (EBinary ("-", lhs, parseMul ())))
+              TOp "+" => (ignore (bump ()); lp (EBinary ("+", lhs, parseMul d)))
+            | TOp "-" => (ignore (bump ()); lp (EBinary ("-", lhs, parseMul d)))
             | _ => lhs
-        in lp (parseMul ()) end
+        in lp (parseMul d) end
 
-      and parseMul () =
+      and parseMul d =
         let
           fun lp lhs =
             case #1 (peek ()) of
-              TOp "*" => (ignore (bump ()); lp (EBinary ("*", lhs, parsePow ())))
-            | TOp "/" => (ignore (bump ()); lp (EBinary ("/", lhs, parsePow ())))
+              TOp "*" => (ignore (bump ()); lp (EBinary ("*", lhs, parsePow d)))
+            | TOp "/" => (ignore (bump ()); lp (EBinary ("/", lhs, parsePow d)))
             | _ => lhs
-        in lp (parsePow ()) end
+        in lp (parsePow d) end
 
-      and parsePow () =
+      and parsePow d =
         let
-          val lhs = parseUnary ()
+          val lhs = parseUnary d
         in
-          case #1 (peek ()) of
-            TOp "^" => (ignore (bump ()); EBinary ("^", lhs, parsePow ()))
+          case peek () of
+            (TOp "^", off) => (ignore (bump ()); enterDepth (d + 1, off); EBinary ("^", lhs, parsePow (d + 1)))
           | _ => lhs
         end
 
-      and parseUnary () =
-        case #1 (peek ()) of
-          TOp "+" => (ignore (bump ()); EUnary ("+", parseUnary ()))
-        | TOp "-" => (ignore (bump ()); EUnary ("-", parseUnary ()))
-        | TOp "@" => (ignore (bump ()); EUnary ("@", parseUnary ()))
-        | _ => parsePostfix ()
+      and parseUnary d =
+        case peek () of
+          (TOp "+", off) => (ignore (bump ()); enterDepth (d + 1, off); EUnary ("+", parseUnary (d + 1)))
+        | (TOp "-", off) => (ignore (bump ()); enterDepth (d + 1, off); EUnary ("-", parseUnary (d + 1)))
+        | (TOp "@", off) => (ignore (bump ()); enterDepth (d + 1, off); EUnary ("@", parseUnary (d + 1)))
+        | _ => parsePostfix d
 
-      and parsePostfix () =
+      and parsePostfix d =
         let
           fun lp e =
             case #1 (peek ()) of
               TOp "%" => (ignore (bump ()); lp (EPostfix ("%", e)))
             | TOp "#" => (ignore (bump ()); lp (EPostfix ("#", e)))
             | _ => e
-        in lp (parseRange ()) end
+        in lp (parseRange d) end
 
-      and parseRange () =
+      and parseRange d =
         let
-          val lhs = parsePrimary ()
+          val lhs = parsePrimary d
         in
           case #1 (peek ()) of
             TOp ":" =>
               let
                 val () = ignore (bump ())
-                val rhs = parsePrimary ()
+                val rhs = parsePrimary d
               in
                 case (lhs, rhs) of
                   (ERef (SingleCell {sheet, sheetAbs, endSheet, cell = c1}), ERef (SingleCell {cell = c2, ...})) =>
@@ -496,12 +503,13 @@ struct
           | _ => lhs
         end
 
-      and parseRefOrName (sheetOpt : string option, endSheetOpt : string option, raw : string, off : int) : expr =
+      and parseRefOrName (sheetOpt : string option, endSheetOpt : string option, raw : string, off : int, d : int) : expr =
         case #1 (peek ()) of
           TLParen =>
             let
               val () = ignore (bump ())
-              val args = parseArgList ()
+              val () = enterDepth (d + 1, off)
+              val args = parseArgList (d + 1)
               val up = Ascii.toUpper raw
             in
               if dl = OpenFormula andalso up = "TRUE" andalso List.null args then EBool true
@@ -540,7 +548,7 @@ struct
                      | _ => EName {sheet = sheetOpt, name = raw})
             end
 
-      and parseArgList () : expr list =
+      and parseArgList (d : int) : expr list =
         case #1 (peek ()) of
           TRParen => (ignore (bump ()); [])
         | _ =>
@@ -550,7 +558,7 @@ struct
                   val t0 = #1 (peek ())
                   val arg =
                     if isArgSep t0 orelse (case t0 of TRParen => true | _ => false) then EMissingArg
-                    else parseExpr ()
+                    else parseExpr d
                 in
                   case peek () of
                     (TRParen, _) => (ignore (bump ()); List.rev (arg :: acc))
@@ -560,64 +568,68 @@ struct
                 end
             in lp [] end
 
-      and parsePrimary () : expr =
+      and parsePrimary (d : int) : expr =
         case bump () of
           (TNum r, _) => ENum r
         | (TStr s, _) => EStr s
         | (TErr e, _) => EErr e
         | (TOdfRef ar, _) => ERef ar
         | (TStruct spec, _) => ERef (StructRef {table = NONE, spec = spec})
-        | (TLParen, _) =>
+        | (TLParen, off) =>
             let
-              val e = parseExpr ()
-              val () = case bump () of (TRParen, _) => () | (_, off) => fail (off, "missing closing ')'")
+              val () = enterDepth (d + 1, off)
+              val e = parseExpr (d + 1)
+              val () = case bump () of (TRParen, _) => () | (_, off2) => fail (off2, "missing closing ')'")
             in e end
-        | (TLBrace, _) =>
-            (case dl of
-               ExcelA1 =>
-                 let
-                   fun parseRows rowsAcc =
-                     let
-                       fun parseCols colsAcc =
-                         let val e = parseExpr ()
-                         in
-                           case #1 (peek ()) of
-                             TOp "," => (ignore (bump ()); parseCols (e :: colsAcc))
-                           | _ => List.rev (e :: colsAcc)
-                         end
-                       val row = parseCols []
-                     in
-                       case peek () of
-                         (TOp ";", _) => (ignore (bump ()); parseRows (row :: rowsAcc))
-                       | (TRBrace, _) => (ignore (bump ()); EArray (List.rev (row :: rowsAcc)))
-                       | (_, off) => fail (off, "expected ',' ';' or '}' in array constant")
-                     end
-                 in parseRows [] end
-             | OpenFormula =>
-                 let
-                   fun parseCols colsAcc =
-                     let val e = parseExpr ()
-                     in
-                       case #1 (peek ()) of
-                         TOp ";" => (ignore (bump ()); parseCols (e :: colsAcc))
-                       | TOp "," => (ignore (bump ()); parseCols (e :: colsAcc))
-                       | _ => List.rev (e :: colsAcc)
-                     end
-                   fun parseRows rowsAcc =
-                     let val row = parseCols []
-                     in
-                       case peek () of
-                         (TPipe, _) => (ignore (bump ()); parseRows (row :: rowsAcc))
-                       | (TRBrace, _) => (ignore (bump ()); EArray (List.rev (row :: rowsAcc)))
-                       | (_, off) => fail (off, "expected '|' or '}' in OpenFormula array constant")
-                     end
-                 in parseRows [] end)
+        | (TLBrace, off) =>
+            let val () = enterDepth (d + 1, off)
+            in
+              case dl of
+                ExcelA1 =>
+                  let
+                    fun parseRows rowsAcc =
+                      let
+                        fun parseCols colsAcc =
+                          let val e = parseExpr (d + 1)
+                          in
+                            case #1 (peek ()) of
+                              TOp "," => (ignore (bump ()); parseCols (e :: colsAcc))
+                            | _ => List.rev (e :: colsAcc)
+                          end
+                        val row = parseCols []
+                      in
+                        case peek () of
+                          (TOp ";", _) => (ignore (bump ()); parseRows (row :: rowsAcc))
+                        | (TRBrace, _) => (ignore (bump ()); EArray (List.rev (row :: rowsAcc)))
+                        | (_, off2) => fail (off2, "expected ',' ';' or '}' in array constant")
+                      end
+                  in parseRows [] end
+              | OpenFormula =>
+                  let
+                    fun parseCols colsAcc =
+                      let val e = parseExpr (d + 1)
+                      in
+                        case #1 (peek ()) of
+                          TOp ";" => (ignore (bump ()); parseCols (e :: colsAcc))
+                        | TOp "," => (ignore (bump ()); parseCols (e :: colsAcc))
+                        | _ => List.rev (e :: colsAcc)
+                      end
+                    fun parseRows rowsAcc =
+                      let val row = parseCols []
+                      in
+                        case peek () of
+                          (TPipe, _) => (ignore (bump ()); parseRows (row :: rowsAcc))
+                        | (TRBrace, _) => (ignore (bump ()); EArray (List.rev (row :: rowsAcc)))
+                        | (_, off2) => fail (off2, "expected '|' or '}' in OpenFormula array constant")
+                      end
+                  in parseRows [] end
+            end
         | (TQuoted sh, off) =>
             (case #1 (peek ()) of
                TOp "!" =>
                  (ignore (bump ());
                   case bump () of
-                    (TIdent id, off2) => parseRefOrName (SOME sh, NONE, id, off2)
+                    (TIdent id, off2) => parseRefOrName (SOME sh, NONE, id, off2, d)
                   | (TErr e, _) => EErr e
                   | (_, off2) => fail (off2, "expected reference after '!'"))
              | TOp ":" =>
@@ -627,14 +639,14 @@ struct
                       (case bump () of
                          (TOp "!", _) =>
                            (case bump () of
-                              (TIdent id, off2) => parseRefOrName (SOME sh, SOME sh2, id, off2)
+                              (TIdent id, off2) => parseRefOrName (SOME sh, SOME sh2, id, off2, d)
                             | (_, off2) => fail (off2, "expected reference after 3D sheet range"))
                        | (_, off2) => fail (off2, "expected '!' after 3D sheet range"))
                   | (TIdent sh2, _) =>
                       (case bump () of
                          (TOp "!", _) =>
                            (case bump () of
-                              (TIdent id, off2) => parseRefOrName (SOME sh, SOME sh2, id, off2)
+                              (TIdent id, off2) => parseRefOrName (SOME sh, SOME sh2, id, off2, d)
                             | (_, off2) => fail (off2, "expected reference after 3D sheet range"))
                        | (_, off2) => fail (off2, "expected '!' after 3D sheet range"))
                   | (_, off2) => fail (off2, "expected end sheet name after ':'"))
@@ -644,7 +656,7 @@ struct
                TOp "!" =>
                  (ignore (bump ());
                   case bump () of
-                    (TIdent id2, off2) => parseRefOrName (SOME id, NONE, id2, off2)
+                    (TIdent id2, off2) => parseRefOrName (SOME id, NONE, id2, off2, d)
                   | (TErr e, _) => EErr e
                   | (_, off2) => fail (off2, "expected reference after '" ^ id ^ "!'"))
              | TOp ":" =>
@@ -652,13 +664,13 @@ struct
                     (TIdent sh2, TOp "!") =>
                       (ignore (bump ()); ignore (bump ()); ignore (bump ());
                        case bump () of
-                         (TIdent id2, off2) => parseRefOrName (SOME id, SOME sh2, id2, off2)
+                         (TIdent id2, off2) => parseRefOrName (SOME id, SOME sh2, id2, off2, d)
                        | (_, off2) => fail (off2, "expected cell after 3D sheet range"))
-                  | _ => parseRefOrName (NONE, NONE, id, off))
-             | _ => parseRefOrName (NONE, NONE, id, off))
+                  | _ => parseRefOrName (NONE, NONE, id, off, d))
+             | _ => parseRefOrName (NONE, NONE, id, off, d))
         | (_, off) => fail (off, "unexpected token in formula")
 
-      val e = parseExpr ()
+      val e = parseExpr 0
       val () = case peek () of (TEof, _) => () | (_, off) => fail (off, "unexpected trailing token in formula")
     in e end
 
@@ -814,7 +826,16 @@ struct
     end
 
   fun isLotusBugSerial (ep : date_epoch, serial : real) : bool =
-    ep = EpochExcel1900 andalso Real.isFinite serial andalso Real.floor serial = 60
+    ep = EpochExcel1900 andalso Real.isFinite serial
+    andalso Real.>= (serial, 60.0) andalso Real.< (serial, 61.0)
+
+  fun safeTrunc (r : real) : int option =
+    if not (Real.isFinite r) then NONE
+    else (SOME (Real.trunc r) handle Overflow => NONE)
+
+  fun safeFloor (r : real) : int option =
+    if not (Real.isFinite r) then NONE
+    else (SOME (Real.floor r) handle Overflow => NONE)
 
   (* ---- Pure-SML Evaluator ---- *)
 
@@ -958,9 +979,9 @@ struct
             else fmtNum v
     in if isPct then sOut ^ "%" else sOut end
 
-  fun eval (env : eval_env) (e : expr) : value =
+  fun evalRec (visiting : string list, depth : int) (env : eval_env) (e : expr) : value =
     let
-      fun ev x = eval env x
+      fun ev x = evalRec (visiting, depth + 1) env x
 
       fun evArea ar =
         case ar of
@@ -973,8 +994,12 @@ struct
               val r1 = Int.max (#row topLeft, #row bottomRight)
               val c0 = Int.min (#col topLeft, #col bottomRight)
               val c1 = Int.max (#col topLeft, #col bottomRight)
+              val z1 = IntInf.fromInt 1
+              val rowsInf = IntInf.+ (IntInf.- (IntInf.fromInt r1, IntInf.fromInt r0), z1)
+              val colsInf = IntInf.+ (IntInf.- (IntInf.fromInt c1, IntInf.fromInt c0), z1)
+              val maxCells = IntInf.fromInt 200000
             in
-              if (r1 - r0 + 1) * (c1 - c0 + 1) > 200000 then VErr ErrNum
+              if r0 < 0 orelse c0 < 0 orelse IntInf.> (IntInf.* (rowsInf, colsInf), maxCells) then VErr ErrNum
               else
                 VArray (List.tabulate (r1 - r0 + 1, fn dr =>
                   List.tabulate (c1 - c0 + 1, fn dc => #resolveCell env (sh, r0 + dr, c0 + dc))))
@@ -1084,8 +1109,9 @@ struct
                    (case coerceNum (ev idxE) of
                       Err e => VErr e
                     | Ok r =>
-                        let val i = Real.trunc r
-                        in if i >= 1 andalso i <= length choices then ev (List.nth (choices, i - 1)) else VErr ErrValue end)
+                        (case safeTrunc r of
+                           SOME i => if i >= 1 andalso i <= length choices then ev (List.nth (choices, i - 1)) else VErr ErrValue
+                         | NONE => VErr ErrNum))
                | [] => VErr ErrValue)
           (* Aggregates *)
           | "SUM" => (case numNumsFromArgs args of Ok ns => VNum (List.foldl op+ 0.0 ns) | Err e => VErr e)
@@ -1194,22 +1220,37 @@ struct
           | "TRUNC" =>
               (case args of
                  [a] => (case coerceNum (ev a) of Ok r => VNum (Real.realTrunc r) | Err e => VErr e)
-               | [a, d] => (case (coerceNum (ev a), coerceNum (ev d)) of (Ok r, Ok n) => let val f = Math.pow (10.0, Real.fromInt (Real.trunc n)) in VNum (Real.realTrunc (r * f) / f) end | (Err e, _) => VErr e | (_, Err e) => VErr e)
+               | [a, d] =>
+                   (case (coerceNum (ev a), coerceNum (ev d)) of
+                      (Ok r, Ok n) =>
+                        (case safeTrunc n of
+                           SOME di => let val f = Math.pow (10.0, Real.fromInt di) in VNum (Real.realTrunc (r * f) / f) end
+                         | NONE => VErr ErrNum)
+                    | (Err e, _) => VErr e | (_, Err e) => VErr e)
                | _ => VErr ErrValue)
           | "ROUND" =>
               (case args of
                  [a] => (case coerceNum (ev a) of Ok r => VNum (excelRound (r, 0)) | Err e => VErr e)
-               | [a, d] => (case (coerceNum (ev a), coerceNum (ev d)) of (Ok r, Ok n) => VNum (excelRound (r, Real.trunc n)) | (Err e, _) => VErr e | (_, Err e) => VErr e)
+               | [a, d] =>
+                   (case (coerceNum (ev a), coerceNum (ev d)) of
+                      (Ok r, Ok n) =>
+                        (case safeTrunc n of
+                           SOME di => VNum (excelRound (r, di))
+                         | NONE => VErr ErrNum)
+                    | (Err e, _) => VErr e | (_, Err e) => VErr e)
                | _ => VErr ErrValue)
           | "ROUNDUP" =>
               (case args of
                  [a, d] =>
                    (case (coerceNum (ev a), coerceNum (ev d)) of
                       (Ok r, Ok n) =>
-                        let val f = Math.pow (10.0, Real.fromInt (Real.trunc n))
-                            val s = r * f
-                            val u = if s >= 0.0 then Real.realCeil s else ~(Real.realCeil (~s))
-                        in VNum (u / f) end
+                        (case safeTrunc n of
+                           SOME di =>
+                             let val f = Math.pow (10.0, Real.fromInt di)
+                                 val s = r * f
+                                 val u = if s >= 0.0 then Real.realCeil s else ~(Real.realCeil (~s))
+                             in VNum (u / f) end
+                         | NONE => VErr ErrNum)
                     | (Err e, _) => VErr e | (_, Err e) => VErr e)
                | _ => VErr ErrValue)
           | "ROUNDDOWN" => evalCall ("TRUNC", args)
@@ -1266,28 +1307,33 @@ struct
                    in
                      case (ev tableE, coerceNum (ev colIdxE)) of
                        (VArray rows, Ok ciR) =>
-                         let val ci = Real.trunc ciR - 1
-                             fun search [] = VErr ErrNA
-                               | search (row :: rs) =
-                                   (case row of
-                                      k :: _ =>
-                                        (case compareVals (lv, k) of
-                                           Ok EQUAL => if ci >= 0 andalso ci < length row then List.nth (row, ci) else VErr ErrRef
-                                         | _ => search rs)
-                                    | [] => search rs)
-                             fun approx ([], best) =
-                                   (case best of
-                                      SOME row => if ci >= 0 andalso ci < length row then List.nth (row, ci) else VErr ErrRef
-                                    | NONE => VErr ErrNA)
-                               | approx (row :: rs, best) =
-                                   (case row of
-                                      k :: _ =>
-                                        (case compareVals (k, lv) of
-                                           Ok LESS => approx (rs, SOME row)
-                                         | Ok EQUAL => approx (rs, SOME row)
-                                         | _ => approx (rs, best))
-                                    | [] => approx (rs, best))
-                         in if exact then search rows else approx (rows, NONE) end
+                         (case safeTrunc ciR of
+                            NONE => VErr ErrNum
+                          | SOME ci1 =>
+                              if ci1 < 1 then VErr ErrRef
+                              else
+                                let val ci = ci1 - 1
+                                    fun search [] = VErr ErrNA
+                                      | search (row :: rs) =
+                                          (case row of
+                                             k :: _ =>
+                                               (case compareVals (lv, k) of
+                                                  Ok EQUAL => if ci < length row then List.nth (row, ci) else VErr ErrRef
+                                                | _ => search rs)
+                                           | [] => search rs)
+                                    fun approx ([], best) =
+                                          (case best of
+                                             SOME row => if ci < length row then List.nth (row, ci) else VErr ErrRef
+                                           | NONE => VErr ErrNA)
+                                      | approx (row :: rs, best) =
+                                          (case row of
+                                             k :: _ =>
+                                               (case compareVals (k, lv) of
+                                                  Ok LESS => approx (rs, SOME row)
+                                                | Ok EQUAL => approx (rs, SOME row)
+                                                | _ => approx (rs, best))
+                                           | [] => approx (rs, best))
+                                in if exact then search rows else approx (rows, NONE) end)
                      | _ => VErr ErrValue
                    end
                | _ => VErr ErrValue)
@@ -1297,13 +1343,20 @@ struct
                    (case (ev arrE, coerceNum (ev rowE)) of
                       (VArray rows, Ok rR) =>
                         let
-                          val rIdx = Real.trunc rR - 1
-                          val cIdx = case rest of [cE] => (case coerceNum (ev cE) of Ok cR => Real.trunc cR - 1 | Err _ => 0) | _ => 0
+                          val cOpt = case rest of [cE] => (case coerceNum (ev cE) of Ok cR => safeTrunc cR | Err _ => SOME 1) | _ => SOME 1
                         in
-                          if rIdx >= 0 andalso rIdx < length rows then
-                            let val row = List.nth (rows, rIdx)
-                            in if cIdx >= 0 andalso cIdx < length row then List.nth (row, cIdx) else VErr ErrRef end
-                          else VErr ErrRef
+                          case (safeTrunc rR, cOpt) of
+                            (SOME r1, SOME c1) =>
+                              if r1 < 1 orelse c1 < 1 then VErr ErrRef
+                              else
+                                let val rIdx = r1 - 1 val cIdx = c1 - 1
+                                in
+                                  if rIdx < length rows then
+                                    let val row = List.nth (rows, rIdx)
+                                    in if cIdx < length row then List.nth (row, cIdx) else VErr ErrRef end
+                                  else VErr ErrRef
+                                end
+                          | _ => VErr ErrNum
                         end
                     | _ => VErr ErrValue)
                | _ => VErr ErrValue)
@@ -1312,19 +1365,25 @@ struct
                  lookupE :: arrE :: rest =>
                    let
                      val lv = ev lookupE
-                     val mType = case rest of [mE] => (case coerceNum (ev mE) of Ok r => Real.trunc r | Err _ => 1) | _ => 1
-                     val items = flattenValues [ev arrE]
-                     fun findExact ([], _) = VErr ErrNA
-                       | findExact (x :: xs, i) =
-                           case compareVals (lv, x) of Ok EQUAL => VNum (Real.fromInt i) | _ => findExact (xs, i + 1)
-                     fun findApprox ([], _, best) = (case best of SOME i => VNum (Real.fromInt i) | NONE => VErr ErrNA)
-                       | findApprox (x :: xs, i, best) =
-                           case compareVals (x, lv) of
-                             Ok LESS => findApprox (xs, i + 1, if mType > 0 then SOME i else best)
-                           | Ok EQUAL => VNum (Real.fromInt i)
-                           | Ok GREATER => findApprox (xs, i + 1, if mType < 0 then SOME i else best)
-                           | Err _ => findApprox (xs, i + 1, best)
-                   in if mType = 0 then findExact (items, 1) else findApprox (items, 1, NONE) end
+                     val mOpt = case rest of [mE] => (case coerceNum (ev mE) of Ok r => safeTrunc r | Err _ => SOME 1) | _ => SOME 1
+                   in
+                     case mOpt of
+                       NONE => VErr ErrNum
+                     | SOME mType =>
+                         let
+                           val items = flattenValues [ev arrE]
+                           fun findExact ([], _) = VErr ErrNA
+                             | findExact (x :: xs, i) =
+                                 case compareVals (lv, x) of Ok EQUAL => VNum (Real.fromInt i) | _ => findExact (xs, i + 1)
+                           fun findApprox ([], _, best) = (case best of SOME i => VNum (Real.fromInt i) | NONE => VErr ErrNA)
+                             | findApprox (x :: xs, i, best) =
+                                 case compareVals (x, lv) of
+                                   Ok LESS => findApprox (xs, i + 1, if mType > 0 then SOME i else best)
+                                 | Ok EQUAL => VNum (Real.fromInt i)
+                                 | Ok GREATER => findApprox (xs, i + 1, if mType < 0 then SOME i else best)
+                                 | Err _ => findApprox (xs, i + 1, best)
+                         in if mType = 0 then findExact (items, 1) else findApprox (items, 1, NONE) end
+                   end
                | _ => VErr ErrValue)
           | "XLOOKUP" =>
               (case args of
@@ -1359,27 +1418,42 @@ struct
           | "LEFT" =>
               (case args of
                  a :: rest =>
-                   let val n = case rest of [nE] => (case coerceNum (ev nE) of Ok r => Real.trunc r | Err _ => ~1) | _ => 1
-                   in case coerceStr (ev a) of Ok s => if n < 0 then VErr ErrValue else VStr (String.substring (s, 0, Int.min (n, String.size s))) | Err e => VErr e end
+                   let
+                     val nOpt = case rest of [nE] => (case coerceNum (ev nE) of Ok r => safeTrunc r | Err _ => SOME ~1) | _ => SOME 1
+                   in
+                     case (coerceStr (ev a), nOpt) of
+                       (Err e, _) => VErr e
+                     | (_, NONE) => VErr ErrNum
+                     | (Ok s, SOME n) => if n < 0 then VErr ErrValue else VStr (String.substring (s, 0, Int.min (n, String.size s)))
+                   end
                | [] => VErr ErrValue)
           | "RIGHT" =>
               (case args of
                  a :: rest =>
-                   let val n = case rest of [nE] => (case coerceNum (ev nE) of Ok r => Real.trunc r | Err _ => ~1) | _ => 1
-                   in case coerceStr (ev a) of Ok s =>
-                        if n < 0 then VErr ErrValue
-                        else let val k = Int.min (n, String.size s) in VStr (String.substring (s, String.size s - k, k)) end
-                      | Err e => VErr e end
+                   let
+                     val nOpt = case rest of [nE] => (case coerceNum (ev nE) of Ok r => safeTrunc r | Err _ => SOME ~1) | _ => SOME 1
+                   in
+                     case (coerceStr (ev a), nOpt) of
+                       (Err e, _) => VErr e
+                     | (_, NONE) => VErr ErrNum
+                     | (Ok s, SOME n) =>
+                         if n < 0 then VErr ErrValue
+                         else let val k = Int.min (n, String.size s) in VStr (String.substring (s, String.size s - k, k)) end
+                   end
                | [] => VErr ErrValue)
           | "MID" =>
               (case args of
                  [a, startE, lenE] =>
                    (case (coerceStr (ev a), coerceNum (ev startE), coerceNum (ev lenE)) of
                       (Ok s, Ok stR, Ok lnR) =>
-                        let val st = Real.trunc stR - 1 val ln = Real.trunc lnR
-                        in if st < 0 orelse ln < 0 then VErr ErrValue
-                           else if st >= String.size s then VStr ""
-                           else VStr (String.substring (s, st, Int.min (ln, String.size s - st))) end
+                        (case (safeTrunc stR, safeTrunc lnR) of
+                           (SOME st1, SOME ln) =>
+                             if st1 < 1 orelse ln < 0 then VErr ErrValue
+                             else let val st = st1 - 1
+                                  in if st >= String.size s then VStr ""
+                                     else VStr (String.substring (s, st, Int.min (ln, String.size s - st)))
+                                  end
+                         | _ => VErr ErrNum)
                     | _ => VErr ErrValue)
                | _ => VErr ErrValue)
           | "EXACT" =>
@@ -1462,7 +1536,13 @@ struct
                | _ => VErr ErrValue)
           | "DAYS" =>
               (case args of
-                 [endE, startE] => (case (coerceNum (ev endE), coerceNum (ev startE)) of (Ok a, Ok b) => VNum (Real.fromInt (Real.floor a - Real.floor b)) | _ => VErr ErrValue)
+                 [endE, startE] =>
+                   (case (coerceNum (ev endE), coerceNum (ev startE)) of
+                      (Ok a, Ok b) =>
+                        (case (safeFloor a, safeFloor b) of
+                           (SOME da, SOME db) => VNum (Real.fromInt da - Real.fromInt db)
+                         | _ => VErr ErrNum)
+                    | _ => VErr ErrValue)
                | _ => VErr ErrValue)
           (* Finance TVM *)
           | "PV" =>
@@ -1536,6 +1616,8 @@ struct
           | _ => VErr ErrName
         end
     in
+      if depth > maxEvalDepth then VErr ErrRef
+      else
       case e of
         ENum r => VNum r
       | EStr s => VStr s
@@ -1544,9 +1626,15 @@ struct
       | EMissingArg => VEmpty
       | ERef ar => evArea ar
       | EName {sheet, name} =>
-          (case #resolveName env (sheet, name) of
-             SOME defE => ev defE
-           | NONE => VErr ErrName)
+          let
+            val key = Ascii.toUpper (Option.getOpt (sheet, "") ^ "!" ^ name)
+          in
+            if List.exists (fn k => k = key) visiting then VErr ErrRef
+            else
+              case #resolveName env (sheet, name) of
+                SOME defE => evalRec (key :: visiting, depth + 1) env defE
+              | NONE => VErr ErrName
+          end
       | EArray rows => VArray (List.map (List.map ev) rows)
       | EUnary ("+", a) => (case coerceNum (ev a) of Ok r => VNum r | Err err => VErr err)
       | EUnary ("-", a) => (case coerceNum (ev a) of Ok r => VNum (~r) | Err err => VErr err)
@@ -1589,4 +1677,6 @@ struct
              | (_, Err e2) => VErr e2)
       | ECall (fnName, args) => evalCall (fnName, args)
     end
+
+  fun eval (env : eval_env) (e : expr) : value = evalRec ([], 0) env e
 end

@@ -10,7 +10,7 @@
    A name made here starts with `%`, which no name of Haskell's holds,
    neither a top-level entity's nor a local's (`x#3`).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_DS_CORE =
 sig
   (* An expression and its type. *)

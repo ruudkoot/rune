@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure YamlDoc :> YAML_DOC
+structure YamlDoc : YAML_DOC
 ```
 
 ## Members
@@ -24,8 +24,8 @@ What each means is on [`YAML_DOC`](../sig/YAML_DOC.md); the types are this struc
 | --- | --- | --- |
 | datatype | [`anchor_policy`](../sig/YAML_DOC.md#type-anchor_policy) | `UpdateAnchorInPlace` &#124; `DetachAlias` &#124; `RejectDanglingAnchor` &#124; `InlineBeforeDelete` |
 | type | [`diff_stats`](../sig/YAML_DOC.md#type-diff_stats) | `{deletedNodes : int, insertedNodes : int, preservedBytes : int, rewrittenNodes : int, totalBytes : int}` |
-| type | [`doc`](../sig/YAML_DOC.md#type-doc) | *a type of its own* |
-| type | [`stream`](../sig/YAML_DOC.md#type-stream) | *a type of its own* |
+| type | [`doc`](../sig/YAML_DOC.md#type-doc) | `{cfg : YamlConfig.config, defaultIndent : int, deleted : int, dirty : bool, docSpan : (int * int) option, emitOpts : {canonical : bool, encoding : Encoding.scheme, explicitEnd : bool, explicitStart : bool, flowLevel : int option, indent : int, lineEnding : string, safeForYaml11 : bool, sortKeys : bool, width : int}, explicitEnd : bool, explicitStart : bool, footerSpan : (int * int) option, headerSpan : (int * int) option, inserted : int, lineEnding : string, root : cst_node, source : string, tags : {handleName : string, prefix : string} list, version : {major : int, minor : int} option}` |
+| type | [`stream`](../sig/YAML_DOC.md#type-stream) | `{bom : Encoding.bom option, cfg : YamlConfig.config, deleted : int, dirty : bool, docs : doc list, encoding : Encoding.scheme, inserted : int, lineEnding : string, source : string}` |
 | val | [`appendDocument`](../sig/YAML_DOC.md#val-appenddocument) | `stream * doc -> stream` |
 | val | [`appendSeq`](../sig/YAML_DOC.md#val-appendseq) | `doc * YamlPath.path * Yaml.value -> doc` |
 | val | [`delete`](../sig/YAML_DOC.md#val-delete) | `doc * YamlPath.path -> doc` |

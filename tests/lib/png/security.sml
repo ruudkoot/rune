@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode checksum compress color icc exif image *)
+(* libraries: test/unit io unicode checksum compress color icc exif image png *)
 (* PNG M5-M6 security and bomb-resistance tests: pre-allocation IHDR dimension
    and pixel-count limits, bounded ZLIB decompression bombs in IDAT/zTXt/iTXt/iCCP,
    metadata byte-budget caps, APNG maxFrames bomb, out-of-range indexed pixels,
@@ -205,11 +205,60 @@ struct
       ()
     end
 
+  fun testBoundedFileAndStreamGuards () =
+    let
+      val tmpPng = OS.FileSys.tmpName () ^ ".png"
+      val tinyImg = Image.fromBytes {
+        width = 2, height = 2, layout = Image.Rgb8,
+        colorSpace = Image.SRgb, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (12, Word8.fromInt)
+      }
+      val interlacedPng = Png.encodeWith {
+        compression = Deflate.Fast, filter = Png.FilterPaeth, interlace = true, metadata = Png.defaultMetadata
+      } tinyImg
+      val () = Png.writeFile tmpPng (Image.fromBytes {
+        width = 8, height = 8, layout = Image.Rgb8,
+        colorSpace = Image.SRgb, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (192, Word8.fromInt)
+      })
+      val tightPngLim : Png.limits = {
+        maxWidth = 1, maxHeight = 1, maxPixels = 1, maxMetadataBytes = 0, maxFrames = 1
+      }
+      val bigPngFile = OS.FileSys.tmpName () ^ ".big.png"
+      val () = FileIo.writeBytes (bigPngFile, Word8Vector.tabulate (70000, fn _ => 0w0))
+      val () = expectError ("B7: Png.decodeFileWithLimits bounded file read raises LimitExceeded",
+                            Png.LimitExceeded, fn () => Png.decodeFileWithLimits tightPngLim tmpPng)
+      val () = expectError ("B7: Png.decodeFileWithLimits FileTooLarge wraps as LimitExceeded",
+                            Png.LimitExceeded, fn () => Png.decodeFileWithLimits tightPngLim bigPngFile)
+      val () = (OS.FileSys.remove tmpPng handle _ => ())
+      val () = (OS.FileSys.remove bigPngFile handle _ => ())
+
+      val zeroChunks = List.tabulate (4105, fn _ => mkChunk ("tEXt", Word8Vector.fromList []))
+      val chunkBombPng = Word8Vector.concat ([pngSig, mkIhdr (1, 1, 8, 0)] @ zeroChunks @ [mkIend ()])
+      val bombPath = OS.FileSys.tmpName () ^ ".bomb.png"
+      val () = FileIo.writeBytes (bombPath, chunkBombPng)
+      val () = expectError ("B7: PngStream.openReader rejects >4096 pre-IDAT 0-byte chunks",
+                            Png.LimitExceeded, fn () => PngStream.openReader Png.defaultLimits bombPath)
+      val () = (OS.FileSys.remove bombPath handle _ => ())
+
+      val ilPath = OS.FileSys.tmpName () ^ ".il.png"
+      val () = FileIo.writeBytes (ilPath, interlacedPng)
+      val ilR = PngStream.openReader Png.defaultLimits ilPath
+      val ilRow1 = PngStream.readRows (ilR, 1)
+      val () = PngStream.closeReader ilR
+      val () = (OS.FileSys.remove ilPath handle _ => ())
+      val () = check ("PngStream reads interlaced PNG strips",
+                      Option.isSome ilRow1 andalso Image.height (Option.valOf ilRow1) = 1)
+    in
+      ()
+    end
+
   val tests =
     Test.describe "png/security"
       [Test.it "ihdr-dimension-and-pixel-bombs" testIhdrDimensionAndPixelBombs,
        Test.it "zlib-metadata-and-apng-frame-bombs" testZlibDecompressionBombs,
-       Test.it "truncation-and-malformed-payloads" testTruncationAndMalformedPayloads]
+       Test.it "truncation-and-malformed-payloads" testTruncationAndMalformedPayloads,
+       Test.it "bounded-file-and-stream-guards-b7" testBoundedFileAndStreamGuards]
 end
 
 structure PngSecurityTestsMain =

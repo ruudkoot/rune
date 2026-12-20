@@ -1,6 +1,6 @@
-(* libraries: test/unit binary xml calendar zip opc *)
+(* libraries: test/unit binary xml calendar zip opc formula *)
 (* Unit tests for OoxmlNumFmt (1900/Lotus bug/1904/4-section formats),
-   OoxmlFormula (A1<->R1C1, shift, evaluation), OoxmlXlsx (create/read/
+   Formula (A1<->R1C1, shift, evaluation), OoxmlXlsx (create/read/
    surgical edit/recalculate/calcChain drop), and OoxmlXlsxStream. *)
 structure OoxmlXlsxTests =
 struct
@@ -34,10 +34,10 @@ struct
 
   fun testFormulaAndWorkbook () =
     let
-      val cr = Option.valOf (OoxmlFormula.parseA1 "$B$12")
-      val r1c1 = OoxmlFormula.formatR1C1 {baseRow = 0, baseCol = 0} {row = 2, col = 3, rowAbs = false, colAbs = false}
-      val backA1 = Option.valOf (OoxmlFormula.parseR1C1 {baseRow = 0, baseCol = 0} r1c1)
-      val shifted = OoxmlFormula.toString (OoxmlFormula.shift {dRow = 2, dCol = 1} (OoxmlFormula.parse "SUM($A$1:A2)+B1"))
+      val cr = Option.valOf (Formula.parseA1 "$B$12")
+      val r1c1 = Formula.formatR1C1 {baseRow = 0, baseCol = 0} {row = 2, col = 3, rowAbs = false, colAbs = false}
+      val backA1 = Option.valOf (Formula.parseR1C1 {baseRow = 0, baseCol = 0} r1c1)
+      val shifted = Formula.toString Formula.ExcelA1 (Formula.shift {dRow = 2, dCol = 1} (Formula.parse Formula.ExcelA1 "SUM($A$1:A2)+B1"))
 
       (* Create workbook with formulas, styles, merge cells, defined names, comments *)
       val ed = OoxmlXlsx.createEditor {conformance = OoxmlNs.Transitional, dateSystem = OoxmlNumFmt.Date1900}
@@ -102,14 +102,14 @@ struct
       check ("recalculated SUM(B2:B3) = 350.5 & formatted $350.50",
              (case #value sumCell of OoxmlXlsx.CNumber r => Real.abs (r - 350.5) < 1e~9 | _ => false)
              andalso OoxmlXlsx.formatCell wb sumCell = "$350.50");
-      check ("VLOOKUP evaluates to 250.5", case vlookVal of OoxmlFormula.VNum r => Real.abs (r - 250.5) < 1e~9 | _ => false);
-      check ("IF + ROUND + PMT evaluates accurately", case pmtVal of OoxmlFormula.VNum r => Real.abs (r - 30.01) < 0.02 | _ => false);
+      check ("VLOOKUP evaluates to 250.5", case vlookVal of Formula.VNum r => Real.abs (r - 250.5) < 1e~9 | _ => false);
+      check ("IF + ROUND + PMT evaluates accurately", case pmtVal of Formula.VNum r => Real.abs (r - 30.01) < 0.02 | _ => false);
       check ("mergedRanges, definedNames, comments present",
              OoxmlXlsx.mergedRanges (wb, sh) = ["A6:B6"]
              andalso length (OoxmlXlsx.definedNames wb) = 1
              andalso length (OoxmlXlsx.sheetComments (wb, sh)) = 1);
       check ("surgical edit updates SUM to 450.5",
-             case sum2 of OoxmlFormula.VNum r => Real.abs (r - 450.5) < 1e~9 | _ => false);
+             case sum2 of Formula.VNum r => Real.abs (r - 450.5) < 1e~9 | _ => false);
       check ("OoxmlXlsxStream 500-row write & foldRows exact",
              rowCnt = 500 andalso Real.abs (col1Sum - 374250.0) < 1e~6
              andalso #valid (OoxmlValidate.validate (OoxmlXlsx.packageOf streamWb)));

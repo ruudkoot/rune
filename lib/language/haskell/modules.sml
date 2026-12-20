@@ -2,7 +2,7 @@
 structure HsModules :> HS_MODULES =
 struct
   structure A = HsAst
-  structure M = HsStringMap
+  structure M = StringMap
 
   datatype space = Value | Type
   type entity = {space : space, home : string, name : string}
@@ -201,8 +201,8 @@ struct
 
   (* a set of entities, by key *)
   fun setOf (es : entity list) = List.foldl (fn (e, s) => M.insert (s, key e, e)) M.empty es
-  fun itemsOf (s : entity M.map) = List.map #2 (M.listItems s)
-  fun sameSet (a : entity M.map, b : entity M.map) = List.map #1 (M.listItems a) = List.map #1 (M.listItems b)
+  fun itemsOf (s : entity M.map) = List.map #2 (M.toList s)
+  fun sameSet (a : entity M.map, b : entity M.map) = List.map #1 (M.toList a) = List.map #1 (M.toList b)
 
   fun solve {group : unit_ list, exportsOf, defOf : string -> def option} : solved =
     let
@@ -285,7 +285,7 @@ struct
       fun exportOf (u : unit_, sc : scope) : entity M.map =
         let
           val A.Module (_, {exports, ...}) = #ast u
-          val inScope = M.foldl (fn (_, es, s) => List.foldl (fn (e, s) => M.insert (s, key e, e)) s es) M.empty sc
+          val inScope = M.foldli (fn (_, es, s) => List.foldl (fn (e, s) => M.insert (s, key e, e)) s es) M.empty sc
           fun subsInScope t = List.filter (isSubOf t) (itemsOf inScope)
           fun look (space, A.Name (_, {qual, name})) =
             (HsUsage.read (HsUsage.Name {within = #id u, space = spaceChar space, qual = qual, name = name});
@@ -360,7 +360,7 @@ struct
                       (#imports u)
                 in
                   (* every entity in scope both unqualified and qualified by q *)
-                  M.foldl
+                  M.foldli
                     (fn (k, es, acc) =>
                        if String.isPrefix ("v" ^ q ^ "\t") k orelse String.isPrefix ("t" ^ q ^ "\t") k then
                          let
@@ -412,12 +412,12 @@ struct
                val A.Module ({span, ...}, _) = #ast u
                (* 5.2: no two entities exported under one name *)
                val byName =
-                 M.foldl (fn (_, e : entity, m) =>
+                 M.foldli (fn (_, e : entity, m) =>
                             let val k = scopeKey (#space e, "", #name e)
                             in M.insert (m, k, e :: getOpt (M.find (m, k), [])) end)
                    M.empty ex
                val clashes =
-                 List.filter (fn es => length es > 1) (List.map #2 (M.listItems byName))
+                 List.filter (fn es => length es > 1) (List.map #2 (M.toList byName))
                val where_ = case #ast u of A.Module (_, {name = SOME (A.Name ({span = s, ...}, _)), ...}) => s | _ => span
                fun clash es =
                  Int.toString (length es) ^ " named `" ^ label (#name (hd es)) ^ "` (of " ^

@@ -39,6 +39,7 @@ struct
     fun write s =
       (written := !written ^ s;
        screen := Emulator.write (!screen, s))
+    fun clearScreen () = write "\027[2J\027[H"
     fun policy () = Grapheme.ByCluster
   end
 
@@ -633,6 +634,17 @@ struct
         ignore (ReplLoop.evalInput (sess, "(reverse dw-log)")))
       val () = check ("cross-prompt call/cc ran dynamic-wind winders",
                       hasSub (dwLogOut, "$8 = (in out in out)"))
+
+      (* B53: O(N) printer handles long lists, empty vectors, and cyclic pairs cleanly *)
+      val longList = List.foldl (fn (i, acc) => ScmInterp.VPair (ref (ScmInterp.VInt (IntInf.fromInt i)), ref acc, false))
+                       ScmInterp.VNull (List.tabulate (5000, fn i => i))
+      val longDoc = ReplPrint.valueToDoc ScmDialect.R7rsSmall {shared = false, maxDepth = SOME 16, maxLength = NONE} longList
+      val longRendered = ReplPrint.renderDoc longDoc
+      val () = check ("B53 valueToDoc prints 5000-elem list cleanly",
+                      String.size longRendered > 10000 andalso hasSub (longRendered, "4999"))
+      val emptyVecOut = ReplPrint.renderDoc (ReplPrint.valueToDoc ScmDialect.R7rsSmall ReplPrint.defaultOpts
+                          (ScmInterp.VVec (Array.fromList [], false)))
+      val () = check ("B53 empty vector renders #()", emptyVecOut = "#()")
     in
       ()
     end

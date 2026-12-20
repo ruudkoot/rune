@@ -230,9 +230,10 @@ struct
   fun readFile (path : string) : string =
     let
       val ins = BinIO.openIn path handle IO.Io _ => fail "cannot open the image"
-      val data = Byte.bytesToString (BinIO.inputAll ins)
+      val data =
+        (Byte.bytesToString (BinIO.inputAll ins) before BinIO.closeIn ins)
+        handle e => (BinIO.closeIn ins handle _ => (); raise e)
     in
-      BinIO.closeIn ins;
       toRbc data
     end
 end

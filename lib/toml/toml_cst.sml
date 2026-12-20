@@ -970,6 +970,61 @@ struct
                 logicalPath = #logicalPath sec, entries = []})
 
   (* ---- Recursive update inside a cst_val (for inline tables & arrays) ---- *)
+  fun evalCstVal (v : cst_val) : Toml.value =
+    case v of
+      CleanVal {value, ...} => value
+    | DirtyScalar {value, ...} => value
+    | DirtyArray {items, ...} => Toml.Array (List.map (fn it => evalCstVal (#value it)) items)
+    | DirtyInlineTable {entries, ...} =>
+        let
+          fun insDotted ([], _, kvs) = kvs
+            | insDotted ([k], vv, kvs) =
+                let
+                  fun repl [] = [(k, vv)]
+                    | repl ((k0, v0) :: rest) = if k0 = k then (k, vv) :: rest else (k0, v0) :: repl rest
+                in repl kvs end
+            | insDotted (k :: ks, vv, kvs) =
+                let
+                  fun upd [] = [(k, Toml.Table (insDotted (ks, vv, [])))]
+                    | upd ((k0, Toml.Table sub) :: rest) =
+                        if k0 = k then (k0, Toml.Table (insDotted (ks, vv, sub))) :: rest
+                        else (k0, Toml.Table sub) :: upd rest
+                    | upd (kv :: rest) = kv :: upd rest
+                in upd kvs end
+          val kvs = List.foldl (fn (e, acc) => insDotted (#keyParts e, evalCstVal (#value e), acc)) [] entries
+        in
+          Toml.Table kvs
+        end
+
+  fun keepLeadingBlanks (trivia : string, nl : string) : string =
+    let
+      val ls = String.fields (fn c => c = #"\n") (String.translate (fn #"\r" => "" | c => String.str c) trivia)
+      fun takeBlanks [] = []
+        | takeBlanks (l :: rest) =
+            let val t = Substring.dropl (fn c => c = #" " orelse c = #"\t") (Substring.full l) in
+              if Substring.size t = 0 then nl :: takeBlanks rest
+              else []
+            end
+      val linesWithoutEnd =
+        case List.rev ls of
+          "" :: revRest => List.rev revRest
+        | _ => ls
+    in
+      String.concat (takeBlanks linesWithoutEnd)
+    end
+
+  fun formatHeaderCommentBlock (indent : string, nl : string, cmtOpt : string option) : string =
+    case cmtOpt of
+      NONE => ""
+    | SOME text =>
+        let
+          val ls = String.fields (fn c => c = #"\n") text
+        in
+          String.concat (List.map (fn l =>
+            if String.size l = 0 then indent ^ "#" ^ nl
+            else indent ^ "# " ^ l ^ nl) ls)
+        end
+
   fun makeFreshVal (d : doc, v : Toml.value) : cst_val =
     DirtyScalar {rendered = renderTomlValInline (emitConfigForDoc d) v, value = v}
 

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 18 of 18 entries documented |
+| Documentation | 23 of 23 entries documented |
 | Tests | not listed |
 | Source | [lib/compress/ppmd\_sig.sml](../../../../lib/compress/ppmd_sig.sml) |
 
@@ -34,6 +34,11 @@ signature PPMD =
 sig
   type <a href="#type-inflater">inflater</a>
   type <a href="#type-deflater">deflater</a>
+  type <a href="#type-stats">stats</a> = {
+    <a href="#fld-stats.totalin">totalIn</a> : IntInf.int,
+    <a href="#fld-stats.totalout">totalOut</a> : IntInf.int,
+    <a href="#fld-stats.finished">finished</a> : bool
+  }
   type <a href="#type-params">params</a> = {
     <a href="#fld-params.order">order</a> : int,
     <a href="#fld-params.memsize">memSize</a> : int
@@ -52,13 +57,18 @@ sig
   val <a href="#val-compress7z">compress7z</a> : params -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decompress7z">decompress7z</a> : params * IntInf.int -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decompress7zwith">decompress7zWith</a> : decode_options -&gt; Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-decompresswith">decompressWith</a> : decode_options -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-new7zinflater">new7zInflater</a> : decode_options -&gt; inflater
   val <a href="#val-inflatechunk">inflateChunk</a> :
     inflater * Word8VectorSlice.slice -&gt; {<a href="#fld-inflatechunk.out">out</a> : Word8Vector.vector, <a href="#fld-inflatechunk.consumed">consumed</a> : int, <a href="#fld-inflatechunk.finished">finished</a> : bool}
+  val <a href="#val-inflateinto">inflateInto</a> :
+    inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -&gt; unit) -&gt; {<a href="#fld-inflateinto.consumed">consumed</a> : int, <a href="#fld-inflateinto.finished">finished</a> : bool}
   val <a href="#val-finishinflate">finishInflate</a> : inflater -&gt; unit
+  val <a href="#val-inflaterstats">inflaterStats</a> : inflater -&gt; stats
   val <a href="#val-new7zdeflater">new7zDeflater</a> : params -&gt; deflater
   val <a href="#val-deflatechunk">deflateChunk</a> : deflater * Word8VectorSlice.slice -&gt; Word8Vector.vector
   val <a href="#val-finishdeflate">finishDeflate</a> : deflater -&gt; Word8Vector.vector
+  val <a href="#val-deflaterstats">deflaterStats</a> : deflater -&gt; stats
 end
 </pre>
 
@@ -77,6 +87,24 @@ type deflater
 ```
 
 Mutable streaming PPMd7 encoder state.
+
+### <a name="type-stats"></a>`stats`
+
+```sml
+type stats = {
+  totalIn : IntInf.int,
+  totalOut : IntInf.int,
+  finished : bool
+}
+```
+
+Byte counters and completion status of a streaming PPMd7 codec.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-stats.totalin"></a>`totalIn` | `IntInf.int` |  |
+| <a name="fld-stats.totalout"></a>`totalOut` | `IntInf.int` |  |
+| <a name="fld-stats.finished"></a>`finished` | `bool` |  |
 
 ### <a name="type-params"></a>`params`
 
@@ -184,6 +212,14 @@ val decompress7zWith : decode_options -> Word8Vector.vector -> Word8Vector.vecto
 
 `decompress7zWith opts data` decompresses a PPMd7 stream under explicit `opts`.
 
+### <a name="val-decompresswith"></a>`decompressWith`
+
+```sml
+val decompressWith : decode_options -> Word8Vector.vector -> Word8Vector.vector
+```
+
+`decompressWith opts data` decompresses a PPMd7 stream under explicit `opts`.
+
 ### <a name="val-new7zinflater"></a>`new7zInflater`
 
 ```sml
@@ -199,13 +235,27 @@ val inflateChunk :
   inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}
 ```
 
-`inflateChunk (inf, sl)` feeds compressed slice `sl` into `inf`.
+`inflateChunk (inf, sl)` feeds compressed slice `sl` into `inf`, returning newly decoded bytes, consumed count, and completion flag.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-inflatechunk.out"></a>`out` | `Word8Vector.vector` |  |
 | <a name="fld-inflatechunk.consumed"></a>`consumed` | `int` |  |
 | <a name="fld-inflatechunk.finished"></a>`finished` | `bool` |  |
+
+### <a name="val-inflateinto"></a>`inflateInto`
+
+```sml
+val inflateInto :
+  inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}
+```
+
+`inflateInto (inf, sl, emit)` decodes `sl` while streaming output slices directly to `emit`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-inflateinto.consumed"></a>`consumed` | `int` |  |
+| <a name="fld-inflateinto.finished"></a>`finished` | `bool` |  |
 
 ### <a name="val-finishinflate"></a>`finishInflate`
 
@@ -214,6 +264,14 @@ val finishInflate : inflater -> unit
 ```
 
 `finishInflate inf` asserts that `inf` emitted exactly `expectedSize` bytes.
+
+### <a name="val-inflaterstats"></a>`inflaterStats`
+
+```sml
+val inflaterStats : inflater -> stats
+```
+
+`inflaterStats inf` returns input/output byte counts and completion status of `inf`.
 
 ### <a name="val-new7zdeflater"></a>`new7zDeflater`
 
@@ -238,6 +296,14 @@ val finishDeflate : deflater -> Word8Vector.vector
 ```
 
 `finishDeflate def` flushes the PPMd7 range coder and seals `def`.
+
+### <a name="val-deflaterstats"></a>`deflaterStats`
+
+```sml
+val deflaterStats : deflater -> stats
+```
+
+`deflaterStats def` returns input/output byte counts and completion status of `def`.
 
 ---
 

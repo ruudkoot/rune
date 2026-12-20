@@ -1,21 +1,16 @@
 (* Paired batch/editor parsing, including lexing and the complete AST bridge. *)
 structure LspSyntaxBench =
 struct
+  structure LC=LspCommon
   exception Failed of string
-  fun read path=let val input=TextIO.openIn path in TextIO.inputAll input before TextIO.closeIn input end
-  fun hash text=Hex.encodeString (Sha256.digest text)
+  val read=LC.readFile
+  fun hash text=Hex.encode (Sha256.digestString text)
   fun sample action =
-    let val stats=Runtime.stats ()
-        val timer=Timer.startCPUTimer ()
-        val start=Runtime.clock ()
-        val result=action ()
-        val wall=Time.toMicroseconds (Time.- (Runtime.clock (),start))
-        val cpu=Timer.checkCPUTimer timer
-        val afterStats=Runtime.stats ()
-    in (result,[("wall_us",Json.Number (LargeInt.toString wall)),
-      ("cpu_us",Json.Number (LargeInt.toString (Time.toMicroseconds (Time.+ (#usr cpu,#sys cpu))))),
-      ("allocated_bytes",Json.int (#bytes afterStats- #bytes stats)),
-      ("instructions",Json.int (#instructions afterStats- #instructions stats))]) end
+    let val (result,m)=LC.sampleCpu action
+    in (result,[("wall_us",Json.Number (LargeInt.toString (#wallUs m))),
+      ("cpu_us",Json.Number (LargeInt.toString (#cpuUs m))),
+      ("allocated_bytes",Json.int (#bytes m)),
+      ("instructions",Json.int (#instructions m))]) end
   fun run {out,repetitions,warmup,machine} =
     let val ()=if OS.FileSys.access (out,[]) then raise Failed "output directory already exists" else OS.FileSys.mkDir out
         val stream=TextIO.openOut (out ^ "/samples.jsonl")

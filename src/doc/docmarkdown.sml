@@ -80,7 +80,7 @@ struct
       bars (0, [])
     end
 
-  (* A GFM image `![alt](src)` (GFM §6.4): collapses CR/LF in `alt` to spaces,
+  (* A GFM image `![alt](src)` (GFM section 6.4): collapses CR/LF in `alt` to spaces,
      escapes markup characters in `alt`, and validates that `src` is a clean
      POSIX relative path. *)
   fun image {alt : string, src : string} : string =

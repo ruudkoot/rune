@@ -140,7 +140,7 @@ struct
     | _ => NONE
 
   fun doc (env : Env.env, name : string) : string =
-    if StringMap.numItems (!signatures) = 0 then raise Fail "the REPL was built without the Basis's documentation"
+    if StringMap.size (!signatures) = 0 then raise Fail "the REPL was built without the Basis's documentation"
     else
       case asMember name of
         SOME s => s

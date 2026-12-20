@@ -4,7 +4,6 @@ OOXML_CHART	signature			required	declared	lib/ooxml/ooxml_chart_sig.sml
 OOXML_COLOR	signature			required	declared	lib/ooxml/ooxml_color_sig.sml
 OOXML_DOCX	signature			required	declared	lib/ooxml/ooxml_docx_sig.sml
 OOXML_DRAWING	signature			required	declared	lib/ooxml/ooxml_drawing_sig.sml
-OOXML_FORMULA	signature			required	declared	lib/ooxml/ooxml_formula_sig.sml
 OOXML_MATH	signature			required	declared	lib/ooxml/ooxml_math_sig.sml
 OOXML_NS	signature			required	declared	lib/ooxml/ooxml_ns_sig.sml
 OOXML_NUM_FMT	signature			required	declared	lib/ooxml/ooxml_num_fmt_sig.sml
@@ -18,7 +17,6 @@ OoxmlChart	structure	OOXML_CHART		required	claimed	lib/ooxml/ooxml_chart.sml
 OoxmlColor	structure	OOXML_COLOR		required	claimed	lib/ooxml/ooxml_color.sml
 OoxmlDocx	structure	OOXML_DOCX		required	claimed	lib/ooxml/ooxml_docx.sml
 OoxmlDrawing	structure	OOXML_DRAWING		required	claimed	lib/ooxml/ooxml_drawing.sml
-OoxmlFormula	structure	OOXML_FORMULA		required	claimed	lib/ooxml/ooxml_formula.sml
 OoxmlMath	structure	OOXML_MATH		required	claimed	lib/ooxml/ooxml_math.sml
 OoxmlNs	structure	OOXML_NS		required	claimed	lib/ooxml/ooxml_ns.sml
 OoxmlNumFmt	structure	OOXML_NUM_FMT		required	claimed	lib/ooxml/ooxml_num_fmt.sml

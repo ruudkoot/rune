@@ -17,7 +17,8 @@ struct
     limits : Flac.limits,
     header : Flac.header_info,
     metadata : Flac.metadata,
-    ins : BinIO.instream ref,
+    src : ByteSource.source,
+    filePos : IntInf.int ref,
     buf : Word8Vector.vector ref,
     pos : int ref,
     eof : bool ref,
@@ -26,31 +27,20 @@ struct
     skipSamples : int ref
   }
 
-  fun readExact (ins, n) =
-    let
-      fun lp (rem, acc) =
-        if rem <= 0 then Word8Vector.concat (List.rev acc)
-        else
-          let val c = BinIO.inputN (ins, rem)
-              val g = Word8Vector.length c
-          in if g = 0 then Word8Vector.concat (List.rev acc) else lp (rem - g, c :: acc) end
-    in lp (n, []) end
-
-  fun skipExact (ins, n) =
-    let
-      fun lp rem =
-        if rem <= 0 then ()
-        else
-          let val k = Int.min (65536, rem)
-              val c = BinIO.inputN (ins, k)
-          in if Word8Vector.length c = 0 then () else lp (rem - Word8Vector.length c) end
-    in lp n end
+  fun readExact (src : ByteSource.source, filePos : IntInf.int ref, n : int) : Word8Vector.vector =
+    if n <= 0 then Word8Vector.fromList []
+    else
+      let
+        val v = ByteSource.readAt (src, !filePos, n)
+        val () = filePos := IntInf.+ (!filePos, IntInf.fromInt (Word8Vector.length v))
+      in v end
 
   fun openReader (lim : Flac.limits) (path : string) : reader =
     let
-      val ins = BinIO.openIn path
-      fun bail (c, m) = (BinIO.closeIn ins handle _ => (); fail (c, m))
-      val magic = readExact (ins, 4)
+      val src = ByteSource.fromFile path
+      val filePos = ref (IntInf.fromInt 0)
+      fun bail (c, m) = (ByteSource.close src handle _ => (); fail (c, m))
+      val magic = readExact (src, filePos, 4)
       val () = if Word8Vector.length magic < 4 orelse Binary.fourcc (magic, 0) <> "fLaC" then bail (Flac.InvalidSignature, "FlacStream requires Native FLAC 'fLaC'") else ()
       val hdrBuf = ByteBuf.new 512
       val () = ByteBuf.pushBytes (hdrBuf, magic)
@@ -58,7 +48,7 @@ struct
       fun readBlocks cnt =
         if cnt >= #maxMetadataBlocks lim then bail (Flac.LimitExceeded, "metadata block count exceeded")
         else
-          let val h4 = readExact (ins, 4)
+          let val h4 = readExact (src, filePos, 4)
           in
             if Word8Vector.length h4 < 4 then bail (Flac.TruncatedData, "truncated FLAC metadata header")
             else
@@ -68,7 +58,7 @@ struct
                 val len = Binary.getU24BE (h4, 1)
                 val () = metaBytes := !metaBytes + len
                 val () = if !metaBytes > #maxMetadataBytes lim then bail (Flac.LimitExceeded, "metadata exceeds maxMetadataBytes") else ()
-                val payload = readExact (ins, len)
+                val payload = readExact (src, filePos, len)
                 val () = if Word8Vector.length payload < len then bail (Flac.TruncatedData, "truncated metadata block") else ()
                 val () = (ByteBuf.pushBytes (hdrBuf, h4); ByteBuf.pushBytes (hdrBuf, payload))
               in if isLast then () else readBlocks (cnt + 1) end
@@ -81,10 +71,10 @@ struct
         maxTotalSamples = #maxTotalSamples lim, maxDataBytes = #maxDataBytes lim,
         maxMetadataBytes = #maxMetadataBytes lim, maxMetadataBlocks = #maxMetadataBlocks lim
       } hdrOnly
-      handle ex => (BinIO.closeIn ins handle _ => (); raise ex)
+      handle ex => (ByteSource.close src handle _ => (); raise ex)
     in {
       path = path, limits = lim, header = #header doc0, metadata = #metadata doc0,
-      ins = ref ins, buf = ref (Word8Vector.fromList []), pos = ref 0,
+      src = src, filePos = filePos, buf = ref (Word8Vector.fromList []), pos = ref 0,
       eof = ref false, closed = ref false, curSample = ref (IntInf.fromInt 0),
       skipSamples = ref 0
     } end
@@ -95,7 +85,7 @@ struct
 
   fun closeReader (r : reader) =
     if !(#closed r) then ()
-    else (#closed r := true; BinIO.closeIn (!(#ins r)) handle _ => ())
+    else (#closed r := true; ByteSource.close (#src r) handle _ => ())
 
   fun ensureBuffer (r : reader, minBytes : int) : unit =
     let
@@ -108,8 +98,9 @@ struct
             if rem > 0 then Word8VectorSlice.vector (Word8VectorSlice.slice (!(#buf r), !(#pos r), SOME rem))
             else Word8Vector.fromList []
           val want = Int.max (65536, minBytes - rem)
-          val chunk = BinIO.inputN (!(#ins r), want)
-          val () = if Word8Vector.length chunk = 0 then #eof r := true else ()
+          val chunk = ByteSource.readAt (#src r, !(#filePos r), want)
+          val got = Word8Vector.length chunk
+          val () = if got = 0 then #eof r := true else #filePos r := IntInf.+ (!(#filePos r), IntInf.fromInt got)
         in
           #buf r := Word8Vector.concat [tail, chunk];
           #pos r := 0
@@ -195,11 +186,8 @@ struct
         case chosen of
           SOME pt => (IntInf.+ (IntInf.fromInt (#audioOffset (#header r)), #streamOffset pt), #sampleNumber pt)
         | NONE => (IntInf.fromInt (#audioOffset (#header r)), IntInf.fromInt 0)
-      val () = BinIO.closeIn (!(#ins r)) handle _ => ()
-      val newIns = BinIO.openIn (#path r)
-      val () = skipExact (newIns, IntInf.toInt byteOff)
       val () = (
-        #ins r := newIns;
+        #filePos r := byteOff;
         #buf r := Word8Vector.fromList [];
         #pos r := 0;
         #eof r := false;
@@ -222,9 +210,8 @@ struct
   (* ---- Streaming Writer with In-Place STREAMINFO + MD5 Backpatching ---- *)
 
   type writer = {
-    outs : BinIO.outstream,
+    sink : ByteSink.sink,
     closed : bool ref,
-    siPos : BinIO.StreamIO.out_pos,
     sampleRate : int,
     format : Audio.sample_format,
     layout : Audio.channel_layout,
@@ -256,9 +243,8 @@ struct
       val cfg = F.levelConfig level
       val bs = case blockSize of SOME b => Int.max (16, Int.min (65535, b)) | NONE => #blockSize cfg
 
-      val outs = BinIO.openOut path
-      val () = BinIO.output (outs, Byte.stringToBytes "fLaC")
-      val siPos = BinIO.getPosOut outs
+      val sink = ByteSink.toFile path
+      val () = ByteSink.writeBytes (sink, Byte.stringToBytes "fLaC")
 
       (* Encode placeholder metadata blocks by reusing Flac.encodeWith on 0-frame clip *)
       val emptyClip = Audio.silence {frames = 0, sampleRate = sampleRate, format = effFmt, layout = layout, packing = Audio.Interleaved}
@@ -266,9 +252,11 @@ struct
         container = Flac.NativeFlac, level = level, blockSize = SOME bs,
         bitsPerSample = SOME bps, emitSeekTable = false, verify = false, metadata = metadata
       } emptyClip
-      val () = BinIO.output (outs, Word8VectorSlice.vector (Word8VectorSlice.slice (hdrFull, 4, NONE)))
+      val () =
+        ByteSink.writeBytes (sink, Word8VectorSlice.vector (Word8VectorSlice.slice (hdrFull, 4, NONE)))
+        handle e => (ByteSink.close sink handle _ => (); raise e)
     in {
-      outs = outs, closed = ref false, siPos = siPos,
+      sink = sink, closed = ref false,
       sampleRate = sampleRate, format = effFmt, layout = layout,
       channels = ch, bitsPerSample = bps, level = level, blockSize = bs,
       frameIdx = ref 0, samplesWritten = ref (IntInf.fromInt 0),
@@ -290,7 +278,7 @@ struct
           val sBytes = Audio.bytesPerSample (#format w)
           val bpf = ch * sBytes
           val raw = Audio.toCompactBytes blk
-          val () = #md5 w := Md5.updateBytes (!(#md5 w), raw)
+          val () = #md5 w := Md5.update (!(#md5 w), raw)
           fun rd off =
             case sBytes of
               1 => IntInf.fromInt (Binary.getI8 (raw, off))
@@ -308,7 +296,7 @@ struct
           }
           val fLen = Word8Vector.length frameBytes
           val () = (
-            BinIO.output (#outs w, frameBytes);
+            ByteSink.writeBytes (#sink w, frameBytes);
             #frameIdx w := !(#frameIdx w) + 1;
             #samplesWritten w := IntInf.+ (!(#samplesWritten w), IntInf.fromInt n);
             if fLen < !(#minFrameSize w) then #minFrameSize w := fLen else ();
@@ -357,14 +345,13 @@ struct
           minBlockSize = #blockSize w, maxBlockSize = #blockSize w,
           minFrameSize = minF, maxFrameSize = maxF,
           sampleRate = #sampleRate w, channels = #channels w, bitsPerSample = #bitsPerSample w,
-          totalSamples = tot, md5 = Md5.finishBytes (!(#md5 w))
+          totalSamples = tot, md5 = Md5.finish (!(#md5 w))
         }
         val siPayload = M.encodeStreamInfo si
         (* Note: STREAMINFO block header is 4 bytes; write payload at siPos + 4 by reading/preserving isLast bit?
            We always wrote at least VORBIS_COMMENT after STREAMINFO so isLast = false (0x00, 0x00, 0x00, 0x22)! *)
         val hdr4 = Word8Vector.fromList [0wx00, 0wx00, 0wx00, 0wx22]
-        val () = BinIO.setPosOut (#outs w, #siPos w)
-        val () = BinIO.output (#outs w, Word8Vector.concat [hdr4, siPayload])
-        val () = BinIO.closeOut (#outs w)
+        val () = ByteSink.patchAt (#sink w, IntInf.fromInt 4, Word8VectorSlice.full (Word8Vector.concat [hdr4, siPayload]))
+        val () = ByteSink.close (#sink w)
       in () end
 end

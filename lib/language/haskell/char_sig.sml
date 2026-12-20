@@ -15,7 +15,7 @@
    literal (the reading R5). No white character above ASCII ends a line:
    2.2's `newline` is a return, a line feed or a form feed.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_CHAR =
 sig
   (* A class of the lexical syntax. *)

@@ -7,7 +7,7 @@
    notation, and inline `:- op/3`, `:- char_conversion/2`, and
    `:- set_prolog_flag/2` directives during file parsing.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_PARSER =
 sig
   (* Parser state pairing the active operator table with the lexer configuration. *)

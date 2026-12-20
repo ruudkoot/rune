@@ -6,7 +6,7 @@
    `extensible-sequences`, `os`, or umbrella `--extensions=modern`), computes
    strict ANSI `*features*`, and resolves standard/extension units cleanly.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_LIBRARY =
 sig
   (* ---- Exceptions, dialects, and extension flags ---- *)

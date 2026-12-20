@@ -326,49 +326,31 @@ struct
   fun lookupVariation (cm : parsed_cmap, cp : int, vs : int) : int option =
     let
       val recs = #uvs cm
-      fun findVs (lo, hi) =
-        if lo > hi then NONE
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val r = Vector.sub (recs, mid)
-          in
-            if vs > #varSelector r then findVs (mid + 1, hi)
-            else if vs < #varSelector r then findVs (lo, mid - 1)
-            else SOME r
-          end
-      fun findNonDef (v : (int * int) vector, lo, hi) =
-        if lo > hi then NONE
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val (c, g) = Vector.sub (v, mid)
-          in
-            if cp > c then findNonDef (v, mid + 1, hi)
-            else if cp < c then findNonDef (v, lo, mid - 1)
-            else if g = 0 then NONE else SOME g
-          end
-      fun inDefaults (v : (int * int) vector, lo, hi) =
-        if lo > hi then false
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val (s, e) = Vector.sub (v, mid)
-          in
-            if cp > e then inDefaults (v, mid + 1, hi)
-            else if cp < s then inDefaults (v, lo, mid - 1)
-            else true
-          end
+      val nRecs = Vector.length recs
+      val vsIdx = BinarySearch.partitionPoint (fn m => #varSelector (Vector.sub (recs, m)) < vs) (0, nRecs)
     in
-      case findVs (0, Vector.length recs - 1) of
-        NONE => NONE
-      | SOME r =>
-          (case findNonDef (#nonDefaults r, 0, Vector.length (#nonDefaults r) - 1) of
-             SOME g => SOME g
-           | NONE =>
-               if inDefaults (#defaults r, 0, Vector.length (#defaults r) - 1) then
-                 lookup (cm, cp)
-               else NONE)
+      if vsIdx < nRecs andalso #varSelector (Vector.sub (recs, vsIdx)) = vs then
+        let
+          val r = Vector.sub (recs, vsIdx)
+          val nonDefs = #nonDefaults r
+          val nNonDefs = Vector.length nonDefs
+          val ndIdx = BinarySearch.partitionPoint (fn m => #1 (Vector.sub (nonDefs, m)) < cp) (0, nNonDefs)
+        in
+          if ndIdx < nNonDefs andalso #1 (Vector.sub (nonDefs, ndIdx)) = cp then
+            let val g = #2 (Vector.sub (nonDefs, ndIdx))
+            in if g = 0 then NONE else SOME g end
+          else
+            let
+              val defs = #defaults r
+              val nDefs = Vector.length defs
+              val dIdx = BinarySearch.partitionPoint (fn m => #2 (Vector.sub (defs, m)) < cp) (0, nDefs)
+            in
+              if dIdx < nDefs andalso cp >= #1 (Vector.sub (defs, dIdx)) then
+                lookup (cm, cp)
+              else NONE
+            end
+        end
+      else NONE
     end
 
   fun entries (cm : parsed_cmap) : (int * int) list =

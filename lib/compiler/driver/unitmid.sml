@@ -78,7 +78,7 @@ struct
         | NONE => let val n = !nidentities
                   in unitIndex := StringMap.insert (!unitIndex, i, n); identities := i :: !identities;
                      nidentities := n + 1; n end
-      val privates = Vector.tabulate (3, fn _ => (IntTable.table 256 : int IntTable.table, ref 0))
+      val privates = Vector.tabulate (3, fn _ => (StampTable.table 256 : int StampTable.table, ref 0))
       (* the source files its positions are in, by number, as a unit's code
          names them: a unit from the cache has them renamed where they are
          now (relocate) *)
@@ -94,7 +94,7 @@ struct
       fun name (k : int) (s : int) : unit =
         if s < Vector.sub (!B.builtin, k) then (P.byte (w, 0); P.int (w, s))
         else
-          case IntTable.find (Vector.sub (#own x, k), s) of
+          case StampTable.find (Vector.sub (#own x, k), s) of
             SOME n => (P.byte (w, 1); P.nat (w, n))
           | NONE =>
               case B.rangeOf (k, s) of
@@ -102,13 +102,13 @@ struct
               | NONE =>
                   let
                     val (t, n) = Vector.sub (privates, k)
-                    val i = case IntTable.find (t, s) of
+                    val i = case StampTable.find (t, s) of
                               SOME i => i
-                            | NONE => let val i = !n in IntTable.insert (t, s, i); n := i + 1; i end
+                            | NONE => let val i = !n in StampTable.insert (t, s, i); n := i + 1; i end
                   in P.byte (w, 3); P.nat (w, i) end
       val c : MidCodec.wctx =
         {w = w, stamp = name B.kStamp, global = name B.kStamp, tycon = name B.kTycon, tvar = name B.kTvar,
-         file = fn f => P.nat (w, fileRef f), position = fn _ => (), written = IntTable.table 256, nwritten = ref 0}
+         file = fn f => P.nat (w, fileRef f), position = fn _ => (), written = StampTable.table 256, nwritten = ref 0}
       val () = unitMid (c, um)
       val body = P.contents w
       val h = P.writer ()
@@ -178,7 +178,7 @@ struct
         in if i >= Vector.length files then raise Bad "a file out of range" else Vector.sub (files, i) end
       val c : MidCodec.rctx =
         {r = r, stamp = name B.kStamp, global = name B.kStamp, tycon = name B.kTycon, tvar = name B.kTvar, file = fileAt,
-         read' = IntTable.table 256, nread = ref 0}
+         read' = StampTable.table 256, nread = ref 0}
       val um = runitMid c handle MidCodec.Bad m => raise Bad m
     in
       if P.atEnd r then () else raise Bad "bytes after a unit's Mid";

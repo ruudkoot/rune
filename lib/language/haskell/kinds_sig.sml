@@ -6,7 +6,7 @@
    other type a program writes; and the types of the tree made the
    checker's, synonyms expanded.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_KINDS =
 sig
   (* A type constructor: its key, its kind and the number of its
@@ -19,7 +19,7 @@ sig
                 cons : string list, newtype : bool}
 
   (* The type constructors of a program, by key. *)
-  type env = tycon HsStringMap.map
+  type env = tycon StringMap.map
 
   (* `find (env, key)` is the type constructor of `key`, the built-in
      ones among them. *)
@@ -66,12 +66,12 @@ sig
      Its variables' kinds are in `vars`, which it extends.
 
      Raises: `HsSource.Error` for a type ill kinded. *)
-  val checkType : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind HsStringMap.map ref}
+  val checkType : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind StringMap.map ref}
                   -> HsAst.ty * HsTypes.kind -> unit
 
   (* `checkContext {env, classKind, vars} ctx` checks each class
      assertion of the context `ctx`. *)
-  val checkContext : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind HsStringMap.map ref}
+  val checkContext : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind StringMap.map ref}
                      -> HsAst.ty option -> unit
 
   (* `convert (env, var) t` is the type `t` as the checker's, its

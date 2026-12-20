@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure ForeignText : FOREIGN_TEXT
+structure ForeignText :> FOREIGN_TEXT
 ```
 
 ## Members

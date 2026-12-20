@@ -11,9 +11,7 @@ struct
 
   val asciiCaseInsensitiveNames = true
 
-  fun asciiLower (s : string) : string =
-    String.map (fn c =>
-      if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c) s
+  val asciiLower = Ascii.toLower
 
   fun rootElement (doc : document) : elem_cursor option =
     HtmlCursor.fromDocument doc

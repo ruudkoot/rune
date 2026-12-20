@@ -14,7 +14,7 @@
     {
      "kind": "datatype",
      "name": "error_kind",
-     "spec": "datatype error_kind =\n    NotAnLha\n  | Truncated\n  | CorruptHeader\n  | CorruptExtendedHeader\n  | DuplicateEntry\n  | UnsafePath of LhaFormat.path_issue\n  | OutputLimitExceeded\n  | RatioLimitExceeded\n  | EntryLimitExceeded\n  | HeaderLimitExceeded\n  | ChecksumMismatch\n  | SizeMismatch\n  | UnsupportedMethod of string\n  | IoError",
+     "spec": "datatype error_kind =\n    NotAnLha\n  | Truncated\n  | CorruptHeader\n  | CorruptExtendedHeader\n  | DuplicateEntry\n  | UnsafePath of ArchivePath.path_issue\n  | OutputLimitExceeded\n  | RatioLimitExceeded\n  | EntryLimitExceeded\n  | HeaderLimitExceeded\n  | ChecksumMismatch\n  | SizeMismatch\n  | UnsupportedMethod of string\n  | IoError",
      "doc": "Structured failure categories raised by `Lha`, `LhaStream`, `LhaEditor`, and `LhaFs`.\n\n",
      "page": "sig/LHA.md#type-error_kind"
     },
@@ -564,20 +564,6 @@
    "members": [
     {
      "kind": "datatype",
-     "name": "path_issue",
-     "spec": "datatype path_issue = datatype ArchivePath.path_issue",
-     "doc": "Path-safety types shared with `ArchivePath`.\n\n",
-     "page": "sig/LHA_FORMAT.md#type-path_issue"
-    },
-    {
-     "kind": "datatype",
-     "name": "path_check",
-     "spec": "datatype path_check = datatype ArchivePath.path_check",
-     "doc": "Result of validating and normalizing an archive member path.\n\n",
-     "page": "sig/LHA_FORMAT.md#type-path_check"
-    },
-    {
-     "kind": "datatype",
      "name": "header_level",
      "spec": "datatype header_level =\n    Level0\n  | Level1\n  | Level2\n  | Level3",
      "doc": "LHA header format level (`header[20]`).\n\n",
@@ -701,20 +687,6 @@
      "spec": "val endOfArchiveByte : Word8Vector.vector",
      "doc": "`endOfArchiveByte` is the 1-byte LHA End-Of-Archive terminator (`0wx00`).\n\n",
      "page": "sig/LHA_FORMAT.md#val-endofarchivebyte"
-    },
-    {
-     "kind": "val",
-     "name": "validateSafePath",
-     "spec": "val validateSafePath : string -> path_check",
-     "doc": "`validateSafePath name` validates and normalizes an LHA member path via `ArchivePath.validateSafePath`.\n\n",
-     "page": "sig/LHA_FORMAT.md#val-validatesafepath"
-    },
-    {
-     "kind": "val",
-     "name": "isSafeRelativeSymlinkTarget",
-     "spec": "val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool",
-     "doc": "`isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies symlink containment via `ArchivePath`.\n\n",
-     "page": "sig/LHA_FORMAT.md#val-issaferelativesymlinktarget"
     }
    ]
   },

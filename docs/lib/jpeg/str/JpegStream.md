@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`JPEG_STREAM`](../sig/JPEG_STREAM.md) |
 | Status | required |
-| Members | 12 |
+| Members | 13 |
 | Tests | not listed |
 | Source | [lib/jpeg/jpeg\_stream.sml](../../../../lib/jpeg/jpeg_stream.sml) |
 
@@ -30,6 +30,7 @@ What each means is on [`JPEG_STREAM`](../sig/JPEG_STREAM.md); the types are this
 | val | [`openReader`](../sig/JPEG_STREAM.md#val-openreader) | `{maxHeight : int, maxMetadataBytes : int, maxPixels : int, maxScans : int, maxWidth : int} -> string -> reader` |
 | val | [`openWriter`](../sig/JPEG_STREAM.md#val-openwriter) | `{colorSpace : Image.color_space, height : int, layout : Image.pixel_layout, options : {customQuantTables : {chroma : int vector, luma : int vector} option, dct : Jpeg.dct_method, metadata : {adobe : {flags0 : int, flags1 : int, transform : int, version : int} option, comments : string list, exif : Exif.t option, icc : Icc.profile option, jfif : {units : int, versionMajor : int, versionMinor : int, xDensity : int, yDensity : int} option, rawAppMarkers : {data : Word8Vector.vector, marker : int} list}, optimizeHuffman : bool, progressive : bool, quality : int, restartInterval : int, subsampling : Jpeg.subsampling}, path : string, width : int} -> writer` |
 | val | [`readRows`](../sig/JPEG_STREAM.md#val-readrows) | `reader * int -> Image.t option` |
+| val | [`readerHeader`](../sig/JPEG_STREAM.md#val-readerheader) | `reader -> {components : int, height : int, metadata : {adobe : {flags0 : int, flags1 : int, transform : int, version : int} option, comments : string list, exif : Exif.t option, icc : Icc.profile option, jfif : {units : int, versionMajor : int, versionMinor : int, xDensity : int, yDensity : int} option, rawAppMarkers : {data : Word8Vector.vector, marker : int} list}, mode : Jpeg.mode, precision : int, subsampling : Jpeg.subsampling option, width : int}` |
 | val | [`readerInfo`](../sig/JPEG_STREAM.md#val-readerinfo) | `reader -> {components : int, height : int, metadata : {adobe : {flags0 : int, flags1 : int, transform : int, version : int} option, comments : string list, exif : Exif.t option, icc : Icc.profile option, jfif : {units : int, versionMajor : int, versionMinor : int, xDensity : int, yDensity : int} option, rawAppMarkers : {data : Word8Vector.vector, marker : int} list}, mode : Jpeg.mode, precision : int, subsampling : Jpeg.subsampling option, width : int}` |
 | val | [`rowsRemaining`](../sig/JPEG_STREAM.md#val-rowsremaining) | `reader -> int` |
 | val | [`rowsWritten`](../sig/JPEG_STREAM.md#val-rowswritten) | `writer -> int` |

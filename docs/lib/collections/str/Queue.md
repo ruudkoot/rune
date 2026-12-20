@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`QUEUE`](../sig/QUEUE.md) |
 | Status | required |
-| Members | 9 |
+| Members | 10 |
 | Tests | not listed |
 | Source | [lib/collections/queue.sml](../../../../lib/collections/queue.sml) |
 
@@ -32,6 +32,7 @@ What each means is on [`QUEUE`](../sig/QUEUE.md); the types are this structure's
 | val | [`isEmpty`](../sig/QUEUE.md#val-isempty) | `'a t -> bool` |
 | val | [`length`](../sig/QUEUE.md#val-length) | `'a t -> int` |
 | val | [`peek`](../sig/QUEUE.md#val-peek) | `'a t -> 'a option` |
+| val | [`size`](../sig/QUEUE.md#val-size) | `'a t -> int` |
 | val | [`toList`](../sig/QUEUE.md#val-tolist) | `'a t -> 'a list` |
 
 ---

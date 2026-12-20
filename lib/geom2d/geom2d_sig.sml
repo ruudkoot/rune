@@ -181,6 +181,9 @@ sig
      Example: `Real.== (#x (lerpPt 0.25 (pt (0.0, 0.0), pt (8.0, 4.0))), 2.0)` *)
   val lerpPt : real -> point * point -> point
 
+  (* `isFinitePoint p` returns `true` iff both coordinates of `p` are finite reals. *)
+  val isFinitePoint : point -> bool
+
   (* ---- Axis-aligned bounding boxes ---- *)
 
   (* The empty 2D bounding box `EmptyBox`, left and right identity of `unionBBox`.
@@ -344,6 +347,12 @@ sig
      Example: `case decompose (translate (3.0, 4.0)) of SOME d => Real.== (#tx d, 3.0) andalso Real.== (#ty d, 4.0) | NONE => false` *)
   val decompose : matrix -> decomposed option
 
+  (* `isFiniteMatrix m` returns `true` iff all six entries of `m` are finite reals. *)
+  val isFiniteMatrix : matrix -> bool
+
+  (* `isIdentityMatrix m` returns `true` iff `m` equals `identity` within `1.0e~12` in every entry. *)
+  val isIdentityMatrix : matrix -> bool
+
   (* ---- SVG viewBox mapping ---- *)
 
   (* `viewBoxMatrix {viewBox, viewport, align, meetOrSlice}` computes the exact W3C SVG viewport-fitting matrix.
@@ -437,6 +446,21 @@ sig
 
      Example: `Real.== (#x (evalSegment (transformSegment (translate (5.0, 0.0), SegLine (pt (1.0, 0.0), pt (2.0, 0.0))), 1.0)), 7.0)` *)
   val transformSegment : matrix * segment -> segment
+
+  (* `isFiniteSegment seg` returns `true` iff every coordinate and parameter of `seg` is finite. *)
+  val isFiniteSegment : segment -> bool
+
+  (* `segmentStart seg` returns the starting endpoint of `seg`. *)
+  val segmentStart : segment -> point
+
+  (* `segmentEnd seg` returns the ending endpoint of `seg`. *)
+  val segmentEnd : segment -> point
+
+  (* `contoursBounds contours` computes the tight bounding box of all finite segments in `contours`, or `EmptyBox`. *)
+  val contoursBounds : segment list list -> bbox
+
+  (* `transformContours (m, contours)` applies finite affine transform `m` to every finite segment in `contours`, returning `[]` if `m` is non-finite. *)
+  val transformContours : matrix * segment list list -> segment list list
 
   (* ---- Distance, winding, and contour flattening ---- *)
 

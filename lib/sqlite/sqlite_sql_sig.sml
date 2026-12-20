@@ -333,4 +333,10 @@ sig
 
   (* `formatStmt s` renders `s` as canonical SQL text at width 80. *)
   val formatStmt : stmt -> string
+
+  (* `quoteIdent s` quotes SQL identifier `s` in double quotes, doubling any
+     embedded `"` characters.
+
+     Example: `SqliteSql.quoteIdent "a\"b" = "\"a\"\"b\""` *)
+  val quoteIdent : string -> string
 end

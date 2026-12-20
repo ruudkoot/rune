@@ -1,6 +1,6 @@
 # structure ClStream
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClStream**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClStream**
 
 |  |  |
 | --- | --- |
@@ -16,7 +16,7 @@
 structure ClStream :> CL_STREAM
 ```
 
-All 7 ANSI Common Lisp stream classes and core I/O (`cl_stream_sig.sml`).
+All 7 ANSI Common Lisp stream classes and core I/O ([`CL_STREAM`](../sig/CL_STREAM.md)).
 
 ## Members
 

@@ -71,7 +71,10 @@ sig
   (* Error handling policy for byte decoding. *)
   datatype error_mode = Strict | Replace
 
-  (* Error handling policy for unrepresentable scalar values during encoding. *)
+  (* Error handling policy for unrepresentable scalar values during encoding.
+
+     `EncodeFatal` raises `EncodingError`; `EncodeHtmlNumeric` emits decimal
+     HTML numeric character references `&#D;`. *)
   datatype encode_error_mode = EncodeFatal | EncodeHtmlNumeric
 
   (* A detected Unicode Byte Order Mark. *)

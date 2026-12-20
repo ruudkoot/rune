@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 8 of 8 entries documented |
+| Documentation | 9 of 9 entries documented |
 | Tests | not listed |
 | Source | [lib/terminal/history\_sig.sml](../../../../lib/terminal/history_sig.sml) |
 
@@ -40,6 +40,7 @@ signature PROMPT_HISTORY =
 sig
   type <a href="#type-history">history</a>
   val <a href="#val-defaultfile">defaultFile</a> : unit -&gt; string option
+  val <a href="#val-defaultfilefor">defaultFileFor</a> : string -&gt; string option
   val <a href="#val-load">load</a> : {<a href="#fld-load.file">file</a> : string option, <a href="#fld-load.limit">limit</a> : int} -&gt; history
   val <a href="#val-entries">entries</a> : history -&gt; string vector
   val <a href="#val-add">add</a> : history * string -&gt; unit
@@ -69,6 +70,18 @@ val defaultFile : unit -> string option
 It is `$XDG_STATE_HOME/rune/history`, `%LOCALAPPDATA%\rune\history`
 on Windows, or `~/.local/state/rune/history`, by the first of those
 variables that is set.
+
+### <a name="val-defaultfilefor"></a>`defaultFileFor`
+
+```sml
+val defaultFileFor : string -> string option
+```
+
+`defaultFileFor appName` is where `appName` keeps its history, or `NONE` when `appName` is empty or the environment names no directory.
+
+Uses `$XDG_STATE_HOME/<appName>/history`, `%LOCALAPPDATA%\<appName>\history`,
+or `~/.local/state/<appName>/history`, by the first of those variables
+that is set.
 
 ### <a name="val-load"></a>`load`
 

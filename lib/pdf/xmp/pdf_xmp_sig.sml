@@ -20,9 +20,9 @@ sig
      Example: `#title (parseXmpPacket (buildXmpPacket {title = SOME "Rune PDF", authors = ["Alice"], subject = NONE, keywords = ["pdf"], creatorTool = NONE, producer = NONE, createDate = NONE, modifyDate = NONE, pdfaPart = SOME (4, "")})) = SOME "Rune PDF"` *)
   val buildXmpPacket : xmp_info -> Word8Vector.vector
 
-  (* `parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an `xmp_info` record via `lib/rdf`.
+  (* `parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an `xmp_info` record via `Pdf.parseXmpPacket`.
 
-     Raises: `PdfCos.PdfError` with `PdfCos.SyntaxError` on malformed XML or RDF/XML. *)
+     Raises: `PdfCos.PdfError` with `PdfCos.SyntaxError` on malformed XML. *)
   val parseXmpPacket : Word8Vector.vector -> xmp_info
 
   (* `parseXmpRdfGraph bytes` parses an ISO 16684-1 XMP packet into a full `RdfGraph.graph` supporting arbitrary custom XMP schemas.

@@ -19,7 +19,6 @@ the signature names and no others.
 | [`OoxmlColor`](str/OoxmlColor.md) | :> | [`OOXML_COLOR`](sig/OOXML_COLOR.md) |  |  | [lib/ooxml/ooxml\_color.sml](../../../lib/ooxml/ooxml_color.sml) |
 | [`OoxmlDocx`](str/OoxmlDocx.md) | :> | [`OOXML_DOCX`](sig/OOXML_DOCX.md) |  |  | [lib/ooxml/ooxml\_docx.sml](../../../lib/ooxml/ooxml_docx.sml) |
 | [`OoxmlDrawing`](str/OoxmlDrawing.md) | :> | [`OOXML_DRAWING`](sig/OOXML_DRAWING.md) |  |  | [lib/ooxml/ooxml\_drawing.sml](../../../lib/ooxml/ooxml_drawing.sml) |
-| [`OoxmlFormula`](str/OoxmlFormula.md) | :> | [`OOXML_FORMULA`](sig/OOXML_FORMULA.md) |  |  | [lib/ooxml/ooxml\_formula.sml](../../../lib/ooxml/ooxml_formula.sml) |
 | [`OoxmlMath`](str/OoxmlMath.md) | :> | [`OOXML_MATH`](sig/OOXML_MATH.md) |  |  | [lib/ooxml/ooxml\_math.sml](../../../lib/ooxml/ooxml_math.sml) |
 | [`OoxmlNs`](str/OoxmlNs.md) | :> | [`OOXML_NS`](sig/OOXML_NS.md) |  |  | [lib/ooxml/ooxml\_ns.sml](../../../lib/ooxml/ooxml_ns.sml) |
 | [`OoxmlNumFmt`](str/OoxmlNumFmt.md) | :> | [`OOXML_NUM_FMT`](sig/OOXML_NUM_FMT.md) |  |  | [lib/ooxml/ooxml\_num\_fmt.sml](../../../lib/ooxml/ooxml_num_fmt.sml) |

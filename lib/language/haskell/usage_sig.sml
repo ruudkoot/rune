@@ -7,7 +7,7 @@
    the module (5.5.2). The note is a no-op until a driver sets it (rhc's,
    src/rhc/iface.sml).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_USAGE =
 sig
   (* A read. Spaces are `"v"` for a value and `"t"` for a type or class,

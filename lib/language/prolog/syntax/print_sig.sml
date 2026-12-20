@@ -5,7 +5,7 @@
    implements ISO `write_term/2,3` with minimal parenthesization respecting
    operator priorities and associativity while preventing lexical token gluing.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_PRINT =
 sig
   (* Formatting options corresponding to ISO `write_term/3` options. *)

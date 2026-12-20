@@ -4,9 +4,18 @@ structure BuildArchive =
 struct
   open BuildCommon
   type entry={name:string,data:string,mode:int}
+  fun u16LE n =
+    let val ()=need (n>=0 andalso n<=65535,"archive integer out of u16 range")
+        val a=Word8Array.array (2,0w0)
+    in Binary.setU16LE (a,0,n);Byte.bytesToString (Word8Array.vector a) end
+  fun u32WordLE (w : Word32.word) =
+    let val a=Word8Array.array (4,0w0)
+    in Binary.setU32LE (a,0,w);Byte.bytesToString (Word8Array.vector a) end
   fun bytesLE width (n:IntInf.int) =
-    let fun loop 0 _ acc=String.implode (List.rev acc) | loop k n acc=loop (k-1) (IntInf.div (n,256)) (Char.chr (IntInf.toInt (IntInf.mod (n,256)))::acc)
-    in need (n>=0,"negative archive integer");loop width n [] end
+    (need (n>=0,"negative archive integer");
+     case width of 2 => u16LE (IntInf.toInt n) | 4 => u32WordLE (Word32.fromLargeInt (IntInf.toLarge n))
+     | _ => let fun loop 0 _ acc=String.implode (List.rev acc) | loop k n acc=loop (k-1) (IntInf.div (n,256)) (Char.chr (IntInf.toInt (IntInf.mod (n,256)))::acc)
+            in loop width n [] end)
   fun small width n=bytesLE width (IntInf.fromInt n)
   fun output stream data=BinIO.output (stream,Byte.stringToBytes data)
   fun padded width text=(need (size text<=width,"archive field too long");text ^ String.implode (List.tabulate (width-size text,fn _ => #"\000")))
@@ -41,10 +50,6 @@ struct
               val target=pending ^ "/payload.tar.gz" val ()=write (target,#output result)
           in OS.FileSys.rename {old=target,new=path} end
     in (compress () handle e => (remove pending;raise e));remove pending end
-  val crcTable=Vector.tabulate (256,fn n =>
-    let fun loop 0 n=n | loop k n=loop (k-1) (if Word32.andb (n,0w1)=0w0 then Word32.>> (n,0w1) else Word32.xorb (Word32.>> (n,0w1),0wxEDB88320))
-    in loop 8 (Word32.fromInt n) end)
-  fun crc32 data=Word32.notb (CharVector.foldl (fn (c,crc) => Word32.xorb (Word32.>> (crc,0w8),Vector.sub (crcTable,Word32.toInt (Word32.andb (Word32.xorb (crc,Word32.fromInt (Char.ord c)),0wxFF))))) 0wxFFFFFFFF data)
   fun zip path top files =
     let val pending=privateDirectory (OS.Path.dir path) ".archive" val target=pending ^ "/payload.zip" val stream=BinIO.openOut target
         val offset=ref (0:IntInf.int) val central=ref [] : string list ref val index=ref 0
@@ -55,11 +60,11 @@ struct
               val ()=need (size compressed>=18 andalso String.isPrefix "\031\139\008\000" compressed,"unexpected gzip framing")
               val deflate=String.substring (compressed,10,size compressed-18)
               val flags=if CharVector.all (fn c => Char.ord c<128) name then 0 else 2048
-              val crc=bytesLE 4 (IntInf.fromLarge (Word32.toLargeInt (crc32 data)))
+              val crc=u32WordLE (Crc32.computeString data)
               val lengths=small 4 (size deflate) ^ small 4 (size data)
               val localOffset= !offset
               val header="PK\003\004" ^ small 2 20 ^ small 2 flags ^ small 2 8 ^ small 2 0 ^ small 2 33 ^ crc ^ lengths ^ small 2 (size name) ^ small 2 0
-              val record="PK\001\002" ^ small 2 788 ^ small 2 20 ^ small 2 flags ^ small 2 8 ^ small 2 0 ^ small 2 33 ^ crc ^ lengths ^ small 2 (size name) ^ small 2 0 ^ small 2 0 ^ small 2 0 ^ small 2 0 ^ small 4 (mode*65536) ^ bytesLE 4 localOffset ^ name
+              val record="PK\001\002" ^ small 2 788 ^ small 2 20 ^ small 2 flags ^ small 2 8 ^ small 2 0 ^ small 2 33 ^ crc ^ lengths ^ small 2 (size name) ^ small 2 0 ^ small 2 0 ^ small 2 0 ^ small 2 0 ^ bytesLE 4 (IntInf.* (IntInf.fromInt mode,IntInf.fromInt 65536)) ^ bytesLE 4 localOffset ^ name
           in need (size name<=65535,"ZIP filename too long");write (header ^ name);write deflate;central:=record:: !central end
         fun publish ()=
           let val rows=entries top files val ()=need (length rows<=65535,"ZIP entry count needs ZIP64") val ()=List.app add rows

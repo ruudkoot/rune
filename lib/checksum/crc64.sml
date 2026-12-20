@@ -6,15 +6,8 @@ structure Crc64Xz :> CHECKSUM where type value = Word64.word =
 struct
   type value = Word64.word
 
-  (* Parse 64-bit constants at runtime so SML/NJ 110.99.9 32-bit does not
-     corrupt bits 30 and 31 of the low half via compile-time literal folding. *)
-  fun fromHex64 (s : string) : Word64.word =
-    case StringCvt.scanString (Word64.scan StringCvt.HEX) s of
-      SOME w => w
-    | NONE => 0w0
-
-  val poly : Word64.word = fromHex64 "C96C5795D7870F42"
-  val init : value = fromHex64 "FFFFFFFFFFFFFFFF"
+  val poly : Word64.word = ChecksumUtil.fromHex64 "C96C5795D7870F42"
+  val init : value = ChecksumUtil.fromHex64 "FFFFFFFFFFFFFFFF"
 
   fun entryFor (i : int) : Word64.word =
     let

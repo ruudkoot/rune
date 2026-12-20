@@ -12,69 +12,30 @@
      --list                 List available check groups *)
 structure RdfConf : sig val run : string list -> unit end =
 struct
-  fun trim s =
-    let
-      val n = String.size s
-      fun isSp c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
-      fun lo i = if i < n andalso isSp (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isSp (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0 val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s = "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-  fun exists p = OS.FileSys.access (p, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-  fun isDir p = OS.FileSys.isDir p handle OS.SysErr _ => false
-  fun rmFile p = (OS.FileSys.remove p handle _ => ())
-
-  fun writeText (p, s) =
-    let val o1 = TextIO.openOut p
-        val () = (TextIO.output (o1, s); TextIO.closeOut o1) handle e => (TextIO.closeOut o1; raise e)
-    in () end
-
-  fun readText p =
-    let val i1 = TextIO.openIn p
-        val s = (TextIO.inputAll i1 handle e => (TextIO.closeIn i1; raise e))
-        val () = TextIO.closeIn i1
-    in s end handle _ => ""
-
-  fun mkTmpFile suffix =
-    let val p = OS.FileSys.tmpName () val () = rmFile p in p ^ suffix end
-
-  fun mkTmpDir () =
-    let val d = OS.FileSys.tmpName () val () = rmFile d val () = OS.FileSys.mkDir d in d end
-
-  fun rmTree path =
-    let
-      val isLnk = OS.FileSys.isLink path handle _ => false
-      val isD = (not isLnk) andalso (OS.FileSys.isDir path handle _ => false)
-    in
-      if isD then
-        let val ds = OS.FileSys.openDir path
-            fun lp () =
-              case OS.FileSys.readDir ds of
-                NONE => OS.FileSys.closeDir ds
-              | SOME n => (if n <> "." andalso n <> ".." then rmTree (OS.Path.concat (path, n)) else (); lp ())
-        in lp (); OS.FileSys.rmDir path handle _ => () end
-      else rmFile path
-    end
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  val exists = Sh.exists
+  val isDir = Sh.isDir
+  fun writeText (p, s) = FileIo.writeText (p, s)
+  fun readText p = FileIo.readText p handle _ => ""
 
   fun runShellCapture cmd =
-    let
-      val outF = mkTmpFile ".out"
-      val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2>&1")
-      val out = readText outF
-      val () = rmFile outF
-    in (OS.Process.isSuccess status, out) end
+    ConfHarness.withTempDir "rdfconf_cap" (fn dir =>
+      let
+        val outF = dir ^ "/out.txt"
+        val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2>&1")
+        val out = readText outF
+      in (OS.Process.isSuccess status, out) end)
 
   fun runShellStdout cmd =
-    let
-      val outF = mkTmpFile ".out"
-      val errF = mkTmpFile ".err"
-      val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2> " ^ shQuote errF)
-      val out = readText outF
-      val err = readText errF
-      val () = (rmFile outF; rmFile errF)
-    in (OS.Process.isSuccess status, out, err) end
+    ConfHarness.withTempDir "rdfconf_std" (fn dir =>
+      let
+        val outF = dir ^ "/out.txt"
+        val errF = dir ^ "/err.txt"
+        val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2> " ^ shQuote errF)
+        val out = readText outF
+        val err = readText errF
+      in (OS.Process.isSuccess status, out, err) end)
 
   fun whichTool name =
     let val (ok, out) = runShellCapture ("command -v " ^ shQuote name)
@@ -453,6 +414,7 @@ struct
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val noOracle = ref false
       val reqOracles = ref false
       val onlyRef = ref (NONE : string option)
@@ -460,74 +422,73 @@ struct
       val w3cRdfcDir = ref (NONE : string option)
       val w3cShaclDir = ref (NONE : string option)
       val earlOut = ref (NONE : string option)
-      val listOnly = ref false
       fun parseArgs [] = ()
         | parseArgs ("--no-oracle" :: r) = (noOracle := true; parseArgs r)
         | parseArgs ("--require-oracles" :: r) = (reqOracles := true; parseArgs r)
-        | parseArgs ("--list" :: r) = (listOnly := true; parseArgs r)
         | parseArgs ("--only" :: g :: r) = (onlyRef := SOME g; parseArgs r)
         | parseArgs ("--w3c-rdf-tests" :: d :: r) = (w3cRdfDir := SOME d; parseArgs r)
         | parseArgs ("--w3c-rdfc-tests" :: d :: r) = (w3cRdfcDir := SOME d; parseArgs r)
         | parseArgs ("--w3c-shacl-tests" :: d :: r) = (w3cShaclDir := SOME d; parseArgs r)
         | parseArgs ("--earl-out" :: f :: r) = (earlOut := SOME f; parseArgs r)
         | parseArgs (_ :: r) = parseArgs r
-      val () = parseArgs args
+      val () = parseArgs (#rest opts)
       val groupNames = [
         "offline-w3c-golden", "lxml-c14n-oracle", "rapper-raptor2-oracle",
         "rdflib-python-oracle", "rdfproc-redland-oracle", "w3c-manifest"
       ]
     in
-      if !listOnly then List.app (fn g => print (g ^ "\n")) groupNames
+      if #listOnly opts then List.app (fn g => print (g ^ "\n")) groupNames
       else
-        let
-          val dir = mkTmpDir ()
-          val passes = ref 0 val fails = ref 0 val skips = ref 0
-          val earlRev = ref ([] : RdfTerm.triple list)
-          fun runGroup (name, f : unit -> bool option * string) =
-            let
-              val shouldRun = case !onlyRef of SOME g => g = name | NONE => true
-            in
-              if not shouldRun then ()
-              else
-                case (f () handle RdfError.Error e => (SOME false, RdfError.toString e)
-                                 | ex => (SOME false, "exception: " ^ General.exnMessage ex)) of
-                  (SOME true, m) => (passes := !passes + 1; print ("PASS rdfconf/" ^ name ^ ": " ^ m ^ "\n"))
-                | (SOME false, m) => (fails := !fails + 1; print ("FAIL rdfconf/" ^ name ^ ": " ^ m ^ "\n"))
-                | (NONE, m) => (skips := !skips + 1; print ("SKIP rdfconf/" ^ name ^ ": " ^ m ^ "\n"))
-            end
+        ConfHarness.withTempDir "rdfconf" (fn dir =>
+          let
+            val tally = ConfHarness.newTally {suite = "rdfconf", maxPrint = #maxPrint opts}
+            val earlRev = ref ([] : RdfTerm.triple list)
+            fun runGroup (name, f : unit -> bool option * string) =
+              let
+                val shouldRun =
+                  (case !onlyRef of SOME g => g = name | NONE => true)
+                  andalso ConfHarness.matchesFilter (opts, name)
+              in
+                if not shouldRun then ()
+                else
+                  case (f () handle RdfError.Error e => (SOME false, RdfError.toString e)
+                                   | ex => (SOME false, "exception: " ^ General.exnMessage ex)) of
+                    (SOME true, m) => (ConfHarness.recordPass (tally, name); print ("PASS rdfconf/" ^ name ^ ": " ^ m ^ "\n"))
+                  | (SOME false, m) => (ConfHarness.recordFail (tally, name, m); print ("FAIL rdfconf/" ^ name ^ ": " ^ m ^ "\n"))
+                  | (NONE, m) => (ConfHarness.recordSkip (tally, name, m); print ("SKIP rdfconf/" ^ name ^ ": " ^ m ^ "\n"))
+              end
 
-          val () = runGroup ("offline-w3c-golden", fn () => let val (ok, m) = checkOfflineGolden () in (SOME ok, m) end)
-          val () = runGroup ("lxml-c14n-oracle", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case whichTool "python3" of
-              NONE => if !reqOracles then (SOME false, "python3 not found") else (NONE, "python3 not installed")
-            | SOME b => let val (ok, m) = checkLxmlC14n (b, dir) in (SOME ok, m) end)
-          val () = runGroup ("rapper-raptor2-oracle", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case whichTool "rapper" of
-              NONE => if !reqOracles then (SOME false, "rapper not found") else (NONE, "rapper not installed")
-            | SOME b => let val (ok, m) = checkRapper (b, dir) in (SOME ok, m) end)
-          val () = runGroup ("rdflib-python-oracle", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case whichTool "python3" of
-              NONE => if !reqOracles then (SOME false, "python3 not found") else (NONE, "python3 not installed")
-            | SOME b => let val (ok, m) = checkRdflib (b, dir) in (SOME ok, m) end)
-          val () = runGroup ("rdfproc-redland-oracle", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case whichTool "rdfproc" of
-              NONE => if !reqOracles then (SOME false, "rdfproc not found") else (NONE, "rdfproc not installed")
-            | SOME b => let val (ok, m) = checkRdfproc (b, dir) in (SOME ok, m) end)
-          val () = case !w3cRdfDir of NONE => () | SOME d => runGroup ("w3c-manifest", fn () => let val (ok, m) = runW3cManifestDir ("w3c-rdf-tests", d, earlRev) in (SOME ok, m) end)
-          val () = case !w3cRdfcDir of NONE => () | SOME d => runGroup ("w3c-rdfc-manifest", fn () => let val (ok, m) = runW3cManifestDir ("w3c-rdfc-tests", d, earlRev) in (SOME ok, m) end)
-          val () = case !w3cShaclDir of NONE => () | SOME d => runGroup ("w3c-shacl-manifest", fn () => let val (ok, m) = runW3cManifestDir ("w3c-shacl-tests", d, earlRev) in (SOME ok, m) end)
-          val () =
-            case !earlOut of
-              SOME f => writeText (f, RdfTurtle.toTurtle {baseIri = NONE, prefixes = ("earl", RdfVocab.nsEarl) :: RdfVocab.standardPrefixes, width = 80} (RdfGraph.fromTriples (List.rev (!earlRev))))
-            | NONE => ()
-          val () = rmTree dir
-          val () = print ("rdfconf summary: " ^ Int.toString (!passes) ^ " passed, " ^ Int.toString (!fails) ^ " failed, " ^ Int.toString (!skips) ^ " skipped\n")
-        in
-          if !fails > 0 then OS.Process.exit OS.Process.failure else ()
-        end
+            val () = runGroup ("offline-w3c-golden", fn () => let val (ok, m) = checkOfflineGolden () in (SOME ok, m) end)
+            val () = runGroup ("lxml-c14n-oracle", fn () =>
+              if !noOracle then (NONE, "--no-oracle")
+              else case whichTool "python3" of
+                NONE => if !reqOracles then (SOME false, "python3 not found") else (NONE, "python3 not installed")
+              | SOME b => let val (ok, m) = checkLxmlC14n (b, dir) in (SOME ok, m) end)
+            val () = runGroup ("rapper-raptor2-oracle", fn () =>
+              if !noOracle then (NONE, "--no-oracle")
+              else case whichTool "rapper" of
+                NONE => if !reqOracles then (SOME false, "rapper not found") else (NONE, "rapper not installed")
+              | SOME b => let val (ok, m) = checkRapper (b, dir) in (SOME ok, m) end)
+            val () = runGroup ("rdflib-python-oracle", fn () =>
+              if !noOracle then (NONE, "--no-oracle")
+              else case whichTool "python3" of
+                NONE => if !reqOracles then (SOME false, "python3 not found") else (NONE, "python3 not installed")
+              | SOME b => let val (ok, m) = checkRdflib (b, dir) in (SOME ok, m) end)
+            val () = runGroup ("rdfproc-redland-oracle", fn () =>
+              if !noOracle then (NONE, "--no-oracle")
+              else case whichTool "rdfproc" of
+                NONE => if !reqOracles then (SOME false, "rdfproc not found") else (NONE, "rdfproc not installed")
+              | SOME b => let val (ok, m) = checkRdfproc (b, dir) in (SOME ok, m) end)
+            val () = case !w3cRdfDir of NONE => () | SOME d => runGroup ("w3c-manifest", fn () => let val (ok, m) = runW3cManifestDir ("w3c-rdf-tests", d, earlRev) in (SOME ok, m) end)
+            val () = case !w3cRdfcDir of NONE => () | SOME d => runGroup ("w3c-rdfc-manifest", fn () => let val (ok, m) = runW3cManifestDir ("w3c-rdfc-tests", d, earlRev) in (SOME ok, m) end)
+            val () = case !w3cShaclDir of NONE => () | SOME d => runGroup ("w3c-shacl-manifest", fn () => let val (ok, m) = runW3cManifestDir ("w3c-shacl-tests", d, earlRev) in (SOME ok, m) end)
+            val () =
+              case !earlOut of
+                SOME f => writeText (f, RdfTurtle.toTurtle {baseIri = NONE, prefixes = ("earl", RdfVocab.nsEarl) :: RdfVocab.standardPrefixes, width = 80} (RdfGraph.fromTriples (List.rev (!earlRev))))
+              | NONE => ()
+            val st = ConfHarness.finish tally
+          in
+            if OS.Process.isSuccess st then () else OS.Process.exit OS.Process.failure
+          end)
     end
 end

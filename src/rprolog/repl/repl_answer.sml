@@ -164,45 +164,62 @@ struct
          | _ => t)
     | _ => t
 
-  (* Discover all cycle-root `binding ref` cells reachable from `roots`. *)
+  (* Discover all cycle-root `binding ref` cells reachable from `roots` (`B53`). *)
   fun findCycleCells (roots : PlTerm.term list) : PlTerm.binding ref list =
     let
-      val found : PlTerm.binding ref list ref = ref []
-      val visited : PlTerm.binding ref list ref = ref []
-      fun cellMem (c : PlTerm.binding ref, ls : PlTerm.binding ref list) : bool =
-        List.exists (fn x => x = c) ls
-      fun dfs (stack : PlTerm.binding ref list, t : PlTerm.term) : unit =
+      val foundRev : PlTerm.binding ref list ref = ref []
+      val saved : (PlTerm.binding ref * PlTerm.binding) list ref = ref []
+      val markGen = ~999999
+      val markOnStack = ~1001
+      val markVisited = ~1002
+      val markFound = ~1003
+      fun restore () = List.app (fn (c, b) => c := b) (!saved)
+      fun dfs (t : PlTerm.term) : unit =
         case derefLastVar t of
           PlTerm.Var cell =>
             (case !cell of
-               PlTerm.Unbound _ => ()
-             | PlTerm.Bound inner =>
-                 if cellMem (cell, stack) then
-                   if cellMem (cell, !found) then () else found := !found @ [cell]
-                 else if cellMem (cell, !visited) then ()
-                 else
-                   (visited := cell :: !visited;
-                    dfs (cell :: stack, inner)))
-        | PlTerm.List (h, tl) => (dfs (stack, h); dfs (stack, tl))
-        | PlTerm.Str1 (_, a1) => dfs (stack, a1)
-        | PlTerm.Str2 (_, a1, a2) => (dfs (stack, a1); dfs (stack, a2))
-        | PlTerm.Str3 (_, a1, a2, a3) => (dfs (stack, a1); dfs (stack, a2); dfs (stack, a3))
-        | PlTerm.Str (_, args) => Vector.app (fn a => dfs (stack, a)) args
+               PlTerm.Unbound (m, g, _) =>
+                 if g = markGen then
+                   if m = markOnStack then
+                     (cell := PlTerm.Unbound (markFound, markGen, PlTerm.AttrNil);
+                      foundRev := cell :: !foundRev)
+                   else ()
+                 else ()
+             | oldB as PlTerm.Bound inner =>
+                 (saved := (cell, oldB) :: !saved;
+                  cell := PlTerm.Unbound (markOnStack, markGen, PlTerm.AttrNil);
+                  dfs inner;
+                  (case !cell of
+                     PlTerm.Unbound (m, g, _) =>
+                       if g = markGen andalso m = markFound then ()
+                       else cell := PlTerm.Unbound (markVisited, markGen, PlTerm.AttrNil)
+                   | _ => cell := PlTerm.Unbound (markVisited, markGen, PlTerm.AttrNil))))
+        | PlTerm.List (h, tl) => (dfs h; dfs tl)
+        | PlTerm.Str1 (_, a1) => dfs a1
+        | PlTerm.Str2 (_, a1, a2) => (dfs a1; dfs a2)
+        | PlTerm.Str3 (_, a1, a2, a3) => (dfs a1; dfs a2; dfs a3)
+        | PlTerm.Str (_, args) => Vector.app dfs args
         | PlTerm.Dict (tg, kvsRef) =>
-            (dfs (stack, tg);
-             Vector.app (fn (_, v) => dfs (stack, v)) (!kvsRef))
+            (dfs tg;
+             Vector.app (fn (_, v) => dfs v) (!kvsRef))
         | _ => ()
     in
-      List.app (fn r => dfs ([], r)) roots;
-      !found
+      (List.app dfs roots before restore ())
+      handle e => (restore (); raise e);
+      List.rev (!foundRev)
     end
 
-  (* Also find shared (DAG) bound variable cells when `toplevel_print_factorized = true`. *)
+  (* Also find shared (DAG) bound variable cells when `toplevel_print_factorized = true` (`B53`). *)
   fun findSharedCells (roots : PlTerm.term list) : PlTerm.binding ref list =
     let
-      val seen : PlTerm.binding ref list ref = ref []
-      val shared : PlTerm.binding ref list ref = ref []
-      fun cellMem (c, ls) = List.exists (fn x => x = c) ls
+      val sharedRev : PlTerm.binding ref list ref = ref []
+      val saved : (PlTerm.binding ref * PlTerm.binding) list ref = ref []
+      val markGen = ~999999
+      val markOnStack = ~1001
+      val markSeenCompound = ~1002
+      val markShared = ~1003
+      val markSeenAtom = ~1004
+      fun restore () = List.app (fn (c, b) => c := b) (!saved)
       fun isCompound t =
         case PlTerm.deref t of
           PlTerm.List _ => true
@@ -212,32 +229,41 @@ struct
         | PlTerm.Str _ => true
         | PlTerm.Dict _ => true
         | _ => false
-      fun dfs (stack, t) =
+      fun dfs (t : PlTerm.term) : unit =
         case derefLastVar t of
           PlTerm.Var cell =>
             (case !cell of
-               PlTerm.Unbound _ => ()
-             | PlTerm.Bound inner =>
-                 if cellMem (cell, stack) then ()
-                 else if cellMem (cell, !seen) then
-                   if isCompound inner andalso not (cellMem (cell, !shared)) then
-                     shared := !shared @ [cell]
+               PlTerm.Unbound (m, g, _) =>
+                 if g = markGen then
+                   if m = markSeenCompound then
+                     (cell := PlTerm.Unbound (markShared, markGen, PlTerm.AttrNil);
+                      sharedRev := cell :: !sharedRev)
                    else ()
-                 else
-                   (seen := cell :: !seen;
-                    dfs (cell :: stack, inner)))
-        | PlTerm.List (h, tl) => (dfs (stack, h); dfs (stack, tl))
-        | PlTerm.Str1 (_, a1) => dfs (stack, a1)
-        | PlTerm.Str2 (_, a1, a2) => (dfs (stack, a1); dfs (stack, a2))
-        | PlTerm.Str3 (_, a1, a2, a3) => (dfs (stack, a1); dfs (stack, a2); dfs (stack, a3))
-        | PlTerm.Str (_, args) => Vector.app (fn a => dfs (stack, a)) args
+                 else ()
+             | oldB as PlTerm.Bound inner =>
+                 let val comp = isCompound inner in
+                   saved := (cell, oldB) :: !saved;
+                   cell := PlTerm.Unbound (markOnStack, markGen, PlTerm.AttrNil);
+                   dfs inner;
+                   (case !cell of
+                      PlTerm.Unbound (m, g, _) =>
+                        if g = markGen andalso m = markShared then ()
+                        else cell := PlTerm.Unbound (if comp then markSeenCompound else markSeenAtom, markGen, PlTerm.AttrNil)
+                    | _ => cell := PlTerm.Unbound (if comp then markSeenCompound else markSeenAtom, markGen, PlTerm.AttrNil))
+                 end)
+        | PlTerm.List (h, tl) => (dfs h; dfs tl)
+        | PlTerm.Str1 (_, a1) => dfs a1
+        | PlTerm.Str2 (_, a1, a2) => (dfs a1; dfs a2)
+        | PlTerm.Str3 (_, a1, a2, a3) => (dfs a1; dfs a2; dfs a3)
+        | PlTerm.Str (_, args) => Vector.app dfs args
         | PlTerm.Dict (tg, kvsRef) =>
-            (dfs (stack, tg);
-             Vector.app (fn (_, v) => dfs (stack, v)) (!kvsRef))
+            (dfs tg;
+             Vector.app (fn (_, v) => dfs v) (!kvsRef))
         | _ => ()
     in
-      List.app (fn r => dfs ([], r)) roots;
-      !shared
+      (List.app dfs roots before restore ())
+      handle e => (restore (); raise e);
+      List.rev (!sharedRev)
     end
 
   fun numbervarName (n : IntInf.int) : string =

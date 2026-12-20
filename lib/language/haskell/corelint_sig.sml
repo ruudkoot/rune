@@ -9,7 +9,7 @@
    Each rule has a name, which its breach's message starts with in
    brackets: `[force] in val main: ...`.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CORE_LINT =
 sig
   (* A breach of a rule: its message, `[RULE] in val NAME: what is wrong`. *)

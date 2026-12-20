@@ -4,7 +4,7 @@
    (M13, M20, M24-M26), WAM-lite IR and reference interpreter (M7),
    clause compiler (M9a), and SML runtime support + solver bridges (M8,
    M11, M12, M19-M26). Rune alone builds it (D17). *)
-requires collections binary unicode digest rational bdd simplex fd end
+requires collections binary unicode rational bdd simplex fd source end
 exports (structure PlSource, signature PL_SOURCE,
          structure PlToken, signature PL_TOKEN,
          structure PlOp, signature PL_OP,

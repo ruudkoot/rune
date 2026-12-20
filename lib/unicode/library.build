@@ -12,7 +12,6 @@ exports (signature UTF8, structure Utf8,
          signature IDENTIFIER, structure Identifier,
          signature UNICODE_SECURITY, structure UnicodeSecurity,
          signature CODE_POINT, structure CodePoint,
-         signature UNICODE_CODE_POINT_DATA, structure UnicodeCodePointData,
          signature UNICODE_CASE_FOLD, structure CaseFold,
          signature ASCII, structure Ascii,
          signature BIDI, structure Bidi,
@@ -20,6 +19,7 @@ exports (signature UTF8, structure Utf8,
          signature SCRIPT, structure Script,
          signature BCP47, structure Bcp47)
 annotate "demand" in
+  unicode_util.sml
   utf8_sig.sml
   utf8.sml
   width_data.sml

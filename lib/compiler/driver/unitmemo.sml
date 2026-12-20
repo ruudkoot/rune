@@ -191,8 +191,7 @@ struct
            builds : (string * string) list, workspace : string list, roots : string list} : string =
     let
       val env = List.filter (fn v => String.isPrefix "RUNE_" v) (Posix.ProcEnv.environ () handle OS.SysErr _ => [])
-      fun sorted l = List.foldl (fn (x, acc) => let fun ins [] = [x] | ins (y :: r) = if x < y then x :: y :: r else y :: ins r
-                                                in ins acc end) [] l
+      val sorted = ListSort.sort String.compare
     in
       P.hash (String.concatWith "\000"
                 (["up to date 1", Config.identity, P.probe (), directory, lib] @ ["|"] @ args @ ["|"] @ sorted env
@@ -231,13 +230,13 @@ struct
   fun noteUpToDate (dir : string, key : string, out : output, warnings : (Source.span * string) list, indexes : rests list)
       : unit =
     let
-      val files = List.filter (fn (p, _) => not (List.exists (fn o' => #path o' = p) (!made))) (StringMap.listItemsi (!reads))
+      val files = List.filter (fn (p, _) => not (List.exists (fn o' => #path o' = p) (!made))) (StringMap.toList (!reads))
     in
       if List.exists (fn (_, st) => not (isSome st)) files then ()
       else
         S.storeSide records (dir, place, key, {files = List.map (fn (p, st) => (p, valOf st)) files,
                                                indexes = indexes,
-                                               probes = StringMap.listItemsi (!probes), at = !readsFrom,
+                                               probes = StringMap.toList (!probes), at = !readsFrom,
                                                output = out, made = !made, warnings = warnings})
     end
 end

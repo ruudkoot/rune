@@ -216,6 +216,13 @@
     },
     {
      "kind": "val",
+     "name": "isFinitePoint",
+     "spec": "val isFinitePoint : point -> bool",
+     "doc": "`isFinitePoint p` returns `true` iff both coordinates of `p` are finite reals.\n\n",
+     "page": "sig/GEOM2D.md#val-isfinitepoint"
+    },
+    {
+     "kind": "val",
      "name": "emptyBBox",
      "spec": "val emptyBBox : bbox",
      "doc": "The empty 2D bounding box `EmptyBox`, left and right identity of `unionBBox`.\n\n**Example** `case emptyBBox of EmptyBox => true | Box _ => false`\n\n",
@@ -419,6 +426,20 @@
     },
     {
      "kind": "val",
+     "name": "isFiniteMatrix",
+     "spec": "val isFiniteMatrix : matrix -> bool",
+     "doc": "`isFiniteMatrix m` returns `true` iff all six entries of `m` are finite reals.\n\n",
+     "page": "sig/GEOM2D.md#val-isfinitematrix"
+    },
+    {
+     "kind": "val",
+     "name": "isIdentityMatrix",
+     "spec": "val isIdentityMatrix : matrix -> bool",
+     "doc": "`isIdentityMatrix m` returns `true` iff `m` equals `identity` within `1.0e~12` in every entry.\n\n",
+     "page": "sig/GEOM2D.md#val-isidentitymatrix"
+    },
+    {
+     "kind": "val",
      "name": "viewBoxMatrix",
      "spec": "val viewBoxMatrix : {\n  viewBox : box,\n  viewport : box,\n  align : align,\n  meetOrSlice : meet_or_slice\n} -> matrix",
      "doc": "`viewBoxMatrix {viewBox, viewport, align, meetOrSlice}` computes the exact W3C SVG viewport-fitting matrix.\n\nFollows W3C SVG 1.1 section 7.8 and SVG 2 section 8.4 across all 10 `align` modes and `Meet`/`Slice`. Returns `identity` if `viewBox` has non-positive width or height.\n\n**Example** `let val m = viewBoxMatrix {viewBox = boxFromRect {x = 0.0, y = 0.0, width = 100.0, height = 50.0}, viewport = boxFromRect {x = 0.0, y = 0.0, width = 200.0, height = 200.0}, align = XMidYMid, meetOrSlice = Meet} val p = applyPoint (m, pt (0.0, 0.0)) in Real.== (#x p, 0.0) andalso Real.== (#y p, 50.0) end`\n\n",
@@ -507,6 +528,41 @@
      "spec": "val transformSegment : matrix * segment -> segment",
      "doc": "`transformSegment (m, seg)` applies affine transform `m` to `seg`, preserving segment kind.\n\nElliptical arcs are transformed exactly via 2x2 symmetric eigendecomposition of the transformed axes, flipping `sweep` when `det m < 0.0`.\n\n**Example** `Real.== (#x (evalSegment (transformSegment (translate (5.0, 0.0), SegLine (pt (1.0, 0.0), pt (2.0, 0.0))), 1.0)), 7.0)`\n\n",
      "page": "sig/GEOM2D.md#val-transformsegment"
+    },
+    {
+     "kind": "val",
+     "name": "isFiniteSegment",
+     "spec": "val isFiniteSegment : segment -> bool",
+     "doc": "`isFiniteSegment seg` returns `true` iff every coordinate and parameter of `seg` is finite.\n\n",
+     "page": "sig/GEOM2D.md#val-isfinitesegment"
+    },
+    {
+     "kind": "val",
+     "name": "segmentStart",
+     "spec": "val segmentStart : segment -> point",
+     "doc": "`segmentStart seg` returns the starting endpoint of `seg`.\n\n",
+     "page": "sig/GEOM2D.md#val-segmentstart"
+    },
+    {
+     "kind": "val",
+     "name": "segmentEnd",
+     "spec": "val segmentEnd : segment -> point",
+     "doc": "`segmentEnd seg` returns the ending endpoint of `seg`.\n\n",
+     "page": "sig/GEOM2D.md#val-segmentend"
+    },
+    {
+     "kind": "val",
+     "name": "contoursBounds",
+     "spec": "val contoursBounds : segment list list -> bbox",
+     "doc": "`contoursBounds contours` computes the tight bounding box of all finite segments in `contours`, or `EmptyBox`.\n\n",
+     "page": "sig/GEOM2D.md#val-contoursbounds"
+    },
+    {
+     "kind": "val",
+     "name": "transformContours",
+     "spec": "val transformContours : matrix * segment list list -> segment list list",
+     "doc": "`transformContours (m, contours)` applies finite affine transform `m` to every finite segment in `contours`, returning `[]` if `m` is non-finite.\n\n",
+     "page": "sig/GEOM2D.md#val-transformcontours"
     },
     {
      "kind": "val",

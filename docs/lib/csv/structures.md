@@ -15,6 +15,9 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Csv`](str/Csv.md) | :> | [`CSV`](sig/CSV.md) |  |  | [lib/csv/csv.sml](../../../lib/csv/csv.sml) |
+| [`CsvConfig`](str/CsvConfig.md) | :> | [`CSV_CONFIG`](sig/CSV_CONFIG.md) |  |  | [lib/csv/csv\_config.sml](../../../lib/csv/csv_config.sml) |
+| [`CsvPos`](str/CsvPos.md) | :> | [`CSV_POS`](sig/CSV_POS.md) |  |  | [lib/csv/csv\_pos.sml](../../../lib/csv/csv_pos.sml) |
+| [`CsvStream`](str/CsvStream.md) | :> | [`CSV_STREAM`](sig/CSV_STREAM.md) |  |  | [lib/csv/csv\_stream.sml](../../../lib/csv/csv_stream.sml) |
 
 ---
 

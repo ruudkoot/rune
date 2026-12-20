@@ -7,7 +7,6 @@ struct
   fun need (ok, why) = if ok then () else raise Failed why
   fun member (x, xs) = List.exists (fn y => y = x) xs
   fun unique xs = MatrixProbe.unique xs
-  fun trim text = Hosts.trim text
   fun header word text = List.concat (List.map (fn line =>
        let val prefix = "(* " ^ word ^ ": "
        in if String.isPrefix prefix line andalso String.isSuffix " *)" line then

@@ -1113,6 +1113,8 @@ struct
   fun isFinitePt ({x, y} : point) : bool =
     Real.isFinite x andalso Real.isFinite y
 
+  val isFinitePoint = isFinitePt
+
   fun isFiniteSeg (SegLine (p0, p1)) = isFinitePt p0 andalso isFinitePt p1
     | isFiniteSeg (SegQuad (p0, p1, p2)) =
         isFinitePt p0 andalso isFinitePt p1 andalso isFinitePt p2
@@ -1122,6 +1124,50 @@ struct
         isFinitePt from andalso isFinitePt to
         andalso Real.isFinite rx andalso Real.isFinite ry
         andalso Real.isFinite xAxisRotationDeg
+
+  val isFiniteSegment = isFiniteSeg
+
+  fun isFiniteMatrix ({a, b, c, d, e, f} : matrix) : bool =
+    Real.isFinite a andalso Real.isFinite b andalso Real.isFinite c
+    andalso Real.isFinite d andalso Real.isFinite e andalso Real.isFinite f
+
+  fun isIdentityMatrix ({a, b, c, d, e, f} : matrix) : bool =
+    Real.abs (a - 1.0) <= 1.0e~12 andalso Real.abs b <= 1.0e~12
+    andalso Real.abs c <= 1.0e~12 andalso Real.abs (d - 1.0) <= 1.0e~12
+    andalso Real.abs e <= 1.0e~12 andalso Real.abs f <= 1.0e~12
+
+  fun segmentStart (SegLine (p0, _)) = p0
+    | segmentStart (SegQuad (p0, _, _)) = p0
+    | segmentStart (SegCubic (p0, _, _, _)) = p0
+    | segmentStart (SegArc a) = #from a
+
+  fun segmentEnd (SegLine (_, p1)) = p1
+    | segmentEnd (SegQuad (_, _, p2)) = p2
+    | segmentEnd (SegCubic (_, _, _, p3)) = p3
+    | segmentEnd (SegArc a) = #to a
+
+  fun contoursBounds (contours : segment list list) : bbox =
+    List.foldl (fn (segs, bb0) =>
+      List.foldl (fn (s, bb) =>
+        if isFiniteSeg s then
+          let val sb = segmentBounds s
+          in
+            if Real.isFinite (#minX sb) andalso Real.isFinite (#minY sb)
+               andalso Real.isFinite (#maxX sb) andalso Real.isFinite (#maxY sb) then
+              unionBBox (bb, Box sb)
+            else bb
+          end
+        else bb) bb0 segs) EmptyBox contours
+
+  fun transformContours (m : matrix, contours : segment list list) : segment list list =
+    if not (isFiniteMatrix m) then []
+    else
+      List.map (fn segs =>
+        List.mapPartial (fn s =>
+          if isFiniteSeg s then
+            let val s' = transformSegment (m, s)
+            in if isFiniteSeg s' then SOME s' else NONE end
+          else NONE) segs) contours
 
   fun flattenContours (tol : real, contours : segment list list) : (point * point) list =
     let

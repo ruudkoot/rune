@@ -49,4 +49,7 @@ sig
 
   (* `toCsvString cs` exports a flattened 2D/N-D `CellSet.t` as strict RFC 4180 CSV via `lib/csv`. *)
   val toCsvString : CellSet.t -> string
+
+  (* `toCsvStringWith cfg cs` exports a flattened 2D/N-D `CellSet.t` as CSV using `cfg : CsvConfig.config` (for instance `CubeFmt.toCsvStringWith CsvConfig.tsvConfig cs`). *)
+  val toCsvStringWith : CsvConfig.config -> CellSet.t -> string
 end

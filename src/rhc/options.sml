@@ -234,9 +234,6 @@ struct
         | go ("--read-core" :: file :: rest) = (readCore := !readCore @ [file]; go rest)
         | go ["--read-core"] = raise Usage "--read-core takes a file"
         | go ("--typecheck-only" :: rest) = (typecheckOnly := true; go rest)
-        | go ("--lint" :: rest) = (Pass.lintGiven := SOME 2; go rest)
-        | go ("--pass-stats" :: rest) = (Pass.stats := true; go rest)
-        | go ("--pass-stats=count" :: rest) = (Pass.stats := true; Pass.counting := true; go rest)
         | go ("--lint-rules" :: rest) = (lintRules := true; go rest)
         | go ("--help" :: rest) = (help := true; go rest)
         | go ("--version" :: rest) = (version := true; go rest)
@@ -251,11 +248,6 @@ struct
         | go ("--link=whole" :: rest) = (linkWhole := true; go rest)
         | go ("--link=units" :: rest) = (linkWhole := false; go rest)
         | go ["-o"] = raise Usage "-o takes a file"
-        | go ("-O0" :: rest) = (Pass.level := 0; go rest)
-        | go ("-O1" :: rest) = (Pass.level := 1; go rest)
-        | go ("-O2" :: rest) = (Pass.level := 2; go rest)
-        | go ("--target=registers" :: rest) = (CompilerSettings.target := "registers"; go rest)
-        | go ("--target=stack" :: rest) = (CompilerSettings.target := "stack"; go rest)
         | go ("--thunks=c" :: rest) = go rest
         | go ("--fault=thunk-in-slot" :: rest) = (fault := SOME CoreToMid.ThunkInSlot; go rest)
         | go ("--fault=force-behind-cast" :: rest) = (fault := SOME CoreToMid.ForceBehindCast; go rest)
@@ -273,34 +265,25 @@ struct
         | go ("--selector-shapes=off" :: rest) = (CoreToMid.selectorShapes := false; go rest)
         | go ("--strings=lazy" :: rest) = (strings := CoreRuntime.Lazy; go rest)
         | go ("--strings=whole" :: rest) = (strings := CoreRuntime.Whole; go rest)
-        | go (arg :: rest) =
-            (case (after ("--lint=", arg), after ("--dump-after=", arg), after ("--steps=", arg),
+        | go (args as arg :: rest) =
+            (case (after ("--store=", arg), after ("--layer=", arg), after ("--steps=", arg),
                    after ("--depth=", arg), after ("--generate-core=", arg)) of
-               (NONE, NONE, NONE, NONE, NONE) =>
-                 (case after ("--fuel=", arg) of
-                    SOME n => Pass.fuel := SOME (count ("--fuel", 0, n))
-                  | NONE =>
-                      (* the settings of Mid's optional optimisations (MidOptions) *)
-                      case MidOptions.option arg of
-                        MidOptions.Set => ()
-                      | MidOptions.Refused why => raise Usage why
-                      | MidOptions.Other => raise Usage ("unknown option or argument: " ^ arg))
-             | (SOME l, _, _, _, _) =>
-                 (case Pass.levelOf l of
-                    SOME n => if l = "off" orelse CharVector.all Char.isDigit l andalso n >= 0 andalso n <= 3
-                              then Pass.lintGiven := SOME n
-                              else raise Usage ("--lint takes off or 0 to 3: " ^ l)
-                  | NONE => raise Usage "--lint= takes a level")
-             | (_, SOME s, _, _, _) => Pass.dumpAfter := !Pass.dumpAfter @ stages s
-             | (_, _, SOME n, _, _) => steps := SOME (count ("--steps", 1, n))
-             | (_, _, _, SOME n, _) => depth := count ("--depth", 1, n)
-             | (_, _, _, _, SOME n) => generate := SOME (count ("--generate-core", 0, n));
-             go rest)
+               (SOME d, _, _, _, _) => (store := SOME d; go rest)
+             | (_, SOME d, _, _, _) => (layers := !layers @ [d]; go rest)
+             | (_, _, SOME n, _, _) => (steps := SOME (count ("--steps", 1, n)); go rest)
+             | (_, _, _, SOME n, _) => (depth := count ("--depth", 1, n); go rest)
+             | (_, _, _, _, SOME n) => (generate := SOME (count ("--generate-core", 0, n)); go rest)
+             | (NONE, NONE, NONE, NONE, NONE) =>
+                 case BackendCli.step BackendCli.defaultConfig args of
+                   BackendCli.Handled rest' => go rest'
+                 | BackendCli.Refused why => raise Usage why
+                 | BackendCli.Other => raise Usage ("unknown option or argument: " ^ arg))
     in
       go args;
       {readCore = !readCore, typecheckOnly = !typecheckOnly, steps = !steps, depth = !depth,
-       lintRules = !lintRules, generate = !generate, output = !output, units = !units, store = if !noStore then NONE else !store, layers = !layers,
-       showUnits = !showUnits, linkWhole = !linkWhole, fault = !fault,
+       lintRules = !lintRules, generate = !generate, output = !output, units = !units,
+       store = if !noStore then NONE else (case !store of SOME "" => NONE | s => s),
+       layers = !layers, showUnits = !showUnits, linkWhole = !linkWhole, fault = !fault,
        strings = !strings, help = !help, version = !version}
     end
 end

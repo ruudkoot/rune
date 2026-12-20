@@ -13,26 +13,11 @@ struct
   exception AbortToTopLevel
   exception ExitReplLoop of int
 
-  (* ---- Interrupt masking helpers (matching src/repl/repl.sml) ---- *)
+  (* ---- Interrupt masking & formatting helpers ---- *)
 
-  fun masked (f : unit -> 'a) : 'a =
-    let val was = Runtime.maskInterrupt true in
-      (f () before ignore (Runtime.maskInterrupt was))
-      handle e => (ignore (Runtime.maskInterrupt was); raise e)
-    end
-
-  fun unmasked (f : unit -> 'a) : 'a =
-    ((ignore (Runtime.maskInterrupt false); f ()) before ignore (Runtime.maskInterrupt true))
-    handle e => (ignore (Runtime.maskInterrupt true); raise e)
-
-  (* ---- Formatting helpers ---- *)
-
-  fun trim (s : string) : string =
-    let
-      val sub = Substring.dropr Char.isSpace (Substring.dropl Char.isSpace (Substring.full s))
-    in
-      Substring.string sub
-    end
+  val masked = ReplFront.masked
+  val unmasked = ReplFront.unmasked
+  val trim = Ascii.trim
 
   fun ensureFullStop (s : string) : string =
     let val t = trim s in
@@ -701,11 +686,9 @@ struct
           val env = #env sess
           val st = WI.state vm
           val io = #io env
-          fun atomT s = PlTerm.Atom (PlTerm.internAtom (PlTerm.atoms st, s))
-          fun str1 (nm, a) =
-            PlTerm.Str1 (PlTerm.internFunctor (PlTerm.functors st, PlTerm.internAtom (PlTerm.atoms st, nm), 1), a)
-          fun str2 (nm, a, b) =
-            PlTerm.Str2 (PlTerm.internFunctor (PlTerm.functors st, PlTerm.internAtom (PlTerm.atoms st, nm), 2), a, b)
+          fun atomT s = ReplSession.atomT (st, s)
+          fun str1 (nm, a) = ReplSession.str1 (st, nm, a)
+          fun str2 (nm, a, b) = ReplSession.str2 (st, nm, a, b)
           fun writeToSid (sid, text) =
             (PlIo.putString (st, io, sid, text);
              if sid = PlIo.userOutputId orelse sid = PlIo.userErrorId then

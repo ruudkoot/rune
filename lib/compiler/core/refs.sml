@@ -95,7 +95,7 @@ struct
       val elemTy = List.map (fn k => valOf (refArg (#3 (List.nth (ps', k))))) ks
       fun isRef r = List.exists (fn y => y = r) refs
       (* the join points given the values, by label *)
-      val extended : unit IntTable.table = IntTable.table 16
+      val extended : unit StampTable.table = StampTable.table 16
       fun values cur = List.map (fn r => valOf (IntMap.find (cur, r))) refs
       (* whether a join point's body asks what the refs hold: reads one,
          sets one, calls the function, or jumps to a join point that does *)
@@ -113,7 +113,7 @@ struct
             | Fun (_, b) => go b
             | Join (_, _, jb, sc) => go jb orelse go sc
             | JoinRec (_, _, jb, sc) => go jb orelse go sc
-            | Jump (j, _) => isSome (IntTable.find (extended, j))
+            | Jump (j, _) => isSome (StampTable.find (extended, j))
             | If (_, t, f) => go t orelse go f
             | Handle (a, _, h) => go a orelse go h
             | Return r => rhs r
@@ -136,7 +136,7 @@ struct
             else
               let
                 val cs = ListPair.map (fn (_, t) => (freshStamp (), t)) (refs, elemTy)
-                val () = IntTable.insert (extended, j, ())
+                val () = StampTable.insert (extended, j, ())
                 val cur' = ListPair.foldl (fn (r, (c, _), m) => IntMap.insert (m, r, Var (c, []))) cur (refs, cs)
               in Join (j, qs @ cs, go (jb, cur'), go (sc, cur)) end
         (* a loop: its body is given the values at each jump to it, from
@@ -146,10 +146,10 @@ struct
             else
               let
                 val cs = ListPair.map (fn (_, t) => (freshStamp (), t)) (refs, elemTy)
-                val () = IntTable.insert (extended, j, ())
+                val () = StampTable.insert (extended, j, ())
                 val cur' = ListPair.foldl (fn (r, (c, _), m) => IntMap.insert (m, r, Var (c, []))) cur (refs, cs)
               in JoinRec (j, qs @ cs, go (jb, cur'), go (sc, cur)) end
-        | Jump (j, xs) => if isSome (IntTable.find (extended, j)) then Jump (j, xs @ values cur) else e
+        | Jump (j, xs) => if isSome (StampTable.find (extended, j)) then Jump (j, xs @ values cur) else e
         | If (a, t, f) => If (a, go (t, cur), go (f, cur))
         | Handle (a, x, h) => Handle (go (a, cur), x, go (h, cur))
         (* a read or a set in tail position: the value, or () *)
@@ -182,19 +182,19 @@ struct
     let
       (* the functions, their ref parameters, and their copies, made where
          a call first asks *)
-      val cands : (fundef * int list) IntTable.table = IntTable.table 64
+      val cands : (fundef * int list) StampTable.table = StampTable.table 64
       val any = ref false
       val () =
         List.app (fn Funs fs =>
                        List.app (fn f => case refParams f of
                                            [] => ()
-                                         | ks => (any := true; IntTable.insert (cands, #name f, (f, ks)))) fs
+                                         | ks => (any := true; StampTable.insert (cands, #name f, (f, ks)))) fs
                    | _ => ()) p
       (* whether e calls one of them, where a ref may be given: only such an
          expression is walked again *)
       fun callsOne (e : exp) : bool =
         let
-          fun rhs r = case r of App (Global (g, _), _) => isSome (IntTable.find (cands, g)) | _ => false
+          fun rhs r = case r of App (Global (g, _), _) => isSome (StampTable.find (cands, g)) | _ => false
         in existsRhs rhs e end
       (* a copy for each function and set of its ref parameters given
          fresh refs *)
@@ -207,7 +207,7 @@ struct
             SOME g' => g'
           | NONE =>
               let
-                val (f, _) = valOf (IntTable.find (cands, g))
+                val (f, _) = valOf (StampTable.find (cands, g))
                 val g' = freshStamp ()
               in
                 copies := StringMap.insert (!copies, key, g');
@@ -216,10 +216,10 @@ struct
               end
         end
       (* how often each variable is used in a definition *)
-      fun counts (e : exp) : int IntTable.table =
+      fun counts (e : exp) : int StampTable.table =
         let
-          val t = IntTable.table 64
-          fun atom a = case a of Var (x, _) => IntTable.bump (t, x) | _ => ()
+          val t = StampTable.table 64
+          fun atom a = case a of Var (x, _) => StampTable.bump (t, x) | _ => ()
           fun go e =
             case e of
               Let (_, _, r, b) => (appAtomsOfRhs atom r; go b)
@@ -241,24 +241,24 @@ struct
       and rewriteCalls (e : exp) : exp =
         let
           val uses = counts e
-          fun once x = IntTable.find (uses, x) = SOME 1
-          val fresh : atom IntTable.table = IntTable.table 16
-          val used : unit IntTable.table = IntTable.table 16
+          fun once x = StampTable.find (uses, x) = SOME 1
+          val fresh : atom StampTable.table = StampTable.table 16
+          val used : unit StampTable.table = StampTable.table 16
           fun call (r : rhs) : rhs =
             case r of
               App (Global (g, ts), args) =>
-                (case IntTable.find (cands, g) of
+                (case StampTable.find (cands, g) of
                    SOME (_, ks) =>
                      let
                        (* the places given fresh refs, each with the ref and
                           what it was made of *)
                        val given = List.mapPartial (fn k => case List.nth (args, k) of
-                                                              Var (x, []) => Option.map (fn v => (k, x, v)) (IntTable.find (fresh, x))
+                                                              Var (x, []) => Option.map (fn v => (k, x, v)) (StampTable.find (fresh, x))
                                                             | _ => NONE) ks
                      in
                        if not (null given) andalso Pass.spend () then
                          let
-                           val () = List.app (fn (_, x, _) => IntTable.insert (used, x, ())) given
+                           val () = List.app (fn (_, x, _) => StampTable.insert (used, x, ())) given
                            val args' = ListPair.map (fn (i, a) =>
                                                        case List.find (fn (k, _, _) => k = i) given of
                                                          SOME (_, _, v) => v
@@ -272,9 +272,9 @@ struct
           fun go (e : exp) : exp =
             case e of
               Let (x, s, r as Prim ("ref_new", _, [v]), b) =>
-                (if once x then IntTable.insert (fresh, x, v) else ();
+                (if once x then StampTable.insert (fresh, x, v) else ();
                  let val b' = go b
-                 in if isSome (IntTable.find (used, x)) then b' else Let (x, s, r, b') end)
+                 in if isSome (StampTable.find (used, x)) then b' else Let (x, s, r, b') end)
             | Let (x, s, r, b) => Let (x, s, call r, go b)
             | Fun (fs, b) =>
                 (* a function inside: rewritten for itself, where a ref

@@ -14,7 +14,7 @@ struct
         val status=Children.exec Subprocess.unlimited(fn e=>e){cmd=arguments,dir=SOME root,stdin="",stdout=output ^ ".out",stderr=output ^ ".err",timeout=600}
         val ()=need(status=0,name ^ " exited " ^ Int.toString status ^ ": " ^ read(output ^ ".err") ^ read(output ^ ".out"))
     in read(output ^ ".out") end
-  fun digest path=Hex.encodeString(Sha256.digest(read path))
+  fun digest path=Hex.encode(Sha256.digestString(read path))
   fun field name value=case Json.member(name,value) of SOME v=>v | NONE=>raise Failed("missing fact " ^ name)
   fun text(Json.String value)=value | text _=raise Failed "string fact"
   fun number(Json.Number value)=valOf(Int.fromString value) | number _=raise Failed "integer fact"

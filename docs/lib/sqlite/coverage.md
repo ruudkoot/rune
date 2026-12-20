@@ -15,11 +15,11 @@ documented when a comment describes it, alone or together with the entry before 
 | [`SQLITE_PLAN`](sig/SQLITE_PLAN.md) | 15 | 15 | 100% | 10 | 10 |
 | [`SQLITE_RTREE`](sig/SQLITE_RTREE.md) | 5 | 5 | 100% | 2 | 2 |
 | [`SQLITE_SCHEMA`](sig/SQLITE_SCHEMA.md) | 16 | 16 | 100% | 7 | 7 |
-| [`SQLITE_SQL`](sig/SQLITE_SQL.md) | 39 | 39 | 100% | 6 | 6 |
+| [`SQLITE_SQL`](sig/SQLITE_SQL.md) | 40 | 40 | 100% | 7 | 7 |
 | [`SQLITE_VALUE`](sig/SQLITE_VALUE.md) | 33 | 33 | 100% | 25 | 25 |
-| [`SQLITE_VFS`](sig/SQLITE_VFS.md) | 43 | 43 | 100% | 31 | 31 |
+| [`SQLITE_VFS`](sig/SQLITE_VFS.md) | 44 | 44 | 100% | 32 | 32 |
 | [`SQLITE_VTAB`](sig/SQLITE_VTAB.md) | 12 | 12 | 100% | 1 | 1 |
-| **all** | 356 | 356 | 100% | 223 | 223 |
+| **all** | 358 | 358 | 100% | 225 | 225 |
 
 ## Members a signature describes
 
@@ -28,12 +28,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-13 structures have a page, with 356 members, of which 356 (100%) are described by a signature.
+13 structures have a page, with 358 members, of which 358 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 43 of them, in [`SQLITE`](sig/SQLITE.md) (2), [`SQLITE_FORMAT`](sig/SQLITE_FORMAT.md) (7), [`SQLITE_FTS5`](sig/SQLITE_FTS5.md) (4), [`SQLITE_SQL`](sig/SQLITE_SQL.md) (1), [`SQLITE_VALUE`](sig/SQLITE_VALUE.md) (28), [`SQLITE_VFS`](sig/SQLITE_VFS.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 45 of them, in [`SQLITE`](sig/SQLITE.md) (2), [`SQLITE_FORMAT`](sig/SQLITE_FORMAT.md) (7), [`SQLITE_FTS5`](sig/SQLITE_FTS5.md) (4), [`SQLITE_SQL`](sig/SQLITE_SQL.md) (2), [`SQLITE_VALUE`](sig/SQLITE_VALUE.md) (28), [`SQLITE_VFS`](sig/SQLITE_VFS.md) (2).
 
 ---
 

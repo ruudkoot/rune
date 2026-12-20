@@ -1,5 +1,5 @@
 (* Implements: FOREIGN_VALIDATE *)
-structure ForeignValidate : FOREIGN_VALIDATE =
+structure ForeignValidate :> FOREIGN_VALIDATE =
 struct
   type binding = {declaration : ForeignModel.declaration, policy : ForeignPolicy.functionPolicy, requiresShim : bool}
   exception Error = ForeignModel.Error

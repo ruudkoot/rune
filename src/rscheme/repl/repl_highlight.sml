@@ -34,11 +34,12 @@ struct
     "set-car!", "set-cdr!", "apply"
   ]
 
-  fun isKeyword (nm : string) : bool =
-    List.exists (fn k => k = nm) keywordList
+  val keywordSet : StringSet.set = StringSet.fromList keywordList
+  val operatorSet : StringSet.set = StringSet.fromList operatorList
 
-  fun isOperator (nm : string) : bool =
-    List.exists (fn k => k = nm) operatorList
+  fun isKeyword (nm : string) : bool = StringSet.member (keywordSet, nm)
+
+  fun isOperator (nm : string) : bool = StringSet.member (operatorSet, nm)
 
   fun isResultRef (nm : string) : bool =
     String.size nm >= 2
@@ -62,14 +63,7 @@ struct
         else (a, b, st) :: acc
       end
 
-  fun delimRole (depth : int) : string =
-    if depth < 0 then "repl.bracket.bad"
-    else
-      case depth mod 4 of
-        0 => "syn.punct"
-      | 1 => "syn.type"
-      | 2 => "syn.constructor"
-      | _ => "syn.module"
+  val delimRole = ReplUtil.delimRole
 
   (* Scan raw whitespace/comment gap `[fromOff, toOff)` for `;...` line
      comments and nested `#| ... |#` block comments. *)
@@ -191,6 +185,13 @@ struct
       renderToks (toks, base, 0, acc0)
     end
 
+  val validCommandList : string list = [
+    ",h", ",help", ",load", ",import", ",expand", ",expand1", ",core",
+    ",language", ",lang", ",ext", ",time", ",stats", ",bt", ",backtrace",
+    ",trace", ",untrace", ",break", ",unbreak", ",debug", ",keys", ",color",
+    ",clear", ",q", ",quit"
+  ]
+
   fun highlightCommand (cfg : ScmDialect.config, text : string) : (int * int * Style.style) list =
     let
       val n = String.size text
@@ -199,33 +200,21 @@ struct
       val cmdStart = skipWs 0
       val cmdStop = skipNonWs cmdStart
       val cmd = String.substring (text, cmdStart, cmdStop - cmdStart)
-      val acc0 = pushSpan (cmdStart, cmdStop, "syn.keyword", [])
-      fun scanArgs (i, acc) =
-        let val s = skipWs i in
-          if s >= n then List.rev acc
-          else
-            let
-              val e = skipNonWs s
-              val w = String.substring (text, s, e - s)
-              val role =
-                if String.isPrefix "+" w orelse String.isPrefix "-" w then "syn.operator"
-                else if String.isPrefix "\"" w then "syn.string"
-                else if CharVector.all Char.isDigit w then "syn.number"
-                else "syn.type"
-            in
-              scanArgs (e, pushSpan (s, e, role, acc))
-            end
-        end
     in
       if cmd = ",expand" orelse cmd = ",expand1" orelse cmd = ",core"
          orelse cmd = ",time" orelse cmd = ",import"
       then
-        let val argStart = skipWs cmdStop in
+        let
+          val acc0 = pushSpan (cmdStart, cmdStop, "syn.keyword", [])
+          val argStart = skipWs cmdStop
+        in
           if argStart >= n then List.rev acc0
           else highlightScheme (cfg, text, argStart, acc0)
         end
       else
-        scanArgs (cmdStop, acc0)
+        List.rev
+          (List.foldl (fn ((a, b, role), acc) => pushSpan (a, b, role, acc)) []
+            (ReplUtil.highlightCommandLine {line = text, prefix = #",", validCmds = validCommandList}))
     end
 
   fun highlight (sess : ReplSession.session) (text : string) : (int * int * Style.style) list =

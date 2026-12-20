@@ -265,6 +265,8 @@ struct
       FallbackReader s => #info s
     | SeqReader s => #info s
 
+  fun readerHeader (r : reader) : Tiff.page_info = readerInfo r
+
   fun readerByteOrder (r : reader) : Tiff.byte_order =
     case r of
       FallbackReader s => #order s

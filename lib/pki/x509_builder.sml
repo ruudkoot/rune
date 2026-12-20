@@ -53,29 +53,23 @@ struct
               | NONE => PkiKey.subjectKeyIdSha1 (PkiKey.publicOf (#issuerKey spec))
           in [X509Ext.make {critical = false, value = X509Ext.ExtAuthorityKeyId {keyIdentifier = SOME kid, authorityCertIssuer = [], authorityCertSerialNumber = NONE}}] end
       val allExts = exts0 @ skiExt @ akiExt
-      val tbsTlv = Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [
-          Asn1.TlvConstructed {tag = Asn1Tag.context (true, 0), children = [Asn1.toTlv Asn1Config.der (Asn1.Integer (IntInf.fromInt 2))]},
-          Asn1.toTlv Asn1Config.der (Asn1.Integer serial),
-          PkiAlg.encodeSigAlgId (#sigAlg spec),
-          PkiName.toTlv (#issuer spec),
-          Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [encodeTimeTlv (#notBefore spec), encodeTimeTlv (#notAfter spec)]},
-          PkiName.toTlv (#subject spec),
-          PkiKey.encodeSpkiTlv (#subjectPublicKey spec),
-          Asn1.TlvConstructed {tag = Asn1Tag.context (true, 3), children = [X509Ext.encodeExtensions allExts]}
-        ]
-      }
+      val tbsTlv = PkiAsn1.seqTlv [
+        PkiAsn1.ctxTlv (0, [PkiAsn1.intTlv 2]),
+        PkiAsn1.intInfTlv serial,
+        PkiAlg.encodeSigAlgId (#sigAlg spec),
+        PkiName.toTlv (#issuer spec),
+        PkiAsn1.seqTlv [encodeTimeTlv (#notBefore spec), encodeTimeTlv (#notAfter spec)],
+        PkiName.toTlv (#subject spec),
+        PkiKey.encodeSpkiTlv (#subjectPublicKey spec),
+        PkiAsn1.ctxTlv (3, [X509Ext.encodeExtensions allExts])
+      ]
       val tbsDer = Asn1.encodeTlvDer tbsTlv
       val sigBytes = PkiKey.sign rng {key = #issuerKey spec, alg = #sigAlg spec, data = tbsDer}
-      val rawDer = Asn1.encodeTlvDer (Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [
-          tbsTlv,
-          PkiAlg.encodeSigAlgId (#sigAlg spec),
-          Asn1.TlvPrimitive {tag = Asn1Tag.bitStringTag, bytes = Word8Vector.concat [Word8Vector.fromList [0w0], sigBytes]}
-        ]
-      })
+      val rawDer = Asn1.encodeTlvDer (PkiAsn1.seqTlv [
+        tbsTlv,
+        PkiAlg.encodeSigAlgId (#sigAlg spec),
+        PkiAsn1.bitStringTlv sigBytes
+      ])
     in X509.parseDerWith (PkiConfig.StrictDer, PkiConfig.defaultLimits) rawDer end
 
   val caKu : X509Ext.key_usage = {

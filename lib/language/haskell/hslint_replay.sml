@@ -1,5 +1,5 @@
-(* HsLint's replay of Faxén's rules (the haskell98 roadmap's M16, D54;
-   Faxén 2002, A Static Semantics for Haskell) on the program and the
+(* HsLint's replay of Faxen's rules (the haskell98 roadmap's M16, D54;
+   Faxen 2002, A Static Semantics for Haskell) on the program and the
    checker's evidence records (D31): each record held to the rule that
    makes it, a breach refused as `[RULE] ...`, the rule's name his.
 
@@ -53,7 +53,7 @@ struct
   structure T = HsLintTypes
   structure C = HsLintClasses
   structure E = HsLintEnv
-  structure M = HsStringMap
+  structure M = StringMap
   structure H = HsTypes
   structure V = HsEvidence
 
@@ -335,7 +335,7 @@ struct
       (* whether a node's key, `KIND@FILE:START-STOP`, is of one of those
          files: read in place, since a world's table holds some 16,000
          nodes of which a program's are a few *)
-      val fileList = M.foldl (fn (f, (), acc) => f :: acc) [] files
+      val fileList = M.foldli (fn (f, (), acc) => f :: acc) [] files
       fun given key =
         case CharVector.findi (fn (_, c) => c = #"@") key of
           SOME (i, _) =>
@@ -1147,10 +1147,12 @@ struct
                         if String.isPrefix "default@" key
                            andalso List.exists (fn f => String.isPrefix ("default@" ^ f ^ ":") key) files then
                           let
-                            val classes = List.foldl (fn ({cls, ...} : H.pred, acc) =>
-                                                        let val c = idOfKey cls
-                                                        in if List.exists (fn d => T.idEq (c, d)) acc then acc else acc @ [c] end)
-                                            [] preds
+                            val classes =
+                              List.rev
+                                (List.foldl (fn ({cls, ...} : H.pred, acc) =>
+                                               let val c = idOfKey cls
+                                               in if List.exists (fn d => T.idEq (c, d)) acc then acc else c :: acc end)
+                                   [] preds)
                           in
                             SOME {module = module_, place = "",
                                   preds = String.concatWith ", " (T.sortStrings (List.map (fn c => #name c ^ " a") (least classes))),

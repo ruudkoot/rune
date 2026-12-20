@@ -1643,10 +1643,19 @@ struct
         allowSvgz = #allowSvgz pcfg,
         maxDecompressedBytes = #maxDecompressedBytes pcfg
       }
-      val ins = BinIO.openIn path
-      val bytes = BinIO.inputAll ins
-        handle ex => (BinIO.closeIn ins; raise ex)
-      val () = BinIO.closeIn ins
+      val bytes =
+        (case #maxDecompressedBytes pcfg' of
+           NONE => FileIo.readBytes path
+         | SOME lim =>
+             let val cap = Int.max (0, lim)
+             in
+               FileIo.readBytesBounded (Int.toLarge cap, path)
+               handle FileIo.FileTooLarge _ =>
+                 raise SvgError {
+                   code = "SVG-LIMIT",
+                   message = "SVG file exceeds maxDecompressedBytes limit (" ^ Int.toString cap ^ "): " ^ path
+                 }
+             end)
     in
       parseBytes pcfg' bytes
     end
@@ -2712,20 +2721,14 @@ struct
     let
       val xmlStr = write wcfg doc
       val bytes = Byte.stringToBytes xmlStr
-      val outs = BinIO.openOut path
-      val () = (BinIO.output (outs, bytes))
-        handle ex => (BinIO.closeOut outs; raise ex)
     in
-      BinIO.closeOut outs
+      FileIo.writeBytes (path, bytes)
     end
 
   fun writeSvgzFile (wcfg : write_config) (path : string, doc : document) : unit =
     let
       val gzBytes = toSvgz wcfg doc
-      val outs = BinIO.openOut path
-      val () = (BinIO.output (outs, gzBytes))
-        handle ex => (BinIO.closeOut outs; raise ex)
     in
-      BinIO.closeOut outs
+      FileIo.writeBytes (path, gzBytes)
     end
 end

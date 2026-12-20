@@ -1,6 +1,6 @@
 # signature CL_ARRAY
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_ARRAY**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_ARRAY**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure ClArray :> CL_ARRAY
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ClArray`](../str/ClArray.md) | Specialized packed and general multi-dimensional Common Lisp arrays (`cl_array_sig.sml`). | [lib/language/lisp/runtime/cl\_array.sml](../../../../../lib/language/lisp/runtime/cl_array.sml) |
+| [`ClArray`](../str/ClArray.md) | Specialized packed and general multi-dimensional Common Lisp arrays ([`CL_ARRAY`](CL_ARRAY.md)). | [lib/language/lisp/runtime/cl\_array.sml](../../../../../lib/language/lisp/runtime/cl_array.sml) |
 
 Specialized packed and general multi-dimensional Common Lisp arrays: `BIT`
 ([`Word8Array`](../../../basis/str/Word8Array.md)), `(UNSIGNED-BYTE 8)` ([`Word8Array`](../../../basis/str/Word8Array.md)), `CHARACTER` (`int array`),

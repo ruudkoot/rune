@@ -548,10 +548,8 @@ struct
   fun writePalette (dir : string) : OS.Process.status =
     let
       val files = [("palette.css", Color.css ()), ("palette.json", Color.editorTheme ())]
-      fun read path =
-        let val i = TextIO.openIn path in TextIO.inputAll i before TextIO.closeIn i end handle IO.Io _ => ""
-      fun write (name, text) =
-        let val o' = TextIO.openOut (dir ^ "/" ^ name) in TextIO.output (o', text); TextIO.closeOut o' end
+      fun read path = FileIo.readText path handle IO.Io _ => ""
+      fun write (name, text) = FileIo.writeText (dir ^ "/" ^ name, text)
     in
       if !check then
         case List.filter (fn (name, text) => read (dir ^ "/" ^ name) <> text) files of

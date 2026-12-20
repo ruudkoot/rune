@@ -1,6 +1,6 @@
 # signature PL_SOLVERS
 
-[Prolog front end and WAM-lite compiler](../README.md) &rsaquo; Languages &rsaquo; **PL_SOLVERS**
+[Prolog front end and WAM-lite compiler](../README.md) &rsaquo; Compiler and languages &rsaquo; **PL_SOLVERS**
 
 |  |  |
 | --- | --- |

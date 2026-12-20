@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`FD_SOLVER`](../sig/FD_SOLVER.md) |
 | Status | required |
-| Members | 38 |
+| Members | 43 |
 | Tests | not listed |
 | Source | [lib/fd/fd\_solver.sml](../../../../lib/fd/fd_solver.sml) |
 
@@ -22,12 +22,14 @@ What each means is on [`FD_SOLVER`](../sig/FD_SOLVER.md); the types are this str
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`budget`](../sig/FD_SOLVER.md#type-budget) | `{maxPropSteps : int, maxSearchNodes : int}` |
 | datatype | [`obj`](../sig/FD_SOLVER.md#type-obj) | `NoObj` &#124; `Minimize` &#124; `Maximize` |
 | datatype | [`rel`](../sig/FD_SOLVER.md#type-rel) | `Eq` &#124; `Neq` &#124; `Lt` &#124; `Le` &#124; `Gt` &#124; `Ge` |
 | type | [`store`](../sig/FD_SOLVER.md#type-store) | *a type of its own* |
 | datatype | [`val_ord`](../sig/FD_SOLVER.md#type-val_ord) | `Up` &#124; `Down` &#124; `Bisect` |
 | type | [`var`](../sig/FD_SOLVER.md#type-var) | `int` |
 | datatype | [`var_sel`](../sig/FD_SOLVER.md#type-var_sel) | `Leftmost` &#124; `FirstFail` &#124; `FirstFailConstrained` &#124; `MinBound` &#124; `MaxBound` |
+| exception | [`BudgetExceeded`](../sig/FD_SOLVER.md#exn-budgetexceeded) | `of string` |
 | val | [`absVal`](../sig/FD_SOLVER.md#val-absval) | `store * int * int -> bool` |
 | val | [`allDifferent`](../sig/FD_SOLVER.md#val-alldifferent) | `store * int list -> bool` |
 | val | [`allDistinct`](../sig/FD_SOLVER.md#val-alldistinct) | `store * int list -> bool` |
@@ -43,6 +45,7 @@ What each means is on [`FD_SOLVER`](../sig/FD_SOLVER.md); the types are this str
 | val | [`constrainDomain`](../sig/FD_SOLVER.md#val-constraindomain) | `store * int * FdDomain.t -> bool` |
 | val | [`create`](../sig/FD_SOLVER.md#val-create) | `unit -> store` |
 | val | [`cumulative`](../sig/FD_SOLVER.md#val-cumulative) | `store * {dur : int, end_ : int, height : int, start : int} list * int -> bool` |
+| val | [`defaultBudget`](../sig/FD_SOLVER.md#val-defaultbudget) | `budget` |
 | val | [`degree`](../sig/FD_SOLVER.md#val-degree) | `store * int -> int` |
 | val | [`divMod`](../sig/FD_SOLVER.md#val-divmod) | `store * int * int * int * int -> bool` |
 | val | [`domain`](../sig/FD_SOLVER.md#val-domain) | `store * int -> FdDomain.t` |
@@ -50,10 +53,12 @@ What each means is on [`FD_SOLVER`](../sig/FD_SOLVER.md); the types are this str
 | val | [`freshVar`](../sig/FD_SOLVER.md#val-freshvar) | `store * FdDomain.t -> int` |
 | val | [`globalCardinality`](../sig/FD_SOLVER.md#val-globalcardinality) | `store * int list * (IntInf.int * int) list * bool -> bool` |
 | val | [`label`](../sig/FD_SOLVER.md#val-label) | `store * {obj : obj, ord : val_ord, sel : var_sel, vars : int list} -> ((int * IntInf.int) list -> bool) -> unit` |
+| val | [`labelWithBudget`](../sig/FD_SOLVER.md#val-labelwithbudget) | `budget -> store * {obj : obj, ord : val_ord, sel : var_sel, vars : int list} -> ((int * IntInf.int) list -> bool) -> unit` |
 | val | [`lexChain`](../sig/FD_SOLVER.md#val-lexchain) | `store * int list list -> bool` |
 | val | [`linear`](../sig/FD_SOLVER.md#val-linear) | `store * (IntInf.int * int) list * rel * IntInf.int -> bool` |
 | val | [`mul`](../sig/FD_SOLVER.md#val-mul) | `store * int * int * int -> bool` |
 | val | [`propagate`](../sig/FD_SOLVER.md#val-propagate) | `store -> bool` |
+| val | [`propagateWithBudget`](../sig/FD_SOLVER.md#val-propagatewithbudget) | `budget -> store -> bool` |
 | val | [`quotRem`](../sig/FD_SOLVER.md#val-quotrem) | `store * int * int * int * int -> bool` |
 | val | [`reify`](../sig/FD_SOLVER.md#val-reify) | `store * int * (store -> bool) * (store -> bool) -> bool` |
 | val | [`reifyDomain`](../sig/FD_SOLVER.md#val-reifydomain) | `store * int * int * FdDomain.t -> bool` |

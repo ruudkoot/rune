@@ -1,6 +1,6 @@
 # signature CL_PATHNAME
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_PATHNAME**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_PATHNAME**
 
 |  |  |
 | --- | --- |
@@ -125,7 +125,7 @@ end
 datatype path_case = CaseLocal | CaseCommon
 ```
 
-Component case mode (`:LOCAL` vs `:COMMON`, CLHS §19.2.2.1.2.2).
+Component case mode (`:LOCAL` vs `:COMMON`, CLHS section 19.2.2.1.2.2).
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -271,7 +271,7 @@ val parseNamestringWithOpts : {
 val parseLogicalNamestring : string * string option -> ClVal.cl_pathname
 ```
 
-`parseLogicalNamestring (raw, hostOpt)` parses `raw` strictly using CLHS §19.3.1 logical pathname syntax.
+`parseLogicalNamestring (raw, hostOpt)` parses `raw` strictly using CLHS section 19.3.1 logical pathname syntax.
 
 ### <a name="val-parselogicalnamestringopt"></a>`parseLogicalNamestringOpt`
 
@@ -279,7 +279,7 @@ val parseLogicalNamestring : string * string option -> ClVal.cl_pathname
 val parseLogicalNamestringOpt : string * string option -> ClVal.cl_pathname option
 ```
 
-`parseLogicalNamestringOpt (raw, hostOpt)` parses `raw` using CLHS §19.3.1
+`parseLogicalNamestringOpt (raw, hostOpt)` parses `raw` using CLHS section 19.3.1
 logical pathname syntax, returning `NONE` on invalid syntax.
 
 Unlike [`parseLogicalNamestring`](#val-parselogicalnamestring), invalid input does not signal `PARSE-ERROR`.

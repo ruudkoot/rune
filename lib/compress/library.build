@@ -26,6 +26,7 @@ exports (structure Deflate, signature DEFLATE,
          structure Predictor, signature PREDICTOR)
 annotate "demand" in
   deflate_huff.sml
+  deflate_core.sml
   deflate_sig.sml
   deflate.sml
   deflate_stream_sig.sml

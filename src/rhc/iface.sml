@@ -24,26 +24,36 @@
          `USAGE unit key => what it gives`, the entities by key *)
 structure RhcIface =
 struct
-  structure M = HsStringMap
+  structure M = StringMap
   structure Mo = HsModules
   structure G = RhcGraph
   structure N = RhcNames
+
+  fun foldPrefix f init (m, p) =
+    let
+      fun nextPrefix s =
+        let
+          fun find i =
+            if i < 0 then NONE
+            else if Char.ord (String.sub (s, i)) < 255 then
+              SOME (String.substring (s, 0, i) ^ String.str (Char.chr (Char.ord (String.sub (s, i)) + 1)))
+            else find (i - 1)
+        in
+          find (String.size s - 1)
+        end
+    in
+      if p = "" then M.foldli f init m
+      else
+        case nextPrefix p of
+          SOME hi => M.foldRange f init (p, hi) m
+        | NONE => M.foldli (fn (k, v, acc) => if String.isPrefix p k then f (k, v, acc) else acc) init m
+    end
 
   (* --by-interface *)
   val byInterface = ref false
 
   (* strings in order, by merging *)
-  fun sortStrings [] = []
-    | sortStrings [x] = [x]
-    | sortStrings xs =
-        let
-          fun merge ([], ys) = ys
-            | merge (xs, []) = xs
-            | merge (x :: xs, y :: ys) = if String.<= (x, y) then x :: merge (xs, y :: ys) else y :: merge (x :: xs, ys)
-          val half = length xs div 2
-        in
-          merge (sortStrings (List.take (xs, half)), sortStrings (List.drop (xs, half)))
-        end
+  fun sortStrings xs = ListSort.sort String.compare xs
 
   (* the interfaces of the modules `ids` from a state after their unit *)
   (* each module's definitions by their keys, `t` or `v` and its identity
@@ -54,7 +64,7 @@ struct
     List.map
       (fn id =>
          HsModIface.make {id = id, exports = getOpt (M.find (#exports s, id), []),
-                          defs = List.rev (List.foldl (fn (p, acc) => M.foldPrefix (fn (_, d, acc) => d :: acc) acc (#defs s, p))
+                          defs = List.rev (List.foldl (fn (p, acc) => foldPrefix (fn (_, d, acc) => d :: acc) acc (#defs s, p))
                                              [] ["t" ^ id ^ "\t", "v" ^ id ^ "\t"]),
                           fixity = fn k => M.find (#fixities s, k), env = #types s})
       ids

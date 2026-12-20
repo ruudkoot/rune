@@ -142,7 +142,17 @@ struct
       val () = XmlStream.finishWriter w
       val out = String.concat (List.rev (!parts))
     in
-      check ("writer round-trip", Xml.parse src = Xml.parse out)
+      check ("writer round-trip", Xml.parse src = Xml.parse out);
+      let
+        val evList = XmlStream.toList (XmlStream.fromString XmlConfig.default src)
+        val w2 = XmlStream.writerToSink XmlStream.defaultWriteOptions (fn _ => ())
+        val () = List.app (fn (ev, _) => XmlStream.writeEvent (w2, ev)) evList
+        val () = XmlStream.finishWriter w2
+      in
+        check ("XmlStream.toList matches stream events",
+          not (null evList)
+          andalso (case hd evList of (XmlStream.StartElement {name, ...}, _) => #localName name = "doc" | _ => false))
+      end
     end
 
   val tests =

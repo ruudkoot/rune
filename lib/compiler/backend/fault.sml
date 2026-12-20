@@ -51,7 +51,7 @@ struct
   val bogus = 999999937
 
   fun exnStamp (c : int) = isSome (Ty.exnArgOf c)
-  fun copyStamp (c : int) = isSome (IntTable.find (Ty.exnCopies, c))
+  fun copyStamp (c : int) = isSome (StampTable.find (Ty.exnCopies, c))
   fun isCast p = List.exists (fn c => c = p) IrRules.casts
   (* cast: any of the compiler's casts; functor-cast, dynamic-cast,
      open-cast: that one *)

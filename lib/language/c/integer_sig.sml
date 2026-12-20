@@ -1,6 +1,6 @@
 (* Target integer types and the usual C arithmetic conversions.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature C_INTEGER =
 sig
   (* Integer rank, independent of the generator host's widths. *)

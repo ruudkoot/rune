@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`PPMD`](../sig/PPMD.md) |
 | Status | required |
-| Members | 18 |
+| Members | 23 |
 | Tests | not listed |
 | Source | [lib/compress/ppmd.sml](../../../../lib/compress/ppmd.sml) |
 
@@ -30,18 +30,23 @@ What each means is on [`PPMD`](../sig/PPMD.md); the types are this structure's o
 | type | [`deflater`](../sig/PPMD.md#type-deflater) | *a type of its own* |
 | type | [`inflater`](../sig/PPMD.md#type-inflater) | *a type of its own* |
 | type | [`params`](../sig/PPMD.md#type-params) | `{memSize : int, order : int}` |
+| type | [`stats`](../sig/PPMD.md#type-stats) | `{finished : bool, totalIn : IntInf.int, totalOut : IntInf.int}` |
 | val | [`compress7z`](../sig/PPMD.md#val-compress7z) | `params -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decodeProps5`](../sig/PPMD.md#val-decodeprops5) | `Word8Vector.vector -> params` |
 | val | [`decompress7z`](../sig/PPMD.md#val-decompress7z) | `params * IntInf.int -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompress7zWith`](../sig/PPMD.md#val-decompress7zwith) | `decode_options -> Word8Vector.vector -> Word8Vector.vector` |
+| val | [`decompressWith`](../sig/PPMD.md#val-decompresswith) | `decode_options -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`defaultDecodeOptions`](../sig/PPMD.md#val-defaultdecodeoptions) | `params * IntInf.int -> decode_options` |
 | val | [`defaultMaxMemBytes`](../sig/PPMD.md#val-defaultmaxmembytes) | `int` |
 | val | [`defaultParams`](../sig/PPMD.md#val-defaultparams) | `params` |
 | val | [`deflateChunk`](../sig/PPMD.md#val-deflatechunk) | `deflater * Word8VectorSlice.slice -> Word8Vector.vector` |
+| val | [`deflaterStats`](../sig/PPMD.md#val-deflaterstats) | `deflater -> stats` |
 | val | [`encodeProps5`](../sig/PPMD.md#val-encodeprops5) | `params -> Word8Vector.vector` |
 | val | [`finishDeflate`](../sig/PPMD.md#val-finishdeflate) | `deflater -> Word8Vector.vector` |
 | val | [`finishInflate`](../sig/PPMD.md#val-finishinflate) | `inflater -> unit` |
 | val | [`inflateChunk`](../sig/PPMD.md#val-inflatechunk) | `inflater * Word8VectorSlice.slice -> {consumed : int, finished : bool, out : Word8Vector.vector}` |
+| val | [`inflateInto`](../sig/PPMD.md#val-inflateinto) | `inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}` |
+| val | [`inflaterStats`](../sig/PPMD.md#val-inflaterstats) | `inflater -> stats` |
 | val | [`new7zDeflater`](../sig/PPMD.md#val-new7zdeflater) | `params -> deflater` |
 | val | [`new7zInflater`](../sig/PPMD.md#val-new7zinflater) | `decode_options -> inflater` |
 

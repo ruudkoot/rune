@@ -88,10 +88,6 @@ struct
         data : Word8Vector.vector
       }
 
-  datatype path_issue = datatype ArchivePath.path_issue
-
-  datatype path_check = datatype ArchivePath.path_check
-
   fun methodToCode m =
     case m of
       Store => 0
@@ -158,14 +154,6 @@ struct
        utf8 = hasBit (w, 0w11),
        centralDirEncrypted = hasBit (w, 0w13)}
     end
-
-  (* ---- Timestamps (delegated to ArchiveTime) ---- *)
-
-  val dosEpoch = ArchiveTime.dosEpoch
-  val decodeDosDateTime = ArchiveTime.decodeDosDateTime
-  val encodeDosDateTime = ArchiveTime.encodeDosDateTime
-  val ntfsTicksToInstant = ArchiveTime.ntfsTicksToInstant
-  val instantToNtfsTicks = ArchiveTime.instantToNtfsTicks
 
   (* ---- Extra Fields ---- *)
 
@@ -238,9 +226,9 @@ struct
                 if dataP + sz > stop then NONE
                 else if tag = 0x0001 andalso sz >= 24 then
                   SOME (ExtraNtfs {
-                    mtime = ntfsTicksToInstant (Binary.getU64LE (raw, dataP)),
-                    atime = ntfsTicksToInstant (Binary.getU64LE (raw, dataP + 8)),
-                    ctime = ntfsTicksToInstant (Binary.getU64LE (raw, dataP + 16))
+                    mtime = ArchiveTime.ntfsTicksToInstant (Binary.getU64LE (raw, dataP)),
+                    atime = ArchiveTime.ntfsTicksToInstant (Binary.getU64LE (raw, dataP + 8)),
+                    ctime = ArchiveTime.ntfsTicksToInstant (Binary.getU64LE (raw, dataP + 16))
                   })
                 else scan (dataP + sz)
               end
@@ -395,9 +383,9 @@ struct
               ByteBuf.pushU32LE (b, 0w0);
               ByteBuf.pushU16LE (b, 0x0001);
               ByteBuf.pushU16LE (b, 24);
-              ByteBuf.pushU64LE (b, instantToNtfsTicks mtime);
-              ByteBuf.pushU64LE (b, instantToNtfsTicks atime);
-              ByteBuf.pushU64LE (b, instantToNtfsTicks ctime);
+              ByteBuf.pushU64LE (b, ArchiveTime.instantToNtfsTicks mtime);
+              ByteBuf.pushU64LE (b, ArchiveTime.instantToNtfsTicks atime);
+              ByteBuf.pushU64LE (b, ArchiveTime.instantToNtfsTicks ctime);
               pushBlock (0x000A, ByteBuf.toVector b)
             end
         | ExtraExtendedTimestamp {mtime, atime, ctime} =>
@@ -520,7 +508,4 @@ struct
     in
       Word32.orb (Word32.<< (Word32.orb (ft, p12), 0w16), dosBit)
     end
-
-  val validateSafePath = ArchivePath.validateSafePath
-  val isSafeRelativeSymlinkTarget = ArchivePath.isSafeRelativeSymlinkTarget
 end

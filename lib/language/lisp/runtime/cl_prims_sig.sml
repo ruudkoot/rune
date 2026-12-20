@@ -1,7 +1,7 @@
 (* Shared Common Lisp primitive table and direct-style execution for `ClSupport`
    and `ClEvalBridge` (docs/plans/language/lisp.md, M7, M10).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_PRIMS =
 sig
   (* `hasPrim name` returns `true` iff `name` is registered in the shared primitive table. *)

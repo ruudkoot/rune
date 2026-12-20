@@ -169,10 +169,10 @@ struct
     @ (if !Lower.checkCasts then [("check-casts", "1")] else [])
     (* the functors inlined across units: what a unit's basis keeps *)
     @ (if not (StringMap.isEmpty (!Elaborate.inlineFunctors))
-       then [("inline", String.concatWith "," (StringMap.listKeys (!Elaborate.inlineFunctors)))] else [])
+       then [("inline", String.concatWith "," (StringMap.keys (!Elaborate.inlineFunctors)))] else [])
     (* and the functions (functors-units M10) *)
     @ (if not (StringMap.isEmpty (!Elaborate.inlineValues))
-       then [("inline-val", String.concatWith "," (StringMap.listKeys (!Elaborate.inlineValues)))] else [])
+       then [("inline-val", String.concatWith "," (StringMap.keys (!Elaborate.inlineValues)))] else [])
     (* the settings of the optional optimisations from Mid down, each where
        it is not its default (MidOptions) *)
     @ MidOptions.settings ()

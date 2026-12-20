@@ -4,7 +4,7 @@
    joined into one program, which Core's interpreter runs and a compile
    whole takes.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CORE_UNITS =
 sig
   (* what makes units that do not join: a type two units declare apart, or

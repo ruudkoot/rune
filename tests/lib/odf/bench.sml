@@ -1,4 +1,4 @@
-(* libraries: xml zip odf/package *)
+(* libraries: xml zip formula odf/package *)
 (* Deterministic -O2 --count benchmark for lib/odf (docs/plans/lib/odf.md, M13):
    measures ODT create+edit+read, ODS 200-row streaming write+read, OpenFormula
    evaluation, ODP slide build, and ODF 1.4 AES-256-GCM + Argon2id roundtrip. *)
@@ -35,15 +35,15 @@ struct
       val () = OdfPackage.close sp
 
       (* 3. OpenFormula parse + eval x 100 *)
-      val ast = OdfFormula.parse "of:=SUM(1;2;3;4;5)*IF(10>5;2;1)"
-      val env : OdfFormula.eval_env = {
-        currentSheet = "S1", currentCell = {row = 1, col = 1}, nullDate = OdfFormula.defaultNullDate,
-        resolveCell = fn _ => OdfFormula.VEmpty, resolveName = fn _ => NONE
+      val ast = Formula.parse Formula.OpenFormula "of:=SUM(1;2;3;4;5)*IF(10>5;2;1)"
+      val env : Formula.eval_env = {
+        currentSheet = "S1", currentCell = {row = 0, col = 0}, dateEpoch = Formula.odfDefaultEpoch,
+        resolveCell = fn _ => Formula.VEmpty, resolveName = fn _ => NONE, resolveStructRef = fn _ => NONE
       }
       fun evalLoop (0, acc) = acc
         | evalLoop (k, acc) =
-            case OdfFormula.eval env ast of
-              OdfFormula.VNum r => evalLoop (k - 1, acc + Real.floor r)
+            case Formula.eval env ast of
+              Formula.VNum r => evalLoop (k - 1, acc + Real.floor r)
             | _ => evalLoop (k - 1, acc)
       val fSum = evalLoop (100, 0)
     in

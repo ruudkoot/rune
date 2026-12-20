@@ -1,10 +1,11 @@
 # Spreadsheet Formulas
 
 Pure Standard ML '97 spreadsheet formula parser, printer, dependency
-analyzer, reference shifter, date-serial converter, and evaluator supporting
-both Microsoft Excel (`ExcelA1`) and OASIS OpenFormula (`OpenFormula`)
-dialects over canonical 0-based cell coordinates with 89 built-in functions
-across `EpochExcel1900`, `EpochExcel1904`, and `EpochNullDate`.
+analyzer, reference shifter, date-serial converter, evaluator, and Excel/ECMA-376
+number formatter ([`FormulaNumFmt`](str/FormulaNumFmt.md)) supporting both Microsoft Excel (`ExcelA1`)
+and OASIS OpenFormula (`OpenFormula`) dialects over canonical 0-based cell
+coordinates with 89 built-in functions across `EpochExcel1900`,
+`EpochExcel1904`, and `EpochNullDate`.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -13,6 +14,7 @@ across `EpochExcel1900`, `EpochExcel1904`, and `EpochNullDate`.
 | Signature |  |
 | --- | --- |
 | [`FORMULA`](sig/FORMULA.md) | Shared spreadsheet formula lexer, parser, AST, dialect converter, relative address shifter, dependency extractor, and pure-SML evaluator for both ECMA-376 SpreadsheetML (`ExcelA1`) and OASIS OpenFormula (`OpenFormula`). |
+| [`FORMULA_NUM_FMT`](sig/FORMULA_NUM_FMT.md) | Shared ECMA-376 / Excel 4-section `FORMAT_STRING` compiler and formatter reused by `lib/ooxml`, `lib/odf`, and `lib/cube`. |
 
 ---
 

@@ -1,5 +1,5 @@
 (* The compiler's internals and a test of the rules of its checks on IR made by hand
    (tests/runner/tools.sml, compiler/lint-rules): a friend of the compiler's
    library, which sees all it declares (docs/build.md, A library's header). *)
-libraries unicode compiler end
+libraries collections unicode compiler end
 files ../../tests/compiler/lint-rules.sml end

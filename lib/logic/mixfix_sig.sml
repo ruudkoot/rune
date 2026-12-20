@@ -17,8 +17,8 @@ sig
     showTypes : bool
   }
 
-  (* Source location span in 1-based line and column coordinates. *)
-  type span = {line : int, col : int, endLine : int, endCol : int}
+  (* Source location span (`SourcePos.span` from `lib/source`). *)
+  type span = SourcePos.span
 
   (* Structured syntax or ambiguity diagnostic from mixfix parsing. *)
   datatype parse_error =

@@ -8,7 +8,7 @@
    predicate hooks, determinism and shift-freedom analyses, optional
    `DirectCall` specialization, and source span annotations.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_COMPILE =
 sig
   (* ---- Errors and configuration ---- *)

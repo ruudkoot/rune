@@ -110,6 +110,41 @@
      "page": "sig/XML_DSIG.md#exn-sigerror"
     },
     {
+     "kind": "datatype",
+     "name": "error_kind",
+     "spec": "datatype error_kind =\n    ErrMalformedXml\n  | ErrMalformedDer\n  | ErrMalformedBase64\n  | ErrMalformedKey\n  | ErrUnsupportedAlgorithm\n  | ErrCryptographicFailure\n  | ErrReference",
+     "doc": "Structured classification of XMLDSig key, certificate, and signature errors.\n\n",
+     "page": "sig/XML_DSIG.md#type-error_kind"
+    },
+    {
+     "kind": "type",
+     "name": "error_info",
+     "spec": "type error_info = {\n  kind : error_kind,\n  code : string,\n  message : string\n}",
+     "doc": "Structured error payload carried by `XmlDsigError` or returned by `classifyError`.\n\n",
+     "page": "sig/XML_DSIG.md#type-error_info"
+    },
+    {
+     "kind": "exception",
+     "name": "XmlDsigError",
+     "spec": "exception XmlDsigError of error_info",
+     "doc": "Structured exception raised when explicit structured diagnostics are requested.\n\n",
+     "page": "sig/XML_DSIG.md#exn-xmldsigerror"
+    },
+    {
+     "kind": "val",
+     "name": "classifyError",
+     "spec": "val classifyError : string -> error_info",
+     "doc": "`classifyError msg` maps a `SigError` message `msg` to structured `error_info`.\n\n",
+     "page": "sig/XML_DSIG.md#val-classifyerror"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : error_info -> string",
+     "doc": "`formatError info` formats structured `error_info` into a human-readable string.\n\n",
+     "page": "sig/XML_DSIG.md#val-formaterror"
+    },
+    {
      "kind": "val",
      "name": "digestBytes",
      "spec": "val digestBytes : digest_alg * Word8Vector.vector -> Word8Vector.vector",

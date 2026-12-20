@@ -2,12 +2,12 @@
    datum AST, numeric literal parser, `#` dispatch macros, `#n=`/`#n#` datum
    labels, and interactive completeness probe (docs/plans/language/lisp.md, M4).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_READER =
 sig
   (* ---- Numeric and datum AST types ---- *)
 
-  (* CLHS §23.1.1 `*read-default-float-format*` float format selector. *)
+  (* CLHS section 23.1.1 `*read-default-float-format*` float format selector. *)
   datatype float_format =
       ShortFloat
     | SingleFloat

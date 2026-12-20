@@ -45,7 +45,7 @@ sig
     | <a href="#con-corruptheader">CorruptHeader</a>
     | <a href="#con-corruptfolder">CorruptFolder</a>
     | <a href="#con-duplicateentry">DuplicateEntry</a>
-    | <a href="#con-unsafepath">UnsafePath</a> of SevenZipFormat.path_issue
+    | <a href="#con-unsafepath">UnsafePath</a> of ArchivePath.path_issue
     | <a href="#con-outputlimitexceeded">OutputLimitExceeded</a>
     | <a href="#con-ratiolimitexceeded">RatioLimitExceeded</a>
     | <a href="#con-entrylimitexceeded">EntryLimitExceeded</a>
@@ -227,7 +227,7 @@ datatype error_kind =
   | CorruptHeader
   | CorruptFolder
   | DuplicateEntry
-  | UnsafePath of SevenZipFormat.path_issue
+  | UnsafePath of ArchivePath.path_issue
   | OutputLimitExceeded
   | RatioLimitExceeded
   | EntryLimitExceeded
@@ -251,7 +251,7 @@ Structured failure categories raised by [`SevenZip`](../str/SevenZip.md), [`Seve
 | <a name="con-corruptheader"></a>`CorruptHeader` |  |  |
 | <a name="con-corruptfolder"></a>`CorruptFolder` |  |  |
 | <a name="con-duplicateentry"></a>`DuplicateEntry` |  |  |
-| <a name="con-unsafepath"></a>`UnsafePath` | `SevenZipFormat.path_issue` |  |
+| <a name="con-unsafepath"></a>`UnsafePath` | `ArchivePath.path_issue` |  |
 | <a name="con-outputlimitexceeded"></a>`OutputLimitExceeded` |  |  |
 | <a name="con-ratiolimitexceeded"></a>`RatioLimitExceeded` |  |  |
 | <a name="con-entrylimitexceeded"></a>`EntryLimitExceeded` |  |  |

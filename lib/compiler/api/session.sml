@@ -152,12 +152,12 @@ struct
                 val ()=Lower.knownBefore:=IntMap.filteri (fn (s,_) => s<lo orelse s>=hi) (!Lower.knownBefore)
                 val low=Pipeline.lowOfMid (#mid um)
                 val code=Pipeline.targetStage low
-                val sc : Link.sessionCode={code=code,globals=IntMap.listItemsi (!Code.globals),defines=Link.defines low,
-                  imports=List.map (fn (s,i) => (i,s)) (IntMap.listItemsi (!Lower.imported)),exports=IntMap.listItemsi (!Lower.globalFids)}
+                val sc : Link.sessionCode={code=code,globals=IntMap.toList (!Code.globals),defines=Link.defines low,
+                  imports=List.map (fn (s,i) => (i,s)) (IntMap.toList (!Lower.imported)),exports=IntMap.toList (!Lower.globalFids)}
                 val ()=Lower.knownBefore:=IntMap.foldli (fn (s,_,m) => IntMap.insert (m,s,())) (!Lower.knownBefore) (!Lower.globalFids)
                 val own=Vector.tabulate (3,fn k =>
-                  let val table=IntTable.table (Vector.sub (#count unit,k))
-                      val ()=List.app (fn i => IntTable.insert (table,Vector.sub (#base unit,k)+i,i))
+                  let val table=StampTable.table (Vector.sub (#count unit,k))
+                      val ()=List.app (fn i => StampTable.insert (table,Vector.sub (#base unit,k)+i,i))
                         (List.tabulate (Vector.sub (#count unit,k),fn i => i))
                   in table end)
                 val exported : UnitBasis.exported={pickle=pickle,sidecar="",identity= #identity unit,static= #static loaded,own=own,counts= #count unit,

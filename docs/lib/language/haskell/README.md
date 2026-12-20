@@ -97,12 +97,12 @@ The roadmaps are `docs/plans/language/haskell98.md` and `docs/plans/language/has
 
 [How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Languages
+## Compiler and languages
 
 | Signature |  |
 | --- | --- |
 | [`CORE`](sig/CORE.md) | Core, rhc's typed lazy intermediate language (the haskell98 roadmap, D2): System F with type constructors applied to types (`m a`), a lazy `let` and `letrec`, and a `case` that is the only thing that forces. A value is passed by an atom, a variable or a literal, so every allocation is a `let` and every evaluation a `case`. |
-| [`CORE_GEN`](sig/CORE_GEN.md) | A generator of Core programs (the haskell98 roadmap, D55, its second generator): well-typed lazy programs in Pałka's shape, a function from a list of `Int` to another, made of `map`, `take`, `let`, `letrec`, `case` and forcing, applied to a partial list, one with a bottom for an element or its tail, and its result printed to twenty elements. |
+| [`CORE_GEN`](sig/CORE_GEN.md) | A generator of Core programs (the haskell98 roadmap, D55, its second generator): well-typed lazy programs in Palka's shape, a function from a list of `Int` to another, made of `map`, `take`, `let`, `letrec`, `case` and forcing, applied to a partial list, one with a bottom for an element or its tail, and its result printed to twenty elements. |
 | [`CORE_INTERP`](sig/CORE_INTERP.md) | The Core interpreter (the haskell98 roadmap, M8): Launchbury's natural semantics of laziness as the specification, and Sestoft's machine as the program, slow by design. A `let` puts a suspension in the heap; a variable forced is evaluated once, under a marker that blackholes it, and updated with its value; a `case` waits on the stack for its scrutinee. Types are erased. |
 | [`CORE_LINT`](sig/CORE_LINT.md) | CoreLint (the haskell98 roadmap, D2, D54): the check of a Core program. Core is explicitly typed, so the check is syntax-directed and unifies nothing: it works out the type of every expression from its parts and holds each to what its place wants. rhc runs it on Core read as text, at each boundary, and last before the crossing into Mid, where `Any` leaves MidLint weaker; a forgotten force, a lazy atom where `!T` is wanted, is the breach it is for above all. |
 | [`CORE_PRIM`](sig/CORE_PRIM.md) | The primitives of Core (the haskell98 roadmap, D26): what Core can do that is not a function of Core, each with its type. An argument a primitive reads is evaluated, `!T`; one it may leave suspended, a function or a value it stores, is lazy. A primitive that does I/O takes the state token and gives it back, so that its order is its data's. |
@@ -142,17 +142,10 @@ The roadmaps are `docs/plans/language/haskell98.md` and `docs/plans/language/has
 | [`HS_PARSER`](sig/HS_PARSER.md) | The parser of Haskell 98: recursive descent over the grammar of the Report's section 9.5, on the layout of [`HsLayout`](str/HsLayout.md) (the haskell98 roadmap's D27). |
 | [`HS_PRINT`](sig/HS_PRINT.md) | Printers of Haskell 98's abstract syntax (the haskell98 roadmap's D28). |
 | [`HS_RENAME`](sig/HS_RENAME.md) | Haskell 98's renamer (the haskell98 roadmap's M12): every name of a module's tree resolved to what it stands for, in the scope that [`HsModules`](str/HsModules.md) gives the module and the scopes its own bindings make. |
-| [`HS_SCC`](sig/HS_SCC.md) | Strongly connected components, for the dependency analyses of Haskell 98's checker: of type declarations for kinds (4.6), and of bindings for declaration groups (4.5.1). |
 | [`HS_SOURCE`](sig/HS_SOURCE.md) | Haskell source text: spans, positions and the errors of the front end. |
 | [`HS_TOKEN`](sig/HS_TOKEN.md) | The lexemes of Haskell 98 (the Report's chapter 2 and section 9.2), with what lies between them. |
 | [`HS_TYPES`](sig/HS_TYPES.md) | The types of Haskell 98's checker (the haskell98 roadmap's M13, D31): kinds, types with unification variables, predicates and schemes, and first-order unification with levels. |
 | [`HS_USAGE`](sig/HS_USAGE.md) | What a compile of a unit reads of the units it imports (the haskell98 roadmap's M21, E13's obligations H1, H2, H7 and H9), noted where the renamer, the checker and the translations read it, so that a store's entry of the unit is used only where each read gives now what it gave then. A read is noted found or not: a name a module looks up and does not find is read too, since an import that comes to export it changes the module (5.5.2). The note is a no-op until a driver sets it (rhc's, src/rhc/iface.sml). |
-
-## Collections
-
-| Signature |  |
-| --- | --- |
-| [`HS_STRING_MAP`](sig/HS_STRING_MAP.md) | Maps keyed by strings, as the front end's scopes, exports and tables need them: persistent, ordered by the keys, and balanced (red-black trees, inserting only), so that a fold visits the keys in order and a result does not depend on the order things were added. |
 
 ---
 

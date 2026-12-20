@@ -4,16 +4,7 @@
    against lib/html (SPEC Section 3 M10, Section 4.3, Milestone T5). *)
 structure Html5libConfRunner =
 struct
-  fun trim s =
-    let
-      val n = size s
-      fun lo i = if i < n andalso Char.isSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in
-      if a >= b then "" else String.substring (s, a, b - a)
-    end
+  val trim = Sh.trim
 
   fun trimOuterBlankLines (s : string) : string =
     let
@@ -26,68 +17,10 @@ struct
       String.concatWith "\n" (List.rev revDropped)
     end
 
-  fun readBytesFile path =
-    let
-      val ins = BinIO.openIn path
-      fun loop acc =
-        let val v = BinIO.inputN (ins, 16384)
-        in if Word8Vector.length v = 0 then Word8Vector.concat (List.rev acc) else loop (v :: acc) end
-      val res = loop [] handle ex => (BinIO.closeIn ins; raise ex)
-      val () = BinIO.closeIn ins
-    in
-      res
-    end
-
-  fun readTextFile path = Byte.bytesToString (readBytesFile path)
-
-  fun fileExists path =
-    OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-
-  fun isDir path =
-    OS.FileSys.isDir path handle OS.SysErr _ => false
-
-  fun listFilesRec (dir : string, ext : string) : string list =
-    let
-      fun walk (d, acc) =
-        let
-          val ds = OS.FileSys.openDir d handle OS.SysErr _ => raise Fail ("cannot open dir " ^ d)
-          fun loop acc2 =
-            case OS.FileSys.readDir ds of
-                NONE => acc2
-              | SOME "." => loop acc2
-              | SOME ".." => loop acc2
-              | SOME entry =>
-                  let val full = d ^ "/" ^ entry
-                  in
-                    if isDir full then loop (walk (full, acc2))
-                    else if String.isSuffix ext entry then loop (full :: acc2)
-                    else loop acc2
-                  end
-          val res = loop acc handle ex => (OS.FileSys.closeDir ds; raise ex)
-          val () = OS.FileSys.closeDir ds
-        in
-          res
-        end
-    in
-      if isDir dir then walk (dir, []) else []
-    end
-
-  fun sortStrings [] : string list = []
-    | sortStrings [x] = [x]
-    | sortStrings xs =
-        let
-          fun split ([], l1, l2) = (l1, l2)
-            | split ([x], l1, l2) = (x :: l1, l2)
-            | split (x :: y :: rest, l1, l2) = split (rest, x :: l1, y :: l2)
-          val (left, right) = split (xs, [], [])
-          fun merge ([], ys) = ys
-            | merge (xs, []) = xs
-            | merge (x :: xs, y :: ys) =
-                if String.<= (x, y) then x :: merge (xs, y :: ys)
-                else y :: merge (x :: xs, ys)
-        in
-          merge (sortStrings left, sortStrings right)
-        end
+  val readBytesFile = FileIo.readBytes
+  val readTextFile = FileIo.readText
+  val fileExists = Sh.exists
+  val isDir = Sh.isDir
 
   fun mapi (f : int * 'a -> 'b) (xs : 'a list) : 'b list =
     let
@@ -642,14 +575,14 @@ struct
         if isExternal then
           (* the corpus's expectations are the encoding after the whole parse,
              including the restart on a late <meta> (13.2.3.4) *)
-          HtmlConfig.withFallbackEncoding WhatwgEncoding.Windows1252 HtmlConfig.default
+          HtmlConfig.withFallbackEncoding Encoding.Windows1252 HtmlConfig.default
         else HtmlConfig.withAllowMetaEncodingChange false HtmlConfig.default
       val res = Html.parseBytes cfg (#data t)
       val actualEnc = #encoding res
-      val actualName = String.map Char.toLower (WhatwgEncoding.name actualEnc)
+      val actualName = String.map Char.toLower (Encoding.name actualEnc)
       val expName = String.map Char.toLower (trim (#expectedEncoding t))
       val matches =
-        case WhatwgEncoding.fromLabel expName of
+        case Encoding.fromWhatwgLabel expName of
             SOME expEnc => (actualEnc = expEnc)
           | NONE => (actualName = expName)
     in
@@ -657,7 +590,7 @@ struct
         (true, NONE)
       else
         (false, SOME ("encoding mismatch in " ^ #file t ^ "#" ^ Int.toString (#index t) ^
-                      ": expected " ^ #expectedEncoding t ^ ", actual " ^ WhatwgEncoding.name actualEnc))
+                      ": expected " ^ #expectedEncoding t ^ ", actual " ^ Encoding.name actualEnc))
     end
     handle ex =>
       (false, SOME ("encoding exception in " ^ #file t ^ "#" ^ Int.toString (#index t) ^ ": " ^ General.exnMessage ex))
@@ -948,8 +881,7 @@ struct
       end
       handle _ => false
 
-  fun shQuote (s : string) : string =
-    "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
+  val shQuote = Sh.quote
 
   datatype test_case =
       CaseTree of { id : string, input : string, scripting : bool }
@@ -1317,13 +1249,13 @@ struct
      differential comparison; lib/html's behaviour for them is held by the
      fixture corpus and tests/lib/html/tree.sml instead.
      - <template>: html5lib 1.1's dom tree builder has no template contents
-       fragment and places a leading <template> in <body>; WHATWG §13.2.6.4.4
+       fragment and places a leading <template> in <body>; WHATWG Section 13.2.6.4.4
        inserts it in <head> with an inert content fragment.
      - noscript fragment context with scripting disabled: html5lib 1.1 always
-       starts in RAWTEXT; WHATWG §13.4 leaves the tokenizer in the data state
+       starts in RAWTEXT; WHATWG Section 13.4 leaves the tokenizer in the data state
        when the scripting flag is disabled.
      - <meta charset="replacement">: html5lib 1.1 ignores the label;
-       WHATWG §13.2.3.2 prescan returns the replacement encoding.
+       WHATWG Section 13.2.3.2 prescan returns the replacement encoding.
       - <meta charset="x-user-defined">: html5lib 1.1 keeps the label; the
         WHATWG prescan (13.2.3.2) and change of encoding (13.2.3.4) turn it
         into windows-1252.
@@ -1332,7 +1264,7 @@ struct
         WHATWG 13.2.3.4 changes to UTF-8.
      - nested <table> start tag in a fragment: html5lib 1.1 closes the open
        table but does not reprocess the token in the fragment case; WHATWG
-       §13.2.6.4.9 reprocesses it unconditionally.
+       Section 13.2.6.4.9 reprocesses it unconditionally.
      - <select>: the current standard removed the "in select" and "in select
        in table" insertion modes and parses select content with the "in body"
        rules (customizable select); html5lib 1.1 implements the old modes.
@@ -1341,7 +1273,7 @@ struct
        html5lib 1.1 has the bogus comment of earlier standards.
      - <textarea> while formatting elements are open: html5lib 1.1 keeps the
        "in body" mode and reconstructs the formatting elements inside the
-       textarea; WHATWG §13.2.6.4.7 switches to the "text" mode. *)
+       textarea; WHATWG Section 13.2.6.4.7 switches to the "text" mode. *)
   fun formattingBefore (needle : string, input : string) : bool =
     let
       val (pre, _) = Substring.position needle (Substring.full input)
@@ -1397,58 +1329,31 @@ struct
       else
         (print "INFO html5lib: python3/html5lib absent (skipping differential oracle)\n"; (0, 0, []))
     else
-      let
-        val pid = SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-        val tmpDir = "/tmp/rune-html5lib-diff-" ^ pid
-        val () = OS.FileSys.mkDir tmpDir handle _ => ()
+      ConfHarness.withTempDir "html5lib-diff" (fn tmpDir =>
+        let
+          val cases = generateDifferentialCases (fuzzN, seedWord)
+          val manifestPath = OS.Path.concat (tmpDir, "manifest.json")
+          val resultsPath = OS.Path.concat (tmpDir, "results.json")
+          val oraclePyPath = OS.Path.concat (tmpDir, "oracle.py")
 
-        fun rmTree path =
-          (if isDir path then
-             let
-               val ds = OS.FileSys.openDir path
-               fun loop () =
-                 case OS.FileSys.readDir ds of
-                     NONE => ()
-                   | SOME "." => loop ()
-                   | SOME ".." => loop ()
-                   | SOME name => (rmTree (path ^ "/" ^ name); loop ())
-               val () = loop () handle ex => (OS.FileSys.closeDir ds; raise ex)
-               val () = OS.FileSys.closeDir ds
-             in
-               OS.FileSys.rmDir path
-             end
-           else
-             OS.FileSys.remove path)
-          handle OS.SysErr _ => ()
+          val manifestObj =
+            Json.Object [
+              ("version", Json.Number "1"),
+              ("cases", Json.Array (List.map caseToManifestJson cases))
+            ]
 
-        val cases = generateDifferentialCases (fuzzN, seedWord)
-        val manifestPath = tmpDir ^ "/manifest.json"
-        val resultsPath = tmpDir ^ "/results.json"
-        val oraclePyPath = tmpDir ^ "/oracle.py"
+          val () = FileIo.writeText (manifestPath, Json.encode manifestObj)
+          val () = FileIo.writeText (oraclePyPath, oraclePyScript)
 
-        val manifestObj =
-          Json.Object [
-            ("version", Json.Number "1"),
-            ("cases", Json.Array (List.map caseToManifestJson cases))
-          ]
-
-        fun writeOut (p, s) =
-          let val outs = TextIO.openOut p
-          in TextIO.output (outs, s); TextIO.closeOut outs end
-
-        val () = writeOut (manifestPath, Json.encode manifestObj)
-        val () = writeOut (oraclePyPath, oraclePyScript)
-
-        val cmd = "/usr/bin/python3 " ^ shQuote oraclePyPath ^ " " ^ shQuote manifestPath ^ " " ^ shQuote resultsPath
-        val st = OS.Process.system cmd
-      in
-        if not (OS.Process.isSuccess st) then
-          (rmTree tmpDir; (0, 1, ["Python oracle execution failed: " ^ cmd]))
-        else
-          let
-            val resJsonStr = readTextFile resultsPath
-            val resVal = Json.decode resJsonStr handle _ => Json.Null
-            val () = rmTree tmpDir
+          val cmd = "/usr/bin/python3 " ^ shQuote oraclePyPath ^ " " ^ shQuote manifestPath ^ " " ^ shQuote resultsPath
+          val st = OS.Process.system cmd
+        in
+          if not (OS.Process.isSuccess st) then
+            (0, 1, ["Python oracle execution failed: " ^ cmd])
+          else
+            let
+              val resJsonStr = readTextFile resultsPath
+              val resVal = Json.decode resJsonStr handle _ => Json.Null
 
             val resultsMap =
               case resVal of
@@ -1639,8 +1544,8 @@ struct
                        | SOME resItem =>
                            let
                              val expEnc = Option.getOpt (getJsonString (resItem, "encoding"), "UTF-8")
-                             val doc = Html.parseBytes (HtmlConfig.withFallbackEncoding WhatwgEncoding.Windows1252 HtmlConfig.default) bytes
-                             val actEnc = String.map Char.toUpper (WhatwgEncoding.name (#encoding doc))
+                             val doc = Html.parseBytes (HtmlConfig.withFallbackEncoding Encoding.Windows1252 HtmlConfig.default) bytes
+                             val actEnc = String.map Char.toUpper (Encoding.name (#encoding doc))
                            in
                              if actEnc = expEnc then passN := !passN + 1
                              else
@@ -1657,7 +1562,7 @@ struct
           in
             (!passN, !failN, List.rev (!failuresRev))
           end
-      end
+        end)
       handle ex =>
         (0, 1, ["differential oracle exception: " ^ General.exnMessage ex])
 
@@ -1665,6 +1570,7 @@ struct
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val dirRef = ref (case OS.Process.getEnv "RUNE_HTML5LIB_TESTS_DIR" of
                             SOME d => d
                           | NONE => "/tmp/html5lib-tests")
@@ -1672,8 +1578,7 @@ struct
                          SOME r => r
                        | NONE => if isDir "tests/fixtures/html5lib" then "." else ".."
       val fixturesRef = ref (repoRoot ^ "/tests/fixtures/html5lib")
-      val filterRef = ref (NONE : string option)
-      val maxPrintRef = ref 40
+      val maxPrintRef = ref (if List.exists (fn a => a = "--max-print" orelse a = "--max-errors" orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args then #maxPrint opts else 40)
       val oracleCheckRef = ref false
       val noOracleRef = ref false
       val checkErrorsRef = ref false
@@ -1683,7 +1588,6 @@ struct
       fun parse [] = ()
         | parse ("--dir" :: d :: rest) = (dirRef := d; parse rest)
         | parse ("--fixtures" :: f :: rest) = (fixturesRef := f; parse rest)
-        | parse ("--filter" :: f :: rest) = (filterRef := SOME f; parse rest)
         | parse ("--max-failures" :: m :: rest) =
             (case Int.fromString m of SOME n => maxPrintRef := n | NONE => (); parse rest)
         | parse ("--oracle-check" :: rest) = (oracleCheckRef := true; parse rest)
@@ -1697,37 +1601,38 @@ struct
             if String.isPrefix "-" d then parse rest
             else (dirRef := d; parse rest)
 
-      val () = parse args
+      val () = parse (#rest opts)
 
-      val totalPass = ref 0
-      val totalFail = ref 0
-      val failuresRev = ref ([] : string list)
+      val tally = ConfHarness.newTally {suite = "html5lib", maxPrint = !maxPrintRef}
+
+      fun recordBatch (p, f, errs) =
+        let
+          fun nPass 0 = () | nPass k = (ConfHarness.recordPass (tally, "html5lib"); nPass (k - 1))
+          val errLen = List.length errs
+          fun nExtraFail k = if k <= 0 then () else (ConfHarness.recordFail (tally, "html5lib", "failure"); nExtraFail (k - 1))
+        in
+          nPass p;
+          List.app (fn msg => ConfHarness.recordFail (tally, msg, "")) errs;
+          nExtraFail (f - errLen)
+        end
 
       fun runTreeDir (treeDir : string, isExternal : bool) =
         if isDir treeDir then
           let
-            val datFiles = sortStrings (listFilesRec (treeDir, ".dat"))
+            val datFiles = ConfHarness.walkFiles {root = treeDir, exts = [".dat"]}
             val filteredFiles =
-              case !filterRef of
-                  NONE => datFiles
-                | SOME flt => List.filter (fn f => String.isSubstring flt f) datFiles
+              List.filter (fn f => ConfHarness.matchesFilter (opts, f)) datFiles
             fun runFile file =
               let
                 val tests = parseDatFile file
                 val filteredTests =
-                  case !filterRef of
-                      NONE => tests
-                    | SOME flt => List.filter (fn t => String.isSubstring flt (#file t) orelse String.isSubstring flt (#data t)) tests
+                  List.filter (fn t => ConfHarness.matchesFilter (opts, #file t) orelse ConfHarness.matchesFilter (opts, #data t)) tests
               in
                 List.app (fn t =>
                   case runTreeTest t of
-                      (true, _) => totalPass := !totalPass + 1
-                    | (false, SOME msg) =>
-                        (totalFail := !totalFail + 1;
-                         failuresRev := msg :: !failuresRev)
-                    | (false, NONE) =>
-                        (totalFail := !totalFail + 1;
-                         failuresRev := ("unknown failure in " ^ #file t ^ "#" ^ Int.toString (#index t)) :: !failuresRev))
+                      (true, _) => ConfHarness.recordPass (tally, #file t ^ "#" ^ Int.toString (#index t))
+                    | (false, SOME msg) => ConfHarness.recordFail (tally, msg, "")
+                    | (false, NONE) => ConfHarness.recordFail (tally, "unknown failure in " ^ #file t ^ "#" ^ Int.toString (#index t), ""))
                   filteredTests
               end
           in
@@ -1738,21 +1643,11 @@ struct
       fun runTokenizerDir (tokDir : string, isExternal : bool) =
         if isDir tokDir then
           let
-            val testFiles = sortStrings (listFilesRec (tokDir, ".test"))
+            val testFiles = ConfHarness.walkFiles {root = tokDir, exts = [".test"]}
             val filteredFiles =
-              case !filterRef of
-                  NONE => testFiles
-                | SOME flt => List.filter (fn f => String.isSubstring flt f) testFiles
-            fun runFile file =
-              let
-                val (p, f, errs) = runTokenizerTestFile (file, !checkErrorsRef)
-              in
-                totalPass := !totalPass + p;
-                totalFail := !totalFail + f;
-                failuresRev := List.revAppend (errs, !failuresRev)
-              end
+              List.filter (fn f => ConfHarness.matchesFilter (opts, f)) testFiles
           in
-            List.app runFile filteredFiles
+            List.app (fn file => recordBatch (runTokenizerTestFile (file, !checkErrorsRef))) filteredFiles
           end
         else ()
 
@@ -1763,28 +1658,20 @@ struct
                which is out of scope (docs/plans/lib/html-tokenizer.md, E7) *)
             val datFiles =
               List.filter (fn f => not (String.isSubstring "/scripted/" f))
-                          (sortStrings (listFilesRec (encDir, ".dat")))
+                          (ConfHarness.walkFiles {root = encDir, exts = [".dat"]})
             val filteredFiles =
-              case !filterRef of
-                  NONE => datFiles
-                | SOME flt => List.filter (fn f => String.isSubstring flt f) datFiles
+              List.filter (fn f => ConfHarness.matchesFilter (opts, f)) datFiles
             fun runFile file =
               let
                 val tests = parseEncodingDatFile file
                 val filteredTests =
-                  case !filterRef of
-                      NONE => tests
-                    | SOME flt => List.filter (fn t => String.isSubstring flt (#file t)) tests
+                  List.filter (fn t => ConfHarness.matchesFilter (opts, #file t)) tests
               in
                 List.app (fn t =>
                   case runEncodingTest (t, isExternal) of
-                      (true, _) => totalPass := !totalPass + 1
-                    | (false, SOME msg) =>
-                        (totalFail := !totalFail + 1;
-                         failuresRev := msg :: !failuresRev)
-                    | (false, NONE) =>
-                        (totalFail := !totalFail + 1;
-                         failuresRev := ("unknown failure in encoding " ^ #file t) :: !failuresRev))
+                      (true, _) => ConfHarness.recordPass (tally, #file t)
+                    | (false, SOME msg) => ConfHarness.recordFail (tally, msg, "")
+                    | (false, NONE) => ConfHarness.recordFail (tally, "unknown failure in encoding " ^ #file t, ""))
                   filteredTests
               end
           in
@@ -1803,21 +1690,11 @@ struct
           print ("INFO html5lib: external serializer suite skipped (tests html5lib's own serializer options, not WHATWG 13.3)\n")
         else if isDir serDir then
           let
-            val testFiles = sortStrings (listFilesRec (serDir, ".test"))
+            val testFiles = ConfHarness.walkFiles {root = serDir, exts = [".test"]}
             val filteredFiles =
-              case !filterRef of
-                  NONE => testFiles
-                | SOME flt => List.filter (fn f => String.isSubstring flt f) testFiles
-            fun runFile file =
-              let
-                val (p, f, errs) = runSerializerTestFile file
-              in
-                totalPass := !totalPass + p;
-                totalFail := !totalFail + f;
-                failuresRev := List.revAppend (errs, !failuresRev)
-              end
+              List.filter (fn f => ConfHarness.matchesFilter (opts, f)) testFiles
           in
-            List.app runFile filteredFiles
+            List.app (fn file => recordBatch (runSerializerTestFile file)) filteredFiles
           end
         else ()
 
@@ -1834,13 +1711,7 @@ struct
 
       (* 2. Run Python Differential Oracle *)
       val () =
-        let
-          val (opass, ofail, oerrs) = runDifferentialOracle (!oracleCheckRef, !noOracleRef, !fuzzRef, !seedRef)
-        in
-          totalPass := !totalPass + opass;
-          totalFail := !totalFail + ofail;
-          failuresRev := List.revAppend (oerrs, !failuresRev)
-        end
+        recordBatch (runDifferentialOracle (!oracleCheckRef, !noOracleRef, !fuzzRef, !seedRef))
 
       (* 3. Run external corpus if present *)
       val extDir = !dirRef
@@ -1862,21 +1733,8 @@ struct
           end
         else
           print ("INFO html5lib: external tests directory " ^ extDir ^ " not found (skipping external corpus)\n")
-
-      val failures = List.rev (!failuresRev)
-      val shown = if List.length failures > !maxPrintRef then List.take (failures, !maxPrintRef) else failures
-      val () = List.app (fn m => print ("  FAIL " ^ m ^ "\n")) shown
-      val () =
-        if List.length failures > !maxPrintRef then
-          print ("  ... (" ^ Int.toString (List.length failures - !maxPrintRef) ^ " more failures omitted)\n")
-        else ()
-
-      val total = !totalPass + !totalFail
-      val status = if !totalFail = 0 then "PASS" else "FAIL"
     in
-      print (status ^ " html5lib: " ^ Int.toString (!totalPass) ^ " pass, " ^
-             Int.toString (!totalFail) ^ " fail, " ^
-             Int.toString total ^ " total\n");
-      if !totalFail = 0 then () else (TextIO.flushOut TextIO.stdOut; Posix.Process.exit 0w1)
+      if OS.Process.isSuccess (ConfHarness.finish tally) then ()
+      else (TextIO.flushOut TextIO.stdOut; Posix.Process.exit 0w1)
     end
 end

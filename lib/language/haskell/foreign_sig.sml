@@ -11,7 +11,7 @@
    checker and HsLint each hold 8.4.2's rule over the basic types named
    here (D32); the desugarer makes an import's Core over CorePrimFfi.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_FOREIGN =
 sig
   (* A calling convention rhc compiles: `ccall`, and `stdcall` where the

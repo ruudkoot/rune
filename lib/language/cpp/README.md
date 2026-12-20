@@ -1,6 +1,6 @@
 # Traditional C preprocessing
 
-<!-- Area: Languages -->
+<!-- Area: Compiler and languages -->
 
 The directives of a C preprocessor run over the text of another language, as `cpp -traditional` runs them: the
 language reads its own lines, and the preprocessor expands macros in what it calls code and leaves its strings and

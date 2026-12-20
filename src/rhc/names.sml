@@ -22,7 +22,7 @@
 structure RhcNames =
 struct
   structure A = HsAst
-  structure M = HsStringMap
+  structure M = StringMap
   structure Mo = HsModules
   structure G = RhcGraph
 
@@ -123,11 +123,18 @@ struct
      without the store makes (build-cache-issues.md, issue 30) *)
   fun programSlot (members : G.node list) : int =
     let
-      (* a hash of the identities, below 2^28 (a prime's residue) *)
-      val n = CharVector.foldl (fn (c, h) => (h * 31 + Char.ord c) mod 268435399) 0
-                (String.concatWith "+" (List.map #id members))
+      (* a hash of the identities, sized so unitCounters + 50000 * n stays
+         within 31-bit and 32-bit signed int (`B41`) *)
+      val p = IntInf.fromInt 19471
+      val k31 = IntInf.fromInt 31
+      val n =
+        IntInf.toInt
+          (CharVector.foldl
+             (fn (c, h) => IntInf.mod (IntInf.+ (IntInf.* (h, k31), IntInf.fromInt (Char.ord c)), p))
+             (IntInf.fromInt 0)
+             (String.concatWith "+" (List.map #id members)))
     in
-      unitCounters + 1000000 * n
+      unitCounters + 50000 * n
     end
 
   (* The first number a unit of the library's fresh variables take: a range
@@ -249,8 +256,8 @@ struct
           val (scc, cerrs) = ofCycle (members, HsLanguage.CycleDefaultScc)
           val () = add cerrs
           val solved = Mo.solve {group = units, exportsOf = exportsOf, defOf = defOf}
-          val () = exports := M.foldl (fn (id, es, m) => M.insert (m, id, es)) (!exports) (#exports solved)
-          val () = scopes := M.foldl (fn (id, sc, m) => M.insert (m, id, sc)) (!scopes) (#scopes solved)
+          val () = exports := M.foldli (fn (id, es, m) => M.insert (m, id, es)) (!exports) (#exports solved)
+          val () = scopes := M.foldli (fn (id, sc, m) => M.insert (m, id, sc)) (!scopes) (#scopes solved)
           val () = add (#errors solved)
           (* what the Prelude exports, where the module's language leaves
              out its implicit import, which it imports with no name
@@ -303,7 +310,7 @@ struct
                    declaration passes it, by the renamer's scopes *)
                 val () = HsInfer.setInScope (fn (m, k) =>
                                                case M.find (!scopes, m) of
-                                                 SOME sc => M.foldl (fn (_, es, found) => found orelse List.exists (fn e => Mo.key e = k) es)
+                                                 SOME sc => M.foldli (fn (_, es, found) => found orelse List.exists (fn e => Mo.key e = k) es)
                                                               false sc
                                                | NONE => true)
                 val {env, errors, derived} =
@@ -339,8 +346,8 @@ struct
 
   (* ---- --dump-names ---- *)
 
-  fun fixText (f, p) =
-    (case f of A.Infix => "infix" | A.Infixl => "infixl" | A.Infixr => "infixr") ^ "\t" ^ Int.toString p
+  fun fixText (f, p : IntInf.int) =
+    (case f of A.Infix => "infix" | A.Infixl => "infixl" | A.Infixr => "infixr") ^ "\t" ^ IntInf.toString p
 
   (* the type constructor at the head of an instance's type *)
   fun headOf (A.T (_, x)) =
@@ -354,6 +361,7 @@ struct
     | A.TFun _ => SOME {qual = "", name = "(->)"}
     | A.TVar _ => NONE
     | A.TForall _ => NONE
+    | A.TSeq _ => NONE
 
   fun typeText ({qual, name} : A.qname) = "t" ^ qual ^ " " ^ name
 
@@ -380,17 +388,7 @@ struct
     end
 
   (* strings in order, by merging *)
-  fun sort [] = []
-    | sort [x] = [x]
-    | sort xs =
-        let
-          val half = length xs div 2
-          fun merge ([], ys) = ys
-            | merge (xs, []) = xs
-            | merge (x :: xs, y :: ys) = if String.<= (x, y) then x :: merge (xs, y :: ys) else y :: merge (x :: xs, ys)
-        in
-          merge (sort (List.take (xs, half)), sort (List.drop (xs, half)))
-        end
+  fun sort xs = ListSort.sort String.compare xs
 
   fun where_ (span : HsSource.span) =
     case G.textOf (#file span) of
@@ -405,13 +403,13 @@ struct
       val idOfFile = List.foldl (fn (n : G.node, s) => M.insert (s, #file n, #id n)) M.empty nodes
       val exportLines =
         List.concat (List.map (fn (id, es) => List.map (fn e => "EXPORT\t" ^ id ^ "\t" ^ entityText e) es)
-                       (M.listItems (#exports r)))
+                       (M.toList (#exports r)))
       val fixLines =
         List.concat
           (List.map (fn (n : G.node) =>
                        let
                          val A.Module (_, {decls, ...}) = #ast n
-                         fun prec p = case p of SOME (A.Lit (_, A.LInt (v, _))) => IntInf.toInt v | _ => 9
+                         fun prec p = case p of SOME (A.Lit (_, A.LInt (v, _))) => v | _ => IntInf.fromInt 9
                          fun ops (f, p, qs) =
                            List.map (fn A.VarOp (A.Name (_, {name, ...})) => "FIX\tv" ^ #id n ^ " " ^ name ^ "\t" ^ fixText (f, prec p)
                                       | A.ConOp (A.Name (_, {name, ...})) => "FIX\tv" ^ #id n ^ " " ^ name ^ "\t" ^ fixText (f, prec p))

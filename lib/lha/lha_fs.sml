@@ -46,21 +46,33 @@ struct
   fun fail (kind, entry, msg) =
     raise Lha.LhaError {kind = kind, entry = entry, offset = NONE, message = msg}
 
+  fun mapFsError (entryName : string) (err : ArchiveFs.fs_error) =
+    case err of
+      ArchiveFs.EscapedRoot p =>
+        fail (Lha.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
+              "extracted path escaped destination root: " ^ p)
+    | ArchiveFs.SymlinkTraversal p =>
+        fail (Lha.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
+              "refusing to traverse symlink during extraction: " ^ p)
+    | ArchiveFs.BlockedByFile p =>
+        fail (Lha.IoError, SOME entryName,
+              "non-directory blocks directory creation: " ^ p)
+
+  fun mapExistingError (entryName : string) (err : ArchiveFs.existing_error) =
+    case err of
+      ArchiveFs.TargetExists p =>
+        fail (Lha.IoError, SOME entryName, "target already exists: " ^ p)
+    | ArchiveFs.ExistingSymlink p =>
+        fail (Lha.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
+              "refusing to overwrite existing symlink: " ^ p)
+    | ArchiveFs.CannotOverwriteDirectory p =>
+        fail (Lha.IoError, SOME entryName, "cannot overwrite directory: " ^ p)
+
   fun mkdirsSafe (rootReal : string, relSegments : string list, entryName : string) : string * int =
     ArchiveFs.mkdirsSafe {
       rootReal = rootReal,
       relSegments = relSegments,
-      onError = fn err =>
-        case err of
-          ArchiveFs.EscapedRoot p =>
-            fail (Lha.UnsafePath LhaFormat.ParentTraversal, SOME entryName,
-                  "extracted path escaped destination root: " ^ p)
-        | ArchiveFs.SymlinkTraversal p =>
-            fail (Lha.UnsafePath LhaFormat.ParentTraversal, SOME entryName,
-                  "refusing to traverse symlink during extraction: " ^ p)
-        | ArchiveFs.BlockedByFile p =>
-            fail (Lha.IoError, SOME entryName,
-                  "non-directory blocks directory creation: " ^ p)
+      onError = mapFsError entryName
     }
 
   fun extractToDir (opts : extract_options) {archive : Lha.archive, destDir : string} : extract_report =
@@ -84,23 +96,6 @@ struct
           | NONE => bytesWritten := next
         end
 
-      fun checkExisting (destPath : string, nm : string) : bool =
-        case ArchiveFs.checkExisting {
-               overwrite = #overwrite opts,
-               targetPath = destPath,
-               onError = fn err =>
-                 case err of
-                   ArchiveFs.TargetExists p =>
-                     fail (Lha.IoError, SOME nm, "target already exists: " ^ p)
-                 | ArchiveFs.ExistingSymlink p =>
-                     fail (Lha.UnsafePath LhaFormat.ParentTraversal, SOME nm,
-                           "refusing to overwrite existing symlink: " ^ p)
-                 | ArchiveFs.CannotOverwriteDirectory p =>
-                     fail (Lha.IoError, SOME nm, "cannot overwrite directory: " ^ p)
-             } of
-          ArchiveFs.Proceed => false
-        | ArchiveFs.Skip => true
-
       fun applyMeta (destPath : string, e : Lha.entry) =
         (if #restorePermissions opts then
            case #unixMode e of
@@ -120,9 +115,9 @@ struct
             let
               val nm = #name e
               val safeNorm =
-                case LhaFormat.validateSafePath nm of
-                  LhaFormat.SafePath p => p
-                | LhaFormat.UnsafePath iss =>
+                case ArchivePath.validateSafePath nm of
+                  ArchivePath.SafePath p => p
+                | ArchivePath.UnsafePath iss =>
                     fail (Lha.UnsafePath iss, SOME nm, "unsafe LHA entry path: " ^ nm)
               val segs = ArchivePath.splitSegments safeNorm
             in
@@ -136,52 +131,63 @@ struct
               | LhaFormat.Symlink tgt =>
                   (case #symlinks opts of
                      SymlinkReject =>
-                       fail (Lha.UnsafePath LhaFormat.ParentTraversal, SOME nm,
+                       fail (Lha.UnsafePath ArchivePath.ParentTraversal, SOME nm,
                              "symlink rejected by LhaFs policy: " ^ nm ^ " -> " ^ tgt)
                    | SymlinkIgnore => entriesSkipped := !entriesSkipped + 1
                    | SymlinkExtractSafe =>
-                       if not (LhaFormat.isSafeRelativeSymlinkTarget {entryPath = safeNorm, linkTarget = tgt}) then
-                         fail (Lha.UnsafePath LhaFormat.ParentTraversal, SOME nm,
-                               "unsafe symlink target escapes root: " ^ nm ^ " -> " ^ tgt)
-                       else
-                         let
-                           val (parentSegs, leaf) = ArchiveFs.splitParentAndLeaf segs
-                           val (parentDir, created) = mkdirsSafe (rootReal, parentSegs, nm)
-                           val () = dirsCreated := !dirsCreated + created
-                           val destPath = OS.Path.concat (parentDir, leaf)
-                         in
-                           if checkExisting (destPath, nm) then entriesSkipped := !entriesSkipped + 1
-                           else
-                             (if ArchiveFs.pathExists destPath then OS.FileSys.remove destPath else ();
-                              Posix.FileSys.symlink {old = tgt, new = destPath};
-                              symlinksCreated := !symlinksCreated + 1)
-                         end)
+                       let
+                         val res =
+                           ArchiveFs.createSymlinkSafe {
+                             rootReal = rootReal,
+                             entrySegments = segs,
+                             targetRaw = tgt,
+                             overwrite = #overwrite opts,
+                             onError = fn err =>
+                               case err of
+                                 ArchiveFs.UnsafeLinkTarget _ =>
+                                   fail (Lha.UnsafePath ArchivePath.ParentTraversal, SOME nm,
+                                         "unsafe symlink target escapes root: " ^ nm ^ " -> " ^ tgt)
+                               | ArchiveFs.SymlinkFsError fe => mapFsError nm fe
+                               | ArchiveFs.SymlinkExistingError ee => mapExistingError nm ee
+                           }
+                       in
+                         dirsCreated := !dirsCreated + #dirsCreated res;
+                         if #created res then symlinksCreated := !symlinksCreated + 1
+                         else entriesSkipped := !entriesSkipped + 1
+                       end)
               | LhaFormat.File =>
-                  let
-                    val (parentSegs, leaf) = ArchiveFs.splitParentAndLeaf segs
-                    val (parentDir, created) = mkdirsSafe (rootReal, parentSegs, nm)
-                    val () = dirsCreated := !dirsCreated + created
-                    val destPath = OS.Path.concat (parentDir, leaf)
-                  in
-                    if leaf = "" then ()
-                    else if checkExisting (destPath, nm) then entriesSkipped := !entriesSkipped + 1
-                    else
-                      let
-                        val out = BinIO.openOut destPath
-                        val () =
-                          (Lha.streamEntry (archive, e, fn sl =>
-                             (checkTotalQuota (Word8VectorSlice.length sl, nm);
-                              BinIO.output (out, Word8VectorSlice.vector sl)));
-                           BinIO.closeOut out)
-                          handle ex =>
-                            (BinIO.closeOut out handle _ => ();
-                             OS.FileSys.remove destPath handle _ => ();
-                             raise ex)
-                        val () = applyMeta (destPath, e)
-                      in
-                        filesExtracted := !filesExtracted + 1
-                      end
-                  end
+                  if null segs then ()
+                  else
+                    let
+                      val modeOpt = if #restorePermissions opts then #unixMode e else NONE
+                      val mtimeOpt = if #restoreTimestamps opts then SOME (Lha.effectiveUtcTime e) else NONE
+                      val res =
+                        ArchiveFs.extractFileSafe {
+                          rootReal = rootReal,
+                          entrySegments = segs,
+                          overwrite = #overwrite opts,
+                          mode = modeOpt,
+                          mtime = mtimeOpt,
+                          stripSpecial = #stripSpecialModeBits opts,
+                          writeTo = fn sink =>
+                            let
+                              val writtenThis = ref (IntInf.fromInt 0)
+                              fun emit sl =
+                                (checkTotalQuota (Word8VectorSlice.length sl, nm);
+                                 ByteSink.writeSlice (sink, sl);
+                                 writtenThis := IntInf.+ (!writtenThis, IntInf.fromInt (Word8VectorSlice.length sl)))
+                              val () = Lha.streamEntry (archive, e, emit)
+                            in
+                              !writtenThis
+                            end,
+                          onFsError = mapFsError nm,
+                          onExistingError = mapExistingError nm
+                        }
+                    in
+                      dirsCreated := !dirsCreated + #dirsCreated res;
+                      if #extracted res then filesExtracted := !filesExtracted + 1
+                      else entriesSkipped := !entriesSkipped + 1
+                    end
             end
         end
       val () = List.app handleEntry (Lha.entries archive)
@@ -197,10 +203,8 @@ struct
 
   fun statMeta (diskPath : string) : DateTime.instant option * Word32.word option =
     let
-      val st = Posix.FileSys.stat diskPath
-      val mt = DateTime.instantFromEpochSeconds (Time.toSeconds (Posix.FileSys.ST.mtime st), 0)
-      val md = ArchiveFs.posixModeToWord32 st
-    in (SOME mt, SOME md) end
+      val st = ArchiveFs.statMeta diskPath
+    in (SOME (#mtime st), SOME (#mode st)) end
     handle _ => (NONE, NONE)
 
   fun streamDiskFile (w : LhaStream.writer, archiveName : string, diskPath : string) : unit =
@@ -214,16 +218,15 @@ struct
         userName = NONE, groupName = NONE, comment = "", extraHeaders = []
       }
       val ew = LhaStream.beginEntry w eh
-      val ins = BinIO.openIn diskPath handle ex => fail (Lha.IoError, SOME archiveName, exnMessage ex)
-      fun loop () =
-        let val chunk = BinIO.inputN (ins, 32768)
-        in
-          if Word8Vector.length chunk = 0 then ()
-          else (LhaStream.writeChunk (ew, Word8VectorSlice.full chunk); loop ())
-        end
+      val _ =
+        ArchiveFs.streamDiskFile {
+          path = diskPath,
+          chunkSize = 32768,
+          onChunk = fn sl => LhaStream.writeChunk (ew, sl)
+        }
+        handle ex => fail (Lha.IoError, SOME archiveName, exnMessage ex)
     in
-      (loop (); BinIO.closeIn ins; LhaStream.endEntry ew)
-      handle ex => (BinIO.closeIn ins handle _ => (); raise ex)
+      LhaStream.endEntry ew
     end
 
   fun packDir (opts : pack_options) {sourceDir : string, outLhaPath : string} : unit =

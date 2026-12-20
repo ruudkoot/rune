@@ -5,12 +5,6 @@
    Area: Compression and archives *)
 signature LHA_FORMAT =
 sig
-  (* Path-safety types shared with `ArchivePath`. *)
-  datatype path_issue = datatype ArchivePath.path_issue
-
-  (* Result of validating and normalizing an archive member path. *)
-  datatype path_check = datatype ArchivePath.path_check
-
   (* LHA header format level (`header[20]`). *)
   datatype header_level =
       Level0
@@ -176,10 +170,4 @@ sig
 
   (* `endOfArchiveByte` is the 1-byte LHA End-Of-Archive terminator (`0wx00`). *)
   val endOfArchiveByte : Word8Vector.vector
-
-  (* `validateSafePath name` validates and normalizes an LHA member path via `ArchivePath.validateSafePath`. *)
-  val validateSafePath : string -> path_check
-
-  (* `isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies symlink containment via `ArchivePath`. *)
-  val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool
 end

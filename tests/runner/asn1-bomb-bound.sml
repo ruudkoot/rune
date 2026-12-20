@@ -13,9 +13,12 @@
     10. Exponential X.683 parameterized schema expansion bomb *)
 structure Asn1BombBound =
 struct
-  fun raisesAsn1 (cats : Asn1Pos.error_category list) (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle Asn1Pos.Asn1Error e => List.exists (fn c => #category e = c) cats
+  fun raisesAsn1 (name : string) (cats : Asn1Pos.error_category list) (f : unit -> 'a) : bool =
+    BombHarness.expectReject {
+      name = name,
+      run = f,
+      isExpected = fn Asn1Pos.Asn1Error e => List.exists (fn c => #category e = c) cats | _ => false
+    }
 
   fun repeatBytes (bs : Word8.word list, n : int) : Word8Vector.vector =
     let
@@ -32,16 +35,10 @@ struct
 
   fun main () =
     let
-      (* 1. 50,000-level BER indefinite nesting bomb *)
       val indefBomb = Word8Vector.concat [repeatBytes ([0wx30, 0wx80], 50000), repeatBytes ([0wx00, 0wx00], 50000)]
-      val b1 = raisesAsn1 [Asn1Pos.Limit] (fn () => Asn1.parseBer indefBomb)
 
-      (* 2. 10,000-level DER definite SEQUENCE nesting bomb *)
       val derNest =
         let
-          fun build 0 acc = acc
-            | build k acc = build (k - 1) (Word8Vector.concat [Word8Vector.fromList [0wx30, Word8.fromInt (Word8Vector.length acc)], acc])
-          (* Build 300 nested sequences using long definite lengths *)
           fun buildDeep 0 acc = acc
             | buildDeep k acc =
                 let
@@ -55,23 +52,12 @@ struct
                   val () = ByteBuf.pushBytes (buf, acc)
                 in buildDeep (k - 1) (ByteBuf.toVector buf) end
         in buildDeep 300 (Word8Vector.fromList [0wx05, 0wx00]) end
-      val b2 = raisesAsn1 [Asn1Pos.Limit] (fn () => Asn1.parseDer derNest)
 
-      (* 3. 4 GiB length-claim OOM bomb inside 7 bytes *)
       val lenClaimBomb = valOf (Hex.decode "0484FFFFFFFF00")
-      val b3 = raisesAsn1 [Asn1Pos.Limit, Asn1Pos.Length] (fn () => Asn1.parseDer lenClaimBomb)
-
-      (* 4. 64-octet length-of-length overflow bomb *)
       val lenLenBomb = Word8Vector.concat [Word8Vector.fromList [0wx04, 0wxC0], repeatBytes ([0wx01], 64)]
-      val b4 = raisesAsn1 [Asn1Pos.Limit, Asn1Pos.Length] (fn () => Asn1.parseDer lenLenBomb)
-
-      (* 5. OID 1,000-arc flood & 100-byte single-arc VLQ overflow *)
       val oidArcFlood = Word8Vector.concat [Word8Vector.fromList [0wx2A], repeatBytes ([0wx01], 500)]
       val oidVlqBomb = Word8Vector.concat [repeatBytes ([0wx81], 90), Word8Vector.fromList [0wx01]]
-      val b5a = raisesAsn1 [Asn1Pos.Limit] (fn () => Asn1Oid.decodeContent oidArcFlood)
-      val b5b = raisesAsn1 [Asn1Pos.Limit] (fn () => Asn1Oid.decodeContent oidVlqBomb)
 
-      (* 6. Container child flood exceeding small maxChildren *)
       val smallLim : Asn1Config.limits = {
         maxDepth = SOME 64,
         maxLengthBytes = SOME 4096,
@@ -84,27 +70,17 @@ struct
       }
       val smallCfg = Asn1Config.withLimits smallLim Asn1Config.der
       val childFlood = Asn1.encodeDer (Asn1.Sequence (List.tabulate (150, fn _ => Asn1.Null)))
-      val b6 = raisesAsn1 [Asn1Pos.Limit] (fn () => Asn1.parseWith smallCfg childFlood)
 
-      (* 7. PER fragmentation bomb exceeding maxFragments *)
       val blobSchema = Asn1Schema.compileString Asn1Config.der "B DEFINITIONS ::= BEGIN X ::= OCTET STRING END"
       val perSmallCfg = Asn1Config.withLimits smallLim (Asn1Config.forRule Asn1Config.Uper)
-      val fragBomb = Word8Vector.fromList [0wxC4, 0wx00] (* claims 64K > maxLengthBytes 4096 *)
-      val b7 = raisesAsn1 [Asn1Pos.Limit, Asn1Pos.Per]
-                 (fn () => Asn1Codec.decode perSmallCfg {schema = blobSchema, typeName = "X"} fragBomb)
+      val fragBomb = Word8Vector.fromList [0wxC4, 0wx00]
 
-      (* 8. PEM block-count flood exceeding maxPemBlocks *)
       val onePem = Asn1.encodePem {label = "DATA", headers = [], bytes = Asn1.encodeDer Asn1.Null}
-      val pemFlood = String.concat (List.tabulate (15, fn _ => onePem))
-      val b8 = raisesAsn1 [Asn1Pos.Limit] (fn () => Asn1.parsePemAll smallCfg pemFlood)
+      val pemFlood = BombHarness.repeatStr (onePem, 15)
 
-      (* 9. Cyclic COMPONENTS OF & deep .asn schema nesting *)
       val compCycle = "Cyc DEFINITIONS ::= BEGIN A ::= SEQUENCE { COMPONENTS OF B } B ::= SEQUENCE { COMPONENTS OF A } END"
-      val deepSchema = "D DEFINITIONS ::= BEGIN T ::= " ^ String.concat (List.tabulate (100, fn _ => "SEQUENCE OF ")) ^ "INTEGER END"
-      val b9a = raisesAsn1 [Asn1Pos.Schema, Asn1Pos.Limit] (fn () => Asn1Schema.compileString smallCfg compCycle)
-      val b9b = raisesAsn1 [Asn1Pos.Limit] (fn () => Asn1Schema.parseModules smallCfg deepSchema)
+      val deepSchema = "D DEFINITIONS ::= BEGIN T ::= " ^ BombHarness.repeatStr ("SEQUENCE OF ", 100) ^ "INTEGER END"
 
-      (* 10. Exponential X.683 parameterized schema expansion bomb *)
       val paramBomb =
         "Exp DEFINITIONS ::= BEGIN\n" ^
         "  P{T} ::= SEQUENCE { a T, b T }\n" ^
@@ -124,22 +100,24 @@ struct
         maxOidArcs = SOME 32, maxFragments = SOME 8, maxPemBlocks = SOME 10,
         maxInputBytes = SOME 16384, maxSchemaExpansion = SOME 30
       } Asn1Config.der
-      val b10 = raisesAsn1 [Asn1Pos.Limit] (fn () => Asn1Schema.compileString expCfg paramBomb)
-
-      val results = [
-        ("indef-50k-nesting", b1), ("der-300-nesting", b2), ("4gib-len-claim", b3),
-        ("64byte-len-overflow", b4), ("oid-arc-flood", b5a), ("oid-vlq-overflow", b5b),
-        ("child-flood", b6), ("per-frag-bomb", b7), ("pem-block-flood", b8),
-        ("components-of-cycle", b9a), ("deep-schema-nesting", b9b), ("x683-expansion-bomb", b10)
-      ]
-      val failed = List.filter (fn (_, ok) => not ok) results
     in
-      if null failed then
-        print ("PASS asn1-bomb-bound: " ^ Int.toString (length results) ^ "/" ^ Int.toString (length results)
-               ^ " bomb classes cleanly rejected inside 16 MiB heap\n")
-      else
-        (List.app (fn (nm, _) => print ("FAIL asn1-bomb-bound: " ^ nm ^ "\n")) failed;
-         OS.Process.exit OS.Process.failure)
+      BombHarness.runSuite {
+        suite = "asn1-bomb-bound",
+        checks = [
+          ("indef-50k-nesting", fn () => raisesAsn1 "indef-50k-nesting" [Asn1Pos.Limit] (fn () => Asn1.parseBer indefBomb)),
+          ("der-300-nesting", fn () => raisesAsn1 "der-300-nesting" [Asn1Pos.Limit] (fn () => Asn1.parseDer derNest)),
+          ("4gib-len-claim", fn () => raisesAsn1 "4gib-len-claim" [Asn1Pos.Limit, Asn1Pos.Length] (fn () => Asn1.parseDer lenClaimBomb)),
+          ("64byte-len-overflow", fn () => raisesAsn1 "64byte-len-overflow" [Asn1Pos.Limit, Asn1Pos.Length] (fn () => Asn1.parseDer lenLenBomb)),
+          ("oid-arc-flood", fn () => raisesAsn1 "oid-arc-flood" [Asn1Pos.Limit] (fn () => Asn1Oid.decodeContent oidArcFlood)),
+          ("oid-vlq-overflow", fn () => raisesAsn1 "oid-vlq-overflow" [Asn1Pos.Limit] (fn () => Asn1Oid.decodeContent oidVlqBomb)),
+          ("child-flood", fn () => raisesAsn1 "child-flood" [Asn1Pos.Limit] (fn () => Asn1.parseWith smallCfg childFlood)),
+          ("per-frag-bomb", fn () => raisesAsn1 "per-frag-bomb" [Asn1Pos.Limit, Asn1Pos.Per] (fn () => Asn1Codec.decode perSmallCfg {schema = blobSchema, typeName = "X"} fragBomb)),
+          ("pem-block-flood", fn () => raisesAsn1 "pem-block-flood" [Asn1Pos.Limit] (fn () => Asn1.parsePemAll smallCfg pemFlood)),
+          ("components-of-cycle", fn () => raisesAsn1 "components-of-cycle" [Asn1Pos.Schema, Asn1Pos.Limit] (fn () => Asn1Schema.compileString smallCfg compCycle)),
+          ("deep-schema-nesting", fn () => raisesAsn1 "deep-schema-nesting" [Asn1Pos.Limit] (fn () => Asn1Schema.parseModules smallCfg deepSchema)),
+          ("x683-expansion-bomb", fn () => raisesAsn1 "x683-expansion-bomb" [Asn1Pos.Limit] (fn () => Asn1Schema.compileString expCfg paramBomb))
+        ]
+      }
     end
 end
 

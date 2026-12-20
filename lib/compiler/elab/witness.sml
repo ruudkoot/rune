@@ -37,19 +37,19 @@ structure Witness =
 struct
   type 'a entry = {span : Source.span, value : 'a}
 
-  val instances : Types.ty entry IntTable.table = IntTable.table 16
+  val instances : Types.ty entry StampTable.table = StampTable.table 16
   val () = CompilerState.tableRoot ("Witness.instances", instances)
-  val types : Types.ty entry IntTable.table = IntTable.table 16
+  val types : Types.ty entry StampTable.table = StampTable.table 16
   val () = CompilerState.tableRoot ("Witness.types", types)
-  val created : Types.tycon list entry IntTable.table = IntTable.table 16
+  val created : Types.tycon list entry StampTable.table = StampTable.table 16
   val () = CompilerState.tableRoot ("Witness.created", created)
-  val scoped : (string * Types.ty) list entry IntTable.table = IntTable.table 16
+  val scoped : (string * Types.ty) list entry StampTable.table = StampTable.table 16
   val () = CompilerState.tableRoot ("Witness.scoped", scoped)
-  val generalised : Types.tvar ref list entry IntTable.table = IntTable.table 16
+  val generalised : Types.tvar ref list entry StampTable.table = StampTable.table 16
   val () = CompilerState.tableRoot ("Witness.generalised", generalised)
-  val defaults : Types.ty entry IntTable.table = IntTable.table 16
+  val defaults : Types.ty entry StampTable.table = StampTable.table 16
   val () = CompilerState.tableRoot ("Witness.defaults", defaults)
-  val status : bool entry IntTable.table = IntTable.table 16
+  val status : bool entry StampTable.table = StampTable.table 16
   val () = CompilerState.tableRoot ("Witness.status", status)
 
   (* what was recorded, newest first, each as the id times eight and the
@@ -61,7 +61,7 @@ struct
 
   fun note (k : int, id : int) = (log := id * 8 + k :: !log; logged := !logged + 1)
   fun put (k, table, id, span, value) =
-    if id < 0 then () else (IntTable.insert (table, id, {span = span, value = value}); note (k, id))
+    if id < 0 then () else (StampTable.insert (table, id, {span = span, value = value}); note (k, id))
 
   fun instance (id, span, t : Types.ty) = put (0, instances, id, span, t)
   fun nodeType (id, span, t : Types.ty) = put (1, types, id, span, t)
@@ -75,7 +75,7 @@ struct
   fun remove (e : int) =
     let
       val k = e mod 8 and id = e div 8
-      fun out t = IntTable.removeRange (t, id, id + 1)
+      fun out t = StampTable.removeRange (t, id, id + 1)
     in
       case k of
         0 => out instances | 1 => out types | 2 => out created | 3 => out scoped
@@ -107,7 +107,7 @@ struct
       fun one (e : int) =
         let
           val k = e mod 8 and id = e div 8
-          fun with' (table, f) = case IntTable.find (table, id) of
+          fun with' (table, f) = case StampTable.find (table, id) of
                                    SOME {span, value} => if wanted (#file span) then line (span, f value) else ()
                                  | NONE => ()
         in

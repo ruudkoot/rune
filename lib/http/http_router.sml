@@ -286,7 +286,7 @@ struct
   (* ---- Jail-Checked Static File Server ---- *)
 
   fun mimeForPath (p : string) : string =
-    let val lp = String.map Char.toLower p
+    let val lp = Ascii.toLower p
     in
       if String.isSuffix ".html" lp orelse String.isSuffix ".htm" lp then "text/html; charset=utf-8"
       else if String.isSuffix ".css" lp then "text/css; charset=utf-8"
@@ -305,7 +305,7 @@ struct
   fun sanitizeRelPath (raw : string) : string list option =
     let
       (* Reject raw backslashes, NUL bytes, or encoded traversal before splitting *)
-      val lower = String.map Char.toLower raw
+      val lower = Ascii.toLower raw
     in
       if CharVector.exists (fn c => c = #"\\" orelse Char.ord c = 0) raw
          orelse String.isSubstring "%00" lower
@@ -371,20 +371,20 @@ struct
                     else
                       let
                         val targetPath = Option.valOf realFileOpt
-                        (* Stream file in 16 KiB chunks to compute size & ETag without unbounded BinIO.inputAll *)
+                        (* Stream file in 16 KiB chunks via ByteSource to compute size & ETag *)
                         val (totalInf, shaCtx) =
                           let
-                            val ins = BinIO.openIn targetPath
-                            fun scan (sz : IntInf.int, h) =
-                              let val ch = BinIO.inputN (ins, 16384)
+                            val src = ByteSource.fromFile targetPath
+                            fun scan (off : IntInf.int, h) =
+                              let val ch = ByteSource.readAt (src, off, 16384)
                               in
-                                if Word8Vector.length ch = 0 then (sz, h)
-                                else scan (IntInf.+ (sz, IntInf.fromInt (Word8Vector.length ch)), Sha256.updateBytes (h, ch))
+                                if Word8Vector.length ch = 0 then (off, h)
+                                else scan (IntInf.+ (off, IntInf.fromInt (Word8Vector.length ch)), Sha256.update (h, ch))
                               end
-                            val r = scan (IntInf.fromInt 0, Sha256.empty) handle ex => (BinIO.closeIn ins; raise ex)
-                            val () = BinIO.closeIn ins
+                            val r = scan (IntInf.fromInt 0, Sha256.empty) handle ex => (ByteSource.close src; raise ex)
+                            val () = ByteSource.close src
                           in r end
-                        val hash = Hex.encode (Sha256.finishBytes shaCtx)
+                        val hash = Sha256.finishHex shaCtx
                         val etag = "\"" ^ String.substring (hash, 0, 16) ^ "\""
                         val pre = HttpBody.checkPreconditions {
                           method = #method (#req ctx),
@@ -399,34 +399,23 @@ struct
                         ]
                         fun openRangeStream (offset : IntInf.int, len : IntInf.int) : HttpTypes.body =
                           let
-                            val ins = BinIO.openIn targetPath
-                            fun skip 0 = ()
-                              | skip rem =
-                                  let val chunk = BinIO.inputN (ins, Int.min (16384, rem))
-                                  in
-                                    if Word8Vector.length chunk = 0 then ()
-                                    else skip (rem - Word8Vector.length chunk)
-                                  end
-                            fun skipInf r =
-                              if IntInf.<= (r, IntInf.fromInt 0) then ()
-                              else if IntInf.> (r, IntInf.fromInt 16384) then
-                                (skip 16384; skipInf (IntInf.- (r, IntInf.fromInt 16384)))
-                              else skip (IntInf.toInt r)
-                            val () = skipInf offset handle ex => (BinIO.closeIn ins; raise ex)
+                            val src = ByteSource.fromFile targetPath
+                            val pos = ref offset
                             val left = ref len
                             val closed = ref false
-                            fun doClose () = if !closed then () else (closed := true; BinIO.closeIn ins handle _ => ())
+                            fun doClose () = if !closed then () else (closed := true; ByteSource.close src handle _ => ())
                             fun doRead reqN =
                               if !closed orelse IntInf.<= (!left, IntInf.fromInt 0) then (doClose (); Word8Vector.fromList [])
                               else
                                 let
                                   val takeInf = if IntInf.< (IntInf.fromInt reqN, !left) then IntInf.fromInt reqN else !left
                                   val take = Int.max (1, IntInf.toInt takeInf)
-                                  val v = BinIO.inputN (ins, take)
+                                  val v = ByteSource.readAt (src, !pos, take)
                                   val got = Word8Vector.length v
                                 in
                                   if got = 0 then (doClose (); v)
-                                  else (left := IntInf.- (!left, IntInf.fromInt got);
+                                  else (pos := IntInf.+ (!pos, IntInf.fromInt got);
+                                        left := IntInf.- (!left, IntInf.fromInt got);
                                         if IntInf.<= (!left, IntInf.fromInt 0) then doClose () else ();
                                         v)
                                 end

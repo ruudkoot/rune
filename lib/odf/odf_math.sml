@@ -107,12 +107,6 @@ struct
   fun toPlainText (m : MT.document) : string =
     String.concat (List.map nodeToPlainText (#body m))
 
-  fun toFontMath (m : MT.document) : FontMath.math_ast =
-    MathmlLatex.toFontMath (firstNonEmptyBodyNode (#body m))
-
-  fun fromFontMath (ast : FontMath.math_ast) : MT.document =
-    MB.math MT.Block [MathmlLatex.fromFontMath ast]
-
   fun fromLatex (src : string) : MT.document =
     MathmlLatex.fromLatex {display = true} src
 end

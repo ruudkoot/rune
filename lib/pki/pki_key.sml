@@ -158,13 +158,13 @@ struct
       val algTlv =
         case pub of
           PubRsa _ => Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.rsaEncryption, nullTlv]}
-        | PubEc {curve, ...} => Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.idEcPublicKey, oidTlv (curveToOid curve)]}
-        | PubEd25519 _ => Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.idEd25519]}
-        | PubEd448 _ => Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.idEd448]}
-        | PubX25519 _ => Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.idX25519]}
-        | PubX448 _ => Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.idX448]}
+        | PubEc {curve, ...} => PkiAsn1.seqTlv [oidTlv PkiOid.idEcPublicKey, oidTlv (curveToOid curve)]
+        | PubEd25519 _ => PkiAsn1.seqTlv [oidTlv PkiOid.idEd25519]
+        | PubEd448 _ => PkiAsn1.seqTlv [oidTlv PkiOid.idEd448]
+        | PubX25519 _ => PkiAsn1.seqTlv [oidTlv PkiOid.idX25519]
+        | PubX448 _ => PkiAsn1.seqTlv [oidTlv PkiOid.idX448]
     in
-      Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [algTlv, bitStringTlv (spkiKeyBitBytes pub)]}
+      PkiAsn1.seqTlv [algTlv, bitStringTlv (spkiKeyBitBytes pub)]
     end
 
   fun encodeSpkiDer pub = Asn1.encodeTlvDer (encodeSpkiTlv pub)
@@ -182,8 +182,8 @@ struct
   fun encodePublicPem pub =
     Asn1.encodePem {label = "PUBLIC KEY", headers = [], bytes = encodeSpkiDer pub}
 
-  fun spkiSha256 pub = Sha256.digestBytes (encodeSpkiDer pub)
-  fun subjectKeyIdSha1 pub = Sha1.digestBytes (spkiKeyBitBytes pub)
+  fun spkiSha256 pub = Sha256.digest (encodeSpkiDer pub)
+  fun subjectKeyIdSha1 pub = Sha1.digest (spkiKeyBitBytes pub)
 
   fun toJwkParams pub =
     let
@@ -440,7 +440,7 @@ struct
         if ByteBuf.length buf >= keyLen then
           Word8VectorSlice.vector (Word8VectorSlice.slice (ByteBuf.toVector buf, 0, SOME keyLen))
         else
-          let val d = Md5.digestBytes (Word8Vector.concat [prev, pw, salt8])
+          let val d = Md5.digest (Word8Vector.concat [prev, pw, salt8])
           in ByteBuf.pushBytes (buf, d); lp d end
     in lp (Word8Vector.fromList []) end
 
@@ -495,32 +495,26 @@ struct
                 Asn1.Integer (Option.getOpt (#dP r, i0)), Asn1.Integer (Option.getOpt (#dQ r, i0)),
                 Asn1.Integer (Option.getOpt (#qInv r, i0))
               ])
-            in (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.rsaEncryption, nullTlv]}, pkcs1) end
+            in (PkiAsn1.seqTlv [oidTlv PkiOid.rsaEncryption, nullTlv], pkcs1) end
         | PrivEc {curve, d, pub} =>
             let
               val clen = Ec.coordByteLen curve
-              val sec1 = Asn1.encodeTlvDer (Asn1.TlvConstructed {
-                tag = Asn1Tag.sequenceTag,
-                children = [
-                  intTlv (IntInf.fromInt 1),
-                  octetStringTlv (BigIntCrypto.i2osp (d, clen)),
-                  Asn1.TlvConstructed {tag = Asn1Tag.context (true, 1), children = [bitStringTlv (Ec.encodePoint curve {compressed = false} pub)]}
-                ]
-              })
-            in (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.idEcPublicKey, oidTlv (curveToOid curve)]}, sec1) end
+              val sec1 = Asn1.encodeTlvDer (PkiAsn1.seqTlv [
+                intTlv (IntInf.fromInt 1),
+                octetStringTlv (BigIntCrypto.i2osp (d, clen)),
+                PkiAsn1.ctxTlv (1, [bitStringTlv (Ec.encodePoint curve {compressed = false} pub)])
+              ])
+            in (PkiAsn1.seqTlv [oidTlv PkiOid.idEcPublicKey, oidTlv (curveToOid curve)], sec1) end
         | PrivEd25519 {seed, ...} =>
-            (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.idEd25519]}, Asn1.encodeTlvDer (octetStringTlv seed))
+            (PkiAsn1.seqTlv [oidTlv PkiOid.idEd25519], Asn1.encodeTlvDer (octetStringTlv seed))
         | PrivEd448 {seed, ...} =>
-            (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.idEd448]}, Asn1.encodeTlvDer (octetStringTlv seed))
+            (PkiAsn1.seqTlv [oidTlv PkiOid.idEd448], Asn1.encodeTlvDer (octetStringTlv seed))
         | PrivX25519 {priv = p, ...} =>
-            (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.idX25519]}, Asn1.encodeTlvDer (octetStringTlv p))
+            (PkiAsn1.seqTlv [oidTlv PkiOid.idX25519], Asn1.encodeTlvDer (octetStringTlv p))
         | PrivX448 {priv = p, ...} =>
-            (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.idX448]}, Asn1.encodeTlvDer (octetStringTlv p))
+            (PkiAsn1.seqTlv [oidTlv PkiOid.idX448], Asn1.encodeTlvDer (octetStringTlv p))
     in
-      Asn1.encodeTlvDer (Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [intTlv (IntInf.fromInt 0), algTlv, octetStringTlv keyOctets]
-      })
+      Asn1.encodeTlvDer (PkiAsn1.seqTlv [intTlv (IntInf.fromInt 0), algTlv, octetStringTlv keyOctets])
     end
 
   fun encodeEncryptedPkcs8Der rng {password, iterations, priv} =
@@ -529,33 +523,14 @@ struct
       val iv = CryptoRandom.bytes rng 16
       val key = Pbkdf2Sha256.derive {password = Byte.stringToBytes password, salt = salt, iterations = iterations, dkLen = 32}
       val ct = Aes.cbcEncryptPkcs7 {key = Aes.expandKey key, iv = iv, data = encodePkcs8Der priv}
-      val kdfTlv = Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [
-          oidTlv PkiOid.idPbkdf2,
-          Asn1.TlvConstructed {
-            tag = Asn1Tag.sequenceTag,
-            children = [
-              octetStringTlv salt,
-              intTlv (IntInf.fromInt iterations),
-              Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.hmacWithSha256, nullTlv]}
-            ]
-          }
-        ]
-      }
-      val encTlv = Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [oidTlv PkiOid.aes256Cbc, octetStringTlv iv]
-      }
-      val pbes2Alg = Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [oidTlv PkiOid.idPbes2, Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [kdfTlv, encTlv]}]
-      }
+      val kdfTlv = PkiAsn1.seqTlv [
+        oidTlv PkiOid.idPbkdf2,
+        PkiAsn1.seqTlv [octetStringTlv salt, intTlv (IntInf.fromInt iterations), PkiAsn1.seqTlv [oidTlv PkiOid.hmacWithSha256, nullTlv]]
+      ]
+      val encTlv = PkiAsn1.seqTlv [oidTlv PkiOid.aes256Cbc, octetStringTlv iv]
+      val pbes2Alg = PkiAsn1.seqTlv [oidTlv PkiOid.idPbes2, PkiAsn1.seqTlv [kdfTlv, encTlv]]
     in
-      Asn1.encodeTlvDer (Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [pbes2Alg, octetStringTlv ct]
-      })
+      Asn1.encodeTlvDer (PkiAsn1.seqTlv [pbes2Alg, octetStringTlv ct])
     end
 
   fun encodePrivatePem priv = Asn1.encodePem {label = "PRIVATE KEY", headers = [], bytes = encodePkcs8Der priv}
@@ -601,7 +576,7 @@ struct
                val m = BigIntCrypto.modPow (s, #e r, #n r)
                val emGot = BigIntCrypto.i2osp (m, kLen)
                val prefix = Option.valOf (Hex.decode "3020300c06082a864886f70d020505000410")
-               val t = Word8Vector.concat [prefix, Md5.digestBytes data]
+               val t = Word8Vector.concat [prefix, Md5.digest data]
                val psLen = kLen - Word8Vector.length t - 3
                val emExp = Word8Vector.concat [Word8Vector.fromList [0w0, 0w1], Word8Vector.tabulate (psLen, fn _ => 0wxFF), Word8Vector.fromList [0w0], t]
              in psLen >= 8 andalso ConstantTime.equalBytes (emGot, emExp) end

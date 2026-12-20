@@ -52,19 +52,20 @@ struct
       fun shown () = case c of
                        Literal.CChar ch => if ch >= 0 andalso ch <= 255 then Literal.toString c else "char " ^ Int.toString ch
                      | _ => Literal.toString c
-      fun kind (tc : Types.tycon, ok) =
-        if st <> #stamp tc then SOME ("a constant " ^ shown () ^ " of type " ^ Ty.toString t)
+      fun kind (okStamp, ok) =
+        if not (okStamp st) then SOME ("a constant " ^ shown () ^ " of type " ^ Ty.toString t)
         else if ok then NONE
         else SOME ("the constant " ^ shown () ^ " out of the range of " ^ Ty.toString t)
+      fun exact (tc : Types.tycon) = fn s => s = #stamp tc
     in
       case c of
-        Literal.CInt i => kind (Types.intTycon, within (i, int63Min, int63Max))
-      | Literal.CWord w => kind (Types.wordTycon, within (w, zero, int64Max))
-      | Literal.CInt64 i => kind (Types.int64Tycon, within (i, int64Min, int64Max))
-      | Literal.CWord64 w => kind (Types.word64Tycon, within (w, zero, word64Max))
-      | Literal.CReal _ => kind (Types.realTycon, true)
-      | Literal.CString _ => kind (Types.stringTycon, true)
-      | Literal.CChar ch => kind (Types.charTycon, ch >= 0 andalso ch <= 255)
+        Literal.CInt i => kind (exact Types.intTycon, within (i, int63Min, int63Max))
+      | Literal.CWord w => kind (exact Types.wordTycon, within (w, zero, int64Max))
+      | Literal.CInt64 i => kind (Types.isInt64Stamp, within (i, int64Min, int64Max))
+      | Literal.CWord64 w => kind (Types.isWord64Stamp, within (w, zero, word64Max))
+      | Literal.CReal _ => kind (exact Types.realTycon, true)
+      | Literal.CString _ => kind (exact Types.stringTycon, true)
+      | Literal.CChar ch => kind (exact Types.charTycon, ch >= 0 andalso ch <= 255)
     end
 
   (* the compiler's own primitives, whose rules are their own *)
@@ -99,10 +100,18 @@ struct
                       (case builtin n of
                          NONE => ()
                        | SOME s =>
-                           case Ty.view u of
-                             Ty.Con (s', _, us) =>
-                               if s = s' andalso List.length args = List.length us then ListPair.app go (args, us) else raise No
-                           | _ => raise No)
+                           let
+                             fun same s' =
+                               s = s'
+                               orelse (n = "Int64.int" andalso Types.isInt64Stamp s')
+                               orelse (n = "Word64.word" andalso Types.isWord64Stamp s')
+                               orelse (n = "IntInf.int" andalso Types.isIntInfStamp s')
+                           in
+                             case Ty.view u of
+                               Ty.Con (s', _, us) =>
+                                 if same s' andalso List.length args = List.length us then ListPair.app go (args, us) else raise No
+                             | _ => raise No
+                           end)
                   | PrimTys.Tuple ds =>
                       (case Ty.view u of
                          Ty.Tuple us => if List.length ds = List.length us then ListPair.app go (ds, us) else raise No
@@ -228,15 +237,15 @@ struct
      What was found right once is not looked at again: a primitive is used
      at few types, again and again, and a type is one node (Ty is
      hash-consed), whose id keys the uses found right *)
-  val checked : string list IntTable.table = IntTable.table 256
+  val checked : string list StampTable.table = StampTable.table 256
   val () = CompilerState.tableRoot ("IrRules.checked", checked)
   fun use (name : string, t : Ty.ty) : string option =
-    let val seen = getOpt (IntTable.find (checked, Ty.id t), [])
+    let val seen = getOpt (StampTable.find (checked, Ty.id t), [])
     in
       if List.exists (fn n => n = name) seen then NONE
       else
         case List.foldl (fn (rule, NONE) => rule (name, t) | (_, wrong) => wrong) NONE [prim, cast, leavesSusp, unreachable, anyUse] of
-          NONE => (IntTable.insert (checked, Ty.id t, name :: seen); NONE)
+          NONE => (StampTable.insert (checked, Ty.id t, name :: seen); NONE)
         | wrong => wrong
     end
 end

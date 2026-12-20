@@ -110,11 +110,99 @@ struct
             Prop.holds (not overflowed andalso finish () = Word8Vector.concat chunks)
         end)
 
+  val strGen : string Gen.gen =
+    Gen.map String.implode
+      (Gen.listOf (Gen.intRange (0, 20)) (Gen.map Char.chr (Gen.intRange (0, 255))))
+
+  fun propWriteStringEquivalence () =
+    Prop.forAllGen (Gen.listOf (Gen.intRange (0, 8)) strGen,
+                    fn ss => "chunks=" ^ Int.toString (List.length ss))
+      (fn ss =>
+        let
+          val (s1, f1) = ByteSink.toBytes ()
+          val (s2, f2) = ByteSink.toBytes ()
+          val () = List.app (fn s => ByteSink.writeString (s1, s)) ss
+          val () = List.app (fn s => ByteSink.writeBytes (s2, Byte.stringToBytes s)) ss
+        in
+          Prop.holds (
+            ByteSink.position s1 = ByteSink.position s2
+            andalso f1 () = f2 ()
+          )
+        end)
+
+  datatype patch_op = PatchWrite of int * Word8Vector.vector | PatchTrunc of int
+
+  val patchOpGen : patch_op Gen.gen =
+    Gen.bind (Gen.intRange (0, 2)) (fn k =>
+      if k = 0 then Gen.map PatchTrunc (Gen.intRange (0, 96))
+      else Gen.map PatchWrite (Gen.pair (Gen.intRange (0, 64), bytesGen)))
+
+  fun applyPatchModel (buf : Word8.word list, PatchWrite (off, v)) =
+        let
+          val vlen = Word8Vector.length v
+          val need = off + vlen
+          val curLen = List.length buf
+          val padded =
+            if need <= curLen then buf
+            else buf @ List.tabulate (need - curLen, fn _ => 0w0)
+          fun setAt (i, []) = []
+            | setAt (i, b :: bs) =
+                (if i >= off andalso i < off + vlen then Word8Vector.sub (v, i - off) else b)
+                :: setAt (i + 1, bs)
+        in
+          setAt (0, padded)
+        end
+    | applyPatchModel (buf, PatchTrunc newLen) =
+        let
+          val curLen = List.length buf
+        in
+          if newLen <= curLen then List.take (buf, newLen)
+          else buf @ List.tabulate (newLen - curLen, fn _ => 0w0)
+        end
+
+  fun propPatchFileAndReadPrefixModel () =
+    Prop.forAllGen
+      (Gen.triple (bytesGen, Gen.listOf (Gen.intRange (0, 6)) patchOpGen, Gen.intRange (0, 128)),
+       fn (initV, ops, prefN) =>
+         "init=" ^ Int.toString (Word8Vector.length initV) ^ " ops=" ^ Int.toString (List.length ops))
+      (fn (initV, ops, prefN) =>
+        let
+          val tmp = OS.FileSys.tmpName ()
+          val p = tmp ^ "_patch_prop.bin"
+          val () = (OS.FileSys.remove tmp) handle OS.SysErr _ => ()
+          val () = FileIo.writeBytes (p, initV)
+          val (actual, actualPref) =
+            (let
+               val () =
+                 FileIo.withPatchFile p (fn pf =>
+                   List.app (fn PatchWrite (off, v) =>
+                                 FileIo.patchWriteAt (pf, IntInf.fromInt off, Word8VectorSlice.full v)
+                              | PatchTrunc n =>
+                                 FileIo.patchTruncate (pf, IntInf.fromInt n)) ops)
+               val a = FileIo.readBytes p
+               val ap = FileIo.readPrefixBytes (prefN, p)
+             in
+               (a, ap)
+             end)
+            handle e => (FileIo.removeTree p; raise e)
+          val () = FileIo.removeTree p
+
+          val initList = List.tabulate (Word8Vector.length initV, fn i => Word8Vector.sub (initV, i))
+          val modelList = List.foldl (fn (op1, acc) => applyPatchModel (acc, op1)) initList ops
+          val expected = Word8Vector.fromList modelList
+          val takeN = Int.min (prefN, Word8Vector.length expected)
+          val expectedPref = Word8Vector.fromList (List.take (modelList, takeN))
+        in
+          Prop.holds (actual = expected andalso actualPref = expectedPref)
+        end)
+
   val tests =
     Test.describe "io/props"
       [Test.property "pull-buf-1byte-invariant" propPullBufOneByteInvariant,
        Test.property "concat-sources-short-read-model" propConcatSourcesModel,
-       Test.property "bounded-sink-model" propBoundedSinkModel]
+       Test.property "bounded-sink-model" propBoundedSinkModel,
+       Test.property "write-string-equivalence" propWriteStringEquivalence,
+       Test.property "patch-file-and-read-prefix-model" propPatchFileAndReadPrefixModel]
 end
 
 structure IoPropsMain = Main (struct val name = "io/props" val tests = IoProps.tests end)

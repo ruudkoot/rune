@@ -51,19 +51,11 @@ struct
       fun parseHex (i, acc) =
         if i >= n then acc
         else
-          let val c = String.sub (raw, i)
-          in
-            if c >= #"0" andalso c <= #"9" then
-              let val d = Char.ord c - 0x30
-              in if acc > 0x10FFFF then parseHex (i + 1, 0x110000) else parseHex (i + 1, acc * 16 + d) end
-            else if c >= #"a" andalso c <= #"f" then
-              let val d = 10 + Char.ord c - 0x61
-              in if acc > 0x10FFFF then parseHex (i + 1, 0x110000) else parseHex (i + 1, acc * 16 + d) end
-            else if c >= #"A" andalso c <= #"F" then
-              let val d = 10 + Char.ord c - 0x41
-              in if acc > 0x10FFFF then parseHex (i + 1, 0x110000) else parseHex (i + 1, acc * 16 + d) end
-            else fail "WFC-CHARREF" "invalid hex digit in character reference"
-          end
+          case Ascii.hexVal (String.sub (raw, i)) of
+            SOME d =>
+              if acc > 0x10FFFF then parseHex (i + 1, 0x110000)
+              else parseHex (i + 1, acc * 16 + d)
+          | NONE => fail "WFC-CHARREF" "invalid hex digit in character reference"
 
       val cp = if isHex then parseHex (0, 0) else parseDec (0, 0)
     in

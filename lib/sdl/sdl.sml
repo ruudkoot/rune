@@ -43,13 +43,51 @@ struct
     | SOME p => ForeignScope.withScope (fn scope =>
         (ignore(ForeignScope.defer(scope,fn()=>release p));body(SOME p)))
   fun cString pointer =
-    let fun read (offset, chunks) =
-          if offset=1048576 then raise Size else
-          let val byte=RuneForeign.read(pointer,Word64.fromInt offset,1)
-          in if byte="\000" then ForeignText.decode{encoding=ForeignText.Utf8,
-               littleEndian=Layout.littleEndian,terminated=false,bytes=String.concat(rev chunks)}
-             else read(offset+1,byte::chunks) end
-    in read(0,[]) end
+    let
+      val maxLen = 1048576
+      val chunkBytes = 64
+      fun decodeChunks chunks =
+        ForeignText.decode {
+          encoding = ForeignText.Utf8,
+          littleEndian = Layout.littleEndian,
+          terminated = false,
+          bytes = String.concat (rev chunks)
+        }
+      fun findNul (s, i, n) =
+        if i >= n then NONE
+        else if String.sub (s, i) = #"\000" then SOME i
+        else findNul (s, i + 1, n)
+      fun readByte (offset, chunks) =
+        if offset >= maxLen then raise Size
+        else
+          let val byte = RuneForeign.read (pointer, Word64.fromInt offset, 1)
+          in if byte = "\000" then decodeChunks chunks
+             else readByte (offset + 1, byte :: chunks)
+          end
+      fun readChunk (offset, chunks) =
+        if offset >= maxLen then raise Size
+        else
+          let
+            val n = Int.min (chunkBytes, maxLen - offset)
+            val chunkOpt =
+              SOME (RuneForeign.read (pointer, Word64.fromInt offset, n))
+              handle RuneForeign.Error _ => NONE
+          in
+            case chunkOpt of
+              NONE => readByte (offset, chunks)
+            | SOME chunk =>
+                let val len = String.size chunk
+                in
+                  case findNul (chunk, 0, len) of
+                    SOME nulIdx => decodeChunks (String.substring (chunk, 0, nulIdx) :: chunks)
+                  | NONE =>
+                      if len = 0 then raise Size
+                      else readChunk (offset + len, chunk :: chunks)
+                end
+          end
+    in
+      readChunk (0, [])
+    end
   fun getError () = withPointer (call "SDL_GetError" [])
     (fn NONE=>"SDL returned a null error string" | SOME p=>cString p)
   fun failed name = raise Error {function=name,message=getError ()}

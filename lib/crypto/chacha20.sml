@@ -9,17 +9,8 @@ struct
   fun rotl32 (x : Word32.word, n : word) : Word32.word =
     Word32.orb (Word32.<< (x, n), Word32.>> (x, Word.- (0w32, n)))
 
-  fun getU32LE (v : Word8Vector.vector, off : int) : Word32.word =
-    Word32.orb (Word32.orb (Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off))),
-                            Word32.<< (Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off + 1))), 0w8)),
-                Word32.orb (Word32.<< (Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off + 2))), 0w16),
-                            Word32.<< (Word32.fromInt (Word8.toInt (Word8Vector.sub (v, off + 3))), 0w24)))
-
-  fun putU32LE (arr : Word8Array.array, off : int, w : Word32.word) : unit =
-    (Word8Array.update (arr, off,     Word8.fromInt (Word32.toInt (Word32.andb (w, 0wxFF))));
-     Word8Array.update (arr, off + 1, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w8), 0wxFF))));
-     Word8Array.update (arr, off + 2, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, 0w16), 0wxFF))));
-     Word8Array.update (arr, off + 3, Word8.fromInt (Word32.toInt (Word32.>> (w, 0w24)))))
+  val getU32LE = Binary.getU32LE
+  val putU32LE = Binary.setU32LE
 
   fun qr (s : Word32.word array, a, b, c, d) : unit =
     let

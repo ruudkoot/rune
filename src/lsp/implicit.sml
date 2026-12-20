@@ -74,22 +74,22 @@ struct
              else go (i+1,found) end
     in go (0,[]) end
   (* by file, what its scan and its parse found *)
-  val scans=ref (W.table 0) : scanned W.table ref
-  val parses=W.table 4096 : parsed W.table
+  val scans=ref (StringTable.new 64) : scanned StringTable.table ref
+  val parses=StringTable.new 4096 : parsed StringTable.table
   (* A workspace's index: by name, the files whose scan found it. The tree is
      walked again for it at most every so often (fresh): a file found is
      parsed by its stamp in any case, so what is stale is a file added since,
      and the client's file events are not in the worker *)
-  type index={root:string,stamps:(string*string) list,byName:string list W.table,walked:Time.time}
+  type index={root:string,stamps:(string*string) list,byName:string list StringTable.table,walked:Time.time}
   val current=ref NONE : index option ref
   val fresh=Time.fromSeconds 30
   fun recent time=Time.< (Time.- (Time.now (),time),fresh)
-  fun scanned (file,stamp)=case W.lookup (!scans,file) of
+  fun scanned (file,stamp)=case StringTable.find (!scans,file) of
       SOME (known:scanned) => if #stamp known=stamp then #names known else rescan (file,stamp)
     | NONE => rescan (file,stamp)
   and rescan (file,stamp)=
     let val names=(scan (read file)) handle IO.Io _ => [] | OS.SysErr _ => []
-    in W.add (!scans,file,{stamp=stamp,names=names});names end
+    in StringTable.insert (!scans,file,{stamp=stamp,names=names});names end
   fun index (platform,root) : index =
     case !current of
       SOME known => if #root known=root andalso recent (#walked known) then known else walkIndex (platform,root)
@@ -103,15 +103,16 @@ struct
            else build (root,stamps)
        | NONE => build (root,stamps) end
   and build (root,stamps) =
-    let val ()=if Array.length (!scans)<2*length stamps then
-          let val fresh=W.table (2*length stamps)
-              val ()=List.app (fn (file,_) => Option.app (fn known => W.add (fresh,file,known)) (W.lookup (!scans,file))) stamps
+    let val ()=if StringTable.size (!scans)>2*length stamps then
+          let val fresh=StringTable.new (2*length stamps)
+              val ()=List.app (fn (file,_) => Option.app (fn known => StringTable.insert (fresh,file,known))
+                (StringTable.find (!scans,file))) stamps
           in scans:=fresh end else ()
-        val byName=W.table (4*length stamps+16)
+        val byName=StringTable.new (4*length stamps+16)
         val ()=List.app (fn (file,stamp) => List.app (fn {name,...} =>
-          case W.lookup (byName,name) of
-            SOME files => if List.exists (fn other => other=file) files then () else W.add (byName,name,file::files)
-          | NONE => W.add (byName,name,[file])) (scanned (file,stamp))) stamps
+          case StringTable.find (byName,name) of
+            SOME files => if List.exists (fn other => other=file) files then () else StringTable.insert (byName,name,file::files)
+          | NONE => StringTable.insert (byName,name,[file])) (scanned (file,stamp))) stamps
         val made={root=root,stamps=stamps,byName=byName,walked=Time.now ()}
     in current:=SOME made;made end
   (* what a file declares at its top level and the names it uses, from its parse *)
@@ -124,9 +125,9 @@ struct
     let val stamp=stampOf file
         fun fresh ()=
           let val {declares,uses}=(parsedText (file,read file)) handle IO.Io _ => {declares=[],uses=[]}
-              val ()=W.add (parses,file,{stamp=stamp,declares=declares,uses=uses})
+              val ()=StringTable.insert (parses,file,{stamp=stamp,declares=declares,uses=uses})
           in {declares=declares,uses=uses} end
-    in case W.lookup (parses,file) of
+    in case StringTable.find (parses,file) of
          SOME (known:parsed) => if #stamp known=stamp then {declares= #declares known,uses= #uses known} else fresh ()
        | NONE => fresh () end
   (* What a library lets out, by its build file (CompilerApi.Project): what
@@ -181,10 +182,10 @@ struct
   fun context {platform,lib,libraryRoots,root,file,text} : {build:string,text:string,read:string list,units:int} =
     let val idx=index (platform,root)
         val (available,basisList)=librariesOf (platform,lib,libraryRoots)
-        val basis=List.foldl (fn (name,table) => (W.add (table,name,());table)) (W.table 512) basisList
-        val provider=W.table (4*List.foldl (fn (library:library,n) => n+length (#names library)) 1 available)
+        val basis=StringSet.fromList basisList
+        val provider=StringTable.new (4*List.foldl (fn (library:library,n) => n+length (#names library)) 1 available)
         val ()=List.app (fn library:library => List.app (fn name =>
-          case W.lookup (provider,name) of NONE => W.add (provider,name,#name library) | SOME _ => ()) (#names library)) available
+          if StringTable.member (provider,name) then () else StringTable.insert (provider,name,#name library)) (#names library)) available
         (* the library a file is of, the deepest whose directory holds it *)
         fun libraryOf path=
           let val key=W.pathKey platform path
@@ -200,9 +201,9 @@ struct
           (#declares (namesOf path))
         (* where a name a unit at path uses is declared *)
         fun declarer (path,wanted as {kind,name}:name) =
-          if kind="type" orelse isSome (W.lookup (basis,name)) then NONE else
+          if kind="type" orelse StringSet.member (basis,name) then NONE else
           let val candidates=List.filter (fn other => other<>path andalso not (W.below (basisDirectory,W.pathKey platform other))
-                andalso declares (other,wanted)) (getOpt (W.lookup (#byName idx,name),[]))
+                andalso declares (other,wanted)) (getOpt (StringTable.find (#byName idx,name),[]))
               val directory=W.directory platform path
               val beside=List.filter (fn other => W.directory platform other=directory) candidates
               fun nearest []=NONE
@@ -218,13 +219,13 @@ struct
                    SOME library => if List.exists (fn other => other=name) (#names library)
                      then SOME (NONE,SOME (#name library)) else SOME (SOME found,NONE)
                  | NONE => SOME (SOME found,NONE))
-             | NONE => Option.map (fn library => (NONE,SOME library)) (W.lookup (provider,name)) end
-        val visited=ref [] : string list ref
+             | NONE => Option.map (fn library => (NONE,SOME library)) (StringTable.find (provider,name)) end
+        val visited=ref StringSet.empty
         val order=ref [] : string list ref
         val imports=ref [] : string list ref
         fun visit path=
-          if List.exists (fn other => other=path) (!visited) orelse length (!order)>=maximumUnits then () else
-          (visited:=path:: !visited;
+          if StringSet.member (!visited,path) orelse length (!order)>=maximumUnits then () else
+          (visited:=StringSet.add (!visited,path);
            List.app (fn wanted => case declarer (path,wanted) of
                SOME (SOME found,_) => visit found
              | SOME (NONE,SOME library) => if List.exists (fn other => other=library) (!imports) then () else imports:= !imports @ [library]

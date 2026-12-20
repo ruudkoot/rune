@@ -26,19 +26,11 @@ struct
 
   (* ---- Small Helpers ---- *)
 
-  fun lowerAscii (s : string) : string = CubeMdxFns.lowerAscii s
-  fun upperAscii (s : string) : string = CubeMdxFns.upperAscii s
-  fun trimAscii (s : string) : string = CubeMdxFns.trimAscii s
+  val lowerAscii = CubeUtil.lowerAscii
+  val upperAscii = CubeUtil.upperAscii
+  val trimAscii = CubeUtil.trimAscii
   fun bracket (s : string) : string = CubeMdxFns.bracket s
-
-  fun stripBrackets (s : string) : string =
-    let val t = trimAscii s
-        val n = String.size t
-    in
-      if n >= 2 andalso String.sub (t, 0) = #"[" andalso String.sub (t, n - 1) = #"]" then
-        String.substring (t, 1, n - 2)
-      else t
-    end
+  val stripBrackets = CubeUtil.stripBrackets
 
   fun dedupInts (xs : int list) : int list =
     let

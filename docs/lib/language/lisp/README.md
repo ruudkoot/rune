@@ -16,7 +16,7 @@ The standard library manifest layer (`library/library.build`, M9) defines [`ClLi
 
 [How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Languages
+## Compiler and languages
 
 | Signature |  |
 | --- | --- |
@@ -32,9 +32,9 @@ The standard library manifest layer (`library/library.build`, M9) defines [`ClLi
 | [`CL_FASL`](sig/CL_FASL.md) | Portable "RLF1" FASL binary codec for rlisp (docs/plans/language/lisp.md, D7, M6, M25). |
 | [`CL_HASHTAB`](sig/CL_HASHTAB.md) | GC-safe ANSI Common Lisp hash tables (`EQ`, `EQL`, `EQUAL`, `EQUALP`) backed by [`ClVal.objId`](sig/CL_VAL.md#val-objid) and [`ClEqual`](str/ClEqual.md) hashing (docs/plans/language/lisp.md, D20, M7, M15). |
 | [`CL_INTERP`](sig/CL_INTERP.md) | Direct-style reference interpreter for ClCore (docs/plans/language/lisp.md, D3, D4, and M6). |
-| [`CL_LAMBDA_LIST`](sig/CL_LAMBDA_LIST.md) | Parser and destructuring compiler for all 10 ANSI Common Lisp §3.4 lambda-list kinds (docs/plans/language/lisp.md, M5). |
+| [`CL_LAMBDA_LIST`](sig/CL_LAMBDA_LIST.md) | Parser and destructuring compiler for all 10 ANSI Common Lisp section 3.4 lambda-list kinds (docs/plans/language/lisp.md, M5). |
 | [`CL_LIBRARY`](sig/CL_LIBRARY.md) | ANSI Common Lisp standard library manifest loader and opt-in extension registry for rlisp (docs/plans/language/lisp.md, D2, D11, D14, M9). |
-| [`CL_NUM`](sig/CL_NUM.md) | Full ANSI Common Lisp Chapter 12 numeric tower: 63-bit fixnums with bignum promotion, canonical ratios, 2-format IEEE floats (`SINGLE-FLOAT` binary32 and `DOUBLE-FLOAT` binary64), `Complex` with CLHS §12.1.5.3 branch cuts, rounding, bitwise/byte ops, float inspection, and `random` (docs/plans/language/lisp.md, D9, D20, M7). |
+| [`CL_NUM`](sig/CL_NUM.md) | Full ANSI Common Lisp Chapter 12 numeric tower: 63-bit fixnums with bignum promotion, canonical ratios, 2-format IEEE floats (`SINGLE-FLOAT` binary32 and `DOUBLE-FLOAT` binary64), `Complex` with CLHS section 12.1.5.3 branch cuts, rounding, bitwise/byte ops, float inspection, and `random` (docs/plans/language/lisp.md, D9, D20, M7). |
 | [`CL_PACKAGE`](sig/CL_PACKAGE.md) | Full ANSI Common Lisp Chapter 11 packages, symbol interning, name-conflict detection and resolution, `DEFPACKAGE`, package iterators, and opt-in Package-Local Nicknames (docs/plans/language/lisp.md, M3). |
 | [`CL_PATHNAME`](sig/CL_PATHNAME.md) | Structured Common Lisp physical and logical pathnames, wildcards, and core POSIX filesystem primitives (docs/plans/language/lisp.md, M7, M21). |
 | [`CL_PRIMS`](sig/CL_PRIMS.md) | Shared Common Lisp primitive table and direct-style execution for [`ClSupport`](str/ClSupport.md) and `ClEvalBridge` (docs/plans/language/lisp.md, M7, M10). |

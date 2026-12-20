@@ -62,7 +62,7 @@ struct
           ("uri",V.Bytes uri),("snapshot",V.Bytes "snapshot-55"),("method",V.Bytes "textDocument/completion"),
           ("state",V.Bytes "captured-source-sentinel")]})
         val ()=(worker:=SOME process;active:=SOME(hd(!queue));queue:=[];
-          started:=SOME(Time.-(Time.now(),Time.fromSeconds 11));phase:=J.Working(Time.+(Time.now(),Time.fromSeconds 10)))
+          started:=SOME(Timer.startRealTimer(),Time.fromSeconds 11);phase:=J.Working(Timer.startRealTimer(),Time.fromSeconds 10))
         val ()=J.message(jobs,V.Object[("op",V.Bytes "progress"),("id",V.Integer id),
           ("phase",V.Bytes "project-selected"),("file",V.Bytes "file:///project/rune.build"),("context",V.Bytes "rune")])
         val ()=J.message(jobs,V.Object[("op",V.Bytes "progress"),("id",V.Integer id),
@@ -70,7 +70,7 @@ struct
           ("checked",V.Integer 187),("reused",V.Integer 2)])
         val ()=check("progress is metadata, not a completed job",List.all(fn J.Progress _=>true | _=>false)(!events))
         (* then the worker says nothing for longer than the limit *)
-        val ()=phase:=J.Working(Time.-(Time.now(),Time.fromSeconds 1))
+        val ()=phase:=J.Working(Timer.startRealTimer(),Time.fromSeconds ~1)
         val ()=J.tick jobs
         val message=case List.find(fn J.Failed("deadline",_)=>true | _=>false)(!events) of
           SOME(J.Failed(_,message))=>message | _=>raise Fail "deadline did not fail a silent worker"
@@ -96,9 +96,9 @@ struct
               val J.Jobs {active,queue,phase,started,events,planned,...}=jobs
               val id=J.submit(jobs,{key=NONE,priority=0,data="deadline",
                 payload=V.Object[("op",V.Bytes opName)]})
-              val expired=Time.-(Time.now(),Time.fromSeconds 2)
+              val expired=(Timer.startRealTimer(),Time.fromSeconds ~2)
               val ()=(active:=SOME(hd(!queue));queue:=[];
-                started:=SOME(Time.-(Time.now(),Time.fromSeconds age));planned:=SOME 13;
+                started:=SOME(Timer.startRealTimer(),Time.fromSeconds age);planned:=SOME 13;
                 phase:=(if cancelling then J.Cancelling expired else J.Working expired))
               val ()=case progress of NONE => () | SOME name =>
                 J.message(jobs,V.Object[("op",V.Bytes "progress"),("id",V.Integer id),
@@ -122,8 +122,8 @@ struct
         val J.Jobs {active,queue,phase,started,events,reported,planned,...}=jobs
         val id=J.submit(jobs,{key=NONE,priority=0,data="progress",payload=V.Object
           [("op",V.Bytes "workspace"),("state",V.Bytes "source-sentinel")]})
-        val ()=(active:=SOME(hd(!queue));queue:=[];started:=SOME(Time.-(Time.now(),Time.fromSeconds 6));
-          phase:=J.Working(Time.+(Time.now(),Time.fromSeconds 30)))
+        val ()=(active:=SOME(hd(!queue));queue:=[];started:=SOME(Timer.startRealTimer(),Time.fromSeconds 6);
+          phase:=J.Working(Timer.startRealTimer(),Time.fromSeconds 30))
         fun update (name,file,extra)=J.message(jobs,V.Object
           ([("op",V.Bytes "progress"),("id",V.Integer id),("phase",V.Bytes name),("file",V.Bytes file)] @ extra))
         val ()=update("workspace-planned","",[("contexts",V.Integer 13)])
@@ -133,14 +133,14 @@ struct
         val ()=check("the workspace plan's context count is kept",!planned=SOME 13)
         val ()=check("context changes are visible immediately",length(messages())=2 andalso
           List.exists(fn text=>String.isSubstring "context 1/13: rune" text)(messages()))
-        val ()=started:=SOME(Time.-(Time.now(),Time.fromSeconds 130))
+        val ()=started:=SOME(Timer.startRealTimer(),Time.fromSeconds 130)
         val ()=J.tick jobs
         val ()=check("a progressing 13-context workspace survives 120 seconds without waiting in the test",
           case !phase of J.Working _=>true | _=>false)
-        val ()=started:=SOME(Time.-(Time.now(),Time.fromSeconds 6))
+        val ()=started:=SOME(Timer.startRealTimer(),Time.fromSeconds 6)
         val ()=update("unit-start","/project with spaces/lower.sml",[("checked",V.Integer 216),("reused",V.Integer 4)])
         val ()=check("per-unit output is throttled",length(messages())=2)
-        val ()=reported:=SOME(Time.-(Time.now(),Time.fromSeconds 6))
+        val ()=reported:=SOME(Timer.startRealTimer(),Time.fromSeconds 6)
         val ()=J.tick jobs
         val ()=check("heartbeat includes current source, work and elapsed time",length(messages())=3 andalso
           List.exists(fn text=>List.all(fn part=>String.isSubstring part text)
@@ -149,6 +149,28 @@ struct
         val ()=check("completion is visible and captured source is excluded",length(messages())=4 andalso
           List.exists(fn text=>String.isSubstring "Analysis finished" text)(messages()) andalso
           List.all(fn text=>not(String.isSubstring "source-sentinel" text))(messages()))
+    in J.close jobs end
+  (* B35: timeouts and elapsed measurements run on monotonic Timer rather than
+     wall-clock Time.now (). *)
+  fun monotonicTimer () =
+    let val jobs=J.new {command="unused",args=[],timeout=Time.fromMilliseconds 25,
+          cancelGrace=Time.fromMilliseconds 25,maxPending=1}:string J.t
+        val J.Jobs {active,queue,phase,started,events,...}=jobs
+        val _=J.submit (jobs,{key=NONE,priority=0,data="timer",payload=V.Object [("op",V.Bytes "check")]})
+        val ()=(active:=SOME (hd (!queue));queue:=[];
+          started:=SOME (Timer.startRealTimer (),Time.zeroTime);
+          phase:=J.Working (Timer.startRealTimer (),Time.fromMilliseconds 25))
+        val ()=J.tick jobs
+        val ()=check ("fresh timer does not expire immediately",
+          case !phase of J.Working _ => true | _ => false)
+        val ()=ignore (OS.IO.poll ([],SOME (Time.fromMilliseconds 45)))
+        val ()=J.tick jobs
+        val failed=List.exists (fn J.Failed ("timer",_) => true | _ => false) (!events)
+        val loss=J.takeLoss jobs
+        val ()=check ("expired monotonic timer fails silent job",
+          failed andalso (case !phase of J.Idle => true | _ => false))
+        val ()=check ("loss explanation reports non-negative elapsed seconds",
+          case loss of SOME msg => String.isSubstring "elapsed 0." msg | NONE => false)
     in J.close jobs end
 end
 structure RuneLspJobsTestMain=Main (struct
@@ -159,6 +181,7 @@ structure RuneLspJobsTestMain=Main (struct
     Test.it "informative-timeout" RuneLspJobsTests.informativeTimeout,
     Test.it "workspace-context-deadlines" RuneLspJobsTests.workspaceDeadlines,
     Test.it "live-analysis-progress" RuneLspJobsTests.liveProgress,
+    Test.it "monotonic-timer-timeouts" RuneLspJobsTests.monotonicTimer,
     Test.it "bounded-error-metadata" RuneLspJobsTests.metadataBounds]
 end)
 val ()=RuneLspJobsTestMain.main ()

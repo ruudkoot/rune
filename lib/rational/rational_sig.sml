@@ -163,6 +163,16 @@ sig
      Example: `round (make (IntInf.fromInt 5, IntInf.fromInt 2)) = IntInf.fromInt 2` *)
   val round : t -> IntInf.int
 
+  (* `gcd (a, b)` is the non-negative greatest common divisor of `a` and `b`, with `gcd (0, 0) = 0`.
+
+     Example: `gcd (IntInf.fromInt ~12, IntInf.fromInt 18) = IntInf.fromInt 6` *)
+  val gcd : IntInf.int * IntInf.int -> IntInf.int
+
+  (* `lcm (a, b)` is the non-negative least common multiple of `a` and `b`, with `lcm (0, b) = 0`.
+
+     Example: `lcm (IntInf.fromInt ~4, IntInf.fromInt 6) = IntInf.fromInt 12` *)
+  val lcm : IntInf.int * IntInf.int -> IntInf.int
+
   (* `toReal x` is the IEEE-754 binary64 floating-point value nearest to `x`.
 
      Uses bit-length scaling and single nearest-even rounding so large
@@ -170,6 +180,14 @@ sig
 
      Example: `Real.== (toReal (make (IntInf.fromInt 3, IntInf.fromInt 4)), 0.75)` *)
   val toReal : t -> real
+
+  (* `toReal32 x` is the IEEE-754 binary32 floating-point value nearest to `x`.
+
+     Uses bit-length scaling and single nearest-even rounding directly to
+     binary32 without intermediate binary64 double-rounding.
+
+     Example: `Real32.== (toReal32 (make (IntInf.fromInt 3, IntInf.fromInt 4)), Real32.fromLarge IEEEReal.TO_NEAREST 0.75)` *)
+  val toReal32 : t -> Real32.real
 
   (* `fromRealExact x` is the exact rational value of the finite binary64 `x`, or `NONE` for NaN and infinities.
 

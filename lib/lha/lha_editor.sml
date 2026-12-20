@@ -404,16 +404,15 @@ struct
     | PayFile diskPath =>
         let
           val ew = LhaStream.beginEntry w hdr
-          val ins = BinIO.openIn diskPath handle ex => fail (Lha.IoError, SOME (#name hdr), exnMessage ex)
-          fun loop () =
-            let val chunk = BinIO.inputN (ins, 32768)
-            in
-              if Word8Vector.length chunk = 0 then ()
-              else (LhaStream.writeChunk (ew, Word8VectorSlice.full chunk); loop ())
-            end
+          val _ =
+            ArchiveFs.streamDiskFile {
+              path = diskPath,
+              chunkSize = 32768,
+              onChunk = fn sl => LhaStream.writeChunk (ew, sl)
+            }
+            handle ex => fail (Lha.IoError, SOME (#name hdr), exnMessage ex)
         in
-          (loop (); BinIO.closeIn ins; LhaStream.endEntry ew)
-          handle ex => (BinIO.closeIn ins handle _ => (); raise ex)
+          LhaStream.endEntry ew
         end
 
   fun commitToSink (opts : Lha.write_options, ed : editor, sink : ByteSink.sink) : unit =
@@ -574,19 +573,10 @@ struct
               maxStreamBufferBytes = #maxStreamBufferBytes opts
             }
             val delta = Lha.createBytes noPrefOpts additions
-            val fd = Posix.FileSys.openf (path, Posix.FileSys.O_RDWR, Posix.FileSys.O.flags [])
-            val () =
-              (ignore (Posix.IO.lseek (fd, Position.fromLarge eoaPos, Posix.IO.SEEK_SET));
-               let
-                 val total = Word8Vector.length delta
-                 fun writeAll off =
-                   if off >= total then ()
-                   else
-                     let val n = Posix.IO.writeVec (fd, Word8VectorSlice.slice (delta, off, NONE))
-                     in if n <= 0 then fail (Lha.IoError, NONE, "short write during LhaEditor.appendToFile")
-                        else writeAll (off + n) end
-               in writeAll 0; Posix.IO.close fd end)
-              handle ex => (Posix.IO.close fd handle _ => (); raise ex)
-          in () end
+          in
+            FileIo.withPatchFile path (fn pf => FileIo.patchWriteAt (pf, eoaPos, Word8VectorSlice.full delta))
+            handle ex as Lha.LhaError _ => raise ex
+                 | ex => fail (Lha.IoError, NONE, exnMessage ex)
+          end
       end
 end

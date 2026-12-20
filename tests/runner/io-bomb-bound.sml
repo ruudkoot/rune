@@ -30,7 +30,6 @@ struct
   fun testBomb1FileIoBounded () : bool =
     withTmpPath "bigread" (fn path =>
       let
-        (* Stream-write a 20 MiB file (larger than 16 MiB heap!) in 64 KiB chunks *)
         val chunk = Word8Vector.tabulate (65536, fn i => Word8.fromInt (i mod 251))
         val sk = ByteSink.toFile path
         fun writeLoop 0 = ()
@@ -39,11 +38,17 @@ struct
         val () = ByteSink.close sk
 
         val rejectedBytes =
-          (ignore (FileIo.readBytesBounded (IntInf.fromInt 1048576, path)); false)
-          handle FileIo.FileTooLarge {limit, ...} => limit = IntInf.fromInt 1048576
+          BombHarness.expectReject {
+            name = "fileio-readBytesBounded",
+            run = fn () => FileIo.readBytesBounded (IntInf.fromInt 1048576, path),
+            isExpected = fn FileIo.FileTooLarge {limit, ...} => limit = IntInf.fromInt 1048576 | _ => false
+          }
         val rejectedText =
-          (ignore (FileIo.readTextBounded (IntInf.fromInt 1048576, path)); false)
-          handle FileIo.FileTooLarge {limit, ...} => limit = IntInf.fromInt 1048576
+          BombHarness.expectReject {
+            name = "fileio-readTextBounded",
+            run = fn () => FileIo.readTextBounded (IntInf.fromInt 1048576, path),
+            isExpected = fn FileIo.FileTooLarge {limit, ...} => limit = IntInf.fromInt 1048576 | _ => false
+          }
       in
         rejectedBytes andalso rejectedText
       end)
@@ -52,7 +57,6 @@ struct
     let
       val chunk = Word8Vector.tabulate (4096, fn i => Word8.fromInt (i mod 256))
       val sl = Word8VectorSlice.full chunk
-      (* Unbounded adversarial stream: would yield infinite 4 KiB chunks *)
       val pb = PullBuf.fromChunks {
         nextChunk = fn () => SOME sl,
         maxBytes = SOME (IntInf.fromInt 1048576)
@@ -60,11 +64,12 @@ struct
       fun drain () =
         let val v = PullBuf.takeUpTo (pb, 32768)
         in if Word8Vector.length v = 0 then false else drain () end
-      val rejected =
-        drain ()
-        handle PullBuf.StreamLimitExceeded {limit} => limit = IntInf.fromInt 1048576
     in
-      rejected
+      BombHarness.expectReject {
+        name = "pullbuf-stream-limit",
+        run = drain,
+        isExpected = fn PullBuf.StreamLimitExceeded {limit} => limit = IntInf.fromInt 1048576 | _ => false
+      }
     end
 
   fun testBomb3ByteSinkBounded () : bool =
@@ -79,8 +84,11 @@ struct
               val () = ByteSink.writeBytes (sk, chunk)
               val () = ByteSink.writeBytes (sk, chunk)
               val hitCap =
-                (ByteSink.writeBytes (sk, Byte.stringToBytes "X"); false)
-                handle ByteSink.CapacityExceeded => true
+                BombHarness.expectReject {
+                  name = "bytesink-cap",
+                  run = fn () => ByteSink.writeBytes (sk, Byte.stringToBytes "X"),
+                  isExpected = fn ByteSink.CapacityExceeded => true | _ => false
+                }
               val okLen = Word8Vector.length (finish ()) = 32768
             in
               hitCap andalso okLen andalso runCycle (k - 1)
@@ -121,28 +129,15 @@ struct
         end))
 
   fun main () : unit =
-    let
-      val b1 = testBomb1FileIoBounded ()
-      val b2 = testBomb2PullBufStreamLimit ()
-      val b3 = testBomb3ByteSinkBounded ()
-      val b4 = testBomb4CopyRange20MiB ()
-      val passed =
-        (if b1 then 1 else 0)
-        + (if b2 then 1 else 0)
-        + (if b3 then 1 else 0)
-        + (if b4 then 1 else 0)
-    in
-      if passed = 4 then
-        print "PASS io-bomb-bound: 4/4 bomb classes bounded cleanly under 16 MiB heap limit\n"
-      else (
-        print ("FAIL io-bomb-bound: " ^ Int.toString passed ^ "/4 bomb classes passed"
-               ^ " (fileio-bounded=" ^ Bool.toString b1
-               ^ " pullbuf-limit=" ^ Bool.toString b2
-               ^ " bytesink-cap=" ^ Bool.toString b3
-               ^ " copyrange-20m=" ^ Bool.toString b4 ^ ")\n");
-        OS.Process.exit OS.Process.failure
-      )
-    end
+    BombHarness.runSuite {
+      suite = "io-bomb-bound",
+      checks = [
+        ("fileio-bounded", testBomb1FileIoBounded),
+        ("pullbuf-limit", testBomb2PullBufStreamLimit),
+        ("bytesink-cap", testBomb3ByteSinkBounded),
+        ("copyrange-20m", testBomb4CopyRange20MiB)
+      ]
+    }
 end
 
 val () = IoBombBound.main ()

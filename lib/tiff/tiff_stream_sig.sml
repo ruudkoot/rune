@@ -28,6 +28,9 @@ sig
   (* `readerInfo r` returns the `Tiff.page_info` parsed from IFD0 when `r` was opened. *)
   val readerInfo : reader -> Tiff.page_info
 
+  (* `readerHeader r` is an alias for `readerInfo r`. *)
+  val readerHeader : reader -> Tiff.page_info
+
   (* `readerByteOrder r` returns the container byte order (`LittleEndian` or `BigEndian`). *)
   val readerByteOrder : reader -> Tiff.byte_order
 

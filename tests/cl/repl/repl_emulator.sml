@@ -39,6 +39,7 @@ struct
     fun write s =
       (written := !written ^ s;
        screen := Emulator.write (!screen, s))
+    fun clearScreen () = write "\027[2J\027[H"
     fun policy () = Grapheme.ByCluster
   end
 

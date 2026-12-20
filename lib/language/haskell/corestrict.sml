@@ -60,10 +60,10 @@ struct
   fun isFunction e = not (null (valueParams (#1 (peel e))))
 
   (* the strict fields of each constructor *)
-  fun fieldsOf (p : program) : bool list CoreMap.map =
-    List.foldl (fn (Data (_, _, cs), m) => List.foldl (fn ((c, fs), m) => CoreMap.insert (m, c, List.map isEval fs)) m cs
+  fun fieldsOf (p : program) : bool list StringMap.map =
+    List.foldl (fn (Data (_, _, cs), m) => List.foldl (fn ((c, fs), m) => StringMap.insert (m, c, List.map isEval fs)) m cs
                  | (_, m) => m)
-      CoreMap.empty (builtinData @ p)
+      StringMap.empty (builtinData @ p)
 
   fun primParams p =
     case CorePrim.find p of
@@ -91,7 +91,7 @@ struct
 
   (* the demand of evaluating e, given the signatures `sigs` of the
      functions in scope *)
-  fun demand (fields : bool list CoreMap.map, sigs : strictness CoreMap.map) (e : exp) : demand =
+  fun demand (fields : bool list StringMap.map, sigs : strictness StringMap.map) (e : exp) : demand =
     case e of
       Atom (Var x) => just x
     | Atom (Lit _) => none
@@ -103,7 +103,7 @@ struct
         in
           case f of
             Atom (Var g) =>
-              (case CoreMap.find (sigs, g) of
+              (case StringMap.find (sigs, g) of
                  SOME {params, bottom} =>
                    if length atoms >= length params then
                      let
@@ -118,7 +118,7 @@ struct
     | Lam _ => none
     | Let (x, t, rhs, body) =>
         let
-          val sigs' = if isFunction rhs then CoreMap.insert (sigs, x, signatureOf (fields, sigs) rhs) else sigs
+          val sigs' = if isFunction rhs then StringMap.insert (sigs, x, signatureOf (fields, sigs) rhs) else sigs
           val d = demand (fields, sigs') body
         in
           if mem (x, #strict d) then both (bound (d, [x]), demand (fields, sigs) rhs) else bound (d, [x])
@@ -151,7 +151,7 @@ struct
           val da = if io then none else da
         in both (ds, da) end
     | Con (c, _, atoms) =>
-        (case CoreMap.find (fields, c) of
+        (case StringMap.find (fields, c) of
            SOME fs => List.foldl both none (ListPair.map (fn (s, Var y) => if s then just y else none | (_, Lit _) => none) (fs, atoms))
          | NONE => none)
     | Prim (p, _, atoms) =>
@@ -172,20 +172,20 @@ struct
 
   (* the signatures of a recursive group's functions, from the most strict
      down to what holds *)
-  and recursive (fields, sigs) (bs : (string * ty * exp) list) : strictness CoreMap.map =
+  and recursive (fields, sigs) (bs : (string * ty * exp) list) : strictness StringMap.map =
     let
       val funs = List.filter (fn (_, _, e) => isFunction e) bs
       val top = List.foldl (fn ((x, _, e), m) =>
-                              CoreMap.insert (m, x, {params = List.map (fn _ => true) (valueParams (#1 (peel e))), bottom = true}))
+                              StringMap.insert (m, x, {params = List.map (fn _ => true) (valueParams (#1 (peel e))), bottom = true}))
                   sigs funs
       fun iterate (m, n) =
         let
           val next = List.map (fn (x, _, e) => (x, signatureOf (fields, m) e)) funs
-          val changed = List.exists (fn (x, s) => CoreMap.find (m, x) <> SOME s) next
-          val m' = List.foldl (fn ((x, s), m) => CoreMap.insert (m, x, s)) m next
+          val changed = List.exists (fn (x, s) => StringMap.find (m, x) <> SOME s) next
+          val m' = List.foldl (fn ((x, s), m) => StringMap.insert (m, x, s)) m next
         in
           if not changed then m'
-          else if n = 0 then List.foldl (fn ((x, _, e), m) => CoreMap.insert (m, x, lazy e)) sigs funs
+          else if n = 0 then List.foldl (fn ((x, _, e), m) => StringMap.insert (m, x, lazy e)) sigs funs
           else iterate (m', n - 1)
         end
     in iterate (top, 60) end
@@ -193,11 +193,11 @@ struct
   (* what is known of a function no fixed point was found for *)
   and lazy e : strictness = {params = List.map (fn (_, t) => isEval t) (valueParams (#1 (peel e))), bottom = false}
 
-  fun signatures (p : program) : strictness CoreMap.map =
+  fun signatures (p : program) : strictness StringMap.map =
     let
       val fields = fieldsOf p
       val vals = List.mapPartial (fn Val v => SOME v | _ => NONE) p
-    in recursive (fields, CoreMap.empty) vals end
+    in recursive (fields, StringMap.empty) vals end
 
   (* ---- Workers and wrappers ---- *)
 
@@ -277,14 +277,14 @@ struct
      the worker, the arguments evaluated first: the wrapper inlined, in a
      group whose functions call each other, where the simplifier inlines
      no wrapper *)
-  fun callWorkers (split : (int * bool list) CoreMap.map) (e : exp) : exp =
+  fun callWorkers (split : (int * bool list) StringMap.map) (e : exp) : exp =
     let
       fun go e =
         case e of
           App (Atom (Var f), args) =>
             let val args = List.map (fn a => a) args
             in
-              case CoreMap.find (split, f) of
+              case StringMap.find (split, f) of
                 SOME (n, ss) =>
                   let
                     val vals = List.length (List.filter (fn ValArg _ => true | TyArg _ => false) args)
@@ -324,7 +324,7 @@ struct
      the worker's let and the wrapper's, a letrec's its workers and wrappers
      in the group, every call inside the group of a function split made of
      its worker *)
-  fun locals (dt : B.datatypes, fields, sigs : strictness CoreMap.map) (e : exp) : exp =
+  fun locals (dt : B.datatypes, fields, sigs : strictness StringMap.map) (e : exp) : exp =
     let
       fun go e =
         case e of
@@ -348,14 +348,14 @@ struct
               val gsigs = recursive (fields, sigs) bs'
               val made =
                 List.map (fn (x, t, r) =>
-                            case (if isFunction r then CoreMap.find (gsigs, x) else NONE) of
+                            case (if isFunction r then StringMap.find (gsigs, x) else NONE) of
                               SOME s => (case splitOf (dt, s) (x, t, r) of
                                            SOME sp => if B.tick "strict-worker-local" then (x, t, r, SOME sp) else (x, t, r, NONE)
                                          | NONE => (x, t, r, NONE))
                             | NONE => (x, t, r, NONE))
                   bs'
-              val split = List.foldl (fn ((x, _, _, SOME (_, _, _, n, ss)), m) => CoreMap.insert (m, x, (n, ss)) | (_, m) => m)
-                            CoreMap.empty made
+              val split = List.foldl (fn ((x, _, _, SOME (_, _, _, n, ss)), m) => StringMap.insert (m, x, (n, ss)) | (_, m) => m)
+                            StringMap.empty made
               val group =
                 List.concat
                   (List.map (fn (x, t, r, SOME (wty, worker, wrapper, _, _)) =>
@@ -387,7 +387,7 @@ struct
               in
                 if String.isPrefix "%w:" f orelse f = "main" then [Val (f, t, e)]
                 else
-                  case (case CoreMap.find (sigs, f) of SOME s => splitOf (dt, s) (f, t, e) | NONE => NONE) of
+                  case (case StringMap.find (sigs, f) of SOME s => splitOf (dt, s) (f, t, e) | NONE => NONE) of
                     SOME (wty, worker, wrapper, _, _) =>
                       if B.tick "strict-worker" then [Val (workerName f, wty, worker), Val (f, t, wrapper)] else [Val (f, t, e)]
                   | NONE => [Val (f, t, e)]

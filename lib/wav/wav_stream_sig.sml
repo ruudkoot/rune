@@ -30,8 +30,8 @@ sig
 
   (* `readFrames (r, maxFrames)` reads up to `maxFrames` sample frames from `r` into a compact `Audio.t`.
 
-     Returns a 0-frame `Audio.t` at end-of-data. *)
-  val readFrames : reader * int -> Audio.t
+     Returns `NONE` at end-of-data, if `r` is closed, or if `maxFrames <= 0`. *)
+  val readFrames : reader * int -> Audio.t option
 
   (* `closeReader r` closes the underlying binary file handle (idempotent). *)
   val closeReader : reader -> unit

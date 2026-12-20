@@ -1933,6 +1933,13 @@
      "spec": "val formatStmt : stmt -> string",
      "doc": "`formatStmt s` renders `s` as canonical SQL text at width 80.\n\n",
      "page": "sig/SQLITE_SQL.md#val-formatstmt"
+    },
+    {
+     "kind": "val",
+     "name": "quoteIdent",
+     "spec": "val quoteIdent : string -> string",
+     "doc": "`quoteIdent s` quotes SQL identifier `s` in double quotes, doubling any\nembedded `\"` characters.\n\n**Example** `SqliteSql.quoteIdent \"a\\\"b\" = \"\\\"a\\\"\\\"b\\\"\"`\n\n",
+     "page": "sig/SQLITE_SQL.md#val-quoteident"
     }
    ]
   },
@@ -2477,6 +2484,13 @@
      "spec": "val sleepMicros : vfs * int -> unit",
      "doc": "`sleepMicros (v, us)` sleeps for `us` microseconds (advances virtual clock on `SimVfs`).\n\n",
      "page": "sig/SQLITE_VFS.md#val-sleepmicros"
+    },
+    {
+     "kind": "val",
+     "name": "lockRank",
+     "spec": "val lockRank : lock_level -> int",
+     "doc": "`lockRank lvl` returns the numeric escalation rank (`0..4`) of `lvl`.\n\n**Example** `SqliteVfs.lockRank SqliteVfs.LockExclusive = 4`\n\n",
+     "page": "sig/SQLITE_VFS.md#val-lockrank"
     }
    ]
   },

@@ -26,7 +26,7 @@ Asn1Patch	structure	ASN1_PATCH		required	claimed	lib/asn1/asn1_patch.sml
 Asn1Path	structure	ASN1_PATH		required	claimed	lib/asn1/asn1_path.sml
 Asn1Pos	structure	ASN1_POS		required	claimed	lib/asn1/asn1_pos.sml
 Asn1Schema	structure	ASN1_SCHEMA		required	claimed	lib/asn1/asn1_schema.sml
-Asn1SchemaCursor	structure	ASN1_SCHEMA_CURSOR		required	claimed	lib/asn1/asn1_schema_cursor.sml
+Asn1SchemaCursor	structure	ASN1_SCHEMA_CURSOR		required	ascribed	lib/asn1/asn1_schema_cursor.sml
 Asn1SchemaDoc	structure	ASN1_SCHEMA_DOC		required	claimed	lib/asn1/asn1_schema_doc.sml
 Asn1Stream	structure	ASN1_STREAM		required	claimed	lib/asn1/asn1_stream.sml
 Asn1Tag	structure	ASN1_TAG		required	claimed	lib/asn1/asn1_tag.sml

@@ -28,7 +28,7 @@ struct
   fun approx (eps, a, b) =
     Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
 
-  (* Law 1: Complex.mul (z, Complex.div (one, z)) = one across wide exponent scales *)
+  (* Law 1: Complex.mul (z, Complex.divide (one, z)) = one across wide exponent scales *)
   fun lawComplexInverse () =
     let
       val gen = Gen.triple (Gen.intRange (~500, 500), Gen.intRange (~500, 500), Gen.intRange (~180, 180))
@@ -41,7 +41,7 @@ struct
             val br = Real.fromInt b / 100.0
             val scale = Math.pow (10.0, Real.fromInt e)
             val z = Complex.rect (ar * scale, br * scale)
-            val inv = Complex.div (Complex.one, z)
+            val inv = Complex.divide (Complex.one, z)
             val prod = Complex.mul (z, inv)
           in
             Prop.holds (approx (1.0e~12, #re prod, 1.0) andalso approx (1.0e~12, #im prod, 0.0))

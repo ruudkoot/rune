@@ -85,16 +85,18 @@ struct
                              CssSyntax.Ident "d"]));
       check ("span line 1 col 1 for 'a'",
              case spans1 of
-               {startByte = 0, endByte = 1, line = 1, col = 1} :: _ => true
+               {startPos = {byteOffset = 0, line = 1, column = 1, ...},
+                endPos = {byteOffset = 1, ...}, ...} :: _ => true
              | _ => false);
       check ("span line 2 col 1 byte 3 for 'b' after CRLF",
              case List.nth (spans1, 2) of
-               {startByte = 3, endByte = 4, line = 2, col = 1} => true
+               {startPos = {byteOffset = 3, line = 2, column = 1, ...},
+                endPos = {byteOffset = 4, ...}, ...} => true
              | _ => false);
       check ("span line 3 col 1 for 'c' after CR",
-             #line (List.nth (spans1, 4)) = 3 andalso #col (List.nth (spans1, 4)) = 1);
+             #line (#startPos (List.nth (spans1, 4))) = 3 andalso #column (#startPos (List.nth (spans1, 4))) = 1);
       check ("span line 4 col 1 for 'd' after FF",
-             #line (List.nth (spans1, 6)) = 4 andalso #col (List.nth (spans1, 6)) = 1);
+             #line (#startPos (List.nth (spans1, 6))) = 4 andalso #column (#startPos (List.nth (spans1, 6))) = 1);
       check ("NUL replaced with U+FFFD in ident",
              tokListEq (nulToks, [CssSyntax.Ident ("a" ^ repl ^ "b")]))
     end

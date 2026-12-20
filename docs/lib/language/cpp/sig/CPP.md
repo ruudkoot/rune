@@ -1,6 +1,6 @@
 # signature CPP
 
-[Traditional C preprocessing](../README.md) &rsaquo; Languages &rsaquo; **CPP**
+[Traditional C preprocessing](../README.md) &rsaquo; Compiler and languages &rsaquo; **CPP**
 
 |  |  |
 | --- | --- |

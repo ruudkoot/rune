@@ -31,7 +31,7 @@
    There is one stream at a time: `start` begins it, and the parser reads
    and moves it.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_LAYOUT =
 sig
   (* `start (file, tokens, language)` begins the stream of the tokens of

@@ -11,8 +11,8 @@ struct
   }
 
   val emptyBytes = Word8Vector.fromList []
-  val emptySha256 = Sha256.digestBytes emptyBytes
-  val emptySha384 = Sha384.digestBytes emptyBytes
+  val emptySha256 = Sha256.digest emptyBytes
+  val emptySha384 = Sha384.digest emptyBytes
   val zeros32 = Word8Vector.tabulate (32, fn _ => 0w0)
   val zeros48 = Word8Vector.tabulate (48, fn _ => 0w0)
 
@@ -22,15 +22,15 @@ struct
   }
 
   fun updateTranscript ({s256, s384} : transcript, msg : Word8Vector.vector) : transcript = {
-    s256 = Sha256.updateBytes (s256, msg),
-    s384 = Sha384.updateBytes (s384, msg)
+    s256 = Sha256.update (s256, msg),
+    s384 = Sha384.update (s384, msg)
   }
 
   fun hashLen CryptoHash.Sha384 = 48
     | hashLen _ = 32
 
-  fun hashBytes (CryptoHash.Sha384, v) = Sha384.digestBytes v
-    | hashBytes (_, v) = Sha256.digestBytes v
+  fun hashBytes (CryptoHash.Sha384, v) = Sha384.digest v
+    | hashBytes (_, v) = Sha256.digest v
 
   fun emptyHash CryptoHash.Sha384 = emptySha384
     | emptyHash _ = emptySha256
@@ -40,8 +40,8 @@ struct
 
   fun transcriptHash ({s256, s384} : transcript, h : CryptoHash.alg) : Word8Vector.vector =
     case h of
-      CryptoHash.Sha384 => Sha384.finishBytes s384
-    | _ => Sha256.finishBytes s256
+      CryptoHash.Sha384 => Sha384.finish s384
+    | _ => Sha256.finish s256
 
   (* RFC 8446 section 4.4.1: synthetic handshake message_hash(254) || 00 00 len || Hash(CH1) *)
   fun replaceWithMessageHash (tr : transcript, h : CryptoHash.alg) : transcript =
@@ -58,42 +58,14 @@ struct
     | hmacFor (CryptoHash.Sha512, k, m) = HmacSha512.mac {key = k, message = m}
 
   fun hkdfExtract {hash : CryptoHash.alg, salt : Word8Vector.vector, ikm : Word8Vector.vector} : Word8Vector.vector =
-    hmacFor (hash, if Word8Vector.length salt = 0 then Word8Vector.tabulate (hashLen hash, fn _ => 0w0) else salt, ikm)
+    CryptoHash.hkdfExtract {hash = hash, salt = salt, ikm = ikm}
 
   fun hkdfExpand {hash : CryptoHash.alg, prk : Word8Vector.vector, info : Word8Vector.vector, length : int} : Word8Vector.vector =
-    if length < 0 then raise Size
-    else if length = 0 then emptyBytes
-    else
-      let
-        val hLen = CryptoHash.digestSize hash
-        val () = if length > 255 * hLen then raise Size else ()
-        fun loop (counter : int, prev : Word8Vector.vector, acc : Word8Vector.vector list, rem : int) =
-          if rem <= 0 then
-            let val all = Word8Vector.concat (List.rev acc)
-            in Word8VectorSlice.vector (Word8VectorSlice.slice (all, 0, SOME length)) end
-          else
-            let
-              val msg = Word8Vector.concat [prev, info, Word8Vector.fromList [Word8.fromInt counter]]
-              val t = hmacFor (hash, prk, msg)
-            in loop (counter + 1, t, t :: acc, rem - hLen) end
-      in loop (1, emptyBytes, [], length) end
+    CryptoHash.hkdfExpand {hash = hash, prk = prk, info = info, length = length}
 
   (* RFC 8446 section 7.1 HKDF-Expand-Label *)
   fun tls13ExpandLabel {hash : CryptoHash.alg, secret : Word8Vector.vector, label : string, context : Word8Vector.vector, length : int} =
-    let
-      val fullLabel = Byte.stringToBytes ("tls13 " ^ label)
-      val llen = Word8Vector.length fullLabel
-      val clen = Word8Vector.length context
-      val info = Word8Vector.concat [
-        Word8Vector.fromList [
-          Word8.fromInt ((length div 256) mod 256), Word8.fromInt (length mod 256),
-          Word8.fromInt llen
-        ],
-        fullLabel,
-        Word8Vector.fromList [Word8.fromInt clen],
-        context
-      ]
-    in hkdfExpand {hash = hash, prk = secret, info = info, length = length} end
+    CryptoHash.tls13ExpandLabel {hash = hash, secret = secret, label = label, context = context, length = length}
 
   fun tls13DeriveSecret {hash : CryptoHash.alg, secret : Word8Vector.vector, label : string, transcriptHash : Word8Vector.vector} =
     tls13ExpandLabel {hash = hash, secret = secret, label = label, context = transcriptHash, length = CryptoHash.digestSize hash}

@@ -10,11 +10,7 @@ struct
       Plain of SqliteValue.value
     | JsonTagged of SqliteValue.value
 
-  datatype path_step =
-      KeyStep of string
-    | IndexStep of int
-    | TailStep of int
-    | TailAppend
+  datatype path_step = datatype SqliteUtil.json_path_step
 
   (* ---- JSON5 & Strict RFC 8259 parsing via lib/json ---- *)
 
@@ -27,32 +23,8 @@ struct
   fun parseArgToJson (arg : arg_val) : Json.value =
     case arg of
       JsonTagged (SqliteValue.Text s) => parseJsonStrictOrJson5 s
-    | JsonTagged (SqliteValue.Null) => Json.Null
-    | JsonTagged (SqliteValue.Int i) =>
-        let
-          val s = SqliteValue.toText (SqliteValue.Int i)
-        in
-          Json.Number s
-        end
-    | JsonTagged (SqliteValue.Real r) =>
-        if not (Real.isFinite r) then
-          if Real.isNan r then Json.Null
-          else if r < 0.0 then Json.Number "-9e999"
-          else Json.Number "9e999"
-        else Json.Number (SqliteValue.toText (SqliteValue.Real r))
-    | JsonTagged (SqliteValue.Blob _) => raise JsonError "JSON cannot hold BLOB values"
-    | Plain v =>
-        case v of
-          SqliteValue.Null => Json.Null
-        | SqliteValue.Int i => Json.Number (SqliteValue.toText (SqliteValue.Int i))
-        | SqliteValue.Real r =>
-            if not (Real.isFinite r) then
-              if Real.isNan r then Json.Null
-              else if r < 0.0 then Json.Number "-9e999"
-              else Json.Number "9e999"
-            else Json.Number (SqliteValue.toText (SqliteValue.Real r))
-        | SqliteValue.Text s => Json.String s
-        | SqliteValue.Blob _ => raise JsonError "JSON cannot hold BLOB values"
+    | JsonTagged v => SqliteUtil.valToJson JsonError v
+    | Plain v => SqliteUtil.valToJson JsonError v
 
   fun parseInputJsonVal (v : SqliteValue.value) : Json.value option =
     case v of
@@ -64,46 +36,8 @@ struct
         else SOME (Json.Number (SqliteValue.toText (SqliteValue.Real r)))
     | SqliteValue.Text s => SOME (parseJsonStrictOrJson5 s)
 
-  fun jsonNumberToSql (numStr : string) : SqliteValue.value =
-    let
-      val isFloat =
-        CharVector.exists (fn c => c = #"." orelse c = #"e" orelse c = #"E") numStr
-      val smlStr =
-        String.translate
-          (fn #"-" => "~" | #"+" => "" | #"e" => "E" | c => String.str c)
-          numStr
-    in
-      if not isFloat then
-        case Int64.fromString smlStr of
-          SOME iv => SqliteValue.Int iv
-        | NONE =>
-            (case Real.fromString smlStr of
-               SOME rv => if Real.isNan rv then SqliteValue.Null else SqliteValue.Real rv
-             | NONE => SqliteValue.Null)
-      else
-        case Real.fromString smlStr of
-          SOME rv =>
-            if Real.isNan rv then SqliteValue.Null
-            else SqliteValue.Real rv
-        | NONE =>
-            if String.isSubstring "9e999" numStr orelse String.isSubstring "9E999" numStr then
-              if String.size numStr > 0 andalso String.sub (numStr, 0) = #"-" then
-                SqliteValue.Real Real.negInf
-              else
-                SqliteValue.Real Real.posInf
-            else
-              SqliteValue.Null
-    end
-
-  fun jsonToSqlVal (jv : Json.value) : SqliteValue.value =
-    case jv of
-      Json.Null => SqliteValue.Null
-    | Json.Bool true => SqliteValue.Int (1 : Int64.int)
-    | Json.Bool false => SqliteValue.Int (0 : Int64.int)
-    | Json.Number s => jsonNumberToSql s
-    | Json.String s => SqliteValue.Text s
-    | Json.Array _ => SqliteValue.Text (Json.encode jv)
-    | Json.Object _ => SqliteValue.Text (Json.encode jv)
+  val jsonNumberToSql = SqliteUtil.jsonNumberToSql
+  val jsonToSqlVal = SqliteUtil.jsonToSqlVal
 
   fun jsonTypeName (jv : Json.value) : string =
     case jv of
@@ -126,178 +60,10 @@ struct
 
   (* ---- JSON Path parsing and evaluation ---- *)
 
-  fun parsePath (p : string) : path_step list =
-    let
-      val n = String.size p
-      fun parseQuotedKey i =
-        let
-          val buf = CharBuf.new 16
-          fun loop j =
-            if j >= n then raise JsonError ("JSON path error near " ^ p)
-            else
-              let
-                val c = String.sub (p, j)
-              in
-                if c = #"\"" then (CharBuf.toString buf, j + 1)
-                else if c = #"\\" then
-                  if j + 1 >= n then raise JsonError ("JSON path error near " ^ p)
-                  else
-                    let
-                      val esc = String.sub (p, j + 1)
-                    in
-                      case esc of
-                        #"\"" => (CharBuf.pushChar (buf, #"\""); loop (j + 2))
-                      | #"\\" => (CharBuf.pushChar (buf, #"\\"); loop (j + 2))
-                      | #"/" => (CharBuf.pushChar (buf, #"/"); loop (j + 2))
-                      | #"b" => (CharBuf.pushChar (buf, #"\b"); loop (j + 2))
-                      | #"f" => (CharBuf.pushChar (buf, #"\f"); loop (j + 2))
-                      | #"n" => (CharBuf.pushChar (buf, #"\n"); loop (j + 2))
-                      | #"r" => (CharBuf.pushChar (buf, #"\r"); loop (j + 2))
-                      | #"t" => (CharBuf.pushChar (buf, #"\t"); loop (j + 2))
-                      | _ => (CharBuf.pushChar (buf, esc); loop (j + 2))
-                    end
-                else
-                  (CharBuf.pushChar (buf, c); loop (j + 1))
-              end
-        in
-          loop i
-        end
-      fun loop (i, acc) =
-        if i >= n then List.rev acc
-        else
-          let
-            val c = String.sub (p, i)
-          in
-            if c = #"." then
-              if i + 1 >= n then raise JsonError ("JSON path error near " ^ p)
-              else if String.sub (p, i + 1) = #"\"" then
-                let val (k, nextI) = parseQuotedKey (i + 2)
-                in loop (nextI, KeyStep k :: acc) end
-              else
-                let
-                  fun scanKey j =
-                    if j >= n then j
-                    else
-                      let val ch = String.sub (p, j)
-                      in if ch = #"." orelse ch = #"[" then j else scanKey (j + 1) end
-                  val endI = scanKey (i + 1)
-                in
-                  if endI = i + 1 then raise JsonError ("JSON path error near " ^ p)
-                  else loop (endI, KeyStep (String.substring (p, i + 1, endI - (i + 1))) :: acc)
-                end
-            else if c = #"[" then
-              if i + 1 >= n then raise JsonError ("JSON path error near " ^ p)
-              else if String.sub (p, i + 1) = #"#" then
-                if i + 2 < n andalso String.sub (p, i + 2) = #"]" then
-                  if i + 3 = n then List.rev (TailAppend :: acc)
-                  else raise JsonError ("JSON path error near " ^ p)
-                else if i + 3 < n andalso String.sub (p, i + 2) = #"-" then
-                  let
-                    fun scanD j =
-                      if j < n andalso Ascii.isDigit (String.sub (p, j)) then scanD (j + 1) else j
-                    val endD = scanD (i + 3)
-                  in
-                    if endD = i + 3 orelse endD >= n orelse String.sub (p, endD) <> #"]" then
-                      raise JsonError ("JSON path error near " ^ p)
-                    else
-                      case Int.fromString (String.substring (p, i + 3, endD - (i + 3))) of
-                        SOME offset =>
-                          if offset <= 0 then raise JsonError ("JSON path error near " ^ p)
-                          else loop (endD + 1, TailStep offset :: acc)
-                      | NONE => raise JsonError ("JSON path error near " ^ p)
-                  end
-                else
-                  raise JsonError ("JSON path error near " ^ p)
-              else
-                let
-                  fun scanD j =
-                    if j < n andalso Ascii.isDigit (String.sub (p, j)) then scanD (j + 1) else j
-                  val endD = scanD (i + 1)
-                in
-                  if endD = i + 1 orelse endD >= n orelse String.sub (p, endD) <> #"]" then
-                    raise JsonError ("JSON path error near " ^ p)
-                  else
-                    case Int.fromString (String.substring (p, i + 1, endD - (i + 1))) of
-                      SOME idx => loop (endD + 1, IndexStep idx :: acc)
-                    | NONE => raise JsonError ("JSON path error near " ^ p)
-                end
-            else
-              raise JsonError ("JSON path error near " ^ p)
-          end
-    in
-      if n = 0 orelse String.sub (p, 0) <> #"$" then
-        raise JsonError ("JSON path error near " ^ p)
-      else
-        loop (1, [])
-    end
-
-  fun parseArrowPath (v : SqliteValue.value) : path_step list =
-    case v of
-      SqliteValue.Int i =>
-        if i >= 0 then
-          (let val ii = Int64.toInt i
-           in [IndexStep ii]
-           end
-           handle Overflow => [IndexStep ~1])
-        else
-          [KeyStep (SqliteValue.toText v)]
-    | SqliteValue.Real r =>
-        [KeyStep (SqliteValue.toText (SqliteValue.Real r))]
-    | SqliteValue.Text s =>
-        if String.size s > 0 andalso String.sub (s, 0) = #"$" then
-          parsePath s
-        else if String.size s > 0 andalso String.sub (s, 0) = #"[" then
-          parsePath ("$" ^ s)
-        else if String.size s > 0 andalso CharVector.all Ascii.isDigit s then
-          (case Int.fromString s of
-             SOME idx => [IndexStep idx]
-           | NONE => [IndexStep ~1])
-        else
-          [KeyStep s]
-    | SqliteValue.Blob _ =>
-        let val s = SqliteValue.toText v
-        in
-          if String.size s > 0 andalso String.sub (s, 0) = #"$" then
-            parsePath s
-          else if String.size s > 0 andalso String.sub (s, 0) = #"[" then
-            parsePath ("$" ^ s)
-          else if String.size s > 0 andalso CharVector.all Ascii.isDigit s then
-            (case Int.fromString s of
-               SOME idx => [IndexStep idx]
-             | NONE => [IndexStep ~1])
-          else
-            [KeyStep s]
-        end
-    | SqliteValue.Null => []
-
-  fun resolveArrayIdx (len : int, step : path_step) : int option =
-    case step of
-      IndexStep idx => if idx >= 0 andalso idx < len then SOME idx else NONE
-    | TailStep off =>
-        let val idx = len - off
-        in if idx >= 0 andalso idx < len then SOME idx else NONE end
-    | _ => NONE
-
-  fun extractAtPath (jv : Json.value, steps : path_step list) : Json.value option =
-    case steps of
-      [] => SOME jv
-    | step :: rest =>
-        (case (jv, step) of
-           (Json.Object kvs, KeyStep k) =>
-             let
-               fun findKey [] = NONE
-                 | findKey ((key, v) :: xs) =
-                     if key = k then SOME v else findKey xs
-             in
-               case findKey kvs of
-                 NONE => NONE
-               | SOME child => extractAtPath (child, rest)
-             end
-         | (Json.Array xs, _) =>
-             (case resolveArrayIdx (List.length xs, step) of
-                NONE => NONE
-              | SOME idx => extractAtPath (List.nth (xs, idx), rest))
-         | _ => NONE)
+  val parsePath = SqliteUtil.parseJsonPath JsonError
+  val parseArrowPath = SqliteUtil.parseJsonArrowVal JsonError
+  val resolveArrayIdx = SqliteUtil.resolveArrayIdx
+  val extractAtPath = SqliteUtil.extractAtPath
 
   datatype mutate_mode =
       MutInsert
@@ -345,9 +111,9 @@ struct
                   (case mode of
                      MutInsert => jv
                    | MutReplace =>
-                       Json.Array (List.tabulate (List.length xs, fn i => if i = idx then newVal else List.nth (xs, i)))
+                       Json.Array (SqliteUtil.listReplaceAt (xs, idx, fn _ => newVal))
                    | MutSet =>
-                       Json.Array (List.tabulate (List.length xs, fn i => if i = idx then newVal else List.nth (xs, i)))))
+                       Json.Array (SqliteUtil.listReplaceAt (xs, idx, fn _ => newVal))))
          | _ => jv)
     | step :: rest =>
         (case (jv, step) of
@@ -365,10 +131,7 @@ struct
                 NONE => jv
               | SOME idx =>
                   Json.Array
-                    (List.tabulate
-                       (List.length xs,
-                        fn i => if i = idx then mutateAtPath (mode, List.nth (xs, i), rest, newVal)
-                                else List.nth (xs, i))))
+                    (SqliteUtil.listReplaceAt (xs, idx, fn el => mutateAtPath (mode, el, rest, newVal))))
          | _ => jv)
 
   fun removeAtPath (jv : Json.value, steps : path_step list) : Json.value option =
@@ -812,8 +575,11 @@ struct
                  (case resolveArrayIdx (List.length xs, step) of
                     NONE => NONE
                   | SOME idx =>
-                      walk (List.nth (xs, idx), rest, SqliteValue.Int (Int64.fromInt idx),
-                            curFull ^ "[" ^ Int.toString idx ^ "]", curFull))
+                      case SqliteUtil.listNthOpt (xs, idx) of
+                        NONE => NONE
+                      | SOME elem =>
+                          walk (elem, rest, SqliteValue.Int (Int64.fromInt idx),
+                                curFull ^ "[" ^ Int.toString idx ^ "]", curFull))
              | _ => NONE)
     in
       walk (jv, steps, SqliteValue.Null, "$", "$")

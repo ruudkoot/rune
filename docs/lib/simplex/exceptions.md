@@ -4,7 +4,8 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `Domain`: [`restore`](sig/SIMPLEX.md#val-restore) of SIMPLEX
+- `Domain`: [`restore`](sig/SIMPLEX.md#val-restore) of SIMPLEX, [`addConstraint`](sig/SIMPLEX.md#val-addconstraint) of SIMPLEX, [`addConstraintWithBudget`](sig/SIMPLEX.md#val-addconstraintwithbudget) of SIMPLEX, [`inf`](sig/SIMPLEX.md#val-inf) of SIMPLEX, [`infWithBudget`](sig/SIMPLEX.md#val-infwithbudget) of SIMPLEX, [`sup`](sig/SIMPLEX.md#val-sup) of SIMPLEX, [`supWithBudget`](sig/SIMPLEX.md#val-supwithbudget) of SIMPLEX, [`bbInf`](sig/SIMPLEX.md#val-bbinf) of SIMPLEX, [`bbInfWithBudget`](sig/SIMPLEX.md#val-bbinfwithbudget) of SIMPLEX, [`projectWithBudget`](sig/SIMPLEX.md#val-projectwithbudget) of SIMPLEX
+- `Subscript`: [`project`](sig/SIMPLEX.md#val-project) of SIMPLEX
 
 ---
 

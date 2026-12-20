@@ -5,7 +5,7 @@
    Unicode code points) for reader datums, error reporting, and downstream
    macro expansion.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_SOURCE =
 sig
   (* ---- Source positions and spans ---- *)

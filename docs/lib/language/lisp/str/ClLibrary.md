@@ -1,6 +1,6 @@
 # structure ClLibrary
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClLibrary**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClLibrary**
 
 |  |  |
 | --- | --- |
@@ -17,7 +17,7 @@ structure ClLibrary :> CL_LIBRARY
 ```
 
 ANSI Common Lisp standard library manifest loader and opt-in extension
-registry (`cl_library_sig.sml`).
+registry ([`CL_LIBRARY`](../sig/CL_LIBRARY.md)).
 
 ## Members
 

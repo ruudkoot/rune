@@ -111,7 +111,7 @@ struct
       val src = "<!DOCTYPE html><html><head><meta charset=\"windows-1252\"></head><body></body></html>"
       val doc = Html.parse src
       val () = check ("encoding is preserved from meta",
-                      #encoding doc = WhatwgEncoding.Windows1252)
+                      #encoding doc = Encoding.Windows1252)
     in
       ()
     end

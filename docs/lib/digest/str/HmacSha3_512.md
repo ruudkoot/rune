@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`HMAC`](../sig/HMAC.md) |
 | Status | required |
-| Members | 9 |
+| Members | 12 |
 | Tests | not listed |
 | Source | [lib/digest/hmac\_fn.sml](../../../../lib/digest/hmac_fn.sml) |
 
@@ -24,15 +24,18 @@ What each means is on [`HMAC`](../sig/HMAC.md); the types are this structure's o
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`state`](../sig/HMAC.md#type-state) | *a type of its own* |
-| val | [`finish`](../sig/HMAC.md#val-finish) | `state -> Word8Vector.vector` |
-| val | [`init`](../sig/HMAC.md#val-init) | `Word8Vector.vector -> state` |
+| type | [`context`](../sig/HMAC.md#type-context) | *a type of its own* |
+| val | [`finish`](../sig/HMAC.md#val-finish) | `context -> Word8Vector.vector` |
+| val | [`finishHex`](../sig/HMAC.md#val-finishhex) | `context -> string` |
+| val | [`init`](../sig/HMAC.md#val-init) | `Word8Vector.vector -> context` |
 | val | [`mac`](../sig/HMAC.md#val-mac) | `{key : Word8Vector.vector, message : Word8Vector.vector} -> Word8Vector.vector` |
+| val | [`macHex`](../sig/HMAC.md#val-machex) | `{key : Word8Vector.vector, message : Word8Vector.vector} -> string` |
 | val | [`macParts`](../sig/HMAC.md#val-macparts) | `{key : Word8Vector.vector, parts : Word8Vector.vector list} -> Word8Vector.vector` |
-| val | [`macString`](../sig/HMAC.md#val-macstring) | `{key : string, message : string} -> string` |
+| val | [`macString`](../sig/HMAC.md#val-macstring) | `{key : string, message : string} -> Word8Vector.vector` |
 | val | [`size`](../sig/HMAC.md#val-size) | `int` |
-| val | [`update`](../sig/HMAC.md#val-update) | `state * Word8Vector.vector -> state` |
-| val | [`updateSlice`](../sig/HMAC.md#val-updateslice) | `state * Word8VectorSlice.slice -> state` |
+| val | [`update`](../sig/HMAC.md#val-update) | `context * Word8Vector.vector -> context` |
+| val | [`updateSlice`](../sig/HMAC.md#val-updateslice) | `context * Word8VectorSlice.slice -> context` |
+| val | [`updateString`](../sig/HMAC.md#val-updatestring) | `context * string -> context` |
 
 ---
 

@@ -124,11 +124,11 @@ struct
   (* the program's functions, each with its variables' types *)
   fun shapes (what, fs : (func * (var * Ty.ty) list) list, wanted) =
     let
-      val tys = IntTable.table 8
+      val tys = StampTable.table 8
       val () = List.app (fn (f : func, ts) =>
-                           let val t = IntTable.table 8 in List.app (fn (x, ty) => IntTable.insert (t, x, ty)) ts; IntTable.insert (tys, #id f, t) end)
+                           let val t = StampTable.table 8 in List.app (fn (x, ty) => StampTable.insert (t, x, ty)) ts; StampTable.insert (tys, #id f, t) end)
                         fs
-      fun tysOf id = case IntTable.find (tys, id) of SOME t => (fn x => IntTable.find (t, x)) | NONE => (fn _ => NONE)
+      fun tysOf id = case StampTable.find (tys, id) of SOME t => (fn x => StampTable.find (t, x)) | NONE => (fn _ => NONE)
     in checked ("shapes: " ^ what, fn () => LowShapes.checkWith tysOf (List.map #1 fs), wanted) end
   (* one function of a parameter v0 of datatype st, whose blocks are given *)
   fun onSt (what, blocks, ts, wanted) = shapes (what, [(funcP (0, [0], 0, blocks), (0, sty) :: ts)], wanted)
@@ -379,7 +379,7 @@ struct
   val ga = Ty.gen 77
   fun lambdaRules () =
     let
-      val () = IntTable.insert (Ty.exnArgs, 70, SOME Types.intTy)
+      val () = StampTable.insert (Ty.exnArgs, 70, SOME Types.intTy)
       (* a copy is registered where a lint will look, from level 1 *)
       val saved = !Pass.lintGiven
       val () = Pass.lintGiven := SOME 0

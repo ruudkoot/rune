@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 25 of 25 entries documented |
+| Documentation | 30 of 30 entries documented |
 | Tests | not listed |
 | Source | [lib/archive/archive\_fs\_sig.sml](../../../../lib/archive/archive_fs_sig.sml) |
 
@@ -78,6 +78,17 @@ sig
     | <a href="#con-escapedtarget">EscapedTarget</a> of string
     | <a href="#con-hardlinkfserror">HardlinkFsError</a> of fs_error
     | <a href="#con-hardlinkexistingerror">HardlinkExistingError</a> of existing_error
+  datatype <a href="#type-symlink_error">symlink_error</a> =
+      <a href="#con-unsafelinktarget">UnsafeLinkTarget</a> of string
+    | <a href="#con-symlinkfserror">SymlinkFsError</a> of fs_error
+    | <a href="#con-symlinkexistingerror">SymlinkExistingError</a> of existing_error
+  type <a href="#type-stat_meta">stat_meta</a> = {
+    <a href="#fld-stat_meta.size">size</a> : IntInf.int,
+    <a href="#fld-stat_meta.mode">mode</a> : Word32.word,
+    <a href="#fld-stat_meta.mtime">mtime</a> : DateTime.instant,
+    <a href="#fld-stat_meta.isdir">isDir</a> : bool,
+    <a href="#fld-stat_meta.islink">isLink</a> : bool
+  }
   val <a href="#val-pathexists">pathExists</a> : string -&gt; bool
   val <a href="#val-iscontained">isContained</a> : {<a href="#fld-iscontained.rootreal">rootReal</a> : string, <a href="#fld-iscontained.canonicalpath">canonicalPath</a> : string} -&gt; bool
   val <a href="#val-ensuredestroot">ensureDestRoot</a> : string -&gt; string
@@ -99,8 +110,31 @@ sig
     <a href="#fld-createhardlinksafe.overwrite">overwrite</a> : overwrite_policy,
     <a href="#fld-createhardlinksafe.onerror">onError</a> : hardlink_error -&gt; 'a
   } -&gt; {dirsCreated : int, created : bool}
-  val <a href="#val-modebitstoposix">modeBitsToPosix</a> : {<a href="#fld-modebitstoposix.mode">mode</a> : Word32.word, <a href="#fld-modebitstoposix.stripspecial">stripSpecial</a> : bool} -&gt; Posix.FileSys.S.mode
-  val <a href="#val-posixmodetoword32">posixModeToWord32</a> : Posix.FileSys.ST.stat -&gt; Word32.word
+  val <a href="#val-createsymlinksafe">createSymlinkSafe</a> : {
+    <a href="#fld-createsymlinksafe.rootreal">rootReal</a> : string,
+    <a href="#fld-createsymlinksafe.entrysegments">entrySegments</a> : string list,
+    <a href="#fld-createsymlinksafe.targetraw">targetRaw</a> : string,
+    <a href="#fld-createsymlinksafe.overwrite">overwrite</a> : overwrite_policy,
+    <a href="#fld-createsymlinksafe.onerror">onError</a> : symlink_error -&gt; 'a
+  } -&gt; {dirsCreated : int, created : bool}
+  val <a href="#val-extractfilesafe">extractFileSafe</a> : {
+    <a href="#fld-extractfilesafe.rootreal">rootReal</a> : string,
+    <a href="#fld-extractfilesafe.entrysegments">entrySegments</a> : string list,
+    <a href="#fld-extractfilesafe.overwrite">overwrite</a> : overwrite_policy,
+    <a href="#fld-extractfilesafe.mode">mode</a> : Word32.word option,
+    <a href="#fld-extractfilesafe.mtime">mtime</a> : DateTime.instant option,
+    <a href="#fld-extractfilesafe.stripspecial">stripSpecial</a> : bool,
+    <a href="#fld-extractfilesafe.writeto">writeTo</a> : ByteSink.sink -&gt; IntInf.int,
+    <a href="#fld-extractfilesafe.onfserror">onFsError</a> : fs_error -&gt; 'a,
+    <a href="#fld-extractfilesafe.onexistingerror">onExistingError</a> : existing_error -&gt; 'b
+  } -&gt; {dirsCreated : int, extracted : bool, bytesWritten : IntInf.int}
+  val <a href="#val-streamdiskfile">streamDiskFile</a> : {
+    <a href="#fld-streamdiskfile.path">path</a> : string,
+    <a href="#fld-streamdiskfile.chunksize">chunkSize</a> : int,
+    <a href="#fld-streamdiskfile.onchunk">onChunk</a> : Word8VectorSlice.slice -&gt; unit
+  } -&gt; IntInf.int
+  val <a href="#val-statmeta">statMeta</a> : string -&gt; stat_meta
+  val <a href="#val-lstatmeta">lstatMeta</a> : string -&gt; stat_meta
   val <a href="#val-applyunixmode">applyUnixMode</a> : {<a href="#fld-applyunixmode.path">path</a> : string, <a href="#fld-applyunixmode.mode">mode</a> : Word32.word, <a href="#fld-applyunixmode.stripspecial">stripSpecial</a> : bool} -&gt; unit
   val <a href="#val-applymtime">applyMtime</a> : {<a href="#fld-applymtime.path">path</a> : string, <a href="#fld-applymtime.instant">instant</a> : DateTime.instant} -&gt; unit
   val <a href="#val-readsortednames">readSortedNames</a> : string -&gt; string list
@@ -313,6 +347,45 @@ Failure categories reported by [`createHardlinkSafe`](#val-createhardlinksafe) v
 | <a name="con-hardlinkfserror"></a>`HardlinkFsError` | `fs_error` |  |
 | <a name="con-hardlinkexistingerror"></a>`HardlinkExistingError` | `existing_error` |  |
 
+### <a name="type-symlink_error"></a>`symlink_error`
+
+```sml
+datatype symlink_error =
+    UnsafeLinkTarget of string
+  | SymlinkFsError of fs_error
+  | SymlinkExistingError of existing_error
+```
+
+Failure categories reported by [`createSymlinkSafe`](#val-createsymlinksafe) via caller error callbacks.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-unsafelinktarget"></a>`UnsafeLinkTarget` | `string` |  |
+| <a name="con-symlinkfserror"></a>`SymlinkFsError` | `fs_error` |  |
+| <a name="con-symlinkexistingerror"></a>`SymlinkExistingError` | `existing_error` |  |
+
+### <a name="type-stat_meta"></a>`stat_meta`
+
+```sml
+type stat_meta = {
+  size : IntInf.int,
+  mode : Word32.word,
+  mtime : DateTime.instant,
+  isDir : bool,
+  isLink : bool
+}
+```
+
+Platform-neutral filesystem metadata snapshot returned by [`statMeta`](#val-statmeta) / [`lstatMeta`](#val-lstatmeta).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-stat_meta.size"></a>`size` | `IntInf.int` |  |
+| <a name="fld-stat_meta.mode"></a>`mode` | `Word32.word` |  |
+| <a name="fld-stat_meta.mtime"></a>`mtime` | `DateTime.instant` |  |
+| <a name="fld-stat_meta.isdir"></a>`isDir` | `bool` |  |
+| <a name="fld-stat_meta.islink"></a>`isLink` | `bool` |  |
+
 ### <a name="val-pathexists"></a>`pathExists`
 
 ```sml
@@ -421,26 +494,99 @@ Links only to an already-extracted regular file inside `rootReal`.
 | <a name="fld-createhardlinksafe.overwrite"></a>`overwrite` | `overwrite_policy` |  |
 | <a name="fld-createhardlinksafe.onerror"></a>`onError` | `hardlink_error -> 'a` |  |
 
-### <a name="val-modebitstoposix"></a>`modeBitsToPosix`
+### <a name="val-createsymlinksafe"></a>`createSymlinkSafe`
 
 ```sml
-val modeBitsToPosix : {mode : Word32.word, stripSpecial : bool} -> Posix.FileSys.S.mode
+val createSymlinkSafe : {
+  rootReal : string,
+  entrySegments : string list,
+  targetRaw : string,
+  overwrite : overwrite_policy,
+  onError : symlink_error -> 'a
+} -> {dirsCreated : int, created : bool}
 ```
 
-`modeBitsToPosix {mode, stripSpecial}` converts Unix permission bits (`0o0000..0o7777`) to [`Posix.FileSys.S.mode`](../../basis/sig/POSIX_FILE_SYS.md#type-s.mode), stripping setuid/setgid when `stripSpecial = true`.
+`createSymlinkSafe {rootReal, entrySegments, targetRaw, overwrite, onError}`
+safely creates a contained relative symlink inside `rootReal`.
+
+Verifies [`ArchivePath.isSafeRelativeSymlinkTarget`](../sig/ARCHIVE_PATH.md#val-issaferelativesymlinktarget), creates safe parent
+directories, and enforces `overwrite` before creating the symlink.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-modebitstoposix.mode"></a>`mode` | `Word32.word` |  |
-| <a name="fld-modebitstoposix.stripspecial"></a>`stripSpecial` | `bool` |  |
+| <a name="fld-createsymlinksafe.rootreal"></a>`rootReal` | `string` |  |
+| <a name="fld-createsymlinksafe.entrysegments"></a>`entrySegments` | `string list` |  |
+| <a name="fld-createsymlinksafe.targetraw"></a>`targetRaw` | `string` |  |
+| <a name="fld-createsymlinksafe.overwrite"></a>`overwrite` | `overwrite_policy` |  |
+| <a name="fld-createsymlinksafe.onerror"></a>`onError` | `symlink_error -> 'a` |  |
 
-### <a name="val-posixmodetoword32"></a>`posixModeToWord32`
+### <a name="val-extractfilesafe"></a>`extractFileSafe`
 
 ```sml
-val posixModeToWord32 : Posix.FileSys.ST.stat -> Word32.word
+val extractFileSafe : {
+  rootReal : string,
+  entrySegments : string list,
+  overwrite : overwrite_policy,
+  mode : Word32.word option,
+  mtime : DateTime.instant option,
+  stripSpecial : bool,
+  writeTo : ByteSink.sink -> IntInf.int,
+  onFsError : fs_error -> 'a,
+  onExistingError : existing_error -> 'b
+} -> {dirsCreated : int, extracted : bool, bytesWritten : IntInf.int}
 ```
 
-`posixModeToWord32 st` extracts permission bits (`0o0000..0o0777`) from a [`Posix.FileSys.ST.stat`](../../basis/sig/POSIX_FILE_SYS.md#type-st.stat) record.
+`extractFileSafe opts` safely extracts a regular file under `rootReal`.
+
+Creates parent directories for `#entrySegments opts`, enforces
+`#overwrite opts`, opens a [`ByteSink.sink`](../../io/sig/BYTE_SINK.md#type-sink), streams payload via
+`#writeTo opts`, and restores permissions and modification time.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-extractfilesafe.rootreal"></a>`rootReal` | `string` |  |
+| <a name="fld-extractfilesafe.entrysegments"></a>`entrySegments` | `string list` |  |
+| <a name="fld-extractfilesafe.overwrite"></a>`overwrite` | `overwrite_policy` |  |
+| <a name="fld-extractfilesafe.mode"></a>`mode` | `Word32.word option` |  |
+| <a name="fld-extractfilesafe.mtime"></a>`mtime` | `DateTime.instant option` |  |
+| <a name="fld-extractfilesafe.stripspecial"></a>`stripSpecial` | `bool` |  |
+| <a name="fld-extractfilesafe.writeto"></a>`writeTo` | `ByteSink.sink -> IntInf.int` |  |
+| <a name="fld-extractfilesafe.onfserror"></a>`onFsError` | `fs_error -> 'a` |  |
+| <a name="fld-extractfilesafe.onexistingerror"></a>`onExistingError` | `existing_error -> 'b` |  |
+
+### <a name="val-streamdiskfile"></a>`streamDiskFile`
+
+```sml
+val streamDiskFile : {
+  path : string,
+  chunkSize : int,
+  onChunk : Word8VectorSlice.slice -> unit
+} -> IntInf.int
+```
+
+`streamDiskFile {path, chunkSize, onChunk}` reads `path` in chunks of up to `chunkSize` bytes, calling `onChunk` and returning total bytes read.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-streamdiskfile.path"></a>`path` | `string` |  |
+| <a name="fld-streamdiskfile.chunksize"></a>`chunkSize` | `int` |  |
+| <a name="fld-streamdiskfile.onchunk"></a>`onChunk` | `Word8VectorSlice.slice -> unit` |  |
+
+### <a name="val-statmeta"></a>`statMeta`
+
+```sml
+val statMeta : string -> stat_meta
+```
+
+`statMeta path` returns filesystem metadata for `path`, following symbolic links.
+
+### <a name="val-lstatmeta"></a>`lstatMeta`
+
+```sml
+val lstatMeta : string -> stat_meta
+```
+
+`lstatMeta path` returns filesystem metadata for `path`, without following a final symbolic link.
 
 ### <a name="val-applyunixmode"></a>`applyUnixMode`
 

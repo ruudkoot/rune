@@ -1,4 +1,4 @@
-(* GC-safe ANSI Common Lisp hash tables (`cl_hashtab_sig.sml`).
+(* GC-safe ANSI Common Lisp hash tables (`CL_HASHTAB`).
 
    Implements: CL_HASHTAB *)
 structure ClHashtab :> CL_HASHTAB =

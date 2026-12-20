@@ -1,0 +1,8 @@
+(* Portable deterministic S-expression reader, pretty-printer, and IR text
+   codec primitives (docs/plans/lib/lib-refactor3.md, D4). *)
+requires collections unicode source pretty end
+exports (signature SEXPR, structure Sexpr)
+annotate "demand" in
+  sexpr_sig.sml
+  sexpr.sml
+end

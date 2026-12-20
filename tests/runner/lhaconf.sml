@@ -18,67 +18,21 @@
      --list               List available check groups *)
 structure LhaConf : sig val run : string list -> unit end =
 struct
-  val tmpSeq = ref 0
-
-  fun trim s =
-    let
-      val n = String.size s
-      fun isSp c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
-      fun lo i = if i < n andalso isSp (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isSp (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s =
-    "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-
-  fun exists p = OS.FileSys.access (p, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  val exists = Sh.exists
   fun isExec p = OS.FileSys.access (p, [OS.FileSys.A_EXEC]) handle OS.SysErr _ => false
-  fun isDir p = OS.FileSys.isDir p handle OS.SysErr _ => false
-
-  fun readBytes p =
-    let val ins = BinIO.openIn p
-        val v = BinIO.inputAll ins handle e => (BinIO.closeIn ins; raise e)
-        val () = BinIO.closeIn ins
-    in v end
-
-  fun writeBytes (p, v) =
-    let val outs = BinIO.openOut p
-        val () = (BinIO.output (outs, v); BinIO.closeOut outs) handle e => (BinIO.closeOut outs; raise e)
-    in () end
-
-  fun mkTmp suffix =
-    let
-      val id = !tmpSeq
-      val () = tmpSeq := id + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-    in "/tmp/opencode/lhaconf_" ^ Int.toString pid ^ "_" ^ Int.toString id ^ suffix end
-
-  fun rmFile p = (OS.FileSys.remove p) handle OS.SysErr _ => ()
-
-  fun rmTree path =
-    if not (ArchiveFs.pathExists path) then ()
-    else if OS.FileSys.isLink path then OS.FileSys.remove path
-    else if OS.FileSys.isDir path then
-      let
-        val ds = OS.FileSys.openDir path
-        fun lp () =
-          case OS.FileSys.readDir ds of
-            NONE => OS.FileSys.closeDir ds
-          | SOME n =>
-              (if n <> "." andalso n <> ".." then rmTree (OS.Path.concat (path, n)) else ();
-               lp ())
-      in lp (); OS.FileSys.rmDir path end
-    else OS.FileSys.remove path
+  val isDir = Sh.isDir
+  val readBytes = FileIo.readBytes
+  val writeBytes = FileIo.writeBytes
 
   fun runShell cmd =
-    let
-      val outFile = mkTmp ".out"
-      val status = OS.Process.system ("{ " ^ cmd ^ " ; } > " ^ shQuote outFile ^ " 2>&1")
-      val output = if exists outFile then Byte.bytesToString (readBytes outFile) else ""
-      val () = rmFile outFile
-    in (OS.Process.isSuccess status, output) end
+    ConfHarness.withTempDir "lhaconf_sh" (fn dir =>
+      let
+        val outFile = dir ^ "/out.txt"
+        val status = OS.Process.system ("{ " ^ cmd ^ " ; } > " ^ shQuote outFile ^ " 2>&1")
+        val output = if exists outFile then Byte.bytesToString (readBytes outFile) else ""
+      in (OS.Process.isSuccess status, output) end)
 
   fun whichCmd name =
     let val (ok, out) = runShell ("command -v " ^ shQuote name)
@@ -330,28 +284,30 @@ struct
              (LhaFormat.Level3, LhaFormat.Lh7, false, false)
            ]
            fun testCombo (lvl, m, sym, sfx) =
-             let
-               val p = mkTmp ".lzh"
-               val bytes = mkRichArchive (lvl, m, sym, sfx)
-               val () = writeBytes (p, bytes)
-               val (ok, out) = runShell (shQuote lhasa ^ " t " ^ shQuote p)
-               val () = rmFile p
-             in
-               checkCond (ok, "lhasa t failed for L" ^ Int.toString (LhaFormat.levelToInt lvl) ^ " " ^ LhaFormat.methodToTag m ^ ": " ^ out)
-             end
+             ConfHarness.withTempDir "lhaconf_lhasa" (fn dir =>
+               let
+                 val p = dir ^ "/test.lzh"
+                 val bytes = mkRichArchive (lvl, m, sym, sfx)
+                 val () = writeBytes (p, bytes)
+                 val (ok, out) = runShell (shQuote lhasa ^ " t " ^ shQuote p)
+               in
+                 checkCond (ok, "lhasa t failed for L" ^ Int.toString (LhaFormat.levelToInt lvl) ^ " " ^ LhaFormat.methodToTag m ^ ": " ^ out)
+               end)
            val () = List.app testCombo combos
            (* Also verify LhaEditor convertHeaderLevel + appendToFile with lhasa t *)
-           val pEd = mkTmp "_ed.lzh"
-           val base0 = mkRichArchive (LhaFormat.Level0, LhaFormat.Lh5, false, false)
-           val ed = LhaEditor.openBytes base0
-           val () = LhaEditor.convertHeaderLevel ed LhaFormat.Level2
-           val () = LhaEditor.commitToFile Lha.defaultWriteOptions ed pEd
-           val () = LhaEditor.close ed
-           val () = LhaEditor.appendToFile Lha.defaultWriteOptions pEd [
-             {header = Lha.makeEntryHeader "appended.txt", data = Byte.stringToBytes "appended via O(delta)!"}
-           ]
-           val (okEd, outEd) = runShell (shQuote lhasa ^ " t " ^ shQuote pEd)
-           val () = rmFile pEd
+           val (okEd, outEd) =
+             ConfHarness.withTempDir "lhaconf_ed" (fn dir =>
+               let
+                 val pEd = dir ^ "/ed.lzh"
+                 val base0 = mkRichArchive (LhaFormat.Level0, LhaFormat.Lh5, false, false)
+                 val ed = LhaEditor.openBytes base0
+                 val () = LhaEditor.convertHeaderLevel ed LhaFormat.Level2
+                 val () = LhaEditor.commitToFile Lha.defaultWriteOptions ed pEd
+                 val () = LhaEditor.close ed
+                 val () = LhaEditor.appendToFile Lha.defaultWriteOptions pEd [
+                   {header = Lha.makeEntryHeader "appended.txt", data = Byte.stringToBytes "appended via O(delta)!"}
+                 ]
+               in runShell (shQuote lhasa ^ " t " ^ shQuote pEd) end)
            val () = checkCond (okEd, "lhasa t failed on LhaEditor + appendToFile: " ^ outEd)
          in StPass "14 Rune -> lhasa checks (Levels 0-3, -lh0-/-lh1-/-lh4-..-lh7-/-lhx-/-lzs-/-lz5-, symlinks, SFX, LhaEditor)" end)
         handle Fail m => StFail m
@@ -361,29 +317,27 @@ struct
     case binOpt of
       NONE => StSkip "jlha not found (install: sudo apt-get install jlha-utils)"
     | SOME jlha =>
-        (let
-           val work = mkTmp "_jlha"
-           val () = OS.FileSys.mkDir work
-           val inTxt = work ^ "/sample.txt"
-           val sampleData = mkRepeat ("Bidirectional jlha <-> Rune LHA test payload!\n", 40)
-           val () = writeBytes (inTxt, sampleData)
-           (* 1. Reference -> Rune: jlha creates archive, Rune reads & verifies *)
-           val refLzh = work ^ "/from_jlha.lzh"
-           val (okA, outA) = runShell ("cd " ^ shQuote work ^ " && " ^ shQuote jlha ^ " a " ^ shQuote refLzh ^ " sample.txt")
-           val () = checkCond (okA, "jlha a failed: " ^ outA)
-           val aRef = Lha.openFile refLzh
-           val () = checkCond (null (Lha.verifyAll aRef), "Rune verifyAll failed on jlha archive")
-           val () = checkCond (Lha.readEntry (aRef, Lha.entryAt (aRef, 0)) = sampleData, "Rune payload mismatch on jlha archive")
-           val () = Lha.close aRef
-           (* 2. Rune -> Reference: Rune creates L1/L2 -lh5- and -lh0-, jlha t verifies *)
-           val runeLzh = work ^ "/from_rune.lzh"
-           val () = Lha.createFile Lha.defaultWriteOptions runeLzh [
-             {header = Lha.makeEntryHeader "hello.txt", data = sampleData}
-           ]
-           val (okT, outT) = runShell (shQuote jlha ^ " t " ^ shQuote runeLzh)
-           val () = rmTree work
-           val () = checkCond (okT, "jlha t failed on Rune L2 -lh5-: " ^ outT)
-         in StPass "bidirectional jlha <-> Rune verified (jlha -> Rune + Rune -> jlha)" end)
+        ConfHarness.withTempDir "lhaconf_jlha" (fn work =>
+          let
+            val inTxt = work ^ "/sample.txt"
+            val sampleData = mkRepeat ("Bidirectional jlha <-> Rune LHA test payload!\n", 40)
+            val () = writeBytes (inTxt, sampleData)
+            (* 1. Reference -> Rune: jlha creates archive, Rune reads & verifies *)
+            val refLzh = work ^ "/from_jlha.lzh"
+            val (okA, outA) = runShell ("cd " ^ shQuote work ^ " && " ^ shQuote jlha ^ " a " ^ shQuote refLzh ^ " sample.txt")
+            val () = checkCond (okA, "jlha a failed: " ^ outA)
+            val aRef = Lha.openFile refLzh
+            val () = checkCond (null (Lha.verifyAll aRef), "Rune verifyAll failed on jlha archive")
+            val () = checkCond (Lha.readEntry (aRef, Lha.entryAt (aRef, 0)) = sampleData, "Rune payload mismatch on jlha archive")
+            val () = Lha.close aRef
+            (* 2. Rune -> Reference: Rune creates L1/L2 -lh5- and -lh0-, jlha t verifies *)
+            val runeLzh = work ^ "/from_rune.lzh"
+            val () = Lha.createFile Lha.defaultWriteOptions runeLzh [
+              {header = Lha.makeEntryHeader "hello.txt", data = sampleData}
+            ]
+            val (okT, outT) = runShell (shQuote jlha ^ " t " ^ shQuote runeLzh)
+            val () = checkCond (okT, "jlha t failed on Rune L2 -lh5-: " ^ outT)
+          in StPass "bidirectional jlha <-> Rune verified (jlha -> Rune + Rune -> jlha)" end)
         handle Fail m => StFail m
              | ex => StFail (exnMessage ex)
 
@@ -401,19 +355,17 @@ struct
              (LhaFormat.Level3, LhaFormat.Lh5, true)
            ]
            fun checkOne (lvl, m, sym) =
-             let
-               val work = mkTmp "_bsdtar"
-               val () = OS.FileSys.mkDir work
-               val p = work ^ "/a.lzh"
-               val outD = work ^ "/out"
-               val () = OS.FileSys.mkDir outD
-               val () = writeBytes (p, mkRichArchive (lvl, m, sym, false))
-               val (ok, out) = runShell (shQuote bsdtar ^ " -xf " ^ shQuote p ^ " -C " ^ shQuote outD)
-               val okBig = ok andalso exists (outD ^ "/big.txt")
-               val () = rmTree work
-             in
-               checkCond (okBig, "bsdtar -xf failed for L" ^ Int.toString (LhaFormat.levelToInt lvl) ^ " " ^ LhaFormat.methodToTag m ^ ": " ^ out)
-             end
+             ConfHarness.withTempDir "lhaconf_bsdtar" (fn work =>
+               let
+                 val p = work ^ "/a.lzh"
+                 val outD = work ^ "/out"
+                 val () = FileIo.mkdirs outD
+                 val () = writeBytes (p, mkRichArchive (lvl, m, sym, false))
+                 val (ok, out) = runShell (shQuote bsdtar ^ " -xf " ^ shQuote p ^ " -C " ^ shQuote outD)
+                 val okBig = ok andalso exists (outD ^ "/big.txt")
+               in
+                 checkCond (okBig, "bsdtar -xf failed for L" ^ Int.toString (LhaFormat.levelToInt lvl) ^ " " ^ LhaFormat.methodToTag m ^ ": " ^ out)
+               end)
            val () = List.app checkOne combos
          in StPass "6 Rune -> bsdtar/libarchive extraction checks (Levels 0-3, -lh5-/-lh6-/-lh7-, symlinks)" end)
         handle Fail m => StFail m
@@ -435,15 +387,15 @@ struct
              (LhaFormat.Level2, LhaFormat.Lh7)
            ]
            fun checkOne (lvl, m) =
-             let
-               val p = mkTmp ".lzh"
-               val () = writeBytes (p, mkRichArchive (lvl, m, false, false))
-               val (ok, out) = runShell (shQuote bin7z ^ " t " ^ shQuote p)
-               val () = rmFile p
-             in
-               checkCond (ok andalso String.isSubstring "Everything is Ok" out,
-                          "7z t failed for L" ^ Int.toString (LhaFormat.levelToInt lvl) ^ " " ^ LhaFormat.methodToTag m ^ ": " ^ out)
-             end
+             ConfHarness.withTempDir "lhaconf_7z" (fn dir =>
+               let
+                 val p = dir ^ "/a.lzh"
+                 val () = writeBytes (p, mkRichArchive (lvl, m, false, false))
+                 val (ok, out) = runShell (shQuote bin7z ^ " t " ^ shQuote p)
+               in
+                 checkCond (ok andalso String.isSubstring "Everything is Ok" out,
+                            "7z t failed for L" ^ Int.toString (LhaFormat.levelToInt lvl) ^ " " ^ LhaFormat.methodToTag m ^ ": " ^ out)
+               end)
            val () = List.app checkOne combos
          in StPass "7 Rune -> 7-Zip checks (Levels 0-2, -lh0-/-lh4-/-lh5-/-lh6-/-lh7-)" end)
         handle Fail m => StFail m
@@ -463,17 +415,15 @@ struct
              (LhaFormat.Level2, LhaFormat.Lh7)
            ]
            fun checkOne (lvl, m) =
-             let
-               val work = mkTmp "_unar"
-               val () = OS.FileSys.mkDir work
-               val p = work ^ "/a.lzh"
-               val outD = work ^ "/out"
-               val () = writeBytes (p, mkRichArchive (lvl, m, false, false))
-               val (ok, out) = runShell (ldPref ^ shQuote unar ^ " -q -o " ^ shQuote outD ^ " " ^ shQuote p)
-               val () = rmTree work
-             in
-               checkCond (ok, "unar failed for " ^ LhaFormat.methodToTag m ^ ": " ^ out)
-             end
+             ConfHarness.withTempDir "lhaconf_unar" (fn work =>
+               let
+                 val p = work ^ "/a.lzh"
+                 val outD = work ^ "/out"
+                 val () = writeBytes (p, mkRichArchive (lvl, m, false, false))
+                 val (ok, out) = runShell (ldPref ^ shQuote unar ^ " -q -o " ^ shQuote outD ^ " " ^ shQuote p)
+               in
+                 checkCond (ok, "unar failed for " ^ LhaFormat.methodToTag m ^ ": " ^ out)
+               end)
            val () = List.app checkOne combos
          in StPass "5 Rune -> unar extraction checks (-lh1-, -lzs-, -lz5-, -lh5-, -lh7-)" end)
         handle Fail m => StFail m
@@ -491,6 +441,7 @@ struct
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val noOracle = ref false
       val requireOracles = ref false
       val lhasaBin = ref (NONE : string option)
@@ -501,12 +452,10 @@ struct
       val unarLd = ref (NONE : string option)
       val corpusDirs = ref ([] : string list)
       val onlyGroup = ref (NONE : string option)
-      val listOnly = ref false
 
       fun parse [] = ()
         | parse ("--no-oracle" :: r) = (noOracle := true; parse r)
         | parse ("--require-oracles" :: r) = (requireOracles := true; parse r)
-        | parse ("--list" :: r) = (listOnly := true; parse r)
         | parse ("--lhasa-bin" :: p :: r) = (lhasaBin := SOME p; parse r)
         | parse ("--jlha-bin" :: p :: r) = (jlhaBin := SOME p; parse r)
         | parse ("--bsdtar-bin" :: p :: r) = (bsdtarBin := SOME p; parse r)
@@ -519,9 +468,9 @@ struct
         | parse ("--only" :: g :: r) = (onlyGroup := SOME g; parse r)
         | parse (u :: _) = raise Fail ("unknown lhaconf option: " ^ u)
 
-      val () = parse args
+      val () = parse (#rest opts)
     in
-      if !listOnly then
+      if #listOnly opts then
         List.app (fn g => print (g ^ "\n")) allGroupNames
       else
         let
@@ -549,12 +498,10 @@ struct
             ("oracle-unar", fn () => groupOracleUnar (rUnar, !unarLd))
           ]
           val selected =
-            case !onlyGroup of
-              NONE => groups
-            | SOME want => List.filter (fn (nm, _) => nm = want) groups
-          val passed = ref 0
-          val failed = ref 0
-          val skipped = ref 0
+            List.filter (fn (nm, _) =>
+              (case !onlyGroup of NONE => true | SOME want => nm = want)
+              andalso ConfHarness.matchesFilter (opts, nm)) groups
+          val tally = ConfHarness.newTally {suite = "lhaconf", maxPrint = #maxPrint opts}
           fun runOne (nm, f) =
             let
               val st = f ()
@@ -568,15 +515,14 @@ struct
                 | other => other
             in
               case st' of
-                StPass m => (passed := !passed + 1; print ("PASS " ^ nm ^ ": " ^ m ^ "\n"))
-              | StSkip m => (skipped := !skipped + 1; print ("SKIP " ^ nm ^ ": " ^ m ^ "\n"))
-              | StFail m => (failed := !failed + 1; print ("FAIL " ^ nm ^ ": " ^ m ^ "\n"))
+                StPass m => (ConfHarness.recordPass (tally, nm); print ("PASS " ^ nm ^ ": " ^ m ^ "\n"))
+              | StSkip m => (ConfHarness.recordSkip (tally, nm, m); print ("SKIP " ^ nm ^ ": " ^ m ^ "\n"))
+              | StFail m => (ConfHarness.recordFail (tally, nm, m); print ("FAIL " ^ nm ^ ": " ^ m ^ "\n"))
             end
           val () = List.app runOne selected
-          val () = print ("SUMMARY lhaconf: " ^ Int.toString (!passed) ^ " pass, " ^
-                          Int.toString (!failed) ^ " fail, " ^ Int.toString (!skipped) ^ " skip\n")
+          val st = ConfHarness.finish tally
         in
-          if !failed > 0 then OS.Process.exit OS.Process.failure else ()
+          if OS.Process.isSuccess st then () else OS.Process.exit OS.Process.failure
         end
     end
 end

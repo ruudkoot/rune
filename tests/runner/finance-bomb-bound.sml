@@ -29,8 +29,7 @@ struct
   val negInfVal : real = Real.negInf
 
   fun raisesFinanceError (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle Money.FinanceError _ => true
+    BombHarness.expectReject {name = "finance-error", run = f, isExpected = fn Money.FinanceError _ => true | _ => false}
 
   fun ymd (y : int, m : int, d : int) : CivilDate.t =
     CivilDate.fromYmd {year = y, month = m, day = d}
@@ -883,32 +882,18 @@ struct
     let
       val m = makeCompactMarket ()
       val lb = makeCompactLegalBook ()
-      val b1 = testBomb1ContractDagDepthBombs ()
-      val b2 = testBomb2MonteCarloCellBombs m
-      val b3 = testBomb3Pde1dGridBombs m
-      val b4 = testBomb4CurveVolMarketBombs m
-      val b5 = testBomb5PortfolioLegalBombs lb
-      val b6 = testBomb6RiskBumpSweepBombs (m, lb)
-      val passed =
-        (if b1 then 1 else 0)
-        + (if b2 then 1 else 0)
-        + (if b3 then 1 else 0)
-        + (if b4 then 1 else 0)
-        + (if b5 then 1 else 0)
-        + (if b6 then 1 else 0)
     in
-      if passed = 6 then
-        print "PASS finance-bomb-bound: 6/6 bombs rejected cleanly under 16 MiB heap limit\n"
-      else (
-        print ("FAIL finance-bomb-bound: " ^ Int.toString passed ^ "/6 bombs rejected"
-               ^ " (contract-dag-depth=" ^ Bool.toString b1
-               ^ " mc-cells=" ^ Bool.toString b2
-               ^ " pde-grid=" ^ Bool.toString b3
-               ^ " curve-vol-market=" ^ Bool.toString b4
-               ^ " portfolio-legal=" ^ Bool.toString b5
-               ^ " risk-bump-sweep=" ^ Bool.toString b6 ^ ")\n");
-        OS.Process.exit OS.Process.failure
-      )
+      BombHarness.runSuite {
+        suite = "finance-bomb-bound",
+        checks = [
+          ("contract-dag-depth", testBomb1ContractDagDepthBombs),
+          ("mc-cells", fn () => testBomb2MonteCarloCellBombs m),
+          ("pde-grid", fn () => testBomb3Pde1dGridBombs m),
+          ("curve-vol-market", fn () => testBomb4CurveVolMarketBombs m),
+          ("portfolio-legal", fn () => testBomb5PortfolioLegalBombs lb),
+          ("risk-bump-sweep", fn () => testBomb6RiskBumpSweepBombs (m, lb))
+        ]
+      }
     end
 end
 

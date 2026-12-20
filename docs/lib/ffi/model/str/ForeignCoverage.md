@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure ForeignCoverage : FOREIGN_COVERAGE
+structure ForeignCoverage :> FOREIGN_COVERAGE
 ```
 
 ## Members

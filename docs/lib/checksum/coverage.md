@@ -8,10 +8,8 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`CHECKSUM`](sig/CHECKSUM.md) | 10 | 10 | 100% | 8 | 8 |
 | [`CRC32`](sig/CRC32.md) | 1 | 1 | 100% | 1 | 1 |
-| [`FNV1A`](sig/FNV1A.md) | 10 | 10 | 100% | 8 | 8 |
-| [`MURMUR2`](sig/MURMUR2.md) | 3 | 3 | 100% | 3 | 3 |
-| [`XXHASH`](sig/XXHASH.md) | 10 | 10 | 100% | 8 | 8 |
-| **all** | 34 | 34 | 100% | 28 | 28 |
+| [`SEEDED_HASH`](sig/SEEDED_HASH.md) | 11 | 11 | 100% | 9 | 9 |
+| **all** | 22 | 22 | 100% | 18 | 18 |
 
 ## Members a signature describes
 
@@ -20,7 +18,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-13 structures have a page, with 124 members, of which 114 (91%) are described by a signature.
+14 structures have a page, with 144 members, of which 134 (93%) are described by a signature.
 
 | Structure | Members | Described |  |
 | --- | --- | --- | --- |
@@ -29,7 +27,7 @@ is one a program can name and nothing explains: it is a name beyond the signatur
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 8 of them, in [`CHECKSUM`](sig/CHECKSUM.md) (3), [`CRC32`](sig/CRC32.md) (1), [`FNV1A`](sig/FNV1A.md) (2), [`MURMUR2`](sig/MURMUR2.md) (1), [`XXHASH`](sig/XXHASH.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 5 of them, in [`CHECKSUM`](sig/CHECKSUM.md) (3), [`CRC32`](sig/CRC32.md) (1), [`SEEDED_HASH`](sig/SEEDED_HASH.md) (1).
 
 ---
 

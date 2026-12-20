@@ -1,4 +1,4 @@
-(* Metaobject-first CLOS runtime support and PIC4 cache (`cl_clos_rt_sig.sml`).
+(* Metaobject-first CLOS runtime support and PIC4 cache (`CL_CLOS_RT`).
 
    Implements: CL_CLOS_RT *)
 structure ClClosRt :> CL_CLOS_RT =

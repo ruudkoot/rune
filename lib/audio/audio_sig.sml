@@ -125,6 +125,13 @@ sig
      Example: `layoutFromMask (6, 0wx3F) = Surround51 andalso layoutFromMask (2, 0wx3) = Stereo` *)
   val layoutFromMask : int * Word32.word -> channel_layout
 
+  (* `defaultLayout channels` returns the standard speaker `channel_layout` for `channels` (`1..8`), or `Discrete channels` (`9..65535`).
+
+     Raises: `AudioError` (`InvalidChannelLayout`) if `channels < 1` or `channels > 65535`.
+
+     Example: `defaultLayout 1 = Mono andalso defaultLayout 2 = Stereo andalso defaultLayout 6 = Surround51` *)
+  val defaultLayout : int -> channel_layout
+
   (* `isCompact a` is whether `a` starts at offset `0`, uses minimal stride, and fills its backing vector exactly. *)
   val isCompact : t -> bool
 

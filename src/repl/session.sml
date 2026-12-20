@@ -129,7 +129,7 @@ struct
           SOME (_, rs, at) => if v >= 0 andalso v < Vector.length rs then (Vector.sub (rs, v), Vector.sub (at, v)) else (~1, ~1)
         | NONE => (~1, ~1)
       fun named (stamp, place) =
-        case IntTable.find (Ty.names, stamp) of
+        case StampTable.find (Ty.names, stamp) of
           SOME (name, ty) => SOME {name = name, ty = retype moved ty, place = place}
         | NONE => NONE
       val a = Array.array (n, [])
@@ -341,6 +341,122 @@ struct
                                                    | NONE => OS.Path.dir file))
     in Option.map (fn d => (d, UnitCache.configuration ())) dir end
 
+  fun elabChecked (targetEnv : Env.env ref, decs : Ast.dec list) : Env.env * (Source.span * string) list =
+    let
+      val errors = !Error.errors
+      val recovering = !Elaborate.recover
+      val () = (Elaborate.allowPrim := false; Elaborate.recover := true;
+                Elaborate.lintRecords := Pass.linting' 2)
+      val () = Elaborate.elabTop (targetEnv, decs)
+               handle ex => (Elaborate.recover := recovering; Elaborate.lintRecords := false; raise ex)
+      val () = Elaborate.recover := recovering
+      val () = if !Error.errors > errors then
+                 (Error.warnings := []; Elaborate.lintRecords := false;
+                  Elaborate.forgetLintRecords (); raise Reported)
+               else ()
+      val () = Elaborate.finish ()
+      val () = Pass.checkAt ("astlint", 2) AstLint.check ()
+               handle ex => (Elaborate.lintRecords := false; raise ex)
+      val () = Elaborate.lintRecords := false
+      val delta = !Elaborate.lastDelta
+      val warnings = List.rev (!Error.warnings)
+      val () = Error.flushWarnings ()
+    in
+      (delta, warnings)
+    end
+
+  fun cacheLookup {cache : (string * string * string) option, env : Env.env, fixity : Fixity.env,
+                   path : string, freshIdentity : bool, link : string -> unit -> unit}
+      : (UnitBasis.result * (unit -> unit)) option * UnitCache.entry option =
+    let
+      val found =
+        case cache of
+          NONE => NONE
+        | SOME (d, c, key) =>
+            (UnitBasis.position (env, fixity);
+             case UnitCache.take (d, c, key) of UnitCache.Found entry => SOME entry | UnitCache.Missed _ => NONE)
+      (* RUNE_VERIFY_CACHE: an entry found is compiled all the same, and what
+         that gives is compared with it (UnitCache.verifying) *)
+      val against =
+        case found of
+          SOME (entry as {usages, pickle, ...}) =>
+            if UnitCache.verifying () andalso UnitBasis.exactEntry (usages, pickle) then SOME entry else NONE
+        | NONE => NONE
+      (* from the cache: its basis loaded, its code linked; when verifying,
+         compiled all the same, and one taken across a unit that changed
+         compiled again rather than compared (issue 15) *)
+      val hit =
+        case if UnitCache.verifying () then NONE else found of
+          NONE => NONE
+        | SOME {pickle, identity, code, warnings, file = was, others, schemes, ...} =>
+            let val at = UnitBasis.counters ()
+            in
+              (let
+                 val (fp, u) = UnitFile.read code
+                 val remap = case cache of
+                               SOME (d, c, _) => UnitBasis.remapping (pickle, u, UnitCache.pathsIn ([d], c))
+                             | NONE => []
+               in
+                 if not (List.null remap) andalso installsPrinter u then NONE
+                 else
+                   let
+                     val u = UnitBasis.remapKeys (u, remap)
+                     val () = Option.app (fn i => raise UnitBasis.Missing i) (UnitBasis.absent u)
+                     val () = if List.null remap then UnitBasis.checkSchemes schemes else ()
+                     val as' = if freshIdentity orelse UnitBasis.isLoaded identity then UnitBasis.unused identity else identity
+                     val l = UnitBasis.loadKnown ({pickle = pickle, sidecar = "", file = path, at = at}, SOME as', remap)
+                     val code = if UnitBasis.moves (u, was, path, others) orelse not (List.null remap) orelse as' <> identity
+                                then String.concat (UnitFile.chunks (fp, UnitBasis.relocate (UnitBasis.renamed (u, as'), was, path, others)))
+                                else code
+                     val run = link code
+                   in
+                     UnitCache.giveWarnings (warnings, was, path);
+                     SOME (l, run)
+                   end
+               end)
+              handle Pickle.Bad _ => (UnitBasis.abandon at; NONE)
+                   | UnitBasis.Missing _ => (UnitBasis.abandon at; NONE)
+                   | UnitBasis.SchemeChanged _ => (UnitBasis.abandon at; NONE)
+                   | UnitFile.Bad _ => (UnitBasis.abandon at; NONE)
+                   | Fail _ => (UnitBasis.abandon at; NONE)
+            end
+    in
+      (hit, against)
+    end
+
+  fun emitAndStore {start : UnitBasis.start, name : string, file : string, text : string, mode : Source.mode,
+                    decs : Ast.dec list, delta : Env.env, fixity : Fixity.env, used : string list, fresh : bool,
+                    warnings : (Source.span * string) list, against : UnitCache.entry option,
+                    cache : (string * string * string) option}
+      : UnitBasis.result * string =
+    let
+      val usages = UnitBasis.usagesOf used
+      val {code, loaded, exported} =
+        Pipeline.unitThrough {start = start, name = name, file = file, text = fn () => text, mode = mode,
+                              decs = decs, delta = delta, fixity = fixity, used = used, fresh = fresh}
+      val bytes = String.concat (UnitFile.chunks (Pipeline.fingerprint (), code))
+      val () = Pass.checkAt ("code-rt", 2) (Pipeline.codeRoundTrip (Pipeline.fingerprint (), bytes)) code
+      val linked = if #identity (#unit loaded) = #identity code then bytes
+                   else String.concat (UnitFile.chunks (Pipeline.fingerprint (), UnitBasis.renamed (code, #identity (#unit loaded))))
+      val () =
+        case against of
+          SOME entry =>
+            if UnitCache.verifies (entry, file, #pickle exported, bytes, "") then ()
+            else raise Fail ("the cache's entry for " ^ name ^ " is not what compiling it gives")
+        | NONE => ()
+      val () =
+        case cache of
+          SOME (d, c, key) =>
+            (UnitCache.storePaths (d, c, #identity exported, UnitBasis.pathsOf (#unit loaded));
+             UnitCache.store (d, c, key, {usages = usages, warnings = warnings, file = file,
+                                           others = UnitBasis.sourcesOf (code, file), pickle = #pickle exported,
+                                           identity = #identity exported, code = bytes, mid = "",
+                                           level = UnitCache.level (), schemes = UnitBasis.importedSchemes code}))
+        | NONE => ()
+    in
+      (loaded, linked)
+    end
+
   (* compile (decs, file, text, cached): the declarations elaborated against
      the session, and the printer of what they bind with them (ReplShow),
      made into a unit and linked; the function that runs it, what they bind,
@@ -390,67 +506,9 @@ struct
       fun result (l : UnitBasis.result, run) =
         {run = run, delta = #delta l, declared = declared (Env.plus (!env, #delta l), #delta l),
          bind = fn () => UnitBasis.bind l}
-      val found =
-        case cache of
-          NONE => NONE
-        | SOME (d, c, key) =>
-            (UnitBasis.position (!env, #fixity start);
-             case UnitCache.take (d, c, key) of UnitCache.Found e => SOME e | UnitCache.Missed _ => NONE)
-      (* RUNE_VERIFY_CACHE: an entry found is compiled all the same, and what
-         that gives is compared with it (UnitCache.verifying) *)
-      val against = case found of
-                      SOME (e as {usages, pickle, ...}) =>
-                        if UnitCache.verifying () andalso UnitBasis.exactEntry (usages, pickle) then SOME e else NONE
-                    | NONE => NONE
-      (* from the cache: its basis loaded, its code linked; when verifying,
-         compiled all the same, and one taken across a unit that changed
-         compiled again rather than compared (issue 15) *)
-      val hit =
-        case if UnitCache.verifying () then NONE else found of
-          NONE => NONE
-        | SOME {pickle, identity, code, warnings, file = was, others, schemes, ...} =>
-          let val at = UnitBasis.counters ()
-          in
-            (let
-               val (fp, u) = UnitFile.read code
-               (* the units it was compiled against that are others now
-                  (M6's third part) *)
-               val remap = case cache of
-                             SOME (d, c, _) => UnitBasis.remapping (pickle, u, UnitCache.pathsIn ([d], c))
-                           | NONE => []
-             in
-               if not (List.null remap) andalso installsPrinter u then NONE
-               else
-                 let
-                   val u = UnitBasis.remapKeys (u, remap)
-                   val () = Option.app (fn i => raise UnitBasis.Missing i) (UnitBasis.absent u)
-                   (* the schemes of what it names of other units, against those
-                      units now (UnitBasis.schemesHold) *)
-                   val () = if List.null remap then UnitBasis.checkSchemes schemes else ()
-                   (* a file used again, the same text against the same units:
-                      loaded and linked under an identity of its own, that what
-                      named the first's globals still does (UnitBasis.unused) *)
-                   val as' = UnitBasis.unused identity
-                   val l = UnitBasis.loadKnown ({pickle = pickle, sidecar = "", file = file, at = at}, SOME as', remap)
-                   (* its source, and those of the functors' bodies it
-                      applied, where they are now, in its code's files *)
-                   val code = if UnitBasis.moves (u, was, file, others) orelse not (List.null remap) orelse as' <> identity
-                              then String.concat (UnitFile.chunks (fp, UnitBasis.relocate (UnitBasis.renamed (u, as'), was, file, others)))
-                              else code
-                   val run = linkFor (code, IntMap.empty)
-                 in
-                   (* the warnings its compile gave, again *)
-                   UnitCache.giveWarnings (warnings, was, file);
-                   SOME (result (l, run))
-                 end
-             end)
-            handle Pickle.Bad _ => (UnitBasis.abandon at; NONE)
-                 | UnitBasis.Missing _ => (UnitBasis.abandon at; NONE)
-                 | UnitBasis.SchemeChanged _ => (UnitBasis.abandon at; NONE)
-                 | UnitFile.Bad _ => (UnitBasis.abandon at; NONE)
-                 | Fail _ => (UnitBasis.abandon at; NONE)
-          end
-      val warnings : (Source.span * string) list ref = ref []
+      val (hit, against) =
+        cacheLookup {cache = cache, env = !env, fixity = #fixity start, path = file,
+                     freshIdentity = true, link = fn code => linkFor (code, IntMap.empty)}
       (* the source of the printer, which nothing names once it is compiled:
          one name for every declaration's, which are compiled one at a time,
          so that a declaration's code does not depend on how many the session
@@ -459,33 +517,14 @@ struct
       val echoName = "<echo>"
     in
       case hit of
-        SOME r => r
+        SOME (l, run) => result (l, run)
       | NONE =>
       (let
-         val ((delta, pdecs), names) =
+         val ((delta, warnings, pdecs), names) =
            Usage.record
              (fn () =>
                 let
-                  val () = Elaborate.allowPrim := false
-                  (* every independent error of the declaration reported,
-                     and then none of it kept *)
-                  val errors = !Error.errors
-                  val recovering = !Elaborate.recover
-                  val () = Elaborate.recover := true
-                  (* AstLint at level 2, as rune runs it (docs/ir.md, AstLint):
-                     the input's declarations, not the echo's *)
-                  val () = Elaborate.lintRecords := Pass.linting' 2
-                  val () = Elaborate.elabTop (here, decs)
-                           handle e => (Elaborate.recover := recovering; Elaborate.lintRecords := false; raise e)
-                  val () = Elaborate.recover := recovering
-                  val () = if !Error.errors > errors then (Error.warnings := []; Elaborate.lintRecords := false;
-                                                            Elaborate.forgetLintRecords (); raise Reported) else ()
-                  val () = Elaborate.finish ()
-                  val () = Pass.checkAt ("astlint", 2) AstLint.check () handle e => (Elaborate.lintRecords := false; raise e)
-                  val () = Elaborate.lintRecords := false
-                  val delta = !Elaborate.lastDelta
-                  val () = warnings := List.rev (!Error.warnings)
-                  val () = Error.flushWarnings ()
+                  val (delta, warnings) = elabChecked (here, decs)
                   val pdecs =
                     case ReplShow.echoes (!here, bound delta, delta, (Usage.use ("echo", "on"); echoing ())) of
                       NONE => []
@@ -503,39 +542,12 @@ struct
                           val () = Elaborate.finish ()
                           val () = Error.warnings := []
                         in pd end
-                in (delta, pdecs) end)
+                in (delta, warnings, pdecs) end)
          val used = names @ (case cached of SOME (_, _, ns) => ns | NONE => [])
-         val usages = UnitBasis.usagesOf used
-         (* compiled, and loaded again from its basis: what it declared,
-            the session's after it has run, is what the basis says *)
-         val {code, loaded, exported} =
-           Pipeline.unitThrough {start = start, name = name, file = file, text = fn () => text, mode = srcMode,
-                                 decs = decs @ pdecs, delta = delta, fixity = #fixity start, used = used, fresh = true}
-         val bytes = String.concat (UnitFile.chunks (Pipeline.fingerprint (), code))
-         (* its code read back, at level 2 *)
-         val () = Pass.checkAt ("code-rt", 2) (Pipeline.codeRoundTrip (Pipeline.fingerprint (), bytes)) code
-         (* linked as it was loaded, under an identity of its own where it
-            is a file used again (Pipeline.unitThrough's fresh) *)
-         val linked = if #identity (#unit loaded) = #identity code then bytes
-                      else String.concat (UnitFile.chunks (Pipeline.fingerprint (), UnitBasis.renamed (code, #identity (#unit loaded))))
-         val () =
-           case against of
-             SOME e =>
-               if UnitCache.verifies (e, file, #pickle exported, bytes, "") then ()
-               else raise Fail ("the cache's entry for " ^ name ^ " is not what compiling it gives")
-           | NONE => ()
-         val () =
-           case cache of
-             SOME (d, c, _) => UnitCache.storePaths (d, c, #identity exported, UnitBasis.pathsOf (#unit loaded))
-           | NONE => ()
-         val () =
-           case cache of
-             SOME (d, c, key) =>
-               UnitCache.store (d, c, key, {usages = usages, warnings = !warnings, file = file,
-                                            others = UnitBasis.sourcesOf (code, file), pickle = #pickle exported,
-                                            identity = #identity exported, code = bytes, mid = "",
-                                            level = UnitCache.level (), schemes = UnitBasis.importedSchemes code})
-           | NONE => ()
+         val (loaded, linked) =
+           emitAndStore {start = start, name = name, file = file, text = text, mode = srcMode,
+                         decs = decs @ pdecs, delta = delta, fixity = #fixity start, used = used,
+                         fresh = true, warnings = warnings, against = against, cache = cache}
        in
          Source.unregister echoName;
          result (loaded, linkFor (linked, if !debugging then tyconsMoved (delta, #delta loaded) else IntMap.empty))
@@ -608,60 +620,18 @@ struct
               val cache = Option.map (fn (d, c) =>
                             (d, c, UnitCache.key {name = uname, text = text, allow = false, settings = libSettings}))
                                      (cacheOf path)
-              val found =
-                case cache of
-                  NONE => NONE
-                | SOME (d, c, key) =>
-                    (UnitBasis.position (!env, !fixity);
-                     case UnitCache.take (d, c, key) of UnitCache.Found entry => SOME entry | UnitCache.Missed _ => NONE)
-              val against =
-                case found of
-                  SOME (entry as {usages, pickle, ...}) =>
-                    if UnitCache.verifying () andalso UnitBasis.exactEntry (usages, pickle) then SOME entry else NONE
-                | NONE => NONE
-              val hit =
-                case if UnitCache.verifying () then NONE else found of
-                  NONE => NONE
-                | SOME {pickle, identity, code, warnings, file = was, others, schemes, ...} =>
-                    let val at = UnitBasis.counters ()
-                    in
-                      (let
-                         val (fp, u) = UnitFile.read code
-                         val remap = case cache of
-                                       SOME (d, c, _) => UnitBasis.remapping (pickle, u, UnitCache.pathsIn ([d], c))
-                                     | NONE => []
-                       in
-                         if not (List.null remap) andalso installsPrinter u then NONE
-                         else
-                           let
-                             val u = UnitBasis.remapKeys (u, remap)
-                             val () = Option.app (fn i => raise UnitBasis.Missing i) (UnitBasis.absent u)
-                             val () = if List.null remap then UnitBasis.checkSchemes schemes else ()
-                             val as' = if UnitBasis.isLoaded identity then UnitBasis.unused identity else identity
-                             val l = UnitBasis.loadKnown ({pickle = pickle, sidecar = "", file = path, at = at}, SOME as', remap)
-                             val code = if UnitBasis.moves (u, was, path, others) orelse not (List.null remap) orelse as' <> identity
-                                        then String.concat (UnitFile.chunks (fp, UnitBasis.relocate (UnitBasis.renamed (u, as'), was, path, others)))
-                                        else code
-                             val run = linkFor (code, IntMap.empty)
-                           in
-                             UnitCache.giveWarnings (warnings, was, path);
-                             run ();
-                             env := Env.plus (!env, #delta l);
-                             fixity := Fixity.extend (!fixity, #directives l);
-                             UnitBasis.bind l;
-                             loadedUnits := #identity (#unit l) :: !loadedUnits;
-                             SOME ()
-                           end
-                       end)
-                      handle Pickle.Bad _ => (UnitBasis.abandon at; NONE)
-                           | UnitBasis.Missing _ => (UnitBasis.abandon at; NONE)
-                           | UnitBasis.SchemeChanged _ => (UnitBasis.abandon at; NONE)
-                           | UnitFile.Bad _ => (UnitBasis.abandon at; NONE)
-                           | Fail _ => (UnitBasis.abandon at; NONE)
-                    end
+              val (hit, against) =
+                cacheLookup {cache = cache, env = !env, fixity = !fixity, path = path,
+                             freshIdentity = false, link = fn code => linkFor (code, IntMap.empty)}
+              fun applyLoaded (baseEnv, baseFixity, l : UnitBasis.result, run) =
+                (run ();
+                 env := Env.plus (baseEnv, #delta l);
+                 fixity := Fixity.extend (baseFixity, #directives l);
+                 UnitBasis.bind l;
+                 loadedUnits := #identity (#unit l) :: !loadedUnits)
             in
               case hit of
-                SOME () => ()
+                SOME (l, run) => applyLoaded (!env, !fixity, l, run)
               | NONE =>
                   let
                     val start = UnitBasis.begin (!env, !fixity)
@@ -669,66 +639,23 @@ struct
                     (let
                        val fileRec = Source.load (Source.Ascii, path)
                                      handle IO.Io _ => raise Fail ("cannot read " ^ path)
-                       val warnings : (Source.span * string) list ref = ref []
-                       val ((decs, delta), names) =
+                       val ((decs, delta, warnings), names) =
                          Usage.record
                            (fn () =>
                               let
                                 val (decs, fx') = Parser.parseTokensWith (Lexer.tokenize fileRec, !fixity)
                                 val () = fixity := fx'
                                 val () = Lexer.report path
-                                val errors = !Error.errors
-                                val recovering = !Elaborate.recover
-                                val () = (Elaborate.allowPrim := false; Elaborate.recover := true;
-                                          Elaborate.lintRecords := Pass.linting' 2)
-                                val () = Elaborate.elabTop (env, decs)
-                                         handle ex => (Elaborate.recover := recovering; Elaborate.lintRecords := false; raise ex)
-                                val () = Elaborate.recover := recovering
-                                val () = if !Error.errors > errors then
-                                           (Error.warnings := []; Elaborate.lintRecords := false;
-                                            Elaborate.forgetLintRecords (); raise Reported)
-                                         else ()
-                                val () = Elaborate.finish ()
-                                val () = Pass.checkAt ("astlint", 2) AstLint.check ()
-                                         handle ex => (Elaborate.lintRecords := false; raise ex)
-                                val () = Elaborate.lintRecords := false
-                                val delta = !Elaborate.lastDelta
-                                val () = warnings := List.rev (!Error.warnings)
-                                val () = Error.flushWarnings ()
-                              in (decs, delta) end)
-                       val usages = UnitBasis.usagesOf names
-                       val {code, loaded, exported} =
-                         Pipeline.unitThrough {start = start, name = uname, file = path, text = fn () => text,
-                                               mode = Source.Ascii, decs = decs, delta = delta, fixity = !fixity,
-                                               used = names, fresh = false}
-                       val bytes = String.concat (UnitFile.chunks (Pipeline.fingerprint (), code))
-                       val () = Pass.checkAt ("code-rt", 2) (Pipeline.codeRoundTrip (Pipeline.fingerprint (), bytes)) code
-                       val linked =
-                         if #identity (#unit loaded) = #identity code then bytes
-                         else String.concat (UnitFile.chunks (Pipeline.fingerprint (), UnitBasis.renamed (code, #identity (#unit loaded))))
-                       val () =
-                         case against of
-                           SOME entry =>
-                             if UnitCache.verifies (entry, path, #pickle exported, bytes, "") then ()
-                             else raise Fail ("the cache's entry for " ^ uname ^ " is not what compiling it gives")
-                         | NONE => ()
-                       val () =
-                         case cache of
-                           SOME (d, c, key) =>
-                             (UnitCache.storePaths (d, c, #identity exported, UnitBasis.pathsOf (#unit loaded));
-                              UnitCache.store (d, c, key, {usages = usages, warnings = !warnings, file = path,
-                                                            others = UnitBasis.sourcesOf (code, path), pickle = #pickle exported,
-                                                            identity = #identity exported, code = bytes, mid = "",
-                                                            level = UnitCache.level (), schemes = UnitBasis.importedSchemes code}))
-                         | NONE => ()
+                                val (delta, warnings) = elabChecked (env, decs)
+                              in (decs, delta, warnings) end)
+                       val (loaded, linked) =
+                         emitAndStore {start = start, name = uname, file = path, text = text, mode = Source.Ascii,
+                                       decs = decs, delta = delta, fixity = !fixity, used = names, fresh = false,
+                                       warnings = warnings, against = against, cache = cache}
                        val () = Source.keepLines path
                        val run = linkFor (linked, IntMap.empty)
                      in
-                       run ();
-                       env := Env.plus (#env start, #delta loaded);
-                       fixity := Fixity.extend (#fixity start, #directives loaded);
-                       UnitBasis.bind loaded;
-                       loadedUnits := #identity (#unit loaded) :: !loadedUnits
+                       applyLoaded (#env start, #fixity start, loaded, run)
                      end)
                     handle ex => (UnitBasis.undo start; Source.keepLines path; raise ex)
                   end

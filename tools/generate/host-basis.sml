@@ -6,8 +6,14 @@ struct
     let val line=if swap andalso line="exception Unordered" then "exception Unordered = IEEEReal.Unordered"
           else if swap andalso (String.isPrefix "datatype " line orelse String.isPrefix "exception " line) then "" else line
         val line=T.substitute "_prim \"[a-z_0-9]*\"" (fn call => "RunePrim." ^ List.nth (fields #"\"" call,1)) line
-    in if String.isPrefix "_overload " line then "" else if String.isPrefix "structure Position :> " line then "structure Position : " ^ String.extract (line,22,NONE)
-       else if String.isPrefix "structure SysWord :> " line then "structure SysWord : " ^ String.extract (line,21,NONE) else line end) text
+    in if String.isPrefix "_overload " line then ""
+       else List.foldl (fn (name, s) =>
+                          let val p = "structure " ^ name ^ " :>"
+                          in if s = p then "structure " ^ name ^ " :"
+                             else if String.isPrefix (p ^ " ") s then "structure " ^ name ^ " : " ^ String.extract (s, size p + 1, NONE)
+                             else s end)
+                       line ["Position", "SysWord", "Int64", "Word64", "IntInf"]
+    end) text
   fun signatureText () =
     let fun row line =
           let val words=String.tokens Char.isSpace line val name=hd words

@@ -732,7 +732,7 @@ struct
                UnitCache.storeSidecar (dir,notesFormat,"head",source,
                  encodeSidecar {compiler=Config.identity,identity=identity,mode=Source.modeName (#mode entry),allow= #allow entry,
                    mentions=case StringMap.find (!names,#file entry) of
-                       SOME (mode,text,found) => if mode= #mode entry andalso text= #text entry then SOME (StringMap.listKeys found) else NONE
+                       SOME (mode,text,found) => if mode= #mode entry andalso text= #text entry then SOME (StringMap.keys found) else NONE
                      | NONE => NONE,
                    binders=List.map (fn (key,value) => (key,binderOfValue value)) usages,origins=origins,
                    closed=closedOf notes,binds=binds,paths=paths}) end
@@ -923,7 +923,7 @@ struct
               val firstId= !Ast.nextId
               val ()=(observe "unit-start" file (size text);poll ())
               val ((syntaxTree,syntax,outgoing),usages)=Usage.record (fn () =>
-                let val ()=List.app (fn name => Usage.use ("fix",name)) (StringMap.listKeys (#table (!fixity)))
+                let val ()=List.app (fn name => Usage.use ("fix",name)) (StringMap.keys (#table (!fixity)))
                     val syntaxTree=case Option.mapPartial (fn k:kept => case #syntax (#entry k) of
                           SOME tree => if #mode (#entry k)=mode then SOME (#text (#entry k),tree) else NONE | NONE => NONE) prior of
                         SOME (oldText,tree) =>
@@ -940,8 +940,8 @@ struct
                     val ()=case query of SOME query => if #unit query=name then
                       (role:=classify (syntax,#offset query);queriedSyntax:=syntax) else () | NONE => ()
                     val outgoing=CompilerSyntax.fixity syntaxTree
-                    val ends=IntTable.table 16
-                    val ()=List.app (fn stop => IntTable.insert (ends,stop,())) (CompilerSyntax.ends syntaxTree)
+                    val ends=StampTable.table 16
+                    val ()=List.app (fn stop => StampTable.insert (ends,stop,())) (CompilerSyntax.ends syntaxTree)
                     val ()=Parser.topdecEnds:=StringMap.insert (!Parser.topdecEnds,file,ends)
                     val ()=poll ()
                     val ()=Elaborate.allowPrim:=allow
@@ -961,7 +961,7 @@ struct
               val exported=UnitBasis.export {start=start,name=name,file=file,text=fn () => text,
                 mode=mode,delta= !Elaborate.lastDelta,fixity=outgoing}
                 handle Fail message => if null failures then raise Fail message else
-                  {pickle="",sidecar="",identity="",static="",provenance="",own=Vector.tabulate (3,fn _ => IntTable.table 1),
+                  {pickle="",sidecar="",identity="",static="",provenance="",own=Vector.tabulate (3,fn _ => StampTable.table 1),
                    counts=Vector.fromList [0,0,0]}
               (* an analysis's identity: its static layer's (D27) *)
               val identity=name ^ "@" ^ #static exported
@@ -977,18 +977,18 @@ struct
               (* a type by its unit's name and its path there, which last while
                  the unit's identity moves *)
               val ownPaths=UnitBasis.typePaths (!Elaborate.lastDelta,declared (!Elaborate.insertedSigs,!Elaborate.sigs))
-              fun typeId stamp=case IntTable.find (Vector.sub (#own exported,UnitBasis.kTycon),stamp) of
-                SOME index => name ^ ":" ^ (case IntTable.find (ownPaths,stamp) of SOME path => path | NONE => "#" ^ Int.toString index)
+              fun typeId stamp=case StampTable.find (Vector.sub (#own exported,UnitBasis.kTycon),stamp) of
+                SOME index => name ^ ":" ^ (case StampTable.find (ownPaths,stamp) of SOME path => path | NONE => "#" ^ Int.toString index)
               | NONE => getOpt (UnitBasis.typeAnchor stamp,
                   name ^ "/local/" ^ key ^ "/" ^ Int.toString (stamp-Vector.sub (#counters start,UnitBasis.kTycon)))
               (* The outgoing environment is fixed while facts are printed.
                  Resolving a tycon's qualified path once per unit avoids
                  walking the entire environment for every occurrence. *)
-              val qualified=IntTable.table 64
+              val qualified=StampTable.table 64
               val shownTypes=ref [] : (Types.tycon*string option) list ref
-              fun qualifiedName (c:Types.tycon)=case IntTable.find(qualified,#stamp c) of
+              fun qualifiedName (c:Types.tycon)=case StampTable.find(qualified,#stamp c) of
                 SOME name=>name | NONE=>let val name=Env.qualifiedName(!env,c)
-                  in IntTable.insert(qualified,#stamp c,name);shownTypes:=(c,name):: !shownTypes;name end
+                  in StampTable.insert(qualified,#stamp c,name);shownTypes:=(c,name):: !shownTypes;name end
               fun frozenType (span:Source.span,ty,derived) =
                 let val printer=Types.newPrinter ()
                     fun show ty=Types.toStringNamed (qualifiedName,printer) ty
@@ -1004,7 +1004,7 @@ struct
                     val shown=show ty
                     val ()=visit ty
                 in {unit=name,file= #file span,start= #start span,stop= #stop span,ty=shown,derived=derived,
-                  constructors=StringMap.listKeys (!constructors),arguments=arguments ty}:fact end
+                  constructors=StringMap.keys (!constructors),arguments=arguments ty}:fact end
               (* a closed unit's too, which its notes keep *)
               val frozenFacts=List.map frozenType (CompilerFacts.collect syntax)
               (* each type name they printed, by what names it beyond this
@@ -1013,7 +1013,7 @@ struct
                 let val s= #stamp c
                     fun mark (unit,number)=SOME {unit=unit,number=number,name= #name c,arity= #arity c,eq= #eq c,shown=shown}:printed option
                 in if s<Vector.sub (!UnitBasis.builtin,UnitBasis.kTycon) then mark ("",s)
-                   else case IntTable.find (Vector.sub (#own exported,UnitBasis.kTycon),s) of
+                   else case StampTable.find (Vector.sub (#own exported,UnitBasis.kTycon),s) of
                      SOME n => mark (identity,n)
                    | NONE => case UnitBasis.rangeOf (UnitBasis.kTycon,s) of
                        SOME (b,u) => mark (#identity u,s-b) | NONE => NONE end) (!shownTypes)
@@ -1242,7 +1242,7 @@ struct
                 in names:=StringMap.insert (!names,#file source,(#mode source,#text source,found));found end
           in case StringMap.find (!names,#file source) of
                SOME (mode,text,found) => if mode= #mode source andalso text= #text source then () else
-                 let val keys=fresh () in if StringMap.listKeys keys=StringMap.listKeys found then () else mentions:=true end
+                 let val keys=fresh () in if StringMap.keys keys=StringMap.keys found then () else mentions:=true end
              | NONE => (ignore (fresh ());mentions:=true) end
         val ()=if isSome frozenPlan then () else List.app scan sources
         (* what the libraries' indexes rest on, their build files and
@@ -1460,12 +1460,12 @@ struct
               fun member (kind,name)={name=name,kind=kind,detail=NONE,arguments=[],
                 origin=holding (Env.originOf (env,if kind="type" then "t" else "s",(#path query,name)))}:candidate
           in case selected of NONE => [] | SOME selected =>
-            List.map value (StringMap.listItemsi (Env.vals selected)) @
-            List.map (fn name => member ("type",name)) (StringMap.listKeys (Env.tys selected)) @
-            List.map (fn name => member ("structure",name)) (StringMap.listKeys (Env.strs selected)) @
+            List.map value (StringMap.toList (Env.vals selected)) @
+            List.map (fn name => member ("type",name)) (StringMap.keys (Env.tys selected)) @
+            List.map (fn name => member ("structure",name)) (StringMap.keys (Env.strs selected)) @
             (if not (null (#path query)) then [] else
-              List.map (fn (name,sigma) => {name=name,kind="signature",detail=NONE,arguments=[],origin=holding (#origin sigma)}:candidate) (StringMap.listItemsi sigs) @
-              List.map (fn (name,Elaborate.FunInfo {binding,...}) => {name=name,kind="functor",detail=NONE,arguments=[],origin=holding binding}:candidate) (StringMap.listItemsi funs)) end
+              List.map (fn (name,sigma) => {name=name,kind="signature",detail=NONE,arguments=[],origin=holding (#origin sigma)}:candidate) (StringMap.toList sigs) @
+              List.map (fn (name,Elaborate.FunInfo {binding,...}) => {name=name,kind="functor",detail=NONE,arguments=[],origin=holding binding}:candidate) (StringMap.toList funs)) end
           | _ => []
         fun fields ()=case query of NONE => [] | SOME query =>
           case CompilerFacts.recordAt (!queriedSyntax,#file query,#offset query) of NONE => [] | SOME ty =>

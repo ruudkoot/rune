@@ -33,18 +33,15 @@ struct
   structure V=RuneLspWorkerWire
   structure C=CompilerApi
   structure U=LspUri
-  fun read file=let val input=BinIO.openIn file
-    in Byte.bytesToString (BinIO.inputAll input) before BinIO.closeIn input end
-  fun write (file,text)=let val output=BinIO.openOut file
-    in BinIO.output (output,Byte.stringToBytes text);BinIO.closeOut output end
-  fun num n=Int.toString n
-  fun say text=(print text;TextIO.flushOut TextIO.stdOut)
-  fun seconds timer=Time.toReal (Timer.checkRealTimer timer)
-  fun fixed (digits,x)=Real.fmt (StringCvt.FIX (SOME digits)) x
-  fun sort xs=
-    let fun insert (x,[])=[x] | insert (x,y::rest)=if Real.<= (x,y) then x::y::rest else y::insert (x,rest)
-    in List.foldl insert [] xs end
-  fun median xs=let val s=sort xs in List.nth (s,(length s-1) div 2) end
+  structure LC=LspCommon
+  val read=LC.readFile
+  val write=LC.writeBytes
+  val num=Int.toString
+  val say=LC.say
+  val seconds=LC.elapsedSeconds
+  val fixed=LC.fixed
+  val sort=LC.sortReals
+  val median=LC.medianReal
   (* the build files under a directory, sorted *)
   fun builds root=
     let fun walk (dir,found)=
@@ -54,8 +51,7 @@ struct
                 in loop (if OS.FileSys.isDir path then walk (path,found)
                          else if String.isSuffix ".build" name then path::found else found) end
           in loop found before OS.FileSys.closeDir stream end
-        fun insert (x,[])=[x] | insert (x,y::rest)=if x<y then x::y::rest else y::insert (x,rest)
-    in List.foldl insert [] (walk (root,[])) end
+    in LC.sortStrings (walk (root,[])) end
   fun main arguments =
     let val lib=ref "" val root=ref "" val opened=ref "" val out=ref "" val events=ref false
         val limit=ref NONE : real option ref val repeat=ref 3 val reads=ref false

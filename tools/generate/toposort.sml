@@ -4,11 +4,9 @@ structure GenerateTopo =
 struct
   open MeasureCommon
   fun order edges =
-    let val names=Vector.fromList (sort (GenerateText.distinct (List.concat (List.map (fn (a,b) => [a,b]) edges))))
+    let val names=Vector.fromList (ListSort.sortUnique String.compare (List.concat (List.map (fn (a,b) => [a,b]) edges)))
         val n=Vector.length names
-        fun index name=let fun loop lo hi=if lo>=hi then raise Failed "missing topology node" else
-                   let val mid=(lo+hi) div 2 val key=Vector.sub (names,mid) in if name=key then mid else if name<key then loop lo mid else loop (mid+1) hi end
-                 in loop 0 n end
+        fun index name=case BinarySearch.find String.compare (names,name) of SOME i => i | NONE => raise Failed "missing topology node"
         val successors=Array.array (n,[]) : int list array val incoming=Array.array (n,0)
         fun edge (a,b)=if a=b then () else
              let val a=index a val b=index b val old=Array.sub (successors,a)

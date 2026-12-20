@@ -154,16 +154,18 @@ struct
 
   (* a position as rune-ide's editor counts it: a line from 1, a column of
      UTF-16 units from 1 *)
-  fun point (text, offset) =
+  fun pointInFile (sf as {text, lineStarts, line, ...} : Source.file, offset) =
     let
       val stop = Int.min (size text, Int.max (0, offset))
-      fun go (i, line, col) =
-        if i >= stop then (line, col)
+      val lineIdx = #1 (Source.lineCol (sf, stop)) - line - 1
+      val lineStart = Vector.sub (lineStarts, lineIdx)
+      fun go (i, col) =
+        if i >= stop then (lineIdx + 1, col)
         else
           let val (c, k) = Utf8.next (text, i)
-          in if c = 10 then go (i + k, line + 1, 1) else go (i + k, line, col + (if c > 0xFFFF then 2 else 1)) end
+          in go (i + k, col + (if c > 0xFFFF then 2 else 1)) end
     in
-      go (0, 1, 1)
+      go (lineStart, 1)
     end
 
   type range = {
@@ -187,10 +189,10 @@ struct
     let
       val range =
         case Source.findFile file of
-          SOME {text, ...} =>
+          SOME (sf as {text, ...}) =>
             if text = "" then NONE
             else
-              let val (sl, sc) = point (text, start) val (el, ec) = point (text, stop)
+              let val (sl, sc) = pointInFile (sf, start) val (el, ec) = pointInFile (sf, stop)
               in SOME {startLineNumber = sl, startColumn = sc, endLineNumber = el, endColumn = ec} end
         | NONE => NONE
       val plain =
@@ -230,6 +232,8 @@ struct
                                      ("diagnostics", JsonEmit.Arr (map itemEmit (rev (!collected))))]
           val out = TextIO.openOut path
         in
-          TextIO.output (out, JsonEmit.encode report ^ "\n"); TextIO.closeOut out
+          (TextIO.output (out, JsonEmit.encode report ^ "\n")
+           handle e => (TextIO.closeOut out handle _ => (); raise e));
+          TextIO.closeOut out
         end
 end

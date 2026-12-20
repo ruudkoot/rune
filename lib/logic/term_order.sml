@@ -29,8 +29,8 @@ struct
     | OrientRL
     | Unorientable
 
-  structure SymMap = LogicMaps.SymMap
-  structure VarMap = LogicMaps.VarMap
+  structure SymMap = LogicUtil.SymMap
+  structure VarMap = LogicUtil.VarMap
 
   (* ---- Precedence & Admissibility Validation ---- *)
 
@@ -153,12 +153,7 @@ struct
 
   (* ---- Term Pair Comparison Helper for Memoization ---- *)
 
-  fun compareTermPair ((s1, t1) : Term.t * Term.t, (s2, t2) : Term.t * Term.t) : order =
-    case Term.compare (s1, s2) of
-      EQUAL => Term.compare (t1, t2)
-    | ord => ord
-
-  structure TermPairMap = OrdMapFn (struct type ord_key = Term.t * Term.t val compare = compareTermPair end)
+  structure TermPairMap = LogicUtil.TermPairMap
 
   (* ---- Lexicographic Path Order (LPO, Baader & Nipkow Def. 5.4.12) ---- *)
 

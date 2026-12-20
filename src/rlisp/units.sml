@@ -35,21 +35,13 @@ struct
 
   fun eprint (s : string) : unit = TextIO.output (TextIO.stdErr, s)
 
-  fun readFile (path : string) : string =
-    let val ins = TextIO.openIn path in
-      TextIO.inputAll ins before TextIO.closeIn ins
-    end
+  val readFile = FileIo.readText
 
   fun bytesOf (path : string) : string =
-    let val ins = BinIO.openIn path in
-      Byte.bytesToString (BinIO.inputAll ins) before BinIO.closeIn ins
-    end
+    Byte.bytesToString (FileIo.readBytes path)
 
   fun writeBytes (path : string, data : string) : unit =
-    let val outs = BinIO.openOut path in
-      BinIO.output (outs, Byte.stringToBytes data);
-      BinIO.closeOut outs
-    end
+    FileIo.writeBytes (path, Byte.stringToBytes data)
 
   fun fileExists (path : string) : bool =
     (OS.FileSys.access (path, [OS.FileSys.A_READ])) handle OS.SysErr _ => false
@@ -691,9 +683,9 @@ struct
       {
         newPackages = List.rev (!newPkgsRev),
         pkgPatches = List.rev (!patchesRev),
-        specials = IntMap.listItems (!newSpecsRef),
-        constants = IntMap.listItems (!newConstsRef),
-        inlines = StringMap.listItems (!newInlsRef),
+        specials = IntMap.values (!newSpecsRef),
+        constants = IntMap.values (!newConstsRef),
+        inlines = StringMap.values (!newInlsRef),
         compilerMacroSrcs = compilerMacroSrcs,
         evalWhenSrcs = evalWhenSrcs,
         gensymAfter = NONE
@@ -1342,60 +1334,27 @@ struct
 
   (* ---- Separate compilation helpers, per-unit stdlib & user bytecode ---- *)
 
-  fun filterDeltaEvalUnits (supportUnits : Link.unitCode list, rawEvalUnits : Link.unitCode list)
-      : Link.unitCode list =
-    let
-      val supIds =
-        List.foldl (fn (u : Link.unitCode, m) => StringMap.insert (m, #identity u, ()))
-                   StringMap.empty supportUnits
-    in
-      List.filter (fn (u : Link.unitCode) => not (StringMap.member (supIds, #identity u))) rawEvalUnits
-    end
+  val filterDeltaEvalUnits = StoreCli.filterDeltaEvalUnits
 
   fun memoFits (opts : O.options) : bool =
-    not (#whole opts)
-    andalso null (!Pass.dumpAfter)
-    andalso not (!Pass.stats)
-    andalso not (Option.isSome (!Pass.fuel))
+    StoreCli.memoFits {whole = #whole opts}
 
-  fun setTargetOpcodes (target : string) : unit =
-    Code.opcodeNames := (if target = "registers" then RegCodes.names else Opcodes.names)
-
-  fun isDefaultCodeSettings () : bool =
-    !Pass.level = 1
-    andalso not (Option.isSome (!Pass.fuel))
-    andalso not (Option.isSome (!Pass.only))
-    andalso !Target.intBits = 63
+  val setTargetOpcodes = StoreCli.setTargetOpcodes
+  val isDefaultCodeSettings = StoreCli.isDefaultCodeSettings
 
   fun lookupIn (storeDirOpt : string option, readLayers : string list,
                 config : string, k : string, holdsFn : St.head -> UnitStore.verdict)
       : (St.head, St.sections) UnitStore.found =
-    case storeDirOpt of
-      SOME dir =>
-        St.find {overlay = dir, layers = readLayers, config = config, key = k, holds = holdsFn}
-    | NONE =>
-        if null readLayers then UnitStore.Missed ""
-        else St.findIn {layers = readLayers, config = config, key = k, holds = holdsFn}
+    St.lookupIn {storeDir = storeDirOpt, readLayers = readLayers, config = config, key = k, holds = holdsFn}
 
   fun lookupInVerify (storeDirOpt : string option, readLayers : string list,
                       config : string, k : string, holdsFn : St.head -> UnitStore.verdict)
       : (St.head, St.sections) UnitStore.found =
-    if Option.isSome storeDirOpt orelse not (null readLayers) then
-      St.findVerify {overlay = storeDirOpt, layers = readLayers, config = config, key = k, holds = holdsFn}
-    else
-      UnitStore.Missed ""
+    St.lookupInVerify {storeDir = storeDirOpt, readLayers = readLayers, config = config, key = k, holds = holdsFn}
 
-  fun isUnexpectedMiss (why : string) : bool =
-    why <> "" andalso why <> "no entry"
-
-  fun decodeUnitBytes (expectedFp : int, bytes : string) : Link.unitCode option =
-    let val (fp, u) = UnitFile.read bytes in
-      if fp = expectedFp then SOME u else NONE
-    end
-    handle UnitFile.Bad _ => NONE
-
-  fun encodeUnitBytes (fp : int, u : Link.unitCode) : string =
-    String.concat (UnitFile.chunks (fp, u))
+  val isUnexpectedMiss = StoreCli.isUnexpectedMiss
+  val decodeUnitBytes = StoreCli.decodeUnitBytes
+  val encodeUnitBytes = StoreCli.encodeUnitBytes
 
   fun singleExtForUnit (u : Lib.unit_desc) : Lib.ext option = #ext u
 
@@ -1459,9 +1418,7 @@ struct
 
   fun rbuHeaderMatches (expectedFp : int, expectedId : string, path : string) : bool =
     let
-      val inp = BinIO.openIn path
-      val head = Byte.bytesToString (BinIO.inputN (inp, 512))
-      val () = BinIO.closeIn inp
+      val head = Byte.bytesToString (FileIo.readPrefixBytes (512, path))
       val (fp, self, _) = UnitFile.namedOf head
     in
       fp = expectedFp andalso self = expectedId
@@ -2121,654 +2078,39 @@ struct
       F.writeFile (outPath, faslUnit)
     end
 
-  (* ---- Pre-linked base image (`RLB1`) + incremental `.rbc` linker ---- *)
+  (* ---- Pre-linked base image (`RLB1`) + incremental `.rbc` linker (via EmitBase / LinkBase) ---- *)
 
   fun baseHeaderDigestMatches (path : string, expectedTarget : string, expectedFp : int, expectedDigest : string) : bool =
-    let
-      val inp = BinIO.openIn path
-      val head = Byte.bytesToString (BinIO.inputN (inp, 512))
-      val () = BinIO.closeIn inp
-      val r = Pickle.reader head
-      val magic = Pickle.rstring r
-      val ver = Pickle.rint r
-      val fp = Pickle.rint r
-      val tgt = Pickle.rstring r
-      val dig = Pickle.rstring r
-    in
-      magic = "RLB1"
-      andalso ver = Opcodes.rbcVersion
-      andalso fp = expectedFp
-      andalso tgt = expectedTarget
-      andalso dig = expectedDigest
-    end
-    handle Pickle.Bad _ => false | IO.Io _ => false | Subscript => false | Overflow => false
+    EmitBase.baseHeaderMatches {
+      path = path,
+      expectedTarget = expectedTarget,
+      expectedFingerprint = expectedFp,
+      expectedDigest = expectedDigest
+    }
 
   fun writePrelinkedBase
       {baseDigest : string, target : string, units : Link.unitCode list, outPath : string} : unit =
-    let
-      val () = CompilerSettings.target := target
-      val () = setTargetOpcodes target
-      val fp = MidPipeline.fingerprint ()
-      val (targetFn, linkedVec) =
-        if target = "registers" then (Regs.program, RegCodes.linked)
-        else (Stack.program, Opcodes.linked)
-      val prog : Code.program = Link.program (targetFn, linkedVec, units)
-      val allLast = !Link.lastExports
-      val () = Link.lastExports := []
-
-      val exportsRev : (string * int) list ref = ref []
-      val globalsRev : (string * int) list ref = ref []
-      val exportFuncSet = ref IntSet.empty
-      val () =
-        List.app (fn (unitId, entries) =>
-          List.app (fn (k, num, idx) =>
-            if k = 0 andalso num >= 0 then
-              (exportsRev := (unitId ^ "\000" ^ Int.toString num, idx) :: !exportsRev;
-               exportFuncSet := IntSet.add (!exportFuncSet, idx))
-            else if k = 1 then
-              globalsRev := (unitId ^ "\000" ^ Int.toString num, idx) :: !globalsRev
-            else ()) entries) allLast
-
-      val allFuncs = #funcs prog
-      val nBaseFuncs = List.length allFuncs - 1
-      val baseFuncs = List.take (allFuncs, nBaseFuncs)
-      val baseVec = Vector.fromList baseFuncs
-
-      val labels : int array = Array.array (#nlabels prog, ~1)
-      val lineEntriesRev : (int * int * int * int * int) list ref = ref []
-      val (startsRev, baseCodeLen) =
-        List.foldl (fn (f : Code.func, (stAcc, off)) =>
-          let
-            val off' =
-              List.foldl (fn (it, o') =>
-                (case it of
-                   Code.Lab l => Array.update (labels, l, o')
-                 | Code.Pos (fi, ln, cl, inl) => lineEntriesRev := (o', fi, ln, cl, inl) :: !lineEntriesRev
-                 | _ => ();
-                 o' + Code.itemSize it)) off (#code f)
-          in
-            ((#id f, off) :: stAcc, off')
-          end) ([], 0) baseFuncs
-      val starts = List.rev startsRev
-      val lineEntries = List.rev (!lineEntriesRev)
-
-      fun deltaEncodeLines (entries, state0) =
-        let
-          fun go ([], st, acc) = (String.concat (List.rev acc), st)
-            | go ((pc, fi, ln, cl, inl) :: rest, (pc0, fi0, ln0, cl0, inl0), acc) =
-                let
-                  val chunk =
-                    Emit.uvar (pc - pc0)
-                    ^ Emit.svar (fi - fi0)
-                    ^ Emit.svar (ln - ln0)
-                    ^ Emit.svar (cl - cl0)
-                    ^ Emit.svar (inl - inl0)
-                in
-                  go (rest, (pc, fi, ln, cl, inl), chunk :: acc)
-                end
-        in
-          go (entries, state0, [])
-        end
-
-      val (baseLineBytes, lastLineState) = deltaEncodeLines (lineEntries, (0, 0, 0, 0, 0))
-      val baseNLines = List.length lineEntries
-
-      fun labelOffset l =
-        let val o' = Array.sub (labels, l) in
-          if o' < 0 then raise Error "writePrelinkedBase: unresolved label" else o'
-        end
-
-      fun constBytes c =
-        case c of
-          Literal.CInt i => Emit.u8 0 ^ Emit.i64 i
-        | Literal.CWord w => Emit.u8 1 ^ Emit.i64 w
-        | Literal.CInt64 i => Emit.u8 5 ^ Emit.i64 i
-        | Literal.CWord64 w => Emit.u8 6 ^ Emit.i64 w
-        | Literal.CReal r => Emit.u8 2 ^ Emit.str (Emit.realText r)
-        | Literal.CString s => Emit.u8 3 ^ Emit.str s
-        | Literal.CChar c => Emit.u8 4 ^ Emit.u8 c
-
-      fun funcEntry (f : Code.func, (_, off)) =
-        Emit.u32 off ^ Emit.u32 (#nlocals f) ^ Emit.str (#name f)
-
-      fun pieces (it, acc) =
-        case it of
-          Code.Op (opc, []) => String.str (Char.chr opc) :: acc
-        | Code.Op (opc, [a]) => String.str (Char.chr opc) :: Emit.u32 a :: acc
-        | Code.Op (opc, args) => String.str (Char.chr opc) :: List.foldr (fn (a, acc) => Emit.u32 a :: acc) acc args
-        | Code.Ops (opc, args) =>
-            String.str (Char.chr opc)
-            :: List.foldr (fn (Code.I a, acc) => Emit.u32 a :: acc
-                            | (Code.L l, acc) => Emit.u32 (labelOffset l) :: acc) acc args
-        | Code.OpLab (opc, l) => String.str (Char.chr opc) :: Emit.u32 (labelOffset l) :: acc
-        | Code.OpLabImm (opc, l, i) => String.str (Char.chr opc) :: Emit.u32 (labelOffset l) :: Emit.u32 i :: acc
-        | Code.Lab _ => acc
-        | Code.Pos _ => acc
-
-      fun codeString (f : Code.func) =
-        String.concat (List.foldr (fn (it, acc) => pieces (it, acc)) [] (#code f))
-
-      val baseConstsBytes = String.concat (List.map constBytes (#consts prog))
-      val baseNConsts = List.length (#consts prog)
-      val baseFuncTableBytes = String.concat (ListPair.map funcEntry (baseFuncs, starts))
-      val baseCodeBytes = String.concat (List.map codeString baseFuncs)
-
-      val (namesRev, _, nameIdx) =
-        List.foldl (fn ((name, _, _, _, _), acc as (ns, n, m)) =>
-          if StringMap.member (m, name) then acc
-          else (name :: ns, n + 1, StringMap.insert (m, name, n)))
-          ([], 0, StringMap.empty) (#inlines prog)
-      val baseInlineNames = List.rev namesRev
-      val baseNInlines = List.length (#inlines prog)
-      val baseFramesBytes =
-        String.concat (List.map (fn (name, f, l, c, parent) =>
-          Emit.uvar (StringMap.lookup (nameIdx, name)) ^ Emit.uvar f ^ Emit.uvar l ^ Emit.uvar c ^ Emit.uvar parent)
-          (#inlines prog))
-
-      val hasMeta = not (List.all (fn f => not (isSome (#meta f))) baseFuncs)
-      fun metaBytesOf (f : Code.func) : string =
-        case #meta f of
-          NONE => raise Error "writePrelinkedBase: missing function meta"
-        | SOME m =>
-            Emit.u32 (#arity m) ^ Emit.u32 (List.length (#reps m))
-            ^ String.concat (List.map Emit.u8 (#reps m))
-            ^ Emit.u32 (List.length (#blocks m))
-            ^ String.concat (List.map (fn (l, ps) =>
-                Emit.u32 (labelOffset l) ^ Emit.u32 (List.length ps) ^ String.concat (List.map Emit.u32 ps)) (#blocks m))
-            ^ Emit.u32 (List.length (#loops m))
-            ^ String.concat (List.map (fn l => Emit.u32 (labelOffset l)) (#loops m))
-
-      val baseMetaBytes =
-        if not hasMeta then ""
-        else String.concat (List.map metaBytesOf baseFuncs)
-
-      val exportMetas =
-        IntSet.foldr (fn (idx, acc) =>
-          if idx >= 0 andalso idx < Vector.length baseVec then
-            let val f = Vector.sub (baseVec, idx) in
-              case #meta f of
-                NONE => acc
-              | SOME m => (idx, #name f, #arity m, #reps m, #result m) :: acc
-            end
-          else acc) [] (!exportFuncSet)
-
-      val w = Pickle.writer ()
-      val (lPc, lFi, lLn, lCl, lInl) = lastLineState
-    in
-      Pickle.string (w, "RLB1");
-      Pickle.int (w, Opcodes.rbcVersion);
-      Pickle.int (w, fp);
-      Pickle.string (w, target);
-      Pickle.string (w, baseDigest);
-      Pickle.int (w, baseNConsts);
-      Pickle.int (w, #nglobals prog);
-      Pickle.int (w, nBaseFuncs);
-      Pickle.int (w, baseCodeLen);
-      Pickle.list Pickle.string (w, #files prog);
-      Pickle.int (w, baseNLines);
-      Pickle.int (w, lPc);
-      Pickle.int (w, lFi);
-      Pickle.int (w, lLn);
-      Pickle.int (w, lCl);
-      Pickle.int (w, lInl);
-      Pickle.list Pickle.string (w, baseInlineNames);
-      Pickle.int (w, baseNInlines);
-      Pickle.bool (w, hasMeta);
-      Pickle.list Pickle.int (w, #globalReps prog);
-      Pickle.list (fn (w, (k, v)) => (Pickle.string (w, k); Pickle.int (w, v))) (w, List.rev (!exportsRev));
-      Pickle.list (fn (w, (k, v)) => (Pickle.string (w, k); Pickle.int (w, v))) (w, List.rev (!globalsRev));
-      Pickle.list (fn (w, (idx, nm, ar, rs, res)) =>
-        (Pickle.int (w, idx); Pickle.string (w, nm); Pickle.int (w, ar);
-         Pickle.list Pickle.int (w, rs); Pickle.int (w, res))) (w, exportMetas);
-      Pickle.string (w, baseConstsBytes);
-      Pickle.string (w, baseFuncTableBytes);
-      Pickle.string (w, baseCodeBytes);
-      Pickle.string (w, baseLineBytes);
-      Pickle.string (w, baseFramesBytes);
-      Pickle.string (w, baseMetaBytes);
-      writeBytes (outPath, Pickle.contents w)
-    end
+    (CompilerSettings.target := target;
+     setTargetOpcodes target;
+     LinkBase.writePrelinkedBase {
+       baseDigest = baseDigest,
+       target = target,
+       units = units,
+       outPath = outPath
+     })
+    handle EmitBase.BaseError msg => raise Error msg
 
   fun linkWithBase
       {basePath : string, tailUnits : Link.unitCode list, target : string, out : string} : unit =
-    let
-      val () = CompilerSettings.target := target
-      val () = setTargetOpcodes target
-      val fp = MidPipeline.fingerprint ()
-      val (targetFn, linkedVec) =
-        if target = "registers" then (Regs.program, RegCodes.linked)
-        else (Stack.program, Opcodes.linked)
-
-      val raw = bytesOf basePath
-      val r = Pickle.reader raw
-      val magic = Pickle.rstring r
-      val ver = Pickle.rint r
-      val bFp = Pickle.rint r
-      val bTgt = Pickle.rstring r
-      val _ = Pickle.rstring r
-      val () =
-        if magic = "RLB1" andalso ver = Opcodes.rbcVersion andalso bFp = fp andalso bTgt = target then ()
-        else raise Error ("prelinked base header mismatch: " ^ basePath)
-
-      val baseNConsts = Pickle.rint r
-      val baseNGlobals = Pickle.rint r
-      val nBaseFuncs = Pickle.rint r
-      val baseCodeLen = Pickle.rint r
-      val baseFiles = Pickle.rlist Pickle.rstring r
-      val baseNLines = Pickle.rint r
-      val lPc = Pickle.rint r
-      val lFi = Pickle.rint r
-      val lLn = Pickle.rint r
-      val lCl = Pickle.rint r
-      val lInl = Pickle.rint r
-      val baseInlineNames = Pickle.rlist Pickle.rstring r
-      val baseNInlines = Pickle.rint r
-      val hasMeta = Pickle.rbool r
-      val baseGlobalReps = Pickle.rlist Pickle.rint r
-      val baseExports = Pickle.rlist (fn r => let val k = Pickle.rstring r in (k, Pickle.rint r) end) r
-      val baseGlobals = Pickle.rlist (fn r => let val k = Pickle.rstring r in (k, Pickle.rint r) end) r
-      val baseExportMetas =
-        Pickle.rlist (fn r =>
-          let
-            val idx = Pickle.rint r
-            val nm = Pickle.rstring r
-            val ar = Pickle.rint r
-            val rs = Pickle.rlist Pickle.rint r
-            val res = Pickle.rint r
-          in
-            (idx, nm, ar, rs, res)
-          end) r
-      val baseConstsBytes = Pickle.rstring r
-      val baseFuncTableBytes = Pickle.rstring r
-      val baseCodeBytes = Pickle.rstring r
-      val baseLineBytes = Pickle.rstring r
-      val baseFramesBytes = Pickle.rstring r
-      val baseMetaBytes = Pickle.rstring r
-
-      val units =
-        tailUnits @ [{code = Link.endFunction targetFn, identity = "", provenance = NONE, globals = [], imports = [], exports = []}]
-
-      val exportedMap : int StringMap.map ref =
-        ref (List.foldl (fn ((k, v), m) => StringMap.insert (m, k, v)) StringMap.empty baseExports)
-      val globalMapRef : int StringMap.map ref =
-        ref (List.foldl (fn ((k, v), m) => StringMap.insert (m, k, v)) StringMap.empty baseGlobals)
-
-      fun keyStr ({unit, number} : Link.key) : string =
-        unit ^ "\000" ^ Int.toString number
-
-      val fbases =
-        Vector.fromList (List.rev (#2 (List.foldl (fn (u : Link.unitCode, (b, acc)) =>
-          (b + List.length (#funcs (#code u)), b :: acc)) (nBaseFuncs, []) units)))
-
-      val () =
-        ignore (List.foldl (fn (u : Link.unitCode, i) =>
-          let val fb = Vector.sub (fbases, i) in
-            List.app (fn (n, f) =>
-              exportedMap := StringMap.insert (!exportedMap, keyStr {unit = #identity u, number = n}, fb + f))
-              (#exports u);
-            i + 1
-          end) 0 units)
-
-      val newFilesRev : string list ref = ref []
-      val nfiles = ref (List.length baseFiles)
-      val fileIndex : int StringMap.map ref =
-        ref (#2 (List.foldl (fn (nm, (i, m)) => (i + 1, StringMap.insert (m, nm, i))) (0, StringMap.empty) baseFiles))
-      fun fileIdx name =
-        case StringMap.find (!fileIndex, name) of
-          SOME i => i
-        | NONE =>
-            let val i = !nfiles in
-              newFilesRev := name :: !newFilesRev;
-              nfiles := i + 1;
-              fileIndex := StringMap.insert (!fileIndex, name, i);
-              i
-            end
-
-      val tailInlinesRev : (string * int * int * int * int) list ref = ref []
-      val ninlines = ref baseNInlines
-      val tailConstsRev : Literal.const list ref = ref []
-      val nconsts = ref baseNConsts
-      val nglobals = ref baseNGlobals
-      val tailGlobalRepsRev : (int * int) list ref = ref []
-      val callsRev : (string * Link.key * int * int * int list * int) list ref = ref []
-      val readsRev : (string * Link.key * int * int) list ref = ref []
-      val nlabels = ref 0
-
-      fun linkTailUnit (i : int, u : Link.unitCode) : Code.func list =
-        let
-          val code = #code u
-          val fbase = Vector.sub (fbases, i)
-          val nown = List.length (#funcs code)
-          val cbase = !nconsts
-          val lbase = !nlabels
-          val ibase = !ninlines
-
-          val stamps = Array.tabulate (#nglobals code, fn _ => "")
-          val () = List.app (fn (k, ix) => Array.update (stamps, ix, keyStr k)) (#globals u)
-          val own =
-            List.foldl (fn (({unit, ...} : Link.key, ix), m) =>
-              if unit = #identity u then StringMap.insert (m, Array.sub (stamps, ix), ()) else m)
-              StringMap.empty (#globals u)
-          val () =
-            Array.app (fn st =>
-              if StringMap.member (own, st) andalso not (StringMap.member (!globalMapRef, st)) then
-                (globalMapRef := StringMap.insert (!globalMapRef, st, !nglobals);
-                 nglobals := !nglobals + 1)
-              else ()) stamps
-          val gMap =
-            Array.tabulate (Array.length stamps, fn ix =>
-              let val st = Array.sub (stamps, ix) in
-                case StringMap.find (!globalMapRef, st) of
-                  SOME g => g
-                | NONE => raise Error ("linkWithBase: global not defined before: " ^ st)
-              end)
-
-          val () =
-            case #globalReps code of
-              [] => ()
-            | rs =>
-                let val rv = Vector.fromList rs in
-                  List.app (fn (k : Link.key, ix) =>
-                    if #unit k = #identity u andalso ix >= 0 andalso ix < Vector.length rv then
-                      tailGlobalRepsRev := (Array.sub (gMap, ix), Vector.sub (rv, ix)) :: !tailGlobalRepsRev
-                    else ()) (#globals u)
-                end
-
-          val impMap = List.foldl (fn ((ix, k), m) => IntMap.insert (m, ix, k)) IntMap.empty (#imports u)
-          fun func f =
-            if f < nown then fbase + f
-            else
-              case IntMap.find (impMap, f) of
-                SOME (k as {unit, number}) =>
-                  if unit = "" andalso number = ~1 then Vector.sub (fbases, i + 1)
-                  else
-                    (case StringMap.find (!exportedMap, keyStr k) of
-                       SOME g => g
-                     | NONE => raise Error ("linkWithBase: missing exported function " ^ unit ^ "#" ^ Int.toString number))
-              | NONE => raise Error ("linkWithBase: missing function import " ^ Int.toString f)
-
-          fun global g = Array.sub (gMap, g)
-
-          val () =
-            if not (Link.checking ()) then ()
-            else
-              let val {calls = cs, reads = rs} = #expects code in
-                List.app (fn (fid, n, masks, rm) =>
-                  if fid < nown then ()
-                  else
-                    case IntMap.find (impMap, fid) of
-                      SOME k => callsRev := (#identity u, k, func fid, n, masks, rm) :: !callsRev
-                    | NONE => ()) cs;
-                case rs of
-                  [] => ()
-                | _ =>
-                    let val rv = Vector.fromList rs in
-                      List.app (fn (k : Link.key, ix) =>
-                        if #unit k = #identity u orelse ix < 0 orelse ix >= Vector.length rv then ()
-                        else
-                          let val m = Vector.sub (rv, ix) in
-                            if m = 0 then () else readsRev := (#identity u, k, global ix, m) :: !readsRev
-                          end) (#globals u)
-                    end
-              end
-
-          fun renumber (kind, v) =
-            case kind of
-              0 => func v
-            | 1 => global v
-            | _ => cbase + v
-
-          fun operands (opc, args : 'a list, get : 'a -> int option, put : 'a * int -> 'a) : 'a list =
-            let
-              val ks = Vector.sub (linkedVec, opc)
-              fun go (_, []) = []
-                | go (n, a :: rest) =
-                    (case (List.find (fn (p, _) => p = n) ks, get a) of
-                       (SOME (_, k), SOME v) => put (a, renumber (k, v))
-                     | _ => a) :: go (n + 1, rest)
-            in
-              go (0, args)
-            end
-
-          val files = Vector.fromList (#files code)
-          val fMap = Vector.map fileIdx files
-          fun file f = if f >= 0 andalso f < Vector.length fMap then Vector.sub (fMap, f) else f
-          fun inline j = if j = 0 then 0 else ibase + j
-
-          fun item it =
-            case it of
-              Code.Op (opc, args) => Code.Op (opc, operands (opc, args, SOME, fn (_, v) => v))
-            | Code.Ops (opc, args) =>
-                Code.Ops (opc, List.map (fn Code.I v => Code.I v | Code.L l => Code.L (lbase + l))
-                                        (operands (opc, args, fn Code.I v => SOME v | Code.L _ => NONE, fn (_, v) => Code.I v)))
-            | Code.OpLab (opc, l) => Code.OpLab (opc, lbase + l)
-            | Code.OpLabImm (opc, l, x) => Code.OpLabImm (opc, lbase + l, x)
-            | Code.Lab l => Code.Lab (lbase + l)
-            | Code.Pos (f, line, col, j) => Code.Pos (file f, line, col, inline j)
-
-          fun metaOpt NONE = NONE
-            | metaOpt (SOME {arity, reps, blocks, loops, result, captures} : Code.meta option) =
-                SOME {arity = arity, reps = reps,
-                      blocks = List.map (fn (l, ps) => (lbase + l, ps)) blocks,
-                      loops = List.map (fn l => lbase + l) loops,
-                      result = result, captures = captures}
-
-          val () =
-            List.app (fn (name, f, line, col, parent) =>
-              (tailInlinesRev := (name, if line = 0 then f else file f, line, col, inline parent) :: !tailInlinesRev;
-               ninlines := !ninlines + 1)) (#inlines code)
-          val () =
-            List.app (fn c => (tailConstsRev := c :: !tailConstsRev; nconsts := !nconsts + 1)) (#consts code)
-          val () = nlabels := lbase + #nlabels code
-        in
-          List.map (fn ({id, nlocals, code, name, meta} : Code.func) =>
-            {id = fbase + id, nlocals = nlocals, code = List.map item code, name = name, meta = metaOpt meta}) (#funcs code)
-        end
-
-      val tailFuncs =
-        List.concat (List.rev (#2 (List.foldl (fn (u, (i, acc)) =>
-          (i + 1, linkTailUnit (i, u) :: acc)) (0, []) units)))
-
-      (* Verify tail calls & reads against base + tail exports *)
-      val () =
-        if List.null (!callsRev) andalso List.null (!readsRev) then ()
-        else Pass.checkAt ("link", 0) (fn () =>
-          let
-            val baseMetaMap =
-              List.foldl (fn ((idx, nm, ar, rs, res), m) =>
-                IntMap.insert (m, idx, (nm, ar, rs, res))) IntMap.empty baseExportMetas
-            val tailMetaMap =
-              List.foldl (fn (f : Code.func, m) =>
-                case #meta f of
-                  NONE => m
-                | SOME mt => IntMap.insert (m, #id f, (#name f, #arity mt, #reps mt, #result mt))) IntMap.empty tailFuncs
-            val grepsArr = Array.array (!nglobals, 0)
-            val _ = List.foldl (fn (r, i) => (Array.update (grepsArr, i, r); i + 1)) 0 baseGlobalReps
-            val () = List.app (fn (g, r) => Array.update (grepsArr, g, r)) (!tailGlobalRepsRev)
-            val wrong : string list ref = ref []
-            fun no msg = wrong := msg :: !wrong
-            fun named what ({unit, number} : Link.key) =
-              if unit = "" then "the next unit's top level" else unit ^ "'s " ^ what ^ " " ^ Int.toString number
-            fun findMeta g =
-              case IntMap.find (baseMetaMap, g) of
-                SOME x => SOME x
-              | NONE => IntMap.find (tailMetaMap, g)
-            fun call (importer, k, g, n, masks, rm) =
-              case findMeta g of
-                SOME (name, arity, reps, result) =>
-                  let
-                    val what = importer ^ " calls " ^ name ^ " (" ^ named "function" k ^ ")"
-                    val rv = Vector.fromList reps
-                  in
-                    if n <> arity then no (what ^ " with wrong arity")
-                    else
-                      (ignore (List.foldl (fn (mask, j) =>
-                                            let val q = if j < Vector.length rv then Vector.sub (rv, j) else 0 in
-                                              List.app (fn r => if Link.fits (r, q) then ()
-                                                                else no (what ^ " arg " ^ Int.toString j ^ " rep mismatch"))
-                                                       (Link.repsIn mask);
-                                              j + 1
-                                            end) 0 masks);
-                       List.app (fn e => if Link.fits (result, e) then ()
-                                         else no (what ^ " result rep mismatch")) (Link.repsIn rm))
-                  end
-              | NONE => ()
-            fun read (importer, k, g, mask) =
-              let val q = if g >= 0 andalso g < Array.length grepsArr then Array.sub (grepsArr, g) else 0 in
-                List.app (fn r => if Link.fits (q, r) then ()
-                                  else no (importer ^ " reads " ^ named "global" k ^ " as " ^ Link.repName r))
-                         (Link.repsIn mask)
-              end
-          in
-            List.app call (List.rev (!callsRev));
-            if List.null baseGlobalReps andalso List.null (!tailGlobalRepsRev) then ()
-            else List.app read (List.rev (!readsRev));
-            case List.rev (!wrong) of
-              [] => ()
-            | ws => raise Link.Mismatch (String.concatWith "; " (List.take (ws, Int.min (3, List.length ws))))
-          end) ()
-
-      val labels : int array = Array.array (!nlabels, ~1)
-      val tailLinesRev : (int * int * int * int * int) list ref = ref []
-      val (tailStartsRev, endOff) =
-        List.foldl (fn (f : Code.func, (stAcc, off)) =>
-          let
-            val off' =
-              List.foldl (fn (it, o') =>
-                (case it of
-                   Code.Lab l => Array.update (labels, l, o')
-                 | Code.Pos (fi, ln, cl, inl) => tailLinesRev := (o', fi, ln, cl, inl) :: !tailLinesRev
-                 | _ => ();
-                 o' + Code.itemSize it)) off (#code f)
-          in
-            ((#id f, off) :: stAcc, off')
-          end) ([], baseCodeLen) tailFuncs
-      val tailStarts = List.rev tailStartsRev
-      val tailCodeLen = endOff - baseCodeLen
-      val tailLines = List.rev (!tailLinesRev)
-
-      fun encodeTailLines ([], _, acc) = String.concat (List.rev acc)
-        | encodeTailLines ((pc, fi, ln, cl, inl) :: rest, (pc0, fi0, ln0, cl0, inl0), acc) =
-            let
-              val chunk =
-                Emit.uvar (pc - pc0) ^ Emit.svar (fi - fi0) ^ Emit.svar (ln - ln0) ^ Emit.svar (cl - cl0) ^ Emit.svar (inl - inl0)
-            in
-              encodeTailLines (rest, (pc, fi, ln, cl, inl), chunk :: acc)
-            end
-      val tailLineBytes = encodeTailLines (tailLines, (lPc, lFi, lLn, lCl, lInl), [])
-
-      fun labelOffset l =
-        let val o' = Array.sub (labels, l) in
-          if o' < 0 then raise Error "linkWithBase: unresolved label" else o'
-        end
-
-      fun constBytes c =
-        case c of
-          Literal.CInt i => Emit.u8 0 ^ Emit.i64 i
-        | Literal.CWord w => Emit.u8 1 ^ Emit.i64 w
-        | Literal.CInt64 i => Emit.u8 5 ^ Emit.i64 i
-        | Literal.CWord64 w => Emit.u8 6 ^ Emit.i64 w
-        | Literal.CReal r => Emit.u8 2 ^ Emit.str (Emit.realText r)
-        | Literal.CString s => Emit.u8 3 ^ Emit.str s
-        | Literal.CChar c => Emit.u8 4 ^ Emit.u8 c
-
-      fun funcEntry (f : Code.func, (_, off)) =
-        Emit.u32 off ^ Emit.u32 (#nlocals f) ^ Emit.str (#name f)
-
-      fun pieces (it, acc) =
-        case it of
-          Code.Op (opc, []) => String.str (Char.chr opc) :: acc
-        | Code.Op (opc, [a]) => String.str (Char.chr opc) :: Emit.u32 a :: acc
-        | Code.Op (opc, args) => String.str (Char.chr opc) :: List.foldr (fn (a, acc) => Emit.u32 a :: acc) acc args
-        | Code.Ops (opc, args) =>
-            String.str (Char.chr opc)
-            :: List.foldr (fn (Code.I a, acc) => Emit.u32 a :: acc
-                            | (Code.L l, acc) => Emit.u32 (labelOffset l) :: acc) acc args
-        | Code.OpLab (opc, l) => String.str (Char.chr opc) :: Emit.u32 (labelOffset l) :: acc
-        | Code.OpLabImm (opc, l, i) => String.str (Char.chr opc) :: Emit.u32 (labelOffset l) :: Emit.u32 i :: acc
-        | Code.Lab _ => acc
-        | Code.Pos _ => acc
-
-      fun codeString (f : Code.func) =
-        String.concat (List.foldr (fn (it, acc) => pieces (it, acc)) [] (#code f))
-
-      val tailConsts = List.rev (!tailConstsRev)
-      val tailConstsBytes = String.concat (List.map constBytes tailConsts)
-      val tailFuncTableBytes = String.concat (ListPair.map funcEntry (tailFuncs, tailStarts))
-      val tailCodeChunks = List.map codeString tailFuncs
-
-      val tailInlines = List.rev (!tailInlinesRev)
-      val baseNameIdx0 =
-        #2 (List.foldl (fn (nm, (i, m)) => (i + 1, StringMap.insert (m, nm, i)))
-                       (0, StringMap.empty) baseInlineNames)
-      val (newNamesRev, _, fullNameIdx) =
-        List.foldl (fn ((name, _, _, _, _), acc as (ns, n, m)) =>
-          if StringMap.member (m, name) then acc
-          else (name :: ns, n + 1, StringMap.insert (m, name, n)))
-          ([], List.length baseInlineNames, baseNameIdx0) tailInlines
-      val newInlineNames = List.rev newNamesRev
-      val tailFramesBytes =
-        String.concat (List.map (fn (name, f, l, c, parent) =>
-          Emit.uvar (StringMap.lookup (fullNameIdx, name)) ^ Emit.uvar f ^ Emit.uvar l ^ Emit.uvar c ^ Emit.uvar parent)
-          tailInlines)
-
-      fun metaBytesOf (f : Code.func) : string =
-        case #meta f of
-          NONE => raise Error "linkWithBase: missing function meta"
-        | SOME m =>
-            Emit.u32 (#arity m) ^ Emit.u32 (List.length (#reps m))
-            ^ String.concat (List.map Emit.u8 (#reps m))
-            ^ Emit.u32 (List.length (#blocks m))
-            ^ String.concat (List.map (fn (l, ps) =>
-                Emit.u32 (labelOffset l) ^ Emit.u32 (List.length ps) ^ String.concat (List.map Emit.u32 ps)) (#blocks m))
-            ^ Emit.u32 (List.length (#loops m))
-            ^ String.concat (List.map (fn l => Emit.u32 (labelOffset l)) (#loops m))
-
-      val totalFuncs = nBaseFuncs + List.length tailFuncs
-      val tailMetaBytes =
-        if not hasMeta then ""
-        else String.concat (List.map metaBytesOf tailFuncs)
-
-      val newFiles = List.rev (!newFilesRev)
-      val totalLines = baseNLines + List.length tailLines
-      val totalLineBytesLen = String.size baseLineBytes + String.size tailLineBytes
-      val totalNames = List.length baseInlineNames + List.length newInlineNames
-      val totalFramesLen = String.size baseFramesBytes + String.size tailFramesBytes
-
-      val chunks : string list =
-        [Emit.magic, Emit.u32 Opcodes.rbcVersion, Emit.u32 fp,
-         Emit.u32 (!nconsts), baseConstsBytes, tailConstsBytes,
-         Emit.u32 (!nglobals),
-         Emit.u32 totalFuncs, baseFuncTableBytes, tailFuncTableBytes,
-         Emit.u32 endOff,
-         baseCodeBytes]
-        @ tailCodeChunks
-        @ [Emit.u32 (!nfiles),
-           String.concat (List.map Emit.str baseFiles),
-           String.concat (List.map Emit.str newFiles),
-           Emit.u32 totalLines, Emit.u32 totalLineBytesLen, baseLineBytes, tailLineBytes,
-           Emit.u32 totalNames,
-           String.concat (List.map Emit.str baseInlineNames),
-           String.concat (List.map Emit.str newInlineNames),
-           Emit.u32 (!ninlines), Emit.u32 totalFramesLen, baseFramesBytes, tailFramesBytes,
-           if not hasMeta then Emit.u32 0 else Emit.u32 totalFuncs,
-           baseMetaBytes, tailMetaBytes]
-
-      val {dir, file} = OS.Path.splitDirFile out
-      val reservation = OS.FileSys.tmpName ()
-      val temporary = OS.Path.joinDirFile {dir = dir, file = "." ^ file ^ "." ^ OS.Path.file reservation}
-      fun remove p = OS.FileSys.remove p handle _ => ()
-      fun clean () = (remove temporary; remove reservation)
-      fun write () =
-        let val outs = BinIO.openOut temporary in
-          (List.app (fn s => if s = "" then () else BinIO.output (outs, Byte.stringToBytes s)) chunks;
-           BinIO.closeOut outs)
-          handle ex => (BinIO.closeOut outs handle _ => (); raise ex)
-        end
-    in
-      (write (); OS.FileSys.rename {old = temporary, new = out}; remove reservation)
-      handle ex => (clean (); raise ex)
-    end
+    (CompilerSettings.target := target;
+     setTargetOpcodes target;
+     LinkBase.linkWithBase {
+       basePath = basePath,
+       tailUnits = tailUnits,
+       target = target,
+       out = out
+     })
+    handle EmitBase.BaseError msg => raise Error msg
 
   fun emitStdlib (opts : O.options, progName : string, outDir : string) : unit =
     let val savedTarget = !CompilerSettings.target in
@@ -2929,8 +2271,7 @@ struct
       val (ansiRbuNames, manifestRows, ansiDigest) = expandAndEmitUnits ()
       val ansiUnitsTxt = String.concat (List.map (fn s => s ^ "\n") ansiRbuNames)
       val manifestTxt = String.concat (List.map (fn s => s ^ "\n") manifestRows)
-      fun writeText (p, s) =
-        let val outs = TextIO.openOut p in TextIO.output (outs, s); TextIO.closeOut outs end
+      val writeText = FileIo.writeText
 
       fun emitTargetBases (tgt : string, tgtDir : string) : unit =
         let
@@ -3260,39 +2601,29 @@ struct
             end
 
       fun lookupLinkWith (codeConfig : string, linkKey : string) : string option =
-        if linkKey = "" orelse not canReadStore orelse not (memoFits opts) then NONE
+        if not canReadStore orelse not (memoFits opts) then NONE
         else
-          let
-            val holdsFn = St.holds {level = St.codeLintLevel (), current = fn _ => "?"}
-            val found =
-              if verify then lookupInVerify (storeDir, readLayers, codeConfig, linkKey, holdsFn)
-              else lookupIn (storeDir, readLayers, codeConfig, linkKey, holdsFn)
-          in
-            case found of
-              UnitStore.Found ({sections, ...}, _) => SOME (#parts sections 0)
-            | UnitStore.FoundBehind ({sections, ...}, _) => SOME (#parts sections 0)
-            | UnitStore.Missed why =>
-                if verify andalso isUnexpectedMiss why then
-                  raise Error ("--verify-store: link cache: " ^ why)
-                else NONE
-          end
+          St.lookupLink {
+            storeDir = storeDir,
+            readLayers = readLayers,
+            config = codeConfig,
+            key = linkKey,
+            lintLevel = St.codeLintLevel (),
+            verify = verify,
+            onVerifyError = fn why => Error ("--verify-store: link cache: " ^ why)
+          }
 
       fun storeLinkWith (codeConfig : string, codeSettings : (string * string) list, linkKey : string, bytes : string) : unit =
         if not canWriteStore then ()
         else
-          case storeDir of
-            SOME dir =>
-              ignore (St.store {
-                dir = dir,
-                settings = codeSettings,
-                config = codeConfig,
-                key = linkKey,
-                entry = {
-                  head = {usages = [], exports = Pickle.hash bytes, level = St.codeLintLevel (), prior = ""},
-                  sections = {iface = "", parts = fn _ => bytes, count = 1}
-                }
-              })
-          | NONE => ()
+          St.storeLink {
+            storeDir = storeDir,
+            settings = codeSettings,
+            config = codeConfig,
+            key = linkKey,
+            lintLevel = St.codeLintLevel (),
+            bytes = bytes
+          }
 
       datatype link_plan =
           PlanCached of string

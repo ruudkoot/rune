@@ -14,7 +14,7 @@
 
 ```sml
 signature FOREIGN_PROJECTION
-structure ForeignProjection : FOREIGN_PROJECTION
+structure ForeignProjection :> FOREIGN_PROJECTION
 ```
 
 | Implementation |  | Source |

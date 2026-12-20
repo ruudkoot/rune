@@ -341,7 +341,7 @@ struct
           val paramsOf : var list IntMap.map =
             List.foldl (fn ({label, params, ...} : block, m) => IntMap.insert (m, label, params)) IntMap.empty blocks
           (* what made each variable, for those whose parts are read back *)
-          val made : operation IntTable.table = IntTable.table 64
+          val made : operation StampTable.table = StampTable.table 64
           (* a value of representation a goes where b is: right, a downcast,
              or a breach *)
           fun goes (a, b, breach) =
@@ -379,17 +379,17 @@ struct
                      (case Prims.repsOf name of
                         SOME (rs, _) => args (here, xs, List.map repOfCode rs, fn k => "argument " ^ Int.toString k ^ " of " ^ name)
                       | NONE => ())
-                 | Select (k, v) => (case IntTable.find (made, v) of SOME (Tuple parts) => field (here, x, v, parts, k) | _ => ())
+                 | Select (k, v) => (case StampTable.find (made, v) of SOME (Tuple parts) => field (here, x, v, parts, k) | _ => ())
                  | Field (tag, k, v) =>
-                     (case IntTable.find (made, v) of SOME (Con (tag', parts)) => if tag = tag' then field (here, x, v, parts, k) else () | _ => ())
+                     (case StampTable.find (made, v) of SOME (Con (tag', parts)) => if tag = tag' then field (here, x, v, parts, k) else () | _ => ())
                  | Decon (tag, v) =>
-                     (case IntTable.find (made, v) of SOME (Con (tag', [a])) => if tag = tag' then field (here, x, v, [a], 0) else () | _ => ())
+                     (case StampTable.find (made, v) of SOME (Con (tag', [a])) => if tag = tag' then field (here, x, v, [a], 0) else () | _ => ())
                  | CallK (f, xs) => call (here, f, xs)
                  | Closure (f, xs) =>
                      ignore (List.foldl (fn (y, k) => ((case y of SOME y => captured (here, f, k, y) | NONE => ()); k + 1)) 0 xs)
-                 | SetEnv (c, k, y) => (case IntTable.find (made, c) of SOME (Closure (f, _)) => captured (here, f, k, y) | _ => ())
+                 | SetEnv (c, k, y) => (case StampTable.find (made, c) of SOME (Closure (f, _)) => captured (here, f, k, y) | _ => ())
                  | _ => ();
-                 IntTable.insert (made, x, oper))
+                 StampTable.insert (made, x, oper))
             | Push h =>
                 (case IntMap.find (paramsOf, h) of
                    SOME [e] => into (here, e, RPtr, "the exception")

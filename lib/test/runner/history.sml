@@ -74,12 +74,5 @@ struct
     handle IO.Io _ => empty
 
   fun write (file, h) =
-    let
-      val tmp = file ^ ".new"
-      val s = TextIO.openOut tmp
-    in
-      List.app (fn e => TextIO.output (s, line e)) (entries h);
-      TextIO.closeOut s;
-      OS.FileSys.rename {old = tmp, new = file}
-    end
+    FileIo.writeTextAtomic (file, String.concat (List.map line (entries h)))
 end

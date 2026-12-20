@@ -67,7 +67,7 @@ struct
     | Flex {tv, eq, generic, fields} => KFlex (tv, eq, generic, List.map (fn (l, t) => (l, id t)) fields)
 
   (* the nodes made, by the hash of their keys; the number of the next *)
-  val pool : (key * ty) list IntTable.table = IntTable.table 16
+  val pool : (key * ty) list StampTable.table = StampTable.table 16
   val () = CompilerState.tableRoot ("SourceTy.pool", pool)
   val made = ref 0
   val () = CompilerState.cellRoot ("SourceTy.made", made)
@@ -76,13 +76,13 @@ struct
     let
       val k = keyOf n
       val h = hash k
-      val bucket = getOpt (IntTable.find (pool, h), [])
+      val bucket = getOpt (StampTable.find (pool, h), [])
     in
       case List.find (fn (k', _) => k' = k) bucket of
         SOME (_, t) => t
       | NONE =>
           let val t = T {id = !made, node = n}
-          in made := !made + 1; IntTable.insert (pool, h, (k, t) :: bucket); t end
+          in made := !made + 1; StampTable.insert (pool, h, (k, t) :: bucket); t end
     end
 
   fun var (tv, eq, name, classes, generic) = mk (Var {tv = tv, eq = eq, name = name, classes = classes, generic = generic})
@@ -97,10 +97,10 @@ struct
      made it worked out (Witness.created, Elaborate), else what its first
      occurrence a zonk meets says, for a name of the initial basis or of a
      unit before *)
-  val equality : bool IntTable.table = IntTable.table 16
+  val equality : bool StampTable.table = StampTable.table 16
   val () = CompilerState.tableRoot ("SourceTy.equality", equality)
-  fun setEquality (stamp, eq) = IntTable.insert (equality, stamp, eq)
-  fun admitsEq (stamp : int) : bool option = IntTable.find (equality, stamp)
+  fun setEquality (stamp, eq) = StampTable.insert (equality, stamp, eq)
+  fun admitsEq (stamp : int) : bool option = StampTable.find (equality, stamp)
 
   (* --- zonking --- *)
   (* whether the elaborator's types may be read: set by Elaborate.finish,
@@ -163,8 +163,8 @@ struct
                     mk (Flex {tv = tv, eq = eq, generic = generic, fields = List.map (fn (l, a) => (l, zonk a)) fields})
               end)
      | Types.TCon (c, args) =>
-         ((case IntTable.find (equality, #stamp c) of
-             NONE => IntTable.insert (equality, #stamp c, #eq c)
+         ((case StampTable.find (equality, #stamp c) of
+             NONE => StampTable.insert (equality, #stamp c, #eq c)
            | SOME _ => ());
           con (#stamp c, #name c, List.map zonk args))
      | Types.TRecord fs => record (List.map (fn (l, a) => (l, zonk a)) fs)
@@ -190,10 +190,10 @@ struct
      its hovers and messages (E12). qualify gives the name a type name has
      where it is printed (its path), else its own is used, with its stamp
      where another name of the same text was shown already *)
-  type printer = {names : string IntTable.table, count : int ref, shown : (string * int) list ref,
+  type printer = {names : string StampTable.table, count : int ref, shown : (string * int) list ref,
                   qualify : int * string -> string option}
   fun printer (qualify : int * string -> string option) : printer =
-    {names = IntTable.table 16, count = ref 0, shown = ref [], qualify = qualify}
+    {names = StampTable.table 16, count = ref 0, shown = ref [], qualify = qualify}
   fun newPrinter () = printer (fn _ => NONE)
 
   fun isTuple fields =
@@ -204,14 +204,14 @@ struct
   fun toStringWith ({names, count, shown, qualify} : printer) (t : ty) : string =
     let
       fun tvName (tv, eq) =
-        case IntTable.find (names, tv) of
+        case StampTable.find (names, tv) of
           SOME s => s
         | NONE =>
             let
               val k = !count
               val base = if k < 26 then String.str (Char.chr (Char.ord #"a" + k)) else "t" ^ Int.toString k
               val s = (if eq then "''" else "'") ^ base
-            in count := k + 1; IntTable.insert (names, tv, s); s end
+            in count := k + 1; StampTable.insert (names, tv, s); s end
       fun tcName (stamp, name) =
         case qualify (stamp, name) of
           SOME n => n

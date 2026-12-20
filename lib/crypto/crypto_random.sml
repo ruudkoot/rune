@@ -69,7 +69,7 @@ struct
 
   fun drbgFromSeed (seed : Word8Vector.vector) : source =
     let
-      val ent = if Word8Vector.length seed >= 32 then seed else Sha256.digestBytes seed
+      val ent = if Word8Vector.length seed >= 32 then seed else Sha256.digest seed
     in
       Drbg (newHmacDrbg {entropy = ent, nonce = Word8Vector.fromList [], personalization = Byte.stringToBytes "RuneCryptoDRBG"})
     end

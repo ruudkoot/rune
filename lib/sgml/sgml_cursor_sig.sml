@@ -86,7 +86,8 @@ sig
      Example: `isSome (SgmlCursor.findById (Sgml.parse "<!DOCTYPE a [<!ELEMENT a - - (#PCDATA)><!ATTLIST a id ID #REQUIRED>]><a id=\"x1\">hi</a>", "x1"))` *)
   val findById : Sgml.document * string -> cursor option
 
-  (* `treeLocOf c` returns the 1-based element child-index path from root to `c`. *)
+  (* `treeLocOf c` returns the 1-based child-node index path from root to `c`,
+     counting all sibling node kinds (`Element`, `Text`, `Comment`, `PI`, etc.). *)
   val treeLocOf : cursor -> int list
 
   (* ---- Inherited SGML context ---- *)

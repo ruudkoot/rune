@@ -55,7 +55,7 @@ What each means is on [`OOXML_XLSX`](../sig/OOXML_XLSX.md); the types are this s
 | val | [`editBytes`](../sig/OOXML_XLSX.md#val-editbytes) | `Word8Vector.vector -> editor` |
 | val | [`editFile`](../sig/OOXML_XLSX.md#val-editfile) | `string -> editor` |
 | val | [`editWorkbook`](../sig/OOXML_XLSX.md#val-editworkbook) | `workbook -> editor` |
-| val | [`evaluateCell`](../sig/OOXML_XLSX.md#val-evaluatecell) | `workbook * string * {col : int, row : int} -> OoxmlFormula.value` |
+| val | [`evaluateCell`](../sig/OOXML_XLSX.md#val-evaluatecell) | `workbook * string * {col : int, row : int} -> Formula.value` |
 | val | [`findSheet`](../sig/OOXML_XLSX.md#val-findsheet) | `workbook * string -> sheet_info option` |
 | val | [`formatCell`](../sig/OOXML_XLSX.md#val-formatcell) | `workbook -> cell -> string` |
 | val | [`fromPackage`](../sig/OOXML_XLSX.md#val-frompackage) | `Opc.package -> workbook` |

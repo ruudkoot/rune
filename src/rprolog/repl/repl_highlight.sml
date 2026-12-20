@@ -19,8 +19,10 @@ struct
     "chr_constraint", "chr_type", "chr_option", "public", "volatile"
   ]
 
+  val keywordSet : StringSet.set = StringSet.fromList keywordAtoms
+
   fun isKeyword (nm : string) : bool =
-    List.exists (fn k => k = nm) keywordAtoms
+    StringSet.member (keywordSet, nm)
 
   fun spanRange (sp : PlSource.span, len : int) : int * int =
     let
@@ -72,29 +74,20 @@ struct
 
   fun highlightCommand (text : string) : (int * int * Style.style) list =
     let
-      val n = String.size text
-      fun skipWs i = if i < n andalso Char.isSpace (String.sub (text, i)) then skipWs (i + 1) else i
-      fun skipNonWs i = if i < n andalso not (Char.isSpace (String.sub (text, i))) then skipNonWs (i + 1) else i
-      val cmdStart = skipWs 0
-      val cmdStop = skipNonWs cmdStart
-      val acc0 = pushSpan (cmdStart, cmdStop, "syn.keyword", [])
-      fun scanArgs (i, acc) =
-        let val s = skipWs i in
-          if s >= n then List.rev acc
-          else
-            let
-              val e = skipNonWs s
-              val w = String.substring (text, s, e - s)
-              val role =
-                if String.isPrefix "+" w orelse String.isPrefix "-" w then "syn.operator"
-                else if CharVector.all Char.isDigit w then "syn.number"
-                else "syn.type"
-            in
-              scanArgs (e, pushSpan (s, e, role, acc))
-            end
-        end
+      val rawSpans =
+        ReplUtil.highlightCommandLine {
+          line = text,
+          prefix = #":",
+          validCmds = []
+        }
     in
-      scanArgs (cmdStop, acc0)
+      List.mapPartial (fn (a, b, role) =>
+        if b <= a then NONE
+        else
+          let val st = ReplFront.styleOf role in
+            if st = Style.plain then NONE
+            else SOME (a, b, st)
+          end) rawSpans
     end
 
   fun highlight (sess : ReplSession.session) (text : string) : (int * int * Style.style) list =

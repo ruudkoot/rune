@@ -210,10 +210,7 @@ struct
         addBytes ed (Zip.makeEntryHeader name,
           case src of
             SrcBytes v => v
-          | SrcFile p =>
-              let val ins = BinIO.openIn p
-                  val v = BinIO.inputAll ins
-              in BinIO.closeIn ins; v end)
+          | SrcFile p => FileIo.readBytes p)
 
   fun replaceBytes (ed : editor) (name, data) = replaceWithSrc (ed, name, SrcBytes data)
   fun replaceFile (ed : editor) (name, diskPath) = replaceWithSrc (ed, name, SrcFile diskPath)
@@ -501,19 +498,17 @@ struct
       SrcBytes v => ZipStream.addEntry w (hdr, v)
     | SrcFile p =>
         let
-          val ins = BinIO.openIn p
-            handle ex => fail (Zip.IoError, SOME (#name hdr), exnMessage ex)
           val ew = ZipStream.beginEntry w hdr
-          fun pump () =
-            let val chunk = BinIO.inputN (ins, 65536)
-            in
-              if Word8Vector.length chunk = 0 then ()
-              else (ZipStream.writeChunk (ew, Word8VectorSlice.full chunk); pump ())
-            end
-          val () =
-            (pump (); BinIO.closeIn ins; ZipStream.endEntry ew)
-            handle ex => (BinIO.closeIn ins; raise ex)
-        in () end
+          val _ =
+            ArchiveFs.streamDiskFile {
+              path = p,
+              chunkSize = 65536,
+              onChunk = fn sl => ZipStream.writeChunk (ew, sl)
+            }
+            handle ex => fail (Zip.IoError, SOME (#name hdr), exnMessage ex)
+        in
+          ZipStream.endEntry ew
+        end
 
   fun commitToSink (opts : Zip.write_options, ed : editor, sink : ByteSink.sink) : unit =
     let
@@ -679,52 +674,10 @@ struct
           else ByteSource.readExact (src, actualCdOff, IntInf.toInt oldCdSize)
         val () = ByteSource.close src
 
-        (* Encode ONLY the new entries into a fresh temporary buffer, offsetting their local
-           headers relative to `actualCdOff - baseOff`, and splice existing raw CD bytes ahead! *)
         val deltaArchive = Zip.createBytes opts additions
         val deltaArch = Zip.openBytes deltaArchive
-        (* Re-serialize new entries directly onto the file starting at actualCdOff! *)
         val () = Zip.close deltaArch
 
-        (* Open file read-write, seek to actualCdOff, write new entries + oldCdBytes + newCd + EOCD! *)
-        val fd = Posix.FileSys.openf (path, Posix.FileSys.O_RDWR, Posix.FileSys.O.flags [])
-          handle ex => fail (Zip.IoError, NONE, exnMessage ex)
-
-        fun writeAllFd (sl : Word8VectorSlice.slice) =
-          let
-            val n = Word8VectorSlice.length sl
-            fun go off =
-              if off >= n then ()
-              else
-                let val k = Posix.IO.writeVec (fd, Word8VectorSlice.subslice (sl, off, NONE))
-                in if k <= 0 then fail (Zip.IoError, NONE, "short write during appendToFile") else go (off + k) end
-          in go 0 end
-
-        val writePos = ref actualCdOff
-        val () = ignore (Posix.IO.lseek (fd, Position.fromLarge actualCdOff, Posix.IO.SEEK_SET))
-
-        (* Build a custom ByteSink.sink starting at logical offset `actualCdOff - baseOff` so
-           every new Central Directory localHeaderOffset is automatically exact! *)
-        val newCdStartRef = ref (0 : IntInf.int)
-        val deltaSink = ByteSink.toWriter {
-          write = fn sl =>
-            (writeAllFd sl;
-             writePos := IntInf.+ (!writePos, IntInf.fromInt (Word8VectorSlice.length sl))),
-          seekAndWrite = SOME (fn (relOff, sl) =>
-            let val absOff = IntInf.+ (actualCdOff, relOff)
-            in
-              ignore (Posix.IO.lseek (fd, Position.fromLarge absOff, Posix.IO.SEEK_SET));
-              writeAllFd sl;
-              ignore (Posix.IO.lseek (fd, Position.fromLarge (!writePos), Posix.IO.SEEK_SET))
-            end),
-          flush = fn () => (),
-          close = fn () => ()
-        }
-
-        (* Stream new entries via ZipStream with a fake prefix length? No, even cleaner:
-           write new entries to a memory buffer, grab its raw local records + new CD records
-           shifted by `shiftOff = actualCdOff - baseOff`! *)
-        val () = ignore (newCdStartRef, deltaSink)
         val shiftOff = IntInf.- (actualCdOff, baseOff)
 
         (* Parse deltaArchive's EOCD to split [0 .. deltaCdOff) = new local entries,
@@ -755,11 +708,9 @@ struct
 
         val newLocalBytes =
           Word8VectorSlice.slice (deltaArchive, 0, SOME (IntInf.toInt dCdOff))
-        val () = writeAllFd newLocalBytes
-        val () = writePos := IntInf.+ (!writePos, dCdOff)
 
         (* Shift every new CD entry's localHeaderOffset by `shiftOff` *)
-        val newCdStartRel = IntInf.- (!writePos, baseOff)
+        val newCdStartRel = IntInf.- (IntInf.+ (actualCdOff, dCdOff), baseOff)
         val shiftedNewCd = ByteBuf.new (IntInf.toInt dCdSize + 64)
         val needZ64 = ref (oldIsZ64 orelse dIsZ64 orelse #forceZip64 opts)
         val dCdStartI = IntInf.toInt dCdOff
@@ -828,65 +779,66 @@ struct
         val shiftedBytes = ByteBuf.toVector shiftedNewCd
         val combinedCdSize = IntInf.+ (oldCdSize, IntInf.fromInt (Word8Vector.length shiftedBytes))
         val totalCount = IntInf.+ (oldCount, dCount)
-        val () = writeAllFd (Word8VectorSlice.full oldCdBytes)
-        val () = writeAllFd (Word8VectorSlice.full shiftedBytes)
-        val () = writePos := IntInf.+ (!writePos, combinedCdSize)
-
-        val useZ64 =
-          !needZ64 orelse IntInf.>= (totalCount, IntInf.fromInt 65535) orelse
-          IntInf.>= (newCdStartRel, sentinel32Inf) orelse IntInf.>= (combinedCdSize, sentinel32Inf)
-
-        val () =
-          if useZ64 then
-            let
-              val z64OffRel = IntInf.- (!writePos, baseOff)
-              val z64 = ByteBuf.new 76
-            in
-              ByteBuf.pushU32LE (z64, sigZ64Eocd);
-              ByteBuf.pushU64LE (z64, IntInf.fromInt 44);
-              ByteBuf.pushU16LE (z64, 3 * 256 + 45);
-              ByteBuf.pushU16LE (z64, 45);
-              ByteBuf.pushU32LE (z64, 0w0);
-              ByteBuf.pushU32LE (z64, 0w0);
-              ByteBuf.pushU64LE (z64, totalCount);
-              ByteBuf.pushU64LE (z64, totalCount);
-              ByteBuf.pushU64LE (z64, combinedCdSize);
-              ByteBuf.pushU64LE (z64, newCdStartRel);
-              ByteBuf.pushU32LE (z64, sigZ64Loc);
-              ByteBuf.pushU32LE (z64, 0w0);
-              ByteBuf.pushU64LE (z64, z64OffRel);
-              ByteBuf.pushU32LE (z64, 0w1);
-              let val zv = ByteBuf.toVector z64
-              in writeAllFd (Word8VectorSlice.full zv);
-                 writePos := IntInf.+ (!writePos, IntInf.fromInt (Word8Vector.length zv)) end
-            end
-          else ()
-
-        val finalComm = if #comment opts <> "" then Byte.stringToBytes (#comment opts) else oldCommBytes
-        val eocd = ByteBuf.new (22 + Word8Vector.length finalComm)
-        val eCnt = if IntInf.>= (totalCount, IntInf.fromInt 65535) orelse #forceZip64 opts then 65535 else IntInf.toInt totalCount
-        val eCdSz = if IntInf.>= (combinedCdSize, sentinel32Inf) orelse #forceZip64 opts then sentinel32 else Word32.fromLargeInt combinedCdSize
-        val eCdOff = if IntInf.>= (newCdStartRel, sentinel32Inf) orelse #forceZip64 opts then sentinel32 else Word32.fromLargeInt newCdStartRel
-        val () = (
-          ByteBuf.pushU32LE (eocd, sigEocd);
-          ByteBuf.pushU16LE (eocd, 0);
-          ByteBuf.pushU16LE (eocd, 0);
-          ByteBuf.pushU16LE (eocd, eCnt);
-          ByteBuf.pushU16LE (eocd, eCnt);
-          ByteBuf.pushU32LE (eocd, eCdSz);
-          ByteBuf.pushU32LE (eocd, eCdOff);
-          ByteBuf.pushU16LE (eocd, Word8Vector.length finalComm);
-          ByteBuf.pushBytes (eocd, finalComm)
-        )
-        val eocdVec = ByteBuf.toVector eocd
-        val () = writeAllFd (Word8VectorSlice.full eocdVec)
-        val finalLen = IntInf.+ (!writePos, IntInf.fromInt (Word8Vector.length eocdVec))
-        val () =
-          if IntInf.< (finalLen, fileSize) then
-            Posix.FileSys.ftruncate (fd, Position.fromLarge finalLen)
-          else ()
-        val () = Posix.IO.fsync fd handle _ => ()
       in
-        Posix.IO.close fd
+        FileIo.withPatchFile path (fn pf =>
+          let
+            val writePos = ref actualCdOff
+            fun writeSlice sl =
+              (FileIo.patchWriteAt (pf, !writePos, sl);
+               writePos := IntInf.+ (!writePos, IntInf.fromInt (Word8VectorSlice.length sl)))
+            val () = writeSlice newLocalBytes
+            val () = writeSlice (Word8VectorSlice.full oldCdBytes)
+            val () = writeSlice (Word8VectorSlice.full shiftedBytes)
+            val useZ64 =
+              !needZ64 orelse IntInf.>= (totalCount, IntInf.fromInt 65535) orelse
+              IntInf.>= (newCdStartRel, sentinel32Inf) orelse IntInf.>= (combinedCdSize, sentinel32Inf)
+            val () =
+              if useZ64 then
+                let
+                  val z64OffRel = IntInf.- (!writePos, baseOff)
+                  val z64 = ByteBuf.new 76
+                in
+                  ByteBuf.pushU32LE (z64, sigZ64Eocd);
+                  ByteBuf.pushU64LE (z64, IntInf.fromInt 44);
+                  ByteBuf.pushU16LE (z64, 3 * 256 + 45);
+                  ByteBuf.pushU16LE (z64, 45);
+                  ByteBuf.pushU32LE (z64, 0w0);
+                  ByteBuf.pushU32LE (z64, 0w0);
+                  ByteBuf.pushU64LE (z64, totalCount);
+                  ByteBuf.pushU64LE (z64, totalCount);
+                  ByteBuf.pushU64LE (z64, combinedCdSize);
+                  ByteBuf.pushU64LE (z64, newCdStartRel);
+                  ByteBuf.pushU32LE (z64, sigZ64Loc);
+                  ByteBuf.pushU32LE (z64, 0w0);
+                  ByteBuf.pushU64LE (z64, z64OffRel);
+                  ByteBuf.pushU32LE (z64, 0w1);
+                  writeSlice (Word8VectorSlice.full (ByteBuf.toVector z64))
+                end
+              else ()
+
+            val finalComm = if #comment opts <> "" then Byte.stringToBytes (#comment opts) else oldCommBytes
+            val eocd = ByteBuf.new (22 + Word8Vector.length finalComm)
+            val eCnt = if IntInf.>= (totalCount, IntInf.fromInt 65535) orelse #forceZip64 opts then 65535 else IntInf.toInt totalCount
+            val eCdSz = if IntInf.>= (combinedCdSize, sentinel32Inf) orelse #forceZip64 opts then sentinel32 else Word32.fromLargeInt combinedCdSize
+            val eCdOff = if IntInf.>= (newCdStartRel, sentinel32Inf) orelse #forceZip64 opts then sentinel32 else Word32.fromLargeInt newCdStartRel
+            val () = (
+              ByteBuf.pushU32LE (eocd, sigEocd);
+              ByteBuf.pushU16LE (eocd, 0);
+              ByteBuf.pushU16LE (eocd, 0);
+              ByteBuf.pushU16LE (eocd, eCnt);
+              ByteBuf.pushU16LE (eocd, eCnt);
+              ByteBuf.pushU32LE (eocd, eCdSz);
+              ByteBuf.pushU32LE (eocd, eCdOff);
+              ByteBuf.pushU16LE (eocd, Word8Vector.length finalComm);
+              ByteBuf.pushBytes (eocd, finalComm)
+            )
+            val eocdVec = ByteBuf.toVector eocd
+            val () = writeSlice (Word8VectorSlice.full eocdVec)
+            val finalLen = !writePos
+          in
+            if IntInf.< (finalLen, fileSize) then FileIo.patchTruncate (pf, finalLen) else ()
+          end)
+        handle ex as Zip.ZipError _ => raise ex
+             | ex => fail (Zip.IoError, NONE, exnMessage ex)
       end
 end

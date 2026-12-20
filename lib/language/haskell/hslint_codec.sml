@@ -17,7 +17,7 @@ struct
   structure E = HsLintEnv
   structure I = HsLintInfer
   structure G = HsLintTarget
-  structure M = HsStringMap
+  structure M = StringMap
   structure K = Core
 
   exception Bad of string
@@ -29,19 +29,18 @@ struct
 
   (* ---- writing ---- *)
 
-  type writer = string list ref
+  type writer = ByteBuf.t
 
-  fun byte (w : writer, n : int) = w := String.str (Char.chr n) :: !w
+  fun byte (w : writer, n : int) = ByteBuf.pushIntByte (w, n)
   fun nat (w : writer, n : int) =
     if n < 0 then raise Fail "HsLintCodec.nat: a negative number"
-    else if n < 128 then byte (w, n)
-    else (byte (w, 128 + n mod 128); nat (w, n div 128))
+    else Leb128.pushUnsigned (w, IntInf.fromInt n)
   fun int (w : writer, n : int) = nat (w, if n >= 0 then 2 * n else ~2 * n - 1)
   fun bool (w : writer, b : bool) = byte (w, if b then 1 else 0)
-  fun string (w : writer, s : string) = (nat (w, size s); w := s :: !w)
+  fun string (w : writer, s : string) = (nat (w, size s); ByteBuf.pushString (w, s))
   fun list f (w : writer, xs) = (nat (w, length xs); List.app (fn x => f (w, x)) xs)
   fun option f (w : writer, x) = case x of NONE => byte (w, 0) | SOME v => (byte (w, 1); f (w, v))
-  fun map f (w : writer, m) = list (fn (w, (k, v)) => (string (w, k); f (w, v))) (w, M.listItems m)
+  fun map f (w : writer, m) = list (fn (w, (k, v)) => (string (w, k); f (w, v))) (w, M.toList m)
 
   fun id (w, {qual, name} : T.id) = (string (w, qual); string (w, name))
   fun kind (w, k) =
@@ -128,7 +127,7 @@ struct
      list classDecl (w, #classDecls s); string (w, #prelude s); map bool (w, #programModules s);
      map cls (w, #classes s); map (list inst) (w, #insts s); option id (w, #numId s);
      map (list string) (w, #imports s);
-     map string (w, M.foldl (fn (f, m, acc) => M.insert (acc, !placeOf f, m)) M.empty (#fileModule s)))
+     map string (w, M.foldli (fn (f, m, acc) => M.insert (acc, !placeOf f, m)) M.empty (#fileModule s)))
 
   fun default (w, {module, span = sp, preds, choice, ruleTwo} : I.default) =
     (string (w, module); span (w, sp); list pred (w, preds); ty (w, choice); bool (w, ruleTwo))
@@ -166,30 +165,30 @@ struct
 
   fun encode ({modules, env = e, infer = i, counter, target = t} : part) : string =
     let
-      val w : writer = ref []
+      val w : writer = ByteBuf.new 256
       val () = placeOf := (fn f => getOpt (M.find (#fileModule e, f), f))
     in
       (string (w, magic); list string (w, modules); env (w, e); infer (w, i); nat (w, counter); target (w, t);
        placeOf := (fn f => f);
-       String.concat (List.rev (!w)))
+       ByteBuf.toString w)
       handle ex => (placeOf := (fn f => f); raise ex)
     end
 
   (* ---- reading ---- *)
 
-  type reader = {s : string, pos : int ref, vars : (int * T.ty) list ref}
+  type reader = {s : string, vec : Word8Vector.vector, pos : int ref, vars : (int * T.ty) list ref}
 
   fun rbyte ({s, pos, ...} : reader) =
     if !pos >= size s then raise Bad "cut short" else Char.ord (String.sub (s, !pos)) before pos := !pos + 1
-  fun rnat (r : reader) =
-    let
-      fun go (scale, acc, k) =
-        let val b = rbyte r
-        in if b < 128 then acc + scale * b
-           else if k = 4 then raise Bad "a number out of range"
-           else go (scale * 128, acc + scale * (b - 128), k + 1)
-        end
-    in go (1, 0, 0) handle Overflow => raise Bad "a number out of range" end
+  fun rnat ({s, vec, pos, ...} : reader) =
+    if !pos >= size s then raise Bad "cut short"
+    else
+      case Leb128.decodeUnsigned (vec, !pos) of
+        SOME (v, next) =>
+          (if next - !pos > 5 then raise Bad "a number out of range" else ();
+           pos := next;
+           IntInf.toInt v handle Overflow => raise Bad "a number out of range")
+      | NONE => raise Bad "a number out of range"
   fun rint r = let val n = rnat r in if n mod 2 = 0 then n div 2 else ~(n div 2) - 1 end
   fun rbool r = case rbyte r of 0 => false | 1 => true | _ => raise Bad "not a bool"
   fun rstring (r as {s, pos, ...} : reader) =
@@ -329,7 +328,7 @@ struct
 
   fun decode (s : string) : part =
     let
-      val r : reader = {s = s, pos = ref 0, vars = ref []}
+      val r : reader = {s = s, vec = Byte.stringToBytes s, pos = ref 0, vars = ref []}
       val () = if rstring r = magic then () else raise Bad "not HsLint's part of a unit"
       val modules = rlist rstring r
       val e = renv r

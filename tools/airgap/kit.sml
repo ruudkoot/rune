@@ -27,27 +27,20 @@ struct
   (* ---- files ---- *)
   fun exists f = OS.FileSys.access (f, []) handle OS.SysErr _ => false
   fun isDir f = OS.FileSys.isDir f handle OS.SysErr _ => false
-  fun readText f = let val s = TextIO.openIn f in TextIO.inputAll s before TextIO.closeIn s end
-  fun readBytes f = let val s = BinIO.openIn f in Byte.bytesToString (BinIO.inputAll s) before BinIO.closeIn s end
-  fun writeText (f, text) = let val s = TextIO.openOut f in TextIO.output (s, text); TextIO.closeOut s end
-  fun writeBytes (f, bytes) =
-    let val s = BinIO.openOut f in BinIO.output (s, Byte.stringToBytes bytes); BinIO.closeOut s end
+  val readText = FileIo.readText
+  fun readBytes f = Byte.bytesToString (FileIo.readBytes f)
+  val writeText = FileIo.writeText
+  fun writeBytes (f, bytes) = FileIo.writeBytes (f, Byte.stringToBytes bytes)
   fun lines s = String.fields (fn c => c = #"\n") s
   fun entries dir =
     let
       val d = OS.FileSys.openDir dir
       fun go acc = case OS.FileSys.readDir d of NONE => acc | SOME n => go (n :: acc)
     in go [] before OS.FileSys.closeDir d end
-  fun mkdirs path =
-    if path = "" orelse isDir path then ()
-    else (mkdirs (OS.Path.dir path); OS.FileSys.mkDir path handle e as OS.SysErr _ => if isDir path then () else raise e)
-  fun rmTree path =
-    if (OS.FileSys.isLink path handle OS.SysErr _ => false) then OS.FileSys.remove path
-    else if isDir path then (List.app (fn n => rmTree (path ^ "/" ^ n)) (entries path); OS.FileSys.rmDir path)
-    else if exists path then OS.FileSys.remove path
-    else ()
+  val mkdirs = FileIo.mkdirs
+  val rmTree = FileIo.removeTree
   fun chmod (f, mode) = Posix.FileSys.chmod (f, Posix.FileSys.S.fromWord mode)
-  fun copyFile (src, dst) = writeBytes (dst, readBytes src)
+  fun copyFile (src, dst) = FileIo.writeBytes (dst, FileIo.readBytes src)
   fun ignoredDir n = String.isPrefix "." n orelse n = "MLB" orelse n = "__pycache__" orelse n = "node_modules"
   fun copyTree (src, dst) =
     if isDir src then
@@ -59,9 +52,7 @@ struct
       fun go (rel, abs) =
         if isDir abs then List.concat (List.map (fn n => go (rel ^ "/" ^ n, abs ^ "/" ^ n)) (entries abs))
         else [rel]
-      fun insert (x, []) = [x]
-        | insert (x, y :: ys) = if String.< (x, y) then x :: y :: ys else y :: insert (x, ys)
-    in List.foldl insert [] (go (".", dir)) end
+    in ListSort.sort String.compare (go (".", dir)) end
 
   (* ---- commands of the system ---- *)
   fun quote w =
@@ -182,7 +173,7 @@ struct
             ["commit " ^ kitVersion, "made " ^ made ^ " on " ^ machine, "version " ^ vmVersion,
              "glibc-max " ^ glibcMax, "glibc-needs " ^ needs]
             @ List.map (fn b => "needs " ^ b ^ ": " ^ String.concatWith " " (needed (stage ^ "/needed.out") (k ^ "/" ^ b))) bins
-            @ List.map (fn f => "sha256 " ^ Hex.encodeString (Sha256.digest (readBytes (k ^ "/" ^ String.extract (f, 2, NONE)))) ^ "  " ^ f)
+            @ List.map (fn f => "sha256 " ^ Hex.encode (Sha256.digestString (readBytes (k ^ "/" ^ String.extract (f, 2, NONE)))) ^ "  " ^ f)
                 (files k)
           val () = if exists (stage ^ "/needed.out") then OS.FileSys.remove (stage ^ "/needed.out") else ()
           val () = writeText (k ^ "/KIT", String.concatWith "\n" manifest ^ "\n")

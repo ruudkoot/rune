@@ -1,6 +1,6 @@
 # signature CL_SPECIAL
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_SPECIAL**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_SPECIAL**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure ClSpecial :> CL_SPECIAL
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ClSpecial`](../str/ClSpecial.md) | Shallow-bound dynamic `SPECIAL` variable trail and `PROGV` (`cl_special_sig.sml`). | [lib/language/lisp/runtime/cl\_special.sml](../../../../../lib/language/lisp/runtime/cl_special.sml) |
+| [`ClSpecial`](../str/ClSpecial.md) | Shallow-bound dynamic `SPECIAL` variable trail and `PROGV` ([`CL_SPECIAL`](CL_SPECIAL.md)). | [lib/language/lisp/runtime/cl\_special.sml](../../../../../lib/language/lisp/runtime/cl_special.sml) |
 
 Shallow-bound dynamic [`SPECIAL`](../../../math/sig/SPECIAL.md) variable trail and `PROGV` support
 (docs/plans/language/lisp.md, D22, M7).

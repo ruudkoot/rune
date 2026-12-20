@@ -42,7 +42,9 @@ lib/compiler/*	compiler
 src/driver/*	compiler
 src/front/*	compiler
 src/main/rune-main.sml	compiler
+src/main/rune-hooks.sml	compiler
 src/main/compiler-state-audit-main.sml	compiler
+tests/driver/*	compiler
 tools/compiler/*	compiler
 tools/codecs/*	compiler
 tools/mutate/*	compiler
@@ -164,6 +166,7 @@ lib/language/prolog/*	rprolog
 share/rprolog/*	rprolog
 src/main/rprolog-main.sml	rprolog
 tests/pl/*	rprolog
+examples/hello.pl	rprolog
 tests/runner/pl*	rprolog
 rscheme.build	rscheme
 rscheme.plan	rscheme
@@ -172,6 +175,7 @@ lib/language/scheme/*	rscheme
 share/rscheme/*	rscheme
 src/main/rscheme-main.sml	rscheme
 tests/scm/*	rscheme
+examples/hello.scm	rscheme
 tests/runner/scm*	rscheme
 rlisp.build	rlisp
 rlisp.plan	rlisp
@@ -180,7 +184,9 @@ lib/language/lisp/*	rlisp
 share/rlisp/*	rlisp
 src/main/rlisp-main.sml	rlisp
 tests/cl/*	rlisp
+examples/hello.lisp	rlisp
 tests/runner/cl*	rlisp
+tests/runner/lisp-bomb-bound.sml	rlisp
 
 # ---- the tools: the language server, runedoc, the REPL and its protocols
 runelsp.build	lsp
@@ -201,6 +207,8 @@ src/doc/*	doc
 src/main/runedoc-rune-main.sml	doc
 tests/doc/*	doc
 tests/runner/doc*	doc
+rune-repl.build	repl
+rune-repl.plan	repl
 src/repl/*	repl
 src/dap/*	repl
 src/kernel/*	repl
@@ -477,13 +485,17 @@ examples/relaxng/*	relaxng
 tests/runner/relaxng*	relaxng
 tests/runner/rngconf.sml	relaxng
 lib/sdl/*	sdl
+tests/lib/sdl/*	sdl
 examples/sdl/*	sdl
+lib/sexpr/*	sexpr
+tests/lib/sexpr/*	sexpr
 lib/sgml/*	sgml
 tests/lib/sgml/*	sgml
 examples/sgml/*	sgml
 tests/runner/sgml*	sgml
 lib/simplex/*	simplex
 tests/lib/simplex/*	simplex
+tests/runner/simplex-bomb-bound.sml	simplex
 lib/sqlite/*	sqlite
 tests/lib/sqlite/*	sqlite
 examples/sqlite/*	sqlite
@@ -516,6 +528,10 @@ lib/http/*	http
 tests/lib/http/*	http
 examples/http/*	http
 tests/runner/http*	http
+lib/mathml/draw/*	mathml/draw
+tests/lib/mathml/draw/*	mathml/draw
+lib/mathml/eval/*	mathml/eval
+tests/lib/mathml/eval/*	mathml/eval
 lib/mathml/*	mathml
 tests/lib/mathml/*	mathml
 examples/mathml/*	mathml

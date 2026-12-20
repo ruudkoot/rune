@@ -5,8 +5,6 @@
    (docs/plans/lib/pki.md, M12). *)
 structure PkiBombBound =
 struct
-  fun fail msg = (print ("FAIL pki-bomb-bound: " ^ msg ^ "\n"); TextIO.flushOut TextIO.stdOut; Posix.Process.exit 0w1)
-  fun need (ok, msg) = if ok then () else fail msg
   fun inst s = CalendarFormat.fromRfc3339 {leapMode = DateTime.RejectLeapSecond, leapTable = DateTime.defaultIersLeapTable} s
   val rng = CryptoRandom.drbgFromSeed (Byte.stringToBytes "pki-bomb-bound")
   val t0 = inst "2026-01-01T00:00:00Z"
@@ -48,17 +46,20 @@ struct
         requireExplicitPolicy = false, inhibitPolicyMapping = false, inhibitAnyPolicy = false,
         limits = PkiConfig.defaultLimits
       } leaf
-    in need (not (#valid res), "cycle bomb should terminate and fail") end
+    in not (#valid res) end
 
   (* 3. Giant 65536-bit RSA modulus DoS rejected *)
   fun testGiantRsaModulus () =
     let
       val hugeN = IntInf.+ (IntInf.<< (IntInf.fromInt 1, 0w16384), IntInf.fromInt 1)
       val spkiDer = PkiKey.encodeSpkiDer (PkiKey.PubRsa {n = hugeN, e = IntInf.fromInt 65537})
-      val caught =
-        (ignore (PkiKey.parseSpkiDer PkiConfig.defaultLimits spkiDer); false)
-        handle PkiConfig.PkiError {kind = PkiConfig.SecurityLimitExceeded, ...} => true
-    in need (caught, "16384-bit RSA modulus DoS not rejected") end
+    in
+      BombHarness.expectReject {
+        name = "giant-rsa-modulus",
+        run = fn () => PkiKey.parseSpkiDer PkiConfig.defaultLimits spkiDer,
+        isExpected = fn PkiConfig.PkiError {kind = PkiConfig.SecurityLimitExceeded, ...} => true | _ => false
+      }
+    end
 
   (* 4. Quadratic 500x500 NameConstraints bomb bounded by maxNameConstraintChecks *)
   fun testQuadraticNameConstraints () =
@@ -78,10 +79,13 @@ struct
         permitted = [],
         excluded = List.tabulate (200, fn i => {base = PkiName.GnDnsName ("bad" ^ Int.toString i ^ ".org"), minimum = 0, maximum = NONE})
       }
-      val caught =
-        (ignore (PkiHost.checkNameConstraints {constraints = [nc], cert = leaf, maxChecks = 1000}); false)
-        handle PkiConfig.PkiError {kind = PkiConfig.SecurityLimitExceeded, ...} => true
-    in need (caught, "quadratic NameConstraints bomb not bounded") end
+    in
+      BombHarness.expectReject {
+        name = "quadratic-name-constraints",
+        run = fn () => PkiHost.checkNameConstraints {constraints = [nc], cert = leaf, maxChecks = 1000},
+        isExpected = fn PkiConfig.PkiError {kind = PkiConfig.SecurityLimitExceeded, ...} => true | _ => false
+      }
+    end
 
   (* 5. Deep ASN.1 nesting bomb *)
   fun testAsn1DepthBomb () =
@@ -89,76 +93,117 @@ struct
       fun wrap (0, acc) = acc
         | wrap (k, acc) = wrap (k - 1, Word8Vector.concat [Word8Vector.fromList [0wx30, Word8.fromInt (Word8Vector.length acc)], acc])
       val deep = wrap (80, Word8Vector.fromList [0wx05, 0wx00])
-      val caught =
-        (ignore (X509.parseDer deep); false)
-        handle PkiConfig.PkiError _ => true
-    in need (caught, "deep ASN.1 nesting bomb not rejected") end
+    in
+      BombHarness.expectReject {
+        name = "asn1-depth-bomb",
+        run = fn () => X509.parseDer deep,
+        isExpected = fn PkiConfig.PkiError _ => true | _ => false
+      }
+    end
 
-  (* 6. KDF CPU/RAM DoS caps (Argon2 4 GiB, scrypt N=2^26, PBKDF2 999M) *)
+  (* 6. KDF CPU/RAM DoS caps (Argon2 4 GiB, scrypt N=2^26) *)
   fun testKdfCaps () =
     let
       val b = Byte.stringToBytes "pw"
       val argCaught =
-        (ignore (Kdf.argon2id Kdf.defaultLimits {password = b, salt = b, iterations = 3, memoryKiB = 4194304, lanes = 4, dkLen = 32}); false)
-        handle CryptoError.CryptoError {code = "KDF-LIMIT", ...} => true
+        BombHarness.expectReject {
+          name = "argon2-4gib-dos",
+          run = fn () => Kdf.argon2id Kdf.defaultLimits {password = b, salt = b, iterations = 3, memoryKiB = 4194304, lanes = 4, dkLen = 32},
+          isExpected = fn CryptoError.CryptoError {code = "KDF-LIMIT", ...} => true | _ => false
+        }
       val scrCaught =
-        (ignore (Kdf.scrypt Kdf.defaultLimits {password = b, salt = b, n = 67108864, r = 8, p = 1, dkLen = 32}); false)
-        handle CryptoError.CryptoError {code = "KDF-LIMIT", ...} => true
+        BombHarness.expectReject {
+          name = "scrypt-2p26-dos",
+          run = fn () => Kdf.scrypt Kdf.defaultLimits {password = b, salt = b, n = 67108864, r = 8, p = 1, dkLen = 32},
+          isExpected = fn CryptoError.CryptoError {code = "KDF-LIMIT", ...} => true | _ => false
+        }
     in
-      need (argCaught, "Argon2 4 GiB DoS not rejected");
-      need (scrCaught, "scrypt 2^26 DoS not rejected")
+      argCaught andalso scrCaught
     end
 
   (* 7 & 8 & 9. Outer-vs-TBS AlgId mismatch, Bleichenbacher e=3 RSA forgery, degenerate ECDSA/Ed25519/X25519 *)
   fun testCryptoAndSigAttacks () =
     let
-      (* Bleichenbacher e=3 cube-root style fake RSA signature (missing FF padding) *)
       val rsaPriv = Rsa.generateKey rng {bits = 1024, e = IntInf.fromInt 3}
       val rsaPub = Rsa.publicOf rsaPriv
       val fakeSig = BigIntCrypto.i2osp (IntInf.fromInt 1234567, 128)
       val bleichRej = not (Rsa.verifyPkcs1v15 {key = rsaPub, hash = CryptoHash.Sha256, message = Byte.stringToBytes "forged", sigBytes = fakeSig})
 
-      (* Degenerate ECDSA DER: zero r, trailing garbage, non-minimal leading zero *)
       val zeroR = Ec.ecdsaSigFromDer (Word8Vector.fromList [0wx30, 0wx06, 0wx02, 0wx01, 0wx00, 0wx02, 0wx01, 0wx01])
       val paddedR = Ec.ecdsaSigFromDer (Word8Vector.fromList [0wx30, 0wx07, 0wx02, 0wx02, 0wx00, 0wx01, 0wx02, 0wx01, 0wx01])
 
-      (* Non-canonical Ed25519 S >= L *)
       val edKp = Ec.ed25519GenerateKey rng
       val badEdSig = Word8Vector.tabulate (64, fn i => if i >= 32 then 0wxFF else Word8Vector.sub (#publicKey edKp, i))
       val edRej = not (Ec.ed25519Verify {publicKey32 = #publicKey edKp, message = Byte.stringToBytes "x", signature64 = badEdSig})
 
-      (* X25519 low-order all-zero point *)
       val xRej = Ec.x25519 {scalar32 = Word8Vector.tabulate (32, fn _ => 0w7), peerPub32 = Word8Vector.tabulate (32, fn _ => 0w0)} = NONE
     in
-      need (bleichRej, "Bleichenbacher e=3 RSA forgery not rejected");
-      need (zeroR = NONE andalso paddedR = NONE, "degenerate/non-canonical ECDSA DER not rejected");
-      need (edRej, "non-canonical Ed25519 S>=L not rejected");
-      need (xRej, "X25519 low-order point not rejected")
+      bleichRej andalso zeroR = NONE andalso paddedR = NONE andalso edRej andalso xRej
     end
 
-  (* 10. Full 112-root Mozilla CA bundle parse & index inside 16 MiB fixed heap! *)
+  (* 10. Full 112-root CA bundle parse & index inside 16 MiB fixed heap (self-contained + optional host CA sanity). *)
   fun testSystemCaBundleInside16MiB () =
     let
-      val caPath = "/etc/ssl/certs/ca-certificates.crt"
-      val ok = OS.FileSys.access (caPath, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-    in
-      if not ok then ()
-      else
+      val tmpPath = OS.FileSys.tmpName ()
+      fun cleanup () =
+        (OS.FileSys.remove tmpPath) handle OS.SysErr _ => ()
+      fun generateBundle () =
         let
-          val st = PkiTrustStore.addPemFile (PkiTrustStore.empty, caPath)
+          val kp = Ec.ed25519GenerateKey rng
+          val priv = PkiKey.PrivEd25519 {seed = #seed kp, pub = #publicKey kp}
+          val os = TextIO.openOut tmpPath
+          fun writeAll i =
+            if i >= 112 then ()
+            else
+              let
+                val cert = X509Builder.issueRootCa rng {
+                  subject = PkiName.fromRfc4514 ("CN=Synthetic-Root-" ^ Int.toString i),
+                  key = priv,
+                  sigAlg = PkiAlg.Ed25519,
+                  notBefore = t0,
+                  notAfter = t1,
+                  pathLenConstraint = NONE,
+                  extraExtensions = []
+                }
+              in
+                TextIO.output (os, X509.encodePem cert);
+                writeAll (i + 1)
+              end
         in
-          need (PkiTrustStore.count st >= 50, "expected >= 50 Mozilla roots loaded inside 16 MiB, got " ^ Int.toString (PkiTrustStore.count st))
+          (writeAll 0; TextIO.closeOut os)
+          handle ex => ((TextIO.closeOut os handle _ => ()); raise ex)
         end
+      val synthOk =
+        (let
+           val () = generateBundle ()
+           val st = PkiTrustStore.addPemFile (PkiTrustStore.empty, tmpPath)
+         in
+           cleanup ();
+           PkiTrustStore.count st >= 112
+         end)
+        handle ex => (cleanup (); raise ex)
+      val caPath = "/etc/ssl/certs/ca-certificates.crt"
+      val hostReadable = OS.FileSys.access (caPath, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
+      val hostOk =
+        if not hostReadable then true
+        else PkiTrustStore.count (PkiTrustStore.addPemFile (PkiTrustStore.empty, caPath)) >= 1
+    in
+      synthOk andalso hostOk
     end
 
   fun main () =
-    (testDagAndCycleBomb ();
-     testGiantRsaModulus ();
-     testQuadraticNameConstraints ();
-     testAsn1DepthBomb ();
-     testKdfCaps ();
-     testCryptoAndSigAttacks ();
-     testSystemCaBundleInside16MiB ();
-     print "PASS pki-bomb-bound: 10/10 adversarial PKI/crypto bomb guards + Mozilla CA bundle inside 16 MiB fixed heap\n")
+    BombHarness.runSuite {
+      suite = "pki-bomb-bound",
+      checks = [
+        ("dag-and-cycle-bomb", testDagAndCycleBomb),
+        ("giant-rsa-modulus", testGiantRsaModulus),
+        ("quadratic-name-constraints", testQuadraticNameConstraints),
+        ("asn1-depth-bomb", testAsn1DepthBomb),
+        ("kdf-caps", testKdfCaps),
+        ("crypto-sig-attacks", testCryptoAndSigAttacks),
+        ("system-ca-bundle-16mib", testSystemCaBundleInside16MiB)
+      ]
+    }
 end
+
 val () = PkiBombBound.main ()

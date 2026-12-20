@@ -170,13 +170,48 @@ struct
       ()
     end
 
+  fun testB31CursorOccurrenceAndBatchEdits () =
+    let
+      (* B31: duplicate keys in a section must respect focused occurrence *)
+      val src =
+        "# header\n"
+        ^ "[s]\n"
+        ^ "k = first\n"
+        ^ "k = second\n"
+        ^ "k = third\n"
+      val d0 = IniDoc.parseWith IniConfig.git src
+      val cSec = valOf (IniCursor.downSection (IniCursor.fromDoc d0, Ini.sec "s"))
+      val cSecond = valOf (IniCursor.downKeyAt (cSec, "k", 1))
+      val dAfter = IniDoc.toString (IniCursor.toDoc (IniCursor.insertAfterEntry ("after2", "a2") cSecond))
+      val dBefore = IniDoc.toString (IniCursor.toDoc (IniCursor.insertBeforeEntry ("before2", "b2") cSecond))
+      val dComment = IniDoc.toString (IniCursor.toDoc (IniCursor.commentOut cSecond))
+
+      (* O(1) batch edits on IniCursor *)
+      fun addN (0, cur) = cur
+        | addN (k, cur) =
+            addN (k - 1, IniCursor.insertAfterEntry ("b" ^ Int.toString k, Int.toString k) cur)
+      val batchStr = IniDoc.toString (IniCursor.toDoc (addN (400, cSecond)))
+    in
+      check ("B31 insertAfterEntry targets 2nd occurrence",
+        String.isSubstring "k = second\nafter2 = a2\nk = third\n" dAfter);
+      check ("B31 insertBeforeEntry targets 2nd occurrence",
+        String.isSubstring "k = first\nbefore2 = b2\nk = second\n" dBefore);
+      check ("B31 commentOut targets 2nd occurrence",
+        String.isSubstring "k = first\n# k = second\nk = third\n" dComment);
+      check ("IniCursor O(1) batch preserves header & adds entries",
+        String.isSubstring "# header\n" batchStr
+        andalso String.isSubstring "b1 = 1" batchStr
+        andalso String.isSubstring "b400 = 400" batchStr)
+    end
+
   val suite =
     Test.describe "ini/update" [
       Test.it "gitconfig_minimal_diff" testGitconfigMinimalDiff,
       Test.it "php_ini_comment_toggle" testPhpIniCommentToggleAndAlignment,
       Test.it "windows_utf16le_crlf" testWindowsUtf16LeAndCrlfPreservation,
       Test.it "setup_cfg_and_structural_ops" testSetupCfgDesktopSystemdAndStructuralOps,
-      Test.it "atomic_update_file" testAtomicUpdateFile
+      Test.it "atomic_update_file" testAtomicUpdateFile,
+      Test.it "b31_occurrence_and_cursor_batch" testB31CursorOccurrenceAndBatchEdits
     ]
 end
 

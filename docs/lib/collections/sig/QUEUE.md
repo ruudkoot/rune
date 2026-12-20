@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 9 of 9 entries documented |
+| Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/collections/queue\_sig.sml](../../../../lib/collections/queue_sig.sml) |
 
@@ -37,6 +37,7 @@ sig
   val <a href="#val-fromlist">fromList</a> : 'a list -&gt; 'a t
   val <a href="#val-tolist">toList</a> : 'a t -&gt; 'a list
   val <a href="#val-length">length</a> : 'a t -&gt; int
+  val <a href="#val-size">size</a> : 'a t -&gt; int
 end
 </pre>
 
@@ -115,6 +116,14 @@ val length : 'a t -> int
 ```
 
 `length q` returns the number of elements in `q`.
+
+### <a name="val-size"></a>`size`
+
+```sml
+val size : 'a t -> int
+```
+
+`size q` returns the number of elements in `q`.
 
 ---
 

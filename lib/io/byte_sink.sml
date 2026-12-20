@@ -198,6 +198,9 @@ struct
   fun writeBytes (s : sink, v : Word8Vector.vector) : unit =
     #writeFn s (Word8VectorSlice.full v)
 
+  fun writeString (s : sink, text : string) : unit =
+    writeBytes (s, Byte.stringToBytes text)
+
   fun patchAt (s : sink, off : IntInf.int, sl : Word8VectorSlice.slice) : unit =
     case #seekAndWriteOpt s of
       SOME f => f (off, sl)

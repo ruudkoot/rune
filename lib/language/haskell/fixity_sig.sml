@@ -29,7 +29,7 @@
    this sees one. A type operator shares its fixity with the constructor
    of its name; a type variable's is `infixl 9`.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_FIXITY =
 sig
   (* The associativity and the precedence of an operator. *)

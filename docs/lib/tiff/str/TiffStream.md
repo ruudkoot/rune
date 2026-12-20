@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`TIFF_STREAM`](../sig/TIFF_STREAM.md) |
 | Status | required |
-| Members | 16 |
+| Members | 17 |
 | Tests | not listed |
 | Source | [lib/tiff/tiff\_stream.sml](../../../../lib/tiff/tiff_stream.sml) |
 
@@ -33,6 +33,7 @@ What each means is on [`TIFF_STREAM`](../sig/TIFF_STREAM.md); the types are this
 | val | [`readerByteOrder`](../sig/TIFF_STREAM.md#val-readerbyteorder) | `reader -> Binary.order` |
 | val | [`readerDpi`](../sig/TIFF_STREAM.md#val-readerdpi) | `reader -> {x : real, y : real} option` |
 | val | [`readerExif`](../sig/TIFF_STREAM.md#val-readerexif) | `reader -> Exif.t option` |
+| val | [`readerHeader`](../sig/TIFF_STREAM.md#val-readerheader) | `reader -> {bitsPerSample : int vector, compression : Tiff.compression, height : int, orientation : int option, photometric : int, planar : bool, sampleFormat : int, samplesPerPixel : int, tiled : bool, width : int}` |
 | val | [`readerIcc`](../sig/TIFF_STREAM.md#val-readericc) | `reader -> Icc.profile option` |
 | val | [`readerInfo`](../sig/TIFF_STREAM.md#val-readerinfo) | `reader -> {bitsPerSample : int vector, compression : Tiff.compression, height : int, orientation : int option, photometric : int, planar : bool, sampleFormat : int, samplesPerPixel : int, tiled : bool, width : int}` |
 | val | [`rowsWritten`](../sig/TIFF_STREAM.md#val-rowswritten) | `writer -> int` |

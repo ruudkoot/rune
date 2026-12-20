@@ -214,7 +214,52 @@ struct
       check ("Asn1SchemaCursor O(N) sibling traversal",
              scFwd = nFld andalso scBack = nFld
              andalso (case Asn1SchemaCursor.focus scLast of Asn1SchemaCursor.FocusComponent {name, ...} => name = "f" ^ Int.toString (nFld - 1) | _ => false)
-             andalso (case Asn1SchemaCursor.focus scFirst of Asn1SchemaCursor.FocusComponent {name, ...} => name = "f0" | _ => false))
+             andalso (case Asn1SchemaCursor.focus scFirst of Asn1SchemaCursor.FocusComponent {name, ...} => name = "f0" | _ => false));
+
+      (* B29 regression: insertComponentBefore vs insertComponentAfter respect focus + O(1) batch edits *)
+      let
+        val seqSrc =
+          "B29Mod DEFINITIONS ::= BEGIN\n"
+          ^ "-- Header comment\n"
+          ^ "Rec ::= SEQUENCE {\n"
+          ^ "  a INTEGER, -- keep a\n"
+          ^ "  b UTF8String,\n"
+          ^ "  c BOOLEAN\n"
+          ^ "}\n"
+          ^ "END\n"
+        val sc0 = valOf (Asn1SchemaCursor.gotoAssignment (Asn1SchemaDoc.parse seqSrc, "B29Mod", "Rec"))
+        val scA = valOf (Asn1SchemaCursor.firstChild sc0)
+        val scB = valOf (Asn1SchemaCursor.nextSibling scA)
+        val compBefore : Asn1Schema.component = {
+          name = "preB", typ = Asn1Schema.TInteger {named = []}, optional = false, defaultVal = NONE, extensionGroup = NONE
+        }
+        val compAfter : Asn1Schema.component = {
+          name = "postB", typ = Asn1Schema.TInteger {named = []}, optional = false, defaultVal = NONE, extensionGroup = NONE
+        }
+        val scBoth = Asn1SchemaCursor.insertComponentAfter (Asn1SchemaCursor.insertComponentBefore (scB, compBefore), compAfter)
+        val renderedBoth = Asn1SchemaDoc.toString (Asn1SchemaCursor.toDoc scBoth)
+        val namesAfter =
+          case Asn1SchemaCursor.focus (valOf (Asn1SchemaCursor.up scBoth)) of
+            Asn1SchemaCursor.FocusAssignment (Asn1Schema.TypeAssign {typ = Asn1Schema.TSequence {components, ...}, ...}) =>
+              List.map #name components
+          | _ => []
+
+        fun addBatch (0, cur) = cur
+          | addBatch (k, cur) =
+              addBatch (k - 1, Asn1SchemaCursor.insertComponentAfter (cur, {
+                name = "x" ^ Int.toString k, typ = Asn1Schema.TBoolean, optional = true, defaultVal = NONE, extensionGroup = NONE
+              }))
+        val batchDoc = Asn1SchemaCursor.toDoc (addBatch (120, scB))
+        val batchStr = Asn1SchemaDoc.toString batchDoc
+      in
+        check ("B29 insertComponentBefore/After respect cursor focus on middle field",
+          namesAfter = ["a", "preB", "b", "postB", "c"]
+          andalso String.isSubstring "-- keep a" renderedBoth
+          andalso String.isSubstring "-- Header comment" renderedBoth);
+        check ("Asn1SchemaCursor O(1) batch edits insert x1..x120 cleanly",
+          String.isSubstring "x1 BOOLEAN OPTIONAL" batchStr
+          andalso String.isSubstring "x120 BOOLEAN OPTIONAL" batchStr)
+      end
     end
 
   val suite = Test.describe "asn1/update" [

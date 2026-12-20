@@ -294,31 +294,23 @@ struct
   fun unwrapNode (mgr : manager, n as (_, id) : node) : int =
     if isValid (mgr, n) then id else raise Domain
 
-  fun growIntArray (arrRef : int array ref, default : int) : unit =
+  fun growArray (arrRef : 'a array ref, default : 'a) : unit =
     let
       val old = !arrRef
       val oldLen = Array.length old
-      val newArr = Array.tabulate (oldLen * 2, fn i => if i < oldLen then Array.sub (old, i) else default)
-    in
-      arrRef := newArr
-    end
-
-  fun growBoolArray (arrRef : bool array ref, default : bool) : unit =
-    let
-      val old = !arrRef
-      val oldLen = Array.length old
-      val newArr = Array.tabulate (oldLen * 2, fn i => if i < oldLen then Array.sub (old, i) else default)
+      val newArr = Array.array (oldLen * 2, default)
+      val () = Array.copy {src = old, dst = newArr, di = 0}
     in
       arrRef := newArr
     end
 
   fun growNodes (mgr : manager) : unit =
-    (growIntArray (#nodeVar mgr, ~1);
-     growIntArray (#nodeLow mgr, 0);
-     growIntArray (#nodeHigh mgr, 0);
-     growIntArray (#nodeNext mgr, ~1);
-     growIntArray (#nodeNeg mgr, ~1);
-     growBoolArray (#nodeExported mgr, false))
+    (growArray (#nodeVar mgr, ~1);
+     growArray (#nodeLow mgr, 0);
+     growArray (#nodeHigh mgr, 0);
+     growArray (#nodeNext mgr, ~1);
+     growArray (#nodeNeg mgr, ~1);
+     growArray (#nodeExported mgr, false))
 
   fun growVars (mgr : manager) : unit =
     let
@@ -327,9 +319,9 @@ struct
       val dummyVt = vtCreate ()
       val newVt = Array.tabulate (oldLen * 2, fn i => if i < oldLen then Array.sub (oldVt, i) else dummyVt)
     in
-      growIntArray (#varToLevel mgr, 0);
-      growIntArray (#levelToVar mgr, 0);
-      growIntArray (#varIdxToExt mgr, 0);
+      growArray (#varToLevel mgr, 0);
+      growArray (#levelToVar mgr, 0);
+      growArray (#varIdxToExt mgr, 0);
       #varTables mgr := newVt
     end
 
@@ -1335,8 +1327,8 @@ struct
               fun grow () =
                 if id < Array.length (!allRef) then ()
                 else
-                  (growIntArray (allRef, 0);
-                   growIntArray (rootRef, 0);
+                  (growArray (allRef, 0);
+                   growArray (rootRef, 0);
                    grow ())
             in
               grow ()

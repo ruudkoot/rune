@@ -88,7 +88,7 @@ struct
             val statusLine = Option.valOf (NetStream.Reader.line (rdr, 1024))
             val _ = NetStream.Reader.line (rdr, 1024) (* Content-Length *)
             val _ = NetStream.Reader.line (rdr, 1024) (* empty line *)
-            val body = Byte.bytesToString (NetStream.readAll (NetStream.Reader.rest rdr))
+            val body = Byte.bytesToString (NetStream.readAll {maxBytes = 65536} (NetStream.Reader.rest rdr))
             val () = Tls.close conn
           in (statusLine, body, #alpnProtocol info) end))
       val () = NetConn.closeListener listener
@@ -155,7 +155,7 @@ struct
                 Word8VectorSlice.full (Byte.stringToBytes "part3")
               ])
               val () = Tls.shutdownWrite conn
-              val got = Byte.bytesToString (NetStream.readAll (Tls.toStream conn))
+              val got = Byte.bytesToString (NetStream.readAll {maxBytes = 65536} (Tls.toStream conn))
               val () = Tls.close conn
             in (n, got) end))
         val () = NetConn.closeListener listener

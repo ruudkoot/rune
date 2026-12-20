@@ -19,7 +19,7 @@ structure OoxmlNumFmt :> OOXML_NUM_FMT
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`OoxmlNumFmt`](../str/OoxmlNumFmt.md) | SpreadsheetML Excel date serials (1900 incl. Lotus 1900-02-29 bug, 1904) and 4-section custom number-format compiler/formatter (docs/plans/lib/ooxml.md, M7). | [lib/ooxml/ooxml\_num\_fmt.sml](../../../../lib/ooxml/ooxml_num_fmt.sml) |
+| [`OoxmlNumFmt`](../str/OoxmlNumFmt.md) | SpreadsheetML Excel date serials (1900 incl. Lotus 1900-02-29 bug, 1904) and 4-section custom number-format compiler/formatter delegating to `FormulaNumFmt` (docs/plans/lib/ooxml.md, M7). | [lib/ooxml/ooxml\_num\_fmt.sml](../../../../lib/ooxml/ooxml_num_fmt.sml) |
 
 SpreadsheetML Excel date serials (1900 with Lotus 1900-02-29 bug, and 1904)
 bridged to `lib/calendar`, plus full 4-section Excel custom number-format
@@ -30,7 +30,7 @@ compiler and formatter (built-in IDs 0..49 and custom format strings).
 <pre>
 signature OOXML_NUM_FMT =
 sig
-  datatype <a href="#type-date_system">date_system</a> = <a href="#con-date1900">Date1900</a> | <a href="#con-date1904">Date1904</a>
+  datatype <a href="#type-date_system">date_system</a> = datatype FormulaNumFmt.date_system
   type <a href="#type-compiled_format">compiled_format</a>
   val <a href="#val-builtincode">builtinCode</a> : int -&gt; string option
   val <a href="#val-isdateformat">isDateFormat</a> : string -&gt; bool
@@ -46,15 +46,10 @@ end
 ### <a name="type-date_system"></a>`date_system`
 
 ```sml
-datatype date_system = Date1900 | Date1904
+datatype date_system = datatype FormulaNumFmt.date_system
 ```
 
-Workbook date system (`workbookPr/@date1904`).
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-date1900"></a>`Date1900` |  |  |
-| <a name="con-date1904"></a>`Date1904` |  |  |
+Workbook date system (`workbookPr/@date1904`), unified with [`FormulaNumFmt.date_system`](../../formula/sig/FORMULA_NUM_FMT.md#type-date_system).
 
 ### <a name="type-compiled_format"></a>`compiled_format`
 
@@ -122,7 +117,7 @@ val serialToDateTime : date_system -> real -> DateTime.plain option
 
 `serialToDateTime sys serial` converts an Excel serial number to [`DateTime.plain`](../../calendar/sig/DATE_TIME.md#type-plain).
 
-Returns `NONE` for negative serials or the fictional Lotus 1900-02-29 serial `60` in [`Date1900`](#con-date1900).
+Returns `NONE` for negative serials or the fictional Lotus 1900-02-29 serial `60` in `Date1900`.
 
 ### <a name="val-islotusleapbugserial"></a>`isLotusLeapBugSerial`
 

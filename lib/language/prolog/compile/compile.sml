@@ -123,14 +123,6 @@ struct
   fun intMember (x : int, xs : int list) : bool =
     List.exists (fn y => y = x) xs
 
-  fun gcdIntInf (a : IntInf.int, b : IntInf.int) : IntInf.int =
-    let
-      val z0 = IntInf.fromInt 0
-      fun loop (x, y) = if y = z0 then x else loop (y, IntInf.mod (x, y))
-    in
-      loop (IntInf.abs a, IntInf.abs b)
-    end
-
   fun normalizeRat (p : IntInf.int, q : IntInf.int, sp : S.span) : IntInf.int * IntInf.int =
     let val z0 = IntInf.fromInt 0 in
       if q = z0 then
@@ -139,7 +131,7 @@ struct
         let
           val (p1, q1) =
             if IntInf.< (q, z0) then (IntInf.~ p, IntInf.~ q) else (p, q)
-          val g = gcdIntInf (p1, q1)
+          val g = Rational.gcd (p1, q1)
         in
           if IntInf.> (g, IntInf.fromInt 1) then
             (IntInf.div (p1, g), IntInf.div (q1, g))

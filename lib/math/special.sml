@@ -12,11 +12,58 @@ struct
   val sqrtTwo = Math.sqrt 2.0
   val lnSqrtTwoPi = 0.5 * Math.ln (2.0 * Math.pi)
 
-  fun ln1p u =
-    if Real.abs u < 1.0e~4 then
-      u * (1.0 - u * (0.5 - u * (1.0 / 3.0 - u * (0.25 - u * (0.2 - u / 6.0)))))
+  fun log1p x =
+    if Real.isNan x orelse x < ~1.0 then nan
+    else if Real.== (x, ~1.0) then Real.negInf
+    else if not (Real.isFinite x) then Real.posInf
+    else if Real.== (x, 0.0) then x
+    else if Real.abs x < 0.05 then
+      let
+        val u = x / (2.0 + x)
+        val u2 = u * u
+        val s =
+          1.0 + u2 * (1.0 / 3.0 + u2 * (1.0 / 5.0 + u2 * (1.0 / 7.0
+          + u2 * (1.0 / 9.0 + u2 * (1.0 / 11.0 + u2 / 13.0)))))
+      in
+        2.0 * u * s
+      end
+    else if x > 1.0e20 then Math.ln x
+    else Math.ln (1.0 + x)
+
+  val ln1p = log1p
+
+  fun expm1 x =
+    if Real.isNan x then nan
+    else if not (Real.isFinite x) then (if x > 0.0 then Real.posInf else ~1.0)
+    else if Real.== (x, 0.0) then x
+    else if Real.abs x < 0.05 then
+      let
+        val s =
+          1.0 + x * (0.5 + x * (1.0 / 6.0 + x * (1.0 / 24.0 + x * (1.0 / 120.0
+          + x * (1.0 / 720.0 + x * (1.0 / 5040.0 + x * (1.0 / 40320.0
+          + x * (1.0 / 362880.0 + x / 3628800.0))))))))
+      in
+        x * s
+      end
+    else Math.exp x - 1.0
+
+  fun hypot (x, y) =
+    if (not (Real.isFinite x) andalso not (Real.isNan x))
+       orelse (not (Real.isFinite y) andalso not (Real.isNan y)) then
+      Real.posInf
+    else if Real.isNan x orelse Real.isNan y then nan
     else
-      Math.ln (1.0 + u)
+      let
+        val a = Real.abs x
+        val b = Real.abs y
+        val m = Real.max (a, b)
+        val n = Real.min (a, b)
+      in
+        if Real.== (m, 0.0) then 0.0
+        else
+          let val r = n / m
+          in m * Math.sqrt (1.0 + r * r) end
+      end
 
   (* ---- Cody (1969) erf / erfc ---- *)
 

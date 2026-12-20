@@ -571,6 +571,16 @@ struct
       val lfixVm = needCmd ("least-fixnum runevm",
         "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " " ^ shellQuote lfixRbc)
       val () = Expect.eq (fn s => s) ("least-fixnum runevm", "#t", fn () => lfixVm)
+
+      (* Regression B47: bytevector-copy bounds check handles huge IntInf without Overflow *)
+      val (bv1Ok, bv1Out) = runCmd
+        ("timeout 60 " ^ rschemeComp ^ " -e " ^ shellQuote "(bytevector-copy #u8(1 2 3) 999999999999999999999999999)")
+      val () = check ("B47 huge IntInf start raises clean Scheme error",
+        not bv1Ok andalso String.isSubstring "bytevector-copy: start out of range" bv1Out)
+      val (bv2Ok, bv2Out) = runCmd
+        ("timeout 60 " ^ rschemeComp ^ " -e " ^ shellQuote "(bytevector-copy #u8(1 2 3) 0 999999999999999999999999999)")
+      val () = check ("B47 huge IntInf stop raises clean Scheme error",
+        not bv2Ok andalso String.isSubstring "bytevector-copy: bounds out of range" bv2Out)
     in
       ()
     end

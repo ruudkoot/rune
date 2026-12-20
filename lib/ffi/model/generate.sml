@@ -1,5 +1,5 @@
 (* Implements: FOREIGN_GENERATE *)
-structure ForeignGenerate : FOREIGN_GENERATE =
+structure ForeignGenerate :> FOREIGN_GENERATE =
 struct
   type artifact = {path : string, text : string}
   type field = {aggregate : string, path : string list, writable : bool}
@@ -93,8 +93,8 @@ struct
             val result=if indirectResult then "Void" else scalar position (#result native)
             val arguments=(if indirectResult then ["Pointer"] else []) @
               ListPair.map(fn(ty,indirect)=>if indirect then "Pointer" else scalar position ty)(parameters,indirectArguments)
-            val code=if shim then ForeignShim.call{name=symbol,foreign=foreign,result= #result native,parameters=parameters,
-              indirectResult=indirectResult,indirectArguments=indirectArguments} else ""
+            val code=if shim then (ForeignShim.call{name=symbol,foreign=foreign,result= #result native,parameters=parameters,
+              indirectResult=indirectResult,indirectArguments=indirectArguments} handle ForeignShim.Error msg => fail position msg) else ""
         in {native=native,result=result,arguments=arguments,symbol=symbol,abi=if shim then 0 else convention ty,
           code=code,mechanism=if shim then "typed-c-shim" else "libffi-fixed"} end
       fun describe (b:ForeignValidate.binding) =
@@ -152,6 +152,7 @@ struct
             val ()=case resolve fieldType of CParse.Array _=>fail source "array field adapters require an explicit element accessor" | _=>()
             val result=scalar source fieldType
             val code=ForeignShim.field {name=getter,aggregate=ty,path=path,ty=fieldType,writable=writable}
+              handle ForeignShim.Error msg => fail source msg
         in {foreign=getter ^ "_get",symbol=getter ^ "_get",abi=0,result=result,arguments=["Pointer"],code=code} ::
           (if writable then [{foreign=getter ^ "_set",symbol=getter ^ "_set",abi=0,result="Void",arguments=["Pointer",result],code=""}] else []) end
       val fieldAdapters=List.concat (List.map fieldAdapter fields)
@@ -265,10 +266,11 @@ struct
         {path="layout_sig.sml",text=layoutSignature},{path="layout.sml",text=layoutStructure},
         {path="public_sig.sml",text=publicSignature},{path="public.sml",text=publicStructure},
         {path="ffi-manifest.json",text=Json.encodeIndented 2 manifest ^ "\n"},
-        {path="library.build",text="libraries ffi/marshal ffi/runtime end\nannotate \"demand\" in\n  raw_sig.sml\n  raw.sml\n  layout_sig.sml\n  layout.sml\n  public_sig.sml\n  public.sml\nend\n"},
+        {path="library.build",text="requires ffi/marshal ffi/runtime end\nexports (signature " ^ signatureName ^ "_RAW, structure " ^ name ^ "Raw,\n         signature " ^ signatureName ^ "_LAYOUT, structure " ^ name ^ "Layout,\n         signature " ^ signatureName ^ ", structure " ^ name ^ ")\nannotate \"demand\" in\n  raw_sig.sml\n  raw.sml\n  layout_sig.sml\n  layout.sml\n  public_sig.sml\n  public.sml\nend\n"},
         {path="README.md",text="# " ^ name ^ " generated bindings\n\nGenerated from original C declarations and version-one sidecar policy.\n\n" ^
           "Raw calls return the native status and captured error unchanged. Sessions open libraries lazily.\n" ^
           "Target: `" ^ #name profile ^ "`. Public adapters: " ^ String.concatWith ", " (List.map(fn f=> #name (#policy f)) adapters) ^ ".\n"}]
       val shimCode=String.concat(List.map #code functions @ List.map #code helpers @ List.map #code fieldAdapters)
-    in files @ (if shimCode="" then [] else [{path="shims.c",text=ForeignShim.preamble (#headers p) ^ shimCode}]) end
+      val preambleCode=if shimCode="" then "" else ForeignShim.preamble (#headers p) handle ForeignShim.Error msg => fail source msg
+    in files @ (if shimCode="" then [] else [{path="shims.c",text=preambleCode ^ shimCode}]) end
 end

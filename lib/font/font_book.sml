@@ -282,21 +282,14 @@ struct
       foldVec (0, book)
     end
 
+  (* Guard against unbounded font file reads (~64 MiB max per face/collection). *)
+  val maxFontFileBytes : IntInf.int = 67108864
+
   fun readAllBytes (path : string) : Word8Vector.vector option =
-    let
-      val ins = BinIO.openIn path
-      fun loop acc =
-        let val v = BinIO.inputN (ins, 65536)
-        in
-          if Word8Vector.length v = 0 then Word8Vector.concat (List.rev acc)
-          else loop (v :: acc)
-        end
-      val data = loop [] handle ex => (BinIO.closeIn ins; raise ex)
-      val () = BinIO.closeIn ins
-    in
-      SOME data
-    end
-    handle IO.Io _ => NONE | OS.SysErr _ => NONE
+    SOME (FileIo.readBytesBounded (maxFontFileBytes, path))
+    handle FileIo.FileTooLarge _ => NONE
+         | IO.Io _ => NONE
+         | OS.SysErr _ => NONE
 
   fun hasFontExt (name : string) : bool =
     let

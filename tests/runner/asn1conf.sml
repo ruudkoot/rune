@@ -23,12 +23,7 @@ structure Asn1Conf =
 struct
   open Sh
 
-  fun readAllBytes path =
-    let
-      val ins = BinIO.openIn path
-      val v = (BinIO.inputAll ins before BinIO.closeIn ins)
-              handle e => ((BinIO.closeIn ins handle _ => ()); raise e)
-    in v end
+  val readAllBytes = FileIo.readBytes
 
   fun sortedEntries dir =
     let
@@ -42,12 +37,12 @@ struct
   fun hasFlag (fls, target) =
     List.exists (fn Json.String s => s = target | _ => false) fls
 
-  fun recordResult (passRef, failRef, verbose, label, ok, msg) =
-    if ok then (passRef := !passRef + 1; if verbose then say ("PASS " ^ label ^ "\n") else ())
-    else (failRef := !failRef + 1; say ("FAIL " ^ label ^ ": " ^ msg ^ "\n"))
+  fun recordResult (tally, verbose, label, ok, msg) =
+    if ok then (ConfHarness.recordPass (tally, label); if verbose then say ("PASS " ^ label ^ "\n") else ())
+    else (ConfHarness.recordFail (tally, label, msg); say ("FAIL " ^ label ^ ": " ^ msg ^ "\n"))
 
   (* 1. Google / C2SP Wycheproof ECDSA ASN.1 DER malleability torture vectors *)
-  fun runWycheproof (dir, passRef, failRef, verbose) =
+  fun runWycheproof (dir, tally, verbose) =
     let
       val ecdsaSchema =
         Asn1Schema.compileString Asn1Config.der (
@@ -96,7 +91,7 @@ struct
                              end)
                             handle _ => false
                         in
-                          recordResult (passRef, failRef, verbose, label, ok, "valid DER ECDSA signature failed roundtrip")
+                          recordResult (tally, verbose, label, ok, "valid DER ECDSA signature failed roundtrip")
                         end
                       else if res = "invalid"
                               andalso List.exists (fn f => hasFlag (flags, f)) strictRejectFlags
@@ -111,7 +106,7 @@ struct
                             (ignore (Asn1Codec.decodeDer tgt sigBytes); false)
                             handle Asn1Pos.Asn1Error _ => true
                         in
-                          recordResult (passRef, failRef, verbose, label, rejected,
+                          recordResult (tally, verbose, label, rejected,
                                         "malformed/BER DER signature was accepted: " ^ sigHex)
                         end
                       else ()
@@ -127,7 +122,7 @@ struct
     end
 
   (* 2. C2SP x509-limbo real-world X.509 PEM/DER corpus *)
-  fun runLimbo (dir, passRef, failRef, verbose) =
+  fun runLimbo (dir, tally, verbose) =
     let
       val path = dir ^ "/limbo.json"
     in
@@ -169,7 +164,7 @@ struct
                                end)
                               handle _ => false
                           in
-                            recordResult (passRef, failRef, verbose, "x509-limbo/" ^ id, ok,
+                            recordResult (tally, verbose, "x509-limbo/" ^ id, ok,
                                           "valid X.509 PEM/DER failed parse or CST identity")
                           end
                     | _ => ()
@@ -180,7 +175,7 @@ struct
     end
 
   (* 3. RustCrypto formats (der + pem-rfc7468 examples) *)
-  fun runRustCrypto (dir, passRef, failRef, verbose) =
+  fun runRustCrypto (dir, tally, verbose) =
     let
       val pairs = [
         ("spki", dir ^ "/der/tests/examples/spki.pem", dir ^ "/der/tests/examples/spki.der"),
@@ -209,13 +204,13 @@ struct
                end)
               handle _ => false
           in
-            recordResult (passRef, failRef, verbose, "rustcrypto/" ^ name, ok, "PEM/DER mismatch or CST failure")
+            recordResult (tally, verbose, "rustcrypto/" ^ name, ok, "PEM/DER mismatch or CST failure")
           end
         else ()) pairs
     end
 
   (* 4. vlm/asn1c official X.680-X.683 compiler test suite (127 *-OK.asn1 files) *)
-  fun runAsn1c (dir, passRef, failRef, verbose) =
+  fun runAsn1c (dir, tally, verbose) =
     let
       val testDir = dir ^ "/tests/tests-asn1c-compiler"
     in
@@ -235,13 +230,13 @@ struct
                  in not (null mods) andalso Asn1SchemaDoc.toString sd = src end)
                 handle _ => false
             in
-              recordResult (passRef, failRef, verbose, "asn1c/" ^ f, ok, "failed to parse or CST zero-edit identity")
+              recordResult (tally, verbose, "asn1c/" ^ f, ok, "failed to parse or CST zero-edit identity")
             end) okFiles
         end
     end
 
   (* 5. eerimoq/asn1tools official ITU-T X.691 / X.696 / X.693 / X.697 golden vectors *)
-  fun runAsn1Tools (dir, passRef, failRef, verbose) =
+  fun runAsn1Tools (dir, tally, verbose) =
     let
       val fDir = dir ^ "/tests/files"
     in
@@ -301,7 +296,7 @@ struct
               val dec = Asn1Codec.decode cfg tgt (valOf (Hex.decode expHex))
               val ok = gotHex = expHex andalso Asn1Codec.equal (dec, v)
             in
-              recordResult (passRef, failRef, verbose, "asn1tools/" ^ label, ok,
+              recordResult (tally, verbose, "asn1tools/" ^ label, ok,
                             "mismatch: got=" ^ gotHex ^ " exp=" ^ expHex)
             end
           val p0 = makePerson false
@@ -331,22 +326,21 @@ struct
           val fooT = {schema = fooS, typeName = "Question"}
           val xerStr = Byte.bytesToString (Asn1Xer.encode fooT fooQ)
           val jerStr = Byte.bytesToString (Asn1Jer.encode fooT fooQ)
-          val () = recordResult (passRef, failRef, verbose, "asn1tools/foo/XER",
+          val () = recordResult (tally, verbose, "asn1tools/foo/XER",
                                  xerStr = "<Question><id>1</id><question>Is 1+1=3?</question></Question>",
                                  "XER mismatch: " ^ xerStr)
-          val () = recordResult (passRef, failRef, verbose, "asn1tools/foo/JER",
+          val () = recordResult (tally, verbose, "asn1tools/foo/JER",
                                  jerStr = "{\"id\":1,\"question\":\"Is 1+1=3?\"}",
                                  "JER mismatch: " ^ jerStr)
         in () end
     end
 
   (* 6. Five pre-installed live host differential oracles *)
-  fun runLiveOracles (passRef, failRef, verbose) =
-    let
-      val workDir = "/tmp/opencode/asn1conf-oracles"
-      val () = mkdirs workDir
-      fun runCmd (cmd, outF, errF) =
-        exec {cmd = cmd, dir = SOME workDir, stdin = "", stdout = outF, stderr = errF, timeout = 30}
+  fun runLiveOracles (tally, verbose) =
+    ConfHarness.withTempDir "asn1conf-oracles" (fn workDir =>
+      let
+        fun runCmd (cmd, outF, errF) =
+          exec {cmd = cmd, dir = SOME workDir, stdin = "", stdout = outF, stderr = errF, timeout = 30}
       (* Oracle 1: OpenSSL 3.0.13 live X.509 cert generation + asn1parse cross-check *)
       val () =
         let
@@ -386,7 +380,7 @@ struct
                 andalso String.isSubstring "sha256WithRSAEncryption" parsedText
               end
         in
-          recordResult (passRef, failRef, verbose, "oracle/openssl-3.0", ok1, "OpenSSL live X.509 + asn1parse mismatch")
+          recordResult (tally, verbose, "oracle/openssl-3.0", ok1, "OpenSSL live X.509 + asn1parse mismatch")
         end
 
       (* Oracle 2: Python 3.12 pyasn1 0.4.8 live DER/BER/CER differential check *)
@@ -421,7 +415,7 @@ struct
           val rc = runCmd (["python3", "-c", pyCode], pyOut, pyErr)
           val ok = rc = 0 andalso Ascii.trim (read pyOut) = "OK"
         in
-          recordResult (passRef, failRef, verbose, "oracle/python-pyasn1-0.4.8", ok, "pyasn1 mismatch: " ^ read pyErr)
+          recordResult (tally, verbose, "oracle/python-pyasn1-0.4.8", ok, "pyasn1 mismatch: " ^ read pyErr)
         end
 
       (* Oracle 3: Python 3.12 cryptography 41.0.7 (Rust rust-asn1 + OpenSSL) *)
@@ -444,7 +438,7 @@ struct
                 val blk = Asn1.parsePem (read crtF)
               in Hex.encode (#bytes blk) = pyDerHex end
         in
-          recordResult (passRef, failRef, verbose, "oracle/python-cryptography-41", ok, "cryptography DER mismatch: " ^ read pyErr)
+          recordResult (tally, verbose, "oracle/python-cryptography-41", ok, "cryptography DER mismatch: " ^ read pyErr)
         end
 
       (* Oracle 4: Go 1.22 encoding/asn1 & encoding/pem *)
@@ -467,7 +461,7 @@ struct
           val rc = runCmd (["go", "run", goSrc], goOut, goErr)
           val ok = rc = 0 andalso Ascii.trim (read goOut) = runeHex
         in
-          recordResult (passRef, failRef, verbose, "oracle/go-1.22-asn1", ok, "Go encoding/asn1 mismatch: " ^ read goErr)
+          recordResult (tally, verbose, "oracle/go-1.22-asn1", ok, "Go encoding/asn1 mismatch: " ^ read goErr)
         end
 
       (* Oracle 5: Ruby 3.2 OpenSSL::ASN1 *)
@@ -492,19 +486,20 @@ struct
           val rc = runCmd (["ruby", "-e", rbCode], rbOut, rbErr)
           val ok = rc = 0 andalso Ascii.trim (read rbOut) = runeHex
         in
-          recordResult (passRef, failRef, verbose, "oracle/ruby-3.2-openssl-asn1", ok, "Ruby OpenSSL::ASN1 mismatch: " ^ read rbErr)
+          recordResult (tally, verbose, "oracle/ruby-3.2-openssl-asn1", ok, "Ruby OpenSSL::ASN1 mismatch: " ^ read rbErr)
         end
-    in () end
+    in () end)
 
   fun run args =
     let
+      val opts = ConfHarness.parseCli args
       val wycheDir = ref "/tmp/opencode/wycheproof"
       val limboDir = ref "/tmp/opencode/x509-limbo"
       val rustCryptoDir = ref "/tmp/opencode/rustcrypto-formats"
       val asn1cDir = ref "/tmp/opencode/asn1c"
       val asn1toolsDir = ref "/tmp/opencode/asn1tools"
       val noOracle = ref false
-      val verbose = ref false
+      val verbose = #verbose opts
       fun parseArgs [] = ()
         | parseArgs ("--wycheproof" :: d :: rest) = (wycheDir := d; parseArgs rest)
         | parseArgs ("--limbo" :: d :: rest) = (limboDir := d; parseArgs rest)
@@ -512,23 +507,20 @@ struct
         | parseArgs ("--asn1c" :: d :: rest) = (asn1cDir := d; parseArgs rest)
         | parseArgs ("--asn1tools" :: d :: rest) = (asn1toolsDir := d; parseArgs rest)
         | parseArgs ("--no-oracle" :: rest) = (noOracle := true; parseArgs rest)
-        | parseArgs ("--verbose" :: rest) = (verbose := true; parseArgs rest)
-        | parseArgs ("-v" :: rest) = (verbose := true; parseArgs rest)
         | parseArgs (_ :: rest) = parseArgs rest
-      val () = parseArgs args
-      val passRef = ref 0
-      val failRef = ref 0
-      val () = if isDir (!wycheDir) then runWycheproof (!wycheDir, passRef, failRef, !verbose) else ()
-      val () = if isDir (!limboDir) then runLimbo (!limboDir, passRef, failRef, !verbose) else ()
-      val () = if isDir (!rustCryptoDir) then runRustCrypto (!rustCryptoDir, passRef, failRef, !verbose) else ()
-      val () = if isDir (!asn1cDir) then runAsn1c (!asn1cDir, passRef, failRef, !verbose) else ()
-      val () = if isDir (!asn1toolsDir) then runAsn1Tools (!asn1toolsDir, passRef, failRef, !verbose) else ()
-      val () = if not (!noOracle) then runLiveOracles (passRef, failRef, !verbose) else ()
-      val total = !passRef + !failRef
+      val () = parseArgs (#rest opts)
+      val tally = ConfHarness.newTally {suite = "asn1conf", maxPrint = #maxPrint opts}
+      val ranAny = ref false
+      fun runIfDir (dir, f) = if isDir dir then (ranAny := true; f dir) else ()
+      val () = runIfDir (!wycheDir, fn d => runWycheproof (d, tally, verbose))
+      val () = runIfDir (!limboDir, fn d => runLimbo (d, tally, verbose))
+      val () = runIfDir (!rustCryptoDir, fn d => runRustCrypto (d, tally, verbose))
+      val () = runIfDir (!asn1cDir, fn d => runAsn1c (d, tally, verbose))
+      val () = runIfDir (!asn1toolsDir, fn d => runAsn1Tools (d, tally, verbose))
+      val () = if not (!noOracle) then (ranAny := true; runLiveOracles (tally, verbose)) else ()
+      val () = if !ranAny then () else ConfHarness.recordFail (tally, "asn1conf", "no test suites ran")
+      val st = ConfHarness.finish tally
     in
-      say ((if !failRef = 0 andalso total > 0 then "PASS" else "FAIL")
-           ^ " asn1conf: " ^ Int.toString (!passRef) ^ "/" ^ Int.toString total
-           ^ " passed (" ^ Int.toString (!failRef) ^ " failed)\n");
-      if !failRef = 0 andalso total > 0 then () else Posix.Process.exit 0w1
+      if OS.Process.isSuccess st then () else Posix.Process.exit 0w1
     end
 end

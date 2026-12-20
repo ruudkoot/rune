@@ -1,6 +1,6 @@
 # signature CL_CORE_TEXT
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_CORE_TEXT**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_CORE_TEXT**
 
 |  |  |
 | --- | --- |

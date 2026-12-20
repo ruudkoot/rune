@@ -5,7 +5,7 @@
    packing primitives, shared resource limit validators, and tabular listing
    formatting shared by lib/zip, lib/arj, lib/lha, lib/7z, and lib/tar.
    I/O abstractions live in lib/io. *)
-requires collections unicode calendar pretty end
+requires collections unicode calendar pretty io end
 exports (signature ARCHIVE_PATH, structure ArchivePath,
          signature ARCHIVE_TIME, structure ArchiveTime,
          signature ARCHIVE_FS, structure ArchiveFs,

@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode pretty digest logic *)
+(* libraries: test/unit unicode pretty digest source logic *)
 (* Milestones M2-M3 unit test suite: HoTerm and Mixfix (docs/plans/lib/logic.md). *)
 structure LogicHoMixfixTests =
 struct
@@ -1224,7 +1224,7 @@ struct
       val () = check ("multiline syntax error reports line 2 col 3",
                       case rSpan of
                         Mixfix.ParseFailed (Mixfix.SyntaxError {span, ...}) =>
-                          #line span = 2 andalso #col span = 3
+                          #line (#startPos span) = 2 andalso #column (#startPos span) = 3
                       | _ => false)
 
       (* 8. DoS caps: maxInputBytes, maxTokens, maxChartItems, maxTermDepth *)
@@ -1277,10 +1277,10 @@ struct
       (* formatError & *Exn helpers *)
       val () = check ("formatError SyntaxError",
                       String.isSubstring "syntax error"
-                        (Mixfix.formatError (Mixfix.SyntaxError {span = {line = 1, col = 1, endLine = 1, endCol = 2}, message = "bad"})))
+                        (Mixfix.formatError (Mixfix.SyntaxError {span = SourcePos.emptySpan, message = "bad"})))
       val () = check ("formatError AmbiguousParse",
                       String.isSubstring "ambiguous"
-                        (Mixfix.formatError (Mixfix.AmbiguousParse {span = {line = 1, col = 1, endLine = 1, endCol = 2}, readings = ["a", "b"]})))
+                        (Mixfix.formatError (Mixfix.AmbiguousParse {span = SourcePos.emptySpan, readings = ["a", "b"]})))
       val () = check ("formatError LimitExceeded",
                       String.isSubstring "limit exceeded"
                         (Mixfix.formatError (Mixfix.LimitExceeded "cap")))

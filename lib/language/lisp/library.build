@@ -2,7 +2,7 @@
    runtime support layer, and stdlib manifest manager of rlisp
    (docs/plans/language/lisp.md, M3-M9).
    Rune alone builds it (D17). *)
-requires collections binary unicode digest rational math bdd random end
+requires collections binary unicode rational math bdd random io sexpr end
 exports (
   (* pkg *)
   structure ClSym, signature CL_SYM,

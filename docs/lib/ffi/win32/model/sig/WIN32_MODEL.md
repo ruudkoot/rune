@@ -14,7 +14,7 @@
 
 ```sml
 signature WIN32_MODEL
-functor Win32ModelFn (...) : WIN32_MODEL
+functor Win32ModelFn (...) :> WIN32_MODEL
 ```
 
 | Implementation |  | Source |

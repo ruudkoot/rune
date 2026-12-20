@@ -46,7 +46,7 @@ struct
       val d2 = OdfCrypto.decryptEntry OdfCrypto.defaultDecryptLimits {password = pw, ciphertext = #ciphertext e2, meta = #meta e2}
       val badPw2 =
         (ignore (OdfCrypto.decryptEntry OdfCrypto.defaultDecryptLimits {password = "wrong", ciphertext = #ciphertext e2, meta = #meta e2}); false)
-        handle OdfCrypto.OdfCryptoError {kind = OdfCrypto.WrongPassword, ...} => true
+        handle OdfCrypto.CryptoError {kind = OdfCrypto.WrongPassword, ...} => true
 
       (* Era 3: ODF 1.4 AES-256-GCM + Argon2id *)
       val prof3 : OdfCrypto.encrypt_profile = {
@@ -61,7 +61,7 @@ struct
           if i = 0 then Word8.xorb (Word8Vector.sub (#ciphertext e3, 0), 0w1) else Word8Vector.sub (#ciphertext e3, i))
       val gcmTamperCaught =
         (ignore (OdfCrypto.decryptEntry OdfCrypto.defaultDecryptLimits {password = pw, ciphertext = ct3Tampered, meta = m3Rt}); false)
-        handle OdfCrypto.OdfCryptoError {kind = OdfCrypto.IntegrityCheckFailed, ...} => true
+        handle OdfCrypto.CryptoError {kind = OdfCrypto.IntegrityCheckFailed, ...} => true
     in
       check "Era 1 Blowfish-CFB roundtrip" (d1 = pt andalso d1Rt = pt);
       check "Era 2 AES-256-CBC W3C-pad roundtrip" (d2 = pt);
@@ -203,7 +203,7 @@ struct
       }
       val bombBlocked =
         (ignore (OdfCrypto.decryptEntry bombLim {password = "pw", ciphertext = bombCt, meta = liedMeta}); false)
-        handle OdfCrypto.OdfCryptoError {kind = OdfCrypto.LimitExceeded, ...} => true
+        handle OdfCrypto.CryptoError {kind = OdfCrypto.LimitExceeded, ...} => true
              | _ => false
     in
       check "Bug #2 distinct per-entry salts in encrypted package" (#salt cEnc <> #salt sEnc);

@@ -4,7 +4,7 @@
    `Head, Pushback --> Body` into ordinary Prolog clauses with tail-call-
    preserving difference-list threading and exact ISO cut semantics.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_DCG =
 sig
   (* Raised when a DCG rule violates ISO/IEC TS 13211-3:2025 constraints. *)

@@ -260,4 +260,10 @@ sig
 
      Example: `let val r = XmlBuild.ns {prefix = SOME "rdf", uri = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"} in String.isSubstring "xpacket" (Byte.bytesToString (wrapXmpPacket (#el r "RDF" [#decl r] []))) end` *)
   val wrapXmpPacket : Xml.element -> Word8Vector.vector
+
+  (* `xmpRawBytes doc` decodes the raw catalog `/Metadata` XMP packet bytes from `doc`, or returns `NONE` if absent. *)
+  val xmpRawBytes : document -> Word8Vector.vector option
+
+  (* `attachXmpBytes xmpBytes doc` attaches uncompressed UTF-8 XML bytes `xmpBytes` as `doc`'s catalog `/Metadata` stream. *)
+  val attachXmpBytes : Word8Vector.vector -> document -> document
 end

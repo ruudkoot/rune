@@ -1,6 +1,6 @@
 # Prolog front end and WAM-lite compiler
 
-Area: Languages
+<!-- Area: Compiler and languages -->
 
 This library is the front end, WAM-lite intermediate representation, clause
 compiler, and runtime support layer of `rprolog`, the ISO Prolog compiler

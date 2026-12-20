@@ -1110,6 +1110,56 @@ struct
       assertItemsRoundTrip ("qual-table-roundtrip", P.swiState, #items qualTableRes)
     end
 
+  (* ======================================================================== *)
+  (* 6. B52 Scaling Regression: Large Quintus Module & Exports                *)
+  (* ======================================================================== *)
+
+  fun testLargeModuleResolution () =
+    let
+      val nExports = 200
+      val nFacts = 2500
+      fun buildExports (i, acc) =
+        if i >= nExports then List.rev acc
+        else buildExports (i + 1, ("ex_" ^ Int.toString i ^ "/1") :: acc)
+      fun buildExportClauses (i, acc) =
+        if i >= nExports then List.rev acc
+        else buildExportClauses (i + 1, ("ex_" ^ Int.toString i ^ "(X) :- row(X).") :: acc)
+      fun buildFacts (i, acc) =
+        if i >= nFacts then List.rev acc
+        else buildFacts (i + 1, ("row(" ^ Int.toString i ^ ").") :: acc)
+      val expStr = String.concatWith ", " (buildExports (0, []))
+      val bigModSrc =
+        String.concatWith "\n" (
+          (":- module(bigmod, [" ^ expStr ^ "]).")
+          :: buildExportClauses (0, [])
+          @ buildFacts (0, [])
+        )
+      val cfg = quintusCfgWith []
+      val progFromSrc = M.resolveSource (cfg, "bigmod.pl", bigModSrc)
+      val bigFromSrc = valOf (M.findModule (progFromSrc, "bigmod"))
+      val preItems = parseSwiFile bigModSrc
+      val progFromItems = M.resolveItems (cfg, "bigmod.pl", preItems)
+      val bigFromItems = valOf (M.findModule (progFromItems, "bigmod"))
+      val expectedClauses = nExports + nFacts
+      val firstClauseOk =
+        case #clauses bigFromSrc of
+          (c, _) :: _ => containsSub (showCanon c, "ex_0(")
+        | [] => false
+      val lastClauseOk =
+        case List.rev (#clauses bigFromSrc) of
+          (c, _) :: _ => containsSub (showCanon c, "row(" ^ Int.toString (nFacts - 1) ^ ")")
+        | [] => false
+    in
+      check ("B52 large module resolveSource clause count",
+             List.length (#clauses bigFromSrc) = expectedClauses);
+      check ("B52 large module resolveSource export count",
+             List.length (#exports bigFromSrc) = nExports);
+      check ("B52 large module resolveItems matches clause count",
+             List.length (#clauses bigFromItems) = expectedClauses);
+      check ("B52 large module resolveSource preserves first & last clause order",
+             firstClauseOk andalso lastClauseOk)
+    end
+
   val tests =
     Test.describe "prolog/modules_expand" [
       Test.it "iso-modules-basic-and-reexport" testIsoModulesBasicAndReexport,
@@ -1126,7 +1176,8 @@ struct
       Test.it "chr-errors" testChrErrors,
       Test.it "table-expand-and-incr-dynamic" testTableExpandAndIncrDynamic,
       Test.it "table-expand-errors-and-d14" testTableErrors,
-      Test.it "pipeline-integration" testPipelineIntegration
+      Test.it "pipeline-integration" testPipelineIntegration,
+      Test.it "b52-large-module-resolution" testLargeModuleResolution
     ]
 end
 

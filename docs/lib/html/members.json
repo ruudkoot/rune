@@ -77,7 +77,7 @@
     {
      "kind": "type",
      "name": "document",
-     "spec": "type document = {\n  quirks : quirks_mode,\n  encoding : WhatwgEncoding.encoding,\n  baseUri : string option,\n  nodes : doc_node list\n}",
+     "spec": "type document = {\n  quirks : quirks_mode,\n  encoding : Encoding.scheme,\n  baseUri : string option,\n  nodes : doc_node list\n}",
      "doc": "A complete parsed HTML document.\n\n",
      "page": "sig/HTML.md#type-document"
     },
@@ -350,7 +350,7 @@
     {
      "kind": "val",
      "name": "writeBytes",
-     "spec": "val writeBytes : write_config * WhatwgEncoding.encoding -> document -> Word8Vector.vector",
+     "spec": "val writeBytes : write_config * Encoding.scheme -> document -> Word8Vector.vector",
      "doc": "`writeBytes (cfg, enc) doc` serializes `doc` with `cfg` and encodes the\noutput bytes using `enc`.\n\n",
      "page": "sig/HTML.md#val-writebytes"
     },
@@ -1545,15 +1545,15 @@
     {
      "kind": "val",
      "name": "withEncoding",
-     "spec": "val withEncoding : WhatwgEncoding.encoding option -> config -> config",
-     "doc": "`withEncoding encOpt cfg` specifies an explicit transport character encoding override.\n\n**Example** `case HtmlConfig.encodingOf (HtmlConfig.withEncoding (SOME WhatwgEncoding.Utf8) HtmlConfig.default) of SOME WhatwgEncoding.Utf8 => true | _ => false`\n\n",
+     "spec": "val withEncoding : Encoding.scheme option -> config -> config",
+     "doc": "`withEncoding encOpt cfg` specifies an explicit transport character encoding override.\n\n**Example** `case HtmlConfig.encodingOf (HtmlConfig.withEncoding (SOME Encoding.Utf8) HtmlConfig.default) of SOME Encoding.Utf8 => true | _ => false`\n\n",
      "page": "sig/HTML_CONFIG.md#val-withencoding"
     },
     {
      "kind": "val",
      "name": "withFallbackEncoding",
-     "spec": "val withFallbackEncoding : WhatwgEncoding.encoding -> config -> config",
-     "doc": "`withFallbackEncoding enc cfg` specifies the fallback encoding when sniffing is inconclusive.\n\n**Example** `HtmlConfig.fallbackEncodingOf (HtmlConfig.withFallbackEncoding WhatwgEncoding.Windows1252 HtmlConfig.default) = WhatwgEncoding.Windows1252`\n\n",
+     "spec": "val withFallbackEncoding : Encoding.scheme -> config -> config",
+     "doc": "`withFallbackEncoding enc cfg` specifies the fallback encoding when sniffing is inconclusive.\n\n**Example** `HtmlConfig.fallbackEncodingOf (HtmlConfig.withFallbackEncoding Encoding.Windows1252 HtmlConfig.default) = Encoding.Windows1252`\n\n",
      "page": "sig/HTML_CONFIG.md#val-withfallbackencoding"
     },
     {
@@ -1615,14 +1615,14 @@
     {
      "kind": "val",
      "name": "encodingOf",
-     "spec": "val encodingOf : config -> WhatwgEncoding.encoding option",
+     "spec": "val encodingOf : config -> Encoding.scheme option",
      "doc": "`encodingOf cfg` is the explicit transport encoding of `cfg`.\n\n",
      "page": "sig/HTML_CONFIG.md#val-encodingof"
     },
     {
      "kind": "val",
      "name": "fallbackEncodingOf",
-     "spec": "val fallbackEncodingOf : config -> WhatwgEncoding.encoding",
+     "spec": "val fallbackEncodingOf : config -> Encoding.scheme",
      "doc": "`fallbackEncodingOf cfg` is the fallback encoding of `cfg`.\n\n",
      "page": "sig/HTML_CONFIG.md#val-fallbackencodingof"
     },
@@ -1911,13 +1911,6 @@
      "spec": "val remove : cursor -> cursor option",
      "doc": "`remove c` deletes the focused node and focuses on an adjacent sibling or parent, returning `NONE` at the root.\n\n",
      "page": "sig/HTML_CURSOR.md#val-remove"
-    },
-    {
-     "kind": "val",
-     "name": "delete",
-     "spec": "val delete : cursor -> cursor option",
-     "doc": "`delete c` is an alias for `remove c`.\n\n",
-     "page": "sig/HTML_CURSOR.md#val-delete"
     },
     {
      "kind": "val",
@@ -2340,7 +2333,7 @@
      "kind": "val",
      "name": "sanitizeDocument",
      "spec": "val sanitizeDocument : policy -> Html.document -> Html.document",
-     "doc": "`sanitizeDocument policy doc` sanitizes HTML document `doc` according to `policy`.\n\n**Example** List.null (\\#nodes (HtmlSanitize.sanitizeDocument HtmlSanitize.emptyPolicy {quirks = Html.NoQuirks, encoding = WhatwgEncoding.Utf8, baseUri = NONE, nodes = \\[\\]}))\n\n",
+     "doc": "`sanitizeDocument policy doc` sanitizes HTML document `doc` according to `policy`.\n\n**Example** List.null (\\#nodes (HtmlSanitize.sanitizeDocument HtmlSanitize.emptyPolicy {quirks = Html.NoQuirks, encoding = Encoding.Utf8, baseUri = NONE, nodes = \\[\\]}))\n\n",
      "page": "sig/HTML_SANITIZE.md#val-sanitizedocument"
     },
     {
@@ -2548,7 +2541,7 @@
     {
      "kind": "type",
      "name": "write_options",
-     "spec": "type write_options = {\n  encoding : WhatwgEncoding.encoding,\n  escapeNbsp : bool,\n  escapeNonAscii : bool,\n  minimizeBooleanAttrs : bool,\n  validateBalance : bool\n}",
+     "spec": "type write_options = {\n  encoding : Encoding.scheme,\n  escapeNbsp : bool,\n  escapeNonAscii : bool,\n  minimizeBooleanAttrs : bool,\n  validateBalance : bool\n}",
      "doc": "Serialization options for the streaming writer.\n\n",
      "page": "sig/HTML_STREAM.md#type-write_options"
     },

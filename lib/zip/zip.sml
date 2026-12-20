@@ -14,7 +14,7 @@ struct
     | LocalCentralMismatch
     | OverlappingEntries
     | DuplicateEntry
-    | UnsafePath of ZipFormat.path_issue
+    | UnsafePath of ArchivePath.path_issue
     | OutputLimitExceeded
     | RatioLimitExceeded
     | EntryLimitExceeded
@@ -252,7 +252,7 @@ struct
     useDataDescriptor = false,
     emitExtendedTimestamp = false,
     reproducible = true,
-    fixedTime = SOME (DateTime.instantFromUtcPlain ZipFormat.dosEpoch),
+    fixedTime = SOME (DateTime.instantFromUtcPlain ArchiveTime.dosEpoch),
     sortEntries = true,
     rngSeed = SOME 0w1,
     codecs = []
@@ -709,12 +709,12 @@ struct
               case #z64 ex of
                 SOME {localHeaderOffset = SOME x, ...} => x
               | _ => Word32.toLargeInt lfhOff32
-            val diskStart =
+            val diskStartNonZero =
               case #z64 ex of
-                SOME {diskStart = SOME d, ...} => Word32.toInt d
-              | _ => diskStart16
+                SOME {diskStart = SOME d, ...} => d <> 0w0
+              | _ => diskStart16 <> 0
             val () =
-              if diskStart <> 0 then
+              if diskStartNonZero then
                 fail (MultiDiskUnsupported, NONE, SOME (IntInf.+ (cdOffset, IntInf.fromInt pos)),
                       "entry spans non-zero disk")
               else ()
@@ -726,7 +726,7 @@ struct
             val entComment = decodeText (opts, hostOs, #utf8 flags, rawEntComment, #uc ex)
             val kind = ZipFormat.decodeEntryKind {name = name, hostOs = hostOs, externalAttrs = extAttrs}
             val uMode = ZipFormat.unixMode {hostOs = hostOs, externalAttrs = extAttrs}
-            val dosTime = ZipFormat.decodeDosDateTime {dosDate = dosDateRaw, dosTime = dosTimeRaw}
+            val dosTime = ArchiveTime.decodeDosDateTime {dosDate = dosDateRaw, dosTime = dosTimeRaw}
             val utcTime = resolveUtcTime (#ntfs ex, #extT ex)
 
             val (method, encryption) =
@@ -1165,7 +1165,7 @@ struct
                      val hdr12 = ByteSource.readExact (src, dataStart, 12)
                      val checkByte =
                        if #dataDescriptor (#flags e) then
-                         let val {dosTime, ...} = ZipFormat.encodeDosDateTime (#dosTime e)
+                         let val {dosTime, ...} = ArchiveTime.encodeDosDateTime (#dosTime e)
                          in Word8.fromInt ((dosTime div 256) mod 256) end
                        else
                          Word8.fromInt (Word32.toInt (Word32.>> (#crc32 e, 0w24)))
@@ -1343,9 +1343,9 @@ struct
             val nm = #name e
             val low = Ascii.toLower nm
           in
-            (case ZipFormat.validateSafePath nm of
-               ZipFormat.SafePath _ => ()
-             | ZipFormat.UnsafePath pIss =>
+            (case ArchivePath.validateSafePath nm of
+               ArchivePath.SafePath _ => ()
+             | ArchivePath.UnsafePath pIss =>
                  addWarn (UnsafePath pIss, SOME nm, "entry path is unsafe for extraction"));
             if StringSet.member (!seenExact, nm) then
               (isoOk := false;
@@ -1519,16 +1519,16 @@ struct
 
           val (dosPlain, mtimeInstOpt) =
             if #reproducible opts then
-              let val inst = Option.getOpt (#fixedTime opts, DateTime.instantFromUtcPlain ZipFormat.dosEpoch)
+              let val inst = Option.getOpt (#fixedTime opts, DateTime.instantFromUtcPlain ArchiveTime.dosEpoch)
               in (DateTime.instantToUtcPlain inst, NONE) end
             else
               case (#mtime hdr, #dosTime hdr, #fixedTime opts) of
                 (SOME inst, _, _) => (DateTime.instantToUtcPlain inst, SOME inst)
               | (NONE, SOME p, _) => (p, NONE)
               | (NONE, NONE, SOME inst) => (DateTime.instantToUtcPlain inst, SOME inst)
-              | (NONE, NONE, NONE) => (ZipFormat.dosEpoch, NONE)
+              | (NONE, NONE, NONE) => (ArchiveTime.dosEpoch, NONE)
 
-          val {dosDate, dosTime} = ZipFormat.encodeDosDateTime dosPlain
+          val {dosDate, dosTime} = ArchiveTime.encodeDosDateTime dosPlain
           val uncompSize = IntInf.fromInt (Word8Vector.length data)
           val crc = Crc32.compute data
 

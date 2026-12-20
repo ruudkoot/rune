@@ -51,11 +51,11 @@ struct
                         in fn () => Array.copy {src = saved, dst = array, di = 0} end)
   fun tableSave copying table =
     if copying then
-      let val saved = IntTable.copy table
-      in fn () => IntTable.restore (table, saved) end
+      let val saved = StampTable.copy table
+      in fn () => StampTable.restore (table, saved) end
     else
-      let val saved = IntTable.saveStorage table
-      in fn () => IntTable.restoreStorage (table, saved) end
+      let val saved = StampTable.saveStorage table
+      in fn () => StampTable.restoreStorage (table, saved) end
   fun tableRoot (name, table) =
     root (name, fn copying => tableSave copying table)
   fun tableVectorRoot (name, tables) =

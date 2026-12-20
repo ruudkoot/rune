@@ -122,6 +122,36 @@ struct
         onError = fn _ => raise Fail "unexpected hardlink error"
       }
       val hlText = FileIo.readText (OS.Path.concat (dirPath, "link.txt"))
+      val extRes = ArchiveFs.extractFileSafe {
+        rootReal = rootReal,
+        entrySegments = ["sub", "extracted.txt"],
+        overwrite = ArchiveFs.FailIfExists,
+        mode = SOME 0wx01A4,
+        mtime = SOME DateTime.unixEpochInstant,
+        stripSpecial = true,
+        writeTo = fn sink =>
+          let val data = Byte.stringToBytes "extracted-safe"
+          in ByteSink.writeBytes (sink, data); IntInf.fromInt (Word8Vector.length data) end,
+        onFsError = fn _ => raise Fail "unexpected fs error",
+        onExistingError = fn _ => raise Fail "unexpected existing error"
+      }
+      val extPath = OS.Path.concat (OS.Path.concat (rootReal, "sub"), "extracted.txt")
+      val extMeta = ArchiveFs.statMeta extPath
+      val symRes = ArchiveFs.createSymlinkSafe {
+        rootReal = rootReal,
+        entrySegments = ["sub", "safe_sym"],
+        targetRaw = "extracted.txt",
+        overwrite = ArchiveFs.FailIfExists,
+        onError = fn _ => raise Fail "unexpected symlink error"
+      }
+      val symMeta = ArchiveFs.lstatMeta (OS.Path.concat (OS.Path.concat (rootReal, "sub"), "safe_sym"))
+      val streamedBuf = ByteBuf.new 32
+      val streamedLen = ArchiveFs.streamDiskFile {
+        path = extPath, chunkSize = 4,
+        onChunk = fn sl => ByteBuf.pushSlice (streamedBuf, sl)
+      }
+      val () = OS.FileSys.remove (OS.Path.concat (OS.Path.concat (rootReal, "sub"), "safe_sym")) handle _ => ()
+      val () = OS.FileSys.remove extPath handle _ => ()
       val () = OS.FileSys.remove (OS.Path.concat (dirPath, "link.txt")) handle _ => ()
       val () = OS.FileSys.remove targetFile handle _ => ()
       val () = OS.FileSys.remove linkPath handle _ => ()
@@ -134,7 +164,13 @@ struct
         ArchiveFs.isContained {rootReal = "/", canonicalPath = "/tmp/a"}
         andalso not (ArchiveFs.isContained {rootReal = "/tmp/a", canonicalPath = "/tmp/ab"}));
       check ("createHardlinkSafe creates link inside root",
-        #created hlRes andalso hlText = "hardlink-target")
+        #created hlRes andalso hlText = "hardlink-target");
+      check ("extractFileSafe + statMeta + streamDiskFile",
+        #extracted extRes andalso #bytesWritten extRes = IntInf.fromInt 14
+        andalso #size extMeta = IntInf.fromInt 14 andalso not (#isDir extMeta) andalso not (#isLink extMeta)
+        andalso streamedLen = IntInf.fromInt 14 andalso Byte.bytesToString (ByteBuf.toVector streamedBuf) = "extracted-safe");
+      check ("createSymlinkSafe + lstatMeta",
+        #created symRes andalso #isLink symMeta)
     end
 
   val tests =

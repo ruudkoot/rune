@@ -7,8 +7,8 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`FD_DOMAIN`](sig/FD_DOMAIN.md) | 43 | 43 | 100% | 39 | 39 |
-| [`FD_SOLVER`](sig/FD_SOLVER.md) | 38 | 38 | 100% | 32 | 32 |
-| **all** | 81 | 81 | 100% | 71 | 71 |
+| [`FD_SOLVER`](sig/FD_SOLVER.md) | 43 | 43 | 100% | 34 | 34 |
+| **all** | 86 | 86 | 100% | 73 | 73 |
 
 ## Members a signature describes
 
@@ -17,7 +17,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 81 members, of which 81 (100%) are described by a signature.
+2 structures have a page, with 86 members, of which 86 (100%) are described by a signature.
 
 ## Examples that are run
 

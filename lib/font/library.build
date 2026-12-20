@@ -2,7 +2,7 @@
    shaping, LaTeX math and ISO/IEC 14496-22 OpenType MATH layout, Knuth-Plass paragraph
    layout, and FreeType-style auto-hinting and analytical glyph rasterization
    (docs/plans/lib/plot.md, M4-M7). *)
-requires unicode collections binary checksum color geom2d opentype image end
+requires unicode collections binary checksum color geom2d opentype image io end
 exports (structure FontBook, signature FONT_BOOK,
          structure FontBidi, signature FONT_BIDI,
          structure FontShape, signature FONT_SHAPE,

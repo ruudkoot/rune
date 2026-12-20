@@ -1,0 +1,104 @@
+{
+ "signatures": {
+  "MATHML_DRAW": {
+   "doc": "Multi-backend renderer bridging `MathmlLayout` to `Draw.scene`,\n`Svg.document`, `Image.t` rasterization, and `FontMath.math_ast`.\n\n**See also** `MATHML_LAYOUT`, `DRAW`, `SVG_DRAW`, `DRAW_RASTER`, `FONT_MATH`\n\n",
+   "page": "sig/MATHML_DRAW.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "boxToDraw",
+     "spec": "val boxToDraw : {paddingPt : real, background : Color.t option} -> MathmlLayout.layout_box -> Draw.scene",
+     "doc": "`boxToDraw {paddingPt, background} box` converts a laid-out `MathmlLayout.layout_box` into a top-down `Draw.scene` preserving `Tagged` semantic IDs.\n\n",
+     "page": "sig/MATHML_DRAW.md#val-boxtodraw"
+    },
+    {
+     "kind": "val",
+     "name": "toDraw",
+     "spec": "val toDraw : FontBook.t * MathmlLayout.layout_config -> MathmlTypes.document -> Draw.scene",
+     "doc": "`toDraw (book, cfg) doc` lays out `doc` and builds a `Draw.scene` ready for `SvgDraw`, `DrawRaster`, or downstream PDF exporters.\n\n",
+     "page": "sig/MATHML_DRAW.md#val-todraw"
+    },
+    {
+     "kind": "val",
+     "name": "toSvg",
+     "spec": "val toSvg : FontBook.t * MathmlLayout.layout_config -> MathmlTypes.document -> Svg.document",
+     "doc": "`toSvg (book, cfg) doc` lays out `doc` and exports a self-contained SVG 2 `Svg.document`.\n\n",
+     "page": "sig/MATHML_DRAW.md#val-tosvg"
+    },
+    {
+     "kind": "val",
+     "name": "toImage",
+     "spec": "val toImage : FontBook.t * MathmlLayout.layout_config * {dpi : real, background : Color.t option} -> MathmlTypes.document -> Image.t",
+     "doc": "`toImage (book, cfg, {dpi, background}) doc` lays out and software-rasterizes `doc` into an `Image.t`.\n\n",
+     "page": "sig/MATHML_DRAW.md#val-toimage"
+    },
+    {
+     "kind": "val",
+     "name": "fromFontMath",
+     "spec": "val fromFontMath : FontMath.math_ast -> MathmlTypes.node",
+     "doc": "`fromFontMath ast` converts a `FontMath.math_ast` into a Presentation MathML node.\n\n",
+     "page": "sig/MATHML_DRAW.md#val-fromfontmath"
+    },
+    {
+     "kind": "val",
+     "name": "toFontMath",
+     "spec": "val toFontMath : MathmlTypes.node -> FontMath.math_ast",
+     "doc": "`toFontMath node` converts a Presentation (or Content via `ctop`) MathML node into `FontMath.math_ast`.\n\n",
+     "page": "sig/MATHML_DRAW.md#val-tofontmath"
+    }
+   ]
+  },
+  "MATHML_LAYOUT": {
+   "doc": "W3C MathML Core and MathML 3.0 OpenType `MATH` layout engine built over\n`OpenTypeMath`, `FontBook`, `MathmlCss.mathmlRegistry`, and\n`MathmlOpDict`.\n\n**See also** `MATHML_DRAW`, `MATHML_TYPES`, `OPENTYPE_MATH`, `FONT_BOOK`\n\n",
+   "page": "sig/MATHML_LAYOUT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "layout_config",
+     "spec": "type layout_config = {\n  typeface : FontBook.typeface_pair,\n  fontSizePt : real,\n  maxWidthPt : real option,\n  cssSheets : CssSheet.t list,\n  defaultColor : Color.t,\n  limits : MathmlLimits.limits\n}",
+     "doc": "Configuration for laying out a MathML document.\n\n",
+     "page": "sig/MATHML_LAYOUT.md#type-layout_config"
+    },
+    {
+     "kind": "datatype",
+     "name": "prim",
+     "spec": "datatype prim =\n    LGlyph of {\n      font : OpenType.font,\n      glyphId : int,\n      codepoint : int option,\n      sizePt : real,\n      xPt : real,\n      yPt : real,\n      color : Color.t\n    }\n  | LRule of {\n      xPt : real,\n      yPt : real,\n      widthPt : real,\n      heightPt : real,\n      color : Color.t\n    }\n  | LPath of {\n      contours : Geom2d.segment list list,\n      stroke : DrawPath.stroke_style option,\n      strokeColor : Color.t option,\n      fillColor : Color.t option\n    }\n  | LBackground of {\n      xPt : real,\n      yPt : real,\n      widthPt : real,\n      heightPt : real,\n      color : Color.t\n    }\n  | LTag of {\n      nodeId : int,\n      role : string,\n      xPt : real,\n      yPt : real,\n      widthPt : real,\n      heightPt : real,\n      children : prim list\n    }",
+     "doc": "Positioned drawing primitive inside a `layout_box` in baseline-relative Y-up points.\n\n",
+     "page": "sig/MATHML_LAYOUT.md#type-prim"
+    },
+    {
+     "kind": "type",
+     "name": "layout_box",
+     "spec": "type layout_box = {\n  widthPt : real,\n  ascentPt : real,\n  descentPt : real,\n  italicCorrPt : real,\n  prims : prim list\n}",
+     "doc": "Measured MathML formula box aligned to baseline `y = 0` (Y-up points).\n\n",
+     "page": "sig/MATHML_LAYOUT.md#type-layout_box"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : layout_config",
+     "doc": "Default layout configuration (`FontBook.latinModernPair`, `12.0` pt, `Color.black`, `MathmlLimits.defaults`).\n\n",
+     "page": "sig/MATHML_LAYOUT.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "layout",
+     "spec": "val layout : FontBook.t * layout_config -> MathmlTypes.document -> layout_box",
+     "doc": "`layout (book, cfg) doc` measures and positions every Presentation, Content (via `ctop`), and elementary math element in `doc`.\n\n",
+     "page": "sig/MATHML_LAYOUT.md#val-layout"
+    },
+    {
+     "kind": "val",
+     "name": "layoutNode",
+     "spec": "val layoutNode : FontBook.t * layout_config * MathmlTypes.display_mode -> MathmlTypes.node -> layout_box",
+     "doc": "`layoutNode (book, cfg, display) node` lays out a single MathML node.\n\n",
+     "page": "sig/MATHML_LAYOUT.md#val-layoutnode"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MathmlDraw": "MATHML_DRAW",
+  "MathmlLayout": "MATHML_LAYOUT"
+ }
+}

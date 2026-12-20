@@ -1832,7 +1832,7 @@ struct
               let
                 val z1 = {re = realValToReal r1, im = realValToReal i1}
                 val z2 = {re = realValToReal r2, im = realValToReal i2}
-                val q = Complex.div (z1, z2)
+                val q = Complex.divide (z1, z2)
               in
                 makeComp (RFlo (#re q), RFlo (#im q))
               end
@@ -2007,15 +2007,6 @@ struct
         in
           loop xs handle Domain => err "expected number"
         end
-
-      fun gcdInt (a : IntInf.int, b : IntInf.int) : IntInf.int =
-        let fun g (x, y) = if y = 0 then x else g (y, x mod y) in
-          g (IntInf.abs a, IntInf.abs b)
-        end
-
-      fun lcmInt (a : IntInf.int, b : IntInf.int) : IntInf.int =
-        if a = 0 orelse b = 0 then 0
-        else IntInf.abs (IntInf.quot (a, gcdInt (a, b)) * b)
 
       fun toExactInt (v : value) : (IntInf.int * bool) option =
         case v of
@@ -2318,7 +2309,7 @@ struct
                   if exact then ok (VInt g) else ok (VFlo (Real.fromLargeInt g))
               | loop (g, exact, y :: rest) =
                   (case toExactInt y of
-                     SOME (zy, ey) => loop (gcdInt (g, zy), exact andalso ey, rest)
+                     SOME (zy, ey) => loop (Rational.gcd (g, zy), exact andalso ey, rest)
                    | NONE => err "expected integer")
           in
             loop (0, true, xs)
@@ -2329,7 +2320,7 @@ struct
                   if exact then ok (VInt l) else ok (VFlo (Real.fromLargeInt l))
               | loop (l, exact, y :: rest) =
                   (case toExactInt y of
-                     SOME (zy, ey) => loop (lcmInt (l, zy), exact andalso ey, rest)
+                     SOME (zy, ey) => loop (Rational.lcm (l, zy), exact andalso ey, rest)
                    | NONE => err "expected integer")
           in
             loop (1, true, xs)

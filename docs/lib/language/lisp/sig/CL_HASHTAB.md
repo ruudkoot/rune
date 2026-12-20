@@ -1,6 +1,6 @@
 # signature CL_HASHTAB
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_HASHTAB**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_HASHTAB**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure ClHashtab :> CL_HASHTAB
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ClHashtab`](../str/ClHashtab.md) | GC-safe ANSI Common Lisp hash tables (`cl_hashtab_sig.sml`). | [lib/language/lisp/runtime/cl\_hashtab.sml](../../../../../lib/language/lisp/runtime/cl_hashtab.sml) |
+| [`ClHashtab`](../str/ClHashtab.md) | GC-safe ANSI Common Lisp hash tables ([`CL_HASHTAB`](CL_HASHTAB.md)). | [lib/language/lisp/runtime/cl\_hashtab.sml](../../../../../lib/language/lisp/runtime/cl_hashtab.sml) |
 
 GC-safe ANSI Common Lisp hash tables (`EQ`, `EQL`, `EQUAL`, `EQUALP`) backed
 by [`ClVal.objId`](../sig/CL_VAL.md#val-objid) and [`ClEqual`](../str/ClEqual.md) hashing (docs/plans/language/lisp.md, D20, M7, M15).

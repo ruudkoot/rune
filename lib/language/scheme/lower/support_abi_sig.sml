@@ -9,7 +9,7 @@
    `Link.unitCode` units on top of `supportUnits` (and `evalUnits` when
    `eval`/`load` is reachable) through Rune's `Link.program` checker.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature SCM_SUPPORT_ABI =
 sig
   (* ---- Types and exceptions ---- *)

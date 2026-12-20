@@ -46,18 +46,23 @@ struct
         else acc
     in List.foldl addOne st blks end
 
+  val maxStoreFileBytes : IntInf.int = IntInf.fromInt (32 * 1024 * 1024)
+
   fun readFileText (path : string) : string option =
-    let
-      val ins = TextIO.openIn path
-      val s = TextIO.inputAll ins handle e => (TextIO.closeIn ins; raise e)
-      val () = TextIO.closeIn ins
-    in SOME s end
+    SOME (FileIo.readTextBounded (maxStoreFileBytes, path))
     handle IO.Io _ => NONE
+         | FileIo.FileTooLarge _ => NONE
 
   fun addPemFile (st : store, path : string) : store =
-    case readFileText path of
-      SOME txt => addPemBundle (st, txt)
-    | NONE => raise PkiConfig.PkiError {kind = PkiConfig.IoError, code = "PKI-STORE-IO", message = "cannot read CA bundle file: " ^ path}
+    let
+      val txt = FileIo.readTextBounded (maxStoreFileBytes, path)
+        handle FileIo.FileTooLarge _ =>
+                 raise PkiConfig.PkiError {kind = PkiConfig.SecurityLimitExceeded, code = "PKI-STORE-LIMIT", message = "CA bundle file exceeds 32 MiB limit: " ^ path}
+             | IO.Io _ =>
+                 raise PkiConfig.PkiError {kind = PkiConfig.IoError, code = "PKI-STORE-IO", message = "cannot read CA bundle file: " ^ path}
+    in
+      addPemBundle (st, txt)
+    end
 
   fun isHashedCertName (f : string) : bool =
     let

@@ -7,8 +7,8 @@
 (* Implements: PROOF_EXPORT *)
 structure ProofExport :> PROOF_EXPORT =
 struct
-  structure VarSet = LogicMaps.VarSet
-  structure SortSet = LogicMaps.SortSet
+  structure VarSet = LogicUtil.VarSet
+  structure SortSet = LogicUtil.SortSet
   structure HoVarMap = OrdMapFn (struct type ord_key = HoTerm.ho_var val compare = HoTerm.compareVar end)
   structure MetaMap = OrdMapFn (struct type ord_key = HoTerm.meta_var val compare = HoTerm.compareMeta end)
   structure BddNodeTable = HashTableFn (struct
@@ -467,12 +467,7 @@ struct
     | [a] => a
     | a :: rest => Term.App (f, [a, rightComb (f, rest)])
 
-  fun flattenAcRight (f : Signature.symbol_id, tm : Term.t, acc : Term.t list) : Term.t list =
-    case tm of
-      Term.App (g, [a, b]) =>
-        if g = f then flattenAcRight (f, a, flattenAcRight (f, b, acc))
-        else tm :: acc
-    | _ => tm :: acc
+  val flattenAcRight = LogicUtil.flattenAc
 
   (* Construct explicit Rocq proof of `a =_AC b` whenever `a` and `b` are C/AC-equal. *)
   fun proveToAcCanon (sig0 : Signature.t, tm : Term.t) : Term.t * rocq_pf =
@@ -606,19 +601,7 @@ struct
         Term.equal (ca, cb)
       end
 
-  fun multisetSubtractSorted (superList : Term.t list, subList : Term.t list)
-        : Term.t list option =
-    let
-      fun go (xs, [], revRem) = SOME (List.revAppend (revRem, xs))
-        | go ([], _ :: _, _) = NONE
-        | go (x :: xs, y :: ys, revRem) =
-            (case Term.compare (x, y) of
-               EQUAL => go (xs, ys, revRem)
-             | LESS => go (xs, y :: ys, x :: revRem)
-             | GREATER => NONE)
-    in
-      go (superList, subList, [])
-    end
+  val multisetSubtractSorted = LogicUtil.multisetSubtractSorted
 
   fun liftProofAtPos (tm : Term.t, pos : Term.pos, subPf : rocq_pf) : rocq_pf =
     case pos of

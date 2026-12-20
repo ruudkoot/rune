@@ -1,7 +1,7 @@
 (* Core Common Lisp type specifier engine with Baker/BDD `SUBTYPEP`,
    `TYPEP`, `TYPE-OF`, `COERCE`, `UPGRADED-ARRAY-ELEMENT-TYPE`,
    `UPGRADED-COMPLEX-PART-TYPE`, and `DEFTYPE`/class registries
-   (`cl_subtype_sig.sml`).
+   (`CL_SUBTYPE`).
 
    Implements: CL_SUBTYPE *)
 structure ClSubtype :> CL_SUBTYPE =
@@ -714,7 +714,7 @@ struct
         end
     | _ => false
 
-  (* ---- TYPE-OF (CLHS §4.4) ---- *)
+  (* ---- TYPE-OF (CLHS section 4.4) ---- *)
 
   fun elemTypeSym (V.ElemNil) = V.Nil
     | elemTypeSym (V.ElemBit) = V.internCl "BIT"
@@ -2119,7 +2119,7 @@ struct
                 end
             end
 
-          (* 9. Array domain DArr — factored per-rank, per-axis BDDs (O(rank) vars, no 2^rank blowup) *)
+          (* 9. Array domain DArr -- factored per-rank, per-axis BDDs (O(rank) vars, no 2^rank blowup) *)
           fun checkArrDomain () : bdd_check =
             let
               val needSimple = !arrNeedSimple
@@ -2812,7 +2812,7 @@ struct
           | CUpgReal => V.internCl "REAL"
       end
 
-  (* ---- COERCE (CLHS §4.4) ---- *)
+  (* ---- COERCE (CLHS section 4.4) ---- *)
 
   fun seqToList (targetSpec : V.cl_val, v : V.cl_val) : V.cl_val list =
     case v of

@@ -99,7 +99,7 @@ struct
      updateHook : (update_event -> unit) option ref,
      maxSortRows : int ref}
 
-  fun norm (s : string) : string = Ascii.toLower s
+  val norm = SqliteUtil.norm
 
   (* ====================================================================== *)
   (* State Initialization & Database / Schema Resolution                    *)
@@ -696,9 +696,10 @@ struct
     let
       val bt = #btree d
       val getColl = fn nm => getCollationFn (st, nm)
+      val parentColVec = Vector.fromList (#columns parentTbl)
       val coercedKeys =
         ListPair.map (fn (pci, kv) =>
-          let val c = List.nth (#columns parentTbl, pci)
+          let val c = Vector.sub (parentColVec, pci)
           in SqliteValue.applyAffinity (#affinity c, kv)
           end) (parentColIdxs, keyVals)
     in
@@ -784,10 +785,11 @@ struct
   fun valuesMatchParentCols (st : db_state, parentTbl : S.table_info, parentColIdxs : int list,
                              childVals : SqliteValue.value list, parentVals : SqliteValue.value list) : bool =
     let
+      val parentColVec = Vector.fromList (#columns parentTbl)
       fun loop ([], [], []) = true
         | loop (pci :: pr, cv :: cr, pv :: pr2) =
             let
-              val pCol = List.nth (#columns parentTbl, pci)
+              val pCol = Vector.sub (parentColVec, pci)
               val cv' = SqliteValue.applyAffinity (#affinity pCol, cv)
               val coll = getCollationFn (st, #collation pCol)
             in
@@ -815,9 +817,11 @@ struct
       let
         val bt = #btree d
         val getColl = fn nm => getCollationFn (st, nm)
+        val parentColVec = Vector.fromList (#columns parentTbl)
+        val childColVec = Vector.fromList (#columns childTbl)
         val coercedParentKeys =
           ListPair.map (fn (pci, kv) =>
-            let val c = List.nth (#columns parentTbl, pci)
+            let val c = Vector.sub (parentColVec, pci)
             in SqliteValue.applyAffinity (#affinity c, kv)
             end) (parentColIdxs, parentKeyVals)
         (* Check if child has a usable index starting with childColIdxs *)
@@ -833,9 +837,10 @@ struct
                  cmp = SOME cmp, writable = false}
               val seekKey =
                 ListPair.map (fn (ci, pv) =>
-                  let val cc = List.nth (#columns childTbl, ci)
+                  let val cc = Vector.sub (childColVec, ci)
                   in SqliteValue.applyAffinity (#affinity cc, pv)
                   end) (childColIdxs, coercedParentKeys)
+              val ixColsVec = Vector.fromList (#cols ix)
               fun matchesPrefix recVals =
                 let
                   fun lp (i, xs, ys) =
@@ -843,7 +848,7 @@ struct
                       ([], _) => true
                     | (x :: xr, y :: yr) =>
                         let
-                          val ic = List.nth (#cols ix, i)
+                          val ic = Vector.sub (ixColsVec, i)
                           val coll = getColl (#collation ic)
                         in
                           SqliteValue.compareWith coll (x, y) = EQUAL andalso lp (i + 1, xr, yr)
@@ -852,6 +857,7 @@ struct
                 in
                   lp (0, seekKey, recVals)
                 end
+              val ixLen = Vector.length ixColsVec
               fun collect acc =
                 let
                   val recVals = SqliteBtree.currentRecord cur
@@ -859,13 +865,12 @@ struct
                   if not (matchesPrefix recVals) then List.rev acc
                   else
                     let
-                      val ixLen = List.length (#cols ix)
                       val ident =
                         if #withoutRowid childTbl then
                           PkKey (List.drop (recVals, ixLen))
                         else
-                          case List.nth (recVals, ixLen) of
-                            SqliteValue.Int rid => RowidKey rid
+                          case SqliteUtil.listNthOpt (recVals, ixLen) of
+                            SOME (SqliteValue.Int rid) => RowidKey rid
                           | _ => raise DmlError "corrupt index rowid"
                       val acc' = ident :: acc
                     in
@@ -910,8 +915,8 @@ struct
                 fun collect acc =
                   let
                     val recVals = SqliteBtree.currentRecord cur
-                    val full = evalFullRowFromBtree (st, d, childTbl, NONE, recVals)
-                    val childKeyVals = List.map (fn ci => List.nth (full, ci)) childColIdxs
+                    val fullVec = Vector.fromList (evalFullRowFromBtree (st, d, childTbl, NONE, recVals))
+                    val childKeyVals = List.map (fn ci => Vector.sub (fullVec, ci)) childColIdxs
                     val acc' =
                       if valuesMatchParentCols (st, parentTbl, parentColIdxs, childKeyVals, coercedParentKeys) then
                         PkKey (List.take (recVals, pkLen)) :: acc
@@ -933,8 +938,8 @@ struct
                   let
                     val rid = SqliteBtree.currentRowid cur
                     val recVals = SqliteBtree.currentRecord cur
-                    val full = evalFullRowFromBtree (st, d, childTbl, SOME rid, recVals)
-                    val childKeyVals = List.map (fn ci => List.nth (full, ci)) childColIdxs
+                    val fullVec = Vector.fromList (evalFullRowFromBtree (st, d, childTbl, SOME rid, recVals))
+                    val childKeyVals = List.map (fn ci => Vector.sub (fullVec, ci)) childColIdxs
                     val acc' =
                       if valuesMatchParentCols (st, parentTbl, parentColIdxs, childKeyVals, coercedParentKeys) then
                         RowidKey rid :: acc
@@ -992,14 +997,18 @@ struct
                   (fk, pTbl, fCols, pCols)
                 end) fks
             fun checkRow (ridOpt : Int64.int option, full : SqliteValue.value list) : unit =
-              List.app (fn (fk : S.foreign_key_info, pTbl : S.table_info, fCols, pCols) =>
-                let
-                  val vals = List.map (fn ci => List.nth (full, ci)) fCols
-                in
+              let
+                val fullVec = Vector.fromList full
+              in
+                List.app (fn (fk : S.foreign_key_info, pTbl : S.table_info, fCols, pCols) =>
+                  let
+                    val vals = List.map (fn ci => Vector.sub (fullVec, ci)) fCols
+                  in
                   if not (parentKeyExists (st, d, pTbl, pCols, vals)) then
                     violationsRev := (#name tbl, ridOpt, #name pTbl, #id fk) :: !violationsRev
                   else ()
                 end) resolvedFks
+              end
           in
             if #withoutRowid tbl then
               let
@@ -1395,7 +1404,8 @@ struct
       if #withoutRowid tbl then
         let
           val order = S.withoutRowidStorageOrder tbl
-          val vals = List.map (fn i => List.nth (fullRowVals, i)) order
+          val fullVec = Vector.fromList fullRowVals
+          val vals = List.map (fn i => Vector.sub (fullVec, i)) order
         in
           SqliteFormat.encodeRecord (enc, vals)
         end
@@ -1482,17 +1492,18 @@ struct
       if not inPartial then NONE
       else
         let
+          val fullVec = Vector.fromList fullRowVals
           val keyVals =
             List.map (fn (ic : S.index_col_info) =>
               case #colIdx ic of
-                SOME ci => List.nth (fullRowVals, ci)
+                SOME ci => Vector.sub (fullVec, ci)
               | NONE =>
                   case #expr ic of
                     SOME e => SqliteExpr.eval hooks rowEnv e
                   | NONE => SqliteValue.Null) (#cols ix)
           val tail =
             if #withoutRowid tbl then
-              List.map (fn (pkCi, _, _) => List.nth (fullRowVals, pkCi)) (S.tablePrimaryKeyCols tbl)
+              List.map (fn (pkCi, _, _) => Vector.sub (fullVec, pkCi)) (S.tablePrimaryKeyCols tbl)
             else
               [SqliteValue.Int (Option.valOf rowidOpt)]
         in
@@ -1567,7 +1578,8 @@ struct
             case List.find (fn (ix : S.index_info) => #isPrimaryKey ix) (#indexes tbl) of
               SOME ix => ix
             | NONE => raise DmlError "WITHOUT ROWID missing PK"
-          val pkVals = List.map (fn (ci, _, _) => List.nth (fullRowVals, ci)) (S.tablePrimaryKeyCols tbl)
+          val fullVec = Vector.fromList fullRowVals
+          val pkVals = List.map (fn (ci, _, _) => Vector.sub (fullVec, ci)) (S.tablePrimaryKeyCols tbl)
           val cur = SqliteBtree.openCursor
             {tree = bt, root = #rootPage tbl, kind = SqliteBtree.IndexTree,
              cmp = SOME (S.indexKeyCmp (tbl, pkIdx, getColl)), writable = true}
@@ -1609,7 +1621,8 @@ struct
             {tree = bt, root = #rootPage tbl, kind = SqliteBtree.IndexTree,
              cmp = SOME (S.indexKeyCmp (tbl, pkIdx, getColl)), writable = true}
           val order = S.withoutRowidStorageOrder tbl
-          val storVals = List.map (fn i => List.nth (fullRowVals, i)) order
+          val fullVec = Vector.fromList fullRowVals
+          val storVals = List.map (fn i => Vector.sub (fullVec, i)) order
         in
           SqliteBtree.insertIndex (cur, storVals, payload);
           SqliteBtree.closeCursor cur
@@ -1773,8 +1786,7 @@ struct
       val fullVals =
         case (#integerPkCol tbl, rowidOpt) of
           (SOME pkCi, SOME rid) =>
-            List.tabulate (List.length fullVals0, fn i =>
-              if i = pkCi then SqliteValue.Int rid else List.nth (fullVals0, i))
+            SqliteUtil.listReplaceAt (fullVals0, pkCi, fn _ => SqliteValue.Int rid)
         | _ => fullVals0
       (* 4. Check NOT NULL constraints *)
       val nullFailOpt =
@@ -1857,7 +1869,8 @@ struct
         if #withoutRowid tbl then
           let
             val pkIdx = Option.valOf (List.find (fn (ix : S.index_info) => #isPrimaryKey ix) (#indexes tbl))
-            val pkVals = List.map (fn (ci, _, _) => List.nth (fullVals, ci)) (S.tablePrimaryKeyCols tbl)
+            val fullVec = Vector.fromList fullVals
+            val pkVals = List.map (fn (ci, _, _) => Vector.sub (fullVec, ci)) (S.tablePrimaryKeyCols tbl)
             val ident = PkKey pkVals
           in
             if isExcluded ident then ()
@@ -1917,9 +1930,9 @@ struct
                               val ident =
                                 if #withoutRowid tbl then PkKey (List.drop (recVals, k))
                                 else
-                                  case List.nth (recVals, k) of
-                                    SqliteValue.Int r => RowidKey r
-                                  | _ => raise DmlError "corrupt index rowid"
+                                case SqliteUtil.listNthOpt (recVals, k) of
+                                  SOME (SqliteValue.Int r) => RowidKey r
+                                | _ => raise DmlError "corrupt index rowid"
                             in
                               if isExcluded ident then NONE else SOME ident
                             end
@@ -1943,27 +1956,31 @@ struct
     | HitUniqueIndex {existingIdent, ...} => existingIdent
 
   fun conflictHitMessage (tbl : S.table_info, hit : conflict_hit) : string =
-    case hit of
-      HitRowid _ =>
-        (case #integerPkCol tbl of
-           SOME i => "UNIQUE constraint failed: " ^ #name tbl ^ "." ^ #name (List.nth (#columns tbl, i))
-         | NONE => "UNIQUE constraint failed: " ^ #name tbl ^ ".rowid")
-    | HitWithoutRowidPk _ =>
-        let
-          val pkNames = List.map (fn (ci, _, _) => #name tbl ^ "." ^ #name (List.nth (#columns tbl, ci)))
-                          (S.tablePrimaryKeyCols tbl)
-        in
-          "UNIQUE constraint failed: " ^ String.concatWith ", " pkNames
-        end
-    | HitUniqueIndex {index, ...} =>
-        let
-          val colNames = List.map (fn (ic : S.index_col_info) =>
-            case #colIdx ic of
-              SOME ci => #name tbl ^ "." ^ #name (List.nth (#columns tbl, ci))
-            | NONE => #name index) (#cols index)
-        in
-          "UNIQUE constraint failed: " ^ String.concatWith ", " colNames
-        end
+    let
+      val colVec = Vector.fromList (#columns tbl)
+    in
+      case hit of
+        HitRowid _ =>
+          (case #integerPkCol tbl of
+             SOME i => "UNIQUE constraint failed: " ^ #name tbl ^ "." ^ #name (Vector.sub (colVec, i))
+           | NONE => "UNIQUE constraint failed: " ^ #name tbl ^ ".rowid")
+      | HitWithoutRowidPk _ =>
+          let
+            val pkNames = List.map (fn (ci, _, _) => #name tbl ^ "." ^ #name (Vector.sub (colVec, ci)))
+                            (S.tablePrimaryKeyCols tbl)
+          in
+            "UNIQUE constraint failed: " ^ String.concatWith ", " pkNames
+          end
+      | HitUniqueIndex {index, ...} =>
+          let
+            val colNames = List.map (fn (ic : S.index_col_info) =>
+              case #colIdx ic of
+                SOME ci => #name tbl ^ "." ^ #name (Vector.sub (colVec, ci))
+              | NONE => #name index) (#cols index)
+          in
+            "UNIQUE constraint failed: " ^ String.concatWith ", " colNames
+          end
+    end
 
   (* ====================================================================== *)
   (* RETURNING Projection                                                   *)
@@ -2004,15 +2021,16 @@ struct
          rowVals = rowVals,
          rowid = rowidOpt,
          outer = outerEnv}
+      val rowVec = Vector.fromList rowVals
       fun evalOne rc =
         case rc of
-          Q.ResAll => List.map (fn i => List.nth (rowVals, i)) visIdxs
+          Q.ResAll => List.map (fn i => Vector.sub (rowVec, i)) visIdxs
         | Q.ResTableAll t =>
             let val matchT =
                   norm t = norm (#name tbl) orelse
                   (case tableAliasOpt of SOME a => norm t = norm a | NONE => false)
             in
-              if matchT then List.map (fn i => List.nth (rowVals, i)) visIdxs
+              if matchT then List.map (fn i => Vector.sub (rowVec, i)) visIdxs
               else raise DmlError ("no such table: " ^ t)
             end
         | Q.ResExpr (e, _) => [SqliteExpr.eval hooks env e]
@@ -2167,7 +2185,8 @@ struct
               if List.length fCols <> List.length pCols then
                 raise DmlError ("foreign key mismatch - \"" ^ #name tbl ^ "\" referencing \"" ^ #table fk ^ "\"")
               else ()
-            val keyVals = List.map (fn ci => List.nth (vals, ci)) fCols
+            val valsVec = Vector.fromList vals
+            val keyVals = List.map (fn ci => Vector.sub (valsVec, ci)) fCols
           in
             if parentKeyExists (st, d, pTbl, pCols, keyVals) then ()
             else
@@ -2310,12 +2329,15 @@ struct
       let
         val cat = !(#catalog d)
         val refs = findReferencingFks (cat, parentTbl)
+        val oldParentVec = Vector.fromList oldParentVals
       in
         List.app (fn (childTbl : S.table_info, fk : S.foreign_key_info) =>
           let
             val pCols = resolveParentKeyCols (parentTbl, fk)
             val fCols = resolveChildKeyCols (childTbl, fk)
-            val oldPKeyVals = List.map (fn pci => List.nth (oldParentVals, pci)) pCols
+            val oldPKeyVals = List.map (fn pci => Vector.sub (oldParentVec, pci)) pCols
+            val childColVec = Vector.fromList (#columns childTbl)
+            val nChildCols = Vector.length childColVec
             val matches = findMatchingChildRows (st, d, childTbl, fCols, parentTbl, pCols, oldPKeyVals)
           in
             if List.null matches then ()
@@ -2351,10 +2373,11 @@ struct
                         NONE => ()
                       | SOME (cRidOpt, cOldVals) =>
                           let
+                            val cOldVec = Vector.fromList cOldVals
                             val newRaw =
-                              List.tabulate (List.length (#columns childTbl), fn i =>
+                              List.tabulate (nChildCols, fn i =>
                                 if List.exists (fn fc => fc = i) fCols then SqliteValue.Null
-                                else List.nth (cOldVals, i))
+                                else Vector.sub (cOldVec, i))
                             val newVals =
                               case applyColumnAffinitiesAndChecks (st, hooks, childTbl, cRidOpt, newRaw, Q.OnAbort) of
                                 SOME vs => vs
@@ -2379,11 +2402,12 @@ struct
                         NONE => ()
                       | SOME (cRidOpt, cOldVals) =>
                           let
+                            val cOldVec = Vector.fromList cOldVals
                             val newRaw =
-                              List.tabulate (List.length (#columns childTbl), fn i =>
+                              List.tabulate (nChildCols, fn i =>
                                 if List.exists (fn fc => fc = i) fCols then
-                                  SqliteExpr.evalDefaultExpr hooks (#defaultExpr (List.nth (#columns childTbl, i)))
-                                else List.nth (cOldVals, i))
+                                  SqliteExpr.evalDefaultExpr hooks (#defaultExpr (Vector.sub (childColVec, i)))
+                                else Vector.sub (cOldVec, i))
                             val newVals =
                               case applyColumnAffinitiesAndChecks (st, hooks, childTbl, cRidOpt, newRaw, Q.OnAbort) of
                                 SOME vs => vs
@@ -2416,17 +2440,22 @@ struct
       let
         val cat = !(#catalog d)
         val refs = findReferencingFks (cat, parentTbl)
+        val oldParentVec = Vector.fromList oldParentVals
       in
         List.app (fn (childTbl : S.table_info, fk : S.foreign_key_info) =>
           let
             val pCols = resolveParentKeyCols (parentTbl, fk)
             val fCols = resolveChildKeyCols (childTbl, fk)
-            val oldPKeyVals = List.map (fn pci => List.nth (oldParentVals, pci)) pCols
-            val newPKeyVals = List.map (fn pci => List.nth (newParentVals, pci)) pCols
+            val oldPKeyVals = List.map (fn pci => Vector.sub (oldParentVec, pci)) pCols
+            val childColVec = Vector.fromList (#columns childTbl)
+            val nChildCols = Vector.length childColVec
+            val parentColVec = Vector.fromList (#columns parentTbl)
+            val newParentVec = Vector.fromList newParentVals
+            val newPKeyVals = List.map (fn pci => Vector.sub (newParentVec, pci)) pCols
             val keyChanged =
               not (ListPair.all (fn ((pci, ov), nv) =>
                 let
-                  val pCol = List.nth (#columns parentTbl, pci)
+                  val pCol = Vector.sub (parentColVec, pci)
                   val coll = getCollationFn (st, #collation pCol)
                 in
                   not (SqliteValue.isNull ov) andalso not (SqliteValue.isNull nv) andalso
@@ -2453,26 +2482,33 @@ struct
                       else
                         #stmtImmFkCount st := !(#stmtImmFkCount st) + List.length matches
                   | Q.FkCascade =>
-                      List.app (fn ident =>
-                        case fetchRowByIdent (st, d, childTbl, ident) of
-                          NONE => ()
-                        | SOME (cRidOpt, cOldVals) =>
-                            let
-                              fun mapCol i =
-                                let
-                                  fun findPos ([], _) = NONE
-                                    | findPos (fc :: fr, pos) =
-                                        if fc = i then SOME pos else findPos (fr, pos + 1)
-                                in
-                                  case findPos (fCols, 0) of
-                                    SOME pos => List.nth (newPKeyVals, pos)
-                                  | NONE => List.nth (cOldVals, i)
-                                end
-                              val newRaw = List.tabulate (List.length (#columns childTbl), mapCol)
-                              val newRidOpt =
-                                case #integerPkCol childTbl of
-                                  SOME pkCi => SOME (coerceIntegerPkVal (List.nth (newRaw, pkCi)))
-                                | NONE => cRidOpt
+                      let
+                        val newPKeyVec = Vector.fromList newPKeyVals
+                      in
+                        List.app (fn ident =>
+                          case fetchRowByIdent (st, d, childTbl, ident) of
+                            NONE => ()
+                          | SOME (cRidOpt, cOldVals) =>
+                              let
+                                val cOldVec = Vector.fromList cOldVals
+                                fun mapCol i =
+                                  let
+                                    fun findPos ([], _) = NONE
+                                      | findPos (fc :: fr, pos) =
+                                          if fc = i then SOME pos else findPos (fr, pos + 1)
+                                  in
+                                    case findPos (fCols, 0) of
+                                      SOME pos => Vector.sub (newPKeyVec, pos)
+                                    | NONE => Vector.sub (cOldVec, i)
+                                  end
+                                val newRaw = List.tabulate (nChildCols, mapCol)
+                                val newRidOpt =
+                                  case #integerPkCol childTbl of
+                                    SOME pkCi =>
+                                      (case SqliteUtil.listNthOpt (newRaw, pkCi) of
+                                         SOME v => SOME (coerceIntegerPkVal v)
+                                       | NONE => cRidOpt)
+                                  | NONE => cRidOpt
                               val newVals =
                                 case applyColumnAffinitiesAndChecks (st, hooks, childTbl, newRidOpt, newRaw, Q.OnAbort) of
                                   SOME vs => vs
@@ -2491,16 +2527,18 @@ struct
                               enforceParentUpdateFks (st, d, childTbl, cOldVals, newVals, hooks,
                                                       triggerDepth, activeTriggers, bindValues, namedParams)
                             end) matches
+                      end
                   | Q.FkSetNull =>
                       List.app (fn ident =>
                         case fetchRowByIdent (st, d, childTbl, ident) of
                           NONE => ()
                         | SOME (cRidOpt, cOldVals) =>
                             let
+                              val cOldVec = Vector.fromList cOldVals
                               val newRaw =
-                                List.tabulate (List.length (#columns childTbl), fn i =>
+                                List.tabulate (nChildCols, fn i =>
                                   if List.exists (fn fc => fc = i) fCols then SqliteValue.Null
-                                  else List.nth (cOldVals, i))
+                                  else Vector.sub (cOldVec, i))
                               val newVals =
                                 case applyColumnAffinitiesAndChecks (st, hooks, childTbl, cRidOpt, newRaw, Q.OnAbort) of
                                   SOME vs => vs
@@ -2525,11 +2563,12 @@ struct
                           NONE => ()
                         | SOME (cRidOpt, cOldVals) =>
                             let
+                              val cOldVec = Vector.fromList cOldVals
                               val newRaw =
-                                List.tabulate (List.length (#columns childTbl), fn i =>
+                                List.tabulate (nChildCols, fn i =>
                                   if List.exists (fn fc => fc = i) fCols then
-                                    SqliteExpr.evalDefaultExpr hooks (#defaultExpr (List.nth (#columns childTbl, i)))
-                                  else List.nth (cOldVals, i))
+                                    SqliteExpr.evalDefaultExpr hooks (#defaultExpr (Vector.sub (childColVec, i)))
+                                  else Vector.sub (cOldVec, i))
                               val newVals =
                                 case applyColumnAffinitiesAndChecks (st, hooks, childTbl, cRidOpt, newRaw, Q.OnAbort) of
                                   SOME vs => vs
@@ -2559,6 +2598,7 @@ struct
       let
         val cat = !(#catalog d)
         val refs = findReferencingFks (cat, parentTbl)
+        val newParentVec = Vector.fromList newParentVals
       in
         List.app (fn (childTbl : S.table_info, fk : S.foreign_key_info) =>
           if not (isFkDeferred (st, fk)) then ()
@@ -2566,7 +2606,7 @@ struct
             let
               val pCols = resolveParentKeyCols (parentTbl, fk)
               val fCols = resolveChildKeyCols (childTbl, fk)
-              val pKeyVals = List.map (fn pci => List.nth (newParentVals, pci)) pCols
+              val pKeyVals = List.map (fn pci => Vector.sub (newParentVec, pci)) pCols
               val matches = findMatchingChildRows (st, d, childTbl, fCols, parentTbl, pCols, pKeyVals)
             in
               #txDefFkCount st := !(#txDefFkCount st) - List.length matches
@@ -2580,6 +2620,7 @@ struct
       let
         val cat = !(#catalog d)
         val refs = findReferencingFks (cat, parentTbl)
+        val newParentVec = Vector.fromList newParentVals
       in
         List.app (fn (childTbl : S.table_info, fk : S.foreign_key_info) =>
           if isFkDeferred (st, fk) then ()
@@ -2587,7 +2628,7 @@ struct
             let
               val pCols = resolveParentKeyCols (parentTbl, fk)
               val fCols = resolveChildKeyCols (childTbl, fk)
-              val pKeyVals = List.map (fn pci => List.nth (newParentVals, pci)) pCols
+              val pKeyVals = List.map (fn pci => Vector.sub (newParentVec, pci)) pCols
               val matches = findMatchingChildRows (st, d, childTbl, fCols, parentTbl, pCols, pKeyVals)
             in
               #stmtImmFkCount st := !(#stmtImmFkCount st) - List.length matches
@@ -2602,6 +2643,7 @@ struct
                              Q.Upsert {targetCols, targetWhere, ...},
                              hit : conflict_hit) : bool =
     let
+      val colVec = Vector.fromList (#columns tbl)
       fun stripCollate (Q.ECollate (inner, c)) = (inner, SOME c)
         | stripCollate e = (e, NONE)
       fun termMatchesIndexCol (Q.OrderTerm {expr, ...}, ic : S.index_col_info) : bool =
@@ -2615,7 +2657,7 @@ struct
           collOk andalso
           case (#colIdx ic, base) of
             (SOME ci, Q.EColumn {column, ...}) =>
-              norm (#name (List.nth (#columns tbl, ci))) = norm column
+              norm (#name (Vector.sub (colVec, ci))) = norm column
           | (NONE, _) =>
               (case #expr ic of
                  SOME ixE => Q.formatStmt (Q.SSelect (Q.SelectStmt
@@ -2640,10 +2682,10 @@ struct
               (case (#integerPkCol tbl, tTerms) of
                  (SOME pkCi, [Q.OrderTerm {expr = Q.EColumn {column, ...}, ...}]) =>
                    not (Option.isSome targetWhere) andalso
-                   (norm column = norm (#name (List.nth (#columns tbl, pkCi))) orelse P.isRowidName column)
+                   (norm column = norm (#name (Vector.sub (colVec, pkCi))) orelse P.isRowidName column)
                | (SOME pkCi, [Q.OrderTerm {expr = Q.ECollate (Q.EColumn {column, ...}, _), ...}]) =>
                    not (Option.isSome targetWhere) andalso
-                   (norm column = norm (#name (List.nth (#columns tbl, pkCi))) orelse P.isRowidName column)
+                   (norm column = norm (#name (Vector.sub (colVec, pkCi))) orelse P.isRowidName column)
                | _ => false)
           | HitWithoutRowidPk _ =>
               let
@@ -2652,7 +2694,7 @@ struct
                 not (Option.isSome targetWhere) andalso
                 List.length tTerms = List.length pkCols andalso
                 List.all (fn (ci, _, _) =>
-                  let val cname = norm (#name (List.nth (#columns tbl, ci)))
+                  let val cname = norm (#name (Vector.sub (colVec, ci)))
                   in
                     List.exists (fn Q.OrderTerm {expr, ...} =>
                       case #1 (stripCollate expr) of
@@ -2747,7 +2789,8 @@ struct
                           baseVals : SqliteValue.value list, baseRowidOpt : Int64.int option)
       : Int64.int option * SqliteValue.value list * string list =
     let
-      val nCols = List.length (#columns tbl)
+      val colVec = Vector.fromList (#columns tbl)
+      val nCols = Vector.length colVec
       val arr = Array.fromList baseVals
       val rowidRef = ref baseRowidOpt
       val updatedColNamesRev = ref []
@@ -2760,7 +2803,7 @@ struct
                updatedColNamesRev := colName :: !updatedColNamesRev
             end
         | SOME ci =>
-            let val c = List.nth (#columns tbl, ci)
+            let val c = Vector.sub (colVec, ci)
             in
               if Option.isSome (#generated c) then
                 raise DmlError ("cannot UPDATE generated column \"" ^ #name c ^ "\"")
@@ -3094,7 +3137,8 @@ struct
                  val () = ensureDbWrite (st, d)
                  val () = validateUpsertTargets (st, tbl, upserts)
                  val allCols = #columns tbl
-                 val nCols = List.length allCols
+                 val allColVec = Vector.fromList allCols
+                 val nCols = Vector.length allColVec
                  (* Resolve target columns *)
                  val targetColIdxs : int list =
                    case columns of
@@ -3114,7 +3158,7 @@ struct
                            NONE => raise DmlError ("table " ^ #name tbl ^ " has no column named " ^ cn)
                          | SOME ~1 => ~1
                          | SOME ci =>
-                             let val c = List.nth (allCols, ci)
+                             let val c = Vector.sub (allColVec, ci)
                              in
                                if Option.isSome (#generated c) then
                                  raise DmlError ("cannot INSERT into generated column \"" ^ #name c ^ "\"")
@@ -3150,7 +3194,7 @@ struct
                    let
                      (* Build initial column array with DEFAULTs *)
                      val arr = Array.tabulate (nCols, fn i =>
-                       let val c = List.nth (allCols, i)
+                       let val c = Vector.sub (allColVec, i)
                        in
                          if Option.isSome (#generated c) then SqliteValue.Null
                          else SqliteExpr.evalDefaultExpr hooks (#defaultExpr c)
@@ -3615,10 +3659,11 @@ struct
            | NONE =>
                let
                  val () = ensureDbWrite (st, d)
+                 val colVec = Vector.fromList (#columns tbl)
                  val keyProj : Q.result_column list =
                    if #withoutRowid tbl then
                      List.map (fn (ci, _, _) =>
-                       let val cn = #name (List.nth (#columns tbl, ci))
+                       let val cn = #name (Vector.sub (colVec, ci))
                        in Q.ResExpr (Q.EColumn {schema = NONE, table = SOME tblQualifier, column = cn}, NONE)
                        end) (S.tablePrimaryKeyCols tbl)
                    else
@@ -3696,7 +3741,7 @@ struct
                                     (newRidRef := SOME (coerceIntegerPkVal v);
                                      updColsRev := colName :: !updColsRev)
                                 | SOME ci =>
-                                    let val c = List.nth (#columns tbl, ci)
+                                    let val c = Vector.sub (colVec, ci)
                                     in
                                       if Option.isSome (#generated c) then
                                         raise DmlError ("cannot UPDATE generated column \"" ^ #name c ^ "\"")
@@ -3875,10 +3920,11 @@ struct
                    end
                  else
                    let
+                     val colVec = Vector.fromList (#columns tbl)
                      val keyProj : Q.result_column list =
                        if #withoutRowid tbl then
                          List.map (fn (ci, _, _) =>
-                           let val cn = #name (List.nth (#columns tbl, ci))
+                           let val cn = #name (Vector.sub (colVec, ci))
                            in Q.ResExpr (Q.EColumn {schema = NONE, table = SOME tblQualifier, column = cn}, NONE)
                            end) (S.tablePrimaryKeyCols tbl)
                        else

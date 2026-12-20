@@ -211,8 +211,8 @@ struct
                                                      ^ escape madeFile ^ "'; echo 'rune-test made " ^ escape t ^ "'\n")
                                             targets)
       val goals = OS.Path.mkAbsolute {path = log ^ ".mk", relativeTo = OS.FileSys.getDir ()}
-      val () = let val f = TextIO.openOut goals in TextIO.output (f, rules); TextIO.closeOut f end
-      val () = TextIO.closeOut (TextIO.openOut madeFile)
+      val () = FileIo.writeTextAtomic (goals, rules)
+      val () = FileIo.writeText (madeFile, "")
       val makefile =
         case List.find (fn m => OS.FileSys.access (root ^ "/" ^ m, [])) ["GNUmakefile", "makefile", "Makefile"] of
           SOME m => m
@@ -388,7 +388,7 @@ struct
                      TextIO.flushOut TextIO.stdErr)
       val () = List.app prune (List.drop (earlier, Int.min (length earlier, keepRuns - 1)))
       val () = mkdirs (runDir ^ "/j")
-      val () = TextIO.closeOut (TextIO.openOut (runDir ^ "/running"))
+      val () = FileIo.writeText (runDir ^ "/running", "")
       (* the run's directory and the tree's, as a job finds them *)
       val absRun = OS.FileSys.fullPath runDir
       val absRoot = OS.FileSys.fullPath root

@@ -46,9 +46,8 @@ struct
   fun codeLine (s : string) : string =
     let
       fun notNewline c = c <> #"\n"
-      fun trim l = Substring.string (Substring.dropr Char.isSpace (Substring.dropl Char.isSpace (Substring.full l)))
     in
-      String.concatWith " " (List.filter (fn l => l <> "") (List.map trim (String.fields (not o notNewline) s)))
+      String.concatWith " " (List.filter (fn l => l <> "") (List.map Ascii.trim (String.fields (not o notNewline) s)))
     end
 
   (* Where a URL that begins at i ends: at white space, and before the
@@ -159,14 +158,13 @@ struct
   fun plain (body : inline list) : string =
     oneLine (String.concat (List.map (fn Text t => t | Code c => c | Url u => u) body))
 
-  fun trim (s : string) : string =
-    Substring.string (Substring.dropr Char.isSpace (Substring.dropl Char.isSpace (Substring.full s)))
+  val trim = Ascii.trim
 
   (* Remove inline Code spans from a Figure: inline-form body and tidy adjacent whitespace. *)
   fun stripInlineCode (is : inline list) : inline list =
     let
-      fun trimLeft s = Substring.string (Substring.dropl Char.isSpace (Substring.full s))
-      fun trimRight s = Substring.string (Substring.dropr Char.isSpace (Substring.full s))
+      val trimLeft = Ascii.trimLeft
+      val trimRight = Ascii.trimRight
       val without = List.filter (fn Code _ => false | _ => true) is
       fun collapse xs =
         case xs of

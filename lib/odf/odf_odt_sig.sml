@@ -106,6 +106,9 @@ sig
   (* `extractText doc` extracts full document plain text in reading order. *)
   val extractText : document -> string
 
+  (* `toPretty doc` renders a readable document summary as a `unit Pretty.doc`. *)
+  val toPretty : document -> unit Pretty.doc
+
   (* ---- Creation & Lossless Surgical Editor ---- *)
 
   (* `createEditor {version}` creates a new RELAX-NG-valid ODF text document editor. *)
@@ -153,8 +156,8 @@ sig
   (* `addMath ed {formula, widthMm, heightMm}` embeds a MathML formula subdocument (`Object N/content.xml`) and appends a `<draw:frame>` paragraph. *)
   val addMath : editor -> {formula : OdfMath.mathml, widthMm : real, heightMm : real} -> string
 
-  (* `addAnnotation ed {creator, date, text}` appends an `<office:annotation>` paragraph. *)
-  val addAnnotation : editor -> {creator : string, date : string option, text : string} -> unit
+  (* `addComment ed {creator, date, text}` appends an `<office:annotation>` comment paragraph. *)
+  val addComment : editor -> {creator : string, date : string option, text : string} -> unit
 
   (* `addFootnote ed {id, citation, text}` appends a footnote inside a paragraph. *)
   val addFootnote : editor -> {id : string, citation : string, text : string} -> unit
@@ -165,11 +168,11 @@ sig
   (* `setFooter ed text` sets the default master-page footer text in styles.xml. *)
   val setFooter : editor -> string -> unit
 
-  (* `acceptAllChanges ed` accepts all tracked insertions and removes tracked deletions. *)
-  val acceptAllChanges : editor -> unit
+  (* `acceptAllRevisions ed` accepts all tracked insertions and removes tracked deletions, returning the count resolved. *)
+  val acceptAllRevisions : editor -> int
 
-  (* `rejectAllChanges ed` removes tracked insertions and restores tracked deletions. *)
-  val rejectAllChanges : editor -> unit
+  (* `rejectAllRevisions ed` removes tracked insertions and restores tracked deletions, returning the count resolved. *)
+  val rejectAllRevisions : editor -> int
 
   (* `commitToBytes opts ed` commits `ed` to ODF `.odt` bytes. *)
   val commitToBytes : OdfPackage.write_options -> editor -> Word8Vector.vector

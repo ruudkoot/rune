@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BYTE_SINK`](../sig/BYTE_SINK.md) |
 | Status | required |
-| Members | 15 |
+| Members | 16 |
 | Tests | not listed |
 | Source | [lib/io/byte\_sink.sml](../../../../lib/io/byte_sink.sml) |
 
@@ -40,6 +40,7 @@ What each means is on [`BYTE_SINK`](../sig/BYTE_SINK.md); the types are this str
 | val | [`toWriter`](../sig/BYTE_SINK.md#val-towriter) | `{close : unit -> unit, flush : unit -> unit, seekAndWrite : (IntInf.int * Word8VectorSlice.slice -> unit) option, write : Word8VectorSlice.slice -> unit} -> sink` |
 | val | [`writeBytes`](../sig/BYTE_SINK.md#val-writebytes) | `sink * Word8Vector.vector -> unit` |
 | val | [`writeSlice`](../sig/BYTE_SINK.md#val-writeslice) | `sink * Word8VectorSlice.slice -> unit` |
+| val | [`writeString`](../sig/BYTE_SINK.md#val-writestring) | `sink * string -> unit` |
 
 ---
 

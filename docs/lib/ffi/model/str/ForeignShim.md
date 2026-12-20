@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure ForeignShim : FOREIGN_SHIM
+structure ForeignShim :> FOREIGN_SHIM
 ```
 
 ## Members

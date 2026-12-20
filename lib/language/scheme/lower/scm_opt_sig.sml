@@ -15,7 +15,7 @@
    through a tuple where the producer is no literal `values`
    (docs/plans/ir/mid-proposals.md, M7).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature SCM_OPT =
 sig
   (* ---- Options and analysis metadata ---- *)

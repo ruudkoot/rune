@@ -7,39 +7,14 @@ structure Xslt30ConfRunner =
 struct
   val catNs = "http://www.w3.org/2012/10/xslt-test-catalog"
 
-  fun trim (s : string) : string =
-    let
-      val n = size s
-      fun lo i = if i < n andalso Char.isSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in
-      if a >= b then "" else String.substring (s, a, b - a)
-    end
+  val trim = Sh.trim
 
   fun normalizeSpace (s : string) : string =
     String.concatWith " " (List.filter (fn x => x <> "") (String.tokens Char.isSpace s))
 
-  fun fileExists path =
-    OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-
-  fun readFileText path =
-    let
-      val ins = TextIO.openIn path
-      val s = TextIO.inputAll ins handle ex => (TextIO.closeIn ins; raise ex)
-      val () = TextIO.closeIn ins
-    in s end
-
-  fun readFileBytes path =
-    let
-      val ins = BinIO.openIn path
-      fun loop acc =
-        let val v = BinIO.inputN (ins, 16384)
-        in if Word8Vector.length v = 0 then Word8Vector.concat (List.rev acc) else loop (v :: acc) end
-      val res = loop [] handle ex => (BinIO.closeIn ins; raise ex)
-      val () = BinIO.closeIn ins
-    in res end
+  val fileExists = Sh.exists
+  val readFileText = FileIo.readText
+  val readFileBytes = FileIo.readBytes
 
   fun normalizePath (p : string) : string =
     let
@@ -558,18 +533,17 @@ struct
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val dirRef = ref (case OS.Process.getEnv "RUNE_XSLT30_DIR" of SOME d => d | NONE => "/tmp/xslt30-test")
-      val filterRef = ref (NONE : string option)
       val limitRef = ref (NONE : int option)
-      val maxPrintRef = ref 40
+      val maxPrintRef = ref (if List.exists (fn a => a = "--max-print" orelse a = "--max-errors" orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args then #maxPrint opts else 40)
       fun parse [] = ()
         | parse ("--dir" :: d :: rest) = (dirRef := d; parse rest)
-        | parse ("--filter" :: f :: rest) = (filterRef := SOME f; parse rest)
         | parse ("--limit" :: l :: rest) = (limitRef := Int.fromString l; parse rest)
         | parse ("--max-failures" :: m :: rest) =
             (case Int.fromString m of SOME n => maxPrintRef := n | NONE => (); parse rest)
         | parse (d :: rest) = (dirRef := d; parse rest)
-      val () = parse args
+      val () = parse (#rest opts)
 
       val catPath = joinRel (!dirRef ^ "/", "catalog.xml")
       val () =
@@ -590,6 +564,7 @@ struct
             | _ => NONE
           else NONE) catKids
 
+      val tally = ConfHarness.newTally {suite = "xslt30conf", maxPrint = !maxPrintRef}
       val passN = ref 0
       val failN = ref 0
       val skipN = ref 0
@@ -617,30 +592,30 @@ struct
                 else
                   let
                     val tcId = tsName ^ "/" ^ Option.getOpt (attrOf (tc, "name"), "")
-                    val wanted =
-                      case !filterRef of
-                        NONE => true
-                      | SOME f => String.isSubstring f tcId
                   in
-                    if wanted then
-                      (ranN := !ranN + 1;
-                       runTestCase (tsPath, globalEnvs, localEnvs, tc, passN, failN, skipN, failuresRev))
+                    if ConfHarness.matchesFilter (opts, tcId) then
+                      let
+                        val prevP = !passN
+                        val prevF = !failN
+                        val prevS = !skipN
+                      in
+                        ranN := !ranN + 1;
+                        runTestCase (tsPath, globalEnvs, localEnvs, tc, passN, failN, skipN, failuresRev);
+                        if !passN > prevP then ConfHarness.recordPass (tally, tcId) else ();
+                        if !skipN > prevS then ConfHarness.recordSkip (tally, tcId, "") else ();
+                        if !failN > prevF then
+                          let val msg = case !failuresRev of m :: _ => m | [] => tcId
+                          in ConfHarness.recordFail (tally, msg, "") end
+                        else ()
+                      end
                     else ()
                   end
               ) cases
             end
         ) testSets
 
-      val failures = List.rev (!failuresRev)
-      val shown = if List.length failures > !maxPrintRef then List.take (failures, !maxPrintRef) else failures
-      val () = List.app (fn m => print ("  FAIL " ^ m ^ "\n")) shown
-      val total = !passN + !failN + !skipN
-      val status = if !failN = 0 then "PASS" else "FAIL"
+      val st = ConfHarness.finish tally
     in
-      print (status ^ " xslt30conf: " ^ Int.toString (!passN) ^ " pass, " ^
-             Int.toString (!failN) ^ " fail, " ^
-             Int.toString (!skipN) ^ " skipped, " ^
-             Int.toString total ^ " total\n");
-      if !failN = 0 then () else Posix.Process.exit 0w1
+      if OS.Process.isSuccess st then () else Posix.Process.exit 0w1
     end
 end

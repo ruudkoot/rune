@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`DEVICE`](../sig/DEVICE.md) |
 | Status | required |
-| Members | 9 |
+| Members | 10 |
 | Tests | not listed |
 | Source | [lib/terminal/device.sml](../../../../lib/terminal/device.sml) |
 
@@ -25,6 +25,7 @@ What each means is on [`DEVICE`](../sig/DEVICE.md); the types are this structure
 |  | Member | Is |
 | --- | --- | --- |
 | val | [`available`](../sig/DEVICE.md#val-available) | `unit -> bool` |
+| val | [`clearScreen`](../sig/DEVICE.md#val-clearscreen) | `unit -> unit` |
 | val | [`enter`](../sig/DEVICE.md#val-enter) | `{undo : string} -> unit` |
 | val | [`leave`](../sig/DEVICE.md#val-leave) | `unit -> unit` |
 | val | [`policy`](../sig/DEVICE.md#val-policy) | `unit -> Grapheme.policy` |

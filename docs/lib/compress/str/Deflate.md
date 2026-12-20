@@ -6,19 +6,17 @@
 | --- | --- |
 | Signature | [`DEFLATE`](../sig/DEFLATE.md) |
 | Status | required |
-| Members | 7 |
+| Members | 9 |
 | Tests | not listed |
 | Source | [lib/compress/deflate.sml](../../../../lib/compress/deflate.sml) |
 
 ## Synopsis
 
 ```sml
-structure Deflate : DEFLATE
+structure Deflate :> DEFLATE
 ```
 
-RFC 1951 DEFLATE decompression (9-bit table-driven canonical Huffman,
-overlapping LZ77 copies, bounded output) and compression (32 KiB
-hash-chain LZ77 + Package-Merge length-limited canonical Huffman).
+RFC 1951 DEFLATE compression and bounded decompression backed by `DeflateCore`.
 
 ## Members
 
@@ -31,6 +29,8 @@ What each means is on [`DEFLATE`](../sig/DEFLATE.md); the types are this structu
 | val | [`compress`](../sig/DEFLATE.md#val-compress) | `level -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompress`](../sig/DEFLATE.md#val-decompress) | `Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompressSlice`](../sig/DEFLATE.md#val-decompressslice) | `int option -> Word8VectorSlice.slice -> {consumed : int, data : Word8Vector.vector}` |
+| val | [`decompressSliceWith`](../sig/DEFLATE.md#val-decompressslicewith) | `IntInf.int option -> Word8VectorSlice.slice -> {consumed : int, data : Word8Vector.vector}` |
+| val | [`decompressWith`](../sig/DEFLATE.md#val-decompresswith) | `IntInf.int option -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompressWithLimit`](../sig/DEFLATE.md#val-decompresswithlimit) | `int option -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`defaultMaxOutput`](../sig/DEFLATE.md#val-defaultmaxoutput) | `int` |
 

@@ -200,4 +200,24 @@ struct
 
   (* the fingerprint of the bytecode --target names *)
   fun fingerprint () : int = if !CompilerSettings.target = "registers" then RegCodes.fingerprint else Opcodes.fingerprint
+
+  (* The lint level recorded on compiled bytecode entries: at most 2, and
+     downgraded to 0 when `RegVerify` is inactive (`B21`). *)
+  fun codeLintLevel () : int =
+    let val l = Int.min (Pass.lintLevel (), 2)
+    in if l >= 1 andalso not (isSome (RegVerify.level ())) then 0 else l end
+
+  (* Shared back-end store configuration settings (including `Pass.fuel` for
+     `B19`, ISA fingerprint, target, optimization level, passes, integer
+     width, cast checks, and `MidOptions`). *)
+  fun codeSettings () : (string * string) list =
+    [("unitfile", Int.toString UnitFile.version),
+     ("isa", Int.toString (fingerprint ())),
+     ("target", !CompilerSettings.target),
+     ("level", Int.toString (!Pass.level)),
+     ("fuel", case !Pass.fuel of NONE => "-" | SOME n => Int.toString n),
+     ("passes", case !Pass.only of NONE => "-" | SOME ps => String.concatWith "," ps),
+     ("intbits", Int.toString (!Target.intBits))]
+    @ (if !Lower.checkCasts then [("check-casts", "1")] else [])
+    @ MidOptions.settings ()
 end

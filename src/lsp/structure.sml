@@ -6,11 +6,7 @@ struct
   structure L=LspPosition
   structure J=RuneLspSync
   fun sort less xs =
-    let fun merge ([],ys)=ys | merge (xs,[])=xs
-          | merge (xs as x::xt,ys as y::yt)=if less (x,y) then x::merge (xt,ys) else y::merge (xs,yt)
-        fun split (x::y::rest)=let val (a,b)=split rest in (x::a,y::b) end | split xs=(xs,[])
-        fun go []=[] | go [x]=[x] | go xs=let val (a,b)=split xs in merge (go a,go b) end
-    in go xs end
+    ListSort.sort (fn (a, b) => if less (a, b) then LESS else if less (b, a) then GREATER else EQUAL) xs
   fun member (value,[])=SOME value
     | member (value,name::rest)=Option.mapPartial (fn value => member (value,rest)) (Json.member (name,value))
   fun events NONE=[] | events (SOME syntax)=C.Syntax.events syntax

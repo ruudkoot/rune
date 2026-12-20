@@ -1,8 +1,7 @@
 (* Common compiler utilities. *)
 files
   util/scon.sml
-  util/ordmap.sml
-  util/inttable.sml
+  util/stamp_table.sml
   state_sig.sml
   state.sml
   util/stamp.sml

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CCITT`](../sig/CCITT.md) |
 | Status | required |
-| Members | 6 |
+| Members | 7 |
 | Tests | not listed |
 | Source | [lib/compress/ccitt.sml](../../../../lib/compress/ccitt.sml) |
 
@@ -28,6 +28,7 @@ What each means is on [`CCITT`](../sig/CCITT.md); the types are this structure's
 | datatype | [`mode`](../sig/CCITT.md#type-mode) | `ModifiedHuffman1D` &#124; `Group3_1D` &#124; `Group3_2D` &#124; `Group4` |
 | type | [`params`](../sig/CCITT.md#type-params) | `{blackIs1 : bool, columns : int, encodedByteAlign : bool, endOfBlock : bool, endOfLine : bool, lsbFirst : bool, maxOutput : int option, mode : mode, rows : int option}` |
 | val | [`decode`](../sig/CCITT.md#val-decode) | `params -> Word8Vector.vector -> Word8Vector.vector` |
+| val | [`decompressWith`](../sig/CCITT.md#val-decompresswith) | `IntInf.int option -> params -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`defaultGroup3`](../sig/CCITT.md#val-defaultgroup3) | `{columns : int, rows : int option} -> params` |
 | val | [`defaultGroup4`](../sig/CCITT.md#val-defaultgroup4) | `{columns : int, rows : int option} -> params` |
 | val | [`encode`](../sig/CCITT.md#val-encode) | `params -> Word8Vector.vector -> Word8Vector.vector` |

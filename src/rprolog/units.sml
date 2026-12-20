@@ -29,13 +29,10 @@ struct
 
   fun eprint (s : string) : unit = TextIO.output (TextIO.stdErr, s)
 
-  fun readFile (path : string) : string =
-    let val ins = TextIO.openIn path in
-      TextIO.inputAll ins before TextIO.closeIn ins
-    end
+  val readFile = FileIo.readText
 
   fun tryReadFile (path : string) : string option =
-    SOME (readFile path) handle IO.Io _ => NONE
+    SOME (FileIo.readText path) handle IO.Io _ => NONE
 
   fun fileExists (path : string) : bool =
     (OS.FileSys.access (path, [OS.FileSys.A_READ])) handle OS.SysErr _ => false
@@ -43,16 +40,9 @@ struct
   fun dirExists (path : string) : bool =
     (OS.FileSys.isDir path) handle OS.SysErr _ => false
 
-  fun bytesOf (path : string) : string =
-    let val ins = BinIO.openIn path in
-      Byte.bytesToString (BinIO.inputAll ins) before BinIO.closeIn ins
-    end
+  val bytesOf = StoreCli.readBytes
 
-  fun writeBytes (path : string, data : string) : unit =
-    let val outs = BinIO.openOut path in
-      BinIO.output (outs, Byte.stringToBytes data);
-      BinIO.closeOut outs
-    end
+  val writeBytes = StoreCli.writeBytes
 
   fun pathJoin (a : string, b : string) : string =
     if a = "" then b else OS.Path.concat (a, b)
@@ -64,23 +54,7 @@ struct
     List.exists (fn q => W.piEq (p, q)) ps
 
   fun sortBy (cmp : 'a * 'a -> order) (xs : 'a list) : 'a list =
-    let
-      fun split [] = ([], [])
-        | split [x] = ([x], [])
-        | split (x :: y :: rest) =
-            let val (a, b) = split rest in (x :: a, y :: b) end
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            case cmp (x, y) of
-              GREATER => y :: merge (x :: xs, ys)
-            | _ => x :: merge (xs, y :: ys)
-      fun ms [] = []
-        | ms [x] = [x]
-        | ms l = let val (a, b) = split l in merge (ms a, ms b) end
-    in
-      ms xs
-    end
+    ListSort.sort cmp xs
 
   fun piKey (pi : W.pi) : string =
     #module pi ^ "\000" ^ #name pi ^ "\000" ^ Int.toString (#arity pi)
@@ -253,14 +227,21 @@ struct
             end
       fun mergeExportPreds (ps1, ps2) =
         let
-          fun add (e as (p : M.pi, _), acc) =
-            if List.exists (fn (q : M.pi, _) => #name q = #name p andalso #arity q = #arity p) acc then acc
-            else acc @ [e]
+          fun add (e as (p : M.pi, _), accRev) =
+            if List.exists (fn (q : M.pi, _) => #name q = #name p andalso #arity q = #arity p) accRev
+            then accRev
+            else e :: accRev
         in
-          List.foldl add ps1 ps2
+          List.rev (List.foldl add (List.rev ps1) ps2)
         end
       fun dedupStr xs =
-        List.foldl (fn (s, acc) => if strMember (s, acc) then acc else acc @ [s]) [] xs
+        let
+          fun step (s, (seen, accRev)) =
+            if StringSet.member (seen, s) then (seen, accRev)
+            else (StringSet.add (seen, s), s :: accRev)
+        in
+          List.rev (#2 (List.foldl step (StringSet.empty, []) xs))
+        end
       fun sameImport (x : M.import_spec, y : M.import_spec) : bool =
         case (x, y) of
           (M.ImportPred a, M.ImportPred b) =>
@@ -271,9 +252,9 @@ struct
             andalso #fixity a = #fixity b andalso #name a = #name b
         | _ => false
       fun mergeImports (xs, ys) =
-        List.foldl (fn (imp, acc) =>
-          if List.exists (fn existing => sameImport (existing, imp)) acc then acc
-          else acc @ [imp]) xs ys
+        List.rev (List.foldl (fn (imp, accRev) =>
+          if List.exists (fn existing => sameImport (existing, imp)) accRev then accRev
+          else imp :: accRev) (List.rev xs) ys)
       fun sameExport (x : M.export_spec, y : M.export_spec) : bool =
         case (x, y) of
           (M.ExportPred a, M.ExportPred b) =>
@@ -282,9 +263,9 @@ struct
             #priority a = #priority b andalso #fixity a = #fixity b andalso #name a = #name b
         | _ => false
       fun mergeExports (xs, ys) =
-        List.foldl (fn (e, acc) =>
-          if List.exists (fn existing => sameExport (existing, e)) acc then acc
-          else acc @ [e]) xs ys
+        List.rev (List.foldl (fn (e, accRev) =>
+          if List.exists (fn existing => sameExport (existing, e)) accRev then accRev
+          else e :: accRev) (List.rev xs) ys)
       val ops = PlOp.merge (#ops a, #ops b)
       val expOps =
         PlOp.all (List.foldl (fn ({priority, fixity, name}, t) => PlOp.defineUnchecked (t, priority, fixity, name))
@@ -333,32 +314,33 @@ struct
             cpath <> "" andalso
             List.exists (fn (mn, cp) => mn = modName andalso cp = cpath) (!seenModFiles)
 
-          fun addProg (p : M.resolved_program, (accMods, accInits)) =
+          fun addProg (p : M.resolved_program, (accModsRev, accInits)) =
             let
               val skippedMods : string list ref = ref []
-              fun addMod (rm : M.resolved_module, mods : M.resolved_module list) : M.resolved_module list =
+              fun addMod (rm : M.resolved_module, modsRev : M.resolved_module list) : M.resolved_module list =
                 let val cp = canonFilePath (#file rm) in
-                  case List.find (fn (m : M.resolved_module) => #name m = #name rm) mods of
+                  case List.find (fn (m : M.resolved_module) => #name m = #name rm) modsRev of
                     NONE =>
                       (seenModFiles := (#name rm, cp) :: !seenModFiles;
-                       mods @ [rm])
+                       rm :: modsRev)
                   | SOME _ =>
                       if alreadyLoaded (#name rm, cp) then
                         (skippedMods := #name rm :: !skippedMods;
-                         mods)
+                         modsRev)
                       else
                         (if cp <> "" then seenModFiles := (#name rm, cp) :: !seenModFiles else ();
-                         List.map (fn m => if #name m = #name rm then mergeResolvedModules (m, rm) else m) mods)
+                         List.map (fn m => if #name m = #name rm then mergeResolvedModules (m, rm) else m) modsRev)
                 end
-              val mods' = List.foldl addMod accMods (#modules p)
+              val modsRev' = List.foldl addMod accModsRev (#modules p)
               val keptInits =
                 List.filter (fn (m, _, _) => not (strMember (m, !skippedMods))) (#initGoals p)
             in
-              (mods', accInits @ keptInits)
+              (modsRev', accInits @ keptInits)
             end
 
-          val (allMods, initGoals) =
-            List.foldl addProg (#modules first, #initGoals first) rest
+          val (allModsRev, initGoals) =
+            List.foldl addProg (List.rev (#modules first), #initGoals first) rest
+          val allMods = List.rev allModsRev
           val allClauses = List.concat (List.map #clauses allMods)
         in
           {mode = #mode first,
@@ -371,19 +353,15 @@ struct
   (* Deterministic topological order over resolved modules (dependencies first). *)
   fun topoSortModules (mods : M.resolved_module list) : M.resolved_module list =
     let
-      val visited : string list ref = ref []
-      val orderRev : M.resolved_module list ref = ref []
-      fun findMod nm = List.find (fn (m : M.resolved_module) => #name m = nm) mods
-      fun visit (m : M.resolved_module) =
-        if strMember (#name m, !visited) then ()
-        else
-          (visited := #name m :: !visited;
-           List.app (fn dep => case findMod dep of SOME dm => visit dm | NONE => ())
-                    (#dependencies (#iface m));
-           orderRev := m :: !orderRev)
+      val modMap =
+        List.foldl (fn (m : M.resolved_module, t) => StringMap.insert (t, #name m, m))
+                   StringMap.empty mods
+      fun cmp (a : M.resolved_module, b : M.resolved_module) =
+        String.compare (#name a, #name b)
+      fun depsOf (m : M.resolved_module) =
+        List.mapPartial (fn dep => StringMap.find (modMap, dep)) (#dependencies (#iface m))
     in
-      List.app visit mods;
-      List.rev (!orderRev)
+      List.concat (Graph.sccs cmp (mods, depsOf))
     end
 
   (* ---- Single-unit compilation (without cross-unit DirectCall) ---- *)
@@ -462,12 +440,16 @@ struct
     let
       val shareDir = findShareDir (opts, progName)
       val rootFile = case files of f :: _ => f | [] => "."
-      val storeDirOpt =
-        if #whole opts then NONE
-        else St.storeFor {given = #store opts, none = #noStore opts, root = rootFile}
-      val readLayers =
-        if #whole opts then []
-        else #layers opts @ (case #snapshot opts of SOME d => [d] | NONE => [])
+      val {storeDir = storeDirOpt, readLayers} =
+        StoreCli.resolvePaths {
+          storeFor = St.storeFor,
+          store = #store opts,
+          noStore = #noStore opts,
+          layers = #layers opts,
+          snapshot = #snapshot opts,
+          whole = #whole opts,
+          root = rootFile
+        }
       val unitConfig = St.unitConfiguration opts
       val unitSettings = St.unitSettings opts
       val statMemo = Option.map (fn d => UnitStore.memoAt (d, unitConfig)) storeDirOpt
@@ -1529,7 +1511,7 @@ struct
                                        W.Builtin ("not_unify", [rN1, rN2], NONE), W.Proceed]);
                  add ("\\=", 2, lNeq))
 
-              (* :/2 — validates atom module and enforces ISO 13211-2 cross-module encapsulation *)
+              (* :/2 -- validates atom module and enforces ISO 13211-2 cross-module encapsulation *)
               val lCol = bLbl pb
               val lColAtom = bLbl pb
               val lColBadMod = bLbl pb
@@ -2983,17 +2965,14 @@ struct
   (* ---- Compiling a validated `Wam.program` to `.rbc` bytecode ---- *)
 
   fun memoFits (opts : O.options) : bool =
-    not (#whole opts)
-    andalso null (!Pass.dumpAfter)
-    andalso not (!Pass.stats)
-    andalso not (Option.isSome (!Pass.fuel))
+    StoreCli.memoFits {whole = #whole opts}
 
   fun compileToBytecode
       {opts : O.options, progName : string, prog : W.program,
        storeDir : string option, readLayers : string list, out : string} : unit =
     let
       val target = !CompilerSettings.target
-      val () = if target = "registers" then Code.opcodeNames := RegCodes.names else ()
+      val () = StoreCli.setTargetOpcodes target
 
       val (supportOpt, supportDigest) =
         if #standalone opts then (NONE, "standalone")
@@ -3018,98 +2997,85 @@ struct
       fun sayLink (what : string) : unit =
         if #showUnits opts then eprint ("rprolog: link: " ^ what ^ "\n") else ()
 
-      fun lookupLink () : string option =
-        if not canMemo then NONE
-        else
-          let
-            val holdsFn = St.holds {level = St.lintLevel (), current = fn _ => "?"}
-            val found =
-              case storeDir of
-                SOME dir => SOME (St.find {overlay = dir, layers = readLayers, config = codeConfig, key = linkKey, holds = holdsFn})
-              | NONE =>
-                  if null readLayers then NONE
-                  else SOME (St.findIn {layers = readLayers, config = codeConfig, key = linkKey, holds = holdsFn})
-          in
-            case found of
-              SOME (UnitStore.Found ({sections, ...}, _)) => SOME (#parts sections 0)
-            | SOME (UnitStore.FoundBehind ({sections, ...}, _)) => SOME (#parts sections 0)
-            | _ => NONE
-          end
-
-      fun storeLink (bytes : string) : unit =
-        case storeDir of
-          SOME dir =>
-            ignore (St.store {
-              dir = dir,
-              settings = codeSettings,
-              config = codeConfig,
-              key = linkKey,
-              entry = {
-                head = {usages = [], exports = Pickle.hash bytes, level = St.lintLevel (), prior = ""},
-                sections = {iface = "", parts = fn _ => bytes, count = 1}
-              }
-            })
-        | NONE => ()
-
-      val cachedBytes = if #verifyStore opts then NONE else lookupLink ()
+      fun produce () : unit =
+        let
+          val attvarHookPi : W.pi = {module = "attvar", name = "$run_attr_wakeup", arity = 3}
+          val wakeupHookOpt =
+            if Option.isSome (W.findProc (prog, attvarHookPi)) then SOME attvarHookPi else NONE
+          val lowerOpts : WamToMid.options = {
+            standalone = #standalone opts,
+            support = supportOpt,
+            builtins = [],
+            importedProcs = [],
+            occursCheck = #occursCheck opts,
+            swiMode = O.isSwiRuntime opts,
+            entry = WamToMid.EntryInit,
+            reportOutcome = false,
+            wakeupHook = wakeupHookOpt
+          }
+          val () =
+            if Pass.asked (Pass.dumpAfter, "wamtmid") then
+              ignore (Pass.stage {
+                name = "wamtmid",
+                showIn = NONE,
+                show = fn (l : WamToMid.lowered) => MidText.show (#mid l),
+                check = fn _ => (),
+                size = fn (l : WamToMid.lowered) => Mid.size (#mid l)
+              } WamToMid.lower (lowerOpts, prog))
+            else ()
+        in
+          case supportOpt of
+            NONE =>
+              let val code = WamToMid.compileWhole (lowerOpts, prog) in
+                Emit.writeFileAs (MidPipeline.fingerprint (), out, code)
+              end
+          | SOME layer =>
+              let
+                val (mainUnit, _) =
+                  WamToMid.compileUnit ({identity = "rprolog:main", lower = lowerOpts}, prog)
+              in
+                SupportAbi.linkWithSupport {
+                  supportUnits = SupportAbi.units layer,
+                  prologUnits = [mainUnit],
+                  target = target,
+                  out = out
+                }
+              end
+        end
     in
-      case cachedBytes of
-        SOME b => (writeBytes (out, b); sayLink "cached")
-      | NONE =>
-          let
-            val attvarHookPi : W.pi = {module = "attvar", name = "$run_attr_wakeup", arity = 3}
-            val wakeupHookOpt =
-              if Option.isSome (W.findProc (prog, attvarHookPi)) then SOME attvarHookPi else NONE
-            val lowerOpts : WamToMid.options = {
-              standalone = #standalone opts,
-              support = supportOpt,
-              builtins = [],
-              importedProcs = [],
-              occursCheck = #occursCheck opts,
-              swiMode = O.isSwiRuntime opts,
-              entry = WamToMid.EntryInit,
-              reportOutcome = false,
-              wakeupHook = wakeupHookOpt
-            }
-            val () =
-              if Pass.asked (Pass.dumpAfter, "wamtmid") then
-                ignore (Pass.stage {
-                  name = "wamtmid",
-                  showIn = NONE,
-                  show = fn (l : WamToMid.lowered) => MidText.show (#mid l),
-                  check = fn _ => (),
-                  size = fn (l : WamToMid.lowered) => Mid.size (#mid l)
-                } WamToMid.lower (lowerOpts, prog))
-              else ()
-            val () =
-              case supportOpt of
-                NONE =>
-                  let val code = WamToMid.compileWhole (lowerOpts, prog) in
-                    Emit.writeFileAs (MidPipeline.fingerprint (), out, code)
-                  end
-              | SOME layer =>
-                  let
-                    val (mainUnit, _) =
-                      WamToMid.compileUnit ({identity = "rprolog:main", lower = lowerOpts}, prog)
-                  in
-                    SupportAbi.linkWithSupport {
-                      supportUnits = SupportAbi.units layer,
-                      prologUnits = [mainUnit],
-                      target = target,
-                      out = out
-                    }
-                  end
-            val () =
-              if #verifyStore opts then
-                case lookupLink () of
-                  SOME oldB =>
-                    if bytesOf out = oldB then ()
-                    else raise Error "--verify-store: linked bytecode differs from store entry"
-                | NONE => if canMemo then storeLink (bytesOf out) else ()
-              else if canMemo then storeLink (bytesOf out)
-              else ()
-          in
-            sayLink "compiled"
-          end
+      StoreCli.withLinkMemo {
+        memoFits = canMemo,
+        verify = #verifyStore opts,
+        out = out,
+        find = fn () => St.lookupLink {
+          storeDir = storeDir,
+          readLayers = readLayers,
+          config = codeConfig,
+          key = linkKey,
+          lintLevel = St.codeLintLevel (),
+          verify = false,
+          onVerifyError = Error
+        },
+        verifyFind = fn () => St.lookupLink {
+          storeDir = storeDir,
+          readLayers = readLayers,
+          config = codeConfig,
+          key = linkKey,
+          lintLevel = St.codeLintLevel (),
+          verify = true,
+          onVerifyError = Error
+        },
+        store = fn b => St.storeLink {
+          storeDir = storeDir,
+          settings = codeSettings,
+          config = codeConfig,
+          key = linkKey,
+          lintLevel = St.codeLintLevel (),
+          bytes = b
+        },
+        produce = produce,
+        onMismatch = fn () => Error "--verify-store: linked bytecode differs from store entry",
+        say = sayLink
+      }
     end
 end

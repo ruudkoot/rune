@@ -90,6 +90,38 @@ struct
       val () = FlacStream.closeReader r
       val () = OS.FileSys.remove tmpP
       val expSlice = Audio.cropFrames (clip, {start = 1500, length = Audio.frameCount tail1})
+      (* B7 & API alignment: writeAtomic, updateMetadataFile, decodeFileWithLimits bounded read *)
+      val tmpP2 = OS.FileSys.tmpName () ^ ".flac"
+      val () = Flac.writeAtomic tmpP2 clip
+      val () = Flac.updateMetadataFile (fn _ => updMeta) tmpP2
+      val doc2 = Flac.decodeDocumentFile tmpP2
+      val tightFlacLim : Flac.limits = {
+        mode = Flac.Strict, verifyMd5 = true, maxChannels = 2, maxSampleRate = 48000,
+        maxBlockSize = 64, maxTotalSamples = 1, maxDataBytes = 4, maxMetadataBytes = 4, maxMetadataBlocks = 2
+      }
+      val flacBoundedRej =
+        (ignore (Flac.decodeFileWithLimits tightFlacLim tmpP2); false)
+        handle Flac.FlacError {code = Flac.LimitExceeded, ...} => true | _ => false
+      val () = (OS.FileSys.remove tmpP2 handle _ => ())
+      (* Bug A & B: malformed VorbisComment wraps Ogg.OggError as FlacError; maxDataBytes enforced pre-alloc *)
+      val flacSmallLim : Flac.limits = {
+        mode = Flac.Lenient, verifyMd5 = false, maxChannels = 8, maxSampleRate = 655350,
+        maxBlockSize = 65535, maxTotalSamples = 1000000, maxDataBytes = 64,
+        maxMetadataBytes = 1048576, maxMetadataBlocks = 64
+      }
+      val pcmBytesRej =
+        (ignore (Flac.decodeDocumentWithLimits flacSmallLim (Flac.encode clip)); false)
+        handle Flac.FlacError {code = Flac.LimitExceeded, ...} => true | _ => false
+      val validSmall = Flac.encode (Audio.silence {frames = 32, sampleRate = 48000, format = Audio.S16, layout = Audio.Mono, packing = Audio.Interleaved})
+      (* Splice truncated type-4 VORBIS_COMMENT block right after STREAMINFO (42 bytes) *)
+      val badVcStream = Word8Vector.concat [
+        Word8Vector.tabulate (42, fn i =>
+          if i = 4 then 0w0 else Word8Vector.sub (validSmall, i)),
+        Word8Vector.fromList [0wx84, 0w0, 0w0, 0w2, 0w0, 0w0]
+      ]
+      val badVcWrapped =
+        (ignore (Flac.inspectHeader badVcStream); false)
+        handle Flac.FlacError _ => true
     in
       check ("All 7 FLAC metadata blocks (STREAMINFO, PADDING, APPLICATION, SEEKTABLE, VORBIS_COMMENT, CUESHEET, PICTURE) roundtrip",
              #vorbisComment mOut = SOME vc
@@ -103,7 +135,12 @@ struct
              andalso Audio.toCompactBytes (#audio updDoc) = Audio.toCompactBytes clip);
       check ("FlacStream seekToSample(1500) using SEEKTABLE returns exact bit-identical samples from frame 1500",
              Audio.frameCount tail1 = 548
-             andalso Audio.toCompactBytes tail1 = Audio.toCompactBytes expSlice)
+             andalso Audio.toCompactBytes tail1 = Audio.toCompactBytes expSlice);
+      check ("B7 & API: Flac writeAtomic, curried updateMetadataFile, and decodeFileWithLimits bounded read",
+             Option.map (fn v => Ogg.findTag ("TITLE", v)) (#vorbisComment (#metadata doc2)) = SOME (SOME "Updated Etude")
+             andalso flacBoundedRej);
+      check ("Flac wraps Ogg.OggError in VorbisComment and enforces maxDataBytes pre-allocation",
+             pcmBytesRej andalso badVcWrapped)
     end
 
   val tests =

@@ -296,6 +296,30 @@ struct
         ()
       end
 
+  fun testB54LargeAttrGroupsAndExtensions () =
+    let
+      val nAttrs = 300
+      val groupAttrs = String.concat (List.tabulate (nAttrs, fn i =>
+        "<xs:attribute name=\"a" ^ Int.toString i ^ "\" type=\"xs:int\"/>"))
+      val extAttrs = String.concat (List.tabulate (nAttrs, fn i =>
+        "<xs:attribute name=\"b" ^ Int.toString i ^ "\" type=\"xs:string\"/>"))
+      val xsdStr =
+        "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" ^
+        "  <xs:attributeGroup name=\"G\">" ^ groupAttrs ^ "</xs:attributeGroup>" ^
+        "  <xs:complexType name=\"Base\"><xs:sequence/><xs:attributeGroup ref=\"G\"/></xs:complexType>" ^
+        "  <xs:complexType name=\"Ext\"><xs:complexContent><xs:extension base=\"Base\">" ^
+        "    <xs:sequence/>" ^ extAttrs ^ "<xs:attribute name=\"a0\" type=\"xs:int\" use=\"required\"/>" ^
+        "  </xs:extension></xs:complexContent></xs:complexType>" ^
+        "  <xs:element name=\"r\" type=\"Ext\"/>" ^
+        "</xs:schema>"
+      val schema = Xsd.compileDocument Xsd.defaultConfig (Xml.parse xsdStr)
+      val ok = Xsd.validateDocument schema (Xml.parse "<r a0=\"1\" a299=\"2\" b299=\"hi\"/>")
+      val missingReq = Xsd.validateDocument schema (Xml.parse "<r a299=\"2\"/>")
+    in
+      check ("B54 large attributeGroup + extension compiles and validates", #valid ok);
+      check ("B54 overridden attribute use=required enforced", not (#valid missingReq))
+    end
+
   val tests =
     Test.describe "xsd/structures"
       [Test.it "include-and-chameleon" testIncludeAndChameleon,
@@ -304,7 +328,8 @@ struct
        Test.it "substitution-groups-multi-head" testSubstitutionGroupsAndMultiHead,
        Test.it "derivation-xsi-type-nil-block-final" testDerivationXsiTypeNilBlockFinal,
        Test.it "vc-conditional-inclusion" testVcConditionalInclusion,
-       Test.it "differential-xmllint" testDifferentialXmllint]
+       Test.it "differential-xmllint" testDifferentialXmllint,
+       Test.it "b54-large-attr-groups-extensions" testB54LargeAttrGroupsAndExtensions]
 end
 
 structure XsdStructuresTestsMain = Main (struct val name = "xsd/structures" val tests = XsdStructuresTests.tests end)

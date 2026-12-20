@@ -172,7 +172,7 @@ struct
       val (ok12, sols12) = solveNQueens (12, false)
       fun validQueens sol =
         let
-          val vals = Vector.fromList (List.map #2 sol)
+          val vals = Vector.fromList (List.map (fn (_, v) => v) sol)
           val n = Vector.length vals
           fun okPair (i, j) =
             if i >= n then true
@@ -251,7 +251,7 @@ struct
           let
             val got = Vector.fromList (List.map (fn (_, x) => IntInf.toInt x) sol)
           in
-            check ("sudoku matches expected", got = expected)
+            check ("sudoku matches expected", Vector.collate Int.compare (got, expected) = EQUAL)
           end
       | _ => ()
     end
@@ -706,6 +706,42 @@ struct
              andalso D.equal (S.domain (stDiv, dr2), D.singleton (ii ~1)))
     end
 
+  fun testBudgets () =
+    let
+      val st = S.create ()
+      val q0 = S.freshVar (st, range (0, 3))
+      val q1 = S.freshVar (st, range (0, 3))
+      val q2 = S.freshVar (st, range (0, 3))
+      val q3 = S.freshVar (st, range (0, 3))
+      val () = check ("allDistinct 4-queens", S.allDistinct (st, [q0, q1, q2, q3]))
+      val () = List.app (fn (i, qi) =>
+        List.app (fn (j, qj) =>
+          if i < j then
+            ignore (S.linear (st, [(ii 1, qi), (ii ~1, qj)], S.Neq, ii (i - j))
+                    andalso S.linear (st, [(ii 1, qi), (ii ~1, qj)], S.Neq, ii (j - i)))
+          else ()) [(0, q0), (1, q1), (2, q2), (3, q3)]) [(0, q0), (1, q1), (2, q2), (3, q3)]
+
+      val hitNodes =
+        (S.labelWithBudget {maxPropSteps = 100000, maxSearchNodes = 3}
+           (st, {vars = [q0, q1, q2, q3], sel = S.Leftmost, ord = S.Up, obj = S.NoObj})
+           (fn _ => true);
+         false)
+        handle S.BudgetExceeded _ => true
+
+      val hitProps =
+        (S.labelWithBudget {maxPropSteps = 2, maxSearchNodes = 100000}
+           (st, {vars = [q0, q1, q2, q3], sel = S.Leftmost, ord = S.Up, obj = S.NoObj})
+           (fn _ => true);
+         false)
+        handle S.BudgetExceeded _ => true
+
+      val sols = collectAll (st, {vars = [q0, q1, q2, q3], sel = S.FirstFail, ord = S.Up, obj = S.NoObj})
+    in
+      check ("labelWithBudget hits maxSearchNodes", hitNodes);
+      check ("labelWithBudget hits maxPropSteps", hitProps);
+      eqInt ("store restored after BudgetExceeded (4-queens = 2 sols)", 2, List.length sols)
+    end
+
   val tests =
     Test.describe "fd"
       [Test.it "domain/basics" testDomainBasics,
@@ -723,7 +759,8 @@ struct
        Test.it "global/lexChain" testLexChain,
        Test.it "reify/booleans" testReification,
        Test.it "search/branch-and-bound" testBranchAndBound,
-       Test.it "arith-and-trail" testArithAndTrail]
+       Test.it "arith-and-trail" testArithAndTrail,
+       Test.it "budgets" testBudgets]
 end
 
 structure FdMain = Main (struct val name = "fd" val tests = FdTest.tests end)

@@ -6,7 +6,7 @@
    into pure Prolog clauses targeting the CHR runtime store, propagation
    history, and attributed-variable wakeup primitives.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_CHR =
 sig
   (* Raised when a CHR directive, option, pragma, or rule is malformed. *)

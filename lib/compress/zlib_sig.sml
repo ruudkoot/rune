@@ -37,6 +37,9 @@ sig
      `"OUTPUT-LIMIT"`, malformed DEFLATE data, or Adler-32 mismatch. *)
   val decompressWithLimit : int option -> Word8Vector.vector -> Word8Vector.vector
 
+  (* `decompressWith maxOut data` decodes a ZLIB stream bounded by `IntInf.int option` `maxOut`. *)
+  val decompressWith : IntInf.int option -> Word8Vector.vector -> Word8Vector.vector
+
   (* `inspectHeader data` parses the leading ZLIB header, or `NONE` if invalid.
 
      Example: `inspectHeader (compress Deflate.Default (Byte.stringToBytes "hi")) = SOME {windowBits = 15, flevel = 2, hasDict = false}` *)
@@ -50,14 +53,27 @@ sig
   (* Mutable constant-memory streaming ZLIB encoder. *)
   type deflater
 
+  (* Byte counters and completion status of a streaming ZLIB codec. *)
+  type stats = {
+    totalIn : IntInf.int,
+    totalOut : IntInf.int,
+    finished : bool
+  }
+
   (* `newInflater {maxOutput}` allocates a constant-memory streaming ZLIB decoder capped at `maxOutput` bytes. *)
   val newInflater : {maxOutput : IntInf.int option} -> inflater
 
   (* `inflateChunk (inf, sl)` decodes compressed slice `sl`, returning emitted output, bytes consumed, and completion flag. *)
   val inflateChunk : inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}
 
+  (* `inflateInto (inf, sl, emit)` decodes `sl` while streaming output slices directly to `emit` in constant memory. *)
+  val inflateInto : inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}
+
   (* `finishInflate inf` asserts that `inf` ended cleanly on a verified Adler-32 trailer. *)
   val finishInflate : inflater -> unit
+
+  (* `inflaterStats inf` returns total input/output byte counts and completion status of `inf`. *)
+  val inflaterStats : inflater -> stats
 
   (* `newDeflater level` allocates a streaming ZLIB encoder at compression effort `level`. *)
   val newDeflater : Deflate.level -> deflater
@@ -69,4 +85,7 @@ sig
 
      Example: `let val d = newDeflater Deflate.Default val a = deflateChunk (d, Word8VectorSlice.full (Byte.stringToBytes "stream zlib")) val b = finishDeflate d in decompress (Word8Vector.concat [a, b]) = Byte.stringToBytes "stream zlib" end` *)
   val finishDeflate : deflater -> Word8Vector.vector
+
+  (* `deflaterStats def` returns total input/output byte counts and completion status of `def`. *)
+  val deflaterStats : deflater -> stats
 end

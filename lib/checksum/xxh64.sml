@@ -1,22 +1,15 @@
 (* Persistent streaming and one-shot 64-bit xxHash (XXH64). *)
 
-(* Implements: XXHASH where type digest = Word64.word *)
-structure Xxh64 :> XXHASH where type digest = Word64.word =
+(* Implements: SEEDED_HASH where type value = Word64.word *)
+structure Xxh64 :> SEEDED_HASH where type value = Word64.word =
 struct
-  type digest = Word64.word
+  type value = Word64.word
 
-  (* Parse 64-bit constants at runtime so SML/NJ 110.99.9 32-bit does not
-     corrupt bits 30 and 31 of the low half via compile-time literal folding. *)
-  fun fromHex64 (s : string) : Word64.word =
-    case StringCvt.scanString (Word64.scan StringCvt.HEX) s of
-      SOME w => w
-    | NONE => 0w0
-
-  val prime1 : Word64.word = fromHex64 "9E3779B185EBCA87"
-  val prime2 : Word64.word = fromHex64 "C2B2AE3D27D4EB4F"
-  val prime3 : Word64.word = fromHex64 "165667B19E3779F9"
-  val prime4 : Word64.word = fromHex64 "85EBCA77C2B2AE63"
-  val prime5 : Word64.word = fromHex64 "27D4EB2F165667C5"
+  val prime1 : Word64.word = ChecksumUtil.fromHex64 "9E3779B185EBCA87"
+  val prime2 : Word64.word = ChecksumUtil.fromHex64 "C2B2AE3D27D4EB4F"
+  val prime3 : Word64.word = ChecksumUtil.fromHex64 "165667B19E3779F9"
+  val prime4 : Word64.word = ChecksumUtil.fromHex64 "85EBCA77C2B2AE63"
+  val prime5 : Word64.word = ChecksumUtil.fromHex64 "27D4EB2F165667C5"
 
   val emptyVec : Word8Vector.vector = Word8Vector.fromList []
 
@@ -78,7 +71,7 @@ struct
     mem : Word8Vector.vector
   }
 
-  fun init (seed : digest) : state =
+  fun init (seed : value) : state =
     {seed = seed,
      totalLen = 0w0,
      largeLen = false,
@@ -180,6 +173,12 @@ struct
   fun update (st : state, v : Word8Vector.vector) : state =
     updateSlice (st, Word8VectorSlice.full v)
 
+  val byteVecs : Word8Vector.vector vector =
+    Vector.tabulate (256, fn i => Word8Vector.fromList [Word8.fromInt i])
+
+  fun updateByte (st : state, b : Word8.word) : state =
+    update (st, Vector.sub (byteVecs, Word8.toInt b))
+
   fun updateArraySlice (st : state, sl : Word8ArraySlice.slice) : state =
     let
       val (arr, start, len) = Word8ArraySlice.base sl
@@ -269,7 +268,7 @@ struct
         end
     end
 
-  fun finish (st : state) : digest =
+  fun finish (st : state) : value =
     let
       val tl = #totalLen st
       val h0 =
@@ -332,12 +331,12 @@ struct
       Word64.xorb (h, Word64.>> (h, 0w32))
     end
 
-  fun hashSlice (seed : digest, sl : Word8VectorSlice.slice) : digest =
+  fun hashSlice (seed : value, sl : Word8VectorSlice.slice) : value =
     finish (updateSlice (init seed, sl))
 
-  fun hash (seed : digest, v : Word8Vector.vector) : digest =
+  fun hash (seed : value, v : Word8Vector.vector) : value =
     hashSlice (seed, Word8VectorSlice.full v)
 
-  fun hashString (seed : digest, s : string) : digest =
+  fun hashString (seed : value, s : string) : value =
     hash (seed, Byte.stringToBytes s)
 end

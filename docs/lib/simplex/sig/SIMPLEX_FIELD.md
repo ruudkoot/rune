@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | none |
-| Documentation | 14 of 14 entries documented |
+| Documentation | 15 of 15 entries documented |
 | Tests | not listed |
 | Source | [lib/simplex/simplex\_field\_sig.sml](../../../../lib/simplex/simplex_field_sig.sml) |
 
@@ -37,6 +37,7 @@ sig
   val <a href="#val-neg">neg</a> : num -&gt; num
   val <a href="#val-abs">abs</a> : num -&gt; num
   val <a href="#val-compare">compare</a> : num * num -&gt; order
+  val <a href="#val-isfinite">isFinite</a> : num -&gt; bool
   val <a href="#val-iszero">isZero</a> : num -&gt; bool
   val <a href="#val-isint">isInt</a> : num -&gt; bool
   val <a href="#val-floor">floor</a> : num -&gt; IntInf.int
@@ -123,6 +124,14 @@ val compare : num * num -> order
 ```
 
 `compare (x, y)` orders `x` and `y` in the field's total order.
+
+### <a name="val-isfinite"></a>`isFinite`
+
+```sml
+val isFinite : num -> bool
+```
+
+`isFinite x` is `true` when `x` is a finite value (always `true` for exact fields).
 
 ### <a name="val-iszero"></a>`isZero`
 

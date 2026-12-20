@@ -1,4 +1,4 @@
-(* Direct-style Common Lisp control runtime (`cl_control_sig.sml`).
+(* Direct-style Common Lisp control runtime (`CL_CONTROL`).
 
    Implements: CL_CONTROL *)
 structure ClControl :> CL_CONTROL =

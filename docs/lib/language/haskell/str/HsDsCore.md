@@ -1,6 +1,6 @@
 # structure HsDsCore
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsDsCore**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsDsCore**
 
 |  |  |
 | --- | --- |

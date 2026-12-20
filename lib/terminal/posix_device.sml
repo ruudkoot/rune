@@ -24,6 +24,8 @@ struct
 
   fun write s = (TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
 
+  fun clearScreen () = write "\027[2J\027[H"
+
   fun enter {undo} =
     let
       val fd = Posix.FileSys.stdin

@@ -3,7 +3,7 @@
    program, for entailment. Instances are not names: every instance a
    program declares, or derives, is in force in all of it.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_CLASSES =
 sig
   (* A class: its key, its superclasses' assertions, its methods' keys,

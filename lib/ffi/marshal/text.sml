@@ -1,5 +1,5 @@
 (* Implements: FOREIGN_TEXT *)
-structure ForeignText : FOREIGN_TEXT =
+structure ForeignText :> FOREIGN_TEXT =
 struct
   datatype encoding=Bytes | Utf8 | Wtf8 | Utf16
   exception Error of {offset:int,message:string}

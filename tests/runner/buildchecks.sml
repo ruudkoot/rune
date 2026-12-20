@@ -375,7 +375,7 @@ struct
          since a second compiler's build reaches into the compiler's library
          as rune.build does (docs/build.md, Reaching in); the rest is the
          checkout's, its scripts among them *)
-      val () = List.app link ["scripts", "src", "lib/basis", "lib/json", "lib/digest", "lib/binary"]
+      val () = List.app link ["scripts", "src", "lib/basis", "lib/collections", "lib/json", "lib/digest", "lib/binary"]
       val () = List.app (fn (d, own) => List.app (fn f => if List.exists (fn o' => o' = f) own then () else link (d ^ "/" ^ f))
                                                  (entries (fromRoot d)))
                  [("lib/unicode", ["utf8.sml"]), ("lib/compiler", ["config.sml", "library.build"])]
@@ -700,6 +700,712 @@ struct
     in say (read log);
        if status=0 then () else say ("FAIL environ: the child exited with " ^ Int.toString status ^ "\n")
     end
+
+  local
+    val hygieneSkipDirs = [".cm", ".git", "MLB", "cache", "out", ".rune", "node_modules"]
+
+    fun inList (x : string, xs : string list) = List.exists (fn y => y = x) xs
+
+    fun hygieneWalk (baseRel, keepFile) =
+      let
+        fun go dirRel =
+          let
+            val full = fromRoot dirRel
+            val names = sort (entries full)
+            fun one name =
+              if name = "." orelse name = ".." then []
+              else
+                let
+                  val rel = if dirRel = "." then name else dirRel ^ "/" ^ name
+                  val p = fromRoot rel
+                in
+                  if (OS.FileSys.isLink p handle OS.SysErr _ => false) then []
+                  else if isDir p then
+                    if inList (name, hygieneSkipDirs) then [] else go rel
+                  else if keepFile name then [rel]
+                  else []
+                end
+          in
+            List.concat (List.map one names)
+          end
+      in
+        if isDir (fromRoot baseRel) then go baseRel else []
+      end
+
+    fun isSmlOrSig name = String.isSuffix ".sml" name orelse String.isSuffix ".sig" name
+
+    fun isGeneratedFfiBuild path =
+      String.isPrefix "lib/ffi/sdl/generated/" path
+      orelse String.isPrefix "lib/ffi/win32/generated/" path
+
+    (* Linear-time index-based SML lexer ignoring comments, strings, and char literals. *)
+    fun hygieneSmlLex (text : string) : (string * int) list =
+      let
+        val n = size text
+        fun at i = String.sub (text, i)
+        fun pair (i, a, b) = i + 1 < n andalso at i = a andalso at (i + 1) = b
+        fun isIdent c = Char.isAlphaNum c orelse c = #"_" orelse c = #"'"
+        fun isPunct c =
+          c = #"(" orelse c = #")" orelse c = #"[" orelse c = #"]"
+          orelse c = #"{" orelse c = #"}" orelse c = #"," orelse c = #";"
+          orelse c = #"."
+        fun isOp c = Char.contains "!%&$#+-/:<=>?@\\~`^|*" c
+        fun skipComment (i, depth, line) =
+          if i >= n then (n, line)
+          else if pair (i, #"(", #"*") then skipComment (i + 2, depth + 1, line)
+          else if pair (i, #"*", #")") then
+            if depth = 1 then (i + 2, line) else skipComment (i + 2, depth - 1, line)
+          else skipComment (i + 1, depth, if at i = #"\n" then line + 1 else line)
+        fun skipString (i, line) =
+          if i >= n then (n, line)
+          else if at i = #"\\" then
+            if i + 1 >= n then (n, line)
+            else if Char.isSpace (at (i + 1)) then
+              let
+                fun gap (j, l) =
+                  if j >= n then (n, l)
+                  else if Char.isSpace (at j) then gap (j + 1, if at j = #"\n" then l + 1 else l)
+                  else if at j = #"\\" then skipString (j + 1, l)
+                  else skipString (j, l)
+              in
+                gap (i + 1, line)
+              end
+            else skipString (i + 2, if at (i + 1) = #"\n" then line + 1 else line)
+          else if at i = #"\"" then (i + 1, line)
+          else skipString (i + 1, if at i = #"\n" then line + 1 else line)
+        fun scanIdent (i) = if i < n andalso isIdent (at i) then scanIdent (i + 1) else i
+        fun scanOp (i) = if i < n andalso isOp (at i) then scanOp (i + 1) else i
+        fun loop (i, line, acc) =
+          if i >= n then List.rev acc
+          else
+            let val c = at i in
+              if Char.isSpace c then
+                loop (i + 1, if c = #"\n" then line + 1 else line, acc)
+              else if pair (i, #"(", #"*") then
+                let val (j, l) = skipComment (i + 2, 1, line) in loop (j, l, acc) end
+              else if c = #"#" andalso i + 1 < n andalso at (i + 1) = #"\"" then
+                let val (j, l) = skipString (i + 2, line) in loop (j, l, acc) end
+              else if c = #"\"" then
+                let val (j, l) = skipString (i + 1, line) in loop (j, l, acc) end
+              else if isIdent c then
+                let val j = scanIdent (i + 1)
+                in loop (j, line, (String.substring (text, i, j - i), line) :: acc) end
+              else if isPunct c then
+                loop (i + 1, line, (String.str c, line) :: acc)
+              else if isOp c then
+                let val j = scanOp (i + 1)
+                in loop (j, line, (String.substring (text, i, j - i), line) :: acc) end
+              else
+                loop (i + 1, line, (String.str c, line) :: acc)
+            end
+      in
+        loop (0, 1, [])
+      end
+
+    fun stripBuildComments (text : string) : string =
+      let
+        val n = size text
+        val buf = CharBuf.new (Int.max (64, n))
+        fun at i = String.sub (text, i)
+        fun pair (i, a, b) = i + 1 < n andalso at i = a andalso at (i + 1) = b
+        fun loop (i, depth) =
+          if i >= n then CharBuf.toString buf
+          else if depth > 0 then
+            if pair (i, #"(", #"*") then loop (i + 2, depth + 1)
+            else if pair (i, #"*", #")") then loop (i + 2, depth - 1)
+            else loop (i + 1, depth)
+          else if pair (i, #"(", #"*") then (CharBuf.pushChar (buf, #" "); loop (i + 2, 1))
+          else (CharBuf.pushChar (buf, at i); loop (i + 1, 0))
+      in
+        loop (0, 0)
+      end
+
+    fun lexBuild (text : string) : string list =
+      let
+        val s = stripBuildComments text
+        val n = size s
+        fun at i = String.sub (s, i)
+        fun isDelim c = Char.isSpace c orelse c = #"(" orelse c = #")" orelse c = #"," orelse c = #"\""
+        fun scanQuoted (i) =
+          if i >= n then i
+          else if at i = #"\"" then i + 1
+          else scanQuoted (i + 1)
+        fun scanWord (i) =
+          if i < n andalso not (isDelim (at i)) then scanWord (i + 1) else i
+        fun loop (i, acc) =
+          if i >= n then List.rev acc
+          else
+            let val c = at i in
+              if Char.isSpace c then loop (i + 1, acc)
+              else if c = #"(" orelse c = #")" orelse c = #"," then loop (i + 1, String.str c :: acc)
+              else if c = #"\"" then
+                let val j = scanQuoted (i + 1)
+                    val inner = if j > i + 1 andalso at (j - 1) = #"\"" then String.substring (s, i + 1, j - i - 2)
+                                else String.substring (s, i + 1, j - i - 1)
+                in loop (j, inner :: acc) end
+              else
+                let val j = scanWord (i + 1)
+                in loop (j, String.substring (s, i, j - i) :: acc) end
+            end
+      in
+        loop (0, [])
+      end
+
+    fun joinRel (dir, rel) =
+      OS.Path.mkCanonical (if dir = "" orelse dir = "." then rel else dir ^ "/" ^ rel)
+
+    type build_info = {
+      reqs : string list,
+      emptyReq : bool,
+      hasExports : bool,
+      exports : (string * string) list,
+      files : string list
+    }
+
+    fun parseBuildFile (buildPath : string) : build_info =
+      let
+        fun parseOne (path, seen, accReqs, accEmpty, accHasExp, accExps, accFiles) =
+          let val norm = OS.Path.mkCanonical path in
+            if inList (norm, seen) orelse not (exists (fromRoot norm)) then
+              (seen, accReqs, accEmpty, accHasExp, accExps, accFiles)
+            else
+              let
+                val dir = OS.Path.dir norm
+                val toks = lexBuild (read (fromRoot norm))
+                fun skipUntil (stop, []) = []
+                  | skipUntil (stop, t :: ts) = if t = stop then ts else skipUntil (stop, ts)
+                fun skipParens ("(" :: ts) =
+                      let
+                        fun go (1, ")" :: rest) = rest
+                          | go (d, "(" :: rest) = go (d + 1, rest)
+                          | go (d, ")" :: rest) = go (d - 1, rest)
+                          | go (d, _ :: rest) = go (d, rest)
+                          | go (_, []) = []
+                      in
+                        go (1, ts)
+                      end
+                  | skipParens ts = ts
+                fun readReqs ("end" :: ts, acc) = (List.rev acc, ts)
+                  | readReqs (t :: ts, acc) = readReqs (ts, t :: acc)
+                  | readReqs ([], acc) = (List.rev acc, [])
+                fun readExports (")" :: ts, acc) = (List.rev acc, ts)
+                  | readExports (k :: s :: ts, acc) =
+                      if inList (k, ["structure", "signature", "functor", "type", "fixity"]) then
+                        readExports (ts, (k, s) :: acc)
+                      else
+                        readExports (s :: ts, acc)
+                  | readExports (_ :: ts, acc) = readExports (ts, acc)
+                  | readExports ([], acc) = (List.rev acc, [])
+                fun walk ([], st) = st
+                  | walk (t :: ts, (s, r, emp, hexp, exps, fls)) =
+                      if t = "requires" orelse t = "libraries" then
+                        let
+                          val isEmpty = t = "requires" andalso (case ts of "end" :: _ => true | _ => false)
+                          val (got, rest) = readReqs (ts, [])
+                        in
+                          walk (rest, (s, r @ got, emp orelse isEmpty, hexp, exps, fls))
+                        end
+                      else if t = "exports" then
+                        (case ts of
+                           "(" :: rest =>
+                             let val (got, after) = readExports (rest, [])
+                             in walk (after, (s, r, emp, true, exps @ got, fls)) end
+                         | _ => walk (ts, (s, r, emp, hexp, exps, fls)))
+                      else if t = "view" then
+                        let val rest = case ts of _ :: r2 => skipParens r2 | [] => []
+                        in walk (rest, (s, r, emp, hexp, exps, fls)) end
+                      else if t = "library" then
+                        walk (skipParens ts, (s, r, emp, hexp, exps, fls))
+                      else if t = "friends" orelse t = "inline" then
+                        walk (skipUntil ("end", ts), (s, r, emp, hexp, exps, fls))
+                      else if t = "annotate" then
+                        walk (skipUntil ("in", ts), (s, r, emp, hexp, exps, fls))
+                      else if t = "use" then
+                        (case ts of
+                           sub :: rest =>
+                             let val st' = parseOne (joinRel (dir, sub), s, r, emp, hexp, exps, fls)
+                             in walk (rest, st') end
+                         | [] => walk ([], (s, r, emp, hexp, exps, fls)))
+                      else if t = "files" orelse t = "end" orelse t = "=" then
+                        walk (ts, (s, r, emp, hexp, exps, fls))
+                      else
+                        let val fls' = if isSmlOrSig t then joinRel (dir, t) :: fls else fls
+                        in walk (ts, (s, r, emp, hexp, exps, fls')) end
+              in
+                walk (toks, (norm :: seen, accReqs, accEmpty, accHasExp, accExps, accFiles))
+              end
+          end
+        val (_, reqs, emptyReq, hasExports, exports, files) = parseOne (buildPath, [], [], false, false, [], [])
+      in
+        {reqs = reqs, emptyReq = emptyReq, hasExports = hasExports, exports = exports, files = List.rev files}
+      end
+
+    fun libNameFromBuild path =
+      let
+        val withoutPrefix = String.extract (path, size "lib/", NONE)
+        val suffixLen = size "/library.build"
+      in
+        String.substring (withoutPrefix, 0, size withoutPrefix - suffixLen)
+      end
+
+    fun collectAllBuilds () =
+      let
+        val paths = hygieneWalk ("lib", fn name => name = "library.build")
+      in
+        List.map (fn p => (p, libNameFromBuild p, parseBuildFile p)) paths
+      end
+
+    fun isUpperStart s = size s > 0 andalso Char.isUpper (String.sub (s, 0))
+
+    fun collectModuleRefs (files : string list) : StringSet.set =
+      let
+        fun addIfUpper (s, set) = if isUpperStart s then StringSet.add (set, s) else set
+        fun scanOpen ([], set) = ([], set)
+          | scanOpen (tok :: rest, set) =
+              if isUpperStart tok then
+                let
+                  val set' = StringSet.add (set, tok)
+                  fun dotted ("." :: next :: tail, s) =
+                        if isUpperStart next then dotted (tail, StringSet.add (s, next))
+                        else (next :: tail, s)
+                    | dotted (tail, s) = (tail, s)
+                  val (after, set'') = dotted (rest, set')
+                in
+                  scanOpen (after, set'')
+                end
+              else
+                (tok :: rest, set)
+        fun scan (toks, set) =
+          let
+            fun scanToks ([], s) = s
+              | scanToks ("open" :: r, s) =
+                  let val (r', s') = scanOpen (r, s) in scanToks (r', s') end
+              | scanToks ("include" :: r, s) =
+                  let val (r', s') = scanOpen (r, s) in scanToks (r', s') end
+              | scanToks (tok :: "." :: r, s) = scanToks (r, addIfUpper (tok, s))
+              | scanToks (":" :: tok :: r, s) = scanToks (tok :: r, addIfUpper (tok, s))
+              | scanToks (":>" :: tok :: r, s) = scanToks (tok :: r, addIfUpper (tok, s))
+              | scanToks ("=" :: tok :: r, s) = scanToks (tok :: r, addIfUpper (tok, s))
+              | scanToks (tok :: "(" :: r, s) = scanToks ("(" :: r, addIfUpper (tok, s))
+              | scanToks (_ :: r, s) = scanToks (r, s)
+          in
+            scanToks (List.map #1 toks, set)
+          end
+      in
+        List.foldl (fn (f, acc) =>
+          if exists (fromRoot f) then scan (hygieneSmlLex (read (fromRoot f)), acc) else acc)
+          StringSet.empty files
+      end
+
+    val canonicalAreas = [
+      "The Basis Library",
+      "Data structures, binary, and I/O",
+      "Testing",
+      "Text and terminals",
+      "Data formats",
+      "XML and Web",
+      "Networking and protocols",
+      "Cryptography and digests",
+      "Compression and archives",
+      "Audio and MIDI",
+      "Graphics",
+      "Databases",
+      "Mathematics, time, and finance",
+      "Logic and solvers",
+      "Compiler and languages",
+      "Foreign interfaces"
+    ]
+
+    fun extractAreaComment (text : string) : string option =
+      let
+        fun findIn [] = NONE
+          | findIn (line :: rest) =
+              if String.isSubstring "\"" line then findIn rest
+              else
+                let val (_, post) = Substring.position "Area:" (Substring.full line) in
+                  if Substring.isEmpty post then findIn rest
+                  else
+                    let
+                      val raw = Substring.string (Substring.triml (size "Area:") post)
+                      val trimmed = trim raw
+                      val clean =
+                        if String.isSuffix "-->" trimmed then
+                          trim (String.substring (trimmed, 0, size trimmed - 3))
+                        else if String.isSuffix "*)" trimmed then
+                          trim (String.substring (trimmed, 0, size trimmed - 2))
+                        else trimmed
+                    in
+                      SOME clean
+                    end
+                end
+      in
+        findIn (lines text)
+      end
+
+    val hexDigits = "0123456789ABCDEF"
+    fun hexByte b =
+      String.implode [String.sub (hexDigits, b div 16), String.sub (hexDigits, b mod 16)]
+
+    fun firstNonAscii (path : string) : (int * int * int) option =
+      let
+        val inp = BinIO.openIn (fromRoot path)
+        val vec = BinIO.inputAll inp handle e => (BinIO.closeIn inp handle _ => (); raise e)
+        val () = BinIO.closeIn inp
+        val len = Word8Vector.length vec
+        fun loop (i, line) =
+          if i >= len then NONE
+          else
+            let val b = Word8.toInt (Word8Vector.sub (vec, i)) in
+              if b >= 128 then SOME (b, line, i)
+              else loop (i + 1, if b = 10 then line + 1 else line)
+            end
+      in
+        loop (0, 1)
+      end
+      handle IO.Io _ => NONE
+
+    fun isBigWordLit (tok : string) : bool =
+      if String.isPrefix "0wx" tok andalso size tok > 3 then
+        let
+          val raw = String.extract (tok, 3, NONE)
+          fun isHex c = (c >= #"0" andalso c <= #"9") orelse (c >= #"a" andalso c <= #"f") orelse (c >= #"A" andalso c <= #"F")
+        in
+          if not (CharVector.all isHex raw) then false
+          else
+            let val digs = Substring.string (Substring.dropl (fn c => c = #"0") (Substring.full raw)) in
+              size digs > 8 orelse (size digs = 8 andalso String.sub (digs, 0) >= #"8")
+            end
+        end
+      else if String.isPrefix "0w" tok andalso size tok > 2 then
+        let val raw = String.extract (tok, 2, NONE) in
+          if not (CharVector.all Char.isDigit raw) then false
+          else
+            let val digs = Substring.string (Substring.dropl (fn c => c = #"0") (Substring.full raw)) in
+              size digs > 10 orelse (size digs = 10 andalso digs >= "2147483648")
+            end
+        end
+      else false
+  in
+    (* Guard 1: module-position dead-requires check across all lib/**/library.build. *)
+    fun hygieneDeadRequires () =
+      let
+        val builds = collectAllBuilds ()
+        val byName = List.foldl (fn ((_, name, info), m) => StringMap.insert (m, name, info)) StringMap.empty builds
+        val errors = ref 0
+        fun fail msg = (errors := !errors + 1; say ("FAIL hygiene-dead-requires: " ^ msg ^ "\n"))
+        fun checkOne (path, name, info : build_info) =
+          if null (#reqs info) then ()
+          else
+            let val refs = collectModuleRefs (#files info) in
+              List.app (fn req =>
+                if req = "basis" then ()
+                else
+                  case StringMap.find (byName, req) of
+                    NONE => fail (path ^ " requires unknown library " ^ req)
+                  | SOME depInfo =>
+                      let
+                        val modExports = List.filter (fn (k, _) =>
+                          k = "structure" orelse k = "signature" orelse k = "functor") (#exports depInfo)
+                        val used = List.exists (fn (_, sym) => StringSet.member (refs, sym)) modExports
+                      in
+                        if used then ()
+                        else fail (path ^ " requires " ^ req ^ " with no module-position reference")
+                      end) (#reqs info)
+            end
+        val () = List.app checkOne builds
+      in
+        if !errors = 0 then
+          say ("hygiene-dead-requires: OK (" ^ Int.toString (length builds) ^ " libraries checked)\n")
+        else ()
+      end
+
+    (* Guard 2: 0 non-ASCII bytes (>= 128) across .sml and .sig under lib/, src/, tools/, tests/runner/. *)
+    fun hygieneAscii () =
+      let
+        val files = List.concat (List.map (fn d => hygieneWalk (d, isSmlOrSig)) ["lib", "src", "tools", "tests/runner"])
+        val errors = ref 0
+        fun one path =
+          case firstNonAscii path of
+            NONE => ()
+          | SOME (b, line, off) =>
+              (errors := !errors + 1;
+               say ("FAIL hygiene-ascii: " ^ path ^ ":" ^ Int.toString line ^ " (offset "
+                    ^ Int.toString off ^ ") has non-ASCII byte 0x" ^ hexByte b ^ "\n"))
+        val () = List.app one files
+      in
+        if !errors = 0 then
+          say ("hygiene-ascii: OK (" ^ Int.toString (length files) ^ " files pure ASCII)\n")
+        else ()
+      end
+
+    (* Guard 3: 0 untyped default-Word.word literals >= 0x80000000. *)
+    fun hygieneWord31 () =
+      let
+        val files = List.concat (List.map (fn d => hygieneWalk (d, isSmlOrSig)) ["lib", "src", "tools", "tests/runner"])
+        val wideToks = [
+          "Word32", "Word64", "LargeWord", "SysWord",
+          "Random", "ByteBuf", "Binary", "Crc32", "Crc32Ogg", "Crc32Bzip2",
+          "Fnv1a32", "Fnv1a64", "Xxh32", "Xxh64", "A4", "A6", "Midi2",
+          "SqliteFormat", "Unsigned", "status", "value", "mixCombine64", "mix32",
+          "state4", "position", "context"
+        ]
+        val errors = ref 0
+        fun fail (path, line, tok, why) =
+          (errors := !errors + 1;
+           say ("FAIL hygiene-word31: " ^ path ^ ":" ^ Int.toString line ^ ": " ^ tok ^ " (" ^ why ^ ")\n"))
+        fun checkFile path =
+          let
+            val text = read (fromRoot path)
+            val quick = String.isSubstring "0w" text
+          in
+            if not quick then ()
+            else
+              let
+                val toks = Vector.fromList (hygieneSmlLex text)
+                val n = Vector.length toks
+                fun tokAt i = #1 (Vector.sub (toks, i))
+                fun lineAt i = #2 (Vector.sub (toks, i))
+                val fileWide =
+                  let
+                    fun go i =
+                      if i + 1 >= n then false
+                      else if tokAt i = "open" andalso inList (tokAt (i + 1), ["Word32", "Word64", "LargeWord", "SysWord"]) then true
+                      else if inList (tokAt i, ["structure", "functor"]) andalso inList (tokAt (i + 1), ["Word32", "Word64", "LargeWord", "SysWord"]) then true
+                      else go (i + 1)
+                  in
+                    go 0
+                  end
+                val depths =
+                  let
+                    fun go (i, d, acc) =
+                      if i >= n then Vector.fromList (List.rev acc)
+                      else
+                        let val t = tokAt i in
+                          if inList (t, ["let", "local", "struct", "sig"]) then go (i + 1, d + 1, d :: acc)
+                          else if t = "end" then
+                            let val d' = if d > 0 then d - 1 else 0 in go (i + 1, d', d' :: acc) end
+                          else go (i + 1, d, d :: acc)
+                        end
+                  in
+                    go (0, 0, [])
+                  end
+                fun directDefaultWordOp k =
+                  let
+                    val lo = Int.max (0, k - 6)
+                    fun go i =
+                      if i + 2 >= k then false
+                      else if tokAt i = "Word" andalso tokAt (i + 1) = "." andalso
+                              not (inList (tokAt (i + 2), ["fromLarge", "toLarge", "toLargeX", "fromLargeWord", "toLargeWord"])) then true
+                      else go (i + 1)
+                  in
+                    go lo
+                  end
+                fun hasWideInDecl k =
+                  let
+                    val dk = Vector.sub (depths, k)
+                    val stops = ["fun", "struct", "sig", "signature", "functor", "structure"]
+                    fun findLo i =
+                      if i <= 0 then 0
+                      else
+                        let val t = tokAt i and di = Vector.sub (depths, i) in
+                          if (inList (t, stops) andalso di <= dk) orelse (t = "val" andalso di <= 1) then i
+                          else findLo (i - 1)
+                        end
+                    fun findHi i =
+                      if i >= n then n
+                      else
+                        let val t = tokAt i and di = Vector.sub (depths, i) in
+                          if (inList (t, stops) andalso di <= dk) orelse (t = "val" andalso di <= 1) then i
+                          else findHi (i + 1)
+                        end
+                    val lo = findLo k
+                    val hi = findHi (k + 1)
+                    fun scan i =
+                      if i >= hi then false
+                      else if inList (tokAt i, wideToks) then true
+                      else scan (i + 1)
+                  in
+                    scan lo
+                  end
+                fun checkTok k =
+                  if k >= n then ()
+                  else
+                    let val t = tokAt k in
+                      if not (isBigWordLit t) then checkTok (k + 1)
+                      else
+                        let
+                          val annotWord = k + 2 < n andalso tokAt (k + 1) = ":" andalso tokAt (k + 2) = "word"
+                          val annotWordDot = k + 4 < n andalso tokAt (k + 1) = ":" andalso tokAt (k + 2) = "Word"
+                                             andalso tokAt (k + 3) = "." andalso tokAt (k + 4) = "word"
+                        in
+                          if annotWord orelse annotWordDot then
+                            fail (path, lineAt k, t, "annotated default Word.word")
+                          else if directDefaultWordOp k then
+                            fail (path, lineAt k, t, "direct Word.* operation")
+                          else if fileWide orelse hasWideInDecl k then
+                            ()
+                          else
+                            fail (path, lineAt k, t, "untyped default-Word literal >= 0x80000000");
+                          checkTok (k + 1)
+                        end
+                    end
+              in
+                checkTok 0
+              end
+          end
+        val () = List.app checkFile files
+      in
+        if !errors = 0 then
+          say ("hygiene-word31: OK (" ^ Int.toString (length files) ^ " files checked)\n")
+        else ()
+      end
+
+    (* Guard 4: tools/builder/package-runtime.sml == BUILDER_LIB_SRCS (Makefile) == tools/builder/native.mlb. *)
+    fun hygieneBuilderParity () =
+      let
+        val pkgText = read (fromRoot "tools/builder/package-runtime.sml")
+        val (_, pkgPost) = Substring.position "val librarySources" (Substring.full pkgText)
+        val (_, pkgArr) = Substring.position "[" pkgPost
+        val (pkgBody, _) = Substring.position "]" pkgArr
+        val pkgList =
+          List.filter (fn t => String.isPrefix "lib/" t)
+            (lexBuild (Substring.string (Substring.triml 1 pkgBody)))
+
+        val mkLines = String.fields (fn c => c = #"\n") (read (fromRoot "Makefile"))
+        fun collectMk ([], _, acc) = acc
+          | collectMk (line :: rest, false, acc) =
+              if String.isPrefix "BUILDER_LIB_SRCS :=" line then
+                let
+                  val rhs = String.extract (line, size "BUILDER_LIB_SRCS :=", NONE)
+                  val tr = trim rhs
+                  val cont = String.isSuffix "\\" tr
+                  val clean = if cont then String.substring (tr, 0, size tr - 1) else tr
+                in
+                  collectMk (rest, cont, acc @ String.tokens Char.isSpace clean)
+                end
+              else collectMk (rest, false, acc)
+          | collectMk (line :: rest, true, acc) =
+              let
+                val tr = trim line
+                val cont = String.isSuffix "\\" tr
+                val clean = if cont then String.substring (tr, 0, size tr - 1) else tr
+              in
+                collectMk (rest, cont, acc @ String.tokens Char.isSpace clean)
+              end
+        val mkList = collectMk (mkLines, false, [])
+
+        val mlbList =
+          List.mapPartial (fn line =>
+            let val t = trim line in
+              if String.isPrefix "../../lib/" t then SOME (String.extract (t, size "../../", NONE)) else NONE
+            end) (lines (read (fromRoot "tools/builder/native.mlb")))
+
+        fun firstDiff ([], [], _) = NONE
+          | firstDiff (x :: _, [], i) = SOME ("index " ^ Int.toString i ^ ": " ^ x ^ " vs (end)")
+          | firstDiff ([], y :: _, i) = SOME ("index " ^ Int.toString i ^ ": (end) vs " ^ y)
+          | firstDiff (x :: xs, y :: ys, i) =
+              if x = y then firstDiff (xs, ys, i + 1)
+              else SOME ("index " ^ Int.toString i ^ ": " ^ x ^ " vs " ^ y)
+
+        val errors = ref 0
+        fun fail msg = (errors := !errors + 1; say ("FAIL hygiene-builder-parity: " ^ msg ^ "\n"))
+        val () = if null pkgList then fail "empty librarySources in tools/builder/package-runtime.sml" else ()
+        val () = if null mkList then fail "empty BUILDER_LIB_SRCS in Makefile" else ()
+        val () = if null mlbList then fail "empty lib list in tools/builder/native.mlb" else ()
+        val () =
+          case firstDiff (pkgList, mkList, 0) of
+            NONE => ()
+          | SOME d => fail ("package-runtime.sml vs Makefile BUILDER_LIB_SRCS differ at " ^ d)
+        val () =
+          case firstDiff (pkgList, mlbList, 0) of
+            NONE => ()
+          | SOME d => fail ("package-runtime.sml vs tools/builder/native.mlb differ at " ^ d)
+      in
+        if !errors = 0 then
+          say ("hygiene-builder-parity: OK (" ^ Int.toString (length pkgList) ^ " files in exact 1:1 parity)\n")
+        else ()
+      end
+
+    (* Guard 5: 0 unsealed/legacy/stray library.build, 0 cross-lib collisions, canonical 16-area Area: enforcement. *)
+    fun hygieneLibraryHygiene () =
+      let
+        val errors = ref 0
+        fun fail msg = (errors := !errors + 1; say ("FAIL hygiene-library-hygiene: " ^ msg ^ "\n"))
+        val () = List.app (fn legacy =>
+          if exists (fromRoot legacy) then fail ("legacy/stray build file exists: " ^ legacy) else ())
+          ["lib/language/lisp/library/library.build", "lib/language/scheme/library/scm_library.build"]
+
+        val builds = collectAllBuilds ()
+        val symbolOwners = ref StringMap.empty
+        fun checkBuild (path, name, info : build_info) =
+          let
+            val () = if #emptyReq info then fail (path ^ " has empty requires end") else ()
+            val () =
+              if name <> "basis" andalso (not (#hasExports info) orelse null (#exports info)) then
+                fail (path ^ " lacks exports (...) boundary")
+              else ()
+          in
+            if isGeneratedFfiBuild path then ()
+            else
+              let
+                val readmePath = "lib/" ^ name ^ "/README.md"
+                val () =
+                  if not (exists (fromRoot readmePath)) then
+                    fail ("missing " ^ readmePath ^ " for " ^ path)
+                  else
+                    case extractAreaComment (read (fromRoot readmePath)) of
+                      NONE => fail (readmePath ^ " lacks Area: header")
+                    | SOME area =>
+                        if inList (area, canonicalAreas) then ()
+                        else fail (readmePath ^ " has non-canonical Area: \"" ^ area ^ "\"")
+              in
+                List.app (fn (kind, sym) =>
+                  let val key = kind ^ ":" ^ sym in
+                    case StringMap.find (!symbolOwners, key) of
+                      NONE => symbolOwners := StringMap.insert (!symbolOwners, key, name)
+                    | SOME prev =>
+                        fail ("cross-library export collision on " ^ kind ^ " " ^ sym ^ ": " ^ prev ^ " and " ^ name)
+                  end) (#exports info)
+              end
+          end
+        val () = List.app checkBuild builds
+
+        (* Enforce canonical 16 areas in docs/lib/README.md *)
+        val docPath = "docs/lib/README.md"
+        val () =
+          if not (exists (fromRoot docPath)) then fail ("missing " ^ docPath)
+          else
+            let
+              val headings =
+                List.mapPartial (fn l =>
+                  if String.isPrefix "## " l then SOME (trim (String.extract (l, 3, NONE))) else NONE)
+                  (lines (read (fromRoot docPath)))
+              val () = List.app (fn h =>
+                if inList (h, canonicalAreas) then ()
+                else fail (docPath ^ " has non-canonical area heading \"## " ^ h ^ "\"")) headings
+              val () =
+                if length headings <> length canonicalAreas then
+                  fail (docPath ^ " has " ^ Int.toString (length headings) ^ " area headings (expected 16)")
+                else ()
+            in () end
+
+        (* Enforce canonical 16 areas in non-basis library source Area: headers *)
+        val libSources = hygieneWalk ("lib", isSmlOrSig)
+        val () = List.app (fn path =>
+          if String.isPrefix "lib/basis/" path orelse isGeneratedFfiBuild path then ()
+          else
+            case extractAreaComment (read (fromRoot path)) of
+              NONE => ()
+            | SOME area =>
+                if inList (area, canonicalAreas) then ()
+                else fail (path ^ " has non-canonical Area: \"" ^ area ^ "\"")) libSources
+      in
+        if !errors = 0 then
+          say ("hygiene-library-hygiene: OK (" ^ Int.toString (length builds) ^ " libraries, 16 canonical areas)\n")
+        else ()
+      end
+  end
+
   fun command ["build-asm-check"]=SOME asmCheck
     | command ["build-asm-faults"]=SOME asmFaults
     | command ["build-jit-compile"]=SOME compile
@@ -718,6 +1424,11 @@ struct
     | command ["build-migrate"]=SOME migrate
     | command ["build-environ"]=SOME environ
     | command ["build-environ-child"]=SOME environChild
+    | command ["build-hygiene-dead-requires"]=SOME hygieneDeadRequires
+    | command ["build-hygiene-ascii"]=SOME hygieneAscii
+    | command ["build-hygiene-word31"]=SOME hygieneWord31
+    | command ["build-hygiene-builder-parity"]=SOME hygieneBuilderParity
+    | command ["build-hygiene-library-hygiene"]=SOME hygieneLibraryHygiene
     | command _=NONE
   val vm=Test.needs ["bin/rune-windows","bin/runevm-stack"] (Test.it "vm-refusals"
     {program="/bin/sh",args=["sh","-c","exec \"$RUNE_TEST_ROOT\"/bin/rune-windows vm --vm \"${RUNEVM:-bin/runevm-stack}\" --out \"$RUNE_TEST_RUN/low-level/vm\""],
@@ -737,6 +1448,16 @@ struct
        (job "plan-round-trip" ["build-plan-round-trip"] []),
      tagged ["check","quick","test-build","component:build","component:compiler"]
        (job "plans" ["build-plans"] []),
+     tagged ["check","quick","test-build","test-lib","component:build","component:compiler"]
+       (job "hygiene-dead-requires" ["build-hygiene-dead-requires"] []),
+     tagged ["check","quick","test-build","test-lib","component:build","component:compiler"]
+       (job "hygiene-ascii" ["build-hygiene-ascii"] []),
+     tagged ["check","quick","test-build","test-lib","component:build","component:compiler"]
+       (job "hygiene-word31" ["build-hygiene-word31"] []),
+     tagged ["check","quick","test-build","test-lib","component:build","component:compiler"]
+       (job "hygiene-builder-parity" ["build-hygiene-builder-parity"] []),
+     tagged ["check","quick","test-build","test-lib","component:build","component:compiler"]
+       (job "hygiene-library-hygiene" ["build-hygiene-library-hygiene"] []),
      tagged ["check","test-build","test-incremental","component:build","component:compiler"]
        (job "identity" ["build-identity"] []),
      tagged ["check","test-build","component:build","component:compiler"]

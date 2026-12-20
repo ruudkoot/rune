@@ -533,7 +533,7 @@ struct
     in
       {
         quirks = NoQuirks,
-        encoding = WhatwgEncoding.Utf8,
+        encoding = Encoding.Utf8,
         baseUri = #baseUri xmlDoc,
         nodes = dtNode @ prologNodes @ rootNode @ epilogNodes
       }

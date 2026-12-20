@@ -6,9 +6,9 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`GEOM2D`](sig/GEOM2D.md) | 75 | 75 | 100% | 59 | 59 |
+| [`GEOM2D`](sig/GEOM2D.md) | 83 | 83 | 100% | 67 | 67 |
 | [`GEOM2D_RASTER`](sig/GEOM2D_RASTER.md) | 5 | 5 | 100% | 2 | 2 |
-| **all** | 80 | 80 | 100% | 61 | 61 |
+| **all** | 88 | 88 | 100% | 69 | 69 |
 
 ## Members a signature describes
 
@@ -17,7 +17,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 80 members, of which 80 (100%) are described by a signature.
+2 structures have a page, with 88 members, of which 88 (100%) are described by a signature.
 
 ## Examples that are run
 

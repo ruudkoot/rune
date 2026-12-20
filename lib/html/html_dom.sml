@@ -73,7 +73,7 @@ struct
   (* A complete parsed HTML document. *)
   type document = {
     quirks : quirks_mode,
-    encoding : WhatwgEncoding.encoding,
+    encoding : Encoding.scheme,
     baseUri : string option,
     nodes : doc_node list
   }

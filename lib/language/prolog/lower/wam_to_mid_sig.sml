@@ -9,7 +9,7 @@
    supports both whole-program standalone compilation and separate compilation
    into `Link.unitCode` units linked against `SupportAbi` layers.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature WAM_TO_MID =
 sig
   (* ---- Types and exceptions ---- *)

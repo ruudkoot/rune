@@ -14,11 +14,11 @@ comparison and selection ([`ConstantTime`](str/ConstantTime.md)). Non-cryptograp
 
 | Signature |  |
 | --- | --- |
-| [`BLAKE2`](sig/BLAKE2.md) | RFC 7693 BLAKE2 cryptographic hash and keyed MAC ([`Blake2b`](str/Blake2b.md) and [`Blake2s`](str/Blake2s.md)). |
+| [`BLAKE2`](sig/BLAKE2.md) | Harmonized RFC 7693 BLAKE2 interface aligned with [`DIGEST`](sig/DIGEST.md). |
 | [`CONSTANT_TIME`](sig/CONSTANT_TIME.md) | Constant-time byte-sequence comparison and branchless selection primitives avoiding early-exit and secret-dependent branch timing leaks. |
-| [`DIGEST`](sig/DIGEST.md) | Extended streaming cryptographic digest signature supporting both `string` and `Word8Vector.vector`. |
+| [`DIGEST`](sig/DIGEST.md) | Harmonized `Word8Vector.vector`\-primary streaming cryptographic digest interface ([`DIGEST`](sig/DIGEST.md)), aligning [`Sha256`](str/Sha256.md), [`Sha512`](str/Sha512.md), `Sha3`, [`Sha1`](str/Sha1.md), and [`Md5`](str/Md5.md) with [`HMAC`](sig/HMAC.md) and [`BLAKE2`](sig/BLAKE2.md). |
 | [`HKDF`](sig/HKDF.md) | RFC 5869 HMAC-based Extract-and-Expand Key Derivation Function (HKDF). |
-| [`HMAC`](sig/HMAC.md) | RFC 2104 HMAC ([`HMAC`](sig/HMAC.md)) with `Word8Vector.vector` primary operations and incremental streaming state (`init`, `updateSlice`, `update`, `finish`). |
+| [`HMAC`](sig/HMAC.md) | Harmonized `Word8Vector.vector`\-primary streaming HMAC interface. |
 | [`PBKDF2`](sig/PBKDF2.md) | Password-Based Key Derivation Function 2 (PBKDF2, RFC 2898 / RFC 8018). |
 | [`XOF`](sig/XOF.md) | Extendable-Output Function (XOF) signature for FIPS 202 `SHAKE128` and `SHAKE256`. |
 

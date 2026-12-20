@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 26 of 26 entries documented |
+| Documentation | 27 of 27 entries documented |
 | Tests | not listed |
 | Source | [lib/xml/xml\_stream\_sig.sml](../../../../lib/xml/xml_stream_sig.sml) |
 
@@ -80,6 +80,7 @@ sig
   val <a href="#val-next">next</a> : reader -&gt; (event * XmlPos.span) option
   val <a href="#val-fold">fold</a> : (event * XmlPos.span * 'a -&gt; 'a) -&gt; 'a -&gt; reader -&gt; 'a
   val <a href="#val-app">app</a> : (event * XmlPos.span -&gt; unit) -&gt; reader -&gt; unit
+  val <a href="#val-tolist">toList</a> : reader -&gt; (event * XmlPos.span) list
   type <a href="#type-push_decoder">push_decoder</a>
   val <a href="#val-pushdecoder">pushDecoder</a> : XmlConfig.config -&gt; push_decoder
   val <a href="#val-feed">feed</a> : push_decoder * Word8VectorSlice.slice -&gt; (event * XmlPos.span) list * push_decoder
@@ -286,6 +287,15 @@ val app : (event * XmlPos.span -> unit) -> reader -> unit
 ```
 
 `app f r` applies `f (ev, span)` to every event of `r` in order.
+
+### <a name="val-tolist"></a>`toList`
+
+```sml
+val toList : reader -> (event * XmlPos.span) list
+```
+
+`toList r` drains all remaining `(event, span)` pairs from `r` in
+document order.
 
 ## Pure incremental push decoder (for non-blocking I/O loops)
 

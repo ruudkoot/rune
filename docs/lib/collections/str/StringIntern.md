@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`INTERN_TABLE`](../sig/INTERN_TABLE.md) |
 | Status | required |
-| Members | 11 |
+| Members | 12 |
 | Tests | not listed |
 | Source | [lib/collections/intern\_table.sml](../../../../lib/collections/intern_table.sml) |
 
@@ -31,6 +31,7 @@ What each means is on [`INTERN_TABLE`](../sig/INTERN_TABLE.md); the types are th
 | val | [`fromVector`](../sig/INTERN_TABLE.md#val-fromvector) | `string vector -> table` |
 | val | [`get`](../sig/INTERN_TABLE.md#val-get) | `table * int -> string` |
 | val | [`intern`](../sig/INTERN_TABLE.md#val-intern) | `table * string -> int` |
+| val | [`isEmpty`](../sig/INTERN_TABLE.md#val-isempty) | `table -> bool` |
 | val | [`lookup`](../sig/INTERN_TABLE.md#val-lookup) | `table * string -> int` |
 | val | [`new`](../sig/INTERN_TABLE.md#val-new) | `int -> table` |
 | val | [`size`](../sig/INTERN_TABLE.md#val-size) | `table -> int` |

@@ -16,28 +16,21 @@ struct
 
   val recsPerChunk = 12
   val chunkBytes = Word8Vector.concat (List.tabulate (recsPerChunk, fn _ => oneRecord))
-  val chunkLen = Word8Vector.length chunkBytes
-
-  val targetBytes =
-    case CommandLine.arguments () of
-        [s] => (case Int.fromString s of SOME mb => mb * 1024 * 1024 | NONE => 32 * 1024 * 1024)
-      | _ => 32 * 1024 * 1024
-
-  val targetChunks = (targetBytes + chunkLen - 1) div chunkLen
 
   fun main () =
     let
-      val sentChunks = ref 0
-      val totalBytes = ref 0
-      fun refill () =
-        if !sentChunks < targetChunks then
-          (sentChunks := !sentChunks + 1;
-           totalBytes := !totalBytes + chunkLen;
-           SOME (Word8VectorSlice.full chunkBytes))
-        else NONE
-
+      val targetBytes = BombHarness.parseTargetBytes {
+        defaultBytes = IntInf.fromInt (32 * 1024 * 1024),
+        args = CommandLine.arguments ()
+      }
+      val feed = StreamBound.makeChunkRefill {
+        header = NONE,
+        chunk = chunkBytes,
+        footer = NONE,
+        targetBytes = targetBytes
+      }
       val cfg = Asn1Config.withLimits Asn1Config.unlimited Asn1Config.cer
-      val r = Asn1Stream.fromChunks cfg refill
+      val r = Asn1Stream.fromChunks cfg (#refill feed)
       val (starts, prims, bytesSeen) =
         Asn1Stream.fold
           (fn (Asn1Stream.StartConstructed _, _, (s, p, b)) => (s + 1, p, b)
@@ -45,17 +38,23 @@ struct
             | (Asn1Stream.PrimitiveChunk {bytes, ...}, _, (s, p, b)) => (s, p + 1, b + Word8Vector.length bytes)
             | (_, _, acc) => acc)
           (0, 0, 0) r
-      val expectedRecords = targetChunks * recsPerChunk
+      val expectedRecords = (#targetChunks feed) * recsPerChunk
+      val sent = #totalBytes feed ()
       val ok =
         starts = expectedRecords * 2 (* outer SEQUENCE + constructed CER OCTET STRING *)
         andalso prims = expectedRecords * 5 (* int + oid + 2 CER chunks + utf8 *)
-        andalso !totalBytes >= targetBytes
+        andalso IntInf.>= (sent, targetBytes)
         andalso bytesSeen > 0
     in
-      print ((if ok then "PASS" else "FAIL") ^ " asn1-stream-bound: bytes="
-             ^ Int.toString (!totalBytes) ^ " records=" ^ Int.toString expectedRecords
-             ^ " starts=" ^ Int.toString starts ^ " prims=" ^ Int.toString prims ^ "\n");
-      if ok then () else OS.Process.exit OS.Process.failure
+      StreamBound.finish {
+        suite = "asn1-stream-bound",
+        ok = ok,
+        detail =
+          "bytes=" ^ IntInf.toString sent ^
+          " records=" ^ Int.toString expectedRecords ^
+          " starts=" ^ Int.toString starts ^
+          " prims=" ^ Int.toString prims
+      }
     end
 end
 

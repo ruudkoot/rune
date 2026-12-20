@@ -38,7 +38,7 @@ struct
         ctr : Word8Array.array,
         ks : Word8Array.array,
         ksPos : int ref,
-        hmac : HmacSha1.state ref
+        hmac : HmacSha1.context ref
       }
 
   fun tradUpdateKeys (k0 : Word32.word ref, k1 : Word32.word ref, k2 : Word32.word ref, b : Word8.word) =

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 38 of 38 entries documented |
+| Documentation | 43 of 43 entries documented |
 | Tests | not listed |
 | Source | [lib/fd/fd\_solver\_sig.sml](../../../../lib/fd/fd_solver_sig.sml) |
 
@@ -71,6 +71,9 @@ sig
       <a href="#con-noobj">NoObj</a>
     | <a href="#con-minimize">Minimize</a> of var
     | <a href="#con-maximize">Maximize</a> of var
+  type <a href="#type-budget">budget</a> = {<a href="#fld-budget.maxpropsteps">maxPropSteps</a> : int, <a href="#fld-budget.maxsearchnodes">maxSearchNodes</a> : int}
+  val <a href="#val-defaultbudget">defaultBudget</a> : budget
+  exception <a href="#exn-budgetexceeded">BudgetExceeded</a> of string
   val <a href="#val-create">create</a> : unit -&gt; store
   val <a href="#val-checkpoint">checkpoint</a> : store -&gt; int
   val <a href="#val-restore">restore</a> : store * int -&gt; unit
@@ -79,6 +82,7 @@ sig
   val <a href="#val-degree">degree</a> : store * var -&gt; int
   val <a href="#val-constraindomain">constrainDomain</a> : store * var * FdDomain.t -&gt; bool
   val <a href="#val-propagate">propagate</a> : store -&gt; bool
+  val <a href="#val-propagatewithbudget">propagateWithBudget</a> : budget -&gt; store -&gt; bool
   val <a href="#val-linear">linear</a> : store * (IntInf.int * var) list * rel * IntInf.int -&gt; bool
   val <a href="#val-mul">mul</a> : store * var * var * var -&gt; bool
   val <a href="#val-divmod">divMod</a> : store * var * var * var * var -&gt; bool
@@ -104,6 +108,8 @@ sig
   val <a href="#val-lexchain">lexChain</a> : store * var list list -&gt; bool
   val <a href="#val-label">label</a> : store * {<a href="#fld-label.vars">vars</a> : var list, <a href="#fld-label.sel">sel</a> : var_sel, <a href="#fld-label.ord">ord</a> : val_ord, <a href="#fld-label.obj">obj</a> : obj}
               -&gt; ((var * IntInf.int) list -&gt; bool) -&gt; unit
+  val <a href="#val-labelwithbudget">labelWithBudget</a> : budget -&gt; store * {<a href="#fld-labelwithbudget.vars">vars</a> : var list, <a href="#fld-labelwithbudget.sel">sel</a> : var_sel, <a href="#fld-labelwithbudget.ord">ord</a> : val_ord, <a href="#fld-labelwithbudget.obj">obj</a> : obj}
+                        -&gt; ((var * IntInf.int) list -&gt; bool) -&gt; unit
 end
 </pre>
 
@@ -203,6 +209,35 @@ Optimization objective for branch-and-bound search in [`label`](#val-label).
 | <a name="con-minimize"></a>`Minimize` | `var` | branch-and-bound minimizing the given variable |
 | <a name="con-maximize"></a>`Maximize` | `var` | branch-and-bound maximizing the given variable |
 
+### <a name="type-budget"></a>`budget`
+
+```sml
+type budget = {maxPropSteps : int, maxSearchNodes : int}
+```
+
+Resource limits on propagation steps and search nodes.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-budget.maxpropsteps"></a>`maxPropSteps` | `int` |  |
+| <a name="fld-budget.maxsearchnodes"></a>`maxSearchNodes` | `int` |  |
+
+### <a name="val-defaultbudget"></a>`defaultBudget`
+
+```sml
+val defaultBudget : budget
+```
+
+Default resource limits `(1000000, 1000000)`.
+
+### <a name="exn-budgetexceeded"></a>`BudgetExceeded`
+
+```sml
+exception BudgetExceeded of string
+```
+
+Raised when propagation or search exceeds a configured resource budget.
+
 ## Store lifecycle and backtracking
 
 ### <a name="val-create"></a>`create`
@@ -285,6 +320,19 @@ val propagate : store -> bool
 `propagate st` runs all queued propagators in `st` to a fixpoint.
 
 Returns `true` if `st` is consistent, or `false` if a failure was detected.
+
+**Raises** [`BudgetExceeded`](#exn-budgetexceeded) if [`defaultBudget`](#val-defaultbudget) propagation steps are exceeded.
+
+### <a name="val-propagatewithbudget"></a>`propagateWithBudget`
+
+```sml
+val propagateWithBudget : budget -> store -> bool
+```
+
+`propagateWithBudget budget st` runs queued propagators in `st` under `budget`.
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `budget` has negative fields, or [`BudgetExceeded`](#exn-budgetexceeded) if
+`maxPropSteps` is exceeded.
 
 ## Arithmetic constraints
 
@@ -537,7 +585,8 @@ or [`Maximize`](#con-maximize)). Search continues while `onSolution` returns `tr
 stops when it returns `false`. Restores `st` to its entry state before
 returning.
 
-**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if branching encounters an unbounded variable for `ord`.
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if branching encounters an unbounded variable for `ord`,
+or [`BudgetExceeded`](#exn-budgetexceeded) if [`defaultBudget`](#val-defaultbudget) is exceeded.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -545,6 +594,29 @@ returning.
 | <a name="fld-label.sel"></a>`sel` | `var_sel` |  |
 | <a name="fld-label.ord"></a>`ord` | `val_ord` |  |
 | <a name="fld-label.obj"></a>`obj` | `obj` |  |
+
+### <a name="val-labelwithbudget"></a>`labelWithBudget`
+
+```sml
+val labelWithBudget : budget -> store * {vars : var list, sel : var_sel, ord : val_ord, obj : obj}
+                      -> ((var * IntInf.int) list -> bool) -> unit
+```
+
+`labelWithBudget budget (st, opts) onSolution` searches under `budget`.
+
+Restores `st` to its entry state before returning or raising
+[`BudgetExceeded`](#exn-budgetexceeded).
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `budget` has negative fields or branching encounters
+an unbounded variable for [`ord`](../../basis/sig/CHAR.md#val-ord), or [`BudgetExceeded`](#exn-budgetexceeded) if `maxPropSteps` or
+`maxSearchNodes` is exceeded.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-labelwithbudget.vars"></a>`vars` | `var list` |  |
+| <a name="fld-labelwithbudget.sel"></a>`sel` | `var_sel` |  |
+| <a name="fld-labelwithbudget.ord"></a>`ord` | `val_ord` |  |
+| <a name="fld-labelwithbudget.obj"></a>`obj` | `obj` |  |
 
 ---
 

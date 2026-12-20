@@ -28,11 +28,11 @@ struct
       val input = BinIO.openIn file
       fun chunks context =
         let val bytes = BinIO.inputN (input, 65536)
-        in if Word8Vector.length bytes = 0 then Sha256.finish context
-           else chunks (Sha256.update (context, Byte.bytesToString bytes)) end
+        in if Word8Vector.length bytes = 0 then Sha256.finishHex context
+           else chunks (Sha256.update (context, bytes)) end
       val hash = (chunks Sha256.empty before BinIO.closeIn input)
                    handle e => (BinIO.closeIn input; raise e)
-    in String.substring (Hex.encodeString hash, 0, 32) end
+    in String.substring (hash, 0, 32) end
   (* sha256sum is the existing native tool adapter. Use it when available
      so launching a cached compiler does not hash megabytes in the VM.
      The portable SML implementation remains the fallback and the oracle

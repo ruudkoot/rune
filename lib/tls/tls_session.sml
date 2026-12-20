@@ -41,6 +41,15 @@ struct
     remove : string -> unit
   }
 
+  structure StrKey =
+  struct
+    type hash_key = string
+    val hash = Hash.string
+    fun same (a : string, b : string) = a = b
+  end
+
+  structure StrLru = LruCacheFn (StrKey)
+
   type key_entry = {
     name16 : Word8Vector.vector,
     ctx : CryptoAead.ctx
@@ -54,59 +63,42 @@ struct
   type anti_replay = {
     windowSecs : int,
     maxEntries : int,
-    entries : (string * Time.time) list ref
+    seen : Time.time StringTable.table,
+    order : (string * Time.time) Queue.t ref
   }
 
   type server_session_cache = {
     maxEntries : int,
     ttlSecs : int,
-    entries : (string * ticket_state) list ref
+    cache : ticket_state StrLru.cache
   }
 
   fun inMemoryClientCache {maxEntries} : client_cache =
     let
       val cap = Int.max (1, maxEntries)
       (* Each key maps to a FIFO queue of tickets so TLS 1.3 multi-ticket servers work cleanly *)
-      val store = ref ([] : (string * client_ticket list) list)
-      fun totalCount xs = List.foldl (fn ((_, ts), acc) => acc + length ts) 0 xs
-      fun trim xs =
-        if totalCount xs <= cap then xs
-        else
-          case List.rev xs of
-            [] => []
-          | (_, [_]) :: restRev => trim (List.rev restRev)
-          | (k, _ :: ts) :: restRev => trim (List.rev ((k, ts) :: restRev))
-          | (_, []) :: restRev => trim (List.rev restRev)
+      val cache : client_ticket list StrLru.cache = StrLru.new {maxEntries = cap, maxWeight = SOME cap}
       fun get key =
-        let
-          fun find [] _ = NONE
-            | find ((k, ts) :: rest) prev =
-                if k <> key then find rest ((k, ts) :: prev)
-                else
-                  case ts of
-                    [] => (store := List.rev prev @ rest; NONE)
-                  | t :: more =>
-                      let
-                        val nextTs =
-                          case #version t of
-                            TlsTypes.Tls13 => more (* single-use consumption per RFC 8446 App C.4 *)
-                          | TlsTypes.Tls12 => ts
-                        val nextStore =
-                          if null nextTs then List.rev prev @ rest
-                          else (k, nextTs) :: (List.rev prev @ rest)
-                      in store := nextStore; SOME t end
-        in find (!store) [] end
+        case StrLru.find (cache, key) of
+          NONE => NONE
+        | SOME [] => (ignore (StrLru.remove (cache, key)); NONE)
+        | SOME (t :: more) =>
+            ((case #version t of
+                TlsTypes.Tls13 =>
+                  if null more then ignore (StrLru.remove (cache, key))
+                  else StrLru.insertWeighted (cache, key, more, length more)
+              | TlsTypes.Tls12 => ());
+             SOME t)
       fun put (key, ticket) =
         let
-          val rest = List.filter (fn (k, _) => k <> key) (!store)
+          val maxPrev = Int.min (cap - 1, 3)
           val prevTs =
-            case List.find (fn (k, _) => k = key) (!store) of
-              SOME (_, ts) => List.take (ts, Int.min (3, length ts))
+            case StrLru.peek (cache, key) of
+              SOME ts => List.take (ts, Int.min (maxPrev, length ts))
             | NONE => []
-          val updated = (key, ticket :: prevTs) :: rest
-        in store := trim updated end
-      fun remove key =
-        store := List.filter (fn (k, _) => k <> key) (!store)
+          val nextTs = ticket :: prevTs
+        in StrLru.insertWeighted (cache, key, nextTs, length nextTs) end
+      fun remove key = ignore (StrLru.remove (cache, key))
     in {get = get, put = put, remove = remove} end
 
   fun makeKeyEntry (rawKey : Word8Vector.vector) : key_entry =
@@ -114,7 +106,7 @@ struct
       TlsError.raiseError (TlsError.InvalidConfig "ticket key must be 32 bytes", "TLS-TICKET-KEY", "ticket key must be 32 bytes")
     else
       let
-        val h = Sha256.digestBytes (Word8Vector.concat [Byte.stringToBytes "rune-tls-ticket-key-name-v1", rawKey])
+        val h = Sha256.digest (Word8Vector.concat [Byte.stringToBytes "rune-tls-ticket-key-name-v1", rawKey])
         val name16 = Word8VectorSlice.vector (Word8VectorSlice.slice (h, 0, SOME 16))
         val ctx = CryptoAead.prepare (CryptoAead.Aes256Gcm, rawKey)
       in {name16 = name16, ctx = ctx} end
@@ -318,37 +310,57 @@ struct
     end
 
   fun newAntiReplay {windowSecs, maxEntries} : anti_replay =
-    {windowSecs = Int.max (1, windowSecs), maxEntries = Int.max (16, maxEntries), entries = ref []}
+    {windowSecs = Int.max (1, windowSecs),
+     maxEntries = Int.max (16, maxEntries),
+     seen = StringTable.new 64,
+     order = ref Queue.empty}
 
-  fun checkAndRecordReplay ({windowSecs, maxEntries, entries} : anti_replay, key : Word8Vector.vector, nowMono : Time.time) : bool =
+  fun checkAndRecordReplay ({windowSecs, maxEntries, seen, order} : anti_replay, key : Word8Vector.vector, nowMono : Time.time) : bool =
     let
       val hexKey = Hex.encode key
       val win = Time.fromSeconds (LargeInt.fromInt windowSecs)
       val cutoff = if Time.> (nowMono, win) then Time.- (nowMono, win) else Time.zeroTime
-      val live = List.filter (fn (_, t) => not (Time.< (t, cutoff))) (!entries)
+      fun evictExpired () =
+        case Queue.peek (!order) of
+          NONE => ()
+        | SOME (k, t) =>
+            if Time.< (t, cutoff) then
+              (order := #2 (Option.valOf (Queue.dequeue (!order)));
+               (case StringTable.find (seen, k) of
+                  SOME t0 => if t0 = t then ignore (StringTable.remove (seen, k)) else ()
+                | NONE => ());
+               evictExpired ())
+            else ()
+      val () = evictExpired ()
+      fun evictCap () =
+        if StringTable.size seen < maxEntries then ()
+        else
+          case Queue.dequeue (!order) of
+            NONE => ()
+          | SOME ((k, t), rest) =>
+              (order := rest;
+               (case StringTable.find (seen, k) of
+                  SOME t0 => if t0 = t then ignore (StringTable.remove (seen, k)) else ()
+                | NONE => ());
+               evictCap ())
     in
-      if List.exists (fn (k, _) => k = hexKey) live then
-        (entries := live; false)
-      else
-        let
-          val next = (hexKey, nowMono) :: live
-          val trimmed = if length next > maxEntries then List.take (next, maxEntries) else next
-        in entries := trimmed; true end
+      case StringTable.find (seen, hexKey) of
+        SOME _ => false
+      | NONE =>
+          (evictCap ();
+           StringTable.insert (seen, hexKey, nowMono);
+           order := Queue.enqueue (!order, (hexKey, nowMono));
+           true)
     end
 
   fun inMemoryServerSessionCache {maxEntries, ttlSecs} : server_session_cache =
-    {maxEntries = Int.max (1, maxEntries), ttlSecs = Int.max (1, ttlSecs), entries = ref []}
+    let val cap = Int.max (1, maxEntries)
+    in {maxEntries = cap, ttlSecs = Int.max (1, ttlSecs), cache = StrLru.new {maxEntries = cap, maxWeight = NONE}} end
 
-  fun serverCachePut ({maxEntries, entries, ...} : server_session_cache, sid : Word8Vector.vector, st : ticket_state) =
-    let
-      val k = Hex.encode sid
-      val rest = List.filter (fn (x, _) => x <> k) (!entries)
-      val next = (k, st) :: rest
-    in
-      entries := (if length next > maxEntries then List.take (next, maxEntries) else next)
-    end
+  fun serverCachePut ({cache, ...} : server_session_cache, sid : Word8Vector.vector, st : ticket_state) =
+    StrLru.insert (cache, Hex.encode sid, st)
 
-  fun serverCacheGet ({ttlSecs, entries, ...} : server_session_cache, sid : Word8Vector.vector, nowEpochSecs : IntInf.int) =
+  fun serverCacheGet ({ttlSecs, cache, ...} : server_session_cache, sid : Word8Vector.vector, nowEpochSecs : IntInf.int) =
     let
       val k = Hex.encode sid
       val maxTtl = IntInf.fromInt ttlSecs
@@ -360,12 +372,13 @@ struct
           not (IntInf.< (age, IntInf.fromInt ~60)) andalso not (IntInf.> (age, life)) andalso not (IntInf.> (age, maxTtl))
         end
     in
-      case List.find (fn (x, _) => x = k) (!entries) of
+      case StrLru.find (cache, k) of
         NONE => NONE
-      | SOME (_, st) => if valid st then SOME st else NONE
+      | SOME st =>
+          if valid st then SOME st
+          else (ignore (StrLru.remove (cache, k)); NONE)
     end
 
-  fun serverCacheRemove ({entries, ...} : server_session_cache, sid : Word8Vector.vector) =
-    let val k = Hex.encode sid
-    in entries := List.filter (fn (x, _) => x <> k) (!entries) end
+  fun serverCacheRemove ({cache, ...} : server_session_cache, sid : Word8Vector.vector) =
+    ignore (StrLru.remove (cache, Hex.encode sid))
 end

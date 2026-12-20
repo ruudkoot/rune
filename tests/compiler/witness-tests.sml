@@ -68,9 +68,9 @@ struct
 
   fun distinct (xs : int list) =
     let
-      val seen = IntTable.table 256
+      val seen = StampTable.table 256
       fun go [] = true
-        | go (x :: rest) = not (isSome (IntTable.find (seen, x))) andalso (IntTable.insert (seen, x, ()); go rest)
+        | go (x :: rest) = not (isSome (StampTable.find (seen, x))) andalso (StampTable.insert (seen, x, ()); go rest)
     in go xs end
 
   (* the lines Witness.dump writes, in a list *)

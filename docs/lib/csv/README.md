@@ -1,14 +1,17 @@
 # Csv
 
-Strict RFC 4180 CSV and TSV parser, writer, streaming fold, zero-copy `Substring` scanner, and schema inference over bounded DoS limits.
+Strict RFC 4180 CSV and TSV parser, writer, streaming reader/writer ([`CsvStream`](str/CsvStream.md)), zero-copy `Substring` scanner, and schema inference over bounded DoS limits ([`CsvConfig`](str/CsvConfig.md), [`CsvPos`](str/CsvPos.md)).
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
-## Text and terminals
+## Data formats
 
 | Signature |  |
 | --- | --- |
 | [`CSV`](sig/CSV.md) | Strict RFC 4180 CSV and TSV parser, serializer, streaming row fold, zero-copy byte-slice column scanner, and automatic column-type inference. |
+| [`CSV_CONFIG`](sig/CSV_CONFIG.md) | Configuration and resource-limit presets for RFC 4180 CSV and TSV parsing. |
+| [`CSV_POS`](sig/CSV_POS.md) | Source positions and structured diagnostics for RFC 4180 CSV/TSV parsing. |
+| [`CSV_STREAM`](sig/CSV_STREAM.md) | Constant-memory incremental pull and push streaming interface for RFC 4180 CSV/TSV. |
 
 ---
 

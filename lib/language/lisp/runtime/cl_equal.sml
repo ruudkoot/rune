@@ -1,5 +1,5 @@
 (* ANSI Common Lisp equality predicates (`EQ`, `EQL`, `EQUAL`, `EQUALP`) and
-   GC-safe hashing (`cl_equal_sig.sml`).
+   GC-safe hashing (`CL_EQUAL`).
 
    Implements: CL_EQUAL *)
 structure ClEqual :> CL_EQUAL =
@@ -145,49 +145,26 @@ struct
     andalso pathCompEq (#ptype p1, #ptype p2)
     andalso #version p1 = #version p2
 
+  structure PairSet = HashTableFn (
+    struct
+      type hash_key = int * int
+      fun hash (id1 : int, id2 : int) : Word32.word =
+        Word32.xorb (Word32.* (Word32.fromInt id1, 0w2654435761),
+                     Word32.* (Word32.fromInt id2, 0w2246822519))
+      fun same ((a1 : int, b1 : int), (a2 : int, b2 : int)) : bool =
+        a1 = a2 andalso b1 = b2
+    end
+  )
+
   fun newPairSet () : (int * int) -> bool =
     let
-      val buckets = ref (Array.array (64, [] : (int * int) list))
-      val count = ref 0
-      fun hashPair (id1 : int, id2 : int) : word =
-        Word.xorb (Word.* (Word.fromInt id1, 0w2654435761),
-                   Word.* (Word.fromInt id2, 0w2246822519))
-      fun rehash () =
-        let
-          val old = !buckets
-          val newCap = Array.length old * 2
-          val nw = Array.array (newCap, [] : (int * int) list)
-          val mask = Word.fromInt (newCap - 1)
-          fun insOld i =
-            if i >= Array.length old then ()
-            else (
-              List.app (fn (p as (a, b)) =>
-                let val idx = Word.toInt (Word.andb (hashPair (a, b), mask)) in
-                  Array.update (nw, idx, p :: Array.sub (nw, idx))
-                end) (Array.sub (old, i));
-              insOld (i + 1)
-            )
-        in
-          insOld 0;
-          buckets := nw
-        end
-      fun seenOrInsert (id1 : int, id2 : int) : bool =
-        let
-          val arr = !buckets
-          val cap = Array.length arr
-          val idx = Word.toInt (Word.andb (hashPair (id1, id2), Word.fromInt (cap - 1)))
-          val b = Array.sub (arr, idx)
-          fun exists [] = false
-            | exists ((x, y) :: r) = (x = id1 andalso y = id2) orelse exists r
-        in
-          if exists b then true
-          else (
-            Array.update (arr, idx, (id1, id2) :: b);
-            count := !count + 1;
-            if !count * 4 >= cap * 3 then rehash () else ();
-            false
-          )
-        end
+      val tbl : unit PairSet.table = PairSet.new 64
+      fun seenOrInsert (pair : int * int) : bool =
+        if PairSet.member (tbl, pair) then true
+        else (
+          PairSet.insert (tbl, pair, ());
+          false
+        )
     in
       seenOrInsert
     end
@@ -434,21 +411,33 @@ struct
 
   (* ---- Hashing ---- *)
 
+  val fnvOffset32 : Word32.word = 0w2166136261
+  val fnvPrime32 : Word32.word = 0w16777619
+  val charMult32 : Word32.word = 0w2654435761
+  val hashMask32 : Word32.word = 0wx0FFFFFFF
+
+  fun mixW32 (h : Word32.word, x : Word32.word) : Word32.word =
+    Word32.andb (Word32.+ (Word32.* (h, fnvPrime32), Word32.xorb (x, Word32.>> (x, 0w16))), hashMask32)
+
   fun mixW (h : word, x : word) : word =
-    Word.andb (Word.+ (Word.* (h, 0w16777619), Word.xorb (x, Word.>> (x, 0w16))), hashMask)
+    Word.fromInt (Word32.toInt (mixW32 (Word32.fromLarge (Word.toLarge h), Word32.fromLarge (Word.toLarge x))))
 
   fun hashString (s : string) : word =
     let
       val n = String.size s
       fun lp (i, acc) =
-        if i >= n then acc
-        else lp (i + 1, mixW (acc, Word.fromInt (Char.ord (String.sub (s, i)))))
+        if i >= n then Word.fromInt (Word32.toInt (Word32.andb (acc, hashMask32)))
+        else lp (i + 1, mixW32 (acc, Word32.fromInt (Char.ord (String.sub (s, i)))))
     in
-      lp (0, 0w2166136261)
+      lp (0, fnvOffset32)
     end
 
   fun hashBytes (v : Word8Vector.vector) : word =
-    Word8Vector.foldl (fn (b, acc) => mixW (acc, Word.fromInt (Word8.toInt b))) 0w2166136261 v
+    let
+      val h = Word8Vector.foldl (fn (b, acc) => mixW32 (acc, Word32.fromInt (Word8.toInt b))) fnvOffset32 v
+    in
+      Word.fromInt (Word32.toInt (Word32.andb (h, hashMask32)))
+    end
 
   fun hashIntInf (z : IntInf.int) : word =
     Word.andb (Word.fromLargeInt (IntInf.andb (z, IntInf.fromInt 0x3FFFFFFF)), hashMask)
@@ -508,7 +497,8 @@ struct
     | V.SFloat f => mixW (0w17, hashFloat f)
     | V.DFloat f => mixW (0w19, hashFloat f)
     | V.Complex (re, im) => mixW (hashRealPart re, hashRealPart im)
-    | V.Char c => Word.andb (Word.* (Word.fromInt c, 0w2654435761), hashMask)
+    | V.Char c =>
+        Word.fromInt (Word32.toInt (Word32.andb (Word32.* (Word32.fromInt c, charMult32), hashMask32)))
     | V.Sym c => mixW (0w31, Word.fromInt (ClSym.id (ClSym.cellSym c)))
     | _ => Word.andb (Word.fromInt (V.objId v), hashMask)
 

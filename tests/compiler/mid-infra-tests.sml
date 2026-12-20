@@ -1,0 +1,540 @@
+(* Self-contained verification of M4 Deliverable 1 infrastructure:
+   `MidSupport`, `MidBuilder`, `SectionedStoreFn`, `BackendCli`, `StoreCli`,
+   `UnitStore.dropOthers`, `MidPipeline.{codeSettings,codeLintLevel}`, and
+   `Emit`/`Link` `RLB1` pre-linked base `.rbc` assembly. *)
+structure TestStore = SectionedStoreFn (struct
+  val magic = "TST"
+  val version = 1
+  val tool = "testtool"
+  val storeDirName = ".testtool"
+  val envVar = "RUNE_TESTTOOL_STORE"
+end)
+
+structure MidInfraTests =
+struct
+  structure M = Mid
+  structure MB = MidBuilder
+  structure MS = MidSupport
+
+  exception TestFail of string
+
+  fun assert (cond : bool, msg : string) : unit =
+    if cond then () else raise TestFail msg
+
+  fun assertEqStr (got : string, want : string, msg : string) : unit =
+    if got = want then ()
+    else raise TestFail (msg ^ ": got \"" ^ got ^ "\", want \"" ^ want ^ "\"")
+
+  fun assertEqInt (got : int, want : int, msg : string) : unit =
+    if got = want then ()
+    else raise TestFail (msg ^ ": got " ^ Int.toString got ^ ", want " ^ Int.toString want)
+
+  fun rmTree (p : string) : unit =
+    if (OS.FileSys.isLink p handle OS.SysErr _ => false) then
+      (OS.FileSys.remove p handle OS.SysErr _ => ())
+    else if (OS.FileSys.isDir p handle OS.SysErr _ => false) then
+      let
+        val ds = OS.FileSys.openDir p
+        fun loop () =
+          case OS.FileSys.readDir ds of
+            NONE => ()
+          | SOME "." => loop ()
+          | SOME ".." => loop ()
+          | SOME name => (rmTree (OS.Path.joinDirFile {dir = p, file = name}); loop ())
+        val () =
+          loop ()
+          handle e => (OS.FileSys.closeDir ds handle _ => (); raise e)
+        val () = OS.FileSys.closeDir ds
+      in
+        OS.FileSys.rmDir p handle OS.SysErr _ => ()
+      end
+    else
+      (OS.FileSys.remove p handle OS.SysErr _ => ())
+
+  fun withTempDir (f : string -> unit) : unit =
+    let
+      val base = OS.FileSys.tmpName ()
+      val () = OS.FileSys.remove base handle OS.SysErr _ => ()
+      val () = OS.FileSys.mkDir base
+    in
+      (f base; rmTree base) handle e => (rmTree base; raise e)
+    end
+
+  fun containsSub (needle : string, haystack : string) : bool =
+    String.isSubstring needle haystack
+
+  (* ---- 1. MidBuilder types, target integer bounds, AST helpers ---- *)
+
+  fun testMidBuilderBoundsAndHelpers () : unit =
+    let
+      val savedBits = !Target.intBits
+      fun restore () = Target.intBits := savedBits
+    in
+      (Target.intBits := 63;
+       assert (MB.fitsFixnum (IntInf.fromInt 0), "63-bit fits 0");
+       assert (MB.fixMax () = IntInf.- (IntInf.pow (IntInf.fromInt 2, 62), IntInf.fromInt 1), "63-bit fixMax");
+       assert (not (MB.fitsFixnum (IntInf.pow (IntInf.fromInt 2, 62))), "63-bit rejects 2^62");
+       Target.intBits := 64;
+       assert (MB.fitsFixnum (IntInf.pow (IntInf.fromInt 2, 62)), "64-bit fits 2^62");
+       assert (MB.fixMax () = IntInf.- (IntInf.pow (IntInf.fromInt 2, 63), IntInf.fromInt 1), "64-bit fixMax");
+       assert (MB.mulSafeMax () = IntInf.- (IntInf.pow (IntInf.fromInt 2, 30), IntInf.fromInt 1), "64-bit mulSafeMax");
+       restore ())
+      handle e => (restore (); raise e);
+
+      (* Check IntInf base-30 limb emission and Real emission don't raise *)
+      let
+        val big = IntInf.pow (IntInf.fromInt 2, 100)
+        val e1 = MB.emitIntInf (big, fn a => M.Return (M.Atom a))
+        val e2 = MB.emitIntInf (IntInf.~ big, fn a => M.Return (M.Atom a))
+        val e3 = MB.emitReal (0.0 / 0.0, fn a => M.Return (M.Atom a))
+        val e4 = MB.emitReal (~0.0, fn a => M.Return (M.Atom a))
+        val e5 = MB.emitReal (1.0 / 0.0, fn a => M.Return (M.Atom a))
+        val e6 = MB.emitReal (~1.0 / 0.0, fn a => M.Return (M.Atom a))
+        val e7 = MB.emitVector (Ty.int, MB.cInt 0, [MB.cInt 1, MB.cInt 2], fn a => M.Return (M.Atom a))
+        val _ = (e1, e2, e3, e4, e5, e6, e7)
+      in
+        assert (containsSub ("0.0", MidText.show [M.Do ([], e3)]), "emitReal NaN");
+        assert (containsSub ("~0.0", MidText.show [M.Do ([], e4)]), "emitReal -0.0");
+        ()
+      end;
+
+      (* Check compileWholeMid on a trivial program *)
+      let
+        val prog = [M.Do ([], MB.letU (MB.prim1 ("print", Ty.string, Ty.unit, MB.cStr "hi\n"), M.Return (M.Atom M.Unit)))]
+        val code = MB.compileWholeMid prog
+      in
+        assert (not (null (#funcs code)), "compileWholeMid produced functions")
+      end
+    end
+
+  (* ---- 2. MidSupport, MidBuilder.compileMidUnit, and Emit/Link RLB1 ---- *)
+
+  fun mkHelperUnit (tgt : string) : Link.unitCode * Link.key =
+    let
+      val savedTgt = !CompilerSettings.target
+      val () = CompilerSettings.target := tgt
+      val fnSt = MB.fresh ()
+      val pSt = MB.fresh ()
+      val addBody =
+        MB.let1 (Ty.int, MB.prim2 ("int_add", Ty.int, Ty.int, Ty.int, MB.aVar pSt, MB.cInt 10),
+                 fn r => M.Return (M.Atom r))
+      val fdef : M.fundef = {
+        name = fnSt,
+        label = SOME "TestSup.add_ten",
+        tyvars = [],
+        params = [(pSt, Ty.int)],
+        result = Ty.int,
+        body = addBody
+      }
+      val gSt = MB.fresh ()
+      val gDef = M.Val (gSt, ([], Ty.int), M.Return (M.Atom (MB.cInt 7)))
+      val mid = [gDef, M.Funs [fdef], M.Do ([], M.Return (M.Atom M.Unit))]
+      val u =
+        MB.compileMidUnit {
+          identity = "test_sup",
+          mid = mid,
+          imports = [],
+          exports = [(fnSt, "TestSup.add_ten"), (gSt, "TestSup.g")],
+          onError = fn msg => TestFail msg
+        }
+      val () = CompilerSettings.target := savedTgt
+    in
+      (u, {unit = "test_sup", number = MB.exportNumber "TestSup.add_ten"})
+    end
+
+  fun mkTailUnit (tgt : string, supLayer : MS.layer) : Link.unitCode =
+    let
+      val savedTgt = !CompilerSettings.target
+      val () = CompilerSettings.target := tgt
+      val reg = MB.newImportRegistry ()
+      val addTenSt =
+        MB.supportSym {
+          reg = reg,
+          layer = supLayer,
+          name = "TestSup.add_ten",
+          argTy = Ty.int,
+          resTy = Ty.int,
+          isFun = true,
+          onMissing = fn msg => TestFail msg
+        }
+      (* Also check duplicate supportSym returns same stamp *)
+      val addTenSt2 =
+        MB.supportSym {
+          reg = reg,
+          layer = supLayer,
+          name = "TestSup.add_ten",
+          argTy = Ty.int,
+          resTy = Ty.int,
+          isFun = true,
+          onMissing = fn msg => TestFail msg
+        }
+      val () = assertEqInt (addTenSt, addTenSt2, "supportSym deduplicates")
+      val body =
+        MB.let1 (Ty.int, MB.appG (addTenSt, [MB.cInt 32]), fn sum =>
+          MB.let1 (Ty.string, MB.prim1 ("int_to_string", Ty.int, Ty.string, sum), fn s =>
+            MB.letU (MB.prim1 ("print", Ty.string, Ty.unit, s),
+              MB.letU (MB.prim1 ("print", Ty.string, Ty.unit, MB.cStr "\n"),
+                M.Return (M.Atom M.Unit)))))
+      val mid = [M.Do ([], body)]
+      val u =
+        MB.compileMidUnit {
+          identity = "test_tail",
+          mid = mid,
+          imports = MB.importEntries reg,
+          exports = [],
+          onError = fn msg => TestFail msg
+        }
+      val () = CompilerSettings.target := savedTgt
+    in
+      u
+    end
+
+  fun testSupportAndRlb1 (tmpDir : string) : unit =
+    let
+      (* Verify missing loadDir / empty loadFiles raise SupportError without leaking FDs *)
+      fun expectSupportErr (name : string, f : unit -> 'a) : unit =
+        let val ok = (ignore (f ()); false) handle MS.SupportError _ => true
+        in assert (ok, name ^ " should raise SupportError") end
+      val () = expectSupportErr ("loadFiles []", fn () => MS.loadFiles [])
+      val missingDir = OS.Path.joinDirFile {dir = tmpDir, file = "no-such-layer"}
+      fun repeatMissing 0 = ()
+        | repeatMissing n = (expectSupportErr ("loadDir missing", fn () => MS.loadDir missingDir); repeatMissing (n - 1))
+      val () = repeatMissing 10
+      (* Also test loadDir when units manifest itself is a directory (causes IO.Io on inputAll) *)
+      val badLayerDir = OS.Path.joinDirFile {dir = tmpDir, file = "bad-layer"}
+      val badUnitsDir = OS.Path.joinDirFile {dir = badLayerDir, file = "units"}
+      val () = (OS.FileSys.mkDir badLayerDir; OS.FileSys.mkDir badUnitsDir)
+      fun repeatDirUnits 0 = ()
+        | repeatDirUnits n = (expectSupportErr ("loadDir dir-as-units", fn () => MS.loadDir badLayerDir); repeatDirUnits (n - 1))
+      val () = repeatDirUnits 10
+
+      (* Export collision detection in MidBuilder.compileMidUnit *)
+      val dupOk =
+        (ignore (MB.compileMidUnit {
+           identity = "dup_test",
+           mid = [M.Do ([], M.Return (M.Atom M.Unit))],
+           imports = [],
+           exports = [(1, "dup_name"), (2, "dup_name")],
+           onError = fn msg => TestFail msg
+         });
+         false)
+        handle TestFail msg => containsSub ("collide on link number", msg)
+      val () = assert (dupOk, "compileMidUnit detects export collision")
+
+      (* Test MidSupport.loadDir, formatManifest, merge, and RLB1 parity on both targets *)
+      fun testTarget (tgt : string) : unit =
+        let
+          val fp = MS.fingerprintOfTarget tgt
+          val (baseU1, _) = mkHelperUnit tgt
+          val supDir = OS.Path.joinDirFile {dir = tmpDir, file = "sup_" ^ tgt}
+          val () = OS.FileSys.mkDir supDir
+          val u1Path = OS.Path.joinDirFile {dir = supDir, file = "sup.rbu"}
+          val () = UnitFile.write (u1Path, fp, baseU1)
+          val manifestPath = OS.Path.joinDirFile {dir = supDir, file = "units"}
+          val () =
+            let val out = TextIO.openOut manifestPath in
+              (TextIO.output (out, u1Path ^ "\n"); TextIO.closeOut out)
+              handle e => (TextIO.closeOut out handle _ => (); raise e)
+            end
+          val layer = MS.loadDir supDir
+          val () = assertEqStr (MS.target layer, tgt, "MidSupport.target")
+          val () = assertEqInt (MS.fingerprint layer, fp, "MidSupport.fingerprint")
+          val () = assert (isSome (MS.find (layer, "TestSup.add_ten")), "MidSupport.find")
+          val () = assert (isSome (MS.findWithArity (layer, "TestSup.add_ten", 1)), "MidSupport.findWithArity")
+          val () = assert (not (null (MS.findAll (layer, "TestSup.add_ten"))), "MidSupport.findAll")
+          val () = assert (containsSub ("TestSup.add_ten", MS.formatManifest layer), "MidSupport.formatManifest")
+          val merged = MS.merge (layer, MS.empty tgt)
+          val () = assertEqInt (List.length (MS.units merged), 1, "MidSupport.merge units")
+
+          val tailU = mkTailUnit (tgt, layer)
+          val rblPath = OS.Path.joinDirFile {dir = tmpDir, file = "base_" ^ tgt ^ ".rbl"}
+          val incRbcPath = OS.Path.joinDirFile {dir = tmpDir, file = "inc_" ^ tgt ^ ".rbc"}
+          val fullRbcPath = OS.Path.joinDirFile {dir = tmpDir, file = "full_" ^ tgt ^ ".rbc"}
+          val () = LinkBase.writePrelinkedBase {
+            baseDigest = "dig123",
+            target = tgt,
+            units = MS.units layer,
+            outPath = rblPath
+          }
+          val () = assert (EmitBase.baseHeaderMatches {
+            path = rblPath,
+            expectedTarget = tgt,
+            expectedFingerprint = fp,
+            expectedDigest = "dig123"
+          }, "EmitBase.baseHeaderMatches true for " ^ tgt)
+          val () = assert (not (EmitBase.baseHeaderMatches {
+            path = rblPath,
+            expectedTarget = tgt,
+            expectedFingerprint = fp,
+            expectedDigest = "wrong"
+          }), "EmitBase.baseHeaderMatches false on wrong digest")
+          val () = LinkBase.linkWithBase {
+            basePath = rblPath,
+            tailUnits = [tailU],
+            target = tgt,
+            out = incRbcPath
+          }
+          val () = MS.linkWithSupport {
+            units = MS.units layer @ [tailU],
+            target = tgt,
+            out = fullRbcPath
+          }
+          val incBytes = StoreCli.readBytes incRbcPath
+          val fullBytes = StoreCli.readBytes fullRbcPath
+        in
+          assert (incBytes = fullBytes, "RLB1 incremental .rbc equals full link byte-for-byte on " ^ tgt)
+        end
+    in
+      testTarget "registers";
+      testTarget "stack"
+    end
+
+  (* ---- 3. SectionedStoreFn + B19..B23 + UnitStore.dropOthers ---- *)
+
+  fun testStoreAndBugs (tmpDir : string) : unit =
+    let
+      val savedFuel = !Pass.fuel
+      val savedLint = !Pass.lintGiven
+      fun restore () = (Pass.fuel := savedFuel; Pass.lintGiven := savedLint)
+    in
+      ((* B19: Pass.fuel must affect MidPipeline.codeSettings and TestStore.codeConfiguration *)
+       let
+         val () = Pass.fuel := NONE
+         val c0 = TestStore.codeConfiguration [("lang", "test")]
+         val () = Pass.fuel := SOME 5
+         val c1 = TestStore.codeConfiguration [("lang", "test")]
+       in
+         assert (c0 <> c1, "B19: Pass.fuel changes codeConfiguration");
+         assert (List.exists (fn (k, v) => k = "fuel" andalso v = "5") (MidPipeline.codeSettings ()),
+                 "B19: MidPipeline.codeSettings includes fuel")
+       end;
+
+       (* B20: holdsBy must inspect non-"dep " usages even when prior matches *)
+       let
+         val h : TestStore.head = {
+           usages = [("dep foo", "fp1"), ("inc bar.txt", "hash1")],
+           exports = "exp1",
+           level = 1,
+           prior = "prior1"
+         }
+         val sawDep = ref false
+         fun judge1 us =
+           (List.app (fn (k, _) => if String.isPrefix "dep " k then sawDep := true else ()) us;
+            TestStore.differing (fn (k, _) => if k = "inc bar.txt" then "hash2" else "?") us)
+         val v1 = TestStore.holdsBy {level = 1, prior = fn () => SOME "prior1", judge = judge1} h
+         val () = assert (not (!sawDep), "B20: dep usages skipped when prior matches")
+         val () = case v1 of UnitStore.Refused _ => () | _ => raise TestFail "B20: changed non-dep usage must refuse"
+         fun judge2 us = TestStore.differing (fn (k, _) => if k = "inc bar.txt" then "hash1" else "?") us
+         val v2 = TestStore.holdsBy {level = 1, prior = fn () => SOME "prior1", judge = judge2} h
+       in
+         case v2 of UnitStore.Stands => () | _ => raise TestFail "B20: matching non-dep usage must stand"
+       end;
+
+       (* B21: front-end lintLevel decoupled from RegVerify.level () *)
+       Pass.lintGiven := SOME 2;
+       assertEqInt (TestStore.lintLevel (), 2, "B21: front-end lintLevel stays 2");
+       assert (MidPipeline.codeLintLevel () <= 2, "B21: MidPipeline.codeLintLevel <= 2");
+
+       (* B22: storeFor normalizes SOME "" to NONE *)
+       assert (TestStore.storeFor {given = SOME "", none = false, root = "a.src"} = NONE,
+               "B22: storeFor (SOME \"\") = NONE");
+       assert (TestStore.storeFor {given = SOME "custom", none = false, root = "a.src"} = SOME "custom",
+               "B22: storeFor (SOME custom) = SOME custom");
+       assert (TestStore.storeFor {given = NONE, none = false, root = "sub/a.src"} = SOME "sub/.testtool",
+               "B22: storeFor (NONE) in sub/");
+
+       (* B23: store + find + findVerify + UnitStore.dropOthers *)
+       let
+         val storeRoot = OS.Path.joinDirFile {dir = tmpDir, file = "store"}
+         val cfg = TestStore.configuration (TestStore.baseSettings ())
+         val k = TestStore.key ("u1", [("a", "h1")])
+         val _ = TestStore.store {
+           dir = storeRoot,
+           settings = TestStore.baseSettings (),
+           config = cfg,
+           key = k,
+           entry = {
+             head = {usages = [], exports = "ex", level = 2, prior = ""},
+             sections = {iface = "IF", parts = fn 0 => "P0" | _ => "", count = 1}
+           }
+         }
+         val holdsOk = TestStore.holds {level = 1, current = fn _ => "?"}
+         val found1 = TestStore.find {overlay = storeRoot, layers = [], config = cfg, key = k, holds = holdsOk}
+         val () = case found1 of UnitStore.Found _ => () | _ => raise TestFail "find hit"
+         val foundV = TestStore.findVerify {overlay = SOME storeRoot, layers = [], config = cfg, key = k, holds = holdsOk}
+         val () = case foundV of UnitStore.Found _ => () | _ => raise TestFail "B23: findVerify hit"
+         (* Write a second configuration with a foreign identity and test UnitStore.dropOthers *)
+         val otherCfg = "foreign_cfg"
+         val _ = UnitStore.store (TestStore.format, [("tool", "testtool"), ("identity", "other_identity_xyz")])
+                   (storeRoot, otherCfg, k,
+                    {head = {usages = [], exports = "ex", level = 2, prior = ""},
+                     sections = {iface = "IF", parts = fn _ => "P0", count = 1}})
+         val dropped = UnitStore.dropOthers (storeRoot, Config.identity)
+         val () = assertEqInt (dropped, 1, "UnitStore.dropOthers dropped 1 foreign config")
+         val stillThere = TestStore.findVerify {overlay = SOME storeRoot, layers = [], config = cfg, key = k, holds = holdsOk}
+         val () = case stillThere of UnitStore.Found _ => () | _ => raise TestFail "own config preserved after dropOthers"
+       in
+         ()
+       end;
+       restore ())
+      handle e => (restore (); raise e)
+    end
+
+  (* ---- 4. BackendCli and StoreCli ---- *)
+
+  fun testCliAndLinkMemo (tmpDir : string) : unit =
+    let
+      val savedLevel = !Pass.level
+      val savedFuel = !Pass.fuel
+      val savedOnly = !Pass.only
+      val savedTarget = !CompilerSettings.target
+      val savedLint = !Pass.lintGiven
+      val savedDump = !Pass.dumpAfter
+      val savedStats = !Pass.stats
+      val savedCount = !Pass.counting
+      val savedCasts = !Lower.checkCasts
+      val savedRt = !CompilerSettings.midRoundTrip
+      val savedMid = !MidOptions.current
+      val savedBits = !Target.intBits
+      fun restore () =
+        (Pass.level := savedLevel;
+         Pass.fuel := savedFuel;
+         Pass.only := savedOnly;
+         CompilerSettings.target := savedTarget;
+         Pass.lintGiven := savedLint;
+         Pass.dumpAfter := savedDump;
+         Pass.stats := savedStats;
+         Pass.counting := savedCount;
+         Lower.checkCasts := savedCasts;
+         CompilerSettings.midRoundTrip := savedRt;
+         MidOptions.current := savedMid;
+         Target.intBits := savedBits)
+    in
+      (assert (BackendCli.count (0, "99999999999999999999999999999") = NONE, "BackendCli.count overflow -> NONE");
+       assert (BackendCli.count (1, "0") = NONE, "BackendCli.count below least");
+       assert (BackendCli.count (0, "42") = SOME 42, "BackendCli.count 42");
+       assert (BackendCli.splitOnDoubleDash ["-O2", "a.sml", "--", "arg1"] = (["-O2", "a.sml"], ["arg1"]),
+               "BackendCli.splitOnDoubleDash");
+
+       let
+         val bCfg : BackendCli.config = {
+           allowPasses = SOME BackendCli.validPasses,
+           allowIntBits = true,
+           onIntBits = NONE,
+           allowCheckCasts = true,
+           allowMidRoundTrip = true,
+           allowDumpBefore = true,
+           allowTwoArg = true
+         }
+         fun runB args =
+           case args of
+             [] => []
+           | a :: r =>
+               case BackendCli.step bCfg args of
+                 BackendCli.Handled rest => runB rest
+               | BackendCli.Refused msg => raise TestFail ("BackendCli unexpected Refused: " ^ msg)
+               | BackendCli.Other => a :: runB r
+         val leftover = runB ["-O2", "--target=stack", "--fuel=7", "--passes=shake,lift",
+                              "--int-bits=64", "--check-casts", "--mid-roundtrip",
+                              "--loopify=on", "file.sml"]
+       in
+         assert (leftover = ["file.sml"], "BackendCli consumed all backend flags");
+         assertEqInt (!Pass.level, 2, "BackendCli -O2");
+         assertEqStr (!CompilerSettings.target, "stack", "BackendCli --target=stack");
+         assert (Option.isSome (!Pass.fuel) andalso Option.valOf (!Pass.fuel) = 7, "BackendCli --fuel=7");
+         assert (!Lower.checkCasts, "BackendCli --check-casts");
+         assert (!CompilerSettings.midRoundTrip, "BackendCli --mid-roundtrip");
+         assert (#loopify (!MidOptions.current) = MidOptions.On, "BackendCli --loopify=on")
+       end;
+
+       (* StoreCli flags & resolvePaths & filterDeltaEvalUnits & withLinkMemo *)
+       let
+         val sOpts = StoreCli.newStoreOpts ()
+         fun runS args =
+           case args of
+             [] => []
+           | a :: r =>
+               case StoreCli.step StoreCli.defaultConfig sOpts args of
+                 BackendCli.Handled rest => runS rest
+               | BackendCli.Refused msg => raise TestFail ("StoreCli unexpected Refused: " ^ msg)
+               | BackendCli.Other => a :: runS r
+         val left = runS ["--store", "/tmp/st", "--layer", "/tmp/l1", "--snapshot=/tmp/snap",
+                          "--verify-store", "--show-units", "prog.sml"]
+         val snap = StoreCli.snapshotOpts sOpts
+         val resolved = StoreCli.resolvePaths {
+           storeFor = TestStore.storeFor,
+           store = #store snap,
+           noStore = #noStore snap,
+           layers = #layers snap,
+           snapshot = #snapshot snap,
+           whole = #whole snap,
+           root = "prog.sml"
+         }
+       in
+         assert (left = ["prog.sml"], "StoreCli left prog.sml");
+         assert (#verifyStore snap, "StoreCli --verify-store");
+         assert (#showUnits snap, "StoreCli --show-units");
+         assert (#storeDir resolved = SOME "/tmp/st", "StoreCli resolvePaths storeDir");
+         assert (#readLayers resolved = ["/tmp/l1", "/tmp/snap"], "StoreCli resolvePaths readLayers")
+       end;
+
+       let
+         val u1 : Link.unitCode = {
+           code = {consts = [], nglobals = 0, funcs = [], files = [], inlines = [], nlabels = 0,
+                   globalReps = [], expects = Code.expectsNothing},
+           identity = "sup1", provenance = NONE, globals = [], imports = [], exports = []
+         }
+         val u2 : Link.unitCode = {
+           code = {consts = [], nglobals = 0, funcs = [], files = [], inlines = [], nlabels = 0,
+                   globalReps = [], expects = Code.expectsNothing},
+           identity = "eval_only", provenance = NONE, globals = [], imports = [], exports = []
+         }
+         val delta = StoreCli.filterDeltaEvalUnits ([u1], [u1, u2])
+       in
+         assertEqInt (List.length delta, 1, "filterDeltaEvalUnits length");
+         assertEqStr (#identity (List.hd delta), "eval_only", "filterDeltaEvalUnits identity")
+       end;
+
+       let
+         val outPath = OS.Path.joinDirFile {dir = tmpDir, file = "memo.rbc"}
+         val stored : string option ref = ref NONE
+         val events : string list ref = ref []
+         val () = StoreCli.withLinkMemo {
+           memoFits = true,
+           verify = false,
+           out = outPath,
+           find = fn () => !stored,
+           verifyFind = fn () => !stored,
+           store = fn b => stored := SOME b,
+           produce = fn () => StoreCli.writeBytes (outPath, "BYTES1"),
+           onMismatch = fn () => TestFail "mismatch",
+           say = fn s => events := s :: !events
+         }
+         val () = StoreCli.withLinkMemo {
+           memoFits = true,
+           verify = false,
+           out = outPath,
+           find = fn () => !stored,
+           verifyFind = fn () => !stored,
+           store = fn b => stored := SOME b,
+           produce = fn () => raise TestFail "should hit cache",
+           onMismatch = fn () => TestFail "mismatch",
+           say = fn s => events := s :: !events
+         }
+       in
+         assert (!events = ["cached", "compiled"], "withLinkMemo compiled then cached")
+       end;
+       restore ())
+      handle e => (restore (); raise e)
+    end
+
+  fun main () : unit =
+    (testMidBuilderBoundsAndHelpers ();
+     withTempDir (fn d =>
+       (testSupportAndRlb1 d;
+        testStoreAndBugs d;
+        testCliAndLinkMemo d));
+     print "mid-infra-tests: ALL PASSED\n")
+end
+
+val () = MidInfraTests.main ()

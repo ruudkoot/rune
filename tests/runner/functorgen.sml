@@ -1185,20 +1185,7 @@ struct
      (a glob, * for any) and a text its message has; a failure it covers is
      counted and the program goes on to its next mode *)
   type known = {mode : string, text : string, why : string}
-  fun glob (pat, s) =
-    case String.fields (fn ch => ch = #"*") pat of
-      [whole] => whole = s
-    | first :: rest =>
-        let
-          fun go (at, []) = true
-            | go (at, [last]) = size s - at >= size last andalso String.isSuffix last s
-            | go (at, piece :: more) =
-                (case List.find (fn i => String.isPrefix piece (String.extract (s, i, NONE)))
-                                (List.tabulate (Int.max (0, size s - at - size piece + 1), fn i => at + i)) of
-                   SOME i => go (i + size piece, more)
-                 | NONE => false)
-        in String.isPrefix first s andalso go (size first, rest) end
-    | [] => s = ""
+  val glob = Expectations.glob
   fun readKnown file : known list =
     List.mapPartial (fn l => case List.map (fn f => String.concatWith " " (String.tokens Char.isSpace f)) (String.fields (fn ch => ch = #"|") l) of
                                [m, t, why] => if String.isPrefix "#" m then NONE else SOME {mode = m, text = t, why = why}

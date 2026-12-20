@@ -13,7 +13,7 @@ struct
     relForLinks : string option
   }
 
-  fun toLower s = String.map Char.toLower s
+  val toLower = Ascii.toLower
 
   fun member (x : string, xs : string list) : bool =
     List.exists (fn y => y = x) xs

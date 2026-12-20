@@ -94,7 +94,7 @@ Tight limits suitable for untrusted public inputs and 16 MiB fixed-heap testing.
 
 ## See also
 
-[`MATHML_ERROR`](../sig/MATHML_ERROR.md), [`MATHML_XML`](../sig/MATHML_XML.md), [`MATHML_CONTENT`](../sig/MATHML_CONTENT.md), [`MATHML_EVAL`](../sig/MATHML_EVAL.md)
+[`MATHML_ERROR`](../sig/MATHML_ERROR.md), [`MATHML_XML`](../sig/MATHML_XML.md), [`MATHML_CONTENT`](../sig/MATHML_CONTENT.md), `MATHML_EVAL`
 
 ---
 

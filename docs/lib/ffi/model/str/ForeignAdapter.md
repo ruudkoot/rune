@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure ForeignAdapter : FOREIGN_ADAPTER
+structure ForeignAdapter :> FOREIGN_ADAPTER
 ```
 
 ## Members

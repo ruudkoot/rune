@@ -20,6 +20,132 @@ struct
       val compare = Money.compareMarketId
     end)
 
+  val stdNormal : Dist.t = Dist.Normal {mu = 0.0, sigma = 1.0}
+
+  fun normPdf (x : real) : real = Dist.pdf stdNormal x
+
+  fun clamp (x : real, lo : real, hi : real) : real =
+    Real.max (lo, Real.min (hi, x))
+
+  fun tryOpt (f : unit -> 'a) : 'a option =
+    SOME (f ()) handle Money.FinanceError _ => NONE
+
+  fun listLastOpt [] = NONE
+    | listLastOpt [x] = SOME x
+    | listLastOpt (_ :: rest) = listLastOpt rest
+
+  fun act365Frac (asOf : CivilDate.t, d : CivilDate.t) : real =
+    Real.fromInt (CivilDate.diffDays (asOf, d)) / 365.0
+
+  fun checkFinite mkExn (whereName : string, label : string, x : real) : real =
+    if Real.isFinite x then x
+    else raise (mkExn (whereName, label ^ " must be finite"))
+
+  fun checkPosFinite mkExn (whereName : string, label : string, x : real) : real =
+    if Real.isFinite x andalso x > 0.0 then x
+    else raise (mkExn (whereName, label ^ " must be finite and strictly positive"))
+
+  fun checkNonNegFinite mkExn (whereName : string, label : string, x : real) : real =
+    if Real.isFinite x andalso x >= 0.0 then x
+    else raise (mkExn (whereName, label ^ " must be finite and non-negative"))
+
+  fun checkNonEmpty mkExn (whereName : string, label : string, s : string) : string =
+    if String.size s > 0 then s
+    else raise (mkExn (whereName, label ^ " must be non-empty"))
+
+  fun safeYearFrac mkExn (whereName : string, dc : BusinessCalendar.day_count, d1 : CivilDate.t, d2 : CivilDate.t) : real =
+    let
+      val tau =
+        BusinessCalendar.yearFraction dc (d1, d2)
+        handle CivilDate.CalendarError msg => raise (mkExn (whereName, "day-count error: " ^ msg))
+    in
+      checkFinite mkExn (whereName, "yearFraction", tau)
+    end
+
+  fun safeGenerateSchedule mkExn (whereName : string, spec : BusinessCalendar.schedule_spec) : CivilDate.t list =
+    BusinessCalendar.generateSchedule spec
+    handle CivilDate.CalendarError msg => raise (mkExn (whereName, "invalid schedule: " ^ msg))
+
+  fun schedulePeriods mkExn (whereName : string, spec : BusinessCalendar.schedule_spec) : (CivilDate.t * CivilDate.t) list =
+    let
+      val dates = safeGenerateSchedule mkExn (whereName, spec)
+      fun pairUp (ds, acc) =
+        case ds of
+          [] => List.rev acc
+        | [_] => List.rev acc
+        | d1 :: (rest as d2 :: _) =>
+            (case CivilDate.compare (d1, d2) of
+               LESS => pairUp (rest, (d1, d2) :: acc)
+             | _ => raise (mkExn (whereName, "schedule produced non-increasing dates")))
+      val periods = pairUp (dates, [])
+    in
+      case periods of
+        [] => raise (mkExn (whereName, "schedule produced fewer than 2 dates"))
+      | _ => periods
+    end
+
+  fun lookupNotional (defaultN : real, schedOpt : (CivilDate.t * real) list option, d : CivilDate.t) : real =
+    case schedOpt of
+      NONE => defaultN
+    | SOME rows =>
+        let
+          fun go ([], cur) = cur
+            | go ((dt, nv) :: rest, cur) =
+                if CivilDate.compare (dt, d) <> GREATER then go (rest, nv)
+                else cur
+        in
+          go (rows, defaultN)
+        end
+
+  fun partitionPastFuture (asOf : CivilDate.t, dates : CivilDate.t vector) : CivilDate.t list * CivilDate.t list =
+    let
+      val len = Vector.length dates
+      fun go (i, pastRev, futRev) =
+        if i >= len then (List.rev pastRev, List.rev futRev)
+        else
+          let
+            val d = Vector.sub (dates, i)
+          in
+            case CivilDate.compare (d, asOf) of
+              LESS => go (i + 1, d :: pastRev, futRev)
+            | _ => go (i + 1, pastRev, d :: futRev)
+          end
+    in
+      go (0, [], [])
+    end
+
+  fun mergeSortedTimes (a : real list, b : real list) : real list =
+    case (a, b) of
+      ([], ys) => ys
+    | (xs, []) => xs
+    | (x :: xt, y :: yt) =>
+        if Real.abs (x - y) <= 1.0e~12 then x :: mergeSortedTimes (xt, yt)
+        else if x < y then x :: mergeSortedTimes (xt, y :: yt)
+        else y :: mergeSortedTimes (x :: xt, yt)
+
+  fun filterOpenInterval (lo : real, hi : real, xs : real vector, len : int) : real list =
+    let
+      fun go (i, acc) =
+        if i >= len then List.rev acc
+        else
+          let
+            val x = Vector.sub (xs, i)
+          in
+            if x >= hi - 1.0e~12 then List.rev acc
+            else if x > lo + 1.0e~12 then go (i + 1, x :: acc)
+            else go (i + 1, acc)
+          end
+    in
+      go (0, [])
+    end
+
+  fun sha256Parts (parts : string list) : string =
+    let
+      val ctx = List.foldl (fn (s, c) => Sha256.updateString (c, s)) Sha256.empty parts
+    in
+      Sha256.finishHex ctx
+    end
+
   (* Exact ISDA exponential sub-interval integrals:
      phi1(k, dt) = integral_0^dt exp(-k * x) dx
      phi2(k, dt) = integral_0^dt x * exp(-k * x) dx *)
@@ -45,6 +171,91 @@ struct
       else
         (1.0 - (1.0 + x) * Math.exp (~x)) / (k * k)
     end
+
+  (* Hull-White 1F (G1++ / Brigo-Mercurio) exact formulas. *)
+  fun hw1fB (a : real, u : real) : real =
+    if u <= 0.0 then 0.0
+    else
+      let
+        val z = a * u
+      in
+        if z < 1.0e~3 then
+          u * (1.0 - z * (0.5 - z * (1.0 / 6.0 - z * (1.0 / 24.0 - z * (1.0 / 120.0 - z / 720.0)))))
+        else
+          ~(Special.expm1 (~z)) / a
+      end
+
+  fun hw1fC (a : real, u : real) : real =
+    if u <= 0.0 then 0.0
+    else
+      let
+        val z = a * u
+      in
+        if z < 1.0e~3 then
+          u * u * (0.5 - z * (1.0 / 6.0 - z * (1.0 / 24.0 - z * (1.0 / 120.0 - z / 720.0))))
+        else
+          (u - hw1fB (a, u)) / a
+      end
+
+  fun hw1fVr ({meanReversion = a, sigma} : {meanReversion : real, sigma : real}, u : real) : real =
+    if u <= 0.0 orelse Real.== (sigma, 0.0) then 0.0
+    else
+      let
+        val z = a * u
+        val s2 = sigma * sigma
+      in
+        if z < 1.0e~3 then
+          s2 * u * u * u * (1.0 / 3.0 - z * (0.25 - z * (7.0 / 60.0 - z * (1.0 / 24.0 - z * (31.0 / 2520.0)))))
+        else
+          let
+            val b = ~(Special.expm1 (~z)) / a
+            val term2 = ~(Special.expm1 (~2.0 * z)) / (2.0 * a)
+          in
+            Real.max (0.0, (s2 / (a * a)) * (u - 2.0 * b + term2))
+          end
+      end
+
+  fun hw1fVarX ({meanReversion = a, sigma} : {meanReversion : real, sigma : real}, dt : real) : real =
+    if dt <= 0.0 orelse Real.== (sigma, 0.0) then 0.0
+    else
+      let
+        val z = a * dt
+        val s2 = sigma * sigma
+      in
+        if 2.0 * z < 1.0e~3 then
+          s2 * dt * (1.0 - z * (1.0 - z * (2.0 / 3.0 - z * (1.0 / 3.0 - z * (2.0 / 15.0)))))
+        else
+          Real.max (0.0, (s2 / (2.0 * a)) * (~(Special.expm1 (~2.0 * z))))
+      end
+
+  fun fxVolCandidates (bCode : string, qCode : string) : (string * bool) list = [
+    (bCode ^ qCode ^ "-VOL", false),
+    (qCode ^ bCode ^ "-VOL", true),
+    (bCode ^ "/" ^ qCode ^ "-VOL", false),
+    (qCode ^ "/" ^ bCode ^ "-VOL", true),
+    (bCode ^ qCode, false),
+    (qCode ^ bCode, true),
+    (bCode ^ "/" ^ qCode, false),
+    (qCode ^ "/" ^ bCode, true),
+    ("FX-" ^ bCode ^ qCode, false),
+    ("FX-" ^ qCode ^ bCode, true),
+    ("FX:" ^ bCode ^ "/" ^ qCode, false),
+    ("FX:" ^ qCode ^ "/" ^ bCode, true)
+  ]
+
+  fun resolveDiscountCurveOpt {findDefault, findById, currencyOf, depCurveIds, ccy} =
+    case tryOpt findDefault of
+      SOME yc => SOME yc
+    | NONE =>
+        let
+          fun find [] = NONE
+            | find (cid :: rest) =
+                (case tryOpt (fn () => findById cid) of
+                   SOME yc => if currencyOf yc = ccy then SOME yc else find rest
+                 | NONE => find rest)
+        in
+          find depCurveIds
+        end
 
   (* Safeguarded Brent root-finder delegating to Optimize.brent and mapping
      failures into Money.FinanceError with caller context. *)

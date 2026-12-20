@@ -6,14 +6,14 @@
 | --- | --- |
 | Signature | [`SGML_DOC`](../sig/SGML_DOC.md) |
 | Status | required |
-| Members | 33 |
+| Members | 35 |
 | Tests | not listed |
 | Source | [lib/sgml/sgml\_doc.sml](../../../../lib/sgml/sgml_doc.sml) |
 
 ## Synopsis
 
 ```sml
-structure SgmlDoc :> SGML_DOC
+structure SgmlDoc : SGML_DOC
 ```
 
 Lossless span-preserving Concrete Syntax Tree updater for SGML files.
@@ -25,7 +25,7 @@ What each means is on [`SGML_DOC`](../sig/SGML_DOC.md); the types are this struc
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`diff_stats`](../sig/SGML_DOC.md#type-diff_stats) | `{deletedNodes : int, insertedNodes : int, preservedBytes : int, rewrittenNodes : int, totalBytes : int}` |
-| type | [`doc`](../sig/SGML_DOC.md#type-doc) | *a type of its own* |
+| type | [`doc`](../sig/SGML_DOC.md#type-doc) | `{cfg : SgmlConfig.config, curSource : string, deleted : int, encoding : Encoding.scheme, hadBom : bool, index : {comments : {bodySpan : int * int, fullSpan : int * int} list, doctypeSpan : (int * int) option, internalEntities : {fullSpan : int * int, name : string, quote : string, valSpan : int * int} list, markedSections : {fullSpan : int * int, status : SgmlStream.marked_section_status, statusSpan : int * int} list, pis : {bodySpan : int * int, fullSpan : int * int} list, rootElem : cst_elem_rec option, subsetInsertOffset : int option, subsetSpan : (int * int) option}, inserted : int, logical : Sgml.document_rec, origSource : string, rewritten : int}` |
 | type | [`edit_options`](../sig/SGML_DOC.md#type-edit_options) | `{expandEntityOnEdit : bool, materializeOmittedTags : bool, preserveQuoteStyle : bool}` |
 | val | [`addInternalEntity`](../sig/SGML_DOC.md#val-addinternalentity) | `doc * string * string -> doc` |
 | val | [`appendChild`](../sig/SGML_DOC.md#val-appendchild) | `doc * SgmlPath.step list * Sgml.node -> doc` |
@@ -33,6 +33,7 @@ What each means is on [`SGML_DOC`](../sig/SGML_DOC.md); the types are this struc
 | val | [`deleteInternalEntity`](../sig/SGML_DOC.md#val-deleteinternalentity) | `doc * string -> doc` |
 | val | [`deleteNode`](../sig/SGML_DOC.md#val-deletenode) | `doc * SgmlPath.step list -> doc` |
 | val | [`diffStats`](../sig/SGML_DOC.md#val-diffstats) | `doc -> diff_stats` |
+| val | [`fromDocument`](../sig/SGML_DOC.md#val-fromdocument) | `Sgml.document_rec -> doc` |
 | val | [`insertAfter`](../sig/SGML_DOC.md#val-insertafter) | `doc * SgmlPath.step list * Sgml.node -> doc` |
 | val | [`insertBefore`](../sig/SGML_DOC.md#val-insertbefore) | `doc * SgmlPath.step list * Sgml.node -> doc` |
 | val | [`parse`](../sig/SGML_DOC.md#val-parse) | `string -> doc` |
@@ -52,6 +53,7 @@ What each means is on [`SGML_DOC`](../sig/SGML_DOC.md); the types are this struc
 | val | [`setPI`](../sig/SGML_DOC.md#val-setpi) | `doc * int * string -> doc` |
 | val | [`setText`](../sig/SGML_DOC.md#val-settext) | `doc * SgmlPath.step list * string -> doc` |
 | val | [`toBytes`](../sig/SGML_DOC.md#val-tobytes) | `doc -> Word8Vector.vector` |
+| val | [`toDocument`](../sig/SGML_DOC.md#val-todocument) | `doc -> Sgml.document_rec` |
 | val | [`toSgml`](../sig/SGML_DOC.md#val-tosgml) | `doc -> Sgml.document_rec` |
 | val | [`toString`](../sig/SGML_DOC.md#val-tostring) | `doc -> string` |
 | val | [`updateFile`](../sig/SGML_DOC.md#val-updatefile) | `SgmlConfig.config -> string -> (doc -> doc) -> diff_stats` |

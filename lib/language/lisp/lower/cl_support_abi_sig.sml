@@ -3,7 +3,7 @@
    (`bin/rlisp.support.layer`, optional `bin/rlisp.eval.layer`, and
    `bin/rlisp.stdlib.layer`; docs/plans/language/lisp.md, D7, D11, M7, M8).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_SUPPORT_ABI =
 sig
   (* ---- Types and exceptions ---- *)

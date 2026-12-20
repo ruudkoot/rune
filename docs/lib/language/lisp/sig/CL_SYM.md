@@ -1,6 +1,6 @@
 # signature CL_SYM
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_SYM**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_SYM**
 
 |  |  |
 | --- | --- |
