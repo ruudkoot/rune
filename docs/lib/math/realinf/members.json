@@ -5954,6 +5954,167 @@
      "spec": "val lambertWComplex : int -> int * ComplexBall.t -> ComplexBall.t",
      "doc": "`lambertWComplex prec (branch, z)` computes complex Lambert `W_k(z)` certified by Krawczyk iteration.\n\n",
      "page": "sig/SPECIAL_BALL.md#val-lambertwcomplex"
+    },
+    {
+     "kind": "type",
+     "name": "gamma_mellin_data",
+     "spec": "type gamma_mellin_data",
+     "doc": "Precomputed inverse Mellin transform data for Gamma products (`L`\\-function kernels).\n\n",
+     "page": "sig/SPECIAL_BALL.md#type-gamma_mellin_data"
+    },
+    {
+     "kind": "val",
+     "name": "gammaHalf",
+     "spec": "val gammaHalf : int -> int -> RealBall.t",
+     "doc": "`gammaHalf prec n` computes `Gamma(n + 1/2)` as a certified `RealBall.t`.\n\n**Equivalents** PARI/GP `gammah`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-gammahalf"
+    },
+    {
+     "kind": "val",
+     "name": "hyperU",
+     "spec": "val hyperU : int -> ComplexBall.t * ComplexBall.t * ComplexBall.t -> ComplexBall.t",
+     "doc": "`hyperU prec (a, b, z)` computes Tricomi's confluent hypergeometric function `U(a, b, z)`.\n\n**Equivalents** PARI/GP `hyperu`; FLINT `acb_hypgeom_u`; Mathematica `HypergeometricU`; mpmath `hyperu`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-hyperu"
+    },
+    {
+     "kind": "val",
+     "name": "besselH1",
+     "spec": "val besselH1 : int -> ComplexBall.t * ComplexBall.t -> ComplexBall.t",
+     "doc": "`besselH1 prec (nu, z)` computes the Hankel function of the first kind `H_nu^(1)(z)`.\n\n**Equivalents** PARI/GP `besselh1`; Mathematica `HankelH1`; mpmath `hankel1`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-besselh1"
+    },
+    {
+     "kind": "val",
+     "name": "besselH2",
+     "spec": "val besselH2 : int -> ComplexBall.t * ComplexBall.t -> ComplexBall.t",
+     "doc": "`besselH2 prec (nu, z)` computes the Hankel function of the second kind `H_nu^(2)(z)`.\n\n**Equivalents** PARI/GP `besselh2`; Mathematica `HankelH2`; mpmath `hankel2`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-besselh2"
+    },
+    {
+     "kind": "val",
+     "name": "besselJH",
+     "spec": "val besselJH : int -> int * ComplexBall.t -> ComplexBall.t",
+     "doc": "`besselJH prec (n, z)` computes `J_{n + 1/2}(z)` for integer `n`.\n\n**Equivalents** PARI/GP `besseljh`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-besseljh"
+    },
+    {
+     "kind": "val",
+     "name": "besselJZero",
+     "spec": "val besselJZero : int -> RealBall.t * int -> RealBall.t",
+     "doc": "`besselJZero prec (nu, k)` computes the `k`\\-th positive zero (`k >= 1`) of `J_nu(x)` (`nu > ~1`).\n\n**Equivalents** PARI/GP `besseljzero`; Mathematica `BesselJZero`; mpmath `besseljzero`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-besseljzero"
+    },
+    {
+     "kind": "val",
+     "name": "besselYZero",
+     "spec": "val besselYZero : int -> RealBall.t * int -> RealBall.t",
+     "doc": "`besselYZero prec (nu, k)` computes the `k`\\-th positive zero (`k >= 1`) of `Y_nu(x)` (`nu > ~1`).\n\n**Equivalents** PARI/GP `besselyzero`; Mathematica `BesselYZero`; mpmath `besselyzero`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-besselyzero"
+    },
+    {
+     "kind": "val",
+     "name": "lerchPhi",
+     "spec": "val lerchPhi : int -> ComplexBall.t * ComplexBall.t * ComplexBall.t -> ComplexBall.t",
+     "doc": "`lerchPhi prec (lam, s, a)` computes the Lerch transcendent `Phi(lam, s, a) = sum_{n>=0} lam^n / (n + a)^s`.\n\n**Equivalents** PARI/GP `lerchphi`; FLINT `acb_dirichlet_lerch_phi`; Mathematica `LerchPhi`; mpmath `lerchphi`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-lerchphi"
+    },
+    {
+     "kind": "val",
+     "name": "lerchZeta",
+     "spec": "val lerchZeta : int -> RealBall.t * ComplexBall.t * RealBall.t -> ComplexBall.t",
+     "doc": "`lerchZeta prec (lam, s, a)` computes the Lerch zeta function `L(lam, s, a) = sum_{n>=0} exp(2*pi*i*n*lam) / (n + a)^s`.\n\n**Equivalents** PARI/GP `lerchzeta`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-lerchzeta"
+    },
+    {
+     "kind": "val",
+     "name": "polylogMult",
+     "spec": "val polylogMult : int -> int list * ComplexBall.t list -> ComplexBall.t",
+     "doc": "`polylogMult prec (sList, zList)` computes the multiple polylogarithm `Li_{s_1, ..., s_r}(z_1, ..., z_r)`.\n\n**Equivalents** PARI/GP `polylogmult`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-polylogmult"
+    },
+    {
+     "kind": "val",
+     "name": "zetaMult",
+     "spec": "val zetaMult : int -> int list -> RealBall.t",
+     "doc": "`zetaMult prec sList` computes the multiple zeta value `zeta(s_1, ..., s_r)` (`s_1 >= 2`).\n\n**Equivalents** PARI/GP `zetamult`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-zetamult"
+    },
+    {
+     "kind": "val",
+     "name": "zetaMultAll",
+     "spec": "val zetaMultAll : int -> int -> RealBall.t vector",
+     "doc": "`zetaMultAll prec weight` computes all multiple zeta values up to `weight` indexed by binary compositions.\n\n**Equivalents** PARI/GP `zetamultall`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-zetamultall"
+    },
+    {
+     "kind": "val",
+     "name": "zetaMultConvert",
+     "spec": "val zetaMultConvert : int list * int -> int list",
+     "doc": "`zetaMultConvert (sList, formatFlag)` converts between evec, avec, and index MZV representations.\n\n**Equivalents** PARI/GP `zetamultconvert`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-zetamultconvert"
+    },
+    {
+     "kind": "val",
+     "name": "zetaMultDual",
+     "spec": "val zetaMultDual : int list -> int list",
+     "doc": "`zetaMultDual sList` computes the dual admissible MZV index tuple of `sList`.\n\n**Equivalents** PARI/GP `zetamultdual`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-zetamultdual"
+    },
+    {
+     "kind": "val",
+     "name": "gammaMellinInvInit",
+     "spec": "val gammaMellinInvInit : int -> {gammaShifts : ComplexBall.t list, derivOrder : int} -> gamma_mellin_data",
+     "doc": "`gammaMellinInvInit prec {gammaShifts, derivOrder}` precomputes inverse Mellin data for `prod Gamma((s + a_j)/2)`.\n\n**Equivalents** PARI/GP `gammamellininvinit`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-gammamellininvinit"
+    },
+    {
+     "kind": "val",
+     "name": "gammaMellinInv",
+     "spec": "val gammaMellinInv : int -> gamma_mellin_data * ComplexBall.t -> ComplexBall.t",
+     "doc": "`gammaMellinInv prec (data, t)` evaluates the inverse Mellin transform `K(t)` at `t`.\n\n**Equivalents** PARI/GP `gammamellininv`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-gammamellininv"
+    },
+    {
+     "kind": "val",
+     "name": "gammaMellinInvAsymp",
+     "spec": "val gammaMellinInvAsymp : int -> ComplexBall.t list * ComplexBall.t * int -> ComplexBall.t",
+     "doc": "`gammaMellinInvAsymp prec (gammaShifts, t, derivOrder)` evaluates the asymptotic expansion of `K(t)` for large `t`.\n\n**Equivalents** PARI/GP `gammamellininvasymp`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-gammamellininvasymp"
+    },
+    {
+     "kind": "val",
+     "name": "dedekindEta",
+     "spec": "val dedekindEta : int -> ComplexBall.t -> ComplexBall.t",
+     "doc": "`dedekindEta prec tau` computes Dedekind's eta function `eta(tau)` on the upper half-plane `Im(tau) > 0`.\n\n**Equivalents** PARI/GP `eta`; FLINT `acb_modular_eta`; Mathematica `DedekindEta`; SageMath `dedekind_eta`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-dedekindeta"
+    },
+    {
+     "kind": "val",
+     "name": "weber",
+     "spec": "val weber : int -> int * ComplexBall.t -> ComplexBall.t",
+     "doc": "`weber prec (kind, tau)` computes Weber's modular functions `f(tau)` (`kind=0`), `f_1(tau)` (`kind=1`), or `f_2(tau)` (`kind=2`).\n\n**Equivalents** PARI/GP `weber`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-weber"
+    },
+    {
+     "kind": "val",
+     "name": "thetaNull",
+     "spec": "val thetaNull : int -> ComplexBall.t * int -> ComplexBall.t",
+     "doc": "`thetaNull prec (q, k)` evaluates `theta_1^(k)(0, q)` / theta nullwert derivatives.\n\n**Equivalents** PARI/GP `thetanull`, `thetanullk`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-thetanull"
+    },
+    {
+     "kind": "val",
+     "name": "ellJacobi",
+     "spec": "val ellJacobi : int -> ComplexBall.t * ComplexBall.t -> {sn : ComplexBall.t, cn : ComplexBall.t, dn : ComplexBall.t}",
+     "doc": "`ellJacobi prec (z, tau)` computes the Jacobi elliptic triple `(sn, cn, dn)` at `(z, tau)`.\n\n**Equivalents** PARI/GP `elljacobi`; FLINT `acb_elliptic_p`; Mathematica `JacobiSN`, `JacobiCN`, `JacobiDN`; mpmath `ellipfun`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-elljacobi"
+    },
+    {
+     "kind": "val",
+     "name": "rootsOf1",
+     "spec": "val rootsOf1 : int -> int -> ComplexBall.t",
+     "doc": "`rootsOf1 prec n` computes the primitive `n`\\-th root of unity `exp(2*pi*i/n)` (`n >= 1`).\n\n**Equivalents** PARI/GP `rootsof1`.\n\n",
+     "page": "sig/SPECIAL_BALL.md#val-rootsof1"
     }
    ]
   }

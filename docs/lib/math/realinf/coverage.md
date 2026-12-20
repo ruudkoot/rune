@@ -19,8 +19,8 @@ documented when a comment describes it, alone or together with the entry before 
 | [`REAL_ELEM`](sig/REAL_ELEM.md) | 44 | 44 | 100% | 44 | 44 |
 | [`REAL_INF`](sig/REAL_INF.md) | 161 | 161 | 100% | 138 | 138 |
 | [`REAL_INF_REPL`](sig/REAL_INF_REPL.md) | 14 | 14 | 100% | 14 | 14 |
-| [`SPECIAL_BALL`](sig/SPECIAL_BALL.md) | 95 | 95 | 100% | 95 | 95 |
-| **all** | 839 | 839 | 100% | 769 | 769 |
+| [`SPECIAL_BALL`](sig/SPECIAL_BALL.md) | 118 | 118 | 100% | 117 | 117 |
+| **all** | 862 | 862 | 100% | 791 | 791 |
 
 ## Members a signature describes
 
@@ -29,7 +29,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-14 structures have a page, with 839 members, of which 839 (100%) are described by a signature.
+14 structures have a page, with 862 members, of which 862 (100%) are described by a signature.
 
 ## Examples that are run
 

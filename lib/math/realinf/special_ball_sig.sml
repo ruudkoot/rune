@@ -308,4 +308,125 @@ sig
 
   (* `lambertWComplex prec (branch, z)` computes complex Lambert `W_k(z)` certified by Krawczyk iteration. *)
   val lambertWComplex : int -> int * ComplexBall.t -> ComplexBall.t
+
+  (* ---- Gamma half-integers, Tricomi U, and Bessel/Hankel additions ---- *)
+
+  (* Precomputed inverse Mellin transform data for Gamma products (`L`-function kernels). *)
+  type gamma_mellin_data
+
+  (* `gammaHalf prec n` computes `Gamma(n + 1/2)` as a certified `RealBall.t`.
+
+     Equivalents: PARI/GP `gammah`. *)
+  val gammaHalf : int -> int -> RealBall.t
+
+  (* `hyperU prec (a, b, z)` computes Tricomi's confluent hypergeometric function `U(a, b, z)`.
+
+     Equivalents: PARI/GP `hyperu`; FLINT `acb_hypgeom_u`; Mathematica `HypergeometricU`; mpmath `hyperu`. *)
+  val hyperU : int -> ComplexBall.t * ComplexBall.t * ComplexBall.t -> ComplexBall.t
+
+  (* `besselH1 prec (nu, z)` computes the Hankel function of the first kind `H_nu^(1)(z)`.
+
+     Equivalents: PARI/GP `besselh1`; Mathematica `HankelH1`; mpmath `hankel1`. *)
+  val besselH1 : int -> ComplexBall.t * ComplexBall.t -> ComplexBall.t
+
+  (* `besselH2 prec (nu, z)` computes the Hankel function of the second kind `H_nu^(2)(z)`.
+
+     Equivalents: PARI/GP `besselh2`; Mathematica `HankelH2`; mpmath `hankel2`. *)
+  val besselH2 : int -> ComplexBall.t * ComplexBall.t -> ComplexBall.t
+
+  (* `besselJH prec (n, z)` computes `J_{n + 1/2}(z)` for integer `n`.
+
+     Equivalents: PARI/GP `besseljh`. *)
+  val besselJH : int -> int * ComplexBall.t -> ComplexBall.t
+
+  (* `besselJZero prec (nu, k)` computes the `k`-th positive zero (`k >= 1`) of `J_nu(x)` (`nu > ~1`).
+
+     Equivalents: PARI/GP `besseljzero`; Mathematica `BesselJZero`; mpmath `besseljzero`. *)
+  val besselJZero : int -> RealBall.t * int -> RealBall.t
+
+  (* `besselYZero prec (nu, k)` computes the `k`-th positive zero (`k >= 1`) of `Y_nu(x)` (`nu > ~1`).
+
+     Equivalents: PARI/GP `besselyzero`; Mathematica `BesselYZero`; mpmath `besselyzero`. *)
+  val besselYZero : int -> RealBall.t * int -> RealBall.t
+
+  (* ---- Lerch transcendent, multiple polylogarithms, and multiple zeta values ---- *)
+
+  (* `lerchPhi prec (lam, s, a)` computes the Lerch transcendent `Phi(lam, s, a) = sum_{n>=0} lam^n / (n + a)^s`.
+
+     Equivalents: PARI/GP `lerchphi`; FLINT `acb_dirichlet_lerch_phi`; Mathematica `LerchPhi`; mpmath `lerchphi`. *)
+  val lerchPhi : int -> ComplexBall.t * ComplexBall.t * ComplexBall.t -> ComplexBall.t
+
+  (* `lerchZeta prec (lam, s, a)` computes the Lerch zeta function `L(lam, s, a) = sum_{n>=0} exp(2*pi*i*n*lam) / (n + a)^s`.
+
+     Equivalents: PARI/GP `lerchzeta`. *)
+  val lerchZeta : int -> RealBall.t * ComplexBall.t * RealBall.t -> ComplexBall.t
+
+  (* `polylogMult prec (sList, zList)` computes the multiple polylogarithm `Li_{s_1, ..., s_r}(z_1, ..., z_r)`.
+
+     Equivalents: PARI/GP `polylogmult`. *)
+  val polylogMult : int -> int list * ComplexBall.t list -> ComplexBall.t
+
+  (* `zetaMult prec sList` computes the multiple zeta value `zeta(s_1, ..., s_r)` (`s_1 >= 2`).
+
+     Equivalents: PARI/GP `zetamult`. *)
+  val zetaMult : int -> int list -> RealBall.t
+
+  (* `zetaMultAll prec weight` computes all multiple zeta values up to `weight` indexed by binary compositions.
+
+     Equivalents: PARI/GP `zetamultall`. *)
+  val zetaMultAll : int -> int -> RealBall.t vector
+
+  (* `zetaMultConvert (sList, formatFlag)` converts between evec, avec, and index MZV representations.
+
+     Equivalents: PARI/GP `zetamultconvert`. *)
+  val zetaMultConvert : int list * int -> int list
+
+  (* `zetaMultDual sList` computes the dual admissible MZV index tuple of `sList`.
+
+     Equivalents: PARI/GP `zetamultdual`. *)
+  val zetaMultDual : int list -> int list
+
+  (* ---- Inverse Mellin transforms of Gamma products (Dokchitser/Molin kernels) ---- *)
+
+  (* `gammaMellinInvInit prec {gammaShifts, derivOrder}` precomputes inverse Mellin data for `prod Gamma((s + a_j)/2)`.
+
+     Equivalents: PARI/GP `gammamellininvinit`. *)
+  val gammaMellinInvInit : int -> {gammaShifts : ComplexBall.t list, derivOrder : int} -> gamma_mellin_data
+
+  (* `gammaMellinInv prec (data, t)` evaluates the inverse Mellin transform `K(t)` at `t`.
+
+     Equivalents: PARI/GP `gammamellininv`. *)
+  val gammaMellinInv : int -> gamma_mellin_data * ComplexBall.t -> ComplexBall.t
+
+  (* `gammaMellinInvAsymp prec (gammaShifts, t, derivOrder)` evaluates the asymptotic expansion of `K(t)` for large `t`.
+
+     Equivalents: PARI/GP `gammamellininvasymp`. *)
+  val gammaMellinInvAsymp : int -> ComplexBall.t list * ComplexBall.t * int -> ComplexBall.t
+
+  (* ---- Dedekind eta, Weber functions, theta nulls, Jacobi elliptic, and roots of unity ---- *)
+
+  (* `dedekindEta prec tau` computes Dedekind's eta function `eta(tau)` on the upper half-plane `Im(tau) > 0`.
+
+     Equivalents: PARI/GP `eta`; FLINT `acb_modular_eta`; Mathematica `DedekindEta`; SageMath `dedekind_eta`. *)
+  val dedekindEta : int -> ComplexBall.t -> ComplexBall.t
+
+  (* `weber prec (kind, tau)` computes Weber's modular functions `f(tau)` (`kind=0`), `f_1(tau)` (`kind=1`), or `f_2(tau)` (`kind=2`).
+
+     Equivalents: PARI/GP `weber`. *)
+  val weber : int -> int * ComplexBall.t -> ComplexBall.t
+
+  (* `thetaNull prec (q, k)` evaluates `theta_1^(k)(0, q)` / theta nullwert derivatives.
+
+     Equivalents: PARI/GP `thetanull`, `thetanullk`. *)
+  val thetaNull : int -> ComplexBall.t * int -> ComplexBall.t
+
+  (* `ellJacobi prec (z, tau)` computes the Jacobi elliptic triple `(sn, cn, dn)` at `(z, tau)`.
+
+     Equivalents: PARI/GP `elljacobi`; FLINT `acb_elliptic_p`; Mathematica `JacobiSN`, `JacobiCN`, `JacobiDN`; mpmath `ellipfun`. *)
+  val ellJacobi : int -> ComplexBall.t * ComplexBall.t -> {sn : ComplexBall.t, cn : ComplexBall.t, dn : ComplexBall.t}
+
+  (* `rootsOf1 prec n` computes the primitive `n`-th root of unity `exp(2*pi*i/n)` (`n >= 1`).
+
+     Equivalents: PARI/GP `rootsof1`. *)
+  val rootsOf1 : int -> int -> ComplexBall.t
 end
