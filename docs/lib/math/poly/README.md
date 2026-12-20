@@ -46,6 +46,17 @@ ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`, `lib/math/algebra`,
   complete multivariate integer polynomial factorization (`factorIntMPoly`) via
   subresultant GCD, Yun square-free decomposition, and monic ideal-adic Hensel
   lifting.
+- [`RatFunc`](str/RatFunc.md) ([`RAT_FUNC_CTX`](sig/RAT_FUNC_CTX.md)): Canonical reduced univariate rational function fields
+  `K(x)` over any `RingCtx.field_ctx` with Henrici GCD-reduced arithmetic,
+  formal derivatives, evaluation, and first-class `fieldCtx` exposure.
+- [`PowerSeries`](str/PowerSeries.md) ([`POWER_SERIES_CTX`](sig/POWER_SERIES_CTX.md)): Truncated formal Laurent and power series
+  `K((x))` over any `RingCtx.ring_ctx` / `RingCtx.field_ctx` with Karatsuba
+  truncated multiplication, high-half Newton inversion, Brent-Kung composition,
+  Newton compositional reversion (`reverse` / `serreverse`), Hadamard convolution
+  (`convol`), Borel-Laplace transform (`laplace`), rational Taylor/Laurent
+  expansion (`taylor`), `exp`/`log`/`sqrt`, minimal-degree algebraic and
+  differential dependence detection (`algDep`, `diffDep`), and `valuedFieldCtx`
+  exposure.
 
 \#\# Quick start
 
@@ -67,6 +78,8 @@ val (lc, fac) = PolyFactor.factorIntPoly p
 | [`POLY`](sig/POLY.md) | Static functor signature for univariate polynomials over a compile-time `RING`. |
 | [`POLY_CTX`](sig/POLY_CTX.md) | Runtime-context univariate polynomials over any `RingCtx` / `FieldCtx` / `FiniteFieldCtx`, plus finite-field factorization and complex FFT. |
 | [`POLY_FACTOR`](sig/POLY_FACTOR.md) | Exact univariate factorization over `Z[x]` and `Q[x]`, root bounds, Sturm counting, VCA real root isolation, complex root certification, and Pade/CF. |
+| [`POWER_SERIES_CTX`](sig/POWER_SERIES_CTX.md) | Formal power and Laurent series `K((x))` over any `RingCtx` or `FieldCtx`. |
+| [`RAT_FUNC_CTX`](sig/RAT_FUNC_CTX.md) | Univariate rational function fields `K(x)` in canonical reduced form over any `FieldCtx`. |
 | [`RAT_POLY`](sig/RAT_POLY.md) | Dense univariate polynomials over `Q` (`Rational.t`) forming a Euclidean domain with Lagrange interpolation, formal integration/summation, half-GCD, and exact `Z[x]` primitive-part conversions. |
 | [`SPECIAL_POLY`](sig/SPECIAL_POLY.md) | Named families of exact number-theoretic, orthogonal, and modular polynomials. |
 

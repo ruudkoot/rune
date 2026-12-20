@@ -877,6 +877,305 @@
     }
    ]
   },
+  "POWER_SERIES_CTX": {
+   "doc": "Formal power and Laurent series `K((x))` over any `RingCtx` or `FieldCtx`.\n\nSupports reversion (`serreverse`), Hadamard convolution (`serconvol`),\nBorel-Laplace transform (`serlaplace`), Taylor expansion, `exp`/`log`/`sqrt`,\nand algebraic/differential dependence detection (`seralgdep`/`serdiffdep`).\n\n**Equivalents** PARI/GP `Ser`, `O`, `serprec`, `serchop`, `serreverse`,\n`serconvol`, `serlaplace`, `seralgdep`, `serdiffdep`, `taylor`, `truncate`;\nSageMath `LaurentSeriesRing`.\n\n",
+   "page": "sig/POWER_SERIES_CTX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "ser",
+     "spec": "type 'a ser",
+     "doc": "Truncated formal Laurent series `x^valn * sum_{k=0}^{n-1} c_k x^k + O(x^{valn + n})`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#type-ser"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : int -> 'a ser",
+     "doc": "`zero valn` returns `O(x^valn)` (zero series with precision `valn`).\n\n**Equivalents** PARI/GP `O(x^valn)`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "fromPoly",
+     "spec": "val fromPoly : 'a RingCtx.ring_ctx -> 'a PolyCtx.poly * int -> 'a ser",
+     "doc": "`fromPoly ctx (p, prec)` converts polynomial `p` to a series truncated to `prec` significant terms.\n\n**Raises** `MathError.Error` with `Domain` if `prec < 0`.\n\n**Equivalents** PARI/GP `Ser`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-frompoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoeffs",
+     "spec": "val fromCoeffs : 'a RingCtx.ring_ctx -> {valuation : int, coeffs : 'a vector} -> 'a ser",
+     "doc": "`fromCoeffs ctx {valuation, coeffs}` constructs a normalized Laurent series from explicit valuation and coefficients.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-fromcoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "valuation",
+     "spec": "val valuation : 'a ser -> int",
+     "doc": "`valuation s` returns the valuation `v` of `s`.\n\n**Equivalents** PARI/GP `valuation`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-valuation"
+    },
+    {
+     "kind": "val",
+     "name": "relPrec",
+     "spec": "val relPrec : 'a ser -> int",
+     "doc": "`relPrec s` returns the relative precision (number of significant terms `n`).\n\n**Equivalents** PARI/GP `serprec`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-relprec"
+    },
+    {
+     "kind": "val",
+     "name": "coeff",
+     "spec": "val coeff : 'a RingCtx.ring_ctx -> 'a ser * int -> 'a",
+     "doc": "`coeff ctx (s, k)` returns the coefficient of `x^k` (`#zero ctx` if `k < valuation s`).\n\n**Raises** `MathError.Error` with `Precision` if `k >= valuation s + relPrec s`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-coeff"
+    },
+    {
+     "kind": "val",
+     "name": "truncate",
+     "spec": "val truncate : 'a RingCtx.ring_ctx -> 'a ser -> 'a PolyCtx.poly",
+     "doc": "`truncate ctx s` drops the `O(x^N)` remainder and returns the polynomial part (requiring `valuation s >= 0`).\n\n**Raises** `MathError.Error` with `Domain` if `valuation s < 0`.\n\n**Equivalents** PARI/GP `truncate`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-truncate"
+    },
+    {
+     "kind": "val",
+     "name": "chop",
+     "spec": "val chop : 'a RingCtx.ring_ctx -> 'a ser * int -> 'a ser",
+     "doc": "`chop ctx (s, minDeg)` removes all terms of degree `< minDeg` from `s`.\n\n**Equivalents** PARI/GP `serchop`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-chop"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a RingCtx.ring_ctx -> 'a ser * 'a ser -> 'a ser",
+     "doc": "`add ctx (a, b)` returns `a + b`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a RingCtx.ring_ctx -> 'a ser * 'a ser -> 'a ser",
+     "doc": "`sub ctx (a, b)` returns `a - b`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a RingCtx.ring_ctx -> 'a ser -> 'a ser",
+     "doc": "`neg ctx a` returns `-a`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a RingCtx.ring_ctx -> 'a ser * 'a ser -> 'a ser",
+     "doc": "`mul ctx (a, b)` returns `a * b`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : 'a RingCtx.field_ctx -> 'a ser -> 'a ser",
+     "doc": "`inv ctx a` returns `1 / a` in `K((x))`.\n\n**Raises** `MathError.Error` with `DivByZero` if `a` is `O(x^v)`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "divF",
+     "spec": "val divF : 'a RingCtx.field_ctx -> 'a ser * 'a ser -> 'a ser",
+     "doc": "`divF ctx (a, b)` returns `a / b` in `K((x))`.\n\n**Raises** `MathError.Error` with `DivByZero` if `b` is `O(x^v)`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-divf"
+    },
+    {
+     "kind": "val",
+     "name": "deriv",
+     "spec": "val deriv : 'a RingCtx.ring_ctx -> 'a ser -> 'a ser",
+     "doc": "`deriv ctx s` computes the formal derivative `ds/dx`.\n\n**Equivalents** PARI/GP `deriv`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-deriv"
+    },
+    {
+     "kind": "val",
+     "name": "intFormal",
+     "spec": "val intFormal : 'a RingCtx.field_ctx -> 'a ser -> 'a ser",
+     "doc": "`intFormal ctx s` computes the formal antiderivative (requiring no `x^(-1)` term).\n\n**Raises** `MathError.Error` with `Domain` if `s` has a nonzero `x^(-1)` term or `DivByZero` in positive characteristic.\n\n**Equivalents** PARI/GP `intformal`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-intformal"
+    },
+    {
+     "kind": "val",
+     "name": "compose",
+     "spec": "val compose : 'a RingCtx.field_ctx -> 'a ser * 'a ser -> 'a ser",
+     "doc": "`compose ctx (f, g)` computes `f(g(x))` (requiring `valuation g >= 1`).\n\n**Raises** `MathError.Error` with `Domain` if `valuation g < 1` or `DivByZero` if `valuation f < 0` and `g` is `O(x^v)`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-compose"
+    },
+    {
+     "kind": "val",
+     "name": "reverse",
+     "spec": "val reverse : 'a RingCtx.field_ctx -> 'a ser -> 'a ser",
+     "doc": "`reverse ctx s` computes the compositional inverse `s^(-1)(x)` (requiring `valuation s = 1`).\n\n**Raises** `MathError.Error` with `Domain` if `valuation s <> 1` or `Precision` if `s` is `O(x)`.\n\n**Equivalents** PARI/GP `serreverse`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-reverse"
+    },
+    {
+     "kind": "val",
+     "name": "convol",
+     "spec": "val convol : 'a RingCtx.ring_ctx -> 'a ser * 'a ser -> 'a ser",
+     "doc": "`convol ctx (a, b)` computes the Hadamard product `sum a_k * b_k * x^k`.\n\n**Equivalents** PARI/GP `serconvol`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-convol"
+    },
+    {
+     "kind": "val",
+     "name": "laplace",
+     "spec": "val laplace : 'a RingCtx.ring_ctx -> 'a ser -> 'a ser",
+     "doc": "`laplace ctx s` computes the formal Borel-Laplace transform `sum k! * a_k * x^k` (`valuation s >= 0`).\n\n**Raises** `MathError.Error` with `Domain` if `valuation s < 0`.\n\n**Equivalents** PARI/GP `serlaplace`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-laplace"
+    },
+    {
+     "kind": "val",
+     "name": "taylor",
+     "spec": "val taylor : 'a RingCtx.field_ctx -> 'a RatFunc.rfrac * int -> 'a ser",
+     "doc": "`taylor ctx (rfrac, prec)` expands rational function `rfrac` as a power/Laurent series of relative precision `prec`.\n\n**Raises** `MathError.Error` with `Domain` if `prec < 0`.\n\n**Equivalents** PARI/GP `taylor`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-taylor"
+    },
+    {
+     "kind": "val",
+     "name": "exp",
+     "spec": "val exp : 'a RingCtx.field_ctx -> 'a ser -> 'a ser",
+     "doc": "`exp ctx s` computes `exp(s)` in characteristic 0 (`valuation s >= 1`, or `s_0 = 0`).\n\n**Raises** `MathError.Error` with `Domain` if `valuation s < 1`, or `DivByZero` in positive characteristic.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-exp"
+    },
+    {
+     "kind": "val",
+     "name": "log",
+     "spec": "val log : 'a RingCtx.field_ctx -> 'a ser -> 'a ser",
+     "doc": "`log ctx s` computes `log(s)` in characteristic 0 (`valuation s = 0`, constant term `1`).\n\n**Raises** `MathError.Error` with `Domain` if `valuation s <> 0` or constant term is not `1`, or `DivByZero` in positive characteristic.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-log"
+    },
+    {
+     "kind": "val",
+     "name": "sqrt",
+     "spec": "val sqrt : 'a RingCtx.field_ctx -> 'a ser -> 'a ser",
+     "doc": "`sqrt ctx s` computes `sqrt(s)` in characteristic `<> 2` (even valuation).\n\n**Raises** `MathError.Error` with `Domain` if characteristic is `2`, valuation is odd, or leading coefficient is not a square.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-sqrt"
+    },
+    {
+     "kind": "val",
+     "name": "algDep",
+     "spec": "val algDep : 'a RingCtx.field_ctx -> {series : 'a ser, polyDeg : int, coeffDeg : int} -> 'a PolyCtx.poly vector option",
+     "doc": "`algDep ctx {series, polyDeg, coeffDeg}` searches for a nonzero bivariate polynomial `P(x, y)` annihilating `series(x)`.\n\nRequires `deg_y P <= polyDeg` and `deg_x P <= coeffDeg`.\n\n**Raises** `MathError.Error` with `Domain` if degrees are negative or `Precision` if `series` has too few terms.\n\n**Equivalents** PARI/GP `seralgdep`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-algdep"
+    },
+    {
+     "kind": "val",
+     "name": "diffDep",
+     "spec": "val diffDep : 'a RingCtx.field_ctx -> {series : 'a ser, order : int, coeffDeg : int} -> 'a PolyCtx.poly vector option",
+     "doc": "`diffDep ctx {series, order, coeffDeg}` searches for a linear ODE `sum_{k=0}^order P_k(x) * s^(k)(x) = 0` with `deg P_k <= coeffDeg`.\n\n**Raises** `MathError.Error` with `Domain` if `order < 0` or `coeffDeg < 0` or `Precision` if `series` has too few terms.\n\n**Equivalents** PARI/GP `serdiffdep`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-diffdep"
+    },
+    {
+     "kind": "val",
+     "name": "valuedFieldCtx",
+     "spec": "val valuedFieldCtx : 'a RingCtx.field_ctx -> 'a ser RingCtx.valued_field_ctx",
+     "doc": "`valuedFieldCtx ctx` exposes `K((x))` as a `RingCtx.valued_field_ctx`.\n\n",
+     "page": "sig/POWER_SERIES_CTX.md#val-valuedfieldctx"
+    }
+   ]
+  },
+  "RAT_FUNC_CTX": {
+   "doc": "Univariate rational function fields `K(x)` in canonical reduced form over\nany `FieldCtx`.\n\n**Equivalents** PARI/GP `t_RFRAC`, `numerator`, `denominator`, `deriv`, `eval`,\n`subst`; FLINT `fmpz_poly_q.h`; SageMath `FractionField(K[x])`.\n\n",
+   "page": "sig/RAT_FUNC_CTX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "rfrac",
+     "spec": "type 'a rfrac",
+     "doc": "Reduced rational function `num / den` with monic nonzero `den` and `gcd (num, den) = 1`.\n\n",
+     "page": "sig/RAT_FUNC_CTX.md#type-rfrac"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : 'a RingCtx.field_ctx -> 'a PolyCtx.poly * 'a PolyCtx.poly -> 'a rfrac",
+     "doc": "`make ctx (num, den)` builds the canonical reduced fraction `num / den`.\n\n**Raises** `MathError.Error` with `DivByZero` if `den` is zero.\n\n",
+     "page": "sig/RAT_FUNC_CTX.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "numerator",
+     "spec": "val numerator : 'a rfrac -> 'a PolyCtx.poly",
+     "doc": "`numerator f` returns the reduced numerator polynomial.\n\n**Equivalents** PARI/GP `numerator`.\n\n",
+     "page": "sig/RAT_FUNC_CTX.md#val-numerator"
+    },
+    {
+     "kind": "val",
+     "name": "denominator",
+     "spec": "val denominator : 'a rfrac -> 'a PolyCtx.poly",
+     "doc": "`denominator f` returns the canonical monic denominator polynomial.\n\n**Equivalents** PARI/GP `denominator`.\n\n",
+     "page": "sig/RAT_FUNC_CTX.md#val-denominator"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a RingCtx.field_ctx -> 'a rfrac * 'a rfrac -> 'a rfrac",
+     "doc": "`add ctx (a, b)` computes `a + b` in `K(x)`.\n\n",
+     "page": "sig/RAT_FUNC_CTX.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a RingCtx.field_ctx -> 'a rfrac * 'a rfrac -> 'a rfrac",
+     "doc": "`sub ctx (a, b)` computes `a - b` in `K(x)`.\n\n",
+     "page": "sig/RAT_FUNC_CTX.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a RingCtx.field_ctx -> 'a rfrac -> 'a rfrac",
+     "doc": "`neg ctx a` computes `-a` in `K(x)`.\n\n",
+     "page": "sig/RAT_FUNC_CTX.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a RingCtx.field_ctx -> 'a rfrac * 'a rfrac -> 'a rfrac",
+     "doc": "`mul ctx (a, b)` computes `a * b` in `K(x)`.\n\n",
+     "page": "sig/RAT_FUNC_CTX.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : 'a RingCtx.field_ctx -> 'a rfrac -> 'a rfrac",
+     "doc": "`inv ctx a` computes `1 / a` in `K(x)`.\n\n**Raises** `MathError.Error` with `DivByZero` if `a` is zero.\n\n",
+     "page": "sig/RAT_FUNC_CTX.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "divF",
+     "spec": "val divF : 'a RingCtx.field_ctx -> 'a rfrac * 'a rfrac -> 'a rfrac",
+     "doc": "`divF ctx (a, b)` computes `a / b` in `K(x)`.\n\n**Raises** `MathError.Error` with `DivByZero` if `b` is zero.\n\n",
+     "page": "sig/RAT_FUNC_CTX.md#val-divf"
+    },
+    {
+     "kind": "val",
+     "name": "deriv",
+     "spec": "val deriv : 'a RingCtx.field_ctx -> 'a rfrac -> 'a rfrac",
+     "doc": "`deriv ctx f` computes the formal derivative `f'(x)` in `K(x)`.\n\n",
+     "page": "sig/RAT_FUNC_CTX.md#val-deriv"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : 'a RingCtx.field_ctx -> 'a rfrac * 'a -> 'a",
+     "doc": "`eval ctx (f, v)` evaluates `f(v)` in `K`.\n\n**Raises** `MathError.Error` with `DivByZero` if `denominator f` vanishes at `v`.\n\n",
+     "page": "sig/RAT_FUNC_CTX.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "fieldCtx",
+     "spec": "val fieldCtx : 'a RingCtx.field_ctx -> 'a rfrac RingCtx.field_ctx",
+     "doc": "`fieldCtx ctx` exposes `K(x)` as a first-class `RingCtx.field_ctx`.\n\n",
+     "page": "sig/RAT_FUNC_CTX.md#val-fieldctx"
+    }
+   ]
+  },
   "RAT_POLY": {
    "doc": "Dense univariate polynomials over `Q` (`Rational.t`) forming a Euclidean\ndomain with Lagrange interpolation, formal integration/summation, half-GCD,\nand exact `Z[x]` primitive-part conversions.\n\n**Equivalents** PARI/GP `Pol`, `divrem`, `gcd`, `gcdext`, `halfgcd`,\n`intformal`, `sumformal`, `polinterpolate`, `polfromroots`, `numerator`,\n`denominator`; FLINT `fmpq_poly.h`; SageMath `QQ[x]`.\n\n",
    "page": "sig/RAT_POLY.md",
@@ -1281,6 +1580,8 @@
   "PolyCtx": "POLY_CTX",
   "PolyFactor": "POLY_FACTOR",
   "PolyFn": "POLY",
+  "PowerSeries": "POWER_SERIES_CTX",
+  "RatFunc": "RAT_FUNC_CTX",
   "RatPoly": "RAT_POLY",
   "SpecialPoly": "SPECIAL_POLY"
  }

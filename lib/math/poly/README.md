@@ -48,6 +48,17 @@ ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`, `lib/math/algebra`,
   complete multivariate integer polynomial factorization (`factorIntMPoly`) via
   subresultant GCD, Yun square-free decomposition, and monic ideal-adic Hensel
   lifting.
+- `RatFunc` (`RAT_FUNC_CTX`): Canonical reduced univariate rational function fields
+  `K(x)` over any `RingCtx.field_ctx` with Henrici GCD-reduced arithmetic,
+  formal derivatives, evaluation, and first-class `fieldCtx` exposure.
+- `PowerSeries` (`POWER_SERIES_CTX`): Truncated formal Laurent and power series
+  `K((x))` over any `RingCtx.ring_ctx` / `RingCtx.field_ctx` with Karatsuba
+  truncated multiplication, high-half Newton inversion, Brent-Kung composition,
+  Newton compositional reversion (`reverse` / `serreverse`), Hadamard convolution
+  (`convol`), Borel-Laplace transform (`laplace`), rational Taylor/Laurent
+  expansion (`taylor`), `exp`/`log`/`sqrt`, minimal-degree algebraic and
+  differential dependence detection (`algDep`, `diffDep`), and `valuedFieldCtx`
+  exposure.
 
 ## Quick start
 

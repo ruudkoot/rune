@@ -11,9 +11,11 @@ documented when a comment describes it, alone or together with the entry before 
 | [`POLY`](sig/POLY.md) | 19 | 19 | 100% | 14 | 14 |
 | [`POLY_CTX`](sig/POLY_CTX.md) | 30 | 30 | 100% | 29 | 29 |
 | [`POLY_FACTOR`](sig/POLY_FACTOR.md) | 14 | 14 | 100% | 14 | 14 |
+| [`POWER_SERIES_CTX`](sig/POWER_SERIES_CTX.md) | 28 | 28 | 100% | 27 | 27 |
+| [`RAT_FUNC_CTX`](sig/RAT_FUNC_CTX.md) | 13 | 13 | 100% | 12 | 12 |
 | [`RAT_POLY`](sig/RAT_POLY.md) | 37 | 37 | 100% | 32 | 32 |
 | [`SPECIAL_POLY`](sig/SPECIAL_POLY.md) | 18 | 18 | 100% | 17 | 17 |
-| **all** | 176 | 176 | 100% | 156 | 156 |
+| **all** | 217 | 217 | 100% | 195 | 195 |
 
 ## Members a signature describes
 
@@ -22,7 +24,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-6 structures have a page, with 157 members, of which 157 (100%) are described by a signature.
+8 structures have a page, with 198 members, of which 198 (100%) are described by a signature.
 
 ---
 

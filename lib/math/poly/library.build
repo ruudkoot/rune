@@ -2,8 +2,9 @@
    runtime RingCtx/FieldCtx/FiniteFieldCtx dictionaries: Karatsuba/Kronecker
    multiplication, subresultant PRS, half-GCD, Hensel lifting, van Hoeij LLL
    factorization, VCA/Aberth-Ehrlich/Krawczyk root certification, special
-   cyclotomic/orthogonal/class/modular polynomials, and multivariate polynomial
-   factorization (docs/plans/math/pari.md, M9-M10). *)
+   cyclotomic/orthogonal/class/modular polynomials, multivariate polynomial
+   factorization, canonical rational function fields K(x), and truncated
+   formal Laurent/power series K((x)) (docs/plans/math/pari.md, M9-M11). *)
 requires rational math/algebra math/nt math/realinf end
 exports (signature INT_POLY, structure IntPoly,
          signature RAT_POLY, structure RatPoly,
@@ -11,7 +12,9 @@ exports (signature INT_POLY, structure IntPoly,
          structure PolyCtx, functor PolyFn,
          signature POLY_FACTOR, structure PolyFactor,
          signature SPECIAL_POLY, structure SpecialPoly,
-         signature MPOLY_CTX, structure MPoly)
+         signature MPOLY_CTX, structure MPoly,
+         signature RAT_FUNC_CTX, structure RatFunc,
+         signature POWER_SERIES_CTX, structure PowerSeries)
 annotate "demand" in
   int_poly_sig.sml
   int_poly.sml
@@ -25,4 +28,8 @@ annotate "demand" in
   special_poly.sml
   mpoly_sig.sml
   mpoly.sml
+  rat_func_sig.sml
+  rat_func.sml
+  power_series_sig.sml
+  power_series.sml
 end
