@@ -20,7 +20,7 @@ sig
     | CNumber of real
     | CString of string
     | CBool of bool
-    | CError of OoxmlFormula.excel_error
+    | CError of Formula.formula_error
     | CDate of DateTime.plain
 
   (* Formula kind on `<c><f ...>`. *)
@@ -154,8 +154,8 @@ sig
   (* `pivotTableParts (wb, sh)` returns the OPC part names of any PivotTables linked from `sh`. *)
   val pivotTableParts : workbook * sheet_info -> OpcUri.part_name list
 
-  (* `evaluateCell (wb, sheet, pos)` evaluates `(row, col)` on `sheet` via `OoxmlFormula` with cycle detection. *)
-  val evaluateCell : workbook * string * {row : int, col : int} -> OoxmlFormula.value
+  (* `evaluateCell (wb, sheet, pos)` evaluates `(row, col)` on `sheet` via `Formula` with cycle detection. *)
+  val evaluateCell : workbook * string * {row : int, col : int} -> Formula.value
   (* `toPretty wb` renders a readable workbook summary as a `unit Pretty.doc`. *)
   val toPretty : workbook -> unit Pretty.doc
 
@@ -194,7 +194,7 @@ sig
   val addStyle : editor -> cell_style -> int
   (* `addComment ed spec` adds a worksheet comment part and relationship for `cellRef`. *)
   val addComment : editor -> {sheet : string, cellRef : string, author : string, text : string} -> unit
-  (* `recalculate ed` evaluates all formulas via `OoxmlFormula` and updates their cached `<v>` values. *)
+  (* `recalculate ed` evaluates all formulas via `Formula` and updates their cached `<v>` values. *)
   val recalculate : editor -> unit
 
   (* `commitToBytes opts ed` writes the updated `.xlsx` package to a byte vector, invalidating any stale calculation chain. *)

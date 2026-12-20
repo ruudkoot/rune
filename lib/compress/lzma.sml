@@ -182,26 +182,39 @@ struct
       val {data, consumed} = decodeRawCore (lc, lp, pb, dictSize, opts, srcVec, baseOff + 9, len - 9)
     in {data = data, consumed = 9 + consumed} end
 
+  type stats = {
+    totalIn : IntInf.int,
+    totalOut : IntInf.int,
+    finished : bool
+  }
+
   datatype inf_kind = InfZip | InfAlone | InfRaw of props
 
   type inflater = {
     kind : inf_kind,
     opts : decode_options,
     inBuf : ByteBuf.t,
+    totalIn : IntInf.int ref,
+    totalOut : IntInf.int ref,
     finished : bool ref
   }
 
+  val decompressWith = decompressAloneWith
+
   fun newZipInflater opts : inflater =
-    (validateDecodeOpts opts; {kind = InfZip, opts = opts, inBuf = ByteBuf.new 4096, finished = ref false})
+    (validateDecodeOpts opts; {kind = InfZip, opts = opts, inBuf = ByteBuf.new 4096, totalIn = ref 0, totalOut = ref 0, finished = ref false})
 
   fun newAloneInflater opts : inflater =
-    (validateDecodeOpts opts; {kind = InfAlone, opts = opts, inBuf = ByteBuf.new 4096, finished = ref false})
+    (validateDecodeOpts opts; {kind = InfAlone, opts = opts, inBuf = ByteBuf.new 4096, totalIn = ref 0, totalOut = ref 0, finished = ref false})
 
   fun newRawInflater (p, opts) : inflater =
-    (validateDecodeOpts opts; {kind = InfRaw p, opts = opts, inBuf = ByteBuf.new 4096, finished = ref false})
+    (validateDecodeOpts opts; {kind = InfRaw p, opts = opts, inBuf = ByteBuf.new 4096, totalIn = ref 0, totalOut = ref 0, finished = ref false})
 
-  fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
-    if !(#finished inf) then {out = Word8Vector.fromList [], consumed = 0, finished = true}
+  fun inflaterStats (inf : inflater) : stats =
+    {totalIn = !(#totalIn inf), totalOut = !(#totalOut inf), finished = !(#finished inf)}
+
+  fun inflateInto (inf : inflater, sl : Word8VectorSlice.slice, emit : Word8VectorSlice.slice -> unit) =
+    if !(#finished inf) then {consumed = 0, finished = true}
     else
       let
         val sliceLen = Word8VectorSlice.length sl
@@ -217,17 +230,36 @@ struct
           handle Deflate.CompressError {code = "TRUNCATED", ...} => NONE
       in
         case res of
-          NONE => {out = Word8Vector.fromList [], consumed = sliceLen, finished = false}
+          NONE =>
+            (#totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt sliceLen);
+             {consumed = sliceLen, finished = false})
         | SOME {data, consumed = totalConsumed} =>
             let
               val prevLen = total - sliceLen
               val consumedHere = Int.max (0, totalConsumed - prevLen)
             in
+              #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt consumedHere);
+              #totalOut inf := IntInf.+ (!(#totalOut inf), IntInf.fromInt (Word8Vector.length data));
               #finished inf := true;
               ByteBuf.clear (#inBuf inf);
-              {out = data, consumed = consumedHere, finished = true}
+              if Word8Vector.length data > 0 then emit (Word8VectorSlice.full data) else ();
+              {consumed = consumedHere, finished = true}
             end
       end
+
+  fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
+    let
+      val chunks = ref ([] : Word8Vector.vector list)
+      fun emit s = if Word8VectorSlice.length s > 0 then chunks := Word8VectorSlice.vector s :: !chunks else ()
+      val {consumed, finished} = inflateInto (inf, sl, emit)
+      val out =
+        case !chunks of
+          [] => Word8Vector.fromList []
+        | [only] => only
+        | xs => Word8Vector.concat (List.rev xs)
+    in
+      {out = out, consumed = consumed, finished = finished}
+    end
 
   fun finishInflate (inf : inflater) =
     if !(#finished inf) then ()
@@ -239,20 +271,28 @@ struct
     kind : def_kind,
     opts : encode_options,
     inBuf : ByteBuf.t,
+    totalIn : IntInf.int ref,
+    totalOut : IntInf.int ref,
     finished : bool ref
   }
 
   fun newDef (k, opts : encode_options) : deflater =
     (ignore (LzmaCore.validateEncodeProps (#props opts));
-     {kind = k, opts = opts, inBuf = ByteBuf.new 4096, finished = ref false})
+     {kind = k, opts = opts, inBuf = ByteBuf.new 4096, totalIn = ref 0, totalOut = ref 0, finished = ref false})
 
   fun newZipDeflater opts = newDef (DefZip, opts)
   fun newAloneDeflater opts = newDef (DefAlone, opts)
   fun newRawDeflater opts = newDef (DefRaw, opts)
 
+  fun deflaterStats (def : deflater) : stats =
+    {totalIn = !(#totalIn def), totalOut = !(#totalOut def), finished = !(#finished def)}
+
   fun deflateChunk (def : deflater, sl : Word8VectorSlice.slice) =
     if !(#finished def) then fail ("LZMA-FINISHED", "deflateChunk called after finishDeflate", 0)
-    else (ByteBuf.pushSlice (#inBuf def, sl); Word8Vector.fromList [])
+    else
+      (#totalIn def := IntInf.+ (!(#totalIn def), IntInf.fromInt (Word8VectorSlice.length sl));
+       ByteBuf.pushSlice (#inBuf def, sl);
+       Word8Vector.fromList [])
 
   fun finishDeflate (def : deflater) =
     if !(#finished def) then fail ("LZMA-FINISHED", "finishDeflate called twice", 0)
@@ -261,10 +301,13 @@ struct
         val data = ByteBuf.toVector (#inBuf def)
         val () = ByteBuf.clear (#inBuf def)
         val () = #finished def := true
+        val out =
+          case #kind def of
+            DefZip => compressZip (#opts def) data
+          | DefAlone => compressAlone (#opts def) data
+          | DefRaw => compressRaw (#opts def) data
+        val () = #totalOut def := IntInf.+ (!(#totalOut def), IntInf.fromInt (Word8Vector.length out))
       in
-        case #kind def of
-          DefZip => compressZip (#opts def) data
-        | DefAlone => compressAlone (#opts def) data
-        | DefRaw => compressRaw (#opts def) data
+        out
       end
 end

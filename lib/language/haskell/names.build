@@ -7,8 +7,6 @@
 files
   usage_sig.sml
   usage.sml
-  strmap_sig.sml
-  strmap.sml
   modules_sig.sml
   modules.sml
   foreign_sig.sml

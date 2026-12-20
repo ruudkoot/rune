@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BROTLI`](../sig/BROTLI.md) |
 | Status | required |
-| Members | 15 |
+| Members | 19 |
 | Tests | not listed |
 | Source | [lib/compress/brotli.sml](../../../../lib/compress/brotli.sml) |
 
@@ -29,6 +29,7 @@ What each means is on [`BROTLI`](../sig/BROTLI.md); the types are this structure
 | type | [`decode_options`](../sig/BROTLI.md#type-decode_options) | `{maxOutput : IntInf.int option, maxWindowBytes : int option}` |
 | type | [`deflater`](../sig/BROTLI.md#type-deflater) | *a type of its own* |
 | type | [`inflater`](../sig/BROTLI.md#type-inflater) | *a type of its own* |
+| type | [`stats`](../sig/BROTLI.md#type-stats) | `{finished : bool, totalIn : IntInf.int, totalOut : IntInf.int}` |
 | val | [`compress`](../sig/BROTLI.md#val-compress) | `Deflate.level -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompress`](../sig/BROTLI.md#val-decompress) | `Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompressWith`](../sig/BROTLI.md#val-decompresswith) | `decode_options -> Word8Vector.vector -> Word8Vector.vector` |
@@ -36,9 +37,12 @@ What each means is on [`BROTLI`](../sig/BROTLI.md); the types are this structure
 | val | [`defaultDecodeOptions`](../sig/BROTLI.md#val-defaultdecodeoptions) | `decode_options` |
 | val | [`defaultMaxWindowBytes`](../sig/BROTLI.md#val-defaultmaxwindowbytes) | `int` |
 | val | [`deflateChunk`](../sig/BROTLI.md#val-deflatechunk) | `deflater * Word8VectorSlice.slice -> Word8Vector.vector` |
+| val | [`deflaterStats`](../sig/BROTLI.md#val-deflaterstats) | `deflater -> stats` |
 | val | [`finishDeflate`](../sig/BROTLI.md#val-finishdeflate) | `deflater -> Word8Vector.vector` |
 | val | [`finishInflate`](../sig/BROTLI.md#val-finishinflate) | `inflater -> Word8Vector.vector` |
 | val | [`inflateChunk`](../sig/BROTLI.md#val-inflatechunk) | `inflater * Word8VectorSlice.slice -> {consumed : int, finished : bool, out : Word8Vector.vector}` |
+| val | [`inflateInto`](../sig/BROTLI.md#val-inflateinto) | `inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}` |
+| val | [`inflaterStats`](../sig/BROTLI.md#val-inflaterstats) | `inflater -> stats` |
 | val | [`newDeflater`](../sig/BROTLI.md#val-newdeflater) | `Deflate.level -> deflater` |
 | val | [`newInflater`](../sig/BROTLI.md#val-newinflater) | `decode_options -> inflater` |
 

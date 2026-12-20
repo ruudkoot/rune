@@ -35,9 +35,9 @@ struct
      met again names nothing new) *)
   fun renamer {tycon : int -> int, tvar : int -> int} : Ty.ty -> Ty.ty =
     let
-      val done : Ty.ty IntTable.table = IntTable.table 256
+      val done : Ty.ty StampTable.table = StampTable.table 256
       fun ty t =
-        case IntTable.find (done, Ty.id t) of
+        case StampTable.find (done, Ty.id t) of
           SOME u => u
         | NONE =>
             let
@@ -51,7 +51,7 @@ struct
                 | Ty.ExnCon => Ty.exnCon
                 | Ty.App (h, args) => let val h' = ty h in Ty.app (h', List.map ty args) end
                 | Ty.Forall (vs, b) => let val vs' = List.map tvar vs in Ty.forall (vs', ty b) end
-            in IntTable.insert (done, Ty.id t, u); u end
+            in StampTable.insert (done, Ty.id t, u); u end
     in ty end
 
   fun rename {stamp : int -> int, tycon : int -> int, tvar : int -> int} (p : program) : program =
@@ -120,12 +120,12 @@ struct
 
   fun capture (p : program) : unitMid =
     let
-      val seen : unit IntTable.table = IntTable.table 64
+      val seen : unit StampTable.table = StampTable.table 64
       val found : (int * datatypeInfo) list ref = ref []
       fun visit s =
-        if builtin s orelse isSome (IntTable.find (seen, s)) then ()
+        if builtin s orelse isSome (StampTable.find (seen, s)) then ()
         else
-          (IntTable.insert (seen, s, ());
+          (StampTable.insert (seen, s, ());
            case Ty.datatypeOf s of
              SOME (info as {params, ...}) =>
                let val cons = Ty.consOf info
@@ -164,28 +164,28 @@ struct
 
   fun program (p : program) : program =
     let
-      val stamps : int IntTable.table = IntTable.table 4096
+      val stamps : int StampTable.table = StampTable.table 4096
       val nstamps = ref 0
-      val tycons : int IntTable.table = IntTable.table 256
+      val tycons : int StampTable.table = StampTable.table 256
       val ntycons = ref 0
-      val tvars : int IntTable.table = IntTable.table 256
+      val tvars : int StampTable.table = StampTable.table 256
       val ntvars = ref 0
       fun number (t, n) x =
-        case IntTable.find (t, x) of
+        case StampTable.find (t, x) of
           SOME y => y
-        | NONE => let val y = base + !n in IntTable.insert (t, x, y); n := !n + 1; y end
+        | NONE => let val y = base + !n in StampTable.insert (t, x, y); n := !n + 1; y end
       (* the exceptions renamed, whose arguments are registered under their
          new names once the types are (Ty.copyExn), so that MidLint checks
          MkExn in the program renamed too *)
       val exns : (int * int) list ref = ref []
       val registering = Pass.linting' 1
       fun stamp x =
-        case IntTable.find (stamps, x) of
+        case StampTable.find (stamps, x) of
           SOME y => y
         | NONE =>
             let val y = number (stamps, nstamps) x
             in
-              if registering andalso (isSome (IntTable.find (Ty.exnArgs, x)) orelse isSome (IntTable.find (Ty.exnCopies, x)))
+              if registering andalso (isSome (StampTable.find (Ty.exnArgs, x)) orelse isSome (StampTable.find (Ty.exnCopies, x)))
               then exns := (x, y) :: !exns else ();
               y
             end
@@ -195,11 +195,11 @@ struct
       fun tycon s =
         if builtin s then s
         else
-          case IntTable.find (tycons, s) of
+          case StampTable.find (tycons, s) of
             SOME y => y
           | NONE =>
               let val y = base + !ntycons
-              in IntTable.insert (tycons, s, y); ntycons := !ntycons + 1; met := (s, y) :: !met; y end
+              in StampTable.insert (tycons, s, y); ntycons := !ntycons + 1; met := (s, y) :: !met; y end
       val p' = rename {stamp = stamp, tycon = tycon, tvar = tvar} p
       (* after p's, which calls tycon first for what p names *)
       val ty = renamer {tycon = tycon, tvar = tvar}
@@ -248,29 +248,29 @@ struct
   fun checkRenaming (p : program) (p' : program) : unit =
     let
       fun bug m = Error.bug ("midcanon's renaming: " ^ m)
-      fun bij (fwd : int IntTable.table, back : int IntTable.table, what) (x : int, y : int) =
-        case IntTable.find (fwd, x) of
+      fun bij (fwd : int StampTable.table, back : int StampTable.table, what) (x : int, y : int) =
+        case StampTable.find (fwd, x) of
           SOME y0 =>
             if y0 = y then ()
             else bug (what ^ " " ^ Int.toString x ^ " renamed to " ^ Int.toString y0 ^ " and to " ^ Int.toString y)
         | NONE =>
-            (case IntTable.find (back, y) of
+            (case StampTable.find (back, y) of
                SOME x0 => bug (what ^ " " ^ Int.toString y ^ " is the new name of " ^ Int.toString x0 ^ " and of " ^ Int.toString x)
-             | NONE => (IntTable.insert (fwd, x, y); IntTable.insert (back, y, x)))
-      val stamp = bij (IntTable.table 4096, IntTable.table 4096, "stamp")
-      val tvar = bij (IntTable.table 256, IntTable.table 256, "type variable")
-      val tyconF : int IntTable.table = IntTable.table 256
-      val tycon0 = bij (tyconF, IntTable.table 256, "type name")
+             | NONE => (StampTable.insert (fwd, x, y); StampTable.insert (back, y, x)))
+      val stamp = bij (StampTable.table 4096, StampTable.table 4096, "stamp")
+      val tvar = bij (StampTable.table 256, StampTable.table 256, "type variable")
+      val tyconF : int StampTable.table = StampTable.table 256
+      val tycon0 = bij (tyconF, StampTable.table 256, "type name")
       (* the type names met, whose datatypes are compared after *)
       val met : (int * int) list ref = ref []
       fun tycon (s, s') =
         if builtin s then (if s = s' then () else bug ("the built-in type name " ^ Int.toString s ^ " renamed"))
-        else ((if isSome (IntTable.find (tyconF, s)) then () else met := (s, s') :: !met); tycon0 (s, s'))
+        else ((if isSome (StampTable.find (tyconF, s)) then () else met := (s, s') :: !met); tycon0 (s, s'))
       fun lists f (a, a') = if List.length a = List.length a' then ListPair.app f (a, a') else bug "a list of another length"
       (* each node of a type once *)
-      val tyDone : int IntTable.table = IntTable.table 256
+      val tyDone : int StampTable.table = StampTable.table 256
       fun ty (t, t') =
-        case IntTable.find (tyDone, Ty.id t) of
+        case StampTable.find (tyDone, Ty.id t) of
           SOME i => if i = Ty.id t' then () else bug ("type " ^ Ty.toString t ^ " renamed two ways")
         | NONE =>
             ((case (Ty.view t, Ty.view t') of
@@ -284,7 +284,7 @@ struct
               | (Ty.App (h, a), Ty.App (h', a')) => (ty (h, h'); tys (a, a'))
               | (Ty.Forall (vs, b), Ty.Forall (vs', b')) => (lists tvar (vs, vs'); ty (b, b'))
               | _ => bug ("type " ^ Ty.toString t ^ " made " ^ Ty.toString t'));
-             IntTable.insert (tyDone, Ty.id t, Ty.id t'))
+             StampTable.insert (tyDone, Ty.id t, Ty.id t'))
       and tys (a, a') = lists ty (a, a')
       fun same (a, b) what = if a = b then () else bug what
       fun scheme ((vs, t), (vs', t')) = (lists tvar (vs, vs'); ty (t, t'))

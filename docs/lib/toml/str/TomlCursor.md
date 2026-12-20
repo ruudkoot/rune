@@ -31,7 +31,7 @@ What each means is on [`TOML_CURSOR`](../sig/TOML_CURSOR.md); the types are this
 | val | [`downIndex`](../sig/TOML_CURSOR.md#val-downindex) | `cursor * int -> cursor option` |
 | val | [`downKey`](../sig/TOML_CURSOR.md#val-downkey) | `cursor * string -> cursor option` |
 | val | [`firstChild`](../sig/TOML_CURSOR.md#val-firstchild) | `cursor -> cursor option` |
-| val | [`fromDoc`](../sig/TOML_CURSOR.md#val-fromdoc) | `TomlDoc.doc -> cursor` |
+| val | [`fromDoc`](../sig/TOML_CURSOR.md#val-fromdoc) | `{bomBytes : string, cfg : TomlConfig.config, defaultLineEnding : string, deletedCount : int, footerSpan : (int * int) option, footerTrivia : string, insertedCount : int, sections : {cleanSectionSpan : (int * int) option, entries : {cleanLineSpan : (int * int) option, eqRaw : string, headerTrivia : string, indent : string, inlineComment : string option, keyParts : string list, keyRaw : string, lineEnding : string, value : cst_val, wsBeforeComment : string} list, id : int, kind : section_kind, logicalPath : TomlPath.segment list} list, source : string} -> cursor` |
 | val | [`insertAfterArray`](../sig/TOML_CURSOR.md#val-insertafterarray) | `Toml.value -> cursor -> cursor` |
 | val | [`insertAfterKey`](../sig/TOML_CURSOR.md#val-insertafterkey) | `string * Toml.value -> cursor -> cursor` |
 | val | [`lastChild`](../sig/TOML_CURSOR.md#val-lastchild) | `cursor -> cursor option` |
@@ -44,7 +44,7 @@ What each means is on [`TOML_CURSOR`](../sig/TOML_CURSOR.md); the types are this
 | val | [`root`](../sig/TOML_CURSOR.md#val-root) | `cursor -> cursor` |
 | val | [`setHeaderComment`](../sig/TOML_CURSOR.md#val-setheadercomment) | `string option -> cursor -> cursor` |
 | val | [`setInlineComment`](../sig/TOML_CURSOR.md#val-setinlinecomment) | `string option -> cursor -> cursor` |
-| val | [`toDoc`](../sig/TOML_CURSOR.md#val-todoc) | `cursor -> TomlDoc.doc` |
+| val | [`toDoc`](../sig/TOML_CURSOR.md#val-todoc) | `cursor -> {bomBytes : string, cfg : TomlConfig.config, defaultLineEnding : string, deletedCount : int, footerSpan : (int * int) option, footerTrivia : string, insertedCount : int, sections : {cleanSectionSpan : (int * int) option, entries : {cleanLineSpan : (int * int) option, eqRaw : string, headerTrivia : string, indent : string, inlineComment : string option, keyParts : string list, keyRaw : string, lineEnding : string, value : cst_val, wsBeforeComment : string} list, id : int, kind : section_kind, logicalPath : TomlPath.segment list} list, source : string}` |
 
 ---
 

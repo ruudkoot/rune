@@ -18,6 +18,12 @@ structure SgmlCursor :> SGML_CURSOR
 
 Pure functional Huet zipper over [`SgmlDoc.doc`](../sig/SGML_DOC.md#type-doc) and [`Sgml.document`](../sig/SGML.md#type-document).
 
+Structural edits ([`setAttr`](../sig/SGML_CURSOR.md#val-setattr), [`removeAttr`](../sig/SGML_CURSOR.md#val-removeattr), [`setText`](../sig/SGML_CURSOR.md#val-settext), [`replace`](../sig/SGML_CURSOR.md#val-replace),
+[`insertBefore`](../sig/SGML_CURSOR.md#val-insertbefore), [`insertAfter`](../sig/SGML_CURSOR.md#val-insertafter), [`delete`](../sig/SGML_CURSOR.md#val-delete)) mutate only the local zipper focus
+or top crumb in O(1) without re-parsing or re-walking the document; [`toDoc`](../sig/SGML_CURSOR.md#val-todoc)
+reconstructs the lossless CST [`SgmlDoc.doc`](../sig/SGML_DOC.md#type-doc) in one pass while keeping
+untouched subtrees and gaps byte-identical.
+
 ## Members
 
 What each means is on [`SGML_CURSOR`](../sig/SGML_CURSOR.md); the types are this structure's own.
@@ -39,7 +45,7 @@ What each means is on [`SGML_CURSOR`](../sig/SGML_CURSOR.md); the types are this
 | val | [`firstChild`](../sig/SGML_CURSOR.md#val-firstchild) | `cursor -> cursor option` |
 | val | [`following`](../sig/SGML_CURSOR.md#val-following) | `cursor -> cursor list` |
 | val | [`followingSiblings`](../sig/SGML_CURSOR.md#val-followingsiblings) | `cursor -> cursor list` |
-| val | [`fromDoc`](../sig/SGML_CURSOR.md#val-fromdoc) | `SgmlDoc.doc -> cursor` |
+| val | [`fromDoc`](../sig/SGML_CURSOR.md#val-fromdoc) | `{cfg : SgmlConfig.config, curSource : string, deleted : int, encoding : Encoding.scheme, hadBom : bool, index : {comments : {bodySpan : int * int, fullSpan : int * int} list, doctypeSpan : (int * int) option, internalEntities : {fullSpan : int * int, name : string, quote : string, valSpan : int * int} list, markedSections : {fullSpan : int * int, status : SgmlStream.marked_section_status, statusSpan : int * int} list, pis : {bodySpan : int * int, fullSpan : int * int} list, rootElem : cst_elem_rec option, subsetInsertOffset : int option, subsetSpan : (int * int) option}, inserted : int, logical : Sgml.document_rec, origSource : string, rewritten : int} -> cursor` |
 | val | [`fromDocument`](../sig/SGML_CURSOR.md#val-fromdocument) | `Sgml.document_rec -> cursor` |
 | val | [`inScopeExclusions`](../sig/SGML_CURSOR.md#val-inscopeexclusions) | `cursor -> string list` |
 | val | [`inScopeInclusions`](../sig/SGML_CURSOR.md#val-inscopeinclusions) | `cursor -> string list` |
@@ -56,7 +62,7 @@ What each means is on [`SGML_CURSOR`](../sig/SGML_CURSOR.md); the types are this
 | val | [`root`](../sig/SGML_CURSOR.md#val-root) | `cursor -> cursor` |
 | val | [`setAttr`](../sig/SGML_CURSOR.md#val-setattr) | `string * string -> cursor -> cursor` |
 | val | [`setText`](../sig/SGML_CURSOR.md#val-settext) | `string -> cursor -> cursor` |
-| val | [`toDoc`](../sig/SGML_CURSOR.md#val-todoc) | `cursor -> SgmlDoc.doc option` |
+| val | [`toDoc`](../sig/SGML_CURSOR.md#val-todoc) | `cursor -> {cfg : SgmlConfig.config, curSource : string, deleted : int, encoding : Encoding.scheme, hadBom : bool, index : {comments : {bodySpan : int * int, fullSpan : int * int} list, doctypeSpan : (int * int) option, internalEntities : {fullSpan : int * int, name : string, quote : string, valSpan : int * int} list, markedSections : {fullSpan : int * int, status : SgmlStream.marked_section_status, statusSpan : int * int} list, pis : {bodySpan : int * int, fullSpan : int * int} list, rootElem : cst_elem_rec option, subsetInsertOffset : int option, subsetSpan : (int * int) option}, inserted : int, logical : Sgml.document_rec, origSource : string, rewritten : int} option` |
 | val | [`toDocument`](../sig/SGML_CURSOR.md#val-todocument) | `cursor -> Sgml.document_rec` |
 | val | [`treeLocOf`](../sig/SGML_CURSOR.md#val-treelocof) | `cursor -> int list` |
 

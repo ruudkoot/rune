@@ -9,11 +9,11 @@ documented when a comment describes it, alone or together with the entry before 
 | [`ARJ`](sig/ARJ.md) | 62 | 62 | 100% | 42 | 42 |
 | [`ARJ_CRYPTO`](sig/ARJ_CRYPTO.md) | 8 | 8 | 100% | 5 | 5 |
 | [`ARJ_EDITOR`](sig/ARJ_EDITOR.md) | 37 | 37 | 100% | 32 | 32 |
-| [`ARJ_FORMAT`](sig/ARJ_FORMAT.md) | 39 | 39 | 100% | 21 | 21 |
+| [`ARJ_FORMAT`](sig/ARJ_FORMAT.md) | 35 | 35 | 100% | 19 | 19 |
 | [`ARJ_FS`](sig/ARJ_FS.md) | 15 | 15 | 100% | 5 | 5 |
 | [`ARJ_PROTECT`](sig/ARJ_PROTECT.md) | 14 | 14 | 100% | 8 | 8 |
 | [`ARJ_STREAM`](sig/ARJ_STREAM.md) | 31 | 31 | 100% | 26 | 26 |
-| **all** | 206 | 206 | 100% | 139 | 139 |
+| **all** | 202 | 202 | 100% | 137 | 137 |
 
 ## Members a signature describes
 
@@ -22,7 +22,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-7 structures have a page, with 206 members, of which 206 (100%) are described by a signature.
+7 structures have a page, with 202 members, of which 202 (100%) are described by a signature.
 
 ## Examples that are run
 

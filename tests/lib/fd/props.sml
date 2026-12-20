@@ -325,7 +325,7 @@ struct
           val got2 = solveVars (st2, vs2)
 
           fun distinct [] = true
-            | distinct (x :: xs) = not (List.exists (fn y => y = x) xs) andalso distinct xs
+            | distinct (x :: xs) = not (List.exists (fn y => IntInf.compare (y, x) = EQUAL) xs) andalso distinct xs
           val expected = sortTuples (List.filter distinct (cartesian (List.map domList doms)))
           val gacOk =
             if List.null expected then not ok1
@@ -352,7 +352,7 @@ struct
           val _ = S.globalCardinality (st, vs, [(ii 1, c1), (ii 2, c2)], closed)
           val got = solveVars (st, vs @ [c1, c2])
           val n = List.length vs
-          fun countOf (k, xs) = IntInf.fromInt (List.length (List.filter (fn x => x = k) xs))
+          fun countOf (k, xs) = IntInf.fromInt (List.length (List.filter (fn x => IntInf.compare (x, k) = EQUAL) xs))
           fun checkSol sol =
             let
               val xVals = List.take (sol, n)

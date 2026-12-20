@@ -5,53 +5,12 @@
    sector tearing, write reordering, fault injection, and virtual time. *)
 structure SqliteVfsSim =
 struct
-  datatype open_flag =
-      ReadOnly
-    | ReadWrite
-    | Create
-    | Exclusive
-    | MainDb
-    | MainJournal
-    | TempDb
-    | Wal
-    | Subjournal
-
-  datatype lock_level =
-      LockNone
-    | LockShared
-    | LockReserved
-    | LockPending
-    | LockExclusive
-
-  datatype sync_mode =
-      SyncNormal
-    | SyncFull
-    | SyncDataOnly
-
-  datatype shm_lock_op =
-      ShmLockShared
-    | ShmLockExclusive
-    | ShmUnlockShared
-    | ShmUnlockExclusive
-
-  datatype io_error_kind =
-      IoRead
-    | IoShortRead
-    | IoWrite
-    | IoFsync
-    | IoDirFsync
-    | IoTruncate
-    | IoFstat
-    | IoLock
-    | IoBusy
-    | IoNoSpc
-    | IoAcces
-    | IoCorrupt
-    | IoShmMap
-    | IoShmLock
-    | IoOther of string
-
-  exception VfsError of io_error_kind * string
+  datatype open_flag = datatype SqliteVfsTypes.open_flag
+  datatype lock_level = datatype SqliteVfsTypes.lock_level
+  datatype sync_mode = datatype SqliteVfsTypes.sync_mode
+  datatype shm_lock_op = datatype SqliteVfsTypes.shm_lock_op
+  datatype io_error_kind = datatype SqliteVfsTypes.io_error_kind
+  exception VfsError = SqliteVfsTypes.VfsError
 
   type sim_config =
     {seed : Word64.word,
@@ -638,13 +597,7 @@ struct
       !(#size (#ve f))
     end
 
-  fun lockRank (l : lock_level) : int =
-    case l of
-      LockNone => 0
-    | LockShared => 1
-    | LockReserved => 2
-    | LockPending => 3
-    | LockExclusive => 4
+  val lockRank = SqliteVfsTypes.lockRank
 
   fun decLockCount (ve : volatile_entry, lvl : lock_level) : unit =
     case lvl of

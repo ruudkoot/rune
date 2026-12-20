@@ -141,28 +141,21 @@ struct
     \  --version                print version and identity\n\
     \  --help                   print this help message\n"
 
-  fun after (prefix : string, s : string) : string option =
-    if String.isPrefix prefix s then SOME (String.extract (s, String.size prefix, NONE))
-    else NONE
+  val after = BackendCli.after
+  val splitOnDoubleDash = BackendCli.splitOnDoubleDash
+  val splitCsv = BackendCli.splitCsv
 
   fun count (name : string, least : int, s : string) : int =
-    case Int.fromString s of
-      SOME n =>
-        if n >= least andalso String.size s > 0 andalso CharVector.all Char.isDigit s then n
-        else raise Usage (name ^ " takes an integer >= " ^ Int.toString least ^ ": " ^ s)
-    | NONE => raise Usage (name ^ " takes an integer: " ^ s)
+    case BackendCli.count (least, s) of
+      SOME n => n
+    | NONE =>
+        if String.size s > 0 andalso CharVector.all Char.isDigit s then
+          raise Usage (name ^ " takes an integer >= " ^ Int.toString least ^ ": " ^ s)
+        else
+          raise Usage (name ^ " takes an integer: " ^ s)
 
   fun sortUniqueStrings (xs : string list) : string list =
-    let
-      fun insert (x, []) = [x]
-        | insert (x, y :: ys) =
-            case String.compare (x, y) of
-              EQUAL => y :: ys
-            | LESS => x :: y :: ys
-            | GREATER => y :: insert (x, ys)
-    in
-      List.foldl insert [] xs
-    end
+    ListSort.sortUnique String.compare xs
 
   fun member (x : string, xs : string list) : bool =
     List.exists (fn y => y = x) xs
@@ -334,18 +327,6 @@ struct
         {ops = ops5, lexer = lexCfg}
       end
 
-  fun splitOnDoubleDash (args : string list) : string list * string list =
-    let
-      fun go (pre, []) = (List.rev pre, [])
-        | go (pre, "--" :: rest) = (List.rev pre, rest)
-        | go (pre, a :: rest) = go (a :: pre, rest)
-    in
-      go ([], args)
-    end
-
-  fun splitCsv (s : string) : string list =
-    List.filter (fn x => x <> "") (String.fields (fn c => c = #",") s)
-
   fun parseColor (w : string) : Color.choice =
     case Color.choiceNamed w of
       SOME c => c
@@ -384,14 +365,7 @@ struct
       val shareDir = ref NONE
       val supportDir = ref NONE
       val standalone = ref false
-      val store = ref NONE
-      val noStore = ref false
-      val layers = ref []
-      val snapshot = ref NONE
-      val whole = ref false
-      val verifyStore = ref false
-      val showUnits = ref false
-      val pruneStore = ref NONE
+      val storeOpts = StoreCli.newStoreOpts ()
       val identity = ref false
       val version = ref false
       val help = ref false
@@ -468,30 +442,11 @@ struct
         | go ("--dump-iface" :: rest) = (dumpIface := true; go rest)
         | go ("--dump-usages" :: rest) = (dumpUsages := true; go rest)
         | go ("--pass-stats" :: rest) = (Pass.stats := true; go rest)
-        | go ("--pass-stats=count" :: rest) = (Pass.stats := true; Pass.counting := true; go rest)
-        | go ("--lint" :: rest) = (Pass.lintGiven := SOME 2; go rest)
-        | go ("-O0" :: rest) = (Pass.level := 0; go rest)
-        | go ("-O1" :: rest) = (Pass.level := 1; go rest)
-        | go ("-O2" :: rest) = (Pass.level := 2; go rest)
-        | go ("--target=registers" :: rest) = (CompilerSettings.target := "registers"; go rest)
-        | go ("--target=stack" :: rest) = (CompilerSettings.target := "stack"; go rest)
         | go ("--share" :: d :: rest) = (shareDir := SOME d; go rest)
         | go ["--share"] = raise Usage "--share takes a directory"
         | go ("--support" :: d :: rest) = (supportDir := SOME d; go rest)
         | go ["--support"] = raise Usage "--support takes a directory"
         | go ("--standalone" :: rest) = (standalone := true; go rest)
-        | go ("--store" :: d :: rest) = (store := SOME d; go rest)
-        | go ["--store"] = raise Usage "--store takes a directory"
-        | go ("--no-store" :: rest) = (noStore := true; go rest)
-        | go ("--layer" :: d :: rest) = (layers := !layers @ [d]; go rest)
-        | go ["--layer"] = raise Usage "--layer takes a directory"
-        | go ("--snapshot" :: d :: rest) = (snapshot := SOME d; go rest)
-        | go ["--snapshot"] = raise Usage "--snapshot takes a directory"
-        | go ("--whole" :: rest) = (whole := true; go rest)
-        | go ("--verify-store" :: rest) = (verifyStore := true; go rest)
-        | go ("--show-units" :: rest) = (showUnits := true; go rest)
-        | go ("--prune-store" :: d :: rest) = (pruneStore := SOME d; go rest)
-        | go ["--prune-store"] = raise Usage "--prune-store takes a directory"
         | go ("--read-wam" :: f :: rest) = (readWam := !readWam @ [f]; go rest)
         | go ["--read-wam"] = raise Usage "--read-wam takes a file"
         | go ("--identity" :: rest) = (identity := true; go rest)
@@ -514,25 +469,6 @@ struct
              case after ("--ext=", arg) of
                SOME s => (addExts s; go rest)
              | NONE =>
-             case after ("--lint=", arg) of
-               SOME l =>
-                 (case Pass.levelOf l of
-                    SOME n =>
-                      if l = "off" orelse (String.size l > 0 andalso CharVector.all Char.isDigit l andalso n >= 0 andalso n <= 3) then
-                        (Pass.lintGiven := SOME n; go rest)
-                      else raise Usage ("--lint takes off or 0 to 3: " ^ l)
-                  | NONE => raise Usage "--lint= takes a level (off or 0..3)")
-             | NONE =>
-             case after ("--dump-after=", arg) of
-               SOME s =>
-                 let val ss = splitCsv s in
-                   if null ss then raise Usage "--dump-after= takes a stage name"
-                   else (Pass.dumpAfter := !Pass.dumpAfter @ ss; go rest)
-                 end
-             | NONE =>
-             case after ("--fuel=", arg) of
-               SOME n => (Pass.fuel := SOME (count ("--fuel", 0, n)); go rest)
-             | NONE =>
              case after ("--steps=", arg) of
                SOME n => (steps := SOME (count ("--steps", 1, n)); go rest)
              | NONE =>
@@ -541,15 +477,6 @@ struct
              | NONE =>
              case after ("--support=", arg) of
                SOME d => (supportDir := SOME d; go rest)
-             | NONE =>
-             case after ("--store=", arg) of
-               SOME d => (store := SOME d; go rest)
-             | NONE =>
-             case after ("--layer=", arg) of
-               SOME d => (layers := !layers @ [d]; go rest)
-             | NONE =>
-             case after ("--snapshot=", arg) of
-               SOME d => (snapshot := SOME d; go rest)
              | NONE =>
              case after ("--modules=", arg) of
                SOME m => raise Usage ("--modules takes iso or quintus: " ^ m)
@@ -563,18 +490,19 @@ struct
              case after ("--unknown=", arg) of
                SOME m => raise Usage ("--unknown takes error or fail: " ^ m)
              | NONE =>
-             case after ("--target=", arg) of
-               SOME t => raise Usage ("--target takes registers or stack: " ^ t)
-             | NONE =>
-             (* the settings of Mid's optional optimisations (MidOptions) *)
-             case MidOptions.option arg of
-               MidOptions.Set => go rest
-             | MidOptions.Refused why => raise Usage why
-             | MidOptions.Other =>
-               if String.isPrefix "-" arg then raise Usage ("unknown option: " ^ arg)
-               else (files := !files @ [arg]; go rest))
+             case StoreCli.step StoreCli.defaultConfig storeOpts (arg :: rest) of
+               BackendCli.Handled rest' => go rest'
+             | BackendCli.Refused msg => raise Usage msg
+             | BackendCli.Other =>
+                 case BackendCli.step BackendCli.defaultConfig (arg :: rest) of
+                   BackendCli.Handled rest' => go rest'
+                 | BackendCli.Refused msg => raise Usage msg
+                 | BackendCli.Other =>
+                     if String.isPrefix "-" arg then raise Usage ("unknown option: " ^ arg)
+                     else (files := !files @ [arg]; go rest))
+      val () = go args
+      val stSnap = StoreCli.snapshotOpts storeOpts
     in
-      go args;
       {files = !files,
        readWam = !readWam,
        programArgs = progArgs,
@@ -600,14 +528,14 @@ struct
        shareDir = !shareDir,
        supportDir = !supportDir,
        standalone = !standalone,
-       store = !store,
-       noStore = !noStore,
-       layers = !layers,
-       snapshot = !snapshot,
-       whole = !whole,
-       verifyStore = !verifyStore,
-       showUnits = !showUnits,
-       pruneStore = !pruneStore,
+       store = #store stSnap,
+       noStore = #noStore stSnap,
+       layers = #layers stSnap,
+       snapshot = #snapshot stSnap,
+       whole = #whole stSnap,
+       verifyStore = #verifyStore stSnap,
+       showUnits = #showUnits stSnap,
+       pruneStore = #pruneStore stSnap,
        identity = !identity,
        version = !version,
        help = !help,

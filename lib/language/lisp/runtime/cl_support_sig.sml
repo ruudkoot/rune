@@ -11,7 +11,7 @@
    clear error stubs until `ClEvalBridge` (`M10`) binds them when
    `bin/rlisp.eval.layer` is linked.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_SUPPORT =
 sig
   (* ---- Mutable eval/compile reverse hooks (`M10`) ---- *)

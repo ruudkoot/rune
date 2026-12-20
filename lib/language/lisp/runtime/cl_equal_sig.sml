@@ -2,7 +2,7 @@
    cycle-safe `EQUALP`) and deterministic `SXHASH` over `ClVal`
    (docs/plans/language/lisp.md, D20, M7).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_EQUAL =
 sig
   (* `eq (a, b)` tests pointer/symbol/fixnum identity (`CL:EQ`). *)

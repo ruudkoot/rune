@@ -66,7 +66,7 @@ struct
   fun report (own : string list option) : report =
     let
       fun mine m = case own of NONE => true | SOME ids => List.exists (fn i => i = m) ids
-      fun ownFold f init m = case own of NONE => HsStringMap.foldl f init m | SOME ids => HsLintEnv.ownFold f init (m, ids)
+      fun ownFold f init m = case own of NONE => StringMap.foldli f init m | SOME ids => HsLintEnv.ownFold f init (m, ids)
       val bindings =
         List.mapPartial (fn {module, id, scheme, signed, restricted, span} =>
                            if not (mine module) then NONE
@@ -121,7 +121,7 @@ struct
       fun takes ({head, derived, ...} : HsLintClasses.inst) =
         derived andalso (case headModule head of SOME qual => qual <> "" andalso mine qual | NONE => false)
       val derived =
-        HsStringMap.foldl
+        StringMap.foldli
           (fn (_, is, acc) =>
              List.mapPartial
                (fn {head, context, derived = true, ...} : HsLintClasses.inst =>
@@ -186,7 +186,7 @@ struct
   (* the classes of a name among all the inference knows, while its state
      is kept: what `compare` finds in a report of every class *)
   fun classesNamed n =
-    named (HsStringMap.foldl (fn (_, {id, std, ...} : HsLintClasses.class, acc) =>
+    named (StringMap.foldli (fn (_, {id, std, ...} : HsLintClasses.class, acc) =>
                                 if #name id = n then {name = n, numeric = HsLintClasses.isNumeric id, standard = std} :: acc
                                 else acc)
              [] (!HsLintClasses.classes))
@@ -266,16 +266,7 @@ struct
      what they say moves the dump, not one of the order the inference met
      the bindings in (a library's edit that moves a definition) *)
   fun sortBy (key : 'a -> string) (xs : 'a list) : 'a list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) = if String.<= (key x, key y) then x :: merge (xs, y :: ys) else y :: merge (x :: xs, ys)
-      fun go [] = []
-        | go [x] = [x]
-        | go xs = let val n = length xs div 2 in merge (go (List.take (xs, n)), go (List.drop (xs, n))) end
-    in
-      go xs
-    end
+    ListSort.sort (fn (a, b) => String.compare (key a, key b)) xs
 
   (* a place, `LINE:COLUMN`, as a key in its numbers' order *)
   fun placeKey p =

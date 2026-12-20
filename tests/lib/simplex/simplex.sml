@@ -452,6 +452,82 @@ struct
       end
     end
 
+  fun raisesDomain (f : unit -> 'a) : bool =
+    (ignore (f ()); false) handle Domain => true
+
+  fun testSafetyAndBudgets () =
+    let
+      val nanVal = 0.0 / 0.0
+      val posInf = 1.0 / 0.0
+      val negInf = ~1.0 / 0.0
+
+      (* B27: FloatSimplex non-finite field & constraint guards *)
+      val () = Expect.that ("B27-compare-nan-left", raisesDomain (fn () => FS.F.compare (nanVal, 0.0)))
+      val () = Expect.that ("B27-compare-nan-both", raisesDomain (fn () => FS.F.compare (nanVal, nanVal)))
+      val () = Expect.that ("B27-compare-inf", raisesDomain (fn () => FS.F.compare (posInf, 0.0)))
+      val () = Expect.that ("B27-floor-nan", raisesDomain (fn () => FS.F.floor nanVal))
+      val () = Expect.that ("B27-floor-inf", raisesDomain (fn () => FS.F.floor posInf))
+      val () = Expect.that ("B27-ceil-nan", raisesDomain (fn () => FS.F.ceil nanVal))
+      val () = Expect.that ("B27-ceil-neginf", raisesDomain (fn () => FS.F.ceil negInf))
+      val () = Expect.that ("B27-isZero-nan-false", not (FS.F.isZero nanVal) andalso not (FS.F.isZero posInf))
+      val () = Expect.that ("B27-isInt-nan-false", not (FS.F.isInt nanVal) andalso not (FS.F.isInt posInf))
+
+      val stF = FS.create ()
+      val fx = FS.freshVar stF
+      val () = Expect.that ("B27-fx>=1", FS.addConstraint (stF, ([(1.0, fx)], ~1.0), FS.Ge))
+      val () = Expect.that ("B27-reject-nan-coeff",
+        raisesDomain (fn () => FS.addConstraint (stF, ([(nanVal, fx)], 0.0), FS.Le)))
+      val () = Expect.that ("B27-reject-inf-const",
+        raisesDomain (fn () => FS.addConstraint (stF, ([(1.0, fx)], posInf), FS.Le)))
+      val () = Expect.that ("B27-reject-nan-const-empty",
+        raisesDomain (fn () => FS.addConstraint (stF, ([], nanVal), FS.Le)))
+      val () = Expect.that ("B27-reject-inf-obj",
+        raisesDomain (fn () => FS.inf (stF, ([(posInf, fx)], 0.0))))
+      val () = Expect.that ("B27-reject-nan-eps",
+        raisesDomain (fn () => FS.bbInf (stF, [fx], ([(1.0, fx)], 0.0), nanVal)))
+      val () = Expect.equal (eqFOpt, showFOpt) ("B27-state-intact-after-domain", FS.Optimal (1.0, false),
+        fn () => FS.inf (stF, ([(1.0, fx)], 0.0)))
+
+      (* B15: Pivot budget *)
+      val stPiv = RS.create ()
+      val px1 = RS.freshVar stPiv
+      val px2 = RS.freshVar stPiv
+      val () = ignore (RS.addConstraint (stPiv, ([(qi 1, px1)], qi 0), RS.Ge))
+      val () = ignore (RS.addConstraint (stPiv, ([(qi 1, px2)], qi 0), RS.Ge))
+      val () = ignore (RS.addConstraint (stPiv, ([(qi 1, px1), (qi 1, px2)], qi ~4), RS.Le))
+      val () = Expect.that ("B15-inf-pivot-budget",
+        (ignore (RS.infWithBudget {maxPivots = 0, maxNodes = 100, maxIneqs = 100} (stPiv, ([(qi ~1, px1), (qi ~2, px2)], qi 0))); false)
+        handle RS.BudgetExceeded _ => true)
+
+      (* B15: Branch-and-bound node budget + checkpoint restore *)
+      val stMip = RS.create ()
+      val ma = RS.freshVar stMip
+      val mb = RS.freshVar stMip
+      val () = ignore (RS.addConstraint (stMip, ([(qi 1, ma)], qi 0), RS.Ge))
+      val () = ignore (RS.addConstraint (stMip, ([(qi 1, mb)], qi 0), RS.Ge))
+      val () = ignore (RS.addConstraint (stMip, ([(qi 2, ma), (qi 2, mb)], qi ~3), RS.Le))
+      val () = Expect.that ("B15-bbInf-node-budget",
+        (ignore (RS.bbInfWithBudget {maxPivots = 1000, maxNodes = 1, maxIneqs = 100} (stMip, [ma, mb], ([(qi ~1, ma), (qi ~1, mb)], qi 0), qi 0)); false)
+        handle RS.BudgetExceeded _ => true)
+      val () = Expect.that ("B15-bbInf-restored-after-budget",
+        Option.isSome (RS.bbInf (stMip, [ma, mb], ([(qi ~1, ma), (qi ~1, mb)], qi 0), qi 0)))
+
+      (* B15: Fourier-Motzkin projection inequality budget *)
+      val stFm = RS.create ()
+      val k0 = RS.freshVar stFm
+      val k1 = RS.freshVar stFm
+      val k2 = RS.freshVar stFm
+      val e0 = RS.freshVar stFm
+      val () = List.app (fn v => (
+        ignore (RS.addConstraint (stFm, ([(qi 1, e0), (qi v, k0), (qi 1, k1)], qi 0), RS.Le));
+        ignore (RS.addConstraint (stFm, ([(qi ~1, e0), (qi v, k2), (qi 1, k1)], qi 0), RS.Le)))) [1, 2, 3, 4]
+      val () = Expect.that ("B15-project-ineq-budget",
+        (ignore (RS.projectWithBudget {maxPivots = 1000, maxNodes = 100, maxIneqs = 9} (stFm, [k0, k1, k2])); false)
+        handle RS.BudgetExceeded _ => true)
+    in
+      ()
+    end
+
   val tests =
     Test.describe "simplex/unit"
       [Test.it "basic-rational" testBasicRational,
@@ -461,7 +537,8 @@ struct
        Test.it "checkpoint-restore" testCheckpointRestore,
        Test.it "branch-and-bound" testBranchAndBound,
        Test.it "projection" testProjection,
-       Test.it "float-simplex" testFloatSimplex]
+       Test.it "float-simplex" testFloatSimplex,
+       Test.it "safety-and-budgets" testSafetyAndBudgets]
 end
 
 structure SimplexTestMain = Main (struct val name = "simplex/unit" val tests = SimplexTest.tests end)

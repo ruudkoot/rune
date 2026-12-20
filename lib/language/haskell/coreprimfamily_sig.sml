@@ -12,7 +12,7 @@
    `Int`, a `Str`, a `Bool`, a `Double` or a `Word64`; an action gives
    `(utuple World T)` of one, or `World`.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CORE_PRIM_FAMILY =
 sig
   (* An argument or a result of a primitive of a family.

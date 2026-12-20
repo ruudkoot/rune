@@ -1,4 +1,4 @@
-(* Cheap eagerness (the haskell98 roadmap's D51, C; Faxén 2000; GHC's
+(* Cheap eagerness (the haskell98 roadmap's D51, C; Faxen 2000; GHC's
    exprOkForSpeculation): a let whose expression is cheap and total -- it
    cannot raise, loop, or do more than bounded work -- is made a case, so
    that its value is made at once and no suspension is built for it, nor
@@ -60,28 +60,28 @@ struct
                                                "is_negative_zero", "is_denormalized"])
                             ["double", "float"])
     @ ["double_from_int", "float_from_int", "float_from_double", "float_to_double"]
-  val cheapSet = List.foldl (fn (p, m) => CoreMap.insert (m, p, true)) CoreMap.empty cheapPrims
-  fun cheapPrim p = CoreMap.member (cheapSet, p)
+  val cheapSet = List.foldl (fn (p, m) => StringMap.insert (m, p, true)) StringMap.empty cheapPrims
+  fun cheapPrim p = StringMap.member (cheapSet, p)
 
   (* what is evaluated: the variables known to hold a value, not a
      suspension *)
-  type env = {evaluated : bool CoreMap.map, dt : B.datatypes, arity : int CoreMap.map, strict : bool list CoreMap.map}
+  type env = {evaluated : bool StringMap.map, dt : B.datatypes, arity : int StringMap.map, strict : bool list StringMap.map}
 
   fun evaluate (env : env, x : string) : env =
     if x = "_" then env
-    else {evaluated = CoreMap.insert (#evaluated env, x, true), dt = #dt env, arity = #arity env, strict = #strict env}
-  fun isEvaluated (env : env, x : string) = CoreMap.member (#evaluated env, x)
+    else {evaluated = StringMap.insert (#evaluated env, x, true), dt = #dt env, arity = #arity env, strict = #strict env}
+  fun isEvaluated (env : env, x : string) = StringMap.member (#evaluated env, x)
   (* a function bound to a lambda: how many values the lambda binds *)
   fun withArity (env : env, x : string, e : exp) : env =
     case e of
       Lam (bs, _) => let val n = B.valueArity bs
                      in
-                       if n > 0 then {evaluated = #evaluated env, dt = #dt env, arity = CoreMap.insert (#arity env, x, n),
+                       if n > 0 then {evaluated = #evaluated env, dt = #dt env, arity = StringMap.insert (#arity env, x, n),
                                       strict = #strict env}
                        else env
                      end
     | _ => env
-  fun arityOf (env : env, f : string) = getOpt (CoreMap.find (#arity env, f), 0)
+  fun arityOf (env : env, f : string) = getOpt (StringMap.find (#arity env, f), 0)
   fun valueArgs args = List.length (List.filter (fn ValArg _ => true | TyArg _ => false) args)
 
   fun atomOk (env : env) (a : atom) =
@@ -93,11 +93,11 @@ struct
      each constructor of the data types of p and the built-in ones, made
      once, so that a case of a type of many constructors asks in time
      logarithmic in them *)
-  fun strictness (p : program) : bool list CoreMap.map =
-    List.foldl (fn (Data (_, _, cs), m) => List.foldl (fn ((c, fs), m) => CoreMap.insert (m, c, List.map isEval fs)) m cs
+  fun strictness (p : program) : bool list StringMap.map =
+    List.foldl (fn (Data (_, _, cs), m) => List.foldl (fn ((c, fs), m) => StringMap.insert (m, c, List.map isEval fs)) m cs
                  | (_, m) => m)
-               CoreMap.empty (builtinData @ p)
-  fun strictFields (env : env, c : string) : bool list = getOpt (CoreMap.find (#strict env, c), [])
+               StringMap.empty (builtinData @ p)
+  fun strictFields (env : env, c : string) : bool list = getOpt (StringMap.find (#strict env, c), [])
 
   (* the environment of an alternative of a case whose binder is b *)
   fun altEnv (env : env, b : string, alt : alt) : env =
@@ -154,7 +154,7 @@ struct
       TForall _ => false
     | t' =>
         not (B.isUnliftedTy t)
-        andalso (case spine t' of (TCon c, _) => not (CoreMap.member (#newtypes (#dt env), c)) | _ => true)
+        andalso (case spine t' of (TCon c, _) => not (StringMap.member (#newtypes (#dt env), c)) | _ => true)
 
   fun exp (env : env) (e : exp) : exp =
     case e of
@@ -207,6 +207,6 @@ struct
       val top = List.foldl (fn (Val (x, t, e), env) => let val env = withArity (env, x, e)
                                                        in if isEval t orelse B.isValue e then evaluate (env, x) else env end
                              | (_, env) => env)
-                           {evaluated = CoreMap.empty, dt = dt, arity = CoreMap.empty, strict = strictness p} p
+                           {evaluated = StringMap.empty, dt = dt, arity = StringMap.empty, strict = strictness p} p
     in List.map (fn Val (x, t, e) => Val (x, t, exp top e) | d => d) p end
 end

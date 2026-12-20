@@ -5,9 +5,6 @@
    Implements: LHA_FORMAT *)
 structure LhaFormat :> LHA_FORMAT =
 struct
-  datatype path_issue = datatype ArchivePath.path_issue
-  datatype path_check = datatype ArchivePath.path_check
-
   datatype header_level = Level0 | Level1 | Level2 | Level3
 
   datatype method =
@@ -141,8 +138,6 @@ struct
     | _ => NONE
 
   val endOfArchiveByte : Word8Vector.vector = Word8Vector.fromList [0w0]
-  val validateSafePath = ArchivePath.validateSafePath
-  val isSafeRelativeSymlinkTarget = ArchivePath.isSafeRelativeSymlinkTarget
 
   (* ---- Helpers ---- *)
 
@@ -278,7 +273,10 @@ struct
       fun decodeExtList (startOff : int, lenFieldSize : int, subtractFromComp : bool) : unit =
         let
           fun rdLen off =
-            if lenFieldSize = 4 then Word32.toInt (Binary.getU32LE (rawBytes, off))
+            if lenFieldSize = 4 then
+              case Binary.u32ToInt (Binary.getU32LE (rawBytes, off)) of
+                SOME n => n
+              | NONE => raise Fail "corrupt or truncated LHA extended header"
             else Binary.getU16LE (rawBytes, off)
           fun loop off =
             if off + lenFieldSize > total then ()
@@ -345,8 +343,9 @@ struct
                           else ExtUnknown {id = typ, data = data}
                       | 0x46 =>
                           if dLen >= 4 then
-                            let val cp = Word32.toInt (Binary.getU32LE (rawBytes, dOff))
-                            in cpR := SOME cp; ExtCodepage cp end
+                            (case Binary.u32ToInt (Binary.getU32LE (rawBytes, dOff)) of
+                               SOME cp => (cpR := SOME cp; ExtCodepage cp)
+                             | NONE => ExtUnknown {id = typ, data = data})
                           else if dLen >= 2 then
                             let val cp = Binary.getU16LE (rawBytes, dOff)
                             in cpR := SOME cp; ExtCodepage cp end

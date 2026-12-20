@@ -3,7 +3,7 @@
    `UPGRADED-COMPLEX-PART-TYPE`, and `DEFTYPE`/class registries
    (docs/plans/language/lisp.md, M7, M12).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_SUBTYPE =
 sig
   (* Numeric interval endpoint for `(INTEGER lo hi)` and related specifiers. *)

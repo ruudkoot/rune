@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 11 requirements between the 14 files become 10 arrows.
+library and not a wall of lines: the 11 requirements between the 12 files become 10 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,7 +23,7 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Data structures, binary, and I/O<br>(14)"]
+  a0["Data structures, binary, and I/O<br>(12)"]
 ```
 
 ## Data structures, binary, and I/O
@@ -32,28 +32,26 @@ flowchart LR
 flowchart TD
   n0(["CHECKSUM"])
   n1(["CRC32"])
-  n2["Crc8"]
-  n3["Crc16Ibm<br>Crc16Ccitt<br>Crc16Buypass"]
-  n4["Crc32<br>Crc32Ogg<br>Crc32Bzip2"]
-  n5["Crc64Xz"]
-  n6["Adler32"]
-  n7(["XXHASH"])
+  n2(["SEEDED_HASH"])
+  n3["Crc8"]
+  n4["Crc16Ibm<br>Crc16Ccitt<br>Crc16Buypass"]
+  n5["Crc32<br>Crc32Ogg<br>Crc32Bzip2"]
+  n6["Crc64Xz"]
+  n7["Adler32"]
   n8["Xxh32"]
   n9["Xxh64"]
-  n10(["FNV1A"])
-  n11["Fnv1a"]
-  n12(["MURMUR2"])
-  n13["Murmur2"]
+  n10["Fnv1a32<br>Fnv1a64"]
+  n11["Murmur2"]
   n1 --> n0
-  n2 --> n0
   n3 --> n0
-  n4 --> n1
-  n5 --> n0
+  n4 --> n0
+  n5 --> n1
   n6 --> n0
-  n8 --> n7
-  n9 --> n7
-  n11 --> n10
-  n13 --> n12
+  n7 --> n0
+  n8 --> n2
+  n9 --> n2
+  n10 --> n0
+  n11 --> n2
 ```
 
 ---

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 46 of 46 entries documented |
+| Documentation | 48 of 48 entries documented |
 | Tests | not listed |
 | Source | [lib/pdf/pdf\_sig.sml](../../../../lib/pdf/pdf_sig.sml) |
 
@@ -136,6 +136,8 @@ sig
   val <a href="#val-buildxmppacket">buildXmpPacket</a> : xmp_info -&gt; Word8Vector.vector
   val <a href="#val-parsexmppacket">parseXmpPacket</a> : Word8Vector.vector -&gt; xmp_info
   val <a href="#val-wrapxmppacket">wrapXmpPacket</a> : Xml.element -&gt; Word8Vector.vector
+  val <a href="#val-xmprawbytes">xmpRawBytes</a> : document -&gt; Word8Vector.vector option
+  val <a href="#val-attachxmpbytes">attachXmpBytes</a> : Word8Vector.vector -&gt; document -&gt; document
 end
 </pre>
 
@@ -688,6 +690,22 @@ val wrapXmpPacket : Xml.element -> Word8Vector.vector
 **Raises** [`PdfCos.PdfError`](../sig/PDF_COS.md#exn-pdferror) with [`PdfCos.SyntaxError`](../sig/PDF_COS.md#con-syntaxerror) if XML serialization fails.
 
 **Example** `let val r = XmlBuild.ns {prefix = SOME "rdf", uri = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"} in String.isSubstring "xpacket" (Byte.bytesToString (wrapXmpPacket (#el r "RDF" [#decl r] []))) end`
+
+### <a name="val-xmprawbytes"></a>`xmpRawBytes`
+
+```sml
+val xmpRawBytes : document -> Word8Vector.vector option
+```
+
+`xmpRawBytes doc` decodes the raw catalog `/Metadata` XMP packet bytes from `doc`, or returns `NONE` if absent.
+
+### <a name="val-attachxmpbytes"></a>`attachXmpBytes`
+
+```sml
+val attachXmpBytes : Word8Vector.vector -> document -> document
+```
+
+`attachXmpBytes xmpBytes doc` attaches uncompressed UTF-8 XML bytes `xmpBytes` as `doc`'s catalog `/Metadata` stream.
 
 ---
 

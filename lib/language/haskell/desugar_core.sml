@@ -1,7 +1,7 @@
 (* Implements: HS_DS_CORE *)
 structure HsDsCore :> HS_DS_CORE =
 struct
-  structure M = HsStringMap
+  structure M = StringMap
 
   type texp = Core.exp * Core.ty
 
@@ -499,13 +499,13 @@ struct
 
   fun setForced (k, fl) = (forcedMap := M.insert (!forcedMap, k, fl); forcedSet := k :: !forcedSet)
 
-  fun forcedOverrides () = M.listItems (!forcedMap)
+  fun forcedOverrides () = M.toList (!forcedMap)
 
   fun markForced () = forcedSet := []
 
   fun forcedSince (s : saved) =
     let val keys = List.foldl (fn (k, m) => if M.member (#forced s, k) then m else M.insert (m, k, ())) M.empty (!forcedSet)
-    in List.rev (M.foldl (fn (k, (), acc) => case M.find (!forcedMap, k) of SOME v => (k, v) :: acc | NONE => acc) [] keys) end
+    in List.rev (M.foldli (fn (k, (), acc) => case M.find (!forcedMap, k) of SOME v => (k, v) :: acc | NONE => acc) [] keys) end
 
   fun caseCon (x, ty, alts, default) = caseConEx (x, ty, List.map (fn (k, mk) => (k, [], mk)) alts, default)
 

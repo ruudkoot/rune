@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 11 of 11 entries documented |
+| Documentation | 9 of 9 entries documented |
 | Tests | not listed |
 | Source | [lib/ooxml/ooxml\_math\_sig.sml](../../../../lib/ooxml/ooxml_math_sig.sml) |
 
@@ -19,11 +19,11 @@ structure OoxmlMath :> OOXML_MATH
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`OoxmlMath`](../str/OoxmlMath.md) | ISO/IEC 29500-1 section 22.1 Office Math Markup Language (OMML m:) with bidirectional FontMath.math\_ast &amp; LaTeX bridge (docs/plans/lib/ooxml.md, M4). | [lib/ooxml/ooxml\_math.sml](../../../../lib/ooxml/ooxml_math.sml) |
+| [`OoxmlMath`](../str/OoxmlMath.md) | ISO/IEC 29500-1 section 22.1 Office Math Markup Language (OMML m:) with W3C MathML and LaTeX bridge (docs/plans/lib/ooxml.md, M4). | [lib/ooxml/ooxml\_math.sml](../../../../lib/ooxml/ooxml_math.sml) |
 
 ISO/IEC 29500-1 section 22.1 Office Math Markup Language (OMML `m:`)
 parser, AST, serializer, plain-text linearization, and bidirectional
-bridge to `lib/font` [`FontMath.math_ast`](../../font/sig/FONT_MATH.md#type-math_ast) (and LaTeX math).
+bridge to `lib/mathml` [`MathmlTypes.document`](../../mathml/sig/MATHML_TYPES.md#type-document) (and LaTeX math).
 
 ## Interface
 
@@ -61,8 +61,6 @@ sig
   val <a href="#val-parseelement">parseElement</a> : Xml.element -&gt; math_expr option
   val <a href="#val-writeelement">writeElement</a> : OoxmlNs.conformance -&gt; math_expr -&gt; Xml.element
   val <a href="#val-toplaintext">toPlainText</a> : math_expr -&gt; string
-  val <a href="#val-tofontmath">toFontMath</a> : math_expr -&gt; FontMath.math_ast
-  val <a href="#val-fromfontmath">fromFontMath</a> : {<a href="#fld-fromfontmath.isparagraph">isParagraph</a> : bool} -&gt; FontMath.math_ast -&gt; math_expr
   val <a href="#val-fromlatex">fromLatex</a> : {<a href="#fld-fromlatex.isparagraph">isParagraph</a> : bool} -&gt; string -&gt; math_expr
   val <a href="#val-tomathml">toMathml</a> : math_expr -&gt; MathmlTypes.document
   val <a href="#val-frommathml">fromMathml</a> : MathmlTypes.document -&gt; math_expr
@@ -220,33 +218,13 @@ val toPlainText : math_expr -> string
 
 `toPlainText expr` linearizes `expr` into readable ASCII/Unicode mathematical text.
 
-### <a name="val-tofontmath"></a>`toFontMath`
-
-```sml
-val toFontMath : math_expr -> FontMath.math_ast
-```
-
-`toFontMath expr` converts an OMML expression into `lib/font`'s [`FontMath.math_ast`](../../font/sig/FONT_MATH.md#type-math_ast).
-
-### <a name="val-fromfontmath"></a>`fromFontMath`
-
-```sml
-val fromFontMath : {isParagraph : bool} -> FontMath.math_ast -> math_expr
-```
-
-`fromFontMath {isParagraph} ast` converts [`FontMath.math_ast`](../../font/sig/FONT_MATH.md#type-math_ast) into OMML [`math_expr`](#type-math_expr).
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-fromfontmath.isparagraph"></a>`isParagraph` | `bool` |  |
-
 ### <a name="val-fromlatex"></a>`fromLatex`
 
 ```sml
 val fromLatex : {isParagraph : bool} -> string -> math_expr
 ```
 
-`fromLatex {isParagraph} latex` parses LaTeX math via [`FontMath.parseLatex`](../../font/sig/FONT_MATH.md#val-parselatex) into OMML [`math_expr`](#type-math_expr).
+`fromLatex {isParagraph} latex` parses LaTeX math via [`MathmlLatex.fromLatex`](../../mathml/sig/MATHML_LATEX.md#val-fromlatex) into OMML [`math_expr`](#type-math_expr).
 
 **Example** `toPlainText (fromLatex {isParagraph = false} "\\frac{a}{b}") = "(a)/(b)"`
 

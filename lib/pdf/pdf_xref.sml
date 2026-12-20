@@ -973,7 +973,7 @@ struct
     end
 
   fun computeDeterministicId (bodyVec : Word8Vector.vector) : Word8Vector.vector =
-    Word8VectorSlice.vector (Word8VectorSlice.slice (Sha256.digestBytes bodyVec, 0, SOME 16))
+    Word8VectorSlice.vector (Word8VectorSlice.slice (Sha256.digest bodyVec, 0, SOME 16))
 
   (* ---- Full writer ---- *)
 

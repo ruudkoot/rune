@@ -191,6 +191,9 @@ sig
      Example: `let val img = Image.fromBytes {width = 3, height = 2, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque, bytes = Word8Vector.tabulate (18, fn _ => 0w120)} val doc = decodeDocument defaultDecodeOptions (encode img) in #width (#info doc) = 3 andalso Image.height (#image doc) = 2 end` *)
   val decodeDocument : decode_options -> Word8Vector.vector -> document
 
+  (* `decodeDocumentDefault bytes` decodes both pixel image and metadata using `defaultDecodeOptions`. *)
+  val decodeDocumentDefault : Word8Vector.vector -> document
+
   (* `decodeDocumentWithLimits limits bytes` decodes both pixel image and metadata enforcing `limits` with default decoder options. *)
   val decodeDocumentWithLimits : limits -> Word8Vector.vector -> document
 

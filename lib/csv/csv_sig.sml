@@ -1,7 +1,7 @@
 (* Strict RFC 4180 CSV and TSV parser, serializer, streaming row fold,
    zero-copy byte-slice column scanner, and automatic column-type inference.
 
-   Area: Text and terminals *)
+   Area: Data formats *)
 signature CSV =
 sig
   (* ---- Types & Exceptions ---- *)
@@ -11,7 +11,7 @@ sig
       TInt       (* 63-bit immediate integer (`int`). *)
     | TInt64     (* 64-bit signed integer (`Int64.int`). *)
     | TReal      (* IEEE-754 binary64 floating-point (`real`). *)
-    | TBool      (* Boolean (`true`/`false`, `1`/`0`). *)
+    | TBool      (* Boolean (`true`/`false`). *)
     | TDate      (* ISO-8601 civil date (`YYYY-MM-DD`). *)
     | TString    (* UTF-8 or raw byte string fallback. *)
 

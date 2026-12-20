@@ -96,7 +96,7 @@ sig
 
   (* `sanitizeDocument policy doc` sanitizes HTML document `doc` according to `policy`.
 
-     Example: List.null (#nodes (HtmlSanitize.sanitizeDocument HtmlSanitize.emptyPolicy {quirks = Html.NoQuirks, encoding = WhatwgEncoding.Utf8, baseUri = NONE, nodes = []})) *)
+     Example: List.null (#nodes (HtmlSanitize.sanitizeDocument HtmlSanitize.emptyPolicy {quirks = Html.NoQuirks, encoding = Encoding.Utf8, baseUri = NONE, nodes = []})) *)
   val sanitizeDocument : policy -> Html.document -> Html.document
 
   (* `sanitizeFragment policy nodes` sanitizes the HTML fragment `nodes` according to `policy`.

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 9 of 9 entries documented |
+| Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/cube/cube\_fmt\_sig.sml](../../../../lib/cube/cube_fmt_sig.sml) |
 
@@ -57,6 +57,7 @@ sig
   val <a href="#val-cubesummarytodoc">cubeSummaryToDoc</a> : options -&gt; Cube.t -&gt; role Pretty.doc
   val <a href="#val-cubesummarytostring">cubeSummaryToString</a> : Cube.t -&gt; string
   val <a href="#val-tocsvstring">toCsvString</a> : CellSet.t -&gt; string
+  val <a href="#val-tocsvstringwith">toCsvStringWith</a> : CsvConfig.config -&gt; CellSet.t -&gt; string
 end
 </pre>
 
@@ -172,6 +173,14 @@ val toCsvString : CellSet.t -> string
 ```
 
 `toCsvString cs` exports a flattened 2D/N-D [`CellSet.t`](../sig/CELL_SET.md#type-t) as strict RFC 4180 CSV via `lib/csv`.
+
+### <a name="val-tocsvstringwith"></a>`toCsvStringWith`
+
+```sml
+val toCsvStringWith : CsvConfig.config -> CellSet.t -> string
+```
+
+`toCsvStringWith cfg cs` exports a flattened 2D/N-D [`CellSet.t`](../sig/CELL_SET.md#type-t) as CSV using `cfg : CsvConfig.config` (for instance `CubeFmt.toCsvStringWith CsvConfig.tsvConfig cs`).
 
 ---
 

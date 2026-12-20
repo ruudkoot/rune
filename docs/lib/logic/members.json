@@ -947,8 +947,8 @@
     {
      "kind": "type",
      "name": "span",
-     "spec": "type span = {line : int, col : int, endLine : int, endCol : int}",
-     "doc": "Source location span in 1-based line and column coordinates.\n\n",
+     "spec": "type span = SourcePos.span",
+     "doc": "Source location span (`SourcePos.span` from `lib/source`).\n\n",
      "page": "sig/MIXFIX.md#type-span"
     },
     {
@@ -1488,10 +1488,24 @@
     },
     {
      "kind": "val",
+     "name": "maxDimacsBytes",
+     "spec": "val maxDimacsBytes : int",
+     "doc": "Maximum input byte length permitted by `parseDimacs` (`1048576`).\n\n",
+     "page": "sig/SAT.md#val-maxdimacsbytes"
+    },
+    {
+     "kind": "val",
      "name": "validateCnf",
      "spec": "val validateCnf : cnf -> unit",
      "doc": "`validateCnf cnf` verifies variable bounds `1 <= |lit| <= numVars`.\n\n**Raises** `Signature.LogicError` on zero literal or out-of-range variable index.\n\n",
      "page": "sig/SAT.md#val-validatecnf"
+    },
+    {
+     "kind": "val",
+     "name": "parseDimacsWithLimit",
+     "spec": "val parseDimacsWithLimit : int -> string -> cnf",
+     "doc": "`parseDimacsWithLimit maxBytes text` parses a DIMACS CNF string bounded by `maxBytes`.\n\n**Raises** `Signature.LogicError` on malformed header, out-of-range variable, or size cap exceeded.\n\n",
+     "page": "sig/SAT.md#val-parsedimacswithlimit"
     },
     {
      "kind": "val",

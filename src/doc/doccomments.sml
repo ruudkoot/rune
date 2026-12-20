@@ -28,9 +28,7 @@ struct
   val empty : table = {docs = IntMap.empty, standalone = ref []}
 
   (* ---- the text of a comment ---- *)
-  fun trimLeft (s : string) : string =
-    let fun go k = if k < String.size s andalso Char.isSpace (String.sub (s, k)) then go (k + 1) else k
-    in String.extract (s, go 0, NONE) end
+  val trimLeft = Ascii.trimLeft
 
   (* The text between the delimiters, with the lines after the first moved
      left to the margin of the text, which is three columns to the right of

@@ -3,9 +3,6 @@
    Implements: TAR_FORMAT *)
 structure TarFormat :> TAR_FORMAT =
 struct
-  datatype path_issue = datatype ArchivePath.path_issue
-  datatype path_check = datatype ArchivePath.path_check
-
   exception FormatError of {kind : string, message : string}
 
   fun fail (kind : string, msg : string) =
@@ -1359,7 +1356,4 @@ struct
           not (String.isPrefix "/" norm) andalso check (parts, false)
         end
     end
-
-  val validateSafePath = ArchivePath.validateSafePath
-  val isSafeRelativeSymlinkTarget = ArchivePath.isSafeRelativeSymlinkTarget
 end

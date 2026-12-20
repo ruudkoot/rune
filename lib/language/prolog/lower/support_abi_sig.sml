@@ -7,7 +7,7 @@
    `Link.unitCode` units on top of the support layer through Rune's `Link`
    interface checker.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature SUPPORT_ABI =
 sig
   (* ---- Types and exceptions ---- *)

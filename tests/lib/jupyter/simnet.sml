@@ -1,4 +1,4 @@
-(* libraries: test/unit json net/addr net net/sim zmtp jupyter *)
+(* libraries: test/unit binary crypto json net/addr net net/sim zmtp jupyter *)
 (* Deterministic SimNet framing test for lib/jupyter and Bug #30 signature
    scheme / constant-time case-insensitive hex verification. *)
 structure JupyterSimNetTests =
@@ -80,10 +80,42 @@ struct
       check ("SimNet Zmtp + Jupyter hmac-sha512 round-trip", decoded = SOME msg)
     end
 
+  fun testSessionIdCsprngB17 () =
+    let
+      fun isHexChar c =
+        (c >= #"0" andalso c <= #"9") orelse (c >= #"a" andalso c <= #"f")
+      fun isValidHex32 s =
+        String.size s = 32 andalso CharVector.all isHexChar s
+      val s1 = Hex.encode (CryptoRandom.osBytes 16)
+      val s2 = Hex.encode (CryptoRandom.osBytes 16)
+      val w = SimNet.world {
+        seed = 0w4242,
+        latency = (Time.fromMilliseconds (IntInf.fromInt 1), Time.fromMilliseconds (IntInf.fromInt 2)),
+        loss = 0.0, reorder = 0.0, mtu = 1500
+      }
+      val ip1 = Option.valOf (IpAddr.fromString "10.4.0.2")
+      val ip2 = Option.valOf (IpAddr.fromString "10.4.0.3")
+      val h1 = SimNet.host (w, {name = "k1.sim", addresses = [ip1]})
+      val h2 = SimNet.host (w, {name = "k2.sim", addresses = [ip2]})
+      fun bindClose (h, ipStr) =
+        NetDriver.using (SimNet.driver (w, h), fn () =>
+          let
+            val conn = Jupyter.readConnection
+              ("{\"shell_port\":5551,\"iopub_port\":5552,\"stdin_port\":5553,\"control_port\":5554,\"hb_port\":5555,\"ip\":\"" ^ ipStr ^ "\",\"key\":\"k1\",\"signature_scheme\":\"hmac-sha256\"}")
+            val k = Jupyter.bind conn
+            val () = Jupyter.close k
+          in true end)
+    in
+      check ("B17: CryptoRandom.osBytes generates distinct 128-bit hex session IDs and Jupyter.bind/close succeed",
+             isValidHex32 s1 andalso isValidHex32 s2 andalso s1 <> s2
+             andalso bindClose (h1, "10.4.0.2") andalso bindClose (h2, "10.4.0.3"))
+    end
+
   val tests =
     Test.describe "jupyter/simnet"
       [Test.it "signature-schemes-bug30" testSignatureSchemesBug30,
-       Test.it "simnet-signed-transport" testSimNetSignedTransport]
+       Test.it "simnet-signed-transport" testSimNetSignedTransport,
+       Test.it "csprng-session-id-b17" testSessionIdCsprngB17]
 end
 
 structure JupyterSimNetMain = Main (struct val name = "jupyter/simnet" val tests = JupyterSimNetTests.tests end)

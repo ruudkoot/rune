@@ -14,7 +14,15 @@ struct
     {colNames : string list,
      rows : SqliteValue.value vector list}
 
-  fun norm (s : string) : string = Ascii.toLower s
+  val norm = SqliteUtil.norm
+
+  fun mapIdx (f : int * 'a -> 'b) (xs : 'a list) : 'b list =
+    let
+      fun go (_, [], acc) = List.rev acc
+        | go (i, x :: rest, acc) = go (i + 1, rest, f (i, x) :: acc)
+    in
+      go (0, xs, [])
+    end
 
   fun emptyResult () : pragma_result = {colNames = [], rows = []}
 
@@ -678,7 +686,7 @@ struct
                               dflt,
                               SqliteValue.Int (Int64.fromInt (#primaryKeyOrder c))]
                          end
-                       val rows = List.tabulate (List.length visCols, fn i => mkRow (i, List.nth (visCols, i)))
+                       val rows = mapIdx mkRow visCols
                      in
                        {colNames = ["cid", "name", "type", "notnull", "dflt_value", "pk"],
                         rows = rows}
@@ -717,7 +725,7 @@ struct
                               SqliteValue.Int (Int64.fromInt (#primaryKeyOrder c)),
                               SqliteValue.Int hid]
                          end
-                       val rows = List.tabulate (List.length cols, fn i => mkRow (i, List.nth (cols, i)))
+                       val rows = mapIdx mkRow cols
                      in
                        {colNames = ["cid", "name", "type", "notnull", "dflt_value", "pk", "hidden"],
                         rows = rows}
@@ -749,7 +757,7 @@ struct
                               SqliteValue.Text origin,
                               SqliteValue.Int (if Option.isSome (#partialWhere ix) then 1 else 0)]
                          end
-                       val rows = List.tabulate (List.length idxs, fn i => mkRow (i, List.nth (idxs, i)))
+                       val rows = mapIdx mkRow idxs
                      in
                        {colNames = ["seq", "name", "unique", "origin", "partial"],
                         rows = rows}
@@ -767,11 +775,12 @@ struct
                  | SOME (_, ix, tbl) =>
                      let
                        val ics = #cols ix
+                       val colVec = Vector.fromList (#columns tbl)
                        fun mkRow (seq, ic : S.index_col_info) =
                          let
                            val (cid, cname) =
                              case #colIdx ic of
-                               SOME i => (Int64.fromInt i, SqliteValue.Text (#name (List.nth (#columns tbl, i))))
+                               SOME i => (Int64.fromInt i, SqliteValue.Text (#name (Vector.sub (colVec, i))))
                              | NONE => (~2, SqliteValue.Null)
                          in
                            Vector.fromList
@@ -779,7 +788,7 @@ struct
                               SqliteValue.Int cid,
                               cname]
                          end
-                       val rows = List.tabulate (List.length ics, fn i => mkRow (i, List.nth (ics, i)))
+                       val rows = mapIdx mkRow ics
                      in
                        {colNames = ["seqno", "cid", "name"],
                         rows = rows}
@@ -797,13 +806,13 @@ struct
                  | SOME (_, ix, tbl) =>
                      let
                        val ics = #cols ix
+                       val colVec = Vector.fromList (#columns tbl)
                        val keyRows =
-                         List.tabulate (List.length ics, fn seq =>
+                         mapIdx (fn (seq, ic : S.index_col_info) =>
                            let
-                             val ic = List.nth (ics, seq)
                              val (cid, cname) =
                                case #colIdx ic of
-                                 SOME i => (Int64.fromInt i, SqliteValue.Text (#name (List.nth (#columns tbl, i))))
+                                 SOME i => (Int64.fromInt i, SqliteValue.Text (#name (Vector.sub (colVec, i))))
                                | NONE => (~2, SqliteValue.Null)
                              val desc = case #order ic of Q.Asc => 0 | Q.Desc => 1
                            in
@@ -814,26 +823,25 @@ struct
                                 SqliteValue.Int desc,
                                 SqliteValue.Text (#collation ic),
                                 SqliteValue.Int 1]
-                           end)
+                           end) ics
                        val kLen = List.length ics
                        val auxRows =
                          if #withoutRowid tbl andalso #isPrimaryKey ix then []
                          else if #withoutRowid tbl then
                            let val pkCols = S.tablePrimaryKeyCols tbl
                            in
-                             List.tabulate (List.length pkCols, fn j =>
+                             mapIdx (fn (j, (ci, ord, coll)) =>
                                let
-                                 val (ci, ord, coll) = List.nth (pkCols, j)
                                  val desc = case ord of Q.Asc => 0 | Q.Desc => 1
                                in
                                  Vector.fromList
                                    [SqliteValue.Int (Int64.fromInt (kLen + j)),
                                     SqliteValue.Int (Int64.fromInt ci),
-                                    SqliteValue.Text (#name (List.nth (#columns tbl, ci))),
+                                    SqliteValue.Text (#name (Vector.sub (colVec, ci))),
                                     SqliteValue.Int desc,
                                     SqliteValue.Text coll,
                                     SqliteValue.Int 0]
-                               end)
+                               end) pkCols
                            end
                          else
                            [Vector.fromList
@@ -863,27 +871,27 @@ struct
                        val rows =
                          List.concat (List.map (fn (fk : S.foreign_key_info) =>
                            let
-                             val toCols =
+                             val toColsVec = Vector.fromList (
                                if not (List.null (#toCols fk)) then
                                  List.map SOME (#toCols fk)
                                else
                                  case S.findTable (cat, #table fk) of
                                    SOME pt =>
-                                     let val pks = S.tablePrimaryKeyCols pt
+                                     let
+                                       val pks = S.tablePrimaryKeyCols pt
+                                       val ptColVec = Vector.fromList (#columns pt)
                                      in
-                                       if List.null pks then
-                                         List.tabulate (List.length (#fromCols fk), fn _ => NONE)
+                                       if List.null pks then []
                                        else
-                                         List.map (fn (ci, _, _) => SOME (#name (List.nth (#columns pt, ci)))) pks
+                                         List.map (fn (ci, _, _) => SOME (#name (Vector.sub (ptColVec, ci)))) pks
                                      end
-                                 | NONE => List.tabulate (List.length (#fromCols fk), fn _ => NONE)
+                                 | NONE => [])
                            in
-                             List.tabulate (List.length (#fromCols fk), fn seq =>
+                             mapIdx (fn (seq, fc) =>
                                let
-                                 val fc = List.nth (#fromCols fk, seq)
                                  val tcVal =
-                                   if seq < List.length toCols then
-                                     case List.nth (toCols, seq) of
+                                   if seq < Vector.length toColsVec then
+                                     case Vector.sub (toColsVec, seq) of
                                        SOME s => SqliteValue.Text s
                                      | NONE => SqliteValue.Null
                                    else SqliteValue.Null
@@ -897,7 +905,7 @@ struct
                                     SqliteValue.Text (fkActionText (#onUpdate fk)),
                                     SqliteValue.Text (fkActionText (#onDelete fk)),
                                     SqliteValue.Text "NONE"]
-                               end)
+                               end) (#fromCols fk)
                            end) (#foreignKeys tbl))
                      in
                        {colNames = ["id", "seq", "table", "from", "to", "on_update", "on_delete", "match"],

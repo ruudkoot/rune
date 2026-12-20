@@ -46,7 +46,7 @@ struct
           if not (!CoreStrict.enabled) then []
           else
             let val sigs = CoreStrict.signatures p'
-            in List.mapPartial (fn Core.Val (f, _, _) => Option.map (fn s => (f, CoreStrict.show s)) (CoreMap.find (sigs, f))
+            in List.mapPartial (fn Core.Val (f, _, _) => Option.map (fn s => (f, CoreStrict.show s)) (StringMap.find (sigs, f))
                                  | _ => NONE) p' end
       in (List.map (fn d => CoreText.show [d]) (CoreSimplify.unfoldings p'), strictness) end
       handle Fail msg => raise Error.Bug ("rhc's simplifier fails on a unit, a bug of rhc's: " ^ msg)

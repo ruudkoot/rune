@@ -56,7 +56,7 @@ struct
           in need(not(OS.Path.isAbsolute link) andalso safeName target andalso
                (target=top orelse String.isPrefix(top ^ "/")target),"unsafe dependency archive link " ^ name) end else ()
     in () end
-  fun recipe ()=Hex.encodeString(Sha256.digest(String.concat(List.map(fn name=>name ^ "\000" ^ hash(fromRoot name) ^ "\000")
+  fun recipe ()=Hex.encode(Sha256.digestString(String.concat(List.map(fn name=>name ^ "\000" ^ hash(fromRoot name) ^ "\000")
     ["tools/builder/ffi-deps.sml","tools/builder/ffi-probe.c","tools/builder/common.sml","tools/builder/archive.sml","tools/builder/io.sig","tools/builder/native-io.sml","tools/builder/polyml-io.sml","tools/builder/rune-io.sml"])))
   fun download archive checksum urls offline run =
     if exists archive then (need(hash archive=checksum,"cached dependency archive checksum mismatch: " ^ archive);NONE) else
@@ -85,7 +85,7 @@ struct
           let val file=out ^ "/" ^ #name member
           in if #kind member= #"0" orelse #kind member= #"\000" then
                need(exists file andalso not(isDir file) andalso not(isLink file) andalso
-                 hash file=Hex.encodeString(Sha256.digest(#data member)),"extracted dependency source differs: " ^ #name member)
+                 hash file=Hex.encode(Sha256.digestString(#data member)),"extracted dependency source differs: " ^ #name member)
              else if #kind member= #"2" then
                need(isLink file andalso OS.FileSys.readLink file= #link member,"extracted dependency link differs: " ^ #name member)
              else () end

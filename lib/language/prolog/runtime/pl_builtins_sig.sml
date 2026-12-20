@@ -7,7 +7,7 @@
    semidet ISO Core, SWI-7 string/dict, attributed variable, CLP(B/Q/R/FD),
    CHR, and SLG tabling runtime primitive.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_BUILTINS =
 sig
   (* ---- Types and exceptions ---- *)

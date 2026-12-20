@@ -595,9 +595,11 @@ struct
         (2, Byte.stringToBytes "<< /Type /Pages /Kids [2 0 R] /Count 1 >>")
       ], 1, fn _ => "")
       val cycPagesRejected =
-        (ignore (Pdf.parse cycPagesPdf); false)
-        handle PdfCos.PdfError {code = PdfCos.CyclicReference, ...} => true
-             | PdfCos.PdfError _ => false
+        BombHarness.expectReject {
+          name = "pdf-circular-pages",
+          run = fn () => Pdf.parse cycPagesPdf,
+          isExpected = fn PdfCos.PdfError {code = PdfCos.CyclicReference, ...} => true | _ => false
+        }
 
       (* 6b: Trailer /Prev points directly back to its own startxref offset *)
       val cycPrevPdf = buildClassicPdfBin ([
@@ -605,42 +607,159 @@ struct
         (2, Byte.stringToBytes "<< /Type /Pages /Kids [] /Count 0 >>")
       ], 1, fn xrefOff => " /Prev " ^ Int.toString xrefOff)
       val cycPrevRejected =
-        (ignore (Pdf.parse cycPrevPdf); false)
-        handle PdfCos.PdfError {code = PdfCos.InvalidXref, ...} => true
-             | PdfCos.PdfError _ => false
+        BombHarness.expectReject {
+          name = "pdf-circular-prev",
+          run = fn () => Pdf.parse cycPrevPdf,
+          isExpected = fn PdfCos.PdfError {code = PdfCos.InvalidXref, ...} => true | _ => false
+        }
     in
       cycPagesRejected andalso cycPrevRejected
     end
 
-  fun main () : unit =
+  (* ---- Bomb 7: PDF Predictor & CCITT Columns pre-allocation bombs (B3, B4) ---- *)
+
+  fun testBomb7PredictorAndCcitt () : bool =
     let
-      val b1 = testBomb1TiffHugeIfd ()
-      val b2 = testBomb2Tiff64MiBZlibStrip ()
-      val b3 = testBomb3OpenTypeGlyfRecursion ()
-      val b4 = testBomb4OpenTypeCffLocalSubr ()
-      val b5 = testBomb5PdfFlateAndFilterChain ()
-      val b6 = testBomb6PdfCircularPagesAndPrev ()
-      val passed =
-        (if b1 then 1 else 0)
-        + (if b2 then 1 else 0)
-        + (if b3 then 1 else 0)
-        + (if b4 then 1 else 0)
-        + (if b5 then 1 else 0)
-        + (if b6 then 1 else 0)
+      val tinyFlate = mkZeroZlib 1
+      val predDirectRejected =
+        BombHarness.expectReject {
+          name = "predictor-direct-huge-cols",
+          run = fn () => Predictor.unapply
+            {kind = Predictor.PngUp, columns = 1000000000, colors = 4, bitsPerComponent = 8}
+            (Word8Vector.fromList [0w0]),
+          isExpected = fn Deflate.CompressError _ => true | _ => false
+        }
+      val predParms = PdfCos.Dict [
+        ("Predictor", PdfCos.Int 12),
+        ("Columns", PdfCos.Int 1000000000),
+        ("Colors", PdfCos.Int 4),
+        ("BitsPerComponent", PdfCos.Int 8)
+      ]
+      val predStreamRejected =
+        BombHarness.expectReject {
+          name = "pdf-predictor-stream",
+          run = fn () => PdfFilter.decodeStream PdfFilter.defaultLimits
+            (PdfCos.emptyStore, [("Filter", PdfCos.Name "FlateDecode"), ("DecodeParms", predParms)], tinyFlate),
+          isExpected = fn PdfCos.PdfError _ => true | _ => false
+        }
+      val predPdfBytes = buildClassicPdfBin ([
+        (1, Byte.stringToBytes "<< /Type /Catalog /Pages 2 0 R >>"),
+        (2, Byte.stringToBytes "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        (3, Byte.stringToBytes "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>"),
+        (4, mkStreamObj ("/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 1000000000 /Colors 4 /BitsPerComponent 8 >>", tinyFlate))
+      ], 1, fn _ => "")
+      val predPdfRejected =
+        BombHarness.expectReject {
+          name = "pdf-predictor-parse",
+          run = fn () => Pdf.parse predPdfBytes,
+          isExpected = fn PdfCos.PdfError _ => true | _ => false
+        }
+
+      val ccittDirectRejected =
+        BombHarness.expectReject {
+          name = "ccitt-direct-huge-cols",
+          run = fn () => Ccitt.decode
+            (Ccitt.defaultGroup4 {columns = 1000000000, rows = SOME 1000000})
+            (Word8Vector.fromList [0w0]),
+          isExpected = fn Deflate.CompressError _ => true | _ => false
+        }
+      val ccittParms = PdfCos.Dict [
+        ("K", PdfCos.Int ~1),
+        ("Columns", PdfCos.Int 1000000000),
+        ("Rows", PdfCos.Int 1000000)
+      ]
+      val ccittStreamRejected =
+        BombHarness.expectReject {
+          name = "pdf-ccitt-stream",
+          run = fn () => PdfFilter.decodeStream PdfFilter.defaultLimits
+            (PdfCos.emptyStore, [("Filter", PdfCos.Name "CCITTFaxDecode"), ("DecodeParms", ccittParms)], Word8Vector.fromList [0w0]),
+          isExpected = fn PdfCos.PdfError {code = PdfCos.LimitExceeded, ...} => true | _ => false
+        }
+      val ccittPdfBytes = buildClassicPdfBin ([
+        (1, Byte.stringToBytes "<< /Type /Catalog /Pages 2 0 R >>"),
+        (2, Byte.stringToBytes "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        (3, Byte.stringToBytes "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>"),
+        (4, mkStreamObj ("/Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns 1000000000 /Rows 1000000 >>", Word8Vector.fromList [0w0]))
+      ], 1, fn _ => "")
+      val ccittPdfRejected =
+        BombHarness.expectReject {
+          name = "pdf-ccitt-parse",
+          run = fn () => Pdf.parse ccittPdfBytes,
+          isExpected = fn PdfCos.PdfError {code = PdfCos.LimitExceeded, ...} => true | _ => false
+        }
+      (* 7c: 120M columns x 1 row passes totalBytes <= maxOutput (15 MB < 256 MB / 64 MB),
+         so pre-allocating refArr + curArr (30 MB) would OOM a 16 MiB heap on 1-byte input. *)
+      val ccitt120MDirectRejected =
+        BombHarness.expectReject {
+          name = "ccitt-direct-120m-cols-1row",
+          run = fn () => Ccitt.decode
+            (Ccitt.defaultGroup4 {columns = 120000000, rows = SOME 1})
+            (Word8Vector.fromList [0w0]),
+          isExpected = fn Deflate.CompressError _ => true | _ => false
+        }
+      val ccitt120MParms = PdfCos.Dict [
+        ("K", PdfCos.Int ~1),
+        ("Columns", PdfCos.Int 120000000),
+        ("Rows", PdfCos.Int 1)
+      ]
+      val ccitt120MStreamRejected =
+        BombHarness.expectReject {
+          name = "pdf-ccitt-120m-cols-1row",
+          run = fn () => PdfFilter.decodeStream PdfFilter.defaultLimits
+            (PdfCos.emptyStore, [("Filter", PdfCos.Name "CCITTFaxDecode"), ("DecodeParms", ccitt120MParms)], Word8Vector.fromList [0w0]),
+          isExpected = fn PdfCos.PdfError _ => true | _ => false
+        }
     in
-      if passed = 6 then
-        print "PASS pdf-bomb-bound: 6/6 bombs rejected cleanly under 16 MiB heap limit\n"
-      else (
-        print ("FAIL pdf-bomb-bound: " ^ Int.toString passed ^ "/6 bombs rejected"
-               ^ " (tiff-ifd=" ^ Bool.toString b1
-               ^ " tiff-zlib=" ^ Bool.toString b2
-               ^ " ot-glyf=" ^ Bool.toString b3
-               ^ " ot-cff-subr=" ^ Bool.toString b4
-               ^ " pdf-flate-chain=" ^ Bool.toString b5
-               ^ " pdf-cycles=" ^ Bool.toString b6 ^ ")\n");
-        OS.Process.exit OS.Process.failure
-      )
+      predDirectRejected andalso predStreamRejected andalso predPdfRejected
+      andalso ccittDirectRejected andalso ccittStreamRejected andalso ccittPdfRejected
+      andalso ccitt120MDirectRejected andalso ccitt120MStreamRejected
     end
+
+  (* ---- Bomb 8: TIFF FileIo.readBytesBounded 20 MiB oversized file guard (B7) ---- *)
+
+  fun testBomb8TiffBoundedFileRead () : bool =
+    let
+      val tmpPath = OS.FileSys.tmpName ()
+      val chunk64k = Word8Vector.tabulate (65536, fn _ => 0w0)
+      fun write20M () =
+        let
+          val os = BinIO.openOut tmpPath
+          fun lp 0 = () | lp k = (BinIO.output (os, chunk64k); lp (k - 1))
+        in
+          (lp 320; BinIO.closeOut os)
+          handle ex => ((BinIO.closeOut os handle _ => ()); raise ex)
+        end
+      val tinyLim : Tiff.limits = {
+        maxWidth = 64, maxHeight = 64, maxPixels = 4096,
+        maxPages = 1, maxMetadataBytes = 1024
+      }
+      val rejected =
+        (write20M ();
+         BombHarness.expectReject {
+           name = "tiff-20mib-bounded-file",
+           run = fn () => Tiff.decodeFileWithLimits tinyLim tmpPath,
+           isExpected = fn Tiff.TiffError {code = Tiff.LimitExceeded, ...} => true | _ => false
+         })
+        handle ex => ((OS.FileSys.remove tmpPath handle _ => ()); raise ex)
+      val () = OS.FileSys.remove tmpPath handle _ => ()
+    in
+      rejected
+    end
+
+  fun main () : unit =
+    BombHarness.runSuite {
+      suite = "pdf-bomb-bound",
+      checks = [
+        ("tiff-ifd", testBomb1TiffHugeIfd),
+        ("tiff-zlib", testBomb2Tiff64MiBZlibStrip),
+        ("ot-glyf", testBomb3OpenTypeGlyfRecursion),
+        ("ot-cff-subr", testBomb4OpenTypeCffLocalSubr),
+        ("pdf-flate-chain", testBomb5PdfFlateAndFilterChain),
+        ("pdf-cycles", testBomb6PdfCircularPagesAndPrev),
+        ("pdf-predictor-ccitt", testBomb7PredictorAndCcitt),
+        ("tiff-bounded-file-read", testBomb8TiffBoundedFileRead)
+      ]
+    }
 end
 
 val () = PdfBombBound.main ()

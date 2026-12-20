@@ -83,8 +83,7 @@ struct
      hash is 0 modulo it, and none that lang-nightly.txt names; and nightly
      every program. `sampleTags name` are the tiers of such a job *)
   val sampleOneIn = 16
-  fun fnv1a name =
-    CharVector.foldl (fn (c, h) => Word32.* (Word32.xorb (h, Word32.fromInt (ord c)), 0w16777619)) 0w2166136261 name
+  val fnv1a = Fnv1a32.computeString
   fun sampled name = not (late name) andalso Word32.mod (fnv1a name, Word32.fromInt sampleOneIn) = 0w0
   fun sampleTags name = if sampled name then ["check", "nightly"] else ["nightly"]
   fun tagAll tags t = List.foldl (fn (tag, t) => Test.tag tag t) t tags

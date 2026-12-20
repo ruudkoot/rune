@@ -4,7 +4,8 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `Domain`: [`restore`](sig/FD_SOLVER.md#val-restore) of FD_SOLVER, [`label`](sig/FD_SOLVER.md#val-label) of FD_SOLVER
+- `BudgetExceeded`: [`propagate`](sig/FD_SOLVER.md#val-propagate) of FD_SOLVER
+- `Domain`: [`restore`](sig/FD_SOLVER.md#val-restore) of FD_SOLVER, [`propagateWithBudget`](sig/FD_SOLVER.md#val-propagatewithbudget) of FD_SOLVER, [`label`](sig/FD_SOLVER.md#val-label) of FD_SOLVER, [`labelWithBudget`](sig/FD_SOLVER.md#val-labelwithbudget) of FD_SOLVER
 - `Subscript`: [`domain`](sig/FD_SOLVER.md#val-domain) of FD_SOLVER, [`degree`](sig/FD_SOLVER.md#val-degree) of FD_SOLVER, [`constrainDomain`](sig/FD_SOLVER.md#val-constraindomain) of FD_SOLVER
 
 ---

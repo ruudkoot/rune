@@ -41,32 +41,14 @@ struct
 
   (* ---- writing ---- *)
 
-  (* bytes gathered in place, in an array that doubles when it is full *)
-  type buffer = {bytes : CharArray.array ref, used : int ref}
-  fun buffer () : buffer = {bytes = ref (CharArray.array (256, #"\000")), used = ref 0}
-  fun room ({bytes, used} : buffer, n : int) =
-    if !used + n <= CharArray.length (!bytes) then ()
-    else
-      let val bigger = CharArray.array (Int.max (2 * CharArray.length (!bytes), !used + n), #"\000")
-      in CharArray.copy {src = !bytes, dst = bigger, di = 0}; bytes := bigger end
-  fun byte (b as {bytes, used} : buffer, n : int) = (room (b, 1); CharArray.update (!bytes, !used, Char.chr n); used := !used + 1)
-  fun chars (b as {bytes, used} : buffer, s : string) =
-    (room (b, size s); CharArray.copyVec {src = s, dst = !bytes, di = !used}; used := !used + size s)
-  fun contents ({bytes, used} : buffer) = String.substring (CharArray.vector (!bytes), 0, !used)
-  fun nat (b, n : int) = if n < 128 then byte (b, n) else (byte (b, 128 + n mod 128); nat (b, n div 128))
+  (* bytes gathered in place via ByteBuf *)
+  fun nat (b : ByteBuf.t, n : int) = Leb128.pushUnsigned (b, IntInf.fromInt n)
 
-  (* a writer: the interface's bytes, and its strings by their places *)
-  type w = {out : buffer, places : int HsStringMap.map ref, strings : string list ref, count : int ref}
+  (* a writer: the interface's bytes, and its strings interned in order *)
+  type w = {out : ByteBuf.t, strings : StringIntern.table}
   fun int (w : w, n : int) = nat (#out w, if n >= 0 then 2 * n else ~2 * n - 1)
-  fun str (w : w, s : string) =
-    case HsStringMap.find (!(#places w), s) of
-      SOME i => nat (#out w, i)
-    | NONE =>
-        let val i = !(#count w)
-        in #places w := HsStringMap.insert (!(#places w), s, i); #strings w := s :: !(#strings w); #count w := i + 1;
-           nat (#out w, i)
-        end
-  fun tag (w : w, c : char) = byte (#out w, Char.ord c)
+  fun str (w : w, s : string) = nat (#out w, StringIntern.intern (#strings w, s))
+  fun tag (w : w, c : char) = ByteBuf.pushIntByte (#out w, Char.ord c)
   fun bool (w, b) = tag (w, if b then #"t" else #"f")
   fun list f (w : w, xs) = (nat (#out w, length xs); List.app (fn x => f (w, x)) xs)
   fun option f (w, x) = case x of NONE => tag (w, #"n") | SOME v => (tag (w, #"s"); f (w, v))
@@ -119,10 +101,10 @@ struct
     (str (w, k); tag (w, case f of HsAst.Infix => #"n" | HsAst.Infixl => #"l" | HsAst.Infixr => #"r"); int (w, p))
 
   fun part (w, {values, tycons, classes, instances, cons, fields, methods, specified} : HsInfer.part) =
-    let val spec = List.foldl (fn (k, m) => HsStringMap.insert (m, k, ())) HsStringMap.empty specified in
+    let val spec = List.foldl (fn (k, m) => StringMap.insert (m, k, ())) StringMap.empty specified in
     list (fn (w, (k, s as {vars, ctx, ty = t})) =>
             (str (w, k);
-             if HsStringMap.member (spec, k) then (int (w, ~1 - vars); list pred (w, ctx); ty (w, t))
+             if StringMap.member (spec, k) then (int (w, ~1 - vars); list pred (w, ctx); ty (w, t))
              else scheme (w, s)))
          (w, values);
      list (fn (w, {key, kind = k, params, synonym, cons, newtype}) =>
@@ -160,13 +142,14 @@ struct
   (* the mark and the version, the table of strings, then what f writes *)
   fun written f x =
     let
-      val w = {out = buffer (), places = ref HsStringMap.empty, strings = ref [], count = ref 0}
+      val w = {out = ByteBuf.new 256, strings = StringIntern.new 16}
       val () = f (w, x)
-      val all = buffer ()
-      val () = (nat (all, size magic); chars (all, magic); nat (all, version))
-      val () = (nat (all, !(#count w)); List.app (fn s => (nat (all, size s); chars (all, s))) (List.rev (!(#strings w))))
+      val all = ByteBuf.new 256
+      val () = (nat (all, size magic); ByteBuf.pushString (all, magic); nat (all, version))
+      val strs = StringIntern.toVector (#strings w)
+      val () = (nat (all, Vector.length strs); Vector.app (fn s => (nat (all, size s); ByteBuf.pushString (all, s))) strs)
     in
-      contents all ^ contents (#out w)
+      ByteBuf.toString all ^ ByteBuf.toString (#out w)
     end
 
   fun encodeModule m = written moduleTo m
@@ -176,20 +159,19 @@ struct
 
   (* ---- reading ---- *)
 
-  type r = {s : string, pos : int ref, strings : string vector}
+  type r = {s : string, vec : Word8Vector.vector, pos : int ref, strings : string vector}
   fun bad (r : r, what) = raise Bad ("at " ^ Int.toString (!(#pos r)) ^ ": " ^ what ^ " is wanted")
   fun rbyte (r as {s, pos, ...} : r) =
     if !pos >= size s then bad (r, "a byte") else Char.ord (String.sub (s, !pos)) before pos := !pos + 1
-  fun rnat r =
-    let
-      fun go (scale, acc, k) =
-        let val b = rbyte r
-        in
-          if b < 128 then acc + scale * b
-          else if k = 4 then bad (r, "a number in range")
-          else go (scale * 128, acc + scale * (b - 128), k + 1)
-        end
-    in go (1, 0, 0) handle Overflow => bad (r, "a number in range") end
+  fun rnat (r as {s, vec, pos, ...} : r) =
+    if !pos >= size s then bad (r, "a byte")
+    else
+      case Leb128.decodeUnsigned (vec, !pos) of
+        SOME (v, next) =>
+          (if next - !pos > 5 then bad (r, "a number in range") else ();
+           pos := next;
+           IntInf.toInt v handle Overflow => bad (r, "a number in range"))
+      | NONE => bad (r, "a number in range")
   fun rint r = let val n = rnat r in if n mod 2 = 0 then n div 2 else ~(n div 2) - 1 end
   fun rstr (r as {strings, ...} : r) =
     let val i = rnat r
@@ -302,14 +284,15 @@ struct
      to the end *)
   fun reading f s =
     let
-      val r0 = {s = s, pos = ref 0, strings = Vector.fromList []}
+      val vec = Byte.stringToBytes s
+      val r0 = {s = s, vec = vec, pos = ref 0, strings = Vector.fromList []}
       fun rchars n =
         let val p = !(#pos r0)
         in if n < 0 orelse p + n > size s then bad (r0, "a string") else String.substring (s, p, n) before #pos r0 := p + n end
       val () = if rchars (rnat r0) = magic then () else bad (r0, "HsIface's mark")
       val () = if rnat r0 = version then () else bad (r0, "HsIface's version " ^ Int.toString version)
       val strings = Vector.fromList (List.tabulate (rnat r0, fn _ => rchars (rnat r0)))
-      val r = {s = s, pos = #pos r0, strings = strings}
+      val r = {s = s, vec = vec, pos = #pos r0, strings = strings}
       val x = f r
     in if !(#pos r) = size s then x else bad (r, "the end") end
 

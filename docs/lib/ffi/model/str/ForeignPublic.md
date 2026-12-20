@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure ForeignPublic : FOREIGN_PUBLIC
+structure ForeignPublic :> FOREIGN_PUBLIC
 ```
 
 ## Members

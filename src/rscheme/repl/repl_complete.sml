@@ -25,18 +25,16 @@ struct
 
   fun sortUnique (xs : string list) : string list =
     let
-      fun insert (x, []) = [x]
-        | insert (x, y :: ys) =
-            case String.compare (x, y) of
-              EQUAL => y :: ys
-            | LESS => x :: y :: ys
-            | GREATER => y :: insert (x, ys)
+      val sorted = ListSort.sort String.compare xs
+      fun dedup [] = []
+        | dedup [x] = [x]
+        | dedup (x :: (rest as y :: _)) = if x = y then dedup rest else x :: dedup rest
     in
-      List.foldl insert [] xs
+      dedup sorted
     end
 
   fun filterPrefix (prefix : string, items : string list) : string list =
-    sortUnique (List.filter (fn s => String.isPrefix prefix s) items)
+    ReplUtil.completeChoice (prefix, items)
 
   fun isIdentChar (c : char) : bool =
     not (Char.isSpace c)
@@ -53,49 +51,11 @@ struct
     if i > 0 andalso Char.isSpace (String.sub (text, i - 1)) then skipSpacesBack (text, i - 1)
     else i
 
-  fun isSchemeFile (name : string) : bool =
-    String.isSuffix ".scm" name
-    orelse String.isSuffix ".sld" name
-    orelse String.isSuffix ".sls" name
-    orelse String.isSuffix ".ss" name
-
-  fun listDirFiles (dirPath : string, onlyScheme : bool, filePrefix : string, dirPrefix : string) : string list =
-    let
-      val d = OS.FileSys.openDir (if dirPath = "" then "." else dirPath)
-      fun read acc =
-        case OS.FileSys.readDir d of
-          NONE => acc
-        | SOME name =>
-            if name = "." orelse name = ".." then read acc
-            else if String.isPrefix "." name andalso not (String.isPrefix "." filePrefix) then read acc
-            else if not (String.isPrefix filePrefix name) then read acc
-            else
-              let
-                val full = if dirPath = "" then name else OS.Path.joinDirFile {dir = dirPath, file = name}
-                val isD = (OS.FileSys.isDir full) handle OS.SysErr _ => false
-              in
-                if isD then
-                  let val shown = if dirPrefix = "" then name ^ "/" else OS.Path.joinDirFile {dir = dirPrefix, file = name} ^ "/" in
-                    read (shown :: acc)
-                  end
-                else if not onlyScheme orelse isSchemeFile name then
-                  let val shown = if dirPrefix = "" then name else OS.Path.joinDirFile {dir = dirPrefix, file = name} in
-                    read (shown :: acc)
-                  end
-                else read acc
-              end
-    in
-      sortUnique (read [] before OS.FileSys.closeDir d)
-      handle OS.SysErr _ => (OS.FileSys.closeDir d handle OS.SysErr _ => (); [])
-    end
-    handle OS.SysErr _ => []
-
   fun completePath (typed : string, onlyScheme : bool) : string list =
-    let
-      val {dir, file} = OS.Path.splitDirFile typed
-    in
-      listDirFiles (dir, onlyScheme, file, dir)
-    end
+    ReplUtil.completePath {
+      prefix = typed,
+      exts = if onlyScheme then [".scm", ".sld", ".sls", ".ss"] else []
+    }
 
   fun scanLibDir (root : string, extSuffix : string) : string list list =
     let
@@ -184,33 +144,7 @@ struct
     end
 
   (* Return SOME (contentStartByte) if cursor is inside an unclosed `"..."`. *)
-  fun openDoubleQuoteStart (text : string, cursor : int) : int option =
-    let
-      fun scan (i, inQ : int option) =
-        if i >= cursor then inQ
-        else
-          let val c = String.sub (text, i) in
-            case inQ of
-              NONE =>
-                if c = #"\"" then scan (i + 1, SOME (i + 1))
-                else if c = #";" then
-                  let
-                    fun skipLn j =
-                      if j >= cursor then cursor
-                      else if String.sub (text, j) = #"\n" then j + 1
-                      else skipLn (j + 1)
-                  in
-                    scan (skipLn (i + 1), NONE)
-                  end
-                else scan (i + 1, NONE)
-            | SOME _ =>
-                if c = #"\\" andalso i + 1 < cursor then scan (i + 2, inQ)
-                else if c = #"\"" then scan (i + 1, NONE)
-                else scan (i + 1, inQ)
-          end
-    in
-      scan (0, NONE)
-    end
+  val openDoubleQuoteStart = ReplUtil.openDoubleQuoteStart
 
   fun inImportLibContext (text : string, cur : int) : int option =
     let

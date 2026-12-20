@@ -306,6 +306,13 @@
     },
     {
      "kind": "val",
+     "name": "readerHeader",
+     "spec": "val readerHeader : reader -> Tiff.page_info",
+     "doc": "`readerHeader r` is an alias for `readerInfo r`.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-readerheader"
+    },
+    {
+     "kind": "val",
      "name": "readerByteOrder",
      "spec": "val readerByteOrder : reader -> Tiff.byte_order",
      "doc": "`readerByteOrder r` returns the container byte order (`LittleEndian` or `BigEndian`).\n\n",

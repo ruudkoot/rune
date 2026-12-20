@@ -5,10 +5,10 @@
    `ClCore.cl_exp`, executing compile-time macroexpanders via `ClInterp`.
    Covers all 25 ANSI special operators, `defmacro`/`macrolet`,
    `symbol-macrolet`/`define-symbol-macro`, `define-compiler-macro`,
-   `*macroexpand-hook*`, exact CLHS §3.2.3.1 `EVAL-WHEN` processing-mode
+   `*macroexpand-hook*`, exact CLHS section 3.2.3.1 `EVAL-WHEN` processing-mode
    transitions, declarations, backquote expansion, and `CL:NIL` duality.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_EXPAND =
 sig
   (* ---- Exceptions, modes, and metadata types ---- *)
@@ -20,13 +20,13 @@ sig
      `FILE:LINE:COL: expand error: MSG`. *)
   val formatError : ClSource.span * string -> string
 
-  (* Top-level evaluation and `compile-file` processing mode (CLHS §3.2.3.1). *)
+  (* Top-level evaluation and `compile-file` processing mode (CLHS section 3.2.3.1). *)
   datatype processing_mode =
       EvalLoad         (* `eval` / `load` mode: evaluates `:execute` forms *)
     | CompileFileCTT   (* `compile-file` compile-time-too mode *)
     | CompileFileNCT   (* `compile-file` not-compile-time mode *)
 
-  (* Action determined by the CLHS §3.2.3.1 `EVAL-WHEN` matrix. *)
+  (* Action determined by the CLHS section 3.2.3.1 `EVAL-WHEN` matrix. *)
   datatype eval_when_action =
       ActionCTT        (* process body as top-level forms in `CompileFileCTT` *)
     | ActionNCT        (* process body as top-level forms in `CompileFileNCT` *)
@@ -138,7 +138,7 @@ sig
 
   (* ---- EVAL-WHEN matrix and ANSI introspection ---- *)
 
-  (* `evalWhenTransition (mode, sits)` computes the CLHS §3.2.3.1 action for
+  (* `evalWhenTransition (mode, sits)` computes the CLHS section 3.2.3.1 action for
      processing mode `mode` and situations `sits`. *)
   val evalWhenTransition : processing_mode * eval_when_situations -> eval_when_action
 
@@ -196,7 +196,7 @@ sig
   val expand : env * ClReader.spanned list -> expand_result
 
   (* `expandCompileFile (e, forms)` expands top-level forms `forms` starting in
-     `CompileFileNCT` mode per CLHS §3.2.3.1.
+     `CompileFileNCT` mode per CLHS section 3.2.3.1.
 
      Raises: `ExpandError` on syntax, macro, binding, or declaration errors. *)
   val expandCompileFile : env * ClReader.spanned list -> expand_result
@@ -214,7 +214,7 @@ sig
   val expandSource : env * string * string -> expand_result
 
   (* `expandCompileFileSource (e, file, src)` reads and expands `src`
-     incrementally in `CompileFileNCT` mode per CLHS §3.2.3.1.
+     incrementally in `CompileFileNCT` mode per CLHS section 3.2.3.1.
 
      Raises: `ClReader.ReadError` or `ExpandError`. *)
   val expandCompileFileSource : env * string * string -> expand_result

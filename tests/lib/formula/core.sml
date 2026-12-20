@@ -107,11 +107,60 @@ struct
              andalso syntaxCaught)
     end
 
+  fun testB43AndB10Bounds () =
+    let
+      val env : Formula.eval_env = {
+        currentSheet = "Sheet1",
+        currentCell = {row = 0, col = 0},
+        dateEpoch = Formula.EpochExcel1900,
+        resolveCell = (fn _ => Formula.VEmpty),
+        resolveName = (fn (_, nm) =>
+          if nm = "FOO" then SOME (Formula.EBinary ("+", Formula.EName {sheet = NONE, name = "FOO"}, Formula.ENum 1.0))
+          else if nm = "A" then SOME (Formula.EName {sheet = NONE, name = "B"})
+          else if nm = "B" then SOME (Formula.EName {sheet = NONE, name = "A"})
+          else NONE),
+        resolveStructRef = (fn _ => NONE)
+      }
+      val fullGridSum = Formula.eval env (Formula.parse Formula.ExcelA1 "SUM(A1:XFD1048576)")
+      fun mkDeep 0 acc = acc
+        | mkDeep n acc = mkDeep (n - 1) ("(" ^ acc ^ "+1)")
+      val deepExpr = mkDeep 300 "0"
+      val deepCaught =
+        (ignore (Formula.parse Formula.ExcelA1 deepExpr); false)
+        handle Formula.FormulaError _ => true
+      val cyclicDirect = Formula.eval env (Formula.parse Formula.ExcelA1 "FOO")
+      val cyclicMutual = Formula.eval env (Formula.parse Formula.ExcelA1 "A")
+      val okChain = Formula.parse Formula.ExcelA1 (mkDeep 50 "1")
+      fun isErrV src =
+        (case Formula.eval env (Formula.parse Formula.ExcelA1 src) of
+           Formula.VErr _ => true
+         | _ => false)
+        handle _ => false
+    in
+      check ("B43: full Excel grid SUM(A1:XFD1048576) returns #NUM! without overflow",
+             (case fullGridSum of Formula.VErr Formula.ErrNum => true | _ => false));
+      check ("B10: >256 paren nesting raises FormulaError cleanly", deepCaught);
+      check ("B10: direct cyclic EName returns #REF!",
+             (case cyclicDirect of Formula.VErr Formula.ErrRef => true | _ => false));
+      check ("B10: mutual cyclic EName returns #REF!",
+             (case cyclicMutual of Formula.VErr Formula.ErrRef => true | _ => false));
+      check ("B10: moderate nesting still parses & evaluates",
+             approx (51.0, Formula.eval env okChain));
+      check ("huge float args to trunc/floor builtins return VErr without Overflow",
+             List.all isErrV [
+               "ROUND(1.5, 1e30)", "TRUNC(1.5, 1e30)", "ROUNDUP(1.5, 1e30)",
+               "INDEX({1,2}, 1e30)", "LEFT(\"abc\", 1e30)", "RIGHT(\"abc\", 1e30)",
+               "MID(\"abc\", 1e30, 1)", "DAYS(1e30, 0)", "CHOOSE(1e30, 1, 2)",
+               "VLOOKUP(1, {1,2}, 1e30)", "MATCH(1, {1,2}, 1e30)"
+             ])
+    end
+
   val tests =
     Test.describe "formula/core" [
       Test.it "refs-and-dialects" testRefsAndDialects,
       Test.it "date-epochs" testDateEpochs,
-      Test.it "eval-builtins-and-errors" testEvalBuiltinsAndErrors
+      Test.it "eval-builtins-and-errors" testEvalBuiltinsAndErrors,
+      Test.it "b43-b10-bounds" testB43AndB10Bounds
     ]
 end
 

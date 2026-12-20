@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+SEXPR	signature			required	declared	lib/sexpr/sexpr_sig.sml
+Sexpr	structure	SEXPR		required	claimed	lib/sexpr/sexpr.sml

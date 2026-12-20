@@ -5,6 +5,7 @@
 From the **Raises** paragraphs of the documented entries.
 
 - `CsvError`: [`parseString`](sig/CSV.md#val-parsestring) of CSV, [`parseFile`](sig/CSV.md#val-parsefile) of CSV, [`foldString`](sig/CSV.md#val-foldstring) of CSV, [`foldFile`](sig/CSV.md#val-foldfile) of CSV, [`scanSlices`](sig/CSV.md#val-scanslices) of CSV, [`inferSchema`](sig/CSV.md#val-inferschema) of CSV
+- `CsvPos.CsvError`: [`fromSource`](sig/CSV_STREAM.md#val-fromsource) of CSV_STREAM, [`fromString`](sig/CSV_STREAM.md#val-fromstring) of CSV_STREAM, [`next`](sig/CSV_STREAM.md#val-next) of CSV_STREAM, [`writerToSink`](sig/CSV_STREAM.md#val-writertosink) of CSV_STREAM
 - `IO.Io`: [`toFile`](sig/CSV.md#val-tofile) of CSV
 
 ---

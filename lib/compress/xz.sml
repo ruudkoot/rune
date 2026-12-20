@@ -154,7 +154,7 @@ struct
         let val b = ByteBuf.new 4 in ByteBuf.pushU32LE (b, Crc32.finish (!r)); ByteBuf.toVector b end
     | CsCrc64 r =>
         let val b = ByteBuf.new 8 in pushU64LE (b, Crc64Xz.finish (!r)); ByteBuf.toVector b end
-    | CsSha256 r => Sha256.finishBytes (!r)
+    | CsSha256 r => Sha256.finish (!r)
 
   (* ---- XZ Filter Metadata ---- *)
 

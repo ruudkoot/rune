@@ -94,10 +94,10 @@ struct
     maxTermNodes = 200000
   }
 
-  structure SymMap = LogicMaps.SymMap
-  structure SymSet = LogicMaps.SymSet
-  structure VarMap = LogicMaps.VarMap
-  structure VarSet = LogicMaps.VarSet
+  structure SymMap = LogicUtil.SymMap
+  structure SymSet = LogicUtil.SymSet
+  structure VarMap = LogicUtil.VarMap
+  structure VarSet = LogicUtil.VarSet
 
   structure IntPairMap = OrdMapFn(struct
     type ord_key = int * int
@@ -109,16 +109,8 @@ struct
 
   (* ---- Small Generic Helpers ---- *)
 
-  fun eqVar (a : Term.var, b : Term.var) : bool =
-    Term.compareVar (a, b) = EQUAL
-
-  fun compareTermList ([], []) = EQUAL
-    | compareTermList ([], _ :: _) = LESS
-    | compareTermList (_ :: _, []) = GREATER
-    | compareTermList (x :: xs, y :: ys) =
-        (case Term.compare (x, y) of
-           EQUAL => compareTermList (xs, ys)
-         | ord => ord)
+  val eqVar = LogicUtil.eqVar
+  val compareTermList = LogicUtil.compareTermList
 
   fun equalTermList ([], []) = true
     | equalTermList (x :: xs, y :: ys) =
@@ -1219,14 +1211,14 @@ struct
     | TokQuest
     | TokEof
 
-  fun lexTptp (text : string) : tptp_tok vector =
+  fun failTptp (sp : SourcePos.span, msg : string) : 'a =
+    raise Signature.LogicError ("Fol.parseTptp: " ^ SourcePos.formatSpan sp ^ ": " ^ msg)
+
+  fun lexTptp (lt : LineTable.t, text : string) : (tptp_tok * SourcePos.span) vector =
     let
       val len = String.size text
-      val () =
-        if len > maxTptpBytes then
-          raise Signature.LogicError "Fol.parseTptp: input exceeds maximum byte limit"
-        else ()
 
+      fun span (lo, hi) = LineTable.spanOf (lt, NONE, lo, hi)
       fun isIdChar c = Char.isAlphaNum c orelse c = #"_"
 
       fun scanIdent (i : int) : int =
@@ -1242,17 +1234,17 @@ struct
         else if String.sub (text, i) = #"\n" then i + 1
         else skipLineComment (i + 1)
 
-      fun skipBlockComment (i : int) : int =
+      fun skipBlockComment (start : int, i : int) : int =
         if i + 1 >= len then
-          raise Signature.LogicError "Fol.parseTptp: unterminated block comment"
+          failTptp (span (start, len), "unterminated block comment")
         else if String.sub (text, i) = #"*" andalso String.sub (text, i + 1) = #"/" then
           i + 2
         else
-          skipBlockComment (i + 1)
+          skipBlockComment (start, i + 1)
 
-      fun scanQuoted (i : int, revChars : char list) : string * int =
+      fun scanQuoted (start : int, i : int, revChars : char list) : string * int =
         if i >= len then
-          raise Signature.LogicError "Fol.parseTptp: unterminated single-quoted word"
+          failTptp (span (start, len), "unterminated single-quoted word")
         else
           let
             val c = String.sub (text, i)
@@ -1261,75 +1253,78 @@ struct
               (String.implode (List.rev revChars), i + 1)
             else if c = #"\\" then
               if i + 1 >= len then
-                raise Signature.LogicError "Fol.parseTptp: unterminated escape in quoted word"
+                failTptp (span (i, len), "unterminated escape in quoted word")
               else
-                scanQuoted (i + 2, String.sub (text, i + 1) :: revChars)
+                scanQuoted (start, i + 2, String.sub (text, i + 1) :: revChars)
             else
-              scanQuoted (i + 1, c :: revChars)
+              scanQuoted (start, i + 1, c :: revChars)
           end
 
-      fun loop (i : int, count : int, revAcc : tptp_tok list) : tptp_tok vector =
+      fun loop (i : int, count : int, revAcc : (tptp_tok * SourcePos.span) list)
+            : (tptp_tok * SourcePos.span) vector =
         if count > maxTptpTokens then
-          raise Signature.LogicError "Fol.parseTptp: token limit exceeded"
+          failTptp (span (i, i), "token limit exceeded")
         else if i >= len then
-          Vector.fromList (List.rev (TokEof :: revAcc))
+          Vector.fromList (List.rev ((TokEof, span (len, len)) :: revAcc))
         else
           let
             val c = String.sub (text, i)
+            fun emit (tok, nextI) =
+              loop (nextI, count + 1, (tok, span (i, nextI)) :: revAcc)
           in
             if c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" then
               loop (i + 1, count, revAcc)
             else if c = #"%" then
               loop (skipLineComment (i + 1), count, revAcc)
             else if c = #"/" andalso i + 1 < len andalso String.sub (text, i + 1) = #"*" then
-              loop (skipBlockComment (i + 2), count, revAcc)
-            else if c = #"(" then loop (i + 1, count + 1, TokLParen :: revAcc)
-            else if c = #")" then loop (i + 1, count + 1, TokRParen :: revAcc)
-            else if c = #"[" then loop (i + 1, count + 1, TokLBrack :: revAcc)
-            else if c = #"]" then loop (i + 1, count + 1, TokRBrack :: revAcc)
-            else if c = #"," then loop (i + 1, count + 1, TokComma :: revAcc)
-            else if c = #"." then loop (i + 1, count + 1, TokDot :: revAcc)
-            else if c = #":" then loop (i + 1, count + 1, TokColon :: revAcc)
-            else if c = #"&" then loop (i + 1, count + 1, TokAnd :: revAcc)
-            else if c = #"|" then loop (i + 1, count + 1, TokOr :: revAcc)
-            else if c = #"?" then loop (i + 1, count + 1, TokQuest :: revAcc)
+              loop (skipBlockComment (i, i + 2), count, revAcc)
+            else if c = #"(" then emit (TokLParen, i + 1)
+            else if c = #")" then emit (TokRParen, i + 1)
+            else if c = #"[" then emit (TokLBrack, i + 1)
+            else if c = #"]" then emit (TokRBrack, i + 1)
+            else if c = #"," then emit (TokComma, i + 1)
+            else if c = #"." then emit (TokDot, i + 1)
+            else if c = #":" then emit (TokColon, i + 1)
+            else if c = #"&" then emit (TokAnd, i + 1)
+            else if c = #"|" then emit (TokOr, i + 1)
+            else if c = #"?" then emit (TokQuest, i + 1)
             else if c = #"!" then
               if i + 1 < len andalso String.sub (text, i + 1) = #"=" then
-                loop (i + 2, count + 1, TokNeq :: revAcc)
+                emit (TokNeq, i + 2)
               else
-                loop (i + 1, count + 1, TokBang :: revAcc)
+                emit (TokBang, i + 1)
             else if c = #"=" then
               if i + 1 < len andalso String.sub (text, i + 1) = #">" then
-                loop (i + 2, count + 1, TokImpl :: revAcc)
+                emit (TokImpl, i + 2)
               else
-                loop (i + 1, count + 1, TokEq :: revAcc)
+                emit (TokEq, i + 1)
             else if c = #"<" then
               if i + 2 < len andalso String.sub (text, i + 1) = #"="
                  andalso String.sub (text, i + 2) = #">" then
-                loop (i + 3, count + 1, TokIff :: revAcc)
+                emit (TokIff, i + 3)
               else if i + 2 < len andalso String.sub (text, i + 1) = #"~"
                       andalso String.sub (text, i + 2) = #">" then
-                loop (i + 3, count + 1, TokXor :: revAcc)
+                emit (TokXor, i + 3)
               else if i + 1 < len andalso String.sub (text, i + 1) = #"=" then
-                loop (i + 2, count + 1, TokRevImpl :: revAcc)
+                emit (TokRevImpl, i + 2)
               else
-                raise Signature.LogicError "Fol.parseTptp: unexpected character '<'"
+                failTptp (span (i, i + 1), "unexpected character '<'")
             else if c = #"~" then
               if i + 1 < len andalso String.sub (text, i + 1) = #"&" then
-                loop (i + 2, count + 1, TokNand :: revAcc)
+                emit (TokNand, i + 2)
               else if i + 1 < len andalso String.sub (text, i + 1) = #"|" then
-                loop (i + 2, count + 1, TokNor :: revAcc)
+                emit (TokNor, i + 2)
               else
-                loop (i + 1, count + 1, TokTilde :: revAcc)
+                emit (TokTilde, i + 1)
             else if c = #"'" then
               let
-                val (w, nextI) = scanQuoted (i + 1, [])
+                val (w, nextI) = scanQuoted (i, i + 1, [])
                 val () =
                   if w = "" then
-                    raise Signature.LogicError "Fol.parseTptp: empty single-quoted word"
+                    failTptp (span (i, nextI), "empty single-quoted word")
                   else ()
               in
-                loop (nextI, count + 1, TokLower w :: revAcc)
+                emit (TokLower w, nextI)
               end
             else if c = #"$" then
               let
@@ -1337,34 +1332,33 @@ struct
                 val w = String.substring (text, i, nextI - i)
               in
                 if nextI = i + 1 then
-                  raise Signature.LogicError "Fol.parseTptp: bare '$' token"
+                  failTptp (span (i, i + 1), "bare '$' token")
                 else
-                  loop (nextI, count + 1, TokDefined w :: revAcc)
+                  emit (TokDefined w, nextI)
               end
             else if Char.isUpper c then
               let
                 val nextI = scanIdent (i + 1)
                 val w = String.substring (text, i, nextI - i)
               in
-                loop (nextI, count + 1, TokUpper w :: revAcc)
+                emit (TokUpper w, nextI)
               end
             else if Char.isLower c then
               let
                 val nextI = scanIdent (i + 1)
                 val w = String.substring (text, i, nextI - i)
               in
-                loop (nextI, count + 1, TokLower w :: revAcc)
+                emit (TokLower w, nextI)
               end
             else if Char.isDigit c then
               let
                 val nextI = scanDigits (i + 1)
                 val w = String.substring (text, i, nextI - i)
               in
-                loop (nextI, count + 1, TokInt w :: revAcc)
+                emit (TokInt w, nextI)
               end
             else
-              raise Signature.LogicError
-                ("Fol.parseTptp: unexpected character '" ^ Char.toString c ^ "'")
+              failTptp (span (i, i + 1), "unexpected character '" ^ Char.toString c ^ "'")
           end
     in
       loop (0, 0, [])
@@ -1376,38 +1370,51 @@ struct
     conjecture : (string * formula) option
   } =
     let
-      val toks = lexTptp text
+      val len = String.size text
+      val () =
+        if len > maxTptpBytes then
+          raise Signature.LogicError "Fol.parseTptp: input exceeds maximum byte limit"
+        else ()
+      val lt = LineTable.build text
+      val toks = lexTptp (lt, text)
       val nToks = Vector.length toks
       val posRef : int ref = ref 0
+      val eofSpan = LineTable.spanOf (lt, NONE, len, len)
 
       val (s0, sortI) = Signature.addSort (Signature.empty, "i")
       val (s1, sortO) = Signature.addSort (s0, "o")
       val sigRef : Signature.t ref = ref s1
 
-      fun peek () =
+      fun peekSpanned () =
         let
           val p = !posRef
         in
-          if p >= nToks then TokEof else Vector.sub (toks, p)
+          if p >= nToks then (TokEof, eofSpan) else Vector.sub (toks, p)
         end
 
-      fun advance () =
+      fun peek () = #1 (peekSpanned ())
+
+      fun peekSpan () = #2 (peekSpanned ())
+
+      fun advanceSpanned () =
         let
-          val t = peek ()
+          val t = peekSpanned ()
           val () = if !posRef < nToks then posRef := !posRef + 1 else ()
         in
           t
         end
 
+      fun advance () = #1 (advanceSpanned ())
+
       fun expect (tok : tptp_tok, what : string) : unit =
         let
-          val got = advance ()
+          val (got, sp) = advanceSpanned ()
         in
           if got = tok then ()
-          else raise Signature.LogicError ("Fol.parseTptp: expected " ^ what)
+          else failTptp (sp, "expected " ^ what)
         end
 
-      fun ensureSym (name : string, arity : int, isPred : bool) : Signature.symbol_id =
+      fun ensureSym (sp : SourcePos.span, name : string, arity : int, isPred : bool) : Signature.symbol_id =
         let
           val resSort = if isPred then sortO else sortI
         in
@@ -1417,11 +1424,9 @@ struct
                 val info = Signature.symbolInfo (!sigRef, sym)
               in
                 if List.length (#argSorts info) <> arity then
-                  raise Signature.LogicError
-                    ("Fol.parseTptp: inconsistent arity for symbol \"" ^ name ^ "\"")
+                  failTptp (sp, "inconsistent arity for symbol \"" ^ name ^ "\"")
                 else if #resultSort info <> resSort then
-                  raise Signature.LogicError
-                    ("Fol.parseTptp: symbol \"" ^ name ^ "\" used as both predicate and function")
+                  failTptp (sp, "symbol \"" ^ name ^ "\" used as both predicate and function")
                 else
                   sym
               end
@@ -1445,33 +1450,33 @@ struct
 
       fun parseTerm (d : int) : Term.t =
         if d > maxTptpDepth then
-          raise Signature.LogicError "Fol.parseTptp: maximum term nesting depth exceeded"
+          failTptp (peekSpan (), "maximum term nesting depth exceeded")
         else
-          case advance () of
-            TokUpper v => Term.Var (mkVarI v)
-          | TokLower f => parseFunTail (d, f)
-          | TokDefined f =>
+          case advanceSpanned () of
+            (TokUpper v, _) => Term.Var (mkVarI v)
+          | (TokLower f, sp) => parseFunTail (sp, d, f)
+          | (TokDefined f, sp) =>
               if f = "$true" orelse f = "$false" then
-                raise Signature.LogicError ("Fol.parseTptp: boolean constant " ^ f ^ " used as term")
+                failTptp (sp, "boolean constant " ^ f ^ " used as term")
               else
-                parseFunTail (d, f)
-          | TokInt k => parseFunTail (d, k)
-          | _ => raise Signature.LogicError "Fol.parseTptp: expected term"
+                parseFunTail (sp, d, f)
+          | (TokInt k, sp) => parseFunTail (sp, d, k)
+          | (_, sp) => failTptp (sp, "expected term")
 
-      and parseFunTail (d : int, name : string) : Term.t =
+      and parseFunTail (sp : SourcePos.span, d : int, name : string) : Term.t =
         case peek () of
           TokLParen =>
             let
               val _ = advance ()
               val args = parseTermList (d + 1)
               val () = expect (TokRParen, "')'")
-              val sym = ensureSym (name, List.length args, false)
+              val sym = ensureSym (sp, name, List.length args, false)
             in
               Term.App (sym, args)
             end
         | _ =>
             let
-              val sym = ensureSym (name, 0, false)
+              val sym = ensureSym (sp, name, 0, false)
             in
               Term.App (sym, [])
             end
@@ -1496,9 +1501,9 @@ struct
       fun parseVarList () : Term.var list =
         let
           fun oneVar () =
-            case advance () of
-              TokUpper v => mkVarI v
-            | _ => raise Signature.LogicError "Fol.parseTptp: expected uppercase variable in quantifier"
+            case advanceSpanned () of
+              (TokUpper v, _) => mkVarI v
+            | (_, sp) => failTptp (sp, "expected uppercase variable in quantifier")
           val first = oneVar ()
           fun more revAcc =
             case peek () of
@@ -1516,7 +1521,7 @@ struct
 
       fun parseFormula (d : int) : formula =
         if d > maxTptpDepth then
-          raise Signature.LogicError "Fol.parseTptp: maximum formula nesting depth exceeded"
+          failTptp (peekSpan (), "maximum formula nesting depth exceeded")
         else
           parseIff d
 
@@ -1564,7 +1569,7 @@ struct
 
       and parseUnary (d : int) : formula =
         if d > maxTptpDepth then
-          raise Signature.LogicError "Fol.parseTptp: maximum formula nesting depth exceeded"
+          failTptp (peekSpan (), "maximum formula nesting depth exceeded")
         else
           case peek () of
             TokTilde => (ignore (advance ()); FNot (parseUnary (d + 1)))
@@ -1593,8 +1598,8 @@ struct
           | _ => parseAtomic d
 
       and parseAtomic (d : int) : formula =
-        case peek () of
-          TokLParen =>
+        case peekSpanned () of
+          (TokLParen, _) =>
             let
               val _ = advance ()
               val f = parseFormula (d + 1)
@@ -1602,18 +1607,18 @@ struct
             in
               f
             end
-        | TokDefined "$true" => (ignore (advance ()); FTrue)
-        | TokDefined "$false" => (ignore (advance ()); FFalse)
-        | TokUpper _ =>
+        | (TokDefined "$true", _) => (ignore (advance ()); FTrue)
+        | (TokDefined "$false", _) => (ignore (advance ()); FFalse)
+        | (TokUpper _, _) =>
             let
               val lhs = parseTerm (d + 1)
             in
-              case advance () of
-                TokEq => FAtom (Eq (lhs, parseTerm (d + 1)))
-              | TokNeq => FNot (FAtom (Eq (lhs, parseTerm (d + 1))))
-              | _ => raise Signature.LogicError "Fol.parseTptp: expected '=' or '!=' after variable"
+              case advanceSpanned () of
+                (TokEq, _) => FAtom (Eq (lhs, parseTerm (d + 1)))
+              | (TokNeq, _) => FNot (FAtom (Eq (lhs, parseTerm (d + 1))))
+              | (_, sp) => failTptp (sp, "expected '=' or '!=' after variable")
             end
-        | TokLower name =>
+        | (TokLower name, sp) =>
             let
               val _ = advance ()
               val argsOpt =
@@ -1633,7 +1638,7 @@ struct
                 TokEq =>
                   let
                     val _ = advance ()
-                    val sym = ensureSym (name, List.length args, false)
+                    val sym = ensureSym (sp, name, List.length args, false)
                     val lhs = Term.App (sym, args)
                     val rhs = parseTerm (d + 1)
                   in
@@ -1642,7 +1647,7 @@ struct
               | TokNeq =>
                   let
                     val _ = advance ()
-                    val sym = ensureSym (name, List.length args, false)
+                    val sym = ensureSym (sp, name, List.length args, false)
                     val lhs = Term.App (sym, args)
                     val rhs = parseTerm (d + 1)
                   in
@@ -1650,12 +1655,12 @@ struct
                   end
               | _ =>
                   let
-                    val sym = ensureSym (name, List.length args, true)
+                    val sym = ensureSym (sp, name, List.length args, true)
                   in
                     FAtom (Pred (sym, args))
                   end
             end
-        | TokDefined name =>
+        | (TokDefined name, sp) =>
             let
               val _ = advance ()
               val args =
@@ -1674,7 +1679,7 @@ struct
                 TokEq =>
                   let
                     val _ = advance ()
-                    val sym = ensureSym (name, List.length args, false)
+                    val sym = ensureSym (sp, name, List.length args, false)
                     val rhs = parseTerm (d + 1)
                   in
                     FAtom (Eq (Term.App (sym, args), rhs))
@@ -1682,37 +1687,37 @@ struct
               | TokNeq =>
                   let
                     val _ = advance ()
-                    val sym = ensureSym (name, List.length args, false)
+                    val sym = ensureSym (sp, name, List.length args, false)
                     val rhs = parseTerm (d + 1)
                   in
                     FNot (FAtom (Eq (Term.App (sym, args), rhs)))
                   end
               | _ =>
                   let
-                    val sym = ensureSym (name, List.length args, true)
+                    val sym = ensureSym (sp, name, List.length args, true)
                   in
                     FAtom (Pred (sym, args))
                   end
             end
-        | _ => raise Signature.LogicError "Fol.parseTptp: expected atomic formula"
+        | (_, sp) => failTptp (sp, "expected atomic formula")
 
       fun parseName () : string =
-        case advance () of
-          TokLower s => s
-        | TokInt s => s
-        | TokUpper s => s
-        | _ => raise Signature.LogicError "Fol.parseTptp: expected formula name"
+        case advanceSpanned () of
+          (TokLower s, _) => s
+        | (TokInt s, _) => s
+        | (TokUpper s, _) => s
+        | (_, sp) => failTptp (sp, "expected formula name")
 
       fun skipAnnotations (depth : int) : unit =
-        case peek () of
-          TokRParen => if depth = 0 then () else (ignore (advance ()); skipAnnotations (depth - 1))
-        | TokLParen => (ignore (advance ()); skipAnnotations (depth + 1))
-        | TokLBrack => (ignore (advance ()); skipAnnotations (depth + 1))
-        | TokRBrack =>
+        case peekSpanned () of
+          (TokRParen, _) => if depth = 0 then () else (ignore (advance ()); skipAnnotations (depth - 1))
+        | (TokLParen, _) => (ignore (advance ()); skipAnnotations (depth + 1))
+        | (TokLBrack, _) => (ignore (advance ()); skipAnnotations (depth + 1))
+        | (TokRBrack, sp) =>
             if depth = 0 then
-              raise Signature.LogicError "Fol.parseTptp: unexpected ']'"
+              failTptp (sp, "unexpected ']'")
             else (ignore (advance ()); skipAnnotations (depth - 1))
-        | TokEof => raise Signature.LogicError "Fol.parseTptp: unexpected EOF in annotations"
+        | (TokEof, sp) => failTptp (sp, "unexpected EOF in annotations")
         | _ => (ignore (advance ()); skipAnnotations depth)
 
       fun isAxiomRole r =
@@ -1724,26 +1729,26 @@ struct
       fun parseEntries (count : int,
                         revAxioms : (string * formula) list,
                         conj : (string * formula) option) =
-        case peek () of
-          TokEof =>
+        case peekSpanned () of
+          (TokEof, _) =>
             {sign = !sigRef, axioms = List.rev revAxioms, conjecture = conj}
-        | _ =>
+        | (_, entrySp) =>
             if count >= maxTptpFormulas then
-              raise Signature.LogicError "Fol.parseTptp: maximum formula count exceeded"
+              failTptp (entrySp, "maximum formula count exceeded")
             else
               let
                 val kind =
-                  case advance () of
-                    TokLower "fof" => "fof"
-                  | TokLower "cnf" => "cnf"
-                  | _ => raise Signature.LogicError "Fol.parseTptp: expected 'fof' or 'cnf'"
+                  case advanceSpanned () of
+                    (TokLower "fof", _) => "fof"
+                  | (TokLower "cnf", _) => "cnf"
+                  | (_, sp) => failTptp (sp, "expected 'fof' or 'cnf'")
                 val () = expect (TokLParen, "'('")
                 val name = parseName ()
                 val () = expect (TokComma, "','")
-                val role =
-                  case advance () of
-                    TokLower r => r
-                  | _ => raise Signature.LogicError "Fol.parseTptp: expected formula role"
+                val (role, roleSp) =
+                  case advanceSpanned () of
+                    (TokLower r, sp) => (r, sp)
+                  | (_, sp) => failTptp (sp, "expected formula role")
                 val () = expect (TokComma, "','")
                 val rawPhi = parseFormula 0
                 val () =
@@ -1766,13 +1771,13 @@ struct
                 if role = "conjecture" then
                   (case conj of
                      SOME _ =>
-                       raise Signature.LogicError "Fol.parseTptp: multiple conjectures in input"
+                       failTptp (roleSp, "multiple conjectures in input")
                    | NONE =>
                        parseEntries (count + 1, revAxioms, SOME (name, phi)))
                 else if isAxiomRole role then
                   parseEntries (count + 1, (name, phi) :: revAxioms, conj)
                 else
-                  raise Signature.LogicError ("Fol.parseTptp: unsupported role \"" ^ role ^ "\"")
+                  failTptp (roleSp, "unsupported role \"" ^ role ^ "\"")
               end
     in
       parseEntries (0, [], NONE)

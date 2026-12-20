@@ -16,7 +16,7 @@
 structure PdfXmp :> PDF_XMP
 ```
 
-ISO 16684-1 XMP packet builder and RDF/XML parser over lib/pdf and lib/rdf.
+ISO 16684-1 XMP packet builder and RDF/XML graph bridge over lib/pdf and lib/rdf.
 
 ## Members
 

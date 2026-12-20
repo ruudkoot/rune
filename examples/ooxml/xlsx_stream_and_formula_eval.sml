@@ -1,5 +1,5 @@
 (* Example: Streaming a large SpreadsheetML workbook in O(1) memory, then
-   surgically adding summary formulas and evaluating them with OoxmlFormula. *)
+   surgically adding summary formulas and evaluating them with Formula. *)
 structure XlsxStreamExample =
 struct
   fun run () =
@@ -23,7 +23,7 @@ struct
       val wb = OoxmlXlsx.openBytes (OoxmlXlsx.commitToBytes Opc.reproducibleWriteOptions ed)
       val () = OoxmlXlsx.closeEditor ed
       val totalVal = OoxmlXlsx.evaluateCell (wb, "Sales", {row = 11, col = 1})
-      val ok = case totalVal of OoxmlFormula.VNum r => Real.abs (r - 550.0) < 1e~9 | _ => false
+      val ok = case totalVal of Formula.VNum r => Real.abs (r - 550.0) < 1e~9 | _ => false
       val () = OoxmlXlsx.close wb
     in
       if ok then print "OK xlsx_stream_and_formula_eval: SUM(B2:B11)=550\n"

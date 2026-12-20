@@ -6,7 +6,7 @@
    a polymorphic `'v cell` / `'v registry` so `syntax`, `expand`, `core`,
    and `runtime` can share symbol identity without circular dependencies.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_SYM =
 sig
   (* ---- Types and exceptions ---- *)

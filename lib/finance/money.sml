@@ -85,8 +85,7 @@ struct
     | "ZAR" => zar
     | _ => raise FinanceError ("Money.currencyFromCode: unrecognized ISO 4217 code: " ^ code)
 
-  fun isUpperAscii c =
-    let val k = Char.ord c in k >= 65 andalso k <= 90 end
+  fun isUpperAscii c = c >= #"A" andalso c <= #"Z"
 
   fun customCurrency {code, minorUnits, spotLagDays} =
     if String.size code <> 3
@@ -148,15 +147,47 @@ struct
       {currency = #currency a, amount = checkFinite ("Money.scale", k * #amount a)}
     end
 
+  (* IEEE-754 exact half-away-from-zero rounding without x + 0.5 double-rounding. *)
+  val twoPow52 : real = 4503599627370496.0
+
   fun roundNearest x =
-    if x >= 0.0 then Real.realFloor (x + 0.5)
-    else ~(Real.realFloor (~x + 0.5))
+    if not (Real.isFinite x) then x
+    else if Real.abs x >= twoPow52 then x
+    else if x >= 0.0 then
+      let
+        val fl = Real.realFloor x
+        val frac = x - fl
+      in
+        if frac >= 0.5 then fl + 1.0 else fl
+      end
+    else
+      let
+        val ax = ~x
+        val fl = Real.realFloor ax
+        val frac = ax - fl
+      in
+        ~(if frac >= 0.5 then fl + 1.0 else fl)
+      end
 
   fun roundMinor (a : amount) : amount =
     let
-      val f = pow10 (minorUnits (#currency a))
-      val r = roundNearest (#amount a * f) / f
-      val clean = if Real.== (r, 0.0) then 0.0 else r
+      val x = checkFinite ("Money.roundMinor", #amount a)
+      val mu = minorUnits (#currency a)
+      val clean =
+        if Real.== (x, 0.0) then 0.0
+        else if mu = 0 then
+          let val r = roundNearest x
+          in if Real.== (r, 0.0) then 0.0 else r end
+        else if Real.abs x >= twoPow52 then
+          (* Every binary64 float with |x| >= 2^52 is already an exact integer. *)
+          x
+        else
+          let
+            val f = pow10 mu
+            val r = roundNearest (x * f) / f
+          in
+            if Real.== (r, 0.0) then 0.0 else r
+          end
     in
       {currency = #currency a, amount = checkFinite ("Money.roundMinor", clean)}
     end

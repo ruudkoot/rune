@@ -316,7 +316,7 @@ struct
      stat1 = [],
      vtabBestIndex = NONE}
 
-  fun norm (s : string) : string = Ascii.toLower s
+  val norm = SqliteUtil.norm
 
   fun isRowidName (s : string) : bool =
     let val u = norm s
@@ -1183,7 +1183,7 @@ struct
       case #colIdx ic of
         SOME ci =>
           let
-            val col = List.nth (#columns tbl, ci)
+            val col = Option.valOf (SqliteUtil.listNthOpt (#columns tbl, ci))
             val (gotIdx, gotCollOpt) = resolveTableColIdx (rel, tbl, base)
             val actualColl = Option.getOpt (explColl, Option.getOpt (gotCollOpt, #collation col))
           in
@@ -1332,10 +1332,12 @@ struct
 
   fun condDescForRange (colNames : string list, range : index_range_spec) : string =
     let
+      val colVec = Vector.fromList colNames
+      val nCols = Vector.length colVec
       val eqParts =
         List.map (fn (t : eq_key_term) =>
           let
-            val cn = if #colPos t < List.length colNames then List.nth (colNames, #colPos t) else "?"
+            val cn = if #colPos t < nCols then Vector.sub (colVec, #colPos t) else "?"
             val opS = case #eqKind t of EqNormal => "=?" | EqIs => " IS ?"
           in
             cn ^ opS
@@ -1345,7 +1347,7 @@ struct
           NONE => []
         | SOME rc =>
             let
-              val cn = if rc < List.length colNames then List.nth (colNames, rc) else "?"
+              val cn = if rc < nCols then Vector.sub (colVec, rc) else "?"
               val lPart =
                 case #lowBound range of
                   NONE => []
@@ -1376,10 +1378,13 @@ struct
     end
 
   fun indexColNames (tbl : S.table_info, idx : S.index_info) : string list =
-    List.map (fn (ic : S.index_col_info) =>
-      case #colIdx ic of
-        SOME ci => #name (List.nth (#columns tbl, ci))
-      | NONE => "<expr>") (#cols idx)
+    let val colVec = Vector.fromList (#columns tbl)
+    in
+      List.map (fn (ic : S.index_col_info) =>
+        case #colIdx ic of
+          SOME ci => #name (Vector.sub (colVec, ci))
+        | NONE => "<expr>") (#cols idx)
+    end
 
   fun indexCanSatisfyOrder (rel : rel_entry, tbl : S.table_info, idx : S.index_info,
                             eqPrefixLen : int, orderTerms : sort_key list)
@@ -1492,8 +1497,7 @@ struct
           (case StringMap.find (#idxStats ts, norm (#name idx)) of
              SOME nums =>
                if prefixLen <= 0 then totalRows
-               else if prefixLen < List.length nums then List.nth (nums, prefixLen)
-               else fallback
+               else Option.getOpt (SqliteUtil.listNthOpt (nums, prefixLen), fallback)
            | NONE => fallback)
     end
 
@@ -1670,7 +1674,7 @@ struct
             let
               val rowidLabel =
                 case #integerPkCol tbl of
-                  SOME ci => #name (List.nth (#columns tbl, ci))
+                  SOME ci => #name (Option.valOf (SqliteUtil.listNthOpt (#columns tbl, ci)))
                 | NONE => "rowid"
               val eqTerms =
                 List.mapPartial (fn (ac, origP) =>
@@ -1783,6 +1787,8 @@ struct
             val idxCols = #cols idx
             val k = List.length idxCols
             val colNames = indexColNames (tbl, idx)
+            val colNameVec = Vector.fromList colNames
+            val idxColVec = Vector.fromList idxCols
             val covering = indexIsCovering (rel, tbl, idx, neededTableCols)
 
             (* Match contiguous equality prefix from col 0 *)
@@ -1790,7 +1796,7 @@ struct
               if pos >= k then List.rev acc
               else
                 let
-                  val ic = List.nth (idxCols, pos)
+                  val ic = Vector.sub (idxColVec, pos)
                   fun findEq [] = NONE
                     | findEq ((AtomEq {lhs, rhs, eqKind}, _) :: rest) =
                         (case exprMatchesIndexCol (rel, tbl, ic, lhs) of
@@ -1813,7 +1819,7 @@ struct
               if eqLen >= k then NONE
               else
                 let
-                  val ic = List.nth (idxCols, eqLen)
+                  val ic = Vector.sub (idxColVec, eqLen)
                   val matches =
                     List.mapPartial (fn (ac, _) =>
                       case ac of
@@ -1850,7 +1856,7 @@ struct
               if eqLen >= k then NONE
               else
                 let
-                  val ic = List.nth (idxCols, eqLen)
+                  val ic = Vector.sub (idxColVec, eqLen)
                   fun findIn [] = NONE
                     | findIn ((AtomInList {lhs, items}, _) :: rest) =
                         if Option.isSome (exprMatchesIndexCol (rel, tbl, ic, lhs)) then SOME (eqLen, items)
@@ -1923,8 +1929,8 @@ struct
                     val scanCost =
                       if covering then kItems * (2.0 + perEst * 0.6)
                       else kItems * (3.0 + perEst * 1.5)
-                    val icName = List.nth (colNames, inCol)
-                    val prefixNames = List.map (fn t => List.nth (colNames, #colPos t) ^ "=?") eqPrefix
+                    val icName = Vector.sub (colNameVec, inCol)
+                    val prefixNames = List.map (fn t => Vector.sub (colNameVec, #colPos t) ^ "=?") eqPrefix
                     val cdesc = String.concatWith " AND " (prefixNames @ [icName ^ "=?"])
                     val eqpTxt =
                       if covering then
@@ -2178,7 +2184,7 @@ struct
                       case resolveColInList (#cols rel, cr) of
                         SOME i =>
                           let
-                            val c = List.nth (#cols rel, i)
+                            val c = Option.valOf (SqliteUtil.listNthOpt (#cols rel, i))
                             val co = case explColl of SOME x => SOME x | NONE => #collation c
                           in
                             (#affinity c, co)
@@ -2598,7 +2604,8 @@ struct
                             (List.hd cands) (List.tl cands)
                         val nextMask = Word.orb (curMask, Word.<< (0w1, Word.fromInt bestJ))
                         val nextUsed =
-                          List.tabulate (n, fn i => List.nth (used, i) orelse i = bestJ)
+                          List.map (fn (i, u) => u orelse i = bestJ)
+                            (ListPair.zip (List.tabulate (n, fn i => i), used))
                       in
                         greedyStep (bestP, nextMask, nextUsed)
                       end
@@ -2898,7 +2905,7 @@ struct
                   Q.EColumn cr =>
                     (case resolveColInList (inputCols, cr) of
                        SOME idx =>
-                         let val c = List.nth (inputCols, idx)
+                         let val c = Option.valOf (SqliteUtil.listNthOpt (inputCols, idx))
                          in (#affinity c, #collation c, #table c)
                          end
                      | NONE => (NONE, NONE, NONE))
@@ -2934,7 +2941,7 @@ struct
               in
                 if idx >= 1 andalso idx <= n then
                   let
-                    val c = List.nth (projCols, idx - 1)
+                    val c = Option.valOf (SqliteUtil.listNthOpt (projCols, idx - 1))
                     val e' = Q.EColumn {schema = NONE, table = NONE, column = #name c}
                   in
                     (e', Option.getOpt (explColl, Option.getOpt (#collation c, "BINARY")))
@@ -2946,10 +2953,10 @@ struct
               let
                 val collO =
                   case resolveColInList (fromCols, cr) of
-                    SOME i => #collation (List.nth (fromCols, i))
+                    SOME i => Option.mapPartial #collation (SqliteUtil.listNthOpt (fromCols, i))
                   | NONE =>
                       (case resolveColInList (projCols, cr) of
-                         SOME i => #collation (List.nth (projCols, i))
+                         SOME i => Option.mapPartial #collation (SqliteUtil.listNthOpt (projCols, i))
                        | NONE => NONE)
               in
                 (base, Option.getOpt (explColl, Option.getOpt (collO, "BINARY")))
@@ -3308,19 +3315,28 @@ struct
                     case columns of
                       NONE => visibleCols (opCols baseOp)
                     | SOME cNames =>
-                        let val bVis = visibleCols (opCols baseOp)
+                        let
+                          val bVisVec = Vector.fromList (visibleCols (opCols baseOp))
+                          val nBVis = Vector.length bVisVec
+                          fun loop (_, [], acc) = List.rev acc
+                            | loop (i, cname :: rest, acc) =
+                                let
+                                  val col =
+                                    if i < nBVis then
+                                      let val c = Vector.sub (bVisVec, i)
+                                      in {schema = NONE, table = SOME name, origTable = SOME name,
+                                          name = cname, affinity = #affinity c,
+                                          collation = #collation c, isRowid = false, hidden = false}
+                                      end
+                                    else
+                                      {schema = NONE, table = SOME name, origTable = SOME name,
+                                       name = cname, affinity = NONE,
+                                       collation = NONE, isRowid = false, hidden = false}
+                                in
+                                  loop (i + 1, rest, col :: acc)
+                                end
                         in
-                          List.tabulate (List.length cNames, fn i =>
-                            if i < List.length bVis then
-                              let val c = List.nth (bVis, i)
-                              in {schema = NONE, table = SOME name, origTable = SOME name,
-                                  name = List.nth (cNames, i), affinity = #affinity c,
-                                  collation = #collation c, isRowid = false, hidden = false}
-                              end
-                            else
-                              {schema = NONE, table = SOME name, origTable = SOME name,
-                               name = List.nth (cNames, i), affinity = NONE,
-                               collation = NONE, isRowid = false, hidden = false})
+                          loop (0, cNames, [])
                         end
                   val cteEntry = CteMat {name = name, cols = baseCols, isRecursive = true}
                   val scRec =
@@ -3380,16 +3396,25 @@ struct
                            name = #name c, affinity = #affinity c, collation = #collation c,
                            isRowid = false, hidden = false}) rawVis
                     | SOME cNames =>
-                        List.tabulate (List.length cNames, fn i =>
-                          let
-                            val baseC = if i < List.length rawVis then SOME (List.nth (rawVis, i)) else NONE
-                          in
-                            {schema = NONE, table = SOME name, origTable = SOME name,
-                             name = List.nth (cNames, i),
-                             affinity = Option.mapPartial #affinity baseC,
-                             collation = Option.mapPartial #collation baseC,
-                             isRowid = false, hidden = false}
-                          end)
+                        let
+                          val rawVisVec = Vector.fromList rawVis
+                          val nRawVis = Vector.length rawVisVec
+                          fun loop (_, [], acc) = List.rev acc
+                            | loop (i, cname :: rest, acc) =
+                                let
+                                  val baseC = if i < nRawVis then SOME (Vector.sub (rawVisVec, i)) else NONE
+                                  val col =
+                                    {schema = NONE, table = SOME name, origTable = SOME name,
+                                     name = cname,
+                                     affinity = Option.mapPartial #affinity baseC,
+                                     collation = Option.mapPartial #collation baseC,
+                                     isRowid = false, hidden = false}
+                                in
+                                  loop (i + 1, rest, col :: acc)
+                                end
+                        in
+                          loop (0, cNames, [])
+                        end
                   val scNext =
                     {cteMap = StringMap.insert (#cteMap sc, k,
                        CteMat {name = name, cols = cteCols, isRecursive = false}),
@@ -3479,15 +3504,25 @@ struct
                          name = #name c, affinity = #affinity c, collation = #collation c,
                          isRowid = false, hidden = false}) vis
                   | SOME cns =>
-                      List.tabulate (List.length cns, fn i =>
-                        let val cOpt = if i < List.length vis then SOME (List.nth (vis, i)) else NONE
-                        in
-                          {schema = NONE, table = aliasOpt, origTable = aliasOpt,
-                           name = List.nth (cns, i),
-                           affinity = Option.mapPartial #affinity cOpt,
-                           collation = Option.mapPartial #collation cOpt,
-                           isRowid = false, hidden = false}
-                        end)
+                      let
+                        val visVec = Vector.fromList vis
+                        val nVis = Vector.length visVec
+                        fun loop (_, [], acc) = List.rev acc
+                          | loop (i, cn :: rest, acc) =
+                              let
+                                val cOpt = if i < nVis then SOME (Vector.sub (visVec, i)) else NONE
+                                val col =
+                                  {schema = NONE, table = aliasOpt, origTable = aliasOpt,
+                                   name = cn,
+                                   affinity = Option.mapPartial #affinity cOpt,
+                                   collation = Option.mapPartial #collation cOpt,
+                                   isRowid = false, hidden = false}
+                              in
+                                loop (i + 1, rest, col :: acc)
+                              end
+                      in
+                        loop (0, cns, [])
+                      end
                 end
 
               fun buildJoinTree (tr : Q.table_ref) : join_tree =
@@ -3767,7 +3802,9 @@ struct
                             (case base of
                                Q.EColumn cr =>
                                  (case resolveColInList (rawCols, cr) of
-                                    SOME i => Option.getOpt (#collation (List.nth (rawCols, i)), "BINARY")
+                                    SOME i =>
+                                      Option.getOpt
+                                        (Option.mapPartial #collation (SqliteUtil.listNthOpt (rawCols, i)), "BINARY")
                                   | NONE => "BINARY")
                              | _ => "BINARY")
                     in
@@ -3980,10 +4017,14 @@ struct
                                       (case base of
                                          Q.EColumn cr =>
                                            (case resolveColInList (scanCols, cr) of
-                                              SOME i => Option.getOpt (#collation (List.nth (scanCols, i)), "BINARY")
+                                              SOME i =>
+                                                Option.getOpt
+                                                  (Option.mapPartial #collation (SqliteUtil.listNthOpt (scanCols, i)), "BINARY")
                                             | NONE =>
                                                 (case resolveColInList (outCols, cr) of
-                                                   SOME i => Option.getOpt (#collation (List.nth (outCols, i)), "BINARY")
+                                                   SOME i =>
+                                                     Option.getOpt
+                                                       (Option.mapPartial #collation (SqliteUtil.listNthOpt (outCols, i)), "BINARY")
                                                  | NONE => "BINARY"))
                                        | _ => "BINARY")
                                 end) groupBy
@@ -4181,7 +4222,7 @@ struct
         | RowidSeek {table, alias, ...} =>
             let val pkCol =
                   case #integerPkCol table of
-                    SOME ci => #name (List.nth (#columns table, ci))
+                    SOME ci => #name (Option.valOf (SqliteUtil.listNthOpt (#columns table, ci)))
                   | NONE => "rowid"
             in
               ignore (emit (parent, "SEARCH " ^ eqpTableName (table, alias) ^
@@ -4190,7 +4231,7 @@ struct
         | RowidRangeSeek {table, alias, range, ...} =>
             let val pkCol =
                   case #integerPkCol table of
-                    SOME ci => #name (List.nth (#columns table, ci))
+                    SOME ci => #name (Option.valOf (SqliteUtil.listNthOpt (#columns table, ci)))
                   | NONE => "rowid"
             in
               ignore (emit (parent, "SEARCH " ^ eqpTableName (table, alias) ^
@@ -4200,7 +4241,7 @@ struct
         | RowidInSeek {table, alias, ...} =>
             let val pkCol =
                   case #integerPkCol table of
-                    SOME ci => #name (List.nth (#columns table, ci))
+                    SOME ci => #name (Option.valOf (SqliteUtil.listNthOpt (#columns table, ci)))
                   | NONE => "rowid"
             in
               ignore (emit (parent, "SEARCH " ^ eqpTableName (table, alias) ^
@@ -4228,9 +4269,9 @@ struct
                  end)
         | IndexInSeek {table, alias, index, eqPrefix, inColPos, covering, ...} =>
             let
-              val colNames = indexColNames (table, index)
-              val pNames = List.map (fn (t : eq_key_term) => List.nth (colNames, #colPos t) ^ "=?") eqPrefix
-              val icName = List.nth (colNames, inColPos) ^ "=?"
+              val colVec = Vector.fromList (indexColNames (table, index))
+              val pNames = List.map (fn (t : eq_key_term) => Vector.sub (colVec, #colPos t) ^ "=?") eqPrefix
+              val icName = Vector.sub (colVec, inColPos) ^ "=?"
               val cdesc = String.concatWith " AND " (pNames @ [icName])
               val kw = if covering then "COVERING INDEX " else "INDEX "
             in

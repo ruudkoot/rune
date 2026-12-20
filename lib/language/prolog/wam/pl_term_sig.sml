@@ -8,7 +8,7 @@
    order, a choice-point generation stamp for conditional trailing, and an
    attribute list for SWI/hProlog attributed variables.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_TERM =
 sig
   (* ---- Runtime term representation ---- *)

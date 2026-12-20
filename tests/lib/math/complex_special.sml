@@ -36,7 +36,7 @@ struct
       check ("add", approxC (1.0e~14, Complex.add (z, w), Complex.rect (4.0, 2.0)));
       check ("sub", approxC (1.0e~14, Complex.sub (z, w), Complex.rect (2.0, 6.0)));
       check ("mul", approxC (1.0e~14, Complex.mul (z, w), Complex.rect (11.0, ~2.0)));
-      check ("div", approxC (1.0e~14, Complex.div (z, w), Complex.rect (~1.0, 2.0)));
+      check ("divide", approxC (1.0e~14, Complex.divide (z, w), Complex.rect (~1.0, 2.0)));
       check ("neg", approxC (0.0, Complex.neg z, Complex.rect (~3.0, ~4.0)));
       check ("scale", approxC (1.0e~14, Complex.scale (2.5, z), Complex.rect (7.5, 10.0)));
       check ("conj", approxC (0.0, Complex.conj z, Complex.rect (3.0, ~4.0)));
@@ -49,13 +49,13 @@ struct
     let
       val zHi = Complex.rect (3.0e200, 4.0e200)
       val wHi = Complex.rect (1.0e200, 2.0e200)
-      val qHi = Complex.div (zHi, wHi)
+      val qHi = Complex.divide (zHi, wHi)
       val zLo = Complex.rect (3.0e~200, 4.0e~200)
       val wLo = Complex.rect (1.0e~200, 2.0e~200)
-      val qLo = Complex.div (zLo, wLo)
+      val qLo = Complex.divide (zLo, wLo)
       val expected = Complex.rect (2.2, ~0.4)
       val zBig = Complex.rect (1.0e250, ~2.0e250)
-      val invBig = Complex.div (Complex.one, zBig)
+      val invBig = Complex.divide (Complex.one, zBig)
       val prod = Complex.mul (zBig, invBig)
     in
       check ("abs at 1e200", approxRel (1.0e~14, 0.0, Complex.abs zHi, 5.0e200));
@@ -100,7 +100,53 @@ struct
         approxC (1.0e~13, Complex.add (Complex.asin z, Complex.acos z), Complex.fromReal (0.5 * Math.pi)));
       check ("C99 asin(2+0i)", approxC (1.0e~13, a2, Complex.rect (0.5 * Math.pi, Math.ln (2.0 + Math.sqrt 3.0))));
       check ("C99 acos(2+0i)", approxC (1.0e~13, ac2, Complex.rect (0.0, ~(Math.ln (2.0 + Math.sqrt 3.0)))));
-      check ("C99 atan(2i)", approxC (1.0e~13, at2i, Complex.rect (0.5 * Math.pi, 0.5 * Math.ln 3.0)))
+      check ("C99 atan(2i)", approxC (1.0e~13, at2i, Complex.rect (0.5 * Math.pi, 0.5 * Math.ln 3.0)));
+      check ("sinh(asinh z) = z", approxC (1.0e~13, Complex.sinh (Complex.asinh z), z));
+      check ("cosh(acosh z) = z", approxC (1.0e~13, Complex.cosh (Complex.acosh z), z));
+      check ("tanh(atanh z) = z", approxC (1.0e~13, Complex.tanh (Complex.atanh z), z));
+      check ("C99 -0.0 branch cuts",
+        let
+          val m0 = ~0.0
+          val p0 = 0.0
+          val sM1m = Complex.sqrt (Complex.rect (~1.0, m0))
+          val sZmm = Complex.sqrt (Complex.rect (m0, m0))
+          val as2m = Complex.asin (Complex.rect (2.0, m0))
+          val ac2m = Complex.acos (Complex.rect (2.0, m0))
+          val acHalfP = Complex.acos (Complex.rect (0.5, p0))
+          val acHalfM = Complex.acos (Complex.rect (0.5, m0))
+          val at2m = Complex.atan (Complex.rect (2.0, m0))
+          val atM0p2 = Complex.atan (Complex.rect (m0, 2.0))
+          val ashP0p2 = Complex.asinh (Complex.rect (p0, 2.0))
+          val ashM0p2 = Complex.asinh (Complex.rect (m0, 2.0))
+          val achM2p = Complex.acosh (Complex.rect (~2.0, p0))
+          val achM2m = Complex.acosh (Complex.rect (~2.0, m0))
+          val achHalfM = Complex.acosh (Complex.rect (0.5, m0))
+          val ath2p = Complex.atanh (Complex.rect (2.0, p0))
+          val ath2m = Complex.atanh (Complex.rect (2.0, m0))
+          val athM2m = Complex.atanh (Complex.rect (~2.0, m0))
+          val ac2Val = Math.ln (2.0 + Math.sqrt 3.0)
+          val at2Val = Math.atan 2.0
+          val athHalf = 0.5 * Math.ln 3.0
+        in
+          approxC (1.0e~14, sM1m, Complex.rect (0.0, ~1.0))
+          andalso Real.== (#re sZmm, 0.0) andalso not (Real.signBit (#re sZmm))
+          andalso Real.== (#im sZmm, 0.0) andalso Real.signBit (#im sZmm)
+          andalso approxC (1.0e~13, as2m, Complex.rect (0.5 * Math.pi, ~ac2Val))
+          andalso approxC (1.0e~13, ac2m, Complex.rect (0.0, ac2Val))
+          andalso Real.== (#im acHalfP, 0.0) andalso Real.signBit (#im acHalfP)
+          andalso Real.== (#im acHalfM, 0.0) andalso not (Real.signBit (#im acHalfM))
+          andalso approx (1.0e~14, #re at2m, at2Val) andalso Real.== (#im at2m, 0.0) andalso Real.signBit (#im at2m)
+          andalso approxC (1.0e~13, atM0p2, Complex.rect (~0.5 * Math.pi, athHalf))
+          andalso approxC (1.0e~13, ashP0p2, Complex.rect (ac2Val, 0.5 * Math.pi))
+          andalso approxC (1.0e~13, ashM0p2, Complex.rect (~ac2Val, 0.5 * Math.pi))
+          andalso approxC (1.0e~13, achM2p, Complex.rect (ac2Val, Math.pi))
+          andalso approxC (1.0e~13, achM2m, Complex.rect (ac2Val, ~Math.pi))
+          andalso Real.== (#re achHalfM, 0.0) andalso not (Real.signBit (#re achHalfM))
+          andalso approx (1.0e~13, #im achHalfM, ~(Math.acos 0.5))
+          andalso approxC (1.0e~13, ath2p, Complex.rect (athHalf, 0.5 * Math.pi))
+          andalso approxC (1.0e~13, ath2m, Complex.rect (athHalf, ~0.5 * Math.pi))
+          andalso approxC (1.0e~13, athM2m, Complex.rect (~athHalf, ~0.5 * Math.pi))
+        end)
     end
 
   fun complexGammaZeta () =
@@ -109,9 +155,9 @@ struct
       val zRef = Complex.rect (0.25, ~1.5)
       val zNeg = Complex.rect (~1.7, 25.0)
       val lhsRef = Complex.mul (Complex.gamma zRef, Complex.gamma (Complex.sub (Complex.one, zRef)))
-      val rhsRef = Complex.div (Complex.fromReal Math.pi, Complex.sin (Complex.scale (Math.pi, zRef)))
+      val rhsRef = Complex.divide (Complex.fromReal Math.pi, Complex.sin (Complex.scale (Math.pi, zRef)))
       val lhsNeg = Complex.mul (Complex.gamma zNeg, Complex.gamma (Complex.sub (Complex.one, zNeg)))
-      val rhsNeg = Complex.div (Complex.fromReal Math.pi, Complex.sin (Complex.scale (Math.pi, zNeg)))
+      val rhsNeg = Complex.divide (Complex.fromReal Math.pi, Complex.sin (Complex.scale (Math.pi, zNeg)))
       val riemannZeros = [
         14.13472514173469379,
         21.02203963877155499,
@@ -214,7 +260,35 @@ struct
       check ("sinc 0 = 1", approx (0.0, Special.sinc 0.0, 1.0));
       check ("sinc pi = 0", approx (1.0e~15, Special.sinc Math.pi, 0.0));
       check ("sinc (pi/2) = 2/pi", approx (1.0e~15, Special.sinc (0.5 * Math.pi), 2.0 / Math.pi));
-      check ("sinc tiny", approx (1.0e~15, Special.sinc 1.0e~6, 1.0 - 1.0e~12 / 6.0))
+      check ("sinc tiny", approx (1.0e~15, Special.sinc 1.0e~6, 1.0 - 1.0e~12 / 6.0));
+      check ("expm1 accuracy & edges",
+        Real.== (Special.expm1 0.0, 0.0) andalso not (Real.signBit (Special.expm1 0.0))
+        andalso Real.== (Special.expm1 ~0.0, 0.0) andalso Real.signBit (Special.expm1 ~0.0)
+        andalso approx (1.0e~26, Special.expm1 1.0e~12, 1.0e~12 + 0.5e~24)
+        andalso approx (1.0e~26, Special.expm1 ~1.0e~12, ~1.0e~12 + 0.5e~24)
+        andalso approx (1.0e~15, Special.expm1 1.5, Math.exp 1.5 - 1.0)
+        andalso approx (1.0e~15, Special.expm1 ~100.0, ~1.0)
+        andalso Real.== (Special.expm1 Real.negInf, ~1.0)
+        andalso (not (Real.isFinite (Special.expm1 Real.posInf)) andalso Special.expm1 Real.posInf > 0.0)
+        andalso Real.isNan (Special.expm1 (0.0 / 0.0)));
+      check ("log1p accuracy & edges",
+        Real.== (Special.log1p 0.0, 0.0) andalso not (Real.signBit (Special.log1p 0.0))
+        andalso Real.== (Special.log1p ~0.0, 0.0) andalso Real.signBit (Special.log1p ~0.0)
+        andalso approx (1.0e~26, Special.log1p 1.0e~12, 1.0e~12 - 0.5e~24)
+        andalso approx (1.0e~26, Special.log1p ~1.0e~12, ~1.0e~12 - 0.5e~24)
+        andalso approx (1.0e~15, Special.log1p 0.03, Math.ln 1.03)
+        andalso approx (1.0e~15, Special.log1p 2.5, Math.ln 3.5)
+        andalso (not (Real.isFinite (Special.log1p ~1.0)) andalso Special.log1p ~1.0 < 0.0)
+        andalso Real.isNan (Special.log1p ~1.5)
+        andalso Real.isNan (Special.log1p (0.0 / 0.0)));
+      check ("hypot accuracy & edges",
+        Real.== (Special.hypot (0.0, ~0.0), 0.0)
+        andalso approx (1.0e~14, Special.hypot (~3.0, 4.0), 5.0)
+        andalso approxRel (1.0e~14, 0.0, Special.hypot (3.0e200, 4.0e200), 5.0e200)
+        andalso approxRel (1.0e~14, 0.0, Special.hypot (3.0e~200, 4.0e~200), 5.0e~200)
+        andalso (not (Real.isFinite (Special.hypot (Real.posInf, 0.0 / 0.0)))
+                 andalso Special.hypot (Real.posInf, 0.0 / 0.0) > 0.0)
+        andalso Real.isNan (Special.hypot (1.0, 0.0 / 0.0)))
     end
 
   val tests =

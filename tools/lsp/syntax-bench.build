@@ -3,6 +3,7 @@
    library's header). *)
 libraries unicode json binary digest compiler end
 files
+  ../../tools/lsp/common.sml
   ../../tools/lsp/syntax-bench.sml
   ../../src/main/lsp-syntax-bench-main.sml
 end

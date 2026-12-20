@@ -16,11 +16,11 @@ struct
      then by tag (the first the layout gives of a tag, as a search of it
      would find): NONE for one that boxes its argument or has none, or that
      the layout does not give *)
-  val known : int option vector IntTable.table = IntTable.table 64
+  val known : int option vector StampTable.table = StampTable.table 64
   val () = CompilerState.tableRoot ("Rep.known", known)
 
   fun ofDatatype (stamp : int) : int option vector =
-    case IntTable.find (known, stamp) of
+    case StampTable.find (known, stamp) of
       SOME v => v
     | NONE =>
         let
@@ -30,7 +30,7 @@ struct
           (* from the last, so that the first of a tag is what is left *)
           val () = List.app (fn (t, n) => if t >= 0 then Array.update (a, t, n) else ()) (List.rev cs)
           val v = Array.vector a
-        in IntTable.insert (known, stamp, v); v end
+        in StampTable.insert (known, stamp, v); v end
 
   (* SOME n where the constructor with the tag of the datatype t is made of
      the n fields of its argument; NONE where it boxes it. *)

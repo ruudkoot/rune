@@ -24,31 +24,11 @@ struct
     | CmdError
     | CmdQuit
 
-  fun trim (s : string) : string =
-    let
-      val sub = Substring.dropr Char.isSpace (Substring.dropl Char.isSpace (Substring.full s))
-    in
-      Substring.string sub
-    end
-
-  fun splitWords (s : string) : string list =
-    String.tokens Char.isSpace s
-
-  fun stripQuotes (s : string) : string =
-    let val t = trim s in
-      if String.size t >= 2
-         andalso String.sub (t, 0) = #"\""
-         andalso String.sub (t, String.size t - 1) = #"\""
-      then String.substring (t, 1, String.size t - 2)
-      else t
-    end
-
-  fun keysName LineEdit.Emacs = "emacs"
-    | keysName LineEdit.Vi = "vi"
-
-  fun colorName Color.Always = "always"
-    | colorName Color.Never = "never"
-    | colorName Color.WhenTerminal = "auto"
+  val trim = Ascii.trimWith Char.isSpace
+  val splitWords = ReplUtil.splitWords
+  val stripQuotes = ReplUtil.stripQuotes
+  val keysName = ReplFront.keysName
+  val colorName = ReplFront.colorName
 
   fun fmtMs (t : Time.time) : string =
     let
@@ -540,6 +520,17 @@ struct
              CmdError)
     end
 
+  fun runHelp (args : string list) : result =
+    case args of
+      [] => (showHelpOverview (); CmdOk)
+    | _ =>
+        let val topic = String.concatWith " " args in
+          if showHelpTopic topic then CmdOk
+          else
+            (ReplFront.out (ReplFront.paint "repl.ui" ("; no help available for '" ^ topic ^ "'\n"));
+             CmdOk)
+        end
+
   fun run (sess : ReplSession.session, line : string) : result =
     case ReplScan.splitCommand line of
       NONE => CmdOk
@@ -552,26 +543,9 @@ struct
             ",quit" => CmdQuit
           | ",q" => CmdQuit
           | ",exit" => CmdQuit
-          | ",clear" =>
-              (if ReplFront.isBasic () then ReplFront.out "\n"
-               else Device.write "\027[2J\027[H";
-               CmdOk)
-          | ",help" =>
-              (case args of
-                 [] => (showHelpOverview (); CmdOk)
-               | _ =>
-                   let val topic = String.concatWith " " args in
-                     if showHelpTopic topic then CmdOk
-                     else
-                       (ReplFront.out (ReplFront.paint "repl.ui" ("; no help available for '" ^ topic ^ "'\n"));
-                        CmdOk)
-                   end)
-          | ",h" =>
-              (case args of
-                 [] => (showHelpOverview (); CmdOk)
-               | _ =>
-                   (ignore (showHelpTopic (String.concatWith " " args));
-                    CmdOk))
+          | ",clear" => (ReplFront.clearScreen (); CmdOk)
+          | ",help" => runHelp args
+          | ",h" => runHelp args
           | ",in-package" => runInPackage (sess, argStr)
           | ",pkg" => runInPackage (sess, argStr)
           | ",package" => runInPackage (sess, argStr)
@@ -644,38 +618,11 @@ struct
                        CmdError)
               end
           | ",keys" =>
-              (case args of
-                 [] =>
-                   (ReplFront.out (ReplFront.paint "repl.ui" ("; keys: " ^ keysName (ReplFront.getKeys ()) ^ "\n"));
-                    CmdOk)
-               | ["emacs"] =>
-                   (ReplFront.setKeys LineEdit.Emacs;
-                    ReplFront.out (ReplFront.paint "repl.ui" "; keys set to emacs\n");
-                    CmdOk)
-               | ["vi"] =>
-                   (ReplFront.setKeys LineEdit.Vi;
-                    ReplFront.out (ReplFront.paint "repl.ui" "; keys set to vi\n");
-                    CmdOk)
-               | _ =>
-                   (ReplFront.err (ReplFront.paint "error" "usage: ,keys [emacs|vi]\n");
-                    CmdError))
+              (ignore (ReplFront.handleKeys {prefix = ",", cmdName = "keys", onChange = fn _ => (), args = args});
+               CmdOk)
           | ",color" =>
-              (case args of
-                 [] =>
-                   (ReplFront.out (ReplFront.paint "repl.ui" ("; color: " ^ colorName (ReplFront.getColorChoice ()) ^ "\n"));
-                    CmdOk)
-               | [w] =>
-                   (case Color.choiceNamed w of
-                      SOME c =>
-                        (ReplFront.setColorChoice c;
-                         ReplFront.out (ReplFront.paint "repl.ui" ("; color set to " ^ colorName c ^ "\n"));
-                         CmdOk)
-                    | NONE =>
-                        (ReplFront.err (ReplFront.paint "error" "usage: ,color [auto|always|never]\n");
-                         CmdError))
-               | _ =>
-                   (ReplFront.err (ReplFront.paint "error" "usage: ,color [auto|always|never]\n");
-                    CmdError))
+              (ignore (ReplFront.handleColor {prefix = ",", cmdName = "color", onChange = fn _ => (), args = args});
+               CmdOk)
           | _ =>
               (ReplFront.err (ReplFront.paint "error" ("unknown command: " ^ rawCmd ^ " (try ,help)\n"));
                CmdError)

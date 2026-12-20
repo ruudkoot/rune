@@ -737,6 +737,21 @@ struct
       val () = cleanupFiles pMain
       val () = cleanupFiles pVac
       val () = cleanupFiles pWal
+
+      (* B55 wide-table DML/SELECT/INDEX/PRAGMA with 40 columns *)
+      val () = Sqlite.withDb ":memory:" (fn wdb =>
+        let
+          val nC = 40
+          val colDefs = String.concatWith ", " ("id INTEGER PRIMARY KEY" :: List.tabulate (nC - 1, fn i => "c" ^ Int.toString (i + 1) ^ " INT"))
+          val valList = String.concatWith ", " ("1" :: List.tabulate (nC - 1, fn i => Int.toString (i + 2)))
+          val () = Sqlite.exec (wdb, "CREATE TABLE wide(" ^ colDefs ^ "); CREATE INDEX idx_wide ON wide(c38, c39);")
+          val () = Sqlite.exec (wdb, "INSERT INTO wide VALUES (" ^ valList ^ ");")
+          val () = Sqlite.exec (wdb, "UPDATE wide SET c39 = c39 + 100 WHERE id = 1;")
+          val got39 = Option.map (fn r => Sqlite.colInt (r, 0)) (Sqlite.queryOne (wdb, "SELECT c39 FROM wide WHERE c38 = 39", []))
+          val fkNone = not (Option.isSome (Sqlite.queryOne (wdb, "PRAGMA foreign_key_list(wide)", [])))
+        in
+          check ("B55 wide 40-col DML/SELECT/INDEX", got39 = SOME 140 andalso fkNone)
+        end)
     in
       ()
     end

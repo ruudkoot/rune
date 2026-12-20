@@ -9,65 +9,20 @@
      --list              List available check groups *)
 structure MathmlConf : sig val run : string list -> unit end =
 struct
-  fun trim s =
-    let
-      val n = String.size s
-      fun isSp c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
-      fun lo i = if i < n andalso isSp (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isSp (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0 val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s = "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-  fun exists p = OS.FileSys.access (p, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-  fun isDir p = OS.FileSys.isDir p handle OS.SysErr _ => false
-  fun rmFile p = (OS.FileSys.remove p handle _ => ())
-
-  fun writeText (p, s) =
-    let val o1 = TextIO.openOut p
-        val () = (TextIO.output (o1, s); TextIO.closeOut o1) handle e => (TextIO.closeOut o1; raise e)
-    in () end
-
-  fun readText p =
-    let val i1 = TextIO.openIn p
-        val s = (TextIO.inputAll i1 handle e => (TextIO.closeIn i1; raise e))
-        val () = TextIO.closeIn i1
-    in s end handle _ => ""
-
-  fun readBytes p =
-    let val i1 = BinIO.openIn p
-        val v = (BinIO.inputAll i1 handle e => (BinIO.closeIn i1; raise e))
-        val () = BinIO.closeIn i1
-    in v end
-
-  fun mkTmpFile suffix =
-    let val p = OS.FileSys.tmpName () val () = rmFile p in p ^ suffix end
-
-  fun mkTmpDir () =
-    let val d = OS.FileSys.tmpName () val () = rmFile d val () = OS.FileSys.mkDir d in d end
-
-  fun rmTree path =
-    let
-      val isLnk = OS.FileSys.isLink path handle _ => false
-      val isD = (not isLnk) andalso (OS.FileSys.isDir path handle _ => false)
-    in
-      if isD then
-        let val ds = OS.FileSys.openDir path
-            fun lp () =
-              case OS.FileSys.readDir ds of
-                NONE => OS.FileSys.closeDir ds
-              | SOME n => (if n <> "." andalso n <> ".." then rmTree (OS.Path.concat (path, n)) else (); lp ())
-        in lp (); OS.FileSys.rmDir path handle _ => () end
-      else rmFile path
-    end
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  val exists = Sh.exists
+  val isDir = Sh.isDir
+  val writeText = FileIo.writeText
+  fun readText p = FileIo.readText p handle _ => ""
+  val readBytes = FileIo.readBytes
 
   fun runShellCapture cmd =
-    let
-      val outF = mkTmpFile ".out"
-      val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2>&1")
-      val out = readText outF
-      val () = rmFile outF
-    in (OS.Process.isSuccess status, out) end
+    ConfHarness.withTempDir "mathmlconf_sh" (fn dir =>
+      let
+        val outF = OS.Path.concat (dir, "out")
+        val status = OS.Process.system (cmd ^ " > " ^ shQuote outF ^ " 2>&1")
+      in (OS.Process.isSuccess status, readText outF) end)
 
   fun whichTool name =
     let val (ok, out) = runShellCapture ("command -v " ^ shQuote name)
@@ -323,24 +278,8 @@ struct
         if not (isDir dir) then (SOME false, label ^ ": directory not found: " ^ dir)
         else
           let
-            val files = ref ([] : string list)
-            fun walk d =
-              let val ds = OS.FileSys.openDir d
-                  fun lp () =
-                    case OS.FileSys.readDir ds of
-                      NONE => OS.FileSys.closeDir ds
-                    | SOME n =>
-                        (if n <> "." andalso n <> ".." then
-                           let val p = OS.Path.concat (d, n)
-                           in
-                             if isDir p then walk p
-                             else if String.isSuffix ".mml" n orelse String.isSuffix ".xml" n then files := p :: !files
-                             else ()
-                           end
-                         else (); lp ())
-              in lp () end handle _ => ()
-            val () = walk dir
-            val total = length (!files)
+            val files = ConfHarness.walkFiles {root = dir, exts = [".mml", ".xml"]}
+            val total = length files
             val parsed = ref 0
             val () = List.app (fn f =>
               let val txt = readText f
@@ -348,77 +287,76 @@ struct
                 if String.isSubstring "<math" txt then
                   ((ignore (MathmlXml.parse txt); parsed := !parsed + 1) handle _ => ())
                 else ()
-              end) (List.take (List.rev (!files), Int.min (200, total)))
+              end) (List.take (files, Int.min (200, total)))
           in
             (SOME true, label ^ ": scanned " ^ Int.toString total ^ " files, parsed " ^ Int.toString (!parsed) ^ " MathML documents")
           end
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val noOracle = ref false
       val reqOracles = ref false
       val onlyRef = ref (NONE : string option)
       val w3cDir = ref (NONE : string option)
       val wptDir = ref (NONE : string option)
-      val listOnly = ref false
       fun parseArgs [] = ()
         | parseArgs ("--no-oracle" :: r) = (noOracle := true; parseArgs r)
         | parseArgs ("--require-oracles" :: r) = (reqOracles := true; parseArgs r)
-        | parseArgs ("--list" :: r) = (listOnly := true; parseArgs r)
         | parseArgs ("--only" :: g :: r) = (onlyRef := SOME g; parseArgs r)
         | parseArgs ("--w3c-suite" :: d :: r) = (w3cDir := SOME d; parseArgs r)
         | parseArgs ("--wpt-dir" :: d :: r) = (wptDir := SOME d; parseArgs r)
         | parseArgs (_ :: r) = parseArgs r
-      val () = parseArgs args
+      val () = parseArgs (#rest opts)
       val groupNames = [
         "offline-w3c-golden", "jing-relaxng", "sympy-differential",
         "fonttools-opentype-math", "xsltproc-libxml2", "w3c-suite", "wpt-mathml"
       ]
     in
-      if !listOnly then List.app (fn g => print (g ^ "\n")) groupNames
+      if #listOnly opts then List.app (fn g => print (g ^ "\n")) groupNames
       else
-        let
-          val dir = mkTmpDir ()
-          val passes = ref 0 val fails = ref 0 val skips = ref 0
-          fun runGroup (name, f : unit -> bool option * string) =
-            case !onlyRef of
-              SOME g => if g <> name then () else
-                (case (f () handle ex => (SOME false, "exception: " ^ General.exnMessage ex)) of
-                   (SOME true, m) => (passes := !passes + 1; print ("PASS mathmlconf/" ^ name ^ ": " ^ m ^ "\n"))
-                 | (SOME false, m) => (fails := !fails + 1; print ("FAIL mathmlconf/" ^ name ^ ": " ^ m ^ "\n"))
-                 | (NONE, m) => (skips := !skips + 1; print ("SKIP mathmlconf/" ^ name ^ ": " ^ m ^ "\n")))
-            | NONE =>
-                (case (f () handle ex => (SOME false, "exception: " ^ General.exnMessage ex)) of
-                   (SOME true, m) => (passes := !passes + 1; print ("PASS mathmlconf/" ^ name ^ ": " ^ m ^ "\n"))
-                 | (SOME false, m) => (fails := !fails + 1; print ("FAIL mathmlconf/" ^ name ^ ": " ^ m ^ "\n"))
-                 | (NONE, m) => (skips := !skips + 1; print ("SKIP mathmlconf/" ^ name ^ ": " ^ m ^ "\n")))
-          val () = runGroup ("offline-w3c-golden", fn () => let val (ok, m) = checkOfflineGolden () in (SOME ok, m) end)
-          val () = runGroup ("jing-relaxng", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case whichTool "jing" of
-              NONE => if !reqOracles then (SOME false, "jing not found") else (NONE, "jing not installed")
-            | SOME b => let val (ok, m) = checkJingRelaxNg (b, dir) in (SOME ok, m) end)
-          val () = runGroup ("sympy-differential", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case whichTool "python3" of
-              NONE => if !reqOracles then (SOME false, "python3 not found") else (NONE, "python3 not installed")
-            | SOME b => let val (ok, m) = checkSymPyDifferential (b, dir) in (SOME ok, m) end)
-          val () = runGroup ("fonttools-opentype-math", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case whichTool "python3" of
-              NONE => if !reqOracles then (SOME false, "python3 not found") else (NONE, "python3 not installed")
-            | SOME b => let val (ok, m) = checkFontToolsMath (b, dir) in (SOME ok, m) end)
-          val () = runGroup ("xsltproc-libxml2", fn () =>
-            if !noOracle then (NONE, "--no-oracle")
-            else case whichTool "xsltproc" of
-              NONE => if !reqOracles then (SOME false, "xsltproc not found") else (NONE, "xsltproc not installed")
-            | SOME b => let val (ok, m) = checkXsltproc (b, dir) in (SOME ok, m) end)
-          val () = case !w3cDir of NONE => () | SOME _ => runGroup ("w3c-suite", fn () => checkExternalSuite ("w3c-suite", !w3cDir))
-          val () = case !wptDir of NONE => () | SOME _ => runGroup ("wpt-mathml", fn () => checkExternalSuite ("wpt-mathml", !wptDir))
-          val () = rmTree dir
-          val () = print ("mathmlconf summary: " ^ Int.toString (!passes) ^ " passed, " ^ Int.toString (!fails) ^ " failed, " ^ Int.toString (!skips) ^ " skipped\n")
-        in
-          if !fails > 0 then OS.Process.exit OS.Process.failure else ()
-        end
+        ConfHarness.withTempDir "mathmlconf" (fn dir =>
+          let
+            val tally = ConfHarness.newTally {suite = "mathmlconf", maxPrint = #maxPrint opts}
+            fun runGroup (name, f : unit -> bool option * string) =
+              let
+                val shouldRun =
+                  (case !onlyRef of SOME g => g = name | NONE => true)
+                  andalso ConfHarness.matchesFilter (opts, name)
+              in
+                if not shouldRun then ()
+                else
+                  case (f () handle ex => (SOME false, "exception: " ^ General.exnMessage ex)) of
+                    (SOME true, m) => (ConfHarness.recordPass (tally, name); print ("PASS mathmlconf/" ^ name ^ ": " ^ m ^ "\n"))
+                  | (SOME false, m) => ConfHarness.recordFail (tally, "mathmlconf/" ^ name, m)
+                  | (NONE, m) => (ConfHarness.recordSkip (tally, name, m); print ("SKIP mathmlconf/" ^ name ^ ": " ^ m ^ "\n"))
+              end
+            val () = runGroup ("offline-w3c-golden", fn () => let val (ok, m) = checkOfflineGolden () in (SOME ok, m) end)
+            val () = runGroup ("jing-relaxng", fn () =>
+              if !noOracle then (NONE, "--no-oracle")
+              else case whichTool "jing" of
+                NONE => if !reqOracles then (SOME false, "jing not found") else (NONE, "jing not installed")
+              | SOME b => let val (ok, m) = checkJingRelaxNg (b, dir) in (SOME ok, m) end)
+            val () = runGroup ("sympy-differential", fn () =>
+              if !noOracle then (NONE, "--no-oracle")
+              else case whichTool "python3" of
+                NONE => if !reqOracles then (SOME false, "python3 not found") else (NONE, "python3 not installed")
+              | SOME b => let val (ok, m) = checkSymPyDifferential (b, dir) in (SOME ok, m) end)
+            val () = runGroup ("fonttools-opentype-math", fn () =>
+              if !noOracle then (NONE, "--no-oracle")
+              else case whichTool "python3" of
+                NONE => if !reqOracles then (SOME false, "python3 not found") else (NONE, "python3 not installed")
+              | SOME b => let val (ok, m) = checkFontToolsMath (b, dir) in (SOME ok, m) end)
+            val () = runGroup ("xsltproc-libxml2", fn () =>
+              if !noOracle then (NONE, "--no-oracle")
+              else case whichTool "xsltproc" of
+                NONE => if !reqOracles then (SOME false, "xsltproc not found") else (NONE, "xsltproc not installed")
+              | SOME b => let val (ok, m) = checkXsltproc (b, dir) in (SOME ok, m) end)
+            val () = case !w3cDir of NONE => () | SOME _ => runGroup ("w3c-suite", fn () => checkExternalSuite ("w3c-suite", !w3cDir))
+            val () = case !wptDir of NONE => () | SOME _ => runGroup ("wpt-mathml", fn () => checkExternalSuite ("wpt-mathml", !wptDir))
+          in
+            if OS.Process.isSuccess (ConfHarness.finish tally) then ()
+            else OS.Process.exit OS.Process.failure
+          end)
     end
 end

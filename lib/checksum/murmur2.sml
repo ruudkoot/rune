@@ -1,16 +1,19 @@
 (* 32-bit MurmurHash2 non-cryptographic hash. *)
 
-(* Implements: MURMUR2 *)
-structure Murmur2 :> MURMUR2 =
+(* Implements: SEEDED_HASH where type value = Word32.word *)
+structure Murmur2 :> SEEDED_HASH where type value = Word32.word =
 struct
+  type value = Word32.word
+  type state = {seed : value, chunks : Word8Vector.vector list}
+
   val m : Word32.word = 0wx5BD1E995
 
   fun vecByte (v : Word8Vector.vector, i : int) : Word32.word =
     Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i)))
 
-  fun hashSlice {seed : Word32.word, slice : Word8VectorSlice.slice} : Word32.word =
+  fun hashSlice (seed : value, sl : Word8VectorSlice.slice) : value =
     let
-      val (v, start, n) = Word8VectorSlice.base slice
+      val (v, start, n) = Word8VectorSlice.base sl
       val whole = start + (n - n mod 4)
       fun blocks (i, h) =
         if i >= whole then h
@@ -44,13 +47,13 @@ struct
       Word32.xorb (h, Word32.>> (h, 0w15))
     end
 
-  fun hash {seed : Word32.word, data : Word8Vector.vector} : Word32.word =
-    hashSlice {seed = seed, slice = Word8VectorSlice.full data}
+  fun hash (seed : value, data : Word8Vector.vector) : value =
+    hashSlice (seed, Word8VectorSlice.full data)
 
   fun strByte (s : string, i : int) : Word32.word =
     Word32.fromInt (Char.ord (String.sub (s, i)))
 
-  fun hashString {seed : Word32.word, data : string} : Word32.word =
+  fun hashString (seed : value, data : string) : value =
     let
       val n = String.size data
       val whole = n - n mod 4
@@ -85,4 +88,27 @@ struct
     in
       Word32.xorb (h, Word32.>> (h, 0w15))
     end
+
+  val byteVecs : Word8Vector.vector vector =
+    Vector.tabulate (256, fn i => Word8Vector.fromList [Word8.fromInt i])
+
+  fun init (seed : value) : state =
+    {seed = seed, chunks = []}
+
+  fun updateByte ({seed, chunks} : state, b : Word8.word) : state =
+    {seed = seed, chunks = Vector.sub (byteVecs, Word8.toInt b) :: chunks}
+
+  fun updateSlice ({seed, chunks} : state, sl : Word8VectorSlice.slice) : state =
+    if Word8VectorSlice.length sl = 0 then {seed = seed, chunks = chunks}
+    else {seed = seed, chunks = Word8VectorSlice.vector sl :: chunks}
+
+  fun update (st : state, v : Word8Vector.vector) : state =
+    updateSlice (st, Word8VectorSlice.full v)
+
+  fun updateArraySlice ({seed, chunks} : state, sl : Word8ArraySlice.slice) : state =
+    if Word8ArraySlice.length sl = 0 then {seed = seed, chunks = chunks}
+    else {seed = seed, chunks = Word8ArraySlice.vector sl :: chunks}
+
+  fun finish ({seed, chunks} : state) : value =
+    hash (seed, Word8Vector.concat (List.rev chunks))
 end

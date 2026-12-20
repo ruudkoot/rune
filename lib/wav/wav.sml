@@ -541,21 +541,29 @@ struct
 
   fun decode v = decodeWithLimits defaultLimits v
 
-  fun readAllBytes (path : string) : Word8Vector.vector =
-    let
-      val ins = BinIO.openIn path
-      val v = BinIO.inputAll ins handle ex => (BinIO.closeIn ins; raise ex)
-      val () = BinIO.closeIn ins
-    in v end
+  val maxWavFileCap : IntInf.int = IntInf.fromInt (300 * 1024 * 1024)
 
-  fun writeAllBytes (path : string, v : Word8Vector.vector) : unit =
+  fun maxWavBytesFor (lim : limits) : IntInf.int =
     let
-      val outs = BinIO.openOut path
-      val () = (BinIO.output (outs, v); BinIO.closeOut outs) handle ex => (BinIO.closeOut outs; raise ex)
-    in () end
+      val d = IntInf.fromInt (Int.max (0, #maxDataBytes lim))
+      val m = IntInf.fromInt (Int.max (0, #maxMetadataBytes lim))
+    in
+      IntInf.min (maxWavFileCap, IntInf.+ (d, IntInf.+ (m, IntInf.fromInt 65536)))
+    end
 
-  fun decodeFile path = decode (readAllBytes path)
-  fun decodeDocumentFile path = decodeDocument (readAllBytes path)
+  fun readWavBounded (cap : IntInf.int, path : string) : Word8Vector.vector =
+    FileIo.readBytesBounded (cap, path)
+    handle FileIo.FileTooLarge _ =>
+      fail (LimitExceeded, NONE, "WAV file exceeds bounded size limit: " ^ path)
+
+  fun decodeFileWithLimits (lim : limits) (path : string) : Audio.t =
+    decodeWithLimits lim (readWavBounded (maxWavBytesFor lim, path))
+
+  fun decodeDocumentFileWithLimits (lim : limits) (path : string) : document =
+    decodeDocumentWithLimits lim (readWavBounded (maxWavBytesFor lim, path))
+
+  fun decodeFile path = decodeFileWithLimits defaultLimits path
+  fun decodeDocumentFile path = decodeDocumentFileWithLimits defaultLimits path
 
   (* ---- Peak Computation & Encoding ---- *)
 
@@ -752,8 +760,13 @@ struct
       } a
     end
 
-  fun encodeFile path a = writeAllBytes (path, encode a)
-  fun encodeFileWith opts path a = writeAllBytes (path, encodeWith opts a)
+  fun writeFileWith opts path a = FileIo.writeBytes (path, encodeWith opts a)
+  fun writeFile path a = FileIo.writeBytes (path, encode a)
+  fun writeAtomicWith opts path a = FileIo.writeBytesAtomic (path, encodeWith opts a)
+  fun writeAtomic path a = FileIo.writeBytesAtomic (path, encode a)
+
+  fun encodeFile path a = writeFile path a
+  fun encodeFileWith opts path a = writeFileWith opts path a
 
   fun updateMetadata {bytes, metadata} : Word8Vector.vector =
     let
@@ -772,4 +785,18 @@ struct
         chunks = preCore @ metaChunks @ dataOnly
       }
     end
+
+  fun updateMetadataWith (f : metadata -> metadata) (bytes : Word8Vector.vector) : Word8Vector.vector =
+    let
+      val (_, _, _, views, _) = inspectWithLimits defaultLimits bytes
+      val curMeta = parseMetadata (defaultLimits, bytes, views)
+    in
+      updateMetadata {bytes = bytes, metadata = f curMeta}
+    end
+
+  fun updateMetadataFile (f : metadata -> metadata) (path : string) : unit =
+    FileIo.writeBytes (path, updateMetadataWith f (readWavBounded (maxWavFileCap, path)))
+
+  fun updateMetadataAtomic (f : metadata -> metadata) (path : string) : unit =
+    FileIo.writeBytesAtomic (path, updateMetadataWith f (readWavBounded (maxWavFileCap, path)))
 end

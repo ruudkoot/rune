@@ -13,7 +13,7 @@ struct
   fun decimal text=case Real.scan Substring.getc (Substring.full text) of
         SOME (n,rest) => if Substring.isEmpty rest then n else raise Failed ("invalid number: " ^ text)
       | NONE => raise Failed ("invalid number: " ^ text)
-  fun trim text=Substring.string (Substring.dropr Char.isSpace (Substring.dropl Char.isSpace (Substring.full text)))
+  val trim = Ascii.trim
   fun fields ch text=String.fields (fn c => c=ch) text
   fun tabs text=fields #"\t" text
   fun minus text=String.translate (fn #"~" => "-" | c => str c) text
@@ -35,22 +35,19 @@ struct
   fun real value=Json.Number (minus (Real.toString value))
   fun big value=Json.Number (intText value)
   fun sorted less values =
-    let fun merge ([],ys)=ys | merge (xs,[])=xs
-          | merge (xs as x::xr,ys as y::yr)=if less (y,x) then y::merge (xs,yr) else x::merge (xr,ys)
-        fun loop []=[] | loop [x]=[x] | loop xs=let val n=length xs div 2 in merge (loop (List.take (xs,n)),loop (List.drop (xs,n))) end
-    in loop values end
-  fun json file value=(mkdirs (OS.Path.dir file);write (file,Json.encode value ^ "\n"))
-  fun text (Json.String value)=value | text _=raise Failed "expected JSON string"
-  fun array (Json.Array values)=values | array _=raise Failed "expected JSON array"
-  fun object (Json.Object fields)=fields | object _=raise Failed "expected JSON object"
+    ListSort.sort (fn (a,b) => if less (a,b) then LESS else if less (b,a) then GREATER else EQUAL) values
+  fun json file value=(mkdirs (OS.Path.dir file);FileIo.writeText (file,Json.encode value ^ "\n"))
+  fun text v=case Json.toStringVal v of SOME value => value | NONE => raise Failed "expected JSON string"
+  fun array v=case Json.toArray v of SOME values => values | NONE => raise Failed "expected JSON array"
+  fun object v=case Json.toObject v of SOME fields => fields | NONE => raise Failed "expected JSON object"
   fun field name value=case Json.member (name,value) of SOME v => v | NONE => raise Failed ("missing JSON member: " ^ name)
   fun readJson file=(need (exists file,"missing JSON input: " ^ file);Json.decode (read file))
-  fun binary file=let val stream=BinIO.openIn file in Byte.bytesToString (BinIO.inputAll stream) before BinIO.closeIn stream end
+  fun binary file=Byte.bytesToString (FileIo.readBytes file)
   fun hash file=
     let val stream=BinIO.openIn file
         fun loop state=let val bytes=BinIO.inputN (stream,65536)
-                       in if Word8Vector.length bytes=0 then Hex.encodeString (Sha256.finish state)
-                          else loop (Sha256.update (state,Byte.bytesToString bytes)) end
+                       in if Word8Vector.length bytes=0 then Sha256.finishHex state
+                          else loop (Sha256.update (state,bytes)) end
         val digest=(loop Sha256.empty handle e => (BinIO.closeIn stream;raise e))
     in BinIO.closeIn stream;digest end
   fun copy source target =

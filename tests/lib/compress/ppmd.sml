@@ -59,10 +59,53 @@ struct
       check ("PPMd7 maxOutput cap enforced", outCap)
     end
 
+  fun testStreamingPpmd () =
+    let
+      val payload = mkRepeat ("PPMd7 streaming 1-byte chunk test line.\n", 25)
+      val n = Word8Vector.length payload
+      val p : Ppmd.params = {order = 6, memSize = 65536}
+      val def = Ppmd.new7zDeflater p
+      val dChunks = ref ([] : Word8Vector.vector list)
+      fun feedDef i =
+        if i >= n then ()
+        else
+          let val take = Int.min (13, n - i)
+              val c = Ppmd.deflateChunk (def, Word8VectorSlice.slice (payload, i, SOME take))
+          in if Word8Vector.length c > 0 then dChunks := c :: !dChunks else (); feedDef (i + take) end
+      val () = feedDef 0
+      val dTail = Ppmd.finishDeflate def
+      val enc = Word8Vector.concat (List.rev (dTail :: !dChunks))
+      val stDef = Ppmd.deflaterStats def
+
+      val opts = Ppmd.defaultDecodeOptions (p, IntInf.fromInt n)
+      val decWhole = Ppmd.decompressWith opts enc
+      val inf = Ppmd.new7zInflater opts
+      val iChunks = ref ([] : Word8Vector.vector list)
+      val m = Word8Vector.length enc
+      fun feedInf i =
+        if i >= m then ()
+        else
+          let val _ = Ppmd.inflateInto (inf, Word8VectorSlice.slice (enc, i, SOME 1),
+                                        fn sl => iChunks := Word8VectorSlice.vector sl :: !iChunks)
+          in feedInf (i + 1) end
+      val () = feedInf 0
+      val () = Ppmd.finishInflate inf
+      val stInf = Ppmd.inflaterStats inf
+    in
+      check ("PPMd7 streaming deflater/inflater 1B-chunk roundtrip",
+        Word8Vector.concat (List.rev (!iChunks)) = payload);
+      check ("PPMd.decompressWith matches", decWhole = payload);
+      check ("PPMd.inflaterStats counts match",
+        #finished stInf andalso #totalOut stInf = IntInf.fromInt n andalso #totalIn stInf = IntInf.fromInt m);
+      check ("PPMd.deflaterStats counts match",
+        #finished stDef andalso #totalIn stDef = IntInf.fromInt n andalso #totalOut stDef = IntInf.fromInt m)
+    end
+
   val tests =
     Test.describe "compress/ppmd" [
       Test.it "props-and-roundtrips-incl-glue-restart" testPropsAndRoundTrips,
-      Test.it "oom-and-output-guards" testOomAndOutputGuards
+      Test.it "oom-and-output-guards" testOomAndOutputGuards,
+      Test.it "streaming-ppmd-1byte-inflate-into-and-stats" testStreamingPpmd
     ]
 end
 

@@ -857,58 +857,81 @@ struct
 
   (* ---- Topological sorting & circular import detection ---- *)
 
-  fun topoSort (libs : library_def list, rootDeps : lib_name list) : library_def list =
+  fun topoSortCore
+      (allowDups : bool, builtinMap : 'a StringMap.map,
+       libs : library_def list, rootDeps : lib_name list) : library_def list =
     let
       val libMap : library_def StringMap.map =
         List.foldl (fn (lib, m) =>
           let val k = libNameKey (#name lib) in
-            if StringMap.member (m, k) then
+            if not allowDups andalso StringMap.member (m, k) then
               fail (#span lib, "duplicate library definition: " ^ libNameToString (#name lib))
             else
               StringMap.insert (m, k, lib)
           end) StringMap.empty libs
 
-      val stateMap : int StringMap.map ref = ref StringMap.empty (* 1 = visiting, 2 = done *)
-      val orderRev : library_def list ref = ref []
+      val visited : StringSet.set ref = ref StringSet.empty
+      val reachRev : string list ref = ref []
+      val dependents : string list StringMap.map ref = ref StringMap.empty
+      val firstCycleSpan : S.span option ref = ref NONE
 
-      fun formatCycle (stack : lib_name list, target : lib_name) : string =
-        let
-          fun takeUntil ([], acc) = List.rev acc
-            | takeUntil (n :: rest, acc) =
-                if libNameEq (n, target) then List.rev (n :: acc)
-                else takeUntil (rest, n :: acc)
-          val path = takeUntil (stack, [target])
-        in
-          String.concatWith " -> " (List.map libNameToString path)
+      fun addDependent (depKey : string, libKey : string) : unit =
+        let val cur = Option.getOpt (StringMap.find (!dependents, depKey), []) in
+          if List.exists (fn x => x = libKey) cur then ()
+          else dependents := StringMap.insert (!dependents, depKey, libKey :: cur)
         end
 
-      fun visit (sp : S.span, stack : lib_name list, name : lib_name) : unit =
+      fun walk (sp : S.span, name : lib_name) : unit =
         let val k = libNameKey name in
-          case StringMap.find (!stateMap, k) of
-            SOME 2 => ()
-          | SOME 1 => fail (sp, "circular library import: " ^ formatCycle (stack, name))
-          | _ =>
-              (case StringMap.find (libMap, k) of
-                 NONE => fail (sp, "library not found: " ^ libNameToString name)
-               | SOME lib =>
-                   let
-                     val () = stateMap := StringMap.insert (!stateMap, k, 1)
-                     val () =
-                       List.app (fn imp =>
-                         let val (depNm, _, depSp) = importSetTarget imp in
-                           visit (depSp, name :: stack, depNm)
-                         end) (#imports lib)
-                     val () = stateMap := StringMap.insert (!stateMap, k, 2)
-                   in
-                     orderRev := lib :: !orderRev
-                   end)
+          if StringSet.member (!visited, k) then ()
+          else
+            case StringMap.find (libMap, k) of
+              SOME lib =>
+                let in
+                  visited := StringSet.add (!visited, k);
+                  reachRev := k :: !reachRev;
+                  List.app (fn imp =>
+                    let
+                      val (depNm, _, depSp) = importSetTarget imp
+                      val depKey = libNameKey depNm
+                    in
+                      walk (depSp, depNm);
+                      if StringMap.member (libMap, depKey) then (
+                        addDependent (depKey, k);
+                        if !firstCycleSpan = NONE then firstCycleSpan := SOME depSp else ()
+                      ) else ()
+                    end) (#imports lib)
+                end
+            | NONE =>
+                if StringMap.member (builtinMap, k) then
+                  visited := StringSet.add (!visited, k)
+                else
+                  fail (sp, "library not found: " ^ libNameToString name)
         end
 
       val roots = if null rootDeps then List.map #name libs else rootDeps
-      val () = List.app (fn r => visit (S.noSpan, [], r)) roots
+      val () = List.app (fn r => walk (S.noSpan, r)) roots
+      val nodes = List.rev (!reachRev)
     in
-      List.rev (!orderRev)
+      case Graph.topoSort String.compare (nodes, fn k => Option.getOpt (StringMap.find (!dependents, k), [])) of
+        Graph.TopoOrder ks =>
+          List.map (fn k => Option.valOf (StringMap.find (libMap, k))) ks
+      | Graph.TopoCycle cyc =>
+          let
+            fun nameOf k =
+              case StringMap.find (libMap, k) of
+                SOME lib => libNameToString (#name lib)
+              | NONE => k
+            val names = List.map nameOf cyc
+            val path = case names of [] => [] | h :: _ => names @ [h]
+            val sp = Option.getOpt (!firstCycleSpan, S.noSpan)
+          in
+            fail (sp, "circular library import: " ^ String.concatWith " -> " path)
+          end
     end
+
+  fun topoSort (libs : library_def list, rootDeps : lib_name list) : library_def list =
+    topoSortCore (false, StringMap.empty, libs, rootDeps)
 
   (* ---- Preprocessing body-level include / include-ci / cond-expand ---- *)
 
@@ -1928,55 +1951,8 @@ struct
   fun topoSortWithBuiltins
       (opts : options, libs : library_def list, builtinMap : resolved_entry StringMap.map,
        rootDeps : lib_name list) : library_def list =
-    let
-      val libMap : library_def StringMap.map =
-        List.foldl (fn (lib, m) => StringMap.insert (m, libNameKey (#name lib), lib))
-          StringMap.empty libs
-      val stateMap : int StringMap.map ref = ref StringMap.empty
-      val orderRev : library_def list ref = ref []
-
-      fun formatCycle (stack : lib_name list, target : lib_name) : string =
-        let
-          fun takeUntil ([], acc) = List.rev acc
-            | takeUntil (n :: rest, acc) =
-                if libNameEq (n, target) then List.rev (n :: acc)
-                else takeUntil (rest, n :: acc)
-          val path = takeUntil (stack, [target])
-        in
-          String.concatWith " -> " (List.map libNameToString path)
-        end
-
-      fun visit (sp : S.span, stack : lib_name list, name : lib_name) : unit =
-        let val k = libNameKey name in
-          case StringMap.find (!stateMap, k) of
-            SOME 2 => ()
-          | SOME 1 => fail (sp, "circular library import: " ^ formatCycle (stack, name))
-          | _ =>
-              case StringMap.find (libMap, k) of
-                SOME lib =>
-                  let
-                    val () = stateMap := StringMap.insert (!stateMap, k, 1)
-                    val () =
-                      List.app (fn imp =>
-                        let val (depNm, _, depSp) = importSetTarget imp in
-                          visit (depSp, name :: stack, depNm)
-                        end) (#imports lib)
-                    val () = stateMap := StringMap.insert (!stateMap, k, 2)
-                  in
-                    orderRev := lib :: !orderRev
-                  end
-              | NONE =>
-                  if StringMap.member (builtinMap, k) then
-                    stateMap := StringMap.insert (!stateMap, k, 2)
-                  else
-                    fail (sp, "library not found: " ^ libNameToString name)
-        end
-
-      val roots = if null rootDeps then List.map #name libs else rootDeps
-      val () = List.app (fn r => visit (S.noSpan, [], r)) roots
-      val _ = opts
-    in
-      List.rev (!orderRev)
+    let val _ = opts in
+      topoSortCore (true, builtinMap, libs, rootDeps)
     end
 
   fun compileLibraryGraphWithState

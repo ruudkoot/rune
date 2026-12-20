@@ -42,10 +42,10 @@ struct
         | join (_, a, Never) = a
       (* the type of a global: its scheme, or an exception constructor's *)
       fun globalTy g =
-        case IntTable.find (Ty.binders, g) of
+        case StampTable.find (Ty.binders, g) of
           SOME t => Ty.fromTypes t
         | NONE =>
-            if isSome (IntTable.find (Ty.exnArgs, g)) then Ty.exnCon
+            if isSome (StampTable.find (Ty.exnArgs, g)) then Ty.exnCon
             else Error.bug ("global g" ^ Int.toString g ^ " has no type")
       (* the argument of a constructor of the datatype t: SOME NONE for a
          nullary one *)
@@ -67,14 +67,14 @@ struct
          an instance gives each of those as itself (the linting roadmap's
          E10, M5) *)
       val fixed : unit IntMap.map ref = ref IntMap.empty
-      val fixedAt : unit IntMap.map IntTable.table = IntTable.table 256
+      val fixedAt : unit IntMap.map StampTable.table = StampTable.table 256
       fun addGens (m, t) = List.foldl (fn (g, m) => IntMap.insert (m, g, ())) m (Ty.gens t)
       fun fixedIn (m, f) = let val saved = !fixed in fixed := m; f () before fixed := saved end
       fun unfixed (x, s, t, sigma) =
-        case IntTable.find (fixedAt, x) of
+        case StampTable.find (fixedAt, x) of
           NONE => ()
         | SOME fx =>
-            case List.find (fn (g, u) => IntMap.member (fx, g) andalso not (Ty.equal (u, Ty.gen g))) (IntMap.listItemsi sigma) of
+            case List.find (fn (g, u) => IntMap.member (fx, g) andalso not (Ty.equal (u, Ty.gen g))) (IntMap.toList sigma) of
               NONE => ()
             | SOME (g, u) =>
                 Error.bug ("v" ^ Int.toString x ^ " of type " ^ Ty.toString s ^ " used at " ^ Ty.toString t ^ ", which makes 'a"
@@ -100,7 +100,7 @@ struct
                Ty.Arrow (d, r) =>
                  let val fx = addGens (!fixed, d)
                  in
-                   bind x; IntTable.insert (fixedAt, x, fx);
+                   bind x; StampTable.insert (fixedAt, x, fx);
                    fixedIn (fx, fn () => expect ("the body of a function", go (b, IntMap.insert (scope, x, d), no), r));
                    T t
                  end
@@ -114,12 +114,12 @@ struct
              | Never => (ignore (go (a, scope, no)); Never))
         | Let (x, a, b) =>
             (case go (a, scope, no) of
-               T t => (bind x; IntTable.insert (fixedAt, x, !fixed); go (b, IntMap.insert (scope, x, t), tail))
+               T t => (bind x; StampTable.insert (fixedAt, x, !fixed); go (b, IntMap.insert (scope, x, t), tail))
              | Never =>
                  (* nothing after it runs, but it is checked with the type the
                     variable was declared with, where it was *)
                  (bind x;
-                  case IntTable.find (Ty.binders, x) of
+                  case StampTable.find (Ty.binders, x) of
                     SOME t => (ignore (go (b, IntMap.insert (scope, x, Ty.fromTypes t), tail)); Never)
                   | NONE => Never))
         | LetRec (bs, b) =>
@@ -127,13 +127,13 @@ struct
               val () = List.app (fn (x, _, _) => bind x) bs
               val scope' = List.foldl (fn ((x, t, _), m) => IntMap.insert (m, x, t)) scope bs
               (* monomorphic in their own right-hand sides *)
-              val () = List.app (fn (x, t, _) => IntTable.insert (fixedAt, x, addGens (!fixed, t))) bs
+              val () = List.app (fn (x, t, _) => StampTable.insert (fixedAt, x, addGens (!fixed, t))) bs
               val () =
                 List.app (fn (x, t, r) =>
                             if isFn r then expect ("the letrec of v" ^ Int.toString x, go (r, scope', no), t)
                             else Error.bug ("the letrec of v" ^ Int.toString x ^ " binds what is no function"))
                          bs
-              val () = List.app (fn (x, _, _) => IntTable.insert (fixedAt, x, !fixed)) bs
+              val () = List.app (fn (x, _, _) => StampTable.insert (fixedAt, x, !fixed)) bs
             in
               go (b, scope', tail)
             end
@@ -196,7 +196,7 @@ struct
              List.app (fn (x, _) => bind x) ps;
              let
                val fx = List.foldl (fn ((_, t), m) => addGens (m, t)) (!fixed) ps
-               val () = List.app (fn (x, _) => IntTable.insert (fixedAt, x, fx)) ps
+               val () = List.app (fn (x, _) => StampTable.insert (fixedAt, x, fx)) ps
                val found = fixedIn (fx, fn () => go (b, List.foldl (fn ((x, t), m) => IntMap.insert (m, x, t)) scope ps, tail))
                val inScope = go (sc, scope, IntMap.insert (tail, j, List.map #2 ps))
              in join ("a join point and its scope", found, inScope) end)

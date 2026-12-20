@@ -1,6 +1,6 @@
 # signature HS_EVIDENCE
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_EVIDENCE**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; **HS_EVIDENCE**
 
 |  |  |
 | --- | --- |
@@ -32,7 +32,7 @@ dictionaries, and each defaulting, with what it chose from.
 A type here is closed: a constructor applied to types and the type
 variables of schemes, signatures and instance heads, each a rigid
 variable with a name unique to the program ([`HsTypes.TRigid`](../sig/HS_TYPES.md#con-trigid)); a
-scheme's variables are those names. A dictionary is Faxén's [`dict`](#type-dict)
+scheme's variables are those names. A dictionary is Faxen's [`dict`](#type-dict)
 judgement made explicit: a parameter in scope, an instance's dictionary
 function at the types of its head's variables applied to the
 dictionaries of its context ("dict inst"), or a superclass's taken from

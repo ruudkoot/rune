@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`COMPLEX`](../sig/COMPLEX.md) |
 | Status | required |
-| Members | 35 |
+| Members | 38 |
 | Tests | not listed |
 | Source | [lib/math/complex.sml](../../../../lib/math/complex.sml) |
 
@@ -26,14 +26,17 @@ What each means is on [`COMPLEX`](../sig/COMPLEX.md); the types are this structu
 | val | [`abs`](../sig/COMPLEX.md#val-abs) | `t -> real` |
 | val | [`absSq`](../sig/COMPLEX.md#val-abssq) | `t -> real` |
 | val | [`acos`](../sig/COMPLEX.md#val-acos) | `t -> t` |
+| val | [`acosh`](../sig/COMPLEX.md#val-acosh) | `t -> t` |
 | val | [`add`](../sig/COMPLEX.md#val-add) | `t * t -> t` |
 | val | [`arg`](../sig/COMPLEX.md#val-arg) | `t -> real` |
 | val | [`asin`](../sig/COMPLEX.md#val-asin) | `t -> t` |
+| val | [`asinh`](../sig/COMPLEX.md#val-asinh) | `t -> t` |
 | val | [`atan`](../sig/COMPLEX.md#val-atan) | `t -> t` |
+| val | [`atanh`](../sig/COMPLEX.md#val-atanh) | `t -> t` |
 | val | [`conj`](../sig/COMPLEX.md#val-conj) | `t -> t` |
 | val | [`cos`](../sig/COMPLEX.md#val-cos) | `t -> t` |
 | val | [`cosh`](../sig/COMPLEX.md#val-cosh) | `t -> t` |
-| val | [`div`](../sig/COMPLEX.md#val-div) | `t * t -> t` |
+| val | [`divide`](../sig/COMPLEX.md#val-divide) | `t * t -> t` |
 | val | [`exp`](../sig/COMPLEX.md#val-exp) | `t -> t` |
 | val | [`fromReal`](../sig/COMPLEX.md#val-fromreal) | `real -> t` |
 | val | [`gamma`](../sig/COMPLEX.md#val-gamma) | `t -> t` |

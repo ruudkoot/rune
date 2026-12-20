@@ -16,6 +16,7 @@ structure RationalSimplex : SIMPLEX where type F.num = Rational.t =
       val neg = Rational.~
       val abs = Rational.abs
       val compare = Rational.compare
+      fun isFinite (_ : Rational.t) : bool = true
       val isZero = Rational.isZero
       val isInt = Rational.isInt
       val floor = Rational.floor

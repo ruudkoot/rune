@@ -10,7 +10,7 @@
    standalone whole-program compilation and separate compilation into
    `Link.unitCode` units linked against `ScmSupportAbi` layers.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature SCM_TO_MID =
 sig
   (* ---- Types and exceptions ---- *)

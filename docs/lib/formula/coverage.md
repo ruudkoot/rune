@@ -7,7 +7,8 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`FORMULA`](sig/FORMULA.md) | 25 | 25 | 100% | 15 | 15 |
-| **all** | 25 | 25 | 100% | 15 | 15 |
+| [`FORMULA_NUM_FMT`](sig/FORMULA_NUM_FMT.md) | 11 | 11 | 100% | 9 | 9 |
+| **all** | 36 | 36 | 100% | 24 | 24 |
 
 ## Members a signature describes
 
@@ -16,12 +17,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 25 members, of which 25 (100%) are described by a signature.
+2 structures have a page, with 36 members, of which 36 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 4 of them, in [`FORMULA`](sig/FORMULA.md) (4).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 6 of them, in [`FORMULA`](sig/FORMULA.md) (4), [`FORMULA_NUM_FMT`](sig/FORMULA_NUM_FMT.md) (2).
 
 ---
 

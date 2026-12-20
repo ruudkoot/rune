@@ -9,10 +9,10 @@ documented when a comment describes it, alone or together with the entry before 
 | [`ZIP`](sig/ZIP.md) | 55 | 55 | 100% | 33 | 33 |
 | [`ZIP_CRYPTO`](sig/ZIP_CRYPTO.md) | 13 | 13 | 100% | 11 | 11 |
 | [`ZIP_EDITOR`](sig/ZIP_EDITOR.md) | 33 | 33 | 100% | 28 | 28 |
-| [`ZIP_FORMAT`](sig/ZIP_FORMAT.md) | 27 | 27 | 100% | 17 | 17 |
+| [`ZIP_FORMAT`](sig/ZIP_FORMAT.md) | 18 | 18 | 100% | 11 | 11 |
 | [`ZIP_FS`](sig/ZIP_FS.md) | 12 | 12 | 100% | 4 | 4 |
 | [`ZIP_STREAM`](sig/ZIP_STREAM.md) | 30 | 30 | 100% | 24 | 24 |
-| **all** | 170 | 170 | 100% | 117 | 117 |
+| **all** | 161 | 161 | 100% | 111 | 111 |
 
 ## Members a signature describes
 
@@ -21,12 +21,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-6 structures have a page, with 170 members, of which 170 (100%) are described by a signature.
+6 structures have a page, with 161 members, of which 161 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 12 of them, in [`ZIP`](sig/ZIP.md) (3), [`ZIP_CRYPTO`](sig/ZIP_CRYPTO.md) (1), [`ZIP_EDITOR`](sig/ZIP_EDITOR.md) (1), [`ZIP_FORMAT`](sig/ZIP_FORMAT.md) (6), [`ZIP_STREAM`](sig/ZIP_STREAM.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 8 of them, in [`ZIP`](sig/ZIP.md) (3), [`ZIP_CRYPTO`](sig/ZIP_CRYPTO.md) (1), [`ZIP_EDITOR`](sig/ZIP_EDITOR.md) (1), [`ZIP_FORMAT`](sig/ZIP_FORMAT.md) (2), [`ZIP_STREAM`](sig/ZIP_STREAM.md) (1).
 
 ---
 

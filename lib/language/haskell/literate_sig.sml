@@ -8,7 +8,7 @@
    line end becomes a space. Layout sees no line of commentary, and the
    trivia that an exact print takes from the file keep it.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_LITERATE =
 sig
   (* `isLiterate name` is whether `name` is that of a literate file: it

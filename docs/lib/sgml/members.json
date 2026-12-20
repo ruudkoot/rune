@@ -1026,7 +1026,7 @@
      "kind": "val",
      "name": "treeLocOf",
      "spec": "val treeLocOf : cursor -> int list",
-     "doc": "`treeLocOf c` returns the 1-based element child-index path from root to `c`.\n\n",
+     "doc": "`treeLocOf c` returns the 1-based child-node index path from root to `c`,\ncounting all sibling node kinds (`Element`, `Text`, `Comment`, `PI`, etc.).\n\n",
      "page": "sig/SGML_CURSOR.md#val-treelocof"
     },
     {
@@ -1547,10 +1547,24 @@
     },
     {
      "kind": "val",
+     "name": "toDocument",
+     "spec": "val toDocument : doc -> Sgml.document",
+     "doc": "`toDocument d` projects `d` to its current logical `Sgml.document`.\n\n",
+     "page": "sig/SGML_DOC.md#val-todocument"
+    },
+    {
+     "kind": "val",
      "name": "toSgml",
      "spec": "val toSgml : doc -> Sgml.document",
-     "doc": "`toSgml d` projects `d` to its current logical `Sgml.document`.\n\n",
+     "doc": "`toSgml d` is an alias for `toDocument d`.\n\n",
      "page": "sig/SGML_DOC.md#val-tosgml"
+    },
+    {
+     "kind": "val",
+     "name": "fromDocument",
+     "spec": "val fromDocument : Sgml.document -> doc",
+     "doc": "`fromDocument doc` constructs a lossless CST document from a logical\n`Sgml.document`.\n\n",
+     "page": "sig/SGML_DOC.md#val-fromdocument"
     },
     {
      "kind": "val",

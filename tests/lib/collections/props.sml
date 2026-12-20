@@ -199,6 +199,7 @@ struct
           fun go ([], q, model) =
                 Queue.toList q = model
                 andalso Queue.length q = List.length model
+                andalso Queue.size q = List.length model
                 andalso Queue.isEmpty q = null model
             | go (SOME x :: rest, q, model) =
                 let

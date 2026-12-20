@@ -1,4 +1,4 @@
-(* All 7 ANSI Common Lisp stream classes and core I/O (`cl_stream_sig.sml`).
+(* All 7 ANSI Common Lisp stream classes and core I/O (`CL_STREAM`).
 
    Implements: CL_STREAM *)
 structure ClStream :> CL_STREAM =
@@ -672,6 +672,21 @@ struct
       loop 0
     end
 
+  fun unreadBytesMeta (meta : file_meta, bs : Word8.word list) : unit =
+    case bs of
+      [] => ()
+    | _ =>
+        let
+          val buf = !(#inBuf meta)
+          val pos = !(#inPos meta)
+          val rem =
+            if pos >= Word8Vector.length buf then Word8Vector.fromList []
+            else Word8VectorSlice.vector (Word8VectorSlice.slice (buf, pos, NONE))
+        in
+          #inBuf meta := Word8Vector.concat [Word8Vector.fromList bs, rem];
+          #inPos meta := 0
+        end
+
   fun readCharMeta (meta : file_meta, fd : Posix.IO.file_desc, strm : V.cl_stream) : int option =
     case readOneByteMeta (meta, fd, strm) of
       NONE => NONE
@@ -681,41 +696,33 @@ struct
         else
           let val i0 = Word8.toInt b0 in
             if i0 < 128 then SOME i0
-            else if i0 >= 192 andalso i0 < 224 then
-              (case readOneByteMeta (meta, fd, strm) of
-                 SOME b1 =>
-                   let
-                     val i1 = Word8.toInt b1
-                     val w = Word.orb (Word.<< (Word.andb (Word.fromInt i0, 0wx1F), 0w6),
-                                       Word.andb (Word.fromInt i1, 0wx3F))
-                   in
-                     SOME (Word.toInt w)
-                   end
-               | NONE => SOME 0xFFFD)
-            else if i0 >= 224 andalso i0 < 240 then
-              (case (readOneByteMeta (meta, fd, strm), readOneByteMeta (meta, fd, strm)) of
-                 (SOME b1, SOME b2) =>
-                   let
-                     val w = Word.orb (Word.<< (Word.andb (Word.fromInt i0, 0wx0F), 0w12),
-                             Word.orb (Word.<< (Word.andb (Word.fromInt (Word8.toInt b1), 0wx3F), 0w6),
-                                       Word.andb (Word.fromInt (Word8.toInt b2), 0wx3F)))
-                   in
-                     SOME (Word.toInt w)
-                   end
-               | _ => SOME 0xFFFD)
-            else if i0 >= 240 andalso i0 < 248 then
-              (case (readOneByteMeta (meta, fd, strm), readOneByteMeta (meta, fd, strm), readOneByteMeta (meta, fd, strm)) of
-                 (SOME b1, SOME b2, SOME b3) =>
-                   let
-                     val w = Word.orb (Word.<< (Word.andb (Word.fromInt i0, 0wx07), 0w18),
-                             Word.orb (Word.<< (Word.andb (Word.fromInt (Word8.toInt b1), 0wx3F), 0w12),
-                             Word.orb (Word.<< (Word.andb (Word.fromInt (Word8.toInt b2), 0wx3F), 0w6),
-                                       Word.andb (Word.fromInt (Word8.toInt b3), 0wx3F))))
-                   in
-                     SOME (Word.toInt w)
-                   end
-               | _ => SOME 0xFFFD)
-            else SOME 0xFFFD
+            else
+              case Utf8.leadWidth i0 of
+                NONE => SOME Utf8.replacement
+              | SOME w =>
+                  let
+                    fun readRest (k, acc) =
+                      if k <= 0 then List.rev acc
+                      else
+                        case readOneByteMeta (meta, fd, strm) of
+                          NONE => List.rev acc
+                        | SOME b => readRest (k - 1, b :: acc)
+                    val bs = b0 :: readRest (w - 1, [])
+                    val s = Byte.bytesToString (Word8Vector.fromList bs)
+                  in
+                    case Utf8.decode (s, 0) of
+                      SOME (cp, _) => SOME cp
+                    | NONE =>
+                        let
+                          val (_, consumed) = Utf8.next (s, 0)
+                          val extra =
+                            if consumed < List.length bs then List.drop (bs, consumed)
+                            else []
+                        in
+                          unreadBytesMeta (meta, extra);
+                          SOME Utf8.replacement
+                        end
+                  end
           end
 
   fun encodeStrMeta (meta : file_meta, s : string, strm : V.cl_stream) : Word8Vector.vector =

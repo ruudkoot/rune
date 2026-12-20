@@ -44,7 +44,7 @@ sig
     | <a href="#con-corruptmultivolume">CorruptMultiVolume</a>
     | <a href="#con-corruptchapter">CorruptChapter</a>
     | <a href="#con-duplicateentry">DuplicateEntry</a>
-    | <a href="#con-unsafepath">UnsafePath</a> of ArjFormat.path_issue
+    | <a href="#con-unsafepath">UnsafePath</a> of ArchivePath.path_issue
     | <a href="#con-outputlimitexceeded">OutputLimitExceeded</a>
     | <a href="#con-ratiolimitexceeded">RatioLimitExceeded</a>
     | <a href="#con-entrylimitexceeded">EntryLimitExceeded</a>
@@ -259,7 +259,7 @@ datatype error_kind =
   | CorruptMultiVolume
   | CorruptChapter
   | DuplicateEntry
-  | UnsafePath of ArjFormat.path_issue
+  | UnsafePath of ArchivePath.path_issue
   | OutputLimitExceeded
   | RatioLimitExceeded
   | EntryLimitExceeded
@@ -286,7 +286,7 @@ Structured failure categories raised by [`Arj`](../str/Arj.md), [`ArjStream`](..
 | <a name="con-corruptmultivolume"></a>`CorruptMultiVolume` |  |  |
 | <a name="con-corruptchapter"></a>`CorruptChapter` |  |  |
 | <a name="con-duplicateentry"></a>`DuplicateEntry` |  |  |
-| <a name="con-unsafepath"></a>`UnsafePath` | `ArjFormat.path_issue` |  |
+| <a name="con-unsafepath"></a>`UnsafePath` | `ArchivePath.path_issue` |  |
 | <a name="con-outputlimitexceeded"></a>`OutputLimitExceeded` |  |  |
 | <a name="con-ratiolimitexceeded"></a>`RatioLimitExceeded` |  |  |
 | <a name="con-entrylimitexceeded"></a>`EntryLimitExceeded` |  |  |

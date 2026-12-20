@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BCJ`](../sig/BCJ.md) |
 | Status | required |
-| Members | 11 |
+| Members | 13 |
 | Tests | not listed |
 | Source | [lib/compress/bcj.sml](../../../../lib/compress/bcj.sml) |
 
@@ -29,6 +29,7 @@ What each means is on [`BCJ`](../sig/BCJ.md); the types are this structure's own
 | type | [`bcj2_streams`](../sig/BCJ.md#type-bcj2_streams) | `{call : Word8Vector.vector, jump : Word8Vector.vector, main : Word8Vector.vector, range : Word8Vector.vector}` |
 | datatype | [`filter`](../sig/BCJ.md#type-filter) | `X86` &#124; `Arm` &#124; `ArmThumb` &#124; `Arm64` &#124; `PowerPc` &#124; `Sparc` &#124; `Ia64` &#124; `RiscV` &#124; `Delta` &#124; `Swap2` &#124; `Swap4` |
 | type | [`state`](../sig/BCJ.md#type-state) | *a type of its own* |
+| type | [`stats`](../sig/BCJ.md#type-stats) | `{finished : bool, totalIn : IntInf.int, totalOut : IntInf.int}` |
 | val | [`decode`](../sig/BCJ.md#val-decode) | `filter * Word32.word -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decodeBcj2`](../sig/BCJ.md#val-decodebcj2) | `{maxOutput : IntInf.int option, outSize : IntInf.int, streams : bcj2_streams} -> Word8Vector.vector` |
 | val | [`encode`](../sig/BCJ.md#val-encode) | `filter * Word32.word -> Word8Vector.vector -> Word8Vector.vector` |
@@ -37,6 +38,7 @@ What each means is on [`BCJ`](../sig/BCJ.md); the types are this structure's own
 | val | [`newDecoder`](../sig/BCJ.md#val-newdecoder) | `filter * Word32.word -> state` |
 | val | [`newEncoder`](../sig/BCJ.md#val-newencoder) | `filter * Word32.word -> state` |
 | val | [`processChunk`](../sig/BCJ.md#val-processchunk) | `state * Word8VectorSlice.slice -> Word8Vector.vector` |
+| val | [`stateStats`](../sig/BCJ.md#val-statestats) | `state -> stats` |
 
 ---
 

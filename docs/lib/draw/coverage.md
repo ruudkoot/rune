@@ -6,11 +6,11 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`DRAW`](sig/DRAW.md) | 13 | 13 | 100% | 6 | 6 |
+| [`DRAW`](sig/DRAW.md) | 14 | 14 | 100% | 7 | 7 |
 | [`DRAW3D`](sig/DRAW3D.md) | 7 | 7 | 100% | 2 | 2 |
 | [`DRAW_PATH`](sig/DRAW_PATH.md) | 21 | 21 | 100% | 15 | 15 |
 | [`DRAW_RASTER`](sig/DRAW_RASTER.md) | 8 | 8 | 100% | 2 | 2 |
-| **all** | 49 | 49 | 100% | 25 | 25 |
+| **all** | 50 | 50 | 100% | 26 | 26 |
 
 ## Members a signature describes
 
@@ -19,12 +19,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-4 structures have a page, with 49 members, of which 49 (100%) are described by a signature.
+4 structures have a page, with 50 members, of which 50 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 30 of them, in [`DRAW`](sig/DRAW.md) (6), [`DRAW3D`](sig/DRAW3D.md) (3), [`DRAW_PATH`](sig/DRAW_PATH.md) (17), [`DRAW_RASTER`](sig/DRAW_RASTER.md) (4).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 31 of them, in [`DRAW`](sig/DRAW.md) (7), [`DRAW3D`](sig/DRAW3D.md) (3), [`DRAW_PATH`](sig/DRAW_PATH.md) (17), [`DRAW_RASTER`](sig/DRAW_RASTER.md) (4).
 
 ---
 

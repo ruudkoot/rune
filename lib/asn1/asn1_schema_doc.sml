@@ -1,5 +1,5 @@
 (* Implements: ASN1_SCHEMA_DOC *)
-structure Asn1SchemaDoc :> ASN1_SCHEMA_DOC =
+structure Asn1SchemaDoc : ASN1_SCHEMA_DOC =
 struct
   structure C = Asn1SchemaCst
   type doc = C.doc

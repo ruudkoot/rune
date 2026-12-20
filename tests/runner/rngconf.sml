@@ -13,47 +13,24 @@
      --list                 List available check groups *)
 structure RngConf : sig val run : string list -> unit end =
 struct
-  val tmpSeq = ref 0
-
-  fun shQuote s = "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-  fun exists p = OS.FileSys.access (p, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-  fun isDir p = OS.FileSys.isDir p handle OS.SysErr _ => false
-
-  fun writeText (p : string, s : string) : unit =
-    let val outs = TextIO.openOut p
-        val () = (TextIO.output (outs, s); TextIO.closeOut outs) handle e => (TextIO.closeOut outs; raise e)
-    in () end
-
-  fun readText (p : string) : string =
-    let val ins = TextIO.openIn p
-        val s = TextIO.inputAll ins handle e => (TextIO.closeIn ins; raise e)
-        val () = TextIO.closeIn ins
-    in s end
-
-  fun rmFile p = (OS.FileSys.remove p) handle OS.SysErr _ => ()
-
-  fun mkTmp suffix =
-    let
-      val id = !tmpSeq
-      val () = tmpSeq := id + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-    in "/tmp/opencode/rngconf_" ^ Int.toString pid ^ "_" ^ Int.toString id ^ suffix end
+  val shQuote = Sh.quote
+  val exists = Sh.exists
+  val isDir = Sh.isDir
+  fun writeText (p : string, s : string) : unit = FileIo.writeText (p, s)
+  val readText = FileIo.readText
 
   fun whichBin (name : string) : string option =
-    let
-      val outF = mkTmp ".which"
-      val st = OS.Process.system ("command -v " ^ shQuote name ^ " > " ^ shQuote outF ^ " 2>/dev/null")
-      val res =
+    ConfHarness.withTempDir "rngconf_which" (fn dir =>
+      let
+        val outF = dir ^ "/which.txt"
+        val st = OS.Process.system ("command -v " ^ shQuote name ^ " > " ^ shQuote outF ^ " 2>/dev/null")
+      in
         if OS.Process.isSuccess st andalso exists outF then
           let
-            val s = readText outF
-            val n = size s
-            fun strip i = if i > 0 andalso (String.sub (s, i - 1) = #"\n" orelse String.sub (s, i - 1) = #"\r") then strip (i - 1) else i
-            val t = String.substring (s, 0, strip n)
+            val t = Sh.trim (readText outF)
           in if t = "" then NONE else SOME t end
         else NONE
-      val () = rmFile outF
-    in res end
+      end)
 
   fun childElems (e : Xml.element) : Xml.element list =
     List.mapPartial (fn Xml.Element c => SOME c | _ => NONE) (#children e)
@@ -414,49 +391,46 @@ struct
             val checked = ref 0
 
             fun runOne (label, isCompact, schemaSrc, instXml) =
-              let
-                val s =
-                  if isCompact then RelaxNg.compileCompactString RngConfig.default schemaSrc
-                  else RelaxNg.compileXmlString RngConfig.default schemaSrc
-                val runeOk = #valid (RelaxNg.validateString s instXml)
-                val xFile = mkTmp ".xml"
-                val () = writeText (xFile, instXml)
+              ConfHarness.withTempDir "rngconf_one" (fn dir =>
+                let
+                  val s =
+                    if isCompact then RelaxNg.compileCompactString RngConfig.default schemaSrc
+                    else RelaxNg.compileXmlString RngConfig.default schemaSrc
+                  val runeOk = #valid (RelaxNg.validateString s instXml)
+                  val xFile = dir ^ "/inst.xml"
+                  val () = writeText (xFile, instXml)
 
-                val () =
-                  case jingBin of
-                    NONE => ()
-                  | SOME jb =>
-                      let
-                        val sFile = mkTmp (if isCompact then ".rnc" else ".rng")
-                        val () = writeText (sFile, schemaSrc)
-                        val flag = if isCompact then " -c " else " "
-                        val st = OS.Process.system (shQuote jb ^ flag ^ shQuote sFile ^ " " ^ shQuote xFile ^ " >/dev/null 2>&1")
-                        val jingOk = OS.Process.isSuccess st
-                        val () = rmFile sFile
-                      in
-                        checked := !checked + 1;
-                        if runeOk = jingOk then ()
-                        else diffs := (label ^ " (Rune=" ^ Bool.toString runeOk ^ ", Jing=" ^ Bool.toString jingOk ^ ")") :: !diffs
-                      end
+                  val () =
+                    case jingBin of
+                      NONE => ()
+                    | SOME jb =>
+                        let
+                          val sFile = dir ^ "/schema" ^ (if isCompact then ".rnc" else ".rng")
+                          val () = writeText (sFile, schemaSrc)
+                          val flag = if isCompact then " -c " else " "
+                          val st = OS.Process.system (shQuote jb ^ flag ^ shQuote sFile ^ " " ^ shQuote xFile ^ " >/dev/null 2>&1")
+                          val jingOk = OS.Process.isSuccess st
+                        in
+                          checked := !checked + 1;
+                          if runeOk = jingOk then ()
+                          else diffs := (label ^ " (Rune=" ^ Bool.toString runeOk ^ ", Jing=" ^ Bool.toString jingOk ^ ")") :: !diffs
+                        end
 
-                val () =
-                  case (xmlBin, isCompact) of
-                    (SOME xb, false) =>
-                      let
-                        val sFile = mkTmp ".rng"
-                        val () = writeText (sFile, schemaSrc)
-                        val st = OS.Process.system (shQuote xb ^ " --noout --relaxng " ^ shQuote sFile ^ " " ^ shQuote xFile ^ " >/dev/null 2>&1")
-                        val xmlOk = OS.Process.isSuccess st
-                        val () = rmFile sFile
-                      in
-                        checked := !checked + 1;
-                        if runeOk = xmlOk then ()
-                        else diffs := (label ^ " (Rune=" ^ Bool.toString runeOk ^ ", xmllint=" ^ Bool.toString xmlOk ^ ")") :: !diffs
-                      end
-                  | _ => ()
-
-                val () = rmFile xFile
-              in () end
+                  val () =
+                    case (xmlBin, isCompact) of
+                      (SOME xb, false) =>
+                        let
+                          val sFile = dir ^ "/schema.rng"
+                          val () = writeText (sFile, schemaSrc)
+                          val st = OS.Process.system (shQuote xb ^ " --noout --relaxng " ^ shQuote sFile ^ " " ^ shQuote xFile ^ " >/dev/null 2>&1")
+                          val xmlOk = OS.Process.isSuccess st
+                        in
+                          checked := !checked + 1;
+                          if runeOk = xmlOk then ()
+                          else diffs := (label ^ " (Rune=" ^ Bool.toString runeOk ^ ", xmllint=" ^ Bool.toString xmlOk ^ ")") :: !diffs
+                        end
+                    | _ => ()
+                in () end)
 
             val () = List.app runOne cases
           in
@@ -543,12 +517,12 @@ struct
                             case jingBin of
                               NONE => ()
                             | SOME jb =>
-                                let
-                                  val xf = mkTmp ".xml"
-                                  val () = writeText (xf, sampleOdf)
-                                  val jOk = OS.Process.isSuccess (OS.Process.system (shQuote jb ^ " -i -c " ^ shQuote odfPath ^ " " ^ shQuote xf ^ " >/dev/null 2>&1"))
-                                  val () = rmFile xf
-                                in check ("ODF 1.3 parity with live Jing", rGood = jOk) end
+                                ConfHarness.withTempDir "rngconf_odf" (fn dir =>
+                                  let
+                                    val xf = dir ^ "/odf.xml"
+                                    val () = writeText (xf, sampleOdf)
+                                    val jOk = OS.Process.isSuccess (OS.Process.system (shQuote jb ^ " -i -c " ^ shQuote odfPath ^ " " ^ shQuote xf ^ " >/dev/null 2>&1"))
+                                  in check ("ODF 1.3 parity with live Jing", rGood = jOk) end)
                         in () end
                       else ()
                   in () end
@@ -570,12 +544,12 @@ struct
                       case jingBin of
                         NONE => ()
                       | SOME jb =>
-                          let
-                            val xf = mkTmp ".xml"
-                            val () = writeText (xf, sampleDb)
-                            val jOk = OS.Process.isSuccess (OS.Process.system (shQuote jb ^ " " ^ shQuote p ^ " " ^ shQuote xf ^ " >/dev/null 2>&1"))
-                            val () = rmFile xf
-                          in check ("DocBook 5 parity with live Jing", rDb = jOk) end
+                          ConfHarness.withTempDir "rngconf_db5" (fn dir =>
+                            let
+                              val xf = dir ^ "/db5.xml"
+                              val () = writeText (xf, sampleDb)
+                              val jOk = OS.Process.isSuccess (OS.Process.system (shQuote jb ^ " " ^ shQuote p ^ " " ^ shQuote xf ^ " >/dev/null 2>&1"))
+                            in check ("DocBook 5 parity with live Jing", rDb = jOk) end)
                   in () end
           in
             case List.rev (!fails) of
@@ -586,6 +560,7 @@ struct
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val noOracle = ref false
       val reqOracles = ref false
       val specPath = ref (NONE : string option)
@@ -595,7 +570,6 @@ struct
       val realDir = ref (NONE : string option)
       val dbPath = ref (NONE : string option)
       val onlyGroup = ref (NONE : string option)
-      val listMode = ref false
 
       fun parse [] = ()
         | parse ("--no-oracle" :: r) = (noOracle := true; parse r)
@@ -607,25 +581,24 @@ struct
         | parse ("--real-schemas-dir" :: d :: r) = (realDir := SOME d; parse r)
         | parse ("--docbook-rng" :: p :: r) = (dbPath := SOME p; parse r)
         | parse ("--only" :: g :: r) = (onlyGroup := SOME g; parse r)
-        | parse ("--list" :: r) = (listMode := true; parse r)
         | parse (other :: _) = raise Fail ("rngconf: unknown option " ^ other)
 
-      val () = parse args
+      val () = parse (#rest opts)
       val groups = ["offline-golden", "spectest", "oracle-jing-xmllint", "real-schemas"]
-      fun want g = case !onlyGroup of NONE => true | SOME x => x = g
+      fun want g =
+        (case !onlyGroup of NONE => true | SOME x => x = g)
+        andalso ConfHarness.matchesFilter (opts, g)
     in
-      if !listMode then
+      if #listOnly opts then
         List.app (fn g => print (g ^ "\n")) groups
       else
         let
-          val passCount = ref 0
-          val failCount = ref 0
-          val skipCount = ref 0
+          val tally = ConfHarness.newTally {suite = "rngconf", maxPrint = #maxPrint opts}
           fun report (grp, tag, ok, msg) =
             (print (tag ^ " rngconf/" ^ grp ^ ": " ^ msg ^ "\n");
-             if tag = "SKIP" then skipCount := !skipCount + 1
-             else if ok then passCount := !passCount + 1
-             else failCount := !failCount + 1)
+             if tag = "SKIP" then ConfHarness.recordSkip (tally, grp, msg)
+             else if ok then ConfHarness.recordPass (tally, grp)
+             else ConfHarness.recordFail (tally, grp, msg))
 
           val () =
             if want "offline-golden" then
@@ -644,13 +617,10 @@ struct
               let val (t, ok, m) = runRealSchemas (!realDir, !dbPath, !jingBin) in report ("real-schemas", t, ok, m) end
             else ()
 
-          val total = !passCount + !failCount
-          val status = if !failCount = 0 then "PASS" else "FAIL"
+          val st = ConfHarness.finish tally
         in
-          print (status ^ " rngconf: " ^ Int.toString (!passCount) ^ "/" ^ Int.toString total ^
-                 " pass, " ^ Int.toString (!failCount) ^ " fail, " ^ Int.toString (!skipCount) ^ " skip\n");
           TextIO.flushOut TextIO.stdOut;
-          if !failCount > 0 then Posix.Process.exit 0w1 else ()
+          if OS.Process.isSuccess st then () else Posix.Process.exit 0w1
         end
     end
 end

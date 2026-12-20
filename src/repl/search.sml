@@ -156,11 +156,12 @@ struct
       fun holds name = String.isSubstring lower (String.map Char.toLower name)
       val found = List.filter (fn (n, _) => holds (List.last (String.fields (fn c => c = #".") n))) (values env)
       (* the top level first, then by length *)
-      fun shorter ((a, _), (b, _)) = String.size a < String.size b orelse (String.size a = String.size b andalso a < b)
-      fun sort [] = []
-        | sort (x :: xs) = sort (List.filter (fn y => shorter (y, x)) xs) @ [x] @ sort (List.filter (fn y => not (shorter (y, x))) xs)
+      fun cmp ((a, _), (b, _)) =
+        case Int.compare (String.size a, String.size b) of
+          EQUAL => String.compare (a, b)
+        | ord => ord
     in
-      case sort found of
+      case ListSort.sort cmp found of
         [] => "no value's name holds " ^ text ^ "\n"
       | sorted => limited (40, List.map (line env) sorted)
     end
@@ -172,12 +173,15 @@ struct
           Types.TArrow (q, _) => termOf Q q
         | _ => raise Fail ("not a type: " ^ text)
       val scored = List.mapPartial (fn (n, t) => Option.map (fn d => (d, n, t)) (distance (query, termOf K t))) (values env)
-      fun before' ((d1, n1, _), (d2, n2, _)) = d1 < d2 orelse (d1 = d2 andalso (String.size n1 < String.size n2
-                                                                               orelse (String.size n1 = String.size n2 andalso n1 < n2)))
-      fun sort [] = []
-        | sort (x :: xs) = sort (List.filter (fn y => before' (y, x)) xs) @ [x] @ sort (List.filter (fn y => not (before' (y, x))) xs)
+      fun cmp ((d1, n1, _), (d2, n2, _)) =
+        case Int.compare (d1, d2) of
+          EQUAL =>
+            (case Int.compare (String.size n1, String.size n2) of
+               EQUAL => String.compare (n1, n2)
+             | ord => ord)
+        | ord => ord
     in
-      case sort scored of
+      case ListSort.sort cmp scored of
         [] => "no value's type is like " ^ text ^ "\n"
       | sorted => limited (30, List.map (fn (_, n, t) => line env (n, t)) sorted)
     end

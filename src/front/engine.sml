@@ -76,15 +76,10 @@ struct
             close = fn () => (Posix.IO.close toW handle OS.SysErr _ => ())})
     end
 
-  fun hex (s : string) : string =
-    String.concat (List.map (fn c => StringCvt.padLeft #"0" 2 (Int.fmt StringCvt.HEX (Char.ord c))) (String.explode s))
+  fun hex (s : string) : string = Hex.encodeStringUpper s
 
   (* the same bytes, every one compared whatever the others are *)
-  fun sameSecret (a : string, b : string) : bool =
-    size a = size b
-    andalso CharVector.foldli (fn (i, c, acc) => Word.orb (acc, Word.xorb (Word.fromInt (Char.ord c),
-                                                                         Word.fromInt (Char.ord (String.sub (b, i))))))
-                              0w0 a = 0w0
+  fun sameSecret (a : string, b : string) : bool = ConstantTime.equal (a, b)
 
   exception Refused of string
 

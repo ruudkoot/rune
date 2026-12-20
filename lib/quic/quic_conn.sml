@@ -40,7 +40,8 @@ struct
     discarded : bool ref,
     cryptoOut : ByteBuf.t,
     cryptoOutOff : int ref,
-    cryptoRetransmit : (int * Word8Vector.vector) list ref,
+    cryptoRetransmitHead : (int * Word8Vector.vector) option ref,
+    cryptoRetransmit : (int * Word8Vector.vector) Queue.t ref,
     cryptoInChunks : (int * Word8Vector.vector) list ref,
     cryptoInContig : int ref
   }
@@ -54,7 +55,8 @@ struct
     sendFin : bool ref,
     sendFinSent : bool ref,
     sendMaxData : IntInf.int ref,
-    sendRetransmit : (IntInf.int * bool * Word8Vector.vector) list ref,
+    sendRetransmitHead : (IntInf.int * bool * Word8Vector.vector) option ref,
+    sendRetransmit : (IntInf.int * bool * Word8Vector.vector) Queue.t ref,
     sendReset : IntInf.int option ref,
     (* Receive side *)
     recvChunks : (IntInf.int * Word8Vector.vector) list ref,
@@ -100,9 +102,9 @@ struct
     peerMaxData : IntInf.int ref,
     connRecvData : IntInf.int ref,
     localMaxData : IntInf.int ref,
-    pendingAppCtrl : QuicFrame.frame list ref,
-    pendingDatagrams : Word8Vector.vector list ref,
-    recvDatagrams : Word8Vector.vector list ref,
+    pendingAppCtrl : QuicFrame.frame Queue.t ref,
+    pendingDatagrams : Word8Vector.vector Queue.t ref,
+    recvDatagrams : Word8Vector.vector Queue.t ref,
     events : event list ref,
     established : bool ref,
     handshakeConfirmed : bool ref,
@@ -117,8 +119,16 @@ struct
     ptoProbeSpace : QuicFrame.pn_space option ref,
     ptoProbesLeft : int ref,
     recvAuthCount : int ref,
-    recvPathResponses : Word8Vector.vector list ref
+    recvPathResponses : Word8Vector.vector Queue.t ref
   }
+
+  fun popHeadQueue (headRef : 'a option ref, qRef : 'a Queue.t ref) : ('a * ('a -> unit)) option =
+    case !headRef of
+      SOME x => (headRef := NONE; SOME (x, fn tail => headRef := SOME tail))
+    | NONE =>
+        case Queue.dequeue (!qRef) of
+          NONE => NONE
+        | SOME (x, rest) => (qRef := rest; SOME (x, fn tail => headRef := SOME tail))
 
   val i0 = IntInf.fromInt 0
   val i1 = IntInf.fromInt 1
@@ -136,7 +146,8 @@ struct
     discarded = ref false,
     cryptoOut = ByteBuf.new 512,
     cryptoOutOff = ref 0,
-    cryptoRetransmit = ref [],
+    cryptoRetransmitHead = ref NONE,
+    cryptoRetransmit = ref Queue.empty,
     cryptoInChunks = ref [],
     cryptoInContig = ref 0
   }
@@ -234,7 +245,7 @@ struct
                  (* Server confirms handshake upon completing TLS and sends HANDSHAKE_DONE *)
                  (#handshakeConfirmed c := true;
                   QuicRecovery.onHandshakeConfirmed (#recovery c);
-                  #pendingAppCtrl c := !(#pendingAppCtrl c) @ [QuicFrame.HandshakeDone];
+                  #pendingAppCtrl c := Queue.enqueue (!(#pendingAppCtrl c), QuicFrame.HandshakeDone);
                   #handshakeDoneSent c := true)
                else ())
             else ()
@@ -281,9 +292,9 @@ struct
         peerMaxData = ref i0,
         connRecvData = ref i0,
         localMaxData = ref (#initialMaxData localParams),
-        pendingAppCtrl = ref [],
-        pendingDatagrams = ref [],
-        recvDatagrams = ref [],
+        pendingAppCtrl = ref Queue.empty,
+        pendingDatagrams = ref Queue.empty,
+        recvDatagrams = ref Queue.empty,
         events = ref [],
         established = ref false,
         handshakeConfirmed = ref false,
@@ -298,7 +309,7 @@ struct
         ptoProbeSpace = ref NONE,
         ptoProbesLeft = ref 0,
         recvAuthCount = ref 0,
-        recvPathResponses = ref []
+        recvPathResponses = ref Queue.empty
       }
       val () = installInitialKeys (c, origDcid)
       val () = drainTlsEvents c
@@ -414,7 +425,8 @@ struct
             sendFin = ref false,
             sendFinSent = ref false,
             sendMaxData = ref (initialSendMaxForStream (c, sid)),
-            sendRetransmit = ref [],
+            sendRetransmitHead = ref NONE,
+            sendRetransmit = ref Queue.empty,
             sendReset = ref NONE,
             recvChunks = ref [],
             recvContigOff = ref i0,
@@ -534,18 +546,18 @@ struct
         List.app (fn f =>
           case f of
             QuicFrame.Crypto {offset, data} =>
-              #cryptoRetransmit lvl := !(#cryptoRetransmit lvl) @ [(IntInf.toInt offset, data)]
+              #cryptoRetransmit lvl := Queue.enqueue (!(#cryptoRetransmit lvl), (IntInf.toInt offset, data))
           | QuicFrame.Stream {streamId, offset, fin, data} =>
               (case findStream (c, streamId) of
-                 SOME s => #sendRetransmit s := !(#sendRetransmit s) @ [(offset, fin, data)]
+                 SOME s => #sendRetransmit s := Queue.enqueue (!(#sendRetransmit s), (offset, fin, data))
                | NONE => ())
-          | QuicFrame.ResetStream _ => #pendingAppCtrl c := !(#pendingAppCtrl c) @ [f]
-          | QuicFrame.StopSending _ => #pendingAppCtrl c := !(#pendingAppCtrl c) @ [f]
-          | QuicFrame.MaxData _ => #pendingAppCtrl c := !(#pendingAppCtrl c) @ [f]
-          | QuicFrame.MaxStreamData _ => #pendingAppCtrl c := !(#pendingAppCtrl c) @ [f]
-          | QuicFrame.MaxStreams _ => #pendingAppCtrl c := !(#pendingAppCtrl c) @ [f]
-          | QuicFrame.HandshakeDone => #pendingAppCtrl c := !(#pendingAppCtrl c) @ [f]
-          | QuicFrame.PathResponse _ => #pendingAppCtrl c := !(#pendingAppCtrl c) @ [f]
+          | QuicFrame.ResetStream _ => #pendingAppCtrl c := Queue.enqueue (!(#pendingAppCtrl c), f)
+          | QuicFrame.StopSending _ => #pendingAppCtrl c := Queue.enqueue (!(#pendingAppCtrl c), f)
+          | QuicFrame.MaxData _ => #pendingAppCtrl c := Queue.enqueue (!(#pendingAppCtrl c), f)
+          | QuicFrame.MaxStreamData _ => #pendingAppCtrl c := Queue.enqueue (!(#pendingAppCtrl c), f)
+          | QuicFrame.MaxStreams _ => #pendingAppCtrl c := Queue.enqueue (!(#pendingAppCtrl c), f)
+          | QuicFrame.HandshakeDone => #pendingAppCtrl c := Queue.enqueue (!(#pendingAppCtrl c), f)
+          | QuicFrame.PathResponse _ => #pendingAppCtrl c := Queue.enqueue (!(#pendingAppCtrl c), f)
           | _ => ()) (#frames pkt)
     end
 
@@ -694,9 +706,9 @@ struct
         else
           (if IntInf.> (maxStreams, !(#peerMaxUniStreams c)) then #peerMaxUniStreams c := maxStreams else ())
     | QuicFrame.PathChallenge d =>
-        #pendingAppCtrl c := !(#pendingAppCtrl c) @ [QuicFrame.PathResponse d]
+        #pendingAppCtrl c := Queue.enqueue (!(#pendingAppCtrl c), QuicFrame.PathResponse d)
     | QuicFrame.PathResponse d =>
-        #recvPathResponses c := !(#recvPathResponses c) @ [d]
+        #recvPathResponses c := Queue.enqueue (!(#recvPathResponses c), d)
     | QuicFrame.HandshakeDone =>
         if #isClient c then
           (#handshakeConfirmed c := true;
@@ -712,7 +724,7 @@ struct
            pushEvent (c, Closed {isApp = isApp, errorCode = errorCode, reason = reason}))
         else ()
     | QuicFrame.Datagram d =>
-        (#recvDatagrams c := !(#recvDatagrams c) @ [d];
+        (#recvDatagrams c := Queue.enqueue (!(#recvDatagrams c), d);
          pushEvent (c, DatagramReceived d))
     | QuicFrame.NewToken _ => ()
     | QuicFrame.DataBlocked _ => ()
@@ -829,7 +841,8 @@ struct
                             installInitialKeys (c, scid);
                             (* Re-send Initial CRYPTO from offset 0 with Retry token! *)
                             #cryptoOutOff (#initLvl c) := 0;
-                            #cryptoRetransmit (#initLvl c) := []))
+                            #cryptoRetransmitHead (#initLvl c) := NONE;
+                            #cryptoRetransmit (#initLvl c) := Queue.empty))
                     else ()
                 | QuicPacket.VersionNegotiation => ()
                 | QuicPacket.ZeroRtt => ()
@@ -893,19 +906,19 @@ struct
   (* ---- Outgoing Packet Assembly & Coalescing ---- *)
 
   fun popCryptoFrame (lvl : level_state, maxBytes : int) : QuicFrame.frame option =
-    case !(#cryptoRetransmit lvl) of
-      (off, data) :: rest =>
+    case popHeadQueue (#cryptoRetransmitHead lvl, #cryptoRetransmit lvl) of
+      SOME ((off, data), pushBack) =>
         if Word8Vector.length data <= maxBytes then
-          (#cryptoRetransmit lvl := rest; SOME (QuicFrame.Crypto {offset = IntInf.fromInt off, data = data}))
+          SOME (QuicFrame.Crypto {offset = IntInf.fromInt off, data = data})
         else
           let
             val head = Word8VectorSlice.vector (Word8VectorSlice.slice (data, 0, SOME maxBytes))
             val tail = Word8VectorSlice.vector (Word8VectorSlice.slice (data, maxBytes, NONE))
           in
-            #cryptoRetransmit lvl := (off + maxBytes, tail) :: rest;
+            pushBack (off + maxBytes, tail);
             SOME (QuicFrame.Crypto {offset = IntInf.fromInt off, data = head})
           end
-    | [] =>
+    | NONE =>
         let
           val total = ByteBuf.length (#cryptoOut lvl)
           val sent = !(#cryptoOutOff lvl)
@@ -925,18 +938,17 @@ struct
       (* First pass: retransmissions (already accounted in flow control) *)
       fun findRetx [] = NONE
         | findRetx (s :: ss) =
-            case !(#sendRetransmit s) of
-              [] => findRetx ss
-            | (off, fin, data) :: rest =>
+            case popHeadQueue (#sendRetransmitHead s, #sendRetransmit s) of
+              NONE => findRetx ss
+            | SOME ((off, fin, data), pushBack) =>
                 if Word8Vector.length data <= maxBytes then
-                  (#sendRetransmit s := rest;
-                   SOME (QuicFrame.Stream {streamId = #id s, offset = off, fin = fin, data = data}))
+                  SOME (QuicFrame.Stream {streamId = #id s, offset = off, fin = fin, data = data})
                 else
                   let
                     val head = Word8VectorSlice.vector (Word8VectorSlice.slice (data, 0, SOME maxBytes))
                     val tail = Word8VectorSlice.vector (Word8VectorSlice.slice (data, maxBytes, NONE))
                   in
-                    #sendRetransmit s := (IntInf.+ (off, IntInf.fromInt maxBytes), fin, tail) :: rest;
+                    pushBack (IntInf.+ (off, IntInf.fromInt maxBytes), fin, tail);
                     SOME (QuicFrame.Stream {streamId = #id s, offset = off, fin = false, data = head})
                   end
       (* Second pass: fresh buffered stream data obeying stream & connection flow control *)
@@ -1022,12 +1034,12 @@ struct
                   let
                     (* Control frames *)
                     fun drainCtrl () =
-                      case !(#pendingAppCtrl c) of
-                        [] => ()
-                      | f :: rest =>
-                          if !rem > 40 then
+                      if !rem <= 40 then ()
+                      else
+                        case Queue.dequeue (!(#pendingAppCtrl c)) of
+                          NONE => ()
+                        | SOME (f, rest) =>
                             (#pendingAppCtrl c := rest; framesRev := f :: !framesRev; rem := !rem - 24; drainCtrl ())
-                          else ()
                     val () = drainCtrl ()
                     (* Stream frames *)
                     fun drainStreams () =
@@ -1043,9 +1055,9 @@ struct
                     val () = drainStreams ()
                     (* RFC 9221 Datagrams *)
                     val () =
-                      case !(#pendingDatagrams c) of
-                        [] => ()
-                      | d :: rest =>
+                      case Queue.dequeue (!(#pendingDatagrams c)) of
+                        NONE => ()
+                      | SOME (d, rest) =>
                           if Word8Vector.length d + 8 <= !rem then
                             (#pendingDatagrams c := rest; framesRev := QuicFrame.Datagram d :: !framesRev)
                           else ()
@@ -1229,10 +1241,10 @@ struct
                 val () = List.app (fn f =>
                   case f of
                     QuicFrame.Crypto {offset, data} =>
-                      #cryptoRetransmit lvl := !(#cryptoRetransmit lvl) @ [(IntInf.toInt offset, data)]
+                      #cryptoRetransmit lvl := Queue.enqueue (!(#cryptoRetransmit lvl), (IntInf.toInt offset, data))
                   | QuicFrame.Stream {streamId, offset, fin, data} =>
                       (case findStream (c, streamId) of
-                         SOME s => #sendRetransmit s := !(#sendRetransmit s) @ [(offset, fin, data)]
+                         SOME s => #sendRetransmit s := Queue.enqueue (!(#sendRetransmit s), (offset, fin, data))
                        | NONE => ())
                   | _ => ()) frames
               in
@@ -1308,7 +1320,7 @@ struct
               let val newMax = IntInf.+ (consumed, #recvWindow s)
               in
                 #recvMaxData s := newMax;
-                #pendingAppCtrl c := !(#pendingAppCtrl c) @ [QuicFrame.MaxStreamData {streamId = sid, maxData = newMax}]
+                #pendingAppCtrl c := Queue.enqueue (!(#pendingAppCtrl c), QuicFrame.MaxStreamData {streamId = sid, maxData = newMax})
               end
             else ()
           val connWin = #initialMaxData (#localParams c)
@@ -1317,7 +1329,7 @@ struct
               let val newMax = IntInf.+ (!(#connRecvData c), connWin)
               in
                 #localMaxData c := newMax;
-                #pendingAppCtrl c := !(#pendingAppCtrl c) @ [QuicFrame.MaxData newMax]
+                #pendingAppCtrl c := Queue.enqueue (!(#pendingAppCtrl c), QuicFrame.MaxData newMax)
               end
             else ()
           val fin =
@@ -1330,30 +1342,29 @@ struct
     let
       val s = getOrCreateStream (c, sid)
       val () = #sendReset s := SOME appErrorCode
-      val () = #sendRetransmit s := []
-      val () = #pendingAppCtrl c := !(#pendingAppCtrl c) @ [
-        QuicFrame.ResetStream {streamId = sid, appErrorCode = appErrorCode, finalSize = !(#sendNextOff s)}
-      ]
+      val () = #sendRetransmitHead s := NONE
+      val () = #sendRetransmit s := Queue.empty
+      val () = #pendingAppCtrl c := Queue.enqueue (!(#pendingAppCtrl c),
+        QuicFrame.ResetStream {streamId = sid, appErrorCode = appErrorCode, finalSize = !(#sendNextOff s)})
     in () end
 
   fun stopSending (c : conn, sid : QuicTypes.stream_id, appErrorCode : IntInf.int) : unit =
-    #pendingAppCtrl c := !(#pendingAppCtrl c) @ [
-      QuicFrame.StopSending {streamId = sid, appErrorCode = appErrorCode}
-    ]
+    #pendingAppCtrl c := Queue.enqueue (!(#pendingAppCtrl c),
+      QuicFrame.StopSending {streamId = sid, appErrorCode = appErrorCode})
 
   fun sendDatagram (c : conn, data : Word8Vector.vector) : unit =
-    #pendingDatagrams c := !(#pendingDatagrams c) @ [data]
+    #pendingDatagrams c := Queue.enqueue (!(#pendingDatagrams c), data)
 
   fun recvDatagram (c : conn) : Word8Vector.vector option =
-    case !(#recvDatagrams c) of
-      [] => NONE
-    | d :: rest => (#recvDatagrams c := rest; SOME d)
+    case Queue.dequeue (!(#recvDatagrams c)) of
+      NONE => NONE
+    | SOME (d, rest) => (#recvDatagrams c := rest; SOME d)
 
   fun sendPathChallenge (c : conn, data8 : Word8Vector.vector) : unit =
     if Word8Vector.length data8 <> 8 then
       raise QuicTypes.QuicError {code = QuicTypes.internalError, frameType = NONE, message = "PATH_CHALLENGE must be 8 bytes"}
     else
-      #pendingAppCtrl c := !(#pendingAppCtrl c) @ [QuicFrame.PathChallenge data8]
+      #pendingAppCtrl c := Queue.enqueue (!(#pendingAppCtrl c), QuicFrame.PathChallenge data8)
 
   fun initiateKeyUpdate (c : conn) : unit =
     case (!(#appWriteSecret c), !(#appReadSecret c), !(#appSuite c),
@@ -1388,6 +1399,6 @@ struct
   fun bytesSentUnvalidated (c : conn) = !(#bytesSentUnval c)
   fun authenticatedPackets (c : conn) = !(#recvAuthCount c)
   fun popPathResponses (c : conn) =
-    let val rs = !(#recvPathResponses c)
-    in #recvPathResponses c := []; rs end
+    let val rs = Queue.toList (!(#recvPathResponses c))
+    in #recvPathResponses c := Queue.empty; rs end
 end

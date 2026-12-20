@@ -6,13 +6,13 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`TAR`](sig/TAR.md) | 45 | 45 | 100% | 27 | 27 |
+| [`TAR`](sig/TAR.md) | 46 | 46 | 100% | 28 | 28 |
 | [`TAR_CODEC`](sig/TAR_CODEC.md) | 16 | 16 | 100% | 11 | 11 |
 | [`TAR_EDITOR`](sig/TAR_EDITOR.md) | 31 | 31 | 100% | 26 | 26 |
-| [`TAR_FORMAT`](sig/TAR_FORMAT.md) | 29 | 29 | 100% | 19 | 19 |
+| [`TAR_FORMAT`](sig/TAR_FORMAT.md) | 25 | 25 | 100% | 17 | 17 |
 | [`TAR_FS`](sig/TAR_FS.md) | 15 | 15 | 100% | 5 | 5 |
 | [`TAR_STREAM`](sig/TAR_STREAM.md) | 28 | 28 | 100% | 23 | 23 |
-| **all** | 164 | 164 | 100% | 111 | 111 |
+| **all** | 161 | 161 | 100% | 110 | 110 |
 
 ## Members a signature describes
 
@@ -21,7 +21,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-6 structures have a page, with 164 members, of which 164 (100%) are described by a signature.
+6 structures have a page, with 161 members, of which 161 (100%) are described by a signature.
 
 ## Examples that are run
 

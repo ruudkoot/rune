@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 13 of 13 entries documented |
+| Documentation | 14 of 14 entries documented |
 | Tests | not listed |
 | Source | [lib/draw/draw\_sig.sml](../../../../lib/draw/draw_sig.sml) |
 
@@ -124,6 +124,7 @@ sig
   val <a href="#val-translate">translate</a> : real * real -&gt; node -&gt; node
   val <a href="#val-scale">scale</a> : real * real -&gt; node -&gt; node
   val <a href="#val-rotatedeg">rotateDeg</a> : real -&gt; node -&gt; node
+  val <a href="#val-sortgradientstops">sortGradientStops</a> : gradient_stop list -&gt; (real * Color.t) list
 end
 </pre>
 
@@ -422,6 +423,16 @@ val rotateDeg : real -> node -> node
 `rotateDeg deg n` wraps `n` in a rotation [`Transform`](#con-transform) by `deg` degrees around the origin.
 
 **Example** `case bounds (rotateDeg 90.0 (Fill {contours = DrawPath.rect {minX = 0.0, minY = 0.0, maxX = 10.0, maxY = 0.0}, rule = NonZero, paint = Solid Color.black})) of Geom2d.Box b => Real.abs (#maxY b - 10.0) < 1.0e~9 | Geom2d.EmptyBox => false`
+
+### <a name="val-sortgradientstops"></a>`sortGradientStops`
+
+```sml
+val sortGradientStops : gradient_stop list -> (real * Color.t) list
+```
+
+`sortGradientStops stops` filters non-finite offsets, clamps offsets to `[0.0, 1.0]`, and stably sorts `stops` by offset.
+
+**Example** `List.length (sortGradientStops [{offset = 1.5, color = Color.white}, {offset = 0.0 / 0.0, color = Color.transparent}, {offset = ~0.2, color = Color.black}]) = 2`
 
 ---
 

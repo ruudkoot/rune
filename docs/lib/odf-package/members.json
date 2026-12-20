@@ -83,10 +83,10 @@
     },
     {
      "kind": "exception",
-     "name": "OdfCryptoError",
-     "spec": "exception OdfCryptoError of {kind : error_kind, message : string}",
+     "name": "CryptoError",
+     "spec": "exception CryptoError of {kind : error_kind, message : string}",
      "doc": "Raised on encryption, decryption, KDF limit, or authentication failures.\n\n",
-     "page": "sig/ODF_CRYPTO.md#exn-odfcryptoerror"
+     "page": "sig/ODF_CRYPTO.md#exn-cryptoerror"
     },
     {
      "kind": "val",

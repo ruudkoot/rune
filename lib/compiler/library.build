@@ -6,10 +6,10 @@
    a front end of another language, which uses the layer from Mid on alone
    (mid.build), as its tests do and rhc, the haskell98 roadmap's compiler,
    built by Rune alone (D41, D42), does. *)
-requires unicode end
-exports (structure CompilerApi, signature COMPILER_API)
+requires unicode collections end
+exports (structure CompilerApi, signature COMPILER_API, signature STAMP_TABLE, structure StampTable)
 friends
-  ../../rune.build ../../runedoc.build ../../runeisa.build ../../runeopt.build ../../rhc.build ../../rprolog.build
+  ../../rune.build ../../rune-repl.build ../../runedoc.build ../../runeisa.build ../../runeopt.build ../../rhc.build ../../rprolog.build
   ../../tests/compiler/lint-tests.build ../../tests/compiler/state-tests.build
   ../../tests/compiler/mid-client.build ../../tests/compiler/mid-client-elab.build ../../tests/compiler/pipeline-client.build
   ../../tests/compiler/witness-tests.build ../../tests/lsp/syntax-tests.build

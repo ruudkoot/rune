@@ -281,6 +281,20 @@ struct
         colorSpace = Image.SGray, alpha = Image.Opaque,
         bytes = Word8Vector.fromList [0w0,0w1,0w2,0w3]
       }
+      val tiffFile = OS.FileSys.tmpName () ^ ".tiff"
+      val bigDummy = Image.fromBytes {
+        width = 32, height = 32, layout = Image.Gray8,
+        colorSpace = Image.SGray, alpha = Image.Opaque,
+        bytes = Word8Vector.tabulate (1024, fn i => Word8.fromInt (i mod 251))
+      }
+      val () = Tiff.writeFile tiffFile bigDummy
+      val tightTiffLim : Tiff.limits = {
+        maxWidth = 1, maxHeight = 1, maxPixels = 1, maxPages = 1, maxMetadataBytes = 0
+      }
+      val tiffBigFile = OS.FileSys.tmpName () ^ ".big.tiff"
+      val out = BinIO.openOut tiffBigFile
+      val () = (BinIO.output (out, Word8Vector.tabulate (70000, fn _ => 0w0)); BinIO.closeOut out)
+               handle e => (BinIO.closeOut out handle _ => (); raise e)
     in
       expectErr ("missing Photometric -> MissingRequiredTag", Tiff.MissingRequiredTag,
         fn () => Tiff.inspectHeaders noPhoto);
@@ -300,7 +314,15 @@ struct
           compression = Tiff.Deflate, predictor = Tiff.PredFloatingPoint,
           storage = Tiff.Strips 2, jpegQuality = 85,
           dpi = NONE, orientation = NONE, exif = NONE, icc = NONE, extraTags = []
-        } dummyImg)
+        } dummyImg);
+      expectErr ("B7: Tiff.decodeFileWithLimits enforces bounded file read",
+        Tiff.LimitExceeded, fn () => Tiff.decodeFileWithLimits tightTiffLim tiffFile);
+      expectErr ("B7: Tiff.decodeFileWithLimits FileTooLarge wraps as LimitExceeded",
+        Tiff.LimitExceeded, fn () => Tiff.decodeFileWithLimits tightTiffLim tiffBigFile);
+      expectErr ("B7: Tiff.decodeDocumentFileWithLimits FileTooLarge wraps as LimitExceeded",
+        Tiff.LimitExceeded, fn () => Tiff.decodeDocumentFileWithLimits tightTiffLim tiffBigFile);
+      OS.FileSys.remove tiffFile handle _ => ();
+      OS.FileSys.remove tiffBigFile handle _ => ()
     end
 
   val tests =

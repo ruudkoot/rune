@@ -7,8 +7,7 @@ struct
   fun power n = IntInf.<< (1, Word.fromInt n)
   fun limits width = if width < 8 orelse width > 128 then raise Domain
                      else (power width, power (width - 1))
-  fun digit c = if Char.isDigit c then SOME (Char.ord c - Char.ord #"0")
-    else if Char.contains "abcdefABCDEF" c then SOME (Char.ord (Char.toLower c) - Char.ord #"a" + 10) else NONE
+  fun digit c = Ascii.hexVal c
   fun literal {width, token = t : CLex.token} =
     let val (modulus, sign) = limits width
         val text = #text t
@@ -25,7 +24,7 @@ struct
                   | NONE => finish (i, value, count)
                 else finish (i, value, count)
               and finish (i, value, count) =
-                let val suffix = String.map Char.toLower (String.extract (text, i, NONE))
+                let val suffix = Ascii.toLower (String.extract (text, i, NONE))
                     val unsigned = String.isSubstring "u" suffix orelse (base <> 10 andalso value >= sign)
                     val () = if count > 0 andalso List.exists (fn s => s = suffix)
                       ["", "u", "l", "ul", "lu", "ll", "ull", "llu", "i64", "ui64", "i64u"] then () else error t "invalid C integer literal"

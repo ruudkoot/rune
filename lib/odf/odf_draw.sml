@@ -158,8 +158,8 @@ struct
             val (mediaType, extension) =
               case #format info of
                 ImageProbe.FormatPng => ("image/png", "png")
-              | ImageProbe.FormatJpeg => ("image/jpeg", "jpg")
-              | ImageProbe.FormatTiff => ("image/tiff", "tif")
+              | ImageProbe.FormatJpeg => ("image/jpeg", "jpeg")
+              | ImageProbe.FormatTiff => ("image/tiff", "tiff")
           in
             SOME {
               mediaType = mediaType,

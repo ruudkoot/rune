@@ -2,7 +2,7 @@
 structure HsDesugar :> HS_DESUGAR =
 struct
   structure A = HsAst
-  structure M = HsStringMap
+  structure M = StringMap
   structure T = HsTypes
   structure E = HsEvidence
   structure C = HsDsCore
@@ -10,6 +10,19 @@ struct
   structure Mt = HsMatch
   structure Mo = HsModules
   structure K = HsKinds
+
+  fun sccsByOrder (nodes : string list, edges : string -> string list) : string list list =
+    if null nodes then []
+    else
+      let
+        val pos =
+          #2 (List.foldl (fn (k, (i, m)) => if M.member (m, k) then (i + 1, m) else (i + 1, M.insert (m, k, i)))
+                (0, M.empty) nodes)
+        fun rank k = case M.find (pos, k) of SOME i => i | NONE => ~1
+        fun cmp (a, b) = case Int.compare (rank a, rank b) of EQUAL => String.compare (a, b) | r => r
+      in
+        Graph.sccs cmp (nodes, edges)
+      end
 
   type module_ = {id : string, ast : A.module, library : bool}
 
@@ -229,11 +242,11 @@ struct
   fun markSets () = (tyconSet := []; leafSet := []; defaultSet := [])
 
   (* the entries of `now` whose keys `set` holds and `old` has not, by key:
-     those of `M.listItems now` that `old` has not, where every key `now`
+     those of `M.toList now` that `old` has not, where every key `now`
      has and `old` has not is in `set` *)
   fun addedOf (old : 'a M.map, now : 'b M.map, set : string list) : (string * 'b) list =
     let val keys = List.foldl (fn (k, s) => if M.member (old, k) then s else M.insert (s, k, ())) M.empty set
-    in List.rev (M.foldl (fn (k, (), acc) => case M.find (now, k) of SOME v => (k, v) :: acc | NONE => acc) [] keys) end
+    in List.rev (M.foldli (fn (k, (), acc) => case M.find (now, k) of SOME v => (k, v) :: acc | NONE => acc) [] keys) end
 
   (* what a part of a desugaring leaves the next: the library's, a
      program's (HsDsCore's and HsDsEnv's declarations, and these) *)
@@ -1390,7 +1403,7 @@ struct
         case M.find (byKey, key) of
           SOME b => List.mapPartial (fn v => Option.map first (M.find (byKey, v))) (freeVars b)
         | NONE => []
-      val groups = HsScc.sccs (keys, deps)
+      val groups = sccsByOrder (keys, deps)
       fun bindGroup (env, g, k) =
         let
           val members = List.map (fn key => valOf (M.find (byKey, key))) g
@@ -2539,7 +2552,7 @@ struct
                          @ List.foldl (fn (Core.Import (_, t), acc) => tycons (t, acc) | (_, acc) => acc) [] (!imports))
         in
           List.filter (seenIn seen) (#types m)
-          @ List.rev (M.foldl (fn (k, (), acc) => case M.find (!importedTypes, k) of SOME d => d :: acc | NONE => acc) [] seen)
+          @ List.rev (M.foldli (fn (k, (), acc) => case M.find (!importedTypes, k) of SOME d => d :: acc | NONE => acc) [] seen)
           @ tuples
         end
     in

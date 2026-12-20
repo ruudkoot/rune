@@ -58,6 +58,9 @@ sig
      corrupt DEFLATE data, CRC-32 mismatch, or ISIZE mismatch. *)
   val decompressWithLimit : int option -> Word8Vector.vector -> Word8Vector.vector
 
+  (* `decompressWith maxOut data` inflates GZIP data bounded by `IntInf.int option` `maxOut`. *)
+  val decompressWith : IntInf.int option -> Word8Vector.vector -> Word8Vector.vector
+
   (* `decompressWithHeader maxOut data` inflates GZIP data returning first header and payload.
 
      Handles single-member and concatenated multi-member streams while

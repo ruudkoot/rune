@@ -1,0 +1,139 @@
+{
+ "signatures": {
+  "SEXPR": {
+   "doc": "Portable deterministic S-expression reader, writer, and IR text codec\nprimitives shared by `ClCoreText`, `ScmCoreText`, `WamText`, and `MidText`.\n\n",
+   "page": "sig/SEXPR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "t",
+     "spec": "datatype t =\n    Atom of string\n  | Str of string\n  | List of t list",
+     "doc": "A parsed S-expression tree node.\n\n",
+     "page": "sig/SEXPR.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "spanned",
+     "spec": "datatype spanned =\n    SAtom of SourcePos.span * string\n  | SStr of SourcePos.span * string\n  | SList of SourcePos.span * spanned list",
+     "doc": "A parsed S-expression paired with its source span.\n\n",
+     "page": "sig/SEXPR.md#type-spanned"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config = {\n  lineComment : char option,\n  blockComment : (string * string) option,\n  allowBrackets : bool,\n  maxDepth : int,\n  maxNodes : int,\n  maxStringBytes : int\n}",
+     "doc": "Reader syntax dialect and resource-limit configuration.\n\n",
+     "page": "sig/SEXPR.md#type-config"
+    },
+    {
+     "kind": "exception",
+     "name": "ParseError",
+     "spec": "exception ParseError of SourcePos.span * string",
+     "doc": "Raised on malformed S-expression syntax or limit violations.\n\n",
+     "page": "sig/SEXPR.md#exn-parseerror"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : config",
+     "doc": "Default configuration: `;` line comments, no block comments, `(...)` only, bounded depth and node limits.\n\n",
+     "page": "sig/SEXPR.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : config -> string -> t",
+     "doc": "`parseWith cfg s` parses a single S-expression from `s` under `cfg`.\n\n**Raises** `ParseError` on syntax errors, trailing tokens, or exceeded limits.\n\n",
+     "page": "sig/SEXPR.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> t",
+     "doc": "`parse s` parses a single S-expression from `s` using `defaultConfig`.\n\n**Example** `Sexpr.parse \"(a \\\"hi\\\")\" = Sexpr.List [Sexpr.Atom \"a\", Sexpr.Str \"hi\"]`\n\n",
+     "page": "sig/SEXPR.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseAllWith",
+     "spec": "val parseAllWith : config -> string -> t list",
+     "doc": "`parseAllWith cfg s` parses zero or more top-level S-expressions from `s`.\n\n**Raises** `ParseError` on malformed input or exceeded limits.\n\n",
+     "page": "sig/SEXPR.md#val-parseallwith"
+    },
+    {
+     "kind": "val",
+     "name": "parseAll",
+     "spec": "val parseAll : string -> t list",
+     "doc": "`parseAll s` parses zero or more top-level S-expressions using `defaultConfig`.\n\n",
+     "page": "sig/SEXPR.md#val-parseall"
+    },
+    {
+     "kind": "val",
+     "name": "parseSpannedWith",
+     "spec": "val parseSpannedWith : config -> string option -> string -> spanned",
+     "doc": "`parseSpannedWith cfg source s` parses one spanned S-expression from `s` tagged with `source`.\n\n**Raises** `ParseError` on syntax errors, trailing tokens, or exceeded limits.\n\n",
+     "page": "sig/SEXPR.md#val-parsespannedwith"
+    },
+    {
+     "kind": "val",
+     "name": "stripSpans",
+     "spec": "val stripSpans : spanned -> t",
+     "doc": "`stripSpans x` drops all spans from `x`.\n\n",
+     "page": "sig/SEXPR.md#val-stripspans"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString x` formats `x` as a compact deterministic single-line S-expression.\n\n**Example** `Sexpr.toString (Sexpr.List [Sexpr.Atom \"add\", Sexpr.Atom \"1\"]) = \"(add 1)\"`\n\n",
+     "page": "sig/SEXPR.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : t -> unit Pretty.doc",
+     "doc": "`toPretty x` renders `x` as a `unit Pretty.doc` for line-wrapped display.\n\n",
+     "page": "sig/SEXPR.md#val-topretty"
+    },
+    {
+     "kind": "val",
+     "name": "pushEscapedString",
+     "spec": "val pushEscapedString : CharBuf.t * string -> unit",
+     "doc": "`pushEscapedString (buf, s)` appends `s` as a double-quoted string with `\\xHH;` control escapes to `buf`.\n\n",
+     "page": "sig/SEXPR.md#val-pushescapedstring"
+    },
+    {
+     "kind": "val",
+     "name": "pushInt",
+     "spec": "val pushInt : CharBuf.t * int -> unit",
+     "doc": "`pushInt (buf, n)` appends signed integer `n` using ASCII `-` for negatives (safe on `Int.minInt`).\n\n",
+     "page": "sig/SEXPR.md#val-pushint"
+    },
+    {
+     "kind": "val",
+     "name": "pushIntInf",
+     "spec": "val pushIntInf : CharBuf.t * IntInf.int -> unit",
+     "doc": "`pushIntInf (buf, z)` appends signed arbitrary-precision integer `z` using ASCII `-`.\n\n",
+     "page": "sig/SEXPR.md#val-pushintinf"
+    },
+    {
+     "kind": "val",
+     "name": "pushReal",
+     "spec": "val pushReal : CharBuf.t * real -> unit",
+     "doc": "`pushReal (buf, r)` appends exact lossless IEEE-754 notation (`-0.0`, `+inf.0`, `-inf.0`, `+nan.0`, or exact decimal).\n\n",
+     "page": "sig/SEXPR.md#val-pushreal"
+    },
+    {
+     "kind": "val",
+     "name": "decodeReal",
+     "spec": "val decodeReal : string -> real option",
+     "doc": "`decodeReal s` parses a lossless float token emitted by `pushReal` back into a `real`.\n\n",
+     "page": "sig/SEXPR.md#val-decodereal"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Sexpr": "SEXPR"
+ }
+}

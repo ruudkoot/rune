@@ -1,73 +1,5 @@
 rune-plan 1
 basis demand
-library unicode lib/unicode
-  form header
-  export signature ASCII
-  export signature BCP47
-  export signature BIDI
-  export signature CODE_POINT
-  export signature DISPLAY_WIDTH
-  export signature GRAPHEME
-  export signature IDENTIFIER
-  export signature LINE_BREAK
-  export signature NORMALIZE
-  export signature SCRIPT
-  export signature UNICODE_CASE_FOLD
-  export signature UNICODE_CODE_POINT_DATA
-  export signature UNICODE_SECURITY
-  export signature UTF8
-  export structure Ascii
-  export structure Bcp47
-  export structure Bidi
-  export structure CaseFold
-  export structure CodePoint
-  export structure DisplayWidth
-  export structure Grapheme
-  export structure Identifier
-  export structure LineBreak
-  export structure Normalize
-  export structure Script
-  export structure UnicodeCodePointData
-  export structure UnicodeSecurity
-  export structure Utf8
-  unit unicode:utf8_sig.sml lib/unicode/utf8_sig.sml ascii demand
-  unit unicode:utf8.sml lib/unicode/utf8.sml ascii demand
-  unit unicode:width_data.sml lib/unicode/width_data.sml ascii demand
-  unit unicode:display_width_sig.sml lib/unicode/display_width_sig.sml ascii demand
-  unit unicode:display_width.sml lib/unicode/display_width.sml ascii demand
-  unit unicode:grapheme_data.sml lib/unicode/grapheme_data.sml ascii demand
-  unit unicode:grapheme_sig.sml lib/unicode/grapheme_sig.sml ascii demand
-  unit unicode:grapheme.sml lib/unicode/grapheme.sml ascii demand
-  unit unicode:normalize_data.sml lib/unicode/normalize_data.sml ascii demand
-  unit unicode:normalize_sig.sml lib/unicode/normalize_sig.sml ascii demand
-  unit unicode:normalize.sml lib/unicode/normalize.sml ascii demand
-  unit unicode:identifier_data.sml lib/unicode/identifier_data.sml ascii demand
-  unit unicode:identifier_sig.sml lib/unicode/identifier_sig.sml ascii demand
-  unit unicode:identifier.sml lib/unicode/identifier.sml ascii demand
-  unit unicode:security_data.sml lib/unicode/security_data.sml ascii demand
-  unit unicode:security_sig.sml lib/unicode/security_sig.sml ascii demand
-  unit unicode:security.sml lib/unicode/security.sml ascii demand
-  unit unicode:code_point_data_sig.sml lib/unicode/code_point_data_sig.sml ascii demand
-  unit unicode:code_point_data.sml lib/unicode/code_point_data.sml ascii demand
-  unit unicode:code_point_sig.sml lib/unicode/code_point_sig.sml ascii demand
-  unit unicode:code_point.sml lib/unicode/code_point.sml ascii demand
-  unit unicode:case_fold_data.sml lib/unicode/case_fold_data.sml ascii demand
-  unit unicode:case_fold_sig.sml lib/unicode/case_fold_sig.sml ascii demand
-  unit unicode:case_fold.sml lib/unicode/case_fold.sml ascii demand
-  unit unicode:ascii_sig.sml lib/unicode/ascii_sig.sml ascii demand
-  unit unicode:ascii.sml lib/unicode/ascii.sml ascii demand
-  unit unicode:bidi_data.sml lib/unicode/bidi_data.sml ascii demand
-  unit unicode:bidi_sig.sml lib/unicode/bidi_sig.sml ascii demand
-  unit unicode:bidi.sml lib/unicode/bidi.sml ascii demand
-  unit unicode:line_break_data.sml lib/unicode/line_break_data.sml ascii demand
-  unit unicode:line_break_sig.sml lib/unicode/line_break_sig.sml ascii demand
-  unit unicode:line_break.sml lib/unicode/line_break.sml ascii demand
-  unit unicode:script_data.sml lib/unicode/script_data.sml ascii demand
-  unit unicode:script_sig.sml lib/unicode/script_sig.sml ascii demand
-  unit unicode:script.sml lib/unicode/script.sml ascii demand
-  unit unicode:bcp47_sig.sml lib/unicode/bcp47_sig.sml ascii demand
-  unit unicode:bcp47.sml lib/unicode/bcp47.sml ascii demand
-end
 library collections lib/collections
   form header
   export functor HashTableFn
@@ -146,6 +78,73 @@ library collections lib/collections
   unit collections:graph_sig.sml lib/collections/graph_sig.sml ascii demand
   unit collections:graph.sml lib/collections/graph.sml ascii demand
 end
+library unicode lib/unicode
+  form header
+  export signature ASCII
+  export signature BCP47
+  export signature BIDI
+  export signature CODE_POINT
+  export signature DISPLAY_WIDTH
+  export signature GRAPHEME
+  export signature IDENTIFIER
+  export signature LINE_BREAK
+  export signature NORMALIZE
+  export signature SCRIPT
+  export signature UNICODE_CASE_FOLD
+  export signature UNICODE_SECURITY
+  export signature UTF8
+  export structure Ascii
+  export structure Bcp47
+  export structure Bidi
+  export structure CaseFold
+  export structure CodePoint
+  export structure DisplayWidth
+  export structure Grapheme
+  export structure Identifier
+  export structure LineBreak
+  export structure Normalize
+  export structure Script
+  export structure UnicodeSecurity
+  export structure Utf8
+  unit unicode:unicode_util.sml lib/unicode/unicode_util.sml ascii demand
+  unit unicode:utf8_sig.sml lib/unicode/utf8_sig.sml ascii demand
+  unit unicode:utf8.sml lib/unicode/utf8.sml ascii demand
+  unit unicode:width_data.sml lib/unicode/width_data.sml ascii demand
+  unit unicode:display_width_sig.sml lib/unicode/display_width_sig.sml ascii demand
+  unit unicode:display_width.sml lib/unicode/display_width.sml ascii demand
+  unit unicode:grapheme_data.sml lib/unicode/grapheme_data.sml ascii demand
+  unit unicode:grapheme_sig.sml lib/unicode/grapheme_sig.sml ascii demand
+  unit unicode:grapheme.sml lib/unicode/grapheme.sml ascii demand
+  unit unicode:normalize_data.sml lib/unicode/normalize_data.sml ascii demand
+  unit unicode:normalize_sig.sml lib/unicode/normalize_sig.sml ascii demand
+  unit unicode:normalize.sml lib/unicode/normalize.sml ascii demand
+  unit unicode:identifier_data.sml lib/unicode/identifier_data.sml ascii demand
+  unit unicode:identifier_sig.sml lib/unicode/identifier_sig.sml ascii demand
+  unit unicode:identifier.sml lib/unicode/identifier.sml ascii demand
+  unit unicode:security_data.sml lib/unicode/security_data.sml ascii demand
+  unit unicode:security_sig.sml lib/unicode/security_sig.sml ascii demand
+  unit unicode:security.sml lib/unicode/security.sml ascii demand
+  unit unicode:code_point_data_sig.sml lib/unicode/code_point_data_sig.sml ascii demand
+  unit unicode:code_point_data.sml lib/unicode/code_point_data.sml ascii demand
+  unit unicode:code_point_sig.sml lib/unicode/code_point_sig.sml ascii demand
+  unit unicode:code_point.sml lib/unicode/code_point.sml ascii demand
+  unit unicode:case_fold_data.sml lib/unicode/case_fold_data.sml ascii demand
+  unit unicode:case_fold_sig.sml lib/unicode/case_fold_sig.sml ascii demand
+  unit unicode:case_fold.sml lib/unicode/case_fold.sml ascii demand
+  unit unicode:ascii_sig.sml lib/unicode/ascii_sig.sml ascii demand
+  unit unicode:ascii.sml lib/unicode/ascii.sml ascii demand
+  unit unicode:bidi_data.sml lib/unicode/bidi_data.sml ascii demand
+  unit unicode:bidi_sig.sml lib/unicode/bidi_sig.sml ascii demand
+  unit unicode:bidi.sml lib/unicode/bidi.sml ascii demand
+  unit unicode:line_break_data.sml lib/unicode/line_break_data.sml ascii demand
+  unit unicode:line_break_sig.sml lib/unicode/line_break_sig.sml ascii demand
+  unit unicode:line_break.sml lib/unicode/line_break.sml ascii demand
+  unit unicode:script_data.sml lib/unicode/script_data.sml ascii demand
+  unit unicode:script_sig.sml lib/unicode/script_sig.sml ascii demand
+  unit unicode:script.sml lib/unicode/script.sml ascii demand
+  unit unicode:bcp47_sig.sml lib/unicode/bcp47_sig.sml ascii demand
+  unit unicode:bcp47.sml lib/unicode/bcp47.sml ascii demand
+end
 library pretty lib/pretty
   form header
   requires unicode
@@ -156,10 +155,15 @@ library pretty lib/pretty
 end
 library source lib/source
   form header
+  requires unicode
+  export signature LINE_TABLE
   export signature SOURCE_POS
+  export structure LineTable
   export structure SourcePos
   unit source:source_pos_sig.sml lib/source/source_pos_sig.sml ascii demand
   unit source:source_pos.sml lib/source/source_pos.sml ascii demand
+  unit source:line_table_sig.sml lib/source/line_table_sig.sml ascii demand
+  unit source:line_table.sml lib/source/line_table.sml ascii demand
 end
 library binary lib/binary
   form header
@@ -272,15 +276,16 @@ library json lib/json
   unit json:json_cursor.sml lib/json/json_cursor.sml ascii demand
 end
 program
+  requires collections
   requires unicode
   requires json
+  requires io
   unit build/config.sml build/config.sml ascii
   use lib/compiler/frontend.build
     use lib/compiler/mid.build
       use lib/compiler/util.build
         unit compiler:util/scon.sml lib/compiler/util/scon.sml ascii
-        unit compiler:util/ordmap.sml lib/compiler/util/ordmap.sml ascii
-        unit compiler:util/inttable.sml lib/compiler/util/inttable.sml ascii
+        unit compiler:util/stamp_table.sml lib/compiler/util/stamp_table.sml ascii
         unit compiler:state_sig.sml lib/compiler/state_sig.sml ascii
         unit compiler:state.sml lib/compiler/state.sml ascii
         unit compiler:util/stamp.sml lib/compiler/util/stamp.sml ascii
@@ -341,6 +346,7 @@ program
     unit compiler:elab/overload.sml lib/compiler/elab/overload.sml ascii
     unit compiler:frontend/ast.sml lib/compiler/frontend/ast.sml ascii
     unit compiler:frontend/fixity.sml lib/compiler/frontend/fixity.sml ascii
+    unit compiler:frontend/parser_core.sml lib/compiler/frontend/parser_core.sml ascii
     unit compiler:frontend/parser.sml lib/compiler/frontend/parser.sml ascii
     unit compiler:elab/unify.sml lib/compiler/elab/unify.sml ascii
     unit compiler:elab/env.sml lib/compiler/elab/env.sml ascii
@@ -376,17 +382,18 @@ program
   unit src/doc/doclaws.sml src/doc/doclaws.sml ascii
   unit src/doc/docsite.sml src/doc/docsite.sml ascii
   unit src/doc/docmain.sml src/doc/docmain.sml ascii
+  unit src/main/rune-hooks.sml src/main/rune-hooks.sml ascii
   unit src/main/runedoc-rune-main.sml src/main/runedoc-rune-main.sml ascii
 end
 provenance
-  input runedoc.build d1b30d8a076763b309352f9042af91d345c23a2f459e19af007a5c1122a5cc7b
-  input lib/compiler/frontend.build 7a5119344cc494b5398efc5f23d1def1b248a3ea337cf6b0b6174eed17b0b0fb
+  input runedoc.build f171c2ef3a92cf12e6896f8662160a4c4870e3d43a058846e7c3d5383c95e2b0
+  input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
-  input lib/compiler/util.build 8e16c7714fe60569ae26f9cff7c702107c8a1bd883b1db8fba5e66f2ee201b1c
-  input lib/unicode/library.build 86e1774a08026a394859300bd9a1774f055a94401340d8da15e4e430f3584b8b
+  input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
   input lib/collections/library.build a1ba6281f8d6bb16991fddfa6f12a6175703157d22ebc392db05fd41b4273368
+  input lib/unicode/library.build cf085ad28da3535d51ac3196342e9b5b8d7828e5fee6021e392619e660af7ff5
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
-  input lib/source/library.build 4a2250dc27af67a8751fb5682d54c1ec4ed046e9692641a0508cf313fd44b950
+  input lib/source/library.build e94a0f1d0a7c3309920ece9121d869e79d09cf46f99d61f7256cfab4e240b6a1
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
   input lib/io/library.build b8cb8f28168d68142cbc2a14feef88f7e1ff160eb369e6f105f488fc2a6d3cef
   input lib/json/library.build e6dd6c7b454a8f1204680b2e08d0d77aa4a349e7a8d2b08b18a71a13072ec1c3

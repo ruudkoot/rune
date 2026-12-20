@@ -31,19 +31,10 @@ struct
   ]
 
   fun sortUnique (xs : string list) : string list =
-    let
-      fun insert (x, []) = [x]
-        | insert (x, y :: ys) =
-            case String.compare (x, y) of
-              EQUAL => y :: ys
-            | LESS => x :: y :: ys
-            | GREATER => y :: insert (x, ys)
-    in
-      List.foldl insert [] xs
-    end
+    ListSort.sortUnique String.compare xs
 
   fun filterPrefix (prefix : string, items : string list) : string list =
-    sortUnique (List.filter (fn s => String.isPrefix prefix s) items)
+    ReplUtil.completeChoice (prefix, items)
 
   fun isIdentChar (c : char) : bool =
     not (Char.isSpace c)
@@ -247,33 +238,7 @@ struct
     end
 
   (* Return SOME (contentStartByte) if cursor is inside an unclosed `"..."`. *)
-  fun openDoubleQuoteStart (text : string, cursor : int) : int option =
-    let
-      fun scan (i, inQ : int option) =
-        if i >= cursor then inQ
-        else
-          let val c = String.sub (text, i) in
-            case inQ of
-              NONE =>
-                if c = #"\"" then scan (i + 1, SOME (i + 1))
-                else if c = #";" then
-                  let
-                    fun skipLn j =
-                      if j >= cursor then cursor
-                      else if String.sub (text, j) = #"\n" then j + 1
-                      else skipLn (j + 1)
-                  in
-                    scan (skipLn (i + 1), NONE)
-                  end
-                else scan (i + 1, NONE)
-            | SOME _ =>
-                if c = #"\\" andalso i + 1 < cursor then scan (i + 2, inQ)
-                else if c = #"\"" then scan (i + 1, NONE)
-                else scan (i + 1, inQ)
-          end
-    in
-      scan (0, NONE)
-    end
+  val openDoubleQuoteStart = ReplUtil.openDoubleQuoteStart
 
   fun completeCommand (sess : ReplSession.session, localNames : string list,
                        text : string, cursor : int, first : int)

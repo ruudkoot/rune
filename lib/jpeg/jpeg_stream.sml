@@ -52,7 +52,7 @@ struct
         curRow : int ref
       }
     | SeqReader of {
-        ins : BinIO.instream,
+        src : ByteSource.source,
         closed : bool ref,
         info : Jpeg.header_info,
         width : int,
@@ -174,18 +174,45 @@ struct
   fun openReader (lim : Jpeg.limits) (path : string) : reader =
     wrapInternal (fn () =>
       let
-        val ins = BinIO.openIn path
+        val src = ByteSource.fromFile path
+        val pos = ref (IntInf.fromInt 0)
+        val cBuf = ref (Word8Vector.fromList [])
+        val cOff = ref 0
+        fun ensureChunk () =
+          if !cOff < Word8Vector.length (!cBuf) then true
+          else
+            let val ch = ByteSource.readAt (src, !pos, 16384)
+            in
+              if Word8Vector.length ch = 0 then false
+              else (pos := IntInf.+ (!pos, IntInf.fromInt (Word8Vector.length ch));
+                    cBuf := ch; cOff := 0; true)
+            end
         fun readN n =
-          let val v = BinIO.inputN (ins, n)
-          in
-            if Word8Vector.length v <> n then
-              raiseErr (Jpeg.TruncatedData, NONE, "truncated JPEG header")
-            else v
-          end
+          if n <= 0 then Word8Vector.fromList []
+          else
+            let
+              fun gather (left, acc) =
+                if left <= 0 then Word8Vector.concat (List.rev acc)
+                else if not (ensureChunk ()) then
+                  raiseErr (Jpeg.TruncatedData, NONE, "truncated JPEG header")
+                else
+                  let
+                    val avail = Word8Vector.length (!cBuf) - !cOff
+                    val take = Int.min (left, avail)
+                    val piece = Word8VectorSlice.vector (Word8VectorSlice.slice (!cBuf, !cOff, SOME take))
+                  in
+                    cOff := !cOff + take;
+                    gather (left - take, piece :: acc)
+                  end
+            in gather (n, []) end
         fun readByte () =
-          case BinIO.input1 ins of
-            NONE => NONE
-          | SOME b => SOME (Word8.toInt b)
+          if not (ensureChunk ()) then NONE
+          else
+            let val b = Word8Vector.sub (!cBuf, !cOff)
+            in cOff := !cOff + 1; SOME (Word8.toInt b) end
+        fun unreadBuf () =
+          if !cOff >= Word8Vector.length (!cBuf) then Word8Vector.fromList []
+          else Word8VectorSlice.vector (Word8VectorSlice.slice (!cBuf, !cOff, NONE))
         val hdrBuf = JpegBits.bufNew 4096
       in
         (let
@@ -228,9 +255,32 @@ struct
 
            fun fallbackRest (extraBytes : Word8Vector.vector list) : reader =
              let
-               val rest = BinIO.inputAll ins
-               val () = BinIO.closeIn ins handle _ => ()
-               val full = Word8Vector.concat (JpegBits.bufToVector hdrBuf :: extraBytes @ [rest])
+               val headRem = unreadBuf ()
+               val maxRest =
+                 IntInf.min (
+                   IntInf.fromInt (128 * 1024 * 1024),
+                   IntInf.+ (IntInf.* (IntInf.fromInt (Int.max (0, #maxPixels lim)), IntInf.fromInt 8),
+                             IntInf.+ (IntInf.fromInt (Int.max (0, #maxMetadataBytes lim)), IntInf.fromInt 65536)))
+               val remFile = IntInf.- (ByteSource.size src, !pos)
+               val totalRem = IntInf.+ (remFile, IntInf.fromInt (Word8Vector.length headRem))
+               val () =
+                 if IntInf.> (totalRem, maxRest) then
+                   raiseErr (Jpeg.LimitExceeded, NONE, "JPEG stream exceeds bounded size limit")
+                 else ()
+               fun readAllRest (left : int, acc : Word8Vector.vector list) =
+                 if left <= 0 then Word8Vector.concat (List.rev acc)
+                 else
+                   let
+                     val take = Int.min (65536, left)
+                     val ch = ByteSource.readAt (src, !pos, take)
+                     val n = Word8Vector.length ch
+                   in
+                     if n = 0 then Word8Vector.concat (List.rev acc)
+                     else (pos := IntInf.+ (!pos, IntInf.fromInt n); readAllRest (left - n, ch :: acc))
+                   end
+               val rest = readAllRest (Int.max (0, IntInf.toInt remFile), [])
+               val () = ByteSource.close src handle _ => ()
+               val full = Word8Vector.concat (JpegBits.bufToVector hdrBuf :: extraBytes @ [headRem, rest])
                val doc = Jpeg.decodeDocument {
                  limits = lim,
                  upsampling = Jpeg.BoxNearest,
@@ -368,15 +418,15 @@ struct
                                    Array.array (sw * (#v fc) * 8, 0)
                                  end)
                                val refill = fn () =>
-                                 let val chunk = BinIO.inputN (ins, 16384)
+                                 let val chunk = ByteSource.readAt (src, !pos, 16384)
                                  in
                                    if Word8Vector.length chunk = 0 then NONE
-                                   else SOME chunk
+                                   else (pos := IntInf.+ (!pos, IntInf.fromInt (Word8Vector.length chunk)); SOME chunk)
                                  end
-                               val br = JpegBits.brFromStream (Word8Vector.fromList [], refill)
+                               val br = JpegBits.brFromStream (unreadBuf (), refill)
                              in
                                SeqReader {
-                                 ins = ins,
+                                 src = src,
                                  closed = ref false,
                                  info = info,
                                  width = w,
@@ -486,13 +536,15 @@ struct
          in
            loopMarkers ()
          end)
-        handle e => (BinIO.closeIn ins handle _ => (); raise e)
+        handle e => (ByteSource.close src handle _ => (); raise e)
       end)
 
   fun readerInfo (r : reader) : Jpeg.header_info =
     case r of
       FullReader s => #info s
     | SeqReader s => #info s
+
+  fun readerHeader (r : reader) : Jpeg.header_info = readerInfo r
 
   fun rowsRemaining (r : reader) : int =
     case r of
@@ -504,7 +556,7 @@ struct
       FullReader _ => ()
     | SeqReader s =>
         if !(#closed s) then ()
-        else (#closed s := true; BinIO.closeIn (#ins s) handle _ => ())
+        else (#closed s := true; ByteSource.close (#src s) handle _ => ())
 
   fun decodeNextMcuRow (s) : Image.t =
     let
@@ -699,7 +751,7 @@ struct
     end
 
   type writer = {
-    outs : BinIO.outstream,
+    sink : ByteSink.sink,
     closed : bool ref,
     width : int,
     height : int,
@@ -983,13 +1035,13 @@ struct
           end
         val outBuf = JpegBits.bufNew 65536
         val bw = JpegBits.bwNew outBuf
-        val outs = BinIO.openOut path
+        val sink = ByteSink.toFile path
         val () =
-          BinIO.output (outs, JpegBits.bufToVector hdrBuf)
-          handle e => (BinIO.closeOut outs handle _ => (); raise e)
+          ByteSink.writeBytes (sink, JpegBits.bufToVector hdrBuf)
+          handle e => (ByteSink.close sink handle _ => (); raise e)
       in
         {
-          outs = outs,
+          sink = sink,
           closed = ref false,
           width = width,
           height = height,
@@ -1107,7 +1159,7 @@ struct
     in
       mcuCol 0;
       if ByteBuf.length (#outBuf w) >= 65536 then (
-        BinIO.output (#outs w, ByteBuf.toVector (#outBuf w));
+        ByteSink.writeBytes (#sink w, ByteBuf.toVector (#outBuf w));
         ByteBuf.clear (#outBuf w)
       ) else ()
     end
@@ -1198,9 +1250,9 @@ struct
               else ()
             val () = JpegBits.bwFlush (#bw w)
             val () = (JpegBits.bufPush8 (#outBuf w, 0xFF); JpegBits.bufPush8 (#outBuf w, 0xD9))
-            val () = BinIO.output (#outs w, ByteBuf.toVector (#outBuf w))
+            val () = ByteSink.writeBytes (#sink w, ByteBuf.toVector (#outBuf w))
           in
-            BinIO.closeOut (#outs w)
+            ByteSink.close (#sink w)
           end))
-        handle e => (BinIO.closeOut (#outs w) handle _ => (); raise e))
+        handle e => (ByteSink.close (#sink w) handle _ => (); raise e))
 end

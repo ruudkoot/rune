@@ -80,9 +80,7 @@ struct
 
   fun isBlank (s : string) : bool = List.all Char.isSpace (String.explode s)
 
-  fun trimRight (s : string) : string =
-    let fun go j = if j > 0 andalso Char.isSpace (String.sub (s, j - 1)) then go (j - 1) else j
-    in String.substring (s, 0, go (String.size s)) end
+  val trimRight = Ascii.trimRight
 
   (* A gap without its comments. A comment that has lines to itself goes with
      those lines; one that follows code on its line goes with the blanks before

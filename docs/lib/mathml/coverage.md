@@ -9,18 +9,15 @@ documented when a comment describes it, alone or together with the entry before 
 | [`MATHML_BUILD`](sig/MATHML_BUILD.md) | 30 | 30 | 100% | 30 | 30 |
 | [`MATHML_CONTENT`](sig/MATHML_CONTENT.md) | 9 | 9 | 100% | 9 | 9 |
 | [`MATHML_CSS`](sig/MATHML_CSS.md) | 2 | 2 | 100% | 0 | 0 |
-| [`MATHML_DRAW`](sig/MATHML_DRAW.md) | 5 | 5 | 100% | 5 | 5 |
 | [`MATHML_ERROR`](sig/MATHML_ERROR.md) | 6 | 6 | 100% | 3 | 3 |
-| [`MATHML_EVAL`](sig/MATHML_EVAL.md) | 8 | 8 | 100% | 5 | 5 |
 | [`MATHML_INTENT`](sig/MATHML_INTENT.md) | 10 | 10 | 100% | 8 | 8 |
-| [`MATHML_LATEX`](sig/MATHML_LATEX.md) | 5 | 5 | 100% | 5 | 5 |
-| [`MATHML_LAYOUT`](sig/MATHML_LAYOUT.md) | 6 | 6 | 100% | 2 | 2 |
+| [`MATHML_LATEX`](sig/MATHML_LATEX.md) | 3 | 3 | 100% | 3 | 3 |
 | [`MATHML_LIMITS`](sig/MATHML_LIMITS.md) | 3 | 3 | 100% | 0 | 0 |
 | [`MATHML_OP_DICT`](sig/MATHML_OP_DICT.md) | 13 | 13 | 100% | 10 | 10 |
 | [`MATHML_TYPES`](sig/MATHML_TYPES.md) | 39 | 39 | 100% | 11 | 11 |
 | [`MATHML_VALIDATE`](sig/MATHML_VALIDATE.md) | 5 | 5 | 100% | 3 | 3 |
 | [`MATHML_XML`](sig/MATHML_XML.md) | 16 | 16 | 100% | 12 | 12 |
-| **all** | 157 | 157 | 100% | 103 | 103 |
+| **all** | 136 | 136 | 100% | 89 | 89 |
 
 ## Members a signature describes
 
@@ -29,7 +26,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-14 structures have a page, with 157 members, of which 157 (100%) are described by a signature.
+11 structures have a page, with 136 members, of which 136 (100%) are described by a signature.
 
 ## Examples that are run
 

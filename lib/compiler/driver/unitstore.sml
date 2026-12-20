@@ -87,25 +87,18 @@ struct
 
   (* in an order of their own, whatever the directory's *)
   fun sortBy (less : 'a * 'a -> bool) (xs : 'a list) : 'a list =
-    let
-      fun merge ([], ys, acc) = List.revAppend (acc, ys)
-        | merge (xs, [], acc) = List.revAppend (acc, xs)
-        | merge (x :: xs, y :: ys, acc) = if less (y, x) then merge (x :: xs, ys, y :: acc) else merge (xs, y :: ys, x :: acc)
-      fun pairs (a :: b :: rest, acc) = pairs (rest, merge (a, b, []) :: acc)
-        | pairs ([l], acc) = List.rev (l :: acc)
-        | pairs ([], acc) = List.rev acc
-      fun all [] = []
-        | all [l] = l
-        | all ls = all (pairs (ls, []))
-    in all (List.map (fn x => [x]) xs) end
-  fun sorted (names : string list) : string list = sortBy (fn (a, b) => a < b) names
+    ListSort.sort (fn (a, b) => if less (a, b) then LESS else if less (b, a) then GREATER else EQUAL) xs
+  fun sorted (names : string list) : string list = ListSort.sort String.compare names
 
   (* the names in a directory, none where it cannot be read *)
   fun listDir (d : string) : string list =
     (let
        val s = OS.FileSys.openDir d
        fun go acc = case OS.FileSys.readDir s of NONE => acc | SOME n => go (n :: acc)
-     in go [] before OS.FileSys.closeDir s end)
+     in
+       (go [] before OS.FileSys.closeDir s)
+       handle e => (OS.FileSys.closeDir s handle _ => (); raise e)
+     end)
     handle OS.SysErr _ => []
 
   (* The value of the setting except of another configuration of dir that
@@ -146,7 +139,10 @@ struct
 
   fun readFile (p : string) : string =
     let val ins = BinIO.openIn p
-    in Byte.bytesToString (BinIO.inputAll ins) before BinIO.closeIn ins end
+    in
+      (Byte.bytesToString (BinIO.inputAll ins) before BinIO.closeIn ins)
+      handle e => (BinIO.closeIn ins handle _ => (); raise e)
+    end
 
   (* An entry's file: its marks, the hash of its head's bytes, the head,
      the number of its sections, the hash of each, and each:
@@ -325,7 +321,10 @@ struct
        fun go () = case OS.FileSys.readDir s of
                      NONE => false
                    | SOME n => not (String.isSubstring ".tmp-" n) orelse go ()
-     in go () before OS.FileSys.closeDir s end)
+     in
+       (go () before OS.FileSys.closeDir s)
+       handle e => (OS.FileSys.closeDir s handle _ => (); raise e)
+     end)
     handle OS.SysErr _ => false
 
   (* ---- writing ---- *)
@@ -618,7 +617,7 @@ struct
     if not (!dirty) then ()
     else
       (dirty := false;
-       storeSide memoSide (dir, config, "stat-memo", List.map (fn (k, (st, at, h)) => (k, st, at, h)) (StringMap.listItemsi (!entries))))
+       storeSide memoSide (dir, config, "stat-memo", List.map (fn (k, (st, at, h)) => (k, st, at, h)) (StringMap.toList (!entries))))
 
   (* ---- keeping a store small ---- *)
 
@@ -676,7 +675,7 @@ struct
         if StringMap.isEmpty m then ()
         else
           let
-            val deepest = sortBy (fn (a, b) => size a > size b) (StringMap.listKeys m)
+            val deepest = sortBy (fn (a, b) => size a > size b) (StringMap.keys m)
             val gone = List.filter (fn d => (OS.FileSys.rmDir d; true) handle OS.SysErr _ => false) deepest
           in up (parents gone) end
     in up (parents files) end
@@ -741,6 +740,37 @@ struct
        else (mkdirs (OS.Path.dir p);
              publish (p, "the time of this file is when this store was last trimmed (docs/units.md, The store)\n")))
       handle IO.Io _ => () | OS.SysErr _ => ()
+    end
+
+  (* Drop every configuration directory under `dir` whose `units/about`
+     file names an `identity` other than `identity`, removing its files
+     and pruning empty directories. Returns the number of dropped
+     configurations. *)
+  fun dropOthers (dir : string, identity : string) : int =
+    let
+      fun aboutOf d =
+        let val f = aboutFile (dir, d) in
+          (let val ins = TextIO.openIn f in
+             (TextIO.inputAll ins before TextIO.closeIn ins)
+             handle e => (TextIO.closeIn ins handle _ => (); raise e)
+           end)
+          handle IO.Io _ => ""
+        end
+      fun ofIdentity text =
+        List.exists (fn l => l = "identity " ^ identity) (String.fields (fn c => c = #"\n") text)
+      val configs =
+        List.filter (fn d => (OS.FileSys.isDir (join (dir, d)) handle OS.SysErr _ => false))
+                    (listDir dir)
+      val others =
+        List.filter (fn d => let val a = aboutOf d in a <> "" andalso not (ofIdentity a) end) configs
+      fun drop d =
+        let val files = List.map #1 (filesUnder (join (dir, d), [])) in
+          List.app (fn f => OS.FileSys.remove f handle OS.SysErr _ => ()) files;
+          prune (dir, files)
+        end
+    in
+      List.app drop others;
+      List.length others
     end
 
 end

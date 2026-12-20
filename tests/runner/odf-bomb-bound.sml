@@ -5,9 +5,6 @@
    spreadsheet (docs/plans/lib/odf.md, M11). *)
 structure OdfBombBound =
 struct
-  fun fail msg = (print ("FAIL odf-bomb-bound: " ^ msg ^ "\n"); Posix.Process.exit 0w1)
-  fun need (ok, msg) = if ok then () else fail msg
-
   fun makeSimpleOdf (mime : string, manifestXml : string, contentXml : string) : Word8Vector.vector =
     let
       val (zw, done) = ZipStream.writeToBytes Zip.defaultWriteOptions
@@ -36,16 +33,21 @@ struct
         "</table:table-row></table:table></office:spreadsheet></office:body></office:document-content>"
       val bv = makeSimpleOdf (OdfNs.mimeTypeOf OdfNs.Spreadsheet, stdOdsMf, bombContent)
       val pkg = OdfPackage.openBytes bv
-      val caughtDom =
-        (ignore (OdfOds.readSheetCells (OdfOds.fromPackage pkg, "Bomb")); false)
-        handle OdfPackage.OdfError {kind = OdfPackage.SecurityLimitExceeded, ...} => true
-      val caughtStream =
-        (OdfOdsStream.appRows OdfOds.defaultReadLimits pkg (fn _ => ()); false)
-        handle OdfPackage.OdfError {kind = OdfPackage.SecurityLimitExceeded, ...} => true
+      val (caughtDom, caughtStream) =
+        (BombHarness.expectReject {
+           name = "17B-cell-dom",
+           run = fn () => OdfOds.readSheetCells (OdfOds.fromPackage pkg, "Bomb"),
+           isExpected = fn OdfPackage.OdfError {kind = OdfPackage.SecurityLimitExceeded, ...} => true | _ => false
+         },
+         BombHarness.expectReject {
+           name = "17B-cell-stream",
+           run = fn () => OdfOdsStream.appRows OdfOds.defaultReadLimits pkg (fn _ => ()),
+           isExpected = fn OdfPackage.OdfError {kind = OdfPackage.SecurityLimitExceeded, ...} => true | _ => false
+         })
+        handle ex => (OdfPackage.close pkg; raise ex)
       val () = OdfPackage.close pkg
     in
-      need (caughtDom, "17B-cell bomb not caught by OdfOds");
-      need (caughtStream, "17B-cell bomb not caught by OdfOdsStream")
+      caughtDom andalso caughtStream
     end
 
   (* 2. ZIP decompression ratio bomb *)
@@ -76,15 +78,17 @@ struct
         zipLimits = tightZip, xmlConfig = #xmlConfig ro0, forbidDoctype = true,
         password = NONE, decryptLimits = #decryptLimits ro0
       }
-      val caught =
-        (let
-           val p = OdfPackage.openBytesWith ro z
-           val _ = OdfPackage.readEntryBytes (p, "content.xml")
-           val () = OdfPackage.close p
-         in false end)
-        handle OdfPackage.OdfError {kind = OdfPackage.ZipError _, ...} => true
     in
-      need (caught, "ZIP ratio bomb was not caught")
+      BombHarness.expectReject {
+        name = "zip-ratio-bomb",
+        run = fn () =>
+          let
+            val p = OdfPackage.openBytesWith ro z
+            val _ = OdfPackage.readEntryBytes (p, "content.xml") handle ex => (OdfPackage.close p; raise ex)
+            val () = OdfPackage.close p
+          in () end,
+        isExpected = fn OdfPackage.OdfError {kind = OdfPackage.ZipError _, ...} => true | _ => false
+      }
     end
 
   (* 3. Invalid mimetype (compressed / wrong position) caught by OdfValidate *)
@@ -96,10 +100,10 @@ struct
         {header = Zip.makeEntryHeader "mimetype", data = Byte.stringToBytes (OdfNs.mimeTypeOf OdfNs.Spreadsheet)}
       ]
       val p = OdfPackage.openBytes z
-      val rep = OdfValidate.validate p
+      val rep = OdfValidate.validate p handle ex => (OdfPackage.close p; raise ex)
       val () = OdfPackage.close p
     in
-      need (not (#valid rep), "invalid compressed/non-zero-offset mimetype was not flagged")
+      not (#valid rep)
     end
 
   (* 4. XML <!DOCTYPE> / XXE forbidden in content.xml and manifest.xml *)
@@ -109,18 +113,24 @@ struct
       val bv = makeSimpleOdf (OdfNs.mimeTypeOf OdfNs.Spreadsheet, stdOdsMf, xxeContent)
       val p = OdfPackage.openBytes bv
       val caughtContent =
-        (ignore (OdfPackage.readEntryXml (p, "content.xml")); false)
-        handle OdfPackage.OdfError {kind = OdfPackage.ForbiddenDoctype _, ...} => true
+        BombHarness.expectReject {
+          name = "doctype-content",
+          run = fn () => OdfPackage.readEntryXml (p, "content.xml"),
+          isExpected = fn OdfPackage.OdfError {kind = OdfPackage.ForbiddenDoctype _, ...} => true | _ => false
+        }
+        handle ex => (OdfPackage.close p; raise ex)
       val () = OdfPackage.close p
 
       val xxeMf = "<!DOCTYPE m [<!ENTITY x 'y'>]>" ^ stdOdsMf
       val bv2 = makeSimpleOdf (OdfNs.mimeTypeOf OdfNs.Spreadsheet, xxeMf, "<office:document-content/>")
       val caughtMf =
-        (ignore (OdfPackage.openBytes bv2); false)
-        handle OdfPackage.OdfError {kind = OdfPackage.ForbiddenDoctype _, ...} => true
+        BombHarness.expectReject {
+          name = "doctype-manifest",
+          run = fn () => OdfPackage.openBytes bv2,
+          isExpected = fn OdfPackage.OdfError {kind = OdfPackage.ForbiddenDoctype _, ...} => true | _ => false
+        }
     in
-      need (caughtContent, "<!DOCTYPE> in content.xml was not rejected");
-      need (caughtMf, "<!DOCTYPE> in manifest.xml was not rejected")
+      caughtContent andalso caughtMf
     end
 
   (* 5. Path traversal ../../../etc/passwd in manifest.xml rejected *)
@@ -132,11 +142,12 @@ struct
         "<manifest:file-entry manifest:full-path='../../../etc/passwd' manifest:media-type='text/plain'/>" ^
         "</manifest:manifest>"
       val bv = makeSimpleOdf (OdfNs.mimeTypeOf OdfNs.Text, badMf, "<office:document-content/>")
-      val caught =
-        (ignore (OdfPackage.openBytes bv); false)
-        handle OdfPackage.OdfError {kind = OdfPackage.SecurityLimitExceeded, ...} => true
     in
-      need (caught, "manifest path traversal was not rejected")
+      BombHarness.expectReject {
+        name = "manifest-path-traversal",
+        run = fn () => OdfPackage.openBytes bv,
+        isExpected = fn OdfPackage.OdfError {kind = OdfPackage.SecurityLimitExceeded, ...} => true | _ => false
+      }
     end
 
   (* 6 & 7. PBKDF2 999M iterations & Argon2id 4 GiB DoS caps *)
@@ -151,8 +162,11 @@ struct
         salt = salt, iv = iv16, keySize = 32, uncompressedSize = IntInf.fromInt 16
       }
       val caughtPbkdf =
-        (ignore (OdfCrypto.decryptEntry OdfCrypto.defaultDecryptLimits {password = "x", ciphertext = iv16, meta = pbkdfMeta}); false)
-        handle OdfCrypto.OdfCryptoError {kind = OdfCrypto.LimitExceeded, ...} => true
+        BombHarness.expectReject {
+          name = "pbkdf2-999m",
+          run = fn () => OdfCrypto.decryptEntry OdfCrypto.defaultDecryptLimits {password = "x", ciphertext = iv16, meta = pbkdfMeta},
+          isExpected = fn OdfCrypto.CryptoError {kind = OdfCrypto.LimitExceeded, ...} => true | _ => false
+        }
 
       val argMeta : OdfCrypto.entry_encryption = {
         cipher = OdfCrypto.Aes256Gcm, kdf = OdfCrypto.Argon2id {iterations = 3, memoryKiB = 4194304, lanes = 4},
@@ -160,11 +174,13 @@ struct
         salt = salt, iv = iv12, keySize = 32, uncompressedSize = IntInf.fromInt 16
       }
       val caughtArgon =
-        (ignore (OdfCrypto.decryptEntry OdfCrypto.defaultDecryptLimits {password = "x", ciphertext = iv16, meta = argMeta}); false)
-        handle OdfCrypto.OdfCryptoError {kind = OdfCrypto.LimitExceeded, ...} => true
+        BombHarness.expectReject {
+          name = "argon2id-4gib",
+          run = fn () => OdfCrypto.decryptEntry OdfCrypto.defaultDecryptLimits {password = "x", ciphertext = iv16, meta = argMeta},
+          isExpected = fn OdfCrypto.CryptoError {kind = OdfCrypto.LimitExceeded, ...} => true | _ => false
+        }
     in
-      need (caughtPbkdf, "PBKDF2 999M CPU DoS not rejected");
-      need (caughtArgon, "Argon2id 4 GiB memory DoS not rejected")
+      caughtPbkdf andalso caughtArgon
     end
 
   (* 8 & 9. Tampered AES-256-GCM tag & tampered XMLDSig/XAdES package *)
@@ -178,8 +194,11 @@ struct
         if i = Word8Vector.length (#ciphertext enc) - 1 then Word8.xorb (Word8Vector.sub (#ciphertext enc, i), 0wxFF)
         else Word8Vector.sub (#ciphertext enc, i))
       val gcmCaught =
-        (ignore (OdfCrypto.decryptEntry OdfCrypto.defaultDecryptLimits {password = "pw", ciphertext = ctBad, meta = #meta enc}); false)
-        handle OdfCrypto.OdfCryptoError {kind = OdfCrypto.IntegrityCheckFailed, ...} => true
+        BombHarness.expectReject {
+          name = "aes-gcm-tamper",
+          run = fn () => OdfCrypto.decryptEntry OdfCrypto.defaultDecryptLimits {password = "pw", ciphertext = ctBad, meta = #meta enc},
+          isExpected = fn OdfCrypto.CryptoError {kind = OdfCrypto.IntegrityCheckFailed, ...} => true | _ => false
+        }
 
       val ed = OdfOdt.createEditor {version = OdfNs.V1_3}
       val () = OdfOdt.appendParagraph ed {text = "original", styleName = NONE}
@@ -198,55 +217,57 @@ struct
       }
       val signed = OdfOdt.commitToBytes OdfPackage.defaultWriteOptions ed
       val () = OdfOdt.closeEditor ed
-      (* Tamper content.xml directly inside the ZIP without touching documentsignatures.xml *)
+
       val zed = ZipEditor.openBytes signed
       val () = ZipEditor.replaceBytes zed ("content.xml", Byte.stringToBytes "<office:document-content xmlns:office='urn:oasis:names:tc:opendocument:xmlns:office:1.0'><office:body><office:text/></office:body></office:document-content>")
       val tampered = ZipEditor.commitToBytes Zip.defaultWriteOptions zed
       val () = ZipEditor.close zed
       val tp = OdfPackage.openBytes tampered
-      val sigs = OdfPackage.verifySignatures tp
+      val sigs = OdfPackage.verifySignatures tp handle ex => (OdfPackage.close tp; raise ex)
       val sigCaught =
         case sigs of
           sr :: _ => (case #status sr of XmlDsig.DigestMismatch _ => true | _ => false)
         | [] => false
       val () = OdfPackage.close tp
     in
-      need (gcmCaught, "tampered AES-GCM tag not caught");
-      need (sigCaught, "tampered XMLDSig/XAdES package not caught")
+      gcmCaught andalso sigCaught
     end
 
   (* 10. O(1)-memory streaming write + read of 10,000 rows x 6 columns inside 16 MiB fixed heap! *)
   fun testStreaming10kRows () =
     let
       val tmpPath = OS.FileSys.tmpName ()
-      val w = OdfOdsStream.writeToFile {version = OdfNs.V1_3, zipOptions = Zip.defaultWriteOptions} tmpPath
-      val shw = OdfOdsStream.beginSheet w "Big10K"
-      fun writeRows i =
-        if i >= 10000 then ()
-        else
-          (OdfOdsStream.writeRow shw [
-             OdfOds.CellFloat (Real.fromInt i),
-             OdfOds.CellString ("Row-" ^ Int.toString i),
-             OdfOds.CellFloat (Real.fromInt i * 1.25),
-             OdfOds.CellBool (i mod 2 = 0),
-             OdfOds.CellPercentage 0.15,
-             OdfOds.CellString "ConstantHeap"
-           ];
-           writeRows (i + 1))
-      val () = writeRows 0
-      val () = OdfOdsStream.endSheet shw
-      val () = OdfOdsStream.finishWriter w
+      val (ok30, rowsSeen, cellsSeen) =
+        let
+          val w = OdfOdsStream.writeToFile {version = OdfNs.V1_3, zipOptions = Zip.defaultWriteOptions} tmpPath
+          val shw = OdfOdsStream.beginSheet w "Big10K"
+          fun writeRows i =
+            if i >= 10000 then ()
+            else
+              (OdfOdsStream.writeRow shw [
+                 OdfOds.CellFloat (Real.fromInt i),
+                 OdfOds.CellString ("Row-" ^ Int.toString i),
+                 OdfOds.CellFloat (Real.fromInt i * 1.25),
+                 OdfOds.CellBool (i mod 2 = 0),
+                 OdfOds.CellPercentage 0.15,
+                 OdfOds.CellString "ConstantHeap"
+               ];
+               writeRows (i + 1))
+          val () = writeRows 0
+          val () = OdfOdsStream.endSheet shw
+          val () = OdfOdsStream.finishWriter w
 
-      val pkg = OdfPackage.openFile tmpPath
-      val ok30 = OdfPackage.mimetypeOffset30Ok pkg
-      val (rowsSeen, cellsSeen) =
-        OdfOdsStream.foldRows OdfOds.defaultReadLimits pkg (fn (r, (rs, cs)) => (rs + 1, cs + length (#cells r))) (0, 0)
-      val () = OdfPackage.close pkg
+          val pkg = OdfPackage.openFile tmpPath
+          val ok = OdfPackage.mimetypeOffset30Ok pkg
+          val (rs, cs) =
+            OdfOdsStream.foldRows OdfOds.defaultReadLimits pkg (fn (r, (r0, c0)) => (r0 + 1, c0 + length (#cells r))) (0, 0)
+            handle ex => (OdfPackage.close pkg; raise ex)
+          val () = OdfPackage.close pkg
+        in (ok, rs, cs) end
+        handle ex => ((OS.FileSys.remove tmpPath handle OS.SysErr _ => ()); raise ex)
       val () = (OS.FileSys.remove tmpPath) handle OS.SysErr _ => ()
     in
-      need (ok30, "streamed 10k .ods missing offset-30 mimetype");
-      need (rowsSeen = 10000 andalso cellsSeen = 60000,
-        "streamed 10k .ods expected 10000 rows / 60000 cells, got " ^ Int.toString rowsSeen ^ "/" ^ Int.toString cellsSeen)
+      ok30 andalso rowsSeen = 10000 andalso cellsSeen = 60000
     end
 
   (* 11. Bug #10: Encrypted entry claiming small uncompressedSize (16) but compressing 256 KiB bomb *)
@@ -269,24 +290,59 @@ struct
         maxPbkdf2Iterations = 2000000, maxArgon2MemoryKiB = 262144,
         maxArgon2Iterations = 16, maxUncompressedBytes = SOME (IntInf.fromInt 4096)
       }
-      val caught =
-        (ignore (OdfCrypto.decryptEntry lim {password = "pw", ciphertext = ciphertext, meta = liedMeta}); false)
-        handle OdfCrypto.OdfCryptoError {kind = OdfCrypto.LimitExceeded, ...} => true
     in
-      need (caught, "encrypted DEFLATE bomb bypassing manifest uncompressedSize not blocked")
+      BombHarness.expectReject {
+        name = "encrypted-deflate-bomb",
+        run = fn () => OdfCrypto.decryptEntry lim {password = "pw", ciphertext = ciphertext, meta = liedMeta},
+        isExpected = fn OdfCrypto.CryptoError {kind = OdfCrypto.LimitExceeded, ...} => true | _ => false
+      }
+    end
+
+  (* 12. Bug B10: OpenFormula nesting depth cap & defined-name cycle *)
+  fun testFormulaDepthAndCycle () : bool =
+    let
+      val deep = BombHarness.repeatStr ("(", 300) ^ "1" ^ BombHarness.repeatStr (")", 300)
+      val depthRej =
+        BombHarness.expectReject {
+          name = "openformula-depth-bomb",
+          run = fn () => Formula.parse Formula.OpenFormula deep,
+          isExpected = fn Formula.FormulaError _ => true | _ => false
+        }
+      val env : Formula.eval_env = {
+        currentSheet = "Sheet1",
+        currentCell = {row = 0, col = 0},
+        dateEpoch = Formula.odfDefaultEpoch,
+        resolveCell = fn _ => Formula.VEmpty,
+        resolveName = fn (_, nm) =>
+          if nm = "A" then SOME (Formula.EBinary ("+", Formula.EName {sheet = NONE, name = "B"}, Formula.ENum 1.0))
+          else if nm = "B" then SOME (Formula.EBinary ("+", Formula.EName {sheet = NONE, name = "A"}, Formula.ENum 1.0))
+          else NONE,
+        resolveStructRef = fn _ => NONE
+      }
+      val resOk =
+        case Formula.eval env (Formula.EName {sheet = NONE, name = "A"}) of
+          Formula.VErr Formula.ErrRef => true
+        | _ => false
+    in
+      depthRej andalso resOk
     end
 
   fun main () =
-    (test17BillionCellBomb ();
-     testZipRatioBomb ();
-     testBadMimetypeCaught ();
-     testXxeDoctypeBan ();
-     testManifestPathTraversal ();
-     testKdfDosCaps ();
-     testTamperGuards ();
-     testStreaming10kRows ();
-     testEncryptedDeflateBomb ();
-     print "PASS odf-bomb-bound: 10/10 adversarial bomb guards + 10000x6 streaming .ods inside 16 MiB fixed heap\n")
+    BombHarness.runSuite {
+      suite = "odf-bomb-bound",
+      checks = [
+        ("17B-cell-bomb", test17BillionCellBomb),
+        ("zip-ratio-bomb", testZipRatioBomb),
+        ("bad-mimetype", testBadMimetypeCaught),
+        ("xxe-doctype-ban", testXxeDoctypeBan),
+        ("manifest-path-traversal", testManifestPathTraversal),
+        ("kdf-dos-caps", testKdfDosCaps),
+        ("tamper-guards", testTamperGuards),
+        ("stream-10k-rows", testStreaming10kRows),
+        ("encrypted-deflate-bomb", testEncryptedDeflateBomb),
+        ("formula-depth-cycle", testFormulaDepthAndCycle)
+      ]
+    }
 end
 
 val () = OdfBombBound.main ()

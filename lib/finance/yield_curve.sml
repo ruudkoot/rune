@@ -99,33 +99,23 @@ struct
   val epsMach : real = 2.220446049250313e~16
 
   fun fail msg = raise Money.FinanceError ("YieldCurve." ^ msg)
+  fun failExn (whereName, msg) = Money.FinanceError ("YieldCurve." ^ whereName ^ ": " ^ msg)
 
   fun checkFinite (whereName : string, x : real) : real =
-    if Real.isFinite x then x
-    else fail (whereName ^ ": non-finite value")
+    FinanceUtil.checkFinite failExn (whereName, "value", x)
+    handle Money.FinanceError _ => fail (whereName ^ ": non-finite value")
 
   fun checkPosFinite (whereName : string, x : real) : real =
-    if Real.isFinite x andalso x > 0.0 then x
-    else fail (whereName ^ ": value must be strictly positive and finite")
+    FinanceUtil.checkPosFinite failExn (whereName, "value", x)
+    handle Money.FinanceError _ => fail (whereName ^ ": value must be strictly positive and finite")
 
   fun safeYearFrac (whereName : string, dc : BusinessCalendar.day_count, d1 : CivilDate.t, d2 : CivilDate.t) : real =
-    let
-      val tau =
-        BusinessCalendar.yearFraction dc (d1, d2)
-        handle CivilDate.CalendarError msg => fail (whereName ^ ": " ^ msg)
-    in
-      checkFinite (whereName, tau)
-    end
+    FinanceUtil.safeYearFrac failExn (whereName, dc, d1, d2)
 
   fun safeGenerateSchedule (whereName : string, spec : BusinessCalendar.schedule_spec) : CivilDate.t list =
-    BusinessCalendar.generateSchedule spec
-    handle CivilDate.CalendarError msg => fail (whereName ^ ": " ^ msg)
+    FinanceUtil.safeGenerateSchedule failExn (whereName, spec)
 
-  fun expm1 (x : real) : real =
-    if Real.abs x < 1.0e~5 then
-      x * (1.0 + x * (0.5 + x * (1.0 / 6.0 + x * (1.0 / 24.0))))
-    else
-      Math.exp x - 1.0
+  val expm1 = Special.expm1
 
   (* ---- Internal Curve Construction ---- *)
 

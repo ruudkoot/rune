@@ -7,7 +7,7 @@
    versus `TokOpenCurly` for SWI-7 dicts, and whether an atom was written
    single-quoted.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_TOKEN =
 sig
   (* A lexical token of Prolog text. *)

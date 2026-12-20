@@ -274,7 +274,7 @@ val applyVariant : math_variant * string -> string
 
 ## See also
 
-[`MATHML_TYPES`](../sig/MATHML_TYPES.md), [`MATHML_LAYOUT`](../sig/MATHML_LAYOUT.md)
+[`MATHML_TYPES`](../sig/MATHML_TYPES.md), `MATHML_LAYOUT`
 
 ---
 

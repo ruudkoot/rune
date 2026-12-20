@@ -19,6 +19,7 @@ the signature names and no others.
 | [`CompilerApi.Project`](str/CompilerApi.Project.md) | *in* | [`COMPILER_API`](sig/COMPILER_API.md) |  |  | [lib/compiler/api/compiler.sml](../../../lib/compiler/api/compiler.sml) |
 | [`CompilerApi.Syntax`](str/CompilerApi.Syntax.md) | *in* | [`COMPILER_API`](sig/COMPILER_API.md) |  |  | [lib/compiler/api/compiler.sml](../../../lib/compiler/api/compiler.sml) |
 | [`CompilerApi.Workspace`](str/CompilerApi.Workspace.md) | *in* | [`COMPILER_API`](sig/COMPILER_API.md) |  |  | [lib/compiler/api/compiler.sml](../../../lib/compiler/api/compiler.sml) |
+| [`StampTable`](str/StampTable.md) | :> | [`STAMP_TABLE`](sig/STAMP_TABLE.md) |  |  | [lib/compiler/util/stamp\_table.sml](../../../lib/compiler/util/stamp_table.sml) |
 
 ---
 

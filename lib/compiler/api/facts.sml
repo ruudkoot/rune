@@ -15,13 +15,13 @@ struct
         Option.app (fn t => matches:=(span,t,false) :: !matches) ty
       fun pat p =
         (case p of
-           PVar (_,slot,span, _) => (case !slot of SOME (PIVar (stamp,_)) => add (span,IntTable.find (Ty.binders,stamp)) | _ => ())
+           PVar (_,slot,span, _) => (case !slot of SOME (PIVar (stamp,_)) => add (span,StampTable.find (Ty.binders,stamp)) | _ => ())
          | PScon (_,slot,span, _) => add (span,!slot)
          | PRecord (fields,_,slot,span, _) => (add (span,!slot);record (span,!slot);List.app (pat o #2) fields)
          | PTuple (ps,_, _) => List.app pat ps | PList (ps,_, _) => List.app pat ps
          | PApp (_,_,p,_, _) => pat p | PTyped (p,_,_, _) => pat p
          | PLayered (_,_,p,slot,span, _) =>
-             ((case !slot of SOME (PIVar (stamp,_)) => add (span,IntTable.find (Ty.binders,stamp)) | _ => ());pat p)
+             ((case !slot of SOME (PIVar (stamp,_)) => add (span,StampTable.find (Ty.binders,stamp)) | _ => ());pat p)
          | POr (ps,_, _) => List.app pat ps | _ => ())
       fun rule (p,e) = (pat p;exp e)
       and typeOf e=case e of EVar (_,slot,_, _) => Option.map infoType (!slot)
@@ -49,7 +49,7 @@ struct
         case d of
           DVal (_,bs,_, _) => List.app rule bs | DValRec (_,bs,_, _) => List.app rule bs
         | DFun (_,fs,_, _) => List.app (fn f =>
-            ((case !(#info f) of SOME (PIVar (stamp,_)) => add (#span f,IntTable.find (Ty.binders,stamp)) | _ => ());
+            ((case !(#info f) of SOME (PIVar (stamp,_)) => add (#span f,StampTable.find (Ty.binders,stamp)) | _ => ());
              List.app (fn {pats,body,...} => (List.app pat pats;exp body)) (#clauses f))) fs
         | DLocal (a,b,_, _) => List.app dec (a@b) | DAbstype (_,_,ds,_, _) => List.app dec ds
         | DStructure (bs,_, _) => List.app (str o #strexp) bs

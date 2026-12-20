@@ -1,5 +1,5 @@
 (* Implements: WIN32_MODEL *)
-functor Win32ModelFn (Driver : WIN32_GUI_DRIVER) : WIN32_MODEL
+functor Win32ModelFn (Driver : WIN32_GUI_DRIVER) :> WIN32_MODEL
     where type Types.window = Win32Common.Types.window
       and type Types.module = Win32Common.Types.module
       and type Types.atom = Win32Common.Types.atom

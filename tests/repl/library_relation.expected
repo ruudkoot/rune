@@ -1,5 +1,5 @@
 - = = - marked: :reload! comes back here
-- loaded lib/collections, lib/unicode, lib/pretty, lib/random, lib/source, lib/binary, lib/io, lib/json, lib/rational, lib/calendar, lib/encoding, lib/regex, lib/sqlite, lib/csv, lib/relation
+- loaded lib/collections, lib/unicode, lib/pretty, lib/random, lib/source, lib/binary, lib/io, lib/json, lib/rational, lib/calendar, lib/encoding, lib/regex, lib/idna, lib/net/addr, lib/uri, lib/sqlite, lib/csv, lib/checksum, lib/relation
 - already loaded relation
 - val cId = ? : int RelCol.col
 - val cName = ? : string RelCol.col

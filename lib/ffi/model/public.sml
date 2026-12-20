@@ -1,5 +1,5 @@
 (* Implements: FOREIGN_PUBLIC *)
-structure ForeignPublic : FOREIGN_PUBLIC =
+structure ForeignPublic :> FOREIGN_PUBLIC =
 struct
   type output={signatureText:string,structureText:string}
   exception Error=ForeignModel.Error

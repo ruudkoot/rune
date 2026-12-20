@@ -12,19 +12,19 @@ documented when a comment describes it, alone or together with the entry before 
 | [`REL`](sig/REL.md) | 118 | 118 | 100% | 107 | 107 |
 | [`REL_COL`](sig/REL_COL.md) | 50 | 50 | 100% | 44 | 44 |
 | [`REL_EXPR`](sig/REL_EXPR.md) | 148 | 148 | 100% | 130 | 130 |
-| [`REL_FMT`](sig/REL_FMT.md) | 9 | 9 | 100% | 6 | 6 |
+| [`REL_FMT`](sig/REL_FMT.md) | 18 | 18 | 100% | 12 | 12 |
 | [`REL_IO`](sig/REL_IO.md) | 12 | 12 | 100% | 12 | 12 |
 | [`REL_IVM`](sig/REL_IVM.md) | 34 | 34 | 100% | 23 | 23 |
 | [`REL_OLTP`](sig/REL_OLTP.md) | 23 | 23 | 100% | 20 | 20 |
 | [`REL_PLAN`](sig/REL_PLAN.md) | 18 | 18 | 100% | 8 | 8 |
 | [`REL_RECORD`](sig/REL_RECORD.md) | 7 | 7 | 100% | 6 | 6 |
-| [`REL_REPL`](sig/REL_REPL.md) | 9 | 9 | 100% | 3 | 3 |
+| [`REL_REPL`](sig/REL_REPL.md) | 12 | 12 | 100% | 6 | 6 |
 | [`REL_SCHEMA`](sig/REL_SCHEMA.md) | 6 | 6 | 100% | 1 | 1 |
 | [`REL_SQLITE`](sig/REL_SQLITE.md) | 7 | 7 | 100% | 7 | 7 |
 | [`REL_TABLE`](sig/REL_TABLE.md) | 14 | 14 | 100% | 10 | 10 |
 | [`REL_WCOJ`](sig/REL_WCOJ.md) | 18 | 18 | 100% | 11 | 11 |
 | [`SEMIRING`](sig/SEMIRING.md) | 8 | 8 | 100% | 5 | 5 |
-| **all** | 555 | 555 | 100% | 443 | 443 |
+| **all** | 567 | 567 | 100% | 452 | 452 |
 
 ## Members a signature describes
 
@@ -33,7 +33,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-23 structures have a page, with 554 members, of which 554 (100%) are described by a signature.
+23 structures have a page, with 566 members, of which 566 (100%) are described by a signature.
+
+## Examples that are run
+
+Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 6 of them, in [`REL_FMT`](sig/REL_FMT.md) (6).
 
 ---
 

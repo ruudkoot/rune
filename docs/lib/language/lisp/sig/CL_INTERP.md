@@ -1,6 +1,6 @@
 # signature CL_INTERP
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_INTERP**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_INTERP**
 
 |  |  |
 | --- | --- |
@@ -28,7 +28,7 @@ Executes [`ClCore.program`](../sig/CL_CORE.md#type-program) and [`ClCore.cl_exp`
 `lambda_spec` binding, multiple values (`VALUES`, `MULTIPLE-VALUE-CALL`,
 `MULTIPLE-VALUE-PROG1`), live-extent `BLOCK`/`RETURN-FROM` and O(1)-stack
 `TAGBODY`/`GO` (`CONTROL-ERROR` on expired exits), `CATCH`/`THROW`,
-`UNWIND-PROTECT` with MV preservation and CLHS §5.2 cleanup override,
+`UNWIND-PROTECT` with MV preservation and CLHS section 5.2 cleanup override,
 shallow `SpecBind`/`Progv`, `LoadTimeValue`, non-unwinding
 `HANDLER-BIND`/`RESTART-BIND`/`SIGNAL`, and REPL/debugger hooks (M29/M30).
 

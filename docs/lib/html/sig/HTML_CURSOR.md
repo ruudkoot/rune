@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 40 of 40 entries documented |
+| Documentation | 39 of 39 entries documented |
 | Tests | not listed |
 | Source | [lib/html/html\_cursor\_sig.sml](../../../../lib/html/html_cursor_sig.sml) |
 
@@ -72,7 +72,6 @@ sig
   val <a href="#val-appendchild">appendChild</a> : Html.node -&gt; cursor -&gt; cursor option
   val <a href="#val-prependchild">prependChild</a> : Html.node -&gt; cursor -&gt; cursor option
   val <a href="#val-remove">remove</a> : cursor -&gt; cursor option
-  val <a href="#val-delete">delete</a> : cursor -&gt; cursor option
   val <a href="#val-setattr">setAttr</a> : Html.attribute -&gt; cursor -&gt; cursor option
   val <a href="#val-removeattr">removeAttr</a> : string -&gt; cursor -&gt; cursor option
   val <a href="#val-toelement">toElement</a> : cursor -&gt; Html.element
@@ -373,14 +372,6 @@ val remove : cursor -> cursor option
 ```
 
 `remove c` deletes the focused node and focuses on an adjacent sibling or parent, returning `NONE` at the root.
-
-### <a name="val-delete"></a>`delete`
-
-```sml
-val delete : cursor -> cursor option
-```
-
-`delete c` is an alias for `remove c`.
 
 ### <a name="val-setattr"></a>`setAttr`
 

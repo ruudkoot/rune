@@ -1,7 +1,7 @@
 (* Uniform incremental and one-shot byte checksum interface.
 
    Implemented by `Crc8`, `Crc16Ibm`, `Crc16Ccitt`, `Crc16Buypass`, `Crc32`,
-   `Crc32Ogg`, `Crc32Bzip2`, `Crc64Xz`, and `Adler32`.
+   `Crc32Ogg`, `Crc32Bzip2`, `Crc64Xz`, `Adler32`, `Fnv1a32`, and `Fnv1a64`.
 
    Area: Data structures, binary, and I/O *)
 signature CHECKSUM =

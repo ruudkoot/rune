@@ -47,7 +47,7 @@ What each means is on [`NET_CONN`](../sig/NET_CONN.md); the types are this struc
 | val | [`setWriteDeadline`](../sig/NET_CONN.md#val-setwritedeadline) | `Tcp.conn * NetDeadline.t -> unit` |
 | val | [`shutdownWrite`](../sig/NET_CONN.md#val-shutdownwrite) | `Tcp.conn -> unit` |
 | val | [`toStream`](../sig/NET_CONN.md#val-tostream) | `Tcp.conn -> NetStream.stream` |
-| val | [`write`](../sig/NET_CONN.md#val-write) | `Tcp.conn * Word8VectorSlice.slice -> int` |
+| val | [`write`](../sig/NET_CONN.md#val-write) | `Tcp.conn * Word8VectorSlice.slice list -> int` |
 | val | [`writeAll`](../sig/NET_CONN.md#val-writeall) | `Tcp.conn * Word8VectorSlice.slice list -> unit` |
 | val | [`writeArr`](../sig/NET_CONN.md#val-writearr) | `Tcp.conn * Word8ArraySlice.slice -> int` |
 | val | [`writeString`](../sig/NET_CONN.md#val-writestring) | `Tcp.conn * string -> unit` |

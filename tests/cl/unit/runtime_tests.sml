@@ -273,6 +273,17 @@ struct
       val () = tB := gB
       val () = check ("cyclic equal true", E.equal (gA, gB))
       val () = check ("cyclic equalp true", E.equalp (gA, gB))
+
+      (* B37: Word32-safe hashing & HashTableFn pair cycle set *)
+      val () = check ("B37 eqlHash Char >= 0", E.eqlHash (V.Char 65) >= 0)
+      val () = check ("B37 sxhash empty string deterministic",
+        E.sxhash (V.makeString "") = E.sxhash (V.makeString ""))
+      val () = check ("B37 sxhash empty bitvec deterministic",
+        E.sxhash (V.Arr (A.makeBitVector [true, false])) =
+        E.sxhash (V.Arr (A.makeBitVector [true, false])))
+      val deepL = List.foldr (fn (i, acc) => V.cons (V.Fixnum i, acc)) V.Nil (List.tabulate (120, fn i => i))
+      val deepR = List.foldr (fn (i, acc) => V.cons (V.Fixnum i, acc)) V.Nil (List.tabulate (120, fn i => i))
+      val () = check ("B37/HashTableFn deep equal", E.equal (deepL, deepR))
     in
       ()
     end
@@ -494,6 +505,45 @@ struct
       val synSym = case V.internCl "*STANDARD-OUTPUT*" of V.Sym c => c | _ => raise Fail "sym"
       val syn = Strm.makeSynonymStream synSym
       val () = check ("synonym outputStreamP", Strm.outputStreamP syn)
+
+      (* B2: ClStream UTF-8 decoder rejects overlongs, surrogates, >U+10FFFF, and bad continuations *)
+      val badUtf8Path = OS.FileSys.tmpName ()
+      val () =
+        let
+          val badBytes = Word8Vector.fromList
+            [0wxC0, 0wxAF, 0wxED, 0wxA0, 0wx80, 0wxF4, 0wx90, 0wx80, 0wx80, 0wxE2, 0wx41]
+          val os = BinIO.openOut badUtf8Path
+        in
+          (BinIO.output (os, badBytes); BinIO.closeOut os)
+          handle e => (BinIO.closeOut os handle _ => (); raise e)
+        end
+      val badUtf8Ok =
+        (case Strm.openFileStreamOpts {
+                path = badUtf8Path,
+                dir = V.StreamIn,
+                elemBits = 8,
+                signedP = false,
+                elemCharP = true,
+                ifExists = "ERROR",
+                ifDoesNotExist = "ERROR",
+                externalFormat = "UTF-8"
+              } of
+           NONE => false
+         | SOME fs =>
+             let
+               fun rdAll acc =
+                 case Strm.readChar fs of
+                   NONE => List.rev acc
+                 | SOME c => rdAll (c :: acc)
+               val cps = rdAll [] before ignore (Strm.closeStream (fs, false))
+             in
+               not (List.null cps)
+               andalso List.last cps = 65
+               andalso List.all (fn c => c = Utf8.replacement) (List.take (cps, List.length cps - 1))
+             end)
+        handle _ => false
+      val () = (OS.FileSys.remove badUtf8Path handle _ => ())
+      val () = check ("B2 ClStream rejects invalid UTF-8 and preserves trailing ASCII", badUtf8Ok)
 
       (* Prims + reverse hooks *)
       val () = check ("hasPrim +", Pr.hasPrim "+")

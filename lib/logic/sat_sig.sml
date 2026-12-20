@@ -62,10 +62,18 @@ sig
   (* Maximum clauses permitted by `parseDimacs` (`1000000`). *)
   val maxDimacsClauses : int
 
+  (* Maximum input byte length permitted by `parseDimacs` (`1048576`). *)
+  val maxDimacsBytes : int
+
   (* `validateCnf cnf` verifies variable bounds `1 <= |lit| <= numVars`.
 
      Raises: `Signature.LogicError` on zero literal or out-of-range variable index. *)
   val validateCnf : cnf -> unit
+
+  (* `parseDimacsWithLimit maxBytes text` parses a DIMACS CNF string bounded by `maxBytes`.
+
+     Raises: `Signature.LogicError` on malformed header, out-of-range variable, or size cap exceeded. *)
+  val parseDimacsWithLimit : int -> string -> cnf
 
   (* `parseDimacs text` parses a standard DIMACS CNF string into `cnf`.
 

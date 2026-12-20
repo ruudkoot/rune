@@ -17,8 +17,8 @@ structure OoxmlNumFmt :> OOXML_NUM_FMT
 ```
 
 SpreadsheetML Excel date serials (1900 incl. Lotus 1900-02-29 bug, 1904)
-and 4-section custom number-format compiler/formatter
-(docs/plans/lib/ooxml.md, M7).
+and 4-section custom number-format compiler/formatter delegating to
+[`FormulaNumFmt`](../../formula/str/FormulaNumFmt.md) (docs/plans/lib/ooxml.md, M7).
 
 ## Members
 

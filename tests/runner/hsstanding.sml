@@ -247,7 +247,7 @@ struct
       ^ "or Show Double's showsPrec and the snapshot's entries, in both modes (the owner, 2026-12-15)")]
 
   type line = {decision : string, glob : string, parts : string list, reason : string, place : string}
-  fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
+  val trim = Sh.trim
 
   (* the lines of RUNE_HS_EXPECT, each checked against its decision *)
   val ignoreExpect = ref false
@@ -839,7 +839,7 @@ struct
   val manifestFile = "tests/hs/manifest.tsv"
   val manifestHeader = "item\tstatus\tstdout\tstderr"
   val manifestShards = 8
-  fun hash16 text = String.substring (Hex.encodeString (Sha256.digest text), 0, 16)
+  fun hash16 text = String.substring (Hex.encode (Sha256.digestString text), 0, 16)
 
   (* the items: a name and rhc's arguments, run from the root; an item that
      writes bytecode writes it to `scratch` *)

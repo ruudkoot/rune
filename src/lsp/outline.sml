@@ -13,9 +13,11 @@ struct
   type nesting={events:C.Syntax.event vector,parents:int vector}
   fun nesting (events:C.Syntax.event list):nesting =
     let val numbered=ListPair.zip (events,List.tabulate (length events,fn i => i))
-        fun less ((a:C.Syntax.event,i),(b:C.Syntax.event,j))= #start a< #start b orelse #start a= #start b andalso
-          (#stop a> #stop b orelse #stop a= #stop b andalso i>j)
-        val sorted=Vector.fromList (List.map #1 (RuneLspStructure.sort less numbered))
+        fun cmp ((a:C.Syntax.event,i),(b:C.Syntax.event,j))=
+          case Int.compare (#start a,#start b) of
+            EQUAL => (case Int.compare (#stop b,#stop a) of EQUAL => Int.compare (j,i) | ord => ord)
+          | ord => ord
+        val sorted=Vector.fromList (List.map #1 (ListSort.sort cmp numbered))
         fun climb ([],_)=[]
           | climb (stack as top::rest,event:C.Syntax.event)=
               if #stop (Vector.sub (sorted,top))<= #start event andalso #start (Vector.sub (sorted,top))< #start event
@@ -26,85 +28,78 @@ struct
           in stack:=i::open';case open' of []=> ~1 | top::_=>top end)
     in {events=sorted,parents=parents} end
   fun innermost ({events,parents}:nesting,start,stop) =
-    let fun last (lo,hi)=if lo>=hi then lo-1 else
-          let val mid=lo+(hi-lo) div 2
-          in if #start (Vector.sub (events,mid))<=start then last (mid+1,hi) else last (lo,mid) end
+    let val idx=BinarySearch.upperBound (fn (e:C.Syntax.event,s) => Int.compare (#start e,s)) (events,start)-1
         fun up i=if i<0 then NONE else
           let val event=Vector.sub (events,i)
           in if #start event<=start andalso stop<= #stop event then SOME event else up (Vector.sub (parents,i)) end
-    in up (last (0,Vector.length events)) end
+    in up idx end
   (* the first of events, in their own order, that lies within another; each
      other looked at once *)
   fun firstWithin (events:C.Syntax.event list) =
-    let val sorted=Vector.fromList (RuneLspStructure.sort (fn ((a:C.Syntax.event,_),(b:C.Syntax.event,_))=> #start a< #start b)
+    let val sorted=Vector.fromList (ListSort.sort (fn ((a:C.Syntax.event,_),(b:C.Syntax.event,_))=> Int.compare (#start a,#start b))
           (ListPair.zip (events,List.tabulate (length events,fn i => i))))
-        val memo=W.table (Vector.length sorted)
-        fun lower (start,lo,hi)=if lo>=hi then lo else
-          let val mid=lo+(hi-lo) div 2
-          in if #start (#1 (Vector.sub (sorted,mid)))<start then lower (start,mid+1,hi) else lower (start,lo,mid) end
+        val memo=StringTable.new (Vector.length sorted)
         fun search (outer:C.Syntax.event)=
-          let fun loop (at,best)=if at>=Vector.length sorted then best else
+          let val startAt=BinarySearch.lowerBound (fn ((e:C.Syntax.event,_),s) => Int.compare (#start e,s)) (sorted,#start outer)
+              fun loop (at,best)=if at>=Vector.length sorted then best else
                 let val (event,index)=Vector.sub (sorted,at)
                 in if #start event> #stop outer then best else
                    loop (at+1,if #stop event> #stop outer then best else case best of
                      SOME (_,prior) => if index<prior then SOME (event,index) else best | NONE => SOME (event,index)) end
-          in Option.map #1 (loop (lower (#start outer,0,Vector.length sorted),NONE)) end
+          in Option.map #1 (loop (startAt,NONE)) end
     in fn (outer:C.Syntax.event) =>
       let val key=Int.toString (#start outer) ^ ":" ^ Int.toString (#stop outer)
-      in case W.lookup (memo,key) of SOME found => found
-         | NONE => let val found=search outer in W.add (memo,key,found);found end end end
+      in case StringTable.find (memo,key) of SOME found => found
+         | NONE => let val found=search outer in StringTable.insert (memo,key,found);found end end end
   fun prepare {entries:entry list,events:C.Syntax.event list,pieces:C.Syntax.piece list,facts:C.Analysis.fact list} =
     let fun key (entry:entry)= #identity entry ^ "\000" ^ #name entry ^ "\000" ^ #category entry
         (* the first of each binding, the groups newest first *)
-        val groups=W.table (length entries)
+        val groups=StringTable.new (length entries)
         val serial=ref 0
         val all=ref []
         fun later (entry:entry)=(serial:= !serial+1;(entry,!serial))
         val ()=List.app (fn entry:entry =>
-          case W.lookup (groups,key entry) of
-            NONE => let val group=ref (later entry) in W.add (groups,key entry,group);all:=group:: !all end
+          case StringTable.find (groups,key entry) of
+            NONE => let val group=ref (later entry) in StringTable.insert (groups,key entry,group);all:=group:: !all end
           | SOME group => if #start (#1 (!group))<= #start entry then () else group:=later entry) entries
-        val entries=List.map #1 (RuneLspStructure.sort (fn ((_,a),(_,b)) => a>b) (List.map ! (!all)))
-        val entries=RuneLspStructure.sort (fn (a:entry,b:entry)=> #start a< #start b) entries
+        val entries=List.map #1 (ListSort.sort (fn ((_,a),(_,b)) => Int.compare (b,a)) (List.map ! (!all)))
+        val entries=ListSort.sort (fn (a:entry,b:entry)=> Int.compare (#start a,#start b)) entries
         fun contains (event:C.Syntax.event,start,stop)= #start event<=start andalso stop<= #stop event
         fun kindIn kinds (event:C.Syntax.event)=List.exists (fn kind => kind= #kind event) kinds
         (* where each name a symbol has occurs, in order *)
-        val spelled=W.table (length entries)
-        val ()=List.app (fn entry:entry => if isSome (W.lookup (spelled,#name entry)) then ()
-          else W.add (spelled,#name entry,ref [])) entries
+        val spelled=StringTable.new (length entries)
+        val ()=List.app (fn entry:entry => if StringTable.member (spelled,#name entry) then ()
+          else StringTable.insert (spelled,#name entry,ref [])) entries
         val ()=List.app (fn piece:C.Syntax.piece =>
           if List.exists (fn kind => kind= #kind piece) ["identifier","operator","typeVariable"] then
-            Option.app (fn places => places:=(#start piece,#stop piece):: !places) (W.lookup (spelled,#text piece))
+            Option.app (fn places => places:=(#start piece,#stop piece):: !places) (StringTable.find (spelled,#text piece))
           else ()) pieces
-        val positions=W.table (length entries)
-        fun placesOf name=case W.lookup (positions,name) of SOME places => SOME places | NONE =>
+        val positions=StringTable.new (length entries)
+        fun placesOf name=case StringTable.find (positions,name) of SOME places => SOME places | NONE =>
           Option.map (fn places =>
-            let val ordered=Vector.fromList (List.rev (!places)) in W.add (positions,name,ordered);ordered end)
-            (W.lookup (spelled,name))
+            let val ordered=Vector.fromList (List.rev (!places)) in StringTable.insert (positions,name,ordered);ordered end)
+            (StringTable.find (spelled,name))
         fun firstName (event:C.Syntax.event,name)=case placesOf name of NONE => NONE | SOME places =>
-          let fun lower (lo,hi)=if lo>=hi then lo else
-                let val mid=lo+(hi-lo) div 2
-                in if #1 (Vector.sub (places,mid))< #start event then lower (mid+1,hi) else lower (lo,mid) end
-              val at=lower (0,Vector.length places)
+          let val at=BinarySearch.lowerBound (fn ((pos,_),s) => Int.compare (pos,s)) (places,#start event)
           in if at=Vector.length places then NONE else
              let val (start,stop)=Vector.sub (places,at)
              in if stop<= #stop event then SOME start else NONE end end
         (* each named declaration, by its name and where that first occurs in it *)
         fun nameKey (name,start)=name ^ "\000" ^ Int.toString start
-        val declared=W.table (length events)
+        val declared=StringTable.new (length events)
         val ()=List.app (fn event:C.Syntax.event =>
           case #values event of name::_ =>
             if not (kindIn ["fundef","strbind","sigbind","funbind","typbind","datbind","typespec","valspec","strspec",
-                            "exnspec","ExnDecl","ExnRepl","constructor"] event) orelse not (isSome (W.lookup (spelled,name))) then () else
+                            "exnspec","ExnDecl","ExnRepl","constructor"] event) orelse not (StringTable.member (spelled,name)) then () else
             (case firstName (event,name) of NONE => () | SOME start =>
-              case W.lookup (declared,nameKey (name,start)) of SOME found => found:=event:: !found
-              | NONE => W.add (declared,nameKey (name,start),ref [event]))
+              case StringTable.find (declared,nameKey (name,start)) of SOME found => found:=event:: !found
+              | NONE => StringTable.insert (declared,nameKey (name,start),ref [event]))
           | _ => ()) events
         fun smallest ([],best)=best
           | smallest (event::rest,NONE)=smallest(rest,SOME event)
           | smallest (event::rest,SOME prior)=smallest(rest,SOME(if #stop event- #start event< #stop prior- #start prior then event else prior))
         fun named (entry:entry)=smallest(List.filter (fn event => contains (event,#start entry,#stop entry))
-          (case W.lookup (declared,nameKey (#name entry,#start entry)) of SOME found => List.rev (!found) | NONE => []),NONE)
+          (case StringTable.find (declared,nameKey (#name entry,#start entry)) of SOME found => List.rev (!found) | NONE => []),NONE)
         val values=nesting (List.filter (kindIn ["DVal","DValRec"]) events)
         val firstExpression=firstWithin (List.filter (fn event:C.Syntax.event => String.isPrefix "E" (#kind event)) events)
         val firstType=firstWithin (List.filter (fn event:C.Syntax.event => String.isPrefix "Ty" (#kind event)) events)
@@ -112,22 +107,20 @@ struct
           if #category entry="value" then SOME (#start entry,#stop entry) else NONE) entries)
         (* whether exactly one value is named in event before an expression *)
         fun alone (event:C.Syntax.event,limit) =
-          let fun lower (lo,hi)=if lo>=hi then lo else
-                let val mid=lo+(hi-lo) div 2
-                in if #1 (Vector.sub (valueStops,mid))< #start event then lower (mid+1,hi) else lower (lo,mid) end
+          let val startAt=BinarySearch.lowerBound (fn ((pos,_),s) => Int.compare (pos,s)) (valueStops,#start event)
               fun count (at,found)=if at=Vector.length valueStops orelse found>1 then found else
                 let val (start,stop)=Vector.sub (valueStops,at)
                 in if start>=limit then found else count (at+1,if stop<=limit andalso stop<= #stop event then found+1 else found) end
-          in count (lower (0,Vector.length valueStops),0)=1 end
+          in count (startAt,0)=1 end
         fun valueDeclaration (entry:entry)=
           case innermost (values,#start entry,#stop entry) of NONE=>NONE
           | SOME event=>
               (case firstExpression event of NONE=>NONE | SOME expression=>
                 if #stop entry> #start expression orelse not (alone (event,#start expression)) then NONE
                 else SOME(event,expression))
-        val applied=W.table (length facts)
+        val applied=StringTable.new (length facts)
         val ()=List.app (fn fact:C.Analysis.fact => if null (#arguments fact) then () else
-          W.add (applied,nameKey (Int.toString (#start fact),#stop fact),())) facts
+          StringTable.insert (applied,nameKey (Int.toString (#start fact),#stop fact),())) facts
         val outers=List.map (fn (tag,kind) => (tag,nesting (List.filter (fn event:C.Syntax.event => #kind event=kind andalso
           (case #values event of "1"::_=>true | _=>false)) events)))
           [("fundef","DFun"),("strbind","DStructure"),("sigbind","DSignature"),("funbind","DFunctor")]
@@ -135,7 +128,7 @@ struct
           let val declaration=named entry
               val value=if #category entry="value" andalso not(isSome declaration) then valueDeclaration entry else NONE
               val functionValue=case value of NONE=>false | SOME(_,expression)=> #kind expression="EFn" orelse
-                isSome (W.lookup (applied,nameKey (Int.toString (#start expression),#stop expression)))
+                StringTable.member (applied,nameKey (Int.toString (#start expression),#stop expression))
               val functionSpec=case declaration of SOME event=> #kind event="valspec" andalso
                 (case firstType event of SOME ty=> #kind ty="TyArrow" | NONE=>false) | NONE=>false
               val tag=case declaration of NONE=>"" | SOME event=> #kind event
@@ -159,10 +152,13 @@ struct
     let val table=Vector.fromList symbols
         val count=Vector.length table
         val parents=Array.array (count,NONE)
-        fun less (i,j)=
+        fun cmpIdx (i,j)=
           let val a=Vector.sub (table,i) val b=Vector.sub (table,j)
-          in #start a< #start b orelse #start a= #start b andalso (#stop a> #stop b orelse #stop a= #stop b andalso i<j) end
-        val order=RuneLspStructure.sort less (List.tabulate (count,fn n => n))
+          in case Int.compare (#start a,#start b) of
+               EQUAL => (case Int.compare (#stop b,#stop a) of EQUAL => Int.compare (i,j) | ord => ord)
+             | ord => ord
+          end
+        val order=ListSort.sort cmpIdx (List.tabulate (count,fn n => n))
         fun encloses (i,child:symbol)=
           let val parent=Vector.sub (table,i) in #start parent<= #start child andalso #stop child<= #stop parent end
         fun sweep ([],_)=()

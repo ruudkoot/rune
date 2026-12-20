@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SQLITE_VFS`](../sig/SQLITE_VFS.md) |
 | Status | required |
-| Members | 43 |
+| Members | 44 |
 | Tests | not listed |
 | Source | [lib/sqlite/sqlite\_vfs.sml](../../../../lib/sqlite/sqlite_vfs.sml) |
 
@@ -46,6 +46,7 @@ What each means is on [`SQLITE_VFS`](../sig/SQLITE_VFS.md); the types are this s
 | val | [`fileSize`](../sig/SQLITE_VFS.md#val-filesize) | `file -> Position.int` |
 | val | [`fullPath`](../sig/SQLITE_VFS.md#val-fullpath) | `vfs * string -> string` |
 | val | [`lock`](../sig/SQLITE_VFS.md#val-lock) | `file * lock_level -> bool` |
+| val | [`lockRank`](../sig/SQLITE_VFS.md#val-lockrank) | `lock_level -> int` |
 | val | [`memVfs`](../sig/SQLITE_VFS.md#val-memvfs) | `unit -> vfs` |
 | val | [`openFile`](../sig/SQLITE_VFS.md#val-openfile) | `vfs * string * open_flag list -> file` |
 | val | [`randomBytes`](../sig/SQLITE_VFS.md#val-randombytes) | `vfs * int -> Word8Vector.vector` |

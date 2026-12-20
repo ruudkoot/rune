@@ -41,7 +41,7 @@ struct
   val capabilities = List.map
     (fn n => {name = "host:" ^ n, probe = "test -x " ^ quote (#program (get n)), hint = "run: make hosts HOSTS=" ^ n}) names
 
-  fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
+  val trim = Sh.trim
   type source = {path : string, host : bool, provides : string list, requires : string list}
   (* A library's index, as the compiler derives it from the library's build
      file and prints it (rune --basis-index; LibraryIndex), a line a file:
@@ -131,9 +131,14 @@ struct
         let
           val again = session ()
           val (status, output) = again []
-          val bad = if host = "polyml" then ["Error-", "Exception-", "Static Errors", ": error:"]
-                    else ["Error:", "uncaught exception"]
-          val built = not (List.exists (fn s => String.isSubstring s output) bad)
+          val built =
+            if host = "polyml" then
+              not (List.exists (fn s => String.isSubstring s output) ["Error-", "Exception-", "Static Errors", ": error:"])
+            else
+              not (List.exists (fn l => String.isPrefix "Error:" l
+                                        orelse String.isSubstring " Error:" l
+                                        orelse String.isSubstring "uncaught exception" l)
+                               (String.fields (fn c => c = #"\n") output))
         in {built = built, status = status, output = output, messages = output, again = again} end
     end
 

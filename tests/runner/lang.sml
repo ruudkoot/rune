@@ -39,14 +39,14 @@
    (`accept/NAME`). `tree` makes a suite's jobs. *)
 structure Lang =
 struct
-  fun env (name, default) = case OS.Process.getEnv name of SOME v => if v = "" then default else v | NONE => default
-  fun exists f = OS.FileSys.access (f, []) handle OS.SysErr _ => false
-  fun read f = (let val s = TextIO.openIn f in TextIO.inputAll s before TextIO.closeIn s end) handle IO.Io _ => ""
-  fun write (f, text) = let val s = TextIO.openOut f in TextIO.output (s, text); TextIO.closeOut s end
+  val env = Sh.env
+  val exists = Sh.exists
+  val read = Sh.read
+  val write = Sh.write
   (* with --accept, a golden file that differs is written, by one way only *)
   fun accept (writes, file, text) =
     if writes andalso !Run.accept then (write (file, text); SOME ("ACCEPTED", "wrote " ^ file)) else NONE
-  fun firstLine s = case String.fields (fn c => c = #"\n") s of l :: _ => l | [] => ""
+  val firstLine = fn s => case String.fields (fn c => c = #"\n") s of l :: _ => l | [] => ""
   (* the first line, with its end, as head -1 gives it *)
   fun headLine s = case CharVector.findi (fn (_, c) => c = #"\n") s of
                      SOME (i, _) => String.substring (s, 0, i + 1)
@@ -90,16 +90,7 @@ struct
                      NONE => acc
                    | SOME f => go (case one f of SOME p => p :: acc | NONE => acc)
       val found = go [] before OS.FileSys.closeDir d
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys : program list) =
-            if #name y < #name x then y :: merge (x :: xs, ys) else x :: merge (xs, y :: ys)
-      fun split (x :: y :: rest) = let val (a, b) = split rest in (x :: a, y :: b) end
-        | split xs = (xs, [])
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort xs = let val (a, b) = split xs in merge (sort a, sort b) end
-    in sort found end
+    in ListSort.sort (fn (a : program, b : program) => String.compare (#name a, #name b)) found end
     handle OS.SysErr _ => []
 
   (* the programs of a directory of Rune's, by name *)

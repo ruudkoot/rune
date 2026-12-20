@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure Word64 : WORD
+structure Word64 :> WORD
 ```
 
 Word64: the 64-bit words, and LargeWord, the widest ones, which is the same
@@ -31,7 +31,7 @@ What each means is on [`WORD`](../sig/WORD.md); the types are this structure's o
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`word`](../sig/WORD.md#type-word) | `Word64.word` |
+| type | [`word`](../sig/WORD.md#type-word) | *a type of its own* |
 | val | [`*`](../sig/WORD.md#val-op-star) | `Word64.word * Word64.word -> Word64.word` |
 | val | [`+`](../sig/WORD.md#val-op-plus) | `Word64.word * Word64.word -> Word64.word` |
 | val | [`-`](../sig/WORD.md#val-op-minus) | `Word64.word * Word64.word -> Word64.word` |

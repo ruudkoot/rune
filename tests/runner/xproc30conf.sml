@@ -9,39 +9,11 @@ struct
   val schNs = "http://purl.oclc.org/dsdl/schematron"
   val pNs = "http://www.w3.org/ns/xproc"
 
-  fun trim (s : string) : string =
-    let
-      val n = size s
-      fun lo i = if i < n andalso Char.isSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in
-      if a >= b then "" else String.substring (s, a, b - a)
-    end
-
-  fun fileExists path =
-    OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-
-  fun isDir path =
-    OS.FileSys.isDir path handle OS.SysErr _ => false
-
-  fun readFileText path =
-    let
-      val ins = TextIO.openIn path
-      val s = TextIO.inputAll ins handle ex => (TextIO.closeIn ins; raise ex)
-      val () = TextIO.closeIn ins
-    in s end
-
-  fun readFileBytes path =
-    let
-      val ins = BinIO.openIn path
-      fun loop acc =
-        let val v = BinIO.inputN (ins, 16384)
-        in if Word8Vector.length v = 0 then Word8Vector.concat (List.rev acc) else loop (v :: acc) end
-      val res = loop [] handle ex => (BinIO.closeIn ins; raise ex)
-      val () = BinIO.closeIn ins
-    in res end
+  val trim = Sh.trim
+  val fileExists = Sh.exists
+  val isDir = Sh.isDir
+  val readFileText = FileIo.readText
+  val readFileBytes = FileIo.readBytes
 
   fun normalizePath (p : string) : string =
     let
@@ -542,53 +514,23 @@ struct
     handle ex => (failN := !failN + 1; failuresRev := (testPath ^ ": parse error: " ^ General.exnMessage ex) :: !failuresRev)
 
   fun collectXmlFiles (dir : string) : string list =
-    let
-      val accRev = ref ([] : string list)
-      fun walk d =
-        let
-          val ds = OS.FileSys.openDir d
-          fun loop () =
-            case OS.FileSys.readDir ds of
-              NONE => OS.FileSys.closeDir ds
-            | SOME entry =>
-                if entry = "." orelse entry = ".." then loop ()
-                else
-                  let val full = normalizePath (d ^ "/" ^ entry)
-                  in
-                    if isDir full then walk full
-                    else if String.isSuffix ".xml" entry then accRev := full :: !accRev
-                    else ();
-                    loop ()
-                  end
-        in
-          loop () handle ex => (OS.FileSys.closeDir ds; raise ex)
-        end
-      val () = if isDir dir then walk dir else if fileExists dir then accRev := [dir] else ()
-      (* Simple insertion sort for deterministic ordering *)
-      fun sort [] = []
-        | sort (x :: xs) =
-            let
-              fun ins (y, []) = [y]
-                | ins (y, z :: zs) = if y <= z then y :: z :: zs else z :: ins (y, zs)
-            in ins (x, sort xs) end
-    in
-      sort (!accRev)
-    end
+    if isDir dir then ConfHarness.walkFiles {root = dir, exts = [".xml"]}
+    else if fileExists dir then [dir]
+    else []
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val dirRef = ref (case OS.Process.getEnv "RUNE_XPROC30_DIR" of SOME d => d | NONE => "/tmp/xproc-3.0-test-suite")
-      val filterRef = ref (NONE : string option)
       val limitRef = ref (NONE : int option)
-      val maxPrintRef = ref 40
+      val maxPrintRef = ref (if List.exists (fn a => a = "--max-print" orelse a = "--max-errors" orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args then #maxPrint opts else 40)
       fun parse [] = ()
         | parse ("--dir" :: d :: rest) = (dirRef := d; parse rest)
-        | parse ("--filter" :: f :: rest) = (filterRef := SOME f; parse rest)
         | parse ("--limit" :: l :: rest) = (limitRef := Int.fromString l; parse rest)
         | parse ("--max-failures" :: m :: rest) =
             (case Int.fromString m of SOME n => maxPrintRef := n | NONE => (); parse rest)
         | parse (d :: rest) = (dirRef := d; parse rest)
-      val () = parse args
+      val () = parse (#rest opts)
 
       val dir = !dirRef
       val () =
@@ -598,32 +540,35 @@ struct
         else ()
 
       val files0 = collectXmlFiles dir
-      val files1 =
-        case !filterRef of
-          NONE => files0
-        | SOME f => List.filter (fn p => String.isSubstring f p) files0
+      val files1 = List.filter (fn p => ConfHarness.matchesFilter (opts, p)) files0
       val files =
         case !limitRef of
           NONE => files1
         | SOME lim => if List.length files1 > lim then List.take (files1, lim) else files1
 
+      val tally = ConfHarness.newTally {suite = "xproc30conf", maxPrint = !maxPrintRef}
       val passN = ref 0
       val failN = ref 0
       val skipN = ref 0
       val failuresRev = ref ([] : string list)
 
-      val () = List.app (fn f => runTestFile (f, passN, failN, skipN, failuresRev)) files
-
-      val failures = List.rev (!failuresRev)
-      val shown = if List.length failures > !maxPrintRef then List.take (failures, !maxPrintRef) else failures
-      val () = List.app (fn m => print ("  FAIL " ^ m ^ "\n")) shown
-      val total = !passN + !failN + !skipN
-      val status = if !failN = 0 then "PASS" else "FAIL"
+      val () =
+        List.app (fn f =>
+          let
+            val prevP = !passN
+            val prevF = !failN
+            val prevS = !skipN
+            val () = runTestFile (f, passN, failN, skipN, failuresRev)
+          in
+            if !passN > prevP then ConfHarness.recordPass (tally, f) else ();
+            if !skipN > prevS then ConfHarness.recordSkip (tally, f, "") else ();
+            if !failN > prevF then
+              let val msg = case !failuresRev of m :: _ => m | [] => f
+              in ConfHarness.recordFail (tally, msg, "") end
+            else ()
+          end) files
+      val st = ConfHarness.finish tally
     in
-      print (status ^ " xproc30conf: " ^ Int.toString (!passN) ^ " pass, " ^
-             Int.toString (!failN) ^ " fail, " ^
-             Int.toString (!skipN) ^ " skipped, " ^
-             Int.toString total ^ " total\n");
-      if !failN = 0 then () else Posix.Process.exit 0w1
+      if OS.Process.isSuccess st then () else Posix.Process.exit 0w1
     end
 end

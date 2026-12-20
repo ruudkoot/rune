@@ -76,95 +76,39 @@ struct
     lower : options
   }
 
-  (* ---- Built-in Mid types and target integer bounds ---- *)
+  (* ---- Built-in Mid types and target integer bounds (via MidBuilder) ---- *)
 
-  val realTy : Ty.ty = Ty.con (#stamp Types.realTycon, #name Types.realTycon, [])
-  val intinfTy : Ty.ty = Ty.con (#stamp Types.intinfTycon, #name Types.intinfTycon, [])
-  fun arrayTy t = Ty.con (#stamp Types.arrayTycon, #name Types.arrayTycon, [t])
-  fun vectorTy t = Ty.con (#stamp Types.vectorTycon, #name Types.vectorTycon, [t])
+  val realTy = MidBuilder.realTy
+  val intinfTy = MidBuilder.intinfTy
+  val arrayTy = MidBuilder.arrayTy
+  val vectorTy = MidBuilder.vectorTy
+  val fixMin = MidBuilder.fixMin
+  val fixMax = MidBuilder.fixMax
+  val addSafeMin = MidBuilder.addSafeMin
+  val addSafeMax = MidBuilder.addSafeMax
+  val mulSafeMin = MidBuilder.mulSafeMin
+  val mulSafeMax = MidBuilder.mulSafeMax
+  val fitsFixnum = MidBuilder.fitsFixnum
+  val exportNumber = MidBuilder.exportNumber
 
-  fun fixMin () : IntInf.int =
-    IntInf.~ (IntInf.pow (IntInf.fromInt 2, !Target.intBits - 1))
-  fun fixMax () : IntInf.int =
-    IntInf.- (IntInf.pow (IntInf.fromInt 2, !Target.intBits - 1), IntInf.fromInt 1)
-  fun addSafeMin () : IntInf.int =
-    IntInf.~ (IntInf.pow (IntInf.fromInt 2, !Target.intBits - 2))
-  fun addSafeMax () : IntInf.int =
-    IntInf.- (IntInf.pow (IntInf.fromInt 2, !Target.intBits - 2), IntInf.fromInt 1)
-  fun mulSafeMin () : IntInf.int =
-    IntInf.~ (IntInf.pow (IntInf.fromInt 2, (!Target.intBits - 1) div 2 - 1))
-  fun mulSafeMax () : IntInf.int =
-    IntInf.- (IntInf.pow (IntInf.fromInt 2, (!Target.intBits - 1) div 2 - 1), IntInf.fromInt 1)
+  (* ---- Mid AST builder helpers (via MidBuilder) ---- *)
 
-  fun fitsFixnum (z : IntInf.int) : bool =
-    IntInf.>= (z, fixMin ()) andalso IntInf.<= (z, fixMax ())
-
-  fun exportNumber (name : string) : int =
-    65536 + valOf (StringCvt.scanString (Int.scan StringCvt.HEX) (String.substring (Pickle.hash name, 0, 6)))
-
-  (* ---- Mid AST builder helpers ---- *)
-
-  fun fresh () : int = Stamp.fresh ()
-  fun aVar v = M.Var (v, [])
-  fun aGlob g = M.Global (g, [])
-  fun cInt (n : int) = M.Const (Literal.CInt (IntInf.fromInt n), Ty.int)
-  fun cIntInf (z : IntInf.int) = M.Const (Literal.CInt z, Ty.int)
-  fun cBool (b : bool) = M.Con0 (if b then 1 else 0, Ty.bool)
-  fun cStr (s : string) = M.Const (Literal.CString s, Ty.string)
-
-  fun let1 (ty : Ty.ty, r : M.rhs, k : M.atom -> M.exp) : M.exp =
-    let val v = fresh () in M.Let (v, ([], ty), r, k (aVar v)) end
-
-  fun letU (r : M.rhs, b : M.exp) : M.exp =
-    M.Let (fresh (), ([], Ty.unit), r, b)
-
-  fun prim1 (name, t1, res, a) =
-    M.Prim (name, Ty.arrow (t1, res), [a])
-  fun prim2 (name, t1, t2, res, a, b) =
-    M.Prim (name, Ty.arrow (Ty.tuple [t1, t2], res), [a, b])
-  fun prim3 (name, t1, t2, t3, res, a, b, c) =
-    M.Prim (name, Ty.arrow (Ty.tuple [t1, t2, t3], res), [a, b, c])
-
-  fun emitVector (elemTy : Ty.ty, defaultAtom : M.atom, elems : M.atom list, k : M.atom -> M.exp) : M.exp =
-    let val n = List.length elems in
-      let1 (arrayTy elemTy, prim2 ("array_new", Ty.int, elemTy, arrayTy elemTy, cInt n, defaultAtom), fn arr =>
-        let
-          fun fill (_, []) =
-                let1 (vectorTy elemTy, prim1 ("array_to_vector", arrayTy elemTy, vectorTy elemTy, arr), k)
-            | fill (i, a :: rest) =
-                letU (prim3 ("array_update", arrayTy elemTy, Ty.int, elemTy, Ty.unit, arr, cInt i, a),
-                  fill (i + 1, rest))
-        in
-          fill (0, elems)
-        end)
-    end
-
-  fun formatFiniteReal (r : real) : string =
-    let
-      val raw = Real.fmt StringCvt.EXACT r
-      val cleaned = String.translate (fn #"-" => "~" | #"+" => "" | c => String.str c) raw
-      val hasDotOrExp = CharVector.exists (fn c => c = #"." orelse c = #"E" orelse c = #"e") cleaned
-    in
-      if hasDotOrExp then cleaned else cleaned ^ ".0"
-    end
-
+  val fresh = MidBuilder.fresh
+  val aVar = MidBuilder.aVar
+  val aGlob = MidBuilder.aGlob
+  val cInt = MidBuilder.cInt
+  val cIntInf = MidBuilder.cIntInf
+  val cBool = MidBuilder.cBool
+  val cStr = MidBuilder.cStr
+  val let1 = MidBuilder.let1
+  val letU = MidBuilder.letU
+  val prim1 = MidBuilder.prim1
+  val prim2 = MidBuilder.prim2
+  val prim3 = MidBuilder.prim3
+  val emitVector = MidBuilder.emitVector
+  val formatFiniteReal = MidBuilder.formatFiniteRealExact
   fun emitReal (r : real, k : M.atom -> M.exp) : M.exp =
-    if Real.isNan r then
-      let1 (realTy, prim2 ("real_div", realTy, realTy, realTy,
-                           M.Const (Literal.CReal "0.0", realTy),
-                           M.Const (Literal.CReal "0.0", realTy)), k)
-    else if not (Real.isFinite r) then
-      let val num = if Real.> (r, 0.0) then "1.0" else "~1.0" in
-        let1 (realTy, prim2 ("real_div", realTy, realTy, realTy,
-                             M.Const (Literal.CReal num, realTy),
-                             M.Const (Literal.CReal "0.0", realTy)), k)
-      end
-    else if Real.== (r, 0.0) then
-      let val s = if Real.signBit r then "~0.0" else "0.0" in
-        k (M.Const (Literal.CReal s, realTy))
-      end
-    else
-      k (M.Const (Literal.CReal (formatFiniteReal r), realTy))
+    MidBuilder.emitRealWith MidBuilder.formatFiniteRealExact (r, k)
 
   (* ---- Lowering environment and context ---- *)
 
@@ -255,9 +199,7 @@ struct
   type ctx = {
     st : cl_types,
     support : Abi.layer,
-    imports : (int * Link.key * M.scheme * bool) list ref,
-    importByKey : int StringMap.map ref,
-    supportSyms : int StringMap.map ref,
+    impReg : MidBuilder.import_registry,
     valDefs : M.def list ref,
     symCache : int StringMap.map ref,
     strCache : int StringMap.map ref,
@@ -280,40 +222,19 @@ struct
   fun funNameKey (C.FunSym sr) = "sym:" ^ C.symRefToString sr
     | funNameKey (C.FunSetf sr) = "setf:" ^ C.symRefToString sr
 
-  fun keyStr ({unit, number} : Link.key) : string =
-    unit ^ "\000" ^ Int.toString number
-
   fun registerImport (cx : ctx, key : Link.key, paramTys : Ty.ty list, resTy : Ty.ty, isFun : bool) : int =
-    let val ks = keyStr key in
-      case StringMap.find (!(#importByKey cx), ks) of
-        SOME st => st
-      | NONE =>
-          let
-            val st = fresh ()
-            val ty =
-              case paramTys of
-                [] => resTy
-              | [t1] => Ty.arrow (t1, resTy)
-              | ts => List.foldr Ty.arrow resTy ts
-            val sc : M.scheme = ([], ty)
-          in
-            #importByKey cx := StringMap.insert (!(#importByKey cx), ks, st);
-            #imports cx := (st, key, sc, isFun) :: !(#imports cx);
-            st
-          end
-    end
+    MidBuilder.registerImport (#impReg cx, key, paramTys, resTy, isFun)
 
   fun supportSym (cx : ctx, name : string, argTy : Ty.ty, resTy : Ty.ty) : int =
-    case StringMap.find (!(#supportSyms cx), name) of
-      SOME st => st
-    | NONE =>
-        (case Abi.find (#support cx, name) of
-           SOME s =>
-             let val st = registerImport (cx, #key s, [argTy], resTy, false) in
-               #supportSyms cx := StringMap.insert (!(#supportSyms cx), name, st);
-               st
-             end
-         | NONE => raise LowerError ("missing support symbol: " ^ name))
+    MidBuilder.supportSym {
+      reg = #impReg cx,
+      layer = #support cx,
+      name = name,
+      argTy = argTy,
+      resTy = resTy,
+      isFun = false,
+      onMissing = fn msg => LowerError msg
+    }
 
   (* ClSupport imports *)
   fun rtInit cx = supportSym (cx, "ClSupport.rt_init", Ty.unit, Ty.unit)
@@ -2538,9 +2459,7 @@ struct
       val st = Abi.registerClTypes ()
       val clTy = #clTy st
 
-      val imports : (int * Link.key * M.scheme * bool) list ref = ref []
-      val importByKey : int StringMap.map ref = ref StringMap.empty
-      val supportSyms : int StringMap.map ref = ref StringMap.empty
+      val impReg = MidBuilder.newImportRegistry ()
       val valDefs : M.def list ref = ref []
       val symCache : int StringMap.map ref = ref StringMap.empty
       val strCache : int StringMap.map ref = ref StringMap.empty
@@ -2555,25 +2474,12 @@ struct
 
       fun registerImpFun (imp as {name, key, arity, touchesMV} : imported_fun, m) =
         let
-          val ks = keyStr key
           val paramTys =
             case arity of
               NONE => [vectorTy clTy]
             | SOME 0 => [Ty.unit]
             | SOME n => List.tabulate (n, fn _ => clTy)
-          val fnTy =
-            case paramTys of
-              [t1] => Ty.arrow (t1, clTy)
-            | ts => List.foldr Ty.arrow clTy ts
-          val impSt =
-            case StringMap.find (!importByKey, ks) of
-              SOME s => s
-            | NONE =>
-                let val s = fresh () in
-                  importByKey := StringMap.insert (!importByKey, ks, s);
-                  imports := (s, key, ([], fnTy), true) :: !imports;
-                  s
-                end
+          val impSt = MidBuilder.registerImport (impReg, key, paramTys, clTy, true)
         in
           StringMap.insert (m, funNameKey name, {stamp = impSt, arity = arity, touchesMV = touchesMV})
         end
@@ -2593,9 +2499,7 @@ struct
       val cx0 : ctx = {
         st = st,
         support = support,
-        imports = imports,
-        importByKey = importByKey,
-        supportSyms = supportSyms,
+        impReg = impReg,
         valDefs = valDefs,
         symCache = symCache,
         strCache = strCache,
@@ -2625,9 +2529,7 @@ struct
       val cx : ctx = {
         st = #st cx0,
         support = #support cx0,
-        imports = #imports cx0,
-        importByKey = #importByKey cx0,
-        supportSyms = #supportSyms cx0,
+        impReg = impReg,
         valDefs = #valDefs cx0,
         symCache = #symCache cx0,
         strCache = #strCache cx0,
@@ -2783,7 +2685,7 @@ struct
     in
       {
         mid = midProg,
-        imports = List.rev (!imports),
+        imports = MidBuilder.importEntries impReg,
         exports = midExports,
         funExports = funExports,
         evalReachable = #evalReachable optRes,
@@ -2793,82 +2695,23 @@ struct
 
   fun compileMidUnit ({identity, lower = opts, lowered} : {identity : string, lower : options, lowered : lowered}) =
     let
-      val () = if identity = "" then raise LowerError "unit identity must be non-empty" else ()
       val _ = opts
-      val savedWhole = !Pass.whole
-      val savedImp = !MidLint.importedScheme
-      val savedKnown = !Lower.knownBefore
-      fun restore () =
-        (Pass.whole := savedWhole;
-         MidLint.importedScheme := savedImp;
-         Lower.knownBefore := savedKnown)
+      val u = MidBuilder.compileMidUnit {
+        identity = identity,
+        mid = #mid lowered,
+        imports = #imports lowered,
+        exports = #exports lowered,
+        onError = LowerError
+      }
+      val fExports : exported_fun list =
+        List.map (fn fe => {
+          name = #name fe,
+          key = {unit = identity, number = exportNumber (#exportName fe)},
+          arity = #arity fe,
+          touchesMV = #touchesMV fe
+        }) (#funExports lowered)
     in
-      (let
-         val impSchemes =
-           List.foldl (fn ((st, _, sc, _), m) => IntMap.insert (m, st, sc))
-                      IntMap.empty (#imports lowered)
-         val impKeys =
-           List.foldl (fn ((st, k, _, _), m) => IntMap.insert (m, st, k))
-                      IntMap.empty (#imports lowered)
-         val known =
-           List.foldl (fn ((st, _, _, isFun), m) => if isFun then IntMap.insert (m, st, ()) else m)
-                      IntMap.empty (#imports lowered)
-         val expNames =
-           List.foldl (fn ((st, nm), m) => IntMap.insert (m, st, nm))
-                      IntMap.empty (#exports lowered)
-         val () = Pass.whole := false
-         val () = MidLint.importedScheme := (fn g => IntMap.find (impSchemes, g))
-         val () = Lower.knownBefore := known
-         val mid = MidPipeline.midStage NONE (fn m => m) (#mid lowered)
-         val low = MidPipeline.lowOfMid MidPipeline.standardPasses mid
-         val code = MidPipeline.targetStage low
-         val sc : Link.sessionCode = {
-           code = code,
-           globals = IntMap.listItemsi (!Code.globals),
-           defines = Link.defines low,
-           imports = List.map (fn (s, i) => (i, s)) (IntMap.listItemsi (!Lower.imported)),
-           exports = IntMap.listItemsi (!Lower.globalFids)
-         }
-         val privates : int IntMap.map ref = ref IntMap.empty
-         fun keyOf (s : int) : Link.key =
-           if s = Link.next then Link.nextKey
-           else
-             case IntMap.find (impKeys, s) of
-               SOME k => k
-             | NONE =>
-                 case IntMap.find (expNames, s) of
-                   SOME nm => {unit = identity, number = exportNumber nm}
-                 | NONE =>
-                     {unit = identity,
-                      number =
-                        case IntMap.find (!privates, s) of
-                          SOME n => n
-                        | NONE =>
-                            let val n = IntMap.numItems (!privates) in
-                              privates := IntMap.insert (!privates, s, n); n
-                            end}
-         fun byPlace (place : 'a -> int) (l : 'a list) : 'a list =
-           IntMap.listItems (List.foldl (fn (x, m) => IntMap.insert (m, place x, x)) IntMap.empty l)
-         val u : Link.unitCode = {
-           code = #code sc,
-           identity = identity,
-           provenance = NONE,
-           globals = byPlace #2 (List.map (fn (s, ix) => (keyOf s, ix)) (#globals sc)),
-           imports = byPlace #1 (List.map (fn (ix, s) => (ix, keyOf s)) (#imports sc)),
-           exports = byPlace #1 (List.map (fn (s, ix) => (#number (keyOf s), ix)) (#exports sc))
-         }
-         val fExports : exported_fun list =
-           List.map (fn fe => {
-             name = #name fe,
-             key = {unit = identity, number = exportNumber (#exportName fe)},
-             arity = #arity fe,
-             touchesMV = #touchesMV fe
-           }) (#funExports lowered)
-       in
-         restore ();
-         {unit = u, funs = fExports, evalReachable = #evalReachable lowered}
-       end)
-      handle e => (restore (); raise e)
+      {unit = u, funs = fExports, evalReachable = #evalReachable lowered}
     end
 
   fun compileUnit ({identity, lower = opts} : unit_options, prog0 : C.program) =

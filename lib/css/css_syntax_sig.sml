@@ -11,9 +11,8 @@ signature CSS_SYNTAX =
 sig
   (* ---- Tokens and spans ---- *)
 
-  (* Source location of a token: 0-based byte offsets in the original input and
-     1-based line and column numbers. *)
-  type span = {startByte : int, endByte : int, line : int, col : int}
+  (* Source location of a token (`CssPos.span`). *)
+  type span = CssPos.span
 
   (* Lexical tokens defined by CSS Syntax Module Level 3. *)
   datatype token =

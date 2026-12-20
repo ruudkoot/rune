@@ -29,9 +29,7 @@ struct
   (* root: its directory; libraryRoots: the directories it names *)
   type t = {root : string, file : string, libraryRoots : string list, targets : target list}
 
-  fun onWindows () : bool =
-    List.exists (fn (key,value) => key="sysname" andalso value="Windows") (Posix.ProcEnv.uname ())
-    handle OS.SysErr _ => false
+  val onWindows : unit -> bool = Color.onWindows
 
   fun here () = OS.FileSys.getDir () handle OS.SysErr _ => "."
 

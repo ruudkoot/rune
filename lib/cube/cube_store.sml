@@ -32,7 +32,7 @@ struct
 
   exception StoreError of string
 
-  fun lowerAscii (s : string) : string = String.map Char.toLower s
+  val lowerAscii = CubeUtil.lowerAscii
 
   structure StoreKey =
   struct

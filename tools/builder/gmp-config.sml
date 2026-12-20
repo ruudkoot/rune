@@ -3,7 +3,7 @@ struct
   open BuildCommon
   structure O=BuildOptions
   val probe="\n#include <stdio.h>\n#include <gmp.h>\nint main(void) {\n  unsigned major = 0, minor = 0, patch = 0;\n  printf(\"%d.%d.%d\\n%s\\n%d\\n%d\\n%d\\n\", __GNU_MP_VERSION,\n    __GNU_MP_VERSION_MINOR, __GNU_MP_VERSION_PATCHLEVEL, gmp_version,\n    GMP_NUMB_BITS, mp_bits_per_limb, GMP_NAIL_BITS);\n  /* Reject unsupported ABI metadata before using arithmetic objects. */\n  if (__GNU_MP_VERSION < 6 || (__GNU_MP_VERSION == 6 && __GNU_MP_VERSION_MINOR < 3) ||\n      sscanf(gmp_version, \"%u.%u.%u\", &major, &minor, &patch) != 3 ||\n      major != __GNU_MP_VERSION || (major == 6 && minor < 3) ||\n      GMP_NUMB_BITS != mp_bits_per_limb || GMP_NAIL_BITS != 0) return 0;\n  mpz_t x; mpz_init_set_ui(x, 17); mpz_mul(x, x, x);\n  if (mpz_cmp_ui(x, 289)) return 1;\n  mpz_clear(x);\n  return 0;\n}\n"
-  fun canonical value =case value of Json.Object entries => Json.Object (List.map (fn (key,v) => (key,canonical v)) (sort (fn ((a,_),(b,_)) => a<b) entries))
+  fun canonical value =case value of Json.Object entries => Json.Object (List.map (fn (key,v) => (key,canonical v)) (ListSort.sort (fn ((a,_),(b,_)) => String.compare (a,b)) entries))
        | Json.Array values => Json.Array (List.map canonical values) | _ => value
   fun asciiString source =
     let fun hex c="\\u" ^ StringCvt.padLeft #"0" 4 (String.map Char.toLower (Int.fmt StringCvt.HEX c))

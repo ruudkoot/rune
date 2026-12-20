@@ -2,23 +2,18 @@
 structure LspDocumentsBench =
 struct
   structure M=LspPosition
+  structure LC=LspCommon
   exception Failed of string
-  fun hash text=Hex.encodeString (Sha256.digest text)
-  fun write (file,text)=let val out=TextIO.openOut file in TextIO.output (out,text);TextIO.closeOut out end
+  fun hash text=Hex.encode (Sha256.digestString text)
+  val write=LC.writeFile
   fun sample label repetition phase action =
-    let val stats=Runtime.stats ()
-        val cpu=Timer.startCPUTimer ()
-        val start=Runtime.clock ()
-        val result=action ()
-        val wall=Time.- (Runtime.clock (),start)
-        val used=Timer.checkCPUTimer cpu
-        val afterStats=Runtime.stats ()
+    let val (result,m)=LC.sampleCpu action
         val value=Json.Object [("fixture",Json.String label),("repetition",Json.int repetition),("phase",Json.String phase),
-          ("wall_us",Json.Number (LargeInt.toString (Time.toMicroseconds wall))),
-          ("cpu_us",Json.Number (LargeInt.toString (Time.toMicroseconds (Time.+ (#usr used,#sys used))))),
-          ("allocated_bytes",Json.int (#bytes afterStats- #bytes stats)),
-          ("allocated_objects",Json.int (#objects afterStats- #objects stats)),
-          ("instructions",Json.int (#instructions afterStats- #instructions stats))]
+          ("wall_us",Json.Number (LargeInt.toString (#wallUs m))),
+          ("cpu_us",Json.Number (LargeInt.toString (#cpuUs m))),
+          ("allocated_bytes",Json.int (#bytes m)),
+          ("allocated_objects",Json.int (#objects m)),
+          ("instructions",Json.int (#instructions m))]
     in (result,value) end
   fun run {out,repetitions,warmup,machine} =
     let val ()=if repetitions<1 orelse repetitions>1000 orelse warmup<0 orelse warmup>100 then raise Failed "invalid repetition count" else ()

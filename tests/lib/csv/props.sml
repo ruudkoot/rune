@@ -165,9 +165,14 @@ struct
     isDigits (stripSign s) andalso
     ((isSome (Int.fromString (toSmlIntText s))) handle Overflow => false)
 
+  val minInt64 : IntInf.int = valOf (IntInf.fromString "~9223372036854775808")
+  val maxInt64 : IntInf.int = valOf (IntInf.fromString "9223372036854775807")
+
   fun isCsvInt64 s =
     isDigits (stripSign s) andalso
-    ((isSome (Int64.fromString (toSmlIntText s))) handle Overflow => false)
+    (case IntInf.fromString (toSmlIntText s) of
+       SOME v => IntInf.>= (v, minInt64) andalso IntInf.<= (v, maxInt64)
+     | NONE => false)
 
   fun isCsvReal s =
     let

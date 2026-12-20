@@ -6,9 +6,9 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`SIMPLEX`](sig/SIMPLEX.md) | 19 | 19 | 100% | 13 | 13 |
-| [`SIMPLEX_FIELD`](sig/SIMPLEX_FIELD.md) | 14 | 14 | 100% | 11 | 11 |
-| **all** | 33 | 33 | 100% | 24 | 24 |
+| [`SIMPLEX`](sig/SIMPLEX.md) | 27 | 27 | 100% | 18 | 18 |
+| [`SIMPLEX_FIELD`](sig/SIMPLEX_FIELD.md) | 15 | 15 | 100% | 12 | 12 |
+| **all** | 42 | 42 | 100% | 30 | 30 |
 
 ## Members a signature describes
 
@@ -17,7 +17,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 38 members, of which 38 (100%) are described by a signature.
+2 structures have a page, with 54 members, of which 54 (100%) are described by a signature.
 
 ---
 

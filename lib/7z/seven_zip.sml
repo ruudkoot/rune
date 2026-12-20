@@ -11,7 +11,7 @@ struct
     | CorruptHeader
     | CorruptFolder
     | DuplicateEntry
-    | UnsafePath of SevenZipFormat.path_issue
+    | UnsafePath of ArchivePath.path_issue
     | OutputLimitExceeded
     | RatioLimitExceeded
     | EntryLimitExceeded
@@ -945,9 +945,9 @@ struct
       val () = Vector.app (fn e : entry =>
         let val nm = #name e
         in
-          (case SevenZipFormat.validateSafePath nm of
-             SevenZipFormat.SafePath _ => ()
-           | SevenZipFormat.UnsafePath iss => add (SeverityWarning, UnsafePath iss, SOME nm, "unsafe path: " ^ nm));
+          (case ArchivePath.validateSafePath nm of
+             ArchivePath.SafePath _ => ()
+           | ArchivePath.UnsafePath iss => add (SeverityWarning, UnsafePath iss, SOME nm, "unsafe path: " ^ nm));
           if StringSet.member (!seen, nm) then add (SeverityWarning, DuplicateEntry, SOME nm, "duplicate entry: " ^ nm)
           else seen := StringSet.add (!seen, nm);
           totU := IntInf.+ (!totU, #size e);

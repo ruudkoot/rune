@@ -23,6 +23,7 @@
    line at a time, whose transcript is what it always was (D24). *)
 structure ReplFront =
 struct
+  structure Common = ReplFront
   (* ---- the command line (D25) ---- *)
 
   type options = {quiet : bool, exprs : string list, init : bool, color : Color.choice, basic : bool,
@@ -139,42 +140,25 @@ struct
        files = !files, engine = !engine, mode = !mode, libraries = !libraries, libDir = !libDir}
     end
 
-  fun env (name : string) : string = case OS.Process.getEnv name of SOME v => v | NONE => ""
-
   (* the init file: $XDG_CONFIG_HOME/rune/init.sml, %APPDATA%\rune\init.sml,
      or ~/.config/rune/init.sml, by the first of those variables set *)
-  fun initFile () : string option =
-    let
-      fun under (d, rest) = if d = "" then NONE else SOME (OS.Path.concat (d, rest))
-      val chosen =
-        case under (env "XDG_CONFIG_HOME", "rune/init.sml") of
-          SOME f => SOME f
-        | NONE =>
-            case under (env "APPDATA", "rune/init.sml") of
-              SOME f => SOME f
-            | NONE => under (env "HOME", ".config/rune/init.sml")
-    in
-      case chosen of
-        SOME f => if (OS.FileSys.access (f, [OS.FileSys.A_READ]) handle OS.SysErr _ => false) then SOME f else NONE
-      | NONE => NONE
-    end
+  fun initFile () : string option = Common.defaultInitFile "rune/init.sml"
 
   (* ---- what the REPL shows, in the palette's roles ---- *)
 
-  val session : TerminalSession.t ref = ref (TerminalSession.create {editing = false})
+  val session : TerminalSession.t ref = Common.termSession
   (* whether entries are read with the editor; else the basic mode *)
   val editing = ref false
   (* whether the terminal takes the marks of OSC 133 *)
   val marking = ref false
 
-  fun paint (role : string) (s : string) : string =
-    case !ReplHighlight.theme of NONE => s | SOME t => Color.paintIn t role s
+  val paint : string -> string -> string = Common.paint
 
-  fun out (s : string) = (TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
+  val out : string -> unit = Common.out
 
   (* a mark for the terminal: A before the prompt, C before the output, D
      and the status after it *)
-  fun mark (code : string) = TerminalSession.mark (!session, code)
+  val mark : string -> unit = Common.mark
 
   (* Where the program left a line unfinished, what the REPL says next goes
      on a line of its own: on a terminal, the mark of a partial line (zsh's
@@ -182,9 +166,9 @@ struct
      what the REPL writes after code has run -- a `%` and the line's width
      of blanks, which wrap only where the cursor was not at the start, and
      are taken back there. *)
-  fun freshLine () = TerminalSession.freshLine (!session, paint "repl.partial-line" "%")
+  val freshLine : unit -> unit = Common.freshLine
   (* code is about to run, which may leave a line unfinished *)
-  fun running () = TerminalSession.noteRunning (!session)
+  val running : unit -> unit = Common.noteRunning
 
   (* ---- documents laid out (D16) ---- *)
 
@@ -221,12 +205,12 @@ struct
 
   (* how wide what the REPL prints is laid out: the terminal's width where
      entries are edited, else Compiler.lineLength *)
-  fun width () : int = TerminalSession.width (!session, !RuneCompiler.lineLength)
+  fun width () : int = Common.width (!RuneCompiler.lineLength)
 
   (* a document laid out, in the palette's styles where there are colours,
      its annotations given their roles by roleOf *)
   fun renderAs (roleOf : 'a -> string) (d : 'a Pretty.doc) : string =
-    case !ReplHighlight.theme of
+    case !Common.theme of
       NONE => Pretty.render (width ()) d
     | SOME t =>
         let
@@ -273,25 +257,24 @@ struct
   val holding = ref false
 
   (* the terminal quiet while a declaration or command runs *)
-  fun hold () = (TerminalSession.hold (!session); holding := TerminalSession.holding (!session))
+  fun hold () = (Common.hold (); holding := Common.holding ())
 
-  fun release () = (TerminalSession.release (!session); holding := TerminalSession.holding (!session))
+  fun release () = (Common.release (); holding := Common.holding ())
 
   (* f () with the terminal as at a shell, where it is held quiet: a read of
      the standard input by the program *)
   fun shellLike (f : unit -> 'a) : 'a =
-    (TerminalSession.shellLike (!session, fn () =>
-       (holding := TerminalSession.holding (!session); f ()))
-     before (holding := TerminalSession.holding (!session)))
-    handle e => (holding := TerminalSession.holding (!session); raise e)
+    (Common.shellLike (fn () => (holding := Common.holding (); f ()))
+     before (holding := Common.holding ()))
+    handle e => (holding := Common.holding (); raise e)
 
   (* TextIO.stdIn over a reader that reads as at a shell (shellLike); what the
      stream had read ahead is kept in front of it *)
-  fun wrapStdIn () : unit = TerminalSession.wrapStdIn (!session)
+  val wrapStdIn : unit -> unit = Common.wrapStdIn
 
   (* ---- reading an entry with the editor ---- *)
 
-  val history : PromptHistory.history option ref = ref NONE
+  val history : PromptHistory.history option ref = Common.historyRef
 
   datatype entry = Entry of string | Interrupted | EndOfInput
 
@@ -301,44 +284,48 @@ struct
     in Substring.size t >= 2 andalso Substring.sub (t, 0) = #":" andalso Char.isAlpha (Substring.sub (t, 1)) end
 
   (* the editor's keys: Emacs's, or Vi's modes (:set keys) *)
-  val keys : LineEdit.keys ref = ref LineEdit.Emacs
+  val keys : LineEdit.keys ref = Common.keysRef
 
   fun config (sessionEnv : Env.env, isWhole : string -> bool) : LineEdit.config =
-    let val st = ReplHighlight.styleOf
-    in
-      {prompt = !RuneCompiler.prompt1, continuation = !RuneCompiler.prompt2,
-       (* the text as it is at Enter: a string open at its end runs into
-          the end of a line *)
-       isComplete = fn t => CharVector.all Char.isSpace t orelse isCommand t
-                            orelse (ReplScan.complete (ReplScan.ofText (t ^ "\n")) andalso isWhole t),
-       complete = ReplComplete.complete sessionEnv,
-       (* what Tab would add, shown faintly at the end (ReplComplete.hinter) *)
-       hint = ReplComplete.hinter sessionEnv,
-       highlight = ReplHighlight.highlight sessionEnv,
-       styles = {prompt = st "repl.prompt", hint = st "repl.hint", menu = st "repl.menu", search = st "repl.search",
-                 control = st "syn.error", mark = st "repl.partial-line"},
-       bindings = #bindings LineEdit.defaults, escapeTimeout = #escapeTimeout LineEdit.defaults,
-       policy = Device.policy (), basic = false, keys = !keys}
-    end
+    {prompt = !RuneCompiler.prompt1, continuation = !RuneCompiler.prompt2,
+     (* the text as it is at Enter: a string open at its end runs into
+        the end of a line *)
+     isComplete = fn t => CharVector.all Char.isSpace t orelse isCommand t
+                          orelse (ReplScan.complete (ReplScan.ofText (t ^ "\n")) andalso isWhole t),
+     complete = ReplComplete.complete sessionEnv,
+     (* what Tab would add, shown faintly at the end (ReplComplete.hinter) *)
+     hint = ReplComplete.hinter sessionEnv,
+     highlight = ReplHighlight.highlight sessionEnv,
+     styles = Common.defaultStyles (),
+     bindings = #bindings LineEdit.defaults, escapeTimeout = #escapeTimeout LineEdit.defaults,
+     policy = Device.policy (), basic = false, keys = !keys}
 
   (* the next entry, read with the editor; isWhole says whether the parser
      takes a text the scanner says may be whole. The prompt's mark is
      beforePrompt, sent from the editor once the terminal is raw. *)
   fun readEntry (sessionEnv : Env.env, isWhole : string -> bool) : entry =
-    (case LineEdit.readLine (config (sessionEnv, isWhole), !history) of
-       LineEdit.Line t =>
-         (* keepRaw has already made every accepted line quiet, including
-            commands and blanks. Record that ownership so shellLike can
-            release it for an external program or a read of standard input. *)
-         (TerminalSession.noteHolding (!session, true); holding := true; mark "C"; Entry t)
-     | LineEdit.Interrupted => (TerminalSession.noteHolding (!session, false); holding := false; Interrupted)
-     | LineEdit.End => (TerminalSession.noteHolding (!session, false); holding := false; EndOfInput))
-    handle SML90.Interrupt =>
-      (TerminalSession.noteHolding (!session, false); holding := false;
-       (Device.leave () handle OS.SysErr _ => ()); Interrupted)
+    let
+      val res =
+        Common.readExpr
+          {prompt = !RuneCompiler.prompt1,
+           continuation = !RuneCompiler.prompt2,
+           isComplete = fn t => CharVector.all Char.isSpace t orelse isCommand t
+                                orelse (ReplScan.complete (ReplScan.ofText (t ^ "\n")) andalso isWhole t),
+           complete = ReplComplete.complete sessionEnv,
+           hint = ReplComplete.hinter sessionEnv,
+           highlight = ReplHighlight.highlight sessionEnv}
+    in
+      holding := Common.holding ();
+      case res of
+        LineEdit.Line t => Entry t
+      | LineEdit.Interrupted => Interrupted
+      | LineEdit.End => EndOfInput
+    end
 
   (* what an entry ended with, for the terminal's mark *)
-  fun ended (ok : bool) = mark (if ok then "D;0" else "D;1")
+  val ended : bool -> unit = Common.markPromptEnd
+  val masked : (unit -> 'a) -> 'a = Common.masked
+  val unmasked : (unit -> 'a) -> 'a = Common.unmasked
 
   (* ---- the start ---- *)
 
@@ -346,23 +333,13 @@ struct
      options say; where entries are edited, the history loaded, the standard
      input wrapped, the marks chosen and the banner shown *)
   fun start ({quiet, color, basic, ...} : options) : unit =
-    let
-      val () = Diagnostic.install {color = color, full = NONE, json = NONE}
-      val () = ReplHighlight.theme := Color.decide (color, Posix.FileSys.stdout)
-      val canEdit = not basic andalso not (LineEdit.basic LineEdit.defaults)
-      val s = TerminalSession.create {editing = canEdit}
-    in
-      RuneCompiler.echoHook := echo;
-      session := s;
-      editing := TerminalSession.editing s;
-      marking := TerminalSession.marking s;
-      holding := TerminalSession.holding s;
-      if not canEdit then ()
-      else
-        (LineEdit.keepRaw := true;
-         LineEdit.beforePrompt := (fn () => mark "A");
-         history := SOME (PromptHistory.load {file = PromptHistory.defaultFile (), limit = 1000});
-         wrapStdIn ();
-         if quiet then () else out (paint "repl.ui" ("Rune " ^ Config.version ^ ". Type :help for instructions.") ^ "\n"))
-    end
+    (Diagnostic.install {color = color, full = NONE, json = NONE};
+     Common.start {quiet = quiet, color = color, basic = basic,
+                   keys = !Common.keysRef, historyFile = Common.defaultHistoryFile "rune"};
+     RuneCompiler.echoHook := echo;
+     editing := Common.editing ();
+     marking := Common.marking ();
+     holding := Common.holding ();
+     if not (!editing) orelse quiet then ()
+     else out (paint "repl.ui" ("Rune " ^ Config.version ^ ". Type :help for instructions.") ^ "\n"))
 end

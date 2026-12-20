@@ -2,7 +2,7 @@
    (docs/plans/lib/yaml.md, M6/M7). *)
 
 (* Implements: YAML_DOC *)
-structure YamlDoc :> YAML_DOC =
+structure YamlDoc : YAML_DOC =
 struct
   type doc = YamlCst.cst_doc
   type stream = YamlCst.cst_stream
@@ -389,65 +389,9 @@ struct
 
   (* ---- CST node construction & surgical tree updates ---- *)
 
-  fun freshCstFromNode (opts : YamlConfig.emit_config, indent : int, n : YamlNode.node) : YamlCst.cst_node =
-    let val step = Int.max (1, #indent opts) in
-      case n of
-        YamlNode.Scalar sc =>
-          YamlCst.CstNode {
-            kind = YamlCst.CstScalar sc, rawSpan = NONE, indent = indent,
-            headerComment = NONE, inlineComment = NONE, footerComment = NONE,
-            triviaDirty = false, dirty = true
-          }
-      | YamlNode.Alias a =>
-          YamlCst.CstNode {
-            kind = YamlCst.CstAlias a, rawSpan = NONE, indent = indent,
-            headerComment = NONE, inlineComment = NONE, footerComment = NONE,
-            triviaDirty = false, dirty = true
-          }
-      | YamlNode.Seq {anchor, tag, style, items, span} =>
-          YamlCst.CstNode {
-            kind = YamlCst.CstSeq {
-              anchor = anchor, tag = tag, style = style, span = span,
-              items = List.map (fn it =>
-                YamlCst.CstItem {
-                  node = freshCstFromNode (opts, indent + step, it),
-                  itemSpan = NONE, valSpan = NONE, dirty = true
-                }) items
-            },
-            rawSpan = NONE, indent = indent,
-            headerComment = NONE, inlineComment = NONE, footerComment = NONE,
-            triviaDirty = false, dirty = true
-          }
-      | YamlNode.Map {anchor, tag, style, entries, span} =>
-          YamlCst.CstNode {
-            kind = YamlCst.CstMap {
-              anchor = anchor, tag = tag, style = style, span = span,
-              entries = List.map (fn {key, value} =>
-                YamlCst.CstEntry {
-                  keyNode = freshCstFromNode (opts, indent, key),
-                  valNode = freshCstFromNode (opts, indent + step, value),
-                  entrySpan = NONE, keySpan = NONE, valSpan = NONE,
-                  headerComment = NONE, inlineComment = NONE, footerComment = NONE,
-                  dirty = true
-                }) entries
-            },
-            rawSpan = NONE, indent = indent,
-            headerComment = NONE, inlineComment = NONE, footerComment = NONE,
-            triviaDirty = false, dirty = true
-          }
-    end
-
-  fun freshCstFromValue (opts : YamlConfig.emit_config, indent : int, v : Yaml.value) : YamlCst.cst_node =
-    freshCstFromNode (opts, indent, Yaml.toNode v)
-
-  fun mkFreshEntry (opts : YamlConfig.emit_config, mapIndent : int, kNode : YamlNode.node, vNode : YamlNode.node) : YamlCst.cst_entry =
-    YamlCst.CstEntry {
-      keyNode = freshCstFromNode (opts, mapIndent, kNode),
-      valNode = freshCstFromNode (opts, mapIndent + Int.max (1, #indent opts), vNode),
-      entrySpan = NONE, keySpan = NONE, valSpan = NONE,
-      headerComment = NONE, inlineComment = NONE, footerComment = NONE,
-      dirty = true
-    }
+  val freshCstFromNode = YamlCst.freshCstFromNode
+  val freshCstFromValue = YamlCst.freshCstFromValue
+  val mkFreshEntry = YamlCst.mkFreshEntry
 
   fun updateDocRootCounts (d : doc, newRoot : YamlCst.cst_node, dIns : int, dDel : int) : doc = {
     source = #source d, cfg = #cfg d, emitOpts = #emitOpts d,

@@ -1,6 +1,6 @@
 # structure ClSubtype
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClSubtype**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClSubtype**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure ClSubtype :> CL_SUBTYPE
 Core Common Lisp type specifier engine with Baker/BDD `SUBTYPEP`,
 `TYPEP`, `TYPE-OF`, `COERCE`, `UPGRADED-ARRAY-ELEMENT-TYPE`,
 `UPGRADED-COMPLEX-PART-TYPE`, and `DEFTYPE`/class registries
-(`cl_subtype_sig.sml`).
+([`CL_SUBTYPE`](../sig/CL_SUBTYPE.md)).
 
 ## Members
 

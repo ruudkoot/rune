@@ -325,7 +325,31 @@ struct
       check ("rasterizeWithCache populates cache on frame 1, hits on frame 2, and is bit-identical",
              #misses st1 > 0 andalso #hits st2 > #hits st1 andalso #misses st2 = #misses st1
              andalso Image.toCompactBytes cImg1 = Image.toCompactBytes fullImg
-             andalso Image.toCompactBytes cImg2 = Image.toCompactBytes fullImg)
+             andalso Image.toCompactBytes cImg2 = Image.toCompactBytes fullImg);
+      let
+        val red = Color.fromRgb8 (255, 0, 0)
+        val blue = Color.fromRgb8 (0, 0, 255)
+        val green = Color.fromRgb8 (0, 255, 0)
+        val yellow = Color.fromRgb8 (255, 255, 0)
+        val stops = [
+          {offset = 1.5, color = Color.white},
+          {offset = 0.0 / 0.0, color = red},
+          {offset = 0.5, color = blue},
+          {offset = ~0.2, color = Color.black},
+          {offset = 0.5, color = green},
+          {offset = Real.posInf, color = yellow}
+        ]
+        val sorted = Draw.sortGradientStops stops
+      in
+        check ("sortGradientStops drops non-finite, clamps [0,1], and stably sorts",
+               List.length sorted = 4
+               andalso Real.== (#1 (List.nth (sorted, 0)), 0.0)
+               andalso Real.== (#1 (List.nth (sorted, 1)), 0.5)
+               andalso Real.== (#1 (List.nth (sorted, 2)), 0.5)
+               andalso Color.approxEqual 0.0 (#2 (List.nth (sorted, 1)), blue)
+               andalso Color.approxEqual 0.0 (#2 (List.nth (sorted, 2)), green)
+               andalso Real.== (#1 (List.nth (sorted, 3)), 1.0))
+      end
     end
 
   val tests =

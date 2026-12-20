@@ -8,12 +8,6 @@
    Area: Compression and archives *)
 signature TAR_FORMAT =
 sig
-  (* Path-safety types shared with `ArchivePath`. *)
-  datatype path_issue = datatype ArchivePath.path_issue
-
-  (* Result of validating and normalizing an archive member path. *)
-  datatype path_check = datatype ArchivePath.path_check
-
   (* Raised on malformed TAR header blocks, PAX records, or sparse maps. *)
   exception FormatError of {kind : string, message : string}
 
@@ -161,10 +155,4 @@ sig
 
      Example: `isRootDotPath "./" andalso not (isRootDotPath "../")` *)
   val isRootDotPath : string -> bool
-
-  (* `validateSafePath name` validates and normalizes a TAR member path via `ArchivePath.validateSafePath`. *)
-  val validateSafePath : string -> path_check
-
-  (* `isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies symlink containment via `ArchivePath`. *)
-  val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool
 end

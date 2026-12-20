@@ -41,7 +41,7 @@ parsing. All numeric formatters emit ASCII `-` rather than SML `~`.
 <pre>
 signature CSS_SYNTAX =
 sig
-  type <a href="#type-span">span</a> = {<a href="#fld-span.startbyte">startByte</a> : int, <a href="#fld-span.endbyte">endByte</a> : int, <a href="#fld-span.line">line</a> : int, <a href="#fld-span.col">col</a> : int}
+  type <a href="#type-span">span</a> = CssPos.span
   datatype <a href="#type-token">token</a> =
       <a href="#con-ident">Ident</a> of string
     | <a href="#con-function">Function</a> of string
@@ -112,18 +112,10 @@ end
 ### <a name="type-span"></a>`span`
 
 ```sml
-type span = {startByte : int, endByte : int, line : int, col : int}
+type span = CssPos.span
 ```
 
-Source location of a token: 0-based byte offsets in the original input and
-1-based line and column numbers.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-span.startbyte"></a>`startByte` | `int` |  |
-| <a name="fld-span.endbyte"></a>`endByte` | `int` |  |
-| <a name="fld-span.line"></a>`line` | `int` |  |
-| <a name="fld-span.col"></a>`col` | `int` |  |
+Source location of a token ([`CssPos.span`](../sig/CSS_POS.md#type-span)).
 
 ### <a name="type-token"></a>`token`
 

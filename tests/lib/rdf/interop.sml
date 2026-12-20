@@ -46,6 +46,7 @@ struct
       }
       val pkt = Pdf.buildXmpPacket xmp
       val parsed = Pdf.parseXmpPacket pkt
+      val xmpParsed2 = PdfXmp.parseXmpPacket pkt
       val xmpG = PdfXmp.parseXmpRdfGraph pkt
       val qRes = RdfSparql.queryGraph RdfSparql.defaultOptions xmpG
         "PREFIX pdf: <http://ns.adobe.com/pdf/1.3/> SELECT ?prod WHERE { ?s pdf:Producer ?prod }"
@@ -55,13 +56,17 @@ struct
         "@prefix ex: <http://example.org/xmp/> . <urn:xmp:document> ex:reviewer \"Grace Hopper\" ."
       val doc0 = Pdf.empty ()
       val doc1 = PdfXmp.withXmpRdfGraph customG doc0
+      val rawBytesOpt = Pdf.xmpRawBytes doc1
       val backG = Option.valOf (PdfXmp.xmpRdfGraph doc1)
     in
-      check ("Pdf.parseXmpPacket delegated onto lib/rdf roundtrips xmp_info identically",
+      check ("Pdf.parseXmpPacket & PdfXmp.parseXmpPacket roundtrip xmp_info identically",
              #title parsed = SOME "Semantic PDF"
+             andalso #title xmpParsed2 = #title parsed
+             andalso #authors xmpParsed2 = #authors parsed
              andalso #authors parsed = ["Ada Lovelace", "Alan Turing"]
              andalso #keywords parsed = ["rdf", "xmp", "pdf"]
-             andalso #pdfaPart parsed = SOME (4, ""));
+             andalso #pdfaPart parsed = SOME (4, "")
+             andalso isSome rawBytesOpt);
       check ("SPARQL queries ISO 16684-1 XMP packet parsed via Pdf.parseXmpRdfGraph",
              case qRes of
                RdfSparql.SelectResult {rows = [row], ...} =>

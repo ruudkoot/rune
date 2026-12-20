@@ -663,6 +663,45 @@ struct
       val idAfter = V.lazyObjId (V.cons (V.Fix 103, V.Fix 104))
       val () = check ("write/write-shared and hashtables retain zero global objIdBuckets entries",
         idAfter = idBefore + 1)
+
+      (* Regression B46: ScmBytevec.utf32ToString rejects/replaces scalars >= 0x80000000 without 31-bit overflow *)
+      val () =
+        let
+          val bvHi = V.Bytevec (Word8Array.fromList [0wx80, 0wx00, 0wx00, 0wx01], true)
+          val bvMax = V.Bytevec (Word8Array.fromList [0wxFF, 0wxFF, 0wxFF, 0wxFF], true)
+          val bvEmoji = V.Bytevec (Word8Array.fromList [0wx00, 0wx01, 0wxF6, 0wx00], true)
+          fun firstCp (B.BvOk (V.Str (arr, _))) =
+                if Array.length arr = 1 then SOME (Array.sub (arr, 0)) else NONE
+            | firstCp _ = NONE
+        in
+          check ("B46 utf32ToString high-bit BE scalar replaced with 0xFFFD",
+            firstCp (B.utf32ToString (bvHi, SOME B.EndianBig, true)) = SOME 0xFFFD);
+          check ("B46 utf32ToString 0xFFFFFFFF replaced with 0xFFFD",
+            firstCp (B.utf32ToString (bvMax, SOME B.EndianBig, true)) = SOME 0xFFFD);
+          check ("B46 utf32ToString U+1F600 decodes cleanly",
+            firstCp (B.utf32ToString (bvEmoji, SOME B.EndianBig, true)) = SOME 0x1F600)
+        end
+
+      (* Regression B58: ScmHashtab FNV-1a 32-bit offset & symmetric RFix hash mask *)
+      val () =
+        let
+          val h1 = H.stringHash (Array.fromList [Char.ord #"a", Char.ord #"b"])
+          val h2 = H.symbolHash "ab"
+          val eqv = H.makeEqvHashtable NONE
+          val kNeg = V.makeComp (V.RFix ~42, V.RFix 1)
+          val kPos = V.makeComp (V.RFix 42, V.RFix 1)
+          val _ = H.hashtableSet (eqv, kNeg, V.Fix 10)
+          val _ = H.hashtableSet (eqv, kPos, V.Fix 20)
+        in
+          check ("B58 stringHash and symbolHash match 32-bit FNV-1a and are non-negative",
+            h1 = h2 andalso h1 >= 0);
+          check ("B58 RFix negative complex hash roundtrips in eqv hashtable",
+            (case H.hashtableRef (eqv, V.makeComp (V.RFix ~42, V.RFix 1), V.Bool false) of
+               H.HtOk (V.Fix 10) => true | _ => false)
+            andalso
+            (case H.hashtableRef (eqv, V.makeComp (V.RFix 42, V.RFix 1), V.Bool false) of
+               H.HtOk (V.Fix 20) => true | _ => false))
+        end
     in
       ()
     end

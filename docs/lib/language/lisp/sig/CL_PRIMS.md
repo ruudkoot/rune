@@ -1,6 +1,6 @@
 # signature CL_PRIMS
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_PRIMS**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_PRIMS**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure ClPrims :> CL_PRIMS
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ClPrims`](../str/ClPrims.md) | Shared Common Lisp primitive table and direct execution (`cl_prims_sig.sml`). | [lib/language/lisp/runtime/cl\_prims.sml](../../../../../lib/language/lisp/runtime/cl_prims.sml) |
+| [`ClPrims`](../str/ClPrims.md) | Shared Common Lisp primitive table and direct execution ([`CL_PRIMS`](CL_PRIMS.md)). | [lib/language/lisp/runtime/cl\_prims.sml](../../../../../lib/language/lisp/runtime/cl_prims.sml) |
 
 Shared Common Lisp primitive table and direct-style execution for [`ClSupport`](../str/ClSupport.md)
 and `ClEvalBridge` (docs/plans/language/lisp.md, M7, M10).

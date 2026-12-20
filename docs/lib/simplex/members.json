@@ -47,6 +47,27 @@
      "page": "sig/SIMPLEX.md#type-opt_result"
     },
     {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {maxPivots : int, maxNodes : int, maxIneqs : int}",
+     "doc": "Resource limits on pivots, branch-and-bound nodes, and Fourier-Motzkin\ninequalities.\n\n",
+     "page": "sig/SIMPLEX.md#type-budget"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBudget",
+     "spec": "val defaultBudget : budget",
+     "doc": "Default resource limits `(100000, 100000, 50000)`.\n\n",
+     "page": "sig/SIMPLEX.md#val-defaultbudget"
+    },
+    {
+     "kind": "exception",
+     "name": "BudgetExceeded",
+     "spec": "exception BudgetExceeded of string",
+     "doc": "Raised when an operation exceeds a configured resource limit.\n\n",
+     "page": "sig/SIMPLEX.md#exn-budgetexceeded"
+    },
+    {
      "kind": "val",
      "name": "create",
      "spec": "val create : unit -> state",
@@ -78,8 +99,15 @@
      "kind": "val",
      "name": "addConstraint",
      "spec": "val addConstraint : state * lin * rel -> bool",
-     "doc": "`addConstraint (st, lin, rel)` asserts `lin rel 0`, returning `true` iff `st` remains satisfiable.\n\nIf the constraint makes `st` unsatisfiable, `st` becomes infeasible until\nrestored to an earlier feasible checkpoint via `restore`.\n\n",
+     "doc": "`addConstraint (st, lin, rel)` asserts `lin rel 0`, returning `true` iff `st` remains satisfiable.\n\nIf the constraint makes `st` unsatisfiable, `st` becomes infeasible until\nrestored to an earlier feasible checkpoint via `restore`.\n\n**Raises** `Domain` if a coefficient or constant is non-finite, `Subscript` if\na variable is out of range, or `BudgetExceeded` if `defaultBudget` is exceeded.\n\n",
      "page": "sig/SIMPLEX.md#val-addconstraint"
+    },
+    {
+     "kind": "val",
+     "name": "addConstraintWithBudget",
+     "spec": "val addConstraintWithBudget : budget -> state * lin * rel -> bool",
+     "doc": "`addConstraintWithBudget budget (st, lin, rel)` asserts `lin rel 0` under `budget`.\n\nBehaves like `addConstraint` under explicit resource bounds `budget`,\nrestoring `st` before raising `BudgetExceeded` if feasibility checking\nexhausts `maxPivots`.\n\n**Raises** `Domain` if `budget` has negative fields or a coefficient/constant\nis non-finite, `Subscript` on out-of-range variable, or `BudgetExceeded`.\n\n",
+     "page": "sig/SIMPLEX.md#val-addconstraintwithbudget"
     },
     {
      "kind": "val",
@@ -99,15 +127,29 @@
      "kind": "val",
      "name": "inf",
      "spec": "val inf : state * lin -> opt_result",
-     "doc": "`inf (st, lin)` computes the infimum of `lin` over the current feasible region of `st`.\n\nReturns `Optimal (v, true)` when `v` is a strict (unattained) infimum and\n`Optimal (v, false)` when `v` is attained.\n\n",
+     "doc": "`inf (st, lin)` computes the infimum of `lin` over the current feasible region of `st`.\n\nReturns `Optimal (v, true)` when `v` is a strict (unattained) infimum and\n`Optimal (v, false)` when `v` is attained.\n\n**Raises** `Domain` if a coefficient or constant is non-finite, `Subscript` if\na variable is out of range, or `BudgetExceeded` if `defaultBudget` is exceeded.\n\n",
      "page": "sig/SIMPLEX.md#val-inf"
+    },
+    {
+     "kind": "val",
+     "name": "infWithBudget",
+     "spec": "val infWithBudget : budget -> state * lin -> opt_result",
+     "doc": "`infWithBudget budget (st, lin)` computes the infimum of `lin` under\nexplicit pivot limit `budget`.\n\n**Raises** `Domain` if `budget` has negative fields or an input is non-finite,\n`Subscript` on out-of-range variable, or `BudgetExceeded`.\n\n",
+     "page": "sig/SIMPLEX.md#val-infwithbudget"
     },
     {
      "kind": "val",
      "name": "sup",
      "spec": "val sup : state * lin -> opt_result",
-     "doc": "`sup (st, lin)` computes the supremum of `lin` over the current feasible region of `st`.\n\nReturns `Optimal (v, true)` when `v` is a strict (unattained) supremum and\n`Optimal (v, false)` when `v` is attained.\n\n",
+     "doc": "`sup (st, lin)` computes the supremum of `lin` over the current feasible region of `st`.\n\nReturns `Optimal (v, true)` when `v` is a strict (unattained) supremum and\n`Optimal (v, false)` when `v` is attained.\n\n**Raises** `Domain` if a coefficient or constant is non-finite, `Subscript` if\na variable is out of range, or `BudgetExceeded` if `defaultBudget` is exceeded.\n\n",
      "page": "sig/SIMPLEX.md#val-sup"
+    },
+    {
+     "kind": "val",
+     "name": "supWithBudget",
+     "spec": "val supWithBudget : budget -> state * lin -> opt_result",
+     "doc": "`supWithBudget budget (st, lin)` computes the supremum of `lin` under\nexplicit pivot limit `budget`.\n\n**Raises** `Domain` if `budget` has negative fields or an input is non-finite,\n`Subscript` on out-of-range variable, or `BudgetExceeded`.\n\n",
+     "page": "sig/SIMPLEX.md#val-supwithbudget"
     },
     {
      "kind": "val",
@@ -127,15 +169,29 @@
      "kind": "val",
      "name": "bbInf",
      "spec": "val bbInf : state * var list * lin * F.num -> (F.num * (var * F.num) list) option",
-     "doc": "`bbInf (st, intVars, lin, eps)` minimizes `lin` with `intVars` constrained to integers by branch-and-bound.\n\nPrunes branches whose LP lower bound is within `eps` of the current\nincumbent. Returns `SOME (bestVal, assignment)` with integer values for\n`intVars`, or `NONE` if the mixed-integer problem is infeasible or\nunbounded. Restores `st` before returning.\n\n",
+     "doc": "`bbInf (st, intVars, lin, eps)` minimizes `lin` with `intVars` constrained to integers by branch-and-bound.\n\nPrunes branches whose LP lower bound is within `eps` of the current\nincumbent. Returns `SOME (bestVal, assignment)` with integer values for\n`intVars`, or `NONE` if the mixed-integer problem is infeasible or\nunbounded. Restores `st` before returning.\n\n**Raises** `Domain` if an input or `eps` is non-finite, `Subscript` on\nout-of-range variable, or `BudgetExceeded` if `defaultBudget` is exceeded.\n\n",
      "page": "sig/SIMPLEX.md#val-bbinf"
+    },
+    {
+     "kind": "val",
+     "name": "bbInfWithBudget",
+     "spec": "val bbInfWithBudget : budget -> state * var list * lin * F.num -> (F.num * (var * F.num) list) option",
+     "doc": "`bbInfWithBudget budget (st, intVars, lin, eps)` minimizes `lin` under `budget`.\n\nBehaves like `bbInf` under explicit resource limits `budget`, restoring\n`st` before returning or raising `BudgetExceeded`.\n\n**Raises** `Domain` if `budget` has negative fields or an input is non-finite,\n`Subscript` on out-of-range variable, or `BudgetExceeded`.\n\n",
+     "page": "sig/SIMPLEX.md#val-bbinfwithbudget"
     },
     {
      "kind": "val",
      "name": "project",
      "spec": "val project : state * var list -> (lin * rel) list",
-     "doc": "`project (st, keepVars)` eliminates all variables outside `keepVars` and removes redundant constraints.\n\nUses Gaussian elimination for equalities, Fourier-Motzkin elimination for\ninequalities, implicit-equality detection, and entailment-based redundancy\nremoval. Does not modify `st`.\n\n",
+     "doc": "`project (st, keepVars)` eliminates all variables outside `keepVars` and removes redundant constraints.\n\nUses Gaussian elimination for equalities, Fourier-Motzkin elimination for\ninequalities, implicit-equality detection, and entailment-based redundancy\nremoval. Does not modify `st`.\n\n**Raises** `Subscript` on out-of-range variable, or `BudgetExceeded` if\n`defaultBudget` is exceeded.\n\n",
      "page": "sig/SIMPLEX.md#val-project"
+    },
+    {
+     "kind": "val",
+     "name": "projectWithBudget",
+     "spec": "val projectWithBudget : budget -> state * var list -> (lin * rel) list",
+     "doc": "`projectWithBudget budget (st, keepVars)` projects `st` onto `keepVars`\nunder explicit resource limits `budget` without modifying `st`.\n\n**Raises** `Domain` if `budget` has negative fields, `Subscript` on\nout-of-range variable, or `BudgetExceeded`.\n\n",
+     "page": "sig/SIMPLEX.md#val-projectwithbudget"
     }
    ]
   },
@@ -212,6 +268,13 @@
      "spec": "val compare : num * num -> order",
      "doc": "`compare (x, y)` orders `x` and `y` in the field's total order.\n\n",
      "page": "sig/SIMPLEX_FIELD.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "isFinite",
+     "spec": "val isFinite : num -> bool",
+     "doc": "`isFinite x` is `true` when `x` is a finite value (always `true` for exact fields).\n\n",
+     "page": "sig/SIMPLEX_FIELD.md#val-isfinite"
     },
     {
      "kind": "val",

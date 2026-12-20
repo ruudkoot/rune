@@ -40,39 +40,21 @@ struct
   val oneRecord =
     "<record id=\"r0000001\" category=\"eng\" amount=\"17\"><item>Streaming XSLT 3.0 in bounded memory and constant heap</item></record>\n"
   val recordsPerChunk = 128
-  val chunkBytes =
-    Byte.stringToBytes (String.concat (List.tabulate (recordsPerChunk, fn _ => oneRecord)))
-  val chunkLen = Word8Vector.length chunkBytes
-
-  val targetBytes =
-    case CommandLine.arguments () of
-      [s] => (case Int.fromString s of SOME mb => mb * 1024 * 1024 | NONE => 256 * 1024 * 1024)
-    | _ => 256 * 1024 * 1024
-
-  val targetChunks = (targetBytes + chunkLen - 1) div chunkLen
+  val chunkBytes = Byte.stringToBytes (BombHarness.repeatStr (oneRecord, recordsPerChunk))
 
   fun main () =
     let
+      val targetBytes = BombHarness.parseTargetBytes {
+        defaultBytes = IntInf.fromInt (256 * 1024 * 1024),
+        args = CommandLine.arguments ()
+      }
       val ss = Xslt.compileStylesheet Xslt.defaultCompile (Xml.parse stylesheetXml)
-      val stage = ref 0
-      val sentChunks = ref 0
-      val inputBytes = ref 0
-      fun refill () =
-        case !stage of
-          0 =>
-            (stage := 1;
-             inputBytes := !inputBytes + Word8Vector.length headerBytes;
-             SOME (Word8VectorSlice.full headerBytes))
-        | 1 =>
-            if !sentChunks < targetChunks then
-              (sentChunks := !sentChunks + 1;
-               inputBytes := !inputBytes + chunkLen;
-               SOME (Word8VectorSlice.full chunkBytes))
-            else
-              (stage := 2;
-               inputBytes := !inputBytes + Word8Vector.length footerBytes;
-               SOME (Word8VectorSlice.full footerBytes))
-        | _ => NONE
+      val feed = StreamBound.makeChunkRefill {
+        header = SOME headerBytes,
+        chunk = chunkBytes,
+        footer = SOME footerBytes,
+        targetBytes = targetBytes
+      }
 
       val outBytes = ref 0
       val tailBuf = ref ""
@@ -87,24 +69,29 @@ struct
         end
 
       val cfg = XmlConfig.withLimits XmlConfig.unlimited XmlConfig.default
-      val reader = XmlStream.fromChunks cfg refill
+      val reader = XmlStream.fromChunks cfg (#refill feed)
       val writer = XmlStream.writerToSink XmlStream.defaultWriteOptions sink
       val () = Xslt.transformStream Xslt.defaultRun ss (reader, writer)
-      val expectedRecords = targetChunks * recordsPerChunk
+      val expectedRecords = (#targetChunks feed) * recordsPerChunk
       val expectedSum = expectedRecords * 17
       val expectedTail =
         "<totalCount>" ^ Int.toString expectedRecords ^ "</totalCount>" ^
         "<totalAmount>" ^ Int.toString expectedSum ^ "</totalAmount></result>"
+      val sent = #totalBytes feed ()
       val ok =
-        !inputBytes >= targetBytes
+        IntInf.>= (sent, targetBytes)
         andalso !outBytes > 0
         andalso String.isSuffix expectedTail (!tailBuf)
     in
-      print ((if ok then "PASS" else "FAIL") ^ " xslt-stream-bound: inBytes=" ^
-             Int.toString (!inputBytes) ^ " outBytes=" ^ Int.toString (!outBytes) ^
-             " records=" ^ Int.toString expectedRecords ^
-             " sum=" ^ Int.toString expectedSum ^ "\n");
-      if ok then () else OS.Process.exit OS.Process.failure
+      StreamBound.finish {
+        suite = "xslt-stream-bound",
+        ok = ok,
+        detail =
+          "inBytes=" ^ IntInf.toString sent ^
+          " outBytes=" ^ Int.toString (!outBytes) ^
+          " records=" ^ Int.toString expectedRecords ^
+          " sum=" ^ Int.toString expectedSum
+      }
     end
 end
 

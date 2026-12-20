@@ -26,7 +26,7 @@ struct
     bufHandshake : Word8Vector.vector ref,
     bufApp : Word8Vector.vector ref,
     readLevel : enc_level ref,
-    events : quic_event list ref
+    events : quic_event Queue.t ref
   }
 
   fun mapLevel TlsHs13.Initial = Initial
@@ -42,7 +42,7 @@ struct
 
   fun pushActions (q : quic_engine, acts : TlsHs13.action list) =
     let
-      fun push ev = #events q := !(#events q) @ [ev]
+      fun push ev = #events q := Queue.enqueue (!(#events q), ev)
     in
       List.app (fn a =>
         case a of
@@ -70,7 +70,7 @@ struct
         bufHandshake = ref (Word8Vector.fromList []),
         bufApp = ref (Word8Vector.fromList []),
         readLevel = ref Initial,
-        events = ref []
+        events = ref Queue.empty
       }
       val () = pushActions (q, acts)
     in q end
@@ -85,7 +85,7 @@ struct
       bufHandshake = ref (Word8Vector.fromList []),
       bufApp = ref (Word8Vector.fromList []),
       readLevel = ref Initial,
-      events = ref []
+      events = ref Queue.empty
     } end
 
   fun feedCrypto (q : quic_engine, lvl : enc_level, sl : Word8VectorSlice.slice) =
@@ -136,7 +136,7 @@ struct
     in drainActive () end
 
   fun pollEvents (q : quic_engine) =
-    let val evs = !(#events q) in #events q := []; evs end
+    let val evs = Queue.toList (!(#events q)) in #events q := Queue.empty; evs end
 
   fun peerTransportParams (q : quic_engine) = TlsHs13.peerTransportParams (#hs q)
   fun connectionInfo (q : quic_engine) = TlsHs13.connectionInfo (#hs q)

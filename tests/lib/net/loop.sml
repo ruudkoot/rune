@@ -234,11 +234,42 @@ struct
       Socket.close b
     end
 
+  fun queueStress () =
+    let
+      val l = NetLoop.create ()
+      val listener = Tcp.listen lo4
+      val c = Tcp.connect (hd (NetConn.listenerAddresses listener))
+      val s = NetConn.accept listener
+      val n = 600
+      val sent = ref 0
+      val payload = str "x"
+      fun enqueue 0 = ()
+        | enqueue k =
+            (ignore (NetLoop.write (l, c, [payload], fn _ => (sent := !sent + 1; if !sent = n then NetConn.shutdownWrite c else ())));
+             enqueue (k - 1))
+      val () = enqueue n
+      val got = ref 0
+      val b = Word8Array.array (4096, 0w0)
+      fun drain () =
+        ignore (NetLoop.read (l, s, Word8ArraySlice.full b, fn
+            Done 0 => ()
+          | Done k => (got := !got + k; drain ())
+          | Failed _ => ()))
+      val () = drain ()
+    in
+      runBounded l;
+      check ("B51: NetLoop Queue delivers 600 queued writes", !sent = n andalso !got = n);
+      NetConn.close c;
+      NetConn.close s;
+      NetConn.closeListener listener
+    end
+
   val tests =
     Test.describe "net/loop"
       [Test.it "echo" echoMany, Test.it "timers" timers, Test.it "cancellation" cancellation,
        Test.it "deadlines" deadlines, Test.it "names" names, Test.it "datagrams" datagrams,
-       Test.it "ordered" ordered, Test.it "runUntil" until, Test.it "watch" watching]
+       Test.it "ordered" ordered, Test.it "runUntil" until, Test.it "watch" watching,
+       Test.it "queue-stress-b51" queueStress]
 end
 
 structure LoopMain = Main (struct val name = "net/loop" val tests = LoopTest.tests end)

@@ -2,7 +2,7 @@
 structure HsEvidence :> HS_EVIDENCE =
 struct
   structure T = HsTypes
-  structure M = HsStringMap
+  structure M = StringMap
 
   datatype dict =
       DParam of string
@@ -30,7 +30,7 @@ struct
   fun empty () = ref M.empty
   fun add (t, k, r) = t := M.insert (!t, k, getOpt (M.find (!t, k), []) @ [r])
   fun find (t, k) = getOpt (M.find (!t, k), [])
-  fun all t = M.listItems (!t)
+  fun all t = M.toList (!t)
 
   fun showDict d =
     case d of

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 35 of 35 entries documented |
+| Documentation | 38 of 38 entries documented |
 | Tests | not listed |
 | Source | [lib/math/complex\_sig.sml](../../../../lib/math/complex_sig.sml) |
 
@@ -41,7 +41,7 @@ sig
   val <a href="#val-add">add</a> : t * t -&gt; t
   val <a href="#val-sub">sub</a> : t * t -&gt; t
   val <a href="#val-mul">mul</a> : t * t -&gt; t
-  val <a href="#val-div">div</a> : t * t -&gt; t
+  val <a href="#val-divide">divide</a> : t * t -&gt; t
   val <a href="#val-neg">neg</a> : t -&gt; t
   val <a href="#val-scale">scale</a> : real * t -&gt; t
   val <a href="#val-conj">conj</a> : t -&gt; t
@@ -62,6 +62,9 @@ sig
   val <a href="#val-sinh">sinh</a> : t -&gt; t
   val <a href="#val-cosh">cosh</a> : t -&gt; t
   val <a href="#val-tanh">tanh</a> : t -&gt; t
+  val <a href="#val-asinh">asinh</a> : t -&gt; t
+  val <a href="#val-acosh">acosh</a> : t -&gt; t
+  val <a href="#val-atanh">atanh</a> : t -&gt; t
   val <a href="#val-gamma">gamma</a> : t -&gt; t
   val <a href="#val-zeta">zeta</a> : t -&gt; t
 end
@@ -170,15 +173,15 @@ val mul : t * t -> t
 
 `mul (z, w)` computes the complex product `z * w`.
 
-### <a name="val-div"></a>`div`
+### <a name="val-divide"></a>`divide`
 
 ```sml
-val div : t * t -> t
+val divide : t * t -> t
 ```
 
-`z div w` computes the complex quotient `z / w` using power-of-two scaled Smith division so operands near `1e200` do not spuriously overflow or underflow.
+`divide (z, w)` computes the complex quotient `z / w` using power-of-two scaled Smith division so operands near `1e200` do not spuriously overflow or underflow.
 
-**Example** `Real.abs (#re (Complex.div (rect (3.0e200, 4.0e200), rect (1.0e200, 2.0e200))) - 2.2) < 1.0e~12`
+**Example** `Real.abs (#re (Complex.divide (rect (3.0e200, 4.0e200), rect (1.0e200, 2.0e200))) - 2.2) < 1.0e~12`
 
 ### <a name="val-neg"></a>`neg`
 
@@ -341,6 +344,30 @@ val tanh : t -> t
 ```
 
 `tanh z` computes the complex hyperbolic tangent of `z` without overflow at large real parts.
+
+### <a name="val-asinh"></a>`asinh`
+
+```sml
+val asinh : t -> t
+```
+
+`asinh z` computes the principal complex inverse hyperbolic sine following C99 Annex G branch cuts.
+
+### <a name="val-acosh"></a>`acosh`
+
+```sml
+val acosh : t -> t
+```
+
+`acosh z` computes the principal complex inverse hyperbolic cosine following C99 Annex G branch cuts.
+
+### <a name="val-atanh"></a>`atanh`
+
+```sml
+val atanh : t -> t
+```
+
+`atanh z` computes the principal complex inverse hyperbolic tangent following C99 Annex G branch cuts.
 
 ### <a name="val-gamma"></a>`gamma`
 

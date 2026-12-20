@@ -150,7 +150,12 @@ struct
         | 1 => padRef := !padRef + Word8Vector.length payload
         | 2 => (case M.parseApplication payload of SOME a => appsRev := a :: !appsRev | NONE => ())
         | 3 => seekRef := !seekRef @ M.parseSeekTable payload
-        | 4 => vcRef := SOME (Ogg.parseVorbisComment payload)
+        | 4 =>
+            vcRef := SOME (
+              Ogg.parseVorbisComment payload
+              handle Ogg.OggError {code = Ogg.TruncatedData, offset, message} => fail (TruncatedData, offset, message)
+                   | Ogg.OggError {code = Ogg.LimitExceeded, offset, message} => fail (LimitExceeded, offset, message)
+                   | Ogg.OggError {offset, message, ...} => fail (InvalidMetadata, offset, message))
         | 5 => cueRef := M.parseCueSheet payload
         | 6 => (case M.parsePicture payload of SOME p => picsRev := p :: !picsRev | NONE => ())
         | _ => rawRev := {blockType = bType, data = payload} :: !rawRev) blocks
@@ -188,7 +193,15 @@ struct
       fail (LimitExceeded, NONE, "FLAC maxBlockSize out of allowed range")
     else if IntInf.> (#totalSamples si, IntInf.fromInt (#maxTotalSamples lim)) then
       fail (LimitExceeded, NONE, "FLAC totalSamples exceeds maxTotalSamples")
-    else ()
+    else
+      let
+        val (_, sBytes, _) = audioFormatForBps (#bitsPerSample si)
+        val bpf = #channels si * sBytes
+      in
+        if IntInf.> (IntInf.* (#totalSamples si, IntInf.fromInt bpf), IntInf.fromInt (#maxDataBytes lim)) then
+          fail (LimitExceeded, NONE, "FLAC totalSamples bytes exceed maxDataBytes")
+        else ()
+      end
 
   fun parseNativeHeader (lim : limits, v : Word8Vector.vector) : header_info * metadata =
     let
@@ -324,14 +337,21 @@ struct
         let val u = IntInf.mod (v, pow32Inf)
         in Binary.setU32LE (arr, off, Word32.fromLargeInt u) end
 
-  fun packFramesToAudioAndMd5 (si : stream_info, lay : Audio.channel_layout, frames : F.decoded_frame list, verifyMd5 : bool, strict : bool) : Audio.t =
+  fun packFramesToAudioAndMd5 (maxDataBytes : int, si : stream_info, lay : Audio.channel_layout, frames : F.decoded_frame list, verifyMd5 : bool, strict : bool) : Audio.t =
     let
       val bps = #bitsPerSample si
       val ch = #channels si
       val (audioFmt, sBytes, shiftUp) = audioFormatForBps bps
       val totalFr = List.foldl (fn (fr, a) => a + #blockSize (#header fr)) 0 frames
       val bpf = ch * sBytes
-      val out = Word8Array.array (totalFr * bpf, 0w0)
+      val () =
+        if bpf > 0 andalso (IntInf.> (IntInf.* (IntInf.fromInt totalFr, IntInf.fromInt bpf), IntInf.fromInt maxDataBytes)
+                            orelse totalFr > Word8Array.maxLen div bpf) then
+          fail (LimitExceeded, NONE, "decoded PCM bytes exceeded maxDataBytes")
+        else ()
+      val out =
+        Word8Array.array (totalFr * bpf, 0w0)
+        handle Size => fail (LimitExceeded, NONE, "decoded PCM buffer exceeds memory limit")
       val md5Ctx = ref Md5.empty
       val shiftMul = IntInf.pow (IntInf.fromInt 2, shiftUp)
 
@@ -362,15 +382,15 @@ struct
           val () =
             if verifyMd5 then
               case md5Buf of
-                SOME ma => md5Ctx := Md5.updateBytes (!md5Ctx, Word8Array.vector ma)
-              | NONE => md5Ctx := Md5.updateBytes (!md5Ctx, Word8ArraySlice.vector (Word8ArraySlice.slice (out, dstStartFr * bpf, SOME (bs * bpf))))
+                SOME ma => md5Ctx := Md5.update (!md5Ctx, Word8Array.vector ma)
+              | NONE => md5Ctx := Md5.update (!md5Ctx, Word8ArraySlice.vector (Word8ArraySlice.slice (out, dstStartFr * bpf, SOME (bs * bpf))))
             else ()
         in dstStartFr + bs end
 
       val _ = List.foldl writeFrame 0 frames
       val () =
         if verifyMd5 andalso not (isAllZeroMd5 (#md5 si)) then
-          let val got = Md5.finishBytes (!md5Ctx)
+          let val got = Md5.finish (!md5Ctx)
           in
             if got <> #md5 si then
               if strict orelse verifyMd5 then fail (BadMd5, NONE, "decoded PCM MD5 does not match STREAMINFO.md5") else ()
@@ -392,25 +412,50 @@ struct
         handle F.FrameError msg =>
           if String.isSubstring "CRC" msg then fail (BadCrc, NONE, msg)
           else fail (InvalidFrame, NONE, msg)
+             | Size => fail (LimitExceeded, NONE, "FLAC frame allocation exceeded memory limit")
+      fun checkDecodedFrame (lim : limits, bpfInf : IntInf.int, maxBytesInf : IntInf.int, df : F.decoded_frame, tot : int, offOpt : int option) : int =
+        let
+          val hdr = #header df
+          val () =
+            if #blockSize hdr > #maxBlockSize lim then
+              fail (LimitExceeded, offOpt, "FLAC frame blockSize exceeds maxBlockSize")
+            else if #channels hdr > #maxChannels lim then
+              fail (LimitExceeded, offOpt, "FLAC frame channels exceed maxChannels")
+            else if #sampleRate hdr > #maxSampleRate lim then
+              fail (LimitExceeded, offOpt, "FLAC frame sampleRate exceeds maxSampleRate")
+            else ()
+          val tot' = tot + #blockSize hdr
+          val () = if tot' > #maxTotalSamples lim then fail (LimitExceeded, offOpt, "decoded samples exceeded maxTotalSamples") else ()
+          val () =
+            if IntInf.> (IntInf.* (IntInf.fromInt tot', bpfInf), maxBytesInf) then
+              fail (LimitExceeded, offOpt, "decoded PCM bytes exceeded maxDataBytes")
+            else ()
+        in tot' end
     in
       if Ogg.isOgg v then
         let
           val (hi, meta, frameVecs) = parseOggHeaderAndPackets (lim, v)
           val si = #streamInfo hi
+          val (_, sBytes, _) = audioFormatForBps (#bitsPerSample si)
+          val bpfInf = IntInf.fromInt (#channels si * sBytes)
+          val maxBytesInf = IntInf.fromInt (Int.max (0, #maxDataBytes lim))
           val totSamples = ref 0
           val frames =
             List.map (fn fv =>
               let
                 val df = wrapFrame (fn () => F.decodeFrame (fv, 0, si, strict))
-                val () = totSamples := !totSamples + #blockSize (#header df)
-                val () = if !totSamples > #maxTotalSamples lim then fail (LimitExceeded, NONE, "decoded samples exceeded maxTotalSamples") else ()
+                val tot' = checkDecodedFrame (lim, bpfInf, maxBytesInf, df, !totSamples, NONE)
+                val () = totSamples := tot'
               in df end) frameVecs
-          val audio = packFramesToAudioAndMd5 (si, #channelLayout hi, frames, #verifyMd5 lim, strict)
+          val audio = packFramesToAudioAndMd5 (#maxDataBytes lim, si, #channelLayout hi, frames, #verifyMd5 lim, strict)
         in {header = hi, audio = audio, metadata = meta} end
       else
         let
           val (hi, meta) = parseNativeHeader (lim, v)
           val si = #streamInfo hi
+          val (_, sBytes, _) = audioFormatForBps (#bitsPerSample si)
+          val bpfInf = IntInf.fromInt (#channels si * sBytes)
+          val maxBytesInf = IntInf.fromInt (Int.max (0, #maxDataBytes lim))
           val n = Word8Vector.length v
           val expectedTot = #totalSamples si
           fun lp (off, tot, acc) =
@@ -420,12 +465,10 @@ struct
             else
               let
                 val df = wrapFrame (fn () => F.decodeFrame (v, off, si, strict))
-                val bs = #blockSize (#header df)
-                val tot' = tot + bs
-                val () = if tot' > #maxTotalSamples lim then fail (LimitExceeded, SOME off, "decoded samples exceeded maxTotalSamples") else ()
+                val tot' = checkDecodedFrame (lim, bpfInf, maxBytesInf, df, tot, SOME off)
               in lp (#nextOffset df, tot', df :: acc) end
           val frames = lp (#audioOffset hi, 0, [])
-          val audio = packFramesToAudioAndMd5 (si, #channelLayout hi, frames, #verifyMd5 lim, strict)
+          val audio = packFramesToAudioAndMd5 (#maxDataBytes lim, si, #channelLayout hi, frames, #verifyMd5 lim, strict)
         in {header = hi, audio = audio, metadata = meta} end
     end
 
@@ -433,19 +476,29 @@ struct
   fun decodeWithLimits lim v = #audio (decodeDocumentWithLimits lim v)
   fun decode v = #audio (decodeDocumentWithLimits defaultLimits v)
 
-  fun readAllBytes path =
-    let val ins = BinIO.openIn path
-        val v = BinIO.inputAll ins handle e => (BinIO.closeIn ins; raise e)
-        val () = BinIO.closeIn ins
-    in v end
+  val maxFlacFileCap : IntInf.int = IntInf.fromInt (300 * 1024 * 1024)
 
-  fun writeAllBytes (path, v) =
-    let val outs = BinIO.openOut path
-        val () = (BinIO.output (outs, v); BinIO.closeOut outs) handle e => (BinIO.closeOut outs; raise e)
-    in () end
+  fun maxFlacBytesFor (lim : limits) : IntInf.int =
+    let
+      val d = IntInf.fromInt (Int.max (0, #maxDataBytes lim))
+      val m = IntInf.fromInt (Int.max (0, #maxMetadataBytes lim))
+    in
+      IntInf.min (maxFlacFileCap, IntInf.+ (d, IntInf.+ (m, IntInf.fromInt 65536)))
+    end
 
-  fun decodeFile path = decode (readAllBytes path)
-  fun decodeDocumentFile path = decodeDocument (readAllBytes path)
+  fun readFlacBounded (cap : IntInf.int, path : string) : Word8Vector.vector =
+    FileIo.readBytesBounded (cap, path)
+    handle FileIo.FileTooLarge _ =>
+      fail (LimitExceeded, NONE, "FLAC file exceeds bounded size limit: " ^ path)
+
+  fun decodeFileWithLimits (lim : limits) (path : string) : Audio.t =
+    decodeWithLimits lim (readFlacBounded (maxFlacBytesFor lim, path))
+
+  fun decodeDocumentFileWithLimits (lim : limits) (path : string) : document =
+    decodeDocumentWithLimits lim (readFlacBounded (maxFlacBytesFor lim, path))
+
+  fun decodeFile path = decodeFileWithLimits defaultLimits path
+  fun decodeDocumentFile path = decodeDocumentFileWithLimits defaultLimits path
 
   (* ---- Unpacking Audio.t to Signed IntInf Samples & RFC 9639 MD5 ---- *)
 
@@ -510,7 +563,7 @@ struct
     let
       val (norm, bps) = resolveTargetAudioAndBps (a0, SOME bitsPerSample)
       val (_, md5Bytes) = extractBlockSamples (norm, bps, 0, Audio.frameCount norm)
-    in Md5.digestBytes md5Bytes end
+    in Md5.digest md5Bytes end
 
   (* ---- Metadata Block List Serialization ---- *)
 
@@ -571,7 +624,7 @@ struct
           let
             val cnt = Int.min (nomBs, totFrames - startFr)
             val (planes, md5Bytes) = extractBlockSamples (norm, bps, startFr, cnt)
-            val () = md5Ref := Md5.updateBytes (!md5Ref, md5Bytes)
+            val () = md5Ref := Md5.update (!md5Ref, md5Bytes)
             val frameVec = F.encodeFrame {
               frameIndex = IntInf.fromInt frIdx,
               sampleRate = sr,
@@ -592,7 +645,7 @@ struct
           in encLoop (frIdx + 1, startFr + cnt) end
 
       val () = encLoop (0, 0)
-      val md5Bytes = Md5.finishBytes (!md5Ref)
+      val md5Bytes = Md5.finish (!md5Ref)
       val effMinF = if totFrames = 0 then 0 else !minFrSz
       val effMaxF = if totFrames = 0 then 0 else !maxFrSz
       val si : stream_info = {
@@ -660,8 +713,13 @@ struct
     in outBytes end
 
   fun encode a = encodeWith defaultEncodeOptions a
-  fun encodeFile path a = writeAllBytes (path, encode a)
-  fun encodeFileWith opts path a = writeAllBytes (path, encodeWith opts a)
+  fun writeFileWith opts path a = FileIo.writeBytes (path, encodeWith opts a)
+  fun writeFile path a = writeFileWith defaultEncodeOptions path a
+  fun writeAtomicWith opts path a = FileIo.writeBytesAtomic (path, encodeWith opts a)
+  fun writeAtomic path a = writeAtomicWith defaultEncodeOptions path a
+
+  fun encodeFile path a = writeFile path a
+  fun encodeFileWith opts path a = writeFileWith opts path a
 
   fun updateMetadata {bytes, metadata} : Word8Vector.vector =
     let
@@ -679,4 +737,17 @@ struct
       val () = pushMeta metaBlocks
       val () = ByteBuf.pushSlice (buf, audioTail)
     in ByteBuf.toVector buf end
+
+  fun updateMetadataWith (f : metadata -> metadata) (bytes : Word8Vector.vector) : Word8Vector.vector =
+    let
+      val (_, meta0) = parseNativeHeader (defaultLimits, bytes)
+    in
+      updateMetadata {bytes = bytes, metadata = f meta0}
+    end
+
+  fun updateMetadataFile (f : metadata -> metadata) (path : string) : unit =
+    FileIo.writeBytes (path, updateMetadataWith f (readFlacBounded (maxFlacFileCap, path)))
+
+  fun updateMetadataAtomic (f : metadata -> metadata) (path : string) : unit =
+    FileIo.writeBytesAtomic (path, updateMetadataWith f (readFlacBounded (maxFlacFileCap, path)))
 end

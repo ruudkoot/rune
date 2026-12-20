@@ -1,4 +1,4 @@
-(* libraries: test/unit binary collections unicode encoding uri entities pretty xml relaxng color geom2d css opentype image font draw svg rational math realinf logic mathml *)
+(* libraries: test/unit xml mathml *)
 (* Unit tests for MathML 4.0 intent/arg/speech (MathmlIntent) and multi-profile
    RELAX NG + semantic validation (MathmlValidate) (docs/plans/lib/mathml.md, M6-M7). *)
 structure MathmlIntentValidateTests =

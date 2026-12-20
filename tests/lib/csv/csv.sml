@@ -1,4 +1,4 @@
-(* libraries: test/unit collections csv *)
+(* libraries: test/unit collections io source csv *)
 (* Black-box unit and regression tests for lib/csv (`CSV`). *)
 structure CsvTest =
 struct
@@ -331,7 +331,7 @@ struct
     let
       val d = setMissing ["", "NA", "NULL"] Csv.defaultOptions
       val noHdr = setHasHeader false d
-      val big64 = Int64.toString (valOf Int64.maxInt)
+      val big64 = "9223372036854775807"
       val eqInf = Expect.equal (inferredEq, showInferredList)
 
       val text1 =
@@ -404,6 +404,127 @@ struct
                   tbl1, fn () => Csv.parseFile d path)))
     end
 
+  fun testB18Regressions () =
+    let
+      val trimLim = setTrim true (setLimits (100, 16, 8) Csv.defaultOptions)
+      val spaces100k = CharVector.tabulate (100000, fn _ => #" ")
+      val okPayload = "h1,h2\n  hello" ^ spaces100k ^ ",world\n"
+      val badPayload = "h1,h2\n  hello" ^ spaces100k ^ "x,world\n"
+      val fromStr = Csv.parseString trimLim okPayload
+      val bigIntCsv = "id,over64,neg_over64,real_col\n1,99999999999999999999,-9223372036854775809,1.5\n"
+      val inferredBig = Csv.inferSchema {options = Csv.defaultOptions, sampleRows = 10} bigIntCsv
+    in
+      withTempFile (fn path =>
+        let
+          val () = FileIo.writeText (path, okPayload)
+          val fromFile = Csv.parseFile trimLim path
+          val foldedFile =
+            List.rev (Csv.foldFile trimLim (fn (h, i, fs, acc) => (h, i, fs) :: acc) [] path)
+          val foldedStr =
+            List.rev (Csv.foldString trimLim (fn (h, i, fs, acc) => (h, i, fs) :: acc) [] okPayload)
+        in
+          eqTable ("B18: foldFile matches parseString with 100k trailing spaces when trimWhitespace=true",
+                   fromStr, fn () => fromFile);
+          check ("B18: foldFile and foldString agree on 100k trailing spaces",
+                 foldedFile = foldedStr)
+        end);
+      withTempFile (fn path =>
+        let
+          val () = FileIo.writeText (path, badPayload)
+        in
+          raisesCsv ("B18: foldString rejects >maxCellBytes after spaces",
+                     fn () => Csv.parseString trimLim badPayload);
+          raisesCsv ("B18: foldFile rejects >maxCellBytes after spaces",
+                     fn () => Csv.parseFile trimLim path)
+        end);
+      withTempFile (fn path =>
+        let
+          val tbl = mkTable (["a", "b"], [["1", "2"]])
+          val () = Csv.toFile Csv.defaultOptions path tbl
+          val raw = Byte.bytesToString (FileIo.readBytes path)
+        in
+          check ("B18: toFile emits exact CRLF without \\r\\r\\n",
+                 raw = "a,b\r\n1,2\r\n" andalso not (String.isSubstring "\r\r\n" raw))
+        end);
+      check ("B18: >64-bit integers infer TString instead of silently downgrading to TReal",
+             inferredBig =
+               [{name = "id", colType = Csv.TInt, nullable = false},
+                {name = "over64", colType = Csv.TString, nullable = false},
+                {name = "neg_over64", colType = Csv.TString, nullable = false},
+                {name = "real_col", colType = Csv.TReal, nullable = false}])
+    end
+
+  fun testCsvStreamPosConfig () =
+    let
+      val defLim = CsvConfig.defaultLimits
+      val strLim = CsvConfig.strictLimits
+      val cfg = CsvConfig.defaultConfig
+      val sample = "a,b\r\n\"x,y\",10\r\n\"p\nq\",20\r\n"
+      val rStr = CsvStream.fromString cfg sample
+      val evStr = CsvStream.toList rStr
+      val rawBytes = Byte.stringToBytes sample
+      val totalSz = IntInf.fromInt (Word8Vector.length rawBytes)
+      val src1Byte = ByteSource.fromReader {
+        size = totalSz,
+        readAt = fn (off, len) =>
+          let
+            val offI = IntInf.toInt off
+            val take = Int.min (1, Int.min (len, Word8Vector.length rawBytes - offI))
+          in
+            Word8VectorSlice.vector (Word8VectorSlice.slice (rawBytes, offI, SOME take))
+          end,
+        close = fn () => ()
+      }
+      val r1Byte = CsvStream.fromSource cfg src1Byte
+      val ev1Byte = CsvStream.toList r1Byte
+      val (sink, finish) = ByteSink.toBytes ()
+      val w = CsvStream.writerToSink cfg sink
+      val () = CsvStream.writeRow (w, vec ["a", "b"])
+      val () = CsvStream.writeRow (w, vec ["x,y", "10"])
+      val () = CsvStream.writeRow (w, vec ["p\nq", "20"])
+      val () = CsvStream.finishWriter w
+      val written = Byte.bytesToString (finish ())
+      val limCfg : CsvConfig.config = {
+        delim = #",", quote = #"\"", hasHeader = true, trimWhitespace = false,
+        missingTokens = [""],
+        limits = {maxRows = 10, maxFields = 10, maxCellBytes = 10, maxInputBytes = IntInf.fromInt 8}
+      }
+      val limitErr =
+        (ignore (CsvStream.toList (CsvStream.fromString limCfg "a,b\n1,23456\n")); NONE)
+        handle CsvPos.CsvError info => SOME info
+      val syntaxErr =
+        (ignore (CsvStream.toList (CsvStream.fromString cfg "a,b\n1,\"unclosed")); NONE)
+        handle CsvPos.CsvError info => SOME info
+      val foldedCount =
+        CsvStream.fold (fn (CsvStream.Row _, n) => n + 1 | (_, n) => n) 0
+          (CsvStream.fromString cfg sample)
+    in
+      check ("CsvConfig limits sanity",
+             #maxRows defLim = 1000000 andalso #maxFields defLim = 4096
+             andalso #maxCellBytes defLim = 1048576
+             andalso IntInf.< (#maxInputBytes strLim, #maxInputBytes defLim)
+             andalso #delim CsvConfig.tsvConfig = #"\t");
+      check ("CsvStream.toList matches expected events",
+             evStr =
+               [CsvStream.Header (vec ["a", "b"]),
+                CsvStream.Row (0, vec ["x,y", "10"]),
+                CsvStream.Row (1, vec ["p\nq", "20"])]);
+      check ("CsvStream.next is idempotent at EndOfStream",
+             CsvStream.next rStr = CsvStream.EndOfStream andalso
+             CsvStream.next rStr = CsvStream.EndOfStream);
+      check ("CsvStream 1-byte chunk invariance", ev1Byte = evStr);
+      check ("CsvStream.fold counts data rows", foldedCount = 2);
+      check ("CsvStream.writerToSink emits exact RFC 4180 CRLF", written = sample);
+      check ("CsvStream maxInputBytes raises LimitError",
+             case limitErr of SOME {kind = CsvPos.LimitError, ...} => true | _ => false);
+      check ("CsvStream syntax error carries line/column and formats cleanly",
+             case syntaxErr of
+               SOME (info as {kind = CsvPos.SyntaxError, span, ...}) =>
+                 #line (#startPos span) = 2 andalso
+                 String.isSubstring "SyntaxError" (CsvPos.formatError info)
+             | _ => false)
+    end
+
   val tests =
     Test.describe "csv"
       [Test.it "options-and-missing" testOptionsAndMissing,
@@ -414,7 +535,9 @@ struct
        Test.it "fold-string-and-file" testFoldStringAndFile,
        Test.it "scan-slices" testScanSlices,
        Test.it "infer-schema" testInferSchema,
-       Test.it "serialize-roundtrip" testSerializeRoundtrip]
+       Test.it "serialize-roundtrip" testSerializeRoundtrip,
+       Test.it "b18-regressions" testB18Regressions,
+       Test.it "csv-stream-pos-config" testCsvStreamPosConfig]
 end
 
 structure CsvTestMain = Main (struct val name = "csv" val tests = CsvTest.tests end)

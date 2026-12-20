@@ -138,6 +138,11 @@ struct
                   handle Cpp.Error (_, m) => String.isSubstring "expansions" m)
   val () = check ("an error's place",
                   (ignore (run "a\n#if 1\n#error here\n#endif\n"); false) handle Cpp.Error ({file, line, ...}, _) => file = "t.c" andalso line = 3)
+  val () = failsWith ("B13: unterminated #line quote", "#line 1 \"\n", "unterminated")
+  val () = failsWith ("B13: unterminated #line escaped quote", "#line 1 \"\\\"\n", "unterminated")
+  val () = failsWith ("B13: huge #line number", "#line 999999999999999999999999999999 \"f.c\"\n", "out of range")
+  val () = failsWith ("B13: unterminated #include quote", "#include \"\n", "#include wants")
+  val () = failsWith ("B13: unterminated #include escaped quote", "#include \"\\\"\n", "#include wants")
 
   val () = print ("PASS language/cpp: " ^ Int.toString (!checks) ^ " checks\n")
 end

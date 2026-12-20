@@ -9,7 +9,7 @@
    A type here is closed: a constructor applied to types and the type
    variables of schemes, signatures and instance heads, each a rigid
    variable with a name unique to the program (`HsTypes.TRigid`); a
-   scheme's variables are those names. A dictionary is Faxén's `dict`
+   scheme's variables are those names. A dictionary is Faxen's `dict`
    judgement made explicit: a parameter in scope, an instance's dictionary
    function at the types of its head's variables applied to the
    dictionaries of its context ("dict inst"), or a superclass's taken from
@@ -32,7 +32,7 @@
    and "patinst", the same at a pattern on a polytype, which matches an
    instance of it.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_EVIDENCE =
 sig
   (* A dictionary. *)

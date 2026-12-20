@@ -1,6 +1,6 @@
 # signature CORE_PRIM_FAMILY
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **CORE_PRIM_FAMILY**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; **CORE_PRIM_FAMILY**
 
 |  |  |
 | --- | --- |

@@ -1,6 +1,6 @@
 # signature HS_LANGUAGE
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_LANGUAGE**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; **HS_LANGUAGE**
 
 |  |  |
 | --- | --- |
@@ -370,7 +370,7 @@ complete kind signature to decide.
 | <a name="con-typeoperators"></a>`TypeOperators` |  | operators in types, constructors all, `a + b` and `` a `T` b ``, and declared so |
 | <a name="con-typesynonyminstances"></a>`TypeSynonymInstances` |  | an instance at a type synonym, expanded (M22) |
 | <a name="con-undecidableinstances"></a>`UndecidableInstances` |  | an instance's context past the Paterson conditions, a depth of 200 (M22) |
-| <a name="con-unicodesyntax"></a>`UnicodeSyntax` |  | `∷`, `⇒`, `→`, `←` as `::`, `=>`, `->`, `<-`, `★` as `*` in a kind, `∀` as `forall` |
+| <a name="con-unicodesyntax"></a>`UnicodeSyntax` |  | Unicode symbols for `::`, `=>`, `->`, `<-`, `*` in a kind, and `forall` |
 | <a name="con-viewpatterns"></a>`ViewPatterns` |  | `(e -> p)`: e applied to the value, and its result matched against p |
 
 ### <a name="type-step"></a>`step`

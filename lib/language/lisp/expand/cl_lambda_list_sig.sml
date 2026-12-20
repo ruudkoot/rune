@@ -1,29 +1,29 @@
-(* Parser and destructuring compiler for all 10 ANSI Common Lisp §3.4
+(* Parser and destructuring compiler for all 10 ANSI Common Lisp section 3.4
    lambda-list kinds (docs/plans/language/lisp.md, M5).
 
    Covers Ordinary, GenericFunction, Specialized, Macro, Destructuring, BOA,
    DEFSETF, DEFTYPE (with `*` default for omitted `&optional`/`&key` init-forms
-   per CLHS §3.4.8), DEFINE-MODIFY-MACRO, and DEFINE-METHOD-COMBINATION.
+   per CLHS section 3.4.8), DEFINE-MODIFY-MACRO, and DEFINE-METHOD-COMBINATION.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_LAMBDA_LIST =
 sig
   (* ---- Lambda-list kinds and parsed AST ---- *)
 
-  (* Classification of the 10 ANSI Common Lisp §3.4 lambda-list forms. *)
+  (* Classification of the 10 ANSI Common Lisp section 3.4 lambda-list forms. *)
   datatype kind =
-      Ordinary                 (* CLHS §3.4.1 ordinary function lambda list *)
-    | GenericFunction          (* CLHS §3.4.2 generic function lambda list *)
-    | Specialized              (* CLHS §3.4.3 `defmethod` specialized lambda list *)
-    | Macro                    (* CLHS §3.4.4 `defmacro`/`macrolet`/`define-compiler-macro` *)
-    | Destructuring            (* CLHS §3.4.5 `destructuring-bind` lambda list *)
-    | Boa                      (* CLHS §3.4.6 `defstruct` BOA constructor lambda list *)
-    | Defsetf                  (* CLHS §3.4.7 `defsetf` long-form lambda list *)
-    | Deftype                  (* CLHS §3.4.8 `deftype` lambda list with `*` defaults *)
-    | DefineModifyMacro        (* CLHS §3.4.9 `define-modify-macro` lambda list *)
-    | DefineMethodCombination  (* CLHS §3.4.10 `define-method-combination` lambda list *)
+      Ordinary                 (* CLHS section 3.4.1 ordinary function lambda list *)
+    | GenericFunction          (* CLHS section 3.4.2 generic function lambda list *)
+    | Specialized              (* CLHS section 3.4.3 `defmethod` specialized lambda list *)
+    | Macro                    (* CLHS section 3.4.4 `defmacro`/`macrolet`/`define-compiler-macro` *)
+    | Destructuring            (* CLHS section 3.4.5 `destructuring-bind` lambda list *)
+    | Boa                      (* CLHS section 3.4.6 `defstruct` BOA constructor lambda list *)
+    | Defsetf                  (* CLHS section 3.4.7 `defsetf` long-form lambda list *)
+    | Deftype                  (* CLHS section 3.4.8 `deftype` lambda list with `*` defaults *)
+    | DefineModifyMacro        (* CLHS section 3.4.9 `define-modify-macro` lambda list *)
+    | DefineMethodCombination  (* CLHS section 3.4.10 `define-method-combination` lambda list *)
 
-  (* Raised when a lambda list violates §3.4 syntax, ordering, or binder rules. *)
+  (* Raised when a lambda list violates section 3.4 syntax, ordering, or binder rules. *)
   exception LambdaListError of ClSource.span * string
 
   (* Parameter target pattern: either a variable symbol or nested destructuring. *)

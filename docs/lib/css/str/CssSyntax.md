@@ -26,7 +26,7 @@ What each means is on [`CSS_SYNTAX`](../sig/CSS_SYNTAX.md); the types are this s
 | datatype | [`decl_item`](../sig/CSS_SYNTAX.md#type-decl_item) | `Decl` &#124; `NestedAtRule` |
 | type | [`declaration`](../sig/CSS_SYNTAX.md#type-declaration) | `{important : bool, name : string, value : component_value list}` |
 | datatype | [`rule`](../sig/CSS_SYNTAX.md#type-rule) | `QualifiedRule` &#124; `AtRule` |
-| type | [`span`](../sig/CSS_SYNTAX.md#type-span) | `{col : int, endByte : int, line : int, startByte : int}` |
+| type | [`span`](../sig/CSS_SYNTAX.md#type-span) | `{endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}` |
 | type | [`spanned_token`](../sig/CSS_SYNTAX.md#type-spanned_token) | `{span : span, token : token}` |
 | type | [`stylesheet`](../sig/CSS_SYNTAX.md#type-stylesheet) | `rule list` |
 | datatype | [`token`](../sig/CSS_SYNTAX.md#type-token) | `Ident` &#124; `Function` &#124; `AtKeyword` &#124; `Hash` &#124; `String` &#124; `BadString` &#124; `Url` &#124; `BadUrl` &#124; `Delim` &#124; `Number` &#124; `Percentage` &#124; `Dimension` &#124; `Whitespace` &#124; `Cdo` &#124; `Cdc` &#124; `Colon` &#124; `Semicolon` &#124; `Comma` &#124; `LBracket` &#124; `RBracket` &#124; `LParen` &#124; `RParen` &#124; `LBrace` &#124; `RBrace` |

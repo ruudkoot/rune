@@ -14,7 +14,7 @@
 
 ```sml
 signature FOREIGN_VALIDATE
-structure ForeignValidate : FOREIGN_VALIDATE
+structure ForeignValidate :> FOREIGN_VALIDATE
 ```
 
 | Implementation |  | Source |

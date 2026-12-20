@@ -43,8 +43,10 @@ sig
      first. *)
   val readExactly : stream * Word8ArraySlice.slice -> unit
 
-  (* `readAll s` is everything until the end of the stream. *)
-  val readAll : stream -> Word8Vector.vector
+  (* `readAll {maxBytes} s` reads everything until the end of `s`, up to `maxBytes` bytes.
+
+     Raises: `NetError.Error` with `NetError.LimitExceeded` if more than `maxBytes` bytes arrive before end of stream, or `Domain` if `maxBytes < 0`. *)
+  val readAll : {maxBytes : int} -> stream -> Word8Vector.vector
 
   (* `write (s, slices)` writes some of the slices, in order: how many bytes. *)
   val write : stream * Word8VectorSlice.slice list -> int
@@ -80,7 +82,7 @@ sig
 
      A read gives at most one piece.
 
-     Example: `let val (s, written) = scripted [Byte.stringToBytes "hi"] in writeString (s, "yo"); Byte.bytesToString (readAll s) = "hi" andalso Byte.bytesToString (written ()) = "yo" end = true` *)
+     Example: `let val (s, written) = scripted [Byte.stringToBytes "hi"] in writeString (s, "yo"); Byte.bytesToString (readAll {maxBytes = 1024} s) = "hi" andalso Byte.bytesToString (written ()) = "yo" end = true` *)
   val scripted : Word8Vector.vector list -> stream * (unit -> Word8Vector.vector)
 
   (* Reading with a buffer that holds what came beyond what was asked for. *)

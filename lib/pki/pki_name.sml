@@ -23,6 +23,10 @@ struct
     | GnRegisteredId of Asn1Oid.oid
 
   val fail = PkiAsn1.fail
+  val seqTlv = PkiAsn1.seqTlv
+  val setTlv = PkiAsn1.setTlv
+  val ctxTlv = PkiAsn1.ctxTlv
+  val expectSeq = PkiAsn1.expectSeq
 
   val empty : name = {rdns = [], rawDer = NONE}
   fun make rdns : name = {rdns = rdns, rawDer = NONE}
@@ -73,20 +77,16 @@ struct
     | _ => fail (PkiConfig.MalformedDer, "PKI-NAME-ATV", "expected SEQUENCE { OID, value } in RDN")
 
   fun parseTlv (tlv : Asn1.tlv, rawDerOpt : Word8Vector.vector option) : name =
-    case tlv of
-      Asn1.TlvConstructed {tag, children} =>
-        if #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 16 then
-          let
-            val rdns = List.map (fn rdnTlv =>
-              case rdnTlv of
-                Asn1.TlvConstructed {tag = rTag, children = atvs} =>
-                  if #tagClass rTag = Asn1Tag.Universal andalso #number rTag = IntInf.fromInt 17 then
-                    List.map parseAtvTlv atvs
-                  else fail (PkiConfig.MalformedDer, "PKI-NAME-RDN", "expected SET for RelativeDistinguishedName")
-              | _ => fail (PkiConfig.MalformedDer, "PKI-NAME-RDN", "expected constructed SET for RDN")) children
-          in {rdns = rdns, rawDer = rawDerOpt} end
-        else fail (PkiConfig.MalformedDer, "PKI-NAME-SEQ", "expected SEQUENCE for X.500 Name")
-    | _ => fail (PkiConfig.MalformedDer, "PKI-NAME-SEQ", "expected constructed SEQUENCE for X.500 Name")
+    let
+      val children = expectSeq ("PKI-NAME-SEQ", "expected constructed SEQUENCE for X.500 Name") tlv
+      val rdns = List.map (fn rdnTlv =>
+        case rdnTlv of
+          Asn1.TlvConstructed {tag = rTag, children = atvs} =>
+            if #tagClass rTag = Asn1Tag.Universal andalso #number rTag = IntInf.fromInt 17 then
+              List.map parseAtvTlv atvs
+            else fail (PkiConfig.MalformedDer, "PKI-NAME-RDN", "expected SET for RelativeDistinguishedName")
+        | _ => fail (PkiConfig.MalformedDer, "PKI-NAME-RDN", "expected constructed SET for RDN")) children
+    in {rdns = rdns, rawDer = rawDerOpt} end
 
   fun parseDer (der : Word8Vector.vector) : name =
     let val t = Asn1.parseTlvDer der
@@ -94,23 +94,14 @@ struct
     in parseTlv (t, SOME der) end
 
   fun encodeAtvTlv ({oid, tag, value} : atv) : Asn1.tlv =
-    Asn1.TlvConstructed {
-      tag = Asn1Tag.sequenceTag,
-      children = [
-        Asn1.TlvPrimitive {tag = Asn1Tag.oidTag, bytes = Asn1Oid.encodeContent oid},
-        encodeStringTlv (tag, value)
-      ]
-    }
+    seqTlv [PkiAsn1.oidTlv oid, encodeStringTlv (tag, value)]
 
   fun toTlv ({rdns, ...} : name) : Asn1.tlv =
-    Asn1.TlvConstructed {
-      tag = Asn1Tag.sequenceTag,
-      children = List.map (fn rdn =>
-        let
-          val encoded = List.map (fn a => let val t = encodeAtvTlv a in (Asn1.encodeTlvDer t, t) end) rdn
-          val sorted = ListSort.sort (fn ((b1, _), (b2, _)) => Word8Vector.collate Word8.compare (b1, b2)) encoded
-        in Asn1.TlvConstructed {tag = Asn1Tag.setTag, children = List.map #2 sorted} end) rdns
-    }
+    seqTlv (List.map (fn rdn =>
+      let
+        val encoded = List.map (fn a => let val t = encodeAtvTlv a in (Asn1.encodeTlvDer t, t) end) rdn
+        val sorted = ListSort.sort (fn ((b1, _), (b2, _)) => Word8Vector.collate Word8.compare (b1, b2)) encoded
+      in setTlv (List.map #2 sorted) end) rdns)
 
   fun encodeDer (nm as {rawDer = SOME b, ...} : name) = b
     | encodeDer nm = Asn1.encodeTlvDer (toTlv nm)
@@ -276,18 +267,15 @@ struct
         let
           val encoded = List.map (fn a =>
             let
-              val t = Asn1.TlvConstructed {
-                tag = Asn1Tag.sequenceTag,
-                children = [
-                  Asn1.TlvPrimitive {tag = Asn1Tag.oidTag, bytes = Asn1Oid.encodeContent (#oid a)},
-                  Asn1.TlvPrimitive {tag = Asn1Tag.utf8StringTag, bytes = Byte.stringToBytes (normalizeRfc4518 (#value a))}
-                ]
-              }
+              val t = seqTlv [
+                PkiAsn1.oidTlv (#oid a),
+                Asn1.TlvPrimitive {tag = Asn1Tag.utf8StringTag, bytes = Byte.stringToBytes (normalizeRfc4518 (#value a))}
+              ]
             in (Asn1.encodeTlvDer t, t) end) rdn
           val sorted = ListSort.sort (fn ((b1, _), (b2, _)) => Word8Vector.collate Word8.compare (b1, b2)) encoded
-        in Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = Asn1Tag.setTag, children = List.map #2 sorted}) end) rdns
+        in Asn1.encodeTlvDer (setTlv (List.map #2 sorted)) end) rdns
       (* OpenSSL hashes the concatenation of canonical SET encodings WITHOUT the outer SEQUENCE wrapper! *)
-      val sha = Sha1.digestBytes (Word8Vector.concat canonRdnTlvs)
+      val sha = Sha1.digest (Word8Vector.concat canonRdnTlvs)
       val hBytes = Word8Vector.fromList [
         Word8Vector.sub (sha, 3), Word8Vector.sub (sha, 2), Word8Vector.sub (sha, 1), Word8Vector.sub (sha, 0)]
     in Hex.encode hBytes end
@@ -318,28 +306,19 @@ struct
 
   fun encodeGeneralName (gn : general_name) : Asn1.tlv =
     case gn of
-      GnOtherName {typeId, value} =>
-        Asn1.TlvConstructed {
-          tag = Asn1Tag.context (true, 0),
-          children = [Asn1.TlvPrimitive {tag = Asn1Tag.oidTag, bytes = Asn1Oid.encodeContent typeId}, value]
-        }
+      GnOtherName {typeId, value} => ctxTlv (0, [PkiAsn1.oidTlv typeId, value])
     | GnRfc822Name s => Asn1.TlvPrimitive {tag = Asn1Tag.context (false, 1), bytes = Byte.stringToBytes s}
     | GnDnsName s => Asn1.TlvPrimitive {tag = Asn1Tag.context (false, 2), bytes = Byte.stringToBytes s}
     | GnX400Address t => t
-    | GnDirectoryName nm => Asn1.TlvConstructed {tag = Asn1Tag.context (true, 4), children = [toTlv nm]}
+    | GnDirectoryName nm => ctxTlv (4, [toTlv nm])
     | GnEdiPartyName t => t
     | GnUri s => Asn1.TlvPrimitive {tag = Asn1Tag.context (false, 6), bytes = Byte.stringToBytes s}
     | GnIpAddress bs => Asn1.TlvPrimitive {tag = Asn1Tag.context (false, 7), bytes = bs}
     | GnRegisteredId oid => Asn1.TlvPrimitive {tag = Asn1Tag.context (false, 8), bytes = Asn1Oid.encodeContent oid}
 
   fun parseGeneralNames (tlv : Asn1.tlv) : general_name list =
-    case tlv of
-      Asn1.TlvConstructed {tag, children} =>
-        if #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 16 then
-          List.map parseGeneralName children
-        else fail (PkiConfig.MalformedDer, "PKI-GNS", "expected SEQUENCE for GeneralNames")
-    | _ => fail (PkiConfig.MalformedDer, "PKI-GNS", "expected constructed SEQUENCE for GeneralNames")
+    List.map parseGeneralName (expectSeq ("PKI-GNS", "expected constructed SEQUENCE for GeneralNames") tlv)
 
   fun encodeGeneralNames (gns : general_name list) : Asn1.tlv =
-    Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = List.map encodeGeneralName gns}
+    seqTlv (List.map encodeGeneralName gns)
 end

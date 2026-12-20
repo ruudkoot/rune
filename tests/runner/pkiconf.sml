@@ -13,74 +13,23 @@
      --list                 List available check groups *)
 structure PkiConf : sig val run : string list -> unit end =
 struct
-  val tmpSeq = ref 0
-
-  fun trim s =
-    let
-      val n = String.size s
-      fun isSp c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
-      fun lo i = if i < n andalso isSp (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isSp (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0 val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s = "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-  fun exists p = OS.FileSys.access (p, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-  fun isDir p = OS.FileSys.isDir p handle OS.SysErr _ => false
-
-  fun writeBytes (p, v) =
-    let val outs = BinIO.openOut p
-        val () = (BinIO.output (outs, v); BinIO.closeOut outs) handle e => (BinIO.closeOut outs; raise e)
-    in () end
-
-  fun writeText (p, s) =
-    let val outs = TextIO.openOut p
-        val () = (TextIO.output (outs, s); TextIO.closeOut outs) handle e => (TextIO.closeOut outs; raise e)
-    in () end
-
-  fun readBytes p =
-    let val ins = BinIO.openIn p
-        val v = BinIO.inputAll ins handle e => (BinIO.closeIn ins; raise e)
-        val () = BinIO.closeIn ins
-    in v end
-
-  fun readText p =
-    let val ins = TextIO.openIn p
-        val s = TextIO.inputAll ins handle e => (TextIO.closeIn ins; raise e)
-        val () = TextIO.closeIn ins
-    in s end
-
-  fun mkTmp suffix =
-    let
-      val id = !tmpSeq
-      val () = tmpSeq := id + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-    in "/tmp/opencode/pkiconf_" ^ Int.toString pid ^ "_" ^ Int.toString id ^ suffix end
-
-  fun rmFile p = (OS.FileSys.remove p) handle OS.SysErr _ => ()
-
-  fun rmTree path =
-    if not (ArchiveFs.pathExists path) then ()
-    else if OS.FileSys.isLink path then OS.FileSys.remove path
-    else if isDir path then
-      let
-        val d = OS.FileSys.openDir path
-        fun lp () =
-          case OS.FileSys.readDir d of
-            NONE => OS.FileSys.closeDir d
-          | SOME e =>
-              (if e <> "." andalso e <> ".." then rmTree (OS.Path.joinDirFile {dir = path, file = e}) else (); lp ())
-      in lp (); OS.FileSys.rmDir path end
-    else OS.FileSys.remove path
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  val exists = Sh.exists
+  val isDir = Sh.isDir
+  val writeBytes = FileIo.writeBytes
+  fun writeText (p, s) = FileIo.writeText (p, s)
+  val readBytes = FileIo.readBytes
+  val readText = FileIo.readText
 
   fun shellCapture (cmd : string) : int * string =
-    let
-      val outFile = mkTmp ".out"
-      val status = OS.Process.system ("(" ^ cmd ^ ") >" ^ shQuote outFile ^ " 2>&1")
-      val text = if exists outFile then readText outFile else ""
-      val () = rmFile outFile
-      val code = if OS.Process.isSuccess status then 0 else 1
-    in (code, text) end
+    ConfHarness.withTempDir "pkiconf_sh" (fn dir =>
+      let
+        val outFile = dir ^ "/out.txt"
+        val status = OS.Process.system ("(" ^ cmd ^ ") >" ^ shQuote outFile ^ " 2>&1")
+        val text = if exists outFile then readText outFile else ""
+        val code = if OS.Process.isSuccess status then 0 else 1
+      in (code, text) end)
 
   fun whichBin name =
     let val (code, out) = shellCapture ("command -v " ^ shQuote name)
@@ -177,10 +126,14 @@ struct
           | SOME ossl =>
               List.app (fn c =>
                 let
-                  val tmpF = mkTmp ".pem"
-                  val () = writeText (tmpF, X509.encodePem c)
-                  val (st, out) = shellCapture (shQuote ossl ^ " x509 -in " ^ shQuote tmpF ^ " -noout -subject_hash -fingerprint -sha256")
-                  val () = rmFile tmpF
+                  val (st, out) =
+                    ConfHarness.withTempDir "pkiconf_pem" (fn dir =>
+                      let
+                        val tmpF = dir ^ "/root.pem"
+                        val () = writeText (tmpF, X509.encodePem c)
+                      in
+                        shellCapture (shQuote ossl ^ " x509 -in " ^ shQuote tmpF ^ " -noout -subject_hash -fingerprint -sha256")
+                      end)
                 in
                   if st = 0 then
                     let
@@ -221,10 +174,9 @@ struct
         if requireOracles then (false, "openssl-go-differential: openssl binary not found")
         else (true, "SKIP openssl-go-differential (openssl not installed)")
     | SOME ossl =>
-        let
-          val workDir = mkTmp "_diff"
-          val () = OS.FileSys.mkDir workDir
-          val errs = ref ([] : string list)
+        ConfHarness.withTempDir "pkiconf_diff" (fn workDir =>
+          let
+            val errs = ref ([] : string list)
           fun check (ok, msg) = if ok then () else errs := msg :: !errs
           val rng = CryptoRandom.drbgFromSeed (Byte.stringToBytes "pkiconf-diff-seed")
           val t0 = inst "2025-01-01T00:00:00Z"
@@ -448,13 +400,11 @@ struct
                   if stGo = 0 andalso String.isSubstring "GO_X509_6_OF_6_OK" outGo then goChecked := 6
                   else errs := ("Go crypto/x509 differential failed: " ^ trim outGo) :: !errs
                 end
-
-          val () = rmTree workDir
         in
           if null (!errs) then
             (true, "openssl-go-differential: 100% parity across Rune, OpenSSL 3.0.13 (6/6 chains + CSR/PBES2/CRL/PKCS#12/CMS bidirectional), and Go crypto/x509 (" ^ Int.toString (!goChecked) ^ "/6)")
           else (false, "openssl-go-differential failed: " ^ String.concatWith " | " (List.rev (!errs)))
-        end
+        end)
 
   (* ---- Tier 4: Project Wycheproof JSON Runner (--wycheproof-dir) ---- *)
 
@@ -529,6 +479,7 @@ struct
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val noOracle = ref false
       val requireOracles = ref false
       val caBundle = ref "/etc/ssl/certs/ca-certificates.crt"
@@ -538,7 +489,6 @@ struct
       val limboJson = ref (NONE : string option)
       val pkitsDir = ref (NONE : string option)
       val only = ref (NONE : string option)
-      val listOnly = ref false
 
       fun parse [] = ()
         | parse ("--no-oracle" :: r) = (noOracle := true; parse r)
@@ -550,19 +500,19 @@ struct
         | parse ("--limbo-json" :: p :: r) = (limboJson := SOME p; parse r)
         | parse ("--pkits-dir" :: p :: r) = (pkitsDir := SOME p; parse r)
         | parse ("--only" :: g :: r) = (only := SOME g; parse r)
-        | parse ("--list" :: r) = (listOnly := true; parse r)
         | parse (a :: _) = (print ("Unknown option: " ^ a ^ "\n"); TextIO.flushOut TextIO.stdOut; Posix.Process.exit 0w2)
 
-      val () = parse args
+      val () = parse (#rest opts)
     in
-      if !listOnly then List.app (fn g => print (g ^ "\n")) allGroups
+      if #listOnly opts then List.app (fn g => print (g ^ "\n")) allGroups
       else
         let
           val ossl = if !noOracle then NONE else (case !opensslBin of SOME p => SOME p | NONE => whichBin "openssl")
           val goB = if !noOracle then NONE else (case !goBin of SOME p => SOME p | NONE => whichBin "go")
-          val selected = case !only of NONE => allGroups | SOME g => [g]
-          val passed = ref 0
-          val failed = ref 0
+          val selected =
+            List.filter (fn g => ConfHarness.matchesFilter (opts, g))
+              (case !only of NONE => allGroups | SOME g => [g])
+          val tally = ConfHarness.newTally {suite = "pkiconf", maxPrint = #maxPrint opts}
           fun execGroup g =
             let
               val (ok, msg) =
@@ -577,14 +527,14 @@ struct
                 | "nist-pkits" => runPkits (!pkitsDir)
                 | _ => (false, "unknown group: " ^ g)
             in
-              if ok then (passed := !passed + 1; print ("PASS pkiconf/" ^ g ^ ": " ^ msg ^ "\n"))
-              else (failed := !failed + 1; print ("FAIL pkiconf/" ^ g ^ ": " ^ msg ^ "\n"))
+              if ok then (ConfHarness.recordPass (tally, g); print ("PASS pkiconf/" ^ g ^ ": " ^ msg ^ "\n"))
+              else (ConfHarness.recordFail (tally, g, msg); print ("FAIL pkiconf/" ^ g ^ ": " ^ msg ^ "\n"))
             end
           val () = List.app execGroup selected
+          val st = ConfHarness.finish tally
         in
-          print ("SUMMARY pkiconf: " ^ Int.toString (!passed) ^ " passed, " ^ Int.toString (!failed) ^ " failed\n");
           TextIO.flushOut TextIO.stdOut;
-          if !failed > 0 then Posix.Process.exit 0w1 else ()
+          if OS.Process.isSuccess st then () else Posix.Process.exit 0w1
         end
     end
 end

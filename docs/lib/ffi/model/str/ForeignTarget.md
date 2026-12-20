@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure ForeignTarget : FOREIGN_TARGET
+structure ForeignTarget :> FOREIGN_TARGET
 ```
 
 ## Members

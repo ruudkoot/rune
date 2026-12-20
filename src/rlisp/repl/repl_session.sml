@@ -101,13 +101,19 @@ struct
   fun stampName (sess : session, stamp : int) : string option =
     IntMap.find (!(#stampNames sess), stamp)
 
+  (* Negative decreasing IDs avoid colliding with positive ClInterp.allocUid () IDs (B11). *)
+  val nextReplConsId : int ref = ref ~1
+  fun allocReplConsId () : int =
+    let val k = !nextReplConsId in
+      nextReplConsId := k - 1;
+      k
+    end
+
   fun listToInterpVal (xs : I.value list) : I.value =
     let
-      val nextId = ref 900000
-      fun allocId () = let val k = !nextId in nextId := k + 1; k end
       fun go [] = I.VNil
         | go (v :: rest) =
-            I.VCons {id = allocId (), car = ref v, cdr = ref (go rest)}
+            I.VCons {id = allocReplConsId (), car = ref v, cdr = ref (go rest)}
     in
       go xs
     end

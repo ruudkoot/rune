@@ -14,6 +14,13 @@ sig
   (* Mutable streaming LZMA1 encoder state. *)
   type deflater
 
+  (* Byte counters and completion status of a streaming LZMA1 codec. *)
+  type stats = {
+    totalIn : IntInf.int,
+    totalOut : IntInf.int,
+    finished : bool
+  }
+
   (* LZMA1 model parameters (`0 <= lc <= 8`, `0 <= lp <= 4`, `0 <= pb <= 4`, `dictSize >= 4096`). *)
   type props = {
     lc : int,
@@ -94,6 +101,9 @@ sig
   (* `decompressAloneWith opts data` decodes a standalone `.lzma` buffer under `opts`. *)
   val decompressAloneWith : decode_options -> Word8Vector.vector -> Word8Vector.vector
 
+  (* `decompressWith opts data` decodes a standalone `.lzma` buffer under `opts`. *)
+  val decompressWith : decode_options -> Word8Vector.vector -> Word8Vector.vector
+
   (* ---- ZIP Method 14 (4-byte ZIP LZMA header + 5-byte props + stream) ---- *)
 
   (* `compressZip opts data` encodes `data` into PKWARE APPNOTE section 5.8 ZIP Method 14 format.
@@ -136,8 +146,15 @@ sig
   val inflateChunk :
     inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}
 
+  (* `inflateInto (inf, sl, emit)` decodes `sl` while streaming output slices to `emit`. *)
+  val inflateInto :
+    inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}
+
   (* `finishInflate inf` verifies that `inf` reached EOPM or exact expected `uncompressedSize`. *)
   val finishInflate : inflater -> unit
+
+  (* `inflaterStats inf` returns input/output byte counts and completion status of `inf`. *)
+  val inflaterStats : inflater -> stats
 
   (* `newZipDeflater opts` allocates a streaming ZIP Method 14 encoder. *)
   val newZipDeflater : encode_options -> deflater
@@ -153,4 +170,7 @@ sig
 
   (* `finishDeflate def` flushes the LZMA1 range coder (with EOPM if configured) and seals `def`. *)
   val finishDeflate : deflater -> Word8Vector.vector
+
+  (* `deflaterStats def` returns input/output byte counts and completion status of `def`. *)
+  val deflaterStats : deflater -> stats
 end

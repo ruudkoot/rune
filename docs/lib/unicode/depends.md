@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 30 requirements between the 28 files become 28 arrows.
+library and not a wall of lines: the 28 requirements between the 26 files become 26 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,7 +23,7 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Text and terminals<br>(28)"]
+  a0["Text and terminals<br>(26)"]
 ```
 
 ## Text and terminals
@@ -42,22 +42,20 @@ flowchart TD
   n9["Identifier"]
   n10(["UNICODE_SECURITY"])
   n11["UnicodeSecurity"]
-  n12(["UNICODE_CODE_POINT_DATA"])
-  n13["UnicodeCodePointData"]
-  n14(["CODE_POINT"])
-  n15["CodePoint"]
-  n16(["UNICODE_CASE_FOLD"])
-  n17["CaseFold"]
-  n18(["ASCII"])
-  n19["Ascii"]
-  n20(["BIDI"])
-  n21["Bidi"]
-  n22(["LINE_BREAK"])
-  n23["LineBreak"]
-  n24(["SCRIPT"])
-  n25["Script"]
-  n26(["BCP47"])
-  n27["Bcp47"]
+  n12(["CODE_POINT"])
+  n13["CodePoint"]
+  n14(["UNICODE_CASE_FOLD"])
+  n15["CaseFold"]
+  n16(["ASCII"])
+  n17["Ascii"]
+  n18(["BIDI"])
+  n19["Bidi"]
+  n20(["LINE_BREAK"])
+  n21["LineBreak"]
+  n22(["SCRIPT"])
+  n23["Script"]
+  n24(["BCP47"])
+  n25["Bcp47"]
   n1 --> n0
   n3 --> n2
   n3 --> n1
@@ -71,21 +69,19 @@ flowchart TD
   n11 --> n7
   n11 --> n10
   n13 --> n12
-  n15 --> n14
   n15 --> n13
-  n17 --> n15
+  n15 --> n14
+  n15 --> n1
   n17 --> n16
-  n17 --> n1
   n19 --> n18
+  n19 --> n1
   n21 --> n20
   n21 --> n1
+  n23 --> n17
+  n23 --> n19
   n23 --> n22
-  n23 --> n1
-  n25 --> n19
-  n25 --> n21
+  n25 --> n17
   n25 --> n24
-  n27 --> n19
-  n27 --> n26
 ```
 
 ---

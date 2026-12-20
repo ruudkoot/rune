@@ -1,7 +1,7 @@
 (* Pure Standard ML '97 IETF RFC 9639 FLAC & Ogg FLAC codec over lib/audio,
    lib/ogg, lib/binary, lib/checksum, and lib/digest (docs/plans/lib/flac.md, M2-M6).
    Rune-only (D4). *)
-requires binary unicode digest checksum ogg audio end
+requires binary io unicode digest checksum ogg audio end
 exports (signature FLAC, structure Flac,
          signature FLAC_STREAM, structure FlacStream)
 annotate "demand" in

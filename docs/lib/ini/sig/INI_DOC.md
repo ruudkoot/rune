@@ -14,7 +14,7 @@
 
 ```sml
 signature INI_DOC
-structure IniDoc :> INI_DOC
+structure IniDoc : INI_DOC
 ```
 
 | Implementation |  | Source |

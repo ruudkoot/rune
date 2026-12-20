@@ -14,7 +14,7 @@
 
 ```sml
 signature FOREIGN_BYTES
-structure ForeignBytes : FOREIGN_BYTES
+structure ForeignBytes :> FOREIGN_BYTES
 ```
 
 | Implementation |  | Source |

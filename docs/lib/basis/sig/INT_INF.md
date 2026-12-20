@@ -14,7 +14,7 @@
 
 ```sml
 signature INT_INF
-structure IntInf : INT_INF  (* optional *)
+structure IntInf :> INT_INF  (* optional *)
 ```
 
 | Implementation |  | Source |

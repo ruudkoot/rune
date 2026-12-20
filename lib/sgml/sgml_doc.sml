@@ -1,5 +1,5 @@
 (* Lossless span-preserving Concrete Syntax Tree updater for SGML files. *)
-structure SgmlDoc :> SGML_DOC =
+structure SgmlDoc : SGML_DOC =
 struct
   structure C = SgmlCst
   structure L = SgmlLexer
@@ -95,7 +95,31 @@ struct
   fun toBytes (d : doc) : Word8Vector.vector =
     SgmlInput.encodeBytesWithMeta (#encoding d, #hadBom d, #curSource d)
 
-  fun toSgml (d : doc) : Sgml.document = #logical d
+  fun toDocument (d : doc) : Sgml.document = #logical d
+
+  val toSgml = toDocument
+
+  fun fromDocument (logical : Sgml.document) : doc =
+    let
+      val src = Sgml.toString logical
+      val decl = Sgml.declOf logical
+      val dtd = Sgml.dtdOf logical
+      val idx = C.buildIndex (decl, dtd, src)
+      val Sgml.DocumentRec r = logical
+    in
+      {
+        cfg = SgmlConfig.withDecl decl SgmlConfig.default,
+        origSource = src,
+        curSource = src,
+        encoding = Option.getOpt (#encoding r, Encoding.Utf8),
+        hadBom = false,
+        logical = logical,
+        index = idx,
+        rewritten = 0,
+        inserted = 0,
+        deleted = 0
+      }
+    end
 
   (* Compute common prefix + common suffix byte preservation between origSource and curSource. *)
   fun diffStats (d : doc) : diff_stats =

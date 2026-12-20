@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`REL_REPL`](../sig/REL_REPL.md) |
 | Status | required |
-| Members | 9 |
+| Members | 12 |
 | Tests | not listed |
 | Source | [lib/relation/rel\_repl.sml](../../../../lib/relation/rel_repl.sml) |
 
@@ -27,6 +27,7 @@ What each means is on [`REL_REPL`](../sig/REL_REPL.md); the types are this struc
 |  | Member | Is |
 | --- | --- | --- |
 | val | [`ascii`](../sig/REL_REPL.md#val-ascii) | `bool ref` |
+| val | [`docToPrettyWith`](../sig/REL_REPL.md#val-doctoprettywith) | `('a -> string) -> 'a Pretty.doc -> Compiler.pretty` |
 | val | [`maxCellWidth`](../sig/REL_REPL.md#val-maxcellwidth) | `int ref` |
 | val | [`maxCols`](../sig/REL_REPL.md#val-maxcols) | `int ref` |
 | val | [`maxRows`](../sig/REL_REPL.md#val-maxrows) | `int ref` |
@@ -35,6 +36,8 @@ What each means is on [`REL_REPL`](../sig/REL_REPL.md); the types are this struc
 | val | [`prettyRel`](../sig/REL_REPL.md#val-prettyrel) | `int -> Rel.t -> Compiler.pretty` |
 | val | [`showFds`](../sig/REL_REPL.md#val-showfds) | `bool ref` |
 | val | [`showTypes`](../sig/REL_REPL.md#val-showtypes) | `bool ref` |
+| val | [`textNode`](../sig/REL_REPL.md#val-textnode) | `string -> Compiler.pretty` |
+| val | [`unitDocToPretty`](../sig/REL_REPL.md#val-unitdoctopretty) | `unit Pretty.doc -> Compiler.pretty` |
 
 ---
 

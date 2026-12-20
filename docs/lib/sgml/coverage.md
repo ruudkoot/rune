@@ -12,12 +12,12 @@ documented when a comment describes it, alone or together with the entry before 
 | [`SGML_CONFIG`](sig/SGML_CONFIG.md) | 48 | 48 | 100% | 33 | 33 |
 | [`SGML_CURSOR`](sig/SGML_CURSOR.md) | 35 | 35 | 100% | 34 | 34 |
 | [`SGML_DECL`](sig/SGML_DECL.md) | 50 | 50 | 100% | 19 | 19 |
-| [`SGML_DOC`](sig/SGML_DOC.md) | 33 | 33 | 100% | 29 | 29 |
+| [`SGML_DOC`](sig/SGML_DOC.md) | 35 | 35 | 100% | 31 | 31 |
 | [`SGML_DTD`](sig/SGML_DTD.md) | 32 | 32 | 100% | 13 | 13 |
 | [`SGML_PATH`](sig/SGML_PATH.md) | 11 | 11 | 100% | 9 | 9 |
 | [`SGML_POS`](sig/SGML_POS.md) | 12 | 12 | 100% | 5 | 5 |
 | [`SGML_STREAM`](sig/SGML_STREAM.md) | 26 | 26 | 100% | 18 | 18 |
-| **all** | 319 | 319 | 100% | 210 | 210 |
+| **all** | 321 | 321 | 100% | 212 | 212 |
 
 ## Members a signature describes
 
@@ -26,7 +26,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-11 structures have a page, with 319 members, of which 319 (100%) are described by a signature.
+11 structures have a page, with 321 members, of which 321 (100%) are described by a signature.
 
 ## Examples that are run
 

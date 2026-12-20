@@ -49,7 +49,7 @@ struct
   structure T = HsLintTypes
   structure C = HsLintClasses
   structure E = HsLintEnv
-  structure M = HsStringMap
+  structure M = StringMap
 
   fun refuse (span, msg) = raise T.Refuse (span, msg)
 
@@ -177,7 +177,7 @@ struct
   fun join (parts : saved list) : saved =
     {tops = case parts of
               [] => M.empty
-            | p :: ps => List.foldl (fn (q, m) => M.foldl (fn (k, v, m) => M.insert (m, k, v)) m (#tops q)) (#tops p) ps,
+            | p :: ps => List.foldl (fn (q, m) => M.foldli (fn (k, v, m) => M.insert (m, k, v)) m (#tops q)) (#tops p) ps,
      topMono = List.concat (List.map #topMono parts), chosen = List.concat (List.map #chosen parts),
      bindings = List.concat (List.map #bindings parts)}
 
@@ -470,8 +470,10 @@ struct
     | A.PSig (p, t) =>
         let
           val (bs, tp) = tiPat p
-          val scope = List.foldl (fn ((n, u), acc) => if List.exists (fn (m, _) => m = n) acc then acc else acc @ [(n, u)]) []
-                        (!E.tyScope)
+          val scope =
+            List.rev
+              (List.foldl (fn ((n, u), acc) => if List.exists (fn (m, _) => m = n) acc then acc else (n, u) :: acc) []
+                 (!E.tyScope))
           val {ty = st, named, ...} =
             E.typeSigWith {fixed = scope, context = NONE, ty = t, span = span, binders = NONE, scoped = List.map #1 scope,
                            lifted = true}
@@ -569,7 +571,8 @@ struct
 
   fun bindsOf (decls : A.decl list) : bind list =
     let
-      fun go ([], acc) = List.rev acc
+      fun go ([], acc) =
+            List.rev (List.map (fn Fun {id, clauses, span} => Fun {id = id, clauses = List.rev clauses, span = span} | b => b) acc)
         | go (A.D ({span, ...}, x) :: rest, acc) =
             case x of
               A.DFun (f, r) =>
@@ -577,7 +580,7 @@ struct
                 in
                   case acc of
                     Fun {id = id', clauses, span = sp} :: acc' =>
-                      if T.idEq (id, id') then go (rest, Fun {id = id, clauses = clauses @ [(funArgs f, r)], span = sp} :: acc')
+                      if T.idEq (id, id') then go (rest, Fun {id = id, clauses = (funArgs f, r) :: clauses, span = sp} :: acc')
                       else go (rest, Fun {id = id, clauses = [(funArgs f, r)], span = span} :: acc)
                   | _ => go (rest, Fun {id = id, clauses = [(funArgs f, r)], span = span} :: acc)
                 end
@@ -700,7 +703,7 @@ struct
                             in List.mapPartial (fn k => if r andalso signed k then NONE else M.find (owner, k)) (fvBind b) end)
           v
     in
-      List.map (List.map (fn i => Vector.sub (v, i))) (HsLintScc.groups (Vector.length v, fn i => Vector.sub (succs, i)))
+      List.map (List.map (fn i => Vector.sub (v, i))) (Graph.sccs Int.compare (List.tabulate (Vector.length v, fn i => i), fn i => Vector.sub (succs, i)))
     end
 
   (* An existential pattern's scope, by Laeufer and Odersky's rules (D41's
@@ -1698,7 +1701,7 @@ struct
          scope from the start, as Typing Haskell in Haskell's tiBindGroup
          has its explicitly typed bindings' *)
       val relaxed = HsLanguage.has (E.languageOf (!current), HsLanguage.RelaxedPolyRec)
-      val env0 = if relaxed then extend (env, M.foldl (fn (k, (sc, _, _), acc) => (k, sc) :: acc) [] sigs) else env
+      val env0 = if relaxed then extend (env, M.foldli (fn (k, (sc, _, _), acc) => (k, sc) :: acc) [] sigs) else env
     in
       go (env0, groupsOf (bindsOf decls, fn _ => relaxed, fn k => M.member (sigs, k)))
     end
@@ -1863,7 +1866,7 @@ struct
                                  List.map (fn b => (b, id, library)) (bindsOf decls)) group)
       val sigs =
         List.foldl (fn ({id, ast = A.Module (_, {decls, ...}), ...} : E.module, m) =>
-                      M.foldl (fn (k, v, m) => M.insert (m, k, v)) m (sigsOf (id, decls)))
+                      M.foldli (fn (k, v, m) => M.insert (m, k, v)) m (sigsOf (id, decls)))
           M.empty group
       val byFile =
         List.foldl (fn ({id, ast = A.Module ({span, ...}, _), library, ...} : E.module, m) => M.insert (m, #file span, (id, library)))

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`PACK_BITS`](../sig/PACK_BITS.md) |
 | Status | required |
-| Members | 5 |
+| Members | 20 |
 | Tests | not listed |
 | Source | [lib/compress/packbits.sml](../../../../lib/compress/packbits.sml) |
 
@@ -24,11 +24,26 @@ What each means is on [`PACK_BITS`](../sig/PACK_BITS.md); the types are this str
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`decode_options`](../sig/PACK_BITS.md#type-decode_options) | `{eodOn128 : bool, maxOutput : IntInf.int option}` |
+| type | [`deflater`](../sig/PACK_BITS.md#type-deflater) | *a type of its own* |
+| type | [`inflater`](../sig/PACK_BITS.md#type-inflater) | *a type of its own* |
+| type | [`stats`](../sig/PACK_BITS.md#type-stats) | `{finished : bool, totalIn : IntInf.int, totalOut : IntInf.int}` |
 | val | [`compress`](../sig/PACK_BITS.md#val-compress) | `Word8Vector.vector -> Word8Vector.vector` |
 | val | [`compressPdfRunLength`](../sig/PACK_BITS.md#val-compresspdfrunlength) | `Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompress`](../sig/PACK_BITS.md#val-decompress) | `Word8Vector.vector -> Word8Vector.vector` |
+| val | [`decompressBounded`](../sig/PACK_BITS.md#val-decompressbounded) | `decode_options -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompressPdfRunLength`](../sig/PACK_BITS.md#val-decompresspdfrunlength) | `Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompressWith`](../sig/PACK_BITS.md#val-decompresswith) | `{eodOn128 : bool, maxOutput : int option} -> Word8Vector.vector -> Word8Vector.vector` |
+| val | [`defaultDecodeOptions`](../sig/PACK_BITS.md#val-defaultdecodeoptions) | `decode_options` |
+| val | [`deflateChunk`](../sig/PACK_BITS.md#val-deflatechunk) | `deflater * Word8VectorSlice.slice -> Word8Vector.vector` |
+| val | [`deflaterStats`](../sig/PACK_BITS.md#val-deflaterstats) | `deflater -> stats` |
+| val | [`finishDeflate`](../sig/PACK_BITS.md#val-finishdeflate) | `deflater -> Word8Vector.vector` |
+| val | [`finishInflate`](../sig/PACK_BITS.md#val-finishinflate) | `inflater -> unit` |
+| val | [`inflateChunk`](../sig/PACK_BITS.md#val-inflatechunk) | `inflater * Word8VectorSlice.slice -> {consumed : int, finished : bool, out : Word8Vector.vector}` |
+| val | [`inflateInto`](../sig/PACK_BITS.md#val-inflateinto) | `inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}` |
+| val | [`inflaterStats`](../sig/PACK_BITS.md#val-inflaterstats) | `inflater -> stats` |
+| val | [`newDeflater`](../sig/PACK_BITS.md#val-newdeflater) | `{eodOn128 : bool} -> deflater` |
+| val | [`newInflater`](../sig/PACK_BITS.md#val-newinflater) | `decode_options -> inflater` |
 
 ---
 

@@ -35,6 +35,16 @@ sig
     | Infeasible                       (* current constraint store has no solution *)
     | Optimal of F.num * bool          (* finite extremum `(v, strict)` where `strict` is `true` iff unattained *)
 
+  (* Resource limits on pivots, branch-and-bound nodes, and Fourier-Motzkin
+     inequalities. *)
+  type budget = {maxPivots : int, maxNodes : int, maxIneqs : int}
+
+  (* Default resource limits `(100000, 100000, 50000)`. *)
+  val defaultBudget : budget
+
+  (* Raised when an operation exceeds a configured resource limit. *)
+  exception BudgetExceeded of string
+
   (* `create ()` is a new empty feasible solver state with no variables. *)
   val create : unit -> state
 
@@ -52,8 +62,21 @@ sig
   (* `addConstraint (st, lin, rel)` asserts `lin rel 0`, returning `true` iff `st` remains satisfiable.
 
      If the constraint makes `st` unsatisfiable, `st` becomes infeasible until
-     restored to an earlier feasible checkpoint via `restore`. *)
+     restored to an earlier feasible checkpoint via `restore`.
+
+     Raises: `Domain` if a coefficient or constant is non-finite, `Subscript` if
+     a variable is out of range, or `BudgetExceeded` if `defaultBudget` is exceeded. *)
   val addConstraint : state * lin * rel -> bool
+
+  (* `addConstraintWithBudget budget (st, lin, rel)` asserts `lin rel 0` under `budget`.
+
+     Behaves like `addConstraint` under explicit resource bounds `budget`,
+     restoring `st` before raising `BudgetExceeded` if feasibility checking
+     exhausts `maxPivots`.
+
+     Raises: `Domain` if `budget` has negative fields or a coefficient/constant
+     is non-finite, `Subscript` on out-of-range variable, or `BudgetExceeded`. *)
+  val addConstraintWithBudget : budget -> state * lin * rel -> bool
 
   (* `entailed (st, lin, rel)` is `true` iff every solution of `st` satisfies `lin rel 0`.
 
@@ -67,14 +90,34 @@ sig
   (* `inf (st, lin)` computes the infimum of `lin` over the current feasible region of `st`.
 
      Returns `Optimal (v, true)` when `v` is a strict (unattained) infimum and
-     `Optimal (v, false)` when `v` is attained. *)
+     `Optimal (v, false)` when `v` is attained.
+
+     Raises: `Domain` if a coefficient or constant is non-finite, `Subscript` if
+     a variable is out of range, or `BudgetExceeded` if `defaultBudget` is exceeded. *)
   val inf : state * lin -> opt_result
+
+  (* `infWithBudget budget (st, lin)` computes the infimum of `lin` under
+     explicit pivot limit `budget`.
+
+     Raises: `Domain` if `budget` has negative fields or an input is non-finite,
+     `Subscript` on out-of-range variable, or `BudgetExceeded`. *)
+  val infWithBudget : budget -> state * lin -> opt_result
 
   (* `sup (st, lin)` computes the supremum of `lin` over the current feasible region of `st`.
 
      Returns `Optimal (v, true)` when `v` is a strict (unattained) supremum and
-     `Optimal (v, false)` when `v` is attained. *)
+     `Optimal (v, false)` when `v` is attained.
+
+     Raises: `Domain` if a coefficient or constant is non-finite, `Subscript` if
+     a variable is out of range, or `BudgetExceeded` if `defaultBudget` is exceeded. *)
   val sup : state * lin -> opt_result
+
+  (* `supWithBudget budget (st, lin)` computes the supremum of `lin` under
+     explicit pivot limit `budget`.
+
+     Raises: `Domain` if `budget` has negative fields or an input is non-finite,
+     `Subscript` on out-of-range variable, or `BudgetExceeded`. *)
+  val supWithBudget : budget -> state * lin -> opt_result
 
   (* `minimize (st, lin)` constrains `lin` to its infimum when finite and attained, returning `true` iff attained. *)
   val minimize : state * lin -> bool
@@ -87,13 +130,35 @@ sig
      Prunes branches whose LP lower bound is within `eps` of the current
      incumbent. Returns `SOME (bestVal, assignment)` with integer values for
      `intVars`, or `NONE` if the mixed-integer problem is infeasible or
-     unbounded. Restores `st` before returning. *)
+     unbounded. Restores `st` before returning.
+
+     Raises: `Domain` if an input or `eps` is non-finite, `Subscript` on
+     out-of-range variable, or `BudgetExceeded` if `defaultBudget` is exceeded. *)
   val bbInf : state * var list * lin * F.num -> (F.num * (var * F.num) list) option
+
+  (* `bbInfWithBudget budget (st, intVars, lin, eps)` minimizes `lin` under `budget`.
+
+     Behaves like `bbInf` under explicit resource limits `budget`, restoring
+     `st` before returning or raising `BudgetExceeded`.
+
+     Raises: `Domain` if `budget` has negative fields or an input is non-finite,
+     `Subscript` on out-of-range variable, or `BudgetExceeded`. *)
+  val bbInfWithBudget : budget -> state * var list * lin * F.num -> (F.num * (var * F.num) list) option
 
   (* `project (st, keepVars)` eliminates all variables outside `keepVars` and removes redundant constraints.
 
      Uses Gaussian elimination for equalities, Fourier-Motzkin elimination for
      inequalities, implicit-equality detection, and entailment-based redundancy
-     removal. Does not modify `st`. *)
+     removal. Does not modify `st`.
+
+     Raises: `Subscript` on out-of-range variable, or `BudgetExceeded` if
+     `defaultBudget` is exceeded. *)
   val project : state * var list -> (lin * rel) list
+
+  (* `projectWithBudget budget (st, keepVars)` projects `st` onto `keepVars`
+     under explicit resource limits `budget` without modifying `st`.
+
+     Raises: `Domain` if `budget` has negative fields, `Subscript` on
+     out-of-range variable, or `BudgetExceeded`. *)
+  val projectWithBudget : budget -> state * var list -> (lin * rel) list
 end

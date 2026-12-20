@@ -261,6 +261,34 @@ struct
           | _ => false);
         check ("YamlPatch merge patch roundtrip", Yaml.equal (merged, b));
         check ("YamlPatch.Test mismatch raises PatchTestFailed", testFailed)
+      end),
+
+    Test.it "YamlCursor O(1) batch edits & lossless toStream without re-parse" (fn () =>
+      let
+        val streamSrc =
+          "---\n"
+          ^ "# doc 1 untouched\n"
+          ^ "a: 1\n"
+          ^ "---\n"
+          ^ "# doc 2 header\n"
+          ^ "keep: yes  # keep comment\n"
+          ^ "items:\n"
+          ^ "  - seed\n"
+        val st0 = YamlDoc.parseStream streamSrc
+        val cDoc2 = YamlCursor.fromStream (st0, 1)
+        val cItems = valOf (YamlCursor.downKey (cDoc2, "items"))
+        val cFirst = valOf (YamlCursor.firstChild cItems)
+        fun addN (0, cur) = cur
+          | addN (k, cur) =
+              addN (k - 1, YamlCursor.insertAfterSeq (Yaml.String ("v" ^ Int.toString k)) cur)
+        val cEdited = addN (400, cFirst)
+        val stOut = YamlDoc.streamToString (YamlCursor.toStream cEdited)
+      in
+        check ("YamlCursor.toStream preserves doc 1 & keep comment verbatim",
+          String.isSubstring "# doc 1 untouched\na: 1" stOut
+          andalso String.isSubstring "keep: yes  # keep comment" stOut);
+        check ("YamlCursor batch inserted v1 and v400",
+          String.isSubstring "v1" stOut andalso String.isSubstring "v400" stOut)
       end)
   ]
 end

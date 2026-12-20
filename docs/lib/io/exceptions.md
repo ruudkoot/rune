@@ -4,10 +4,10 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `Domain`: [`toBytesBounded`](sig/BYTE_SINK.md#val-tobytesbounded) of BYTE_SINK
+- `Domain`: [`toBytesBounded`](sig/BYTE_SINK.md#val-tobytesbounded) of BYTE_SINK, [`readPrefixBytes`](sig/FILE_IO.md#val-readprefixbytes) of FILE_IO, [`patchTruncate`](sig/FILE_IO.md#val-patchtruncate) of FILE_IO
 - `FileTooLarge`: [`readBytesBounded`](sig/FILE_IO.md#val-readbytesbounded) of FILE_IO, [`readTextBounded`](sig/FILE_IO.md#val-readtextbounded) of FILE_IO
 - `IO.Io`: [`patchAt`](sig/BYTE_SINK.md#val-patchat) of BYTE_SINK, [`fromFile`](sig/BYTE_SOURCE.md#val-fromfile) of BYTE_SOURCE, [`readExact`](sig/BYTE_SOURCE.md#val-readexact) of BYTE_SOURCE
-- `Subscript`: [`readAt`](sig/BYTE_SOURCE.md#val-readat) of BYTE_SOURCE
+- `Subscript`: [`readAt`](sig/BYTE_SOURCE.md#val-readat) of BYTE_SOURCE, [`patchWriteAt`](sig/FILE_IO.md#val-patchwriteat) of FILE_IO
 - `UnexpectedEof`: [`takeExact`](sig/PULL_BUF.md#val-takeexact) of PULL_BUF
 
 ---

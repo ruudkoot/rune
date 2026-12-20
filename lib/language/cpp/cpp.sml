@@ -1,7 +1,7 @@
 (* Implements: CPP *)
 structure Cpp : CPP =
 struct
-  type location = {file : string, line : int, column : int}
+  type location = CLex.location
   datatype piece = Code of string | Text of string
   type reader = {pieces : string -> piece list, start : char -> bool, continues : char -> bool}
   type resolver = {from : string, name : string, system : bool} -> {file : string, text : string} option
@@ -17,8 +17,8 @@ struct
 
   (* ---- C's lines ---- *)
 
-  fun cStart c = Char.isAlpha c orelse c = #"_"
-  fun cContinues c = Char.isAlphaNum c orelse c = #"_"
+  fun cStart c = Ascii.isAlpha c orelse c = #"_"
+  fun cContinues c = Ascii.isAlphaNum c orelse c = #"_"
   (* where a quoted literal from i ends, after its closing quote, or the
      line's end *)
   fun quoted (s, i) =
@@ -28,6 +28,13 @@ struct
                    else if String.sub (s, j) = q then j + 1
                    else go (j + 1)
     in Int.min (size s, go (i + 1)) end
+  fun closedQuoted (s, i) =
+    let val q = String.sub (s, i)
+        fun go j = if j >= size s then NONE
+                   else if String.sub (s, j) = #"\\" then go (j + 2)
+                   else if String.sub (s, j) = q then SOME (j + 1)
+                   else go (j + 1)
+    in go (i + 1) end
   fun cPieces s =
     let
       fun go (i, from, acc) =
@@ -110,10 +117,15 @@ struct
 
   fun run {source, predefined, reader, resolve, call, width, maxDepth, maxExpansions} =
     let
-      val macros = ref ([] : macro list)
-      fun find name = List.find (fn (m : macro) => #name m = name) (!macros)
-      fun define (m : macro) = macros := m :: List.filter (fn (x : macro) => #name x <> #name m) (!macros)
-      fun undef name = macros := List.filter (fn (x : macro) => #name x <> name) (!macros)
+      val macros : macro StringTable.table = StringTable.new 32
+      val macroNames = ref StringSet.empty
+      fun find name = StringTable.find (macros, name)
+      fun define (m : macro) =
+        (StringTable.insert (macros, #name m, m);
+         macroNames := StringSet.add (!macroNames, #name m))
+      fun undef name =
+        (ignore (StringTable.remove (macros, name));
+         macroNames := StringSet.remove (!macroNames, name))
       val expansions = ref 0
       val warnings = ref ([] : (location * string) list)
 
@@ -136,7 +148,7 @@ struct
                                           let
                                             fun go (i, from, acc) =
                                               if i >= size c then String.concat (rev (String.extract (c, from, NONE) :: acc))
-                                              else if Char.isDigit (String.sub (c, i)) then go (skip continues c i, from, acc)
+                                              else if Ascii.isDigit (String.sub (c, i)) then go (skip continues c i, from, acc)
                                               else if start (String.sub (c, i)) then
                                                 let val k = skip continues c (i + 1)
                                                     val w = String.substring (c, i, k - i)
@@ -193,7 +205,7 @@ struct
             | loop ({piece = Code c, hide} :: rest, out) = code (c, 0, 0, hide, rest, out)
           and code (c, i, from, hide, rest, out) =
             if i >= size c then loop (rest, String.extract (c, from, NONE) :: out)
-            else if Char.isDigit (String.sub (c, i)) then code (c, skip continues c i, from, hide, rest, out)
+            else if Ascii.isDigit (String.sub (c, i)) then code (c, skip continues c i, from, hide, rest, out)
             else if not (start (String.sub (c, i))) then code (c, i + 1, from, hide, rest, out)
             else
               let
@@ -272,7 +284,7 @@ struct
                              | NONE => raise Error (where', "`defined` wants a name")
                       end
                   end
-                else if Char.isDigit c then let val e = skip cContinues s i in go (e, String.substring (s, i, e - i) :: acc) end
+                else if Ascii.isDigit c then let val e = skip cContinues s i in go (e, String.substring (s, i, e - i) :: acc) end
                 else go (i + 1, str c :: acc)
               end
         in go (0, []) end
@@ -337,7 +349,7 @@ struct
             in clean (joined, false, next, []) end
           fun name (s : string) =
             let val i = skip blank s 1
-                val e = if i < size s andalso Char.isDigit (String.sub (s, i)) then skip Char.isDigit s i else skip cContinues s i
+                val e = if i < size s andalso Ascii.isDigit (String.sub (s, i)) then skip Ascii.isDigit s i else skip cContinues s i
             in (String.substring (s, i, e - i), String.extract (s, e, NONE)) end
           fun firstName (where', rest) =
             let val i = skip blank rest 0
@@ -346,15 +358,24 @@ struct
                else raise Error (where', "a macro's name is wanted") end
           (* `#line N "F"`: the line after the directive, at index `next`,
              is line N of F *)
-          fun lineMarker (next, rest) =
+          fun lineMarker (where', next, rest) =
             let val s = trim rest
-                val e = skip Char.isDigit s 0
+                val e = skip Ascii.isDigit s 0
             in
               if e = 0 then ()
               else
-                let val n = valOf (Int.fromString (String.substring (s, 0, e)))
+                let val n =
+                      (case Int.fromString (String.substring (s, 0, e)) of
+                         SOME v => v
+                       | NONE => raise Error (where', "invalid line number in #line"))
+                      handle Overflow => raise Error (where', "line number out of range in #line")
                     val r = trim (String.extract (s, e, NONE))
-                    val f = if String.isPrefix "\"" r then String.substring (r, 1, quoted (r, 0) - 2) else #1 (!origin)
+                    val f =
+                      if String.isPrefix "\"" r then
+                        (case closedQuoted (r, 0) of
+                           SOME q => String.substring (r, 1, q - 2)
+                         | NONE => raise Error (where', "unterminated file name in #line"))
+                      else #1 (!origin)
                 in origin := (f, n - (next + 1)) end
             end
           fun includeOf (where', rest) =
@@ -362,7 +383,9 @@ struct
               val s = trim rest
               fun literal s =
                 if String.isPrefix "\"" s then
-                  let val e = quoted (s, 0) in SOME (String.substring (s, 1, e - 2), false) end
+                  (case closedQuoted (s, 0) of
+                     SOME e => SOME (String.substring (s, 1, e - 2), false)
+                   | NONE => NONE)
                 else if String.isPrefix "<" s then
                   (case CharVector.findi (fn (_, c) => c = #">") s of
                      SOME (e, _) => SOME (String.substring (s, 1, e - 1), true)
@@ -408,8 +431,8 @@ struct
                     else if d = "" andalso trim rest = "" then go (next, empty :: acc)
                     else if d = "define" then (define (parseDefine (where', rest)); go (next, empty :: acc))
                     else if d = "undef" then (undef (firstName (where', rest)); go (next, empty :: acc))
-                    else if d = "line" orelse (d <> "" andalso Char.isDigit (String.sub (d, 0))) then
-                      (lineMarker (next, if d = "line" then rest else d ^ rest); go (next, empty :: acc))
+                    else if d = "line" orelse (d <> "" andalso Ascii.isDigit (String.sub (d, 0))) then
+                      (lineMarker (where', next, if d = "line" then rest else d ^ rest); go (next, empty :: acc))
                     else if d = "error" then raise Error (where', "#error" ^ rest)
                     else if d = "warning" then (warnings := (where', trim rest) :: !warnings; go (next, empty :: acc))
                     else if d = "pragma" then go (next, empty :: acc)
@@ -446,7 +469,7 @@ struct
     in
       {text = String.concatWith "\n" (List.map #1 ls) ^ (if final then "\n" else ""),
        lines = Vector.fromList (List.map #2 ls), warnings = rev (!warnings),
-       macros = List.map #name (!macros)}
+       macros = StringSet.toList (!macroNames)}
     end
 
   fun confined root =
@@ -456,10 +479,7 @@ struct
             val {isAbs, arcs, ...} = OS.Path.fromString relative
         in not isAbs andalso (case arcs of first :: _ => first <> OS.Path.parentArc | [] => false) end
         handle OS.Path.Path => false
-      fun read f =
-        let val input = BinIO.openIn f
-            val text = Byte.bytesToString (BinIO.inputAll input) before BinIO.closeIn input
-        in {file = f, text = text} end
+      fun read f = {file = f, text = Byte.bytesToString (FileIo.readBytes f)}
     in
       fn {from, name, system} =>
         if system orelse name = "" orelse OS.Path.isAbsolute name then NONE

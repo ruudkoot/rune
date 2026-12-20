@@ -1,6 +1,6 @@
 # structure ScmEnums
 
-[Scheme front end, core IR, hygienic expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **ScmEnums**
+[Scheme front end, core IR, hygienic expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **ScmEnums**
 
 |  |  |
 | --- | --- |

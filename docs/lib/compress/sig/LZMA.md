@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 30 of 30 entries documented |
+| Documentation | 35 of 35 entries documented |
 | Tests | not listed |
 | Source | [lib/compress/lzma\_sig.sml](../../../../lib/compress/lzma_sig.sml) |
 
@@ -41,6 +41,11 @@ signature LZMA =
 sig
   type <a href="#type-inflater">inflater</a>
   type <a href="#type-deflater">deflater</a>
+  type <a href="#type-stats">stats</a> = {
+    <a href="#fld-stats.totalin">totalIn</a> : IntInf.int,
+    <a href="#fld-stats.totalout">totalOut</a> : IntInf.int,
+    <a href="#fld-stats.finished">finished</a> : bool
+  }
   type <a href="#type-props">props</a> = {
     <a href="#fld-props.lc">lc</a> : int,
     <a href="#fld-props.lp">lp</a> : int,
@@ -68,6 +73,7 @@ sig
   val <a href="#val-compressalone">compressAlone</a> : encode_options -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decompressalone">decompressAlone</a> : Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decompressalonewith">decompressAloneWith</a> : decode_options -&gt; Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-decompresswith">decompressWith</a> : decode_options -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-compresszip">compressZip</a> : encode_options -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-decompresszipslice">decompressZipSlice</a> :
     decode_options -&gt; Word8VectorSlice.slice -&gt; {<a href="#fld-decompresszipslice.data">data</a> : Word8Vector.vector, <a href="#fld-decompresszipslice.consumed">consumed</a> : int}
@@ -79,12 +85,16 @@ sig
   val <a href="#val-newrawinflater">newRawInflater</a> : props * decode_options -&gt; inflater
   val <a href="#val-inflatechunk">inflateChunk</a> :
     inflater * Word8VectorSlice.slice -&gt; {<a href="#fld-inflatechunk.out">out</a> : Word8Vector.vector, <a href="#fld-inflatechunk.consumed">consumed</a> : int, <a href="#fld-inflatechunk.finished">finished</a> : bool}
+  val <a href="#val-inflateinto">inflateInto</a> :
+    inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -&gt; unit) -&gt; {<a href="#fld-inflateinto.consumed">consumed</a> : int, <a href="#fld-inflateinto.finished">finished</a> : bool}
   val <a href="#val-finishinflate">finishInflate</a> : inflater -&gt; unit
+  val <a href="#val-inflaterstats">inflaterStats</a> : inflater -&gt; stats
   val <a href="#val-newzipdeflater">newZipDeflater</a> : encode_options -&gt; deflater
   val <a href="#val-newalonedeflater">newAloneDeflater</a> : encode_options -&gt; deflater
   val <a href="#val-newrawdeflater">newRawDeflater</a> : encode_options -&gt; deflater
   val <a href="#val-deflatechunk">deflateChunk</a> : deflater * Word8VectorSlice.slice -&gt; Word8Vector.vector
   val <a href="#val-finishdeflate">finishDeflate</a> : deflater -&gt; Word8Vector.vector
+  val <a href="#val-deflaterstats">deflaterStats</a> : deflater -&gt; stats
 end
 </pre>
 
@@ -103,6 +113,24 @@ type deflater
 ```
 
 Mutable streaming LZMA1 encoder state.
+
+### <a name="type-stats"></a>`stats`
+
+```sml
+type stats = {
+  totalIn : IntInf.int,
+  totalOut : IntInf.int,
+  finished : bool
+}
+```
+
+Byte counters and completion status of a streaming LZMA1 codec.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-stats.totalin"></a>`totalIn` | `IntInf.int` |  |
+| <a name="fld-stats.totalout"></a>`totalOut` | `IntInf.int` |  |
+| <a name="fld-stats.finished"></a>`finished` | `bool` |  |
 
 ### <a name="type-props"></a>`props`
 
@@ -285,6 +313,14 @@ val decompressAloneWith : decode_options -> Word8Vector.vector -> Word8Vector.ve
 
 `decompressAloneWith opts data` decodes a standalone `.lzma` buffer under `opts`.
 
+### <a name="val-decompresswith"></a>`decompressWith`
+
+```sml
+val decompressWith : decode_options -> Word8Vector.vector -> Word8Vector.vector
+```
+
+`decompressWith opts data` decodes a standalone `.lzma` buffer under `opts`.
+
 ## ZIP Method 14 (4-byte ZIP LZMA header + 5-byte props + stream)
 
 ### <a name="val-compresszip"></a>`compressZip`
@@ -383,6 +419,20 @@ val inflateChunk :
 | <a name="fld-inflatechunk.consumed"></a>`consumed` | `int` |  |
 | <a name="fld-inflatechunk.finished"></a>`finished` | `bool` |  |
 
+### <a name="val-inflateinto"></a>`inflateInto`
+
+```sml
+val inflateInto :
+  inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}
+```
+
+`inflateInto (inf, sl, emit)` decodes `sl` while streaming output slices to `emit`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-inflateinto.consumed"></a>`consumed` | `int` |  |
+| <a name="fld-inflateinto.finished"></a>`finished` | `bool` |  |
+
 ### <a name="val-finishinflate"></a>`finishInflate`
 
 ```sml
@@ -390,6 +440,14 @@ val finishInflate : inflater -> unit
 ```
 
 `finishInflate inf` verifies that `inf` reached EOPM or exact expected `uncompressedSize`.
+
+### <a name="val-inflaterstats"></a>`inflaterStats`
+
+```sml
+val inflaterStats : inflater -> stats
+```
+
+`inflaterStats inf` returns input/output byte counts and completion status of `inf`.
 
 ### <a name="val-newzipdeflater"></a>`newZipDeflater`
 
@@ -430,6 +488,14 @@ val finishDeflate : deflater -> Word8Vector.vector
 ```
 
 `finishDeflate def` flushes the LZMA1 range coder (with EOPM if configured) and seals `def`.
+
+### <a name="val-deflaterstats"></a>`deflaterStats`
+
+```sml
+val deflaterStats : deflater -> stats
+```
+
+`deflaterStats def` returns input/output byte counts and completion status of `def`.
 
 ---
 

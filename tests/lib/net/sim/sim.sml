@@ -198,10 +198,10 @@ struct
       val (w, a, b) = two ()
       val (l, c, s) = connected (w, a, b)
       val chunk = Word8VectorSlice.full (Word8Vector.tabulate (16384, fn _ => 0w7))
-      fun fill k = if k >= 131072 then k else fill (k + at (w, a) (fn () => NetConn.write (c, chunk)))
+      fun fill k = if k >= 131072 then k else fill (k + at (w, a) (fn () => NetConn.write (c, [chunk])))
       val written = fill 0
       val () = at (w, a) (fn () => NetConn.setWriteDeadline (c, NetDeadline.after (ms 50)))
-      val moved = (ignore (at (w, a) (fn () => NetConn.write (c, chunk))); ~1)
+      val moved = (ignore (at (w, a) (fn () => NetConn.write (c, [chunk]))); ~1)
                   handle E.Error {kind = E.TimedOut, transferred, ...} => transferred
       val () = clock ("the write waited for its deadline", w, 70)
       val () = Expect.eq Int.toString ("the window, 64 KiB each side", 131072, fn () => written)
@@ -209,7 +209,7 @@ struct
       val _ = at (w, b) (fn () => NetConn.read (s, Word8ArraySlice.full (Word8Array.array (1000, 0w0))))
     in
       Expect.eq Int.toString ("a read opens the window by what it read", 1000,
-                              fn () => at (w, a) (fn () => NetConn.write (c, chunk)));
+                              fn () => at (w, a) (fn () => NetConn.write (c, [chunk])));
       List.app NetConn.close [c, s];
       NetConn.closeListener l
     end

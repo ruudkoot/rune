@@ -426,7 +426,7 @@ struct
   (* ---- Deterministic SHA-256 Fingerprint ---- *)
 
   fun encRaw (ctx : Sha256.context, s : string) : Sha256.context =
-    Sha256.update (ctx, s)
+    Sha256.updateString (ctx, s)
 
   fun encInt (ctx : Sha256.context, n : int) : Sha256.context =
     encRaw (ctx, Int.toString n ^ ";")
@@ -499,6 +499,6 @@ struct
       val ctx3 = encInt (ctx2, #symCount s)
       val ctx4 = IntMap.foldli encSymbol ctx3 (#symsById s)
     in
-      Hex.encodeString (Sha256.finish ctx4)
+      Sha256.finishHex ctx4
     end
 end

@@ -43,7 +43,7 @@ checks project navigation and completion. These are semantic/retention
 acceptance runs; record competing compiler or host-suite load before using
 their latencies as performance evidence.
 `RUNE_LSP_REPLAY_QUERIES=40` additionally repeats warm hover, navigation to
-`Pass.liveBytes` and completion of `OS`, retaining per-request samples for
+`RuneMainHooks.installPass` and completion of `OS`, retaining per-request samples for
 percentile calculations. Use it without forced collection for latency gates.
 
 For a separate retention pass, also set `RUNE_LSP_PROFILE_GC=1`. The worker

@@ -62,7 +62,7 @@ struct
                          else globals @ List.mapPartial (fn u => StringMap.find (latest, u)) uses
               val deps = List.foldl (fn (d, m) => IntMap.insert (m, d, ())) IntMap.empty deps
               val latest = List.foldl (fn (d, m) => StringMap.insert (m, d, i)) latest declares
-            in go (rest, i + 1, latest, if global then i :: globals else globals, IntMap.listKeys deps :: acc) end
+            in go (rest, i + 1, latest, if global then i :: globals else globals, IntMap.keys deps :: acc) end
     in
       names := Vector.fromList (List.map #1 units);
       needs := Vector.fromList (go (units, 0, StringMap.empty, [], []));

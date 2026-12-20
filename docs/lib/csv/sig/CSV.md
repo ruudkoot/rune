@@ -1,6 +1,6 @@
 # signature CSV
 
-[Csv](../README.md) &rsaquo; Text and terminals &rsaquo; **CSV**
+[Csv](../README.md) &rsaquo; Data formats &rsaquo; **CSV**
 
 |  |  |
 | --- | --- |
@@ -98,7 +98,7 @@ Inferred primitive column type for schema-free CSV ingestion.
 | <a name="con-tint"></a>`TInt` |  | 63-bit immediate integer (`int`). |
 | <a name="con-tint64"></a>`TInt64` |  | 64-bit signed integer (`Int64.int`). |
 | <a name="con-treal"></a>`TReal` |  | IEEE-754 binary64 floating-point (`real`). |
-| <a name="con-tbool"></a>`TBool` |  | Boolean (`true`/`false`, `1`/`0`). |
+| <a name="con-tbool"></a>`TBool` |  | Boolean (`true`/`false`). |
 | <a name="con-tdate"></a>`TDate` |  | ISO-8601 civil date (`YYYY-MM-DD`). |
 | <a name="con-tstring"></a>`TString` |  | UTF-8 or raw byte string fallback. |
 

@@ -11,7 +11,7 @@
    desugar.build (M15). Rune alone
    builds it (D42). Its friends see what it does not export: rhc's build,
    which is a friend of lib/compiler too. *)
-requires unicode language/cpp end
+requires collections binary unicode source rational language/cpp end
 exports (structure Core, signature CORE, structure CoreText, signature CORE_TEXT, structure CoreUnits, signature CORE_UNITS, structure CorePrim, structure CorePrimFamily, signature CORE_PRIM_FAMILY, structure CoreRuntime, signature CORE_RUNTIME,
          signature CORE_PRIM, structure CoreLint, signature CORE_LINT, structure CoreInterp, signature CORE_INTERP,
          structure CoreGen, signature CORE_GEN, structure CoreToMid, signature CORE_TO_MID,
@@ -22,13 +22,13 @@ exports (structure Core, signature CORE, structure CoreText, signature CORE_TEXT
          structure HsFixity, structure HsForeign, structure HsHeader, structure HsInfer, structure HsKinds, structure HsLanguage, structure HsLayout,
          structure HsLexer, structure HsLibraryNames,
          structure HsLint, structure HsLiterate, structure HsModIface, structure HsIface, structure HsModules, structure HsParser,
-         structure HsPrint, structure HsRename, structure HsScc, structure HsSource, structure HsStringMap,
+         structure HsPrint, structure HsRename, structure HsSource,
          structure HsToken, structure HsTypes, structure HsUsage,
          signature HS_AST, signature HS_CHAR, signature HS_CPP, signature HS_CLASSES, signature HS_DERIVE, signature HS_DUMP, signature HS_EVIDENCE,
          signature HS_FIXITY, signature HS_FOREIGN, signature HS_HEADER, signature HS_INFER, signature HS_KINDS, signature HS_LANGUAGE,
          signature HS_LAYOUT, signature HS_LEXER, signature HS_LIBRARY_NAMES,
          signature HS_LINT, signature HS_LITERATE, signature HS_MOD_IFACE, signature HS_IFACE, signature HS_MODULES, signature HS_PARSER,
-         signature HS_PRINT, signature HS_RENAME, signature HS_SCC, signature HS_SOURCE, signature HS_STRING_MAP,
+         signature HS_PRINT, signature HS_RENAME, signature HS_SOURCE,
          signature HS_TOKEN, signature HS_TYPES, signature HS_USAGE)
 friends ../../../rhc.build end
 annotate "demand" in

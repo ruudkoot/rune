@@ -4,11 +4,6 @@
 
 structure Sha512Core =
 struct
-  fun fromHex64 (s : string) : Word64.word =
-    case StringCvt.scanString (Word64.scan StringCvt.HEX) s of
-      SOME w => w
-    | NONE => 0w0
-
   type context = {h : Word64.word vector, pending : Word8Vector.vector, length : IntInf.int}
 
   val emptyBytes : Word8Vector.vector = Word8Vector.fromList []
@@ -16,7 +11,7 @@ struct
   val i128 : IntInf.int = IntInf.fromInt 128
   val i256 : IntInf.int = IntInf.fromInt 256
 
-  val k : Word64.word vector = Vector.fromList (List.map fromHex64 [
+  val k : Word64.word vector = Vector.fromList (List.map DigestUtil.fromHex64 [
     "428a2f98d728ae22", "7137449123ef65cd", "b5c0fbcfec4d3b2f", "e9b5dba58189dbbc",
     "3956c25bf348b538", "59f111f1b605d019", "923f82a4af194f9b", "ab1c5ed5da6d8118",
     "d807aa98a3030242", "12835b0145706fbe", "243185be4ee4b28c", "550c7dc3d5ffb4e2",
@@ -168,10 +163,10 @@ struct
         end
     end
 
-  fun updateBytes (c : context, v : Word8Vector.vector) : context =
+  fun update (c : context, v : Word8Vector.vector) : context =
     updateSlice (c, Word8VectorSlice.full v)
 
-  fun update (c as {h, pending, length} : context, s : string) : context =
+  fun updateString (c as {h, pending, length} : context, s : string) : context =
     let
       val n = String.size s
     in
@@ -252,19 +247,6 @@ struct
           Word8.fromInt (Word64.toInt (Word64.andb (Word64.>> (w, shift), 0wxFF)))
         end)
     end
-
-  fun finishStrLen (outLen : int) (c : context) : string =
-    let
-      val out = finishWords c
-    in
-      CharVector.tabulate (outLen, fn i =>
-        let
-          val w = Vector.sub (out, i div 8)
-          val shift = Word.fromInt (56 - 8 * (i mod 8))
-        in
-          Char.chr (Word64.toInt (Word64.andb (Word64.>> (w, shift), 0wxFF)))
-        end)
-    end
 end
 
 (* Sha512: SHA-512 of FIPS 180-4, on Word64.
@@ -279,19 +261,21 @@ struct
   type context = Sha512Core.context
 
   val empty : context =
-    {h = Vector.fromList (List.map Sha512Core.fromHex64 [
+    {h = Vector.fromList (List.map DigestUtil.fromHex64 [
        "6a09e667f3bcc908", "bb67ae8584caa73b", "3c6ef372fe94f82b", "a54ff53a5f1d36f1",
        "510e527fade682d1", "9b05688c2b3e6c1f", "1f83d9abfb41bd6b", "5be0cd19137e2179"]),
      pending = Sha512Core.emptyBytes,
      length = IntInf.fromInt 0}
 
   val update = Sha512Core.update
-  val updateBytes = Sha512Core.updateBytes
   val updateSlice = Sha512Core.updateSlice
-  val finish = Sha512Core.finishStrLen 64
-  val finishBytes = Sha512Core.finishBytesLen 64
-  fun digest s = finish (update (empty, s))
-  fun digestBytes v = finishBytes (updateBytes (empty, v))
+  val updateString = Sha512Core.updateString
+  val finish = Sha512Core.finishBytesLen 64
+  fun finishHex c = DigestUtil.toHex (finish c)
+  fun digest v = finish (update (empty, v))
+  fun digestSlice sl = finish (updateSlice (empty, sl))
+  fun digestString s = finish (updateString (empty, s))
+  fun digestHex v = DigestUtil.toHex (digest v)
 end
 
 (* Sha384: SHA-384 of FIPS 180-4, on Word64.
@@ -306,17 +290,19 @@ struct
   type context = Sha512Core.context
 
   val empty : context =
-    {h = Vector.fromList (List.map Sha512Core.fromHex64 [
+    {h = Vector.fromList (List.map DigestUtil.fromHex64 [
        "cbbb9d5dc1059ed8", "629a292a367cd507", "9159015a3070dd17", "152fecd8f70e5939",
        "67332667ffc00b31", "8eb44a8768581511", "db0c2e0d64f98fa7", "47b5481dbefa4fa4"]),
      pending = Sha512Core.emptyBytes,
      length = IntInf.fromInt 0}
 
   val update = Sha512Core.update
-  val updateBytes = Sha512Core.updateBytes
   val updateSlice = Sha512Core.updateSlice
-  val finish = Sha512Core.finishStrLen 48
-  val finishBytes = Sha512Core.finishBytesLen 48
-  fun digest s = finish (update (empty, s))
-  fun digestBytes v = finishBytes (updateBytes (empty, v))
+  val updateString = Sha512Core.updateString
+  val finish = Sha512Core.finishBytesLen 48
+  fun finishHex c = DigestUtil.toHex (finish c)
+  fun digest v = finish (update (empty, v))
+  fun digestSlice sl = finish (updateSlice (empty, sl))
+  fun digestString s = finish (updateString (empty, s))
+  fun digestHex v = DigestUtil.toHex (digest v)
 end

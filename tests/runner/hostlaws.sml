@@ -13,7 +13,6 @@ struct
   type program = {name : string, head : string, entries : entry list, tail : string}
   type deviation = {config : string, label : string, category : string, reason : string}
   fun need (ok, message) = if ok then () else raise Failed message
-  fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
   fun rtrim s = Substring.string (Substring.dropr Char.isSpace (Substring.full s))
   fun unique xs = MatrixProbe.unique xs
   fun member (x, xs) = List.exists (fn y => x = y) xs

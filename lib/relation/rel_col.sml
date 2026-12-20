@@ -1972,7 +1972,7 @@ struct
     else
       cmpCrossImpl (d1, i, d2, j, false) = EQUAL
 
-  val nullCellHash : word = 0wx6A09E667F3BCC908
+  val nullCellHash : word = Word.fromLarge (0wx6A09E667F3BCC908 : Word64.word)
 
   fun hashAtImpl (d : col_data, i : int, strict : bool) : word =
     if isNullAt (d, i) then nullCellHash

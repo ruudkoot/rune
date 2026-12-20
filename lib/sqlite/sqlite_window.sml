@@ -35,12 +35,9 @@ struct
      mkAggregateWithSubtypes : (string -> (unit -> tagged_agg_acc) option) option,
      progressCheck : unit -> unit}
 
-  fun norm (s : string) : string = Ascii.toLower s
+  val norm = SqliteUtil.norm
 
-  fun normVal (v : SqliteValue.value) : SqliteValue.value =
-    case v of
-      SqliteValue.Real r => if Real.isNan r then SqliteValue.Null else v
-    | _ => v
+  val normVal = SqliteUtil.normVal
 
   (* ====================================================================== *)
   (* Named WINDOW Resolution & Inheritance                                  *)
@@ -350,24 +347,8 @@ struct
   (* Built-in Aggregate / Window Accumulators                               *)
   (* ====================================================================== *)
 
-  fun valToJson (v : SqliteValue.value) : Json.value =
-    case normVal v of
-      SqliteValue.Null => Json.Null
-    | SqliteValue.Int i => Json.Number (SqliteValue.toText (SqliteValue.Int i))
-    | SqliteValue.Real r =>
-        if not (Real.isFinite r) then
-          if r < 0.0 then Json.Number "-9e999" else Json.Number "9e999"
-        else Json.Number (SqliteValue.toText (SqliteValue.Real r))
-    | SqliteValue.Text s => Json.String s
-    | SqliteValue.Blob _ => raise WindowError "JSON cannot hold BLOB values"
-
-  fun valToJsonTagged (v : SqliteValue.value, isJson : bool) : Json.value =
-    if isJson then
-      case normVal v of
-        SqliteValue.Null => Json.Null
-      | SqliteValue.Text s => (Json.decode s handle _ => Json.String s)
-      | vn => valToJson vn
-    else valToJson v
+  val valToJson = SqliteUtil.valToJson WindowError
+  val valToJsonTagged = SqliteUtil.valToJsonTagged WindowError
 
   fun makeJsonGroupArrayWindowTagged () :
       {step : (SqliteValue.value * bool) list -> unit,
@@ -1102,10 +1083,12 @@ struct
                       end
                   | WfLag =>
                       let
-                        val args = #args wc
-                        val expr0 = List.nth (args, 0)
-                        val offExprOpt = if List.length args >= 2 then SOME (List.nth (args, 1)) else NONE
-                        val defExprOpt = if List.length args >= 3 then SOME (List.nth (args, 2)) else NONE
+                        val (expr0, offExprOpt, defExprOpt) =
+                          case #args wc of
+                            [e0] => (e0, NONE, NONE)
+                          | [e0, e1] => (e0, SOME e1, NONE)
+                          | e0 :: e1 :: e2 :: _ => (e0, SOME e1, SOME e2)
+                          | [] => raise WindowError "lag() requires at least 1 argument"
                         val m64 = Int64.fromInt m
                         fun evalDefault env =
                           case defExprOpt of
@@ -1150,10 +1133,12 @@ struct
                       end
                   | WfLead =>
                       let
-                        val args = #args wc
-                        val expr0 = List.nth (args, 0)
-                        val offExprOpt = if List.length args >= 2 then SOME (List.nth (args, 1)) else NONE
-                        val defExprOpt = if List.length args >= 3 then SOME (List.nth (args, 2)) else NONE
+                        val (expr0, offExprOpt, defExprOpt) =
+                          case #args wc of
+                            [e0] => (e0, NONE, NONE)
+                          | [e0, e1] => (e0, SOME e1, NONE)
+                          | e0 :: e1 :: e2 :: _ => (e0, SOME e1, SOME e2)
+                          | [] => raise WindowError "lead() requires at least 1 argument"
                         val m64 = Int64.fromInt m
                         fun evalDefault env =
                           case defExprOpt of
@@ -1397,8 +1382,10 @@ struct
                             end
                         | WfNthValue =>
                             let
-                              val e0 = List.nth (#args wc, 0)
-                              val nExpr = List.nth (#args wc, 1)
+                              val (e0, nExpr) =
+                                case #args wc of
+                                  e0 :: nExpr :: _ => (e0, nExpr)
+                                | _ => raise WindowError "nth_value() requires 2 arguments"
                               val msg = "second argument to nth_value must be a positive integer"
                               fun loop j =
                                 if j >= m then ()

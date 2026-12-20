@@ -150,7 +150,12 @@ struct
   }
 
   fun failS (st : pstate, code, msg) =
-    RdfError.failAt (RdfError.SparqlError, code, SOME {line = !(#line st), col = !(#col st), offset = !(#pos st)}, msg)
+    RdfError.failAt (
+      RdfError.SparqlError,
+      code,
+      SOME {byteOffset = IntInf.fromInt (!(#pos st)), bitOffset = 0, line = !(#line st), column = !(#col st)},
+      msg
+    )
 
   fun eof (st : pstate) = !(#pos st) >= #len st
   fun peek (st : pstate) = String.sub (#src st, !(#pos st))
@@ -1615,11 +1620,11 @@ struct
         | ("now", []) => SOME (T.Literal {lex = nowStr, datatypeIri = V.xsdDateTime, lang = NONE, dir = NONE})
         | ("uuid", []) => SOME (T.Iri ("urn:uuid:" ^ nextUuid ()))
         | ("struuid", []) => SOME (T.stringLit (nextUuid ()))
-        | ("md5", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.encodeString (Md5.digest lex))) | _ => NONE)
-        | ("sha1", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.encodeString (Sha1.digest lex))) | _ => NONE)
-        | ("sha256", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.encodeString (Sha256.digest lex))) | _ => NONE)
-        | ("sha384", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.encodeString (Sha384.digest lex))) | _ => NONE)
-        | ("sha512", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.encodeString (Sha512.digest lex))) | _ => NONE)
+        | ("md5", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.encode (Md5.digestString lex))) | _ => NONE)
+        | ("sha1", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.encode (Sha1.digestString lex))) | _ => NONE)
+        | ("sha256", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.encode (Sha256.digestString lex))) | _ => NONE)
+        | ("sha384", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.encode (Sha384.digestString lex))) | _ => NONE)
+        | ("sha512", [a]) => (case evalExpr (gr, b, a) of SOME (T.Literal {lex, ...}) => SOME (T.stringLit (Hex.encode (Sha512.digestString lex))) | _ => NONE)
         | ("year", [a]) => (case Option.mapPartial (fn T.Literal l => T.literalToAtomic l | _ => NONE) (evalExpr (gr, b, a)) of SOME {value = XdmAtomic.ADateTime {year = SOME y, ...}, ...} => SOME (T.intLit y) | SOME {value = XdmAtomic.ADate {year = SOME y, ...}, ...} => SOME (T.intLit y) | _ => NONE)
         | ("month", [a]) => (case Option.mapPartial (fn T.Literal l => T.literalToAtomic l | _ => NONE) (evalExpr (gr, b, a)) of SOME {value = XdmAtomic.ADateTime {month = SOME m, ...}, ...} => SOME (T.intLit (IntInf.fromInt m)) | SOME {value = XdmAtomic.ADate {month = SOME m, ...}, ...} => SOME (T.intLit (IntInf.fromInt m)) | _ => NONE)
         | ("day", [a]) => (case Option.mapPartial (fn T.Literal l => T.literalToAtomic l | _ => NONE) (evalExpr (gr, b, a)) of SOME {value = XdmAtomic.ADateTime {day = SOME d, ...}, ...} => SOME (T.intLit (IntInf.fromInt d)) | SOME {value = XdmAtomic.ADate {day = SOME d, ...}, ...} => SOME (T.intLit (IntInf.fromInt d)) | _ => NONE)
@@ -2221,19 +2226,24 @@ struct
           in SelectResult {vars = vars, rows = rows} end
     end
 
-  fun csvEscape (s : string) : string =
-    if CharVector.exists (fn c => c = #"," orelse c = #"\"" orelse c = #"\n" orelse c = #"\r") s then
-      "\"" ^ String.translate (fn #"\"" => "\"\"" | c => String.str c) s ^ "\""
-    else s
-
   fun toCsvResults (SelectResult {vars, rows}) : string =
         let
-          val hdr = String.concatWith "," (List.map csvEscape vars) ^ "\r\n"
-          val lines = List.map (fn r =>
-            String.concatWith "," (List.map (fn v =>
-              case lookup (r, v) of NONE => "" | SOME t => csvEscape (T.lexicalForm t)) vars) ^ "\r\n") rows
-        in hdr ^ String.concat lines end
-    | toCsvResults (AskResult b) = "boolean\r\n" ^ (if b then "true" else "false") ^ "\r\n"
+          val tbl : Csv.table = {
+            headers = Vector.fromList vars,
+            rows = Vector.fromList (List.map (fn r =>
+              Vector.fromList (List.map (fn v =>
+                case lookup (r, v) of
+                  NONE => ""
+                | SOME t => T.lexicalForm t) vars)) rows)
+          }
+        in
+          Csv.toString Csv.defaultOptions tbl
+        end
+    | toCsvResults (AskResult b) =
+        Csv.toString Csv.defaultOptions {
+          headers = Vector.fromList ["boolean"],
+          rows = Vector.fromList [Vector.fromList [if b then "true" else "false"]]
+        }
     | toCsvResults _ = RdfError.fail (RdfError.SparqlError, "RDF-SPARQL-CSV", "GraphResult cannot be serialized as CSV")
 
   fun toTsvResults (SelectResult {vars, rows}) : string =

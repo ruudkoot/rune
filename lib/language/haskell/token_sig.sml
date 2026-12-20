@@ -8,7 +8,7 @@
    token keeps the trivia before it, so that a tree can be printed back as
    its file (the haskell98 roadmap's D28).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_TOKEN =
 sig
   (* A lexeme. A qualified name is its qualifier and its name; a literal

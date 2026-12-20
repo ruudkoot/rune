@@ -646,7 +646,7 @@ struct
         if isExactZeroNum im then SOME re
         else SOME (NumComp (re, im))
 
-  (* ---- Character name lookup (CLHS §13.1.7 + Unicode U+...) ---- *)
+  (* ---- Character name lookup (CLHS section 13.1.7 + Unicode U+...) ---- *)
 
   val charNames : (string * int) list = [
     ("NULL", 0), ("NUL", 0), ("SOH", 1), ("STX", 2), ("ETX", 3), ("EOT", 4),

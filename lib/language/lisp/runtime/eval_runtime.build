@@ -2,11 +2,12 @@ libraries
   collections
   binary
   unicode
-  digest
   rational
   math
   bdd
   random
+  io
+  sexpr
 end
 
 use runtime.build

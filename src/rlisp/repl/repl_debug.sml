@@ -124,8 +124,7 @@ struct
               if not readable then ()
               else
                 let
-                  val ins = TextIO.openIn (#file sp)
-                  val content = TextIO.inputAll ins before TextIO.closeIn ins
+                  val content = FileIo.readText (#file sp)
                   val lines = String.fields (fn c => c = #"\n") content
                   val target = #line sp
                   val lo = Int.max (1, target - 2)

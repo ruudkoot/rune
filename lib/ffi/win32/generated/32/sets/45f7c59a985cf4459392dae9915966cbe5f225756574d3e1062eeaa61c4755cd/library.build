@@ -1,0 +1,12 @@
+requires ffi/marshal ffi/runtime end
+exports (signature WIN32GENERATED_RAW, structure Win32GeneratedRaw,
+         signature WIN32GENERATED_LAYOUT, structure Win32GeneratedLayout,
+         signature WIN32GENERATED, structure Win32Generated)
+annotate "demand" in
+  raw_sig.sml
+  raw.sml
+  layout_sig.sml
+  layout.sml
+  public_sig.sml
+  public.sml
+end

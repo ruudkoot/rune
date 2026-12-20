@@ -449,6 +449,20 @@ struct
       val () = check ("p3 reads spilled+committed page 1", SqlitePager.getPage (p3, 0w1) = mkPage (ps, 1, 50))
       val () = check ("p3 reads spilled+committed page 4", SqlitePager.getPage (p3, 0w4) = mkPage (ps, 4, 50))
       val () = SqlitePager.endRead p3
+
+      (* B55 mixed clean + dirty LRU eviction with cachePages = 3 *)
+      val () = SqlitePager.setCachePages (p1, 3)
+      val () = SqlitePager.beginWrite p1
+      val _ = SqlitePager.getPage (p1, 0w1)
+      val () = SqlitePager.writePage (p1, 0w2, mkPage (ps, 2, 77))
+      val () = SqlitePager.writePage (p1, 0w3, mkPage (ps, 3, 77))
+      val () = SqlitePager.writePage (p1, 0w4, mkPage (ps, 4, 77))
+      val () = SqlitePager.commit p1
+      val () = SqlitePager.beginRead p1
+      val () = check ("B55 mixed clean/dirty LRU preserves page 2", SqlitePager.getPage (p1, 0w2) = mkPage (ps, 2, 77))
+      val () = check ("B55 mixed clean/dirty LRU preserves page 4", SqlitePager.getPage (p1, 0w4) = mkPage (ps, 4, 77))
+      val () = SqlitePager.endRead p1
+
       val () = SqlitePager.closePager p1
       val () = SqlitePager.closePager p2
       val () = SqlitePager.closePager p3

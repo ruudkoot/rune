@@ -8,14 +8,15 @@ struct
   datatype 'a event=Done of 'a * V.value | Failed of 'a * string | Rejected of 'a * rejection
     | Cancelled of 'a | Progress of 'a * string | Restarted
   type 'a job={id:IntInf.int,key:string option,priority:int,data:'a,payload:V.value}
-  datatype phase=Starting of Time.time | Idle | Working of Time.time | Cancelling of Time.time | AwaitReady
-  type progress={phase:string,file:string,checked:IntInf.int,reused:IntInf.int,at:Time.time}
+  datatype phase=Starting of Timer.real_timer * Time.time | Idle
+    | Working of Timer.real_timer * Time.time | Cancelling of Timer.real_timer * Time.time | AwaitReady
+  type progress={phase:string,file:string,checked:IntInf.int,reused:IntInf.int,at:Timer.real_timer * Time.time}
   type finished={context:string option,checked:IntInf.int,reused:IntInf.int}
   datatype 'a t=Jobs of {command:string,args:string list,timeout:Time.time,cancelGrace:Time.time,maxPending:int,
     worker:P.t option ref,retired:P.t list ref,phase:phase ref,queue:'a job list ref,active:'a job option ref,
-    serial:IntInf.int ref,events:'a event list ref,closed:bool ref,started:Time.time option ref,
+    serial:IntInf.int ref,events:'a event list ref,closed:bool ref,started:(Timer.real_timer * Time.time) option ref,
     progress:progress option ref,context:(string*string) option ref,planned:IntInf.int option ref,
-    contextNumber:IntInf.int ref,reported:Time.time option ref,finished:finished option ref,loss:string option ref}
+    contextNumber:IntInf.int ref,reported:(Timer.real_timer * Time.time) option ref,finished:finished option ref,loss:string option ref}
   exception Full
   fun new {command,args,timeout,cancelGrace,maxPending} =
     if maxPending<1 then raise Domain else Jobs {command=command,args=args,timeout=timeout,cancelGrace=cancelGrace,
@@ -42,7 +43,11 @@ struct
     in if CharVector.all(fn c=>Char.ord c>=32 andalso Char.ord c<127)text then text else loop(0,[]) end
   fun textField (value,name)=SOME(V.bytes(V.field(value,name))) handle V.Invalid _=>NONE
   fun workspaceJob (job:'a job)=textField(#payload job,"op")=SOME "workspace"
-  fun elapsed since=Time.toString(if Time.<(Time.now(),since) then Time.zeroTime else Time.-(Time.now(),since)) ^ " s"
+  fun sinceElapsed (timer,bias)=
+    let val d=Time.+ (Timer.checkRealTimer timer,bias)
+    in if Time.< (d,Time.zeroTime) then Time.zeroTime else d end
+  fun elapsed since=Time.toString (sinceElapsed since) ^ " s"
+  fun expired (timer,limit)=Time.> (Timer.checkRealTimer timer,limit)
   fun details (Jobs{worker,command,active,queue,phase,timeout,cancelGrace,started,progress,context,...}) =
     let val job=case !active of SOME job=>SOME job | NONE=>(case !phase of Starting _=>List.find(fn _=>true)(!queue) | _=>NONE)
         val worker=case !worker of NONE=>"worker PID unavailable"
@@ -65,11 +70,11 @@ struct
   fun emit (Jobs {events,...},event)=events:=event :: !events
   fun reportProgress (jobs as Jobs {active,phase,started,progress,context,planned,contextNumber,reported,...},force,finished) =
     case (!active,!phase,!started) of (SOME job,Working _,SOME since)=>
-      let val now=Time.now()
+      let val elapsedSince=sinceElapsed since
           val workspace=workspaceJob job
-          val visible=workspace andalso isSome(!progress) orelse Time.>=(Time.-(now,since),Time.fromSeconds 2)
+          val visible=workspace andalso isSome(!progress) orelse Time.>=(elapsedSince,Time.fromSeconds 2)
           val due=force orelse (case !reported of NONE=>true
-            | SOME at=>Time.>=(Time.-(now,at),Time.fromSeconds 5))
+            | SOME at=>Time.>=(sinceElapsed at,Time.fromSeconds 5))
       in if not visible orelse not due then () else
         let val contextCount=if workspace andalso !contextNumber>0 then "context " ^ IntInf.toString(!contextNumber) ^
             (case !planned of NONE=>"" | SOME n=>"/" ^ IntInf.toString n) ^ ": " else ""
@@ -88,7 +93,7 @@ struct
             | _=>"Analyzing " ^ contextCount ^ selected
           val detail=if finished orelse (case !progress of SOME {phase="workspace-planned",...}=>true | _=>false)
             then "" else detail
-        in reported:=SOME now;emit(jobs,Progress(#data job,heading ^
+        in reported:=SOME (Timer.startRealTimer (),Time.zeroTime);emit(jobs,Progress(#data job,heading ^
           detail ^ "; elapsed " ^ elapsed since)) end end
     | _=>()
   fun 'a cancel (jobs as Jobs {queue,active,worker,phase,cancelGrace,...},id) =
@@ -99,7 +104,7 @@ struct
          if #id job<>id then () else (case !phase of Cancelling _ => () | _ =>
            (emit (jobs,Cancelled (#data job));
             Option.app (fn worker => P.enqueue (worker,V.Object [("op",V.Bytes "cancel"),("id",V.Integer id)])) (!worker);
-            phase:=Cancelling (Time.+ (Time.now (),cancelGrace))))
+            phase:=Cancelling (Timer.startRealTimer (),cancelGrace)))
        | NONE => () end
   fun 'a submit (jobs as Jobs {queue,active,serial,maxPending,closed,...},{key,priority,data,payload}) =
     if !closed then raise Full else
@@ -127,16 +132,16 @@ struct
       planned,contextNumber,reported,...}) =
     if !closed orelse null (!queue) then () else
       case !worker of NONE =>
-        let val ()=(started:=SOME(Time.now());progress:=NONE;context:=NONE;
-              phase:=Starting (Time.+ (Time.now (),Time.fromSeconds 30)))
+        let val ()=(started:=SOME(Timer.startRealTimer(),Time.zeroTime);progress:=NONE;context:=NONE;
+              phase:=Starting (Timer.startRealTimer (),Time.fromSeconds 30))
             val process=P.start {command=command,args=args,
               limits={addressSpace=SOME (getOpt (Option.mapPartial Int.fromString (OS.Process.getEnv "RUNE_LSP_ADDRESS_SPACE_MB"),1536)*1024*1024),
                 cpuTime=NONE,fileSize=NONE,core=SOME 0}}
         in worker:=SOME process end
       | SOME process => case (!phase,!queue) of (Idle,job::rest) =>
-          (queue:=rest;active:=SOME job;started:=SOME(Time.now());progress:=NONE;context:=NONE;
+          (queue:=rest;active:=SOME job;started:=SOME(Timer.startRealTimer(),Time.zeroTime);progress:=NONE;context:=NONE;
            planned:=NONE;contextNumber:=0;reported:=NONE;
-           phase:=Working (Time.+ (Time.now (),timeout));P.enqueue (process,#payload job))
+           phase:=Working (Timer.startRealTimer (),timeout);P.enqueue (process,#payload job))
         | _ => ()
   fun message (jobs as Jobs {active,phase,progress,context,started,timeout,planned,contextNumber,reported,finished,...},value) =
     let val opName=textField(value,"op")
@@ -163,8 +168,9 @@ struct
                    worker that reports progress goes on, however long a check
                    at scale takes; one that reports nothing for the limit is
                    lost. Cancellation's grace is not extended. *)
-                val ()=case !phase of Working _=>phase:=Working(Time.+(Time.now(),timeout)) | _=>()
-                val ()=progress:=SOME{phase=name,file=file,checked=count "checked",reused=count "reused",at=Time.now()}
+                val ()=case !phase of Working _=>phase:=Working(Timer.startRealTimer(),timeout) | _=>()
+                val ()=progress:=SOME{phase=name,file=file,checked=count "checked",reused=count "reused",
+                  at=(Timer.startRealTimer(),Time.zeroTime)}
             in if name="workspace-context-start" then () else
               reportProgress(jobs,name="workspace-planned" orelse name="project-selected",false) end
           else
@@ -188,9 +194,9 @@ struct
     handle V.Invalid message => lost (jobs,message)
   fun tick (jobs as Jobs {retired,phase,...}) =
     let val ()=retired:=List.filter (fn process => (not (isSome (P.reap process))) handle OS.SysErr _ => false) (!retired)
-        val expired=case !phase of Starting deadline => Time.> (Time.now (),deadline)
-          | Working deadline => Time.> (Time.now (),deadline) | Cancelling deadline => Time.> (Time.now (),deadline) | _ => false
-        val ()=if expired then lost (jobs,"analysis worker exceeded its deadline") else ()
+        val isExpired=case !phase of Starting deadline => expired deadline
+          | Working deadline => expired deadline | Cancelling deadline => expired deadline | _ => false
+        val ()=if isExpired then lost (jobs,"analysis worker exceeded its deadline") else ()
     in startNext jobs;reportProgress(jobs,false,false) end
     handle error => lost (jobs,case error of OS.SysErr(message,code)=>message ^
       (case code of NONE=>"" | SOME code=>": " ^ OS.errorMsg code) | Fail message=>message | _=>General.exnMessage error)

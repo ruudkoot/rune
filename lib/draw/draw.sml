@@ -98,9 +98,7 @@ struct
 
   val maxSceneDepth : int = 256
 
-  fun isFiniteMat ({a, b, c, d, e, f} : G.matrix) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.isFinite c
-    andalso Real.isFinite d andalso Real.isFinite e andalso Real.isFinite f
+  val isFiniteMat = G.isFiniteMatrix
 
   fun isFiniteBox ({minX, minY, maxX, maxY} : G.box) : bool =
     Real.isFinite minX andalso Real.isFinite minY
@@ -113,31 +111,10 @@ struct
     maxY = Real.max (minY, maxY)
   }
 
-  fun transformContours (m : G.matrix, contours : G.segment list list) : G.segment list list =
-    if not (isFiniteMat m) then []
-    else
-      List.map (fn segs =>
-        List.mapPartial (fn s =>
-          if K.isFiniteSeg s then
-            let val s' = G.transformSegment (m, s)
-            in if K.isFiniteSeg s' then SOME s' else NONE end
-          else NONE) segs) contours
+  val transformContours = G.transformContours
 
   fun contoursBounds (m : G.matrix, contours : G.segment list list) : G.bbox =
-    if not (isFiniteMat m) then G.EmptyBox
-    else
-      List.foldl (fn (segs, bb0) =>
-        List.foldl (fn (s, bb) =>
-          if not (K.isFiniteSeg s) then bb
-          else
-            let
-              val s' = G.transformSegment (m, s)
-            in
-              if not (K.isFiniteSeg s') then bb
-              else
-                let val sb = G.segmentBounds s'
-                in if isFiniteBox sb then G.unionBBox (bb, G.Box sb) else bb end
-            end) bb0 segs) G.EmptyBox contours
+    G.contoursBounds (G.transformContours (m, contours))
 
   fun intersectBBox (G.EmptyBox, _) = G.EmptyBox
     | intersectBBox (_, G.EmptyBox) = G.EmptyBox
@@ -534,4 +511,15 @@ struct
   fun translate (tx, ty) n = Transform (G.translate (tx, ty), n)
   fun scale (sx, sy) n = Transform (G.scale (sx, sy), n)
   fun rotateDeg deg n = Transform (G.rotateDeg deg, n)
+
+  fun sortGradientStops (stops : gradient_stop list) : (real * Color.t) list =
+    let
+      fun clamp01 x =
+        if x <= 0.0 then 0.0 else if x >= 1.0 then 1.0 else x
+      val pairs =
+        List.mapPartial (fn {offset, color} =>
+          if Real.isFinite offset then SOME (clamp01 offset, color) else NONE) stops
+    in
+      ListSort.sort (fn ((ox, _), (oy, _)) => Real.compare (ox, oy)) pairs
+    end
 end

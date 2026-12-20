@@ -1,6 +1,6 @@
 # Scheme front end, core IR, hygienic expander, and runtime support
 
-Area: Languages
+<!-- Area: Compiler and languages -->
 
 This library is the front end, core intermediate representation, Flatt
 sets-of-scopes hygienic macro expander, and runtime support layer of `rscheme`,

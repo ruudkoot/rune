@@ -95,13 +95,9 @@ struct
   fun kindNamed w =
     case w of "structure" => BuildFile.Str | "signature" => BuildFile.Sig | "functor" => BuildFile.Fun
             | "type" => BuildFile.Ty | "fixity" => BuildFile.Fix | _ => raise Bad ("no kind of export is " ^ w)
-  fun insert le (x, []) = [x]
-    | insert le (x, y :: ys) = if le (x, y) then x :: y :: ys else y :: insert le (x, ys)
-  fun sort le xs = List.foldl (insert le) [] xs
-  fun distinct xs = List.foldr (fn (x, acc) => case acc of y :: _ => if x = y then acc else x :: acc | [] => [x]) [] xs
-  val sortStrings = fn xs => distinct (sort (fn (a : string, b) => a <= b) xs)
+  val sortStrings = fn xs => ListSort.sortUnique String.compare xs
   fun exportKey (k, n) = kindWord k ^ " " ^ n
-  val sortExports = fn es => sort (fn (a, b) => exportKey a <= exportKey b) es
+  val sortExports = fn es => ListSort.sort (fn (a, b) => String.compare (exportKey a, exportKey b)) es
 
   (* ---- a field ---- *)
 

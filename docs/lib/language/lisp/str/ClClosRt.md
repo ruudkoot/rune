@@ -1,6 +1,6 @@
 # structure ClClosRt
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClClosRt**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClClosRt**
 
 |  |  |
 | --- | --- |
@@ -16,7 +16,7 @@
 structure ClClosRt :> CL_CLOS_RT
 ```
 
-Metaobject-first CLOS runtime support and PIC4 cache (`cl_clos_rt_sig.sml`).
+Metaobject-first CLOS runtime support and PIC4 cache ([`CL_CLOS_RT`](../sig/CL_CLOS_RT.md)).
 
 ## Members
 

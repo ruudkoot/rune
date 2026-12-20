@@ -668,7 +668,7 @@ struct
       val () = expectLibErrMsg ("R7RS rejects (rnrs base)", "cannot be imported in r7rs-small mode", fn () =>
         Lib.compileProgram (mkOpts (r7, [], NONE), "<t>", "(import (rnrs base)) 1"))
 
-      (* Export & import set! immutability (R6RS §7.1) *)
+      (* Export & import set! immutability (R6RS sec. 7.1) *)
       val () = expectLibErrMsg ("R6RS library rejects set! on exported var inside proc", "cannot mutate exported binding", fn () =>
         Lib.compileProgram (slsOpts, "<t>",
           "(library (mut exp1) (export x f) (import (rnrs base))\n\

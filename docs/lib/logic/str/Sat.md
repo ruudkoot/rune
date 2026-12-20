@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SAT`](../sig/SAT.md) |
 | Status | required |
-| Members | 24 |
+| Members | 26 |
 | Tests | not listed |
 | Source | [lib/logic/sat.sml](../../../../lib/logic/sat.sml) |
 
@@ -36,8 +36,10 @@ What each means is on [`SAT`](../sig/SAT.md); the types are this structure's own
 | val | [`bddToTerm`](../sig/SAT.md#val-bddtoterm) | `Bdd.manager * prop_encoding * (int * {index : int, name : string, sort : Signature.sort_id}) list * Bdd.node -> Term.t` |
 | val | [`cnfToTerm`](../sig/SAT.md#val-cnftoterm) | `prop_encoding * (int * {index : int, name : string, sort : Signature.sort_id}) list * cnf -> Term.t` |
 | val | [`defaultBudget`](../sig/SAT.md#val-defaultbudget) | `solver_budget` |
+| val | [`maxDimacsBytes`](../sig/SAT.md#val-maxdimacsbytes) | `int` |
 | val | [`maxDimacsClauses`](../sig/SAT.md#val-maxdimacsclauses) | `int` |
 | val | [`parseDimacs`](../sig/SAT.md#val-parsedimacs) | `string -> cnf` |
+| val | [`parseDimacsWithLimit`](../sig/SAT.md#val-parsedimacswithlimit) | `int -> string -> cnf` |
 | val | [`solveCdcl`](../sig/SAT.md#val-solvecdcl) | `solver_budget -> cnf -> cdcl_result` |
 | val | [`solveDpll`](../sig/SAT.md#val-solvedpll) | `solver_budget -> cnf -> dpll_result` |
 | val | [`toDimacs`](../sig/SAT.md#val-todimacs) | `cnf -> string` |

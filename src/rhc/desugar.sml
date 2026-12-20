@@ -10,7 +10,7 @@
    reaches of them is the Core `program` gives, the whole way. *)
 structure RhcDesugar =
 struct
-  structure M = HsStringMap
+  structure M = StringMap
   structure Mo = HsModules
 
   fun spaceOf "t" = Mo.Type

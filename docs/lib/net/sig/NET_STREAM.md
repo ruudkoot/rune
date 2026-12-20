@@ -48,7 +48,7 @@ sig
   val <a href="#val-name">name</a> : stream -&gt; string
   val <a href="#val-read">read</a> : stream * Word8ArraySlice.slice -&gt; int
   val <a href="#val-readexactly">readExactly</a> : stream * Word8ArraySlice.slice -&gt; unit
-  val <a href="#val-readall">readAll</a> : stream -&gt; Word8Vector.vector
+  val <a href="#val-readall">readAll</a> : {<a href="#fld-readall.maxbytes">maxBytes</a> : int} -&gt; stream -&gt; Word8Vector.vector
   val <a href="#val-write">write</a> : stream * Word8VectorSlice.slice list -&gt; int
   val <a href="#val-writeall">writeAll</a> : stream * Word8VectorSlice.slice list -&gt; unit
   val <a href="#val-writestring">writeString</a> : stream * string -&gt; unit
@@ -151,10 +151,16 @@ first.
 ### <a name="val-readall"></a>`readAll`
 
 ```sml
-val readAll : stream -> Word8Vector.vector
+val readAll : {maxBytes : int} -> stream -> Word8Vector.vector
 ```
 
-`readAll s` is everything until the end of the stream.
+`readAll {maxBytes} s` reads everything until the end of `s`, up to `maxBytes` bytes.
+
+**Raises** [`NetError.Error`](../sig/NET_ERROR.md#exn-error) with [`NetError.LimitExceeded`](../sig/NET_ERROR.md#con-limitexceeded) if more than `maxBytes` bytes arrive before end of stream, or [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `maxBytes < 0`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-readall.maxbytes"></a>`maxBytes` | `int` |  |
 
 ### <a name="val-write"></a>`write`
 
@@ -241,7 +247,7 @@ and the function that gives what was written to it: a peer for a test.
 
 A read gives at most one piece.
 
-**Example** `let val (s, written) = scripted [Byte.stringToBytes "hi"] in writeString (s, "yo"); Byte.bytesToString (readAll s) = "hi" andalso Byte.bytesToString (written ()) = "yo" end = true`
+**Example** `let val (s, written) = scripted [Byte.stringToBytes "hi"] in writeString (s, "yo"); Byte.bytesToString (readAll {maxBytes = 1024} s) = "hi" andalso Byte.bytesToString (written ()) = "yo" end = true`
 
 ### <a name="str-reader"></a>`Reader`
 

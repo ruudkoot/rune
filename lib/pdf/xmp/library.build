@@ -1,5 +1,5 @@
 (* ISO 16684-1 XMP metadata and RDF/XML graph bridge over lib/pdf and lib/rdf. *)
-requires unicode xml rdf pdf end
+requires xml rdf pdf end
 exports (signature PDF_XMP, structure PdfXmp)
 annotate "demand" in
   pdf_xmp_sig.sml

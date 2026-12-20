@@ -202,10 +202,24 @@
     },
     {
      "kind": "val",
+     "name": "decodeFileWithLimits",
+     "spec": "val decodeFileWithLimits : limits -> string -> Audio.t",
+     "doc": "`decodeFileWithLimits limits path` reads and decodes a WAV/RF64 file enforcing `limits` and bounded file I/O.\n\n",
+     "page": "sig/WAV.md#val-decodefilewithlimits"
+    },
+    {
+     "kind": "val",
      "name": "decodeDocumentFile",
      "spec": "val decodeDocumentFile : string -> document",
      "doc": "`decodeDocumentFile path` reads and decodes a full WAV/RF64 document from disk using `defaultLimits`.\n\n",
      "page": "sig/WAV.md#val-decodedocumentfile"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocumentFileWithLimits",
+     "spec": "val decodeDocumentFileWithLimits : limits -> string -> document",
+     "doc": "`decodeDocumentFileWithLimits limits path` reads and decodes a full WAV/RF64 document enforcing `limits` and bounded file I/O.\n\n",
+     "page": "sig/WAV.md#val-decodedocumentfilewithlimits"
     },
     {
      "kind": "val",
@@ -237,10 +251,59 @@
     },
     {
      "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> Audio.t -> unit",
+     "doc": "`writeFile path audio` writes `encode audio` directly to `path`.\n\n",
+     "page": "sig/WAV.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFileWith",
+     "spec": "val writeFileWith : encode_options -> string -> Audio.t -> unit",
+     "doc": "`writeFileWith opts path audio` writes `encodeWith opts audio` directly to `path`.\n\n",
+     "page": "sig/WAV.md#val-writefilewith"
+    },
+    {
+     "kind": "val",
+     "name": "writeAtomic",
+     "spec": "val writeAtomic : string -> Audio.t -> unit",
+     "doc": "`writeAtomic path audio` crash-atomically writes `encode audio` to `path`.\n\n",
+     "page": "sig/WAV.md#val-writeatomic"
+    },
+    {
+     "kind": "val",
+     "name": "writeAtomicWith",
+     "spec": "val writeAtomicWith : encode_options -> string -> Audio.t -> unit",
+     "doc": "`writeAtomicWith opts path audio` crash-atomically writes `encodeWith opts audio` to `path`.\n\n",
+     "page": "sig/WAV.md#val-writeatomicwith"
+    },
+    {
+     "kind": "val",
      "name": "updateMetadata",
      "spec": "val updateMetadata : {bytes : Word8Vector.vector, metadata : metadata} -> Word8Vector.vector",
      "doc": "`updateMetadata {bytes, metadata}` rewrites metadata chunks in a WAV/RF64 buffer.\n\nPreserves the `fmt` and raw `data` chunks byte-for-byte without decoding\nor re-encoding audio samples.\n\n",
      "page": "sig/WAV.md#val-updatemetadata"
+    },
+    {
+     "kind": "val",
+     "name": "updateMetadataWith",
+     "spec": "val updateMetadataWith : (metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`updateMetadataWith f bytes` transforms existing WAV/RF64 metadata in `bytes` via `f` while preserving audio samples.\n\n",
+     "page": "sig/WAV.md#val-updatemetadatawith"
+    },
+    {
+     "kind": "val",
+     "name": "updateMetadataFile",
+     "spec": "val updateMetadataFile : (metadata -> metadata) -> string -> unit",
+     "doc": "`updateMetadataFile f path` rewrites metadata in the WAV/RF64 file at `path` in-place via `f`.\n\n",
+     "page": "sig/WAV.md#val-updatemetadatafile"
+    },
+    {
+     "kind": "val",
+     "name": "updateMetadataAtomic",
+     "spec": "val updateMetadataAtomic : (metadata -> metadata) -> string -> unit",
+     "doc": "`updateMetadataAtomic f path` crash-atomically updates metadata in the WAV/RF64 file at `path` via `f`.\n\n",
+     "page": "sig/WAV.md#val-updatemetadataatomic"
     },
     {
      "kind": "val",
@@ -293,8 +356,8 @@
     {
      "kind": "val",
      "name": "readFrames",
-     "spec": "val readFrames : reader * int -> Audio.t",
-     "doc": "`readFrames (r, maxFrames)` reads up to `maxFrames` sample frames from `r` into a compact `Audio.t`.\n\nReturns a 0-frame `Audio.t` at end-of-data.\n\n",
+     "spec": "val readFrames : reader * int -> Audio.t option",
+     "doc": "`readFrames (r, maxFrames)` reads up to `maxFrames` sample frames from `r` into a compact `Audio.t`.\n\nReturns `NONE` at end-of-data, if `r` is closed, or if `maxFrames <= 0`.\n\n",
      "page": "sig/WAV_STREAM.md#val-readframes"
     },
     {

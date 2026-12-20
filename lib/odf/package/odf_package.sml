@@ -192,7 +192,7 @@ struct
               NONE => NONE
             | SOME ed =>
                 SOME (OdfCrypto.parseEncryptionData {elem = ed, uncompressedSize = Option.getOpt (sz, IntInf.fromInt 0)}
-                      handle OdfCrypto.OdfCryptoError {kind, message} =>
+                      handle OdfCrypto.CryptoError {kind, message} =>
                         fail (CryptoError kind, SOME fullPath, message))
         in
           {fullPath = fullPath, mediaType = mediaType, version = ver,
@@ -400,10 +400,9 @@ struct
 
   fun openFileWith (opts : read_options) (path : string) : package =
     let
-      val ins = BinIO.openIn path
+      val head =
+        FileIo.readPrefixBytes (64, path)
         handle IO.Io {name, ...} => fail (IoError, SOME name, "Cannot open ODF file '" ^ name ^ "'")
-      val head = BinIO.inputN (ins, 64)
-      val () = BinIO.closeIn ins
     in
       if looksLikeXml head then
         let
@@ -484,7 +483,7 @@ struct
              NONE => fail (PasswordRequired, SOME path, "Password required to decrypt ODF entry '" ^ path ^ "'")
            | SOME pw =>
                OdfCrypto.decryptEntry (#decryptLimits (#readOpts p)) {password = pw, ciphertext = raw, meta = encMeta}
-               handle OdfCrypto.OdfCryptoError {kind, message} => fail (CryptoError kind, SOME path, message))
+               handle OdfCrypto.CryptoError {kind, message} => fail (CryptoError kind, SOME path, message))
       | _ => raw
     end
 
@@ -755,7 +754,7 @@ struct
                             let
                               val sBytes = Word8Vector.tabulate (8, fn i =>
                                 Word8.fromInt (Word64.toInt (Word64.andb (Word64.>> (s, Word.fromInt ((7 - i) * 8)), 0wxFF))))
-                              val h = Sha256.digestBytes (Word8Vector.concat [sBytes, Byte.stringToBytes (Int.toString idx ^ ":" ^ path)])
+                              val h = Sha256.digest (Word8Vector.concat [sBytes, Byte.stringToBytes (Int.toString idx ^ ":" ^ path)])
                               fun b i = Word64.fromInt (Word8.toInt (Word8Vector.sub (h, i)))
                               val s' =
                                 Word64.orb (Word64.<< (b 0, 0w56),

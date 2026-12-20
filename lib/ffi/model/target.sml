@@ -1,5 +1,5 @@
 (* Implements: FOREIGN_TARGET *)
-structure ForeignTarget : FOREIGN_TARGET =
+structure ForeignTarget :> FOREIGN_TARGET =
 struct
   type profile={name:string,triple:string,abi:string,byteOrder:ForeignModel.byteOrder,analysis:CAnalysis.target,
     predefined:(string*string)list}

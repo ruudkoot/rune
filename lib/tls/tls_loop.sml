@@ -28,8 +28,8 @@ struct
     readBuf : Word8Array.array,
     wireReadTicket : NetLoop.ticket option ref,
     wireWriteTicket : NetLoop.ticket option ref,
-    readWaiters : read_waiter list ref,
-    writeWaiters : write_waiter list ref,
+    readWaiters : read_waiter Queue.t ref,
+    writeWaiters : write_waiter Queue.t ref,
     peerEof : bool ref,
     closed : bool ref,
     fatalTls : TlsError.error option ref
@@ -48,9 +48,9 @@ struct
 
   fun failAll (c : conn, failR : int outcome, failW : unit outcome) =
     let
-      val rs = !(#readWaiters c)
-      val ws = !(#writeWaiters c)
-      val () = (#readWaiters c := []; #writeWaiters c := [])
+      val rs = Queue.toList (!(#readWaiters c))
+      val ws = Queue.toList (!(#writeWaiters c))
+      val () = (#readWaiters c := Queue.empty; #writeWaiters c := Queue.empty)
       val () = cancelOpt (#wireReadTicket c)
       val () = cancelOpt (#wireWriteTicket c)
       val () = List.app (fn w => completeRead (w, failR)) rs
@@ -61,14 +61,14 @@ struct
     if isSome (!(#wireWriteTicket c)) orelse !(#closed c) then ()
     else if not (TlsEngine.hasWireOut (#engine c)) then
       let
-        val ws = !(#writeWaiters c)
-        val () = #writeWaiters c := []
+        val ws = Queue.toList (!(#writeWaiters c))
+        val () = #writeWaiters c := Queue.empty
       in List.app (fn w => completeWrite (w, Done ())) ws end
     else
       let
         val bytes = TlsEngine.takeWire (#engine c)
-        val batchWaiters = !(#writeWaiters c)
-        val () = #writeWaiters c := []
+        val batchWaiters = Queue.toList (!(#writeWaiters c))
+        val () = #writeWaiters c := Queue.empty
         val t = NetLoop.write (#loop c, #tcp c, [Word8VectorSlice.full bytes], fn out =>
           (#wireWriteTicket c := NONE;
            case out of
@@ -77,16 +77,16 @@ struct
                 if TlsEngine.hasWireOut (#engine c) then pumpWrite c else ())
            | NetError.Failed err =>
                (List.app (fn w => completeWrite (w, NetFailed err)) batchWaiters;
-                let val more = !(#writeWaiters c)
-                in #writeWaiters c := []; List.app (fn w => completeWrite (w, NetFailed err)) more end)))
+                let val more = Queue.toList (!(#writeWaiters c))
+                in #writeWaiters c := Queue.empty; List.app (fn w => completeWrite (w, NetFailed err)) more end)))
       in #wireWriteTicket c := SOME t end
 
   fun deliverReaders (c : conn) =
     let
       fun lp () =
-        case !(#readWaiters c) of
-          [] => ()
-        | w :: rest =>
+        case Queue.dequeue (!(#readWaiters c)) of
+          NONE => ()
+        | SOME (w, rest) =>
             if not (!(#alive w)) then (#readWaiters c := rest; lp ())
             else if TlsEngine.availableApp (#engine c) > 0 then
               let
@@ -109,7 +109,7 @@ struct
 
   fun pumpRead (c : conn) =
     if isSome (!(#wireReadTicket c)) orelse !(#closed c) orelse isSome (!(#fatalTls c)) then ()
-    else if null (!(#readWaiters c)) then ()
+    else if Queue.isEmpty (!(#readWaiters c)) then ()
     else if TlsEngine.availableApp (#engine c) > 0 orelse TlsEngine.peerSentCloseNotify (#engine c) orelse !(#peerEof c) then
       deliverReaders c
     else
@@ -118,8 +118,8 @@ struct
           (#wireReadTicket c := NONE;
            case out of
              NetError.Failed err =>
-               let val rs = !(#readWaiters c)
-               in #readWaiters c := []; List.app (fn w => completeRead (w, NetFailed err)) rs end
+               let val rs = Queue.toList (!(#readWaiters c))
+               in #readWaiters c := Queue.empty; List.app (fn w => completeRead (w, NetFailed err)) rs end
            | NetError.Done 0 =>
                (#peerEof c := true; deliverReaders c)
            | NetError.Done n =>
@@ -199,7 +199,7 @@ struct
             val c : conn = {
               loop = loop, tcp = tcp, engine = engine, requireCloseNotify = reqCn,
               readBuf = readBuf, wireReadTicket = ref NONE, wireWriteTicket = ref NONE,
-              readWaiters = ref [], writeWaiters = ref [], peerEof = ref false,
+              readWaiters = ref Queue.empty, writeWaiters = ref Queue.empty, peerEof = ref false,
               closed = ref false, fatalTls = ref NONE
             }
           in finish (Done c) end
@@ -343,7 +343,7 @@ struct
             let
               val alive = ref true
               val w : read_waiter = {slice = sl, cb = cb, alive = alive}
-              val () = #readWaiters c := !(#readWaiters c) @ [w]
+              val () = #readWaiters c := Queue.enqueue (!(#readWaiters c), w)
               val () = NetLoop.defer (loop, fn () => (deliverReaders c; pumpRead c))
             in
               NetLoop.ticket (fn () =>
@@ -373,7 +373,7 @@ struct
           in
             if not ok then NetLoop.ticket (fn () => ())
             else
-              (#writeWaiters c := !(#writeWaiters c) @ [w];
+              (#writeWaiters c := Queue.enqueue (!(#writeWaiters c), w);
                NetLoop.defer (loop, fn () => pumpWrite c);
                NetLoop.ticket (fn () =>
                  if !alive then
@@ -393,7 +393,7 @@ struct
           alive = alive,
           cb = fn res => (NetConn.shutdownWrite (#tcp c) handle NetError.Error _ => (); cb res)
         }
-        val () = #writeWaiters c := !(#writeWaiters c) @ [w]
+        val () = #writeWaiters c := Queue.enqueue (!(#writeWaiters c), w)
         val () = NetLoop.defer (loop, fn () => pumpWrite c)
       in
         NetLoop.ticket (fn () =>
@@ -450,7 +450,7 @@ struct
         else
           let val w : write_waiter = {cb = cb, alive = alive}
           in
-            #writeWaiters c := !(#writeWaiters c) @ [w];
+            #writeWaiters c := Queue.enqueue (!(#writeWaiters c), w);
             NetLoop.defer (loop, fn () => pumpWrite c);
             NetLoop.ticket (fn () =>
               if !alive then

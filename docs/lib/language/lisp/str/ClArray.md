@@ -1,6 +1,6 @@
 # structure ClArray
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClArray**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClArray**
 
 |  |  |
 | --- | --- |
@@ -17,7 +17,7 @@ structure ClArray :> CL_ARRAY
 ```
 
 Specialized packed and general multi-dimensional Common Lisp arrays
-(`cl_array_sig.sml`).
+([`CL_ARRAY`](../sig/CL_ARRAY.md)).
 
 ## Members
 

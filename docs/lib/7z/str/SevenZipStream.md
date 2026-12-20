@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SEVEN_ZIP_STREAM`](../sig/SEVEN_ZIP_STREAM.md) |
 | Status | required |
-| Members | 26 |
+| Members | 30 |
 | Tests | not listed |
 | Source | [lib/7z/seven\_zip\_stream.sml](../../../../lib/7z/seven_zip_stream.sml) |
 
@@ -47,10 +47,14 @@ What each means is on [`SEVEN_ZIP_STREAM`](../sig/SEVEN_ZIP_STREAM.md); the type
 | val | [`readAll`](../sig/SEVEN_ZIP_STREAM.md#val-readall) | `stream_entry -> Word8Vector.vector` |
 | val | [`readChunk`](../sig/SEVEN_ZIP_STREAM.md#val-readchunk) | `stream_entry * int -> Word8Vector.vector` |
 | val | [`readFromBytes`](../sig/SEVEN_ZIP_STREAM.md#val-readfrombytes) | `{limits : {allowDuplicateNames : bool, allowPrefixBytes : bool, allowTrailingBytes : bool, maxCodersPerFolder : int, maxCompressionRatio : int option, maxDictSize : int, maxEntries : int option, maxEntryUncompressed : IntInf.int option, maxFolderUncompressed : IntInf.int option, maxHeaderBytes : int, maxHeaderChainDepth : int, maxKdfCyclesPower : int, maxPpmdMemBytes : int, maxScanBytes : IntInf.int, maxTotalUncompressed : IntInf.int option, ratioMinBytes : IntInf.int}, password : string option} -> Word8Vector.vector -> reader` |
+| val | [`readFromFile`](../sig/SEVEN_ZIP_STREAM.md#val-readfromfile) | `{limits : {allowDuplicateNames : bool, allowPrefixBytes : bool, allowTrailingBytes : bool, maxCodersPerFolder : int, maxCompressionRatio : int option, maxDictSize : int, maxEntries : int option, maxEntryUncompressed : IntInf.int option, maxFolderUncompressed : IntInf.int option, maxHeaderBytes : int, maxHeaderChainDepth : int, maxKdfCyclesPower : int, maxPpmdMemBytes : int, maxScanBytes : IntInf.int, maxTotalUncompressed : IntInf.int option, ratioMinBytes : IntInf.int}, password : string option} -> string -> reader` |
+| val | [`readFromInstream`](../sig/SEVEN_ZIP_STREAM.md#val-readfrominstream) | `{limits : {allowDuplicateNames : bool, allowPrefixBytes : bool, allowTrailingBytes : bool, maxCodersPerFolder : int, maxCompressionRatio : int option, maxDictSize : int, maxEntries : int option, maxEntryUncompressed : IntInf.int option, maxFolderUncompressed : IntInf.int option, maxHeaderBytes : int, maxHeaderChainDepth : int, maxKdfCyclesPower : int, maxPpmdMemBytes : int, maxScanBytes : IntInf.int, maxTotalUncompressed : IntInf.int option, ratioMinBytes : IntInf.int}, password : string option} -> BinIO.instream -> reader` |
+| val | [`readFromSource`](../sig/SEVEN_ZIP_STREAM.md#val-readfromsource) | `{limits : {allowDuplicateNames : bool, allowPrefixBytes : bool, allowTrailingBytes : bool, maxCodersPerFolder : int, maxCompressionRatio : int option, maxDictSize : int, maxEntries : int option, maxEntryUncompressed : IntInf.int option, maxFolderUncompressed : IntInf.int option, maxHeaderBytes : int, maxHeaderChainDepth : int, maxKdfCyclesPower : int, maxPpmdMemBytes : int, maxScanBytes : IntInf.int, maxTotalUncompressed : IntInf.int option, ratioMinBytes : IntInf.int}, password : string option} -> ByteSource.source -> reader` |
 | val | [`skipEntry`](../sig/SEVEN_ZIP_STREAM.md#val-skipentry) | `stream_entry -> unit` |
 | val | [`writeChunk`](../sig/SEVEN_ZIP_STREAM.md#val-writechunk) | `entry_writer * Word8VectorSlice.slice -> unit` |
 | val | [`writeToBytes`](../sig/SEVEN_ZIP_STREAM.md#val-writetobytes) | `{compressHeaders : bool, deterministicCryptoSeed : Word64.word option, encryptHeaders : bool, filter : SevenZip.write_filter, fixedTime : DateTime.instant option, kdfCyclesPower : int, method : SevenZip.write_method, password : string option, prefix : Word8Vector.vector, reproducible : bool, solid : SevenZip.solid_mode, sortEntries : bool} -> writer * (unit -> Word8Vector.vector)` |
 | val | [`writeToFile`](../sig/SEVEN_ZIP_STREAM.md#val-writetofile) | `{compressHeaders : bool, deterministicCryptoSeed : Word64.word option, encryptHeaders : bool, filter : SevenZip.write_filter, fixedTime : DateTime.instant option, kdfCyclesPower : int, method : SevenZip.write_method, password : string option, prefix : Word8Vector.vector, reproducible : bool, solid : SevenZip.solid_mode, sortEntries : bool} -> string -> writer` |
+| val | [`writeToOutstream`](../sig/SEVEN_ZIP_STREAM.md#val-writetooutstream) | `{compressHeaders : bool, deterministicCryptoSeed : Word64.word option, encryptHeaders : bool, filter : SevenZip.write_filter, fixedTime : DateTime.instant option, kdfCyclesPower : int, method : SevenZip.write_method, password : string option, prefix : Word8Vector.vector, reproducible : bool, solid : SevenZip.solid_mode, sortEntries : bool} -> BinIO.outstream -> writer` |
 
 ---
 

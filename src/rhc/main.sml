@@ -24,9 +24,7 @@ struct
 
   fun version () = print ("rhc " ^ Config.version ^ " (identity " ^ Config.identity ^ ")\n")
 
-  fun readFile path =
-    let val ins = TextIO.openIn path
-    in TextIO.inputAll ins before TextIO.closeIn ins end
+  fun readFile path = FileIo.readText path
 
   (* `canonical p`: what main reaches of p (CoreUnits.reach), its types and
      newtypes, then its imports, then its values, each by name: the Core of
@@ -44,11 +42,11 @@ struct
         | Core.Newtype (t, _, _, _) => (0, t)
         | Core.Import (x, _) => (1, x)
         | Core.Val (x, _, _) => (2, x)
-      fun precedes (a, b) = let val (i, x) = key a val (j, y) = key b in i < j orelse (i = j andalso String.< (x, y)) end
-      fun insert (d, []) = [d]
-        | insert (d, e :: es) = if precedes (d, e) then d :: e :: es else e :: insert (d, es)
+      fun cmp (a, b) =
+        let val (i, x) = key a val (j, y) = key b
+        in case Int.compare (i, j) of EQUAL => String.compare (x, y) | r => r end
     in
-      List.foldl insert [] reached
+      ListSort.sort cmp reached
     end
 
   (* Core's text read back, at level 3: print, read, print is the identity *)
@@ -250,17 +248,14 @@ struct
          against the units before it: a unit taken is not read *)
       val whole = #linkWhole opts
       fun lookup key holds =
-        case #store opts of
-          SOME dir => SOME (RhcStore.find {overlay = dir, layers = #layers opts, config = config, key = key, holds = holds})
-        | NONE =>
-            if null (#layers opts) then NONE
-            else SOME (RhcStore.findIn {layers = #layers opts, config = config, key = key, holds = holds})
-      fun keep (key, usages, sections : RhcStore.sections) =
+        if not (isSome (#store opts)) andalso null (#layers opts) then NONE
+        else SOME (RhcStore.lookupIn {storeDir = #store opts, readLayers = #layers opts, config = config, key = key, holds = holds})
+      fun keep (key, usages, lvl, sections : RhcStore.sections) =
         case #store opts of
           SOME dir =>
             ignore (RhcStore.store {dir = dir, settings = RhcStoreConfig.settings extra, config = config, key = key,
                                     entry = {head = {usages = usages, exports = Pickle.hash (#iface sections),
-                                                     level = RhcStoreConfig.level (), prior = ""},
+                                                     level = lvl, prior = ""},
                                              sections = sections}})
         | NONE => ()
       (* the unit name of text, read as its program where it is compiled,
@@ -273,7 +268,8 @@ struct
           fun current k =
             if String.isPrefix "v " k orelse String.isPrefix "t " k then gives (done, (String.substring (k, 0, 1), String.extract (k, 2, NONE)))
             else "?"
-          val holds = RhcStore.holds {level = RhcStoreConfig.level (), current = current}
+          val unitLevel = if whole then RhcStoreConfig.level () else RhcStoreConfig.codeLevel ()
+          val holds = RhcStore.holds {level = unitLevel, current = current}
           (* the runtime's unit, rhc's own, is made anew: it is never kept *)
           val found = if whole andalso name = "rhc-runtime" then NONE else lookup key holds
           fun compile why =
@@ -287,12 +283,12 @@ struct
                 let val c = RhcUnits.checked (name, p')
                 in
                   if name = "rhc-runtime" then ()
-                  else keep (key, usages, {iface = RhcUnits.ifaceText c, parts = fn _ => CoreText.show p', count = 1});
+                  else keep (key, usages, unitLevel, {iface = RhcUnits.ifaceText c, parts = fn _ => CoreText.show p', count = 1});
                   say (name, "checked" ^ why); (c, p')
                 end
               else
                 let val c = RhcUnits.compile {name = name, earlier = done, fault = #fault opts} p'
-                in keep (key, usages, {iface = RhcUnits.ifaceText c, parts = fn _ => RhcUnits.codeBytes c, count = 1}); say (name, "compiled" ^ why); (c, p') end
+                in keep (key, usages, unitLevel, {iface = RhcUnits.ifaceText c, parts = fn _ => RhcUnits.codeBytes c, count = 1}); say (name, "compiled" ^ why); (c, p') end
             end
           fun taken' (sections : RhcStore.sections) =
             (say (name, "taken");
@@ -327,16 +323,16 @@ struct
                    | xs => raise RhcUnits.Error ("imported and defined by no unit: " ^ String.concatWith ", " xs)
           val () = check ("the program", reached)
           val key = RhcStore.key ("link", [("core", Pickle.hash (CoreText.show reached))])
-          fun bytesOf f = (let val i = BinIO.openIn f in Byte.bytesToString (BinIO.inputAll i) before BinIO.closeIn i end)
-          fun write (f, b) = let val o' = BinIO.openOut f in BinIO.output (o', Byte.stringToBytes b); BinIO.closeOut o' end
+          fun bytesOf f = Byte.bytesToString (FileIo.readBytes f)
+          fun write (f, b) = FileIo.writeBytes (f, Byte.stringToBytes b)
           fun said what = if #showUnits opts then eprint ("rhc: link: " ^ what ^ "\n") else ()
         in
-          case lookup key (RhcStore.holds {level = RhcStoreConfig.level (), current = fn _ => "?"}) of
+          case lookup key (RhcStore.holds {level = RhcStoreConfig.codeLevel (), current = fn _ => "?"}) of
             SOME (UnitStore.Found ({sections, ...}, _)) => (said "taken"; write (out, #parts sections 0); 0)
           | _ =>
               let val status = compile (opts, #readCore opts, reached, out)
               in
-                if status = 0 then (keep (key, [], {iface = "", parts = fn _ => bytesOf out, count = 1}); said "compiled") else ();
+                if status = 0 then (keep (key, [], RhcStoreConfig.codeLevel (), {iface = "", parts = fn _ => bytesOf out, count = 1}); said "compiled") else ();
                 status
               end
         end
@@ -370,15 +366,15 @@ struct
      with what it reaches of rhc's runtime, checked by CoreLint, and run on
      the Core interpreter or, with -o, compiled; `args` are the options of
      the command line that are not the syntax's *)
-  fun bytesOf f = let val i = BinIO.openIn f in Byte.bytesToString (BinIO.inputAll i) before BinIO.closeIn i end
-  fun writeBytes (f, b) = let val o' = BinIO.openOut f in BinIO.output (o', Byte.stringToBytes b); BinIO.closeOut o' end
+  fun bytesOf f = Byte.bytesToString (FileIo.readBytes f)
+  fun writeBytes (f, b) = FileIo.writeBytes (f, Byte.stringToBytes b)
 
   (* whether a compile's bytecode is the link's memo's to keep or give
      (RhcDriver.front, D58): not where a stage is dumped, measured or
      stopped at, nor where an option the memo's configuration does not
      hold shapes the passes (RhcStoreConfig.settings) *)
   fun memoFits (args : string list) : bool =
-    null (!Pass.dumpAfter)
+    StoreCli.memoFits {whole = false}
     andalso not (List.exists (fn a => List.exists (fn b => a = b) ["--desugar-only", "--desugar-units", "--canonical-core",
                                                                     "--pass-stats", "--pass-stats=count", "--simplify-stats",
                                                                     "--no-cheap-eagerness"]
@@ -543,10 +539,7 @@ struct
       ["--identity"] => (print (Config.identity ^ "\n"); 0)
       (* the store DIR with the configurations of rhc's own identity alone:
          make's for bin/rhc.layer, after a build of rhc *)
-    | ["--prune-store", dir] =>
-        (print ("rhc: " ^ Int.toString (RhcStore.dropOthers (dir, Config.identity)) ^ " other configurations dropped from " ^
-                dir ^ "\n");
-         0)
+    | ["--prune-store", dir] => StoreCli.runPruneStore {tool = "rhc", dir = dir, identity = Config.identity}
     | _ =>
     case RhcSyntax.command args of
       SOME syntax =>

@@ -47,17 +47,7 @@ struct
        "  -h, --help                print this help and exit",
        ""]
 
-  fun trim (s : string) : string =
-    let
-      val n = String.size s
-      fun isWs c = c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r"
-      fun left i = if i < n andalso isWs (String.sub (s, i)) then left (i + 1) else i
-      fun right j = if j > 0 andalso isWs (String.sub (s, j - 1)) then right (j - 1) else j
-      val i = left 0
-      val j = right n
-    in
-      if j <= i then "" else String.substring (s, i, j - i)
-    end
+  val trim = S.trim
 
   fun splitLines (s : string) : string list =
     String.fields (fn c => c = #"\n") s
@@ -495,7 +485,8 @@ struct
 
   fun main (args : string list) : unit =
     let
-      val cfg = parseArgs args
+      val opts = ConfHarness.parseCli args
+      val cfg = parseArgs (#rest opts)
     in
       if #help cfg then
         S.say usageText
@@ -509,34 +500,28 @@ struct
           val gprologBin = probeBinary (#gprolog cfg, ["gprolog", "/usr/bin/gprolog"])
           val allItems = discoverFiles (#dir cfg)
           val suiteItems = filterBySuite (#suite cfg, allItems)
-          val selected = filterByOne (#one cfg, suiteItems)
+          val selected0 = filterByOne (#one cfg, suiteItems)
+          val selected = List.filter (fn (rel, _) => ConfHarness.matchesFilter (opts, rel)) selected0
           val () = if null selected then raise Usage ("no .pl corpus files matched under " ^ #dir cfg) else ()
 
-          val passCount = ref 0
-          val failCount = ref 0
-          val skipCount = ref 0
+          val tally = ConfHarness.newTally {suite = "plconf", maxPrint = #maxPrint opts}
 
           fun runItem (rel, plPath) =
             case runOne (cfg, swiplBin, gprologBin, rel, plPath) of
               VPass info =>
-                (passCount := !passCount + 1;
+                (ConfHarness.recordPass (tally, rel);
                  S.say ("PASS " ^ rel ^ " (" ^ info ^ ")\n"))
             | VFail reason =>
-                (failCount := !failCount + 1;
+                (ConfHarness.recordFail (tally, rel, reason);
                  S.say ("FAIL " ^ rel ^ ": " ^ reason ^ "\n"))
             | VSkip reason =>
-                (skipCount := !skipCount + 1;
+                (ConfHarness.recordSkip (tally, rel, reason);
                  S.say ("SKIP " ^ rel ^ ": " ^ reason ^ "\n"))
 
           val () = List.app runItem selected
-          val total = !passCount + !failCount + !skipCount
-          val () =
-            S.say ("plconf: " ^ Int.toString total ^ " total, "
-                   ^ Int.toString (!passCount) ^ " pass, "
-                   ^ Int.toString (!failCount) ^ " fail, "
-                   ^ Int.toString (!skipCount) ^ " skip\n")
+          val st = ConfHarness.finish tally
         in
-          if !failCount > 0 then Posix.Process.exit 0w1 else ()
+          if OS.Process.isSuccess st then () else Posix.Process.exit 0w1
         end
     end
 end

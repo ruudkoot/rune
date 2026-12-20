@@ -20,7 +20,7 @@ replacement without `Posix` dependencies. [`PullBuf`](str/PullBuf.md) provides a
 | --- | --- |
 | [`BYTE_SINK`](sig/BYTE_SINK.md) | Sequential and seekable byte sinks with bounded in-memory buffers and fixed-memory range copying (promoted from `lib/archive` `ArchiveIo`). |
 | [`BYTE_SOURCE`](sig/BYTE_SOURCE.md) | Cross-platform 64-bit random-access read-only byte sources (promoted from `lib/archive` `ArchiveIo`). |
-| [`FILE_IO`](sig/FILE_IO.md) | Portable bounded file reads and crash-atomic file replacement over the Standard ML Basis Library (replacing nine ad-hoc POSIX and `BinIO` copies across data formats and archives). |
+| [`FILE_IO`](sig/FILE_IO.md) | Portable bounded file reads, crash-atomic file replacement, directory helpers, and seekable in-place R/W patching over the Standard ML Basis Library (replacing ad-hoc POSIX and `BinIO` copies across data formats and archives). |
 | [`PULL_BUF`](sig/PULL_BUF.md) | 1-byte-chunk-invariant incremental byte pull buffer for streaming parsers and archive readers. |
 
 ---

@@ -1,6 +1,6 @@
 # signature PL_TERM
 
-[Prolog front end and WAM-lite compiler](../README.md) &rsaquo; Languages &rsaquo; **PL_TERM**
+[Prolog front end and WAM-lite compiler](../README.md) &rsaquo; Compiler and languages &rsaquo; **PL_TERM**
 
 |  |  |
 | --- | --- |

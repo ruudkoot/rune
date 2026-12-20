@@ -99,7 +99,7 @@ sig
     | <a href="#con-writecomment">WriteComment</a> of string
     | <a href="#con-writeprocessinginstruction">WriteProcessingInstruction</a> of {<a href="#fld-writeprocessinginstruction.target">target</a> : string, <a href="#fld-writeprocessinginstruction.data">data</a> : string}
   type <a href="#type-write_options">write_options</a> = {
-    <a href="#fld-write_options.encoding">encoding</a> : WhatwgEncoding.encoding,
+    <a href="#fld-write_options.encoding">encoding</a> : Encoding.scheme,
     <a href="#fld-write_options.escapenbsp">escapeNbsp</a> : bool,
     <a href="#fld-write_options.escapenonascii">escapeNonAscii</a> : bool,
     <a href="#fld-write_options.minimizebooleanattrs">minimizeBooleanAttrs</a> : bool,
@@ -423,7 +423,7 @@ Structured events written to an HTML output stream. A
 
 ```sml
 type write_options = {
-  encoding : WhatwgEncoding.encoding,
+  encoding : Encoding.scheme,
   escapeNbsp : bool,
   escapeNonAscii : bool,
   minimizeBooleanAttrs : bool,
@@ -435,7 +435,7 @@ Serialization options for the streaming writer.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-write_options.encoding"></a>`encoding` | `WhatwgEncoding.encoding` |  |
+| <a name="fld-write_options.encoding"></a>`encoding` | `Encoding.scheme` |  |
 | <a name="fld-write_options.escapenbsp"></a>`escapeNbsp` | `bool` |  |
 | <a name="fld-write_options.escapenonascii"></a>`escapeNonAscii` | `bool` |  |
 | <a name="fld-write_options.minimizebooleanattrs"></a>`minimizeBooleanAttrs` | `bool` |  |

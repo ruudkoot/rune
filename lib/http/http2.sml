@@ -56,7 +56,8 @@ struct
     localClosed : bool ref,
     sendWindow : int ref,
     recvWindow : int ref,
-    pendingData : (Word8Vector.vector * bool) list ref
+    pendingHead : (Word8Vector.vector * bool) option ref,
+    pendingData : (Word8Vector.vector * bool) Queue.t ref
   }
 
   type cont_state = {
@@ -208,28 +209,36 @@ struct
         localClosed = ref false,
         sendWindow = ref (!(#peerInitStreamWin c)),
         recvWindow = ref localStreamWindow,
-        pendingData = ref []
+        pendingHead = ref NONE,
+        pendingData = ref Queue.empty
       }
     in #streams c := s :: !(#streams c); s end
+
+  fun popPending (s : stream_info) =
+    case !(#pendingHead s) of
+      SOME item => (#pendingHead s := NONE; SOME item)
+    | NONE =>
+        case Queue.dequeue (!(#pendingData s)) of
+          NONE => NONE
+        | SOME (item, rest) => (#pendingData s := rest; SOME item)
 
   fun flushStreamData (c : conn, s : stream_info) : unit =
     let
       fun lp () =
-        case !(#pendingData s) of
-          [] => ()
-        | (chunk, endS) :: rest =>
+        case popPending s of
+          NONE => ()
+        | SOME (chunk, endS) =>
             let
               val cl = Word8Vector.length chunk
               val maxF = !(#peerMaxFrameSize c)
             in
               if cl = 0 then
-                (#pendingData s := rest;
-                 if endS then (pushFrame (#outBuf c, ftData, flEndStream, #id s, chunk); #localClosed s := true) else ();
+                (if endS then (pushFrame (#outBuf c, ftData, flEndStream, #id s, chunk); #localClosed s := true) else ();
                  lp ())
               else
                 let val avail = Int.min (!(#connSendWindow c), !(#sendWindow s))
                 in
-                  if avail <= 0 then ()
+                  if avail <= 0 then #pendingHead s := SOME (chunk, endS)
                   else
                     let
                       val take = Int.min (cl, Int.min (avail, maxF))
@@ -242,9 +251,9 @@ struct
                       #sendWindow s := !(#sendWindow s) - take;
                       pushFrame (#outBuf c, ftData, flags, #id s, slice);
                       if take = cl then
-                        (#pendingData s := rest; if finNow then #localClosed s := true else (); lp ())
+                        (if finNow then #localClosed s := true else (); lp ())
                       else
-                        (#pendingData s := (rem, endS) :: rest; lp ())
+                        (#pendingHead s := SOME (rem, endS); lp ())
                     end
                 end
             end
@@ -493,7 +502,7 @@ struct
           val ec = Word32.toLargeInt (Binary.getU32BE (payload, 0))
           val () =
             case findStream (c, sid) of
-              SOME s => (#remoteClosed s := true; #localClosed s := true; #pendingData s := [])
+              SOME s => (#remoteClosed s := true; #localClosed s := true; #pendingHead s := NONE; #pendingData s := Queue.empty)
             | NONE => ()
         in emit (StreamReset {streamId = sid, errorCode = ec}) end
       else if ftype = ftSettings then
@@ -688,7 +697,7 @@ struct
   fun sendData (c : conn, sid : int, data : Word8Vector.vector, {endStream}) =
     case findStream (c, sid) of
       NONE => ()
-    | SOME s => (#pendingData s := !(#pendingData s) @ [(data, endStream)]; flushStreamData (c, s))
+    | SOME s => (#pendingData s := Queue.enqueue (!(#pendingData s), (data, endStream)); flushStreamData (c, s))
 
   fun sendTrailers (c : conn, sid : int, trailers : HttpTypes.headers) =
     let
@@ -703,7 +712,7 @@ struct
     in
       ByteBuf.pushU32BE (b, Word32.fromLargeInt errorCode);
       pushFrame (#outBuf c, ftRstStream, 0, sid, ByteBuf.toVector b);
-      case findStream (c, sid) of SOME s => (#localClosed s := true; #remoteClosed s := true; #pendingData s := []) | NONE => ()
+      case findStream (c, sid) of SOME s => (#localClosed s := true; #remoteClosed s := true; #pendingHead s := NONE; #pendingData s := Queue.empty) | NONE => ()
     end
 
   fun sendPing (c : conn, opaque8 : Word8Vector.vector) =

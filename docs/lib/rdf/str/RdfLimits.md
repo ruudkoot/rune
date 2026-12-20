@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`RDF_LIMITS`](../sig/RDF_LIMITS.md) |
 | Status | required |
-| Members | 4 |
+| Members | 7 |
 | Tests | not listed |
 | Source | [lib/rdf/rdf\_limits.sml](../../../../lib/rdf/rdf_limits.sml) |
 
@@ -25,9 +25,12 @@ What each means is on [`RDF_LIMITS`](../sig/RDF_LIMITS.md); the types are this s
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`limits`](../sig/RDF_LIMITS.md#type-limits) | `{maxBlankNodes : int, maxCanonWork : int, maxInferredTriples : int, maxInputBytes : int, maxIriBytes : int, maxJsonLdContextDepth : int, maxLiteralBytes : int, maxNestingDepth : int, maxReasonIterations : int, maxShaclDepth : int, maxSparqlResultRows : int, maxSparqlSteps : int, maxTriples : int}` |
+| val | [`defaultLimits`](../sig/RDF_LIMITS.md#val-defaultlimits) | `limits` |
 | val | [`defaults`](../sig/RDF_LIMITS.md#val-defaults) | `limits` |
 | val | [`generous`](../sig/RDF_LIMITS.md#val-generous) | `limits` |
 | val | [`strict`](../sig/RDF_LIMITS.md#val-strict) | `limits` |
+| val | [`strictLimits`](../sig/RDF_LIMITS.md#val-strictlimits) | `limits` |
+| val | [`unlimited`](../sig/RDF_LIMITS.md#val-unlimited) | `limits` |
 
 ---
 

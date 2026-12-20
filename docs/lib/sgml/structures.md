@@ -20,7 +20,7 @@ the signature names and no others.
 | [`SgmlConfig`](str/SgmlConfig.md) | :> | [`SGML_CONFIG`](sig/SGML_CONFIG.md) |  |  | [lib/sgml/sgml\_config.sml](../../../lib/sgml/sgml_config.sml) |
 | [`SgmlCursor`](str/SgmlCursor.md) | :> | [`SGML_CURSOR`](sig/SGML_CURSOR.md) |  |  | [lib/sgml/sgml\_cursor.sml](../../../lib/sgml/sgml_cursor.sml) |
 | [`SgmlDecl`](str/SgmlDecl.md) | :> | [`SGML_DECL`](sig/SGML_DECL.md) |  |  | [lib/sgml/sgml\_decl.sml](../../../lib/sgml/sgml_decl.sml) |
-| [`SgmlDoc`](str/SgmlDoc.md) | :> | [`SGML_DOC`](sig/SGML_DOC.md) |  |  | [lib/sgml/sgml\_doc.sml](../../../lib/sgml/sgml_doc.sml) |
+| [`SgmlDoc`](str/SgmlDoc.md) | : | [`SGML_DOC`](sig/SGML_DOC.md) |  |  | [lib/sgml/sgml\_doc.sml](../../../lib/sgml/sgml_doc.sml) |
 | [`SgmlDtd`](str/SgmlDtd.md) | : | [`SGML_DTD`](sig/SGML_DTD.md) |  |  | [lib/sgml/sgml\_dtd.sml](../../../lib/sgml/sgml_dtd.sml) |
 | [`SgmlPath`](str/SgmlPath.md) | :> | [`SGML_PATH`](sig/SGML_PATH.md) |  |  | [lib/sgml/sgml\_path.sml](../../../lib/sgml/sgml_path.sml) |
 | [`SgmlPos`](str/SgmlPos.md) | :> | [`SGML_POS`](sig/SGML_POS.md) |  |  | [lib/sgml/sgml\_pos.sml](../../../lib/sgml/sgml_pos.sml) |

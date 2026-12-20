@@ -55,6 +55,9 @@ sig
   (* `extractText d` extracts plain text across all pages/slides and speaker notes. *)
   val extractText : deck -> string
 
+  (* `toPretty d` renders a readable deck summary as a `unit Pretty.doc`. *)
+  val toPretty : deck -> unit Pretty.doc
+
   (* ---- Creation & Lossless Surgical Editor ---- *)
 
   (* `createPresentationEditor {version}` creates a new RELAX-NG-valid `.odp` presentation editor. *)

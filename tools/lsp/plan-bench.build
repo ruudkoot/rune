@@ -1,5 +1,5 @@
 (* Planning a check at scale, through the worker's own plan (D28). *)
-libraries compiler lsp binary digest json jsonrpc unicode end
+libraries compiler lsp collections binary digest json jsonrpc unicode end
 files
   ../../src/lsp/profile.sml
   ../../src/lsp/documents.sml
@@ -15,6 +15,7 @@ files
   ../../src/lsp/hints.sml
   ../../src/lsp/completion.sml
   ../../src/lsp/worker-analysis.sml
+  common.sml
   seconds.sml
   plan-bench.sml
   ../../src/main/lsp-plan-bench-main.sml

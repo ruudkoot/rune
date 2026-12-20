@@ -1,6 +1,6 @@
 # structure Csv
 
-[Csv](../README.md) &rsaquo; Text and terminals &rsaquo; [Structures](../structures.md) &rsaquo; **Csv**
+[Csv](../README.md) &rsaquo; Data formats &rsaquo; [Structures](../structures.md) &rsaquo; **Csv**
 
 |  |  |
 | --- | --- |

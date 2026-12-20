@@ -18,9 +18,9 @@ structure FixedInt : INTEGER where type int = Int64.int  (* optional *)
 structure Int : INTEGER
 structure Int16 : INTEGER  (* optional *)
 structure Int32 : INTEGER  (* optional *)
-structure Int64 : INTEGER  (* optional *)
+structure Int64 :> INTEGER  (* optional *)
 structure Int8 : INTEGER  (* optional *)
-structure IntInf : INTEGER  (* optional *)
+structure IntInf :> INTEGER  (* optional *)
 structure LargeInt : INTEGER where type int = IntInf.int
 structure Position :> INTEGER
 ```

@@ -7,49 +7,45 @@ structure JsonStreamBound =
 struct
   val oneRecord =
     "{\"id\":123456,\"level\":\"info\",\"service\":\"rune-json\",\"tags\":[\"fast\",\"stream\"],\"ok\":true}\n"
-
-  val chunkBytes =
-    Byte.stringToBytes (String.concat (List.tabulate (160, fn _ => oneRecord)))
-  val chunkLen = Word8Vector.length chunkBytes
-
-  val targetBytes =
-    case CommandLine.arguments () of
-      [s] => (case Int.fromString s of SOME mb => mb * 1024 * 1024 | NONE => 32 * 1024 * 1024)
-    | _ => 32 * 1024 * 1024
-
-  val targetChunks = (targetBytes + chunkLen - 1) div chunkLen
+  val chunkBytes = Byte.stringToBytes (BombHarness.repeatStr (oneRecord, 160))
 
   fun main () =
     let
-      val sentChunks = ref 0
-      val totalBytes = ref 0
-      fun refill () =
-        if !sentChunks < targetChunks then
-          (sentChunks := !sentChunks + 1;
-           totalBytes := !totalBytes + chunkLen;
-           SOME (Word8VectorSlice.full chunkBytes))
-        else NONE
-
+      val targetBytes = BombHarness.parseTargetBytes {
+        defaultBytes = IntInf.fromInt (32 * 1024 * 1024),
+        args = CommandLine.arguments ()
+      }
+      val feed = StreamBound.makeChunkRefill {
+        header = NONE,
+        chunk = chunkBytes,
+        footer = NONE,
+        targetBytes = targetBytes
+      }
       val cfg = JsonConfig.withLimits JsonConfig.unlimited JsonConfig.rfc8259
-      val r = JsonStream.fromChunksMode JsonStream.Ndjson cfg refill
+      val r = JsonStream.fromChunksMode JsonStream.Ndjson cfg (#refill feed)
       val (objs, keys, maxOff) =
         JsonStream.fold
           (fn (JsonStream.ObjectStart, sp, (o0, k0, m)) => (o0 + 1, k0, IntInf.max (m, #byteOffset (#endPos sp)))
             | (JsonStream.ObjectKey _, sp, (o0, k0, m)) => (o0, k0 + 1, IntInf.max (m, #byteOffset (#endPos sp)))
             | (_, sp, (o0, k0, m)) => (o0, k0, IntInf.max (m, #byteOffset (#endPos sp))))
           (0, 0, IntInf.fromInt 0) r
-      val expectedObjs = targetChunks * 160
+      val expectedObjs = (#targetChunks feed) * 160
+      val sent = #totalBytes feed ()
       val ok =
         objs = expectedObjs
         andalso keys = expectedObjs * 5
-        andalso !totalBytes >= targetBytes
-        andalso IntInf.>= (maxOff, IntInf.fromInt (targetBytes - 64))
+        andalso IntInf.>= (sent, targetBytes)
+        andalso IntInf.>= (maxOff, IntInf.- (targetBytes, IntInf.fromInt 64))
     in
-      print ((if ok then "PASS" else "FAIL") ^ " json-stream-bound: bytes="
-             ^ Int.toString (!totalBytes) ^ " records=" ^ Int.toString objs
-             ^ " keys=" ^ Int.toString keys
-             ^ " maxOffset=" ^ IntInf.toString maxOff ^ "\n");
-      if ok then () else OS.Process.exit OS.Process.failure
+      StreamBound.finish {
+        suite = "json-stream-bound",
+        ok = ok,
+        detail =
+          "bytes=" ^ IntInf.toString sent ^
+          " records=" ^ Int.toString objs ^
+          " keys=" ^ Int.toString keys ^
+          " maxOffset=" ^ IntInf.toString maxOff
+      }
     end
 end
 

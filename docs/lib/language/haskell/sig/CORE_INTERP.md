@@ -1,6 +1,6 @@
 # signature CORE_INTERP
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **CORE_INTERP**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; **CORE_INTERP**
 
 |  |  |
 | --- | --- |

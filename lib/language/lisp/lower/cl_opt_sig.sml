@@ -10,7 +10,7 @@
    unconditional transfers, and tracks per-lambda `touchesMV` and `escaping`
    facts for `ClToMid`.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_OPT =
 sig
   (* ---- Options and analysis metadata ---- *)

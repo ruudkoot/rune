@@ -231,8 +231,14 @@ sig
   (* `decodeFile path` reads and decodes a WAV/RF64 file from disk using `defaultLimits`. *)
   val decodeFile : string -> Audio.t
 
+  (* `decodeFileWithLimits limits path` reads and decodes a WAV/RF64 file enforcing `limits` and bounded file I/O. *)
+  val decodeFileWithLimits : limits -> string -> Audio.t
+
   (* `decodeDocumentFile path` reads and decodes a full WAV/RF64 document from disk using `defaultLimits`. *)
   val decodeDocumentFile : string -> document
+
+  (* `decodeDocumentFileWithLimits limits path` reads and decodes a full WAV/RF64 document enforcing `limits` and bounded file I/O. *)
+  val decodeDocumentFileWithLimits : limits -> string -> document
 
   (* ---- Encoding & Surgical Metadata Update ---- *)
 
@@ -250,11 +256,32 @@ sig
   (* `encodeFileWith opts path audio` writes `encodeWith opts audio` directly to `path`. *)
   val encodeFileWith : encode_options -> string -> Audio.t -> unit
 
+  (* `writeFile path audio` writes `encode audio` directly to `path`. *)
+  val writeFile : string -> Audio.t -> unit
+
+  (* `writeFileWith opts path audio` writes `encodeWith opts audio` directly to `path`. *)
+  val writeFileWith : encode_options -> string -> Audio.t -> unit
+
+  (* `writeAtomic path audio` crash-atomically writes `encode audio` to `path`. *)
+  val writeAtomic : string -> Audio.t -> unit
+
+  (* `writeAtomicWith opts path audio` crash-atomically writes `encodeWith opts audio` to `path`. *)
+  val writeAtomicWith : encode_options -> string -> Audio.t -> unit
+
   (* `updateMetadata {bytes, metadata}` rewrites metadata chunks in a WAV/RF64 buffer.
 
      Preserves the `fmt ` and raw `data` chunks byte-for-byte without decoding
      or re-encoding audio samples. *)
   val updateMetadata : {bytes : Word8Vector.vector, metadata : metadata} -> Word8Vector.vector
+
+  (* `updateMetadataWith f bytes` transforms existing WAV/RF64 metadata in `bytes` via `f` while preserving audio samples. *)
+  val updateMetadataWith : (metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector
+
+  (* `updateMetadataFile f path` rewrites metadata in the WAV/RF64 file at `path` in-place via `f`. *)
+  val updateMetadataFile : (metadata -> metadata) -> string -> unit
+
+  (* `updateMetadataAtomic f path` crash-atomically updates metadata in the WAV/RF64 file at `path` via `f`. *)
+  val updateMetadataAtomic : (metadata -> metadata) -> string -> unit
 
   (* `computePeak audio` computes a `PEAK` chunk record containing each channel's maximum absolute amplitude and frame index. *)
   val computePeak : Audio.t -> peak

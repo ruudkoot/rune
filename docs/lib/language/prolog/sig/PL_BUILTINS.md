@@ -1,6 +1,6 @@
 # signature PL_BUILTINS
 
-[Prolog front end and WAM-lite compiler](../README.md) &rsaquo; Languages &rsaquo; **PL_BUILTINS**
+[Prolog front end and WAM-lite compiler](../README.md) &rsaquo; Compiler and languages &rsaquo; **PL_BUILTINS**
 
 |  |  |
 | --- | --- |

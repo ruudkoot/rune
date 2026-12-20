@@ -280,8 +280,7 @@ struct
      details = "SLG tabling with variant tables, mode-directed answer subsumption, Well-Founded Semantics (tnot/1, call_residual_program/2, delays_residual_program/2), and incremental IDG maintenance."}
   ]
 
-  fun toLower (s : string) : string =
-    CharVector.map Char.toLower s
+  val toLower = Ascii.toLower
 
   fun containsCI (hay : string, needle : string) : bool =
     let

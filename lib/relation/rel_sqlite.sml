@@ -77,12 +77,7 @@ struct
         end) cols
     end
 
-  fun quoteIdent (s : string) : string =
-    let
-      val pieces = String.fields (fn c => c = #"\"") s
-    in
-      "\"" ^ String.concatWith "\"\"" pieces ^ "\""
-    end
+  val quoteIdent = SqliteSql.quoteIdent
 
   fun stripTrailingSemicolon (sql : string) : string =
     let

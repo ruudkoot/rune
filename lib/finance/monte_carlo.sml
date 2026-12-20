@@ -75,23 +75,15 @@ struct
 
   (* ---- General Utilities & Validation ---- *)
 
-  val stdNormal : Dist.t = Dist.Normal {mu = 0.0, sigma = 1.0}
+  val stdNormal : Dist.t = FinanceUtil.stdNormal
   val z95 : real = 1.959963984540054
 
   fun fail (whereName : string, msg : string) : 'a =
     raise Money.FinanceError ("MonteCarlo." ^ whereName ^ ": " ^ msg)
 
-  fun clamp (x : real, lo : real, hi : real) : real =
-    Real.max (lo, Real.min (hi, x))
-
-  fun ln1p (u : real) : real =
-    if Real.abs u < 1.0e~4 then
-      u * (1.0 - u * (0.5 - u * (1.0 / 3.0 - u * (0.25 - u * (0.2 - u / 6.0)))))
-    else
-      Math.ln (1.0 + u)
-
-  fun act365Frac (asOf : CivilDate.t, d : CivilDate.t) : real =
-    Real.fromInt (CivilDate.diffDays (asOf, d)) / 365.0
+  val clamp = FinanceUtil.clamp
+  val ln1p = Special.log1p
+  val act365Frac = FinanceUtil.act365Frac
 
   fun sortAndDedup cmp xs = ListSort.sortUnique cmp xs
 
@@ -170,7 +162,7 @@ struct
 
   fun crnFactorKey (seed : Word64.word, factorName : string, subStream : Word64.word) : Word64.word =
     let
-      val tag = Fnv1a.hash64 factorName
+      val tag = Fnv1a64.computeString factorName
       val h0 = Random.hash (Word64.+ (seed, Word64.* (tag, crnMultFact)))
     in
       Random.hash (Word64.xorb (h0, Word64.* (Word64.+ (subStream, 0w1), crnMultSub)))
@@ -214,64 +206,10 @@ struct
 
   (* ---- Hull-White 1F (G1++ / Brigo-Mercurio) Exact Formulas ---- *)
 
-  (* B(u) = (1 - exp(-a * u)) / a with smooth Taylor series near a * u = 0. *)
-  fun hw1fB (a : real, u : real) : real =
-    if u <= 0.0 then 0.0
-    else
-      let
-        val z = a * u
-      in
-        if z < 1.0e~3 then
-          u * (1.0 - z * (0.5 - z * (1.0 / 6.0 - z * (1.0 / 24.0 - z * (1.0 / 120.0 - z / 720.0)))))
-        else
-          (1.0 - Math.exp (~z)) / a
-      end
-
-  (* C(u) = (u - B(u)) / a = int_0^u B(s) ds, used for foreign-rate quanto drift. *)
-  fun hw1fC (a : real, u : real) : real =
-    if u <= 0.0 then 0.0
-    else
-      let
-        val z = a * u
-      in
-        if z < 1.0e~3 then
-          u * u * (0.5 - z * (1.0 / 6.0 - z * (1.0 / 24.0 - z * (1.0 / 120.0 - z / 720.0))))
-        else
-          (u - hw1fB (a, u)) / a
-      end
-
-  (* V_r(0, u) = (sigma^2 / a^2) * (u - 2 * B(u) + (1 - exp(-2 * a * u)) / (2 * a)) *)
-  fun hw1fVr ({meanReversion = a, sigma} : hw1f_params, u : real) : real =
-    if u <= 0.0 orelse Real.== (sigma, 0.0) then 0.0
-    else
-      let
-        val z = a * u
-        val s2 = sigma * sigma
-      in
-        if z < 1.0e~3 then
-          s2 * u * u * u * (1.0 / 3.0 - z * (0.25 - z * (7.0 / 60.0 - z * (1.0 / 24.0 - z * (31.0 / 2520.0)))))
-        else
-          let
-            val b = (1.0 - Math.exp (~z)) / a
-            val term2 = (1.0 - Math.exp (~2.0 * z)) / (2.0 * a)
-          in
-            Real.max (0.0, (s2 / (a * a)) * (u - 2.0 * b + term2))
-          end
-      end
-
-  (* Conditional variance of x(t + dt) given x(t): (sigma^2 / (2 * a)) * (1 - exp(-2 * a * dt)) *)
-  fun hw1fVarX ({meanReversion = a, sigma} : hw1f_params, dt : real) : real =
-    if dt <= 0.0 orelse Real.== (sigma, 0.0) then 0.0
-    else
-      let
-        val z = a * dt
-        val s2 = sigma * sigma
-      in
-        if 2.0 * z < 1.0e~3 then
-          s2 * dt * (1.0 - z * (1.0 - z * (2.0 / 3.0 - z * (1.0 / 3.0 - z * (2.0 / 15.0)))))
-        else
-          Real.max (0.0, (s2 / (2.0 * a)) * (1.0 - Math.exp (~2.0 * z)))
-      end
+  val hw1fB = FinanceUtil.hw1fB
+  val hw1fC = FinanceUtil.hw1fC
+  val hw1fVr = FinanceUtil.hw1fVr
+  val hw1fVarX = FinanceUtil.hw1fVarX
 
   (* ---- Simulation Time Grid Builder ---- *)
 
@@ -393,26 +331,10 @@ struct
 
   (* ---- Market Lookup Helpers ---- *)
 
-  fun tryOpt (f : unit -> 'a) : 'a option =
-    SOME (f ()) handle Money.FinanceError _ => NONE
+  val tryOpt = FinanceUtil.tryOpt
 
   fun containsUpperSubstr (haystack : string, needle : string) : bool =
-    let
-      val h = Ascii.toUpper haystack
-      val nd = Ascii.toUpper needle
-      val hn = String.size h
-      val nn = String.size nd
-      fun matchAt (i, j) =
-        if j >= nn then true
-        else if String.sub (h, i + j) = String.sub (nd, j) then matchAt (i, j + 1)
-        else false
-      fun scan i =
-        if i + nn > hn then false
-        else if matchAt (i, 0) then true
-        else scan (i + 1)
-    in
-      if nn = 0 then true else scan 0
-    end
+    String.isSubstring (Ascii.toUpper needle) (Ascii.toUpper haystack)
 
   fun resolveCurrencyDiscountCurve (
       whereName : string,
@@ -421,30 +343,25 @@ struct
       ccy : Money.currency,
       zeroHorizon : bool
     ) : YieldCurve.t =
-    case tryOpt (fn () => Market.discountCurveForCurrency (market, ccy)) of
+    case FinanceUtil.resolveDiscountCurveOpt {
+           findDefault = fn () => Market.discountCurveForCurrency (market, ccy),
+           findById = fn cid => Market.yieldCurve (market, cid),
+           currencyOf = YieldCurve.currency,
+           depCurveIds = depCurveIds,
+           ccy = ccy
+         } of
       SOME yc => yc
     | NONE =>
-        let
-          fun findInDeps [] = NONE
-            | findInDeps (cid :: rest) =
-                (case tryOpt (fn () => Market.yieldCurve (market, cid)) of
-                   SOME yc => if YieldCurve.currency yc = ccy then SOME yc else findInDeps rest
-                 | NONE => findInDeps rest)
-        in
-          case findInDeps depCurveIds of
-            SOME yc => yc
-          | NONE =>
-              if zeroHorizon then
-                YieldCurve.flat {
-                  id = Money.currencyCode ccy ^ "-ZERO-TMP",
-                  currency = ccy,
-                  asOf = Market.asOf market,
-                  continuousRate = 0.0,
-                  dayCount = BusinessCalendar.Act365Fixed
-                }
-              else
-                fail (whereName, "no discount yield curve found for currency " ^ Money.currencyCode ccy)
-        end
+        if zeroHorizon then
+          YieldCurve.flat {
+            id = Money.currencyCode ccy ^ "-ZERO-TMP",
+            currency = ccy,
+            asOf = Market.asOf market,
+            continuousRate = 0.0,
+            dayCount = BusinessCalendar.Act365Fixed
+          }
+        else
+          fail (whereName, "no discount yield curve found for currency " ^ Money.currencyCode ccy)
 
   fun resolveFxVolSurface (
       market : Market.t,
@@ -457,20 +374,7 @@ struct
     let
       val cCode = Money.currencyCode c
       val pCode = Money.currencyCode pivot
-      val candidates : (string * bool) list = [
-        (cCode ^ pCode ^ "-VOL", false),
-        (pCode ^ cCode ^ "-VOL", true),
-        (cCode ^ "/" ^ pCode ^ "-VOL", false),
-        (pCode ^ "/" ^ cCode ^ "-VOL", true),
-        (cCode ^ pCode, false),
-        (pCode ^ cCode, true),
-        (cCode ^ "/" ^ pCode, false),
-        (pCode ^ "/" ^ cCode, true),
-        ("FX-" ^ cCode ^ pCode, false),
-        ("FX-" ^ pCode ^ cCode, true),
-        ("FX:" ^ cCode ^ "/" ^ pCode, false),
-        ("FX:" ^ pCode ^ "/" ^ cCode, true)
-      ]
+      val candidates = FinanceUtil.fxVolCandidates (cCode, pCode)
       fun tryCands [] = NONE
         | tryCands ((sid, isInv) :: rest) =
             (case tryOpt (fn () => Market.volSurface (market, sid)) of

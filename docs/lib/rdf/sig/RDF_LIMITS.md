@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 4 of 4 entries documented |
+| Documentation | 7 of 7 entries documented |
 | Tests | not listed |
 | Source | [lib/rdf/rdf\_limits\_sig.sml](../../../../lib/rdf/rdf_limits_sig.sml) |
 
@@ -44,8 +44,11 @@ sig
     <a href="#fld-limits.maxsparqlresultrows">maxSparqlResultRows</a> : int,
     <a href="#fld-limits.maxshacldepth">maxShaclDepth</a> : int
   }
+  val <a href="#val-defaultlimits">defaultLimits</a> : limits
   val <a href="#val-defaults">defaults</a> : limits
+  val <a href="#val-strictlimits">strictLimits</a> : limits
   val <a href="#val-strict">strict</a> : limits
+  val <a href="#val-unlimited">unlimited</a> : limits
   val <a href="#val-generous">generous</a> : limits
 end
 </pre>
@@ -88,15 +91,33 @@ Resource caps enforced across all `lib/rdf` operations.
 | <a name="fld-limits.maxsparqlresultrows"></a>`maxSparqlResultRows` | `int` |  |
 | <a name="fld-limits.maxshacldepth"></a>`maxShaclDepth` | `int` |  |
 
+### <a name="val-defaultlimits"></a>`defaultLimits`
+
+```sml
+val defaultLimits : limits
+```
+
+Production defaults safe for untrusted inputs while allowing large graphs.
+
+**Example** `#maxNestingDepth RdfLimits.defaultLimits >= 128`
+
 ### <a name="val-defaults"></a>`defaults`
 
 ```sml
 val defaults : limits
 ```
 
-Production defaults safe for untrusted inputs while allowing large graphs.
+Alias for [`defaultLimits`](#val-defaultlimits).
 
-**Example** `#maxNestingDepth RdfLimits.defaults >= 128`
+### <a name="val-strictlimits"></a>`strictLimits`
+
+```sml
+val strictLimits : limits
+```
+
+Tighter limits intended for adversarial bomb testing and untrusted endpoints.
+
+**Example** `#maxCanonWork RdfLimits.strictLimits < #maxCanonWork RdfLimits.defaultLimits`
 
 ### <a name="val-strict"></a>`strict`
 
@@ -104,9 +125,15 @@ Production defaults safe for untrusted inputs while allowing large graphs.
 val strict : limits
 ```
 
-Tighter limits intended for adversarial bomb testing and untrusted endpoints.
+Alias for [`strictLimits`](#val-strictlimits).
 
-**Example** `#maxCanonWork RdfLimits.strict < #maxCanonWork RdfLimits.defaults`
+### <a name="val-unlimited"></a>`unlimited`
+
+```sml
+val unlimited : limits
+```
+
+Unbounded-style high-ceiling limits for trusted inputs.
 
 ### <a name="val-generous"></a>`generous`
 

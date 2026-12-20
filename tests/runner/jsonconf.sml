@@ -22,12 +22,7 @@ structure JsonConf =
 struct
   open Sh
 
-  fun readAllBytes path =
-    let
-      val ins = BinIO.openIn path
-      val v = (BinIO.inputAll ins before BinIO.closeIn ins)
-              handle e => ((BinIO.closeIn ins handle _ => ()); raise e)
-    in v end
+  val readAllBytes = FileIo.readBytes
 
   fun sortedEntries dir =
     let
@@ -306,17 +301,16 @@ struct
   (* 6. Live pre-installed differential oracles: jq 1.7, Python json + jsonpatch,
         Node.js v18 (RFC 8785 ES6 numbers & UTF-16 sort), Ruby 3.2, Go 1.22 *)
   fun runOracles (passRef, failRef, verbose) =
-    let
-      val tmpDir = "/tmp/opencode/jsonconf-oracles"
-      val () = mkdirs tmpDir
-      fun runCmd (cmd : string list, stdinText : string) : (int * string) =
-        let
-          val inF = tmpDir ^ "/in.txt"
-          val outF = tmpDir ^ "/out.txt"
-          val errF = tmpDir ^ "/err.txt"
-          val () = write (inF, stdinText)
-          val st = exec {cmd = cmd, dir = NONE, stdin = inF, stdout = outF, stderr = errF, timeout = 30}
-        in (st, Hosts.trim (read outF)) end
+    ConfHarness.withTempDir "jsonconf_oracles" (fn tmpDir =>
+      let
+        fun runCmd (cmd : string list, stdinText : string) : (int * string) =
+          let
+            val inF = tmpDir ^ "/in.txt"
+            val outF = tmpDir ^ "/out.txt"
+            val errF = tmpDir ^ "/err.txt"
+            val () = write (inF, stdinText)
+            val st = exec {cmd = cmd, dir = NONE, stdin = inF, stdout = outF, stderr = errF, timeout = 30}
+          in (st, Sh.trim (read outF)) end
       fun checkOracle (label, ok) =
         if ok then passRef := !passRef + 1
         else (failRef := !failRef + 1;
@@ -337,7 +331,7 @@ struct
             let
               val nd = "{\"id\":1}\n{\"id\":2}\n{\"id\":3}\n"
               val (jqNdSt, jqNdOut) = runCmd (["jq", "-c", "."], nd)
-              val runeNd = Hosts.trim (Json.encodeLines (Json.parseLines JsonConfig.rfc8259 nd))
+              val runeNd = Sh.trim (Json.encodeLines (Json.parseLines JsonConfig.rfc8259 nd))
             in
               checkOracle ("jq 1.7 NDJSON streaming parity", jqNdSt = 0 andalso jqNdOut = runeNd)
             end
@@ -431,33 +425,32 @@ struct
                      goSt = 0 andalso Json.equal (Json.parse goOut, sampleVal))
     in
       say "jsonconf/oracles: jq 1.7, Python 3.12 + jsonpatch 1.32, Node.js v18, Ruby 3.2, Go 1.22 checked\n"
-    end
+    end)
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val ctsDir = ref (if isDir "/tmp/opencode/jsonpath-compliance-test-suite" then SOME "/tmp/opencode/jsonpath-compliance-test-suite" else NONE)
       val patchDir = ref (if isDir "/tmp/opencode/json-patch-tests" then SOME "/tmp/opencode/json-patch-tests" else NONE)
       val jcsDir = ref (if isDir "/tmp/opencode/json-canonicalization" then SOME "/tmp/opencode/json-canonicalization" else NONE)
       val j5Dir = ref (if isDir "/tmp/opencode/json5-tests" then SOME "/tmp/opencode/json5-tests" else NONE)
       val useOracles = ref true
-      val verbose = ref false
       fun parse [] = ()
         | parse ("--cts" :: d :: rest) = (ctsDir := SOME d; parse rest)
         | parse ("--patch-suite" :: d :: rest) = (patchDir := SOME d; parse rest)
         | parse ("--jcs-suite" :: d :: rest) = (jcsDir := SOME d; parse rest)
         | parse ("--json5-suite" :: d :: rest) = (j5Dir := SOME d; parse rest)
         | parse ("--no-oracle" :: rest) = (useOracles := false; parse rest)
-        | parse ("--verbose" :: rest) = (verbose := true; parse rest)
         | parse (arg :: _) = raise Fail ("jsonconf: unknown option " ^ arg)
-      val () = parse args
+      val () = parse (#rest opts)
       val passCount = ref 0
       val failCount = ref 0
-      val () = runJsonTestSuite (fromRoot "tests/lib/json/parsing", passCount, failCount, !verbose)
-      val () = case !ctsDir of SOME d => if isDir d then runCts (d, passCount, failCount, !verbose) else () | NONE => ()
-      val () = case !patchDir of SOME d => if isDir d then runPatchSuite (d, passCount, failCount, !verbose) else () | NONE => ()
-      val () = case !jcsDir of SOME d => if isDir d then runJcsSuite (d, passCount, failCount, !verbose) else () | NONE => ()
-      val () = case !j5Dir of SOME d => if isDir d then runJson5Suite (d, passCount, failCount, !verbose) else () | NONE => ()
-      val () = if !useOracles then runOracles (passCount, failCount, !verbose) else ()
+      val () = runJsonTestSuite (fromRoot "tests/lib/json/parsing", passCount, failCount, #verbose opts)
+      val () = case !ctsDir of SOME d => if isDir d then runCts (d, passCount, failCount, #verbose opts) else () | NONE => ()
+      val () = case !patchDir of SOME d => if isDir d then runPatchSuite (d, passCount, failCount, #verbose opts) else () | NONE => ()
+      val () = case !jcsDir of SOME d => if isDir d then runJcsSuite (d, passCount, failCount, #verbose opts) else () | NONE => ()
+      val () = case !j5Dir of SOME d => if isDir d then runJson5Suite (d, passCount, failCount, #verbose opts) else () | NONE => ()
+      val () = if !useOracles then runOracles (passCount, failCount, #verbose opts) else ()
       val total = !passCount + !failCount
     in
       say ("jsonconf: " ^ Int.toString (!passCount) ^ " passed, " ^ Int.toString (!failCount)

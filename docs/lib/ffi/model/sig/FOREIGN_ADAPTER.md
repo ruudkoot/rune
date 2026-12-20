@@ -14,7 +14,7 @@
 
 ```sml
 signature FOREIGN_ADAPTER
-structure ForeignAdapter : FOREIGN_ADAPTER
+structure ForeignAdapter :> FOREIGN_ADAPTER
 ```
 
 | Implementation |  | Source |

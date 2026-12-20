@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 2 |
-| Documentation | 11 of 11 entries documented |
+| Documentation | 12 of 12 entries documented |
 | Tests | not listed |
 | Source | [lib/collections/intern\_table\_sig.sml](../../../../lib/collections/intern_table_sig.sml) |
 
@@ -39,6 +39,7 @@ sig
   val <a href="#val-lookup">lookup</a> : table * key -&gt; int
   val <a href="#val-get">get</a> : table * int -&gt; key
   val <a href="#val-size">size</a> : table -&gt; int
+  val <a href="#val-isempty">isEmpty</a> : table -&gt; bool
   val <a href="#val-tovector">toVector</a> : table -&gt; key vector
   val <a href="#val-fromvector">fromVector</a> : key vector -&gt; table
 end
@@ -121,6 +122,14 @@ val size : table -> int
 ```
 
 `size t` returns the number of distinct keys interned in `t`.
+
+### <a name="val-isempty"></a>`isEmpty`
+
+```sml
+val isEmpty : table -> bool
+```
+
+`isEmpty t` is `true` iff no keys are interned in `t`.
 
 ### <a name="val-tovector"></a>`toVector`
 

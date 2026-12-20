@@ -48,11 +48,14 @@ struct
 
   fun coalesceNodes (ns : node list) : node list =
     let
-      fun loop ([], acc) = List.rev acc
-        | loop (Text "" :: rest, acc) = loop (rest, acc)
-        | loop (Text s1 :: rest, Text s0 :: accRest) = loop (rest, Text (s0 ^ s1) :: accRest)
-        | loop (n :: rest, acc) = loop (rest, n :: acc)
-    in loop (ns, [])
+      fun flush ([], acc) = acc
+        | flush ([s], acc) = if s = "" then acc else Text s :: acc
+        | flush (partsRev, acc) = Text (String.concat (List.rev partsRev)) :: acc
+      fun loop ([], txtRev, acc) = List.rev (flush (txtRev, acc))
+        | loop (Text "" :: rest, txtRev, acc) = loop (rest, txtRev, acc)
+        | loop (Text s :: rest, txtRev, acc) = loop (rest, s :: txtRev, acc)
+        | loop (n :: rest, txtRev, acc) = loop (rest, [], n :: flush (txtRev, acc))
+    in loop (ns, [], [])
     end
 
   fun attrOf (e : element, name : string) : string option =

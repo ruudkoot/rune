@@ -287,7 +287,7 @@ Compiled Common Lisp programs combine up to four prebuilt artifacts:
 `lib/language/lisp/` contains the Rune-only SML compiler and runtime library
 (`pkg/pkg.build`, `syntax/syntax.build`, `core/core.build`,
 `expand/expand.build`, `runtime/runtime.build`, `runtime/support_layer.build`,
-`runtime/eval_runtime.build`, `library/library.build`, and friend-only
+`runtime/eval_runtime.build`, `library/cl_library.sml`, and friend-only
 `lower/lower.build`).
 
 Common Lisp standard and opt-in extension sources live under `share/rlisp/`:

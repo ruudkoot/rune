@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 16 of 16 entries documented |
+| Documentation | 17 of 17 entries documented |
 | Tests | not listed |
 | Source | [lib/tiff/tiff\_stream\_sig.sml](../../../../lib/tiff/tiff_stream_sig.sml) |
 
@@ -38,6 +38,7 @@ sig
   type <a href="#type-writer">writer</a>
   val <a href="#val-openreader">openReader</a> : Tiff.limits -&gt; string -&gt; reader
   val <a href="#val-readerinfo">readerInfo</a> : reader -&gt; Tiff.page_info
+  val <a href="#val-readerheader">readerHeader</a> : reader -&gt; Tiff.page_info
   val <a href="#val-readerbyteorder">readerByteOrder</a> : reader -&gt; Tiff.byte_order
   val <a href="#val-readerexif">readerExif</a> : reader -&gt; Exif.t option
   val <a href="#val-readericc">readerIcc</a> : reader -&gt; Icc.profile option
@@ -97,6 +98,14 @@ val readerInfo : reader -> Tiff.page_info
 ```
 
 `readerInfo r` returns the [`Tiff.page_info`](../sig/TIFF.md#type-page_info) parsed from IFD0 when `r` was opened.
+
+### <a name="val-readerheader"></a>`readerHeader`
+
+```sml
+val readerHeader : reader -> Tiff.page_info
+```
+
+`readerHeader r` is an alias for `readerInfo r`.
 
 ### <a name="val-readerbyteorder"></a>`readerByteOrder`
 

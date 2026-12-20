@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 26 of 26 entries documented |
+| Documentation | 30 of 30 entries documented |
 | Tests | not listed |
 | Source | [lib/7z/seven\_zip\_stream\_sig.sml](../../../../lib/7z/seven_zip_stream_sig.sml) |
 
@@ -46,6 +46,7 @@ sig
   val <a href="#val-newwriter">newWriter</a> : SevenZip.write_options -&gt; ByteSink.sink -&gt; writer
   val <a href="#val-writetofile">writeToFile</a> : SevenZip.write_options -&gt; string -&gt; writer
   val <a href="#val-writetobytes">writeToBytes</a> : SevenZip.write_options -&gt; writer * (unit -&gt; Word8Vector.vector)
+  val <a href="#val-writetooutstream">writeToOutstream</a> : SevenZip.write_options -&gt; BinIO.outstream -&gt; writer
   val <a href="#val-addentry">addEntry</a> : writer -&gt; SevenZip.entry_header * Word8Vector.vector -&gt; unit
   val <a href="#val-adddirectory">addDirectory</a> : writer -&gt; string -&gt; unit
   val <a href="#val-addsymlink">addSymlink</a> : writer -&gt; {<a href="#fld-addsymlink.name">name</a> : string, <a href="#fld-addsymlink.target">target</a> : string, <a href="#fld-addsymlink.mtime">mtime</a> : DateTime.instant option} -&gt; unit
@@ -63,6 +64,9 @@ sig
   val <a href="#val-finishwriter">finishWriter</a> : writer -&gt; unit
   val <a href="#val-newreader">newReader</a> : SevenZip.archive -&gt; reader
   val <a href="#val-readfrombytes">readFromBytes</a> : SevenZip.read_options -&gt; Word8Vector.vector -&gt; reader
+  val <a href="#val-readfromfile">readFromFile</a> : SevenZip.read_options -&gt; string -&gt; reader
+  val <a href="#val-readfromsource">readFromSource</a> : SevenZip.read_options -&gt; ByteSource.source -&gt; reader
+  val <a href="#val-readfrominstream">readFromInstream</a> : SevenZip.read_options -&gt; BinIO.instream -&gt; reader
   val <a href="#val-nextentry">nextEntry</a> : reader -&gt; stream_entry option
   val <a href="#val-entryinfo">entryInfo</a> : stream_entry -&gt; SevenZip.entry
   val <a href="#val-readchunk">readChunk</a> : stream_entry * int -&gt; Word8Vector.vector
@@ -151,6 +155,14 @@ val writeToBytes : SevenZip.write_options -> writer * (unit -> Word8Vector.vecto
 `writeToBytes opts` creates an in-memory streaming writer and a finalizer returning the 7z bytes.
 
 **Example** `let val (w, done) = writeToBytes SevenZip.defaultWriteOptions in addEntry w (SevenZip.makeEntryHeader "x.txt", Byte.stringToBytes "ok"); finishWriter w; SevenZip.entryCount (SevenZip.openBytes (done ())) end = 1`
+
+### <a name="val-writetooutstream"></a>`writeToOutstream`
+
+```sml
+val writeToOutstream : SevenZip.write_options -> BinIO.outstream -> writer
+```
+
+`writeToOutstream opts out` returns a streaming 7z writer targeting `out`.
 
 ### <a name="val-addentry"></a>`addEntry`
 
@@ -268,6 +280,30 @@ val readFromBytes : SevenZip.read_options -> Word8Vector.vector -> reader
 ```
 
 `readFromBytes opts data` opens `data` and wraps it as a sequential pull reader.
+
+### <a name="val-readfromfile"></a>`readFromFile`
+
+```sml
+val readFromFile : SevenZip.read_options -> string -> reader
+```
+
+`readFromFile opts path` opens the 7z file at `path` and wraps it as a sequential pull reader.
+
+### <a name="val-readfromsource"></a>`readFromSource`
+
+```sml
+val readFromSource : SevenZip.read_options -> ByteSource.source -> reader
+```
+
+`readFromSource opts src` opens `src` and wraps it as a sequential pull reader.
+
+### <a name="val-readfrominstream"></a>`readFromInstream`
+
+```sml
+val readFromInstream : SevenZip.read_options -> BinIO.instream -> reader
+```
+
+`readFromInstream opts ins` reads all bytes from `ins` and wraps them as a sequential pull reader.
 
 ### <a name="val-nextentry"></a>`nextEntry`
 

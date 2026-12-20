@@ -1,6 +1,6 @@
 (* ISO/IEC 29500-1 section 22.1 Office Math Markup Language (OMML `m:`)
    parser, AST, serializer, plain-text linearization, and bidirectional
-   bridge to `lib/font` `FontMath.math_ast` (and LaTeX math).
+   bridge to `lib/mathml` `MathmlTypes.document` (and LaTeX math).
 
    Area: Data formats *)
 signature OOXML_MATH =
@@ -48,13 +48,7 @@ sig
   (* `toPlainText expr` linearizes `expr` into readable ASCII/Unicode mathematical text. *)
   val toPlainText : math_expr -> string
 
-  (* `toFontMath expr` converts an OMML expression into `lib/font`'s `FontMath.math_ast`. *)
-  val toFontMath : math_expr -> FontMath.math_ast
-
-  (* `fromFontMath {isParagraph} ast` converts `FontMath.math_ast` into OMML `math_expr`. *)
-  val fromFontMath : {isParagraph : bool} -> FontMath.math_ast -> math_expr
-
-  (* `fromLatex {isParagraph} latex` parses LaTeX math via `FontMath.parseLatex` into OMML `math_expr`.
+  (* `fromLatex {isParagraph} latex` parses LaTeX math via `MathmlLatex.fromLatex` into OMML `math_expr`.
 
      Example: `toPlainText (fromLatex {isParagraph = false} "\\frac{a}{b}") = "(a)/(b)"` *)
   val fromLatex : {isParagraph : bool} -> string -> math_expr

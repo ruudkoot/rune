@@ -1,6 +1,6 @@
 # Haskell front end
 
-Area: Languages
+<!-- Area: Compiler and languages -->
 
 This library is the front end and the intermediate language of rhc, the
 compiler of Haskell 2010 and Haskell 98 of the haskell98 and haskell2010

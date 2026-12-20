@@ -12,6 +12,8 @@ struct
 
   fun length (Q (n, _, _)) = n
 
+  fun size (Q (n, _, _)) = n
+
   fun enqueue (Q (0, _, _), x) = Q (1, [x], [])
     | enqueue (Q (n, front, rearRev), x) = Q (n + 1, front, x :: rearRev)
 

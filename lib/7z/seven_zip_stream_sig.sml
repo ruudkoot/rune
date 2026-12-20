@@ -40,6 +40,9 @@ sig
      Example: `let val (w, done) = writeToBytes SevenZip.defaultWriteOptions in addEntry w (SevenZip.makeEntryHeader "x.txt", Byte.stringToBytes "ok"); finishWriter w; SevenZip.entryCount (SevenZip.openBytes (done ())) end = 1` *)
   val writeToBytes : SevenZip.write_options -> writer * (unit -> Word8Vector.vector)
 
+  (* `writeToOutstream opts out` returns a streaming 7z writer targeting `out`. *)
+  val writeToOutstream : SevenZip.write_options -> BinIO.outstream -> writer
+
   (* `addEntry w (hdr, data)` writes one whole entry to `w` (grouping into solid folders per `#solid opts`). *)
   val addEntry : writer -> SevenZip.entry_header * Word8Vector.vector -> unit
 
@@ -84,6 +87,15 @@ sig
 
   (* `readFromBytes opts data` opens `data` and wraps it as a sequential pull reader. *)
   val readFromBytes : SevenZip.read_options -> Word8Vector.vector -> reader
+
+  (* `readFromFile opts path` opens the 7z file at `path` and wraps it as a sequential pull reader. *)
+  val readFromFile : SevenZip.read_options -> string -> reader
+
+  (* `readFromSource opts src` opens `src` and wraps it as a sequential pull reader. *)
+  val readFromSource : SevenZip.read_options -> ByteSource.source -> reader
+
+  (* `readFromInstream opts ins` reads all bytes from `ins` and wraps them as a sequential pull reader. *)
+  val readFromInstream : SevenZip.read_options -> BinIO.instream -> reader
 
   (* `nextEntry r` advances to the next entry in folder-sequential order, returning `NONE` at EOF. *)
   val nextEntry : reader -> stream_entry option

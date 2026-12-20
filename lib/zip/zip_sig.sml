@@ -18,7 +18,7 @@ sig
     | LocalCentralMismatch
     | OverlappingEntries
     | DuplicateEntry
-    | UnsafePath of ZipFormat.path_issue
+    | UnsafePath of ArchivePath.path_issue
     | OutputLimitExceeded
     | RatioLimitExceeded
     | EntryLimitExceeded

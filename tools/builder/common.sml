@@ -11,27 +11,16 @@ struct
   fun exists file=OS.FileSys.access (file,[]) handle OS.SysErr _ => false
   fun isDir path=OS.FileSys.isDir path handle OS.SysErr _ => false
   fun isLink path=OS.FileSys.isLink path handle OS.SysErr _ => false
-  fun trim text=Substring.string (Substring.dropr Char.isSpace (Substring.dropl Char.isSpace (Substring.full text)))
+  fun trim text=Ascii.trim text
   fun fields ch text=String.fields (fn c => c=ch) text
   fun lines text=List.filter (fn s => s<>"") (fields #"\n" text)
-  fun read file=let val input=BinIO.openIn file in Byte.bytesToString (BinIO.inputAll input) before BinIO.closeIn input end
-  fun write (file,text)=let val output=BinIO.openOut file in BinIO.output (output,Byte.stringToBytes text);BinIO.closeOut output end
-  fun mkdirs path =
-    let fun loop (_,[])=() | loop (prefix,part::rest)=
-          let val next=if prefix="" then if part="" then "/" else part else OS.Path.concat (prefix,part)
-          in if part="" orelse isDir next then () else (OS.FileSys.mkDir next handle e as OS.SysErr _ => if isDir next then () else raise e);loop (next,rest) end
-    in if path="" then () else loop ("",fields #"/" path) end
-  fun remove path=if isLink path then OS.FileSys.remove path else if isDir path then
-        (let val stream=OS.FileSys.openDir path
-             fun loop ()=case OS.FileSys.readDir stream of NONE => () | SOME name => (remove (OS.Path.concat (path,name));loop ())
-         in loop () before OS.FileSys.closeDir stream end;OS.FileSys.rmDir path) else OS.FileSys.remove path
-       handle OS.SysErr _ => ()
+  fun read file=Byte.bytesToString (FileIo.readBytes file)
+  fun write (file,text)=FileIo.writeBytes (file,Byte.stringToBytes text)
+  fun mkdirs path=FileIo.mkdirs path
+  fun remove path=FileIo.removeTree path
   fun entries path=let val d=OS.FileSys.openDir path fun loop acc=case OS.FileSys.readDir d of NONE => List.rev acc | SOME name => loop (name::acc)
                     in loop [] before OS.FileSys.closeDir d end
-  fun sort less values =
-    let fun merge ([],ys)=ys | merge (xs,[])=xs | merge (xs as x::xr,ys as y::yr)=if less (y,x) then y::merge (xs,yr) else x::merge (xr,ys)
-        fun loop []=[] | loop [x]=[x] | loop values=let val n=length values div 2 in merge (loop (List.take (values,n)),loop (List.drop (values,n))) end
-    in loop values end
+  fun sort less values=ListSort.sort (fn (a,b) => if less (a,b) then LESS else if less (b,a) then GREATER else EQUAL) values
   fun resolved file =
     let val absolute=OS.Path.mkAbsolute {path=file,relativeTo=OS.FileSys.getDir ()}
         fun loop file depth =
@@ -42,7 +31,7 @@ struct
             let val parent=OS.Path.dir file
             in if parent=file orelse parent="" then file else OS.Path.concat (loop parent (depth+1),OS.Path.file file) end
     in loop absolute 0 end
-  fun sorted (xs : string list)=sort (op <) xs
+  fun sorted (xs : string list)=ListSort.sort String.compare xs
   fun unique xs=List.foldl (fn (v,old) => if List.exists (fn x => x=v) old then old else old @ [v]) [] xs
   fun tree path=if isDir path andalso not (isLink path) then List.concat (List.map (fn name => tree (OS.Path.concat (path,name))) (sorted (entries path))) else [path]
   val ignoredDirs=["MLB","__pycache__","node_modules"]
@@ -63,8 +52,8 @@ struct
       (cleanTree root)
   fun hash file=
     let val input=BinIO.openIn file
-        fun loop state=let val block=BinIO.inputN (input,65536) in if Word8Vector.length block=0 then Hex.encodeString (Sha256.finish state)
-                        else loop (Sha256.update (state,Byte.bytesToString block)) end
+        fun loop state=let val block=BinIO.inputN (input,65536) in if Word8Vector.length block=0 then Sha256.finishHex state
+                        else loop (Sha256.update (state,block)) end
     in loop Sha256.empty before BinIO.closeIn input end
   fun copy source target=
     let val ()=mkdirs (OS.Path.dir target) val input=BinIO.openIn source val output=BinIO.openOut target
@@ -82,9 +71,7 @@ struct
               val ok=(OS.FileSys.mkDir path;true) handle OS.SysErr _ => false val ()=OS.FileSys.remove reservation
           in if ok then path else attempt (n-1) end
     in attempt 16 end
-  fun atomic file text =
-    let val directory=privateDirectory (OS.Path.dir file) ".publish" val pending=directory ^ "/payload"
-    in (write (pending,text);OS.FileSys.rename {old=pending,new=file};remove directory) handle e => (remove directory;raise e) end
+  fun atomic file text=(mkdirs (OS.Path.dir file);FileIo.writeBytesAtomic (file,Byte.stringToBytes text))
   fun say text=(TextIO.output (TextIO.stdOut,text);TextIO.flushOut TextIO.stdOut)
   fun warn text=(TextIO.output (TextIO.stdErr,text);TextIO.flushOut TextIO.stdErr)
   fun text (Json.String s)=s | text (Json.Number s)=s | text _=raise Failed "expected JSON string/number"

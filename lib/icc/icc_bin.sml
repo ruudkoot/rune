@@ -67,17 +67,17 @@ struct
       if n >= 100 then
         let
           val c0 = Md5.updateSlice (Md5.empty, Word8VectorSlice.slice (v, 0, SOME 44))
-          val c1 = Md5.updateBytes (c0, zero4)
+          val c1 = Md5.update (c0, zero4)
           val c2 = Md5.updateSlice (c1, Word8VectorSlice.slice (v, 48, SOME 16))
-          val c3 = Md5.updateBytes (c2, zero4)
+          val c3 = Md5.update (c2, zero4)
           val c4 = Md5.updateSlice (c3, Word8VectorSlice.slice (v, 68, SOME 16))
-          val c5 = Md5.updateBytes (c4, zero16)
+          val c5 = Md5.update (c4, zero16)
           val c6 = Md5.updateSlice (c5, Word8VectorSlice.slice (v, 100, NONE))
         in
-          Md5.finishBytes c6
+          Md5.finish c6
         end
       else
-        Md5.digestBytes (Word8Vector.tabulate (n, fn i =>
+        Md5.digest (Word8Vector.tabulate (n, fn i =>
           if (i >= 44 andalso i < 48)
              orelse (i >= 64 andalso i < 68)
              orelse (i >= 84 andalso i < 100)

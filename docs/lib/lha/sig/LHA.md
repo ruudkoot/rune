@@ -43,7 +43,7 @@ sig
     | <a href="#con-corruptheader">CorruptHeader</a>
     | <a href="#con-corruptextendedheader">CorruptExtendedHeader</a>
     | <a href="#con-duplicateentry">DuplicateEntry</a>
-    | <a href="#con-unsafepath">UnsafePath</a> of LhaFormat.path_issue
+    | <a href="#con-unsafepath">UnsafePath</a> of ArchivePath.path_issue
     | <a href="#con-outputlimitexceeded">OutputLimitExceeded</a>
     | <a href="#con-ratiolimitexceeded">RatioLimitExceeded</a>
     | <a href="#con-entrylimitexceeded">EntryLimitExceeded</a>
@@ -204,7 +204,7 @@ datatype error_kind =
   | CorruptHeader
   | CorruptExtendedHeader
   | DuplicateEntry
-  | UnsafePath of LhaFormat.path_issue
+  | UnsafePath of ArchivePath.path_issue
   | OutputLimitExceeded
   | RatioLimitExceeded
   | EntryLimitExceeded
@@ -224,7 +224,7 @@ Structured failure categories raised by [`Lha`](../str/Lha.md), [`LhaStream`](..
 | <a name="con-corruptheader"></a>`CorruptHeader` |  |  |
 | <a name="con-corruptextendedheader"></a>`CorruptExtendedHeader` |  |  |
 | <a name="con-duplicateentry"></a>`DuplicateEntry` |  |  |
-| <a name="con-unsafepath"></a>`UnsafePath` | `LhaFormat.path_issue` |  |
+| <a name="con-unsafepath"></a>`UnsafePath` | `ArchivePath.path_issue` |  |
 | <a name="con-outputlimitexceeded"></a>`OutputLimitExceeded` |  |  |
 | <a name="con-ratiolimitexceeded"></a>`RatioLimitExceeded` |  |  |
 | <a name="con-entrylimitexceeded"></a>`EntryLimitExceeded` |  |  |

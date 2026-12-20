@@ -787,9 +787,40 @@ struct
   fun unpacking Lazy = "(val primUnpackString (-> !Str ([] Char)) (\\ ((s !Str)) (rtUnpackLazy s)))"
     | unpacking Whole = "(val primUnpackString (-> !Str ([] Char)) (\\ ((s !Str)) (rtUnpackWhole s)))"
 
-  (* ---- The tables, from lib/unicode's data ---- *)
+  (* ---- The tables, from lib/unicode's CodePoint ---- *)
 
-  structure D = UnicodeCodePointData
+  fun catCode g =
+    case g of
+      CodePoint.UppercaseLetter => 0
+    | CodePoint.LowercaseLetter => 1
+    | CodePoint.TitlecaseLetter => 2
+    | CodePoint.ModifierLetter => 3
+    | CodePoint.OtherLetter => 4
+    | CodePoint.NonspacingMark => 5
+    | CodePoint.SpacingMark => 6
+    | CodePoint.EnclosingMark => 7
+    | CodePoint.DecimalNumber => 8
+    | CodePoint.LetterNumber => 9
+    | CodePoint.OtherNumber => 10
+    | CodePoint.ConnectorPunctuation => 11
+    | CodePoint.DashPunctuation => 12
+    | CodePoint.OpenPunctuation => 13
+    | CodePoint.ClosePunctuation => 14
+    | CodePoint.InitialPunctuation => 15
+    | CodePoint.FinalPunctuation => 16
+    | CodePoint.OtherPunctuation => 17
+    | CodePoint.MathSymbol => 18
+    | CodePoint.CurrencySymbol => 19
+    | CodePoint.ModifierSymbol => 20
+    | CodePoint.OtherSymbol => 21
+    | CodePoint.SpaceSeparator => 22
+    | CodePoint.LineSeparator => 23
+    | CodePoint.ParagraphSeparator => 24
+    | CodePoint.Control => 25
+    | CodePoint.Format => 26
+    | CodePoint.Surrogate => 27
+    | CodePoint.PrivateUse => 28
+    | CodePoint.Unassigned => 29
 
   (* n in k digits of base 64, each the byte "0" plus it *)
   fun digits (k, n) =
@@ -797,38 +828,96 @@ struct
           | go (i, m, acc) = go (i - 1, m div 64, Char.chr (48 + m mod 64) :: acc)
     in String.implode (go (k, n, [])) end
 
+  val unicodeTop = 0x10FFFF
+
+  fun latin1Table () =
+    String.implode (List.tabulate (256, fn c => Char.chr (48 + catCode (CodePoint.category c))))
+
   (* the ranges of categories that reach past 255: first, last, category *)
   fun categories () =
     let
-      val v = D.category ()
-      fun go (i, acc) =
-        if i + 2 >= Vector.length v then String.concat (List.rev acc)
+      fun flush (NONE, acc) = acc
+        | flush (SOME (lo, hi, g), acc) =
+            (digits (4, lo) ^ digits (4, hi) ^ digits (1, g)) :: acc
+      fun go (c, cur, acc) =
+        if c > unicodeTop then String.concat (List.rev (flush (cur, acc)))
         else
-          let val (lo, hi, g) = (Vector.sub (v, i), Vector.sub (v, i + 1), Vector.sub (v, i + 2))
-          in go (i + 3, if hi < 256 then acc else (digits (4, lo) ^ digits (4, hi) ^ digits (1, g)) :: acc) end
-    in go (0, []) end
+          let val g = catCode (CodePoint.category c)
+          in
+            if g = 29 then go (c + 1, NONE, flush (cur, acc))
+            else
+              case cur of
+                SOME (lo, hi, g0) =>
+                  if g = g0 andalso c = hi + 1 then go (c + 1, SOME (lo, c, g0), acc)
+                  else go (c + 1, SOME (c, c, g), flush (cur, acc))
+              | NONE => go (c + 1, SOME (c, c, g), acc)
+          end
+    in
+      go (256, NONE, [])
+    end
 
   (* the runs of a case mapping: first, last, step, distance plus 2^23 *)
-  fun runs (v : int vector) =
+  fun runs (f : int -> int) =
     let
-      fun go (i, acc) =
-        if i + 3 >= Vector.length v then String.concat (List.rev acc)
+      fun flush (NONE, acc) = acc
+        | flush (SOME (lo, hi, step, d), acc) =
+            (digits (4, lo) ^ digits (4, hi) ^ digits (1, step) ^ digits (4, d + 8388608)) :: acc
+      fun go (c, cur, acc) =
+        if c > unicodeTop then String.concat (List.rev (flush (cur, acc)))
         else
-          let val (lo, hi, step, d) = (Vector.sub (v, i), Vector.sub (v, i + 1), Vector.sub (v, i + 2), Vector.sub (v, i + 3))
-          in go (i + 4, (digits (4, lo) ^ digits (4, hi) ^ digits (1, step) ^ digits (4, d + 8388608)) :: acc) end
-    in go (0, []) end
+          let val m = f c
+          in
+            if m = c then go (c + 1, cur, acc)
+            else
+              case cur of
+                SOME (lo, hi, step, d) =>
+                  if m - c = d andalso (c - hi = step orelse (lo = hi andalso c - hi = 2)) then
+                    go (c + 1, SOME (lo, c, c - hi, d), acc)
+                  else
+                    go (c + 1, SOME (c, c, 1, m - c), flush (cur, acc))
+              | NONE => go (c + 1, SOME (c, c, 1, m - c), acc)
+          end
+    in
+      go (0x80, NONE, [])
+    end
 
   (* the ranges of White_Space, for the 2010 library's isSpace: first,
      last, and 1 (rtSearch's answer inside a range) *)
   fun whiteSpaces () =
     let
-      val v = D.whiteSpace ()
-      fun go (i, acc) =
-        if i + 1 >= Vector.length v then String.concat (List.rev acc)
-        else go (i + 2, (digits (4, Vector.sub (v, i)) ^ digits (4, Vector.sub (v, i + 1)) ^ digits (1, 1)) :: acc)
-    in go (0, []) end
+      fun flush (NONE, acc) = acc
+        | flush (SOME (lo, hi), acc) =
+            (digits (4, lo) ^ digits (4, hi) ^ digits (1, 1)) :: acc
+      fun go (c, cur, acc) =
+        if c > unicodeTop then String.concat (List.rev (flush (cur, acc)))
+        else if CodePoint.isWhiteSpace c then
+          case cur of
+            SOME (lo, hi) =>
+              if c = hi + 1 then go (c + 1, SOME (lo, c), acc)
+              else go (c + 1, SOME (c, c), flush (cur, acc))
+          | NONE => go (c + 1, SOME (c, c), acc)
+        else
+          go (c + 1, NONE, flush (cur, acc))
+    in
+      go (0, NONE, [])
+    end
 
   fun table (name, s) = Val (name, TCon "Str", Atom (Lit (LStr s)))
+
+  val unicodeTables : program option ref = ref NONE
+  fun tables () =
+    case !unicodeTables of
+      SOME ts => ts
+    | NONE =>
+        let
+          val ts =
+            [table ("rtLatin1", latin1Table ()), table ("rtCategories", categories ()),
+             table ("rtUpper", runs CodePoint.toUpper), table ("rtLower", runs CodePoint.toLower),
+             table ("rtTitle", runs CodePoint.toTitle), table ("rtWhite", whiteSpaces ())]
+        in
+          unicodeTables := SOME ts;
+          ts
+        end
 
   (* the whole runtime, read once for each way of making literals *)
   val made : (strings * program) list ref = ref []
@@ -837,10 +926,7 @@ struct
       SOME (_, p) => p
     | NONE =>
         let
-          val p = CoreText.parse (text ^ "\n" ^ unpacking strings ^ "\n")
-                  @ [table ("rtLatin1", D.latin1), table ("rtCategories", categories ()),
-                     table ("rtUpper", runs (D.upper ())), table ("rtLower", runs (D.lower ())),
-                     table ("rtTitle", runs (D.title ())), table ("rtWhite", whiteSpaces ())]
+          val p = CoreText.parse (text ^ "\n" ^ unpacking strings ^ "\n") @ tables ()
         in made := (strings, p) :: !made; p end
 
   (* ---- Linking ---- *)
@@ -896,23 +982,23 @@ struct
 
   fun link strings (p : program) : program =
     let
-      val own = List.foldl (fn (n, m) => CoreMap.insert (m, n, ())) CoreMap.empty (List.concat (List.map makes p))
-      val runtime = List.filter (fn d => not (List.exists (fn n => CoreMap.member (own, n)) (makes d))) (program strings)
+      val own = List.foldl (fn (n, m) => StringMap.insert (m, n, ())) StringMap.empty (List.concat (List.map makes p))
+      val runtime = List.filter (fn d => not (List.exists (fn n => StringMap.member (own, n)) (makes d))) (program strings)
       (* the runtime's declarations by the names they make *)
-      val byName = List.foldl (fn ((i, d), m) => List.foldl (fn (n, m) => CoreMap.insert (m, n, i)) m (makes d))
-                              CoreMap.empty (ListPair.zip (List.tabulate (List.length runtime, fn i => i), runtime))
+      val byName = List.foldl (fn ((i, d), m) => List.foldl (fn (n, m) => StringMap.insert (m, n, i)) m (makes d))
+                              StringMap.empty (ListPair.zip (List.tabulate (List.length runtime, fn i => i), runtime))
       val decls = Vector.fromList runtime
       (* the numbers of the declarations reached from the names to visit *)
       fun reach ([], chosen) = chosen
         | reach (n :: rest, chosen) =
-            case CoreMap.find (byName, n) of
+            case StringMap.find (byName, n) of
               NONE => reach (rest, chosen)
             | SOME i =>
-                if CoreMap.member (chosen, Int.toString i) then reach (rest, chosen)
-                else reach (mentions (Vector.sub (decls, i)) @ rest, CoreMap.insert (chosen, Int.toString i, ()))
-      val chosen = reach (List.concat (List.map mentions p), CoreMap.empty)
+                if StringMap.member (chosen, Int.toString i) then reach (rest, chosen)
+                else reach (mentions (Vector.sub (decls, i)) @ rest, StringMap.insert (chosen, Int.toString i, ()))
+      val chosen = reach (List.concat (List.map mentions p), StringMap.empty)
     in
-      List.mapPartial (fn (i, d) => if CoreMap.member (chosen, Int.toString i) then SOME d else NONE)
+      List.mapPartial (fn (i, d) => if StringMap.member (chosen, Int.toString i) then SOME d else NONE)
                       (ListPair.zip (List.tabulate (List.length runtime, fn i => i), runtime))
       @ p
     end

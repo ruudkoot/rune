@@ -72,6 +72,32 @@ sig
   (* Raised on malformed key material or X.509 DER errors. *)
   exception SigError of string
 
+  (* Structured classification of XMLDSig key, certificate, and signature errors. *)
+  datatype error_kind =
+      ErrMalformedXml
+    | ErrMalformedDer
+    | ErrMalformedBase64
+    | ErrMalformedKey
+    | ErrUnsupportedAlgorithm
+    | ErrCryptographicFailure
+    | ErrReference
+
+  (* Structured error payload carried by `XmlDsigError` or returned by `classifyError`. *)
+  type error_info = {
+    kind : error_kind,
+    code : string,
+    message : string
+  }
+
+  (* Structured exception raised when explicit structured diagnostics are requested. *)
+  exception XmlDsigError of error_info
+
+  (* `classifyError msg` maps a `SigError` message `msg` to structured `error_info`. *)
+  val classifyError : string -> error_info
+
+  (* `formatError info` formats structured `error_info` into a human-readable string. *)
+  val formatError : error_info -> string
+
   (* `digestBytes (alg, bv)` computes the cryptographic hash of `bv` under `alg`.
 
      Example: `Word8Vector.length (digestBytes (PkiAlg.Sha256, Byte.stringToBytes "abc")) = 32` *)

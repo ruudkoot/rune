@@ -39,67 +39,88 @@ struct
 
   fun valueToDoc (std : D.std) (popts : print_opts) (v0 : I.value) : string Pretty.doc =
     let
-      datatype ptr_key = PairPtr of I.value ref | VecPtr of I.value array
-      fun ptrEq (PairPtr a, PairPtr b) = a = b
-        | ptrEq (VecPtr a, VecPtr b) = a = b
-        | ptrEq _ = false
-
-      val seen : (ptr_key * int) list ref = ref []
+      exception EScanMark of int * I.value
+      val restores : (unit -> unit) list ref = ref []
+      fun restoreAll () = List.app (fn f => f ()) (!restores)
       val nextId = ref 0
       val refCounts : int IntMap.map ref = ref IntMap.empty
       val cyclicIds : IntSet.set ref = ref IntSet.empty
 
-      fun findPtr k =
-        case List.find (fn (pk, _) => ptrEq (pk, k)) (!seen) of
-          SOME (_, id) => SOME id
-        | NONE => NONE
+      fun pairCar ca =
+        case !ca of
+          I.VOpaque (EScanMark (_, orig)) => orig
+        | v => v
+
+      fun pairId ca =
+        case !ca of
+          I.VOpaque (EScanMark (id, _)) => id
+        | _ => ~1
+
+      fun vecElem (arr, i) =
+        if i = 0 then
+          case Array.sub (arr, 0) of
+            I.VOpaque (EScanMark (_, orig)) => orig
+          | v => v
+        else Array.sub (arr, i)
+
+      fun vecIdOpt arr =
+        if Array.length arr = 0 then NONE
+        else
+          case Array.sub (arr, 0) of
+            I.VOpaque (EScanMark (id, _)) => SOME id
+          | _ => NONE
 
       fun scan (stack : IntSet.set, v : I.value) : unit =
         case v of
           I.VPair (ca, cd, _) =>
-            let val k = PairPtr ca in
-              case findPtr k of
-                SOME id =>
-                  (refCounts := IntMap.insert (!refCounts, id,
-                     Option.getOpt (IntMap.find (!refCounts, id), 1) + 1);
-                   if IntSet.member (stack, id) then
-                     cyclicIds := IntSet.add (!cyclicIds, id)
-                   else ())
-              | NONE =>
-                  let
-                    val id = !nextId
-                    val () = nextId := id + 1
-                    val () = seen := (k, id) :: !seen
-                    val () = refCounts := IntMap.insert (!refCounts, id, 1)
-                    val stack' = IntSet.add (stack, id)
-                  in
-                    scan (stack', !ca);
-                    scan (stack', !cd)
-                  end
-            end
+            (case !ca of
+               I.VOpaque (EScanMark (id, _)) =>
+                 (refCounts := IntMap.insert (!refCounts, id,
+                    Option.getOpt (IntMap.find (!refCounts, id), 1) + 1);
+                  if IntSet.member (stack, id) then
+                    cyclicIds := IntSet.add (!cyclicIds, id)
+                  else ())
+             | origCar =>
+                 let
+                   val id = !nextId
+                   val () = nextId := id + 1
+                   val () = refCounts := IntMap.insert (!refCounts, id, 1)
+                   val () = ca := I.VOpaque (EScanMark (id, origCar))
+                   val () = restores := (fn () => ca := origCar) :: !restores
+                   val stack' = IntSet.add (stack, id)
+                 in
+                   scan (stack', origCar);
+                   scan (stack', !cd)
+                 end)
         | I.VVec (arr, _) =>
-            let val k = VecPtr arr in
-              case findPtr k of
-                SOME id =>
-                  (refCounts := IntMap.insert (!refCounts, id,
-                     Option.getOpt (IntMap.find (!refCounts, id), 1) + 1);
-                   if IntSet.member (stack, id) then
-                     cyclicIds := IntSet.add (!cyclicIds, id)
-                   else ())
-              | NONE =>
-                  let
-                    val id = !nextId
-                    val () = nextId := id + 1
-                    val () = seen := (k, id) :: !seen
-                    val () = refCounts := IntMap.insert (!refCounts, id, 1)
-                    val stack' = IntSet.add (stack, id)
-                  in
-                    Array.app (fn x => scan (stack', x)) arr
-                  end
+            let val n = Array.length arr in
+              if n = 0 then ()
+              else
+                case Array.sub (arr, 0) of
+                  I.VOpaque (EScanMark (id, _)) =>
+                    (refCounts := IntMap.insert (!refCounts, id,
+                       Option.getOpt (IntMap.find (!refCounts, id), 1) + 1);
+                     if IntSet.member (stack, id) then
+                       cyclicIds := IntSet.add (!cyclicIds, id)
+                     else ())
+                | orig0 =>
+                    let
+                      val id = !nextId
+                      val () = nextId := id + 1
+                      val () = refCounts := IntMap.insert (!refCounts, id, 1)
+                      val () = Array.update (arr, 0, I.VOpaque (EScanMark (id, orig0)))
+                      val () = restores := (fn () => Array.update (arr, 0, orig0)) :: !restores
+                      val stack' = IntSet.add (stack, id)
+                      fun scanRest i =
+                        if i >= n then ()
+                        else (scan (stack', Array.sub (arr, i)); scanRest (i + 1))
+                    in
+                      scan (stack', orig0);
+                      scanRest 1
+                    end
             end
         | _ => ()
 
-      val () = scan (IntSet.empty, v0)
       val emitted : int IntMap.map ref = ref IntMap.empty
       val nextLbl = ref 0
 
@@ -141,7 +162,7 @@ struct
               ann "syn.number" (fmtSimpleDatum (Da.DBytevec bv))
             end
         | I.VPair (ca, cd, _) =>
-            let val id = Option.valOf (findPtr (PairPtr ca)) in
+            let val id = pairId ca in
               if isLabeled id then
                 case IntMap.find (!emitted, id) of
                   SOME lbl => ann "syn.tyvar" ("#" ^ Int.toString lbl ^ "#")
@@ -157,21 +178,22 @@ struct
               else emitPair (depth, ca, cd)
             end
         | I.VVec (arr, _) =>
-            let val id = Option.valOf (findPtr (VecPtr arr)) in
-              if isLabeled id then
-                case IntMap.find (!emitted, id) of
-                  SOME lbl => ann "syn.tyvar" ("#" ^ Int.toString lbl ^ "#")
-                | NONE =>
-                    let val lbl = !nextLbl in
-                      nextLbl := lbl + 1;
-                      emitted := IntMap.insert (!emitted, id, lbl);
-                      Pretty.concat [
-                        ann "syn.tyvar" ("#" ^ Int.toString lbl ^ "="),
-                        emitVec (depth, arr)
-                      ]
-                    end
-              else emitVec (depth, arr)
-            end
+            (case vecIdOpt arr of
+               NONE => Pretty.sequence {opening = "#(", closing = ")", separator = ""} []
+             | SOME id =>
+                 if isLabeled id then
+                   case IntMap.find (!emitted, id) of
+                     SOME lbl => ann "syn.tyvar" ("#" ^ Int.toString lbl ^ "#")
+                   | NONE =>
+                       let val lbl = !nextLbl in
+                         nextLbl := lbl + 1;
+                         emitted := IntMap.insert (!emitted, id, lbl);
+                         Pretty.concat [
+                           ann "syn.tyvar" ("#" ^ Int.toString lbl ^ "="),
+                           emitVec (depth, arr)
+                         ]
+                       end
+                 else emitVec (depth, arr))
         | _ => ann "repl.type" (I.valueToString v)
 
       and emitPair (depth : int, ca : I.value ref, cd : I.value ref) : string Pretty.doc =
@@ -186,15 +208,15 @@ struct
                   case curCdr of
                     I.VNull => (List.rev (carDoc :: acc), NONE)
                   | I.VPair (ca2, cd2, _) =>
-                      let val id2 = Option.valOf (findPtr (PairPtr ca2)) in
+                      let val id2 = pairId ca2 in
                         if isLabeled id2 then
                           (List.rev (carDoc :: acc), SOME (docOf (depth + 1, curCdr)))
                         else
-                          collect (count + 1, !ca2, !cd2, carDoc :: acc)
+                          collect (count + 1, pairCar ca2, !cd2, carDoc :: acc)
                       end
                   | other => (List.rev (carDoc :: acc), SOME (docOf (depth + 1, other)))
                 end
-            val (elems, tailOpt) = collect (0, !ca, !cd, [])
+            val (elems, tailOpt) = collect (0, pairCar ca, !cd, [])
           in
             case tailOpt of
               NONE => Pretty.sequence {opening = "(", closing = ")", separator = ""} elems
@@ -222,21 +244,22 @@ struct
             fun gather (i, acc) =
               if i >= n then List.rev acc
               else if overLimit (#maxLength popts, i) then List.rev (ann "faint" "..." :: acc)
-              else gather (i + 1, docOf (depth + 1, Array.sub (arr, i)) :: acc)
+              else gather (i + 1, docOf (depth + 1, vecElem (arr, i)) :: acc)
             val elems = gather (0, [])
           in
             Pretty.sequence {opening = "#(", closing = ")", separator = ""} elems
           end
     in
-      docOf (0, v0)
+      ((scan (IntSet.empty, v0); docOf (0, v0)) before restoreAll ())
+      handle e => (restoreAll (); raise e)
     end
 
   fun renderDoc (d : string Pretty.doc) : string =
     let
-      val w = ReplFront.width ()
+      val w = ReplFront.width 80
       val stack : string list ref = ref []
     in
-      if ReplFront.isBasic () then Pretty.render w d
+      if not (Option.isSome (!ReplFront.theme)) then Pretty.render w d
       else
         let
           fun piece (Pretty.Text s) =

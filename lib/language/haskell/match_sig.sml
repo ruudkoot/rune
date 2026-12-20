@@ -47,7 +47,7 @@
    makes it, so that what a guard that fails tested is known to the
    clauses after it (the haskell2010 roadmap's D14, C).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_MATCH =
 sig
   (* How clauses are matched. *)

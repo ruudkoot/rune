@@ -35,32 +35,9 @@ struct
 
   (* ---- String & General Helpers ---- *)
 
-  fun lowerAscii (s : string) : string = String.map Char.toLower s
-
-  fun trimAscii (s : string) : string =
-    let
-      val n = String.size s
-      fun left i =
-        if i < n andalso Char.isSpace (String.sub (s, i)) then left (i + 1)
-        else i
-      fun right j =
-        if j > 0 andalso Char.isSpace (String.sub (s, j - 1)) then right (j - 1)
-        else j
-      val l = left 0
-      val r = right n
-    in
-      if l >= r then "" else String.substring (s, l, r - l)
-    end
-
-  fun stripBrackets (s : string) : string =
-    let
-      val t = trimAscii s
-      val n = String.size t
-    in
-      if n >= 2 andalso String.sub (t, 0) = #"[" andalso String.sub (t, n - 1) = #"]" then
-        String.substring (t, 1, n - 2)
-      else t
-    end
+  val lowerAscii = CubeUtil.lowerAscii
+  val trimAscii = CubeUtil.trimAscii
+  val stripBrackets = CubeUtil.stripBrackets
 
   fun toRolapFact (f : fact_source) : CubeRolap.fact_source =
     case f of

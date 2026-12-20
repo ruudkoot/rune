@@ -248,7 +248,7 @@ struct
   fun doc root : Html.document =
     {
       quirks = Html.NoQuirks,
-      encoding = WhatwgEncoding.Utf8,
+      encoding = Encoding.Utf8,
       baseUri = NONE,
       nodes = [Html.DocDoctype html5Doctype, Html.DocElement root]
     }
@@ -262,7 +262,7 @@ struct
     in
       {
         quirks = quirks,
-        encoding = WhatwgEncoding.Utf8,
+        encoding = Encoding.Utf8,
         baseUri = baseUri,
         nodes = dtNodes @ prologNodes @ rootNode @ epilogNodes
       }

@@ -5,11 +5,11 @@
   order, and src/opt. scripts/gen-build-files.sh makes the build files of
   every host from this file -- edit only this file. The rules of rune.build
   hold here too. *)
+libraries collections end
 build/config.sml
 files
   lib/compiler/util/scon.sml
-  lib/compiler/util/ordmap.sml
-  lib/compiler/util/inttable.sml
+  lib/compiler/util/stamp_table.sml
   lib/compiler/state_sig.sml
   lib/compiler/state.sml
   src/isa/isa.sml

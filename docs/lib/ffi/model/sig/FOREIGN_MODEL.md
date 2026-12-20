@@ -14,7 +14,7 @@
 
 ```sml
 signature FOREIGN_MODEL
-structure ForeignModel : FOREIGN_MODEL
+structure ForeignModel :> FOREIGN_MODEL
 ```
 
 | Implementation |  | Source |

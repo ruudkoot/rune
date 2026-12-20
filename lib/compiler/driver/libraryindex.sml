@@ -186,16 +186,14 @@ struct
           place there: a line's names and its class and host are most of
           the bytes, which every compile reads and holds to their hash *)
        let
-         val table = ref StringMap.empty : int StringMap.map ref
-         val order = ref [] : string list ref
-         fun place n = case StringMap.find (!table, n) of
-                         SOME i => i
-                       | NONE => let val i = StringMap.numItems (!table)
-                                 in table := StringMap.insert (!table, n, i); order := n :: !order; i end
+         val table = StringIntern.new 16
          val coded = List.map (fn {file, class, host, provides, requires} : B.line =>
-                                 (file, place class, place host, List.map place provides, List.map place (requires ()))) lines
+                                 (file, StringIntern.intern (table, class), StringIntern.intern (table, host),
+                                  List.map (fn s => StringIntern.intern (table, s)) provides,
+                                  List.map (fn s => StringIntern.intern (table, s)) (requires ()))) lines
+         val order = Vector.foldr (op ::) [] (StringIntern.toVector table)
        in
-         list string (w, List.rev (!order));
+         list string (w, order);
          list (fn (w, (file, class, host, provides, requires)) =>
                  (string (w, file); nat (w, class); nat (w, host); list nat (w, provides); list nat (w, requires))) (w, coded)
        end)
@@ -291,12 +289,12 @@ struct
     in
       {deps = deps, virtuals = virtuals, exports = exports, said = virtualTokens toks,
        fixity = List.take (#list fx', List.length (#list fx') - List.length (#list fx)), claims = claimsOf prog,
-       names = StringMap.listKeys (B.boundaryNames (toks, used)), loads = B.namesLoading toks}
+       names = StringMap.keys (B.boundaryNames (toks, used)), loads = B.namesLoading toks}
     end
     handle e as Error.CompileError (sp, _) =>
       if not tolerant then raise e
       else {deps = Deps.unread (path, sp), virtuals = [], exports = [], said = virtualTokens toks, fixity = [], claims = [],
-            names = StringMap.listKeys (B.namesOf (toks, StringMap.empty)), loads = B.namesLoading toks}
+            names = StringMap.keys (B.namesOf (toks, StringMap.empty)), loads = B.namesLoading toks}
 
   (* Whether the libraries in root have a Basis Library: a directory of them
      may have none, which runedoc documents a library of as written on
@@ -452,7 +450,7 @@ struct
                                                 else " has " ^ Int.toString (1 + List.length rest) ^ " units that are not well-formed, the first at ")
                               ^ Source.describe sp ^ ", which is " ^ what ^ " (docs/units.md, Well-formed units)");
                   Error.flushWarnings ())
-      fun sorted l = StringMap.listKeys (List.foldl (fn (n, m) => StringMap.insert (m, n, ())) StringMap.empty l)
+      fun sorted l = ListSort.sortUnique String.compare l
       val providers = List.foldl (fn ((_, _, f : Deps.file), m) => List.foldl (fn ((_, n), m) => StringMap.insert (m, n, ())) m
                                                                                (#declares f))
                                  provided analysed
@@ -664,9 +662,7 @@ struct
        against = against, indexHash = indexHash, index = index}
     end
 
-  fun windowsHere () : bool =
-    List.exists (fn (key, value) => key = "sysname" andalso value = "Windows") (Posix.ProcEnv.uname ())
-    handle OS.SysErr _ => false
+  val windowsHere : unit -> bool = Color.onWindows
 
   fun absolute (p : string) : string =
     OS.Path.mkCanonical (OS.Path.mkAbsolute {path = p, relativeTo = OS.FileSys.getDir ()})

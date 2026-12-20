@@ -305,47 +305,6 @@
     }
    ]
   },
-  "MATHML_DRAW": {
-   "doc": "Multi-backend renderer bridging `MathmlLayout` to `Draw.scene`,\n`Svg.document`, `Image.t` rasterization, `FontMath.math_box`, and downstream\nPDF 2.0 exporters.\n\n**See also** `MATHML_LAYOUT`, `DRAW`, `SVG_DRAW`, `DRAW_RASTER`\n\n",
-   "page": "sig/MATHML_DRAW.md",
-   "members": [
-    {
-     "kind": "val",
-     "name": "boxToDraw",
-     "spec": "val boxToDraw : {paddingPt : real, background : Color.t option} -> MathmlLayout.layout_box -> Draw.scene",
-     "doc": "`boxToDraw {paddingPt, background} box` converts a laid-out `MathmlLayout.layout_box` into a top-down `Draw.scene` preserving `Tagged` semantic IDs.\n\n",
-     "page": "sig/MATHML_DRAW.md#val-boxtodraw"
-    },
-    {
-     "kind": "val",
-     "name": "toDraw",
-     "spec": "val toDraw : FontBook.t * MathmlLayout.layout_config -> MathmlTypes.document -> Draw.scene",
-     "doc": "`toDraw (book, cfg) doc` lays out `doc` and builds a `Draw.scene` ready for `SvgDraw`, `DrawRaster`, or downstream PDF exporters.\n\n",
-     "page": "sig/MATHML_DRAW.md#val-todraw"
-    },
-    {
-     "kind": "val",
-     "name": "toSvg",
-     "spec": "val toSvg : FontBook.t * MathmlLayout.layout_config -> MathmlTypes.document -> Svg.document",
-     "doc": "`toSvg (book, cfg) doc` lays out `doc` and exports a self-contained SVG 2 `Svg.document`.\n\n",
-     "page": "sig/MATHML_DRAW.md#val-tosvg"
-    },
-    {
-     "kind": "val",
-     "name": "toImage",
-     "spec": "val toImage : FontBook.t * MathmlLayout.layout_config * {dpi : real, background : Color.t option} -> MathmlTypes.document -> Image.t",
-     "doc": "`toImage (book, cfg, {dpi, background}) doc` lays out and software-rasterizes `doc` into an `Image.t`.\n\n",
-     "page": "sig/MATHML_DRAW.md#val-toimage"
-    },
-    {
-     "kind": "val",
-     "name": "toFontMathBox",
-     "spec": "val toFontMathBox : MathmlLayout.layout_box -> FontMath.math_box",
-     "doc": "`toFontMathBox box` projects glyphs and rules from `box` into a `FontMath.math_box`.\n\n",
-     "page": "sig/MATHML_DRAW.md#val-tofontmathbox"
-    }
-   ]
-  },
   "MATHML_ERROR": {
    "doc": "Structured MathML parsing, validation, Content MathML, intent, layout, and\nevaluation errors.\n\n**See also** `MATHML_LIMITS`, `MATHML_TYPES`, `MATHML_VALIDATE`\n\n",
    "page": "sig/MATHML_ERROR.md",
@@ -391,68 +350,6 @@
      "spec": "val toString : error -> string",
      "doc": "`toString err` formats `err` as `\"[CODE] message\"`.\n\n**Example** `MathmlError.toString {kind = MathmlError.IntentError, code = \"MML-INTENT\", span = NONE, message = \"bad\"} = \"[MML-INTENT] bad\"`\n\n",
      "page": "sig/MATHML_ERROR.md#val-tostring"
-    }
-   ]
-  },
-  "MATHML_EVAL": {
-   "doc": "Symbolic and certified multi-domain Content MathML evaluator bridging\n`lib/rational` (`Rational`), `lib/math` (`Complex`), `lib/realinf`\n(`RealBall` arbitrary-precision ball arithmetic), and boolean logic, plus\nsymbolic differentiation and algebraic simplification.\n\n**See also** `MATHML_CONTENT`, `MATHML_TYPES`, `RATIONAL`, `REAL_BALL`\n\n",
-   "page": "sig/MATHML_EVAL.md",
-   "members": [
-    {
-     "kind": "datatype",
-     "name": "value",
-     "spec": "datatype value =\n    VBool of bool\n  | VInt of IntInf.int\n  | VRat of Rational.t\n  | VReal of real\n  | VComplex of Complex.t\n  | VBall of RealBall.t\n  | VVector of value list\n  | VMatrix of value list list\n  | VSet of value list",
-     "doc": "Evaluation result spanning exact integers/rationals, IEEE reals/complex, certified `RealBall`, vectors, matrices, sets, and booleans.\n\n",
-     "page": "sig/MATHML_EVAL.md#type-value"
-    },
-    {
-     "kind": "type",
-     "name": "eval_config",
-     "spec": "type eval_config = {\n  env : (string * value) list,\n  precisionBits : int,\n  limits : MathmlLimits.limits\n}",
-     "doc": "Evaluation configuration: variable environment, ball precision in bits (`0` \\= exact/IEEE mode, `> 0` \\= certified `RealBall` mode), and step cap.\n\n",
-     "page": "sig/MATHML_EVAL.md#type-eval_config"
-    },
-    {
-     "kind": "val",
-     "name": "defaultConfig",
-     "spec": "val defaultConfig : eval_config",
-     "doc": "Default evaluation configuration (empty environment, exact/IEEE mode, `MathmlLimits.defaults`).\n\n",
-     "page": "sig/MATHML_EVAL.md#val-defaultconfig"
-    },
-    {
-     "kind": "val",
-     "name": "eval",
-     "spec": "val eval : eval_config -> MathmlTypes.node -> value",
-     "doc": "`eval cfg node` evaluates a Strict or Pragmatic Content MathML expression under `cfg`.\n\n**Raises** `MathmlError.Error` (`EvalError` or `LimitExceeded`) on unbound variables, domain errors, or step-budget breach.\n\n",
-     "page": "sig/MATHML_EVAL.md#val-eval"
-    },
-    {
-     "kind": "val",
-     "name": "evalBall",
-     "spec": "val evalBall : {env : (string * RealBall.t) list, precisionBits : int, limits : MathmlLimits.limits} -> MathmlTypes.node -> RealBall.t",
-     "doc": "`evalBall {env, precisionBits, limits} node` evaluates `node` directly into a certified `RealBall.t` enclosure at `precisionBits` bits of precision.\n\n",
-     "page": "sig/MATHML_EVAL.md#val-evalball"
-    },
-    {
-     "kind": "val",
-     "name": "toReal",
-     "spec": "val toReal : value -> real option",
-     "doc": "`toReal v` projects numeric `v` (`VInt`, `VRat`, `VReal`, `VBall`) to an IEEE `real` approximation.\n\n",
-     "page": "sig/MATHML_EVAL.md#val-toreal"
-    },
-    {
-     "kind": "val",
-     "name": "diff",
-     "spec": "val diff : {var : string} -> MathmlTypes.node -> MathmlTypes.node",
-     "doc": "`diff {var} node` computes the symbolic derivative `d/d(var)` of Content MathML expression `node`.\n\n",
-     "page": "sig/MATHML_EVAL.md#val-diff"
-    },
-    {
-     "kind": "val",
-     "name": "simplify",
-     "spec": "val simplify : MathmlTypes.node -> MathmlTypes.node",
-     "doc": "`simplify node` applies algebraic identities and constant folding to Content MathML expression `node`.\n\n",
-     "page": "sig/MATHML_EVAL.md#val-simplify"
     }
    ]
   },
@@ -533,28 +430,14 @@
    ]
   },
   "MATHML_LATEX": {
-   "doc": "Bidirectional LaTeX math \\<-\\> W3C Presentation MathML converter bridging\n`lib/font`'s `FontMath.math_ast` and `lib/mathml`.\n\n**See also** `MATHML_TYPES`, `MATHML_BUILD`, `FONT_MATH`\n\n",
+   "doc": "Bidirectional LaTeX math \\<-\\> W3C Presentation MathML converter.\n\n**See also** `MATHML_TYPES`, `MATHML_BUILD`\n\n",
    "page": "sig/MATHML_LATEX.md",
    "members": [
     {
      "kind": "val",
-     "name": "fromFontMath",
-     "spec": "val fromFontMath : FontMath.math_ast -> MathmlTypes.node",
-     "doc": "`fromFontMath ast` converts a `FontMath.math_ast` into a Presentation MathML node.\n\n",
-     "page": "sig/MATHML_LATEX.md#val-fromfontmath"
-    },
-    {
-     "kind": "val",
-     "name": "toFontMath",
-     "spec": "val toFontMath : MathmlTypes.node -> FontMath.math_ast",
-     "doc": "`toFontMath node` converts a Presentation (or Content via `ctop`) MathML node into `FontMath.math_ast`.\n\n",
-     "page": "sig/MATHML_LATEX.md#val-tofontmath"
-    },
-    {
-     "kind": "val",
      "name": "fromLatex",
      "spec": "val fromLatex : {display : bool} -> string -> MathmlTypes.document",
-     "doc": "`fromLatex {display} src` parses LaTeX math source `src` into a W3C Presentation MathML `document`.\n\n**Raises** `MathmlError.Error` (`XmlError`) on LaTeX syntax errors.\n\n**Example** `case #body (MathmlLatex.fromLatex {display = true} \"\\\\frac{1}{2}\") of [MathmlTypes.Mfrac _] => true | _ => false`\n\n",
+     "doc": "`fromLatex {display} src` parses LaTeX math source `src` into a W3C Presentation MathML `document`.\n\n**Raises** `MathmlError.Error` (`XmlError`) on LaTeX syntax errors or excessive nesting depth.\n\n**Example** `case #body (MathmlLatex.fromLatex {display = true} \"\\\\frac{1}{2}\") of [MathmlTypes.Mfrac _] => true | _ => false`\n\n",
      "page": "sig/MATHML_LATEX.md#val-fromlatex"
     },
     {
@@ -570,54 +453,6 @@
      "spec": "val nodeToLatex : MathmlTypes.node -> string",
      "doc": "`nodeToLatex node` serializes a single MathML node into canonical LaTeX math syntax.\n\n",
      "page": "sig/MATHML_LATEX.md#val-nodetolatex"
-    }
-   ]
-  },
-  "MATHML_LAYOUT": {
-   "doc": "W3C MathML Core and MathML 3.0 OpenType `MATH` layout engine built over\n`OpenTypeMath`, `FontBook`, `MathmlCss.mathmlRegistry`, and\n`MathmlOpDict`.\n\n**See also** `MATHML_DRAW`, `MATHML_TYPES`, `OPENTYPE_MATH`, `FONT_BOOK`\n\n",
-   "page": "sig/MATHML_LAYOUT.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "layout_config",
-     "spec": "type layout_config = {\n  typeface : FontBook.typeface_pair,\n  fontSizePt : real,\n  maxWidthPt : real option,\n  cssSheets : CssSheet.t list,\n  defaultColor : Color.t,\n  limits : MathmlLimits.limits\n}",
-     "doc": "Configuration for laying out a MathML document.\n\n",
-     "page": "sig/MATHML_LAYOUT.md#type-layout_config"
-    },
-    {
-     "kind": "datatype",
-     "name": "prim",
-     "spec": "datatype prim =\n    LGlyph of {\n      font : OpenType.font,\n      glyphId : int,\n      codepoint : int option,\n      sizePt : real,\n      xPt : real,\n      yPt : real,\n      color : Color.t\n    }\n  | LRule of {\n      xPt : real,\n      yPt : real,\n      widthPt : real,\n      heightPt : real,\n      color : Color.t\n    }\n  | LPath of {\n      contours : Geom2d.segment list list,\n      stroke : DrawPath.stroke_style option,\n      strokeColor : Color.t option,\n      fillColor : Color.t option\n    }\n  | LBackground of {\n      xPt : real,\n      yPt : real,\n      widthPt : real,\n      heightPt : real,\n      color : Color.t\n    }\n  | LTag of {\n      nodeId : int,\n      role : string,\n      xPt : real,\n      yPt : real,\n      widthPt : real,\n      heightPt : real,\n      children : prim list\n    }",
-     "doc": "Positioned drawing primitive inside a `layout_box` in baseline-relative Y-up points.\n\n",
-     "page": "sig/MATHML_LAYOUT.md#type-prim"
-    },
-    {
-     "kind": "type",
-     "name": "layout_box",
-     "spec": "type layout_box = {\n  widthPt : real,\n  ascentPt : real,\n  descentPt : real,\n  italicCorrPt : real,\n  prims : prim list\n}",
-     "doc": "Measured MathML formula box aligned to baseline `y = 0` (Y-up points).\n\n",
-     "page": "sig/MATHML_LAYOUT.md#type-layout_box"
-    },
-    {
-     "kind": "val",
-     "name": "defaultConfig",
-     "spec": "val defaultConfig : layout_config",
-     "doc": "Default layout configuration (`FontBook.latinModernPair`, `12.0` pt, `Color.black`, `MathmlLimits.defaults`).\n\n",
-     "page": "sig/MATHML_LAYOUT.md#val-defaultconfig"
-    },
-    {
-     "kind": "val",
-     "name": "layout",
-     "spec": "val layout : FontBook.t * layout_config -> MathmlTypes.document -> layout_box",
-     "doc": "`layout (book, cfg) doc` measures and positions every Presentation, Content (via `ctop`), and elementary math element in `doc`.\n\n",
-     "page": "sig/MATHML_LAYOUT.md#val-layout"
-    },
-    {
-     "kind": "val",
-     "name": "layoutNode",
-     "spec": "val layoutNode : FontBook.t * layout_config * MathmlTypes.display_mode -> MathmlTypes.node -> layout_box",
-     "doc": "`layoutNode (book, cfg, display) node` lays out a single MathML node.\n\n",
-     "page": "sig/MATHML_LAYOUT.md#val-layoutnode"
     }
    ]
   },
@@ -1188,12 +1023,9 @@
   "MathmlBuild": "MATHML_BUILD",
   "MathmlContent": "MATHML_CONTENT",
   "MathmlCss": "MATHML_CSS",
-  "MathmlDraw": "MATHML_DRAW",
   "MathmlError": "MATHML_ERROR",
-  "MathmlEval": "MATHML_EVAL",
   "MathmlIntent": "MATHML_INTENT",
   "MathmlLatex": "MATHML_LATEX",
-  "MathmlLayout": "MATHML_LAYOUT",
   "MathmlLimits": "MATHML_LIMITS",
   "MathmlOpDict": "MATHML_OP_DICT",
   "MathmlTypes": "MATHML_TYPES",

@@ -20,9 +20,9 @@ struct
   val toIntX = _prim "word_to_int_x" : word -> int
   val fromInt = _prim "word_from_int" : int -> word
   (* LargeWord is Word64 (word64.sml), the VM's 64-bit word *)
-  val toLarge = _prim "word64_from_word" : word -> _prim "word64"
-  val toLargeX = _prim "word64_from_word_x" : word -> _prim "word64"
-  val fromLarge = _prim "word64_to_word" : _prim "word64" -> word
+  val toLarge = _prim "word64_from_word" : word -> Word64.word
+  val toLargeX = _prim "word64_from_word_x" : word -> Word64.word
+  val fromLarge = _prim "word64_to_word" : Word64.word -> word
   (* Powers of two need only a shift. In particular, loading WORD's types
      should not keep general multiplication/division kernels alive. *)
   val two64 = IntInf.<< (IntInf.fromInt 1, fromInt wordSize)

@@ -7,7 +7,7 @@ structure MdxParse :> MDX_PARSE =
 struct
   (* ---- Errors & Spans ---- *)
 
-  type span = {line : int, col : int, offset : int}
+  type span = SourcePos.span
 
   exception SyntaxError of {span : span, message : string}
 
@@ -44,7 +44,7 @@ struct
 
   type token = {kind : tok_kind, span : span}
 
-  fun upperAscii (s : string) : string = String.map Char.toUpper s
+  val upperAscii = CubeUtil.upperAscii
 
   fun lookupKw (raw : string) : kw option =
     case upperAscii raw of
@@ -254,13 +254,18 @@ struct
       fun emit (kind, sp) =
         acc := {kind = kind, span = sp} :: !acc
 
+      fun mkSpan (l, c, i) : span =
+        {source = NONE,
+         startPos = {byteOffset = IntInf.fromInt i, bitOffset = 0, line = l, column = c},
+         endPos = {byteOffset = IntInf.fromInt i, bitOffset = 0, line = l, column = c}}
+
       fun loop (i, line, col) =
         if i >= n then
-          emit (TokEof, {line = line, col = col, offset = i})
+          emit (TokEof, mkSpan (line, col, i))
         else
           let
             val c = charAt i
-            val sp = {line = line, col = col, offset = i}
+            val sp = mkSpan (line, col, i)
           in
             if c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n" then
               loop (adv (i, line, col))
@@ -358,7 +363,7 @@ struct
     let
       val () =
         if String.size input > #maxSchemaBytes limits then
-          syntaxErr ({line = 1, col = 1, offset = 0}, "MDX input exceeds maxSchemaBytes")
+          syntaxErr (SourcePos.emptySpan, "MDX input exceeds maxSchemaBytes")
         else ()
       val toks = tokenize input
     in

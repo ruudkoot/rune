@@ -7,7 +7,8 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`COMPILER_API`](sig/COMPILER_API.md) | 113 | 113 | 100% | 74 | 74 |
-| **all** | 113 | 113 | 100% | 74 | 74 |
+| [`STAMP_TABLE`](sig/STAMP_TABLE.md) | 16 | 16 | 100% | 14 | 14 |
+| **all** | 129 | 129 | 100% | 88 | 88 |
 
 ## Members a signature describes
 
@@ -16,7 +17,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-5 structures have a page, with 113 members, of which 113 (100%) are described by a signature.
+6 structures have a page, with 129 members, of which 129 (100%) are described by a signature.
+
+## Examples that are run
+
+Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 1 of them, in [`STAMP_TABLE`](sig/STAMP_TABLE.md) (1).
 
 ---
 

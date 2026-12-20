@@ -1,6 +1,6 @@
 # structure ClPrims
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClPrims**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClPrims**
 
 |  |  |
 | --- | --- |
@@ -16,7 +16,7 @@
 structure ClPrims :> CL_PRIMS
 ```
 
-Shared Common Lisp primitive table and direct execution (`cl_prims_sig.sml`).
+Shared Common Lisp primitive table and direct execution ([`CL_PRIMS`](../sig/CL_PRIMS.md)).
 
 ## Members
 

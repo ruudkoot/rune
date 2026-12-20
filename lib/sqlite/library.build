@@ -1,5 +1,5 @@
 (* SQLite 3 relational database engine (docs/plans/lib/sqlite.md, M2-M14). *)
-requires collections binary unicode encoding json calendar random pretty regex end
+requires collections binary unicode encoding json calendar random pretty regex uri source io end
 exports (signature SQLITE_VALUE, structure SqliteValue,
          signature SQLITE_FORMAT, structure SqliteFormat,
          signature SQLITE_VFS, structure SqliteVfs,
@@ -16,8 +16,10 @@ exports (signature SQLITE_VALUE, structure SqliteValue,
 annotate "demand" in
   sqlite_value_sig.sml
   sqlite_value.sml
+  sqlite_util.sml
   sqlite_format_sig.sml
   sqlite_format.sml
+  sqlite_vfs_types.sml
   sqlite_vfs_sig.sml
   sqlite_vfs_disk.sml
   sqlite_vfs_mem.sml

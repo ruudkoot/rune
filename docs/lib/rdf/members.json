@@ -97,8 +97,8 @@
     {
      "kind": "type",
      "name": "pos",
-     "spec": "type pos = {\n  line : int,\n  col : int,\n  offset : int\n}",
-     "doc": "Source position (1-based line and column, 0-based byte offset).\n\n",
+     "spec": "type pos = SourcePos.pos",
+     "doc": "Source position (`SourcePos.pos`).\n\n",
      "page": "sig/RDF_ERROR.md#type-pos"
     },
     {
@@ -638,17 +638,38 @@
     },
     {
      "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Production defaults safe for untrusted inputs while allowing large graphs.\n\n**Example** `#maxNestingDepth RdfLimits.defaultLimits >= 128`\n\n",
+     "page": "sig/RDF_LIMITS.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
      "name": "defaults",
      "spec": "val defaults : limits",
-     "doc": "Production defaults safe for untrusted inputs while allowing large graphs.\n\n**Example** `#maxNestingDepth RdfLimits.defaults >= 128`\n\n",
+     "doc": "Alias for `defaultLimits`.\n\n",
      "page": "sig/RDF_LIMITS.md#val-defaults"
+    },
+    {
+     "kind": "val",
+     "name": "strictLimits",
+     "spec": "val strictLimits : limits",
+     "doc": "Tighter limits intended for adversarial bomb testing and untrusted endpoints.\n\n**Example** `#maxCanonWork RdfLimits.strictLimits < #maxCanonWork RdfLimits.defaultLimits`\n\n",
+     "page": "sig/RDF_LIMITS.md#val-strictlimits"
     },
     {
      "kind": "val",
      "name": "strict",
      "spec": "val strict : limits",
-     "doc": "Tighter limits intended for adversarial bomb testing and untrusted endpoints.\n\n**Example** `#maxCanonWork RdfLimits.strict < #maxCanonWork RdfLimits.defaults`\n\n",
+     "doc": "Alias for `strictLimits`.\n\n",
      "page": "sig/RDF_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : limits",
+     "doc": "Unbounded-style high-ceiling limits for trusted inputs.\n\n",
+     "page": "sig/RDF_LIMITS.md#val-unlimited"
     },
     {
      "kind": "val",

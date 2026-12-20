@@ -50,14 +50,24 @@ struct
   fun mapFsError (entryName : string) (err : ArchiveFs.fs_error) =
     case err of
       ArchiveFs.EscapedRoot p =>
-        fail (Zip.UnsafePath ZipFormat.ParentTraversal, SOME entryName,
+        fail (Zip.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
               "extracted path escaped destination root: " ^ p)
     | ArchiveFs.SymlinkTraversal p =>
-        fail (Zip.UnsafePath ZipFormat.ParentTraversal, SOME entryName,
+        fail (Zip.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
               "refusing to traverse symlink during extraction: " ^ p)
     | ArchiveFs.BlockedByFile p =>
         fail (Zip.IoError, SOME entryName,
               "non-directory blocks directory creation: " ^ p)
+
+  fun mapExistingError (entryName : string) (err : ArchiveFs.existing_error) =
+    case err of
+      ArchiveFs.TargetExists p =>
+        fail (Zip.IoError, SOME entryName, "target already exists: " ^ p)
+    | ArchiveFs.ExistingSymlink p =>
+        fail (Zip.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
+              "refusing to overwrite existing symlink: " ^ p)
+    | ArchiveFs.CannotOverwriteDirectory p =>
+        fail (Zip.IoError, SOME entryName, "cannot overwrite directory: " ^ p)
 
   fun mkdirsSafe (rootReal : string, relSegments : string list, entryName : string) : string * int =
     ArchiveFs.mkdirsSafe {
@@ -96,7 +106,7 @@ struct
                    ArchiveFs.TargetExists p =>
                      fail (Zip.IoError, SOME nm, "target already exists: " ^ p)
                  | ArchiveFs.ExistingSymlink p =>
-                     fail (Zip.UnsafePath ZipFormat.ParentTraversal, SOME nm,
+                     fail (Zip.UnsafePath ArchivePath.ParentTraversal, SOME nm,
                            "refusing to overwrite existing symlink: " ^ p)
                  | ArchiveFs.CannotOverwriteDirectory p =>
                      fail (Zip.IoError, SOME nm, "cannot overwrite directory: " ^ p)
@@ -116,11 +126,11 @@ struct
             let
               val nm = #name e
               val clean =
-                case ZipFormat.validateSafePath nm of
-                  ZipFormat.SafePath p => p
-                | ZipFormat.UnsafePath pIss =>
+                case ArchivePath.validateSafePath nm of
+                  ArchivePath.SafePath p => p
+                | ArchivePath.UnsafePath pIss =>
                     fail (Zip.UnsafePath pIss, SOME nm, "unsafe archive member path rejected: " ^ nm)
-              val segs = List.filter (fn s => s <> "") (String.fields (fn c => c = #"/") clean)
+              val segs = ArchivePath.splitSegments clean
             in
               case #kind e of
                 ZipFormat.Directory =>
@@ -129,7 +139,7 @@ struct
               | ZipFormat.Symlink =>
                   (case #symlinks opts of
                      SymlinkReject =>
-                       fail (Zip.UnsafePath ZipFormat.ParentTraversal, SOME nm,
+                       fail (Zip.UnsafePath ArchivePath.ParentTraversal, SOME nm,
                              "symlink extraction rejected by policy: " ^ nm)
                    | SymlinkIgnore => entriesSkipped := !entriesSkipped + 1
                    | SymlinkExtractSafe =>
@@ -138,62 +148,60 @@ struct
                            case #password opts of
                              NONE => Zip.readEntryText (archive, e)
                            | SOME pw => Byte.bytesToString (Zip.readEntryWithPassword (archive, e, pw))
-                         val () =
-                           if not (ZipFormat.isSafeRelativeSymlinkTarget {entryPath = clean, linkTarget = target}) then
-                             fail (Zip.UnsafePath ZipFormat.ParentTraversal, SOME nm,
-                                   "symlink target escapes extraction root: " ^ target)
-                           else ()
-                         val (parentSegs, leaf) = ArchiveFs.splitParentAndLeaf segs
-                         val () = if leaf = "" then fail (Zip.UnsafePath ZipFormat.EmptyPath, SOME nm, "empty symlink path") else ()
-                         val (parentDir, created) = mkdirsSafe (rootReal, parentSegs, nm)
-                         val () = dirsCreated := !dirsCreated + created
-                         val destPath = OS.Path.concat (parentDir, leaf)
-                         val skip = checkExisting (destPath, nm)
+                         val res =
+                           ArchiveFs.createSymlinkSafe {
+                             rootReal = rootReal,
+                             entrySegments = segs,
+                             targetRaw = target,
+                             overwrite = #overwrite opts,
+                             onError = fn err =>
+                               case err of
+                                 ArchiveFs.UnsafeLinkTarget t =>
+                                   fail (Zip.UnsafePath ArchivePath.ParentTraversal, SOME nm,
+                                         "symlink target escapes extraction root: " ^ t)
+                               | ArchiveFs.SymlinkFsError fe => mapFsError nm fe
+                               | ArchiveFs.SymlinkExistingError ee => mapExistingError nm ee
+                           }
                        in
-                         if skip then entriesSkipped := !entriesSkipped + 1
-                         else
-                           (Posix.FileSys.symlink {old = target, new = destPath};
-                            symlinksCreated := !symlinksCreated + 1)
+                         dirsCreated := !dirsCreated + #dirsCreated res;
+                         if #created res then symlinksCreated := !symlinksCreated + 1
+                         else entriesSkipped := !entriesSkipped + 1
                        end)
               | _ =>
                   let
-                    val (parentSegs, leaf) = ArchiveFs.splitParentAndLeaf segs
-                    val () = if leaf = "" then fail (Zip.UnsafePath ZipFormat.EmptyPath, SOME nm, "empty file path") else ()
-                    val (parentDir, created) = mkdirsSafe (rootReal, parentSegs, nm)
-                    val () = dirsCreated := !dirsCreated + created
-                    val destPath = OS.Path.concat (parentDir, leaf)
-                    val skip = checkExisting (destPath, nm)
+                    val () =
+                      if null segs then fail (Zip.UnsafePath ArchivePath.EmptyPath, SOME nm, "empty file path") else ()
+                    val modeOpt = if #restorePermissions opts then #unixMode e else NONE
+                    val mtimeOpt = if #restoreTimestamps opts then SOME (Zip.effectiveUtcTime e) else NONE
+                    val res =
+                      ArchiveFs.extractFileSafe {
+                        rootReal = rootReal,
+                        entrySegments = segs,
+                        overwrite = #overwrite opts,
+                        mode = modeOpt,
+                        mtime = mtimeOpt,
+                        stripSpecial = #stripSpecialModeBits opts,
+                        writeTo = fn sink =>
+                          let
+                            val writtenThis = ref (IntInf.fromInt 0)
+                            fun emit sl =
+                              (checkTotalQuota (Word8VectorSlice.length sl, nm);
+                               ByteSink.writeSlice (sink, sl);
+                               writtenThis := IntInf.+ (!writtenThis, IntInf.fromInt (Word8VectorSlice.length sl)))
+                            val () =
+                              case #password opts of
+                                NONE => Zip.streamEntry (archive, e, emit)
+                              | SOME pw => Zip.streamEntryWithPassword (archive, e, pw, emit)
+                          in
+                            !writtenThis
+                          end,
+                        onFsError = mapFsError nm,
+                        onExistingError = mapExistingError nm
+                      }
                   in
-                    if skip then entriesSkipped := !entriesSkipped + 1
-                    else
-                      let
-                        val out = BinIO.openOut destPath
-                          handle ex => fail (Zip.IoError, SOME nm, exnMessage ex)
-                        fun emit sl =
-                          (checkTotalQuota (Word8VectorSlice.length sl, nm);
-                           BinIO.output (out, Word8VectorSlice.vector sl))
-                        val () =
-                          ((case #password opts of
-                              NONE => Zip.streamEntry (archive, e, emit)
-                            | SOME pw => Zip.streamEntryWithPassword (archive, e, pw, emit));
-                           BinIO.closeOut out)
-                          handle ex =>
-                            (BinIO.closeOut out;
-                             (OS.FileSys.remove destPath handle _ => ());
-                             raise ex)
-                        val () =
-                          if #restorePermissions opts then
-                            (case #unixMode e of
-                               SOME m => ArchiveFs.applyUnixMode {path = destPath, mode = m, stripSpecial = #stripSpecialModeBits opts}
-                             | NONE => ())
-                          else ()
-                        val () =
-                          if #restoreTimestamps opts then
-                            ArchiveFs.applyMtime {path = destPath, instant = Zip.effectiveUtcTime e}
-                          else ()
-                      in
-                        filesExtracted := !filesExtracted + 1
-                      end
+                    dirsCreated := !dirsCreated + #dirsCreated res;
+                    if #extracted res then filesExtracted := !filesExtracted + 1
+                    else entriesSkipped := !entriesSkipped + 1
                   end
             end
         end
@@ -215,13 +223,12 @@ struct
   fun streamFileIntoWriter (w : ZipStream.writer, archiveName : string, diskPath : string,
                             writeOpts : Zip.write_options) : unit =
     let
-      val mtimeOpt =
-        if #reproducible writeOpts then #fixedTime writeOpts
-        else SOME (DateTime.instantFromBasisTime (OS.FileSys.modTime diskPath))
-             handle _ => NONE
-      val permsOpt =
-        if #reproducible writeOpts then SOME (0wx01A4 : Word32.word)
-        else (SOME (ArchiveFs.posixModeToWord32 (Posix.FileSys.stat diskPath)) handle _ => NONE)
+      val (mtimeOpt, permsOpt) =
+        if #reproducible writeOpts then (#fixedTime writeOpts, SOME (0wx01A4 : Word32.word))
+        else
+          (let val st = ArchiveFs.statMeta diskPath
+           in (SOME (#mtime st), SOME (#mode st)) end
+           handle _ => (NONE, NONE))
       val hdr : Zip.entry_header = {
         name = archiveName,
         kind = ZipFormat.File,
@@ -235,18 +242,16 @@ struct
         extra = [],
         encryption = NONE
       }
-      val ins = BinIO.openIn diskPath
-        handle ex => fail (Zip.IoError, SOME archiveName, exnMessage ex)
       val ew = ZipStream.beginEntry w hdr
-      fun pump () =
-        let val chunk = BinIO.inputN (ins, 65536)
-        in
-          if Word8Vector.length chunk = 0 then ()
-          else (ZipStream.writeChunk (ew, Word8VectorSlice.full chunk); pump ())
-        end
+      val _ =
+        ArchiveFs.streamDiskFile {
+          path = diskPath,
+          chunkSize = 65536,
+          onChunk = fn sl => ZipStream.writeChunk (ew, sl)
+        }
+        handle ex => fail (Zip.IoError, SOME archiveName, exnMessage ex)
     in
-      (pump (); BinIO.closeIn ins; ZipStream.endEntry ew)
-      handle ex => (BinIO.closeIn ins; raise ex)
+      ZipStream.endEntry ew
     end
 
   fun packDir (opts : pack_options) {sourceDir, outZipPath} : unit =

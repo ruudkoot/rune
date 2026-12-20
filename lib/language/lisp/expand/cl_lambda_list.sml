@@ -1,4 +1,4 @@
-(* Parser and destructuring compiler for all 10 ANSI Common Lisp §3.4
+(* Parser and destructuring compiler for all 10 ANSI Common Lisp section 3.4
    lambda-list kinds.
 
    Implements: CL_LAMBDA_LIST *)

@@ -14,7 +14,7 @@
     {
      "kind": "datatype",
      "name": "error_kind",
-     "spec": "datatype error_kind =\n    NotA7z\n  | Truncated\n  | CorruptHeader\n  | CorruptFolder\n  | DuplicateEntry\n  | UnsafePath of SevenZipFormat.path_issue\n  | OutputLimitExceeded\n  | RatioLimitExceeded\n  | EntryLimitExceeded\n  | HeaderLimitExceeded\n  | DictLimitExceeded\n  | KdfLimitExceeded\n  | ChecksumMismatch\n  | SizeMismatch\n  | PasswordRequired\n  | WrongPassword\n  | UnsupportedMethod of string\n  | IoError",
+     "spec": "datatype error_kind =\n    NotA7z\n  | Truncated\n  | CorruptHeader\n  | CorruptFolder\n  | DuplicateEntry\n  | UnsafePath of ArchivePath.path_issue\n  | OutputLimitExceeded\n  | RatioLimitExceeded\n  | EntryLimitExceeded\n  | HeaderLimitExceeded\n  | DictLimitExceeded\n  | KdfLimitExceeded\n  | ChecksumMismatch\n  | SizeMismatch\n  | PasswordRequired\n  | WrongPassword\n  | UnsupportedMethod of string\n  | IoError",
      "doc": "Structured failure categories raised by `SevenZip`, `SevenZipStream`, `SevenZipEditor`, and `SevenZipFs`.\n\n",
      "page": "sig/SEVEN_ZIP.md#type-error_kind"
     },
@@ -702,20 +702,6 @@
    "page": "sig/SEVEN_ZIP_FORMAT.md",
    "members": [
     {
-     "kind": "datatype",
-     "name": "path_issue",
-     "spec": "datatype path_issue = datatype ArchivePath.path_issue",
-     "doc": "Path-safety types shared with `ArchivePath`.\n\n",
-     "page": "sig/SEVEN_ZIP_FORMAT.md#type-path_issue"
-    },
-    {
-     "kind": "datatype",
-     "name": "path_check",
-     "spec": "datatype path_check = datatype ArchivePath.path_check",
-     "doc": "Result of validating and normalizing an archive member path.\n\n",
-     "page": "sig/SEVEN_ZIP_FORMAT.md#type-path_check"
-    },
-    {
      "kind": "val",
      "name": "signatureMagic",
      "spec": "val signatureMagic : Word8Vector.vector",
@@ -882,20 +868,6 @@
      "spec": "val encodeNextHeader : next_header -> Word8Vector.vector",
      "doc": "`encodeNextHeader nh` serializes a `PlainHeader` or `EncodedHeader` into wire bytes.\n\n",
      "page": "sig/SEVEN_ZIP_FORMAT.md#val-encodenextheader"
-    },
-    {
-     "kind": "val",
-     "name": "validateSafePath",
-     "spec": "val validateSafePath : string -> path_check",
-     "doc": "`validateSafePath name` validates and normalizes a 7z member path via `ArchivePath.validateSafePath`.\n\n",
-     "page": "sig/SEVEN_ZIP_FORMAT.md#val-validatesafepath"
-    },
-    {
-     "kind": "val",
-     "name": "isSafeRelativeSymlinkTarget",
-     "spec": "val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool",
-     "doc": "`isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies symlink containment via `ArchivePath`.\n\n",
-     "page": "sig/SEVEN_ZIP_FORMAT.md#val-issaferelativesymlinktarget"
     }
    ]
   },
@@ -1058,6 +1030,13 @@
     },
     {
      "kind": "val",
+     "name": "writeToOutstream",
+     "spec": "val writeToOutstream : SevenZip.write_options -> BinIO.outstream -> writer",
+     "doc": "`writeToOutstream opts out` returns a streaming 7z writer targeting `out`.\n\n",
+     "page": "sig/SEVEN_ZIP_STREAM.md#val-writetooutstream"
+    },
+    {
+     "kind": "val",
      "name": "addEntry",
      "spec": "val addEntry : writer -> SevenZip.entry_header * Word8Vector.vector -> unit",
      "doc": "`addEntry w (hdr, data)` writes one whole entry to `w` (grouping into solid folders per `#solid opts`).\n\n",
@@ -1139,6 +1118,27 @@
      "spec": "val readFromBytes : SevenZip.read_options -> Word8Vector.vector -> reader",
      "doc": "`readFromBytes opts data` opens `data` and wraps it as a sequential pull reader.\n\n",
      "page": "sig/SEVEN_ZIP_STREAM.md#val-readfrombytes"
+    },
+    {
+     "kind": "val",
+     "name": "readFromFile",
+     "spec": "val readFromFile : SevenZip.read_options -> string -> reader",
+     "doc": "`readFromFile opts path` opens the 7z file at `path` and wraps it as a sequential pull reader.\n\n",
+     "page": "sig/SEVEN_ZIP_STREAM.md#val-readfromfile"
+    },
+    {
+     "kind": "val",
+     "name": "readFromSource",
+     "spec": "val readFromSource : SevenZip.read_options -> ByteSource.source -> reader",
+     "doc": "`readFromSource opts src` opens `src` and wraps it as a sequential pull reader.\n\n",
+     "page": "sig/SEVEN_ZIP_STREAM.md#val-readfromsource"
+    },
+    {
+     "kind": "val",
+     "name": "readFromInstream",
+     "spec": "val readFromInstream : SevenZip.read_options -> BinIO.instream -> reader",
+     "doc": "`readFromInstream opts ins` reads all bytes from `ins` and wraps them as a sequential pull reader.\n\n",
+     "page": "sig/SEVEN_ZIP_STREAM.md#val-readfrominstream"
     },
     {
      "kind": "val",

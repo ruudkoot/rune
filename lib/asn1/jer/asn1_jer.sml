@@ -105,7 +105,16 @@ struct
     let val b = Asn1Schema.effectiveBounds (schema, ty)
     in
       case (#lower b, #upper b, #extensible b) of
-          (SOME lo, SOME hi, false) => if lo = hi then SOME (IntInf.toInt lo) else NONE
+          (SOME lo, SOME hi, false) =>
+            let
+              val fits =
+                IntInf.>= (lo, IntInf.fromInt 0)
+                andalso (case Int.maxInt of
+                           NONE => true
+                         | SOME m => IntInf.<= (lo, IntInf.fromInt m))
+            in
+              if lo = hi andalso fits then SOME (IntInf.toInt lo) else NONE
+            end
         | _ => NONE
     end
 

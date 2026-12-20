@@ -192,7 +192,7 @@ struct
       val slipDir = OS.Path.concat (baseTmp, "slip")
       val () =
         Expect.raises ("ZipFs rejects Zip-Slip ../../escape.txt",
-          fn Zip.ZipError {kind = Zip.UnsafePath ZipFormat.ParentTraversal, ...} => true | _ => false,
+          fn Zip.ZipError {kind = Zip.UnsafePath ArchivePath.ParentTraversal, ...} => true | _ => false,
           fn () => ignore (ZipFs.extractToDir ZipFs.defaultExtractOptions {archive = slipArch, destDir = slipDir}))
       val () = Zip.close slipArch
 
@@ -208,7 +208,7 @@ struct
       }
       val () =
         Expect.raises ("ZipFs SymlinkExtractSafe rejects escaping symlink",
-          fn Zip.ZipError {kind = Zip.UnsafePath ZipFormat.ParentTraversal, ...} => true | _ => false,
+          fn Zip.ZipError {kind = Zip.UnsafePath ArchivePath.ParentTraversal, ...} => true | _ => false,
           fn () => ignore (ZipFs.extractToDir safeSymOpts {archive = symArch, destDir = slipDir}))
       val () = Zip.close symArch
 

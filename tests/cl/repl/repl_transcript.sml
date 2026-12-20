@@ -325,6 +325,34 @@ struct
                         andalso has (#stdout rMod, "ext=extensible-sequences,gray-streams,mop,os,pln")
                         andalso has (#stdout rMod, "CL-USER> (T T T)")
                         andalso has (#stdout rMod, "; extensions: extensible-sequences,gray-streams,mop,os,pln"))
+
+        (* B33: --extensions=none resets --extensions=modern; ,h <unknown> prints message; --basic --color=always emits ANSI *)
+        val rExtReset = runRepl (dir, ["--extensions=modern", "--extensions=none"],
+          "(null (member :rlisp-mop *features*))\n\
+          \,ext\n\
+          \,h no-such-topic-xyz\n\
+          \,quit\n")
+        val () = check ("B33 --extensions=none resets and ,h unknown prints message",
+                        #ok rExtReset
+                        andalso has (#stdout rExtReset, "CL-USER> T")
+                        andalso has (#stdout rExtReset, "; extensions: none")
+                        andalso has (#stdout rExtReset, "; no help available for 'no-such-topic-xyz'"))
+
+        val rColorBasic = runRepl (dir, ["--color=always", "-q"], "\"hello\"\n,quit\n")
+        val () = check ("B33 --basic --color=always retains ANSI color sequences",
+                        #ok rColorBasic andalso has (#stdout rColorBasic, "\027["))
+
+        (* B11 & B53: +/++ distinct cons IDs (not EQ/EQUAL) and large list cycle printing *)
+        val rConsAndCycle = runRepl (dir, [],
+          "(list 1 2)\n\
+          \(list 3 4)\n\
+          \(list (eq + ++) (equal + ++) (eq / //))\n\
+          \(let ((*print-circle* t)) (make-list 300 :initial-element 1))\n\
+          \,quit\n")
+        val () = check ("B11 distinct +/++/ cons IDs and B53 large list print",
+                        #ok rConsAndCycle
+                        andalso has (#stdout rConsAndCycle, "CL-USER> (NIL NIL NIL)")
+                        andalso has (#stdout rConsAndCycle, "(1\n 1\n 1"))
       in
         ()
       end)

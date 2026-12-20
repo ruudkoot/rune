@@ -58,10 +58,10 @@ struct
 
   (* ---- The program's types and values ---- *)
 
-  type datatypes = {datas : ((string * kind) list * (string * ty list) list) CoreMap.map,
-                    cons : string CoreMap.map,
-                    newtypes : ((string * kind) list * string * ty) CoreMap.map,
-                    dicts : bool CoreMap.map}
+  type datatypes = {datas : ((string * kind) list * (string * ty list) list) StringMap.map,
+                    cons : string StringMap.map,
+                    newtypes : ((string * kind) list * string * ty) StringMap.map,
+                    dicts : bool StringMap.map}
 
   (* the data types and newtypes of p and the built-in ones; a dictionary's
      data type is one of one constructor named %dict:..., as desugaring
@@ -72,27 +72,27 @@ struct
       fun add (d, acc as {datas, cons, newtypes, dicts}) =
         case d of
           Data (t, ps, cs) =>
-            {datas = CoreMap.insert (datas, t, (ps, cs)),
-             cons = List.foldl (fn ((c, _), m) => CoreMap.insert (m, c, t)) cons cs,
-             newtypes = newtypes, dicts = if isDict cs then CoreMap.insert (dicts, t, true) else dicts}
-        | Newtype (t, ps, c, f) => {datas = datas, cons = cons, newtypes = CoreMap.insert (newtypes, t, (ps, c, f)), dicts = dicts}
+            {datas = StringMap.insert (datas, t, (ps, cs)),
+             cons = List.foldl (fn ((c, _), m) => StringMap.insert (m, c, t)) cons cs,
+             newtypes = newtypes, dicts = if isDict cs then StringMap.insert (dicts, t, true) else dicts}
+        | Newtype (t, ps, c, f) => {datas = datas, cons = cons, newtypes = StringMap.insert (newtypes, t, (ps, c, f)), dicts = dicts}
         | _ => acc
     in
-      List.foldl add {datas = CoreMap.empty, cons = CoreMap.empty, newtypes = CoreMap.empty, dicts = CoreMap.empty}
+      List.foldl add {datas = StringMap.empty, cons = StringMap.empty, newtypes = StringMap.empty, dicts = StringMap.empty}
         (builtinData @ p)
     end
 
   (* whether t is a type of dictionaries *)
   fun isDictTy (dt : datatypes) (t : ty) : bool =
     case spine (stripEval t) of
-      (TCon c, _) => CoreMap.member (#dicts dt, c)
+      (TCon c, _) => StringMap.member (#dicts dt, c)
     | _ => false
 
   (* the types of the fields of constructor c at the types tys *)
   fun fieldTys (dt : datatypes) (c : string, tys : ty list) : ty list option =
-    case CoreMap.find (#cons dt, c) of
+    case StringMap.find (#cons dt, c) of
       SOME t =>
-        (case CoreMap.find (#datas dt, t) of
+        (case StringMap.find (#datas dt, t) of
            SOME (ps, cs) =>
              (case List.find (fn (k, _) => k = c) cs of
                 SOME (_, fs) =>
@@ -114,7 +114,7 @@ struct
   fun unfold (dt : datatypes) (t : ty) : ty option =
     case spine (stripEval t) of
       (TCon c, args) =>
-        (case CoreMap.find (#newtypes dt, c) of
+        (case StringMap.find (#newtypes dt, c) of
            SOME (ps, _, f) =>
              if length ps = length args then SOME (substTy (ListPair.map (fn ((a, _), u) => (a, u)) (ps, args), f))
              else NONE
@@ -205,21 +205,21 @@ struct
   (* the occurrences of every variable p binds, local and global, each
      binder with none until a use is seen: a lambda of a value binder is a
      place that may run many times, and a type lambda is not *)
-  fun occurrences (p : program) : occ CoreMap.map =
+  fun occurrences (p : program) : occ StringMap.map =
     let
-      val occs = ref (CoreMap.empty : occ CoreMap.map)
-      val depths = ref (CoreMap.empty : int CoreMap.map)
+      val occs = ref (StringMap.empty : occ StringMap.map)
+      val depths = ref (StringMap.empty : int StringMap.map)
       fun bind (x, d) =
         if x = "_" then ()
-        else (depths := CoreMap.insert (!depths, x, d);
-              if CoreMap.member (!occs, x) then () else occs := CoreMap.insert (!occs, x, {n = 0, lam = false, arg = false, tup = false}))
+        else (depths := StringMap.insert (!depths, x, d);
+              if StringMap.member (!occs, x) then () else occs := StringMap.insert (!occs, x, {n = 0, lam = false, arg = false, tup = false}))
       fun use (x, d, arg, tup) =
         let
-          val inLam = case CoreMap.find (!depths, x) of SOME b => d > b | NONE => d > 0
-          val o' = case CoreMap.find (!occs, x) of
+          val inLam = case StringMap.find (!depths, x) of SOME b => d > b | NONE => d > 0
+          val o' = case StringMap.find (!occs, x) of
                      SOME {n, lam, arg = a, tup = t} => {n = n + 1, lam = lam orelse inLam, arg = a orelse arg, tup = t orelse tup}
                    | NONE => {n = 1, lam = inLam, arg = arg, tup = tup}
-        in occs := CoreMap.insert (!occs, x, o') end
+        in occs := StringMap.insert (!occs, x, o') end
       fun atom d (Var x) = use (x, d, true, false)
         | atom _ (Lit _) = ()
       fun component d (Var x) = use (x, d, true, true)
@@ -252,8 +252,8 @@ struct
 
   (* how x occurs, by the table of `occurrences`: a name it does not hold,
      one a pass made since, may occur anywhere *)
-  fun occOf (occs : occ CoreMap.map, x : string) : occ =
-    getOpt (CoreMap.find (occs, x), {n = 2, lam = true, arg = true, tup = true})
+  fun occOf (occs : occ StringMap.map, x : string) : occ =
+    getOpt (StringMap.find (occs, x), {n = 2, lam = true, arg = true, tup = true})
 
   (* ---- Binders made distinct ---- *)
 
@@ -263,18 +263,18 @@ struct
      type's own, and is left as it is *)
   fun distinct (p : program) : program =
     let
-      val seen = ref (CoreMap.empty : bool CoreMap.map)
-      fun see x = seen := CoreMap.insert (!seen, x, true)
+      val seen = ref (StringMap.empty : bool StringMap.map)
+      fun see x = seen := StringMap.insert (!seen, x, true)
       (* the name of a binder, and the renaming in force under it *)
       fun name (ren, x) =
         if x = "_" then (x, ren)
-        else if CoreMap.member (!seen, x) then let val y = fresh x in see y; (y, CoreMap.insert (ren, x, y)) end
+        else if StringMap.member (!seen, x) then let val y = fresh x in see y; (y, StringMap.insert (ren, x, y)) end
         else (see x; (x, ren))
       fun tyOf (tren, t) = case tren of [] => t | _ => substTy (tren, t)
-      fun atom ren (Var x) = (case CoreMap.find (ren, x) of SOME y => Var y | NONE => Var x)
+      fun atom ren (Var x) = (case StringMap.find (ren, x) of SOME y => Var y | NONE => Var x)
         | atom _ a = a
       fun tyName (tren, a) =
-        if CoreMap.member (!seen, a) then let val b = fresh a in see b; (b, (a, TVar b) :: tren) end
+        if StringMap.member (!seen, a) then let val b = fresh a in see b; (b, (a, TVar b) :: tren) end
         else (see a; (a, tren))
       fun exp (ren, tren) e =
         case e of
@@ -320,7 +320,7 @@ struct
         | Cast (e, t) => Cast (exp (ren, tren) e, tyOf (tren, t))
       (* the top level's names are seen first: no local takes one *)
       val () = List.app (fn Val (x, _, _) => see x | Import (x, _) => see x | _ => ()) p
-      fun decl (Val (x, t, e)) = Val (x, t, exp (CoreMap.empty, []) e)
+      fun decl (Val (x, t, e)) = Val (x, t, exp (StringMap.empty, []) e)
         | decl d = d
     in List.map decl p end
 end

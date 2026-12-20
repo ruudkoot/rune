@@ -49,7 +49,7 @@ struct
         val ()=need(status=0,"measurement command exited " ^ Int.toString status ^ ": " ^ prefix)
     in {output=read(prefix ^ ".out"),cpu=cpu,wall=elapsed} end
   fun output args= #output(command args)
-  fun hashValue path=Hex.encodeString(Sha256.digest(read path))
+  fun hashValue path=Hex.encode(Sha256.digestString(read path))
   fun hashed path=Json.Object[("path",Json.String path),("sha256",Json.String(hashValue path))]
   fun sourcesUnder directory=List.concat(List.map(fn name=>
     let val path=OS.Path.concat(directory,name)

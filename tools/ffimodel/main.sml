@@ -53,7 +53,7 @@ struct
           ("dependencies",Json.Array(List.map Json.String(#dependencies parsed)))])
     in print("PASS foreign policy: " ^ Int.toString(length bindings) ^ " selected declarations validated\n") end
   fun diagnostic({file,line,column}:ForeignModel.source,message)=file ^ ":" ^ Int.toString line ^ ":" ^ Int.toString column ^ ": " ^ message
-  fun failure e=case e of ForeignModel.Error p=>diagnostic p | ForeignPolicy.Error p=>diagnostic p
+  fun failure e=case e of ForeignModel.Error p=>diagnostic p
     | CLex.Error p=>diagnostic p | CPreprocess.Error p=>diagnostic p | CParse.Error p=>diagnostic p
     | CEnumConst.Error p=>diagnostic p | _=>General.exnMessage e
   fun main("inventory"::target::input::output::roots)=inventory target input output roots

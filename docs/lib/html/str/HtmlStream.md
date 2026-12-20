@@ -29,7 +29,7 @@ What each means is on [`HTML_STREAM`](../sig/HTML_STREAM.md); the types are this
 | datatype | [`token`](../sig/HTML_STREAM.md#type-token) | `Doctype` &#124; `StartTag` &#124; `EndTag` &#124; `Comment` &#124; `ProcessingInstruction` &#124; `Characters` &#124; `Eof` |
 | datatype | [`token_mode`](../sig/HTML_STREAM.md#type-token_mode) | `TrackContext` &#124; `RawSpec` |
 | datatype | [`write_event`](../sig/HTML_STREAM.md#type-write_event) | `WriteDoctype` &#124; `WriteStartTag` &#124; `WriteVoidTag` &#124; `WriteEndTag` &#124; `WriteText` &#124; `WriteRawText` &#124; `WriteComment` &#124; `WriteProcessingInstruction` |
-| type | [`write_options`](../sig/HTML_STREAM.md#type-write_options) | `{encoding : WhatwgEncoding.encoding, escapeNbsp : bool, escapeNonAscii : bool, minimizeBooleanAttrs : bool, validateBalance : bool}` |
+| type | [`write_options`](../sig/HTML_STREAM.md#type-write_options) | `{encoding : Encoding.scheme, escapeNbsp : bool, escapeNonAscii : bool, minimizeBooleanAttrs : bool, validateBalance : bool}` |
 | type | [`writer`](../sig/HTML_STREAM.md#type-writer) | *a type of its own* |
 | val | [`app`](../sig/HTML_STREAM.md#val-app) | `(token * {endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}} -> unit) -> reader -> unit` |
 | val | [`defaultWriteOptions`](../sig/HTML_STREAM.md#val-defaultwriteoptions) | `write_options` |

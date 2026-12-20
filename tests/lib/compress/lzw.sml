@@ -345,13 +345,55 @@ struct
         end
     end
 
+  fun testStreamingLzw () =
+    let
+      val payload = Byte.stringToBytes "TOBEORNOTTOBEORTOBEORNOT_TOBEORNOTTOBEORTOBEORNOT_STREAMING!"
+      val def = Lzw.newDeflater {earlyChange = true}
+      val n = Word8Vector.length payload
+      val chunks = ref ([] : Word8Vector.vector list)
+      fun feedDef i =
+        if i >= n then ()
+        else
+          let val take = Int.min (7, n - i)
+              val out = Lzw.deflateChunk (def, Word8VectorSlice.slice (payload, i, SOME take))
+          in if Word8Vector.length out > 0 then chunks := out :: !chunks else (); feedDef (i + take) end
+      val () = feedDef 0
+      val tail = Lzw.finishDeflate def
+      val enc = Word8Vector.concat (List.rev (tail :: !chunks))
+      val dStats = Lzw.inflaterStats
+      val decWhole = Lzw.decompressWith {earlyChange = true, maxOutput = SOME (IntInf.fromInt 1024)} enc
+
+      val inf = Lzw.newInflater {earlyChange = true, maxOutput = SOME (IntInf.fromInt 1024)}
+      val outBuf = ref ([] : Word8Vector.vector list)
+      val m = Word8Vector.length enc
+      fun feedInf i =
+        if i >= m then ()
+        else
+          let val _ = Lzw.inflateInto (inf, Word8VectorSlice.slice (enc, i, SOME 1),
+                                       fn sl => outBuf := Word8VectorSlice.vector sl :: !outBuf)
+          in feedInf (i + 1) end
+      val () = feedInf 0
+      val () = Lzw.finishInflate inf
+      val stIn = dStats inf
+      val stOut = Lzw.deflaterStats def
+    in
+      check ("Lzw streaming deflate+inflateInto (1B chunks) round-trip",
+        Word8Vector.concat (List.rev (!outBuf)) = payload);
+      check ("Lzw.decompressWith matches", decWhole = payload);
+      check ("Lzw.inflaterStats counts match",
+        #finished stIn andalso #totalOut stIn = IntInf.fromInt n andalso #totalIn stIn = IntInf.fromInt m);
+      check ("Lzw.deflaterStats counts match",
+        #finished stOut andalso #totalIn stOut = IntInf.fromInt n andalso #totalOut stOut = IntInf.fromInt m)
+    end
+
   val tests =
     Test.describe "compress/lzw"
       [Test.it "basic-and-special-cases" testBasicAndSpecialCases,
        Test.it "width-transitions-and-table-resets" testWidthTransitionsAndTableResets,
        Test.it "bombs-and-errors" testBombsAndErrors,
        Test.it "properties" testProperties,
-       Test.it "differential-libtiff" testDifferentialLibTiff]
+       Test.it "differential-libtiff" testDifferentialLibTiff,
+       Test.it "streaming-lzw-inflate-into-and-stats" testStreamingLzw]
 end
 
 structure CompressLzwMain =

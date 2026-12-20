@@ -42,10 +42,10 @@ sig
   (* `mul (z, w)` computes the complex product `z * w`. *)
   val mul : t * t -> t
 
-  (* `z div w` computes the complex quotient `z / w` using power-of-two scaled Smith division so operands near `1e200` do not spuriously overflow or underflow.
+  (* `divide (z, w)` computes the complex quotient `z / w` using power-of-two scaled Smith division so operands near `1e200` do not spuriously overflow or underflow.
 
-     Example: `Real.abs (#re (Complex.div (rect (3.0e200, 4.0e200), rect (1.0e200, 2.0e200))) - 2.2) < 1.0e~12` *)
-  val div : t * t -> t
+     Example: `Real.abs (#re (Complex.divide (rect (3.0e200, 4.0e200), rect (1.0e200, 2.0e200))) - 2.2) < 1.0e~12` *)
+  val divide : t * t -> t
 
   (* `neg z` returns the additive inverse `-z`. *)
   val neg : t -> t
@@ -108,6 +108,15 @@ sig
 
   (* `tanh z` computes the complex hyperbolic tangent of `z` without overflow at large real parts. *)
   val tanh : t -> t
+
+  (* `asinh z` computes the principal complex inverse hyperbolic sine following C99 Annex G branch cuts. *)
+  val asinh : t -> t
+
+  (* `acosh z` computes the principal complex inverse hyperbolic cosine following C99 Annex G branch cuts. *)
+  val acosh : t -> t
+
+  (* `atanh z` computes the principal complex inverse hyperbolic tangent following C99 Annex G branch cuts. *)
+  val atanh : t -> t
 
   (* `gamma z` evaluates the complex Gamma function via the Lanczos approximation (`g = 7`, `N = 9`) and Euler reflection.
 

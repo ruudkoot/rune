@@ -350,7 +350,7 @@ struct
 
   fun testR6rsStrictSemantics () : unit =
     let
-      (* 1. assert returns truthy value per R6RS §11.17 *)
+      (* 1. assert returns truthy value per R6RS sec. 11.17 *)
       val v1 = evalProg ("<assert>", "#!r6rs\n(import (rnrs base))\n(assert (+ 20 22))")
       val () = eqStr ("assert returns value", "42", renderVal v1)
 

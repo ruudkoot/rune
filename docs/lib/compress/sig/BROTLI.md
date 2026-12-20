@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 15 of 15 entries documented |
+| Documentation | 19 of 19 entries documented |
 | Tests | not listed |
 | Source | [lib/compress/brotli\_sig.sml](../../../../lib/compress/brotli_sig.sml) |
 
@@ -41,6 +41,11 @@ signature BROTLI =
 sig
   type <a href="#type-inflater">inflater</a>
   type <a href="#type-deflater">deflater</a>
+  type <a href="#type-stats">stats</a> = {
+    <a href="#fld-stats.totalin">totalIn</a> : IntInf.int,
+    <a href="#fld-stats.totalout">totalOut</a> : IntInf.int,
+    <a href="#fld-stats.finished">finished</a> : bool
+  }
   val <a href="#val-defaultmaxwindowbytes">defaultMaxWindowBytes</a> : int
   type <a href="#type-decode_options">decode_options</a> = {
     <a href="#fld-decode_options.maxoutput">maxOutput</a> : IntInf.int option,
@@ -53,10 +58,14 @@ sig
   val <a href="#val-decompresswithlimit">decompressWithLimit</a> : int option -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-newinflater">newInflater</a> : decode_options -&gt; inflater
   val <a href="#val-inflatechunk">inflateChunk</a> : inflater * Word8VectorSlice.slice -&gt; {<a href="#fld-inflatechunk.out">out</a> : Word8Vector.vector, <a href="#fld-inflatechunk.consumed">consumed</a> : int, <a href="#fld-inflatechunk.finished">finished</a> : bool}
+  val <a href="#val-inflateinto">inflateInto</a> :
+    inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -&gt; unit) -&gt; {<a href="#fld-inflateinto.consumed">consumed</a> : int, <a href="#fld-inflateinto.finished">finished</a> : bool}
   val <a href="#val-finishinflate">finishInflate</a> : inflater -&gt; Word8Vector.vector
+  val <a href="#val-inflaterstats">inflaterStats</a> : inflater -&gt; stats
   val <a href="#val-newdeflater">newDeflater</a> : Deflate.level -&gt; deflater
   val <a href="#val-deflatechunk">deflateChunk</a> : deflater * Word8VectorSlice.slice -&gt; Word8Vector.vector
   val <a href="#val-finishdeflate">finishDeflate</a> : deflater -&gt; Word8Vector.vector
+  val <a href="#val-deflaterstats">deflaterStats</a> : deflater -&gt; stats
 end
 </pre>
 
@@ -75,6 +84,24 @@ type deflater
 ```
 
 Mutable streaming Brotli encoder state.
+
+### <a name="type-stats"></a>`stats`
+
+```sml
+type stats = {
+  totalIn : IntInf.int,
+  totalOut : IntInf.int,
+  finished : bool
+}
+```
+
+Byte counters and completion status of a streaming Brotli codec.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-stats.totalin"></a>`totalIn` | `IntInf.int` |  |
+| <a name="fld-stats.totalout"></a>`totalOut` | `IntInf.int` |  |
+| <a name="fld-stats.finished"></a>`finished` | `bool` |  |
 
 ### <a name="val-defaultmaxwindowbytes"></a>`defaultMaxWindowBytes`
 
@@ -168,6 +195,20 @@ val inflateChunk : inflater * Word8VectorSlice.slice -> {out : Word8Vector.vecto
 | <a name="fld-inflatechunk.consumed"></a>`consumed` | `int` |  |
 | <a name="fld-inflatechunk.finished"></a>`finished` | `bool` |  |
 
+### <a name="val-inflateinto"></a>`inflateInto`
+
+```sml
+val inflateInto :
+  inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}
+```
+
+`inflateInto (inf, sl, emit)` feeds compressed bytes `sl` into `inf`, streaming output slices directly to `emit`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-inflateinto.consumed"></a>`consumed` | `int` |  |
+| <a name="fld-inflateinto.finished"></a>`finished` | `bool` |  |
+
 ### <a name="val-finishinflate"></a>`finishInflate`
 
 ```sml
@@ -175,6 +216,14 @@ val finishInflate : inflater -> Word8Vector.vector
 ```
 
 `finishInflate inf` finishes decoding any remaining buffered input and asserts clean RFC 7932 stream termination.
+
+### <a name="val-inflaterstats"></a>`inflaterStats`
+
+```sml
+val inflaterStats : inflater -> stats
+```
+
+`inflaterStats inf` returns input/output byte counts and completion status of `inf`.
 
 ### <a name="val-newdeflater"></a>`newDeflater`
 
@@ -199,6 +248,14 @@ val finishDeflate : deflater -> Word8Vector.vector
 ```
 
 `finishDeflate def` flushes any remaining buffered bytes, emits the final empty meta-block, and seals `def`.
+
+### <a name="val-deflaterstats"></a>`deflaterStats`
+
+```sml
+val deflaterStats : deflater -> stats
+```
+
+`deflaterStats def` returns input/output byte counts and completion status of `def`.
 
 ---
 

@@ -16,7 +16,27 @@ struct
   structure T = HsLintTypes
   structure C = HsLintClasses
   structure K = HsLintKinds
-  structure M = HsStringMap
+  structure M = StringMap
+
+  fun foldPrefix f init (m, p) =
+    let
+      fun nextPrefix s =
+        let
+          fun find i =
+            if i < 0 then NONE
+            else if Char.ord (String.sub (s, i)) < 255 then
+              SOME (String.substring (s, 0, i) ^ String.str (Char.chr (Char.ord (String.sub (s, i)) + 1)))
+            else find (i - 1)
+        in
+          find (String.size s - 1)
+        end
+    in
+      if p = "" then M.foldli f init m
+      else
+        case nextPrefix p of
+          SOME hi => M.foldRange f init (p, hi) m
+        | NONE => M.foldli (fn (k, v, acc) => if String.isPrefix p k then f (k, v, acc) else acc) init m
+    end
 
   (* a module of the program: its identity, its renamed and resolved
      tree, whether it is the library's, and its language *)
@@ -551,9 +571,10 @@ struct
           end
         else (binders, context, ty)
       val scope =
-        List.foldl (fn ((n, t), acc) => if List.exists (fn (m, _) => m = n) acc then acc else acc @ [(n, t)]) []
-          (List.filter (fn (n, _) => case binders of SOME bs => not (List.exists (fn b => b = n) bs) | NONE => true)
-             (!tyScope))
+        List.rev
+          (List.foldl (fn ((n, t), acc) => if List.exists (fn (m, _) => m = n) acc then acc else (n, t) :: acc) []
+             (List.filter (fn (n, _) => case binders of SOME bs => not (List.exists (fn b => b = n) bs) | NONE => true)
+                (!tyScope)))
       val {vars, preds, ty = t, named} =
         typeSigWith {fixed = scope, context = context, ty = ty, span = span, binders = binders, scoped = List.map #1 scope,
                      lifted = feature (module, HsLanguage.AllowAmbiguousTypes)}
@@ -664,7 +685,7 @@ struct
       val index = Vector.foldli (fn (i, d, m) => M.insert (m, T.idKey (tdeclId d), i)) M.empty ds
       fun succs i =
         List.mapPartial (fn q => M.find (index, T.idKey q)) (tdeclNames (Vector.sub (ds, i)))
-      val groups = HsLintScc.groups (n, succs)
+      val groups = Graph.sccs Int.compare (List.tabulate (n, fn i => i), succs)
       fun group members =
         let
           val vars = List.map (fn i => (i, K.fresh ())) members
@@ -809,7 +830,7 @@ struct
                          fun var' (A.Name (_, {name = m, ...})) =
                            case List.find (fn (x, _) => x = m) (!ks) of
                              SOME (_, kk) => kk
-                           | NONE => let val kk = K.fresh () in ks := !ks @ [(m, kk)]; kk end
+                           | NONE => let val kk = K.fresh () in ks := (m, kk) :: !ks; kk end
                          val infer = K.infer {con = con, var = var'}
                        in
                          want (infer, t, K.KStar, "a method's type has kind * (kind.sig.star)");
@@ -873,7 +894,7 @@ struct
     in
       List.app
         (fn [i] =>
-              if HsLintScc.selfLoop succs i then
+              if List.exists (fn j => j = i) (succs i) then
                 (case Vector.sub (syns, i) of
                    TSyn {span, id, ...} => refuse (span, "the type synonym `" ^ plain id ^ "` is defined by itself (dec.type.rec.self)")
                  | _ => ())
@@ -882,7 +903,7 @@ struct
               case Vector.sub (syns, hd group) of
                 TSyn {span, ...} => refuse (span, "type synonyms defined by one another (dec.type.rec.mutual)")
               | _ => ())
-        (HsLintScc.groups (n, succs))
+        (Graph.sccs Int.compare (List.tabulate (n, fn i => i), succs))
     end
 
   (* ---- data types and newtypes: constructors and fields (4.2.1, 4.2.3) ---- *)
@@ -959,7 +980,7 @@ struct
                     if existential then T.quantifyInOrder (tvs @ exTvs, (cx, T.fnMany (ts, result)))
                     else T.quantify (tvs, (cx, T.fnMany (ts, result)))
                   val () =
-                    List.app (fn (((SOME f, _, _), t), i) => fieldTypes := !fieldTypes @ [(f, t, nameOf k, i, cx)]
+                    List.app (fn (((SOME f, _, _), t), i) => fieldTypes := (f, t, nameOf k, i, cx) :: !fieldTypes
                                | _ => ())
                       (ListPair.zip (ListPair.zip (args, ts), List.tabulate (length ts, fn i => i)))
                 in
@@ -973,12 +994,13 @@ struct
                   nameOf k
                 end
               val names = List.map con cs
+              val allFields = List.rev (!fieldTypes)
               (* a field: one type in every constructor that has it
                  (dec.field.shared.differ) *)
               fun fieldsOf [] = ()
                 | fieldsOf ((f, t, _, _, _) :: rest) =
                     let
-                      val all = List.filter (fn (g, _, _, _, _) => T.idEq (f, g)) (!fieldTypes)
+                      val all = List.filter (fn (g, _, _, _, _) => T.idEq (f, g)) allFields
                       val () =
                         List.app (fn (_, u, _, _, _) =>
                                     if T.same (t, u) then ()
@@ -995,7 +1017,7 @@ struct
                       fieldsOf (List.filter (fn (g, _, _, _, _) => not (T.idEq (f, g))) rest)
                     end
             in
-              fieldsOf (!fieldTypes);
+              fieldsOf allFields;
               tydefs := M.insert (!tydefs, T.idKey id, Data {kind = kind, cons = names, newtype = newtype})
             end
         | _ => ())
@@ -1034,14 +1056,17 @@ struct
             let fun go (_, []) = refuse (sp, "a functional dependency names `" ^ m ^ "`, which is not a parameter of the class")
                   | go (i, n :: ns) = if n = m then i else go (i + 1, ns)
             in go (0, names) end
-          fun places ns = List.foldl (fn (i, acc) => if List.exists (fn j => j = i) acc then acc else acc @ [i]) [] (List.map place ns)
+          fun places ns =
+            List.rev (List.foldl (fn (i, acc) => if List.exists (fn j => j = i) acc then acc else i :: acc) [] (List.map place ns))
           val fundeps = List.map (fn A.FunDep (l, r) => (places l, places r)) fds
           fun index (A.Name ({span = sp, ...}, {name = m, ...})) =
             let fun go (_, []) = refuse (sp, "the type variable `" ^ m ^ "` is not the class's (cls.class.super.onlyvar)")
                   | go (i, n :: ns) = if n = m then T.TGen i else go (i + 1, ns)
             in go (0, names) end
-          val sups = List.foldl (fn (p, acc) => if List.exists (fn q => T.predEq (p, q)) acc then acc else acc @ [p]) []
-                       (List.map (fn (c, ts) => T.IsIn (nameOf c, List.map (convert index) ts)) (predsOf cx))
+          val sups =
+            List.rev
+              (List.foldl (fn (p, acc) => if List.exists (fn q => T.predEq (p, q)) acc then acc else p :: acc) []
+                 (List.map (fn (c, ts) => T.IsIn (nameOf c, List.map (convert index) ts)) (predsOf cx)))
           val tagged = ListPair.map (fn (sp as T.IsIn (c, _), i) => (sp, T.idKey c ^ "/" ^ Int.toString i))
                          (sups, List.tabulate (length sups, fn i => i))
           val kind = getOpt (M.find (!classKinds, T.idKey id), T.Star)
@@ -1049,9 +1074,9 @@ struct
         in
           C.classes := M.insert (!C.classes, T.idKey id,
                                  {id = id, kind = kind, std = std id, more = SOME {kinds = kinds, supers = tagged, fundeps = fundeps},
-                                  supers = List.foldl (fn (T.IsIn (s, _), acc) => if List.exists (fn x => T.idEq (x, s)) acc then acc
-                                                                                  else acc @ [s])
-                                             [] sups})
+                                  supers = List.rev (List.foldl (fn (T.IsIn (s, _), acc) => if List.exists (fn x => T.idEq (x, s)) acc then acc
+                                                                                             else s :: acc)
+                                                       [] sups)})
         end
       and head98 {id, cx, vars, span, ...} =
         let
@@ -1070,9 +1095,9 @@ struct
                                  {id = id, kind = kind, std = std id, more = NONE,
                                   (* each class the context names once: the
                                      context is a set of assertions (4.1.3) *)
-                                  supers = List.foldl (fn (s, acc) => if List.exists (fn x => T.idEq (x, s)) acc then acc
-                                                                       else acc @ [s])
-                                             [] (List.map super (predsOf cx))})
+                                  supers = List.rev (List.foldl (fn (s, acc) => if List.exists (fn x => T.idEq (x, s)) acc then acc
+                                                                               else s :: acc)
+                                                       [] (List.map super (predsOf cx)))})
         end
       fun cyclic {id, span, ...} =
         if List.exists (fn d => T.idEq (d, id)) (List.concat (List.map C.closure (C.supers id))) then
@@ -1179,7 +1204,7 @@ struct
                       (T.TGen i, T.TVar tv) =>
                         if i >= nc andalso List.exists (fn (_, w) => T.tvEq (w, tv)) named
                            andalso not (List.exists (fn (i', (_, w)) => i' = i orelse T.tvEq (w, tv)) acc)
-                        then acc @ [(i, valOf (List.find (fn (_, w) => T.tvEq (w, tv)) named))]
+                        then (i, valOf (List.find (fn (_, w) => T.tvEq (w, tv)) named)) :: acc
                         else acc
                     | (T.TAp (f, x), T.TAp (g, y)) => walk (x, y, walk (f, g, acc))
                     | _ => acc
@@ -1187,9 +1212,7 @@ struct
                     let
                       (* the method's own variables in its order *)
                       val first =
-                        List.map #2 (List.foldl (fn (x as (i, _), acc) =>
-                                                   let val (lo, hi) = List.partition (fn (j, _) => j < i) acc in lo @ [x] @ hi end)
-                                       [] (walk (mty, ty, [])))
+                        List.map #2 (ListSort.sort (fn ((j, _), (i, _)) => Int.compare (j, i)) (walk (mty, ty, [])))
                       val rest = List.filter (fn (_, w) => not (List.exists (fn (_, w') => T.tvEq (w, w')) first)) named
                       val own = first @ rest
                     in
@@ -1334,7 +1357,8 @@ struct
   (* the generic variables of types, in order, each as often as it occurs *)
   fun gensOf ts = List.concat (List.map (fn T.TGen i => [i] | T.TAp (a, b) => gensOf [a, b] | _ => []) ts)
   fun member (i, is) = List.exists (fn j => j = i) is
-  fun addNew (is, have) = List.foldl (fn (i, have) => if member (i, have) then have else have @ [i]) have is
+  fun addNew (is, have) =
+    have @ List.rev (List.foldl (fn (i, acc) => if member (i, have) orelse member (i, acc) then acc else i :: acc) [] is)
 
   (* `from` and every generic variable the functional dependencies of
      `ps`, and of their superclasses, determine from it, through *)
@@ -1403,7 +1427,7 @@ struct
         | i :: _ => refuse (span, "the context of an instance of " ^ cname ^ ", a class with functional dependencies, names `" ^
                                   name i ^ "`, which its head does not: the Bound Variable Condition (Sulzmann et al. 2007, " ^
                                   "Def. 8)")
-      fun sort is = List.foldl (fn (i, acc) => List.filter (fn j => j < i) acc @ [i] @ List.filter (fn j => j > i) acc) [] is
+      fun sort is = ListSort.sortUnique Int.compare is
       (* each left side's dependencies merged, and whether there were
          several *)
       val merged =
@@ -2124,7 +2148,7 @@ struct
           val defaultNeeds =
             if not anyclass then []
             else
-              M.foldl (fn (k, {class, scheme = T.Forall (_, (_ :: preds, _)), ...} : method, acc) =>
+              M.foldli (fn (k, {class, scheme = T.Forall (_, (_ :: preds, _)), ...} : method, acc) =>
                             if String.isSuffix " default" k andalso T.idEq (class, cls) then
                               acc @ List.mapPartial (fn p as T.IsIn (_, us) =>
                                                         if List.all ofClassVar us then SOME (T.instPred (Vector.fromList heads) p)
@@ -2231,7 +2255,7 @@ struct
   (* ---- every instance's superclasses (4.3.2, cls.inst.super) ---- *)
 
   fun superclasses (checked : C.inst -> bool) =
-    M.foldl
+    M.foldli
       (fn (_, is, ()) =>
          List.app
            (fn i as {head = p as T.IsIn (cls, hs), context, arity, span, derived, ...} =>
@@ -2338,7 +2362,7 @@ struct
   fun qualOf (k : string) = case CharVector.findi (fn (_, c) => c = #" ") k of SOME (i, _) => String.substring (k, 0, i)
                                                                           | NONE => ""
 
-  (* `ownFold f init (m, ids)`: `M.foldl f init m` over the keys of `m`,
+  (* `ownFold f init (m, ids)`: `M.foldli f init m` over the keys of `m`,
      `QUAL NAME`, whose QUAL is one of `ids`, in the same order, at the
      cost of those keys and not of every key: a unit's own, beside those
      of all the units before it (build-cache-issues.md, issue 39) *)
@@ -2347,7 +2371,7 @@ struct
       fun distinct (x :: (rest as y :: _)) = if x = y then distinct rest else x :: distinct rest
         | distinct xs = xs
     in
-      List.foldl (fn (p, acc) => M.foldPrefix f acc (m, p)) init (distinct (T.sortStrings (List.map (fn i => i ^ " ") ids)))
+      List.foldl (fn (p, acc) => foldPrefix f acc (m, p)) init (distinct (T.sortStrings (List.map (fn i => i ^ " ") ids)))
     end
 
   (* `part (ids, files, fromNothing)`: what the environment holds of the
@@ -2393,11 +2417,11 @@ struct
       fun union f =
         case parts of
           [] => M.empty
-        | p :: ps => List.foldl (fn (q, m) => M.foldl (fn (k, v, m) => M.insert (m, k, v)) m (f q)) (f p) ps
+        | p :: ps => List.foldl (fn (q, m) => M.foldli (fn (k, v, m) => M.insert (m, k, v)) m (f q)) (f p) ps
       val insts =
         case parts of
           [] => M.empty
-        | p :: ps => List.foldl (fn (q, m) => M.foldl (fn (k, is, m) => M.insert (m, k, getOpt (M.find (m, k), []) @ is))
+        | p :: ps => List.foldl (fn (q, m) => M.foldli (fn (k, is, m) => M.insert (m, k, getOpt (M.find (m, k), []) @ is))
                                                 m (#insts q))
                        (#insts p) ps
       val classes = union #classes

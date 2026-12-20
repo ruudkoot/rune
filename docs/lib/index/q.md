@@ -132,6 +132,7 @@
 - `QuotedMultiline` (con): [INI_CONFIG](../ini/sig/INI_CONFIG.md#con-quotedmultiline) (`ini`)
 - `quotedOptions` (val): [PL_PRINT](../language/prolog/sig/PL_PRINT.md#val-quotedoptions) (`language/prolog`)
 - `QuoteEnd` (con): [MD_STREAM](../markdown/sig/MD_STREAM.md#con-quoteend) (`markdown`)
+- `quoteIdent` (val): [SQLITE_SQL](../sqlite/sig/SQLITE_SQL.md#val-quoteident) (`sqlite`)
 - `quoteModeOf` (val): [INI_CONFIG](../ini/sig/INI_CONFIG.md#val-quotemodeof) (`ini`)
 - `QuoteStart` (con): [MD_STREAM](../markdown/sig/MD_STREAM.md#con-quotestart) (`markdown`)
 - `quoteType` (val): [VOL_SURFACE](../finance/sig/VOL_SURFACE.md#val-quotetype) (`finance`)

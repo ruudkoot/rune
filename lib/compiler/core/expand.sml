@@ -65,10 +65,10 @@ struct
      by their globals, for its basis (UnitBasis.funcode); and those of the
      marked functors of the units before it, as their bases gave them, which
      a unit's applications of them expand as its own functors' *)
-  val declaredBodies : fundef IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Expand.declaredBodies", declaredBodies, IntTable.copy)
-  val imported : fundef IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Expand.imported", imported, IntTable.copy)
+  val declaredBodies : fundef StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Expand.declaredBodies", declaredBodies, StampTable.copy)
+  val imported : fundef StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Expand.imported", imported, StampTable.copy)
 
   (* Functions inlined across units (functors-units M10;
      Elaborate.inlineValues): the marked functions a unit declares, as its
@@ -76,10 +76,10 @@ struct
      and those of the units before it, as their bases gave them, with the
      names of the functions each binds, which a unit that names one copies
      (withInlined) *)
-  val declaredValues : fundef IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Expand.declaredValues", declaredValues, IntTable.copy)
-  val importedValues : fundef IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Expand.importedValues", importedValues, IntTable.copy)
+  val declaredValues : fundef StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Expand.declaredValues", declaredValues, StampTable.copy)
+  val importedValues : fundef StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Expand.importedValues", importedValues, StampTable.copy)
   (* whether the session has one: a unit that has none to copy is not walked *)
   val anyImported = ref false
   val () = CompilerState.cellRoot ("Expand.anyImported", anyImported)
@@ -92,24 +92,24 @@ struct
      later unit is one of h, as it is in the unit and in a whole program,
      where the expansion's aliases make it so; and a call of h, where h is
      bound to a primitive (Translate.primAliases), the primitive's (primCall) *)
-  val globalAliases : int IntTable.table ref = ref (IntTable.table 64)
-  val () = CompilerState.refRoot ("Expand.globalAliases", globalAliases, IntTable.copy)
+  val globalAliases : int StampTable.table ref = ref (StampTable.table 64)
+  val () = CompilerState.refRoot ("Expand.globalAliases", globalAliases, StampTable.copy)
   (* and functions of the top level that apply a primitive to their
      parameter (or its fields), as what a copy binds to a primitive is
      (`val length = size`): a unit's, for its basis, and those of the units
      before it; a call of one in a later unit is the primitive's, as a call
      of a name Translate.primAliases has is *)
-  val primGlobals : string IntTable.table ref = ref (IntTable.table 64)
-  val () = CompilerState.refRoot ("Expand.primGlobals", primGlobals, IntTable.copy)
+  val primGlobals : string StampTable.table ref = ref (StampTable.table 64)
+  val () = CompilerState.refRoot ("Expand.primGlobals", primGlobals, StampTable.copy)
 
   (* the marked function of an earlier unit a global is, itself or through
      the globals that are others (`val map = map` in List) *)
   fun inlinedValue (g : int) : int option =
     let
       fun go (g, n) =
-        case IntTable.find (!importedValues, g) of
+        case StampTable.find (!importedValues, g) of
           SOME _ => SOME g
-        | NONE => (case IntTable.find (!globalAliases, g) of
+        | NONE => (case StampTable.find (!globalAliases, g) of
                      SOME h => if n > 16 then NONE else go (h, n + 1)
                    | NONE => NONE)
     in go (g, 0) end
@@ -174,8 +174,8 @@ struct
   (* the marked functors' functions p defines, kept (a unit's, before its
      passes) *)
   fun keepMarked (p : program) : unit =
-    List.app (fn Funs fs => List.app (fn (f : fundef) => if isSome (IntTable.find (!Elaborate.markedFunctions, #name f))
-                                                         then IntTable.insert (!declaredBodies, #name f, f) else ()) fs
+    List.app (fn Funs fs => List.app (fn (f : fundef) => if isSome (StampTable.find (!Elaborate.markedFunctions, #name f))
+                                                         then StampTable.insert (!declaredBodies, #name f, f) else ()) fs
                | _ => ()) p
 
   (* a type name of its own for a datatype a copy declares: after the
@@ -263,15 +263,15 @@ struct
 
   type state =
     {(* the locals of copies made globals *)
-     globalized : unit IntTable.table,
+     globalized : unit StampTable.table,
      (* what a variable dropped is, at the types it is used at *)
-     alias : (Ty.ty list -> atom) IntTable.table,
+     alias : (Ty.ty list -> atom) StampTable.table,
      (* a global known to be a tuple of these, or a cast to any of this
         atom of this type *)
-     tuples : atom vector IntTable.table,
-     casts : (atom * Ty.ty) IntTable.table,
+     tuples : atom vector StampTable.table,
+     casts : (atom * Ty.ty) StampTable.table,
      (* every global's scheme *)
-     schemes : scheme IntTable.table,
+     schemes : scheme StampTable.table,
      (* the datatypes the copies declared, each by the one it copies, and
         the instances of applications expanded *)
      copied : (int * int * {params : int list, cons : (int * string * Ty.ty option) list}) list ref,
@@ -283,27 +283,27 @@ struct
      dcopies : int StringMap.map ref}
 
   fun newState () : state =
-    {globalized = IntTable.table 1024, alias = IntTable.table 1024, tuples = IntTable.table 256,
-     casts = IntTable.table 1024, schemes = IntTable.table 4096, copied = ref [], instances = ref [], rebound = ref [],
+    {globalized = StampTable.table 1024, alias = StampTable.table 1024, tuples = StampTable.table 256,
+     casts = StampTable.table 1024, schemes = StampTable.table 4096, copied = ref [], instances = ref [], rebound = ref [],
      dcopies = ref StringMap.empty}
 
   (* ---- copying a body ---- *)
 
   (* the type names a datatype's constructors name, by its stamp, for a
      program *)
-  val datatypeNames : int list IntTable.table ref = ref (IntTable.table 256)
-  val () = CompilerState.refRoot ("Expand.datatypeNames", datatypeNames, IntTable.copy)
+  val datatypeNames : int list StampTable.table ref = ref (StampTable.table 256)
+  val () = CompilerState.refRoot ("Expand.datatypeNames", datatypeNames, StampTable.copy)
   fun namesOfDatatype (s : int) : int list =
-    case IntTable.find (!datatypeNames, s) of
+    case StampTable.find (!datatypeNames, s) of
       SOME l => l
     | NONE =>
         let
           val l = case Ty.datatypeOf s of
                     NONE => []
                   | SOME {cons, ...} =>
-                      IntMap.listKeys (Vector.foldl (fn ((_, SOME a), acc) => namesIn (Ty.argOf a, acc) | (_, acc) => acc)
+                      IntMap.keys (Vector.foldl (fn ((_, SOME a), acc) => namesIn (Ty.argOf a, acc) | (_, acc) => acc)
                                                     IntMap.empty cons)
-        in IntTable.insert (!datatypeNames, s, l); l end
+        in StampTable.insert (!datatypeNames, s, l); l end
 
   (* e0 with fresh names for what it binds, the variables given (each
      monomorphic) the atoms given, the types substituted as sigma says,
@@ -323,7 +323,7 @@ struct
                    e0 : exp) : exp * unit =
     let
       val sigma = ref sigma0
-      val memo : Ty.ty IntTable.table = IntTable.table 256
+      val memo : Ty.ty StampTable.table = StampTable.table 256
       (* the instances the applications in e0 make (their markers' body
          datatypes): each copy of a body has instances of its own, as each
          application of a functor makes new ones, whatever its argument
@@ -331,49 +331,49 @@ struct
          in every copy and be entered again by each, with the constructors
          of each copy's own copies of what it names (the review of M6,
          finding 3) *)
-      val generated : unit IntTable.table = IntTable.table 16
+      val generated : unit StampTable.table = StampTable.table 16
       val () =
         let
           fun note r =
             case markerType r of
               SOME enc => List.app (fn (_, Body (_, to)) => (case Ty.view to of
-                                                                 Ty.Con (c, _, _) => IntTable.insert (generated, c, ())
+                                                                 Ty.Con (c, _, _) => StampTable.insert (generated, c, ())
                                                                | _ => ())
                                      | _ => ()) (#2 (entries enc))
             | NONE => ()
         in appRhs note e0 end
-      fun isGenerated s = isSome (IntTable.find (generated, s)) andalso not (IntMap.member (sigma0, s))
+      fun isGenerated s = isSome (StampTable.find (generated, s)) andalso not (IntMap.member (sigma0, s))
       (* whether a datatype names what sigma substitutes, or an instance
          the copy makes its own, through those it names: worked out by a
          walk of all it reaches (a datatype of the body over an instance
          an application in it makes, of nothing the parameter gives, is
          the copy's too, as the instance is: MLton's whole compile) *)
-      val dep : bool IntTable.table = IntTable.table 64
+      val dep : bool StampTable.table = StampTable.table 64
       (* NONE where its constructors name a substituted name; else the
          names they name *)
       fun direct (s : int) : int list option =
         let val names = namesOfDatatype s
         in if List.exists (fn n => IntMap.member (!sigma, n) orelse isGenerated n) names then NONE else SOME names end
       fun depends (s : int) : bool =
-        case IntTable.find (dep, s) of
+        case StampTable.find (dep, s) of
           SOME b => b
         | NONE =>
             let
-              val seen : unit IntTable.table = IntTable.table 16
+              val seen : unit StampTable.table = StampTable.table 16
               fun reach [] = false
                 | reach (n :: rest) =
-                    if isSome (IntTable.find (seen, n)) then reach rest
+                    if isSome (StampTable.find (seen, n)) then reach rest
                     else
-                      (IntTable.insert (seen, n, ());
+                      (StampTable.insert (seen, n, ());
                        case direct n of
                          NONE => true
                        | SOME more => reach (more @ rest))
               val b = reach [s]
-            in IntTable.insert (dep, s, b); b end
+            in StampTable.insert (dep, s, b); b end
       fun ty (t : Ty.ty) : Ty.ty =
-        case IntTable.find (memo, Ty.id t) of
+        case StampTable.find (memo, Ty.id t) of
           SOME u => u
-        | NONE => let val u = ty' t in IntTable.insert (memo, Ty.id t, u); u end
+        | NONE => let val u = ty' t in StampTable.insert (memo, Ty.id t, u); u end
       and ty' t =
         case Ty.view t of
           Ty.Con (s, n, args) =>
@@ -430,7 +430,7 @@ struct
          makes its own, whose copy is the copy's own too *)
       and copyKey (s : int) : string option =
         let
-          val seen : unit IntTable.table = IntTable.table 16
+          val seen : unit StampTable.table = StampTable.table 16
           val found : (int * string) list ref = ref []
           val own = ref false
           fun tyKey t =
@@ -446,31 +446,31 @@ struct
           fun imageKey (Name c) = "n" ^ Int.toString c
             | imageKey (Body (vs, body)) = "b" ^ String.concatWith "," (List.map Int.toString vs) ^ ":" ^ tyKey body
           fun walk n =
-            if isSome (IntTable.find (seen, n)) then ()
+            if isSome (StampTable.find (seen, n)) then ()
             else
-              (IntTable.insert (seen, n, ());
+              (StampTable.insert (seen, n, ());
                case IntMap.find (sigma0, n) of
                  SOME i => found := (n, imageKey i) :: !found
                | NONE => if isGenerated n then own := true else List.app walk (namesOfDatatype n))
-          val () = IntTable.insert (seen, s, ())
+          val () = StampTable.insert (seen, s, ())
           val () = List.app walk (namesOfDatatype s)
-          val sorted = IntMap.listItemsi (List.foldl (fn ((n, k), m) => IntMap.insert (m, n, k)) IntMap.empty (!found))
+          val sorted = IntMap.toList (List.foldl (fn ((n, k), m) => IntMap.insert (m, n, k)) IntMap.empty (!found))
         in
           if !own then NONE
           else SOME (Int.toString s ^ "|" ^ String.concatWith ";" (List.map (fn (n, k) => Int.toString n ^ "=" ^ k) sorted))
         end
 
-      val vars : atom IntTable.table = IntTable.table 256
-      val labels : int IntTable.table = IntTable.table 64
-      fun rename x = let val x' = fresh () in IntTable.insert (vars, x, Var (x', [])); x' end
-      fun label j = let val j' = fresh () in IntTable.insert (labels, j, j'); j' end
+      val vars : atom StampTable.table = StampTable.table 256
+      val labels : int StampTable.table = StampTable.table 64
+      fun rename x = let val x' = fresh () in StampTable.insert (vars, x, Var (x', [])); x' end
+      fun label j = let val j' = fresh () in StampTable.insert (labels, j, j'); j' end
       (* a parameter, renamed *)
       fun param (x, t) = let val x' = rename x in (x', ty t) end
-      val () = List.app (fn (x, a) => IntTable.insert (vars, x, a)) given
+      val () = List.app (fn (x, a) => StampTable.insert (vars, x, a)) given
       fun atom a =
         case a of
           Var (x, ts) =>
-            (case IntTable.find (vars, x) of
+            (case StampTable.find (vars, x) of
                SOME (Var (x', _)) => Var (x', List.map ty ts)
              | SOME other => if null ts then other else bug ("v" ^ Int.toString x ^ ", given, used at types")
              | NONE => if free then Var (x, List.map ty ts) else bug ("v" ^ Int.toString x ^ " free in a functor's body"))
@@ -516,7 +516,7 @@ struct
               val b' = exp b
             in JoinRec (j', ps', b', exp sc) end
         | Jump (j, xs) =>
-            (case IntTable.find (labels, j) of
+            (case StampTable.find (labels, j) of
                SOME j' => Jump (j', List.map atom xs)
              | NONE => bug ("j" ^ Int.toString j ^ " free in a functor's body"))
         | If (a, t, f) => If (atom a, exp t, exp f)
@@ -560,16 +560,16 @@ struct
   fun rwAtom (st : state) (a : atom) : atom =
     case a of
       Var (x, ts) =>
-        (case IntTable.find (#alias st, x) of
+        (case StampTable.find (#alias st, x) of
            SOME f => f ts
-         | NONE => if isSome (IntTable.find (#globalized st, x)) then Global (x, ts) else a)
+         | NONE => if isSome (StampTable.find (#globalized st, x)) then Global (x, ts) else a)
     | Global (g, ts) =>
-        (case IntTable.find (#alias st, g) of
+        (case StampTable.find (#alias st, g) of
            SOME f => f ts
          | NONE =>
              (* a unit's: a global of a unit before it that is another *)
              if !Pass.whole then a
-             else case IntTable.find (!globalAliases, g) of SOME h => Global (h, ts) | NONE => a)
+             else case StampTable.find (!globalAliases, g) of SOME h => Global (h, ts) | NONE => a)
     | _ => a
 
   (* each form its own arm, as Mid.mapRhs has them, with rwAtom called and
@@ -602,7 +602,7 @@ struct
   fun fold (st : state) (r : rhs) : rhs * bool =
     case r of
       Select (i, Global (g, [])) =>
-        (case IntTable.find (#tuples st, g) of
+        (case StampTable.find (#tuples st, g) of
            SOME v => if i < Vector.length v then (Atom (Vector.sub (v, i)), true) else (r, false)
          | NONE => (r, false))
     | Prim ("functor_cast", t, [a]) =>
@@ -613,7 +613,7 @@ struct
              else
                (case a of
                   Global (g, _) =>
-                    (case IntTable.find (#casts st, g) of
+                    (case StampTable.find (#casts st, g) of
                        SOME (z, from) =>
                          if Ty.equal (from, c) then (Atom z, true)
                          else
@@ -633,7 +633,7 @@ struct
                                    generator's earlier_unit_arg: an argument
                                    that names a polymorphic function of an
                                    earlier unit, at int -> int) *)
-                                (case (case IntTable.find (#schemes st, f) of
+                                (case (case StampTable.find (#schemes st, f) of
                                          SOME s => SOME s
                                        | NONE => (SOME (ToMid.globalScheme f) handle Error.Bug _ => NONE)) of
                                    SOME (vs as _ :: _, tf) =>
@@ -652,12 +652,12 @@ struct
   (* The globals a function of the program sets (SetGlobal in a function's
      body: a dynamic module's slots, which RuneDynamic.load sets and
      Dynamic.reload sets again), whose value may change after it is read *)
-  val changing : unit IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Expand.changing", changing, IntTable.copy)
+  val changing : unit StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Expand.changing", changing, StampTable.copy)
   fun noteChanging (p : program) : unit =
     let
-      val t : unit IntTable.table = IntTable.table 16
-      fun rhs r = case r of SetGlobal (g, _) => IntTable.insert (t, g, ()) | _ => ()
+      val t : unit StampTable.table = StampTable.table 16
+      fun rhs r = case r of SetGlobal (g, _) => StampTable.insert (t, g, ()) | _ => ()
       (* in a function's body, every step; outside, those of the functions
          made there *)
       fun inFun (f : fundef) = appRhs rhs (#body f)
@@ -690,9 +690,9 @@ struct
      basis says it is a function or another global (a value of another
      unit may be a dynamic module's slot) *)
   fun steady (st : state) (g : int) : bool =
-    not (isSome (IntTable.find (!changing, g)))
-    andalso (isSome (IntTable.find (#schemes st, g)) orelse !knownFunction g
-             orelse isSome (IntTable.find (!globalAliases, g)))
+    not (isSome (StampTable.find (!changing, g)))
+    andalso (isSome (StampTable.find (#schemes st, g)) orelse !knownFunction g
+             orelse isSome (StampTable.find (!globalAliases, g)))
 
   (* Whether x of scheme s may be dropped for the atom a: where s abstracts
      over variables, each use's types must reach all a names of them, as
@@ -708,7 +708,7 @@ struct
     case (vs, a) of
       ([], _) => true
     | (_, Global (g, ts)) =>
-        (case IntTable.find (#schemes st, g) of
+        (case StampTable.find (#schemes st, g) of
            SOME (gs, t) => List.length gs = List.length ts andalso List.all (fn v => List.exists (fn w => w = v) gs) (Ty.gens t)
          | NONE => false)
     | (_, Const _) => true
@@ -718,20 +718,20 @@ struct
 
   (* x of scheme s, which is the atom a, dropped *)
   fun setAlias (st : state) (x : int, (vs, _) : scheme, a : atom) : unit =
-    IntTable.insert (#alias st, x,
+    StampTable.insert (#alias st, x,
                      case vs of
                        [] => (fn _ => a)
                      | _ => (fn ts => substAtom (ListPair.foldl (fn (v, t, m) => IntMap.insert (m, v, t)) IntMap.empty (vs, ts)) a))
 
   (* what a global whose value is r is known to be *)
   fun know (st : state) (g : int, s : scheme, r : rhs) : unit =
-    (IntTable.insert (#schemes st, g, s);
+    (StampTable.insert (#schemes st, g, s);
      case r of
-       Tuple xs => IntTable.insert (#tuples st, g, Vector.fromList xs)
+       Tuple xs => StampTable.insert (#tuples st, g, Vector.fromList xs)
      | Prim ("functor_cast", t, [a]) =>
          (case Ty.view t of
             Ty.Arrow (d, c) => if Ty.isAny c andalso not (Ty.isAny d)
-                               then IntTable.insert (#casts st, g, (a, d)) else ()
+                               then StampTable.insert (#casts st, g, (a, d)) else ()
           | _ => ())
      | _ => ())
 
@@ -749,11 +749,11 @@ struct
         (case (if !Pass.whole then NONE
                else case IntMap.find (!Translate.primAliases, h) of
                       SOME p => SOME p
-                    | NONE => IntTable.find (!primGlobals, h)) of
+                    | NONE => StampTable.find (!primGlobals, h)) of
            NONE => NONE
          | SOME p =>
              let
-               val sc = case IntTable.find (#schemes st, h) of
+               val sc = case StampTable.find (#schemes st, h) of
                           SOME s => SOME s
                         | NONE => (SOME (ToMid.globalScheme h) handle Error.Bug _ => NONE)
              in
@@ -881,13 +881,13 @@ struct
      used, so that a polymorphic alias of it is one (Shake) *)
   fun globalize (st : state) (x : int, sc as (tvs, t) : scheme) : scheme =
     let
-      val () = IntTable.insert (#globalized st, x, ())
+      val () = StampTable.insert (#globalized st, x, ())
       val free = freeGens sc
       val sc' = (tvs @ free, t)
-      val () = IntTable.insert (#schemes st, x, sc')
+      val () = StampTable.insert (#schemes st, x, sc')
       val () = case free of
                  [] => ()
-               | _ => IntTable.insert (#alias st, x, fn ts => Global (x, if List.length ts = List.length tvs
+               | _ => StampTable.insert (#alias st, x, fn ts => Global (x, if List.length ts = List.length tvs
                                                                           then ts @ List.map Ty.gen free else ts))
     in sc' end
 
@@ -994,17 +994,17 @@ struct
      functor's function defined in the program: its steps before the call
      (with the place of each), the function, the argument, and its marker
      if it is among the steps *)
-  fun applicationOf (fns : fundef IntTable.table, e : exp) =
+  fun applicationOf (fns : fundef StampTable.table, e : exp) =
     let
       fun go (mark, steps, e) =
         case e of
           Mark (pos, b) => go (SOME pos, steps, b)
         | Let (x, s, r, b) => go (mark, (mark, x, s, r) :: steps, b)
         | Return (App (Global (g, _), [a])) =>
-            (case IntTable.find (fns, g) of
+            (case StampTable.find (fns, g) of
                SOME f => SOME (List.rev steps, f, a, mark)
              | NONE =>
-                 case IntTable.find (!imported, g) of
+                 case StampTable.find (!imported, g) of
                    SOME f => SOME (List.rev steps, f, a, mark)
                  | NONE => NONE)
         | _ => NONE
@@ -1024,10 +1024,10 @@ struct
           Val (g, (gs, _), e) =>
             (case under e of
                Return (Atom (Global (h, ts))) =>
-                 if isSome (IntTable.find (#globalized st, h))
+                 if isSome (StampTable.find (#globalized st, h))
                     andalso List.length ts = List.length gs
                     andalso ListPair.all (fn (t, v) => Ty.equal (t, Ty.gen v)) (ts, gs)
-                    andalso (case IntTable.find (#schemes st, h) of
+                    andalso (case StampTable.find (#schemes st, h) of
                                SOME (hs, _) => List.length hs = List.length gs
                              | NONE => false)
                  then SOME (g, h) else NONE
@@ -1036,10 +1036,10 @@ struct
       val found0 = List.mapPartial candidate p
       (* not a copy that is itself a value of another, nor a value that is
          itself such a copy: one step of renaming *)
-      val aliasNames : unit IntTable.table = IntTable.table 64
-      val targets : unit IntTable.table = IntTable.table 64
-      val () = List.app (fn (g, h) => (IntTable.insert (aliasNames, g, ()); IntTable.insert (targets, h, ()))) found0
-      val found = List.filter (fn (g, h) => not (isSome (IntTable.find (aliasNames, h))) andalso not (isSome (IntTable.find (targets, g))))
+      val aliasNames : unit StampTable.table = StampTable.table 64
+      val targets : unit StampTable.table = StampTable.table 64
+      val () = List.app (fn (g, h) => (StampTable.insert (aliasNames, g, ()); StampTable.insert (targets, h, ()))) found0
+      val found = List.filter (fn (g, h) => not (isSome (StampTable.find (aliasNames, h))) andalso not (isSome (StampTable.find (targets, g))))
                               found0
       (* a copy several values are (`fun fromLarge ... val fromLargeWord =
          fromLarge`) takes the first one's name, and the others are that
@@ -1079,10 +1079,10 @@ struct
     end
 
   (* whether e calls one of the functors' functions fns *)
-  fun calls (fns : fundef IntTable.table, e : exp) : bool =
+  fun calls (fns : fundef StampTable.table, e : exp) : bool =
     let
       fun app r = case r of
-                    App (Global (g, _), _) => isSome (IntTable.find (fns, g)) orelse isSome (IntTable.find (!imported, g))
+                    App (Global (g, _), _) => isSome (StampTable.find (fns, g)) orelse isSome (StampTable.find (!imported, g))
                   | _ => false
     in existsRhs app e end
 
@@ -1135,30 +1135,30 @@ struct
   val groupSize = 400
   fun keepValues (p : program) : unit =
     let
-      val defs : fundef IntTable.table = IntTable.table 256
-      val own : scheme IntTable.table = IntTable.table 256
-      val () = List.app (fn Funs fs => List.app (fn (f : fundef) => (IntTable.insert (defs, #name f, f);
-                                                                     IntTable.insert (own, #name f, (#tyvars f, funTy f)))) fs
-                          | Val (g, s, _) => IntTable.insert (own, g, s)
-                          | Do (gs, _) => List.app (fn (g, s) => IntTable.insert (own, g, s)) gs) p
-      val typed : unit IntTable.table = IntTable.table 16
+      val defs : fundef StampTable.table = StampTable.table 256
+      val own : scheme StampTable.table = StampTable.table 256
+      val () = List.app (fn Funs fs => List.app (fn (f : fundef) => (StampTable.insert (defs, #name f, f);
+                                                                     StampTable.insert (own, #name f, (#tyvars f, funTy f)))) fs
+                          | Val (g, s, _) => StampTable.insert (own, g, s)
+                          | Do (gs, _) => List.app (fn (g, s) => StampTable.insert (own, g, s)) gs) p
+      val typed : unit StampTable.table = StampTable.table 16
       val schemes : (int * scheme) list ref = ref []
       (* a global a later unit names: one with a type the basis writes *)
-      fun nameable g = isSome (IntTable.find (Ty.binders, g)) orelse isSome (IntTable.find (Ty.exnArgs, g))
+      fun nameable g = isSome (StampTable.find (Ty.binders, g)) orelse isSome (StampTable.find (Ty.exnArgs, g))
       fun defOf (g, n) =
-        case IntTable.find (defs, g) of
+        case StampTable.find (defs, g) of
           SOME f => SOME (g, f)
-        | NONE => (case IntTable.find (!globalAliases, g) of
+        | NONE => (case StampTable.find (!globalAliases, g) of
                      SOME h => if n > 16 then NONE else defOf (h, n + 1)
                    | NONE => NONE)
-      val kept : unit IntTable.table = IntTable.table 16
+      val kept : unit StampTable.table = StampTable.table 16
       val order : int list ref = ref []
       (* the unit's globals a function's body names *)
       fun callees (f : fundef) : int list =
         let
           val found : int list ref = ref []
           fun atom (Global (g, _)) =
-                if isSome (IntTable.find (own, g)) andalso g <> #name f andalso not (List.exists (fn g' => g' = g) (!found))
+                if isSome (StampTable.find (own, g)) andalso g <> #name f andalso not (List.exists (fn g' => g' = g) (!found))
                 then found := g :: !found else ()
             | atom _ = ()
           val _ = mapAtoms (fn a => (atom a; a)) [Funs [f]]
@@ -1167,21 +1167,21 @@ struct
          scheme written beside the group where the basis types it no
          other way *)
       fun typedOutside g =
-        if nameable g orelse isSome (IntTable.find (typed, g)) then ()
-        else case IntTable.find (own, g) of
-               SOME sc => (IntTable.insert (typed, g, ()); schemes := (g, sc) :: !schemes)
+        if nameable g orelse isSome (StampTable.find (typed, g)) then ()
+        else case StampTable.find (own, g) of
+               SOME sc => (StampTable.insert (typed, g, ()); schemes := (g, sc) :: !schemes)
              | NONE => ()
       (* the group of f, its members' globals and definitions *)
       fun group (s, f) : (int * fundef) list option =
         let
           val members = ref [(s, f)]
           val size = ref (Mid.weight [Funs [f]])
-          fun member g = List.exists (fn (g', _) => g' = g) (!members) orelse isSome (IntTable.find (kept, g))
+          fun member g = List.exists (fn (g', _) => g' = g) (!members) orelse isSome (StampTable.find (kept, g))
           fun add [] = true
             | add (g :: rest) =
                 if member g then add rest
                 else
-                  case IntTable.find (defs, g) of
+                  case StampTable.find (defs, g) of
                     SOME h =>
                       let val n = Mid.weight [Funs [h]]
                       in
@@ -1192,12 +1192,12 @@ struct
                   | NONE => (typedOutside g; add rest)
         in if add (callees f) then SOME (!members) else NONE end
       fun keep (m, f) =
-        if isSome (IntTable.find (kept, m)) then ()
+        if isSome (StampTable.find (kept, m)) then ()
         else
           case group (m, f) of
             SOME members =>
-              List.app (fn (g, h) => if isSome (IntTable.find (kept, g)) then ()
-                                     else (IntTable.insert (kept, g, ()); IntTable.insert (!declaredValues, g, h);
+              List.app (fn (g, h) => if isSome (StampTable.find (kept, g)) then ()
+                                     else (StampTable.insert (kept, g, ()); StampTable.insert (!declaredValues, g, h);
                                            order := g :: !order)) members
           | NONE => ()
     in
@@ -1218,12 +1218,12 @@ struct
      functions are copies too. Its globals are those the basis named. *)
   fun withInlined (st : state, p : program) : program =
       let
-        val copies : int IntTable.table = IntTable.table 16
+        val copies : int StampTable.table = StampTable.table 16
         val pending : (int * int) list ref = ref []
         fun copyOf (h : int) : int =
-          case IntTable.find (copies, h) of
+          case StampTable.find (copies, h) of
             SOME g' => g'
-          | NONE => let val g' = fresh () in IntTable.insert (copies, h, g'); pending := (h, g') :: !pending; g' end
+          | NONE => let val g' = fresh () in StampTable.insert (copies, h, g'); pending := (h, g') :: !pending; g' end
         fun atom a =
           case a of
             Global (g, ts) => (case inlinedValue g of SOME h => Global (copyOf h, ts) | NONE => a)
@@ -1237,7 +1237,7 @@ struct
         val p' = List.map (fn d => if alias d then d else hd (mapAtoms atom [d])) p
         fun copy (h, g') : def =
           let
-            val f = valOf (IntTable.find (!importedValues, h))
+            val f = valOf (StampTable.find (!importedValues, h))
             val ps = List.map (fn (x, t) => (x, fresh (), t)) (#params f)
             val body = copyExp (st, IntMap.empty, List.map (fn (x, x', _) => (x, Var (x', []))) ps, #body f)
           in
@@ -1254,21 +1254,21 @@ struct
 
   fun program (p : program) : program =
     let
-      val () = (expanded := 0; kept := 0; partial := 0; overBudget := 0; most := 0; datatypeNames := IntTable.table 256)
+      val () = (expanded := 0; kept := 0; partial := 0; overBudget := 0; most := 0; datatypeNames := StampTable.table 256)
       val st = newState ()
       val p = if !Pass.whole orelse not (!anyImported) then p else withInlined (st, p)
       val () = noteChanging p
       (* the functors' functions the program defines *)
-      val fns : fundef IntTable.table = IntTable.table 64
-      val () = List.app (fn Funs fs => List.app (fn (f : fundef) => if isFunctor f then IntTable.insert (fns, #name f, f) else ()) fs
+      val fns : fundef StampTable.table = StampTable.table 64
+      val () = List.app (fn Funs fs => List.app (fn (f : fundef) => if isFunctor f then StampTable.insert (fns, #name f, f) else ()) fs
                           | _ => ()) p
-      val sizes : int IntTable.table = IntTable.table 64
+      val sizes : int StampTable.table = StampTable.table 64
       fun sizeOf (f : fundef) =
-        case IntTable.find (sizes, #name f) of
+        case StampTable.find (sizes, #name f) of
           SOME n => n
-        | NONE => let val n = Mid.weight [Funs [f]] in IntTable.insert (sizes, #name f, n); n end
+        | NONE => let val n = Mid.weight [Funs [f]] in StampTable.insert (sizes, #name f, n); n end
       (* each top-level application's budget left, by a number of its own *)
-      val budgets : int IntTable.table = IntTable.table 64
+      val budgets : int StampTable.table = StampTable.table 64
       val nroots = ref 0
       val out : def list ref = ref []
       fun output d = out := d :: !out
@@ -1283,12 +1283,12 @@ struct
                 | under e = e
             in
               case under e of
-                Return (Atom a) => (IntTable.insert (#schemes st, g, s); if aliasable st (s, a) then setAlias st (g, s, a) else ())
+                Return (Atom a) => (StampTable.insert (#schemes st, g, s); if aliasable st (s, a) then setAlias st (g, s, a) else ())
               | Return r => know st (g, s, r)
-              | _ => IntTable.insert (#schemes st, g, s)
+              | _ => StampTable.insert (#schemes st, g, s)
             end
-        | Funs fs => List.app (fn (f : fundef) => IntTable.insert (#schemes st, #name f, (#tyvars f, funTy f))) fs
-        | Do (gs, _) => List.app (fn (g, s) => IntTable.insert (#schemes st, g, s)) gs
+        | Funs fs => List.app (fn (f : fundef) => StampTable.insert (#schemes st, #name f, (#tyvars f, funTy f))) fs
+        | Do (gs, _) => List.app (fn (g, s) => StampTable.insert (#schemes st, g, s)) gs
       fun rewriteDef d =
         case d of
           Val (g, s, e) => Val (g, s, rewrite st e)
@@ -1341,8 +1341,8 @@ struct
                                        | NONE => Option.map #2 (!pending)
                              val (root', left) =
                                case root of
-                                 SOME k => (k, getOpt (IntTable.find (budgets, k), 0))
-                               | NONE => let val k = !nroots in nroots := k + 1; IntTable.insert (budgets, k, !budget); (k, !budget) end
+                                 SOME k => (k, getOpt (StampTable.find (budgets, k), 0))
+                               | NONE => let val k = !nroots in nroots := k + 1; StampTable.insert (budgets, k, !budget); (k, !budget) end
                              val n = sizeOf f
                            in
                              if not (isSome enc) orelse n > left orelse depth >= maxDepth orelse not (Pass.spend ()) then
@@ -1351,7 +1351,7 @@ struct
                                 flush (); plain ())
                              else
                                let
-                                 val () = IntTable.insert (budgets, root', left - n)
+                                 val () = StampTable.insert (budgets, root', left - n)
                                  val () = most := Int.max (!most, !budget - (left - n))
                                  val () = expanded := !expanded + 1
                                  val () = pending := NONE
@@ -1433,12 +1433,12 @@ struct
                                    andalso (case (schemeOf g, schemeOf h) of
                                               (SOME (gv, _), SOME (hv, _)) => gv = gs andalso List.length hv = List.length gs
                                             | _ => false)
-                                then IntTable.insert (!globalAliases, g, h) else ()
+                                then StampTable.insert (!globalAliases, g, h) else ()
                             | _ => ())
                        | Funs fs =>
                            List.app (fn (f : fundef) =>
                                        case primOfFunction f of
-                                         SOME p => IntTable.insert (!primGlobals, #name f, p)
+                                         SOME p => StampTable.insert (!primGlobals, #name f, p)
                                        | NONE => ()) fs
                        | _ => ()) p';
             (* its functions marked to be inlined, for its basis *)

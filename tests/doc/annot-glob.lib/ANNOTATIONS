@@ -1,0 +1,5 @@
+# glob | whom it is about | text
+@title Elsewhere
+Unit.it/a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*b | Other | mismatch without exponential backtracking
+Unit.it/a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a | Other | closed match in linear time
+Unit.openIt/a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*a*x | Other | open-ended match in linear time

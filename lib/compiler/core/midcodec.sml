@@ -27,10 +27,10 @@ struct
      a global (global), a type name, a type variable, a source file -- one
      told of each span, and the types written, by Ty.id, with how many *)
   type wctx = {w : P.writer, stamp : int -> unit, global : int -> unit, tycon : int -> unit, tvar : int -> unit,
-               file : string -> unit, position : Source.span -> unit, written : int IntTable.table, nwritten : int ref}
+               file : string -> unit, position : Source.span -> unit, written : int StampTable.table, nwritten : int ref}
   (* and read with: the types read, in the order written *)
   type rctx = {r : P.reader, stamp : unit -> int, global : unit -> int, tycon : unit -> int, tvar : unit -> int,
-               file : unit -> string, read' : Ty.ty IntTable.table, nread : int ref}
+               file : unit -> string, read' : Ty.ty StampTable.table, nread : int ref}
 
   (* a constant's number, in its digits *)
   fun bigint (c : rctx) : IntInf.int =
@@ -51,7 +51,7 @@ struct
     | Literal.CChar n' => (P.byte (#w c, 6); P.nat (#w c, n'))
 
   and ty (c : wctx, v : Ty.ty) : unit =
-    case IntTable.find (#written c, Ty.id v) of
+    case StampTable.find (#written c, Ty.id v) of
       SOME k => (P.byte (#w c, 6); P.nat (#w c, k))
     | NONE =>
       ((case Ty.view v of
@@ -67,7 +67,7 @@ struct
     | Ty.ExnCon => P.byte (#w c, 5)
     | Ty.App (h', args') => (P.byte (#w c, 7); ty (c, h'); P.list (fn (_, x_3) => ty (c, x_3)) (#w c, args'))
     | Ty.Forall (vs', b') => (P.byte (#w c, 8); P.list (fn (_, x_4) => #tvar c x_4) (#w c, vs'); ty (c, b')));
-       IntTable.insert (#written c, Ty.id v, !(#nwritten c)); #nwritten c := !(#nwritten c) + 1)
+       StampTable.insert (#written c, Ty.id v, !(#nwritten c)); #nwritten c := !(#nwritten c) + 1)
 
   and span (c : wctx, v : Source.span) : unit =
     case v of
@@ -203,7 +203,7 @@ struct
 
   and rty (c : rctx) : Ty.ty =
     case P.rbyte (#r c) of
-      6 => (case IntTable.find (#read' c, P.rnat (#r c)) of SOME t => t | NONE => raise Bad "a value before it is written")
+      6 => (case StampTable.find (#read' c, P.rnat (#r c)) of SOME t => t | NONE => raise Bad "a value before it is written")
     | b =>
         let
           val t =
@@ -217,7 +217,7 @@ struct
             | 7 => let val h' = rty c val args' = P.rlist (fn _ => rty c) (#r c) in Ty.app (h', args') end
             | 8 => let val vs' = P.rlist (fn _ => #tvar c ()) (#r c) val b' = rty c in Ty.forall (vs', b') end
             | _ => raise Bad "not a type"
-        in IntTable.insert (#read' c, !(#nread c), t); #nread c := !(#nread c) + 1; t end
+        in StampTable.insert (#read' c, !(#nread c), t); #nread c := !(#nread c) + 1; t end
 
   and rspan (c : rctx) : Source.span =
     let
@@ -342,18 +342,18 @@ struct
         in Mid.Do (gs', e') end
     | _ => raise Bad "not a definition"
 
-  and bindsExp (t : unit IntTable.table, v : Mid.exp) : unit =
+  and bindsExp (t : unit StampTable.table, v : Mid.exp) : unit =
     case v of
-      Mid.Let (x', _, _, b') => (IntTable.insert (t, x', ()); bindsExp (t, b'))
+      Mid.Let (x', _, _, b') => (StampTable.insert (t, x', ()); bindsExp (t, b'))
     | Mid.Fun (fs', b') => (List.app (fn x_1 => bindsFundef (t, x_1)) fs'; bindsExp (t, b'))
     | Mid.Join (j', ps', b', sc') =>
-        (IntTable.insert (t, j', ());
-         List.app (fn x_2 => (case x_2 of (x_3, _) => IntTable.insert (t, x_3, ()))) ps';
+        (StampTable.insert (t, j', ());
+         List.app (fn x_2 => (case x_2 of (x_3, _) => StampTable.insert (t, x_3, ()))) ps';
          bindsExp (t, b');
          bindsExp (t, sc'))
     | Mid.Jump (_, _) => ()
     | Mid.If (_, t', f') => (bindsExp (t, t'); bindsExp (t, f'))
-    | Mid.Handle (b', x', h') => (bindsExp (t, b'); IntTable.insert (t, x', ()); bindsExp (t, h'))
+    | Mid.Handle (b', x', h') => (bindsExp (t, b'); StampTable.insert (t, x', ()); bindsExp (t, h'))
     | Mid.Raise _ => ()
     | Mid.Return _ => ()
     | Mid.Mark (_, b') => bindsExp (t, b')
@@ -361,43 +361,43 @@ struct
         (List.app (fn x_4 => (case x_4 of (_, x_5) => bindsExp (t, x_5))) arms';
          Option.app (fn x_6 => bindsExp (t, x_6)) d')
     | Mid.JoinRec (j', ps', b', sc') =>
-        (IntTable.insert (t, j', ());
-         List.app (fn x_7 => (case x_7 of (x_8, _) => IntTable.insert (t, x_8, ()))) ps';
+        (StampTable.insert (t, j', ());
+         List.app (fn x_7 => (case x_7 of (x_8, _) => StampTable.insert (t, x_8, ()))) ps';
          bindsExp (t, b');
          bindsExp (t, sc'))
 
-  and bindsFundef (t : unit IntTable.table, v : Mid.fundef) : unit =
+  and bindsFundef (t : unit StampTable.table, v : Mid.fundef) : unit =
     case v of
       {name = name', label = _, tyvars = _, params = params', result = _, body = body'} =>
-        (IntTable.insert (t, name', ());
-         List.app (fn x_1 => (case x_1 of (x_2, _) => IntTable.insert (t, x_2, ()))) params';
+        (StampTable.insert (t, name', ());
+         List.app (fn x_1 => (case x_1 of (x_2, _) => StampTable.insert (t, x_2, ()))) params';
          bindsExp (t, body'))
 
-  and bindsTopfun (t : unit IntTable.table, v : Mid.fundef) : unit =
+  and bindsTopfun (t : unit StampTable.table, v : Mid.fundef) : unit =
     case v of
       {name = _, label = _, tyvars = _, params = params', result = _, body = body'} =>
-        (List.app (fn x_1 => (case x_1 of (x_2, _) => IntTable.insert (t, x_2, ()))) params';
+        (List.app (fn x_1 => (case x_1 of (x_2, _) => StampTable.insert (t, x_2, ()))) params';
          bindsExp (t, body'))
   (* ---- end of codecs of Mid ---- *)
 
   (* the names f binds *)
-  fun binders (f : fundef) : unit IntTable.table =
-    let val t : unit IntTable.table = IntTable.table 256 in bindsTopfun (t, f); t end
+  fun binders (f : fundef) : unit StampTable.table =
+    let val t : unit StampTable.table = StampTable.table 256 in bindsTopfun (t, f); t end
 
   fun write (w : P.writer, {stamp = global, tycon, tvar, file, position} : namer) (f : fundef) : unit =
     let
       val own = binders f
-      val locals : int IntTable.table = IntTable.table 256
+      val locals : int StampTable.table = StampTable.table 256
       val nlocals = ref 0
       fun stamp x =
-        if isSome (IntTable.find (own, x)) then
+        if isSome (StampTable.find (own, x)) then
           (P.byte (w, 0);
-           P.nat (w, case IntTable.find (locals, x) of
+           P.nat (w, case StampTable.find (locals, x) of
                        SOME i => i
-                     | NONE => let val i = !nlocals in IntTable.insert (locals, x, i); nlocals := i + 1; i end))
+                     | NONE => let val i = !nlocals in StampTable.insert (locals, x, i); nlocals := i + 1; i end))
         else (P.byte (w, 1); global x)
       val c : wctx = {w = w, stamp = stamp, global = global, tycon = tycon, tvar = tvar, file = file, position = position,
-                      written = IntTable.table 256, nwritten = ref 0}
+                      written = StampTable.table 256, nwritten = ref 0}
     in
       (* the function's name is the caller's (a global), its parameters its
          own, and each function's label comes with it *)
@@ -409,6 +409,6 @@ struct
     let
       fun stamp () = case P.rbyte r of 0 => local' (P.rnat r) | 1 => global () | _ => raise Bad "not a name"
       val c : rctx = {r = r, stamp = stamp, global = global, tycon = tycon, tvar = tvar, file = file,
-                      read' = IntTable.table 256, nread = ref 0}
+                      read' = StampTable.table 256, nread = ref 0}
     in rtopfun c end
 end

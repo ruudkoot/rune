@@ -4,27 +4,35 @@
 
 |  |  |
 | --- | --- |
-| Signature | [`MURMUR2`](../sig/MURMUR2.md) |
+| Signature | [`SEEDED_HASH`](../sig/SEEDED_HASH.md) |
 | Status | required |
-| Members | 3 |
+| Members | 11 |
 | Tests | not listed |
 | Source | [lib/checksum/murmur2.sml](../../../../lib/checksum/murmur2.sml) |
 
 ## Synopsis
 
 ```sml
-structure Murmur2 :> MURMUR2
+structure Murmur2 :> SEEDED_HASH where type value = Word32.word
 ```
 
 ## Members
 
-What each means is on [`MURMUR2`](../sig/MURMUR2.md); the types are this structure's own.
+What each means is on [`SEEDED_HASH`](../sig/SEEDED_HASH.md); the types are this structure's own.
 
 |  | Member | Is |
 | --- | --- | --- |
-| val | [`hash`](../sig/MURMUR2.md#val-hash) | `{data : Word8Vector.vector, seed : Word32.word} -> Word32.word` |
-| val | [`hashSlice`](../sig/MURMUR2.md#val-hashslice) | `{seed : Word32.word, slice : Word8VectorSlice.slice} -> Word32.word` |
-| val | [`hashString`](../sig/MURMUR2.md#val-hashstring) | `{data : string, seed : Word32.word} -> Word32.word` |
+| type | [`state`](../sig/SEEDED_HASH.md#type-state) | *a type of its own* |
+| type | [`value`](../sig/SEEDED_HASH.md#type-value) | `Word32.word` |
+| val | [`finish`](../sig/SEEDED_HASH.md#val-finish) | `state -> Word32.word` |
+| val | [`hash`](../sig/SEEDED_HASH.md#val-hash) | `Word32.word * Word8Vector.vector -> Word32.word` |
+| val | [`hashSlice`](../sig/SEEDED_HASH.md#val-hashslice) | `Word32.word * Word8VectorSlice.slice -> Word32.word` |
+| val | [`hashString`](../sig/SEEDED_HASH.md#val-hashstring) | `Word32.word * string -> Word32.word` |
+| val | [`init`](../sig/SEEDED_HASH.md#val-init) | `Word32.word -> state` |
+| val | [`update`](../sig/SEEDED_HASH.md#val-update) | `state * Word8Vector.vector -> state` |
+| val | [`updateArraySlice`](../sig/SEEDED_HASH.md#val-updatearrayslice) | `state * Word8ArraySlice.slice -> state` |
+| val | [`updateByte`](../sig/SEEDED_HASH.md#val-updatebyte) | `state * Word8.word -> state` |
+| val | [`updateSlice`](../sig/SEEDED_HASH.md#val-updateslice) | `state * Word8VectorSlice.slice -> state` |
 
 ---
 

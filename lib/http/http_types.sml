@@ -57,17 +57,8 @@ struct
     | RangeFrom of IntInf.int
     | RangeSuffix of IntInf.int
 
-  fun toLowerAscii (s : string) : string = String.map Char.toLower s
-
-  fun trimOws (s : string) : string =
-    let
-      val n = String.size s
-      fun isOws c = c = #" " orelse c = #"\t"
-      fun lo i = if i < n andalso isOws (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isOws (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
+  val toLowerAscii = Ascii.toLower
+  val trimOws = Ascii.trim
 
   (* RFC 9110 section 5.6.2 tchar *)
   fun isTchar (c : char) : bool =
@@ -232,20 +223,29 @@ struct
     let
       val parts = String.fields (fn c => c = #",") hdr
       fun parseOne raw =
-        case String.fields (fn c => c = #";") raw of
-          [] => NONE
-        | tok0 :: params =>
-            let
-              val tok = toLowerAscii (trimOws tok0)
-              fun findQ [] = 1000
-                | findQ (p :: ps) =
-                    let val tp = trimOws p
-                    in
-                      if String.isPrefix "q=" tp orelse String.isPrefix "Q=" tp then
-                        parseQMillis (String.extract (tp, 2, NONE))
-                      else findQ ps
-                    end
-            in if tok = "" then NONE else SOME (tok, findQ params) end
+        let val trimmed = trimOws raw
+        in
+          if trimmed = "" then NONE
+          else if CharVector.exists (fn c => c = #"/") trimmed then
+            case MediaType.parseAccept trimmed of
+              {mediaType, q} :: _ => SOME (MediaType.essence mediaType, Real.round (q * 1000.0))
+            | [] => NONE
+          else
+            case String.fields (fn c => c = #";") trimmed of
+              [] => NONE
+            | tok0 :: params =>
+                let
+                  val tok = toLowerAscii (trimOws tok0)
+                  fun findQ [] = 1000
+                    | findQ (p :: ps) =
+                        let val tp = trimOws p
+                        in
+                          if String.isPrefix "q=" tp orelse String.isPrefix "Q=" tp then
+                            parseQMillis (String.extract (tp, 2, NONE))
+                          else findQ ps
+                        end
+                in if tok = "" then NONE else SOME (tok, findQ params) end
+        end
       val parsed = List.mapPartial parseOne parts
       fun ins (x as (_, q), []) = [x]
         | ins (x as (_, q), (y as (_, qy)) :: rest) =

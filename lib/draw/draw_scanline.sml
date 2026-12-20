@@ -227,29 +227,19 @@ struct
 
   (* ---- Analytical Signed-Trapezoid Scanline Rasterizer (via Geom2dRaster) ---- *)
 
-  fun isFiniteMat ({a, b, c, d, e, f} : G.matrix) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.isFinite c
-    andalso Real.isFinite d andalso Real.isFinite e andalso Real.isFinite f
+  val isFiniteMat = G.isFiniteMatrix
 
   (* Flatten contours (in global pixel coordinates) into closed edge segments
      with strict recursion bound and finite validation. *)
   fun flattenContoursToEdges (tol : real, m : G.matrix, contours : G.segment list list)
       : Geom2dRaster.edge list =
-    if not (isFiniteMat m) then []
-    else
-      let
-        val safeTol = Real.max (0.005, tol)
-        val xContours =
-          List.map (fn segs =>
-            List.mapPartial (fn s =>
-              if K.isFiniteSeg s then
-                let val s' = G.transformSegment (m, s)
-                in if K.isFiniteSeg s' then SOME s' else NONE end
-              else NONE) segs) contours
-        val pairs = G.flattenContours (safeTol, xContours)
-      in
-        List.map (fn (p0, p1) => {x0 = #x p0, y0 = #y p0, x1 = #x p1, y1 = #y p1}) pairs
-      end
+    let
+      val safeTol = Real.max (0.005, tol)
+      val xContours = G.transformContours (m, contours)
+      val pairs = G.flattenContours (safeTol, xContours)
+    in
+      List.map (fn (p0, p1) => {x0 = #x p0, y0 = #y p0, x1 = #x p1, y1 = #y p1}) pairs
+    end
 
   type coverage_region = {
     rx0 : int, (* global pixel x start *)
@@ -446,13 +436,7 @@ struct
   (* ---- Paint Shaders (Solid, LinearGradient, RadialGradient, ImagePattern) ---- *)
 
   fun sortStops (stops : Draw.gradient_stop list) : (real * Color.t) list =
-    let
-      val pairs =
-        List.mapPartial (fn {offset, color} =>
-          if Real.isFinite offset then SOME (clamp01 offset, color) else NONE) stops
-    in
-      ListSort.sort (fn ((ox, _), (oy, _)) => Real.compare (ox, oy)) pairs
-    end
+    Draw.sortGradientStops stops
 
   fun hasSharpStop (pairs : (real * Color.t) list) : bool =
     case pairs of

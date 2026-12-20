@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`LZW`](../sig/LZW.md) |
 | Status | required |
-| Members | 7 |
+| Members | 22 |
 | Tests | not listed |
 | Source | [lib/compress/lzw.sml](../../../../lib/compress/lzw.sml) |
 
@@ -16,7 +16,8 @@
 structure Lzw :> LZW
 ```
 
-MSB-first 9..12-bit variable-width LZW codec (TIFF 6.0 Tag 5 and PDF LZWDecode).
+MSB-first 9..12-bit variable-width LZW codec (TIFF 6.0 Tag 5 and PDF LZWDecode),
+plus Unix [`compress`](../sig/LZW.md#val-compress) `.Z`.
 
 ## Members
 
@@ -24,13 +25,28 @@ What each means is on [`LZW`](../sig/LZW.md); the types are this structure's own
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`decode_options`](../sig/LZW.md#type-decode_options) | `{earlyChange : bool, maxOutput : IntInf.int option}` |
+| type | [`deflater`](../sig/LZW.md#type-deflater) | *a type of its own* |
+| type | [`inflater`](../sig/LZW.md#type-inflater) | *a type of its own* |
 | type | [`options`](../sig/LZW.md#type-options) | `{earlyChange : bool, maxOutput : int option}` |
+| type | [`stats`](../sig/LZW.md#type-stats) | `{finished : bool, totalIn : IntInf.int, totalOut : IntInf.int}` |
 | val | [`compress`](../sig/LZW.md#val-compress) | `{earlyChange : bool} -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`compressUnix`](../sig/LZW.md#val-compressunix) | `{maxBits : int} -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompress`](../sig/LZW.md#val-decompress) | `options -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompressUnix`](../sig/LZW.md#val-decompressunix) | `{maxOutput : IntInf.int option} -> Word8Vector.vector -> Word8Vector.vector` |
+| val | [`decompressWith`](../sig/LZW.md#val-decompresswith) | `decode_options -> Word8Vector.vector -> Word8Vector.vector` |
+| val | [`defaultDecodeOptions`](../sig/LZW.md#val-defaultdecodeoptions) | `decode_options` |
 | val | [`defaultOptions`](../sig/LZW.md#val-defaultoptions) | `options` |
+| val | [`deflateChunk`](../sig/LZW.md#val-deflatechunk) | `deflater * Word8VectorSlice.slice -> Word8Vector.vector` |
+| val | [`deflaterStats`](../sig/LZW.md#val-deflaterstats) | `deflater -> stats` |
+| val | [`finishDeflate`](../sig/LZW.md#val-finishdeflate) | `deflater -> Word8Vector.vector` |
+| val | [`finishInflate`](../sig/LZW.md#val-finishinflate) | `inflater -> unit` |
+| val | [`inflateChunk`](../sig/LZW.md#val-inflatechunk) | `inflater * Word8VectorSlice.slice -> {consumed : int, finished : bool, out : Word8Vector.vector}` |
+| val | [`inflateInto`](../sig/LZW.md#val-inflateinto) | `inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}` |
+| val | [`inflaterStats`](../sig/LZW.md#val-inflaterstats) | `inflater -> stats` |
 | val | [`isUnixCompress`](../sig/LZW.md#val-isunixcompress) | `Word8Vector.vector -> bool` |
+| val | [`newDeflater`](../sig/LZW.md#val-newdeflater) | `{earlyChange : bool} -> deflater` |
+| val | [`newInflater`](../sig/LZW.md#val-newinflater) | `decode_options -> inflater` |
 
 ---
 

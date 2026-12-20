@@ -234,60 +234,37 @@ struct
         case friendlyName of
           NONE => []
         | SOME nm =>
-            [Asn1.TlvConstructed {
-              tag = Asn1Tag.sequenceTag,
-              children = [
-                oidTlv PkiOid.attrFriendlyName,
-                Asn1.TlvConstructed {tag = Asn1Tag.setTag, children = [
-                  Asn1.TlvPrimitive {tag = Asn1Tag.make (Asn1Tag.Universal, false, 30), bytes = Encoding.encodeString (Encoding.Utf16BE, nm)}
-                ]}
-              ]
-            }]
-      val attrPart = if null fnAttr then [] else [Asn1.TlvConstructed {tag = Asn1Tag.setTag, children = fnAttr}]
+            [PkiAsn1.seqTlv [
+              oidTlv PkiOid.attrFriendlyName,
+              PkiAsn1.setTlv [Asn1.TlvPrimitive {tag = Asn1Tag.make (Asn1Tag.Universal, false, 30), bytes = Encoding.encodeString (Encoding.Utf16BE, nm)}]
+            ]]
+      val attrPart = if null fnAttr then [] else [PkiAsn1.setTlv fnAttr]
 
       val keyBags =
         case privateKey of
           NONE => []
         | SOME pk =>
-            let
-              val encKeyDer = PkiKey.encodeEncryptedPkcs8Der rng {password = password, iterations = 2048, priv = pk}
-            in
-              [Asn1.TlvConstructed {
-                tag = Asn1Tag.sequenceTag,
-                children = [
-                  oidTlv PkiOid.pkcs12ShroudedKeyBag,
-                  Asn1.TlvConstructed {tag = Asn1Tag.context (true, 0), children = [Asn1.parseTlvDer encKeyDer]}
-                ] @ attrPart
-              }]
-            end
+            let val encKeyDer = PkiKey.encodeEncryptedPkcs8Der rng {password = password, iterations = 2048, priv = pk}
+            in [PkiAsn1.seqTlv (oidTlv PkiOid.pkcs12ShroudedKeyBag :: PkiAsn1.ctxTlv (0, [Asn1.parseTlvDer encKeyDer]) :: attrPart)] end
 
       val allCerts = (case leafCert of SOME c => [c] | NONE => []) @ caCerts
       val certBags = List.map (fn c =>
-        Asn1.TlvConstructed {
-          tag = Asn1Tag.sequenceTag,
-          children = [
-            oidTlv PkiOid.pkcs12CertBag,
-            Asn1.TlvConstructed {
-              tag = Asn1Tag.context (true, 0),
-              children = [Asn1.TlvConstructed {
-                tag = Asn1Tag.sequenceTag,
-                children = [oidTlv PkiOid.pkcs9X509Cert, Asn1.TlvConstructed {tag = Asn1Tag.context (true, 0), children = [octTlv (#rawDer c)]}]
-              }]
-            }
-          ]
-        }) allCerts
+        PkiAsn1.seqTlv [
+          oidTlv PkiOid.pkcs12CertBag,
+          PkiAsn1.ctxTlv (0, [PkiAsn1.seqTlv [oidTlv PkiOid.pkcs9X509Cert, PkiAsn1.ctxTlv (0, [octTlv (#rawDer c)])]])
+        ]) allCerts
 
       val keySafeCi =
         if null keyBags then []
         else
-          let val scDer = Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = keyBags})
-          in [Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.cmsData, Asn1.TlvConstructed {tag = Asn1Tag.context (true, 0), children = [octTlv scDer]}]}] end
+          let val scDer = Asn1.encodeTlvDer (PkiAsn1.seqTlv keyBags)
+          in [PkiAsn1.seqTlv [oidTlv PkiOid.cmsData, PkiAsn1.ctxTlv (0, [octTlv scDer])]] end
 
       val certSafeCi =
         if null certBags then []
         else
           let
-            val scDer = Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = certBags})
+            val scDer = Asn1.encodeTlvDer (PkiAsn1.seqTlv certBags)
             val salt = CryptoRandom.bytes rng 16
             val iters = 2048
             val (encAlgTlv, ct) =
@@ -296,42 +273,27 @@ struct
                   val iv = CryptoRandom.bytes rng 16
                   val key = Pbkdf2Sha256.derive {password = Byte.stringToBytes password, salt = salt, iterations = iters, dkLen = 32}
                   val c = Aes.cbcEncryptPkcs7 {key = Aes.expandKey key, iv = iv, data = scDer}
-                  val kdfTlv = Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [
+                  val kdfTlv = PkiAsn1.seqTlv [
                     oidTlv PkiOid.idPbkdf2,
-                    Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [
-                      octTlv salt, intTlv iters,
-                      Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.hmacWithSha256, nullTlv]}
-                    ]}
-                  ]}
-                  val eTlv = Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.aes256Cbc, octTlv iv]}
-                in (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.idPbes2, Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [kdfTlv, eTlv]}]}, c) end
+                    PkiAsn1.seqTlv [octTlv salt, intTlv iters, PkiAsn1.seqTlv [oidTlv PkiOid.hmacWithSha256, nullTlv]]
+                  ]
+                  val eTlv = PkiAsn1.seqTlv [oidTlv PkiOid.aes256Cbc, octTlv iv]
+                in (PkiAsn1.seqTlv [oidTlv PkiOid.idPbes2, PkiAsn1.seqTlv [kdfTlv, eTlv]], c) end
               else
                 let
                   val k = PkiAsn1.pkcs12Derive {hash = CryptoHash.Sha1, password = password, salt = salt, iterations = iters, id = PkiAsn1.Pkcs12Key, dkLen = 5}
                   val iv = PkiAsn1.pkcs12Derive {hash = CryptoHash.Sha1, password = password, salt = salt, iterations = iters, id = PkiAsn1.Pkcs12Iv, dkLen = 8}
                   val c = LegacyCipher.rc2CbcEncrypt {key = k, effectiveBits = 40, iv8 = iv, data = scDer}
-                  val pbeAlg = Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [
-                    oidTlv PkiOid.pbeWithShaAnd40BitRc2Cbc,
-                    Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [octTlv salt, intTlv iters]}
-                  ]}
+                  val pbeAlg = PkiAsn1.seqTlv [oidTlv PkiOid.pbeWithShaAnd40BitRc2Cbc, PkiAsn1.seqTlv [octTlv salt, intTlv iters]]
                 in (pbeAlg, c) end
-            val encData = Asn1.TlvConstructed {
-              tag = Asn1Tag.sequenceTag,
-              children = [
-                intTlv 0,
-                Asn1.TlvConstructed {
-                  tag = Asn1Tag.sequenceTag,
-                  children = [oidTlv PkiOid.cmsData, encAlgTlv, Asn1.TlvPrimitive {tag = Asn1Tag.context (false, 0), bytes = ct}]
-                }
-              ]
-            }
-          in [Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.cmsEncryptedData, Asn1.TlvConstructed {tag = Asn1Tag.context (true, 0), children = [encData]}]}] end
+            val encData = PkiAsn1.seqTlv [
+              intTlv 0,
+              PkiAsn1.seqTlv [oidTlv PkiOid.cmsData, encAlgTlv, Asn1.TlvPrimitive {tag = Asn1Tag.context (false, 0), bytes = ct}]
+            ]
+          in [PkiAsn1.seqTlv [oidTlv PkiOid.cmsEncryptedData, PkiAsn1.ctxTlv (0, [encData])]] end
 
-      val authSafeBytes = Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = certSafeCi @ keySafeCi})
-      val authSafeCi = Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [oidTlv PkiOid.cmsData, Asn1.TlvConstructed {tag = Asn1Tag.context (true, 0), children = [octTlv authSafeBytes]}]
-      }
+      val authSafeBytes = Asn1.encodeTlvDer (PkiAsn1.seqTlv (certSafeCi @ keySafeCi))
+      val authSafeCi = PkiAsn1.seqTlv [oidTlv PkiOid.cmsData, PkiAsn1.ctxTlv (0, [octTlv authSafeBytes])]
       val macSalt = CryptoRandom.bytes rng 16
       val macIters = 2048
       val (macH, macKdfH, macLen) = if modernPbes2 then (PkiAlg.Sha256, CryptoHash.Sha256, 32) else (PkiAlg.Sha1, CryptoHash.Sha1, 20)
@@ -339,15 +301,12 @@ struct
       val macDigest =
         if modernPbes2 then HmacSha256.mac {key = macKey, message = authSafeBytes}
         else HmacSha1.mac {key = macKey, message = authSafeBytes}
-      val macDataTlv = Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [
-          Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [PkiAlg.encodeHashAlgId macH, octTlv macDigest]},
-          octTlv macSalt,
-          intTlv macIters
-        ]
-      }
+      val macDataTlv = PkiAsn1.seqTlv [
+        PkiAsn1.seqTlv [PkiAlg.encodeHashAlgId macH, octTlv macDigest],
+        octTlv macSalt,
+        intTlv macIters
+      ]
     in
-      Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [intTlv 3, authSafeCi, macDataTlv]})
+      Asn1.encodeTlvDer (PkiAsn1.seqTlv [intTlv 3, authSafeCi, macDataTlv])
     end
 end

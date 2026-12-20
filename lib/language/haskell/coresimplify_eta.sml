@@ -48,11 +48,11 @@ struct
     let
       val dt = B.datatypes p
       val globalArity =
-        List.foldl (fn (Val (x, _, Lam (bs, _)), m) => CoreMap.insert (m, x, B.valueArity bs) | (_, m) => m) CoreMap.empty p
-      fun arityIn (locals : int CoreMap.map) (x : string) : int =
-        case CoreMap.find (locals, x) of
+        List.foldl (fn (Val (x, _, Lam (bs, _)), m) => StringMap.insert (m, x, B.valueArity bs) | (_, m) => m) StringMap.empty p
+      fun arityIn (locals : int StringMap.map) (x : string) : int =
+        case StringMap.find (locals, x) of
           SOME n => n
-        | NONE => getOpt (CoreMap.find (globalArity, x), 0)
+        | NONE => getOpt (StringMap.find (globalArity, x), 0)
       fun valueArgs args = List.length (List.filter (fn ValArg _ => true | TyArg _ => false) args)
       fun cheap (ar, e) =
         B.isValue e
@@ -72,11 +72,11 @@ struct
             | Atom (Var f) => ar f
             | Let (x, _, r, b) =>
                 if cheap (ar, r) then
-                  etaArity (mode, case r of Lam (bs, _) => CoreMap.insert (locals, x, B.valueArity bs) | _ => locals) b
+                  etaArity (mode, case r of Lam (bs, _) => StringMap.insert (locals, x, B.valueArity bs) | _ => locals) b
                 else 0
             | LetRec (bs, b) =>
                 if List.all (fn (_, _, r) => case r of Lam _ => true | _ => false) bs then
-                  etaArity (mode, List.foldl (fn ((x, _, Lam (lbs, _)), m) => CoreMap.insert (m, x, B.valueArity lbs) | (_, m) => m)
+                  etaArity (mode, List.foldl (fn ((x, _, Lam (lbs, _)), m) => StringMap.insert (m, x, B.valueArity lbs) | (_, m) => m)
                                               locals bs) b
                 else 0
             | Case (Atom _, _, alts) =>
@@ -139,20 +139,20 @@ struct
                   else e
                 end
         end
-      fun walk (locals : int CoreMap.map) (e : exp) : exp =
+      fun walk (locals : int StringMap.map) (e : exp) : exp =
         case e of
           Lam (bs, b) => Lam (bs, walk locals b)
         | App (f, args) => App (walk locals f, args)
         | Let (x, t, r, b) =>
             let
               val r' = binding (locals, t, walk locals r)
-              val locals' = case r' of Lam (bs, _) => CoreMap.insert (locals, x, B.valueArity bs) | _ => locals
+              val locals' = case r' of Lam (bs, _) => StringMap.insert (locals, x, B.valueArity bs) | _ => locals
             in Let (x, t, r', walk locals' b) end
         | LetRec (bs, b) =>
             let
-              val locals' = List.foldl (fn ((x, _, Lam (lbs, _)), m) => CoreMap.insert (m, x, B.valueArity lbs) | (_, m) => m) locals bs
+              val locals' = List.foldl (fn ((x, _, Lam (lbs, _)), m) => StringMap.insert (m, x, B.valueArity lbs) | (_, m) => m) locals bs
               val bs' = List.map (fn (x, t, r) => (x, t, binding (locals', t, walk locals' r))) bs
-              val locals'' = List.foldl (fn ((x, _, Lam (lbs, _)), m) => CoreMap.insert (m, x, B.valueArity lbs) | (_, m) => m) locals bs'
+              val locals'' = List.foldl (fn ((x, _, Lam (lbs, _)), m) => StringMap.insert (m, x, B.valueArity lbs) | (_, m) => m) locals bs'
             in LetRec (bs', walk locals'' b) end
         | Case (s, b, alts) =>
             Case (walk locals s, b, List.map (fn AltCon (c, xs, r) => AltCon (c, xs, walk locals r)
@@ -164,7 +164,7 @@ struct
         | _ => e
       fun decl d =
         case d of
-          Val (x, t, e) => if x = "main" then Val (x, t, walk CoreMap.empty e) else Val (x, t, binding (CoreMap.empty, t, walk CoreMap.empty e))
+          Val (x, t, e) => if x = "main" then Val (x, t, walk StringMap.empty e) else Val (x, t, binding (StringMap.empty, t, walk StringMap.empty e))
         | _ => d
     in List.map decl p end
 end

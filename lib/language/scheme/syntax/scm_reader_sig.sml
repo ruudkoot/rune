@@ -7,7 +7,7 @@
    `#u8(`/`#vu8(`, and `#;` datum comments, and converting decimal flonums
    accurately via Clinger (1990) exact rational conversion.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature SCM_READER =
 sig
   (* ---- Errors and streams ---- *)

@@ -1,6 +1,6 @@
 # structure ClNum
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClNum**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClNum**
 
 |  |  |
 | --- | --- |
@@ -16,7 +16,7 @@
 structure ClNum :> CL_NUM
 ```
 
-Full ANSI Common Lisp Chapter 12 numeric tower (`cl_num_sig.sml`).
+Full ANSI Common Lisp Chapter 12 numeric tower ([`CL_NUM`](../sig/CL_NUM.md)).
 
 ## Members
 

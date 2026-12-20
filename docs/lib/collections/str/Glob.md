@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`GLOB`](../sig/GLOB.md) |
 | Status | required |
-| Members | 2 |
+| Members | 6 |
 | Tests | not listed |
 | Source | [lib/collections/glob.sml](../../../../lib/collections/glob.sml) |
 
@@ -25,8 +25,12 @@ What each means is on [`GLOB`](../sig/GLOB.md); the types are this structure's o
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`compiled_utf8`](../sig/GLOB.md#type-compiled_utf8) | *a type of its own* |
+| val | [`compileUtf8`](../sig/GLOB.md#val-compileutf8) | `string -> compiled_utf8` |
 | val | [`matches`](../sig/GLOB.md#val-matches) | `string * string -> bool` |
 | val | [`matchesCaseInsensitive`](../sig/GLOB.md#val-matchescaseinsensitive) | `string * string -> bool` |
+| val | [`matchesCompiledUtf8`](../sig/GLOB.md#val-matchescompiledutf8) | `compiled_utf8 * string -> bool` |
+| val | [`matchesUtf8`](../sig/GLOB.md#val-matchesutf8) | `string * string -> bool` |
 
 ---
 

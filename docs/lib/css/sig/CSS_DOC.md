@@ -62,9 +62,9 @@ sig
   val <a href="#val-getrule">getRule</a> : doc * int -&gt; CssSheet.sheet_item option
   val <a href="#val-findrules">findRules</a> : doc * string -&gt; int list
   val <a href="#val-setdeclaration">setDeclaration</a> : doc * int * string * string * bool -&gt; doc
-  val <a href="#val-removedeclaration">removeDeclaration</a> : doc * int * string -&gt; doc
+  val <a href="#val-deletedeclaration">deleteDeclaration</a> : doc * int * string -&gt; doc
   val <a href="#val-appenditem">appendItem</a> : doc * CssSheet.sheet_item -&gt; doc
-  val <a href="#val-removeitem">removeItem</a> : doc * int -&gt; doc
+  val <a href="#val-deleteitem">deleteItem</a> : doc * int -&gt; doc
   val <a href="#val-writefile">writeFile</a> : string -&gt; doc -&gt; unit
   val <a href="#val-updatefile">updateFile</a> : CssConfig.config -&gt; string -&gt; (doc -&gt; doc) -&gt; diff_stats
 end
@@ -224,13 +224,13 @@ Preserves all other rules, declarations, comments, and whitespace verbatim.
 
 **Raises** [`CssPos.CssError`](../sig/CSS_POS.md#exn-csserror) (`Syntax`) if `ruleIdx` is out of range or not a style rule.
 
-### <a name="val-removedeclaration"></a>`removeDeclaration`
+### <a name="val-deletedeclaration"></a>`deleteDeclaration`
 
 ```sml
-val removeDeclaration : doc * int * string -> doc
+val deleteDeclaration : doc * int * string -> doc
 ```
 
-`removeDeclaration (d, ruleIdx, prop)` removes declaration `prop` from top-level
+`deleteDeclaration (d, ruleIdx, prop)` deletes declaration `prop` from top-level
 style rule `ruleIdx`.
 
 ### <a name="val-appenditem"></a>`appendItem`
@@ -241,13 +241,13 @@ val appendItem : doc * CssSheet.sheet_item -> doc
 
 `appendItem (d, item)` appends a [`CssSheet.sheet_item`](../sig/CSS_SHEET.md#type-sheet_item) to the end of `d`.
 
-### <a name="val-removeitem"></a>`removeItem`
+### <a name="val-deleteitem"></a>`deleteItem`
 
 ```sml
-val removeItem : doc * int -> doc
+val deleteItem : doc * int -> doc
 ```
 
-`removeItem (d, idx)` removes the 0-based top-level item `idx` from `d`.
+`deleteItem (d, idx)` deletes the 0-based top-level item `idx` from `d`.
 
 ## Atomic file persistence
 

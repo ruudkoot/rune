@@ -29,6 +29,15 @@ sig
   (* `prettyOrdered depth ord` formats `ord` as a styled `Compiler.pretty` document. *)
   val prettyOrdered : int -> Rel.ordered -> Compiler.pretty
 
+  (* `textNode s` builds a `Compiler.pretty` text leaf annotated with `DisplayWidth.columns s` when UTF-8 display width differs from byte length. *)
+  val textNode : string -> Compiler.pretty
+
+  (* `docToPrettyWith roleName doc` renders a `role Pretty.doc` into a styled `Compiler.pretty` tree using `roleName`. *)
+  val docToPrettyWith : ('role -> string) -> 'role Pretty.doc -> Compiler.pretty
+
+  (* `unitDocToPretty doc` renders an unstyled `unit Pretty.doc` into a `Compiler.pretty` tree. *)
+  val unitDocToPretty : unit Pretty.doc -> Compiler.pretty
+
   (* `prettyOltp depth tbl` formats `tbl` as a styled `Compiler.pretty` document. *)
   val prettyOltp : int -> RelOltp.t -> Compiler.pretty
 end

@@ -1,6 +1,6 @@
 # structure CParse
 
-[C declaration frontend](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **CParse**
+[C declaration frontend](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **CParse**
 
 |  |  |
 | --- | --- |

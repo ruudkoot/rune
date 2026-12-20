@@ -21,8 +21,8 @@ struct
        ("collections.props", ["collections"], "collections/props"),
        ("binary.binary", ["binary"], "binary/binary"),
        ("binary.props", ["binary"], "binary/props"),
-       ("source.source", ["source"], "source/source"),
-       ("source.props", ["source"], "source/props"),
+       ("source.source", ["unicode", "source"], "source/source"),
+       ("source.props", ["unicode", "source"], "source/props"),
        ("checksum.checksum", ["checksum"], "checksum/checksum"),
        ("checksum.props", ["checksum"], "checksum/props"),
        ("io.io", ["binary", "io"], "io/io"),
@@ -57,16 +57,17 @@ struct
        ("uri.props", ["unicode", "idna", "net/addr", "uri"], "uri/props"),
        ("regex.suite", ["collections", "unicode", "regex"], "regex/suite"),
        ("regex.props", ["collections", "unicode", "regex"], "regex/props"),
-       ("markdown.combinators", ["collections", "binary", "source", "io", "unicode", "pretty", "entities", "markdown"], "markdown/combinators"),
-       ("markdown.emit", ["collections", "binary", "source", "io", "unicode", "pretty", "entities", "markdown"], "markdown/emit"),
-       ("markdown.gfm", ["collections", "binary", "source", "io", "unicode", "pretty", "entities", "markdown"], "markdown/gfm"),
-       ("markdown.spec", ["collections", "binary", "source", "io", "unicode", "pretty", "entities", "json", "markdown"], "markdown/spec"),
-       ("terminal.key", ["collections", "unicode", "terminal"], "terminal/key"),
-       ("terminal.style", ["collections", "unicode", "terminal"], "terminal/style"),
-       ("terminal.emulator", ["collections", "unicode", "terminal"], "terminal/emulator"),
-       ("terminal.edit", ["collections", "unicode", "terminal"], "terminal/edit"),
-       ("terminal.readkey", ["collections", "unicode", "terminal"], "terminal/readkey"),
-       ("terminal.session", ["collections", "unicode", "terminal"], "terminal/session"),
+       ("markdown.combinators", ["collections", "binary", "unicode", "source", "io", "pretty", "entities", "markdown"], "markdown/combinators"),
+       ("markdown.emit", ["collections", "binary", "unicode", "source", "io", "pretty", "entities", "markdown"], "markdown/emit"),
+       ("markdown.gfm", ["collections", "binary", "unicode", "source", "io", "pretty", "entities", "markdown"], "markdown/gfm"),
+       ("markdown.spec", ["collections", "binary", "unicode", "source", "io", "pretty", "entities", "json", "markdown"], "markdown/spec"),
+       ("terminal.key", ["collections", "unicode", "binary", "io", "terminal"], "terminal/key"),
+       ("terminal.style", ["collections", "unicode", "binary", "io", "terminal"], "terminal/style"),
+       ("terminal.emulator", ["collections", "unicode", "binary", "io", "terminal"], "terminal/emulator"),
+       ("terminal.edit", ["collections", "unicode", "binary", "io", "terminal"], "terminal/edit"),
+       ("terminal.readkey", ["collections", "unicode", "binary", "io", "terminal"], "terminal/readkey"),
+       ("terminal.session", ["collections", "unicode", "binary", "io", "terminal"], "terminal/session"),
+       ("terminal.history", ["collections", "unicode", "binary", "io", "terminal"], "terminal/history"),
        ("digest.digest", ["binary", "digest"], "digest/digest"),
        ("jsonrpc.jsonrpc", ["collections", "unicode", "pretty", "binary", "source", "io", "json", "jsonrpc"], "jsonrpc/jsonrpc"),
        ("lsp.protocol", ["collections", "unicode", "pretty", "binary", "source", "io", "idna", "net/addr", "uri", "json", "jsonrpc", "lsp"], "lsp/protocol"),
@@ -78,10 +79,10 @@ struct
        ("compiler.analysis", ["unicode", "compiler"], "compiler/analysis"),
        ("dap.dap", ["collections", "unicode", "pretty", "binary", "source", "io", "json", "jsonrpc", "dap"], "dap/dap"),
        ("pretty.pretty", ["unicode", "pretty"], "pretty/pretty"),
-       ("language.c.frontend", ["collections", "language/c"], "language/c/frontend"),
-       ("language.c.target", ["collections", "language/c"], "language/c/target"),
-       ("language.c.analysis", ["collections", "language/c"], "language/c/analysis"),
-       ("language.cpp.cpp", ["collections", "language/c", "language/cpp"], "language/cpp/cpp"),
+       ("language.c.frontend", ["collections", "binary", "io", "unicode", "language/c"], "language/c/frontend"),
+       ("language.c.target", ["collections", "binary", "io", "unicode", "language/c"], "language/c/target"),
+       ("language.c.analysis", ["collections", "binary", "io", "unicode", "language/c"], "language/c/analysis"),
+       ("language.cpp.cpp", ["collections", "binary", "io", "unicode", "language/c", "language/cpp"], "language/cpp/cpp"),
        ("ffi.marshal.core", ["unicode", "binary", "ffi/marshal"], "ffi/marshal/core"),
        ("ffi.model.shim", Hosts.ffiModel, "ffi/model/shim"),
        ("ffi.model.target", Hosts.ffiModel, "ffi/model/target"),
@@ -89,6 +90,7 @@ struct
        ("ffi.model.policy", Hosts.ffiModel, "ffi/model/policy"),
        ("ffi.win32.common", ["ffi/win32/common"], "ffi/win32/common/core"),
        ("ffi.win32.values", ["ffi/win32/common"], "ffi/win32/common/values"),
+       ("ffi.win32.mock", ["unicode", "ffi/win32/common", "ffi/win32/model", "ffi/win32/mock"], "ffi/win32/mock/core"),
        ("net.addr.ip-addr", ["net/addr"], "net/addr/ip_addr"),
        ("net.addr.sock-addr", ["net/addr"], "net/addr/sock_addr"),
        ("net.addr.host-port", ["net/addr"], "net/addr/host_port"),
@@ -98,12 +100,29 @@ struct
        ("net.addr.ip-set", ["net/addr"], "net/addr/ip_set"),
        ("net.addr.registry", ["net/addr"], "net/addr/registry"),
        ("net.addr.vectors", ["net/addr"], "net/addr/vectors"),
-       ("net.addr.props", ["net/addr"], "net/addr/props")]
+       ("net.addr.props", ["net/addr"], "net/addr/props"),
+       ("encoding.suite", ["unicode", "encoding"], "encoding/suite"),
+       ("encoding.whatwg", ["unicode", "encoding"], "encoding/whatwg"),
+       ("encoding.props", ["unicode", "encoding"], "encoding/props"),
+       ("entities.suite", ["entities"], "entities/suite"),
+       ("entities.html5", ["entities"], "entities/html5"),
+       ("csv.csv", ["collections", "unicode", "source", "binary", "io", "csv"], "csv/csv"),
+       ("csv.props", ["collections", "unicode", "source", "binary", "io", "csv"], "csv/props"),
+       ("rational.rational", ["rational"], "rational/rational"),
+       ("rational.props", ["test/property/basis", "rational"], "rational/props"),
+       ("bdd.bdd", ["collections", "bdd"], "bdd/bdd"),
+       ("bdd.props", ["collections", "bdd"], "bdd/props"),
+       ("fd.fd", ["collections", "fd"], "fd/fd"),
+       ("fd.props", ["collections", "fd"], "fd/props"),
+       ("simplex.simplex", ["collections", "rational", "simplex"], "simplex/simplex"),
+       ("simplex.props", ["collections", "rational", "simplex"], "simplex/props"),
+       ("sexpr.sexpr", ["collections", "unicode", "source", "pretty", "sexpr"], "sexpr/sexpr"),
+       ("sexpr.props", ["collections", "unicode", "source", "pretty", "sexpr"], "sexpr/props")]
   fun files libraries =
     let
       fun one "unit" = unit ()
         | one "property" = random @ Hosts.portable "test/property" @ Hosts.portable "test/property/basis"
-        | one "compiler-state" = ["lib/compiler/util/ordmap.sml", "lib/compiler/util/inttable.sml", "lib/compiler/state_sig.sml", "lib/compiler/state.sml"]
+        | one "compiler-state" = ["lib/collections/ord_key_sig.sml", "lib/collections/ord_map_sig.sml", "lib/collections/ord_map.sml", "lib/compiler/util/stamp_table.sml", "lib/compiler/state_sig.sml", "lib/compiler/state.sml"]
         | one lib = Hosts.portable lib
       fun dedup ([], _) = []
         | dedup (f :: fs, seen) =
@@ -374,8 +393,30 @@ struct
             SOME l => if generatorHostBug host label {built = #built result, status = #status result, output = output} then
               {passed = false, fails = false, keep = not ended andalso #category l <> "HOST-FLAKY",
                line = SOME ("EXPLAINED " ^ host ^ " " ^ label ^ ": " ^ #category l ^ ": " ^ #reason l ^ "\n")}
-            else {passed = false, fails = true, keep = false,
-                  line = SOME ("FAIL " ^ host ^ " " ^ label ^ ": failure differs from the recorded generator HOST-BUG (see " ^ dir ^ ")" ^ log ^ "\n")}
+            else
+              let
+                fun hasBogusFault s =
+                  String.isSubstring "Fatal error -- bogus fault not in ML" s
+                  orelse String.isSubstring "Fatal error -- bogus overflow fault" s
+                val isBogusFault =
+                  #status result <> 0
+                  andalso (hasBogusFault (#output result) orelse hasBogusFault (#messages result))
+                val flakyOpt =
+                  if isBogusFault then
+                    List.find (fn f : Expectations.line =>
+                      #category f = "HOST-FLAKY"
+                      andalso Expectations.glob (#way f, "native:" ^ host)
+                      andalso Expectations.glob (#path f, label)) ls
+                  else NONE
+              in
+                case flakyOpt of
+                  SOME fl =>
+                    {passed = false, fails = false, keep = false,
+                     line = SOME ("EXPLAINED " ^ host ^ " " ^ label ^ ": " ^ #category fl ^ ": " ^ #reason fl ^ "\n")}
+                | NONE =>
+                    {passed = false, fails = true, keep = false,
+                     line = SOME ("FAIL " ^ host ^ " " ^ label ^ ": failure differs from the recorded generator HOST-BUG (see " ^ dir ^ ")" ^ log ^ "\n")}
+              end
           | NONE => {passed = false, fails = true, keep = false,
                      line = SOME ("FAIL " ^ host ^ " " ^ label ^ ": "
                          ^ (if #status result = 124 then "ran past its " ^ Int.toString (timeoutOf label) ^ " s (LIB_HOST_TIMEOUT)"

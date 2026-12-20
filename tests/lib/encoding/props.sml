@@ -154,24 +154,24 @@ struct
      ==================================================================== *)
 
   val all40WhatwgEncodings = [
-    WhatwgEncoding.Utf8,
-    WhatwgEncoding.Ibm866,
-    WhatwgEncoding.Iso8859_2, WhatwgEncoding.Iso8859_3, WhatwgEncoding.Iso8859_4,
-    WhatwgEncoding.Iso8859_5, WhatwgEncoding.Iso8859_6, WhatwgEncoding.Iso8859_7,
-    WhatwgEncoding.Iso8859_8, WhatwgEncoding.Iso8859_8I, WhatwgEncoding.Iso8859_10,
-    WhatwgEncoding.Iso8859_13, WhatwgEncoding.Iso8859_14, WhatwgEncoding.Iso8859_15,
-    WhatwgEncoding.Iso8859_16,
-    WhatwgEncoding.Koi8R, WhatwgEncoding.Koi8U, WhatwgEncoding.Macintosh,
-    WhatwgEncoding.Windows874,
-    WhatwgEncoding.Windows1250, WhatwgEncoding.Windows1251, WhatwgEncoding.Windows1252,
-    WhatwgEncoding.Windows1253, WhatwgEncoding.Windows1254, WhatwgEncoding.Windows1255,
-    WhatwgEncoding.Windows1256, WhatwgEncoding.Windows1257, WhatwgEncoding.Windows1258,
-    WhatwgEncoding.XMacCyrillic,
-    WhatwgEncoding.Gbk, WhatwgEncoding.Gb18030, WhatwgEncoding.Big5,
-    WhatwgEncoding.EucJp, WhatwgEncoding.Iso2022Jp, WhatwgEncoding.ShiftJis,
-    WhatwgEncoding.EucKr,
-    WhatwgEncoding.Replacement, WhatwgEncoding.Utf16BE, WhatwgEncoding.Utf16LE,
-    WhatwgEncoding.XUserDefined
+    Encoding.Utf8,
+    Encoding.Ibm866,
+    Encoding.Iso8859_2, Encoding.Iso8859_3, Encoding.Iso8859_4,
+    Encoding.Iso8859_5, Encoding.Iso8859_6, Encoding.Iso8859_7,
+    Encoding.Iso8859_8, Encoding.Iso8859_8I, Encoding.Iso8859_10,
+    Encoding.Iso8859_13, Encoding.Iso8859_14, Encoding.Iso8859_15,
+    Encoding.Iso8859_16,
+    Encoding.Koi8R, Encoding.Koi8U, Encoding.Macintosh,
+    Encoding.Windows874,
+    Encoding.Windows1250, Encoding.Windows1251, Encoding.Windows1252,
+    Encoding.Windows1253, Encoding.Windows1254, Encoding.Windows1255,
+    Encoding.Windows1256, Encoding.Windows1257, Encoding.Windows1258,
+    Encoding.XMacCyrillic,
+    Encoding.Gbk, Encoding.Gb18030, Encoding.Big5,
+    Encoding.EucJp, Encoding.Iso2022Jp, Encoding.ShiftJis,
+    Encoding.EucKr,
+    Encoding.Replacement, Encoding.Utf16BE, Encoding.Utf16LE,
+    Encoding.XUserDefined
   ]
 
   fun decodeWhatwgChunksWith (enc, mode, raw, g) =
@@ -179,17 +179,17 @@ struct
       val total = Word8Vector.length raw
       fun go (i, d, g, acc) =
         if i >= total then
-          (String.concat (List.rev (WhatwgEncoding.finishDecode d :: acc)), g)
+          (String.concat (List.rev (Encoding.finishDecode d :: acc)), g)
         else
           let
             val (step, g) = Random.int (0, 5) g
             val take = Int.min (step, total - i)
-            val (chunk, d') = WhatwgEncoding.decodeChunk (d, Word8VectorSlice.slice (raw, i, SOME take))
+            val (chunk, d') = Encoding.decodeChunk (d, Word8VectorSlice.slice (raw, i, SOME take))
           in
             go (i + take, d', g, chunk :: acc)
           end
     in
-      go (0, WhatwgEncoding.decoderWith (enc, mode), g, [])
+      go (0, Encoding.decoderWith (enc, mode), g, [])
     end
 
   fun whatwgAll40ChunkInvariance () =
@@ -215,8 +215,8 @@ struct
           let
             val (len, g) = Random.int (0, 32) g
             val (raw, g) = genSampleBytes (len, g, [])
-            val whole = WhatwgEncoding.decodeBytes (enc, raw)
-            val (chunked, g) = decodeWhatwgChunksWith (enc, WhatwgEncoding.Replace, raw, g)
+            val whole = Encoding.decodeBytesWith (enc, Encoding.Replace, raw)
+            val (chunked, g) = decodeWhatwgChunksWith (enc, Encoding.Replace, raw, g)
             val validUtf8 = Utf8.isValid whole andalso Utf8.isValid chunked
             val equiv = (whole = chunked)
           in
@@ -236,7 +236,7 @@ struct
 
   fun whatwgEncodeDecodeRoundTrip () =
     let
-      val fullUnicodeEncs = [WhatwgEncoding.Utf8, WhatwgEncoding.Utf16BE, WhatwgEncoding.Utf16LE, WhatwgEncoding.Gb18030]
+      val fullUnicodeEncs = [Encoding.Utf8, Encoding.Utf16BE, Encoding.Utf16LE, Encoding.Gb18030]
 
       fun testFullUnicode (0, _) = true
         | testFullUnicode (k, g) =
@@ -244,8 +244,8 @@ struct
               val (s, g) = drawString (g, 30, false)
               fun checkEnc enc =
                 let
-                  val encoded = WhatwgEncoding.encodeString (enc, WhatwgEncoding.EncodeFatal, s)
-                  val decoded = WhatwgEncoding.decodeBytes (enc, encoded)
+                  val encoded = Encoding.encodeStringWith (enc, Encoding.EncodeFatal, s)
+                  val decoded = Encoding.decodeBytesWith (enc, Encoding.Replace, encoded)
                 in
                   decoded = s
                 end
@@ -255,7 +255,7 @@ struct
             end
 
       (* ASCII round-trip across all ASCII-compatible encodings *)
-      val asciiEncs = List.filter WhatwgEncoding.isAsciiCompatible all40WhatwgEncodings
+      val asciiEncs = List.filter Encoding.isAsciiCompatible all40WhatwgEncodings
       fun testAscii (0, _) = true
         | testAscii (k, g) =
             let
@@ -272,8 +272,8 @@ struct
               val (s, g) = mkAscii (len, g, [])
               fun checkEnc enc =
                 let
-                  val encoded = WhatwgEncoding.encodeString (enc, WhatwgEncoding.EncodeFatal, s)
-                  val decoded = WhatwgEncoding.decodeBytes (enc, encoded)
+                  val encoded = Encoding.encodeStringWith (enc, Encoding.EncodeFatal, s)
+                  val decoded = Encoding.decodeBytesWith (enc, Encoding.Replace, encoded)
                 in
                   decoded = s
                 end
@@ -284,16 +284,16 @@ struct
 
       (* Representable CJK strings round-trip *)
       val cjkSamples = [
-        (WhatwgEncoding.Gbk, Utf8.implode [0x4E2D, 0x6587, 0x6D4B, 0x8BD5, 0x20, 0x31, 0x32, 0x33]),
-        (WhatwgEncoding.Big5, Utf8.implode [0x7E41, 0x9AD4, 0x4E2D, 0x6587, 0x6E2C, 0x8A66, 0x20, 0x31, 0x32, 0x33]),
-        (WhatwgEncoding.ShiftJis, Utf8.implode [0x65E5, 0x672C, 0x8A9E, 0x30C6, 0x30B9, 0x30C8, 0x20, 0x31, 0x32, 0x33]),
-        (WhatwgEncoding.EucJp, Utf8.implode [0x65E5, 0x672C, 0x8A9E, 0x30C6, 0x30B9, 0x30C8, 0x20, 0x31, 0x32, 0x33]),
-        (WhatwgEncoding.EucKr, Utf8.implode [0xD55C, 0xAD6D, 0xC5B4, 0x20, 0xD14C, 0xC2A4, 0xD2B8, 0x20, 0x31, 0x32, 0x33])
+        (Encoding.Gbk, Utf8.implode [0x4E2D, 0x6587, 0x6D4B, 0x8BD5, 0x20, 0x31, 0x32, 0x33]),
+        (Encoding.Big5, Utf8.implode [0x7E41, 0x9AD4, 0x4E2D, 0x6587, 0x6E2C, 0x8A66, 0x20, 0x31, 0x32, 0x33]),
+        (Encoding.ShiftJis, Utf8.implode [0x65E5, 0x672C, 0x8A9E, 0x30C6, 0x30B9, 0x30C8, 0x20, 0x31, 0x32, 0x33]),
+        (Encoding.EucJp, Utf8.implode [0x65E5, 0x672C, 0x8A9E, 0x30C6, 0x30B9, 0x30C8, 0x20, 0x31, 0x32, 0x33]),
+        (Encoding.EucKr, Utf8.implode [0xD55C, 0xAD6D, 0xC5B4, 0x20, 0xD14C, 0xC2A4, 0xD2B8, 0x20, 0x31, 0x32, 0x33])
       ]
       val cjkOk = List.all (fn (enc, s) =>
         let
-          val encoded = WhatwgEncoding.encodeString (enc, WhatwgEncoding.EncodeFatal, s)
-          val decoded = WhatwgEncoding.decodeBytes (enc, encoded)
+          val encoded = Encoding.encodeStringWith (enc, Encoding.EncodeFatal, s)
+          val decoded = Encoding.decodeBytesWith (enc, Encoding.Replace, encoded)
         in
           decoded = s
         end) cjkSamples
@@ -357,12 +357,12 @@ struct
 
       fun verifyLabel lbl =
         let
-          val expected = WhatwgEncoding.fromLabel lbl
+          val expected = Encoding.fromWhatwgLabel lbl
           fun checkMutations (0, _) = true
             | checkMutations (k, g) =
                 let
                   val (mutated, g) = mutateLabel (lbl, g)
-                  val actual = WhatwgEncoding.fromLabel mutated
+                  val actual = Encoding.fromWhatwgLabel mutated
                 in
                   (actual = expected) andalso checkMutations (k - 1, g)
                 end
@@ -380,19 +380,19 @@ struct
       fun testLeadAndDelim (enc, leadByte, delim) =
         let
           val raw = Word8Vector.fromList [Word8.fromInt leadByte, Word8.fromInt (ord delim)]
-          val decoded = WhatwgEncoding.decodeBytes (enc, raw)
+          val decoded = Encoding.decodeBytesWith (enc, Encoding.Replace, raw)
           val n = size decoded
         in
           n >= 1 andalso String.sub (decoded, n - 1) = delim
         end
 
       val testCases = [
-        (WhatwgEncoding.ShiftJis, [0xFF, 0x81]),
-        (WhatwgEncoding.Gbk, [0xFF, 0x81]),
-        (WhatwgEncoding.Gb18030, [0xFF, 0x81]),
-        (WhatwgEncoding.Big5, [0xFF, 0xA1]),
-        (WhatwgEncoding.EucJp, [0xFF, 0xA1]),
-        (WhatwgEncoding.EucKr, [0xFF, 0xA1])
+        (Encoding.ShiftJis, [0xFF, 0x81]),
+        (Encoding.Gbk, [0xFF, 0x81]),
+        (Encoding.Gb18030, [0xFF, 0x81]),
+        (Encoding.Big5, [0xFF, 0xA1]),
+        (Encoding.EucJp, [0xFF, 0xA1]),
+        (Encoding.EucKr, [0xFF, 0xA1])
       ]
 
       fun checkEncodingCase (enc, leadBytes) =

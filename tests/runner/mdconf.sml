@@ -12,64 +12,30 @@
      4. Optional auto-detected cmark, cmark-gfm, comrak, pulldown-cmark, pandoc *)
 structure MdConf : sig val run : string list -> unit end =
 struct
-  val tmpSeq = ref 0
-
-  fun trim s =
-    let
-      val n = String.size s
-      fun lo i = if i < n andalso Char.isSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s =
-    "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-
-  fun exists path = OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-  fun isDir path = OS.FileSys.isDir path handle OS.SysErr _ => false
-
-  fun readBytes path =
-    let
-      val ins = BinIO.openIn path
-      val v = BinIO.inputAll ins handle e => (BinIO.closeIn ins; raise e)
-      val () = BinIO.closeIn ins
-    in v end
-
-  fun readText path = Byte.bytesToString (readBytes path)
-
-  fun writeText (path, content) =
-    let
-      val outs = TextIO.openOut path
-      val () = (TextIO.output (outs, content); TextIO.closeOut outs)
-               handle e => (TextIO.closeOut outs; raise e)
-    in () end
-
-  fun mkTmpFile suffix =
-    let
-      val id = !tmpSeq
-      val () = tmpSeq := id + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-    in
-      "/tmp/opencode/mdconf_" ^ Int.toString pid ^ "_" ^ Int.toString id ^ suffix
-    end
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  val exists = Sh.exists
+  val isDir = Sh.isDir
+  val readBytes = FileIo.readBytes
+  val readText = FileIo.readText
+  val writeText = FileIo.writeText
 
   fun runShell (cmd : string) : int * string =
-    let
-      val outFile = mkTmpFile ".out"
-      val status = Sh.exec {
-        cmd = ["/bin/sh", "-c", cmd],
-        dir = NONE,
-        stdin = "",
-        stdout = outFile,
-        stderr = outFile,
-        timeout = 60
-      }
-      val output = if exists outFile then readText outFile else ""
-      val () = OS.FileSys.remove outFile handle _ => ()
-    in
-      (status, output)
-    end
+    ConfHarness.withTempDir "mdconf_sh" (fn dir =>
+      let
+        val outFile = OS.Path.concat (dir, "out.txt")
+        val status = Sh.exec {
+          cmd = ["/bin/sh", "-c", cmd],
+          dir = NONE,
+          stdin = "",
+          stdout = outFile,
+          stderr = outFile,
+          timeout = 60
+        }
+        val output = if exists outFile then readText outFile else ""
+      in
+        (status, output)
+      end)
 
   fun hasTool cmd =
     let val (st, _) = runShell ("command -v " ^ shQuote cmd ^ " >/dev/null 2>&1") in
@@ -246,35 +212,34 @@ struct
     in
       if chkSt <> 0 then (0, 0, ["SKIP markdown-it-py: not installed"])
       else
-        let
-          val scriptFile = mkTmpFile ".py"
-          val () = writeText (scriptFile, pyScript)
-          val pass = ref 0
-          val fail = ref 0
-          val msgs = ref ([] : string list)
+        ConfHarness.withTempDir "mdconf_py" (fn dir =>
+          let
+            val scriptFile = OS.Path.concat (dir, "oracle.py")
+            val () = writeText (scriptFile, pyScript)
+            val pass = ref 0
+            val fail = ref 0
+            val msgs = ref ([] : string list)
 
-          fun runOne (name, mode, src) =
-            let
-              val inFile = mkTmpFile ".md"
-              val () = writeText (inFile, src)
-              val (st, pyOut) = runShell ("python3 " ^ shQuote scriptFile ^ " " ^ shQuote mode ^ " " ^ shQuote inFile)
-              val () = OS.FileSys.remove inFile handle _ => ()
-              val cfg = if mode = "cm" then MdConfig.commonmark else MdConfig.gfm
-              val hcfg = if mode = "cm" then MdConfig.commonmarkHtml else MdConfig.gfmHtml
-              val runeOut = Md.toHtmlWith hcfg (Md.parseWith cfg src)
-            in
-              if st = 0 andalso normHtml runeOut = normHtml pyOut then
-                pass := !pass + 1
-              else
-                (fail := !fail + 1;
-                 msgs := ("FAIL markdown-it-py/" ^ name ^ ":\n  rune: " ^ runeOut ^ "\n  py:   " ^ pyOut) :: !msgs)
-            end
+            fun runOne (name, mode, src) =
+              let
+                val inFile = OS.Path.concat (dir, "in.md")
+                val () = writeText (inFile, src)
+                val (st, pyOut) = runShell ("python3 " ^ shQuote scriptFile ^ " " ^ shQuote mode ^ " " ^ shQuote inFile)
+                val cfg = if mode = "cm" then MdConfig.commonmark else MdConfig.gfm
+                val hcfg = if mode = "cm" then MdConfig.commonmarkHtml else MdConfig.gfmHtml
+                val runeOut = Md.toHtmlWith hcfg (Md.parseWith cfg src)
+              in
+                if st = 0 andalso normHtml runeOut = normHtml pyOut then
+                  pass := !pass + 1
+                else
+                  (fail := !fail + 1;
+                   msgs := ("FAIL markdown-it-py/" ^ name ^ ":\n  rune: " ^ runeOut ^ "\n  py:   " ^ pyOut) :: !msgs)
+              end
 
-          val () = List.app runOne mdItCases
-          val () = OS.FileSys.remove scriptFile handle _ => ()
-        in
-          (!pass, !fail, List.rev (!msgs))
-        end
+            val () = List.app runOne mdItCases
+          in
+            (!pass, !fail, List.rev (!msgs))
+          end)
     end
 
   fun runOptionalOracles () : (int * int * string list) =

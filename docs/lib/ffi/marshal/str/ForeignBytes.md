@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure ForeignBytes : FOREIGN_BYTES
+structure ForeignBytes :> FOREIGN_BYTES
 ```
 
 ## Members

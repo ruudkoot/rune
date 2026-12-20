@@ -19,7 +19,7 @@
    the depth: what it raises the call raises once C has returned, as the
    compiled program's trampoline does (D31).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CORE_INTERP =
 sig
   (* How a run ended. Every outcome but `Exit 0` is a failure, and a

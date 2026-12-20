@@ -147,98 +147,52 @@ struct
       val reg = ReplSession.pkgRegistry sess
       val curPkg = ReplSession.currentPackage sess
 
-      datatype ptr_key =
-          ConsPtr of I.value ref
-        | VecPtr of I.value array
-        | ArrPtr of I.value array
-
-      fun ptrEq (ConsPtr a, ConsPtr b) = a = b
-        | ptrEq (VecPtr a, VecPtr b) = a = b
-        | ptrEq (ArrPtr a, ArrPtr b) = a = b
-        | ptrEq _ = false
-
-      val seen : (ptr_key * int) list ref = ref []
+      val consSeen : int IntTable.table = IntTable.new 64
+      val vecSeen : int IntTable.table = IntTable.new 64
+      val arrSeen : int IntTable.table = IntTable.new 64
       val nextId = ref 0
       val refCounts : int IntMap.map ref = ref IntMap.empty
       val cyclicIds : IntSet.set ref = ref IntSet.empty
 
-      fun findPtr k =
-        case List.find (fn (pk, _) => ptrEq (pk, k)) (!seen) of
-          SOME (_, id) => SOME id
-        | NONE => NONE
+      fun visitObj (tbl : int IntTable.table, objId : int, stack : IntSet.set, recurse : IntSet.set -> unit) : unit =
+        case IntTable.find (tbl, objId) of
+          SOME id =>
+            (refCounts := IntMap.insert (!refCounts, id,
+               Option.getOpt (IntMap.find (!refCounts, id), 1) + 1);
+             if IntSet.member (stack, id) then
+               cyclicIds := IntSet.add (!cyclicIds, id)
+             else ())
+        | NONE =>
+            let
+              val id = !nextId
+            in
+              nextId := id + 1;
+              IntTable.insert (tbl, objId, id);
+              refCounts := IntMap.insert (!refCounts, id, 1);
+              recurse (IntSet.add (stack, id))
+            end
 
       fun scan (stack : IntSet.set, v : I.value) : unit =
         case v of
-          I.VCons {car, cdr, ...} =>
-            let val k = ConsPtr car in
-              case findPtr k of
-                SOME id =>
-                  (refCounts := IntMap.insert (!refCounts, id,
-                     Option.getOpt (IntMap.find (!refCounts, id), 1) + 1);
-                   if IntSet.member (stack, id) then
-                     cyclicIds := IntSet.add (!cyclicIds, id)
-                   else ())
-              | NONE =>
-                  let
-                    val id = !nextId
-                    val () = nextId := id + 1
-                    val () = seen := (k, id) :: !seen
-                    val () = refCounts := IntMap.insert (!refCounts, id, 1)
-                    val stack' = IntSet.add (stack, id)
-                  in
-                    scan (stack', !car);
-                    scan (stack', !cdr)
-                  end
-            end
-        | I.VVec {elems, ...} =>
-            let val k = VecPtr elems in
-              case findPtr k of
-                SOME id =>
-                  (refCounts := IntMap.insert (!refCounts, id,
-                     Option.getOpt (IntMap.find (!refCounts, id), 1) + 1);
-                   if IntSet.member (stack, id) then
-                     cyclicIds := IntSet.add (!cyclicIds, id)
-                   else ())
-              | NONE =>
-                  let
-                    val id = !nextId
-                    val () = nextId := id + 1
-                    val () = seen := (k, id) :: !seen
-                    val () = refCounts := IntMap.insert (!refCounts, id, 1)
-                    val stack' = IntSet.add (stack, id)
-                  in
-                    Array.app (fn x => scan (stack', x)) elems
-                  end
-            end
-        | I.VArray {dims, data, fillPtr, ...} =>
-            let val k = ArrPtr data in
-              case findPtr k of
-                SOME id =>
-                  (refCounts := IntMap.insert (!refCounts, id,
-                     Option.getOpt (IntMap.find (!refCounts, id), 1) + 1);
-                   if IntSet.member (stack, id) then
-                     cyclicIds := IntSet.add (!cyclicIds, id)
-                   else ())
-              | NONE =>
-                  let
-                    val id = !nextId
-                    val () = nextId := id + 1
-                    val () = seen := (k, id) :: !seen
-                    val () = refCounts := IntMap.insert (!refCounts, id, 1)
-                    val stack' = IntSet.add (stack, id)
-                    val len =
-                      if List.length dims = 1 then
-                        case !fillPtr of
-                          SOME n => Int.max (0, Int.min (n, Array.length data))
-                        | NONE => Array.length data
-                      else 0
-                    fun scanSlice i =
-                      if i >= len then ()
-                      else (scan (stack', Array.sub (data, i)); scanSlice (i + 1))
-                  in
-                    if #array pCfg then scanSlice 0 else ()
-                  end
-            end
+          I.VCons {id = objId, car, cdr} =>
+            visitObj (consSeen, objId, stack, fn st' => (scan (st', !car); scan (st', !cdr)))
+        | I.VVec {id = objId, elems} =>
+            visitObj (vecSeen, objId, stack, fn st' => Array.app (fn x => scan (st', x)) elems)
+        | I.VArray {id = objId, dims, data, fillPtr} =>
+            visitObj (arrSeen, objId, stack, fn st' =>
+              let
+                val len =
+                  if List.length dims = 1 then
+                    case !fillPtr of
+                      SOME n => Int.max (0, Int.min (n, Array.length data))
+                    | NONE => Array.length data
+                  else 0
+                fun scanSlice i =
+                  if i >= len then ()
+                  else (scan (st', Array.sub (data, i)); scanSlice (i + 1))
+              in
+                if #array pCfg then scanSlice 0 else ()
+              end)
         | _ => ()
 
       val () = scan (IntSet.empty, v0)
@@ -303,8 +257,8 @@ struct
             end
         | I.VPath s =>
             ann "syn.string" (P.writeToString pCfg (R.DPath s))
-        | I.VCons {car, cdr, ...} =>
-            let val id = Option.valOf (findPtr (ConsPtr car)) in
+        | I.VCons {id = objId, car, cdr} =>
+            let val id = IntTable.lookup (consSeen, objId) in
               if isLabeled id then
                 case IntMap.find (!emitted, id) of
                   SOME lbl => ann "syn.tyvar" ("#" ^ Int.toString lbl ^ "#")
@@ -319,12 +273,12 @@ struct
                     end
               else emitCons (depth, car, cdr)
             end
-        | I.VVec {elems, ...} =>
+        | I.VVec {id = objId, elems} =>
             if not (#array pCfg) then
               ann "repl.type" ("#<(SIMPLE-VECTOR " ^ Int.toString (Array.length elems) ^ ")>")
             else
-              emitLabeled (Option.valOf (findPtr (VecPtr elems)), fn () => emitVec (depth, elems))
-        | I.VArray {dims, data, fillPtr, ...} =>
+              emitLabeled (IntTable.lookup (vecSeen, objId), fn () => emitVec (depth, elems))
+        | I.VArray {id = objId, dims, data, fillPtr} =>
             if not (#array pCfg) then
               ann "repl.type" "#<ARRAY>"
             else if List.length dims = 1 then
@@ -332,7 +286,7 @@ struct
                 val len = case !fillPtr of SOME n => n | NONE => Array.length data
                 val sub = Array.tabulate (len, fn i => Array.sub (data, i))
               in
-                emitLabeled (Option.valOf (findPtr (ArrPtr data)), fn () => emitVec (depth, sub))
+                emitLabeled (IntTable.lookup (arrSeen, objId), fn () => emitVec (depth, sub))
               end
             else
               ann "repl.type" ("#<ARRAY (" ^ String.concatWith " " (List.map Int.toString dims) ^ ")>")
@@ -366,8 +320,8 @@ struct
                 let val carDoc = docOf (depth + 1, curCar) in
                   case curCdr of
                     I.VNil => (List.rev (carDoc :: acc), NONE)
-                  | I.VCons {car = ca2, cdr = cd2, ...} =>
-                      let val id2 = Option.valOf (findPtr (ConsPtr ca2)) in
+                  | I.VCons {id = objId2, car = ca2, cdr = cd2} =>
+                      let val id2 = IntTable.lookup (consSeen, objId2) in
                         if isLabeled id2 then
                           (List.rev (carDoc :: acc), SOME (docOf (depth + 1, curCdr)))
                         else
@@ -429,24 +383,17 @@ struct
         if #pretty ps then Pretty.layout w d
         else Pretty.layout 1000000 d
     in
-      if ReplFront.isBasic () then
-        String.concat (List.mapPartial (fn
-            Pretty.Text s => SOME s
-          | Pretty.Newline indent => SOME ("\n" ^ CharVector.tabulate (indent, fn _ => #" "))
-          | Pretty.Begin _ => NONE
-          | Pretty.End => NONE) pieces)
-      else
-        let
-          fun piece (Pretty.Text s) =
-                (case !stack of
-                   role :: _ => ReplFront.paint role s
-                 | [] => s)
-            | piece (Pretty.Newline indent) = "\n" ^ CharVector.tabulate (indent, fn _ => #" ")
-            | piece (Pretty.Begin role) = (stack := role :: !stack; "")
-            | piece Pretty.End = (case !stack of _ :: r => stack := r | [] => (); "")
-        in
-          String.concat (List.map piece pieces)
-        end
+      let
+        fun piece (Pretty.Text s) =
+              (case !stack of
+                 role :: _ => ReplFront.paint role s
+               | [] => s)
+          | piece (Pretty.Newline indent) = "\n" ^ CharVector.tabulate (indent, fn _ => #" ")
+          | piece (Pretty.Begin role) = (stack := role :: !stack; "")
+          | piece Pretty.End = (case !stack of _ :: r => stack := r | [] => (); "")
+      in
+        String.concat (List.map piece pieces)
+      end
     end
 
   fun formatValueWith (sess : ReplSession.session, escapeOverride : bool option, v : I.value) : string =

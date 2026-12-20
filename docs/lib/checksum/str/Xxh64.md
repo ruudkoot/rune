@@ -4,34 +4,35 @@
 
 |  |  |
 | --- | --- |
-| Signature | [`XXHASH`](../sig/XXHASH.md) |
+| Signature | [`SEEDED_HASH`](../sig/SEEDED_HASH.md) |
 | Status | required |
-| Members | 10 |
+| Members | 11 |
 | Tests | not listed |
 | Source | [lib/checksum/xxh64.sml](../../../../lib/checksum/xxh64.sml) |
 
 ## Synopsis
 
 ```sml
-structure Xxh64 :> XXHASH where type digest = Word64.word
+structure Xxh64 :> SEEDED_HASH where type value = Word64.word
 ```
 
 ## Members
 
-What each means is on [`XXHASH`](../sig/XXHASH.md); the types are this structure's own.
+What each means is on [`SEEDED_HASH`](../sig/SEEDED_HASH.md); the types are this structure's own.
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`digest`](../sig/XXHASH.md#type-digest) | `Word64.word` |
-| type | [`state`](../sig/XXHASH.md#type-state) | *a type of its own* |
-| val | [`finish`](../sig/XXHASH.md#val-finish) | `state -> Word64.word` |
-| val | [`hash`](../sig/XXHASH.md#val-hash) | `Word64.word * Word8Vector.vector -> Word64.word` |
-| val | [`hashSlice`](../sig/XXHASH.md#val-hashslice) | `Word64.word * Word8VectorSlice.slice -> Word64.word` |
-| val | [`hashString`](../sig/XXHASH.md#val-hashstring) | `Word64.word * string -> Word64.word` |
-| val | [`init`](../sig/XXHASH.md#val-init) | `Word64.word -> state` |
-| val | [`update`](../sig/XXHASH.md#val-update) | `state * Word8Vector.vector -> state` |
-| val | [`updateArraySlice`](../sig/XXHASH.md#val-updatearrayslice) | `state * Word8ArraySlice.slice -> state` |
-| val | [`updateSlice`](../sig/XXHASH.md#val-updateslice) | `state * Word8VectorSlice.slice -> state` |
+| type | [`state`](../sig/SEEDED_HASH.md#type-state) | *a type of its own* |
+| type | [`value`](../sig/SEEDED_HASH.md#type-value) | `Word64.word` |
+| val | [`finish`](../sig/SEEDED_HASH.md#val-finish) | `state -> Word64.word` |
+| val | [`hash`](../sig/SEEDED_HASH.md#val-hash) | `Word64.word * Word8Vector.vector -> Word64.word` |
+| val | [`hashSlice`](../sig/SEEDED_HASH.md#val-hashslice) | `Word64.word * Word8VectorSlice.slice -> Word64.word` |
+| val | [`hashString`](../sig/SEEDED_HASH.md#val-hashstring) | `Word64.word * string -> Word64.word` |
+| val | [`init`](../sig/SEEDED_HASH.md#val-init) | `Word64.word -> state` |
+| val | [`update`](../sig/SEEDED_HASH.md#val-update) | `state * Word8Vector.vector -> state` |
+| val | [`updateArraySlice`](../sig/SEEDED_HASH.md#val-updatearrayslice) | `state * Word8ArraySlice.slice -> state` |
+| val | [`updateByte`](../sig/SEEDED_HASH.md#val-updatebyte) | `state * Word8.word -> state` |
+| val | [`updateSlice`](../sig/SEEDED_HASH.md#val-updateslice) | `state * Word8VectorSlice.slice -> state` |
 
 ---
 

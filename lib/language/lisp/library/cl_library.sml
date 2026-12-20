@@ -1,5 +1,5 @@
 (* ANSI Common Lisp standard library manifest loader and opt-in extension
-   registry (`cl_library_sig.sml`).
+   registry (`CL_LIBRARY`).
 
    Implements: CL_LIBRARY *)
 structure ClLibrary :> CL_LIBRARY =
@@ -203,13 +203,8 @@ struct
     handle OS.SysErr _ => false
 
   fun readFileText (path : string) : string =
-    let
-      val ins = TextIO.openIn path
-        handle IO.Io _ => raise LibraryError ("cannot open library file: " ^ path)
-    in
-      (TextIO.inputAll ins before TextIO.closeIn ins)
-      handle e => (TextIO.closeIn ins handle _ => (); raise e)
-    end
+    FileIo.readText path
+    handle IO.Io _ => raise LibraryError ("cannot open library file: " ^ path)
 
   fun pathJoin (a : string, b : string) : string =
     if a = "" then b else OS.Path.concat (a, b)

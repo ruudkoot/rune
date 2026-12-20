@@ -1,6 +1,6 @@
 # signature HS_MODULES
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_MODULES**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; **HS_MODULES**
 
 |  |  |
 | --- | --- |
@@ -61,10 +61,10 @@ sig
   val <a href="#val-recordfields">recordFields</a> : string * HsLanguage.t * HsAst.module -&gt; (string * string list) list
   type <a href="#type-unit_">unit_</a> = {<a href="#fld-unit_.id">id</a> : string, <a href="#fld-unit_.name">name</a> : string, <a href="#fld-unit_.language">language</a> : HsLanguage.t, <a href="#fld-unit_.ast">ast</a> : HsAst.module,
                 <a href="#fld-unit_.imports">imports</a> : (HsAst.import * string) list}
-  type <a href="#type-scope">scope</a> = entity list HsStringMap.map
+  type <a href="#type-scope">scope</a> = entity list StringMap.map
   val <a href="#val-scopekey">scopeKey</a> : space * string * string -&gt; string
   val <a href="#val-lookup">lookup</a> : scope * space * string * string -&gt; entity list
-  type <a href="#type-solved">solved</a> = {<a href="#fld-solved.exports">exports</a> : entity list HsStringMap.map, <a href="#fld-solved.scopes">scopes</a> : scope HsStringMap.map,
+  type <a href="#type-solved">solved</a> = {<a href="#fld-solved.exports">exports</a> : entity list StringMap.map, <a href="#fld-solved.scopes">scopes</a> : scope StringMap.map,
                  <a href="#fld-solved.errors">errors</a> : (HsSource.span * string) list}
   val <a href="#val-solve">solve</a> : {<a href="#fld-solve.group">group</a> : unit_ list, <a href="#fld-solve.exportsof">exportsOf</a> : string -&gt; entity list, <a href="#fld-solve.defof">defOf</a> : string -&gt; def option} -&gt; solved
 end
@@ -236,7 +236,7 @@ import of the Prelude among them where the module has one.
 ### <a name="type-scope"></a>`scope`
 
 ```sml
-type scope = entity list HsStringMap.map
+type scope = entity list StringMap.map
 ```
 
 What is in scope in a module: the entities a name stands for, by
@@ -263,7 +263,7 @@ for: none, one, or several.
 ### <a name="type-solved"></a>`solved`
 
 ```sml
-type solved = {exports : entity list HsStringMap.map, scopes : scope HsStringMap.map,
+type solved = {exports : entity list StringMap.map, scopes : scope StringMap.map,
                errors : (HsSource.span * string) list}
 ```
 
@@ -272,8 +272,8 @@ identity, and the errors of the group's export and import lists.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-solved.exports"></a>`exports` | `entity list HsStringMap.map` |  |
-| <a name="fld-solved.scopes"></a>`scopes` | `scope HsStringMap.map` |  |
+| <a name="fld-solved.exports"></a>`exports` | `entity list StringMap.map` |  |
+| <a name="fld-solved.scopes"></a>`scopes` | `scope StringMap.map` |  |
 | <a name="fld-solved.errors"></a>`errors` | `(HsSource.span * string) list` |  |
 
 ### <a name="val-solve"></a>`solve`

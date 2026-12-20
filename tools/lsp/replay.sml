@@ -19,28 +19,17 @@
 structure RuneLspReplay =
 struct
   structure C=RuneLspTestClient
+  structure LC=LspCommon
   fun object fields=Json.Object fields
-  fun read file=let val input=BinIO.openIn file
-    in Byte.bytesToString (BinIO.inputAll input) before BinIO.closeIn input end
-  fun write (file,text)=let val output=TextIO.openOut file
-    in TextIO.output (output,text);TextIO.closeOut output end
-  fun envInt (name,default)=case OS.Process.getEnv name of NONE => default | SOME value => getOpt (Int.fromString value,default)
+  val read=LC.readFile
+  val write=LC.writeFile
+  val envInt=LC.envInt
   fun abbreviate value=
     let val text=Json.encode value
     in if size text<=600 then text else String.substring (text,0,600) ^ "...(" ^ Int.toString (size text) ^ " bytes)" end
-  fun substitute (text,old,new)=
-    let val (front,found)=Substring.position old (Substring.full text)
-    in if Substring.isEmpty found then raise Fail ("no such text: " ^ old)
-       else Substring.string front ^ new ^ String.extract (text,Substring.size front+size old,NONE) end
-  fun expand (text,n)=String.concatWith (Int.toString n) (let
-        fun split (acc,current,i)=if i>=size text then List.rev (String.implode (List.rev current)::acc)
-          else if i+1<size text andalso String.sub (text,i)= #"$" andalso String.sub (text,i+1)= #"N"
-          then split (String.implode (List.rev current)::acc,[],i+2)
-          else split (acc,String.sub (text,i)::current,i+1)
-      in split ([],[],0) end)
-  fun sort xs=
-    let fun insert (x,[])=[x] | insert (x,y::rest)=if Real.<= (x,y) then x::y::rest else y::insert (x,rest)
-    in List.foldl insert [] xs end
+  val substitute=LC.substitute
+  val expand=LC.expandN
+  val sort=LC.sortReals
   fun percentile (values,p)=List.nth (values,Int.max (0,Int.min (length values-1,(length values*p) div 100-1)))
   fun run (vm,server,root,lib,build,source,out,line,character,comments,body,limits) =
     let val root=OS.FileSys.fullPath root

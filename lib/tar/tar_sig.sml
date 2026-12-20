@@ -18,7 +18,7 @@ sig
     | CorruptPax
     | CorruptSparse
     | DuplicateEntry
-    | UnsafePath of TarFormat.path_issue
+    | UnsafePath of ArchivePath.path_issue
     | OutputLimitExceeded
     | RatioLimitExceeded
     | EntryLimitExceeded
@@ -218,6 +218,9 @@ sig
 
   (* `validate arch` performs a non-throwing structural and security audit of `arch`. *)
   val validate : archive -> validation_report
+
+  (* `verifyAll arch` streams and verifies payload bounds/readability for every entry in `arch`. *)
+  val verifyAll : archive -> validation_issue list
 
   (* `toPretty arch` renders a `tar -tv`-style inspection listing as a `unit Pretty.doc`. *)
   val toPretty : archive -> unit Pretty.doc

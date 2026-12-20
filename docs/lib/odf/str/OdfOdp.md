@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ODF_ODP`](../sig/ODF_ODP.md) |
 | Status | required |
-| Members | 34 |
+| Members | 35 |
 | Tests | not listed |
 | Source | [lib/odf/odf\_odp.sml](../../../../lib/odf/odf_odp.sml) |
 
@@ -59,6 +59,7 @@ What each means is on [`ODF_ODP`](../sig/ODF_ODP.md); the types are this structu
 | val | [`replaceText`](../sig/ODF_ODP.md#val-replacetext) | `editor -> {find : string, replace : string} -> int` |
 | val | [`setSlideNotes`](../sig/ODF_ODP.md#val-setslidenotes) | `editor -> {notes : string, pageIdx : int} -> bool` |
 | val | [`styleSheet`](../sig/ODF_ODP.md#val-stylesheet) | `deck -> OdfStyle.style_sheet` |
+| val | [`toPretty`](../sig/ODF_ODP.md#val-topretty) | `deck -> unit Pretty.doc` |
 
 ---
 

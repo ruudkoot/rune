@@ -54,7 +54,7 @@ struct
       ByteBuf.toVector out
     end
 
-  fun decompressWithLimit maxOut v =
+  fun decompressWith (maxOut : IntInf.int option) v =
     let
       val n = Word8Vector.length v
       val () =
@@ -74,7 +74,7 @@ struct
           fail ("ZLIB-FDICT", "preset zlib dictionary is not supported", 1)
         else ()
       val {data, consumed} =
-        Deflate.decompressSlice maxOut (Word8VectorSlice.slice (v, 2, NONE))
+        Deflate.decompressSliceWith maxOut (Word8VectorSlice.slice (v, 2, NONE))
         handle Deflate.CompressError {code, message, byteOffset} =>
           fail (code, message, byteOffset + 2)
       val trlPos = 2 + consumed
@@ -92,10 +92,23 @@ struct
       data
     end
 
+  fun decompressWithLimit (maxOut : int option) v =
+    case maxOut of
+      NONE => decompressWith NONE v
+    | SOME m =>
+        if m < 0 then fail ("INVALID-LIMIT", "negative maxOutput limit", 0)
+        else decompressWith (SOME (IntInf.fromInt m)) v
+
   fun decompress v =
-    decompressWithLimit (SOME Deflate.defaultMaxOutput) v
+    decompressWith (SOME (IntInf.fromInt Deflate.defaultMaxOutput)) v
 
   (* ---- Constant-Memory Streaming ZLIB ---- *)
+
+  type stats = {
+    totalIn : IntInf.int,
+    totalOut : IntInf.int,
+    finished : bool
+  }
 
   datatype inf_stage = InfHdr | InfBody | InfTrailer | InfDone
 
@@ -121,10 +134,14 @@ struct
     totalIn = ref 0
   }
 
-  fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
+  fun inflateInto (inf : inflater, sl : Word8VectorSlice.slice, emit : Word8VectorSlice.slice -> unit) =
     let
       val len = Word8VectorSlice.length sl
-      val outAcc = ref ([] : Word8Vector.vector list)
+      fun emitWrapped s =
+        if Word8VectorSlice.length s > 0 then
+          (#adler inf := Adler32.updateSlice (!(#adler inf), s);
+           emit s)
+        else ()
       fun step pos =
         if pos >= len then pos
         else
@@ -157,11 +174,7 @@ struct
           | InfBody =>
               let
                 val sub = Word8VectorSlice.subslice (sl, pos, NONE)
-                val {out, consumed, finished} = DeflateStream.inflateChunk (#defl inf, sub)
-                val () = if Word8Vector.length out > 0 then
-                           (#adler inf := Adler32.updateSlice (!(#adler inf), Word8VectorSlice.full out);
-                            outAcc := out :: !outAcc)
-                         else ()
+                val {consumed, finished} = DeflateStream.inflateInto (#defl inf, sub, emitWrapped)
                 val () = #totalIn inf := !(#totalIn inf) + consumed
               in
                 if finished then (#stage inf := InfTrailer; step (pos + consumed))
@@ -188,7 +201,27 @@ struct
               end
       val consumed = step 0
     in
-      {out = Word8Vector.concat (List.rev (!outAcc)), consumed = consumed, finished = !(#stage inf) = InfDone}
+      {consumed = consumed, finished = !(#stage inf) = InfDone}
+    end
+
+  fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
+    let
+      val outAcc = ref ([] : Word8Vector.vector list)
+      fun emit s =
+        if Word8VectorSlice.length s > 0 then
+          outAcc := Word8VectorSlice.vector s :: !outAcc
+        else ()
+      val {consumed, finished} = inflateInto (inf, sl, emit)
+    in
+      {out = Word8Vector.concat (List.rev (!outAcc)), consumed = consumed, finished = finished}
+    end
+
+  fun inflaterStats (inf : inflater) : stats =
+    let val ds = DeflateStream.inflaterStats (#defl inf)
+    in
+      {totalIn = IntInf.fromInt (!(#totalIn inf)),
+       totalOut = #totalOut ds,
+       finished = !(#stage inf) = InfDone}
     end
 
   fun finishInflate (inf : inflater) =
@@ -210,6 +243,16 @@ struct
     adler = ref Adler32.init,
     done = ref false
   }
+
+  fun deflaterStats (d : deflater) : stats =
+    let
+      val ds = DeflateStream.deflaterStats (#defl d)
+      val overhead = (if !(#hdrSent d) then 2 else 0) + (if !(#done d) then 4 else 0)
+    in
+      {totalIn = #totalIn ds,
+       totalOut = IntInf.+ (#totalOut ds, IntInf.fromInt overhead),
+       finished = !(#done d)}
+    end
 
   fun zlibHeaderBytes level =
     let

@@ -65,8 +65,8 @@ struct
         val keys=List.mapPartial (fn key => case String.fields (fn c => c= #" ") key of
             [kind,name] => if isSome (keyKind kind) then SOME (kind,name) else NONE
           | _ => NONE) (#bound change)
-    in keys @ #declared change @ List.map (fn n => ("s",n)) (StringMap.listKeys strs)
-       @ List.map (fn n => ("t",n)) (StringMap.listKeys tys) @ List.map (fn (n,_) => ("fix",n)) (#directives change) end
+    in keys @ #declared change @ List.map (fn n => ("s",n)) (StringMap.keys strs)
+       @ List.map (fn n => ("t",n)) (StringMap.keys tys) @ List.map (fn (n,_) => ("fix",n)) (#directives change) end
 
   (* ---- boundaries, and what a second use sees through them (docs/build.md,
      D8) ---- *)

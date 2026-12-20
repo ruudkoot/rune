@@ -1,6 +1,6 @@
 (* Shared C type spelling and abstract type-name analysis.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature C_TYPE =
 sig
   (* `canonical spelling` normalizes equivalent builtin C spellings.

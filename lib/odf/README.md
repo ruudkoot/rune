@@ -9,7 +9,7 @@ subdocuments, bidirectional Flat XML `.fodt`/`.fods`/`.fodp`/`.fodg`,
 per-entry Blowfish-CFB / AES-256-CBC W3C-pad / ODF 1.4 AES-256-GCM + RFC 9106
 Argon2id encryption, XMLDSig + ETSI XAdES-BES over `lib/xmldsig`, and
 `manifest.rdf` metadata), Schema (styles cascade, `number:*` data styles,
-MathML <-> `lib/font` `FontMath`, Charts, Drawings over `lib/svg`/`lib/geom2d`/
+MathML, Charts, Drawings over `lib/svg`/`lib/geom2d`/
 `lib/geom3d`, Text `.odt`, Spreadsheets `.ods` + $O(1)$-memory `OdfOdsStream`,
 and Presentations/Drawings `.odp`/`.odg`), Part 4 OpenFormula (`of:=...`)
 evaluation, preservation-first lossless surgical editing, and three-tier

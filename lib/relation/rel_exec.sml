@@ -101,21 +101,13 @@ struct
 
   (* ---- Row Hashing & Grouping / Deduplication Helpers ---- *)
 
-  fun mix64 (x : Word64.word) : Word64.word =
-    let
-      val x1 = Word64.* (Word64.xorb (x, Word64.>> (x, 0w30)), 0wxBF58476D1CE4E5B9)
-      val x2 = Word64.* (Word64.xorb (x1, Word64.>> (x1, 0w27)), 0wx94D049BB133111EB)
-    in
-      Word64.xorb (x2, Word64.>> (x2, 0w31))
-    end
-
   fun mixCombine64 (h1 : Word64.word, h2 : Word64.word) : Word64.word =
     let
       val s = Word64.+ (h1, 0wx9E3779B97F4A7C15)
       val s = Word64.+ (s, Word64.<< (h2, 0w6))
       val s = Word64.+ (s, Word64.>> (h2, 0w2))
     in
-      mix64 (Word64.xorb (h1, s))
+      Random.hash (Word64.xorb (h1, s))
     end
 
   fun rowHash (cols : RelCol.col_data vector, r : int) : int =

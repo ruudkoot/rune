@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SQLITE_SQL`](../sig/SQLITE_SQL.md) |
 | Status | required |
-| Members | 39 |
+| Members | 40 |
 | Tests | not listed |
 | Source | [lib/sqlite/sqlite\_sql.sml](../../../../lib/sqlite/sqlite_sql.sml) |
 
@@ -64,6 +64,7 @@ What each means is on [`SQLITE_SQL`](../sig/SQLITE_SQL.md); the types are this s
 | val | [`parseOne`](../sig/SQLITE_SQL.md#val-parseone) | `string -> stmt` |
 | val | [`prettyExpr`](../sig/SQLITE_SQL.md#val-prettyexpr) | `expr -> unit Pretty.doc` |
 | val | [`prettyStmt`](../sig/SQLITE_SQL.md#val-prettystmt) | `stmt -> unit Pretty.doc` |
+| val | [`quoteIdent`](../sig/SQLITE_SQL.md#val-quoteident) | `string -> string` |
 
 ---
 

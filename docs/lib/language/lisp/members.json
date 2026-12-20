@@ -1471,7 +1471,7 @@
    ]
   },
   "CL_EXPAND": {
-   "doc": "Full ANSI Common Lisp macroexpander and compile-time evaluator interface\n(docs/plans/language/lisp.md, M5).\n\nExpands surface Common Lisp forms into direct-style `ClCore.program` /\n`ClCore.cl_exp`, executing compile-time macroexpanders via `ClInterp`.\nCovers all 25 ANSI special operators, `defmacro`/`macrolet`,\n`symbol-macrolet`/`define-symbol-macro`, `define-compiler-macro`,\n`*macroexpand-hook*`, exact CLHS §3.2.3.1 `EVAL-WHEN` processing-mode\ntransitions, declarations, backquote expansion, and `CL:NIL` duality.\n\n",
+   "doc": "Full ANSI Common Lisp macroexpander and compile-time evaluator interface\n(docs/plans/language/lisp.md, M5).\n\nExpands surface Common Lisp forms into direct-style `ClCore.program` /\n`ClCore.cl_exp`, executing compile-time macroexpanders via `ClInterp`.\nCovers all 25 ANSI special operators, `defmacro`/`macrolet`,\n`symbol-macrolet`/`define-symbol-macro`, `define-compiler-macro`,\n`*macroexpand-hook*`, exact CLHS section 3.2.3.1 `EVAL-WHEN` processing-mode\ntransitions, declarations, backquote expansion, and `CL:NIL` duality.\n\n",
    "page": "sig/CL_EXPAND.md",
    "members": [
     {
@@ -1492,14 +1492,14 @@
      "kind": "datatype",
      "name": "processing_mode",
      "spec": "datatype processing_mode =\n    EvalLoad\n  | CompileFileCTT\n  | CompileFileNCT",
-     "doc": "Top-level evaluation and `compile-file` processing mode (CLHS §3.2.3.1).\n\n",
+     "doc": "Top-level evaluation and `compile-file` processing mode (CLHS section 3.2.3.1).\n\n",
      "page": "sig/CL_EXPAND.md#type-processing_mode"
     },
     {
      "kind": "datatype",
      "name": "eval_when_action",
      "spec": "datatype eval_when_action =\n    ActionCTT\n  | ActionNCT\n  | ActionEvaluate\n  | ActionDiscard",
-     "doc": "Action determined by the CLHS §3.2.3.1 `EVAL-WHEN` matrix.\n\n",
+     "doc": "Action determined by the CLHS section 3.2.3.1 `EVAL-WHEN` matrix.\n\n",
      "page": "sig/CL_EXPAND.md#type-eval_when_action"
     },
     {
@@ -1660,7 +1660,7 @@
      "kind": "val",
      "name": "evalWhenTransition",
      "spec": "val evalWhenTransition : processing_mode * eval_when_situations -> eval_when_action",
-     "doc": "`evalWhenTransition (mode, sits)` computes the CLHS §3.2.3.1 action for\nprocessing mode `mode` and situations `sits`.\n\n",
+     "doc": "`evalWhenTransition (mode, sits)` computes the CLHS section 3.2.3.1 action for\nprocessing mode `mode` and situations `sits`.\n\n",
      "page": "sig/CL_EXPAND.md#val-evalwhentransition"
     },
     {
@@ -1737,7 +1737,7 @@
      "kind": "val",
      "name": "expandCompileFile",
      "spec": "val expandCompileFile : env * ClReader.spanned list -> expand_result",
-     "doc": "`expandCompileFile (e, forms)` expands top-level forms `forms` starting in\n`CompileFileNCT` mode per CLHS §3.2.3.1.\n\n**Raises** `ExpandError` on syntax, macro, binding, or declaration errors.\n\n",
+     "doc": "`expandCompileFile (e, forms)` expands top-level forms `forms` starting in\n`CompileFileNCT` mode per CLHS section 3.2.3.1.\n\n**Raises** `ExpandError` on syntax, macro, binding, or declaration errors.\n\n",
      "page": "sig/CL_EXPAND.md#val-expandcompilefile"
     },
     {
@@ -1758,7 +1758,7 @@
      "kind": "val",
      "name": "expandCompileFileSource",
      "spec": "val expandCompileFileSource : env * string * string -> expand_result",
-     "doc": "`expandCompileFileSource (e, file, src)` reads and expands `src`\nincrementally in `CompileFileNCT` mode per CLHS §3.2.3.1.\n\n**Raises** `ClReader.ReadError` or `ExpandError`.\n\n",
+     "doc": "`expandCompileFileSource (e, file, src)` reads and expands `src`\nincrementally in `CompileFileNCT` mode per CLHS section 3.2.3.1.\n\n**Raises** `ClReader.ReadError` or `ExpandError`.\n\n",
      "page": "sig/CL_EXPAND.md#val-expandcompilefilesource"
     },
     {
@@ -1855,7 +1855,7 @@
    ]
   },
   "CL_EXPAND_LINT": {
-   "doc": "Static invariant validator for Common Lisp macroexpansion, lambda lists,\n`EVAL-WHEN` modes, and expanded `ClCore` programs\n(docs/plans/language/lisp.md, M5).\n\nChecks lexical/dynamic scope integrity, non-constant `SpecBind`/`SpecSet`\ntargets, `CLHS §3.4` lambda-list kind rules, `CLHS §3.2.3.1` `EVAL-WHEN`\nprocessing-mode consistency, duplicate binders, and delegates `ClCore`\nstructural checks to `ClCoreLint`.\n\n",
+   "doc": "Static invariant validator for Common Lisp macroexpansion, lambda lists,\n`EVAL-WHEN` modes, and expanded `ClCore` programs\n(docs/plans/language/lisp.md, M5).\n\nChecks lexical/dynamic scope integrity, non-constant `SpecBind`/`SpecSet`\ntargets, `CLHS section 3.4` lambda-list kind rules, `CLHS section 3.2.3.1` `EVAL-WHEN`\nprocessing-mode consistency, duplicate binders, and delegates `ClCore`\nstructural checks to `ClCoreLint`.\n\n",
    "page": "sig/CL_EXPAND_LINT.md",
    "members": [
     {
@@ -1897,14 +1897,14 @@
      "kind": "val",
      "name": "checkLambdaList",
      "spec": "val checkLambdaList : ClLambdaList.kind * ClLambdaList.parsed -> unit",
-     "doc": "`checkLambdaList (kind, parsed)` validates that `parsed` obeys all\n`CLHS §3.4` structural and binder rules for `kind`.\n\n**Raises** `LintError` on the first violated invariant.\n\n",
+     "doc": "`checkLambdaList (kind, parsed)` validates that `parsed` obeys all\n`CLHS section 3.4` structural and binder rules for `kind`.\n\n**Raises** `LintError` on the first violated invariant.\n\n",
      "page": "sig/CL_EXPAND_LINT.md#val-checklambdalist"
     },
     {
      "kind": "val",
      "name": "checkEvalWhen",
      "spec": "val checkEvalWhen :\n  ClExpand.processing_mode * ClExpand.eval_when_situations * ClExpand.eval_when_action -> unit",
-     "doc": "`checkEvalWhen (mode, sits, action)` validates that `action` matches the\nexact `CLHS §3.2.3.1` processing-mode transition for `(mode, sits)`.\n\n**Raises** `LintError` if `action` disagrees with `CLHS §3.2.3.1`.\n\n",
+     "doc": "`checkEvalWhen (mode, sits, action)` validates that `action` matches the\nexact `CLHS section 3.2.3.1` processing-mode transition for `(mode, sits)`.\n\n**Raises** `LintError` if `action` disagrees with `CLHS section 3.2.3.1`.\n\n",
      "page": "sig/CL_EXPAND_LINT.md#val-checkevalwhen"
     }
    ]
@@ -2104,7 +2104,7 @@
    ]
   },
   "CL_INTERP": {
-   "doc": "Direct-style reference interpreter for ClCore\n(docs/plans/language/lisp.md, D3, D4, and M6).\n\nExecutes `ClCore.program` and `ClCore.cl_exp` in direct style with full\n`lambda_spec` binding, multiple values (`VALUES`, `MULTIPLE-VALUE-CALL`,\n`MULTIPLE-VALUE-PROG1`), live-extent `BLOCK`/`RETURN-FROM` and O(1)-stack\n`TAGBODY`/`GO` (`CONTROL-ERROR` on expired exits), `CATCH`/`THROW`,\n`UNWIND-PROTECT` with MV preservation and CLHS §5.2 cleanup override,\nshallow `SpecBind`/`Progv`, `LoadTimeValue`, non-unwinding\n`HANDLER-BIND`/`RESTART-BIND`/`SIGNAL`, and REPL/debugger hooks (M29/M30).\n\n",
+   "doc": "Direct-style reference interpreter for ClCore\n(docs/plans/language/lisp.md, D3, D4, and M6).\n\nExecutes `ClCore.program` and `ClCore.cl_exp` in direct style with full\n`lambda_spec` binding, multiple values (`VALUES`, `MULTIPLE-VALUE-CALL`,\n`MULTIPLE-VALUE-PROG1`), live-extent `BLOCK`/`RETURN-FROM` and O(1)-stack\n`TAGBODY`/`GO` (`CONTROL-ERROR` on expired exits), `CATCH`/`THROW`,\n`UNWIND-PROTECT` with MV preservation and CLHS section 5.2 cleanup override,\nshallow `SpecBind`/`Progv`, `LoadTimeValue`, non-unwinding\n`HANDLER-BIND`/`RESTART-BIND`/`SIGNAL`, and REPL/debugger hooks (M29/M30).\n\n",
    "page": "sig/CL_INTERP.md",
    "members": [
     {
@@ -2460,21 +2460,21 @@
    ]
   },
   "CL_LAMBDA_LIST": {
-   "doc": "Parser and destructuring compiler for all 10 ANSI Common Lisp §3.4\nlambda-list kinds (docs/plans/language/lisp.md, M5).\n\nCovers Ordinary, GenericFunction, Specialized, Macro, Destructuring, BOA,\nDEFSETF, DEFTYPE (with `*` default for omitted `&optional`/`&key` init-forms\nper CLHS §3.4.8), DEFINE-MODIFY-MACRO, and DEFINE-METHOD-COMBINATION.\n\n",
+   "doc": "Parser and destructuring compiler for all 10 ANSI Common Lisp section 3.4\nlambda-list kinds (docs/plans/language/lisp.md, M5).\n\nCovers Ordinary, GenericFunction, Specialized, Macro, Destructuring, BOA,\nDEFSETF, DEFTYPE (with `*` default for omitted `&optional`/`&key` init-forms\nper CLHS section 3.4.8), DEFINE-MODIFY-MACRO, and DEFINE-METHOD-COMBINATION.\n\n",
    "page": "sig/CL_LAMBDA_LIST.md",
    "members": [
     {
      "kind": "datatype",
      "name": "kind",
      "spec": "datatype kind =\n    Ordinary\n  | GenericFunction\n  | Specialized\n  | Macro\n  | Destructuring\n  | Boa\n  | Defsetf\n  | Deftype\n  | DefineModifyMacro\n  | DefineMethodCombination",
-     "doc": "Classification of the 10 ANSI Common Lisp §3.4 lambda-list forms.\n\n",
+     "doc": "Classification of the 10 ANSI Common Lisp section 3.4 lambda-list forms.\n\n",
      "page": "sig/CL_LAMBDA_LIST.md#type-kind"
     },
     {
      "kind": "exception",
      "name": "LambdaListError",
      "spec": "exception LambdaListError of ClSource.span * string",
-     "doc": "Raised when a lambda list violates §3.4 syntax, ordering, or binder rules.\n\n",
+     "doc": "Raised when a lambda list violates section 3.4 syntax, ordering, or binder rules.\n\n",
      "page": "sig/CL_LAMBDA_LIST.md#exn-lambdalisterror"
     },
     {
@@ -2745,7 +2745,7 @@
    ]
   },
   "CL_NUM": {
-   "doc": "Full ANSI Common Lisp Chapter 12 numeric tower: 63-bit fixnums with bignum\npromotion, canonical ratios, 2-format IEEE floats (`SINGLE-FLOAT` binary32 and\n`DOUBLE-FLOAT` binary64), `Complex` with CLHS §12.1.5.3 branch cuts, rounding,\nbitwise/byte ops, float inspection, and `random`\n(docs/plans/language/lisp.md, D9, D20, M7).\n\n",
+   "doc": "Full ANSI Common Lisp Chapter 12 numeric tower: 63-bit fixnums with bignum\npromotion, canonical ratios, 2-format IEEE floats (`SINGLE-FLOAT` binary32 and\n`DOUBLE-FLOAT` binary64), `Complex` with CLHS section 12.1.5.3 branch cuts, rounding,\nbitwise/byte ops, float inspection, and `random`\n(docs/plans/language/lisp.md, D9, D20, M7).\n\n",
    "page": "sig/CL_NUM.md",
    "members": [
     {
@@ -3172,7 +3172,7 @@
      "kind": "val",
      "name": "sqrt",
      "spec": "val sqrt : ClVal.cl_val -> ClVal.cl_val num_res",
-     "doc": "`sqrt z` computes the principal square root of `z` per CLHS §12.1.5.3.\n\n",
+     "doc": "`sqrt z` computes the principal square root of `z` per CLHS section 12.1.5.3.\n\n",
      "page": "sig/CL_NUM.md#val-sqrt"
     },
     {
@@ -3200,21 +3200,21 @@
      "kind": "val",
      "name": "asin",
      "spec": "val asin : ClVal.cl_val -> ClVal.cl_val num_res",
-     "doc": "`asin z` computes principal inverse sine per CLHS §12.1.5.3 branch cuts.\n\n",
+     "doc": "`asin z` computes principal inverse sine per CLHS section 12.1.5.3 branch cuts.\n\n",
      "page": "sig/CL_NUM.md#val-asin"
     },
     {
      "kind": "val",
      "name": "acos",
      "spec": "val acos : ClVal.cl_val -> ClVal.cl_val num_res",
-     "doc": "`acos z` computes principal inverse cosine per CLHS §12.1.5.3 branch cuts.\n\n",
+     "doc": "`acos z` computes principal inverse cosine per CLHS section 12.1.5.3 branch cuts.\n\n",
      "page": "sig/CL_NUM.md#val-acos"
     },
     {
      "kind": "val",
      "name": "atan1",
      "spec": "val atan1 : ClVal.cl_val -> ClVal.cl_val num_res",
-     "doc": "`atan1 z` computes single-argument inverse tangent per CLHS §12.1.5.3.\n\n",
+     "doc": "`atan1 z` computes single-argument inverse tangent per CLHS section 12.1.5.3.\n\n",
      "page": "sig/CL_NUM.md#val-atan1"
     },
     {
@@ -3249,21 +3249,21 @@
      "kind": "val",
      "name": "asinh",
      "spec": "val asinh : ClVal.cl_val -> ClVal.cl_val num_res",
-     "doc": "`asinh z` computes inverse hyperbolic sine per CLHS §12.1.5.3 branch cuts.\n\n",
+     "doc": "`asinh z` computes inverse hyperbolic sine per CLHS section 12.1.5.3 branch cuts.\n\n",
      "page": "sig/CL_NUM.md#val-asinh"
     },
     {
      "kind": "val",
      "name": "acosh",
      "spec": "val acosh : ClVal.cl_val -> ClVal.cl_val num_res",
-     "doc": "`acosh z` computes inverse hyperbolic cosine per CLHS §12.1.5.3 branch cuts.\n\n",
+     "doc": "`acosh z` computes inverse hyperbolic cosine per CLHS section 12.1.5.3 branch cuts.\n\n",
      "page": "sig/CL_NUM.md#val-acosh"
     },
     {
      "kind": "val",
      "name": "atanh",
      "spec": "val atanh : ClVal.cl_val -> ClVal.cl_val num_res",
-     "doc": "`atanh z` computes inverse hyperbolic tangent per CLHS §12.1.5.3 branch cuts.\n\n",
+     "doc": "`atanh z` computes inverse hyperbolic tangent per CLHS section 12.1.5.3 branch cuts.\n\n",
      "page": "sig/CL_NUM.md#val-atanh"
     },
     {
@@ -3542,7 +3542,7 @@
      "kind": "datatype",
      "name": "conflict_kind",
      "spec": "datatype conflict_kind =\n    ImportConflict\n  | ExportConflict\n  | ExportInaccessible\n  | UsePackageConflict\n  | UninternConflict\n  | DeleteUsedConflict",
-     "doc": "Classification of CLHS §11.1.1.2.5 / Chapter 11 package errors and name\nconflicts.\n\n",
+     "doc": "Classification of CLHS section 11.1.1.2.5 / Chapter 11 package errors and name\nconflicts.\n\n",
      "page": "sig/CL_PACKAGE.md#type-conflict_kind"
     },
     {
@@ -3864,7 +3864,7 @@
      "kind": "val",
      "name": "usePackageWith",
      "spec": "val usePackageWith : registry * resolver * package list * package -> unit",
-     "doc": "`usePackageWith (reg, r, uses, p)` adds `uses` to `p`'s use list,\ninvoking `r` on any §11.1.1.2.5 name conflicts.\n\n**Raises** `PackageError` if any package is deleted or `r` aborts.\n\n",
+     "doc": "`usePackageWith (reg, r, uses, p)` adds `uses` to `p`'s use list,\ninvoking `r` on any section 11.1.1.2.5 name conflicts.\n\n**Raises** `PackageError` if any package is deleted or `r` aborts.\n\n",
      "page": "sig/CL_PACKAGE.md#val-usepackagewith"
     },
     {
@@ -3961,7 +3961,7 @@
      "kind": "datatype",
      "name": "path_case",
      "spec": "datatype path_case = CaseLocal | CaseCommon",
-     "doc": "Component case mode (`:LOCAL` vs `:COMMON`, CLHS §19.2.2.1.2.2).\n\n",
+     "doc": "Component case mode (`:LOCAL` vs `:COMMON`, CLHS section 19.2.2.1.2.2).\n\n",
      "page": "sig/CL_PATHNAME.md#type-path_case"
     },
     {
@@ -4017,14 +4017,14 @@
      "kind": "val",
      "name": "parseLogicalNamestring",
      "spec": "val parseLogicalNamestring : string * string option -> ClVal.cl_pathname",
-     "doc": "`parseLogicalNamestring (raw, hostOpt)` parses `raw` strictly using CLHS §19.3.1 logical pathname syntax.\n\n",
+     "doc": "`parseLogicalNamestring (raw, hostOpt)` parses `raw` strictly using CLHS section 19.3.1 logical pathname syntax.\n\n",
      "page": "sig/CL_PATHNAME.md#val-parselogicalnamestring"
     },
     {
      "kind": "val",
      "name": "parseLogicalNamestringOpt",
      "spec": "val parseLogicalNamestringOpt : string * string option -> ClVal.cl_pathname option",
-     "doc": "`parseLogicalNamestringOpt (raw, hostOpt)` parses `raw` using CLHS §19.3.1\nlogical pathname syntax, returning `NONE` on invalid syntax.\n\nUnlike `parseLogicalNamestring`, invalid input does not signal `PARSE-ERROR`.\n\n",
+     "doc": "`parseLogicalNamestringOpt (raw, hostOpt)` parses `raw` using CLHS section 19.3.1\nlogical pathname syntax, returning `NONE` on invalid syntax.\n\nUnlike `parseLogicalNamestring`, invalid input does not signal `PARSE-ERROR`.\n\n",
      "page": "sig/CL_PATHNAME.md#val-parselogicalnamestringopt"
     },
     {
@@ -4358,7 +4358,7 @@
      "kind": "datatype",
      "name": "print_case",
      "spec": "datatype print_case =\n    CaseUpcase\n  | CaseDowncase\n  | CaseCapitalize",
-     "doc": "ANSI CLHS §22.1.3.3.2 `*print-case*` symbol case conversion mode.\n\n",
+     "doc": "ANSI CLHS section 22.1.3.3.2 `*print-case*` symbol case conversion mode.\n\n",
      "page": "sig/CL_PRINT.md#type-print_case"
     },
     {
@@ -4448,7 +4448,7 @@
      "kind": "datatype",
      "name": "float_format",
      "spec": "datatype float_format =\n    ShortFloat\n  | SingleFloat\n  | DoubleFloat\n  | LongFloat",
-     "doc": "CLHS §23.1.1 `*read-default-float-format*` float format selector.\n\n",
+     "doc": "CLHS section 23.1.1 `*read-default-float-format*` float format selector.\n\n",
      "page": "sig/CL_READER.md#type-float_format"
     },
     {
@@ -4713,14 +4713,14 @@
      "kind": "datatype",
      "name": "syntax_trait",
      "spec": "datatype syntax_trait =\n    Constituent\n  | Whitespace\n  | SingleEscape\n  | MultipleEscape\n  | TerminatingMacro\n  | NonTerminatingMacro",
-     "doc": "ANSI CLHS §2.1.4 character syntax types.\n\n",
+     "doc": "ANSI CLHS section 2.1.4 character syntax types.\n\n",
      "page": "sig/CL_READTABLE.md#type-syntax_trait"
     },
     {
      "kind": "datatype",
      "name": "readtable_case",
      "spec": "datatype readtable_case =\n    Upcase\n  | Downcase\n  | Preserve\n  | Invert",
-     "doc": "ANSI CLHS §23.1.2 `readtable-case` case-conversion modes.\n\n",
+     "doc": "ANSI CLHS section 23.1.2 `readtable-case` case-conversion modes.\n\n",
      "page": "sig/CL_READTABLE.md#type-readtable_case"
     },
     {
@@ -4825,7 +4825,7 @@
      "kind": "val",
      "name": "syntaxTrait",
      "spec": "val syntaxTrait : 'd readtable * int -> syntax_trait",
-     "doc": "`syntaxTrait (rt, cp)` returns the CLHS §2.1.4 syntactic trait of code\npoint `cp` in `rt`.\n\n",
+     "doc": "`syntaxTrait (rt, cp)` returns the CLHS section 2.1.4 syntactic trait of code\npoint `cp` in `rt`.\n\n",
      "page": "sig/CL_READTABLE.md#val-syntaxtrait"
     },
     {
@@ -7058,7 +7058,7 @@
      "kind": "val",
      "name": "makeComplex",
      "spec": "val makeComplex : cl_real * cl_real -> cl_val",
-     "doc": "`makeComplex (re, im)` constructs a canonical complex or real `cl_val` per CLHS §12.1.5.5.\n\n",
+     "doc": "`makeComplex (re, im)` constructs a canonical complex or real `cl_val` per CLHS section 12.1.5.5.\n\n",
      "page": "sig/CL_VAL.md#val-makecomplex"
     },
     {

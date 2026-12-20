@@ -4,12 +4,7 @@
 
 structure KeccakCore =
 struct
-  fun fromHex64 (s : string) : Word64.word =
-    case StringCvt.scanString (Word64.scan StringCvt.HEX) s of
-      SOME w => w
-    | NONE => 0w0
-
-  val rc : Word64.word vector = Vector.fromList (List.map fromHex64 [
+  val rc : Word64.word vector = Vector.fromList (List.map DigestUtil.fromHex64 [
     "0000000000000001", "0000000000008082", "800000000000808a", "8000000080008000",
     "000000000000808b", "0000000080000001", "8000000080008081", "8000000000008009",
     "000000000000008a", "0000000000000088", "0000000080008009", "000000008000000a",
@@ -230,13 +225,15 @@ struct
   val blockSize = 144
   type context = KeccakCore.context
   val empty = KeccakCore.initContext 144
-  val update = KeccakCore.absorbStr
-  val updateBytes = KeccakCore.absorbBytes
+  val update = KeccakCore.absorbBytes
   val updateSlice = KeccakCore.absorbSlice
-  fun finishBytes c = KeccakCore.squeezeBytes 0wx06 (c, 28)
-  fun finish c = Byte.bytesToString (finishBytes c)
-  fun digest s = finish (update (empty, s))
-  fun digestBytes v = finishBytes (updateBytes (empty, v))
+  val updateString = KeccakCore.absorbStr
+  fun finish c = KeccakCore.squeezeBytes 0wx06 (c, 28)
+  fun finishHex c = DigestUtil.toHex (finish c)
+  fun digest v = finish (update (empty, v))
+  fun digestSlice sl = finish (updateSlice (empty, sl))
+  fun digestString s = finish (updateString (empty, s))
+  fun digestHex v = DigestUtil.toHex (digest v)
 end
 
 (* Sha3_256: SHA3-256 of FIPS 202.
@@ -249,13 +246,15 @@ struct
   val blockSize = 136
   type context = KeccakCore.context
   val empty = KeccakCore.initContext 136
-  val update = KeccakCore.absorbStr
-  val updateBytes = KeccakCore.absorbBytes
+  val update = KeccakCore.absorbBytes
   val updateSlice = KeccakCore.absorbSlice
-  fun finishBytes c = KeccakCore.squeezeBytes 0wx06 (c, 32)
-  fun finish c = Byte.bytesToString (finishBytes c)
-  fun digest s = finish (update (empty, s))
-  fun digestBytes v = finishBytes (updateBytes (empty, v))
+  val updateString = KeccakCore.absorbStr
+  fun finish c = KeccakCore.squeezeBytes 0wx06 (c, 32)
+  fun finishHex c = DigestUtil.toHex (finish c)
+  fun digest v = finish (update (empty, v))
+  fun digestSlice sl = finish (updateSlice (empty, sl))
+  fun digestString s = finish (updateString (empty, s))
+  fun digestHex v = DigestUtil.toHex (digest v)
 end
 
 (* Sha3_384: SHA3-384 of FIPS 202.
@@ -268,13 +267,15 @@ struct
   val blockSize = 104
   type context = KeccakCore.context
   val empty = KeccakCore.initContext 104
-  val update = KeccakCore.absorbStr
-  val updateBytes = KeccakCore.absorbBytes
+  val update = KeccakCore.absorbBytes
   val updateSlice = KeccakCore.absorbSlice
-  fun finishBytes c = KeccakCore.squeezeBytes 0wx06 (c, 48)
-  fun finish c = Byte.bytesToString (finishBytes c)
-  fun digest s = finish (update (empty, s))
-  fun digestBytes v = finishBytes (updateBytes (empty, v))
+  val updateString = KeccakCore.absorbStr
+  fun finish c = KeccakCore.squeezeBytes 0wx06 (c, 48)
+  fun finishHex c = DigestUtil.toHex (finish c)
+  fun digest v = finish (update (empty, v))
+  fun digestSlice sl = finish (updateSlice (empty, sl))
+  fun digestString s = finish (updateString (empty, s))
+  fun digestHex v = DigestUtil.toHex (digest v)
 end
 
 (* Sha3_512: SHA3-512 of FIPS 202.
@@ -287,13 +288,15 @@ struct
   val blockSize = 72
   type context = KeccakCore.context
   val empty = KeccakCore.initContext 72
-  val update = KeccakCore.absorbStr
-  val updateBytes = KeccakCore.absorbBytes
+  val update = KeccakCore.absorbBytes
   val updateSlice = KeccakCore.absorbSlice
-  fun finishBytes c = KeccakCore.squeezeBytes 0wx06 (c, 64)
-  fun finish c = Byte.bytesToString (finishBytes c)
-  fun digest s = finish (update (empty, s))
-  fun digestBytes v = finishBytes (updateBytes (empty, v))
+  val updateString = KeccakCore.absorbStr
+  fun finish c = KeccakCore.squeezeBytes 0wx06 (c, 64)
+  fun finishHex c = DigestUtil.toHex (finish c)
+  fun digest v = finish (update (empty, v))
+  fun digestSlice sl = finish (updateSlice (empty, sl))
+  fun digestString s = finish (updateString (empty, s))
+  fun digestHex v = DigestUtil.toHex (digest v)
 end
 
 (* Shake128: SHAKE128 extendable-output function of FIPS 202.

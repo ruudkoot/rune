@@ -65,7 +65,7 @@ struct
     prologSpan : int * int,
     epilogSpan : int * int,
     root : cst_elem option,
-    encoding : WhatwgEncoding.encoding,
+    encoding : Encoding.scheme,
     origBytes : Word8Vector.vector option,
     logicalDoc : Html.document,
     dirty : bool,
@@ -83,9 +83,7 @@ struct
       context = NONE
     }
 
-  fun asciiLower (s : string) : string =
-    String.map (fn c =>
-      if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c) s
+  val asciiLower = Ascii.toLower
 
   fun isWs b =
     b = 0x20 orelse b = 0x09 orelse b = 0x0A orelse b = 0x0D orelse b = 0x0C
@@ -109,8 +107,7 @@ struct
     let
       val np = size pfx
       val ns = size s
-      fun lowerC c =
-        if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c
+      val lowerC = Ascii.toLowerChar
       fun loop j =
         if j >= np then true
         else lowerC (String.sub (s, i + j)) = lowerC (String.sub (pfx, j)) andalso loop (j + 1)
@@ -661,7 +658,7 @@ struct
   fun toBytes (d : doc) : Word8Vector.vector =
     case (not (#dirty d), #origBytes d) of
         (true, SOME bs) => bs
-      | _ => WhatwgEncoding.encodeString (#encoding d, WhatwgEncoding.EncodeHtmlNumeric, toString d)
+      | _ => Encoding.encodeStringWith (#encoding d, Encoding.EncodeHtmlNumeric, toString d)
 
   fun toDocument (d : doc) : Html.document =
     if not (#dirty d) then #logicalDoc d
@@ -776,8 +773,8 @@ struct
       val enc = #encoding logical
       val sniffRes = HtmlEncoding.sniff (cfg, bytes)
       val decSlice = Word8VectorSlice.slice (bytes, #skipBytes sniffRes, NONE)
-      val (txt, byteDec) = WhatwgEncoding.decodeChunk (WhatwgEncoding.decoder enc, decSlice)
-      val s = txt ^ WhatwgEncoding.finishDecode byteDec
+      val (txt, byteDec) = Encoding.decodeChunk (Encoding.decoderWith (enc, Encoding.Replace), decSlice)
+      val s = txt ^ Encoding.finishDecode byteDec
       val (prolog, rootOpt, epilog) = scanSource s
     in
       {

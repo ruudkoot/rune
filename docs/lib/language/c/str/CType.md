@@ -1,6 +1,6 @@
 # structure CType
 
-[C declaration frontend](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **CType**
+[C declaration frontend](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **CType**
 
 |  |  |
 | --- | --- |

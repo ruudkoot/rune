@@ -1,9 +1,9 @@
 (* Persistent streaming and one-shot 32-bit xxHash (XXH32). *)
 
-(* Implements: XXHASH where type digest = Word32.word *)
-structure Xxh32 :> XXHASH where type digest = Word32.word =
+(* Implements: SEEDED_HASH where type value = Word32.word *)
+structure Xxh32 :> SEEDED_HASH where type value = Word32.word =
 struct
-  type digest = Word32.word
+  type value = Word32.word
 
   val prime1 : Word32.word = 0wx9E3779B1
   val prime2 : Word32.word = 0wx85EBCA77
@@ -50,7 +50,7 @@ struct
     mem : Word8Vector.vector
   }
 
-  fun init (seed : digest) : state =
+  fun init (seed : value) : state =
     {seed = seed,
      totalLen = 0w0,
      largeLen = false,
@@ -148,6 +148,12 @@ struct
   fun update (st : state, v : Word8Vector.vector) : state =
     updateSlice (st, Word8VectorSlice.full v)
 
+  val byteVecs : Word8Vector.vector vector =
+    Vector.tabulate (256, fn i => Word8Vector.fromList [Word8.fromInt i])
+
+  fun updateByte (st : state, b : Word8.word) : state =
+    update (st, Vector.sub (byteVecs, Word8.toInt b))
+
   fun updateArraySlice (st : state, sl : Word8ArraySlice.slice) : state =
     let
       val (arr, start, len) = Word8ArraySlice.base sl
@@ -233,7 +239,7 @@ struct
         end
     end
 
-  fun finish (st : state) : digest =
+  fun finish (st : state) : value =
     let
       val h0 =
         if #largeLen st then
@@ -272,12 +278,12 @@ struct
       Word32.xorb (h5, Word32.>> (h5, 0w16))
     end
 
-  fun hashSlice (seed : digest, sl : Word8VectorSlice.slice) : digest =
+  fun hashSlice (seed : value, sl : Word8VectorSlice.slice) : value =
     finish (updateSlice (init seed, sl))
 
-  fun hash (seed : digest, v : Word8Vector.vector) : digest =
+  fun hash (seed : value, v : Word8Vector.vector) : value =
     hashSlice (seed, Word8VectorSlice.full v)
 
-  fun hashString (seed : digest, s : string) : digest =
+  fun hashString (seed : value, s : string) : value =
     hash (seed, Byte.stringToBytes s)
 end

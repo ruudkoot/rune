@@ -4,8 +4,17 @@ Pure native Standard ML computational logic, universal algebra, general mixfix
 parsing, unification modulo theories, term rewriting, completion, SAT/ROBDD,
 first-order superposition, modal tableaux, and Buchberger Groebner basis
 library built over `lib/collections`, `lib/binary`, `lib/unicode`, `lib/pretty`,
-`lib/random`, `lib/digest`, `lib/rational`, and `lib/bdd`, with zero graphics
+`lib/digest`, `lib/rational`, `lib/bdd`, and `lib/source`, with zero graphics
 dependencies and zero C FFI.
+
+Provides sorted [`Signature`](str/Signature.md) and first-order [`Term`](str/Term.md) / higher-order [`HoTerm`](str/HoTerm.md)
+representations; precedence-layered [`Mixfix`](str/Mixfix.md) parsing with `SourcePos` spans;
+[`UniversalAlgebra`](str/UniversalAlgebra.md) congruence closure and finite model finding; [`TermOrder`](str/TermOrder.md)
+(LPO/KBO/MPO) and [`Unify`](str/Unify.md) (syntactic, C, AC, AC1, Boolean rings, and
+higher-order pattern unification); [`Rewrite`](str/Rewrite.md) and [`Completion`](str/Completion.md) (Knuth-Bendix,
+Huet, ordered, and Peterson-Stickel AC); CDCL/DPLL [`Sat`](str/Sat.md) and `Bdd` bridge;
+[`Fol`](str/Fol.md) superposition and [`Modal`](str/Modal.md) tableaux; [`GroebnerFn`](fun/GroebnerFn.md) ([`RatGroebner`](str/RatGroebner.md),
+[`Gf2Groebner`](str/Gf2Groebner.md), [`PrimeFieldFn`](fun/PrimeFieldFn.md)); [`Theories`](str/Theories.md); and [`ProofExport`](str/ProofExport.md).
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 

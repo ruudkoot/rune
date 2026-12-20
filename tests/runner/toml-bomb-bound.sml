@@ -9,34 +9,21 @@
      6. malformed-utf8-and-control-chars: invalid UTF-8, lone surrogates, bare CR, NUL/DEL *)
 structure TomlBombBound =
 struct
-  fun raisesToml (cats : TomlPos.error_category list) (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle TomlPos.TomlError e => List.exists (fn c => #category e = c) cats
-
-  fun repeatStr (s : string, n : int) : string =
-    String.concat (List.tabulate (n, fn _ => s))
+  fun raisesToml (name : string) (cats : TomlPos.error_category list) (f : unit -> 'a) : bool =
+    BombHarness.expectReject {
+      name = name,
+      run = f,
+      isExpected = fn TomlPos.TomlError e => List.exists (fn c => #category e = c) cats | _ => false
+    }
 
   fun main () =
     let
-      (* 1. Deep array nesting bomb *)
-      val arrBomb = "a = " ^ repeatStr ("[", 5000) ^ repeatStr ("]", 5000) ^ "\n"
-      val b1 = raisesToml [TomlPos.Limit] (fn () => Toml.parse arrBomb)
+      val arrBomb = "a = " ^ BombHarness.repeatStr ("[", 5000) ^ BombHarness.repeatStr ("]", 5000) ^ "\n"
+      val tblBomb = "a = " ^ BombHarness.repeatStr ("{k = ", 2000) ^ "1" ^ BombHarness.repeatStr ("}", 2000) ^ "\n"
+      val dotBomb = BombHarness.repeatStr ("a.", 5000) ^ "z = 1\n"
+      val bigIntBomb = "n = " ^ BombHarness.repeatStr ("9", 20000) ^ "\n"
+      val bigFltBomb = "f = 1." ^ BombHarness.repeatStr ("0", 20000) ^ "e999999999\n"
 
-      (* 2. Deep inline-table nesting bomb *)
-      val tblBomb = "a = " ^ repeatStr ("{k = ", 2000) ^ "1" ^ repeatStr ("}", 2000) ^ "\n"
-      val b2 = raisesToml [TomlPos.Limit] (fn () => Toml.parse tblBomb)
-
-      (* 3. Giant dotted-key chain *)
-      val dotBomb = repeatStr ("a.", 5000) ^ "z = 1\n"
-      val b3 = raisesToml [TomlPos.Limit] (fn () => Toml.parse dotBomb)
-
-      (* 4. Giant integer & float literal DoS *)
-      val bigIntBomb = "n = " ^ repeatStr ("9", 20000) ^ "\n"
-      val bigFltBomb = "f = 1." ^ repeatStr ("0", 20000) ^ "e999999999\n"
-      val b4a = raisesToml [TomlPos.Limit] (fn () => Toml.parse bigIntBomb)
-      val b4b = raisesToml [TomlPos.Limit] (fn () => Toml.parse bigFltBomb)
-
-      (* 5. Key, table, array-item, string-byte & input-byte floods *)
       val smallLim : TomlConfig.limits = {
         maxDepth = SOME 32,
         maxKeySegments = SOME 32,
@@ -51,43 +38,28 @@ struct
       val keyFlood = String.concat (List.tabulate (150, fn i => "k" ^ Int.toString i ^ " = 1\n"))
       val tblFlood = String.concat (List.tabulate (50, fn i => "[t" ^ Int.toString i ^ "]\n"))
       val arrFlood = "xs = [" ^ String.concatWith "," (List.tabulate (150, fn _ => "1")) ^ "]\n"
-      val strFlood = "s = \"" ^ repeatStr ("x", 5000) ^ "\"\n"
-      val inFlood = repeatStr ("# comment padding line 1234567890\n", 300)
-      val b5a = raisesToml [TomlPos.Limit] (fn () => Toml.parseWith smallCfg keyFlood)
-      val b5b = raisesToml [TomlPos.Limit] (fn () => Toml.parseWith smallCfg tblFlood)
-      val b5c = raisesToml [TomlPos.Limit] (fn () => Toml.parseWith smallCfg arrFlood)
-      val b5d = raisesToml [TomlPos.Limit] (fn () => Toml.parseWith smallCfg strFlood)
-      val b5e = raisesToml [TomlPos.Limit] (fn () => Toml.parseWith smallCfg inFlood)
-
-      (* 6. Malformed UTF-8, lone surrogates, bare CR & control chars *)
-      val b6a = raisesToml [TomlPos.Utf8] (fn () => Toml.parse "a = \"\255\254\"\n")
-      val b6b = raisesToml [TomlPos.Lexical] (fn () => Toml.parse "a = \"\\uD800\"\n")
-      val b6c = raisesToml [TomlPos.ControlChar] (fn () => Toml.parse "a = 1\rb = 2\n")
-      val b6d = raisesToml [TomlPos.ControlChar] (fn () => Toml.parse "# \000bad\n")
-
-      val checks = [
-        ("deep-array-nesting", b1),
-        ("deep-inline-table-nesting", b2),
-        ("giant-dotted-key", b3),
-        ("huge-int-dos", b4a),
-        ("huge-float-dos", b4b),
-        ("key-flood", b5a),
-        ("table-flood", b5b),
-        ("array-item-flood", b5c),
-        ("string-byte-flood", b5d),
-        ("input-byte-flood", b5e),
-        ("invalid-utf8", b6a),
-        ("lone-surrogate", b6b),
-        ("bare-cr", b6c),
-        ("control-char", b6d)
-      ]
-      val failed = List.filter (fn (_, ok) => not ok) checks
+      val strFlood = "s = \"" ^ BombHarness.repeatStr ("x", 5000) ^ "\"\n"
+      val inFlood = BombHarness.repeatStr ("# comment padding line 1234567890\n", 300)
     in
-      if List.null failed then
-        print ("PASS toml-bomb-bound: all " ^ Int.toString (List.length checks) ^ " bomb checks rejected under 16 MiB heap\n")
-      else
-        (print ("FAIL toml-bomb-bound: failed=" ^ String.concatWith "," (List.map #1 failed) ^ "\n");
-         OS.Process.exit OS.Process.failure)
+      BombHarness.runSuite {
+        suite = "toml-bomb-bound",
+        checks = [
+          ("deep-array-nesting", fn () => raisesToml "deep-array-nesting" [TomlPos.Limit] (fn () => Toml.parse arrBomb)),
+          ("deep-inline-table-nesting", fn () => raisesToml "deep-inline-table-nesting" [TomlPos.Limit] (fn () => Toml.parse tblBomb)),
+          ("giant-dotted-key", fn () => raisesToml "giant-dotted-key" [TomlPos.Limit] (fn () => Toml.parse dotBomb)),
+          ("huge-int-dos", fn () => raisesToml "huge-int-dos" [TomlPos.Limit] (fn () => Toml.parse bigIntBomb)),
+          ("huge-float-dos", fn () => raisesToml "huge-float-dos" [TomlPos.Limit] (fn () => Toml.parse bigFltBomb)),
+          ("key-flood", fn () => raisesToml "key-flood" [TomlPos.Limit] (fn () => Toml.parseWith smallCfg keyFlood)),
+          ("table-flood", fn () => raisesToml "table-flood" [TomlPos.Limit] (fn () => Toml.parseWith smallCfg tblFlood)),
+          ("array-item-flood", fn () => raisesToml "array-item-flood" [TomlPos.Limit] (fn () => Toml.parseWith smallCfg arrFlood)),
+          ("string-byte-flood", fn () => raisesToml "string-byte-flood" [TomlPos.Limit] (fn () => Toml.parseWith smallCfg strFlood)),
+          ("input-byte-flood", fn () => raisesToml "input-byte-flood" [TomlPos.Limit] (fn () => Toml.parseWith smallCfg inFlood)),
+          ("invalid-utf8", fn () => raisesToml "invalid-utf8" [TomlPos.Utf8] (fn () => Toml.parse "a = \"\255\254\"\n")),
+          ("lone-surrogate", fn () => raisesToml "lone-surrogate" [TomlPos.Lexical] (fn () => Toml.parse "a = \"\\uD800\"\n")),
+          ("bare-cr", fn () => raisesToml "bare-cr" [TomlPos.ControlChar] (fn () => Toml.parse "a = 1\rb = 2\n")),
+          ("control-char", fn () => raisesToml "control-char" [TomlPos.ControlChar] (fn () => Toml.parse "# \000bad\n"))
+        ]
+      }
     end
 end
 

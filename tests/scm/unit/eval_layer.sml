@@ -197,13 +197,13 @@ struct
         in
           check (tgt ^ " support.layer non-empty", not (null supIds));
           check (tgt ^ " eval.layer non-empty", not (null evalIds));
-          (* 48: the 45 of rscheme's M29, the basis's seal of CharArray
-             (lib/basis/seal_chararray.sml, the networking roadmap's), and
-             lib/collections/priority_queue_{sig,}.sml (lib-refactor2 M2),
-             which the eval layer takes as it takes the other collection and
-             basis units the support layer does not *)
-          check (tgt ^ " eval.layer has <= 48 delta units (got " ^ Int.toString (List.length evalIds) ^ ")",
-                 List.length evalIds <= 48 andalso List.length evalIds < List.length supIds);
+          (* 71: 48 prior + 11 split *_sig.sml units across syntax/core/expand/
+             scm_eval_bridge + 12 transitive library units pulled in by Sexpr
+             migration (list_sort_{sig,}, binary_search_{sig,}, graph_{sig,},
+             width_data, display_width_{sig,}, source_pos_{sig,}, pretty_{sig,},
+             sexpr_{sig,}) *)
+          check (tgt ^ " eval.layer has <= 71 delta units (got " ^ Int.toString (List.length evalIds) ^ ")",
+                 List.length evalIds <= 71 andalso List.length evalIds < List.length supIds);
           check (tgt ^ " eval.layer has zero duplicate identities within self", not (hasDup evalIds));
           check (tgt ^ " eval.layer has zero overlapping identities with support.layer", null overlap);
           check (tgt ^ " eval.layer excludes shared runtime/basis/epilogue units", null badUnits);

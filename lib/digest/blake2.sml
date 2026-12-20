@@ -5,16 +5,12 @@
    Implements: BLAKE2 *)
 structure Blake2b :> BLAKE2 =
 struct
+  val name = "BLAKE2b"
   val maxOutLen = 64
   val maxKeyLen = 64
   val blockSize = 128
 
-  fun fromHex64 (s : string) : Word64.word =
-    case StringCvt.scanString (Word64.scan StringCvt.HEX) s of
-      SOME w => w
-    | NONE => 0w0
-
-  val iv : Word64.word vector = Vector.fromList (List.map fromHex64 [
+  val iv : Word64.word vector = Vector.fromList (List.map DigestUtil.fromHex64 [
     "6a09e667f3bcc908", "bb67ae8584caa73b", "3c6ef372fe94f82b", "a54ff53a5f1d36f1",
     "510e527fade682d1", "9b05688c2b3e6c1f", "1f83d9abfb41bd6b", "5be0cd19137e2179"])
 
@@ -123,7 +119,7 @@ struct
     let
       val kLen = Word8Vector.length key
       val () = if outLen < 1 orelse outLen > 64 orelse kLen > 64 then raise Size else ()
-      val p0 = Word64.orb (fromHex64 "0000000001010000",
+      val p0 = Word64.orb (DigestUtil.fromHex64 "0000000001010000",
                            Word64.orb (Word64.<< (Word64.fromInt kLen, 0w8), Word64.fromInt outLen))
       val h0 = Vector.tabulate (8, fn i => if i = 0 then Word64.xorb (Vector.sub (iv, 0), p0) else Vector.sub (iv, i))
     in
@@ -187,9 +183,11 @@ struct
         end
     end
 
-  fun updateBytes (c, v) = updateSlice (c, Word8VectorSlice.full v)
+  fun update (c, v) = updateSlice (c, Word8VectorSlice.full v)
 
-  fun finishBytes ({outLen, h, pending, total} : context) : Word8Vector.vector =
+  fun updateString (c, s) = update (c, Byte.stringToBytes s)
+
+  fun finish ({outLen, h, pending, total} : context) : Word8Vector.vector =
     let
       val hArr = Array.tabulate (8, fn i => Vector.sub (h, i))
       val plen = Word8Vector.length pending
@@ -205,7 +203,11 @@ struct
         end)
     end
 
-  fun hash {outLen, key, data} = finishBytes (updateBytes (init {outLen = outLen, key = key}, data))
+  fun finishHex c = DigestUtil.toHex (finish c)
+
+  fun digest {outLen, key, data} = finish (update (init {outLen = outLen, key = key}, data))
+
+  fun digestHex args = DigestUtil.toHex (digest args)
 end
 
 (* Blake2s: RFC 7693 BLAKE2s cryptographic hash and keyed MAC on Word32.
@@ -213,6 +215,7 @@ end
    Implements: BLAKE2 *)
 structure Blake2s :> BLAKE2 =
 struct
+  val name = "BLAKE2s"
   val maxOutLen = 32
   val maxKeyLen = 32
   val blockSize = 64
@@ -375,9 +378,11 @@ struct
         end
     end
 
-  fun updateBytes (c, v) = updateSlice (c, Word8VectorSlice.full v)
+  fun update (c, v) = updateSlice (c, Word8VectorSlice.full v)
 
-  fun finishBytes ({outLen, h, pending, total} : context) : Word8Vector.vector =
+  fun updateString (c, s) = update (c, Byte.stringToBytes s)
+
+  fun finish ({outLen, h, pending, total} : context) : Word8Vector.vector =
     let
       val hArr = Array.tabulate (8, fn i => Vector.sub (h, i))
       val plen = Word8Vector.length pending
@@ -393,7 +398,11 @@ struct
         end)
     end
 
-  fun hash {outLen, key, data} = finishBytes (updateBytes (init {outLen = outLen, key = key}, data))
+  fun finishHex c = DigestUtil.toHex (finish c)
+
+  fun digest {outLen, key, data} = finish (update (init {outLen = outLen, key = key}, data))
+
+  fun digestHex args = DigestUtil.toHex (digest args)
 end
 
 (* Blake2b512: unkeyed 512-bit BLAKE2b digest.
@@ -406,13 +415,15 @@ struct
   val blockSize = 128
   type context = Blake2b.context
   val empty = Blake2b.init {outLen = 64, key = Word8Vector.fromList []}
-  fun update (c, s) = Blake2b.updateBytes (c, Byte.stringToBytes s)
-  val updateBytes = Blake2b.updateBytes
+  val update = Blake2b.update
   val updateSlice = Blake2b.updateSlice
-  val finishBytes = Blake2b.finishBytes
-  fun finish c = Byte.bytesToString (finishBytes c)
-  fun digest s = finish (update (empty, s))
-  fun digestBytes v = finishBytes (updateBytes (empty, v))
+  val updateString = Blake2b.updateString
+  val finish = Blake2b.finish
+  val finishHex = Blake2b.finishHex
+  fun digest v = finish (update (empty, v))
+  fun digestSlice sl = finish (updateSlice (empty, sl))
+  fun digestString s = finish (updateString (empty, s))
+  fun digestHex v = DigestUtil.toHex (digest v)
 end
 
 (* Blake2b256: unkeyed 256-bit BLAKE2b digest.
@@ -425,13 +436,15 @@ struct
   val blockSize = 128
   type context = Blake2b.context
   val empty = Blake2b.init {outLen = 32, key = Word8Vector.fromList []}
-  fun update (c, s) = Blake2b.updateBytes (c, Byte.stringToBytes s)
-  val updateBytes = Blake2b.updateBytes
+  val update = Blake2b.update
   val updateSlice = Blake2b.updateSlice
-  val finishBytes = Blake2b.finishBytes
-  fun finish c = Byte.bytesToString (finishBytes c)
-  fun digest s = finish (update (empty, s))
-  fun digestBytes v = finishBytes (updateBytes (empty, v))
+  val updateString = Blake2b.updateString
+  val finish = Blake2b.finish
+  val finishHex = Blake2b.finishHex
+  fun digest v = finish (update (empty, v))
+  fun digestSlice sl = finish (updateSlice (empty, sl))
+  fun digestString s = finish (updateString (empty, s))
+  fun digestHex v = DigestUtil.toHex (digest v)
 end
 
 (* Blake2s256: unkeyed 256-bit BLAKE2s digest.
@@ -444,11 +457,13 @@ struct
   val blockSize = 64
   type context = Blake2s.context
   val empty = Blake2s.init {outLen = 32, key = Word8Vector.fromList []}
-  fun update (c, s) = Blake2s.updateBytes (c, Byte.stringToBytes s)
-  val updateBytes = Blake2s.updateBytes
+  val update = Blake2s.update
   val updateSlice = Blake2s.updateSlice
-  val finishBytes = Blake2s.finishBytes
-  fun finish c = Byte.bytesToString (finishBytes c)
-  fun digest s = finish (update (empty, s))
-  fun digestBytes v = finishBytes (updateBytes (empty, v))
+  val updateString = Blake2s.updateString
+  val finish = Blake2s.finish
+  val finishHex = Blake2s.finishHex
+  fun digest v = finish (update (empty, v))
+  fun digestSlice sl = finish (updateSlice (empty, sl))
+  fun digestString s = finish (updateString (empty, s))
+  fun digestHex v = DigestUtil.toHex (digest v)
 end

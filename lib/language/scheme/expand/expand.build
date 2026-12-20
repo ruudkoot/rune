@@ -5,9 +5,12 @@
 use ../syntax/syntax.build
 use ../core/core.build
 files
+  scm_scopes_sig.sml
   scm_scopes.sml
+  scm_syntax_obj_sig.sml
   scm_syntax_obj.sml
   scm_expand_sig.sml
   scm_expand.sml
+  scm_expand_lint_sig.sml
   scm_expand_lint.sml
 end

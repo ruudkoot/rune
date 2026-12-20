@@ -354,6 +354,27 @@
      "page": "sig/FD_SOLVER.md#type-obj"
     },
     {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {maxPropSteps : int, maxSearchNodes : int}",
+     "doc": "Resource limits on propagation steps and search nodes.\n\n",
+     "page": "sig/FD_SOLVER.md#type-budget"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBudget",
+     "spec": "val defaultBudget : budget",
+     "doc": "Default resource limits `(1000000, 1000000)`.\n\n",
+     "page": "sig/FD_SOLVER.md#val-defaultbudget"
+    },
+    {
+     "kind": "exception",
+     "name": "BudgetExceeded",
+     "spec": "exception BudgetExceeded of string",
+     "doc": "Raised when propagation or search exceeds a configured resource budget.\n\n",
+     "page": "sig/FD_SOLVER.md#exn-budgetexceeded"
+    },
+    {
      "kind": "val",
      "name": "create",
      "spec": "val create : unit -> store",
@@ -406,8 +427,15 @@
      "kind": "val",
      "name": "propagate",
      "spec": "val propagate : store -> bool",
-     "doc": "`propagate st` runs all queued propagators in `st` to a fixpoint.\n\nReturns `true` if `st` is consistent, or `false` if a failure was detected.\n\n",
+     "doc": "`propagate st` runs all queued propagators in `st` to a fixpoint.\n\nReturns `true` if `st` is consistent, or `false` if a failure was detected.\n\n**Raises** `BudgetExceeded` if `defaultBudget` propagation steps are exceeded.\n\n",
      "page": "sig/FD_SOLVER.md#val-propagate"
+    },
+    {
+     "kind": "val",
+     "name": "propagateWithBudget",
+     "spec": "val propagateWithBudget : budget -> store -> bool",
+     "doc": "`propagateWithBudget budget st` runs queued propagators in `st` under `budget`.\n\n**Raises** `Domain` if `budget` has negative fields, or `BudgetExceeded` if\n`maxPropSteps` is exceeded.\n\n",
+     "page": "sig/FD_SOLVER.md#val-propagatewithbudget"
     },
     {
      "kind": "val",
@@ -574,8 +602,15 @@
      "kind": "val",
      "name": "label",
      "spec": "val label : store * {vars : var list, sel : var_sel, ord : val_ord, obj : obj}\n            -> ((var * IntInf.int) list -> bool) -> unit",
-     "doc": "`label (st, {vars, sel, ord, obj}) onSolution` searches for solutions over `vars`.\n\nInvokes `onSolution` with `(var * IntInf.int)` bindings in `vars` order\nfor each solution (or each strictly improving incumbent under `Minimize`\nor `Maximize`). Search continues while `onSolution` returns `true` and\nstops when it returns `false`. Restores `st` to its entry state before\nreturning.\n\n**Raises** `Domain` if branching encounters an unbounded variable for `ord`.\n\n",
+     "doc": "`label (st, {vars, sel, ord, obj}) onSolution` searches for solutions over `vars`.\n\nInvokes `onSolution` with `(var * IntInf.int)` bindings in `vars` order\nfor each solution (or each strictly improving incumbent under `Minimize`\nor `Maximize`). Search continues while `onSolution` returns `true` and\nstops when it returns `false`. Restores `st` to its entry state before\nreturning.\n\n**Raises** `Domain` if branching encounters an unbounded variable for `ord`,\nor `BudgetExceeded` if `defaultBudget` is exceeded.\n\n",
      "page": "sig/FD_SOLVER.md#val-label"
+    },
+    {
+     "kind": "val",
+     "name": "labelWithBudget",
+     "spec": "val labelWithBudget : budget -> store * {vars : var list, sel : var_sel, ord : val_ord, obj : obj}\n                      -> ((var * IntInf.int) list -> bool) -> unit",
+     "doc": "`labelWithBudget budget (st, opts) onSolution` searches under `budget`.\n\nRestores `st` to its entry state before returning or raising\n`BudgetExceeded`.\n\n**Raises** `Domain` if `budget` has negative fields or branching encounters\nan unbounded variable for `ord`, or `BudgetExceeded` if `maxPropSteps` or\n`maxSearchNodes` is exceeded.\n\n",
+     "page": "sig/FD_SOLVER.md#val-labelwithbudget"
     }
    ]
   }

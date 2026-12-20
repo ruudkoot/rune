@@ -8,7 +8,7 @@
    simplification on SCC completion, and tracks the Incremental Dependency
    Graph for `as incremental` subgoals.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_TABLING =
 sig
   (* ---- Types ---- *)

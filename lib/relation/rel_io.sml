@@ -110,12 +110,8 @@ struct
       val finish = off + len
       fun loop (i, h : Word64.word) =
         if i >= finish then
-          let
-            val x1 = Word64.* (Word64.xorb (h, Word64.>> (h, 0w30)), 0wxBF58476D1CE4E5B9)
-            val x2 = Word64.* (Word64.xorb (x1, Word64.>> (x1, 0w27)), 0wx94D049BB133111EB)
-            val x3 = Word64.xorb (x2, Word64.>> (x2, 0w31))
-          in
-            Word.fromLarge (Word64.xorb (x3, Word64.>> (x3, 0w63)))
+          let val x = Random.hash h
+          in Word.fromLarge (Word64.xorb (x, Word64.>> (x, 0w63)))
           end
         else
           let
@@ -1044,25 +1040,6 @@ struct
       end
     else NONE
 
-  fun isLeapYear (y : int) : bool =
-    y mod 4 = 0 andalso (y mod 100 <> 0 orelse y mod 400 = 0)
-
-  fun daysInMonth (y : int, m : int) : int =
-    case m of
-      1 => 31
-    | 2 => if isLeapYear y then 29 else 28
-    | 3 => 31
-    | 4 => 30
-    | 5 => 31
-    | 6 => 30
-    | 7 => 31
-    | 8 => 31
-    | 9 => 30
-    | 10 => 31
-    | 11 => 30
-    | 12 => 31
-    | _ => 0
-
   fun parseDateSlice (s : string, off : int, len : int) : int option =
     if len = 10 andalso String.sub (s, off + 4) = #"-" andalso String.sub (s, off + 7) = #"-" then
       let
@@ -1082,17 +1059,7 @@ struct
             val m = digitVal c5 * 10 + digitVal c6
             val d = digitVal c8 * 10 + digitVal c9
           in
-            if m >= 1 andalso m <= 12 andalso d >= 1 andalso d <= daysInMonth (y, m) then
-              let
-                val y' = if m <= 2 then y - 1 else y
-                val m' = if m <= 2 then m + 9 else m - 3
-                val e = y' div 400
-                val ye = y' - 400 * e
-                val dy = (153 * m' + 2) div 5 + d - 1
-              in
-                SOME (146097 * e + 365 * ye + ye div 4 - ye div 100 + dy - 305)
-              end
-            else NONE
+            Option.map CivilDate.toRataDie (CivilDate.fromYmdOpt {year = y, month = m, day = d})
           end
         else NONE
       end
@@ -1373,17 +1340,70 @@ struct
       else fromCsvString {schema = schema, options = options} text
     end
 
-  fun readFileText (path : string) : string =
-    let
-      val strm = TextIO.openIn path
-      val contents = TextIO.inputAll strm handle e => (TextIO.closeIn strm; raise e)
-    in
-      TextIO.closeIn strm;
-      contents
-    end
+  fun csvOptionsToConfig (opts : Csv.options) : CsvConfig.config = {
+    delim = #delim opts,
+    quote = #quote opts,
+    hasHeader = #hasHeader opts,
+    trimWhitespace = #trimWhitespace opts,
+    missingTokens = #missingTokens opts,
+    limits = {
+      maxRows = #maxRows opts,
+      maxFields = #maxFields opts,
+      maxCellBytes = #maxCellBytes opts,
+      maxInputBytes = #maxInputBytes CsvConfig.defaultLimits
+    }
+  }
 
   fun fromCsvFileInfer {options : Csv.options, sampleRows : int} (path : string) : Rel.t =
-    fromCsvInfer {options = options, sampleRows = sampleRows} (readFileText path)
+    if sampleRows < 0 then
+      raise Csv.CsvError "Csv.inferSchema: sampleRows must be non-negative"
+    else
+      let
+        val cfg = csvOptionsToConfig options
+        val src = ByteSource.fromFile path
+        val (hdrsOpt, rowsRev) =
+          let
+            val reader = CsvStream.fromSource cfg src
+              handle CsvPos.CsvError {message, ...} => raise Csv.CsvError message
+            fun pull (hdrOpt, count, acc) =
+              if count >= sampleRows then (hdrOpt, acc)
+              else
+                case (CsvStream.next reader handle CsvPos.CsvError {message, ...} => raise Csv.CsvError message) of
+                  CsvStream.EndOfStream => (hdrOpt, acc)
+                | CsvStream.Header hv => pull (SOME hv, count, acc)
+                | CsvStream.Row (_, fields) => pull (hdrOpt, count + 1, fields :: acc)
+            fun pullHeader () =
+              case (CsvStream.next reader handle CsvPos.CsvError {message, ...} => raise Csv.CsvError message) of
+                CsvStream.EndOfStream => (NONE, [])
+              | CsvStream.Header hv => (SOME hv, [])
+              | CsvStream.Row (_, fields) => (NONE, [fields])
+            val res =
+              if sampleRows = 0 then
+                if #hasHeader options then pullHeader () else (NONE, [])
+              else pull (NONE, 0, [])
+          in
+            ByteSource.close src;
+            res
+          end
+          handle ex => (ByteSource.close src handle _ => (); raise ex)
+        val inferred =
+          case (hdrsOpt, rowsRev) of
+            (NONE, []) => []
+          | _ =>
+              let
+                val tbl : Csv.table = {
+                  headers = Option.getOpt (hdrsOpt, Vector.fromList []),
+                  rows = Vector.fromList (List.rev rowsRev)
+                }
+                val sampleText = Csv.toString options tbl
+              in
+                Csv.inferSchema {options = options, sampleRows = sampleRows} sampleText
+              end
+        val schema = List.map inferredColToAny inferred
+      in
+        if List.null schema then Rel.empty []
+        else fromCsvFile {schema = schema, options = options} path
+      end
 
   fun toCsvTable (opts : Csv.options) (r : Rel.t) : Csv.table =
     let

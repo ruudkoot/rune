@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 21 of 21 entries documented |
+| Documentation | 25 of 25 entries documented |
 | Tests | not listed |
 | Source | [lib/compress/zstd\_sig.sml](../../../../lib/compress/zstd_sig.sml) |
 
@@ -38,6 +38,11 @@ signature ZSTD =
 sig
   type <a href="#type-inflater">inflater</a>
   type <a href="#type-deflater">deflater</a>
+  type <a href="#type-stats">stats</a> = {
+    <a href="#fld-stats.totalin">totalIn</a> : IntInf.int,
+    <a href="#fld-stats.totalout">totalOut</a> : IntInf.int,
+    <a href="#fld-stats.finished">finished</a> : bool
+  }
   type <a href="#type-frame_header">frame_header</a> = {
     <a href="#fld-frame_header.windowsize">windowSize</a> : IntInf.int,
     <a href="#fld-frame_header.contentsize">contentSize</a> : IntInf.int option,
@@ -69,10 +74,14 @@ sig
   val <a href="#val-newinflater">newInflater</a> : decode_options -&gt; inflater
   val <a href="#val-inflatechunk">inflateChunk</a> :
     inflater * Word8VectorSlice.slice -&gt; {<a href="#fld-inflatechunk.out">out</a> : Word8Vector.vector, <a href="#fld-inflatechunk.consumed">consumed</a> : int, <a href="#fld-inflatechunk.finished">finished</a> : bool}
+  val <a href="#val-inflateinto">inflateInto</a> :
+    inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -&gt; unit) -&gt; {<a href="#fld-inflateinto.consumed">consumed</a> : int, <a href="#fld-inflateinto.finished">finished</a> : bool}
   val <a href="#val-finishinflate">finishInflate</a> : inflater -&gt; unit
+  val <a href="#val-inflaterstats">inflaterStats</a> : inflater -&gt; stats
   val <a href="#val-newdeflater">newDeflater</a> : encode_options -&gt; deflater
   val <a href="#val-deflatechunk">deflateChunk</a> : deflater * Word8VectorSlice.slice -&gt; Word8Vector.vector
   val <a href="#val-finishdeflate">finishDeflate</a> : deflater -&gt; Word8Vector.vector
+  val <a href="#val-deflaterstats">deflaterStats</a> : deflater -&gt; stats
 end
 </pre>
 
@@ -91,6 +100,24 @@ type deflater
 ```
 
 Mutable streaming Zstandard encoder state.
+
+### <a name="type-stats"></a>`stats`
+
+```sml
+type stats = {
+  totalIn : IntInf.int,
+  totalOut : IntInf.int,
+  finished : bool
+}
+```
+
+Byte counters and completion status of a streaming Zstandard codec.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-stats.totalin"></a>`totalIn` | `IntInf.int` |  |
+| <a name="fld-stats.totalout"></a>`totalOut` | `IntInf.int` |  |
+| <a name="fld-stats.finished"></a>`finished` | `bool` |  |
 
 ### <a name="type-frame_header"></a>`frame_header`
 
@@ -282,6 +309,20 @@ val inflateChunk :
 | <a name="fld-inflatechunk.consumed"></a>`consumed` | `int` |  |
 | <a name="fld-inflatechunk.finished"></a>`finished` | `bool` |  |
 
+### <a name="val-inflateinto"></a>`inflateInto`
+
+```sml
+val inflateInto :
+  inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}
+```
+
+`inflateInto (inf, sl, emit)` decodes `sl` while streaming output slices directly to `emit`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-inflateinto.consumed"></a>`consumed` | `int` |  |
+| <a name="fld-inflateinto.finished"></a>`finished` | `bool` |  |
+
 ### <a name="val-finishinflate"></a>`finishInflate`
 
 ```sml
@@ -289,6 +330,14 @@ val finishInflate : inflater -> unit
 ```
 
 `finishInflate inf` verifies frame completion and trailing XXH64 checksum.
+
+### <a name="val-inflaterstats"></a>`inflaterStats`
+
+```sml
+val inflaterStats : inflater -> stats
+```
+
+`inflaterStats inf` returns input/output byte counts and completion status of `inf`.
 
 ### <a name="val-newdeflater"></a>`newDeflater`
 
@@ -313,6 +362,14 @@ val finishDeflate : deflater -> Word8Vector.vector
 ```
 
 `finishDeflate def` emits the final block (`Last_Block = 1`), writes the optional XXH64 checksum, and seals `def`.
+
+### <a name="val-deflaterstats"></a>`deflaterStats`
+
+```sml
+val deflaterStats : deflater -> stats
+```
+
+`deflaterStats def` returns input/output byte counts and completion status of `def`.
 
 ---
 

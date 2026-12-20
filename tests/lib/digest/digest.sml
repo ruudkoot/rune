@@ -11,16 +11,16 @@ struct
   val check = Expect.that
 
   fun bytes h = valOf (Hex.decodeString h)
-  fun sha1 s = Hex.encodeString (Sha1.digest s)
-  fun sha s = Hex.encodeString (Sha256.digest s)
-  fun sha384 s = Hex.encodeString (Sha384.digest s)
-  fun sha512 s = Hex.encodeString (Sha512.digest s)
-  fun md5 s = Hex.encodeString (Md5.digest s)
-  fun hmac1 (k, m) = Hex.encode (HmacSha1.mac {key = Byte.stringToBytes k, message = Byte.stringToBytes m})
-  fun hmac (k, m) = Hex.encode (HmacSha256.mac {key = Byte.stringToBytes k, message = Byte.stringToBytes m})
-  fun hmac384 (k, m) = Hex.encode (HmacSha384.mac {key = Byte.stringToBytes k, message = Byte.stringToBytes m})
-  fun hmac512 (k, m) = Hex.encode (HmacSha512.mac {key = Byte.stringToBytes k, message = Byte.stringToBytes m})
-  fun hmacMd5 (k, m) = Hex.encode (HmacMd5.mac {key = Byte.stringToBytes k, message = Byte.stringToBytes m})
+  fun sha1 s = Sha1.digestHex (Byte.stringToBytes s)
+  fun sha s = Sha256.digestHex (Byte.stringToBytes s)
+  fun sha384 s = Sha384.digestHex (Byte.stringToBytes s)
+  fun sha512 s = Sha512.digestHex (Byte.stringToBytes s)
+  fun md5 s = Md5.digestHex (Byte.stringToBytes s)
+  fun hmac1 (k, m) = HmacSha1.macHex {key = Byte.stringToBytes k, message = Byte.stringToBytes m}
+  fun hmac (k, m) = HmacSha256.macHex {key = Byte.stringToBytes k, message = Byte.stringToBytes m}
+  fun hmac384 (k, m) = HmacSha384.macHex {key = Byte.stringToBytes k, message = Byte.stringToBytes m}
+  fun hmac512 (k, m) = HmacSha512.macHex {key = Byte.stringToBytes k, message = Byte.stringToBytes m}
+  fun hmacMd5 (k, m) = HmacMd5.macHex {key = Byte.stringToBytes k, message = Byte.stringToBytes m}
   fun times (n, s) = String.concat (List.tabulate (n, fn _ => s))
 
   fun fips () =
@@ -32,9 +32,13 @@ struct
      check ("896 bits", sha ("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqr"
                              ^ "lmnopqrsmnopqrstnopqrstu")
                         = "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1");
-     check ("a million a's", Hex.encodeString (Sha256.finish (foldl (fn (p, c) => Sha256.update (c, p)) Sha256.empty
-                                                                  (List.tabulate (1000, fn _ => times (1000, "a")))))
-                             = "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"))
+     check ("a million a's", Sha256.finishHex (foldl (fn (p, c) => Sha256.updateString (c, p)) Sha256.empty
+                                                    (List.tabulate (1000, fn _ => times (1000, "a"))))
+                             = "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+     check ("digestSlice / digestString / finishHex",
+            Sha256.digestSlice (Word8VectorSlice.slice (Byte.stringToBytes "xxabcyy", 2, SOME 3))
+            = Sha256.digestString "abc"
+            andalso Sha256.finishHex (Sha256.updateString (Sha256.empty, "abc")) = sha "abc"))
 
   fun rfc1321 () =
     (check ("name", Md5.name = "MD5" andalso Md5.size = 16 andalso Md5.blockSize = 64);
@@ -152,23 +156,23 @@ struct
                 in
                   step (ps, 0, init)
                 end
-              val shaWhole = Sha256.digest m
-              val shaParts = Sha256.finish (foldl (fn (p, c) => Sha256.update (c, p)) Sha256.empty ps)
-              val shaBytes = Sha256.digestBytes bv
-              val shaBytesParts = Sha256.finishBytes (foldl (fn (p, c) => Sha256.updateBytes (c, Byte.stringToBytes p)) Sha256.empty ps)
-              val shaSliceParts = Sha256.finishBytes (feedSlices (Sha256.updateSlice, Sha256.empty))
-              val md5Whole = Md5.digest m
-              val md5Parts = Md5.finish (foldl (fn (p, c) => Md5.update (c, p)) Md5.empty ps)
-              val md5Bytes = Md5.digestBytes bv
-              val md5BytesParts = Md5.finishBytes (foldl (fn (p, c) => Md5.updateBytes (c, Byte.stringToBytes p)) Md5.empty ps)
-              val md5SliceParts = Md5.finishBytes (feedSlices (Md5.updateSlice, Md5.empty))
+              val shaWhole = Sha256.digestString m
+              val shaParts = Sha256.finish (foldl (fn (p, c) => Sha256.updateString (c, p)) Sha256.empty ps)
+              val shaBytes = Sha256.digest bv
+              val shaBytesParts = Sha256.finish (foldl (fn (p, c) => Sha256.update (c, Byte.stringToBytes p)) Sha256.empty ps)
+              val shaSliceParts = Sha256.finish (feedSlices (Sha256.updateSlice, Sha256.empty))
+              val md5Whole = Md5.digestString m
+              val md5Parts = Md5.finish (foldl (fn (p, c) => Md5.updateString (c, p)) Md5.empty ps)
+              val md5Bytes = Md5.digest bv
+              val md5BytesParts = Md5.finish (foldl (fn (p, c) => Md5.update (c, Byte.stringToBytes p)) Md5.empty ps)
+              val md5SliceParts = Md5.finish (feedSlices (Md5.updateSlice, Md5.empty))
             in
               shaWhole = shaParts
-              andalso Byte.bytesToString shaBytes = shaWhole
+              andalso shaBytes = shaWhole
               andalso shaBytes = shaBytesParts
               andalso shaBytes = shaSliceParts
               andalso md5Whole = md5Parts
-              andalso Byte.bytesToString md5Bytes = md5Whole
+              andalso md5Bytes = md5Whole
               andalso md5Bytes = md5BytesParts
               andalso md5Bytes = md5SliceParts
               andalso HmacSha256.macParts {key = Byte.stringToBytes "k", parts = List.map Byte.stringToBytes ps}
@@ -179,10 +183,10 @@ struct
             end
     in
       check ("in pieces", go (300, Random.fromSeed 0w180));
-      check ("empty slice SHA-256", Sha256.finishBytes (Sha256.updateSlice (Sha256.empty, Word8VectorSlice.slice (Byte.stringToBytes "abc", 1, SOME 0)))
-                                    = Sha256.digestBytes (Word8Vector.fromList []));
-      check ("empty slice MD5", Md5.finishBytes (Md5.updateSlice (Md5.empty, Word8VectorSlice.slice (Byte.stringToBytes "abc", 1, SOME 0)))
-                                = Md5.digestBytes (Word8Vector.fromList []))
+      check ("empty slice SHA-256", Sha256.finish (Sha256.updateSlice (Sha256.empty, Word8VectorSlice.slice (Byte.stringToBytes "abc", 1, SOME 0)))
+                                    = Sha256.digest (Word8Vector.fromList []));
+      check ("empty slice MD5", Md5.finish (Md5.updateSlice (Md5.empty, Word8VectorSlice.slice (Byte.stringToBytes "abc", 1, SOME 0)))
+                                = Md5.digest (Word8Vector.fromList []))
     end
 
   fun constantTimeAndHex () =
@@ -255,19 +259,22 @@ struct
       val part2 = Byte.stringToBytes "streaming "
       val part3 = Byte.stringToBytes "hmac!"
       val full = Byte.stringToBytes "hello streaming hmac!"
-      val st0 = HmacSha256.init key
+      val st0 : HmacSha256.context = HmacSha256.init key
       val st1 = HmacSha256.update (st0, part1)
       val sl2 = Word8VectorSlice.slice (Byte.stringToBytes ("XX" ^ "streaming " ^ "YY"), 2, SOME 10)
       val st2 = HmacSha256.updateSlice (st1, sl2)
-      val st3 = HmacSha256.update (st2, part3)
+      val st3 = HmacSha256.updateString (st2, "hmac!")
       val st1Alt = HmacSha256.update (st1, Byte.stringToBytes "ALT")
       fun raisesDomain f = (ignore (f ()); false) handle Domain => true | _ => false
       fun raisesSize f = (ignore (f ()); false) handle Size => true | _ => false
       val emptyV = Word8Vector.fromList []
     in
       check ("HMAC streaming matches mac", HmacSha256.finish st3 = HmacSha256.mac {key = key, message = full});
+      check ("HMAC finishHex & macHex",
+             HmacSha256.finishHex st3 = HmacSha256.macHex {key = key, message = full}
+             andalso HmacSha256.finishHex st3 = Hex.encode (HmacSha256.finish st3));
       check ("HMAC macString matches mac",
-             Byte.stringToBytes (HmacSha256.macString {key = "secret-key", message = "hello streaming hmac!"}) = HmacSha256.finish st3);
+             HmacSha256.macString {key = "secret-key", message = "hello streaming hmac!"} = HmacSha256.finish st3);
       check ("HMAC streaming snapshot immutability",
              HmacSha256.finish st1 = HmacSha256.mac {key = key, message = part1}
              andalso HmacSha256.finish st1Alt = HmacSha256.mac {key = key, message = Byte.stringToBytes "hello ALT"});
@@ -349,14 +356,23 @@ struct
              hmac512 (times (131, "\170"), "Test Using Larger Than Block-Size Key - Hash Key First")
              = "80b24263c7c1a3ebb71493c1dd7be8b49b46d1f41b4aeec1121b013783f8f3526b56d037e05f2598bd0fd2215d6a1e5295e64f73f63f0aec8b915a985d786598");
       check ("SHA-1 chunked slice parity",
-             Sha1.finishBytes (Sha1.updateSlice (Sha1.update (Sha1.empty, "a"), Word8VectorSlice.slice (Byte.stringToBytes "xbc!", 1, SOME 2)))
-             = Sha1.digestBytes (Byte.stringToBytes "abc"));
+             Sha1.finish (Sha1.updateSlice (Sha1.updateString (Sha1.empty, "a"), Word8VectorSlice.slice (Byte.stringToBytes "xbc!", 1, SOME 2)))
+             = Sha1.digest (Byte.stringToBytes "abc")
+             andalso Sha1.digestSlice (Word8VectorSlice.slice (Byte.stringToBytes "xabc!", 1, SOME 3))
+                     = Sha1.digestString "abc"
+             andalso Sha1.digestHex (Byte.stringToBytes "abc") = sha1 "abc");
       check ("SHA-384 chunked slice parity",
-             Sha384.finishBytes (Sha384.updateSlice (Sha384.update (Sha384.empty, "a"), Word8VectorSlice.slice (Byte.stringToBytes "xbc!", 1, SOME 2)))
-             = Sha384.digestBytes (Byte.stringToBytes "abc"));
+             Sha384.finish (Sha384.updateSlice (Sha384.updateString (Sha384.empty, "a"), Word8VectorSlice.slice (Byte.stringToBytes "xbc!", 1, SOME 2)))
+             = Sha384.digest (Byte.stringToBytes "abc")
+             andalso Sha384.digestSlice (Word8VectorSlice.slice (Byte.stringToBytes "xabc!", 1, SOME 3))
+                     = Sha384.digestString "abc"
+             andalso Sha384.digestHex (Byte.stringToBytes "abc") = sha384 "abc");
       check ("SHA-512 chunked slice parity",
-             Sha512.finishBytes (Sha512.updateSlice (Sha512.update (Sha512.empty, "a"), Word8VectorSlice.slice (Byte.stringToBytes "xbc!", 1, SOME 2)))
-             = Sha512.digestBytes (Byte.stringToBytes "abc"))
+             Sha512.finish (Sha512.updateSlice (Sha512.updateString (Sha512.empty, "a"), Word8VectorSlice.slice (Byte.stringToBytes "xbc!", 1, SOME 2)))
+             = Sha512.digest (Byte.stringToBytes "abc")
+             andalso Sha512.digestSlice (Word8VectorSlice.slice (Byte.stringToBytes "xabc!", 1, SOME 3))
+                     = Sha512.digestString "abc"
+             andalso Sha512.digestHex (Byte.stringToBytes "abc") = sha512 "abc")
     end
 
   fun pbkdf2 () =
@@ -387,18 +403,18 @@ struct
       fun unhex s = Byte.stringToBytes (Option.valOf (Hex.decodeString s))
     in
       (* FIPS 180-4 SHA-224 *)
-      check ("SHA-224 empty", Hex.encodeString (Sha224.digest "") = "d14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f");
-      check ("SHA-224 abc", Hex.encodeString (Sha224.digest "abc") = "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7");
+      check ("SHA-224 empty", Hex.encode (Sha224.digestString "") = "d14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f");
+      check ("SHA-224 abc", Sha224.digestHex (Byte.stringToBytes "abc") = "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7");
 
       (* FIPS 202 SHA3-224/256/384/512 & SHAKE128/256 *)
-      check ("SHA3-224 empty", Hex.encodeString (Sha3_224.digest "") = "6b4e03423667dbb73b6e15454f0eb1abd4597f9a1b078e3f5b5a6bc7");
-      check ("SHA3-256 empty", Hex.encodeString (Sha3_256.digest "") = "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a");
-      check ("SHA3-256 abc", Hex.encodeString (Sha3_256.digest "abc") = "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532");
+      check ("SHA3-224 empty", Hex.encode (Sha3_224.digestString "") = "6b4e03423667dbb73b6e15454f0eb1abd4597f9a1b078e3f5b5a6bc7");
+      check ("SHA3-256 empty", Hex.encode (Sha3_256.digestString "") = "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a");
+      check ("SHA3-256 abc", Sha3_256.digestHex (Byte.stringToBytes "abc") = "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532");
       check ("SHA3-384 abc",
-             Hex.encodeString (Sha3_384.digest "abc")
+             Sha3_384.digestHex (Byte.stringToBytes "abc")
              = "ec01498288516fc926459f58e2c6ad8df9b473cb0fc08c2596da7cf0e49be4b298d88cea927ac7f539f1edf228376d25");
       check ("SHA3-512 abc",
-             Hex.encodeString (Sha3_512.digest "abc")
+             Sha3_512.digestHex (Byte.stringToBytes "abc")
              = "b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0");
       check ("SHAKE128 empty 32",
              hexV (Shake128.hashBytes (Byte.stringToBytes "", 32))
@@ -408,18 +424,27 @@ struct
              = "483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739d5a15bef186a5386c75744c0527e1faa9f8726e462a12a4feb06bd8801e751e4");
 
       (* RFC 7693 BLAKE2b & BLAKE2s *)
+      check ("BLAKE2 meta",
+             Blake2b.name = "BLAKE2b" andalso Blake2b.maxOutLen = 64 andalso Blake2b.maxKeyLen = 64 andalso Blake2b.blockSize = 128
+             andalso Blake2s.name = "BLAKE2s" andalso Blake2s.maxOutLen = 32 andalso Blake2s.maxKeyLen = 32 andalso Blake2s.blockSize = 64);
       check ("BLAKE2b-512 abc",
-             Hex.encodeString (Blake2b512.digest "abc")
+             Blake2b512.digestHex (Byte.stringToBytes "abc")
              = "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923");
       check ("BLAKE2b-256 empty",
-             Hex.encodeString (Blake2b256.digest "")
+             Hex.encode (Blake2b256.digestString "")
              = "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8");
       check ("BLAKE2s-256 abc",
-             Hex.encodeString (Blake2s256.digest "abc")
+             Blake2s256.digestHex (Byte.stringToBytes "abc")
              = "508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982");
-      check ("BLAKE2b chunked parity",
-             Blake2b512.finishBytes (Blake2b512.updateBytes (Blake2b512.update (Blake2b512.empty, times (200, "a")), Byte.stringToBytes (times (150, "b"))))
-             = Blake2b512.digestBytes (Byte.stringToBytes (times (200, "a") ^ times (150, "b"))));
+      check ("BLAKE2b chunked & hex parity",
+             Blake2b512.finish (Blake2b512.update (Blake2b512.updateString (Blake2b512.empty, times (200, "a")), Byte.stringToBytes (times (150, "b"))))
+             = Blake2b512.digest (Byte.stringToBytes (times (200, "a") ^ times (150, "b")))
+             andalso Blake2b.digestHex {outLen = 32, key = Byte.stringToBytes "k", data = Byte.stringToBytes "abc"}
+                     = Blake2b.finishHex (Blake2b.updateString (Blake2b.init {outLen = 32, key = Byte.stringToBytes "k"}, "abc"))
+             andalso Blake2s.digest {outLen = 16, key = Byte.stringToBytes "k", data = Byte.stringToBytes "abc"}
+                     = Blake2s.finish (Blake2s.updateSlice (Blake2s.init {outLen = 16, key = Byte.stringToBytes "k"}, Word8VectorSlice.full (Byte.stringToBytes "abc")))
+             andalso Blake2s.digestHex {outLen = 32, key = Word8Vector.fromList [], data = Byte.stringToBytes "abc"}
+                     = Blake2s256.digestHex (Byte.stringToBytes "abc"));
 
       (* RFC 5869 HKDF-SHA-256 Test Case 1 *)
       let

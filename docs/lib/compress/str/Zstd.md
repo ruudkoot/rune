@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ZSTD`](../sig/ZSTD.md) |
 | Status | required |
-| Members | 21 |
+| Members | 25 |
 | Tests | not listed |
 | Source | [lib/compress/zstd.sml](../../../../lib/compress/zstd.sml) |
 
@@ -30,6 +30,7 @@ What each means is on [`ZSTD`](../sig/ZSTD.md); the types are this structure's o
 | type | [`encode_options`](../sig/ZSTD.md#type-encode_options) | `{checksum : bool, level : Deflate.level, windowLog : int}` |
 | type | [`frame_header`](../sig/ZSTD.md#type-frame_header) | `{contentSize : IntInf.int option, dictId : Word32.word option, hasChecksum : bool, singleSegment : bool, windowSize : IntInf.int}` |
 | type | [`inflater`](../sig/ZSTD.md#type-inflater) | *a type of its own* |
+| type | [`stats`](../sig/ZSTD.md#type-stats) | `{finished : bool, totalIn : IntInf.int, totalOut : IntInf.int}` |
 | val | [`compress`](../sig/ZSTD.md#val-compress) | `Deflate.level -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`compressWith`](../sig/ZSTD.md#val-compresswith) | `encode_options -> Word8Vector.vector -> Word8Vector.vector` |
 | val | [`decompress`](../sig/ZSTD.md#val-decompress) | `Word8Vector.vector -> Word8Vector.vector` |
@@ -39,9 +40,12 @@ What each means is on [`ZSTD`](../sig/ZSTD.md); the types are this structure's o
 | val | [`defaultEncodeOptions`](../sig/ZSTD.md#val-defaultencodeoptions) | `encode_options` |
 | val | [`defaultMaxWindowBytes`](../sig/ZSTD.md#val-defaultmaxwindowbytes) | `IntInf.int` |
 | val | [`deflateChunk`](../sig/ZSTD.md#val-deflatechunk) | `deflater * Word8VectorSlice.slice -> Word8Vector.vector` |
+| val | [`deflaterStats`](../sig/ZSTD.md#val-deflaterstats) | `deflater -> stats` |
 | val | [`finishDeflate`](../sig/ZSTD.md#val-finishdeflate) | `deflater -> Word8Vector.vector` |
 | val | [`finishInflate`](../sig/ZSTD.md#val-finishinflate) | `inflater -> unit` |
 | val | [`inflateChunk`](../sig/ZSTD.md#val-inflatechunk) | `inflater * Word8VectorSlice.slice -> {consumed : int, finished : bool, out : Word8Vector.vector}` |
+| val | [`inflateInto`](../sig/ZSTD.md#val-inflateinto) | `inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}` |
+| val | [`inflaterStats`](../sig/ZSTD.md#val-inflaterstats) | `inflater -> stats` |
 | val | [`inspectHeader`](../sig/ZSTD.md#val-inspectheader) | `Word8Vector.vector -> frame_header option` |
 | val | [`isZstd`](../sig/ZSTD.md#val-iszstd) | `Word8Vector.vector -> bool` |
 | val | [`newDeflater`](../sig/ZSTD.md#val-newdeflater) | `encode_options -> deflater` |

@@ -90,10 +90,10 @@
     },
     {
      "kind": "val",
-     "name": "div",
-     "spec": "val div : t * t -> t",
-     "doc": "`z div w` computes the complex quotient `z / w` using power-of-two scaled Smith division so operands near `1e200` do not spuriously overflow or underflow.\n\n**Example** `Real.abs (#re (Complex.div (rect (3.0e200, 4.0e200), rect (1.0e200, 2.0e200))) - 2.2) < 1.0e~12`\n\n",
-     "page": "sig/COMPLEX.md#val-div"
+     "name": "divide",
+     "spec": "val divide : t * t -> t",
+     "doc": "`divide (z, w)` computes the complex quotient `z / w` using power-of-two scaled Smith division so operands near `1e200` do not spuriously overflow or underflow.\n\n**Example** `Real.abs (#re (Complex.divide (rect (3.0e200, 4.0e200), rect (1.0e200, 2.0e200))) - 2.2) < 1.0e~12`\n\n",
+     "page": "sig/COMPLEX.md#val-divide"
     },
     {
      "kind": "val",
@@ -234,6 +234,27 @@
      "spec": "val tanh : t -> t",
      "doc": "`tanh z` computes the complex hyperbolic tangent of `z` without overflow at large real parts.\n\n",
      "page": "sig/COMPLEX.md#val-tanh"
+    },
+    {
+     "kind": "val",
+     "name": "asinh",
+     "spec": "val asinh : t -> t",
+     "doc": "`asinh z` computes the principal complex inverse hyperbolic sine following C99 Annex G branch cuts.\n\n",
+     "page": "sig/COMPLEX.md#val-asinh"
+    },
+    {
+     "kind": "val",
+     "name": "acosh",
+     "spec": "val acosh : t -> t",
+     "doc": "`acosh z` computes the principal complex inverse hyperbolic cosine following C99 Annex G branch cuts.\n\n",
+     "page": "sig/COMPLEX.md#val-acosh"
+    },
+    {
+     "kind": "val",
+     "name": "atanh",
+     "spec": "val atanh : t -> t",
+     "doc": "`atanh z` computes the principal complex inverse hyperbolic tangent following C99 Annex G branch cuts.\n\n",
+     "page": "sig/COMPLEX.md#val-atanh"
     },
     {
      "kind": "val",
@@ -691,6 +712,27 @@
      "spec": "val sincPi : real -> real",
      "doc": "`sincPi x` evaluates the normalized cardinal sine `sin(pi * x) / (pi * x)` with `sincPi 0.0 = 1.0`.\n\n**Example** `Real.== (sincPi 0.0, 1.0) andalso Real.abs (sincPi 0.5 - 2.0 / Math.pi) < 1.0e~15`\n\n",
      "page": "sig/SPECIAL.md#val-sincpi"
+    },
+    {
+     "kind": "val",
+     "name": "expm1",
+     "spec": "val expm1 : real -> real",
+     "doc": "`expm1 x` evaluates `exp(x) - 1` accurately without cancellation near `0.0`.\n\n**Example** `Real.abs (expm1 1.0e~12 - 1.0e~12) <= 1.0e~24`\n\n",
+     "page": "sig/SPECIAL.md#val-expm1"
+    },
+    {
+     "kind": "val",
+     "name": "log1p",
+     "spec": "val log1p : real -> real",
+     "doc": "`log1p x` evaluates `ln(1 + x)` accurately without cancellation near `0.0`.\n\n**Example** `Real.abs (log1p 1.0e~12 - 1.0e~12) <= 1.0e~24`\n\n",
+     "page": "sig/SPECIAL.md#val-log1p"
+    },
+    {
+     "kind": "val",
+     "name": "hypot",
+     "spec": "val hypot : real * real -> real",
+     "doc": "`hypot (x, y)` evaluates `sqrt(x^2 + y^2)` without spurious intermediate overflow or underflow.\n\n**Example** `Real.abs (hypot (3.0e200, 4.0e200) - 5.0e200) < 1.0e186`\n\n",
+     "page": "sig/SPECIAL.md#val-hypot"
     }
    ]
   },

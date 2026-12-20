@@ -6,8 +6,9 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
+| [`LINE_TABLE`](sig/LINE_TABLE.md) | 8 | 8 | 100% | 7 | 7 |
 | [`SOURCE_POS`](sig/SOURCE_POS.md) | 15 | 15 | 100% | 10 | 10 |
-| **all** | 15 | 15 | 100% | 10 | 10 |
+| **all** | 23 | 23 | 100% | 17 | 17 |
 
 ## Members a signature describes
 
@@ -16,12 +17,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 15 members, of which 15 (100%) are described by a signature.
+2 structures have a page, with 23 members, of which 23 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 6 of them, in [`SOURCE_POS`](sig/SOURCE_POS.md) (6).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 7 of them, in [`LINE_TABLE`](sig/LINE_TABLE.md) (1), [`SOURCE_POS`](sig/SOURCE_POS.md) (6).
 
 ---
 

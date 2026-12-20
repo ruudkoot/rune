@@ -203,6 +203,13 @@ struct
              andalso CubeVal.formatWithString "0.000" twoThirds = "0.667"
              andalso CubeVal.formatWithString "0.00" bigExact = "10000000000000000.01");
 
+      check ("FormulaNumFmt scaling, conditions, @ text slot, and dates",
+             CubeVal.formatWithString "0," (CubeVal.VInt64 2500000) = "2500"
+             andalso CubeVal.formatWithString "\"Value: \"@" (CubeVal.VString "abc") = "Value: abc"
+             andalso CubeVal.formatWithString "\"Value: \"@" (CubeVal.VInt64 42) = "Value: 42"
+             andalso CubeVal.formatWithString "yyyy/mm/dd" (CubeVal.VDate d0) = "2026/02/09"
+             andalso CubeVal.formatWithString "0.00" (CubeVal.VReal 1.25) = "1.25");
+
       Expect.raises ("unterminated quote raises FormatError",
         fn CubeVal.FormatError _ => true | _ => false,
         fn () => ignore (CubeVal.parseFormat "\"abc"));

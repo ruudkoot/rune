@@ -107,10 +107,13 @@ sig
   val readCell : workbook * string * int * int -> cell option
 
   (* `evaluateCell (wb, sheetName, row, col)` evaluates the cell's OpenFormula (or returns its literal value) with cycle detection. *)
-  val evaluateCell : workbook * string * int * int -> OdfFormula.value
+  val evaluateCell : workbook * string * int * int -> Formula.value
 
   (* `extractText wb` extracts tab/newline-separated plain text of all sheets. *)
   val extractText : workbook -> string
+
+  (* `toPretty wb` renders a readable workbook summary as a `unit Pretty.doc`. *)
+  val toPretty : workbook -> unit Pretty.doc
 
   (* ---- Creation & Lossless Surgical Editor ---- *)
 

@@ -1,6 +1,6 @@
 # signature CL_VAL
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_VAL**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_VAL**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure ClVal :> CL_VAL
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ClVal`](../str/ClVal.md) | Core Common Lisp runtime value representation, canonical `CL:NIL`/`CL:T` registries, and GC-safe lazy object identity (`cl_val_sig.sml`). | [lib/language/lisp/runtime/cl\_val.sml](../../../../../lib/language/lisp/runtime/cl_val.sml) |
+| [`ClVal`](../str/ClVal.md) | Core Common Lisp runtime value representation, canonical `CL:NIL`/`CL:T` registries, and GC-safe lazy object identity ([`CL_VAL`](CL_VAL.md)). | [lib/language/lisp/runtime/cl\_val.sml](../../../../../lib/language/lisp/runtime/cl_val.sml) |
 
 Core Common Lisp runtime value representation, canonical numeric
 constructors, canonical `CL:NIL` / `CL:T` symbol registries, and GC-safe
@@ -1000,7 +1000,7 @@ val valToReal : cl_val -> cl_real option
 val makeComplex : cl_real * cl_real -> cl_val
 ```
 
-`makeComplex (re, im)` constructs a canonical complex or real [`cl_val`](#type-cl_val) per CLHS §12.1.5.5.
+`makeComplex (re, im)` constructs a canonical complex or real [`cl_val`](#type-cl_val) per CLHS section 12.1.5.5.
 
 ## Symbol, cons, and string utilities
 

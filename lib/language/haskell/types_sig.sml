@@ -11,7 +11,7 @@
    whose code made it, which Rule 2 in a cycle reads (D30). A variable of a
    signature or of an instance head, fixed while it is checked, is rigid.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_TYPES =
 sig
   (* A kind, with variables that kind inference solves. *)

@@ -310,7 +310,7 @@ struct
           val num = Complex.sub (Complex.mul (z, z), Complex.one)
           val den = Complex.add (z, Complex.rect (0.0, 2.0))
         in
-          Complex.div (num, den)
+          Complex.divide (num, den)
         end
       val () = need (Complex.abs (rationalMap Complex.one) < 1.0e~12,
                      "rationalMap zero at z = 1 failed")

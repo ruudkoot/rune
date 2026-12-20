@@ -43,12 +43,10 @@ struct
   fun cov1 (gids : int list) : Word8.word list =
     putU16 1 @ putU16 (List.length gids) @ List.concat (List.map putU16 gids)
 
-  fun repeatStr (s : string, k : int) : string =
-    String.concat (List.tabulate (k, fn _ => s))
+  val repeatStr = BombHarness.repeatStr
 
   fun raisesRasterLimit (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle DrawRaster.RasterLimitError _ => true
+    BombHarness.expectReject {name = "raster-limit", run = f, isExpected = fn DrawRaster.RasterLimitError _ => true | _ => false}
 
   (* ---- Bomb 1: GSUB/GPOS expansion & cycle, malformed MATH, BiDi > 125, LaTeX > 64 ---- *)
 
@@ -567,32 +565,18 @@ struct
   fun main () : unit =
     let
       val book = FontBook.default ()
-      val b1 = testBomb1FontGsubMathBidi ()
-      val b2 = testBomb2SvgUseAndCycleBombs book
-      val b3 = testBomb3RasterCanvasDepthDash book
-      val b4 = testBomb4Draw3dBspAndZbuf book
-      val b5 = testBomb5PlotSamplerOdeKdeFacet book
-      val b6 = testBomb6PdfVectorExport book
-      val passed =
-        (if b1 then 1 else 0)
-        + (if b2 then 1 else 0)
-        + (if b3 then 1 else 0)
-        + (if b4 then 1 else 0)
-        + (if b5 then 1 else 0)
-        + (if b6 then 1 else 0)
     in
-      if passed = 6 then
-        print "PASS plot-bomb-bound: 6/6 bombs rejected cleanly under 16 MiB heap limit\n"
-      else (
-        print ("FAIL plot-bomb-bound: " ^ Int.toString passed ^ "/6 bombs rejected"
-               ^ " (font-gsub-math-bidi=" ^ Bool.toString b1
-               ^ " svg-use-cycles=" ^ Bool.toString b2
-               ^ " raster-depth-dash=" ^ Bool.toString b3
-               ^ " draw3d-bsp-zbuf=" ^ Bool.toString b4
-               ^ " plot-sampler-ode-facet=" ^ Bool.toString b5
-               ^ " pdf-vector-export=" ^ Bool.toString b6 ^ ")\n");
-        OS.Process.exit OS.Process.failure
-      )
+      BombHarness.runSuite {
+        suite = "plot-bomb-bound",
+        checks = [
+          ("font-gsub-math-bidi", testBomb1FontGsubMathBidi),
+          ("svg-use-cycles", fn () => testBomb2SvgUseAndCycleBombs book),
+          ("raster-depth-dash", fn () => testBomb3RasterCanvasDepthDash book),
+          ("draw3d-bsp-zbuf", fn () => testBomb4Draw3dBspAndZbuf book),
+          ("plot-sampler-ode-facet", fn () => testBomb5PlotSamplerOdeKdeFacet book),
+          ("pdf-vector-export", fn () => testBomb6PdfVectorExport book)
+        ]
+      }
     end
 end
 

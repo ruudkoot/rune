@@ -1,6 +1,6 @@
 (* Integer constant expressions for C preprocessing and declarations.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature C_CONST =
 sig
   (* An intmax/uintmax value for the selected expression width. *)

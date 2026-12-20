@@ -18,7 +18,7 @@ the signature names and no others.
 | [`IniBuild`](str/IniBuild.md) | :> | [`INI_BUILD`](sig/INI_BUILD.md) |  |  | [lib/ini/ini\_build.sml](../../../lib/ini/ini_build.sml) |
 | [`IniConfig`](str/IniConfig.md) | :> | [`INI_CONFIG`](sig/INI_CONFIG.md) |  |  | [lib/ini/ini\_config.sml](../../../lib/ini/ini_config.sml) |
 | [`IniCursor`](str/IniCursor.md) | :> | [`INI_CURSOR`](sig/INI_CURSOR.md) |  |  | [lib/ini/ini\_cursor.sml](../../../lib/ini/ini_cursor.sml) |
-| [`IniDoc`](str/IniDoc.md) | :> | [`INI_DOC`](sig/INI_DOC.md) |  |  | [lib/ini/ini\_doc.sml](../../../lib/ini/ini_doc.sml) |
+| [`IniDoc`](str/IniDoc.md) | : | [`INI_DOC`](sig/INI_DOC.md) |  |  | [lib/ini/ini\_doc.sml](../../../lib/ini/ini_doc.sml) |
 | [`IniInterp`](str/IniInterp.md) | :> | [`INI_INTERP`](sig/INI_INTERP.md) |  |  | [lib/ini/ini\_interp.sml](../../../lib/ini/ini_interp.sml) |
 | [`IniPath`](str/IniPath.md) | :> | [`INI_PATH`](sig/INI_PATH.md) |  |  | [lib/ini/ini\_path.sml](../../../lib/ini/ini_path.sml) |
 | [`IniPos`](str/IniPos.md) | :> | [`INI_POS`](sig/INI_POS.md) |  |  | [lib/ini/ini\_pos.sml](../../../lib/ini/ini_pos.sml) |

@@ -4,7 +4,7 @@
    reference interpreter (M6), sets-of-scopes expander (M5), and SML runtime
    support + numeric tower + ports + bytevectors + records (M7).
    Rune alone builds it (D17). *)
-requires collections binary unicode digest rational math random end
+requires collections binary unicode rational math sexpr end
 exports (
   (* syntax *)
   structure ScmSource, signature SCM_SOURCE,
@@ -49,6 +49,7 @@ annotate "demand" in
   use runtime/runtime.build
   files
     library/scm_library_sig.sml
+    library/scm_r6rs_lib_sig.sml
     library/scm_r6rs_lib.sml
     library/scm_library.sml
   end

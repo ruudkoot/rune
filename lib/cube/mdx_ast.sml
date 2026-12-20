@@ -165,17 +165,7 @@ struct
 
   (* ---- Canonical Escaping & Formatting Helpers ---- *)
 
-  fun tildeToMinus (s : string) : string =
-    let
-      val n = String.size s
-      fun hasTilde i =
-        if i >= n then false
-        else if String.sub (s, i) = #"~" then true
-        else hasTilde (i + 1)
-    in
-      if not (hasTilde 0) then s
-      else String.translate (fn #"~" => "-" | c => String.str c) s
-    end
+  val tildeToMinus = CubeUtil.tildeToMinus
 
   fun intToMdx (n : int) : string =
     tildeToMinus (Int.toString n)
@@ -449,7 +439,7 @@ struct
 
   (* ---- Clauses, Queries, Statements & Scripts ---- *)
 
-  fun upperAscii (s : string) : string = String.map Char.toUpper s
+  val upperAscii = CubeUtil.upperAscii
 
   fun isReservedMemberProp (k : string) : bool =
     let val u = upperAscii k

@@ -241,57 +241,33 @@ struct
 
   fun issueBasicResponse rng {responderCert, responderKey, sigAlg, producedAt, responses, nonce, includeCerts} : Word8Vector.vector =
     let
-      val respId = Asn1.TlvConstructed {tag = Asn1Tag.context (true, 1), children = [PkiName.toTlv (#subject responderCert)]}
+      val respId = PkiAsn1.ctxTlv (1, [PkiName.toTlv (#subject responderCert)])
       val srTlvs = List.map (fn sr =>
         let
           val stTlv =
             case #status sr of
               Good => Asn1.TlvPrimitive {tag = Asn1Tag.context (false, 0), bytes = Word8Vector.fromList []}
             | Unknown => Asn1.TlvPrimitive {tag = Asn1Tag.context (false, 2), bytes = Word8Vector.fromList []}
-            | Revoked {revocationTime, ...} =>
-                Asn1.TlvConstructed {tag = Asn1Tag.context (true, 1), children = [genTimeTlv revocationTime]}
-          val nuPart = case #nextUpdate sr of SOME nu => [Asn1.TlvConstructed {tag = Asn1Tag.context (true, 0), children = [genTimeTlv nu]}] | NONE => []
+            | Revoked {revocationTime, ...} => PkiAsn1.ctxTlv (1, [genTimeTlv revocationTime])
+          val nuPart = case #nextUpdate sr of SOME nu => [PkiAsn1.ctxTlv (0, [genTimeTlv nu])] | NONE => []
         in
-          Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = encodeCertId (#certId sr) :: stTlv :: genTimeTlv (#thisUpdate sr) :: nuPart}
+          PkiAsn1.seqTlv (encodeCertId (#certId sr) :: stTlv :: genTimeTlv (#thisUpdate sr) :: nuPart)
         end) responses
       val extPart =
         case nonce of
           NONE => []
         | SOME nb =>
-            [Asn1.TlvConstructed {
-              tag = Asn1Tag.context (true, 1),
-              children = [Asn1.TlvConstructed {
-                tag = Asn1Tag.sequenceTag,
-                children = [Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.ocspNonce, octTlv (Asn1.encodeTlvDer (octTlv nb))]}]
-              }]
-            }]
-      val tbsTlv = Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = respId :: genTimeTlv producedAt :: Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = srTlvs} :: extPart
-      }
+            [PkiAsn1.ctxTlv (1, [PkiAsn1.seqTlv [PkiAsn1.seqTlv [oidTlv PkiOid.ocspNonce, octTlv (Asn1.encodeTlvDer (octTlv nb))]]])]
+      val tbsTlv = PkiAsn1.seqTlv (respId :: genTimeTlv producedAt :: PkiAsn1.seqTlv srTlvs :: extPart)
       val tbsDer = Asn1.encodeTlvDer tbsTlv
       val sigBytes = PkiKey.sign rng {key = responderKey, alg = sigAlg, data = tbsDer}
       val certsPart =
         if null includeCerts then []
-        else [Asn1.TlvConstructed {
-          tag = Asn1Tag.context (true, 0),
-          children = [Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = List.map (fn c => Asn1.parseTlvDer (#rawDer c)) includeCerts}]
-        }]
-      val basicDer = Asn1.encodeTlvDer (Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [
-          tbsTlv, PkiAlg.encodeSigAlgId sigAlg,
-          Asn1.TlvPrimitive {tag = Asn1Tag.bitStringTag, bytes = Word8Vector.concat [Word8Vector.fromList [0w0], sigBytes]}
-        ] @ certsPart
-      })
-      val respBytes = Asn1.TlvConstructed {
-        tag = Asn1Tag.context (true, 0),
-        children = [Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.ocspBasic, octTlv basicDer]}]
-      }
+        else [PkiAsn1.ctxTlv (0, [PkiAsn1.seqTlv (List.map (fn c => Asn1.parseTlvDer (#rawDer c)) includeCerts)])]
+      val basicDer = Asn1.encodeTlvDer (PkiAsn1.seqTlv (
+        [tbsTlv, PkiAlg.encodeSigAlgId sigAlg, PkiAsn1.bitStringTlv sigBytes] @ certsPart))
+      val respBytes = PkiAsn1.ctxTlv (0, [PkiAsn1.seqTlv [oidTlv PkiOid.ocspBasic, octTlv basicDer]])
     in
-      Asn1.encodeTlvDer (Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [Asn1.toTlv Asn1Config.der (Asn1.Enumerated (IntInf.fromInt 0)), respBytes]
-      })
+      Asn1.encodeTlvDer (PkiAsn1.seqTlv [Asn1.toTlv Asn1Config.der (Asn1.Enumerated (IntInf.fromInt 0)), respBytes])
     end
 end

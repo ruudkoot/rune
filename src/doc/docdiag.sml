@@ -12,20 +12,13 @@ struct
 
   fun reset () : unit = all := []
 
-  fun earlier ((a : Source.span, _, _), (b : Source.span, _, _)) =
+  fun cmp ((a : Source.span, _, _), (b : Source.span, _, _)) =
     case String.compare (#file a, #file b) of
-      LESS => true
-    | GREATER => false
-    | EQUAL => #start a < #start b
+      EQUAL => Int.compare (#start a, #start b)
+    | ord => ord
 
-  (* a stable insertion sort: there are few diagnostics *)
-  fun sorted ds =
-    let
-      fun insert (d, []) = [d]
-        | insert (d, d' :: rest) = if earlier (d, d') then d :: d' :: rest else d' :: insert (d, rest)
-    in
-      List.foldl (fn (d, acc) => insert (d, acc)) [] (List.rev ds)
-    end
+  (* a stable sort: those found first come first among equals *)
+  fun sorted ds = ListSort.sort cmp (List.rev ds)
 
   (* through Error.show, which the command line may have pointed at
      Diagnostic's rendering *)

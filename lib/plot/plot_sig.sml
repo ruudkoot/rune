@@ -261,7 +261,7 @@ sig
 
          let
            fun f z =
-             Complex.div (
+             Complex.divide (
                Complex.sub (Complex.mul (z, z), Complex.one),
                Complex.add (z, Complex.rect (0.0, 2.0)))
          in

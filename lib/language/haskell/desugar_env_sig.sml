@@ -22,7 +22,7 @@
    direct superclasses' dictionaries, then its methods, each of the type
    of its own scheme.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_DS_ENV =
 sig
   (* ---- The program ---- *)

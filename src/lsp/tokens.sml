@@ -111,10 +111,15 @@ struct
                   | #"\n" => loop (at+1,at+1,span (token,kind,from,at,kept))
                   | _ => loop (from,at+1,kept)
             in loop (#start token,#start token,kept) end
-          fun less (a:row,b:row)= #line a< #line b orelse #line a= #line b andalso
-            (#start a< #start b orelse #start a= #start b andalso (#priority a> #priority b orelse
-              #priority a= #priority b andalso #length a>= #length b))
-          val sorted=RuneLspStructure.sort less (List.foldl split [] tokens)
+          fun cmp (a:row,b:row)=
+            case IntInf.compare (#line a,#line b) of
+              EQUAL => (case IntInf.compare (#start a,#start b) of
+                          EQUAL => (case Int.compare (#priority b,#priority a) of
+                                      EQUAL => IntInf.compare (#length b,#length a)
+                                    | ord => ord)
+                        | ord => ord)
+            | ord => ord
+          val sorted=ListSort.sort cmp (List.foldl split [] tokens)
           fun encode ([],_,_,_,kept)=Vector.fromList (List.rev kept)
             | encode ((token:row)::rest,line,column,finish,kept)=
                 if #line token=line andalso #start token<finish then encode (rest,line,column,finish,kept) else
@@ -124,7 +129,7 @@ struct
           val data=encode (sorted,0,0,0,[])
           val json=dataJson data
       in if isSome bounds then Json.Object [("data",json)] else
-        let val id="tokens-" ^ Hex.encodeString (Sha256.digest (Json.encode (Json.Array [Json.String uri,Json.String (#key options),json])))
+        let val id="tokens-" ^ Hex.encode (Sha256.digestString (Json.encode (Json.Array [Json.String uri,Json.String (#key options),json])))
             val previous=if method<>"textDocument/semanticTokens/full/delta" then NONE else
               let val wanted=J.string (J.required (params,"previousResultId"))
               in List.find (fn entry:entry => #uri entry=uri andalso #key entry= #key options andalso #id entry=wanted) (!entries) end

@@ -38,7 +38,7 @@
    program defines (3, E9): `translationNames` lists them, with Ratio's
    `:%`, for a cache's key (H9).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_DESUGAR =
 sig
   (* A module of the program: its identity, its renamed tree with fixity

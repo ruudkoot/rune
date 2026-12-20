@@ -27,7 +27,7 @@
 structure RhcGraph =
 struct
   structure A = HsAst
-  structure M = HsStringMap
+  structure M = StringMap
 
   (* A module as read: its identity, its name, its file, whether it is
      the library's, its language, its tree, and its imports with the
@@ -56,9 +56,7 @@ struct
 
   fun nameOf (A.Name (_, {name, ...})) = name
 
-  fun readBytes path =
-    let val f = BinIO.openIn path
-    in Byte.bytesToString (BinIO.inputAll f) before BinIO.closeIn f end
+  fun readBytes path = Byte.bytesToString (FileIo.readBytes path)
 
   fun exists path = OS.FileSys.access (path, [OS.FileSys.A_READ]) andalso not (OS.FileSys.isDir path)
     handle OS.SysErr _ => false
@@ -110,13 +108,7 @@ struct
   fun member (x, xs) = List.exists (fn y => y = x) xs
 
   (* `xs` in order of `key`, by insertion: the lists here are short *)
-  fun sortBy key xs =
-    let
-      fun insert (x, []) = [x]
-        | insert (x, y :: ys) = if String.< (key x, key y) then x :: y :: ys else y :: insert (x, ys)
-    in
-      List.foldl insert [] xs
-    end
+  fun sortBy key xs = ListSort.sort (fn (a, b) => String.compare (key a, key b)) xs
 
   (* The library's groups in an order of their own, whatever a program
      reached them by: of the groups whose imports are all taken, the one
@@ -597,46 +589,15 @@ struct
              end)
           (if library then [] else roots)
 
-      (* Tarjan's algorithm: a group is complete once its root is *)
-      val index : int M.map ref = ref M.empty
-      val low : int M.map ref = ref M.empty
-      val onStack : bool M.map ref = ref M.empty
-      val stack : string list ref = ref []
-      val counter = ref 0
-      val groups : found list list ref = ref []
-      fun get (m, k) = valOf (M.find (!m, k))
-      fun connect v =
-        let
-          val () = (index := M.insert (!index, v, !counter); low := M.insert (!low, v, !counter);
-                    counter := !counter + 1; stack := v :: !stack; onStack := M.insert (!onStack, v, true))
-          val {imports, ...} : found = get (founds, v)
-          fun edge w =
-            if not (M.member (!founds, w)) then ()
-            else if not (M.member (!index, w)) then
-              (connect w; low := M.insert (!low, v, Int.min (get (low, v), get (low, w))))
-            else if M.find (!onStack, w) = SOME true then
-              low := M.insert (!low, v, Int.min (get (low, v), get (index, w)))
-            else ()
-          val () = List.app edge imports
-        in
-          if get (low, v) = get (index, v) then
-            let
-              fun pop acc =
-                case !stack of
-                  w :: rest =>
-                    (stack := rest; onStack := M.insert (!onStack, w, false);
-                     if w = v then w :: acc else pop (w :: acc))
-                | [] => acc
-              val members = pop []
-              val inOrder = List.filter (fn id => List.exists (fn m => m = id) members) (List.rev (!order))
-            in
-              groups := List.map (fn id => get (founds, id)) inOrder :: !groups
-            end
-          else ()
-        end
-      val () = List.app (fn v => if M.member (!index, v) then () else connect v) (List.rev (!order))
+      (* Strongly connected groups via Graph.sccs, dependencies first *)
+      val orderRev = List.rev (!order)
+      val posMap = #2 (List.foldl (fn (id, (i, m)) => (i + 1, M.insert (m, id, i))) (0, M.empty) orderRev)
+      fun rank id = case M.find (posMap, id) of SOME i => i | NONE => ~1
+      fun cmpId (a, b) = case Int.compare (rank a, rank b) of EQUAL => String.compare (a, b) | r => r
+      val sccIds = Graph.sccs cmpId (orderRev, fn v => #imports (valOf (M.find (!founds, v))))
+      val groups = List.map (List.map (fn id => valOf (M.find (!founds, id)))) sccIds
       (* the library's groups first, in their own order, then the program's *)
-      val (ofLibrary, ofProgram) = List.partition (fn g => List.all #library g) (List.rev (!groups))
+      val (ofLibrary, ofProgram) = List.partition (fn g => List.all #library g) groups
     in
       {groups = canonical (#id : found -> string, #imports) ofLibrary @ ofProgram, roots = rootIds,
        diags = List.rev (!diags)}

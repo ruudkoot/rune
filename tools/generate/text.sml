@@ -17,7 +17,12 @@ struct
   fun substitute pattern transform text=substituteUsing TerminalPattern.find pattern transform text
   fun substituteEnd pattern transform text=substituteUsing TerminalPattern.findWholeEnd pattern transform text
   fun matches pattern text=isSome (TerminalPattern.find (TerminalPattern.compile false pattern) text 0)
-  fun distinct values=List.foldl (fn (v,old) => if List.exists (fn x => x=v) old then old else old @ [v]) [] values
+  fun distinct values =
+    let val acc = List.foldl (fn (v,old) => if List.exists (fn x => x=v) old then old else v::old) [] values
+    in List.rev acc end
+  fun distinctStrings values =
+    let val (_,acc)=List.foldl (fn (v,(seen,out)) => if StringSet.member (seen,v) then (seen,out) else (StringSet.add (seen,v),v::out)) (StringSet.empty,[]) values
+    in List.rev acc end
   fun required file=(need (exists file andalso not (isDir file),"missing generator input: " ^ file);read file)
   fun dataLines file=List.filter (fn line => let val line=trim line in line<>"" andalso not (String.isPrefix "#" line) end) (lines (required file))
   fun splitAt needle source =let val (a,b)=Substring.position needle (Substring.full source)
@@ -41,9 +46,5 @@ struct
           in if made then directory else attempt (remaining-1) end
     in attempt 16 end
   fun atomic file text =
-    let val ()=mkdirs (OS.Path.dir file)
-        val reservation=OS.FileSys.tmpName ()
-        val pending=file ^ "." ^ OS.Path.file reservation ^ ".pending"
-        fun cleanup ()=(rmTree pending;rmTree reservation)
-    in (write (pending,text);OS.FileSys.rename {old=pending,new=file};cleanup ()) handle e => (cleanup ();raise e) end
+    (mkdirs (OS.Path.dir file);FileIo.writeBytesAtomic (file,Byte.stringToBytes text))
 end

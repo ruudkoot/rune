@@ -476,10 +476,10 @@ struct
             (case plainCon p of
                SOME (c, _) =>
                  let val k = V.conName (V.valueKey c)
-                 in if HsStringMap.member (seen, k) then (List.rev acc, all) else go (more, HsStringMap.insert (seen, k, ()), r :: acc) end
+                 in if StringMap.member (seen, k) then (List.rev acc, all) else go (more, StringMap.insert (seen, k, ()), r :: acc) end
              | NONE => (List.rev acc, all))
         | go (all, _, acc) = (List.rev acc, all)
-    in go (rows, HsStringMap.empty, []) end
+    in go (rows, StringMap.empty, []) end
 
   (* Each clause is made before what follows it, so that the type of the
      match is its right-hand side's; what follows is bound by a lazy `let`
@@ -536,7 +536,7 @@ struct
 
   (* what the tests made so far say of an occurrence: its constructor and
      fields, or the constructors it is not, a set *)
-  datatype knowledge = Pos of string * occurrence list | Neg of unit HsStringMap.map
+  datatype knowledge = Pos of string * occurrence list | Neg of unit StringMap.map
 
   (* a pattern the tree takes apart: variables, wildcards, `x@p`, a data
      type's constructors, and bangs on them *)
@@ -630,10 +630,10 @@ struct
         let fun go (l, acc) = case l of [] => Vector.fromList (List.rev ([] :: acc)) | _ :: r => go (r, l :: acc)
         in go (indexed, []) end
       val rowsOf =
-        HsStringMap.foldl (fn (k, is, m) => HsStringMap.insert (m, k, Vector.fromList is)) HsStringMap.empty
-          (Vector.foldri (fn (i, SOME k, m) => HsStringMap.insert (m, k, i :: getOpt (HsStringMap.find (m, k), []))
+        StringMap.foldli (fn (k, is, m) => StringMap.insert (m, k, Vector.fromList is)) StringMap.empty
+          (Vector.foldri (fn (i, SOME k, m) => StringMap.insert (m, k, i :: getOpt (StringMap.find (m, k), []))
                            | (_, NONE, m) => m)
-                         HsStringMap.empty heads)
+                         StringMap.empty heads)
       val nextNone =
         let val a = Array.array (nrows + 1, nrows)
         in
@@ -654,11 +654,11 @@ struct
       fun passed (know, i) =
         case (firstKey, Vector.sub (heads, i)) of
           (SOME key, SOME k) =>
-            (case HsStringMap.find (know, key) of
+            (case StringMap.find (know, key) of
                SOME (Pos (k', _)) =>
                  if k = k' then NONE
                  else
-                   let val same = case HsStringMap.find (rowsOf, k') of SOME v => after (v, i) | NONE => nrows
+                   let val same = case StringMap.find (rowsOf, k') of SOME v => after (v, i) | NONE => nrows
                    in SOME (Int.min (same, Array.sub (nextNone, i + 1))) end
              | _ => NONE)
         | _ => NONE
@@ -686,9 +686,9 @@ struct
                       case headCon p of
                         NONE => false
                       | SOME k =>
-                          case HsStringMap.find (know, varName a) of
+                          case StringMap.find (know, varName a) of
                             SOME (Pos (k', _)) => k <> k'
-                          | SOME (Neg ks) => HsStringMap.member (ks, k)
+                          | SOME (Neg ks) => StringMap.member (ks, k)
                           | NONE => false
             in go (occs, ps) end
           fun compile (know, rows) =
@@ -741,10 +741,10 @@ struct
                        has done so or q's will, and known so after *)
                     let val key = varName a
                     in
-                      if forces q orelse key = "" orelse isSome (HsStringMap.find (know, key)) then
+                      if forces q orelse key = "" orelse isSome (StringMap.find (know, key)) then
                         work (know, ((a, t), q) :: more, tests, bound, i, rest)
                       else
-                        evaluated ((a, t), work (HsStringMap.insert (know, key, Neg HsStringMap.empty),
+                        evaluated ((a, t), work (StringMap.insert (know, key, Neg StringMap.empty),
                                                  ((a, t), q) :: more, tests, bound, i, rest))
                     end
                 | A.PTuple ps =>
@@ -757,23 +757,23 @@ struct
                       val key = varName a
                       fun matched (know', fields) = work (know', ListPair.zip (fields, ps) @ more, tests, bound, i, rest)
                     in
-                      case HsStringMap.find (know, key) of
+                      case StringMap.find (know, key) of
                         SOME (Pos (k', fields)) => if k = k' then matched (know, fields) else compile (know, rest)
                       | known =>
-                          let val nots = case known of SOME (Neg ks) => ks | _ => HsStringMap.empty
+                          let val nots = case known of SOME (Neg ks) => ks | _ => StringMap.empty
                           in
-                            if HsStringMap.member (nots, k) then compile (know, rest)
+                            if StringMap.member (nots, k) then compile (know, rest)
                             else
                               C.caseCon (a, t,
                                          [(k, fn fields =>
                                                 let val fs = occurrences fields
-                                                in matched (HsStringMap.insert (know, key, Pos (k, fs)), fs) end)],
-                                         SOME (compile (HsStringMap.insert (know, key, Neg (HsStringMap.insert (nots, k, ()))), rest)))
+                                                in matched (StringMap.insert (know, key, Pos (k, fs)), fs) end)],
+                                         SOME (compile (StringMap.insert (know, key, Neg (StringMap.insert (nots, k, ()))), rest)))
                           end
                     end
                 | _ => raise Fail "HsMatch: a pattern the tree does not take apart"
         in
-          compile (HsStringMap.empty, indexed)
+          compile (StringMap.empty, indexed)
         end
 
       (* the leaves of each row, counted *)

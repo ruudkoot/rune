@@ -2,7 +2,24 @@ structure BuildPackageRuntime =
 struct
   open BuildCommon
   structure O=BuildOptions
-  val librarySources=["lib/unicode/utf8_sig.sml","lib/unicode/utf8.sml","lib/unicode/ascii_sig.sml","lib/unicode/ascii.sml","lib/json/json_sig.sml","lib/json/json.sml","lib/digest/digest_sig.sml","lib/digest/sha256.sml","lib/binary/hex_sig.sml","lib/binary/hex.sml"]
+  val librarySources=[
+    "lib/collections/char_buf_sig.sml","lib/collections/char_buf.sml",
+    "lib/collections/list_sort_sig.sml","lib/collections/list_sort.sml",
+    "lib/unicode/utf8_sig.sml","lib/unicode/utf8.sml","lib/unicode/ascii_sig.sml","lib/unicode/ascii.sml",
+    "lib/unicode/unicode_util.sml","lib/unicode/width_data.sml","lib/unicode/display_width_sig.sml","lib/unicode/display_width.sml",
+    "lib/unicode/code_point_data_sig.sml","lib/unicode/code_point_data.sml","lib/unicode/code_point_sig.sml","lib/unicode/code_point.sml",
+    "lib/pretty/pretty_sig.sml","lib/pretty/pretty.sml",
+    "lib/binary/binary_sig.sml","lib/binary/binary.sml","lib/binary/binary_float_sig.sml","lib/binary/binary_float.sml",
+    "lib/binary/byte_buf_sig.sml","lib/binary/byte_buf.sml",
+    "lib/source/source_pos_sig.sml","lib/source/source_pos.sml",
+    "lib/io/byte_source_sig.sml","lib/io/byte_source.sml","lib/io/byte_sink_sig.sml","lib/io/byte_sink.sml",
+    "lib/io/file_io_sig.sml","lib/io/file_io.sml","lib/io/pull_buf_sig.sml","lib/io/pull_buf.sml",
+    "lib/json/json_pos_sig.sml","lib/json/json_pos.sml","lib/json/json_config_sig.sml","lib/json/json_config.sml",
+    "lib/json/json_util.sml","lib/json/json_lexer.sml","lib/json/json_stream_sig.sml","lib/json/json_stream.sml",
+    "lib/json/json_sig.sml","lib/json/json.sml",
+    "lib/digest/digest_sig.sml","lib/digest/sha256.sml","lib/binary/hex_sig.sml","lib/binary/hex.sml",
+    "lib/checksum/checksum_sig.sml","lib/checksum/crc32_sig.sml","lib/checksum/crc32.sml"
+  ]
   fun main args =
     let val options=O.parse [("--vm",O.Value),("--build-info",O.Value),("--out",O.Value)] [] args
         val record=readJson (O.get options "--build-info" (fromRoot "build/gmp/native-build.json"))

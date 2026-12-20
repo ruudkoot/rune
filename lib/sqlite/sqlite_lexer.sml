@@ -4,7 +4,7 @@
    and sequential/numbered/named bind parameters. *)
 structure SqliteLexer =
 struct
-  exception LexError of {offset : int, line : int, col : int, message : string}
+  exception LexError of {pos : SourcePos.pos, message : string}
 
   datatype param_tok =
       TokParamAnon of int
@@ -47,10 +47,7 @@ struct
 
   type token =
     {kind : tok_kind,
-     startOff : int,
-     endOff : int,
-     line : int,
-     col : int}
+     span : SourcePos.span}
 
   val keywords : StringSet.set =
     StringSet.fromList
@@ -89,12 +86,15 @@ struct
   fun isParamCont (allowColon : bool) (c : char) : bool =
     isIdentCont c orelse (allowColon andalso c = #":")
 
+  fun mkPos (off : int, line : int, col : int) : SourcePos.pos =
+    {byteOffset = IntInf.fromInt off, bitOffset = 0, line = line, column = col}
+
   fun advanceChar (c : char, off : int, line : int, col : int) : int * int * int =
     if c = #"\n" then (off + 1, line + 1, 1)
     else (off + 1, line, col + 1)
 
   fun lexError (off : int, line : int, col : int, msg : string) : 'a =
-    raise LexError {offset = off, line = line, col = col, message = msg}
+    raise LexError {pos = mkPos (off, line, col), message = msg}
 
   fun tokenize (src : string) : token list =
     let
@@ -300,18 +300,24 @@ struct
         in
           if sOff >= n then
             let
+              val eofPos = mkPos (n, sLn, sCl)
               val eofTok : token =
-                {kind = TokEof, startOff = n, endOff = n, line = sLn, col = sCl}
+                {kind = TokEof,
+                 span = SourcePos.spanAt (NONE, eofPos)}
             in
               List.rev (eofTok :: acc)
             end
           else
             let
               val c = charAt sOff
+              val startPos = mkPos (sOff, sLn, sCl)
               fun emit (k, eOff, eLn, eCl) =
                 let
                   val tok : token =
-                    {kind = k, startOff = sOff, endOff = eOff, line = sLn, col = sCl}
+                    {kind = k,
+                     span = {source = NONE,
+                             startPos = startPos,
+                             endPos = mkPos (eOff, eLn, eCl)}}
                 in
                   scanTokens (eOff, eLn, eCl, tok :: acc)
                 end

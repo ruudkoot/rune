@@ -3704,7 +3704,7 @@
    ]
   },
   "SCM_R6RS_LIB": {
-   "doc": "R6RS `(library ...)` and top-level program support for `ScmLibrary`\n(docs/plans/language/scheme.md, D6, D10, M18).\n\nImplements R6RS §7.1 library syntax and version/sub-version reference\nmatching, R6RS `(export (rename (internal external) ...))` and\n`(import (for ... run | expand | (meta N)))` specifications, strict\n`<definition> ... <expression> ...` library body ordering, prohibition\non mutating (`set!`) imported or exported bindings, built-in `(rnrs ...)`\nfallback exports, and expand-time VM dependency initialization.\n\n",
+   "doc": "R6RS `(library ...)` and top-level program support for `ScmLibrary`\n(docs/plans/language/scheme.md, D6, D10, M18).\n\nImplements R6RS sec. 7.1 library syntax and version/sub-version reference\nmatching, R6RS `(export (rename (internal external) ...))` and\n`(import (for ... run | expand | (meta N)))` specifications, strict\n`<definition> ... <expression> ...` library body ordering, prohibition\non mutating (`set!`) imported or exported bindings, built-in `(rnrs ...)`\nfallback exports, and expand-time VM dependency initialization.\n\n",
    "page": "sig/SCM_R6RS_LIB.md",
    "members": [
     {
@@ -3823,7 +3823,7 @@
      "kind": "val",
      "name": "versionMatches",
      "spec": "val versionMatches : version option * version_ref -> bool",
-     "doc": "`versionMatches (verOpt, verRef)` returns `true` iff `verOpt` satisfies `verRef`,\ntreating `NONE` identically to `SOME []` per R6RS §7.1.\n\n",
+     "doc": "`versionMatches (verOpt, verRef)` returns `true` iff `verOpt` satisfies `verRef`,\ntreating `NONE` identically to `SOME []` per R6RS sec. 7.1.\n\n",
      "page": "sig/SCM_R6RS_LIB.md#val-versionmatches"
     },
     {
@@ -3886,7 +3886,7 @@
      "kind": "val",
      "name": "checkR6rsLibraryBodyOrder",
      "spec": "val checkR6rsLibraryBodyOrder :\n  ScmExpand.env *\n  (ScmExpand.exported_binding * int) list *\n  ScmSyntaxObj.stx list *\n  ScmCore.program -> unit",
-     "doc": "`checkR6rsLibraryBodyOrder (env, pubBindings, bodyForms, rawProg)` verifies\nR6RS §7.1 `<definition> ... <expression> ...` ordering for a library body.\n\n**Raises** `LibraryError` if a definition follows an expression.\n\n",
+     "doc": "`checkR6rsLibraryBodyOrder (env, pubBindings, bodyForms, rawProg)` verifies\nR6RS sec. 7.1 `<definition> ... <expression> ...` ordering for a library body.\n\n**Raises** `LibraryError` if a definition follows an expression.\n\n",
      "page": "sig/SCM_R6RS_LIB.md#val-checkr6rslibrarybodyorder"
     },
     {

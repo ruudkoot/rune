@@ -72,9 +72,10 @@ struct
     incremental : bool,
     status : status ref,
     deleted : bool ref,
-    answers : answer_rec list ref,
+    answers : answer_rec DynArray.t,
+    answerKeys : int list StringTable.table ref,
     nextAnsIdx : int ref,
-    consumers : consumer list ref,
+    consumersRev : consumer list ref,
     scc : scc_meta,
     (* WFS reverse waiter indices *)
     posWaiters : (int * entry_id * int) list ref,
@@ -93,6 +94,13 @@ struct
   type state = {
     entries : entry_rec option DynArray.t,
     index : entry_id StringTable.table
+  }
+
+  val dummyAnswer : answer_rec = {
+    idx = ~1,
+    key = "",
+    skel = Vector.fromList [],
+    delayLists = ref []
   }
 
   fun create () : state =
@@ -274,9 +282,10 @@ struct
               incremental = incremental,
               status = ref Fresh,
               deleted = ref false,
-              answers = ref [],
+              answers = DynArray.new (8, dummyAnswer),
+              answerKeys = ref (StringTable.new 16),
               nextAnsIdx = ref 0,
-              consumers = ref [],
+              consumersRev = ref [],
               scc = {dfn = ref ~1, lowlink = ref ~1, leader = ref id, inStack = ref false},
               posWaiters = ref [],
               negWaiters = ref [],
@@ -325,25 +334,60 @@ struct
     | _ => TruthUndefined
 
   fun findAnswer (e : entry_rec, aIdx : int) : answer_rec option =
-    List.find (fn a => #idx a = aIdx) (!(#answers e))
+    let val arr = #answers e in
+      if aIdx < 0 orelse aIdx >= DynArray.length arr then NONE
+      else SOME (DynArray.sub (arr, aIdx))
+    end
+
+  fun answersList (e : entry_rec) : answer_rec list =
+    let val arr = #answers e in
+      List.tabulate (DynArray.length arr, fn i => DynArray.sub (arr, i))
+    end
+
+  fun lookupAnswerByKey (e : entry_rec, key : string, pred : answer_rec -> bool) : answer_rec option =
+    case StringTable.find (!(#answerKeys e), key) of
+      NONE => NONE
+    | SOME idxs =>
+        let
+          fun go [] = NONE
+            | go (i :: rest) =
+                let val a = DynArray.sub (#answers e, i) in
+                  if pred a then SOME a else go rest
+                end
+        in
+          go (List.rev idxs)
+        end
 
   fun answers (tbl : state, id : entry_id) : answer_rec list =
     let val e = getEntry (tbl, id) in
-      List.filter (fn a => answerTruth a <> TruthFalse) (!(#answers e))
+      List.filter (fn a => answerTruth a <> TruthFalse) (answersList e)
     end
 
   fun unconditionalAnswers (tbl : state, id : entry_id) : answer_rec list =
     let val e = getEntry (tbl, id) in
-      List.filter (fn a => answerTruth a = TruthTrue) (!(#answers e))
+      List.filter (fn a => answerTruth a = TruthTrue) (answersList e)
     end
 
   fun hasUnconditionalAnswer (tbl : state, id : entry_id) : bool =
     case getEntryOpt (tbl, id) of
       NONE => false
-    | SOME e => List.exists (fn a => answerTruth a = TruthTrue) (!(#answers e))
+    | SOME e =>
+        let
+          val arr = #answers e
+          val n = DynArray.length arr
+          fun go i = i < n andalso (answerTruth (DynArray.sub (arr, i)) = TruthTrue orelse go (i + 1))
+        in
+          go 0
+        end
 
   fun hasAnyLiveAnswer (e : entry_rec) : bool =
-    List.exists (fn a => answerTruth a <> TruthFalse) (!(#answers e))
+    let
+      val arr = #answers e
+      val n = DynArray.length arr
+      fun go i = i < n andalso (answerTruth (DynArray.sub (arr, i)) <> TruthFalse orelse go (i + 1))
+    in
+      go 0
+    end
 
   fun isCompletelyFailed (tbl : state, id : entry_id) : bool =
     case getEntryOpt (tbl, id) of
@@ -552,7 +596,7 @@ struct
     end
 
   fun replaceAnswerRec (e : entry_rec, targetIdx : int, newRec : answer_rec) : unit =
-    #answers e := List.map (fn a => if #idx a = targetIdx then newRec else a) (!(#answers e))
+    DynArray.update (#answers e, targetIdx, newRec)
 
   fun addAnswerCore (tbl : state, plSt : PlTerm.state, id : entry_id,
                      ansSkel : PlTerm.term vector, delayList : delay_lit list,
@@ -579,7 +623,12 @@ struct
                   skel = copied,
                   delayLists = ref initDls
                 }
-                val () = #answers e := !(#answers e) @ [rec']
+                val () = DynArray.push (#answers e, rec')
+                val curIdxs =
+                  case StringTable.find (!(#answerKeys e), key) of
+                    SOME xs => xs
+                  | NONE => []
+                val () = StringTable.insert (!(#answerKeys e), key, aIdx :: curIdxs)
               in
                 if isUncond then
                   let
@@ -645,7 +694,7 @@ struct
             case #subsumption e of
               SubVariant =>
                 let val (k, _) = canonicalize (plSt, copied) in
-                  case List.find (fn a => #key a = k) (!(#answers e)) of
+                  case lookupAnswerByKey (e, k, fn _ => true) of
                     NONE => insertFresh k
                   | SOME existing => mergeVariant existing
                 end
@@ -655,11 +704,11 @@ struct
                   val (gk, _) = canonicalize (plSt, prefixVector copied)
                 in
                   if n = 0 then
-                    case List.find (fn a => #key a = gk) (!(#answers e)) of
+                    case lookupAnswerByKey (e, gk, fn _ => true) of
                       NONE => insertFresh gk
                     | SOME existing => mergeVariant existing
                   else
-                    case List.find (fn a => #key a = gk andalso answerTruth a <> TruthFalse) (!(#answers e)) of
+                    case lookupAnswerByKey (e, gk, fn a => answerTruth a <> TruthFalse) of
                       NONE => insertFresh gk
                     | SOME existing =>
                         let
@@ -775,14 +824,14 @@ struct
 
   fun addConsumer (tbl : state, id : entry_id, c : consumer) : unit =
     let val e = getEntry (tbl, id) in
-      #consumers e := !(#consumers e) @ [c]
+      #consumersRev e := c :: !(#consumersRev e)
     end
 
   fun consumers (tbl : state, id : entry_id) : consumer list =
-    !(#consumers (getEntry (tbl, id)))
+    List.rev (!(#consumersRev (getEntry (tbl, id))))
 
   fun clearConsumers (tbl : state, id : entry_id) : unit =
-    #consumers (getEntry (tbl, id)) := []
+    #consumersRev (getEntry (tbl, id)) := []
 
   (* ---- SCC completion and WFS residual programs ---- *)
 
@@ -795,7 +844,7 @@ struct
             NONE => ()
           | SOME e =>
               (#status e := Complete;
-               #consumers e := [];
+               #consumersRev e := [];
                #inStack (#scc e) := false;
                if hasUnconditionalAnswer (tbl, id) then
                  if not (!(#notifiedTrue e)) then
@@ -825,7 +874,7 @@ struct
                 answerSkel = #skel a,
                 delayLists = !(#delayLists a)
               }
-          | _ => NONE) (!(#answers e))
+          | _ => NONE) (answersList e)
 
   fun callResidualProgram (tbl : state, rootId : entry_id) : residual_clause list =
     let
@@ -951,7 +1000,7 @@ struct
       case answerTruth a of
         TruthFalse => NONE
       | TruthTrue => SOME ("T:" ^ #key a)
-      | TruthUndefined => SOME ("U:" ^ #key a)) (!(#answers e)))
+      | TruthUndefined => SOME ("U:" ^ #key a)) (answersList e))
 
   fun beginReeval (tbl : state, id : entry_id) : unit =
     let val e = getEntry (tbl, id) in
@@ -962,9 +1011,10 @@ struct
         | NONE => ()) (!(#depEntries e));
       #depPis e := [];
       #depEntries e := [];
-      #answers e := [];
+      DynArray.clear (#answers e);
+      #answerKeys e := StringTable.new 16;
       #nextAnsIdx e := 0;
-      #consumers e := [];
+      #consumersRev e := [];
       #posWaiters e := [];
       #negWaiters e := [];
       #notifiedTrue e := false;

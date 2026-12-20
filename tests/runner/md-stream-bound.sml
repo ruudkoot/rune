@@ -7,38 +7,29 @@ structure MdStreamBound =
 struct
   val oneSection =
     "## Section Entry\n\nThis is a *streamed* Markdown paragraph with `code` and ~~strike~~.\n\n- [x] verified item\n- [ ] pending item\n\n"
-
-  val chunkBytes =
-    Byte.stringToBytes (String.concat (List.tabulate (160, fn _ => oneSection)))
-  val chunkLen = Word8Vector.length chunkBytes
-
-  val targetBytes =
-    case CommandLine.arguments () of
-      [s] => (case Int.fromString s of SOME mb => mb * 1024 * 1024 | NONE => 32 * 1024 * 1024)
-    | _ => 32 * 1024 * 1024
-
-  val targetChunks = (targetBytes + chunkLen - 1) div chunkLen
+  val chunkBytes = Byte.stringToBytes (BombHarness.repeatStr (oneSection, 160))
 
   fun main () =
     let
-      val sentChunks = ref 0
-      val totalBytes = ref 0
-      fun refill () =
-        if !sentChunks < targetChunks then
-          (sentChunks := !sentChunks + 1;
-           totalBytes := !totalBytes + chunkLen;
-           SOME (Word8VectorSlice.full chunkBytes))
-        else NONE
-
+      val targetBytes = BombHarness.parseTargetBytes {
+        defaultBytes = IntInf.fromInt (32 * 1024 * 1024),
+        args = CommandLine.arguments ()
+      }
+      val feed = StreamBound.makeChunkRefill {
+        header = NONE,
+        chunk = chunkBytes,
+        footer = NONE,
+        targetBytes = targetBytes
+      }
       val cfg = MdConfig.withLimits MdConfig.unlimited MdConfig.gfm
-      val r = MdStream.fromChunks cfg refill
+      val r = MdStream.fromChunks cfg (#refill feed)
       val (headings, tasks, maxOff) =
         MdStream.fold
           (fn (MdStream.HeadingStart _, sp, (h, t, m)) => (h + 1, t, IntInf.max (m, #byteOffset (#endPos sp)))
             | (MdStream.ListItemStart {checked = SOME _}, sp, (h, t, m)) => (h, t + 1, IntInf.max (m, #byteOffset (#endPos sp)))
             | (_, sp, (h, t, m)) => (h, t, IntInf.max (m, #byteOffset (#endPos sp))))
           (0, 0, IntInf.fromInt 0) r
-      val expectedSections = targetChunks * 160
+      val expectedSections = (#targetChunks feed) * 160
 
       (* Bug #24 regression: 35,000 consecutive lines without blank-line
          separation (~2 MiB) through MdStream.pushDecoder inside 16 MiB heap. *)
@@ -58,21 +49,26 @@ struct
       val (pushEvents, pushMaxOff) =
         pushLoop (0, MdStream.pushDecoder cfg, (0, IntInf.fromInt 0))
 
+      val sent = #totalBytes feed ()
       val ok =
         headings = expectedSections
         andalso tasks = expectedSections * 2
-        andalso !totalBytes >= targetBytes
-        andalso IntInf.>= (maxOff, IntInf.fromInt (targetBytes - 256))
+        andalso IntInf.>= (sent, targetBytes)
+        andalso IntInf.>= (maxOff, IntInf.- (targetBytes, IntInf.fromInt 256))
         andalso pushEvents > 0
         andalso IntInf.>= (pushMaxOff, IntInf.fromInt (noBlankLines * Word8Vector.length noBlankLineBytes))
     in
-      print ((if ok then "PASS" else "FAIL") ^ " md-stream-bound: bytes="
-             ^ Int.toString (!totalBytes) ^ " headings=" ^ Int.toString headings
-             ^ " tasks=" ^ Int.toString tasks
-             ^ " maxOffset=" ^ IntInf.toString maxOff
-             ^ " pushEvents=" ^ Int.toString pushEvents
-             ^ " pushMaxOffset=" ^ IntInf.toString pushMaxOff ^ "\n");
-      if ok then () else OS.Process.exit OS.Process.failure
+      StreamBound.finish {
+        suite = "md-stream-bound",
+        ok = ok,
+        detail =
+          "bytes=" ^ IntInf.toString sent ^
+          " headings=" ^ Int.toString headings ^
+          " tasks=" ^ Int.toString tasks ^
+          " maxOffset=" ^ IntInf.toString maxOff ^
+          " pushEvents=" ^ Int.toString pushEvents ^
+          " pushMaxOffset=" ^ IntInf.toString pushMaxOff
+      }
     end
 end
 

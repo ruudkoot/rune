@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ARJ_FORMAT`](../sig/ARJ_FORMAT.md) |
 | Status | required |
-| Members | 39 |
+| Members | 35 |
 | Tests | not listed |
 | Source | [lib/arj/arj\_format.sml](../../../../lib/arj/arj_format.sml) |
 
@@ -34,8 +34,6 @@ What each means is on [`ARJ_FORMAT`](../sig/ARJ_FORMAT.md); the types are this s
 | type | [`main_flags`](../sig/ARJ_FORMAT.md#type-main_flags) | `{ansiCodepage : bool, arjProtect : bool, backup : bool, dualName : bool, garbled : bool, oldSecured : bool, pathSym : bool, raw : Word8.word, secured : bool, volume : bool}` |
 | type | [`main_header`](../sig/ARJ_FORMAT.md#type-main_header) | `{archiveName : string, archiveSize : IntInf.int, archiverVer : int, comment : string, createdDos : DateTime.plain option, createdUtc : DateTime.instant option, encryption : encryption, extendedHeaders : ext_header list, filespecPos : int, firstHeaderSize : int, flags : main_flags, flags2 : Word8.word, headerCrc32 : Word32.word, hostOs : host_os, lastChapter : int, minVerToExtract : int, modifiedDos : DateTime.plain option, modifiedUtc : DateTime.instant option, protectionFactor : int, rawArchiveName : Word8Vector.vector, rawComment : Word8Vector.vector, rawCreatedTime : Word32.word, rawExtraData : Word8Vector.vector, rawModifiedTime : Word32.word, reserved : Word8.word, securityEnvelopeLen : int, securityEnvelopePos : IntInf.int, securityVer : int}` |
 | datatype | [`method`](../sig/ARJ_FORMAT.md#type-method) | `Store` &#124; `CompressedMost` &#124; `Compressed` &#124; `CompressedFaster` &#124; `CompressedFastest` &#124; `NoDataNoCrc` &#124; `NoData` &#124; `UnknownMethod` |
-| datatype | [`path_check`](../sig/ARJ_FORMAT.md#type-path_check) | `SafePath` &#124; `UnsafePath` |
-| datatype | [`path_issue`](../sig/ARJ_FORMAT.md#type-path_issue) | `EmptyPath` &#124; `NulByte` &#124; `AbsolutePath` &#124; `DrivePrefix` &#124; `ParentTraversal` &#124; `ControlCharacter` |
 | datatype | [`ux_special`](../sig/ARJ_FORMAT.md#type-ux_special) | `UxFifo` &#124; `UxHardlink` &#124; `UxSymlink` &#124; `UxBlockDev` &#124; `UxCharDev` &#124; `UxUnknown` |
 | val | [`decodeExtHeader`](../sig/ARJ_FORMAT.md#val-decodeextheader) | `Word8.word * Word8Vector.vector -> ext_header` |
 | val | [`encodeExtHeader`](../sig/ARJ_FORMAT.md#val-encodeextheader) | `ext_header -> Word8.word * Word8Vector.vector` |
@@ -51,7 +49,6 @@ What each means is on [`ARJ_FORMAT`](../sig/ARJ_FORMAT.md); the types are this s
 | val | [`hostOsFromCode`](../sig/ARJ_FORMAT.md#val-hostosfromcode) | `int -> host_os` |
 | val | [`hostOsName`](../sig/ARJ_FORMAT.md#val-hostosname) | `host_os -> string` |
 | val | [`hostOsToCode`](../sig/ARJ_FORMAT.md#val-hostostocode) | `host_os -> int` |
-| val | [`isSafeRelativeSymlinkTarget`](../sig/ARJ_FORMAT.md#val-issaferelativesymlinktarget) | `{entryPath : string, linkTarget : string} -> bool` |
 | val | [`maxBasicHeaderSize`](../sig/ARJ_FORMAT.md#val-maxbasicheadersize) | `int` |
 | val | [`methodFromCode`](../sig/ARJ_FORMAT.md#val-methodfromcode) | `int -> method` |
 | val | [`methodName`](../sig/ARJ_FORMAT.md#val-methodname) | `method -> string` |
@@ -63,7 +60,6 @@ What each means is on [`ARJ_FORMAT`](../sig/ARJ_FORMAT.md); the types are this s
 | val | [`parseMainHeaderBasic`](../sig/ARJ_FORMAT.md#val-parsemainheaderbasic) | `{basicBytes : Word8Vector.vector, encodingOverride : Encoding.scheme option, extendedHeaders : ext_header list, headerCrc32 : Word32.word, textErrorMode : Encoding.error_mode} -> main_header` |
 | val | [`r9LocalFirstHeaderSize`](../sig/ARJ_FORMAT.md#val-r9localfirstheadersize) | `int` |
 | val | [`usesUnixTimestamps`](../sig/ARJ_FORMAT.md#val-usesunixtimestamps) | `{archiverVer : int, hostOs : host_os} -> bool` |
-| val | [`validateSafePath`](../sig/ARJ_FORMAT.md#val-validatesafepath) | `string -> path_check` |
 
 ---
 

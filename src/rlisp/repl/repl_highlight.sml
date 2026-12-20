@@ -50,8 +50,12 @@ struct
     "*", "**", "***", "+", "++", "+++", "/", "//", "///", "-"
   ]
 
+  val specialAndMacroSet : StringSet.set = StringSet.fromList specialAndMacroList
+  val operatorSet : StringSet.set = StringSet.fromList operatorList
+  val replVarSet : StringSet.set = StringSet.fromList replVarList
+
   fun upperStr (s : string) : string =
-    String.map Char.toUpper s
+    Ascii.toUpper s
 
   fun bareSymbolUpper (raw : string) : string =
     let
@@ -68,19 +72,13 @@ struct
     end
 
   fun isKeywordForm (raw : string) : bool =
-    let val u = bareSymbolUpper raw in
-      List.exists (fn k => k = u) specialAndMacroList
-    end
+    StringSet.member (specialAndMacroSet, bareSymbolUpper raw)
 
   fun isOperator (raw : string) : bool =
-    let val u = bareSymbolUpper raw in
-      List.exists (fn k => k = u) operatorList
-    end
+    StringSet.member (operatorSet, bareSymbolUpper raw)
 
   fun isReplVar (raw : string) : bool =
-    let val u = upperStr raw in
-      List.exists (fn k => k = u) replVarList
-    end
+    StringSet.member (replVarSet, upperStr raw)
 
   fun isBoolSym (raw : string) : bool =
     let val u = bareSymbolUpper raw in
@@ -96,14 +94,7 @@ struct
         else (a, b, st) :: acc
       end
 
-  fun delimRole (depth : int) : string =
-    if depth < 0 then "repl.bracket.bad"
-    else
-      case depth mod 4 of
-        0 => "syn.punct"
-      | 1 => "syn.type"
-      | 2 => "syn.constructor"
-      | _ => "syn.module"
+  val delimRole = ReplUtil.delimRole
 
   fun highlightCl (text : string, base : int, acc0 : (int * int * Style.style) list)
                   : (int * int * Style.style) list =

@@ -386,7 +386,7 @@ struct
       val n = List.length cells
       val maxK = n - minFill
       fun coordAt (isMax : bool, d : int, b : bbox) : real =
-        let val (lo, hi) = List.nth (b, d)
+        let val (lo, hi) = Option.valOf (SqliteUtil.listNthOpt (b, d))
         in if isMax then hi else lo
         end
       fun sortByAxis (isMax : bool, d : int) : cell list =
@@ -850,16 +850,18 @@ struct
                    (SqliteValue.Int r :: _) => r
                  | _ => nextRowid ())
           val (maxCells, nodeBytes) = getNodeLayout ()
-          val coordVals =
-            List.tabulate (2 * dims, fn i =>
-              if i + 1 < List.length values then List.nth (values, i + 1)
+          val valVec = Vector.fromList values
+          val nVals = Vector.length valVec
+          val coordVec =
+            Vector.tabulate (2 * dims, fn i =>
+              if i + 1 < nVals then Vector.sub (valVec, i + 1)
               else SqliteValue.Real 0.0)
           fun buildBox (d, acc) =
             if d >= dims then List.rev acc
             else
               let
-                val lo = quantizeCoord (isI32, false, List.nth (coordVals, 2 * d))
-                val hi = quantizeCoord (isI32, true, List.nth (coordVals, 2 * d + 1))
+                val lo = quantizeCoord (isI32, false, Vector.sub (coordVec, 2 * d))
+                val hi = quantizeCoord (isI32, true, Vector.sub (coordVec, 2 * d + 1))
               in
                 if Real.> (lo, hi) then
                   raise Fail "rtree constraint failed: min > max"
@@ -869,7 +871,7 @@ struct
           val auxVals =
             List.tabulate (nAux, fn i =>
               let val idx = 1 + 2 * dims + i
-              in if idx < List.length values then List.nth (values, idx) else SqliteValue.Null
+              in if idx < nVals then Vector.sub (valVec, idx) else SqliteValue.Null
               end)
           val auxColsSql =
             if nAux = 0 then ""
@@ -992,15 +994,17 @@ struct
 
       fun parseIdxStrPreds (idxStr : string, argv : SqliteValue.value list) : pred list =
         let
+          val argVec = Vector.fromList argv
+          val nArgs = Vector.length argVec
           val n = String.size idxStr
           fun loop (i, argIdx, acc) =
-            if i >= n orelse argIdx >= List.length argv then List.rev acc
+            if i >= n orelse argIdx >= nArgs then List.rev acc
             else
               let val ch = String.sub (idxStr, i)
               in
                 if ch = #"m" then
                   let
-                    val v = List.nth (argv, argIdx)
+                    val v = Vector.sub (argVec, argIdx)
                     val (cbName, cbArgs) = parseMatchSpec v
                     val cb =
                       case findCallback cbName of
@@ -1020,7 +1024,7 @@ struct
                       else findSemi (j + 1)
                     val semi = findSemi (i + 1)
                     val colNum = Option.getOpt (Int.fromString (String.substring (idxStr, i + 1, semi - i - 1)), 1)
-                    val rhs = SqliteValue.toReal (List.nth (argv, argIdx))
+                    val rhs = SqliteValue.toReal (Vector.sub (argVec, argIdx))
                     val cOp = String.str ch
                   in
                     loop (semi + 1, argIdx + 1, CoordPred {coordCol = colNum - 1, cOp = cOp, rhs = rhs} :: acc)
@@ -1040,7 +1044,7 @@ struct
                     let
                       val d = coordCol div 2
                       val isMax = (coordCol mod 2) = 1
-                      val (lo, hi) = List.nth (box, d)
+                      val (lo, hi) = Option.valOf (SqliteUtil.listNthOpt (box, d))
                       val ok =
                         if not isMax then
                           (* min_d op rhs *)
@@ -1075,7 +1079,7 @@ struct
               let
                 val d = coordCol div 2
                 val isMax = (coordCol mod 2) = 1
-                val (lo, hi) = List.nth (box, d)
+                val (lo, hi) = Option.valOf (SqliteUtil.listNthOpt (box, d))
                 val v = if isMax then hi else lo
               in
                 if cOp = "e" then Real.== (v, rhs)
@@ -1156,7 +1160,7 @@ struct
                   val idx = col - 1
                   val d = idx div 2
                   val isMax = (idx mod 2) = 1
-                  val (lo, hi) = List.nth (#box c, d)
+                  val (lo, hi) = Option.valOf (SqliteUtil.listNthOpt (#box c, d))
                   val v = if isMax then hi else lo
                 in
                   if isI32 then SqliteValue.Int (Int64.fromLarge (Int32.toLarge (realToI32 v)))
@@ -1164,7 +1168,7 @@ struct
                 end
               else if col > 2 * dims andalso col <= 2 * dims + nAux then
                 let val auxs = loadAux (#id c)
-                in List.nth (auxs, col - (2 * dims + 1))
+                in Option.valOf (SqliteUtil.listNthOpt (auxs, col - (2 * dims + 1)))
                 end
               else SqliteValue.Null
             end

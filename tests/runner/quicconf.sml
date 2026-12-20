@@ -182,38 +182,36 @@ struct
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val onlyRef = ref (NONE : string option)
-      val listOnly = ref false
-      fun parseArgs [] = ()
-        | parseArgs ("--list" :: rest) = (listOnly := true; parseArgs rest)
-        | parseArgs ("--only" :: g :: rest) = (onlyRef := SOME g; parseArgs rest)
-        | parseArgs ("--no-oracle" :: rest) = parseArgs rest
-        | parseArgs ("--require-oracles" :: rest) = parseArgs rest
-        | parseArgs (_ :: rest) = parseArgs rest
-      val () = parseArgs args
+      fun parseRest [] = ()
+        | parseRest ("--only" :: g :: rest) = (onlyRef := SOME g; parseRest rest)
+        | parseRest (_ :: rest) = parseRest rest
+      val () = parseRest (#rest opts)
       val groups = [
         ("rfc-kats", checkRfcKats),
         ("simnet-lossy", checkSimNetLossy),
         ("live-udp-loopback", checkLiveUdpLoopback)
       ]
     in
-      if !listOnly then List.app (fn (n, _) => print (n ^ "\n")) groups
+      if #listOnly opts then List.app (fn (n, _) => print (n ^ "\n")) groups
       else
         let
-          val passes = ref 0 val fails = ref 0
+          val tally = ConfHarness.newTally {suite = "quicconf", maxPrint = #maxPrint opts}
+          fun selected name =
+            (case !onlyRef of SOME g => g = name | NONE => true)
+            andalso ConfHarness.matchesFilter (opts, name)
           val () = List.app (fn (name, f) =>
-            case !onlyRef of
-              SOME g => if g <> name then () else
-                (let val (ok, msg) = (f () handle ex => (false, "exception: " ^ General.exnMessage ex))
-                 in if ok then (passes := !passes + 1; print ("PASS quicconf/" ^ name ^ ": " ^ msg ^ "\n"))
-                    else (fails := !fails + 1; print ("FAIL quicconf/" ^ name ^ ": " ^ msg ^ "\n")) end)
-            | NONE =>
-                let val (ok, msg) = (f () handle ex => (false, "exception: " ^ General.exnMessage ex))
-                in if ok then (passes := !passes + 1; print ("PASS quicconf/" ^ name ^ ": " ^ msg ^ "\n"))
-                   else (fails := !fails + 1; print ("FAIL quicconf/" ^ name ^ ": " ^ msg ^ "\n")) end) groups
-          val () = print ("quicconf summary: " ^ Int.toString (!passes) ^ " passed, " ^ Int.toString (!fails) ^ " failed, 0 skipped\n")
+            if not (selected name) then ()
+            else
+              let val (ok, msg) = (f () handle ex => (false, "exception: " ^ General.exnMessage ex))
+              in
+                if ok then (ConfHarness.recordPass (tally, name); print ("PASS quicconf/" ^ name ^ ": " ^ msg ^ "\n"))
+                else ConfHarness.recordFail (tally, "quicconf/" ^ name, msg)
+              end) groups
         in
-          if !fails > 0 then OS.Process.exit OS.Process.failure else ()
+          if OS.Process.isSuccess (ConfHarness.finish tally) then ()
+          else OS.Process.exit OS.Process.failure
         end
     end
 end

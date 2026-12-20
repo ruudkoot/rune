@@ -141,26 +141,12 @@ struct
       | PlaintextState => S_Plaintext
       | CdataSectionState => S_CdataSection
 
-  fun isAlpha c =
-    (c >= #"a" andalso c <= #"z") orelse (c >= #"A" andalso c <= #"Z")
-
-  fun isDigit c =
-    c >= #"0" andalso c <= #"9"
-
-  fun isHexDigit c =
-    isDigit c orelse (c >= #"a" andalso c <= #"f") orelse (c >= #"A" andalso c <= #"F")
-
-  fun hexVal c =
-    if isDigit c then ord c - ord #"0"
-    else if c >= #"a" andalso c <= #"f" then ord c - ord #"a" + 10
-    else if c >= #"A" andalso c <= #"F" then ord c - ord #"A" + 10
-    else 0
-
-  fun toLowerChar c =
-    if c >= #"A" andalso c <= #"Z" then chr (ord c + 32) else c
-
-  fun toLowerStr s =
-    String.map toLowerChar s
+  val isAlpha = Ascii.isAlpha
+  val isDigit = Ascii.isDigit
+  val isHexDigit = Ascii.isHexDigit
+  fun hexVal c = Option.getOpt (Ascii.hexVal c, 0)
+  val toLowerChar = Ascii.toLowerChar
+  val toLowerStr = Ascii.toLower
 
   fun isWhitespace c =
     c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\f"
@@ -168,8 +154,8 @@ struct
   type push_decoder = {
     cfg : HtmlConfig.config,
     mode : token_mode,
-    byteDecoder : WhatwgEncoding.decoder ref,
-    enc : WhatwgEncoding.encoding ref,
+    byteDecoder : Encoding.decoder ref,
+    enc : Encoding.scheme ref,
     state : state ref,
     returnState : state ref,
     pos : HtmlPos.pos ref,
@@ -251,7 +237,7 @@ struct
       val enc = case HtmlConfig.encodingOf cfg of
                     SOME e => e
                   | NONE => HtmlConfig.fallbackEncodingOf cfg
-      val byteDec = WhatwgEncoding.decoder enc
+      val byteDec = Encoding.decoderWith (enc, Encoding.Replace)
       val (initState, lTag, cdata) =
         case mode of
             TrackContext => (S_Data, NONE, false)
@@ -1998,7 +1984,7 @@ struct
       val dec' = cloneDecoder dec
       val () = #bytesProcessed dec' := !(#bytesProcessed dec') + IntInf.fromInt (Word8VectorSlice.length slice)
       val () = checkInputBytes dec'
-      val (chunkText, nextByteDec) = WhatwgEncoding.decodeChunk (! (#byteDecoder dec'), slice)
+      val (chunkText, nextByteDec) = Encoding.decodeChunk (! (#byteDecoder dec'), slice)
       val () = #byteDecoder dec' := nextByteDec
       val () = #pendingTokens dec' := []
       val () = feedDecodedString (dec', chunkText)
@@ -2011,7 +1997,7 @@ struct
   fun finishPush (dec : push_decoder) : (token * HtmlPos.span) list * HtmlPos.error list =
     let
       val dec' = cloneDecoder dec
-      val tailText = WhatwgEncoding.finishDecode (! (#byteDecoder dec'))
+      val tailText = Encoding.finishDecode (! (#byteDecoder dec'))
       val () = #pendingTokens dec' := []
       val () = feedDecodedString (dec', tailText)
       val () = stepCodepoint (dec', ~1)
@@ -2066,7 +2052,7 @@ struct
         if skip > 0 then
           Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, skip, NONE))
         else bytes
-      val byteDec = WhatwgEncoding.decoder enc
+      val byteDec = Encoding.decoderWith (enc, Encoding.Replace)
       val delivered = ref false
       fun getChunk () =
         if !delivered then NONE
@@ -2194,7 +2180,7 @@ struct
      the encoding chosen by sniffing and the number of BOM bytes to skip. *)
   datatype drive_input =
       DriveString of string
-    | DriveBytes of {bytes : Word8Vector.vector, encoding : WhatwgEncoding.encoding, skipBytes : int}
+    | DriveBytes of {bytes : Word8Vector.vector, encoding : Encoding.scheme, skipBytes : int}
 
   (* `drive (cfg, initial, input, sink)` tokenizes `input` from state `initial`,
      handing every token to `sink ctl` the moment it is emitted, and returns
@@ -2210,15 +2196,15 @@ struct
       val () = #sink dec := SOME (sink ctl)
       val (totalBytes, bytes, enc) =
         case input of
-            DriveString s => (Word8Vector.length (Byte.stringToBytes s), Word8VectorSlice.full (Byte.stringToBytes s), WhatwgEncoding.Utf8)
+            DriveString s => (Word8Vector.length (Byte.stringToBytes s), Word8VectorSlice.full (Byte.stringToBytes s), Encoding.Utf8)
           | DriveBytes {bytes, encoding, skipBytes} =>
               (Word8Vector.length bytes, Word8VectorSlice.slice (bytes, skipBytes, NONE), encoding)
       val () = #enc dec := enc
       val () = #bytesProcessed dec := IntInf.fromInt totalBytes
       val () = checkInputBytes dec
-      val (text, byteDec) = WhatwgEncoding.decodeChunk (WhatwgEncoding.decoder enc, bytes)
+      val (text, byteDec) = Encoding.decodeChunk (Encoding.decoderWith (enc, Encoding.Replace), bytes)
       val () = feedDecodedString (dec, text)
-      val () = feedDecodedString (dec, WhatwgEncoding.finishDecode byteDec)
+      val () = feedDecodedString (dec, Encoding.finishDecode byteDec)
       val () = stepCodepoint (dec, ~1)
       val () = flushChars dec
     in

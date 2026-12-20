@@ -30,9 +30,7 @@ struct
         val ()=write (prefix ^ ".status","exit:" ^ Int.toString status ^ "\n")
     in {status=status,output=read (prefix ^ ".stdout"),errors=read (prefix ^ ".stderr"),wall=Time.- (Runtime.clock (),start),
         user= #user ended,system= #system ended,residentKB= #peakResident ended} end
-  fun sort (values : real list) =
-    let fun insert x []=[x] | insert x (y :: rest)=if x<=y then x :: y :: rest else y :: insert x rest
-    in List.foldl (fn (x,values) => insert x values) [] values end
+  fun sort (values : real list) = Sh.sortBy Real.<= values
   fun median values =
     let val values=sort values
         val n=length values

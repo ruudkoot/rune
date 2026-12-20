@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 6 of 6 entries documented |
+| Documentation | 7 of 7 entries documented |
 | Tests | not listed |
 | Source | [lib/compress/ccitt\_sig.sml](../../../../lib/compress/ccitt_sig.sml) |
 
@@ -52,6 +52,7 @@ sig
   val <a href="#val-defaultgroup4">defaultGroup4</a> : {<a href="#fld-defaultgroup4.columns">columns</a> : int, <a href="#fld-defaultgroup4.rows">rows</a> : int option} -&gt; params
   val <a href="#val-defaultgroup3">defaultGroup3</a> : {<a href="#fld-defaultgroup3.columns">columns</a> : int, <a href="#fld-defaultgroup3.rows">rows</a> : int option} -&gt; params
   val <a href="#val-decode">decode</a> : params -&gt; Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-decompresswith">decompressWith</a> : IntInf.int option -&gt; params -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-encode">encode</a> : params -&gt; Word8Vector.vector -&gt; Word8Vector.vector
 end
 </pre>
@@ -168,6 +169,14 @@ negative `maxOutput` (`"INVALID-LIMIT"`), exceeded `maxOutput`
 (`"OUTPUT-LIMIT"`), truncated streams (`"TRUNCATED"`), or invalid codes.
 
 **Example** `let val p = defaultGroup4 {columns = 16, rows = SOME 2} val img = Word8Vector.fromList [0wxFF, 0wx00, 0wxAA, 0wx55] in decode p (encode p img) = img end`
+
+### <a name="val-decompresswith"></a>`decompressWith`
+
+```sml
+val decompressWith : IntInf.int option -> params -> Word8Vector.vector -> Word8Vector.vector
+```
+
+`decompressWith maxOut p data` decompresses a CCITT stream bounded by `IntInf.int option` `maxOut`.
 
 ### <a name="val-encode"></a>`encode`
 

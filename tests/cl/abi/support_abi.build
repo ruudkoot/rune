@@ -4,7 +4,7 @@
 libraries collections binary unicode digest rational math random bdd test/unit end
 use ../../../lib/language/lisp/runtime/runtime.build
 ../../../lib/compiler/config.sml
-use ../../../lib/compiler/mid.build
+use ../../../lib/compiler/mid_lang.build
 ../../../lib/language/lisp/lower/cl_support_abi_sig.sml
 ../../../lib/language/lisp/lower/cl_support_abi.sml
 files

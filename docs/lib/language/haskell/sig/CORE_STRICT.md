@@ -1,6 +1,6 @@
 # signature CORE_STRICT
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **CORE_STRICT**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; **CORE_STRICT**
 
 |  |  |
 | --- | --- |
@@ -58,7 +58,7 @@ takes it from there; nothing changes in Rune (D50).
 signature CORE_STRICT =
 sig
   type <a href="#type-strictness">strictness</a> = {<a href="#fld-strictness.params">params</a> : bool list, <a href="#fld-strictness.bottom">bottom</a> : bool}
-  val <a href="#val-signatures">signatures</a> : Core.program -&gt; strictness CoreMap.map
+  val <a href="#val-signatures">signatures</a> : Core.program -&gt; strictness StringMap.map
   val <a href="#val-program">program</a> : (unit -&gt; bool) * Core.program -&gt; Core.program
   val <a href="#val-show">show</a> : strictness -&gt; string
   val <a href="#val-read">read</a> : string -&gt; strictness option
@@ -83,7 +83,7 @@ strict, and whether a call of all of them diverges.
 ### <a name="val-signatures"></a>`signatures`
 
 ```sml
-val signatures : Core.program -> strictness CoreMap.map
+val signatures : Core.program -> strictness StringMap.map
 ```
 
 `signatures p` is the signature of each function of the top level of

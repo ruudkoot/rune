@@ -23,20 +23,16 @@
 structure BinaryBombBound =
 struct
   fun raisesCap (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle ByteBuf.CapacityExceeded => true
+    BombHarness.expectReject {name = "bytebuf-cap", run = f, isExpected = fn ByteBuf.CapacityExceeded => true | _ => false}
 
   fun raisesDomain (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle Domain => true
+    BombHarness.expectReject {name = "domain", run = f, isExpected = fn Domain => true | _ => false}
 
   fun raisesSubscript (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle Subscript => true
+    BombHarness.expectReject {name = "subscript", run = f, isExpected = fn Subscript => true | _ => false}
 
   fun raisesSize (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle Size => true
+    BombHarness.expectReject {name = "size", run = f, isExpected = fn Size => true | _ => false}
 
   val maxI : int =
     case Int.maxInt of
@@ -194,7 +190,8 @@ struct
 
   fun testBomb5CharBufCaps () : bool =
     let
-      fun raisesCharCap f = (ignore (f ()); false) handle CharBuf.CapacityExceeded => true
+      fun raisesCharCap f =
+        BombHarness.expectReject {name = "charbuf-cap", run = f, isExpected = fn CharBuf.CapacityExceeded => true | _ => false}
       val cb = CharBuf.newBounded {initial = 100000000, maxLen = 1024}
       val () = CharBuf.pushString (cb, "hello")
       val giantOk =
@@ -234,34 +231,17 @@ struct
     end
 
   fun main () : unit =
-    let
-      val b1 = testBomb1ByteBufCaps ()
-      val b2 = testBomb2Base64Bombs ()
-      val b3 = testBomb3HexBombs ()
-      val b4 = testBomb4BinaryBounds ()
-      val b5 = testBomb5CharBufCaps ()
-      val b6 = testBomb6GraphDeepChain ()
-      val passed =
-        (if b1 then 1 else 0)
-        + (if b2 then 1 else 0)
-        + (if b3 then 1 else 0)
-        + (if b4 then 1 else 0)
-        + (if b5 then 1 else 0)
-        + (if b6 then 1 else 0)
-    in
-      if passed = 6 then
-        print "PASS binary-bomb-bound: 6/6 bomb classes bounded cleanly under 16 MiB heap limit\n"
-      else (
-        print ("FAIL binary-bomb-bound: " ^ Int.toString passed ^ "/6 bomb classes passed"
-               ^ " (bytebuf-caps=" ^ Bool.toString b1
-               ^ " base64-bombs=" ^ Bool.toString b2
-               ^ " hex-bombs=" ^ Bool.toString b3
-               ^ " binary-bounds=" ^ Bool.toString b4
-               ^ " charbuf-caps=" ^ Bool.toString b5
-               ^ " graph-chain=" ^ Bool.toString b6 ^ ")\n");
-        OS.Process.exit OS.Process.failure
-      )
-    end
+    BombHarness.runSuite {
+      suite = "binary-bomb-bound",
+      checks = [
+        ("bytebuf-caps", testBomb1ByteBufCaps),
+        ("base64-bombs", testBomb2Base64Bombs),
+        ("hex-bombs", testBomb3HexBombs),
+        ("binary-bounds", testBomb4BinaryBounds),
+        ("charbuf-caps", testBomb5CharBufCaps),
+        ("graph-chain", testBomb6GraphDeepChain)
+      ]
+    }
 end
 
 val () = BinaryBombBound.main ()

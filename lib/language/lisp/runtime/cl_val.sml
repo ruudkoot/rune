@@ -1,5 +1,5 @@
 (* Core Common Lisp runtime value representation, canonical `CL:NIL`/`CL:T`
-   registries, and GC-safe lazy object identity (`cl_val_sig.sml`).
+   registries, and GC-safe lazy object identity (`CL_VAL`).
 
    Implements: CL_VAL *)
 structure ClVal :> CL_VAL =

@@ -1,6 +1,6 @@
 # signature CORE_SIMPLIFY
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **CORE_SIMPLIFY**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; **CORE_SIMPLIFY**
 
 |  |  |
 | --- | --- |
@@ -32,7 +32,7 @@ shared and what is bottom:
   beta, a case of a known constructor or literal, a case of a case,
   floating of lets, the folding of primitives and of `fromInteger` and
   `fromRational` of literals at the Prelude's instances (Augustsson 1993,
-  §4.3), and with the whole program the values main does not reach
+  sec. 4.3), and with the whole program the values main does not reach
   dropped (CoreSimplifySimp);
 - [`specialise`](#val-specialise): each overloaded function applied to closed types and
   constant dictionaries copied at them, local overloaded bindings too,
@@ -44,8 +44,8 @@ shared and what is bottom:
   made at once and no suspension built (D51's C; CoreSimplifyCheap).
 
 What it refuses of GHC's: foldr/build, which `seq` makes unsound (Hudak
-et al. 2007, §10.3); general full laziness, which changes strictness
-(Pałka 2012); eta through a case, and through [`IO`](../../../basis/sig/IO.md), the state hack,
+et al. 2007, sec. 10.3); general full laziness, which changes strictness
+(Palka 2012); eta through a case, and through [`IO`](../../../basis/sig/IO.md), the state hack,
 but as D's option. A thunk is never copied where it may run twice: a
 binding is inlined into a lambda only where it is a value.
 

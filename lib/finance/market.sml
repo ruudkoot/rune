@@ -116,31 +116,17 @@ struct
   val maxCorrDim : int = 512
   val maxHighamIters : int = 10000
 
+  fun failExn (whereName : string, msg : string) : exn =
+    Money.FinanceError ("Market." ^ whereName ^ ": " ^ msg)
+
   fun fail (whereName : string, msg : string) : 'a =
-    raise Money.FinanceError ("Market." ^ whereName ^ ": " ^ msg)
+    raise (failExn (whereName, msg))
 
-  fun checkFinite (whereName : string, label : string, x : real) : real =
-    if Real.isFinite x then x
-    else fail (whereName, label ^ " must be finite")
-
-  fun checkPosFinite (whereName : string, label : string, x : real) : real =
-    if Real.isFinite x andalso x > 0.0 then x
-    else fail (whereName, label ^ " must be finite and strictly positive")
-
-  fun checkNonEmpty (whereName : string, label : string, s : string) : string =
-    if String.size s > 0 then s
-    else fail (whereName, label ^ " must be non-empty")
-
-  fun clamp (x : real, lo : real, hi : real) : real =
-    Real.max (lo, Real.min (hi, x))
-
-  fun fmtDateIso (d : CivilDate.t) : string =
-    let
-      val {year, month, day} = CivilDate.toYmd d
-      fun pad2 n = if n < 10 then "0" ^ Int.toString n else Int.toString n
-    in
-      Int.toString year ^ "-" ^ pad2 month ^ "-" ^ pad2 day
-    end
+  val checkFinite = FinanceUtil.checkFinite failExn
+  val checkPosFinite = FinanceUtil.checkPosFinite failExn
+  val checkNonEmpty = FinanceUtil.checkNonEmpty failExn
+  val clamp = FinanceUtil.clamp
+  val fmtDateIso = CalendarFormat.toIsoDate
 
   fun fmtCanonReal (v : real) : string =
     let
@@ -149,12 +135,7 @@ struct
       Real.fmt (StringCvt.SCI (SOME 16)) clean
     end
 
-  fun sha256Parts (parts : string list) : string =
-    let
-      val ctx = List.foldl (fn (s, c) => Sha256.update (c, s)) Sha256.empty parts
-    in
-      Hex.encodeString (Sha256.finish ctx)
-    end
+  val sha256Parts = FinanceUtil.sha256Parts
 
   fun canonCcyPair (b : Money.currency, q : Money.currency) : ccy_pair =
     case Money.compareCurrency (b, q) of
@@ -917,28 +898,27 @@ struct
                 NONE => []
               | SOME xs => ListSort.sort (fn ((c1, _), (c2, _)) => cmpHubCcy (c1, c2)) xs
 
-            fun bfs (front : (Money.currency * real) list, back : (Money.currency * real) list, visited : CcySet.set) : real =
-              case front of
-                [] =>
-                  (case back of
-                     [] => fail ("fxSpot", "no FX path connecting " ^ Money.currencyCode base ^ " and " ^ Money.currencyCode quote)
-                   | _ => bfs (List.rev back, [], visited))
-              | (curC, curRate) :: rest =>
+            fun bfs (q : (Money.currency * real) Queue.t, visited : CcySet.set) : real =
+              case Queue.dequeue q of
+                NONE =>
+                  fail ("fxSpot", "no FX path connecting " ^ Money.currencyCode base ^ " and " ^ Money.currencyCode quote)
+              | SOME ((curC, curRate), restQ) =>
                   if curC = quote then curRate
                   else
                     let
                       val nbrs = neighborsOf curC
-                      val (back', vis') =
-                        List.foldl (fn ((nxt, mult), (bAcc, vAcc)) =>
-                          if CcySet.member (vAcc, nxt) then (bAcc, vAcc)
-                          else ((nxt, curRate * mult) :: bAcc, CcySet.add (vAcc, nxt)))
-                          (back, visited) nbrs
+                      val (q', vis') =
+                        List.foldl (fn ((nxt, mult), (qAcc, vAcc)) =>
+                          if CcySet.member (vAcc, nxt) then (qAcc, vAcc)
+                          else (Queue.enqueue (qAcc, (nxt, curRate * mult)), CcySet.add (vAcc, nxt)))
+                          (restQ, visited) nbrs
                     in
-                      bfs (rest, back', vis')
+                      bfs (q', vis')
                     end
             val startVis = CcySet.singleton base
+            val startQ = Queue.enqueue (Queue.empty, (base, 1.0))
           in
-            checkPosFinite ("fxSpot", "crossRate", bfs ([(base, 1.0)], [], startVis))
+            checkPosFinite ("fxSpot", "crossRate", bfs (startQ, startVis))
           end
 
   fun fxForward (m : t, base : Money.currency, quote : Money.currency, maturity : CivilDate.t) : real =

@@ -34,10 +34,11 @@ struct
   val epsMach : real = 2.220446049250313e~16
 
   fun fail msg = raise Money.FinanceError ("CreditCurve." ^ msg)
+  fun failExn (whereName, msg) = Money.FinanceError ("CreditCurve." ^ whereName ^ ": " ^ msg)
 
   fun checkFinite (whereName : string, x : real) : real =
-    if Real.isFinite x then x
-    else fail (whereName ^ ": non-finite value")
+    FinanceUtil.checkFinite failExn (whereName, "value", x)
+    handle Money.FinanceError _ => fail (whereName ^ ": non-finite value")
 
   fun checkRecovery (whereName : string, r : real) : real =
     if Real.isFinite r andalso r >= 0.0 andalso r < 1.0 then r
@@ -48,13 +49,7 @@ struct
     else fail (whereName ^ ": hazardRate must be finite and non-negative")
 
   fun safeYearFrac (whereName : string, dc : BusinessCalendar.day_count, d1 : CivilDate.t, d2 : CivilDate.t) : real =
-    let
-      val tau =
-        BusinessCalendar.yearFraction dc (d1, d2)
-        handle CivilDate.CalendarError msg => fail (whereName ^ ": " ^ msg)
-    in
-      checkFinite (whereName, tau)
-    end
+    FinanceUtil.safeYearFrac failExn (whereName, dc, d1, d2)
 
   fun buildChecked {
       entityId = eid : string,
@@ -345,32 +340,9 @@ struct
     ) : real =
     FinanceUtil.brentSolve (fail, whereName, f, a0, fa0, b0, fb0, tol, maxIter, 1.0e~10)
 
-  fun mergeSort cmp xs = ListSort.sort cmp xs
-
-  fun mergeSortedTimes (a : real list, b : real list) : real list =
-    case (a, b) of
-      ([], ys) => ys
-    | (xs, []) => xs
-    | (x :: xt, y :: yt) =>
-        if Real.abs (x - y) <= 1.0e~12 then x :: mergeSortedTimes (xt, yt)
-        else if x < y then x :: mergeSortedTimes (xt, y :: yt)
-        else y :: mergeSortedTimes (x :: xt, yt)
-
-  fun filterOpenInterval (lo : real, hi : real, xs : real vector, len : int) : real list =
-    let
-      fun go (i, acc) =
-        if i >= len then List.rev acc
-        else
-          let
-            val x = Vector.sub (xs, i)
-          in
-            if x >= hi - 1.0e~12 then List.rev acc
-            else if x > lo + 1.0e~12 then go (i + 1, x :: acc)
-            else go (i + 1, acc)
-          end
-    in
-      go (0, [])
-    end
+  val mergeSort = ListSort.sort
+  val mergeSortedTimes = FinanceUtil.mergeSortedTimes
+  val filterOpenInterval = FinanceUtil.filterOpenInterval
 
   (* Coupon period descriptor: (tStart, tEnd, accrualTau, pEnd). *)
   type cds_period = {

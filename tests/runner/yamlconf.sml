@@ -12,67 +12,30 @@
      4. Optional auto-detected libfyaml (fy-tool), ruamel.yaml, and yq *)
 structure YamlConf : sig val run : string list -> unit end =
 struct
-  val tmpSeq = ref 0
-
-  fun trim s =
-    let
-      val n = String.size s
-      fun lo i = if i < n andalso Char.isSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s =
-    "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-
-  fun exists path =
-    OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-
-  fun isDir path =
-    OS.FileSys.isDir path handle OS.SysErr _ => false
-
-  fun readBytes path =
-    let
-      val ins = BinIO.openIn path
-      val v = BinIO.inputAll ins handle e => (BinIO.closeIn ins; raise e)
-      val () = BinIO.closeIn ins
-    in v end
-
-  fun readText path = Byte.bytesToString (readBytes path)
-
-  fun writeText (path, content) =
-    let
-      val outs = TextIO.openOut path
-      val () = (TextIO.output (outs, content); TextIO.closeOut outs)
-               handle e => (TextIO.closeOut outs; raise e)
-    in () end
-
-  fun mkTmpFile suffix =
-    let
-      val id = !tmpSeq
-      val () = tmpSeq := id + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-    in
-      "/tmp/opencode/yamlconf_" ^ Int.toString pid ^ "_" ^ Int.toString id ^ suffix
-    end
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  val exists = Sh.exists
+  val isDir = Sh.isDir
+  val readBytes = FileIo.readBytes
+  val readText = FileIo.readText
+  fun writeText (p, s) = FileIo.writeText (p, s)
 
   fun runShell (cmd : string) : int * string =
-    let
-      val outFile = mkTmpFile ".out"
-      val status = Sh.exec {
-        cmd = ["/bin/sh", "-c", cmd],
-        dir = NONE,
-        stdin = "",
-        stdout = outFile,
-        stderr = outFile,
-        timeout = 60
-      }
-      val output = if exists outFile then readText outFile else ""
-      val () = OS.FileSys.remove outFile handle _ => ()
-    in
-      (status, output)
-    end
+    ConfHarness.withTempDir "yamlconf_sh" (fn dir =>
+      let
+        val outFile = dir ^ "/out.txt"
+        val status = Sh.exec {
+          cmd = ["/bin/sh", "-c", cmd],
+          dir = NONE,
+          stdin = "",
+          stdout = outFile,
+          stderr = outFile,
+          timeout = 60
+        }
+        val output = if exists outFile then readText outFile else ""
+      in
+        (status, output)
+      end)
 
   fun hasTool cmd =
     let val (st, _) = runShell ("command -v " ^ shQuote cmd ^ " >/dev/null 2>&1") in
@@ -300,69 +263,66 @@ struct
       in
         if checkSt <> 0 then (0, 0)
         else
-          let
-            val pass = ref 0
-            val fail = ref 0
-            val pyScript = mkTmpFile ".py"
-            val () = writeText (pyScript,
-              "import sys, json, yaml\n"
-              ^ "mode = sys.argv[1]\n"
-              ^ "src = open(sys.argv[2], 'r', encoding='utf-8').read()\n"
-              ^ "if mode == 'load_py':\n"
-              ^ "    docs = list(yaml.load_all(src, Loader=yaml.SafeLoader))\n"
-              ^ "    print(json.dumps(docs))\n"
-              ^ "elif mode == 'load_c':\n"
-              ^ "    docs = list(yaml.load_all(src, Loader=yaml.CSafeLoader))\n"
-              ^ "    print(json.dumps(docs))\n"
-              ^ "elif mode == 'dump_c':\n"
-              ^ "    docs = list(yaml.load_all(src, Loader=yaml.CSafeLoader))\n"
-              ^ "    sys.stdout.write(yaml.dump_all(docs, Dumper=yaml.CSafeDumper, allow_unicode=True))\n")
+          ConfHarness.withTempDir "yamlconf_py" (fn dir =>
+            let
+              val pass = ref 0
+              val fail = ref 0
+              val pyScript = dir ^ "/script.py"
+              val () = writeText (pyScript,
+                "import sys, json, yaml\n"
+                ^ "mode = sys.argv[1]\n"
+                ^ "src = open(sys.argv[2], 'r', encoding='utf-8').read()\n"
+                ^ "if mode == 'load_py':\n"
+                ^ "    docs = list(yaml.load_all(src, Loader=yaml.SafeLoader))\n"
+                ^ "    print(json.dumps(docs))\n"
+                ^ "elif mode == 'load_c':\n"
+                ^ "    docs = list(yaml.load_all(src, Loader=yaml.CSafeLoader))\n"
+                ^ "    print(json.dumps(docs))\n"
+                ^ "elif mode == 'dump_c':\n"
+                ^ "    docs = list(yaml.load_all(src, Loader=yaml.CSafeLoader))\n"
+                ^ "    sys.stdout.write(yaml.dump_all(docs, Dumper=yaml.CSafeDumper, allow_unicode=True))\n")
 
-            fun checkOne (name, src) =
-              let
-                val yFile = mkTmpFile ".yml"
-                val () = writeText (yFile, src)
-                val runeDocs = Yaml.parseAllWith YamlConfig.compat11 src
-                val runeJson = Json.Array (List.map Yaml.toJson runeDocs)
+              fun checkOne (name, src) =
+                let
+                  val yFile = dir ^ "/in.yml"
+                  val () = writeText (yFile, src)
+                  val runeDocs = Yaml.parseAllWith YamlConfig.compat11 src
+                  val runeJson = Json.Array (List.map Yaml.toJson runeDocs)
 
-                (* 1. Pure-Python SafeLoader parity *)
-                val (stPy, outPy) = runShell ("python3 " ^ shQuote pyScript ^ " load_py " ^ shQuote yFile)
-                val okPy = stPy = 0 andalso jsonSemEqual (Json.decode (trim outPy), runeJson)
+                  (* 1. Pure-Python SafeLoader parity *)
+                  val (stPy, outPy) = runShell ("python3 " ^ shQuote pyScript ^ " load_py " ^ shQuote yFile)
+                  val okPy = stPy = 0 andalso jsonSemEqual (Json.decode (trim outPy), runeJson)
 
-                (* 2. C libyaml CSafeLoader parity *)
-                val (stC, outC) = runShell ("python3 " ^ shQuote pyScript ^ " load_c " ^ shQuote yFile)
-                val okC = stC = 0 andalso jsonSemEqual (Json.decode (trim outC), runeJson)
+                  (* 2. C libyaml CSafeLoader parity *)
+                  val (stC, outC) = runShell ("python3 " ^ shQuote pyScript ^ " load_c " ^ shQuote yFile)
+                  val okC = stC = 0 andalso jsonSemEqual (Json.decode (trim outC), runeJson)
 
-                (* 3. Bidirectional: Rune emit -> C libyaml CSafeLoader *)
-                val emittedFile = mkTmpFile ".emit.yml"
-                val () = writeText (emittedFile, Yaml.encodeAll runeDocs)
-                val (stRt1, outRt1) = runShell ("python3 " ^ shQuote pyScript ^ " load_c " ^ shQuote emittedFile)
-                val okRt1 = stRt1 = 0 andalso jsonSemEqual (Json.decode (trim outRt1), runeJson)
+                  (* 3. Bidirectional: Rune emit -> C libyaml CSafeLoader *)
+                  val emittedFile = dir ^ "/emit.yml"
+                  val () = writeText (emittedFile, Yaml.encodeAll runeDocs)
+                  val (stRt1, outRt1) = runShell ("python3 " ^ shQuote pyScript ^ " load_c " ^ shQuote emittedFile)
+                  val okRt1 = stRt1 = 0 andalso jsonSemEqual (Json.decode (trim outRt1), runeJson)
 
-                (* 4. Bidirectional: C libyaml CSafeDumper -> Rune parseAllWith compat11 *)
-                val (stDump, dumpedYaml) = runShell ("python3 " ^ shQuote pyScript ^ " dump_c " ^ shQuote yFile)
-                val okRt2 =
-                  stDump = 0 andalso
-                  jsonSemEqual (Json.Array (List.map Yaml.toJson (Yaml.parseAllWith YamlConfig.compat11 dumpedYaml)), runeJson)
+                  (* 4. Bidirectional: C libyaml CSafeDumper -> Rune parseAllWith compat11 *)
+                  val (stDump, dumpedYaml) = runShell ("python3 " ^ shQuote pyScript ^ " dump_c " ^ shQuote yFile)
+                  val okRt2 =
+                    stDump = 0 andalso
+                    jsonSemEqual (Json.Array (List.map Yaml.toJson (Yaml.parseAllWith YamlConfig.compat11 dumpedYaml)), runeJson)
+                in
+                  if okPy andalso okC andalso okRt1 andalso okRt2 then pass := !pass + 1
+                  else
+                    (fail := !fail + 1;
+                     Sh.say ("FAIL pyyaml/" ^ name ^ " (py=" ^ Bool.toString okPy
+                             ^ " c=" ^ Bool.toString okC
+                             ^ " rune->c=" ^ Bool.toString okRt1
+                             ^ " c->rune=" ^ Bool.toString okRt2 ^ ")\n"))
+                end
+                handle ex => (fail := !fail + 1; Sh.say ("FAIL pyyaml/" ^ name ^ ": " ^ General.exnMessage ex ^ "\n"))
 
-                val () = OS.FileSys.remove yFile handle _ => ()
-                val () = OS.FileSys.remove emittedFile handle _ => ()
-              in
-                if okPy andalso okC andalso okRt1 andalso okRt2 then pass := !pass + 1
-                else
-                  (fail := !fail + 1;
-                   Sh.say ("FAIL pyyaml/" ^ name ^ " (py=" ^ Bool.toString okPy
-                           ^ " c=" ^ Bool.toString okC
-                           ^ " rune->c=" ^ Bool.toString okRt1
-                           ^ " c->rune=" ^ Bool.toString okRt2 ^ ")\n"))
-              end
-              handle ex => (fail := !fail + 1; Sh.say ("FAIL pyyaml/" ^ name ^ ": " ^ General.exnMessage ex ^ "\n"))
-
-            val () = List.app checkOne sharedCorpus
-            val () = OS.FileSys.remove pyScript handle _ => ()
-          in
-            (!pass, !fail)
-          end
+              val () = List.app checkOne sharedCorpus
+            in
+              (!pass, !fail)
+            end)
       end
 
   (* ---- 4. Live Ruby Psych 5.0.1 differential oracle ---- *)
@@ -375,42 +335,42 @@ struct
       in
         if checkSt <> 0 then (0, 0)
         else
-          let
-            val pass = ref 0
-            val fail = ref 0
-            val rbScript = mkTmpFile ".rb"
-            val () = writeText (rbScript,
-              "require 'yaml'\nrequire 'json'\n"
-              ^ "src = File.read(ARGV[0], encoding: 'UTF-8')\n"
-              ^ "docs = Psych.load_stream(src)\n"
-              ^ "puts JSON.generate(docs)\n")
+          ConfHarness.withTempDir "yamlconf_rb" (fn dir =>
+            let
+              val pass = ref 0
+              val fail = ref 0
+              val rbScript = dir ^ "/script.rb"
+              val () = writeText (rbScript,
+                "require 'yaml'\nrequire 'json'\n"
+                ^ "src = File.read(ARGV[0], encoding: 'UTF-8')\n"
+                ^ "docs = Psych.load_stream(src)\n"
+                ^ "puts JSON.generate(docs)\n")
 
-            fun checkOne (name, src) =
-              let
-                val yFile = mkTmpFile ".yml"
-                val () = writeText (yFile, src)
-                val runeDocs = Yaml.parseAllWith YamlConfig.compat11 src
-                val runeJson = Json.Array (List.map Yaml.toJson runeDocs)
-                val (st, out) = runShell ("ruby " ^ shQuote rbScript ^ " " ^ shQuote yFile)
-                val ok = st = 0 andalso jsonSemEqual (Json.decode (trim out), runeJson)
-                val () = OS.FileSys.remove yFile handle _ => ()
-              in
-                if ok then pass := !pass + 1
-                else (fail := !fail + 1; Sh.say ("FAIL psych/" ^ name ^ "\n"))
-              end
-              handle ex => (fail := !fail + 1; Sh.say ("FAIL psych/" ^ name ^ ": " ^ General.exnMessage ex ^ "\n"))
+              fun checkOne (name, src) =
+                let
+                  val yFile = dir ^ "/in.yml"
+                  val () = writeText (yFile, src)
+                  val runeDocs = Yaml.parseAllWith YamlConfig.compat11 src
+                  val runeJson = Json.Array (List.map Yaml.toJson runeDocs)
+                  val (st, out) = runShell ("ruby " ^ shQuote rbScript ^ " " ^ shQuote yFile)
+                  val ok = st = 0 andalso jsonSemEqual (Json.decode (trim out), runeJson)
+                in
+                  if ok then pass := !pass + 1
+                  else (fail := !fail + 1; Sh.say ("FAIL psych/" ^ name ^ "\n"))
+                end
+                handle ex => (fail := !fail + 1; Sh.say ("FAIL psych/" ^ name ^ ": " ^ General.exnMessage ex ^ "\n"))
 
-            val () = List.app checkOne sharedCorpus
-            val () = OS.FileSys.remove rbScript handle _ => ()
-          in
-            (!pass, !fail)
-          end
+              val () = List.app checkOne sharedCorpus
+            in
+              (!pass, !fail)
+            end)
       end
 
   (* ---- CLI entrypoint ---- *)
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val suiteDirRef = ref (
         case OS.Process.getEnv "YAML_TEST_SUITE" of
           SOME d => SOME d
@@ -422,13 +382,18 @@ struct
         | parseArgs (d :: rest) =
             if not (String.isPrefix "-" d) andalso isDir d then (suiteDirRef := SOME d; parseArgs rest)
             else parseArgs rest
-      val () = parseArgs args
-
-      val totalPass = ref 0
-      val totalFail = ref 0
+      val () = parseArgs (#rest opts)
+      val tally = ConfHarness.newTally {suite = "yamlconf", maxPrint = #maxPrint opts}
+      fun recordCounts (label, p, f) =
+        let
+          fun addP 0 = () | addP n = (ConfHarness.recordPass (tally, label); addP (n - 1))
+          fun addF 0 = () | addF n = (ConfHarness.recordFail (tally, label, ""); addF (n - 1))
+        in
+          addP p; addF f
+        end
 
       val (offP, offF) = runOffline ()
-      val () = (totalPass := !totalPass + offP; totalFail := !totalFail + offF)
+      val () = recordCounts ("offline", offP, offF)
       val () = Sh.say ("yamlconf offline: " ^ Int.toString offP ^ " pass, " ^ Int.toString offF ^ " fail\n")
 
       val () =
@@ -440,8 +405,7 @@ struct
                 NONE => Sh.say "SKIP yamlconf yaml-test-suite (pass --suite DIR or set YAML_TEST_SUITE)\n"
               | SOME d =>
                   let val (p, f, jc, cc) = runYamlTestSuite d in
-                    totalPass := !totalPass + p;
-                    totalFail := !totalFail + f;
+                    recordCounts ("yaml-test-suite", p, f);
                     Sh.say ("yamlconf yaml-test-suite: " ^ Int.toString p ^ " pass, "
                             ^ Int.toString f ^ " fail (in.json=" ^ Int.toString jc
                             ^ ", cst=" ^ Int.toString cc ^ ")\n")
@@ -450,20 +414,17 @@ struct
             val (pyP, pyF) = runPyYamlOracle ()
             val () =
               if pyP = 0 andalso pyF = 0 then Sh.say "SKIP yamlconf pyyaml/libyaml (not installed)\n"
-              else (totalPass := !totalPass + pyP; totalFail := !totalFail + pyF;
+              else (recordCounts ("pyyaml+libyaml", pyP, pyF);
                     Sh.say ("yamlconf pyyaml+libyaml: " ^ Int.toString pyP ^ " pass, " ^ Int.toString pyF ^ " fail\n"))
 
             val (rbP, rbF) = runRubyPsychOracle ()
             val () =
               if rbP = 0 andalso rbF = 0 then Sh.say "SKIP yamlconf ruby-psych (not installed)\n"
-              else (totalPass := !totalPass + rbP; totalFail := !totalFail + rbF;
+              else (recordCounts ("ruby-psych", rbP, rbF);
                     Sh.say ("yamlconf ruby-psych: " ^ Int.toString rbP ^ " pass, " ^ Int.toString rbF ^ " fail\n"))
           in () end
+      val st = ConfHarness.finish tally
     in
-      if !totalFail = 0 then
-        Sh.say ("PASS yamlconf: " ^ Int.toString (!totalPass) ^ " pass, 0 fail\n")
-      else
-        (Sh.say ("FAIL yamlconf: " ^ Int.toString (!totalPass) ^ " pass, " ^ Int.toString (!totalFail) ^ " fail\n");
-         Posix.Process.exit 0w1)
+      if OS.Process.isSuccess st then () else Posix.Process.exit 0w1
     end
 end

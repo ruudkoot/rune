@@ -137,7 +137,7 @@ sig
 
   (* Serialization options for the streaming writer. *)
   type write_options = {
-    encoding : WhatwgEncoding.encoding,
+    encoding : Encoding.scheme,
     escapeNbsp : bool,
     escapeNonAscii : bool,
     minimizeBooleanAttrs : bool,

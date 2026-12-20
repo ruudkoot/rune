@@ -143,6 +143,46 @@ struct
   fun freshTycon (name, arity, eq) : tycon =
     let val s = !tyconCounter in tyconCounter := s + 1; mk (name, s, arity, eq) end
 
+  (* Generative stamps produced when the Basis Library seals Int64, Word64,
+     and IntInf at declaration, tracked alongside the underlying prim stamps. *)
+  val sealedInt64 : int option ref = ref NONE
+  val () = CompilerState.cellRoot ("Types.sealedInt64", sealedInt64)
+  val sealedWord64 : int option ref = ref NONE
+  val () = CompilerState.cellRoot ("Types.sealedWord64", sealedWord64)
+  val sealedIntInf : int option ref = ref NONE
+  val () = CompilerState.cellRoot ("Types.sealedIntInf", sealedIntInf)
+
+  fun noteSealed (stamp : int, fcn : tyfcn) : unit =
+    let
+      val base =
+        case fcn of
+          TName c => SOME (#stamp c)
+        | TAbbrev ([], TCon (c, [])) => SOME (#stamp c)
+        | _ => NONE
+    in
+      case base of
+        SOME s =>
+          if s = #stamp int64Tycon then
+            (case !sealedInt64 of NONE => sealedInt64 := SOME stamp | SOME _ => ())
+          else if s = #stamp word64Tycon then
+            (case !sealedWord64 of NONE => sealedWord64 := SOME stamp | SOME _ => ())
+          else if s = #stamp intinfTycon then
+            (case !sealedIntInf of NONE => sealedIntInf := SOME stamp | SOME _ => ())
+          else ()
+      | NONE => ()
+    end
+
+  fun isInt64Stamp (s : int) : bool =
+    s = #stamp int64Tycon orelse (case !sealedInt64 of SOME s' => s = s' | NONE => false)
+  fun isWord64Stamp (s : int) : bool =
+    s = #stamp word64Tycon orelse (case !sealedWord64 of SOME s' => s = s' | NONE => false)
+  fun isIntInfStamp (s : int) : bool =
+    s = #stamp intinfTycon orelse (case !sealedIntInf of SOME s' => s = s' | NONE => false)
+  fun defaultInt64Ty () : ty =
+    case !sealedInt64 of SOME s => TCon (mk ("Int64.int", s, 0, true), []) | NONE => int64Ty
+  fun defaultWord64Ty () : ty =
+    case !sealedWord64 of SOME s => TCon (mk ("Word64.word", s, 0, true), []) | NONE => word64Ty
+
   (* The same name with another equality attribute. *)
   fun withEq (c : tycon, eq) : tycon = mk (#name c, #stamp c, #arity c, eq)
 
@@ -214,19 +254,7 @@ struct
      datatype's constructors, by name or by tag, so that a datatype of N
      costs N log N and not N^2 (docs/plans/performance/big-adts.md) *)
   fun sortBy (less : 'a * 'a -> bool) (xs : 'a list) : 'a list =
-    let
-      fun merge (x :: xs, y :: ys, acc) =
-            if less (y, x) then merge (x :: xs, ys, y :: acc) else merge (xs, y :: ys, x :: acc)
-        | merge (xs, [], acc) = List.revAppend (acc, xs)
-        | merge ([], ys, acc) = List.revAppend (acc, ys)
-      (* the runs merged two by two, in their order *)
-      fun pairs (a :: b :: rest, acc) = pairs (rest, merge (a, b, []) :: acc)
-        | pairs ([a], acc) = List.rev (a :: acc)
-        | pairs ([], acc) = List.rev acc
-      fun all [] = []
-        | all [l] = l
-        | all ls = all (pairs (ls, []))
-    in all (List.map (fn x => [x]) xs) end
+    ListSort.sort (fn (a, b) => if less (a, b) then LESS else if less (b, a) then GREATER else EQUAL) xs
 
   (* the names of a datatype's constructors, given in their declaration's
      order, in the order of their tags *)

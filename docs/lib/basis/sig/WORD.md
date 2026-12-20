@@ -19,7 +19,7 @@ structure SysWord :> WORD  (* optional *)
 structure Word : WORD
 structure Word16 : WORD  (* optional *)
 structure Word32 : WORD  (* optional *)
-structure Word64 : WORD  (* optional *)
+structure Word64 :> WORD  (* optional *)
 structure Word8 : WORD
 ```
 
@@ -165,9 +165,9 @@ For `Word16`, in [tests/basis/intn\_word16.sml](../../../../tests/basis/intn_wor
 
 For `Word32`, in [tests/basis/intn\_word32.sml](../../../../tests/basis/intn_word32.sml): `32`
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `at-least-8` &middot; `top-bit-is-not-zero` &middot; `two-to-the-wordSize-is-zero` &middot; `all-ones-is-not-zero`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `at-least-8` &middot; `top-bit-is-not-zero` &middot; `two-to-the-wordSize-is-zero` &middot; `all-ones-is-not-zero`
 
-In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `at-most-LargeWord.wordSize`
+In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `at-most-LargeWord.wordSize`
 
 </details>
 
@@ -187,7 +187,7 @@ val toLarge : word -> LargeWord.word
 
 <details><summary>Tests (5)</summary>
 
-In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `zero` &middot; `200` &middot; `all-ones` &middot; `top-bit` &middot; `model*`
+In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `zero` &middot; `200` &middot; `all-ones` &middot; `top-bit` &middot; `model*`
 
 </details>
 
@@ -206,7 +206,7 @@ val toLargeX : word -> LargeWord.word
 
 <details><summary>Tests (6)</summary>
 
-In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `zero` &middot; `100` &middot; `all-ones` &middot; `top-bit` &middot; `below-top-bit` &middot; `model*`
+In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `zero` &middot; `100` &middot; `all-ones` &middot; `top-bit` &middot; `below-top-bit` &middot; `model*`
 
 </details>
 
@@ -220,7 +220,7 @@ val toLargeWord : word -> LargeWord.word
 
 <details><summary>Tests (2)</summary>
 
-In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `200` &middot; `synonym*`
+In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `200` &middot; `synonym*`
 
 </details>
 
@@ -234,7 +234,7 @@ val toLargeWordX : word -> LargeWord.word
 
 <details><summary>Tests (2)</summary>
 
-In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `all-ones` &middot; `synonym*`
+In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `all-ones` &middot; `synonym*`
 
 </details>
 
@@ -252,7 +252,7 @@ What does not fit is dropped: nothing is raised.
 
 <details><summary>Tests (10)</summary>
 
-In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `zero` &middot; `200` &middot; `all-ones` &middot; `low-ones` &middot; `two-to-the-wordSize` &middot; `two-to-the-wordSize-plus-five` &middot; `high-ones` &middot; `model*` &middot; `toLarge*` &middot; `toLargeX*`
+In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `zero` &middot; `200` &middot; `all-ones` &middot; `low-ones` &middot; `two-to-the-wordSize` &middot; `two-to-the-wordSize-plus-five` &middot; `high-ones` &middot; `model*` &middot; `toLarge*` &middot; `toLargeX*`
 
 </details>
 
@@ -266,7 +266,7 @@ val fromLargeWord : LargeWord.word -> word
 
 <details><summary>Tests (2)</summary>
 
-In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `200` &middot; `synonym*`
+In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `200` &middot; `synonym*`
 
 </details>
 
@@ -287,7 +287,7 @@ happen where [`LargeInt`](../str/IntInf.md) is [`IntInf`](../str/IntInf.md).
 
 <details><summary>Tests (5)</summary>
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `zero` &middot; `200` &middot; `all-ones` &middot; `top-bit` &middot; `model*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `zero` &middot; `200` &middot; `all-ones` &middot; `top-bit` &middot; `model*`
 
 </details>
 
@@ -305,7 +305,7 @@ It never raises: [`LargeInt`](../str/IntInf.md) is at least as wide as every wor
 
 <details><summary>Tests (6)</summary>
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `zero` &middot; `100` &middot; `all-ones` &middot; `top-bit` &middot; `below-top-bit` &middot; `model*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `zero` &middot; `100` &middot; `all-ones` &middot; `top-bit` &middot; `below-top-bit` &middot; `model*`
 
 </details>
 
@@ -332,7 +332,7 @@ dropped.
 
 <details><summary>Tests (15)</summary>
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `zero` &middot; `200` &middot; `minus-one` &middot; `minus-three` &middot; `all-ones` &middot; `two-to-the-wordSize` &middot; `two-to-the-wordSize-plus-five` &middot; `minus-two-to-the-wordSize-minus-three` &middot; `two-to-twice-the-wordSize-plus-seven` &middot; `minus-two-to-twice-the-wordSize-minus-one` &middot; `minus-top-bit` &middot; `model*` &middot; `plus-multiple*` &middot; `minus-multiple*` &middot; `signed*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `zero` &middot; `200` &middot; `minus-one` &middot; `minus-three` &middot; `all-ones` &middot; `two-to-the-wordSize` &middot; `two-to-the-wordSize-plus-five` &middot; `minus-two-to-the-wordSize-minus-three` &middot; `two-to-twice-the-wordSize-plus-seven` &middot; `minus-two-to-twice-the-wordSize-minus-one` &middot; `minus-top-bit` &middot; `model*` &middot; `plus-multiple*` &middot; `minus-multiple*` &middot; `signed*`
 
 </details>
 
@@ -361,9 +361,9 @@ which a word as wide as an `int` can reach.
 
 For `Word`, in [tests/basis/word.sml](../../../../tests/basis/word.sml): `constant`
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `zero` &middot; `200` &middot; `sum` &middot; `all-ones` &middot; `top-bit` &middot; `Overflow-all-ones` &middot; `Overflow-top-bit` &middot; `below-top-bit` &middot; `Overflow-below-top-bit` &middot; `model*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `zero` &middot; `200` &middot; `sum` &middot; `all-ones` &middot; `top-bit` &middot; `Overflow-all-ones` &middot; `Overflow-top-bit` &middot; `below-top-bit` &middot; `Overflow-below-top-bit` &middot; `model*`
 
-In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `through-LargeWord*`
+In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `through-LargeWord*`
 
 </details>
 
@@ -387,9 +387,9 @@ For `Word16`, in [tests/basis/intn\_word16.sml](../../../../tests/basis/intn_wor
 
 For `Word32`, in [tests/basis/intn\_word32.sml](../../../../tests/basis/intn_word32.sml): `all-ones-constant`
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `zero` &middot; `100` &middot; `all-ones` &middot; `all-ones-but-one` &middot; `fromInt-negative` &middot; `below-top-bit` &middot; `top-bit` &middot; `Overflow-below-top-bit` &middot; `Overflow-top-bit` &middot; `model*` &middot; `fromInt*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `zero` &middot; `100` &middot; `all-ones` &middot; `all-ones-but-one` &middot; `fromInt-negative` &middot; `below-top-bit` &middot; `top-bit` &middot; `Overflow-below-top-bit` &middot; `Overflow-top-bit` &middot; `model*` &middot; `fromInt*`
 
-In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `through-LargeWord*`
+In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `through-LargeWord*`
 
 </details>
 
@@ -411,9 +411,9 @@ For `Word`, in [tests/basis/word.sml](../../../../tests/basis/word.sml): `decima
 
 For `Word8`, in [tests/basis/word8.sml](../../../../tests/basis/word8.sml): `keeps-the-low-byte`
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `distinct` &middot; `minus-one` &middot; `minus-two` &middot; `minus-128` &middot; `round-trip` &middot; `Int.maxInt` &middot; `Int.minInt` &middot; `model*` &middot; `samples-built`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `distinct` &middot; `minus-one` &middot; `minus-two` &middot; `minus-128` &middot; `round-trip` &middot; `Int.maxInt` &middot; `Int.minInt` &middot; `model*` &middot; `samples-built`
 
-In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `through-LargeWord*`
+In [tests/basis/fn/word\_large\_fn.sml](../../../../tests/basis/fn/word_large_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `through-LargeWord*`
 
 </details>
 
@@ -431,7 +431,7 @@ val andb : word * word -> word
 
 <details><summary>Tests (5)</summary>
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `all-ones` &middot; `top-bit` &middot; `model*` &middot; `de-morgan*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `all-ones` &middot; `top-bit` &middot; `model*` &middot; `de-morgan*`
 
 </details>
 
@@ -447,7 +447,7 @@ val orb : word * word -> word
 
 <details><summary>Tests (5)</summary>
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `all-ones` &middot; `top-bit` &middot; `model*` &middot; `de-morgan*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `all-ones` &middot; `top-bit` &middot; `model*` &middot; `de-morgan*`
 
 </details>
 
@@ -463,7 +463,7 @@ val xorb : word * word -> word
 
 <details><summary>Tests (4)</summary>
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `top-bit` &middot; `model*` &middot; `orb-minus-andb*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `top-bit` &middot; `model*` &middot; `orb-minus-andb*`
 
 </details>
 
@@ -489,7 +489,7 @@ For `Word16`, in [tests/basis/intn\_word16.sml](../../../../tests/basis/intn_wor
 
 For `Word32`, in [tests/basis/intn\_word32.sml](../../../../tests/basis/intn_word32.sml): `32-bits`
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `zero` &middot; `all-ones` &middot; `top-bit` &middot; `ten` &middot; `model*` &middot; `plus-self-is-all-ones*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `zero` &middot; `all-ones` &middot; `top-bit` &middot; `ten` &middot; `model*` &middot; `plus-self-is-all-ones*`
 
 </details>
 
@@ -514,7 +514,7 @@ of this structure (for every `w : word`, `n : word`)
 
 For `Word`, in [tests/basis/word.sml](../../../../tests/basis/word.sml): `amount-is-a-word`
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `one-to-top-bit` &middot; `three-to-top-bit` &middot; `all-ones-to-top-bit` &middot; `all-ones-by-one` &middot; `top-bit-by-one` &middot; `by-*` &middot; `one-by-*` &middot; `model*` &middot; `times-power*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `one-to-top-bit` &middot; `three-to-top-bit` &middot; `all-ones-to-top-bit` &middot; `all-ones-by-one` &middot; `top-bit-by-one` &middot; `by-*` &middot; `one-by-*` &middot; `model*` &middot; `times-power*`
 
 </details>
 
@@ -536,7 +536,7 @@ A shift of [`wordSize`](#val-wordsize) bits or more gives 0.
 
 For `Word`, in [tests/basis/word.sml](../../../../tests/basis/word.sml): `amount-is-a-word`
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `top-bit-to-one` &middot; `all-ones-to-one` &middot; `all-ones-by-one` &middot; `all-ones-by-zero` &middot; `below-top-bit` &middot; `by-*` &middot; `top-bit-by-*` &middot; `model*` &middot; `by-power*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `top-bit-to-one` &middot; `all-ones-to-one` &middot; `all-ones-by-one` &middot; `all-ones-by-zero` &middot; `below-top-bit` &middot; `by-*` &middot; `top-bit-by-*` &middot; `model*` &middot; `by-power*`
 
 </details>
 
@@ -569,7 +569,7 @@ For `Word`, in [tests/basis/word.sml](../../../../tests/basis/word.sml): `amount
 
 For `Word8`, in [tests/basis/word8.sml](../../../../tests/basis/word8.sml): `sign-bit-constant`
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `top-bit-to-all-ones` &middot; `top-bit-by-one` &middot; `all-ones-by-one` &middot; `all-ones-by-zero` &middot; `minus-two-by-one` &middot; `minus-three-by-one` &middot; `minus-100-by-three` &middot; `below-top-bit-to-one` &middot; `below-top-bit-to-zero` &middot; `negative-by-*` &middot; `all-ones-by-*` &middot; `non-negative-by-*` &middot; `one-by-*` &middot; `model*` &middot; `floor-by-power*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `top-bit-to-all-ones` &middot; `top-bit-by-one` &middot; `all-ones-by-one` &middot; `all-ones-by-zero` &middot; `minus-two-by-one` &middot; `minus-three-by-one` &middot; `minus-100-by-three` &middot; `below-top-bit-to-one` &middot; `below-top-bit-to-zero` &middot; `negative-by-*` &middot; `all-ones-by-*` &middot; `non-negative-by-*` &middot; `one-by-*` &middot; `model*` &middot; `floor-by-power*`
 
 </details>
 
@@ -595,7 +595,7 @@ For `Word16`, in [tests/basis/intn\_word16.sml](../../../../tests/basis/intn_wor
 
 For `Word32`, in [tests/basis/intn\_word32.sml](../../../../tests/basis/intn_word32.sml): `wraps`
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `all-ones-plus-one` &middot; `one-plus-all-ones` &middot; `all-ones-twice` &middot; `top-bit-twice` &middot; `below-top-bit-plus-one` &middot; `model*` &middot; `andb-plus-orb*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `all-ones-plus-one` &middot; `one-plus-all-ones` &middot; `all-ones-twice` &middot; `top-bit-twice` &middot; `below-top-bit-plus-one` &middot; `model*` &middot; `andb-plus-orb*`
 
 </details>
 
@@ -615,7 +615,7 @@ val - : word * word -> word
 
 For `Word`, in [tests/basis/word.sml](../../../../tests/basis/word.sml): `toplevel*` &middot; `toplevel-wraps`
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `zero-minus-one` &middot; `three-minus-five` &middot; `top-bit-minus-one` &middot; `zero-minus-all-ones` &middot; `below-top-bit-minus-all-ones` &middot; `model*` &middot; `plus-complement*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `zero-minus-one` &middot; `three-minus-five` &middot; `top-bit-minus-one` &middot; `zero-minus-all-ones` &middot; `below-top-bit-minus-all-ones` &middot; `model*` &middot; `plus-complement*`
 
 </details>
 
@@ -633,7 +633,7 @@ val * : word * word -> word
 
 For `Word`, in [tests/basis/word.sml](../../../../tests/basis/word.sml): `toplevel*`
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `all-ones-squared` &middot; `all-ones-times-two` &middot; `top-bit-times-two` &middot; `top-bit-times-three` &middot; `top-bit-squared` &middot; `all-ones-times-five` &middot; `model*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `all-ones-squared` &middot; `all-ones-times-two` &middot; `top-bit-times-two` &middot; `top-bit-times-three` &middot; `top-bit-squared` &middot; `all-ones-times-five` &middot; `model*`
 
 </details>
 
@@ -655,7 +655,7 @@ val div : word * word -> word
 
 For `Word`, in [tests/basis/word.sml](../../../../tests/basis/word.sml): `toplevel*` &middot; `toplevel-Div` (raises Div)
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `all-ones-by-one` &middot; `all-ones-by-all-ones` &middot; `all-ones-by-two` &middot; `one-by-all-ones` &middot; `top-bit-by-all-ones` &middot; `all-ones-by-top-bit` &middot; `top-bit-by-two` &middot; `Div` &middot; `Div-zero-by-zero` &middot; `Div-all-ones` &middot; `model*` &middot; `law*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `all-ones-by-one` &middot; `all-ones-by-all-ones` &middot; `all-ones-by-two` &middot; `one-by-all-ones` &middot; `top-bit-by-all-ones` &middot; `all-ones-by-top-bit` &middot; `top-bit-by-two` &middot; `Div` &middot; `Div-zero-by-zero` &middot; `Div-all-ones` &middot; `model*` &middot; `law*`
 
 </details>
 
@@ -680,7 +680,7 @@ no dividing by zero.
 
 For `Word`, in [tests/basis/word.sml](../../../../tests/basis/word.sml): `toplevel*` &middot; `toplevel-Div` (raises Div)
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `all-ones-by-two` &middot; `all-ones-by-top-bit` &middot; `top-bit-by-all-ones` &middot; `all-ones-by-all-ones` &middot; `one-by-all-ones` &middot; `Div` &middot; `Div-zero-by-zero` &middot; `Div-all-ones` &middot; `model*` &middot; `less-than-divisor*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `all-ones-by-two` &middot; `all-ones-by-top-bit` &middot; `top-bit-by-all-ones` &middot; `all-ones-by-all-ones` &middot; `one-by-all-ones` &middot; `Div` &middot; `Div-zero-by-zero` &middot; `Div-all-ones` &middot; `model*` &middot; `less-than-divisor*`
 
 </details>
 
@@ -698,7 +698,7 @@ val compare : word * word -> order
 
 <details><summary>Tests (3)</summary>
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `model*` &middot; `reflexive*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `model*` &middot; `reflexive*`
 
 </details>
 
@@ -722,7 +722,7 @@ For `Word`, in [tests/basis/word.sml](../../../../tests/basis/word.sml): `toplev
 
 For `Word8`, in [tests/basis/word8.sml](../../../../tests/basis/word8.sml): `overloaded`
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `model*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `model*`
 
 </details>
 
@@ -740,7 +740,7 @@ val ~ : word -> word
 
 <details><summary>Tests (8)</summary>
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `zero` &middot; `one` &middot; `all-ones` &middot; `top-bit` &middot; `five` &middot; `fromInt-negative` &middot; `model*` &middot; `notb-plus-one*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `zero` &middot; `one` &middot; `all-ones` &middot; `top-bit` &middot; `five` &middot; `fromInt-negative` &middot; `model*` &middot; `notb-plus-one*`
 
 </details>
 
@@ -756,7 +756,7 @@ val min : word * word -> word
 
 <details><summary>Tests (2)</summary>
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `model*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `model*`
 
 </details>
 
@@ -772,7 +772,7 @@ val max : word * word -> word
 
 <details><summary>Tests (2)</summary>
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `model*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `model*`
 
 </details>
 
@@ -796,7 +796,7 @@ The hexadecimal digits above 9 are the capitals `A` to `F`.
 
 <details><summary>Tests (2)</summary>
 
-In [tests/basis/fn/word\_scan\_fn.sml](../../../../tests/basis/fn/word_scan_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `model*`
+In [tests/basis/fn/word\_scan\_fn.sml](../../../../tests/basis/fn/word_scan_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `model*`
 
 </details>
 
@@ -814,9 +814,9 @@ val toString : word -> string
 
 <details><summary>Tests (6)</summary>
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `all-ones` &middot; `top-bit` &middot; `below-top-bit` &middot; `model*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `all-ones` &middot; `top-bit` &middot; `below-top-bit` &middot; `model*`
 
-In [tests/basis/fn/word\_scan\_fn.sml](../../../../tests/basis/fn/word_scan_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `fmt-HEX-*`
+In [tests/basis/fn/word\_scan\_fn.sml](../../../../tests/basis/fn/word_scan_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `fmt-HEX-*`
 
 </details>
 
@@ -846,13 +846,13 @@ bits.
 <details><summary>Other implementations (2)</summary>
 
 - **SML/NJ** &mdash; scan does not skip vertical tab, form feed and carriage return
-- **Poly/ML, MLKit** &mdash; 0w is not a prefix of the hexadecimal format, but 0w12 is read as 0wx12
+- **MLKit, Poly/ML** &mdash; 0w is not a prefix of the hexadecimal format, but 0w12 is read as 0wx12
 
 </details>
 
 <details><summary>Tests (5)</summary>
 
-In [tests/basis/fn/word\_scan\_fn.sml](../../../../tests/basis/fn/word_scan_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `string-position` &middot; `model*` &middot; `model-prefix-lower-case-rest*` &middot; `fmt-round-trip*`
+In [tests/basis/fn/word\_scan\_fn.sml](../../../../tests/basis/fn/word_scan_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `string-position` &middot; `model*` &middot; `model-prefix-lower-case-rest*` &middot; `fmt-round-trip*`
 
 </details>
 
@@ -875,15 +875,15 @@ val fromString : string -> word option
 <details><summary>Other implementations (2)</summary>
 
 - **SML/NJ** &mdash; IntInf.fromString and Word.fromString do not skip vertical tab, form feed and carriage return
-- **Poly/ML, MLKit** &mdash; reads 0w12 as 0wx12, but 0w is not a prefix of the hexadecimal format
+- **MLKit, Poly/ML** &mdash; reads 0w12 as 0wx12, but 0w is not a prefix of the hexadecimal format
 
 </details>
 
 <details><summary>Tests (16)</summary>
 
-In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `*` &middot; `all-ones` &middot; `all-ones-lower-case` &middot; `all-ones-with-prefix` &middot; `all-ones-with-leading-zeros` &middot; `top-bit` &middot; `Overflow-two-to-the-wordSize` &middot; `Overflow-with-prefix` &middot; `Overflow-two-to-the-wordSize-plus-one` &middot; `Overflow-one-more-digit` &middot; `Overflow-after-whitespace` &middot; `Overflow-many-digits` &middot; `model*` &middot; `model-lower-case-with-prefix*` &middot; `round-trip*`
+In [tests/basis/fn/word\_fn.sml](../../../../tests/basis/fn/word_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `*` &middot; `all-ones` &middot; `all-ones-lower-case` &middot; `all-ones-with-prefix` &middot; `all-ones-with-leading-zeros` &middot; `top-bit` &middot; `Overflow-two-to-the-wordSize` &middot; `Overflow-with-prefix` &middot; `Overflow-two-to-the-wordSize-plus-one` &middot; `Overflow-one-more-digit` &middot; `Overflow-after-whitespace` &middot; `Overflow-many-digits` &middot; `model*` &middot; `model-lower-case-with-prefix*` &middot; `round-trip*`
 
-In [tests/basis/fn/word\_scan\_fn.sml](../../../../tests/basis/fn/word_scan_fn.sml), applied to `Word`, `Word64`, `Word8`, `Word16`, `Word32`: `scanString-*`
+In [tests/basis/fn/word\_scan\_fn.sml](../../../../tests/basis/fn/word_scan_fn.sml), applied to `Word64`, `Word`, `Word8`, `Word16`, `Word32`: `scanString-*`
 
 </details>
 

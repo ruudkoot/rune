@@ -13,12 +13,7 @@ structure UnicodeLineBreakData =
 struct
   val version = "18.0.0"
 
-  (* a value built at its first use: a program that never asks for it,
-     such as the compiler when it reads no name outside ASCII, does not pay
-     for it *)
-  fun once (build : unit -> 'a) : unit -> 'a =
-    let val made = ref NONE
-    in fn () => case !made of SOME v => v | NONE => let val v = build () in made := SOME v; v end end
+  val once : (unit -> 'a) -> unit -> 'a = UnicodeUtil.once
 
   (* the numbers of a string, each in base 32, most significant digit
      first: a character from "]" to "|" is a digit (0 to 31) with more of

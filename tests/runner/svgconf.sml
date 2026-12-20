@@ -4,53 +4,24 @@
    (docs/plans/lib/svg.md, M10). *)
 structure SvgConfRunner : sig val run : string list -> unit end =
 struct
-  val tmpSeq = ref 0
+  val shQuote = Sh.quote
+  val trim = Sh.trim
+  val isDir = Sh.isDir
+  val writeTextFile = FileIo.writeText
+  val readTextFile = FileIo.readText
+  val withTempDir = ConfHarness.withTempDir
 
-  fun shQuote (s : string) : string =
-    "'" ^ String.translate (fn #"'" => "'\\''" | c => str c) s ^ "'"
-
-  fun trim (s : string) : string =
-    let
-      val n = size s
-      fun lo i = if i < n andalso Char.isSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in
-      if a >= b then "" else String.substring (s, a, b - a)
-    end
-
-  fun toLowerAscii (s : string) : string =
-    String.map Char.toLower s
+  fun toLowerAscii (s : string) : string = Ascii.toLower s
 
   fun isSvgFileName (name : string) : bool =
     let val low = toLowerAscii name
     in String.isSuffix ".svg" low orelse String.isSuffix ".svgz" low end
 
-  fun isDir (path : string) : bool =
-    OS.FileSys.isDir path handle OS.SysErr _ => false
-
   fun isExec (path : string) : bool =
     OS.FileSys.access (path, [OS.FileSys.A_EXEC]) handle OS.SysErr _ => false
 
-  fun mergeSort (xs : string list) : string list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs', y :: ys') =
-            if String.<= (x, y) then x :: merge (xs', y :: ys')
-            else y :: merge (x :: xs', ys')
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort ys =
-            let val (l, r) = split (ys, [], [])
-            in merge (sort l, sort r) end
-    in
-      sort xs
-    end
+  fun joinPath (dir : string, name : string) : string =
+    OS.Path.concat (dir, name)
 
   fun listDirSorted (dir : string) : string list =
     let
@@ -64,12 +35,8 @@ struct
       val entries = loop [] handle ex => (OS.FileSys.closeDir ds; raise ex)
       val () = OS.FileSys.closeDir ds
     in
-      mergeSort entries
+      ListSort.sort String.compare entries
     end
-
-  fun joinPath (dir : string, name : string) : string =
-    if size dir > 0 andalso String.sub (dir, size dir - 1) = #"/" then dir ^ name
-    else dir ^ "/" ^ name
 
   fun resolveScanRoot (dir : string) : string =
     let
@@ -84,86 +51,7 @@ struct
     end
 
   fun collectSvgFiles (root : string) : string list =
-    let
-      val accRev = ref ([] : string list)
-      fun walk (dir : string) : unit =
-        let val entries = listDirSorted dir
-        in
-          List.app
-            (fn name =>
-              let val full = joinPath (dir, name)
-              in
-                if isDir full then walk full
-                else if isSvgFileName name then accRev := full :: !accRev
-                else ()
-              end)
-            entries
-        end
-      val () = walk root
-    in
-      mergeSort (!accRev)
-    end
-
-  fun writeTextFile (path : string, content : string) : unit =
-    let
-      val outs = TextIO.openOut path
-      val () = (TextIO.output (outs, content); TextIO.closeOut outs)
-               handle ex => (TextIO.closeOut outs; raise ex)
-    in
-      ()
-    end
-
-  fun readTextFile (path : string) : string =
-    let
-      val ins = TextIO.openIn path
-      val s = TextIO.inputAll ins handle ex => (TextIO.closeIn ins; raise ex)
-      val () = TextIO.closeIn ins
-    in
-      s
-    end
-
-  fun mkTempDir (tag : string) : string =
-    let
-      val pid = SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      fun tryNext () =
-        let
-          val () = tmpSeq := !tmpSeq + 1
-          val path = "/tmp/" ^ tag ^ "-" ^ pid ^ "-" ^ Int.toString (!tmpSeq)
-        in
-          (OS.FileSys.mkDir path; path)
-          handle OS.SysErr _ => tryNext ()
-        end
-    in
-      tryNext ()
-    end
-
-  fun rmTree (path : string) : unit =
-    (if isDir path then
-       let
-         val ds = OS.FileSys.openDir path
-         fun loop () =
-           case OS.FileSys.readDir ds of
-             NONE => ()
-           | SOME "." => loop ()
-           | SOME ".." => loop ()
-           | SOME name => (rmTree (joinPath (path, name)); loop ())
-         val () = loop () handle ex => (OS.FileSys.closeDir ds; raise ex)
-         val () = OS.FileSys.closeDir ds
-       in
-         OS.FileSys.rmDir path
-       end
-     else
-       OS.FileSys.remove path)
-    handle OS.SysErr _ => ()
-
-  fun withTempDir (tag : string) (f : string -> 'a) : 'a =
-    let
-      val dir = mkTempDir tag
-    in
-      let val res = f dir
-      in rmTree dir; res end
-      handle ex => (rmTree dir; raise ex)
-    end
+    ListSort.sort String.compare (ConfHarness.walkFiles {root = root, exts = [".svg", ".svgz"]})
 
   fun isGzipBytes (v : Word8Vector.vector) : bool =
     Word8Vector.length v >= 2
@@ -360,22 +248,21 @@ struct
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val defaultDir =
         case OS.Process.getEnv "RUNE_SVGCONF_DIR" of
           SOME d => d
         | NONE => "/tmp/svgconf"
       val dirRef = ref defaultDir
       val pixelCheckRef = ref false
-      val filterRef = ref (NONE : string option)
-      val maxPrintRef = ref 40
+      val maxPrintRef = ref (if List.exists (fn a => a = "--max-print" orelse a = "--max-errors" orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args then #maxPrint opts else 40)
       fun parse [] = ()
         | parse ("--pixel-check" :: rest) = (pixelCheckRef := true; parse rest)
         | parse ("--dir" :: d :: rest) = (dirRef := d; parse rest)
-        | parse ("--filter" :: f :: rest) = (filterRef := SOME f; parse rest)
         | parse ("--max-failures" :: m :: rest) =
             (case Int.fromString m of SOME n => maxPrintRef := n | NONE => (); parse rest)
         | parse (d :: rest) = (dirRef := d; parse rest)
-      val () = parse args
+      val () = parse (#rest opts)
       val dir = !dirRef
     in
       if not (isDir dir) then
@@ -385,20 +272,14 @@ struct
         let
           val scanRoot = resolveScanRoot dir
           val files0 = collectSvgFiles scanRoot
-          val files =
-            case !filterRef of
-              NONE => files0
-            | SOME f => List.filter (fn p => String.isSubstring f p) files0
+          val files = List.filter (fn p => ConfHarness.matchesFilter (opts, p)) files0
         in
           if List.null files then
             (print ("FAIL svgconf: no .svg or .svgz files found in " ^ dir ^ "\n");
              OS.Process.exit OS.Process.failure)
           else
             let
-              val passN = ref 0
-              val failN = ref 0
-              val skipN = ref 0
-              val failuresRev = ref ([] : string list)
+              val tally = ConfHarness.newTally {suite = "svgconf", maxPrint = !maxPrintRef}
               val okForPixelsRev = ref ([] : (int * string * string) list)
 
               fun runCoreLoop ([], _) = ()
@@ -408,9 +289,9 @@ struct
                          if !pixelCheckRef then
                            okForPixelsRev := (idx, p, s1) :: !okForPixelsRev
                          else
-                           passN := !passN + 1
+                           ConfHarness.recordPass (tally, p)
                      | CoreFail msg =>
-                         (failN := !failN + 1; failuresRev := msg :: !failuresRev);
+                         ConfHarness.recordFail (tally, msg, "");
                      runCoreLoop (rest, idx + 1))
 
               val () = runCoreLoop (files, 0)
@@ -433,38 +314,22 @@ struct
                       List.app
                         (fn (idx, path, _) =>
                           case Array.sub (byIdx, idx) of
-                            SOME ("PASS", _) => passN := !passN + 1
-                          | SOME ("SKIP", _) => skipN := !skipN + 1
+                            SOME ("PASS", _) => ConfHarness.recordPass (tally, path)
+                          | SOME ("SKIP", reason) => ConfHarness.recordSkip (tally, path, reason)
                           | SOME ("FAIL", detail) =>
-                              (failN := !failN + 1;
-                               failuresRev := (path ^ ": pixel-check mismatch (" ^ detail ^ ")") :: !failuresRev)
+                              ConfHarness.recordFail (tally, path, "pixel-check mismatch (" ^ detail ^ ")")
                           | _ =>
-                              (failN := !failN + 1;
-                               failuresRev := (path ^ ": missing pixel-check result") :: !failuresRev))
+                              ConfHarness.recordFail (tally, path, "missing pixel-check result"))
                         okForPixels
                     end
                   else
                     (print "INFO svgconf: --pixel-check skipped (python3/librsvg-2.so.2/libcairo.so.2 unavailable)\n";
-                     passN := !passN + List.length okForPixels)
+                     List.app (fn (_, p, _) => ConfHarness.recordPass (tally, p)) okForPixels)
                 else ()
 
-              val failures = List.rev (!failuresRev)
-              val shown =
-                if List.length failures > !maxPrintRef then List.take (failures, !maxPrintRef)
-                else failures
-              val () = List.app (fn m => print ("  FAIL " ^ m ^ "\n")) shown
-              val () =
-                if List.length failures > !maxPrintRef then
-                  print ("  ... (" ^ Int.toString (List.length failures - !maxPrintRef) ^ " more failures omitted)\n")
-                else ()
-              val total = List.length files
-              val status = if !failN = 0 then "PASS" else "FAIL"
+              val st = ConfHarness.finish tally
             in
-              print (status ^ " svgconf: " ^ Int.toString (!passN) ^ " pass, " ^
-                     Int.toString (!failN) ^ " fail, " ^
-                     Int.toString (!skipN) ^ " skipped (" ^
-                     Int.toString total ^ " total)\n");
-              if !failN = 0 then () else OS.Process.exit OS.Process.failure
+              if OS.Process.isSuccess st then () else OS.Process.exit OS.Process.failure
             end
         end
     end

@@ -75,7 +75,7 @@ sig
   (* A complete parsed HTML document. *)
   type document = {
     quirks : quirks_mode,
-    encoding : WhatwgEncoding.encoding,
+    encoding : Encoding.scheme,
     baseUri : string option,
     nodes : doc_node list
   }
@@ -225,7 +225,7 @@ sig
 
   (* `writeBytes (cfg, enc) doc` serializes `doc` with `cfg` and encodes the
      output bytes using `enc`. *)
-  val writeBytes : write_config * WhatwgEncoding.encoding -> document -> Word8Vector.vector
+  val writeBytes : write_config * Encoding.scheme -> document -> Word8Vector.vector
 
   (* `writeFile cfg path doc` atomically writes `doc` (encoded in
      `#encoding doc`) to `path` via `FileIo.writeBytesAtomic`. *)

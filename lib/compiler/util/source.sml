@@ -107,6 +107,7 @@ struct
           val () = !reading name
           val ins = TextIO.openIn name
           val text = TextIO.inputAll ins
+                     handle e => (TextIO.closeIn ins handle _ => (); raise e)
           val () = TextIO.closeIn ins
         in
           fromStringIn (mode, name, if mode = Unicode Latin1 then latin1ToUtf8 text else text)
@@ -115,14 +116,7 @@ struct
   (* 1-based line and column for a byte offset. *)
   fun lineCol ({lineStarts, line = first, ...} : file, pos : pos) : int * int =
     let
-      val n = Vector.length lineStarts
-      fun search (lo, hi) =
-        if lo >= hi then lo
-        else
-          let val mid = (lo + hi + 1) div 2
-          in if Vector.sub (lineStarts, mid) <= pos then search (mid, hi) else search (lo, mid - 1)
-          end
-      val line = search (0, n - 1)
+      val line = Int.max (0, BinarySearch.upperBound Int.compare (lineStarts, pos) - 1)
     in
       (first + line + 1, pos - Vector.sub (lineStarts, line) + 1)
     end

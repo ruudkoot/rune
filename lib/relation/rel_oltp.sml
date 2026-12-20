@@ -125,13 +125,8 @@ struct
     | IHCollision of word * (int * row) list
     | IHNode of word * int_hamt vector
 
-  datatype int_avl =
-      IAEmpty
-    | IANode of int * int * row * int_avl * int_avl
-
-  datatype int_ov_avl =
-      IOEmpty
-    | IONode of int * int * row option * int_ov_avl * int_ov_avl
+  type int_avl = (int, row) RelAvl.tree
+  type int_ov_avl = (int, row option) RelAvl.tree
 
   (* ---- Generic Key HAMT + Generic Key AVL Base & Overlay ---- *)
 
@@ -141,13 +136,8 @@ struct
     | GHCollision of word * (key * row) list
     | GHNode of word * gen_hamt vector
 
-  datatype gen_avl =
-      GAEmpty
-    | GANode of int * key * row * gen_avl * gen_avl
-
-  datatype gen_ov_avl =
-      GOEmpty
-    | GONode of int * key * row option * gen_ov_avl * gen_ov_avl
+  type gen_avl = (key, row) RelAvl.tree
+  type gen_ov_avl = (key, row option) RelAvl.tree
 
   datatype t = Table of {
     meta : table_meta,
@@ -165,7 +155,7 @@ struct
 
   (* ---- Dynamic Value Extraction, Comparison, Hashing, NaN Check & Equality ---- *)
 
-  val nullCellHash : word = 0wx6A09E667F3BCC908
+  val nullCellHash : word = Word.fromLarge (0wx6A09E667F3BCC908 : Word64.word)
 
   fun isNanDynVal (dv : dyn_val) : bool =
     case dv of
@@ -193,7 +183,8 @@ struct
     | (DVRational a, DVRational b) => Rational.compare (a, b)
     | (DVCustom d1, DVCustom d2) =>
         (RelColInternal.cmpCross (d1, 0, d2, 0)
-         handle OrdHash.NaNKey => raise Rel.NaNKey "NaNKey in custom column comparison")
+         handle OrdHash.NaNKey s =>
+           raise Rel.NaNKey (if s = "" then "NaNKey in custom column comparison" else s))
     | _ => raise RelCol.TypeMismatch "RelOltp: mismatched dynamic column value kinds"
 
   fun equalDynVal (v1 : dyn_val, v2 : dyn_val) : bool =
@@ -246,7 +237,8 @@ struct
     | DVRational a => #hash OrdHash.rational a
     | DVCustom d =>
         (RelColInternal.hashAt (d, 0)
-         handle OrdHash.NaNKey => raise Rel.NaNKey "NaNKey in custom column hash")
+         handle OrdHash.NaNKey s =>
+           raise Rel.NaNKey (if s = "" then "NaNKey in custom column hash" else s))
 
   fun mixWord (h1 : word, h2 : word) : word =
     let
@@ -684,270 +676,65 @@ struct
             end
         end
 
-  (* ---- Int AVL Base & Overlay Operations ---- *)
+  (* ---- Int AVL Base & Overlay Operations (via RelAvl) ---- *)
 
-  fun iaHeight (t : int_avl) : int =
-    case t of
-      IAEmpty => 0
-    | IANode (h, _, _, _, _) => h
-
-  fun buildIntAvlSorted (arr : (int * row) array, lo : int, hi : int) : int_avl =
-    if lo >= hi then IAEmpty
-    else
-      let
-        val mid = lo + (hi - lo) div 2
-        val (k, r) = Array.sub (arr, mid)
-        val left = buildIntAvlSorted (arr, lo, mid)
-        val right = buildIntAvlSorted (arr, mid + 1, hi)
-        val hl = iaHeight left
-        val hr = iaHeight right
-      in
-        IANode (1 + (if hl >= hr then hl else hr), k, r, left, right)
-      end
-
-  fun iaRangePairs (t : int_avl, loOpt : int option, hiOpt : int option,
-                    inclusiveLo : bool, inclusiveHi : bool) : (int * row) list =
+  fun intRangeBounds (loOpt : int option, hiOpt : int option,
+                      inclusiveLo : bool, inclusiveHi : bool) =
     let
       val emptyRange =
         case (loOpt, hiOpt) of
           (SOME l, SOME h) =>
             l > h orelse (l = h andalso not (inclusiveLo andalso inclusiveHi))
         | _ => false
-      fun go (node, acc) =
-        case node of
-          IAEmpty => acc
-        | IANode (_, k, r, left, right) =>
-            let
-              val goRight =
-                case hiOpt of
-                  NONE => true
-                | SOME h => k < h
-              val acc1 = if goRight then go (right, acc) else acc
-              val inLo =
-                case loOpt of
-                  NONE => true
-                | SOME l => if inclusiveLo then k >= l else k > l
-              val inHi =
-                case hiOpt of
-                  NONE => true
-                | SOME h => if inclusiveHi then k <= h else k < h
-              val acc2 = if inLo andalso inHi then (k, r) :: acc1 else acc1
-              val goLeft =
-                case loOpt of
-                  NONE => true
-                | SOME l => k > l
-            in
-              if goLeft then go (left, acc2) else acc2
-            end
+      fun goRight k =
+        case hiOpt of NONE => true | SOME h => k < h
+      fun inRange k =
+        (case loOpt of NONE => true | SOME l => if inclusiveLo then k >= l else k > l)
+        andalso (case hiOpt of NONE => true | SOME h => if inclusiveHi then k <= h else k < h)
+      fun goLeft k =
+        case loOpt of NONE => true | SOME l => k > l
     in
-      if emptyRange then [] else go (t, [])
+      (emptyRange, (goRight, inRange, goLeft))
+    end
+
+  fun iaRangePairs (t : int_avl, loOpt : int option, hiOpt : int option,
+                    inclusiveLo : bool, inclusiveHi : bool) : (int * row) list =
+    let val (emptyRange, preds) = intRangeBounds (loOpt, hiOpt, inclusiveLo, inclusiveHi)
+    in
+      if emptyRange then []
+      else RelAvl.foldrRange preds (fn (k, r, acc) => (k, r) :: acc) [] t
     end
 
   fun iaRangeRows (t : int_avl, loOpt : int option, hiOpt : int option,
                    inclusiveLo : bool, inclusiveHi : bool) : row list =
-    let
-      val emptyRange =
-        case (loOpt, hiOpt) of
-          (SOME l, SOME h) =>
-            l > h orelse (l = h andalso not (inclusiveLo andalso inclusiveHi))
-        | _ => false
-      fun go (node, acc) =
-        case node of
-          IAEmpty => acc
-        | IANode (_, k, r, left, right) =>
-            let
-              val goRight =
-                case hiOpt of
-                  NONE => true
-                | SOME h => k < h
-              val acc1 = if goRight then go (right, acc) else acc
-              val inLo =
-                case loOpt of
-                  NONE => true
-                | SOME l => if inclusiveLo then k >= l else k > l
-              val inHi =
-                case hiOpt of
-                  NONE => true
-                | SOME h => if inclusiveHi then k <= h else k < h
-              val acc2 = if inLo andalso inHi then r :: acc1 else acc1
-              val goLeft =
-                case loOpt of
-                  NONE => true
-                | SOME l => k > l
-            in
-              if goLeft then go (left, acc2) else acc2
-            end
+    let val (emptyRange, preds) = intRangeBounds (loOpt, hiOpt, inclusiveLo, inclusiveHi)
     in
-      if emptyRange then [] else go (t, [])
-    end
-
-  fun ioHeight (t : int_ov_avl) : int =
-    case t of
-      IOEmpty => 0
-    | IONode (h, _, _, _, _) => h
-
-  fun ioMk (k : int, v : row option, l : int_ov_avl, r : int_ov_avl) : int_ov_avl =
-    let
-      val hl = ioHeight l
-      val hr = ioHeight r
-    in
-      IONode (1 + (if hl >= hr then hl else hr), k, v, l, r)
-    end
-
-  fun ioRotRight (t : int_ov_avl) : int_ov_avl =
-    case t of
-      IONode (_, k, v, IONode (_, lk, lv, ll, lr), r) =>
-        ioMk (lk, lv, ll, ioMk (k, v, lr, r))
-    | _ => t
-
-  fun ioRotLeft (t : int_ov_avl) : int_ov_avl =
-    case t of
-      IONode (_, k, v, l, IONode (_, rk, rv, rl, rr)) =>
-        ioMk (rk, rv, ioMk (k, v, l, rl), rr)
-    | _ => t
-
-  fun ioBalance (k : int, v : row option, l : int_ov_avl, r : int_ov_avl) : int_ov_avl =
-    let
-      val hl = ioHeight l
-      val hr = ioHeight r
-      val bf = hl - hr
-    in
-      if bf > 1 then
-        (case l of
-           IONode (_, _, _, ll, lr) =>
-             if ioHeight ll >= ioHeight lr then
-               ioRotRight (IONode (1 + hl, k, v, l, r))
-             else
-               ioRotRight (ioMk (k, v, ioRotLeft l, r))
-         | IOEmpty => IONode (1 + hl, k, v, l, r))
-      else if bf < ~1 then
-        (case r of
-           IONode (_, _, _, rl, rr) =>
-             if ioHeight rr >= ioHeight rl then
-               ioRotLeft (IONode (1 + hr, k, v, l, r))
-             else
-               ioRotLeft (ioMk (k, v, l, ioRotRight r))
-         | IOEmpty => IONode (1 + hr, k, v, l, r))
-      else
-        IONode (1 + (if hl >= hr then hl else hr), k, v, l, r)
+      if emptyRange then []
+      else RelAvl.foldrRange preds (fn (_, r, acc) => r :: acc) [] t
     end
 
   fun ioInsert (t : int_ov_avl, k : int, v : row option) : int_ov_avl * int =
-    case t of
-      IOEmpty => (IONode (1, k, v, IOEmpty, IOEmpty), 1)
-    | IONode (h, nk, nv, l, r) =>
-        if k < nk then
-          let val (l', d) = ioInsert (l, k, v)
-          in if d = 0 then (IONode (h, nk, nv, l', r), 0)
-             else (ioBalance (nk, nv, l', r), 1)
-          end
-        else if k > nk then
-          let val (r', d) = ioInsert (r, k, v)
-          in if d = 0 then (IONode (h, nk, nv, l, r'), 0)
-             else (ioBalance (nk, nv, l, r'), 1)
-          end
-        else
-          (IONode (h, nk, v, l, r), 0)
-
-  fun ioPopMin (t : int_ov_avl) : int * row option * int_ov_avl =
-    case t of
-      IONode (_, k, v, IOEmpty, r) => (k, v, r)
-    | IONode (_, k, v, l, r) =>
-        let val (mk, mv, l') = ioPopMin l
-        in (mk, mv, ioBalance (k, v, l', r)) end
-    | IOEmpty => raise Subscript
+    RelAvl.insertDelta Int.compare (t, k, v)
 
   fun ioDelete (t : int_ov_avl, k : int) : int_ov_avl =
-    case t of
-      IOEmpty => IOEmpty
-    | IONode (_, nk, nv, l, r) =>
-        if k < nk then ioBalance (nk, nv, ioDelete (l, k), r)
-        else if k > nk then ioBalance (nk, nv, l, ioDelete (r, k))
-        else
-          case (l, r) of
-            (IOEmpty, _) => r
-          | (_, IOEmpty) => l
-          | _ =>
-              let val (mk, mv, r') = ioPopMin r
-              in ioBalance (mk, mv, l, r') end
+    RelAvl.remove Int.compare (t, k)
 
   fun ioRangePairs (t : int_ov_avl, loOpt : int option, hiOpt : int option,
                     inclusiveLo : bool, inclusiveHi : bool) : (int * row option) list =
-    let
-      val emptyRange =
-        case (loOpt, hiOpt) of
-          (SOME l, SOME h) =>
-            l > h orelse (l = h andalso not (inclusiveLo andalso inclusiveHi))
-        | _ => false
-      fun go (node, acc) =
-        case node of
-          IOEmpty => acc
-        | IONode (_, k, v, left, right) =>
-            let
-              val goRight =
-                case hiOpt of
-                  NONE => true
-                | SOME h => k < h
-              val acc1 = if goRight then go (right, acc) else acc
-              val inLo =
-                case loOpt of
-                  NONE => true
-                | SOME l => if inclusiveLo then k >= l else k > l
-              val inHi =
-                case hiOpt of
-                  NONE => true
-                | SOME h => if inclusiveHi then k <= h else k < h
-              val acc2 = if inLo andalso inHi then (k, v) :: acc1 else acc1
-              val goLeft =
-                case loOpt of
-                  NONE => true
-                | SOME l => k > l
-            in
-              if goLeft then go (left, acc2) else acc2
-            end
+    let val (emptyRange, preds) = intRangeBounds (loOpt, hiOpt, inclusiveLo, inclusiveHi)
     in
-      if emptyRange then [] else go (t, [])
+      if emptyRange then []
+      else RelAvl.foldrRange preds (fn (k, v, acc) => (k, v) :: acc) [] t
     end
 
   fun ioRangeRows (t : int_ov_avl, loOpt : int option, hiOpt : int option,
                    inclusiveLo : bool, inclusiveHi : bool) : row list =
-    let
-      val emptyRange =
-        case (loOpt, hiOpt) of
-          (SOME l, SOME h) =>
-            l > h orelse (l = h andalso not (inclusiveLo andalso inclusiveHi))
-        | _ => false
-      fun go (node, acc) =
-        case node of
-          IOEmpty => acc
-        | IONode (_, k, v, left, right) =>
-            let
-              val goRight =
-                case hiOpt of
-                  NONE => true
-                | SOME h => k < h
-              val acc1 = if goRight then go (right, acc) else acc
-              val inLo =
-                case loOpt of
-                  NONE => true
-                | SOME l => if inclusiveLo then k >= l else k > l
-              val inHi =
-                case hiOpt of
-                  NONE => true
-                | SOME h => if inclusiveHi then k <= h else k < h
-              val acc2 =
-                if inLo andalso inHi then
-                  (case v of SOME r => r :: acc1 | NONE => acc1)
-                else acc1
-              val goLeft =
-                case loOpt of
-                  NONE => true
-                | SOME l => k > l
-            in
-              if goLeft then go (left, acc2) else acc2
-            end
+    let val (emptyRange, preds) = intRangeBounds (loOpt, hiOpt, inclusiveLo, inclusiveHi)
     in
-      if emptyRange then [] else go (t, [])
+      if emptyRange then []
+      else
+        RelAvl.foldrRange preds
+          (fn (_, SOME r, acc) => r :: acc | (_, NONE, acc) => acc) [] t
     end
 
   fun mergeIntRange (bs : (int * row) list, ovs : (int * row option) list) : row list =
@@ -967,12 +754,12 @@ struct
            | NONE => mergeIntRange (bs', ovs'))
 
   fun compactIntAvls (base : int_avl, ov : int_ov_avl, outSize : int, dummy : row) : int_avl =
-    if outSize = 0 then IAEmpty
+    if outSize = 0 then RelAvl.empty
     else
       let
         val arr = Array.array (outSize, (0, dummy))
-        val bs = iaRangePairs (base, NONE, NONE, true, true)
-        val ovs = ioRangePairs (ov, NONE, NONE, true, true)
+        val bs = RelAvl.toAscList base
+        val ovs = RelAvl.toAscList ov
         val idxRef = ref 0
         fun emit (k, r) =
           let val i = !idxRef
@@ -991,7 +778,7 @@ struct
                 (case ovOpt of SOME r => emit (ok, r) | NONE => (); loop (bs', ovs'))
         val () = loop (bs, ovs)
       in
-        buildIntAvlSorted (arr, 0, !idxRef)
+        RelAvl.fromSortedArray (arr, 0, !idxRef)
       end
 
   (* ---- Generic Key HAMT Operations ---- *)
@@ -1160,246 +947,86 @@ struct
             end
         end
 
-  (* ---- Generic AVL Base & Overlay Operations ---- *)
+  (* ---- Generic AVL Base & Overlay Operations (via RelAvl) ---- *)
 
-  fun gaHeight (t : gen_avl) : int =
-    case t of
-      GAEmpty => 0
-    | GANode (h, _, _, _, _) => h
-
-  fun buildGenAvlSorted (arr : (key * row) array, lo : int, hi : int) : gen_avl =
-    if lo >= hi then GAEmpty
-    else
-      let
-        val mid = lo + (hi - lo) div 2
-        val (k, r) = Array.sub (arr, mid)
-        val left = buildGenAvlSorted (arr, lo, mid)
-        val right = buildGenAvlSorted (arr, mid + 1, hi)
-        val hl = gaHeight left
-        val hr = gaHeight right
-      in
-        GANode (1 + (if hl >= hr then hl else hr), k, r, left, right)
-      end
+  fun genRangeBounds (isSingleKey : bool, loOpt : dyn_val option, hiOpt : dyn_val option,
+                      inclusiveLo : bool, inclusiveHi : bool) =
+    let
+      val emptyRange =
+        case (loOpt, hiOpt) of
+          (SOME l, SOME h) =>
+            (case cmpDynVal (l, h) of
+               GREATER => true
+             | EQUAL => not (inclusiveLo andalso inclusiveHi)
+             | LESS => false)
+        | _ => false
+      fun goRight k =
+        case Vector.sub (k, 0) of
+          DVNull => true
+        | k0 =>
+            (case hiOpt of
+               NONE => true
+             | SOME h =>
+                 (case cmpDynVal (k0, h) of
+                    LESS => true
+                  | EQUAL => not isSingleKey andalso inclusiveHi
+                  | GREATER => false))
+      fun inRange k =
+        case Vector.sub (k, 0) of
+          DVNull => false
+        | k0 =>
+            (case loOpt of
+               NONE => true
+             | SOME l =>
+                 (case cmpDynVal (k0, l) of
+                    GREATER => true
+                  | EQUAL => inclusiveLo
+                  | LESS => false))
+            andalso
+            (case hiOpt of
+               NONE => true
+             | SOME h =>
+                 (case cmpDynVal (k0, h) of
+                    LESS => true
+                  | EQUAL => inclusiveHi
+                  | GREATER => false))
+      fun goLeft k =
+        case Vector.sub (k, 0) of
+          DVNull => false
+        | k0 =>
+            (case loOpt of
+               NONE => true
+             | SOME l =>
+                 (case cmpDynVal (k0, l) of
+                    GREATER => true
+                  | EQUAL => not isSingleKey andalso inclusiveLo
+                  | LESS => false))
+    in
+      (emptyRange, (goRight, inRange, goLeft))
+    end
 
   fun gaRangePairs (t : gen_avl, isSingleKey : bool,
                     loOpt : dyn_val option, hiOpt : dyn_val option,
                     inclusiveLo : bool, inclusiveHi : bool) : (key * row) list =
-    let
-      val emptyRange =
-        case (loOpt, hiOpt) of
-          (SOME l, SOME h) =>
-            (case cmpDynVal (l, h) of
-               GREATER => true
-             | EQUAL => not (inclusiveLo andalso inclusiveHi)
-             | LESS => false)
-        | _ => false
-      fun go (node, acc) =
-        case node of
-          GAEmpty => acc
-        | GANode (_, k, r, left, right) =>
-            let
-              val k0 = Vector.sub (k, 0)
-            in
-              case k0 of
-                DVNull => go (right, acc)
-              | _ =>
-                  let
-                    val goRight =
-                      case hiOpt of
-                        NONE => true
-                      | SOME h =>
-                          (case cmpDynVal (k0, h) of
-                             LESS => true
-                           | EQUAL => not isSingleKey andalso inclusiveHi
-                           | GREATER => false)
-                    val acc1 = if goRight then go (right, acc) else acc
-                    val inLo =
-                      case loOpt of
-                        NONE => true
-                      | SOME l =>
-                          (case cmpDynVal (k0, l) of
-                             GREATER => true
-                           | EQUAL => inclusiveLo
-                           | LESS => false)
-                    val inHi =
-                      case hiOpt of
-                        NONE => true
-                      | SOME h =>
-                          (case cmpDynVal (k0, h) of
-                             LESS => true
-                           | EQUAL => inclusiveHi
-                           | GREATER => false)
-                    val acc2 = if inLo andalso inHi then (k, r) :: acc1 else acc1
-                    val goLeft =
-                      case loOpt of
-                        NONE => true
-                      | SOME l =>
-                          (case cmpDynVal (k0, l) of
-                             GREATER => true
-                           | EQUAL => not isSingleKey andalso inclusiveLo
-                           | LESS => false)
-                  in
-                    if goLeft then go (left, acc2) else acc2
-                  end
-            end
+    let val (emptyRange, preds) = genRangeBounds (isSingleKey, loOpt, hiOpt, inclusiveLo, inclusiveHi)
     in
-      if emptyRange then [] else go (t, [])
-    end
-
-  fun goHeight (t : gen_ov_avl) : int =
-    case t of
-      GOEmpty => 0
-    | GONode (h, _, _, _, _) => h
-
-  fun goMk (k : key, v : row option, l : gen_ov_avl, r : gen_ov_avl) : gen_ov_avl =
-    let
-      val hl = goHeight l
-      val hr = goHeight r
-    in
-      GONode (1 + (if hl >= hr then hl else hr), k, v, l, r)
-    end
-
-  fun goRotRight (t : gen_ov_avl) : gen_ov_avl =
-    case t of
-      GONode (_, k, v, GONode (_, lk, lv, ll, lr), r) =>
-        goMk (lk, lv, ll, goMk (k, v, lr, r))
-    | _ => t
-
-  fun goRotLeft (t : gen_ov_avl) : gen_ov_avl =
-    case t of
-      GONode (_, k, v, l, GONode (_, rk, rv, rl, rr)) =>
-        goMk (rk, rv, goMk (k, v, l, rl), rr)
-    | _ => t
-
-  fun goBalance (k : key, v : row option, l : gen_ov_avl, r : gen_ov_avl) : gen_ov_avl =
-    let
-      val hl = goHeight l
-      val hr = goHeight r
-      val bf = hl - hr
-    in
-      if bf > 1 then
-        (case l of
-           GONode (_, _, _, ll, lr) =>
-             if goHeight ll >= goHeight lr then
-               goRotRight (GONode (1 + hl, k, v, l, r))
-             else
-               goRotRight (goMk (k, v, goRotLeft l, r))
-         | GOEmpty => GONode (1 + hl, k, v, l, r))
-      else if bf < ~1 then
-        (case r of
-           GONode (_, _, _, rl, rr) =>
-             if goHeight rr >= goHeight rl then
-               goRotLeft (GONode (1 + hr, k, v, l, r))
-             else
-               goRotLeft (goMk (k, v, l, goRotRight r))
-         | GOEmpty => GONode (1 + hr, k, v, l, r))
-      else
-        GONode (1 + (if hl >= hr then hl else hr), k, v, l, r)
+      if emptyRange then []
+      else RelAvl.foldrRange preds (fn (k, r, acc) => (k, r) :: acc) [] t
     end
 
   fun goInsert (t : gen_ov_avl, k : key, v : row option) : gen_ov_avl * int =
-    case t of
-      GOEmpty => (GONode (1, k, v, GOEmpty, GOEmpty), 1)
-    | GONode (h, nk, nv, l, r) =>
-        (case cmpKey (k, nk) of
-           LESS =>
-             let val (l', d) = goInsert (l, k, v)
-             in if d = 0 then (GONode (h, nk, nv, l', r), 0)
-                else (goBalance (nk, nv, l', r), 1)
-             end
-         | GREATER =>
-             let val (r', d) = goInsert (r, k, v)
-             in if d = 0 then (GONode (h, nk, nv, l, r'), 0)
-                else (goBalance (nk, nv, l, r'), 1)
-             end
-         | EQUAL => (GONode (h, nk, v, l, r), 0))
-
-  fun goPopMin (t : gen_ov_avl) : key * row option * gen_ov_avl =
-    case t of
-      GONode (_, k, v, GOEmpty, r) => (k, v, r)
-    | GONode (_, k, v, l, r) =>
-        let val (mk, mv, l') = goPopMin l
-        in (mk, mv, goBalance (k, v, l', r)) end
-    | GOEmpty => raise Subscript
+    RelAvl.insertDelta cmpKey (t, k, v)
 
   fun goDelete (t : gen_ov_avl, k : key) : gen_ov_avl =
-    case t of
-      GOEmpty => GOEmpty
-    | GONode (_, nk, nv, l, r) =>
-        (case cmpKey (k, nk) of
-           LESS => goBalance (nk, nv, goDelete (l, k), r)
-         | GREATER => goBalance (nk, nv, l, goDelete (r, k))
-         | EQUAL =>
-             case (l, r) of
-               (GOEmpty, _) => r
-             | (_, GOEmpty) => l
-             | _ =>
-                 let val (mk, mv, r') = goPopMin r
-                 in goBalance (mk, mv, l, r') end)
+    RelAvl.remove cmpKey (t, k)
 
   fun goRangePairs (t : gen_ov_avl, isSingleKey : bool,
                     loOpt : dyn_val option, hiOpt : dyn_val option,
                     inclusiveLo : bool, inclusiveHi : bool) : (key * row option) list =
-    let
-      val emptyRange =
-        case (loOpt, hiOpt) of
-          (SOME l, SOME h) =>
-            (case cmpDynVal (l, h) of
-               GREATER => true
-             | EQUAL => not (inclusiveLo andalso inclusiveHi)
-             | LESS => false)
-        | _ => false
-      fun go (node, acc) =
-        case node of
-          GOEmpty => acc
-        | GONode (_, k, v, left, right) =>
-            let
-              val k0 = Vector.sub (k, 0)
-            in
-              case k0 of
-                DVNull => go (right, acc)
-              | _ =>
-                  let
-                    val goRight =
-                      case hiOpt of
-                        NONE => true
-                      | SOME h =>
-                          (case cmpDynVal (k0, h) of
-                             LESS => true
-                           | EQUAL => not isSingleKey andalso inclusiveHi
-                           | GREATER => false)
-                    val acc1 = if goRight then go (right, acc) else acc
-                    val inLo =
-                      case loOpt of
-                        NONE => true
-                      | SOME l =>
-                          (case cmpDynVal (k0, l) of
-                             GREATER => true
-                           | EQUAL => inclusiveLo
-                           | LESS => false)
-                    val inHi =
-                      case hiOpt of
-                        NONE => true
-                      | SOME h =>
-                          (case cmpDynVal (k0, h) of
-                             LESS => true
-                           | EQUAL => inclusiveHi
-                           | GREATER => false)
-                    val acc2 = if inLo andalso inHi then (k, v) :: acc1 else acc1
-                    val goLeft =
-                      case loOpt of
-                        NONE => true
-                      | SOME l =>
-                          (case cmpDynVal (k0, l) of
-                             GREATER => true
-                           | EQUAL => not isSingleKey andalso inclusiveLo
-                           | LESS => false)
-                  in
-                    if goLeft then go (left, acc2) else acc2
-                  end
-            end
+    let val (emptyRange, preds) = genRangeBounds (isSingleKey, loOpt, hiOpt, inclusiveLo, inclusiveHi)
     in
-      if emptyRange then [] else go (t, [])
+      if emptyRange then []
+      else RelAvl.foldrRange preds (fn (k, v, acc) => (k, v) :: acc) [] t
     end
 
   fun mergeGenRange (bs : (key * row) list, ovs : (key * row option) list) : row list =
@@ -1419,24 +1046,14 @@ struct
                 SOME r => r :: mergeGenRange (bs', ovs')
               | NONE => mergeGenRange (bs', ovs')))
 
-  fun gaAllPairs (t : gen_avl, acc : (key * row) list) : (key * row) list =
-    case t of
-      GAEmpty => acc
-    | GANode (_, k, r, left, right) => gaAllPairs (left, (k, r) :: gaAllPairs (right, acc))
-
-  fun goAllPairs (t : gen_ov_avl, acc : (key * row option) list) : (key * row option) list =
-    case t of
-      GOEmpty => acc
-    | GONode (_, k, v, left, right) => goAllPairs (left, (k, v) :: goAllPairs (right, acc))
-
   fun compactGenAvls (base : gen_avl, ov : gen_ov_avl, outSize : int, dummy : row) : gen_avl =
-    if outSize = 0 then GAEmpty
+    if outSize = 0 then RelAvl.empty
     else
       let
         val dummyKey = Vector.fromList ([] : dyn_val list)
         val arr = Array.array (outSize, (dummyKey, dummy))
-        val bs = gaAllPairs (base, [])
-        val ovs = goAllPairs (ov, [])
+        val bs = RelAvl.toAscList base
+        val ovs = RelAvl.toAscList ov
         val idxRef = ref 0
         fun emit (k, r) =
           let val i = !idxRef
@@ -1454,7 +1071,7 @@ struct
                | EQUAL => (case ovOpt of SOME r => emit (ok, r) | NONE => (); loop (bs', ovs')))
         val () = loop (bs, ovs)
       in
-        buildGenAvlSorted (arr, 0, !idxRef)
+        RelAvl.fromSortedArray (arr, 0, !idxRef)
       end
 
   (* ---- Key & Row Validation Helpers ---- *)
@@ -1690,13 +1307,15 @@ struct
                        val (ov', d) = ioInsert (#intOverlay t, k, SOME newRow)
                        val ovCount' = #intOvCount t + d
                        val (base', finalOv, finalOvCount) =
-                         case #intBase t of
-                           IAEmpty => (IAEmpty, ov', ovCount')
-                         | base =>
+                         if RelAvl.isEmpty (#intBase t) then (RelAvl.empty, ov', ovCount')
+                         else
+                           let val base = #intBase t
+                           in
                              if ovCount' > 4096 andalso ovCount' * 2 > newSize then
-                               (compactIntAvls (base, ov', newSize, newRow), IOEmpty, 0)
+                               (compactIntAvls (base, ov', newSize, newRow), RelAvl.empty, 0)
                              else
                                (base, ov', ovCount')
+                           end
                      in
                        Table {
                          meta = meta,
@@ -1718,13 +1337,15 @@ struct
                        val (ov', d) = ioInsert (#intOverlay t, k, SOME storedRow)
                        val ovCount' = #intOvCount t + d
                        val (base', finalOv, finalOvCount) =
-                         case #intBase t of
-                           IAEmpty => (IAEmpty, ov', ovCount')
-                         | base =>
+                         if RelAvl.isEmpty (#intBase t) then (RelAvl.empty, ov', ovCount')
+                         else
+                           let val base = #intBase t
+                           in
                              if ovCount' > 4096 andalso ovCount' * 2 > newSize then
-                               (compactIntAvls (base, ov', newSize, storedRow), IOEmpty, 0)
+                               (compactIntAvls (base, ov', newSize, storedRow), RelAvl.empty, 0)
                              else
                                (base, ov', ovCount')
+                           end
                      in
                        Table {
                          meta = meta,
@@ -1807,13 +1428,15 @@ struct
                   val (ov', d) = goInsert (#genOverlay t, k, SOME newRow)
                   val ovCount' = #genOvCount t + d
                   val (base', finalOv, finalOvCount) =
-                    case #genBase t of
-                      GAEmpty => (GAEmpty, ov', ovCount')
-                    | base =>
+                    if RelAvl.isEmpty (#genBase t) then (RelAvl.empty, ov', ovCount')
+                    else
+                      let val base = #genBase t
+                      in
                         if ovCount' > 4096 andalso ovCount' * 2 > newSize then
-                          (compactGenAvls (base, ov', newSize, newRow), GOEmpty, 0)
+                          (compactGenAvls (base, ov', newSize, newRow), RelAvl.empty, 0)
                         else
                           (base, ov', ovCount')
+                      end
                 in
                   Table {
                     meta = meta,
@@ -1835,13 +1458,15 @@ struct
                   val (ov', d) = goInsert (#genOverlay t, k, SOME storedRow)
                   val ovCount' = #genOvCount t + d
                   val (base', finalOv, finalOvCount) =
-                    case #genBase t of
-                      GAEmpty => (GAEmpty, ov', ovCount')
-                    | base =>
+                    if RelAvl.isEmpty (#genBase t) then (RelAvl.empty, ov', ovCount')
+                    else
+                      let val base = #genBase t
+                      in
                         if ovCount' > 4096 andalso ovCount' * 2 > newSize then
-                          (compactGenAvls (base, ov', newSize, storedRow), GOEmpty, 0)
+                          (compactGenAvls (base, ov', newSize, storedRow), RelAvl.empty, 0)
                         else
                           (base, ov', ovCount')
+                      end
                 in
                   Table {
                     meta = meta,
@@ -1946,13 +1571,13 @@ struct
         meta = meta,
         size = 0,
         intHamt = IHEmpty,
-        intBase = IAEmpty,
-        intOverlay = IOEmpty,
+        intBase = RelAvl.empty,
+        intOverlay = RelAvl.empty,
         intOvCount = 0,
         intNullRow = NONE,
         genHamt = GHEmpty,
-        genBase = GAEmpty,
-        genOverlay = GOEmpty,
+        genBase = RelAvl.empty,
+        genOverlay = RelAvl.empty,
         genOvCount = 0
       }
     end
@@ -2000,13 +1625,13 @@ struct
         meta = meta,
         size = 0,
         intHamt = IHEmpty,
-        intBase = IAEmpty,
-        intOverlay = IOEmpty,
+        intBase = RelAvl.empty,
+        intOverlay = RelAvl.empty,
         intOvCount = 0,
         intNullRow = NONE,
         genHamt = GHEmpty,
-        genBase = GAEmpty,
-        genOverlay = GOEmpty,
+        genBase = RelAvl.empty,
+        genOverlay = RelAvl.empty,
         genOvCount = 0
       }
     in
@@ -2064,7 +1689,7 @@ struct
                 if m > 1 andalso not (isSorted 1) then
                   ArraySort.sortSlice (fn ((k1, _), (k2, _)) => Int.compare (k1, k2)) (pairs, 0, m)
                 else ()
-              val avl = buildIntAvlSorted (pairs, 0, m)
+              val avl = RelAvl.fromSortedArray (pairs, 0, m)
               val totalSize = m + (case !nullRowRef of SOME _ => 1 | NONE => 0)
             in
               Table {
@@ -2072,12 +1697,12 @@ struct
                 size = totalSize,
                 intHamt = hamt,
                 intBase = avl,
-                intOverlay = IOEmpty,
+                intOverlay = RelAvl.empty,
                 intOvCount = 0,
                 intNullRow = !nullRowRef,
                 genHamt = GHEmpty,
-                genBase = GAEmpty,
-                genOverlay = GOEmpty,
+                genBase = RelAvl.empty,
+                genOverlay = RelAvl.empty,
                 genOvCount = 0
               }
             end
@@ -2111,19 +1736,19 @@ struct
                 if m > 1 andalso not (isSorted 1) then
                   ArraySort.sortSlice (fn ((k1, _), (k2, _)) => cmpKey (k1, k2)) (pairs, 0, m)
                 else ()
-              val avl = buildGenAvlSorted (pairs, 0, m)
+              val avl = RelAvl.fromSortedArray (pairs, 0, m)
             in
               Table {
                 meta = meta,
                 size = m,
                 intHamt = IHEmpty,
-                intBase = IAEmpty,
-                intOverlay = IOEmpty,
+                intBase = RelAvl.empty,
+                intOverlay = RelAvl.empty,
                 intOvCount = 0,
                 intNullRow = NONE,
                 genHamt = hamt,
                 genBase = avl,
-                genOverlay = GOEmpty,
+                genOverlay = RelAvl.empty,
                 genOvCount = 0
               }
             end
@@ -2158,40 +1783,27 @@ struct
           fun emitRow r =
             let val i = !pos
             in Array.update (rowArr, i, r); pos := i + 1 end
-          fun walkIntBase node =
-            case node of
-              IAEmpty => ()
-            | IANode (_, _, r, l, ri) => (walkIntBase l; emitRow r; walkIntBase ri)
-          fun walkIntOv node =
-            case node of
-              IOEmpty => ()
-            | IONode (_, _, vOpt, l, ri) =>
-                (walkIntOv l; (case vOpt of SOME r => emitRow r | NONE => ()); walkIntOv ri)
-          fun walkGenBase node =
-            case node of
-              GAEmpty => ()
-            | GANode (_, _, r, l, ri) => (walkGenBase l; emitRow r; walkGenBase ri)
-          fun walkGenOv node =
-            case node of
-              GOEmpty => ()
-            | GONode (_, _, vOpt, l, ri) =>
-                (walkGenOv l; (case vOpt of SOME r => emitRow r | NONE => ()); walkGenOv ri)
           val () =
             case #keyKind meta of
               KeyInt _ =>
                 ((case #intNullRow t of SOME nr => emitRow nr | NONE => ());
-                 case (#intBase t, #intOverlay t) of
-                   (_, IOEmpty) => walkIntBase (#intBase t)
-                 | (IAEmpty, ov) => walkIntOv ov
-                 | (base, ov) =>
-                     List.app emitRow (mergeIntRange (iaRangePairs (base, NONE, NONE, true, true),
-                                                      ioRangePairs (ov, NONE, NONE, true, true))))
+                 if RelAvl.isEmpty (#intOverlay t) then
+                   RelAvl.appInOrder (fn (_, r) => emitRow r) (#intBase t)
+                 else if RelAvl.isEmpty (#intBase t) then
+                   RelAvl.appInOrder (fn (_, SOME r) => emitRow r | (_, NONE) => ()) (#intOverlay t)
+                 else
+                   List.app emitRow
+                     (mergeIntRange (RelAvl.toAscList (#intBase t),
+                                     RelAvl.toAscList (#intOverlay t))))
             | KeyGeneric =>
-                (case (#genBase t, #genOverlay t) of
-                   (_, GOEmpty) => walkGenBase (#genBase t)
-                 | (GAEmpty, ov) => walkGenOv ov
-                 | (base, ov) =>
-                     List.app emitRow (mergeGenRange (gaAllPairs (base, []), goAllPairs (ov, []))))
+                if RelAvl.isEmpty (#genOverlay t) then
+                  RelAvl.appInOrder (fn (_, r) => emitRow r) (#genBase t)
+                else if RelAvl.isEmpty (#genBase t) then
+                  RelAvl.appInOrder (fn (_, SOME r) => emitRow r | (_, NONE) => ()) (#genOverlay t)
+                else
+                  List.app emitRow
+                    (mergeGenRange (RelAvl.toAscList (#genBase t),
+                                    RelAvl.toAscList (#genOverlay t)))
 
           val nBytes = (n + 7) div 8
           fun buildCol (j : int) : RelCol.col_data =
@@ -2555,19 +2167,20 @@ struct
                let
                  val newSize = #size t - 1
                  val (base', ov', ovCount') =
-                   case #intBase t of
-                     IAEmpty => (IAEmpty, ioDelete (#intOverlay t, k), #intOvCount t)
-                   | base =>
-                       let
-                         val (o1, d) = ioInsert (#intOverlay t, k, NONE)
-                         val c1 = #intOvCount t + d
-                       in
-                         if c1 > 4096 andalso c1 * 2 > newSize then
-                           let val dummy = Row (meta, Vector.fromList [])
-                           in (compactIntAvls (base, o1, newSize, dummy), IOEmpty, 0) end
-                         else
-                           (base, o1, c1)
-                       end
+                   if RelAvl.isEmpty (#intBase t) then
+                     (RelAvl.empty, ioDelete (#intOverlay t, k), #intOvCount t)
+                   else
+                     let
+                       val base = #intBase t
+                       val (o1, d) = ioInsert (#intOverlay t, k, NONE)
+                       val c1 = #intOvCount t + d
+                     in
+                       if c1 > 4096 andalso c1 * 2 > newSize then
+                         let val dummy = Row (meta, Vector.fromList [])
+                         in (compactIntAvls (base, o1, newSize, dummy), RelAvl.empty, 0) end
+                       else
+                         (base, o1, c1)
+                     end
                in
                  Table {
                    meta = meta,
@@ -2622,19 +2235,20 @@ struct
                let
                  val newSize = #size t - 1
                  val (base', ov', ovCount') =
-                   case #genBase t of
-                     GAEmpty => (GAEmpty, goDelete (#genOverlay t, k), #genOvCount t)
-                   | base =>
-                       let
-                         val (o1, d) = goInsert (#genOverlay t, k, NONE)
-                         val c1 = #genOvCount t + d
-                       in
-                         if c1 > 4096 andalso c1 * 2 > newSize then
-                           let val dummy = Row (meta, Vector.fromList [])
-                           in (compactGenAvls (base, o1, newSize, dummy), GOEmpty, 0) end
-                         else
-                           (base, o1, c1)
-                       end
+                   if RelAvl.isEmpty (#genBase t) then
+                     (RelAvl.empty, goDelete (#genOverlay t, k), #genOvCount t)
+                   else
+                     let
+                       val base = #genBase t
+                       val (o1, d) = goInsert (#genOverlay t, k, NONE)
+                       val c1 = #genOvCount t + d
+                     in
+                       if c1 > 4096 andalso c1 * 2 > newSize then
+                         let val dummy = Row (meta, Vector.fromList [])
+                         in (compactGenAvls (base, o1, newSize, dummy), RelAvl.empty, 0) end
+                       else
+                         (base, o1, c1)
+                     end
                in
                  Table {
                    meta = meta,
@@ -2694,27 +2308,27 @@ struct
               | SOME (DVInt x) => SOME x
               | _ => NONE
           in
-            case (#intBase t, #intOverlay t) of
-              (base, IOEmpty) => iaRangeRows (base, loInt, hiInt, inclusiveLo, inclusiveHi)
-            | (IAEmpty, ov) => ioRangeRows (ov, loInt, hiInt, inclusiveLo, inclusiveHi)
-            | (base, ov) =>
-                mergeIntRange
-                  (iaRangePairs (base, loInt, hiInt, inclusiveLo, inclusiveHi),
-                   ioRangePairs (ov, loInt, hiInt, inclusiveLo, inclusiveHi))
+            if RelAvl.isEmpty (#intOverlay t) then
+              iaRangeRows (#intBase t, loInt, hiInt, inclusiveLo, inclusiveHi)
+            else if RelAvl.isEmpty (#intBase t) then
+              ioRangeRows (#intOverlay t, loInt, hiInt, inclusiveLo, inclusiveHi)
+            else
+              mergeIntRange
+                (iaRangePairs (#intBase t, loInt, hiInt, inclusiveLo, inclusiveHi),
+                 ioRangePairs (#intOverlay t, loInt, hiInt, inclusiveLo, inclusiveHi))
           end
       | KeyGeneric =>
           let val isSingle = Vector.length (#keyIdxs meta) = 1
           in
-            case (#genBase t, #genOverlay t) of
-              (base, GOEmpty) =>
-                List.map #2 (gaRangePairs (base, isSingle, loDv, hiDv, inclusiveLo, inclusiveHi))
-            | (GAEmpty, ov) =>
-                List.foldr (fn ((_, SOME r), acc) => r :: acc | ((_, NONE), acc) => acc) []
-                  (goRangePairs (ov, isSingle, loDv, hiDv, inclusiveLo, inclusiveHi))
-            | (base, ov) =>
-                mergeGenRange
-                  (gaRangePairs (base, isSingle, loDv, hiDv, inclusiveLo, inclusiveHi),
-                   goRangePairs (ov, isSingle, loDv, hiDv, inclusiveLo, inclusiveHi))
+            if RelAvl.isEmpty (#genOverlay t) then
+              List.map #2 (gaRangePairs (#genBase t, isSingle, loDv, hiDv, inclusiveLo, inclusiveHi))
+            else if RelAvl.isEmpty (#genBase t) then
+              List.foldr (fn ((_, SOME r), acc) => r :: acc | ((_, NONE), acc) => acc) []
+                (goRangePairs (#genOverlay t, isSingle, loDv, hiDv, inclusiveLo, inclusiveHi))
+            else
+              mergeGenRange
+                (gaRangePairs (#genBase t, isSingle, loDv, hiDv, inclusiveLo, inclusiveHi),
+                 goRangePairs (#genOverlay t, isSingle, loDv, hiDv, inclusiveLo, inclusiveHi))
           end
     end
 end

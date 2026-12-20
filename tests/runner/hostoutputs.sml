@@ -43,8 +43,8 @@ struct
       val input = BinIO.openIn path
       fun loop context =
         let val bytes = BinIO.inputN (input, 65536)
-        in if Word8Vector.length bytes = 0 then context else loop (Sha256.updateBytes (context, bytes)) end
-    in Hex.encodeString (Sha256.finish (loop Sha256.empty)) before BinIO.closeIn input end
+        in if Word8Vector.length bytes = 0 then context else loop (Sha256.update (context, bytes)) end
+    in Sha256.finishHex (loop Sha256.empty) before BinIO.closeIn input end
     handle IO.Io _ => "missing" | OS.SysErr _ => "missing"
 
   (* a path as a key names it: from the root, or from a directory of the
@@ -59,7 +59,7 @@ struct
   fun key {words, files} written =
     let val text = String.concat (format :: "\n" :: List.map (fn w => "word " ^ w ^ "\n") words
                                   @ List.map (fn (name, path) => "file " ^ name ^ " " ^ fileDigest path ^ "\n") files)
-    in write (written, text); Hex.encodeString (Sha256.finish (Sha256.update (Sha256.empty, text))) end
+    in write (written, text); Sha256.finishHex (Sha256.updateString (Sha256.empty, text)) end
 
   (* the files of a directory of the tree, every one below it, sorted *)
   fun tree dir =

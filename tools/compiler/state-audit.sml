@@ -15,7 +15,7 @@ struct
   fun patType (PTyped (_, t, _, _)) = SOME t | patType _ = NONE
   fun hasTable t =
     case t of
-      TyCon (ts, (path, n), _, _) => (path = ["IntTable"] andalso n = "table") orelse List.exists hasTable ts
+      TyCon (ts, (path, n), _, _) => (path = ["StampTable"] andalso n = "table") orelse List.exists hasTable ts
     | TyRecord (fs, _, _) => List.exists (hasTable o #2) fs
     | TyTuple (ts, _, _) => List.exists hasTable ts
     | _ => false
@@ -23,7 +23,7 @@ struct
     case t of
       TyCon (ts,(path,n),_, _) =>
         (path=[] andalso (n="ref" orelse n="array")) orelse
-        (path=["IntTable"] andalso n="table") orelse List.exists mutableType ts
+        (path=["StampTable"] andalso n="table") orelse List.exists mutableType ts
     | TyRecord (fs,_, _) => List.exists (mutableType o #2) fs
     | TyTuple (ts,_, _) => List.exists mutableType ts
     | _ => false
@@ -31,16 +31,16 @@ struct
     case t of
       TyCon ([inner], ([], "ref"), _, _) =>
         (case inner of
-           TyCon (_, (["IntTable"], "table"), _, _) => RefTable
+           TyCon (_, (["StampTable"], "table"), _, _) => RefTable
          | TyCon (_, ([], "array"), _, _) => RefArray
          | TyCon (_, ([], "option"), _, _) => if hasTable inner then TableOption else Cell
          | TyCon (_, (["StringMap"], "map"), _, _) => if hasTable inner then TableMap else Cell
          | _ => Cell)
-    | TyCon (_, (["IntTable"], "table"), _, _) => Table
+    | TyCon (_, (["StampTable"], "table"), _, _) => Table
     | TyCon (_, ([], "array"), _, _) => Array
     | TyCon (_, ([], "vector"), _, _) => if hasTable t then TableVector else Cell
     | _ => Cell
-  val allocators = ["ref", "Array.array", "Array.tabulate", "Array.fromList", "IntTable.table"]
+  val allocators = ["ref", "Array.array", "Array.tabulate", "Array.fromList", "StampTable.table"]
   (* Eager collection builders invoke their callback during initialization.
      A function value itself allocates no persistent scratch cells yet. *)
   fun allocations eager e =
@@ -103,7 +103,7 @@ struct
           | SOME n =>
               let val kind = case patType p of SOME t => typeKind t
                     | NONE => if List.exists (fn x => x="ref") allocated then Cell
-                              else if List.exists (fn x => x="IntTable.table") allocated then Table else Array
+                              else if List.exists (fn x => x="StampTable.table") allocated then Table else Array
               in roots := {key=key,name=n,kind=kind,span=spanOfPat p} :: !roots end
         end
       fun walk prefix d =
@@ -126,9 +126,9 @@ struct
           Cell => ("cellRoot",NONE) | Array => ("arrayRoot",NONE) | Table => ("tableRoot",NONE)
         | TableVector => ("tableVectorRoot",NONE)
         | RefArray => ("refRoot",SOME "CompilerState.copyArray")
-        | RefTable => ("refRoot",SOME "IntTable.copy")
-        | TableOption => ("refRoot",SOME "Option.map IntTable.copy")
-        | TableMap => ("refRoot",SOME "StringMap.map IntTable.copy")
+        | RefTable => ("refRoot",SOME "StampTable.copy")
+        | TableOption => ("refRoot",SOME "Option.map StampTable.copy")
+        | TableMap => ("refRoot",SOME "StringMap.map StampTable.copy")
       fun check (r : root) =
         case List.filter (fn x : registration => #key x = #key r) (!registered) of
           [] => problem (Source.describe (#span r) ^ ": unregistered compiler root " ^ #key r)
@@ -154,9 +154,9 @@ struct
       val () = check ("comment","structure A = struct (* val () = CompilerState.cellRoot (\"A.x\",x) *) val x = ref 0 end",false)
       val () = check ("scratch","structure A = struct fun f () = ref 0 val g = fn () => ref 0 end",true)
       val () = check ("nested/local","structure A = struct local val x = ref 0 in structure B = struct val y = ref 0 end end end",false)
-      val () = check ("shallow table","structure A = struct val x : int IntTable.table ref = ref (IntTable.table 16) val () = CompilerState.cellRoot (\"A.x\",x) end",false)
-      val () = check ("table clone","structure A = struct val x : int IntTable.table ref = ref (IntTable.table 16) val () = CompilerState.refRoot (\"A.x\",x,IntTable.copy) end",true)
-      val () = check ("callback","structure A = struct val x : int IntTable.table vector = Vector.tabulate (2,fn _ => IntTable.table 16) end",false)
+      val () = check ("shallow table","structure A = struct val x : int StampTable.table ref = ref (StampTable.table 16) val () = CompilerState.cellRoot (\"A.x\",x) end",false)
+      val () = check ("table clone","structure A = struct val x : int StampTable.table ref = ref (StampTable.table 16) val () = CompilerState.refRoot (\"A.x\",x,StampTable.copy) end",true)
+      val () = check ("callback","structure A = struct val x : int StampTable.table vector = Vector.tabulate (2,fn _ => StampTable.table 16) end",false)
       val () = check ("wrong variable","structure A = struct val x = ref 0 val () = CompilerState.cellRoot (\"A.x\",y) end",false)
       val () = check ("initialization scratch requires review","structure A = struct val x = let val a = Array.array (2,0) in Array.vector a end end",false)
     in print "PASS compiler-state audit planted faults\n" end

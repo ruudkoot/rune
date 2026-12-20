@@ -16,7 +16,7 @@ struct
   val mock=lib ^ "/ffi/win32/mock/mock.sml"
   val contract=fromRoot "tests/ffi/win32/contract.sml"
   val original=read model
-  fun hash path=Hex.encodeString(Sha256.digest(read path))
+  fun hash path=Hex.encode(Sha256.digestString(read path))
   fun replaceOnce(old,replacement)=
     let val n=size old val limit=size original-n
         fun positions i values=if i>limit then List.rev values else

@@ -39,7 +39,7 @@
    (CodePoint, D21), at its version, in tables written from its data:
    `isUpper` is true of every letter that is not lower case (R38).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CORE_RUNTIME =
 sig
   (* How a string literal becomes its list (D24).

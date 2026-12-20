@@ -24,7 +24,7 @@ struct
 
   type doc_context = {
     quirks : Html.quirks_mode,
-    encoding : WhatwgEncoding.encoding,
+    encoding : Encoding.scheme,
     baseUri : string option,
     beforeNodesRev : Html.doc_node list,
     afterNodes : Html.doc_node list
@@ -686,8 +686,6 @@ struct
                   in
                     SOME {docContext = #docContext c, focus = Html.Element el, crumbs = rest}
                   end))
-
-  val delete = remove
 
   fun setAttr (a : Html.attribute) (c : cursor) : cursor option =
     case currentElement c of

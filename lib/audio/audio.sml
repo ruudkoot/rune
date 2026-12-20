@@ -47,6 +47,21 @@ struct
   val speakerMask = P.speakerMask
   val layoutFromMask = P.layoutFromMask
 
+  fun defaultLayout (channels : int) : channel_layout =
+    if channels < 1 orelse channels > 65535 then
+      fail (InvalidChannelLayout, "channelCount must be in 1..65535")
+    else
+      case channels of
+        1 => Mono
+      | 2 => Stereo
+      | 3 => CustomSpeakers [FrontLeft, FrontRight, FrontCenter]
+      | 4 => Quad
+      | 5 => CustomSpeakers [FrontLeft, FrontRight, FrontCenter, BackLeft, BackRight]
+      | 6 => Surround51
+      | 7 => CustomSpeakers [FrontLeft, FrontRight, FrontCenter, LowFrequency, BackCenter, SideLeft, SideRight]
+      | 8 => Surround71
+      | n => Discrete n
+
   fun frameCount (a : t) = #frames a
   fun sampleRate (a : t) = #sampleRate a
   fun sampleFormat (a : t) = #format a

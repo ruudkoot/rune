@@ -23,34 +23,10 @@ struct
   val maxOffsetDepth : int = 8
   val offsetTol : real = 0.02
 
-  fun isFinitePt ({x, y} : G.point) : bool =
-    Real.isFinite x andalso Real.isFinite y
-
-  fun isFiniteSeg (seg : G.segment) : bool =
-    case seg of
-      G.SegLine (p0, p1) => isFinitePt p0 andalso isFinitePt p1
-    | G.SegQuad (p0, p1, p2) =>
-        isFinitePt p0 andalso isFinitePt p1 andalso isFinitePt p2
-    | G.SegCubic (p0, p1, p2, p3) =>
-        isFinitePt p0 andalso isFinitePt p1 andalso isFinitePt p2 andalso isFinitePt p3
-    | G.SegArc a =>
-        isFinitePt (#from a) andalso isFinitePt (#to a)
-        andalso Real.isFinite (#rx a) andalso Real.isFinite (#ry a)
-        andalso Real.isFinite (#xAxisRotationDeg a)
-
-  fun segStart (seg : G.segment) : G.point =
-    case seg of
-      G.SegLine (p0, _) => p0
-    | G.SegQuad (p0, _, _) => p0
-    | G.SegCubic (p0, _, _, _) => p0
-    | G.SegArc a => #from a
-
-  fun segEnd (seg : G.segment) : G.point =
-    case seg of
-      G.SegLine (_, p1) => p1
-    | G.SegQuad (_, _, p2) => p2
-    | G.SegCubic (_, _, _, p3) => p3
-    | G.SegArc a => #to a
+  val isFinitePt = G.isFinitePoint
+  val isFiniteSeg = G.isFiniteSegment
+  val segStart = G.segmentStart
+  val segEnd = G.segmentEnd
 
   fun reverseSeg (seg : G.segment) : G.segment =
     case seg of

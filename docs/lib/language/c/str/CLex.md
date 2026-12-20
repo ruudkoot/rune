@@ -1,6 +1,6 @@
 # structure CLex
 
-[C declaration frontend](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **CLex**
+[C declaration frontend](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **CLex**
 
 |  |  |
 | --- | --- |

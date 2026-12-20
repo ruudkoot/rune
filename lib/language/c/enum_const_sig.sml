@@ -1,6 +1,6 @@
 (* Integer folding of the expressions retained in enum declarations.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature C_ENUM_CONST =
 sig
   (* Enumerator definitions, separate from target layout and binding policy. *)

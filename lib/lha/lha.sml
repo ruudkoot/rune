@@ -10,7 +10,7 @@ struct
     | CorruptHeader
     | CorruptExtendedHeader
     | DuplicateEntry
-    | UnsafePath of LhaFormat.path_issue
+    | UnsafePath of ArchivePath.path_issue
     | OutputLimitExceeded
     | RatioLimitExceeded
     | EntryLimitExceeded
@@ -749,9 +749,9 @@ struct
       val () = List.app (fn e : entry =>
         let val nm = #name e
         in
-          (case LhaFormat.validateSafePath nm of
-             LhaFormat.SafePath _ => ()
-           | LhaFormat.UnsafePath iss => add (SeverityWarning, UnsafePath iss, SOME nm, "unsafe path: " ^ nm));
+          (case ArchivePath.validateSafePath nm of
+             ArchivePath.SafePath _ => ()
+           | ArchivePath.UnsafePath iss => add (SeverityWarning, UnsafePath iss, SOME nm, "unsafe path: " ^ nm));
           if StringSet.member (!seen, nm) then add (SeverityWarning, DuplicateEntry, SOME nm, "duplicate entry: " ^ nm)
           else seen := StringSet.add (!seen, nm);
           totalU := IntInf.+ (!totalU, #uncompressedSize e);

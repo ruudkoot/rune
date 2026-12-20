@@ -10,15 +10,14 @@ documented when a comment describes it, alone or together with the entry before 
 | [`ODF_CHART`](sig/ODF_CHART.md) | 5 | 5 | 100% | 3 | 3 |
 | [`ODF_DATA_STYLE`](sig/ODF_DATA_STYLE.md) | 9 | 9 | 100% | 6 | 6 |
 | [`ODF_DRAW`](sig/ODF_DRAW.md) | 5 | 5 | 100% | 3 | 3 |
-| [`ODF_FORMULA`](sig/ODF_FORMULA.md) | 19 | 19 | 100% | 11 | 11 |
-| [`ODF_MATH`](sig/ODF_MATH.md) | 7 | 7 | 100% | 6 | 6 |
-| [`ODF_ODP`](sig/ODF_ODP.md) | 34 | 34 | 100% | 31 | 31 |
-| [`ODF_ODS`](sig/ODF_ODS.md) | 43 | 43 | 100% | 35 | 35 |
+| [`ODF_MATH`](sig/ODF_MATH.md) | 5 | 5 | 100% | 4 | 4 |
+| [`ODF_ODP`](sig/ODF_ODP.md) | 35 | 35 | 100% | 32 | 32 |
+| [`ODF_ODS`](sig/ODF_ODS.md) | 44 | 44 | 100% | 36 | 36 |
 | [`ODF_ODS_STREAM`](sig/ODF_ODS_STREAM.md) | 12 | 12 | 100% | 8 | 8 |
-| [`ODF_ODT`](sig/ODF_ODT.md) | 48 | 48 | 100% | 41 | 41 |
+| [`ODF_ODT`](sig/ODF_ODT.md) | 49 | 49 | 100% | 42 | 42 |
 | [`ODF_STYLE`](sig/ODF_STYLE.md) | 17 | 17 | 100% | 7 | 7 |
 | [`ODF_VALIDATE`](sig/ODF_VALIDATE.md) | 7 | 7 | 100% | 3 | 3 |
-| **all** | 213 | 213 | 100% | 160 | 160 |
+| **all** | 195 | 195 | 100% | 150 | 150 |
 
 ## Members a signature describes
 
@@ -27,12 +26,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-12 structures have a page, with 213 members, of which 213 (100%) are described by a signature.
+11 structures have a page, with 195 members, of which 195 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 16 of them, in [`ODF_DATA_STYLE`](sig/ODF_DATA_STYLE.md) (1), [`ODF_FORMULA`](sig/ODF_FORMULA.md) (9), [`ODF_MATH`](sig/ODF_MATH.md) (2), [`ODF_ODS`](sig/ODF_ODS.md) (1), [`ODF_ODT`](sig/ODF_ODT.md) (1), [`ODF_STYLE`](sig/ODF_STYLE.md) (2).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 7 of them, in [`ODF_DATA_STYLE`](sig/ODF_DATA_STYLE.md) (1), [`ODF_MATH`](sig/ODF_MATH.md) (2), [`ODF_ODS`](sig/ODF_ODS.md) (1), [`ODF_ODT`](sig/ODF_ODT.md) (1), [`ODF_STYLE`](sig/ODF_STYLE.md) (2).
 
 ---
 

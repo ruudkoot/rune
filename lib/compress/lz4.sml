@@ -113,12 +113,20 @@ struct
 
           fun hash4 idx =
             let
-              fun b k = Word32.fromInt (Word8.toInt (byteAt (idx + k)))
               val u =
-                Word32.orb (b 0,
-                Word32.orb (Word32.<< (b 1, 0w8),
-                Word32.orb (Word32.<< (b 2, 0w16),
-                            Word32.<< (b 3, 0w24))))
+                if idx >= prefLen then
+                  Binary.getU32LE (data, idx - prefLen)
+                else if idx + 4 <= prefLen then
+                  Binary.getU32LE (prefix, idx)
+                else
+                  let
+                    fun b k = Word32.fromInt (Word8.toInt (byteAt (idx + k)))
+                  in
+                    Word32.orb (b 0,
+                    Word32.orb (Word32.<< (b 1, 0w8),
+                    Word32.orb (Word32.<< (b 2, 0w16),
+                                Word32.<< (b 3, 0w24))))
+                  end
             in
               Word32.toInt (Word32.>> (Word32.* (u, 0wx9E3779B1), 0w20))
             end
@@ -615,11 +623,12 @@ struct
                     else
                       let
                         val uncomp = Word32.andb (w, 0wx80000000) <> 0w0
-                        val dLen = Word32.toInt (Word32.andb (w, 0wx7FFFFFFF))
-                        val () =
-                          if dLen > #blockMaxSize fr then
+                        val wLen = Word32.andb (w, 0wx7FFFFFFF)
+                        val dLen =
+                          if Word32.> (wLen, Word32.fromInt (#blockMaxSize fr)) then
                             fail ("LZ4-BLOCK", "LZ4 block data size exceeds BlockMaxSize", infOffset inf - 4)
-                          else ()
+                          else
+                            Word32.toInt wLen
                       in
                         if dLen = 0 then
                           (if #blockChecksum fr then

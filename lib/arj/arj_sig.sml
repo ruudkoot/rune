@@ -16,7 +16,7 @@ sig
     | CorruptMultiVolume
     | CorruptChapter
     | DuplicateEntry
-    | UnsafePath of ArjFormat.path_issue
+    | UnsafePath of ArchivePath.path_issue
     | OutputLimitExceeded
     | RatioLimitExceeded
     | EntryLimitExceeded

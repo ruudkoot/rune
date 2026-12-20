@@ -32,11 +32,11 @@ struct
 
   val wsGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
-  fun toLower s = String.map Char.toLower s
+  val toLower = Ascii.toLower
 
   fun computeAcceptKey (key : string) : string =
-    let val sha = Sha1.digest (key ^ wsGuid)
-    in Base64.encode (Byte.stringToBytes sha) end
+    let val sha = Sha1.digestString (key ^ wsGuid)
+    in Base64.encode sha end
 
   fun generateClientKey (rng : CryptoRandom.source) : string =
     Base64.encode (CryptoRandom.bytes rng 16)

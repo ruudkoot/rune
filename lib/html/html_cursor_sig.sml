@@ -123,9 +123,6 @@ sig
   (* `remove c` deletes the focused node and focuses on an adjacent sibling or parent, returning `NONE` at the root. *)
   val remove : cursor -> cursor option
 
-  (* `delete c` is an alias for `remove c`. *)
-  val delete : cursor -> cursor option
-
   (* `setAttr attr c` sets or replaces an attribute on the focused element `c`, or returns `NONE` if `c` is not an element. *)
   val setAttr : Html.attribute -> cursor -> cursor option
 

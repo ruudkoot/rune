@@ -16,7 +16,7 @@ struct
 
   datatype value =
       VCon of int * cell vector
-    | VFun of (string * bool) list * exp * cell CoreMap.map     (* value parameters, each strict or not *)
+    | VFun of (string * bool) list * exp * cell StringMap.map     (* value parameters, each strict or not *)
     | VInt of int
     | VInteger of IntInf.int
     | VChar of int
@@ -27,10 +27,10 @@ struct
     | VExn of int * string * (int * string * int)   (* its kind, its message, an IOError's code, file and handle *)
     | VArr of cell array
     | VRef of cell ref
-  and state = Value of value | Thunk of exp * cell CoreMap.map | Hole of exp * cell CoreMap.map
+  and state = Value of value | Thunk of exp * cell StringMap.map | Hole of exp * cell StringMap.map
   withtype cell = state ref
 
-  type env = cell CoreMap.map
+  type env = cell StringMap.map
 
   datatype frame =
       Apply of cell list              (* arguments waiting for a function *)
@@ -87,16 +87,7 @@ struct
   val world = VWorld
 
   (* the bytes of code point c in UTF-8 *)
-  fun utf8 c =
-    let
-      fun b n = String.str (Char.chr n)
-      fun cont (c, shift) = b (128 + IntInf.toInt (IntInf.andb (IntInf.~>> (IntInf.fromInt c, Word.fromInt shift), 63)))
-    in
-      if c < 128 then b c
-      else if c < 2048 then b (192 + c div 64) ^ cont (c, 0)
-      else if c < 65536 then b (224 + c div 4096) ^ cont (c, 6) ^ cont (c, 0)
-      else b (240 + c div 262144) ^ cont (c, 12) ^ cont (c, 6) ^ cont (c, 0)
-    end
+  fun utf8 c = Utf8.encode c
 
   (* the text of a real as Mid's real_to_string gives it (format_real of
      runtime/prims.c): twelve significant digits, ~ for a minus, E for the
@@ -353,7 +344,7 @@ struct
         | ("h_error", [_]) => Return (VUTuple (Vector.fromList [cell world, cell (VStr (!CoreFiles.lastError))]))
         | ("interleave", [action, _]) =>
             let
-              val env = CoreMap.insert (CoreMap.insert (CoreMap.empty, "action", action), "w", cell world)
+              val env = StringMap.insert (StringMap.insert (StringMap.empty, "action", action), "w", cell world)
               val run = Case (App (Atom (Var "action"), [ValArg (Var "w")]), "r", [AltUTuple (["_", "x"], Atom (Var "x"))])
             in
               Return (VUTuple (Vector.fromList [cell world, ref (Thunk (run, env))]))
@@ -392,7 +383,26 @@ struct
                       in Return (VUTuple (Vector.fromList [cell (VInt m), cell (VInt e)])) end
                   | ("encode", _) =>
                       (case args of
-                         [m, e] => Return (VDouble (round (Real.fromManExp {man = Real.fromInt (int m), exp = int e})))
+                         [m, e] =>
+                           let
+                             val mv = int m
+                             val ev = int e
+                           in
+                             if Int.abs ev > 1500 then
+                               Return (VDouble (round (Real.fromManExp {man = Real.fromInt mv, exp = ev})))
+                             else
+                               let
+                                 val two = IntInf.fromInt 2
+                                 val r =
+                                   if ev >= 0 then Rational.fromIntInf (IntInf.* (IntInf.fromInt mv, IntInf.pow (two, ev)))
+                                   else Rational.make (IntInf.fromInt mv, IntInf.pow (two, ~ev))
+                                 val v =
+                                   if String.isPrefix "float_" p then Real32.toLarge (Rational.toReal32 r)
+                                   else Rational.toReal r
+                               in
+                                 Return (VDouble v)
+                               end
+                           end
                        | _ => stuck (p ^ " takes two arguments"))
                   | _ => arith (!rest, double, VDouble, if String.isPrefix "float_" p then floatOps else doubleOps) args
               end
@@ -430,15 +440,15 @@ struct
       (* the constructors' tags, by name *)
       val tags =
         List.foldl (fn (Data (_, _, cons), m) =>
-                         #2 (List.foldl (fn ((c, _), (i, m)) => (i + 1, CoreMap.insert (m, c, i))) (0, m) cons)
+                         #2 (List.foldl (fn ((c, _), (i, m)) => (i + 1, StringMap.insert (m, c, i))) (0, m) cons)
                      | (_, m) => m)
-                   CoreMap.empty (builtinData @ program)
-      fun tagOf c = case CoreMap.find (tags, c) of SOME t => t | NONE => stuck ("no constructor " ^ c)
+                   StringMap.empty (builtinData @ program)
+      fun tagOf c = case StringMap.find (tags, c) of SOME t => t | NONE => stuck ("no constructor " ^ c)
       (* each data type's number of constructors, by name: tag_con's table *)
       val counts =
-        List.foldl (fn (Data (t, _, cons), m) => CoreMap.insert (m, t, length cons) | (_, m) => m)
-                   CoreMap.empty (builtinData @ program)
-      fun lookup (env, x) = case CoreMap.find (env, x) of SOME c => c | NONE => stuck ("the variable " ^ x ^ " is not bound")
+        List.foldl (fn (Data (t, _, cons), m) => StringMap.insert (m, t, length cons) | (_, m) => m)
+                   StringMap.empty (builtinData @ program)
+      fun lookup (env, x) = case StringMap.find (env, x) of SOME c => c | NONE => stuck ("the variable " ^ x ^ " is not bound")
       fun litValue l =
         case l of
           LInt i => VInt (Int.fromLarge i)
@@ -450,7 +460,7 @@ struct
       fun atomCell env (Var x) = lookup (env, x)
         | atomCell _ (Lit l) = cell (litValue l)
       fun params bs = List.mapPartial (fn ValBinder (x, t) => SOME (x, isEval t) | TyBinder _ => NONE) bs
-      fun bind (env, x, c) = if x = "_" then env else CoreMap.insert (env, x, c)
+      fun bind (env, x, c) = if x = "_" then env else StringMap.insert (env, x, c)
       (* what a let puts in its cell: a value where the expression is one *)
       fun alloc (e, env) : state =
         case e of
@@ -460,10 +470,10 @@ struct
         | _ => Thunk (e, env)
 
       (* the global environment: every value of the top level in scope of all *)
-      val globals = List.foldl (fn (Val (x, _, _), env) => CoreMap.insert (env, x, ref (Value VWorld)) | (_, env) => env)
-                               CoreMap.empty program
+      val globals = List.foldl (fn (Val (x, _, _), env) => StringMap.insert (env, x, ref (Value VWorld)) | (_, env) => env)
+                               StringMap.empty program
       val () = List.app (fn Val (x, _, e) => lookup (globals, x) := alloc (e, globals) | _ => ()) program
-      val main = case CoreMap.find (globals, "main") of SOME c => c | NONE => stuck "the program has no main"
+      val main = case StringMap.find (globals, "main") of SOME c => c | NONE => stuck "the program has no main"
 
       fun matchAlt (v, alts, env) =
         let
@@ -539,7 +549,7 @@ struct
                  | Prim ("tag_con", [t], [a]) =>
                      let
                        val n = int (atomCell env a)
-                       val count = case spine t of (TCon c, _) => CoreMap.find (counts, c) | _ => NONE
+                       val count = case spine t of (TCon c, _) => StringMap.find (counts, c) | _ => NONE
                      in
                        case count of
                          SOME k =>

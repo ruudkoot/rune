@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`WAV`](../sig/WAV.md) |
 | Status | required |
-| Members | 35 |
+| Members | 44 |
 | Tests | not listed |
 | Source | [lib/wav/wav.sml](../../../../lib/wav/wav.sml) |
 
@@ -47,8 +47,10 @@ What each means is on [`WAV`](../sig/WAV.md); the types are this structure's own
 | val | [`decode`](../sig/WAV.md#val-decode) | `Word8Vector.vector -> Audio.t` |
 | val | [`decodeDocument`](../sig/WAV.md#val-decodedocument) | `Word8Vector.vector -> document` |
 | val | [`decodeDocumentFile`](../sig/WAV.md#val-decodedocumentfile) | `string -> document` |
+| val | [`decodeDocumentFileWithLimits`](../sig/WAV.md#val-decodedocumentfilewithlimits) | `limits -> string -> document` |
 | val | [`decodeDocumentWithLimits`](../sig/WAV.md#val-decodedocumentwithlimits) | `limits -> Word8Vector.vector -> document` |
 | val | [`decodeFile`](../sig/WAV.md#val-decodefile) | `string -> Audio.t` |
+| val | [`decodeFileWithLimits`](../sig/WAV.md#val-decodefilewithlimits) | `limits -> string -> Audio.t` |
 | val | [`decodeWithLimits`](../sig/WAV.md#val-decodewithlimits) | `limits -> Word8Vector.vector -> Audio.t` |
 | val | [`defaultEncodeOptions`](../sig/WAV.md#val-defaultencodeoptions) | `encode_options` |
 | val | [`defaultLimits`](../sig/WAV.md#val-defaultlimits) | `limits` |
@@ -60,6 +62,13 @@ What each means is on [`WAV`](../sig/WAV.md); the types are this structure's own
 | val | [`inspectHeader`](../sig/WAV.md#val-inspectheader) | `Word8Vector.vector -> header_info` |
 | val | [`strictLimits`](../sig/WAV.md#val-strictlimits) | `limits` |
 | val | [`updateMetadata`](../sig/WAV.md#val-updatemetadata) | `{bytes : Word8Vector.vector, metadata : metadata} -> Word8Vector.vector` |
+| val | [`updateMetadataAtomic`](../sig/WAV.md#val-updatemetadataatomic) | `(metadata -> metadata) -> string -> unit` |
+| val | [`updateMetadataFile`](../sig/WAV.md#val-updatemetadatafile) | `(metadata -> metadata) -> string -> unit` |
+| val | [`updateMetadataWith`](../sig/WAV.md#val-updatemetadatawith) | `(metadata -> metadata) -> Word8Vector.vector -> Word8Vector.vector` |
+| val | [`writeAtomic`](../sig/WAV.md#val-writeatomic) | `string -> Audio.t -> unit` |
+| val | [`writeAtomicWith`](../sig/WAV.md#val-writeatomicwith) | `encode_options -> string -> Audio.t -> unit` |
+| val | [`writeFile`](../sig/WAV.md#val-writefile) | `string -> Audio.t -> unit` |
+| val | [`writeFileWith`](../sig/WAV.md#val-writefilewith) | `encode_options -> string -> Audio.t -> unit` |
 
 ---
 

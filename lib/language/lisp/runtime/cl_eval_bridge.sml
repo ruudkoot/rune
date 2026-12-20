@@ -1,7 +1,7 @@
 (** Runtime bridge wiring `ClSupport` reverse hooks to `ClReader`, `ClExpand`,
  * `ClCore`, `ClFasl`, and `ClInterp`.
  *
- * Area: runtime
+ * Area: Compiler and languages
  *)
 (* Implements: CL_EVAL_BRIDGE *)
 structure ClEvalBridge :> CL_EVAL_BRIDGE =

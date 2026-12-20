@@ -412,6 +412,14 @@ struct
                       raisesLogicError (fn () => Sat.parseDimacs "p cnf 2 2\n1 2 0\n"))
       val () = check ("DIMACS clause count too many rejected",
                       raisesLogicError (fn () => Sat.parseDimacs "p cnf 2 1\n1 0\n2 0\n"))
+      val () = check ("Sat.maxDimacsBytes = 1048576", Sat.maxDimacsBytes = 1048576)
+      val () = check ("DIMACS parseDimacsWithLimit enforces cap including comment lines",
+                      raisesLogicError (fn () =>
+                        Sat.parseDimacsWithLimit 128
+                          ("c " ^ CharVector.tabulate (200, fn _ => #"a") ^ "\np cnf 1 1\n1 0\n")))
+      val () = check ("DIMACS parseDimacsWithLimit accepts input within cap",
+                      eqCnf (Sat.parseDimacsWithLimit 128 "c ok\np cnf 2 1\n1 2 0\n",
+                             {numVars = 2, clauses = Vector.fromList [Vector.fromList [1, 2]]}))
     in
       ()
     end

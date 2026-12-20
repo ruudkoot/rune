@@ -42,9 +42,20 @@ struct
   type pred_entry = {
     pi : Wam.pi,
     props : pred_prop list ref,
-    clauses : clause_rec list ref,
+    clausesFront : clause_rec list ref,
+    clausesBackRev : clause_rec list ref,
     active : bool ref
   }
+
+  fun materializeClauses (e : pred_entry) : clause_rec list =
+    case !(#clausesBackRev e) of
+      [] => !(#clausesFront e)
+    | backRev =>
+        let val all = !(#clausesFront e) @ List.rev backRev in
+          #clausesFront e := all;
+          #clausesBackRev e := [];
+          all
+        end
 
   type state = {
     dbGen : int ref,
@@ -196,7 +207,8 @@ struct
           val e : pred_entry = {
             pi = pi,
             props = ref [],
-            clauses = ref [],
+            clausesFront = ref [],
+            clausesBackRev = ref [],
             active = ref true
           }
         in
@@ -288,7 +300,7 @@ struct
       val e = ensureModifiable (db, plSt, pi, "asserta/1")
       val rec' = makeClauseRec (db, plSt, head, body)
     in
-      #clauses e := rec' :: !(#clauses e);
+      #clausesFront e := rec' :: !(#clausesFront e);
       notifyMutation (db, pi);
       #id rec'
     end
@@ -299,7 +311,7 @@ struct
       val e = ensureModifiable (db, plSt, pi, "assertz/1")
       val rec' = makeClauseRec (db, plSt, head, body)
     in
-      #clauses e := !(#clauses e) @ [rec'];
+      #clausesBackRev e := rec' :: !(#clausesBackRev e);
       notifyMutation (db, pi);
       #id rec'
     end
@@ -325,7 +337,7 @@ struct
             val matched =
               List.filter (fn c =>
                 visibleAt (callGen, c) andalso keysCompatible (#firstArgKey c, queryKey))
-                (!(#clauses e))
+                (materializeClauses e)
           in
             {gen = callGen, clauses = matched}
           end
@@ -335,7 +347,7 @@ struct
     case findEntry (db, pi) of
       NONE => false
     | SOME e =>
-        (case List.find (fn c => #id c = clauseId) (!(#clauses e)) of
+        (case List.find (fn c => #id c = clauseId) (materializeClauses e) of
            NONE => false
          | SOME c =>
              case !(#dead c) of
@@ -435,7 +447,7 @@ struct
               List.app (fn c =>
                 case !(#dead c) of
                   NONE => #dead c := SOME g
-                | SOME _ => ()) (!(#clauses e))
+                | SOME _ => ()) (materializeClauses e)
           in
             #props e := [];
             #active e := false;

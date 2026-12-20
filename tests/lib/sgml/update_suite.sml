@@ -161,11 +161,78 @@ struct
     in ()
     end
 
+  fun testB30B54AndCursorBatch () =
+    let
+      (* B30: treeLocOf must count Text/Comment/PI siblings, not only Elements *)
+      val mixedSrc =
+        "<!DOCTYPE doc [\n"
+        ^ "  <!ELEMENT doc - - (#PCDATA | p)*>\n"
+        ^ "  <!ELEMENT p - - (#PCDATA)>\n"
+        ^ "]>\n"
+        ^ "<doc><!-- c1 -->hi<?pi ok?><p>alpha</p><p>beta</p></doc>"
+      val dm = SgmlDoc.parse mixedSrc
+      val cm0 = SgmlCursor.fromDoc dm
+      val n1 = valOf (SgmlCursor.firstChild cm0) (* Comment *)
+      val n2 = valOf (SgmlCursor.nextSibling n1) (* Text "hi" *)
+      val n3 = valOf (SgmlCursor.nextSibling n2) (* PI *)
+      val n4 = valOf (SgmlCursor.nextSibling n3) (* <p>alpha</p> *)
+      val n5 = valOf (SgmlCursor.nextSibling n4) (* <p>beta</p> *)
+
+      (* SgmlDoc.toDocument / fromDocument roundtrip *)
+      val logicalM = SgmlDoc.toDocument dm
+      val dmRound = SgmlDoc.fromDocument logicalM
+
+      (* B54: SgmlTypes.coalesceNodes via SgmlBuild.frag on 5000 Text nodes *)
+      val coalesced = SgmlBuild.frag (List.tabulate (5000, fn _ => Sgml.Text "a"))
+      val b54Ok =
+        case coalesced of
+          [Sgml.Text s] => String.size s = 5000
+        | _ => false
+
+      (* O(1) batch edits on SgmlCursor preserve untouched sibling and prolog *)
+      val batchSrc =
+        "<!DOCTYPE root [\n"
+        ^ "  <!ELEMENT root - - (keep, item+)>\n"
+        ^ "  <!ELEMENT keep - - (#PCDATA)>\n"
+        ^ "  <!ELEMENT item - - (#PCDATA)>\n"
+        ^ "]>\n"
+        ^ "<!-- prolog comment -->\n"
+        ^ "<root><keep>untouched</keep><item>seed</item></root>"
+      val db0 = SgmlDoc.parse batchSrc
+      val cbRoot = SgmlCursor.fromDoc db0
+      val cbItem = List.nth (SgmlCursor.childElements cbRoot, 1)
+      fun addN (0, cur) = cur
+        | addN (k, cur) =
+            addN (k - 1, SgmlCursor.insertAfter (Sgml.Element {
+              gi = "ITEM", attributes = [], linkAttributes = [],
+              children = [Sgml.Text (Int.toString k)],
+              omittedStart = false, omittedEnd = false, included = false
+            }) cur)
+      val cbEdited = addN (200, cbItem)
+      val db1 = valOf (SgmlCursor.toDoc cbEdited)
+      val batchOut = SgmlDoc.toString db1
+    in
+      check ("B30 treeLocOf counts Comment, Text, PI, Element distinctly",
+        SgmlCursor.treeLocOf n1 = [1, 1]
+        andalso SgmlCursor.treeLocOf n2 = [1, 2]
+        andalso SgmlCursor.treeLocOf n3 = [1, 3]
+        andalso SgmlCursor.treeLocOf n4 = [1, 4]
+        andalso SgmlCursor.treeLocOf n5 = [1, 5]);
+      check ("SgmlDoc.toDocument / fromDocument parity",
+        Sgml.equal (logicalM, SgmlDoc.toDocument dmRound));
+      check ("B54 coalesceNodes linear on 5000 adjacent Text nodes", b54Ok);
+      check ("SgmlCursor O(1) batch preserves prolog and untouched <keep>",
+        String.isSubstring "<!-- prolog comment -->" batchOut
+        andalso String.isSubstring "<keep>untouched</keep>" batchOut
+        andalso List.length (#children (Sgml.rootOf (SgmlDoc.toDocument db1))) = 202)
+    end
+
   val suite =
     Test.describe "sgml/update" [
       Test.it "zero_edit_and_minimal_diff" testZeroEditAndMinimalDiff,
       Test.it "encoding_bom_crlf_and_atomic_file" testEncodingBomCrlfAndAtomicFile,
-      Test.it "cursor_lossless_edits" testCursorLosslessEdits
+      Test.it "cursor_lossless_edits" testCursorLosslessEdits,
+      Test.it "b30_b54_and_cursor_batch" testB30B54AndCursorBatch
     ]
 end
 

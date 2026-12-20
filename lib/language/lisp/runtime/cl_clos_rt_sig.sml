@@ -2,7 +2,7 @@
    lazy updates, slot accessors, and 4-entry polymorphic inline dispatch cache
    (`PIC4`) (docs/plans/language/lisp.md, D8, D22, M7, M17, M18).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_CLOS_RT =
 sig
   (* 4-entry polymorphic class-wrapper inline cache (`D22` / `E4`). *)

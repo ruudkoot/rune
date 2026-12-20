@@ -1,6 +1,6 @@
 # structure ClVal
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClVal**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClVal**
 
 |  |  |
 | --- | --- |
@@ -17,7 +17,7 @@ structure ClVal :> CL_VAL
 ```
 
 Core Common Lisp runtime value representation, canonical `CL:NIL`/`CL:T`
-registries, and GC-safe lazy object identity (`cl_val_sig.sml`).
+registries, and GC-safe lazy object identity ([`CL_VAL`](../sig/CL_VAL.md)).
 
 ## Members
 

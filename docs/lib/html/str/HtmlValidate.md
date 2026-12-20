@@ -28,11 +28,11 @@ What each means is on [`HTML_VALIDATE`](../sig/HTML_VALIDATE.md); the types are 
 | datatype | [`severity`](../sig/HTML_VALIDATE.md#type-severity) | `Error` &#124; `Warning` &#124; `Info` |
 | val | [`defaultOptions`](../sig/HTML_VALIDATE.md#val-defaultoptions) | `options` |
 | val | [`formatDiagnostic`](../sig/HTML_VALIDATE.md#val-formatdiagnostic) | `diagnostic -> string` |
-| val | [`isValid`](../sig/HTML_VALIDATE.md#val-isvalid) | `{baseUri : string option, encoding : WhatwgEncoding.encoding, nodes : Html.doc_node list, quirks : Html.quirks_mode} -> bool` |
-| val | [`validate`](../sig/HTML_VALIDATE.md#val-validate) | `{baseUri : string option, encoding : WhatwgEncoding.encoding, nodes : Html.doc_node list, quirks : Html.quirks_mode} -> diagnostic list` |
+| val | [`isValid`](../sig/HTML_VALIDATE.md#val-isvalid) | `{baseUri : string option, encoding : Encoding.scheme, nodes : Html.doc_node list, quirks : Html.quirks_mode} -> bool` |
+| val | [`validate`](../sig/HTML_VALIDATE.md#val-validate) | `{baseUri : string option, encoding : Encoding.scheme, nodes : Html.doc_node list, quirks : Html.quirks_mode} -> diagnostic list` |
 | val | [`validateElement`](../sig/HTML_VALIDATE.md#val-validateelement) | `options -> {attributes : {localName : string, ns : Html.attr_ns, prefix : string option, value : string} list, children : Html.node list, ns : Html.namespace, tag : string, templateContent : Html.node list option} -> diagnostic list` |
 | val | [`validateFragment`](../sig/HTML_VALIDATE.md#val-validatefragment) | `options -> {contextTag : string} -> Html.node list -> diagnostic list` |
-| val | [`validateWith`](../sig/HTML_VALIDATE.md#val-validatewith) | `options -> {baseUri : string option, encoding : WhatwgEncoding.encoding, nodes : Html.doc_node list, quirks : Html.quirks_mode} -> diagnostic list` |
+| val | [`validateWith`](../sig/HTML_VALIDATE.md#val-validatewith) | `options -> {baseUri : string option, encoding : Encoding.scheme, nodes : Html.doc_node list, quirks : Html.quirks_mode} -> diagnostic list` |
 
 ---
 

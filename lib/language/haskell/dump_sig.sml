@@ -8,7 +8,7 @@
    them, two trees print the same exactly where they are equal read with
    no annotations. A node's own tokens are not shown.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_DUMP =
 sig
   (* `module {spans} m` is `m` as text, with every node's span if `spans`. *)

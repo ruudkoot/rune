@@ -18,16 +18,25 @@
 structure ZipBombBound =
 struct
   fun zipFails (want : Zip.error_kind) (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle Zip.ZipError {kind, ...} => kind = want
+    BombHarness.expectReject {
+      name = "zip-error",
+      run = f,
+      isExpected = fn Zip.ZipError {kind, ...} => kind = want | _ => false
+    }
 
   fun zipFailsAny (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle Zip.ZipError _ => true
+    BombHarness.expectReject {
+      name = "zip-any-error",
+      run = f,
+      isExpected = fn Zip.ZipError _ => true | _ => false
+    }
 
   fun compFails (want : string) (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle Deflate.CompressError {code, ...} => code = want
+    BombHarness.expectReject {
+      name = "compress-" ^ want,
+      run = f,
+      isExpected = fn Deflate.CompressError {code, ...} => code = want | _ => false
+    }
 
   (* Synthesize a Fifield-style overlapping ZIP bomb: one LFH + compressed kernel,
      referenced by `count` Central Directory entries pointing to the exact same
@@ -300,16 +309,16 @@ struct
 
       (* 11. Zip-Slip path traversals *)
       val b11 =
-        ZipFormat.validateSafePath "../../etc/passwd" = ZipFormat.UnsafePath ZipFormat.ParentTraversal
-        andalso ZipFormat.validateSafePath "a\\..\\..\\evil" = ZipFormat.UnsafePath ZipFormat.ParentTraversal
-        andalso ZipFormat.validateSafePath "C:/Windows/System32" = ZipFormat.UnsafePath ZipFormat.DrivePrefix
-        andalso ZipFormat.validateSafePath "/etc/shadow" = ZipFormat.UnsafePath ZipFormat.AbsolutePath
-        andalso ZipFormat.validateSafePath "a\000b" = ZipFormat.UnsafePath ZipFormat.NulByte
+        ArchivePath.validateSafePath "../../etc/passwd" = ArchivePath.UnsafePath ArchivePath.ParentTraversal
+        andalso ArchivePath.validateSafePath "a\\..\\..\\evil" = ArchivePath.UnsafePath ArchivePath.ParentTraversal
+        andalso ArchivePath.validateSafePath "C:/Windows/System32" = ArchivePath.UnsafePath ArchivePath.DrivePrefix
+        andalso ArchivePath.validateSafePath "/etc/shadow" = ArchivePath.UnsafePath ArchivePath.AbsolutePath
+        andalso ArchivePath.validateSafePath "a\000b" = ArchivePath.UnsafePath ArchivePath.NulByte
 
       (* 12. Two-entry symlink-jail escape *)
       val b12 =
-        not (ZipFormat.isSafeRelativeSymlinkTarget {entryPath = "dir/lnk", linkTarget = "../../tmp"})
-        andalso not (ZipFormat.isSafeRelativeSymlinkTarget {entryPath = "lnk", linkTarget = "/tmp"})
+        not (ArchivePath.isSafeRelativeSymlinkTarget {entryPath = "dir/lnk", linkTarget = "../../tmp"})
+        andalso not (ArchivePath.isSafeRelativeSymlinkTarget {entryPath = "lnk", linkTarget = "/tmp"})
 
       (* 13. Truncated / corrupt out-of-bounds offset *)
       val badOff = Word8Vector.tabulate (Word8Vector.length baseZip, fn i =>
@@ -322,7 +331,7 @@ struct
       val bigCommOpts : Zip.write_options = {
         defaultMethod = ZipFormat.Store, deflateLevel = Deflate.Store, bzip2BlockSize = 1,
         lzmaProps = Lzma.defaultProps, zstdOptions = Zstd.defaultEncodeOptions,
-        comment = String.concat (List.tabulate (2000, fn _ => "C")),
+        comment = BombHarness.repeatStr ("C", 2000),
         prefix = Word8Vector.fromList [], forceZip64 = false, useDataDescriptor = false,
         emitExtendedTimestamp = false, reproducible = false, fixedTime = NONE, sortEntries = false,
         rngSeed = NONE, codecs = []
@@ -346,13 +355,8 @@ struct
         ("13-corrupt-offset", b13),
         ("14-comment-cap", b14)
       ]
-      val failed = List.filter (fn (_, ok) => not ok) results
     in
-      if null failed then
-        print ("PASS zip-bomb-bound: all " ^ Int.toString (List.length results) ^ " adversarial classes rejected inside 16 MiB heap\n")
-      else
-        (List.app (fn (nm, _) => print ("FAIL zip-bomb-bound: " ^ nm ^ "\n")) failed;
-         OS.Process.exit OS.Process.failure)
+      BombHarness.runSuite {suite = "zip-bomb-bound", checks = List.map (fn (n, b) => (n, fn () => b)) results}
     end
 end
 

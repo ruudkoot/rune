@@ -1,5 +1,5 @@
 (* Implements: FOREIGN_COVERAGE *)
-structure ForeignCoverage : FOREIGN_COVERAGE =
+structure ForeignCoverage :> FOREIGN_COVERAGE =
 struct
   datatype state = Selected | Generated | Shimmed | Unselected | Unsupported of string
   type entry = {identity : ForeignModel.identity, source : ForeignModel.source, state : state}

@@ -347,28 +347,11 @@ struct
   fun fromPairs (pairs : (string * string) list) : params =
     List.foldl applyParam default pairs
 
-  val hexChars = "0123456789ABCDEF"
-
   fun hexOfInt (cp : int) : string =
-    if cp = 0 then "0"
-    else
-      let
-        fun loop (n, acc) =
-          if n = 0 then String.implode acc
-          else loop (n div 16, String.sub (hexChars, n mod 16) :: acc)
-      in
-        loop (cp, [])
-      end
+    Int.fmt StringCvt.HEX cp
 
   fun hex4 (n : int) : string =
-    let
-      val d3 = String.sub (hexChars, (n div 4096) mod 16)
-      val d2 = String.sub (hexChars, (n div 256) mod 16)
-      val d1 = String.sub (hexChars, (n div 16) mod 16)
-      val d0 = String.sub (hexChars, n mod 16)
-    in
-      String.implode [d3, d2, d1, d0]
-    end
+    StringCvt.padLeft #"0" 4 (Int.fmt StringCvt.HEX n)
 
   fun canEncode (scheme : Encoding.scheme, cp : int) : bool =
     case scheme of
@@ -1090,44 +1073,45 @@ struct
       val cm = #characterMap p
       val enc = #encoding p
       val n = size s1
-      fun encodeCodeUnit cp =
-        if cp <= 0xFFFF then "\\u" ^ hex4 cp
+      val buf = CharBuf.new (n + 8)
+      val () = CharBuf.pushChar (buf, #"\"")
+      fun pushCodeUnit cp =
+        if cp <= 0xFFFF then
+          CharBuf.pushString (buf, "\\u" ^ hex4 cp)
         else
           let
             val u = cp - 0x10000
             val hi = 0xD800 + (u div 0x400)
             val lo = 0xDC00 + (u mod 0x400)
           in
-            "\\u" ^ hex4 hi ^ "\\u" ^ hex4 lo
+            CharBuf.pushString (buf, "\\u" ^ hex4 hi ^ "\\u" ^ hex4 lo)
           end
-      fun loop (i, acc) =
-        if i >= n then "\"" ^ String.concat (List.rev acc) ^ "\""
+      fun loop i =
+        if i >= n then
+          (CharBuf.pushChar (buf, #"\""); CharBuf.toString buf)
         else
           let val (cp, len) = Utf8.next (s1, i)
           in
             case lookupCharMap (cm, cp) of
-              SOME rep => loop (i + len, rep :: acc)
+              SOME rep => (CharBuf.pushString (buf, rep); loop (i + len))
             | NONE =>
-                let
-                  val chunk =
-                    if cp = 0x22 then "\\\""
-                    else if cp = 0x5C then "\\\\"
-                    else if cp = 0x08 then "\\b"
-                    else if cp = 0x0C then "\\f"
-                    else if cp = 0x0A then "\\n"
-                    else if cp = 0x0D then "\\r"
-                    else if cp = 0x09 then "\\t"
-                    else if cp < 0x20 orelse (cp >= 0x7F andalso cp <= 0x9F) then
-                      "\\u" ^ hex4 cp
-                    else if not (canEncode (enc, cp)) then
-                      encodeCodeUnit cp
-                    else String.substring (s1, i, len)
-                in
-                  loop (i + len, chunk :: acc)
-                end
+                (if cp = 0x22 then CharBuf.pushString (buf, "\\\"")
+                 else if cp = 0x5C then CharBuf.pushString (buf, "\\\\")
+                 else if cp = 0x08 then CharBuf.pushString (buf, "\\b")
+                 else if cp = 0x0C then CharBuf.pushString (buf, "\\f")
+                 else if cp = 0x0A then CharBuf.pushString (buf, "\\n")
+                 else if cp = 0x0D then CharBuf.pushString (buf, "\\r")
+                 else if cp = 0x09 then CharBuf.pushString (buf, "\\t")
+                 else if cp < 0x20 orelse (cp >= 0x7F andalso cp <= 0x9F) then
+                   CharBuf.pushString (buf, "\\u" ^ hex4 cp)
+                 else if not (canEncode (enc, cp)) then
+                   pushCodeUnit cp
+                 else
+                   CharBuf.pushSubstring (buf, Substring.substring (s1, i, len));
+                 loop (i + len))
           end
     in
-      loop (0, [])
+      loop 0
     end
 
   fun serializeJson (p : params, seq : Xdm.seq) : string =

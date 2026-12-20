@@ -1,6 +1,6 @@
 # structure PlTabling
 
-[Prolog front end and WAM-lite compiler](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **PlTabling**
+[Prolog front end and WAM-lite compiler](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **PlTabling**
 
 |  |  |
 | --- | --- |
@@ -32,7 +32,7 @@ What each means is on [`PL_TABLING`](../sig/PL_TABLING.md); the types are this s
 | type | [`entry_id`](../sig/PL_TABLING.md#type-entry_id) | `int` |
 | type | [`residual_clause`](../sig/PL_TABLING.md#type-residual_clause) | `{ansIdx : int, answerSkel : PlTerm.term vector, callSkel : PlTerm.term vector, delayLists : delay_lit list list, entryId : int, pi : {arity : int, module : string, name : string}}` |
 | type | [`scc_meta`](../sig/PL_TABLING.md#type-scc_meta) | `{dfn : int ref, inStack : bool ref, leader : int ref, lowlink : int ref}` |
-| type | [`state`](../sig/PL_TABLING.md#type-state) | `{entries : {answers : answer_rec list ref, callKey : string, callSkel : PlTerm.term vector, consumers : consumer list ref, deleted : bool ref, depEntries : int list ref, depPis : {arity : int, module : string, name : string} list ref, dependents : int list ref, directlyInvalid : bool ref, id : int, incremental : bool, invalid : bool ref, negWaiters : (int * int) list ref, nextAnsIdx : int ref, notifiedFailed : bool ref, notifiedTrue : bool ref, pi : {arity : int, module : string, name : string}, posWaiters : (int * int * int) list ref, prevAnswerKeys : string list ref, scc : scc_meta, status : status ref, subsumption : subsumption} option DynArray.t, index : int StringTable.table}` |
+| type | [`state`](../sig/PL_TABLING.md#type-state) | `{entries : {answerKeys : int list StringTable.table ref, answers : answer_rec DynArray.t, callKey : string, callSkel : PlTerm.term vector, consumersRev : consumer list ref, deleted : bool ref, depEntries : int list ref, depPis : {arity : int, module : string, name : string} list ref, dependents : int list ref, directlyInvalid : bool ref, id : int, incremental : bool, invalid : bool ref, negWaiters : (int * int) list ref, nextAnsIdx : int ref, notifiedFailed : bool ref, notifiedTrue : bool ref, pi : {arity : int, module : string, name : string}, posWaiters : (int * int * int) list ref, prevAnswerKeys : string list ref, scc : scc_meta, status : status ref, subsumption : subsumption} option DynArray.t, index : int StringTable.table}` |
 | datatype | [`status`](../sig/PL_TABLING.md#type-status) | `Fresh` &#124; `Active` &#124; `Complete` &#124; `Invalid` |
 | datatype | [`subsumption`](../sig/PL_TABLING.md#type-subsumption) | `SubVariant` &#124; `SubLattice` &#124; `SubMin` &#124; `SubMax` &#124; `SubSum` &#124; `SubPo` &#124; `SubFirst` &#124; `SubLast` |
 | datatype | [`truth_val`](../sig/PL_TABLING.md#type-truth_val) | `TruthTrue` &#124; `TruthFalse` &#124; `TruthUndefined` |

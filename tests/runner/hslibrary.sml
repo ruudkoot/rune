@@ -487,7 +487,7 @@ struct
         let val path = fromRoot (share ^ "/pristine/" ^ file)
             val bytes = binary path
         in
-          if Hex.encodeString (Sha256.digest bytes) = sha then ()
+          if Hex.encode (Sha256.digestString bytes) = sha then ()
           else fail (job ^ file ^ " is not the Report's text that MANIFEST.tsv records (sha256)")
         end
       val listed = List.map #1 files

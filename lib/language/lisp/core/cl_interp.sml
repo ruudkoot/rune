@@ -1676,6 +1676,21 @@ struct
           in if n <= 0 then iFail (errFn, "STREAM-ERROR", "Short write error", [("STREAM", iStreamVal strm)]) else lp (off + n) end
     in lp 0 end
 
+  fun iUnreadBytesFd (inBuf, inPos, bs : Word8.word list) : unit =
+    case bs of
+      [] => ()
+    | _ =>
+        let
+          val cur = !inBuf
+          val pos = !inPos
+          val rem =
+            if pos >= Word8Vector.length cur then Word8Vector.fromList []
+            else Word8VectorSlice.vector (Word8VectorSlice.slice (cur, pos, NONE))
+        in
+          inBuf := Word8Vector.concat [Word8Vector.fromList bs, rem];
+          inPos := 0
+        end
+
   fun iReadCharFd (errFn, extFmt, inBuf, inPos, fd, strm) : int option =
     case iReadByteFd (errFn, inBuf, inPos, fd, strm) of
       NONE => NONE
@@ -1684,24 +1699,33 @@ struct
         else
           let val i0 = Word8.toInt b0 in
             if i0 < 128 then SOME i0
-            else if i0 >= 192 andalso i0 < 224 then
-              (case iReadByteFd (errFn, inBuf, inPos, fd, strm) of
-                 SOME b1 => SOME (Word.toInt (Word.orb (Word.<< (Word.andb (Word.fromInt i0, 0wx1F), 0w6), Word.andb (Word.fromInt (Word8.toInt b1), 0wx3F))))
-               | NONE => SOME 0xFFFD)
-            else if i0 >= 224 andalso i0 < 240 then
-              (case (iReadByteFd (errFn, inBuf, inPos, fd, strm), iReadByteFd (errFn, inBuf, inPos, fd, strm)) of
-                 (SOME b1, SOME b2) =>
-                   SOME (Word.toInt (Word.orb (Word.<< (Word.andb (Word.fromInt i0, 0wx0F), 0w12),
-                         Word.orb (Word.<< (Word.andb (Word.fromInt (Word8.toInt b1), 0wx3F), 0w6), Word.andb (Word.fromInt (Word8.toInt b2), 0wx3F)))))
-               | _ => SOME 0xFFFD)
-            else if i0 >= 240 andalso i0 < 248 then
-              (case (iReadByteFd (errFn, inBuf, inPos, fd, strm), iReadByteFd (errFn, inBuf, inPos, fd, strm), iReadByteFd (errFn, inBuf, inPos, fd, strm)) of
-                 (SOME b1, SOME b2, SOME b3) =>
-                   SOME (Word.toInt (Word.orb (Word.<< (Word.andb (Word.fromInt i0, 0wx07), 0w18),
-                         Word.orb (Word.<< (Word.andb (Word.fromInt (Word8.toInt b1), 0wx3F), 0w12),
-                         Word.orb (Word.<< (Word.andb (Word.fromInt (Word8.toInt b2), 0wx3F), 0w6), Word.andb (Word.fromInt (Word8.toInt b3), 0wx3F))))))
-               | _ => SOME 0xFFFD)
-            else SOME 0xFFFD
+            else
+              case Utf8.leadWidth i0 of
+                NONE => SOME Utf8.replacement
+              | SOME w =>
+                  let
+                    fun readRest (k, acc) =
+                      if k <= 0 then List.rev acc
+                      else
+                        case iReadByteFd (errFn, inBuf, inPos, fd, strm) of
+                          NONE => List.rev acc
+                        | SOME b => readRest (k - 1, b :: acc)
+                    val bs = b0 :: readRest (w - 1, [])
+                    val s = Byte.bytesToString (Word8Vector.fromList bs)
+                  in
+                    case Utf8.decode (s, 0) of
+                      SOME (cp, _) => SOME cp
+                    | NONE =>
+                        let
+                          val (_, consumed) = Utf8.next (s, 0)
+                          val extra =
+                            if consumed < List.length bs then List.drop (bs, consumed)
+                            else []
+                        in
+                          iUnreadBytesFd (inBuf, inPos, extra);
+                          SOME Utf8.replacement
+                        end
+                  end
           end
 
   fun iBpe f = if #elemCharP f then 1 else Int.max (1, (#elemBits f + 7) div 8)
@@ -2545,63 +2569,9 @@ struct
         else VComp (RSFlo sre, RSFlo sim)
       end
 
-  fun cexp ({re = x, im = y} : Complex.t) : Complex.t =
-    if Real.== (y, 0.0) then {re = Math.exp x, im = y}
-    else
-      let val r = Math.exp x in
-        {re = r * Math.cos y, im = r * Math.sin y}
-      end
-
-  fun cln ({re = x, im = y} : Complex.t) : Complex.t =
-    let
-      val r =
-        if (not (Real.isFinite x) andalso not (Real.isNan x))
-           orelse (not (Real.isFinite y) andalso not (Real.isNan y)) then
-          Real.posInf
-        else if Real.isNan x orelse Real.isNan y then
-          nanVal
-        else
-          let
-            val ax = Real.abs x
-            val ay = Real.abs y
-            val m = Real.max (ax, ay)
-            val n = Real.min (ax, ay)
-          in
-            if Real.== (m, 0.0) then Real.negInf
-            else let val ratio = n / m in Math.ln m + 0.5 * Math.ln (1.0 + ratio * ratio) end
-          end
-      val theta = Math.atan2 (y, x)
-    in
-      {re = r, im = theta}
-    end
-
-  fun csqrt ({re = x, im = y} : Complex.t) : Complex.t =
-    if Real.isNan x orelse Real.isNan y then {re = nanVal, im = nanVal}
-    else if Real.== (x, 0.0) andalso Real.== (y, 0.0) then
-      {re = 0.0, im = Real.copySign (0.0, y)}
-    else if (not (Real.isFinite y)) andalso (not (Real.isNan y)) then
-      {re = Real.posInf, im = y}
-    else if (not (Real.isFinite x)) andalso (not (Real.isNan x)) then
-      if x < 0.0 then {re = 0.0, im = Real.copySign (Real.posInf, y)}
-      else {re = Real.posInf, im = Real.copySign (0.0, y)}
-    else
-      let val r = Complex.abs {re = x, im = y} in
-        if x >= 0.0 then
-          let
-            val u = Math.sqrt (0.5 * r + 0.5 * x)
-            val v = if Real.== (u, 0.0) then Real.copySign (0.0, y) else y / (2.0 * u)
-          in
-            {re = u, im = v}
-          end
-        else
-          let
-            val vMag = Math.sqrt (0.5 * r - 0.5 * x)
-            val v = Real.copySign (vMag, y)
-            val u = if Real.== (vMag, 0.0) then 0.0 else Real.abs y / (2.0 * vMag)
-          in
-            {re = u, im = v}
-          end
-      end
+  val cexp : Complex.t -> Complex.t = Complex.exp
+  val cln : Complex.t -> Complex.t = Complex.ln
+  val csqrt : Complex.t -> Complex.t = Complex.sqrt
 
   fun casin (z as {re = x, im = y} : Complex.t) : Complex.t =
     if Real.isNan x orelse Real.isNan y then {re = nanVal, im = nanVal}
@@ -2696,18 +2666,8 @@ struct
         {re = 0.5 * #re d, im = 0.5 * #im d}
       end
 
-  fun gcdIntInf (a : IntInf.int, b : IntInf.int) : IntInf.int =
-    let
-      fun g (x, y) =
-        if y = 0 then x
-        else g (y, IntInf.rem (x, y))
-    in
-      g (IntInf.abs a, IntInf.abs b)
-    end
-
-  fun lcmIntInf (a : IntInf.int, b : IntInf.int) : IntInf.int =
-    if a = 0 orelse b = 0 then 0
-    else IntInf.abs (IntInf.* (IntInf.quot (a, gcdIntInf (a, b)), b))
+  val gcdIntInf : IntInf.int * IntInf.int -> IntInf.int = Rational.gcd
+  val lcmIntInf : IntInf.int * IntInf.int -> IntInf.int = Rational.lcm
 
   fun isqrtIntInf (n : IntInf.int) : IntInf.int =
     if n = 0 then 0
@@ -3014,6 +2974,66 @@ struct
           raise ExCondition cond
         end
       fun boolVal b = if b then VT else VNil
+      fun iDivRoundMode (vm, applyVal, nm, span, mode : string, numVal : value, denVal : value) : value list =
+        let
+          fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
+          fun extractNum (v : value) : Rational.t * bool * bool =
+            case v of
+              VFix z => (Rational.fromIntInf z, false, false)
+            | VRat r => (r, false, false)
+            | VSFloat x =>
+                (case Rational.fromRealExact x of
+                   SOME r => (r, true, true)
+                 | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+            | VDFloat x =>
+                (case Rational.fromRealExact x of
+                   SOME r => (r, true, false)
+                 | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
+            | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
+          val (rNum, isFloat, isSF) = extractNum numVal
+          val (rDen, isFloat2, isSF2) = extractNum denVal
+          val () = if Rational.isZero rDen then err ("DIVISION-BY-ZERO", nm ^ ": division by zero") else ()
+          val qRat = Rational./ (rNum, rDen)
+          val qInt =
+            case mode of
+              "floor" => Rational.floor qRat
+            | "ceiling" => Rational.ceil qRat
+            | "truncate" => Rational.trunc qRat
+            | _ => Rational.round qRat
+          val remRat = Rational.- (rNum, Rational.* (Rational.fromIntInf qInt, rDen))
+          val remVal =
+            if isFloat orelse isFloat2 then
+              let val rr = Rational.toReal remRat in
+                if not isFloat andalso isSF2 orelse (isFloat andalso isSF andalso not (isFloat2 andalso not isSF2)) then
+                  VSFloat (roundF32 rr)
+                else VDFloat rr
+              end
+            else if Rational.isInt remRat then VFix (Rational.num remRat)
+            else VRat remRat
+        in
+          [VFix qInt, remVal]
+        end
+      fun makeStreamCondFn (vm, applyVal, span) (ty, msg, slots) =
+        let val c = makeCond (clSym ty, msg, slots) in
+          ignore (raiseErrorCondition (vm, applyVal, c, span));
+          ExCondition c
+        end
+      fun needStream (vm, applyVal, nm, span) v =
+        case v of
+          VOpaque (ExInterpStream s) => s
+        | _ => errPrim (vm, applyVal, span, "TYPE-ERROR", nm ^ ": expected stream")
+      fun resolveInStream (vm, applyVal, nm, span) v =
+        case v of
+          VNil => iCurStdIn vm
+        | VT => iCurTermIo vm
+        | VOpaque (ExInterpStream s) => s
+        | _ => errPrim (vm, applyVal, span, "TYPE-ERROR", nm ^ ": expected input stream")
+      fun resolveOutStream (vm, applyVal, nm, span) v =
+        case v of
+          VNil => iCurStdOut vm
+        | VT => iCurTermIo vm
+        | VOpaque (ExInterpStream s) => s
+        | _ => errPrim (vm, applyVal, span, "TYPE-ERROR", nm ^ ": expected output stream")
     in
       reg ("$apply", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
@@ -4578,364 +4598,22 @@ fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected 
               [VFix (List.foldl (fn (v, acc) => lcmIntInf (acc, fixInt v)) 1 xs)]
         end
       );
-      reg ("floor", fn ({vm, applyVal, execPrim, nm, span}, args) =>
-        let
-        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-          fun divRoundMode (mode : string, numVal : value, denVal : value) : value list =
-            let
-              val (rNum, isFloat, isSF) =
-                case numVal of
-                  VFix z => (Rational.fromIntInf z, false, false)
-                | VRat r => (r, false, false)
-                | VSFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, true)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | VDFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, false)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
-              val (rDen, isFloat2, isSF2) =
-                case denVal of
-                  VFix z => (Rational.fromIntInf z, false, false)
-                | VRat r => (r, false, false)
-                | VSFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, true)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | VDFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, false)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
-              val () = if Rational.isZero rDen then err ("DIVISION-BY-ZERO", nm ^ ": division by zero") else ()
-              val qRat = Rational./ (rNum, rDen)
-              val qInt =
-                case mode of
-                  "floor" => Rational.floor qRat
-                | "ceiling" => Rational.ceil qRat
-                | "truncate" => Rational.trunc qRat
-                | _ => Rational.round qRat
-              val remRat = Rational.- (rNum, Rational.* (Rational.fromIntInf qInt, rDen))
-              val remVal =
-                if isFloat orelse isFloat2 then
-                  let val rr = Rational.toReal remRat in
-                    if not isFloat andalso isSF2 orelse (isFloat andalso isSF andalso not (isFloat2 andalso not isSF2)) then
-                      VSFloat (roundF32 rr)
-                    else VDFloat rr
-                  end
-                else if Rational.isInt remRat then VFix (Rational.num remRat)
-                else VRat remRat
-            in
-              [VFix qInt, remVal]
-            end
-
-        in
-          case args of
-            [x] => divRoundMode ("floor", x, VFix 1)
-          | [x, y] => divRoundMode ("floor", x, y)
-          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
-        end
-      );
-      reg ("ceiling", fn ({vm, applyVal, execPrim, nm, span}, args) =>
-        let
-        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-          fun divRoundMode (mode : string, numVal : value, denVal : value) : value list =
-            let
-              val (rNum, isFloat, isSF) =
-                case numVal of
-                  VFix z => (Rational.fromIntInf z, false, false)
-                | VRat r => (r, false, false)
-                | VSFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, true)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | VDFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, false)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
-              val (rDen, isFloat2, isSF2) =
-                case denVal of
-                  VFix z => (Rational.fromIntInf z, false, false)
-                | VRat r => (r, false, false)
-                | VSFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, true)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | VDFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, false)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
-              val () = if Rational.isZero rDen then err ("DIVISION-BY-ZERO", nm ^ ": division by zero") else ()
-              val qRat = Rational./ (rNum, rDen)
-              val qInt =
-                case mode of
-                  "floor" => Rational.floor qRat
-                | "ceiling" => Rational.ceil qRat
-                | "truncate" => Rational.trunc qRat
-                | _ => Rational.round qRat
-              val remRat = Rational.- (rNum, Rational.* (Rational.fromIntInf qInt, rDen))
-              val remVal =
-                if isFloat orelse isFloat2 then
-                  let val rr = Rational.toReal remRat in
-                    if not isFloat andalso isSF2 orelse (isFloat andalso isSF andalso not (isFloat2 andalso not isSF2)) then
-                      VSFloat (roundF32 rr)
-                    else VDFloat rr
-                  end
-                else if Rational.isInt remRat then VFix (Rational.num remRat)
-                else VRat remRat
-            in
-              [VFix qInt, remVal]
-            end
-
-        in
-          case args of
-            [x] => divRoundMode ("ceiling", x, VFix 1)
-          | [x, y] => divRoundMode ("ceiling", x, y)
-          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
-        end
-      );
-      reg ("truncate", fn ({vm, applyVal, execPrim, nm, span}, args) =>
-        let
-        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-          fun divRoundMode (mode : string, numVal : value, denVal : value) : value list =
-            let
-              val (rNum, isFloat, isSF) =
-                case numVal of
-                  VFix z => (Rational.fromIntInf z, false, false)
-                | VRat r => (r, false, false)
-                | VSFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, true)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | VDFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, false)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
-              val (rDen, isFloat2, isSF2) =
-                case denVal of
-                  VFix z => (Rational.fromIntInf z, false, false)
-                | VRat r => (r, false, false)
-                | VSFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, true)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | VDFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, false)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
-              val () = if Rational.isZero rDen then err ("DIVISION-BY-ZERO", nm ^ ": division by zero") else ()
-              val qRat = Rational./ (rNum, rDen)
-              val qInt =
-                case mode of
-                  "floor" => Rational.floor qRat
-                | "ceiling" => Rational.ceil qRat
-                | "truncate" => Rational.trunc qRat
-                | _ => Rational.round qRat
-              val remRat = Rational.- (rNum, Rational.* (Rational.fromIntInf qInt, rDen))
-              val remVal =
-                if isFloat orelse isFloat2 then
-                  let val rr = Rational.toReal remRat in
-                    if not isFloat andalso isSF2 orelse (isFloat andalso isSF andalso not (isFloat2 andalso not isSF2)) then
-                      VSFloat (roundF32 rr)
-                    else VDFloat rr
-                  end
-                else if Rational.isInt remRat then VFix (Rational.num remRat)
-                else VRat remRat
-            in
-              [VFix qInt, remVal]
-            end
-
-        in
-          case args of
-            [x] => divRoundMode ("truncate", x, VFix 1)
-          | [x, y] => divRoundMode ("truncate", x, y)
-          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
-        end
-      );
-      reg ("round", fn ({vm, applyVal, execPrim, nm, span}, args) =>
-        let
-        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-          fun divRoundMode (mode : string, numVal : value, denVal : value) : value list =
-            let
-              val (rNum, isFloat, isSF) =
-                case numVal of
-                  VFix z => (Rational.fromIntInf z, false, false)
-                | VRat r => (r, false, false)
-                | VSFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, true)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | VDFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, false)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
-              val (rDen, isFloat2, isSF2) =
-                case denVal of
-                  VFix z => (Rational.fromIntInf z, false, false)
-                | VRat r => (r, false, false)
-                | VSFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, true)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | VDFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, false)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
-              val () = if Rational.isZero rDen then err ("DIVISION-BY-ZERO", nm ^ ": division by zero") else ()
-              val qRat = Rational./ (rNum, rDen)
-              val qInt =
-                case mode of
-                  "floor" => Rational.floor qRat
-                | "ceiling" => Rational.ceil qRat
-                | "truncate" => Rational.trunc qRat
-                | _ => Rational.round qRat
-              val remRat = Rational.- (rNum, Rational.* (Rational.fromIntInf qInt, rDen))
-              val remVal =
-                if isFloat orelse isFloat2 then
-                  let val rr = Rational.toReal remRat in
-                    if not isFloat andalso isSF2 orelse (isFloat andalso isSF andalso not (isFloat2 andalso not isSF2)) then
-                      VSFloat (roundF32 rr)
-                    else VDFloat rr
-                  end
-                else if Rational.isInt remRat then VFix (Rational.num remRat)
-                else VRat remRat
-            in
-              [VFix qInt, remVal]
-            end
-
-        in
-          case args of
-            [x] => divRoundMode ("round", x, VFix 1)
-          | [x, y] => divRoundMode ("round", x, y)
-          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
-        end
-      );
-      reg ("mod", fn ({vm, applyVal, execPrim, nm, span}, args) =>
-        let
-        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-          fun divRoundMode (mode : string, numVal : value, denVal : value) : value list =
-            let
-              val (rNum, isFloat, isSF) =
-                case numVal of
-                  VFix z => (Rational.fromIntInf z, false, false)
-                | VRat r => (r, false, false)
-                | VSFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, true)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | VDFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, false)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
-              val (rDen, isFloat2, isSF2) =
-                case denVal of
-                  VFix z => (Rational.fromIntInf z, false, false)
-                | VRat r => (r, false, false)
-                | VSFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, true)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | VDFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, false)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
-              val () = if Rational.isZero rDen then err ("DIVISION-BY-ZERO", nm ^ ": division by zero") else ()
-              val qRat = Rational./ (rNum, rDen)
-              val qInt =
-                case mode of
-                  "floor" => Rational.floor qRat
-                | "ceiling" => Rational.ceil qRat
-                | "truncate" => Rational.trunc qRat
-                | _ => Rational.round qRat
-              val remRat = Rational.- (rNum, Rational.* (Rational.fromIntInf qInt, rDen))
-              val remVal =
-                if isFloat orelse isFloat2 then
-                  let val rr = Rational.toReal remRat in
-                    if not isFloat andalso isSF2 orelse (isFloat andalso isSF andalso not (isFloat2 andalso not isSF2)) then
-                      VSFloat (roundF32 rr)
-                    else VDFloat rr
-                  end
-                else if Rational.isInt remRat then VFix (Rational.num remRat)
-                else VRat remRat
-            in
-              [VFix qInt, remVal]
-            end
-
-        in
-          case args of
-            [x, y] => [List.nth (divRoundMode ("floor", x, y), 1)]
-          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
-        end
-      );
-      reg ("rem", fn ({vm, applyVal, execPrim, nm, span}, args) =>
-        let
-        fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-          fun divRoundMode (mode : string, numVal : value, denVal : value) : value list =
-            let
-              val (rNum, isFloat, isSF) =
-                case numVal of
-                  VFix z => (Rational.fromIntInf z, false, false)
-                | VRat r => (r, false, false)
-                | VSFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, true)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | VDFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, false)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
-              val (rDen, isFloat2, isSF2) =
-                case denVal of
-                  VFix z => (Rational.fromIntInf z, false, false)
-                | VRat r => (r, false, false)
-                | VSFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, true)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | VDFloat x =>
-                    (case Rational.fromRealExact x of
-                       SOME r => (r, true, false)
-                     | NONE => err ("ARITHMETIC-ERROR", nm ^ ": non-finite float"))
-                | _ => err ("TYPE-ERROR", nm ^ ": expected real number")
-              val () = if Rational.isZero rDen then err ("DIVISION-BY-ZERO", nm ^ ": division by zero") else ()
-              val qRat = Rational./ (rNum, rDen)
-              val qInt =
-                case mode of
-                  "floor" => Rational.floor qRat
-                | "ceiling" => Rational.ceil qRat
-                | "truncate" => Rational.trunc qRat
-                | _ => Rational.round qRat
-              val remRat = Rational.- (rNum, Rational.* (Rational.fromIntInf qInt, rDen))
-              val remVal =
-                if isFloat orelse isFloat2 then
-                  let val rr = Rational.toReal remRat in
-                    if not isFloat andalso isSF2 orelse (isFloat andalso isSF andalso not (isFloat2 andalso not isSF2)) then
-                      VSFloat (roundF32 rr)
-                    else VDFloat rr
-                  end
-                else if Rational.isInt remRat then VFix (Rational.num remRat)
-                else VRat remRat
-            in
-              [VFix qInt, remVal]
-            end
-
-        in
-          case args of
-            [x, y] => [List.nth (divRoundMode ("truncate", x, y), 1)]
-          | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
-        end
-      );
+      let
+        fun regDivRound (name : string, mode : string, remOnly : bool) : unit =
+          reg (name, fn ({vm, applyVal, execPrim, nm, span}, args) =>
+            case (remOnly, args) of
+              (false, [x]) => iDivRoundMode (vm, applyVal, nm, span, mode, x, VFix 1)
+            | (false, [x, y]) => iDivRoundMode (vm, applyVal, nm, span, mode, x, y)
+            | (true, [x, y]) => [List.nth (iDivRoundMode (vm, applyVal, nm, span, mode, x, y), 1)]
+            | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm))
+      in
+        regDivRound ("floor", "floor", false);
+        regDivRound ("ceiling", "ceiling", false);
+        regDivRound ("truncate", "truncate", false);
+        regDivRound ("round", "round", false);
+        regDivRound ("mod", "floor", true);
+        regDivRound ("rem", "truncate", true)
+      end;
       reg ("ash", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
@@ -6398,9 +6076,17 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
                       | SOME e =>
                           if e = "." orelse e = ".." then lp acc
                           else if not onlyDirs then lp (e :: acc)
-                          else if ((OS.FileSys.isDir (joinP (dPath, e))) handle OS.SysErr _ => false) then lp (e :: acc)
-                          else lp acc
-                  in lp [] end handle OS.SysErr _ => []
+                          else
+                            let
+                              val p = joinP (dPath, e)
+                              val isLnk = (OS.FileSys.isLink p) handle OS.SysErr _ => false
+                              val isD = (not isLnk) andalso ((OS.FileSys.isDir p) handle OS.SysErr _ => false)
+                            in
+                              if isD then lp (e :: acc) else lp acc
+                            end
+                  in
+                    lp [] handle exn => (OS.FileSys.closeDir ds handle _ => (); raise exn)
+                  end handle OS.SysErr _ => []
                 val wantDirsOnly = not (Option.isSome nmPat) andalso not (Option.isSome tpPat)
                 fun collectLeaf (curDir, acc) =
                   if wantDirsOnly then
@@ -6453,13 +6139,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
                         let val next = joinP (curDir, seg) in
                           if ((OS.FileSys.isDir next) handle OS.SysErr _ => false) then walk (next, rest, acc) else acc
                         end
-                fun insertSort (x, []) = [x]
-                  | insertSort (x, y :: ys) =
-                      case String.compare (x, y) of
-                        LESS => x :: y :: ys
-                      | EQUAL => y :: ys
-                      | GREATER => y :: insertSort (x, ys)
-                val paths = List.foldl insertSort [] (walk ("/", dirSegs, []))
+                val paths = ListSort.sortUnique String.compare (walk ("/", dirSegs, []))
               in
                 [valuesToList (List.map VPath paths)]
               end
@@ -8355,9 +8035,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
                              raise ExCondition cond
                            )
                            val txt =
-                             (let val ins = TextIO.openIn path in
-                                TextIO.inputAll ins before TextIO.closeIn ins
-                              end)
+                             FileIo.readText path
                              handle OS.SysErr (msg, _) =>
                                       raiseCond (makeCond (clSym "FILE-ERROR", "load: cannot open " ^ path ^ ": " ^ msg, [("PATHNAME", pathV)]))
                                   | IO.Io {name, ...} =>
@@ -9128,8 +8806,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
                            let
                              val s = case interpStrOpt inSpecV of SOME x => x | NONE => err ("TYPE-ERROR", "%os-run-program: bad input spec")
                              val tmp = OS.FileSys.tmpName ()
-                             val outs = TextIO.openOut tmp
-                             val () = (TextIO.output (outs, s); TextIO.closeOut outs)
+                             val () = FileIo.writeText (tmp, s)
                              val () = tmpFiles := tmp :: !tmpFiles
                            in
                              SOME (trackFd (Posix.FileSys.openf (tmp, Posix.FileSys.O_RDONLY, Posix.FileSys.O.flags [])))
@@ -9178,7 +8855,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
                   case st of Posix.Process.W_EXITED => 0 | Posix.Process.W_EXITSTATUS w => Word8.toInt w
                            | Posix.Process.W_SIGNALED s => 128 + SysWord.toInt (Posix.Signal.toWord s)
                            | Posix.Process.W_STOPPED s => 128 + SysWord.toInt (Posix.Signal.toWord s)
-                fun readTmp p = let val ins = TextIO.openIn p in TextIO.inputAll ins before TextIO.closeIn ins end
+                fun readTmp p = FileIo.readText p
               in
                 if waitP then
                   let
@@ -9260,11 +8937,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
           case args of
             [pathV, dirV, bitsV, signedV, charPV, ifExV, ifDneV, extFmtV] => 
               let
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
                 val path = case interpStrOpt pathV of SOME p => p | NONE => err ("TYPE-ERROR", "open: expected pathname")
                 val dirNm = case dirV of VSym {name, ...} => name | _ => "INPUT"
                 val dir = if dirNm = "INPUT" then ISIn else if dirNm = "OUTPUT" then ISOut else if dirNm = "IO" then ISInOut else ISProbe
@@ -9323,11 +8996,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
           case args of
             [lstV] => 
               let
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
                 val xs =
                   case listToValues lstV of
                     SOME vs => vs
@@ -9351,11 +9020,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
           case args of
             [lstV] => 
               let
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
                 val xs =
                   case listToValues lstV of
                     SOME vs => vs
@@ -9451,11 +9116,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
           case args of
             xs => 
               let
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
                 val strms = List.map (fn v =>
                   case v of
                     VOpaque (ExInterpStream s) =>
@@ -9485,11 +9146,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
           case args of
             xs => 
               let
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
                 val strms = List.map (fn v =>
                   case v of
                     VOpaque (ExInterpStream s) =>
@@ -9519,11 +9176,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
           case args of
             [inpV, outpV] => 
               let
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
                 val inp = case inpV of VOpaque (ExInterpStream s) => if iInputP (raiseStreamCond, s) then s else err ("TYPE-ERROR", "make-two-way-stream: expected input stream")
                                      | _ => err ("TYPE-ERROR", "make-two-way-stream: expected stream")
                 val outp = case outpV of VOpaque (ExInterpStream s) => if iOutputP (raiseStreamCond, s) then s else err ("TYPE-ERROR", "make-two-way-stream: expected output stream")
@@ -9561,11 +9214,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
           case args of
             [inpV, outpV] => 
               let
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
                 val inp = case inpV of VOpaque (ExInterpStream s) => if iInputP (raiseStreamCond, s) then s else err ("TYPE-ERROR", "make-echo-stream: expected input stream")
                                      | _ => err ("TYPE-ERROR", "make-echo-stream: expected stream")
                 val outp = case outpV of VOpaque (ExInterpStream s) => if iOutputP (raiseStreamCond, s) then s else err ("TYPE-ERROR", "make-echo-stream: expected output stream")
@@ -9634,14 +9283,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("input-stream-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun needS v =
-                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+                val needS = needStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -9652,14 +9296,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("output-stream-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun needS v =
-                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+                val needS = needStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -9670,8 +9309,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("open-stream-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun needS v =
-                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+                val needS = needStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -9682,14 +9320,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("interactive-stream-p", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun needS v =
-                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+                val needS = needStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -9700,14 +9333,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("stream-element-type", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun needS v =
-                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+                val needS = needStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -9718,14 +9346,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("stream-external-format", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun needS v =
-                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+                val needS = needStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -9736,14 +9359,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("file-length", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun needS v =
-                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+                val needS = needStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -9755,14 +9373,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("file-position", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun needS v =
-                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+                val needS = needStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -9775,14 +9388,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("file-string-length", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun needS v =
-                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+                val needS = needStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -9794,18 +9402,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-read-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveIn v =
-                  case v of
-                    VNil => iCurStdIn vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+                val resolveIn = resolveInStream (vm, applyVal, nm, span)
 
                 fun isTruthyV VNil = false | isTruthyV _ = true
 
@@ -9823,18 +9422,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("read-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveIn v =
-                  case v of
-                    VNil => iCurStdIn vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+                val resolveIn = resolveInStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -9849,18 +9439,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-read-char-no-hang", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveIn v =
-                  case v of
-                    VNil => iCurStdIn vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+                val resolveIn = resolveInStream (vm, applyVal, nm, span)
 
                 fun isTruthyV VNil = false | isTruthyV _ = true
 
@@ -9879,18 +9460,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("read-char-no-hang", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveIn v =
-                  case v of
-                    VNil => iCurStdIn vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+                val resolveIn = resolveInStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -9906,18 +9478,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-peek-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveIn v =
-                  case v of
-                    VNil => iCurStdIn vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+                val resolveIn = resolveInStream (vm, applyVal, nm, span)
 
                 fun isTruthyV VNil = false | isTruthyV _ = true
 
@@ -9935,18 +9498,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("peek-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveIn v =
-                  case v of
-                    VNil => iCurStdIn vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+                val resolveIn = resolveInStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -9964,18 +9518,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-unread-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveIn v =
-                  case v of
-                    VNil => iCurStdIn vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+                val resolveIn = resolveInStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -9989,18 +9534,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("unread-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveIn v =
-                  case v of
-                    VNil => iCurStdIn vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+                val resolveIn = resolveInStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10014,18 +9550,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-read-line-pair", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveIn v =
-                  case v of
-                    VNil => iCurStdIn vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+                val resolveIn = resolveInStream (vm, applyVal, nm, span)
 
                 fun isTruthyV VNil = false | isTruthyV _ = true
 
@@ -10045,18 +9572,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-listen", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveIn v =
-                  case v of
-                    VNil => iCurStdIn vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+                val resolveIn = resolveInStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10067,18 +9585,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("listen", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveIn v =
-                  case v of
-                    VNil => iCurStdIn vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+                val resolveIn = resolveInStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10088,18 +9597,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-clear-input", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveIn v =
-                  case v of
-                    VNil => iCurStdIn vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+                val resolveIn = resolveInStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10110,18 +9610,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("clear-input", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveIn v =
-                  case v of
-                    VNil => iCurStdIn vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected input stream")
+                val resolveIn = resolveInStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10131,18 +9622,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-write-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10154,18 +9636,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("write-char", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10181,18 +9654,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
 fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
 fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10215,18 +9679,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("write-string", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10246,18 +9701,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
 fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
 fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10282,18 +9728,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("write-line", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10312,18 +9749,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-terpri", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10334,18 +9762,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("terpri", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10355,18 +9774,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-fresh-line", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10377,18 +9787,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("fresh-line", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10398,18 +9799,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-finish-output", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10420,18 +9812,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("finish-output", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10441,18 +9824,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-force-output", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10463,18 +9837,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("force-output", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10484,18 +9849,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-clear-output", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10506,18 +9862,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("clear-output", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10527,14 +9874,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-read-byte", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun needS v =
-                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+                val needS = needStream (vm, applyVal, nm, span)
 
                 fun isTruthyV VNil = false | isTruthyV _ = true
 
@@ -10552,14 +9894,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("read-byte", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun needS v =
-                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+                val needS = needStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10576,14 +9913,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
 fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun needS v =
-                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+                val needS = needStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10599,14 +9931,9 @@ fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected 
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
 fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun needS v =
-                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+                val needS = needStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10623,14 +9950,9 @@ fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected 
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
 fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
 fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun needS v =
-                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+                val needS = needStream (vm, applyVal, nm, span)
 
                 fun isCharEt v =
                   case v of VSym {name, ...} => (name = "CHARACTER" orelse name = "BASE-CHAR" orelse name = "STANDARD-CHAR") | _ => false
@@ -10709,14 +10031,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
 fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected integer, got " ^ valueToString v)
 fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", nm ^ ": integer out of range")
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun needS v =
-                  case v of VOpaque (ExInterpStream s) => s | _ => err ("TYPE-ERROR", nm ^ ": expected stream")
+                val needS = needStream (vm, applyVal, nm, span)
 
                 fun isCharEt v =
                   case v of VSym {name, ...} => (name = "CHARACTER" orelse name = "BASE-CHAR" orelse name = "STANDARD-CHAR") | _ => false
@@ -10781,18 +10098,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-prin1", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10803,18 +10111,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-princ", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of
@@ -10834,18 +10133,9 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
       reg ("$stream-print", fn ({vm, applyVal, execPrim, nm, span}, args) =>
         let
         fun err (ty, msg) = errPrim (vm, applyVal, span, ty, msg)
-                fun raiseStreamCond (ty, msg, slots) =
-                  let val c = makeCond (clSym ty, msg, slots) in
-                    ignore (raiseErrorCondition (vm, applyVal, c, span));
-                    ExCondition c
-                  end
+                val raiseStreamCond = makeStreamCondFn (vm, applyVal, span)
 
-                fun resolveOut v =
-                  case v of
-                    VNil => iCurStdOut vm
-                  | VT => iCurTermIo vm
-                  | VOpaque (ExInterpStream s) => s
-                  | _ => err ("TYPE-ERROR", nm ^ ": expected output stream")
+                val resolveOut = resolveOutStream (vm, applyVal, nm, span)
 
         in
           case args of

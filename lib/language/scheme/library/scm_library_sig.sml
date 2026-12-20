@@ -9,7 +9,7 @@
    circular import detection, and `ScmIface`-ready per-library compilation
    units (`M24`).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature SCM_LIBRARY =
 sig
   (* ---- Exceptions and diagnostics ---- *)

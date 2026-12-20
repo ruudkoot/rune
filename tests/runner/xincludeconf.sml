@@ -2,31 +2,9 @@
    harness using lib/xml and lib/xinclude (docs/plans/lib/xml-part2.md, M3). *)
 structure XIncludeConfRunner =
 struct
-  fun trim s =
-    let
-      val n = size s
-      fun lo i = if i < n andalso Char.isSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in
-      if a >= b then "" else String.substring (s, a, b - a)
-    end
-
-  fun readBytesFile path =
-    let
-      val ins = BinIO.openIn path
-      fun loop acc =
-        let val v = BinIO.inputN (ins, 16384)
-        in if Word8Vector.length v = 0 then Word8Vector.concat (List.rev acc) else loop (v :: acc) end
-      val res = loop [] handle ex => (BinIO.closeIn ins; raise ex)
-      val () = BinIO.closeIn ins
-    in
-      res
-    end
-
-  fun fileExists path =
-    OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
+  val trim = Sh.trim
+  val readBytesFile = FileIo.readBytes
+  val fileExists = Sh.exists
 
   fun normalizePath (p : string) : string =
     let
@@ -291,55 +269,31 @@ struct
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val dirRef = ref (case OS.Process.getEnv "RUNE_XINCLUDE_DIR" of SOME d => d | NONE => "/tmp/xinclude-test-suite")
-      val filterRef = ref (NONE : string option)
-      val maxPrintRef = ref 40
+      val maxPrintRef = ref (#maxPrint opts)
       fun parse [] = ()
         | parse ("--dir" :: d :: rest) = (dirRef := d; parse rest)
-        | parse ("--filter" :: f :: rest) = (filterRef := SOME f; parse rest)
         | parse ("--max-failures" :: m :: rest) =
             (case Int.fromString m of SOME n => maxPrintRef := n | NONE => (); parse rest)
         | parse (d :: rest) = (dirRef := d; parse rest)
-      val () = parse args
+      val () = parse (#rest opts)
       val dir = !dirRef
       val cases0 = collectCases dir
-      val cases =
-        case !filterRef of
-          NONE => cases0
-        | SOME f => List.filter (fn tc => String.isSubstring f (#id tc) orelse String.isSubstring f (#href tc)) cases0
-
-      val passN = ref 0
-      val failN = ref 0
-      val skipOptN = ref 0
-      val skipFeatN = ref 0
-      val failuresRev = ref ([] : string list)
-
+      val cases = List.filter (fn tc => ConfHarness.matchesFilter (opts, #id tc) orelse ConfHarness.matchesFilter (opts, #href tc)) cases0
+      val tally = ConfHarness.newTally {suite = "xincludeconf", maxPrint = !maxPrintRef}
       val () =
         List.app
           (fn tc =>
             case runOne tc of
-              ("PASS", _) => passN := !passN + 1
-            | ("SKIP-OPTIONAL", _) => skipOptN := !skipOptN + 1
-            | ("SKIP-FEATURE", _) => skipFeatN := !skipFeatN + 1
-            | ("FAIL", SOME msg) => (failN := !failN + 1; failuresRev := msg :: !failuresRev)
+              ("PASS", _) => ConfHarness.recordPass (tally, #id tc)
+            | ("SKIP-OPTIONAL", _) => ConfHarness.recordSkip (tally, #id tc, "optional")
+            | ("SKIP-FEATURE", _) => ConfHarness.recordSkip (tally, #id tc, "unsupported feature")
+            | ("FAIL", SOME msg) => ConfHarness.recordFail (tally, #id tc, msg)
             | (_, _) => ())
           cases
-
-      val failures = List.rev (!failuresRev)
-      val shown = if List.length failures > !maxPrintRef then List.take (failures, !maxPrintRef) else failures
-      val () = List.app (fn m => print ("  FAIL " ^ m ^ "\n")) shown
-      val () =
-        if List.length failures > !maxPrintRef then
-          print ("  ... (" ^ Int.toString (List.length failures - !maxPrintRef) ^ " more failures omitted)\n")
-        else ()
-      val total = List.length cases
-      val status = if !failN = 0 then "PASS" else "FAIL"
     in
-      print (status ^ " xincludeconf: " ^ Int.toString (!passN) ^ " pass, " ^
-             Int.toString (!failN) ^ " fail, " ^
-             Int.toString (!skipOptN) ^ " skipped (optional), " ^
-             Int.toString (!skipFeatN) ^ " skipped (unsupported feature), " ^
-             Int.toString total ^ " total\n");
-      if !failN = 0 then () else Posix.Process.exit 0w1
+      if OS.Process.isSuccess (ConfHarness.finish tally) then ()
+      else Posix.Process.exit 0w1
     end
 end

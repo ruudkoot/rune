@@ -624,10 +624,10 @@
     },
     {
      "kind": "val",
-     "name": "removeDeclaration",
-     "spec": "val removeDeclaration : doc * int * string -> doc",
-     "doc": "`removeDeclaration (d, ruleIdx, prop)` removes declaration `prop` from top-level\nstyle rule `ruleIdx`.\n\n",
-     "page": "sig/CSS_DOC.md#val-removedeclaration"
+     "name": "deleteDeclaration",
+     "spec": "val deleteDeclaration : doc * int * string -> doc",
+     "doc": "`deleteDeclaration (d, ruleIdx, prop)` deletes declaration `prop` from top-level\nstyle rule `ruleIdx`.\n\n",
+     "page": "sig/CSS_DOC.md#val-deletedeclaration"
     },
     {
      "kind": "val",
@@ -638,10 +638,10 @@
     },
     {
      "kind": "val",
-     "name": "removeItem",
-     "spec": "val removeItem : doc * int -> doc",
-     "doc": "`removeItem (d, idx)` removes the 0-based top-level item `idx` from `d`.\n\n",
-     "page": "sig/CSS_DOC.md#val-removeitem"
+     "name": "deleteItem",
+     "spec": "val deleteItem : doc * int -> doc",
+     "doc": "`deleteItem (d, idx)` deletes the 0-based top-level item `idx` from `d`.\n\n",
+     "page": "sig/CSS_DOC.md#val-deleteitem"
     },
     {
      "kind": "val",
@@ -1227,8 +1227,8 @@
     {
      "kind": "type",
      "name": "span",
-     "spec": "type span = {startByte : int, endByte : int, line : int, col : int}",
-     "doc": "Source location of a token: 0-based byte offsets in the original input and\n1-based line and column numbers.\n\n",
+     "spec": "type span = CssPos.span",
+     "doc": "Source location of a token (`CssPos.span`).\n\n",
      "page": "sig/CSS_SYNTAX.md#type-span"
     },
     {

@@ -1,6 +1,6 @@
 # signature HS_LINT
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_LINT**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; **HS_LINT**
 
 |  |  |
 | --- | --- |
@@ -281,7 +281,7 @@ corrupted, so that the rule must refuse it.
 val replayRules : (string * string) list
 ```
 
-[`replayRules`](#val-replayrules) is each rule of replay with what it holds (Faxén's
+[`replayRules`](#val-replayrules) is each rule of replay with what it holds (Faxen's
 rules and rhc's), its name the first word of its breach's message, in
 brackets: `[bindg] ...`.
 
@@ -334,7 +334,7 @@ It gives what the target check reads with the report. With `records`,
 the checker's evidence records and environment (HsEvidence, HsInfer) and the derived instances it made as trees
 (HsDerive: each one's module, identity and methods), the second
 inference checks those instances' methods as any instance's, each
-record is replayed by Faxén's rules and rhc's ([`replayRules`](#val-replayrules)), the
+record is replayed by Faxen's rules and rhc's ([`replayRules`](#val-replayrules)), the
 derived methods' records too, and the records are then held to the
 inference as claims ([`compare`](#val-compare)); with `claims`, those are too.
 `fault` is as [`compare`](#val-compare)'s, for every rule.

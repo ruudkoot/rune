@@ -511,6 +511,10 @@ struct
       val () = check ("validateCnf rejects out-of-range literal",
         raisesLogicError (fn () =>
           Sat.validateCnf {numVars = 2, clauses = Vector.fromList [Vector.fromList [~3]]}))
+      val dimacsCommentBomb =
+        "c " ^ CharVector.tabulate (Sat.maxDimacsBytes + 64, fn _ => #"x") ^ "\np cnf 1 1\n1 0\n"
+      val () = check ("parseDimacs rejects giant comment-line bomb > maxDimacsBytes",
+        raisesLogicError (fn () => Sat.parseDimacs dimacsCommentBomb))
 
       (* Hard PHP(6,5) under tiny conflict/decision cap -> Unknown cleanly *)
       fun mkPhp (pigeons : int, holes : int) : Sat.cnf =

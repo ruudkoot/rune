@@ -2,7 +2,7 @@
    support layer linker (docs/plans/language/lisp.md, D3, D4, D19-D22, M7, M8).
 
    Included by friend build files (`rlisp.build`,
-   `tests/cl/abi/support_abi.build`) after `lib/compiler/mid.build` and
+   `tests/cl/abi/support_abi.build`) after `lib/compiler/mid_lang.build` and
    `lib/language/lisp/core/core.build` (or `libraries language/lisp`). *)
 files
   cl_support_abi_sig.sml

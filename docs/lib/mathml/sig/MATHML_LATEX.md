@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 5 of 5 entries documented |
+| Documentation | 3 of 3 entries documented |
 | Tests | not listed |
 | Source | [lib/mathml/mathml\_latex\_sig.sml](../../../../lib/mathml/mathml_latex_sig.sml) |
 
@@ -19,39 +19,20 @@ structure MathmlLatex :> MATHML_LATEX
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`MathmlLatex`](../str/MathmlLatex.md) | MathmlLatex: Bidirectional LaTeX math \<-\> Presentation MathML and FontMath.math\_ast bridge (docs/plans/lib/mathml.md, M8). | [lib/mathml/mathml\_latex.sml](../../../../lib/mathml/mathml_latex.sml) |
+| [`MathmlLatex`](../str/MathmlLatex.md) | MathmlLatex: Pure bidirectional LaTeX math \<-\> Presentation MathML converter with no graphics or font dependency (docs/plans/lib/mathml.md, M8). | [lib/mathml/mathml\_latex.sml](../../../../lib/mathml/mathml_latex.sml) |
 
-Bidirectional LaTeX math \<-\> W3C Presentation MathML converter bridging
-`lib/font`'s [`FontMath.math_ast`](../../font/sig/FONT_MATH.md#type-math_ast) and `lib/mathml`.
+Bidirectional LaTeX math \<-\> W3C Presentation MathML converter.
 
 ## Interface
 
 <pre>
 signature MATHML_LATEX =
 sig
-  val <a href="#val-fromfontmath">fromFontMath</a> : FontMath.math_ast -&gt; MathmlTypes.node
-  val <a href="#val-tofontmath">toFontMath</a> : MathmlTypes.node -&gt; FontMath.math_ast
   val <a href="#val-fromlatex">fromLatex</a> : {<a href="#fld-fromlatex.display">display</a> : bool} -&gt; string -&gt; MathmlTypes.document
   val <a href="#val-tolatex">toLatex</a> : MathmlTypes.document -&gt; string
   val <a href="#val-nodetolatex">nodeToLatex</a> : MathmlTypes.node -&gt; string
 end
 </pre>
-
-### <a name="val-fromfontmath"></a>`fromFontMath`
-
-```sml
-val fromFontMath : FontMath.math_ast -> MathmlTypes.node
-```
-
-`fromFontMath ast` converts a [`FontMath.math_ast`](../../font/sig/FONT_MATH.md#type-math_ast) into a Presentation MathML node.
-
-### <a name="val-tofontmath"></a>`toFontMath`
-
-```sml
-val toFontMath : MathmlTypes.node -> FontMath.math_ast
-```
-
-`toFontMath node` converts a Presentation (or Content via `ctop`) MathML node into [`FontMath.math_ast`](../../font/sig/FONT_MATH.md#type-math_ast).
 
 ### <a name="val-fromlatex"></a>`fromLatex`
 
@@ -61,7 +42,7 @@ val fromLatex : {display : bool} -> string -> MathmlTypes.document
 
 `fromLatex {display} src` parses LaTeX math source `src` into a W3C Presentation MathML `document`.
 
-**Raises** [`MathmlError.Error`](../sig/MATHML_ERROR.md#exn-error) (`XmlError`) on LaTeX syntax errors.
+**Raises** [`MathmlError.Error`](../sig/MATHML_ERROR.md#exn-error) (`XmlError`) on LaTeX syntax errors or excessive nesting depth.
 
 **Example** `case #body (MathmlLatex.fromLatex {display = true} "\\frac{1}{2}") of [MathmlTypes.Mfrac _] => true | _ => false`
 
@@ -89,7 +70,7 @@ val nodeToLatex : MathmlTypes.node -> string
 
 ## See also
 
-[`MATHML_TYPES`](../sig/MATHML_TYPES.md), [`MATHML_BUILD`](../sig/MATHML_BUILD.md), `FONT_MATH`
+[`MATHML_TYPES`](../sig/MATHML_TYPES.md), [`MATHML_BUILD`](../sig/MATHML_BUILD.md)
 
 ---
 

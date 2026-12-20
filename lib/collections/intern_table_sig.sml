@@ -36,6 +36,9 @@ sig
   (* `size t` returns the number of distinct keys interned in `t`. *)
   val size : table -> int
 
+  (* `isEmpty t` is `true` iff no keys are interned in `t`. *)
+  val isEmpty : table -> bool
+
   (* `toVector t` snapshots all interned keys in ID order `0 .. size t - 1`. *)
   val toVector : table -> key vector
 

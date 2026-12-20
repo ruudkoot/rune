@@ -30,7 +30,7 @@ What each means is on [`HTML_DOC`](../sig/HTML_DOC.md); the types are this struc
 | val | [`diffStats`](../sig/HTML_DOC.md#val-diffstats) | `doc -> diff_stats` |
 | val | [`findById`](../sig/HTML_DOC.md#val-findbyid) | `doc * string -> path option` |
 | val | [`findElements`](../sig/HTML_DOC.md#val-findelements) | `doc * string -> path list` |
-| val | [`fromDocument`](../sig/HTML_DOC.md#val-fromdocument) | `{escapeNbsp : bool, escapeNonAscii : bool, minimizeBooleanAttrs : bool, preservePreNewline : bool, scripting : bool} -> {baseUri : string option, encoding : WhatwgEncoding.encoding, nodes : Html.doc_node list, quirks : Html.quirks_mode} -> doc` |
+| val | [`fromDocument`](../sig/HTML_DOC.md#val-fromdocument) | `{escapeNbsp : bool, escapeNonAscii : bool, minimizeBooleanAttrs : bool, preservePreNewline : bool, scripting : bool} -> {baseUri : string option, encoding : Encoding.scheme, nodes : Html.doc_node list, quirks : Html.quirks_mode} -> doc` |
 | val | [`insertAfter`](../sig/HTML_DOC.md#val-insertafter) | `doc * path * Html.node -> doc` |
 | val | [`insertBefore`](../sig/HTML_DOC.md#val-insertbefore) | `doc * path * Html.node -> doc` |
 | val | [`parse`](../sig/HTML_DOC.md#val-parse) | `string -> doc` |
@@ -43,7 +43,7 @@ What each means is on [`HTML_DOC`](../sig/HTML_DOC.md); the types are this struc
 | val | [`setAttr`](../sig/HTML_DOC.md#val-setattr) | `doc * path * string * string -> doc` |
 | val | [`setText`](../sig/HTML_DOC.md#val-settext) | `doc * path * string -> doc` |
 | val | [`toBytes`](../sig/HTML_DOC.md#val-tobytes) | `doc -> Word8Vector.vector` |
-| val | [`toDocument`](../sig/HTML_DOC.md#val-todocument) | `doc -> {baseUri : string option, encoding : WhatwgEncoding.encoding, nodes : Html.doc_node list, quirks : Html.quirks_mode}` |
+| val | [`toDocument`](../sig/HTML_DOC.md#val-todocument) | `doc -> {baseUri : string option, encoding : Encoding.scheme, nodes : Html.doc_node list, quirks : Html.quirks_mode}` |
 | val | [`toString`](../sig/HTML_DOC.md#val-tostring) | `doc -> string` |
 | val | [`updateFile`](../sig/HTML_DOC.md#val-updatefile) | `HtmlConfig.config -> string -> (doc -> doc) -> diff_stats` |
 | val | [`writeFile`](../sig/HTML_DOC.md#val-writefile) | `string -> doc -> unit` |

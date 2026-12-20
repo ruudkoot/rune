@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 33 of 33 entries documented |
+| Documentation | 35 of 35 entries documented |
 | Tests | not listed |
 | Source | [lib/sgml/sgml\_doc\_sig.sml](../../../../lib/sgml/sgml_doc_sig.sml) |
 
@@ -14,7 +14,7 @@
 
 ```sml
 signature SGML_DOC
-structure SgmlDoc :> SGML_DOC
+structure SgmlDoc : SGML_DOC
 ```
 
 | Implementation |  | Source |
@@ -63,7 +63,9 @@ sig
   val <a href="#val-parsefile">parseFile</a> : SgmlConfig.config -&gt; string -&gt; doc
   val <a href="#val-tostring">toString</a> : doc -&gt; string
   val <a href="#val-tobytes">toBytes</a> : doc -&gt; Word8Vector.vector
+  val <a href="#val-todocument">toDocument</a> : doc -&gt; Sgml.document
   val <a href="#val-tosgml">toSgml</a> : doc -&gt; Sgml.document
+  val <a href="#val-fromdocument">fromDocument</a> : Sgml.document -&gt; doc
   val <a href="#val-diffstats">diffStats</a> : doc -&gt; diff_stats
   val <a href="#val-validate">validate</a> : doc -&gt; doc
   val <a href="#val-setattr">setAttr</a> : doc * SgmlPath.path * string * string -&gt; doc
@@ -198,13 +200,30 @@ val toBytes : doc -> Word8Vector.vector
 
 `toBytes d` renders `d` in its preserved [`Encoding.scheme`](../../encoding/sig/ENCODING.md#type-scheme) and BOM.
 
+### <a name="val-todocument"></a>`toDocument`
+
+```sml
+val toDocument : doc -> Sgml.document
+```
+
+`toDocument d` projects `d` to its current logical [`Sgml.document`](../sig/SGML.md#type-document).
+
 ### <a name="val-tosgml"></a>`toSgml`
 
 ```sml
 val toSgml : doc -> Sgml.document
 ```
 
-`toSgml d` projects `d` to its current logical [`Sgml.document`](../sig/SGML.md#type-document).
+`toSgml d` is an alias for `toDocument d`.
+
+### <a name="val-fromdocument"></a>`fromDocument`
+
+```sml
+val fromDocument : Sgml.document -> doc
+```
+
+`fromDocument doc` constructs a lossless CST document from a logical
+[`Sgml.document`](../sig/SGML.md#type-document).
 
 ### <a name="val-diffstats"></a>`diffStats`
 

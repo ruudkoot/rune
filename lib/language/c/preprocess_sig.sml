@@ -1,6 +1,6 @@
 (* Target-configured preprocessing without a dependency on a C compiler.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature C_PREPROCESS =
 sig
   (* A caller-supplied include resolver.

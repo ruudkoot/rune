@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 48 of 48 entries documented |
+| Documentation | 49 of 49 entries documented |
 | Tests | not listed |
 | Source | [lib/odf/odf\_odt\_sig.sml](../../../../lib/odf/odf_odt_sig.sml) |
 
@@ -84,6 +84,7 @@ sig
   val <a href="#val-trackedchanges">trackedChanges</a> : document -&gt; tracked_change list
   val <a href="#val-userfields">userFields</a> : document -&gt; (string * string) list
   val <a href="#val-extracttext">extractText</a> : document -&gt; string
+  val <a href="#val-topretty">toPretty</a> : document -&gt; unit Pretty.doc
   val <a href="#val-createeditor">createEditor</a> : {<a href="#fld-createeditor.version">version</a> : OdfNs.odf_version} -&gt; editor
   val <a href="#val-editdocument">editDocument</a> : document -&gt; editor
   val <a href="#val-editbytes">editBytes</a> : Word8Vector.vector -&gt; editor
@@ -99,12 +100,12 @@ sig
   val <a href="#val-setuserfield">setUserField</a> : editor -&gt; {<a href="#fld-setuserfield.name">name</a> : string, <a href="#fld-setuserfield.value">value</a> : string} -&gt; unit
   val <a href="#val-addimage">addImage</a> : editor -&gt; {<a href="#fld-addimage.bytes">bytes</a> : Word8Vector.vector, <a href="#fld-addimage.widthmm">widthMm</a> : real option, <a href="#fld-addimage.heightmm">heightMm</a> : real option, <a href="#fld-addimage.caption">caption</a> : string option} -&gt; string
   val <a href="#val-addmath">addMath</a> : editor -&gt; {<a href="#fld-addmath.formula">formula</a> : OdfMath.mathml, <a href="#fld-addmath.widthmm">widthMm</a> : real, <a href="#fld-addmath.heightmm">heightMm</a> : real} -&gt; string
-  val <a href="#val-addannotation">addAnnotation</a> : editor -&gt; {<a href="#fld-addannotation.creator">creator</a> : string, <a href="#fld-addannotation.date">date</a> : string option, <a href="#fld-addannotation.text">text</a> : string} -&gt; unit
+  val <a href="#val-addcomment">addComment</a> : editor -&gt; {<a href="#fld-addcomment.creator">creator</a> : string, <a href="#fld-addcomment.date">date</a> : string option, <a href="#fld-addcomment.text">text</a> : string} -&gt; unit
   val <a href="#val-addfootnote">addFootnote</a> : editor -&gt; {<a href="#fld-addfootnote.id">id</a> : string, <a href="#fld-addfootnote.citation">citation</a> : string, <a href="#fld-addfootnote.text">text</a> : string} -&gt; unit
   val <a href="#val-setheader">setHeader</a> : editor -&gt; string -&gt; unit
   val <a href="#val-setfooter">setFooter</a> : editor -&gt; string -&gt; unit
-  val <a href="#val-acceptallchanges">acceptAllChanges</a> : editor -&gt; unit
-  val <a href="#val-rejectallchanges">rejectAllChanges</a> : editor -&gt; unit
+  val <a href="#val-acceptallrevisions">acceptAllRevisions</a> : editor -&gt; int
+  val <a href="#val-rejectallrevisions">rejectAllRevisions</a> : editor -&gt; int
   val <a href="#val-committobytes">commitToBytes</a> : OdfPackage.write_options -&gt; editor -&gt; Word8Vector.vector
   val <a href="#val-committofile">commitToFile</a> : OdfPackage.write_options -&gt; editor -&gt; string -&gt; unit
   val <a href="#val-commitatomic">commitAtomic</a> : OdfPackage.write_options -&gt; editor -&gt; string -&gt; unit
@@ -374,6 +375,14 @@ val extractText : document -> string
 
 `extractText doc` extracts full document plain text in reading order.
 
+### <a name="val-topretty"></a>`toPretty`
+
+```sml
+val toPretty : document -> unit Pretty.doc
+```
+
+`toPretty doc` renders a readable document summary as a `unit Pretty.doc`.
+
 ## Creation &amp; Lossless Surgical Editor
 
 ### <a name="val-createeditor"></a>`createEditor`
@@ -551,19 +560,19 @@ val addMath : editor -> {formula : OdfMath.mathml, widthMm : real, heightMm : re
 | <a name="fld-addmath.widthmm"></a>`widthMm` | `real` |  |
 | <a name="fld-addmath.heightmm"></a>`heightMm` | `real` |  |
 
-### <a name="val-addannotation"></a>`addAnnotation`
+### <a name="val-addcomment"></a>`addComment`
 
 ```sml
-val addAnnotation : editor -> {creator : string, date : string option, text : string} -> unit
+val addComment : editor -> {creator : string, date : string option, text : string} -> unit
 ```
 
-`addAnnotation ed {creator, date, text}` appends an `<office:annotation>` paragraph.
+`addComment ed {creator, date, text}` appends an `<office:annotation>` comment paragraph.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-addannotation.creator"></a>`creator` | `string` |  |
-| <a name="fld-addannotation.date"></a>`date` | `string option` |  |
-| <a name="fld-addannotation.text"></a>`text` | `string` |  |
+| <a name="fld-addcomment.creator"></a>`creator` | `string` |  |
+| <a name="fld-addcomment.date"></a>`date` | `string option` |  |
+| <a name="fld-addcomment.text"></a>`text` | `string` |  |
 
 ### <a name="val-addfootnote"></a>`addFootnote`
 
@@ -595,21 +604,21 @@ val setFooter : editor -> string -> unit
 
 `setFooter ed text` sets the default master-page footer text in styles.xml.
 
-### <a name="val-acceptallchanges"></a>`acceptAllChanges`
+### <a name="val-acceptallrevisions"></a>`acceptAllRevisions`
 
 ```sml
-val acceptAllChanges : editor -> unit
+val acceptAllRevisions : editor -> int
 ```
 
-`acceptAllChanges ed` accepts all tracked insertions and removes tracked deletions.
+`acceptAllRevisions ed` accepts all tracked insertions and removes tracked deletions, returning the count resolved.
 
-### <a name="val-rejectallchanges"></a>`rejectAllChanges`
+### <a name="val-rejectallrevisions"></a>`rejectAllRevisions`
 
 ```sml
-val rejectAllChanges : editor -> unit
+val rejectAllRevisions : editor -> int
 ```
 
-`rejectAllChanges ed` removes tracked insertions and restores tracked deletions.
+`rejectAllRevisions ed` removes tracked insertions and restores tracked deletions, returning the count resolved.
 
 ### <a name="val-committobytes"></a>`commitToBytes`
 

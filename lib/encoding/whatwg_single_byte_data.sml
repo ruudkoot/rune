@@ -449,22 +449,21 @@ struct
 
   fun sortPairs (pairs : (int * int) list) : (int * int) list =
     let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge ((x as (c1 : int, _)) :: xs', (y as (c2 : int, _)) :: ys') =
-            if c1 <= c2 then x :: merge (xs', (y :: ys'))
-            else y :: merge ((x :: xs'), ys')
+      fun merge ([], ys, acc) = List.revAppend (acc, ys)
+        | merge (xs, [], acc) = List.revAppend (acc, xs)
+        | merge ((x as (c1 : int, _)) :: xs', (y as (c2 : int, _)) :: ys', acc) =
+            if c1 <= c2 then merge (xs', y :: ys', x :: acc)
+            else merge (x :: xs', ys', y :: acc)
       fun msort [] = []
         | msort [x] = [x]
         | msort xs =
             let
-              val half = length xs div 2
-              fun split (0, l, r) = (rev l, r)
-                | split (n, l, x :: r) = split (n - 1, x :: l, r)
-                | split (_, l, []) = (rev l, [])
-              val (left, right) = split (half, [], xs)
+              fun split ([], l, r) = (l, r)
+                | split ([x], l, r) = (x :: l, r)
+                | split (x :: y :: rest, l, r) = split (rest, x :: l, y :: r)
+              val (left, right) = split (xs, [], [])
             in
-              merge (msort left, msort right)
+              merge (msort left, msort right, [])
             end
     in
       msort pairs

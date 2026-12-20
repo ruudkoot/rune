@@ -19,7 +19,7 @@ the signature names and no others.
 | [`Brotli`](str/Brotli.md) | :> | [`BROTLI`](sig/BROTLI.md) |  |  | [lib/compress/brotli.sml](../../../lib/compress/brotli.sml) |
 | [`Bzip2`](str/Bzip2.md) | :> | [`BZIP2`](sig/BZIP2.md) |  |  | [lib/compress/bzip2.sml](../../../lib/compress/bzip2.sml) |
 | [`Ccitt`](str/Ccitt.md) | :> | [`CCITT`](sig/CCITT.md) |  |  | [lib/compress/ccitt.sml](../../../lib/compress/ccitt.sml) |
-| [`Deflate`](str/Deflate.md) | : | [`DEFLATE`](sig/DEFLATE.md) |  |  | [lib/compress/deflate.sml](../../../lib/compress/deflate.sml) |
+| [`Deflate`](str/Deflate.md) | :> | [`DEFLATE`](sig/DEFLATE.md) |  |  | [lib/compress/deflate.sml](../../../lib/compress/deflate.sml) |
 | [`DeflateStream`](str/DeflateStream.md) | :> | [`DEFLATE_STREAM`](sig/DEFLATE_STREAM.md) |  |  | [lib/compress/deflate\_stream.sml](../../../lib/compress/deflate_stream.sml) |
 | [`Gzip`](str/Gzip.md) | :> | [`GZIP`](sig/GZIP.md) |  |  | [lib/compress/gzip.sml](../../../lib/compress/gzip.sml) |
 | [`Lz4`](str/Lz4.md) | :> | [`LZ4`](sig/LZ4.md) |  |  | [lib/compress/lz4.sml](../../../lib/compress/lz4.sml) |

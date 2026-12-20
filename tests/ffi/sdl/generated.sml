@@ -59,7 +59,7 @@ struct
         val ()=need((operation="generate" orelse operation="check") andalso not(null chosen),"expected generate|check [native|windows32|windows64]")
         val source=load "ffi/sdl/source.json"
         val ()=List.app(fn entry=>let val path=string(field "path" entry) val expected=string(field "sha256" entry)
-          in need(Hex.encodeString(Sha256.digest(read(fromRoot("ffi/sdl/upstream/" ^ path))))=expected,
+          in need(Hex.encode(Sha256.digestString(read(fromRoot("ffi/sdl/upstream/" ^ path))))=expected,
             "original SDL source changed: " ^ path) end)(array(field "files" source))
         val ()=List.app(one operation)chosen
     in say("PASS SDL source artifact " ^ operation ^ ": " ^ directory ^ "\n") end

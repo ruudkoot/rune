@@ -14,7 +14,7 @@
     {
      "kind": "datatype",
      "name": "error_kind",
-     "spec": "datatype error_kind =\n    NotAnArj\n  | Truncated\n  | CorruptHeader\n  | CorruptExtendedHeader\n  | CorruptMultiVolume\n  | CorruptChapter\n  | DuplicateEntry\n  | UnsafePath of ArjFormat.path_issue\n  | OutputLimitExceeded\n  | RatioLimitExceeded\n  | EntryLimitExceeded\n  | HeaderLimitExceeded\n  | ChecksumMismatch\n  | SizeMismatch\n  | UnsupportedMethod of int\n  | UnsupportedEncryption of int\n  | PasswordRequired\n  | WrongPassword\n  | SecurityEnvelopeError\n  | ProtectErrorKind\n  | IoError",
+     "spec": "datatype error_kind =\n    NotAnArj\n  | Truncated\n  | CorruptHeader\n  | CorruptExtendedHeader\n  | CorruptMultiVolume\n  | CorruptChapter\n  | DuplicateEntry\n  | UnsafePath of ArchivePath.path_issue\n  | OutputLimitExceeded\n  | RatioLimitExceeded\n  | EntryLimitExceeded\n  | HeaderLimitExceeded\n  | ChecksumMismatch\n  | SizeMismatch\n  | UnsupportedMethod of int\n  | UnsupportedEncryption of int\n  | PasswordRequired\n  | WrongPassword\n  | SecurityEnvelopeError\n  | ProtectErrorKind\n  | IoError",
      "doc": "Structured failure categories raised by `Arj`, `ArjStream`, `ArjEditor`, and `ArjFs`.\n\n",
      "page": "sig/ARJ.md#type-error_kind"
     },
@@ -772,20 +772,6 @@
    "page": "sig/ARJ_FORMAT.md",
    "members": [
     {
-     "kind": "datatype",
-     "name": "path_issue",
-     "spec": "datatype path_issue = datatype ArchivePath.path_issue",
-     "doc": "Path-safety violation reasons shared with `ArchivePath`.\n\n",
-     "page": "sig/ARJ_FORMAT.md#type-path_issue"
-    },
-    {
-     "kind": "datatype",
-     "name": "path_check",
-     "spec": "datatype path_check = datatype ArchivePath.path_check",
-     "doc": "Result of validating and normalizing an archive member path.\n\n",
-     "page": "sig/ARJ_FORMAT.md#type-path_check"
-    },
-    {
      "kind": "val",
      "name": "headerId",
      "spec": "val headerId : int",
@@ -1029,20 +1015,6 @@
      "spec": "val endOfArchiveMarker : Word8Vector.vector",
      "doc": "`endOfArchiveMarker` is the 4-byte ARJ End-Of-Archive marker `0x60 0xEA 0x00 0x00`.\n\n",
      "page": "sig/ARJ_FORMAT.md#val-endofarchivemarker"
-    },
-    {
-     "kind": "val",
-     "name": "validateSafePath",
-     "spec": "val validateSafePath : string -> path_check",
-     "doc": "`validateSafePath name` validates and normalizes an ARJ member path via `ArchivePath.validateSafePath`.\n\n",
-     "page": "sig/ARJ_FORMAT.md#val-validatesafepath"
-    },
-    {
-     "kind": "val",
-     "name": "isSafeRelativeSymlinkTarget",
-     "spec": "val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool",
-     "doc": "`isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies symlink containment via `ArchivePath`.\n\n",
-     "page": "sig/ARJ_FORMAT.md#val-issaferelativesymlinktarget"
     }
    ]
   },

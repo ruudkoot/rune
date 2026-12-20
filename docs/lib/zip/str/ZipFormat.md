@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ZIP_FORMAT`](../sig/ZIP_FORMAT.md) |
 | Status | required |
-| Members | 27 |
+| Members | 18 |
 | Tests | not listed |
 | Source | [lib/zip/zip\_format.sml](../../../../lib/zip/zip_format.sml) |
 
@@ -33,26 +33,17 @@ What each means is on [`ZIP_FORMAT`](../sig/ZIP_FORMAT.md); the types are this s
 | type | [`flags`](../sig/ZIP_FORMAT.md#type-flags) | `{centralDirEncrypted : bool, dataDescriptor : bool, encrypted : bool, lzmaEosMarker : bool, raw : Word32.word, strongEncryption : bool, utf8 : bool}` |
 | datatype | [`host_os`](../sig/ZIP_FORMAT.md#type-host_os) | `Dos` &#124; `Unix` &#124; `Ntfs` &#124; `Fat32` &#124; `MacOsX` &#124; `OtherOs` |
 | datatype | [`method`](../sig/ZIP_FORMAT.md#type-method) | `Store` &#124; `Deflate` &#124; `Deflate64` &#124; `Bzip2` &#124; `Lzma` &#124; `Zstd` &#124; `WinZipAes` &#124; `UnknownMethod` |
-| datatype | [`path_check`](../sig/ZIP_FORMAT.md#type-path_check) | `SafePath` &#124; `UnsafePath` |
-| datatype | [`path_issue`](../sig/ZIP_FORMAT.md#type-path_issue) | `EmptyPath` &#124; `NulByte` &#124; `AbsolutePath` &#124; `DrivePrefix` &#124; `ParentTraversal` &#124; `ControlCharacter` |
-| val | [`decodeDosDateTime`](../sig/ZIP_FORMAT.md#val-decodedosdatetime) | `{dosDate : int, dosTime : int} -> DateTime.plain` |
 | val | [`decodeEntryKind`](../sig/ZIP_FORMAT.md#val-decodeentrykind) | `{externalAttrs : Word32.word, hostOs : host_os, name : string} -> entry_kind` |
-| val | [`dosEpoch`](../sig/ZIP_FORMAT.md#val-dosepoch) | `DateTime.plain` |
-| val | [`encodeDosDateTime`](../sig/ZIP_FORMAT.md#val-encodedosdatetime) | `DateTime.plain -> {dosDate : int, dosTime : int}` |
 | val | [`encodeExtraFields`](../sig/ZIP_FORMAT.md#val-encodeextrafields) | `{fields : extra_field list, isCentral : bool} -> Word8Vector.vector` |
 | val | [`encodeUnixExternalAttrs`](../sig/ZIP_FORMAT.md#val-encodeunixexternalattrs) | `{kind : entry_kind, perms : Word32.word} -> Word32.word` |
 | val | [`hostOsFromCode`](../sig/ZIP_FORMAT.md#val-hostosfromcode) | `int -> host_os` |
 | val | [`hostOsToCode`](../sig/ZIP_FORMAT.md#val-hostostocode) | `host_os -> int` |
-| val | [`instantToNtfsTicks`](../sig/ZIP_FORMAT.md#val-instanttontfsticks) | `DateTime.instant -> IntInf.int` |
-| val | [`isSafeRelativeSymlinkTarget`](../sig/ZIP_FORMAT.md#val-issaferelativesymlinktarget) | `{entryPath : string, linkTarget : string} -> bool` |
 | val | [`methodFromCode`](../sig/ZIP_FORMAT.md#val-methodfromcode) | `int -> method` |
 | val | [`methodName`](../sig/ZIP_FORMAT.md#val-methodname) | `method -> string` |
 | val | [`methodToCode`](../sig/ZIP_FORMAT.md#val-methodtocode) | `method -> int` |
-| val | [`ntfsTicksToInstant`](../sig/ZIP_FORMAT.md#val-ntfstickstoinstant) | `IntInf.int -> DateTime.instant` |
 | val | [`parseExtraFields`](../sig/ZIP_FORMAT.md#val-parseextrafields) | `{isCentral : bool, needComp64 : bool, needDisk64 : bool, needOffset64 : bool, needUncomp64 : bool, raw : Word8Vector.vector} -> extra_field list` |
 | val | [`parseFlags`](../sig/ZIP_FORMAT.md#val-parseflags) | `int -> flags` |
 | val | [`unixMode`](../sig/ZIP_FORMAT.md#val-unixmode) | `{externalAttrs : Word32.word, hostOs : host_os} -> Word32.word option` |
-| val | [`validateSafePath`](../sig/ZIP_FORMAT.md#val-validatesafepath) | `string -> path_check` |
 
 ---
 

@@ -1,6 +1,6 @@
 # signature C_LEX
 
-[C declaration frontend](../README.md) &rsaquo; Languages &rsaquo; **C_LEX**
+[C declaration frontend](../README.md) &rsaquo; Compiler and languages &rsaquo; **C_LEX**
 
 |  |  |
 | --- | --- |

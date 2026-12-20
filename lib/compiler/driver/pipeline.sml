@@ -35,11 +35,11 @@ struct
       (* each label by its byte offset in its function *)
       fun offsets items =
         let
-          val t : int IntTable.table = IntTable.table 64
+          val t : int StampTable.table = StampTable.table 64
           fun go (_, []) = ()
-            | go (off, Code.Lab l :: rest) = (IntTable.insert (t, l, off); go (off, rest))
+            | go (off, Code.Lab l :: rest) = (StampTable.insert (t, l, off); go (off, rest))
             | go (off, it :: rest) = go (off + Code.itemSize it, rest)
-        in go (0, items); fn l => case IntTable.find (t, l) of SOME o' => o' | NONE => ~1 - l end
+        in go (0, items); fn l => case StampTable.find (t, l) of SOME o' => o' | NONE => ~1 - l end
       fun canonCode items =
         let val off = offsets items
         in
@@ -149,9 +149,9 @@ struct
       val () = Elaborate.forgetUnitCode ()
       val code = targetStage low
       val u : Link.sessionCode =
-        {code = code, globals = IntMap.listItemsi (!Code.globals), defines = Link.defines low,
-         imports = List.map (fn (s, i) => (i, s)) (IntMap.listItemsi (!Lower.imported)),
-         exports = IntMap.listItemsi (!Lower.globalFids)}
+        {code = code, globals = IntMap.toList (!Code.globals), defines = Link.defines low,
+         imports = List.map (fn (s, i) => (i, s)) (IntMap.toList (!Lower.imported)),
+         exports = IntMap.toList (!Lower.globalFids)}
     in
       Lower.knownBefore := IntMap.foldli (fn (s, _, m) => IntMap.insert (m, s, ())) (!Lower.knownBefore)
                                          (!Lower.globalFids);

@@ -25,8 +25,7 @@
 structure LogicBombBound =
 struct
   fun raisesLogicError (f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle Signature.LogicError _ => true
+    BombHarness.expectReject {name = "logic-error", run = f, isExpected = fn Signature.LogicError _ => true | _ => false}
 
   fun addSym (s, name, argSorts, resultSort, props, syntax) =
     Signature.addSymbol (s, {
@@ -37,8 +36,7 @@ struct
       syntax = syntax
     })
 
-  fun repeatStr (n : int, chunk : string) : string =
-    String.concat (List.tabulate (n, fn _ => chunk))
+  fun repeatStr (n : int, chunk : string) : string = BombHarness.repeatStr (chunk, n)
 
   fun isLimitExceeded (res : 'a Mixfix.parse_result) : bool =
     case res of
@@ -619,14 +617,20 @@ struct
         andalso UniversalAlgebra.maxFiniteAssignments = 500000
 
       (* 6a. Oversized DIMACS header & malformed / out-of-range DIMACS *)
+      val commentBomb = repeatStr (20000, "c 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n")
+                        ^ "p cnf 1 1\n1 0\n"
+      val smallDimacs = "c comment line padding 0123456789abcdef\np cnf 1 1\n1 0\n"
       val dimacsOk =
-        raisesLogicError (fn () => Sat.parseDimacs "p cnf 100000000 100000000\n")
+        Sat.maxDimacsBytes = 1048576
+        andalso raisesLogicError (fn () => Sat.parseDimacs "p cnf 100000000 100000000\n")
         andalso raisesLogicError (fn () => Sat.parseDimacs "p cnf 10 2000000\n")
         andalso raisesLogicError (fn () => Sat.parseDimacs "p cnf 9999999999999999999999999 1\n")
         andalso raisesLogicError (fn () => Sat.parseDimacs "p cnf 2 1\n3 0\n")
         andalso raisesLogicError (fn () => Sat.parseDimacs "p cnf 2 1\n-3 0\n")
         andalso raisesLogicError (fn () => Sat.parseDimacs "p cnf 2 1\n-0\n")
         andalso raisesLogicError (fn () => Sat.parseDimacs "p sat 2 1\n1 2 0\n")
+        andalso raisesLogicError (fn () => Sat.parseDimacs commentBomb)
+        andalso raisesLogicError (fn () => Sat.parseDimacsWithLimit 32 smallDimacs)
         andalso raisesLogicError (fn () =>
                   Sat.validateCnf {numVars = 2, clauses = Vector.fromList [Vector.fromList [1, 0]]})
         andalso raisesLogicError (fn () =>
@@ -693,34 +697,17 @@ struct
     end
 
   fun main () : unit =
-    let
-      val b1 = testBomb1MixfixAndTermAst ()
-      val b2 = testBomb2HoBetaReduction ()
-      val b3 = testBomb3UnifierBombs ()
-      val b4 = testBomb4TrsCompletionFolBombs ()
-      val b5 = testBomb5GroebnerAndRobddBombs ()
-      val b6 = testBomb6DimacsTptpAlgModalBombs ()
-      val passed =
-        (if b1 then 1 else 0)
-        + (if b2 then 1 else 0)
-        + (if b3 then 1 else 0)
-        + (if b4 then 1 else 0)
-        + (if b5 then 1 else 0)
-        + (if b6 then 1 else 0)
-    in
-      if passed = 6 then
-        print "PASS logic-bomb-bound: 6/6 bombs rejected cleanly under 16 MiB heap limit\n"
-      else (
-        print ("FAIL logic-bomb-bound: " ^ Int.toString passed ^ "/6 bombs rejected"
-               ^ " (mixfix-term-ast=" ^ Bool.toString b1
-               ^ " ho-beta=" ^ Bool.toString b2
-               ^ " unify-ac=" ^ Bool.toString b3
-               ^ " trs-comp-fol=" ^ Bool.toString b4
-               ^ " groebner-robdd=" ^ Bool.toString b5
-               ^ " dimacs-tptp-alg-modal=" ^ Bool.toString b6 ^ ")\n");
-        OS.Process.exit OS.Process.failure
-      )
-    end
+    BombHarness.runSuite {
+      suite = "logic-bomb-bound",
+      checks = [
+        ("mixfix-term-ast", testBomb1MixfixAndTermAst),
+        ("ho-beta", testBomb2HoBetaReduction),
+        ("unify-ac", testBomb3UnifierBombs),
+        ("trs-comp-fol", testBomb4TrsCompletionFolBombs),
+        ("groebner-robdd", testBomb5GroebnerAndRobddBombs),
+        ("dimacs-tptp-alg-modal", testBomb6DimacsTptpAlgModalBombs)
+      ]
+    }
 end
 
 val () = LogicBombBound.main ()

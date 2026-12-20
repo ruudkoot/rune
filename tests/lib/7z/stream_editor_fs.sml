@@ -1,4 +1,4 @@
-(* libraries: test/unit binary compress archive *)
+(* libraries: test/unit binary compress archive io *)
 (* Unit tests for SevenZipStream, SevenZipEditor (raw untouched-folder copy
    for solid & non-solid, partial solid repack, commitAtomic, O(delta+header)
    appendToFile), and SevenZipFs (pack/extract + Zip-Slip + symlink-jail +
@@ -148,6 +148,31 @@ struct
         (ignore (SevenZipFs.extractToDir antiRejOpts {archive = antiArch, destDir = outDir}); false)
         handle SevenZip.SevenZipError {kind = SevenZip.UnsafePath _, ...} => true
       val rootStillThere = ArchiveFs.pathExists (outDir ^ "/root.txt")
+      val outStreamPath = base ^ "/outstream.7z"
+      val outS = BinIO.openOut outStreamPath
+      val wOut = SevenZipStream.writeToOutstream SevenZip.defaultWriteOptions outS
+      val () = SevenZipStream.addEntry wOut (SevenZip.makeEntryHeader "s.txt", Byte.stringToBytes "stream-out")
+      val () = SevenZipStream.finishWriter wOut
+      val () = BinIO.closeOut outS handle _ => ()
+
+      fun checkPull (lbl, r) =
+        let
+          val se = Option.valOf (SevenZipStream.nextEntry r)
+          val txt = Byte.bytesToString (SevenZipStream.readAll se)
+          val sum = SevenZipStream.finishReader r
+        in
+          check (lbl, txt = "stream-out" andalso #entriesRead sum = 1)
+        end
+      val () = checkPull ("SevenZipStream.readFromFile",
+        SevenZipStream.readFromFile SevenZip.defaultReadOptions outStreamPath)
+      val src = ByteSource.fromFile outStreamPath
+      val () = checkPull ("SevenZipStream.readFromSource",
+        SevenZipStream.readFromSource SevenZip.defaultReadOptions src)
+      val () = ByteSource.close src
+      val ins = BinIO.openIn outStreamPath
+      val () = checkPull ("SevenZipStream.readFromInstream",
+        SevenZipStream.readFromInstream SevenZip.defaultReadOptions ins)
+      val () = BinIO.closeIn ins handle _ => ()
       val () = rmTree base
     in
       check ("packDir + extractFileToDir files", #filesExtracted rep = 2);

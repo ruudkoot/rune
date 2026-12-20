@@ -11,7 +11,7 @@
    read as `C {f = v}` at precedence 11 (R41, GHC's row, which Haskell
    2010 took); an infix constructor by its fixity (10.4).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_DERIVE =
 sig
   (* How a field's type holds the type's last parameter, for a derived

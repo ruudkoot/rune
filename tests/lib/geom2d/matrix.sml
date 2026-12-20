@@ -201,7 +201,17 @@ struct
       check ("singular rank-1 inverse = NONE", not (isSome (Geom2d.inverse singular2)));
       check ("near-singular |det| < 1e-12 inverse = NONE", not (isSome (Geom2d.inverse nearSingular)));
       check ("singular decompose = NONE", not (isSome (Geom2d.decompose singular1)));
-      check ("near-singular decompose = NONE", not (isSome (Geom2d.decompose nearSingular)))
+      check ("near-singular decompose = NONE", not (isSome (Geom2d.decompose nearSingular)));
+      check ("isFinitePoint/isFiniteMatrix/isIdentityMatrix",
+             Geom2d.isFinitePoint (Geom2d.pt (1.0, ~2.0))
+             andalso not (Geom2d.isFinitePoint (Geom2d.pt (0.0 / 0.0, 0.0)))
+             andalso not (Geom2d.isFinitePoint (Geom2d.pt (0.0, Real.posInf)))
+             andalso Geom2d.isFiniteMatrix Geom2d.identity
+             andalso not (Geom2d.isFiniteMatrix {a = 1.0, b = 0.0, c = 0.0, d = 1.0, e = 0.0, f = Real.negInf})
+             andalso Geom2d.isIdentityMatrix Geom2d.identity
+             andalso Geom2d.isIdentityMatrix {a = 1.0 + 1.0e~13, b = 0.0, c = 0.0, d = 1.0, e = ~1.0e~13, f = 0.0}
+             andalso not (Geom2d.isIdentityMatrix (Geom2d.translate (1.0, 0.0)))
+             andalso not (Geom2d.isIdentityMatrix {a = 0.0 / 0.0, b = 0.0, c = 0.0, d = 1.0, e = 0.0, f = 0.0}))
     end
 
   val tests =

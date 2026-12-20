@@ -1,6 +1,6 @@
 # signature C_TYPE
 
-[C declaration frontend](../README.md) &rsaquo; Languages &rsaquo; **C_TYPE**
+[C declaration frontend](../README.md) &rsaquo; Compiler and languages &rsaquo; **C_TYPE**
 
 |  |  |
 | --- | --- |

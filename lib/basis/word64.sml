@@ -1,3 +1,5 @@
+structure RuneWord64Base = struct type word = word end
+
 (* Word64: the 64-bit words, and LargeWord, the widest ones, which is the same
    structure.
 
@@ -10,7 +12,47 @@
    Implements: WORD
 
    Status: optional *)
-structure Word64 =
+structure Word64 :>
+sig
+  eqtype word
+  val wordSize : Int.int
+  val toLarge : word -> word
+  val toLargeX : word -> word
+  val toLargeWord : word -> word
+  val toLargeWordX : word -> word
+  val fromLarge : word -> word
+  val fromLargeWord : word -> word
+  val toLargeInt : word -> LargeInt.int
+  val toLargeIntX : word -> LargeInt.int
+  val fromLargeInt : LargeInt.int -> word
+  val toInt : word -> Int.int
+  val toIntX : word -> Int.int
+  val fromInt : Int.int -> word
+  val orb : word * word -> word
+  val xorb : word * word -> word
+  val andb : word * word -> word
+  val notb : word -> word
+  val << : word * RuneWord64Base.word -> word
+  val >> : word * RuneWord64Base.word -> word
+  val ~>> : word * RuneWord64Base.word -> word
+  val + : word * word -> word
+  val - : word * word -> word
+  val * : word * word -> word
+  val div : word * word -> word
+  val mod : word * word -> word
+  val compare : word * word -> order
+  val < : word * word -> bool
+  val <= : word * word -> bool
+  val > : word * word -> bool
+  val >= : word * word -> bool
+  val ~ : word -> word
+  val min : word * word -> word
+  val max : word * word -> word
+  val fmt : StringCvt.radix -> word -> string
+  val toString : word -> string
+  val scan : StringCvt.radix -> (char, 'a) StringCvt.reader -> (word, 'a) StringCvt.reader
+  val fromString : string -> word option
+end =
 struct
   type word = _prim "word64"
   val wordSize = 64
@@ -35,9 +77,9 @@ struct
   val orb = _prim "word64_orb" : word * word -> word
   val xorb = _prim "word64_xorb" : word * word -> word
   val notb = _prim "word64_notb" : word -> word
-  val op << = _prim "word64_lsl" : word * Word.word -> word
-  val op >> = _prim "word64_lsr" : word * Word.word -> word
-  val ~>> = _prim "word64_asr" : word * Word.word -> word
+  val op << = _prim "word64_lsl" : word * RuneWord64Base.word -> word
+  val op >> = _prim "word64_lsr" : word * RuneWord64Base.word -> word
+  val ~>> = _prim "word64_asr" : word * RuneWord64Base.word -> word
   val ~ = _prim "word64_neg" : word -> word
 
   (* through the two halves, each of which an int holds *)
@@ -127,3 +169,5 @@ end
 
    Implements: WORD *)
 structure LargeWord = Word64
+
+_overload word Word64 64

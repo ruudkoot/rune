@@ -244,22 +244,7 @@ struct
     end
 
   fun memberSortedVec (cmp : 'v * 'v -> order) (vec : 'v vector vector, key : 'v vector) : bool =
-    let
-      val cv = cmpVec cmp
-      fun bsearch (lo, hi) =
-        if lo >= hi then false
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-          in
-            case cv (Vector.sub (vec, mid), key) of
-              EQUAL => true
-            | LESS => bsearch (mid + 1, hi)
-            | GREATER => bsearch (lo, mid)
-          end
-    in
-      bsearch (0, Vector.length vec)
-    end
+    Option.isSome (BinarySearch.find (cmpVec cmp) (vec, key))
 
   (* ---- Stratified Semi-Naive Datalog ---- *)
 

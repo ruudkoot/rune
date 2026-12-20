@@ -15,7 +15,6 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Encoding`](str/Encoding.md) | :> | [`ENCODING`](sig/ENCODING.md) |  |  | [lib/encoding/encoding.sml](../../../lib/encoding/encoding.sml) |
-| [`WhatwgEncoding`](str/WhatwgEncoding.md) | :> | [`WHATWG_ENCODING`](sig/WHATWG_ENCODING.md) |  |  | [lib/encoding/whatwg\_encoding.sml](../../../lib/encoding/whatwg_encoding.sml) |
 
 ---
 

@@ -2,6 +2,7 @@
 libraries compiler json binary digest unicode end
 files
   ../../build/config.sml
+  common.sml
   seconds.sml
   oracle.sml
   ../../src/main/lsp-oracle-main.sml

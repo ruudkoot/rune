@@ -28,7 +28,7 @@ What each means is on [`MIXFIX`](../sig/MIXFIX.md); the types are this structure
 | datatype | [`parse_result`](../sig/MIXFIX.md#type-parse_result) | `Parsed` &#124; `ParseFailed` |
 | datatype | [`print_mode`](../sig/MIXFIX.md#type-print_mode) | `AsciiMode` &#124; `UnicodeMode` |
 | type | [`print_options`](../sig/MIXFIX.md#type-print_options) | `{mode : print_mode, showTypes : bool, width : int}` |
-| type | [`span`](../sig/MIXFIX.md#type-span) | `{col : int, endCol : int, endLine : int, line : int}` |
+| type | [`span`](../sig/MIXFIX.md#type-span) | `{endPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}, source : string option, startPos : {bitOffset : int, byteOffset : IntInf.int, column : int, line : int}}` |
 | val | [`defaultHoParseOptions`](../sig/MIXFIX.md#val-defaulthoparseoptions) | `ho_parse_options` |
 | val | [`defaultParseOptions`](../sig/MIXFIX.md#val-defaultparseoptions) | `parse_options` |
 | val | [`defaultPrintOptions`](../sig/MIXFIX.md#val-defaultprintoptions) | `print_options` |

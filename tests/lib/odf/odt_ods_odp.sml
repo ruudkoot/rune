@@ -1,5 +1,5 @@
-(* libraries: test/unit binary xml calendar color geom2d image png font zip relaxng odf/package *)
-(* End-to-end tests for OdfOdt, OdfOds, OdfOdsStream, OdfFormula, OdfOdp,
+(* libraries: test/unit binary xml calendar color geom2d image png zip relaxng pretty formula odf/package *)
+(* End-to-end tests for OdfOdt, OdfOds, OdfOdsStream, Formula, OdfOdp,
    OdfDraw, OdfChart, OdfMath, OdfStyle, OdfDataStyle, OdfValidate (with
    pure-SML lib/relaxng!), and Odf facade (docs/plans/lib/odf.md, M4-M11). *)
 structure OdfOdtOdsOdpTests =
@@ -16,7 +16,7 @@ struct
       val () = OdfOdt.appendList ed {items = ["Alpha", "Beta"], styleName = NONE}
       val () = OdfOdt.appendTable ed {name = "Metrics", rows = [["Metric", "Val"], ["Latency", "12ms"]]}
       val () = OdfOdt.setUserField ed {name = "Author", value = "Rune"}
-      val () = OdfOdt.addAnnotation ed {creator = "Alice", date = SOME "2026-12-14T00:00:00Z", text = "Looks good!"}
+      val () = OdfOdt.addComment ed {creator = "Alice", date = SOME "2026-12-14T00:00:00Z", text = "Looks good!"}
       val () = OdfOdt.addFootnote ed {id = "ftn1", citation = "1", text = "Footnote details."}
       val img = Image.fromBytes {width = 2, height = 2, layout = Image.Rgb8, colorSpace = Image.SRgb, alpha = Image.Opaque,
                                  bytes = Word8Vector.tabulate (12, fn _ => 0wx80)}
@@ -44,7 +44,8 @@ struct
       val sec = OdfValidate.auditSecurity pkg
       val mathDoc = OdfPackage.readEntryXml (pkg, mathPrefix ^ "content.xml")
       val mathAst = OdfMath.parseDocument mathDoc
-      val _ = OdfMath.toFontMath mathAst
+      val revCount = OdfOdt.acceptAllRevisions ed2
+      val prettyS = Pretty.render 80 (OdfOdt.toPretty doc)
       val () = OdfOdt.close doc
     in
       check "table cell updated" cellOk;
@@ -59,7 +60,10 @@ struct
          andalso OdfOdt.userFields (OdfOdt.openBytes odt2) = [("Author", "Rune")]);
       check "Pictures + Basic macro preserved losslessly"
         (OdfPackage.hasEntry (OdfPackage.openBytes odt2, picPath) andalso #hasMacros sec);
-      check "MathML roundtrip + FontMath bridge" (String.isSubstring "a^2" (OdfMath.toPlainText mathAst))
+      check "MathML roundtrip + acceptAllRevisions + toPretty"
+        (String.isSubstring "a^2" (OdfMath.toPlainText mathAst)
+         andalso revCount = 0
+         andalso String.isSubstring "ODT (" prettyS)
     end
 
   fun testOdsFormulaRepeatSplitAndStream () =
@@ -107,20 +111,30 @@ struct
       val sMimeOk = OdfPackage.mimetypeOffset30Ok sPkg
       val () = OdfPackage.close sPkg
 
-      (* OpenFormula Excel A1 bridge + shift *)
-      val fAst = OdfFormula.fromExcelA1 "SUM(A1:A3, 5)"
-      val fShifted = OdfFormula.shift {dRow = 2, dCol = 1} fAst
+      (* OpenFormula Excel A1 bridge + shift + B45 duration > 34y *)
+      val fAst = Formula.parse Formula.ExcelA1 "SUM(A1:A3, 5)"
+      val fShifted = Formula.shift {dRow = 2, dCol = 1} fAst
+      val longDur = DateTime.durationFromSeconds (Option.valOf (IntInf.fromString "2000000000"))
+      val durXml = Xml.parseBytes XmlConfig.default (Byte.stringToBytes
+        ("<office:document-styles xmlns:office=\"" ^ OdfNs.nsOffice ^ "\" xmlns:style=\"" ^ OdfNs.nsStyle ^ "\" xmlns:number=\"" ^ OdfNs.nsNumber ^ "\"><office:styles>"
+         ^ "<number:time-style style:name=\"T1\"><number:hours/><number:text>:</number:text><number:minutes number:style=\"long\"/><number:text>:</number:text><number:seconds number:style=\"long\"/></number:time-style></office:styles></office:document-styles>"))
+      val durReg = OdfDataStyle.parseRegistry {stylesXml = SOME durXml, contentXml = NONE}
+      val durFmt = Option.valOf (OdfDataStyle.find (durReg, "T1"))
+      val odsPretty = Pretty.render 80 (OdfOds.toPretty wb)
     in
       check "recalculate updated 3 formulas" (recalcN = 3);
-      check "SUM evaluates to 60" (case vSum of OdfFormula.VNum r => Real.abs (r - 60.0) < 1.0e~9 | _ => false);
-      check "AVERAGE evaluates to 20" (case vAvg of OdfFormula.VNum r => Real.abs (r - 20.0) < 1.0e~9 | _ => false);
-      check "IF evaluates to BIG" (case vIf of OdfFormula.VStr "BIG" => true | _ => false);
+      check "SUM evaluates to 60" (case vSum of Formula.VNum r => Real.abs (r - 60.0) < 1.0e~9 | _ => false);
+      check "AVERAGE evaluates to 20" (case vAvg of Formula.VNum r => Real.abs (r - 20.0) < 1.0e~9 | _ => false);
+      check "IF evaluates to BIG" (case vIf of Formula.VStr "BIG" => true | _ => false);
       check "repeated row/col split preserves neighbors"
         (isSome cSplit andalso #displayText (valOf cSplit) = "SplitOk"
          andalso isSome cAfter andalso (case #value (valOf cAfter) of OdfOds.CellCurrency {currency = "EUR", ...} => true | _ => false));
       check "OdfOdsStream writes offset-30 mimetype & streams back 2 rows" (sMimeOk andalso rowCnt = 2);
       check "OpenFormula <-> Excel A1 + shift"
-        (OdfFormula.toExcelA1 fAst = "SUM(A1:A3,5)" andalso OdfFormula.toString fShifted = "of:=SUM([.B3:.B5];5)")
+        (Formula.toString Formula.ExcelA1 fAst = "SUM(A1:A3,5)" andalso Formula.toString Formula.OpenFormula fShifted = "of:=SUM([.B3:.B5];5)");
+      check "B45: formatDuration handles >34y without overflow + OdfOds.toPretty"
+        (String.isSubstring "555555:" (OdfDataStyle.formatDuration durFmt longDur)
+         andalso String.isSubstring "ODS (" odsPretty)
     end
 
   fun testOdpDrawChartAndRelaxNgValidate () =
@@ -167,12 +181,14 @@ struct
         "}\n"
       val mfSchema = RelaxNg.compileCompactString RngConfig.default miniManifestRng
       val valRep = OdfValidate.validateWithRelaxNg {contentSchema = NONE, manifestSchema = SOME mfSchema} (OdfOdp.packageOf deck)
+      val odpPretty = Pretty.render 80 (OdfOdp.toPretty deck)
       val () = OdfOdp.close deck
     in
       check "ODP has 2 reordered slides with notes" (length pgs = 2 andalso #name (hd pgs) = "Slide2" andalso isSome (#notes (hd pgs)));
       check "draw:path svg:d bridged to 3 Geom2d segments" hasPathSegs;
       check "OdfChart roundtrip" (#title chParsed = SOME "Sales" andalso length (#series chParsed) = 1);
-      check "OdfValidate Tier 3 pure-SML RelaxNg passes" (#valid valRep)
+      check "OdfValidate Tier 3 pure-SML RelaxNg passes & OdfOdp.toPretty"
+        (#valid valRep andalso String.isSubstring "ODP (" odpPretty)
     end
 
   val tests =

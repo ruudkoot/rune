@@ -1,6 +1,6 @@
 (* C preprocessing tokens with original physical source positions.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature C_LEX =
 sig
   (* The original file, one-based physical line and byte column. *)

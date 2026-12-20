@@ -37,7 +37,7 @@ What each means is on [`HTML_SANITIZE`](../sig/HTML_SANITIZE.md); the types are 
 | val | [`emptyPolicy`](../sig/HTML_SANITIZE.md#val-emptypolicy) | `policy` |
 | val | [`removeElements`](../sig/HTML_SANITIZE.md#val-removeelements) | `string list -> policy -> policy` |
 | val | [`sanitize`](../sig/HTML_SANITIZE.md#val-sanitize) | `string -> string` |
-| val | [`sanitizeDocument`](../sig/HTML_SANITIZE.md#val-sanitizedocument) | `policy -> {baseUri : string option, encoding : WhatwgEncoding.encoding, nodes : Html.doc_node list, quirks : Html.quirks_mode} -> {baseUri : string option, encoding : WhatwgEncoding.encoding, nodes : Html.doc_node list, quirks : Html.quirks_mode}` |
+| val | [`sanitizeDocument`](../sig/HTML_SANITIZE.md#val-sanitizedocument) | `policy -> {baseUri : string option, encoding : Encoding.scheme, nodes : Html.doc_node list, quirks : Html.quirks_mode} -> {baseUri : string option, encoding : Encoding.scheme, nodes : Html.doc_node list, quirks : Html.quirks_mode}` |
 | val | [`sanitizeElement`](../sig/HTML_SANITIZE.md#val-sanitizeelement) | `policy -> {attributes : {localName : string, ns : Html.attr_ns, prefix : string option, value : string} list, children : Html.node list, ns : Html.namespace, tag : string, templateContent : Html.node list option} -> Html.node list` |
 | val | [`sanitizeFragment`](../sig/HTML_SANITIZE.md#val-sanitizefragment) | `policy -> Html.node list -> Html.node list` |
 | val | [`sanitizeHtml`](../sig/HTML_SANITIZE.md#val-sanitizehtml) | `policy -> string -> string` |

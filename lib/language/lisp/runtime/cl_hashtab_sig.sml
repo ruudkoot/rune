@@ -1,7 +1,7 @@
 (* GC-safe ANSI Common Lisp hash tables (`EQ`, `EQL`, `EQUAL`, `EQUALP`) backed
    by `ClVal.objId` and `ClEqual` hashing (docs/plans/language/lisp.md, D20, M7, M15).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_HASHTAB =
 sig
   (* `makeHashTable spec` allocates a mutable GC-safe hash table. *)

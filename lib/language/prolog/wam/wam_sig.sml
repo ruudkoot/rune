@@ -7,7 +7,7 @@
    permanent Y variables, and heap-top resets that Rune's Mid closure
    conversion and generational GC handle automatically.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature WAM =
 sig
   (* ---- Identifiers and annotations ---- *)

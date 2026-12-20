@@ -5,12 +5,8 @@
    See also: `RDF_LIMITS`, `RDF_TERM` *)
 signature RDF_ERROR =
 sig
-  (* Source position (1-based line and column, 0-based byte offset). *)
-  type pos = {
-    line : int,
-    col : int,
-    offset : int
-  }
+  (* Source position (`SourcePos.pos`). *)
+  type pos = SourcePos.pos
 
   (* Category of an RDF processing error. *)
   datatype kind =

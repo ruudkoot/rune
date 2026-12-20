@@ -158,7 +158,7 @@ struct
   fun fontHashPair (font : OpenType.font) : Word32.word * Word32.word =
     let
       val m = OpenType.metrics font
-      val p0 = (Fnv1a.init32, 0wx9E3779B9 : Word32.word)
+      val p0 = (Fnv1a32.init, 0wx9E3779B9 : Word32.word)
       val p1 = mixPairInt (mixPairInt (p0, #numGlyphs m), #unitsPerEm m)
       val p2 = mixPairInt (mixPairInt (p1, #xMin m), #yMin m)
       val p3 = mixPairInt (mixPairInt (p2, #xMax m), #yMax m)

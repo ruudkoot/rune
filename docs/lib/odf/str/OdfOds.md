@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ODF_ODS`](../sig/ODF_ODS.md) |
 | Status | required |
-| Members | 43 |
+| Members | 44 |
 | Tests | not listed |
 | Source | [lib/odf/odf\_ods.sml](../../../../lib/odf/odf_ods.sml) |
 
@@ -48,7 +48,7 @@ What each means is on [`ODF_ODS`](../sig/ODF_ODS.md); the types are this structu
 | val | [`editBytes`](../sig/ODF_ODS.md#val-editbytes) | `Word8Vector.vector -> editor` |
 | val | [`editFile`](../sig/ODF_ODS.md#val-editfile) | `string -> editor` |
 | val | [`editWorkbook`](../sig/ODF_ODS.md#val-editworkbook) | `workbook -> editor` |
-| val | [`evaluateCell`](../sig/ODF_ODS.md#val-evaluatecell) | `workbook * string * int * int -> OdfFormula.value` |
+| val | [`evaluateCell`](../sig/ODF_ODS.md#val-evaluatecell) | `workbook * string * int * int -> Formula.value` |
 | val | [`extractText`](../sig/ODF_ODS.md#val-extracttext) | `workbook -> string` |
 | val | [`fromPackage`](../sig/ODF_ODS.md#val-frompackage) | `OdfPackage.package -> workbook` |
 | val | [`namedExpressions`](../sig/ODF_ODS.md#val-namedexpressions) | `workbook -> named_expr list` |
@@ -69,6 +69,7 @@ What each means is on [`ODF_ODS`](../sig/ODF_ODS.md); the types are this structu
 | val | [`sheetNames`](../sig/ODF_ODS.md#val-sheetnames) | `workbook -> string list` |
 | val | [`sheets`](../sig/ODF_ODS.md#val-sheets) | `workbook -> sheet_info list` |
 | val | [`styleSheet`](../sig/ODF_ODS.md#val-stylesheet) | `workbook -> OdfStyle.style_sheet` |
+| val | [`toPretty`](../sig/ODF_ODS.md#val-topretty) | `workbook -> unit Pretty.doc` |
 
 ---
 

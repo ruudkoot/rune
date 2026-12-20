@@ -69,13 +69,29 @@ struct
       val first = until ([pub, sub], sub)
       val next = until ([pub, sub], sub)
       val none = (ignore (Zmtp.wait ([pub, sub], SOME (Time.fromMilliseconds 100))); Zmtp.receive sub)
+      (* B51: Queue-backed ZMTP send/recv stress across 600 messages *)
+      val r2 = Zmtp.bind (Zmtp.Router, {host = "127.0.0.1", port = 0})
+      val d2 = Zmtp.connect (Zmtp.Dealer, {host = "127.0.0.1", port = Zmtp.port r2}, {identity = SOME "bulk"})
+      val () =
+        let fun lp 0 = () | lp k = (Zmtp.send (d2, ["m", Int.toString k]); lp (k - 1))
+        in lp 600 end
+      fun recvAll (0, acc) = acc
+        | recvAll (rem, acc) =
+            case Zmtp.receive r2 of
+              SOME _ => recvAll (rem - 1, acc + 1)
+            | NONE =>
+                (case Zmtp.wait ([r2, d2], second) of
+                   [] => acc
+                 | _ => recvAll (rem, acc))
+      val bulkCount = recvAll (600, 0)
     in
       check ("ROUTER receives with the identity", got = SOME ["client", "hello", "world"]);
       check ("ROUTER sends to the identity", back = SOME ["back"]);
       check ("REQ and REP", asked = SOME ["ping"] andalso answered = SOME ["pong"]);
       check ("PUB and SUB", first = SOME ["apple", "1"] andalso next = SOME ["avocado", "3"] andalso none = NONE);
       check ("SUB does not send", (Zmtp.send (sub, ["x"]); false) handle Zmtp.Error _ => true);
-      List.app Zmtp.close [router, dealer, rep, req, pub, sub]
+      check ("B51: ZMTP Queue delivers 600 queued messages", bulkCount = 600);
+      List.app Zmtp.close [router, dealer, rep, req, pub, sub, r2, d2]
     end
 
   val tests =

@@ -4,31 +4,25 @@
 structure LspBench =
 struct
   exception Failed of string
+  structure LC = LspCommon
   fun need (b, message) = if b then () else raise Failed message
-  fun hash text = Hex.encodeString (Sha256.digest text)
-  fun field (v, key) = case Json.member (key, v) of SOME x => x | NONE => raise Failed ("missing " ^ key)
-  fun text v = case v of Json.String s => s | _ => raise Failed "expected a string"
-  fun number v = case Json.toInt v of SOME n => n | NONE => raise Failed "expected an integer"
-  fun array v = case v of Json.Array xs => xs | _ => raise Failed "expected an array"
-  fun boolean v = case v of Json.Bool b => b | _ => raise Failed "expected a boolean"
+  fun hash text = Hex.encode (Sha256.digestString text)
+  fun field (v, key) = LC.jsonField (v, key) handle Fail m => raise Failed m
+  fun text v = LC.jsonText v handle Fail m => raise Failed m
+  fun number v = LC.jsonInt v handle Fail m => raise Failed m
+  fun array v = LC.jsonArray v handle Fail m => raise Failed m
+  fun boolean v = LC.jsonBool v handle Fail m => raise Failed m
   fun str s = Json.String s
   fun num n = Json.int n
   fun large n = Json.Number (LargeInt.toString n)
   fun micros t = large (Time.toMicroseconds t)
   fun mode s = case Source.modeNamed s of SOME m => m | NONE => raise Failed ("unknown source mode " ^ s)
-  fun read path = let val input = TextIO.openIn path
-                 in TextIO.inputAll input before TextIO.closeIn input end
-  fun write (path, contents) = let val output = TextIO.openOut path
-                             in TextIO.output (output, contents) before TextIO.closeOut output end
-  fun jsonLine (output, v) = TextIO.output (output, Json.encode v ^ "\n")
+  val read = LC.readFile
+  val write = LC.writeFile
+  val jsonLine = LC.emitJsonLine
   fun join xs = String.concatWith "\n" xs
-  fun sortStrings xs =
-    let fun add (x, []) = [x]
-          | add (x, y :: ys) = if String.compare (x, y) = LESS then x :: y :: ys else y :: add (x, ys)
-    in List.foldl add [] xs end
-  fun mkdirs path =
-    if path = "" orelse path = "." orelse OS.FileSys.access (path, []) then ()
-    else (mkdirs (OS.Path.dir path); OS.FileSys.mkDir path)
+  val sortStrings = LC.sortStrings
+  val mkdirs = LC.mkdirs
   fun tokenDigest tokens =
     hash (join (Vector.foldr (fn ((t, sp : Source.span), acc) =>
       (Int.toString (#start sp) ^ ":" ^ Int.toString (#stop sp) ^ ":" ^ Token.toString t) :: acc) [] tokens))
@@ -38,17 +32,10 @@ struct
   val samples : sample list ref = ref []
   fun timed label source revision repetition phase action =
     let
-      val stats = Runtime.stats ()
-      val cpu = Timer.startCPUTimer ()
-      val start = Runtime.clock ()
-      val result = action ()
-      val wall = Time.- (Runtime.clock (), start)
-      val used = Timer.checkCPUTimer cpu
-      val afterStats = Runtime.stats ()
+      val (result, m) = LC.sampleCpu action
       val entry = {fixture = label, source = source, revision = revision, repetition = repetition, phase = phase,
-                   wall = wall, cpu = Time.+ (#usr used, #sys used),
-                   bytes = #bytes afterStats - #bytes stats,
-                   objects = #objects afterStats - #objects stats}
+                   wall = Time.fromMicroseconds (#wallUs m), cpu = Time.fromMicroseconds (#cpuUs m),
+                   bytes = #bytes m, objects = #objects m}
     in (result, entry) end
   fun sampleJson (s : sample) = Json.Object
     [("fixture", str (#fixture s)), ("source", str (#source s)), ("revision", num (#revision s)),
@@ -84,8 +71,6 @@ struct
                   error = NONE}, [lexTime, parseTime])
           end
     end
-  fun insert (x : Time.time, []) = [x]
-    | insert (x, y :: ys) = if Time.<= (x, y) then x :: y :: ys else y :: insert (x, ys)
   fun percentile sorted p =
     let val n = length sorted
         val rank = Int.max (1, (n * p + 99) div 100)
@@ -97,7 +82,7 @@ struct
         if List.exists (fn k => k = key s) acc then acc else key s :: acc) [] entries)
       fun one k =
         let val selected = List.filter (fn s => key s = k) entries
-            val sorted = List.foldl (fn (s, xs) => insert (#wall s, xs)) [] selected
+            val sorted = LC.sortTimes (List.map #wall selected)
         in Json.Object [("key", str k), ("samples", num (length sorted)),
              ("p50_us", micros (percentile sorted 50)),
              ("p95_us", micros (percentile sorted 95)),

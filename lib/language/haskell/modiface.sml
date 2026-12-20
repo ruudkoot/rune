@@ -1,7 +1,7 @@
 (* Implements: HS_MOD_IFACE *)
 structure HsModIface :> HS_MOD_IFACE =
 struct
-  structure M = HsStringMap
+  structure M = StringMap
   structure T = HsTypes
   structure A = HsAst
 
@@ -175,17 +175,7 @@ struct
   (* ---- fingerprints by recursive group ---- *)
 
   (* strings in order, by merging *)
-  fun sortStrings [] = []
-    | sortStrings [x] = [x]
-    | sortStrings xs =
-        let
-          fun merge ([], ys) = ys
-            | merge (xs, []) = xs
-            | merge (x :: xs, y :: ys) = if String.<= (x, y) then x :: merge (xs, y :: ys) else y :: merge (x :: xs, ys)
-          val half = length xs div 2
-        in
-          merge (sortStrings (List.take (xs, half)), sortStrings (List.drop (xs, half)))
-        end
+  fun sortStrings xs = ListSort.sort String.compare xs
 
   fun fingerprints hash (ts, external) =
     let
@@ -197,38 +187,7 @@ struct
       fun local_ k = M.find (owner, k)
       fun edges (i : item) = List.mapPartial local_ (#mentions i)
       (* Tarjan's algorithm over the items, a group complete once its root is *)
-      val index : int M.map ref = ref M.empty
-      val low : int M.map ref = ref M.empty
-      val onStack : bool M.map ref = ref M.empty
-      val stack : string list ref = ref []
-      val counter = ref 0
-      val groups : string list list ref = ref []
-      fun get (m, k) = valOf (M.find (!m, k))
-      fun connect v =
-        let
-          val () = (index := M.insert (!index, v, !counter); low := M.insert (!low, v, !counter);
-                    counter := !counter + 1; stack := v :: !stack; onStack := M.insert (!onStack, v, true))
-          fun edge w =
-            if not (M.member (!index, w)) then (connect w; low := M.insert (!low, v, Int.min (get (low, v), get (low, w))))
-            else if M.find (!onStack, w) = SOME true then low := M.insert (!low, v, Int.min (get (low, v), get (index, w)))
-            else ()
-          val () = List.app edge (edges (valOf (M.find (byKey, v))))
-        in
-          if get (low, v) = get (index, v) then
-            let
-              fun pop acc =
-                case !stack of
-                  w :: rest => (stack := rest; onStack := M.insert (!onStack, w, false);
-                                if w = v then w :: acc else pop (w :: acc))
-                | [] => acc
-            in
-              groups := pop [] :: !groups
-            end
-          else ()
-        end
-      val () = List.app (fn ({key, ...} : item) => if M.member (!index, key) then () else connect key) its
-      (* dependencies first: the first group completed is a sink *)
-      val ordered = List.rev (!groups)
+      val ordered = Graph.sccs String.compare (List.map #key its, fn k => edges (valOf (M.find (byKey, k))))
       val fps : string M.map ref = ref M.empty
       fun groupFp members =
         let

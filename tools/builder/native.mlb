@@ -8,6 +8,7 @@ $(SML_LIB)/basis/mlton.mlb
 ../../lib/unicode/utf8.sml
 ../../lib/unicode/ascii_sig.sml
 ../../lib/unicode/ascii.sml
+../../lib/unicode/unicode_util.sml
 ../../lib/unicode/width_data.sml
 ../../lib/unicode/display_width_sig.sml
 ../../lib/unicode/display_width.sml
@@ -47,6 +48,9 @@ $(SML_LIB)/basis/mlton.mlb
 ../../lib/digest/sha256.sml
 ../../lib/binary/hex_sig.sml
 ../../lib/binary/hex.sml
+../../lib/checksum/checksum_sig.sml
+../../lib/checksum/crc32_sig.sml
+../../lib/checksum/crc32.sml
 ../../tools/builder/io.sig
 ../../tools/builder/native-io.sml
 ../../tools/builder/common.sml

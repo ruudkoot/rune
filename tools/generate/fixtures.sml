@@ -11,6 +11,26 @@ struct
   fun bytes text=case Hex.decodeString text of SOME s => s | NONE => raise Failed "invalid fixture hexadecimal"
   fun literal text="\"" ^ String.translate (fn c => if c = #"\"" orelse c = #"\\" then "\\" ^ str c
         else if Char.ord c>=32 andalso Char.ord c<127 then str c else "\\" ^ StringCvt.padLeft #"0" 3 (Int.toString (Char.ord c))) text ^ "\""
+  fun wrapLines (s, width) =
+    let
+      val n = size s
+      fun go (i, acc) =
+        if i >= n then List.rev acc
+        else
+          let val len = Int.min (width, n - i)
+          in go (i + len, String.substring (s, i, len) :: acc) end
+    in
+      case go (0, []) of
+        [] => "    \"\""
+      | lines' => "    \"" ^ String.concatWith "\\\n    \\" lines' ^ "\""
+    end
+  fun jsonCount key =
+    case Int.fromString (IntInf.toString
+           (case Json.toIntInf (field key (manifest ())) of
+              SOME n => n
+            | NONE => raise Failed ("missing " ^ key ^ " count"))) of
+      SOME n => n
+    | NONE => raise Failed ("bad count for " ^ key)
   fun entities [] =
     let val rows=List.map (fn line => case tabs line of [name,value] => (name,bytes value) | _ => raise Failed "invalid named entity input") (lines (verified "html-entities-v1.tsv"))
         val rows=sorted (fn ((a,_),(b,_)) => a<b) rows
@@ -39,26 +59,13 @@ struct
         | _ => raise Failed "invalid xml entity input row"
       val rows = List.map parseRow (lines (verified "xml-entities-v1.tsv"))
       val rows = sorted (fn ((a, _, _, _), (b, _, _, _)) => a < b) rows
-      val expectedCount = case Int.fromString (IntInf.toString (case Json.toIntInf (field "xml_entities" (manifest ())) of SOME n => n | NONE => raise Failed "missing xml_entities count")) of SOME n => n | NONE => raise Failed "bad count"
+      val expectedCount = jsonCount "xml_entities"
       val edition = text (field "xml_entities_edition" (manifest ()))
       val () = need (length rows = expectedCount, "xml entity input count differs")
       val payload =
         String.concat
           (List.map (fn (name, bareHex, xmlField, mask) =>
              name ^ "," ^ bareHex ^ "," ^ xmlField ^ "," ^ Int.fmt StringCvt.HEX mask ^ ";") rows)
-      fun wrapLines (s, width) =
-        let
-          val n = size s
-          fun go (i, acc) =
-            if i >= n then List.rev acc
-            else
-              let val len = Int.min (width, n - i)
-              in go (i + len, String.substring (s, i, len) :: acc) end
-        in
-          case go (0, []) of
-            [] => "    \"\""
-          | lines' => "    \"" ^ String.concatWith "\\\n    \\" lines' ^ "\""
-        end
       val output =
         "(* W3C XML Entity Definitions for Characters (" ^ edition ^ "),\n" ^
         "   generated from tools/generate/data/xml-entities-v1.tsv by\n" ^
@@ -157,13 +164,6 @@ struct
               val () = need (safeBlockName name, "unsafe block name: " ^ name)
             in (name, loHex, hiHex) end
         | _ => raise Failed ("invalid blocks row: " ^ line)
-      fun jsonCount key =
-        case Int.fromString (IntInf.toString
-               (case Json.toIntInf (field key (manifest ())) of
-                  SOME n => n
-                | NONE => raise Failed ("missing " ^ key ^ " count"))) of
-          SOME n => n
-        | NONE => raise Failed ("bad count for " ^ key)
       val cfRows = List.map parseCfRow (lines (verified "unicode-casefold-v1.tsv"))
       val cfRows = sorted (fn ((a, _, _), (b, _, _)) => a < b) cfRows
       val blkRows = List.map parseBlockRow (lines (verified "unicode-blocks-v1.tsv"))
@@ -177,19 +177,6 @@ struct
         String.concat (List.map (fn (_, srcHex, dstHex) => srcHex ^ "," ^ dstHex ^ ";") cfRows)
       val blkPayload =
         String.concat (List.map (fn (name, loHex, hiHex) => name ^ "," ^ loHex ^ "," ^ hiHex ^ ";") blkRows)
-      fun wrapLines (s, width) =
-        let
-          val n = size s
-          fun go (i, acc) =
-            if i >= n then List.rev acc
-            else
-              let val len = Int.min (width, n - i)
-              in go (i + len, String.substring (s, i, len) :: acc) end
-        in
-          case go (0, []) of
-            [] => "    \"\""
-          | lines' => "    \"" ^ String.concatWith "\\\n    \\" lines' ^ "\""
-        end
       val output =
         "(* Unicode CaseFolding (C+S) and Blocks tables (Unicode " ^ version ^ "),\n" ^
         "   generated from tools/generate/data/unicode-casefold-v1.tsv and\n" ^

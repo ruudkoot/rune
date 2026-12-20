@@ -6,7 +6,7 @@
    D14), and lowers each tabled predicate into a worker predicate and a
    `'$table_call'/3` wrapper invoking the SLG tabling runtime driver.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_TABLE_EXPAND =
 sig
   (* Raised when a tabling or incremental dynamic directive is invalid. *)

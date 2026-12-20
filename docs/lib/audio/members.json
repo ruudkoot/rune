@@ -160,6 +160,13 @@
     },
     {
      "kind": "val",
+     "name": "defaultLayout",
+     "spec": "val defaultLayout : int -> channel_layout",
+     "doc": "`defaultLayout channels` returns the standard speaker `channel_layout` for `channels` (`1..8`), or `Discrete channels` (`9..65535`).\n\n**Raises** `AudioError` (`InvalidChannelLayout`) if `channels < 1` or `channels > 65535`.\n\n**Example** `defaultLayout 1 = Mono andalso defaultLayout 2 = Stereo andalso defaultLayout 6 = Surround51`\n\n",
+     "page": "sig/AUDIO.md#val-defaultlayout"
+    },
+    {
+     "kind": "val",
      "name": "isCompact",
      "spec": "val isCompact : t -> bool",
      "doc": "`isCompact a` is whether `a` starts at offset `0`, uses minimal stride, and fills its backing vector exactly.\n\n",

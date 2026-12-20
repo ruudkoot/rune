@@ -1,6 +1,6 @@
 # signature CL_STREAM
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_STREAM**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_STREAM**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure ClStream :> CL_STREAM
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ClStream`](../str/ClStream.md) | All 7 ANSI Common Lisp stream classes and core I/O (`cl_stream_sig.sml`). | [lib/language/lisp/runtime/cl\_stream.sml](../../../../../lib/language/lisp/runtime/cl_stream.sml) |
+| [`ClStream`](../str/ClStream.md) | All 7 ANSI Common Lisp stream classes and core I/O ([`CL_STREAM`](CL_STREAM.md)). | [lib/language/lisp/runtime/cl\_stream.sml](../../../../../lib/language/lisp/runtime/cl_stream.sml) |
 
 All 7 ANSI Common Lisp stream classes (`FILE-STREAM`, `STRING-STREAM`,
 `SYNONYM-STREAM`, `BROADCAST-STREAM`, `CONCATENATED-STREAM`,

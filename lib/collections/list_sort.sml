@@ -107,12 +107,18 @@ struct
     case xs of
       [] => []
     | [_] => xs
+    | [a, b] => (case cmp (a, b) of GREATER => [b, a] | _ => xs)
     | _ => mergeAll (merge cmp) (naturalRuns cmp xs)
 
   fun sortUnique cmp xs =
     case xs of
       [] => []
     | [_] => xs
+    | [a, b] =>
+        (case cmp (a, b) of
+           LESS => xs
+         | EQUAL => [a]
+         | GREATER => [b, a])
     | _ =>
         (case naturalRuns cmp xs of
            [] => []

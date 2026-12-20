@@ -35,10 +35,10 @@ struct
           let val input = BinIO.openIn path
               fun loop context = let val bytes = BinIO.inputN (input, 65536)
                 in if Word8Vector.length bytes = 0 then context
-                   else loop (Sha256.update (context, Byte.bytesToString bytes)) end
-          in (loop (Sha256.update (context, path ^ "\000" ^ Position.toString (OS.FileSys.fileSize path) ^ "\000"))
+                   else loop (Sha256.update (context, bytes)) end
+          in (loop (Sha256.updateString (context, path ^ "\000" ^ Position.toString (OS.FileSys.fileSize path) ^ "\000"))
                  before BinIO.closeIn input) handle e => (BinIO.closeIn input; raise e) end
-    in Hex.encodeString (Sha256.finish (List.foldl file Sha256.empty names)) end
+    in Sha256.finishHex (List.foldl file Sha256.empty names) end
   fun legacyKey dir sources =
     let val input = dir ^ "/cache-input"
         val output = dir ^ "/cache-checksum"

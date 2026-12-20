@@ -23,7 +23,7 @@ struct
               val result=measured (name ^ "-compile") ([#compiler c,"--lib","lib","--target=" ^ #target c,"-o",program] @ extra @ [file])
           in need (exists program,"measurement compiler produced no bytecode");(program,Measured.usage result) end
         fun meta label args = #output (measured ("metadata-" ^ label) args)
-        fun hash file=Hex.encodeString (Sha256.digest (CachePlant.binary file))
+        fun hash file=Hex.encode (Sha256.digestString (CachePlant.binary file))
         val fixtureRoot=fromRoot "tests/intinf/fixtures"
         val manifest=Json.decode (read (fixtureRoot ^ "/manifest.json"))
         val definitions=array (field "workloads" manifest)

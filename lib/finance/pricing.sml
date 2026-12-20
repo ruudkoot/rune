@@ -92,26 +92,18 @@ struct
   (* ---- Internal Numeric Constants & Helpers ---- *)
 
   val epsMach : real = 2.220446049250313e~16
-  val invSqrt2Pi : real = 0.3989422804014327
-  val stdNormal : Dist.t = Dist.Normal {mu = 0.0, sigma = 1.0}
+  val stdNormal : Dist.t = FinanceUtil.stdNormal
+
+  fun failExn (whereName : string, msg : string) : exn =
+    Money.FinanceError ("Pricing." ^ whereName ^ ": " ^ msg)
 
   fun fail (whereName : string, msg : string) : 'a =
-    raise Money.FinanceError ("Pricing." ^ whereName ^ ": " ^ msg)
+    raise (failExn (whereName, msg))
 
-  fun checkFinite (whereName : string, label : string, x : real) : real =
-    if Real.isFinite x then x
-    else fail (whereName, label ^ " must be finite")
-
-  fun checkPos (whereName : string, label : string, x : real) : real =
-    if Real.isFinite x andalso x > 0.0 then x
-    else fail (whereName, label ^ " must be finite and strictly positive")
-
-  fun checkNonNeg (whereName : string, label : string, x : real) : real =
-    if Real.isFinite x andalso x >= 0.0 then x
-    else fail (whereName, label ^ " must be finite and non-negative")
-
-  fun normPdf (x : real) : real =
-    invSqrt2Pi * Math.exp (~0.5 * x * x)
+  val checkFinite = FinanceUtil.checkFinite failExn
+  val checkPos = FinanceUtil.checkPosFinite failExn
+  val checkNonNeg = FinanceUtil.checkNonNegFinite failExn
+  val normPdf = FinanceUtil.normPdf
 
   fun normCdf (x : real) : real =
     Dist.cdf stdNormal x
@@ -119,79 +111,13 @@ struct
   fun normSf (x : real) : real =
     Dist.sf stdNormal x
 
-  fun tryOpt (f : unit -> 'a) : 'a option =
-    SOME (f ()) handle Money.FinanceError _ => NONE
-
-  fun safeYearFrac (whereName : string, dc : BusinessCalendar.day_count, d1 : CivilDate.t, d2 : CivilDate.t) : real =
-    let
-      val tau =
-        BusinessCalendar.yearFraction dc (d1, d2)
-        handle CivilDate.CalendarError msg => fail (whereName, "day-count error: " ^ msg)
-    in
-      checkFinite (whereName, "yearFraction", tau)
-    end
-
-  fun schedulePeriods (whereName : string, spec : BusinessCalendar.schedule_spec) : (CivilDate.t * CivilDate.t) list =
-    let
-      val dates =
-        BusinessCalendar.generateSchedule spec
-        handle CivilDate.CalendarError msg => fail (whereName, "invalid schedule: " ^ msg)
-      fun pairUp (ds, acc) =
-        case ds of
-          [] => List.rev acc
-        | [_] => List.rev acc
-        | d1 :: (rest as d2 :: _) =>
-            (case CivilDate.compare (d1, d2) of
-               LESS => pairUp (rest, (d1, d2) :: acc)
-             | _ => fail (whereName, "schedule produced non-increasing dates"))
-      val periods = pairUp (dates, [])
-    in
-      case periods of
-        [] => fail (whereName, "schedule produced fewer than 2 dates")
-      | _ => periods
-    end
-
-  fun listLastOpt [] = NONE
-    | listLastOpt [x] = SOME x
-    | listLastOpt (_ :: rest) = listLastOpt rest
-
-  fun lookupNotional (defaultN : real, schedOpt : (CivilDate.t * real) list option, d : CivilDate.t) : real =
-    case schedOpt of
-      NONE => defaultN
-    | SOME rows =>
-        let
-          fun go ([], cur) = cur
-            | go ((dt, nv) :: rest, cur) =
-                if CivilDate.compare (dt, d) <> GREATER then go (rest, nv)
-                else cur
-        in
-          go (rows, defaultN)
-        end
-
-  fun mergeSortedTimes (a : real list, b : real list) : real list =
-    case (a, b) of
-      ([], ys) => ys
-    | (xs, []) => xs
-    | (x :: xt, y :: yt) =>
-        if Real.abs (x - y) <= 1.0e~12 then x :: mergeSortedTimes (xt, yt)
-        else if x < y then x :: mergeSortedTimes (xt, y :: yt)
-        else y :: mergeSortedTimes (x :: xt, yt)
-
-  fun filterOpenInterval (lo : real, hi : real, xs : real vector, len : int) : real list =
-    let
-      fun go (i, acc) =
-        if i >= len then List.rev acc
-        else
-          let
-            val x = Vector.sub (xs, i)
-          in
-            if x >= hi - 1.0e~12 then List.rev acc
-            else if x > lo + 1.0e~12 then go (i + 1, x :: acc)
-            else go (i + 1, acc)
-          end
-    in
-      go (0, [])
-    end
+  val tryOpt = FinanceUtil.tryOpt
+  val safeYearFrac = FinanceUtil.safeYearFrac failExn
+  val schedulePeriods = FinanceUtil.schedulePeriods failExn
+  val listLastOpt = FinanceUtil.listLastOpt
+  val lookupNotional = FinanceUtil.lookupNotional
+  val mergeSortedTimes = FinanceUtil.mergeSortedTimes
+  val filterOpenInterval = FinanceUtil.filterOpenInterval
 
   fun sortReals (xs : real list) : real list = ListSort.sort Real.compare xs
 
@@ -527,17 +453,17 @@ struct
                 if #re alpha >= 0.0 then
                   let
                     val apd = Complex.add (alpha, d)
-                    val qf = Complex.div (Complex.fromReal (~u2p), apd)
-                    val gXi2 = Complex.div (qf, apd)
+                    val qf = Complex.divide (Complex.fromReal (~u2p), apd)
+                    val gXi2 = Complex.divide (qf, apd)
                   in
                     (qf, gXi2, Complex.scale (xi2, gXi2))
                   end
                 else
                   let
                     val amd = Complex.sub (alpha, d)
-                    val apd = Complex.div (Complex.fromReal (~(xi2 * u2p)), amd)
+                    val apd = Complex.divide (Complex.fromReal (~(xi2 * u2p)), amd)
                     val qf = Complex.scale (1.0 / xi2, amd)
-                    val gVal = Complex.div (amd, apd)
+                    val gVal = Complex.divide (amd, apd)
                   in
                     (qf, Complex.scale (1.0 / xi2, gVal), gVal)
                   end
@@ -545,8 +471,8 @@ struct
               val oneMinusEd = Complex.sub (Complex.one, ed)
               val oneMinusGed = Complex.sub (Complex.one, Complex.mul (g, ed))
               val oneMinusG = Complex.sub (Complex.one, g)
-              val dTerm = Complex.div (Complex.mul (qfac, oneMinusEd), oneMinusGed)
-              val h = Complex.div (Complex.mul (gOverXi2, oneMinusEd), oneMinusG)
+              val dTerm = Complex.divide (Complex.mul (qfac, oneMinusEd), oneMinusGed)
+              val h = Complex.divide (Complex.mul (gOverXi2, oneMinusEd), oneMinusG)
               val w = Complex.scale (xi2, h)
               val logTerm =
                 if Complex.abs w < 1.0e~3 then
@@ -560,7 +486,7 @@ struct
                     Complex.mul (h, p1)
                   end
                 else
-                  Complex.scale (1.0 / xi2, Complex.ln (Complex.div (oneMinusGed, oneMinusG)))
+                  Complex.scale (1.0 / xi2, Complex.ln (Complex.divide (oneMinusGed, oneMinusG)))
               val cTerm =
                 Complex.scale (kappaTheta, Complex.sub (Complex.scale (t, qfac), Complex.scale (2.0, logTerm)))
               val exponent = Complex.add (cTerm, Complex.scale (v0, dTerm))
@@ -2167,21 +2093,7 @@ struct
 
   (* ---- 4. Instrument Analytical Helpers ---- *)
 
-  fun partitionPastFuture (asOf : CivilDate.t, dates : CivilDate.t vector) : CivilDate.t list * CivilDate.t list =
-    let
-      val len = Vector.length dates
-      fun go (i, pastRev, futRev) =
-        if i >= len then (List.rev pastRev, List.rev futRev)
-        else
-          let val d = Vector.sub (dates, i)
-          in
-            case CivilDate.compare (d, asOf) of
-              LESS => go (i + 1, d :: pastRev, futRev)
-            | _ => go (i + 1, pastRev, d :: futRev)
-          end
-    in
-      go (0, [], [])
-    end
+  val partitionPastFuture = FinanceUtil.partitionPastFuture
 
   fun checkHistoricalBarrierHit (
       fixings : Market.fixings,

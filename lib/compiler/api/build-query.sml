@@ -46,12 +46,7 @@ struct
               | _ => false) handle B.LocatedError _ => false)
     in SOME (if quoted orelse not plain then "\"" ^ value ^ "\"" else value) end
   fun sort items =
-    let fun split ([],a,b)=(a,b) | split (x::rest,a,b)=split (rest,b,x::a)
-        fun merge ([],ys)=ys | merge (xs,[])=xs
-          | merge (x::xs,y::ys)=if String.compare (#label (x:completion),#label (y:completion))<>GREATER
-              then x::merge (xs,y::ys) else y::merge (x::xs,ys)
-        fun run []=[] | run [x]=[x] | run xs=let val (a,b)=split (xs,[],[]) in merge (run a,run b) end
-    in run items end
+    ListSort.sort (fn (x : completion, y : completion) => String.compare (#label x, #label y)) items
   fun completions {file,text,offset,variables,windows,lib} =
     let val {references,expected,...}=inspect {file=file,text=text}
         val reference=case List.find (fn item:reference => #start item<=offset andalso offset< #stop item) references of
@@ -72,7 +67,7 @@ struct
           val word=String.extract (prefix,split,NONE)
           fun suffix i=if i=size value then "" else if separator (String.sub (value,i)) then String.extract (value,i,NONE) else suffix (i+1)
           val tail=suffix cursor
-          fun matching name=String.isPrefix (if windows then P.lower word else word) (if windows then P.lower name else name)
+          fun matching name=String.isPrefix (if windows then Ascii.toLower word else word) (if windows then Ascii.toLower name else name)
           val insertSpace= #start item= #stop item andalso offset>0 andalso not (Char.isSpace (String.sub (text,offset-1)))
           fun candidate (label,value,kind)=Option.map (fn value =>
             {label=label,text=(if insertSpace then " " else "") ^ value,kind=kind,start= #start item,stop= #stop item}:completion)

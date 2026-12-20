@@ -1,8 +1,19 @@
-(* Strict RFC 4180 CSV and TSV parser, writer, streaming fold, slice scanner,
-   and schema inference (docs/plans/lib/relation.md, M1). *)
-requires collections end
-exports (signature CSV, structure Csv)
+(* Strict RFC 4180 CSV and TSV parser, writer, streaming reader/writer,
+   slice scanner, and schema inference (`lib/csv`). *)
+requires collections source io end
+exports (
+  signature CSV_POS, structure CsvPos,
+  signature CSV_CONFIG, structure CsvConfig,
+  signature CSV_STREAM, structure CsvStream,
+  signature CSV, structure Csv
+)
 annotate "demand" in
+  csv_pos_sig.sml
+  csv_pos.sml
+  csv_config_sig.sml
+  csv_config.sml
+  csv_stream_sig.sml
+  csv_stream.sml
   csv_sig.sml
   csv.sml
 end

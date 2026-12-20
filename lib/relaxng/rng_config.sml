@@ -96,14 +96,9 @@ struct
     end
 
   fun readFileBytes (path : string) : Word8Vector.vector option =
-    let
-      val ins = BinIO.openIn path
-      val bv = BinIO.inputAll ins handle e => (BinIO.closeIn ins handle _ => (); raise e)
-      val () = BinIO.closeIn ins
-    in
-      SOME bv
-    end
+    SOME (FileIo.readBytes path)
     handle IO.Io _ => NONE
+         | OS.SysErr _ => NONE
 
   fun withDirectoryResolver (dir : string) (c : config) : config =
     let

@@ -55,9 +55,7 @@ the signature names and no others.
 | [`HsParser`](str/HsParser.md) | :> | [`HS_PARSER`](sig/HS_PARSER.md) |  |  | [lib/language/haskell/parser.sml](../../../../lib/language/haskell/parser.sml) |
 | [`HsPrint`](str/HsPrint.md) | :> | [`HS_PRINT`](sig/HS_PRINT.md) |  |  | [lib/language/haskell/print.sml](../../../../lib/language/haskell/print.sml) |
 | [`HsRename`](str/HsRename.md) | :> | [`HS_RENAME`](sig/HS_RENAME.md) |  |  | [lib/language/haskell/rename.sml](../../../../lib/language/haskell/rename.sml) |
-| [`HsScc`](str/HsScc.md) | :> | [`HS_SCC`](sig/HS_SCC.md) |  |  | [lib/language/haskell/scc.sml](../../../../lib/language/haskell/scc.sml) |
 | [`HsSource`](str/HsSource.md) | :> | [`HS_SOURCE`](sig/HS_SOURCE.md) |  |  | [lib/language/haskell/source.sml](../../../../lib/language/haskell/source.sml) |
-| [`HsStringMap`](str/HsStringMap.md) | :> | [`HS_STRING_MAP`](sig/HS_STRING_MAP.md) |  |  | [lib/language/haskell/strmap.sml](../../../../lib/language/haskell/strmap.sml) |
 | [`HsToken`](str/HsToken.md) | :> | [`HS_TOKEN`](sig/HS_TOKEN.md) |  |  | [lib/language/haskell/token.sml](../../../../lib/language/haskell/token.sml) |
 | [`HsTypes`](str/HsTypes.md) | :> | [`HS_TYPES`](sig/HS_TYPES.md) |  |  | [lib/language/haskell/types.sml](../../../../lib/language/haskell/types.sml) |
 | [`HsUsage`](str/HsUsage.md) | :> | [`HS_USAGE`](sig/HS_USAGE.md) |  |  | [lib/language/haskell/usage.sml](../../../../lib/language/haskell/usage.sml) |

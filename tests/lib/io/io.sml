@@ -286,11 +286,112 @@ struct
           fromIn = payload andalso PullBuf.isEof pbIn)
       end)
 
+  fun testByteSinkWriteString () =
+    let
+      val (s, finish) = ByteSink.toBytes ()
+      val () = ByteSink.writeString (s, "hello")
+      val () = ByteSink.writeString (s, " ")
+      val () = ByteSink.writeString (s, "world!")
+      val () = ByteSink.patchAt (s, IntInf.fromInt 6, Word8VectorSlice.full (Byte.stringToBytes "Rune!"))
+      val out = Byte.bytesToString (finish ())
+
+      val (sb, finishB) = ByteSink.toBytesBounded 5
+      val () = ByteSink.writeString (sb, "abc")
+      val hitCap =
+        (ByteSink.writeString (sb, "def"); false)
+        handle ByteSink.CapacityExceeded => true
+    in
+      check ("ByteSink.writeString matches writeBytes & updates position",
+        ByteSink.position s = IntInf.fromInt 12 andalso out = "hello Rune!!");
+      check ("ByteSink.writeString respects toBytesBounded cap",
+        Byte.bytesToString (finishB ()) = "abc" andalso hitCap)
+    end
+
+  fun testReadPrefixAndDirs () =
+    withTmpDir (fn dir =>
+      let
+        val p = OS.Path.joinDirFile {dir = dir, file = "pref.bin"}
+        val emptyP = OS.Path.joinDirFile {dir = dir, file = "empty.bin"}
+        val missingP = OS.Path.joinDirFile {dir = dir, file = "missing.bin"}
+        val () = FileIo.writeBytes (p, Byte.stringToBytes "0123456789")
+        val () = FileIo.writeBytes (emptyP, Word8Vector.fromList [])
+
+        val deep = OS.Path.joinDirFile {
+          dir = OS.Path.joinDirFile {
+            dir = OS.Path.joinDirFile {dir = dir, file = "tree"},
+            file = "sub1"},
+          file = "sub2"}
+        val rootTree = OS.Path.joinDirFile {dir = dir, file = "tree"}
+        val f1 = OS.Path.joinDirFile {dir = rootTree, file = "root.txt"}
+        val f2 = OS.Path.joinDirFile {dir = deep, file = "leaf.txt"}
+        val () = FileIo.mkdirs deep
+        val () = FileIo.mkdirs deep (* idempotent *)
+        val () = FileIo.writeText (f1, "root")
+        val () = FileIo.writeText (f2, "leaf")
+        val existsBefore = OS.FileSys.access (f2, [])
+        val () = FileIo.removeTree rootTree
+        val existsAfter = OS.FileSys.access (rootTree, [])
+        val () = FileIo.removeTree rootTree (* idempotent on absent path *)
+
+        val singleF = OS.Path.joinDirFile {dir = dir, file = "single.txt"}
+        val () = FileIo.writeText (singleF, "bye")
+        val () = FileIo.removeTree singleF
+        val singleGone = not (OS.FileSys.access (singleF, []))
+      in
+        check ("FileIo.readPrefixBytes 0, partial, >= len, empty, negative, missing",
+          Word8Vector.length (FileIo.readPrefixBytes (0, p)) = 0
+          andalso Byte.bytesToString (FileIo.readPrefixBytes (5, p)) = "01234"
+          andalso Byte.bytesToString (FileIo.readPrefixBytes (100, p)) = "0123456789"
+          andalso Word8Vector.length (FileIo.readPrefixBytes (10, emptyP)) = 0
+          andalso raisesDomain (fn () => FileIo.readPrefixBytes (~1, p))
+          andalso raisesIo (fn () => FileIo.readPrefixBytes (4, missingP)));
+        check ("FileIo.mkdirs idempotent + removeTree recursive & single-file & absent",
+          existsBefore andalso not existsAfter andalso singleGone)
+      end)
+
+  fun testPatchFile () =
+    withTmpDir (fn dir =>
+      let
+        val p = OS.Path.joinDirFile {dir = dir, file = "patch.bin"}
+        val () = FileIo.writeBytes (p, Byte.stringToBytes "0123456789")
+        val () = FileIo.withPatchFile p (fn pf =>
+          (FileIo.patchWriteAt (pf, IntInf.fromInt 3, Word8VectorSlice.full (Byte.stringToBytes "XYZ"));
+           FileIo.patchWriteAt (pf, IntInf.fromInt 10, Word8VectorSlice.full (Byte.stringToBytes "!!"))))
+        val afterWrite = Byte.bytesToString (FileIo.readBytes p)
+
+        val () = FileIo.withPatchFile p (fn pf =>
+          FileIo.patchTruncate (pf, IntInf.fromInt 6))
+        val afterTrunc = Byte.bytesToString (FileIo.readBytes p)
+
+        exception AbortPatch
+        val aborted =
+          (FileIo.withPatchFile p (fn pf =>
+            (FileIo.patchWriteAt (pf, IntInf.fromInt 0, Word8VectorSlice.full (Byte.stringToBytes "AB"));
+             raise AbortPatch));
+           false)
+          handle AbortPatch => true
+        val afterAbort = Byte.bytesToString (FileIo.readBytes p)
+
+        val fresh = OS.Path.joinDirFile {dir = dir, file = "fresh.bin"}
+        val () = FileIo.withPatchFile fresh (fn pf =>
+          (FileIo.patchWriteAt (pf, IntInf.fromInt 0, Word8VectorSlice.full (Byte.stringToBytes "hello"));
+           FileIo.patchTruncate (pf, IntInf.fromInt 0)))
+        val freshLen = Word8Vector.length (FileIo.readBytes fresh)
+      in
+        check ("withPatchFile + patchWriteAt + patchTruncate",
+          afterWrite = "012XYZ6789!!" andalso afterTrunc = "012XYZ");
+        check ("withPatchFile closes cleanly on exception and creates/truncates to 0",
+          aborted andalso afterAbort = "AB2XYZ" andalso freshLen = 0)
+      end)
+
   val tests =
     Test.describe "io"
       [Test.it "byte-source-and-concat" testByteSourceAndConcat,
        Test.it "byte-sink-and-copy-range" testByteSinkAndCopyRange,
+       Test.it "byte-sink-write-string" testByteSinkWriteString,
        Test.it "file-io-and-atomic" testFileIoAndAtomic,
+       Test.it "read-prefix-and-dirs" testReadPrefixAndDirs,
+       Test.it "patch-file" testPatchFile,
        Test.it "pull-buf" testPullBuf]
 end
 

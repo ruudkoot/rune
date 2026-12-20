@@ -5,7 +5,7 @@ struct
   type document = {file : string, value : Json.value,
                    values : (string list * ForeignModel.source) list,
                    keys : (string list * ForeignModel.source) list}
-  exception Error of ForeignModel.source * string
+  exception Error = ForeignModel.Error
 
   fun posOf file (sp : JsonPos.span) : ForeignModel.source =
     let val p = #startPos sp

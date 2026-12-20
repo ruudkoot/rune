@@ -54,13 +54,13 @@ sig
 
   (* `withEncoding encOpt cfg` specifies an explicit transport character encoding override.
 
-     Example: `case HtmlConfig.encodingOf (HtmlConfig.withEncoding (SOME WhatwgEncoding.Utf8) HtmlConfig.default) of SOME WhatwgEncoding.Utf8 => true | _ => false` *)
-  val withEncoding : WhatwgEncoding.encoding option -> config -> config
+     Example: `case HtmlConfig.encodingOf (HtmlConfig.withEncoding (SOME Encoding.Utf8) HtmlConfig.default) of SOME Encoding.Utf8 => true | _ => false` *)
+  val withEncoding : Encoding.scheme option -> config -> config
 
   (* `withFallbackEncoding enc cfg` specifies the fallback encoding when sniffing is inconclusive.
 
-     Example: `HtmlConfig.fallbackEncodingOf (HtmlConfig.withFallbackEncoding WhatwgEncoding.Windows1252 HtmlConfig.default) = WhatwgEncoding.Windows1252` *)
-  val withFallbackEncoding : WhatwgEncoding.encoding -> config -> config
+     Example: `HtmlConfig.fallbackEncodingOf (HtmlConfig.withFallbackEncoding Encoding.Windows1252 HtmlConfig.default) = Encoding.Windows1252` *)
+  val withFallbackEncoding : Encoding.scheme -> config -> config
 
   (* `withAllowMetaEncodingChange allow cfg` enables late `<meta>` encoding changes.
 
@@ -108,10 +108,10 @@ sig
   val collectErrorsOf : config -> bool
 
   (* `encodingOf cfg` is the explicit transport encoding of `cfg`. *)
-  val encodingOf : config -> WhatwgEncoding.encoding option
+  val encodingOf : config -> Encoding.scheme option
 
   (* `fallbackEncodingOf cfg` is the fallback encoding of `cfg`. *)
-  val fallbackEncodingOf : config -> WhatwgEncoding.encoding
+  val fallbackEncodingOf : config -> Encoding.scheme
 
   (* `allowMetaEncodingChangeOf cfg` is whether late `<meta>` encoding changes are permitted. *)
   val allowMetaEncodingChangeOf : config -> bool

@@ -92,6 +92,13 @@ struct
         val noteTxts = case #notes pg of SOME n => ["[Notes] " ^ n] | NONE => []
       in String.concatWith "\n" (shapeTxts @ noteTxts) end) (pages d))
 
+  fun toPretty (d : deck) : unit Pretty.doc =
+    Pretty.concat [
+      Pretty.text ((if isDrawing d then "ODG" else "ODP") ^ " (" ^ Int.toString (pageCount d) ^ " pages)"),
+      Pretty.hardline,
+      OdfPackage.toPretty (packageOf d)
+    ]
+
   (* ---- Creation & Lossless Surgical Editor ---- *)
 
   fun makeEmptyDeckContent (isDraw : bool, ver : OdfNs.odf_version) : Xml.document =

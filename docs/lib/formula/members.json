@@ -180,9 +180,93 @@
      "page": "sig/FORMULA.md#val-parseerror"
     }
    ]
+  },
+  "FORMULA_NUM_FMT": {
+   "doc": "Shared ECMA-376 / Excel 4-section `FORMAT_STRING` compiler and formatter\nreused by `lib/ooxml`, `lib/odf`, and `lib/cube`.\n\n",
+   "page": "sig/FORMULA_NUM_FMT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "date_system",
+     "spec": "datatype date_system = Date1900 | Date1904",
+     "doc": "Workbook date epoch for date/time format sections (`Date1900` includes Lotus 1900-02-29 serial 60).\n\n",
+     "page": "sig/FORMULA_NUM_FMT.md#type-date_system"
+    },
+    {
+     "kind": "type",
+     "name": "compiled_format",
+     "spec": "type compiled_format",
+     "doc": "Compiled 4-section format (`pos;neg;zero;text`) with optional condition predicates.\n\n",
+     "page": "sig/FORMULA_NUM_FMT.md#type-compiled_format"
+    },
+    {
+     "kind": "val",
+     "name": "builtinCode",
+     "spec": "val builtinCode : int -> string option",
+     "doc": "`builtinCode id` returns the ECMA-376 section 18.8.30 built-in format string for IDs `0..49`.\n\n**Example** `FormulaNumFmt.builtinCode 14 = SOME \"mm-dd-yy\"`\n\n",
+     "page": "sig/FORMULA_NUM_FMT.md#val-builtincode"
+    },
+    {
+     "kind": "val",
+     "name": "isDateFormat",
+     "spec": "val isDateFormat : string -> bool",
+     "doc": "`isDateFormat code` reports whether format string `code` formats serial dates or times.\n\n",
+     "page": "sig/FORMULA_NUM_FMT.md#val-isdateformat"
+    },
+    {
+     "kind": "val",
+     "name": "compile",
+     "spec": "val compile : string -> compiled_format",
+     "doc": "`compile code` compiles an Excel 4-section format string.\n\n",
+     "page": "sig/FORMULA_NUM_FMT.md#val-compile"
+    },
+    {
+     "kind": "val",
+     "name": "formatReal",
+     "spec": "val formatReal : {dateSystem : date_system} -> compiled_format -> real -> string",
+     "doc": "`formatReal {dateSystem} fmt v` formats IEEE-754 value `v` under `fmt`.\n\n**Example** `FormulaNumFmt.formatReal {dateSystem = FormulaNumFmt.Date1900} (FormulaNumFmt.compile \"#,##0.00\") 1234.5 = \"1,234.50\"`\n\n",
+     "page": "sig/FORMULA_NUM_FMT.md#val-formatreal"
+    },
+    {
+     "kind": "val",
+     "name": "formatDecimal",
+     "spec": "val formatDecimal : {dateSystem : date_system} -> compiled_format -> {sign : int, mantissa : IntInf.int, scale : int} -> string",
+     "doc": "`formatDecimal {dateSystem} fmt {sign, mantissa, scale}` formats an exact decimal value (`sign * mantissa * 10^(-scale)`) without binary64 precision loss.\n\n",
+     "page": "sig/FORMULA_NUM_FMT.md#val-formatdecimal"
+    },
+    {
+     "kind": "val",
+     "name": "formatText",
+     "spec": "val formatText : compiled_format -> string -> string",
+     "doc": "`formatText fmt s` formats string value `s` under the text section of `fmt`.\n\n",
+     "page": "sig/FORMULA_NUM_FMT.md#val-formattext"
+    },
+    {
+     "kind": "val",
+     "name": "serialToDateTime",
+     "spec": "val serialToDateTime : date_system -> real -> DateTime.plain option",
+     "doc": "`serialToDateTime sys serial` converts an Excel serial number to `DateTime.plain`.\n\n",
+     "page": "sig/FORMULA_NUM_FMT.md#val-serialtodatetime"
+    },
+    {
+     "kind": "val",
+     "name": "dateTimeToSerial",
+     "spec": "val dateTimeToSerial : date_system -> DateTime.plain -> real",
+     "doc": "`dateTimeToSerial sys plain` converts `DateTime.plain` into an Excel serial number.\n\n",
+     "page": "sig/FORMULA_NUM_FMT.md#val-datetimetoserial"
+    },
+    {
+     "kind": "val",
+     "name": "isLotusLeapBugSerial",
+     "spec": "val isLotusLeapBugSerial : date_system -> real -> bool",
+     "doc": "`isLotusLeapBugSerial sys serial` is `true` iff `sys = Date1900` and `floor serial = 60`.\n\n",
+     "page": "sig/FORMULA_NUM_FMT.md#val-islotusleapbugserial"
+    }
+   ]
   }
  },
  "structures": {
-  "Formula": "FORMULA"
+  "Formula": "FORMULA",
+  "FormulaNumFmt": "FORMULA_NUM_FMT"
  }
 }

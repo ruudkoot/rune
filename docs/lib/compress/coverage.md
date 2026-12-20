@@ -7,25 +7,25 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`ARJ_LZ`](sig/ARJ_LZ.md) | 22 | 22 | 100% | 14 | 14 |
-| [`BCJ`](sig/BCJ.md) | 11 | 11 | 100% | 8 | 8 |
-| [`BROTLI`](sig/BROTLI.md) | 15 | 15 | 100% | 10 | 10 |
-| [`BZIP2`](sig/BZIP2.md) | 14 | 14 | 100% | 11 | 11 |
-| [`CCITT`](sig/CCITT.md) | 6 | 6 | 100% | 4 | 4 |
-| [`DEFLATE`](sig/DEFLATE.md) | 7 | 7 | 100% | 4 | 4 |
+| [`BCJ`](sig/BCJ.md) | 13 | 13 | 100% | 9 | 9 |
+| [`BROTLI`](sig/BROTLI.md) | 19 | 19 | 100% | 13 | 13 |
+| [`BZIP2`](sig/BZIP2.md) | 19 | 19 | 100% | 15 | 15 |
+| [`CCITT`](sig/CCITT.md) | 7 | 7 | 100% | 5 | 5 |
+| [`DEFLATE`](sig/DEFLATE.md) | 9 | 9 | 100% | 6 | 6 |
 | [`DEFLATE_STREAM`](sig/DEFLATE_STREAM.md) | 16 | 16 | 100% | 11 | 11 |
-| [`GZIP`](sig/GZIP.md) | 21 | 21 | 100% | 16 | 16 |
+| [`GZIP`](sig/GZIP.md) | 22 | 22 | 100% | 17 | 17 |
 | [`LZ4`](sig/LZ4.md) | 23 | 23 | 100% | 15 | 15 |
 | [`LZH`](sig/LZH.md) | 20 | 20 | 100% | 15 | 15 |
-| [`LZMA`](sig/LZMA.md) | 30 | 30 | 100% | 21 | 21 |
+| [`LZMA`](sig/LZMA.md) | 35 | 35 | 100% | 25 | 25 |
 | [`LZMA2`](sig/LZMA2.md) | 22 | 22 | 100% | 16 | 16 |
-| [`LZW`](sig/LZW.md) | 7 | 7 | 100% | 5 | 5 |
-| [`PACK_BITS`](sig/PACK_BITS.md) | 5 | 5 | 100% | 5 | 5 |
-| [`PPMD`](sig/PPMD.md) | 18 | 18 | 100% | 12 | 12 |
+| [`LZW`](sig/LZW.md) | 22 | 22 | 100% | 15 | 15 |
+| [`PACK_BITS`](sig/PACK_BITS.md) | 20 | 20 | 100% | 15 | 15 |
+| [`PPMD`](sig/PPMD.md) | 23 | 23 | 100% | 16 | 16 |
 | [`PREDICTOR`](sig/PREDICTOR.md) | 8 | 8 | 100% | 6 | 6 |
 | [`XZ`](sig/XZ.md) | 21 | 21 | 100% | 13 | 13 |
-| [`ZLIB`](sig/ZLIB.md) | 13 | 13 | 100% | 10 | 10 |
-| [`ZSTD`](sig/ZSTD.md) | 21 | 21 | 100% | 13 | 13 |
-| **all** | 300 | 300 | 100% | 209 | 209 |
+| [`ZLIB`](sig/ZLIB.md) | 18 | 18 | 100% | 14 | 14 |
+| [`ZSTD`](sig/ZSTD.md) | 25 | 25 | 100% | 16 | 16 |
+| **all** | 364 | 364 | 100% | 256 | 256 |
 
 ## Members a signature describes
 
@@ -34,7 +34,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-19 structures have a page, with 300 members, of which 300 (100%) are described by a signature.
+19 structures have a page, with 364 members, of which 364 (100%) are described by a signature.
 
 ## Examples that are run
 

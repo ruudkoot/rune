@@ -67,6 +67,9 @@ sig
      Example: `let val p = defaultGroup4 {columns = 16, rows = SOME 2} val img = Word8Vector.fromList [0wxFF, 0wx00, 0wxAA, 0wx55] in decode p (encode p img) = img end` *)
   val decode : params -> Word8Vector.vector -> Word8Vector.vector
 
+  (* `decompressWith maxOut p data` decompresses a CCITT stream bounded by `IntInf.int option` `maxOut`. *)
+  val decompressWith : IntInf.int option -> params -> Word8Vector.vector -> Word8Vector.vector
+
   (* `encode p data` compresses packed 1-bit scanlines `data` according to `p`.
 
      The input byte length must be a multiple of `(columns + 7) div 8` and match

@@ -170,7 +170,7 @@ struct
       fun fill (k, rounds) =
         if rounds > 100000 then (k, NONE)
         else
-          case (SOME (at (D.a env) (fn () => NetConn.write (c, chunk)))
+          case (SOME (at (D.a env) (fn () => NetConn.write (c, [chunk])))
                 handle E.Error {kind = E.TimedOut, transferred, ...} => (last := transferred; NONE)) of
             SOME n => fill (k + n, rounds + 1)
           | NONE => (k, SOME (!last))
@@ -189,7 +189,7 @@ struct
       NetConn.close c;
       Expect.that ("closed", NetConn.isClosed c);
       expectKind ("a read", E.Closed, fn () => NetConn.read (c, Word8ArraySlice.full (fresh 4)));
-      expectKind ("a write", E.Closed, fn () => NetConn.write (c, bytes "x"));
+      expectKind ("a write", E.Closed, fn () => NetConn.write (c, [bytes "x"]));
       expectKind ("an option", E.Closed, fn () => at (D.a env) (fn () => NetConn.get (c, SockOpt.noDelay)));
       Expect.check ("closing again does nothing", fn () => (NetConn.close c; true));
       Expect.eq Int.toString ("the peer reads the end", 0, fn () => readAll (D.b env, s));

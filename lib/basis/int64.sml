@@ -10,7 +10,7 @@
    Implements: INTEGER
 
    Status: optional *)
-structure Int64 =
+structure Int64 :> INTEGER =
 struct
   type int = _prim "int64"
 
@@ -125,3 +125,5 @@ end
 
    Status: optional *)
 structure FixedInt = Int64
+
+_overload int Int64 64

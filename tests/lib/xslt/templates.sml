@@ -413,6 +413,40 @@ struct
         List.map idOf m2 = ["2", "3"])
     end
 
+  fun testB45AndB54Regressions () =
+    let
+      (* B45: huge integer arity in fn:function-available must not raise Overflow *)
+      val xslB45 =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform' xmlns:fn='http://www.w3.org/2005/xpath-functions' exclude-result-prefixes='fn'>" ^
+        "  <xsl:output omit-xml-declaration='yes'/>" ^
+        "  <xsl:template match='/'>" ^
+        "    <res><xsl:value-of select=\"fn:function-available('fn:concat', 99999999999999999999)\"/>:" ^
+        "<xsl:value-of select=\"fn:function-available('fn:concat', -5)\"/>:" ^
+        "<xsl:value-of select=\"fn:function-available('fn:concat', 2)\"/></res>" ^
+        "  </xsl:template>" ^
+        "</xsl:stylesheet>"
+      val outB45 = runSimple (xslB45, "<r/>")
+
+      (* B54: large stylesheet with hundreds of global vars and functions compiles cleanly in linear time *)
+      val nDecls = 400
+      val varsStr = String.concat (List.tabulate (nDecls, fn i =>
+        "<xsl:variable name='v" ^ Int.toString i ^ "' select='" ^ Int.toString i ^ "'/>"))
+      val fnsStr = String.concat (List.tabulate (nDecls, fn i =>
+        "<xsl:function name='f:fn" ^ Int.toString i ^ "'><xsl:sequence select='" ^ Int.toString i ^ "'/></xsl:function>"))
+      val xslB54 =
+        "<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform' xmlns:f='urn:f' exclude-result-prefixes='f'>" ^
+        "  <xsl:output omit-xml-declaration='yes'/>" ^
+        varsStr ^ fnsStr ^
+        "  <xsl:template match='/'><ok><xsl:value-of select='$v399 + f:fn399()'/></ok></xsl:template>" ^
+        "</xsl:stylesheet>"
+      val outB54 = runSimple (xslB54, "<r/>")
+    in
+      check ("B45 function-available handles >31-bit and negative arity without Overflow",
+        outB45 = "<res>false:false:true</res>");
+      check ("B54 compiles 400 variables and 400 functions cleanly",
+        outB54 = "<ok>798</ok>")
+    end
+
   val tests =
     Test.describe "xslt/templates"
       [Test.it "patterns-and-priorities" testPatternsAndPriorities,
@@ -422,7 +456,8 @@ struct
        Test.it "keys-number-analyze-try-where-populated-result-doc" testKeysNumberAnalyzeTryWherePopulatedAndResultDoc,
        Test.it "evaluate-sandbox-and-stream" testEvaluateSandboxAndStream,
        Test.it "differential-xsltproc-and-saxon" testDifferentialXsltprocAndSaxon,
-       Test.it "standalone-pattern-api" testStandalonePatternApi]
+       Test.it "standalone-pattern-api" testStandalonePatternApi,
+       Test.it "b45-b54-regressions" testB45AndB54Regressions]
 end
 
 structure XsltTemplatesTestsMain = Main (struct val name = "xslt/templates" val tests = XsltTemplatesTests.tests end)

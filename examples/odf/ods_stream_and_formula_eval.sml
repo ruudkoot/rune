@@ -27,7 +27,7 @@ struct
       val () = OdfPackage.close sp
     in
       print ("recalc=" ^ Int.toString n ^ " sum=" ^
-             (case total of OdfFormula.VNum r => OdfUnit.formatReal r | _ => "?") ^
+             (case total of Formula.VNum r => OdfUnit.formatReal r | _ => "?") ^
              " streamed_rows=" ^ Int.toString rows ^ "\n")
     end
 end

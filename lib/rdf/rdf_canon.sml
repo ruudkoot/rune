@@ -29,8 +29,8 @@ struct
 
   fun hashHex (alg : hash_alg) (s : string) : string =
     case alg of
-      Sha256 => Hex.encodeString (Sha256.digest s)
-    | Sha384 => Hex.encodeString (Sha384.digest s)
+      Sha256 => Hex.encode (Sha256.digestString s)
+    | Sha384 => Hex.encode (Sha384.digestString s)
 
   fun u4Escape (cp : int) : string =
     "\\u" ^ Hex.encodeUpper (Word8Vector.fromList [Word8.fromInt (cp div 256), Word8.fromInt (cp mod 256)])

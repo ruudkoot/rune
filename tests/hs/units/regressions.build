@@ -1,0 +1,9 @@
+(* Regression tests for rhc programSlot width (B41) and arbitrary-precision
+   fixity precedence (B47). *)
+libraries language/haskell collections unicode io test/unit end
+files
+  ../../../src/rhc/library.sml
+  ../../../src/rhc/graph.sml
+  ../../../src/rhc/names.sml
+  regressions.sml
+end

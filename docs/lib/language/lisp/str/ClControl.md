@@ -1,6 +1,6 @@
 # structure ClControl
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClControl**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **ClControl**
 
 |  |  |
 | --- | --- |
@@ -16,7 +16,7 @@
 structure ClControl :> CL_CONTROL
 ```
 
-Direct-style Common Lisp control runtime (`cl_control_sig.sml`).
+Direct-style Common Lisp control runtime ([`CL_CONTROL`](../sig/CL_CONTROL.md)).
 
 ## Members
 

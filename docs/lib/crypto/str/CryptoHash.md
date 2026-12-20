@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CRYPTO_HASH`](../sig/CRYPTO_HASH.md) |
 | Status | required |
-| Members | 5 |
+| Members | 8 |
 | Tests | not listed |
 | Source | [lib/crypto/crypto\_hash.sml](../../../../lib/crypto/crypto_hash.sml) |
 
@@ -28,7 +28,10 @@ What each means is on [`CRYPTO_HASH`](../sig/CRYPTO_HASH.md); the types are this
 | val | [`blockSize`](../sig/CRYPTO_HASH.md#val-blocksize) | `alg -> int` |
 | val | [`digest`](../sig/CRYPTO_HASH.md#val-digest) | `alg * Word8Vector.vector -> Word8Vector.vector` |
 | val | [`digestSize`](../sig/CRYPTO_HASH.md#val-digestsize) | `alg -> int` |
+| val | [`hkdfExpand`](../sig/CRYPTO_HASH.md#val-hkdfexpand) | `{hash : alg, info : Word8Vector.vector, length : int, prk : Word8Vector.vector} -> Word8Vector.vector` |
+| val | [`hkdfExtract`](../sig/CRYPTO_HASH.md#val-hkdfextract) | `{hash : alg, ikm : Word8Vector.vector, salt : Word8Vector.vector} -> Word8Vector.vector` |
 | val | [`hmac`](../sig/CRYPTO_HASH.md#val-hmac) | `alg * {key : Word8Vector.vector, message : Word8Vector.vector} -> Word8Vector.vector` |
+| val | [`tls13ExpandLabel`](../sig/CRYPTO_HASH.md#val-tls13expandlabel) | `{context : Word8Vector.vector, hash : alg, label : string, length : int, secret : Word8Vector.vector} -> Word8Vector.vector` |
 
 ---
 

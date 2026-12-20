@@ -6,8 +6,41 @@ struct
   structure E = HsEvidence
   structure C = HsClasses
   structure K = HsKinds
-  structure M = HsStringMap
+  structure M = StringMap
   structure Mo = HsModules
+
+  fun sccsByOrder (nodes : string list, edges : string -> string list) : string list list =
+    if null nodes then []
+    else
+      let
+        val pos =
+          #2 (List.foldl (fn (k, (i, m)) => if M.member (m, k) then (i + 1, m) else (i + 1, M.insert (m, k, i)))
+                (0, M.empty) nodes)
+        fun rank k = case M.find (pos, k) of SOME i => i | NONE => ~1
+        fun cmp (a, b) = case Int.compare (rank a, rank b) of EQUAL => String.compare (a, b) | r => r
+      in
+        Graph.sccs cmp (nodes, edges)
+      end
+
+  fun foldPrefix f init (m, p) =
+    let
+      fun nextPrefix s =
+        let
+          fun find i =
+            if i < 0 then NONE
+            else if Char.ord (String.sub (s, i)) < 255 then
+              SOME (String.substring (s, 0, i) ^ String.str (Char.chr (Char.ord (String.sub (s, i)) + 1)))
+            else find (i - 1)
+        in
+          find (String.size s - 1)
+        end
+    in
+      if p = "" then M.foldli f init m
+      else
+        case nextPrefix p of
+          SOME hi => M.foldRange f init (p, hi) m
+        | NONE => M.foldli (fn (k, v, acc) => if String.isPrefix p k then f (k, v, acc) else acc) init m
+    end
 
   datatype cycleDefault = PerModule | PerGroup
 
@@ -51,7 +84,7 @@ struct
   fun part (env : env, id : string) : part =
     let
       val prefixes = ["t" ^ id ^ "\t", "v" ^ id ^ "\t"]
-      fun own m = List.rev (List.foldl (fn (p, acc) => M.foldPrefix (fn (k, v, acc) => (k, v) :: acc) acc (m, p)) [] prefixes)
+      fun own m = List.rev (List.foldl (fn (p, acc) => foldPrefix (fn (k, v, acc) => (k, v) :: acc) acc (m, p)) [] prefixes)
       val values = own (#values env)
     in
       {values = values, tycons = List.map #2 (own (#tycons env)),
@@ -1128,7 +1161,7 @@ struct
     relevant :=
       (fn () =>
          let
-           val monos = List.mapPartial (fn (k, Mono t) => SOME (localName k, T.zonk t) | _ => NONE) (M.listItems (!locals))
+           val monos = List.mapPartial (fn (k, Mono t) => SOME (localName k, T.zonk t) | _ => NONE) (M.toList (!locals))
            val shown = List.take (monos, Int.min (4, length monos))
          in
            if null shown then ""
@@ -1275,7 +1308,7 @@ struct
       val kenv = {env = #tycons (!genv), classKind = classKindOf, vars = vars}
       val () = List.app (fn c => K.checkContext kenv (SOME c)) ctxs
       val () = K.checkType kenv (t, T.KStar)
-      val () = M.foldl (fn (_, k, ()) => ignore (T.defaultKind k)) () (!vars)
+      val () = M.foldli (fn (_, k, ()) => ignore (T.defaultKind k)) () (!vars)
       val preds = List.concat (List.map (fn c => K.contextPreds (#tycons (!genv), var) (SOME c)) ctxs)
       (* 4.3.4: a context's variable that the type does not have is
          ambiguous, unless the context's dependencies, or its superclasses',
@@ -1750,13 +1783,7 @@ struct
       PatB {home, ...} => HsLanguage.has (languageOf home, HsLanguage.MonomorphismRestriction)
     | FunB _ => false
 
-  fun sortStrings xs =
-    let
-      fun insert (x, []) = [x]
-        | insert (x, y :: ys) = if String.<= (x, y) then x :: y :: ys else y :: insert (x, ys)
-    in
-      List.foldl insert [] xs
-    end
+  fun sortStrings xs = ListSort.sort String.compare xs
 
   (* ---- expressions ---- *)
 
@@ -2653,7 +2680,7 @@ struct
             end
         | NONE => []
       (* the declaration groups, dependencies first (4.5.1) *)
-      val sccs = HsScc.sccs (keys, deps)
+      val sccs = sccsByOrder (keys, deps)
       (* R21(b): the signatures of one declaration group, made by binding
          alone, have contexts identical up to renaming *)
       val () =
@@ -3433,7 +3460,7 @@ struct
         let
           val {values, tycons, classes, cons, fields, methods, specified} = !genv
           val fields' =
-            M.foldl (fn (fk, n, m) =>
+            M.foldli (fn (fk, n, m) =>
                        case M.find (m, fk) of
                          SOME {tycon, ty, cons} =>
                            M.insert (m, fk, {tycon = tycon, ty = ty, cons = List.revAppend (List.take (cons, n), List.drop (cons, n))})
@@ -4082,7 +4109,7 @@ struct
       val fds = fundepsOf cls
       val n = length head
       val cname = "`" ^ T.nameOfKey cls ^ "`"
-      fun sorted is = List.foldl (fn (i, acc) => List.filter (fn j => j < i) acc @ [i] @ List.filter (fn j => j > i) acc) [] is
+      fun sorted is = ListSort.sortUnique Int.compare is
       fun union (a, b) = a @ List.filter (fn j => not (List.exists (fn i => i = j) a)) b
       fun minus (a, b) = List.filter (fn i => not (List.exists (fn j => j = i) b)) a
       fun subset (a, b) = List.all (fn i => List.exists (fn j => j = i) b) a
@@ -5413,7 +5440,7 @@ struct
       val () = pendingRecords := []
       val {tycons, classes, cons, fields, methods, values, specified} = !genv
       val values =
-        M.foldl (fn (k, b, m) =>
+        M.foldli (fn (k, b, m) =>
                    M.insert (m, k, case b of
                                      Poly {vars, ctx, ty} => {vars = vars, ctx = List.map (T.mapPred ground) ctx,
                                                               ty = ground ty}
@@ -5422,7 +5449,7 @@ struct
           values (!unitValues)
       (* M24: the unit's top level's values with signatures, in a module
          that orders them *)
-      val specified = M.foldl (fn (k, _, m) => if M.member (!specifiedHere, k) then M.insert (m, k, ()) else m)
+      val specified = M.foldli (fn (k, _, m) => if M.member (!specifiedHere, k) then M.insert (m, k, ()) else m)
                         specified (!unitValues)
       val result = {values = values, tycons = tycons, classes = classes, cons = cons, fields = fields, methods = methods,
                     specified = specified}

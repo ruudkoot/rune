@@ -11,7 +11,7 @@
    relaxed patterns and checked once the token after them says what they
    are.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_PARSER =
 sig
   (* How much of the source a tree keeps.

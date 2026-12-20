@@ -307,24 +307,20 @@ struct
 
   (* ---- Binary decoder helpers ---- *)
 
-  type reader = {data : Word8Vector.vector, len : int, pos : int ref}
+  type reader = ByteReader.t ref
 
-  fun need (r : reader, n : int) : int =
+  fun rWith (f : ByteReader.t -> 'a * ByteReader.t) (r : reader) : 'a =
     let
-      val p = !(#pos r)
+      val (v, next) = f (!r)
     in
-      if n < 0 orelse p + n > #len r then
-        raise FaslError ("unexpected end of FASL stream at byte " ^ Int.toString p)
-      else (
-        #pos r := p + n;
-        p
-      )
+      r := next;
+      v
     end
+    handle ByteReader.Truncated {offset, ...} =>
+             raise FaslError ("unexpected end of FASL stream at byte " ^ Int.toString offset)
+         | Domain => raise FaslError "negative FASL length"
 
-  fun rU8 (r : reader) : int =
-    let val p = need (r, 1) in
-      Binary.getU8 (#data r, p)
-    end
+  fun rU8 (r : reader) : int = rWith ByteReader.readU8 r
 
   fun rBool (r : reader) : bool =
     case rU8 r of
@@ -334,8 +330,7 @@ struct
 
   fun rU32Int (r : reader) : int =
     let
-      val p = need (r, 4)
-      val w = Binary.getU32BE (#data r, p)
+      val w = rWith ByteReader.readU32BE r
     in
       case Binary.u32ToInt w of
         SOME n => n
@@ -345,18 +340,12 @@ struct
   fun rBytes (r : reader) : Word8Vector.vector =
     let
       val n = rU32Int r
-      val p = need (r, n)
     in
-      Word8Vector.tabulate (n, fn i => Word8Vector.sub (#data r, p + i))
+      rWith (fn br => ByteReader.readBytes (br, n)) r
     end
 
   fun rString (r : reader) : string =
-    let
-      val n = rU32Int r
-      val p = need (r, n)
-    in
-      CharVector.tabulate (n, fn i => Char.chr (Word8.toInt (Word8Vector.sub (#data r, p + i))))
-    end
+    Byte.bytesToString (rBytes r)
 
   fun rIntInf (r : reader) : IntInf.int =
     case rU8 r of
@@ -367,15 +356,12 @@ struct
         else
           let
             val n = rU32Int r
-            val p = need (r, n)
+            val bv = rWith (fn br => ByteReader.readBytes (br, n)) r
             val base = IntInf.fromInt 256
-            fun loop (i, acc) =
-              if i >= n then acc
-              else
-                let val b = IntInf.fromInt (Word8.toInt (Word8Vector.sub (#data r, p + i))) in
-                  loop (i + 1, IntInf.+ (IntInf.* (acc, base), b))
-                end
-            val mag = loop (0, 0)
+            val mag =
+              Word8Vector.foldl
+                (fn (b, acc) => IntInf.+ (IntInf.* (acc, base), IntInf.fromInt (Word8.toInt b)))
+                0 bv
           in
             if tag = 2 then IntInf.~ mag else mag
           end
@@ -394,7 +380,7 @@ struct
   fun rList (r : reader, f : reader -> 'a) : 'a list =
     let
       val n = rU32Int r
-      val _ = if n > #len r - !(#pos r) andalso n > 1000000 then
+      val _ = if n < 0 orelse n > ByteReader.remaining (!r) then
                 raise FaslError "implausible FASL list length"
               else ()
       fun loop (i, acc) =
@@ -462,14 +448,8 @@ struct
         let val p = rIntInf r val q = rIntInf r in
           C.CRat (p, q)
         end
-    | 7 =>
-        let val pos = need (r, 4) in
-          C.CSFloat (BinaryFloat.getF32BE (#data r, pos))
-        end
-    | 8 =>
-        let val pos = need (r, 8) in
-          C.CDFloat (BinaryFloat.getF64BE (#data r, pos))
-        end
+    | 7 => C.CSFloat (rWith ByteReader.readF32BE r)
+    | 8 => C.CDFloat (rWith ByteReader.readF64BE r)
     | 9 =>
         let val re = rConst r val im = rConst r in
           C.CComp (re, im)
@@ -482,6 +462,10 @@ struct
     | 12 =>
         let
           val n = rU32Int r
+          val _ =
+            if n < 0 orelse n > ByteReader.remaining (!r) then
+              raise FaslError "implausible FASL bit-vector length"
+            else ()
         in
           C.CBitVec (Vector.tabulate (n, fn _ => rBool r))
         end
@@ -685,10 +669,9 @@ struct
   fun decode (bytes : Word8Vector.vector) : fasl_unit =
     let
       val len = Word8Vector.length bytes
-      val r : reader = {data = bytes, len = len, pos = ref 0}
       val _ = if len < 8 then raise FaslError "FASL header too short" else ()
-      val hdrPos = need (r, 4)
-      val hdr = CharVector.tabulate (4, fn i => Char.chr (Word8.toInt (Word8Vector.sub (bytes, hdrPos + i))))
+      val r : reader = ref (ByteReader.fromVector bytes)
+      val hdr = Byte.bytesToString (rWith (fn br => ByteReader.readBytes (br, 4)) r)
       val _ = if hdr <> magic then raise FaslError ("invalid FASL magic header: " ^ hdr) else ()
       val version = rU32Int r
       val _ = if version <> formatVersion then
@@ -712,9 +695,8 @@ struct
         | 1 => CoreTextPayload (rString r)
         | 2 => RbuPayload (rBytes r)
         | b => raise FaslError ("invalid FASL payload tag: " ^ Int.toString b)
-      val finalPos = !(#pos r)
-      val _ = if finalPos <> len then
-                raise FaslError ("trailing bytes after FASL unit at offset " ^ Int.toString finalPos)
+      val _ = if not (ByteReader.isEmpty (!r)) then
+                raise FaslError ("trailing bytes after FASL unit at offset " ^ Int.toString (ByteReader.offset (!r)))
               else ()
     in
       {
@@ -761,30 +743,10 @@ struct
     end
 
   fun writeFile (path : string, u : fasl_unit) : unit =
-    let
-      val bytes = encode u
-      val os = BinIO.openOut path
-        handle IO.Io {name, ...} => raise FaslError ("cannot open FASL file for writing: " ^ name)
-    in
-      (BinIO.output (os, bytes);
-       BinIO.closeOut os)
-      handle IO.Io {name, ...} => (
-        (BinIO.closeOut os handle _ => ());
-        raise FaslError ("I/O error writing FASL file: " ^ name)
-      )
-    end
+    FileIo.writeBytes (path, encode u)
+    handle IO.Io {name, ...} => raise FaslError ("I/O error writing FASL file: " ^ name)
 
   fun readFile (path : string) : fasl_unit =
-    let
-      val is = BinIO.openIn path
-        handle IO.Io {name, ...} => raise FaslError ("cannot open FASL file for reading: " ^ name)
-      val bytes =
-        (BinIO.inputAll is before BinIO.closeIn is)
-        handle IO.Io {name, ...} => (
-          (BinIO.closeIn is handle _ => ());
-          raise FaslError ("I/O error reading FASL file: " ^ name)
-        )
-    in
-      decode bytes
-    end
+    decode (FileIo.readBytes path)
+    handle IO.Io {name, ...} => raise FaslError ("I/O error reading FASL file: " ^ name)
 end

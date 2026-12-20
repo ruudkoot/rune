@@ -2,7 +2,7 @@
    directives of a C preprocessor run over lines, as `cpp -traditional`
    runs them, with what the language's lines hold read by the language.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CPP =
 sig
   (* A place in a source: its file, one-based line and one-based column. *)

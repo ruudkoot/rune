@@ -87,14 +87,14 @@ struct
                  created : int -> Types.tycon list option, scoped : int -> (string * Types.ty) list option,
                  generalised : int -> Types.tvar ref list option, binder : int -> Types.ty option,
                  moduleResult : int -> Env.env option, functorParam : int -> Env.env option}
-  fun entryOf (t : 'a Witness.entry IntTable.table) (n : int) : 'a option =
-    if n < 0 then NONE else Option.map #value (IntTable.find (t, n))
+  fun entryOf (t : 'a Witness.entry StampTable.table) (n : int) : 'a option =
+    if n < 0 then NONE else Option.map #value (StampTable.find (t, n))
   val global : reader =
     {instance = entryOf Witness.instances, nodeType = entryOf Witness.types, created = entryOf Witness.created,
      scoped = entryOf Witness.scoped, generalised = entryOf Witness.generalised,
-     binder = fn stamp => IntTable.find (Ty.binders, stamp),
-     moduleResult = fn n => IntTable.find (Elaborate.moduleResults, n),
-     functorParam = fn n => IntTable.find (Elaborate.functorParams, n)}
+     binder = fn stamp => StampTable.find (Ty.binders, stamp),
+     moduleResult = fn n => StampTable.find (Elaborate.moduleResults, n),
+     functorParam = fn n => StampTable.find (Elaborate.functorParams, n)}
 
   (* a node's type as the typer worked it out (an expression's, a
      pattern's, or a binder's with the variables its own binding
@@ -288,9 +288,9 @@ struct
       fun other t = if S.same (t, exnTy) then unitTy else exnTy
 
       (* the variables of a type, by node *)
-      val tvMemo : int list IntTable.table = IntTable.table 1024
+      val tvMemo : int list StampTable.table = StampTable.table 1024
       fun tyvars (t : S.ty) : int list =
-        case IntTable.find (tvMemo, S.id t) of
+        case StampTable.find (tvMemo, S.id t) of
           SOME l => l
         | NONE =>
             let
@@ -301,16 +301,16 @@ struct
                       | S.Record fs => List.foldl (fn ((_, a), acc) => union (tyvars a, acc)) [] fs
                       | S.Arrow (a, b) => union (tyvars a, tyvars b)
                       | S.Flex {tv, fields, ...} => List.foldl (fn ((_, a), acc) => union (tyvars a, acc)) [tv] fields
-            in IntTable.insert (tvMemo, S.id t, l); l end
+            in StampTable.insert (tvMemo, S.id t, l); l end
       (* the generic variables of a type: those its scheme binds *)
       fun genericVars (t : S.ty) : int list =
         let
-          val seen = IntTable.table 16
+          val seen = StampTable.table 16
           val acc = ref []
           fun go t =
-            if isSome (IntTable.find (seen, S.id t)) then ()
+            if isSome (StampTable.find (seen, S.id t)) then ()
             else
-              (IntTable.insert (seen, S.id t, ());
+              (StampTable.insert (seen, S.id t, ());
                case S.node t of
                  S.Var {tv, generic, ...} => if generic andalso not (member (tv, !acc)) then acc := tv :: !acc else ()
                | S.Con {args, ...} => List.app go args
@@ -320,9 +320,9 @@ struct
                    ((if generic andalso not (member (tv, !acc)) then acc := tv :: !acc else ()); List.app (go o #2) fields))
         in go t; !acc end
       (* the type names a type mentions *)
-      val namesMemo : int list IntTable.table = IntTable.table 256
+      val namesMemo : int list StampTable.table = StampTable.table 256
       fun names (t : S.ty) : int list =
-        case IntTable.find (namesMemo, S.id t) of
+        case StampTable.find (namesMemo, S.id t) of
           SOME l => l
         | NONE =>
             let
@@ -332,23 +332,23 @@ struct
                       | S.Record fs => List.concat (List.map (names o #2) fs)
                       | S.Arrow (a, b) => names a @ names b
                       | S.Flex {fields, ...} => List.concat (List.map (names o #2) fields)
-            in IntTable.insert (namesMemo, S.id t, l); l end
+            in StampTable.insert (namesMemo, S.id t, l); l end
 
       (* 4.9: whether a type name admits equality -- AstLint's own answer
          for the datatypes it checked, else the table by stamp's (which
          the elaborator's datatype declarations and abstypes fill, and
          otherwise a name's own attribute: SourceTy.admitsEq) *)
-      val eqOf : bool IntTable.table = IntTable.table 64
+      val eqOf : bool StampTable.table = StampTable.table 64
       (* the attribute of a name met in the environment and nowhere in the
          table by stamp (a functor's parameter's, never zonked before) *)
-      val occEq : bool IntTable.table = IntTable.table 64
-      fun noteName (stamp, eq) = if eq orelse not (isSome (IntTable.find (occEq, stamp))) then IntTable.insert (occEq, stamp, eq) else ()
+      val occEq : bool StampTable.table = StampTable.table 64
+      fun noteName (stamp, eq) = if eq orelse not (isSome (StampTable.find (occEq, stamp))) then StampTable.insert (occEq, stamp, eq) else ()
       fun nameEq stamp =
-        case IntTable.find (eqOf, stamp) of
+        case StampTable.find (eqOf, stamp) of
           SOME b => b
         | NONE => (case S.admitsEq stamp of
                      SOME b => b
-                   | NONE => (case IntTable.find (occEq, stamp) of SOME b => b | NONE => false))
+                   | NONE => (case StampTable.find (occEq, stamp) of SOME b => b | NONE => false))
       fun admitsEq (t : S.ty) : bool =
         case S.node t of
           S.Var {eq, ...} => eq
@@ -362,9 +362,9 @@ struct
         if IntMap.isEmpty m then t
         else
           let
-            val memo = IntTable.table 16
+            val memo = StampTable.table 16
             fun go t =
-              case IntTable.find (memo, S.id t) of
+              case StampTable.find (memo, S.id t) of
                 SOME r => r
               | NONE =>
                   let val r = case S.node t of
@@ -374,7 +374,7 @@ struct
                               | S.Arrow (a, b) => S.arrow (go a, go b)
                               | S.Flex {tv, eq, generic, fields} =>
                                   S.mk (S.Flex {tv = tv, eq = eq, generic = generic, fields = List.map (fn (l, a) => (l, go a)) fields})
-                  in IntTable.insert (memo, S.id t, r); r end
+                  in StampTable.insert (memo, S.id t, r); r end
           in go t end
 
       (* the class of an overloading type: Overload.table, an axiom (E.classes) *)
@@ -393,7 +393,7 @@ struct
         else
           let
             val m = ref IntMap.empty
-            val seen = IntTable.table 16
+            val seen = StampTable.table 16
             exception No
             fun isBound tv = member (tv, bound)
             fun bind (tv, b) =
@@ -403,9 +403,9 @@ struct
             fun go (a, b) =
               let val k = ((S.id a mod 1048573) * 31 + S.id b mod 1048573) mod 1048573   (* within 31 bits *)
               in
-                if List.exists (fn (x, y) => x = S.id a andalso y = S.id b) (getOpt (IntTable.find (seen, k), [])) then ()
+                if List.exists (fn (x, y) => x = S.id a andalso y = S.id b) (getOpt (StampTable.find (seen, k), [])) then ()
                 else
-                  (IntTable.insert (seen, k, (S.id a, S.id b) :: getOpt (IntTable.find (seen, k), []));
+                  (StampTable.insert (seen, k, (S.id a, S.id b) :: getOpt (StampTable.find (seen, k), []));
                    if not (List.exists isBound (tyvars a)) then (if S.same (a, b) then () else raise No)
                    else
                      case (S.node a, S.node b) of
@@ -593,9 +593,9 @@ struct
         if IntMap.isEmpty phi then (fn t => t)
         else
           let
-            val memo = IntTable.table 256
+            val memo = StampTable.table 256
             fun go t =
-              case IntTable.find (memo, S.id t) of
+              case StampTable.find (memo, S.id t) of
                 SOME r => r
               | NONE =>
                   let val r = case S.node t of
@@ -608,7 +608,7 @@ struct
                               | S.Arrow (a, b) => S.arrow (go a, go b)
                               | S.Flex {tv, eq, generic, fields} =>
                                   S.mk (S.Flex {tv = tv, eq = eq, generic = generic, fields = List.map (fn (l, a) => (l, go a)) fields})
-                  in IntTable.insert (memo, S.id t, r); r end
+                  in StampTable.insert (memo, S.id t, r); r end
           in go end
       fun realiseFcn (phi, r) fcn =
         case fcn of
@@ -630,7 +630,7 @@ struct
         | LConAsVal {scheme, ...} => scheme | LExn {ty, ...} => {bound = [], ty = ty} | LExnAsVal {ty, ...} => {bound = [], ty = ty}
       fun domainSizes (layers : env) =
         case layers of
-          [Base e] => (StringMap.numItems (Env.vals e), StringMap.numItems (Env.tys e), StringMap.numItems (Env.strs e))
+          [Base e] => (StringMap.size (Env.vals e), StringMap.size (Env.tys e), StringMap.size (Env.strs e))
         | _ =>
             let
               fun add m k = StringMap.foldli (fn (n, _, m) => StringMap.insert (m, n, ())) k m
@@ -638,7 +638,7 @@ struct
                 List.foldl (fn (Own {vals, tys, strs}, (v, t, s)) => (add vals v, add tys t, add strs s)
                              | (Base e, (v, t, s)) => (add (Env.vals e) v, add (Env.tys e) t, add (Env.strs e) s))
                            (StringMap.empty, StringMap.empty, StringMap.empty) layers
-            in (StringMap.numItems v, StringMap.numItems t, StringMap.numItems s) end
+            in (StringMap.size v, StringMap.size t, StringMap.size s) end
       (* how a structure is held to a specification: enriching it (5.5), or
          being it, with schemes equal and, in the first case, no more than
          it (domain) *)
@@ -705,8 +705,8 @@ struct
           else
             let val (v, t, s) = domainSizes actual
             in
-              if StringMap.numItems (Env.vals spec) = v andalso StringMap.numItems (Env.tys spec) = t
-                 andalso StringMap.numItems (Env.strs spec) = s then ()
+              if StringMap.size (Env.vals spec) = v andalso StringMap.size (Env.tys spec) = t
+                 andalso StringMap.size (Env.strs spec) = s then ()
               else alarm ("5.5 enrichment", sp, (case path of [] => "the structure" | _ => String.concatWith "." path)
                                                 ^ " holds more than its specification")
             end
@@ -744,7 +744,7 @@ struct
         case fcn of
           (* a name's own attribute, which a sharing raises under one stamp *)
           FName {stamp, eq, ...} =>
-            stamp = refStamp orelse stamp = arrayStamp orelse getOpt (IntTable.find (eqOf, stamp), eq)
+            stamp = refStamp orelse stamp = arrayStamp orelse getOpt (StampTable.find (eqOf, stamp), eq)
         | FAbbrev _ =>
             let val vs = List.tabulate (fcnArity fcn, fn _ => #2 (ownVar true))
             in admitsEq (applyFcn (Source.noSpan, fcn, vs)) end
@@ -791,23 +791,23 @@ struct
          were made, and among those of within (rules 53, 54, 65) *)
       fun freshNames (sp, rule, bound : Types.tycon list, phi : tyfcn IntMap.map, first : int, within : Types.tycon list option) =
         let
-          val seen = IntTable.table 16
+          val seen = StampTable.table 16
           val inside = Option.map (List.foldl (fn (c : Types.tycon, m) => IntMap.insert (m, #stamp c, ())) IntMap.empty) within
         in
           List.app (fn (c : Types.tycon) =>
                        case IntMap.find (phi, #stamp c) of
                          SOME (FName {stamp, arity, eq, ...}) =>
-                           if stamp < first orelse faulty "fresh" orelse isSome (IntTable.find (seen, stamp))
+                           if stamp < first orelse faulty "fresh" orelse isSome (StampTable.find (seen, stamp))
                               orelse (case inside of SOME m => not (IntMap.member (m, stamp)) | NONE => false)
                            then alarm (rule, sp, "type " ^ #name c ^ ": its name is not new")
                            else if arity <> #arity c orelse eq <> #eq c
                            then alarm (rule, sp, "type " ^ #name c ^ ": another arity or equality")
-                           else IntTable.insert (seen, stamp, ())
+                           else StampTable.insert (seen, stamp, ())
                        | _ => alarm (rule, sp, "type " ^ #name c ^ " has no name of its own"))
                    bound
         end
       fun recordOf (table, n, sp, what) =
-        case IntTable.find (table, n) of
+        case StampTable.find (table, n) of
           SOME r => r
         | NONE => stop ("D5 record", sp, "no record of " ^ what)
 
@@ -1376,7 +1376,7 @@ struct
                                       if mine = theirs then ()
                                       else alarm ("4.9 equality", #span db, "datatype " ^ #name db ^ ": maximised, its equality is "
                                                                            ^ Bool.toString mine ^ ", the elaborator's " ^ Bool.toString theirs);
-                                      IntTable.insert (eqOf, #stamp tc, mine)
+                                      StampTable.insert (eqOf, #stamp tc, mine)
                                     end) groups
               val tys = List.map (fn (db : datbind, tc : Types.tycon, cons) =>
                                      let
@@ -1401,7 +1401,7 @@ struct
               val abs = List.mapPartial (fn db : datbind =>
                                             case findTyIn (delta1, #name db) of
                                               SOME (TS {fcn = fcn as FName {stamp, ...}, ...}) =>
-                                                (IntTable.insert (eqOf, stamp, false); SOME (#name db, TS {fcn = fcn, cons = []}))
+                                                (StampTable.insert (eqOf, stamp, false); SOME (#name db, TS {fcn = fcn, cons = []}))
                                             | _ => NONE) dbs
             in plus (ownTys abs, delta2) end
         | DException (ebs, _, _) =>
@@ -1782,9 +1782,9 @@ struct
                    IntMap.insert (m, stamp, ()))) IntMap.empty classes
           val () = if sameSet (IntMap.foldli (fn (s, (), acc) => s :: acc) [] names, List.map #stamp (#bound sigma)) then ()
                    else alarm ("65 signature", sp, "the elaborator's flexible names are others")
-          val () = if StringMap.numItems (Env.vals e) = StringMap.numItems (!valsSeen)
-                      andalso StringMap.numItems (Env.tys e) = StringMap.numItems (!tysSeen)
-                      andalso StringMap.numItems (Env.strs e) = StringMap.numItems (!strsSeen) then ()
+          val () = if StringMap.size (Env.vals e) = StringMap.size (!valsSeen)
+                      andalso StringMap.size (Env.tys e) = StringMap.size (!tysSeen)
+                      andalso StringMap.size (Env.strs e) = StringMap.size (!strsSeen) then ()
                    else alarm ("65 signature", sp, "the elaborator's signature holds what is not specified")
         in sigma end
 
@@ -1866,7 +1866,7 @@ struct
                      List.app (fn (k : Types.tycon) =>
                                   case (IntMap.find (rho, #stamp k), IntMap.find (phi, #stamp k)) of
                                     (SOME (FName {stamp, ...}), SOME f) =>
-                                      (case IntTable.find (Ty.realizations, stamp) of
+                                      (case StampTable.find (Ty.realizations, stamp) of
                                          SOME g => if sameFcn (sp, convFcn g, f) then ()
                                                    else alarm ("53 opaque", sp, "type " ^ #name k ^ " stands for another type")
                                        | NONE => alarm ("53 opaque", sp, "type " ^ #name k ^ " stands for nothing"))

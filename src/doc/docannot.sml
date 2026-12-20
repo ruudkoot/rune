@@ -18,9 +18,6 @@ struct
 
   val defaultTitle = "Annotations"
 
-  fun trim (s : string) : string =
-    Substring.string (Substring.dropr Char.isSpace (Substring.dropl Char.isSpace (Substring.full s)))
-
   fun load (path : string) : file =
     let
       val text = #text (Source.load (!DocSource.mode, path))
@@ -29,21 +26,21 @@ struct
       (* a line with the offset it begins at, so that a diagnostic names it *)
       fun one (l, (pos, acc)) =
         let
-          val t = trim l
+          val t = Ascii.trim l
           val span = {file = path, start = pos, stop = pos + String.size l}
           val next = pos + String.size l + 1
           fun malformed () = (DocDiag.error (span, "an annotation is `glob | whom it is about | text`"); (next, acc))
         in
           if t = "" orelse String.isPrefix "#" t then (next, acc)
-          else if String.isPrefix "@title " t then (title := trim (String.extract (t, 7, NONE)); (next, acc))
-          else if String.isPrefix "@intro " t then (intro := trim (String.extract (t, 7, NONE)); (next, acc))
+          else if String.isPrefix "@title " t then (title := Ascii.trim (String.extract (t, 7, NONE)); (next, acc))
+          else if String.isPrefix "@intro " t then (intro := Ascii.trim (String.extract (t, 7, NONE)); (next, acc))
           else
             case String.fields (fn c => c = #"|") t of
               glob :: about :: rest =>
-                if List.null rest orelse trim glob = "" then malformed ()
+                if List.null rest orelse Ascii.trim glob = "" then malformed ()
                 else
                   (* the text is the rest of the line: it may hold a bar itself *)
-                  (next, {glob = trim glob, about = trim about, text = trim (String.concatWith "|" rest), span = span} :: acc)
+                  (next, {glob = Ascii.trim glob, about = Ascii.trim about, text = Ascii.trim (String.concatWith "|" rest), span = span} :: acc)
             | _ => malformed ()
         end
       val (_, acc) = List.foldl one (0, []) (String.fields (fn c => c = #"\n") text)
@@ -54,40 +51,62 @@ struct
   (* glob against text. * is any run of characters, ? any one, [abc] [a-z]
      [!a] one of a set. openEnded: the text goes on with something that is
      not known, so that a glob that matches it so far matches. *)
-  fun matches (glob : string, text : string, openEnded : bool) : bool =
+  datatype part =
+      Char of char
+    | One
+    | Run
+    | Class of bool * (char * char) list
+
+  fun compileGlob (g : string) : part vector =
     let
-      val g = String.size glob
-      val t = String.size text
-      (* the set that begins at i, after the bracket: whether c is in it and
-         where the glob goes on; NONE when the bracket is never closed *)
-      fun set (i, c) =
+      val n = String.size g
+      fun parseClass i =
         let
-          val negated = i < g andalso String.sub (glob, i) = #"!"
-          fun scan (k, found, first) =
-            if k >= g then NONE
-            else if String.sub (glob, k) = #"]" andalso not first then SOME (found <> negated, k + 1)
-            else if k + 2 < g andalso String.sub (glob, k + 1) = #"-" andalso String.sub (glob, k + 2) <> #"]" then
-              scan (k + 3, found orelse (String.sub (glob, k) <= c andalso c <= String.sub (glob, k + 2)), false)
-            else scan (k + 1, found orelse String.sub (glob, k) = c, false)
-        in
-          scan (if negated then i + 1 else i, false, true)
-        end
-      fun go (i, j) =
-        if j = t andalso openEnded then true
-        else if i = g then j = t
+          fun go (k, acc) =
+            if k >= n then NONE
+            else if String.sub (g, k) = #"]" andalso k > i then SOME (List.rev acc, k + 1)
+            else if k + 2 < n andalso String.sub (g, k + 1) = #"-" andalso String.sub (g, k + 2) <> #"]" then
+              go (k + 3, (String.sub (g, k), String.sub (g, k + 2)) :: acc)
+            else go (k + 1, (String.sub (g, k), String.sub (g, k)) :: acc)
+        in go (i, []) end
+      fun go i =
+        if i >= n then []
         else
-          case String.sub (glob, i) of
-            #"*" => go (i + 1, j) orelse (j < t andalso go (i, j + 1))
-          | #"?" => j < t andalso go (i + 1, j + 1)
+          case String.sub (g, i) of
+            #"*" => Run :: go (i + 1)
+          | #"?" => One :: go (i + 1)
           | #"[" =>
-              j < t andalso
-              (case set (i + 1, String.sub (text, j)) of
-                 SOME (inSet, i') => inSet andalso go (i', j + 1)
-               | NONE => String.sub (text, j) = #"[" andalso go (i + 1, j + 1))
-          | c => j < t andalso c = String.sub (text, j) andalso go (i + 1, j + 1)
-    in
-      go (0, 0)
-    end
+              let val neg = i + 1 < n andalso String.sub (g, i + 1) = #"!"
+              in
+                case parseClass (if neg then i + 2 else i + 1) of
+                  SOME (ranges, k) => Class (neg, ranges) :: go k
+                | NONE => Char #"[" :: go (i + 1)
+              end
+          | c => Char c :: go (i + 1)
+    in Vector.fromList (go 0) end
+
+  fun matchesOpenEnded (glob : string, text : string) : bool =
+    let
+      val ps = compileGlob glob
+      val n = Vector.length ps
+      val m = String.size text
+      fun one (Char c, x) = c = x
+        | one (One, _) = true
+        | one (Class (neg, ranges), x) = neg <> List.exists (fn (a, b) => a <= x andalso x <= b) ranges
+        | one (Run, _) = false
+      fun go (i, j, star) =
+        if j = m then true
+        else if i < n andalso one (Vector.sub (ps, i), String.sub (text, j)) then go (i + 1, j + 1, star)
+        else if i < n andalso Vector.sub (ps, i) = Run then go (i + 1, j, SOME (i + 1, j))
+        else
+          case star of
+            SOME (si, sj) => go (si, sj + 1, SOME (si, sj + 1))
+          | NONE => false
+    in go (0, 0, NONE) end
+
+  fun matches (glob : string, text : string, openEnded : bool) : bool =
+    if openEnded then matchesOpenEnded (glob, text)
+    else Glob.matches (glob, text)
 
   (* What is said about each member, by its name with the structure
      (`List.take`): whom it is about and the text, in the order of the file,
@@ -113,7 +132,7 @@ struct
                                                            :: Option.getOpt (StringMap.find (m, #scope s), []))
                           end)
                        StringMap.empty ss
-      val scopes = List.filter (fn s => StringMap.member (known, s)) (List.map #1 (StringMap.listItemsi byScope))
+      val scopes = List.filter (fn s => StringMap.member (known, s)) (List.map #1 (StringMap.toList byScope))
       fun casesOf scope = Option.getOpt (StringMap.find (byScope, scope), [])
       (* The members with a check that the glob names. A label that is written
          out decides; a computed one counts when the glob agrees with the

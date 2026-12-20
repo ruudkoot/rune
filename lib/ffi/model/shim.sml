@@ -1,5 +1,5 @@
 (* Implements: FOREIGN_SHIM *)
-structure ForeignShim : FOREIGN_SHIM =
+structure ForeignShim :> FOREIGN_SHIM =
 struct
   exception Error of string
   fun ident name=CDeclarator.identifier name handle CDeclarator.Error s=>raise Error s

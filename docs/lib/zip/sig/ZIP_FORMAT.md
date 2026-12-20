@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 27 of 27 entries documented |
+| Documentation | 18 of 18 entries documented |
 | Tests | not listed |
 | Source | [lib/zip/zip\_format\_sig.sml](../../../../lib/zip/zip_format_sig.sml) |
 
@@ -28,7 +28,6 @@ attributes, and Zip-Slip path hygiene.
 ## Contents
 
 [Method &amp; OS Codecs](#method--os-codecs) &middot;
-[MS-DOS, Info-ZIP &amp; NTFS Timestamp Codecs](#ms-dos-info-zip--ntfs-timestamp-codecs) &middot;
 [Extra Field Codecs](#extra-field-codecs) &middot;
 [Permissions &amp; Path Safety](#permissions--path-safety)
 
@@ -113,19 +112,12 @@ sig
         <a href="#fld-extraunknown.id">id</a> : int,
         <a href="#fld-extraunknown.data">data</a> : Word8Vector.vector
       }
-  datatype <a href="#type-path_issue">path_issue</a> = datatype ArchivePath.path_issue
-  datatype <a href="#type-path_check">path_check</a> = datatype ArchivePath.path_check
   val <a href="#val-methodtocode">methodToCode</a> : method -&gt; int
   val <a href="#val-methodfromcode">methodFromCode</a> : int -&gt; method
   val <a href="#val-methodname">methodName</a> : method -&gt; string
   val <a href="#val-hostostocode">hostOsToCode</a> : host_os -&gt; int
   val <a href="#val-hostosfromcode">hostOsFromCode</a> : int -&gt; host_os
   val <a href="#val-parseflags">parseFlags</a> : int -&gt; flags
-  val <a href="#val-dosepoch">dosEpoch</a> : DateTime.plain
-  val <a href="#val-decodedosdatetime">decodeDosDateTime</a> : {<a href="#fld-decodedosdatetime.dosdate">dosDate</a> : int, <a href="#fld-decodedosdatetime.dostime">dosTime</a> : int} -&gt; DateTime.plain
-  val <a href="#val-encodedosdatetime">encodeDosDateTime</a> : DateTime.plain -&gt; {<a href="#fld-encodedosdatetime.dosdate">dosDate</a> : int, <a href="#fld-encodedosdatetime.dostime">dosTime</a> : int}
-  val <a href="#val-ntfstickstoinstant">ntfsTicksToInstant</a> : IntInf.int -&gt; DateTime.instant
-  val <a href="#val-instanttontfsticks">instantToNtfsTicks</a> : DateTime.instant -&gt; IntInf.int
   val <a href="#val-parseextrafields">parseExtraFields</a> : {
     <a href="#fld-parseextrafields.raw">raw</a> : Word8Vector.vector,
     <a href="#fld-parseextrafields.iscentral">isCentral</a> : bool,
@@ -138,8 +130,6 @@ sig
   val <a href="#val-decodeentrykind">decodeEntryKind</a> : {<a href="#fld-decodeentrykind.name">name</a> : string, <a href="#fld-decodeentrykind.hostos">hostOs</a> : host_os, <a href="#fld-decodeentrykind.externalattrs">externalAttrs</a> : Word32.word} -&gt; entry_kind
   val <a href="#val-unixmode">unixMode</a> : {<a href="#fld-unixmode.hostos">hostOs</a> : host_os, <a href="#fld-unixmode.externalattrs">externalAttrs</a> : Word32.word} -&gt; Word32.word option
   val <a href="#val-encodeunixexternalattrs">encodeUnixExternalAttrs</a> : {<a href="#fld-encodeunixexternalattrs.kind">kind</a> : entry_kind, <a href="#fld-encodeunixexternalattrs.perms">perms</a> : Word32.word} -&gt; Word32.word
-  val <a href="#val-validatesafepath">validateSafePath</a> : string -&gt; path_check
-  val <a href="#val-issaferelativesymlinktarget">isSafeRelativeSymlinkTarget</a> : {<a href="#fld-issaferelativesymlinktarget.entrypath">entryPath</a> : string, <a href="#fld-issaferelativesymlinktarget.linktarget">linkTarget</a> : string} -&gt; bool
 end
 </pre>
 
@@ -352,22 +342,6 @@ Parsed structured ZIP extra field sub-block (APPNOTE section 4.5).
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-extraunknown.id"></a>`id` | `int` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-extraunknown.data"></a>`data` | `Word8Vector.vector` |  |
 
-### <a name="type-path_issue"></a>`path_issue`
-
-```sml
-datatype path_issue = datatype ArchivePath.path_issue
-```
-
-Path-safety violation reasons shared with [`ArchivePath`](../../archive/str/ArchivePath.md).
-
-### <a name="type-path_check"></a>`path_check`
-
-```sml
-datatype path_check = datatype ArchivePath.path_check
-```
-
-Result of validating and normalizing an archive member path.
-
 ## Method &amp; OS Codecs
 
 ### <a name="val-methodtocode"></a>`methodToCode`
@@ -421,62 +395,6 @@ val parseFlags : int -> flags
 ```
 
 `parseFlags raw` decodes a 16-bit General Purpose Bit Flag integer into structured booleans.
-
-## MS-DOS, Info-ZIP &amp; NTFS Timestamp Codecs
-
-### <a name="val-dosepoch"></a>`dosEpoch`
-
-```sml
-val dosEpoch : DateTime.plain
-```
-
-MS-DOS epoch `1980-01-01 00:00:00`.
-
-### <a name="val-decodedosdatetime"></a>`decodeDosDateTime`
-
-```sml
-val decodeDosDateTime : {dosDate : int, dosTime : int} -> DateTime.plain
-```
-
-`decodeDosDateTime {dosDate, dosTime}` decodes MS-DOS 16-bit date and time to a [`DateTime.plain`](../../calendar/sig/DATE_TIME.md#type-plain) (clamping invalid calendar fields safely).
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-decodedosdatetime.dosdate"></a>`dosDate` | `int` |  |
-| <a name="fld-decodedosdatetime.dostime"></a>`dosTime` | `int` |  |
-
-### <a name="val-encodedosdatetime"></a>`encodeDosDateTime`
-
-```sml
-val encodeDosDateTime : DateTime.plain -> {dosDate : int, dosTime : int}
-```
-
-`encodeDosDateTime plain` packs `plain` into `{dosDate, dosTime}`, clamping to `1980-01-01 00:00:00 .. 2107-12-31 23:59:58`.
-
-**Example** `decodeDosDateTime (encodeDosDateTime dosEpoch) = dosEpoch`
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-encodedosdatetime.dosdate"></a>`dosDate` | `int` |  |
-| <a name="fld-encodedosdatetime.dostime"></a>`dosTime` | `int` |  |
-
-### <a name="val-ntfstickstoinstant"></a>`ntfsTicksToInstant`
-
-```sml
-val ntfsTicksToInstant : IntInf.int -> DateTime.instant
-```
-
-`ntfsTicksToInstant ticks` converts Windows FILETIME 100-ns ticks since `1601-01-01T00:00:00Z` to [`DateTime.instant`](../../calendar/sig/DATE_TIME.md#type-instant).
-
-### <a name="val-instanttontfsticks"></a>`instantToNtfsTicks`
-
-```sml
-val instantToNtfsTicks : DateTime.instant -> IntInf.int
-```
-
-`instantToNtfsTicks inst` converts [`DateTime.instant`](../../calendar/sig/DATE_TIME.md#type-instant) to Windows FILETIME 100-ns ticks.
-
-**Example** `ntfsTicksToInstant (instantToNtfsTicks DateTime.unixEpochInstant) = DateTime.unixEpochInstant`
 
 ## Extra Field Codecs
 
@@ -558,31 +476,6 @@ val encodeUnixExternalAttrs : {kind : entry_kind, perms : Word32.word} -> Word32
 | --- | --- | --- |
 | <a name="fld-encodeunixexternalattrs.kind"></a>`kind` | `entry_kind` |  |
 | <a name="fld-encodeunixexternalattrs.perms"></a>`perms` | `Word32.word` |  |
-
-### <a name="val-validatesafepath"></a>`validateSafePath`
-
-```sml
-val validateSafePath : string -> path_check
-```
-
-`validateSafePath name` normalizes `\` to `/`, strips redundant `.` segments, and rejects Zip-Slip / absolute / drive / NUL paths.
-
-**Example** `validateSafePath "a/b/c.txt" = SafePath "a/b/c.txt" andalso validateSafePath "../etc/passwd" = UnsafePath ParentTraversal`
-
-### <a name="val-issaferelativesymlinktarget"></a>`isSafeRelativeSymlinkTarget`
-
-```sml
-val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool
-```
-
-`isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies that resolving `linkTarget` relative to `entryPath` never escapes the archive root.
-
-**Example** `isSafeRelativeSymlinkTarget {entryPath = "a/b/link", linkTarget = "../c.txt"} andalso not (isSafeRelativeSymlinkTarget {entryPath = "a/link", linkTarget = "../../etc/passwd"})`
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-issaferelativesymlinktarget.entrypath"></a>`entryPath` | `string` |  |
-| <a name="fld-issaferelativesymlinktarget.linktarget"></a>`linkTarget` | `string` |  |
 
 ---
 

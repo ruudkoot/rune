@@ -49,8 +49,8 @@ sig
      first. *)
   val readExactly : conn * Word8ArraySlice.slice -> unit
 
-  (* `write (c, slice)` writes some of `slice`: how many bytes went. *)
-  val write : conn * Word8VectorSlice.slice -> int
+  (* `write (c, slices)` writes some of `slices`: how many bytes went. *)
+  val write : conn * Word8VectorSlice.slice list -> int
 
   (* `writeArr (c, slice)` is `write` from an array's slice. *)
   val writeArr : conn * Word8ArraySlice.slice -> int

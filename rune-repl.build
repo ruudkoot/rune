@@ -1,0 +1,35 @@
+(* rune-repl: the resident SML compiler, interactive REPL, engine, and DAP
+   host (docs/repl.md). *)
+libraries collections unicode digest binary io terminal pretty source json entities markdown jsonrpc end
+build/config.sml
+use lib/compiler/internal.build
+files
+  src/isa/isa.sml
+  src/isa/stack.sml
+  src/opt/rbc.sml
+  src/opt/rbccheck.sml
+  src/driver/stackcheck.sml
+  src/driver/options.sml
+  src/driver/parallel.sml
+  src/driver/cachecheck.sml
+  src/driver/steps.sml
+  src/driver/main.sml
+  src/driver/serve.sml
+end
+use src/repl/common/repl_common.build
+files
+  src/repl/show.sml
+  src/repl/session.sml
+  src/repl/scan.sml
+  src/repl/highlight.sml
+  src/repl/complete.sml
+  src/repl/front.sml
+  src/repl/doc.sml
+  src/repl/search.sml
+  src/repl/repl.sml
+  src/repl/debug.sml
+  src/repl/commands.sml
+  src/repl/engine.sml
+  src/repl/protocol.sml
+end
+src/main/repl-main.sml

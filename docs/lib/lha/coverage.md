@@ -8,10 +8,10 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`LHA`](sig/LHA.md) | 46 | 46 | 100% | 28 | 28 |
 | [`LHA_EDITOR`](sig/LHA_EDITOR.md) | 32 | 32 | 100% | 27 | 27 |
-| [`LHA_FORMAT`](sig/LHA_FORMAT.md) | 22 | 22 | 100% | 13 | 13 |
+| [`LHA_FORMAT`](sig/LHA_FORMAT.md) | 18 | 18 | 100% | 11 | 11 |
 | [`LHA_FS`](sig/LHA_FS.md) | 12 | 12 | 100% | 4 | 4 |
 | [`LHA_STREAM`](sig/LHA_STREAM.md) | 27 | 27 | 100% | 22 | 22 |
-| **all** | 139 | 139 | 100% | 94 | 94 |
+| **all** | 135 | 135 | 100% | 92 | 92 |
 
 ## Members a signature describes
 
@@ -20,7 +20,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-5 structures have a page, with 139 members, of which 139 (100%) are described by a signature.
+5 structures have a page, with 135 members, of which 135 (100%) are described by a signature.
 
 ## Examples that are run
 

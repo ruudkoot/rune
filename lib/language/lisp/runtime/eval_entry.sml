@@ -1,6 +1,6 @@
 (** Startup entrypoint for the on-demand Common Lisp eval/compile layer.
  *
- * Area: runtime
+ * Area: Compiler and languages
  *)
 structure ClEvalEntry =
 struct

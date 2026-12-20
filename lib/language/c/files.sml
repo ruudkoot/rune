@@ -3,10 +3,7 @@ structure CFiles : C_FILES =
 struct
   fun read path =
     let val file = OS.FileSys.fullPath path
-        val input = BinIO.openIn file
-        val text = (Byte.bytesToString (BinIO.inputAll input) before BinIO.closeIn input)
-          handle e => (BinIO.closeIn input; raise e)
-    in {file = file, text = text} end
+    in {file = file, text = Byte.bytesToString (FileIo.readBytes file)} end
   fun resolver roots =
     let val roots = List.map OS.FileSys.fullPath roots
         fun exists path = OS.FileSys.access (path, []) handle OS.SysErr _ => false

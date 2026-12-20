@@ -1,3 +1,5 @@
 name	kind	signature	realisations	status	origin	source
+LINE_TABLE	signature			required	declared	lib/source/line_table_sig.sml
 SOURCE_POS	signature			required	declared	lib/source/source_pos_sig.sml
+LineTable	structure	LINE_TABLE		required	claimed	lib/source/line_table.sml
 SourcePos	structure	SOURCE_POS		required	claimed	lib/source/source_pos.sml

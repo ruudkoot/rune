@@ -7,8 +7,7 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`ENCODING`](sig/ENCODING.md) | 21 | 21 | 100% | 15 | 15 |
-| [`WHATWG_ENCODING`](sig/WHATWG_ENCODING.md) | 17 | 17 | 100% | 12 | 12 |
-| **all** | 38 | 38 | 100% | 27 | 27 |
+| **all** | 21 | 21 | 100% | 15 | 15 |
 
 ## Members a signature describes
 
@@ -17,12 +16,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 38 members, of which 38 (100%) are described by a signature.
+1 structures have a page, with 21 members, of which 21 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 16 of them, in [`ENCODING`](sig/ENCODING.md) (12), [`WHATWG_ENCODING`](sig/WHATWG_ENCODING.md) (4).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 12 of them, in [`ENCODING`](sig/ENCODING.md) (12).
 
 ---
 

@@ -611,4 +611,114 @@ struct
     in
       #indent hn ^ hdrStr ^ icPart ^ #eol hn
     end
+
+  fun makeFreshEntry (cfg : IniConfig.config, style : {indent : string, afterKeyWs : string, delimiter : char, afterDelimWs : string},
+                      eol : string, k : string, v : string, rawOv : string option) : entry_node =
+    let
+      val en0 : entry_node = {
+        raw = Dirty "",
+        indent = #indent style,
+        key = k,
+        arrayKey = NONE,
+        afterKeyWs = #afterKeyWs style,
+        delimiter = SOME (#delimiter style),
+        afterDelimWs = #afterDelimWs style,
+        value = SOME v,
+        rawValue = SOME (Option.getOpt (rawOv, v)),
+        quoteChar = NONE,
+        beforeCommentWs = "",
+        inlineComment = NONE,
+        eol = eol
+      }
+      val txt = renderEntryDirty (cfg, en0, rawOv)
+    in
+      {
+        raw = Dirty txt,
+        indent = #indent en0, key = #key en0, arrayKey = #arrayKey en0,
+        afterKeyWs = #afterKeyWs en0, delimiter = #delimiter en0, afterDelimWs = #afterDelimWs en0,
+        value = #value en0, rawValue = #rawValue en0, quoteChar = #quoteChar en0,
+        beforeCommentWs = "", inlineComment = NONE, eol = eol
+      }
+    end
+
+  fun ensureTrailingEolOnItem (src : string, eol : string, it : item) : item =
+    let
+      fun addEolIfMissing st =
+        let val s = renderSpan (src, st)
+        in
+          if String.size s = 0 orelse String.isSuffix "\n" s orelse String.isSuffix "\r" s then st
+          else Dirty (s ^ eol)
+        end
+    in
+      case it of
+        ItemEntry en =>
+          if #eol en <> "" then it
+          else
+            ItemEntry {
+              raw = addEolIfMissing (#raw en),
+              indent = #indent en, key = #key en, arrayKey = #arrayKey en,
+              afterKeyWs = #afterKeyWs en, delimiter = #delimiter en, afterDelimWs = #afterDelimWs en,
+              value = #value en, rawValue = #rawValue en, quoteChar = #quoteChar en,
+              beforeCommentWs = #beforeCommentWs en, inlineComment = #inlineComment en, eol = eol
+            }
+      | ItemComment cn =>
+          if #eol cn <> "" then it
+          else
+            ItemComment {
+              raw = addEolIfMissing (#raw cn),
+              indent = #indent cn, prefix = #prefix cn, text = #text cn,
+              disabledEntry = #disabledEntry cn, eol = eol
+            }
+      | ItemBlank {raw} =>
+          ItemBlank {raw = addEolIfMissing raw}
+    end
+
+  fun dropTrailingComments (itemsRev : item list) : item list * int =
+    let
+      fun loop (ItemComment _ :: rest, n) = loop (rest, n + 1)
+        | loop (rem, n) = (rem, n)
+    in
+      loop (itemsRev, 0)
+    end
+
+  fun makeCommentItems (cfg : IniConfig.config, indent : string, eol : string, text : string) : item list =
+    let
+      val emit = IniConfig.emitFor (IniConfig.dialectOf cfg)
+      val pfx = #commentPrefix emit
+      val ls = String.fields (fn c => c = #"\n") text
+    in
+      List.map (fn ln =>
+        let
+          val body = if String.size ln = 0 then "" else " " ^ ln
+          val full = indent ^ String.str pfx ^ body ^ eol
+          val cn : comment_node = {
+            raw = Dirty full,
+            indent = indent,
+            prefix = pfx,
+            text = body,
+            disabledEntry = detectDisabledEntry (cfg, body),
+            eol = eol
+          }
+        in
+          ItemComment cn
+        end) ls
+    end
+
+  fun commentOutEntry (cfg : IniConfig.config, src : string, en : entry_node) : comment_node =
+    let
+      val emit = IniConfig.emitFor (IniConfig.dialectOf cfg)
+      val pfx = #commentPrefix emit
+      val curStr = renderSpan (src, #raw en)
+      val body = String.substring (curStr, String.size (#indent en), String.size curStr - String.size (#indent en) - String.size (#eol en))
+      val commented = #indent en ^ String.str pfx ^ " " ^ body ^ #eol en
+    in
+      {
+        raw = Dirty commented,
+        indent = #indent en,
+        prefix = pfx,
+        text = " " ^ body,
+        disabledEntry = detectDisabledEntry (cfg, " " ^ body),
+        eol = #eol en
+      }
+    end
 end

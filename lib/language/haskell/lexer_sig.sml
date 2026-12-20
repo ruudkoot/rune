@@ -26,7 +26,7 @@
      bytes of a file).
    - A byte order mark at the head of the file is trivia.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_LEXER =
 sig
   (* How to read: the language of the module read (HsLanguage).

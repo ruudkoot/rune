@@ -19,19 +19,25 @@ structure FloatSimplex : SIMPLEX where type F.num = real =
       val op div : real * real -> real = Real./
       val neg : real -> real = Real.~
       val abs : real -> real = Real.abs
-      fun isZero (x : real) : bool = Real.<= (Real.abs x, eps)
+      val isFinite : real -> bool = Real.isFinite
+      fun isZero (x : real) : bool = Real.isFinite x andalso Real.<= (Real.abs x, eps)
       fun compare (x : real, y : real) : order =
-        let val d = Real.- (x, y)
-        in
-          if Real.<= (Real.abs d, eps) then EQUAL
-          else if Real.< (d, 0.0) then LESS
-          else GREATER
-        end
-      fun isInt (x : real) : bool = Real.<= (Real.abs (Real.- (x, Real.realRound x)), eps)
+        if not (Real.isFinite x) orelse not (Real.isFinite y) then raise Domain
+        else
+          let val d = Real.- (x, y)
+          in
+            if Real.<= (Real.abs d, eps) then EQUAL
+            else if Real.< (d, 0.0) then LESS
+            else GREATER
+          end
+      fun isInt (x : real) : bool =
+        Real.isFinite x andalso Real.<= (Real.abs (Real.- (x, Real.realRound x)), eps)
       fun floor (x : real) : IntInf.int =
-        if isInt x then Real.toLargeInt IEEEReal.TO_NEAREST x
+        if not (Real.isFinite x) then raise Domain
+        else if isInt x then Real.toLargeInt IEEEReal.TO_NEAREST x
         else Real.toLargeInt IEEEReal.TO_NEGINF x
       fun ceil (x : real) : IntInf.int =
-        if isInt x then Real.toLargeInt IEEEReal.TO_NEAREST x
+        if not (Real.isFinite x) then raise Domain
+        else if isInt x then Real.toLargeInt IEEEReal.TO_NEAREST x
         else Real.toLargeInt IEEEReal.TO_POSINF x
     end)

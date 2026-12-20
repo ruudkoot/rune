@@ -1,20 +1,13 @@
-(* Bidirectional LaTeX math <-> W3C Presentation MathML converter bridging
-   `lib/font`'s `FontMath.math_ast` and `lib/mathml`.
+(* Bidirectional LaTeX math <-> W3C Presentation MathML converter.
 
    Area: XML and Web
 
-   See also: `MATHML_TYPES`, `MATHML_BUILD`, `FONT_MATH` *)
+   See also: `MATHML_TYPES`, `MATHML_BUILD` *)
 signature MATHML_LATEX =
 sig
-  (* `fromFontMath ast` converts a `FontMath.math_ast` into a Presentation MathML node. *)
-  val fromFontMath : FontMath.math_ast -> MathmlTypes.node
-
-  (* `toFontMath node` converts a Presentation (or Content via `ctop`) MathML node into `FontMath.math_ast`. *)
-  val toFontMath : MathmlTypes.node -> FontMath.math_ast
-
   (* `fromLatex {display} src` parses LaTeX math source `src` into a W3C Presentation MathML `document`.
 
-     Raises: `MathmlError.Error` (`XmlError`) on LaTeX syntax errors.
+     Raises: `MathmlError.Error` (`XmlError`) on LaTeX syntax errors or excessive nesting depth.
 
      Example: `case #body (MathmlLatex.fromLatex {display = true} "\\frac{1}{2}") of [MathmlTypes.Mfrac _] => true | _ => false` *)
   val fromLatex : {display : bool} -> string -> MathmlTypes.document

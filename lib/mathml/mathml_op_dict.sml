@@ -57,19 +57,11 @@ struct
     let
       val tbl = MathmlOpDictData.entries
       val key = (opText, formToInt f)
-      fun bsearch (lo, hi) =
-        if lo >= hi then NONE
-        else
-          let
-            val mid = lo + (hi - lo) div 2
-            val row as (s, fi, _, _, _) = Vector.sub (tbl, mid)
-          in
-            case cmpKey (key, (s, fi)) of
-              EQUAL => SOME (decodeRow row)
-            | LESS => bsearch (lo, mid)
-            | GREATER => bsearch (mid + 1, hi)
-          end
-    in bsearch (0, Vector.length tbl) end
+      fun cmpRow ((s, fi, _, _, _), k) = cmpKey ((s, fi), k)
+    in
+      Option.map (fn i => decodeRow (Vector.sub (tbl, i)))
+        (BinarySearch.find cmpRow (tbl, key))
+    end
 
   fun lookupAny (opText : string) : entry list =
     List.mapPartial (fn f => lookup (opText, f)) [Prefix, Infix, Postfix]

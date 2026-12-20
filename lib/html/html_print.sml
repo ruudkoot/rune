@@ -22,47 +22,10 @@ struct
   }
 
   fun escapeText (cfg : write_config) (s : string) : string =
-    let
-      val n = String.size s
-      fun loop (i, acc) =
-        if i >= n then String.concat (List.rev acc)
-        else
-          let val c = String.sub (s, i)
-          in
-            case c of
-                #"&" => loop (i + 1, "&amp;" :: acc)
-              | #"<" => loop (i + 1, "&lt;" :: acc)
-              | #">" => loop (i + 1, "&gt;" :: acc)
-              | _ =>
-                  if #escapeNbsp cfg andalso i + 1 < n andalso ord c = 194 andalso ord (String.sub (s, i + 1)) = 160 then
-                    loop (i + 2, "&nbsp;" :: acc)
-                  else
-                    loop (i + 1, str c :: acc)
-          end
-    in
-      loop (0, [])
-    end
+    HtmlTables.escapeTextWith {escapeNbsp = #escapeNbsp cfg, escapeNonAscii = false} s
 
   fun escapeAttrValue (cfg : write_config) (s : string) : string =
-    let
-      val n = String.size s
-      fun loop (i, acc) =
-        if i >= n then String.concat (List.rev acc)
-        else
-          let val c = String.sub (s, i)
-          in
-            case c of
-                #"&" => loop (i + 1, "&amp;" :: acc)
-              | #"\"" => loop (i + 1, "&quot;" :: acc)
-              | _ =>
-                  if #escapeNbsp cfg andalso i + 1 < n andalso ord c = 194 andalso ord (String.sub (s, i + 1)) = 160 then
-                    loop (i + 2, "&nbsp;" :: acc)
-                  else
-                    loop (i + 1, str c :: acc)
-          end
-    in
-      loop (0, [])
-    end
+    HtmlTables.escapeAttrWith {escapeNbsp = #escapeNbsp cfg, escapeNonAscii = false} s
 
   fun attrNameStr (a : attribute) : string =
     case #prefix a of
@@ -164,8 +127,8 @@ struct
   fun toString (doc : document) : string =
     write defaultWriteConfig doc
 
-  fun writeBytes (cfg : write_config, enc : WhatwgEncoding.encoding) (doc : document) : Word8Vector.vector =
-    WhatwgEncoding.encodeString (enc, WhatwgEncoding.EncodeHtmlNumeric, write cfg doc)
+  fun writeBytes (cfg : write_config, enc : Encoding.scheme) (doc : document) : Word8Vector.vector =
+    Encoding.encodeStringWith (enc, Encoding.EncodeHtmlNumeric, write cfg doc)
 
   fun toBytes (doc : document) : Word8Vector.vector =
     writeBytes (defaultWriteConfig, #encoding doc) doc
@@ -448,23 +411,6 @@ struct
   fun indentPrefix (depth : int) : string =
     "| " ^ CharVector.tabulate (depth * 2, fn _ => #" ")
 
-  fun sortStrings [] : string list = []
-    | sortStrings [x] = [x]
-    | sortStrings xs =
-        let
-          fun split ([], l1, l2) = (l1, l2)
-            | split ([x], l1, l2) = (x :: l1, l2)
-            | split (x :: y :: rest, l1, l2) = split (rest, x :: l1, y :: l2)
-          val (left, right) = split (xs, [], [])
-          fun merge ([], ys) = ys
-            | merge (xs, []) = xs
-            | merge (x :: xs, y :: ys) =
-                if String.<= (x, y) then x :: merge (xs, y :: ys)
-                else y :: merge (x :: xs, ys)
-        in
-          merge (sortStrings left, sortStrings right)
-        end
-
   fun dumpNode (depth : int) (n : node) : string list =
     case n of
         Text s =>
@@ -502,7 +448,7 @@ struct
         end
 
       (* Sort attributes lexicographically by formatted string *)
-      val sortedAttrs = sortStrings (List.map formatAttr (#attributes el))
+      val sortedAttrs = ListSort.sort String.compare (List.map formatAttr (#attributes el))
 
       val childrenLines =
         case #templateContent el of

@@ -736,11 +736,9 @@ struct
 
   fun parseFile (path : string) : A.schema_doc =
     let
-      val ins = BinIO.openIn path
+      val bv = FileIo.readBytes path
         handle IO.Io {name, ...} => fail ("RNG-IO", "Cannot open RELAX NG file '" ^ name ^ "'", NONE)
-      val bv =
-        (BinIO.inputAll ins before BinIO.closeIn ins)
-        handle e => (BinIO.closeIn ins handle _ => (); raise e)
+             | OS.SysErr (msg, _) => fail ("RNG-IO", "Cannot open RELAX NG file '" ^ path ^ "': " ^ msg, NONE)
       val absPath = (OS.FileSys.fullPath path) handle OS.SysErr _ => path
       val bu = SOME ("file://" ^ absPath)
       val cfg = XmlConfig.withBaseUri bu XmlConfig.default

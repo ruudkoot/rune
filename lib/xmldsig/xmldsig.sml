@@ -45,6 +45,54 @@ struct
 
   exception SigError of string
 
+  datatype error_kind =
+      ErrMalformedXml
+    | ErrMalformedDer
+    | ErrMalformedBase64
+    | ErrMalformedKey
+    | ErrUnsupportedAlgorithm
+    | ErrCryptographicFailure
+    | ErrReference
+
+  type error_info = {
+    kind : error_kind,
+    code : string,
+    message : string
+  }
+
+  exception XmlDsigError of error_info
+
+  fun classifyError (msg : string) : error_info =
+    if String.isSubstring "PKCS#8" msg orelse String.isSubstring "PEM" msg orelse String.isSubstring "RSA" msg orelse String.isSubstring "EC" msg orelse String.isSubstring "key" msg then
+      {kind = ErrMalformedKey, code = "XMLDSIG-KEY", message = msg}
+    else if String.isSubstring "base64" msg then
+      {kind = ErrMalformedBase64, code = "XMLDSIG-B64", message = msg}
+    else if String.isSubstring "X509" msg orelse String.isSubstring "DER" msg orelse String.isSubstring "certificate" msg then
+      {kind = ErrMalformedDer, code = "XMLDSIG-DER", message = msg}
+    else if String.isSubstring "unsupported" msg orelse String.isSubstring "Transform" msg then
+      {kind = ErrUnsupportedAlgorithm, code = "XMLDSIG-ALG", message = msg}
+    else if String.isSubstring "reference" msg orelse String.isSubstring "URI" msg then
+      {kind = ErrReference, code = "XMLDSIG-REF", message = msg}
+    else if String.isSubstring "signature" msg orelse String.isSubstring "digest" msg then
+      {kind = ErrCryptographicFailure, code = "XMLDSIG-CRYPTO", message = msg}
+    else
+      {kind = ErrMalformedXml, code = "XMLDSIG-ERR", message = msg}
+
+  fun formatError ({kind, code, message} : error_info) : string =
+    let
+      val k =
+        case kind of
+          ErrMalformedXml => "MalformedXml"
+        | ErrMalformedDer => "MalformedDer"
+        | ErrMalformedBase64 => "MalformedBase64"
+        | ErrMalformedKey => "MalformedKey"
+        | ErrUnsupportedAlgorithm => "UnsupportedAlgorithm"
+        | ErrCryptographicFailure => "CryptographicFailure"
+        | ErrReference => "ReferenceError"
+    in
+      "[" ^ code ^ "/" ^ k ^ "] " ^ message
+    end
+
   (* ---- Digest & Algorithm URIs ---- *)
 
   val uriEnveloped = "http://www.w3.org/2000/09/xmldsig#enveloped-signature"

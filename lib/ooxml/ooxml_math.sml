@@ -1,5 +1,5 @@
 (* ISO/IEC 29500-1 section 22.1 Office Math Markup Language (OMML m:)
-   with bidirectional FontMath.math_ast & LaTeX bridge (docs/plans/lib/ooxml.md, M4).
+   with W3C MathML and LaTeX bridge (docs/plans/lib/ooxml.md, M4).
 
    Implements: OOXML_MATH *)
 structure OoxmlMath :> OOXML_MATH =
@@ -241,113 +241,6 @@ struct
 
   fun toPlainText ({nodes, ...} : math_expr) = linList nodes
 
-  (* ---- Bidirectional FontMath.math_ast <-> OMML bridge ---- *)
-
-  fun ommlListToAst ns =
-    case List.map ommlToAst ns of
-      [x] => x
-    | xs => FontMath.MRow xs
-
-  and ommlToAst n =
-    case n of
-      MRun {text, normal = true, ...} => FontMath.MText text
-    | MRun {text, style = SOME "b", ...} => FontMath.MStyled (FontMath.MathBold, FontMath.MOrd text)
-    | MRun {text, style = SOME "p", ...} => FontMath.MStyled (FontMath.MathRoman, FontMath.MOrd text)
-    | MRun {text, ...} =>
-        if text = "+" orelse text = "-" then FontMath.MBin text
-        else if text = "=" orelse text = "<" orelse text = ">" then FontMath.MRel text
-        else FontMath.MOrd text
-    | MFrac {kind, num, den} =>
-        FontMath.MFrac {
-          num = ommlListToAst num,
-          den = ommlListToAst den,
-          barThickness = case kind of NoBarFrac => SOME 0.0 | _ => NONE
-        }
-    | MRad {deg, base} => FontMath.MSqrt {index = Option.map ommlListToAst deg, radicand = ommlListToAst base}
-    | MNary {chr, sub, sup, base, ...} =>
-        FontMath.MRow [
-          FontMath.MScript {base = FontMath.MOp {text = chr, limits = NONE},
-                            sub = Option.map ommlListToAst sub, sup = Option.map ommlListToAst sup},
-          ommlListToAst base
-        ]
-    | MSub {base, sub} => FontMath.MScript {base = ommlListToAst base, sub = SOME (ommlListToAst sub), sup = NONE}
-    | MSup {base, sup} => FontMath.MScript {base = ommlListToAst base, sub = NONE, sup = SOME (ommlListToAst sup)}
-    | MSubSup {base, sub, sup} => FontMath.MScript {base = ommlListToAst base, sub = SOME (ommlListToAst sub), sup = SOME (ommlListToAst sup)}
-    | MPre {sub, sup, base} =>
-        FontMath.MRow [FontMath.MScript {base = FontMath.MOrd "", sub = SOME (ommlListToAst sub), sup = SOME (ommlListToAst sup)}, ommlListToAst base]
-    | MDelim {begChr, endChr, items, ...} =>
-        FontMath.MDelim {left = begChr, right = endChr, body = FontMath.MRow (List.map ommlListToAst items)}
-    | MMatrix rows =>
-        FontMath.MMatrix {left = "", right = "", rows = List.map (List.map ommlListToAst) rows}
-    | MEqArr rows => FontMath.MMatrix {left = "", right = "", rows = List.map (fn r => [ommlListToAst r]) rows}
-    | MFunc {name, base} => FontMath.MRow [ommlListToAst name, ommlListToAst base]
-    | MAcc {chr, base} => FontMath.MAccent {accent = chr, wide = false, body = ommlListToAst base}
-    | MBar {base, ...} => FontMath.MAccent {accent = "\226\128\190", wide = true, body = ommlListToAst base}
-    | MBox b => ommlListToAst b
-    | MBorderBox b => ommlListToAst b
-    | MGroupChr {base, ...} => ommlListToAst base
-    | MLimLow {base, lim} => FontMath.MScript {base = ommlListToAst base, sub = SOME (ommlListToAst lim), sup = NONE}
-    | MLimUpp {base, lim} => FontMath.MScript {base = ommlListToAst base, sub = NONE, sup = SOME (ommlListToAst lim)}
-    | MPhant _ => FontMath.MOrd ""
-    | MRaw e => FontMath.MText (Xml.textContent e)
-
-  fun toFontMath ({nodes, ...} : math_expr) = ommlListToAst nodes
-
-  fun astToOmml (ast : FontMath.math_ast) : omml list =
-    case ast of
-      FontMath.MOrd s => [MRun {text = s, script = NONE, style = NONE, normal = false}]
-    | FontMath.MOp {text, ...} => [MRun {text = text, script = NONE, style = SOME "p", normal = false}]
-    | FontMath.MBin s => [MRun {text = s, script = NONE, style = SOME "p", normal = false}]
-    | FontMath.MRel s => [MRun {text = s, script = NONE, style = SOME "p", normal = false}]
-    | FontMath.MOpen s => [MRun {text = s, script = NONE, style = SOME "p", normal = false}]
-    | FontMath.MClose s => [MRun {text = s, script = NONE, style = SOME "p", normal = false}]
-    | FontMath.MPunct s => [MRun {text = s, script = NONE, style = SOME "p", normal = false}]
-    | FontMath.MFrac {num, den, barThickness} =>
-        let val k = case barThickness of SOME t => if Real.<= (t, 0.0) then NoBarFrac else BarFrac | NONE => BarFrac
-        in [MFrac {kind = k, num = astToOmml num, den = astToOmml den}] end
-    | FontMath.MSqrt {index, radicand} =>
-        [MRad {deg = Option.map astToOmml index, base = astToOmml radicand}]
-    | FontMath.MScript {base, sub = SOME sb, sup = SOME sp} =>
-        [MSubSup {base = astToOmml base, sub = astToOmml sb, sup = astToOmml sp}]
-    | FontMath.MScript {base, sub = SOME sb, sup = NONE} =>
-        [MSub {base = astToOmml base, sub = astToOmml sb}]
-    | FontMath.MScript {base, sub = NONE, sup = SOME sp} =>
-        [MSup {base = astToOmml base, sup = astToOmml sp}]
-    | FontMath.MScript {base, sub = NONE, sup = NONE} => astToOmml base
-    | FontMath.MAccent {accent, body, ...} => [MAcc {chr = accent, base = astToOmml body}]
-    | FontMath.MDelim {left, right, body} =>
-        [MDelim {begChr = left, sepChr = "|", endChr = right, items = [astToOmml body]}]
-    | FontMath.MMatrix {left, right, rows} =>
-        let val mat = MMatrix (List.map (List.map astToOmml) rows)
-        in
-          if size left = 0 andalso size right = 0 then [mat]
-          else [MDelim {begChr = left, sepChr = "|", endChr = right, items = [[mat]]}]
-        end
-    | FontMath.MText s => [MRun {text = s, script = NONE, style = SOME "p", normal = true}]
-    | FontMath.MStyled (st, body) =>
-        let
-          val (scr, sty) =
-            case st of
-              FontMath.MathBold => (NONE, SOME "b")
-            | FontMath.MathRoman => (NONE, SOME "p")
-            | FontMath.MathItalic => (NONE, SOME "i")
-            | FontMath.MathSans => (SOME "sans-serif", NONE)
-            | FontMath.MathMono => (SOME "monospace", NONE)
-            | FontMath.MathCal => (SOME "script", NONE)
-            | FontMath.MathBlackboard => (SOME "double-struck", NONE)
-            | FontMath.MathDefault => (NONE, NONE)
-          fun tagRun (MRun {text, normal, ...}) = MRun {text = text, script = scr, style = sty, normal = normal}
-            | tagRun other = other
-        in List.map tagRun (astToOmml body) end
-    | FontMath.MSpace _ => [MRun {text = " ", script = NONE, style = SOME "p", normal = true}]
-    | FontMath.MRow xs => List.concat (List.map astToOmml xs)
-
-  fun fromFontMath {isParagraph} ast : math_expr =
-    {isParagraph = isParagraph, nodes = astToOmml ast, raw = NONE}
-
-  fun fromLatex {isParagraph} latex : math_expr =
-    fromFontMath {isParagraph = isParagraph} (FontMath.parseLatex latex)
-
   (* ---- ISO/IEC 29500-1 section 22.1 Bidirectional OMML <-> W3C MathML ---- *)
 
   fun ommlNodesToMathml (ns : omml list) : MathmlTypes.node =
@@ -566,4 +459,7 @@ struct
     nodes = List.concat (List.map mathmlNodeToOmml (#body doc)),
     raw = NONE
   }
+
+  fun fromLatex {isParagraph} latex : math_expr =
+    fromMathml (MathmlLatex.fromLatex {display = isParagraph} latex)
 end

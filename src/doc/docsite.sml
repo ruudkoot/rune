@@ -62,17 +62,16 @@ struct
     | _ => r
 
   fun sort (less : 'a * 'a -> bool) (xs : 'a list) : 'a list =
+    ListSort.sort (fn (a, b) => if less (a, b) then LESS else if less (b, a) then GREATER else EQUAL) xs
+
+  fun distinctStrings (xs : string list) : string list =
     let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) = if less (y, x) then y :: merge (x :: xs, ys) else x :: merge (xs, y :: ys)
-      fun split (xs, a, b) = case xs of [] => (a, b) | x :: rest => split (rest, x :: b, a)
-      fun go [] = []
-        | go [x] = [x]
-        | go xs = let val (a, b) = split (xs, [], []) in merge (go (List.rev a), go (List.rev b)) end
-    in
-      go xs
-    end
+      val (_, revAcc) =
+        List.foldl (fn (x, (seen, acc)) =>
+                      if StringSet.member (seen, x) then (seen, acc)
+                      else (StringSet.add (seen, x), x :: acc))
+                   (StringSet.empty, []) xs
+    in List.rev revAcc end
 
 
   (* ---- the library ---- *)
@@ -359,10 +358,14 @@ struct
   fun byArea (sigs : I.signatureRecord list) =
     let
       fun areaOf (s : I.signatureRecord) = P.areaOf (#doc s)
-      val areas = List.foldl (fn (s, acc) =>
-                                case areaOf s of
-                                  SOME a => if List.exists (fn a' => a' = a) acc then acc else acc @ [a]
-                                | NONE => acc) [] sigs
+      val (_, areasRev) =
+        List.foldl (fn (s, (seen, acc)) =>
+                      case areaOf s of
+                        SOME a => if StringSet.member (seen, a) then (seen, acc)
+                                  else (StringSet.add (seen, a), a :: acc)
+                      | NONE => (seen, acc))
+                   (StringSet.empty, []) sigs
+      val areas = List.rev areasRev
     in
       List.map (fn a => (SOME a, List.filter (fn s => areaOf s = SOME a) sigs)) areas
       @ (case List.filter (fn s => areaOf s = NONE) sigs of [] => [] | rest => [(NONE, rest)])
@@ -651,13 +654,15 @@ struct
                          else specifiedAt (List.take (path, n), List.drop (path, n)) @ around (n + 1)
           val spec = specifiedAt (path, []) @ around 1
           val beyond = List.filter (fn m => not (List.exists (fn s => s = m) spec)) declared
-          fun distinct xs = List.foldl (fn (x, acc) => if List.exists (fn y => y = x) acc then acc else acc @ [x]) [] xs
         in
-          distinct beyond
+          distinctStrings beyond
         end
-      val firstClaims = List.foldl (fn (c : DocClaims.claim, acc) =>
-                                      if List.exists (fn c' : DocClaims.claim => #name c' = #name c) acc then acc else acc @ [c])
-                                   [] claims
+      val (_, firstClaimsRev) =
+        List.foldl (fn (c : DocClaims.claim, (seen, acc)) =>
+                      if StringSet.member (seen, #name c) then (seen, acc)
+                      else (StringSet.add (seen, #name c), c :: acc))
+                   (StringSet.empty, []) claims
+      val firstClaims = List.rev firstClaimsRev
       val () =
         List.app (fn c : DocClaims.claim =>
                     case extras c of
@@ -801,8 +806,7 @@ struct
                                                       (P.reserved (#doc e, "Raises")))
                                    (P.entriesOf (#body s))))
                     sigs)
-      val names = sort (fn (a : string, b) => a < b)
-                       (List.foldl (fn ((x, _, _), acc) => if List.exists (fn y => y = x) acc then acc else x :: acc) [] raised)
+      val names = StringSet.toList (List.foldl (fn ((x, _, _), s) => StringSet.add (s, x)) StringSet.empty raised)
       fun line exn =
         "- " ^ M.code exn ^ ": "
         ^ String.concatWith ", "
@@ -883,7 +887,7 @@ struct
                     {name = strName, sortKey = strName, kind = "str",
                      library = libName, rel = rel',
                      target = ModuleTarget {page = page}})
-                 (StringMap.listItemsi (#strPages index))
+                 (StringMap.toList (#strPages index))
       val funOccs =
         List.mapPartial (fn I.Functor f =>
                               if isPublic (#name f) then
@@ -1025,7 +1029,7 @@ struct
         sort (fn (a, b) =>
                 (a <> "symbols" andalso b = "symbols") orelse
                 (a <> "symbols" andalso b <> "symbols" andalso a < b))
-             (List.map #1 (StringMap.listItemsi byLetterMap))
+             (List.map #1 (StringMap.toList byLetterMap))
       (* Fallback line-level split if a non-alpha bucket or a single 2-char
          bucket ever exceeds `splitLimit` on its own. *)
       fun splitEvenly (slugBase : string, headingBase : string, lines : (string * string * int) list) =
@@ -1219,8 +1223,7 @@ struct
   fun loadReadme (dir : string) : {title : string, doc : I.doc} option =
     let
       val path = dir ^ "/README.md"
-      val ins = TextIO.openIn path
-      val text = TextIO.inputAll ins before TextIO.closeIn ins
+      val text = FileIo.readText path
       val span = {file = path, start = 0, stop = 0}
       val lines = String.fields (fn c => c = #"\n") text
       fun blank l = List.all Char.isSpace (String.explode l)
@@ -1228,8 +1231,7 @@ struct
         case ls of
           l :: rest => if blank l then dropBlanks rest else ls
         | [] => []
-      fun trim s =
-        Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
+      val trim = Ascii.trim
       fun heading l =
         if String.isPrefix "# " l then SOME (trim (String.extract (l, 2, NONE))) else NONE
       (* A whole line `<!-- Area: NAME -->`. GitHub does not render it. *)
@@ -1564,7 +1566,7 @@ struct
                            case sort first ns of
                              first :: (rest as _ :: _) => SOME (arity, first, rest)
                            | _ => NONE)
-                        (IntMap.listItems groups)
+                        (IntMap.values groups)
       val rows = sort (fn ((_, a : string, _), (_, b, _)) => String.map Char.toLower a < String.map Char.toLower b
                                                            orelse (String.map Char.toLower a = String.map Char.toLower b andalso a < b)) rows
       (* every other name of a row with its reason; the names of the top level in the row *)
@@ -1593,8 +1595,7 @@ struct
                                             end)
                                          (DocElab.abstractTypesOf lib (#signat c ^ (if #realisations c = "" then "" else " " ^ #realisations c))))
                     (#claims env))
-      val made = sort (fn (a : string, b) => a < b)
-                      (List.foldl (fn (n, acc) => if List.exists (fn m => m = n) acc then acc else n :: acc) [] made)
+      val made = StringSet.toList (List.foldl (fn (n, s) => StringSet.add (s, n)) StringSet.empty made)
       val labels = [(BySignature, "required by the signature"), (ByTopLevel, "required of the top level"),
                     (ByChoice, "the implementation's choice"), (Leak, "abstract in the specification")]
       fun vars 0 = ""
@@ -1750,7 +1751,7 @@ struct
     let
       val entries = List.filter (fn e : BasisManifest.entry => #when e <> BasisManifest.Seal) entries
       fun isModule (n : string) = n <> "" andalso Char.isUpper (String.sub (n, 0))
-      fun distinct xs = List.foldl (fn (x, acc) => if List.exists (fn y => y = x) acc then acc else acc @ [x]) [] xs
+      val distinct = distinctStrings
       (* every file that provides a name: `OS` is a structure and a signature,
          and a file that needs the name needs both, as the loader does *)
       val owner =
@@ -1974,11 +1975,12 @@ struct
         end
       val public = List.filter (fn s : I.signatureRecord => isPublic (#name s)) sigs
       (* a structure once, by the first signature it claims *)
-      val described =
-        List.rev (List.foldl (fn (c : DocClaims.claim, acc) =>
-                                if isPublic (#name c) andalso isPublic (#signat c)
-                                   andalso not (List.exists (fn c' : DocClaims.claim => #name c' = #name c) acc)
-                                then c :: acc else acc) [] claims)
+      val (_, describedRev) =
+        List.foldl (fn (c : DocClaims.claim, (seen, acc)) =>
+                      if isPublic (#name c) andalso isPublic (#signat c) andalso not (StringSet.member (seen, #name c))
+                      then (StringSet.add (seen, #name c), c :: acc) else (seen, acc))
+                   (StringSet.empty, []) claims
+      val described = List.rev describedRev
     in
       Json.encodeIndented 1 (Json.Object [("signatures", Json.Object (List.map sigEntry public)),
                                           ("structures", Json.Object (List.map (fn c : DocClaims.claim =>
@@ -1990,12 +1992,11 @@ struct
   (* The structures a law of a signature is held at: those that claim it
      (docs/plans/quickcheck.md, D8). *)
   fun implementersOf (claims : DocClaims.claim list) (signat : string) : string list =
-    List.foldl (fn (n, acc) => if List.exists (fn m => m = n) acc then acc else acc @ [n]) []
-               (sort (fn (a : string, b) => a < b)
-                     (List.map #name (List.filter (fn c : DocClaims.claim =>
-                                                      #signat c = signat andalso not (#isFunctor c)
-                                                      andalso #origin c <> "inherited")
-                                                   claims)))
+    StringSet.toList
+      (List.foldl (fn (c : DocClaims.claim, s) =>
+                     if #signat c = signat andalso not (#isFunctor c) andalso #origin c <> "inherited"
+                     then StringSet.add (s, #name c) else s)
+                  StringSet.empty claims)
 
   (* The list of the laws that do not hold, or are not tested, in the
      implementation (--law-skips; D12 as the owner changed it): lines
@@ -2273,8 +2274,7 @@ struct
                    fun try [] = NONE
                      | try (cand :: rest) = (case anchorIn (cand, kind, member) of SOME t => SOME t | NONE => try rest)
                  in try describing end
-               fun distinct xs = List.foldl (fn (x, acc) => if List.exists (fn y => y = x) acc then acc else acc @ [x]) [] xs
-               val describedBy = distinct (List.map #1 describing)
+               val describedBy = distinctStrings (List.map #1 describing)
                val first = case describedBy of sg :: _ => sg | [] => ""
                (* the area of a described structure is its signature's; one that
                   no signature describes names its own *)
@@ -2352,9 +2352,8 @@ struct
       val indexRows =
         let
           val claimed = List.filter (fn c : DocClaims.claim => not (#isFunctor c)) claims
-          fun distinct xs = List.foldl (fn (x, acc) => if List.exists (fn y => y = x) acc then acc else acc @ [x]) [] xs
-          val names = distinct (List.map (fn c : DocClaims.claim => #name c) claimed
-                                @ List.map (fn {name, ...} => name) pages)
+          val names = distinctStrings (List.map (fn c : DocClaims.claim => #name c) claimed
+                                       @ List.map (fn {name, ...} => name) pages)
         in
           List.map (fn n =>
                       let
@@ -2620,17 +2619,11 @@ struct
 
   (* ---- on disk ---- *)
   fun readFile (path : string) : string option =
-    let val ins = TextIO.openIn path
-    in SOME (TextIO.inputAll ins before TextIO.closeIn ins) end
-    handle IO.Io _ => NONE
+    SOME (FileIo.readText path) handle IO.Io _ => NONE
 
   fun isDir (path : string) : bool = OS.FileSys.isDir path handle OS.SysErr _ => false
 
-  fun makeDirs (path : string) : unit =
-    ignore (List.foldl (fn (c, prefix) =>
-                          let val p = if prefix = "" then c else prefix ^ "/" ^ c
-                          in (if isDir p then () else OS.FileSys.mkDir p); p end)
-                       (if String.isPrefix "/" path then "/" else "") (components path))
+  fun makeDirs (path : string) : unit = FileIo.mkdirs path
 
   (* The generated files that are in a directory: .md, .tsv, .sml and .svg below out. *)
   fun existing (out : string) : string list =
@@ -2640,7 +2633,7 @@ struct
           val dir = if rel = "" then out else out ^ "/" ^ rel
           val d = OS.FileSys.openDir dir
           fun entries acc = case OS.FileSys.readDir d of SOME n => entries (n :: acc) | NONE => (OS.FileSys.closeDir d; acc)
-          val names = sort (fn (a : string, b) => a < b) (entries [])
+          val names = ListSort.sort String.compare (entries [])
         in
           List.concat (List.map (fn n =>
                                    let val r = if rel = "" then n else rel ^ "/" ^ n
@@ -2656,38 +2649,15 @@ struct
     end
 
   fun stale (out : string, files : file list) : string list =
-    List.filter (fn p => not (List.exists (fn (q, _) => q = p) files)) (existing out)
-
-  val atomicSeq = ref 0
+    let
+      val kept = List.foldl (fn ((q, _), s) => StringSet.add (s, q)) StringSet.empty files
+    in
+      List.filter (fn p => not (StringSet.member (kept, p))) (existing out)
+    end
 
   fun writeAtomic (full : string, text : string) : unit =
     if readFile full = SOME text then ()
-    else
-      let
-        val seq = !atomicSeq
-        val () = atomicSeq := seq + 1
-        val dir = OS.Path.dir full
-        val base = OS.Path.file full
-        val pid = Int.toString (SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ())))
-        val tmp =
-          (if dir = "" orelse dir = "." then "" else dir ^ "/")
-          ^ "." ^ base ^ ".tmp." ^ pid ^ "." ^ Int.toString seq
-        val outsOpt : TextIO.outstream option ref = ref NONE
-      in
-        (let
-           val outs = TextIO.openOut tmp
-           val () = outsOpt := SOME outs
-           val () = TextIO.output (outs, text)
-           val () = outsOpt := NONE
-           val () = TextIO.closeOut outs
-         in
-           OS.FileSys.rename {old = tmp, new = full}
-         end)
-        handle ex =>
-          ((case !outsOpt of SOME outs => (TextIO.closeOut outs handle IO.Io _ => ()) | NONE => ());
-           (OS.FileSys.remove tmp handle OS.SysErr _ => ());
-           raise ex)
-      end
+    else FileIo.writeTextAtomic (full, text)
 
   fun write (out : string, files : file list) : unit =
     (List.app (fn (path, text) =>

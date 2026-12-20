@@ -19,9 +19,6 @@ sig
   (* `node c` returns the `Asn1.tlv` currently under focus. *)
   val node : cursor -> Asn1.tlv
 
-  (* `current c` returns the `Asn1.tlv` currently under focus (alias for `node`). *)
-  val current : cursor -> Asn1.tlv
-
   (* `tag c` returns the `Asn1Tag.tag` of the focused TLV. *)
   val tag : cursor -> Asn1Tag.tag
 
@@ -37,14 +34,8 @@ sig
   (* `up c` moves focus to the parent container, or `NONE` at root. *)
   val up : cursor -> cursor option
 
-  (* `parent c` moves focus to the parent container, or `NONE` at root (alias for `up`). *)
-  val parent : cursor -> cursor option
-
   (* `top c` moves focus to the root TLV. *)
   val top : cursor -> cursor
-
-  (* `root c` moves focus to the root TLV (alias for `top`). *)
-  val root : cursor -> cursor
 
   (* `firstChild c` moves focus to the first child of a constructed TLV, or `NONE`. *)
   val firstChild : cursor -> cursor option
@@ -54,9 +45,6 @@ sig
 
   (* `nthChild (c, i)` moves focus to child `i` (0-based or negative from end), or `NONE`. *)
   val nthChild : cursor * int -> cursor option
-
-  (* `downIndex (c, i)` moves focus to child `i` (0-based or negative from end), or `NONE` (alias for `nthChild`). *)
-  val downIndex : cursor * int -> cursor option
 
   (* `findTag (c, tg)` moves focus to the first child matching tag identity `tg`, or `NONE`. *)
   val findTag : cursor * Asn1Tag.tag -> cursor option

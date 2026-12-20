@@ -20,7 +20,7 @@ struct
     let val ()=if #kind token=CLex.CharacterLiteral andalso not(String.isPrefix "'" (#text token))
           then raise Error(CLex.diagnostic(token,"prefixed character constants require an explicit target encoding")) else ()
         val {integer,...}=CConst.literal{width=128,token=token}
-        val text=String.map Char.toLower (#text token)
+        val text = Ascii.toLower (#text token)
         val suffix=case List.find(fn suffix=>String.isSuffix suffix text)
           ["ui64","i64u","ull","llu","i64","ul","lu","ll","u","l",""] of SOME s=>s | NONE=>""
         val decimal=not(String.isPrefix "0x" text orelse String.isPrefix "0b" text orelse

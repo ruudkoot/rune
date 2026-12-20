@@ -115,7 +115,7 @@ struct
 
   (* whether a type has a polytype where only a type without `forall` may
      stand: an argument of a type constructor other than the arrow
-     (ImpredicativeTypes; Serrano et al. 2020's monotypes τ) *)
+     (ImpredicativeTypes; Serrano et al. 2020's monotypes tau) *)
   fun impredicative t =
     let
       fun spineOf (t, args) = case prune t of TAp (f, a) => spineOf (f, a :: args) | h => (h, args)
@@ -394,20 +394,18 @@ struct
   (* The names of a message's free type variables: t1, t2, ... in the
      order the message meets them, so that its text does not depend on how
      many variables the inference made before. *)
-  val names : int list ref = ref []
+  val names : (int * int) list ref = ref []
+  val nextName = ref 1
 
   fun varName id =
-    let
-      fun find (_, []) = NONE
-        | find (i, x :: xs) = if x = id then SOME i else find (i + 1, xs)
-    in
-      case find (1, !names) of
-        SOME i => "t" ^ Int.toString i
-      | NONE => (names := !names @ [id]; "t" ^ Int.toString (length (!names)))
-    end
+    case List.find (fn (x, _) => x = id) (!names) of
+      SOME (_, i) => "t" ^ Int.toString i
+    | NONE =>
+        let val i = !nextName
+        in nextName := i + 1; names := (id, i) :: !names; "t" ^ Int.toString i end
 
   (* `message f` is `f ()` with the names of its type variables fresh *)
-  fun message f = (names := []; let val m = f () in names := []; m end)
+  fun message f = (names := []; nextName := 1; let val m = f () in names := []; nextName := 1; m end)
 
   fun showTyAt (prec0, t) =
     let
@@ -450,13 +448,7 @@ struct
   fun showPred (IsIn ({name, ...}, ts)) = String.concat (name :: List.map (fn t => " " ^ showTyAt (2, t)) ts)
 
   (* predicates in a canonical order: by the text *)
-  fun sortStrings xs =
-    let
-      fun insert (x, []) = [x]
-        | insert (x, y :: ys) = if String.<= (x, y) then x :: y :: ys else y :: insert (x, ys)
-    in
-      List.foldl insert [] xs
-    end
+  fun sortStrings xs = ListSort.sort String.compare xs
 
   fun showScheme (Forall (ks, (ps, t))) =
     let

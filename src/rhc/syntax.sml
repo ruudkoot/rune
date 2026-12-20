@@ -160,7 +160,13 @@ struct
     | "--no-store" :: rest => (noStore := true; storeArgs rest)
     | "--verify-store" :: rest => (RhcDriver.verify := true; storeArgs rest)
     | "--units" :: rest => storeArgs rest
-    | a :: rest => a :: storeArgs rest
+    | a :: rest =>
+        (case BackendCli.after ("--store=", a) of
+           SOME d => (storeGiven := SOME d; storeArgs rest)
+         | NONE =>
+             case BackendCli.after ("--layer=", a) of
+               SOME d => (ownLayers := !ownLayers @ [d]; storeArgs rest)
+             | NONE => a :: storeArgs rest)
     | [] => []
 
   (* what a program that checks becomes, given the options of the command
@@ -169,9 +175,7 @@ struct
   val compile : (string list * (CoreRuntime.strings -> Core.program) * RhcDriver.memo option -> OS.Process.status) ref =
     ref (fn _ => OS.Process.failure)
 
-  fun readBytes path =
-    let val f = BinIO.openIn path
-    in Byte.bytesToString (BinIO.inputAll f) before BinIO.closeIn f end
+  fun readBytes path = Byte.bytesToString (FileIo.readBytes path)
 
   (* a token a line: layout's as the braces and semicolon it stands for, a
      line end in a string's gap as \n *)
@@ -260,13 +264,15 @@ struct
       (* the warnings of the modules' headers, before anything else *)
       val () = warn ()
       val fileOrder =
-        #2 (List.foldl (fn ({file, ...} : RhcGraph.node, (k, m)) => (k + 1, HsStringMap.insert (m, file, k)))
-              (0, HsStringMap.empty) (List.concat (#groups g)))
-      fun rank ({span, ...} : RhcGraph.diag) = (getOpt (HsStringMap.find (fileOrder, #file span), ~1), #start span)
-      fun precedes (a, b) = let val ((f1, s1), (f2, s2)) = (rank a, rank b) in f1 < f2 orelse (f1 = f2 andalso s1 <= s2) end
-      fun insert (d, []) = [d]
-        | insert (d, x :: xs) = if precedes (d, x) then d :: x :: xs else x :: insert (d, xs)
-      val diags = List.foldr insert [] (List.filter (fn d => not (#library d)) (#diags g @ #diags r))
+        #2 (List.foldl (fn ({file, ...} : RhcGraph.node, (k, m)) => (k + 1, StringMap.insert (m, file, k)))
+              (0, StringMap.empty) (List.concat (#groups g)))
+      fun rank ({span, ...} : RhcGraph.diag) = (getOpt (StringMap.find (fileOrder, #file span), ~1), #start span)
+      val diags =
+        ListSort.sort
+          (fn (a, b) =>
+             let val ((f1, s1), (f2, s2)) = (rank a, rank b)
+             in case Int.compare (f1, f2) of EQUAL => Int.compare (s1, s2) | r => r end)
+          (List.filter (fn d => not (#library d)) (#diags g @ #diags r))
       val root = hd files
       fun report () = List.app (fn {span, msg, ...} => eprint (message (root, span, msg) ^ "\n")) diags
       (* A program's module is Main, and exports main (5): what a compile
@@ -276,7 +282,7 @@ struct
       val main = hd (#roots g)
       val exportsMain =
         List.exists (fn {space = HsModules.Value, name = "main", ...} => true | _ => false)
-          (getOpt (HsStringMap.find (#exports r, main), []))
+          (getOpt (StringMap.find (#exports r, main), []))
       val mainError =
         if main <> "Main" then
           if mode = Compile then

@@ -8,7 +8,7 @@
    closure, valid `PrimOp` names and arities, `Values` arity limit, constant
    datum well-formedness, and post-lowering escape invariants.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_CORE_LINT =
 sig
   (* Raised when a `ClCore` AST violates structural or phase invariants. *)

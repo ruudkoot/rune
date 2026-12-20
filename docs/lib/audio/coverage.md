@@ -6,10 +6,10 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`AUDIO`](sig/AUDIO.md) | 80 | 80 | 100% | 70 | 70 |
+| [`AUDIO`](sig/AUDIO.md) | 81 | 81 | 100% | 71 | 71 |
 | [`AUDIO_CONVERT`](sig/AUDIO_CONVERT.md) | 18 | 18 | 100% | 14 | 14 |
 | [`AUDIO_RESAMPLE`](sig/AUDIO_RESAMPLE.md) | 5 | 5 | 100% | 2 | 2 |
-| **all** | 103 | 103 | 100% | 86 | 86 |
+| **all** | 104 | 104 | 100% | 87 | 87 |
 
 ## Members a signature describes
 
@@ -18,12 +18,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-4 structures have a page, with 103 members, of which 103 (100%) are described by a signature.
+4 structures have a page, with 104 members, of which 104 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 8 of them, in [`AUDIO`](sig/AUDIO.md) (6), [`AUDIO_CONVERT`](sig/AUDIO_CONVERT.md) (1), [`AUDIO_RESAMPLE`](sig/AUDIO_RESAMPLE.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 9 of them, in [`AUDIO`](sig/AUDIO.md) (7), [`AUDIO_CONVERT`](sig/AUDIO_CONVERT.md) (1), [`AUDIO_RESAMPLE`](sig/AUDIO_RESAMPLE.md) (1).
 
 ---
 

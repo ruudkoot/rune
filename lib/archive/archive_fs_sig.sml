@@ -75,6 +75,21 @@ sig
     | HardlinkFsError of fs_error
     | HardlinkExistingError of existing_error
 
+  (* Failure categories reported by `createSymlinkSafe` via caller error callbacks. *)
+  datatype symlink_error =
+      UnsafeLinkTarget of string
+    | SymlinkFsError of fs_error
+    | SymlinkExistingError of existing_error
+
+  (* Platform-neutral filesystem metadata snapshot returned by `statMeta` / `lstatMeta`. *)
+  type stat_meta = {
+    size : IntInf.int,
+    mode : Word32.word,
+    mtime : DateTime.instant,
+    isDir : bool,
+    isLink : bool
+  }
+
   (* `pathExists path` is `true` if `path` exists as a regular file, directory, or symlink (including dangling symlinks). *)
   val pathExists : string -> bool
 
@@ -123,11 +138,48 @@ sig
     onError : hardlink_error -> 'a
   } -> {dirsCreated : int, created : bool}
 
-  (* `modeBitsToPosix {mode, stripSpecial}` converts Unix permission bits (`0o0000..0o7777`) to `Posix.FileSys.S.mode`, stripping setuid/setgid when `stripSpecial = true`. *)
-  val modeBitsToPosix : {mode : Word32.word, stripSpecial : bool} -> Posix.FileSys.S.mode
+  (* `createSymlinkSafe {rootReal, entrySegments, targetRaw, overwrite, onError}`
+     safely creates a contained relative symlink inside `rootReal`.
 
-  (* `posixModeToWord32 st` extracts permission bits (`0o0000..0o0777`) from a `Posix.FileSys.ST.stat` record. *)
-  val posixModeToWord32 : Posix.FileSys.ST.stat -> Word32.word
+     Verifies `ArchivePath.isSafeRelativeSymlinkTarget`, creates safe parent
+     directories, and enforces `overwrite` before creating the symlink. *)
+  val createSymlinkSafe : {
+    rootReal : string,
+    entrySegments : string list,
+    targetRaw : string,
+    overwrite : overwrite_policy,
+    onError : symlink_error -> 'a
+  } -> {dirsCreated : int, created : bool}
+
+  (* `extractFileSafe opts` safely extracts a regular file under `rootReal`.
+
+     Creates parent directories for `#entrySegments opts`, enforces
+     `#overwrite opts`, opens a `ByteSink.sink`, streams payload via
+     `#writeTo opts`, and restores permissions and modification time. *)
+  val extractFileSafe : {
+    rootReal : string,
+    entrySegments : string list,
+    overwrite : overwrite_policy,
+    mode : Word32.word option,
+    mtime : DateTime.instant option,
+    stripSpecial : bool,
+    writeTo : ByteSink.sink -> IntInf.int,
+    onFsError : fs_error -> 'a,
+    onExistingError : existing_error -> 'b
+  } -> {dirsCreated : int, extracted : bool, bytesWritten : IntInf.int}
+
+  (* `streamDiskFile {path, chunkSize, onChunk}` reads `path` in chunks of up to `chunkSize` bytes, calling `onChunk` and returning total bytes read. *)
+  val streamDiskFile : {
+    path : string,
+    chunkSize : int,
+    onChunk : Word8VectorSlice.slice -> unit
+  } -> IntInf.int
+
+  (* `statMeta path` returns filesystem metadata for `path`, following symbolic links. *)
+  val statMeta : string -> stat_meta
+
+  (* `lstatMeta path` returns filesystem metadata for `path`, without following a final symbolic link. *)
+  val lstatMeta : string -> stat_meta
 
   (* `applyUnixMode {path, mode, stripSpecial}` applies POSIX permissions to `path` (ignoring platform errors cleanly). *)
   val applyUnixMode : {path : string, mode : Word32.word, stripSpecial : bool} -> unit

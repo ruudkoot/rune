@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 29 of 29 entries documented |
+| Documentation | 25 of 25 entries documented |
 | Tests | not listed |
 | Source | [lib/tar/tar\_format\_sig.sml](../../../../lib/tar/tar_format_sig.sml) |
 
@@ -37,8 +37,6 @@ sparse formats (OldGNU `'S'`, PAX 0.0, 0.1, 1.0).
 <pre>
 signature TAR_FORMAT =
 sig
-  datatype <a href="#type-path_issue">path_issue</a> = datatype ArchivePath.path_issue
-  datatype <a href="#type-path_check">path_check</a> = datatype ArchivePath.path_check
   exception <a href="#exn-formaterror">FormatError</a> of {<a href="#fld-formaterror.kind">kind</a> : string, <a href="#fld-formaterror.message">message</a> : string}
   val <a href="#val-blocksize">blockSize</a> : int
   datatype <a href="#type-format">format</a> =
@@ -129,26 +127,8 @@ sig
   val <a href="#val-encodeheaderblocks">encodeHeaderBlocks</a> : {<a href="#fld-encodeheaderblocks.format">format</a> : format, <a href="#fld-encodeheaderblocks.header">header</a> : header} -&gt; Word8Vector.vector
   val <a href="#val-endofarchiveblocks">endOfArchiveBlocks</a> : Word8Vector.vector
   val <a href="#val-isrootdotpath">isRootDotPath</a> : string -&gt; bool
-  val <a href="#val-validatesafepath">validateSafePath</a> : string -&gt; path_check
-  val <a href="#val-issaferelativesymlinktarget">isSafeRelativeSymlinkTarget</a> : {<a href="#fld-issaferelativesymlinktarget.entrypath">entryPath</a> : string, <a href="#fld-issaferelativesymlinktarget.linktarget">linkTarget</a> : string} -&gt; bool
 end
 </pre>
-
-### <a name="type-path_issue"></a>`path_issue`
-
-```sml
-datatype path_issue = datatype ArchivePath.path_issue
-```
-
-Path-safety types shared with [`ArchivePath`](../../archive/str/ArchivePath.md).
-
-### <a name="type-path_check"></a>`path_check`
-
-```sml
-datatype path_check = datatype ArchivePath.path_check
-```
-
-Result of validating and normalizing an archive member path.
 
 ### <a name="exn-formaterror"></a>`FormatError`
 
@@ -532,27 +512,6 @@ val isRootDotPath : string -> bool
 `isRootDotPath s` is `true` for canonical `"."` / `"./"` root directory entries produced by `tar -cf a.tar .`.
 
 **Example** `isRootDotPath "./" andalso not (isRootDotPath "../")`
-
-### <a name="val-validatesafepath"></a>`validateSafePath`
-
-```sml
-val validateSafePath : string -> path_check
-```
-
-`validateSafePath name` validates and normalizes a TAR member path via [`ArchivePath.validateSafePath`](../../archive/sig/ARCHIVE_PATH.md#val-validatesafepath).
-
-### <a name="val-issaferelativesymlinktarget"></a>`isSafeRelativeSymlinkTarget`
-
-```sml
-val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool
-```
-
-`isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies symlink containment via [`ArchivePath`](../../archive/str/ArchivePath.md).
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-issaferelativesymlinktarget.entrypath"></a>`entryPath` | `string` |  |
-| <a name="fld-issaferelativesymlinktarget.linktarget"></a>`linkTarget` | `string` |  |
 
 ---
 

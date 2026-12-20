@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`LHA_FORMAT`](../sig/LHA_FORMAT.md) |
 | Status | required |
-| Members | 22 |
+| Members | 18 |
 | Tests | not listed |
 | Source | [lib/lha/lha\_format.sml](../../../../lib/lha/lha_format.sml) |
 
@@ -32,8 +32,6 @@ What each means is on [`LHA_FORMAT`](../sig/LHA_FORMAT.md); the types are this s
 | datatype | [`header_level`](../sig/LHA_FORMAT.md#type-header_level) | `Level0` &#124; `Level1` &#124; `Level2` &#124; `Level3` |
 | datatype | [`host_os`](../sig/LHA_FORMAT.md#type-host_os) | `Generic` &#124; `MsDos` &#124; `Os2` &#124; `Os9` &#124; `Os68k` &#124; `Os386` &#124; `Human68k` &#124; `Unix` &#124; `Cpm` &#124; `Flex` &#124; `MacOs` &#124; `Runser` &#124; `Java` &#124; `Windows95` &#124; `WindowsNt` &#124; `Amiga` &#124; `Atari` &#124; `Lhark` &#124; `OtherOs` |
 | datatype | [`method`](../sig/LHA_FORMAT.md#type-method) | `Lh0` &#124; `Lh1` &#124; `Lh2` &#124; `Lh3` &#124; `Lh4` &#124; `Lh5` &#124; `Lh6` &#124; `Lh7` &#124; `Lhx` &#124; `Lk7` &#124; `Lhd` &#124; `Lzs` &#124; `Lz4` &#124; `Lz5` &#124; `Pm0` &#124; `Pm2` &#124; `UnknownMethod` |
-| datatype | [`path_check`](../sig/LHA_FORMAT.md#type-path_check) | `SafePath` &#124; `UnsafePath` |
-| datatype | [`path_issue`](../sig/LHA_FORMAT.md#type-path_issue) | `EmptyPath` &#124; `NulByte` &#124; `AbsolutePath` &#124; `DrivePrefix` &#124; `ParentTraversal` &#124; `ControlCharacter` |
 | val | [`codepageToEncoding`](../sig/LHA_FORMAT.md#val-codepagetoencoding) | `int -> Encoding.scheme option` |
 | val | [`encodeHeader`](../sig/LHA_FORMAT.md#val-encodeheader) | `{encoding : Encoding.scheme, header : header} -> Word8Vector.vector` |
 | val | [`endOfArchiveByte`](../sig/LHA_FORMAT.md#val-endofarchivebyte) | `Word8Vector.vector` |
@@ -41,13 +39,11 @@ What each means is on [`LHA_FORMAT`](../sig/LHA_FORMAT.md); the types are this s
 | val | [`hostOsName`](../sig/LHA_FORMAT.md#val-hostosname) | `host_os -> string` |
 | val | [`hostOsToByte`](../sig/LHA_FORMAT.md#val-hostostobyte) | `host_os -> Word8.word` |
 | val | [`isKnownMethodTag`](../sig/LHA_FORMAT.md#val-isknownmethodtag) | `string -> bool` |
-| val | [`isSafeRelativeSymlinkTarget`](../sig/LHA_FORMAT.md#val-issaferelativesymlinktarget) | `{entryPath : string, linkTarget : string} -> bool` |
 | val | [`levelFromInt`](../sig/LHA_FORMAT.md#val-levelfromint) | `int -> header_level option` |
 | val | [`levelToInt`](../sig/LHA_FORMAT.md#val-leveltoint) | `header_level -> int` |
 | val | [`methodFromTag`](../sig/LHA_FORMAT.md#val-methodfromtag) | `string -> method` |
 | val | [`methodToTag`](../sig/LHA_FORMAT.md#val-methodtotag) | `method -> string` |
 | val | [`parseRawHeader`](../sig/LHA_FORMAT.md#val-parserawheader) | `{defaultEncoding : Encoding.scheme, encodingOverride : Encoding.scheme option, normalizeDosCase : bool, rawBytes : Word8Vector.vector, textErrorMode : Encoding.error_mode} -> header` |
-| val | [`validateSafePath`](../sig/LHA_FORMAT.md#val-validatesafepath) | `string -> path_check` |
 
 ---
 

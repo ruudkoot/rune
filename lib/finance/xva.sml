@@ -89,64 +89,20 @@ struct
 
   (* ---- Internal Constants, Validation & Math Helpers ---- *)
 
-  val stdNormal : Dist.t = Dist.Normal {mu = 0.0, sigma = 1.0}
-  val invSqrt2Pi : real = 0.3989422804014327
+  val stdNormal : Dist.t = FinanceUtil.stdNormal
+
+  fun failExn (whereName : string, msg : string) : exn =
+    Money.FinanceError ("Xva." ^ whereName ^ ": " ^ msg)
 
   fun fail (whereName : string, msg : string) : 'a =
-    raise Money.FinanceError ("Xva." ^ whereName ^ ": " ^ msg)
+    raise (failExn (whereName, msg))
 
-  fun tryOpt (f : unit -> 'a) : 'a option =
-    SOME (f ()) handle Money.FinanceError _ => NONE
-
-  fun act365Frac (asOf : CivilDate.t, d : CivilDate.t) : real =
-    Real.fromInt (CivilDate.diffDays (asOf, d)) / 365.0
-
-  fun safeYearFrac (whereName : string, dc : BusinessCalendar.day_count, d1 : CivilDate.t, d2 : CivilDate.t) : real =
-    let
-      val yf =
-        BusinessCalendar.yearFraction dc (d1, d2)
-        handle CivilDate.CalendarError msg => fail (whereName, "day-count error: " ^ msg)
-    in
-      if Real.isFinite yf then yf
-      else fail (whereName, "non-finite yearFraction")
-    end
-
-  fun schedulePeriods (whereName : string, spec : BusinessCalendar.schedule_spec) : (CivilDate.t * CivilDate.t) list =
-    let
-      val dates =
-        BusinessCalendar.generateSchedule spec
-        handle CivilDate.CalendarError msg => fail (whereName, "invalid schedule: " ^ msg)
-      fun pairUp (ds, acc) =
-        case ds of
-          [] => List.rev acc
-        | [_] => List.rev acc
-        | d1 :: (rest as d2 :: _) =>
-            (case CivilDate.compare (d1, d2) of
-               LESS => pairUp (rest, (d1, d2) :: acc)
-             | _ => fail (whereName, "schedule produced non-increasing dates"))
-      val periods = pairUp (dates, [])
-    in
-      case periods of
-        [] => fail (whereName, "schedule produced fewer than 2 dates")
-      | _ => periods
-    end
-
-  fun listLastOpt [] = NONE
-    | listLastOpt [x] = SOME x
-    | listLastOpt (_ :: rest) = listLastOpt rest
-
-  fun lookupNotional (defaultN : real, schedOpt : (CivilDate.t * real) list option, d : CivilDate.t) : real =
-    case schedOpt of
-      NONE => defaultN
-    | SOME rows =>
-        let
-          fun go ([], cur) = cur
-            | go ((dt, nv) :: rest, cur) =
-                if CivilDate.compare (dt, d) <> GREATER then go (rest, nv)
-                else cur
-        in
-          go (rows, defaultN)
-        end
+  val tryOpt = FinanceUtil.tryOpt
+  val act365Frac = FinanceUtil.act365Frac
+  val safeYearFrac = FinanceUtil.safeYearFrac failExn
+  val schedulePeriods = FinanceUtil.schedulePeriods failExn
+  val listLastOpt = FinanceUtil.listLastOpt
+  val lookupNotional = FinanceUtil.lookupNotional
 
   fun checkQuantile (whereName : string, label : string, q : real) : unit =
     if Real.isFinite q andalso q > 0.0 andalso q < 1.0 then ()
@@ -308,7 +264,7 @@ struct
       let
         val s = normalVol * Math.sqrt tau
         val d = (forward - strike) / s
-        val nd = invSqrt2Pi * Math.exp (~0.5 * d * d)
+        val nd = FinanceUtil.normPdf d
       in
         case kind of
           Instrument.Call =>
@@ -337,35 +293,8 @@ struct
 
   (* ---- Fast HW1F Conditional Bond Price Reconstruction Cache ---- *)
 
-  fun hw1fB (a : real, u : real) : real =
-    if u <= 0.0 then 0.0
-    else
-      let
-        val z = a * u
-      in
-        if z < 1.0e~3 then
-          u * (1.0 - z * (0.5 - z * (1.0 / 6.0 - z * (1.0 / 24.0 - z * (1.0 / 120.0 - z / 720.0)))))
-        else
-          (1.0 - Math.exp (~z)) / a
-      end
-
-  fun hw1fVr ({meanReversion = a, sigma} : MonteCarlo.hw1f_params, u : real) : real =
-    if u <= 0.0 orelse Real.== (sigma, 0.0) then 0.0
-    else
-      let
-        val z = a * u
-        val s2 = sigma * sigma
-      in
-        if z < 1.0e~3 then
-          s2 * u * u * u * (1.0 / 3.0 - z * (0.25 - z * (7.0 / 60.0 - z * (1.0 / 24.0 - z * (31.0 / 2520.0)))))
-        else
-          let
-            val b = (1.0 - Math.exp (~z)) / a
-            val term2 = (1.0 - Math.exp (~2.0 * z)) / (2.0 * a)
-          in
-            Real.max (0.0, (s2 / (a * a)) * (u - 2.0 * b + term2))
-          end
-      end
+  val hw1fB = FinanceUtil.hw1fB
+  val hw1fVr = FinanceUtil.hw1fVr
 
   fun lookupHw1f (model : MonteCarlo.model_spec, ccy : Money.currency) : MonteCarlo.hw1f_params =
     let
@@ -380,18 +309,13 @@ struct
       depCurveIds : string list,
       ccy : Money.currency
     ) : YieldCurve.t option =
-    case tryOpt (fn () => Market.discountCurveForCurrency (market, ccy)) of
-      SOME yc => SOME yc
-    | NONE =>
-        let
-          fun find [] = NONE
-            | find (cid :: rest) =
-                (case tryOpt (fn () => Market.yieldCurve (market, cid)) of
-                   SOME yc => if YieldCurve.currency yc = ccy then SOME yc else find rest
-                 | NONE => find rest)
-        in
-          find depCurveIds
-        end
+    FinanceUtil.resolveDiscountCurveOpt {
+      findDefault = fn () => Market.discountCurveForCurrency (market, ccy),
+      findById = fn cid => Market.yieldCurve (market, cid),
+      currencyOf = YieldCurve.currency,
+      depCurveIds = depCurveIds,
+      ccy = ccy
+    }
 
   type hw_ccy_cache = {
     ccy : Money.currency,

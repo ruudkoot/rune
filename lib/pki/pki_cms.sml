@@ -201,17 +201,11 @@ struct
 
   fun encodeCertsOnly (certs : X509.certificate list) : Word8Vector.vector =
     let
-      val encapCi = Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.cmsData]}
-      val certsTlv = Asn1.TlvConstructed {tag = Asn1Tag.context (true, 0), children = List.map (fn c => Asn1.parseTlvDer (#rawDer c)) certs}
-      val sdTlv = Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [intTlv 1, Asn1.TlvConstructed {tag = Asn1Tag.setTag, children = []}, encapCi, certsTlv, Asn1.TlvConstructed {tag = Asn1Tag.setTag, children = []}]
-      }
+      val encapCi = PkiAsn1.seqTlv [oidTlv PkiOid.cmsData]
+      val certsTlv = PkiAsn1.ctxTlv (0, List.map (fn c => Asn1.parseTlvDer (#rawDer c)) certs)
+      val sdTlv = PkiAsn1.seqTlv [intTlv 1, PkiAsn1.setTlv [], encapCi, certsTlv, PkiAsn1.setTlv []]
     in
-      Asn1.encodeTlvDer (Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [oidTlv PkiOid.cmsSignedData, Asn1.TlvConstructed {tag = Asn1Tag.context (true, 0), children = [sdTlv]}]
-      })
+      Asn1.encodeTlvDer (PkiAsn1.seqTlv [oidTlv PkiOid.cmsSignedData, PkiAsn1.ctxTlv (0, [sdTlv])])
     end
 
   fun parseCertsOnly der = #certificates (verifySignedData {cmsDer = der, detachedContent = NONE, extraCerts = []})
@@ -223,21 +217,16 @@ struct
       val iv = CryptoRandom.bytes rng 16
       val ct = Aes.cbcEncryptPkcs7 {key = Aes.expandKey cek, iv = iv, data = plaintext}
       val encKey = Rsa.encryptPkcs1v15 rng {key = rsaPub, plaintext = cek}
-      val rid = Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [PkiName.toTlv (#issuer recipientCert), intInfTlv (#serialNumber recipientCert)]}
-      val ktri = Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [intTlv 0, rid, Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.rsaEncryption, nullTlv]}, octTlv encKey]
-      }
-      val eci = Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [oidTlv PkiOid.cmsData, Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [oidTlv PkiOid.aes256Cbc, octTlv iv]}, Asn1.TlvPrimitive {tag = Asn1Tag.context (false, 0), bytes = ct}]
-      }
-      val env = Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [intTlv 0, Asn1.TlvConstructed {tag = Asn1Tag.setTag, children = [ktri]}, eci]}
+      val rid = PkiAsn1.seqTlv [PkiName.toTlv (#issuer recipientCert), intInfTlv (#serialNumber recipientCert)]
+      val ktri = PkiAsn1.seqTlv [intTlv 0, rid, PkiAsn1.seqTlv [oidTlv PkiOid.rsaEncryption, nullTlv], octTlv encKey]
+      val eci = PkiAsn1.seqTlv [
+        oidTlv PkiOid.cmsData,
+        PkiAsn1.seqTlv [oidTlv PkiOid.aes256Cbc, octTlv iv],
+        Asn1.TlvPrimitive {tag = Asn1Tag.context (false, 0), bytes = ct}
+      ]
+      val env = PkiAsn1.seqTlv [intTlv 0, PkiAsn1.setTlv [ktri], eci]
     in
-      Asn1.encodeTlvDer (Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [oidTlv PkiOid.cmsEnvelopedData, Asn1.TlvConstructed {tag = Asn1Tag.context (true, 0), children = [env]}]
-      })
+      Asn1.encodeTlvDer (PkiAsn1.seqTlv [oidTlv PkiOid.cmsEnvelopedData, PkiAsn1.ctxTlv (0, [env])])
     end
 
   fun decryptEnvelopedData rng {recipientKey, cmsDer} : Word8Vector.vector =

@@ -79,23 +79,16 @@ struct
 
   (* ---- Numeric Utilities and Validation ---- *)
 
+  fun failExn (whereName : string, msg : string) : exn =
+    Money.FinanceError (whereName ^ ": " ^ msg)
+
   fun fail (whereName : string, msg : string) : 'a =
-    raise Money.FinanceError (whereName ^ ": " ^ msg)
+    raise (failExn (whereName, msg))
 
-  fun checkFinite (whereName : string, label : string, x : real) : real =
-    if Real.isFinite x then x
-    else fail (whereName, label ^ " must be finite")
-
-  fun checkPos (whereName : string, label : string, x : real) : real =
-    if Real.isFinite x andalso x > 0.0 then x
-    else fail (whereName, label ^ " must be finite and strictly positive")
-
-  fun checkNonNeg (whereName : string, label : string, x : real) : real =
-    if Real.isFinite x andalso x >= 0.0 then x
-    else fail (whereName, label ^ " must be finite and non-negative")
-
-  fun clamp (x : real, lo : real, hi : real) : real =
-    Real.max (lo, Real.min (hi, x))
+  val checkFinite = FinanceUtil.checkFinite failExn
+  val checkPos = FinanceUtil.checkPosFinite failExn
+  val checkNonNeg = FinanceUtil.checkNonNegFinite failExn
+  val clamp = FinanceUtil.clamp
 
   fun fmtReal (x : real) : string =
     let
@@ -104,18 +97,7 @@ struct
       String.map (fn #"~" => #"-" | ch => ch) raw
     end
 
-  fun hypot (x : real, y : real) : real =
-    let
-      val ax = Real.abs x
-      val ay = Real.abs y
-      val hi = Real.max (ax, ay)
-      val lo = Real.min (ax, ay)
-    in
-      if Real.== (hi, 0.0) then 0.0
-      else
-        let val r = lo / hi
-        in hi * Math.sqrt (1.0 + r * r) end
-    end
+  val hypot = Special.hypot
 
   fun tanhSafe (x : real) : real =
     if x > 20.0 then 1.0

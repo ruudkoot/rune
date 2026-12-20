@@ -36,7 +36,7 @@
    - `random_seed`, 56 bits of the system's randomness, the clock's
      microseconds where it has none.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CORE_PRIM_SYS =
 sig
   (* `family` is the primitives, their Mid text and how the interpreter runs

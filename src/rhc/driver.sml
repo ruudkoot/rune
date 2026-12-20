@@ -15,7 +15,7 @@ structure RhcDriver =
 struct
   structure N = RhcNames
   structure G = RhcGraph
-  structure M = HsStringMap
+  structure M = StringMap
 
   exception Failed of string
 
@@ -57,85 +57,48 @@ struct
                         ^ String.concatWith "\n" (List.map line errs))
         end
 
-  (* ---- the desugaring's interface as text (D's HsDesugar.interface) ---- *)
+  (* ---- the desugaring's interface via Pickle (D's HsDesugar.interface) ---- *)
 
-  fun put (w : string list ref, s : string) = w := (Int.toString (size s) ^ ":" ^ s ^ " ") :: !w
-  fun putList f (w, xs) = (w := (Int.toString (length xs) ^ " ") :: !w; List.app (fn x => f (w, x)) xs)
-  fun putPair (w, (a, b)) = (put (w, a); put (w, b))
-  fun putNamed (w, (a, bs)) = (put (w, a); putList put (w, bs))
-  fun putForced (w, (a, bs)) = (put (w, a); putList (fn (w, b) => put (w, if b then "1" else "0")) (w, bs))
+  fun putPair (w, (a, b)) = (Pickle.string (w, a); Pickle.string (w, b))
+  fun putNamed (w, (a, bs)) = (Pickle.string (w, a); Pickle.list Pickle.string (w, bs))
+  fun putForced (w, (a, bs)) = (Pickle.string (w, a); Pickle.list Pickle.bool (w, bs))
 
   fun desugarText ({core, primTypes, builtinCons, fields, constructors, leaves, defaults, forced} : HsDesugar.interface) : string =
-    let val w = ref []
+    let val w = Pickle.writer ()
     in
-      put (w, CoreText.show core); putList putPair (w, primTypes); putList putPair (w, builtinCons);
-      putList putNamed (w, fields); putList putNamed (w, constructors); putList put (w, leaves); putList put (w, defaults);
-      putList putForced (w, forced);
-      String.concat (List.rev (!w))
-    end
-
-  (* a reader of put's text: a string, a number (a list's length), and
-     whether it is all read *)
-  fun readerOf (what : string, s : string) =
-    let
-      val pos = ref 0
-      fun bad w = raise Failed (what ^ ": " ^ w ^ " at " ^ Int.toString (!pos))
-      fun upTo c =
-        let fun go i = if i < size s andalso String.sub (s, i) <> c then go (i + 1) else i
-        in go (!pos) end
-      fun number () =
-        let val j = upTo #" "
-        in case Int.fromString (String.substring (s, !pos, j - !pos)) of
-             SOME n => (pos := j + 1; n)
-           | NONE => bad "a number"
-        end
-      fun get () =
-        let
-          val c = upTo #":"
-          val n = case Int.fromString (String.substring (s, !pos, c - !pos)) of SOME n => n | NONE => bad "a length"
-          val v = String.substring (s, c + 1, n) handle Subscript => bad "a string"
-        in pos := c + 1 + n + 1; v end
-      fun atEnd () = !pos = size s
-    in
-      {get = get, number = number, atEnd = atEnd}
+      Pickle.string (w, CoreText.show core);
+      Pickle.list putPair (w, primTypes);
+      Pickle.list putPair (w, builtinCons);
+      Pickle.list putNamed (w, fields);
+      Pickle.list putNamed (w, constructors);
+      Pickle.list Pickle.string (w, leaves);
+      Pickle.list Pickle.string (w, defaults);
+      Pickle.list putForced (w, forced);
+      Pickle.contents w
     end
 
   fun desugarOf (s : string) : HsDesugar.interface =
     let
-      val pos = ref 0
-      fun bad what = raise Failed ("a unit's desugaring interface: " ^ what ^ " at " ^ Int.toString (!pos))
-      fun upTo c =
-        let fun go i = if i < size s andalso String.sub (s, i) <> c then go (i + 1) else i
-        in go (!pos) end
-      fun number () =
-        let val j = upTo #" "
-        in case Int.fromString (String.substring (s, !pos, j - !pos)) of
-             SOME n => (pos := j + 1; n)
-           | NONE => bad "a number"
-        end
-      fun get () =
-        let
-          val c = upTo #":"
-          val n = case Int.fromString (String.substring (s, !pos, c - !pos)) of SOME n => n | NONE => bad "a length"
-          val v = String.substring (s, c + 1, n) handle Subscript => bad "a string"
-        in pos := c + 1 + n + 1; v end
-      fun getList f = List.tabulate (number (), fn _ => f ())
-      fun getPair () = let val a = get () in (a, get ()) end
-      fun getNamed () = let val a = get () in (a, getList get) end
-      fun getBool () = case get () of "1" => true | "0" => false | _ => bad "a flag"
-      fun getForced () = let val a = get () in (a, getList getBool) end
-      val core = CoreText.parse (get ()) handle CoreText.Error (_, msg) => bad msg
-      val primTypes = getList getPair
-      val builtinCons = getList getPair
-      val fields = getList getNamed
-      val constructors = getList getNamed
-      val leaves = getList get
-      val defaults = getList get
-      val forced = getList getForced
+      val r = Pickle.reader s
+      fun bad what = raise Failed ("a unit's desugaring interface: " ^ what)
+      fun getPair r = (Pickle.rstring r, Pickle.rstring r)
+      fun getNamed r = (Pickle.rstring r, Pickle.rlist Pickle.rstring r)
+      fun getForced r = (Pickle.rstring r, Pickle.rlist Pickle.rbool r)
+      val core = CoreText.parse (Pickle.rstring r) handle CoreText.Error (_, msg) => bad msg
+      val primTypes = Pickle.rlist getPair r
+      val builtinCons = Pickle.rlist getPair r
+      val fields = Pickle.rlist getNamed r
+      val constructors = Pickle.rlist getNamed r
+      val leaves = Pickle.rlist Pickle.rstring r
+      val defaults = Pickle.rlist Pickle.rstring r
+      val forced = Pickle.rlist getForced r
     in
-      {core = core, primTypes = primTypes, builtinCons = builtinCons, fields = fields, constructors = constructors,
-       leaves = leaves, defaults = defaults, forced = forced}
+      if Pickle.atEnd r then
+        {core = core, primTypes = primTypes, builtinCons = builtinCons, fields = fields, constructors = constructors,
+         leaves = leaves, defaults = defaults, forced = forced}
+      else bad "bytes after the end"
     end
+    handle Pickle.Bad msg => raise Failed ("a unit's desugaring interface: " ^ msg)
 
   (* ---- the units ---- *)
 
@@ -179,30 +142,30 @@ struct
       fun external k = let val v = M.find (earlier, k) in asked := M.insert (!asked, k, v); v end
       val prints = HsModIface.fingerprints Pickle.hash (mods, external)
     in
-      {prints = prints, asked = M.listItems (!asked)}
+      {prints = prints, asked = M.toList (!asked)}
     end
 
   (* a unit's fingerprints kept with it, and read back: where every key it
      asked gives now what it gave, they are what printsFor gives, of the
      same interfaces (its entry's) and the same answers *)
   fun printsText ({prints, asked} : prints) : string =
-    let val w = ref []
+    let val w = Pickle.writer ()
     in
-      putList putPair (w, prints);
-      putList (fn (w, (k, v)) => (put (w, k); case v of SOME f => put (w, "s" ^ f) | NONE => put (w, "n"))) (w, asked);
-      String.concat (List.rev (!w))
+      Pickle.list putPair (w, prints);
+      Pickle.list (fn (w, (k, v)) => (Pickle.string (w, k); Pickle.option Pickle.string (w, v))) (w, asked);
+      Pickle.contents w
     end
 
   fun printsOfText (s : string) : prints =
     let
-      fun bad what = raise Failed ("a unit's fingerprints: " ^ what)
-      val {get, number, atEnd} = readerOf ("a unit's fingerprints", s)
-      val prints = List.tabulate (number (), fn _ => let val k = get () in (k, get ()) end)
-      fun answer v = if v = "n" then NONE else if String.isPrefix "s" v then SOME (String.extract (v, 1, NONE)) else bad "s or n"
-      val asked = List.tabulate (number (), fn _ => let val k = get () in (k, answer (get ())) end)
+      val r = Pickle.reader s
+      val prints = Pickle.rlist (fn r => (Pickle.rstring r, Pickle.rstring r)) r
+      val asked = Pickle.rlist (fn r => (Pickle.rstring r, Pickle.roption Pickle.rstring r)) r
     in
-      if atEnd () then {prints = prints, asked = asked} else bad "the end"
+      if Pickle.atEnd r then {prints = prints, asked = asked}
+      else raise Failed "a unit's fingerprints: bytes after the end"
     end
+    handle Pickle.Bad msg => raise Failed ("a unit's fingerprints: " ^ msg)
 
   (* ---- what a compile in units shares: the store's settings, the graph
      read by headers, a state of the units before, a unit taken ---- *)
@@ -454,13 +417,7 @@ struct
      rhc's), and the link's taken the same way (RhcMain) *)
   val verify = ref false
 
-  (* the parts of an entry read, each held to its hash, until there are no
-     more *)
-  fun partsOf ({parts, ...} : RhcStore.sections) : string list =
-    let fun go (i, acc) = (case (SOME (parts i) handle Pickle.Bad _ => NONE) of
-                             SOME b => go (i + 1, b :: acc)
-                           | NONE => List.rev acc)
-    in go (0, []) end
+  val partsOf = RhcStore.partsOf
 
   (* how an entry differs from what its unit's compile gives now: its
      usages, its interface, or a part (HsLint's only where both have one:
@@ -538,7 +495,7 @@ struct
       val all = List.foldl (fn (m, s) => if List.exists (fn i => i = m) own then s else M.insert (s, m, ()))
                   M.empty (List.concat (List.map #imports found))
     in
-      List.map #1 (M.listItems all)
+      M.keys all
     end
 
   (* a usage's answer as the units before give it now, where the unit's
@@ -579,22 +536,24 @@ struct
          would not see (build-cache-issues.md, issue 29) *)
       val config = RhcStoreConfig.unitConfiguration extra
       fun linkConfig () = RhcStoreConfig.configuration extra
-      fun lookupIn config (key, holds) =
-        case store of
-          SOME dir => SOME (RhcStore.find {overlay = dir, layers = layers, config = config, key = key, holds = holds})
-        | NONE => if null layers then NONE else SOME (RhcStore.findIn {layers = layers, config = config, key = key, holds = holds})
+      fun lookupIn cfg (key, holds) =
+        if not (isSome store) andalso null layers then NONE
+        else if !verify then
+          SOME (RhcStore.lookupInVerify {storeDir = store, readLayers = layers, config = cfg, key = key, holds = holds})
+        else
+          SOME (RhcStore.lookupIn {storeDir = store, readLayers = layers, config = cfg, key = key, holds = holds})
       val lookup = lookupIn config
       (* an entry kept, and the sum of what it holds (UnitStore's); with no
          store, the hash of its sections *)
-      fun keepIn (config, settings) (key, usages, prior, sections : RhcStore.sections) : string =
+      fun keepIn (cfg, settings, lvl) (key, usages, prior, sections : RhcStore.sections) : string =
         case store of
           SOME dir =>
-            RhcStore.store {dir = dir, settings = settings, config = config, key = key,
+            RhcStore.store {dir = dir, settings = settings, config = cfg, key = key,
                             entry = {head = {usages = usages, exports = Pickle.hash (#iface sections),
-                                             level = RhcStoreConfig.level (), prior = prior},
+                                             level = lvl, prior = prior},
                                      sections = sections}}
         | NONE => Pickle.hash (String.concatWith "\000" (#iface sections :: List.tabulate (#count sections, #parts sections)))
-      val keepUnit = keepIn (config, RhcStoreConfig.unitSettings extra)
+      val keepUnit = keepIn (config, RhcStoreConfig.unitSettings extra, RhcStoreConfig.level ())
       val statMemo = Option.map (fn dir => UnitStore.memoAt (dir, config)) store
       (* what f reads of the units before, where there is a store to keep
          it in *)
@@ -940,13 +899,13 @@ struct
           NONE => NONE
         | SOME _ =>
             SOME {find = fn () =>
-                           (case lookupIn (linkConfig ()) (linkKey (), RhcStore.holds {level = RhcStoreConfig.level (), current = fn _ => "?"}) of
+                           (case lookupIn (linkConfig ()) (linkKey (), RhcStore.holds {level = RhcStoreConfig.codeLevel (), current = fn _ => "?"}) of
                               SOME (UnitStore.Found ({sections, ...}, _)) =>
                                 (let val bytes = #parts sections 0 in said (if !verify then "found" else "taken"); SOME bytes end
                                  handle RhcStore.Damaged _ => NONE)
                             | _ => NONE),
                   keep = fn bytes =>
-                           (ignore (keepIn (linkConfig (), RhcStoreConfig.settings extra)
+                           (ignore (keepIn (linkConfig (), RhcStoreConfig.settings extra, RhcStoreConfig.codeLevel ())
                                       (linkKey (), [], "", {iface = "", parts = fn _ => bytes, count = 1}));
                             said "compiled")}
     in

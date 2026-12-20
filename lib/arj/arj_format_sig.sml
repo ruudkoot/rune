@@ -5,12 +5,6 @@
    Area: Compression and archives *)
 signature ARJ_FORMAT =
 sig
-  (* Path-safety violation reasons shared with `ArchivePath`. *)
-  datatype path_issue = datatype ArchivePath.path_issue
-
-  (* Result of validating and normalizing an archive member path. *)
-  datatype path_check = datatype ArchivePath.path_check
-
   (* ARJ header signature `0xEA60` (`0x60 0xEA` little-endian). *)
   val headerId : int
 
@@ -260,10 +254,4 @@ sig
 
   (* `endOfArchiveMarker` is the 4-byte ARJ End-Of-Archive marker `0x60 0xEA 0x00 0x00`. *)
   val endOfArchiveMarker : Word8Vector.vector
-
-  (* `validateSafePath name` validates and normalizes an ARJ member path via `ArchivePath.validateSafePath`. *)
-  val validateSafePath : string -> path_check
-
-  (* `isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies symlink containment via `ArchivePath`. *)
-  val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool
 end

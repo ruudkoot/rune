@@ -3,14 +3,14 @@
    Implements: HMAC *)
 functor HmacFn (structure Hash : DIGEST) :> HMAC =
 struct
-  type state = {inner : Hash.context, opadCtx : Hash.context}
+  type context = {inner : Hash.context, opadCtx : Hash.context}
 
   val size = Hash.size
 
-  fun init (key : Word8Vector.vector) : state =
+  fun init (key : Word8Vector.vector) : context =
     let
       val key' =
-        if Word8Vector.length key > Hash.blockSize then Hash.digestBytes key
+        if Word8Vector.length key > Hash.blockSize then Hash.digest key
         else key
       val kLen = Word8Vector.length key'
       val ipad = Word8Vector.tabulate (Hash.blockSize, fn i =>
@@ -18,26 +18,34 @@ struct
       val opad = Word8Vector.tabulate (Hash.blockSize, fn i =>
         Word8.xorb (if i < kLen then Word8Vector.sub (key', i) else 0w0, 0wx5c))
     in
-      {inner = Hash.updateBytes (Hash.empty, ipad),
-       opadCtx = Hash.updateBytes (Hash.empty, opad)}
+      {inner = Hash.update (Hash.empty, ipad),
+       opadCtx = Hash.update (Hash.empty, opad)}
     end
 
-  fun updateSlice ({inner, opadCtx} : state, sl : Word8VectorSlice.slice) : state =
+  fun update ({inner, opadCtx} : context, v : Word8Vector.vector) : context =
+    {inner = Hash.update (inner, v), opadCtx = opadCtx}
+
+  fun updateSlice ({inner, opadCtx} : context, sl : Word8VectorSlice.slice) : context =
     {inner = Hash.updateSlice (inner, sl), opadCtx = opadCtx}
 
-  fun update ({inner, opadCtx} : state, v : Word8Vector.vector) : state =
-    {inner = Hash.updateBytes (inner, v), opadCtx = opadCtx}
+  fun updateString ({inner, opadCtx} : context, s : string) : context =
+    {inner = Hash.updateString (inner, s), opadCtx = opadCtx}
 
-  fun finish ({inner, opadCtx} : state) : Word8Vector.vector =
-    Hash.finishBytes (Hash.updateBytes (opadCtx, Hash.finishBytes inner))
+  fun finish ({inner, opadCtx} : context) : Word8Vector.vector =
+    Hash.finish (Hash.update (opadCtx, Hash.finish inner))
+
+  fun finishHex ({inner, opadCtx} : context) : string =
+    Hash.finishHex (Hash.update (opadCtx, Hash.finish inner))
 
   fun mac {key, message} = finish (update (init key, message))
 
   fun macParts {key, parts} =
     finish (foldl (fn (p, st) => update (st, p)) (init key) parts)
 
+  fun macHex {key, message} = finishHex (update (init key, message))
+
   fun macString {key, message} =
-    Byte.bytesToString (mac {key = Byte.stringToBytes key, message = Byte.stringToBytes message})
+    mac {key = Byte.stringToBytes key, message = Byte.stringToBytes message}
 end
 
 (* HmacSha1: HMAC-SHA-1, the code RFC 2202's vectors check.

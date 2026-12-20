@@ -6,24 +6,10 @@
    (docs/plans/lib/image.md, M9). *)
 structure IccConfRunner : sig val run : string list -> unit end =
 struct
-  val tmpSeq = ref 0
+  val shQuote = Sh.quote
+  val trim = Sh.trim
 
-  fun shQuote (s : string) : string =
-    "'" ^ String.translate (fn #"'" => "'\\''" | c => str c) s ^ "'"
-
-  fun trim (s : string) : string =
-    let
-      val n = size s
-      fun lo i = if i < n andalso Char.isSpace (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso Char.isSpace (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in
-      if a >= b then "" else String.substring (s, a, b - a)
-    end
-
-  fun toLowerAscii (s : string) : string =
-    String.map Char.toLower s
+  fun toLowerAscii (s : string) : string = Ascii.toLower s
 
   fun isIccFileName (name : string) : bool =
     let val low = toLowerAscii name
@@ -38,150 +24,23 @@ struct
       orelse String.isPrefix "corrupt" base
     end
 
-  fun isDir (path : string) : bool =
-    OS.FileSys.isDir path handle OS.SysErr _ => false
-
-  fun isReadable (path : string) : bool =
-    OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
+  val isDir = Sh.isDir
+  val isReadable = Sh.exists
 
   fun isExec (path : string) : bool =
     OS.FileSys.access (path, [OS.FileSys.A_EXEC]) handle OS.SysErr _ => false
 
-  fun mergeSort (xs : string list) : string list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs', y :: ys') =
-            if String.<= (x, y) then x :: merge (xs', y :: ys')
-            else y :: merge (x :: xs', ys')
-      fun split ([], a, b) = (a, b)
-        | split ([x], a, b) = (x :: a, b)
-        | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort ys =
-            let val (l, r) = split (ys, [], [])
-            in merge (sort l, sort r) end
-    in
-      sort xs
-    end
-
-  fun listDirSorted (dir : string) : string list =
-    let
-      val ds = OS.FileSys.openDir dir
-      fun loop acc =
-        case OS.FileSys.readDir ds of
-          NONE => acc
-        | SOME name =>
-            if name = "." orelse name = ".." orelse String.isPrefix "." name then loop acc
-            else loop (name :: acc)
-      val entries = loop [] handle ex => (OS.FileSys.closeDir ds; raise ex)
-      val () = OS.FileSys.closeDir ds
-    in
-      mergeSort entries
-    end
-
   fun joinPath (dir : string, name : string) : string =
-    if size dir > 0 andalso String.sub (dir, size dir - 1) = #"/" then dir ^ name
-    else dir ^ "/" ^ name
+    OS.Path.concat (dir, name)
 
   fun collectIccFiles (root : string) : string list =
-    let
-      val accRev = ref ([] : string list)
-      fun walk (dir : string) : unit =
-        let val entries = listDirSorted dir
-        in
-          List.app
-            (fn name =>
-              let val full = joinPath (dir, name)
-              in
-                if isDir full then walk full
-                else if isIccFileName name then accRev := full :: !accRev
-                else ()
-              end)
-            entries
-        end
-      val () = walk root
-    in
-      mergeSort (!accRev)
-    end
+    ConfHarness.walkFiles {root = root, exts = [".icc", ".icm"]}
 
-  fun writeTextFile (path : string, content : string) : unit =
-    let
-      val outs = TextIO.openOut path
-      val () = (TextIO.output (outs, content); TextIO.closeOut outs)
-               handle ex => (TextIO.closeOut outs; raise ex)
-    in () end
-
-  fun readTextFile (path : string) : string =
-    let
-      val ins = TextIO.openIn path
-      val s = TextIO.inputAll ins handle ex => (TextIO.closeIn ins; raise ex)
-      val () = TextIO.closeIn ins
-    in s end
-
-  fun writeBytesFile (path : string, bytes : Word8Vector.vector) : unit =
-    let
-      val outs = BinIO.openOut path
-      val () = (BinIO.output (outs, bytes); BinIO.closeOut outs)
-               handle ex => (BinIO.closeOut outs; raise ex)
-    in () end
-
-  fun readBytesFile (path : string) : Word8Vector.vector =
-    let
-      val ins = BinIO.openIn path
-      fun loop acc =
-        let val v = BinIO.inputN (ins, 65536)
-        in
-          if Word8Vector.length v = 0 then Word8Vector.concat (List.rev acc)
-          else loop (v :: acc)
-        end
-      val res = loop [] handle ex => (BinIO.closeIn ins; raise ex)
-      val () = BinIO.closeIn ins
-    in res end
-
-  fun mkTempDir (tag : string) : string =
-    let
-      val pid = SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-      fun tryNext () =
-        let
-          val () = tmpSeq := !tmpSeq + 1
-          val path = "/tmp/" ^ tag ^ "-" ^ pid ^ "-" ^ Int.toString (!tmpSeq)
-        in
-          (OS.FileSys.mkDir path; path)
-          handle OS.SysErr _ => tryNext ()
-        end
-    in
-      tryNext ()
-    end
-
-  fun rmTree (path : string) : unit =
-    (if isDir path then
-       let
-         val ds = OS.FileSys.openDir path
-         fun loop () =
-           case OS.FileSys.readDir ds of
-             NONE => ()
-           | SOME "." => loop ()
-           | SOME ".." => loop ()
-           | SOME name => (rmTree (joinPath (path, name)); loop ())
-         val () = loop () handle ex => (OS.FileSys.closeDir ds; raise ex)
-         val () = OS.FileSys.closeDir ds
-       in
-         OS.FileSys.rmDir path
-       end
-     else
-       OS.FileSys.remove path)
-    handle OS.SysErr _ => ()
-
-  fun withTempDir (tag : string) (f : string -> 'a) : 'a =
-    let
-      val dir = mkTempDir tag
-    in
-      let val res = f dir
-      in rmTree dir; res end
-      handle ex => (rmTree dir; raise ex)
-    end
+  fun writeTextFile (path : string, content : string) : unit = FileIo.writeText (path, content)
+  val readTextFile = FileIo.readText
+  fun writeBytesFile (path : string, bytes : Word8Vector.vector) : unit = FileIo.writeBytes (path, bytes)
+  val readBytesFile = FileIo.readBytes
+  val withTempDir = ConfHarness.withTempDir
 
   fun vecEqual (a : Word8Vector.vector, b : Word8Vector.vector) : bool =
     let
@@ -755,12 +614,9 @@ struct
       end)
 
   fun runOnFiles (files0 : string list, canonicalPaths : string list,
-                  oracleEnabled : bool, filterOpt : string option, maxPrint : int) : bool =
+                  oracleEnabled : bool, opts : ConfHarness.cli_options, maxPrint : int) : bool =
     let
-      val files =
-        case filterOpt of
-          NONE => files0
-        | SOME f => List.filter (fn p => String.isSubstring f p) files0
+      val files = List.filter (fn p => ConfHarness.matchesFilter (opts, p)) files0
     in
       if List.null files then
         (print "FAIL iccconf: no .icc or .icm files found\n";
@@ -774,10 +630,7 @@ struct
               print "INFO iccconf: --oracle-check skipped (python3/liblcms2.so.2 unavailable)\n"
             else ()
 
-          val passN = ref 0
-          val failN = ref 0
-          val skipN = ref 0
-          val failuresRev = ref ([] : string list)
+          val tally = ConfHarness.newTally {suite = "iccconf", maxPrint = maxPrint}
           val posEntriesRev = ref ([] : (int * string) list)
           val queryChunksRev = ref ([] : string list list)
 
@@ -789,15 +642,15 @@ struct
                     else checkPositive (idx, p, isCanonical p, useOracle)
                 in
                   case res of
-                    NegOk => passN := !passN + 1
+                    NegOk => ConfHarness.recordPass (tally, p)
                   | PosOk (i, path, qs) =>
                       if useOracle andalso not (List.null qs) then (
                         posEntriesRev := (i, path) :: !posEntriesRev;
                         queryChunksRev := qs :: !queryChunksRev
                       ) else
-                        passN := !passN + 1
+                        ConfHarness.recordPass (tally, path)
                   | FileFail msg =>
-                      (failN := !failN + 1; failuresRev := msg :: !failuresRev);
+                      ConfHarness.recordFail (tally, msg, "");
                   loop (rest, idx + 1)
                 end
 
@@ -818,57 +671,38 @@ struct
               in
                 List.app (fn (idx, path) =>
                   case Array.sub (byIdx, idx) of
-                    SOME ("PASS", _) => passN := !passN + 1
-                  | SOME ("SKIP", _) => skipN := !skipN + 1
+                    SOME ("PASS", _) => ConfHarness.recordPass (tally, path)
+                  | SOME ("SKIP", r) => ConfHarness.recordSkip (tally, path, r)
                   | SOME ("FAIL", detail) =>
-                      (failN := !failN + 1;
-                       failuresRev := (path ^ ": lcms2 oracle mismatch (" ^ detail ^ ")") :: !failuresRev)
+                      ConfHarness.recordFail (tally, path, "lcms2 oracle mismatch (" ^ detail ^ ")")
                   | _ =>
-                      (failN := !failN + 1;
-                       failuresRev := (path ^ ": missing lcms2 oracle result") :: !failuresRev))
+                      ConfHarness.recordFail (tally, path, "missing lcms2 oracle result"))
                   posEntries
               end
             else ()
 
-          val failures = List.rev (!failuresRev)
-          val shown =
-            if List.length failures > maxPrint then List.take (failures, maxPrint)
-            else failures
-          val () = List.app (fn m => print ("  FAIL " ^ m ^ "\n")) shown
-          val () =
-            if List.length failures > maxPrint then
-              print ("  ... (" ^ Int.toString (List.length failures - maxPrint) ^ " more failures omitted)\n")
-            else ()
-          val total = List.length files
-          val status = if !failN = 0 then "PASS" else "FAIL"
+          val st = ConfHarness.finish tally
         in
-          print (status ^ " iccconf: " ^ Int.toString (!passN) ^ " pass, "
-                 ^ Int.toString (!failN) ^ " fail, "
-                 ^ Int.toString (!skipN) ^ " skipped ("
-                 ^ Int.toString total ^ " total)\n");
-          !failN = 0
+          OS.Process.isSuccess st
         end
     end
 
   fun run (args : string list) : unit =
     let
+      val opts = ConfHarness.parseCli args
       val dirRef = ref (NONE : string option)
       val selfTestRef = ref false
       val oracleRef = ref true
-      val filterRef = ref (NONE : string option)
-      val maxPrintRef = ref 40
+      val maxPrintRef = ref (if List.exists (fn a => a = "--max-print" orelse a = "--max-errors" orelse String.isPrefix "--max-print=" a orelse String.isPrefix "--max-errors=" a) args then #maxPrint opts else 40)
       fun parse [] = ()
         | parse ("--self-test" :: rest) = (selfTestRef := true; parse rest)
         | parse ("--oracle-check" :: rest) = (oracleRef := true; parse rest)
         | parse ("--no-oracle" :: rest) = (oracleRef := false; parse rest)
         | parse ("--dir" :: d :: rest) = (dirRef := SOME d; parse rest)
-        | parse ("--filter" :: f :: rest) = (filterRef := SOME f; parse rest)
-        | parse ("--max-print" :: m :: rest) =
-            (case Int.fromString m of SOME n => maxPrintRef := n | NONE => (); parse rest)
         | parse ("--max-failures" :: m :: rest) =
             (case Int.fromString m of SOME n => maxPrintRef := n | NONE => (); parse rest)
         | parse (d :: rest) = (dirRef := SOME d; parse rest)
-      val () = parse args
+      val () = parse (#rest opts)
       val ok =
         case (!selfTestRef, !dirRef) of
           (false, SOME dir) =>
@@ -876,7 +710,7 @@ struct
               (print ("FAIL iccconf: missing directory " ^ dir ^ "\n");
                false)
             else
-              runOnFiles (collectIccFiles dir, [], !oracleRef, !filterRef, !maxPrintRef)
+              runOnFiles (collectIccFiles dir, [], !oracleRef, opts, !maxPrintRef)
         | _ =>
             withTempDir "iccconf" (fn tmpDir =>
               let
@@ -891,7 +725,7 @@ struct
                 val (canonPaths, negPaths) = emitCanonicalAndNegativeProfiles tmpDir
                 val allFiles = sysFiles @ canonPaths @ negPaths
               in
-                runOnFiles (allFiles, canonPaths, !oracleRef, !filterRef, !maxPrintRef)
+                runOnFiles (allFiles, canonPaths, !oracleRef, opts, !maxPrintRef)
               end)
     in
       if ok then () else OS.Process.exit OS.Process.failure

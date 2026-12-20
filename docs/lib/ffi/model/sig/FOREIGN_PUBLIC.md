@@ -14,7 +14,7 @@
 
 ```sml
 signature FOREIGN_PUBLIC
-structure ForeignPublic : FOREIGN_PUBLIC
+structure ForeignPublic :> FOREIGN_PUBLIC
 ```
 
 | Implementation |  | Source |

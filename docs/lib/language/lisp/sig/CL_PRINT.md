@@ -1,6 +1,6 @@
 # signature CL_PRINT
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_PRINT**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_PRINT**
 
 |  |  |
 | --- | --- |
@@ -81,7 +81,7 @@ datatype print_case =
   | CaseCapitalize
 ```
 
-ANSI CLHS §22.1.3.3.2 `*print-case*` symbol case conversion mode.
+ANSI CLHS section 22.1.3.3.2 `*print-case*` symbol case conversion mode.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |

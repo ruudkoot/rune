@@ -949,7 +949,12 @@ struct
             let
               val n =
                 case XPathEval.atomize idxSeq of
-                  [a] => (case #value a of XdmAtomic.AInteger iv => IntInf.toInt iv | _ => ~1)
+                  [a] =>
+                    (case #value a of
+                       XdmAtomic.AInteger iv =>
+                         if IntInf.< (iv, IntInf.fromInt 0) orelse IntInf.> (iv, IntInf.fromInt 1000000) then ~1
+                         else IntInf.toInt iv
+                     | _ => ~1)
                 | _ => ~1
             in
               case #regexGroups fr of
@@ -1093,7 +1098,15 @@ struct
       fun fnFuncAvail2 (_, [arg, arArg]) =
             let
               val s = trim (XsltAvt.seqToSimpleString arg)
-              val ar = case XPathEval.atomize arArg of [a] => (case #value a of XdmAtomic.AInteger iv => IntInf.toInt iv | _ => ~1) | _ => ~1
+              val ar =
+                case XPathEval.atomize arArg of
+                  [a] =>
+                    (case #value a of
+                       XdmAtomic.AInteger iv =>
+                         if IntInf.< (iv, IntInf.fromInt 0) orelse IntInf.> (iv, IntInf.fromInt 1000000) then ~1
+                         else IntInf.toInt iv
+                     | _ => ~1)
+                | _ => ~1
               val q = XsltCompile.resolveQName (#nsMap ss @ [("xsl", xslNs), ("xs", xsNs), ("fn", fnNs)], SOME fnNs, true, s, NONE)
                 handle XsltError _ => {uri = NONE, localName = "", prefix = NONE}
               val ok =

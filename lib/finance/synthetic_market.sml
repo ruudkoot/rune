@@ -31,26 +31,19 @@ struct
     tau2 : real
   }
 
-  val stdNormal : Dist.t = Dist.Normal {mu = 0.0, sigma = 1.0}
+  val stdNormal : Dist.t = FinanceUtil.stdNormal
   val maxFixingDays : int = 50000
 
+  fun failExn (whereName : string, msg : string) : exn =
+    Money.FinanceError ("SyntheticMarket." ^ whereName ^ ": " ^ msg)
+
   fun fail (whereName : string, msg : string) : 'a =
-    raise Money.FinanceError ("SyntheticMarket." ^ whereName ^ ": " ^ msg)
+    raise (failExn (whereName, msg))
 
-  fun checkFinite (whereName : string, label : string, x : real) : real =
-    if Real.isFinite x then x
-    else fail (whereName, label ^ " must be finite")
-
-  fun checkPos (whereName : string, label : string, x : real) : real =
-    if Real.isFinite x andalso x > 0.0 then x
-    else fail (whereName, label ^ " must be finite and strictly positive")
-
-  fun checkNonNeg (whereName : string, label : string, x : real) : real =
-    if Real.isFinite x andalso x >= 0.0 then x
-    else fail (whereName, label ^ " must be finite and non-negative")
-
-  fun clamp (x : real, lo : real, hi : real) : real =
-    Real.max (lo, Real.min (hi, x))
+  val checkFinite = FinanceUtil.checkFinite failExn
+  val checkPos = FinanceUtil.checkPosFinite failExn
+  val checkNonNeg = FinanceUtil.checkNonNegFinite failExn
+  val clamp = FinanceUtil.clamp
 
   fun drawSignedUnit (g : Random.gen) : real * Random.gen =
     let

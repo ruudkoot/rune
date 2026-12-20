@@ -287,12 +287,61 @@ struct
         fn () => Gzip.compressWithHeader (Deflate.Default, hugeExtraHdr) (Byte.stringToBytes "x"))
     end
 
+  fun testPreAllocBombsAndGuards () =
+    let
+      val bigPred : Predictor.params = {
+        kind = Predictor.PngUp, columns = 100000000, colors = 4, bitsPerComponent = 8
+      }
+      val tiffBig : Predictor.params = {
+        kind = Predictor.TiffHorizontal, columns = 100000000, colors = 4, bitsPerComponent = 8
+      }
+      val ccittBomb : Ccitt.params = {
+        mode = Ccitt.Group4, columns = 1000000, rows = SOME 1000000,
+        blackIs1 = false, endOfLine = false, encodedByteAlign = false,
+        endOfBlock = false, lsbFirst = false, maxOutput = SOME 1024
+      }
+      val ccittEmptyRows : Ccitt.params = {
+        mode = Ccitt.Group4, columns = 1000000, rows = SOME 0,
+        blackIs1 = false, endOfLine = false, encodedByteAlign = false,
+        endOfBlock = false, lsbFirst = false, maxOutput = SOME 1024
+      }
+      val emptyVec = Word8Vector.fromList []
+    in
+      (* B3: Predictor.unapply pre-allocation bomb *)
+      check ("Predictor empty input short-circuits huge columns",
+        Predictor.unapply bigPred emptyVec = emptyVec
+        andalso Predictor.unapply tiffBig emptyVec = emptyVec);
+      expectCode ("Predictor rejects undersized non-empty input before huge alloc", "PREDICTOR-SIZE",
+        fn () => Predictor.unapply bigPred (Byte.stringToBytes "abcd"));
+
+      (* B4: Ccitt.decode / decompressWith pre-allocation bomb *)
+      expectCode ("Ccitt.decode rejects huge rows*columns before array alloc", "OUTPUT-LIMIT",
+        fn () => Ccitt.decode ccittBomb (Word8Vector.fromList [0w0]));
+      expectCode ("Ccitt.decompressWith enforces IntInf limit", "OUTPUT-LIMIT",
+        fn () => Ccitt.decompressWith (SOME (IntInf.fromInt 1024)) ccittBomb (Word8Vector.fromList [0w0]));
+      check ("Ccitt rows = SOME 0 short-circuits cleanly",
+        Ccitt.decode ccittEmptyRows emptyVec = emptyVec);
+      expectCode ("Ccitt.decode rejects 120M-col 1-row scanline bomb", "OUTPUT-LIMIT",
+        fn () => Ccitt.decode (Ccitt.defaultGroup4 {columns = 120000000, rows = SOME 1}) (Word8Vector.fromList [0w0]));
+      expectCode ("Ccitt.encode rejects >1MiB scanline width", "OUTPUT-LIMIT",
+        fn () => Ccitt.encode (Ccitt.defaultGroup4 {columns = 120000000, rows = SOME 0}) emptyVec);
+
+      (* B5: Bcj.decodeBcj2 pre-allocation bomb *)
+      expectCode ("Bcj.decodeBcj2 rejects huge outSize > input sum before array alloc", "TRUNCATED",
+        fn () => Bcj.decodeBcj2 {
+          streams = {main = emptyVec, call = emptyVec, jump = emptyVec, range = Word8Vector.fromList [0w0, 0w0, 0w0, 0w0, 0w0]},
+          outSize = IntInf.fromInt 100000000,
+          maxOutput = NONE
+        })
+    end
+
   val tests =
     Test.describe "compress/security"
       [Test.it "output-limits-and-zip-bombs" testOutputLimitsAndZipBombs,
        Test.it "malformed-deflate" testMalformedDeflate,
        Test.it "malformed-zlib" testMalformedZlib,
-       Test.it "malformed-gzip" testMalformedGzip]
+       Test.it "malformed-gzip" testMalformedGzip,
+       Test.it "prealloc-bombs-and-guards" testPreAllocBombsAndGuards]
 end
 
 structure CompressSecurityMain =

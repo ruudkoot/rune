@@ -25,20 +25,15 @@ struct
   val octTlv = PkiAsn1.octTlv
   val intInfTlv = PkiAsn1.intInfTlv
   val boolTlv = PkiAsn1.boolTlv
+  val seqTlv = PkiAsn1.seqTlv
 
   fun buildRequest {hash, message, nonce, certReq} : Word8Vector.vector =
     let
-      val imprint = Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [PkiAlg.encodeHashAlgId hash, octTlv (PkiAlg.hashBytes (hash, message))]
-      }
+      val imprint = seqTlv [PkiAlg.encodeHashAlgId hash, octTlv (PkiAlg.hashBytes (hash, message))]
       val noncePart = case nonce of SOME n => [intInfTlv n] | NONE => []
       val crPart = if certReq then [boolTlv true] else []
     in
-      Asn1.encodeTlvDer (Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = intInfTlv (IntInf.fromInt 1) :: imprint :: noncePart @ crPart
-      })
+      Asn1.encodeTlvDer (seqTlv (intInfTlv (IntInf.fromInt 1) :: imprint :: noncePart @ crPart))
     end
 
   fun parseTstInfo (der : Word8Vector.vector) : tst_info =
@@ -105,28 +100,22 @@ struct
 
   fun issueResponse rng {tsaCert, tsaKey, sigAlg, policy, hash, message, serialNumber, genTime, nonce} : Word8Vector.vector =
     let
-      val imprint = Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [PkiAlg.encodeHashAlgId hash, octTlv (PkiAlg.hashBytes (hash, message))]
-      }
+      val imprint = seqTlv [PkiAlg.encodeHashAlgId hash, octTlv (PkiAlg.hashBytes (hash, message))]
       val noncePart = case nonce of SOME n => [intInfTlv n] | NONE => []
-      val tstDer = Asn1.encodeTlvDer (Asn1.TlvConstructed {
-        tag = Asn1Tag.sequenceTag,
-        children = [
-          intInfTlv (IntInf.fromInt 1),
-          oidTlv policy,
-          imprint,
-          intInfTlv serialNumber,
-          Asn1.toTlv Asn1Config.der (Asn1.GeneralizedTime (Asn1Time.generalizedTimeFromInstant genTime))
-        ] @ noncePart
-      })
+      val tstDer = Asn1.encodeTlvDer (seqTlv ([
+        intInfTlv (IntInf.fromInt 1),
+        oidTlv policy,
+        imprint,
+        intInfTlv serialNumber,
+        Asn1.toTlv Asn1Config.der (Asn1.GeneralizedTime (Asn1Time.generalizedTimeFromInstant genTime))
+      ] @ noncePart))
       val cmsDer = PkiCms.signData rng {
         contentType = PkiOid.idCtTstInfo, content = tstDer, detached = false,
         signerCert = tsaCert, signerKey = tsaKey, sigAlg = sigAlg,
         extraCerts = [], signingTime = SOME genTime
       }
-      val statusInfo = Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [intInfTlv (IntInf.fromInt 0)]}
+      val statusInfo = seqTlv [intInfTlv (IntInf.fromInt 0)]
     in
-      Asn1.encodeTlvDer (Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = [statusInfo, Asn1.parseTlvDer cmsDer]})
+      Asn1.encodeTlvDer (seqTlv [statusInfo, Asn1.parseTlvDer cmsDer])
     end
 end

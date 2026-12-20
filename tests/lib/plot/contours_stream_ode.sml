@@ -208,7 +208,7 @@ struct
           val num = Complex.sub (z2, Complex.one)
           val den = Complex.add (z, Complex.rect (0.0, 2.0))
         in
-          Complex.div (num, den)
+          Complex.divide (num, den)
         end
 
       val fig = Plot.single (

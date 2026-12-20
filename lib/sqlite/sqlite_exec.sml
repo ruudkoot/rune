@@ -43,7 +43,7 @@ struct
      reset : unit -> unit,
      close : unit -> unit}
 
-  fun norm (s : string) : string = Ascii.toLower s
+  val norm = SqliteUtil.norm
 
   (* ====================================================================== *)
   (* Canonical Hashing & Key Table                                          *)
@@ -703,24 +703,7 @@ struct
             end
         | P.AggCustom fnName =>
             let
-              fun toJson v =
-                case v of
-                  SqliteValue.Null => Json.Null
-                | SqliteValue.Int i => Json.Number (SqliteValue.toText (SqliteValue.Int i))
-                | SqliteValue.Real r =>
-                    if Real.isNan r then Json.Null
-                    else if not (Real.isFinite r) then
-                      if r < 0.0 then Json.Number "-9e999" else Json.Number "9e999"
-                    else Json.Number (SqliteValue.toText (SqliteValue.Real r))
-                | SqliteValue.Text s => Json.String s
-                | SqliteValue.Blob _ => raise ExecError "JSON cannot hold BLOB values"
-              fun toJsonTagged (v : SqliteValue.value, isJson : bool) : Json.value =
-                if isJson then
-                  case v of
-                    SqliteValue.Null => Json.Null
-                  | SqliteValue.Text s => (Json.decode s handle _ => Json.String s)
-                  | _ => toJson v
-                else toJson v
+              val toJsonTagged = SqliteUtil.valToJsonTagged ExecError
               fun builtinJsonFallback () =
                 case norm fnName of
                   "json_group_array" =>
@@ -837,23 +820,17 @@ struct
       : string =
     let
       val path = OS.FileSys.tmpName ()
-      val out = BinIO.openOut path
+      val sink = ByteSink.toFile path
+      val hdrBuf = Word8Array.array (4, 0w0)
       fun writeU32 (n : int) =
-        let
-          val w = Word32.fromInt n
-          val b0 = Word8.fromLargeWord (Word32.toLargeWord (Word32.>> (w, 0w24)))
-          val b1 = Word8.fromLargeWord (Word32.toLargeWord (Word32.>> (w, 0w16)))
-          val b2 = Word8.fromLargeWord (Word32.toLargeWord (Word32.>> (w, 0w8)))
-          val b3 = Word8.fromLargeWord (Word32.toLarge w)
-        in
-          BinIO.output (out, Word8Vector.fromList [b0, b1, b2, b3])
-        end
+        (Binary.setU32BE (hdrBuf, 0, Word32.fromInt n);
+         ByteSink.writeBytes (sink, Word8Array.vector hdrBuf))
       fun writeVec (v : SqliteValue.value vector) =
         let
           val enc = SqliteFormat.encodeRecord (SqliteValue.Utf8, Vector.foldr (op ::) [] v)
         in
           writeU32 (Word8Vector.length enc);
-          BinIO.output (out, enc)
+          ByteSink.writeBytes (sink, enc)
         end
       fun loop i =
         if i >= len then ()
@@ -865,38 +842,50 @@ struct
             loop (i + 1)
           end
     in
-      (loop 0; BinIO.closeOut out; path)
-      handle ex => (BinIO.closeOut out handle _ => (); OS.FileSys.remove path handle _ => (); raise ex)
+      (loop 0; ByteSink.close sink; path)
+      handle ex => (ByteSink.close sink handle _ => (); OS.FileSys.remove path handle _ => (); raise ex)
     end
 
   fun openSpillReader (path : string) :
       {next : unit -> (SqliteValue.value vector * SqliteValue.value vector) option,
        close : unit -> unit} =
     let
-      val inp = BinIO.openIn path
+      val src = ByteSource.fromFile path
+      val totalSize = ByteSource.size src
+      val posRef : IntInf.int ref = ref 0
       val closed = ref false
       fun readU32 () : int option =
-        let val v = BinIO.inputN (inp, 4)
+        let
+          val off = !posRef
         in
-          if Word8Vector.length v < 4 then NONE
+          if IntInf.< (IntInf.- (totalSize, off), 4) then NONE
           else
             let
-              val b0 = Word8.toInt (Word8Vector.sub (v, 0))
-              val b1 = Word8.toInt (Word8Vector.sub (v, 1))
-              val b2 = Word8.toInt (Word8Vector.sub (v, 2))
-              val b3 = Word8.toInt (Word8Vector.sub (v, 3))
+              val v = ByteSource.readAt (src, off, 4)
             in
-              SOME (b0 * 16777216 + b1 * 65536 + b2 * 256 + b3)
+              if Word8Vector.length v < 4 then NONE
+              else
+                (posRef := IntInf.+ (off, 4);
+                 Binary.u32ToInt (Binary.getU32BE (v, 0)))
             end
         end
       fun readRec () : SqliteValue.value vector option =
         case readU32 () of
           NONE => NONE
         | SOME len =>
-            let val bytes = BinIO.inputN (inp, len)
+            let
+              val off = !posRef
             in
-              if Word8Vector.length bytes < len then NONE
-              else SOME (Vector.fromList (SqliteFormat.decodeRecord (SqliteValue.Utf8, bytes)))
+              if IntInf.< (IntInf.- (totalSize, off), IntInf.fromInt len) then NONE
+              else
+                let
+                  val bytes = ByteSource.readAt (src, off, len)
+                in
+                  if Word8Vector.length bytes < len then NONE
+                  else
+                    (posRef := IntInf.+ (off, IntInf.fromInt len);
+                     SOME (Vector.fromList (SqliteFormat.decodeRecord (SqliteValue.Utf8, bytes))))
+                end
             end
       fun next () =
         if !closed then NONE
@@ -910,7 +899,7 @@ struct
       fun close () =
         if !closed then ()
         else (closed := true;
-              BinIO.closeIn inp handle _ => ();
+              ByteSource.close src handle _ => ();
               OS.FileSys.remove path handle _ => ())
     in
       {next = next, close = close}
@@ -1035,7 +1024,10 @@ struct
         let val k = List.length (#cols idx)
         in
           if #withoutRowid tbl then List.drop (idxRec, k)
-          else [List.nth (idxRec, k)]
+          else
+            case SqliteUtil.listNthOpt (idxRec, k) of
+              SOME v => [v]
+            | NONE => raise ExecError "corrupt index record"
         end
 
       (* Open index range cursor helper used by IndexRangeSeek and CoveringIndexScan *)
@@ -1276,9 +1268,9 @@ struct
                 case !rangeColRef of
                   NONE => {inRange = true, pastStop = false}
                 | SOME (rc, colOrd) =>
-                    let
-                      val rv = List.nth (idxRec, rc)
-                    in
+                    (case SqliteUtil.listNthOpt (idxRec, rc) of
+                       NONE => {inRange = false, pastStop = true}
+                     | SOME rv =>
                       if SqliteValue.isNull rv then
                         let
                           val stopOnNull =
@@ -1311,8 +1303,7 @@ struct
                             | (P.ScanAsc, Q.Desc) => not lowOk
                         in
                           {inRange = lowOk andalso highOk, pastStop = pastStop}
-                        end
-                    end
+                        end)
             end
 
           fun step () : SqliteValue.value vector option =
@@ -1665,10 +1656,13 @@ struct
       | P.IndexInSeek {schema, table, index, eqPrefix, inColPos, items, covering, residual, cols, ...} =>
           let
             val bt = resolveBtree schema
-            val ic = List.nth (#cols index, inColPos)
+            val ic =
+              case SqliteUtil.listNthOpt (#cols index, inColPos) of
+                SOME x => x
+              | NONE => raise ExecError "index IN seek column out of range"
             val inAff =
               case #colIdx ic of
-                SOME ci => SOME (#affinity (List.nth (#columns table, ci)))
+                SOME ci => Option.map #affinity (SqliteUtil.listNthOpt (#columns table, ci))
               | NONE => NONE
             val inColl = #collation ic
             val init = ref false
@@ -2262,13 +2256,13 @@ struct
             val memPos = ref 0
             val spillPaths : string list ref = ref []
             val mergeReaders : {next : unit -> (SqliteValue.value vector * SqliteValue.value vector) option,
-                                close : unit -> unit} list ref = ref []
+                                close : unit -> unit} vector ref = ref (Vector.fromList [])
             val mergeHead : (int * SqliteValue.value vector * SqliteValue.value vector) list ref = ref []
             val built = ref false
 
             fun closeSpills () =
-              (List.app (fn r => #close r ()) (!mergeReaders);
-               mergeReaders := [];
+              (Vector.app (fn r => #close r ()) (!mergeReaders);
+               mergeReaders := Vector.fromList [];
                List.app (fn p => OS.FileSys.remove p handle _ => ()) (!spillPaths);
                spillPaths := [];
                mergeHead := [])
@@ -2319,7 +2313,7 @@ struct
                      val paths = List.rev (!spillPaths)
                      val () = spillPaths := paths
                      val readers = List.map openSpillReader paths
-                     val () = mergeReaders := readers
+                     val () = mergeReaders := Vector.fromList readers
                      fun seedRuns (rs, i, acc) =
                        case rs of
                          [] => acc
@@ -2351,7 +2345,7 @@ struct
                            List.foldl (fn ((i, k, r), (bi, bk, br)) =>
                              if keyCmp (k, bk) = LESS then (i, k, r) else (bi, bk, br)) x0 xr
                          val restHeads = List.filter (fn (i, _, _) => i <> bestI) (!mergeHead)
-                         val reader = List.nth (!mergeReaders, bestI)
+                         val reader = Vector.sub (!mergeReaders, bestI)
                        in
                          case #next reader () of
                            NONE => mergeHead := restHeads

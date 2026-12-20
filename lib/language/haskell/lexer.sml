@@ -544,7 +544,7 @@ struct
         end
 
       (* UnicodeSyntax's reserved symbols, GHC's (`Lexer.x`'s
-         reservedSymsFM), each a lexeme alone; `★` is the parser's. `∀` is
+         reservedSymsFM), each a lexeme alone; the star is the parser's. The forall symbol is
          `forall`'s token where ExplicitForAll is on, as GHC has one token
          for both; where it is off, a refusal anywhere: GHC 9.4.7 refuses
          it in a type ("Illegal symbol") and reads it in an expression as

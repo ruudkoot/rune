@@ -215,7 +215,6 @@ struct
   fun quoted s =
     let val rest = after "\"" s
     in Substring.string (#1 (Substring.position "\"" (Substring.full rest))) end
-  fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
   (* Scope line rows by the generated Rune functions, independently of their
      reported source names/lines. Linked static libraries retain their DWARF;
      a wrong Rune filename must remain visible rather than be filtered out. *)

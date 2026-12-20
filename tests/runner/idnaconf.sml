@@ -15,58 +15,21 @@
      7. oracle-node-whatwg       Live Node.js url.domainToASCII / domainToUnicode check *)
 structure IdnaConf : sig val run : string list -> unit end =
 struct
-  val tmpSeq = ref 0
-
-  fun trim s =
-    let
-      val n = String.size s
-      fun isSp c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
-      fun lo i = if i < n andalso isSp (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isSp (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s =
-    "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-
-  fun exists path =
-    OS.FileSys.access (path, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
-
-  fun readText path =
-    let
-      val ins = BinIO.openIn path
-      val v = BinIO.inputAll ins handle e => (BinIO.closeIn ins; raise e)
-      val () = BinIO.closeIn ins
-    in Byte.bytesToString v end
-
-  fun writeText (path, content) =
-    let
-      val outs = TextIO.openOut path
-      val () = (TextIO.output (outs, content); TextIO.closeOut outs)
-               handle e => (TextIO.closeOut outs; raise e)
-    in () end
-
-  fun mkTmpFile suffix =
-    let
-      val id = !tmpSeq
-      val () = tmpSeq := id + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-    in
-      "/tmp/opencode/idnaconf_" ^ Int.toString pid ^ "_" ^ Int.toString id ^ suffix
-    end
-
-  fun rmFile p = (OS.FileSys.remove p) handle OS.SysErr _ => ()
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  val exists = Sh.exists
+  val readText = FileIo.readText
+  fun writeText (path, content) = FileIo.writeText (path, content)
 
   fun runShell cmd =
-    let
-      val outFile = mkTmpFile ".out"
-      val status = OS.Process.system (cmd ^ " > " ^ shQuote outFile ^ " 2>&1")
-      val output = if exists outFile then readText outFile else ""
-      val () = rmFile outFile
-    in
-      (OS.Process.isSuccess status, output)
-    end
+    ConfHarness.withTempDir "idnaconf_sh" (fn dir =>
+      let
+        val outFile = dir ^ "/out.txt"
+        val status = OS.Process.system (cmd ^ " > " ^ shQuote outFile ^ " 2>&1")
+        val output = if exists outFile then readText outFile else ""
+      in
+        (OS.Process.isSuccess status, output)
+      end)
 
   fun hexByte n =
     let val digits = "0123456789abcdef"
@@ -333,277 +296,276 @@ struct
   (* ---- 4. Live ICU 74.2 (libicuuc.so.74 uidna_openUTS46_74) ---- *)
 
   fun checkOracleIcu () : bool * string =
-    let
-      val pyScript = mkTmpFile "_icu.py"
-      val inputLines = String.concatWith "\n" (List.map toHex diffCorpus)
-      val inpFile = mkTmpFile "_icu.in"
-      val () = writeText (inpFile, inputLines ^ "\n")
-      val code =
-        "import ctypes, sys\n" ^
-        "icu = ctypes.CDLL('libicuuc.so.74')\n" ^
-        "class UIdnaInfo(ctypes.Structure):\n" ^
-        "  _fields_ = [('size', ctypes.c_int16), ('isTransitionalDifferent', ctypes.c_int8), ('reservedB3', ctypes.c_int8), ('errors', ctypes.c_uint32), ('reservedI2', ctypes.c_int32), ('reservedI3', ctypes.c_int32)]\n" ^
-        "icu.uidna_openUTS46_74.argtypes = [ctypes.c_uint32, ctypes.POINTER(ctypes.c_int32)]\n" ^
-        "icu.uidna_openUTS46_74.restype = ctypes.c_void_p\n" ^
-        "icu.uidna_close_74.argtypes = [ctypes.c_void_p]\n" ^
-        "icu.uidna_nameToASCII_UTF8_74.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32, ctypes.POINTER(UIdnaInfo), ctypes.POINTER(ctypes.c_int32)]\n" ^
-        "icu.uidna_nameToASCII_UTF8_74.restype = ctypes.c_int32\n" ^
-        "icu.uidna_nameToUnicodeUTF8_74.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32, ctypes.POINTER(UIdnaInfo), ctypes.POINTER(ctypes.c_int32)]\n" ^
-        "icu.uidna_nameToUnicodeUTF8_74.restype = ctypes.c_int32\n" ^
-        "# UIDNA_USE_STD3_RULES=2 | UIDNA_CHECK_BIDI=4 | UIDNA_CHECK_CONTEXTJ=8 | UIDNA_NONTRANSITIONAL_TO_ASCII=0x10 | UIDNA_NONTRANSITIONAL_TO_UNICODE=0x20\n" ^
-        "opts = 2 | 4 | 8 | 0x10 | 0x20\n" ^
-        "err = ctypes.c_int32(0)\n" ^
-        "idna = icu.uidna_openUTS46_74(opts, ctypes.byref(err))\n" ^
-        "assert err.value == 0 and idna\n" ^
-        "buf = ctypes.create_string_buffer(2048)\n" ^
-        "for line in open(sys.argv[1]):\n" ^
-        "  h = line.strip()\n" ^
-        "  if not h: continue\n" ^
-        "  raw = bytes.fromhex(h)\n" ^
-        "  infoA = UIdnaInfo(size=ctypes.sizeof(UIdnaInfo)); errA = ctypes.c_int32(0)\n" ^
-        "  la = icu.uidna_nameToASCII_UTF8_74(idna, raw, len(raw), buf, 2048, ctypes.byref(infoA), ctypes.byref(errA))\n" ^
-        "  outA = buf.raw[:la].hex() if errA.value == 0 else ''\n" ^
-        "  infoU = UIdnaInfo(size=ctypes.sizeof(UIdnaInfo)); errU = ctypes.c_int32(0)\n" ^
-        "  lu = icu.uidna_nameToUnicodeUTF8_74(idna, raw, len(raw), buf, 2048, ctypes.byref(infoU), ctypes.byref(errU))\n" ^
-        "  outU = buf.raw[:lu].hex() if errU.value == 0 else ''\n" ^
-        "  print(f'{1 if infoA.errors else 0}|{outA}|{1 if infoU.errors else 0}|{outU}')\n" ^
-        "icu.uidna_close_74(idna)\n"
-      val () = writeText (pyScript, code)
-      val (ok, out) = runShell ("python3 " ^ shQuote pyScript ^ " " ^ shQuote inpFile)
-      val () = (rmFile pyScript; rmFile inpFile)
-    in
-      if not ok then (false, "ICU 74.2 oracle script failed: " ^ trim out)
-      else
-        let
-          val rows = splitLines out
-          val fails = ref ([] : string list)
-          fun cmp (dom, row) =
-            case String.fields (fn c => c = #"|") row of
-              [eA, hA, eU, hU] =>
-                let
-                  val gA = Idna.toAsciiResult Idna.uts46 dom
-                  val gU = Idna.toUnicodeResult Idna.uts46 dom
-                  val wantAErr = eA = "1"
-                  val wantUErr = eU = "1"
-                  val okA = (not (null (#errors gA))) = wantAErr
-                            andalso (wantAErr orelse #ascii gA = fromHex hA)
-                  val okU = (not (null (#errors gU))) = wantUErr
-                            andalso (wantUErr orelse #unicode gU = fromHex hU)
-                in
-                  if not (okA andalso okU) then
-                    fails := ("mismatch on " ^ dom) :: !fails
-                  else ()
-                end
-            | _ => fails := ("malformed ICU output row: " ^ row) :: !fails
-          val () = ListPair.app cmp (diffCorpus, rows)
-        in
-          if length rows <> length diffCorpus then
-            (false, "ICU row count mismatch: " ^ Int.toString (length rows) ^ " vs " ^ Int.toString (length diffCorpus))
-          else if null (!fails) then
-            (true, Int.toString (length diffCorpus) ^ "/" ^ Int.toString (length diffCorpus) ^ " exact ICU 74.2 UTS #46 matches")
-          else
-            (false, String.concatWith "; " (List.rev (!fails)))
-        end
-    end
+    ConfHarness.withTempDir "idnaconf_icu" (fn dir =>
+      let
+        val pyScript = dir ^ "/icu.py"
+        val inputLines = String.concatWith "\n" (List.map toHex diffCorpus)
+        val inpFile = dir ^ "/icu.in"
+        val () = writeText (inpFile, inputLines ^ "\n")
+        val code =
+          "import ctypes, sys\n" ^
+          "icu = ctypes.CDLL('libicuuc.so.74')\n" ^
+          "class UIdnaInfo(ctypes.Structure):\n" ^
+          "  _fields_ = [('size', ctypes.c_int16), ('isTransitionalDifferent', ctypes.c_int8), ('reservedB3', ctypes.c_int8), ('errors', ctypes.c_uint32), ('reservedI2', ctypes.c_int32), ('reservedI3', ctypes.c_int32)]\n" ^
+          "icu.uidna_openUTS46_74.argtypes = [ctypes.c_uint32, ctypes.POINTER(ctypes.c_int32)]\n" ^
+          "icu.uidna_openUTS46_74.restype = ctypes.c_void_p\n" ^
+          "icu.uidna_close_74.argtypes = [ctypes.c_void_p]\n" ^
+          "icu.uidna_nameToASCII_UTF8_74.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32, ctypes.POINTER(UIdnaInfo), ctypes.POINTER(ctypes.c_int32)]\n" ^
+          "icu.uidna_nameToASCII_UTF8_74.restype = ctypes.c_int32\n" ^
+          "icu.uidna_nameToUnicodeUTF8_74.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32, ctypes.POINTER(UIdnaInfo), ctypes.POINTER(ctypes.c_int32)]\n" ^
+          "icu.uidna_nameToUnicodeUTF8_74.restype = ctypes.c_int32\n" ^
+          "# UIDNA_USE_STD3_RULES=2 | UIDNA_CHECK_BIDI=4 | UIDNA_CHECK_CONTEXTJ=8 | UIDNA_NONTRANSITIONAL_TO_ASCII=0x10 | UIDNA_NONTRANSITIONAL_TO_UNICODE=0x20\n" ^
+          "opts = 2 | 4 | 8 | 0x10 | 0x20\n" ^
+          "err = ctypes.c_int32(0)\n" ^
+          "idna = icu.uidna_openUTS46_74(opts, ctypes.byref(err))\n" ^
+          "assert err.value == 0 and idna\n" ^
+          "buf = ctypes.create_string_buffer(2048)\n" ^
+          "for line in open(sys.argv[1]):\n" ^
+          "  h = line.strip()\n" ^
+          "  if not h: continue\n" ^
+          "  raw = bytes.fromhex(h)\n" ^
+          "  infoA = UIdnaInfo(size=ctypes.sizeof(UIdnaInfo)); errA = ctypes.c_int32(0)\n" ^
+          "  la = icu.uidna_nameToASCII_UTF8_74(idna, raw, len(raw), buf, 2048, ctypes.byref(infoA), ctypes.byref(errA))\n" ^
+          "  outA = buf.raw[:la].hex() if errA.value == 0 else ''\n" ^
+          "  infoU = UIdnaInfo(size=ctypes.sizeof(UIdnaInfo)); errU = ctypes.c_int32(0)\n" ^
+          "  lu = icu.uidna_nameToUnicodeUTF8_74(idna, raw, len(raw), buf, 2048, ctypes.byref(infoU), ctypes.byref(errU))\n" ^
+          "  outU = buf.raw[:lu].hex() if errU.value == 0 else ''\n" ^
+          "  print(f'{1 if infoA.errors else 0}|{outA}|{1 if infoU.errors else 0}|{outU}')\n" ^
+          "icu.uidna_close_74(idna)\n"
+        val () = writeText (pyScript, code)
+        val (ok, out) = runShell ("python3 " ^ shQuote pyScript ^ " " ^ shQuote inpFile)
+      in
+        if not ok then (false, "ICU 74.2 oracle script failed: " ^ trim out)
+        else
+          let
+            val rows = splitLines out
+            val fails = ref ([] : string list)
+            fun cmp (dom, row) =
+              case String.fields (fn c => c = #"|") row of
+                [eA, hA, eU, hU] =>
+                  let
+                    val gA = Idna.toAsciiResult Idna.uts46 dom
+                    val gU = Idna.toUnicodeResult Idna.uts46 dom
+                    val wantAErr = eA = "1"
+                    val wantUErr = eU = "1"
+                    val okA = (not (null (#errors gA))) = wantAErr
+                              andalso (wantAErr orelse #ascii gA = fromHex hA)
+                    val okU = (not (null (#errors gU))) = wantUErr
+                              andalso (wantUErr orelse #unicode gU = fromHex hU)
+                  in
+                    if not (okA andalso okU) then
+                      fails := ("mismatch on " ^ dom) :: !fails
+                    else ()
+                  end
+              | _ => fails := ("malformed ICU output row: " ^ row) :: !fails
+            val () = ListPair.app cmp (diffCorpus, rows)
+          in
+            if length rows <> length diffCorpus then
+              (false, "ICU row count mismatch: " ^ Int.toString (length rows) ^ " vs " ^ Int.toString (length diffCorpus))
+            else if null (!fails) then
+              (true, Int.toString (length diffCorpus) ^ "/" ^ Int.toString (length diffCorpus) ^ " exact ICU 74.2 UTS #46 matches")
+            else
+              (false, String.concatWith "; " (List.rev (!fails)))
+          end
+      end)
 
   (* ---- 5. Live GNU libidn2 2.3.7 (libidn2.so.0) ---- *)
 
   fun checkOracleLibidn2 () : bool * string =
-    let
-      val pyScript = mkTmpFile "_idn2.py"
-      val idn2Cases = [
-        "example.com", "b\195\188cher.de", "fa\195\159.de",
-        "\206\178\207\140\206\187\206\191\207\130.com",
-        "\230\151\165\230\156\172\232\170\158.jp",
-        "\215\169\215\156\215\149\215\157.il",
-        "\226\152\149.us", "-bad.de", "a\226\128\140b.com", "\195\160\215\144.com"
-      ]
-      val inpFile = mkTmpFile "_idn2.in"
-      val () = writeText (inpFile, String.concatWith "\n" (List.map toHex idn2Cases) ^ "\n")
-      val code =
-        "import ctypes, sys\n" ^
-        "lib = ctypes.CDLL('libidn2.so.0')\n" ^
-        "lib.idn2_to_ascii_8z.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_char_p), ctypes.c_int]\n" ^
-        "lib.idn2_to_ascii_8z.restype = ctypes.c_int\n" ^
-        "lib.idn2_free.argtypes = [ctypes.c_void_p]\n" ^
-        "# IDN2_NO_TR46=32 (strict IDNA2008 lookup without TR46 mapping)\n" ^
-        "for line in open(sys.argv[1]):\n" ^
-        "  h = line.strip()\n" ^
-        "  if not h: continue\n" ^
-        "  raw = bytes.fromhex(h)\n" ^
-        "  out = ctypes.c_char_p()\n" ^
-        "  rc = lib.idn2_to_ascii_8z(raw, ctypes.byref(out), 32)\n" ^
-        "  if rc == 0:\n" ^
-        "    print('0|' + out.value.hex())\n" ^
-        "    lib.idn2_free(out)\n" ^
-        "  else:\n" ^
-        "    print('1|')\n"
-      val () = writeText (pyScript, code)
-      val (ok, out) = runShell ("python3 " ^ shQuote pyScript ^ " " ^ shQuote inpFile)
-      val () = (rmFile pyScript; rmFile inpFile)
-    in
-      if not ok then (false, "libidn2 oracle script failed: " ^ trim out)
-      else
-        let
-          val rows = splitLines out
-          val fails = ref ([] : string list)
-          fun cmp (dom, row) =
-            case String.fields (fn c => c = #"|") row of
-              [rcStr, hexOut] =>
-                let
-                  val wantErr = rcStr <> "0"
-                  val g = Idna.toAsciiResult Idna.idna2008Lookup dom
-                  val gotErr = not (null (#errors g))
-                in
-                  if gotErr <> wantErr orelse (not wantErr andalso #ascii g <> fromHex hexOut) then
-                    fails := ("libidn2 mismatch on " ^ dom) :: !fails
-                  else ()
-                end
-            | _ => fails := ("malformed libidn2 output row: " ^ row) :: !fails
-          val () = ListPair.app cmp (idn2Cases, rows)
-        in
-          if length rows <> length idn2Cases then (false, "libidn2 row count mismatch")
-          else if null (!fails) then
-            (true, Int.toString (length idn2Cases) ^ "/" ^ Int.toString (length idn2Cases) ^ " exact GNU libidn2 2.3.7 IDNA2008 matches")
-          else (false, String.concatWith "; " (List.rev (!fails)))
-        end
-    end
+    ConfHarness.withTempDir "idnaconf_idn2" (fn dir =>
+      let
+        val pyScript = dir ^ "/idn2.py"
+        val idn2Cases = [
+          "example.com", "b\195\188cher.de", "fa\195\159.de",
+          "\206\178\207\140\206\187\206\191\207\130.com",
+          "\230\151\165\230\156\172\232\170\158.jp",
+          "\215\169\215\156\215\149\215\157.il",
+          "\226\152\149.us", "-bad.de", "a\226\128\140b.com", "\195\160\215\144.com"
+        ]
+        val inpFile = dir ^ "/idn2.in"
+        val () = writeText (inpFile, String.concatWith "\n" (List.map toHex idn2Cases) ^ "\n")
+        val code =
+          "import ctypes, sys\n" ^
+          "lib = ctypes.CDLL('libidn2.so.0')\n" ^
+          "lib.idn2_to_ascii_8z.argtypes = [ctypes.c_char_p, ctypes.POINTER(ctypes.c_char_p), ctypes.c_int]\n" ^
+          "lib.idn2_to_ascii_8z.restype = ctypes.c_int\n" ^
+          "lib.idn2_free.argtypes = [ctypes.c_void_p]\n" ^
+          "# IDN2_NO_TR46=32 (strict IDNA2008 lookup without TR46 mapping)\n" ^
+          "for line in open(sys.argv[1]):\n" ^
+          "  h = line.strip()\n" ^
+          "  if not h: continue\n" ^
+          "  raw = bytes.fromhex(h)\n" ^
+          "  out = ctypes.c_char_p()\n" ^
+          "  rc = lib.idn2_to_ascii_8z(raw, ctypes.byref(out), 32)\n" ^
+          "  if rc == 0:\n" ^
+          "    print('0|' + out.value.hex())\n" ^
+          "    lib.idn2_free(out)\n" ^
+          "  else:\n" ^
+          "    print('1|')\n"
+        val () = writeText (pyScript, code)
+        val (ok, out) = runShell ("python3 " ^ shQuote pyScript ^ " " ^ shQuote inpFile)
+      in
+        if not ok then (false, "libidn2 oracle script failed: " ^ trim out)
+        else
+          let
+            val rows = splitLines out
+            val fails = ref ([] : string list)
+            fun cmp (dom, row) =
+              case String.fields (fn c => c = #"|") row of
+                [rcStr, hexOut] =>
+                  let
+                    val wantErr = rcStr <> "0"
+                    val g = Idna.toAsciiResult Idna.idna2008Lookup dom
+                    val gotErr = not (null (#errors g))
+                  in
+                    if gotErr <> wantErr orelse (not wantErr andalso #ascii g <> fromHex hexOut) then
+                      fails := ("libidn2 mismatch on " ^ dom) :: !fails
+                    else ()
+                  end
+              | _ => fails := ("malformed libidn2 output row: " ^ row) :: !fails
+            val () = ListPair.app cmp (idn2Cases, rows)
+          in
+            if length rows <> length idn2Cases then (false, "libidn2 row count mismatch")
+            else if null (!fails) then
+              (true, Int.toString (length idn2Cases) ^ "/" ^ Int.toString (length idn2Cases) ^ " exact GNU libidn2 2.3.7 IDNA2008 matches")
+            else (false, String.concatWith "; " (List.rev (!fails)))
+          end
+      end)
 
   (* ---- 6. Live Python 3 idna 3.6 ---- *)
 
   fun checkOraclePythonIdna () : bool * string =
-    let
-      val pyScript = mkTmpFile "_pyidna.py"
-      val cases = [
-        "example.com", "B\195\188cher.de", "Fa\195\159.de",
-        "\206\178\207\140\206\187\206\191\207\130.com",
-        "\230\151\165\230\156\172\232\170\158\227\128\130\239\188\170\239\188\176",
-        "\215\169\215\156\215\149\215\157.il",
-        "\226\152\149.us", "-bad.de", "a\226\128\140b.com", "\195\160\215\144.com"
-      ]
-      val inpFile = mkTmpFile "_pyidna.in"
-      val () = writeText (inpFile, String.concatWith "\n" (List.map toHex cases) ^ "\n")
-      val code =
-        "import idna, sys\n" ^
-        "for line in open(sys.argv[1]):\n" ^
-        "  h = line.strip()\n" ^
-        "  if not h: continue\n" ^
-        "  s = bytes.fromhex(h).decode('utf-8')\n" ^
-        "  try:\n" ^
-        "    out = idna.encode(s, uts46=True, std3_rules=True)\n" ^
-        "    print('0|' + out.hex())\n" ^
-        "  except Exception:\n" ^
-        "    print('1|')\n"
-      val () = writeText (pyScript, code)
-      val (ok, out) = runShell ("python3 " ^ shQuote pyScript ^ " " ^ shQuote inpFile)
-      val () = (rmFile pyScript; rmFile inpFile)
-    in
-      if not ok then (false, "python3-idna oracle failed: " ^ trim out)
-      else
-        let
-          val cfg = Idna.withStandard Idna.Idna2008WithUts46Mapping Idna.idna2008Lookup
-          val rows = splitLines out
-          val fails = ref ([] : string list)
-          fun cmp (dom, row) =
-            case String.fields (fn c => c = #"|") row of
-              [rcStr, hexOut] =>
-                let
-                  val wantErr = rcStr <> "0"
-                  val g = Idna.toAsciiResult cfg dom
-                  val gotErr = not (null (#errors g))
-                in
-                  if gotErr <> wantErr orelse (not wantErr andalso #ascii g <> fromHex hexOut) then
-                    fails := ("python-idna mismatch on " ^ dom) :: !fails
-                  else ()
-                end
-            | _ => fails := ("malformed python-idna output: " ^ row) :: !fails
-          val () = ListPair.app cmp (cases, rows)
-        in
-          if length rows <> length cases then (false, "python-idna row count mismatch")
-          else if null (!fails) then
-            (true, Int.toString (length cases) ^ "/" ^ Int.toString (length cases) ^ " exact Python idna 3.6 (IDNA2008+UTS46) matches")
-          else (false, String.concatWith "; " (List.rev (!fails)))
-        end
-    end
+    ConfHarness.withTempDir "idnaconf_pyidna" (fn dir =>
+      let
+        val pyScript = dir ^ "/pyidna.py"
+        val cases = [
+          "example.com", "B\195\188cher.de", "Fa\195\159.de",
+          "\206\178\207\140\206\187\206\191\207\130.com",
+          "\230\151\165\230\156\172\232\170\158\227\128\130\239\188\170\239\188\176",
+          "\215\169\215\156\215\149\215\157.il",
+          "\226\152\149.us", "-bad.de", "a\226\128\140b.com", "\195\160\215\144.com"
+        ]
+        val inpFile = dir ^ "/pyidna.in"
+        val () = writeText (inpFile, String.concatWith "\n" (List.map toHex cases) ^ "\n")
+        val code =
+          "import idna, sys\n" ^
+          "for line in open(sys.argv[1]):\n" ^
+          "  h = line.strip()\n" ^
+          "  if not h: continue\n" ^
+          "  s = bytes.fromhex(h).decode('utf-8')\n" ^
+          "  try:\n" ^
+          "    out = idna.encode(s, uts46=True, std3_rules=True)\n" ^
+          "    print('0|' + out.hex())\n" ^
+          "  except Exception:\n" ^
+          "    print('1|')\n"
+        val () = writeText (pyScript, code)
+        val (ok, out) = runShell ("python3 " ^ shQuote pyScript ^ " " ^ shQuote inpFile)
+      in
+        if not ok then (false, "python3-idna oracle failed: " ^ trim out)
+        else
+          let
+            val cfg = Idna.withStandard Idna.Idna2008WithUts46Mapping Idna.idna2008Lookup
+            val rows = splitLines out
+            val fails = ref ([] : string list)
+            fun cmp (dom, row) =
+              case String.fields (fn c => c = #"|") row of
+                [rcStr, hexOut] =>
+                  let
+                    val wantErr = rcStr <> "0"
+                    val g = Idna.toAsciiResult cfg dom
+                    val gotErr = not (null (#errors g))
+                  in
+                    if gotErr <> wantErr orelse (not wantErr andalso #ascii g <> fromHex hexOut) then
+                      fails := ("python-idna mismatch on " ^ dom) :: !fails
+                    else ()
+                  end
+              | _ => fails := ("malformed python-idna output: " ^ row) :: !fails
+            val () = ListPair.app cmp (cases, rows)
+          in
+            if length rows <> length cases then (false, "python-idna row count mismatch")
+            else if null (!fails) then
+              (true, Int.toString (length cases) ^ "/" ^ Int.toString (length cases) ^ " exact Python idna 3.6 (IDNA2008+UTS46) matches")
+            else (false, String.concatWith "; " (List.rev (!fails)))
+          end
+      end)
 
   (* ---- 7. Live Node.js url.domainToASCII / domainToUnicode ---- *)
 
   fun checkOracleNode () : bool * string =
-    let
-      val jsScript = mkTmpFile "_node.js"
-      (* Note: Node.js v18 predates WHATWG URL CheckBidi and the 2024 ASCII
-         fallback PR (tested by oracle-icu74 and all 87 WPT toascii.json cases);
-         verify joiners, disallowed dots, leading combining marks, and valid
-         WHATWG lenient/Unicode cases against live Node.js. *)
-      val cases = [
-        "example.com", "B\195\188cher.de", "Fa\195\159.de",
-        "\230\151\165\230\156\172\232\170\158\227\128\130\239\188\170\239\188\176",
-        "xn--bcher-kva.de", "_dmarc.example.com", "r3---sn.example.com",
-        "-x.\195\159", "a\226\128\140b.com", "a\226\146\136com", "\204\136.com", ""
-      ]
-      val inpFile = mkTmpFile "_node.in"
-      val () = writeText (inpFile, String.concatWith "\n" (List.map toHex cases) ^ "\n")
-      val code =
-        "const fs = require('fs'), url = require('url');\n" ^
-        "const lines = fs.readFileSync(process.argv[2], 'utf8').split('\\n');\n" ^
-        "if (lines.length && lines[lines.length - 1] === '') lines.pop();\n" ^
-        "for (const h of lines) {\n" ^
-        "  const s = Buffer.from(h, 'hex').toString('utf8');\n" ^
-        "  const a = url.domainToASCII(s);\n" ^
-        "  const u = a ? url.domainToUnicode(a) : '';\n" ^
-        "  console.log(Buffer.from(a, 'utf8').toString('hex') + '|' + Buffer.from(u, 'utf8').toString('hex'));\n" ^
-        "}\n"
-      val () = writeText (jsScript, code)
-      val (ok, out) = runShell ("node " ^ shQuote jsScript ^ " " ^ shQuote inpFile)
-      val () = (rmFile jsScript; rmFile inpFile)
-    in
-      if not ok then (false, "Node.js oracle failed: " ^ trim out)
-      else
-        let
-          val rows = splitLines out
-          val fails = ref ([] : string list)
-          fun cmp (dom, row) =
-            case String.fields (fn c => c = #"|") row of
-              [hA, hU] =>
-                let
-                  val wantA = if hA = "" then NONE else SOME (fromHex hA)
-                  val gotA = Idna.domainToAscii {beStrict = false} dom
-                  val okA = gotA = wantA
-                  val okU =
-                    case wantA of
-                      NONE => true
-                    | SOME a => Idna.domainToUnicode a = fromHex hU
-                in
-                  if not (okA andalso okU) then
-                    fails := ("node mismatch on " ^ dom) :: !fails
-                  else ()
-                end
-            | _ => fails := ("malformed node output: " ^ row) :: !fails
-          val () = ListPair.app cmp (cases, rows)
-        in
-          if length rows <> length cases then
-            (false, "node row count mismatch: " ^ Int.toString (length rows) ^ " vs " ^ Int.toString (length cases))
-          else if null (!fails) then
-            (true, Int.toString (length cases) ^ "/" ^ Int.toString (length cases) ^ " exact Node.js WHATWG URL matches")
-          else (false, String.concatWith "; " (List.rev (!fails)))
-        end
-    end
+    ConfHarness.withTempDir "idnaconf_node" (fn dir =>
+      let
+        val jsScript = dir ^ "/node.js"
+        (* Note: Node.js v18 predates WHATWG URL CheckBidi and the 2024 ASCII
+           fallback PR (tested by oracle-icu74 and all 87 WPT toascii.json cases);
+           verify joiners, disallowed dots, leading combining marks, and valid
+           WHATWG lenient/Unicode cases against live Node.js. *)
+        val cases = [
+          "example.com", "B\195\188cher.de", "Fa\195\159.de",
+          "\230\151\165\230\156\172\232\170\158\227\128\130\239\188\170\239\188\176",
+          "xn--bcher-kva.de", "_dmarc.example.com", "r3---sn.example.com",
+          "-x.\195\159", "a\226\128\140b.com", "a\226\146\136com", "\204\136.com", ""
+        ]
+        val inpFile = dir ^ "/node.in"
+        val () = writeText (inpFile, String.concatWith "\n" (List.map toHex cases) ^ "\n")
+        val code =
+          "const fs = require('fs'), url = require('url');\n" ^
+          "const lines = fs.readFileSync(process.argv[2], 'utf8').split('\\n');\n" ^
+          "if (lines.length && lines[lines.length - 1] === '') lines.pop();\n" ^
+          "for (const h of lines) {\n" ^
+          "  const s = Buffer.from(h, 'hex').toString('utf8');\n" ^
+          "  const a = url.domainToASCII(s);\n" ^
+          "  const u = a ? url.domainToUnicode(a) : '';\n" ^
+          "  console.log(Buffer.from(a, 'utf8').toString('hex') + '|' + Buffer.from(u, 'utf8').toString('hex'));\n" ^
+          "}\n"
+        val () = writeText (jsScript, code)
+        val (ok, out) = runShell ("node " ^ shQuote jsScript ^ " " ^ shQuote inpFile)
+      in
+        if not ok then (false, "Node.js oracle failed: " ^ trim out)
+        else
+          let
+            val rows = splitLines out
+            val fails = ref ([] : string list)
+            fun cmp (dom, row) =
+              case String.fields (fn c => c = #"|") row of
+                [hA, hU] =>
+                  let
+                    val wantA = if hA = "" then NONE else SOME (fromHex hA)
+                    val gotA = Idna.domainToAscii {beStrict = false} dom
+                    val okA = gotA = wantA
+                    val okU =
+                      case wantA of
+                        NONE => true
+                      | SOME a => Idna.domainToUnicode a = fromHex hU
+                  in
+                    if not (okA andalso okU) then
+                      fails := ("node mismatch on " ^ dom) :: !fails
+                    else ()
+                  end
+              | _ => fails := ("malformed node output: " ^ row) :: !fails
+            val () = ListPair.app cmp (cases, rows)
+          in
+            if length rows <> length cases then
+              (false, "node row count mismatch: " ^ Int.toString (length rows) ^ " vs " ^ Int.toString (length cases))
+            else if null (!fails) then
+              (true, Int.toString (length cases) ^ "/" ^ Int.toString (length cases) ^ " exact Node.js WHATWG URL matches")
+            else (false, String.concatWith "; " (List.rev (!fails)))
+          end
+      end)
 
   fun run args =
     let
+      val opts = ConfHarness.parseCli args
       val wptPath = ref "/tmp/opencode/wpt-url/toascii.json"
       val noOracle = ref false
       val only = ref (NONE : string option)
-      val listOnly = ref false
 
       fun parse [] = ()
         | parse ("--wpt" :: p :: rest) = (wptPath := p; parse rest)
         | parse ("--no-oracle" :: rest) = (noOracle := true; parse rest)
         | parse ("--only" :: g :: rest) = (only := SOME g; parse rest)
-        | parse ("--list" :: rest) = (listOnly := true; parse rest)
         | parse (a :: _) = raise Fail ("idnaconf: unknown option " ^ a)
 
-      val () = parse args
+      val () = parse (#rest opts)
 
       val groups : (string * bool * (unit -> bool * string)) list = [
         ("unicode18-idna-test-v2", false, checkIdnaTestV2),
@@ -615,7 +577,7 @@ struct
         ("oracle-node-whatwg", true, checkOracleNode)
       ]
     in
-      if !listOnly then
+      if #listOnly opts then
         List.app (fn (name, isOr, _) =>
           Sh.say (name ^ (if isOr then " (live-oracle)" else " (offline)") ^ "\n")) groups
       else
@@ -623,22 +585,20 @@ struct
           val selected =
             List.filter (fn (name, isOr, _) =>
               (not isOr orelse not (!noOracle))
-              andalso (case !only of NONE => true | SOME g => g = name)) groups
-          val passed = ref 0
-          val failed = ref 0
+              andalso (case !only of NONE => true | SOME g => g = name)
+              andalso ConfHarness.matchesFilter (opts, name)) groups
+          val tally = ConfHarness.newTally {suite = "idnaconf", maxPrint = #maxPrint opts}
           val () = List.app (fn (name, _, f) =>
             let val (ok, msg) = f ()
             in
               if ok then
-                (passed := !passed + 1; Sh.say ("PASS idnaconf/" ^ name ^ ": " ^ msg ^ "\n"))
+                (ConfHarness.recordPass (tally, name); Sh.say ("PASS idnaconf/" ^ name ^ ": " ^ msg ^ "\n"))
               else
-                (failed := !failed + 1; Sh.say ("FAIL idnaconf/" ^ name ^ ": " ^ msg ^ "\n"))
+                (ConfHarness.recordFail (tally, name, msg); Sh.say ("FAIL idnaconf/" ^ name ^ ": " ^ msg ^ "\n"))
             end) selected
+          val st = ConfHarness.finish tally
         in
-          Sh.say ("SUMMARY idnaconf: " ^ Int.toString (!passed) ^ "/"
-                  ^ Int.toString (!passed + !failed) ^ " PASS"
-                  ^ (if !noOracle then " (--no-oracle)" else "") ^ "\n");
-          if !failed > 0 then Posix.Process.exit 0w1 else ()
+          if OS.Process.isSuccess st then () else Posix.Process.exit 0w1
         end
     end
 end

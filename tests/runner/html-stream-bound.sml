@@ -9,45 +9,26 @@ struct
 
   val oneRecord =
     "<article id=\"a0000001\" class=\"post\"><header><h2>Streaming HTML in bounded memory</h2></header><p>Content with &amp; entity and <span>nested span</span> text.</p></article>\n"
-  val chunkBytes =
-    Byte.stringToBytes (String.concat (List.tabulate (120, fn _ => oneRecord)))
-  val chunkLen = Word8Vector.length chunkBytes
-
-  val targetBytes =
-    case CommandLine.arguments () of
-      [s] => (case Int.fromString s of SOME mb => mb * 1024 * 1024 | NONE => 256 * 1024 * 1024)
-    | _ => 256 * 1024 * 1024
-
-  val targetChunks = (targetBytes + chunkLen - 1) div chunkLen
+  val chunkBytes = Byte.stringToBytes (BombHarness.repeatStr (oneRecord, 120))
 
   fun main () =
     let
-      val stage = ref 0
-      val sentChunks = ref 0
-      val totalBytes = ref 0
-      fun refill () =
-        case !stage of
-          0 =>
-            (stage := 1;
-             totalBytes := !totalBytes + Word8Vector.length headerBytes;
-             SOME (Word8VectorSlice.full headerBytes))
-        | 1 =>
-            if !sentChunks < targetChunks then
-              (sentChunks := !sentChunks + 1;
-               totalBytes := !totalBytes + chunkLen;
-               SOME (Word8VectorSlice.full chunkBytes))
-            else
-              (stage := 2;
-               totalBytes := !totalBytes + Word8Vector.length footerBytes;
-               SOME (Word8VectorSlice.full footerBytes))
-        | _ => NONE
-
+      val targetBytes = BombHarness.parseTargetBytes {
+        defaultBytes = IntInf.fromInt (256 * 1024 * 1024),
+        args = CommandLine.arguments ()
+      }
+      val feed = StreamBound.makeChunkRefill {
+        header = SOME headerBytes,
+        chunk = chunkBytes,
+        footer = SOME footerBytes,
+        targetBytes = targetBytes
+      }
       val cfg =
         HtmlConfig.withLimits HtmlConfig.unlimited
           (HtmlConfig.withCollectErrors false
             (HtmlConfig.withAllowMetaEncodingChange false HtmlConfig.default))
 
-      val r = HtmlStream.fromChunks cfg refill
+      val r = HtmlStream.fromChunks cfg (#refill feed)
 
       (* Symmetric streaming writer emitting to a count sink *)
       val writtenBytes = ref 0
@@ -92,16 +73,21 @@ struct
               (n + 1, off')
             end)
           (0, IntInf.fromInt 0) r
+      val sent = #totalBytes feed ()
       val ok =
-        tokens > targetChunks * 120 * 5
-        andalso !totalBytes >= targetBytes
-        andalso maxOff >= IntInf.fromInt targetBytes
+        tokens > (#targetChunks feed) * 120 * 5
+        andalso IntInf.>= (sent, targetBytes)
+        andalso IntInf.>= (maxOff, targetBytes)
         andalso !writtenBytes > 0
     in
-      print ((if ok then "PASS" else "FAIL") ^ " html-stream-bound: bytes=" ^
-             Int.toString (!totalBytes) ^ " tokens=" ^ Int.toString tokens ^
-             " maxOffset=" ^ IntInf.toString maxOff ^ "\n");
-      if ok then () else OS.Process.exit OS.Process.failure
+      StreamBound.finish {
+        suite = "html-stream-bound",
+        ok = ok,
+        detail =
+          "bytes=" ^ IntInf.toString sent ^
+          " tokens=" ^ Int.toString tokens ^
+          " maxOffset=" ^ IntInf.toString maxOff
+      }
     end
 end
 

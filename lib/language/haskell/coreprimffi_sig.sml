@@ -71,7 +71,7 @@
    units are joined at Core and lowered once (docs/rhc.md). Mid-level
    units (`--units` over files of Core) would give each unit its own.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CORE_PRIM_FFI =
 sig
   (* `family` is the primitives, their Mid text and how the interpreter

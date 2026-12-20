@@ -52,11 +52,11 @@ struct
     | KLam of binder list * exp                  (* bound to the lambda, in the output *)
     | KCast of exp                               (* bound to a value cast, in the output *)
 
-  type env = {sub : atom CoreMap.map,            (* a variable of the input: the atom it is *)
+  type env = {sub : atom StringMap.map,            (* a variable of the input: the atom it is *)
               tys : (string * ty) list,           (* a type variable of the input: its type *)
-              inl : (exp * bool ref) CoreMap.map, (* a variable of the input: the expression put where it is used *)
-              known : known CoreMap.map,          (* a variable of the output: what it is *)
-              types : ty CoreMap.map,             (* a variable of the output: its type, where it is known *)
+              inl : (exp * bool ref) StringMap.map, (* a variable of the input: the expression put where it is used *)
+              known : known StringMap.map,          (* a variable of the output: what it is *)
+              types : ty StringMap.map,             (* a variable of the output: its type, where it is known *)
               rename : bool,                      (* whether every binder is given a fresh name *)
               stack : string list}                (* the functions of the top level being inlined *)
 
@@ -87,21 +87,21 @@ struct
   val maxInlines = 400
   val nodesPerInline = 4
   val inlines = ref 0
-  val budgets = ref (CoreMap.empty : int CoreMap.map)
-  fun resetBudgets () = budgets := CoreMap.empty
+  val budgets = ref (StringMap.empty : int StringMap.map)
+  fun resetBudgets () = budgets := StringMap.empty
   fun budget (x, e) =
-    case CoreMap.find (!budgets, x) of
+    case StringMap.find (!budgets, x) of
       SOME n => n
     | NONE =>
         let val n = Int.max (maxInlines, B.sizeUpTo (valOf Int.maxInt) e div nodesPerInline)
-        in budgets := CoreMap.insert (!budgets, x, n); n end
+        in budgets := StringMap.insert (!budgets, x, n); n end
 
   (* whether a body may be inlined, the declaration's budget spent *)
   fun inlining () = !inlines > 0 andalso (inlines := !inlines - 1; true)
 
-  val globals = ref (CoreMap.empty : global CoreMap.map)
-  val aliases = ref (CoreMap.empty : atom CoreMap.map)
-  val occs = ref (CoreMap.empty : B.occ CoreMap.map)
+  val globals = ref (StringMap.empty : global StringMap.map)
+  val aliases = ref (StringMap.empty : atom StringMap.map)
+  val occs = ref (StringMap.empty : B.occ StringMap.map)
   val dt = ref (B.datatypes [])
   val whole = ref true
 
@@ -110,25 +110,25 @@ struct
   (* a data type's tags, by which con_tag and tag_con fold: each
      constructor's position among its type's, and the constructors by
      position, made the first time a round asks of the type *)
-  val tagTables = ref (CoreMap.empty : (int CoreMap.map * string vector) CoreMap.map)
+  val tagTables = ref (StringMap.empty : (int StringMap.map * string vector) StringMap.map)
   fun tagTable t =
-    case CoreMap.find (!tagTables, t) of
+    case StringMap.find (!tagTables, t) of
       SOME tb => SOME tb
     | NONE =>
-        case CoreMap.find (#datas (!dt), t) of
+        case StringMap.find (#datas (!dt), t) of
           SOME (_, cs) =>
             let
               val names = Vector.fromList (List.map #1 cs)
-              val tb = (Vector.foldli (fn (i, c, m) => CoreMap.insert (m, c, i)) CoreMap.empty names, names)
-            in tagTables := CoreMap.insert (!tagTables, t, tb); SOME tb end
+              val tb = (Vector.foldli (fn (i, c, m) => StringMap.insert (m, c, i)) StringMap.empty names, names)
+            in tagTables := StringMap.insert (!tagTables, t, tb); SOME tb end
         | NONE => NONE
 
   (* the globals each expression mentions *)
   fun mentions (isGlobal : string -> bool) (e : exp) : string list =
     let
-      val acc = ref (CoreMap.empty : bool CoreMap.map)
+      val acc = ref (StringMap.empty : bool StringMap.map)
       val order = ref []
-      fun note x = if isGlobal x andalso not (CoreMap.member (!acc, x)) then (acc := CoreMap.insert (!acc, x, true); order := x :: !order) else ()
+      fun note x = if isGlobal x andalso not (StringMap.member (!acc, x)) then (acc := StringMap.insert (!acc, x, true); order := x :: !order) else ()
       fun atom (Var x) = note x
         | atom (Lit _) = ()
       fun go e =
@@ -156,16 +156,16 @@ struct
      as `mentions` finds them, each head's alternatives, its defaults and
      the rest, and the first of the rest. general makes it where the case
      above asks for it by a token, and leaves it in `made` *)
-  type summary = {binder : string, vars : int CoreMap.map, heads : int CoreMap.map,
+  type summary = {binder : string, vars : int StringMap.map, heads : int StringMap.map,
                   defaults : int, others : int, first : alt option}
   val made = ref (NONE : (unit ref * summary) option)
 
-  fun countOf (m, x) = getOpt (CoreMap.find (m, x), 0)
-  fun addCount (m, x, d) = CoreMap.insert (m, x, countOf (m, x) + d)
+  fun countOf (m, x) = getOpt (StringMap.find (m, x), 0)
+  fun addCount (m, x, d) = StringMap.insert (m, x, countOf (m, x) + d)
 
   (* m with d added for each mention of a variable in e, as `mentions`
      finds them *)
-  fun countVars (d : int) (e : exp, m : int CoreMap.map) : int CoreMap.map =
+  fun countVars (d : int) (e : exp, m : int StringMap.map) : int StringMap.map =
     let
       fun atom (Var x, m) = addCount (m, x, d)
         | atom (Lit _, m) = m
@@ -186,41 +186,7 @@ struct
   (* the strongly connected groups of nodes, by Tarjan: each group after
      every group it reaches *)
   fun sccs (nodes : string list, edges : string -> string list) : string list list =
-    let
-      val index = ref (CoreMap.empty : int CoreMap.map)
-      val low = ref (CoreMap.empty : int CoreMap.map)
-      val onStack = ref (CoreMap.empty : bool CoreMap.map)
-      val stack = ref []
-      val next = ref 0
-      val out = ref []
-      fun get (m, x) = valOf (CoreMap.find (!m, x))
-      fun visit v =
-        let
-          val () = index := CoreMap.insert (!index, v, !next)
-          val () = low := CoreMap.insert (!low, v, !next)
-          val () = next := !next + 1
-          val () = stack := v :: !stack
-          val () = onStack := CoreMap.insert (!onStack, v, true)
-          fun edge w =
-            if not (CoreMap.member (!index, w)) then (visit w; low := CoreMap.insert (!low, v, Int.min (get (low, v), get (low, w))))
-            else if getOpt (CoreMap.find (!onStack, w), false) then low := CoreMap.insert (!low, v, Int.min (get (low, v), get (index, w)))
-            else ()
-          val () = List.app edge (edges v)
-        in
-          if get (low, v) = get (index, v) then
-            let
-              fun pop acc =
-                case !stack of
-                  w :: rest => (stack := rest; onStack := CoreMap.insert (!onStack, w, false);
-                                if w = v then w :: acc else pop (w :: acc))
-                | [] => acc
-            in out := pop [] :: !out end
-          else ()
-        end
-    in
-      List.app (fn v => if CoreMap.member (!index, v) then () else visit v) nodes;
-      List.rev (!out)
-    end
+    Graph.sccs String.compare (nodes, edges)
 
   (* the round's tables of p: its globals, with a loop breaker wherever a
      group of values of the top level reach each other, a dictionary
@@ -228,82 +194,82 @@ struct
   fun prepare (p : program) : unit =
     let
       val () = dt := B.datatypes p
-      val () = tagTables := CoreMap.empty
+      val () = tagTables := StringMap.empty
       val () = occs := B.occurrences p
       val vals = List.mapPartial (fn Val (x, t, e) => SOME (x, t, e) | _ => NONE) p
-      val bodies = List.foldl (fn ((x, t, e), m) => CoreMap.insert (m, x, e)) CoreMap.empty vals
-      fun isCon x = case CoreMap.find (bodies, x) of SOME (Con _) => true | _ => false
-      fun isFun x = case CoreMap.find (bodies, x) of SOME (Lam _) => true | SOME (Cast (Lam _, _)) => true | _ => false
+      val bodies = List.foldl (fn ((x, t, e), m) => StringMap.insert (m, x, e)) StringMap.empty vals
+      fun isCon x = case StringMap.find (bodies, x) of SOME (Con _) => true | _ => false
+      fun isFun x = case StringMap.find (bodies, x) of SOME (Lam _) => true | SOME (Cast (Lam _, _)) => true | _ => false
       (* edges between functions, through what a constructor's fields name *)
-      val edges0 = List.foldl (fn ((x, _, e), m) => CoreMap.insert (m, x, mentions (fn y => CoreMap.member (bodies, y)) e))
-                              CoreMap.empty vals
-      fun edges x = if isCon x then [] else getOpt (CoreMap.find (edges0, x), [])
+      val edges0 = List.foldl (fn ((x, _, e), m) => StringMap.insert (m, x, mentions (fn y => StringMap.member (bodies, y)) e))
+                              StringMap.empty vals
+      fun edges x = if isCon x then [] else getOpt (StringMap.find (edges0, x), [])
       val groups = sccs (List.map #1 vals, edges)
       val breakers =
         List.foldl (fn (g, m) =>
                       case g of
-                        [x] => if List.exists (fn y => y = x) (edges x) then CoreMap.insert (m, x, true) else m
+                        [x] => if List.exists (fn y => y = x) (edges x) then StringMap.insert (m, x, true) else m
                       (* a wrapper strictness made (M24) is no breaker where its
                          worker is in the group: the worker breaks every cycle
                          through it, as the wrapper calls the worker alone *)
                       | _ => List.foldl (fn (x, m) => if isFun x andalso not (List.exists (fn y => y = "%w:" ^ x) g)
-                                                       then CoreMap.insert (m, x, true) else m) m g)
-                   CoreMap.empty groups
+                                                       then StringMap.insert (m, x, true) else m) m g)
+                   StringMap.empty groups
       val () =
         globals := List.foldl (fn ((x, t, e), m) =>
-                                 CoreMap.insert (m, x, {ty = t, body = e, size = B.sizeUpTo inlineSize e,
-                                                        breaker = CoreMap.member (breakers, x)}))
-                              CoreMap.empty vals
+                                 StringMap.insert (m, x, {ty = t, body = e, size = B.sizeUpTo inlineSize e,
+                                                        breaker = StringMap.member (breakers, x)}))
+                              StringMap.empty vals
       (* a value that is an atom stands for it where it is used *)
       val () =
-        aliases := List.foldl (fn ((x, _, Atom (Var y)), m) => if x <> "main" andalso x <> y then CoreMap.insert (m, x, Var y) else m
+        aliases := List.foldl (fn ((x, _, Atom (Var y)), m) => if x <> "main" andalso x <> y then StringMap.insert (m, x, Var y) else m
                                 | ((x, _, Atom (Lit l)), m) =>
-                                    if x <> "main" andalso not (#tup (occ x)) then CoreMap.insert (m, x, Lit l) else m
+                                    if x <> "main" andalso not (#tup (occ x)) then StringMap.insert (m, x, Lit l) else m
                                 | (_, m) => m)
-                              CoreMap.empty vals
+                              StringMap.empty vals
     in () end
 
   (* ---- The environment ---- *)
 
   fun setSub (env : env, x, a) : env =
-    {sub = CoreMap.insert (#sub env, x, a), tys = #tys env, inl = #inl env, known = #known env, types = #types env,
+    {sub = StringMap.insert (#sub env, x, a), tys = #tys env, inl = #inl env, known = #known env, types = #types env,
      rename = #rename env, stack = #stack env}
   fun setTy (env : env, a, t) : env =
     {sub = #sub env, tys = (a, t) :: #tys env, inl = #inl env, known = #known env, types = #types env,
      rename = #rename env, stack = #stack env}
   fun setInl (env : env, x, e) : env =
-    {sub = #sub env, tys = #tys env, inl = CoreMap.insert (#inl env, x, (e, ref false)), known = #known env,
+    {sub = #sub env, tys = #tys env, inl = StringMap.insert (#inl env, x, (e, ref false)), known = #known env,
      types = #types env, rename = #rename env, stack = #stack env}
   fun setKnown (env : env, x, k) : env =
     if x = "_" then env
-    else {sub = #sub env, tys = #tys env, inl = #inl env, known = CoreMap.insert (#known env, x, k), types = #types env,
+    else {sub = #sub env, tys = #tys env, inl = #inl env, known = StringMap.insert (#known env, x, k), types = #types env,
           rename = #rename env, stack = #stack env}
   fun setType (env : env, x, t) : env =
     if x = "_" then env
-    else {sub = #sub env, tys = #tys env, inl = #inl env, known = #known env, types = CoreMap.insert (#types env, x, t),
+    else {sub = #sub env, tys = #tys env, inl = #inl env, known = #known env, types = StringMap.insert (#types env, x, t),
           rename = #rename env, stack = #stack env}
   (* the environment of a copy of output, or of a global's body: nothing of
      the input in scope, every binder renamed *)
   fun copyEnv (env : env, stack) : env =
-    {sub = CoreMap.empty, tys = [], inl = CoreMap.empty, known = #known env, types = #types env, rename = true, stack = stack}
+    {sub = StringMap.empty, tys = [], inl = StringMap.empty, known = #known env, types = #types env, rename = true, stack = stack}
 
-  val topEnv : env = {sub = CoreMap.empty, tys = [], inl = CoreMap.empty, known = CoreMap.empty, types = CoreMap.empty,
+  val topEnv : env = {sub = StringMap.empty, tys = [], inl = StringMap.empty, known = StringMap.empty, types = StringMap.empty,
                       rename = false, stack = []}
 
   fun ty (env : env) (t : ty) : ty = case #tys env of [] => t | s => substTy (s, t)
 
   fun knownOf (env : env, x : string) : known option =
-    case CoreMap.find (#known env, x) of
+    case StringMap.find (#known env, x) of
       SOME k => SOME k
     | NONE =>
-        case CoreMap.find (!globals, x) of
+        case StringMap.find (!globals, x) of
           SOME {body = Con (c, tys, xs), ...} => SOME (KCon (c, tys, xs))
         | _ => NONE
 
   fun typeOfVar (env : env, x : string) : ty option =
-    case CoreMap.find (#types env, x) of
+    case StringMap.find (#types env, x) of
       SOME t => SOME t
-    | NONE => Option.map #ty (CoreMap.find (!globals, x))
+    | NONE => Option.map #ty (StringMap.find (!globals, x))
 
   (* whether the variable x of the input, of type t, may be the atom a
      where it is used: anywhere but as a component of an unboxed tuple,
@@ -321,14 +287,14 @@ struct
     | Var x =>
         let
           val a' =
-            case CoreMap.find (#sub env, x) of
+            case StringMap.find (#sub env, x) of
               SOME a' => a'
             | NONE =>
-                if CoreMap.member (#inl env, x) then raise Fail ("CoreSimplify: " ^ x ^ ", to be put where it is used, is an argument")
-                else case CoreMap.find (!aliases, x) of SOME a' => a' | NONE => a
+                if StringMap.member (#inl env, x) then raise Fail ("CoreSimplify: " ^ x ^ ", to be put where it is used, is an argument")
+                else case StringMap.find (!aliases, x) of SOME a' => a' | NONE => a
         in
           case a' of
-            Var y => (case CoreMap.find (#known env, y) of
+            Var y => (case StringMap.find (#known env, y) of
                         SOME (KLit l) => if #tup (occ x) then a' else Lit l
                       | _ => a')
           | _ => a'
@@ -388,10 +354,10 @@ struct
 
   (* the number of value binders of what x is bound to, a function *)
   fun arityOf (env : env, x : string) : int =
-    case CoreMap.find (#known env, x) of
+    case StringMap.find (#known env, x) of
       SOME (KLam (bs, _)) => B.valueArity bs
     | _ =>
-        case CoreMap.find (!globals, x) of
+        case StringMap.find (!globals, x) of
           SOME {body = Lam (bs, _), ...} => B.valueArity bs
         | _ => 0
 
@@ -417,9 +383,9 @@ struct
       ("con_tag", _, [Var x]) =>
         let
           val c = case knownOf (env, x) of SOME (KCon (c, _, _)) => SOME c | SOME (KIs (c, _, _)) => SOME c | _ => NONE
-          fun tagIn c t = Option.mapPartial (fn (tags, _) => CoreMap.find (tags, c)) (tagTable t)
+          fun tagIn c t = Option.mapPartial (fn (tags, _) => StringMap.find (tags, c)) (tagTable t)
         in
-          case Option.mapPartial (fn c => Option.mapPartial (tagIn c) (CoreMap.find (#cons (!dt), c))) c of
+          case Option.mapPartial (fn c => Option.mapPartial (tagIn c) (StringMap.find (#cons (!dt), c))) c of
             SOME i => SOME (Atom (Lit (LInt (IntInf.fromInt i))))
           | NONE => NONE
         end
@@ -464,7 +430,7 @@ struct
   fun losesEval (bs : binder list, body : exp, args : arg list) : bool =
     let
       fun newtypeAt t = case spine (stripEval t) of
-                          (TCon c, _) => CoreMap.member (#newtypes (!dt), c)
+                          (TCon c, _) => StringMap.member (#newtypes (!dt), c)
                         | _ => false
       fun given (TyBinder (a, _) :: bs, TyArg t :: args, ns) = given (bs, args, if newtypeAt t then a :: ns else ns)
         | given (_ :: bs, _ :: args, ns) = given (bs, args, ns)
@@ -491,7 +457,7 @@ struct
             | Cast (e, _) => go e
         in go e end
       (* m: each local variable, whether it may be of the newtype *)
-      fun bind (m, x, b) = CoreMap.insert (m, x, b)
+      fun bind (m, x, b) = StringMap.insert (m, x, b)
       fun binders (m, bs) = List.foldl (fn (ValBinder (x, t), m) => bind (m, x, maybe t) | (_, m) => m) m bs
       fun go (m, e) =
         case e of
@@ -504,7 +470,7 @@ struct
             let
               val sMaybe =
                 case s of
-                  Atom (Var x) => getOpt (CoreMap.find (m, x), false)
+                  Atom (Var x) => getOpt (StringMap.find (m, x), false)
                 | App _ => true
                 | _ => false
               val m' = bind (m, b, sMaybe)
@@ -520,7 +486,7 @@ struct
         | Cast (e, _) => go (m, e)
         | _ => false
     in
-      not (null ns) andalso go (binders (CoreMap.empty, bs), body)
+      not (null ns) andalso go (binders (StringMap.empty, bs), body)
     end
 
   fun mapRhs f alt =
@@ -585,7 +551,7 @@ struct
         case (s, s') of
           (_, Cast (_, t)) => SOME t
         | (Atom (Var _), Atom (Var v)) => typeOfVar (env, v)
-        | (Atom (Var x), _) => if CoreMap.member (#inl env, x) then typeOfVar (env, x) else NONE
+        | (Atom (Var x), _) => if StringMap.member (#inl env, x) then typeOfVar (env, x) else NONE
         | _ => NONE
     in
       case Option.mapPartial (fn t => B.unfold (!dt) (stripEval t)) st of
@@ -597,7 +563,7 @@ struct
 
   (* a variable where an expression may stand *)
   and var (env : env, x : string) : exp =
-    case CoreMap.find (#inl env, x) of
+    case StringMap.find (#inl env, x) of
       SOME (rhs, placed) => if !placed then copy (env, rhs) else (placed := true; rhs)
     | NONE => Atom (atom env (Var x))
 
@@ -610,7 +576,7 @@ struct
       Lam (bs, body) =>
         if not (losesEval (bs, body, args)) andalso B.tick "beta" then beta (env, bs, body, args) else App (exp env f, args)
     | Atom (Var x) =>
-        if CoreMap.member (#inl env, x) then rebuild (env, var (env, x), args)
+        if StringMap.member (#inl env, x) then rebuild (env, var (env, x), args)
         else (case atom env (Var x) of
                 Var y => headVar (env, y, args)
               | Lit _ => raise Fail "CoreSimplify: a literal applied")
@@ -659,7 +625,7 @@ struct
       case folded of
         SOME v => if B.tick "fold-literal" then v else plain
       | NONE =>
-          case CoreMap.find (#known env, y) of
+          case StringMap.find (#known env, y) of
             SOME (KLam (bs, body)) =>
               (* small alone: a lambda bound once is put where it is used by
                  its let, which goes; one copied here keeps its binding *)
@@ -672,7 +638,7 @@ struct
               if B.sizeUpTo inlineSize c <= inlineSize andalso inlining () andalso B.tick "inline-cast" then rebuild (env, copy (env, c), args)
               else plain
           | _ =>
-              case CoreMap.find (!globals, y) of
+              case StringMap.find (!globals, y) of
                 SOME {body = Lam (bs, body), size, breaker = false, ...} =>
                   if size <= inlineSize andalso length (#stack env) < maxDepth andalso saturates (bs, args)
                      andalso inlinableLam (env, bs, body) andalso not (losesEval (bs, body, args))
@@ -692,7 +658,7 @@ struct
         | Atom (Var y) => headVar (env, y, args)
         | Lam (bs, body) =>
             if not (losesEval (bs, body, args)) andalso B.tick "beta"
-            then beta ({sub = CoreMap.empty, tys = [], inl = CoreMap.empty, known = #known env,
+            then beta ({sub = StringMap.empty, tys = [], inl = StringMap.empty, known = #known env,
                         types = #types env, rename = false, stack = #stack env}, bs, body, args)
             else App (f, args)
         | Let (x, t, r, b) => if B.tick "app-let" then Let (x, t, r, rebuild (env, b, args)) else App (f, args)
@@ -812,13 +778,13 @@ struct
       val body' = exp env1 body
       val group = ListPair.zip (names, ListPair.zip (tys, rs))
       val isMember = fn y => List.exists (fn n => n = y) names
-      val edges0 = List.foldl (fn ((y, (_, r)), m) => CoreMap.insert (m, y, mentions isMember r)) CoreMap.empty group
-      fun edges y = getOpt (CoreMap.find (edges0, y), [])
+      val edges0 = List.foldl (fn ((y, (_, r)), m) => StringMap.insert (m, y, mentions isMember r)) StringMap.empty group
+      fun edges y = getOpt (StringMap.find (edges0, y), [])
       (* what the body reaches *)
-      val reached = ref (CoreMap.empty : bool CoreMap.map)
-      fun reach y = if CoreMap.member (!reached, y) then () else (reached := CoreMap.insert (!reached, y, true); List.app reach (edges y))
+      val reached = ref (StringMap.empty : bool StringMap.map)
+      fun reach y = if StringMap.member (!reached, y) then () else (reached := StringMap.insert (!reached, y, true); List.app reach (edges y))
       val () = List.app reach (mentions isMember body')
-      val live = List.filter (fn (y, _) => CoreMap.member (!reached, y)) group
+      val live = List.filter (fn (y, _) => StringMap.member (!reached, y)) group
       val groups = sccs (List.map #1 live, edges)
       fun bindingOf y = case List.find (fn (z, _) => z = y) live of SOME (_, (t, r)) => (y, t, r) | NONE => raise Fail "CoreSimplify: letrec"
       fun one (g, e) =
@@ -1070,8 +1036,8 @@ struct
         | AltLit (LFloat f, _) => SOME ("f" ^ f)
         | AltLit (LStr x, _) => SOME ("s" ^ x)
         | _ => NONE
-      fun heads alts = List.foldl (fn (a, m) => case headOf a of SOME h => CoreMap.insert (m, h, ()) | NONE => m) CoreMap.empty alts
-      fun covered (hs, a) = case headOf a of SOME h => CoreMap.member (hs, h) | NONE => false
+      fun heads alts = List.foldl (fn (a, m) => case headOf a of SOME h => StringMap.insert (m, h, ()) | NONE => m) StringMap.empty alts
+      fun covered (hs, a) = case headOf a of SOME h => StringMap.member (hs, h) | NONE => false
       fun isDefault (AltDefault _) = true
         | isDefault _ = false
       (* what is known of the alternatives merged, where the case below was
@@ -1117,7 +1083,7 @@ struct
             end
         | NONE =>
             let val d = defaultsOf merged
-            in (headCounts (CoreMap.empty, merged, 1), d, length merged - d, List.find (not o isDefault) merged) end
+            in (headCounts (StringMap.empty, merged, 1), d, length merged - d, List.find (not o isDefault) merged) end
       (* the number of constructors of a data type *)
       fun conCount t = Option.map (fn (_, names) => Vector.length names) (tagTable t)
       (* a default no constructor reaches goes: where there are as many
@@ -1126,9 +1092,9 @@ struct
       val (final, deadDefault) =
         case (defaults, first) of
           (1, SOME (AltCon (c, _, _))) =>
-            (case CoreMap.find (#cons (!dt), c) of
+            (case StringMap.find (#cons (!dt), c) of
                SOME t =>
-                 (case (CoreMap.find (#datas (!dt), t), conCount t) of
+                 (case (StringMap.find (#datas (!dt), t), conCount t) of
                     (SOME (_, cs), SOME n) =>
                       if every (n, cs)
                          andalso B.tick "dead-default"
@@ -1153,7 +1119,7 @@ struct
                     case (List.rev merged, below) of
                       (AltDefault (Case (Atom (Var y), _, _)) :: restRev, SOME sum) =>
                         rhsVars (restRev, 1, addCount (#vars sum, y, 1))
-                    | _ => rhsVars (merged, 1, CoreMap.empty)
+                    | _ => rhsVars (merged, 1, StringMap.empty)
               val vars = if deadDefault then rhsVars (List.filter isDefault merged, ~1, vars) else vars
             in
               made := SOME (t, {binder = b', vars = vars, heads = hcount, defaults = if deadDefault then 0 else defaults,
@@ -1166,19 +1132,19 @@ struct
   (* the values of the top level main reaches, where the program is whole *)
   fun reachable (p : program) : program =
     let
-      val vals = List.foldl (fn (Val (x, _, e), m) => CoreMap.insert (m, x, e) | (_, m) => m) CoreMap.empty p
-      val reached = ref (CoreMap.empty : bool CoreMap.map)
+      val vals = List.foldl (fn (Val (x, _, e), m) => StringMap.insert (m, x, e) | (_, m) => m) StringMap.empty p
+      val reached = ref (StringMap.empty : bool StringMap.map)
       fun reach x =
-        if CoreMap.member (!reached, x) then ()
-        else (reached := CoreMap.insert (!reached, x, true);
-              case CoreMap.find (vals, x) of
-                SOME e => List.app reach (mentions (fn y => CoreMap.member (vals, y)) e)
+        if StringMap.member (!reached, x) then ()
+        else (reached := StringMap.insert (!reached, x, true);
+              case StringMap.find (vals, x) of
+                SOME e => List.app reach (mentions (fn y => StringMap.member (vals, y)) e)
               | NONE => ())
       val () = reach "main"
-      val dead = List.exists (fn Val (x, _, _) => not (CoreMap.member (!reached, x)) | _ => false) p
+      val dead = List.exists (fn Val (x, _, _) => not (StringMap.member (!reached, x)) | _ => false) p
     in
-      if not (CoreMap.member (vals, "main")) orelse not dead then p
-      else if B.tick "dead-global" then List.filter (fn Val (x, _, _) => CoreMap.member (!reached, x) | _ => true) p
+      if not (StringMap.member (vals, "main")) orelse not dead then p
+      else if B.tick "dead-global" then List.filter (fn Val (x, _, _) => StringMap.member (!reached, x) | _ => true) p
       else p
     end
 
@@ -1188,7 +1154,7 @@ struct
     case d of
       Val (x, t, e) =>
         let
-          val env = {sub = CoreMap.empty, tys = [], inl = CoreMap.empty, known = CoreMap.empty, types = CoreMap.empty,
+          val env = {sub = StringMap.empty, tys = [], inl = StringMap.empty, known = StringMap.empty, types = StringMap.empty,
                      rename = false, stack = [x]}
           val () = inlines := budget (x, e)
           val e' = exp env e
@@ -1218,6 +1184,6 @@ struct
      renamed: a copy, simplified, as an inlining makes one *)
   fun instantiate (stack : string list, bs : binder list, body : exp, args : arg list) : exp =
     (inlines := maxInlines;
-     beta ({sub = CoreMap.empty, tys = [], inl = CoreMap.empty, known = CoreMap.empty, types = CoreMap.empty,
+     beta ({sub = StringMap.empty, tys = [], inl = StringMap.empty, known = StringMap.empty, types = StringMap.empty,
            rename = true, stack = stack}, bs, body, args))
 end

@@ -1,0 +1,10 @@
+(* Shared Mid-level driver infrastructure for multi-language front ends
+   (rhc, rprolog, rscheme, rlisp). *)
+use mid.build
+files
+  backend/rlb1.sml
+  driver/midsupport.sml
+  driver/midbuilder.sml
+  driver/sectionedstore.sml
+  driver/cli.sml
+end

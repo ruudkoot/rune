@@ -1,6 +1,6 @@
 (* Explicit target layouts for reusable C declaration consumers.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature C_LAYOUT =
 sig
   (* A physical source position in an original declaration. *)

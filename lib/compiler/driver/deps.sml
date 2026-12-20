@@ -50,10 +50,10 @@ struct
   (* ---- the names of a file ---- *)
 
   (* the names in scope, by kind *)
-  type scope = {strs : unit StringMap.map, tys : unit StringMap.map}
-  val empty : scope = {strs = StringMap.empty, tys = StringMap.empty}
-  fun bindStr ({strs, tys} : scope, n) : scope = {strs = StringMap.insert (strs, n, ()), tys = tys}
-  fun bindTy ({strs, tys} : scope, n) : scope = {strs = strs, tys = StringMap.insert (tys, n, ())}
+  type scope = {strs : StringSet.set, tys : StringSet.set}
+  val empty : scope = {strs = StringSet.empty, tys = StringSet.empty}
+  fun bindStr ({strs, tys} : scope, n) : scope = {strs = StringSet.add (strs, n), tys = tys}
+  fun bindTy ({strs, tys} : scope, n) : scope = {strs = strs, tys = StringSet.add (tys, n)}
 
   (* the identifiers a pattern binds. A lone identifier may be a constructor,
      which the syntax does not show, and a bare expression is a binding of
@@ -76,16 +76,16 @@ struct
 
   fun analysing (noting : bool) (path : string, prog : program) : file =
     let
-      val uses : unit StringMap.map ref = ref StringMap.empty
-      val mentioned : unit StringMap.map ref = ref StringMap.empty
-      fun use (k, n) = uses := StringMap.insert (!uses, key (k, n), ())
+      val uses : StringSet.set ref = ref StringSet.empty
+      val mentioned : StringSet.set ref = ref StringSet.empty
+      fun use (k, n) = uses := StringSet.add (!uses, key (k, n))
       fun longStr (sc : scope, (p, n) : longid) =
         case p of
-          s :: _ => if StringMap.member (#strs sc, s) then () else use (Str, s)
-        | [] => if noting then mentioned := StringMap.insert (!mentioned, n, ()) else ()
+          s :: _ => if StringSet.member (#strs sc, s) then () else use (Str, s)
+        | [] => if noting then mentioned := StringSet.add (!mentioned, n) else ()
       fun longTy (sc : scope, id as (p, n) : longid) =
         case p of
-          [] => if StringMap.member (#tys sc, n) then () else use (Tycon, n)
+          [] => if StringSet.member (#tys sc, n) then () else use (Tycon, n)
         | _ => longStr (sc, id)
       fun ty (sc, t) =
         case t of
@@ -122,7 +122,7 @@ struct
       fun afterLocal (sc : scope, inner : scope, b : dec list) : scope =
         let
           val bound = List.foldl binds empty b
-          fun keep (old, new) m = StringMap.filteri (fn (n, _) => StringMap.member (old, n) orelse StringMap.member (new, n)) m
+          fun keep (old, new) m = StringSet.filter (fn n => StringSet.member (old, n) orelse StringSet.member (new, n)) m
         in
           {strs = keep (#strs sc, #strs bound) (#strs inner), tys = keep (#tys sc, #tys bound) (#tys inner)}
         end
@@ -186,8 +186,8 @@ struct
                            val inner = sigexp (sc, #paramSig b)
                            val sc' = case #param b of
                                        SOME x => bindStr (sc, x)
-                                     | NONE => {strs = StringMap.unionWith #1 (#strs inner, #strs sc),
-                                                tys = StringMap.unionWith #1 (#tys inner, #tys sc)}
+                                     | NONE => {strs = StringSet.union (#strs inner, #strs sc),
+                                                tys = StringSet.union (#tys inner, #tys sc)}
                          in strexp (sc', #body b) end) bs;
              sc)
         | _ => sc
@@ -212,7 +212,7 @@ struct
       and spec (sc : scope, inner : scope, s : spec) : scope =
         let
           (* a specification sees the outer scope and the specifications before it *)
-          val here = {strs = StringMap.unionWith #1 (#strs inner, #strs sc), tys = StringMap.unionWith #1 (#tys inner, #tys sc)}
+          val here = {strs = StringSet.union (#strs inner, #strs sc), tys = StringSet.union (#tys inner, #tys sc)}
         in
           case s of
             SpecVal (ds, _, _) => (List.app (fn (_, t, _) => ty (here, t)) ds; inner)
@@ -229,20 +229,20 @@ struct
           | SpecStructure (ds, _, _) => List.foldl (fn ((n, sg, _), i) => (ignore (sigexp (here, sg)); bindStr (i, n))) inner ds
           | SpecInclude (sg, _, _) =>
               let val i' = sigexp (here, sg)
-              in {strs = StringMap.unionWith #1 (#strs i', #strs inner), tys = StringMap.unionWith #1 (#tys i', #tys inner)} end
+              in {strs = StringSet.union (#strs i', #strs inner), tys = StringSet.union (#tys i', #tys inner)} end
           | SpecSharingType _ => inner
           | SpecSharing _ => inner
         end
       (* the top level: what the file declares, and where it breaks the
          rules *)
       val declares : name list ref = ref []
-      val declared : unit StringMap.map ref = ref StringMap.empty
+      val declared : StringSet.set ref = ref StringSet.empty
       val breaks : (span * string) list ref = ref []
       val values : string list ref = ref []
       val hides = ref false
       fun declare (k, n) =
-        if StringMap.member (!declared, key (k, n)) then ()
-        else (declared := StringMap.insert (!declared, key (k, n), ()); declares := (k, n) :: !declares)
+        if StringSet.member (!declared, key (k, n)) then ()
+        else (declared := StringSet.add (!declared, key (k, n)); declares := (k, n) :: !declares)
       fun broken (d, what) = breaks := (spanOfDec d, what) :: !breaks
       (* a declaration that binds no name is no one's to use *)
       fun binding (d, what, names) =
@@ -280,9 +280,9 @@ struct
                     | _ => (Str, k)
     in
       {path = path, declares = List.rev (!declares),
-       uses = List.map parse (List.filter (fn k => not (StringMap.member (!declared, k))) (StringMap.listKeys (!uses))),
-       free = List.map parse (StringMap.listKeys (!uses)),
-       breaks = List.rev (!breaks), values = !values, hides = !hides, mentions = StringMap.listKeys (!mentioned),
+       uses = List.map parse (List.filter (fn k => not (StringSet.member (!declared, k))) (StringSet.toList (!uses))),
+       free = List.map parse (StringSet.toList (!uses)),
+       breaks = List.rev (!breaks), values = !values, hides = !hides, mentions = StringSet.toList (!mentioned),
        prelude = false}
     end
 
@@ -354,21 +354,57 @@ struct
         | NONE =>
             if stays i then NONE
             else List.find (fn j => j <> i andalso Array.sub (anchor, j) = Array.sub (anchor, i)) (List.rev is)
-      val needs = Vector.mapi (fn (i, f : file) =>
-                                List.foldl (fn (nm, acc) =>
-                                              case Option.mapPartial (fn is => binder (i, is)) (StringMap.find (declarers, key nm)) of
-                                                SOME j => if List.exists (fn x => x = j) acc then acc else acc @ [j]
-                                              | NONE => acc)
-                                           [] (#uses f))
-                             files
+      val needs =
+        Vector.mapi
+          (fn (i, f : file) =>
+             let
+               val (_, deps) =
+                 List.foldl
+                   (fn (nm, (seen, acc)) =>
+                      case Option.mapPartial (fn is => binder (i, is)) (StringMap.find (declarers, key nm)) of
+                        SOME j => if IntSet.member (seen, j) then (seen, acc) else (IntSet.add (seen, j), j :: acc)
+                      | NONE => (seen, acc))
+                   (IntSet.empty, []) (#uses f)
+             in List.rev deps end)
+          files
       val placed = Array.array (n, false)
       val count = ref 0
-      fun ready i =
-        not (Array.sub (placed, i))
-        andalso List.all (fn j => j = i orelse Array.sub (placed, j)) (Vector.sub (needs, i))
-        andalso (if stays i then !count = i
-                 else let val a = Array.sub (anchor, i) in a < 0 orelse Array.sub (placed, a) end)
-      fun pick i = if i >= n then NONE else if ready i then SOME i else pick (i + 1)
+      val rem = Array.array (n, 0)
+      val dependents = Array.array (n, [] : int list)
+      val anchored = Array.array (n, [] : int list)
+      val () =
+        let
+          fun init i =
+            if i >= n then ()
+            else
+              (List.app (fn j =>
+                           if j <> i then
+                             (Array.update (rem, i, Array.sub (rem, i) + 1);
+                              Array.update (dependents, j, i :: Array.sub (dependents, j)))
+                           else ()) (Vector.sub (needs, i));
+               if not (stays i) then
+                 let val a = Array.sub (anchor, i)
+                 in
+                   if a >= 0 then
+                     (Array.update (rem, i, Array.sub (rem, i) + 1);
+                      Array.update (anchored, a, i :: Array.sub (anchored, a)))
+                   else ()
+                 end
+               else ();
+               init (i + 1))
+        in init 0 end
+      val pq = PriorityQueue.new Int.compare
+      val () =
+        let
+          fun pushInit i =
+            if i >= n then ()
+            else
+              (if Array.sub (rem, i) = 0 then
+                 if stays i then (if i = 0 then PriorityQueue.push (pq, 0) else ())
+                 else PriorityQueue.push (pq, i)
+               else ();
+               pushInit (i + 1))
+        in pushInit 0 end
       (* a cycle among the files not placed, for the message *)
       fun cycle () =
         let
@@ -383,14 +419,36 @@ struct
                 then let fun from [] = [] | from (x :: rest) = if x = j then x :: rest else from rest
                      in from path @ [j] end
                 else walk (j, path @ [j])
-          val start = case List.find (fn i => not (Array.sub (placed, i))) (List.tabulate (n, fn i => i)) of
-                        SOME i => i | NONE => 0
+          fun firstUnplaced i =
+            if i >= n then 0 else if not (Array.sub (placed, i)) then i else firstUnplaced (i + 1)
+          val start = firstUnplaced 0
         in String.concatWith " -> " (List.map (fn i => #path (Vector.sub (files, i))) (walk (start, [start]))) end
       fun go acc =
-        if List.length acc = n then List.rev acc
+        if !count = n then List.rev acc
         else
-          case pick 0 of
-            SOME i => (Array.update (placed, i, true); count := !count + 1; go (i :: acc))
+          case PriorityQueue.pop pq of
+            SOME i =>
+              let
+                val () = Array.update (placed, i, true)
+                val nextCount = !count + 1
+                val () = count := nextCount
+                fun release k =
+                  let val r = Array.sub (rem, k) - 1
+                  in
+                    Array.update (rem, k, r);
+                    if r = 0 then
+                      if stays k then (if k = nextCount then PriorityQueue.push (pq, k) else ())
+                      else PriorityQueue.push (pq, k)
+                    else ()
+                  end
+              in
+                if nextCount < n andalso stays nextCount andalso Array.sub (rem, nextCount) = 0 then
+                  PriorityQueue.push (pq, nextCount)
+                else ();
+                List.app release (Array.sub (dependents, i));
+                List.app release (Array.sub (anchored, i));
+                go (i :: acc)
+              end
           | NONE => raise Graph ("a cycle: " ^ cycle ())
       val ordered = go []
     in
@@ -409,14 +467,15 @@ struct
                  (nm, p, q) :: _ => raise Graph (key nm ^ " is declared by " ^ p ^ " and by " ^ q)
                | [] => ()
       val (ordered, edges) = order group
+      val edgeMap = List.foldl (fn ((q, ns), m) => StringMap.insert (m, q, ns)) StringMap.empty edges
       val declarer = List.foldl (fn (f : file, m) => List.foldl (fn (nm, m) => StringMap.insert (m, key nm, #path f)) m (#declares f))
                                 StringMap.empty ordered
       fun reach (p, seen) =
-        if List.exists (fn x => x = p) seen then seen
-        else List.foldl reach (p :: seen) (case List.find (fn (q, _) => q = p) edges of SOME (_, ns) => ns | NONE => [])
+        if StringSet.member (seen, p) then seen
+        else List.foldl reach (StringSet.add (seen, p)) (getOpt (StringMap.find (edgeMap, p), []))
       val roots = List.mapPartial (fn nm => StringMap.find (declarer, key nm)) uses
-      val reached = List.foldl reach [] roots
-    in List.filter (fn (f : file) => List.exists (fn p => p = #path f) reached) ordered end
+      val reached = List.foldl reach StringSet.empty roots
+    in List.filter (fn (f : file) => StringSet.member (reached, #path f)) ordered end
 
   (* ---- well-formed units ---- *)
 
@@ -460,7 +519,7 @@ struct
         | unitsOf (Scope ls) = List.concat (List.map unitsOf ls)
       val units = List.concat (List.map unitsOf layout)
       fun dependedOn (f : file, later) =
-        #hides f orelse List.exists (fn n => StringMap.member (later, n)) (#values f @ List.map #2 (#declares f))
+        #hides f orelse List.exists (fn n => StringSet.member (later, n)) (#values f @ List.map #2 (#declares f))
       val (classes, _, _) =
         List.foldr
           (fn ((f, given), (classes, later, any)) =>
@@ -468,9 +527,9 @@ struct
                                SOME c => c
                              | NONE => if #prelude f then Prelude
                                        else if any andalso dependedOn (f, later) then Shared else Entry
-                 val later = List.foldl (fn (n, m) => StringMap.insert (m, n, ())) later (#mentions f @ List.map #2 (#uses f))
+                 val later = List.foldl (fn (n, m) => StringSet.add (m, n)) later (#mentions f @ List.map #2 (#uses f))
              in (StringMap.insert (classes, #path f, class), later, true) end)
-          (StringMap.empty, StringMap.empty, false) units
+          (StringMap.empty, StringSet.empty, false) units
       fun shared p = StringMap.find (classes, p) = SOME Shared
       val own = List.concat (List.map (fn (f : file, _) => if shared (#path f) then #breaks f else []) units)
       (* one module, per scope: a file given twice is one binder *)

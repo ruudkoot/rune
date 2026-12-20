@@ -6,9 +6,9 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`FLAC`](sig/FLAC.md) | 34 | 34 | 100% | 13 | 13 |
+| [`FLAC`](sig/FLAC.md) | 43 | 43 | 100% | 22 | 22 |
 | [`FLAC_STREAM`](sig/FLAC_STREAM.md) | 14 | 14 | 100% | 12 | 12 |
-| **all** | 48 | 48 | 100% | 25 | 25 |
+| **all** | 57 | 57 | 100% | 34 | 34 |
 
 ## Members a signature describes
 
@@ -17,7 +17,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 48 members, of which 48 (100%) are described by a signature.
+2 structures have a page, with 57 members, of which 57 (100%) are described by a signature.
 
 ## Examples that are run
 

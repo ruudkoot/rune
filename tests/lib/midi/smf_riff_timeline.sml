@@ -132,10 +132,35 @@ struct
       val riffErrWrapped =
         (ignore (MidiRiff.parseRmid S.strictParseOptions badRiff); false)
         handle MidiError.Error _ => true
+
+      (* B7: MidiSmf.parseFile bounded read rejects files larger than maxFileBytes *)
+      val midPath = OS.FileSys.tmpName () ^ ".mid"
+      val () = S.writeFile S.defaultWriteOptions midPath doc
+      val tightOpts : S.parse_options = {
+        mode = S.Strict,
+        textEncoding = NONE,
+        limits = {
+          maxFileBytes = 32,
+          maxTracks = #maxTracks MidiLimits.strict,
+          maxEventsPerTrack = #maxEventsPerTrack MidiLimits.strict,
+          maxTotalEvents = #maxTotalEvents MidiLimits.strict,
+          maxSysExBytes = #maxSysExBytes MidiLimits.strict,
+          maxMetaBytes = #maxMetaBytes MidiLimits.strict,
+          maxChunkBytes = #maxChunkBytes MidiLimits.strict,
+          maxUnknownChunks = #maxUnknownChunks MidiLimits.strict,
+          maxUmpPackets = #maxUmpPackets MidiLimits.strict,
+          maxRiffDepth = #maxRiffDepth MidiLimits.strict
+        }
+      }
+      val midBoundedRej =
+        (ignore (S.parseFile tightOpts midPath); false)
+        handle MidiError.Error _ => true
+      val () = (OS.FileSys.remove midPath handle _ => ())
     in
       check ("10,000-event SMF track recomputeDeltas/encode/parse preserves event count",
              length (#events (hd (#tracks parsed))) = 10001);
-      check ("Malformed RIFF-RMID raises MidiError.Error cleanly", riffErrWrapped)
+      check ("Malformed RIFF-RMID raises MidiError.Error cleanly", riffErrWrapped);
+      check ("B7: MidiSmf.parseFile enforces maxFileBytes bounded file read", midBoundedRej)
     end
 
   val tests =

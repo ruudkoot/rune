@@ -37,19 +37,19 @@ struct
   (* the schemes of the globals of earlier units that a copy of a function
      marked to be inlined names and their bases type no other way (a copy's
      own, made by the expansion; UnitBasis; functors-units M10) *)
-  val importedSchemes : M.scheme IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("ToMid.importedSchemes", importedSchemes, IntTable.copy)
+  val importedSchemes : M.scheme StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("ToMid.importedSchemes", importedSchemes, StampTable.copy)
   fun globalScheme (g : int) : M.scheme =
     case IntMap.find (!globalSchemes, g) of
       SOME s => s
     | NONE =>
         let
           val s =
-            case IntTable.find (Ty.binders, g) of
+            case StampTable.find (Ty.binders, g) of
               SOME t => let val t = Ty.fromTypes t in (gens t, t) end
             | NONE =>
-                if isSome (IntTable.find (Ty.exnArgs, g)) then ([], Ty.exnCon)
-                else case IntTable.find (!importedSchemes, g) of
+                if isSome (StampTable.find (Ty.exnArgs, g)) then ([], Ty.exnCon)
+                else case StampTable.find (!importedSchemes, g) of
                        SOME s => s
                      | NONE => bug ("global g" ^ Int.toString g ^ " has no type")
         in globalSchemes := IntMap.insert (!globalSchemes, g, s); s end
@@ -57,10 +57,10 @@ struct
   (* What the translation of an expression is in:
      * scope: the generic variables the binders around it abstract over;
      * env: the scheme of each local variable. *)
-  type state = {scope : unit IntMap.map, env : M.scheme IntTable.table}
+  type state = {scope : unit IntMap.map, env : M.scheme StampTable.table}
 
   (* one table for the program, since each variable is bound once *)
-  fun bindLocal (st : state, x, s) : state = (IntTable.insert (#env st, x, s); st)
+  fun bindLocal (st : state, x, s) : state = (StampTable.insert (#env st, x, s); st)
   fun inFunction ({scope, env, ...} : state, tyvars) : state =
     {scope = List.foldl (fn (a, m) => IntMap.insert (m, a, ())) scope tyvars, env = env}
 
@@ -131,7 +131,7 @@ struct
          one the translation made does too where it is bound to a value
          (Mid is System F: the linting roadmap's M5, D17) *)
       fun scheme (st, x, t, value) =
-        if value orelse isSome (IntTable.find (Ty.binders, x)) then (own (st, t), t) else ([], t)
+        if value orelse isSome (StampTable.find (Ty.binders, x)) then (own (st, t), t) else ([], t)
 
       fun deliver (ctx : ctx, st : state, v : value) : M.exp =
         case ctx of
@@ -159,7 +159,7 @@ struct
         | _ => f ctx
 
       fun varAtom (st : state, x : int, inst : Ty.ty option) : value =
-        case IntTable.find (#env st, x) of
+        case StampTable.find (#env st, x) of
           SOME s => use (M.Var, x, s, inst)
         | NONE => bug ("v" ^ Int.toString x ^ " is not in scope")
       and use (make, x, (tyvars, t) : M.scheme, inst) : value =
@@ -319,7 +319,7 @@ struct
                parameter could not be: the function alone, which tests the
                descriptor itself *)
             Bind (x, _) =>
-              if isSome (IntTable.find (Ty.binders, x)) andalso not (null (own (st, res)))
+              if isSome (StampTable.find (Ty.binders, x)) andalso not (null (own (st, res)))
               then deliver (ctx, st, R (M.App (fa (), [aa]), res))
               else tested (ctx, st, desc, fast, fa (), aa, res)
           | _ => tested (ctx, st, desc, fast, fa (), aa, res)
@@ -366,7 +366,7 @@ struct
         in {name = f, label = IntMap.find (!Translate.funNames, x), tyvars = tyvars, params = [(x, domain t)], result = codomain t,
             body = exp (body, st', Ret)} end
 
-      val top : state = {scope = IntMap.empty, env = IntTable.table 4096}
+      val top : state = {scope = IntMap.empty, env = StampTable.table 4096}
 
       (* ---- the top level ---- *)
 

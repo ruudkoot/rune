@@ -6,6 +6,7 @@ struct
   structure C = ScmCore
   structure O = ScmOpt
   structure M = Mid
+  structure MB = MidBuilder
 
   exception LowerError of string
 
@@ -102,11 +103,11 @@ struct
 
   (* ---- Built-in Mid types & exact ScmVal alphabetical constructor tags ---- *)
 
-  val realTy : Ty.ty = Ty.con (#stamp Types.realTycon, #name Types.realTycon, [])
-  val intinfTy : Ty.ty = Ty.con (#stamp Types.intinfTycon, #name Types.intinfTycon, [])
-  val bytesTy : Ty.ty = Ty.con (#stamp Types.bytearrayTycon, #name Types.bytearrayTycon, [])
-  fun arrayTy t = Ty.con (#stamp Types.arrayTycon, #name Types.arrayTycon, [t])
-  fun vectorTy t = Ty.con (#stamp Types.vectorTycon, #name Types.vectorTycon, [t])
+  val realTy = MB.realTy
+  val intinfTy = MB.intinfTy
+  val bytesTy = MB.bytesTy
+  val arrayTy = MB.arrayTy
+  val vectorTy = MB.vectorTy
 
   val tagRealRBig = 0
   val tagRealRFix = 1
@@ -151,16 +152,7 @@ struct
   val tagProc4 = 5
   val tagProcN = 6
 
-  (* Safe integer bounds for inline Fix fast paths *)
-  val fixMin : IntInf.int = IntInf.~ (IntInf.pow (IntInf.fromInt 2, 62))
-  val fixMax : IntInf.int = IntInf.- (IntInf.pow (IntInf.fromInt 2, 62), IntInf.fromInt 1)
-  val addSafeMin : IntInf.int = IntInf.~ (IntInf.pow (IntInf.fromInt 2, 61))
-  val addSafeMax : IntInf.int = IntInf.- (IntInf.pow (IntInf.fromInt 2, 61), IntInf.fromInt 1)
-  val mulSafeMin : IntInf.int = IntInf.~ (IntInf.pow (IntInf.fromInt 2, 30))
-  val mulSafeMax : IntInf.int = IntInf.- (IntInf.pow (IntInf.fromInt 2, 30), IntInf.fromInt 1)
-
-  fun fitsFixnum (z : IntInf.int) : bool =
-    IntInf.>= (z, fixMin) andalso IntInf.<= (z, fixMax)
+  val fitsFixnum = MB.fitsFixnum
 
   fun registerScmTypes () : scm_types =
     let
@@ -276,102 +268,28 @@ struct
       }
     end
 
-  fun exportNumber (name : string) : int =
-    65536 + valOf (StringCvt.scanString (Int.scan StringCvt.HEX) (String.substring (Pickle.hash name, 0, 6)))
-
   (* ---- Small Mid AST builder helpers ---- *)
 
-  fun fresh () : int = Stamp.fresh ()
-  fun aVar v = M.Var (v, [])
-  fun aGlob g = M.Global (g, [])
-  fun cInt (n : int) = M.Const (Literal.CInt (IntInf.fromInt n), Ty.int)
-  fun cIntInf (z : IntInf.int) = M.Const (Literal.CInt z, Ty.int)
-  fun cBool (b : bool) = M.Con0 (if b then 1 else 0, Ty.bool)
-  fun cStr (s : string) = M.Const (Literal.CString s, Ty.string)
-
-  fun let1 (ty : Ty.ty, r : M.rhs, k : M.atom -> M.exp) : M.exp =
-    let val v = fresh () in M.Let (v, ([], ty), r, k (aVar v)) end
-  fun withBool (b : bool, k : M.atom -> M.exp) : M.exp = k (cBool b)
-
-  fun letU (r : M.rhs, b : M.exp) : M.exp =
-    M.Let (fresh (), ([], Ty.unit), r, b)
-
-  fun prim1 (name, t1, res, a) = M.Prim (name, Ty.arrow (t1, res), [a])
-  fun prim2 (name, t1, t2, res, a, b) = M.Prim (name, Ty.arrow (Ty.tuple [t1, t2], res), [a, b])
-  fun prim3 (name, t1, t2, t3, res, a, b, c) = M.Prim (name, Ty.arrow (Ty.tuple [t1, t2, t3], res), [a, b, c])
-  fun prim5 (name, t1, t2, t3, t4, t5, res, a, b, c, d, e) =
-    M.Prim (name, Ty.arrow (Ty.tuple [t1, t2, t3, t4, t5], res), [a, b, c, d, e])
-
-  fun mkConN (tag, dtTy, elemTys, elems, k) =
-    let1 (Ty.tuple elemTys, M.Tuple elems, fn tup =>
-      let1 (dtTy, M.Con (tag, dtTy, tup), k))
-
-  fun emitVector (elemTy : Ty.ty, defaultAtom : M.atom, elems : M.atom list, k : M.atom -> M.exp) : M.exp =
-    let val n = List.length elems in
-      let1 (arrayTy elemTy, prim2 ("array_new", Ty.int, elemTy, arrayTy elemTy, cInt n, defaultAtom), fn arr =>
-        let
-          fun fill (_, []) =
-                let1 (vectorTy elemTy, prim1 ("array_to_vector", arrayTy elemTy, vectorTy elemTy, arr), k)
-            | fill (i, a :: rest) =
-                letU (prim3 ("array_update", arrayTy elemTy, Ty.int, elemTy, Ty.unit, arr, cInt i, a),
-                      fill (i + 1, rest))
-        in
-          fill (0, elems)
-        end)
-    end
-
-  val smallMin : IntInf.int = IntInf.fromInt ~1073741824
-  val smallMax : IntInf.int = IntInf.fromInt 1073741823
-  val base30 : IntInf.int = IntInf.fromInt 1073741824
-
-  fun emitIntInf (z : IntInf.int, k : M.atom -> M.exp) : M.exp =
-    if IntInf.>= (z, smallMin) andalso IntInf.<= (z, smallMax) then
-      let1 (intinfTy, prim1 ("intinf_from_int", Ty.int, intinfTy, cIntInf z), k)
-    else if IntInf.< (z, IntInf.fromInt 0) then
-      emitIntInf (IntInf.~ z, fn pos =>
-        let1 (intinfTy, prim1 ("intinf_neg", intinfTy, intinfTy, pos), k))
-    else
-      let
-        val q = IntInf.quot (z, base30)
-        val r = IntInf.rem (z, base30)
-      in
-        emitIntInf (q, fn qv =>
-          let1 (intinfTy, prim1 ("intinf_from_int", Ty.int, intinfTy, cIntInf base30), fn bv =>
-            let1 (intinfTy, prim2 ("intinf_mul", intinfTy, intinfTy, intinfTy, qv, bv), fn prod =>
-              if r = IntInf.fromInt 0 then k prod
-              else
-                let1 (intinfTy, prim1 ("intinf_from_int", Ty.int, intinfTy, cIntInf r), fn rv =>
-                  let1 (intinfTy, prim2 ("intinf_add", intinfTy, intinfTy, intinfTy, prod, rv), k)))))
-      end
-
-  fun formatFiniteReal (r : real) : string =
-    let
-      val raw = Real.fmt (StringCvt.GEN (SOME 17)) r
-      val cleaned =
-        String.translate (fn #"-" => "~" | #"+" => "" | c => String.str c) raw
-      val hasDotOrExp =
-        CharVector.exists (fn c => c = #"." orelse c = #"E" orelse c = #"e") cleaned
-    in
-      if hasDotOrExp then cleaned else cleaned ^ ".0"
-    end
-
-  fun emitReal (r : real, k : M.atom -> M.exp) : M.exp =
-    if Real.isNan r then
-      let1 (realTy, prim2 ("real_div", realTy, realTy, realTy,
-                           M.Const (Literal.CReal "0.0", realTy),
-                           M.Const (Literal.CReal "0.0", realTy)), k)
-    else if not (Real.isFinite r) then
-      let val num = if Real.> (r, 0.0) then "1.0" else "~1.0" in
-        let1 (realTy, prim2 ("real_div", realTy, realTy, realTy,
-                             M.Const (Literal.CReal num, realTy),
-                             M.Const (Literal.CReal "0.0", realTy)), k)
-      end
-    else if Real.== (r, 0.0) then
-      let val s = if Real.signBit r then "~0.0" else "0.0" in
-        k (M.Const (Literal.CReal s, realTy))
-      end
-    else
-      k (M.Const (Literal.CReal (formatFiniteReal r), realTy))
+  val exportNumber = MB.exportNumber
+  val fresh = MB.fresh
+  val aVar = MB.aVar
+  val aGlob = MB.aGlob
+  val cInt = MB.cInt
+  val cIntInf = MB.cIntInf
+  val cBool = MB.cBool
+  val cStr = MB.cStr
+  val let1 = MB.let1
+  val withBool = MB.withBool
+  val letU = MB.letU
+  val prim1 = MB.prim1
+  val prim2 = MB.prim2
+  val prim3 = MB.prim3
+  val prim5 = MB.prim5
+  val mkConN = MB.mkConN
+  val emitVector = MB.emitVector
+  val emitIntInf = MB.emitIntInf
+  val formatFiniteReal = MB.formatFiniteReal
+  val emitReal = MB.emitReal
 
   (* ---- Context & support ABI import registry ---- *)
 
@@ -404,9 +322,7 @@ struct
   type ctx = {
     st : scm_types,
     support : ScmSupportAbi.layer,
-    imports : (int * Link.key * M.scheme * bool) list ref,
-    importByKey : int StringMap.map ref,
-    supportSyms : int StringMap.map ref,
+    importReg : MB.import_registry,
     valDefs : M.def list ref,
     symCache : int StringMap.map ref,
     strCache : int StringMap.map ref,
@@ -429,8 +345,8 @@ struct
 
   (* `withBail (cx, b)` is `cx` for the body of a function that bails out by `b` *)
   fun withBail (cx : ctx, b : unit -> M.exp) : ctx =
-    {st = #st cx, support = #support cx, imports = #imports cx, importByKey = #importByKey cx,
-     supportSyms = #supportSyms cx, valDefs = #valDefs cx, symCache = #symCache cx,
+    {st = #st cx, support = #support cx, importReg = #importReg cx,
+     valDefs = #valDefs cx, symCache = #symCache cx,
      strCache = #strCache cx, gNil = #gNil cx, gVoid = #gVoid cx, gEof = #gEof cx,
      gUninit = #gUninit cx, gTrue = #gTrue cx, gFalse = #gFalse cx, gEmptyVec = #gEmptyVec cx,
      gEmptyMulti = #gEmptyMulti cx, schemeGlobals = #schemeGlobals cx,
@@ -443,42 +359,16 @@ struct
   (* The tuple of `n` values a twin or a fused producer gives back *)
   fun resultsTy (cx : ctx, n : int) : Ty.ty = Ty.tuple (List.tabulate (n, fn _ => #scmTy (#st cx)))
 
-  fun keyStr ({unit, number} : Link.key) : string =
-    unit ^ "\000" ^ Int.toString number
-
-  fun registerImport (cx : ctx, key : Link.key, paramTys : Ty.ty list, resTy : Ty.ty, isFun : bool) : int =
-    let
-      val ks = keyStr key
-    in
-      case StringMap.find (!(#importByKey cx), ks) of
-        SOME st => st
-      | NONE =>
-          let
-            val st = fresh ()
-            val ty =
-              case paramTys of
-                [] => resTy
-              | [t1] => Ty.arrow (t1, resTy)
-              | ts => List.foldr Ty.arrow resTy ts
-            val sc : M.scheme = ([], ty)
-          in
-            #importByKey cx := StringMap.insert (!(#importByKey cx), ks, st);
-            #imports cx := (st, key, sc, isFun) :: !(#imports cx);
-            st
-          end
-    end
-
   fun supportSym (cx : ctx, name : string, argTy : Ty.ty, resTy : Ty.ty) : int =
-    case StringMap.find (!(#supportSyms cx), name) of
-      SOME st => st
-    | NONE =>
-        (case ScmSupportAbi.find (#support cx, name) of
-           SOME s =>
-             let val st = registerImport (cx, #key s, [argTy], resTy, true) in
-               #supportSyms cx := StringMap.insert (!(#supportSyms cx), name, st);
-               st
-             end
-         | NONE => raise LowerError ("missing support symbol: " ^ name))
+    MB.supportSym {
+      reg = #importReg cx,
+      layer = #support cx,
+      name = name,
+      argTy = argTy,
+      resTy = resTy,
+      isFun = true,
+      onMissing = fn n => LowerError ("missing support symbol: " ^ n)
+    }
 
   fun rtInit (cx : ctx) = supportSym (cx, "ScmSupport.rt_init", Ty.unit, Ty.unit)
   fun rtErrFlagRef (cx : ctx) = supportSym (cx, "ScmSupport.rt_err_flag_ref", Ty.unit, Ty.refTy Ty.bool)
@@ -1227,12 +1117,12 @@ struct
                   (tagHashtab, emitPrimSlowCall (cx, modeIsCps, "eq?", [a, b], j)),
                   (tagParam, emitPrimSlowCall (cx, modeIsCps, "eq?", [a, b], j))
                 ], SOME (j (aGlob (#gFalse cx)))))))
-      | ("+", [a, b]) => emitFixArith2 ("int_add", a, b, addSafeMin, addSafeMax)
-      | ("-", [a, b]) => emitFixArith2 ("int_sub", a, b, addSafeMin, addSafeMax)
-      | ("*", [a, b]) => emitFixArith2 ("int_mul", a, b, mulSafeMin, mulSafeMax)
-      | ("fx+", [a, b]) => emitFixArith2 ("int_add", a, b, addSafeMin, addSafeMax)
-      | ("fx-", [a, b]) => emitFixArith2 ("int_sub", a, b, addSafeMin, addSafeMax)
-      | ("fx*", [a, b]) => emitFixArith2 ("int_mul", a, b, mulSafeMin, mulSafeMax)
+      | ("+", [a, b]) => emitFixArith2 ("int_add", a, b, MB.addSafeMin (), MB.addSafeMax ())
+      | ("-", [a, b]) => emitFixArith2 ("int_sub", a, b, MB.addSafeMin (), MB.addSafeMax ())
+      | ("*", [a, b]) => emitFixArith2 ("int_mul", a, b, MB.mulSafeMin (), MB.mulSafeMax ())
+      | ("fx+", [a, b]) => emitFixArith2 ("int_add", a, b, MB.addSafeMin (), MB.addSafeMax ())
+      | ("fx-", [a, b]) => emitFixArith2 ("int_sub", a, b, MB.addSafeMin (), MB.addSafeMax ())
+      | ("fx*", [a, b]) => emitFixArith2 ("int_mul", a, b, MB.mulSafeMin (), MB.mulSafeMax ())
       | ("<", [a, b]) => emitFixCmp2 ("int_lt", a, b)
       | (">", [a, b]) => emitFixCmp2 ("int_gt", a, b)
       | ("<=", [a, b]) => emitFixCmp2 ("int_le", a, b)
@@ -2568,9 +2458,12 @@ struct
       val prog = #program optRes
 
       (* Allocate stamps for all Scheme globals *)
+      val importReg = MB.newImportRegistry ()
       val importedGlobMap : (int * bool) StringMap.map =
         List.foldl (fn (ig : imported_global, m) =>
-          StringMap.insert (m, globalKey (#lib ig, #slot ig), (fresh (), true)))
+          let val gst = MB.registerImport (importReg, #key ig, [], scmTy, false) in
+            StringMap.insert (m, globalKey (#lib ig, #slot ig), (gst, true))
+          end)
           StringMap.empty (#importedGlobals opts)
 
       val (schemeGlobals, ownGlobalDefs, globalExports) =
@@ -2588,19 +2481,6 @@ struct
 
       (* Build initial Mid.Val global constants *)
       val valDefs : M.def list ref = ref []
-      val imports : (int * Link.key * M.scheme * bool) list ref = ref []
-      val importByKey : int StringMap.map ref = ref StringMap.empty
-
-      (* Register imported globals in import list *)
-      val () =
-        List.app (fn (ig : imported_global) =>
-          let
-            val gk = globalKey (#lib ig, #slot ig)
-            val (gst, _) = Option.valOf (StringMap.find (schemeGlobals, gk))
-          in
-            importByKey := StringMap.insert (!importByKey, keyStr (#key ig), gst);
-            imports := (gst, #key ig, ([], scmTy), false) :: !imports
-          end) (#importedGlobals opts)
 
       (* Register imported procedures *)
       val importedProcs : imported_proc_entry StringMap.map =
@@ -2615,23 +2495,28 @@ struct
               case #arity ip of
                 C.Fixed 0 => [Ty.unit]
               | _ => argParamTys
-            val cpsSt = fresh ()
-            val cpsTy = List.foldr Ty.arrow Ty.unit cpsParamTys
-            val () =
-              (importByKey := StringMap.insert (!importByKey, keyStr (#cpsKey ip), cpsSt);
-               imports := (cpsSt, #cpsKey ip, ([], cpsTy), true) :: !imports)
-            val dirStOpt =
+            val directOnlySameKey =
               case #directKey ip of
-                NONE => NONE
-              | SOME dk =>
-                  let
-                    val dSt = fresh ()
-                    val dTy = List.foldr Ty.arrow scmTy dirParamTys
-                  in
-                    importByKey := StringMap.insert (!importByKey, keyStr dk, dSt);
-                    imports := (dSt, dk, ([], dTy), true) :: !imports;
-                    SOME dSt
-                  end
+                SOME dk => #contFree ip andalso dk = #cpsKey ip
+              | NONE => false
+            val (cpsSt, dirStOpt) =
+              if directOnlySameKey then
+                let
+                  val dk = Option.valOf (#directKey ip)
+                  val dSt = MB.registerImport (importReg, dk, dirParamTys, scmTy, true)
+                in
+                  (dSt, SOME dSt)
+                end
+              else
+                let
+                  val cSt = MB.registerImport (importReg, #cpsKey ip, cpsParamTys, Ty.unit, true)
+                  val dStOpt =
+                    case #directKey ip of
+                      NONE => NONE
+                    | SOME dk => SOME (MB.registerImport (importReg, dk, dirParamTys, scmTy, true))
+                in
+                  (cSt, dStOpt)
+                end
           in
             StringMap.insert (m, globalKey (#lib ip, #slot ip), {
               arity = #arity ip,
@@ -2769,9 +2654,7 @@ struct
       val cx : ctx = {
         st = st,
         support = support,
-        imports = imports,
-        importByKey = importByKey,
-        supportSyms = ref StringMap.empty,
+        importReg = importReg,
         valDefs = valDefs,
         symCache = ref StringMap.empty,
         strCache = ref StringMap.empty,
@@ -2940,7 +2823,7 @@ struct
     in
       {
         mid = midProg,
-        imports = List.rev (!(#imports cx)),
+        imports = MB.importEntries importReg,
         exports = midExports,
         procExports = midProcExports,
         globalExports = List.rev globalExports,
@@ -2953,98 +2836,34 @@ struct
      global exports across Scheme units. *)
   fun compileUnit ({identity, lower = opts} : unit_options, prog0 : C.program) =
     let
-      val () = if identity = "" then raise LowerError "unit identity must be non-empty" else ()
-      val savedWhole = !Pass.whole
-      val savedImp = !MidLint.importedScheme
-      val savedKnown = !Lower.knownBefore
-      fun restore () =
-        (Pass.whole := savedWhole;
-         MidLint.importedScheme := savedImp;
-         Lower.knownBefore := savedKnown)
+      val lowered = lower (opts, prog0)
+      val allExports =
+        #exports lowered @
+        List.map (fn (lib, slot, st) => (st, "scm$glob$" ^ globalKey (lib, slot)))
+          (#globalExports lowered)
+      val u = MB.compileMidUnit {
+        identity = identity,
+        mid = #mid lowered,
+        imports = #imports lowered,
+        exports = allExports,
+        onError = LowerError
+      }
+      val gExports : exported_global list =
+        List.map (fn (lib, slot, _) =>
+          {lib = lib, slot = slot, key = {unit = identity, number = exportNumber ("scm$glob$" ^ globalKey (lib, slot))}})
+          (#globalExports lowered)
+      val pExports : exported_proc list =
+        List.map (fn pe =>
+          {lib = #lib pe,
+           slot = #slot pe,
+           cpsKey = {unit = identity, number = exportNumber (#cpsName pe)},
+           directKey = Option.map (fn dn => {unit = identity, number = exportNumber dn}) (#directName pe),
+           arity = #arity pe,
+           contFree = #contFree pe,
+           total = #total pe})
+          (#procExports lowered)
     in
-      (let
-         val lowered = lower (opts, prog0)
-         val scmTy = #scmTy (#scmTypes lowered)
-         val kTy = #kTy (#scmTypes lowered)
-         val impSchemes =
-           List.foldl (fn ((st, _, sc, _), m) => IntMap.insert (m, st, sc))
-                      IntMap.empty (#imports lowered)
-         val impKeys =
-           List.foldl (fn ((st, k, _, _), m) => IntMap.insert (m, st, k))
-                      IntMap.empty (#imports lowered)
-         val known =
-           List.foldl (fn ((st, _, _, isFun), m) => if isFun then IntMap.insert (m, st, ()) else m)
-                      IntMap.empty (#imports lowered)
-         val expNames =
-           List.foldl (fn ((st, nm), m) => IntMap.insert (m, st, nm))
-                      IntMap.empty (#exports lowered)
-         val globNames =
-           List.foldl (fn ((lib, slot, st), m) =>
-                         IntMap.insert (m, st, "scm$glob$" ^ globalKey (lib, slot)))
-                      IntMap.empty (#globalExports lowered)
-         val () = Pass.whole := false
-         val () = MidLint.importedScheme := (fn g => IntMap.find (impSchemes, g))
-         val () = Lower.knownBefore := known
-         val mid = MidPipeline.midStage NONE (fn m => m) (#mid lowered)
-         val low = MidPipeline.lowOfMid MidPipeline.standardPasses mid
-         val code = MidPipeline.targetStage low
-         val sc : Link.sessionCode = {
-           code = code,
-           globals = IntMap.listItemsi (!Code.globals),
-           defines = Link.defines low,
-           imports = List.map (fn (s, i) => (i, s)) (IntMap.listItemsi (!Lower.imported)),
-           exports = IntMap.listItemsi (!Lower.globalFids)
-         }
-         val privates : int IntMap.map ref = ref IntMap.empty
-         fun keyOf (s : int) : Link.key =
-           if s = Link.next then Link.nextKey
-           else
-             case IntMap.find (impKeys, s) of
-               SOME k => k
-             | NONE =>
-                 case IntMap.find (expNames, s) of
-                   SOME nm => {unit = identity, number = exportNumber nm}
-                 | NONE =>
-                     case IntMap.find (globNames, s) of
-                       SOME nm => {unit = identity, number = exportNumber nm}
-                     | NONE =>
-                         {unit = identity,
-                          number =
-                            case IntMap.find (!privates, s) of
-                              SOME n => n
-                            | NONE =>
-                                let val n = IntMap.numItems (!privates)
-                                in privates := IntMap.insert (!privates, s, n); n end}
-         fun byPlace (place : 'a -> int) (l : 'a list) : 'a list =
-           IntMap.listItems (List.foldl (fn (x, m) => IntMap.insert (m, place x, x)) IntMap.empty l)
-         val u : Link.unitCode = {
-           code = #code sc,
-           identity = identity,
-           provenance = NONE,
-           globals = byPlace #2 (List.map (fn (s, ix) => (keyOf s, ix)) (#globals sc)),
-           imports = byPlace #1 (List.map (fn (ix, s) => (ix, keyOf s)) (#imports sc)),
-           exports = byPlace #1 (List.map (fn (s, ix) => (#number (keyOf s), ix)) (#exports sc))
-         }
-         val gExports : exported_global list =
-           List.map (fn (lib, slot, st) =>
-             {lib = lib, slot = slot, key = keyOf st})
-             (#globalExports lowered)
-         val pExports : exported_proc list =
-           List.map (fn pe =>
-             {lib = #lib pe,
-              slot = #slot pe,
-              cpsKey = {unit = identity, number = exportNumber (#cpsName pe)},
-              directKey = Option.map (fn dn => {unit = identity, number = exportNumber dn}) (#directName pe),
-              arity = #arity pe,
-              contFree = #contFree pe,
-              total = #total pe})
-             (#procExports lowered)
-         val _ = (scmTy, kTy)
-       in
-         restore ();
-         {unit = u, procs = pExports, globals = gExports, evalReachable = #evalReachable lowered}
-       end)
-      handle e => (restore (); raise e)
+      {unit = u, procs = pExports, globals = gExports, evalReachable = #evalReachable lowered}
     end
 
   fun compileAndLinkWhole (opts : options, prog : C.program, outPath : string) : unit =

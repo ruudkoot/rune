@@ -4,7 +4,7 @@
    adjustability, displacement, `adjust-array`, and all 16 `bit-*` boolean ops
    (docs/plans/language/lisp.md, M7, M15).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_ARRAY =
 sig
   (* Target selector for destructive or allocating `bit-*` operations. *)

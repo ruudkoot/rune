@@ -175,6 +175,29 @@ struct
           andalso someEq (TomlPath.get (TomlPath.parse "a", manuallyPatched), Toml.Int (IntInf.fromInt 2)));
         check ("TomlPatch merge patch roundtrip", Toml.equal (merged, mpAfter));
         check ("TomlPatch.Test failure raises TomlError", testFailed)
+      end),
+
+    Test.it "TomlCursor O(1) batch edits preserve untouched tables and comments" (fn () =>
+      let
+        val src =
+          "# global comment\n"
+          ^ "[keep]\n"
+          ^ "x = 42  # preserve inline\n\n"
+          ^ "[items]\n"
+          ^ "seed = 0\n"
+        val c0 = valOf (TomlCursor.downKey (TomlCursor.fromDoc (TomlDoc.parse src), "items"))
+        val cSeed = valOf (TomlCursor.downKey (c0, "seed"))
+        fun addN (0, cur) = cur
+          | addN (k, cur) =
+              addN (k - 1, TomlCursor.insertAfterKey ("k" ^ Int.toString k, Toml.Int (IntInf.fromInt k)) cur)
+        val cEdited = addN (400, cSeed)
+        val out = TomlDoc.toString (TomlCursor.toDoc cEdited)
+      in
+        check ("TomlCursor batch preserves untouched [keep] and comment",
+          String.isSubstring "x = 42  # preserve inline" out
+          andalso String.isSubstring "# global comment" out);
+        check ("TomlCursor batch inserted first and last keys",
+          String.isSubstring "k1 = 1" out andalso String.isSubstring "k400 = 400" out)
       end)
   ]
 

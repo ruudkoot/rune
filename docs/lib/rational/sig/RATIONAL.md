@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 37 of 37 entries documented |
+| Documentation | 40 of 40 entries documented |
 | Tests | not listed |
 | Source | [lib/rational/rational\_sig.sml](../../../../lib/rational/rational_sig.sml) |
 
@@ -73,7 +73,10 @@ sig
   val <a href="#val-ceil">ceil</a> : t -&gt; IntInf.int
   val <a href="#val-trunc">trunc</a> : t -&gt; IntInf.int
   val <a href="#val-round">round</a> : t -&gt; IntInf.int
+  val <a href="#val-gcd">gcd</a> : IntInf.int * IntInf.int -&gt; IntInf.int
+  val <a href="#val-lcm">lcm</a> : IntInf.int * IntInf.int -&gt; IntInf.int
   val <a href="#val-toreal">toReal</a> : t -&gt; real
+  val <a href="#val-toreal32">toReal32</a> : t -&gt; Real32.real
   val <a href="#val-fromrealexact">fromRealExact</a> : real -&gt; t option
   val <a href="#val-rationalize">rationalize</a> : real * real -&gt; t option
   val <a href="#val-rationalizeexact">rationalizeExact</a> : t * t -&gt; t option
@@ -392,6 +395,26 @@ val round : t -> IntInf.int
 
 **Example** `round (make (IntInf.fromInt 5, IntInf.fromInt 2)) = IntInf.fromInt 2`
 
+### <a name="val-gcd"></a>`gcd`
+
+```sml
+val gcd : IntInf.int * IntInf.int -> IntInf.int
+```
+
+`gcd (a, b)` is the non-negative greatest common divisor of `a` and `b`, with `gcd (0, 0) = 0`.
+
+**Example** `gcd (IntInf.fromInt ~12, IntInf.fromInt 18) = IntInf.fromInt 6`
+
+### <a name="val-lcm"></a>`lcm`
+
+```sml
+val lcm : IntInf.int * IntInf.int -> IntInf.int
+```
+
+`lcm (a, b)` is the non-negative least common multiple of `a` and `b`, with `lcm (0, b) = 0`.
+
+**Example** `lcm (IntInf.fromInt ~4, IntInf.fromInt 6) = IntInf.fromInt 12`
+
 ### <a name="val-toreal"></a>`toReal`
 
 ```sml
@@ -404,6 +427,19 @@ Uses bit-length scaling and single nearest-even rounding so large
 numerators and denominators do not spuriously overflow.
 
 **Example** `Real.== (toReal (make (IntInf.fromInt 3, IntInf.fromInt 4)), 0.75)`
+
+### <a name="val-toreal32"></a>`toReal32`
+
+```sml
+val toReal32 : t -> Real32.real
+```
+
+`toReal32 x` is the IEEE-754 binary32 floating-point value nearest to `x`.
+
+Uses bit-length scaling and single nearest-even rounding directly to
+binary32 without intermediate binary64 double-rounding.
+
+**Example** `Real32.== (toReal32 (make (IntInf.fromInt 3, IntInf.fromInt 4)), Real32.fromLarge IEEEReal.TO_NEAREST 0.75)`
 
 ### <a name="val-fromrealexact"></a>`fromRealExact`
 

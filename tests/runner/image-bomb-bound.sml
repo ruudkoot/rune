@@ -175,9 +175,11 @@ struct
         #width hdr = 65535 andalso #height hdr = 65535
         andalso #bitDepth hdr = 16 andalso #colorType hdr = 6
       val rejected =
-        (ignore (Png.decode bomb); false)
-        handle Png.PngError {code = Png.LimitExceeded, ...} => true
-             | Png.PngError _ => false
+        BombHarness.expectReject {
+          name = "png-huge-ihdr",
+          run = fn () => Png.decode bomb,
+          isExpected = fn Png.PngError {code = Png.LimitExceeded, ...} => true | _ => false
+        }
     in
       hdrOk andalso rejected
     end
@@ -204,9 +206,11 @@ struct
         mkIend ()
       ]
       val rejected =
-        (ignore (Png.decode bombPng); false)
-        handle Png.PngError {code = Png.LimitExceeded, ...} => true
-             | Png.PngError _ => false
+        BombHarness.expectReject {
+          name = "png-64mib-zlib",
+          run = fn () => Png.decode bombPng,
+          isExpected = fn Png.PngError {code = Png.LimitExceeded, ...} => true | _ => false
+        }
     in
       validOk andalso rejected
     end
@@ -226,9 +230,11 @@ struct
         andalso #components info = 3 andalso #precision info = 8
         andalso #mode info = Jpeg.Baseline
       val rejected =
-        (ignore (Jpeg.decode bomb); false)
-        handle Jpeg.JpegError {code = Jpeg.LimitExceeded, ...} => true
-             | Jpeg.JpegError _ => false
+        BombHarness.expectReject {
+          name = "jpeg-huge-sof0",
+          run = fn () => Jpeg.decode bomb,
+          isExpected = fn Jpeg.JpegError {code = Jpeg.LimitExceeded, ...} => true | _ => false
+        }
     in
       hdrOk andalso rejected
     end
@@ -257,37 +263,64 @@ struct
         #width info = 16 andalso #height info = 16
         andalso #mode info = Jpeg.Progressive
       val rejected =
-        (ignore (Jpeg.decode bomb); false)
-        handle Jpeg.JpegError {code = Jpeg.LimitExceeded, ...} => true
-             | Jpeg.JpegError _ => false
+        BombHarness.expectReject {
+          name = "jpeg-200-scan-progressive",
+          run = fn () => Jpeg.decode bomb,
+          isExpected = fn Jpeg.JpegError {code = Jpeg.LimitExceeded, ...} => true | _ => false
+        }
     in
       hdrOk andalso rejected
     end
 
-  fun main () =
+  fun testBomb5BoundedFileRead () : bool =
     let
-      val b1 = testBomb1PngHugeIhdr ()
-      val b2 = testBomb2Png64MiBZlib ()
-      val b3 = testBomb3JpegHugeSof0 ()
-      val b4 = testBomb4Jpeg200ScanProgressive ()
-      val passed =
-        (if b1 then 1 else 0)
-        + (if b2 then 1 else 0)
-        + (if b3 then 1 else 0)
-        + (if b4 then 1 else 0)
-      val ok = (passed = 4)
+      val tmpPath = OS.FileSys.tmpName ()
+      val chunk64k = Word8Vector.tabulate (65536, fn _ => 0w0)
+      fun write20M () =
+        let
+          val os = BinIO.openOut tmpPath
+          fun lp 0 = () | lp k = (BinIO.output (os, chunk64k); lp (k - 1))
+        in
+          (lp 320; BinIO.closeOut os)
+          handle ex => ((BinIO.closeOut os handle _ => ()); raise ex)
+        end
+      val pngLim : Png.limits = {
+        maxWidth = 64, maxHeight = 64, maxPixels = 4096,
+        maxMetadataBytes = 1024, maxFrames = 1
+      }
+      val jpegLim : Jpeg.limits = {
+        maxWidth = 64, maxHeight = 64, maxPixels = 4096,
+        maxMetadataBytes = 1024, maxScans = 16
+      }
+      val ok =
+        (write20M ();
+         BombHarness.expectReject {
+           name = "png-20mib-bounded-file",
+           run = fn () => Png.decodeFileWithLimits pngLim tmpPath,
+           isExpected = fn Png.PngError {code = Png.LimitExceeded, ...} => true | _ => false
+         }
+         andalso BombHarness.expectReject {
+           name = "jpeg-20mib-bounded-file",
+           run = fn () => Jpeg.decodeFileWithLimits jpegLim tmpPath,
+           isExpected = fn Jpeg.JpegError {code = Jpeg.LimitExceeded, ...} => true | _ => false
+         })
+        handle ex => ((OS.FileSys.remove tmpPath handle _ => ()); raise ex)
+      val () = OS.FileSys.remove tmpPath handle _ => ()
     in
-      if ok then
-        print "PASS image-bomb-bound: 4/4 bombs rejected cleanly under 16 MiB heap limit\n"
-      else (
-        print ("FAIL image-bomb-bound: " ^ Int.toString passed ^ "/4 bombs rejected" ^
-               " (png-ihdr=" ^ Bool.toString b1 ^
-               " png-zlib=" ^ Bool.toString b2 ^
-               " jpeg-sof0=" ^ Bool.toString b3 ^
-               " jpeg-200scan=" ^ Bool.toString b4 ^ ")\n");
-        OS.Process.exit OS.Process.failure
-      )
+      ok
     end
+
+  fun main () =
+    BombHarness.runSuite {
+      suite = "image-bomb-bound",
+      checks = [
+        ("png-ihdr", testBomb1PngHugeIhdr),
+        ("png-zlib", testBomb2Png64MiBZlib),
+        ("jpeg-sof0", testBomb3JpegHugeSof0),
+        ("jpeg-200scan", testBomb4Jpeg200ScanProgressive),
+        ("png-jpeg-bounded-file", testBomb5BoundedFileRead)
+      ]
+    }
 end
 
 val () = ImageBombBound.main ()

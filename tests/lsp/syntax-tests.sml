@@ -50,8 +50,8 @@ struct
               val ()=check ("edit trace: diagnostics",CompilerSyntax.problems tree=CompilerSyntax.problems fresh)
               val ()=check ("edit trace: topdecs",CompilerSyntax.ends tree=CompilerSyntax.ends fresh)
               val ()=check ("edit trace: lossless pieces",CompilerSyntax.pieces tree=CompilerSyntax.pieces fresh)
-              val ()=check ("edit trace: outgoing fixity",StringMap.listItemsi (#table (CompilerSyntax.fixity tree))=
-                StringMap.listItemsi (#table (CompilerSyntax.fixity fresh)))
+              val ()=check ("edit trace: outgoing fixity",StringMap.toList (#table (CompilerSyntax.fixity tree))=
+                StringMap.toList (#table (CompilerSyntax.fixity fresh)))
           in compare ("trace.sml",text,Source.Ascii,false) end
         fun loop (0,tree)=verify tree
           | loop (n,tree)=

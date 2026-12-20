@@ -9,10 +9,11 @@ struct
   val isBigEndian = isBigEndian
   local
     structure W = RunePackWordFn (val bytesPerElem = 4 val isBigEndian = isBigEndian)
-    fun toBits (r : real) : word =
+    val signMask : Word32.word = Word32.<< (0w1, 0w31)
+    fun toBits (r : real) : Word32.word =
       let
         val x = Real32.toLarge r
-        val body =
+        val body : Word32.word =
           if Real.isNan x then 0wx7FC00000
           else if not (Real.isFinite x) then 0wx7F800000
           else if Real.== (x, 0.0) then 0w0
@@ -20,31 +21,31 @@ struct
             let val {man, exp} = Real.toManExp (Real.abs x)   (* 1/2 <= man < 1 *)
             in
               if exp >= ~125 then
-                Word.orb (Word.<< (Word.fromInt (exp + 126), 0w23),
-                          Word.fromInt (Real.trunc (Real.fromManExp {man = man, exp = 24}) - 8388608))
-              else Word.fromInt (Real.trunc (Real.fromManExp {man = Real.abs x, exp = 149}))
+                Word32.orb (Word32.<< (Word32.fromInt (exp + 126), 0w23),
+                            Word32.fromInt (Real.trunc (Real.fromManExp {man = man, exp = 24}) - 8388608))
+              else Word32.fromInt (Real.trunc (Real.fromManExp {man = Real.abs x, exp = 149}))
             end
-      in if Real.signBit x then Word.orb (0wx80000000, body) else body end
-    fun fromBits (w : word) : real =
+      in if Real.signBit x then Word32.orb (signMask, body) else body end
+    fun fromBits (w : Word32.word) : real =
       let
-        val e = Word.toInt (Word.andb (Word.>> (w, 0w23), 0wxFF))
-        val f = Word.toInt (Word.andb (w, 0wx7FFFFF))
+        val e = Word32.toInt (Word32.andb (Word32.>> (w, 0w23), 0wxFF))
+        val f = Word32.toInt (Word32.andb (w, 0wx7FFFFF))
         val a =
           if e = 255 then (if f = 0 then Real.posInf else Real.- (Real.posInf, Real.posInf))
           else if e = 0 then Real.fromManExp {man = Real.fromInt f, exp = ~149}
           else Real.fromManExp {man = Real.fromInt (f + 8388608), exp = e - 150}
-        val x = if Word.andb (w, 0wx80000000) = 0w0 then a else Real.~ a
+        val x = if Word32.andb (w, signMask) = (0w0 : Word32.word) then a else Real.~ a
       in Real32.fromLarge IEEEReal.TO_NEAREST x end   (* exact *)
   in
     fun toBytes r =
       let val a = Word8Array.array (4, Word8.fromInt 0)
-      in W.update (a, 0, Word.toLarge (toBits r)); Word8Array.vector a end
+      in W.update (a, 0, Word32.toLarge (toBits r)); Word8Array.vector a end
     (* "Subscript if the argument vector does not have length at least
        bytesPerElem; otherwise the first bytesPerElem bytes are used" *)
-    fun fromBytes v = fromBits (Word.fromLarge (W.subVec (v, 0)))
-    fun subVec (v, i) = fromBits (Word.fromLarge (W.subVec (v, i)))
-    fun subArr (a, i) = fromBits (Word.fromLarge (W.subArr (a, i)))
-    fun update (a, i, r) = W.update (a, i, Word.toLarge (toBits r))
+    fun fromBytes v = fromBits (Word32.fromLarge (W.subVec (v, 0)))
+    fun subVec (v, i) = fromBits (Word32.fromLarge (W.subVec (v, i)))
+    fun subArr (a, i) = fromBits (Word32.fromLarge (W.subArr (a, i)))
+    fun update (a, i, r) = W.update (a, i, Word32.toLarge (toBits r))
   end
 end
 

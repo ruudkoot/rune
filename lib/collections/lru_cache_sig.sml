@@ -20,6 +20,9 @@ sig
   (* `size c` returns the number of cached entries in `c`. *)
   val size : 'a cache -> int
 
+  (* `isEmpty c` is `true` iff `c` contains no cached entries. *)
+  val isEmpty : 'a cache -> bool
+
   (* `totalWeight c` returns the summed weight of cached entries in `c`. *)
   val totalWeight : 'a cache -> int
 

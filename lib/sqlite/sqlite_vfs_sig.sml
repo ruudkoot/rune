@@ -213,4 +213,9 @@ sig
 
   (* `sleepMicros (v, us)` sleeps for `us` microseconds (advances virtual clock on `SimVfs`). *)
   val sleepMicros : vfs * int -> unit
+
+  (* `lockRank lvl` returns the numeric escalation rank (`0..4`) of `lvl`.
+
+     Example: `SqliteVfs.lockRank SqliteVfs.LockExclusive = 4` *)
+  val lockRank : lock_level -> int
 end

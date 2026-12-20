@@ -18,43 +18,9 @@ struct
   val retryV2Key = Option.valOf (Hex.decode "8fb4b01b56ac48e260fbcbcead7ccc92")
   val retryV2Nonce = Option.valOf (Hex.decode "d86969bc2d7c6d9990efb04a")
 
-  fun hmacFor (CryptoHash.Sha384, k, m) = HmacSha384.mac {key = k, message = m}
-    | hmacFor (_, k, m) = HmacSha256.mac {key = k, message = m}
-
-  fun hkdfExtract {hash : CryptoHash.alg, salt : Word8Vector.vector, ikm : Word8Vector.vector} : Word8Vector.vector =
-    hmacFor (hash, if Word8Vector.length salt = 0 then Word8Vector.tabulate (CryptoHash.digestSize hash, fn _ => 0w0) else salt, ikm)
-
-  fun hkdfExpand {hash : CryptoHash.alg, prk : Word8Vector.vector, info : Word8Vector.vector, length : int} : Word8Vector.vector =
-    if length < 0 then raise Size
-    else if length = 0 then emptyBytes
-    else
-      let
-        val hLen = CryptoHash.digestSize hash
-        val () = if length > 255 * hLen then raise Size else ()
-        fun loop (counter : int, prev : Word8Vector.vector, acc : Word8Vector.vector list, rem : int) =
-          if rem <= 0 then
-            let val all = Word8Vector.concat (List.rev acc)
-            in Word8VectorSlice.vector (Word8VectorSlice.slice (all, 0, SOME length)) end
-          else
-            let
-              val msg = Word8Vector.concat [prev, info, Word8Vector.fromList [Word8.fromInt counter]]
-              val t = hmacFor (hash, prk, msg)
-            in loop (counter + 1, t, t :: acc, rem - hLen) end
-      in loop (1, emptyBytes, [], length) end
-
-  fun tls13ExpandLabel {hash : CryptoHash.alg, secret : Word8Vector.vector, label : string, context : Word8Vector.vector, length : int} =
-    let
-      val fullLabel = Byte.stringToBytes ("tls13 " ^ label)
-      val info = Word8Vector.concat [
-        Word8Vector.fromList [
-          Word8.fromInt ((length div 256) mod 256), Word8.fromInt (length mod 256),
-          Word8.fromInt (Word8Vector.length fullLabel)
-        ],
-        fullLabel,
-        Word8Vector.fromList [Word8.fromInt (Word8Vector.length context)],
-        context
-      ]
-    in hkdfExpand {hash = hash, prk = secret, info = info, length = length} end
+  fun hkdfExtract spec = CryptoHash.hkdfExtract spec
+  fun hkdfExpand spec = CryptoHash.hkdfExpand spec
+  fun tls13ExpandLabel spec = CryptoHash.tls13ExpandLabel spec
 
   fun deriveInitialSecrets {version, dcid} =
     let

@@ -25,19 +25,10 @@ struct
   ]
 
   fun sortUnique (xs : string list) : string list =
-    let
-      fun insert (x, []) = [x]
-        | insert (x, y :: ys) =
-            case String.compare (x, y) of
-              EQUAL => y :: ys
-            | LESS => x :: y :: ys
-            | GREATER => y :: insert (x, ys)
-    in
-      List.foldl insert [] xs
-    end
+    ListSort.sortUnique String.compare xs
 
   fun filterPrefix (prefix : string, items : string list) : string list =
-    sortUnique (List.filter (fn s => String.isPrefix prefix s) items)
+    ReplUtil.completeChoice (prefix, items)
 
   fun isIdentChar (c : char) : bool =
     Char.isAlphaNum c orelse c = #"_"
@@ -59,37 +50,6 @@ struct
       andalso String.substring (text, stop - wlen, wlen) = word
       andalso (stop = wlen orelse not (isIdentChar (String.sub (text, stop - wlen - 1))))
     end
-
-  fun listDirFiles (dirPath : string, onlyPl : bool, filePrefix : string, dirPrefix : string) : string list =
-    let
-      val d = OS.FileSys.openDir (if dirPath = "" then "." else dirPath)
-      fun read acc =
-        case OS.FileSys.readDir d of
-          NONE => acc
-        | SOME name =>
-            if name = "." orelse name = ".." then read acc
-            else if String.isPrefix "." name andalso not (String.isPrefix "." filePrefix) then read acc
-            else if not (String.isPrefix filePrefix name) then read acc
-            else
-              let
-                val full = if dirPath = "" then name else OS.Path.joinDirFile {dir = dirPath, file = name}
-                val isD = (OS.FileSys.isDir full) handle OS.SysErr _ => false
-              in
-                if isD then
-                  let val shown = if dirPrefix = "" then name ^ "/" else OS.Path.joinDirFile {dir = dirPrefix, file = name} ^ "/" in
-                    read (shown :: acc)
-                  end
-                else if not onlyPl orelse String.isSuffix ".pl" name then
-                  let val shown = if dirPrefix = "" then name else OS.Path.joinDirFile {dir = dirPrefix, file = name} in
-                    read (shown :: acc)
-                  end
-                else read acc
-              end
-    in
-      sortUnique (read [] before OS.FileSys.closeDir d)
-      handle OS.SysErr _ => (OS.FileSys.closeDir d handle OS.SysErr _ => (); [])
-    end
-    handle OS.SysErr _ => []
 
   fun listLibraries (sess : ReplSession.session) : string list =
     let
@@ -248,7 +208,6 @@ struct
           SOME qStart =>
             let
               val typed = String.substring (text, qStart, cur - qStart)
-              val {dir, file} = OS.Path.splitDirFile typed
               val beforeQ = skipSpacesBack (text, qStart - 1)
               val isDirOrLog =
                 beforeQ > 0 andalso String.sub (text, beforeQ - 1) = #"("
@@ -258,7 +217,8 @@ struct
                   orelse endsWithIdent (text, fnEnd, "working_directory")
                   orelse endsWithIdent (text, fnEnd, "open")
                 end
-              val cands = listDirFiles (dir, not isDirOrLog, file, dir)
+              val exts = if isDirOrLog then [] else [".pl"]
+              val cands = ReplUtil.completePath {prefix = typed, exts = exts}
             in
               {start = qStart, candidates = cands}
             end
@@ -353,10 +313,7 @@ struct
               val typed = String.substring (text, start, n - start)
             in
               case candidates of
-                [only] =>
-                  if String.size only > String.size typed andalso String.isPrefix typed only then
-                    SOME (String.extract (only, String.size typed, NONE))
-                  else NONE
+                [only] => ReplUtil.ghostHint {prefix = typed, candidates = [only]}
               | _ => NONE
             end
         end

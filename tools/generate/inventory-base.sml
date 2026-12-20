@@ -89,8 +89,8 @@ struct
              in case finish (i+1) of NONE => loop (i+1) acc | SOME j => loop (j+1) (String.substring (text,i+1,j-i-1)::acc) end
     in loop 0 [] end
   fun digest root files =
-    let fun one (file,state)=Sha256.update (Sha256.update (Sha256.update (state,relative root file ^ "\000"),binary file),"\000")
-    in Hex.encodeString (Sha256.finish (List.foldl one Sha256.empty files)) end
+    let fun one (file,state)=Sha256.updateString (Sha256.updateString (Sha256.updateString (state,relative root file ^ "\000"),binary file),"\000")
+    in Sha256.finishHex (List.foldl one Sha256.empty files) end
   fun includes root files =
     let val known=ref files
         fun walk []=() | walk (member::pending)=

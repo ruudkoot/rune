@@ -62,6 +62,13 @@
     },
     {
      "kind": "val",
+     "name": "clearScreen",
+     "spec": "val clearScreen : unit -> unit",
+     "doc": "`clearScreen ()` clears the terminal display and moves the cursor to the top-left home position.\n\n",
+     "page": "sig/DEVICE.md#val-clearscreen"
+    },
+    {
+     "kind": "val",
      "name": "policy",
      "spec": "val policy : unit -> Grapheme.policy",
      "doc": "`policy ()` is how the terminal measures a grapheme cluster.\n\nBy code point in VS Code's terminal on Windows (`TERM_PROGRAM`),\nwhich draws each code point of a cluster as wide as its own width,\nand by cluster everywhere else.\n\n",
@@ -419,6 +426,13 @@
      "spec": "val defaultFile : unit -> string option",
      "doc": "`defaultFile ()` is where Rune's programs keep their history, or\n`NONE` when the environment names no place.\n\nIt is `$XDG_STATE_HOME/rune/history`, `%LOCALAPPDATA%\\rune\\history`\non Windows, or `~/.local/state/rune/history`, by the first of those\nvariables that is set.\n\n",
      "page": "sig/PROMPT_HISTORY.md#val-defaultfile"
+    },
+    {
+     "kind": "val",
+     "name": "defaultFileFor",
+     "spec": "val defaultFileFor : string -> string option",
+     "doc": "`defaultFileFor appName` is where `appName` keeps its history, or `NONE` when `appName` is empty or the environment names no directory.\n\nUses `$XDG_STATE_HOME/<appName>/history`, `%LOCALAPPDATA%\\<appName>\\history`,\nor `~/.local/state/<appName>/history`, by the first of those variables\nthat is set.\n\n",
+     "page": "sig/PROMPT_HISTORY.md#val-defaultfilefor"
     },
     {
      "kind": "val",

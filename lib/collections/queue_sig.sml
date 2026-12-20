@@ -33,4 +33,7 @@ sig
 
   (* `length q` returns the number of elements in `q`. *)
   val length : 'a t -> int
+
+  (* `size q` returns the number of elements in `q`. *)
+  val size : 'a t -> int
 end

@@ -30,37 +30,17 @@ struct
     | RelFmt.RoleNull => "faint"
     | RelFmt.RoleText => "text"
 
-  fun utf8Width (s : string) : int =
-    let
-      val n = String.size s
-      fun next (i : int) : int =
-        let
-          val b = Char.ord (String.sub (s, i))
-        in
-          if b < 0x80 then i + 1
-          else if b >= 0xC2 andalso b <= 0xDF andalso i + 1 < n then i + 2
-          else if b >= 0xE0 andalso b <= 0xEF andalso i + 2 < n then i + 3
-          else if b >= 0xF0 andalso b <= 0xF4 andalso i + 3 < n then i + 4
-          else i + 1
-        end
-      fun loop (i, cols) =
-        if i >= n then cols
-        else loop (next i, cols + 1)
-    in
-      loop (0, 0)
-    end
-
   fun textNode (s : string) : Compiler.pretty =
     let
-      val w = utf8Width s
+      val w = DisplayWidth.columns s
     in
       if w = String.size s then Compiler.PrettyString s
       else Compiler.PrettyStringWithWidth (s, w)
     end
 
-  fun docToPretty (doc : RelFmt.role Pretty.doc) : Compiler.pretty =
+  fun docToPrettyWithWidth (width : int) (roleName : 'role -> string) (doc : 'role Pretty.doc) : Compiler.pretty =
     let
-      val pieces = Pretty.layout 100000 doc
+      val pieces = Pretty.layout width doc
       fun spaces n =
         if n <= 0 then ""
         else CharVector.tabulate (n, fn _ => #" ")
@@ -77,7 +57,7 @@ struct
             end
         | loop ([], (SOME rl, acc) :: rest) =
             let
-              val blk = Compiler.PrettyBlock (0, true, [Compiler.ContextProperty ("role", roleToRepl rl)], List.rev acc)
+              val blk = Compiler.PrettyBlock (0, true, [Compiler.ContextProperty ("role", roleName rl)], List.rev acc)
             in
               loop ([], pushItem (blk, rest))
             end
@@ -103,7 +83,7 @@ struct
                       let
                         val blk =
                           Compiler.PrettyBlock
-                            (0, true, [Compiler.ContextProperty ("role", roleToRepl rl)], List.rev acc)
+                            (0, true, [Compiler.ContextProperty ("role", roleName rl)], List.rev acc)
                       in
                         loop (ps, pushItem (blk, parent))
                       end
@@ -111,6 +91,15 @@ struct
     in
       loop (pieces, [(NONE, [])])
     end
+
+  fun docToPrettyWith (roleName : 'role -> string) (doc : 'role Pretty.doc) : Compiler.pretty =
+    docToPrettyWithWidth 100000 roleName doc
+
+  fun unitDocToPretty (doc : unit Pretty.doc) : Compiler.pretty =
+    docToPrettyWithWidth (Int.max (40, !Compiler.lineLength)) (fn () => "text") doc
+
+  fun docToPretty (doc : RelFmt.role Pretty.doc) : Compiler.pretty =
+    docToPrettyWith roleToRepl doc
 
   val dots : Compiler.pretty =
     Compiler.PrettyBlock

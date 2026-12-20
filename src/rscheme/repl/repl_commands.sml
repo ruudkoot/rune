@@ -24,52 +24,19 @@ struct
     | CmdError
     | CmdQuit
 
-  fun trim (s : string) : string =
-    let
-      val sub = Substring.dropr Char.isSpace (Substring.dropl Char.isSpace (Substring.full s))
-    in
-      Substring.string sub
-    end
-
-  fun splitWords (s : string) : string list =
-    String.tokens Char.isSpace s
+  val trim = Ascii.trim
+  val splitWords = ReplUtil.splitWords
 
   fun splitCsv (s : string) : string list =
     List.filter (fn x => x <> "") (String.fields (fn c => c = #",") s)
 
-  fun keysName LineEdit.Emacs = "emacs"
-    | keysName LineEdit.Vi = "vi"
-
-  fun colorName Color.Always = "always"
-    | colorName Color.Never = "never"
-    | colorName Color.WhenTerminal = "auto"
-
-  fun stripQuotes (s : string) : string =
-    let val t = trim s in
-      if String.size t >= 2
-         andalso String.sub (t, 0) = #"\""
-         andalso String.sub (t, String.size t - 1) = #"\""
-      then String.substring (t, 1, String.size t - 2)
-      else t
-    end
+  val stripQuotes = ReplUtil.stripQuotes
 
   fun suppressPrefix (sess : ReplSession.session) : bool =
     !(#quiet sess) andalso not (ReplFront.isTty ())
 
-  fun fmtMs (t : Time.time) : string =
-    let
-      val us = Time.toMicroseconds t
-      val msInt = LargeInt.div (us, 1000)
-      val frac = LargeInt.mod (us, 1000)
-      fun pad3 n =
-        let val s = LargeInt.toString n in
-          if String.size s = 1 then "00" ^ s
-          else if String.size s = 2 then "0" ^ s
-          else s
-        end
-    in
-      LargeInt.toString msInt ^ "." ^ pad3 frac
-    end
+  fun fmtDuration (t : Time.time) : string =
+    ReplUtil.fmtDurationMs (Time.toMilliseconds t)
 
   fun showHelpOverview () : unit =
     ReplFront.out
@@ -346,8 +313,8 @@ struct
           val steps = I.stepsUsed (#vm sess)
           val statsLine =
             ";; " ^ Int.toString steps ^ " steps, "
-            ^ fmtMs cpuElapsed ^ " ms CPU, "
-            ^ fmtMs wallElapsed ^ " ms real\n"
+            ^ fmtDuration cpuElapsed ^ " CPU, "
+            ^ fmtDuration wallElapsed ^ " real\n"
         in
           case out of
             I.Done v =>
@@ -369,8 +336,8 @@ struct
   fun runStats (sess : ReplSession.session) : result =
     let
       val opts = ReplSession.currentOpts sess
-      val loadedLibCnt = List.length (StringMap.listItems (!(#loadedLibs sess)))
-      val topDefCnt = List.length (StringMap.listItems (!(#topSlots sess)))
+      val loadedLibCnt = List.length (StringMap.values (!(#loadedLibs sess)))
+      val topDefCnt = List.length (StringMap.values (!(#topSlots sess)))
       val resCnt = List.length (!(#resultHistory sess))
       val lastSteps = I.stepsUsed (#vm sess)
       val tailCnt = List.length (I.tailTrace (#vm sess))
@@ -449,10 +416,7 @@ struct
           case cmd of
             ",quit" => CmdQuit
           | ",q" => CmdQuit
-          | ",clear" =>
-              (if ReplFront.isBasic () then ReplFront.out "\n"
-               else Device.write "\027[2J\027[H";
-               CmdOk)
+          | ",clear" => (ReplFront.clearScreen (); CmdOk)
           | ",help" =>
               (case args of
                  [] => (showHelpOverview (); CmdOk)
@@ -468,8 +432,10 @@ struct
                  [] => (showHelpOverview (); CmdOk)
                | _ =>
                    let val topic = String.concatWith " " args in
-                     ignore (showHelpTopic topic);
-                     CmdOk
+                     if showHelpTopic topic then CmdOk
+                     else
+                       (ReplFront.out (ReplFront.paint "repl.ui" (";; no help available for '" ^ topic ^ "'") ^ "\n");
+                        CmdOk)
                    end)
           | ",load" => runLoad (sess, argStr)
           | ",import" => runImport (sess, argStr)
@@ -489,38 +455,11 @@ struct
           | ",unbreak" => runBreakCmd (sess, args, true)
           | ",debug" => runDebugCmd (sess, args)
           | ",keys" =>
-              (case args of
-                 [] =>
-                   (ReplFront.out (ReplFront.paint "repl.ui" (";; keys: " ^ keysName (ReplFront.getKeys ())) ^ "\n");
-                    CmdOk)
-               | ["emacs"] =>
-                   (ReplFront.setKeys LineEdit.Emacs;
-                    ReplFront.out (ReplFront.paint "repl.ui" ";; keys set to emacs\n");
-                    CmdOk)
-               | ["vi"] =>
-                   (ReplFront.setKeys LineEdit.Vi;
-                    ReplFront.out (ReplFront.paint "repl.ui" ";; keys set to vi\n");
-                    CmdOk)
-               | _ =>
-                   (ReplFront.err (ReplFront.paint "error" "usage: ,keys [emacs|vi]" ^ "\n");
-                    CmdError))
+              if ReplFront.handleKeys {prefix = ";; ", cmdName = ",keys", onChange = fn _ => (), args = args}
+              then CmdOk else CmdError
           | ",color" =>
-              (case args of
-                 [] =>
-                   (ReplFront.out (ReplFront.paint "repl.ui" (";; color: " ^ colorName (ReplFront.getColorChoice ())) ^ "\n");
-                    CmdOk)
-               | [w] =>
-                   (case Color.choiceNamed w of
-                      SOME c =>
-                        (ReplFront.setColorChoice c;
-                         ReplFront.out (ReplFront.paint "repl.ui" (";; color set to " ^ colorName c) ^ "\n");
-                         CmdOk)
-                    | NONE =>
-                        (ReplFront.err (ReplFront.paint "error" "usage: ,color [auto|always|never]" ^ "\n");
-                         CmdError))
-               | _ =>
-                   (ReplFront.err (ReplFront.paint "error" "usage: ,color [auto|always|never]" ^ "\n");
-                    CmdError))
+              if ReplFront.handleColor {prefix = ";; ", cmdName = ",color", onChange = fn _ => (), args = args}
+              then CmdOk else CmdError
           | _ =>
               (ReplFront.err (ReplFront.paint "error" ("unknown command: " ^ cmd ^ " (try ,help)") ^ "\n");
                CmdError)

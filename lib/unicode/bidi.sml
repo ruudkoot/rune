@@ -128,28 +128,8 @@ struct
     | SOME (p, false) => SOME (p, BracketClose)
     | NONE => NONE
 
-  (* Local O(n log n) merge sort to keep lib/unicode dependency-free *)
   fun sortPairs (xs : (int * int) list) : (int * int) list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            let val (a, _) = x val (b, _) = y
-            in if a <= b then x :: merge (xs, y :: ys) else y :: merge (x :: xs, ys) end
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort ys =
-            let
-              fun split ([], a, b) = (a, b)
-                | split ([x], a, b) = (x :: a, b)
-                | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-              val (a, b) = split (ys, [], [])
-            in
-              merge (sort a, sort b)
-            end
-    in
-      sort xs
-    end
+    UnicodeUtil.sortBy (fn ((a, _), (b, _)) => a <= b) xs
 
   (* ---- UAX #9 Bidirectional Algorithm ---- *)
 

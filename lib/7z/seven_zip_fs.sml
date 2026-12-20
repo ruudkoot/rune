@@ -54,14 +54,32 @@ struct
   fun mapFsError (entryName : string) (err : ArchiveFs.fs_error) =
     case err of
       ArchiveFs.EscapedRoot p =>
-        fail (SevenZip.UnsafePath SevenZipFormat.ParentTraversal, SOME entryName,
+        fail (SevenZip.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
               "extracted path escaped destination root: " ^ p)
     | ArchiveFs.SymlinkTraversal p =>
-        fail (SevenZip.UnsafePath SevenZipFormat.ParentTraversal, SOME entryName,
+        fail (SevenZip.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
               "refusing to traverse symlink during extraction: " ^ p)
     | ArchiveFs.BlockedByFile p =>
         fail (SevenZip.IoError, SOME entryName,
               "non-directory blocks directory creation: " ^ p)
+
+  fun mapExistingError (entryName : string) (err : ArchiveFs.existing_error) =
+    case err of
+      ArchiveFs.TargetExists p =>
+        fail (SevenZip.IoError, SOME entryName, "target already exists: " ^ p)
+    | ArchiveFs.ExistingSymlink p =>
+        fail (SevenZip.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
+              "refusing to overwrite existing symlink: " ^ p)
+    | ArchiveFs.CannotOverwriteDirectory p =>
+        fail (SevenZip.IoError, SOME entryName, "cannot overwrite directory: " ^ p)
+
+  fun mapSymlinkError (entryName : string) (err : ArchiveFs.symlink_error) =
+    case err of
+      ArchiveFs.UnsafeLinkTarget tgt =>
+        fail (SevenZip.UnsafePath ArchivePath.ParentTraversal, SOME entryName,
+              "unsafe symlink target escapes root: " ^ entryName ^ " -> " ^ tgt)
+    | ArchiveFs.SymlinkFsError fe => mapFsError entryName fe
+    | ArchiveFs.SymlinkExistingError ee => mapExistingError entryName ee
 
   fun mkdirsSafe (rootReal : string, relSegments : string list, entryName : string) : string * int =
     ArchiveFs.mkdirsSafe {
@@ -94,15 +112,7 @@ struct
         case ArchiveFs.checkExisting {
                overwrite = #overwrite opts,
                targetPath = destPath,
-               onError = fn err =>
-                 case err of
-                   ArchiveFs.TargetExists p =>
-                     fail (SevenZip.IoError, SOME nm, "target already exists: " ^ p)
-                 | ArchiveFs.ExistingSymlink p =>
-                     fail (SevenZip.UnsafePath SevenZipFormat.ParentTraversal, SOME nm,
-                           "refusing to overwrite existing symlink: " ^ p)
-                 | ArchiveFs.CannotOverwriteDirectory p =>
-                     fail (SevenZip.IoError, SOME nm, "cannot overwrite directory: " ^ p)
+               onError = mapExistingError nm
              } of
           ArchiveFs.Proceed => false
         | ArchiveFs.Skip => true
@@ -128,9 +138,9 @@ struct
         let
           val nm = #name e
           val safeNorm =
-            case SevenZipFormat.validateSafePath nm of
-              SevenZipFormat.SafePath p => p
-            | SevenZipFormat.UnsafePath iss =>
+            case ArchivePath.validateSafePath nm of
+              ArchivePath.SafePath p => p
+            | ArchivePath.UnsafePath iss =>
                 fail (SevenZip.UnsafePath iss, SOME nm, "unsafe 7z entry path: " ^ nm)
           val segs = ArchivePath.splitSegments safeNorm
         in
@@ -146,7 +156,7 @@ struct
               (case #antiItems opts of
                  AntiIgnore => (entriesSkipped := !entriesSkipped + 1; fn _ => ())
                | AntiReject =>
-                   fail (SevenZip.UnsafePath SevenZipFormat.ParentTraversal, SOME nm,
+                   fail (SevenZip.UnsafePath ArchivePath.ParentTraversal, SOME nm,
                          "7z anti-item rejected by policy: " ^ nm)
                | AntiDeleteSafe =>
                    let
@@ -163,7 +173,7 @@ struct
           | SevenZipFormat.Symlink =>
               (case #symlinks opts of
                  SymlinkReject =>
-                   fail (SevenZip.UnsafePath SevenZipFormat.ParentTraversal, SOME nm,
+                   fail (SevenZip.UnsafePath ArchivePath.ParentTraversal, SOME nm,
                          "symlink rejected by SevenZipFs policy: " ^ nm)
                | SymlinkIgnore => (entriesSkipped := !entriesSkipped + 1; fn _ => ())
                | SymlinkExtractSafe =>
@@ -173,20 +183,17 @@ struct
                      fun finalizeLink () =
                        let
                          val tgt = Byte.bytesToString (ByteBuf.toVector buf)
-                         val () =
-                           if not (SevenZipFormat.isSafeRelativeSymlinkTarget {entryPath = safeNorm, linkTarget = tgt}) then
-                             fail (SevenZip.UnsafePath SevenZipFormat.ParentTraversal, SOME nm,
-                                   "unsafe symlink target escapes root: " ^ nm ^ " -> " ^ tgt)
-                           else ()
-                         val (parentSegs, leaf) = ArchiveFs.splitParentAndLeaf segs
-                         val (parentDir, created) = mkdirsSafe (rootReal, parentSegs, nm)
-                         val () = dirsCreated := !dirsCreated + created
-                         val destPath = OS.Path.concat (parentDir, leaf)
+                         val res = ArchiveFs.createSymlinkSafe {
+                           rootReal = rootReal,
+                           entrySegments = segs,
+                           targetRaw = tgt,
+                           overwrite = #overwrite opts,
+                           onError = mapSymlinkError nm
+                         }
                        in
-                         if checkExisting (destPath, nm) then entriesSkipped := !entriesSkipped + 1
-                         else
-                           (Posix.FileSys.symlink {old = tgt, new = destPath};
-                            symlinksCreated := !symlinksCreated + 1)
+                         dirsCreated := !dirsCreated + #dirsCreated res;
+                         if #created res then symlinksCreated := !symlinksCreated + 1
+                         else entriesSkipped := !entriesSkipped + 1
                        end
                    in
                      if IntInf.<= (!rem, IntInf.fromInt 0) then (finalizeLink (); fn _ => ())
@@ -207,14 +214,14 @@ struct
                 else if checkExisting (destPath, nm) then (entriesSkipped := !entriesSkipped + 1; fn _ => ())
                 else
                   let
-                    val out = BinIO.openOut destPath
+                    val out = ByteSink.toFile destPath
                     val rem = ref (#size e)
                     val closed = ref false
                     fun finishFile () =
                       if !closed then ()
                       else
                         (closed := true;
-                         BinIO.closeOut out;
+                         ByteSink.close out;
                          applyMeta (destPath, e);
                          filesExtracted := !filesExtracted + 1)
                   in
@@ -222,11 +229,11 @@ struct
                     else
                       fn sl =>
                         ((checkTotalQuota (Word8VectorSlice.length sl, nm);
-                          BinIO.output (out, Word8VectorSlice.vector sl);
+                          ByteSink.writeSlice (out, sl);
                           rem := IntInf.- (!rem, IntInf.fromInt (Word8VectorSlice.length sl));
                           if IntInf.<= (!rem, IntInf.fromInt 0) then finishFile () else ())
                          handle ex =>
-                           (if not (!closed) then (closed := true; BinIO.closeOut out handle _ => (); OS.FileSys.remove destPath handle _ => ()) else ();
+                           (if not (!closed) then (closed := true; ByteSink.close out handle _ => (); OS.FileSys.remove destPath handle _ => ()) else ();
                             raise ex))
                   end
               end
@@ -243,10 +250,8 @@ struct
 
   fun statMeta (diskPath : string) : DateTime.instant option * Word32.word option =
     let
-      val st = Posix.FileSys.stat diskPath
-      val mt = DateTime.instantFromEpochSeconds (Time.toSeconds (Posix.FileSys.ST.mtime st), 0)
-      val md = ArchiveFs.posixModeToWord32 st
-    in (SOME mt, SOME (Word32.orb (0wx8000, md))) end
+      val st = ArchiveFs.statMeta diskPath
+    in (SOME (#mtime st), SOME (Word32.orb (0wx8000, #mode st))) end
     handle _ => (NONE, NONE)
 
   fun streamDiskFile (w : SevenZipStream.writer, archiveName : string, diskPath : string) : unit =
@@ -258,13 +263,13 @@ struct
         winAttrs = SOME 0wx20, posixMode = pmOpt
       }
       val ew = SevenZipStream.beginEntry w eh
-      val ins = BinIO.openIn diskPath handle ex => fail (SevenZip.IoError, SOME archiveName, exnMessage ex)
-      fun loop () =
-        let val chunk = BinIO.inputN (ins, 32768)
-        in if Word8Vector.length chunk = 0 then () else (SevenZipStream.writeChunk (ew, Word8VectorSlice.full chunk); loop ()) end
     in
-      (loop (); BinIO.closeIn ins; SevenZipStream.endEntry ew)
-      handle ex => (BinIO.closeIn ins handle _ => (); raise ex)
+      (ignore (ArchiveFs.streamDiskFile {
+         path = diskPath, chunkSize = 32768,
+         onChunk = fn sl => SevenZipStream.writeChunk (ew, sl)
+       });
+       SevenZipStream.endEntry ew)
+      handle ex => fail (SevenZip.IoError, SOME archiveName, exnMessage ex)
     end
 
   fun packDir (opts : pack_options) {sourceDir : string, outPath : string} : unit =

@@ -132,17 +132,7 @@ struct
 
   (* ---- Formatting Helpers ---- *)
 
-  fun tildeToMinus (s : string) : string =
-    let
-      val n = String.size s
-      fun hasTilde i =
-        if i >= n then false
-        else if String.sub (s, i) = #"~" then true
-        else hasTilde (i + 1)
-    in
-      if not (hasTilde 0) then s
-      else String.translate (fn #"~" => "-" | c => String.str c) s
-    end
+  val tildeToMinus = CubeUtil.tildeToMinus
 
   fun intToStr (n : int) : string = tildeToMinus (Int.toString n)
 

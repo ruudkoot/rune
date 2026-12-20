@@ -14,20 +14,32 @@
 structure CoreRuntimeTest =
 struct
   structure C = CodePoint
-  structure D = UnicodeCodePointData
 
   val top = 0x10FFFF
 
   (* the code points tried, each once, in order *)
   val points =
     let
-      fun edges (v : int vector, width) =
-        List.concat (List.tabulate (Vector.length v div width, fn i =>
-          [Vector.sub (v, width * i), Vector.sub (v, width * i + 1)]))
-      val all = List.tabulate (0x100, fn c => c) @ List.tabulate (top div 1999 + 1, fn i => 1999 * i)
-                @ [top] @ edges (D.category (), 3) @ edges (D.upper (), 4) @ edges (D.lower (), 4)
       val seen = Array.array (top + 1, false)
-      val () = List.app (fn c => if c >= 0 andalso c <= top then Array.update (seen, c, true) else ()) all
+      fun mark c = if c >= 0 andalso c <= top then Array.update (seen, c, true) else ()
+      fun scan (c, prevCat, prevUp, prevLo) =
+        if c > top then ()
+        else
+          let
+            val cat = C.category c
+            val up = C.toUpper c - c
+            val lo = C.toLower c - c
+            val () =
+              if c < 0x100 orelse c mod 1999 = 0 orelse c = top then mark c
+              else ()
+            val () =
+              if c > 0 andalso (cat <> prevCat orelse up <> prevUp orelse lo <> prevLo) then
+                (mark (c - 1); mark c)
+              else ()
+          in
+            scan (c + 1, cat, up, lo)
+          end
+      val () = scan (0, C.Unassigned, 0, 0)
     in
       Array.foldri (fn (c, true, acc) => c :: acc | (_, false, acc) => acc) [] seen
     end

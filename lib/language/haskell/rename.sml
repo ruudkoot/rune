@@ -2,7 +2,7 @@
 structure HsRename :> HS_RENAME =
 struct
   structure A = HsAst
-  structure M = HsStringMap
+  structure M = StringMap
   structure Mo = HsModules
 
   type fixity = A.fixity * int
@@ -225,8 +225,8 @@ struct
         let
           fun qualOf k = case CharVector.findi (fn (_, c) => c = #"\t") k of SOME (i, _) => String.substring (k, 1, i - 1)
                                                                        | NONE => ""
-          val qs = M.foldl (fn (k, _, s) => M.insert (s, qualOf k, ())) (M.insert (M.empty, "", ())) (!theScope)
-          val qs = List.map #1 (M.listItems qs)
+          val qs = M.foldli (fn (k, _, s) => M.insert (s, qualOf k, ())) (M.insert (M.empty, "", ())) (!theScope)
+          val qs = List.map #1 (M.toList qs)
         in
           theQualifiers := SOME qs; qs
         end
@@ -470,7 +470,7 @@ struct
   (* the names `env'` binds afresh over `env`, in order of their names,
      each with the name `env'` gives it *)
   fun boundOver (env : env, env' : env) =
-    List.mapPartial (fn (k, v) => if M.find (env, k) = SOME v then NONE else SOME (k, v)) (M.listItems env')
+    List.mapPartial (fn (k, v) => if M.find (env, k) = SOME v then NONE else SOME (k, v)) (M.toList env')
 
   (* Whether a pattern cannot fail, as QualifiedDo asks before it names
      `M.fail`, as GHC 9.4.7's renamer asks it (isIrrefutableHsPat, before
@@ -1016,7 +1016,7 @@ struct
        SOME c =>
          let val k = Mo.key {space = Mo.Value, home = #home c, name = nameOf n}
          in
-           if M.foldl (fn (_, es, found) => found orelse List.exists (fn e => Mo.key e = k) es) false (!theScope) then ()
+           if M.foldli (fn (_, es, found) => found orelse List.exists (fn e => Mo.key e = k) es) false (!theScope) then ()
            else err (spanOf n, "the instance binds `" ^ nameOf n ^ "`, a method of the class `" ^ #name c ^
                                "` that is not in scope (4.3.2)")
          end

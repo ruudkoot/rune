@@ -102,16 +102,13 @@ struct
     end
 
   fun readTextOpt (path : string) : string option =
-    let val ins = TextIO.openIn path
-    in SOME (TextIO.inputAll ins before TextIO.closeIn ins) end
-    handle IO.Io _ => NONE
+    SOME (FileIo.readText path) handle IO.Io _ => NONE
 
   (* Deterministic content fingerprint over the library's and graphics stack's
      source files so edits to plot/draw/svg/font invalidate sourceHash. *)
   fun depFingerprint {libDir : string option, dir : string, runLibraries : string list} : string =
     let
       fun canon p = OS.Path.mkCanonical p
-      fun addUnique (x, acc) = if List.exists (fn y => canon y = canon x) acc then acc else acc @ [x]
       val libDirs =
         case libDir of
           NONE => [dir]
@@ -119,8 +116,15 @@ struct
             let
               val reqs = #libraries (LibraryIndex.index {root = root, dir = dir})
               val deps = LibraryIndex.libraries (root, reqs @ runLibraries)
+              val (_, revAcc) =
+                List.foldl (fn (x, (seen, acc)) =>
+                              let val k = canon x
+                              in if StringSet.member (seen, k) then (seen, acc)
+                                 else (StringSet.add (seen, k), x :: acc)
+                              end)
+                           (StringSet.empty, []) (deps @ [dir])
             in
-              List.foldl addUnique [] (deps @ [dir])
+              List.rev revAcc
             end
       fun libLabel d =
         case libDir of
@@ -142,20 +146,12 @@ struct
              Pickle.feed (h, rel); Pickle.feed (h, "\000");
              Pickle.feed (h, Int.toString (String.size bytes)); Pickle.feed (h, "\000");
              Pickle.feed (h, bytes); Pickle.feed (h, "\000"))
-      fun sortStrings (xs : string list) =
-        let
-          fun merge ([], ys) = ys
-            | merge (xs, []) = xs
-            | merge (x :: xs, y :: ys) = if y < x then y :: merge (x :: xs, ys) else x :: merge (xs, y :: ys)
-          fun split (xs, a, b) = case xs of [] => (a, b) | x :: r => split (r, x :: b, a)
-          fun go [] = [] | go [x] = [x] | go xs = let val (a, b) = split (xs, [], []) in merge (go (List.rev a), go (List.rev b)) end
-        in go xs end
       fun hashLib d =
         let
           val label = libLabel d
           val root = getOpt (libDir, OS.Path.dir d)
           val entries = LibraryIndex.entries {root = root, dir = d}
-          val files = sortStrings (List.map #file entries)
+          val files = ListSort.sort String.compare (List.map #file entries)
         in
           feedFile (label, "library.build", d ^ "/library.build");
           List.app (fn f => feedFile (label, f, d ^ "/" ^ f)) files
@@ -275,7 +271,13 @@ struct
     end
 
   fun distinctStrings (xs : string list) : string list =
-    List.foldl (fn (x, acc) => if List.exists (fn y => y = x) acc then acc else acc @ [x]) [] xs
+    let
+      val (_, revAcc) =
+        List.foldl (fn (x, (seen, acc)) =>
+                      if StringSet.member (seen, x) then (seen, acc)
+                      else (StringSet.add (seen, x), x :: acc))
+                   (StringSet.empty, []) xs
+    in List.rev revAcc end
 
   fun requiredElabLibraries (arts : artifact list) : string list =
     distinctStrings (List.concat (List.map (fn a => #elabLibraries (specOf (#kind a))) arts))
@@ -367,11 +369,12 @@ struct
           else NONE
     end
 
-  fun walkExp (envOpt : Env.env option, stamps : string IntMap.map) (opens : string list list) (e : Ast.exp) (acc : string list) : string list =
+  fun walkExp (envOpt : Env.env option, stamps : string IntMap.map) (opens : string list list) (e : Ast.exp)
+              (acc as (seen : StringSet.set, revAcc : string list)) : StringSet.set * string list =
     let
-      fun add (lbl, acc) = if List.exists (fn x => x = lbl) acc then acc else acc @ [lbl]
-      fun exp opens e acc = walkExp (envOpt, stamps) opens e acc
-      fun dec opens d acc = walkDec (envOpt, stamps) opens d acc
+      fun add (lbl, (s, r)) = if StringSet.member (s, lbl) then (s, r) else (StringSet.add (s, lbl), lbl :: r)
+      fun exp opens e a = walkExp (envOpt, stamps) opens e a
+      fun dec opens d a = walkDec (envOpt, stamps) opens d a
     in
       case e of
         Ast.EScon _ => acc
@@ -410,8 +413,8 @@ struct
           List.foldl (fn ((_, body), a) => exp opens body a) acc mrules
     end
 
-  and walkDec (envOpt : Env.env option, stamps : string IntMap.map) (opens : string list list) (d : Ast.dec) (acc : string list)
-      : string list list * string list =
+  and walkDec (envOpt : Env.env option, stamps : string IntMap.map) (opens : string list list) (d : Ast.dec)
+              (acc : StringSet.set * string list) : string list list * (StringSet.set * string list) =
     let
       fun exp ops e a = walkExp (envOpt, stamps) ops e a
       fun strexp ops se a = walkStrexp (envOpt, stamps) ops se a
@@ -442,7 +445,7 @@ struct
       | _ => (opens, acc)
     end
 
-  and walkStrexp (envOpt, stamps) opens se acc =
+  and walkStrexp (envOpt, stamps) opens se (acc as (seen, revAcc)) =
     case se of
       Ast.StrStruct (ds, _, _) =>
         #2 (List.foldl (fn (d, (ops, a)) => walkDec (envOpt, stamps) ops d a) (opens, acc) ds)
@@ -453,70 +456,40 @@ struct
         in walkStrexp (envOpt, stamps) ops' se' acc' end
     | Ast.StrDynamic _ =>
         let val lbl = "_dynamic"
-        in if List.exists (fn x => x = lbl) acc then acc else acc @ [lbl] end
+        in if StringSet.member (seen, lbl) then acc else (StringSet.add (seen, lbl), lbl :: revAcc) end
     | Ast.StrExport _ =>
         let val lbl = "_export"
-        in if List.exists (fn x => x = lbl) acc then acc else acc @ [lbl] end
+        in if StringSet.member (seen, lbl) then acc else (StringSet.add (seen, lbl), lbl :: revAcc) end
     | Ast.StrId _ => acc
 
   fun lintPurity (e : Ast.exp) : string list =
-    walkExp (NONE, IntMap.empty) [] e []
+    List.rev (#2 (walkExp (NONE, IntMap.empty) [] e (StringSet.empty, [])))
 
   fun lintPurityWithEnv (env : Env.env) (e : Ast.exp) : string list =
-    walkExp (SOME env, forbiddenStamps env) [] e []
+    List.rev (#2 (walkExp (SOME env, forbiddenStamps env) [] e (StringSet.empty, [])))
 
   fun lintProgram (prog : Ast.program) : string list =
-    #2 (List.foldl (fn (d, (ops, a)) => walkDec (NONE, IntMap.empty) ops d a) ([], []) prog)
+    List.rev (#2 (#2 (List.foldl (fn (d, (ops, a)) => walkDec (NONE, IntMap.empty) ops d a) ([], (StringSet.empty, [])) prog)))
 
   fun lintProgramWithEnv (env : Env.env) (prog : Ast.program) : string list =
-    #2 (List.foldl (fn (d, (ops, a)) => walkDec (SOME env, forbiddenStamps env) ops d a) ([], []) prog)
+    List.rev (#2 (#2 (List.foldl (fn (d, (ops, a)) => walkDec (SOME env, forbiddenStamps env) ops d a) ([], (StringSet.empty, [])) prog)))
 
   (* ---- Batched SML + .build program emission ---- *)
 
   fun smlStr (s : string) : string = "\"" ^ String.toString s ^ "\""
 
-  fun makeDirs (path : string) : unit =
-    let
-      val parts = List.filter (fn c => c <> "" andalso c <> ".") (String.fields (fn c => c = #"/") path)
-      fun isDir p = OS.FileSys.isDir p handle OS.SysErr _ => false
-    in
-      ignore
-        (List.foldl
-           (fn (c, prefix) =>
-              let
-                val p =
-                  if prefix = "" then c
-                  else if prefix = "/" then "/" ^ c
-                  else prefix ^ "/" ^ c
-              in
-                (if isDir p then () else OS.FileSys.mkDir p);
-                p
-              end)
-           (if String.isPrefix "/" path then "/" else "")
-           parts)
-    end
+  fun makeDirs (path : string) : unit = FileIo.mkdirs path
 
   fun writeFile (path : string, text : string) : unit =
     let
       val dir = OS.Path.dir path
-      val () = if dir = "" orelse dir = "." then () else makeDirs dir
-      val outs = TextIO.openOut path
+      val () = if dir = "" orelse dir = "." then () else FileIo.mkdirs dir
     in
-      TextIO.output (outs, text);
-      TextIO.closeOut outs
+      FileIo.writeText (path, text)
     end
 
   fun sortArtifacts (arts : artifact list) : artifact list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge ((x : artifact) :: xs, (y : artifact) :: ys) =
-            if #id y < #id x then y :: merge (x :: xs, ys) else x :: merge (xs, y :: ys)
-      fun split (xs, a, b) = case xs of [] => (a, b) | x :: rest => split (rest, x :: b, a)
-      fun go [] = [] | go [x] = [x] | go xs = let val (a, b) = split (xs, [], []) in merge (go (List.rev a), go (List.rev b)) end
-    in
-      go arts
-    end
+    ListSort.sort (fn (a : artifact, b : artifact) => String.compare (#id a, #id b)) arts
 
   fun buildPathOf (smlFile : string) : string =
     if String.isSuffix ".sml" smlFile then
@@ -620,8 +593,8 @@ struct
       fun err msg =
         if List.exists (fn e => e = msg) (!errors) then ()
         else errors := msg :: !errors
-      fun asciiLower s = String.map Char.toLower s
-      fun trim s = T.trim s
+      fun asciiLower s = Ascii.toLower s
+      fun trim s = Ascii.trim s
       fun startsAt (i, p) =
         i + String.size p <= n andalso String.substring (svgBytes, i, String.size p) = p
       fun findSub (pat, from) =

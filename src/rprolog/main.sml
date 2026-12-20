@@ -17,11 +17,11 @@ struct
     print ("rprolog " ^ Config.version ^ " (identity " ^ Config.identity ^ ")\n")
 
   fun validateDumpAfter () : unit =
-    List.app (fn s =>
-      if s = "all" orelse List.exists (fn t => t = s) O.stages then ()
-      else raise O.Usage ("--dump-after: unknown stage " ^ s
-                          ^ " (valid: " ^ String.concatWith ", " O.stages ^ ")"))
-      (!Pass.dumpAfter)
+    case BackendCli.validateDumpAfter {valid = O.stages, requested = !Pass.dumpAfter} of
+      SOME s =>
+        raise O.Usage ("--dump-after: unknown stage " ^ s
+                       ^ " (valid: " ^ String.concatWith ", " O.stages ^ ")")
+    | NONE => ()
 
   fun hasBatchOnlyFlag (opts : O.options) : bool =
     Option.isSome (#output opts)
@@ -57,11 +57,7 @@ struct
       else if #identity opts then (print (Config.identity ^ "\n"); 0)
       else
         case #pruneStore opts of
-          SOME dir =>
-            let val n = RprologStore.dropOthers (dir, Config.identity) in
-              print ("rprolog: " ^ Int.toString n ^ " other configurations dropped from " ^ dir ^ "\n");
-              0
-            end
+          SOME dir => StoreCli.runPruneStore {tool = "rprolog", dir = dir, identity = Config.identity}
         | NONE =>
             let
               val () = validateDumpAfter ()

@@ -1,6 +1,6 @@
 # signature HS_FOREIGN
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **HS_FOREIGN**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; **HS_FOREIGN**
 
 |  |  |
 | --- | --- |

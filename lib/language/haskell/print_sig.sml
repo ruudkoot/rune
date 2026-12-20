@@ -12,7 +12,7 @@
    and white space before it. A node with no annotation, which a tool made,
    is printed by `exact` as `explicit` prints it.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_PRINT =
 sig
   (* `explicit m` is `m` with every block in braces. *)

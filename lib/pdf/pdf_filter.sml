@@ -262,7 +262,9 @@ struct
 
   fun applyPredictorIfAny (st : PdfCos.store, parmsOpt : (string * PdfCos.obj) list option,
                            data : Word8Vector.vector) : Word8Vector.vector =
-    case parmsOpt of
+    if Word8Vector.length data = 0 then data
+    else
+      case parmsOpt of
       NONE => data
     | SOME d =>
         let
@@ -301,6 +303,7 @@ struct
   fun decodeCcitt (st : PdfCos.store, maxOut : int, parmsOpt : (string * PdfCos.obj) list option,
                    data : Word8Vector.vector) : Word8Vector.vector =
     let
+      val () = validateLimitOpt (SOME maxOut)
       val d = case parmsOpt of SOME x => x | NONE => []
       val k = resolveDictInt (st, d, "K", 0)
       val mode =
@@ -308,6 +311,9 @@ struct
         else if k = 0 then Ccitt.Group3_1D
         else Ccitt.Group3_2D k
       val cols = resolveDictInt (st, d, "Columns", 1728)
+      val () =
+        if cols <= 0 then failFilter NONE "non-positive /Columns in CCITTFaxDecode"
+        else ()
       val rowsRaw = resolveDictInt (st, d, "Rows", 0)
       val rows =
         if rowsRaw < 0 then failFilter NONE "negative /Rows in CCITTFaxDecode"

@@ -1,14 +1,21 @@
 {
  "signatures": {
   "BLAKE2": {
-   "doc": "RFC 7693 BLAKE2 cryptographic hash and keyed MAC (`Blake2b` and `Blake2s`).\n\n",
+   "doc": "Harmonized RFC 7693 BLAKE2 interface aligned with `DIGEST`.\n\n",
    "page": "sig/BLAKE2.md",
    "members": [
     {
      "kind": "val",
+     "name": "name",
+     "spec": "val name : string",
+     "doc": "Standard algorithm name (`\"BLAKE2b\"` or `\"BLAKE2s\"`).\n\n",
+     "page": "sig/BLAKE2.md#val-name"
+    },
+    {
+     "kind": "val",
      "name": "maxOutLen",
      "spec": "val maxOutLen : int",
-     "doc": "Maximum output digest size in bytes (`64` for BLAKE2b, `32` for BLAKE2s).\n\n",
+     "doc": "Maximum digest size in bytes (`64` for BLAKE2b, `32` for BLAKE2s).\n\n",
      "page": "sig/BLAKE2.md#val-maxoutlen"
     },
     {
@@ -29,43 +36,64 @@
      "kind": "type",
      "name": "context",
      "spec": "type context",
-     "doc": "Immutable running BLAKE2 hash context.\n\n",
+     "doc": "Immutable running BLAKE2 context.\n\n",
      "page": "sig/BLAKE2.md#type-context"
     },
     {
      "kind": "val",
      "name": "init",
      "spec": "val init : {outLen : int, key : Word8Vector.vector} -> context",
-     "doc": "`init {outLen, key}` initializes a BLAKE2 context producing `outLen` bytes (`1..maxOutLen`) with optional `key` (`0..maxKeyLen`).\n\n**Raises** `Size` if `outLen` or `key` length is out of range.\n\n",
+     "doc": "`init {outLen, key}` initializes a BLAKE2 context producing `outLen` bytes with optional `key`.\n\n**Raises** `Size` if `outLen` or `key` length is out of range.\n\n",
      "page": "sig/BLAKE2.md#val-init"
     },
     {
      "kind": "val",
-     "name": "updateBytes",
-     "spec": "val updateBytes : context * Word8Vector.vector -> context",
-     "doc": "`updateBytes (c, v)` feeds `Word8Vector.vector` `v` into `c`.\n\n",
-     "page": "sig/BLAKE2.md#val-updatebytes"
+     "name": "update",
+     "spec": "val update : context * Word8Vector.vector -> context",
+     "doc": "`update (c, v)` absorbs byte vector `v` into `c`.\n\n",
+     "page": "sig/BLAKE2.md#val-update"
     },
     {
      "kind": "val",
      "name": "updateSlice",
      "spec": "val updateSlice : context * Word8VectorSlice.slice -> context",
-     "doc": "`updateSlice (c, sl)` feeds `Word8VectorSlice.slice` `sl` into `c`.\n\n",
+     "doc": "`updateSlice (c, sl)` absorbs slice `sl` into `c`.\n\n",
      "page": "sig/BLAKE2.md#val-updateslice"
     },
     {
      "kind": "val",
-     "name": "finishBytes",
-     "spec": "val finishBytes : context -> Word8Vector.vector",
-     "doc": "`finishBytes c` finalizes `c` and returns the digest vector of length `outLen`.\n\n",
-     "page": "sig/BLAKE2.md#val-finishbytes"
+     "name": "updateString",
+     "spec": "val updateString : context * string -> context",
+     "doc": "`updateString (c, s)` absorbs raw string bytes `s` into `c`.\n\n",
+     "page": "sig/BLAKE2.md#val-updatestring"
     },
     {
      "kind": "val",
-     "name": "hash",
-     "spec": "val hash : {outLen : int, key : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
-     "doc": "`hash {outLen, key, data}` computes the BLAKE2 digest or keyed MAC of `data` in one shot.\n\n**Example** `Word8Vector.length (Blake2b.hash {outLen = 32, key = Word8Vector.fromList [], data = Word8Vector.fromList []}) = 32`\n\n",
-     "page": "sig/BLAKE2.md#val-hash"
+     "name": "finish",
+     "spec": "val finish : context -> Word8Vector.vector",
+     "doc": "`finish c` finalizes `c` and returns the `outLen`\\-byte digest vector.\n\n",
+     "page": "sig/BLAKE2.md#val-finish"
+    },
+    {
+     "kind": "val",
+     "name": "finishHex",
+     "spec": "val finishHex : context -> string",
+     "doc": "`finishHex c` finalizes `c` and returns the digest as lowercase hex.\n\n",
+     "page": "sig/BLAKE2.md#val-finishhex"
+    },
+    {
+     "kind": "val",
+     "name": "digest",
+     "spec": "val digest : {outLen : int, key : Word8Vector.vector, data : Word8Vector.vector} -> Word8Vector.vector",
+     "doc": "`digest {outLen, key, data}` computes the BLAKE2 digest or keyed MAC in one shot.\n\n**Example** `Word8Vector.length (Blake2b.digest {outLen = 32, key = Word8Vector.fromList [], data = Word8Vector.fromList []}) = 32`\n\n",
+     "page": "sig/BLAKE2.md#val-digest"
+    },
+    {
+     "kind": "val",
+     "name": "digestHex",
+     "spec": "val digestHex : {outLen : int, key : Word8Vector.vector, data : Word8Vector.vector} -> string",
+     "doc": "`digestHex {outLen, key, data}` computes the BLAKE2 digest as lowercase hex.\n\n",
+     "page": "sig/BLAKE2.md#val-digesthex"
     }
    ]
   },
@@ -139,92 +167,106 @@
    ]
   },
   "DIGEST": {
-   "doc": "Extended streaming cryptographic digest signature supporting both `string` and `Word8Vector.vector`.\n\n",
+   "doc": "Harmonized `Word8Vector.vector`\\-primary streaming cryptographic digest\ninterface (`DIGEST`), aligning `Sha256`, `Sha512`, `Sha3`, `Sha1`, and\n`Md5` with `HMAC` and `BLAKE2`.\n\n",
    "page": "sig/DIGEST.md",
    "members": [
     {
      "kind": "val",
      "name": "name",
      "spec": "val name : string",
-     "doc": "The algorithm's standard name (e.g. `\"SHA-256\"`, `\"MD5\"`).\n\n",
+     "doc": "Standard algorithm name (e.g. `\"SHA-256\"`).\n\n",
      "page": "sig/DIGEST.md#val-name"
     },
     {
      "kind": "val",
      "name": "size",
      "spec": "val size : int",
-     "doc": "The digest output size in bytes (32 for SHA-256, 16 for MD5).\n\n",
+     "doc": "Digest output length in bytes.\n\n",
      "page": "sig/DIGEST.md#val-size"
     },
     {
      "kind": "val",
      "name": "blockSize",
      "spec": "val blockSize : int",
-     "doc": "The compression block size in bytes (64 for SHA-256 and MD5).\n\n",
+     "doc": "Compression block size in bytes.\n\n",
      "page": "sig/DIGEST.md#val-blocksize"
     },
     {
      "kind": "type",
      "name": "context",
      "spec": "type context",
-     "doc": "Immutable running hash state.\n\n",
+     "doc": "Immutable running hash context.\n\n",
      "page": "sig/DIGEST.md#type-context"
     },
     {
      "kind": "val",
      "name": "empty",
      "spec": "val empty : context",
-     "doc": "Fresh initial context before reading any message bytes.\n\n",
+     "doc": "Fresh initial context before absorbing any bytes.\n\n",
      "page": "sig/DIGEST.md#val-empty"
     },
     {
      "kind": "val",
      "name": "update",
-     "spec": "val update : context * string -> context",
-     "doc": "`update (c, s)` feeds raw string bytes `s` into `c`.\n\n",
+     "spec": "val update : context * Word8Vector.vector -> context",
+     "doc": "`update (c, v)` feeds byte vector `v` into `c`.\n\n",
      "page": "sig/DIGEST.md#val-update"
-    },
-    {
-     "kind": "val",
-     "name": "updateBytes",
-     "spec": "val updateBytes : context * Word8Vector.vector -> context",
-     "doc": "`updateBytes (c, v)` feeds `Word8Vector.vector` `v` into `c`.\n\n",
-     "page": "sig/DIGEST.md#val-updatebytes"
     },
     {
      "kind": "val",
      "name": "updateSlice",
      "spec": "val updateSlice : context * Word8VectorSlice.slice -> context",
-     "doc": "`updateSlice (c, sl)` feeds `Word8VectorSlice.slice` `sl` into `c` without copying.\n\n",
+     "doc": "`updateSlice (c, sl)` feeds immutable byte slice `sl` into `c` without copying.\n\n",
      "page": "sig/DIGEST.md#val-updateslice"
     },
     {
      "kind": "val",
+     "name": "updateString",
+     "spec": "val updateString : context * string -> context",
+     "doc": "`updateString (c, s)` feeds raw string bytes `s` into `c`.\n\n",
+     "page": "sig/DIGEST.md#val-updatestring"
+    },
+    {
+     "kind": "val",
      "name": "finish",
-     "spec": "val finish : context -> string",
-     "doc": "`finish c` finalizes `c` and returns the raw digest byte string.\n\n",
+     "spec": "val finish : context -> Word8Vector.vector",
+     "doc": "`finish c` finalizes `c` and returns the raw `size`\\-byte digest vector.\n\n",
      "page": "sig/DIGEST.md#val-finish"
     },
     {
      "kind": "val",
-     "name": "finishBytes",
-     "spec": "val finishBytes : context -> Word8Vector.vector",
-     "doc": "`finishBytes c` finalizes `c` and returns the raw digest as a `Word8Vector.vector`.\n\n",
-     "page": "sig/DIGEST.md#val-finishbytes"
+     "name": "finishHex",
+     "spec": "val finishHex : context -> string",
+     "doc": "`finishHex c` finalizes `c` and returns the lowercase hexadecimal digest string.\n\n",
+     "page": "sig/DIGEST.md#val-finishhex"
     },
     {
      "kind": "val",
      "name": "digest",
-     "spec": "val digest : string -> string",
-     "doc": "`digest s` hashes raw byte string `s` in one shot.\n\n**Example** `String.size (Md5.digest \"\") = 16 andalso Char.ord (String.sub (Md5.digest \"\", 0)) = 0xd4`\n\n",
+     "spec": "val digest : Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`digest v` hashes byte vector `v` in one shot.\n\n**Example** `Word8Vector.length (Sha256.digest (Byte.stringToBytes \"\")) = Sha256.size`\n\n",
      "page": "sig/DIGEST.md#val-digest"
     },
     {
      "kind": "val",
-     "name": "digestBytes",
-     "spec": "val digestBytes : Word8Vector.vector -> Word8Vector.vector",
-     "doc": "`digestBytes v` hashes `Word8Vector.vector` `v` in one shot.\n\n",
-     "page": "sig/DIGEST.md#val-digestbytes"
+     "name": "digestSlice",
+     "spec": "val digestSlice : Word8VectorSlice.slice -> Word8Vector.vector",
+     "doc": "`digestSlice sl` hashes slice `sl` in one shot without copying.\n\n",
+     "page": "sig/DIGEST.md#val-digestslice"
+    },
+    {
+     "kind": "val",
+     "name": "digestString",
+     "spec": "val digestString : string -> Word8Vector.vector",
+     "doc": "`digestString s` hashes raw string bytes `s` and returns raw digest bytes.\n\n",
+     "page": "sig/DIGEST.md#val-digeststring"
+    },
+    {
+     "kind": "val",
+     "name": "digestHex",
+     "spec": "val digestHex : Word8Vector.vector -> string",
+     "doc": "`digestHex v` hashes byte vector `v` and returns the lowercase hexadecimal digest string.\n\n",
+     "page": "sig/DIGEST.md#val-digesthex"
     }
    ]
   },
@@ -263,50 +305,64 @@
    ]
   },
   "HMAC": {
-   "doc": "RFC 2104 HMAC (`HMAC`) with `Word8Vector.vector` primary operations and\nincremental streaming state (`init`, `updateSlice`, `update`, `finish`).\n\n",
+   "doc": "Harmonized `Word8Vector.vector`\\-primary streaming HMAC interface.\n\n",
    "page": "sig/HMAC.md",
    "members": [
     {
      "kind": "type",
-     "name": "state",
-     "spec": "type state",
-     "doc": "Streaming HMAC state.\n\n",
-     "page": "sig/HMAC.md#type-state"
+     "name": "context",
+     "spec": "type context",
+     "doc": "Immutable running HMAC context.\n\n",
+     "page": "sig/HMAC.md#type-context"
     },
     {
      "kind": "val",
      "name": "size",
      "spec": "val size : int",
-     "doc": "Output MAC length in bytes (equals the underlying digest size).\n\n",
+     "doc": "Output MAC length in bytes.\n\n",
      "page": "sig/HMAC.md#val-size"
     },
     {
      "kind": "val",
      "name": "init",
-     "spec": "val init : Word8Vector.vector -> state",
-     "doc": "`init key` initializes a streaming HMAC state keyed by `key`.\n\n",
+     "spec": "val init : Word8Vector.vector -> context",
+     "doc": "`init key` initializes a streaming HMAC context keyed by `key`.\n\n",
      "page": "sig/HMAC.md#val-init"
     },
     {
      "kind": "val",
-     "name": "updateSlice",
-     "spec": "val updateSlice : state * Word8VectorSlice.slice -> state",
-     "doc": "`updateSlice (st, sl)` absorbs slice `sl` into `st`.\n\n",
-     "page": "sig/HMAC.md#val-updateslice"
-    },
-    {
-     "kind": "val",
      "name": "update",
-     "spec": "val update : state * Word8Vector.vector -> state",
-     "doc": "`update (st, v)` absorbs byte vector `v` into `st`.\n\n",
+     "spec": "val update : context * Word8Vector.vector -> context",
+     "doc": "`update (c, v)` absorbs byte vector `v` into `c`.\n\n",
      "page": "sig/HMAC.md#val-update"
     },
     {
      "kind": "val",
+     "name": "updateSlice",
+     "spec": "val updateSlice : context * Word8VectorSlice.slice -> context",
+     "doc": "`updateSlice (c, sl)` absorbs slice `sl` into `c`.\n\n",
+     "page": "sig/HMAC.md#val-updateslice"
+    },
+    {
+     "kind": "val",
+     "name": "updateString",
+     "spec": "val updateString : context * string -> context",
+     "doc": "`updateString (c, s)` absorbs raw string bytes `s` into `c`.\n\n",
+     "page": "sig/HMAC.md#val-updatestring"
+    },
+    {
+     "kind": "val",
      "name": "finish",
-     "spec": "val finish : state -> Word8Vector.vector",
-     "doc": "`finish st` returns the finalized `size`\\-byte MAC.\n\n",
+     "spec": "val finish : context -> Word8Vector.vector",
+     "doc": "`finish c` returns the finalized `size`\\-byte MAC vector.\n\n",
      "page": "sig/HMAC.md#val-finish"
+    },
+    {
+     "kind": "val",
+     "name": "finishHex",
+     "spec": "val finishHex : context -> string",
+     "doc": "`finishHex c` returns the finalized MAC as lowercase hex.\n\n",
+     "page": "sig/HMAC.md#val-finishhex"
     },
     {
      "kind": "val",
@@ -324,9 +380,16 @@
     },
     {
      "kind": "val",
+     "name": "macHex",
+     "spec": "val macHex : {key : Word8Vector.vector, message : Word8Vector.vector} -> string",
+     "doc": "`macHex {key, message}` computes the MAC and encodes it as lowercase hex.\n\n",
+     "page": "sig/HMAC.md#val-machex"
+    },
+    {
+     "kind": "val",
      "name": "macString",
-     "spec": "val macString : {key : string, message : string} -> string",
-     "doc": "`macString {key, message}` computes the MAC over raw byte strings.\n\n",
+     "spec": "val macString : {key : string, message : string} -> Word8Vector.vector",
+     "doc": "`macString {key, message}` computes the raw MAC over string inputs and returns raw bytes.\n\n",
      "page": "sig/HMAC.md#val-macstring"
     }
    ]

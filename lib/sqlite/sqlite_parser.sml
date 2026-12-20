@@ -332,6 +332,13 @@ struct
   val precCollate : int = 100
   val precUnary : int = 110
 
+  fun errorAtPos (p : SourcePos.pos, msg : string) : 'a =
+    raise ParseError
+      {offset = IntInf.toInt (#byteOffset p), line = #line p, col = #column p, message = msg}
+
+  fun errorAt (tok : L.token, msg : string) : 'a =
+    errorAtPos (#startPos (#span tok), msg)
+
   fun parseHexInt64 (tok : L.token, s : string) : Int64.int =
     let
       val hexDigits = String.extract (s, 2, NONE)
@@ -342,9 +349,7 @@ struct
       val trimmed = stripLeadingZeros (0, String.size hexDigits)
     in
       if String.size trimmed > 16 then
-        raise ParseError
-          {offset = #startOff tok, line = #line tok, col = #col tok,
-           message = "hexadecimal integer literal too big"}
+        errorAt (tok, "hexadecimal integer literal too big")
       else
         let
           fun loop (i, n, acc : Word64.word) =
@@ -353,9 +358,7 @@ struct
               case Hex.digitVal (String.sub (trimmed, i)) of
                 SOME d => loop (i + 1, n, Word64.+ (Word64.<< (acc, 0w4), Word64.fromInt d))
               | NONE =>
-                  raise ParseError
-                    {offset = #startOff tok, line = #line tok, col = #col tok,
-                     message = "invalid hexadecimal literal"}
+                  errorAt (tok, "invalid hexadecimal literal")
           val w = loop (0, String.size trimmed, 0w0)
         in
           Int64.fromLarge (Word64.toLargeIntX w)
@@ -396,10 +399,7 @@ struct
     in
       case Real.fromString smlStr of
         SOME r => if Real.isNan r then SqliteValue.Null else SqliteValue.Real r
-      | NONE =>
-          raise ParseError
-            {offset = #startOff tok, line = #line tok, col = #col tok,
-             message = "invalid real literal"}
+      | NONE => errorAt (tok, "invalid real literal")
     end
 
   fun parseIntLexeme (tok : L.token, s : string) : SqliteValue.value =
@@ -411,10 +411,7 @@ struct
         SOME v =>
           if v <= maxInt64Inf then SqliteValue.Int (Int64.fromLarge v)
           else parseRealLexeme (tok, s)
-      | NONE =>
-          raise ParseError
-            {offset = #startOff tok, line = #line tok, col = #col tok,
-             message = "invalid integer literal"}
+      | NONE => errorAt (tok, "invalid integer literal")
 
   fun isNegInt64Min (s : string) : bool =
     case IntInf.fromString s of
@@ -457,10 +454,6 @@ struct
     in
       if !p + 1 < len then p := !p + 1 else ()
     end
-
-  fun errorAt (tok : L.token, msg : string) : 'a =
-    raise ParseError
-      {offset = #startOff tok, line = #line tok, col = #col tok, message = msg}
 
   fun errorHere (st : parser_state, msg : string) : 'a =
     errorAt (curTok st, msg)
@@ -1801,6 +1794,12 @@ struct
   fun parseIfExists (st : parser_state) : bool =
     if eatKw (st, "IF") then (expectKw (st, "EXISTS"); true) else false
 
+  fun tokStartOff (t : L.token) : int =
+    IntInf.toInt (#byteOffset (#startPos (#span t)))
+
+  fun tokEndOff (t : L.token) : int =
+    IntInf.toInt (#byteOffset (#endPos (#span t)))
+
   fun parseVtabArgs (st : parser_state) : string list =
     if not (eatLParen st) then []
     else if eatRParen st then []
@@ -1814,7 +1813,7 @@ struct
               L.TokEof => errorAt (tok, "unterminated virtual table argument list")
             | L.TokLParen =>
                 let val startTok = case argStartTokOpt of SOME t => t | NONE => tok
-                in advance st; loop (SOME startTok, parenDepth + 1, #endOff tok, acc)
+                in advance st; loop (SOME startTok, parenDepth + 1, tokEndOff tok, acc)
                 end
             | L.TokRParen =>
                 if parenDepth = 0 then
@@ -1823,7 +1822,9 @@ struct
                       case argStartTokOpt of
                         NONE => ""
                       | SOME startTok =>
-                          Ascii.trim (String.substring (src, #startOff startTok, prevEnd - #startOff startTok))
+                          let val sOff = tokStartOff startTok
+                          in Ascii.trim (String.substring (src, sOff, prevEnd - sOff))
+                          end
                     val nextAcc = if argStr = "" then acc else argStr :: acc
                   in
                     advance st;
@@ -1831,7 +1832,7 @@ struct
                   end
                 else
                   let val startTok = case argStartTokOpt of SOME t => t | NONE => tok
-                  in advance st; loop (SOME startTok, parenDepth - 1, #endOff tok, acc)
+                  in advance st; loop (SOME startTok, parenDepth - 1, tokEndOff tok, acc)
                   end
             | L.TokComma =>
                 if parenDepth = 0 then
@@ -1840,23 +1841,25 @@ struct
                       case argStartTokOpt of
                         NONE => ""
                       | SOME startTok =>
-                          Ascii.trim (String.substring (src, #startOff startTok, prevEnd - #startOff startTok))
+                          let val sOff = tokStartOff startTok
+                          in Ascii.trim (String.substring (src, sOff, prevEnd - sOff))
+                          end
                     val () = if argStr = "" then errorAt (tok, "empty virtual table argument") else ()
                   in
                     advance st;
-                    loop (NONE, 0, #endOff tok, argStr :: acc)
+                    loop (NONE, 0, tokEndOff tok, argStr :: acc)
                   end
                 else
                   let val startTok = case argStartTokOpt of SOME t => t | NONE => tok
-                  in advance st; loop (SOME startTok, parenDepth, #endOff tok, acc)
+                  in advance st; loop (SOME startTok, parenDepth, tokEndOff tok, acc)
                   end
             | _ =>
                 let val startTok = case argStartTokOpt of SOME t => t | NONE => tok
-                in advance st; loop (SOME startTok, parenDepth, #endOff tok, acc)
+                in advance st; loop (SOME startTok, parenDepth, tokEndOff tok, acc)
                 end
           end
       in
-        loop (NONE, 0, #startOff (curTok st), [])
+        loop (NONE, 0, tokStartOff (curTok st), [])
       end
 
   fun parseCreate (st : parser_state) : stmt =
@@ -2195,7 +2198,7 @@ struct
 
   fun tokenizeOrRaise (sql : string) : L.token list =
     L.tokenize sql
-    handle L.LexError e => raise ParseError e
+    handle L.LexError {pos, message} => errorAtPos (pos, message)
 
   fun parseWithDepth (maxDepth : int) (sql : string) : stmt list =
     let
@@ -2222,9 +2225,8 @@ struct
   fun parseOneWithDepth (maxDepth : int) (sql : string) : stmt =
     case parseWithDepth maxDepth sql of
       [s] => s
-    | [] => raise ParseError {offset = 0, line = 1, col = 1, message = "empty SQL input"}
-    | _ :: _ =>
-        raise ParseError {offset = 0, line = 1, col = 1, message = "expected a single SQL statement"}
+    | [] => errorAtPos (SourcePos.start, "empty SQL input")
+    | _ :: _ => errorAtPos (SourcePos.start, "expected a single SQL statement")
 
   fun parseExprWithDepth (maxDepth : int) (sql : string) : expr =
     let

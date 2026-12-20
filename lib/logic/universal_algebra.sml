@@ -5,12 +5,12 @@
 (* Implements: UNIVERSAL_ALGEBRA *)
 structure UniversalAlgebra :> UNIVERSAL_ALGEBRA =
 struct
-  structure SortMap = LogicMaps.SortMap
-  structure SortSet = LogicMaps.SortSet
-  structure SymMap = LogicMaps.SymMap
-  structure SymSet = LogicMaps.SymSet
-  structure VarMap = LogicMaps.VarMap
-  structure TermMap = LogicMaps.TermMap
+  structure SortMap = LogicUtil.SortMap
+  structure SortSet = LogicUtil.SortSet
+  structure SymMap = LogicUtil.SymMap
+  structure SymSet = LogicUtil.SymSet
+  structure VarMap = LogicUtil.VarMap
+  structure TermMap = LogicUtil.TermMap
 
   fun compareIntList ([], []) = EQUAL
     | compareIntList ([], _ :: _) = LESS

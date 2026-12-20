@@ -26,7 +26,7 @@ the signature names and no others.
 | [`Asn1Pos`](str/Asn1Pos.md) | :> | [`ASN1_POS`](sig/ASN1_POS.md) |  |  | [lib/asn1/asn1\_pos.sml](../../../lib/asn1/asn1_pos.sml) |
 | [`Asn1Schema`](str/Asn1Schema.md) | :> | [`ASN1_SCHEMA`](sig/ASN1_SCHEMA.md) |  |  | [lib/asn1/asn1\_schema.sml](../../../lib/asn1/asn1_schema.sml) |
 | [`Asn1SchemaCursor`](str/Asn1SchemaCursor.md) | :> | [`ASN1_SCHEMA_CURSOR`](sig/ASN1_SCHEMA_CURSOR.md) |  |  | [lib/asn1/asn1\_schema\_cursor.sml](../../../lib/asn1/asn1_schema_cursor.sml) |
-| [`Asn1SchemaDoc`](str/Asn1SchemaDoc.md) | :> | [`ASN1_SCHEMA_DOC`](sig/ASN1_SCHEMA_DOC.md) |  |  | [lib/asn1/asn1\_schema\_doc.sml](../../../lib/asn1/asn1_schema_doc.sml) |
+| [`Asn1SchemaDoc`](str/Asn1SchemaDoc.md) | : | [`ASN1_SCHEMA_DOC`](sig/ASN1_SCHEMA_DOC.md) |  |  | [lib/asn1/asn1\_schema\_doc.sml](../../../lib/asn1/asn1_schema_doc.sml) |
 | [`Asn1Stream`](str/Asn1Stream.md) | :> | [`ASN1_STREAM`](sig/ASN1_STREAM.md) |  |  | [lib/asn1/asn1\_stream.sml](../../../lib/asn1/asn1_stream.sml) |
 | [`Asn1Tag`](str/Asn1Tag.md) | :> | [`ASN1_TAG`](sig/ASN1_TAG.md) |  |  | [lib/asn1/asn1\_tag.sml](../../../lib/asn1/asn1_tag.sml) |
 | [`Asn1Time`](str/Asn1Time.md) | :> | [`ASN1_TIME`](sig/ASN1_TIME.md) |  |  | [lib/asn1/asn1\_time.sml](../../../lib/asn1/asn1_time.sml) |

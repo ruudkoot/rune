@@ -69,7 +69,9 @@ struct
     | Ty.App _ => Unknown
     | Ty.Forall (_, b) => ofTy consOf b
     | Ty.Con (stamp, _, _) =>
-        if List.exists (fn s => s = stamp) immediates then Imm
+        if List.exists (fn s => s = stamp) immediates
+           orelse Types.isInt64Stamp stamp orelse Types.isWord64Stamp stamp
+        then Imm
         else if stamp = #stamp Types.stringTycon orelse stamp = #stamp Types.bytearrayTycon then Opaque "bytes"
         else if stamp = #stamp Types.realarrayTycon then Opaque "reals"
         else if stamp = #stamp Types.exnTycon then Opaque "exception"
@@ -111,7 +113,7 @@ struct
   fun add (s as (n, m) : set, t) = if IntMap.member (m, t) then s else (n + 1, IntMap.insert (m, t, ()))
   fun drop (s as (n, m) : set, t) = if IntMap.member (m, t) then (n - 1, IntMap.remove (m, t)) else s
   fun ofList ts = List.foldl (fn (t, s) => add (s, t)) empty ts
-  fun keys ((_, m) : set) = IntMap.listKeys m
+  fun keys ((_, m) : set) = IntMap.keys m
   fun foldSet f acc ((_, m) : set) = IntMap.foldli (fn (t, (), acc) => f (t, acc)) acc m
   (* each of these walks the smaller set, and finds in the larger *)
   fun setUnion (a : set, b : set) = if #1 a < #1 b then foldSet (fn (t, s) => add (s, t)) b a else foldSet (fn (t, s) => add (s, t)) a b
@@ -221,14 +223,14 @@ struct
     let
       fun bug msg = Error.bug msg
       (* each datatype's tags, by its stamp, once *)
-      val consMemo : int list option IntTable.table = IntTable.table 64
+      val consMemo : int list option StampTable.table = StampTable.table 64
       fun consOf (stamp : int) : int list option =
-        case IntTable.find (consMemo, stamp) of
+        case StampTable.find (consMemo, stamp) of
           SOME c => c
         | NONE =>
             let
               val c = Option.map (fn {cons, ...} => List.tabulate (Vector.length cons, fn tag => tag)) (Ty.datatypeOf stamp)
-            in IntTable.insert (consMemo, stamp, c); c end
+            in StampTable.insert (consMemo, stamp, c); c end
       (* the tags of a datatype's constructors, where it has more than one
          and its layout is its own *)
       fun tagsOf (stamp : int) : int list option =
@@ -238,29 +240,29 @@ struct
             if Ty.isOpen stamp then NONE
             else case consOf stamp of SOME (ts as _ :: _ :: _) => SOME ts | _ => NONE
       (* tagsOf's, as tags a value may have, once *)
-      val universes : tags option IntTable.table = IntTable.table 64
+      val universes : tags option StampTable.table = StampTable.table 64
       fun universe (stamp : int) : tags option =
-        case IntTable.find (universes, stamp) of
+        case StampTable.find (universes, stamp) of
           SOME u => u
         | NONE => let val u = Option.map (fn ts => if List.all (fn t => t >= 0 andalso t < bitTags) ts
                                                    then Bits (List.foldl (fn (t, w) => Word.orb (w, bit t)) 0w0 ts)
                                                    else AllBut ((stamp, ofList ts), empty))
                                          (tagsOf stamp)
-                  in IntTable.insert (universes, stamp, u); u end
+                  in StampTable.insert (universes, stamp, u); u end
       val ofTy = ofTy consOf
       (* the shapes of a constructor's fields as its datatype declares them,
          where its layout is the declaration's: n of them, for one laid out
          flat; one, its argument, for one boxed *)
       (* by stamp, then tag: no int need hold the two together *)
-      val declMemo : shape list option IntMap.map IntTable.table = IntTable.table 64
+      val declMemo : shape list option IntMap.map StampTable.table = StampTable.table 64
       (* each datatype's layout by tag, the first of a tag in Ty.layoutOf's
          list, made once (big-adts, M8: a search of the list for each tag
          was quadratic in a datatype's constructors) *)
-      val layoutMemo : (int * int option) option vector IntTable.table = IntTable.table 64
+      val layoutMemo : (int * int option) option vector StampTable.table = StampTable.table 64
       fun layoutAt (stamp : int, tag : int) : (int * int option) option =
         let
           val v =
-            case IntTable.find (layoutMemo, stamp) of
+            case StampTable.find (layoutMemo, stamp) of
               SOME v => v
             | NONE =>
                 let
@@ -269,10 +271,10 @@ struct
                   val () = List.app (fn (x as (t, _)) => if t >= 0 andalso not (isSome (Array.sub (a, t))) then Array.update (a, t, SOME x)
                                                          else ()) l
                   val v = Array.vector a
-                in IntTable.insert (layoutMemo, stamp, v); v end
+                in StampTable.insert (layoutMemo, stamp, v); v end
         in if tag >= 0 andalso tag < Vector.length v then Vector.sub (v, tag) else NONE end
       fun declared (stamp : int, tag : int) : shape list option =
-        case Option.mapPartial (fn m => IntMap.find (m, tag)) (IntTable.find (declMemo, stamp)) of
+        case Option.mapPartial (fn m => IntMap.find (m, tag)) (StampTable.find (declMemo, stamp)) of
           SOME d => d
         | NONE =>
             let
@@ -288,23 +290,23 @@ struct
                      | _ => NONE)
                 | _ => NONE
             in
-              IntTable.insert (declMemo, stamp, IntMap.insert (case IntTable.find (declMemo, stamp) of SOME m => m | NONE => IntMap.empty,
+              StampTable.insert (declMemo, stamp, IntMap.insert (case StampTable.find (declMemo, stamp) of SOME m => m | NONE => IntMap.empty,
                                                                tag, d));
               d
             end
       val shaped = ref 0
       val unshaped = ref 0
-      val byId : func IntTable.table = IntTable.table 256
-      val () = List.app (fn (f : func) => IntTable.insert (byId, #id f, f)) p
+      val byId : func StampTable.table = StampTable.table 256
+      val () = List.app (fn (f : func) => StampTable.insert (byId, #id f, f)) p
       fun named (f : func) = "function f" ^ Int.toString (#id f) ^ " (" ^ #name f ^ ")"
       fun v x = "v" ^ Int.toString x
 
       (* each function's shapes, by variable: its type's, else what makes it,
          which agrees with its type *)
       (* and what made each of its variables *)
-      val shapesOf : (shape vector * operation option array) IntTable.table = IntTable.table 256
+      val shapesOf : (shape vector * operation option array) StampTable.table = StampTable.table 256
       fun info (f : func) : shape vector * operation option array =
-        case IntTable.find (shapesOf, #id f) of
+        case StampTable.find (shapesOf, #id f) of
           SOME s => s
         | NONE =>
             let
@@ -328,14 +330,14 @@ struct
                                        | _ => ()) instrs)
                          (#blocks f)
               val s = (Array.vector a, makes)
-            in IntTable.insert (shapesOf, #id f, s); s end
+            in StampTable.insert (shapesOf, #id f, s); s end
       fun shapes f = #1 (info f)
       fun shapeIn (s : shape vector, x : var) = if x >= 0 andalso x < Vector.length s then Vector.sub (s, x) else Unknown
 
       (* the number of fields each (stamp, tag) is made of, by the program's
          Cons, and where first *)
-      val fieldsMade : (int * func * int) IntMap.map IntTable.table = IntTable.table 64
-      fun madeOf (stamp, tag) = Option.mapPartial (fn m => IntMap.find (m, tag)) (IntTable.find (fieldsMade, stamp))
+      val fieldsMade : (int * func * int) IntMap.map StampTable.table = StampTable.table 64
+      fun madeOf (stamp, tag) = Option.mapPartial (fn m => IntMap.find (m, tag)) (StampTable.find (fieldsMade, stamp))
       val () =
         List.app (fn (f : func) =>
                     let val s = shapes f
@@ -347,8 +349,8 @@ struct
                                                       let val n = List.length vs
                                                       in
                                                         case madeOf (st, tag) of
-                                                          NONE => IntTable.insert (fieldsMade, st,
-                                                                                   IntMap.insert (case IntTable.find (fieldsMade, st) of
+                                                          NONE => StampTable.insert (fieldsMade, st,
+                                                                                   IntMap.insert (case StampTable.find (fieldsMade, st) of
                                                                                                     SOME m => m | NONE => IntMap.empty,
                                                                                                   tag, (n, f, label)))
                                                         | SOME (m, g, l) =>
@@ -367,12 +369,12 @@ struct
 
       (* what each function reads of each value it captures, where its
          shape is known *)
-      val envShapes : (int * shape) list IntTable.table = IntTable.table 256
+      val envShapes : (int * shape) list StampTable.table = StampTable.table 256
       fun envOf g =
-        case IntTable.find (envShapes, g) of
+        case StampTable.find (envShapes, g) of
           SOME l => l
         | NONE =>
-            (case IntTable.find (byId, g) of
+            (case StampTable.find (byId, g) of
                NONE => []
              | SOME gf =>
                  let
@@ -381,7 +383,7 @@ struct
                                                     List.mapPartial (fn Def (x, Env i) => (case shapeIn (s, x) of Unknown => NONE | sh => SOME (i, sh))
                                                                       | _ => NONE) instrs)
                                                  (#blocks gf))
-                 in IntTable.insert (envShapes, g, l); l end)
+                 in StampTable.insert (envShapes, g, l); l end)
 
       fun func (f : func) =
         let
@@ -406,7 +408,7 @@ struct
                 | go _ = ()
             in go (0, xs, ps) end
           fun callee (here, g, xs) =
-            case IntTable.find (byId, g) of
+            case StampTable.find (byId, g) of
               SOME gf => let val gs = shapes gf
                          in args (here, xs, #params gf, fn p => shapeIn (gs, p), fn k => "parameter " ^ Int.toString k ^ " of f" ^ Int.toString g) end
             | NONE => ()
@@ -754,7 +756,7 @@ struct
     end
 
   fun check (p : program) : unit =
-    checkWith (fn id => case IntTable.find (!Lower.lastTys, id) of
+    checkWith (fn id => case StampTable.find (!Lower.lastTys, id) of
                           SOME r => let val a = !r in fn x => if x >= 0 andalso x < Array.length a then Array.sub (a, x) else NONE end
                         | NONE => fn _ => NONE)
               p

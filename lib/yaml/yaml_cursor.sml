@@ -1,4 +1,4 @@
-(* Pure functional Huet zipper over YamlDoc.doc & YamlDoc.stream
+(* Genuine pure functional O(1) Huet CST zipper over YamlDoc.doc & YamlDoc.stream
    (docs/plans/lib/yaml.md, M8). *)
 
 (* Implements: YAML_CURSOR *)
@@ -9,8 +9,16 @@ struct
         anchor : string option,
         tag : string option,
         style : YamlSchema.collection_style,
-        leftRev : YamlNode.node list,
-        right : YamlNode.node list,
+        rawSpan : (int * int) option,
+        indent : int,
+        headerComment : string option,
+        inlineComment : string option,
+        footerComment : string option,
+        triviaDirty : bool,
+        dirtyParent : bool,
+        leftRev : YamlCst.cst_item list,
+        curItem : YamlCst.cst_item,
+        right : YamlCst.cst_item list,
         index : int,
         span : YamlPos.span
       }
@@ -18,16 +26,26 @@ struct
         anchor : string option,
         tag : string option,
         style : YamlSchema.collection_style,
-        key : YamlNode.node,
-        leftRev : YamlNode.map_entry list,
-        right : YamlNode.map_entry list,
+        rawSpan : (int * int) option,
+        indent : int,
+        headerComment : string option,
+        inlineComment : string option,
+        footerComment : string option,
+        triviaDirty : bool,
+        dirtyParent : bool,
+        curEntry : YamlCst.cst_entry,
+        leftRev : YamlCst.cst_entry list,
+        right : YamlCst.cst_entry list,
         span : YamlPos.span
       }
 
   type cursor = {
-    doc : YamlDoc.doc,
-    streamCtx : (YamlDoc.stream * int) option,
-    focus : YamlNode.node,
+    baseDoc : YamlCst.cst_doc,
+    streamCtx : (YamlCst.cst_stream * int) option,
+    insertedDelta : int,
+    deletedDelta : int,
+    focus : YamlCst.cst_node,
+    focusDirty : bool,
     frames : frame list
   }
 
@@ -41,11 +59,27 @@ struct
     }
 
   fun fromDoc (d : YamlDoc.doc) : cursor =
-    {doc = d, streamCtx = NONE, focus = #root (YamlDoc.toNode d), frames = []}
+    {
+      baseDoc = d,
+      streamCtx = NONE,
+      insertedDelta = 0,
+      deletedDelta = 0,
+      focus = #root d,
+      focusDirty = false,
+      frames = []
+    }
 
   fun fromStream (strm : YamlDoc.stream, idx : int) : cursor =
     let val d = YamlDoc.documentAt (strm, idx) in
-      {doc = d, streamCtx = SOME (strm, idx), focus = #root (YamlDoc.toNode d), frames = []}
+      {
+        baseDoc = d,
+        streamCtx = SOME (strm, idx),
+        insertedDelta = 0,
+        deletedDelta = 0,
+        focus = #root d,
+        focusDirty = false,
+        frames = []
+      }
     end
 
   fun evalNode (cfg : YamlConfig.config, n : YamlNode.node) : Yaml.value =
@@ -54,12 +88,16 @@ struct
       root = n, span = YamlNode.spanOf n
     }
 
-  fun currentNode (c : cursor) = #focus c
-  fun currentValue (cfg : YamlConfig.config) (c : cursor) = evalNode (cfg, #focus c)
+  fun evalCstNode (cfg : YamlConfig.config, n : YamlCst.cst_node) : Yaml.value =
+    evalNode (cfg, YamlCst.cstToNode n)
+
+  fun currentNode (c : cursor) = YamlCst.cstToNode (#focus c)
+  fun currentValue (cfg : YamlConfig.config) (c : cursor) = evalCstNode (cfg, #focus c)
 
   fun currentKey (c : cursor) : Yaml.value option =
     case #frames c of
-      MapFrame {key, ...} :: _ => SOME (evalNode (YamlConfig.default, key))
+      MapFrame {curEntry = YamlCst.CstEntry {keyNode, ...}, ...} :: _ =>
+        SOME (evalCstNode (YamlConfig.default, keyNode))
     | _ => NONE
 
   fun currentIndex (c : cursor) : int option =
@@ -70,40 +108,98 @@ struct
   fun frameSegment (fr : frame) : YamlPath.segment =
     case fr of
       SeqFrame {index, ...} => YamlPath.Index index
-    | MapFrame {key, ...} =>
-        (case key of
+    | MapFrame {curEntry = YamlCst.CstEntry {keyNode, ...}, ...} =>
+        (case YamlCst.cstToNode keyNode of
            YamlNode.Scalar {value, style = YamlSchema.Plain, tag = NONE, ...} =>
              (case YamlSchema.resolveScalar YamlSchema.core {tag = NONE, style = YamlSchema.Plain, value = value} of
                 (YamlSchema.StrTag, _) => YamlPath.Key value
-              | _ => YamlPath.ValueKey (evalNode (YamlConfig.default, key)))
+              | _ => YamlPath.ValueKey (evalCstNode (YamlConfig.default, keyNode)))
          | YamlNode.Scalar {value, ...} => YamlPath.Key value
-         | _ => YamlPath.ValueKey (evalNode (YamlConfig.default, key)))
+         | _ => YamlPath.ValueKey (evalCstNode (YamlConfig.default, keyNode)))
 
   fun path (c : cursor) : YamlPath.path =
     YamlPath.fromSegments (List.rev (List.map frameSegment (#frames c)))
 
-  fun rebuildParent (focus : YamlNode.node, fr : frame) : YamlNode.node =
+  fun rebuildParent (focus : YamlCst.cst_node, focusDirty : bool, fr : frame) : YamlCst.cst_node * bool =
     case fr of
-      SeqFrame {anchor, tag, style, leftRev, right, span, ...} =>
-        YamlNode.Seq {
-          anchor = anchor, tag = tag, style = style,
-          items = List.revAppend (leftRev, focus :: right), span = span
-        }
-    | MapFrame {anchor, tag, style, key, leftRev, right, span} =>
-        YamlNode.Map {
-          anchor = anchor, tag = tag, style = style,
-          entries = List.revAppend (leftRev, {key = key, value = focus} :: right), span = span
-        }
+      SeqFrame {anchor, tag, style, rawSpan, indent, headerComment, inlineComment, footerComment,
+                triviaDirty, dirtyParent, leftRev, curItem, right, span, ...} =>
+        let
+          val YamlCst.CstItem {itemSpan, valSpan, dirty = itemDirty, ...} = curItem
+          val curItem' = YamlCst.CstItem {
+            node = focus,
+            itemSpan = itemSpan,
+            valSpan = valSpan,
+            dirty = itemDirty
+          }
+          val dirty' = focusDirty orelse dirtyParent
+        in
+          (YamlCst.CstNode {
+            kind = YamlCst.CstSeq {
+              anchor = anchor, tag = tag, style = style,
+              items = List.revAppend (leftRev, curItem' :: right), span = span
+            },
+            rawSpan = rawSpan,
+            indent = indent,
+            headerComment = headerComment,
+            inlineComment = inlineComment,
+            footerComment = footerComment,
+            triviaDirty = triviaDirty,
+            dirty = dirty'
+          }, dirty')
+        end
+    | MapFrame {anchor, tag, style, rawSpan, indent, headerComment, inlineComment, footerComment,
+                triviaDirty, dirtyParent, curEntry, leftRev, right, span} =>
+        let
+          val YamlCst.CstEntry {
+            keyNode, entrySpan, keySpan, valSpan,
+            headerComment = hc, inlineComment = ic, footerComment = fc, dirty = entryDirty, ...
+          } = curEntry
+          val curEntry' = YamlCst.CstEntry {
+            keyNode = keyNode,
+            valNode = focus,
+            entrySpan = entrySpan,
+            keySpan = keySpan,
+            valSpan = valSpan,
+            headerComment = hc,
+            inlineComment = ic,
+            footerComment = fc,
+            dirty = entryDirty
+          }
+          val dirty' = focusDirty orelse dirtyParent
+        in
+          (YamlCst.CstNode {
+            kind = YamlCst.CstMap {
+              anchor = anchor, tag = tag, style = style,
+              entries = List.revAppend (leftRev, curEntry' :: right), span = span
+            },
+            rawSpan = rawSpan,
+            indent = indent,
+            headerComment = headerComment,
+            inlineComment = inlineComment,
+            footerComment = footerComment,
+            triviaDirty = triviaDirty,
+            dirty = dirty'
+          }, dirty')
+        end
 
   fun parent (c : cursor) : cursor option =
     case #frames c of
       [] => NONE
     | fr :: rest =>
-        SOME {
-          doc = #doc c, streamCtx = #streamCtx c,
-          focus = rebuildParent (#focus c, fr),
-          frames = rest
-        }
+        let
+          val (parentNode, parentDirty) = rebuildParent (#focus c, #focusDirty c, fr)
+        in
+          SOME {
+            baseDoc = #baseDoc c,
+            streamCtx = #streamCtx c,
+            insertedDelta = #insertedDelta c,
+            deletedDelta = #deletedDelta c,
+            focus = parentNode,
+            focusDirty = parentDirty,
+            frames = rest
+          }
+        end
 
   fun root (c : cursor) : cursor =
     case parent c of
@@ -112,20 +208,33 @@ struct
 
   fun downIndex (c : cursor, idx : int) : cursor option =
     case #focus c of
-      YamlNode.Seq {anchor, tag, style, items, span} =>
+      YamlCst.CstNode {
+        kind = YamlCst.CstSeq {anchor, tag, style, items, span},
+        rawSpan, indent, headerComment, inlineComment, footerComment, triviaDirty, dirty
+      } =>
         if idx < 0 then NONE
         else
           let
             fun split (_, _, []) = NONE
-              | split (0, leftRev, x :: right) =
-                  SOME {
-                    doc = #doc c, streamCtx = #streamCtx c,
-                    focus = x,
-                    frames = SeqFrame {
-                      anchor = anchor, tag = tag, style = style,
-                      leftRev = leftRev, right = right, index = idx, span = span
-                    } :: #frames c
-                  }
+              | split (0, leftRev, (it as YamlCst.CstItem {node, ...}) :: right) =
+                  let val YamlCst.CstNode {dirty = nDirty, ...} = node in
+                    SOME {
+                      baseDoc = #baseDoc c,
+                      streamCtx = #streamCtx c,
+                      insertedDelta = #insertedDelta c,
+                      deletedDelta = #deletedDelta c,
+                      focus = node,
+                      focusDirty = nDirty,
+                      frames = SeqFrame {
+                        anchor = anchor, tag = tag, style = style,
+                        rawSpan = rawSpan, indent = indent,
+                        headerComment = headerComment, inlineComment = inlineComment,
+                        footerComment = footerComment, triviaDirty = triviaDirty,
+                        dirtyParent = dirty,
+                        leftRev = leftRev, curItem = it, right = right, index = idx, span = span
+                      } :: #frames c
+                    }
+                  end
               | split (k, leftRev, x :: xs) = split (k - 1, x :: leftRev, xs)
           in
             split (idx, [], items)
@@ -134,19 +243,32 @@ struct
 
   fun downValueKey (c : cursor, k : Yaml.value) : cursor option =
     case #focus c of
-      YamlNode.Map {anchor, tag, style, entries, span} =>
+      YamlCst.CstNode {
+        kind = YamlCst.CstMap {anchor, tag, style, entries, span},
+        rawSpan, indent, headerComment, inlineComment, footerComment, triviaDirty, dirty
+      } =>
         let
           fun find (_, []) = NONE
-            | find (leftRev, (e as {key, value}) :: right) =
-                if Yaml.equal (evalNode (YamlConfig.default, key), k) then
-                  SOME {
-                    doc = #doc c, streamCtx = #streamCtx c,
-                    focus = value,
-                    frames = MapFrame {
-                      anchor = anchor, tag = tag, style = style,
-                      key = key, leftRev = leftRev, right = right, span = span
-                    } :: #frames c
-                  }
+            | find (leftRev, (e as YamlCst.CstEntry {keyNode, valNode, ...}) :: right) =
+                if Yaml.equal (evalCstNode (YamlConfig.default, keyNode), k) then
+                  let val YamlCst.CstNode {dirty = vDirty, ...} = valNode in
+                    SOME {
+                      baseDoc = #baseDoc c,
+                      streamCtx = #streamCtx c,
+                      insertedDelta = #insertedDelta c,
+                      deletedDelta = #deletedDelta c,
+                      focus = valNode,
+                      focusDirty = vDirty,
+                      frames = MapFrame {
+                        anchor = anchor, tag = tag, style = style,
+                        rawSpan = rawSpan, indent = indent,
+                        headerComment = headerComment, inlineComment = inlineComment,
+                        footerComment = footerComment, triviaDirty = triviaDirty,
+                        dirtyParent = dirty,
+                        curEntry = e, leftRev = leftRev, right = right, span = span
+                      } :: #frames c
+                    }
+                  end
                 else find (e :: leftRev, right)
         in
           find ([], entries)
@@ -158,82 +280,185 @@ struct
 
   fun firstChild (c : cursor) : cursor option =
     case #focus c of
-      YamlNode.Seq {items = _ :: _, ...} => downIndex (c, 0)
-    | YamlNode.Map {anchor, tag, style, entries = {key, value} :: right, span} =>
-        SOME {
-          doc = #doc c, streamCtx = #streamCtx c,
-          focus = value,
-          frames = MapFrame {
-            anchor = anchor, tag = tag, style = style,
-            key = key, leftRev = [], right = right, span = span
-          } :: #frames c
-        }
+      YamlCst.CstNode {kind = YamlCst.CstSeq {items = _ :: _, ...}, ...} => downIndex (c, 0)
+    | YamlCst.CstNode {
+        kind = YamlCst.CstMap {anchor, tag, style, entries = (e as YamlCst.CstEntry {valNode, ...}) :: right, span},
+        rawSpan, indent, headerComment, inlineComment, footerComment, triviaDirty, dirty
+      } =>
+        let val YamlCst.CstNode {dirty = vDirty, ...} = valNode in
+          SOME {
+            baseDoc = #baseDoc c,
+            streamCtx = #streamCtx c,
+            insertedDelta = #insertedDelta c,
+            deletedDelta = #deletedDelta c,
+            focus = valNode,
+            focusDirty = vDirty,
+            frames = MapFrame {
+              anchor = anchor, tag = tag, style = style,
+              rawSpan = rawSpan, indent = indent,
+              headerComment = headerComment, inlineComment = inlineComment,
+              footerComment = footerComment, triviaDirty = triviaDirty,
+              dirtyParent = dirty,
+              curEntry = e, leftRev = [], right = right, span = span
+            } :: #frames c
+          }
+        end
     | _ => NONE
 
   fun lastChild (c : cursor) : cursor option =
     case #focus c of
-      YamlNode.Seq {items, ...} =>
+      YamlCst.CstNode {kind = YamlCst.CstSeq {items, ...}, ...} =>
         if null items then NONE else downIndex (c, List.length items - 1)
-    | YamlNode.Map {anchor, tag, style, entries, span} =>
+    | YamlCst.CstNode {
+        kind = YamlCst.CstMap {anchor, tag, style, entries, span},
+        rawSpan, indent, headerComment, inlineComment, footerComment, triviaDirty, dirty
+      } =>
         (case List.rev entries of
            [] => NONE
-         | {key, value} :: revRest =>
-             SOME {
-               doc = #doc c, streamCtx = #streamCtx c,
-               focus = value,
-               frames = MapFrame {
-                 anchor = anchor, tag = tag, style = style,
-                 key = key, leftRev = revRest, right = [], span = span
-               } :: #frames c
-             })
+         | (e as YamlCst.CstEntry {valNode, ...}) :: revRest =>
+             let val YamlCst.CstNode {dirty = vDirty, ...} = valNode in
+               SOME {
+                 baseDoc = #baseDoc c,
+                 streamCtx = #streamCtx c,
+                 insertedDelta = #insertedDelta c,
+                 deletedDelta = #deletedDelta c,
+                 focus = valNode,
+                 focusDirty = vDirty,
+                 frames = MapFrame {
+                   anchor = anchor, tag = tag, style = style,
+                   rawSpan = rawSpan, indent = indent,
+                   headerComment = headerComment, inlineComment = inlineComment,
+                   footerComment = footerComment, triviaDirty = triviaDirty,
+                   dirtyParent = dirty,
+                   curEntry = e, leftRev = revRest, right = [], span = span
+                 } :: #frames c
+               }
+             end)
     | _ => NONE
 
   fun nextSibling (c : cursor) : cursor option =
     case #frames c of
-      SeqFrame {anchor, tag, style, leftRev, right = next :: restRight, index, span} :: restFrames =>
-        SOME {
-          doc = #doc c, streamCtx = #streamCtx c,
-          focus = next,
-          frames = SeqFrame {
-            anchor = anchor, tag = tag, style = style,
-            leftRev = #focus c :: leftRev, right = restRight,
-            index = index + 1, span = span
-          } :: restFrames
-        }
-    | MapFrame {anchor, tag, style, key, leftRev, right = {key = nk, value = nv} :: restRight, span} :: restFrames =>
-        SOME {
-          doc = #doc c, streamCtx = #streamCtx c,
-          focus = nv,
-          frames = MapFrame {
-            anchor = anchor, tag = tag, style = style,
-            key = nk, leftRev = {key = key, value = #focus c} :: leftRev,
-            right = restRight, span = span
-          } :: restFrames
-        }
+      SeqFrame {anchor, tag, style, rawSpan, indent, headerComment, inlineComment, footerComment,
+                triviaDirty, dirtyParent, leftRev, curItem, right = (nxt as YamlCst.CstItem {node = nxtNode, ...}) :: restRight,
+                index, span} :: restFrames =>
+        let
+          val YamlCst.CstItem {itemSpan, valSpan, dirty = itemDirty, ...} = curItem
+          val curItem' = YamlCst.CstItem {node = #focus c, itemSpan = itemSpan, valSpan = valSpan, dirty = itemDirty}
+          val YamlCst.CstNode {dirty = nxtDirty, ...} = nxtNode
+        in
+          SOME {
+            baseDoc = #baseDoc c,
+            streamCtx = #streamCtx c,
+            insertedDelta = #insertedDelta c,
+            deletedDelta = #deletedDelta c,
+            focus = nxtNode,
+            focusDirty = nxtDirty,
+            frames = SeqFrame {
+              anchor = anchor, tag = tag, style = style,
+              rawSpan = rawSpan, indent = indent,
+              headerComment = headerComment, inlineComment = inlineComment,
+              footerComment = footerComment, triviaDirty = triviaDirty,
+              dirtyParent = dirtyParent orelse #focusDirty c,
+              leftRev = curItem' :: leftRev, curItem = nxt, right = restRight,
+              index = index + 1, span = span
+            } :: restFrames
+          }
+        end
+    | MapFrame {anchor, tag, style, rawSpan, indent, headerComment, inlineComment, footerComment,
+                triviaDirty, dirtyParent, curEntry, leftRev,
+                right = (nxt as YamlCst.CstEntry {valNode = nxtVal, ...}) :: restRight, span} :: restFrames =>
+        let
+          val YamlCst.CstEntry {
+            keyNode, entrySpan, keySpan, valSpan,
+            headerComment = hc, inlineComment = ic, footerComment = fc, dirty = entryDirty, ...
+          } = curEntry
+          val curEntry' = YamlCst.CstEntry {
+            keyNode = keyNode, valNode = #focus c,
+            entrySpan = entrySpan, keySpan = keySpan, valSpan = valSpan,
+            headerComment = hc, inlineComment = ic, footerComment = fc, dirty = entryDirty
+          }
+          val YamlCst.CstNode {dirty = nxtDirty, ...} = nxtVal
+        in
+          SOME {
+            baseDoc = #baseDoc c,
+            streamCtx = #streamCtx c,
+            insertedDelta = #insertedDelta c,
+            deletedDelta = #deletedDelta c,
+            focus = nxtVal,
+            focusDirty = nxtDirty,
+            frames = MapFrame {
+              anchor = anchor, tag = tag, style = style,
+              rawSpan = rawSpan, indent = indent,
+              headerComment = headerComment, inlineComment = inlineComment,
+              footerComment = footerComment, triviaDirty = triviaDirty,
+              dirtyParent = dirtyParent orelse #focusDirty c,
+              curEntry = nxt, leftRev = curEntry' :: leftRev, right = restRight, span = span
+            } :: restFrames
+          }
+        end
     | _ => NONE
 
   fun prevSibling (c : cursor) : cursor option =
     case #frames c of
-      SeqFrame {anchor, tag, style, leftRev = prev :: restLeft, right, index, span} :: restFrames =>
-        SOME {
-          doc = #doc c, streamCtx = #streamCtx c,
-          focus = prev,
-          frames = SeqFrame {
-            anchor = anchor, tag = tag, style = style,
-            leftRev = restLeft, right = #focus c :: right,
-            index = index - 1, span = span
-          } :: restFrames
-        }
-    | MapFrame {anchor, tag, style, key, leftRev = {key = pk, value = pv} :: restLeft, right, span} :: restFrames =>
-        SOME {
-          doc = #doc c, streamCtx = #streamCtx c,
-          focus = pv,
-          frames = MapFrame {
-            anchor = anchor, tag = tag, style = style,
-            key = pk, leftRev = restLeft,
-            right = {key = key, value = #focus c} :: right, span = span
-          } :: restFrames
-        }
+      SeqFrame {anchor, tag, style, rawSpan, indent, headerComment, inlineComment, footerComment,
+                triviaDirty, dirtyParent, leftRev = (prv as YamlCst.CstItem {node = prvNode, ...}) :: restLeft,
+                curItem, right, index, span} :: restFrames =>
+        let
+          val YamlCst.CstItem {itemSpan, valSpan, dirty = itemDirty, ...} = curItem
+          val curItem' = YamlCst.CstItem {node = #focus c, itemSpan = itemSpan, valSpan = valSpan, dirty = itemDirty}
+          val YamlCst.CstNode {dirty = prvDirty, ...} = prvNode
+        in
+          SOME {
+            baseDoc = #baseDoc c,
+            streamCtx = #streamCtx c,
+            insertedDelta = #insertedDelta c,
+            deletedDelta = #deletedDelta c,
+            focus = prvNode,
+            focusDirty = prvDirty,
+            frames = SeqFrame {
+              anchor = anchor, tag = tag, style = style,
+              rawSpan = rawSpan, indent = indent,
+              headerComment = headerComment, inlineComment = inlineComment,
+              footerComment = footerComment, triviaDirty = triviaDirty,
+              dirtyParent = dirtyParent orelse #focusDirty c,
+              leftRev = restLeft, curItem = prv, right = curItem' :: right,
+              index = index - 1, span = span
+            } :: restFrames
+          }
+        end
+    | MapFrame {anchor, tag, style, rawSpan, indent, headerComment, inlineComment, footerComment,
+                triviaDirty, dirtyParent, curEntry,
+                leftRev = (prv as YamlCst.CstEntry {valNode = prvVal, ...}) :: restLeft,
+                right, span} :: restFrames =>
+        let
+          val YamlCst.CstEntry {
+            keyNode, entrySpan, keySpan, valSpan,
+            headerComment = hc, inlineComment = ic, footerComment = fc, dirty = entryDirty, ...
+          } = curEntry
+          val curEntry' = YamlCst.CstEntry {
+            keyNode = keyNode, valNode = #focus c,
+            entrySpan = entrySpan, keySpan = keySpan, valSpan = valSpan,
+            headerComment = hc, inlineComment = ic, footerComment = fc, dirty = entryDirty
+          }
+          val YamlCst.CstNode {dirty = prvDirty, ...} = prvVal
+        in
+          SOME {
+            baseDoc = #baseDoc c,
+            streamCtx = #streamCtx c,
+            insertedDelta = #insertedDelta c,
+            deletedDelta = #deletedDelta c,
+            focus = prvVal,
+            focusDirty = prvDirty,
+            frames = MapFrame {
+              anchor = anchor, tag = tag, style = style,
+              rawSpan = rawSpan, indent = indent,
+              headerComment = headerComment, inlineComment = inlineComment,
+              footerComment = footerComment, triviaDirty = triviaDirty,
+              dirtyParent = dirtyParent orelse #focusDirty c,
+              curEntry = prv, leftRev = restLeft, right = curEntry' :: right, span = span
+            } :: restFrames
+          }
+        end
     | _ => NONE
 
   fun children (c : cursor) : cursor list =
@@ -244,32 +469,37 @@ struct
       walk (firstChild c, [])
     end
 
-  (* ---- Local lossless CST edits & zip-back ---- *)
-
-  fun withUpdatedDoc (c : cursor, newDoc : YamlDoc.doc, newFocus : YamlNode.node, newFrames : frame list) : cursor =
-    let
-      val newStreamCtx =
-        case #streamCtx c of
-          NONE => NONE
-        | SOME (strm, idx) => SOME (YamlDoc.mapDocumentAt (strm, idx, fn _ => newDoc), idx)
-    in
-      {doc = newDoc, streamCtx = newStreamCtx, focus = newFocus, frames = newFrames}
-    end
+  (* ---- O(1) Local Lossless CST Edits & Zip-Back ---- *)
 
   fun replaceNode (n : YamlNode.node) (c : cursor) : cursor =
     let
-      val newDoc = YamlDoc.setNode (#doc c, path c, n)
+      val opts = #emitOpts (#baseDoc c)
+      val YamlCst.CstNode {indent, headerComment, inlineComment, footerComment, ...} = #focus c
+      val YamlCst.CstNode {kind, ...} = YamlCst.freshCstFromNode (opts, indent, n)
+      val newFocus = YamlCst.CstNode {
+        kind = kind,
+        rawSpan = NONE,
+        indent = indent,
+        headerComment = headerComment,
+        inlineComment = inlineComment,
+        footerComment = footerComment,
+        triviaDirty = false,
+        dirty = true
+      }
     in
-      withUpdatedDoc (c, newDoc, n, #frames c)
+      {
+        baseDoc = #baseDoc c,
+        streamCtx = #streamCtx c,
+        insertedDelta = #insertedDelta c,
+        deletedDelta = #deletedDelta c,
+        focus = newFocus,
+        focusDirty = true,
+        frames = #frames c
+      }
     end
 
   fun replaceValue (v : Yaml.value) (c : cursor) : cursor =
-    let
-      val newDoc = YamlDoc.set (#doc c, path c, v)
-      val newFocus = case YamlDoc.getNode (newDoc, path c) of SOME n => n | NONE => Yaml.toNode v
-    in
-      withUpdatedDoc (c, newDoc, newFocus, #frames c)
-    end
+    replaceNode (Yaml.toNode v) c
 
   fun modifyValue (cfg : YamlConfig.config) (f : Yaml.value -> Yaml.value) (c : cursor) : cursor =
     replaceValue (f (currentValue cfg c)) c
@@ -279,74 +509,226 @@ struct
       [] => NONE
     | fr :: restFrames =>
         let
-          val newDoc = YamlDoc.delete (#doc c, path c)
           val parentFocus =
             case fr of
-              SeqFrame {anchor, tag, style, leftRev, right, span, ...} =>
-                YamlNode.Seq {
-                  anchor = anchor, tag = tag, style = style,
-                  items = List.revAppend (leftRev, right), span = span
+              SeqFrame {anchor, tag, style, rawSpan, indent, headerComment, inlineComment, footerComment,
+                        triviaDirty, leftRev, right, span, ...} =>
+                YamlCst.CstNode {
+                  kind = YamlCst.CstSeq {
+                    anchor = anchor, tag = tag, style = style,
+                    items = List.revAppend (leftRev, right), span = span
+                  },
+                  rawSpan = rawSpan, indent = indent,
+                  headerComment = headerComment, inlineComment = inlineComment,
+                  footerComment = footerComment, triviaDirty = triviaDirty, dirty = true
                 }
-            | MapFrame {anchor, tag, style, leftRev, right, span, ...} =>
-                YamlNode.Map {
-                  anchor = anchor, tag = tag, style = style,
-                  entries = List.revAppend (leftRev, right), span = span
+            | MapFrame {anchor, tag, style, rawSpan, indent, headerComment, inlineComment, footerComment,
+                        triviaDirty, leftRev, right, span, ...} =>
+                YamlCst.CstNode {
+                  kind = YamlCst.CstMap {
+                    anchor = anchor, tag = tag, style = style,
+                    entries = List.revAppend (leftRev, right), span = span
+                  },
+                  rawSpan = rawSpan, indent = indent,
+                  headerComment = headerComment, inlineComment = inlineComment,
+                  footerComment = footerComment, triviaDirty = triviaDirty, dirty = true
                 }
         in
-          SOME (withUpdatedDoc (c, newDoc, parentFocus, restFrames))
+          SOME {
+            baseDoc = #baseDoc c,
+            streamCtx = #streamCtx c,
+            insertedDelta = #insertedDelta c,
+            deletedDelta = #deletedDelta c + 1,
+            focus = parentFocus,
+            focusDirty = true,
+            frames = restFrames
+          }
         end
 
   fun insertAfterSeq (v : Yaml.value) (c : cursor) : cursor =
     case #frames c of
-      SeqFrame {anchor, tag, style, leftRev, right, index, span} :: restFrames =>
+      SeqFrame {anchor, tag, style, rawSpan, indent, headerComment, inlineComment, footerComment,
+                triviaDirty, dirtyParent = _, leftRev, curItem, right, index, span} :: restFrames =>
         let
-          val parentPath = YamlPath.fromSegments (List.rev (List.map frameSegment restFrames))
-          val newDoc = YamlDoc.insertSeqAt (#doc c, parentPath, index + 1, v)
-          val newNode = Yaml.toNode v
+          val opts = #emitOpts (#baseDoc c)
+          val newItem = YamlCst.CstItem {
+            node = YamlCst.freshCstFromValue (opts, indent + Int.max (1, #indent opts), v),
+            itemSpan = NONE, valSpan = NONE, dirty = true
+          }
           val newFr = SeqFrame {
             anchor = anchor, tag = tag, style = style,
-            leftRev = leftRev, right = newNode :: right,
+            rawSpan = rawSpan, indent = indent,
+            headerComment = headerComment, inlineComment = inlineComment,
+            footerComment = footerComment, triviaDirty = triviaDirty,
+            dirtyParent = true,
+            leftRev = leftRev, curItem = curItem, right = newItem :: right,
             index = index, span = span
           }
         in
-          withUpdatedDoc (c, newDoc, #focus c, newFr :: restFrames)
+          {
+            baseDoc = #baseDoc c,
+            streamCtx = #streamCtx c,
+            insertedDelta = #insertedDelta c + 1,
+            deletedDelta = #deletedDelta c,
+            focus = #focus c,
+            focusDirty = #focusDirty c,
+            frames = newFr :: restFrames
+          }
         end
     | _ => curError ("Z001", "insertAfterSeq requires cursor focused on a sequence item")
 
   fun insertAfterMap (k : string, v : Yaml.value) (c : cursor) : cursor =
     case #frames c of
-      MapFrame {anchor, tag, style, key, leftRev, right, span} :: restFrames =>
+      MapFrame {anchor, tag, style, rawSpan, indent, headerComment, inlineComment, footerComment,
+                triviaDirty, dirtyParent = _, curEntry, leftRev, right, span} :: restFrames =>
         let
-          val existingKey =
-            case key of
-              YamlNode.Scalar {value, ...} => value
-            | _ => curError ("Z002", "insertAfterMap requires a string key at focus")
-          val parentPath = YamlPath.fromSegments (List.rev (List.map frameSegment restFrames))
-          val newDoc = YamlDoc.insertMapAfter (#doc c, parentPath, existingKey, k, v)
-          val newEntry : YamlNode.map_entry = {key = Yaml.toNode (Yaml.String k), value = Yaml.toNode v}
+          val opts = #emitOpts (#baseDoc c)
+          val newEntry = YamlCst.mkFreshEntry (opts, indent, Yaml.toNode (Yaml.String k), Yaml.toNode v)
           val newFr = MapFrame {
             anchor = anchor, tag = tag, style = style,
-            key = key, leftRev = leftRev, right = newEntry :: right, span = span
+            rawSpan = rawSpan, indent = indent,
+            headerComment = headerComment, inlineComment = inlineComment,
+            footerComment = footerComment, triviaDirty = triviaDirty,
+            dirtyParent = true,
+            curEntry = curEntry, leftRev = leftRev, right = newEntry :: right, span = span
           }
         in
-          withUpdatedDoc (c, newDoc, #focus c, newFr :: restFrames)
+          {
+            baseDoc = #baseDoc c,
+            streamCtx = #streamCtx c,
+            insertedDelta = #insertedDelta c + 1,
+            deletedDelta = #deletedDelta c,
+            focus = #focus c,
+            focusDirty = #focusDirty c,
+            frames = newFr :: restFrames
+          }
         end
     | _ => curError ("Z002", "insertAfterMap requires cursor focused on a mapping entry")
 
+  fun setNodeHeader (opt : string option, YamlCst.CstNode {
+        kind, rawSpan, indent, inlineComment, footerComment, ...
+      }) =
+    YamlCst.CstNode {
+      kind = kind, rawSpan = rawSpan, indent = indent,
+      headerComment = opt, inlineComment = inlineComment, footerComment = footerComment,
+      triviaDirty = true, dirty = true
+    }
+
+  fun setNodeInline (opt : string option, YamlCst.CstNode {
+        kind, rawSpan, indent, headerComment, footerComment, ...
+      }) =
+    YamlCst.CstNode {
+      kind = kind, rawSpan = rawSpan, indent = indent,
+      headerComment = headerComment, inlineComment = opt, footerComment = footerComment,
+      triviaDirty = true, dirty = true
+    }
+
   fun setHeaderComment (opt : string option) (c : cursor) : cursor =
-    let val newDoc = YamlDoc.setHeaderComment (#doc c, path c, opt) in
-      withUpdatedDoc (c, newDoc, #focus c, #frames c)
-    end
+    case #frames c of
+      MapFrame {anchor, tag, style, rawSpan, indent, headerComment, inlineComment, footerComment,
+                triviaDirty, dirtyParent = _, curEntry, leftRev, right, span} :: restFrames =>
+        let
+          val YamlCst.CstEntry {keyNode, valNode, entrySpan, keySpan, valSpan,
+                                 inlineComment = ic, footerComment = fc, ...} = curEntry
+          val curEntry' = YamlCst.CstEntry {
+            keyNode = keyNode, valNode = valNode,
+            entrySpan = entrySpan, keySpan = keySpan, valSpan = valSpan,
+            headerComment = opt, inlineComment = ic, footerComment = fc, dirty = true
+          }
+          val fr' = MapFrame {
+            anchor = anchor, tag = tag, style = style,
+            rawSpan = rawSpan, indent = indent,
+            headerComment = headerComment, inlineComment = inlineComment,
+            footerComment = footerComment, triviaDirty = triviaDirty,
+            dirtyParent = true,
+            curEntry = curEntry', leftRev = leftRev, right = right, span = span
+          }
+        in
+          {
+            baseDoc = #baseDoc c, streamCtx = #streamCtx c,
+            insertedDelta = #insertedDelta c, deletedDelta = #deletedDelta c,
+            focus = #focus c, focusDirty = #focusDirty c, frames = fr' :: restFrames
+          }
+        end
+    | _ =>
+        {
+          baseDoc = #baseDoc c, streamCtx = #streamCtx c,
+          insertedDelta = #insertedDelta c, deletedDelta = #deletedDelta c,
+          focus = setNodeHeader (opt, #focus c), focusDirty = true, frames = #frames c
+        }
 
   fun setInlineComment (opt : string option) (c : cursor) : cursor =
-    let val newDoc = YamlDoc.setInlineComment (#doc c, path c, opt) in
-      withUpdatedDoc (c, newDoc, #focus c, #frames c)
+    case #frames c of
+      MapFrame {anchor, tag, style, rawSpan, indent, headerComment, inlineComment, footerComment,
+                triviaDirty, dirtyParent = _, curEntry, leftRev, right, span} :: restFrames =>
+        let
+          val YamlCst.CstEntry {keyNode, valNode, entrySpan, keySpan, valSpan,
+                                 headerComment = hc, footerComment = fc, ...} = curEntry
+          val curEntry' = YamlCst.CstEntry {
+            keyNode = keyNode, valNode = valNode,
+            entrySpan = entrySpan, keySpan = keySpan, valSpan = valSpan,
+            headerComment = hc, inlineComment = opt, footerComment = fc, dirty = true
+          }
+          val fr' = MapFrame {
+            anchor = anchor, tag = tag, style = style,
+            rawSpan = rawSpan, indent = indent,
+            headerComment = headerComment, inlineComment = inlineComment,
+            footerComment = footerComment, triviaDirty = triviaDirty,
+            dirtyParent = true,
+            curEntry = curEntry', leftRev = leftRev, right = right, span = span
+          }
+        in
+          {
+            baseDoc = #baseDoc c, streamCtx = #streamCtx c,
+            insertedDelta = #insertedDelta c, deletedDelta = #deletedDelta c,
+            focus = #focus c, focusDirty = #focusDirty c, frames = fr' :: restFrames
+          }
+        end
+    | _ =>
+        {
+          baseDoc = #baseDoc c, streamCtx = #streamCtx c,
+          insertedDelta = #insertedDelta c, deletedDelta = #deletedDelta c,
+          focus = setNodeInline (opt, #focus c), focusDirty = true, frames = #frames c
+        }
+
+  fun toDoc (c : cursor) : YamlDoc.doc =
+    let
+      val r = root c
+      val b = #baseDoc r
+      val anyDirty = #dirty b orelse #focusDirty r orelse #insertedDelta r > 0 orelse #deletedDelta r > 0
+    in
+      if not anyDirty then b
+      else
+        {
+          source = #source b, cfg = #cfg b, emitOpts = #emitOpts b,
+          lineEnding = #lineEnding b, defaultIndent = #defaultIndent b,
+          version = #version b, tags = #tags b,
+          explicitStart = #explicitStart b, explicitEnd = #explicitEnd b,
+          docSpan = #docSpan b, headerSpan = #headerSpan b, footerSpan = #footerSpan b,
+          root = #focus r,
+          inserted = #inserted b + #insertedDelta r,
+          deleted = #deleted b + #deletedDelta r,
+          dirty = true
+        }
     end
 
-  fun toDoc (c : cursor) : YamlDoc.doc = #doc c
-
   fun toStream (c : cursor) : YamlDoc.stream =
-    case #streamCtx c of
-      SOME (strm, _) => strm
-    | NONE => YamlDoc.parseStream (YamlDoc.toString (#doc c))
+    let
+      val d = toDoc c
+    in
+      case #streamCtx c of
+        SOME (strm, idx) => YamlDoc.mapDocumentAt (strm, idx, fn _ => d)
+      | NONE =>
+          {
+            source = #source d,
+            encoding = Encoding.Utf8,
+            bom = NONE,
+            cfg = #cfg d,
+            lineEnding = #lineEnding d,
+            docs = [d],
+            inserted = #inserted d,
+            deleted = #deleted d,
+            dirty = #dirty d
+          }
+    end
 end

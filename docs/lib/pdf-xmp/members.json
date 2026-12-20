@@ -29,7 +29,7 @@
      "kind": "val",
      "name": "parseXmpPacket",
      "spec": "val parseXmpPacket : Word8Vector.vector -> xmp_info",
-     "doc": "`parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an `xmp_info` record via `lib/rdf`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.SyntaxError` on malformed XML or RDF/XML.\n\n",
+     "doc": "`parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an `xmp_info` record via `Pdf.parseXmpPacket`.\n\n**Raises** `PdfCos.PdfError` with `PdfCos.SyntaxError` on malformed XML.\n\n",
      "page": "sig/PDF_XMP.md#val-parsexmppacket"
     },
     {

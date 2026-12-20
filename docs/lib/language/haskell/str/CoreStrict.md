@@ -1,6 +1,6 @@
 # structure CoreStrict
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **CoreStrict**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **CoreStrict**
 
 |  |  |
 | --- | --- |
@@ -29,7 +29,7 @@ What each means is on [`CORE_STRICT`](../sig/CORE_STRICT.md); the types are this
 | val | [`program`](../sig/CORE_STRICT.md#val-program) | `(unit -> bool) * Core.decl list -> Core.decl list` |
 | val | [`read`](../sig/CORE_STRICT.md#val-read) | `string -> strictness option` |
 | val | [`show`](../sig/CORE_STRICT.md#val-show) | `strictness -> string` |
-| val | [`signatures`](../sig/CORE_STRICT.md#val-signatures) | `Core.decl list -> strictness map` |
+| val | [`signatures`](../sig/CORE_STRICT.md#val-signatures) | `Core.decl list -> strictness StringMap.map` |
 
 ---
 

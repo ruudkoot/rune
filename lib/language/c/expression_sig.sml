@@ -1,6 +1,6 @@
 (* Typed C integer expressions for target declaration consumers.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature C_EXPRESSION =
 sig
   (* A named object, enumerator or constant, before integer promotion. *)

@@ -265,7 +265,7 @@ struct
       Expect.raises ("NaNKey: lookupRow with NaN on rejectNaN=true raises NaNKey", isNaNKey,
         fn () => Rel.lookupRow (cScore, nanVal) rStrict);
       Expect.raises ("OrdHash.realStrict raises OrdHash.NaNKey",
-        fn OrdHash.NaNKey => true | _ => false,
+        fn OrdHash.NaNKey _ => true | _ => false,
         fn () => #compare OrdHash.realStrict (nanVal, 1.0));
       check ("rejectNaN=false accepts NaN lookup",
              List.length (Rel.lookupReal (cScore, nanVal) rPermissive) = 1);

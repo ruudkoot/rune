@@ -125,11 +125,11 @@ struct
                    | (Nest x, Leaf t) => Leaf t) (a, b)
 
   (* How often each variable is used in e, added to the table. *)
-  fun count (uses : int IntTable.table) (e : exp) : unit =
+  fun count (uses : int StampTable.table) (e : exp) : unit =
     let
       fun atom a =
         case a of
-          Var (x, _) => IntTable.bump (uses, x)
+          Var (x, _) => StampTable.bump (uses, x)
         | _ => ()
       fun rhs r = appAtomsOfRhs atom r
       fun exp e =
@@ -157,8 +157,8 @@ struct
   fun levels (f : fundef) : ((var * Ty.ty) list * Ty.ty * string option) list * exp =
     let
       fun mentions (x, e) =
-        let val t = IntTable.table 16
-        in count t e; isSome (IntTable.find (t, x)) end
+        let val t = StampTable.table 16
+        in count t e; isSome (StampTable.find (t, x)) end
       fun go (acc, e) =
         case unmark e of
           Fun ([{name, label, tyvars = [], params = [p], result, body}], Return (Atom (Var (n, [])))) =>
@@ -206,9 +206,9 @@ struct
       (* How often each function with a worker is named, and each call of it
          that goes to the worker: a wrapper named no more than that goes.
          A definition that names none, and defines none, is left as it is. *)
-      val refs : int IntTable.table = IntTable.table 1024
-      val redirected : int IntTable.table = IntTable.table 1024
-      fun bump (t, x) = IntTable.bump (t, x)
+      val refs : int StampTable.table = StampTable.table 1024
+      val redirected : int StampTable.table = StampTable.table 1024
+      fun bump (t, x) = StampTable.bump (t, x)
       fun refsIn (e : exp) : bool =
         let
           val any = ref false
@@ -239,12 +239,12 @@ struct
                    | d as Do (_, e) => (d, refsIn e)) p
 
       (* how often each variable is used, for the partial applications *)
-      val uses : int IntTable.table = IntTable.table 4096
+      val uses : int StampTable.table = StampTable.table 4096
       val () = List.app (fn (Val (_, _, e), true) => count uses e
                           | (Funs fs, true) => List.app (fn f => count uses (#body f)) fs
                           | (Do (_, e), true) => count uses e
                           | _ => ()) touched
-      fun usedOnce x = IntTable.find (uses, x) = SOME 1
+      fun usedOnce x = StampTable.find (uses, x) = SOME 1
 
       (* The arguments of a worker, from those of the function: each kept,
          or the fields of one flattened, each in a variable -- and a nested
@@ -363,23 +363,23 @@ struct
               (* each flattened parameter, and each variable that is it or a
                  nested field of it: the worker's parameters it is made of *)
               datatype part = PLeaf of var | PNest of part list
-              val parts : part IntTable.table = IntTable.table 16
+              val parts : part StampTable.table = StampTable.table 16
               fun partsOf (x, fs) = PNest (List.map (fn Leaf _ => PLeaf (renamed x) | Nest fs => partsOf (x, fs)) fs)
-              val () = List.app (fn ((x, _), SOME fs) => IntTable.insert (parts, x, partsOf (x, fs)) | _ => ()) ps
+              val () = List.app (fn ((x, _), SOME fs) => StampTable.insert (parts, x, partsOf (x, fs)) | _ => ()) ps
               fun partLeaves (PLeaf v) = [v]
                 | partLeaves (PNest ps) = List.concat (List.map partLeaves ps)
               fun sel e =
                 case e of
                   Let (v, s, r as Select (i, Var (x', _)), b) =>
-                    (case IntTable.find (parts, x') of
+                    (case StampTable.find (parts, x') of
                        SOME (PNest ps) =>
                          (case List.nth (ps, i) of
                             PLeaf y => Let (v, s, Atom (Var (y, [])), sel b)
-                          | p => (IntTable.insert (parts, v, p); sel b))
+                          | p => (StampTable.insert (parts, v, p); sel b))
                      | _ => Let (v, s, r, sel b))
                 | Let (v, s, r as Atom (Var (x', [])), b) =>
-                    (case IntTable.find (parts, x') of
-                       SOME p => (IntTable.insert (parts, v, p); sel b)
+                    (case StampTable.find (parts, x') of
+                       SOME p => (StampTable.insert (parts, v, p); sel b)
                      | NONE => Let (v, s, r, sel b))
                 | Let (v, s, r, b) => Let (v, s, r, sel b)
                 | Fun (fs, b) =>
@@ -391,7 +391,7 @@ struct
                 | If (c, t, e) => If (c, sel t, sel e)
                 | Handle (a, v, h) => Handle (sel a, v, sel h)
                 | Return (Select (i, Var (x', _))) =>
-                    (case IntTable.find (parts, x') of
+                    (case StampTable.find (parts, x') of
                        SOME (PNest ps) => (case List.nth (ps, i) of PLeaf y => Return (Atom (Var (y, []))) | _ => e)
                      | _ => e)
                 | Mark (sp, a) => Mark (sp, sel a)
@@ -401,7 +401,7 @@ struct
                 | Return _ => e
               val workerParams =
                 List.concat (List.map (fn ((x, t), NONE) => [(x, t)]
-                                        | ((x, _), SOME fs) => ListPair.zip (partLeaves (valOf (IntTable.find (parts, x))), leaves fs))
+                                        | ((x, _), SOME fs) => ListPair.zip (partLeaves (valOf (StampTable.find (parts, x))), leaves fs))
                                       ps)
               val workerDef = {name = worker, label = label, tyvars = tyvars, params = workerParams, result = result, body = sel (exp body)}
               (* the wrapper: a kept parameter renamed and passed on, a
@@ -441,7 +441,7 @@ struct
                               | (Do (gs, e), true) => Do (gs, exp e)) touched
           (* a wrapper nothing names now, every call being the worker's, goes;
              in a unit, a unit after it may name it (Pass.whole) *)
-          fun times (t, x) = case IntTable.find (t, x) of SOME n => n | NONE => 0
+          fun times (t, x) = case StampTable.find (t, x) of SOME n => n | NONE => 0
           fun wanted (f : fundef) =
             not (!Pass.whole) orelse not (IntMap.member (workers, #name f))
             orelse times (refs, #name f) > times (redirected, #name f)
@@ -549,15 +549,15 @@ struct
      a call's result that a call may apply next (chain's usedOnce) -- each
      made a key where it is bound, before any use of it, and its uses
      counted; no other variable is a key *)
-  fun countIn (t : int IntTable.table) (e : exp) : unit =
+  fun countIn (t : int StampTable.table) (e : exp) : unit =
     let
-      fun atom a = case a of Var (x, _) => if isSome (IntTable.find (t, x)) then IntTable.bump (t, x) else () | _ => ()
+      fun atom a = case a of Var (x, _) => if isSome (StampTable.find (t, x)) then StampTable.bump (t, x) else () | _ => ()
       fun exp e =
         case e of
           Let (x, _, r, b) =>
-            ((case r of App _ => if appliedNext (x, b) then IntTable.insert (t, x, 0) else () | _ => ());
+            ((case r of App _ => if appliedNext (x, b) then StampTable.insert (t, x, 0) else () | _ => ());
              appAtomsOfRhs atom r; exp b)
-        | Fun (fs, b) => (List.app (fn f => IntTable.insert (t, #name f, 0)) fs; List.app (fn f => exp (#body f)) fs; exp b)
+        | Fun (fs, b) => (List.app (fn f => StampTable.insert (t, #name f, 0)) fs; List.app (fn f => exp (#body f)) fs; exp b)
         | Join (_, _, body, s) => (exp body; exp s)
         | JoinRec (_, _, body, s) => (exp body; exp s)
         | Jump (_, xs) => List.app atom xs
@@ -569,8 +569,8 @@ struct
         | Case (a, arms, d) => (atom a; List.app exp (caseExps (arms, d)))
     in exp e end
   (* in the program *)
-  fun countUses (p : program) : int IntTable.table =
-    let val t : int IntTable.table = IntTable.table 4096
+  fun countUses (p : program) : int StampTable.table =
+    let val t : int StampTable.table = StampTable.table 4096
     in
       List.app (fn Val (_, _, e) => countIn t e | Funs fs => List.app (fn f => countIn t (#body f)) fs | Do (_, e) => countIn t e) p;
       t
@@ -586,17 +586,17 @@ struct
          its body *)
       val uses = countUses p
       fun mentions (x, e) =
-        case IntTable.find (uses, x) of
+        case StampTable.find (uses, x) of
           SOME n => n > 1
-        | NONE => let val t = IntTable.table 16 in Workers.count t e; isSome (IntTable.find (t, x)) end
+        | NONE => let val t = StampTable.table 16 in Workers.count t e; isSome (StampTable.find (t, x)) end
       (* the twins, by the curried function's name: the twin's, its arity,
          and whether it is a global (a worker Workers gave a global
          function, which a local one may call: the twin of both) *)
-      val twins : (var * int * bool) IntTable.table = IntTable.table 64
+      val twins : (var * int * bool) StampTable.table = StampTable.table 64
       (* the global functions, by name, and the local ones *)
-      val globalFuns : fundef IntTable.table = IntTable.table 256
-      val () = List.app (fn Funs fs => List.app (fn f => IntTable.insert (globalFuns, #name f, f)) fs | _ => ()) p
-      val localFuns : unit IntTable.table = IntTable.table 256
+      val globalFuns : fundef StampTable.table = StampTable.table 256
+      val () = List.app (fn Funs fs => List.app (fn f => StampTable.insert (globalFuns, #name f, f)) fs | _ => ()) p
+      val localFuns : unit StampTable.table = StampTable.table 256
       (* whether twinsIn is in a twin's body; the twins made outside any,
          each group's *)
       val inTwin = ref false
@@ -615,7 +615,7 @@ struct
                 val worker =
                   case Workers.unmark inner of
                     Return (App (Global (w, ts), args)) =>
-                      (case IntTable.find (globalFuns, w) of
+                      (case StampTable.find (globalFuns, w) of
                          SOME wf =>
                            if List.length (#params wf) = n andalso #tyvars wf = #tyvars f
                               andalso ListPair.allEq (fn (Var (x, []), (y, _)) => x = y | _ => false) (args, ps)
@@ -625,7 +625,7 @@ struct
                   | _ => NONE
               in
                 case worker of
-                  SOME w => (IntTable.insert (twins, #name f, (w, n, true)); SOME NONE)
+                  SOME w => (StampTable.insert (twins, #name f, (w, n, true)); SOME NONE)
                 | NONE =>
                     let
                       val ps' = List.map (fn (x, t) => (freshStamp (), t)) ps
@@ -634,7 +634,7 @@ struct
                       val twin = {name = name, label = #label f, tyvars = #tyvars f, params = ps', result = #2 (List.last ls),
                                   body = Simplify.copyWith (s, inner)}
                     in
-                      IntTable.insert (twins, #name f, (name, n, isSome (IntTable.find (globalFuns, #name f))));
+                      StampTable.insert (twins, #name f, (name, n, isSome (StampTable.find (globalFuns, #name f))));
                       SOME (SOME twin)
                     end
               end
@@ -663,9 +663,9 @@ struct
           Let (x, s, r, b) => Let (x, s, r, twinsIn b)
         | Fun (fs, b) =>
             let
-              val () = List.app (fn f => IntTable.insert (localFuns, #name f, ())) fs
+              val () = List.app (fn f => StampTable.insert (localFuns, #name f, ())) fs
               val fs' = group fs
-            in List.app (fn f => IntTable.insert (localFuns, #name f, ())) fs'; Fun (fs', twinsIn b) end
+            in List.app (fn f => StampTable.insert (localFuns, #name f, ())) fs'; Fun (fs', twinsIn b) end
         | Join (j, ps, body, s) => Join (j, ps, twinsIn body, twinsIn s)
         | JoinRec (j, ps, body, s) => JoinRec (j, ps, twinsIn body, twinsIn s)
         | If (c, a, b) => If (c, twinsIn a, twinsIn b)
@@ -681,7 +681,7 @@ struct
         List.map (fn Val (g, s, e) => Val (g, s, twinsIn e)
                    | Funs fs => Funs (group fs)
                    | Do (gs, e) => Do (gs, twinsIn e)) p
-      val () = List.app (fn Funs fs => List.app (fn f => IntTable.insert (globalFuns, #name f, f)) fs | _ => ()) p
+      val () = List.app (fn Funs fs => List.app (fn f => StampTable.insert (globalFuns, #name f, f)) fs | _ => ()) p
       (* the uses of the program as it is now: the twins' too *)
       val () = List.app (List.app (fn f => countIn uses (#body f))) (!made)
     in
@@ -692,21 +692,21 @@ struct
      uses the uses of each variable and global in p *)
   and rewrite (p : program, twins, globalFuns, localFuns, uses) : program =
     let
-      val valGlobals : unit IntTable.table = IntTable.table 256
-      val () = List.app (fn Val (g, _, _) => IntTable.insert (valGlobals, g, ())
-                          | Do (gs, _) => List.app (fn (g, _) => IntTable.insert (valGlobals, g, ())) gs
+      val valGlobals : unit StampTable.table = StampTable.table 256
+      val () = List.app (fn Val (g, _, _) => StampTable.insert (valGlobals, g, ())
+                          | Do (gs, _) => List.app (fn (g, _) => StampTable.insert (valGlobals, g, ())) gs
                           | Funs _ => ()) p
       (* the uses of each local function that became its twin's: one
          named no more, every use of it its twin's, goes (keep) *)
-      val replaced : int IntTable.table = IntTable.table 64
-      fun usedOnce x = case IntTable.find (uses, x) of SOME 1 => true | _ => false
+      val replaced : int StampTable.table = StampTable.table 64
+      fun usedOnce x = case StampTable.find (uses, x) of SOME 1 => true | _ => false
       fun twinNamed (x2, ts, global) = if global then Global (x2, ts) else Var (x2, ts)
       fun twinAtom a =
         case a of
-          Global (g, ts) => (case IntTable.find (twins, g) of SOME (g2, _, _) => Global (g2, ts) | NONE => a)
+          Global (g, ts) => (case StampTable.find (twins, g) of SOME (g2, _, _) => Global (g2, ts) | NONE => a)
         | Var (x, ts) =>
-            (case IntTable.find (twins, x) of
-               SOME (x2, _, global) => (IntTable.bump (replaced, x); twinNamed (x2, ts, global))
+            (case StampTable.find (twins, x) of
+               SOME (x2, _, global) => (StampTable.bump (replaced, x); twinNamed (x2, ts, global))
              | NONE => a)
         | _ => a
       fun rhs r =
@@ -728,13 +728,13 @@ struct
       fun headOf h =
         case h of
           Var (x, ts) =>
-            (case IntTable.find (twins, x) of
+            (case StampTable.find (twins, x) of
                SOME (x2, n, global) => Twin (twinNamed (x2, ts, global), n)
-             | NONE => if isSome (IntTable.find (localFuns, x)) then Stays else Value)
+             | NONE => if isSome (StampTable.find (localFuns, x)) then Stays else Value)
         (* a global this program declares by a value (Val, Do) holds a
            closure; one it declares a function, or one of another unit
            (--units), which may be a function whose calls are known, stays *)
-        | Global (g, _) => if isSome (IntTable.find (valGlobals, g)) then Value else Stays
+        | Global (g, _) => if isSome (StampTable.find (valGlobals, g)) then Value else Stays
         | _ => Stays
       (* a step that may go before a call whose result is t: it names,
          makes, takes apart or casts a value, or makes a suspension, and
@@ -743,7 +743,7 @@ struct
       fun names (t, r) = let val n = ref false in appAtomsOfRhs (fn Var (x, _) => if x = t then n := true else () | _ => ()) r; !n end
       fun early (t, r) = earlyShape r andalso ofNoGlobal r andalso not (names (t, r))
       fun earlyFuns (t, fs : fundef list) =
-        let val u = IntTable.table 64 in List.app (fn f => Workers.count u (#body f)) fs; not (isSome (IntTable.find (u, t))) end
+        let val u = StampTable.table 64 in List.app (fn f => Workers.count u (#body f)) fs; not (isSome (StampTable.find (u, t))) end
       (* a call, h applied to xs, its result t; and the calls after it that
          apply what it gives, used once, at once, with the steps between
          them that may go before the first (pre, the last first) *)
@@ -778,7 +778,7 @@ struct
           | Twin (h2, n) =>
               (case go (t, s, xs, rest, [], []) of
                  SOME (k, m) =>
-                   if m = n then ((case h of Var (x, _) => IntTable.bump (replaced, x) | _ => ()); k h2) else asIs ()
+                   if m = n then ((case h of Var (x, _) => StampTable.bump (replaced, x) | _ => ()); k h2) else asIs ()
                | NONE => asIs ())
         end
       and exp e =
@@ -802,10 +802,10 @@ struct
          a group left empty, its functions' twins global workers *)
       and keep (fs : fundef list, scope : exp) : exp =
         let
-          fun count (t, x) = case IntTable.find (t, x) of SOME n => n | NONE => 0
+          fun count (t, x) = case StampTable.find (t, x) of SOME n => n | NONE => 0
           fun named x = count (uses, x) > count (replaced, x)
         in
-          case List.filter (fn f => named (#name f) orelse not (isSome (IntTable.find (twins, #name f)))) fs of
+          case List.filter (fn f => named (#name f) orelse not (isSome (StampTable.find (twins, #name f)))) fs of
             [] => scope
           | fs' => Fun (fs', scope)
         end

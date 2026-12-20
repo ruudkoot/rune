@@ -14,7 +14,7 @@
 
 ```sml
 signature FOREIGN_SHIM
-structure ForeignShim : FOREIGN_SHIM
+structure ForeignShim :> FOREIGN_SHIM
 ```
 
 | Implementation |  | Source |

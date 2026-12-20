@@ -98,6 +98,9 @@ struct
         approx (1.0e~15, Market.requireFixing (fx3, "USD-SOFR", d1), 0.0425));
       Expect.raises ("requireFixing missing raises", isFinanceError, fn () =>
         Market.requireFixing (fx2, "USD-SOFR", asOfDate));
+      check ("requireFixing missing error zero-pads 4-digit year in ISO date",
+        (ignore (Market.requireFixing (fx0, "USD-SOFR", CivilDate.fromYmd {year = 42, month = 3, day = 5})); false)
+        handle Money.FinanceError message => String.isSubstring "0042-03-05" message);
       Expect.raises ("addFixing NaN raises", isFinanceError, fn () =>
         Market.addFixing (fx0, "USD-SOFR", d1, nanVal));
       Expect.raises ("addFixing Inf raises", isFinanceError, fn () =>

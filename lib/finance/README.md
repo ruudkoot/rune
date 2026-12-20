@@ -3,8 +3,9 @@
 <!-- Area: Mathematics, time, and finance -->
 
 Pure native Standard ML quantitative finance, derivatives pricing, risk, and
-XVA library built over `lib/calendar`, `lib/math`, `lib/random`, `lib/digest`,
-and `lib/unicode`, with zero graphics dependencies and zero C FFI.
+XVA library built over `lib/unicode`, `lib/random`,
+`lib/digest`, `lib/checksum`, `lib/collections`, `lib/math`, and
+`lib/calendar`, with zero graphics dependencies and zero C FFI.
 
 Provides ISO 4217 currency-safe `Money` and SIMM/FRTB risk-factor taxonomy;
 post-2008 multi-curve OIS/IBOR/FX-basis `YieldCurve` and ISDA `CreditCurve`

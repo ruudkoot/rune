@@ -9,7 +9,7 @@
    strictness signature, by its Core name, in CoreStrict.show's text;
    empty below -O2.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_IFACE =
 sig
   (* A unit's interface: its modules', the unfoldings, and the strictness

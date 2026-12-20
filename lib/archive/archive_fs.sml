@@ -63,6 +63,19 @@ struct
     | HardlinkFsError of fs_error
     | HardlinkExistingError of existing_error
 
+  datatype symlink_error =
+      UnsafeLinkTarget of string
+    | SymlinkFsError of fs_error
+    | SymlinkExistingError of existing_error
+
+  type stat_meta = {
+    size : IntInf.int,
+    mode : Word32.word,
+    mtime : DateTime.instant,
+    isDir : bool,
+    isLink : bool
+  }
+
   datatype walk_item =
       WalkFile of {relPath : string, fullPath : string}
     | WalkEmptyDir of {relPath : string, fullPath : string}
@@ -232,6 +245,100 @@ struct
   fun applyMtime {path : string, instant : DateTime.instant} : unit =
     (OS.FileSys.setTime (path, SOME (DateTime.instantToBasisTime instant)))
     handle _ => ()
+
+  fun statToMeta (st : Posix.FileSys.ST.stat) : stat_meta = {
+    size = Position.toLarge (Posix.FileSys.ST.size st),
+    mode = posixModeToWord32 st,
+    mtime = DateTime.instantFromBasisTime (Posix.FileSys.ST.mtime st),
+    isDir = Posix.FileSys.ST.isDir st,
+    isLink = Posix.FileSys.ST.isLink st
+  }
+
+  fun statMeta (path : string) : stat_meta =
+    statToMeta (Posix.FileSys.stat path)
+
+  fun lstatMeta (path : string) : stat_meta =
+    statToMeta (Posix.FileSys.lstat path)
+
+  fun createSymlinkSafe {rootReal : string, entrySegments : string list,
+                         targetRaw : string, overwrite : overwrite_policy,
+                         onError : symlink_error -> 'a}
+      : {dirsCreated : int, created : bool} =
+    let
+      val entryPath = String.concatWith "/" entrySegments
+      val () =
+        if null entrySegments orelse not (ArchivePath.isSafeRelativeSymlinkTarget {entryPath = entryPath, linkTarget = targetRaw}) then
+          (ignore (onError (UnsafeLinkTarget targetRaw));
+           raise Fail ("unsafe symlink target: " ^ targetRaw))
+        else ()
+      val (parentSegs, leaf) = splitParentAndLeaf entrySegments
+      val (parentDir, dirsCreated) =
+        mkdirsSafe {rootReal = rootReal, relSegments = parentSegs,
+                    onError = fn fe => onError (SymlinkFsError fe)}
+      val destPath = OS.Path.concat (parentDir, leaf)
+    in
+      case checkExisting {overwrite = overwrite, targetPath = destPath,
+                          onError = fn ee => onError (SymlinkExistingError ee)} of
+        Skip => {dirsCreated = dirsCreated, created = false}
+      | Proceed =>
+          (Posix.FileSys.symlink {old = targetRaw, new = destPath};
+           {dirsCreated = dirsCreated, created = true})
+    end
+
+  fun extractFileSafe {rootReal : string, entrySegments : string list,
+                       overwrite : overwrite_policy, mode : Word32.word option,
+                       mtime : DateTime.instant option, stripSpecial : bool,
+                       writeTo : ByteSink.sink -> IntInf.int,
+                       onFsError : fs_error -> 'a,
+                       onExistingError : existing_error -> 'b}
+      : {dirsCreated : int, extracted : bool, bytesWritten : IntInf.int} =
+    let
+      val (parentSegs, leaf) = splitParentAndLeaf entrySegments
+      val (parentDir, dirsCreated) =
+        mkdirsSafe {rootReal = rootReal, relSegments = parentSegs, onError = onFsError}
+      val destPath = OS.Path.concat (parentDir, leaf)
+    in
+      case checkExisting {overwrite = overwrite, targetPath = destPath, onError = onExistingError} of
+        Skip => {dirsCreated = dirsCreated, extracted = false, bytesWritten = IntInf.fromInt 0}
+      | Proceed =>
+          let
+            val sink = ByteSink.toFile destPath
+            val bytes =
+              (writeTo sink before (ByteSink.flush sink; ByteSink.close sink))
+              handle ex =>
+                ((ByteSink.close sink handle _ => ());
+                 (OS.FileSys.remove destPath handle _ => ());
+                 raise ex)
+            val () =
+              case mode of
+                SOME m => applyUnixMode {path = destPath, mode = m, stripSpecial = stripSpecial}
+              | NONE => ()
+            val () =
+              case mtime of
+                SOME inst => applyMtime {path = destPath, instant = inst}
+              | NONE => ()
+          in
+            {dirsCreated = dirsCreated, extracted = true, bytesWritten = bytes}
+          end
+    end
+
+  fun streamDiskFile {path : string, chunkSize : int,
+                      onChunk : Word8VectorSlice.slice -> unit} : IntInf.int =
+    let
+      val cs = Int.max (1, chunkSize)
+      val ins = BinIO.openIn path
+      fun loop total =
+        let val ch = BinIO.inputN (ins, cs)
+        in
+          if Word8Vector.length ch = 0 then total
+          else
+            (onChunk (Word8VectorSlice.full ch);
+             loop (IntInf.+ (total, IntInf.fromInt (Word8Vector.length ch))))
+        end
+    in
+      (loop (IntInf.fromInt 0) before BinIO.closeIn ins)
+      handle ex => ((BinIO.closeIn ins handle _ => ()); raise ex)
+    end
 
   fun readSortedNames (dir : string) : string list =
     let

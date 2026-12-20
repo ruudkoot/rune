@@ -2,8 +2,11 @@
    printer for rscheme (docs/plans/language/scheme.md, M4).
    Uses only collections, unicode, rational, and math. *)
 files
+  scm_source_sig.sml
   scm_source.sml
+  scm_dialect_sig.sml
   scm_dialect.sml
+  scm_datum_sig.sml
   scm_datum.sml
   scm_lexer_sig.sml
   scm_lexer.sml

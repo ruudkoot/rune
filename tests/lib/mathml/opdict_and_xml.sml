@@ -1,6 +1,6 @@
-(* libraries: test/unit binary collections unicode encoding uri entities pretty xml relaxng color geom2d css opentype image font draw svg rational math realinf logic mathml *)
-(* Unit tests for MathmlOpDict, MathmlTypes, MathmlXml, and MathmlBuild
-   (docs/plans/lib/mathml.md, M2-M3). *)
+(* libraries: test/unit unicode mathml *)
+(* Unit tests for MathmlOpDict, MathmlTypes, MathmlXml, MathmlBuild, and pure
+   MathmlLatex (docs/plans/lib/mathml.md, M2-M3). *)
 structure MathmlOpDictXmlTests =
 struct
   val check = Expect.that
@@ -62,7 +62,14 @@ struct
              length (#body htmlDoc) = 3);
       check ("Parallel markup <semantics> + id/xref + XML roundtrip",
              Option.isSome (MathmlXml.findById (parDoc, "p1"))
-             andalso length (#body rt) = 1)
+             andalso length (#body rt) = 1);
+      check ("Pure MathmlLatex.fromLatex / toLatex roundtrip",
+             let
+               val doc = MathmlLatex.fromLatex {display = true} "\\frac{\\alpha + 1}{\\sqrt{x}}"
+               val ltx = MathmlLatex.toLatex doc
+             in
+               String.isSubstring "\\frac{" ltx andalso String.isSubstring "\\sqrt{" ltx
+             end)
     end
 
   val tests =

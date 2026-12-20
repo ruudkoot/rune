@@ -82,6 +82,20 @@
      "page": "sig/ARCHIVE_FS.md#type-hardlink_error"
     },
     {
+     "kind": "datatype",
+     "name": "symlink_error",
+     "spec": "datatype symlink_error =\n    UnsafeLinkTarget of string\n  | SymlinkFsError of fs_error\n  | SymlinkExistingError of existing_error",
+     "doc": "Failure categories reported by `createSymlinkSafe` via caller error callbacks.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-symlink_error"
+    },
+    {
+     "kind": "type",
+     "name": "stat_meta",
+     "spec": "type stat_meta = {\n  size : IntInf.int,\n  mode : Word32.word,\n  mtime : DateTime.instant,\n  isDir : bool,\n  isLink : bool\n}",
+     "doc": "Platform-neutral filesystem metadata snapshot returned by `statMeta` / `lstatMeta`.\n\n",
+     "page": "sig/ARCHIVE_FS.md#type-stat_meta"
+    },
+    {
      "kind": "val",
      "name": "pathExists",
      "spec": "val pathExists : string -> bool",
@@ -132,17 +146,38 @@
     },
     {
      "kind": "val",
-     "name": "modeBitsToPosix",
-     "spec": "val modeBitsToPosix : {mode : Word32.word, stripSpecial : bool} -> Posix.FileSys.S.mode",
-     "doc": "`modeBitsToPosix {mode, stripSpecial}` converts Unix permission bits (`0o0000..0o7777`) to `Posix.FileSys.S.mode`, stripping setuid/setgid when `stripSpecial = true`.\n\n",
-     "page": "sig/ARCHIVE_FS.md#val-modebitstoposix"
+     "name": "createSymlinkSafe",
+     "spec": "val createSymlinkSafe : {\n  rootReal : string,\n  entrySegments : string list,\n  targetRaw : string,\n  overwrite : overwrite_policy,\n  onError : symlink_error -> 'a\n} -> {dirsCreated : int, created : bool}",
+     "doc": "`createSymlinkSafe {rootReal, entrySegments, targetRaw, overwrite, onError}`\nsafely creates a contained relative symlink inside `rootReal`.\n\nVerifies `ArchivePath.isSafeRelativeSymlinkTarget`, creates safe parent\ndirectories, and enforces `overwrite` before creating the symlink.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-createsymlinksafe"
     },
     {
      "kind": "val",
-     "name": "posixModeToWord32",
-     "spec": "val posixModeToWord32 : Posix.FileSys.ST.stat -> Word32.word",
-     "doc": "`posixModeToWord32 st` extracts permission bits (`0o0000..0o0777`) from a `Posix.FileSys.ST.stat` record.\n\n",
-     "page": "sig/ARCHIVE_FS.md#val-posixmodetoword32"
+     "name": "extractFileSafe",
+     "spec": "val extractFileSafe : {\n  rootReal : string,\n  entrySegments : string list,\n  overwrite : overwrite_policy,\n  mode : Word32.word option,\n  mtime : DateTime.instant option,\n  stripSpecial : bool,\n  writeTo : ByteSink.sink -> IntInf.int,\n  onFsError : fs_error -> 'a,\n  onExistingError : existing_error -> 'b\n} -> {dirsCreated : int, extracted : bool, bytesWritten : IntInf.int}",
+     "doc": "`extractFileSafe opts` safely extracts a regular file under `rootReal`.\n\nCreates parent directories for `#entrySegments opts`, enforces\n`#overwrite opts`, opens a `ByteSink.sink`, streams payload via\n`#writeTo opts`, and restores permissions and modification time.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-extractfilesafe"
+    },
+    {
+     "kind": "val",
+     "name": "streamDiskFile",
+     "spec": "val streamDiskFile : {\n  path : string,\n  chunkSize : int,\n  onChunk : Word8VectorSlice.slice -> unit\n} -> IntInf.int",
+     "doc": "`streamDiskFile {path, chunkSize, onChunk}` reads `path` in chunks of up to `chunkSize` bytes, calling `onChunk` and returning total bytes read.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-streamdiskfile"
+    },
+    {
+     "kind": "val",
+     "name": "statMeta",
+     "spec": "val statMeta : string -> stat_meta",
+     "doc": "`statMeta path` returns filesystem metadata for `path`, following symbolic links.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-statmeta"
+    },
+    {
+     "kind": "val",
+     "name": "lstatMeta",
+     "spec": "val lstatMeta : string -> stat_meta",
+     "doc": "`lstatMeta path` returns filesystem metadata for `path`, without following a final symbolic link.\n\n",
+     "page": "sig/ARCHIVE_FS.md#val-lstatmeta"
     },
     {
      "kind": "val",

@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure Int64 : INTEGER
+structure Int64 :> INTEGER
 ```
 
 Int64: the 64-bit integers, and FixedInt, the largest of the
@@ -31,7 +31,7 @@ What each means is on [`INTEGER`](../sig/INTEGER.md); the types are this structu
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`int`](../sig/INTEGER.md#type-int) | `Int64.int` |
+| type | [`int`](../sig/INTEGER.md#type-int) | *a type of its own* |
 | val | [`*`](../sig/INTEGER.md#val-op-star) | `Int64.int * Int64.int -> Int64.int` |
 | val | [`+`](../sig/INTEGER.md#val-op-plus) | `Int64.int * Int64.int -> Int64.int` |
 | val | [`-`](../sig/INTEGER.md#val-op-minus) | `Int64.int * Int64.int -> Int64.int` |

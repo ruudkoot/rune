@@ -383,7 +383,7 @@
     {
      "kind": "exception",
      "name": "NaNKey",
-     "spec": "exception NaNKey",
+     "spec": "exception NaNKey of string",
      "doc": "Raised by `realStrict` when comparing or hashing an IEEE-754 `NaN` key.\n\n",
      "page": "sig/ORD_HASH.md#exn-nankey"
     },
@@ -2827,6 +2827,69 @@
      "page": "sig/REL_FMT.md#val-orderedtostring"
     },
     {
+     "kind": "type",
+     "name": "box_chars",
+     "spec": "type box_chars = {\n  tl : string, tm : string, tr : string,\n  ml : string, mm : string, mr : string,\n  bl : string, bm : string, br : string,\n  hz : string, vt : string\n}",
+     "doc": "Box-drawing character set for Unicode and ASCII table borders.\n\n",
+     "page": "sig/REL_FMT.md#type-box_chars"
+    },
+    {
+     "kind": "val",
+     "name": "unicodeBox",
+     "spec": "val unicodeBox : box_chars",
+     "doc": "Standard UTF-8 light box-drawing characters.\n\n",
+     "page": "sig/REL_FMT.md#val-unicodebox"
+    },
+    {
+     "kind": "val",
+     "name": "asciiBox",
+     "spec": "val asciiBox : box_chars",
+     "doc": "7-bit ASCII box-drawing characters (`+-|`).\n\n",
+     "page": "sig/REL_FMT.md#val-asciibox"
+    },
+    {
+     "kind": "val",
+     "name": "sanitizeCell",
+     "spec": "val sanitizeCell : string -> string",
+     "doc": "`sanitizeCell s` escapes `\\n`, `\\r`, `\\t` and replaces other ASCII control characters in `s` with spaces for single-line tabular display.\n\n**Example** `RelFmt.sanitizeCell \"a\\tb\\nc\" = \"a\\\\tb\\\\nc\"`\n\n",
+     "page": "sig/REL_FMT.md#val-sanitizecell"
+    },
+    {
+     "kind": "val",
+     "name": "truncateCell",
+     "spec": "val truncateCell : int * string -> string * int",
+     "doc": "`truncateCell (maxW, raw)` sanitizes `raw`, truncates to at most `maxW` display columns using `DisplayWidth`, and returns `(text, colWidth)`.\n\n**Example** `RelFmt.truncateCell (5, \"abcdef\") = (\"ab...\", 5)`\n\n",
+     "page": "sig/REL_FMT.md#val-truncatecell"
+    },
+    {
+     "kind": "val",
+     "name": "repeatStr",
+     "spec": "val repeatStr : string * int -> string",
+     "doc": "`repeatStr (unitStr, k)` repeats `unitStr` `k` times (`\"\"` when `k <= 0`).\n\n**Example** `RelFmt.repeatStr (\"ab\", 3) = \"ababab\"`\n\n",
+     "page": "sig/REL_FMT.md#val-repeatstr"
+    },
+    {
+     "kind": "val",
+     "name": "padLeft",
+     "spec": "val padLeft : string * int * int -> string",
+     "doc": "`padLeft (s, w, targetW)` left-pads `s` (whose display width is `w`) with spaces to `targetW` columns.\n\n**Example** `RelFmt.padLeft (\"42\", 2, 5) = \"   42\"`\n\n",
+     "page": "sig/REL_FMT.md#val-padleft"
+    },
+    {
+     "kind": "val",
+     "name": "padRight",
+     "spec": "val padRight : string * int * int -> string",
+     "doc": "`padRight (s, w, targetW)` right-pads `s` (whose display width is `w`) with spaces to `targetW` columns.\n\n**Example** `RelFmt.padRight (\"hi\", 2, 5) = \"hi   \"`\n\n",
+     "page": "sig/REL_FMT.md#val-padright"
+    },
+    {
+     "kind": "val",
+     "name": "padCenter",
+     "spec": "val padCenter : string * int * int -> string",
+     "doc": "`padCenter (s, w, targetW)` center-pads `s` (whose display width is `w`) with spaces to `targetW` columns.\n\n**Example** `RelFmt.padCenter (\"hi\", 2, 6) = \"  hi  \"`\n\n",
+     "page": "sig/REL_FMT.md#val-padcenter"
+    },
+    {
      "kind": "val",
      "name": "oltpToDoc",
      "spec": "val oltpToDoc : options -> RelOltp.t -> role Pretty.doc",
@@ -3582,6 +3645,27 @@
      "spec": "val prettyOrdered : int -> Rel.ordered -> Compiler.pretty",
      "doc": "`prettyOrdered depth ord` formats `ord` as a styled `Compiler.pretty` document.\n\n",
      "page": "sig/REL_REPL.md#val-prettyordered"
+    },
+    {
+     "kind": "val",
+     "name": "textNode",
+     "spec": "val textNode : string -> Compiler.pretty",
+     "doc": "`textNode s` builds a `Compiler.pretty` text leaf annotated with `DisplayWidth.columns s` when UTF-8 display width differs from byte length.\n\n",
+     "page": "sig/REL_REPL.md#val-textnode"
+    },
+    {
+     "kind": "val",
+     "name": "docToPrettyWith",
+     "spec": "val docToPrettyWith : ('role -> string) -> 'role Pretty.doc -> Compiler.pretty",
+     "doc": "`docToPrettyWith roleName doc` renders a `role Pretty.doc` into a styled `Compiler.pretty` tree using `roleName`.\n\n",
+     "page": "sig/REL_REPL.md#val-doctoprettywith"
+    },
+    {
+     "kind": "val",
+     "name": "unitDocToPretty",
+     "spec": "val unitDocToPretty : unit Pretty.doc -> Compiler.pretty",
+     "doc": "`unitDocToPretty doc` renders an unstyled `unit Pretty.doc` into a `Compiler.pretty` tree.\n\n",
+     "page": "sig/REL_REPL.md#val-unitdoctopretty"
     },
     {
      "kind": "val",

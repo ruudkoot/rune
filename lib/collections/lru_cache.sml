@@ -44,6 +44,8 @@ struct
 
   fun size ({table, ...} : 'a cache) = Table.size table
 
+  fun isEmpty ({table, ...} : 'a cache) = Table.isEmpty table
+
   fun totalWeight ({totalW, ...} : 'a cache) = !totalW
 
   fun linkHead (c as {head, tail, ...} : 'a cache, node as Node r) =

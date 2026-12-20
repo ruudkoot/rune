@@ -1,7 +1,7 @@
-(* libraries: test/unit binary xml color geom2d image png font opc mathml *)
+(* libraries: test/unit binary xml color geom2d image png opc mathml *)
 (* Unit tests for OoxmlNs, OoxmlUnit, OoxmlColor (themes + 28 transforms),
    OoxmlDrawing (preset/custom geom + PNG EMU probing), OoxmlMath (OMML <->
-   FontMath/LaTeX), and OoxmlChart. *)
+   MathML/LaTeX), and OoxmlChart. *)
 structure OoxmlSharedTests =
 struct
   val check = Expect.that
@@ -59,11 +59,11 @@ struct
       val rectSegs = OoxmlDrawing.evalPresetGeometry {name = "rect", guides = [], width = 100.0, height = 50.0}
       val ellSegs = OoxmlDrawing.evalPresetGeometry {name = "ellipse", guides = [], width = 100.0, height = 50.0}
 
-      (* OMML <-> LaTeX <-> FontMath roundtrip *)
+      (* OMML <-> LaTeX <-> MathML roundtrip *)
       val omml = OoxmlMath.fromLatex {isParagraph = true} "\\frac{a^2 + b^2}{c}"
       val ommlEl = OoxmlMath.writeElement OoxmlNs.Transitional omml
       val reparsed = Option.valOf (OoxmlMath.parseElement ommlEl)
-      val fmAst = OoxmlMath.toFontMath reparsed
+      val mmlDoc = OoxmlMath.toMathml reparsed
 
       (* Chart create / parse / updateSeriesValues *)
       val ch0 : OoxmlChart.chart = {
@@ -87,8 +87,8 @@ struct
       check ("Preset rect & ellipse -> Geom2d", isSome rectSegs andalso isSome ellSegs);
       check ("OMML write/parse roundtrip & linearization",
              #isParagraph reparsed andalso String.isSubstring "/" (OoxmlMath.toPlainText reparsed));
-      check ("OMML -> FontMath AST produces MFrac",
-             case fmAst of FontMath.MFrac _ => true | FontMath.MRow [FontMath.MFrac _] => true | _ => false);
+      check ("OMML -> MathML AST produces Mfrac",
+             case #body mmlDoc of MathmlTypes.Mfrac _ :: _ => true | MathmlTypes.Mrow {children = [MathmlTypes.Mfrac _], ...} :: _ => true | _ => false);
       check ("Chart write/parse roundtrip",
              #title ch1 = SOME "Quarterly Revenue" andalso #legendPos ch1 = SOME "b" andalso length (#plots ch1) = 1);
       check ("Chart updateSeriesValues persists",

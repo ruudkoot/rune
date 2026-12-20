@@ -19,7 +19,7 @@ structure PdfXmp :> PDF_XMP
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`PdfXmp`](../str/PdfXmp.md) | ISO 16684-1 XMP packet builder and RDF/XML parser over lib/pdf and lib/rdf. | [lib/pdf/xmp/pdf\_xmp.sml](../../../../lib/pdf/xmp/pdf_xmp.sml) |
+| [`PdfXmp`](../str/PdfXmp.md) | ISO 16684-1 XMP packet builder and RDF/XML graph bridge over lib/pdf and lib/rdf. | [lib/pdf/xmp/pdf\_xmp.sml](../../../../lib/pdf/xmp/pdf_xmp.sml) |
 
 ISO 16684-1 XMP packet and RDF/XML graph bridge over `lib/pdf` and `lib/rdf`.
 
@@ -77,9 +77,9 @@ val buildXmpPacket : xmp_info -> Word8Vector.vector
 val parseXmpPacket : Word8Vector.vector -> xmp_info
 ```
 
-`parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an [`xmp_info`](#type-xmp_info) record via `lib/rdf`.
+`parseXmpPacket bytes` parses an ISO 16684-1 XMP packet into an [`xmp_info`](#type-xmp_info) record via [`Pdf.parseXmpPacket`](../../pdf/sig/PDF.md#val-parsexmppacket).
 
-**Raises** [`PdfCos.PdfError`](../../pdf/sig/PDF_COS.md#exn-pdferror) with [`PdfCos.SyntaxError`](../../pdf/sig/PDF_COS.md#con-syntaxerror) on malformed XML or RDF/XML.
+**Raises** [`PdfCos.PdfError`](../../pdf/sig/PDF_COS.md#exn-pdferror) with [`PdfCos.SyntaxError`](../../pdf/sig/PDF_COS.md#con-syntaxerror) on malformed XML.
 
 ### <a name="val-parsexmprdfgraph"></a>`parseXmpRdfGraph`
 

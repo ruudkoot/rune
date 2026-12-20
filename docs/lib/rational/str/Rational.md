@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`RATIONAL`](../sig/RATIONAL.md) |
 | Status | required |
-| Members | 37 |
+| Members | 40 |
 | Tests | not listed |
 | Source | [lib/rational/rational.sml](../../../../lib/rational/rational.sml) |
 
@@ -41,9 +41,11 @@ What each means is on [`RATIONAL`](../sig/RATIONAL.md); the types are this struc
 | val | [`fromIntInf`](../sig/RATIONAL.md#val-fromintinf) | `IntInf.int -> t` |
 | val | [`fromRealExact`](../sig/RATIONAL.md#val-fromrealexact) | `real -> t option` |
 | val | [`fromString`](../sig/RATIONAL.md#val-fromstring) | `string -> t option` |
+| val | [`gcd`](../sig/RATIONAL.md#val-gcd) | `IntInf.int * IntInf.int -> IntInf.int` |
 | val | [`inv`](../sig/RATIONAL.md#val-inv) | `t -> t` |
 | val | [`isInt`](../sig/RATIONAL.md#val-isint) | `t -> bool` |
 | val | [`isZero`](../sig/RATIONAL.md#val-iszero) | `t -> bool` |
+| val | [`lcm`](../sig/RATIONAL.md#val-lcm) | `IntInf.int * IntInf.int -> IntInf.int` |
 | val | [`make`](../sig/RATIONAL.md#val-make) | `IntInf.int * IntInf.int -> t` |
 | val | [`max`](../sig/RATIONAL.md#val-max) | `t * t -> t` |
 | val | [`min`](../sig/RATIONAL.md#val-min) | `t * t -> t` |
@@ -55,6 +57,7 @@ What each means is on [`RATIONAL`](../sig/RATIONAL.md); the types are this struc
 | val | [`round`](../sig/RATIONAL.md#val-round) | `t -> IntInf.int` |
 | val | [`sign`](../sig/RATIONAL.md#val-sign) | `t -> int` |
 | val | [`toReal`](../sig/RATIONAL.md#val-toreal) | `t -> real` |
+| val | [`toReal32`](../sig/RATIONAL.md#val-toreal32) | `t -> Real32.real` |
 | val | [`toString`](../sig/RATIONAL.md#val-tostring) | `t -> string` |
 | val | [`trunc`](../sig/RATIONAL.md#val-trunc) | `t -> IntInf.int` |
 | val | [`zero`](../sig/RATIONAL.md#val-zero) | `t` |

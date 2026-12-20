@@ -9,7 +9,6 @@ struct
   val limits = {addressSpace = SOME 4294967296, cpuTime = SOME 600,
                 fileSize = SOME 1073741824, core = SOME 0}
   fun directory name = let val dir = base ^ "/" ^ name in mkdirs dir; dir end
-  fun trim s = Substring.string (Substring.dropl Char.isSpace (Substring.dropr Char.isSpace (Substring.full s)))
   fun number s = case IntInf.fromString (trim s) of SOME n => n | NONE => raise Failed ("not an integer: " ^ s)
   fun commandIn envf cwd dir label command =
     let val program = OS.Path.file (hd command)

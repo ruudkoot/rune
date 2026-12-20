@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode rational math binary random *)
+(* libraries: test/unit collections unicode rational math binary random io sexpr *)
 (* Unit tests for Milestone M6: ClCore, ClCoreText, ClCoreLint, ClFasl,
    and direct-style ClInterp (docs/plans/language/lisp.md). *)
 structure ClCoreTest =
@@ -406,6 +406,32 @@ struct
       val trailing = (ignore (F.decode (Word8Vector.concat [bytes1, Word8Vector.fromList [0w0]])); false)
         handle F.FaslError _ => true
       val () = check ("ClFasl rejects trailing bytes", trailing)
+
+      (* B9: implausible rList / CBitVec lengths bounded against remaining bytes *)
+      val hugeListFasl = Word8Vector.fromList [
+        0wx52, 0wx4C, 0wx46, 0wx31, (* RLF1 *)
+        0wx00, 0wx00, 0wx00, 0wx01, (* version 1 *)
+        0wx00, 0wx00, 0wx00, 0wx00, (* sourceFile "" *)
+        0wx00,                      (* package NONE *)
+        0wx00, 0wx0F, 0wx42, 0wx40  (* symbols list len = 1,000,000 with 0 bytes left *)
+      ]
+      val hugeListRejected =
+        (ignore (F.decode hugeListFasl); false) handle F.FaslError _ => true
+      val () = check ("B9 ClFasl rejects implausible rList length", hugeListRejected)
+
+      val hugeBitVecFasl = Word8Vector.fromList [
+        0wx52, 0wx4C, 0wx46, 0wx31, (* RLF1 *)
+        0wx00, 0wx00, 0wx00, 0wx01, (* version 1 *)
+        0wx00, 0wx00, 0wx00, 0wx00, (* sourceFile "" *)
+        0wx00,                      (* package NONE *)
+        0wx00, 0wx00, 0wx00, 0wx00, (* 0 symbols *)
+        0wx00, 0wx00, 0wx00, 0wx01, (* 1 literal *)
+        0wx0C,                      (* tag 12 = CBitVec *)
+        0wx7F, 0wxFF, 0wxFF, 0wxFF  (* len = 0x7FFFFFFF with 0 bytes left *)
+      ]
+      val hugeBitVecRejected =
+        (ignore (F.decode hugeBitVecFasl); false) handle F.FaslError _ => true
+      val () = check ("B9 ClFasl rejects implausible CBitVec length", hugeBitVecRejected)
     in
       ()
     end
@@ -978,6 +1004,94 @@ struct
           end))
       val () = runExpectMV ("ClInterp read-from-string deep #1= cycle EQ",
         deepProg, ["(T COMMON-LISP-USER::A COMMON-LISP-USER::B COMMON-LISP-USER::C)"])
+
+      (* B2: ClInterp iReadCharFd rejects overlong UTF-8, surrogates, >U+10FFFF *)
+      val b2Path = OS.FileSys.tmpName ()
+      val () =
+        let
+          val os = BinIO.openOut b2Path
+          val badBytes = Word8Vector.fromList
+            [0wxC0, 0wxAF, 0wxED, 0wxA0, 0wx80, 0wxF4, 0wx90, 0wx80, 0wx80, 0wxE2, 0wx41]
+        in
+          (BinIO.output (os, badBytes); BinIO.closeOut os)
+          handle e => (BinIO.closeOut os handle _ => (); raise e)
+        end
+      val b2Prog = progOf (C.Let ([(410,
+        prim ("$stream-open", [
+          C.Lit (C.CStr b2Path),
+          symLit (kw "INPUT"),
+          fixLit 8,
+          C.Lit C.CNil,
+          C.Lit C.CT,
+          symLit (kw "ERROR"),
+          symLit (kw "ERROR"),
+          symLit (kw "UTF-8")
+        ]))],
+        let
+          fun loopExp () = C.Tagbody {
+            id = 411, escapes = false, span = sp0,
+            entry = C.Progn [],
+            segments = [(1, C.TagSym (usr "RD"),
+              C.Let ([(412, prim ("$stream-read-char", [C.LexRef 410, C.Lit C.CNil, C.Lit C.CNil, C.Lit C.CNil]))],
+                C.If (C.LexRef 412,
+                  C.Progn [
+                    C.LexSet (413, prim ("cons", [prim ("char-code", [C.LexRef 412]), C.LexRef 413])),
+                    C.Go {tagbodyId = 411, segId = 1, span = sp0}
+                  ],
+                  C.Lit C.CNil)))]
+          }
+        in
+          C.Let ([(413, C.Lit C.CNil)],
+            C.Progn [
+              loopExp (),
+              prim ("$stream-close", [C.LexRef 410, C.Lit C.CNil]),
+              prim ("reverse", [C.LexRef 413])
+            ])
+        end))
+      val b2Ok =
+        (case I.runProgram (b2Prog, I.defaultConfig) of
+           I.Done [v] =>
+             let
+               fun toInts I.VNil = []
+                 | toInts (I.VCons {car = ref (I.VFix n), cdr, ...}) = IntInf.toInt n :: toInts (!cdr)
+                 | toInts _ = [~1]
+               val xs = toInts v
+             in
+               not (List.null xs)
+               andalso List.last xs = 65
+               andalso List.all (fn c => c = Utf8.replacement) (List.take (xs, List.length xs - 1))
+             end
+         | _ => false)
+        handle _ => false
+      val () = (OS.FileSys.remove b2Path handle _ => ())
+      val () = check ("B2 ClInterp read-char rejects invalid UTF-8 and preserves trailing ASCII", b2Ok)
+
+      (* B12: DIRECTORY ** glob ignores symlink directory cycles *)
+      val b12Root = OS.FileSys.tmpName () ^ "_b12_dir"
+      val () = (OS.FileSys.remove b12Root handle _ => ())
+      val () = OS.FileSys.mkDir b12Root
+      val b12Sub = OS.Path.joinDirFile {dir = b12Root, file = "sub"}
+      val () = OS.FileSys.mkDir b12Sub
+      val b12File = OS.Path.joinDirFile {dir = b12Sub, file = "ok.lisp"}
+      val () =
+        let val os = TextIO.openOut b12File in
+          (TextIO.output (os, "42\n"); TextIO.closeOut os)
+          handle e => (TextIO.closeOut os handle _ => (); raise e)
+        end
+      val b12Link = OS.Path.joinDirFile {dir = b12Sub, file = "cycle"}
+      val () = Posix.FileSys.symlink {old = "..", new = b12Link}
+      val b12Prog = progOf (prim ("directory", [C.Lit (C.CPath (b12Root ^ "/**/*.lisp"))]))
+      val b12Ok =
+        (case I.runProgram (b12Prog, I.defaultConfig) of
+           I.Done [I.VCons {car = ref (I.VPath p), cdr = ref I.VNil, ...}] =>
+             String.isSuffix "/sub/ok.lisp" p
+         | _ => false)
+        handle _ => false
+      val () = (OS.FileSys.remove b12Link handle _ => ())
+      val () = (OS.FileSys.remove b12File handle _ => ())
+      val () = (OS.FileSys.rmDir b12Sub handle _ => ())
+      val () = (OS.FileSys.rmDir b12Root handle _ => ())
+      val () = check ("B12 ClInterp DIRECTORY ** skips symlink cycles", b12Ok)
     in
       ()
     end

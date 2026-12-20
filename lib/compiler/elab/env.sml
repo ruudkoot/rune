@@ -34,7 +34,7 @@ struct
   val observe : (string * (string list * string) * Source.span * origin * bool -> unit) ref = ref (fn _ => ())
   val ()=CompilerState.cellRoot ("Env.observe",observe)
   fun emit (kind,id,span,origin)=(!observe) (kind,id,span,origin,!applicationDepth>0)
-  val stampOrigins : origin IntTable.table=IntTable.table 256
+  val stampOrigins : origin StampTable.table=StampTable.table 256
   val ()=CompilerState.tableRoot ("Env.stampOrigins",stampOrigins)
   val typeOrigins : origin IntMap.map ref=ref IntMap.empty
   val ()=CompilerState.cellRoot ("Env.typeOrigins",typeOrigins)
@@ -45,7 +45,7 @@ struct
   fun originAt (kind,name,span)=if !tracking then Named {unit= !currentUnit,kind=kind,name=name,span=span} else Unknown
   fun noteStamp (stamp,name,span)=if !tracking then
     let val origin=originAt ("value",name,span)
-    in IntTable.insert (stampOrigins,stamp,origin);emit ("def-v",([],name),span,origin) end else ()
+    in StampTable.insert (stampOrigins,stamp,origin);emit ("def-v",([],name),span,origin) end else ()
   fun noteFunction (stamp,function:Ast.fundef) = if not (!tracking) then () else
     case Source.findFile (#file (#span function)) of NONE => () | SOME source =>
     let val {next,...}=Lexer.lexerOf (#mode source,#name source,#text source)
@@ -65,7 +65,7 @@ struct
         val spans=clauses (#start (#span function),#clauses function)
     in case spans of [] => () | first::_ =>
       let val origin=originAt ("value",#name function,first)
-      in IntTable.insert (stampOrigins,stamp,origin);List.app (fn span => emit ("def-v",([],#name function),span,origin)) spans end end
+      in StampTable.insert (stampOrigins,stamp,origin);List.app (fn span => emit ("def-v",([],#name function),span,origin)) spans end end
 
   datatype env = Env of {vals : valstatus StringMap.map, tys : tystatus StringMap.map, strs : env StringMap.map,
                         origins:origin StringMap.map}
@@ -110,7 +110,7 @@ struct
       | ["s",name] => StringMap.member (strs,name) | _ => false) origins}
   fun bindVal (Env {vals,tys,strs,origins},name,value)=
     let val origin=if not (!tracking) then Unknown else
-          case value of Val {stamp,...} => getOpt (IntTable.find (stampOrigins,stamp),Unknown) | _ => Unknown
+          case value of Val {stamp,...} => getOpt (StampTable.find (stampOrigins,stamp),Unknown) | _ => Unknown
     in putOrigin (Env {vals=StringMap.insert (vals,name,value),tys=tys,strs=strs,origins=origins},"v",name,origin) end
   fun bindTy (Env {vals,tys,strs,origins},name,value)=
     Env {vals=vals,tys=StringMap.insert (tys,name,value),strs=strs,origins=clearOrigin (origins,"t " ^ name)}

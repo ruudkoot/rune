@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `MathmlError.Error`: [`expandShares`](sig/MATHML_CONTENT.md#val-expandshares) of MATHML_CONTENT, [`eval`](sig/MATHML_EVAL.md#val-eval) of MATHML_EVAL, [`parseWith`](sig/MATHML_INTENT.md#val-parsewith) of MATHML_INTENT, [`fromLatex`](sig/MATHML_LATEX.md#val-fromlatex) of MATHML_LATEX, [`parseWith`](sig/MATHML_XML.md#val-parsewith) of MATHML_XML
+- `MathmlError.Error`: [`expandShares`](sig/MATHML_CONTENT.md#val-expandshares) of MATHML_CONTENT, [`parseWith`](sig/MATHML_INTENT.md#val-parsewith) of MATHML_INTENT, [`fromLatex`](sig/MATHML_LATEX.md#val-fromlatex) of MATHML_LATEX, [`parseWith`](sig/MATHML_XML.md#val-parsewith) of MATHML_XML
 
 ---
 

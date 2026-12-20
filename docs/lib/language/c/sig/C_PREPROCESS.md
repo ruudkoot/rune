@@ -1,6 +1,6 @@
 # signature C_PREPROCESS
 
-[C declaration frontend](../README.md) &rsaquo; Languages &rsaquo; **C_PREPROCESS**
+[C declaration frontend](../README.md) &rsaquo; Compiler and languages &rsaquo; **C_PREPROCESS**
 
 |  |  |
 | --- | --- |

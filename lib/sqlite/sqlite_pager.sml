@@ -271,8 +271,10 @@ struct
      lastFileVers : Word8Vector.vector option ref,
      lastKnownPages : Word32.word ref,
      cacheMap : lru_node PageTable.table,
-     lruHead : lru_node option ref,
-     lruTail : lru_node option ref,
+     lruCleanHead : lru_node option ref,
+     lruCleanTail : lru_node option ref,
+     lruDirtyHead : lru_node option ref,
+     lruDirtyTail : lru_node option ref,
      cacheCount : int ref,
      journalWriter : SqliteJournal.writer option ref,
      walHandle : wal_handle option ref,
@@ -301,27 +303,27 @@ struct
     | SyncFull => SqliteJournal.SyncFull
     | SyncExtra => SqliteJournal.SyncExtra
 
-  fun lockRank (l : SqliteVfs.lock_level) : int =
-    case l of
-      SqliteVfs.LockNone => 0
-    | SqliteVfs.LockShared => 1
-    | SqliteVfs.LockReserved => 2
-    | SqliteVfs.LockPending => 3
-    | SqliteVfs.LockExclusive => 4
+  val lockRank = SqliteVfs.lockRank
 
   fun samePage (Node a, Node b) : bool =
     #pgno a = #pgno b
 
+  fun listEnds (p : pager, isDirty : bool)
+      : lru_node option ref * lru_node option ref =
+    if isDirty then (#lruDirtyHead p, #lruDirtyTail p)
+    else (#lruCleanHead p, #lruCleanTail p)
+
   fun unlinkNode (p : pager, n as Node r : lru_node) : unit =
     let
+      val (headRef, tailRef) = listEnds (p, !(#dirty r))
       val prevOpt = !(#prev r)
       val nextOpt = !(#next r)
     in
       (case prevOpt of
-         NONE => #lruHead p := nextOpt
+         NONE => headRef := nextOpt
        | SOME (Node pr) => #next pr := nextOpt);
       (case nextOpt of
-         NONE => #lruTail p := prevOpt
+         NONE => tailRef := prevOpt
        | SOME (Node nr) => #prev nr := prevOpt);
       #prev r := NONE;
       #next r := NONE
@@ -329,22 +331,35 @@ struct
 
   fun pushHead (p : pager, n as Node r : lru_node) : unit =
     let
-      val oldHead = !(#lruHead p)
+      val (headRef, tailRef) = listEnds (p, !(#dirty r))
+      val oldHead = !headRef
     in
       #prev r := NONE;
       #next r := oldHead;
       (case oldHead of
-         NONE => #lruTail p := SOME n
+         NONE => tailRef := SOME n
        | SOME (Node hr) => #prev hr := SOME n);
-      #lruHead p := SOME n
+      headRef := SOME n
     end
 
-  fun touchNode (p : pager, n : lru_node) : unit =
-    case !(#lruHead p) of
-      SOME h =>
-        if samePage (h, n) then ()
-        else (unlinkNode (p, n); pushHead (p, n))
-    | NONE => pushHead (p, n)
+  fun touchNode (p : pager, n as Node r : lru_node) : unit =
+    let
+      val (headRef, _) = listEnds (p, !(#dirty r))
+    in
+      case !headRef of
+        SOME h =>
+          if samePage (h, n) then ()
+          else (unlinkNode (p, n); pushHead (p, n))
+      | NONE => pushHead (p, n)
+    end
+
+  fun markDirty (p : pager, n as Node r : lru_node) : unit =
+    if !(#dirty r) then touchNode (p, n)
+    else (unlinkNode (p, n); #dirty r := true; pushHead (p, n))
+
+  fun markClean (p : pager, n as Node r : lru_node) : unit =
+    if not (!(#dirty r)) then ()
+    else (unlinkNode (p, n); #dirty r := false; pushHead (p, n))
 
   fun removeNode (p : pager, n as Node r : lru_node) : unit =
     (unlinkNode (p, n);
@@ -353,8 +368,10 @@ struct
 
   fun invalidateCache (p : pager) : unit =
     (PageTable.clear (#cacheMap p);
-     #lruHead p := NONE;
-     #lruTail p := NONE;
+     #lruCleanHead p := NONE;
+     #lruCleanTail p := NONE;
+     #lruDirtyHead p := NONE;
+     #lruDirtyTail p := NONE;
      #cacheCount p := 0)
 
   fun tryAcquireStep (p : pager, target : SqliteVfs.lock_level) : unit =
@@ -419,24 +436,15 @@ struct
     else ()
 
   fun evictOneClean (p : pager) : bool =
-    let
-      fun findClean (curOpt : lru_node option) : lru_node option =
-        case curOpt of
-          NONE => NONE
-        | SOME (n as Node r) =>
-            if not (!(#dirty r)) then SOME n
-            else findClean (!(#prev r))
-    in
-      case findClean (!(#lruTail p)) of
-        NONE => false
-      | SOME n => (removeNode (p, n); true)
-    end
+    case !(#lruCleanTail p) of
+      NONE => false
+    | SOME n => (removeNode (p, n); true)
 
   fun spillOneDirty (p : pager) : bool =
     if SqliteJournal.isMemPath (#path p) orelse !(#journalMode p) = JournalWal then
       false
     else
-      case !(#lruTail p) of
+      case !(#lruDirtyTail p) of
         NONE => false
       | SOME (n as Node r) =>
           let
@@ -471,8 +479,7 @@ struct
     case PageTable.find (#cacheMap p, pgno) of
       SOME (n as Node r) =>
         (#data r := bytes;
-         if isDirty then #dirty r := true else ();
-         touchNode (p, n))
+         if isDirty then markDirty (p, n) else touchNode (p, n))
     | NONE =>
         let
           val () = ensureCacheRoom p
@@ -759,8 +766,10 @@ struct
          lastFileVers = ref NONE,
          lastKnownPages = ref 0w0,
          cacheMap = PageTable.new (Int.max (16, Int.min (256, #cachePages cfg))),
-         lruHead = ref NONE,
-         lruTail = ref NONE,
+         lruCleanHead = ref NONE,
+         lruCleanTail = ref NONE,
+         lruDirtyHead = ref NONE,
+         lruDirtyTail = ref NONE,
          cacheCount = ref 0,
          journalWriter = ref NONE,
          walHandle = ref NONE,
@@ -1147,7 +1156,7 @@ struct
         | SOME (nd as Node r) =>
             if Word32.> (#pgno r, n) then collectAbove (!(#next r), nd :: acc)
             else collectAbove (!(#next r), acc)
-      val toDrop = collectAbove (!(#lruHead p), [])
+      val toDrop = collectAbove (!(#lruDirtyHead p), collectAbove (!(#lruCleanHead p), []))
       val () = List.app (fn nd => removeNode (p, nd)) toDrop
     in
       #dbSizePages p := n;
@@ -1160,11 +1169,8 @@ struct
         case curOpt of
           NONE => acc
         | SOME (nd as Node r) =>
-            if !(#dirty r) then
-              loop (!(#next r), (#pgno r, !(#data r), nd) :: acc)
-            else
-              loop (!(#next r), acc)
-      val unsort = loop (!(#lruHead p), [])
+            loop (!(#next r), (#pgno r, !(#data r), nd) :: acc)
+      val unsort = loop (!(#lruDirtyHead p), [])
     in
       ListSort.sort (fn ((a, _, _), (b, _, _)) => Word32.compare (a, b)) unsort
     end
@@ -1238,7 +1244,7 @@ struct
           val dirtyList = collectDirtyPages p
           val pagePairs = List.map (fn (pg, bs, _) => (pg, bs)) dirtyList
           val () = wrapVfs (fn () => #commit wh (pagePairs, !(#dbSizePages p), !(#txModified p)))
-          val () = List.app (fn (_, _, Node r) => #dirty r := false) dirtyList
+          val () = List.app (fn (_, _, nd) => markClean (p, nd)) dirtyList
           val () = #inWrite p := false
           val () = #inRead p := false
           val () = #txModified p := false
@@ -1275,10 +1281,10 @@ struct
               val dirtyList = collectDirtyPages p
               val ps = !(#pageSize p)
               val () =
-                List.app (fn (pgno, bytes, Node r) =>
+                List.app (fn (pgno, bytes, nd) =>
                   (wrapVfs (fn () =>
                      SqliteVfs.writeAt (#dbFile p, SqliteJournal.pageOffset (pgno, ps), bytes));
-                   #dirty r := false))
+                   markClean (p, nd)))
                   dirtyList
               val () =
                 if Word32.< (!(#dbSizePages p), !(#origDbSizePages p)) then
@@ -1459,7 +1465,7 @@ struct
         | SOME (nd as Node r) =>
             if Word32.> (#pgno r, restoredPages) then dropAbove (!(#next r), nd :: acc)
             else dropAbove (!(#next r), acc)
-      val aboveNodes = dropAbove (!(#lruHead p), [])
+      val aboveNodes = dropAbove (!(#lruDirtyHead p), dropAbove (!(#lruCleanHead p), []))
       val () = List.app (fn nd => removeNode (p, nd)) aboveNodes
     in
       #dbSizePages p := restoredPages;
@@ -1767,10 +1773,10 @@ struct
           val dirtyList = collectDirtyPages p
           val ps = !(#pageSize p)
           val () =
-            List.app (fn (pgno, bytes, Node r) =>
+            List.app (fn (pgno, bytes, nd) =>
               (wrapVfs (fn () =>
                  SqliteVfs.writeAt (#dbFile p, SqliteJournal.pageOffset (pgno, ps), bytes));
-               #dirty r := false))
+               markClean (p, nd)))
               dirtyList
           val () =
             if Word32.< (!(#dbSizePages p), !(#origDbSizePages p)) then

@@ -1,6 +1,6 @@
 # signature CL_EXPAND
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_EXPAND**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_EXPAND**
 
 |  |  |
 | --- | --- |
@@ -28,7 +28,7 @@ Expands surface Common Lisp forms into direct-style [`ClCore.program`](../sig/CL
 [`ClCore.cl_exp`](../sig/CL_CORE.md#type-cl_exp), executing compile-time macroexpanders via [`ClInterp`](../str/ClInterp.md).
 Covers all 25 ANSI special operators, `defmacro`/`macrolet`,
 `symbol-macrolet`/`define-symbol-macro`, `define-compiler-macro`,
-`*macroexpand-hook*`, exact CLHS §3.2.3.1 `EVAL-WHEN` processing-mode
+`*macroexpand-hook*`, exact CLHS section 3.2.3.1 `EVAL-WHEN` processing-mode
 transitions, declarations, backquote expansion, and `CL:NIL` duality.
 
 ## Contents
@@ -166,7 +166,7 @@ datatype processing_mode =
   | CompileFileNCT
 ```
 
-Top-level evaluation and `compile-file` processing mode (CLHS §3.2.3.1).
+Top-level evaluation and `compile-file` processing mode (CLHS section 3.2.3.1).
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -184,7 +184,7 @@ datatype eval_when_action =
   | ActionDiscard
 ```
 
-Action determined by the CLHS §3.2.3.1 `EVAL-WHEN` matrix.
+Action determined by the CLHS section 3.2.3.1 `EVAL-WHEN` matrix.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -448,7 +448,7 @@ registered via `declaim`/`proclaim` `(declaration ...)` in `e`.
 val evalWhenTransition : processing_mode * eval_when_situations -> eval_when_action
 ```
 
-`evalWhenTransition (mode, sits)` computes the CLHS §3.2.3.1 action for
+`evalWhenTransition (mode, sits)` computes the CLHS section 3.2.3.1 action for
 processing mode `mode` and situations `sits`.
 
 ### <a name="val-macrofunction"></a>`macroFunction`
@@ -561,7 +561,7 @@ val expandCompileFile : env * ClReader.spanned list -> expand_result
 ```
 
 `expandCompileFile (e, forms)` expands top-level forms `forms` starting in
-[`CompileFileNCT`](#con-compilefilenct) mode per CLHS §3.2.3.1.
+[`CompileFileNCT`](#con-compilefilenct) mode per CLHS section 3.2.3.1.
 
 **Raises** [`ExpandError`](#exn-expanderror) on syntax, macro, binding, or declaration errors.
 
@@ -594,7 +594,7 @@ val expandCompileFileSource : env * string * string -> expand_result
 ```
 
 `expandCompileFileSource (e, file, src)` reads and expands `src`
-incrementally in [`CompileFileNCT`](#con-compilefilenct) mode per CLHS §3.2.3.1.
+incrementally in [`CompileFileNCT`](#con-compilefilenct) mode per CLHS section 3.2.3.1.
 
 **Raises** [`ClReader.ReadError`](../sig/CL_READER.md#exn-readerror) or [`ExpandError`](#exn-expanderror).
 

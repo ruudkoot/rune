@@ -5,11 +5,11 @@
    `lambda_spec` binding, multiple values (`VALUES`, `MULTIPLE-VALUE-CALL`,
    `MULTIPLE-VALUE-PROG1`), live-extent `BLOCK`/`RETURN-FROM` and O(1)-stack
    `TAGBODY`/`GO` (`CONTROL-ERROR` on expired exits), `CATCH`/`THROW`,
-   `UNWIND-PROTECT` with MV preservation and CLHS §5.2 cleanup override,
+   `UNWIND-PROTECT` with MV preservation and CLHS section 5.2 cleanup override,
    shallow `SpecBind`/`Progv`, `LoadTimeValue`, non-unwinding
    `HANDLER-BIND`/`RESTART-BIND`/`SIGNAL`, and REPL/debugger hooks (M29/M30).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_INTERP =
 sig
   (* ---- Runtime values and dynamic control frames ---- *)

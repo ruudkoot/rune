@@ -39,8 +39,7 @@ struct
   val replEmulatorDeps : string list = [
     "src/rprolog/config.sml",
     "lib/compiler/util/scon.sml",
-    "lib/compiler/util/ordmap.sml",
-    "lib/compiler/util/inttable.sml",
+    "lib/compiler/util/stamp_table.sml",
     "lib/compiler/state_sig.sml",
     "lib/compiler/state.sml",
     "lib/compiler/util/stamp.sml",
@@ -91,10 +90,19 @@ struct
     "lib/compiler/backend/link.sml",
     "lib/compiler/backend/unitfile.sml",
     "lib/compiler/driver/midpipeline.sml",
+    "lib/compiler/backend/rlb1.sml",
+    "lib/compiler/driver/midsupport.sml",
+    "lib/compiler/driver/midbuilder.sml",
+    "lib/compiler/driver/sectionedstore.sml",
+    "lib/compiler/driver/cli.sml",
     "lib/language/prolog/lower/support_abi_sig.sml",
     "lib/language/prolog/lower/support_abi.sml",
     "lib/language/prolog/lower/wam_to_mid_sig.sml",
     "lib/language/prolog/lower/wam_to_mid.sml",
+    "src/repl/common/repl_util_sig.sml",
+    "src/repl/common/repl_util.sml",
+    "src/repl/common/repl_front_sig.sml",
+    "src/repl/common/repl_front.sml",
     "src/rprolog/options.sml",
     "src/rprolog/iface.sml",
     "src/rprolog/store.sml",
@@ -216,10 +224,10 @@ struct
           let
             val cmd =
               ["bin/rune",
-               "--library", "unicode", "--library", "terminal",
-               "--library", "pretty", "--library", "rational", "--library", "bdd",
-               "--library", "simplex", "--library", "fd", "--library", "language/prolog",
-               "--library", "test/unit"]
+               "--library", "collections", "--library", "unicode", "--library", "io",
+               "--library", "source", "--library", "terminal", "--library", "pretty",
+               "--library", "rational", "--library", "bdd", "--library", "simplex",
+               "--library", "fd", "--library", "language/prolog", "--library", "test/unit"]
               @ replEmulatorDeps
               @ ["tests/pl/repl/repl_emulator.sml"]
           in

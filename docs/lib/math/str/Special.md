@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SPECIAL`](../sig/SPECIAL.md) |
 | Status | required |
-| Members | 17 |
+| Members | 20 |
 | Tests | not listed |
 | Source | [lib/math/special.sml](../../../../lib/math/special.sml) |
 
@@ -31,9 +31,12 @@ What each means is on [`SPECIAL`](../sig/SPECIAL.md); the types are this structu
 | val | [`erf`](../sig/SPECIAL.md#val-erf) | `real -> real` |
 | val | [`erfc`](../sig/SPECIAL.md#val-erfc) | `real -> real` |
 | val | [`erfinv`](../sig/SPECIAL.md#val-erfinv) | `real -> real` |
+| val | [`expm1`](../sig/SPECIAL.md#val-expm1) | `real -> real` |
 | val | [`gamma`](../sig/SPECIAL.md#val-gamma) | `real -> real` |
+| val | [`hypot`](../sig/SPECIAL.md#val-hypot) | `real * real -> real` |
 | val | [`lbeta`](../sig/SPECIAL.md#val-lbeta) | `real * real -> real` |
 | val | [`lgamma`](../sig/SPECIAL.md#val-lgamma) | `real -> real` |
+| val | [`log1p`](../sig/SPECIAL.md#val-log1p) | `real -> real` |
 | val | [`regBetaI`](../sig/SPECIAL.md#val-regbetai) | `real * real * real -> real` |
 | val | [`regGammaP`](../sig/SPECIAL.md#val-reggammap) | `real * real -> real` |
 | val | [`regGammaQ`](../sig/SPECIAL.md#val-reggammaq) | `real * real -> real` |

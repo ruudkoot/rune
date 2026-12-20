@@ -29,27 +29,27 @@ struct
      tables are dropped: its ids (from lo up to hi) and stamps *)
   fun capture {tops : top list, ids = (idLo, idHi) : int * int, stamps = (stampLo, stampHi) : int * int, env : Env.env} : t =
     let
-      fun copy (table : 'a Witness.entry IntTable.table) =
-        let val c = IntTable.copyRange (table, idLo, idHi) in fn n => Option.map #value (IntTable.find (c, n)) end
-      val binders = IntTable.copyRange (Ty.binders, stampLo, stampHi)
-      val results = IntTable.copyRange (Elaborate.moduleResults, idLo, idHi)
-      val params = IntTable.copyRange (Elaborate.functorParams, idLo, idHi)
+      fun copy (table : 'a Witness.entry StampTable.table) =
+        let val c = StampTable.copyRange (table, idLo, idHi) in fn n => Option.map #value (StampTable.find (c, n)) end
+      val binders = StampTable.copyRange (Ty.binders, stampLo, stampHi)
+      val results = StampTable.copyRange (Elaborate.moduleResults, idLo, idHi)
+      val params = StampTable.copyRange (Elaborate.functorParams, idLo, idHi)
       val reader : AstLint.reader =
         {instance = copy Witness.instances, nodeType = copy Witness.types, created = copy Witness.created,
          scoped = copy Witness.scoped, generalised = copy Witness.generalised,
-         binder = fn s => IntTable.find (binders, s), moduleResult = fn n => IntTable.find (results, n),
-         functorParam = fn n => IntTable.find (params, n)}
+         binder = fn s => StampTable.find (binders, s), moduleResult = fn n => StampTable.find (results, n),
+         functorParam = fn n => StampTable.find (params, n)}
       val tops = Vector.fromList tops
       (* a type name's path from the unit's top level, once per name; and
          what lies beyond a view, as it was where the unit was elaborated
          (Env.beyond) *)
       val outside = !Env.beyond
-      val qualified : string option IntTable.table = IntTable.table 64
+      val qualified : string option StampTable.table = StampTable.table 64
       fun qualify (stamp, name) =
-        case IntTable.find (qualified, stamp) of
+        case StampTable.find (qualified, stamp) of
           SOME q => q
         | NONE => let val q = Env.qualifiedNameWith outside (env, {name = name, stamp = stamp, arity = 0, eq = false})
-                  in IntTable.insert (qualified, stamp, q); q end
+                  in StampTable.insert (qualified, stamp, q); q end
     in
       Unit {tops = tops, reader = reader, qualify = qualify, typed = Array.array (Vector.length tops, NONE),
             printer = S.printer qualify}
@@ -59,22 +59,16 @@ struct
   fun rank (n : AstLint.node) =
     case #kind n of
       "ETuple" => 0 | "PTuple" => 0 | "EApp" => 2 | "PApp" => 2 | "binder" => 3 | _ => 1
-  fun precedes (a : AstLint.node, b : AstLint.node) =
+  fun cmpNode (a : AstLint.node, b : AstLint.node) =
     let val sa = #span a and sb = #span b
     in
-      if #start sa <> #start sb then #start sa < #start sb
-      else if #stop sa <> #stop sb then #stop sa > #stop sb
-      else rank a < rank b
+      case Int.compare (#start sa, #start sb) of
+        EQUAL => (case Int.compare (#stop sb, #stop sa) of
+                    EQUAL => Int.compare (rank a, rank b)
+                  | ord => ord)
+      | ord => ord
     end
-  fun sort (xs : AstLint.node list) : AstLint.node list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) = if precedes (y, x) then y :: merge (x :: xs, ys) else x :: merge (xs, y :: ys)
-      fun split (xs, a, b) = case xs of [] => (a, b) | x :: rest => split (rest, b, x :: a)
-      fun go [] = [] | go [x] = [x]
-        | go xs = let val (a, b) = split (xs, [], []) in merge (go a, go b) end
-    in go xs end
+  fun sort (xs : AstLint.node list) : AstLint.node list = ListSort.sort cmpNode xs
 
   (* the index of a declaration's nodes of one file: a sweep over them in
      order of start, the longest first, with a stack of the nodes open, a
@@ -106,11 +100,7 @@ struct
   (* the node innermost at an offset: the last segment starting at or before it *)
   fun lookup ({starts, nodes, all} : index, offset : int) : AstLint.node option =
     let
-      fun search (lo, hi) =
-        if lo >= hi then lo - 1
-        else let val mid = lo + (hi - lo) div 2
-             in if Vector.sub (starts, mid) <= offset then search (mid + 1, hi) else search (lo, mid) end
-      val k = search (0, Vector.length starts)
+      val k = BinarySearch.upperBound Int.compare (starts, offset) - 1
     in
       if k < 0 then NONE
       else case Vector.sub (nodes, k) of ~1 => NONE | i => SOME (Vector.sub (all, i))

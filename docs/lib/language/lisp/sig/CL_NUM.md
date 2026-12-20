@@ -1,6 +1,6 @@
 # signature CL_NUM
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_NUM**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_NUM**
 
 |  |  |
 | --- | --- |
@@ -19,11 +19,11 @@ structure ClNum :> CL_NUM
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ClNum`](../str/ClNum.md) | Full ANSI Common Lisp Chapter 12 numeric tower (`cl_num_sig.sml`). | [lib/language/lisp/runtime/cl\_num.sml](../../../../../lib/language/lisp/runtime/cl_num.sml) |
+| [`ClNum`](../str/ClNum.md) | Full ANSI Common Lisp Chapter 12 numeric tower ([`CL_NUM`](CL_NUM.md)). | [lib/language/lisp/runtime/cl\_num.sml](../../../../../lib/language/lisp/runtime/cl_num.sml) |
 
 Full ANSI Common Lisp Chapter 12 numeric tower: 63-bit fixnums with bignum
 promotion, canonical ratios, 2-format IEEE floats (`SINGLE-FLOAT` binary32 and
-`DOUBLE-FLOAT` binary64), [`Complex`](../../../math/str/Complex.md) with CLHS §12.1.5.3 branch cuts, rounding,
+`DOUBLE-FLOAT` binary64), [`Complex`](../../../math/str/Complex.md) with CLHS section 12.1.5.3 branch cuts, rounding,
 bitwise/byte ops, float inspection, and [`random`](#val-random)
 (docs/plans/language/lisp.md, D9, D20, M7).
 
@@ -32,7 +32,7 @@ bitwise/byte ops, float inspection, and [`random`](#val-random)
 [Numeric predicates](#numeric-predicates) &middot;
 [Arithmetic, contagion, and comparisons](#arithmetic-contagion-and-comparisons) &middot;
 [Division, rounding, and exact rational/complex constructors](#division-rounding-and-exact-rationalcomplex-constructors) &middot;
-[Transcendentals &amp; CLHS §12.1.5.3 branch cuts](#transcendentals--clhs-ua712153-branch-cuts) &middot;
+[Transcendentals &amp; CLHS section 12.1.5.3 branch cuts](#transcendentals--clhs-section-12153-branch-cuts) &middot;
 [Bitwise, byte-specifier, float-inspection, and random ops](#bitwise-byte-specifier-float-inspection-and-random-ops)
 
 ## Interface
@@ -643,7 +643,7 @@ val floatConv : ClVal.cl_val * ClVal.cl_val option -> ClVal.cl_val num_res
 
 `floatConv (x, protoOpt)` converts real `x` to `SFloat` or the float format of `protoOpt`.
 
-## Transcendentals &amp; CLHS §12.1.5.3 branch cuts
+## Transcendentals &amp; CLHS section 12.1.5.3 branch cuts
 
 ### <a name="val-exp"></a>`exp`
 
@@ -675,7 +675,7 @@ val ln : ClVal.cl_val * ClVal.cl_val option -> ClVal.cl_val num_res
 val sqrt : ClVal.cl_val -> ClVal.cl_val num_res
 ```
 
-`sqrt z` computes the principal square root of `z` per CLHS §12.1.5.3.
+`sqrt z` computes the principal square root of `z` per CLHS section 12.1.5.3.
 
 ### <a name="val-sin"></a>`sin`
 
@@ -707,7 +707,7 @@ val tan : ClVal.cl_val -> ClVal.cl_val num_res
 val asin : ClVal.cl_val -> ClVal.cl_val num_res
 ```
 
-`asin z` computes principal inverse sine per CLHS §12.1.5.3 branch cuts.
+`asin z` computes principal inverse sine per CLHS section 12.1.5.3 branch cuts.
 
 ### <a name="val-acos"></a>`acos`
 
@@ -715,7 +715,7 @@ val asin : ClVal.cl_val -> ClVal.cl_val num_res
 val acos : ClVal.cl_val -> ClVal.cl_val num_res
 ```
 
-`acos z` computes principal inverse cosine per CLHS §12.1.5.3 branch cuts.
+`acos z` computes principal inverse cosine per CLHS section 12.1.5.3 branch cuts.
 
 ### <a name="val-atan1"></a>`atan1`
 
@@ -723,7 +723,7 @@ val acos : ClVal.cl_val -> ClVal.cl_val num_res
 val atan1 : ClVal.cl_val -> ClVal.cl_val num_res
 ```
 
-`atan1 z` computes single-argument inverse tangent per CLHS §12.1.5.3.
+`atan1 z` computes single-argument inverse tangent per CLHS section 12.1.5.3.
 
 ### <a name="val-atan2"></a>`atan2`
 
@@ -763,7 +763,7 @@ val tanh : ClVal.cl_val -> ClVal.cl_val num_res
 val asinh : ClVal.cl_val -> ClVal.cl_val num_res
 ```
 
-`asinh z` computes inverse hyperbolic sine per CLHS §12.1.5.3 branch cuts.
+`asinh z` computes inverse hyperbolic sine per CLHS section 12.1.5.3 branch cuts.
 
 ### <a name="val-acosh"></a>`acosh`
 
@@ -771,7 +771,7 @@ val asinh : ClVal.cl_val -> ClVal.cl_val num_res
 val acosh : ClVal.cl_val -> ClVal.cl_val num_res
 ```
 
-`acosh z` computes inverse hyperbolic cosine per CLHS §12.1.5.3 branch cuts.
+`acosh z` computes inverse hyperbolic cosine per CLHS section 12.1.5.3 branch cuts.
 
 ### <a name="val-atanh"></a>`atanh`
 
@@ -779,7 +779,7 @@ val acosh : ClVal.cl_val -> ClVal.cl_val num_res
 val atanh : ClVal.cl_val -> ClVal.cl_val num_res
 ```
 
-`atanh z` computes inverse hyperbolic tangent per CLHS §12.1.5.3 branch cuts.
+`atanh z` computes inverse hyperbolic tangent per CLHS section 12.1.5.3 branch cuts.
 
 ## Bitwise, byte-specifier, float-inspection, and random ops
 

@@ -139,10 +139,10 @@ struct
         end
     end
 
-  fun updateBytes (c : context, v : Word8Vector.vector) : context =
+  fun update (c : context, v : Word8Vector.vector) : context =
     updateSlice (c, Word8VectorSlice.full v)
 
-  fun update (c as {h, pending, length} : context, s : string) : context =
+  fun updateString (c as {h, pending, length} : context, s : string) : context =
     let
       val n = String.size s
     in
@@ -212,7 +212,7 @@ struct
         if i = 0 then 0wx80
         else if i <= zeros then 0w0
         else Word8Vector.sub (lenBytes, i - 1 - zeros))
-      val {h, ...} = updateBytes (c, pad)
+      val {h, ...} = update (c, pad)
     in
       h
     end
@@ -230,16 +230,18 @@ struct
         end)
     end
 
-  fun finishStrN (outLen : int) (c : context) : string =
+  val hexDigits = "0123456789abcdef"
+
+  fun toHex (v : Word8Vector.vector) : string =
     let
-      val h = finishWords c
+      val n = Word8Vector.length v
     in
-      CharVector.tabulate (outLen, fn i =>
+      CharVector.tabulate (2 * n, fn i =>
         let
-          val w = Vector.sub (h, i div 4)
-          val sh = Word.fromInt ((3 - (i mod 4)) * 8)
+          val b = Word8.toInt (Word8Vector.sub (v, i div 2))
+          val nibble = if i mod 2 = 0 then b div 16 else b mod 16
         in
-          Char.chr (Word32.toInt (andb (Word32.>> (w, sh), 0wxFF)))
+          String.sub (hexDigits, nibble)
         end)
     end
 end
@@ -259,12 +261,14 @@ struct
      pending = Sha256Core.emptyBytes,
      length = IntInf.fromInt 0}
   val update = Sha256Core.update
-  val updateBytes = Sha256Core.updateBytes
   val updateSlice = Sha256Core.updateSlice
-  val finish = Sha256Core.finishStrN 32
-  val finishBytes = Sha256Core.finishBytesN 32
-  fun digest s = finish (update (empty, s))
-  fun digestBytes v = finishBytes (updateBytes (empty, v))
+  val updateString = Sha256Core.updateString
+  val finish = Sha256Core.finishBytesN 32
+  fun finishHex c = Sha256Core.toHex (finish c)
+  fun digest v = finish (update (empty, v))
+  fun digestSlice sl = finish (updateSlice (empty, sl))
+  fun digestString s = finish (updateString (empty, s))
+  fun digestHex v = Sha256Core.toHex (digest v)
 end
 
 (* Sha224: SHA-224 of FIPS 180-4, on Word32.
@@ -282,10 +286,12 @@ struct
      pending = Sha256Core.emptyBytes,
      length = IntInf.fromInt 0}
   val update = Sha256Core.update
-  val updateBytes = Sha256Core.updateBytes
   val updateSlice = Sha256Core.updateSlice
-  val finish = Sha256Core.finishStrN 28
-  val finishBytes = Sha256Core.finishBytesN 28
-  fun digest s = finish (update (empty, s))
-  fun digestBytes v = finishBytes (updateBytes (empty, v))
+  val updateString = Sha256Core.updateString
+  val finish = Sha256Core.finishBytesN 28
+  fun finishHex c = Sha256Core.toHex (finish c)
+  fun digest v = finish (update (empty, v))
+  fun digestSlice sl = finish (updateSlice (empty, sl))
+  fun digestString s = finish (updateString (empty, s))
+  fun digestHex v = Sha256Core.toHex (digest v)
 end

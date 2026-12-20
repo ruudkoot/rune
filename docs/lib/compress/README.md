@@ -56,7 +56,7 @@ filters.
 | [`LZH`](sig/LZH.md) | Pure Standard ML LHA / LHarc / LArc / PMarc byte-stream compression and bounded decompression codecs. |
 | [`LZMA`](sig/LZMA.md) | LZMA1 compression and bounded decompression for raw streams, standalone `.lzma` (`LZMA_Alone`), and PKWARE APPNOTE section 5.8 ZIP Method 14. |
 | [`LZMA2`](sig/LZMA2.md) | Pure Standard ML LZMA2 framing codec (7z Method `21` and XZ LZMA2 filter). |
-| [`LZW`](sig/LZW.md) | MSB-first 9..12-bit variable-width LZW codec for TIFF and PDF streams. |
+| [`LZW`](sig/LZW.md) | MSB-first 9..12-bit variable-width LZW codec for TIFF and PDF streams, plus Unix `compress` `.Z` decompression/compression. |
 | [`PACK_BITS`](sig/PACK_BITS.md) | TIFF PackBits and PDF RunLengthDecode byte-oriented run-length codec. |
 | [`PPMD`](sig/PPMD.md) | Pure Standard ML Dmitry Shkarin PPMd Variant H (`PPMd7`, 7z Method `03 04 01`) context-modeling compression and bounded decompression. |
 | [`PREDICTOR`](sig/PREDICTOR.md) | Row differencing predictors for TIFF 6.0, Tech Note 3, and PDF streams. |

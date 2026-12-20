@@ -14,7 +14,7 @@
     {
      "kind": "datatype",
      "name": "error_kind",
-     "spec": "datatype error_kind =\n    NotAZip\n  | Truncated\n  | CorruptHeader\n  | CorruptCentralDirectory\n  | CorruptExtraField\n  | LocalCentralMismatch\n  | OverlappingEntries\n  | DuplicateEntry\n  | UnsafePath of ZipFormat.path_issue\n  | OutputLimitExceeded\n  | RatioLimitExceeded\n  | EntryLimitExceeded\n  | CodecLimitExceeded\n  | ChecksumMismatch\n  | SizeMismatch\n  | UnsupportedMethod of int\n  | UnsupportedEncryption\n  | MultiDiskUnsupported\n  | PasswordRequired\n  | WrongPassword\n  | AuthenticationFailed\n  | Iso21320Violation\n  | IoError",
+     "spec": "datatype error_kind =\n    NotAZip\n  | Truncated\n  | CorruptHeader\n  | CorruptCentralDirectory\n  | CorruptExtraField\n  | LocalCentralMismatch\n  | OverlappingEntries\n  | DuplicateEntry\n  | UnsafePath of ArchivePath.path_issue\n  | OutputLimitExceeded\n  | RatioLimitExceeded\n  | EntryLimitExceeded\n  | CodecLimitExceeded\n  | ChecksumMismatch\n  | SizeMismatch\n  | UnsupportedMethod of int\n  | UnsupportedEncryption\n  | MultiDiskUnsupported\n  | PasswordRequired\n  | WrongPassword\n  | AuthenticationFailed\n  | Iso21320Violation\n  | IoError",
      "doc": "Structured failure categories raised by `Zip`, `ZipStream`, `ZipEditor`, and `ZipFs`.\n\n",
      "page": "sig/ZIP.md#type-error_kind"
     },
@@ -779,20 +779,6 @@
      "page": "sig/ZIP_FORMAT.md#type-extra_field"
     },
     {
-     "kind": "datatype",
-     "name": "path_issue",
-     "spec": "datatype path_issue = datatype ArchivePath.path_issue",
-     "doc": "Path-safety violation reasons shared with `ArchivePath`.\n\n",
-     "page": "sig/ZIP_FORMAT.md#type-path_issue"
-    },
-    {
-     "kind": "datatype",
-     "name": "path_check",
-     "spec": "datatype path_check = datatype ArchivePath.path_check",
-     "doc": "Result of validating and normalizing an archive member path.\n\n",
-     "page": "sig/ZIP_FORMAT.md#type-path_check"
-    },
-    {
      "kind": "val",
      "name": "methodToCode",
      "spec": "val methodToCode : method -> int",
@@ -836,41 +822,6 @@
     },
     {
      "kind": "val",
-     "name": "dosEpoch",
-     "spec": "val dosEpoch : DateTime.plain",
-     "doc": "MS-DOS epoch `1980-01-01 00:00:00`.\n\n",
-     "page": "sig/ZIP_FORMAT.md#val-dosepoch"
-    },
-    {
-     "kind": "val",
-     "name": "decodeDosDateTime",
-     "spec": "val decodeDosDateTime : {dosDate : int, dosTime : int} -> DateTime.plain",
-     "doc": "`decodeDosDateTime {dosDate, dosTime}` decodes MS-DOS 16-bit date and time to a `DateTime.plain` (clamping invalid calendar fields safely).\n\n",
-     "page": "sig/ZIP_FORMAT.md#val-decodedosdatetime"
-    },
-    {
-     "kind": "val",
-     "name": "encodeDosDateTime",
-     "spec": "val encodeDosDateTime : DateTime.plain -> {dosDate : int, dosTime : int}",
-     "doc": "`encodeDosDateTime plain` packs `plain` into `{dosDate, dosTime}`, clamping to `1980-01-01 00:00:00 .. 2107-12-31 23:59:58`.\n\n**Example** `decodeDosDateTime (encodeDosDateTime dosEpoch) = dosEpoch`\n\n",
-     "page": "sig/ZIP_FORMAT.md#val-encodedosdatetime"
-    },
-    {
-     "kind": "val",
-     "name": "ntfsTicksToInstant",
-     "spec": "val ntfsTicksToInstant : IntInf.int -> DateTime.instant",
-     "doc": "`ntfsTicksToInstant ticks` converts Windows FILETIME 100-ns ticks since `1601-01-01T00:00:00Z` to `DateTime.instant`.\n\n",
-     "page": "sig/ZIP_FORMAT.md#val-ntfstickstoinstant"
-    },
-    {
-     "kind": "val",
-     "name": "instantToNtfsTicks",
-     "spec": "val instantToNtfsTicks : DateTime.instant -> IntInf.int",
-     "doc": "`instantToNtfsTicks inst` converts `DateTime.instant` to Windows FILETIME 100-ns ticks.\n\n**Example** `ntfsTicksToInstant (instantToNtfsTicks DateTime.unixEpochInstant) = DateTime.unixEpochInstant`\n\n",
-     "page": "sig/ZIP_FORMAT.md#val-instanttontfsticks"
-    },
-    {
-     "kind": "val",
      "name": "parseExtraFields",
      "spec": "val parseExtraFields : {\n  raw : Word8Vector.vector,\n  isCentral : bool,\n  needUncomp64 : bool,\n  needComp64 : bool,\n  needOffset64 : bool,\n  needDisk64 : bool\n} -> extra_field list",
      "doc": "`parseExtraFields {raw, isCentral, needUncomp64, needComp64, needOffset64, needDisk64}` decodes an extra-field byte block.\n\n",
@@ -903,20 +854,6 @@
      "spec": "val encodeUnixExternalAttrs : {kind : entry_kind, perms : Word32.word} -> Word32.word",
      "doc": "`encodeUnixExternalAttrs {kind, perms}` packs POSIX file type + permissions and MS-DOS directory bit.\n\n",
      "page": "sig/ZIP_FORMAT.md#val-encodeunixexternalattrs"
-    },
-    {
-     "kind": "val",
-     "name": "validateSafePath",
-     "spec": "val validateSafePath : string -> path_check",
-     "doc": "`validateSafePath name` normalizes `\\` to `/`, strips redundant `.` segments, and rejects Zip-Slip / absolute / drive / NUL paths.\n\n**Example** `validateSafePath \"a/b/c.txt\" = SafePath \"a/b/c.txt\" andalso validateSafePath \"../etc/passwd\" = UnsafePath ParentTraversal`\n\n",
-     "page": "sig/ZIP_FORMAT.md#val-validatesafepath"
-    },
-    {
-     "kind": "val",
-     "name": "isSafeRelativeSymlinkTarget",
-     "spec": "val isSafeRelativeSymlinkTarget : {entryPath : string, linkTarget : string} -> bool",
-     "doc": "`isSafeRelativeSymlinkTarget {entryPath, linkTarget}` verifies that resolving `linkTarget` relative to `entryPath` never escapes the archive root.\n\n**Example** `isSafeRelativeSymlinkTarget {entryPath = \"a/b/link\", linkTarget = \"../c.txt\"} andalso not (isSafeRelativeSymlinkTarget {entryPath = \"a/link\", linkTarget = \"../../etc/passwd\"})`\n\n",
-     "page": "sig/ZIP_FORMAT.md#val-issaferelativesymlinktarget"
     }
    ]
   },

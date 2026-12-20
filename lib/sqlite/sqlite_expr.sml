@@ -41,7 +41,7 @@ struct
      evalJsonArrowWithSubtype : (bool * SqliteValue.value * SqliteValue.value -> SqliteValue.value * bool) option,
      getLimits : (unit -> limits) option}
 
-  fun norm (s : string) : string = Ascii.toLower s
+  val norm = SqliteUtil.norm
 
   val emptyEnv : env =
     Env
@@ -186,10 +186,7 @@ struct
            SOME out => resolveColCollation (out, cr)
          | NONE => NONE)
 
-  fun normVal (v : SqliteValue.value) : SqliteValue.value =
-    case v of
-      SqliteValue.Real r => if Real.isNan r then SqliteValue.Null else v
-    | _ => v
+  val normVal = SqliteUtil.normVal
 
   fun boolToVal (b : bool) : SqliteValue.value =
     SqliteValue.Int (if b then 1 else 0)
@@ -199,12 +196,11 @@ struct
       SqliteValue.Null => SqliteValue.Null
     | other => boolToVal (not (SqliteValue.isTruthy other))
 
-  (* Pattern matching: ASCII fast path via lib/collections Glob, UTF-8 codepoint path via Utf8.explode *)
-  datatype cp_part =
-      CpChar of int
-    | CpOne
-    | CpRun
-    | CpClass of bool * (int * int) list
+  (* Pattern matching: ASCII + UTF-8 GLOB via lib/collections Glob.matchesUtf8 *)
+  datatype like_part =
+      LChar of int
+    | LOne
+    | LRun
 
   fun isAsciiStr (s : string) : bool =
     let
@@ -219,92 +215,6 @@ struct
 
   fun asciiLowerCp (cp : int) : int =
     if cp >= 65 andalso cp <= 90 then cp + 32 else cp
-
-  fun flipAsciiCaseCp (cp : int) : int =
-    if cp >= 65 andalso cp <= 90 then cp + 32
-    else if cp >= 97 andalso cp <= 122 then cp - 32
-    else cp
-
-  fun compileGlobCp (g : int vector) : cp_part vector =
-    let
-      val n = Vector.length g
-      fun parseClass i =
-        let
-          fun go (k, acc) =
-            if k >= n then NONE
-            else if Vector.sub (g, k) = 93 (* ']' *) andalso k > i then SOME (List.rev acc, k + 1)
-            else if k + 2 < n andalso Vector.sub (g, k + 1) = 45 (* '-' *)
-                    andalso Vector.sub (g, k + 2) <> 93 (* ']' *) then
-              go (k + 3, (Vector.sub (g, k), Vector.sub (g, k + 2)) :: acc)
-            else
-              go (k + 1, (Vector.sub (g, k), Vector.sub (g, k)) :: acc)
-        in
-          go (i, [])
-        end
-      fun go i =
-        if i >= n then []
-        else
-          case Vector.sub (g, i) of
-            42 (* '*' *) => CpRun :: go (i + 1)
-          | 63 (* '?' *) => CpOne :: go (i + 1)
-          | 91 (* '[' *) =>
-              let
-                val neg =
-                  i + 1 < n
-                  andalso (Vector.sub (g, i + 1) = 33 (* '!' *) orelse Vector.sub (g, i + 1) = 94 (* '^' *))
-              in
-                case parseClass (if neg then i + 2 else i + 1) of
-                  SOME (ranges, k) => CpClass (neg, ranges) :: go k
-                | NONE => CpChar 91 :: go (i + 1)
-              end
-          | c => CpChar c :: go (i + 1)
-    in
-      Vector.fromList (go 0)
-    end
-
-  fun matchCpParts (ps : cp_part vector, s : int vector, caseInsensitive : bool) : bool =
-    let
-      val n = Vector.length ps
-      val m = Vector.length s
-      fun inRange x (a, b) =
-        if caseInsensitive then
-          let
-            val x' = flipAsciiCaseCp x
-          in
-            (a <= x andalso x <= b) orelse (a <= x' andalso x' <= b)
-          end
-        else
-          a <= x andalso x <= b
-      fun one (CpChar c, x) =
-            if caseInsensitive then asciiLowerCp c = asciiLowerCp x else c = x
-        | one (CpOne, _) = true
-        | one (CpClass (neg, ranges), x) =
-            neg <> List.exists (inRange x) ranges
-        | one (CpRun, _) = false
-      fun allRuns k =
-        if k = n then true
-        else
-          case Vector.sub (ps, k) of
-            CpRun => allRuns (k + 1)
-          | _ => false
-      fun isRunAt k =
-        case Vector.sub (ps, k) of
-          CpRun => true
-        | _ => false
-      fun go (i, j, star) =
-        if j = m then
-          allRuns i
-        else if i < n andalso one (Vector.sub (ps, i), Vector.sub (s, j)) then
-          go (i + 1, j + 1, star)
-        else if i < n andalso isRunAt i then
-          go (i + 1, j, SOME (i + 1, j))
-        else
-          case star of
-            SOME (si, sj) => go (si, sj + 1, SOME (si, sj + 1))
-          | NONE => false
-    in
-      go (0, 0, NONE)
-    end
 
   fun likeToGlob (pat : string, escOpt : string option) : string option =
     let
@@ -337,7 +247,7 @@ struct
       loop (Utf8.explode pat)
     end
 
-  fun likeToCpParts (pat : string, escOpt : string option) : cp_part vector option =
+  fun likeToParts (pat : string, escOpt : string option) : like_part vector option =
     let
       val escCpOpt : int option =
         case escOpt of
@@ -351,149 +261,63 @@ struct
             if escCpOpt = SOME cp then
               case rest of
                 [] => NONE
-              | nextCp :: rest2 => loop (rest2, CpChar nextCp :: acc)
+              | nextCp :: rest2 => loop (rest2, LChar nextCp :: acc)
             else if cp = 37 (* '%' *) then
-              loop (rest, CpRun :: acc)
+              loop (rest, LRun :: acc)
             else if cp = 95 (* '_' *) then
-              loop (rest, CpOne :: acc)
+              loop (rest, LOne :: acc)
             else
-              loop (rest, CpChar cp :: acc)
+              loop (rest, LChar cp :: acc)
     in
       loop (Utf8.explode pat, [])
+    end
+
+  fun matchLikePartsCi (ps : like_part vector, s : int vector) : bool =
+    let
+      val n = Vector.length ps
+      val m = Vector.length s
+      fun one (LChar c, x) = asciiLowerCp c = asciiLowerCp x
+        | one (LOne, _) = true
+        | one (LRun, _) = false
+      fun allRuns k =
+        k = n orelse (Vector.sub (ps, k) = LRun andalso allRuns (k + 1))
+      fun go (i, j, star) =
+        if j = m then allRuns i
+        else if i < n andalso one (Vector.sub (ps, i), Vector.sub (s, j)) then
+          go (i + 1, j + 1, star)
+        else if i < n andalso Vector.sub (ps, i) = LRun then
+          go (i + 1, j, SOME (i + 1, j))
+        else
+          case star of
+            SOME (si, sj) => go (si, sj + 1, SOME (si, sj + 1))
+          | NONE => false
+    in
+      go (0, 0, NONE)
     end
 
   fun likeMatch {text : string, pattern : string, escape : string option, caseSensitive : bool} : bool =
     let
       val escAscii = case escape of NONE => true | SOME e => isAsciiStr e
     in
-      if isAsciiStr pattern andalso isAsciiStr text andalso escAscii then
+      if caseSensitive then
         case likeToGlob (pattern, escape) of
           NONE => false
-        | SOME gPat =>
-            if caseSensitive then Glob.matches (gPat, text)
-            else Glob.matchesCaseInsensitive (gPat, text)
+        | SOME gPat => Glob.matchesUtf8 (gPat, text)
+      else if isAsciiStr pattern andalso isAsciiStr text andalso escAscii then
+        case likeToGlob (pattern, escape) of
+          NONE => false
+        | SOME gPat => Glob.matchesCaseInsensitive (gPat, text)
       else
-        case likeToCpParts (pattern, escape) of
+        case likeToParts (pattern, escape) of
           NONE => false
         | SOME parts =>
-            matchCpParts (parts, Vector.fromList (Utf8.explode text), not caseSensitive)
+            matchLikePartsCi (parts, Vector.fromList (Utf8.explode text))
     end
 
   fun globMatch {text : string, pattern : string} : bool =
-    if isAsciiStr pattern andalso isAsciiStr text then
-      Glob.matches (pattern, text)
-    else
-      matchCpParts (compileGlobCp (Vector.fromList (Utf8.explode pattern)),
-                    Vector.fromList (Utf8.explode text),
-                    false)
+    Glob.matchesUtf8 (pattern, text)
 
   (* Basic JSON1 -> / ->> support for defaultHooks *)
-  fun parseJsonPath (p : string) : string list =
-    let
-      val n = String.size p
-      fun readIdent (i, acc) =
-        if i >= n then (String.implode (List.rev acc), i)
-        else
-          let val c = String.sub (p, i)
-          in
-            if c = #"." orelse c = #"[" then (String.implode (List.rev acc), i)
-            else readIdent (i + 1, c :: acc)
-          end
-      fun readBracket (i, acc) =
-        if i >= n then raise ExprError ("bad JSON path: " ^ p)
-        else
-          let val c = String.sub (p, i)
-          in
-            if c = #"]" then (String.implode (List.rev acc), i + 1)
-            else readBracket (i + 1, c :: acc)
-          end
-      fun loop (i, acc) =
-        if i >= n then List.rev acc
-        else
-          let val c = String.sub (p, i)
-          in
-            if c = #"." then
-              let val (k, ni) = readIdent (i + 1, [])
-              in loop (ni, k :: acc)
-              end
-            else if c = #"[" then
-              let val (k, ni) = readBracket (i + 1, [])
-              in loop (ni, ("[" ^ k ^ "]") :: acc)
-              end
-            else raise ExprError ("bad JSON path: " ^ p)
-          end
-    in
-      if p = "$" then []
-      else if String.isPrefix "$" p then loop (1, [])
-      else [p]
-    end
-
-  fun jsonLookup (jv : Json.value, segs : string list) : Json.value option =
-    case segs of
-      [] => SOME jv
-    | seg :: rest =>
-        if String.isPrefix "[" seg andalso String.isSuffix "]" seg then
-          let
-            val inner = String.substring (seg, 1, String.size seg - 2)
-          in
-            case jv of
-              Json.Array xs =>
-                (case Int.fromString inner of
-                   SOME idx =>
-                     if idx >= 0 andalso idx < List.length xs then
-                       jsonLookup (List.nth (xs, idx), rest)
-                     else NONE
-                 | NONE => NONE)
-            | _ => NONE
-          end
-        else
-          case jv of
-            Json.Object kvs =>
-              (case List.find (fn (k, _) => k = seg) kvs of
-                 SOME (_, v) => jsonLookup (v, rest)
-               | NONE => NONE)
-          | Json.Array xs =>
-              (case Int.fromString seg of
-                 SOME idx =>
-                   if idx >= 0 andalso idx < List.length xs then
-                     jsonLookup (List.nth (xs, idx), rest)
-                   else NONE
-               | NONE => NONE)
-          | _ => NONE
-
-  fun jsonToSqlArrow (extractText : bool, jv : Json.value) : SqliteValue.value =
-    if not extractText then
-      SqliteValue.Text (Json.encode jv)
-    else
-      case jv of
-        Json.Null => SqliteValue.Null
-      | Json.Bool true => SqliteValue.Int 1
-      | Json.Bool false => SqliteValue.Int 0
-      | Json.String s => SqliteValue.Text s
-      | Json.Number s =>
-          let
-            val smlNum = String.map (fn c => if c = #"-" then #"~" else c) s
-            val isFloat = CharVector.exists (fn c => c = #"." orelse c = #"e" orelse c = #"E") s
-          in
-            if not isFloat then
-              (case IntInf.fromString smlNum of
-                 SOME iv =>
-                   let
-                     val minI = Int64.toLarge (Option.valOf Int64.minInt)
-                     val maxI = Int64.toLarge (Option.valOf Int64.maxInt)
-                   in
-                     if iv >= minI andalso iv <= maxI then SqliteValue.Int (Int64.fromLarge iv)
-                     else SqliteValue.Real (Option.getOpt (Real.fromString smlNum, 0.0))
-                   end
-               | NONE => SqliteValue.Text s)
-            else
-              case Real.fromString smlNum of
-                SOME r => if Real.isNan r then SqliteValue.Null else SqliteValue.Real r
-              | NONE => SqliteValue.Text s
-          end
-      | Json.Array _ => SqliteValue.Text (Json.encode jv)
-      | Json.Object _ => SqliteValue.Text (Json.encode jv)
-
   fun defaultJsonArrow (extractText : bool, lhs : SqliteValue.value, rhs : SqliteValue.value)
       : SqliteValue.value =
     case (normVal lhs, normVal rhs) of
@@ -502,15 +326,14 @@ struct
     | _ =>
         let
           val jsonStr = SqliteValue.toText lhs
-          val pathStr = SqliteValue.toText rhs
           val jv =
             Json.decode jsonStr
             handle JsonPos.JsonError e => raise ExprError ("malformed JSON: " ^ #message e)
-          val segs = parseJsonPath pathStr
+          val segs = SqliteUtil.parseJsonArrowVal ExprError rhs
         in
-          case jsonLookup (jv, segs) of
+          case SqliteUtil.extractAtPath (jv, segs) of
             NONE => SqliteValue.Null
-          | SOME found => jsonToSqlArrow (extractText, found)
+          | SOME found => SqliteUtil.jsonToSqlArrow (extractText, found)
         end
 
   fun defaultCollation (name : string) : SqliteValue.collation =
@@ -1359,26 +1182,56 @@ struct
             in
               loop args
             end
-          else if lowerName = "ifnull" andalso not star andalso List.length args = 2 then
-            let
-              val (v0, j0) = evalTypedSub (List.nth (args, 0))
-              val v0n = normVal v0
-            in
-              if not (SqliteValue.isNull v0n) then (v0n, j0)
-              else
-                let val (v1, j1) = evalTypedSub (List.nth (args, 1))
-                in (normVal v1, j1)
-                end
-            end
-          else if lowerName = "iif" andalso not star andalso List.length args = 3 then
-            let
-              val cond = normVal (evalSub (List.nth (args, 0)))
-              val (vr, jr) =
-                if SqliteValue.isTruthy cond then evalTypedSub (List.nth (args, 1))
-                else evalTypedSub (List.nth (args, 2))
-            in
-              (normVal vr, jr)
-            end
+          else if lowerName = "ifnull" andalso not star then
+            (case args of
+               [a0, a1] =>
+                 let
+                   val (v0, j0) = evalTypedSub a0
+                   val v0n = normVal v0
+                 in
+                   if not (SqliteValue.isNull v0n) then (v0n, j0)
+                   else
+                     let val (v1, j1) = evalTypedSub a1
+                     in (normVal v1, j1)
+                     end
+                 end
+             | _ =>
+                 case #callFnWithSubtypes hooks of
+                   SOME f =>
+                     let
+                       val argsWithSub = if star then [] else List.map evalTypedSub args
+                       val (resV, isJ) = f (name, argsWithSub)
+                     in
+                       (normVal resV, isJ)
+                     end
+                 | NONE =>
+                     let val argVals = if star then [] else List.map evalSub args
+                     in (normVal (#callFn hooks (name, argVals)), false)
+                     end)
+          else if lowerName = "iif" andalso not star then
+            (case args of
+               [a0, a1, a2] =>
+                 let
+                   val cond = normVal (evalSub a0)
+                   val (vr, jr) =
+                     if SqliteValue.isTruthy cond then evalTypedSub a1
+                     else evalTypedSub a2
+                 in
+                   (normVal vr, jr)
+                 end
+             | _ =>
+                 case #callFnWithSubtypes hooks of
+                   SOME f =>
+                     let
+                       val argsWithSub = if star then [] else List.map evalTypedSub args
+                       val (resV, isJ) = f (name, argsWithSub)
+                     in
+                       (normVal resV, isJ)
+                     end
+                 | NONE =>
+                     let val argVals = if star then [] else List.map evalSub args
+                     in (normVal (#callFn hooks (name, argVals)), false)
+                     end)
           else
             case #callFnWithSubtypes hooks of
               SOME f =>
@@ -1474,8 +1327,10 @@ struct
     let
       val cols = #columns tbl
       val n = List.length cols
+      val baseVec = Vector.fromList baseVals
+      val baseLen = Vector.length baseVec
       val arr = Array.tabulate (n, fn i =>
-        if i < List.length baseVals then List.nth (baseVals, i) else SqliteValue.Null)
+        if i < baseLen then Vector.sub (baseVec, i) else SqliteValue.Null)
       val colVec = Vector.fromList cols
       val isGen = Vector.tabulate (n, fn i => Option.isSome (#generated (Vector.sub (colVec, i))))
       val computed = Array.tabulate (n, fn i => not (Vector.sub (isGen, i)))

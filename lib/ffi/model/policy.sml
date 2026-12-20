@@ -1,5 +1,5 @@
 (* Implements: FOREIGN_POLICY *)
-structure ForeignPolicy : FOREIGN_POLICY =
+structure ForeignPolicy :> FOREIGN_POLICY =
 struct
   datatype encoding = Bytes | Utf8 | Wtf8 | Utf16
   datatype direction = In | Out | InOut

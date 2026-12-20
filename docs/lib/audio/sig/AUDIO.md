@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 80 of 80 entries documented |
+| Documentation | 81 of 81 entries documented |
 | Tests | not listed |
 | Source | [lib/audio/audio\_sig.sml](../../../../lib/audio/audio_sig.sml) |
 
@@ -102,6 +102,7 @@ sig
   val <a href="#val-speakersof">speakersOf</a> : channel_layout -&gt; speaker list
   val <a href="#val-speakermask">speakerMask</a> : channel_layout -&gt; Word32.word
   val <a href="#val-layoutfrommask">layoutFromMask</a> : int * Word32.word -&gt; channel_layout
+  val <a href="#val-defaultlayout">defaultLayout</a> : int -&gt; channel_layout
   val <a href="#val-iscompact">isCompact</a> : t -&gt; bool
   val <a href="#val-durationrational">durationRational</a> : t -&gt; Rational.t
   val <a href="#val-durationseconds">durationSeconds</a> : t -&gt; real
@@ -476,6 +477,18 @@ val layoutFromMask : int * Word32.word -> channel_layout
 `layoutFromMask (channels, mask)` decodes a `WAVEFORMATEXTENSIBLE` `(channels, dwChannelMask)` pair into a [`channel_layout`](#type-channel_layout).
 
 **Example** `layoutFromMask (6, 0wx3F) = Surround51 andalso layoutFromMask (2, 0wx3) = Stereo`
+
+### <a name="val-defaultlayout"></a>`defaultLayout`
+
+```sml
+val defaultLayout : int -> channel_layout
+```
+
+`defaultLayout channels` returns the standard speaker [`channel_layout`](#type-channel_layout) for `channels` (`1..8`), or `Discrete channels` (`9..65535`).
+
+**Raises** [`AudioError`](#exn-audioerror) ([`InvalidChannelLayout`](#con-invalidchannellayout)) if `channels < 1` or `channels > 65535`.
+
+**Example** `defaultLayout 1 = Mono andalso defaultLayout 2 = Stereo andalso defaultLayout 6 = Surround51`
 
 ### <a name="val-iscompact"></a>`isCompact`
 

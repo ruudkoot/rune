@@ -14,7 +14,7 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
-| [`Win32Mock`](str/Win32Mock.md) | : | [`WIN32_MOCK`](sig/WIN32_MOCK.md) |  | an application of `Win32ModelFn` | [lib/ffi/win32/mock/mock.sml](../../../../../lib/ffi/win32/mock/mock.sml) |
+| [`Win32Mock`](str/Win32Mock.md) | :> | [`WIN32_MOCK`](sig/WIN32_MOCK.md) |  | an application of `Win32ModelFn` | [lib/ffi/win32/mock/mock.sml](../../../../../lib/ffi/win32/mock/mock.sml) |
 
 ---
 

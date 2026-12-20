@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure Win32Mock : WIN32_MOCK
+structure Win32Mock :> WIN32_MOCK
 ```
 
 ## Members

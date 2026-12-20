@@ -1,4 +1,4 @@
-(* libraries: test/unit compress calendar *)
+(* libraries: test/unit compress calendar io *)
 (* Unit tests for Tar core reader, validator, listing, creation, and reproducible builds. *)
 structure TarCoreTests =
 struct
@@ -129,7 +129,31 @@ struct
             (ignore (Tar.openBytesWith {limits = Tar.strictLimits, compressionOverride = NONE} withJunk); false)
             handle Tar.TarError {kind = Tar.CorruptHeader, ...} => true
           val () = check ("strict rejects trailing non-zero", junkRej)
-        in () end)
+
+          val good = Tar.createBytes Tar.defaultWriteOptions [
+            {header = Tar.makeEntryHeader "hello.txt", data = Byte.stringToBytes "hello tar"}
+          ]
+          val aGood = Tar.openBytes good
+          val issuesGood = Tar.verifyAll aGood
+          val () = Tar.close aGood
+
+          val failOnRead = ref false
+          val badSrc = ByteSource.fromReader {
+            size = IntInf.fromInt (Word8Vector.length good),
+            readAt = fn (off, len) =>
+              if !failOnRead then Word8Vector.fromList []
+              else Word8VectorSlice.vector (Word8VectorSlice.slice (good, IntInf.toInt off, SOME (Int.min (len, Word8Vector.length good - IntInf.toInt off)))),
+            close = fn () => ()
+          }
+          val aFault = Tar.openSource Tar.defaultReadOptions badSrc
+          val () = failOnRead := true
+          val issuesTrunc = Tar.verifyAll aFault
+          val () = Tar.close aFault
+        in
+          check ("verifyAll empty on valid tar", null issuesGood);
+          check ("verifyAll detects unreadable payload",
+            case issuesTrunc of [{severity = Tar.SeverityError, ...}] => true | _ => false)
+        end)
     ]
 end
 

@@ -78,7 +78,7 @@ struct
       (* the lint's level *)
       val () = need (ifaceOf (look (dir, [], k, judge (1, table))) = SOME "main", "an entry checked at 2 serves a compile at 1")
       val f3 = look (dir, [], k, judge (3, table))
-      val () = need (ifaceOf f3 = NONE andalso String.isSubstring "lower level" (whyOf f3),
+      val () = need (ifaceOf f3 = NONE andalso String.isSubstring "lower lint level" (whyOf f3),
                      "an entry checked at 2 is refused by a compile at 3: " ^ whyOf f3)
       (* two entries under one key, the one that stands taken *)
       val () = put (dir, k, entry ([("v Prelude.map", "Prelude 4")], "main after", 2))
@@ -95,7 +95,7 @@ struct
     let
       val dir = scratch ()
       val k = R.key ("Main", [("Main", "h1")])
-      val us = [("v Prelude.map", "Prelude 3")]
+      val us = [("dep A", "ka")]
       val p = R.priorOf ("names least", [("Prelude", "kp", "sp"), ("A", "ka", "sa")])
       val () = need (p <> R.priorOf ("names least", [("Prelude", "kp", "sp"), ("A", "ka", "sa2")]),
                      "a unit's entry before it is in the digest")
@@ -108,7 +108,16 @@ struct
       fun by (level, priorNow, table) =
         R.holdsBy {level = level, prior = fn () => priorNow, judge = R.differing (fn (k, _) => now table k)}
       val () = need (ifaceOf (look (dir, [], k, by (2, SOME p, []))) = SOME "main",
-                     "the same units before, the entry stands whatever its usages give")
+                     "the same units before, the entry stands skipping dep usages")
+      (* B20: non-dep usages are still verified even when prior matches *)
+      val kMix = R.key ("MainMix", [("MainMix", "hmix")])
+      val usMix = [("dep A", "ka"), ("v Prelude.map", "Prelude 3")]
+      val () = put (dir, kMix, {head = {usages = usMix, exports = "e", level = 2, prior = p},
+                                sections = {iface = "mix", parts = fn _ => "code", count = 1}})
+      val () = need (ifaceOf (look (dir, [], kMix, by (2, SOME p, []))) = NONE,
+                     "B20: non-dep usage is checked even when prior matches")
+      val () = need (ifaceOf (look (dir, [], kMix, by (2, SOME p, [("v Prelude.map", "Prelude 3")]))) = SOME "mix",
+                     "B20: entry with matching prior and valid non-dep usage stands")
       val () = need (ifaceOf (look (dir, [], k, by (2, SOME "other", us))) = SOME "main",
                      "other units before, the entry stands by its usages")
       val () = need (ifaceOf (look (dir, [], k, by (2, SOME "other", []))) = NONE,
@@ -189,6 +198,11 @@ struct
             need ((ignore (parts 0); false) handle R.Damaged d => d = dir | _ => false,
                   "a layer's damaged code section is refused where it is read, naming the layer")
         | _ => need (false, "a layer's entry whose code alone is damaged is found, its code not yet read")
+      val () = need (case R.findVerify {overlay = SOME dir, layers = [], config = config, key = k, holds = judge (2, us)} of
+                       S.Missed _ => true | _ => false,
+                     "B23: findVerify reports a damaged overlay entry as a miss")
+      val () = need (not (null (List.filter (fn (p, _) => not (String.isSubstring "/units/" p)) (files dir))),
+                     "B23: findVerify leaves the damaged overlay entry intact")
       val () = need (case look (dir, [], k, judge (2, us)) of S.Missed _ => true | _ => false,
                      "the overlay's entry whose code alone is damaged is no entry")
       val () = need (null (List.filter (fn (p, _) => not (String.isSubstring "/units/" p)) (files dir)),

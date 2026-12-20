@@ -14,9 +14,9 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
-| [`ForeignBytes`](str/ForeignBytes.md) | : | [`FOREIGN_BYTES`](sig/FOREIGN_BYTES.md) |  |  | [lib/ffi/marshal/bytes.sml](../../../../lib/ffi/marshal/bytes.sml) |
+| [`ForeignBytes`](str/ForeignBytes.md) | :> | [`FOREIGN_BYTES`](sig/FOREIGN_BYTES.md) |  |  | [lib/ffi/marshal/bytes.sml](../../../../lib/ffi/marshal/bytes.sml) |
 | [`ForeignScope`](str/ForeignScope.md) | :> | [`FOREIGN_SCOPE`](sig/FOREIGN_SCOPE.md) |  |  | [lib/ffi/marshal/scope.sml](../../../../lib/ffi/marshal/scope.sml) |
-| [`ForeignText`](str/ForeignText.md) | : | [`FOREIGN_TEXT`](sig/FOREIGN_TEXT.md) |  |  | [lib/ffi/marshal/text.sml](../../../../lib/ffi/marshal/text.sml) |
+| [`ForeignText`](str/ForeignText.md) | :> | [`FOREIGN_TEXT`](sig/FOREIGN_TEXT.md) |  |  | [lib/ffi/marshal/text.sml](../../../../lib/ffi/marshal/text.sml) |
 
 ---
 

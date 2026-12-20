@@ -4,11 +4,9 @@ Streaming and whole-buffer character encodings over `lib/unicode`:
 UTF-8, UTF-16 (with RFC 2781 BOM sniffing or explicit endianness),
 UTF-32, US-ASCII, ISO-8859-1 through ISO-8859-16, Windows code pages,
 MacRoman / Macintosh, CP437, and WHATWG legacy CJK encodings (`GBK`,
-`gb18030`, `Big5`, `Shift_JIS`, `EUC-JP`, `ISO-2022-JP`, `EUC-KR`)
-sharing one internal table and codec core ([`Encoding`](str/Encoding.md) and compatibility
-facade [`WhatwgEncoding`](str/WhatwgEncoding.md)), with Byte Order Mark detection (`sniffBom`,
-`bomBytes`, `decodeWithBom`), IANA charset lookup (`fromName`), and
-WHATWG label resolution (`fromWhatwgLabel`).
+`gb18030`, `Big5`, `Shift_JIS`, `EUC-JP`, `ISO-2022-JP`, `EUC-KR`) sharing one internal table and codec core ([`Encoding`](str/Encoding.md)),
+with Byte Order Mark detection (`sniffBom`, `bomBytes`, `decodeWithBom`), IANA
+charset lookup (`fromName`), and WHATWG label resolution (`fromWhatwgLabel`).
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -17,7 +15,6 @@ WHATWG label resolution (`fromWhatwgLabel`).
 | Signature |  |
 | --- | --- |
 | [`ENCODING`](sig/ENCODING.md) | Character encodings: streaming and whole-buffer byte codecs over `lib/unicode`, BOM detection, IANA charset lookup, and WHATWG Encoding Standard support. |
-| [`WHATWG_ENCODING`](sig/WHATWG_ENCODING.md) | WHATWG Encoding Standard (<https://encoding.spec.whatwg.org/>): all 40 standard encodings, canonical label resolution (\~215 aliases), BOM sniffing, and streaming decoders/encoders with ASCII-prepend error recovery. |
 
 ---
 

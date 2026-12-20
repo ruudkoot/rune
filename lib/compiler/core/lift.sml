@@ -34,17 +34,17 @@ struct
   (* What is free in each group of functions and the type variables it
      names, by its first member, worked out once: a group inside another is
      not walked again for the one around it. *)
-  val groupFree : unit IntMap.map IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Lift.groupFree", groupFree, IntTable.copy)
-  val groupGens : unit IntMap.map IntTable.table ref = ref (IntTable.table 16)
-  val () = CompilerState.refRoot ("Lift.groupGens", groupGens, IntTable.copy)
+  val groupFree : unit IntMap.map StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Lift.groupFree", groupFree, StampTable.copy)
+  val groupGens : unit IntMap.map StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Lift.groupGens", groupGens, StampTable.copy)
 
-  fun memo (t : unit IntMap.map IntTable.table ref, fs : fundef list, compute : unit -> unit IntMap.map) =
+  fun memo (t : unit IntMap.map StampTable.table ref, fs : fundef list, compute : unit -> unit IntMap.map) =
     case fs of
       f :: _ =>
-        (case IntTable.find (!t, #name f) of
+        (case StampTable.find (!t, #name f) of
            SOME s => s
-         | NONE => let val s = compute () in IntTable.insert (!t, #name f, s); s end)
+         | NONE => let val s = compute () in StampTable.insert (!t, #name f, s); s end)
     | [] => IntMap.empty
 
   (* The variables free in e, bound left out, added to acc. *)
@@ -52,10 +52,10 @@ struct
     let
       (* what is bound, in one table for the walk: each variable is bound
          once, so one bound in a branch is used in no other *)
-      val bound : unit IntTable.table = IntTable.table 64
-      val () = IntMap.appi (fn (x, ()) => IntTable.insert (bound, x, ())) bound0
-      fun isBound x = isSome (IntTable.find (bound, x))
-      fun bind x = IntTable.insert (bound, x, ())
+      val bound : unit StampTable.table = StampTable.table 64
+      val () = IntMap.appi (fn (x, ()) => StampTable.insert (bound, x, ())) bound0
+      fun isBound x = isSome (StampTable.find (bound, x))
+      fun bind x = StampTable.insert (bound, x, ())
       fun atom (a, acc) =
         case a of
           Var (x, _) => if isBound x then acc else IntMap.insert (acc, x, ())
@@ -159,31 +159,31 @@ struct
 
   fun program (target : Target.t) (p : program) : program =
     let
-      val () = (groupFree := IntTable.table 256; groupGens := IntTable.table 256)
+      val () = (groupFree := StampTable.table 256; groupGens := StampTable.table 256)
       (* every binder's scheme, and how each variable is used: in all, and
          as the function of a call *)
-      val schemes : scheme IntTable.table = IntTable.table 4096
-      val allUses : int IntTable.table = IntTable.table 4096
-      val calls : int IntTable.table = IntTable.table 4096
+      val schemes : scheme StampTable.table = StampTable.table 4096
+      val allUses : int StampTable.table = StampTable.table 4096
+      val calls : int StampTable.table = StampTable.table 4096
       (* counted only for local functions, whose names come before their uses *)
-      val funs : unit IntTable.table = IntTable.table 1024
+      val funs : unit StampTable.table = StampTable.table 1024
       fun bump (t, x) =
-        if isSome (IntTable.find (funs, x)) then IntTable.bump (t, x)
+        if isSome (StampTable.find (funs, x)) then StampTable.bump (t, x)
         else ()
       fun useAtom a = case a of Var (x, _) => bump (allUses, x) | _ => ()
       fun scan e =
         case e of
           Let (x, s, r, b) =>
-            (IntTable.insert (schemes, x, s);
+            (StampTable.insert (schemes, x, s);
              appAtomsOfRhs useAtom r;
              case r of App (Var (f, _), _) => bump (calls, f) | _ => ();
              scan b)
-        | Fun (fs, b) => (List.app (fn f => IntTable.insert (funs, #name f, ())) fs; List.app scanFun fs; scan b)
-        | Join (_, ps, body, s) => (List.app (fn (x, t) => IntTable.insert (schemes, x, ([], t))) ps; scan body; scan s)
-        | JoinRec (_, ps, body, s) => (List.app (fn (x, t) => IntTable.insert (schemes, x, ([], t))) ps; scan body; scan s)
+        | Fun (fs, b) => (List.app (fn f => StampTable.insert (funs, #name f, ())) fs; List.app scanFun fs; scan b)
+        | Join (_, ps, body, s) => (List.app (fn (x, t) => StampTable.insert (schemes, x, ([], t))) ps; scan body; scan s)
+        | JoinRec (_, ps, body, s) => (List.app (fn (x, t) => StampTable.insert (schemes, x, ([], t))) ps; scan body; scan s)
         | Jump (_, xs) => List.app useAtom xs
         | If (c, t, f) => (useAtom c; scan t; scan f)
-        | Handle (a, x, h) => (IntTable.insert (schemes, x, ([], Ty.exn)); scan a; scan h)
+        | Handle (a, x, h) => (StampTable.insert (schemes, x, ([], Ty.exn)); scan a; scan h)
         | Raise a => useAtom a
         | Return r =>
             (appAtomsOfRhs useAtom r;
@@ -191,8 +191,8 @@ struct
         | Mark (_, a) => scan a
         | Case (a, arms, d) => (useAtom a; List.app scan (caseExps (arms, d)))
       and scanFun (f : fundef) =
-        (IntTable.insert (schemes, #name f, (#tyvars f, funTy f));
-         List.app (fn (x, t) => IntTable.insert (schemes, x, ([], t))) (#params f);
+        (StampTable.insert (schemes, #name f, (#tyvars f, funTy f));
+         List.app (fn (x, t) => StampTable.insert (schemes, x, ([], t))) (#params f);
          scan (#body f))
       (* only the definitions that make local functions: a variable is bound
          in the definition it is used in *)
@@ -201,7 +201,7 @@ struct
                           | (Funs fs, true) => List.app scanFun fs
                           | (Do (_, e), true) => scan e
                           | _ => ()) withFun
-      fun count (t, x) = case IntTable.find (t, x) of SOME n => n | NONE => 0
+      fun count (t, x) = case StampTable.find (t, x) of SOME n => n | NONE => 0
       fun onlyCalled x = count (allUses, x) = count (calls, x)
 
       (* The groups lifted, by each member's name: the global it becomes,
@@ -209,9 +209,9 @@ struct
          variables around it that it abstracts over. Found outside in, so
          that a group's is known before any group inside its scope asks. *)
       type lifted = {global : var, extra : var list, outer : int list}
-      val lifted : lifted IntTable.table = IntTable.table 256
+      val lifted : lifted StampTable.table = StampTable.table 256
       val found = ref 0
-      fun monomorphic x = case IntTable.find (schemes, x) of SOME ([], _) => true | _ => false
+      fun monomorphic x = case StampTable.find (schemes, x) of SOME ([], _) => true | _ => false
       fun find e =
         case e of
           Let (_, _, _, b) => find b
@@ -221,11 +221,11 @@ struct
                  (* a function of a group lifted before is what it is given *)
                  val extra =
                    IntMap.foldli (fn (x, (), acc) =>
-                                    case IntTable.find (lifted, x) of
+                                    case StampTable.find (lifted, x) of
                                       SOME {extra, ...} => List.foldl (fn (y, acc) => IntMap.insert (acc, y, ())) acc extra
                                     | NONE => IntMap.insert (acc, x, ()))
                                  IntMap.empty fv
-                 val extra = IntMap.listKeys extra
+                 val extra = IntMap.keys extra
                in
                  if (null extra orelse List.all (fn f => onlyCalled (#name f)) fs) andalso List.all monomorphic extra
                     andalso List.all (fn f => List.length extra + List.length (#params f) <= #maxArgs target) fs
@@ -237,17 +237,17 @@ struct
                         of what it captures, and those a group lifted before
                         that it calls is given *)
                      val gens = groupGensOf fs
-                     val gens = List.foldl (fn (x, acc) => case IntTable.find (schemes, x) of
+                     val gens = List.foldl (fn (x, acc) => case StampTable.find (schemes, x) of
                                                              SOME (_, t) => gensOfTy (t, acc)
                                                            | NONE => acc) gens extra
                      val gens = IntMap.foldli (fn (x, (), acc) =>
-                                                 case IntTable.find (lifted, x) of
+                                                 case StampTable.find (lifted, x) of
                                                    SOME {outer, ...} => List.foldl (fn (a, acc) => IntMap.insert (acc, a, ())) acc outer
                                                  | NONE => acc)
                                               gens fv
-                     val outer = List.filter (fn a => not (IntMap.member (own, a))) (IntMap.listKeys gens)
+                     val outer = List.filter (fn a => not (IntMap.member (own, a))) (IntMap.keys gens)
                    in
-                     List.app (fn f => IntTable.insert (lifted, #name f, {global = freshStamp (), extra = extra, outer = outer}))
+                     List.app (fn f => StampTable.insert (lifted, #name f, {global = freshStamp (), extra = extra, outer = outer}))
                               fs;
                      found := !found + 1
                    end
@@ -285,7 +285,7 @@ struct
       (* a call of a lifted function: its global, at the variables around it
          and its own, given what it is given and its arguments *)
       fun call (f, ts, args) =
-        case IntTable.find (lifted, f) of
+        case StampTable.find (lifted, f) of
           SOME {global, extra, outer} =>
             SOME (App (Global (global, List.map Ty.gen outer @ ts), List.map (fn x => Var (x, [])) extra @ args))
         | NONE => NONE
@@ -293,7 +293,7 @@ struct
       fun atom a =
         case a of
           Var (f, ts) =>
-            (case IntTable.find (lifted, f) of
+            (case StampTable.find (lifted, f) of
                SOME {global, extra = [], outer} => Global (global, List.map Ty.gen outer @ ts)
              | _ => a)
         | _ => a
@@ -332,7 +332,7 @@ struct
         | Fun (fs, b) =>
             (case fs of
                f :: _ =>
-                 if isSome (IntTable.find (lifted, #name f)) then (out := List.map lift fs :: !out; exp b)
+                 if isSome (StampTable.find (lifted, #name f)) then (out := List.map lift fs :: !out; exp b)
                  else Fun (List.map fundef fs, exp b)
              | [] => exp b)
         | Join (j, ps, body, sc) => Join (j, ps, exp body, exp sc)
@@ -351,13 +351,13 @@ struct
          is given its first parameters, renamed in its body *)
       and lift ({name, label, tyvars, params, result, body} : fundef) : fundef =
         let
-          val {global, extra, outer} = valOf (IntTable.find (lifted, name))
+          val {global, extra, outer} = valOf (StampTable.find (lifted, name))
           val fresh = List.map (fn x => (x, freshStamp ())) extra
           (* an exception it captured, a parameter now: its argument under the
              parameter's name (Ty.copyExn), for MidLint's check of MkExn *)
           val () = List.app (fn (x, y) => Ty.copyExn (x, y, fn t => t)) fresh
           val s = List.foldl (fn ((x, y), m) => IntMap.insert (m, x, y)) IntMap.empty fresh
-          val ps = List.map (fn (x, y) => (y, case IntTable.find (schemes, x) of SOME (_, t) => t | NONE => Ty.unit)) fresh
+          val ps = List.map (fn (x, y) => (y, case StampTable.find (schemes, x) of SOME (_, t) => t | NONE => Ty.unit)) fresh
         in
           {name = global, label = label, tyvars = outer @ tyvars, params = ps @ params, result = result, body = rename s (exp body)}
         end

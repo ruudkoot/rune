@@ -25,6 +25,8 @@ struct
           ["val \206\187=1\n","val x=\"\206\187\"\n","(* \206\187 *)\n"])
         val ()=check ("Latin-1 decoded bytes and escaped wide characters remain valid",null (S.diagnostics
           (latin1 "val x=\"\195\169\"\nval y= #\"\\u03BB\"\n")))
+        val primTy=parse "type 'a susp = 'a _prim \"susp\"\n"
+        val ()=check ("1-arg _prim type syntax parses cleanly",null (S.diagnostics primTy) andalso lossless primTy)
     in check ("later declaration survives recovery",List.exists (fn event:S.event =>
       #kind event="PVar" andalso List.exists (fn value => value="later") (#values event)) (S.events (List.nth (snapshots,5)))) end
   fun reuse () =

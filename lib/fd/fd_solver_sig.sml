@@ -50,6 +50,15 @@ sig
     | Minimize of var           (* branch-and-bound minimizing the given variable *)
     | Maximize of var           (* branch-and-bound maximizing the given variable *)
 
+  (* Resource limits on propagation steps and search nodes. *)
+  type budget = {maxPropSteps : int, maxSearchNodes : int}
+
+  (* Default resource limits `(1000000, 1000000)`. *)
+  val defaultBudget : budget
+
+  (* Raised when propagation or search exceeds a configured resource budget. *)
+  exception BudgetExceeded of string
+
   (* ---- Store lifecycle and backtracking ---- *)
 
   (* `create ()` creates a fresh, empty constraint store. *)
@@ -90,8 +99,16 @@ sig
 
   (* `propagate st` runs all queued propagators in `st` to a fixpoint.
 
-     Returns `true` if `st` is consistent, or `false` if a failure was detected. *)
+     Returns `true` if `st` is consistent, or `false` if a failure was detected.
+
+     Raises: `BudgetExceeded` if `defaultBudget` propagation steps are exceeded. *)
   val propagate : store -> bool
+
+  (* `propagateWithBudget budget st` runs queued propagators in `st` under `budget`.
+
+     Raises: `Domain` if `budget` has negative fields, or `BudgetExceeded` if
+     `maxPropSteps` is exceeded. *)
+  val propagateWithBudget : budget -> store -> bool
 
   (* ---- Arithmetic constraints ---- *)
 
@@ -215,7 +232,19 @@ sig
      stops when it returns `false`. Restores `st` to its entry state before
      returning.
 
-     Raises: `Domain` if branching encounters an unbounded variable for `ord`. *)
+     Raises: `Domain` if branching encounters an unbounded variable for `ord`,
+     or `BudgetExceeded` if `defaultBudget` is exceeded. *)
   val label : store * {vars : var list, sel : var_sel, ord : val_ord, obj : obj}
               -> ((var * IntInf.int) list -> bool) -> unit
+
+  (* `labelWithBudget budget (st, opts) onSolution` searches under `budget`.
+
+     Restores `st` to its entry state before returning or raising
+     `BudgetExceeded`.
+
+     Raises: `Domain` if `budget` has negative fields or branching encounters
+     an unbounded variable for `ord`, or `BudgetExceeded` if `maxPropSteps` or
+     `maxSearchNodes` is exceeded. *)
+  val labelWithBudget : budget -> store * {vars : var list, sel : var_sel, ord : val_ord, obj : obj}
+                        -> ((var * IntInf.int) list -> bool) -> unit
 end

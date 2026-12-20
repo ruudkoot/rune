@@ -29,7 +29,7 @@ What each means is on [`NET_STREAM`](../sig/NET_STREAM.md); the types are this s
 | val | [`make`](../sig/NET_STREAM.md#val-make) | `{close : unit -> unit, name : string, read : Word8ArraySlice.slice -> int, setReadDeadline : NetDeadline.t -> unit, setWriteDeadline : NetDeadline.t -> unit, shutdownWrite : unit -> unit, write : Word8VectorSlice.slice list -> int} -> stream` |
 | val | [`name`](../sig/NET_STREAM.md#val-name) | `stream -> string` |
 | val | [`read`](../sig/NET_STREAM.md#val-read) | `stream * Word8ArraySlice.slice -> int` |
-| val | [`readAll`](../sig/NET_STREAM.md#val-readall) | `stream -> Word8Vector.vector` |
+| val | [`readAll`](../sig/NET_STREAM.md#val-readall) | `{maxBytes : int} -> stream -> Word8Vector.vector` |
 | val | [`readExactly`](../sig/NET_STREAM.md#val-readexactly) | `stream * Word8ArraySlice.slice -> unit` |
 | val | [`scripted`](../sig/NET_STREAM.md#val-scripted) | `Word8Vector.vector list -> stream * (unit -> Word8Vector.vector)` |
 | val | [`setReadDeadline`](../sig/NET_STREAM.md#val-setreaddeadline) | `stream * NetDeadline.t -> unit` |

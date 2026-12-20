@@ -14,4 +14,18 @@ sig
 
   (* `matchesCaseInsensitive (pattern, text)` matches ASCII case-insensitively. *)
   val matchesCaseInsensitive : string * string -> bool
+
+  (* A pre-compiled UTF-8 codepoint glob pattern for repeated matching. *)
+  type compiled_utf8
+
+  (* `compileUtf8 pattern` compiles `pattern` over Unicode codepoints for repeated matching. *)
+  val compileUtf8 : string -> compiled_utf8
+
+  (* `matchesCompiledUtf8 (compiled, text)` reports whether UTF-8 `text` matches `compiled` in linear worst-case time. *)
+  val matchesCompiledUtf8 : compiled_utf8 * string -> bool
+
+  (* `matchesUtf8 (pattern, text)` reports whether UTF-8 `text` matches `pattern` by Unicode codepoints in linear worst-case time.
+
+     Example: `Glob.matchesUtf8 ("a?c", "a\195\169c")` *)
+  val matchesUtf8 : string * string -> bool
 end

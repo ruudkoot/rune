@@ -843,68 +843,6 @@
     }
    ]
   },
-  "UNICODE_CODE_POINT_DATA": {
-   "doc": "Generated Unicode 18.0.0 raw lookup tables for `CodePoint` and external\nlanguage runtimes.\n\nExposes the raw category ranges, simple case-mapping runs, Latin-1\nlookup table, and `White_Space` span vectors built lazily on first use.\n\n",
-   "page": "sig/UNICODE_CODE_POINT_DATA.md",
-   "members": [
-    {
-     "kind": "val",
-     "name": "version",
-     "spec": "val version : string",
-     "doc": "The Unicode version of the embedded tables.\n\n**Example** `UnicodeCodePointData.version = \"18.0.0\"`\n\n",
-     "page": "sig/UNICODE_CODE_POINT_DATA.md#val-version"
-    },
-    {
-     "kind": "val",
-     "name": "once",
-     "spec": "val once : (unit -> 'a) -> unit -> 'a",
-     "doc": "`once build` memoizes a zero-argument table builder `build` on first call.\n\n",
-     "page": "sig/UNICODE_CODE_POINT_DATA.md#val-once"
-    },
-    {
-     "kind": "val",
-     "name": "latin1",
-     "spec": "val latin1 : string",
-     "doc": "General\\_Category indices (0..29) for code points below 0x100, offset by\n`Char.ord #\"0\"`.\n\n",
-     "page": "sig/UNICODE_CODE_POINT_DATA.md#val-latin1"
-    },
-    {
-     "kind": "val",
-     "name": "category",
-     "spec": "val category : unit -> int vector",
-     "doc": "`category ()` returns triples `(lo, hi, catIndex)` for non-`Cn` ranges.\n\n",
-     "page": "sig/UNICODE_CODE_POINT_DATA.md#val-category"
-    },
-    {
-     "kind": "val",
-     "name": "upper",
-     "spec": "val upper : unit -> int vector",
-     "doc": "`upper ()` returns quadruples `(lo, hi, step, delta)` for Simple\\_Uppercase\\_Mapping.\n\n",
-     "page": "sig/UNICODE_CODE_POINT_DATA.md#val-upper"
-    },
-    {
-     "kind": "val",
-     "name": "lower",
-     "spec": "val lower : unit -> int vector",
-     "doc": "`lower ()` returns quadruples `(lo, hi, step, delta)` for Simple\\_Lowercase\\_Mapping.\n\n",
-     "page": "sig/UNICODE_CODE_POINT_DATA.md#val-lower"
-    },
-    {
-     "kind": "val",
-     "name": "title",
-     "spec": "val title : unit -> int vector",
-     "doc": "`title ()` returns quadruples `(lo, hi, step, delta)` for Simple\\_Titlecase\\_Mapping.\n\n",
-     "page": "sig/UNICODE_CODE_POINT_DATA.md#val-title"
-    },
-    {
-     "kind": "val",
-     "name": "whiteSpace",
-     "spec": "val whiteSpace : unit -> int vector",
-     "doc": "`whiteSpace ()` returns inclusive pairs `(lo, hi)` for White\\_Space.\n\n",
-     "page": "sig/UNICODE_CODE_POINT_DATA.md#val-whitespace"
-    }
-   ]
-  },
   "UNICODE_SECURITY": {
    "doc": "The security mechanisms of Unicode Technical Standard \\#39 for\nidentifiers: which code points the standard allows in identifiers and\nof what type they are, the scripts of a string and how far they mix,\nand the skeletons by which two strings are confusable.\n\nUnlike the properties of UAX \\#31 that `Identifier` follows, these data\nchange between versions of Unicode: a code point may stop being allowed,\nand two strings may become confusable or stop being so. They suit\nwarnings rather than the rules of a language. The data are those of the\nversion `version`.\n\n",
    "page": "sig/UNICODE_SECURITY.md",
@@ -1091,7 +1029,6 @@
   "LineBreak": "LINE_BREAK",
   "Normalize": "NORMALIZE",
   "Script": "SCRIPT",
-  "UnicodeCodePointData": "UNICODE_CODE_POINT_DATA",
   "UnicodeSecurity": "UNICODE_SECURITY",
   "Utf8": "UTF8"
  }

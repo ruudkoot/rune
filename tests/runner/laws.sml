@@ -26,10 +26,10 @@
    and the rest pass to the programs. *)
 structure Laws =
 struct
-  fun env (name, default) = case OS.Process.getEnv name of SOME v => if v = "" then default else v | NONE => default
-  fun read f = (let val s = TextIO.openIn f in TextIO.inputAll s before TextIO.closeIn s end) handle IO.Io _ => ""
-  fun lines s = List.filter (fn l => l <> "") (String.fields (fn c => c = #"\n") s)
-  fun say s = (TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
+  val env = Sh.env
+  val read = Sh.read
+  val lines = Sh.lines
+  val say = Sh.say
   fun words l = String.tokens (fn c => c = #" ") l
   fun field (n, l) = case List.drop (words l, n) of x :: _ => x | [] => "" handle Subscript => ""
 
@@ -135,17 +135,7 @@ struct
     end
 
   (* ---- the tree *)
-  fun sort (xs : string list) =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) = if y < x then y :: merge (x :: xs, ys) else x :: merge (xs, y :: ys)
-      fun split (x :: y :: rest) = let val (a, b) = split rest in (x :: a, y :: b) end
-        | split xs = (xs, [])
-      fun go [] = []
-        | go [x] = [x]
-        | go xs = let val (a, b) = split xs in merge (go a, go b) end
-    in go xs end
+  fun sort (xs : string list) = ListSort.sort String.compare xs
 
   fun programs () =
     let

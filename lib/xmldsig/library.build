@@ -2,7 +2,7 @@
    X.509, and PKCS#8 operations to lib/crypto and lib/pki
    (docs/plans/lib/odf.md, M1; docs/plans/lib/pki.md, M11). Shared by lib/opc
    and lib/odf. *)
-requires binary unicode uri digest calendar xml crypto pki end
+requires binary unicode digest calendar xml crypto pki end
 exports (signature XML_DSIG, structure XmlDsig)
 annotate "demand" in
   xmldsig_sig.sml

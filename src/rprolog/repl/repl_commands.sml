@@ -14,22 +14,10 @@ struct
     | CmdError
     | CmdQuit
 
-  fun trim (s : string) : string =
-    let
-      val sub = Substring.dropr Char.isSpace (Substring.dropl Char.isSpace (Substring.full s))
-    in
-      Substring.string sub
-    end
-
-  fun splitWords (s : string) : string list =
-    String.tokens Char.isSpace s
-
-  fun keysName LineEdit.Emacs = "emacs"
-    | keysName LineEdit.Vi = "vi"
-
-  fun colorName Color.Always = "always"
-    | colorName Color.Never = "never"
-    | colorName Color.WhenTerminal = "auto"
+  val trim = Ascii.trim
+  val splitWords = ReplUtil.splitWords
+  val keysName = ReplFront.keysName
+  val colorName = ReplFront.colorName
 
   fun setFlagAtom (sess : ReplSession.session, flag : string, atomName : string) : unit =
     let
@@ -215,10 +203,7 @@ struct
           case cmd of
             ":quit" => CmdQuit
           | ":q" => CmdQuit
-          | ":clear" =>
-              (if ReplFront.isBasic () then ReplFront.out "\n"
-               else Device.write "\027[2J\027[H";
-               CmdOk)
+          | ":clear" => (ReplFront.clearScreen (); CmdOk)
           | ":help" =>
               (case args of
                  [] => (ReplHelp.showOverview (); CmdOk)

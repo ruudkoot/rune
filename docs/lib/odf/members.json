@@ -206,145 +206,6 @@
     }
    ]
   },
-  "ODF_FORMULA": {
-   "doc": "OASIS ODF Part 4 Recalculated Formula (OpenFormula `of:=...`) lexer, parser,\nAST, serializer, relative address shifter, Excel A1 syntax converter, and\npure-SML evaluator with configurable `<table:null-date>`.\n\n",
-   "page": "sig/ODF_FORMULA.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "cell_ref",
-     "spec": "type cell_ref = {\n  sheet : string option,\n  sheetAbs : bool,\n  col : int,\n  row : int,\n  colAbs : bool,\n  rowAbs : bool\n}",
-     "doc": "A 1-based cell reference with optional sheet name and absolute flags.\n\n",
-     "page": "sig/ODF_FORMULA.md#type-cell_ref"
-    },
-    {
-     "kind": "datatype",
-     "name": "area_ref",
-     "spec": "datatype area_ref =\n    SingleCell of cell_ref\n  | CellRange of {topLeft : cell_ref, bottomRight : cell_ref}",
-     "doc": "Single cell or rectangular range reference.\n\n",
-     "page": "sig/ODF_FORMULA.md#type-area_ref"
-    },
-    {
-     "kind": "datatype",
-     "name": "formula_error",
-     "spec": "datatype formula_error =\n    ErrDiv0 | ErrValue | ErrRef | ErrName | ErrNum | ErrNA | ErrNull | ErrCode of int",
-     "doc": "OpenFormula evaluation error values.\n\n",
-     "page": "sig/ODF_FORMULA.md#type-formula_error"
-    },
-    {
-     "kind": "datatype",
-     "name": "value",
-     "spec": "datatype value =\n    VEmpty\n  | VNum of real\n  | VStr of string\n  | VBool of bool\n  | VErr of formula_error\n  | VArray of value list list",
-     "doc": "OpenFormula runtime value.\n\n",
-     "page": "sig/ODF_FORMULA.md#type-value"
-    },
-    {
-     "kind": "datatype",
-     "name": "expr",
-     "spec": "datatype expr =\n    ENum of real\n  | EStr of string\n  | EBool of bool\n  | EErr of formula_error\n  | ERef of area_ref\n  | EName of string\n  | EArray of expr list list\n  | EUnary of string * expr\n  | EBinary of string * expr * expr\n  | EPostfix of string * expr\n  | ECall of string * expr list\n  | EMissingArg",
-     "doc": "OpenFormula expression AST.\n\n",
-     "page": "sig/ODF_FORMULA.md#type-expr"
-    },
-    {
-     "kind": "exception",
-     "name": "FormulaError",
-     "spec": "exception FormulaError of {offset : int, message : string}",
-     "doc": "Raised on lexical or syntactic errors in OpenFormula or Excel A1 formulas.\n\n",
-     "page": "sig/ODF_FORMULA.md#exn-formulaerror"
-    },
-    {
-     "kind": "type",
-     "name": "eval_env",
-     "spec": "type eval_env = {\n  currentSheet : string,\n  currentCell : {row : int, col : int},\n  nullDate : CivilDate.t,\n  resolveCell : string * int * int -> value,\n  resolveName : string -> expr option\n}",
-     "doc": "Evaluation environment with configurable ODF `<table:null-date>` (`1899-12-30` default, no Lotus bug).\n\n",
-     "page": "sig/ODF_FORMULA.md#type-eval_env"
-    },
-    {
-     "kind": "val",
-     "name": "defaultNullDate",
-     "spec": "val defaultNullDate : CivilDate.t",
-     "doc": "ODF default null-date epoch (`1899-12-30`, no Lotus 1900 leap-year bug).\n\n**Example** `CivilDate.toYmd defaultNullDate = {year = 1899, month = 12, day = 30}`\n\n",
-     "page": "sig/ODF_FORMULA.md#val-defaultnulldate"
-    },
-    {
-     "kind": "val",
-     "name": "colToLetters",
-     "spec": "val colToLetters : int -> string",
-     "doc": "`colToLetters col` converts 1-based column index to A1 letters (`1 -> \"A\"`, `27 -> \"AA\"`).\n\n**Example** `colToLetters 1 = \"A\" andalso colToLetters 27 = \"AA\"`\n\n",
-     "page": "sig/ODF_FORMULA.md#val-coltoletters"
-    },
-    {
-     "kind": "val",
-     "name": "lettersToCol",
-     "spec": "val lettersToCol : string -> int option",
-     "doc": "`lettersToCol s` parses A1 column letters into a 1-based column index.\n\n**Example** `lettersToCol \"AA\" = SOME 27`\n\n",
-     "page": "sig/ODF_FORMULA.md#val-letterstocol"
-    },
-    {
-     "kind": "val",
-     "name": "parse",
-     "spec": "val parse : string -> expr",
-     "doc": "`parse src` parses an OpenFormula string (with optional `of:=` or `=` prefix).\n\n**Example** `case parse \"of:=SUM([.A1:.A3])\" of ECall (\"SUM\", [_]) => true | _ => false`\n\n",
-     "page": "sig/ODF_FORMULA.md#val-parse"
-    },
-    {
-     "kind": "val",
-     "name": "toString",
-     "spec": "val toString : expr -> string",
-     "doc": "`toString e` serializes `e` into canonical OpenFormula syntax (`of:=...`).\n\n**Example** `toString (parse \"of:=SUM([.A1:.B2])\") = \"of:=SUM([.A1:.B2])\"`\n\n",
-     "page": "sig/ODF_FORMULA.md#val-tostring"
-    },
-    {
-     "kind": "val",
-     "name": "toExcelA1",
-     "spec": "val toExcelA1 : expr -> string",
-     "doc": "`toExcelA1 e` converts an OpenFormula AST into Excel A1 formula syntax (without leading `=`).\n\n**Example** `toExcelA1 (parse \"of:=SUM([.A1:.A5];10)\") = \"SUM(A1:A5,10)\"`\n\n",
-     "page": "sig/ODF_FORMULA.md#val-toexcela1"
-    },
-    {
-     "kind": "val",
-     "name": "fromExcelA1",
-     "spec": "val fromExcelA1 : string -> expr",
-     "doc": "`fromExcelA1 src` parses an Excel A1 formula (with optional leading `=`) into an OpenFormula AST.\n\n**Example** `toString (fromExcelA1 \"SUM(A1:B2, 5)\") = \"of:=SUM([.A1:.B2];5)\"`\n\n",
-     "page": "sig/ODF_FORMULA.md#val-fromexcela1"
-    },
-    {
-     "kind": "val",
-     "name": "shift",
-     "spec": "val shift : {dRow : int, dCol : int} -> expr -> expr",
-     "doc": "`shift {dRow, dCol} e` shifts all non-absolute cell references in `e` by `(dRow, dCol)`.\n\n",
-     "page": "sig/ODF_FORMULA.md#val-shift"
-    },
-    {
-     "kind": "val",
-     "name": "eval",
-     "spec": "val eval : eval_env -> expr -> value",
-     "doc": "`eval env e` evaluates OpenFormula expression `e` under `env`.\n\n**Example** `case eval {currentSheet = \"Sheet1\", currentCell = {row = 1, col = 1}, nullDate = defaultNullDate, resolveCell = fn _ => VEmpty, resolveName = fn _ => NONE} (parse \"of:=1+2*3\") of VNum r => Real.== (r, 7.0) | _ => false`\n\n",
-     "page": "sig/ODF_FORMULA.md#val-eval"
-    },
-    {
-     "kind": "val",
-     "name": "dateToSerial",
-     "spec": "val dateToSerial : CivilDate.t -> CivilDate.t -> real",
-     "doc": "`dateToSerial nullDate d` converts civil date `d` to an ODF day serial relative to `nullDate`.\n\n",
-     "page": "sig/ODF_FORMULA.md#val-datetoserial"
-    },
-    {
-     "kind": "val",
-     "name": "serialToDate",
-     "spec": "val serialToDate : CivilDate.t -> real -> CivilDate.t",
-     "doc": "`serialToDate nullDate serial` converts an ODF day serial back to a `CivilDate.t`.\n\n",
-     "page": "sig/ODF_FORMULA.md#val-serialtodate"
-    },
-    {
-     "kind": "val",
-     "name": "errorToString",
-     "spec": "val errorToString : formula_error -> string",
-     "doc": "`errorToString e` formats a `formula_error` as `#DIV/0!`, `#VALUE!`, etc.\n\n**Example** `errorToString ErrDiv0 = \"#DIV/0!\"`\n\n",
-     "page": "sig/ODF_FORMULA.md#val-errortostring"
-    }
-   ]
-  },
   "ODF_MATH": {
    "doc": "W3C MathML 2.0/3.0 Presentation Markup embedded in ODF (`Object N/content.xml`\nor `.odf`), delegating directly onto `lib/mathml` `MathmlTypes.document`.\n\n",
    "page": "sig/ODF_MATH.md",
@@ -376,20 +237,6 @@
      "spec": "val toPlainText : MathmlTypes.document -> string",
      "doc": "`toPlainText m` extracts a readable plain-text approximation of `m`.\n\n**Example** `OdfMath.toPlainText (OdfMath.fromLatex \"\\\\frac{a}{b}\") = \"(a)/(b)\"`\n\n",
      "page": "sig/ODF_MATH.md#val-toplaintext"
-    },
-    {
-     "kind": "val",
-     "name": "toFontMath",
-     "spec": "val toFontMath : MathmlTypes.document -> FontMath.math_ast",
-     "doc": "`toFontMath m` converts Presentation MathML `m` into `lib/font`'s `FontMath.math_ast`.\n\n",
-     "page": "sig/ODF_MATH.md#val-tofontmath"
-    },
-    {
-     "kind": "val",
-     "name": "fromFontMath",
-     "spec": "val fromFontMath : FontMath.math_ast -> MathmlTypes.document",
-     "doc": "`fromFontMath ast` converts `FontMath.math_ast` into `MathmlTypes.document`.\n\n",
-     "page": "sig/ODF_MATH.md#val-fromfontmath"
     },
     {
      "kind": "val",
@@ -494,6 +341,13 @@
      "spec": "val extractText : deck -> string",
      "doc": "`extractText d` extracts plain text across all pages/slides and speaker notes.\n\n",
      "page": "sig/ODF_ODP.md#val-extracttext"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : deck -> unit Pretty.doc",
+     "doc": "`toPretty d` renders a readable deck summary as a `unit Pretty.doc`.\n\n",
+     "page": "sig/ODF_ODP.md#val-topretty"
     },
     {
      "kind": "val",
@@ -805,7 +659,7 @@
     {
      "kind": "val",
      "name": "evaluateCell",
-     "spec": "val evaluateCell : workbook * string * int * int -> OdfFormula.value",
+     "spec": "val evaluateCell : workbook * string * int * int -> Formula.value",
      "doc": "`evaluateCell (wb, sheetName, row, col)` evaluates the cell's OpenFormula (or returns its literal value) with cycle detection.\n\n",
      "page": "sig/ODF_ODS.md#val-evaluatecell"
     },
@@ -815,6 +669,13 @@
      "spec": "val extractText : workbook -> string",
      "doc": "`extractText wb` extracts tab/newline-separated plain text of all sheets.\n\n",
      "page": "sig/ODF_ODS.md#val-extracttext"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : workbook -> unit Pretty.doc",
+     "doc": "`toPretty wb` renders a readable workbook summary as a `unit Pretty.doc`.\n\n",
+     "page": "sig/ODF_ODS.md#val-topretty"
     },
     {
      "kind": "val",
@@ -1208,6 +1069,13 @@
     },
     {
      "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : document -> unit Pretty.doc",
+     "doc": "`toPretty doc` renders a readable document summary as a `unit Pretty.doc`.\n\n",
+     "page": "sig/ODF_ODT.md#val-topretty"
+    },
+    {
+     "kind": "val",
      "name": "createEditor",
      "spec": "val createEditor : {version : OdfNs.odf_version} -> editor",
      "doc": "`createEditor {version}` creates a new RELAX-NG-valid ODF text document editor.\n\n",
@@ -1313,10 +1181,10 @@
     },
     {
      "kind": "val",
-     "name": "addAnnotation",
-     "spec": "val addAnnotation : editor -> {creator : string, date : string option, text : string} -> unit",
-     "doc": "`addAnnotation ed {creator, date, text}` appends an `<office:annotation>` paragraph.\n\n",
-     "page": "sig/ODF_ODT.md#val-addannotation"
+     "name": "addComment",
+     "spec": "val addComment : editor -> {creator : string, date : string option, text : string} -> unit",
+     "doc": "`addComment ed {creator, date, text}` appends an `<office:annotation>` comment paragraph.\n\n",
+     "page": "sig/ODF_ODT.md#val-addcomment"
     },
     {
      "kind": "val",
@@ -1341,17 +1209,17 @@
     },
     {
      "kind": "val",
-     "name": "acceptAllChanges",
-     "spec": "val acceptAllChanges : editor -> unit",
-     "doc": "`acceptAllChanges ed` accepts all tracked insertions and removes tracked deletions.\n\n",
-     "page": "sig/ODF_ODT.md#val-acceptallchanges"
+     "name": "acceptAllRevisions",
+     "spec": "val acceptAllRevisions : editor -> int",
+     "doc": "`acceptAllRevisions ed` accepts all tracked insertions and removes tracked deletions, returning the count resolved.\n\n",
+     "page": "sig/ODF_ODT.md#val-acceptallrevisions"
     },
     {
      "kind": "val",
-     "name": "rejectAllChanges",
-     "spec": "val rejectAllChanges : editor -> unit",
-     "doc": "`rejectAllChanges ed` removes tracked insertions and restores tracked deletions.\n\n",
-     "page": "sig/ODF_ODT.md#val-rejectallchanges"
+     "name": "rejectAllRevisions",
+     "spec": "val rejectAllRevisions : editor -> int",
+     "doc": "`rejectAllRevisions ed` removes tracked insertions and restores tracked deletions, returning the count resolved.\n\n",
+     "page": "sig/ODF_ODT.md#val-rejectallrevisions"
     },
     {
      "kind": "val",
@@ -1569,7 +1437,6 @@
   "OdfChart": "ODF_CHART",
   "OdfDataStyle": "ODF_DATA_STYLE",
   "OdfDraw": "ODF_DRAW",
-  "OdfFormula": "ODF_FORMULA",
   "OdfMath": "ODF_MATH",
   "OdfOdp": "ODF_ODP",
   "OdfOds": "ODF_ODS",

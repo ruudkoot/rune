@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 15 of 15 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/io/byte\_sink\_sig.sml](../../../../lib/io/byte_sink_sig.sml) |
 
@@ -45,6 +45,7 @@ sig
   val <a href="#val-isseekable">isSeekable</a> : sink -&gt; bool
   val <a href="#val-writeslice">writeSlice</a> : sink * Word8VectorSlice.slice -&gt; unit
   val <a href="#val-writebytes">writeBytes</a> : sink * Word8Vector.vector -&gt; unit
+  val <a href="#val-writestring">writeString</a> : sink * string -&gt; unit
   val <a href="#val-patchat">patchAt</a> : sink * IntInf.int * Word8VectorSlice.slice -&gt; unit
   val <a href="#val-flush">flush</a> : sink -&gt; unit
   val <a href="#val-close">close</a> : sink -&gt; unit
@@ -160,6 +161,14 @@ val writeBytes : sink * Word8Vector.vector -> unit
 ```
 
 `writeBytes (s, v)` appends vector `v` to `s`.
+
+### <a name="val-writestring"></a>`writeString`
+
+```sml
+val writeString : sink * string -> unit
+```
+
+`writeString (s, text)` appends the raw bytes of `text` to `s`.
 
 ### <a name="val-patchat"></a>`patchAt`
 

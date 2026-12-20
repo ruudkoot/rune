@@ -50,8 +50,9 @@ struct
   val maxDimacsClauses : int = 1000000
   val maxDimacsVars : int = 1000000
   val maxDimacsTotalLits : int = 10000000
+  val maxDimacsBytes : int = 1048576
 
-  structure VarMap = LogicMaps.VarMap
+  structure VarMap = LogicUtil.VarMap
 
   (* ---- Literal Coding & Validation ---- *)
 
@@ -174,9 +175,15 @@ struct
 
   (* ---- DIMACS Codec ---- *)
 
-  fun parseDimacs (text : string) : cnf =
+  fun parseDimacsWithLimit (maxBytes : int) (text : string) : cnf =
     let
       val len = String.size text
+      val () =
+        if maxBytes <= 0 then
+          raise Signature.LogicError "Sat.parseDimacs: maxBytes must be positive"
+        else if len > maxBytes then
+          raise Signature.LogicError "Sat.parseDimacs: input exceeds maximum byte limit"
+        else ()
 
       fun isHorizWs c = (c = #" " orelse c = #"\t" orelse c = #"\r")
       fun isWs c = (isHorizWs c orelse c = #"\n")
@@ -355,6 +362,9 @@ struct
       else
         {numVars = numVars, clauses = Vector.fromList (List.rev clausesRev)}
     end
+
+  fun parseDimacs (text : string) : cnf =
+    parseDimacsWithLimit maxDimacsBytes text
 
   fun toDimacs (cnf0 as {numVars, clauses} : cnf) : string =
     let

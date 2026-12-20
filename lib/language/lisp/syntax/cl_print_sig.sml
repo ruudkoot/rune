@@ -3,12 +3,12 @@
    `*print-circle*`, `*print-level*`, `*print-length*`, `*print-array*`, and
    `*print-gensym*` (docs/plans/language/lisp.md, M4).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_PRINT =
 sig
   (* ---- Types and exceptions ---- *)
 
-  (* ANSI CLHS §22.1.3.3.2 `*print-case*` symbol case conversion mode. *)
+  (* ANSI CLHS section 22.1.3.3.2 `*print-case*` symbol case conversion mode. *)
   datatype print_case =
       CaseUpcase
     | CaseDowncase

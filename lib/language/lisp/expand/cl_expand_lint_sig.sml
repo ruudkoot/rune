@@ -3,11 +3,11 @@
    (docs/plans/language/lisp.md, M5).
 
    Checks lexical/dynamic scope integrity, non-constant `SpecBind`/`SpecSet`
-   targets, `CLHS §3.4` lambda-list kind rules, `CLHS §3.2.3.1` `EVAL-WHEN`
+   targets, `CLHS section 3.4` lambda-list kind rules, `CLHS section 3.2.3.1` `EVAL-WHEN`
    processing-mode consistency, duplicate binders, and delegates `ClCore`
    structural checks to `ClCoreLint`.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_EXPAND_LINT =
 sig
   (* ---- Exceptions and options ---- *)
@@ -40,15 +40,15 @@ sig
   val checkExpandResult : lint_options * ClExpand.expand_result -> unit
 
   (* `checkLambdaList (kind, parsed)` validates that `parsed` obeys all
-     `CLHS §3.4` structural and binder rules for `kind`.
+     `CLHS section 3.4` structural and binder rules for `kind`.
 
      Raises: `LintError` on the first violated invariant. *)
   val checkLambdaList : ClLambdaList.kind * ClLambdaList.parsed -> unit
 
   (* `checkEvalWhen (mode, sits, action)` validates that `action` matches the
-     exact `CLHS §3.2.3.1` processing-mode transition for `(mode, sits)`.
+     exact `CLHS section 3.2.3.1` processing-mode transition for `(mode, sits)`.
 
-     Raises: `LintError` if `action` disagrees with `CLHS §3.2.3.1`. *)
+     Raises: `LintError` if `action` disagrees with `CLHS section 3.2.3.1`. *)
   val checkEvalWhen :
     ClExpand.processing_mode * ClExpand.eval_when_situations * ClExpand.eval_when_action -> unit
 end

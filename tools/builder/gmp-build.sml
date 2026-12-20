@@ -59,7 +59,7 @@ struct
     let val names=["tools/builder/io.sig","tools/builder/native-io.sml","tools/builder/polyml-io.sml","tools/builder/rune-io.sml","tools/builder/common.sml","tools/builder/options.sml","tools/builder/gmp-build.sml","tools/builder/archive.sml"]
         val names=List.filter (exists o fromRoot) names
         val text=String.concat (List.map (fn name => name ^ "\000" ^ hash (fromRoot name) ^ "\000") names)
-    in Hex.encodeString (Sha256.digest text) end
+    in Hex.encode (Sha256.digestString text) end
   fun validateSource archive build sourceRoot run =
     let val raw=build ^ "/pinned-source.tar" val ()=run build (Posix.ProcEnv.environ ()) ["xz","--decompress","--stdout",archive] "source-unpack"
         val unpacked=read (build ^ "/source-unpack.log") val members=BuildArchive.readTar unpacked
@@ -71,7 +71,7 @@ struct
         fun verify (member:BuildArchive.member) =
           let val file=sourceRoot ^ "/" ^ #name member
           in if #kind member = #"0" orelse #kind member = #"\000" then
-                 need (exists file andalso not (isDir file) andalso hash file=Hex.encodeString (Sha256.digest (#data member)),"GMP source cache differs from the pinned archive: " ^ #name member)
+                 need (exists file andalso not (isDir file) andalso hash file=Hex.encode (Sha256.digestString (#data member)),"GMP source cache differs from the pinned archive: " ^ #name member)
              else if #kind member = #"2" then need (isLink file andalso OS.FileSys.readLink file= #link member,"GMP source symlink differs from the pinned archive: " ^ #name member) else () end
     in List.app verify members;source end
   fun build args =
@@ -83,7 +83,7 @@ struct
         val ()=need (jobs>=1 andalso timeout>=1,"jobs and timeout must be positive") val ()=need (not (fat andalso disabled),"fat CPU selection requires assembly") val ()=need (List.exists (fn value => value=abi) ["","32","64"],"ABI must be 32 or 64")
         val config=Json.Object [("prefix",str prefix),("cc",str cc),("cflags",str cflags),("ldflags",str ldflags),("host",str host),("build",str buildTarget),("cc_for_build",str buildCC),("runner",str runner),("jobs",number jobs),("timeout",number timeout),
              ("disable_assembly",Json.Bool disabled),("enable_fat",Json.Bool fat),("with_pic",Json.Bool pic),("abi",str abi),("version",str version),("sha256",str checksum),("url",str url),("download_urls",strings urls),("linkage",str "static"),("upstream_tests",str "required"),("recipe_sha256",str (recipe ()))]
-        val key=String.substring (Hex.encodeString (Sha256.digest (BuildGMPConfig.metadataJSON (BuildGMPConfig.canonical config))),0,16)
+        val key=String.substring (Hex.encode (Sha256.digestString (BuildGMPConfig.metadataJSON (BuildGMPConfig.canonical config))),0,16)
         val directory=fromRoot ("build/deps/gmp-build/" ^ key) val ()=mkdirs directory val metadata=prefix ^ "/rune-gmp.json"
         val previous=if exists metadata then SOME (readJson metadata) else NONE
         val fresh=case previous of NONE => false | SOME old => field "config" old=config andalso exists (prefix ^ "/lib/libgmp.a") andalso exists (prefix ^ "/include/gmp.h") andalso text (field "library_sha256" old)=hash (prefix ^ "/lib/libgmp.a") andalso text (field "header_sha256" old)=hash (prefix ^ "/include/gmp.h")

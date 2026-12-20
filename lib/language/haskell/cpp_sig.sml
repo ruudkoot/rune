@@ -12,7 +12,7 @@
    macros in comments, joins a line that ends in a backslash to the next,
    and drops C's comments from code; a directive line is C's in both.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_CPP =
 sig
   (* `reader ()` reads lines of Haskell from the start of a file, what a

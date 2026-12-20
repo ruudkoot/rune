@@ -122,13 +122,13 @@ struct
       val () = check ("default fallback utf-8 replacement", txt1 = "\239\191\189")
 
       (* Custom fallback encoding: windows-1252 *)
-      val customCfg = HtmlConfig.withFallbackEncoding WhatwgEncoding.Windows1252 defaultCfg
+      val customCfg = HtmlConfig.withFallbackEncoding Encoding.Windows1252 defaultCfg
       val txt2 = collectChars (HtmlStream.fromBytes customCfg plainDoc)
       val () = check ("custom fallback windows-1252 euro", txt2 = "\226\130\172")
 
       (* Explicit transport encoding overrides sniffing:
          Even if meta says utf-8, explicit transport windows-1252 takes precedence *)
-      val overrideCfg = HtmlConfig.withEncoding (SOME WhatwgEncoding.Windows1252) defaultCfg
+      val overrideCfg = HtmlConfig.withEncoding (SOME Encoding.Windows1252) defaultCfg
       val docWithMeta = Word8Vector.concat [
         Byte.stringToBytes "<head><meta charset=\"utf-8\"></head><p>",
         Word8Vector.fromList [0wx80],
@@ -155,44 +155,44 @@ struct
       val cfg = HtmlConfig.default
 
       val d1 = parse cfg (bytes [s ("<head>" ^ pad ^ "<meta charset=\"windows-1251\"></head><p>"), b [0wxE0], s "</p>"])
-      val () = check ("late meta re-parses in the named encoding", #encoding d1 = WhatwgEncoding.Windows1251)
+      val () = check ("late meta re-parses in the named encoding", #encoding d1 = Encoding.Windows1251)
       val () = check ("late meta: body decoded as windows-1251", bodyText d1 = "\208\176")
 
       val d2 = parse cfg (bytes [s "<head><title>", b [0wxE9], s ("</title>" ^ pad ^ "<meta charset=windows-1252></head>")])
       val () = check ("bytes before the late meta are decoded again",
-                      #encoding d2 = WhatwgEncoding.Windows1252 andalso Html.titleText d2 = SOME "\195\169")
+                      #encoding d2 = Encoding.Windows1252 andalso Html.titleText d2 = SOME "\195\169")
 
       val d3 = parse cfg (bytes [s ("<head>" ^ pad ^ "<meta charset=utf-8></head><p>"), b [0wxC3, 0wxA9], s "</p>"])
       val () = check ("late meta naming the current encoding changes nothing",
-                      #encoding d3 = WhatwgEncoding.Utf8 andalso bodyText d3 = "\195\169")
+                      #encoding d3 = Encoding.Utf8 andalso bodyText d3 = "\195\169")
 
-      val cfg1252 = HtmlConfig.withFallbackEncoding WhatwgEncoding.Windows1252 cfg
+      val cfg1252 = HtmlConfig.withFallbackEncoding Encoding.Windows1252 cfg
       val d4 = parse cfg1252 (bytes [s ("<head>" ^ pad ^ "<meta charset=utf-16></head><p>"), b [0wxC3, 0wxA9], s "</p>"])
       val () = check ("late meta naming UTF-16 switches to UTF-8",
-                      #encoding d4 = WhatwgEncoding.Utf8 andalso bodyText d4 = "\195\169")
+                      #encoding d4 = Encoding.Utf8 andalso bodyText d4 = "\195\169")
 
       val d5 = parse cfg (bytes [s ("<head>" ^ pad ^ "<meta charset=x-user-defined></head><p>"), b [0wxE9], s "</p>"])
       val () = check ("late meta naming x-user-defined switches to windows-1252",
-                      #encoding d5 = WhatwgEncoding.Windows1252 andalso bodyText d5 = "\195\169")
+                      #encoding d5 = Encoding.Windows1252 andalso bodyText d5 = "\195\169")
 
       val d6 = parse cfg (bytes [s ("<head>" ^ pad ^ "<meta http-equiv=\"Content-Type\" \
                                                   \content=\"text/html; charset=koi8-r\"></head>")])
-      val () = check ("late http-equiv meta re-parses", #encoding d6 = WhatwgEncoding.Koi8R)
+      val () = check ("late http-equiv meta re-parses", #encoding d6 = Encoding.Koi8R)
 
       val d7 = parse (HtmlConfig.withAllowMetaEncodingChange false cfg)
                      (bytes [s ("<head>" ^ pad ^ "<meta charset=\"windows-1251\"></head><p>"), b [0wxE0], s "</p>"])
       val () = check ("withAllowMetaEncodingChange false keeps the sniffed encoding",
-                      #encoding d7 = WhatwgEncoding.Utf8 andalso bodyText d7 = "\239\191\189")
+                      #encoding d7 = Encoding.Utf8 andalso bodyText d7 = "\239\191\189")
 
       val d8 = parse cfg (bytes [b [0wxEF, 0wxBB, 0wxBF], s ("<head>" ^ pad ^ "<meta charset=\"windows-1251\"></head><p>"),
                                  b [0wxC3, 0wxA9], s "</p>"])
       val () = check ("a BOM makes the encoding certain",
-                      #encoding d8 = WhatwgEncoding.Utf8 andalso bodyText d8 = "\195\169")
+                      #encoding d8 = Encoding.Utf8 andalso bodyText d8 = "\195\169")
 
-      val d9 = parse (HtmlConfig.withEncoding (SOME WhatwgEncoding.Windows1252) cfg)
+      val d9 = parse (HtmlConfig.withEncoding (SOME Encoding.Windows1252) cfg)
                      (bytes [s ("<head>" ^ pad ^ "<meta charset=\"windows-1251\"></head><p>"), b [0wxE9], s "</p>"])
       val () = check ("a transport encoding is certain",
-                      #encoding d9 = WhatwgEncoding.Windows1252 andalso bodyText d9 = "\195\169")
+                      #encoding d9 = Encoding.Windows1252 andalso bodyText d9 = "\195\169")
 
       val d10 = Html.parse ("<head>" ^ pad ^ "<meta charset=\"windows-1251\"></head><p>\195\169</p>")
       val () = check ("string input is never re-parsed", bodyText d10 = "\195\169")
@@ -204,10 +204,10 @@ struct
      tests2.dat) that the prescan once got wrong (WHATWG 13.2.3.2). *)
   fun testPrescanDetails () =
     let
-      val cfg = HtmlConfig.withFallbackEncoding WhatwgEncoding.Windows1252 HtmlConfig.default
+      val cfg = HtmlConfig.withFallbackEncoding Encoding.Windows1252 HtmlConfig.default
       fun encOf str = #encoding (Html.parseBytes cfg (Byte.stringToBytes str))
-      val w1252 = WhatwgEncoding.Windows1252
-      val l2 = WhatwgEncoding.fromLabel "iso-8859-2"
+      val w1252 = Encoding.Windows1252
+      val l2 = Encoding.fromWhatwgLabel "iso-8859-2"
     in
       check ("http-equiv value must be exactly content-type",
              encOf "<!DOCTYPE HTML>\n<meta http-equiv=\"Content-Type \" content=\"text/html; charset=iso8859-2\">\n" = w1252);
@@ -226,14 +226,14 @@ struct
       check ("an XML declaration names the encoding",
              Option.valOf l2 = encOf "<?xml version=\"1.0\" encoding=\"iso-8859-2\"?><p>");
       check ("an XML declaration's UTF-16 means UTF-8",
-             WhatwgEncoding.Utf8 = encOf "<?xml version=\"1.0\" encoding=\"utf-16\"?><p>");
+             Encoding.Utf8 = encOf "<?xml version=\"1.0\" encoding=\"utf-16\"?><p>");
       check ("a <meta> wins over an XML declaration",
              Option.valOf l2 = encOf "<?xml version=\"1.0\" encoding=\"koi8-r\"?><meta charset=iso8859-2>");
       check ("UTF-16LE XML declaration bytes",
-             WhatwgEncoding.Utf16LE =
+             Encoding.Utf16LE =
                #encoding (Html.parseBytes cfg (Word8Vector.fromList [0wx3C, 0wx0, 0wx3F, 0wx0, 0wx78, 0wx0, 0wx6D, 0wx0])));
       check ("a BOM beats a transport encoding",
-             WhatwgEncoding.Utf8 =
+             Encoding.Utf8 =
                #encoding (Html.parseBytes (HtmlConfig.withEncoding (SOME w1252) cfg)
                             (Word8Vector.fromList [0wxEF, 0wxBB, 0wxBF, 0wx61])))
     end

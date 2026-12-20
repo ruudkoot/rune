@@ -1,33 +1,33 @@
 name	kind	signature	realisations	status	origin	source
-SCM_ASSIGN_CONV	signature			required	declared	lib/language/scheme/core/scm_assign_conv.sml
-SCM_BYTEVEC	signature			required	declared	lib/language/scheme/runtime/scm_bytevec.sml
-SCM_CONTROL	signature			required	declared	lib/language/scheme/runtime/scm_control.sml
+SCM_ASSIGN_CONV	signature			required	declared	lib/language/scheme/core/scm_assign_conv_sig.sml
+SCM_BYTEVEC	signature			required	declared	lib/language/scheme/runtime/scm_bytevec_sig.sml
+SCM_CONTROL	signature			required	declared	lib/language/scheme/runtime/scm_control_sig.sml
 SCM_CORE	signature			required	declared	lib/language/scheme/core/scm_core_sig.sml
-SCM_CORE_LINT	signature			required	declared	lib/language/scheme/core/scm_core_lint.sml
-SCM_CORE_TEXT	signature			required	declared	lib/language/scheme/core/scm_core_text.sml
-SCM_DATUM	signature			required	declared	lib/language/scheme/syntax/scm_datum.sml
-SCM_DIALECT	signature			required	declared	lib/language/scheme/syntax/scm_dialect.sml
-SCM_ENUMS	signature			required	declared	lib/language/scheme/runtime/scm_enums.sml
-SCM_EQUAL	signature			required	declared	lib/language/scheme/runtime/scm_equal.sml
+SCM_CORE_LINT	signature			required	declared	lib/language/scheme/core/scm_core_lint_sig.sml
+SCM_CORE_TEXT	signature			required	declared	lib/language/scheme/core/scm_core_text_sig.sml
+SCM_DATUM	signature			required	declared	lib/language/scheme/syntax/scm_datum_sig.sml
+SCM_DIALECT	signature			required	declared	lib/language/scheme/syntax/scm_dialect_sig.sml
+SCM_ENUMS	signature			required	declared	lib/language/scheme/runtime/scm_enums_sig.sml
+SCM_EQUAL	signature			required	declared	lib/language/scheme/runtime/scm_equal_sig.sml
 SCM_EXPAND	signature			required	declared	lib/language/scheme/expand/scm_expand_sig.sml
-SCM_EXPAND_LINT	signature			required	declared	lib/language/scheme/expand/scm_expand_lint.sml
-SCM_HASHTAB	signature			required	declared	lib/language/scheme/runtime/scm_hashtab.sml
+SCM_EXPAND_LINT	signature			required	declared	lib/language/scheme/expand/scm_expand_lint_sig.sml
+SCM_HASHTAB	signature			required	declared	lib/language/scheme/runtime/scm_hashtab_sig.sml
 SCM_INTERP	signature			required	declared	lib/language/scheme/core/scm_interp_sig.sml
-SCM_LETREC	signature			required	declared	lib/language/scheme/core/scm_letrec.sml
+SCM_LETREC	signature			required	declared	lib/language/scheme/core/scm_letrec_sig.sml
 SCM_LEXER	signature			required	declared	lib/language/scheme/syntax/scm_lexer_sig.sml
 SCM_LIBRARY	signature			required	declared	lib/language/scheme/library/scm_library_sig.sml
-SCM_NUM	signature			required	declared	lib/language/scheme/runtime/scm_num.sml
-SCM_PORTS	signature			required	declared	lib/language/scheme/runtime/scm_ports.sml
-SCM_PRIMS	signature			required	declared	lib/language/scheme/runtime/scm_prims.sml
+SCM_NUM	signature			required	declared	lib/language/scheme/runtime/scm_num_sig.sml
+SCM_PORTS	signature			required	declared	lib/language/scheme/runtime/scm_ports_sig.sml
+SCM_PRIMS	signature			required	declared	lib/language/scheme/runtime/scm_prims_sig.sml
 SCM_PRINT	signature			required	declared	lib/language/scheme/syntax/scm_print_sig.sml
-SCM_R6RS_LIB	signature			required	declared	lib/language/scheme/library/scm_r6rs_lib.sml
+SCM_R6RS_LIB	signature			required	declared	lib/language/scheme/library/scm_r6rs_lib_sig.sml
 SCM_READER	signature			required	declared	lib/language/scheme/syntax/scm_reader_sig.sml
-SCM_RECORDS	signature			required	declared	lib/language/scheme/runtime/scm_records.sml
-SCM_SCOPES	signature			required	declared	lib/language/scheme/expand/scm_scopes.sml
-SCM_SOURCE	signature			required	declared	lib/language/scheme/syntax/scm_source.sml
-SCM_SUPPORT	signature			required	declared	lib/language/scheme/runtime/scm_support.sml
-SCM_SYNTAX_OBJ	signature			required	declared	lib/language/scheme/expand/scm_syntax_obj.sml
-SCM_VAL	signature			required	declared	lib/language/scheme/runtime/scm_val.sml
+SCM_RECORDS	signature			required	declared	lib/language/scheme/runtime/scm_records_sig.sml
+SCM_SCOPES	signature			required	declared	lib/language/scheme/expand/scm_scopes_sig.sml
+SCM_SOURCE	signature			required	declared	lib/language/scheme/syntax/scm_source_sig.sml
+SCM_SUPPORT	signature			required	declared	lib/language/scheme/runtime/scm_support_sig.sml
+SCM_SYNTAX_OBJ	signature			required	declared	lib/language/scheme/expand/scm_syntax_obj_sig.sml
+SCM_VAL	signature			required	declared	lib/language/scheme/runtime/scm_val_sig.sml
 ScmAssignConv	structure	SCM_ASSIGN_CONV		required	claimed	lib/language/scheme/core/scm_assign_conv.sml
 ScmBytevec	structure	SCM_BYTEVEC		required	claimed	lib/language/scheme/runtime/scm_bytevec.sml
 ScmControl	structure	SCM_CONTROL		required	claimed	lib/language/scheme/runtime/scm_control.sml

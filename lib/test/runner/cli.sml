@@ -532,9 +532,8 @@ struct
                                                       tests = all,
                                                       cpu = fn p => StringMap.find (cpus, p),
                                                       source = String.concatWith ", " files}
-                  val s = TextIO.openOut levelsFile
+                  val () = FileIo.writeTextAtomic (levelsFile, text)
                 in
-                  TextIO.output (s, text); TextIO.closeOut s;
                   List.app (fn d => say ("dropped: " ^ d ^ "\n")) dropped;
                   say ("levels: wrote " ^ levelsFile ^ " from " ^ Int.toString (StringMap.size cpus)
                        ^ " tests measured\n");
@@ -587,10 +586,14 @@ struct
           end
       | "doctor" =>
           let
-            val needed = List.foldl (fn ({meta, ...}, acc) =>
-                                       List.foldl (fn (r, acc) => if List.exists (fn x => x = r) acc then acc else acc @ [r]) acc
-                                                  (#requires meta))
-                                    [] selected
+            val (_, neededRev) =
+              List.foldl (fn ({meta, ...}, acc) =>
+                            List.foldl (fn (r, (seen, out)) =>
+                                          if StringSet.member (seen, r) then (seen, out)
+                                          else (StringSet.add (seen, r), r :: out))
+                                       acc (#requires meta))
+                         (StringSet.empty, []) selected
+            val needed = List.rev neededRev
             val missing = Requirements.missing (capabilities, needed)
           in
             List.app (fn r => case List.find (fn (m, _) => m = r) missing of

@@ -232,22 +232,8 @@ struct
   fun allMeasures (cube : cube_def) : measure_def list =
     List.concat (List.map #measures (#measureGroups cube))
 
-  fun lowerAscii (s : string) : string = String.map Char.toLower s
-
-  fun trimAscii (s : string) : string =
-    let
-      val n = String.size s
-      fun left i =
-        if i < n andalso Char.isSpace (String.sub (s, i)) then left (i + 1)
-        else i
-      fun right j =
-        if j > 0 andalso Char.isSpace (String.sub (s, j - 1)) then right (j - 1)
-        else j
-      val l = left 0
-      val r = right n
-    in
-      if l >= r then "" else String.substring (s, l, r - l)
-    end
+  val lowerAscii = CubeUtil.lowerAscii
+  val trimAscii = CubeUtil.trimAscii
 
   fun allDimRoles (cube : cube_def) : string list =
     let

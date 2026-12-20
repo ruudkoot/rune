@@ -107,11 +107,13 @@ struct
 
   (* ---- General Helpers & Validation ---- *)
 
-  fun fail (whereName : string, msg : string) : 'a =
-    raise Money.FinanceError ("Risk." ^ whereName ^ ": " ^ msg)
+  fun failExn (whereName : string, msg : string) : exn =
+    Money.FinanceError ("Risk." ^ whereName ^ ": " ^ msg)
 
-  fun tryOpt (f : unit -> 'a) : 'a option =
-    SOME (f ()) handle Money.FinanceError _ => NONE
+  fun fail (whereName : string, msg : string) : 'a =
+    raise (failExn (whereName, msg))
+
+  val tryOpt = FinanceUtil.tryOpt
 
   fun fmtReal (x : real) : string =
     let
@@ -120,20 +122,14 @@ struct
       Real.fmt (StringCvt.SCI (SOME 12)) clean
     end
 
-  fun sha256Parts (parts : string list) : string =
-    let
-      val ctx = List.foldl (fn (s, c) => Sha256.update (c, s)) Sha256.empty parts
-    in
-      Hex.encodeString (Sha256.finish ctx)
-    end
+  val sha256Parts = FinanceUtil.sha256Parts
 
   fun mergeSort cmp xs = ListSort.sort cmp xs
 
   fun dedupSorted cmp xs = ListSort.sortUnique cmp xs
 
   fun checkPosFinite (whereName : string, label : string, x : real) : unit =
-    if Real.isFinite x andalso x > 0.0 then ()
-    else fail (whereName, label ^ " must be finite and strictly positive")
+    ignore (FinanceUtil.checkPosFinite failExn (whereName, label, x))
 
   fun validateBumpConfig (whereName : string, b : bump_config) : unit =
     let
@@ -1286,7 +1282,7 @@ struct
   (* Economic tenor sorting: ON < TN < 1D < 1W < 1M < 3M < 6M < 1Y < 2Y < 5Y < 10Y < 30Y. *)
   fun parseTenorYears (s : string) : real option =
     let
-      val u = String.map Char.toUpper s
+      val u = Ascii.toUpper s
       val n = String.size u
     in
       if n = 0 then NONE
@@ -1319,7 +1315,7 @@ struct
 
   fun parseStrikeOrder (s : string) : real option =
     let
-      val u = String.map Char.toUpper s
+      val u = Ascii.toUpper s
     in
       if u = "10P" orelse u = "-10D" then SOME ~0.20
       else if u = "25P" orelse u = "-25D" then SOME ~0.10

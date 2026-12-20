@@ -1,104 +1,3 @@
-(* R6RS `(rnrs hashtables)` and SRFI-69 hash tables with GC-safe `eq`/`eqv`
-   hashing via lazy `obj_id`, structural `equal-hash`, Unicode case-folded
-   `string-ci-hash`, and CPS generic hash/equivalence callbacks
-   (docs/plans/language/scheme.md, D20, M7).
-
-   Area: Languages *)
-signature SCM_HASHTAB =
-sig
-  (* Result of a hashtable operation: either a value or an error message. *)
-  datatype 'a ht_res =
-      HtOk of 'a
-    | HtErr of string
-
-  (* ---- Constructors and predicates ---- *)
-
-  (* `makeEqHashtable cap` allocates a mutable `eq?` hashtable. *)
-  val makeEqHashtable : int option -> ScmVal.scm_val
-
-  (* `makeEqvHashtable cap` allocates a mutable `eqv?` hashtable. *)
-  val makeEqvHashtable : int option -> ScmVal.scm_val
-
-  (* `makeGenericHashtable (hashFn, equivFn, cap)` allocates a custom hashtable. *)
-  val makeGenericHashtable : ScmVal.proc_val * ScmVal.proc_val * int option -> ScmVal.scm_val
-
-  (* `isHashtable v` tests whether `v` is a Scheme hashtable. *)
-  val isHashtable : ScmVal.scm_val -> bool
-
-  (* `isHashtableMutable ht` tests whether `ht` is mutable. *)
-  val isHashtableMutable : ScmVal.scm_val -> bool ht_res
-
-  (* `hashtableSize ht` returns the entry count of `ht`. *)
-  val hashtableSize : ScmVal.scm_val -> int ht_res
-
-  (* `hashtableEquivalenceFunction ht` returns the equivalence predicate of `ht`. *)
-  val hashtableEquivalenceFunction : ScmVal.scm_val -> ScmVal.scm_val ht_res
-
-  (* `hashtableHashFunction ht` returns the hash function or `#f` for `eq`/`eqv` tables. *)
-  val hashtableHashFunction : ScmVal.scm_val -> ScmVal.scm_val ht_res
-
-  (* ---- Standard hash functions ---- *)
-
-  (* `stringHash arr` hashes Unicode scalar array `arr` case-sensitively. *)
-  val stringHash : int array -> int
-
-  (* `stringCiHash arr` hashes Unicode scalar array `arr` after full case folding. *)
-  val stringCiHash : int array -> int
-
-  (* `symbolHash s` hashes interned symbol string `s`. *)
-  val symbolHash : string -> int
-
-  (* `equalHash v` hashes `v` structurally, terminating on cyclic graphs. *)
-  val equalHash : ScmVal.scm_val -> int
-
-  (* `eqHash v` returns a GC-safe hash based on `eq?` identity. *)
-  val eqHash : ScmVal.scm_val -> int
-
-  (* `eqvHash v` returns a GC-safe hash consistent with `eqv?`. *)
-  val eqvHash : ScmVal.scm_val -> int
-
-  (* ---- Direct operations (for eq/eqv tables) & CPS operations (general) ---- *)
-
-  (* `hashtableRef (ht, key, def)` looks up `key` in an `eq`/`eqv` hashtable. *)
-  val hashtableRef : ScmVal.scm_val * ScmVal.scm_val * ScmVal.scm_val -> ScmVal.scm_val ht_res
-
-  (* `hashtableSet (ht, key, v)` stores `(key, v)` in a mutable `eq`/`eqv` hashtable. *)
-  val hashtableSet : ScmVal.scm_val * ScmVal.scm_val * ScmVal.scm_val -> unit ht_res
-
-  (* `hashtableDelete (ht, key)` removes `key` from a mutable `eq`/`eqv` hashtable. *)
-  val hashtableDelete : ScmVal.scm_val * ScmVal.scm_val -> unit ht_res
-
-  (* `hashtableContains (ht, key)` tests membership in an `eq`/`eqv` hashtable. *)
-  val hashtableContains : ScmVal.scm_val * ScmVal.scm_val -> bool ht_res
-
-  (* `hashtableCopy (ht, mut)` copies `ht` with mutability `mut`. *)
-  val hashtableCopy : ScmVal.scm_val * bool -> ScmVal.scm_val ht_res
-
-  (* `hashtableClear (ht, capOpt)` removes all entries from mutable `ht`. *)
-  val hashtableClear : ScmVal.scm_val * int option -> unit ht_res
-
-  (* `hashtableKeys ht` returns a vector of all keys in `ht`. *)
-  val hashtableKeys : ScmVal.scm_val -> ScmVal.scm_val ht_res
-
-  (* `hashtableEntries ht` returns parallel key and value vectors for `ht`. *)
-  val hashtableEntries : ScmVal.scm_val -> (ScmVal.scm_val * ScmVal.scm_val) ht_res
-
-  (* `hashtableRefCps (ht, key, def, k)` looks up `key` in any hashtable in CPS. *)
-  val hashtableRefCps : ScmVal.scm_val * ScmVal.scm_val * ScmVal.scm_val * (ScmVal.scm_val -> unit) -> unit
-
-  (* `hashtableSetCps (ht, key, v, k)` stores `(key, v)` in any mutable hashtable in CPS. *)
-  val hashtableSetCps : ScmVal.scm_val * ScmVal.scm_val * ScmVal.scm_val * (ScmVal.scm_val -> unit) -> unit
-
-  (* `hashtableDeleteCps (ht, key, k)` deletes `key` from any mutable hashtable in CPS. *)
-  val hashtableDeleteCps : ScmVal.scm_val * ScmVal.scm_val * (ScmVal.scm_val -> unit) -> unit
-
-  (* `hashtableContainsCps (ht, key, k)` tests membership in any hashtable in CPS. *)
-  val hashtableContainsCps : ScmVal.scm_val * ScmVal.scm_val * (ScmVal.scm_val -> unit) -> unit
-
-  (* `hashtableUpdateCps (ht, key, proc, def, k)` updates `key` using `proc` in CPS. *)
-  val hashtableUpdateCps : ScmVal.scm_val * ScmVal.scm_val * ScmVal.proc_val * ScmVal.scm_val * (ScmVal.scm_val -> unit) -> unit
-end
-
 (* Implements: SCM_HASHTAB *)
 structure ScmHashtab :> SCM_HASHTAB =
 struct
@@ -141,43 +40,52 @@ struct
 
   (* ---- Hash functions ---- *)
 
+  val fnvOffset : Word32.word = 0wx811c9dc5
+  val fnvPrime : Word32.word = 0w16777619
+
+  fun stepFnv (h : Word32.word, x : int) : Word32.word =
+    Word32.* (Word32.xorb (h, Word32.fromInt x), fnvPrime)
+
+  fun finishFnv (h : Word32.word) : int =
+    Word32.toInt (Word32.andb (h, 0wx3FFFFFFF))
+
   fun mixHash (h : int, x : int) : int =
-    Word.toIntX (Word.andb (Word.+ (Word.* (Word.fromInt h, 0w16777619), Word.fromInt x), 0wx3FFFFFFF))
+    Word32.toInt (Word32.andb (Word32.+ (Word32.* (Word32.fromInt h, fnvPrime), Word32.fromInt x), 0wx3FFFFFFF))
 
   fun stringHash (arr : int array) : int =
     let
       val n = Array.length arr
       fun loop (i, h) =
-        if i >= n then h
-        else loop (i + 1, mixHash (h, Array.sub (arr, i)))
+        if i >= n then finishFnv h
+        else loop (i + 1, stepFnv (h, Array.sub (arr, i)))
     in
-      loop (0, 216613626)
+      loop (0, fnvOffset)
     end
 
   fun stringCiHash (arr : int array) : int =
     let
       val n = Array.length arr
       fun loop (i, h) =
-        if i >= n then h
+        if i >= n then finishFnv h
         else
           let
             val folded = CaseFold.foldCodePointFull (Array.sub (arr, i))
-            val h' = List.foldl (fn (cp, acc) => mixHash (acc, cp)) h folded
+            val h' = List.foldl (fn (cp, acc) => stepFnv (acc, cp)) h folded
           in
             loop (i + 1, h')
           end
     in
-      loop (0, 216613626)
+      loop (0, fnvOffset)
     end
 
   fun symbolHash (s : string) : int =
     let
       val n = String.size s
       fun loop (i, h) =
-        if i >= n then h
-        else loop (i + 1, mixHash (h, Char.ord (String.sub (s, i))))
+        if i >= n then finishFnv h
+        else loop (i + 1, stepFnv (h, Char.ord (String.sub (s, i))))
     in
-      loop (0, 216613626)
+      loop (0, fnvOffset)
     end
 
   fun realHash (r : real) : int =
@@ -186,19 +94,17 @@ struct
       if Real.signBit r then 0x2468ACE1 else 0
     else
       let
-        val bytes = PackReal64Little.toBytes r
+        val bytes = BinaryFloat.encodeF64 (Binary.LittleEndian, r)
         fun loop (i, h) =
-          if i >= Word8Vector.length bytes then h
-          else loop (i + 1, mixHash (h, Word8.toInt (Word8Vector.sub (bytes, i))))
+          if i >= Word8Vector.length bytes then finishFnv h
+          else loop (i + 1, stepFnv (h, Word8.toInt (Word8Vector.sub (bytes, i))))
       in
-        loop (0, 97)
+        loop (0, fnvOffset)
       end
 
   fun realNumHash (rn : V.real_num) : int =
     case rn of
-      V.RFix n =>
-        if n < 0 then Word.toIntX (Word.andb (Word.~ (Word.fromInt n), 0wx3FFFFFFF))
-        else n
+      V.RFix n => Word.toIntX (Word.andb (Word.fromInt n, 0wx3FFFFFFF))
     | V.RBig z => IntInf.toInt (IntInf.mod (IntInf.abs z, IntInf.fromInt 1000000007))
     | V.RRat q =>
         mixHash (IntInf.toInt (IntInf.mod (IntInf.abs (Rational.num q), IntInf.fromInt 1000000007)),

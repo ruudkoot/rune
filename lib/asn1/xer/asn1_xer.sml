@@ -163,12 +163,15 @@ struct
     else IntInf.toString k
 
   fun stringTagName (t : Asn1Tag.tag) =
-    case IntInf.toInt (#number t) of
-        12 => "UTF8String" | 18 => "NumericString" | 19 => "PrintableString"
-      | 20 => "TeletexString" | 21 => "VideotexString" | 22 => "IA5String"
-      | 25 => "GraphicString" | 26 => "VisibleString" | 27 => "GeneralString"
-      | 28 => "UniversalString" | 30 => "BMPString" | 7 => "ObjectDescriptor"
-      | _ => "UTF8String"
+    if IntInf.< (#number t, IntInf.fromInt 0) orelse IntInf.> (#number t, IntInf.fromInt 30) then
+      "UTF8String"
+    else
+      case IntInf.toInt (#number t) of
+          12 => "UTF8String" | 18 => "NumericString" | 19 => "PrintableString"
+        | 20 => "TeletexString" | 21 => "VideotexString" | 22 => "IA5String"
+        | 25 => "GraphicString" | 26 => "VisibleString" | 27 => "GeneralString"
+        | 28 => "UniversalString" | 30 => "BMPString" | 7 => "ObjectDescriptor"
+        | _ => "UTF8String"
 
   fun qname localName : XmlName.qname = {prefix = NONE, uri = NONE, localName = localName}
 

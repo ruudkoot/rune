@@ -6,14 +6,14 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`BLAKE2`](sig/BLAKE2.md) | 9 | 9 | 100% | 5 | 5 |
+| [`BLAKE2`](sig/BLAKE2.md) | 13 | 13 | 100% | 8 | 8 |
 | [`CONSTANT_TIME`](sig/CONSTANT_TIME.md) | 9 | 9 | 100% | 9 | 9 |
-| [`DIGEST`](sig/DIGEST.md) | 12 | 12 | 100% | 7 | 7 |
+| [`DIGEST`](sig/DIGEST.md) | 14 | 14 | 100% | 9 | 9 |
 | [`HKDF`](sig/HKDF.md) | 4 | 4 | 100% | 3 | 3 |
-| [`HMAC`](sig/HMAC.md) | 9 | 9 | 100% | 7 | 7 |
+| [`HMAC`](sig/HMAC.md) | 12 | 12 | 100% | 10 | 10 |
 | [`PBKDF2`](sig/PBKDF2.md) | 1 | 1 | 100% | 1 | 1 |
 | [`XOF`](sig/XOF.md) | 9 | 9 | 100% | 5 | 5 |
-| **all** | 53 | 53 | 100% | 37 | 37 |
+| **all** | 62 | 62 | 100% | 45 | 45 |
 
 ## Members a signature describes
 
@@ -22,7 +22,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-33 structures have a page, with 289 members, of which 289 (100%) are described by a signature.
+33 structures have a page, with 347 members, of which 347 (100%) are described by a signature.
 
 ## Examples that are run
 

@@ -4,9 +4,6 @@
    Implements: ARJ_FORMAT *)
 structure ArjFormat :> ARJ_FORMAT =
 struct
-  datatype path_issue = datatype ArchivePath.path_issue
-  datatype path_check = datatype ArchivePath.path_check
-
   val headerId = 0xEA60
   val minFirstHeaderSize = 30
   val extendedMainFirstHeaderSize = 34
@@ -849,7 +846,4 @@ struct
 
   val endOfArchiveMarker : Word8Vector.vector =
     Word8Vector.fromList [0wx60, 0wxEA, 0wx00, 0wx00]
-
-  val validateSafePath = ArchivePath.validateSafePath
-  val isSafeRelativeSymlinkTarget = ArchivePath.isSafeRelativeSymlinkTarget
 end

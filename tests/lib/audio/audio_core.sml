@@ -41,6 +41,19 @@ struct
         andalso Audio.layoutFromMask (6, 0wx3F) = Audio.Surround51
         andalso Audio.layoutFromMask (8, 0wx63F) = Audio.Surround71
         andalso Audio.layoutFromMask (12, 0w0) = Audio.Discrete 12
+        andalso Audio.defaultLayout 1 = Audio.Mono
+        andalso Audio.defaultLayout 2 = Audio.Stereo
+        andalso Audio.layoutChannelCount (Audio.defaultLayout 3) = 3
+        andalso Audio.defaultLayout 4 = Audio.Quad
+        andalso Audio.layoutChannelCount (Audio.defaultLayout 5) = 5
+        andalso Audio.defaultLayout 6 = Audio.Surround51
+        andalso Audio.layoutChannelCount (Audio.defaultLayout 7) = 7
+        andalso Audio.defaultLayout 8 = Audio.Surround71
+        andalso Audio.defaultLayout 12 = Audio.Discrete 12
+        andalso ((ignore (Audio.defaultLayout 0); false)
+                 handle Audio.AudioError {code = Audio.InvalidChannelLayout, ...} => true | _ => false)
+        andalso ((ignore (Audio.defaultLayout 65536); false)
+                 handle Audio.AudioError {code = Audio.InvalidChannelLayout, ...} => true | _ => false)
 
       val buf = Audio.Buffer.create {frames = 100, sampleRate = 44100, format = Audio.F32, layout = Audio.Mono, packing = Audio.Interleaved}
       val () =

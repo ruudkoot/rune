@@ -44,38 +44,18 @@ struct
     maxTermNodes = 200000
   }
 
-  structure SymMap = LogicMaps.SymMap
-  structure VarMap = LogicMaps.VarMap
-  structure VarSet = LogicMaps.VarSet
-  structure TermMap = LogicMaps.TermMap
+  structure SymMap = LogicUtil.SymMap
+  structure VarMap = LogicUtil.VarMap
+  structure VarSet = LogicUtil.VarSet
+  structure TermMap = LogicUtil.TermMap
 
   (* ---- Small Generic List & Comparison Helpers ---- *)
 
-  fun eqVar (a : Term.var, b : Term.var) : bool =
-    Term.compareVar (a, b) = EQUAL
-
-  fun compareTermPair ((a1, b1) : Term.t * Term.t, (a2, b2) : Term.t * Term.t) : order =
-    case Term.compare (a1, a2) of
-      EQUAL => Term.compare (b1, b2)
-    | ord => ord
-
-  fun compareTermList ([], []) = EQUAL
-    | compareTermList ([], _ :: _) = LESS
-    | compareTermList (_ :: _, []) = GREATER
-    | compareTermList (x :: xs, y :: ys) =
-        (case Term.compare (x, y) of
-           EQUAL => compareTermList (xs, ys)
-         | ord => ord)
-
-  structure TermPairMap = OrdMapFn(struct
-    type ord_key = Term.t * Term.t
-    val compare = compareTermPair
-  end)
-
-  structure TermListSet = OrdSetFn(struct
-    type ord_key = Term.t list
-    val compare = compareTermList
-  end)
+  val eqVar = LogicUtil.eqVar
+  val compareTermPair = LogicUtil.compareTermPair
+  val compareTermList = LogicUtil.compareTermList
+  structure TermPairMap = LogicUtil.TermPairMap
+  structure TermListSet = LogicUtil.TermListSet
 
   structure HoMetaSet = OrdSetFn(struct
     type ord_key = HoTerm.meta_var
@@ -83,16 +63,7 @@ struct
   end)
 
   fun validateBudget (bdg : budget) : int =
-    if #maxUnifiers bdg <= 0 then
-      raise Signature.LogicError "Unify: budget maxUnifiers must be positive"
-    else if #maxSteps bdg <= 0 then
-      raise Signature.LogicError "Unify: budget maxSteps must be positive"
-    else if #maxDiophantineBasis bdg <= 0 then
-      raise Signature.LogicError "Unify: budget maxDiophantineBasis must be positive"
-    else if #maxTermNodes bdg <= 0 then
-      raise Signature.LogicError "Unify: budget maxTermNodes must be positive"
-    else
-      Int.min (#maxTermNodes bdg, Term.maxTermNodes)
+    LogicUtil.validateUnifyBudgetFields ("Unify", bdg)
 
   fun maxVarIndexOfEqs (eqs : Term.equation list) : int =
     let
@@ -725,12 +696,7 @@ struct
 
   (* ---- Bottom-Up E-Canonicalization for Verifier & Deduplication ---- *)
 
-  fun flattenAcTerm (acSym : Signature.symbol_id, tm : Term.t, acc : Term.t list) : Term.t list =
-    case tm of
-      Term.App (f, [a, b]) =>
-        if f = acSym then flattenAcTerm (acSym, a, flattenAcTerm (acSym, b, acc))
-        else tm :: acc
-    | _ => tm :: acc
+  val flattenAcTerm = LogicUtil.flattenAc
 
   fun rebuildAcTerm (acSym : Signature.symbol_id, idOpt : Signature.symbol_id option,
                      terms : Term.t list) : Term.t =

@@ -233,7 +233,33 @@ struct
               end) (List.tabulate (25, fn i => i))
           in
             check (mName ^ " on " ^ sName, ok)
-          end) segs) mats
+          end) segs) mats;
+      let
+        val ln = Geom2d.SegLine (Geom2d.pt (1.0, 2.0), Geom2d.pt (5.0, 6.0))
+        val badLn = Geom2d.SegLine (Geom2d.pt (0.0 / 0.0, 0.0), Geom2d.pt (1.0, 1.0))
+        val qd = Geom2d.SegQuad (Geom2d.pt (0.0, 0.0), Geom2d.pt (2.0, 4.0), Geom2d.pt (4.0, 0.0))
+        val cb = Geom2d.SegCubic (Geom2d.pt (~1.0, 1.0), Geom2d.pt (0.0, 2.0), Geom2d.pt (1.0, 2.0), Geom2d.pt (2.0, 1.0))
+        val transformed = Geom2d.transformContours (Geom2d.translate (10.0, ~5.0), [[ln, badLn], [qd]])
+        val badMat = {a = 1.0, b = 0.0, c = 0.0, d = 1.0, e = Real.posInf, f = 0.0}
+      in
+        check ("isFiniteSegment/segmentStart/segmentEnd",
+               Geom2d.isFiniteSegment ln andalso not (Geom2d.isFiniteSegment badLn)
+               andalso approxPt (0.0, Geom2d.segmentStart ln, Geom2d.pt (1.0, 2.0))
+               andalso approxPt (0.0, Geom2d.segmentEnd ln, Geom2d.pt (5.0, 6.0))
+               andalso approxPt (0.0, Geom2d.segmentStart qd, Geom2d.pt (0.0, 0.0))
+               andalso approxPt (0.0, Geom2d.segmentEnd cb, Geom2d.pt (2.0, 1.0))
+               andalso approxPt (0.0, Geom2d.segmentStart testArc, Geom2d.pt (1.0, 0.0))
+               andalso approxPt (0.0, Geom2d.segmentEnd testArc, Geom2d.pt (0.0, 1.0)));
+        check ("contoursBounds and transformContours",
+               (case Geom2d.contoursBounds [] of Geom2d.EmptyBox => true | Geom2d.Box _ => false)
+               andalso (case Geom2d.contoursBounds [[badLn]] of Geom2d.EmptyBox => true | Geom2d.Box _ => false)
+               andalso List.null (Geom2d.transformContours (badMat, [[ln]]))
+               andalso (case Geom2d.contoursBounds transformed of
+                          Geom2d.Box b =>
+                            approx (1.0e~12, #minX b, 10.0) andalso approx (1.0e~12, #minY b, ~5.0)
+                            andalso approx (1.0e~12, #maxX b, 15.0) andalso approx (1.0e~12, #maxY b, 1.0)
+                        | Geom2d.EmptyBox => false))
+      end
     end
 
   val tests =

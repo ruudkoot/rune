@@ -1,6 +1,6 @@
 # signature CORE_LINT
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **CORE_LINT**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; **CORE_LINT**
 
 |  |  |
 | --- | --- |

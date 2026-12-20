@@ -105,12 +105,17 @@ struct
     let
       val g = String.size glob
       val t = String.size text
-      fun go (i, j) =
-        if i = g then j = t
-        else if String.sub (glob, i) = #"*" then go (i + 1, j) orelse (j < t andalso go (i, j + 1))
-        else j < t andalso String.sub (glob, i) = String.sub (text, j) andalso go (i + 1, j + 1)
+      fun allStars k = k = g orelse (String.sub (glob, k) = #"*" andalso allStars (k + 1))
+      fun go (i, j, star) =
+        if j = t then allStars i
+        else if i < g andalso String.sub (glob, i) = String.sub (text, j) then go (i + 1, j + 1, star)
+        else if i < g andalso String.sub (glob, i) = #"*" then go (i + 1, j, SOME (i + 1, j))
+        else
+          case star of
+            SOME (si, sj) => go (si, sj + 1, SOME (si, sj + 1))
+          | NONE => false
     in
-      go (0, 0)
+      go (0, 0, NONE)
     end
 
   (* What pins a note: its globs, or its id when there are none. *)

@@ -4,15 +4,26 @@
    ports/transcoders, bytevectors, hash tables, enums, primitives, and flat
    Mid support ABI. *)
 files
+  scm_val_sig.sml
   scm_val.sml
+  scm_num_sig.sml
   scm_num.sml
+  scm_equal_sig.sml
   scm_equal.sml
+  scm_control_sig.sml
   scm_control.sml
+  scm_records_sig.sml
   scm_records.sml
+  scm_ports_sig.sml
   scm_ports.sml
+  scm_bytevec_sig.sml
   scm_bytevec.sml
+  scm_hashtab_sig.sml
   scm_hashtab.sml
+  scm_enums_sig.sml
   scm_enums.sml
+  scm_prims_sig.sml
   scm_prims.sml
+  scm_support_sig.sml
   scm_support.sml
 end

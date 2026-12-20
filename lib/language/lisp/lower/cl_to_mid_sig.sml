@@ -8,7 +8,7 @@
    whole-program compilation and per-unit `.rbu` compilation linked against
    `ClSupportAbi` layers via `Link.unitCode` and `ClSupportAbi.linkWithSupport`.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_TO_MID =
 sig
   (* ---- Types and exceptions ---- *)

@@ -66,4 +66,22 @@ struct
     maxSparqlResultRows = 1000000,
     maxShaclDepth = 256
   }
+  val defaultLimits = defaults
+  val strictLimits = strict
+
+  val unlimited : limits = {
+    maxTriples = 500000000,
+    maxInputBytes = 500000000,
+    maxNestingDepth = 1000000,
+    maxLiteralBytes = 500000000,
+    maxIriBytes = 1000000,
+    maxBlankNodes = 500000000,
+    maxCanonWork = 500000000,
+    maxJsonLdContextDepth = 1000000,
+    maxReasonIterations = 1000000,
+    maxInferredTriples = 500000000,
+    maxSparqlSteps = 500000000,
+    maxSparqlResultRows = 500000000,
+    maxShaclDepth = 1000000
+  }
 end

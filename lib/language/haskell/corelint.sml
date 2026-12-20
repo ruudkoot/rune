@@ -34,9 +34,9 @@ struct
   type con = {tycon : string, params : (string * kind) list, fields : ty list}
 
   (* what the program declares *)
-  type globals = {tycons : tycon CoreMap.map, cons : con CoreMap.map, vals : ty CoreMap.map}
+  type globals = {tycons : tycon StringMap.map, cons : con StringMap.map, vals : ty StringMap.map}
   (* where a check is: the declaration, for the message *)
-  type env = {g : globals, where' : string, vals : ty CoreMap.map, tyvars : kind CoreMap.map}
+  type env = {g : globals, where' : string, vals : ty StringMap.map, tyvars : kind StringMap.map}
 
   val ty = CoreText.showTy
   fun breach (env : env, rule, msg) = raise Error ("[" ^ rule ^ "] " ^ #where' env ^ ": " ^ msg)
@@ -49,11 +49,11 @@ struct
   fun inner (env : env, what) t : kind =
     case t of
       TVar a =>
-        (case CoreMap.find (#tyvars env, a) of
+        (case StringMap.find (#tyvars env, a) of
            SOME k => k
          | NONE => breach (env, "tyscope", "the type variable " ^ a ^ " of " ^ what ^ " is not bound"))
     | TCon c =>
-        (case CoreMap.find (#tycons (#g env), c) of
+        (case StringMap.find (#tycons (#g env), c) of
            SOME {kind, ...} => kind
          | NONE => breach (env, "tycon", "the type constructor " ^ c ^ " of " ^ what ^ " is not declared"))
     | TApp (f, a) =>
@@ -69,7 +69,7 @@ struct
     | TForall (a, k, b) =>
         let
           val () = fresh (env, a)
-          val env' = {g = #g env, where' = #where' env, vals = #vals env, tyvars = CoreMap.insert (#tyvars env, a, k)}
+          val env' = {g = #g env, where' = #where' env, vals = #vals env, tyvars = StringMap.insert (#tyvars env, a, k)}
         in
           case inner (env', what) b of
             Star => Star
@@ -111,7 +111,7 @@ struct
 
   (* a type variable bound where a type constructor has its name *)
   and fresh (env : env, a) =
-    if CoreMap.member (#tycons (#g env), a)
+    if StringMap.member (#tycons (#g env), a)
     then breach (env, "tyscope", "the type variable " ^ a ^ " has the name of a type constructor")
     else ()
 
@@ -175,15 +175,15 @@ struct
   (* ---- Expressions ---- *)
 
   fun bindVal (env : env, x, t) =
-    if x = "_" then env else {g = #g env, where' = #where' env, vals = CoreMap.insert (#vals env, x, t), tyvars = #tyvars env}
+    if x = "_" then env else {g = #g env, where' = #where' env, vals = StringMap.insert (#vals env, x, t), tyvars = #tyvars env}
   (* a type variable bound by a lambda or a declaration: not one in scope
      already, whose name the types of the variables in scope may hold, which
      would then mean the new one *)
   fun bindTy (env : env, a, k) =
     (fresh (env, a);
-     if CoreMap.member (#tyvars env, a) then breach (env, "tyscope", "the type variable " ^ a ^ " is bound again in its own scope")
+     if StringMap.member (#tyvars env, a) then breach (env, "tyscope", "the type variable " ^ a ^ " is bound again in its own scope")
      else ();
-     {g = #g env, where' = #where' env, vals = #vals env, tyvars = CoreMap.insert (#tyvars env, a, k)})
+     {g = #g env, where' = #where' env, vals = #vals env, tyvars = StringMap.insert (#tyvars env, a, k)})
 
   fun litCheck (env, l) =
     case l of
@@ -197,7 +197,7 @@ struct
   fun atomTy (env : env, a) =
     case a of
       Var x =>
-        (case CoreMap.find (#vals env, x) of
+        (case StringMap.find (#vals env, x) of
            SOME t => t
          | NONE => breach (env, "scope", "the variable " ^ x ^ " is not bound"))
     | Lit l => (litCheck (env, l); TEval (litTy l))
@@ -234,7 +234,7 @@ struct
   fun headText e = case e of Atom a => atomText a | _ => "a function"
 
   fun lookupCon (env : env, rule, c) =
-    case CoreMap.find (#cons (#g env), c) of
+    case StringMap.find (#cons (#g env), c) of
       SOME info => info
     | NONE => breach (env, rule, "the constructor " ^ c ^ " is not declared")
 
@@ -242,7 +242,7 @@ struct
   fun dataOf (env : env, t) =
     case spine t of
       (TCon c, args) =>
-        (case CoreMap.find (#tycons (#g env), c) of
+        (case StringMap.find (#tycons (#g env), c) of
            SOME (info as {params, ...}) => if length params = length args then SOME (c, info, args) else NONE
          | NONE => NONE)
     | _ => NONE
@@ -263,7 +263,7 @@ struct
   fun unfoldAny (env : env, t) =
     case spine t of
       (TCon c, args) =>
-        (case CoreMap.find (#tycons (#g env), c) of
+        (case StringMap.find (#tycons (#g env), c) of
            SOME {params, shape = NewT (_, field), ...} =>
              if length args = length params then SOME (hd (instFields (params, args, [field])))
              else if length args > length params then NONE
@@ -310,7 +310,7 @@ struct
   fun isUnlifted (env : env, t) =
     case t of
       TUTuple _ => true
-    | TCon c => (case CoreMap.find (#tycons (#g env), c) of SOME {kind = Unlifted, ...} => true | _ => false)
+    | TCon c => (case StringMap.find (#tycons (#g env), c) of SOME {kind = Unlifted, ...} => true | _ => false)
     | _ => false
 
   fun typeOf (env : env) (e : exp) : ty =
@@ -362,7 +362,7 @@ struct
     | Con (c, tys, atoms) =>
         let
           val {tycon, params, fields} = lookupCon (env, "con", c)
-          val () = case CoreMap.find (#tycons (#g env), tycon) of
+          val () = case StringMap.find (#tycons (#g env), tycon) of
                      SOME {shape = NewT _, ...} => breach (env, "con", c ^ " is a newtype's constructor: cast to " ^ tycon)
                    | _ => ()
           (* M25: an existential constructor takes its hidden types after its type's *)
@@ -448,7 +448,7 @@ struct
               (* the program's constructors, by name, each with its type
                  (`declare` refused a name twice): k is one of c's if its
                  type is c; and the alternatives seen, a set *)
-              fun fieldsOf k = case CoreMap.find (#cons (#g env), k) of
+              fun fieldsOf k = case StringMap.find (#cons (#g env), k) of
                                  SOME {tycon, fields, ...} => if tycon = c then SOME fields else NONE
                                | NONE => NONE
               fun one (AltCon (k, xs, rhs), seen) =
@@ -460,12 +460,12 @@ struct
                                     else breach (env, "case", "the alternative of " ^ k ^ ", an existential constructor, binds " ^
                                                               "no type (AltConEx)")
                            val fs = instFields (params, args, fields)
-                           val () = if CoreMap.member (seen, k) then breach (env, "case", "two alternatives of " ^ k) else ()
+                           val () = if StringMap.member (seen, k) then breach (env, "case", "two alternatives of " ^ k) else ()
                            val () = if length xs = length fs then ()
                                     else breach (env, "case", "the alternative of " ^ k ^ " binds " ^ Int.toString (length xs)
                                                              ^ " fields of " ^ Int.toString (length fs))
                            val env'' = ListPair.foldl (fn (x, f, env) => bindVal (env, x, f)) env' (xs, fs)
-                         in (typeOf env'' rhs, CoreMap.insert (seen, k, ())) end)
+                         in (typeOf env'' rhs, StringMap.insert (seen, k, ())) end)
                 | one (AltConEx (k, ts, xs, rhs), seen) =
                     (* M25: the hidden types bound for the alternative, which its type may not have *)
                     (case List.find (fn (k', _) => k' = k) cons of
@@ -477,7 +477,7 @@ struct
                                     else breach (env, "case", "the alternative of " ^ k ^ " binds " ^ Int.toString (length ts) ^
                                                              " types of " ^ Int.toString (length exs))
                            val fs = instFields (params @ exs, args @ List.map TVar ts, fields)
-                           val () = if CoreMap.member (seen, k) then breach (env, "case", "two alternatives of " ^ k) else ()
+                           val () = if StringMap.member (seen, k) then breach (env, "case", "two alternatives of " ^ k) else ()
                            val () = if length xs = length fs then ()
                                     else breach (env, "case", "the alternative of " ^ k ^ " binds " ^ Int.toString (length xs)
                                                              ^ " fields of " ^ Int.toString (length fs))
@@ -488,14 +488,14 @@ struct
                                       breach (env, "case", "the alternative of " ^ k ^ " is of type " ^ ty t ^
                                                            ", which has a type the constructor hides (an escape)")
                                     else ()
-                         in (t, CoreMap.insert (seen, k, ())) end)
+                         in (t, StringMap.insert (seen, k, ())) end)
                 | one (_, _) = breach (env, "case", "an alternative of a case on " ^ ty st ^ " is not a constructor's")
               val (ts, seen) = List.foldl (fn (a, (ts, seen)) => let val (t, seen) = one (a, seen) in (t :: ts, seen) end)
-                                          ([], CoreMap.empty) heads
+                                          ([], StringMap.empty) heads
               (* the first constructor, in the declaration's order, with no
                  alternative, looked for only where there is no default *)
               val () = if isSome default then ()
-                       else case List.find (fn (k, _) => not (CoreMap.member (seen, k))) cons of
+                       else case List.find (fn (k, _) => not (StringMap.member (seen, k))) cons of
                               NONE => ()
                             | SOME (k, _) => breach (env, "case", "the case on " ^ ty st ^ " has no alternative of " ^ k)
             in List.rev ts end
@@ -532,10 +532,10 @@ struct
                                 | LDouble d => "d" ^ d
                                 | LFloat f => "f" ^ f
                                 | LStr x => "s" ^ x
-                    val last = #2 (List.foldl (fn (l, (i, m)) => (i + 1, CoreMap.insert (m, key l, i))) (0, CoreMap.empty) lits)
+                    val last = #2 (List.foldl (fn (l, (i, m)) => (i + 1, StringMap.insert (m, key l, i))) (0, StringMap.empty) lits)
                     fun dups (_, []) = ()
                       | dups (i, l :: rest) =
-                          if valOf (CoreMap.find (last, key l)) > i then breach (env, "case", "two alternatives of " ^ CoreText.showLit l)
+                          if valOf (StringMap.find (last, key l)) > i then breach (env, "case", "two alternatives of " ^ CoreText.showLit l)
                           else dups (i + 1, rest)
                     val () = dups (0, lits)
                     val () = if isSome default orelse null heads then ()
@@ -566,10 +566,10 @@ struct
       val start : globals =
         {tycons = List.foldl (fn ((c, k), m) =>
                                 if List.exists (fn Data (d, _, _) => d = c | _ => false) builtinData then m
-                                else CoreMap.insert (m, c, {kind = k, params = [], shape = Builtin}))
-                             CoreMap.empty builtinTypes,
-         cons = CoreMap.empty, vals = CoreMap.empty}
-      fun env0 (g, where') = {g = g, where' = where', vals = #vals g, tyvars = CoreMap.empty} : env
+                                else StringMap.insert (m, c, {kind = k, params = [], shape = Builtin}))
+                             StringMap.empty builtinTypes,
+         cons = StringMap.empty, vals = StringMap.empty}
+      fun env0 (g, where') = {g = g, where' = where', vals = #vals g, tyvars = StringMap.empty} : env
       fun params (env, ps) =
         let
           fun go ([], env) = env
@@ -581,35 +581,35 @@ struct
       (* the names: type constructors, constructors, values *)
       fun declare (d, g : globals) =
         let
-          fun dupTy t = if CoreMap.member (#tycons g, t) then breach (env0 (g, "in data " ^ t), "decl", "the type " ^ t ^ " is declared twice")
+          fun dupTy t = if StringMap.member (#tycons g, t) then breach (env0 (g, "in data " ^ t), "decl", "the type " ^ t ^ " is declared twice")
                         else ()
           fun dupCon (g : globals, t, c) =
-            if CoreMap.member (#cons g, c) then breach (env0 (g, "in data " ^ t), "decl", "the constructor " ^ c ^ " is declared twice")
+            if StringMap.member (#cons g, c) then breach (env0 (g, "in data " ^ t), "decl", "the constructor " ^ c ^ " is declared twice")
             else ()
         in
           case d of
             Data (t, ps, cs) =>
               let
                 val () = dupTy t
-                val g = {tycons = CoreMap.insert (#tycons g, t, {kind = kindOf ps, params = ps, shape = DataT cs}),
+                val g = {tycons = StringMap.insert (#tycons g, t, {kind = kindOf ps, params = ps, shape = DataT cs}),
                          cons = #cons g, vals = #vals g}
               in
                 List.foldl (fn ((c, fields), g : globals) =>
                               (dupCon (g, t, c);
-                               {tycons = #tycons g, cons = CoreMap.insert (#cons g, c, {tycon = t, params = ps, fields = fields}),
+                               {tycons = #tycons g, cons = StringMap.insert (#cons g, c, {tycon = t, params = ps, fields = fields}),
                                 vals = #vals g}))
                            g cs
               end
           | Newtype (t, ps, c, field) =>
               (dupTy t; dupCon (g, t, c);
-               {tycons = CoreMap.insert (#tycons g, t, {kind = kindOf ps, params = ps, shape = NewT (c, field)}),
-                cons = CoreMap.insert (#cons g, c, {tycon = t, params = ps, fields = [field]}), vals = #vals g})
+               {tycons = StringMap.insert (#tycons g, t, {kind = kindOf ps, params = ps, shape = NewT (c, field)}),
+                cons = StringMap.insert (#cons g, c, {tycon = t, params = ps, fields = [field]}), vals = #vals g})
           | Val (x, t, _) =>
-              if CoreMap.member (#vals g, x) then breach (env0 (g, "in val " ^ x), "decl", "the value " ^ x ^ " is declared twice")
-              else {tycons = #tycons g, cons = #cons g, vals = CoreMap.insert (#vals g, x, t)}
+              if StringMap.member (#vals g, x) then breach (env0 (g, "in val " ^ x), "decl", "the value " ^ x ^ " is declared twice")
+              else {tycons = #tycons g, cons = #cons g, vals = StringMap.insert (#vals g, x, t)}
           | Import (x, t) =>
-              if CoreMap.member (#vals g, x) then breach (env0 (g, "in import " ^ x), "decl", "the value " ^ x ^ " is declared twice")
-              else {tycons = #tycons g, cons = #cons g, vals = CoreMap.insert (#vals g, x, t)}
+              if StringMap.member (#vals g, x) then breach (env0 (g, "in import " ^ x), "decl", "the value " ^ x ^ " is declared twice")
+              else {tycons = #tycons g, cons = #cons g, vals = StringMap.insert (#vals g, x, t)}
         end
       val g = List.foldl declare start decls
       fun one d =

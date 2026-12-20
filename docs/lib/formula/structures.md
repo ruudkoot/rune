@@ -15,6 +15,7 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Formula`](str/Formula.md) | :> | [`FORMULA`](sig/FORMULA.md) |  |  | [lib/formula/formula.sml](../../../lib/formula/formula.sml) |
+| [`FormulaNumFmt`](str/FormulaNumFmt.md) | :> | [`FORMULA_NUM_FMT`](sig/FORMULA_NUM_FMT.md) |  |  | [lib/formula/formula\_num\_fmt.sml](../../../lib/formula/formula_num_fmt.sml) |
 
 ---
 

@@ -1,6 +1,6 @@
 # structure HsModules
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsModules**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **HsModules**
 
 |  |  |
 | --- | --- |
@@ -24,8 +24,8 @@ What each means is on [`HS_MODULES`](../sig/HS_MODULES.md); the types are this s
 | --- | --- | --- |
 | type | [`def`](../sig/HS_MODULES.md#type-def) | `{arity : int, entity : entity, parent : entity option, sort : sort, span : {file : string, start : int, stop : int}}` |
 | type | [`entity`](../sig/HS_MODULES.md#type-entity) | `{home : string, name : string, space : space}` |
-| type | [`scope`](../sig/HS_MODULES.md#type-scope) | `entity list HsStringMap.map` |
-| type | [`solved`](../sig/HS_MODULES.md#type-solved) | `{errors : ({file : string, start : int, stop : int} * string) list, exports : scope, scopes : scope HsStringMap.map}` |
+| type | [`scope`](../sig/HS_MODULES.md#type-scope) | `entity list StringMap.map` |
+| type | [`solved`](../sig/HS_MODULES.md#type-solved) | `{errors : ({file : string, start : int, stop : int} * string) list, exports : scope, scopes : scope StringMap.map}` |
 | datatype | [`sort`](../sig/HS_MODULES.md#type-sort) | `Var` &#124; `Con` &#124; `Field` &#124; `Label` &#124; `Method` &#124; `TyCon` &#124; `Synonym` &#124; `Class` |
 | datatype | [`space`](../sig/HS_MODULES.md#type-space) | `Value` &#124; `Type` |
 | type | [`unit_`](../sig/HS_MODULES.md#type-unit_) | `{ast : HsAst.module, id : string, imports : (HsAst.import * string) list, language : HsLanguage.t, name : string}` |

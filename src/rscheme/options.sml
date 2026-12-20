@@ -129,41 +129,28 @@ struct
     \  --help                    print this help message\n"
 
   fun after (prefix : string, s : string) : string option =
-    if String.isPrefix prefix s then SOME (String.extract (s, String.size prefix, NONE))
-    else NONE
+    BackendCli.after (prefix, s)
 
   fun count (name : string, least : int, s : string) : int =
-    case Int.fromString s of
-      SOME n =>
-        if n >= least andalso String.size s > 0 andalso CharVector.all Char.isDigit s then n
-        else raise Usage (name ^ " takes an integer >= " ^ Int.toString least ^ ": " ^ s)
-    | NONE => raise Usage (name ^ " takes an integer: " ^ s)
+    case BackendCli.count (least, s) of
+      SOME n => n
+    | NONE => raise Usage (name ^ " takes an integer >= " ^ Int.toString least ^ ": " ^ s)
 
   fun sortUniqueInts (xs : int list) : int list =
     let
-      fun insert (x, []) = [x]
-        | insert (x, y :: ys) =
-            if x = y then y :: ys
-            else if x < y then x :: y :: ys
-            else y :: insert (x, ys)
+      val sorted = ListSort.sort Int.compare xs
+      fun dedup [] = []
+        | dedup [x] = [x]
+        | dedup (x :: (rest as y :: _)) = if x = y then dedup rest else x :: dedup rest
     in
-      List.foldl insert [] xs
+      dedup sorted
     end
 
   fun isSupportedSrfi (n : int) : bool =
     List.exists (fn m => m = n) supportedSrfis
 
-  fun splitOnDoubleDash (args : string list) : string list * string list =
-    let
-      fun go (pre, []) = (List.rev pre, [])
-        | go (pre, "--" :: rest) = (List.rev pre, rest)
-        | go (pre, a :: rest) = go (a :: pre, rest)
-    in
-      go ([], args)
-    end
-
-  fun splitCsv (s : string) : string list =
-    List.filter (fn x => x <> "") (String.fields (fn c => c = #",") s)
+  val splitOnDoubleDash = BackendCli.splitOnDoubleDash
+  val splitCsv = BackendCli.splitCsv
 
   fun parseStd (s : string) : ScmDialect.std =
     case ScmDialect.parseStd s of
@@ -244,14 +231,7 @@ struct
       val shareDir = ref NONE
       val supportDir = ref NONE
       val evalSupportDir = ref NONE
-      val store = ref NONE
-      val noStore = ref false
-      val layers = ref []
-      val snapshot = ref NONE
-      val whole = ref false
-      val verifyStore = ref false
-      val showUnits = ref false
-      val pruneStore = ref NONE
+      val storeOpts = StoreCli.newStoreOpts ()
       val identity = ref false
       val version = ref false
       val help = ref false
@@ -318,140 +298,82 @@ struct
         | go ("--dump-core" :: rest) = (dumpCore := true; go rest)
         | go ("--read-core" :: f :: rest) = (readCore := !readCore @ [f]; go rest)
         | go ["--read-core"] = raise Usage "--read-core takes a file"
-        | go ("--dump-after" :: s :: rest) =
-            let val ss = splitCsv s in
-              if null ss then raise Usage "--dump-after takes a stage name"
-              else (Pass.dumpAfter := !Pass.dumpAfter @ ss; go rest)
-            end
-        | go ["--dump-after"] = raise Usage "--dump-after takes a stage name"
-        | go ("--pass-stats" :: rest) = (Pass.stats := true; go rest)
-        | go ("--pass-stats=count" :: rest) = (Pass.stats := true; Pass.counting := true; go rest)
-        | go ("--lint" :: rest) = (Pass.lintGiven := SOME 2; go rest)
-        | go ("--fuel" :: n :: rest) = (Pass.fuel := SOME (count ("--fuel", 0, n)); go rest)
-        | go ["--fuel"] = raise Usage "--fuel takes an integer"
-        | go ("-O0" :: rest) = (Pass.level := 0; go rest)
-        | go ("-O1" :: rest) = (Pass.level := 1; go rest)
-        | go ("-O2" :: rest) = (Pass.level := 2; go rest)
-        | go ("--target=registers" :: rest) = (CompilerSettings.target := "registers"; go rest)
-        | go ("--target=stack" :: rest) = (CompilerSettings.target := "stack"; go rest)
         | go ("--share" :: d :: rest) = (shareDir := SOME d; go rest)
         | go ["--share"] = raise Usage "--share takes a directory"
         | go ("--support" :: d :: rest) = (supportDir := SOME d; go rest)
         | go ["--support"] = raise Usage "--support takes a directory"
         | go ("--eval-support" :: d :: rest) = (evalSupportDir := SOME d; go rest)
         | go ["--eval-support"] = raise Usage "--eval-support takes a directory"
-        | go ("--store" :: d :: rest) = (store := SOME d; go rest)
-        | go ["--store"] = raise Usage "--store takes a directory"
-        | go ("--no-store" :: rest) = (noStore := true; go rest)
-        | go ("--layer" :: d :: rest) = (layers := !layers @ [d]; go rest)
-        | go ["--layer"] = raise Usage "--layer takes a directory"
-        | go ("--snapshot" :: d :: rest) = (snapshot := SOME d; go rest)
-        | go ["--snapshot"] = raise Usage "--snapshot takes a directory"
-        | go ("--whole" :: rest) = (whole := true; go rest)
-        | go ("--verify-store" :: rest) = (verifyStore := true; go rest)
-        | go ("--show-units" :: rest) = (showUnits := true; go rest)
-        | go ("--prune-store" :: d :: rest) = (pruneStore := SOME d; go rest)
-        | go ["--prune-store"] = raise Usage "--prune-store takes a directory"
         | go ("--identity" :: rest) = (identity := true; go rest)
         | go ("--version" :: rest) = (version := true; go rest)
         | go ("--help" :: rest) = (help := true; go rest)
         | go ("-h" :: rest) = (help := true; go rest)
-        | go (arg :: rest) =
-            (case after ("--color=", arg) of
-               SOME w => (color := parseColor w; go rest)
-             | NONE =>
-             case after ("--history=", arg) of
-               SOME f => (historyFile := SOME f; go rest)
-             | NONE =>
-             case after ("--keys=", arg) of
-               SOME m => (keys := parseKeys m; go rest)
-             | NONE =>
-             case after ("--eval=", arg) of
-               SOME e => (evalExprs := !evalExprs @ [e]; go rest)
-             | NONE =>
-             case after ("-e=", arg) of
-               SOME e => (evalExprs := !evalExprs @ [e]; go rest)
-             | NONE =>
-             case after ("-o=", arg) of
-               SOME f => (output := SOME f; go rest)
-             | NONE =>
-             case after ("--lib-dir=", arg) of
-               SOME d => (libDirs := !libDirs @ [d]; go rest)
-             | NONE =>
-             case after ("-I=", arg) of
-               SOME d => (libDirs := !libDirs @ [d]; go rest)
-             | NONE =>
-             case after ("--language=", arg) of
-               SOME s => (std := parseStd s; go rest)
-             | NONE =>
-             case after ("--phasing=", arg) of
-               SOME m => (phasing := parsePhasing m; go rest)
-             | NONE =>
-             case after ("--ext=", arg) of
-               SOME s => (addExts s; go rest)
-             | NONE =>
-             case after ("--read-core=", arg) of
-               SOME f => (readCore := !readCore @ [f]; go rest)
-             | NONE =>
-             case after ("--lint=", arg) of
-               SOME l =>
-                 (case Pass.levelOf l of
-                    SOME n =>
-                      if l = "off" orelse (String.size l > 0 andalso CharVector.all Char.isDigit l andalso n >= 0 andalso n <= 3) then
-                        (Pass.lintGiven := SOME n; go rest)
-                      else raise Usage ("--lint takes off or 0 to 3: " ^ l)
-                  | NONE => raise Usage "--lint= takes a level (off or 0..3)")
-             | NONE =>
-             case after ("--dump-after=", arg) of
-               SOME s =>
-                 let val ss = splitCsv s in
-                   if null ss then raise Usage "--dump-after= takes a stage name"
-                   else (Pass.dumpAfter := !Pass.dumpAfter @ ss; go rest)
-                 end
-             | NONE =>
-             case after ("--fuel=", arg) of
-               SOME n => (Pass.fuel := SOME (count ("--fuel", 0, n)); go rest)
-             | NONE =>
-             case after ("--steps=", arg) of
-               SOME n => (steps := SOME (count ("--steps", 1, n)); go rest)
-             | NONE =>
-             case after ("--share=", arg) of
-               SOME d => (shareDir := SOME d; go rest)
-             | NONE =>
-             case after ("--support=", arg) of
-               SOME d => (supportDir := SOME d; go rest)
-             | NONE =>
-             case after ("--eval-support=", arg) of
-               SOME d => (evalSupportDir := SOME d; go rest)
-             | NONE =>
-             case after ("--store=", arg) of
-               SOME d => (store := SOME d; go rest)
-             | NONE =>
-             case after ("--layer=", arg) of
-               SOME d => (layers := !layers @ [d]; go rest)
-             | NONE =>
-             case after ("--snapshot=", arg) of
-               SOME d => (snapshot := SOME d; go rest)
-             | NONE =>
-             case after ("--prune-store=", arg) of
-               SOME d => (pruneStore := SOME d; go rest)
-             | NONE =>
-             case after ("--target=", arg) of
-               SOME t => raise Usage ("--target takes registers or stack: " ^ t)
-             | NONE =>
-             (* the settings of Mid's optional optimisations (MidOptions) *)
-             case MidOptions.option arg of
-               MidOptions.Set => go rest
-             | MidOptions.Refused why => raise Usage why
-             | MidOptions.Other =>
-               if String.isPrefix "-I" arg andalso String.size arg > 2 then
-                 (libDirs := !libDirs @ [String.extract (arg, 2, NONE)]; go rest)
-               else if String.isPrefix "-" arg then
-                 raise Usage ("unknown option: " ^ arg)
-               else
-                 (files := !files @ [arg]; go rest))
+        | go (allArgs as (arg :: rest)) =
+            (case StoreCli.step StoreCli.defaultConfig storeOpts allArgs of
+               BackendCli.Handled rest' => go rest'
+             | BackendCli.Refused why => raise Usage why
+             | BackendCli.Other =>
+             case BackendCli.step BackendCli.defaultConfig allArgs of
+               BackendCli.Handled rest' => go rest'
+             | BackendCli.Refused why => raise Usage why
+             | BackendCli.Other =>
+             (case after ("--color=", arg) of
+                SOME w => (color := parseColor w; go rest)
+              | NONE =>
+              case after ("--history=", arg) of
+                SOME f => (historyFile := SOME f; go rest)
+              | NONE =>
+              case after ("--keys=", arg) of
+                SOME m => (keys := parseKeys m; go rest)
+              | NONE =>
+              case after ("--eval=", arg) of
+                SOME e => (evalExprs := !evalExprs @ [e]; go rest)
+              | NONE =>
+              case after ("-e=", arg) of
+                SOME e => (evalExprs := !evalExprs @ [e]; go rest)
+              | NONE =>
+              case after ("-o=", arg) of
+                SOME f => (output := SOME f; go rest)
+              | NONE =>
+              case after ("--lib-dir=", arg) of
+                SOME d => (libDirs := !libDirs @ [d]; go rest)
+              | NONE =>
+              case after ("-I=", arg) of
+                SOME d => (libDirs := !libDirs @ [d]; go rest)
+              | NONE =>
+              case after ("--language=", arg) of
+                SOME s => (std := parseStd s; go rest)
+              | NONE =>
+              case after ("--phasing=", arg) of
+                SOME m => (phasing := parsePhasing m; go rest)
+              | NONE =>
+              case after ("--ext=", arg) of
+                SOME s => (addExts s; go rest)
+              | NONE =>
+              case after ("--read-core=", arg) of
+                SOME f => (readCore := !readCore @ [f]; go rest)
+              | NONE =>
+              case after ("--steps=", arg) of
+                SOME n => (steps := SOME (count ("--steps", 1, n)); go rest)
+              | NONE =>
+              case after ("--share=", arg) of
+                SOME d => (shareDir := SOME d; go rest)
+              | NONE =>
+              case after ("--support=", arg) of
+                SOME d => (supportDir := SOME d; go rest)
+              | NONE =>
+              case after ("--eval-support=", arg) of
+                SOME d => (evalSupportDir := SOME d; go rest)
+              | NONE =>
+              if String.isPrefix "-I" arg andalso String.size arg > 2 then
+                (libDirs := !libDirs @ [String.extract (arg, 2, NONE)]; go rest)
+              else if String.isPrefix "-" arg then
+                raise Usage ("unknown option: " ^ arg)
+              else
+                (files := !files @ [arg]; go rest)))
     in
       go args;
+      let val stSnap = StoreCli.snapshotOpts storeOpts in
       {files = !files,
        evalExprs = !evalExprs,
        readCore = !readCore,
@@ -473,14 +395,14 @@ struct
        shareDir = !shareDir,
        supportDir = !supportDir,
        evalSupportDir = !evalSupportDir,
-       store = !store,
-       noStore = !noStore,
-       layers = !layers,
-       snapshot = !snapshot,
-       whole = !whole,
-       verifyStore = !verifyStore,
-       showUnits = !showUnits,
-       pruneStore = !pruneStore,
+       store = #store stSnap,
+       noStore = #noStore stSnap,
+       layers = #layers stSnap,
+       snapshot = #snapshot stSnap,
+       whole = #whole stSnap,
+       verifyStore = #verifyStore stSnap,
+       showUnits = #showUnits stSnap,
+       pruneStore = #pruneStore stSnap,
        identity = !identity,
        version = !version,
        help = !help,
@@ -492,5 +414,6 @@ struct
        historyFile = !historyFile,
        noHistory = !noHistory,
        keys = !keys}
+      end
     end
 end

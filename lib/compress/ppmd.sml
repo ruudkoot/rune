@@ -178,24 +178,12 @@ struct
   fun getU16 (m : model, off : int) : int = Binary.getU16LEArr (#base m, off)
 
   fun setU16 (m : model, off : int, v : int) : unit =
-    let val b = #base m
-        val vv = v mod 65536
-    in
-      Word8Array.update (b, off, Word8.fromInt (vv mod 256));
-      Word8Array.update (b, off + 1, Word8.fromInt ((vv div 256) mod 256))
-    end
+    Binary.setU16LE (#base m, off, v)
 
   fun getU32 (m : model, off : int) : int = Word32.toInt (Binary.getU32LEArr (#base m, off))
 
   fun setU32 (m : model, off : int, v : int) : unit =
-    let val b = #base m
-        val w = Word32.fromInt v
-    in
-      Word8Array.update (b, off,     Word8.fromLargeWord (Word32.toLargeWord (Word32.andb (w, 0wxFF))));
-      Word8Array.update (b, off + 1, Word8.fromLargeWord (Word32.toLargeWord (Word32.andb (Word32.>> (w, 0w8), 0wxFF))));
-      Word8Array.update (b, off + 2, Word8.fromLargeWord (Word32.toLargeWord (Word32.andb (Word32.>> (w, 0w16), 0wxFF))));
-      Word8Array.update (b, off + 3, Word8.fromLargeWord (Word32.toLargeWord (Word32.andb (Word32.>> (w, 0w24), 0wxFF))))
-    end
+    Binary.setU32LE (#base m, off, Word32.fromInt v)
 
   (* Context layout (12 bytes): +0 numStats(u16), +2 summFreq(u16), +4 stats(u32), +8 suffix(u32)
      OneState layout at ctx+2 (6 bytes): +0 symbol(u8), +1 freq(u8), +2 succLo(u16), +4 succHi(u16)
@@ -954,9 +942,14 @@ struct
               val () = if total <= 0 then fail ("PPMD-STREAM", "invalid PPMd7 frequency total") else ()
               val r = Word32.div (!range, Word32.fromInt total)
               val () = if r = 0w0 then fail ("PPMD-STREAM", "PPMd7 range underflow") else ()
+              val q = Word32.div (!code, r)
+              val () =
+                if Word32.>= (q, Word32.fromInt total) then
+                  fail ("PPMD-STREAM", "PPMd7 range count >= SummFreq")
+                else ()
             in
               range := r;
-              Word32.toInt (Word32.div (!code, r))
+              Word32.toInt q
             end
 
           fun rcDecode (start : int, sz : int) =
@@ -1110,6 +1103,10 @@ struct
                   in escLoop () end
             end
 
+          val () =
+            if IntInf.> (expSize, IntInf.fromInt Word8Array.maxLen) then
+              fail ("OUTPUT-LIMIT", "PPMd7 expectedSize exceeds Word8Array.maxLen")
+            else ()
           val outN = IntInf.toInt expSize
           val outArr = Word8Array.array (outN, 0w0)
           fun decodeAll i =
@@ -1321,51 +1318,370 @@ struct
   fun decompress7zWith (opts : decode_options) (data : Word8Vector.vector) : Word8Vector.vector =
     decodeBuffer (opts, data)
 
+  val decompressWith = decompress7zWith
+
   fun decompress7z (p : params, expectedSize : IntInf.int) (data : Word8Vector.vector) : Word8Vector.vector =
     decompress7zWith (defaultDecodeOptions (p, expectedSize)) data
 
+  type stats = {
+    totalIn : IntInf.int,
+    totalOut : IntInf.int,
+    finished : bool
+  }
+
+  datatype inf_stage = InfHdr | InfStepTop | InfStepEsc | InfDone
+
   type inflater = {
     opts : decode_options,
-    inBuf : ByteBuf.t,
+    stage : inf_stage ref,
+    hdrBuf : Word8Array.array,
+    hdrLen : int ref,
+    model : model option ref,
+    range : Word32.word ref,
+    code : Word32.word ref,
+    outBuf : Word8Array.array,
+    totalIn : IntInf.int ref,
+    totalOut : IntInf.int ref,
     finished : bool ref
   }
 
-  fun new7zInflater (opts : decode_options) : inflater =
-    (validateParams (#params opts, #maxMemBytes opts);
-     {opts = opts, inBuf = ByteBuf.new 4096, finished = ref (#expectedSize opts = IntInf.fromInt 0)})
+  val ppmdOutCap = 4096
 
-  fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
-    if !(#finished inf) then {out = Word8Vector.fromList [], consumed = 0, finished = true}
+  fun new7zInflater (opts : decode_options) : inflater =
+    let
+      val () = validateParams (#params opts, #maxMemBytes opts)
+      val expSize = #expectedSize opts
+      val () = if IntInf.< (expSize, 0) then fail ("INVALID-LIMIT", "negative PPMd7 expectedSize") else ()
+      val () =
+        case #maxOutput opts of
+          SOME cap =>
+            if IntInf.< (cap, 0) then fail ("INVALID-LIMIT", "negative PPMd7 maxOutput")
+            else if IntInf.> (expSize, cap) then fail ("OUTPUT-LIMIT", "PPMd7 expectedSize exceeds maxOutput")
+            else ()
+        | NONE => ()
+      val done0 = (expSize = IntInf.fromInt 0)
+    in
+      {opts = opts,
+       stage = ref (if done0 then InfDone else InfHdr),
+       hdrBuf = Word8Array.array (5, 0w0),
+       hdrLen = ref 0,
+       model = ref NONE,
+       range = ref (0wxFFFFFFFF : Word32.word),
+       code = ref (0w0 : Word32.word),
+       outBuf = Word8Array.array (ppmdOutCap, 0w0),
+       totalIn = ref 0,
+       totalOut = ref 0,
+       finished = ref done0}
+    end
+
+  fun inflaterStats (inf : inflater) : stats =
+    {totalIn = !(#totalIn inf),
+     totalOut = !(#totalOut inf),
+     finished = !(#finished inf)}
+
+  fun inflateInto (inf : inflater, sl : Word8VectorSlice.slice, emit : Word8VectorSlice.slice -> unit) =
+    if !(#finished inf) then {consumed = 0, finished = true}
     else
       let
-        val n = Word8VectorSlice.length sl
-        val () = ByteBuf.pushSlice (#inBuf inf, sl)
-      in {out = Word8Vector.fromList [], consumed = n, finished = false} end
+        val (srcVec, baseOff, sliceLen) = Word8VectorSlice.base sl
+        val stopOff = baseOff + sliceLen
+        val pos = ref baseOff
+        val outPos = ref 0
+        val outBuf = #outBuf inf
+        val range = #range inf
+        val code = #code inf
+        val expSize = #expectedSize (#opts inf)
+
+        fun flushOut () =
+          let val n = !outPos
+          in
+            if n > 0 then
+              let val vec = Word8ArraySlice.vector (Word8ArraySlice.slice (outBuf, 0, SOME n))
+              in outPos := 0; emit (Word8VectorSlice.full vec) end
+            else ()
+          end
+
+        fun emitSym (sym : int) =
+          (if !outPos >= ppmdOutCap then flushOut () else ();
+           Word8Array.update (outBuf, !outPos, Word8.fromInt sym);
+           outPos := !outPos + 1;
+           #totalOut inf := IntInf.+ (!(#totalOut inf), 1);
+           if IntInf.>= (!(#totalOut inf), expSize) then
+             (#stage inf := InfDone; #finished inf := true)
+           else #stage inf := InfStepTop)
+
+        fun stepNorm () : bool =
+          if not (Word32.< (!range, kTopValue)) then true
+          else if !pos >= stopOff then false
+          else
+            let val b = Word32.fromLargeWord (Word8.toLargeWord (Word8Vector.sub (srcVec, !pos)))
+            in
+              pos := !pos + 1;
+              code := Word32.orb (Word32.<< (!code, 0w8), b);
+              range := Word32.<< (!range, 0w8);
+              stepNorm ()
+            end
+
+        fun getThreshold (total : int) : int =
+          let
+            val () = if total <= 0 then fail ("PPMD-STREAM", "invalid PPMd7 frequency total") else ()
+            val r = Word32.div (!range, Word32.fromInt total)
+            val () = if r = 0w0 then fail ("PPMD-STREAM", "PPMd7 range underflow") else ()
+            val q = Word32.div (!code, r)
+            val () =
+              if Word32.>= (q, Word32.fromInt total) then
+                fail ("PPMD-STREAM", "PPMd7 range count >= SummFreq")
+              else ()
+          in
+            range := r;
+            Word32.toInt q
+          end
+
+        fun rcDecodeNoNorm (start : int, sz : int) =
+          (code := Word32.- (!code, Word32.* (Word32.fromInt start, !range));
+           range := Word32.* (!range, Word32.fromInt sz))
+
+        fun rcDecodeBitNoNorm (size0 : int) : int =
+          let val bound = Word32.* (Word32.>> (!range, 0w14), Word32.fromInt size0)
+          in
+            if Word32.< (!code, bound) then (range := bound; 0)
+            else (code := Word32.- (!code, bound); range := Word32.- (!range, bound); 1)
+          end
+
+        fun runStep () =
+          case !(#stage inf) of
+            InfDone => ()
+          | InfHdr =>
+              if !pos >= stopOff then ()
+              else
+                let
+                  val hl = !(#hdrLen inf)
+                  val b = Word8Vector.sub (srcVec, !pos)
+                in
+                  pos := !pos + 1;
+                  Word8Array.update (#hdrBuf inf, hl, b);
+                  #hdrLen inf := hl + 1;
+                  if hl + 1 = 5 then
+                    (if Word8Array.sub (#hdrBuf inf, 0) <> 0w0 then
+                       fail ("PPMD-STREAM", "non-zero PPMd7 lead byte")
+                     else ();
+                     code := Binary.getU32BEArr (#hdrBuf inf, 1);
+                     if !code = 0wxFFFFFFFF then
+                       fail ("PPMD-STREAM", "invalid PPMd7 initial code")
+                     else ();
+                     range := (0wxFFFFFFFF : Word32.word);
+                     #model inf := SOME (newModel (#params (#opts inf)));
+                     #stage inf := InfStepTop;
+                     runStep ())
+                  else runStep ()
+                end
+          | InfStepTop =>
+              if IntInf.>= (!(#totalOut inf), expSize) then
+                (#stage inf := InfDone; #finished inf := true)
+              else if not (stepNorm ()) then ()
+              else
+                let
+                  val m = Option.valOf (!(#model inf))
+                  val mc = !(#minContext m)
+                  val ns = ctxNumStats (m, mc)
+                in
+                  if ns <> 1 then
+                    let
+                      val s0 = ctxStats (m, mc)
+                      val sf = ctxSummFreq (m, mc)
+                      val count = getThreshold sf
+                      val f0 = stFreq (m, s0)
+                    in
+                      if count < f0 then
+                        (rcDecodeNoNorm (0, f0);
+                         #foundState m := s0;
+                         let val sym = stSymbol (m, s0) in update1_0 m; emitSym sym end;
+                         runStep ())
+                      else
+                        let
+                          val () = #prevSuccess m := 0
+                          fun scan (s, hiCnt, rem) =
+                            if rem = 0 then (s, hiCnt, NONE)
+                            else
+                              let val s' = s + 6
+                                  val f = stFreq (m, s')
+                                  val hi' = hiCnt + f
+                              in
+                                if hi' > count then (s', hi', SOME (hi' - f, f))
+                                else scan (s', hi', rem - 1)
+                              end
+                          val (lastS, hiCnt, hit) = scan (s0, f0, ns - 1)
+                        in
+                          case hit of
+                            SOME (lo, f) =>
+                              (rcDecodeNoNorm (lo, f);
+                               #foundState m := lastS;
+                               let val sym = stSymbol (m, lastS) in update1 m; emitSym sym end;
+                               runStep ())
+                          | NONE =>
+                              if count >= sf then fail ("PPMD-STREAM", "PPMd7 range count >= SummFreq")
+                              else
+                                (#hiBitsFlag m := Vector.sub (hb2Flag, stSymbol (m, !(#foundState m)));
+                                 rcDecodeNoNorm (hiCnt, sf - hiCnt);
+                                 setAllCharMask m;
+                                 let
+                                   fun maskLoop (s, rem) =
+                                     (Array.update (#charMask m, stSymbol (m, s), 0);
+                                      if rem > 0 then maskLoop (s - 6, rem - 1) else ())
+                                 in maskLoop (lastS, ns - 1) end;
+                                 #stage inf := InfStepEsc;
+                                 runStep ())
+                        end
+                    end
+                  else
+                    let
+                      val bIdx = getBinSummIdx m
+                      val prob = Array.sub (#binSumm m, bIdx)
+                      val os = ctxOneState mc
+                    in
+                      if rcDecodeBitNoNorm prob = 0 then
+                        (Array.update (#binSumm m, bIdx, (prob + 128 - getMean prob) mod 65536);
+                         #foundState m := os;
+                         let val sym = stSymbol (m, os) in updateBin m; emitSym sym end;
+                         runStep ())
+                      else
+                        let val prob' = (prob - getMean prob) mod 65536
+                        in
+                          Array.update (#binSumm m, bIdx, prob');
+                          #initEsc m := Vector.sub (kExpEscape, prob' div 1024);
+                          setAllCharMask m;
+                          Array.update (#charMask m, stSymbol (m, os), 0);
+                          #prevSuccess m := 0;
+                          #stage inf := InfStepEsc;
+                          runStep ()
+                        end
+                    end
+                end
+          | InfStepEsc =>
+              if not (stepNorm ()) then ()
+              else
+                let
+                  val m = Option.valOf (!(#model inf))
+                  val cm = #charMask m
+                  val ps = #psArr m
+                  val numMasked = ctxNumStats (m, !(#minContext m))
+                  fun dropOrder () =
+                    let
+                      val () = #orderFall m := !(#orderFall m) + 1
+                      val suf = ctxSuffix (m, !(#minContext m))
+                    in
+                      if suf = 0 then false
+                      else (#minContext m := suf;
+                            if ctxNumStats (m, suf) = numMasked then dropOrder () else true)
+                    end
+                in
+                  if not (dropOrder ()) then
+                    fail ("TRUNCATED", "premature PPMd7 EOF marker")
+                  else
+                    let
+                      val curMc = !(#minContext m)
+                      val num = ctxNumStats (m, curMc) - numMasked
+                      fun gather (s, i, hiCnt) =
+                        if i = num then hiCnt
+                        else
+                          let val k = Array.sub (cm, stSymbol (m, s))
+                              val () = Array.update (ps, i, s)
+                          in
+                            if k <> 0 then gather (s + 6, i + 1, hiCnt + stFreq (m, s))
+                            else gather (s + 6, i, hiCnt)
+                          end
+                      val hiCnt = gather (ctxStats (m, curMc), 0, 0)
+                      val (seeIdx, escFreq) = makeEscFreq (m, numMasked)
+                      val freqSum = escFreq + hiCnt
+                      val count = getThreshold freqSum
+                    in
+                      if count < hiCnt then
+                        let
+                          fun findHit (idx, acc) =
+                            let val s = Array.sub (ps, idx)
+                                val f = stFreq (m, s)
+                                val acc' = acc + f
+                            in if acc' > count then (s, acc, f) else findHit (idx + 1, acc') end
+                          val (s, lo, f) = findHit (0, 0)
+                          val () = rcDecodeNoNorm (lo, f)
+                          val () = seeUpdate (m, seeIdx)
+                          val () = #foundState m := s
+                          val sym = stSymbol (m, s)
+                          val () = update2 m
+                        in
+                          emitSym sym;
+                          runStep ()
+                        end
+                      else if count >= freqSum then
+                        fail ("PPMD-STREAM", "PPMd7 escape count >= freqSum")
+                      else
+                        (rcDecodeNoNorm (hiCnt, freqSum - hiCnt);
+                         Array.update (#seeSumm m, seeIdx, (Array.sub (#seeSumm m, seeIdx) + freqSum) mod 65536);
+                         let fun unm j = if j <= 0 then () else (Array.update (cm, stSymbol (m, Array.sub (ps, j - 1)), 0); unm (j - 1))
+                         in unm num end;
+                         #stage inf := InfStepEsc;
+                         runStep ())
+                    end
+                end
+
+        val () = runStep ()
+        val () = flushOut ()
+        val consumed = !pos - baseOff
+        val () = #totalIn inf := IntInf.+ (!(#totalIn inf), IntInf.fromInt consumed)
+      in
+        {consumed = consumed, finished = !(#finished inf)}
+      end
+
+  fun inflateChunk (inf : inflater, sl : Word8VectorSlice.slice) =
+    let
+      val chunks = ref ([] : Word8Vector.vector list)
+      fun emit s = if Word8VectorSlice.length s > 0 then chunks := Word8VectorSlice.vector s :: !chunks else ()
+      val {consumed, finished} = inflateInto (inf, sl, emit)
+      val out =
+        case !chunks of
+          [] => Word8Vector.fromList []
+        | [only] => only
+        | xs => Word8Vector.concat (List.rev xs)
+    in
+      {out = out, consumed = consumed, finished = finished}
+    end
 
   fun finishInflate (inf : inflater) =
     if !(#finished inf) then ()
-    else
-      let
-        val _ = decodeBuffer (#opts inf, ByteBuf.toVector (#inBuf inf))
-      in #finished inf := true; ByteBuf.clear (#inBuf inf) end
+    else fail ("TRUNCATED", "incomplete PPMd7 stream at EOF")
 
   type deflater = {
     params : params,
     inBuf : ByteBuf.t,
+    totalIn : IntInf.int ref,
+    totalOut : IntInf.int ref,
     finished : bool ref
   }
 
   fun new7zDeflater (p : params) : deflater =
     (validateParams (p, NONE);
-     {params = p, inBuf = ByteBuf.new 4096, finished = ref false})
+     {params = p, inBuf = ByteBuf.new 4096, totalIn = ref 0, totalOut = ref 0, finished = ref false})
+
+  fun deflaterStats (def : deflater) : stats =
+    {totalIn = !(#totalIn def), totalOut = !(#totalOut def), finished = !(#finished def)}
 
   fun deflateChunk (def : deflater, sl : Word8VectorSlice.slice) =
     if !(#finished def) then fail ("PPMD-FINISHED", "deflateChunk called after finishDeflate")
-    else (ByteBuf.pushSlice (#inBuf def, sl); Word8Vector.fromList [])
+    else
+      (#totalIn def := IntInf.+ (!(#totalIn def), IntInf.fromInt (Word8VectorSlice.length sl));
+       ByteBuf.pushSlice (#inBuf def, sl);
+       Word8Vector.fromList [])
 
   fun finishDeflate (def : deflater) =
     if !(#finished def) then fail ("PPMD-FINISHED", "finishDeflate called twice")
     else
-      let val data = ByteBuf.toVector (#inBuf def)
-      in ByteBuf.clear (#inBuf def); #finished def := true; compress7z (#params def) data end
+      let
+        val data = ByteBuf.toVector (#inBuf def)
+        val () = ByteBuf.clear (#inBuf def)
+        val () = #finished def := true
+        val out = compress7z (#params def) data
+        val () = #totalOut def := IntInf.+ (!(#totalOut def), IntInf.fromInt (Word8Vector.length out))
+      in
+        out
+      end
 end

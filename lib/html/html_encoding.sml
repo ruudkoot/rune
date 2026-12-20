@@ -6,7 +6,7 @@ struct
   datatype confidence = Certain | Tentative
 
   type sniff_result = {
-    encoding : WhatwgEncoding.encoding,
+    encoding : Encoding.scheme,
     confidence : confidence,
     skipBytes : int
   }
@@ -14,11 +14,8 @@ struct
   fun isSpace c =
     c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\f"
 
-  fun toLowerChar c =
-    if c >= #"A" andalso c <= #"Z" then chr (ord c + 32) else c
-
-  fun toLowerStr s =
-    String.map toLowerChar s
+  val toLowerChar = Ascii.toLowerChar
+  val toLowerStr = Ascii.toLower
 
   fun trimSpaces s =
     let
@@ -40,7 +37,7 @@ struct
       val n = size content
       val lower = toLowerStr content
       fun skipWs i = if i < n andalso isSpace (String.sub (content, i)) then skipWs (i + 1) else i
-      fun labelOf s = case WhatwgEncoding.fromLabel s of SOME _ => SOME s | NONE => NONE
+      fun labelOf s = case Encoding.fromWhatwgLabel s of SOME _ => SOME s | NONE => NONE
       (* index of a later occurrence of `q` at or after `i` *)
       fun findChar (q, i) =
         if i >= n then NONE
@@ -97,7 +94,7 @@ struct
 
   (* "Get an XML encoding" (13.2.3.2): the `encoding` of a leading `<?xml`
      declaration, used when the prescan found no <meta>. *)
-  fun getXmlEncoding (raw : string) : WhatwgEncoding.encoding option =
+  fun getXmlEncoding (raw : string) : Encoding.scheme option =
     let
       val n = size raw
       fun at i = if i < n then SOME (String.sub (raw, i)) else NONE
@@ -133,9 +130,9 @@ struct
                                          let val pot = String.substring (raw, q + 1, endQ - q - 1) in
                                            if CharVector.exists (fn c => Char.ord c <= 0x20) pot then NONE
                                            else
-                                             (case WhatwgEncoding.fromLabel pot of
-                                                  SOME WhatwgEncoding.Utf16BE => SOME WhatwgEncoding.Utf8
-                                                | SOME WhatwgEncoding.Utf16LE => SOME WhatwgEncoding.Utf8
+                                             (case Encoding.fromWhatwgLabel pot of
+                                                  SOME Encoding.Utf16BE => SOME Encoding.Utf8
+                                                | SOME Encoding.Utf16LE => SOME Encoding.Utf8
                                                 | other => other)
                                          end)
                             | NONE => NONE
@@ -146,7 +143,7 @@ struct
   (* "Prescan a byte stream to determine its encoding" (13.2.3.2) over the
      first 1,024 bytes; running out of bytes aborts it, and the result is then
      the XML declaration's encoding, if any. *)
-  fun prescanBytes (bytes : Word8Vector.vector) : WhatwgEncoding.encoding option =
+  fun prescanBytes (bytes : Word8Vector.vector) : Encoding.scheme option =
     let
       val totalLen = Word8Vector.length bytes
       val scanLimit = if totalLen < 1024 then totalLen else 1024
@@ -154,9 +151,9 @@ struct
       val n = size raw
       fun byteAt i = if i < n then Char.ord (String.sub (raw, i)) else raise OutOfBytes
       fun charAt i = if i < n then String.sub (raw, i) else raise OutOfBytes
-      fun lowerAscii c = if c >= #"A" andalso c <= #"Z" then Char.chr (Char.ord c + 32) else c
+      val lowerAscii = Ascii.toLowerChar
       fun isWs c = c = #" " orelse c = #"\t" orelse c = #"\n" orelse c = #"\r" orelse c = #"\f"
-      fun isAlphaC c = (c >= #"a" andalso c <= #"z") orelse (c >= #"A" andalso c <= #"Z")
+      val isAlphaC = Ascii.isAlpha
 
       (* the first '>' at or after `i` *)
       fun gtFrom i = if charAt i = #">" then i else gtFrom (i + 1)
@@ -208,7 +205,7 @@ struct
 
       (* the attributes of a meta tag from `i`: the encoding it declares, and
          the position after its attributes *)
-      fun metaAttributes (i0 : int) : WhatwgEncoding.encoding option * int =
+      fun metaAttributes (i0 : int) : Encoding.scheme option * int =
         let
           fun go (i, seen, gotPragma, needPragma, charset) =
             case getAttribute i of
@@ -223,11 +220,11 @@ struct
                         (case extractCharsetFromContent v of
                              SOME lbl =>
                                (case charset of
-                                    NONE => go (i', seen', gotPragma, SOME true, SOME (WhatwgEncoding.fromLabel lbl))
+                                    NONE => go (i', seen', gotPragma, SOME true, SOME (Encoding.fromWhatwgLabel lbl))
                                   | SOME _ => go (i', seen', gotPragma, needPragma, charset))
                            | NONE => go (i', seen', gotPragma, needPragma, charset))
                       else if name = "charset" then
-                        go (i', seen', gotPragma, SOME false, SOME (WhatwgEncoding.fromLabel v))
+                        go (i', seen', gotPragma, SOME false, SOME (Encoding.fromWhatwgLabel v))
                       else go (i', seen', gotPragma, needPragma, charset)
                     end
           val (pos, gotPragma, needPragma, charset) = go (i0, [], false, NONE, NONE)
@@ -238,9 +235,9 @@ struct
               | SOME false => (case charset of SOME (SOME e) => SOME e | _ => NONE)
           val mapped =
             case result of
-                SOME WhatwgEncoding.Utf16BE => SOME WhatwgEncoding.Utf8
-              | SOME WhatwgEncoding.Utf16LE => SOME WhatwgEncoding.Utf8
-              | SOME WhatwgEncoding.XUserDefined => SOME WhatwgEncoding.Windows1252
+                SOME Encoding.Utf16BE => SOME Encoding.Utf8
+              | SOME Encoding.Utf16LE => SOME Encoding.Utf8
+              | SOME Encoding.XUserDefined => SOME Encoding.Windows1252
               | other => other
         in
           (mapped, pos)
@@ -249,7 +246,7 @@ struct
       fun lowerSub (i, len) =
         if i + len <= n then String.map lowerAscii (String.substring (raw, i, len)) else ""
 
-      fun loop (i : int) : WhatwgEncoding.encoding option =
+      fun loop (i : int) : Encoding.scheme option =
         if i >= n then raise OutOfBytes
         else if charAt i <> #"<" then loop (i + 1)
         else if lowerSub (i, 4) = "<!--" then
@@ -281,8 +278,8 @@ struct
         else loop (i + 1)
 
       fun utf16Xml () =
-        if n >= 6 andalso String.substring (raw, 0, 6) = "<\000?\000x\000" then SOME WhatwgEncoding.Utf16LE
-        else if n >= 6 andalso String.substring (raw, 0, 6) = "\000<\000?\000x" then SOME WhatwgEncoding.Utf16BE
+        if n >= 6 andalso String.substring (raw, 0, 6) = "<\000?\000x\000" then SOME Encoding.Utf16LE
+        else if n >= 6 andalso String.substring (raw, 0, 6) = "\000<\000?\000x" then SOME Encoding.Utf16BE
         else NONE
     in
       case utf16Xml () of
@@ -291,13 +288,28 @@ struct
             (loop 0 handle OutOfBytes => getXmlEncoding raw)
     end
 
+  fun sniffWhatwgBom (sl : Word8VectorSlice.slice) : (Encoding.scheme * int) option =
+    let
+      val n = Word8VectorSlice.length sl
+      fun at i = Word8.toInt (Word8VectorSlice.sub (sl, i))
+    in
+      if n >= 3 andalso at 0 = 0xEF andalso at 1 = 0xBB andalso at 2 = 0xBF then
+        SOME (Encoding.Utf8, 3)
+      else if n >= 2 andalso at 0 = 0xFE andalso at 1 = 0xFF then
+        SOME (Encoding.Utf16BE, 2)
+      else if n >= 2 andalso at 0 = 0xFF andalso at 1 = 0xFE then
+        SOME (Encoding.Utf16LE, 2)
+      else
+        NONE
+    end
+
   fun sniff (cfg : HtmlConfig.config, initialBytes : Word8Vector.vector) : sniff_result =
     let
       val slice = Word8VectorSlice.full initialBytes
     in
       (* WHATWG 13.2.3.2: a BOM first, then the transport encoding, then the
          prescan, then the fallback *)
-      case WhatwgEncoding.sniffBom slice of
+      case sniffWhatwgBom slice of
           SOME (bomEnc, skip) =>
             {encoding = bomEnc, confidence = Certain, skipBytes = skip}
         | NONE =>

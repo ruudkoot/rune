@@ -28,7 +28,7 @@ struct
     ForeignModel.key {family="c",namespace="a:b",name="x"})
   val () = check ("SML keyword escape", ForeignPolicy.rawName "type" = "c_type")
   val () = check ("underscore escape", ForeignPolicy.rawName "_private" = "c__private")
-  fun rejects v = ((ignore (resolve v);false) handle ForeignPolicy.Error _ => true | ForeignValidate.Error _ => true)
+  fun rejects v = ((ignore (resolve v);false) handle ForeignModel.Error _ => true)
   val () = check ("pointer annotation cannot be omitted", rejects (policy [selection [] result]))
   val () = check ("returned pointer ownership cannot be omitted", rejects (policy [selection [parameter] (value [])]))
   val () = check ("duplicate selection rejected", rejects (policy [selection [parameter] result,selection [parameter] result]))
@@ -117,5 +117,15 @@ struct
     text="long unsigned int same(short int value); unsigned long same(short value);"},predefinedTypes=[]})
   val ()=check("equivalent C scalar spellings coalesce",isSome(ForeignModel.find(ForeignModel.fromC equivalent,
     {family="c",namespace="function",name="same"})))
+  val ()=check("ForeignJson.Error unifies with ForeignModel.Error",
+    ((ignore(ForeignJson.decode{file="bad.json",text="{"});false)handle ForeignModel.Error _=>true))
+  val ()=check("ForeignPolicy.Error unifies with ForeignModel.Error",
+    ((ignore(decode(policy[selection [parameter] (value[("type",Json.String "int; val x=1")])]));false)
+     handle ForeignModel.Error _=>true))
+  val ()=check("ForeignTarget.Error unifies with ForeignModel.Error",
+    ((ignore(ForeignTarget.decode{file="bad.target",text="{}"});false)handle ForeignModel.Error _=>true))
+  val ()=check("ForeignCoverage.Error unifies with ForeignModel.Error",
+    ((ignore(ForeignCoverage.report{declarations=declarations,selected=[copyID],generated=[copyID],shimmed=[copyID],unsupported=[]});false)
+     handle ForeignModel.Error _=>true))
   val () = print ("PASS foreign policy: " ^ Int.toString (!checks) ^ " checks\n")
 end

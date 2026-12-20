@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 43 of 43 entries documented |
+| Documentation | 44 of 44 entries documented |
 | Tests | not listed |
 | Source | [lib/sqlite/sqlite\_vfs\_sig.sml](../../../../lib/sqlite/sqlite_vfs_sig.sml) |
 
@@ -128,6 +128,7 @@ sig
   val <a href="#val-fullpath">fullPath</a> : vfs * string -&gt; string
   val <a href="#val-randombytes">randomBytes</a> : vfs * int -&gt; Word8Vector.vector
   val <a href="#val-sleepmicros">sleepMicros</a> : vfs * int -&gt; unit
+  val <a href="#val-lockrank">lockRank</a> : lock_level -&gt; int
 end
 </pre>
 
@@ -625,6 +626,16 @@ val sleepMicros : vfs * int -> unit
 ```
 
 `sleepMicros (v, us)` sleeps for `us` microseconds (advances virtual clock on `SimVfs`).
+
+### <a name="val-lockrank"></a>`lockRank`
+
+```sml
+val lockRank : lock_level -> int
+```
+
+`lockRank lvl` returns the numeric escalation rank (`0..4`) of `lvl`.
+
+**Example** `SqliteVfs.lockRank SqliteVfs.LockExclusive = 4`
 
 ---
 

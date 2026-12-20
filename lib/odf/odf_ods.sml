@@ -80,15 +80,17 @@ struct
       SOME b => Xml.findChild (b, {uri = SOME OdfNs.nsOffice, localName = "spreadsheet"})
     | NONE => NONE
 
+  val defaultNullDate = CivilDate.fromYmd {year = 1899, month = 12, day = 30}
+
   fun nullDateOf (wb : workbook) : CivilDate.t =
     case findSpreadsheetEl (contentXmlOf wb) of
-      NONE => OdfFormula.defaultNullDate
+      NONE => defaultNullDate
     | SOME ss =>
         (case Xml.findChild (ss, {uri = SOME OdfNs.nsTable, localName = "calculation-settings"}) of
-           NONE => OdfFormula.defaultNullDate
+           NONE => defaultNullDate
          | SOME cs =>
              (case Xml.findChild (cs, {uri = SOME OdfNs.nsTable, localName = "null-date"}) of
-                NONE => OdfFormula.defaultNullDate
+                NONE => defaultNullDate
               | SOME nd =>
                   (case Xml.attrValQ (nd, {uri = SOME OdfNs.nsTable, localName = "date-value"}) of
                      SOME s =>
@@ -96,10 +98,10 @@ struct
                           [yS, mS, dS] =>
                             (case (Int.fromString yS, Int.fromString mS, Int.fromString dS) of
                                (SOME y, SOME m, SOME d) =>
-                                 (CivilDate.fromYmd {year = y, month = m, day = d} handle _ => OdfFormula.defaultNullDate)
-                             | _ => OdfFormula.defaultNullDate)
-                        | _ => OdfFormula.defaultNullDate)
-                   | NONE => OdfFormula.defaultNullDate)))
+                                 (CivilDate.fromYmd {year = y, month = m, day = d} handle _ => defaultNullDate)
+                             | _ => defaultNullDate)
+                        | _ => defaultNullDate)
+                   | NONE => defaultNullDate)))
 
   fun sheets (wb : workbook) : sheet_info list =
     case findSpreadsheetEl (contentXmlOf wb) of
@@ -322,26 +324,26 @@ struct
   fun readCell (wb : workbook, sheetName : string, row : int, col : int) : cell option =
     List.find (fn c => #row c = row andalso #col c = col) (readSheetCells (wb, sheetName))
 
-  fun cellValueToFormulaVal (nullDate : CivilDate.t, cv : cell_value) : OdfFormula.value =
+  fun cellValueToFormulaVal (nullDate : CivilDate.t, cv : cell_value) : Formula.value =
     case cv of
-      CellEmpty => OdfFormula.VEmpty
-    | CellFloat r => OdfFormula.VNum r
-    | CellPercentage r => OdfFormula.VNum r
-    | CellCurrency {amount, ...} => OdfFormula.VNum amount
-    | CellBool b => OdfFormula.VBool b
-    | CellString s => OdfFormula.VStr s
-    | CellTime dur => OdfFormula.VNum (DateTime.durationToSecondsReal dur / 86400.0)
+      CellEmpty => Formula.VEmpty
+    | CellFloat r => Formula.VNum r
+    | CellPercentage r => Formula.VNum r
+    | CellCurrency {amount, ...} => Formula.VNum amount
+    | CellBool b => Formula.VBool b
+    | CellString s => Formula.VStr s
+    | CellTime dur => Formula.VNum (DateTime.durationToSecondsReal dur / 86400.0)
     | CellDate ds =>
         (case String.fields (fn c => c = #"-") (if size ds >= 10 then String.substring (ds, 0, 10) else ds) of
            [yS, mS, dS] =>
              (case (Int.fromString yS, Int.fromString mS, Int.fromString dS) of
                 (SOME y, SOME m, SOME d) =>
-                  (OdfFormula.VNum (OdfFormula.dateToSerial nullDate (CivilDate.fromYmd {year = y, month = m, day = d}))
-                   handle _ => OdfFormula.VStr ds)
-              | _ => OdfFormula.VStr ds)
-         | _ => OdfFormula.VStr ds)
+                  (Formula.VNum (Formula.dateToSerial (Formula.EpochNullDate nullDate) (CivilDate.fromYmd {year = y, month = m, day = d}))
+                   handle _ => Formula.VStr ds)
+              | _ => Formula.VStr ds)
+         | _ => Formula.VStr ds)
 
-  fun evalInDoc (doc : Xml.document, nullDate : CivilDate.t, sheetName : string, row : int, col : int) : OdfFormula.value =
+  fun evalInDoc (doc : Xml.document, nullDate : CivilDate.t, sheetName : string, row : int, col : int) : Formula.value =
     let
       val allSheets =
         case findSpreadsheetEl doc of
@@ -369,18 +371,18 @@ struct
                          Xml.attrValQ (ch, {uri = SOME OdfNs.nsTable, localName = "cell-range-address"}),
                          Xml.attrValQ (ch, {uri = SOME OdfNs.nsTable, localName = "expression"})) of
                      (SOME nm, SOME addr, _) =>
-                       (namedMap := StringMap.insert (!namedMap, CharVector.map Char.toUpper nm, OdfFormula.parse ("of:=[" ^ addr ^ "]"))
+                       (namedMap := StringMap.insert (!namedMap, CharVector.map Char.toUpper nm, Formula.parse Formula.OpenFormula ("of:=[" ^ addr ^ "]"))
                         handle _ => ())
                    | (SOME nm, NONE, SOME ex) =>
-                       (namedMap := StringMap.insert (!namedMap, CharVector.map Char.toUpper nm, OdfFormula.parse ex)
+                       (namedMap := StringMap.insert (!namedMap, CharVector.map Char.toUpper nm, Formula.parse Formula.OpenFormula ex)
                         handle _ => ())
                    | _ => ()) (Xml.childElements ne))
 
       val memo = ref StringMap.empty
-      fun evalAt (visiting : StringSet.set, sh : string, r : int, c : int) : OdfFormula.value =
+      fun evalAt (visiting : StringSet.set, sh : string, r : int, c : int) : Formula.value =
         let val k = cellKey (sh, r, c)
         in
-          if StringSet.member (visiting, k) then OdfFormula.VErr (OdfFormula.ErrCode 522) (* circular ref *)
+          if StringSet.member (visiting, k) then Formula.VErr (Formula.ErrCode 522) (* circular ref *)
           else
             case StringMap.find (!memo, k) of
               SOME v => v
@@ -388,23 +390,24 @@ struct
                 let
                   val res =
                     case StringMap.find (!cellMap, k) of
-                      NONE => OdfFormula.VEmpty
+                      NONE => Formula.VEmpty
                     | SOME ce =>
                         (case #formula ce of
                            NONE => cellValueToFormulaVal (nullDate, #value ce)
                          | SOME fStr =>
                              let
-                               val ast = OdfFormula.parse fStr
+                               val ast = Formula.parse Formula.OpenFormula fStr
                                val vis' = StringSet.add (visiting, k)
-                               val env : OdfFormula.eval_env = {
+                               val env : Formula.eval_env = {
                                  currentSheet = sh,
-                                 currentCell = {row = r, col = c},
-                                 nullDate = nullDate,
-                                 resolveCell = fn (s2, r2, c2) => evalAt (vis', s2, r2, c2),
-                                 resolveName = fn nm => StringMap.find (!namedMap, CharVector.map Char.toUpper nm)
+                                 currentCell = {row = r - 1, col = c - 1},
+                                 dateEpoch = Formula.EpochNullDate nullDate,
+                                 resolveCell = fn (s2, r0, c0) => evalAt (vis', s2, r0 + 1, c0 + 1),
+                                 resolveName = fn (_, nm) => StringMap.find (!namedMap, CharVector.map Char.toUpper nm),
+                                 resolveStructRef = fn _ => NONE
                                }
-                             in OdfFormula.eval env ast end
-                             handle OdfFormula.FormulaError _ => OdfFormula.VErr OdfFormula.ErrName)
+                             in Formula.eval env ast end
+                             handle Formula.FormulaError _ => Formula.VErr Formula.ErrName)
                   val () = memo := StringMap.insert (!memo, k, res)
                 in res end
         end
@@ -421,6 +424,13 @@ struct
         val cs = readSheetCells (wb, sh)
         val lines = List.map (fn c => #displayText c) cs
       in sh ^ ":\n" ^ String.concatWith "\t" (List.filter (fn s => s <> "") lines) end) (sheetNames wb))
+
+  fun toPretty (wb : workbook) : unit Pretty.doc =
+    Pretty.concat [
+      Pretty.text ("ODS (" ^ Int.toString (length (sheets wb)) ^ " sheets)"),
+      Pretty.hardline,
+      OdfPackage.toPretty (packageOf wb)
+    ]
 
   (* ---- Creation & Lossless Surgical Editor (with Repeated Row/Col Splitting!) ---- *)
 
@@ -761,13 +771,13 @@ struct
               NONE => ()
             | SOME fStr =>
                 let
-                  val fv = evalInDoc (doc, OdfFormula.defaultNullDate, sh, #row c, #col c)
+                  val fv = evalInDoc (doc, defaultNullDate, sh, #row c, #col c)
                   val cv =
                     case fv of
-                      OdfFormula.VNum r => CellFloat r
-                    | OdfFormula.VStr s => CellString s
-                    | OdfFormula.VBool b => CellBool b
-                    | OdfFormula.VErr e => CellString (OdfFormula.errorToString e)
+                      Formula.VNum r => CellFloat r
+                    | Formula.VStr s => CellString s
+                    | Formula.VBool b => CellBool b
+                    | Formula.VErr e => CellString (Formula.errorToString e)
                     | _ => CellEmpty
                 in
                   cnt := !cnt + 1;

@@ -233,7 +233,13 @@ struct
       val () = NetStream.writeString (out, "0123456789")
       val () = raisesKind ("a line longer than allowed", NetError.LimitExceeded, fn () => NetStream.Reader.line (r, 5))
       val () = NetStream.shutdownWrite out
-      val rest = NetStream.readAll (NetStream.limit (NetStream.Reader.rest r, 3))
+      val rest = NetStream.readAll {maxBytes = 1024} (NetStream.limit (NetStream.Reader.rest r, 3))
+      val p2 as (l2, c2, s2) = pair lo4
+      val () = NetConn.writeString (c2, "0123456789")
+      val () = NetConn.shutdownWrite c2
+      val () = raisesKind ("B16: NetStream.readAll enforces maxBytes", NetError.LimitExceeded,
+                           fn () => NetStream.readAll {maxBytes = 4} (NetConn.toStream s2))
+      val () = closeAll p2
     in
       check ("the writer held the bytes", held = 31);
       check ("lines", first = SOME "GET / HTTP/1.1" andalso second = SOME "Host: x" andalso blank = SOME "");
@@ -273,7 +279,7 @@ struct
       val p as (l, c, s) = pair lo4
       val sent = NetConn.sendFile (c, {file = fd, offset = 10, length = 150000})
       val () = NetConn.shutdownWrite c
-      val got = NetStream.readAll (NetConn.toStream s)
+      val got = NetStream.readAll {maxBytes = 1048576} (NetConn.toStream s)
       val past = NetConn.sendFile (s, {file = fd, offset = 199990, length = 100})
     in
       check ("all asked for went", sent = 150000);

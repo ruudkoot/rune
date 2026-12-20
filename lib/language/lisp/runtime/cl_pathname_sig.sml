@@ -1,12 +1,12 @@
 (* Structured Common Lisp physical and logical pathnames, wildcards, and
    core POSIX filesystem primitives (docs/plans/language/lisp.md, M7, M21).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_PATHNAME =
 sig
   (* ---- Types ---- *)
 
-  (* Component case mode (`:LOCAL` vs `:COMMON`, CLHS §19.2.2.1.2.2). *)
+  (* Component case mode (`:LOCAL` vs `:COMMON`, CLHS section 19.2.2.1.2.2). *)
   datatype path_case = CaseLocal | CaseCommon
 
   (* Field selector for `wildPathnameFieldP`. *)
@@ -66,10 +66,10 @@ sig
     junkAllowed : bool
   } -> ClVal.cl_pathname option * int
 
-  (* `parseLogicalNamestring (raw, hostOpt)` parses `raw` strictly using CLHS §19.3.1 logical pathname syntax. *)
+  (* `parseLogicalNamestring (raw, hostOpt)` parses `raw` strictly using CLHS section 19.3.1 logical pathname syntax. *)
   val parseLogicalNamestring : string * string option -> ClVal.cl_pathname
 
-  (* `parseLogicalNamestringOpt (raw, hostOpt)` parses `raw` using CLHS §19.3.1
+  (* `parseLogicalNamestringOpt (raw, hostOpt)` parses `raw` using CLHS section 19.3.1
      logical pathname syntax, returning `NONE` on invalid syntax.
 
      Unlike `parseLogicalNamestring`, invalid input does not signal `PARSE-ERROR`. *)

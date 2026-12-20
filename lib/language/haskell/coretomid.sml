@@ -49,7 +49,7 @@ struct
      variables its Mid binding abstracts over *)
   type binding = {rep : rep, ty : ty, arity : int}
 
-  type env = {vals : binding CoreMap.map, tyvars : string CoreMap.map}
+  type env = {vals : binding StringMap.map, tyvars : string StringMap.map}
 
   (* a newtype is erased, but one that reaches itself through newtypes,
      which System F cannot say (D2), is a box: a datatype of one
@@ -299,7 +299,7 @@ struct
         | _ => ()
       (* ---- The declarations ---- *)
       val decls = builtinData @ prog
-      val tycons : tycon CoreMap.map ref = ref CoreMap.empty
+      val tycons : tycon StringMap.map ref = ref StringMap.empty
       (* the newtypes the field of newtype t names, through newtypes *)
       val newtypeFields = List.mapPartial (fn Newtype (t, _, _, f) => SOME (t, f) | _ => NONE) decls
       fun namesIn t =
@@ -394,10 +394,10 @@ struct
                       in if member (m, !usedNames) then try (n + 1) else (usedNames := m :: !usedNames; m) end
         in try 0 end
       val () =
-        List.app (fn Data ("Bool", [], cons) => tycons := CoreMap.insert (!tycons, "Bool", {name = "bool", params = [], shape = DataT cons})
-                   | Data (t, ps, cons) => tycons := CoreMap.insert (!tycons, t, {name = midName t, params = ps, shape = DataT cons})
+        List.app (fn Data ("Bool", [], cons) => tycons := StringMap.insert (!tycons, "Bool", {name = "bool", params = [], shape = DataT cons})
+                   | Data (t, ps, cons) => tycons := StringMap.insert (!tycons, t, {name = midName t, params = ps, shape = DataT cons})
                    | Newtype (t, ps, c, field) =>
-                       tycons := CoreMap.insert (!tycons, t, {name = if boxedNewtype t then midName t else t, params = ps,
+                       tycons := StringMap.insert (!tycons, t, {name = if boxedNewtype t then midName t else t, params = ps,
                                                               shape = if not (boxedNewtype t) then NewT field
                                                                       else if List.exists (fn (n, l) => n = t andalso l = Clear) newtypes
                                                                       then ClearT (c, field)
@@ -406,17 +406,17 @@ struct
                    | Import _ => ())
                  decls
       (* each constructor: its type, its tag, the types of its fields *)
-      val cons : {tycon : string, tag : int, params : (string * kind) list, fields : ty list, count : int} CoreMap.map =
+      val cons : {tycon : string, tag : int, params : (string * kind) list, fields : ty list, count : int} StringMap.map =
         List.foldl (fn (Data (t, ps, cs), m) =>
                          let val count = length cs
                          in #2 (List.foldl (fn ((c, fs), (i, m)) =>
-                                              (i + 1, CoreMap.insert (m, c, {tycon = t, tag = i, params = ps, fields = fs, count = count})))
+                                              (i + 1, StringMap.insert (m, c, {tycon = t, tag = i, params = ps, fields = fs, count = count})))
                                            (0, m) cs)
                          end
                      | (_, m) => m)
-                   CoreMap.empty decls
-      fun conInfo c = case CoreMap.find (cons, c) of SOME i => i | NONE => raise Fail ("CoreToMid: no constructor " ^ c)
-      fun tyconInfo c = CoreMap.find (!tycons, c)
+                   StringMap.empty decls
+      fun conInfo c = case StringMap.find (cons, c) of SOME i => i | NONE => raise Fail ("CoreToMid: no constructor " ^ c)
+      fun tyconInfo c = StringMap.find (!tycons, c)
       fun instFields (params : (string * kind) list, args, fields) =
         List.map (fn f => substTy (ListPair.map (fn ((a, _), t) => (a, t)) (params, args), f)) fields
 
@@ -500,7 +500,7 @@ struct
       (* the Mid type of a value of t *)
       fun valTy (env : env) (t : ty) : string =
         case stripEval t of
-          TVar a => (case CoreMap.find (#tyvars env, a) of
+          TVar a => (case StringMap.find (#tyvars env, a) of
                        SOME m => m
                      | NONE => raise Fail ("CoreToMid: the type variable " ^ a ^ " is not bound"))
         | TCon "Int" => "int"
@@ -561,7 +561,7 @@ struct
             | NONE => "'q" ^ String.translate (fn ch => if Char.isAlphaNum ch orelse ch = #"_" then String.str ch else "_") a
           fun go (TForall (a, _, b), env, ms) =
                 let val m = name a
-                in go (b, {vals = #vals env, tyvars = CoreMap.insert (#tyvars env, a, m)}, m :: ms) end
+                in go (b, {vals = #vals env, tyvars = StringMap.insert (#tyvars env, a, m)}, m :: ms) end
             | go (b, env, ms) = (String.concatWith " " (List.rev ms), env, b)
         in go (stripEval t, env, []) end
 
@@ -674,10 +674,10 @@ struct
       (* ---- Environments ---- *)
 
       fun bindVal (env : env, x, b : binding) =
-        if x = "_" then env else {vals = CoreMap.insert (#vals env, x, b), tyvars = #tyvars env}
-      fun bindTyvar (env : env, a, m) = {vals = #vals env, tyvars = CoreMap.insert (#tyvars env, a, m)}
+        if x = "_" then env else {vals = StringMap.insert (#vals env, x, b), tyvars = #tyvars env}
+      fun bindTyvar (env : env, a, m) = {vals = #vals env, tyvars = StringMap.insert (#tyvars env, a, m)}
       fun lookup (env : env, x) =
-        case CoreMap.find (#vals env, x) of
+        case StringMap.find (#vals env, x) of
           SOME b => b
         | NONE => raise Fail ("CoreToMid: the variable " ^ x ^ " is not bound")
       (* the binding of a value of type t in a slot of type t held as atom a *)
@@ -948,23 +948,23 @@ struct
           | _ => []
         end
       (* how many times each variable is named in e *)
-      fun occurrences (e : exp) : int CoreMap.map =
+      fun occurrences (e : exp) : int StringMap.map =
         let
-          val m = ref CoreMap.empty
-          fun note x = m := CoreMap.insert (!m, x, 1 + getOpt (CoreMap.find (!m, x), 0))
+          val m = ref StringMap.empty
+          fun note x = m := StringMap.insert (!m, x, 1 + getOpt (StringMap.find (!m, x), 0))
         in walk (fn e => List.app note (namedBy e)) e; !m end
       (* the names e names, a set *)
-      fun namesOf (e : exp, s : unit CoreMap.map) : unit CoreMap.map =
+      fun namesOf (e : exp, s : unit StringMap.map) : unit StringMap.map =
         let val m = ref s
-        in walk (fn e => List.app (fn x => m := CoreMap.insert (!m, x, ())) (namedBy e)) e; !m end
+        in walk (fn e => List.app (fn x => m := StringMap.insert (!m, x, ())) (namedBy e)) e; !m end
       (* the globals of the program *)
       val globalNames =
-        List.foldl (fn (Val (x, _, _), m) => CoreMap.insert (m, x, ()) | (Import (x, _), m) => CoreMap.insert (m, x, ())
-                     | (_, m) => m) CoreMap.empty prog
-      fun isGlobal x = CoreMap.member (globalNames, x)
+        List.foldl (fn (Val (x, _, _), m) => StringMap.insert (m, x, ()) | (Import (x, _), m) => StringMap.insert (m, x, ())
+                     | (_, m) => m) StringMap.empty prog
+      fun isGlobal x = StringMap.member (globalNames, x)
       (* how many times the program names each global, worked out once, where
          a CAF has a selector's shape *)
-      val globalCountsMade : int CoreMap.map option ref = ref NONE
+      val globalCountsMade : int StringMap.map option ref = ref NONE
       fun globalCount x =
         let
           val counts =
@@ -972,20 +972,20 @@ struct
               SOME m => m
             | NONE =>
                 let
-                  val m = ref CoreMap.empty
-                  fun note x = if isGlobal x then m := CoreMap.insert (!m, x, 1 + getOpt (CoreMap.find (!m, x), 0)) else ()
+                  val m = ref StringMap.empty
+                  fun note x = if isGlobal x then m := StringMap.insert (!m, x, 1 + getOpt (StringMap.find (!m, x), 0)) else ()
                 in
                   List.app (fn Val (_, _, e) => walk (fn e => List.app note (namedBy e)) e | _ => ()) prog;
                   globalCountsMade := SOME (!m);
                   !m
                 end
-        in getOpt (CoreMap.find (counts, x), 0) end
+        in getOpt (StringMap.find (counts, x), 0) end
       (* the constructor k the one constructor of a data type, which is no
          class's dictionary (the desugaring's `%dict:`): a dictionary is
          small and lives as long as the program, so a selector of one keeps
          nothing alive that the collector could let go *)
       fun onlyConstructor k =
-        case CoreMap.find (cons, k) of
+        case StringMap.find (cons, k) of
           SOME {count = 1, tycon, ...} =>
             not (String.isPrefix "%dict:" k)
             andalso (case tyconInfo tycon of SOME {shape = DataT [_], ...} => true | _ => false)
@@ -1016,33 +1016,33 @@ struct
           (* the lets, innermost first, each against the names after it *)
           fun unnamed ([], _) = true
             | unnamed ((y, r) :: rest, names) =
-                not (CoreMap.member (names, y)) andalso unnamed (rest, namesOf (r, names))
+                not (StringMap.member (names, y)) andalso unnamed (rest, namesOf (r, names))
         in
           case (found, ls) of
             (NONE, _) => NONE
           | (_, []) => found
-          | (_, _) => if unnamed (ls, namesOf (inner, CoreMap.empty)) then found else NONE
+          | (_, _) => if unnamed (ls, namesOf (inner, StringMap.empty)) then found else NONE
         end
       (* the functions of the program that give a field of their argument,
          as `fst` and a record's field do: each with the field's index *)
-      val fieldFunctions : int CoreMap.map =
+      val fieldFunctions : int StringMap.map =
         List.foldl (fn (Val (f, _, Lam (bs, body)), m) =>
                          (case List.filter (fn ValBinder _ => true | TyBinder _ => false) bs of
                             [ValBinder (r, _)] =>
                               (case (List.last bs, projection body) of
-                                 (ValBinder _, SOME (p, i)) => if p = r then CoreMap.insert (m, f, i) else m
+                                 (ValBinder _, SOME (p, i)) => if p = r then StringMap.insert (m, f, i) else m
                                | _ => m)
                           | _ => m)
                      | (_, m) => m)
-                   CoreMap.empty prog
+                   StringMap.empty prog
       (* of the value of the top level being made: how many times it names
          each variable, the variables its lets bind to a suspension, and
          those the desugaring marked selectors (sel_mark) *)
-      type facts = {counts : int CoreMap.map, suspended : unit CoreMap.map, marked : unit CoreMap.map}
+      type facts = {counts : int StringMap.map, suspended : unit StringMap.map, marked : unit StringMap.map}
       fun factsOf (e : exp) : facts =
         let
-          val suspended = ref CoreMap.empty
-          val marked = ref CoreMap.empty
+          val suspended = ref StringMap.empty
+          val marked = ref StringMap.empty
           fun note e =
             case e of
               Let (x, _, r, _) =>
@@ -1051,9 +1051,9 @@ struct
                  | Con _ => ()
                  | Cast _ => ()
                  | Lam (bs, _) => if List.exists (fn ValBinder _ => true | TyBinder _ => false) bs then ()
-                                  else suspended := CoreMap.insert (!suspended, x, ())
-                 | _ => suspended := CoreMap.insert (!suspended, x, ()))
-            | Prim ("sel_mark", _, Var x :: _) => marked := CoreMap.insert (!marked, x, ())
+                                  else suspended := StringMap.insert (!suspended, x, ())
+                 | _ => suspended := StringMap.insert (!suspended, x, ()))
+            | Prim ("sel_mark", _, Var x :: _) => marked := StringMap.insert (!marked, x, ())
             | _ => ()
         in walk note e; {counts = occurrences e, suspended = !suspended, marked = !marked} end
       (* the value of the top level being made, and its facts once worked
@@ -1066,7 +1066,7 @@ struct
       (* the Mid names of the globals, once they are named (the program's
          genv): a local a let makes another name of one is held as the
          global is *)
-      val globalMid : unit CoreMap.map ref = ref CoreMap.empty
+      val globalMid : unit StringMap.map ref = ref StringMap.empty
       (* the field of a variable the code of a suspension of e takes, a
          selector by its shape, as GHC's are: a projection, or a field
          function applied to the variable; SOME (p, i) *)
@@ -1076,7 +1076,7 @@ struct
         | NONE =>
             case e of
               App (Atom (Var f), args as _ :: _) =>
-                (case (CoreMap.find (fieldFunctions, f), List.filter (fn ValArg _ => true | TyArg _ => false) args, List.last args) of
+                (case (StringMap.find (fieldFunctions, f), List.filter (fn ValArg _ => true | TyArg _ => false) args, List.last args) of
                    (SOME i, [ValArg (Var p)], ValArg _) => SOME (p, i)
                  | _ => NONE)
             | _ => NONE
@@ -1400,16 +1400,16 @@ struct
             let
               val {rep, ty = pty, arity} = lookup (env, p)
               val local_ = case rep of
-                             Lazy a => not (CoreMap.member (!globalMid, a))
-                           | Value a => not (CoreMap.member (!globalMid, a))
+                             Lazy a => not (StringMap.member (!globalMid, a))
+                           | Value a => not (StringMap.member (!globalMid, a))
                            | _ => false
               fun alone () =
                 let val {counts, suspended, ...} = factsNow ()
-                in CoreMap.member (suspended, p) andalso CoreMap.find (counts, p) = SOME 1 end
-              fun markedAlready () = CoreMap.member (#marked (factsNow ()), x)
+                in StringMap.member (suspended, p) andalso StringMap.find (counts, p) = SOME 1 end
+              fun markedAlready () = StringMap.member (#marked (factsNow ()), x)
               (* a suspension nothing names, which Mid would drop, and the
                  mark would keep *)
-              fun unnamed () = not (CoreMap.member (#counts (factsNow ()), x))
+              fun unnamed () = not (StringMap.member (#counts (factsNow ()), x))
             in
               if isGlobal p orelse arity <> 0 orelse not local_ orelse alone () orelse markedAlready () orelse unnamed ()
               then rest
@@ -2083,7 +2083,7 @@ struct
 
       (* ---- The program ---- *)
 
-      val empty : env = {vals = CoreMap.empty, tyvars = CoreMap.empty}
+      val empty : env = {vals = StringMap.empty, tyvars = StringMap.empty}
       fun leadingForalls (TForall (_, _, b)) = 1 + leadingForalls b
         | leadingForalls _ = 0
       fun isFunction (Lam (bs, _)) = List.exists (fn ValBinder _ => true | _ => false) bs
@@ -2111,8 +2111,8 @@ struct
         List.foldl (fn ((x, t, g, a), env) =>
                       bindVal (env, x, {rep = case a of Suspension => Lazy g | _ => Value g, ty = t, arity = leadingForalls t}))
                    genv importGlobals
-      val () = globalMid := List.foldl (fn (g, m) => CoreMap.insert (m, g, ()))
-                              CoreMap.empty (List.map #4 globals @ List.map #3 importGlobals)
+      val () = globalMid := List.foldl (fn (g, m) => StringMap.insert (m, g, ()))
+                              StringMap.empty (List.map #4 globals @ List.map #3 importGlobals)
       (* D37: each box a whole dictionary's cast unfolds made transparent,
          its values its field's, before any is lowered; one of another unit
          that unit made a box cannot be *)
@@ -2175,7 +2175,7 @@ struct
                           if List.exists (fn (m, _) => m = n) newtypes then
                             raise Unsupported ("a whole dictionary cast through the newtype " ^ n ^ " of another unit, which " ^
                                                "that unit makes a box, not transparent (D37)")
-                          else tycons := CoreMap.insert (!tycons, n, {name = name, params = params, shape = ClearT b})
+                          else tycons := StringMap.insert (!tycons, n, {name = name, params = params, shape = ClearT b})
                       | _ => ())
             unfolded
         end
@@ -2238,7 +2238,7 @@ struct
 
       (* the place of each value of the top level among them, the order their
          globals are made in *)
-      val placeOf = #2 (List.foldl (fn ((x, _, _, _), (i, m)) => (i + 1, CoreMap.insert (m, x, i))) (0, CoreMap.empty) globals)
+      val placeOf = #2 (List.foldl (fn ((x, _, _, _), (i, m)) => (i + 1, StringMap.insert (m, x, i))) (0, StringMap.empty) globals)
       (* a value of the top level that is another, by name *)
       fun aliasOf p =
         let
@@ -2256,7 +2256,7 @@ struct
           SOME (p, i) =>
             let val q = aliasOf p
             in
-              case (CoreMap.find (placeOf, q), CoreMap.find (placeOf, x), CoreMap.find (#vals genv, q)) of
+              case (StringMap.find (placeOf, q), StringMap.find (placeOf, x), StringMap.find (#vals genv, q)) of
                 (SOME a, SOME b, SOME {rep = Lazy gq, ty, arity = 0}) =>
                   if a < b andalso globalCount q >= 2 then SOME (p, ty, gq, i) else NONE
               | _ => NONE

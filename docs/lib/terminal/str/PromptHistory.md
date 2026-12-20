@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`PROMPT_HISTORY`](../sig/PROMPT_HISTORY.md) |
 | Status | required |
-| Members | 8 |
+| Members | 9 |
 | Tests | not listed |
 | Source | [lib/terminal/history.sml](../../../../lib/terminal/history.sml) |
 
@@ -27,6 +27,7 @@ What each means is on [`PROMPT_HISTORY`](../sig/PROMPT_HISTORY.md); the types ar
 | type | [`history`](../sig/PROMPT_HISTORY.md#type-history) | *a type of its own* |
 | val | [`add`](../sig/PROMPT_HISTORY.md#val-add) | `history * string -> unit` |
 | val | [`defaultFile`](../sig/PROMPT_HISTORY.md#val-defaultfile) | `unit -> string option` |
+| val | [`defaultFileFor`](../sig/PROMPT_HISTORY.md#val-defaultfilefor) | `string -> string option` |
 | val | [`entries`](../sig/PROMPT_HISTORY.md#val-entries) | `history -> string vector` |
 | val | [`escape`](../sig/PROMPT_HISTORY.md#val-escape) | `string -> string` |
 | val | [`load`](../sig/PROMPT_HISTORY.md#val-load) | `{file : string option, limit : int} -> history` |

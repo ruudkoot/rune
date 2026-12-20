@@ -117,21 +117,21 @@ struct
       fun reuse (context,i,incoming:Fixity.env) =
         let val base= #start (#2 (at i))
         in case IntMap.find (!memo,base) of NONE => NONE | SOME node =>
-          if #context node=context andalso #incoming node=StringMap.listItemsi (#table incoming)
+          if #context node=context andalso #incoming node=StringMap.toList (#table incoming)
             andalso sameKey (#key node,i,#consumed node,base) then
             (reused:= !reused+1;SOME (hd (SyntaxAst.copy ([#syntax node],base- #origin node)),
               Fixity.extend (incoming,#directives node),i+ #consumed node)) else NONE end
       fun remember (context,i,next,incoming:Fixity.env,outgoing:Fixity.env,syntax) =
         let val base= #start (#2 (at i))
             val node={base=base,origin=base,context=context,key=key (i,next-i,base),
-              incoming=StringMap.listItemsi (#table incoming),syntax=syntax,consumed=next-i,
+              incoming=StringMap.toList (#table incoming),syntax=syntax,consumed=next-i,
               directives=List.take (#list outgoing,length (#list outgoing)-length (#list incoming))}:nested
         in if context=SyntaxParser.Top then () else parsed:= !parsed+1;
            memo:=IntMap.insert (!memo,base,node) end
       fun loop (i,incoming,result) =
         if #1 (at i)=Token.EOF then (List.rev result,incoming) else
         let val base= #start (#2 (at i))
-            val incomingKey=StringMap.listItemsi (#table incoming)
+            val incomingKey=StringMap.toList (#table incoming)
             val cached=case IntMap.find (cache,base) of SOME chunk =>
               if null (#problems chunk) andalso #incoming chunk=incomingKey andalso sameKey (#key chunk,i,#consumed chunk,base)
               then SOME chunk else NONE | NONE => NONE

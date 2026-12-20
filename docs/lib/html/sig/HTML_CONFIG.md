@@ -44,8 +44,8 @@ sig
   val <a href="#val-withscripting">withScripting</a> : bool -&gt; config -&gt; config
   val <a href="#val-withstricterrors">withStrictErrors</a> : bool -&gt; config -&gt; config
   val <a href="#val-withcollecterrors">withCollectErrors</a> : bool -&gt; config -&gt; config
-  val <a href="#val-withencoding">withEncoding</a> : WhatwgEncoding.encoding option -&gt; config -&gt; config
-  val <a href="#val-withfallbackencoding">withFallbackEncoding</a> : WhatwgEncoding.encoding -&gt; config -&gt; config
+  val <a href="#val-withencoding">withEncoding</a> : Encoding.scheme option -&gt; config -&gt; config
+  val <a href="#val-withfallbackencoding">withFallbackEncoding</a> : Encoding.scheme -&gt; config -&gt; config
   val <a href="#val-withallowmetaencodingchange">withAllowMetaEncodingChange</a> : bool -&gt; config -&gt; config
   val <a href="#val-withpreservecomments">withPreserveComments</a> : bool -&gt; config -&gt; config
   val <a href="#val-withbaseuri">withBaseUri</a> : string option -&gt; config -&gt; config
@@ -54,8 +54,8 @@ sig
   val <a href="#val-scriptingof">scriptingOf</a> : config -&gt; bool
   val <a href="#val-stricterrorsof">strictErrorsOf</a> : config -&gt; bool
   val <a href="#val-collecterrorsof">collectErrorsOf</a> : config -&gt; bool
-  val <a href="#val-encodingof">encodingOf</a> : config -&gt; WhatwgEncoding.encoding option
-  val <a href="#val-fallbackencodingof">fallbackEncodingOf</a> : config -&gt; WhatwgEncoding.encoding
+  val <a href="#val-encodingof">encodingOf</a> : config -&gt; Encoding.scheme option
+  val <a href="#val-fallbackencodingof">fallbackEncodingOf</a> : config -&gt; Encoding.scheme
   val <a href="#val-allowmetaencodingchangeof">allowMetaEncodingChangeOf</a> : config -&gt; bool
   val <a href="#val-preservecommentsof">preserveCommentsOf</a> : config -&gt; bool
   val <a href="#val-baseuriof">baseUriOf</a> : config -&gt; string option
@@ -164,22 +164,22 @@ val withCollectErrors : bool -> config -> config
 ### <a name="val-withencoding"></a>`withEncoding`
 
 ```sml
-val withEncoding : WhatwgEncoding.encoding option -> config -> config
+val withEncoding : Encoding.scheme option -> config -> config
 ```
 
 `withEncoding encOpt cfg` specifies an explicit transport character encoding override.
 
-**Example** `case HtmlConfig.encodingOf (HtmlConfig.withEncoding (SOME WhatwgEncoding.Utf8) HtmlConfig.default) of SOME WhatwgEncoding.Utf8 => true | _ => false`
+**Example** `case HtmlConfig.encodingOf (HtmlConfig.withEncoding (SOME Encoding.Utf8) HtmlConfig.default) of SOME Encoding.Utf8 => true | _ => false`
 
 ### <a name="val-withfallbackencoding"></a>`withFallbackEncoding`
 
 ```sml
-val withFallbackEncoding : WhatwgEncoding.encoding -> config -> config
+val withFallbackEncoding : Encoding.scheme -> config -> config
 ```
 
 `withFallbackEncoding enc cfg` specifies the fallback encoding when sniffing is inconclusive.
 
-**Example** `HtmlConfig.fallbackEncodingOf (HtmlConfig.withFallbackEncoding WhatwgEncoding.Windows1252 HtmlConfig.default) = WhatwgEncoding.Windows1252`
+**Example** `HtmlConfig.fallbackEncodingOf (HtmlConfig.withFallbackEncoding Encoding.Windows1252 HtmlConfig.default) = Encoding.Windows1252`
 
 ### <a name="val-withallowmetaencodingchange"></a>`withAllowMetaEncodingChange`
 
@@ -269,7 +269,7 @@ val collectErrorsOf : config -> bool
 ### <a name="val-encodingof"></a>`encodingOf`
 
 ```sml
-val encodingOf : config -> WhatwgEncoding.encoding option
+val encodingOf : config -> Encoding.scheme option
 ```
 
 `encodingOf cfg` is the explicit transport encoding of `cfg`.
@@ -277,7 +277,7 @@ val encodingOf : config -> WhatwgEncoding.encoding option
 ### <a name="val-fallbackencodingof"></a>`fallbackEncodingOf`
 
 ```sml
-val fallbackEncodingOf : config -> WhatwgEncoding.encoding
+val fallbackEncodingOf : config -> Encoding.scheme
 ```
 
 `fallbackEncodingOf cfg` is the fallback encoding of `cfg`.

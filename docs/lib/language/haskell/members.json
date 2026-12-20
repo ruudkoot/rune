@@ -161,7 +161,7 @@
    ]
   },
   "CORE_GEN": {
-   "doc": "A generator of Core programs (the haskell98 roadmap, D55, its second\ngenerator): well-typed lazy programs in Pałka's shape, a function from a\nlist of `Int` to another, made of `map`, `take`, `let`, `letrec`, `case`\nand forcing, applied to a partial list, one with a bottom for an element\nor its tail, and its result printed to twenty elements.\n\nA program it makes passes CoreLint and runs to an outcome, a value or a\nbottom, so that the text, the check, the interpreter and, later, the VM\ncan be held to each other on what nobody wrote by hand.\n\n",
+   "doc": "A generator of Core programs (the haskell98 roadmap, D55, its second\ngenerator): well-typed lazy programs in Palka's shape, a function from a\nlist of `Int` to another, made of `map`, `take`, `let`, `letrec`, `case`\nand forcing, applied to a partial list, one with a bottom for an element\nor its tail, and its result printed to twenty elements.\n\nA program it makes passes CoreLint and runs to an outcome, a value or a\nbottom, so that the text, the check, the interpreter and, later, the VM\ncan be held to each other on what nobody wrote by hand.\n\n",
    "page": "sig/CORE_GEN.md",
    "members": [
     {
@@ -372,7 +372,7 @@
    ]
   },
   "CORE_SIMPLIFY": {
-   "doc": "The Core simplifier (the haskell98 roadmap's M23; D47, D48, D49): rhc's\noptimiser, on Core, at -O2; Mid's passes run below it unchanged (D47).\n\nIts passes, in order, each a function of a program to a program whose\nevery rewrite keeps the program well typed (CoreLint) and keeps what is\nshared and what is bottom:\n\n- `simplify`: inlining of small functions and of bindings used once,\n  beta, a case of a known constructor or literal, a case of a case,\n  floating of lets, the folding of primitives and of `fromInteger` and\n  `fromRational` of literals at the Prelude's instances (Augustsson 1993,\n  §4.3), and with the whole program the values main does not reach\n  dropped (CoreSimplifySimp);\n- `specialise`: each overloaded function applied to closed types and\n  constant dictionaries copied at them, local overloaded bindings too,\n  under fuel, with `simplify` after (D49's C; CoreSimplifySpec);\n- `eta`: lambdas added where an expression takes more arguments at no\n  cost, under the pedantic rule (D48's C) or GHC's default (D48's D, to\n  be measured; CoreSimplifyEta);\n- `cheap`: a let of a cheap and total expression made a case, its value\n  made at once and no suspension built (D51's C; CoreSimplifyCheap).\n\nWhat it refuses of GHC's: foldr/build, which `seq` makes unsound (Hudak\net al. 2007, §10.3); general full laziness, which changes strictness\n(Pałka 2012); eta through a case, and through `IO`, the state hack,\nbut as D's option. A thunk is never copied where it may run twice: a\nbinding is inlined into a lambda only where it is a value.\n\n",
+   "doc": "The Core simplifier (the haskell98 roadmap's M23; D47, D48, D49): rhc's\noptimiser, on Core, at -O2; Mid's passes run below it unchanged (D47).\n\nIts passes, in order, each a function of a program to a program whose\nevery rewrite keeps the program well typed (CoreLint) and keeps what is\nshared and what is bottom:\n\n- `simplify`: inlining of small functions and of bindings used once,\n  beta, a case of a known constructor or literal, a case of a case,\n  floating of lets, the folding of primitives and of `fromInteger` and\n  `fromRational` of literals at the Prelude's instances (Augustsson 1993,\n  sec. 4.3), and with the whole program the values main does not reach\n  dropped (CoreSimplifySimp);\n- `specialise`: each overloaded function applied to closed types and\n  constant dictionaries copied at them, local overloaded bindings too,\n  under fuel, with `simplify` after (D49's C; CoreSimplifySpec);\n- `eta`: lambdas added where an expression takes more arguments at no\n  cost, under the pedantic rule (D48's C) or GHC's default (D48's D, to\n  be measured; CoreSimplifyEta);\n- `cheap`: a let of a cheap and total expression made a case, its value\n  made at once and no suspension built (D51's C; CoreSimplifyCheap).\n\nWhat it refuses of GHC's: foldr/build, which `seq` makes unsound (Hudak\net al. 2007, sec. 10.3); general full laziness, which changes strictness\n(Palka 2012); eta through a case, and through `IO`, the state hack,\nbut as D's option. A thunk is never copied where it may run twice: a\nbinding is inlined into a lambda only where it is a value.\n\n",
    "page": "sig/CORE_SIMPLIFY.md",
    "members": [
     {
@@ -454,7 +454,7 @@
     {
      "kind": "val",
      "name": "signatures",
-     "spec": "val signatures : Core.program -> strictness CoreMap.map",
+     "spec": "val signatures : Core.program -> strictness StringMap.map",
      "doc": "`signatures p` is the signature of each function of the top level of\n`p`, by its name.\n\n",
      "page": "sig/CORE_STRICT.md#val-signatures"
     },
@@ -2359,7 +2359,7 @@
    ]
   },
   "HS_EVIDENCE": {
-   "doc": "The evidence records of Haskell 98's checker (the haskell98 roadmap's\nD31, M13): what inference chose at each node of the renamed tree, by\nnode, in the manner of Rune's `Witness` (lib/compiler/elab/witness.sml),\nfor desugaring to Core (M15) to translate and HsLint (M16, D54) to\ncheck: each overloaded use's dictionaries, each binder's type and the\ndictionary parameters it is abstracted over, each instance's\ndictionaries, and each defaulting, with what it chose from.\n\nA type here is closed: a constructor applied to types and the type\nvariables of schemes, signatures and instance heads, each a rigid\nvariable with a name unique to the program (`HsTypes.TRigid`); a\nscheme's variables are those names. A dictionary is Faxén's `dict`\njudgement made explicit: a parameter in scope, an instance's dictionary\nfunction at the types of its head's variables applied to the\ndictionaries of its context (\"dict inst\"), or a superclass's taken from\na dictionary of its subclass (\"dict super\").\n\nA node is the kind of record and the span of the node of the renamed\ntree it belongs to, `KIND@FILE:START-STOP`: the name of a variable or a\nconstructor where it is used or bound, a literal, a negation, an\nenumeration, a `do`, a record update, a `case` of no alternatives, a\npattern, an instance declaration.\n\nUnder RankNTypes (the haskell2010 roadmap's M26) four kinds more, each\nof an expression or a pattern of a polytype, several at one node in the\norder they nest: \"gen\", a Binding at an expression checked against a\npolytype, its variables made rigid and its context's dictionary\nparameters; \"genat\", the same at a function's name for a `forall` in\nits result that a pattern comes before, made once for all its clauses;\n\"inst\", at an expression whose type is a polytype, a Use (the types and\ndictionaries it is instantiated at) and then a Mono (the polytype);\nand \"patinst\", the same at a pattern on a polytype, which matches an\ninstance of it.\n\n",
+   "doc": "The evidence records of Haskell 98's checker (the haskell98 roadmap's\nD31, M13): what inference chose at each node of the renamed tree, by\nnode, in the manner of Rune's `Witness` (lib/compiler/elab/witness.sml),\nfor desugaring to Core (M15) to translate and HsLint (M16, D54) to\ncheck: each overloaded use's dictionaries, each binder's type and the\ndictionary parameters it is abstracted over, each instance's\ndictionaries, and each defaulting, with what it chose from.\n\nA type here is closed: a constructor applied to types and the type\nvariables of schemes, signatures and instance heads, each a rigid\nvariable with a name unique to the program (`HsTypes.TRigid`); a\nscheme's variables are those names. A dictionary is Faxen's `dict`\njudgement made explicit: a parameter in scope, an instance's dictionary\nfunction at the types of its head's variables applied to the\ndictionaries of its context (\"dict inst\"), or a superclass's taken from\na dictionary of its subclass (\"dict super\").\n\nA node is the kind of record and the span of the node of the renamed\ntree it belongs to, `KIND@FILE:START-STOP`: the name of a variable or a\nconstructor where it is used or bound, a literal, a negation, an\nenumeration, a `do`, a record update, a `case` of no alternatives, a\npattern, an instance declaration.\n\nUnder RankNTypes (the haskell2010 roadmap's M26) four kinds more, each\nof an expression or a pattern of a polytype, several at one node in the\norder they nest: \"gen\", a Binding at an expression checked against a\npolytype, its variables made rigid and its context's dictionary\nparameters; \"genat\", the same at a function's name for a `forall` in\nits result that a pattern comes before, made once for all its clauses;\n\"inst\", at an expression whose type is a polytype, a Use (the types and\ndictionaries it is instantiated at) and then a Mono (the polytype);\nand \"patinst\", the same at a pattern on a polytype, which matches an\ninstance of it.\n\n",
    "page": "sig/HS_EVIDENCE.md",
    "members": [
     {
@@ -2786,7 +2786,7 @@
     {
      "kind": "type",
      "name": "env",
-     "spec": "type env = tycon HsStringMap.map",
+     "spec": "type env = tycon StringMap.map",
      "doc": "The type constructors of a program, by key.\n\n",
      "page": "sig/HS_KINDS.md#type-env"
     },
@@ -2828,14 +2828,14 @@
     {
      "kind": "val",
      "name": "checkType",
-     "spec": "val checkType : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind HsStringMap.map ref}\n                -> HsAst.ty * HsTypes.kind -> unit",
+     "spec": "val checkType : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind StringMap.map ref}\n                -> HsAst.ty * HsTypes.kind -> unit",
      "doc": "`checkType {env, classKind, vars} (t, want)` checks that the type `t`\nis well kinded, of kind `want`.\n\nIts variables' kinds are in `vars`, which it extends.\n\n**Raises** `HsSource.Error` for a type ill kinded.\n\n",
      "page": "sig/HS_KINDS.md#val-checktype"
     },
     {
      "kind": "val",
      "name": "checkContext",
-     "spec": "val checkContext : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind HsStringMap.map ref}\n                   -> HsAst.ty option -> unit",
+     "spec": "val checkContext : {env : env, classKind : string -> HsTypes.kind list option, vars : HsTypes.kind StringMap.map ref}\n                   -> HsAst.ty option -> unit",
      "doc": "`checkContext {env, classKind, vars} ctx` checks each class\nassertion of the context `ctx`.\n\n",
      "page": "sig/HS_KINDS.md#val-checkcontext"
     },
@@ -3356,7 +3356,7 @@
      "kind": "val",
      "name": "replayRules",
      "spec": "val replayRules : (string * string) list",
-     "doc": "`replayRules` is each rule of replay with what it holds (Faxén's\nrules and rhc's), its name the first word of its breach's message, in\nbrackets: `[bindg] ...`.\n\n",
+     "doc": "`replayRules` is each rule of replay with what it holds (Faxen's\nrules and rhc's), its name the first word of its breach's message, in\nbrackets: `[bindg] ...`.\n\n",
      "page": "sig/HS_LINT.md#val-replayrules"
     },
     {
@@ -3377,7 +3377,7 @@
      "kind": "val",
      "name": "check",
      "spec": "val check : {groups : module list list, main : string option, names : HsLibraryNames.t,\n             records : {table : HsEvidence.table, env : HsInfer.env,\n                        derived : (string * string * HsAst.decl list) list} option,\n             claims : claims option, where_ : HsSource.span -> string, fault : string, library : library option}\n            -> {report : report, target : target, part : library}",
-     "doc": "`check {groups, main, names, records, claims, where_, fault, library}`\nis `infer`'s report, with the checker's records replayed and\ncompared.\n\nWith `library`, the groups of its modules are not inferred again: the\nrest are inferred after its environment and findings, and only the\nrecords of those modules are replayed, the library's having been\nreplayed where it was inferred. The report is of the modules inferred,\nand `part` what was inferred of them alone, for the units after them.\n\nIt gives what the target check reads with the report. With `records`,\nthe checker's evidence records and environment (HsEvidence, HsInfer) and the derived instances it made as trees\n(HsDerive: each one's module, identity and methods), the second\ninference checks those instances' methods as any instance's, each\nrecord is replayed by Faxén's rules and rhc's (`replayRules`), the\nderived methods' records too, and the records are then held to the\ninference as claims (`compare`); with `claims`, those are too.\n`fault` is as `compare`'s, for every rule.\n\n**Raises** `Refused` at the first breach.\n\n",
+     "doc": "`check {groups, main, names, records, claims, where_, fault, library}`\nis `infer`'s report, with the checker's records replayed and\ncompared.\n\nWith `library`, the groups of its modules are not inferred again: the\nrest are inferred after its environment and findings, and only the\nrecords of those modules are replayed, the library's having been\nreplayed where it was inferred. The report is of the modules inferred,\nand `part` what was inferred of them alone, for the units after them.\n\nIt gives what the target check reads with the report. With `records`,\nthe checker's evidence records and environment (HsEvidence, HsInfer) and the derived instances it made as trees\n(HsDerive: each one's module, identity and methods), the second\ninference checks those instances' methods as any instance's, each\nrecord is replayed by Faxen's rules and rhc's (`replayRules`), the\nderived methods' records too, and the records are then held to the\ninference as claims (`compare`); with `claims`, those are too.\n`fault` is as `compare`'s, for every rule.\n\n**Raises** `Refused` at the first breach.\n\n",
      "page": "sig/HS_LINT.md#val-check"
     },
     {
@@ -3716,7 +3716,7 @@
     {
      "kind": "type",
      "name": "scope",
-     "spec": "type scope = entity list HsStringMap.map",
+     "spec": "type scope = entity list StringMap.map",
      "doc": "What is in scope in a module: the entities a name stands for, by\n`scopeKey`.\n\n",
      "page": "sig/HS_MODULES.md#type-scope"
     },
@@ -3737,7 +3737,7 @@
     {
      "kind": "type",
      "name": "solved",
-     "spec": "type solved = {exports : entity list HsStringMap.map, scopes : scope HsStringMap.map,\n               errors : (HsSource.span * string) list}",
+     "spec": "type solved = {exports : entity list StringMap.map, scopes : scope StringMap.map,\n               errors : (HsSource.span * string) list}",
      "doc": "What `solve` makes of a group: each module's exports and scope, by\nidentity, and the errors of the group's export and import lists.\n\n",
      "page": "sig/HS_MODULES.md#type-solved"
     },
@@ -3901,7 +3901,7 @@
     {
      "kind": "type",
      "name": "renamed",
-     "spec": "type renamed = {module : HsAst.module, localFixities : fixity HsStringMap.map,\n                errors : (HsSource.span * string) list}",
+     "spec": "type renamed = {module : HsAst.module, localFixities : fixity StringMap.map,\n                errors : (HsSource.span * string) list}",
      "doc": "What a module's renaming gives: the tree, the fixities declared for\nits local operators, by their unique names, and the errors, in the\norder of the source.\n\n",
      "page": "sig/HS_RENAME.md#type-renamed"
     },
@@ -3918,19 +3918,6 @@
      "spec": "val topFixities : string * HsAst.module -> (string * fixity) list",
      "doc": "`topFixities (id, m)` is the fixities that the module `m` of identity\n`id` declares at its top level and in its classes, by the key of the\noperator's entity.\n\n",
      "page": "sig/HS_RENAME.md#val-topfixities"
-    }
-   ]
-  },
-  "HS_SCC": {
-   "doc": "Strongly connected components, for the dependency analyses of Haskell\n98's checker: of type declarations for kinds (4.6), and of bindings for\ndeclaration groups (4.5.1).\n\n",
-   "page": "sig/HS_SCC.md",
-   "members": [
-    {
-     "kind": "val",
-     "name": "sccs",
-     "spec": "val sccs : string list * (string -> string list) -> string list list",
-     "doc": "`sccs (nodes, edges)` is the components of the graph of `nodes`, each\nafter every one it depends on.\n\n`edges n` is the nodes `n` depends on, those not among `nodes`\nignored; a component's members are in the order of `nodes`.\n\n",
-     "page": "sig/HS_SCC.md#val-sccs"
     }
    ]
   },
@@ -4014,75 +4001,6 @@
      "spec": "val message : text * span * string -> string",
      "doc": "`message (t, span, msg)` is the first line of a diagnostic, as Rune's\ncompiler prints it.\n\nIt is `FILE:LINE:COL: error: MESSAGE`, where `FILE` has its control\ncharacters escaped as `\\u{1B}`.\n\n",
      "page": "sig/HS_SOURCE.md#val-message"
-    }
-   ]
-  },
-  "HS_STRING_MAP": {
-   "doc": "Maps keyed by strings, as the front end's scopes, exports and tables\nneed them: persistent, ordered by the keys, and balanced (red-black\ntrees, inserting only), so that a fold visits the keys in order and a\nresult does not depend on the order things were added.\n\n",
-   "page": "sig/HS_STRING_MAP.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "map",
-     "spec": "type 'a map",
-     "doc": "A map from strings to values of type `'a`.\n\n",
-     "page": "sig/HS_STRING_MAP.md#type-map"
-    },
-    {
-     "kind": "val",
-     "name": "empty",
-     "spec": "val empty : 'a map",
-     "doc": "The map with no key.\n\n",
-     "page": "sig/HS_STRING_MAP.md#val-empty"
-    },
-    {
-     "kind": "val",
-     "name": "insert",
-     "spec": "val insert : 'a map * string * 'a -> 'a map",
-     "doc": "`insert (m, k, v)` is `m` with `k` mapped to `v`, in place of what `m`\nmapped it to.\n\n",
-     "page": "sig/HS_STRING_MAP.md#val-insert"
-    },
-    {
-     "kind": "val",
-     "name": "find",
-     "spec": "val find : 'a map * string -> 'a option",
-     "doc": "`find (m, k)` is what `m` maps `k` to, if anything.\n\n",
-     "page": "sig/HS_STRING_MAP.md#val-find"
-    },
-    {
-     "kind": "val",
-     "name": "member",
-     "spec": "val member : 'a map * string -> bool",
-     "doc": "`member (m, k)` is whether `m` maps `k`.\n\n",
-     "page": "sig/HS_STRING_MAP.md#val-member"
-    },
-    {
-     "kind": "val",
-     "name": "foldl",
-     "spec": "val foldl : (string * 'a * 'b -> 'b) -> 'b -> 'a map -> 'b",
-     "doc": "`foldl f init m` folds `f` over the keys and values of `m` in the\norder of the keys.\n\n",
-     "page": "sig/HS_STRING_MAP.md#val-foldl"
-    },
-    {
-     "kind": "val",
-     "name": "foldPrefix",
-     "spec": "val foldPrefix : (string * 'a * 'b -> 'b) -> 'b -> 'a map * string -> 'b",
-     "doc": "`foldPrefix f init (m, p)` folds `f` over the keys of `m` that begin\nwith `p`, and their values, in the order of the keys.\n\nIt is `foldl` over those keys alone, at the cost of them and not of\nevery key.\n\n",
-     "page": "sig/HS_STRING_MAP.md#val-foldprefix"
-    },
-    {
-     "kind": "val",
-     "name": "listItems",
-     "spec": "val listItems : 'a map -> (string * 'a) list",
-     "doc": "`listItems m` is the pairs of `m` in the order of the keys.\n\n",
-     "page": "sig/HS_STRING_MAP.md#val-listitems"
-    },
-    {
-     "kind": "val",
-     "name": "size",
-     "spec": "val size : 'a map -> int",
-     "doc": "`size m` is the number of keys of `m`.\n\n",
-     "page": "sig/HS_STRING_MAP.md#val-size"
     }
    ]
   },
@@ -4623,9 +4541,7 @@
   "HsParser": "HS_PARSER",
   "HsPrint": "HS_PRINT",
   "HsRename": "HS_RENAME",
-  "HsScc": "HS_SCC",
   "HsSource": "HS_SOURCE",
-  "HsStringMap": "HS_STRING_MAP",
   "HsToken": "HS_TOKEN",
   "HsTypes": "HS_TYPES",
   "HsUsage": "HS_USAGE"

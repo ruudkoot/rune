@@ -26,6 +26,29 @@ struct
   fun bitStringTlv (bs : Word8Vector.vector) : Asn1.tlv =
     Asn1.TlvPrimitive {tag = Asn1Tag.bitStringTag, bytes = Word8Vector.concat [Word8Vector.fromList [0w0], bs]}
 
+  fun seqTlv (children : Asn1.tlv list) : Asn1.tlv =
+    Asn1.TlvConstructed {tag = Asn1Tag.sequenceTag, children = children}
+
+  fun setTlv (children : Asn1.tlv list) : Asn1.tlv =
+    Asn1.TlvConstructed {tag = Asn1Tag.setTag, children = children}
+
+  fun ctxTlv (n : int, children : Asn1.tlv list) : Asn1.tlv =
+    Asn1.TlvConstructed {tag = Asn1Tag.context (true, n), children = children}
+
+  fun expectSeq (code : string, msg : string) (tlv : Asn1.tlv) : Asn1.tlv list =
+    case tlv of
+      Asn1.TlvConstructed {tag, children} =>
+        if #tagClass tag = Asn1Tag.Universal andalso #number tag = IntInf.fromInt 16 then children
+        else fail (PkiConfig.MalformedDer, code, msg)
+    | _ => fail (PkiConfig.MalformedDer, code, msg)
+
+  fun expectCtx (n : int, code : string, msg : string) (tlv : Asn1.tlv) : Asn1.tlv list =
+    case tlv of
+      Asn1.TlvConstructed {tag, children} =>
+        if #tagClass tag = Asn1Tag.Context andalso #number tag = IntInf.fromInt n then children
+        else fail (PkiConfig.MalformedDer, code, msg)
+    | _ => fail (PkiConfig.MalformedDer, code, msg)
+
   (* ---- RFC 7292 Appendix B PKCS#12 KDF ---- *)
 
   datatype pkcs12_id = Pkcs12Key | Pkcs12Iv | Pkcs12Mac
@@ -39,26 +62,10 @@ struct
     else if not (Utf8.isValid pw) then
       fail (PkiConfig.WrongPassword, "PKI-P12-PW", "PKCS#12 password is not valid UTF-8")
     else
-      let
-        val buf = ByteBuf.new (String.size pw * 2 + 2)
-        fun pushU16 w =
-          (ByteBuf.pushByte (buf, Word8.fromInt ((w div 256) mod 256));
-           ByteBuf.pushByte (buf, Word8.fromInt (w mod 256)))
-        val () = Utf8.foldl (fn (cp, ()) =>
-          if cp <= 0xFFFF then pushU16 cp
-          else
-            let
-              val u = cp - 0x10000
-              val hi = 0xD800 + (u div 1024)
-              val lo = 0xDC00 + (u mod 1024)
-            in
-              pushU16 hi;
-              pushU16 lo
-            end) () pw
-        val () = pushU16 0
-      in
-        ByteBuf.toVector buf
-      end
+      Word8Vector.concat [
+        Encoding.encodeString (Encoding.Utf16BE, pw),
+        Word8Vector.fromList [0w0, 0w0]
+      ]
 
   fun pkcs12Derive {hash : CryptoHash.alg, password : string, salt : Word8Vector.vector,
                     iterations : int, id : pkcs12_id, dkLen : int} : Word8Vector.vector =

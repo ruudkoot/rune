@@ -128,15 +128,15 @@ struct
              | Do (_, e) => IntMap.foldli (fn (k, (), acc) => k :: acc) roots (#1 (scan (e, IntMap.empty, true))))
           [] p
       (* everything the roots reach *)
-      val live : unit IntTable.table = IntTable.table 4096
+      val live : unit StampTable.table = StampTable.table 4096
       fun reach [] = ()
         | reach (g :: rest) =
-            if isSome (IntTable.find (live, g)) then reach rest
+            if isSome (StampTable.find (live, g)) then reach rest
             else
-              let val used = case IntMap.find (!defs, g) of SOME u => IntMap.listKeys u | NONE => []
-              in IntTable.insert (live, g, ()); reach (used @ rest) end
+              let val used = case IntMap.find (!defs, g) of SOME u => IntMap.keys u | NONE => []
+              in StampTable.insert (live, g, ()); reach (used @ rest) end
       val () = reach roots
-      fun keep g = isSome (IntTable.find (live, g))
+      fun keep g = isSome (StampTable.find (live, g))
       fun def d =
         case d of
           Val (g, _, e) => if keep g orelse #2 (scan (e, IntMap.empty, false)) then SOME d else NONE

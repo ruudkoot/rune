@@ -68,45 +68,25 @@ struct
 
   val vmHeapLimitFlag = "--heap-limit 536870912"
 
-  (* ---- Small Mid builder helpers ---- *)
+  (* ---- Small Mid builder helpers (via MidBuilder) ---- *)
 
-  val realTy : Ty.ty = Ty.con (#stamp Types.realTycon, #name Types.realTycon, [])
-  fun arrayTy t = Ty.con (#stamp Types.arrayTycon, #name Types.arrayTycon, [t])
-  fun vectorTy t = Ty.con (#stamp Types.vectorTycon, #name Types.vectorTycon, [t])
-
-  fun fresh () = Stamp.fresh ()
-  fun aVar v = M.Var (v, [])
-  fun aGlob g = M.Global (g, [])
-  fun cInt n = M.Const (Literal.CInt (IntInf.fromInt n), Ty.int)
+  val realTy = MidBuilder.realTy
+  val arrayTy = MidBuilder.arrayTy
+  val vectorTy = MidBuilder.vectorTy
+  val fresh = MidBuilder.fresh
+  val aVar = MidBuilder.aVar
+  val aGlob = MidBuilder.aGlob
+  val cInt = MidBuilder.cInt
   fun cReal s = M.Const (Literal.CReal s, realTy)
-  fun cStr s = M.Const (Literal.CString s, Ty.string)
-  fun cBool b = M.Con0 (if b then 1 else 0, Ty.bool)
+  val cStr = MidBuilder.cStr
+  val cBool = MidBuilder.cBool
   val cUnit = M.Unit
-
-  fun let1 (ty, r, k) =
-    let val v = fresh () in M.Let (v, ([], ty), r, k (aVar v)) end
-
-  fun letU (r, b) = M.Let (fresh (), ([], Ty.unit), r, b)
-
-  fun prim1 (name, t1, res, a) = M.Prim (name, Ty.arrow (t1, res), [a])
-  fun prim2 (name, t1, t2, res, a, b) = M.Prim (name, Ty.arrow (Ty.tuple [t1, t2], res), [a, b])
-  fun prim3 (name, t1, t2, t3, res, a, b, c) = M.Prim (name, Ty.arrow (Ty.tuple [t1, t2, t3], res), [a, b, c])
-
-  fun emitVector (elemTy : Ty.ty, defaultAtom : M.atom, elems : M.atom list, k : M.atom -> M.exp) : M.exp =
-    let
-      val n = List.length elems
-    in
-      let1 (arrayTy elemTy, prim2 ("array_new", Ty.int, elemTy, arrayTy elemTy, cInt n, defaultAtom), fn arr =>
-        let
-          fun fill (_, []) =
-                let1 (vectorTy elemTy, prim1 ("array_to_vector", arrayTy elemTy, vectorTy elemTy, arr), k)
-            | fill (i, a :: rest) =
-                letU (prim3 ("array_update", arrayTy elemTy, Ty.int, elemTy, Ty.unit, arr, cInt i, a),
-                      fill (i + 1, rest))
-        in
-          fill (0, elems)
-        end)
-    end
+  val let1 = MidBuilder.let1
+  val letU = MidBuilder.letU
+  val prim1 = MidBuilder.prim1
+  val prim2 = MidBuilder.prim2
+  val prim3 = MidBuilder.prim3
+  val emitVector = MidBuilder.emitVector
 
   fun boolToStrJoin (bAtom : M.atom, k : M.atom -> M.exp) : M.exp =
     let
@@ -122,73 +102,13 @@ struct
                          imports : (int * Link.key * M.scheme * bool) list,
                          exports : (int * string) list,
                          prog : M.program}) : Link.unitCode =
-    let
-      fun exportNumber (name : string) : int =
-        65536 + valOf (StringCvt.scanString (Int.scan StringCvt.HEX) (String.substring (Pickle.hash name, 0, 6)))
-      val impSchemes =
-        List.foldl (fn ((st, _, sc, _), m) => IntMap.insert (m, st, sc)) IntMap.empty imports
-      val impKeys =
-        List.foldl (fn ((st, k, _, _), m) => IntMap.insert (m, st, k)) IntMap.empty imports
-      val known =
-        List.foldl (fn ((st, _, _, isFun), m) => if isFun then IntMap.insert (m, st, ()) else m)
-                   IntMap.empty imports
-      val expNames =
-        List.foldl (fn ((st, nm), m) => IntMap.insert (m, st, nm)) IntMap.empty exports
-      val savedWhole = !Pass.whole
-      val savedImp = !MidLint.importedScheme
-      val savedKnown = !Lower.knownBefore
-      fun restore () =
-        (Pass.whole := savedWhole;
-         MidLint.importedScheme := savedImp;
-         Lower.knownBefore := savedKnown)
-    in
-      (let
-         val () = Pass.whole := false
-         val () = MidLint.importedScheme := (fn g => IntMap.find (impSchemes, g))
-         val () = Lower.knownBefore := known
-         val mid = MidPipeline.midStage NONE (fn m => m) prog
-         val low = MidPipeline.lowOfMid MidPipeline.standardPasses mid
-         val code = MidPipeline.targetStage low
-         val sc : Link.sessionCode = {
-           code = code,
-           globals = IntMap.listItemsi (!Code.globals),
-           defines = Link.defines low,
-           imports = List.map (fn (s, i) => (i, s)) (IntMap.listItemsi (!Lower.imported)),
-           exports = IntMap.listItemsi (!Lower.globalFids)
-         }
-         val privates : int IntMap.map ref = ref IntMap.empty
-         fun keyOf (s : int) : Link.key =
-           if s = Link.next then Link.nextKey
-           else
-             case IntMap.find (impKeys, s) of
-               SOME k => k
-             | NONE =>
-                 case IntMap.find (expNames, s) of
-                   SOME nm => {unit = identity, number = exportNumber nm}
-                 | NONE =>
-                     {unit = identity,
-                      number =
-                        case IntMap.find (!privates, s) of
-                          SOME n => n
-                        | NONE =>
-                            let val n = IntMap.numItems (!privates)
-                            in privates := IntMap.insert (!privates, s, n); n end}
-         fun byPlace (place : 'a -> int) (l : 'a list) : 'a list =
-           IntMap.listItems (List.foldl (fn (x, m) => IntMap.insert (m, place x, x)) IntMap.empty l)
-         val u : Link.unitCode = {
-           code = #code sc,
-           identity = identity,
-           provenance = NONE,
-           globals = byPlace #2 (List.map (fn (s, ix) => (keyOf s, ix)) (#globals sc)),
-           imports = byPlace #1 (List.map (fn (ix, s) => (ix, keyOf s)) (#imports sc)),
-           exports = byPlace #1 (List.map (fn (s, ix) => (#number (keyOf s), ix)) (#exports sc))
-         }
-       in
-         restore ();
-         u
-       end)
-      handle e => (restore (); raise e)
-    end
+    MidBuilder.compileMidUnit {
+      identity = identity,
+      mid = prog,
+      imports = imports,
+      exports = exports,
+      onError = Fail
+    }
 
   (* ---- In-process pinning of every constructor tag ---- *)
 

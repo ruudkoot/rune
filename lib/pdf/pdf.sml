@@ -91,6 +91,8 @@ sig
   val buildXmpPacket : xmp_info -> Word8Vector.vector
   val parseXmpPacket : Word8Vector.vector -> xmp_info
   val wrapXmpPacket : Xml.element -> Word8Vector.vector
+  val xmpRawBytes : document -> Word8Vector.vector option
+  val attachXmpBytes : Word8Vector.vector -> document -> document
 
   (* Internal helpers for PdfEdit and PdfValidate *)
   val finalize : document -> PdfCos.store
@@ -2027,4 +2029,6 @@ struct
   val buildXmpPacket = PdfDocInternal.buildXmpPacket
   val parseXmpPacket = PdfDocInternal.parseXmpPacket
   val wrapXmpPacket = PdfDocInternal.wrapXmpPacket
+  val xmpRawBytes = PdfDocInternal.xmpRawBytes
+  val attachXmpBytes = PdfDocInternal.attachXmpBytes
 end

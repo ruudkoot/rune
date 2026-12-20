@@ -4,7 +4,7 @@
    offsets `[start, stop)`, and 1-based starting line and column. Syntax
    errors carry both a span and an ISO `syntax_error` culprit tag.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_SOURCE =
 sig
   (* A half-open byte range `[start, stop)` in `file` with 1-based `line` and

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`XML_DSIG`](../sig/XML_DSIG.md) |
 | Status | required |
-| Members | 28 |
+| Members | 33 |
 | Tests | not listed |
 | Source | [lib/xmldsig/xmldsig.sml](../../../../lib/xmldsig/xmldsig.sml) |
 
@@ -27,6 +27,8 @@ What each means is on [`XML_DSIG`](../sig/XML_DSIG.md); the types are this struc
 | --- | --- | --- |
 | type | [`cert_info`](../sig/XML_DSIG.md#type-cert_info) | `{extensions : {critical : bool, oid : Asn1Oid.oid, parsed : X509Ext.ext_value, rawValue : Word8Vector.vector} list, issuer : {rawDer : Word8Vector.vector option, rdns : {oid : Asn1Oid.oid, tag : PkiName.string_tag, value : string} list list}, notAfter : DateTime.instant, notBefore : DateTime.instant, publicKey : PkiKey.public_key, rawDer : Word8Vector.vector, rawSpkiDer : Word8Vector.vector, serialNumber : IntInf.int, signatureAlgorithm : PkiAlg.sig_alg, signatureBytes : Word8Vector.vector, subject : {rawDer : Word8Vector.vector option, rdns : {oid : Asn1Oid.oid, tag : PkiName.string_tag, value : string} list list}, tbsDer : Word8Vector.vector, version : int}` |
 | type | [`digest_alg`](../sig/XML_DSIG.md#type-digest_alg) | `PkiAlg.hash_alg` |
+| type | [`error_info`](../sig/XML_DSIG.md#type-error_info) | `{code : string, kind : error_kind, message : string}` |
+| datatype | [`error_kind`](../sig/XML_DSIG.md#type-error_kind) | `ErrMalformedXml` &#124; `ErrMalformedDer` &#124; `ErrMalformedBase64` &#124; `ErrMalformedKey` &#124; `ErrUnsupportedAlgorithm` &#124; `ErrCryptographicFailure` &#124; `ErrReference` |
 | datatype | [`private_key`](../sig/XML_DSIG.md#type-private_key) | `PrivRsa` &#124; `PrivEc` &#124; `PrivEd25519` &#124; `PrivEd448` &#124; `PrivX25519` &#124; `PrivX448` |
 | datatype | [`public_key`](../sig/XML_DSIG.md#type-public_key) | `PubRsa` &#124; `PubEc` &#124; `PubEd25519` &#124; `PubEd448` &#124; `PubX25519` &#124; `PubX448` |
 | type | [`sig_alg`](../sig/XML_DSIG.md#type-sig_alg) | `PkiAlg.sig_alg` |
@@ -35,10 +37,13 @@ What each means is on [`XML_DSIG`](../sig/XML_DSIG.md); the types are this struc
 | datatype | [`verify_status`](../sig/XML_DSIG.md#type-verify_status) | `Valid` &#124; `DigestMismatch` &#124; `SignatureInvalid` &#124; `UnsupportedAlgorithm` &#124; `MalformedSignature` |
 | type | [`xades_info`](../sig/XML_DSIG.md#type-xades_info) | `{certDigestHex : string option, signingTime : DateTime.instant option}` |
 | exception | [`SigError`](../sig/XML_DSIG.md#exn-sigerror) | `of string` |
+| exception | [`XmlDsigError`](../sig/XML_DSIG.md#exn-xmldsigerror) | `of error_info` |
 | val | [`buildXadesObject`](../sig/XML_DSIG.md#val-buildxadesobject) | `{certificateDer : Word8Vector.vector, digestAlg : PkiAlg.hash_alg, signatureId : string, signingTime : DateTime.instant} -> {attributes : {attrType : XmlDtd.attr_type, name : {localName : string, prefix : string option, uri : string option}, specified : bool, value : string} list, children : Xml.node list, name : {localName : string, prefix : string option, uri : string option}, namespaces : {prefix : string option, uri : string} list} * string` |
 | val | [`c14nFormOfUri`](../sig/XML_DSIG.md#val-c14nformofuri) | `string * string list -> Xml.canonical_form option` |
+| val | [`classifyError`](../sig/XML_DSIG.md#val-classifyerror) | `string -> error_info` |
 | val | [`digestBytes`](../sig/XML_DSIG.md#val-digestbytes) | `PkiAlg.hash_alg * Word8Vector.vector -> Word8Vector.vector` |
 | val | [`digestUri`](../sig/XML_DSIG.md#val-digesturi) | `PkiAlg.hash_alg -> string` |
+| val | [`formatError`](../sig/XML_DSIG.md#val-formaterror) | `error_info -> string` |
 | val | [`makeSelfSignedCertDer`](../sig/XML_DSIG.md#val-makeselfsignedcertder) | `{privateKey : PkiKey.private_key, subjectCn : string} -> Word8Vector.vector` |
 | val | [`nsDs`](../sig/XML_DSIG.md#val-nsds) | `string` |
 | val | [`nsXades`](../sig/XML_DSIG.md#val-nsxades) | `string` |

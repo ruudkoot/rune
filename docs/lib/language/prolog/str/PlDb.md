@@ -1,6 +1,6 @@
 # structure PlDb
 
-[Prolog front end and WAM-lite compiler](../README.md) &rsaquo; Languages &rsaquo; [Structures](../structures.md) &rsaquo; **PlDb**
+[Prolog front end and WAM-lite compiler](../README.md) &rsaquo; Compiler and languages &rsaquo; [Structures](../structures.md) &rsaquo; **PlDb**
 
 |  |  |
 | --- | --- |
@@ -29,7 +29,7 @@ What each means is on [`PL_DB`](../sig/PL_DB.md); the types are this structure's
 | datatype | [`first_arg_key`](../sig/PL_DB.md#type-first_arg_key) | `KeyVar` &#124; `KeyAtom` &#124; `KeyInt` &#124; `KeyList` &#124; `KeyStr` &#124; `KeyString` &#124; `KeyOther` |
 | datatype | [`pred_prop`](../sig/PL_DB.md#type-pred_prop) | `PropDynamic` &#124; `PropStatic` &#124; `PropMultifile` &#124; `PropDiscontiguous` &#124; `PropBuiltIn` &#124; `PropIncremental` &#124; `PropTabled` &#124; `PropExported` &#124; `PropImportedFrom` &#124; `PropMetaPredicate` |
 | type | [`snapshot`](../sig/PL_DB.md#type-snapshot) | `{clauses : clause_rec list, gen : int}` |
-| type | [`state`](../sig/PL_DB.md#type-state) | `{dbGen : int ref, nextClauseId : int ref, onMutation : ({arity : int, module : string, name : string} -> unit) option ref, preds : {active : bool ref, clauses : clause_rec list ref, pi : {arity : int, module : string, name : string}, props : pred_prop list ref} list ref}` |
+| type | [`state`](../sig/PL_DB.md#type-state) | `{dbGen : int ref, nextClauseId : int ref, onMutation : ({arity : int, module : string, name : string} -> unit) option ref, preds : {active : bool ref, clausesBackRev : clause_rec list ref, clausesFront : clause_rec list ref, pi : {arity : int, module : string, name : string}, props : pred_prop list ref} list ref}` |
 | exception | [`DbError`](../sig/PL_DB.md#exn-dberror) | `of PlTerm.term` |
 | val | [`abolish`](../sig/PL_DB.md#val-abolish) | `state * {atoms : StringIntern.table, cp_gen : int ref, functors : table, next_var_id : int ref, occurs_check : PlTerm.occurs_check ref, prompt_depth : int ref, trail : (PlTerm.binding ref * PlTerm.binding) option DynArray.t, wakeups : (PlTerm.binding ref * PlTerm.attr_entry * PlTerm.term) list ref} * {arity : int, module : string, name : string} -> unit` |
 | val | [`asserta`](../sig/PL_DB.md#val-asserta) | `state * {atoms : StringIntern.table, cp_gen : int ref, functors : table, next_var_id : int ref, occurs_check : PlTerm.occurs_check ref, prompt_depth : int ref, trail : (PlTerm.binding ref * PlTerm.binding) option DynArray.t, wakeups : (PlTerm.binding ref * PlTerm.attr_entry * PlTerm.term) list ref} * {arity : int, module : string, name : string} * PlTerm.term * PlTerm.term -> int` |

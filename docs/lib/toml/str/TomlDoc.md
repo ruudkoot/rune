@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure TomlDoc :> TOML_DOC
+structure TomlDoc : TOML_DOC
 ```
 
 ## Members
@@ -24,7 +24,7 @@ What each means is on [`TOML_DOC`](../sig/TOML_DOC.md); the types are this struc
 | --- | --- | --- |
 | datatype | [`array_layout`](../sig/TOML_DOC.md#type-array_layout) | `SingleLine` &#124; `MultiLine` |
 | type | [`diff_stats`](../sig/TOML_DOC.md#type-diff_stats) | `{deletedNodes : int, insertedNodes : int, preservedBytes : int, rewrittenNodes : int, totalBytes : int}` |
-| type | [`doc`](../sig/TOML_DOC.md#type-doc) | *a type of its own* |
+| type | [`doc`](../sig/TOML_DOC.md#type-doc) | `{bomBytes : string, cfg : TomlConfig.config, defaultLineEnding : string, deletedCount : int, footerSpan : (int * int) option, footerTrivia : string, insertedCount : int, sections : {cleanSectionSpan : (int * int) option, entries : {cleanLineSpan : (int * int) option, eqRaw : string, headerTrivia : string, indent : string, inlineComment : string option, keyParts : string list, keyRaw : string, lineEnding : string, value : cst_val, wsBeforeComment : string} list, id : int, kind : section_kind, logicalPath : TomlPath.segment list} list, source : string}` |
 | datatype | [`table_form`](../sig/TOML_DOC.md#type-table_form) | `StandardHeader` &#124; `DottedKeys` &#124; `InlineTable` &#124; `MultilineInlineTable` |
 | val | [`appendArray`](../sig/TOML_DOC.md#val-appendarray) | `doc * TomlPath.path * Toml.value -> doc` |
 | val | [`appendTable`](../sig/TOML_DOC.md#val-appendtable) | `doc * TomlPath.path * (string * Toml.value) list -> doc` |

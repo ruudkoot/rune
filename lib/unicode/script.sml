@@ -10,9 +10,7 @@ struct
 
   datatype joining_type = JoinU | JoinC | JoinT | JoinL | JoinR | JoinD
 
-  fun once (build : unit -> 'a) : unit -> 'a =
-    let val made = ref NONE
-    in fn () => case !made of SOME v => v | NONE => let val v = build () in made := SOME v; v end end
+  val once = UnicodeUtil.once
 
   fun lookupRange (v : int vector) (cp : int) (defaultVal : int) : int =
     let
@@ -190,26 +188,7 @@ struct
     end
 
   fun sortByNorm (xs : (string * int * int) list) : (string * int * int) list =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) =
-            let val (a, _, _) = x val (b, _, _) = y
-            in if String.<= (a, b) then x :: merge (xs, y :: ys) else y :: merge (x :: xs, ys) end
-      fun sort [] = []
-        | sort [x] = [x]
-        | sort ys =
-            let
-              fun split ([], a, b) = (a, b)
-                | split ([x], a, b) = (x :: a, b)
-                | split (x :: y :: rest, a, b) = split (rest, x :: a, y :: b)
-              val (a, b) = split (ys, [], [])
-            in
-              merge (sort a, sort b)
-            end
-    in
-      sort xs
-    end
+    UnicodeUtil.sortBy (fn ((a, _, _), (b, _, _)) => String.<= (a, b)) xs
 
   val normBlocks : unit -> (string * int * int) vector = once (fn () =>
     let

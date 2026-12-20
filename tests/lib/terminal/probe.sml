@@ -19,6 +19,7 @@ struct
     fun leave () = written := !written ^ !undone
     fun read _ = case !reads of [] => NONE | r :: rest => (reads := rest; SOME r)
     fun write s = written := !written ^ s
+    fun clearScreen () = write "\027[2J\027[H"
     fun policy () = Grapheme.ByCluster
   end
   structure L = LineEditFn (structure Device = Device)

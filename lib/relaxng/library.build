@@ -2,7 +2,7 @@
    syntax, Annex C Compact Syntax (.rnc), OASIS RELAX NG DTD Compatibility 1.0,
    full 22-step normative simplification and section 7.1-7.4 static restrictions,
    and James Clark's hash-consed memoized Brzozowski derivative validator. *)
-requires collections binary unicode uri pretty xml xdm xsd end
+requires collections unicode uri pretty xml xdm xsd io end
 exports (signature RNG_NAME_CLASS, structure RngNameClass,
          signature RNG_DATATYPE, structure RngDatatype,
          signature RNG_AST, structure RngAst,

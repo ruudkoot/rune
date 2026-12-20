@@ -91,6 +91,10 @@ sig
   (* `app f r` applies `f (ev, span)` to every event of `r` in order. *)
   val app : (event * XmlPos.span -> unit) -> reader -> unit
 
+  (* `toList r` drains all remaining `(event, span)` pairs from `r` in
+     document order. *)
+  val toList : reader -> (event * XmlPos.span) list
+
   (* ---- Pure incremental push decoder (for non-blocking I/O loops) ---- *)
 
   (* Pure immutable incremental XML push decoder. *)

@@ -13,6 +13,13 @@ sig
   (* Mutable streaming PPMd7 encoder state. *)
   type deflater
 
+  (* Byte counters and completion status of a streaming PPMd7 codec. *)
+  type stats = {
+    totalIn : IntInf.int,
+    totalOut : IntInf.int,
+    finished : bool
+  }
+
   (* PPMd7 parameters (`2 <= order <= 64`, `2048 <= memSize <= 2147483647`). *)
   type params = {
     order : int,
@@ -57,15 +64,25 @@ sig
   (* `decompress7zWith opts data` decompresses a PPMd7 stream under explicit `opts`. *)
   val decompress7zWith : decode_options -> Word8Vector.vector -> Word8Vector.vector
 
+  (* `decompressWith opts data` decompresses a PPMd7 stream under explicit `opts`. *)
+  val decompressWith : decode_options -> Word8Vector.vector -> Word8Vector.vector
+
   (* `new7zInflater opts` allocates a bounded streaming PPMd7 decoder, checking `maxMemBytes` BEFORE allocation. *)
   val new7zInflater : decode_options -> inflater
 
-  (* `inflateChunk (inf, sl)` feeds compressed slice `sl` into `inf`. *)
+  (* `inflateChunk (inf, sl)` feeds compressed slice `sl` into `inf`, returning newly decoded bytes, consumed count, and completion flag. *)
   val inflateChunk :
     inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}
 
+  (* `inflateInto (inf, sl, emit)` decodes `sl` while streaming output slices directly to `emit`. *)
+  val inflateInto :
+    inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}
+
   (* `finishInflate inf` asserts that `inf` emitted exactly `expectedSize` bytes. *)
   val finishInflate : inflater -> unit
+
+  (* `inflaterStats inf` returns input/output byte counts and completion status of `inf`. *)
+  val inflaterStats : inflater -> stats
 
   (* `new7zDeflater p` allocates a streaming PPMd7 encoder under parameters `p`. *)
   val new7zDeflater : params -> deflater
@@ -75,4 +92,7 @@ sig
 
   (* `finishDeflate def` flushes the PPMd7 range coder and seals `def`. *)
   val finishDeflate : deflater -> Word8Vector.vector
+
+  (* `deflaterStats def` returns input/output byte counts and completion status of `def`. *)
+  val deflaterStats : deflater -> stats
 end

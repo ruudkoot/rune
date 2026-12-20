@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 72 requirements between the 28 files become 39 arrows.
+library and not a wall of lines: the 50 requirements between the 22 files become 28 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,7 +23,7 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["XML and Web<br>(28)"]
+  a0["XML and Web<br>(22)"]
 ```
 
 ## XML and Web
@@ -46,18 +46,12 @@ flowchart TD
   n13["MathmlBuild"]
   n14(["MATHML_CONTENT"])
   n15["MathmlContent"]
-  n16(["MATHML_EVAL"])
-  n17["MathmlEval"]
-  n18(["MATHML_VALIDATE"])
-  n19["MathmlValidate"]
-  n20(["MATHML_LATEX"])
-  n21["MathmlLatex"]
-  n22(["MATHML_CSS"])
-  n23["MathmlCss"]
-  n24(["MATHML_LAYOUT"])
-  n25["MathmlLayout"]
-  n26(["MATHML_DRAW"])
-  n27["MathmlDraw"]
+  n16(["MATHML_VALIDATE"])
+  n17["MathmlValidate"]
+  n18(["MATHML_LATEX"])
+  n19["MathmlLatex"]
+  n20(["MATHML_CSS"])
+  n21["MathmlCss"]
   n1 --> n0
   n3 --> n2
   n5 --> n4
@@ -78,25 +72,14 @@ flowchart TD
   n15 --> n14
   n15 --> n13
   n15 --> n11
-  n16 --> n3
   n16 --> n7
   n17 --> n16
   n17 --> n15
+  n17 --> n9
   n18 --> n7
   n19 --> n18
   n19 --> n15
-  n19 --> n9
-  n20 --> n7
   n21 --> n20
-  n21 --> n15
-  n23 --> n22
-  n24 --> n3
-  n24 --> n7
-  n25 --> n24
-  n25 --> n15
-  n25 --> n23
-  n26 --> n25
-  n27 --> n26
 ```
 
 ---

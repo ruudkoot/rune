@@ -21,7 +21,7 @@
    Alphabetical constructor tags on `cl_fun` (`0..6`):
      0 = Fun0, 1 = Fun1, 2 = Fun2, 3 = Fun3, 4 = Fun4, 5 = FunN, 6 = FunNamed
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_VAL =
 sig
   (* ---- Core runtime value datatypes ---- *)
@@ -305,7 +305,7 @@ sig
   (* `valToReal v` converts real `cl_val` to `SOME r`, else `NONE`. *)
   val valToReal : cl_val -> cl_real option
 
-  (* `makeComplex (re, im)` constructs a canonical complex or real `cl_val` per CLHS §12.1.5.5. *)
+  (* `makeComplex (re, im)` constructs a canonical complex or real `cl_val` per CLHS section 12.1.5.5. *)
   val makeComplex : cl_real * cl_real -> cl_val
 
   (* ---- Symbol, cons, and string utilities ---- *)

@@ -309,10 +309,10 @@ struct
          val code = MidPipeline.targetStage low
          val sc : Link.sessionCode = {
            code = code,
-           globals = IntMap.listItemsi (!Code.globals),
+           globals = IntMap.toList (!Code.globals),
            defines = Link.defines low,
-           imports = List.map (fn (s, i) => (i, s)) (IntMap.listItemsi (!Lower.imported)),
-           exports = IntMap.listItemsi (!Lower.globalFids)
+           imports = List.map (fn (s, i) => (i, s)) (IntMap.toList (!Lower.imported)),
+           exports = IntMap.toList (!Lower.globalFids)
          }
          val privates : int IntMap.map ref = ref IntMap.empty
          fun keyOf (s : int) : Link.key =
@@ -329,10 +329,10 @@ struct
                         case IntMap.find (!privates, s) of
                           SOME n => n
                         | NONE =>
-                            let val n = IntMap.numItems (!privates)
+                            let val n = IntMap.size (!privates)
                             in privates := IntMap.insert (!privates, s, n); n end}
          fun byPlace (place : 'a -> int) (l : 'a list) : 'a list =
-           IntMap.listItems (List.foldl (fn (x, m) => IntMap.insert (m, place x, x)) IntMap.empty l)
+           IntMap.values (List.foldl (fn (x, m) => IntMap.insert (m, place x, x)) IntMap.empty l)
          val u : Link.unitCode = {
            code = #code sc,
            identity = identity,

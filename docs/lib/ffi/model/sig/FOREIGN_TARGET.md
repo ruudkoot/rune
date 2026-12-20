@@ -14,7 +14,7 @@
 
 ```sml
 signature FOREIGN_TARGET
-structure ForeignTarget : FOREIGN_TARGET
+structure ForeignTarget :> FOREIGN_TARGET
 ```
 
 | Implementation |  | Source |

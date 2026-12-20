@@ -14,56 +14,23 @@
      --list               List available check groups *)
 structure ArjConf : sig val run : string list -> unit end =
 struct
-  val tmpSeq = ref 0
-
-  fun trim s =
-    let
-      val n = String.size s
-      fun isSp c = c = #" " orelse c = #"\t" orelse c = #"\r" orelse c = #"\n"
-      fun lo i = if i < n andalso isSp (String.sub (s, i)) then lo (i + 1) else i
-      fun hi i = if i > 0 andalso isSp (String.sub (s, i - 1)) then hi (i - 1) else i
-      val a = lo 0
-      val b = hi n
-    in if a >= b then "" else String.substring (s, a, b - a) end
-
-  fun shQuote s =
-    "'" ^ String.translate (fn #"'" => "'\\''" | c => String.str c) s ^ "'"
-
-  fun exists p = OS.FileSys.access (p, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
+  val trim = Sh.trim
+  val shQuote = Sh.quote
+  val exists = Sh.exists
   fun isExec p = OS.FileSys.access (p, [OS.FileSys.A_EXEC]) handle OS.SysErr _ => false
-  fun isDir p = OS.FileSys.isDir p handle OS.SysErr _ => false
-
-  fun readBytes p =
-    let val ins = BinIO.openIn p
-        val v = BinIO.inputAll ins handle e => (BinIO.closeIn ins; raise e)
-        val () = BinIO.closeIn ins
-    in v end
-
-  fun writeBytes (p, v) =
-    let val outs = BinIO.openOut p
-        val () = (BinIO.output (outs, v); BinIO.closeOut outs) handle e => (BinIO.closeOut outs; raise e)
-    in () end
-
-  fun mkTmp suffix =
-    let
-      val id = !tmpSeq
-      val () = tmpSeq := id + 1
-      val pid = SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
-    in
-      "/tmp/opencode/arjconf_" ^ Int.toString pid ^ "_" ^ Int.toString id ^ suffix
-    end
-
-  fun rmFile p = (OS.FileSys.remove p) handle OS.SysErr _ => ()
+  val isDir = Sh.isDir
+  val readBytes = FileIo.readBytes
+  val writeBytes = FileIo.writeBytes
 
   fun runShell cmd =
-    let
-      val outFile = mkTmp ".out"
-      val status = OS.Process.system ("{ " ^ cmd ^ " ; } > " ^ shQuote outFile ^ " 2>&1")
-      val output = if exists outFile then Byte.bytesToString (readBytes outFile) else ""
-      val () = rmFile outFile
-    in
-      (OS.Process.isSuccess status, output)
-    end
+    ConfHarness.withTempDir "arjconf_sh" (fn dir =>
+      let
+        val outFile = dir ^ "/out.txt"
+        val status = OS.Process.system ("{ " ^ cmd ^ " ; } > " ^ shQuote outFile ^ " 2>&1")
+        val output = if exists outFile then Byte.bytesToString (readBytes outFile) else ""
+      in
+        (OS.Process.isSuccess status, output)
+      end)
 
   fun whichCmd name =
     let val (ok, out) = runShell ("command -v " ^ shQuote name)
@@ -254,10 +221,9 @@ struct
         if requireOracles then (false, "missing required oracle: arj (install via `sudo apt-get install arj`)")
         else (true, "SKIP (arj not installed; install via `sudo apt-get install arj` or pass --arj-bin)")
     | SOME arjBin =>
-        let
-          val dir = mkTmp "_arj"
-          val () = OS.FileSys.mkDir dir
-          val samplePath = dir ^ "/sample.txt"
+        ConfHarness.withTempDir "arjconf_arj" (fn dir =>
+          let
+            val samplePath = dir ^ "/sample.txt"
           val bigPath = dir ^ "/big.txt"
           val randPath = dir ^ "/rand20k.bin"
           val () = writeBytes (samplePath, Byte.stringToBytes sampleText)
@@ -373,14 +339,12 @@ struct
           val () = writeBytes (dmgP, Word8Array.vector dmgArr)
           val (okQ, outQ) = runShell ("cd " ^ shQuote dir ^ " && " ^ shQuote arjBin ^ " q -y " ^ shQuote dmgP ^ " && " ^ shQuote arjBin ^ " t -y arjfixed.arj")
           val () = checkCond ("rune->ref arj q 2-sector repair", okQ, outQ)
-
-          val _ = runShell ("rm -rf " ^ shQuote dir)
         in
           if null (!errs) then
             (true, Int.toString (!checks) ^ "/" ^ Int.toString (!checks) ^ " bidirectional arj 3.10.22 (m0..m4, garble, multivol, appendToFile, bidirectional 2-sector ARJ-PROTECT)")
           else
             (false, String.concatWith "; " (List.rev (!errs)))
-        end
+        end)
 
   (* ---- Group 4: Live 7-Zip (7zz/7z) Cross-Verification ---- *)
 
@@ -390,32 +354,30 @@ struct
         if requireOracles then (false, "missing required oracle: 7zz/7z (install via `sudo apt-get install 7zip`)")
         else (true, "SKIP (7zz/7z not installed; install via `sudo apt-get install 7zip` or pass --7z-bin)")
     | SOME z7Bin =>
-        let
-          val dir = mkTmp "_7z"
-          val () = OS.FileSys.mkDir dir
-          val checks = ref 0
-          val errs = ref ([] : string list)
-          fun testM (tag, m) =
-            let
-              val p = dir ^ "/r_" ^ tag ^ ".arj"
-              val () = Arj.createFile Arj.defaultWriteOptions p [
-                {header = {name = "sample.txt", fileType = ArjFormat.Binary, method = SOME m, mtime = NONE, atime = NONE, ctime = NONE, dosTime = NONE, fileMode = NONE, comment = "", extendedHeaders = [], firstChapter = 0, lastChapter = 0, encryption = NONE, passwordModifier = NONE}, data = Byte.stringToBytes sampleText},
-                {header = {name = "big.txt", fileType = ArjFormat.Binary, method = SOME m, mtime = NONE, atime = NONE, ctime = NONE, dosTime = NONE, fileMode = NONE, comment = "", extendedHeaders = [], firstChapter = 0, lastChapter = 0, encryption = NONE, passwordModifier = NONE}, data = Byte.stringToBytes bigText}
-              ]
-              val (ok, out) = runShell (shQuote z7Bin ^ " t " ^ shQuote p)
-            in
-              checks := !checks + 1;
-              if ok andalso String.isSubstring "Everything is Ok" out then ()
-              else errs := ("7z " ^ tag ^ ": " ^ out) :: !errs
-            end
-          val () = List.app testM [("m0", ArjFormat.Store), ("m1", ArjFormat.CompressedMost),
-                                   ("m2", ArjFormat.Compressed), ("m3", ArjFormat.CompressedFaster),
-                                   ("m4", ArjFormat.CompressedFastest)]
-          val _ = runShell ("rm -rf " ^ shQuote dir)
-        in
-          if null (!errs) then (true, Int.toString (!checks) ^ "/" ^ Int.toString (!checks) ^ " 7-Zip cross-verification (Methods 0..4)")
-          else (false, String.concatWith "; " (List.rev (!errs)))
-        end
+        ConfHarness.withTempDir "arjconf_7z" (fn dir =>
+          let
+            val checks = ref 0
+            val errs = ref ([] : string list)
+            fun testM (tag, m) =
+              let
+                val p = dir ^ "/r_" ^ tag ^ ".arj"
+                val () = Arj.createFile Arj.defaultWriteOptions p [
+                  {header = {name = "sample.txt", fileType = ArjFormat.Binary, method = SOME m, mtime = NONE, atime = NONE, ctime = NONE, dosTime = NONE, fileMode = NONE, comment = "", extendedHeaders = [], firstChapter = 0, lastChapter = 0, encryption = NONE, passwordModifier = NONE}, data = Byte.stringToBytes sampleText},
+                  {header = {name = "big.txt", fileType = ArjFormat.Binary, method = SOME m, mtime = NONE, atime = NONE, ctime = NONE, dosTime = NONE, fileMode = NONE, comment = "", extendedHeaders = [], firstChapter = 0, lastChapter = 0, encryption = NONE, passwordModifier = NONE}, data = Byte.stringToBytes bigText}
+                ]
+                val (ok, out) = runShell (shQuote z7Bin ^ " t " ^ shQuote p)
+              in
+                checks := !checks + 1;
+                if ok andalso String.isSubstring "Everything is Ok" out then ()
+                else errs := ("7z " ^ tag ^ ": " ^ out) :: !errs
+              end
+            val () = List.app testM [("m0", ArjFormat.Store), ("m1", ArjFormat.CompressedMost),
+                                     ("m2", ArjFormat.Compressed), ("m3", ArjFormat.CompressedFaster),
+                                     ("m4", ArjFormat.CompressedFastest)]
+          in
+            if null (!errs) then (true, Int.toString (!checks) ^ "/" ^ Int.toString (!checks) ^ " 7-Zip cross-verification (Methods 0..4)")
+            else (false, String.concatWith "; " (List.rev (!errs)))
+          end)
 
   (* ---- Group 5: Live The Unarchiver / XADMaster (unar) Cross-Verification ---- *)
 
@@ -425,40 +387,38 @@ struct
         if requireOracles then (false, "missing required oracle: unar (install via `sudo apt-get install unar`)")
         else (true, "SKIP (unar not installed; install via `sudo apt-get install unar` or pass --unar-bin)")
     | SOME unarBin =>
-        let
-          val dir = mkTmp "_unar"
-          val () = OS.FileSys.mkDir dir
-          val ldPrefix = case unarLdOpt of NONE => "" | SOME ld => "LD_LIBRARY_PATH=" ^ shQuote ld ^ " "
-          val checks = ref 0
-          val errs = ref ([] : string list)
-          fun testOne (tag, opts, pwFlag, specs) =
-            let
-              val p = dir ^ "/" ^ tag ^ ".arj"
-              val outD = dir ^ "/out_" ^ tag
-              val () = Arj.createFile opts p specs
-              val (ok, out) = runShell (ldPrefix ^ shQuote unarBin ^ " -q -D -f " ^ pwFlag ^ " -o " ^ shQuote outD ^ " " ^ shQuote p)
-              val gotOk = ok andalso exists (outD ^ "/sample.txt") andalso Byte.bytesToString (readBytes (outD ^ "/sample.txt")) = sampleText
-            in
-              checks := !checks + 1;
-              if gotOk then () else errs := ("unar " ^ tag ^ ": " ^ out) :: !errs
-            end
-          val specM1 = [{header = {name = "sample.txt", fileType = ArjFormat.Binary, method = SOME ArjFormat.CompressedMost, mtime = NONE, atime = NONE, ctime = NONE, dosTime = NONE, fileMode = NONE, comment = "", extendedHeaders = [], firstChapter = 0, lastChapter = 0, encryption = NONE, passwordModifier = NONE}, data = Byte.stringToBytes sampleText}]
-          val specM4 = [{header = {name = "sample.txt", fileType = ArjFormat.Binary, method = SOME ArjFormat.CompressedFastest, mtime = NONE, atime = NONE, ctime = NONE, dosTime = NONE, fileMode = NONE, comment = "", extendedHeaders = [], firstChapter = 0, lastChapter = 0, encryption = NONE, passwordModifier = NONE}, data = Byte.stringToBytes sampleText}]
-          val garbOpts : Arj.write_options = {
-            archiveName = "g.arj", comment = "", defaultMethod = ArjFormat.CompressedMost,
-            fallbackToStore = true, hostOs = ArjFormat.Unix, encoding = Encoding.Cp437, ansiCodepage = false,
-            emitR9Timestamps = false, prefix = Word8Vector.fromList [], reproducible = false, fixedTime = NONE,
-            sortEntries = false, encryption = SOME (ArjFormat.StandardGarble, "secret"), passwordModifier = SOME 0wx42,
-            protectionFactor = NONE, maxStreamBufferBytes = 1048576
-          }
-          val () = testOne ("m1", Arj.defaultWriteOptions, "", specM1)
-          val () = testOne ("m4", Arj.defaultWriteOptions, "", specM4)
-          val () = testOne ("garble", garbOpts, "-p secret", specM1)
-          val _ = runShell ("rm -rf " ^ shQuote dir)
-        in
-          if null (!errs) then (true, Int.toString (!checks) ^ "/" ^ Int.toString (!checks) ^ " unar/XADMaster cross-verification (Method 1, Method 4, Standard Garble)")
-          else (false, String.concatWith "; " (List.rev (!errs)))
-        end
+        ConfHarness.withTempDir "arjconf_unar" (fn dir =>
+          let
+            val ldPrefix = case unarLdOpt of NONE => "" | SOME ld => "LD_LIBRARY_PATH=" ^ shQuote ld ^ " "
+            val checks = ref 0
+            val errs = ref ([] : string list)
+            fun testOne (tag, opts, pwFlag, specs) =
+              let
+                val p = dir ^ "/" ^ tag ^ ".arj"
+                val outD = dir ^ "/out_" ^ tag
+                val () = Arj.createFile opts p specs
+                val (ok, out) = runShell (ldPrefix ^ shQuote unarBin ^ " -q -D -f " ^ pwFlag ^ " -o " ^ shQuote outD ^ " " ^ shQuote p)
+                val gotOk = ok andalso exists (outD ^ "/sample.txt") andalso Byte.bytesToString (readBytes (outD ^ "/sample.txt")) = sampleText
+              in
+                checks := !checks + 1;
+                if gotOk then () else errs := ("unar " ^ tag ^ ": " ^ out) :: !errs
+              end
+            val specM1 = [{header = {name = "sample.txt", fileType = ArjFormat.Binary, method = SOME ArjFormat.CompressedMost, mtime = NONE, atime = NONE, ctime = NONE, dosTime = NONE, fileMode = NONE, comment = "", extendedHeaders = [], firstChapter = 0, lastChapter = 0, encryption = NONE, passwordModifier = NONE}, data = Byte.stringToBytes sampleText}]
+            val specM4 = [{header = {name = "sample.txt", fileType = ArjFormat.Binary, method = SOME ArjFormat.CompressedFastest, mtime = NONE, atime = NONE, ctime = NONE, dosTime = NONE, fileMode = NONE, comment = "", extendedHeaders = [], firstChapter = 0, lastChapter = 0, encryption = NONE, passwordModifier = NONE}, data = Byte.stringToBytes sampleText}]
+            val garbOpts : Arj.write_options = {
+              archiveName = "g.arj", comment = "", defaultMethod = ArjFormat.CompressedMost,
+              fallbackToStore = true, hostOs = ArjFormat.Unix, encoding = Encoding.Cp437, ansiCodepage = false,
+              emitR9Timestamps = false, prefix = Word8Vector.fromList [], reproducible = false, fixedTime = NONE,
+              sortEntries = false, encryption = SOME (ArjFormat.StandardGarble, "secret"), passwordModifier = SOME 0wx42,
+              protectionFactor = NONE, maxStreamBufferBytes = 1048576
+            }
+            val () = testOne ("m1", Arj.defaultWriteOptions, "", specM1)
+            val () = testOne ("m4", Arj.defaultWriteOptions, "", specM4)
+            val () = testOne ("garble", garbOpts, "-p secret", specM1)
+          in
+            if null (!errs) then (true, Int.toString (!checks) ^ "/" ^ Int.toString (!checks) ^ " unar/XADMaster cross-verification (Method 1, Method 4, Standard Garble)")
+            else (false, String.concatWith "; " (List.rev (!errs)))
+          end)
 
   (* ---- Group 6: Optional Classic unarj 2.65 ---- *)
 
@@ -466,24 +426,22 @@ struct
     case unarjBinOpt of
       NONE => (true, "SKIP (unarj not installed)")
     | SOME bin =>
-        let
-          val dir = mkTmp "_unarj"
-          val () = OS.FileSys.mkDir dir
-          val p = dir ^ "/classic.arj"
-          val () = Arj.createFile Arj.defaultWriteOptions p [{header = Arj.makeEntryHeader "sample.txt", data = Byte.stringToBytes sampleText}]
-          val (ok, out) = runShell ("cd " ^ shQuote dir ^ " && " ^ shQuote bin ^ " t " ^ shQuote p)
-          val _ = runShell ("rm -rf " ^ shQuote dir)
-        in
-          if ok then (true, "1/1 unarj verified Rune archive")
-          else (false, "unarj failed: " ^ out)
-        end
+        ConfHarness.withTempDir "arjconf_unarj" (fn dir =>
+          let
+            val p = dir ^ "/classic.arj"
+            val () = Arj.createFile Arj.defaultWriteOptions p [{header = Arj.makeEntryHeader "sample.txt", data = Byte.stringToBytes sampleText}]
+            val (ok, out) = runShell ("cd " ^ shQuote dir ^ " && " ^ shQuote bin ^ " t " ^ shQuote p)
+          in
+            if ok then (true, "1/1 unarj verified Rune archive")
+            else (false, "unarj failed: " ^ out)
+          end)
 
   fun run args =
     let
+      val opts = ConfHarness.parseCli args
       val noOracle = ref false
       val requireOracles = ref false
       val only = ref (NONE : string option)
-      val listOnly = ref false
       val arjBin = ref (whichCmd "arj")
       val z7Bin = ref (case whichCmd "7zz" of SOME p => SOME p | NONE => whichCmd "7z")
       val unarBin = ref (whichCmd "unar")
@@ -495,7 +453,6 @@ struct
         | parse ("--no-oracle" :: rest) = (noOracle := true; parse rest)
         | parse ("--require-oracles" :: rest) = (requireOracles := true; parse rest)
         | parse ("--only" :: g :: rest) = (only := SOME g; parse rest)
-        | parse ("--list" :: rest) = (listOnly := true; parse rest)
         | parse ("--arj-bin" :: p :: rest) = (arjBin := (if isExec p then SOME p else NONE); parse rest)
         | parse ("--7z-bin" :: p :: rest) = (z7Bin := (if isExec p then SOME p else NONE); parse rest)
         | parse ("--unar-bin" :: p :: rest) = (unarBin := (if isExec p then SOME p else NONE); parse rest)
@@ -504,7 +461,7 @@ struct
         | parse ("--deark-dir" :: d :: rest) = (corpusDirs := d :: !corpusDirs; parse rest)
         | parse ("--corpus-dir" :: d :: rest) = (corpusDirs := d :: !corpusDirs; parse rest)
         | parse (a :: _) = raise Fail ("arjconf: unknown argument " ^ a)
-      val () = parse args
+      val () = parse (#rest opts)
 
       val allGroups : (string * bool * (unit -> bool * string)) list = [
         ("offline-commons-and-golden", true, checkOfflineGolden),
@@ -515,26 +472,26 @@ struct
         ("oracle-unarj", false, fn () => checkOracleUnarj (!unarjBin))
       ]
     in
-      if !listOnly then
+      if #listOnly opts then
         List.app (fn (nm, _, _) => print (nm ^ "\n")) allGroups
       else
         let
           val selected =
             List.filter (fn (nm, offline, _) =>
               (not (!noOracle) orelse offline) andalso
-              (case !only of NONE => true | SOME want => want = nm)) allGroups
-          val passCnt = ref 0
-          val totalCnt = List.length selected
+              (case !only of NONE => true | SOME want => want = nm) andalso
+              ConfHarness.matchesFilter (opts, nm)) allGroups
+          val tally = ConfHarness.newTally {suite = "arjconf", maxPrint = #maxPrint opts}
           val () =
             List.app (fn (nm, _, runFn) =>
               let val (ok, msg) = runFn ()
               in
-                if ok then (passCnt := !passCnt + 1; print ("PASS " ^ nm ^ ": " ^ msg ^ "\n"))
-                else print ("FAIL " ^ nm ^ ": " ^ msg ^ "\n")
+                if ok then (ConfHarness.recordPass (tally, nm); print ("PASS " ^ nm ^ ": " ^ msg ^ "\n"))
+                else (ConfHarness.recordFail (tally, nm, msg); print ("FAIL " ^ nm ^ ": " ^ msg ^ "\n"))
               end) selected
+          val st = ConfHarness.finish tally
         in
-          print ("SUMMARY arjconf: " ^ Int.toString (!passCnt) ^ "/" ^ Int.toString totalCnt ^ " PASS\n");
-          if !passCnt <> totalCnt then OS.Process.exit OS.Process.failure else ()
+          if OS.Process.isSuccess st then () else OS.Process.exit OS.Process.failure
         end
     end
 end

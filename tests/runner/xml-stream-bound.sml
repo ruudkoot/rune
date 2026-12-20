@@ -7,61 +7,46 @@ struct
   val headerBytes = Byte.stringToBytes "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<stream>\n"
   val footerBytes = Byte.stringToBytes "</stream>\n"
 
-  (* ~16 KiB repeatable chunk of 128 elements (each ~128 bytes => ~16,384 bytes/chunk).
-     16,500 chunks = ~270 MiB (>= 256 MiB = 268,435,456 bytes), > 2.1M elements! *)
+  (* ~16 KiB repeatable chunk of 120 elements (each ~130 bytes => ~15.6 KiB/chunk). *)
   val oneRecord =
     "<record id=\"r0000001\" kind=\"sample\"><title>Streaming XML in bounded memory &amp; constant heap</title><val>1234567890</val></record>\n"
-  val chunkBytes =
-    Byte.stringToBytes (String.concat (List.tabulate (120, fn _ => oneRecord)))
-  val chunkLen = Word8Vector.length chunkBytes
-
-  val targetBytes =
-    case CommandLine.arguments () of
-      [s] => (case Int.fromString s of SOME mb => mb * 1024 * 1024 | NONE => 256 * 1024 * 1024)
-    | _ => 256 * 1024 * 1024
-
-  val targetChunks = (targetBytes + chunkLen - 1) div chunkLen
+  val chunkBytes = Byte.stringToBytes (BombHarness.repeatStr (oneRecord, 120))
 
   fun main () =
     let
-      val stage = ref 0
-      val sentChunks = ref 0
-      val totalBytes = ref 0
-      fun refill () =
-        case !stage of
-          0 =>
-            (stage := 1;
-             totalBytes := !totalBytes + Word8Vector.length headerBytes;
-             SOME (Word8VectorSlice.full headerBytes))
-        | 1 =>
-            if !sentChunks < targetChunks then
-              (sentChunks := !sentChunks + 1;
-               totalBytes := !totalBytes + chunkLen;
-               SOME (Word8VectorSlice.full chunkBytes))
-            else
-              (stage := 2;
-               totalBytes := !totalBytes + Word8Vector.length footerBytes;
-               SOME (Word8VectorSlice.full footerBytes))
-        | _ => NONE
-
+      val targetBytes = BombHarness.parseTargetBytes {
+        defaultBytes = IntInf.fromInt (256 * 1024 * 1024),
+        args = CommandLine.arguments ()
+      }
+      val feed = StreamBound.makeChunkRefill {
+        header = SOME headerBytes,
+        chunk = chunkBytes,
+        footer = SOME footerBytes,
+        targetBytes = targetBytes
+      }
       val cfg = XmlConfig.withLimits XmlConfig.unlimited XmlConfig.default
-      val r = XmlStream.fromChunks cfg refill
+      val r = XmlStream.fromChunks cfg (#refill feed)
       val (elems, maxOff) =
         XmlStream.fold
           (fn (XmlStream.StartElement _, sp, (n, off)) =>
                 (n + 1, IntInf.max (off, #byteOffset (#endPos sp)))
             | (_, sp, (n, off)) => (n, IntInf.max (off, #byteOffset (#endPos sp))))
           (0, IntInf.fromInt 0) r
-      val expectedElems = 1 + targetChunks * 120 * 3
+      val expectedElems = 1 + (#targetChunks feed) * 120 * 3
+      val sent = #totalBytes feed ()
       val ok =
         elems = expectedElems
-        andalso !totalBytes >= targetBytes
-        andalso maxOff >= IntInf.fromInt targetBytes
+        andalso IntInf.>= (sent, targetBytes)
+        andalso IntInf.>= (maxOff, targetBytes)
     in
-      print ((if ok then "PASS" else "FAIL") ^ " xml-stream-bound: bytes=" ^
-             Int.toString (!totalBytes) ^ " elems=" ^ Int.toString elems ^
-             " maxOffset=" ^ IntInf.toString maxOff ^ "\n");
-      if ok then () else OS.Process.exit OS.Process.failure
+      StreamBound.finish {
+        suite = "xml-stream-bound",
+        ok = ok,
+        detail =
+          "bytes=" ^ IntInf.toString sent ^
+          " elems=" ^ Int.toString elems ^
+          " maxOffset=" ^ IntInf.toString maxOff
+      }
     end
 end
 

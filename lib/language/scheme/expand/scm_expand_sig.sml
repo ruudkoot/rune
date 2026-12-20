@@ -11,7 +11,7 @@
    use-site scopes, expand-time `ScmInterp` execution guarded against `call/cc`
    escape, single-step `expand1`, and export metadata for `ScmIface`.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature SCM_EXPAND =
 sig
   (* ---- Exceptions and diagnostics ---- *)

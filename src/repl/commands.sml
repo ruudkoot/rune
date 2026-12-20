@@ -13,8 +13,7 @@ struct
 
   fun paint role s = ReplFront.paint role s
 
-  fun trim (s : string) : string =
-    Substring.string (Substring.dropr Char.isSpace (Substring.dropl Char.isSpace (Substring.full s)))
+  val trim : string -> string = Ascii.trim
 
   (* ---- the settings (:set, :show) ---- *)
 
@@ -50,8 +49,8 @@ struct
              fn v => case v of "on" => ReplDebug.ensure () | "off" => ReplSession.debugging := false
                              | _ => raise Fail ("on or off, not " ^ v))),
        row ("keys", "the editor's keys: emacs, or vi for Vi's modes",
-            (fn () => case !ReplFront.keys of LineEdit.Vi => "vi" | LineEdit.Emacs => "emacs",
-             fn v => case v of "vi" => ReplFront.keys := LineEdit.Vi | "emacs" => ReplFront.keys := LineEdit.Emacs
+            (fn () => ReplFront.Common.keysName (ReplFront.Common.getKeys ()),
+             fn v => case v of "vi" => ReplFront.Common.setKeys LineEdit.Vi | "emacs" => ReplFront.Common.setKeys LineEdit.Emacs
                              | _ => raise Fail ("emacs or vi, not " ^ v))),
        row ("pause", "Ctrl-C pauses the program in the debugger rather than interrupting it",
             (fn () => if !ReplDebug.pauses then "on" else "off",
@@ -336,7 +335,7 @@ struct
        {name = "sh", args = "command", help = "a command of the shell", run = fn a => shell (mustHave ("command", a))},
        {name = "set", args = "setting value", help = "change a setting (:show lists them)",
         run = fn a =>
-                case String.tokens Char.isSpace a of
+                case ReplUtil.splitWords a of
                   n :: _ :: _ => set (n, trim (String.extract (trim a, String.size n + 1, NONE)))
                 | _ => raise Fail "which setting, and what to? (:set depth 10)"},
        {name = "show", args = "", help = "the settings", run = fn _ => say (show ())},

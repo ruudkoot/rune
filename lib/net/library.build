@@ -4,7 +4,7 @@
    files in load order, in the form of lib/basis/library.build. It is
    written on the Basis Library's NetSys extension and on net/addr, and is
    Rune's alone (AGENTS.md). *)
-requires net/addr end
+requires net/addr collections end
 exports (signature NET_ERROR, structure NetError,
          signature NET_DEADLINE, structure NetDeadline,
          signature NET_DRIVER, structure NetDriver,

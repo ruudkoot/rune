@@ -32,22 +32,12 @@
    bin/runevm: every example must print PASS. *)
 structure Basis =
 struct
-  fun env (name, default) = case OS.Process.getEnv name of SOME v => if v = "" then default else v | NONE => default
-  fun exists f = OS.FileSys.access (f, []) handle OS.SysErr _ => false
-  fun read f = (let val s = TextIO.openIn f in TextIO.inputAll s before TextIO.closeIn s end) handle IO.Io _ => ""
-  fun lines s = List.filter (fn l => l <> "") (String.fields (fn c => c = #"\n") s)
+  val env = Sh.env
+  val exists = Sh.exists
+  val read = Sh.read
+  val lines = Sh.lines
 
-  fun sort (xs : string list) =
-    let
-      fun merge ([], ys) = ys
-        | merge (xs, []) = xs
-        | merge (x :: xs, y :: ys) = if y < x then y :: merge (x :: xs, ys) else x :: merge (xs, y :: ys)
-      fun split (x :: y :: rest) = let val (a, b) = split rest in (x :: a, y :: b) end
-        | split xs = (xs, [])
-      fun go [] = []
-        | go [x] = [x]
-        | go xs = let val (a, b) = split xs in merge (go a, go b) end
-    in go xs end
+  fun sort (xs : string list) = ListSort.sort String.compare xs
 
   fun files (dir, suffix) =
     let

@@ -3,7 +3,7 @@
    Congestion Control), RFC 9369 (QUIC v2), and RFC 9221 (Unreliable Datagrams)
    with a sans-I/O protocol core (QuicConn) driving Udp and NetLoop (Quic).
    Rune-only (AGENTS.md). *)
-requires binary digest crypto net/addr net tls end
+requires binary collections digest crypto net/addr net tls end
 exports (signature QUIC_TYPES, structure QuicTypes,
          signature QUIC_CRYPTO, structure QuicCrypto,
          signature QUIC_FRAME, structure QuicFrame,

@@ -20,7 +20,7 @@ struct
     | WriteProcessingInstruction of {target : string, data : string}
 
   type write_options = {
-    encoding : WhatwgEncoding.encoding,
+    encoding : Encoding.scheme,
     escapeNbsp : bool,
     escapeNonAscii : bool,
     minimizeBooleanAttrs : bool,
@@ -28,7 +28,7 @@ struct
   }
 
   val defaultWriteOptions : write_options = {
-    encoding = WhatwgEncoding.Utf8,
+    encoding = Encoding.Utf8,
     escapeNbsp = false,
     escapeNonAscii = false,
     minimizeBooleanAttrs = true,
@@ -42,59 +42,10 @@ struct
   }
 
   fun escapeText (opts : write_options, s : string) : string =
-    let
-      val n = size s
-      val buf = CharBuf.new (n + 16)
-      fun loop i =
-        if i >= n then CharBuf.toString buf
-        else
-          let val c = String.sub (s, i) in
-            if c = #"&" then (CharBuf.pushString (buf, "&amp;"); loop (i + 1))
-            else if c = #"<" then (CharBuf.pushString (buf, "&lt;"); loop (i + 1))
-            else if c = #">" then (CharBuf.pushString (buf, "&gt;"); loop (i + 1))
-            else if #escapeNbsp opts andalso i + 1 < n andalso
-                    String.sub (s, i) = #"\194" andalso String.sub (s, i + 1) = #"\160" then
-              (CharBuf.pushString (buf, "&nbsp;"); loop (i + 2))
-            else if #escapeNonAscii opts andalso ord c >= 128 then
-              let
-                val (cp, width) = case Utf8.decode (s, i) of SOME v => v | NONE => (ord c, 1)
-              in
-                CharBuf.pushString (buf, "&#x" ^ Int.fmt StringCvt.HEX cp ^ ";");
-                loop (i + width)
-              end
-            else
-              (CharBuf.pushChar (buf, c); loop (i + 1))
-          end
-    in
-      loop 0
-    end
+    HtmlTables.escapeTextWith {escapeNbsp = #escapeNbsp opts, escapeNonAscii = #escapeNonAscii opts} s
 
   fun escapeAttr (opts : write_options, s : string) : string =
-    let
-      val n = size s
-      val buf = CharBuf.new (n + 16)
-      fun loop i =
-        if i >= n then CharBuf.toString buf
-        else
-          let val c = String.sub (s, i) in
-            if c = #"&" then (CharBuf.pushString (buf, "&amp;"); loop (i + 1))
-            else if c = #"\"" then (CharBuf.pushString (buf, "&quot;"); loop (i + 1))
-            else if #escapeNbsp opts andalso i + 1 < n andalso
-                    String.sub (s, i) = #"\194" andalso String.sub (s, i + 1) = #"\160" then
-              (CharBuf.pushString (buf, "&nbsp;"); loop (i + 2))
-            else if #escapeNonAscii opts andalso ord c >= 128 then
-              let
-                val (cp, width) = case Utf8.decode (s, i) of SOME v => v | NONE => (ord c, 1)
-              in
-                CharBuf.pushString (buf, "&#x" ^ Int.fmt StringCvt.HEX cp ^ ";");
-                loop (i + width)
-              end
-            else
-              (CharBuf.pushChar (buf, c); loop (i + 1))
-          end
-    in
-      loop 0
-    end
+    HtmlTables.escapeAttrWith {escapeNbsp = #escapeNbsp opts, escapeNonAscii = #escapeNonAscii opts} s
 
   fun formatAttrs (opts : write_options, attrs : (string * string) list) : string =
     String.concat
@@ -118,7 +69,7 @@ struct
       val enc = #encoding opts
     in
       writerToSink opts (fn s =>
-        BinIO.output (strm, WhatwgEncoding.encodeString (enc, WhatwgEncoding.EncodeHtmlNumeric, s)))
+        BinIO.output (strm, Encoding.encodeStringWith (enc, Encoding.EncodeHtmlNumeric, s)))
     end
 
   fun writeEvent (w : writer, ev : write_event) : unit =

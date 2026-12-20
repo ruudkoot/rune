@@ -124,7 +124,7 @@ val liftFromPresentation : MathmlTypes.node -> MathmlTypes.node option
 
 ## See also
 
-[`MATHML_TYPES`](../sig/MATHML_TYPES.md), [`MATHML_EVAL`](../sig/MATHML_EVAL.md), [`MATHML_XML`](../sig/MATHML_XML.md)
+[`MATHML_TYPES`](../sig/MATHML_TYPES.md), `MATHML_EVAL`, [`MATHML_XML`](../sig/MATHML_XML.md)
 
 ---
 

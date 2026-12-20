@@ -18,7 +18,7 @@ The types are this structure's own.
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | `document` | `{baseUri : string option, encoding : WhatwgEncoding.encoding, nodes : Html.doc_node list, quirks : Html.quirks_mode}` |
+| type | `document` | `{baseUri : string option, encoding : Encoding.scheme, nodes : Html.doc_node list, quirks : Html.quirks_mode}` |
 | type | `elem_cursor` | `HtmlCursor.cursor` |
 | val | `matches` | `{activeStates : string list, namespaces : (string option * string) list, targetId : string option} -> CssSelect.complex_selector list * HtmlCursor.cursor -> bool` |
 | val | `queryAll` | `{activeStates : string list, namespaces : (string option * string) list, targetId : string option} -> CssSelect.complex_selector list * document -> HtmlCursor.cursor list` |

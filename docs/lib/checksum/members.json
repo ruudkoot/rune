@@ -1,7 +1,7 @@
 {
  "signatures": {
   "CHECKSUM": {
-   "doc": "Uniform incremental and one-shot byte checksum interface.\n\nImplemented by `Crc8`, `Crc16Ibm`, `Crc16Ccitt`, `Crc16Buypass`, `Crc32`,\n`Crc32Ogg`, `Crc32Bzip2`, `Crc64Xz`, and `Adler32`.\n\n",
+   "doc": "Uniform incremental and one-shot byte checksum interface.\n\nImplemented by `Crc8`, `Crc16Ibm`, `Crc16Ccitt`, `Crc16Buypass`, `Crc32`,\n`Crc32Ogg`, `Crc32Bzip2`, `Crc64Xz`, `Adler32`, `Fnv1a32`, and `Fnv1a64`.\n\n",
    "page": "sig/CHECKSUM.md",
    "members": [
     {
@@ -96,182 +96,86 @@
     }
    ]
   },
-  "FNV1A": {
-   "doc": "Portable 32-bit and 64-bit FNV-1a non-cryptographic hashes (relocated from `lib/digest`).\n\n",
-   "page": "sig/FNV1A.md",
-   "members": [
-    {
-     "kind": "val",
-     "name": "init32",
-     "spec": "val init32 : Word32.word",
-     "doc": "Initial 32-bit FNV-1a offset basis (`0wx811C9DC5`).\n\n",
-     "page": "sig/FNV1A.md#val-init32"
-    },
-    {
-     "kind": "val",
-     "name": "updateByte32",
-     "spec": "val updateByte32 : Word32.word * Word8.word -> Word32.word",
-     "doc": "`updateByte32 (h, b)` updates 32-bit FNV-1a state `h` with byte `b`.\n\n",
-     "page": "sig/FNV1A.md#val-updatebyte32"
-    },
-    {
-     "kind": "val",
-     "name": "updateSlice32",
-     "spec": "val updateSlice32 : Word32.word * Word8VectorSlice.slice -> Word32.word",
-     "doc": "`updateSlice32 (h, sl)` updates 32-bit FNV-1a state `h` over `sl`.\n\n",
-     "page": "sig/FNV1A.md#val-updateslice32"
-    },
-    {
-     "kind": "val",
-     "name": "hash32",
-     "spec": "val hash32 : string -> Word32.word",
-     "doc": "`hash32 s` computes the 32-bit FNV-1a hash of string `s`.\n\n**Example** `Fnv1a.hash32 \"\" = Fnv1a.init32`\n\n",
-     "page": "sig/FNV1A.md#val-hash32"
-    },
-    {
-     "kind": "val",
-     "name": "hashBytes32",
-     "spec": "val hashBytes32 : Word8Vector.vector -> Word32.word",
-     "doc": "`hashBytes32 v` computes the 32-bit FNV-1a hash of `v`.\n\n",
-     "page": "sig/FNV1A.md#val-hashbytes32"
-    },
-    {
-     "kind": "val",
-     "name": "init64",
-     "spec": "val init64 : Word64.word",
-     "doc": "Initial 64-bit FNV-1a offset basis (`0wxCBF29CE484222325`).\n\n",
-     "page": "sig/FNV1A.md#val-init64"
-    },
-    {
-     "kind": "val",
-     "name": "updateByte64",
-     "spec": "val updateByte64 : Word64.word * Word8.word -> Word64.word",
-     "doc": "`updateByte64 (h, b)` updates 64-bit FNV-1a state `h` with byte `b`.\n\n",
-     "page": "sig/FNV1A.md#val-updatebyte64"
-    },
-    {
-     "kind": "val",
-     "name": "updateSlice64",
-     "spec": "val updateSlice64 : Word64.word * Word8VectorSlice.slice -> Word64.word",
-     "doc": "`updateSlice64 (h, sl)` updates 64-bit FNV-1a state `h` over `sl`.\n\n",
-     "page": "sig/FNV1A.md#val-updateslice64"
-    },
-    {
-     "kind": "val",
-     "name": "hash64",
-     "spec": "val hash64 : string -> Word64.word",
-     "doc": "`hash64 s` computes the 64-bit FNV-1a hash of string `s`.\n\n**Example** `Fnv1a.hash64 \"\" = Fnv1a.init64`\n\n",
-     "page": "sig/FNV1A.md#val-hash64"
-    },
-    {
-     "kind": "val",
-     "name": "hashBytes64",
-     "spec": "val hashBytes64 : Word8Vector.vector -> Word64.word",
-     "doc": "`hashBytes64 v` computes the 64-bit FNV-1a hash of `v`.\n\n",
-     "page": "sig/FNV1A.md#val-hashbytes64"
-    }
-   ]
-  },
-  "MURMUR2": {
-   "doc": "32-bit MurmurHash2 non-cryptographic hash (relocated from `lib/digest`).\n\n",
-   "page": "sig/MURMUR2.md",
-   "members": [
-    {
-     "kind": "val",
-     "name": "hash",
-     "spec": "val hash : {seed : Word32.word, data : Word8Vector.vector} -> Word32.word",
-     "doc": "`hash {seed, data}` computes the 32-bit MurmurHash2 of byte vector `data` with `seed`.\n\n**Example** `Murmur2.hash {seed = 0w0, data = Byte.stringToBytes \"\"} = 0w0`\n\n",
-     "page": "sig/MURMUR2.md#val-hash"
-    },
-    {
-     "kind": "val",
-     "name": "hashSlice",
-     "spec": "val hashSlice : {seed : Word32.word, slice : Word8VectorSlice.slice} -> Word32.word",
-     "doc": "`hashSlice {seed, slice}` computes the 32-bit MurmurHash2 of slice `slice` with `seed`.\n\n",
-     "page": "sig/MURMUR2.md#val-hashslice"
-    },
-    {
-     "kind": "val",
-     "name": "hashString",
-     "spec": "val hashString : {seed : Word32.word, data : string} -> Word32.word",
-     "doc": "`hashString {seed, data}` computes the 32-bit MurmurHash2 of string `data` with `seed`.\n\n",
-     "page": "sig/MURMUR2.md#val-hashstring"
-    }
-   ]
-  },
-  "XXHASH": {
-   "doc": "Seeded streaming and one-shot xxHash (`Xxh32` for LZ4, `Xxh64` for Zstandard).\n\n",
-   "page": "sig/XXHASH.md",
+  "SEEDED_HASH": {
+   "doc": "Harmonized seeded non-cryptographic hash interface (`Xxh32`, `Xxh64`, `Murmur2`),\nuniformly `Word8Vector.vector`\\-primary with `(seed, data)` tuple arguments.\n\n",
+   "page": "sig/SEEDED_HASH.md",
    "members": [
     {
      "kind": "type",
      "name": "state",
      "spec": "type state",
-     "doc": "Mutable or persistent streaming xxHash accumulator.\n\n",
-     "page": "sig/XXHASH.md#type-state"
+     "doc": "Streaming accumulator state (for streaming algorithms) or buffered byte state.\n\n",
+     "page": "sig/SEEDED_HASH.md#type-state"
     },
     {
      "kind": "eqtype",
-     "name": "digest",
-     "spec": "eqtype digest",
-     "doc": "Output hash word (`Word32.word` for `Xxh32`, `Word64.word` for `Xxh64`).\n\n",
-     "page": "sig/XXHASH.md#type-digest"
+     "name": "value",
+     "spec": "eqtype value",
+     "doc": "Output hash word (`Word32.word` or `Word64.word`).\n\n",
+     "page": "sig/SEEDED_HASH.md#type-value"
     },
     {
      "kind": "val",
      "name": "init",
-     "spec": "val init : digest -> state",
-     "doc": "`init seed` initializes a streaming xxHash state with `seed`.\n\n",
-     "page": "sig/XXHASH.md#val-init"
+     "spec": "val init : value -> state",
+     "doc": "`init seed` initializes a streaming hash state with `seed`.\n\n",
+     "page": "sig/SEEDED_HASH.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "updateByte",
+     "spec": "val updateByte : state * Word8.word -> state",
+     "doc": "`updateByte (st, b)` absorbs byte `b` into `st`.\n\n",
+     "page": "sig/SEEDED_HASH.md#val-updatebyte"
     },
     {
      "kind": "val",
      "name": "updateSlice",
      "spec": "val updateSlice : state * Word8VectorSlice.slice -> state",
      "doc": "`updateSlice (st, sl)` absorbs slice `sl` into `st`.\n\n",
-     "page": "sig/XXHASH.md#val-updateslice"
+     "page": "sig/SEEDED_HASH.md#val-updateslice"
     },
     {
      "kind": "val",
      "name": "update",
      "spec": "val update : state * Word8Vector.vector -> state",
      "doc": "`update (st, v)` absorbs vector `v` into `st`.\n\n",
-     "page": "sig/XXHASH.md#val-update"
+     "page": "sig/SEEDED_HASH.md#val-update"
     },
     {
      "kind": "val",
      "name": "updateArraySlice",
      "spec": "val updateArraySlice : state * Word8ArraySlice.slice -> state",
      "doc": "`updateArraySlice (st, sl)` absorbs mutable slice `sl` into `st`.\n\n",
-     "page": "sig/XXHASH.md#val-updatearrayslice"
+     "page": "sig/SEEDED_HASH.md#val-updatearrayslice"
     },
     {
      "kind": "val",
      "name": "finish",
-     "spec": "val finish : state -> digest",
-     "doc": "`finish st` returns the finalized xxHash digest without mutating earlier snapshots.\n\n",
-     "page": "sig/XXHASH.md#val-finish"
+     "spec": "val finish : state -> value",
+     "doc": "`finish st` returns the finalized hash word without mutating earlier snapshots.\n\n",
+     "page": "sig/SEEDED_HASH.md#val-finish"
     },
     {
      "kind": "val",
      "name": "hash",
-     "spec": "val hash : digest * Word8Vector.vector -> digest",
-     "doc": "`hash (seed, v)` computes the one-shot xxHash of `v` with `seed`.\n\n**Example** `Xxh32.hash (0w0, Byte.stringToBytes \"\") = 0wx02CC5D05`\n\n",
-     "page": "sig/XXHASH.md#val-hash"
+     "spec": "val hash : value * Word8Vector.vector -> value",
+     "doc": "`hash (seed, v)` computes the one-shot seeded hash of byte vector `v`.\n\n**Example** `Murmur2.hash (0w0, Byte.stringToBytes \"\") = 0w0`\n\n",
+     "page": "sig/SEEDED_HASH.md#val-hash"
     },
     {
      "kind": "val",
      "name": "hashSlice",
-     "spec": "val hashSlice : digest * Word8VectorSlice.slice -> digest",
-     "doc": "`hashSlice (seed, sl)` computes the one-shot xxHash of `sl` with `seed`.\n\n",
-     "page": "sig/XXHASH.md#val-hashslice"
+     "spec": "val hashSlice : value * Word8VectorSlice.slice -> value",
+     "doc": "`hashSlice (seed, sl)` computes the one-shot seeded hash of slice `sl`.\n\n",
+     "page": "sig/SEEDED_HASH.md#val-hashslice"
     },
     {
      "kind": "val",
      "name": "hashString",
-     "spec": "val hashString : digest * string -> digest",
-     "doc": "`hashString (seed, s)` computes the one-shot xxHash of raw bytes of `s` with `seed`.\n\n",
-     "page": "sig/XXHASH.md#val-hashstring"
+     "spec": "val hashString : value * string -> value",
+     "doc": "`hashString (seed, s)` computes the one-shot seeded hash of raw bytes of `s`.\n\n",
+     "page": "sig/SEEDED_HASH.md#val-hashstring"
     }
    ]
   }
@@ -286,9 +190,10 @@
   "Crc32Ogg": "CHECKSUM",
   "Crc64Xz": "CHECKSUM",
   "Crc8": "CHECKSUM",
-  "Fnv1a": "FNV1A",
-  "Murmur2": "MURMUR2",
-  "Xxh32": "XXHASH",
-  "Xxh64": "XXHASH"
+  "Fnv1a32": "CHECKSUM",
+  "Fnv1a64": "CHECKSUM",
+  "Murmur2": "SEEDED_HASH",
+  "Xxh32": "SEEDED_HASH",
+  "Xxh64": "SEEDED_HASH"
  }
 }

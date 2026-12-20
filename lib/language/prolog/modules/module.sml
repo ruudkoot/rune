@@ -523,7 +523,7 @@ struct
         let
           val m = newModBuilder (name, file, #ops (#parserState (#cfg sess)))
         in
-          #mods sess := (!(#mods sess)) @ [m];
+          #mods sess := m :: (!(#mods sess));
           m
         end
 
@@ -645,7 +645,7 @@ struct
       NONE => []
     | SOME sb =>
         let
-          val srcOps = !(#directOpExports sb)
+          val srcOps = List.rev (!(#directOpExports sb))
         in
           case mode of
             Iso13211_2 => srcOps
@@ -694,7 +694,7 @@ struct
         (fn (pi : pending_import, acc) =>
           #1 (mergeImportedOps (sess, acc, #fromModule pi, #filter pi, sp)))
         base
-        (!(#pendingImports mb))
+        (List.rev (!(#pendingImports mb)))
     end
 
   (* Collect any PIs declared inside dynamic/multifile/discontiguous/table/chr_constraint *)
@@ -742,23 +742,41 @@ struct
 
   fun addUniquePi (r : pi list ref, p : pi) =
     if List.exists (fn x => piEq (x, p)) (!r) then ()
-    else r := (!r) @ [p]
+    else r := p :: (!r)
 
-  fun appendRef (r : 'a list ref, x : 'a) = r := (!r) @ [x]
+  fun prependRef (r : 'a list ref, x : 'a) = r := x :: (!r)
 
-  fun appendListRef (r : 'a list ref, xs : 'a list) = r := (!r) @ xs
+  fun prependListRef (r : 'a list ref, xs : 'a list) = r := List.revAppend (xs, !r)
 
   (* Phase 1: load and process items/sources into module builders. *)
-  fun processFileSource (sess : session, file : string, src : string) : string =
+  fun processFileCore (sess : session, file : string,
+                       input : {src : string} option,
+                       itemsOpt : A.program_item list option) : string =
     let
       val baseState = #parserState (#cfg sess)
-      val curParser = ref baseState
+      val curParserOpt : P.state ref option =
+        case itemsOpt of
+          NONE => SOME (ref baseState)
+        | SOME _ => NONE
       val isoBlock = ref InUser
       val quintusMod : string option ref = ref NONE
       val quintusSawClause = ref false
       val firstIsoMod : string option ref = ref NONE
 
       val () = registerLoadedFile (sess, file, "user")
+
+      fun curOps (mbOpt : mod_builder option) : O.table =
+        case curParserOpt of
+          SOME cp => #ops (!cp)
+        | NONE =>
+            (case mbOpt of
+               SOME mb => !(#ops mb)
+             | NONE => #ops baseState)
+
+      fun setParserOps (ops' : O.table) : unit =
+        case curParserOpt of
+          SOME cp => cp := {ops = ops', lexer = #lexer (!cp)}
+        | NONE => ()
 
       fun currentModName () =
         case #mode (#cfg sess) of
@@ -784,7 +802,7 @@ struct
         | SOME (resolvedPath, content) =>
             (case lookupLoadedFile (sess, resolvedPath) of
                SOME modName => modName
-             | NONE => processFileSource (sess, resolvedPath, content))
+             | NONE => processFileCore (sess, resolvedPath, SOME {src = content}, NONE))
 
       fun processInclude (spec : A.term, sp : S.span) =
         case resolveFileSpec (#cfg sess, file, spec, sp) of
@@ -797,18 +815,28 @@ struct
               let
                 val oldStack = !(#includeStack sess)
                 val () = #includeStack sess := resolvedPath :: oldStack
-                val text = S.text {file = resolvedPath, bytes = content}
-                fun incLoop lexSt =
-                  case P.parseTermPrefix (!curParser, lexSt) of
-                    NONE => ()
-                  | SOME (term, nextLex) =>
-                      (processTerm term; incLoop nextLex)
-                val () =
-                  (incLoop (L.init text);
-                   #includeStack sess := oldStack)
-                  handle e => (#includeStack sess := oldStack; raise e)
+                fun runInc () =
+                  case curParserOpt of
+                    SOME cp =>
+                      let
+                        val text = S.text {file = resolvedPath, bytes = content}
+                        fun incLoop lexSt =
+                          case P.parseTermPrefix (!cp, lexSt) of
+                            NONE => ()
+                          | SOME (term, nextLex) =>
+                              (processTerm term; incLoop nextLex)
+                      in
+                        incLoop (L.init text)
+                      end
+                  | NONE =>
+                      let
+                        val (incItems, _) = P.parseFile (baseState, resolvedPath, content)
+                      in
+                        List.app stepItem incItems
+                      end
               in
-                ()
+                (runInc (); #includeStack sess := oldStack)
+                handle e => (#includeStack sess := oldStack; raise e)
               end
 
       and processDirective (goal : A.term, sp : S.span) =
@@ -840,7 +868,7 @@ struct
                                   (case !firstIsoMod of
                                      NONE => firstIsoMod := SOME mName
                                    | SOME _ => ());
-                                  curParser := {ops = #ops baseState, lexer = #lexer (!curParser)})
+                                  setParserOps (#ops baseState))
                              end
                          | _ => modErr (A.spanOf modTerm, "type_error", "module name must be an atom"))
                     | _ =>
@@ -856,7 +884,7 @@ struct
                       (InInterface (openMod, _), A.Atom (mName, _)) =>
                         if openMod = mName then
                           (isoBlock := InUser;
-                           curParser := {ops = #ops baseState, lexer = #lexer (!curParser)})
+                           setParserOps (#ops baseState))
                         else
                           modErr (dsp, "domain_error",
                                   "end_module(" ^ mName ^ ") does not match module(" ^ openMod ^ ")")
@@ -877,12 +905,16 @@ struct
                            A.Atom (mName, _) =>
                              let
                                val mb = getOrCreateBuilder (sess, mName, file)
-                               val bodyOps = computeBodyOps (sess, mb, dsp)
                              in
                                #hasBody mb := true;
-                               #ops mb := bodyOps;
-                               isoBlock := InBody (mName, dsp);
-                               curParser := {ops = bodyOps, lexer = #lexer (!curParser)}
+                               (case curParserOpt of
+                                  SOME cp =>
+                                    let val bodyOps = computeBodyOps (sess, mb, dsp) in
+                                      #ops mb := bodyOps;
+                                      cp := {ops = bodyOps, lexer = #lexer (!cp)}
+                                    end
+                                | NONE => ());
+                               isoBlock := InBody (mName, dsp)
                              end
                          | _ => modErr (A.spanOf modTerm, "type_error", "body module name must be an atom"))
                     | _ =>
@@ -898,7 +930,7 @@ struct
                       (InBody (openMod, _), A.Atom (mName, _)) =>
                         if openMod = mName then
                           (isoBlock := InUser;
-                           curParser := {ops = #ops baseState, lexer = #lexer (!curParser)})
+                           setParserOps (#ops baseState))
                         else
                           modErr (dsp, "domain_error",
                                   "end_body(" ^ mName ^ ") does not match body(" ^ openMod ^ ")")
@@ -934,15 +966,15 @@ struct
                                          SOME {priority = priority, fixity = fixity, name = name}
                                      | ExportPred _ => NONE)
                                    expSpecs
-                               val ops' = applyOpEntries (#ops (!curParser), opEntries, dsp)
+                               val ops' = applyOpEntries (curOps NONE, opEntries, dsp)
                              in
                                #hasInterface mb := true;
                                #hasBody mb := true;
                                #file mb := file;
-                               appendListRef (#directExports mb, expSpecs);
-                               appendListRef (#directOpExports mb, opEntries);
+                               prependListRef (#directExports mb, expSpecs);
+                               prependListRef (#directOpExports mb, opEntries);
                                #ops mb := ops';
-                               curParser := {ops = ops', lexer = #lexer (!curParser)};
+                               setParserOps ops';
                                quintusMod := SOME mName;
                                registerLoadedFile (sess, file, mName)
                              end
@@ -966,13 +998,17 @@ struct
                        (fn s =>
                          let
                            val targetMod = loadExternalFile (s, dsp)
-                           val (ops', _) = mergeImportedOps (sess, #ops (!curParser), targetMod, FiltAll, dsp)
                          in
-                           appendRef (#pendingImports mb,
-                                      {fromModule = targetMod, filter = FiltAll,
-                                       isReexport = false, span = dsp});
-                           #ops mb := ops';
-                           curParser := {ops = ops', lexer = #lexer (!curParser)}
+                           prependRef (#pendingImports mb,
+                                       {fromModule = targetMod, filter = FiltAll,
+                                        isReexport = false, span = dsp});
+                           case curParserOpt of
+                             SOME cp =>
+                               let val (ops', _) = mergeImportedOps (sess, #ops (!cp), targetMod, FiltAll, dsp) in
+                                 #ops mb := ops';
+                                 cp := {ops = ops', lexer = #lexer (!cp)}
+                               end
+                           | NONE => ()
                          end)
                        specs
                    end)
@@ -988,13 +1024,17 @@ struct
                      val mb = getOrCreateBuilder (sess, currentModName (), file)
                      val targetMod = loadExternalFile (specTerm, dsp)
                      val filt = parseQuintusImportFilter impTerm
-                     val (ops', _) = mergeImportedOps (sess, #ops (!curParser), targetMod, filt, dsp)
                    in
-                     appendRef (#pendingImports mb,
-                                {fromModule = targetMod, filter = filt,
-                                 isReexport = false, span = dsp});
-                     #ops mb := ops';
-                     curParser := {ops = ops', lexer = #lexer (!curParser)}
+                     prependRef (#pendingImports mb,
+                                 {fromModule = targetMod, filter = filt,
+                                  isReexport = false, span = dsp});
+                     case curParserOpt of
+                       SOME cp =>
+                         let val (ops', _) = mergeImportedOps (sess, #ops (!cp), targetMod, filt, dsp) in
+                           #ops mb := ops';
+                           cp := {ops = ops', lexer = #lexer (!cp)}
+                         end
+                     | NONE => ()
                    end)
 
             (* :- export(PIList). *)
@@ -1013,12 +1053,16 @@ struct
                           SOME {priority = priority, fixity = fixity, name = name}
                       | ExportPred _ => NONE)
                     expSpecs
-                val ops' = applyOpEntries (#ops (!curParser), opEntries, dsp)
               in
-                appendListRef (#directExports mb, expSpecs);
-                appendListRef (#directOpExports mb, opEntries);
-                #ops mb := ops';
-                curParser := {ops = ops', lexer = #lexer (!curParser)}
+                prependListRef (#directExports mb, expSpecs);
+                prependListRef (#directOpExports mb, opEntries);
+                case curParserOpt of
+                  SOME cp =>
+                    let val ops' = applyOpEntries (#ops (!cp), opEntries, dsp) in
+                      #ops mb := ops';
+                      cp := {ops = ops', lexer = #lexer (!cp)}
+                    end
+                | NONE => ()
               end
 
             (* ISO 13211-2: :- import(M2, PIList). *)
@@ -1031,12 +1075,16 @@ struct
                   | _ => modErr (A.spanOf modTerm, "type_error", "import/2 module name must be an atom")
                 val items = parseIsoPiList pisTerm
                 val filt = FiltSelected items
-                val (ops', _) = mergeImportedOps (sess, #ops (!curParser), fromMod, filt, dsp)
               in
-                appendRef (#pendingImports mb,
-                           {fromModule = fromMod, filter = filt, isReexport = false, span = dsp});
-                #ops mb := ops';
-                curParser := {ops = ops', lexer = #lexer (!curParser)}
+                prependRef (#pendingImports mb,
+                            {fromModule = fromMod, filter = filt, isReexport = false, span = dsp});
+                case curParserOpt of
+                  SOME cp =>
+                    let val (ops', _) = mergeImportedOps (sess, #ops (!cp), fromMod, filt, dsp) in
+                      #ops mb := ops';
+                      cp := {ops = ops', lexer = #lexer (!cp)}
+                    end
+                | NONE => ()
               end
 
             (* Quintus: :- reexport(FileSpec). *)
@@ -1057,15 +1105,20 @@ struct
                        (fn s =>
                          let
                            val targetMod = loadExternalFile (s, dsp)
-                           val (ops', reexpOps) =
-                             mergeImportedOps (sess, #ops (!curParser), targetMod, FiltAll, dsp)
                          in
-                           appendRef (#pendingImports mb,
-                                      {fromModule = targetMod, filter = FiltAll,
-                                       isReexport = true, span = dsp});
-                           appendListRef (#directOpExports mb, reexpOps);
-                           #ops mb := ops';
-                           curParser := {ops = ops', lexer = #lexer (!curParser)}
+                           prependRef (#pendingImports mb,
+                                       {fromModule = targetMod, filter = FiltAll,
+                                        isReexport = true, span = dsp});
+                           case curParserOpt of
+                             SOME cp =>
+                               let
+                                 val (ops', reexpOps) = mergeImportedOps (sess, #ops (!cp), targetMod, FiltAll, dsp)
+                               in
+                                 prependListRef (#directOpExports mb, reexpOps);
+                                 #ops mb := ops';
+                                 cp := {ops = ops', lexer = #lexer (!cp)}
+                               end
+                           | NONE => ()
                          end)
                        specs
                    end)
@@ -1088,30 +1141,42 @@ struct
                        | _ => modErr (A.spanOf firstArg, "type_error",
                                       "reexport/2 module name must be an atom")
                      val items = parseIsoPiList secondArg
-                     val (ops', reexpOps) =
-                       mergeImportedOps (sess, #ops (!curParser), fromMod, FiltSelected items, dsp)
                    in
-                     appendRef (#pendingImports mb,
-                                {fromModule = fromMod, filter = FiltSelected items,
-                                 isReexport = true, span = dsp});
-                     appendListRef (#directOpExports mb, reexpOps);
-                     #ops mb := ops';
-                     curParser := {ops = ops', lexer = #lexer (!curParser)}
+                     prependRef (#pendingImports mb,
+                                 {fromModule = fromMod, filter = FiltSelected items,
+                                  isReexport = true, span = dsp});
+                     case curParserOpt of
+                       SOME cp =>
+                         let
+                           val (ops', reexpOps) =
+                             mergeImportedOps (sess, #ops (!cp), fromMod, FiltSelected items, dsp)
+                         in
+                           prependListRef (#directOpExports mb, reexpOps);
+                           #ops mb := ops';
+                           cp := {ops = ops', lexer = #lexer (!cp)}
+                         end
+                     | NONE => ()
                    end
                | Quintus =>
                    let
                      val mb = getOrCreateBuilder (sess, currentModName (), file)
                      val targetMod = loadExternalFile (firstArg, dsp)
                      val filt = parseQuintusImportFilter secondArg
-                     val (ops', reexpOps) =
-                       mergeImportedOps (sess, #ops (!curParser), targetMod, filt, dsp)
                    in
-                     appendRef (#pendingImports mb,
-                                {fromModule = targetMod, filter = filt,
-                                 isReexport = true, span = dsp});
-                     appendListRef (#directOpExports mb, reexpOps);
-                     #ops mb := ops';
-                     curParser := {ops = ops', lexer = #lexer (!curParser)}
+                     prependRef (#pendingImports mb,
+                                 {fromModule = targetMod, filter = filt,
+                                  isReexport = true, span = dsp});
+                     case curParserOpt of
+                       SOME cp =>
+                         let
+                           val (ops', reexpOps) =
+                             mergeImportedOps (sess, #ops (!cp), targetMod, filt, dsp)
+                         in
+                           prependListRef (#directOpExports mb, reexpOps);
+                           #ops mb := ops';
+                           cp := {ops = ops', lexer = #lexer (!cp)}
+                         end
+                     | NONE => ()
                    end)
 
             (* :- meta_predicate(Specs). *)
@@ -1120,7 +1185,7 @@ struct
                 val mb = getOrCreateBuilder (sess, currentModName (), file)
                 val specs = List.map parseMetaSpec (splitCommaOrList arg)
               in
-                appendListRef (#metaPreds mb, specs)
+                prependListRef (#metaPreds mb, specs)
               end
 
             (* Quintus: :- module_transparent(PIs). *)
@@ -1137,7 +1202,7 @@ struct
                      List.app
                        (fn p =>
                          (addUniquePi (#transparentPis mb, p);
-                          appendRef (#directives mb, DirTransparent (p, dsp))))
+                          prependRef (#directives mb, DirTransparent (p, dsp))))
                        pis
                    end)
 
@@ -1146,21 +1211,21 @@ struct
               let
                 val mb = getOrCreateBuilder (sess, currentModName (), file)
                 val entries = parseOpSpec (p, f, n, dsp)
-                val ops' = applyOpEntries (#ops (!curParser), entries, dsp)
+                val ops' = applyOpEntries (curOps (SOME mb), entries, dsp)
                 val isExportedOp = inIsoInterface ()
               in
                 #ops mb := ops';
-                curParser := {ops = ops', lexer = #lexer (!curParser)};
+                setParserOps ops';
                 if isExportedOp then
-                  (appendListRef (#directOpExports mb, entries);
-                   appendListRef (#directExports mb,
+                  (prependListRef (#directOpExports mb, entries);
+                   prependListRef (#directExports mb,
                      List.map (fn {priority, fixity, name} =>
                        ExportOp {priority = priority, fixity = fixity, name = name, span = dsp})
                        entries))
                 else ();
                 List.app
                   (fn {priority, fixity, name} =>
-                    appendRef (#directives mb,
+                    prependRef (#directives mb,
                       DirOp {priority = priority, fixity = fixity, name = name,
                              exported = isExportedOp, span = dsp}))
                   entries
@@ -1191,7 +1256,7 @@ struct
                   (fn (p, rawOpt) =>
                     (addUniquePi (#dynamicPis mb, p);
                      addUniquePi (#declaredPis mb, p);
-                     appendRef (#directives mb, DirDynamic (p, rawOpt, dsp))))
+                     prependRef (#directives mb, DirDynamic (p, rawOpt, dsp))))
                   entries
               end
 
@@ -1205,7 +1270,7 @@ struct
                   (fn p =>
                     (addUniquePi (#multifilePis mb, p);
                      addUniquePi (#declaredPis mb, p);
-                     appendRef (#directives mb, DirMultifile (p, dsp))))
+                     prependRef (#directives mb, DirMultifile (p, dsp))))
                   pis
               end
 
@@ -1218,7 +1283,7 @@ struct
                 List.app
                   (fn p =>
                     (addUniquePi (#discontiguousPis mb, p);
-                     appendRef (#directives mb, DirDiscontiguous (p, dsp))))
+                     prependRef (#directives mb, DirDiscontiguous (p, dsp))))
                   pis
               end
 
@@ -1232,7 +1297,7 @@ struct
                   else ()
                 val mb = getOrCreateBuilder (sess, currentModName (), file)
               in
-                appendRef (#directives mb, DirInit (initGoal, dsp))
+                prependRef (#directives mb, DirInit (initGoal, dsp))
               end
 
             (* :- table(Spec). *)
@@ -1246,7 +1311,7 @@ struct
                   val pis = extractTablePis arg
                 in
                   List.app (fn p => addUniquePi (#declaredPis mb, p)) pis;
-                  appendRef (#directives mb, DirTable (arg, dsp))
+                  prependRef (#directives mb, DirTable (arg, dsp))
                 end
 
             (* :- chr_constraint/1, chr_type/1, chr_option/2 *)
@@ -1260,7 +1325,7 @@ struct
                   val pis = extractChrPis arg
                 in
                   List.app (fn p => addUniquePi (#declaredPis mb, p)) pis;
-                  appendRef (#directives mb, DirChrConstraint (arg, dsp))
+                  prependRef (#directives mb, DirChrConstraint (arg, dsp))
                 end
           | A.Compound ("chr_type", [arg], dsp) =>
               if not (#allowChr (#ext sess)) then
@@ -1268,7 +1333,7 @@ struct
                         "chr_type/1 directive is disabled in strict ISO mode (enable --ext=chr)")
               else
                 let val mb = getOrCreateBuilder (sess, currentModName (), file) in
-                  appendRef (#directives mb, DirChrType (arg, dsp))
+                  prependRef (#directives mb, DirChrType (arg, dsp))
                 end
           | A.Compound ("chr_option", [k, v], dsp) =>
               if not (#allowChr (#ext sess)) then
@@ -1276,7 +1341,7 @@ struct
                         "chr_option/2 directive is disabled in strict ISO mode (enable --ext=chr)")
               else
                 let val mb = getOrCreateBuilder (sess, currentModName (), file) in
-                  appendRef (#directives mb, DirChrOption (k, v, dsp))
+                  prependRef (#directives mb, DirChrOption (k, v, dsp))
                 end
 
             (* :- set_prolog_flag(Flag, Val). *)
@@ -1284,8 +1349,10 @@ struct
               let
                 val mb = getOrCreateBuilder (sess, currentModName (), file)
               in
-                curParser := applyLiveFlag (!curParser, flagName, valTerm, dsp);
-                appendRef (#directives mb, DirFlag (flagName, valTerm, dsp))
+                (case curParserOpt of
+                   SOME cp => cp := applyLiveFlag (!cp, flagName, valTerm, dsp)
+                 | NONE => ());
+                prependRef (#directives mb, DirFlag (flagName, valTerm, dsp))
               end
 
             (* :- char_conversion(C1, C2). *)
@@ -1293,13 +1360,17 @@ struct
               let
                 val mb = getOrCreateBuilder (sess, currentModName (), file)
               in
-                curParser := applyLiveCharConv (!curParser, s1, s2, dsp);
-                appendRef (#directives mb, DirOther (goal, dsp))
+                (case curParserOpt of
+                   SOME cp =>
+                     (cp := applyLiveCharConv (!cp, s1, s2, dsp);
+                      prependRef (#directives mb, DirOther (goal, dsp)))
+                 | NONE =>
+                     prependRef (#directives mb, DirOther (goal, sp)))
               end
 
           | _ =>
               let val mb = getOrCreateBuilder (sess, currentModName (), file) in
-                appendRef (#directives mb, DirOther (goal, sp))
+                prependRef (#directives mb, DirOther (goal, sp))
               end
         end
 
@@ -1311,7 +1382,7 @@ struct
             val mb = getOrCreateBuilder (sess, currentModName (), file)
           in
             quintusSawClause := true;
-            appendRef (#rawClauses mb, (term, sp))
+            prependRef (#rawClauses mb, (term, sp))
           end
 
       and processTerm term =
@@ -1319,14 +1390,26 @@ struct
           A.Compound (":-", [goal], sp) => processDirective (goal, sp)
         | _ => processClause (term, A.spanOf term)
 
-      val text = S.text {file = file, bytes = src}
-      fun loop lexSt =
-        case P.parseTermPrefix (!curParser, lexSt) of
-          NONE => ()
-        | SOME (term, nextLex) =>
-            (processTerm term; loop nextLex)
+      and stepItem item =
+        case item of
+          A.Clause (term, sp) => processClause (term, sp)
+        | A.Directive (goal, sp) => processDirective (goal, sp)
 
-      val () = loop (L.init text)
+      val () =
+        case (input, itemsOpt) of
+          (SOME {src}, NONE) =>
+            let
+              val cp = valOf curParserOpt
+              val text = S.text {file = file, bytes = src}
+              fun loop lexSt =
+                case P.parseTermPrefix (!cp, lexSt) of
+                  NONE => ()
+                | SOME (term, nextLex) => (processTerm term; loop nextLex)
+            in
+              loop (L.init text)
+            end
+        | (NONE, SOME items) => List.app stepItem items
+        | _ => ()
 
       val () =
         case !isoBlock of
@@ -1355,427 +1438,11 @@ struct
       primaryMod
     end
 
+  fun processFileSource (sess : session, file : string, src : string) : string =
+    processFileCore (sess, file, SOME {src = src}, NONE)
+
   fun processPreParsedItems (sess : session, file : string, items : A.program_item list) : string =
-    let
-      (* Reuse the exact same directive/clause logic on pre-parsed items! *)
-      val baseState = #parserState (#cfg sess)
-      val isoBlock = ref InUser
-      val quintusMod : string option ref = ref NONE
-      val quintusSawClause = ref false
-      val firstIsoMod : string option ref = ref NONE
-      val () = registerLoadedFile (sess, file, "user")
-
-      fun currentModName () =
-        case #mode (#cfg sess) of
-          Iso13211_2 =>
-            (case !isoBlock of
-               InUser => "user"
-             | InInterface (m, _) => m
-             | InBody (m, _) => m)
-        | Quintus =>
-            (case !quintusMod of SOME m => m | NONE => "user")
-
-      fun inIsoInterface () =
-        case (!isoBlock, #mode (#cfg sess)) of
-          (InInterface _, Iso13211_2) => true
-        | _ => false
-
-      fun loadExternal (spec, sp) =
-        case resolveFileSpec (#cfg sess, file, spec, sp) of
-          NONE => modErr (sp, "existence_error", "cannot locate source file for directive")
-        | SOME (resolvedPath, content) =>
-            (case lookupLoadedFile (sess, resolvedPath) of
-               SOME modName => modName
-             | NONE => processFileSource (sess, resolvedPath, content))
-
-      fun stepItem item =
-        case item of
-          A.Clause (term, sp) =>
-            if inIsoInterface () then
-              modErr (sp, "permission_error",
-                      "clauses are not permitted inside an ISO module interface")
-            else
-              let val mb = getOrCreateBuilder (sess, currentModName (), file) in
-                quintusSawClause := true;
-                appendRef (#rawClauses mb, (term, sp))
-              end
-        | A.Directive (goal, sp) =>
-            let val mode = #mode (#cfg sess) in
-              case goal of
-                A.Compound ("module", [modTerm], dsp) =>
-                  (case mode of
-                     Quintus =>
-                       modErr (dsp, "permission_error",
-                               "ISO 13211-2 module/1 is not permitted under --modules=quintus; use module/2")
-                   | Iso13211_2 =>
-                       (case (!isoBlock, modTerm) of
-                          (InUser, A.Atom (mName, _)) =>
-                            let val mb = getOrCreateBuilder (sess, mName, file) in
-                              if !(#hasInterface mb) andalso mName <> "user" then
-                                modErr (dsp, "permission_error",
-                                        "duplicate module interface for '" ^ mName ^ "'")
-                              else
-                                (#hasInterface mb := true;
-                                 #file mb := file;
-                                 isoBlock := InInterface (mName, dsp);
-                                 case !firstIsoMod of NONE => firstIsoMod := SOME mName | SOME _ => ())
-                            end
-                        | (InUser, _) =>
-                            modErr (A.spanOf modTerm, "type_error", "module name must be an atom")
-                        | _ =>
-                            modErr (dsp, "syntax_error", "nested module/1 inside open block")))
-              | A.Compound ("end_module", [modTerm], dsp) =>
-                  (case mode of
-                     Quintus => modErr (dsp, "permission_error", "end_module/1 is ISO 13211-2 only")
-                   | Iso13211_2 =>
-                       (case (!isoBlock, modTerm) of
-                          (InInterface (openMod, _), A.Atom (mName, _)) =>
-                            if openMod = mName then isoBlock := InUser
-                            else modErr (dsp, "domain_error",
-                                         "end_module(" ^ mName ^ ") does not match module(" ^ openMod ^ ")")
-                        | (InInterface _, _) =>
-                            modErr (A.spanOf modTerm, "type_error", "end_module/1 argument must be an atom")
-                        | _ => modErr (dsp, "syntax_error", "end_module/1 outside module interface")))
-              | A.Compound ("body", [modTerm], dsp) =>
-                  (case mode of
-                     Quintus => modErr (dsp, "permission_error", "body/1 is ISO 13211-2 only")
-                   | Iso13211_2 =>
-                       (case (!isoBlock, modTerm) of
-                          (InUser, A.Atom (mName, _)) =>
-                            let val mb = getOrCreateBuilder (sess, mName, file) in
-                              #hasBody mb := true;
-                              isoBlock := InBody (mName, dsp)
-                            end
-                        | (InUser, _) =>
-                            modErr (A.spanOf modTerm, "type_error", "body module name must be an atom")
-                        | _ => modErr (dsp, "syntax_error", "nested body/1 inside open block")))
-              | A.Compound ("end_body", [modTerm], dsp) =>
-                  (case mode of
-                     Quintus => modErr (dsp, "permission_error", "end_body/1 is ISO 13211-2 only")
-                   | Iso13211_2 =>
-                       (case (!isoBlock, modTerm) of
-                          (InBody (openMod, _), A.Atom (mName, _)) =>
-                            if openMod = mName then isoBlock := InUser
-                            else modErr (dsp, "domain_error",
-                                         "end_body(" ^ mName ^ ") does not match body(" ^ openMod ^ ")")
-                        | (InBody _, _) =>
-                            modErr (A.spanOf modTerm, "type_error", "end_body/1 argument must be an atom")
-                        | _ => modErr (dsp, "syntax_error", "end_body/1 outside module body")))
-              | A.Compound ("module", [modTerm, exportsTerm], dsp) =>
-                  (case mode of
-                     Iso13211_2 =>
-                       modErr (dsp, "permission_error",
-                               "Quintus-style module/2 directive requires --modules=quintus (ISO 13211-2 is active)")
-                   | Quintus =>
-                       (case (!quintusMod, !quintusSawClause, modTerm) of
-                          (SOME prev, _, _) =>
-                            modErr (dsp, "permission_error",
-                                    "duplicate module/2 directive in file already defining '" ^ prev ^ "'")
-                        | (NONE, true, _) =>
-                            modErr (dsp, "permission_error", "module/2 directive must precede clauses")
-                        | (NONE, false, A.Atom (mName, _)) =>
-                            let
-                              val mb = getOrCreateBuilder (sess, mName, file)
-                              val elems = splitProperList (exportsTerm, "module/2 export list")
-                              val expSpecs = List.concat (List.map parseExportItem elems)
-                              val opEntries =
-                                List.mapPartial
-                                  (fn ExportOp {priority, fixity, name, ...} =>
-                                        SOME {priority = priority, fixity = fixity, name = name}
-                                    | ExportPred _ => NONE)
-                                  expSpecs
-                            in
-                              #hasInterface mb := true;
-                              #hasBody mb := true;
-                              #file mb := file;
-                              appendListRef (#directExports mb, expSpecs);
-                              appendListRef (#directOpExports mb, opEntries);
-                              #ops mb := applyOpEntries (#ops baseState, opEntries, dsp);
-                              quintusMod := SOME mName;
-                              registerLoadedFile (sess, file, mName)
-                            end
-                        | _ => modErr (A.spanOf modTerm, "type_error", "module/2 name must be an atom")))
-              | A.Compound ("use_module", [specTerm], dsp) =>
-                  (case mode of
-                     Iso13211_2 =>
-                       modErr (dsp, "permission_error",
-                               "use_module/1 requires --modules=quintus (ISO 13211-2 is active)")
-                   | Quintus =>
-                       let
-                         val specs =
-                           case A.asList specTerm of SOME (es, NONE) => es | _ => [specTerm]
-                         val mb = getOrCreateBuilder (sess, currentModName (), file)
-                       in
-                         List.app
-                           (fn s =>
-                             let val targetMod = loadExternal (s, dsp) in
-                               appendRef (#pendingImports mb,
-                                          {fromModule = targetMod, filter = FiltAll,
-                                           isReexport = false, span = dsp})
-                             end)
-                           specs
-                       end)
-              | A.Compound ("use_module", [specTerm, impTerm], dsp) =>
-                  (case mode of
-                     Iso13211_2 =>
-                       modErr (dsp, "permission_error",
-                               "use_module/2 requires --modules=quintus (ISO 13211-2 is active)")
-                   | Quintus =>
-                       let
-                         val mb = getOrCreateBuilder (sess, currentModName (), file)
-                         val targetMod = loadExternal (specTerm, dsp)
-                         val filt = parseQuintusImportFilter impTerm
-                       in
-                         appendRef (#pendingImports mb,
-                                    {fromModule = targetMod, filter = filt,
-                                     isReexport = false, span = dsp})
-                       end)
-              | A.Compound ("export", [arg], dsp) =>
-                  let
-                    val mb = getOrCreateBuilder (sess, currentModName (), file)
-                    val () =
-                      case (mode, !isoBlock) of
-                        (Iso13211_2, InBody _) =>
-                          modErr (dsp, "permission_error", "export/1 is only allowed in a module interface")
-                      | _ => ()
-                    val expSpecs = List.concat (List.map parseExportItem (splitCommaOrList arg))
-                    val opEntries =
-                      List.mapPartial
-                        (fn ExportOp {priority, fixity, name, ...} =>
-                              SOME {priority = priority, fixity = fixity, name = name}
-                          | ExportPred _ => NONE)
-                        expSpecs
-                  in
-                    appendListRef (#directExports mb, expSpecs);
-                    appendListRef (#directOpExports mb, opEntries)
-                  end
-              | A.Compound ("import", [modTerm, pisTerm], dsp) =>
-                  let
-                    val mb = getOrCreateBuilder (sess, currentModName (), file)
-                    val fromMod =
-                      case modTerm of
-                        A.Atom (m, _) => m
-                      | _ => modErr (A.spanOf modTerm, "type_error", "import/2 module name must be an atom")
-                  in
-                    appendRef (#pendingImports mb,
-                               {fromModule = fromMod, filter = FiltSelected (parseIsoPiList pisTerm),
-                                isReexport = false, span = dsp})
-                  end
-              | A.Compound ("reexport", [specTerm], dsp) =>
-                  (case mode of
-                     Iso13211_2 =>
-                       modErr (dsp, "permission_error",
-                               "reexport/1 requires --modules=quintus; ISO 13211-2 uses reexport/2")
-                   | Quintus =>
-                       let
-                         val specs =
-                           case A.asList specTerm of SOME (es, NONE) => es | _ => [specTerm]
-                         val mb = getOrCreateBuilder (sess, currentModName (), file)
-                       in
-                         List.app
-                           (fn s =>
-                             let val targetMod = loadExternal (s, dsp) in
-                               appendRef (#pendingImports mb,
-                                          {fromModule = targetMod, filter = FiltAll,
-                                           isReexport = true, span = dsp})
-                             end)
-                           specs
-                       end)
-              | A.Compound ("reexport", [firstArg, secondArg], dsp) =>
-                  (case mode of
-                     Iso13211_2 =>
-                       let
-                         val () =
-                           case !isoBlock of
-                             InBody _ =>
-                               modErr (dsp, "permission_error",
-                                       "reexport/2 is only allowed in a module interface")
-                           | _ => ()
-                         val mb = getOrCreateBuilder (sess, currentModName (), file)
-                         val fromMod =
-                           case firstArg of
-                             A.Atom (m, _) => m
-                           | _ => modErr (A.spanOf firstArg, "type_error",
-                                          "reexport/2 module name must be an atom")
-                       in
-                         appendRef (#pendingImports mb,
-                                    {fromModule = fromMod,
-                                     filter = FiltSelected (parseIsoPiList secondArg),
-                                     isReexport = true, span = dsp})
-                       end
-                   | Quintus =>
-                       let
-                         val mb = getOrCreateBuilder (sess, currentModName (), file)
-                         val targetMod = loadExternal (firstArg, dsp)
-                         val filt = parseQuintusImportFilter secondArg
-                       in
-                         appendRef (#pendingImports mb,
-                                    {fromModule = targetMod, filter = filt,
-                                     isReexport = true, span = dsp})
-                       end)
-              | A.Compound ("meta_predicate", [arg], _) =>
-                  let val mb = getOrCreateBuilder (sess, currentModName (), file) in
-                    appendListRef (#metaPreds mb, List.map parseMetaSpec (splitCommaOrList arg))
-                  end
-              | A.Compound ("module_transparent", [arg], dsp) =>
-                  (case mode of
-                     Iso13211_2 =>
-                       modErr (dsp, "permission_error",
-                               "module_transparent/1 requires --modules=quintus")
-                   | Quintus =>
-                       let val mb = getOrCreateBuilder (sess, currentModName (), file) in
-                         List.app
-                           (fn p =>
-                             (addUniquePi (#transparentPis mb, p);
-                              appendRef (#directives mb, DirTransparent (p, dsp))))
-                           (extractSimplePis arg)
-                       end)
-              | A.Compound ("op", [p, f, n], dsp) =>
-                  let
-                    val mb = getOrCreateBuilder (sess, currentModName (), file)
-                    val entries = parseOpSpec (p, f, n, dsp)
-                    val isExportedOp = inIsoInterface ()
-                  in
-                    #ops mb := applyOpEntries (!(#ops mb), entries, dsp);
-                    if isExportedOp then
-                      (appendListRef (#directOpExports mb, entries);
-                       appendListRef (#directExports mb,
-                         List.map (fn {priority, fixity, name} =>
-                           ExportOp {priority = priority, fixity = fixity, name = name, span = dsp})
-                           entries))
-                    else ();
-                    List.app
-                      (fn {priority, fixity, name} =>
-                        appendRef (#directives mb,
-                          DirOp {priority = priority, fixity = fixity, name = name,
-                                 exported = isExportedOp, span = dsp}))
-                      entries
-                  end
-              | A.Compound ("include", [specTerm], dsp) =>
-                  (case resolveFileSpec (#cfg sess, file, specTerm, dsp) of
-                     NONE => modErr (dsp, "existence_error", "cannot locate included file")
-                   | SOME (resolvedPath, content) =>
-                       if List.exists (fn p => p = resolvedPath) (!(#includeStack sess)) then
-                         modErr (dsp, "permission_error", "cyclic include of '" ^ resolvedPath ^ "'")
-                       else
-                         let
-                           val oldStack = !(#includeStack sess)
-                           val () = #includeStack sess := resolvedPath :: oldStack
-                           val (incItems, _) = P.parseFile (#parserState (#cfg sess), resolvedPath, content)
-                           val () =
-                             (List.app stepItem incItems;
-                              #includeStack sess := oldStack)
-                             handle e => (#includeStack sess := oldStack; raise e)
-                         in () end)
-              | A.Compound ("ensure_loaded", [specTerm], dsp) =>
-                  let
-                    val specs =
-                      case A.asList specTerm of SOME (es, NONE) => es | _ => [specTerm]
-                  in
-                    List.app (fn s => ignore (loadExternal (s, dsp))) specs
-                  end
-              | A.Compound ("dynamic", [arg], dsp) =>
-                  let val mb = getOrCreateBuilder (sess, currentModName (), file) in
-                    List.app
-                      (fn (p, rawOpt) =>
-                        (addUniquePi (#dynamicPis mb, p);
-                         addUniquePi (#declaredPis mb, p);
-                         appendRef (#directives mb, DirDynamic (p, rawOpt, dsp))))
-                      (extractDynPis arg)
-                  end
-              | A.Compound ("multifile", [arg], dsp) =>
-                  let val mb = getOrCreateBuilder (sess, currentModName (), file) in
-                    List.app
-                      (fn p =>
-                        (addUniquePi (#multifilePis mb, p);
-                         addUniquePi (#declaredPis mb, p);
-                         appendRef (#directives mb, DirMultifile (p, dsp))))
-                      (extractSimplePis arg)
-                  end
-              | A.Compound ("discontiguous", [arg], dsp) =>
-                  let val mb = getOrCreateBuilder (sess, currentModName (), file) in
-                    List.app
-                      (fn p =>
-                        (addUniquePi (#discontiguousPis mb, p);
-                         appendRef (#directives mb, DirDiscontiguous (p, dsp))))
-                      (extractSimplePis arg)
-                  end
-              | A.Compound ("initialization", [initGoal], dsp) =>
-                  let
-                    val () =
-                      if inIsoInterface () then
-                        modErr (dsp, "permission_error",
-                                "initialization/1 is not permitted inside an ISO module interface")
-                      else ()
-                    val mb = getOrCreateBuilder (sess, currentModName (), file)
-                  in
-                    appendRef (#directives mb, DirInit (initGoal, dsp))
-                  end
-              | A.Compound ("table", [arg], dsp) =>
-                  if not (#allowTabling (#ext sess)) then
-                    modErr (dsp, "permission_error",
-                            "table/1 directive is disabled in strict ISO mode (enable --ext=tabling)")
-                  else
-                    let val mb = getOrCreateBuilder (sess, currentModName (), file) in
-                      List.app (fn p => addUniquePi (#declaredPis mb, p)) (extractTablePis arg);
-                      appendRef (#directives mb, DirTable (arg, dsp))
-                    end
-              | A.Compound ("chr_constraint", [arg], dsp) =>
-                  if not (#allowChr (#ext sess)) then
-                    modErr (dsp, "permission_error",
-                            "chr_constraint/1 directive is disabled in strict ISO mode (enable --ext=chr)")
-                  else
-                    let val mb = getOrCreateBuilder (sess, currentModName (), file) in
-                      List.app (fn p => addUniquePi (#declaredPis mb, p)) (extractChrPis arg);
-                      appendRef (#directives mb, DirChrConstraint (arg, dsp))
-                    end
-              | A.Compound ("chr_type", [arg], dsp) =>
-                  if not (#allowChr (#ext sess)) then
-                    modErr (dsp, "permission_error",
-                            "chr_type/1 directive is disabled in strict ISO mode (enable --ext=chr)")
-                  else
-                    appendRef (#directives (getOrCreateBuilder (sess, currentModName (), file)),
-                               DirChrType (arg, dsp))
-              | A.Compound ("chr_option", [k, v], dsp) =>
-                  if not (#allowChr (#ext sess)) then
-                    modErr (dsp, "permission_error",
-                            "chr_option/2 directive is disabled in strict ISO mode (enable --ext=chr)")
-                  else
-                    appendRef (#directives (getOrCreateBuilder (sess, currentModName (), file)),
-                               DirChrOption (k, v, dsp))
-              | A.Compound ("set_prolog_flag", [A.Atom (flagName, _), valTerm], dsp) =>
-                  appendRef (#directives (getOrCreateBuilder (sess, currentModName (), file)),
-                             DirFlag (flagName, valTerm, dsp))
-              | _ =>
-                  appendRef (#directives (getOrCreateBuilder (sess, currentModName (), file)),
-                             DirOther (goal, sp))
-            end
-
-      val () = List.app stepItem items
-      val () =
-        case !isoBlock of
-          InInterface (m, sp) =>
-            modErr (sp, "syntax_error", "unclosed module(" ^ m ^ ") interface block")
-        | InBody (m, sp) =>
-            modErr (sp, "syntax_error", "unclosed body(" ^ m ^ ") block")
-        | InUser => ()
-      val primaryMod =
-        case #mode (#cfg sess) of
-          Quintus =>
-            (case !quintusMod of
-               SOME m => m
-             | NONE => (ignore (getOrCreateBuilder (sess, "user", file)); "user"))
-        | Iso13211_2 =>
-            (case findBuilder (sess, "user") of
-               SOME _ => "user"
-             | NONE =>
-                 (case !firstIsoMod of
-                    SOME m => m
-                  | NONE => (ignore (getOrCreateBuilder (sess, "user", file)); "user")))
-    in
-      registerLoadedFile (sess, file, primaryMod);
-      primaryMod
-    end
+    processFileCore (sess, file, NONE, SOME items)
 
   (* Detect CHR rule terms so module resolution preserves them cleanly. *)
   fun isChrRuleTerm term =
@@ -2069,7 +1736,22 @@ struct
   fun finalizeSession (sess : session, entryModule : string) : resolved_program =
     let
       val mode = #mode (#cfg sess)
-      val builders = !(#mods sess)
+      val builders = List.rev (!(#mods sess))
+      val () =
+        List.app
+          (fn (mb : mod_builder) =>
+            (#directExports mb := List.rev (!(#directExports mb));
+             #directOpExports mb := List.rev (!(#directOpExports mb));
+             #pendingImports mb := List.rev (!(#pendingImports mb));
+             #metaPreds mb := List.rev (!(#metaPreds mb));
+             #directives mb := List.rev (!(#directives mb));
+             #rawClauses mb := List.rev (!(#rawClauses mb));
+             #dynamicPis mb := List.rev (!(#dynamicPis mb));
+             #multifilePis mb := List.rev (!(#multifilePis mb));
+             #discontiguousPis mb := List.rev (!(#discontiguousPis mb));
+             #transparentPis mb := List.rev (!(#transparentPis mb));
+             #declaredPis mb := List.rev (!(#declaredPis mb))))
+          builders
 
       (* Validate ISO 13211-2: every body(M) must have a matching module(M) interface. *)
       val () =
@@ -2096,12 +1778,14 @@ struct
                 | NONE => NONE)
               (!(#rawClauses mb))
           val all = fromClauses @ (!(#declaredPis mb))
-          fun dedup ([], acc) = List.rev acc
-            | dedup (p :: ps, acc) =
-                if List.exists (fn q => piEq (p, q)) acc then dedup (ps, acc)
-                else dedup (ps, p :: acc)
+          fun dedup ([], _, acc) = List.rev acc
+            | dedup (p :: ps, seen, acc) =
+                let val k = piToString p in
+                  if StringSet.member (seen, k) then dedup (ps, seen, acc)
+                  else dedup (ps, StringSet.add (seen, k), p :: acc)
+                end
         in
-          dedup (all, [])
+          dedup (all, StringSet.empty, [])
         end
 
       val tables : mod_tables list =
@@ -2119,8 +1803,8 @@ struct
                   (!(#directExports mb))
             in
               {builder = mb,
-               expPreds = ref initExpPreds,
-               expOps = ref (!(#directOpExports mb)),
+               expPreds = ref (List.rev initExpPreds),
+               expOps = ref (List.rev (!(#directOpExports mb))),
                impPreds = ref [],
                impOps = ref [],
                localDefined = collectLocalDefined mb}
@@ -2132,7 +1816,7 @@ struct
 
       fun addExportPred (t : mod_tables, entry : resolved_export_entry) : bool =
         case List.find (fn e => piEq (#localPi e, #localPi entry)) (!(#expPreds t)) of
-          NONE => (#expPreds t := (!(#expPreds t)) @ [entry]; true)
+          NONE => (#expPreds t := entry :: !(#expPreds t); true)
         | SOME existing =>
             if qualPiEq (#origin existing, #origin entry) then false
             else
@@ -2142,7 +1826,7 @@ struct
 
       fun addExportOp (t : mod_tables, entry : O.entry) : bool =
         if List.exists (fn e => opEntryEq (e, entry)) (!(#expOps t)) then false
-        else (#expOps t := (!(#expOps t)) @ [entry]; true)
+        else (#expOps t := entry :: !(#expOps t); true)
 
       (* Resolve matching exports from `srcTbl` according to `filter`.
          When `strict = true`, verifies every explicitly named item exists. *)
@@ -2286,6 +1970,10 @@ struct
         else ()
 
       val () = runFixpoint (List.length tables + 4)
+      val () =
+        List.app (fn t =>
+          (#expPreds t := List.rev (!(#expPreds t));
+           #expOps t := List.rev (!(#expOps t)))) tables
 
       (* Phase 2b: Strictly validate all imports/reexports and detect clashes *)
       val () =
@@ -2309,7 +1997,7 @@ struct
                                 "import of " ^ piToString lpi ^ " from '" ^ #fromModule ip
                                 ^ "' conflicts with local definition in '" ^ curName ^ "'")
                       else
-                        #impPreds t := (!(#impPreds t)) @ [ip]
+                        #impPreds t := ip :: !(#impPreds t)
                   | SOME existing =>
                       if qualPiEq (#origin existing, #origin ip) then ()
                       else
@@ -2327,7 +2015,7 @@ struct
                        andalso #name x = #name io) (!(#impOps t))
                   then ()
                   else
-                    (#impOps t := (!(#impOps t)) @ [io];
+                    (#impOps t := io :: !(#impOps t);
                      #ops mb := applyOpEntries (!(#ops mb), [e], #span io))
                 end
             in
@@ -2367,6 +2055,10 @@ struct
                 (!(#pendingImports mb))
             end)
           tables
+      val () =
+        List.app (fn t =>
+          (#impPreds t := List.rev (!(#impPreds t));
+           #impOps t := List.rev (!(#impOps t)))) tables
 
       (* Lookup helper for meta_predicate specs on a qualified predicate *)
       fun lookupMetaSpec (qpi : qual_pi) : meta_arg list option =

@@ -1,6 +1,6 @@
 # signature CL_SUPPORT
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_SUPPORT**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_SUPPORT**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure ClSupport :> CL_SUPPORT
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ClSupport`](../str/ClSupport.md) | Flat monomorphic runtime support ABI (`cl_support_sig.sml`). | [lib/language/lisp/runtime/cl\_support.sml](../../../../../lib/language/lisp/runtime/cl_support.sml) |
+| [`ClSupport`](../str/ClSupport.md) | Flat monomorphic runtime support ABI ([`CL_SUPPORT`](CL_SUPPORT.md)). | [lib/language/lisp/runtime/cl\_support.sml](../../../../../lib/language/lisp/runtime/cl_support.sml) |
 
 Flat monomorphic runtime support ABI for compiled `rlisp` bytecode
 units (`bin/rlisp.support.layer`; docs/plans/language/lisp.md, D7,

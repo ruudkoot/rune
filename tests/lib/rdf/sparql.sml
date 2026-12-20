@@ -128,7 +128,17 @@ struct
       check ("SPARQL Unicode case folding UCASE(eszett)=SS and LCASE(umlauts)",
              ucaseOk);
       check ("SPARQL UTF-8 codepoint STRLEN and SUBSTR",
-             substrOk)
+             substrOk);
+      check ("RdfLimits defaultLimits/strictLimits/unlimited parity",
+             #maxTriples RdfLimits.strictLimits < #maxTriples RdfLimits.defaultLimits
+             andalso #maxTriples RdfLimits.defaultLimits < #maxTriples RdfLimits.unlimited);
+      let
+        val errPosOk =
+          (ignore (RdfTurtle.parseTriG RdfTurtle.defaultParseOptions "@bad ."); false)
+          handle RdfError.Error {pos = SOME {line, column, ...}, ...} => line = 1 andalso column >= 1
+      in
+        check ("RdfError.pos uses SourcePos.pos", errPosOk)
+      end
     end
 
   val tests =

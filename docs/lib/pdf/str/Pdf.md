@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`PDF`](../sig/PDF.md) |
 | Status | required |
-| Members | 46 |
+| Members | 48 |
 | Tests | not listed |
 | Source | [lib/pdf/pdf.sml](../../../../lib/pdf/pdf.sml) |
 
@@ -36,6 +36,7 @@ What each means is on [`PDF`](../sig/PDF.md); the types are this structure's own
 | val | [`addImage`](../sig/PDF.md#val-addimage) | `document * string * Image.t -> document * string` |
 | val | [`addJpeg`](../sig/PDF.md#val-addjpeg) | `document * string * Word8Vector.vector -> document * string` |
 | val | [`addTiffG4`](../sig/PDF.md#val-addtiffg4) | `document * string * Word8Vector.vector -> document * string` |
+| val | [`attachXmpBytes`](../sig/PDF.md#val-attachxmpbytes) | `Word8Vector.vector -> document -> document` |
 | val | [`buildXmpPacket`](../sig/PDF.md#val-buildxmppacket) | `xmp_info -> Word8Vector.vector` |
 | val | [`catalogRef`](../sig/PDF.md#val-catalogref) | `document -> {gen : int, objNum : int}` |
 | val | [`defaultLimits`](../sig/PDF.md#val-defaultlimits) | `limits` |
@@ -68,6 +69,7 @@ What each means is on [`PDF`](../sig/PDF.md); the types are this structure's own
 | val | [`writeIncremental`](../sig/PDF.md#val-writeincremental) | `{modified : document, original : Word8Vector.vector} -> Word8Vector.vector` |
 | val | [`writeWith`](../sig/PDF.md#val-writewith) | `write_options -> document -> Word8Vector.vector` |
 | val | [`xmpMetadata`](../sig/PDF.md#val-xmpmetadata) | `document -> xmp_info option` |
+| val | [`xmpRawBytes`](../sig/PDF.md#val-xmprawbytes) | `document -> Word8Vector.vector option` |
 
 ---
 

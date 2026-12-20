@@ -8,7 +8,7 @@
    Supports first-argument indexing, predicate property metadata, and a
    mutation callback hook for incremental SLG tabling.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_DB =
 sig
   (* ---- Types and exceptions ---- *)

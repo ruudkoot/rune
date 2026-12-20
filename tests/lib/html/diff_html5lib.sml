@@ -1118,9 +1118,9 @@ struct
                           SOME enc => enc
                         | NONE => Expect.fail ("Missing encoding in oracle result: " ^ id)
 
-                    val expectedEncOpt = WhatwgEncoding.fromLabel oracleEncName
+                    val expectedEncOpt = Encoding.fromWhatwgLabel oracleEncName
 
-                    val cfg = HtmlConfig.withFallbackEncoding WhatwgEncoding.Windows1252 HtmlConfig.default
+                    val cfg = HtmlConfig.withFallbackEncoding Encoding.Windows1252 HtmlConfig.default
                     val doc = Html.parseBytes cfg bytes
                     val actualEnc = #encoding doc
                   in
@@ -1128,8 +1128,8 @@ struct
                         SOME expEnc =>
                           if actualEnc <> expEnc then
                             Expect.fail ("Encoding sniff mismatch for " ^ id ^ ": expected " ^
-                                        WhatwgEncoding.name expEnc ^ " (" ^ oracleEncName ^ "), actual " ^
-                                        WhatwgEncoding.name actualEnc)
+                                        Encoding.name expEnc ^ " (" ^ oracleEncName ^ "), actual " ^
+                                        Encoding.name actualEnc)
                           else ()
                       | NONE =>
                           (* If Python returned an unknown label, ensure Rune defaulted *)

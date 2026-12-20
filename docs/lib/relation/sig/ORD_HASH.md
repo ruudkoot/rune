@@ -40,7 +40,7 @@ sig
     <a href="#fld-t.hash">hash</a> : 'a -&gt; word,
     <a href="#fld-t.show">show</a> : 'a -&gt; string
   }
-  exception <a href="#exn-nankey">NaNKey</a>
+  exception <a href="#exn-nankey">NaNKey</a> of string
   val <a href="#val-equal">equal</a> : 'a t -&gt; 'a * 'a -&gt; bool
   val <a href="#val-unit">unit</a> : unit t
   val <a href="#val-bool">bool</a> : bool t
@@ -88,7 +88,7 @@ Total ordering, congruent hash, and display witness for values of type `'a`.
 ### <a name="exn-nankey"></a>`NaNKey`
 
 ```sml
-exception NaNKey
+exception NaNKey of string
 ```
 
 Raised by [`realStrict`](#val-realstrict) when comparing or hashing an IEEE-754 `NaN` key.

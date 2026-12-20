@@ -26,7 +26,7 @@ What each means is on [`RDF_ERROR`](../sig/RDF_ERROR.md); the types are this str
 | --- | --- | --- |
 | type | [`error`](../sig/RDF_ERROR.md#type-error) | `{code : string, kind : kind, message : string, pos : pos option}` |
 | datatype | [`kind`](../sig/RDF_ERROR.md#type-kind) | `SyntaxError` &#124; `IriError` &#124; `LangTagError` &#124; `DatatypeError` &#124; `XmlError` &#124; `JsonLdError` &#124; `CanonError` &#124; `SparqlError` &#124; `ShaclError` &#124; `ReasonError` &#124; `LimitExceeded` &#124; `IoError` |
-| type | [`pos`](../sig/RDF_ERROR.md#type-pos) | `{col : int, line : int, offset : int}` |
+| type | [`pos`](../sig/RDF_ERROR.md#type-pos) | `{bitOffset : int, byteOffset : IntInf.int, column : int, line : int}` |
 | exception | [`Error`](../sig/RDF_ERROR.md#exn-error) | `of error` |
 | val | [`fail`](../sig/RDF_ERROR.md#val-fail) | `kind * string * string -> 'a` |
 | val | [`failAt`](../sig/RDF_ERROR.md#val-failat) | `kind * string * pos option * string -> 'a` |

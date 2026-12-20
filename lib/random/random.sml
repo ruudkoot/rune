@@ -138,8 +138,12 @@ struct
       val bytes =
         (let
            val ins = BinIO.openIn "/dev/urandom"
+           val v =
+             BinIO.inputN (ins, 16)
+             handle ex => ((BinIO.closeIn ins handle _ => ()); raise ex)
+           val () = BinIO.closeIn ins
          in
-           BinIO.inputN (ins, 16) before BinIO.closeIn ins
+           v
          end)
         handle IO.Io _ => Word8Vector.fromList []
     in

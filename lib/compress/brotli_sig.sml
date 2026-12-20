@@ -20,6 +20,13 @@ sig
   (* Mutable streaming Brotli encoder state. *)
   type deflater
 
+  (* Byte counters and completion status of a streaming Brotli codec. *)
+  type stats = {
+    totalIn : IntInf.int,
+    totalOut : IntInf.int,
+    finished : bool
+  }
+
   (* Default maximum output window size (`16777216` = 16 MiB, RFC 7932 `WBITS = 24`).
 
      Example: `Brotli.defaultMaxWindowBytes = 16777216` *)
@@ -56,8 +63,15 @@ sig
   (* `inflateChunk (inf, sl)` feeds compressed bytes `sl` into `inf`, returning newly decoded output, bytes consumed, and completion flag. *)
   val inflateChunk : inflater * Word8VectorSlice.slice -> {out : Word8Vector.vector, consumed : int, finished : bool}
 
+  (* `inflateInto (inf, sl, emit)` feeds compressed bytes `sl` into `inf`, streaming output slices directly to `emit`. *)
+  val inflateInto :
+    inflater * Word8VectorSlice.slice * (Word8VectorSlice.slice -> unit) -> {consumed : int, finished : bool}
+
   (* `finishInflate inf` finishes decoding any remaining buffered input and asserts clean RFC 7932 stream termination. *)
   val finishInflate : inflater -> Word8Vector.vector
+
+  (* `inflaterStats inf` returns input/output byte counts and completion status of `inf`. *)
+  val inflaterStats : inflater -> stats
 
   (* `newDeflater level` allocates a streaming Brotli encoder at effort `level`. *)
   val newDeflater : Deflate.level -> deflater
@@ -67,4 +81,7 @@ sig
 
   (* `finishDeflate def` flushes any remaining buffered bytes, emits the final empty meta-block, and seals `def`. *)
   val finishDeflate : deflater -> Word8Vector.vector
+
+  (* `deflaterStats def` returns input/output byte counts and completion status of `def`. *)
+  val deflaterStats : deflater -> stats
 end

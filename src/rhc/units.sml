@@ -95,9 +95,9 @@ struct
       val low = MidPipeline.lowOfMid MidPipeline.standardPasses mid
       val code = MidPipeline.targetStage low
       val sc : Link.sessionCode =
-        {code = code, globals = IntMap.listItemsi (!Code.globals), defines = Link.defines low,
-         imports = List.map (fn (s, i) => (i, s)) (IntMap.listItemsi (!Lower.imported)),
-         exports = IntMap.listItemsi (!Lower.globalFids)}
+        {code = code, globals = IntMap.toList (!Code.globals), defines = Link.defines low,
+         imports = List.map (fn (s, i) => (i, s)) (IntMap.toList (!Lower.imported)),
+         exports = IntMap.toList (!Lower.globalFids)}
       (* keys: an import by its owner and its number, an export by its
          number, a private global by its place *)
       val exportStamps = List.map (fn x => (entity x, x)) exports
@@ -119,10 +119,10 @@ struct
                   {unit = name,
                    number = case IntMap.find (!privates, s) of
                               SOME n => n
-                            | NONE => let val n = IntMap.numItems (!privates)
+                            | NONE => let val n = IntMap.size (!privates)
                                       in privates := IntMap.insert (!privates, s, n); n end}
       fun byPlace (place : 'a -> int) (l : 'a list) : 'a list =
-        IntMap.listItems (List.foldl (fn (x, m) => IntMap.insert (m, place x, x)) IntMap.empty l)
+        IntMap.values (List.foldl (fn (x, m) => IntMap.insert (m, place x, x)) IntMap.empty l)
       val u : Link.unitCode =
         {code = #code sc, identity = name, provenance = NONE,
          globals = byPlace #2 (List.map (fn (s, ix) => (key s, ix)) (#globals sc)),

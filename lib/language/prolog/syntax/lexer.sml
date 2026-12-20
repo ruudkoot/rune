@@ -163,10 +163,6 @@ struct
   fun isDisallowedRawQuoted cp =
     cp < 32 orelse cp = 127 orelse (cp >= 0x80 andalso cp <= 0x9F)
 
-  fun gcdIntInf (a, b) =
-    if b = IntInf.fromInt 0 then a
-    else gcdIntInf (b, IntInf.rem (a, b))
-
   fun nextToken (cfg : config, st : state) : T.located * state =
     let
       val text = #text st
@@ -582,7 +578,7 @@ struct
                                            "invalid_number", "rational literal with zero denominator")
                               else
                                 let
-                                  val g = gcdIntInf (intVal, denVal)
+                                  val g = Rational.gcd (intVal, denVal)
                                   val p = IntInf.div (intVal, g)
                                   val q = IntInf.div (denVal, g)
                                 in

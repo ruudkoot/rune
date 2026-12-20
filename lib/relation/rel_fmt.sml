@@ -69,33 +69,10 @@ struct
         end
     end
 
-  fun utf8NextByte (s : string, i : int, n : int) : int =
-    if i >= n then n
-    else
-      let
-        val b = Char.ord (String.sub (s, i))
-      in
-        if b < 0x80 then i + 1
-        else if b >= 0xC2 andalso b <= 0xDF andalso i + 1 < n then i + 2
-        else if b >= 0xE0 andalso b <= 0xEF andalso i + 2 < n then i + 3
-        else if b >= 0xF0 andalso b <= 0xF4 andalso i + 3 < n then i + 4
-        else i + 1
-      end
-
-  fun utf8Width (s : string) : int =
-    let
-      val n = String.size s
-      fun loop (i, cols) =
-        if i >= n then cols
-        else loop (utf8NextByte (s, i, n), cols + 1)
-    in
-      loop (0, 0)
-    end
-
   fun truncateCell (maxW : int, raw : string) : string * int =
     let
       val s = sanitizeCell raw
-      val w = utf8Width s
+      val w = DisplayWidth.columns s
       val lim = Int.max (0, maxW)
     in
       if w <= lim then (s, w)
@@ -106,11 +83,18 @@ struct
           val target = lim - 3
           val n = String.size s
           fun cut (i, cols) =
-            if cols >= target orelse i >= n then i
-            else cut (utf8NextByte (s, i, n), cols + 1)
-          val byteEnd = cut (0, 0)
+            if i >= n then (i, cols)
+            else
+              let
+                val (cp, step) = Utf8.next (s, i)
+                val cw = DisplayWidth.codePoint cp
+              in
+                if cols + cw > target then (i, cols)
+                else cut (i + step, cols + cw)
+              end
+          val (byteEnd, usedCols) = cut (0, 0)
         in
-          (String.substring (s, 0, byteEnd) ^ "...", lim)
+          (String.substring (s, 0, byteEnd) ^ "...", usedCols + 3)
         end
     end
 
@@ -134,6 +118,17 @@ struct
 
   fun padRight (s : string, w : int, targetW : int) : string =
     if w >= targetW then s else s ^ repeatStr (" ", targetW - w)
+
+  fun padCenter (s : string, w : int, targetW : int) : string =
+    if w >= targetW then s
+    else
+      let
+        val total = targetW - w
+        val left = total div 2
+        val right = total - left
+      in
+        repeatStr (" ", left) ^ s ^ repeatStr (" ", right)
+      end
 
   fun isNumericKind (k : RelCol.col_kind) : bool =
     case k of

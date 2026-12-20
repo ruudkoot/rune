@@ -1649,6 +1649,13 @@
      "page": "sig/XML_STREAM.md#val-app"
     },
     {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : reader -> (event * XmlPos.span) list",
+     "doc": "`toList r` drains all remaining `(event, span)` pairs from `r` in\ndocument order.\n\n",
+     "page": "sig/XML_STREAM.md#val-tolist"
+    },
+    {
      "kind": "type",
      "name": "push_decoder",
      "spec": "type push_decoder",

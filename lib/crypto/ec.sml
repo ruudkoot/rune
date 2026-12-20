@@ -624,7 +624,7 @@ struct
     if Word8Vector.length seed32 <> 32 then fail ("ED25519-SEED", "Ed25519 seed must be 32 bytes")
     else
       let
-        val h = Sha512.digestBytes seed32
+        val h = Sha512.digest seed32
         val aBytes = Word8Vector.tabulate (32, fn i =>
           let val b = Word8Vector.sub (h, i)
           in if i = 0 then Word8.andb (b, 0wxF8) else if i = 31 then Word8.orb (Word8.andb (b, 0wx3F), 0wx40) else b end)
@@ -649,9 +649,9 @@ struct
     let
       val (a, prefix) = ed25519ExpandSeed seed32
       val pub = ed25519Encode (ed25519Mul (a, ed25519BasePt))
-      val r = IntInf.mod (BigIntCrypto.os2ipLE (Sha512.digestBytes (Word8Vector.concat [domPrefix, prefix, msg])), ed25519L)
+      val r = IntInf.mod (BigIntCrypto.os2ipLE (Sha512.digest (Word8Vector.concat [domPrefix, prefix, msg])), ed25519L)
       val rEnc = ed25519Encode (ed25519Mul (r, ed25519BasePt))
-      val k = IntInf.mod (BigIntCrypto.os2ipLE (Sha512.digestBytes (Word8Vector.concat [domPrefix, rEnc, pub, msg])), ed25519L)
+      val k = IntInf.mod (BigIntCrypto.os2ipLE (Sha512.digest (Word8Vector.concat [domPrefix, rEnc, pub, msg])), ed25519L)
       val s = IntInf.mod (IntInf.+ (r, IntInf.* (k, a)), ed25519L)
     in Word8Vector.concat [rEnc, BigIntCrypto.i2ospLE (s, 32)] end
 
@@ -668,7 +668,7 @@ struct
           case (ed25519Decode pub32, ed25519Decode rEnc) of
             (SOME ptA, SOME ptR) =>
               let
-                val k = IntInf.mod (BigIntCrypto.os2ipLE (Sha512.digestBytes (Word8Vector.concat [domPrefix, rEnc, pub32, msg])), ed25519L)
+                val k = IntInf.mod (BigIntCrypto.os2ipLE (Sha512.digest (Word8Vector.concat [domPrefix, rEnc, pub32, msg])), ed25519L)
                 val lhs = ed25519Mul (s, ed25519BasePt)
                 val rhs = ed25519Add (ptR, ed25519Mul (k, ptA))
               in ConstantTime.equalBytes (ed25519Encode lhs, ed25519Encode rhs) end
@@ -680,11 +680,11 @@ struct
   fun ed25519Verify {publicKey32, message, signature64} = ed25519VerifyCore (emptyVec, publicKey32, message, signature64)
 
   fun ed25519CtxSign {seed32, context, prehash, message} =
-    let val m = if prehash then Sha512.digestBytes message else message
+    let val m = if prehash then Sha512.digest message else message
     in ed25519SignCore (dom2 (if prehash then 1 else 0, context), seed32, m) end
 
   fun ed25519CtxVerify {publicKey32, context, prehash, message, signature64} =
-    let val m = if prehash then Sha512.digestBytes message else message
+    let val m = if prehash then Sha512.digest message else message
     in ed25519VerifyCore (dom2 (if prehash then 1 else 0, context), publicKey32, m, signature64) end
 
   (* ---- RFC 8032 Ed448 (Edwards448 over Shake256) ---- *)

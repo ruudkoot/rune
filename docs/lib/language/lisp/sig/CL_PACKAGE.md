@@ -1,6 +1,6 @@
 # signature CL_PACKAGE
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_PACKAGE**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_PACKAGE**
 
 |  |  |
 | --- | --- |
@@ -215,7 +215,7 @@ datatype conflict_kind =
   | DeleteUsedConflict
 ```
 
-Classification of CLHS §11.1.1.2.5 / Chapter 11 package errors and name
+Classification of CLHS section 11.1.1.2.5 / Chapter 11 package errors and name
 conflicts.
 
 | Constructor | Argument | Description |
@@ -744,7 +744,7 @@ val usePackageWith : registry * resolver * package list * package -> unit
 ```
 
 `usePackageWith (reg, r, uses, p)` adds `uses` to `p`'s use list,
-invoking `r` on any §11.1.1.2.5 name conflicts.
+invoking `r` on any section 11.1.1.2.5 name conflicts.
 
 **Raises** [`PackageError`](#exn-packageerror) if any package is deleted or `r` aborts.
 

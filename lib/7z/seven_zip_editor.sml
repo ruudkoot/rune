@@ -313,11 +313,7 @@ struct
     end
 
   fun readFileBytes (diskPath : string, nm : string) : Word8Vector.vector =
-    let
-      val ins = BinIO.openIn diskPath handle ex => fail (SevenZip.IoError, SOME nm, exnMessage ex)
-      val v = BinIO.inputAll ins handle ex => (BinIO.closeIn ins; raise ex)
-      val () = BinIO.closeIn ins
-    in v end
+    FileIo.readBytes diskPath handle ex => fail (SevenZip.IoError, SOME nm, exnMessage ex)
 
   fun resolvePayload (src : payload_src, nm : string) : Word8Vector.vector =
     case src of
@@ -556,23 +552,11 @@ struct
                       nextHeaderCrc = Crc32.compute newHeaderBytes
                     }
                     val tailBytes = Word8Vector.concat [deltaPack, newHeaderBytes]
-                    val fd = Posix.FileSys.openf (path, Posix.FileSys.O_RDWR, Posix.FileSys.O.flags [])
-                    fun writeAll (v : Word8Vector.vector) =
-                      let
-                        val tot = Word8Vector.length v
-                        fun lp off =
-                          if off >= tot then ()
-                          else
-                            let val n = Posix.IO.writeVec (fd, Word8VectorSlice.slice (v, off, NONE))
-                            in if n <= 0 then fail (SevenZip.IoError, NONE, "short write in appendToFile") else lp (off + n) end
-                      in lp 0 end
                   in
-                    (ignore (Posix.IO.lseek (fd, Position.fromLarge appendPos, Posix.IO.SEEK_SET));
-                     writeAll tailBytes;
-                     ignore (Posix.IO.lseek (fd, Position.fromInt 0, Posix.IO.SEEK_SET));
-                     writeAll newSig;
-                     Posix.IO.close fd)
-                    handle ex => (Posix.IO.close fd handle _ => (); raise ex)
+                    FileIo.withPatchFile path (fn pf =>
+                      (FileIo.patchWriteAt (pf, appendPos, Word8VectorSlice.full tailBytes);
+                       FileIo.patchWriteAt (pf, IntInf.fromInt 0, Word8VectorSlice.full newSig)))
+                    handle ex => fail (SevenZip.IoError, NONE, exnMessage ex)
                   end
             end
       end

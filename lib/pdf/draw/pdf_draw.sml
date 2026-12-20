@@ -32,28 +32,10 @@ struct
     else if x >= 1.0 then 1.0
     else x
 
-  fun isFinitePt ({x, y} : G.point) : bool =
-    Real.isFinite x andalso Real.isFinite y
-
-  fun isFiniteSeg (s : G.segment) : bool =
-    case s of
-      G.SegLine (p0, p1) => isFinitePt p0 andalso isFinitePt p1
-    | G.SegQuad (p0, p1, p2) => isFinitePt p0 andalso isFinitePt p1 andalso isFinitePt p2
-    | G.SegCubic (p0, p1, p2, p3) =>
-        isFinitePt p0 andalso isFinitePt p1 andalso isFinitePt p2 andalso isFinitePt p3
-    | G.SegArc a =>
-        isFinitePt (#from a) andalso isFinitePt (#to a)
-        andalso Real.isFinite (#rx a) andalso Real.isFinite (#ry a)
-        andalso Real.isFinite (#xAxisRotationDeg a)
-
-  fun isFiniteMat ({a, b, c, d, e, f} : G.matrix) : bool =
-    Real.isFinite a andalso Real.isFinite b andalso Real.isFinite c
-    andalso Real.isFinite d andalso Real.isFinite e andalso Real.isFinite f
-
-  fun isIdentityMat ({a, b, c, d, e, f} : G.matrix) : bool =
-    Real.abs (a - 1.0) <= 1.0e~12 andalso Real.abs b <= 1.0e~12
-    andalso Real.abs c <= 1.0e~12 andalso Real.abs (d - 1.0) <= 1.0e~12
-    andalso Real.abs e <= 1.0e~12 andalso Real.abs f <= 1.0e~12
+  val isFinitePt = G.isFinitePoint
+  val isFiniteSeg = G.isFiniteSegment
+  val isFiniteMat = G.isFiniteMatrix
+  val isIdentityMat = G.isIdentityMatrix
 
   fun matrixToObj ({a, b, c, d, e, f} : G.matrix) : PdfCos.obj =
     PdfCos.Array (Vector.fromList [
@@ -76,26 +58,12 @@ struct
     let val s = Color.toSrgb c
     in (clamp01 (#r s), clamp01 (#g s), clamp01 (#b s), clamp01 (#a s)) end
 
-  fun contoursBBox (contours : G.segment list list) : G.bbox =
-    List.foldl (fn (segs, bb0) =>
-      List.foldl (fn (s, bb) =>
-        if isFiniteSeg s then G.unionBBox (bb, G.Box (G.segmentBounds s)) else bb) bb0 segs)
-      G.EmptyBox contours
+  val contoursBBox = G.contoursBounds
 
   fun contoursToPdfOps (closeClosed : bool, contours : G.segment list list) : PdfContent.op_code list =
     let
-      fun segStart s =
-        case s of
-          G.SegLine (p0, _) => p0
-        | G.SegQuad (p0, _, _) => p0
-        | G.SegCubic (p0, _, _, _) => p0
-        | G.SegArc a => #from a
-      fun segEnd s =
-        case s of
-          G.SegLine (_, p1) => p1
-        | G.SegQuad (_, _, p2) => p2
-        | G.SegCubic (_, _, _, p3) => p3
-        | G.SegArc a => #to a
+      val segStart = G.segmentStart
+      val segEnd = G.segmentEnd
 
       fun oneContour (segs : G.segment list) : PdfContent.op_code list =
         let
@@ -118,14 +86,7 @@ struct
       List.concat (List.map oneContour contours)
     end
 
-  fun sortGradientStops (stops : Draw.gradient_stop list) : (real * Color.t) list =
-    let
-      val pairs =
-        List.mapPartial (fn {offset, color} =>
-          if Real.isFinite offset then SOME (clamp01 offset, color) else NONE) stops
-    in
-      ListSort.sort (fn ((ox, _), (oy, _)) => Real.compare (ox, oy)) pairs
-    end
+  val sortGradientStops = Draw.sortGradientStops
 
   (* Ensure sorted stops cover [0.0, 1.0] *)
   fun normalizeStops (pairs : (real * Color.t) list) : (real * Color.t) list =
@@ -183,7 +144,7 @@ struct
         ^ Byte.bytesToString maxpBytes ^ "|"
         ^ Byte.bytesToString nameBytes
     in
-      Sha256.digest keyData
+      Byte.bytesToString (Sha256.digestString keyData)
     end
 
   fun canEmbedFont (font : OpenType.font) : bool =
@@ -200,7 +161,7 @@ struct
   fun subsetTag (psName : string, retainedGids : int vector) : string =
     let
       val parts = Vector.foldr (fn (g, acc) => (Int.toString g ^ ",") :: acc) [] retainedGids
-      val digest = Sha256.digestBytes (Byte.stringToBytes (String.concat (psName :: ":" :: parts)))
+      val digest = Sha256.digest (Byte.stringToBytes (String.concat (psName :: ":" :: parts)))
       fun letter i =
         Char.chr (Char.ord #"A" + (Word8.toInt (Word8Vector.sub (digest, i)) mod 26))
     in

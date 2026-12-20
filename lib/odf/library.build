@@ -4,13 +4,12 @@
    Schema (Styles, Data Styles, MathML, Charts, Drawings, ODT, ODS, O(1)
    OdfOdsStream, ODP/ODG), Part 4 OpenFormula, lossless surgical editing, and
    three-tier validation over lib/relaxng. *)
-requires collections unicode calendar pretty xml svg color geom2d geom3d image font zip xmldsig relaxng mathml formula odf/package end
+requires collections unicode calendar pretty xml svg color geom2d geom3d image zip xmldsig relaxng mathml formula odf/package end
 exports (signature ODF_STYLE, structure OdfStyle,
          signature ODF_DATA_STYLE, structure OdfDataStyle,
          signature ODF_MATH, structure OdfMath,
          signature ODF_CHART, structure OdfChart,
          signature ODF_DRAW, structure OdfDraw,
-         signature ODF_FORMULA, structure OdfFormula,
          signature ODF_ODT, structure OdfOdt,
          signature ODF_ODS, structure OdfOds,
          signature ODF_ODS_STREAM, structure OdfOdsStream,
@@ -28,8 +27,6 @@ annotate "demand" in
   odf_chart.sml
   odf_draw_sig.sml
   odf_draw.sml
-  odf_formula_sig.sml
-  odf_formula.sml
   odf_odt_sig.sml
   odf_odt.sml
   odf_ods_sig.sml

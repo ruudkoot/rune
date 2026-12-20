@@ -37,12 +37,28 @@ struct
 
   type alt_entry = {origin : string, host : string option, port : int, expiresAt : Time.time}
 
+  structure OriginKey =
+  struct
+    type hash_key = string
+    val hash = Hash.string
+    fun same (a : string, b : string) = a = b
+  end
+
+  structure AltSvcLru = LruCacheFn (OriginKey)
+
   type client = {
     cfg : client_config,
-    altSvcCache : alt_entry list ref
+    altSvcCache : alt_entry AltSvcLru.cache
   }
 
-  fun toLower s = String.map Char.toLower s
+  val toLower = Ascii.toLower
+  val maxAltSvcEntries = 256
+
+  fun hasCrlfOrNul s =
+    CharVector.exists (fn c => c = #"\r" orelse c = #"\n" orelse c = #"\000") s
+
+  fun hasSpaceOrCtl s =
+    s = "" orelse CharVector.exists (fn c => Char.ord c <= 0x20 orelse Char.ord c = 0x7F) s
 
   fun defaultConfig () : client_config = {
     tls = NONE,
@@ -62,8 +78,8 @@ struct
     clock = DateTime.now
   }
 
-  fun new cfg : client = {cfg = cfg, altSvcCache = ref []}
-  fun close (cli : client) = (#altSvcCache cli := [])
+  fun new cfg : client = {cfg = cfg, altSvcCache = AltSvcLru.new {maxEntries = maxAltSvcEntries, maxWeight = NONE}}
+  fun close (cli : client) = AltSvcLru.clear (#altSvcCache cli)
 
   fun splitHostPort (scheme : string, authority : string) : string * int =
     let
@@ -98,14 +114,11 @@ struct
     in TlsConfig.withClientAlpn alpn base end
 
   fun lookupAltH3 (cli : client, orig : string) : (string option * int) option =
-    let
-      val now = NetDeadline.clock ()
-      val () = #altSvcCache cli := List.filter (fn e => Time.> (#expiresAt e, now)) (!(#altSvcCache cli))
-    in
-      case List.find (fn e => #origin e = orig) (!(#altSvcCache cli)) of
-        SOME e => SOME (#host e, #port e)
-      | NONE => NONE
-    end
+    case AltSvcLru.find (#altSvcCache cli, orig) of
+      NONE => NONE
+    | SOME e =>
+        if Time.> (#expiresAt e, NetDeadline.clock ()) then SOME (#host e, #port e)
+        else (ignore (AltSvcLru.remove (#altSvcCache cli, orig)); NONE)
 
   fun recordAltSvc (cli : client, orig : string, hdrs : HttpTypes.headers) =
     if not (#enableAltSvc (#cfg cli)) then ()
@@ -120,14 +133,13 @@ struct
             case List.find (fn a => #protocol a = "h3") entries of
               NONE =>
                 if toLower raw = "clear" then
-                  #altSvcCache cli := List.filter (fn e => #origin e <> orig) (!(#altSvcCache cli))
+                  ignore (AltSvcLru.remove (#altSvcCache cli, orig))
                 else ()
             | SOME a =>
                 let
                   val exp = Time.+ (now, Time.fromSeconds (IntInf.fromInt (#maxAgeSec a)))
-                  val filtered = List.filter (fn e => #origin e <> orig) (!(#altSvcCache cli))
                 in
-                  #altSvcCache cli := {origin = orig, host = #host a, port = #port a, expiresAt = exp} :: filtered
+                  AltSvcLru.insert (#altSvcCache cli, orig, {origin = orig, host = #host a, port = #port a, expiresAt = exp})
                 end
           end
 
@@ -423,6 +435,16 @@ struct
         | (HttpProxy {host = pHost, port = pPort, auth}, true) =>
             (* HTTPS over HTTP CONNECT tunnel, preserving deadlines and buffered bytes into Tls.clientStream *)
             let
+              val targetAuth =
+                if String.isSubstring ":" host andalso not (String.isPrefix "[" host) then
+                  "[" ^ host ^ "]:" ^ Int.toString port
+                else host ^ ":" ^ Int.toString port
+              val () =
+                if host = "" orelse hasSpaceOrCtl targetAuth
+                   orelse (case auth of SOME a => hasCrlfOrNul a | NONE => false) then
+                  HttpError.fail (HttpError.InvalidHeader, "HTTP-CONNECT-INVALID",
+                    "CONNECT authority or Proxy-Authorization contains invalid whitespace, control, or NUL")
+                else ()
               val conn = Tcp.connectHost' {
                 host = pHost, port = pPort, resolver = #resolver cfg,
                 family = NetResolver.AnyFamily, deadline = connDl,
@@ -430,10 +452,6 @@ struct
               }
               val () = NetConn.setDeadline (conn, connDl)
               val rawStream = NetConn.toStream conn
-              val targetAuth =
-                if String.isSubstring ":" host andalso not (String.isPrefix "[" host) then
-                  "[" ^ host ^ "]:" ^ Int.toString port
-                else host ^ ":" ^ Int.toString port
               val authLine = case auth of SOME a => "Proxy-Authorization: " ^ a ^ "\r\n" | NONE => ""
               val connectBytes = Byte.stringToBytes ("CONNECT " ^ targetAuth ^ " HTTP/1.1\r\nHost: " ^ targetAuth ^ "\r\n" ^ authLine ^ "\r\n")
               val () = NetStream.writeAll (rawStream, [Word8VectorSlice.full connectBytes])

@@ -7,7 +7,7 @@
    floats, complex numbers, `lambda_spec`, and spans, plus `stripSpans` for
    path-independent `ClIface` / `ClStore` serialization.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_CORE_TEXT =
 sig
   (* Raised on malformed S-expression syntax with 0-based byte offset and reason. *)

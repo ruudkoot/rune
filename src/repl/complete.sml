@@ -37,21 +37,19 @@ struct
   fun ranked (prefix : string, names : string list) : string list =
     let
       val chosen = List.filter (offered prefix) names
-      fun earlier (a, b) =
+      fun cmp (a, b) =
         case Int.compare (count b, count a) of
-          EQUAL => String.compare (a, b) = LESS
-        | ord => ord = LESS
-      fun insert (x, []) = [x]
-        | insert (x, y :: ys) = if earlier (x, y) then x :: y :: ys else y :: insert (x, ys)
+          EQUAL => String.compare (a, b)
+        | ord => ord
       fun dedup (x :: (rest as y :: _)) = if x = y then dedup rest else x :: dedup rest
         | dedup l = l
-    in dedup (List.foldl insert [] chosen) end
+    in dedup (ListSort.sort cmp chosen) end
 
   (* the names of an environment: values and structures, and types where
      one is expected *)
   fun namesIn (env : Env.env, types : bool) : string list =
-    StringMap.listKeys (Env.vals env) @ StringMap.listKeys (Env.strs env)
-    @ (if types then StringMap.listKeys (Env.tys env) else [])
+    StringMap.keys (Env.vals env) @ StringMap.keys (Env.strs env)
+    @ (if types then StringMap.keys (Env.tys env) else [])
 
   (* whether the text before i, its spaces aside, says a type comes next *)
   fun typeExpected (text : string, i : int) : bool =
@@ -67,23 +65,7 @@ struct
 
   (* the file names that begin with what is typed of one, in its directory *)
   fun files (typed : string) : string list =
-    let
-      val {dir, file} = OS.Path.splitDirFile typed
-      val d = OS.FileSys.openDir (if dir = "" then "." else dir)
-      fun read acc =
-        case OS.FileSys.readDir d of
-          NONE => acc
-        | SOME f =>
-            if String.isPrefix file f andalso not (String.isPrefix "." f andalso not (String.isPrefix "." file)) then
-              let
-                val path = if dir = "" then f else OS.Path.joinDirFile {dir = dir, file = f}
-                val shown = if (OS.FileSys.isDir path handle OS.SysErr _ => false) then path ^ "/" else path
-              in read (shown :: acc) end
-            else read acc
-    in
-      (read [] before OS.FileSys.closeDir d) handle OS.SysErr _ => (OS.FileSys.closeDir d; [])
-    end
-    handle OS.SysErr _ => []
+    ReplUtil.completePath {prefix = typed, exts = []}
 
   (* the library names under ReplSession.libDir () that begin with what is typed *)
   fun libraries (typed : string) : string list =
@@ -205,14 +187,6 @@ struct
          | NONE => {start = i, candidates = []})
     | Nothing i => {start = i, candidates = []}
 
-  (* the longest text each of the names begins with *)
-  fun commonPrefix ([] : string list) : string = ""
-    | commonPrefix (n :: ns) =
-        List.foldl (fn (m, p) =>
-                      let fun same k = if k < String.size p andalso k < String.size m
-                                          andalso String.sub (p, k) = String.sub (m, k) then same (k + 1) else k
-                      in String.substring (p, 0, same 0) end) n ns
-
   (* What the names of a map offered for p (`offered`) all begin with: what
      the least and the greatest of them do, which are found at the edges of
      the range of keys beginning with p, past the ranges of the names not
@@ -267,23 +241,18 @@ struct
           val entries = kept (libListings, dir, fn () => libraries (if dir = "" then "" else dir ^ "/"))
         in List.filter (String.isPrefix typed) entries end
         handle OS.Path.Path => []
-      fun rest (typed, NONE) = NONE
-        | rest (typed, SOME p) =
-            if String.size p > String.size typed andalso String.isPrefix typed p
-            then SOME (String.extract (p, String.size typed, NONE)) else NONE
-      fun common [] = NONE
-        | common cs = SOME (commonPrefix cs)
       fun compute text =
         if ReplHighlight.endsInComment (env, text) then NONE
         else
           case wordAt (text, String.size text) of
-            Command (_, w) => rest (w, common (List.filter (offered w) (!commands)))
-          | File (_, w) => rest (w, common (filesFor w))
-          | Library (_, w) => rest (w, common (librariesFor w))
+            Command (_, w) => ReplUtil.ghostHint {prefix = w, candidates = List.filter (offered w) (!commands)}
+          | File (_, w) => ReplUtil.ghostHint {prefix = w, candidates = filesFor w}
+          | Library (_, w) => ReplUtil.ghostHint {prefix = w, candidates = librariesFor w}
           | Name (_, path, word, types) =>
               (case ReplHighlight.structureAt (env, path) of
-                 SOME e => rest (word, common (edges (Env.vals e, word) @ edges (Env.strs e, word)
-                                               @ (if types then edges (Env.tys e, word) else [])))
+                 SOME e => ReplUtil.ghostHint {prefix = word,
+                                               candidates = edges (Env.vals e, word) @ edges (Env.strs e, word)
+                                                            @ (if types then edges (Env.tys e, word) else [])}
                | NONE => NONE)
           | Nothing _ => NONE
     in

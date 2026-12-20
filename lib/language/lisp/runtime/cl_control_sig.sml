@@ -4,7 +4,7 @@
    and uniform function/funcallable-instance invocation (`D22`)
    (docs/plans/language/lisp.md, D3, D4, D19, D21, D22, M7).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature CL_CONTROL =
 sig
   (* ---- Exceptions and types ---- *)

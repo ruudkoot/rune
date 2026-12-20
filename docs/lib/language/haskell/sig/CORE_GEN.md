@@ -1,6 +1,6 @@
 # signature CORE_GEN
 
-[Haskell front end](../README.md) &rsaquo; Languages &rsaquo; **CORE_GEN**
+[Haskell front end](../README.md) &rsaquo; Compiler and languages &rsaquo; **CORE_GEN**
 
 |  |  |
 | --- | --- |
@@ -22,7 +22,7 @@ structure CoreGen : CORE_GEN
 | [`CoreGen`](../str/CoreGen.md) | The generator of Core programs (coregen\_sig.sml): a fixed prelude, as Core text, and a function `f` drawn by type from a seed, with the input it is applied to. | [lib/language/haskell/coregen.sml](../../../../../lib/language/haskell/coregen.sml) |
 
 A generator of Core programs (the haskell98 roadmap, D55, its second
-generator): well-typed lazy programs in Pałka's shape, a function from a
+generator): well-typed lazy programs in Palka's shape, a function from a
 list of [`Int`](../../../basis/str/Int.md) to another, made of [`map`](../../../basis/sig/LIST.md#val-map), `take`, `let`, `letrec`, `case`
 and forcing, applied to a partial list, one with a bottom for an element
 or its tail, and its result printed to twenty elements.

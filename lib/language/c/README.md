@@ -1,6 +1,6 @@
 # C declaration frontend
 
-Area: Languages
+<!-- Area: Compiler and languages -->
 
 This library preprocesses and parses C interface descriptions in Standard
 ML. It has no dependency on a C compiler or an FFI runtime. Include loading

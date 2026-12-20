@@ -66,9 +66,9 @@ struct
   (* M26: the kinds of a polytype's bound variables, inside a type, by the
      place of the name that binds each (`file:start`), for the type's
      conversion (HsLintEnv.convert) *)
-  val boundKinds : ikind HsStringMap.map ref = ref HsStringMap.empty
+  val boundKinds : ikind StringMap.map ref = ref StringMap.empty
   fun placeKey (A.Name ({span = {file, start, ...}, ...}, _)) = file ^ ":" ^ Int.toString start
-  fun boundKind n = Option.map toKind (HsStringMap.find (!boundKinds, placeKey n))
+  fun boundKind n = Option.map toKind (StringMap.find (!boundKinds, placeKey n))
 
   (* `infer {con, var} t`: the kind of the type `t`, where `con` gives
      the kind of a constructor by its name and `var` that of a type
@@ -112,7 +112,7 @@ struct
       | A.TForall (bs, c, t') =>
           let
             val ks = List.map (fn b => (b, fresh ())) bs
-            val () = List.app (fn (b, k) => boundKinds := HsStringMap.insert (!boundKinds, placeKey b, k)) ks
+            val () = List.app (fn (b, k) => boundKinds := StringMap.insert (!boundKinds, placeKey b, k)) ks
             fun same (A.Name (_, {name = m, ...}), A.Name (_, {name = n, ...})) = m = n
             fun var' n = case List.find (fn (b, _) => same (b, n)) ks of SOME (_, k) => k | NONE => var n
             val inner = {con = con, var = var'}

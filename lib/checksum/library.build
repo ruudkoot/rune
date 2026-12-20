@@ -1,28 +1,26 @@
 (* Portable zero-dependency non-cryptographic checksums and fast hashes:
    CRC-8, CRC-16 (IBM/ARC, CCITT/XMODEM, BUYPASS/FLAC), CRC-32 (IEEE 802.3,
-   Ogg, BZip2), CRC-64-XZ, Adler-32, xxHash32, xxHash64, FNV-1a, and MurmurHash2
-   (docs/plans/lib/lib-refactor2.md). *)
-exports (signature CHECKSUM, signature CRC32,
+   Ogg, BZip2), CRC-64-XZ, Adler-32, FNV-1a, xxHash32, xxHash64, and
+   MurmurHash2 (docs/plans/lib/lib-refactor3.md). *)
+exports (signature CHECKSUM, signature CRC32, signature SEEDED_HASH,
          structure Crc8,
          structure Crc16Ibm, structure Crc16Ccitt, structure Crc16Buypass,
          structure Crc32, structure Crc32Ogg, structure Crc32Bzip2,
          structure Crc64Xz, structure Adler32,
-         signature XXHASH, structure Xxh32, structure Xxh64,
-         signature FNV1A, structure Fnv1a,
-         signature MURMUR2, structure Murmur2)
+         structure Fnv1a32, structure Fnv1a64,
+         structure Xxh32, structure Xxh64, structure Murmur2)
 annotate "demand" in
+  checksum_util.sml
   checksum_sig.sml
   crc32_sig.sml
+  seeded_hash_sig.sml
   crc8.sml
   crc16.sml
   crc32.sml
   crc64.sml
   adler32.sml
-  xxhash_sig.sml
   xxh32.sml
   xxh64.sml
-  fnv1a_sig.sml
   fnv1a.sml
-  murmur2_sig.sml
   murmur2.sml
 end

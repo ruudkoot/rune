@@ -68,14 +68,14 @@ struct
                | W.Invalid message => problems:={uri= #build target,message=message} :: !problems
         val ()=directories:=List.rev (rootDirectories workspace)
         val ()=List.app target (targets (workspace,documents))
-        val owners=W.table (length (!memberships)) : W.target list ref W.table
-        val uris=List.foldl (fn ((uri,target),all) => case W.lookup (owners,uri) of
-            NONE => (W.add (owners,uri,ref [target]);uri::all)
+        val owners=StringTable.new (length (!memberships)) : W.target list ref StringTable.table
+        val uris=List.foldl (fn ((uri,target),all) => case StringTable.find (owners,uri) of
+            NONE => (StringTable.insert (owners,uri,ref [target]);uri::all)
           | SOME targets => (if List.exists (fn prior => prior=target) (!targets) then () else targets:= !targets @ [target];all))
           [] (!memberships)
         fun apply uri =
           let val original=W.configurationFor (workspace,uri)
-              val config={targets=List.rev (!(valOf (W.lookup (owners,uri)))),flags= #flags original,variables=[],
+              val config={targets=List.rev (!(StringTable.lookup (owners,uri))),flags= #flags original,variables=[],
                 activeContext= #activeContext original,libraryRoot= #libraryRoot original}:W.settings
           in case W.scopedAt (workspace,uri) of SOME (settings:W.settings) =>
                if null (#targets settings) then SOME (uri,config) else NONE
@@ -112,17 +112,18 @@ struct
      by, and by its file; held: the nodes whose texts must be looked at at
      every plan, an open document's or one no event vouches for; targets: a
      target's build's node, and the places of its root file *)
-  type index={nodes:node W.store,usedBy:string list W.store,byId:(OS.FileSys.file_id*string) list W.store,
-    bySource:string list W.store,wild:unit W.store,real:string W.store,seen:IntInf.int ref,
-    byPath:string list W.store,byNode:(OS.FileSys.file_id*string) list W.store,held:unit W.store,
-    targets:(string*string list) W.store,projects:(string*C.Project.t*(string*string option) list) list ref,
+  type index={nodes:node StringMap.map ref,usedBy:string list StringTable.table,byId:(OS.FileSys.file_id*string) list StringTable.table,
+    bySource:string list StringTable.table,wild:unit StringMap.map ref,real:string StringTable.table,seen:IntInf.int ref,
+    byPath:string list StringTable.table,byNode:(OS.FileSys.file_id*string) list StringTable.table,held:unit StringMap.map ref,
+    targets:(string*string list) StringTable.table,projects:(string*C.Project.t*(string*string option) list) list ref,
     places:(string list*string list) ref}
-  fun index () : index={nodes=W.store (),usedBy=W.store (),byId=W.store (),bySource=W.store (),wild=W.store (),
-    real=W.store (),seen=ref 0,byPath=W.store (),byNode=W.store (),held=W.store (),targets=W.store (),projects=ref [],
-    places=ref ([],[])}
-  fun forgetIndex (index:index)=(W.empty (#nodes index);W.empty (#usedBy index);W.empty (#bySource index);
-    W.empty (#byId index);W.empty (#wild index);W.empty (#real index);W.empty (#byPath index);W.empty (#byNode index);
-    W.empty (#held index);W.empty (#targets index);#projects index:=[];#places index:=([],[]))
+  fun index () : index={nodes=ref StringMap.empty,usedBy=StringTable.new 64,byId=StringTable.new 64,bySource=StringTable.new 64,
+    wild=ref StringMap.empty,real=StringTable.new 64,seen=ref 0,byPath=StringTable.new 64,byNode=StringTable.new 64,
+    held=ref StringMap.empty,targets=StringTable.new 64,projects=ref [],places=ref ([],[])}
+  fun forgetIndex (index:index)=(#nodes index:=StringMap.empty;StringTable.clear (#usedBy index);StringTable.clear (#bySource index);
+    StringTable.clear (#byId index);#wild index:=StringMap.empty;StringTable.clear (#real index);StringTable.clear (#byPath index);
+    StringTable.clear (#byNode index);#held index:=StringMap.empty;StringTable.clear (#targets index);
+    #projects index:=[];#places index:=([],[]))
   fun vouchedPath path=isSome (!W.vouch path)
   fun idName id=Word.toString (OS.FileSys.hash id)
   fun absolute platform v=String.isPrefix "/" v orelse String.isPrefix "\\" v orelse
@@ -132,13 +133,14 @@ struct
   fun nodeKey (index:index,platform) path=
     let val dir=W.directory platform path
         val name=if String.isPrefix dir path andalso size path>size dir then String.extract (path,size dir+1,NONE) else OS.Path.file path
-        val real=case W.fetch (#real index,dir) of SOME real => real | NONE =>
+        val real=case StringTable.find (#real index,dir) of SOME real => real | NONE =>
           let val real=(OS.FileSys.fullPath dir) handle OS.SysErr _ => dir
-          in W.keep (#real index,dir,real);real end
+          in StringTable.insert (#real index,dir,real);real end
     in (W.join platform (real,name),real) end
-  fun push (store,key,value)=W.keep (store,key,value::getOpt (W.fetch (store,key),[]))
-  fun pull (store,key,keep')=case W.fetch (store,key) of NONE => ()
-    | SOME values => (case List.filter keep' values of [] => W.remove (store,key) | rest => W.keep (store,key,rest))
+  fun push (store,key,value)=StringTable.insert (store,key,value::getOpt (StringTable.find (store,key),[]))
+  fun pull (store,key,keep')=case StringTable.find (store,key) of NONE => ()
+    | SOME values => (case List.filter keep' values of [] => ignore (StringTable.remove (store,key))
+        | rest => StringTable.insert (store,key,rest))
   fun unlink (index:index,platform) (node:node)=
     (List.app (fn use => pull (#usedBy index,use,fn other => other<> #key node)) (#uses node);
      List.app (fn {id=SOME id,...} => pull (#byId index,idName id,fn (_,other) => other<> #key node) | _ => ()) (#sources node);
@@ -146,16 +148,18 @@ struct
        | SOME key => pull (#bySource index,key,fn other => other<> #key node)) (#sources node);
      Option.app (fn key => pull (#byPath index,key,fn other => other<> #key node)) (W.eventKey platform (#path node));
      Option.app (fn id => pull (#byNode index,idName id,fn (_,other) => other<> #key node)) (#id node);
-     W.remove (#held index,#key node);W.remove (#wild index,#key node);W.remove (#nodes index,#key node))
+     #held index:=StringMap.remove (!(#held index),#key node);
+     #wild index:=StringMap.remove (!(#wild index),#key node);
+     #nodes index:=StringMap.remove (!(#nodes index),#key node))
   fun link (index:index,platform) (node:node)=
-    (W.keep (#nodes index,#key node,node);
+    (#nodes index:=StringMap.insert (!(#nodes index),#key node,node);
      List.app (fn use => push (#usedBy index,use,#key node)) (#uses node);
      List.app (fn {id=SOME id,...} => push (#byId index,idName id,(id,#key node)) | _ => ()) (#sources node);
      List.app (fn {path,...} => case W.eventKey platform path of NONE => () | SOME key => push (#bySource index,key,#key node)) (#sources node);
      Option.app (fn key => push (#byPath index,key,#key node)) (W.eventKey platform (#path node));
      Option.app (fn id => push (#byNode index,idName id,(id,#key node))) (#id node);
-     if #overlaid node orelse not (#pathVouched node) then W.keep (#held index,#key node,()) else ();
-     if #wild node then W.keep (#wild index,#key node,()) else ())
+     if #overlaid node orelse not (#pathVouched node) then #held index:=StringMap.insert (!(#held index),#key node,()) else ();
+     if #wild node then #wild index:=StringMap.insert (!(#wild index),#key node,()) else ())
   (* a build's text as a plan reads it: the open document's, or the kept
      text, or the disk's, which is kept *)
   fun overlayOf (platform,documents) path=
@@ -192,7 +196,7 @@ struct
   (* the node of a spelling of a build, made, with what it uses, where it is not *)
   fun ensure (index:index,platform,documents) path=
     let val (key,dir)=nodeKey (index,platform) path
-        fun visit (key,path,dir)=if isSome (W.fetch (#nodes index,key)) then () else
+        fun visit (key,path,dir)=if StringMap.member (!(#nodes index),key) then () else
           let val node=summarize (index,platform,documents) (key,path,dir)
           in link (index,platform) node;List.app (fn use => visit (use,use,W.directory platform use)) (#uses node) end
     in visit (key,path,dir);key end
@@ -204,7 +208,7 @@ struct
           let val fresh=summarize (index,platform,documents) (#key node,#path node,#dir node)
           in unlink (index,platform) node;link (index,platform) fresh;
              List.app (fn use => ignore (ensure (index,platform,documents) use)) (#uses fresh) end
-        fun keysOf store key=getOpt (W.fetch (store,key),[])
+        fun keysOf store key=getOpt (StringTable.find (store,key),[])
         (* the nodes whose text may have changed: those an event names, those
            an open document is, and those no event vouches for, or that were
            an open document's; where the events are not whole, every one *)
@@ -214,18 +218,19 @@ struct
             (case W.identityOf (path,"") of NONE => []
               | SOME id => List.mapPartial (fn (other,key) => if OS.FileSys.compare (other,id)=EQUAL then SOME key else NONE)
                   (keysOf (#byNode index) (idName id)))) (D.all documents))
-        val looked=case changed of NONE => List.map #1 (W.entries (#nodes index))
-          | SOME keys => List.concat (List.map (keysOf (#byPath index)) keys) @ documented @ List.map #1 (W.entries (#held index))
-        val seen=W.store () : unit W.store
-        val () =List.app (fn key => if isSome (W.fetch (seen,key)) then () else (W.keep (seen,key,());
-          case W.fetch (#nodes index,key) of NONE => ()
-            | SOME node => if buildText (platform,documents) (#path node)<> #text node
-                orelse isSome (overlayOf (platform,documents) (#path node))<> #overlaid node then again node else ())) looked
+        val looked=case changed of NONE => StringMap.keys (!(#nodes index))
+          | SOME keys => List.concat (List.map (keysOf (#byPath index)) keys) @ documented @ StringMap.keys (!(#held index))
+        val _=List.foldl (fn (key,seen) =>
+          if StringSet.member (seen,key) then seen else
+          (case StringMap.find (!(#nodes index),key) of NONE => ()
+             | SOME node => if buildText (platform,documents) (#path node)<> #text node
+                 orelse isSome (overlayOf (platform,documents) (#path node))<> #overlaid node then again node else ();
+           StringSet.add (seen,key))) StringSet.empty looked
         (* the nodes whose sources' files may have changed *)
-        val named=case changed of NONE => List.map #1 (W.entries (#nodes index))
+        val named=case changed of NONE => StringMap.keys (!(#nodes index))
           | SOME keys => List.concat (List.map (keysOf (#bySource index)) keys) @
-              List.mapPartial (fn (key,node:node) => if #vouched node then NONE else SOME key) (W.entries (#nodes index))
-        fun restat key=case W.fetch (#nodes index,key) of NONE => () | SOME (node:node) =>
+              StringMap.foldli (fn (key,node:node,acc) => if #vouched node then acc else key::acc) [] (!(#nodes index))
+        fun restat key=case StringMap.find (!(#nodes index),key) of NONE => () | SOME (node:node) =>
           let val sources=List.map (fn {path,...} => {path=path,id=W.identityOf (path,"")}) (#sources node)
           in unlink (index,platform) node;
              link (index,platform) {key= #key node,path= #path node,dir= #dir node,text= #text node,wild= #wild node,
@@ -265,40 +270,40 @@ struct
            val files=ref [] : string list ref
            (* every target's build, as a node, remembered *)
            val withKeys=List.map (fn (config,target:W.target) =>
-             let val (key,_)=case W.fetch (#targets index,#build target) of
-                     SOME (known as (key,_)) => if isSome (W.fetch (#nodes index,key)) then known else
+             let val (key,_)=case StringTable.find (#targets index,#build target) of
+                     SOME (known as (key,_)) => if StringMap.member (!(#nodes index),key) then known else
                        (ensure (index,platform,documents) (W.uriPath platform (#build target)),#2 known)
                    | NONE => let val build=W.uriPath platform (#build target)
                        val known=(ensure (index,platform,documents) build,C.Workspace.candidates {file=build,windows=platform=U.Windows})
-                     in W.keep (#targets index,#build target,known);known end
+                     in StringTable.insert (#targets index,#build target,known);known end
              in (config,target,key) end) all
            (* the places of the targets' root files, once each, kept while the targets stand *)
            val builds=List.map (fn (_,target:W.target) => #build target) all
            val () =if #1 (!(#places index))=builds then () else
-             let val seen=W.store () : unit W.store
-                 val places=List.concat (List.map (fn build => case W.fetch (#targets index,build) of NONE => [] | SOME (_,places) =>
-                   List.filter (fn place => if isSome (W.fetch (seen,place)) then false else (W.keep (seen,place,());true)) places) builds)
+             let val seen=ref StringSet.empty
+                 val places=List.concat (List.map (fn build => case StringTable.find (#targets index,build) of NONE => [] | SOME (_,places) =>
+                   List.filter (fn place => if StringSet.member (!seen,place) then false else (seen:=StringSet.add (!seen,place);true)) places) builds)
              in #places index:=(builds,places) end
            val () =files:= #2 (!(#places index))
            (* what can reach a node naming the file *)
-           val reached=W.store () : unit W.store
-           fun reach key=if isSome (W.fetch (reached,key)) then () else
-             (W.keep (reached,key,());List.app reach (getOpt (W.fetch (#usedBy index,key),[])))
-           val naming=List.filter (fn (other,_) => OS.FileSys.compare (other,id)=EQUAL) (getOpt (W.fetch (#byId index,idName id),[]))
+           val reached=ref StringSet.empty
+           fun reach key=if StringSet.member (!reached,key) then () else
+             (reached:=StringSet.add (!reached,key);List.app reach (getOpt (StringTable.find (#usedBy index,key),[])))
+           val naming=List.filter (fn (other,_) => OS.FileSys.compare (other,id)=EQUAL) (getOpt (StringTable.find (#byId index,idName id),[]))
            val () =List.app (fn (_,key) => reach key) naming
            (* the names a source that is the file can have: those of the
               index's paths that are the file *)
-           val names=OS.Path.file path::List.concat (List.map (fn (_,key) => case W.fetch (#nodes index,key) of NONE => []
+           val names=OS.Path.file path::List.concat (List.map (fn (_,key) => case StringMap.find (!(#nodes index),key) of NONE => []
              | SOME (node:node) => List.mapPartial (fn {path,id=SOME other} =>
                  if OS.FileSys.compare (other,id)=EQUAL then SOME (OS.Path.file path) else NONE | _ => NONE) (#sources node)) naming)
-           val () =List.app (fn (key,_) => reach key) (W.entries (#wild index))
+           val () =StringMap.appi (fn (key,_) => reach key) (!(#wild index))
            val overlays=List.mapPartial (fn snapshot:D.snapshot =>
              case U.native (platform,U.parse (#uri snapshot)) of NONE => NONE | SOME {path,...} =>
                SOME {file=path,text=LspPosition.text (#content snapshot)}) (D.all documents)
            fun read (seen,[])=List.rev seen
              | read (seen,(config,target:W.target,key)::rest)=
                  let val normalized=normalize (lib,config,target)
-                 in if not (isSome (W.fetch (reached,key))) orelse List.exists (fn (prior,_) => prior=normalized) seen
+                 in if not (StringSet.member (!reached,key)) orelse List.exists (fn (prior,_) => prior=normalized) seen
                     then read (seen,rest) else
                     let val ()=if cancelled () then raise C.Analysis.Cancelled else ()
                         val build=W.filePath platform (#build target)
@@ -328,7 +333,7 @@ struct
              windows=platform=U.Windows}) roots)
        in if null holding then NONE else
           SOME {contexts=found,configuration=configuration,
-                read={files=rootFiles @ List.map (fn (_,node:node) => #path node) (W.entries (#nodes index)) @ !files,sources=[],
+                read={files=rootFiles @ List.map (fn node:node => #path node) (StringMap.values (!(#nodes index))) @ !files,sources=[],
                       directories=roots @ W.directories (workspace,path)}:read} end end
   (* A file of a library planned from its library's targets alone (D26, D28).
      Where nothing names a file's context, a check takes it in the targets

@@ -1,7 +1,7 @@
 (* Implements: HS_DS_ENV *)
 structure HsDsEnv :> HS_DS_ENV =
 struct
-  structure M = HsStringMap
+  structure M = StringMap
   structure T = HsTypes
   structure E = HsEvidence
   structure C = HsDsCore
@@ -35,7 +35,7 @@ struct
   type known = {primTypes : (string * string) list, builtinCons : (string * string) list,
                 fields : (string * string list) list}
 
-  fun known () = {primTypes = M.listItems (!primTypes), builtinCons = M.listItems (!builtinCons), fields = M.listItems (!conFields)}
+  fun known () = {primTypes = M.toList (!primTypes), builtinCons = M.toList (!builtinCons), fields = M.toList (!conFields)}
 
   fun primType (k, c) = (primTypes := M.insert (!primTypes, k, c); primSet := k :: !primSet)
   fun builtinCon (k, c) = (builtinCons := M.insert (!builtinCons, k, c); builtinSet := k :: !builtinSet)
@@ -45,11 +45,11 @@ struct
     (List.app primType ps; List.app builtinCon bs; List.app setFields fs)
 
   (* the entries of `now` whose keys `set` holds and `old` does not, by key:
-     those of `M.listItems now` that `old` has not, where every key `now`
+     those of `M.toList now` that `old` has not, where every key `now`
      has and `old` has not is in `set` *)
   fun addedOf (old : 'a M.map, now : 'a M.map, set : string list) : (string * 'a) list =
     let val keys = List.foldl (fn (k, s) => if M.member (old, k) then s else M.insert (s, k, ())) M.empty set
-    in List.rev (M.foldl (fn (k, (), acc) => case M.find (now, k) of SOME v => (k, v) :: acc | NONE => acc) [] keys) end
+    in List.rev (M.foldli (fn (k, (), acc) => case M.find (now, k) of SOME v => (k, v) :: acc | NONE => acc) [] keys) end
 
   fun addedSince (s : saved) : known =
     {primTypes = addedOf (#primTypes s, !primTypes, !primSet), builtinCons = addedOf (#builtinCons s, !builtinCons, !builtinSet),
@@ -118,7 +118,7 @@ struct
   fun bindTypes ({vars, tyvars} : env, vs) : env =
     {vars = vars, tyvars = List.foldl (fn ((a, k), m) => M.insert (m, a, k)) tyvars vs}
 
-  fun typeVars ({tyvars, ...} : env) = M.listItems tyvars
+  fun typeVars ({tyvars, ...} : env) = M.toList tyvars
 
   (* ---- Types ---- *)
 
@@ -312,11 +312,9 @@ struct
       val (n, d) =
         if IntInf.>= (exponent, zero) then (IntInf.* (mantissa, IntInf.pow (base, IntInf.toInt exponent)), one)
         else (mantissa, IntInf.pow (base, IntInf.toInt (IntInf.~ exponent)))
-      fun gcd (a, b) = if b = zero then a else gcd (b, IntInf.rem (a, b))
-      val g = gcd (n, d)
+      val r = Rational.make (if negative then IntInf.~ n else n, d)
     in
-      if g = zero then (zero, one)
-      else (if negative then IntInf.~ (IntInf.quot (n, g)) else IntInf.quot (n, g), IntInf.quot (d, g))
+      (Rational.num r, Rational.den r)
     end
 
   (* The value nearest m * 2 ^ e (m >= 0) of a binary floating type of
@@ -416,17 +414,7 @@ struct
     | _ => NONE
 
   (* a code point in UTF-8 *)
-  fun utf8 c =
-    let
-      fun byte b = str (Char.chr b)
-      (* the six bits of v above the lowest `below` *)
-      fun cont (v, below) = byte (128 + (v div below) mod 64)
-    in
-      if c < 128 then byte c
-      else if c < 2048 then byte (192 + c div 64) ^ cont (c, 1)
-      else if c < 65536 then byte (224 + c div 4096) ^ cont (c, 64) ^ cont (c, 1)
-      else byte (240 + c div 262144) ^ cont (c, 4096) ^ cont (c, 64) ^ cont (c, 1)
-    end
+  fun utf8 c = Utf8.encode c
 
   fun stringLit [] = C.con ("[]", [Core.TCon "Char"], [])
     | stringLit cs =

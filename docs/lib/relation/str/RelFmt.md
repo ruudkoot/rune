@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`REL_FMT`](../sig/REL_FMT.md) |
 | Status | required |
-| Members | 9 |
+| Members | 18 |
 | Tests | not listed |
 | Source | [lib/relation/rel\_fmt.sml](../../../../lib/relation/rel_fmt.sml) |
 
@@ -25,15 +25,24 @@ What each means is on [`REL_FMT`](../sig/REL_FMT.md); the types are this structu
 
 |  | Member | Is |
 | --- | --- | --- |
+| type | [`box_chars`](../sig/REL_FMT.md#type-box_chars) | `{bl : string, bm : string, br : string, hz : string, ml : string, mm : string, mr : string, tl : string, tm : string, tr : string, vt : string}` |
 | type | [`options`](../sig/REL_FMT.md#type-options) | `{ascii : bool, maxCellWidth : int, maxCols : int, maxRows : int, showFds : bool, showTypes : bool}` |
 | datatype | [`role`](../sig/REL_FMT.md#type-role) | `RoleBorder` &#124; `RoleHeader` &#124; `RoleType` &#124; `RoleNumber` &#124; `RoleNull` &#124; `RoleText` |
+| val | [`asciiBox`](../sig/REL_FMT.md#val-asciibox) | `box_chars` |
 | val | [`defaultOptions`](../sig/REL_FMT.md#val-defaultoptions) | `options` |
 | val | [`oltpToDoc`](../sig/REL_FMT.md#val-oltptodoc) | `options -> RelOltp.t -> role Pretty.doc` |
 | val | [`orderedToDoc`](../sig/REL_FMT.md#val-orderedtodoc) | `options -> Rel.ordered -> role Pretty.doc` |
 | val | [`orderedToString`](../sig/REL_FMT.md#val-orderedtostring) | `Rel.ordered -> string` |
+| val | [`padCenter`](../sig/REL_FMT.md#val-padcenter) | `string * int * int -> string` |
+| val | [`padLeft`](../sig/REL_FMT.md#val-padleft) | `string * int * int -> string` |
+| val | [`padRight`](../sig/REL_FMT.md#val-padright) | `string * int * int -> string` |
+| val | [`repeatStr`](../sig/REL_FMT.md#val-repeatstr) | `string * int -> string` |
+| val | [`sanitizeCell`](../sig/REL_FMT.md#val-sanitizecell) | `string -> string` |
 | val | [`toDoc`](../sig/REL_FMT.md#val-todoc) | `options -> Rel.t -> role Pretty.doc` |
 | val | [`toString`](../sig/REL_FMT.md#val-tostring) | `Rel.t -> string` |
 | val | [`toStringWith`](../sig/REL_FMT.md#val-tostringwith) | `options -> Rel.t -> string` |
+| val | [`truncateCell`](../sig/REL_FMT.md#val-truncatecell) | `int * string -> string * int` |
+| val | [`unicodeBox`](../sig/REL_FMT.md#val-unicodebox) | `box_chars` |
 
 ---
 

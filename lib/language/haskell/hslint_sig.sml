@@ -10,7 +10,7 @@
    checks of level 2 (`--lint=2`, `RUNE_LINT=2`), where a refusal of a
    program the compile accepts is a bug of rhc's.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature HS_LINT =
 sig
   (* A module of a program as HsLint reads it: its identity, its tree,
@@ -95,7 +95,7 @@ sig
      Raises: `Refused` at the first claim a rule refuses. *)
   val compare : report * claims * (HsSource.span -> string) * string -> unit
 
-  (* `replayRules` is each rule of replay with what it holds (Faxén's
+  (* `replayRules` is each rule of replay with what it holds (Faxen's
      rules and rhc's), its name the first word of its breach's message, in
      brackets: `[bindg] ...`. *)
   val replayRules : (string * string) list
@@ -129,7 +129,7 @@ sig
      the checker's evidence records and environment (HsEvidence, HsInfer) and the derived instances it made as trees
      (HsDerive: each one's module, identity and methods), the second
      inference checks those instances' methods as any instance's, each
-     record is replayed by Faxén's rules and rhc's (`replayRules`), the
+     record is replayed by Faxen's rules and rhc's (`replayRules`), the
      derived methods' records too, and the records are then held to the
      inference as claims (`compare`); with `claims`, those are too.
      `fault` is as `compare`'s, for every rule.

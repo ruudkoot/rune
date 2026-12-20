@@ -223,8 +223,8 @@ struct
       val nameBytes = Byte.stringToBytes name
       val isAscii = CharVector.all (fn c => Char.ord c < 128) name
       val flagsInt = if isAscii then 0 else 0x0800
-      val dosPlain = Option.getOpt (dosTime, ZipFormat.dosEpoch)
-      val {dosTime = dt16, dosDate = dd16} = ZipFormat.encodeDosDateTime dosPlain
+      val dosPlain = Option.getOpt (dosTime, ArchiveTime.dosEpoch)
+      val {dosTime = dt16, dosDate = dd16} = ArchiveTime.encodeDosDateTime dosPlain
       val crc = Crc32.compute data
       val sz = Word8Vector.length data
       val sz32 = Word32.fromInt sz
@@ -282,16 +282,16 @@ struct
 
       val (dosPlain, mtimeInstOpt) =
         if #reproducible opts then
-          let val inst = Option.getOpt (#fixedTime opts, DateTime.instantFromUtcPlain ZipFormat.dosEpoch)
+          let val inst = Option.getOpt (#fixedTime opts, DateTime.instantFromUtcPlain ArchiveTime.dosEpoch)
           in (DateTime.instantToUtcPlain inst, NONE) end
         else
           case (#mtime hdr, #dosTime hdr, #fixedTime opts) of
             (SOME inst, _, _) => (DateTime.instantToUtcPlain inst, SOME inst)
           | (NONE, SOME p, _) => (p, NONE)
           | (NONE, NONE, SOME inst) => (DateTime.instantToUtcPlain inst, SOME inst)
-          | (NONE, NONE, NONE) => (ZipFormat.dosEpoch, NONE)
+          | (NONE, NONE, NONE) => (ArchiveTime.dosEpoch, NONE)
 
-      val {dosDate, dosTime} = ZipFormat.encodeDosDateTime dosPlain
+      val {dosDate, dosTime} = ArchiveTime.encodeDosDateTime dosPlain
       val (encoder, lzmaEos) = makeEncoderFor (opts, method, lvl, name)
 
       val sink = #sink w
@@ -614,8 +614,8 @@ struct
 
       val {dosDate, dosTime} =
         case #mtime override of
-          SOME inst => ZipFormat.encodeDosDateTime (DateTime.instantToUtcPlain inst)
-        | NONE => ZipFormat.encodeDosDateTime (#dosTime e)
+          SOME inst => ArchiveTime.encodeDosDateTime (DateTime.instantToUtcPlain inst)
+        | NONE => ArchiveTime.encodeDosDateTime (#dosTime e)
 
       val extAttrs =
         case #unixMode override of
@@ -965,7 +965,7 @@ struct
                 case z64Opt of SOME {uncompressedSize = SOME x, ...} => x | _ => Word32.toLargeInt uncomp32
               val compSize =
                 case z64Opt of SOME {compressedSize = SOME x, ...} => x | _ => Word32.toLargeInt comp32
-              val dosTime = ZipFormat.decodeDosDateTime {dosDate = dosDateRaw, dosTime = dosTimeRaw}
+              val dosTime = ArchiveTime.decodeDosDateTime {dosDate = dosDateRaw, dosTime = dosTimeRaw}
               val utcTime =
                 case ntfsOpt of
                   SOME {mtime, ...} => SOME mtime
@@ -1052,7 +1052,7 @@ struct
                      val hdr12 = takeExact (r, 12, "ZipCrypto header")
                      val checkByte =
                        if #hasDataDescriptor info then
-                         let val {dosTime, ...} = ZipFormat.encodeDosDateTime (#dosTime info)
+                         let val {dosTime, ...} = ArchiveTime.encodeDosDateTime (#dosTime info)
                          in Word8.fromInt ((dosTime div 256) mod 256) end
                        else Word8.fromInt (Word32.toInt (Word32.>> (#crc32 info, 0w24)))
                      val c = ZipCrypto.newTraditionalDecryptor {password = pw, header12 = hdr12, checkByte = checkByte}

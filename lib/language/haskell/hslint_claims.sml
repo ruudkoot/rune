@@ -235,8 +235,9 @@ struct
   fun canonical s =
     let
       val (ps, t) = parseScheme s
-      val order = ref [] : string list ref
-      fun see (V v) = if List.exists (fn w => w = v) (!order) then () else order := !order @ [v]
+      val orderRev = ref [] : string list ref
+      val seen = ref StringSet.empty
+      fun see (V v) = if StringSet.member (!seen, v) then () else (seen := StringSet.add (!seen, v); orderRev := v :: !orderRev)
         | see (A (f, a)) = (see f; see a)
         | see (C _) = ()
         | see (F _) = ()
@@ -244,9 +245,9 @@ struct
         | hasF (A (f, a)) = hasF f orelse hasF a
         | hasF _ = false
       val () = (see t; List.app see ps)
-      fun name v =
-        let fun find (_, []) = v | find (i, w :: ws) = if w = v then T.genName i else find (i + 1, ws)
-        in find (0, !order) end
+      val orderMap =
+        #2 (List.foldl (fn (v, (i, m)) => (i + 1, StringMap.insert (m, v, T.genName i))) (0, StringMap.empty) (List.rev (!orderRev)))
+      fun name v = getOpt (StringMap.find (orderMap, v), v)
       fun rename (V v) = V (name v)
         | rename (A (f, a)) = A (rename f, rename a)
         | rename c = c
@@ -254,11 +255,11 @@ struct
          is first met, a `forall`'s where it binds it, within its scope *)
       val count = ref 0
       fun fresh () = T.genName (!count) before count := !count + 1
-      val free : (string * string) list ref = ref []
+      val free : string StringMap.map ref = ref StringMap.empty
       fun freeName v =
-        case List.find (fn (w, _) => w = v) (!free) of
-          SOME (_, n) => n
-        | NONE => let val n = fresh () in free := !free @ [(v, n)]; n end
+        case StringMap.find (!free, v) of
+          SOME n => n
+        | NONE => let val n = fresh () in free := StringMap.insert (!free, v, n); n end
       fun scoped env (V v) = V (case List.find (fn (w, _) => w = v) env of SOME (_, n) => n | NONE => freeName v)
         | scoped env (A (f, a)) = let val f' = scoped env f in A (f', scoped env a) end
         | scoped env (C c) = C c
@@ -318,32 +319,28 @@ struct
         end
       val named = around " :: "
       val arrow = around " -> "
-      fun one (l, c : claims) =
+      fun one (l, acc as (kinds, derived, bindings, defaults)) =
         case fields l of
           ["KIND", m, rest] =>
             (case named rest of
-               SOME (n, k) => {kinds = #kinds c @ [{module = m, name = n, kind = k}], derived = #derived c,
-                               bindings = #bindings c, defaults = #defaults c, whole = true}
-             | NONE => c)
+               SOME (n, k) => ({module = m, name = n, kind = k} :: kinds, derived, bindings, defaults)
+             | NONE => acc)
         | ["DERIVED", m, inst] =>
-            {kinds = #kinds c, derived = #derived c @ [{module = m, instance = inst}], bindings = #bindings c,
-             defaults = #defaults c, whole = true}
+            (kinds, {module = m, instance = inst} :: derived, bindings, defaults)
         | [tag, m, rest] =>
             if tag = "TYPE" orelse tag = "SIGNED" then
               case named rest of
-                SOME (n, sc) => {kinds = #kinds c, derived = #derived c,
-                                 bindings = #bindings c @ [{module = m, name = n, scheme = sc, signed = tag = "SIGNED"}],
-                                 defaults = #defaults c, whole = true}
-              | NONE => c
-            else c
+                SOME (n, sc) => (kinds, derived, {module = m, name = n, scheme = sc, signed = tag = "SIGNED"} :: bindings, defaults)
+              | NONE => acc
+            else acc
         | ["DEFAULT", m, place, rest] =>
             (case arrow rest of
-               SOME (ps, t) => {kinds = #kinds c, derived = #derived c, bindings = #bindings c,
-                                defaults = #defaults c @ [{module = m, place = place, preds = ps, choice = t}], whole = true}
-             | NONE => c)
-        | _ => c
+               SOME (ps, t) => (kinds, derived, bindings, {module = m, place = place, preds = ps, choice = t} :: defaults)
+             | NONE => acc)
+        | _ => acc
+      val (kinds, derived, bindings, defaults) = List.foldl one ([], [], [], []) (String.fields (fn c => c = #"\n") text)
     in
-      List.foldl one none (String.fields (fn c => c = #"\n") text)
+      {kinds = List.rev kinds, derived = List.rev derived, bindings = List.rev bindings, defaults = List.rev defaults, whole = true}
     end
 
   (* ---- the rules ---- *)

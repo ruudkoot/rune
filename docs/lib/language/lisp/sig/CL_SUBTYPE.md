@@ -1,6 +1,6 @@
 # signature CL_SUBTYPE
 
-[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Languages &rsaquo; **CL_SUBTYPE**
+[Common Lisp front end, direct-style core IR, expander, and runtime support](../README.md) &rsaquo; Compiler and languages &rsaquo; **CL_SUBTYPE**
 
 |  |  |
 | --- | --- |
@@ -19,7 +19,7 @@ structure ClSubtype :> CL_SUBTYPE
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ClSubtype`](../str/ClSubtype.md) | Core Common Lisp type specifier engine with Baker/BDD `SUBTYPEP`, `TYPEP`, `TYPE-OF`, `COERCE`, `UPGRADED-ARRAY-ELEMENT-TYPE`, `UPGRADED-COMPLEX-PART-TYPE`, and `DEFTYPE`/class registries (`cl_subtype_sig.sml`). | [lib/language/lisp/runtime/cl\_subtype.sml](../../../../../lib/language/lisp/runtime/cl_subtype.sml) |
+| [`ClSubtype`](../str/ClSubtype.md) | Core Common Lisp type specifier engine with Baker/BDD `SUBTYPEP`, `TYPEP`, `TYPE-OF`, `COERCE`, `UPGRADED-ARRAY-ELEMENT-TYPE`, `UPGRADED-COMPLEX-PART-TYPE`, and `DEFTYPE`/class registries ([`CL_SUBTYPE`](CL_SUBTYPE.md)). | [lib/language/lisp/runtime/cl\_subtype.sml](../../../../../lib/language/lisp/runtime/cl_subtype.sml) |
 
 Core Common Lisp type specifier engine: `TYPEP`, Baker/BDD-backed
 `SUBTYPEP`, `TYPE-OF`, `COERCE`, `UPGRADED-ARRAY-ELEMENT-TYPE`,

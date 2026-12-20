@@ -79,7 +79,7 @@ struct
          | ord => ord)
     | ord => ord
 
-  structure SymMap = LogicMaps.SymMap
+  structure SymMap = LogicUtil.SymMap
   structure HoVarSet = OrdSetFn (struct type ord_key = ho_var val compare = compareVar end)
   structure MetaMap = OrdMapFn (struct type ord_key = meta_var val compare = compareMeta end)
   structure MetaSet = OrdSetFn (struct type ord_key = meta_var val compare = compareMeta end)

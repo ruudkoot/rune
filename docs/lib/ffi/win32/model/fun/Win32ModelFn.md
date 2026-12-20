@@ -10,7 +10,7 @@
 ## Synopsis
 
 ```sml
-functor Win32ModelFn (Driver : WIN32_GUI_DRIVER) : WIN32_MODEL
+functor Win32ModelFn (Driver : WIN32_GUI_DRIVER) :> WIN32_MODEL
 ```
 
 Its result implements [`WIN32_MODEL`](../sig/WIN32_MODEL.md).

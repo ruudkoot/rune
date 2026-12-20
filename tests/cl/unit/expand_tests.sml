@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode rational math binary random *)
+(* libraries: test/unit collections unicode rational math binary random io sexpr *)
 (* Unit tests for Milestone M5: ClLambdaList, ClExpand, and ClExpandLint
    (docs/plans/language/lisp.md). *)
 structure ClExpandTest =

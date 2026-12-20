@@ -5,7 +5,7 @@
    reads it back losslessly so that `show (parse (show p)) = show p`. Line
    comments run from `;` to the end of the line.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature WAM_TEXT =
 sig
   (* A syntax or structural error in WAM-lite text: one-based line number and

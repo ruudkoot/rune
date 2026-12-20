@@ -402,37 +402,11 @@ struct
     if !(#closed db) then raiseSqlite (ErrMisuse, "database connection is closed")
     else ()
 
-  fun norm (s : string) : string = Ascii.toLower s
+  val norm = SqliteUtil.norm
 
   (* ====================================================================== *)
   (* URI Parsing & Connection Lifecycle                                     *)
   (* ====================================================================== *)
-
-  fun hexDigitVal (c : char) : int option =
-    if c >= #"0" andalso c <= #"9" then SOME (Char.ord c - Char.ord #"0")
-    else if c >= #"a" andalso c <= #"f" then SOME (Char.ord c - Char.ord #"a" + 10)
-    else if c >= #"A" andalso c <= #"F" then SOME (Char.ord c - Char.ord #"A" + 10)
-    else NONE
-
-  fun percentDecode (s : string) : string =
-    let
-      val n = String.size s
-      val buf = CharBuf.new n
-      fun loop i =
-        if i >= n then CharBuf.toString buf
-        else
-          let val c = String.sub (s, i)
-          in
-            if c = #"%" andalso i + 2 < n then
-              case (hexDigitVal (String.sub (s, i + 1)), hexDigitVal (String.sub (s, i + 2))) of
-                (SOME h1, SOME h2) =>
-                  (CharBuf.pushChar (buf, Char.chr (h1 * 16 + h2)); loop (i + 3))
-              | _ => (CharBuf.pushChar (buf, c); loop (i + 1))
-            else (CharBuf.pushChar (buf, c); loop (i + 1))
-          end
-    in
-      loop 0
-    end
 
   fun splitOnce (s : string, sep : char) : string * string option =
     let
@@ -446,6 +420,11 @@ struct
         NONE => (s, NONE)
       | SOME idx => (String.substring (s, 0, idx), SOME (String.extract (s, idx + 1, NONE)))
     end
+
+  fun decodeUriComp (s : string) : string =
+    case Uri.percentDecode s of
+      SOME d => d
+    | NONE => raiseSqlite (ErrCantOpen, "invalid percent-encoding in URI")
 
   fun parseUriPath (rawPath : string, opts : open_options)
       : {path : string, vfs : SqliteVfs.vfs, readOnly : bool, create : bool} =
@@ -461,20 +440,22 @@ struct
     in
       if #uri opts andalso String.isPrefix "file:" rawPath then
         let
-          val rest0 = String.extract (rawPath, 5, NONE)
-          val (authorityAndPath, queryOpt) = splitOnce (rest0, #"?")
-          val pathPart0 =
-            if String.isPrefix "//localhost/" authorityAndPath then
-              String.extract (authorityAndPath, 11, NONE)
-            else if String.isPrefix "///" authorityAndPath then
-              String.extract (authorityAndPath, 2, NONE)
-            else if String.isPrefix "//" authorityAndPath then
-              String.extract (authorityAndPath, 2, NONE)
-            else
-              authorityAndPath
-          val pathDecoded = percentDecode pathPart0
+          val u =
+            Uri.parse (Uri.Rfc3987, rawPath)
+            handle Uri.InvalidUri (_, msg) => raiseSqlite (ErrCantOpen, "invalid URI: " ^ msg)
+          val comps = Uri.components u
           val () =
-            case queryOpt of
+            case #authority comps of
+              NONE => ()
+            | SOME auth =>
+                let val a = norm auth
+                in
+                  if a = "" orelse a = "localhost" then ()
+                  else raiseSqlite (ErrCantOpen, "unsupported URI authority: " ^ auth)
+                end
+          val pathDecoded = decodeUriComp (#path comps)
+          val () =
+            case #query comps of
               NONE => ()
             | SOME q =>
                 let
@@ -484,8 +465,8 @@ struct
                     else
                       let
                         val (kRaw, vOpt) = splitOnce (p, #"=")
-                        val k = norm (percentDecode kRaw)
-                        val v = norm (percentDecode (Option.getOpt (vOpt, "")))
+                        val k = norm (decodeUriComp kRaw)
+                        val v = norm (decodeUriComp (Option.getOpt (vOpt, "")))
                       in
                         if k = "mode" then
                           (if v = "ro" then (ro := true; cr := false)
@@ -734,9 +715,9 @@ struct
                    let
                      val ci = Int64.toInt (SqliteValue.toInt64 colV)
                      val txt =
-                       if ci >= 0 andalso ci < List.length rowVals then
-                         SqliteValue.toText (List.nth (rowVals, ci))
-                       else ""
+                       case SqliteUtil.listNthOpt (rowVals, ci) of
+                         SOME v => SqliteValue.toText v
+                       | NONE => ""
                      val opTag = SqliteValue.toText openV
                      val clTag = SqliteValue.toText closeV
                    in
@@ -750,9 +731,9 @@ struct
                    let
                      val ci = Int64.toInt (SqliteValue.toInt64 colV)
                      val txt =
-                       if ci >= 0 andalso ci < List.length rowVals then
-                         SqliteValue.toText (List.nth (rowVals, ci))
-                       else ""
+                       case SqliteUtil.listNthOpt (rowVals, ci) of
+                         SOME v => SqliteValue.toText v
+                       | NONE => ""
                      val opTag = SqliteValue.toText openV
                      val clTag = SqliteValue.toText closeV
                      val ell = SqliteValue.toText ellV
@@ -1526,16 +1507,17 @@ struct
             if not includeIt then ()
             else
               let
+                val fullValsVec = Vector.fromList fullVals
                 val keyCols = List.map (fn (ic : S.index_col_info) =>
                   case #colIdx ic of
-                    SOME ci => List.nth (fullVals, ci)
+                    SOME ci => Vector.sub (fullValsVec, ci)
                   | NONE =>
                       case #expr ic of
                         SOME e => SqliteExpr.eval hooks env e
                       | NONE => SqliteValue.Null) (#cols ix)
                 val tailVals =
                   if #withoutRowid tbl then
-                    List.map (fn (ci, _, _) => List.nth (fullVals, ci)) (S.tablePrimaryKeyCols tbl)
+                    List.map (fn (ci, _, _) => Vector.sub (fullValsVec, ci)) (S.tablePrimaryKeyCols tbl)
                   else
                     [SqliteValue.Int (Option.getOpt (ridOpt, 0))]
                 val fullEntry = keyCols @ tailVals

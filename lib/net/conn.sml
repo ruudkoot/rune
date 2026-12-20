@@ -90,7 +90,9 @@ struct
 
   fun writeSome (c as Conn {driver, writeDeadline, ...}, slices) =
     #send driver (handleOf (c, "write"), slices, !writeDeadline)
-  fun write (c, sl) = if Word8VectorSlice.length sl = 0 then 0 else writeSome (c, [sl])
+  fun write (c, slices) =
+    if List.all (fn sl => Word8VectorSlice.length sl = 0) slices then 0
+    else writeSome (c, slices)
   fun writeArr (c as Conn {driver, writeDeadline, ...}, sl) =
     if Word8ArraySlice.length sl = 0 then 0 else #sendArr driver (handleOf (c, "write"), sl, !writeDeadline)
 

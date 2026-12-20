@@ -133,7 +133,7 @@ struct
       | Map c =>
           let val n = fresh "n" val y = fresh "x"
           in "P.list (fn (_, (" ^ n ^ ", " ^ y ^ ")) => (P.string (" ^ s ^ ", " ^ n ^ "); " ^ wexp (cx, c, l, y) ^ ")) ("
-             ^ s ^ ", StringMap.listItemsi " ^ x ^ ")" end
+             ^ s ^ ", StringMap.toList " ^ x ^ ")" end
       | Shared (t, c) =>
           subst (#once fam, [("t", t), ("e", #warg fam), ("w", s), ("key", keyExp (cx, c, x)), ("body", wexp (cx, c, l, x))])
       | SharedBy (t, k, c) =>
@@ -163,8 +163,8 @@ struct
            ^ String.concatWith ", " (ListPair.map (fn (c, y) => keyExp (cx, c, y)) (cs, ys)) ^ "])" end
     | Map c =>
         let val n = fresh "n" val y = fresh "x"
-        in "(Int.toString (StringMap.numItems " ^ x ^ ") ^ \";\" ^ String.concat (List.map (fn (" ^ n ^ ", " ^ y ^ ") => Int.toString (size "
-           ^ n ^ ") ^ \":\" ^ " ^ n ^ " ^ " ^ keyExp (cx, c, y) ^ ") (StringMap.listItemsi " ^ x ^ ")))" end
+        in "(Int.toString (StringMap.size " ^ x ^ ") ^ \";\" ^ String.concat (List.map (fn (" ^ n ^ ", " ^ y ^ ") => Int.toString (size "
+           ^ n ^ ") ^ \":\" ^ " ^ n ^ " ^ " ^ keyExp (cx, c, y) ^ ") (StringMap.toList " ^ x ^ ")))" end
     | Shared (_, c) => keyExp (cx, c, x)
     | SharedBy (_, k, _) => "(" ^ keyBy k ^ " ^ \";\")"
 
@@ -221,7 +221,7 @@ struct
         in "(case " ^ x ^ " of (" ^ String.concatWith ", " ys ^ ") => " ^ seq (ListPair.map (fn (c, y) => fexp (cx, c, y)) (cs, ys)) ^ ")" end
     | Map c =>
         let val n = fresh "n" val y = fresh "x"
-        in "(P.nat (w, StringMap.numItems " ^ x ^ "); StringMap.appi (fn (" ^ n ^ ", " ^ y ^ ") => (P.string (w, " ^ n ^ "); "
+        in "(P.nat (w, StringMap.size " ^ x ^ "); StringMap.appi (fn (" ^ n ^ ", " ^ y ^ ") => (P.string (w, " ^ n ^ "); "
            ^ fexp (cx, c, y) ^ ")) " ^ x ^ ")" end
     | Shared (_, c) => fexp (cx, c, x)
     | SharedBy (_, _, c) => fexp (cx, c, x)
@@ -248,7 +248,7 @@ struct
 
   fun bexp (cx : cx, cd : codec, x : string) : string =
     case cd of
-      Leaf _ => "IntTable.insert (t, " ^ x ^ ", ())"
+      Leaf _ => "StampTable.insert (t, " ^ x ^ ", ())"
     | Type t => nameOf (cx, t, Binds) ^ " (t, " ^ x ^ ")"
     | List c => let val y = fresh "x" in "List.app (fn " ^ y ^ " => " ^ bexp (cx, c, y) ^ ") " ^ x end
     | Option c => let val y = fresh "x" in "Option.app (fn " ^ y ^ " => " ^ bexp (cx, c, y) ^ ") " ^ x end
@@ -404,10 +404,10 @@ struct
             let fun s x = subst (x, [("e", #warg fam)])
                 val w = #wstream fam Static
             in
-              "    case IntTable.find (" ^ s table ^ ", " ^ id ^ " v) of\n"
+              "    case StampTable.find (" ^ s table ^ ", " ^ id ^ " v) of\n"
               ^ "      SOME k => (P.byte (" ^ w ^ ", " ^ Int.toString tag ^ "); P.nat (" ^ w ^ ", k))\n"
               ^ "    | NONE =>\n      ((" ^ String.substring (body, 4, String.size body - 4) ^ ");\n"
-              ^ "       IntTable.insert (" ^ s table ^ ", " ^ id ^ " v, !(" ^ s count ^ ")); " ^ s count ^ " := !(" ^ s count ^ ") + 1)"
+              ^ "       StampTable.insert (" ^ s table ^ ", " ^ id ^ " v, !(" ^ s count ^ ")); " ^ s count ^ " := !(" ^ s count ^ ") + 1)"
             end
     in header (kw, nameIn (i, Write), #wparam fam ^ ", v : " ^ #sml t, "unit") ^ "\n" ^ body end
 
@@ -439,13 +439,13 @@ struct
                   val r = atomic (#rstream fam (#tagLayer t))
                 in
                   "    case P.rbyte " ^ r ^ " of\n"
-                  ^ "      " ^ Int.toString tag ^ " => (case IntTable.find (" ^ s rtable ^ ", P.rnat " ^ r ^ ") of SOME t => t | NONE => raise "
+                  ^ "      " ^ Int.toString tag ^ " => (case StampTable.find (" ^ s rtable ^ ", P.rnat " ^ r ^ ") of SOME t => t | NONE => raise "
                   ^ #bad fam ^ " \"a value before it is written\")\n"
                   ^ "    | b =>\n        let\n          val t =\n"
                   ^ "            case b of\n"
                   ^ String.concatWith "\n" (List.map (fn (n, p) => (if n = 0 then "              " else "            | ") ^ Int.toString n ^ " => " ^ flat (made p)) parts)
                   ^ "\n            | " ^ bad ^ "\n"
-                  ^ "        in IntTable.insert (" ^ s rtable ^ ", !(" ^ s rcount ^ "), t); " ^ s rcount ^ " := !(" ^ s rcount ^ ") + 1; t end"
+                  ^ "        in StampTable.insert (" ^ s rtable ^ ", !(" ^ s rcount ^ "), t); " ^ s rcount ^ " := !(" ^ s rcount ^ ") + 1; t end"
                 end
           end
         else let val m = made (#2 (hd parts))
@@ -527,7 +527,7 @@ struct
         in (pattern (p, fn f => if List.exists (fn (g : field) => #name g = f) bound then SOME (var f) else NONE),
             seqTop (List.map (fn (f : field) => bexp (cx, #codec f, var (#name f))) bound)) end
     in
-      header (kw, nameIn (i, Binds), "t : unit IntTable.table, v : " ^ #sml t, "unit") ^ "\n"
+      header (kw, nameIn (i, Binds), "t : unit StampTable.table, v : " ^ #sml t, "unit") ^ "\n"
       ^ cases (viewOf (t, "v"), List.map arm (#parts t), NONE)
     end
 

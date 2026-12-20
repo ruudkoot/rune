@@ -99,12 +99,12 @@ struct
   fun compress level data =
     compressWithHeader (level, defaultHeader) data
 
-  fun decompressWithHeader maxOut v =
+  fun decompressWithHeaderInf (maxOut : IntInf.int option) v =
     let
       val () =
         case maxOut of
           SOME m =>
-            if m < 0 then fail ("INVALID-LIMIT", "negative maxOutput limit", 0)
+            if IntInf.< (m, 0) then fail ("INVALID-LIMIT", "negative maxOutput limit", 0)
             else ()
         | NONE => ()
 
@@ -219,7 +219,7 @@ struct
 
           val payloadStart = !cur
           val {data, consumed} =
-            Deflate.decompressSlice remLimit (Word8VectorSlice.slice (v, payloadStart, NONE))
+            Deflate.decompressSliceWith remLimit (Word8VectorSlice.slice (v, payloadStart, NONE))
             handle Deflate.CompressError {code, message, byteOffset} =>
               fail (code, message, payloadStart + byteOffset)
 
@@ -260,7 +260,7 @@ struct
             | NONE => SOME hdr
           val remLimit' =
             case remLimit of
-              SOME m => SOME (m - Word8Vector.length chunk)
+              SOME m => SOME (IntInf.- (m, IntInf.fromInt (Word8Vector.length chunk)))
             | NONE => NONE
           val acc' = chunk :: acc
         in
@@ -280,11 +280,21 @@ struct
       decodeAll (0, maxOut, NONE, [])
     end
 
+  fun decompressWithHeader maxOut v =
+    case maxOut of
+      NONE => decompressWithHeaderInf NONE v
+    | SOME m =>
+        if m < 0 then fail ("INVALID-LIMIT", "negative maxOutput limit", 0)
+        else decompressWithHeaderInf (SOME (IntInf.fromInt m)) v
+
+  fun decompressWith maxOut v =
+    #data (decompressWithHeaderInf maxOut v)
+
   fun decompressWithLimit maxOut v =
     #data (decompressWithHeader maxOut v)
 
   fun decompress v =
-    decompressWithLimit (SOME Deflate.defaultMaxOutput) v
+    decompressWith (SOME (IntInf.fromInt Deflate.defaultMaxOutput)) v
 
   (* ---- Constant-Memory Streaming GZIP ---- *)
 

@@ -70,6 +70,11 @@ struct
     (register (Types.intTycon, "int", prims ("int", intOps), Bits n);
      register (Types.wordTycon, "word", prims ("word", wordOps), Bits n))
 
+  fun registerInt64 (tycon : Types.tycon) : unit =
+    register (tycon, "int", prims ("int64", intOps), Bits 64)
+  fun registerWord64 (tycon : Types.tycon) : unit =
+    register (tycon, "word", prims ("word64", wordOps), Bits 64)
+
   val () =
     (setIntBits 63;
      register (Types.int64Tycon, "int", prims ("int64", intOps), Bits 64);

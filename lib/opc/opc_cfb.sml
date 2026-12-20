@@ -78,13 +78,13 @@ struct
     let val ticks = Binary.getU64LE (v, off)
     in
       if ticks = IntInf.fromInt 0 then NONE
-      else SOME (ZipFormat.ntfsTicksToInstant ticks) handle _ => NONE
+      else SOME (ArchiveTime.ntfsTicksToInstant ticks) handle _ => NONE
     end
 
   fun encodeFiletime (instOpt : DateTime.instant option) : IntInf.int =
     case instOpt of
       NONE => IntInf.fromInt 0
-    | SOME inst => ZipFormat.instantToNtfsTicks inst
+    | SOME inst => ArchiveTime.instantToNtfsTicks inst
 
   type raw_dir = {
     did : int,
@@ -274,11 +274,15 @@ struct
       val fatSectList = List.rev (!fatSectsRev)
       val entriesPerSector = sectorSize div 4
       val maxFatEntries = #maxFatChainSteps lim
-      val totalFatEntries = length fatSectList * entriesPerSector
+      val totalFatEntriesInf = IntInf.* (IntInf.fromInt (length fatSectList), IntInf.fromInt entriesPerSector)
+      val maxFatLimitInf = IntInf.* (IntInf.fromInt maxFatEntries, IntInf.fromInt 4)
       val () =
-        if totalFatEntries > maxFatEntries * 4 then
+        if IntInf.< (maxFatLimitInf, IntInf.fromInt 0)
+           orelse IntInf.> (totalFatEntriesInf, maxFatLimitInf)
+           orelse IntInf.> (totalFatEntriesInf, IntInf.fromInt Array.maxLen) then
           fail (LimitExceeded, "CFB FAT size exceeds limit")
         else ()
+      val totalFatEntries = IntInf.toInt totalFatEntriesInf
       val fatArr = Array.array (totalFatEntries, FREESECT)
       fun loadFat ([], _) = ()
         | loadFat (secIdx :: rest, k) =
@@ -299,7 +303,19 @@ struct
       val miniFatSects =
         if numMiniFatSects = 0w0 orelse firstMiniFatSect = ENDOFCHAIN orelse firstMiniFatSect = FREESECT then []
         else followChain (fat, firstMiniFatSect, #maxFatChainSteps lim)
-      val miniFatArr = Array.array (length miniFatSects * entriesPerSector, FREESECT)
+      val maxFileSectorsInf = IntInf.div (totalSz, IntInf.fromInt sectorSize)
+      val numMiniFatSectsFound = length miniFatSects
+      val () =
+        if IntInf.> (IntInf.fromInt numMiniFatSectsFound, maxFileSectorsInf) then
+          fail (Truncated, "CFB MiniFAT chain exceeds file size")
+        else ()
+      val totalMiniFatEntriesInf = IntInf.* (IntInf.fromInt numMiniFatSectsFound, IntInf.fromInt entriesPerSector)
+      val () =
+        if IntInf.> (totalMiniFatEntriesInf, maxFatLimitInf)
+           orelse IntInf.> (totalMiniFatEntriesInf, IntInf.fromInt Array.maxLen) then
+          fail (LimitExceeded, "CFB MiniFAT size exceeds limit")
+        else ()
+      val miniFatArr = Array.array (IntInf.toInt totalMiniFatEntriesInf, FREESECT)
       fun loadMiniFat ([], _) = ()
         | loadMiniFat (secIdx :: rest, k) =
             let
@@ -447,7 +463,7 @@ struct
 
       val () = walkTree ("", #childSid rootDir)
       val notes =
-        if Word32.toInt numFatSects <> length fatSectList then
+        if Word32.toLargeInt numFatSects <> IntInf.fromInt (length fatSectList) then
           ["header numFatSectors (" ^ Word32.toString numFatSects ^ ") differs from DIFAT count (" ^ Int.toString (length fatSectList) ^ ")"]
         else []
     in

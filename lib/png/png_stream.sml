@@ -77,24 +77,46 @@ struct
     metadata = toChunksMetadata (#metadata opts)
   }
 
-  fun readExactStream (ins : BinIO.instream, n : int, off : int option, what : string) : Word8Vector.vector =
+  fun readExactStream (src : ByteSource.source, pos : IntInf.int ref, n : int, off : int option, what : string) : Word8Vector.vector =
     if n = 0 then Word8Vector.fromList []
     else
       let
-        val v = BinIO.inputN (ins, n)
+        val v = ByteSource.readAt (src, !pos, n)
       in
         if Word8Vector.length v <> n then
           PngChunks.fail (PngChunks.TruncatedData, off, what)
         else
-          v
+          (pos := IntInf.+ (!pos, IntInf.fromInt n); v)
       end
+
+  fun readBoundedRest (src : ByteSource.source, pos : IntInf.int ref, maxBytes : IntInf.int) : Word8Vector.vector =
+    let
+      val rem = IntInf.- (ByteSource.size src, !pos)
+    in
+      if IntInf.> (rem, maxBytes) then
+        PngChunks.fail (PngChunks.LimitExceeded, NONE, "PNG stream exceeds bounded size limit")
+      else
+        let
+          fun loop (left : int, acc : Word8Vector.vector list) =
+            if left <= 0 then Word8Vector.concat (List.rev acc)
+            else
+              let
+                val take = Int.min (65536, left)
+                val ch = ByteSource.readAt (src, !pos, take)
+                val n = Word8Vector.length ch
+              in
+                if n = 0 then Word8Vector.concat (List.rev acc)
+                else (pos := IntInf.+ (!pos, IntInf.fromInt n); loop (left - n, ch :: acc))
+              end
+        in loop (Int.max (0, IntInf.toInt rem), []) end
+    end
 
   fun u32beW (v : Word8Vector.vector, off : int) : Word32.word =
     Binary.getU32BE (v, off)
 
-  fun readChunkHeader (ins : BinIO.instream) : int * string * Word8Vector.vector =
+  fun readChunkHeader (src : ByteSource.source, pos : IntInf.int ref) : int * string * Word8Vector.vector =
     let
-      val hdr8 = readExactStream (ins, 8, NONE, "truncated PNG chunk header")
+      val hdr8 = readExactStream (src, pos, 8, NONE, "truncated PNG chunk header")
       val lenW = u32beW (hdr8, 0)
       val () =
         if Word32.> (lenW, 0wx7FFFFFFF) then
@@ -112,11 +134,11 @@ struct
       (len, tag, hdr8)
     end
 
-  fun readChunkRestAndVerify (ins : BinIO.instream, hdr8 : Word8Vector.vector, len : int, tag : string)
+  fun readChunkRestAndVerify (src : ByteSource.source, pos : IntInf.int ref, hdr8 : Word8Vector.vector, len : int, tag : string)
       : Word8Vector.vector =
     let
-      val payload = readExactStream (ins, len, NONE, "truncated PNG chunk payload for " ^ tag)
-      val crcVec = readExactStream (ins, 4, NONE, "truncated PNG chunk CRC for " ^ tag)
+      val payload = readExactStream (src, pos, len, NONE, "truncated PNG chunk payload for " ^ tag)
+      val crcVec = readExactStream (src, pos, 4, NONE, "truncated PNG chunk CRC for " ^ tag)
       val crcStored = u32beW (crcVec, 0)
       val tagSlice = Word8VectorSlice.slice (hdr8, 4, SOME 4)
       val crc0 = Crc32.updateSlice (Crc32.init, tagSlice)
@@ -137,7 +159,8 @@ struct
         curRow : int ref
       }
     | SeqReader of {
-        ins : BinIO.instream,
+        src : ByteSource.source,
+        pos : IntInf.int ref,
         closed : bool ref,
         header : Png.header_info,
         metadata : Png.metadata,
@@ -169,12 +192,13 @@ struct
 
   fun openReader (lim : Png.limits) (path : string) : reader =
     let
-      val ins = BinIO.openIn path
+      val src = ByteSource.fromFile path
+      val pos = ref (IntInf.fromInt 0)
     in
       (let
-         val sigVec = readExactStream (ins, 8, SOME 0, "truncated PNG signature")
+         val sigVec = readExactStream (src, pos, 8, SOME 0, "truncated PNG signature")
          val () = PngChunks.checkSignature sigVec
-         val (ihdrLen, ihdrTag, ihdrHdr8) = readChunkHeader ins
+         val (ihdrLen, ihdrTag, ihdrHdr8) = readChunkHeader (src, pos)
          val () =
            if ihdrTag <> "IHDR" then
              PngChunks.fail (PngChunks.InvalidHeader, SOME 8,
@@ -184,7 +208,7 @@ struct
            if ihdrLen <> 13 then
              PngChunks.fail (PngChunks.InvalidHeader, SOME 8, "IHDR chunk length must be 13")
            else ()
-         val ihdrChunk = readChunkRestAndVerify (ins, ihdrHdr8, ihdrLen, ihdrTag)
+         val ihdrChunk = readChunkRestAndVerify (src, pos, ihdrHdr8, ihdrLen, ihdrTag)
          val hdr = PngChunks.inspectHeader (Word8Vector.concat [sigVec, ihdrChunk])
          val w = #width hdr
          val h = #height hdr
@@ -202,8 +226,13 @@ struct
        in
          if #interlaced hdr then
            let
-             val rest = BinIO.inputAll ins
-             val () = BinIO.closeIn ins
+             val maxRest =
+               IntInf.min (
+                 IntInf.fromInt (128 * 1024 * 1024),
+                 IntInf.+ (IntInf.* (IntInf.fromInt (Int.max (0, #maxPixels lim)), IntInf.fromInt 16),
+                           IntInf.+ (IntInf.fromInt (Int.max (0, #maxMetadataBytes lim)), IntInf.fromInt 65536)))
+             val rest = readBoundedRest (src, pos, maxRest)
+             val () = ByteSource.close src
              val full = Word8Vector.concat [sigVec, ihdrChunk, rest]
              val doc = Png.decodeDocumentWithLimits lim full
            in
@@ -219,31 +248,36 @@ struct
              val prefixChunks = ref [ihdrChunk, sigVec]
              val metaBudget = #maxMetadataBytes lim
              val metaUsed = ref 0
-             fun scanPreIdat () : int =
-               let
-                 val (len, tag, hdr8) = readChunkHeader ins
-               in
-                 if tag = "IDAT" then len
-                 else
-                   let
-                     val () =
-                       if tag <> "PLTE" andalso tag <> "tRNS" then
-                         if metaBudget < 0 orelse len > metaBudget - !metaUsed then
-                           PngChunks.fail (PngChunks.LimitExceeded, NONE,
-                                           "ancillary metadata bytes exceed maxMetadataBytes")
-                         else metaUsed := !metaUsed + len
-                       else if len > 1024 then
-                         PngChunks.fail (PngChunks.InvalidChunk, NONE,
-                                         tag ^ " chunk exceeds maximum valid size")
-                       else ()
-                     val raw = readChunkRestAndVerify (ins, hdr8, len, tag)
-                   in
-                     prefixChunks := raw :: !prefixChunks;
-                     if tag = "IEND" then ~1
-                     else scanPreIdat ()
-                   end
-               end
-             val firstIdatLen = scanPreIdat ()
+             val maxPreIdatChunks = 4096
+             fun scanPreIdat chunkCount : int =
+               if chunkCount >= maxPreIdatChunks then
+                 PngChunks.fail (PngChunks.LimitExceeded, NONE,
+                                 "pre-IDAT PNG chunk count exceeds limit")
+               else
+                 let
+                   val (len, tag, hdr8) = readChunkHeader (src, pos)
+                 in
+                   if tag = "IDAT" then len
+                   else
+                     let
+                       val () =
+                         if tag <> "PLTE" andalso tag <> "tRNS" then
+                           if metaBudget < 0 orelse len > metaBudget - !metaUsed then
+                             PngChunks.fail (PngChunks.LimitExceeded, NONE,
+                                             "ancillary metadata bytes exceed maxMetadataBytes")
+                           else metaUsed := !metaUsed + len
+                         else if len > 1024 then
+                           PngChunks.fail (PngChunks.InvalidChunk, NONE,
+                                           tag ^ " chunk exceeds maximum valid size")
+                         else ()
+                       val raw = readChunkRestAndVerify (src, pos, hdr8, len, tag)
+                     in
+                       prefixChunks := raw :: !prefixChunks;
+                       if tag = "IEND" then ~1
+                       else scanPreIdat (chunkCount + 1)
+                     end
+                 end
+             val firstIdatLen = scanPreIdat 0
              val () =
                if firstIdatLen < 0 then
                  PngChunks.fail (PngChunks.InvalidOrder, NONE, "PNG stream contains no IDAT chunks")
@@ -273,7 +307,8 @@ struct
              val idatTagCrc = Crc32.update (Crc32.init, Byte.stringToBytes "IDAT")
            in
              SeqReader {
-               ins = ins,
+               src = src,
+               pos = pos,
                closed = ref false,
                header = hdr,
                metadata = toPngMetadata meta,
@@ -302,7 +337,7 @@ struct
              }
            end
        end)
-      handle e => (BinIO.closeIn ins handle _ => (); raise e)
+      handle e => (ByteSource.close src handle _ => (); raise e)
     end
 
   fun readerHeader (r : reader) : Png.header_info =
@@ -325,7 +360,7 @@ struct
       InterlacedReader _ => ()
     | SeqReader s =>
         if !(#closed s) then ()
-        else (#closed s := true; BinIO.closeIn (#ins s) handle _ => ())
+        else (#closed s := true; ByteSource.close (#src s) handle _ => ())
 
   fun appendInfBytes (s, chunk : Word8Vector.vector) : unit =
     let
@@ -407,7 +442,7 @@ struct
       else if !(#idatRem s) > 0 then
         let
           val take = Int.min (16384, !(#idatRem s))
-          val chunk = readExactStream (#ins s, take, NONE, "truncated IDAT chunk payload")
+          val chunk = readExactStream (#src s, #pos s, take, NONE, "truncated IDAT chunk payload")
           val () = #idatCrc s := Crc32.update (!(#idatCrc s), chunk)
           val () = #idatRem s := !(#idatRem s) - take
           val () = #pendingIn s := chunk
@@ -417,14 +452,14 @@ struct
         end
       else
         let
-          val crcVec = readExactStream (#ins s, 4, NONE, "truncated IDAT chunk CRC")
+          val crcVec = readExactStream (#src s, #pos s, 4, NONE, "truncated IDAT chunk CRC")
           val crcStored = u32beW (crcVec, 0)
           val crcCalc = Crc32.finish (!(#idatCrc s))
           val () =
             if crcStored <> crcCalc then
               PngChunks.fail (PngChunks.BadCrc, NONE, "CRC-32 mismatch in IDAT chunk")
             else ()
-          val (nextLen, nextTag, _) = readChunkHeader (#ins s)
+          val (nextLen, nextTag, _) = readChunkHeader (#src s, #pos s)
         in
           if nextTag = "IDAT" then
             (#idatRem s := nextLen;
@@ -587,7 +622,7 @@ struct
     end
 
   type writer = {
-    outs : BinIO.outstream,
+    sink : ByteSink.sink,
     closed : bool ref,
     width : int,
     height : int,
@@ -647,13 +682,13 @@ struct
       }
       val rb = PngFilter.rowBytes (width, ct, bd)
       val fb = PngFilter.bpp (ct, bd)
-      val outs = BinIO.openOut path
+      val sink = ByteSink.toFile path
       val () =
-        (List.app (fn v => BinIO.output (outs, v)) prefix)
-        handle e => (BinIO.closeOut outs handle _ => (); raise e)
+        (List.app (fn v => ByteSink.writeBytes (sink, v)) prefix)
+        handle e => (ByteSink.close sink handle _ => (); raise e)
     in
       {
-        outs = outs,
+        sink = sink,
         closed = ref false,
         width = width,
         height = height,
@@ -685,7 +720,7 @@ struct
         let
           val chunk = PngChunks.makeChunk ("IDAT", ByteBuf.toVector (#zBuf w))
         in
-          BinIO.output (#outs w, chunk);
+          ByteSink.writeBytes (#sink w, chunk);
           ByteBuf.clear (#zBuf w);
           #idatCount w := !(#idatCount w) + 1
         end
@@ -799,9 +834,9 @@ struct
           val zEnd = Zlib.finishDeflate (#def w)
           val () = ByteBuf.pushBytes (#zBuf w, zEnd)
           val () = flushIdatBuffer (w, true)
-          val () = BinIO.output (#outs w, PngChunks.makeIendChunk ())
+          val () = ByteSink.writeBytes (#sink w, PngChunks.makeIendChunk ())
         in
-          BinIO.closeOut (#outs w)
+          ByteSink.close (#sink w)
         end)
-       handle e => (BinIO.closeOut (#outs w) handle _ => (); raise e))
+       handle e => (ByteSink.close (#sink w) handle _ => (); raise e))
 end

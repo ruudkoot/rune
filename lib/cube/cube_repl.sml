@@ -36,97 +36,11 @@ struct
     | CubeFmt.RoleError => "syn.error"
     | CubeFmt.RoleBanner => "syn.type"
 
-  fun textNode (s : string) : Compiler.pretty =
-    let
-      val w = DisplayWidth.columns s
-    in
-      if w = String.size s then Compiler.PrettyString s
-      else Compiler.PrettyStringWithWidth (s, w)
-    end
-
   fun docToPretty (doc : CubeFmt.role Pretty.doc) : Compiler.pretty =
-    let
-      val pieces = Pretty.layout 100000 doc
-      fun spaces n =
-        if n <= 0 then ""
-        else CharVector.tabulate (n, fn _ => #" ")
-      fun pushItem (item : Compiler.pretty, (rlOpt, acc) :: rest) =
-            (rlOpt, item :: acc) :: rest
-        | pushItem (_, []) = []
-      fun loop ([], [(NONE, acc)]) =
-            Compiler.PrettyBlock (0, true, [], List.rev acc)
-        | loop ([], (NONE, acc) :: rest) =
-            let
-              val blk = Compiler.PrettyBlock (0, true, [], List.rev acc)
-            in
-              loop ([], pushItem (blk, rest))
-            end
-        | loop ([], (SOME rl, acc) :: rest) =
-            let
-              val blk =
-                Compiler.PrettyBlock
-                  (0, true, [Compiler.ContextProperty ("role", roleToRepl rl)], List.rev acc)
-            in
-              loop ([], pushItem (blk, rest))
-            end
-        | loop ([], []) = Compiler.PrettyBlock (0, true, [], [])
-        | loop (p :: ps, stack) =
-            (case p of
-               Pretty.Text s =>
-                 loop (ps, pushItem (textNode s, stack))
-             | Pretty.Newline ind =>
-                 let
-                   val stack' = pushItem (Compiler.PrettyLineBreak, stack)
-                   val stack'' =
-                     if ind > 0 then pushItem (Compiler.PrettyString (spaces ind), stack')
-                     else stack'
-                 in
-                   loop (ps, stack'')
-                 end
-             | Pretty.Begin rl =>
-                 loop (ps, (SOME rl, []) :: stack)
-             | Pretty.End =>
-                 (case stack of
-                    (SOME rl, acc) :: parent =>
-                      let
-                        val blk =
-                          Compiler.PrettyBlock
-                            (0, true, [Compiler.ContextProperty ("role", roleToRepl rl)], List.rev acc)
-                      in
-                        loop (ps, pushItem (blk, parent))
-                      end
-                  | _ => loop (ps, stack)))
-    in
-      loop (pieces, [(NONE, [])])
-    end
+    RelRepl.docToPrettyWith roleToRepl doc
 
   fun unitDocToPretty (doc : unit Pretty.doc) : Compiler.pretty =
-    let
-      val width = Int.max (40, !Compiler.lineLength)
-      val pieces = Pretty.layout width doc
-      fun spaces n =
-        if n <= 0 then ""
-        else CharVector.tabulate (n, fn _ => #" ")
-      fun loop ([], acc) =
-            Compiler.PrettyBlock (0, true, [], List.rev acc)
-        | loop (p :: ps, acc) =
-            (case p of
-               Pretty.Text s =>
-                 loop (ps, textNode s :: acc)
-             | Pretty.Newline ind =>
-                 let
-                   val acc' = Compiler.PrettyLineBreak :: acc
-                   val acc'' =
-                     if ind > 0 then Compiler.PrettyString (spaces ind) :: acc'
-                     else acc'
-                 in
-                   loop (ps, acc'')
-                 end
-             | Pretty.Begin () => loop (ps, acc)
-             | Pretty.End => loop (ps, acc))
-    in
-      loop (pieces, [])
-    end
+    RelRepl.unitDocToPretty doc
 
   val dots : Compiler.pretty =
     Compiler.PrettyBlock

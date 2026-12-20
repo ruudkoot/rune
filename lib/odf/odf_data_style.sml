@@ -185,15 +185,20 @@ struct
 
   fun formatDuration (ds : data_style) (dur : DateTime.duration) : string =
     let
-      val totSec = IntInf.toInt (IntInf.div (IntInf.abs (DateTime.durationToTotalNanos dur), IntInf.fromInt 1000000000))
-      val hrs = totSec div 3600
-      val mins = (totSec mod 3600) div 60
-      val secs = totSec mod 60
+      val totSec = IntInf.div (IntInf.abs (DateTime.durationToTotalNanos dur), IntInf.fromInt 1000000000)
+      val z3600 = IntInf.fromInt 3600
+      val z60 = IntInf.fromInt 60
+      val hrs = IntInf.div (totSec, z3600)
+      val rem = IntInf.mod (totSec, z3600)
+      val mins = IntInf.toInt (IntInf.div (rem, z60))
+      val secs = IntInf.toInt (IntInf.mod (rem, z60))
+      fun pad2Inf n =
+        if IntInf.< (n, IntInf.fromInt 10) then "0" ^ IntInf.toString n else IntInf.toString n
     in
       String.concat (List.map (fn pt =>
         case pt of
           LitText s => s
-        | HoursSpec {long} => if long then pad2 hrs else Int.toString hrs
+        | HoursSpec {long} => if long then pad2Inf hrs else IntInf.toString hrs
         | MinutesSpec {long} => if long then pad2 mins else Int.toString mins
         | SecondsSpec {long, ...} => if long then pad2 secs else Int.toString secs
         | _ => "") (#parts ds))

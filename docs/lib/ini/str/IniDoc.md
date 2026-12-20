@@ -13,7 +13,7 @@
 ## Synopsis
 
 ```sml
-structure IniDoc :> INI_DOC
+structure IniDoc : INI_DOC
 ```
 
 ## Members
@@ -23,7 +23,7 @@ What each means is on [`INI_DOC`](../sig/INI_DOC.md); the types are this structu
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`diff_stats`](../sig/INI_DOC.md#type-diff_stats) | `{deletedNodes : int, insertedNodes : int, preservedBytes : int, rewrittenNodes : int, totalBytes : int}` |
-| type | [`doc`](../sig/INI_DOC.md#type-doc) | *a type of its own* |
+| type | [`doc`](../sig/INI_DOC.md#type-doc) | `{blocks : {header : Ini.section_key, headerNode : {beforeCommentWs : string, eol : string, header : Ini.section_key, indent : string, inlineComment : (char * string) option, raw : span_text} option, items : item list} list, cfg : IniConfig.config, deletedNodes : int, encoding : Encoding.scheme, hasBom : bool, insertedNodes : int, lineEnding : string, rewrittenNodes : int, source : string}` |
 | val | [`addEntry`](../sig/INI_DOC.md#val-addentry) | `doc * Ini.section_key * string * string -> doc` |
 | val | [`commentOutKey`](../sig/INI_DOC.md#val-commentoutkey) | `doc * Ini.section_key * string -> doc` |
 | val | [`configOf`](../sig/INI_DOC.md#val-configof) | `doc -> IniConfig.config` |

@@ -1,6 +1,6 @@
 (* File-system include resolution for a C translation unit.
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature C_FILES =
 sig
   (* `read path` reads original bytes without newline conversion and uses

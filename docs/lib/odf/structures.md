@@ -18,7 +18,6 @@ the signature names and no others.
 | [`OdfChart`](str/OdfChart.md) | :> | [`ODF_CHART`](sig/ODF_CHART.md) |  |  | [lib/odf/odf\_chart.sml](../../../lib/odf/odf_chart.sml) |
 | [`OdfDataStyle`](str/OdfDataStyle.md) | :> | [`ODF_DATA_STYLE`](sig/ODF_DATA_STYLE.md) |  |  | [lib/odf/odf\_data\_style.sml](../../../lib/odf/odf_data_style.sml) |
 | [`OdfDraw`](str/OdfDraw.md) | :> | [`ODF_DRAW`](sig/ODF_DRAW.md) |  |  | [lib/odf/odf\_draw.sml](../../../lib/odf/odf_draw.sml) |
-| [`OdfFormula`](str/OdfFormula.md) | :> | [`ODF_FORMULA`](sig/ODF_FORMULA.md) |  |  | [lib/odf/odf\_formula.sml](../../../lib/odf/odf_formula.sml) |
 | [`OdfMath`](str/OdfMath.md) | :> | [`ODF_MATH`](sig/ODF_MATH.md) |  |  | [lib/odf/odf\_math.sml](../../../lib/odf/odf_math.sml) |
 | [`OdfOdp`](str/OdfOdp.md) | :> | [`ODF_ODP`](sig/ODF_ODP.md) |  |  | [lib/odf/odf\_odp.sml](../../../lib/odf/odf_odp.sml) |
 | [`OdfOds`](str/OdfOds.md) | :> | [`ODF_ODS`](sig/ODF_ODS.md) |  |  | [lib/odf/odf\_ods.sml](../../../lib/odf/odf_ods.sml) |

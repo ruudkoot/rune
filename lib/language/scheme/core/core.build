@@ -4,9 +4,13 @@
 files
   scm_core_sig.sml
   scm_core.sml
+  scm_letrec_sig.sml
   scm_letrec.sml
+  scm_assign_conv_sig.sml
   scm_assign_conv.sml
+  scm_core_text_sig.sml
   scm_core_text.sml
+  scm_core_lint_sig.sml
   scm_core_lint.sml
   scm_interp_sig.sml
   scm_interp.sml

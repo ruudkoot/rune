@@ -16,17 +16,13 @@
 structure SqliteBombBound =
 struct
   fun raisesErrCode (want : Sqlite.error_code list, f : unit -> 'a) : bool =
-    (ignore (f ()); false)
-    handle Sqlite.SqliteError info => List.exists (fn c => #code info = c) want
+    BombHarness.expectReject {
+      name = "sqlite-error",
+      run = f,
+      isExpected = fn Sqlite.SqliteError info => List.exists (fn c => #code info = c) want | _ => false
+    }
 
-  fun repeatStr (s : string, n : int) : string =
-    let
-      fun loop (k, acc) =
-        if k <= 0 then String.concat acc
-        else loop (k - 1, s :: acc)
-    in
-      loop (n, [])
-    end
+  val repeatStr = BombHarness.repeatStr
 
   fun makeNestedExpr (depth : int) : string =
     repeatStr ("(", depth) ^ "1 + 1" ^ repeatStr (")", depth)
@@ -368,34 +364,17 @@ struct
     end
 
   fun main () : unit =
-    let
-      val b1 = testBomb1ExprDepth ()
-      val b2 = testBomb2LengthAmplification ()
-      val b3 = testBomb3RunawayQuery ()
-      val b4 = testBomb4TriggerRecursion ()
-      val b5 = testBomb5CorruptDb ()
-      val b6 = testBomb6BoundedCacheStreaming ()
-      val passed =
-        (if b1 then 1 else 0)
-        + (if b2 then 1 else 0)
-        + (if b3 then 1 else 0)
-        + (if b4 then 1 else 0)
-        + (if b5 then 1 else 0)
-        + (if b6 then 1 else 0)
-    in
-      if passed = 6 then
-        print "PASS sqlite-bomb-bound: 6/6 bombs rejected and 100k-row streaming bounded under 16 MiB heap limit\n"
-      else (
-        print ("FAIL sqlite-bomb-bound: " ^ Int.toString passed ^ "/6 passed"
-               ^ " (expr-depth=" ^ Bool.toString b1
-               ^ " length-amp=" ^ Bool.toString b2
-               ^ " runaway-query=" ^ Bool.toString b3
-               ^ " trigger-rec=" ^ Bool.toString b4
-               ^ " corrupt-db=" ^ Bool.toString b5
-               ^ " bounded-stream=" ^ Bool.toString b6 ^ ")\n");
-        OS.Process.exit OS.Process.failure
-      )
-    end
+    BombHarness.runSuite {
+      suite = "sqlite-bomb-bound",
+      checks = [
+        ("expr-depth", testBomb1ExprDepth),
+        ("length-amp", testBomb2LengthAmplification),
+        ("runaway-query", testBomb3RunawayQuery),
+        ("trigger-rec", testBomb4TriggerRecursion),
+        ("corrupt-db", testBomb5CorruptDb),
+        ("bounded-stream", testBomb6BoundedCacheStreaming)
+      ]
+    }
 end
 
 val () = SqliteBombBound.main ()

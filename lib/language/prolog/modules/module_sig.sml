@@ -7,7 +7,7 @@
    `reexport/1,2`, operator exports, DCG exports, `except`/`as`, `library/1`
    search paths) behind `Quintus` (`--modules=quintus`).
 
-   Area: Languages *)
+   Area: Compiler and languages *)
 signature PL_MODULE =
 sig
   (* Active module system semantics. *)

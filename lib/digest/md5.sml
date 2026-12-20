@@ -150,10 +150,10 @@ struct
         end
     end
 
-  fun updateBytes (c : context, v : Word8Vector.vector) : context =
+  fun update (c : context, v : Word8Vector.vector) : context =
     updateSlice (c, Word8VectorSlice.full v)
 
-  fun update (c as {h, pending, length} : context, s : string) : context =
+  fun updateString (c as {h, pending, length} : context, s : string) : context =
     let
       val n = String.size s
     in
@@ -224,12 +224,12 @@ struct
         if i = 0 then 0wx80
         else if i <= zeros then 0w0
         else Word8Vector.sub (lenBytes, i - 1 - zeros))
-      val {h, ...} = updateBytes (c, pad)
+      val {h, ...} = update (c, pad)
     in
       h
     end
 
-  fun finishBytes (c : context) : Word8Vector.vector =
+  fun finish (c : context) : Word8Vector.vector =
     let
       val (a, b, cv, d) = finishState c
     in
@@ -242,19 +242,10 @@ struct
         end)
     end
 
-  fun finish (c : context) : string =
-    let
-      val (a, b, cv, d) = finishState c
-    in
-      CharVector.tabulate (16, fn i =>
-        let
-          val w = case i div 4 of 0 => a | 1 => b | 2 => cv | _ => d
-          val sh = Word.fromInt ((i mod 4) * 8)
-        in
-          Char.chr (Word32.toInt (Word32.andb (Word32.>> (w, sh), 0wxFF)))
-        end)
-    end
+  fun finishHex (c : context) : string = DigestUtil.toHex (finish c)
 
-  fun digest s = finish (update (empty, s))
-  fun digestBytes v = finishBytes (updateBytes (empty, v))
+  fun digest (v : Word8Vector.vector) : Word8Vector.vector = finish (update (empty, v))
+  fun digestSlice (sl : Word8VectorSlice.slice) : Word8Vector.vector = finish (updateSlice (empty, sl))
+  fun digestString (s : string) : Word8Vector.vector = finish (updateString (empty, s))
+  fun digestHex (v : Word8Vector.vector) : string = DigestUtil.toHex (digest v)
 end

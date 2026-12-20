@@ -381,6 +381,13 @@ struct
   fun extractText (doc : document) : string =
     String.concatWith "\n" (List.filter (fn s => s <> "") (List.map blockText (bodyBlocks doc)))
 
+  fun toPretty (doc : document) : unit Pretty.doc =
+    Pretty.concat [
+      Pretty.text ("ODT (" ^ Int.toString (length (bodyBlocks doc)) ^ " blocks)"),
+      Pretty.hardline,
+      OdfPackage.toPretty (packageOf doc)
+    ]
+
   (* ---- Creation & Lossless Surgical Editor ---- *)
 
   fun makeEmptyContentDoc (ver : OdfNs.odf_version) : Xml.document =
@@ -751,7 +758,7 @@ struct
       val () = appendBodyNode (ed, #node tNs "p" [] [frame])
     in prefix end
 
-  fun addAnnotation (ed : editor) {creator : string, date : string option, text : string} : unit =
+  fun addComment (ed : editor) {creator : string, date : string option, text : string} : unit =
     let
       val tNs = XmlBuild.ns {prefix = SOME "text", uri = OdfNs.nsText}
       val offNs = XmlBuild.ns {prefix = SOME "office", uri = OdfNs.nsOffice}
@@ -821,67 +828,71 @@ struct
   fun setHeader ed txt = setHeaderOrFooter (ed, "header", txt)
   fun setFooter ed txt = setHeaderOrFooter (ed, "footer", txt)
 
-  (* Tracked-change resolution (acceptAllChanges / rejectAllChanges) *)
-  fun resolveChanges (ed : editor, accept : bool) : unit =
-    updateOfficeText (ed, fn ot =>
-      let
-        (* Map change-id -> (isDeletion, deletedNodes) *)
-        val delMap = ref StringMap.empty
-        val insSet = ref StringSet.empty
-        val () =
-          case Xml.findChild (ot, {uri = SOME OdfNs.nsText, localName = "tracked-changes"}) of
-            NONE => ()
-          | SOME tc =>
-              List.app (fn cr =>
-                let
-                  val id = Option.getOpt (Xml.attrValQ (cr, {uri = SOME OdfNs.nsText, localName = "id"}),
-                             Option.getOpt (Xml.attrValQ (cr, {uri = SOME XmlName.xmlNamespace, localName = "id"}), ""))
-                in
-                  case Xml.findChild (cr, {uri = SOME OdfNs.nsText, localName = "deletion"}) of
-                    SOME delEl =>
-                      let
-                        val payload = List.filter (fn Xml.Element c =>
-                          not (#uri (#name c) = SOME OdfNs.nsOffice andalso #localName (#name c) = "change-info")
-                        | _ => true) (#children delEl)
-                      in delMap := StringMap.insert (!delMap, id, payload) end
-                  | NONE =>
-                      if isSome (Xml.findChild (cr, {uri = SOME OdfNs.nsText, localName = "insertion"})) then
-                        insSet := StringSet.add (!insSet, id)
-                      else ()
-                end) (Xml.findChildren (tc, {uri = SOME OdfNs.nsText, localName = "changed-region"}))
-
-        val skipIns = ref false
-        fun filterNodes (ns : Xml.node list) : Xml.node list =
-          List.concat (List.map (fn n =>
-            case n of
-              Xml.Element ch =>
-                let val uri = Option.getOpt (#uri (#name ch), "")
-                    val loc = #localName (#name ch)
-                in
-                  if uri = OdfNs.nsText andalso loc = "tracked-changes" then []
-                  else if uri = OdfNs.nsText andalso loc = "change-start" then
-                    let val cid = Option.getOpt (Xml.attrValQ (ch, {uri = SOME OdfNs.nsText, localName = "change-id"}), "")
-                    in if not accept andalso StringSet.member (!insSet, cid) then skipIns := true else (); [] end
-                  else if uri = OdfNs.nsText andalso loc = "change-end" then
-                    (skipIns := false; [])
-                  else if uri = OdfNs.nsText andalso loc = "change" then
-                    let val cid = Option.getOpt (Xml.attrValQ (ch, {uri = SOME OdfNs.nsText, localName = "change-id"}), "")
+  (* Tracked-change resolution (acceptAllRevisions / rejectAllRevisions) *)
+  fun resolveChanges (ed : editor, accept : bool) : int =
+    let
+      val count = ref 0
+      val () =
+        updateOfficeText (ed, fn ot =>
+          let
+            val delMap = ref StringMap.empty
+            val insSet = ref StringSet.empty
+            val () =
+              case Xml.findChild (ot, {uri = SOME OdfNs.nsText, localName = "tracked-changes"}) of
+                NONE => ()
+              | SOME tc =>
+                  List.app (fn cr =>
+                    let
+                      val id = Option.getOpt (Xml.attrValQ (cr, {uri = SOME OdfNs.nsText, localName = "id"}),
+                                 Option.getOpt (Xml.attrValQ (cr, {uri = SOME XmlName.xmlNamespace, localName = "id"}), ""))
                     in
-                      if not accept then Option.getOpt (StringMap.find (!delMap, cid), [])
-                      else []
-                    end
-                  else if !skipIns then []
-                  else [Xml.Element {name = #name ch, namespaces = #namespaces ch, attributes = #attributes ch,
-                                     children = filterNodes (#children ch)}]
-                end
-            | other => if !skipIns then [] else [other]) ns)
-      in
-        {name = #name ot, namespaces = #namespaces ot, attributes = #attributes ot,
-         children = filterNodes (#children ot)}
-      end)
+                      count := !count + 1;
+                      case Xml.findChild (cr, {uri = SOME OdfNs.nsText, localName = "deletion"}) of
+                        SOME delEl =>
+                          let
+                            val payload = List.filter (fn Xml.Element c =>
+                              not (#uri (#name c) = SOME OdfNs.nsOffice andalso #localName (#name c) = "change-info")
+                            | _ => true) (#children delEl)
+                          in delMap := StringMap.insert (!delMap, id, payload) end
+                      | NONE =>
+                          if isSome (Xml.findChild (cr, {uri = SOME OdfNs.nsText, localName = "insertion"})) then
+                            insSet := StringSet.add (!insSet, id)
+                          else ()
+                    end) (Xml.findChildren (tc, {uri = SOME OdfNs.nsText, localName = "changed-region"}))
 
-  fun acceptAllChanges ed = resolveChanges (ed, true)
-  fun rejectAllChanges ed = resolveChanges (ed, false)
+            val skipIns = ref false
+            fun filterNodes (ns : Xml.node list) : Xml.node list =
+              List.concat (List.map (fn n =>
+                case n of
+                  Xml.Element ch =>
+                    let val uri = Option.getOpt (#uri (#name ch), "")
+                        val loc = #localName (#name ch)
+                    in
+                      if uri = OdfNs.nsText andalso loc = "tracked-changes" then []
+                      else if uri = OdfNs.nsText andalso loc = "change-start" then
+                        let val cid = Option.getOpt (Xml.attrValQ (ch, {uri = SOME OdfNs.nsText, localName = "change-id"}), "")
+                        in if not accept andalso StringSet.member (!insSet, cid) then skipIns := true else (); [] end
+                      else if uri = OdfNs.nsText andalso loc = "change-end" then
+                        (skipIns := false; [])
+                      else if uri = OdfNs.nsText andalso loc = "change" then
+                        let val cid = Option.getOpt (Xml.attrValQ (ch, {uri = SOME OdfNs.nsText, localName = "change-id"}), "")
+                        in
+                          if not accept then Option.getOpt (StringMap.find (!delMap, cid), [])
+                          else []
+                        end
+                      else if !skipIns then []
+                      else [Xml.Element {name = #name ch, namespaces = #namespaces ch, attributes = #attributes ch,
+                                         children = filterNodes (#children ch)}]
+                    end
+                | other => if !skipIns then [] else [other]) ns)
+          in
+            {name = #name ot, namespaces = #namespaces ot, attributes = #attributes ot,
+             children = filterNodes (#children ot)}
+          end)
+    in !count end
+
+  fun acceptAllRevisions ed = resolveChanges (ed, true)
+  fun rejectAllRevisions ed = resolveChanges (ed, false)
 
   fun flushEditor (ed : editor) : unit =
     (OdfPackage.setEntryXml (#pkgEd ed) {path = "content.xml", mediaType = "text/xml", doc = !(#contentDoc ed)};
