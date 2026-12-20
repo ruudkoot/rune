@@ -585,7 +585,6 @@ program
   use lib/language/haskell/coretomid.build
     unit language/haskell:coretomid_sig.sml lib/language/haskell/coretomid_sig.sml ascii
     unit language/haskell:coretomid.sml lib/language/haskell/coretomid.sml ascii
-    unit language/haskell:coretomidtext.sml lib/language/haskell/coretomidtext.sml ascii
   end
   unit src/rhc/address.sml src/rhc/address.sml ascii allowPrim allowAddress
   unit src/rhc/options.sml src/rhc/options.sml ascii
@@ -610,7 +609,7 @@ provenance
   input lib/compiler/mid_lang.build a370ce15529f6cffe246ebc21fd056ecdea714b4e9d50bd9a44c9aa411235f26
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
-  input lib/language/haskell/coretomid.build 96949f97539666a64b59fc3bde1a2d52ea45ee917f82c200718155b0c5e8be7e
+  input lib/language/haskell/coretomid.build 1ac8295ab4667b50fbb8a7d73b43e8a477e0691b76347eec1f18f5b3034b9760
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
   input lib/unicode/library.build cf085ad28da3535d51ac3196342e9b5b8d7828e5fee6021e392619e660af7ff5

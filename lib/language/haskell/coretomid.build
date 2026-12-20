@@ -4,10 +4,8 @@
    is written on lib/language/haskell's Core and on lib/compiler's Mid, Ty
    and MidText, which the library does not require, and rhc.build uses it
    after `lib/compiler/mid_lang.build`, as rscheme.build uses
-   lib/language/scheme/lower/lower.build. coretomidtext.sml is Core to Mid's
-   text, kept for the landing commit alone (RHC_HANDOVER=text). *)
+   lib/language/scheme/lower/lower.build. *)
 files
   coretomid_sig.sml
   coretomid.sml
-  coretomidtext.sml
 end

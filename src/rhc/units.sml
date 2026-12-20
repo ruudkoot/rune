@@ -25,12 +25,6 @@ struct
       | NONE => let val s = Stamp.fresh () in stamps := StringMap.insert (!stamps, k, s); s end
     end
 
-  (* whether Core is handed to Mid as Mid's text, read back by Mid's
-     reader (RHC_HANDOVER=text), as it was before Core to Mid made Mid's
-     syntax: for the landing commit alone, which holds the two to the same
-     bytecode *)
-  fun textHandover () = OS.Process.getEnv "RHC_HANDOVER" = SOME "text"
-
   (* An entity's number in its unit's link: above the places of a unit's
      own globals, from its name's hash, the same in every compile *)
   fun numberOf (x : string) : int =
@@ -87,33 +81,13 @@ struct
                                    IntMap.empty prog
           val () = MidLint.importedScheme := (fn g => IntMap.find (schemes, g))
         in List.filter (fn M.Val (g, _, _) => not (isImport g) | _ => true) prog end
-      val (mid, abi, boxed) =
-        if textHandover () then
-          let
-            val {text, names, abi, boxed} =
-              CoreToMidText.unit ({fault = fault, imports = importAbi, makesShared = makesShared, newtypes = copied}, p)
-            (* the text's names of the entities, own and imported *)
-            val byText = List.foldl (fn ((x, g), m) => StringMap.insert (m, g, x)) StringMap.empty names
-            fun named g = Option.map entity (StringMap.find (byText, g))
-            fun parse text =
-              dropImports (MidText.parseWith {stamp = Stamp.fresh, tycon = fn () => #stamp (Types.freshTycon ("", 0, true)),
-                                              named = named} text
-                           handle MidText.Syntax msg => raise Error.Bug ("Mid's reader refuses what Core to Mid wrote: " ^ msg))
-            val () = Pass.whole := false
-            val () = Lower.knownBefore :=
-                       List.foldl (fn (((s, _), (_, CoreToMid.Function)), m) => IntMap.insert (m, s, ()) | (_, m) => m)
-                                  IntMap.empty (ListPair.zip (importStamps, importAbi))
-          in (MidPipeline.midStage NONE parse text, abi, boxed) end
-        else
-          let
-            val {program, abi, boxed} =
-              CoreToMid.unit ({fault = fault, imports = importAbi, makesShared = makesShared, newtypes = copied,
-                               global = entity}, p)
-            val () = Pass.whole := false
-            val () = Lower.knownBefore :=
-                       List.foldl (fn (((s, _), (_, CoreToMid.Function)), m) => IntMap.insert (m, s, ()) | (_, m) => m)
-                                  IntMap.empty (ListPair.zip (importStamps, importAbi))
-          in (MidPipeline.midStage NONE dropImports program, abi, boxed) end
+      val {program, abi, boxed} =
+        CoreToMid.unit ({fault = fault, imports = importAbi, makesShared = makesShared, newtypes = copied, global = entity}, p)
+      val () = Pass.whole := false
+      val () = Lower.knownBefore :=
+                 List.foldl (fn (((s, _), (_, CoreToMid.Function)), m) => IntMap.insert (m, s, ()) | (_, m) => m)
+                            IntMap.empty (ListPair.zip (importStamps, importAbi))
+      val mid = MidPipeline.midStage NONE dropImports program
       val low = MidPipeline.lowOfMid MidPipeline.standardPasses mid
       val code = MidPipeline.targetStage low
       val sc : Link.sessionCode =
