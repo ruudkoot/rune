@@ -2239,6 +2239,17 @@ static int p_file_write(VM *vm) {
     if (fwrite(obj_bytes(s), 1, obj_length(s), f) != obj_length(s)) { vm->io_errno = errno; return ret(vm, 2, mk_bool(0)); }
     return ret(vm, 2, mk_bool(1));
 }
+/* file_write of one character, which TextIO.output1 writes with no string
+   made */
+static int p_file_write_char(VM *vm) {
+    FILE *f = file_of(vm, ARG(1), "file_write_char");
+    check_tag(vm, ARG(0), T_CHAR, "file_write_char");
+    if (!f) { vm->io_errno = EBADF; return ret(vm, 2, mk_bool(0)); }
+    file_turn(vm, ARG(1), FILE_WROTE);
+    if (f == stderr) fflush(stdout);
+    if (putc((int)(val_imm(ARG(0)) & 255), f) == EOF) { vm->io_errno = errno; return ret(vm, 2, mk_bool(0)); }
+    return ret(vm, 2, mk_bool(1));
+}
 /* false where fflush fails (a full device), io_errno saying why; true for
    a handle that is closed or none, which holds nothing */
 static int p_file_flush(VM *vm) {

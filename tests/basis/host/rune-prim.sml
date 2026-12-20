@@ -794,6 +794,7 @@ struct
          SOME (Writer fd) => (writeAll (fd, s); true)
        | _ => (lastError := OS.errorMsg Posix.Error.badf; false))
       handle OS.SysErr (msg, e) => (lastError := msg; noteError e; false)
+  fun file_write_char (h, c) = file_write (h, String.str c)
 
   (* false where the system's flush fails (a full device), its error kept;
      a file's writer writes at once, so it has nothing to flush *)

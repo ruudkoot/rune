@@ -517,7 +517,8 @@ struct
     ("address_poke_bytes", 511, 2),
     ("address_of", 512, 1),
     ("address_adopt", 513, 1),
-    ("address_call", 514, 2)
+    ("address_call", 514, 2),
+    ("file_write_char", 515, 2)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -1229,7 +1230,8 @@ struct
             (* address_poke_bytes *) ([10, 6], 8),
             (* address_of *) ([10], 10),
             (* address_adopt *) ([10], 10),
-            (* address_call *) ([10, 6], 6)]);
+            (* address_call *) ([10, 6], 6),
+            (* file_write_char *) ([1, 4], 5)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
 end
@@ -1768,7 +1770,8 @@ struct
              (* address_poke_bytes *) ([Con ("Word64.word", []), Con ("string", [])], Con ("unit", [])),
              (* address_of *) ([Con ("Word64.word", [])], Con ("Word64.word", [])),
              (* address_adopt *) ([Con ("Word64.word", [])], Con ("Word64.word", [])),
-             (* address_call *) ([Con ("Word64.word", []), Con ("string", [])], Tuple [Con ("bool", []), Con ("Word64.word", []), Con ("string", []), Con ("string", []), Con ("int", []), Con ("Word32.word", [])])]
+             (* address_call *) ([Con ("Word64.word", []), Con ("string", [])], Tuple [Con ("bool", []), Con ("Word64.word", []), Con ("string", []), Con ("string", []), Con ("int", []), Con ("Word32.word", [])]),
+             (* file_write_char *) ([Con ("int", []), Con ("char", [])], Con ("bool", []))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

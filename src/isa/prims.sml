@@ -1097,7 +1097,12 @@ struct
          {name = "address_adopt", arity = 1, ty = "Word64.word -> Word64.word", effects = anything,
           doc = "A pointer identity of an address, of no extent known (one into a Rune allocation retains it, as a returned pointer does): what foreign's operation 8 prepares a call through a function pointer on; 0, which every operation refuses, where the registry gives none. An address in the null page or past the target's pointers is a fatal error."},
          {name = "address_call", arity = 2, ty = "Word64.word * string -> bool * Word64.word * string * string * int * Word32.word", effects = anything,
-          doc = "foreign's operation 9 with addresses: a pointer argument's word is the address, and a pointer result's is too, where operation 9 puts an identity; no lease is taken and no identity made. The reply is foreign's."}]]
+          doc = "foreign's operation 9 with addresses: a pointer argument's word is the address, and a pointer result's is too, where operation 9 puts an identity; no lease is taken and no identity made. The reply is foreign's."}],
+       (* TextIO.output1's and BinIO.output1's element, of which they made
+          a string to write (the ir-and-optimization roadmap's M10, D40 B) *)
+       group "a character written (TextIO.output1; ir-and-optimization M10)"
+        [{name = "file_write_char", arity = 2, ty = "int * char -> bool", effects = anything,
+          doc = "file_write of one character, with no string made (handle, character): false where it fails, file_error and file_errno saying why."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and
