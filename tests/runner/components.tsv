@@ -437,6 +437,8 @@ lib/math/nf/*	math/nf
 tests/lib/math/nf/*	math/nf
 lib/math/csa/*	math/csa
 tests/lib/math/csa/*	math/csa
+lib/math/curve/*	math/curve
+tests/lib/math/curve/*	math/curve
 lib/math/float/*	math/float
 tests/lib/math/float/*	math/float
 lib/math/stats/*	math/stats

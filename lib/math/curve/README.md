@@ -1,0 +1,35 @@
+# Elliptic & Hyperelliptic Curves
+
+<!-- Area: Mathematics, time, and finance -->
+
+Elliptic curves over `Q`, number fields `K`, finite fields `F_q`, and generic
+`RingCtx.field_ctx` domains in pure Standard ML '97 over Rune's GMP-backed
+`IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`, `lib/math/nt`,
+`lib/math/poly`, `lib/math/linalg`, and `lib/math/nf`.
+
+## Modules
+
+- `Ell` (`ELL`): Generic Weierstrass group law and invariants over any
+  `RingCtx.field_ctx` (`invariantsCtx`, `fromJCtx`, `isOnCurveCtx`, `addCtx`,
+  `negCtx`, `subCtx`, `mulCtx`, `changeCurveCtx`, `changePointCtx`,
+  `changePointInvCtx`, `changeComposeCtx`, `changeInvertCtx`, `divPolCtx`,
+  `xnCtx`, `isogenyCtx`, `isogenyApplyCtx`, `weilPairingCtx`), curves over `Q`
+  (`initQ`, `fromEqn`, `modelQ`, `ordinateQ`, `localRed`, `globalRed`,
+  `minimalModel`, `minimalDisc`, `integralModel`, `minimalTwist`, `tamagawa`,
+  `rootNo`, `twist`, `torsQ`, `orderQ`, `isDivisible`, `nonSingularMultiple`,
+  `isIsomQ`, `isCmQ`, `isomatQ`, `isotreeQ`), finite-field curves and SEA
+  point counting (`initFf`, `cardFf`, `traceFf`, `charPolyFf`, `groupFf`,
+  `logFf`, `tatePairingFf`, `isSupersingularFf`, `supersingularJ`, `ap`, `ak`,
+  `an`, `modularEqn`), and curves over number fields (`initNf`, `torsNf`,
+  `localRedNf`, `globalRedNf`).
+
+## Quick start
+
+    (* Load via `rune --library rational --library random --library math/algebra --library math/nt --library math/poly --library math/linalg --library math/nf --library math/curve` *)
+    val w = {a1 = Rational.zero, a2 = Rational.fromInt (~1),
+             a3 = Rational.one, a4 = Rational.fromInt (~10),
+             a6 = Rational.fromInt (~20)}
+    val e = Ell.initQ {model = w, prec = 128}
+    val gr = Ell.globalRed e     (* conductor = 11 *)
+    val tr = Ell.torsQ e         (* Z/5Z *)
+    val ap101 = Ell.ap (e, IntInf.fromInt 101)

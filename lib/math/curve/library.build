@@ -1,0 +1,10 @@
+(* Elliptic curves over Q, number fields K, finite fields F_q, and generic
+   FieldCtx domains: Weierstrass group law, Tate local/global reduction,
+   minimal models, torsion, Weil & Tate pairings, Velu isogenies, CM /
+   supersingularity, and SEA point counting (docs/plans/math/pari.md, M23). *)
+requires rational random math/algebra math/nt math/poly math/linalg math/nf end
+exports (signature ELL, structure Ell)
+annotate "demand" in
+  ell_sig.sml
+  ell.sml
+end
