@@ -435,6 +435,8 @@ lib/math/linalg/*	math/linalg
 tests/lib/math/linalg/*	math/linalg
 lib/math/nf/*	math/nf
 tests/lib/math/nf/*	math/nf
+lib/math/csa/*	math/csa
+tests/lib/math/csa/*	math/csa
 lib/math/float/*	math/float
 tests/lib/math/float/*	math/float
 lib/math/stats/*	math/stats

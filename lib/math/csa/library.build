@@ -1,0 +1,9 @@
+(* Finite-dimensional associative algebras over Q and F_p (AssocAlg)
+   and central simple / quaternion algebras over number fields (upcoming CsAlg)
+   (docs/plans/math/pari.md, M21-M22). *)
+requires rational random math/algebra math/nt math/poly math/linalg math/nf end
+exports (signature ASSOC_ALG, structure AssocAlg)
+annotate "demand" in
+  assoc_alg_sig.sml
+  assoc_alg.sml
+end

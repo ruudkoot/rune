@@ -1,0 +1,314 @@
+{
+ "signatures": {
+  "ASSOC_ALG": {
+   "doc": "Finite-dimensional associative algebras over `Q`, `F_p`, or a number field\ngiven by multiplication tables: Wedderburn-Malcev radical and simple\ndecomposition, center, subalgebras, quotients, tensor products, group\nalgebras, and isomorphism testing.\n\n**Equivalents** PARI/GP `algtableinit`, `algadd`, `algsub`, `algneg`, `algmul`,\n`algsqr`, `algpow`, `alginv`, `algdivl`, `algdivr`, `algpoleval`, `algdim`,\n`algchar`, `algcharpoly`, `algnorm`, `algtrace`, `algtomatrix`, `algcenter`,\n`algradical`, `algisassociative`, `algiscommutative`, `algissimple`,\n`algissemisimple`, `algisdivision`, `algisinv`, `algisdivl`, `algisisom`,\n`algsimpledec`, `algcentralproj`, `algsubalg`, `algquotient`, `algtensor`,\n`algprimesubalg`, `alggroup`, `alggroupcenter`, `algrandom`, `alginvol`,\n`algtype`, `algmultable`.\n\n",
+   "page": "sig/ASSOC_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Finite-dimensional associative algebra over `Q` or `F_p` specified by left-multiplication matrices `[M_1, ..., M_d]`.\n\n",
+     "page": "sig/ASSOC_ALG.md#type-t"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Element represented as a coordinate vector in the algebra's basis.\n\n",
+     "page": "sig/ASSOC_ALG.md#type-elt"
+    },
+    {
+     "kind": "datatype",
+     "name": "alg_kind",
+     "spec": "datatype alg_kind =\n    TableAlg\n  | CyclicAlg\n  | QuatAlg",
+     "doc": "Algebra representation kind matching PARI `algtype`.\n\n",
+     "page": "sig/ASSOC_ALG.md#type-alg_kind"
+    },
+    {
+     "kind": "val",
+     "name": "tableInit",
+     "spec": "val tableInit : RatMat.t vector * IntInf.int option -> t",
+     "doc": "`tableInit (mulTables, primeOpt)` builds an associative algebra from left-multiplication matrices over `Q` (`NONE`) or `F_p` (`SOME p`).\n\n**Equivalents** PARI/GP `algtableinit`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-tableinit"
+    },
+    {
+     "kind": "val",
+     "name": "groupAlg",
+     "spec": "val groupAlg : Perm.t list * IntInf.int option -> t",
+     "doc": "`groupAlg (group, primeOpt)` builds the group algebra `K[G]` of finite permutation group `group`.\n\n**Equivalents** PARI/GP `alggroup`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-groupalg"
+    },
+    {
+     "kind": "val",
+     "name": "groupCenter",
+     "spec": "val groupCenter : Perm.t list * IntInf.int option -> t",
+     "doc": "`groupCenter (group, primeOpt)` builds the center `Z(K[G])` of the group algebra `K[G]`.\n\n**Equivalents** PARI/GP `alggroupcenter`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-groupcenter"
+    },
+    {
+     "kind": "val",
+     "name": "dim",
+     "spec": "val dim : t -> int",
+     "doc": "`dim al` returns the dimension `d` of `al` over its base field.\n\n**Equivalents** PARI/GP `algdim`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-dim"
+    },
+    {
+     "kind": "val",
+     "name": "char",
+     "spec": "val char : t -> IntInf.int",
+     "doc": "`char al` returns the characteristic `p` (`0` for `Q`).\n\n**Equivalents** PARI/GP `algchar`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-char"
+    },
+    {
+     "kind": "val",
+     "name": "algType",
+     "spec": "val algType : t -> alg_kind",
+     "doc": "`algType al` returns the representation kind of `al`.\n\n**Equivalents** PARI/GP `algtype`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-algtype"
+    },
+    {
+     "kind": "val",
+     "name": "mulTable",
+     "spec": "val mulTable : t -> RatMat.t vector",
+     "doc": "`mulTable al` returns the left-multiplication matrices `[M_1, ..., M_d]`.\n\n**Equivalents** PARI/GP `algmultable`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-multable"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoords",
+     "spec": "val fromCoords : Rational.t vector -> elt",
+     "doc": "`fromCoords cs` builds an algebra element from basis coordinates.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-fromcoords"
+    },
+    {
+     "kind": "val",
+     "name": "toCoords",
+     "spec": "val toCoords : elt -> Rational.t vector",
+     "doc": "`toCoords x` returns basis coordinates of `x`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-tocoords"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : t * elt * elt -> elt",
+     "doc": "`add (al, x, y)` computes `x + y`.\n\n**Equivalents** PARI/GP `algadd`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * elt * elt -> elt",
+     "doc": "`sub (al, x, y)` computes `x - y`.\n\n**Equivalents** PARI/GP `algsub`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : t * elt -> elt",
+     "doc": "`neg (al, x)` computes `-x`.\n\n**Equivalents** PARI/GP `algneg`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : t * elt * elt -> elt",
+     "doc": "`mul (al, x, y)` computes `x * y`.\n\n**Equivalents** PARI/GP `algmul`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "sqr",
+     "spec": "val sqr : t * elt -> elt",
+     "doc": "`sqr (al, x)` computes `x^2`.\n\n**Equivalents** PARI/GP `algsqr`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-sqr"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : t * elt * IntInf.int -> elt",
+     "doc": "`pow (al, x, n)` computes `x^n` for signed integer `n`.\n\n**Equivalents** PARI/GP `algpow`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "isInv",
+     "spec": "val isInv : t * elt -> elt option",
+     "doc": "`isInv (al, x)` returns `SOME (x^-1)` if `x` is invertible, else `NONE`.\n\n**Equivalents** PARI/GP `algisinv`, `alginv`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-isinv"
+    },
+    {
+     "kind": "val",
+     "name": "isDivL",
+     "spec": "val isDivL : t * elt * elt -> elt option",
+     "doc": "`isDivL (al, x, y)` returns `SOME z` with `x * z = y`, or `NONE` if no left quotient exists.\n\n**Equivalents** PARI/GP `algisdivl`, `algdivl`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-isdivl"
+    },
+    {
+     "kind": "val",
+     "name": "divR",
+     "spec": "val divR : t * elt * elt -> elt option",
+     "doc": "`divR (al, x, y)` returns `SOME z` with `z * y = x`, or `NONE`.\n\n**Equivalents** PARI/GP `algdivr`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-divr"
+    },
+    {
+     "kind": "val",
+     "name": "polEval",
+     "spec": "val polEval : t * RatPoly.t * elt -> elt",
+     "doc": "`polEval (al, poly, x)` evaluates scalar polynomial `poly(x)` in `al`.\n\n**Equivalents** PARI/GP `algpoleval`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-poleval"
+    },
+    {
+     "kind": "val",
+     "name": "toMatrix",
+     "spec": "val toMatrix : t * elt * bool -> RatMat.t",
+     "doc": "`toMatrix (al, x, rightMul)` returns the matrix of left (or right when `rightMul = true`) multiplication by `x`.\n\n**Equivalents** PARI/GP `algtomatrix`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-tomatrix"
+    },
+    {
+     "kind": "val",
+     "name": "charPoly",
+     "spec": "val charPoly : t * elt -> RatPoly.t",
+     "doc": "`charPoly (al, x)` returns the reduced/regular characteristic polynomial of `x`.\n\n**Equivalents** PARI/GP `algcharpoly`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "norm",
+     "spec": "val norm : t * elt -> Rational.t",
+     "doc": "`norm (al, x)` returns the norm `det(L_x)` of `x`.\n\n**Equivalents** PARI/GP `algnorm`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "trace",
+     "spec": "val trace : t * elt -> Rational.t",
+     "doc": "`trace (al, x)` returns the trace `Tr(L_x)` of `x`.\n\n**Equivalents** PARI/GP `algtrace`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "invol",
+     "spec": "val invol : t * elt -> elt",
+     "doc": "`invol (al, x)` applies the canonical involution to `x`.\n\n**Equivalents** PARI/GP `alginvol`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-invol"
+    },
+    {
+     "kind": "val",
+     "name": "random",
+     "spec": "val random : Random.gen * t * IntInf.int -> elt * Random.gen",
+     "doc": "`random (rng, al, bound)` draws a random element of `al` with bounded coefficients.\n\n**Equivalents** PARI/GP `algrandom`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-random"
+    },
+    {
+     "kind": "val",
+     "name": "isAssociative",
+     "spec": "val isAssociative : RatMat.t vector * IntInf.int option -> bool",
+     "doc": "`isAssociative (mulTables, primeOpt)` checks whether multiplication tables define an associative algebra.\n\n**Equivalents** PARI/GP `algisassociative`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-isassociative"
+    },
+    {
+     "kind": "val",
+     "name": "isCommutative",
+     "spec": "val isCommutative : t -> bool",
+     "doc": "`isCommutative al` checks whether `al` is commutative.\n\n**Equivalents** PARI/GP `algiscommutative`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-iscommutative"
+    },
+    {
+     "kind": "val",
+     "name": "isSimple",
+     "spec": "val isSimple : t -> bool",
+     "doc": "`isSimple al` checks whether `al` is a simple algebra.\n\n**Equivalents** PARI/GP `algissimple`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-issimple"
+    },
+    {
+     "kind": "val",
+     "name": "isSemisimple",
+     "spec": "val isSemisimple : t -> bool",
+     "doc": "`isSemisimple al` checks whether the Jacobson radical of `al` is zero.\n\n**Equivalents** PARI/GP `algissemisimple`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-issemisimple"
+    },
+    {
+     "kind": "val",
+     "name": "isDivision",
+     "spec": "val isDivision : t -> bool",
+     "doc": "`isDivision al` checks whether `al` is a division algebra.\n\n**Equivalents** PARI/GP `algisdivision`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-isdivision"
+    },
+    {
+     "kind": "val",
+     "name": "radical",
+     "spec": "val radical : t -> RatMat.t",
+     "doc": "`radical al` returns a basis matrix of the Jacobson radical `rad(al)`.\n\n**Equivalents** PARI/GP `algradical`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-radical"
+    },
+    {
+     "kind": "val",
+     "name": "center",
+     "spec": "val center : t -> t * RatMat.t",
+     "doc": "`center al` returns `(centerAlg, inclusionMat)` for the center `Z(al)`.\n\n**Equivalents** PARI/GP `algcenter`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-center"
+    },
+    {
+     "kind": "val",
+     "name": "simpleDec",
+     "spec": "val simpleDec : t -> RatMat.t * (t * RatMat.t) list",
+     "doc": "`simpleDec al` computes `(radicalBasis, [(simpleFactor, projMat)])` via Wedderburn-Malcev decomposition.\n\n**Equivalents** PARI/GP `algsimpledec`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-simpledec"
+    },
+    {
+     "kind": "val",
+     "name": "centralProj",
+     "spec": "val centralProj : t * elt list -> (t * RatMat.t) list",
+     "doc": "`centralProj (al, idempotents)` decomposes `al` along central orthogonal idempotents.\n\n**Equivalents** PARI/GP `algcentralproj`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-centralproj"
+    },
+    {
+     "kind": "val",
+     "name": "subAlg",
+     "spec": "val subAlg : t * RatMat.t -> t * RatMat.t",
+     "doc": "`subAlg (al, basisMat)` constructs the subalgebra generated by the columns of `basisMat`.\n\n**Equivalents** PARI/GP `algsubalg`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-subalg"
+    },
+    {
+     "kind": "val",
+     "name": "quotient",
+     "spec": "val quotient : t * RatMat.t -> t * RatMat.t",
+     "doc": "`quotient (al, idealBasis)` constructs the quotient algebra `al / I`.\n\n**Equivalents** PARI/GP `algquotient`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-quotient"
+    },
+    {
+     "kind": "val",
+     "name": "tensor",
+     "spec": "val tensor : t * t -> t",
+     "doc": "`tensor (al1, al2)` constructs the tensor product algebra `al1 (x) al2`.\n\n**Equivalents** PARI/GP `algtensor`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-tensor"
+    },
+    {
+     "kind": "val",
+     "name": "primeSubAlg",
+     "spec": "val primeSubAlg : t -> t * RatMat.t",
+     "doc": "`primeSubAlg al` computes the prime subalgebra (over `F_p` or `Q`) of `al`.\n\n**Equivalents** PARI/GP `algprimesubalg`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-primesubalg"
+    },
+    {
+     "kind": "val",
+     "name": "isIsom",
+     "spec": "val isIsom : t * t -> RatMat.t option",
+     "doc": "`isIsom (al1, al2)` returns `SOME isoMat` if `al1` and `al2` are isomorphic algebras, else `NONE`.\n\n**Equivalents** PARI/GP `algisisom`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-isisom"
+    },
+    {
+     "kind": "val",
+     "name": "ringCtx",
+     "spec": "val ringCtx : t -> elt RingCtx.ring_ctx",
+     "doc": "`ringCtx al` exposes `al` as a first-class (possibly non-commutative) `RingCtx.ring_ctx`.\n\n",
+     "page": "sig/ASSOC_ALG.md#val-ringctx"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "AssocAlg": "ASSOC_ALG"
+ }
+}

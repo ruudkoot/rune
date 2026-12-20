@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+ASSOC_ALG	signature			required	declared	lib/math/csa/assoc_alg_sig.sml
+AssocAlg	structure	ASSOC_ALG		required	ascribed	lib/math/csa/assoc_alg.sml
