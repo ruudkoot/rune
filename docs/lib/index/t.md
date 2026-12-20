@@ -402,6 +402,7 @@
 - `title` (val): [HTML_BUILD](../html/sig/HTML_BUILD.md#val-title) (`html`), [PKI_OID](../pki/sig/PKI_OID.md#val-title) (`pki`), [SVG_BUILD](../svg/sig/SVG_BUILD.md#val-title) (`svg`), [WIN32_GUI_DRIVER](../ffi/win32/common/sig/WIN32_GUI_DRIVER.md#val-title) (`ffi/win32/common`)
 - `titleAttr` (val): [HTML_BUILD](../html/sig/HTML_BUILD.md#val-titleattr) (`html`)
 - `TitlecaseLetter` (con): [CODE_POINT](../unicode/sig/CODE_POINT.md#con-titlecaseletter) (`unicode`)
+- `titleRuns` (val): [CODE_POINT](../unicode/sig/CODE_POINT.md#val-titleruns) (`unicode`)
 - `titleText` (val): [HTML](../html/sig/HTML.md#val-titletext) (`html`)
 - `tj_item` (type): [PDF_CONTENT](../pdf/sig/PDF_CONTENT.md#type-tj_item) (`pdf`)
 - `TjAdjust` (con): [PDF_CONTENT](../pdf/sig/PDF_CONTENT.md#con-tjadjust) (`pdf`)

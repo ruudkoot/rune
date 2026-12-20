@@ -152,6 +152,26 @@ struct
   val sealedIntInf : int option ref = ref NONE
   val () = CompilerState.cellRoot ("Types.sealedIntInf", sealedIntInf)
 
+  fun sealedName (c : tycon, fcn : tyfcn option) : string =
+    case fcn of
+      SOME f =>
+        let
+          val base =
+            case f of
+              TName bc => SOME (#stamp bc)
+            | TAbbrev ([], TCon (bc, [])) => SOME (#stamp bc)
+            | _ => NONE
+        in
+          case base of
+            SOME s =>
+              if s = #stamp int64Tycon andalso not (isSome (!sealedInt64)) then #name int64Tycon
+              else if s = #stamp word64Tycon andalso not (isSome (!sealedWord64)) then #name word64Tycon
+              else if s = #stamp intinfTycon andalso not (isSome (!sealedIntInf)) then #name intinfTycon
+              else #name c
+          | NONE => #name c
+        end
+    | NONE => #name c
+
   fun noteSealed (stamp : int, fcn : tyfcn) : unit =
     let
       val base =

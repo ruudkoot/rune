@@ -125,7 +125,7 @@ struct
      {name = "fixity read before names", file = "src/names.sml",
       old = "HsFixity.resolve {fixityOf = fixityOf} (#module r)",
       new = "HsFixity.resolve {fixityOf = fn {name, ...} : A.qname => Option.map #2 (List.find (fn (k, _) => " ^
-            "String.isSuffix (\"\\t\" ^ name) k) (M.listItems fixTable))} (#ast n)",
+            "String.isSuffix (\"\\t\" ^ name) k) (M.toList fixTable))} (#ast n)",
       count = 1}]
 
   fun occurrences (text, s) =
@@ -173,7 +173,7 @@ struct
         let
           val () = write (target, replaceAll (text, old, new))
           val () = write (out ^ "/driver.build",
-                          "libraries unicode language/c language/cpp end\nuse lib/syntax.build\nuse lib/names.build\nuse lib/types.build\nfiles " ^
+                          "libraries collections binary unicode source rational io language/c language/cpp end\nuse lib/syntax.build\nuse lib/names.build\nuse lib/types.build\nfiles " ^
                           String.concatWith " " (List.map (fn f => "src/" ^ f) rhcFiles) ^ " " ^
                           fromRoot (dir ^ "/driver.sml") ^ " end\n")
           val built = exec {cmd = [fromRoot "bin/rune", "--build", out ^ "/driver.build", "-o", out ^ "/driver.rbc"],

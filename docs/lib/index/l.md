@@ -687,6 +687,7 @@
 - `lowerGamma` (val): [COMPLEX_INF](../realinf/sig/COMPLEX_INF.md#val-lowergamma) (`realinf`), [REAL_INF](../realinf/sig/REAL_INF.md#val-lowergamma) (`realinf`)
 - `lowerGammaComplex` (val): [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-lowergammacomplex) (`realinf`)
 - `lowerGammaReal` (val): [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-lowergammareal) (`realinf`)
+- `lowerRuns` (val): [CODE_POINT](../unicode/sig/CODE_POINT.md#val-lowerruns) (`unicode`)
 - `LowerZone` (con): [MIDI_PROFILE](../midi/sig/MIDI_PROFILE.md#con-lowerzone) (`midi`)
 - `LowFrequency` (con): [AUDIO](../audio/sig/AUDIO.md#con-lowfrequency) (`audio`)
 - `LowRateCurve` (con): [SYNTHETIC_MARKET](../finance/sig/SYNTHETIC_MARKET.md#con-lowratecurve) (`finance`)

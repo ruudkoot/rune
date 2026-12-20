@@ -688,10 +688,10 @@ struct
                          in go (0, files, NONE) end
             val inJson = String.isSubstring "lib/json/"
             fun inLibrary l = String.isSubstring ("lib/" ^ l ^ "/")
-            val required = List.map (fn l => last (inLibrary l)) ["collections", "unicode", "pretty", "regex"]
+            val required = List.map (fn l => last (inLibrary l)) ["collections", "unicode", "pretty", "source", "io"]
         in case (List.rev files, at (String.isSuffix "lib/json/json_sig.sml"), at (String.isSuffix "lib/json/json.sml"),
                  at inJson, last inJson) of
-             (* json is written on collections, unicode, pretty and regex,
+             (* json is written on collections, unicode, pretty, source and io,
                 which come before it, and the build's own files come after
                 the libraries' *)
              (main :: b :: a :: _, SOME jsonSig, SOME json, SOME firstJson, SOME lastJson) =>

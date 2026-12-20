@@ -438,7 +438,7 @@ struct
       val log = d ^ "/resolution.compile"
       val ran = d ^ "/resolution.out"
     in
-      if exec {cmd = [fromRoot "bin/rune", "--library", "test/unit", "--library", "unicode"] @ List.map fromRoot sources @ ["-o", rbc],
+      if exec {cmd = [fromRoot "bin/rune", "--library", "test/unit", "--library", "collections", "--library", "unicode"] @ List.map fromRoot sources @ ["-o", rbc],
                dir = NONE, stdin = "", stdout = log, stderr = log, timeout = 600} <> 0
       then fail ("hs/language/resolution: the test does not compile: " ^ firstLine log)
       else if exec {cmd = [fromRoot "bin/runevm", rbc], dir = NONE, stdin = "", stdout = ran, stderr = ran, timeout = 300} = 0

@@ -520,7 +520,6 @@ program
   unit src/rprolog/units.sml src/rprolog/units.sml ascii
   unit src/rprolog/driver.sml src/rprolog/driver.sml ascii
   unit src/rprolog/repl/repl_session.sml src/rprolog/repl/repl_session.sml ascii
-  unit src/rprolog/repl/repl_front.sml src/rprolog/repl/repl_front.sml ascii
   unit src/rprolog/repl/repl_scan.sml src/rprolog/repl/repl_scan.sml ascii
   unit src/rprolog/repl/repl_highlight.sml src/rprolog/repl/repl_highlight.sml ascii
   unit src/rprolog/repl/repl_complete.sml src/rprolog/repl/repl_complete.sml ascii
@@ -535,7 +534,7 @@ program
   unit src/main/rprolog-main.sml src/main/rprolog-main.sml ascii
 end
 provenance
-  input rprolog.build d836fc9914bb640e8b9adfa241f5f5a7abf99e08d1f7787fb921779921774312
+  input rprolog.build 253f3a1c451c70131762c9071068c3ae4bcdf5d1660880d3a5f1703daeaf3a2a
   input lib/compiler/mid_lang.build a370ce15529f6cffe246ebc21fd056ecdea714b4e9d50bd9a44c9aa411235f26
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a

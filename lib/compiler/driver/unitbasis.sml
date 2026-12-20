@@ -81,8 +81,11 @@ struct
      (big-adts F3); 26: a functor's record of slots of the erased type, any
      (D12 of the mid-proposals roadmap); 27: Mid's JoinRec, a tag of its own
      in MidCodec, which writes the bodies of functors and of functions to be
-     inlined that a basis keeps (mid-proposals M4, UnitMid's version 7) *)
-  val version = 27
+     inlined that a basis keeps (mid-proposals M4, UnitMid's version 7);
+     28: a functor summary's realization-only generated type names (`hidden`)
+     written in the ABI layer rather than the static layer, keeping the
+     static layer independent of ABI realizations *)
+  val version = 28
   val magic = "RBI"
 
   (* ---- the kinds of names ---- *)
@@ -1481,14 +1484,15 @@ struct
 
   (* of a functor: its signature, the parameter's own type names and those
      its body made local to it, its values specifications *)
-  fun fpFunctor (Elaborate.FunInfo {paramSig = {bound, env = pe,...}, summary = {generated, result}, ...}) : string option =
+  fun fpFunctor (Elaborate.FunInfo {paramSig = {bound, env = pe,...}, summary = {generated, hidden, result}, ...}) : string option =
     let
-      val local' = localsOf (bound @ generated)
+      val local' = localsOf (bound @ generated @ (if !staticLayer then [] else hidden))
       fun reset () = (anchorValues := true; inParam := false; inResult := false; paramRefs := StringMap.empty)
       val () = (anchorValues := false; paramRefs := StringMap.empty)
       val f = hashed "fun" (fn w => (fpBound (w, bound);
                                      inParam := true; fpEnvInto (w, local', pe); inParam := false;
                                      fpBound (w, generated);
+                                     if !staticLayer then () else fpBound (w, hidden);
                                      inResult := true; fpEnvInto (w, local', result); inResult := false))
               handle e => (reset (); raise e)
     in reset (); SOME f end
@@ -1900,7 +1904,7 @@ struct
                                                                          stamp (onceBy): the place, the list first met *)
               nsibs : int ref,
               funsDone : unit StampTable.table,          (* own functors written, by their functions *)
-              bodies : (int * SigMatch.sigma) list ref,  (* the same with their parameters, newest first *)
+              bodies : (int * SigMatch.sigma * T.tycon list) list ref,  (* the same with their parameters and hidden generated types, newest first *)
               sTycons : int list ref,                  (* own type names the static layer entered, newest first *)
               stampLists : (int list * int) list StampTable.table,  (* references' stamps written, by a hash: the list, its place *)
               nstampLists : int ref,
@@ -2578,7 +2582,7 @@ struct
      and its summary as a signature of no origin (funinfo) *)
   fun paramSigma (e : enc, sg : SigMatch.sigma) : unit =
     (paramTargets := StringMap.empty; inParamB := true; sigma (e, sg); inParamB := false)
-  fun summarySigma (e : enc, {generated, result} : Elaborate.summary) : unit =
+  fun summarySigma (e : enc, {generated, hidden = _, result} : Elaborate.summary) : unit =
     (inResultB := true; sigma (e, {bound = generated, env = result, origin = Env.Unknown}); inResultB := false;
      paramTargets := StringMap.empty)
 
@@ -2603,8 +2607,8 @@ struct
 
   (* one written whole: its body is written in the ABI layer, after the
      static layer (functorBody) *)
-  and funcode (e : enc, f as Elaborate.FunInfo {paramSig, code, ...}) : unit =
-    (funinfo (e, f); #bodies e := (code, paramSig) :: !(#bodies e))
+  and funcode (e : enc, f as Elaborate.FunInfo {paramSig, summary = {hidden, ...}, code, ...}) : unit =
+    (funinfo (e, f); #bodies e := (code, paramSig, hidden) :: !(#bodies e))
 
   (* a copied body's hash, kept in the basis; written again as it was read
      (exportAgain) *)
@@ -2625,8 +2629,9 @@ struct
      inlined, its function's Mid, its globals and type names named as the basis
      names them, which makes every one a name a later unit may name; its
      parameter's open datatypes; and the hash of it all *)
-  fun functorBody (e : enc, k : writing) (code : int, paramSig : SigMatch.sigma) : unit =
-    P.option (fn (w, f) =>
+  fun functorBody (e : enc, k : writing) (code : int, paramSig : SigMatch.sigma, hidden : T.tycon list) : unit =
+    (P.list (fn (_, c) => tycon (e, c)) (#w e, hidden);
+     P.option (fn (w, f) =>
                 let
                   val p0 = !(#used w)
                   val named : int list ref = ref []
@@ -2648,7 +2653,7 @@ struct
                          (w, List.filter Ty.isOpen (List.map #stamp (#bound paramSig)));
                   keepHash (e, k, code, p0, List.rev (!named), lines)
                 end)
-             (#w e, #body k code)
+             (#w e, #body k code))
 
   (* A function marked to be inlined (functors-units M10): its global, and
      its Mid as a marked functor's function is written, and its hash (the
@@ -3433,7 +3438,7 @@ struct
 
   (* a functor's summary, read as the signature it was written as *)
   fun rsummary (d : dec) : Elaborate.summary =
-    let val {bound, env = result, ...} = rsigma d in {generated = bound, result = result} end
+    let val {bound, env = result, ...} = rsigma d in {generated = bound, hidden = [], result = result} end
 
   (* a functor; an overloading *)
   (* ---- generated by bin/rune-codecs from tools/codecs/compiler.sml (make codecs): readers of functors and overloading ---- *)
@@ -4193,34 +4198,50 @@ struct
         | _ => raise P.Bad "not a table's entry"
       val () = staticEntries ()
       val () = if !(#pos r) = staticEnd then () else raise P.Bad "the static layer's length"
-      (* the ABI layer, the rest of it: a marked functor's Mid, what an
-         application of it in a later unit expands *)
+      (* the ABI layer, the rest of it: each functor's hidden generated type
+         names and, where it is marked to be inlined, its Mid *)
+      val funHidden : T.tycon list IntMap.map ref = ref IntMap.empty
       fun rbody (code : int) : unit =
-        case P.rbyte a of
-          0 => ()
-        | 1 =>
-            let
-              val base = !privateNext
-              val most = ref 0
-              fun local' i = (if i > !most then most := i else (); base - i)
-              val body =
-                MidCodec.read (a, {stamp = fn () => rname (da, kStamp), tycon = fn () => rname (da, kTycon),
-                                   tvar = fn () => rname (da, kTvar),
-                                   file = fn () => getOpt (P.roption P.rstring a, file), local' = local'})
-                handle MidCodec.Bad m => raise P.Bad m
-              (* linted at the next unit's passes, always on (Pipeline.functorBodies) *)
-              val () = if Pass.linting' 0 then MidLint.pendingBodies := body :: !MidLint.pendingBodies else ()
-              val opens = P.rlist (fn _ => rname (da, kTycon)) a
-              val h = P.rstring a
-            in
-              privateNext := base - !most - 1;
-              List.app Ty.markOpen opens;
-              StampTable.insert (!Expand.imported, code, body);
-              StampTable.insert (!Elaborate.inlinedFunctions, code, ());
-              StampTable.insert (!inlineHashes, code, h)
-            end
-        | _ => raise P.Bad "not an option"
+        let
+          val hidden = P.rlist (fn _ => rtycon da) a
+          val () = if blank then () else funHidden := IntMap.insert (!funHidden, code, hidden)
+        in
+          case P.rbyte a of
+            0 => ()
+          | 1 =>
+              let
+                val base = !privateNext
+                val most = ref 0
+                fun local' i = (if i > !most then most := i else (); base - i)
+                val body =
+                  MidCodec.read (a, {stamp = fn () => rname (da, kStamp), tycon = fn () => rname (da, kTycon),
+                                     tvar = fn () => rname (da, kTvar),
+                                     file = fn () => getOpt (P.roption P.rstring a, file), local' = local'})
+                  handle MidCodec.Bad m => raise P.Bad m
+                (* linted at the next unit's passes, always on (Pipeline.functorBodies) *)
+                val () = if Pass.linting' 0 then MidLint.pendingBodies := body :: !MidLint.pendingBodies else ()
+                val opens = P.rlist (fn _ => rname (da, kTycon)) a
+                val h = P.rstring a
+              in
+                privateNext := base - !most - 1;
+                List.app Ty.markOpen opens;
+                StampTable.insert (!Expand.imported, code, body);
+                StampTable.insert (!Elaborate.inlinedFunctions, code, ());
+                StampTable.insert (!inlineHashes, code, h)
+              end
+          | _ => raise P.Bad "not an option"
+        end
       val () = if only then () else List.app rbody (List.rev (!written))
+      val funs =
+        if only orelse blank then funs
+        else
+          List.map (fn (n, Elaborate.FunInfo {param, paramSig, summary = {generated, result, ...}, binding, code}) =>
+                         (n, Elaborate.FunInfo {param = param, paramSig = paramSig,
+                                                summary = {generated = generated,
+                                                           hidden = getOpt (IntMap.find (!funHidden, code), []),
+                                                           result = result},
+                                                binding = binding, code = code}))
+                   funs
       (* its functions marked to be inlined: what a later unit that names
          one copies (Expand.withInlined) *)
       val values =

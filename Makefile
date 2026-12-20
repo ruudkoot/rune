@@ -243,7 +243,7 @@ BUILDER_MODEL_SRCS := tools/builder/common.sml tools/builder/options.sml tools/b
                     tools/builder/gmp-config.sml tools/builder/runtime-record.sml tools/builder/cross-vm.sml \
                     tools/builder/formats.sml tools/builder/archive.sml tools/builder/dist.sml tools/builder/vscode.sml \
                     tools/builder/gmp-build.sml tools/builder/ffi-deps.sml tools/builder/relink.sml tools/builder/package-runtime.sml \
-                    tools/builder/setup-mlton.sml
+                    tools/builder/setup-mlton.sml tools/builder/eval-delta.sml
 BUILDER_RUNE_HOST_SRCS := $(BUILDER_LIB_SRCS) tools/builder/io.sig tools/builder/rune-io.sml $(BUILDER_MODEL_SRCS) tools/builder/main.sml tools/builder/run.sml
 BUILDER_POLY_SRCS := $(BUILDER_LIB_SRCS) tools/builder/io.sig tools/builder/polyml-io.sml $(BUILDER_MODEL_SRCS) tools/builder/main.sml
 BUILDER_NATIVE_SRCS := $(BUILDER_LIB_SRCS) tools/builder/io.sig tools/builder/native-io.sml $(BUILDER_MODEL_SRCS) tools/builder/main.sml tools/builder/run.sml
@@ -1008,13 +1008,13 @@ bin/rscheme.support.layer/.done: $(RUNE) $(RSCHEME_SUPPORT_SRCS) lib/language/sc
 	$(RUNE) --units --target=stack --cache-dir lib/cache --emit-units bin/rscheme.support.layer/stack --build lib/language/scheme/runtime/support_layer.build -o build/rscheme-support/support.stack.rbc
 	touch $@
 RSCHEME_EVAL_SRCS := $(RSCHEME_SUPPORT_SRCS) $(wildcard lib/sexpr/*.sml lib/language/scheme/syntax/*.sml lib/language/scheme/core/*.sml lib/language/scheme/expand/*.sml) lib/language/scheme/runtime/scm_eval_bridge.sml lib/language/scheme/runtime/eval_entry.sml
-bin/rscheme.eval.layer/.done: $(RUNE) bin/rscheme.support.layer/.done $(RSCHEME_EVAL_SRCS) lib/language/scheme/runtime/runtime.build lib/language/scheme/syntax/syntax.build lib/language/scheme/core/core.build lib/language/scheme/expand/expand.build lib/language/scheme/runtime/eval_runtime.build | lib/cache/made
+bin/rscheme.eval.layer/.done: $(RUNE) bin/rune-build bin/rscheme.support.layer/.done $(RSCHEME_EVAL_SRCS) lib/language/scheme/runtime/runtime.build lib/language/scheme/syntax/syntax.build lib/language/scheme/core/core.build lib/language/scheme/expand/expand.build lib/language/scheme/runtime/eval_runtime.build | lib/cache/made
 	@rm -rf build/rscheme-eval/stage bin/rscheme.eval.layer
 	@mkdir -p build/rscheme-eval/stage/registers build/rscheme-eval/stage/stack bin/rscheme.eval.layer/registers bin/rscheme.eval.layer/stack
 	$(RUNE) --units --cache-dir lib/cache --emit-units build/rscheme-eval/stage/registers --build lib/language/scheme/runtime/eval_runtime.build -o build/rscheme-eval/eval.reg.rbc
 	$(RUNE) --units --target=stack --cache-dir lib/cache --emit-units build/rscheme-eval/stage/stack --build lib/language/scheme/runtime/eval_runtime.build -o build/rscheme-eval/eval.stack.rbc
 	@for tgt in registers stack; do \
-	  python3 scripts/eval-delta.py \
+	  bin/rune-build eval-delta \
 	    "bin/rscheme.support.layer/$$tgt" "build/rscheme-eval/stage/$$tgt" "bin/rscheme.eval.layer/$$tgt"; \
 	done
 	touch $@
@@ -1058,13 +1058,13 @@ bin/rlisp.support.layer/.done: $(RUNE) $(RLISP_SUPPORT_SRCS) lib/language/lisp/r
 	$(RUNE) --units --target=stack --cache-dir lib/cache --emit-units bin/rlisp.support.layer/stack --build lib/language/lisp/runtime/support_layer.build -o build/rlisp-support/support.stack.rbc
 	touch $@
 RLISP_EVAL_SRCS := $(RLISP_SUPPORT_SRCS) $(wildcard lib/io/*.sml lib/sexpr/*.sml lib/language/lisp/syntax/*.sml lib/language/lisp/core/*.sml lib/language/lisp/expand/*.sml) lib/language/lisp/runtime/cl_eval_bridge_sig.sml lib/language/lisp/runtime/cl_eval_bridge.sml lib/language/lisp/runtime/eval_entry.sml
-bin/rlisp.eval.layer/.done: $(RUNE) bin/rlisp.support.layer/.done $(RLISP_EVAL_SRCS) lib/language/lisp/runtime/runtime.build lib/language/lisp/pkg/pkg.build lib/language/lisp/syntax/syntax.build lib/language/lisp/core/core.build lib/language/lisp/expand/expand.build lib/language/lisp/runtime/eval_runtime.build | lib/cache/made
+bin/rlisp.eval.layer/.done: $(RUNE) bin/rune-build bin/rlisp.support.layer/.done $(RLISP_EVAL_SRCS) lib/language/lisp/runtime/runtime.build lib/language/lisp/pkg/pkg.build lib/language/lisp/syntax/syntax.build lib/language/lisp/core/core.build lib/language/lisp/expand/expand.build lib/language/lisp/runtime/eval_runtime.build | lib/cache/made
 	@rm -rf build/rlisp-eval/stage bin/rlisp.eval.layer
 	@mkdir -p build/rlisp-eval/stage/registers build/rlisp-eval/stage/stack bin/rlisp.eval.layer/registers bin/rlisp.eval.layer/stack
 	$(RUNE) --units --cache-dir lib/cache --emit-units build/rlisp-eval/stage/registers --build lib/language/lisp/runtime/eval_runtime.build -o build/rlisp-eval/eval.reg.rbc
 	$(RUNE) --units --target=stack --cache-dir lib/cache --emit-units build/rlisp-eval/stage/stack --build lib/language/lisp/runtime/eval_runtime.build -o build/rlisp-eval/eval.stack.rbc
 	@for tgt in registers stack; do \
-	  python3 scripts/eval-delta.py \
+	  bin/rune-build eval-delta \
 	    "bin/rlisp.support.layer/$$tgt" "build/rlisp-eval/stage/$$tgt" "bin/rlisp.eval.layer/$$tgt"; \
 	done
 	touch $@

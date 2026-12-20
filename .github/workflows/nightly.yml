@@ -715,14 +715,16 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
             libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 zstd \
             swi-prolog-nox gprolog guile-3.0 racket chezscheme chibi-scheme \
+            sbcl clisp ecl \
             python3-pil python3-numpy python3-scipy python3-matplotlib liblcms2-2 imagemagick libgs-common \
             python3-fonttools libfreetype6 libharfbuzz0b fonts-dejavu fonts-liberation fonts-urw-base35 \
             libbatik-java default-jdk librsvg2-2 libcairo2 libxml2-utils
-          # the other Prologs and Schemes of the host suites pl/iso, pl/ext and
-          # scm/*/differential* (host:swipl, host:guile, ...), ImageMagick of
+          # the other Prologs, Schemes and Common Lisps of the host suites
+          # pl/iso, pl/ext, scm/*/differential* and cl/oracles/*
+          # (host:swipl, host:guile, host:sbcl, ...), ImageMagick of
           # lib/jpeg/diff_oracles (host:imagemagick), Batik and xmllint of
           # lib/svg/diff_oracles
-          for p in swipl gprolog guile plt-r5rs plt-r6rs chezscheme chibi-scheme convert identify java javac xmllint; do command -v "$p"; done
+          for p in swipl gprolog guile plt-r5rs plt-r6rs chezscheme chibi-scheme sbcl clisp ecl convert identify java javac xmllint; do command -v "$p"; done
           # Batik's oracle wants Java 19 or later (the capability batik): the
           # runner's /usr/bin/java and javac are its Temurin 17, which apt's
           # OpenJDK 21 leaves the default.

@@ -39,6 +39,7 @@ host observations, builds, transport and compression.
 | `package-lsp` | Private VS Code server/Basis staging, Git-derived manifest version and VSIX publication to disk |
 | `setup-mlton` | Pinned MLton source preparation and its checked 606-file compiler source list |
 | `relink` | Reconfigure and rebuild the retained runtime material in a writable location |
+| `eval-delta` | Extract eval-layer unit files not already present in a language's support layer |
 
 The option names of the former individual producers remain available after the
 mode. `make-dist --self-test` replays the original handwritten format cases from

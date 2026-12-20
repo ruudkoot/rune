@@ -140,13 +140,13 @@ struct
     in go ("", env, 3) end
 
   fun line (env : Env.env) (name : string, t : Types.ty) : string =
-    ReplFront.paint "repl.name" name ^ " : " ^ ReplHighlight.paint (env, ReplShow.typeIn env t, ReplHighlight.aType)
+    RuneReplFront.paint "repl.name" name ^ " : " ^ ReplHighlight.paint (env, ReplShow.typeIn env t, ReplHighlight.aType)
 
   fun limited (k : int, results : string list) : string =
     let val shown = List.take (results, Int.min (k, List.length results))
     in
       String.concat (List.map (fn r => r ^ "\n") shown)
-      ^ (if List.length results > k then ReplFront.paint "repl.ui" ("... and " ^ Int.toString (List.length results - k) ^ " more") ^ "\n"
+      ^ (if List.length results > k then RuneReplFront.paint "repl.ui" ("... and " ^ Int.toString (List.length results - k) ^ " more") ^ "\n"
          else "")
     end
 

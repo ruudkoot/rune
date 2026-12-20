@@ -184,6 +184,7 @@
 - `Categorical` (con): [PLOT_SCALE](../plot/sig/PLOT_SCALE.md#con-categorical) (`plot`)
 - `category` (type): [CODE_POINT](../unicode/sig/CODE_POINT.md#type-category) (`unicode`), [HTML_VALIDATE](../html/sig/HTML_VALIDATE.md#type-category) (`html`)
 - `category` (val): [CODE_POINT](../unicode/sig/CODE_POINT.md#val-category) (`unicode`)
+- `categoryRanges` (val): [CODE_POINT](../unicode/sig/CODE_POINT.md#val-categoryranges) (`unicode`)
 - `catmullRom` (val): [DRAW_PATH](../draw/sig/DRAW_PATH.md#val-catmullrom) (`draw`), [SVG_PATH](../svg/sig/SVG_PATH.md#val-catmullrom) (`svg`)
 - `CB` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-cb) (`unicode`)
 - `cbc_state` (type): [AES](../crypto/sig/AES.md#type-cbc_state) (`crypto`)

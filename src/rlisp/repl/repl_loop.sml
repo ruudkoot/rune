@@ -192,7 +192,7 @@ struct
         else
           case #historyFile opts of
             SOME f => SOME f
-          | NONE => ReplFront.defaultHistoryFile ()
+          | NONE => ReplFront.defaultHistoryFile "rlisp"
       val () =
         ReplFront.start {
           quiet = #quiet opts,
@@ -249,7 +249,7 @@ struct
            val () =
              if #noInit opts then ()
              else
-               case ReplFront.defaultInitFile () of
+               case ReplFront.defaultInitFile "rlisp/init.lisp" of
                  SOME initPath =>
                    ((case ReplSession.loadFile (sess, initPath) of
                        I.Done _ => ()

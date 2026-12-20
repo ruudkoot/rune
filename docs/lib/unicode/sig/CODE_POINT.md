@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 11 of 11 entries documented |
+| Documentation | 16 of 16 entries documented |
 | Tests | not listed |
 | Source | [lib/unicode/code\_point\_sig.sml](../../../../lib/unicode/code_point_sig.sml) |
 
@@ -49,7 +49,8 @@ point unassigned today may be a letter in a later version.
 
 [The general category](#the-general-category) &middot;
 [Simple case mappings](#simple-case-mappings) &middot;
-[White space](#white-space)
+[White space](#white-space) &middot;
+[Compact table views](#compact-table-views)
 
 ## Interface
 
@@ -104,6 +105,11 @@ sig
   val <a href="#val-tolower">toLower</a> : int -&gt; int
   val <a href="#val-totitle">toTitle</a> : int -&gt; int
   val <a href="#val-iswhitespace">isWhiteSpace</a> : int -&gt; bool
+  val <a href="#val-categoryranges">categoryRanges</a> : unit -&gt; (int * int * category) list
+  val <a href="#val-upperruns">upperRuns</a> : unit -&gt; (int * int * int * int) list
+  val <a href="#val-lowerruns">lowerRuns</a> : unit -&gt; (int * int * int * int) list
+  val <a href="#val-titleruns">titleRuns</a> : unit -&gt; (int * int * int * int) list
+  val <a href="#val-whitespaceranges">whiteSpaceRanges</a> : unit -&gt; (int * int) list
 end
 </pre>
 
@@ -348,6 +354,72 @@ A binary search over ranges, built at the first use.
 **Example** `isWhiteSpace 0x85 andalso isWhiteSpace 0x2028 andalso isWhiteSpace 0x2029`, next line and the two separators
 
 **Example** `not (isWhiteSpace 0x200B) andalso not (isWhiteSpace 0x41) andalso not (isWhiteSpace ~1)`
+
+## Compact table views
+
+### <a name="val-categoryranges"></a>`categoryRanges`
+
+```sml
+val categoryRanges : unit -> (int * int * category) list
+```
+
+`categoryRanges ()` is the sorted, disjoint, inclusive ranges
+`(first, last, g)` of non-[`Unassigned`](#con-unassigned) code points.
+
+**Example** `case categoryRanges () of (0, 31, Control) :: _ => true | _ => false`
+
+### <a name="val-upperruns"></a>`upperRuns`
+
+```sml
+val upperRuns : unit -> (int * int * int * int) list
+```
+
+`upperRuns ()` is the sorted simple uppercase runs
+`(first, last, step, delta)`.
+
+Every `c` in `first..last` with `(c - first) mod step = 0` maps to
+`c + delta`.
+
+**Example** `case upperRuns () of (0x61, 0x7A, 1, ~32) :: _ => true | _ => false`
+
+### <a name="val-lowerruns"></a>`lowerRuns`
+
+```sml
+val lowerRuns : unit -> (int * int * int * int) list
+```
+
+`lowerRuns ()` is the sorted simple lowercase runs
+`(first, last, step, delta)`.
+
+Every `c` in `first..last` with `(c - first) mod step = 0` maps to
+`c + delta`.
+
+**Example** `case lowerRuns () of (0x41, 0x5A, 1, 32) :: _ => true | _ => false`
+
+### <a name="val-titleruns"></a>`titleRuns`
+
+```sml
+val titleRuns : unit -> (int * int * int * int) list
+```
+
+`titleRuns ()` is the sorted simple titlecase runs
+`(first, last, step, delta)`.
+
+Every `c` in `first..last` with `(c - first) mod step = 0` maps to
+`c + delta`.
+
+**Example** `case titleRuns () of (0x61, 0x7A, 1, ~32) :: _ => true | _ => false`
+
+### <a name="val-whitespaceranges"></a>`whiteSpaceRanges`
+
+```sml
+val whiteSpaceRanges : unit -> (int * int) list
+```
+
+`whiteSpaceRanges ()` is the sorted, disjoint, inclusive ranges
+`(first, last)` of code points with the `White_Space` property.
+
+**Example** `case whiteSpaceRanges () of (0x9, 0xD) :: (0x20, 0x20) :: _ => true | _ => false`
 
 ---
 

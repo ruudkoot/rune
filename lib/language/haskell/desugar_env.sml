@@ -413,8 +413,14 @@ struct
         else NONE
     | _ => NONE
 
-  (* a code point in UTF-8 *)
-  fun utf8 c = Utf8.encode c
+  (* a code point in UTF-8 (including surrogates, which Haskell Char spans) *)
+  fun utf8 c =
+    if c >= 0xD800 andalso c <= 0xDFFF then
+      let
+        fun byte b = String.str (Char.chr b)
+        fun cont (v, below) = byte (128 + (v div below) mod 64)
+      in byte (224 + c div 4096) ^ cont (c, 64) ^ cont (c, 1) end
+    else Utf8.encode c
 
   fun stringLit [] = C.con ("[]", [Core.TCon "Char"], [])
     | stringLit cs =
