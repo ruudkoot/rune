@@ -5,7 +5,7 @@
 |  |  |
 | --- | --- |
 | Status | required |
-| Implementations | none |
+| Implementations | 1 |
 | Documentation | 15 of 15 entries documented |
 | Tests | not listed |
 | Source | [lib/math/algebra/abelian\_group\_sig.sml](../../../../../lib/math/algebra/abelian_group_sig.sml) |
@@ -14,10 +14,15 @@
 
 ```sml
 signature ABELIAN_GROUP
+structure AbelianGroup :> ABELIAN_GROUP
 ```
 
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`AbelianGroup`](../str/AbelianGroup.md) |  | [lib/math/algebra/abelian\_group.sml](../../../../../lib/math/algebra/abelian_group.sml) |
+
 Finite abelian groups (elementary divisors, subgroup lattice enumeration,
-character duality) and finite permutations (`Perm`).
+character duality) and finite permutations ([`Perm`](../str/Perm.md)).
 
 **Equivalents** PARI/GP `subgrouplist`, `charconj`, `chardiv`, `chareval`,
 `chargalois`, `charker`, `charmul`, `charorder`, `charpow`, `numtoperm`,

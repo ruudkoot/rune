@@ -21,6 +21,8 @@ RING_CTX	signature			required	declared	lib/math/algebra/ring_ctx_sig.sml
 SEMI_RING	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 VALUED_FIELD	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 ZN	signature			required	declared	lib/math/algebra/zn_sig.sml
+AbelianGroup	structure	ABELIAN_GROUP		required	ascribed	lib/math/algebra/abelian_group.sml
+FiniteField	structure	FINITE_FIELD_MOD		required	ascribed	lib/math/algebra/finite_field.sml
 MathAlg	structure	MATH_ALG		required	ascribed	lib/math/algebra/math_alg.sml
 MathAlg.Gf2Field	structure	FINITE_FIELD	where type t = bool	required	ascribed	lib/math/algebra/math_alg.sml
 MathAlg.IntRing	structure	EUCLIDEAN_DOMAIN	where type t = IntInf.int	required	ascribed	lib/math/algebra/math_alg.sml
@@ -29,5 +31,7 @@ MathBits	structure	MATH_BITS		required	ascribed	lib/math/algebra/math_bits.sml
 MathBudget	structure	MATH_BUDGET		required	ascribed	lib/math/algebra/math_budget.sml
 MathData	structure	MATH_DATA		required	ascribed	lib/math/algebra/math_data.sml
 MathError	structure	MATH_ERROR		required	ascribed	lib/math/algebra/math_error.sml
+Perm	structure	PERM		required	ascribed	lib/math/algebra/perm.sml
 PrimeFieldFn	functor	FINITE_FIELD	where type t = IntInf.int	required	claimed	lib/math/algebra/math_alg.sml
 RingCtx	structure	RING_CTX		required	ascribed	lib/math/algebra/ring_ctx.sml
+Zn	structure	ZN		required	ascribed	lib/math/algebra/zn.sml

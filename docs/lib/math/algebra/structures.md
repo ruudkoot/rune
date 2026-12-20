@@ -14,6 +14,8 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
+| [`AbelianGroup`](str/AbelianGroup.md) | :> | [`ABELIAN_GROUP`](sig/ABELIAN_GROUP.md) |  |  | [lib/math/algebra/abelian\_group.sml](../../../../lib/math/algebra/abelian_group.sml) |
+| [`FiniteField`](str/FiniteField.md) | :> | [`FINITE_FIELD_MOD`](sig/FINITE_FIELD_MOD.md) |  |  | [lib/math/algebra/finite\_field.sml](../../../../lib/math/algebra/finite_field.sml) |
 | [`MathAlg`](str/MathAlg.md) | :> | [`MATH_ALG`](sig/MATH_ALG.md) |  |  | [lib/math/algebra/math\_alg.sml](../../../../lib/math/algebra/math_alg.sml) |
 | [`MathAlg.Gf2Field`](str/MathAlg.Gf2Field.md) | : | [`FINITE_FIELD`](sig/FINITE_FIELD.md) | `where type t = bool` |  | [lib/math/algebra/math\_alg.sml](../../../../lib/math/algebra/math_alg.sml) |
 | [`MathAlg.IntRing`](str/MathAlg.IntRing.md) | : | [`EUCLIDEAN_DOMAIN`](sig/EUCLIDEAN_DOMAIN.md) | `where type t = IntInf.int` |  | [lib/math/algebra/math\_alg.sml](../../../../lib/math/algebra/math_alg.sml) |
@@ -22,7 +24,9 @@ the signature names and no others.
 | [`MathBudget`](str/MathBudget.md) | :> | [`MATH_BUDGET`](sig/MATH_BUDGET.md) |  |  | [lib/math/algebra/math\_budget.sml](../../../../lib/math/algebra/math_budget.sml) |
 | [`MathData`](str/MathData.md) | :> | [`MATH_DATA`](sig/MATH_DATA.md) |  |  | [lib/math/algebra/math\_data.sml](../../../../lib/math/algebra/math_data.sml) |
 | [`MathError`](str/MathError.md) | :> | [`MATH_ERROR`](sig/MATH_ERROR.md) |  |  | [lib/math/algebra/math\_error.sml](../../../../lib/math/algebra/math_error.sml) |
+| [`Perm`](str/Perm.md) | :> | [`PERM`](sig/PERM.md) |  |  | [lib/math/algebra/perm.sml](../../../../lib/math/algebra/perm.sml) |
 | [`RingCtx`](str/RingCtx.md) | :> | [`RING_CTX`](sig/RING_CTX.md) |  |  | [lib/math/algebra/ring\_ctx.sml](../../../../lib/math/algebra/ring_ctx.sml) |
+| [`Zn`](str/Zn.md) | :> | [`ZN`](sig/ZN.md) |  |  | [lib/math/algebra/zn.sml](../../../../lib/math/algebra/zn.sml) |
 
 ---
 

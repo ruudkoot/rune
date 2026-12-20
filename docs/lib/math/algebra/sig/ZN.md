@@ -5,7 +5,7 @@
 |  |  |
 | --- | --- |
 | Status | required |
-| Implementations | none |
+| Implementations | 1 |
 | Documentation | 22 of 22 entries documented |
 | Tests | not listed |
 | Source | [lib/math/algebra/zn\_sig.sml](../../../../../lib/math/algebra/zn_sig.sml) |
@@ -14,7 +14,12 @@
 
 ```sml
 signature ZN
+structure Zn :> ZN
 ```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`Zn`](../str/Zn.md) |  | [lib/math/algebra/zn.sml](../../../../../lib/math/algebra/zn.sml) |
 
 Modular integer rings `Z/nZ` with runtime modulus `n >= 1`, Chinese
 Remainder Theorem, centered lifting, and first-class [`RingCtx`](../str/RingCtx.md) / `FieldCtx`

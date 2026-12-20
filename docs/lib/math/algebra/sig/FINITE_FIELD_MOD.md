@@ -5,7 +5,7 @@
 |  |  |
 | --- | --- |
 | Status | required |
-| Implementations | none |
+| Implementations | 1 |
 | Documentation | 42 of 42 entries documented |
 | Tests | not listed |
 | Source | [lib/math/algebra/finite\_field\_sig.sml](../../../../../lib/math/algebra/finite_field_sig.sml) |
@@ -14,7 +14,12 @@
 
 ```sml
 signature FINITE_FIELD_MOD
+structure FiniteField :> FINITE_FIELD_MOD
 ```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`FiniteField`](../str/FiniteField.md) |  | [lib/math/algebra/finite\_field.sml](../../../../../lib/math/algebra/finite_field.sml) |
 
 Arbitrary finite fields `F_{p^n}` with Conway/sparse irreducible defining
 polynomials, Frobenius endomorphisms, discrete logarithms, subfield

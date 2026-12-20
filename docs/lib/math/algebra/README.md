@@ -30,7 +30,7 @@ val (s, r) = MathBits.sqrtInt (IntInf.fromInt 1000)
 
 | Signature |  |
 | --- | --- |
-| [`ABELIAN_GROUP`](sig/ABELIAN_GROUP.md) | Finite abelian groups (elementary divisors, subgroup lattice enumeration, character duality) and finite permutations (`Perm`). |
+| [`ABELIAN_GROUP`](sig/ABELIAN_GROUP.md) | Finite abelian groups (elementary divisors, subgroup lattice enumeration, character duality) and finite permutations ([`Perm`](str/Perm.md)). |
 | [`COMM_RING`](sig/COMM_RING.md) | Commutative unital ring. |
 | [`EQ_TYPE`](sig/EQ_TYPE.md) | Types equipped with mathematical equality, total ordering, and ASCII formatting. |
 | [`EUCLIDEAN_DOMAIN`](sig/EUCLIDEAN_DOMAIN.md) | Euclidean domain with division with remainder and extended GCD. |

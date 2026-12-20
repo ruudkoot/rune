@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 16 requirements between the 15 files become 13 arrows.
+library and not a wall of lines: the 27 requirements between the 19 files become 20 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,7 +23,7 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics, time, and finance<br>(15)"]
+  a0["Mathematics, time, and finance<br>(19)"]
 ```
 
 ## Mathematics, time, and finance
@@ -39,12 +39,16 @@ flowchart TD
   n6(["RING_CTX"])
   n7["RingCtx"]
   n8(["ZN"])
-  n9(["FINITE_FIELD_MOD"])
-  n10(["ABELIAN_GROUP<br>PERM"])
-  n11(["MATH_BITS"])
-  n12["MathBits"]
-  n13(["MATH_DATA"])
-  n14["MathData"]
+  n9["Zn"]
+  n10(["FINITE_FIELD_MOD"])
+  n11["FiniteField"]
+  n12(["ABELIAN_GROUP<br>PERM"])
+  n13["AbelianGroup"]
+  n14["Perm"]
+  n15(["MATH_BITS"])
+  n16["MathBits"]
+  n17(["MATH_DATA"])
+  n18["MathData"]
   n1 --> n0
   n3 --> n2
   n3 --> n1
@@ -53,11 +57,18 @@ flowchart TD
   n7 --> n5
   n7 --> n6
   n8 --> n7
-  n9 --> n7
-  n12 --> n11
-  n12 --> n1
-  n13 --> n3
-  n14 --> n13
+  n9 --> n8
+  n10 --> n7
+  n11 --> n10
+  n11 --> n9
+  n13 --> n12
+  n13 --> n1
+  n14 --> n1
+  n14 --> n12
+  n16 --> n15
+  n16 --> n1
+  n17 --> n3
+  n18 --> n17
 ```
 
 ---

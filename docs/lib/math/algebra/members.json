@@ -1583,6 +1583,8 @@
   }
  },
  "structures": {
+  "AbelianGroup": "ABELIAN_GROUP",
+  "FiniteField": "FINITE_FIELD_MOD",
   "MathAlg": "MATH_ALG",
   "MathAlg.Gf2Field": "FINITE_FIELD",
   "MathAlg.IntRing": "EUCLIDEAN_DOMAIN",
@@ -1591,7 +1593,9 @@
   "MathBudget": "MATH_BUDGET",
   "MathData": "MATH_DATA",
   "MathError": "MATH_ERROR",
+  "Perm": "PERM",
   "PrimeFieldFn": "FINITE_FIELD",
-  "RingCtx": "RING_CTX"
+  "RingCtx": "RING_CTX",
+  "Zn": "ZN"
  }
 }

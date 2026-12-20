@@ -5,7 +5,7 @@
 |  |  |
 | --- | --- |
 | Status | required |
-| Implementations | none |
+| Implementations | 1 |
 | Documentation | 13 of 13 entries documented |
 | Tests | not listed |
 | Source | [lib/math/algebra/abelian\_group\_sig.sml](../../../../../lib/math/algebra/abelian_group_sig.sml) |
@@ -14,7 +14,12 @@
 
 ```sml
 signature PERM
+structure Perm :> PERM
 ```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`Perm`](../str/Perm.md) |  | [lib/math/algebra/perm.sml](../../../../../lib/math/algebra/perm.sml) |
 
 Finite permutations on `{1, ..., n}` with Lehmer coding, disjoint cycle
 decomposition, order, and parity.
