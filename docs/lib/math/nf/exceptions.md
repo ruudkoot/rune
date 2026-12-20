@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `MathError.Error`: [`init`](sig/NF.md#val-init) of NF
+- `MathError.Error`: [`addToOne`](sig/IDEAL.md#val-addtoone) of IDEAL, [`init`](sig/NF.md#val-init) of NF
 
 ---
 

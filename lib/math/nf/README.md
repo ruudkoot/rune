@@ -26,6 +26,17 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
   `splittingField`), Kluners-van Hoeij subfields (`subfields`, `subfieldsMax`,
   `subfieldsCm`), Galois automorphisms (`galoisConj`, `galoisApply`),
   `modReverse`, `bestApprNf`, and `fieldCtx`.
+- `Ideal` (`IDEAL`): Fractional and integral ideals of `O_K` in canonical
+  scaled column HNF and two-element form (`hnf`, `fromTwoElt`, `fromPrime`,
+  `fromInt`, `twoElt`, `isIdeal`, `toMatrix`, `numDen`, `norm`, `down`),
+  ideal arithmetic and CRT (`add`, `addToOne`, `mul`, `inv`, `divI`, `pow`,
+  `intersect`, `coprime`, `chinese`, `appr`), Dedekind-Kummer and
+  Buchmann-Lenstra prime decomposition (`primeDec`, `factor`, `factorBack`,
+  `valAt`, `isMaximal`, `isPower`), LLL ideal reduction (`min`, `red`,
+  `redModPower`), ray-modulus unit groups `(O_K / m)^*` and 1-units (`star`,
+  `bidGroup`, `bidGens`, `log`, `principalUnits`), Galois Frobenius and
+  higher ramification groups (`frobenius`, `ramGroups`), and bounded-norm
+  ideal enumeration (`list`, `listArch`).
 
 ## Quick start
 
@@ -35,3 +46,7 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
     val d = Nf.fieldDisc k       (* ~503 *)
     val idx = Nf.index k         (* 2 *)
     val (canPol, _) = Nf.polRedAbs t
+    val prs = Ideal.primeDec (k, IntInf.fromInt 2, NONE)
+    val pr = List.hd prs
+    val bid = Ideal.star (k, (Ideal.pow (k, Ideal.fromPrime (k, pr), IntInf.fromInt 2), Vector.fromList [false]))
+    val grp = Ideal.bidGroup bid

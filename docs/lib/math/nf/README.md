@@ -24,6 +24,17 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
   `splittingField`), Kluners-van Hoeij subfields (`subfields`, `subfieldsMax`,
   `subfieldsCm`), Galois automorphisms (`galoisConj`, `galoisApply`),
   `modReverse`, `bestApprNf`, and `fieldCtx`.
+- [`Ideal`](str/Ideal.md) ([`IDEAL`](sig/IDEAL.md)): Fractional and integral ideals of `O_K` in canonical
+  scaled column HNF and two-element form (`hnf`, `fromTwoElt`, `fromPrime`,
+  `fromInt`, `twoElt`, `isIdeal`, `toMatrix`, `numDen`, `norm`, `down`),
+  ideal arithmetic and CRT (`add`, `addToOne`, `mul`, `inv`, `divI`, `pow`,
+  `intersect`, `coprime`, `chinese`, `appr`), Dedekind-Kummer and
+  Buchmann-Lenstra prime decomposition (`primeDec`, `factor`, `factorBack`,
+  `valAt`, `isMaximal`, `isPower`), LLL ideal reduction (`min`, `red`,
+  `redModPower`), ray-modulus unit groups `(O_K / m)^*` and 1-units (`star`,
+  `bidGroup`, `bidGens`, `log`, `principalUnits`), Galois Frobenius and
+  higher ramification groups (`frobenius`, `ramGroups`), and bounded-norm
+  ideal enumeration (`list`, `listArch`).
 
 \#\# Quick start
 
@@ -34,6 +45,10 @@ val k = Nf.init {poly = t, prec = 128, partialMaxOrder = false}
 val d = Nf.fieldDisc k       (* ~503 *)
 val idx = Nf.index k         (* 2 *)
 val (canPol, _) = Nf.polRedAbs t
+val prs = Ideal.primeDec (k, IntInf.fromInt 2, NONE)
+val pr = List.hd prs
+val bid = Ideal.star (k, (Ideal.pow (k, Ideal.fromPrime (k, pr), IntInf.fromInt 2), Vector.fromList [false]))
+val grp = Ideal.bidGroup bid
 ```
 
 [How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
@@ -42,6 +57,7 @@ val (canPol, _) = Nf.polRedAbs t
 
 | Signature |  |
 | --- | --- |
+| [`IDEAL`](sig/IDEAL.md) | Fractional and integral ideals of `O_K`: HNF and two-element forms, arithmetic, prime decomposition, CRT, `(O_K / I)^*`, Galois inertia, and enumeration. |
 | [`NF`](sig/NF.md) | Algebraic number fields `K = Q[x]/(T(x))`: maximal orders, discriminants, `polred*` reduction, element arithmetic, `modpr`, factoring, and subfields. |
 
 ---

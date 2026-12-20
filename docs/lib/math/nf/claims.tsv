@@ -1,3 +1,5 @@
 name	kind	signature	realisations	status	origin	source
+IDEAL	signature			required	declared	lib/math/nf/ideal_sig.sml
 NF	signature			required	declared	lib/math/nf/nf_sig.sml
+Ideal	structure	IDEAL		required	ascribed	lib/math/nf/ideal.sml
 Nf	structure	NF		required	ascribed	lib/math/nf/nf.sml

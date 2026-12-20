@@ -14,6 +14,7 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
+| [`Ideal`](str/Ideal.md) | :> | [`IDEAL`](sig/IDEAL.md) |  |  | [lib/math/nf/ideal.sml](../../../../lib/math/nf/ideal.sml) |
 | [`Nf`](str/Nf.md) | :> | [`NF`](sig/NF.md) |  |  | [lib/math/nf/nf.sml](../../../../lib/math/nf/nf.sml) |
 
 ---
