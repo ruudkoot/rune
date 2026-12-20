@@ -325,7 +325,6 @@
 - `Throw` (con): [CL_CORE](../language/lisp/sig/CL_CORE.md#con-throw) (`language/lisp`), [WAM](../language/prolog/sig/WAM.md#con-throw) (`language/prolog`)
 - `throwTo` (val): [CL_CONTROL](../language/lisp/sig/CL_CONTROL.md#val-throwto) (`language/lisp`)
 - `Thu` (con): [CIVIL_DATE](../calendar/sig/CIVIL_DATE.md#con-thu) (`calendar`), [DATE](../basis/sig/DATE.md#con-thu) (`basis`)
-- `ThunkInSlot` (con): [CORE_TO_MID](../language/haskell/sig/CORE_TO_MID.md#con-thunkinslot) (`language/haskell`)
 - `tick` (type): [VIZ_SCALE](../viz/sig/VIZ_SCALE.md#type-tick) (`viz`)
 - `tick` (val): [REPORT](../test/runner/sig/REPORT.md#val-tick) (`test/runner`)
 - `ticket` (type): [FOREIGN_SCOPE](../ffi/marshal/sig/FOREIGN_SCOPE.md#type-ticket) (`ffi/marshal`), [NET_LOOP](../net/sig/NET_LOOP.md#type-ticket) (`net`)

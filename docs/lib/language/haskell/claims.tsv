@@ -9,7 +9,6 @@ CORE_RUNTIME	signature			required	declared	lib/language/haskell/coreruntime_sig.
 CORE_SIMPLIFY	signature			required	declared	lib/language/haskell/coresimplify_sig.sml
 CORE_STRICT	signature			required	declared	lib/language/haskell/corestrict_sig.sml
 CORE_TEXT	signature			required	declared	lib/language/haskell/coretext_sig.sml
-CORE_TO_MID	signature			required	declared	lib/language/haskell/coretomid_sig.sml
 CORE_UNITS	signature			required	declared	lib/language/haskell/coreunits_sig.sml
 HS_AST	signature			required	declared	lib/language/haskell/ast_sig.sml
 HS_CHAR	signature			required	declared	lib/language/haskell/char_sig.sml
@@ -54,7 +53,6 @@ CoreRuntime	structure	CORE_RUNTIME		required	ascribed	lib/language/haskell/corer
 CoreSimplify	structure	CORE_SIMPLIFY		required	ascribed	lib/language/haskell/coresimplify.sml
 CoreStrict	structure	CORE_STRICT		required	ascribed	lib/language/haskell/corestrict.sml
 CoreText	structure	CORE_TEXT		required	ascribed	lib/language/haskell/coretext.sml
-CoreToMid	structure	CORE_TO_MID		required	ascribed	lib/language/haskell/coretomid.sml
 CoreUnits	structure	CORE_UNITS		required	ascribed	lib/language/haskell/coreunits.sml
 HsAst	structure	HS_AST		required	claimed	lib/language/haskell/ast.sml
 HsChar	structure	HS_CHAR		required	claimed	lib/language/haskell/char.sml

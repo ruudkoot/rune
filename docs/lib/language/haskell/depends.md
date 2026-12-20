@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 275 requirements across 90 files become 45 nodes and 63 arrows.
+that what is left is the shape of the library and not a wall of lines: the 269 requirements across 88 files become 44 nodes and 62 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Compiler and languages<br>(45)"]
+  a0["Compiler and languages<br>(44)"]
 ```
 
 ## Compiler and languages
@@ -66,15 +66,14 @@ flowchart TD
   n33["CoreLint : CORE_LINT"]
   n34["CoreInterp : CORE_INTERP"]
   n35["CoreGen : CORE_GEN"]
-  n36["CoreToMid : CORE_TO_MID"]
-  n37["CoreStrict : CORE_STRICT"]
-  n38["CoreSimplify : CORE_SIMPLIFY"]
-  n39["HsLint : HS_LINT"]
-  n40["HsDsCore : HS_DS_CORE"]
-  n41["HsDsEnv : HS_DS_ENV"]
-  n42["HsDsForeign : HS_DS_FOREIGN"]
-  n43["HsMatch : HS_MATCH"]
-  n44["HsDesugar : HS_DESUGAR"]
+  n36["CoreStrict : CORE_STRICT"]
+  n37["CoreSimplify : CORE_SIMPLIFY"]
+  n38["HsLint : HS_LINT"]
+  n39["HsDsCore : HS_DS_CORE"]
+  n40["HsDsEnv : HS_DS_ENV"]
+  n41["HsDsForeign : HS_DS_FOREIGN"]
+  n42["HsMatch : HS_MATCH"]
+  n43["HsDesugar : HS_DESUGAR"]
   n3 --> n0
   n4 --> n3
   n7 --> n1
@@ -123,21 +122,20 @@ flowchart TD
   n34 --> n31
   n35 --> n28
   n36 --> n31
-  n37 --> n31
-  n37 --> n6
-  n38 --> n37
-  n39 --> n6
-  n39 --> n27
-  n39 --> n24
-  n40 --> n28
-  n41 --> n40
-  n41 --> n24
+  n36 --> n6
+  n37 --> n36
+  n38 --> n6
+  n38 --> n27
+  n38 --> n24
+  n39 --> n28
+  n40 --> n39
+  n40 --> n24
+  n41 --> n39
+  n41 --> n16
   n42 --> n40
-  n42 --> n16
+  n43 --> n31
   n43 --> n41
-  n44 --> n31
-  n44 --> n42
-  n44 --> n43
+  n43 --> n42
 ```
 
 ---

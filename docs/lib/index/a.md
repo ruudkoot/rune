@@ -18,7 +18,6 @@
 - `abbr` (val): [HTML_BUILD](../html/sig/HTML_BUILD.md#val-abbr) (`html`)
 - `abbreviation` (val): [CODE_POINT](../unicode/sig/CODE_POINT.md#val-abbreviation) (`unicode`)
 - `abelianGroup` (val): [THEORIES](../logic/sig/THEORIES.md#val-abeliangroup) (`logic`)
-- `abi` (type): [CORE_TO_MID](../language/haskell/sig/CORE_TO_MID.md#type-abi) (`language/haskell`)
 - `abi` (val): [HS_FOREIGN](../language/haskell/sig/HS_FOREIGN.md#val-abi) (`language/haskell`)
 - `abiFacts` (type): [FOREIGN_GENERATED](../ffi/runtime/sig/FOREIGN_GENERATED.md#type-abifacts) (`ffi/runtime`)
 - `abline` (val): [PLOT](../plot/sig/PLOT.md#val-abline) (`plot`)

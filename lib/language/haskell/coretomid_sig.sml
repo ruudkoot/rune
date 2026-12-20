@@ -1,6 +1,8 @@
 (* Core to Mid (the haskell98 roadmap, M10): a Core program as a program
-   of Mid's text, which rhc reads with Mid's own reader and gives to the
-   passes from Mid on (MidPipeline), its list without expand.
+   of Mid, which rhc gives to the passes from Mid on (MidPipeline), its list
+   without expand. Core to Mid makes Mid's syntax itself, its types Ty's
+   nodes and its datatypes registered (the ir-and-optimization roadmap's
+   M11, D7); its prelude, Mid's text, is read by Mid's reader.
 
    A lazy position of type T is `T susp` in Mid and an evaluated one `T`:
    a binder, a parameter, a field and a component of an unboxed tuple of
@@ -62,19 +64,19 @@ sig
      where. *)
   exception Unsupported of string
 
-  (* `program ({fault}, p)` is the text of Mid of the Core program `p`,
-     which CoreLint passed, with the fault made where it is `SOME`.
+  (* `program ({fault}, p)` is the Mid of the Core program `p`, which
+     CoreLint passed, with the fault made where it is `SOME`.
 
      A suspension is form C's (the roadmap's M9): made by `thunk_make`,
      forced by one `thunk_force` node, its code saying `thunk_blackhole`
      first and `thunk_self_update` last.
 
-     The text's `do` calls `main`, and prints what an exception no handler
+     Its `do` calls `main`, and prints what an exception no handler
      takes is, as Core's interpreter does, an IOError's text as the
      library's Show IOError gives it, and ends with status 1.
 
      Raises: `Unsupported` where `p` needs what Mid has not got. *)
-  val program : {fault : fault option} * Core.program -> string
+  val program : {fault : fault option} * Core.program -> Mid.program
 
   (* How a value of the top level is in Mid, an ABI fact of its interface.
 
@@ -94,34 +96,35 @@ sig
      name. *)
   datatype layout = Bare | Box | Clear
 
-  (* `unit ({fault, imports, makesShared}, p)` is the text of Mid of the
-     unit `p` (the haskell98 roadmap's M21).
+  (* `unit ({fault, imports, makesShared, newtypes, global}, p)` is the Mid
+     of the unit `p` (the haskell98 roadmap's M21).
 
      Each import of another unit is bound as `imports` says that unit's
      Core to Mid made it, and each newtype of another unit is laid out as
      `newtypes` says that unit made it (an ABI fact, H9); its `boxed` says
      so of each newtype the unit declares itself. A whole dictionary's
      cast through a newtype of another unit that unit made a box is
-     unsupported. Its `names` is the name in the text of each value of the top level,
-     the unit's own and its imports, by its Core name; its `abi` how each
-     of its own is made. An import is declared in the text as a global of
-     its scheme whose expression is a placeholder, which the client drops
-     after reading the text, its scheme MidLint's for the import
-     (MidLint.importedScheme). The text calls `main` where the unit
-     defines it, as `program`'s does.
+     unsupported. Each value of the top level, the unit's own, its imports
+     and the shared globals of the prelude, is the global of the stamp
+     `global` gives its Core name; its `abi` says how each of its own is
+     made. An import is declared in the program as a global of its scheme
+     whose expression is a placeholder, which the client drops, its scheme
+     MidLint's for the import (MidLint.importedScheme). The program calls
+     `main` where the unit defines it, as `program`'s does.
 
      Raises: `Unsupported` where `p` needs what Mid has not got, or an
      import `imports` does not give. *)
-  val unit : {fault : fault option, imports : (string * abi) list, makesShared : bool, newtypes : (string * layout) list}
+  val unit : {fault : fault option, imports : (string * abi) list, makesShared : bool, newtypes : (string * layout) list,
+              global : string -> int}
              * Core.program
-             -> {text : string, names : (string * string) list, abi : (string * abi) list, boxed : (string * layout) list}
+             -> {program : Mid.program, abi : (string * abi) list, boxed : (string * layout) list}
 
-  (* `shared` is the globals of every text's prelude that have an
+  (* `shared` is the globals of every program's prelude that have an
      identity, Core's exceptions, which one unit of a program makes.
 
-     Each is in `unit`'s `names` by itself, and
-     in its `abi` where the unit makes them (makesShared), which one unit
-     of a program does; in the others' texts they are imports, which their
-     client reads as it reads an import's placeholder. *)
+     Each is the global `unit`'s `global` gives its name, and in its `abi`
+     where the unit makes them (makesShared), which one unit of a program
+     does; in the others they are imports, which their client drops as it
+     drops an import's placeholder. *)
   val shared : string list
 end

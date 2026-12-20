@@ -124,20 +124,27 @@ struct
     end
     handle CoreInterp.Stuck msg => (flush (); eprint ("rhc: the Core interpreter is stuck: " ^ msg ^ "\n"); 1)
 
-  (* the bytecode of p, written to out: Core to Mid's text, read as Mid,
-     the passes any front end may run (MidPipeline.standardPasses: Rune's,
-     with no expand, which is SML's), Lower and the target *)
+  (* the bytecode of p, written to out: Core to Mid's Mid, the passes any
+     front end may run (MidPipeline.standardPasses: Rune's, with no
+     expand, which is SML's), Lower and the target *)
   fun compile (opts : RhcOptions.options, files : string list, p : Core.program, out : string) : int =
     let
       val () = CoreToMid.checking := Pass.linting' 2
-      val text =
-        Pass.stage {name = "coretomid", showIn = NONE, show = fn s => s, check = fn _ => (), size = String.size}
-                   (fn p => CoreToMid.program ({fault = #fault opts}, p)) p
-      (* Mid's text that Mid's reader refuses is a bug of Core to Mid *)
-      fun parse text =
-        MidText.parse text
-        handle MidText.Syntax msg => raise Error.Bug ("Mid's reader refuses what Core to Mid wrote: " ^ msg)
-      val mid = MidPipeline.midStage NONE parse text
+      val mid =
+        if RhcUnits.textHandover () then
+          let
+            val text =
+              Pass.stage {name = "coretomid", showIn = NONE, show = fn s => s, check = fn _ => (), size = String.size}
+                         (fn p => CoreToMidText.program ({fault = #fault opts}, p)) p
+            (* Mid's text that Mid's reader refuses is a bug of Core to Mid *)
+            fun parse text =
+              MidText.parse text
+              handle MidText.Syntax msg => raise Error.Bug ("Mid's reader refuses what Core to Mid wrote: " ^ msg)
+          in MidPipeline.midStage NONE parse text end
+        else
+          MidPipeline.midStage NONE (fn p => p)
+            (Pass.stage {name = "coretomid", showIn = NONE, show = MidText.show, check = fn _ => (), size = Mid.size}
+                        (fn p => CoreToMid.program ({fault = #fault opts}, p)) p)
       val low = MidPipeline.lowOfMid MidPipeline.standardPasses mid
       (* the register machine's names in a dump of its code, as rune's
          driver sets them; the stack machine's are Code's own *)

@@ -310,7 +310,6 @@ library language/haskell lib/language/haskell
   export signature CORE_SIMPLIFY
   export signature CORE_STRICT
   export signature CORE_TEXT
-  export signature CORE_TO_MID
   export signature CORE_UNITS
   export signature HS_AST
   export signature HS_CHAR
@@ -355,7 +354,6 @@ library language/haskell lib/language/haskell
   export structure CoreSimplify
   export structure CoreStrict
   export structure CoreText
-  export structure CoreToMid
   export structure CoreUnits
   export structure HsAst
   export structure HsChar
@@ -476,8 +474,6 @@ library language/haskell lib/language/haskell
     unit language/haskell:coreinterp.sml lib/language/haskell/coreinterp.sml ascii demand
     unit language/haskell:coregen_sig.sml lib/language/haskell/coregen_sig.sml ascii demand
     unit language/haskell:coregen.sml lib/language/haskell/coregen.sml ascii demand
-    unit language/haskell:coretomid_sig.sml lib/language/haskell/coretomid_sig.sml ascii demand
-    unit language/haskell:coretomid.sml lib/language/haskell/coretomid.sml ascii demand
   end
   use lib/language/haskell/simplify.build
     unit language/haskell:coresimplify_base.sml lib/language/haskell/coresimplify_base.sml ascii demand
@@ -586,6 +582,11 @@ program
     unit compiler:driver/sectionedstore.sml lib/compiler/driver/sectionedstore.sml ascii
     unit compiler:driver/cli.sml lib/compiler/driver/cli.sml ascii
   end
+  use lib/language/haskell/coretomid.build
+    unit language/haskell:coretomid_sig.sml lib/language/haskell/coretomid_sig.sml ascii
+    unit language/haskell:coretomid.sml lib/language/haskell/coretomid.sml ascii
+    unit language/haskell:coretomidtext.sml lib/language/haskell/coretomidtext.sml ascii
+  end
   unit src/rhc/address.sml src/rhc/address.sml ascii allowPrim allowAddress
   unit src/rhc/options.sml src/rhc/options.sml ascii
   unit src/rhc/library.sml src/rhc/library.sml ascii
@@ -605,10 +606,11 @@ program
   unit src/main/rhc-main.sml src/main/rhc-main.sml ascii
 end
 provenance
-  input rhc.build 3b08df17e751ea225bffe6a3e53f195a31966f4444159f26168389b94a98099a
+  input rhc.build 096fbe45e94a3ff68bde009ee6ff1f2eb22d32d2f0c8d3fcbc7bccf82e01739e
   input lib/compiler/mid_lang.build a370ce15529f6cffe246ebc21fd056ecdea714b4e9d50bd9a44c9aa411235f26
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
+  input lib/language/haskell/coretomid.build 96949f97539666a64b59fc3bde1a2d52ea45ee917f82c200718155b0c5e8be7e
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
   input lib/unicode/library.build cf085ad28da3535d51ac3196342e9b5b8d7828e5fee6021e392619e660af7ff5
@@ -617,11 +619,11 @@ provenance
   input lib/io/library.build b8cb8f28168d68142cbc2a14feef88f7e1ff160eb369e6f105f488fc2a6d3cef
   input lib/language/c/library.build 52e609877a0cec491f42ca551c6be38ab73e452ebcd3d4af7983243eebeecf6d
   input lib/language/cpp/library.build 8e78d43cfd27077421740044722cf195cb18dfd51dabaf03201a8e7cee9863b8
-  input lib/language/haskell/library.build 1869127f652e7e001a30a6d3b9c305fb1ae804ce82e1bce069bc98d19c07985b
+  input lib/language/haskell/library.build 8cfd7aa92a9a505e5dc98034e7da2b3ecce2447173bc7c89f5434c236dac0f36
   input lib/language/haskell/syntax.build c11a7f04518bcfa1bfdbfb2fc7304eb765a9ba268008cfbee37e6c1cf6829e7f
   input lib/language/haskell/names.build 4663833c234963f667e090fce5a5ec7b5c7d0d28e5c25cbfd3d1ed98176d5d5d
   input lib/language/haskell/types.build 7130426e4ffd4fe7b08f9c2d08b399b3d39b4b8ed9cea32e92968989ebd430cc
-  input lib/language/haskell/core.build d7ae5ea7b882c331be38c8bc5444bdbac409671807539a364c66fc82b0b114e3
+  input lib/language/haskell/core.build 86ee01cf76852c80e2665d6b08c333626be7e9dfeb412434d53a844644e5f04e
   input lib/language/haskell/simplify.build 86f9d41579e68d44f15969a062153141a73fa272a22c422c5bb949b63953e36e
   input lib/language/haskell/hslint.build 1eaef5ee65db45d16f194ea32f53dafd83cb751ffcbaf9031f35eb6c41e006fc
   input lib/language/haskell/desugar.build 6c6d742c8ef03984293bece95d7675b0f74cfd37f741f2ecf286eff308d45f2a
