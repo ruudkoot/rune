@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+PADIC	signature			required	declared	lib/math/padic/padic_sig.sml
+PADIC_POLY	signature			required	declared	lib/math/padic/padic_poly_sig.sml
+Padic	structure	PADIC		required	ascribed	lib/math/padic/padic.sml
+PadicPoly	structure	PADIC_POLY		required	ascribed	lib/math/padic/padic_poly.sml
