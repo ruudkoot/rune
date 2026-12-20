@@ -744,6 +744,13 @@ static inline void vm_blackhole(VM *vm, Obj *o) {
 /* heap.c */
 void heap_init(VM *vm, size_t size);   /* a heap of that size (runtime/gc/) */
 void heap_nursery(VM *vm, size_t bytes);   /* --nursery: a nursery of bytes before the heap (0: none) */
+/* The nursery's first size and its least where --nursery is not given
+   (main.c, native/native.c): 4 MiB, E3's, which ran nofib's programs in
+   0.88 of the cycles of 1 MiB and the bootstrap in 0.90 (the
+   ir-and-optimization roadmap's M10, D40 B); the low-pause collector's
+   1 MiB, its minor collections' pauses in proportion to it */
+#define NURSERY_DEFAULT ((size_t)4 << 20)
+#define NURSERY_LOW_PAUSE ((size_t)1 << 20)
 /* (a length below LEN_ESCAPE, value.h: a longer object is a request's, vm_try_alloc) */
 Obj *vm_alloc(VM *vm, uint8_t kind, uint16_t contag, uint32_t len, size_t payload_bytes);
 Obj *vm_alloc_fields(VM *vm, uint8_t kind, uint16_t contag, uint32_t nfields);

@@ -469,7 +469,7 @@ alphabetic), so a tuple `(a, b)` and the record `{1 = a, 2 = b}` are the same
 object. Options are `CON0 0` (`NONE`) and `CON 1 x` (`SOME x`).
 
 The heap is managed by a generational copying collector over chunks of 2
-MiB -- a nursery of 1 MiB (`runevm-stack --nursery N`) that a minor
+MiB -- a nursery of 4 MiB (`runevm-stack --nursery N`) that a minor
 collection empties into the old space, which a full collection copies
 ([runtime.md](runtime.md), *The heap*); the heap's size doubles whenever it
 is more than half full after a full collection, or the share `runevm-stack
@@ -832,8 +832,8 @@ raised as noted.
   most P percent of it is in use (1 to 100, 50 by default);
 * `runevm-stack --nursery N file.rbc` makes the nursery, where objects are
   made and which a minor collection empties, N bytes at first and at least
-  (at least 4096, 1 MiB by default), and `--nursery-max N` at most (8 MiB;
-  0 keeps it at N): after a full collection it is half the heap's room; `--nursery 0` makes none, and every collection a full one
+  (at least 4096; by default 4 MiB, 1 MiB under `--gc low-pause`), and
+  `--nursery-max N` at most (8 MiB; 0 keeps it at N): after a full collection it is half the heap's room; `--nursery 0` makes none, and every collection a full one
   ([runtime.md](runtime.md), *The heap*);
 * `runevm-stack --gc G file.rbc` chooses the collector: `throughput`, the
   default, for the least memory and time, or `low-pause`, for short
