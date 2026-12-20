@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+VIZ_FIGURE	signature			required	declared	lib/viz/viz_figure_sig.sml
+VIZ_LEGEND	signature			required	declared	lib/viz/viz_legend_sig.sml
+VIZ_SCALE	signature			required	declared	lib/viz/viz_scale_sig.sml
+VIZ_THEME	signature			required	declared	lib/viz/viz_theme_sig.sml
+VizFigure	structure	VIZ_FIGURE		required	claimed	lib/viz/viz_figure.sml
+VizLegend	structure	VIZ_LEGEND		required	claimed	lib/viz/viz_legend.sml
+VizScale	structure	VIZ_SCALE		required	claimed	lib/viz/viz_scale.sml
+VizTheme	structure	VIZ_THEME		required	claimed	lib/viz/viz_theme.sml

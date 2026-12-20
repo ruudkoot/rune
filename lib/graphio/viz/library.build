@@ -1,0 +1,9 @@
+(* Bidirectional visual-geometry codecs for yFiles GraphML, GEXF 1.3 viz:*,
+   GML graphics, ELK JSON layout geometry, and TikZ/PGF .tex export
+   (docs/plans/lib/graphviz.md, M20). *)
+requires collections graphio graphviz graph draw font color geom2d pretty end
+exports (signature GRAPH_IO_VIZ, structure GraphIoViz)
+annotate "demand" in
+  graphio_viz_sig.sml
+  graphio_viz.sml
+end

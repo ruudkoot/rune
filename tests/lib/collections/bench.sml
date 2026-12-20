@@ -173,11 +173,11 @@ struct
         if i + 2 < n then [i + 1, i + 2]
         else if i + 1 < n then [i + 1]
         else []
-      val (nc, _) = Graph.sccInt (n, dagAdj)
+      val (nc, _) = DigraphOrder.sccInt (n, dagAdj)
       val topoLen =
-        case Graph.topoSortInt (n, dagAdj) of
-          Graph.TopoOrder ord => List.length ord
-        | Graph.TopoCycle _ => ~1
+        case DigraphOrder.topoSortInt (n, dagAdj) of
+          DigraphOrder.TopoOrder ord => List.length ord
+        | DigraphOrder.TopoCycle _ => ~1
     in
       nc + topoLen
     end
@@ -198,7 +198,7 @@ struct
       val (r6, t6) = timeMs (fn () => workCharBufAndDynArray 20000)
       val () = printRow ("5. CharBuf + DynArray", "20,000 ops", t6, "res=" ^ Int.toString r6)
       val (r7, t7) = timeMs (fn () => workGraph 10000)
-      val () = printRow ("6. Graph.sccInt + topoSortInt", "10,000 nodes", t7, "res=" ^ Int.toString r7)
+      val () = printRow ("6. DigraphOrder.sccInt + topoSortInt", "10,000 nodes", t7, "res=" ^ Int.toString r7)
       val total = t1 + t2 + t3 + t4 + t5 + t6 + t7
     in
       printRow ("TOTAL", "M1 collections", total, "deterministic")

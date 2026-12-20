@@ -17,9 +17,9 @@ the signature names and no others.
 | [`ArraySort`](str/ArraySort.md) | :> | [`ARRAY_SORT`](sig/ARRAY_SORT.md) |  |  | [lib/collections/array\_sort.sml](../../../lib/collections/array_sort.sml) |
 | [`BinarySearch`](str/BinarySearch.md) | :> | [`BINARY_SEARCH`](sig/BINARY_SEARCH.md) |  |  | [lib/collections/binary\_search.sml](../../../lib/collections/binary_search.sml) |
 | [`CharBuf`](str/CharBuf.md) | :> | [`CHAR_BUF`](sig/CHAR_BUF.md) |  |  | [lib/collections/char\_buf.sml](../../../lib/collections/char_buf.sml) |
+| [`DigraphOrder`](str/DigraphOrder.md) | :> | [`DIGRAPH_ORDER`](sig/DIGRAPH_ORDER.md) |  |  | [lib/collections/digraph\_order.sml](../../../lib/collections/digraph_order.sml) |
 | [`DynArray`](str/DynArray.md) | :> | [`DYN_ARRAY`](sig/DYN_ARRAY.md) |  |  | [lib/collections/dyn\_array.sml](../../../lib/collections/dyn_array.sml) |
 | [`Glob`](str/Glob.md) | :> | [`GLOB`](sig/GLOB.md) |  |  | [lib/collections/glob.sml](../../../lib/collections/glob.sml) |
-| [`Graph`](str/Graph.md) | :> | [`GRAPH`](sig/GRAPH.md) |  |  | [lib/collections/graph.sml](../../../lib/collections/graph.sml) |
 | [`Hash`](str/Hash.md) | :> | [`HASH`](sig/HASH.md) |  |  | [lib/collections/hash.sml](../../../lib/collections/hash.sml) |
 | [`IntMap`](str/IntMap.md) | :> | [`ORD_MAP`](sig/ORD_MAP.md) | `where type key = int` | an application of `OrdMapFn` | [lib/collections/ord\_map.sml](../../../lib/collections/ord_map.sml) |
 | [`IntSet`](str/IntSet.md) | :> | [`ORD_SET`](sig/ORD_SET.md) | `where type item = int` | an application of `OrdSetFn` | [lib/collections/ord\_set.sml](../../../lib/collections/ord_set.sml) |

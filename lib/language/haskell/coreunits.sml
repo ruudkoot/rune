@@ -96,7 +96,7 @@ struct
                                                   | NONE => []
       (* the recursive groups of the types (Tarjan), each after the groups it
          mentions *)
-      val ordered = Graph.sccs String.compare (List.map nameOf typeDecls, edges)
+      val ordered = DigraphOrder.sccs String.compare (List.map nameOf typeDecls, edges)
       val prints = ref (StringMap.empty : string StringMap.map)
       fun printOf t = case StringMap.find (!prints, t) of SOME f => f | NONE => t
       fun outside (names : string list, ms : string list) : string =

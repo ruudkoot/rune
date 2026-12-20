@@ -1,0 +1,9 @@
+c Canonical DIMACS max-flow network (max flow = 15)
+p max 4 5
+n 1 s
+n 4 t
+a 1 2 10
+a 1 3 5
+a 2 3 4
+a 2 4 8
+a 3 4 9

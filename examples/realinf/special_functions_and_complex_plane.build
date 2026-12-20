@@ -1,2 +1,2 @@
-libraries rational realinf color geom2d opentype image png svg svg/draw pdf pdf/draw font draw plot end
+libraries rational realinf color geom2d opentype image png svg svg/draw pdf pdf/draw font draw viz plot end
 files special_functions_and_complex_plane.sml end

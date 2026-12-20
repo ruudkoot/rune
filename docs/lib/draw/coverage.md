@@ -6,11 +6,14 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`DRAW`](sig/DRAW.md) | 14 | 14 | 100% | 7 | 7 |
+| [`DRAW`](sig/DRAW.md) | 15 | 15 | 100% | 8 | 8 |
 | [`DRAW3D`](sig/DRAW3D.md) | 7 | 7 | 100% | 2 | 2 |
+| [`DRAW_ARROW`](sig/DRAW_ARROW.md) | 7 | 7 | 100% | 2 | 2 |
 | [`DRAW_PATH`](sig/DRAW_PATH.md) | 21 | 21 | 100% | 15 | 15 |
 | [`DRAW_RASTER`](sig/DRAW_RASTER.md) | 8 | 8 | 100% | 2 | 2 |
-| **all** | 50 | 50 | 100% | 26 | 26 |
+| [`DRAW_TABLE`](sig/DRAW_TABLE.md) | 11 | 11 | 100% | 3 | 3 |
+| [`DRAW_TEXT_PATH`](sig/DRAW_TEXT_PATH.md) | 2 | 2 | 100% | 2 | 2 |
+| **all** | 71 | 71 | 100% | 34 | 34 |
 
 ## Members a signature describes
 
@@ -19,12 +22,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-4 structures have a page, with 50 members, of which 50 (100%) are described by a signature.
+7 structures have a page, with 71 members, of which 71 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 31 of them, in [`DRAW`](sig/DRAW.md) (7), [`DRAW3D`](sig/DRAW3D.md) (3), [`DRAW_PATH`](sig/DRAW_PATH.md) (17), [`DRAW_RASTER`](sig/DRAW_RASTER.md) (4).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 42 of them, in [`DRAW`](sig/DRAW.md) (8), [`DRAW3D`](sig/DRAW3D.md) (3), [`DRAW_ARROW`](sig/DRAW_ARROW.md) (2), [`DRAW_PATH`](sig/DRAW_PATH.md) (17), [`DRAW_RASTER`](sig/DRAW_RASTER.md) (4), [`DRAW_TABLE`](sig/DRAW_TABLE.md) (6), [`DRAW_TEXT_PATH`](sig/DRAW_TEXT_PATH.md) (2).
 
 ---
 

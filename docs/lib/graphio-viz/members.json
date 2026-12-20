@@ -1,0 +1,181 @@
+{
+ "signatures": {
+  "GRAPH_IO_VIZ": {
+   "doc": "Bidirectional visual-geometry codecs between `lib/graphio` formats and\n`lib/graphviz`, plus TikZ/PGF `.tex` export and GEXF dynamic animation.\n\n",
+   "page": "sig/GRAPH_IO_VIZ.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "node_style",
+     "spec": "type node_style = {\n  fill : Color.t option,\n  stroke : Color.t option,\n  strokeWidthPt : real option,\n  shape : GraphShape.t option,\n  label : string option\n}",
+     "doc": "Extracted per-node visual styling attributes from a graph format.\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#type-node_style"
+    },
+    {
+     "kind": "type",
+     "name": "edge_style",
+     "spec": "type edge_style = {\n  stroke : Color.t option,\n  widthPt : real option,\n  label : string option,\n  curved : bool\n}",
+     "doc": "Extracted per-edge visual styling attributes from a graph format.\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#type-edge_style"
+    },
+    {
+     "kind": "type",
+     "name": "tikz_options",
+     "spec": "type tikz_options = {\n  standalone : bool,\n  documentClass : string,\n  scale : real,\n  unit : string,\n  emitPreambleLibraries : bool,\n  nodeFillDefault : Color.t option,\n  nodeStrokeDefault : Color.t option,\n  edgeStrokeDefault : Color.t option,\n  useCalcCoords : bool,\n  flipY : bool,\n  showPorts : bool,\n  showClusters : bool,\n  title : string option\n}",
+     "doc": "Options controlling TikZ and PGF `.tex` code generation.\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#type-tikz_options"
+    },
+    {
+     "kind": "val",
+     "name": "extractYfiles",
+     "spec": "val extractYfiles : GraphMl.document -> {\n  graph : (GraphMl.node_payload, GraphMl.edge_payload) Graph.t,\n  hierarchy : GraphHierarchy.t,\n  layout : GraphGeom.layout,\n  nodeStyles : (Graph.node_id * node_style) list,\n  edgeStyles : (Graph.edge_id * edge_style) list\n}",
+     "doc": "`extractYfiles doc` extracts graph topology, hierarchy, layout geometry,\nand yFiles node/edge styles from a `GraphMl.document`.\n\n**Raises** `GraphIoError.GraphIoError` on invalid GraphML references or\nmalformed numeric yFiles attributes.\n\n**Example** `let val xml = \"<graphml xmlns=\\\"http://graphml.graphdrawing.org/xmlns\\\" xmlns:y=\\\"http://www.yworks.com/xml/graphml\\\"><key id=\\\"d0\\\" for=\\\"node\\\" yfiles.type=\\\"nodegraphics\\\"/><graph edgedefault=\\\"directed\\\"><node id=\\\"a\\\"><data key=\\\"d0\\\"><y:ShapeNode><y:Geometry x=\\\"10.0\\\" y=\\\"20.0\\\" width=\\\"40.0\\\" height=\\\"20.0\\\"/><y:NodeLabel>A</y:NodeLabel></y:ShapeNode></data></node></graph></graphml>\" val r = extractYfiles (GraphMl.decode xml) in Vector.length (#nodes (#layout r)) = 1 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-extractyfiles"
+    },
+    {
+     "kind": "val",
+     "name": "yfilesToDiagram",
+     "spec": "val yfilesToDiagram : GraphMl.document -> (GraphMl.node_payload, GraphMl.edge_payload) GraphViz.diagram",
+     "doc": "`yfilesToDiagram doc` converts a yFiles-annotated `GraphMl.document` into\na styled `GraphViz.diagram` preserving layout and colors.\n\n**Raises** `GraphIoError.GraphIoError` on invalid GraphML or yFiles data.\n\n**Example** `let val xml = \"<graphml xmlns=\\\"http://graphml.graphdrawing.org/xmlns\\\" xmlns:y=\\\"http://www.yworks.com/xml/graphml\\\"><key id=\\\"d0\\\" for=\\\"node\\\" yfiles.type=\\\"nodegraphics\\\"/><graph edgedefault=\\\"directed\\\"><node id=\\\"a\\\"><data key=\\\"d0\\\"><y:ShapeNode><y:Geometry x=\\\"0.0\\\" y=\\\"0.0\\\" width=\\\"50.0\\\" height=\\\"30.0\\\"/><y:NodeLabel>A</y:NodeLabel></y:ShapeNode></data></node></graph></graphml>\" val cg = GraphViz.compile (FontBook.default ()) (yfilesToDiagram (GraphMl.decode xml)) in Vector.length (#nodes (#layout cg)) = 1 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-yfilestodiagram"
+    },
+    {
+     "kind": "val",
+     "name": "injectYfiles",
+     "spec": "val injectYfiles : GraphMl.document * GraphGeom.layout -> GraphMl.document",
+     "doc": "`injectYfiles (doc, lay)` injects `y:ShapeNode`, `y:GroupNode`,\n`y:PolyLineEdge`/`y:BezierEdge`, and labels from `lay` into `doc`.\n\n**Raises** `GraphIoError.GraphIoError` on invalid GraphML references.\n\n**Example** `let val doc0 = GraphMl.decode \"<graphml><graph edgedefault=\\\"directed\\\"><node id=\\\"a\\\"/><node id=\\\"b\\\"/><edge source=\\\"a\\\" target=\\\"b\\\"/></graph></graphml>\" val lay = GraphGeom.makeLayout {nodes = Vector.fromList [{node = 0, box = {minX = 0.0, minY = 0.0, maxX = 40.0, maxY = 20.0}, center = Geom2d.pt (20.0, 10.0), shape = GraphShape.Box}, {node = 1, box = {minX = 80.0, minY = 0.0, maxX = 120.0, maxY = 20.0}, center = Geom2d.pt (100.0, 10.0), shape = GraphShape.Ellipse}], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [{edge = 0, segments = [Geom2d.SegLine (Geom2d.pt (40.0, 10.0), Geom2d.pt (80.0, 10.0))], bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE}], labels = Vector.fromList []} val doc1 = injectYfiles (doc0, lay) val r = extractYfiles doc1 in Vector.length (#nodes (#layout r)) = 2 andalso Vector.length (#edges (#layout r)) = 1 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-injectyfiles"
+    },
+    {
+     "kind": "val",
+     "name": "toYfilesGraphMl",
+     "spec": "val toYfilesGraphMl : {\n  id : string option,\n  graph : ('n, 'e) Graph.t,\n  hierarchy : GraphHierarchy.t option,\n  nodeLabel : Graph.node_id * 'n -> string option,\n  edgeLabel : Graph.edge_id * 'e -> string option\n} -> GraphViz.compiled_graph -> GraphMl.document",
+     "doc": "`toYfilesGraphMl spec cg` builds a yFiles-annotated `GraphMl.document` from\ncompiled graph `cg`.\n\n**Example** `let val d = GraphViz.withNodeLabel (fn (_, s) => SOME s) (GraphViz.chain () [\"A\", \"B\"]) val cg = GraphViz.compile (FontBook.default ()) d val doc = toYfilesGraphMl {id = SOME \"g\", graph = GraphViz.graphOf d, hierarchy = NONE, nodeLabel = fn (_, s) => SOME s, edgeLabel = fn _ => NONE} cg val r = extractYfiles doc in Vector.length (#nodes (#layout r)) = 2 andalso Vector.length (#edges (#layout r)) = 1 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-toyfilesgraphml"
+    },
+    {
+     "kind": "val",
+     "name": "extractGexfViz",
+     "spec": "val extractGexfViz : Gexf.document -> {\n  graph : (Gexf.node_payload, Gexf.edge_payload) Graph.t,\n  hierarchy : GraphHierarchy.t,\n  layout : GraphGeom.layout,\n  nodeStyles : (Graph.node_id * node_style) list,\n  edgeStyles : (Graph.edge_id * edge_style) list\n}",
+     "doc": "`extractGexfViz doc` extracts `viz:position`, `viz:size`, `viz:color`, and\n`viz:shape` from a `Gexf.document`.\n\n**Raises** `GraphIoError.GraphIoError` on invalid GEXF or malformed `viz:*`\nattributes.\n\n**Example** `let val xml = \"<gexf xmlns=\\\"http://gexf.net/1.3\\\" xmlns:viz=\\\"http://gexf.net/1.3/viz\\\" version=\\\"1.3\\\"><graph><nodes><node id=\\\"n0\\\" label=\\\"A\\\"><viz:position x=\\\"10.0\\\" y=\\\"20.0\\\" z=\\\"0.0\\\"/><viz:size value=\\\"16.0\\\"/><viz:color r=\\\"255\\\" g=\\\"0\\\" b=\\\"0\\\" a=\\\"1.0\\\"/><viz:shape value=\\\"disc\\\"/></node></nodes><edges/></graph></gexf>\" val r = extractGexfViz (Gexf.decode xml) in Vector.length (#nodes (#layout r)) = 1 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-extractgexfviz"
+    },
+    {
+     "kind": "val",
+     "name": "injectGexfViz",
+     "spec": "val injectGexfViz : Gexf.document * GraphGeom.layout * {\n  nodeFill : Graph.node_id -> Color.t option\n} -> Gexf.document",
+     "doc": "`injectGexfViz (doc, lay, cfg)` injects `viz:position`, `viz:size`,\n`viz:color`, and `viz:shape` extensions into `doc`.\n\n**Raises** `GraphIoError.GraphIoError` on invalid GEXF structure.\n\n**Example** `let val doc0 = Gexf.decode \"<gexf version=\\\"1.3\\\"><graph><nodes><node id=\\\"n0\\\"/></nodes><edges/></graph></gexf>\" val lay = GraphGeom.makeLayout {nodes = Vector.fromList [{node = 0, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, center = Geom2d.pt (10.0, 10.0), shape = GraphShape.Circle}], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []} val doc1 = injectGexfViz (doc0, lay, {nodeFill = fn _ => SOME Color.black}) val r = extractGexfViz doc1 in Vector.length (#nodes (#layout r)) = 1 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-injectgexfviz"
+    },
+    {
+     "kind": "val",
+     "name": "toGexfWithViz",
+     "spec": "val toGexfWithViz : {\n  meta : Gexf.meta option,\n  graph : ('n, 'e) Graph.t,\n  hierarchy : GraphHierarchy.t option,\n  nodeLabel : Graph.node_id * 'n -> string option,\n  edgeLabel : Graph.edge_id * 'e -> string option,\n  nodeColor : Graph.node_id * 'n -> Color.t option\n} -> GraphViz.compiled_graph -> Gexf.document",
+     "doc": "`toGexfWithViz spec cg` builds a `Gexf.document` with `viz:*` geometry\nand colors from compiled graph `cg`.\n\n**Example** `let val d = GraphViz.chain () [\"a\", \"b\"] val cg = GraphViz.compile (FontBook.default ()) d val doc = toGexfWithViz {meta = NONE, graph = GraphViz.graphOf d, hierarchy = NONE, nodeLabel = fn (_, s) => SOME s, edgeLabel = fn _ => NONE, nodeColor = fn _ => SOME Color.black} cg val r = extractGexfViz doc in Graph.nodeCount (#graph r) = 2 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-togexfwithviz"
+    },
+    {
+     "kind": "val",
+     "name": "gexfToDiagram",
+     "spec": "val gexfToDiagram : Gexf.document -> (Gexf.node_payload, Gexf.edge_payload) GraphViz.diagram",
+     "doc": "`gexfToDiagram doc` converts a `Gexf.document` into a styled\n`GraphViz.diagram` using its `viz:*` geometry and attributes.\n\n**Raises** `GraphIoError.GraphIoError` on invalid GEXF or `viz:*` syntax.\n\n**Example** `let val xml = \"<gexf xmlns=\\\"http://gexf.net/1.3\\\" xmlns:viz=\\\"http://gexf.net/1.3/viz\\\" version=\\\"1.3\\\"><graph><nodes><node id=\\\"a\\\" label=\\\"A\\\"><viz:position x=\\\"0.0\\\" y=\\\"0.0\\\"/><viz:size value=\\\"20.0\\\"/></node></nodes><edges/></graph></gexf>\" val cg = GraphViz.compile (FontBook.default ()) (gexfToDiagram (Gexf.decode xml)) in Vector.length (#nodes (#layout cg)) = 1 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-gexftodiagram"
+    },
+    {
+     "kind": "val",
+     "name": "gexfDynamicFrames",
+     "spec": "val gexfDynamicFrames : {\n  book : FontBook.t,\n  theme : GraphTheme.t,\n  frames : int,\n  morph : GraphAnim.morph_options,\n  sizePt : (real * real) option,\n  engine : GraphViz.layout_engine\n} -> Gexf.document -> Draw.scene vector",
+     "doc": "`gexfDynamicFrames cfg doc` plays back temporal `Gexf.document` `doc` via\n`GraphDynamic` and `GraphAnim` into animated `Draw.scene` frames.\n\n**Raises** `GraphIoError.GraphIoError` on malformed GEXF temporal data or\n`GraphError.GraphError` if `#frames cfg < 1`.\n\n**Example** `let val xml = \"<gexf version=\\\"1.3\\\"><graph mode=\\\"dynamic\\\" timeformat=\\\"double\\\"><nodes><node id=\\\"a\\\" start=\\\"0.0\\\" end=\\\"10.0\\\"/><node id=\\\"b\\\" start=\\\"2.0\\\" end=\\\"8.0\\\"/></nodes><edges><edge source=\\\"a\\\" target=\\\"b\\\" start=\\\"3.0\\\" end=\\\"7.0\\\"/></edges></graph></gexf>\" val fs = gexfDynamicFrames {book = FontBook.default (), theme = GraphTheme.publication, frames = 4, morph = GraphAnim.defaultMorph, sizePt = SOME (200.0, 140.0), engine = GraphViz.LayoutAuto} (Gexf.decode xml) in Vector.length fs = 4 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-gexfdynamicframes"
+    },
+    {
+     "kind": "val",
+     "name": "extractGmlGraphics",
+     "spec": "val extractGmlGraphics : Gml.document -> {\n  graph : (Gml.node_payload, Gml.edge_payload) Graph.t,\n  layout : GraphGeom.layout,\n  nodeStyles : (Graph.node_id * node_style) list,\n  edgeStyles : (Graph.edge_id * edge_style) list\n}",
+     "doc": "`extractGmlGraphics doc` extracts `graphics` node boxes, shapes, fills,\nand edge `Line` polylines from a `Gml.document`.\n\n**Raises** `GraphIoError.GraphIoError` on invalid GML structure.\n\n**Example** `let val gml = \"graph [ directed 1 node [ id 1 graphics [ x 10.0 y 20.0 w 30.0 h 20.0 type \\\"rectangle\\\" ] ] node [ id 2 graphics [ x 80.0 y 20.0 w 30.0 h 20.0 ] ] edge [ source 1 target 2 graphics [ Line [ point [ x 25.0 y 20.0 ] point [ x 65.0 y 20.0 ] ] ] ] ]\" val r = extractGmlGraphics (Gml.decode gml) in Vector.length (#nodes (#layout r)) = 2 andalso Vector.length (#edges (#layout r)) = 1 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-extractgmlgraphics"
+    },
+    {
+     "kind": "val",
+     "name": "injectGmlGraphics",
+     "spec": "val injectGmlGraphics : Gml.document * GraphGeom.layout -> Gml.document",
+     "doc": "`injectGmlGraphics (doc, lay)` updates or inserts `graphics` blocks on\nnodes and edges in `doc` from `lay`.\n\n**Raises** `GraphIoError.GraphIoError` on invalid GML structure.\n\n**Example** `let val doc0 = Gml.decode \"graph [ directed 1 node [ id 1 ] node [ id 2 ] edge [ source 1 target 2 ] ]\" val lay = GraphGeom.makeLayout {nodes = Vector.fromList [{node = 0, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, center = Geom2d.pt (10.0, 10.0), shape = GraphShape.Box}, {node = 1, box = {minX = 60.0, minY = 0.0, maxX = 80.0, maxY = 20.0}, center = Geom2d.pt (70.0, 10.0), shape = GraphShape.Box}], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [{edge = 0, segments = [Geom2d.SegLine (Geom2d.pt (20.0, 10.0), Geom2d.pt (60.0, 10.0))], bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE}], labels = Vector.fromList []} val doc1 = injectGmlGraphics (doc0, lay) val r = extractGmlGraphics doc1 in Vector.length (#edges (#layout r)) = 1 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-injectgmlgraphics"
+    },
+    {
+     "kind": "val",
+     "name": "toGmlWithGraphics",
+     "spec": "val toGmlWithGraphics : {\n  graph : ('n, 'e) Graph.t,\n  nodeLabel : Graph.node_id * 'n -> string option,\n  edgeLabel : Graph.edge_id * 'e -> string option,\n  nodeFill : Graph.node_id * 'n -> Color.t option,\n  edgeColor : Graph.edge_id * 'e -> Color.t option\n} -> GraphViz.compiled_graph -> Gml.document",
+     "doc": "`toGmlWithGraphics spec cg` builds a `Gml.document` with `graphics` blocks\nfrom compiled graph `cg`.\n\n**Example** `let val d = GraphViz.chain () [\"x\", \"y\"] val cg = GraphViz.compile (FontBook.default ()) d val doc = toGmlWithGraphics {graph = GraphViz.graphOf d, nodeLabel = fn (_, s) => SOME s, edgeLabel = fn _ => NONE, nodeFill = fn _ => NONE, edgeColor = fn _ => NONE} cg val r = extractGmlGraphics doc in Graph.nodeCount (#graph r) = 2 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-togmlwithgraphics"
+    },
+    {
+     "kind": "val",
+     "name": "gmlToDiagram",
+     "spec": "val gmlToDiagram : Gml.document -> (Gml.node_payload, Gml.edge_payload) GraphViz.diagram",
+     "doc": "`gmlToDiagram doc` converts a `Gml.document` with `graphics` into a\nstyled `GraphViz.diagram`.\n\n**Raises** `GraphIoError.GraphIoError` on invalid GML structure.\n\n**Example** `let val doc = Gml.decode \"graph [ node [ id 1 label \\\"One\\\" graphics [ x 20.0 y 20.0 w 40.0 h 20.0 ] ] ]\" val cg = GraphViz.compile (FontBook.default ()) (gmlToDiagram doc) in Vector.length (#nodes (#layout cg)) = 1 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-gmltodiagram"
+    },
+    {
+     "kind": "val",
+     "name": "extractElkLayout",
+     "spec": "val extractElkLayout : ElkIo.elk_node -> {\n  graph : (ElkIo.elk_node, ElkIo.elk_edge) Graph.t,\n  hierarchy : GraphHierarchy.t,\n  layout : GraphGeom.layout\n}",
+     "doc": "`extractElkLayout root` extracts hierarchical global coordinates, ports,\nedge sections, bends, and junction points into `GraphGeom.layout`.\n\n**Raises** `GraphIoError.GraphIoError` on invalid ELK references.\n\n**Example** `let val elk = ElkIo.decodeJson \"{\\\"id\\\":\\\"root\\\",\\\"children\\\":[{\\\"id\\\":\\\"a\\\",\\\"x\\\":10,\\\"y\\\":10,\\\"width\\\":30,\\\"height\\\":20},{\\\"id\\\":\\\"b\\\",\\\"x\\\":80,\\\"y\\\":10,\\\"width\\\":30,\\\"height\\\":20}],\\\"edges\\\":[{\\\"id\\\":\\\"e0\\\",\\\"sources\\\":[\\\"a\\\"],\\\"targets\\\":[\\\"b\\\"],\\\"sections\\\":[{\\\"startPoint\\\":{\\\"x\\\":40,\\\"y\\\":20},\\\"bendPoints\\\":[{\\\"x\\\":60,\\\"y\\\":20}],\\\"endPoint\\\":{\\\"x\\\":80,\\\"y\\\":20}}],\\\"junctionPoints\\\":[{\\\"x\\\":60,\\\"y\\\":20}]}]}\" val r = extractElkLayout elk in Vector.length (#nodes (#layout r)) = 2 andalso Vector.length (#edges (#layout r)) = 1 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-extractelklayout"
+    },
+    {
+     "kind": "val",
+     "name": "injectElkLayout",
+     "spec": "val injectElkLayout : ElkIo.elk_node * GraphGeom.layout -> ElkIo.elk_node",
+     "doc": "`injectElkLayout (root, lay)` writes `x`, `y`, `width`, `height`, ports,\nedge sections, bendPoints, and junctionPoints from `lay` into `root`.\n\n**Raises** `GraphIoError.GraphIoError` on invalid ELK references.\n\n**Example** `let val elk0 = ElkIo.decodeJson \"{\\\"id\\\":\\\"root\\\",\\\"children\\\":[{\\\"id\\\":\\\"a\\\"},{\\\"id\\\":\\\"b\\\"}],\\\"edges\\\":[{\\\"id\\\":\\\"e0\\\",\\\"sources\\\":[\\\"a\\\"],\\\"targets\\\":[\\\"b\\\"]}]}\" val lay = GraphGeom.makeLayout {nodes = Vector.fromList [{node = 0, box = {minX = 0.0, minY = 0.0, maxX = 30.0, maxY = 20.0}, center = Geom2d.pt (15.0, 10.0), shape = GraphShape.Box}, {node = 1, box = {minX = 70.0, minY = 0.0, maxX = 100.0, maxY = 20.0}, center = Geom2d.pt (85.0, 10.0), shape = GraphShape.Box}], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [{edge = 0, segments = [Geom2d.SegLine (Geom2d.pt (30.0, 10.0), Geom2d.pt (70.0, 10.0))], bendPoints = [Geom2d.pt (50.0, 10.0)], junctionPoints = [], srcPort = NONE, dstPort = NONE}], labels = Vector.fromList []} val elk1 = injectElkLayout (elk0, lay) val r = extractElkLayout elk1 in Vector.length (#edges (#layout r)) = 1 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-injectelklayout"
+    },
+    {
+     "kind": "val",
+     "name": "toElkWithLayout",
+     "spec": "val toElkWithLayout : {\n  rootId : string,\n  graph : ('n, 'e) Graph.t,\n  hierarchy : GraphHierarchy.t option,\n  nodeLabel : Graph.node_id * 'n -> string option,\n  edgeLabel : Graph.edge_id * 'e -> string option\n} -> GraphViz.compiled_graph -> ElkIo.elk_node",
+     "doc": "`toElkWithLayout spec cg` constructs a positioned `ElkIo.elk_node` tree\nfrom compiled graph `cg`.\n\n**Example** `let val d = GraphViz.chain () [\"a\", \"b\"] val cg = GraphViz.compile (FontBook.default ()) d val elk = toElkWithLayout {rootId = \"root\", graph = GraphViz.graphOf d, hierarchy = NONE, nodeLabel = fn (_, s) => SOME s, edgeLabel = fn _ => NONE} cg val r = extractElkLayout elk in Vector.length (#nodes (#layout r)) = 2 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-toelkwithlayout"
+    },
+    {
+     "kind": "val",
+     "name": "elkToDiagram",
+     "spec": "val elkToDiagram : ElkIo.elk_node -> (ElkIo.elk_node, ElkIo.elk_edge) GraphViz.diagram",
+     "doc": "`elkToDiagram root` converts an `ElkIo.elk_node` into a styled\n`GraphViz.diagram`.\n\n**Raises** `GraphIoError.GraphIoError` on invalid ELK references.\n\n**Example** `let val elk = ElkIo.decodeJson \"{\\\"id\\\":\\\"root\\\",\\\"children\\\":[{\\\"id\\\":\\\"a\\\",\\\"x\\\":0,\\\"y\\\":0,\\\"width\\\":40,\\\"height\\\":20}]}\" val cg = GraphViz.compile (FontBook.default ()) (elkToDiagram elk) in Vector.length (#nodes (#layout cg)) = 1 end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-elktodiagram"
+    },
+    {
+     "kind": "val",
+     "name": "defaultTikzOptions",
+     "spec": "val defaultTikzOptions : tikz_options",
+     "doc": "Default TikZ export options emitting an embeddable `tikzpicture` body.\n\n**Example** `not (#standalone defaultTikzOptions) andalso #flipY defaultTikzOptions`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-defaulttikzoptions"
+    },
+    {
+     "kind": "val",
+     "name": "standaloneTikzOptions",
+     "spec": "val standaloneTikzOptions : tikz_options",
+     "doc": "Standalone TikZ export options emitting a complete `.tex` document.\n\n**Example** `#standalone standaloneTikzOptions andalso #documentClass standaloneTikzOptions = \"article\"`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-standalonetikzoptions"
+    },
+    {
+     "kind": "val",
+     "name": "toTikz",
+     "spec": "val toTikz : tikz_options -> GraphViz.compiled_graph -> string",
+     "doc": "`toTikz opts cg` renders compiled graph `cg` to clean TikZ/PGF `.tex`\nsource using `opts`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `#scale opts` is\nnon-positive or non-finite.\n\n**Example** `let val d = GraphViz.withNodeLabel (fn (_, s) => SOME s) (GraphViz.chain () [\"A\", \"B\"]) val cg = GraphViz.compile (FontBook.default ()) d val tex = toTikz defaultTikzOptions cg in String.isSubstring \"\\\\begin{tikzpicture}\" tex andalso String.isSubstring \"\\\\end{tikzpicture}\" tex end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-totikz"
+    },
+    {
+     "kind": "val",
+     "name": "toTikzFromLayout",
+     "spec": "val toTikzFromLayout : tikz_options -> {\n  graph : ('n, 'e) Graph.t,\n  layout : GraphGeom.layout,\n  nodeLabel : Graph.node_id * 'n -> string option,\n  edgeLabel : Graph.edge_id * 'e -> string option\n} -> string",
+     "doc": "`toTikzFromLayout opts spec` renders an explicit `GraphGeom.layout` and\n`Graph.t` to TikZ/PGF `.tex` source.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `#scale opts` is\nnon-positive or non-finite.\n\n**Example** `let val g = Graph.fromEdges Graph.Directed {nodes = [\"N0\"], edges = []} val lay = GraphGeom.makeLayout {nodes = Vector.fromList [{node = 0, box = {minX = 0.0, minY = 0.0, maxX = 30.0, maxY = 20.0}, center = Geom2d.pt (15.0, 10.0), shape = GraphShape.Box}], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []} val tex = toTikzFromLayout standaloneTikzOptions {graph = g, layout = lay, nodeLabel = fn (_, s) => SOME s, edgeLabel = fn _ => NONE} in String.isSubstring \"\\\\documentclass\" tex end`\n\n",
+     "page": "sig/GRAPH_IO_VIZ.md#val-totikzfromlayout"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "GraphIoViz": "GRAPH_IO_VIZ"
+ }
+}

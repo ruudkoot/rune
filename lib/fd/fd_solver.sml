@@ -1968,7 +1968,7 @@ struct
                       let val mv = Array.sub (matchVal, u - n)
                       in if mv = ~1 then [] else [mv] end
 
-                  val (_, comp) = Graph.sccInt (totalNodes, dmNeighbors)
+                  val (_, comp) = DigraphOrder.sccInt (totalNodes, dmNeighbors)
 
                   fun filterVars (i, allFixed) =
                     if i >= n then
@@ -2434,7 +2434,7 @@ struct
                                            else acc
                                          end)
                                       [] (Array.sub (gAdj, u))
-                                  val (_, comp) = Graph.sccInt (tNode + 1, resNeighbors)
+                                  val (_, comp) = DigraphOrder.sccInt (tNode + 1, resNeighbors)
 
                                   fun filterValEdges [] = true
                                     | filterValEdges ((i, j, e) :: rest) =
@@ -3104,7 +3104,7 @@ struct
                                     case D.toList (Array.sub (doms', Vector.sub (succs, u))) of
                                       SOME xs => List.map (fn x => IntInf.toInt x - 1) xs
                                     | NONE => []
-                                  val (numSCC, _) = Graph.sccInt (n, domNeighbors)
+                                  val (numSCC, _) = DigraphOrder.sccInt (n, domNeighbors)
                                 in
                                   if numSCC > 1 then Failed else Keep
                                 end

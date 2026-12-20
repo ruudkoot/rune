@@ -227,6 +227,11 @@ struct
             Draw.Mask {mode = mode, mask = walk mask, child = walk child}
         | Draw.Opacity (a, c) => Draw.Opacity (a, walk c)
         | Draw.Blend (bm, c) => Draw.Blend (bm, walk c)
+        | Draw.DropShadow {dxPt, dyPt, blurRadiusPt, color, child} =>
+            Draw.DropShadow {
+              dxPt = dxPt, dyPt = dyPt, blurRadiusPt = blurRadiusPt,
+              color = color, child = walk child
+            }
         | leaf => leaf
     in
       {
@@ -260,26 +265,37 @@ struct
     let
       val (book, hasLm) = loadPublicationBook ()
       val baseTheme = PlotTheme.publication
+      val base0 = #base baseTheme
+      val customBase : VizTheme.t = {
+        name = #name base0,
+        background = #background base0,
+        surface = #surface base0,
+        foreground = #foreground base0,
+        mutedForeground = #mutedForeground base0,
+        borderColor = #borderColor base0,
+        typeface = #typeface base0,
+        titleSizePt = 10.2,
+        subtitleSizePt = #subtitleSizePt base0,
+        labelSizePt = #labelSizePt base0,
+        smallSizePt = #smallSizePt base0,
+        palette = #palette base0,
+        colormap = #colormap base0,
+        divergingColormap = #divergingColormap base0
+      }
       val theme : PlotTheme.t = {
-        name = #name baseTheme,
+        base = customBase,
         widthPt = 395.0,
         heightPt = 242.0,
-        background = #background baseTheme,
         panelBackground = #panelBackground baseTheme,
-        foreground = #foreground baseTheme,
         gridColor = #gridColor baseTheme,
         minorGridColor = #minorGridColor baseTheme,
         showMajorGrid = true,
         showMinorGrid = false,
         showTopRightSpines = false,
-        typeface = #typeface baseTheme,
-        titleSizePt = 10.2,
         axisLabelSizePt = 8.4,
         tickLabelSizePt = 7.4,
         legendSizePt = 7.1,
-        lineWidthPt = 1.4,
-        palette = #palette baseTheme,
-        colormap = #colormap baseTheme
+        lineWidthPt = 1.4
       }
 
       val asOf = ymd (2026, 1, 5)
@@ -704,7 +720,7 @@ struct
                      andalso Real.abs (#amount (#mean anti4096) - convRefPx) < 3.5 * #stdError anti4096,
                      "Monte Carlo antithetic variance reduction or BSM convergence failed")
 
-      val convXTicks : PlotScale.tick list = [
+      val convXTicks : VizScale.tick list = [
         {value = 128.0, label = "128", major = true},
         {value = 256.0, label = "256", major = true},
         {value = 512.0, label = "512", major = true},
@@ -712,7 +728,7 @@ struct
         {value = 2048.0, label = "2k", major = true},
         {value = 4096.0, label = "4k", major = true}
       ]
-      val convYTicks : PlotScale.tick list = [
+      val convYTicks : VizScale.tick list = [
         {value = 0.2, label = "0.2", major = true},
         {value = 0.3, label = "0.3", major = true},
         {value = 0.5, label = "0.5", major = true},
@@ -727,8 +743,8 @@ struct
               Plot.withSubtitle ("1/sqrt(N) Log-Log (VR=" ^ fmt2 vrRatio ^ "x at N=4096)") (
                 Plot.withXLabel "Simulation Paths (N)" (
                   Plot.withYLabel "Standard Error (USD)" (
-                    Plot.withXScale PlotScale.Log10 (
-                      Plot.withYScale PlotScale.Log10 (
+                    Plot.withXScale VizScale.Log10 (
+                      Plot.withYScale VizScale.Log10 (
                         Plot.withXTicks (SOME convXTicks) (
                           Plot.withYTicks (SOME convYTicks) (
                             Plot.withLegend Plot.LegendOutsideRight (

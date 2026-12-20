@@ -663,7 +663,7 @@
      "kind": "type",
      "name": "axis_tick",
      "spec": "type axis_tick = {\n  value : real,\n  label : string,\n  major : bool\n}",
-     "doc": "Axis tick emitted for plotting libraries (structurally compatible with PlotScale.tick).\n\n",
+     "doc": "Axis tick emitted for plotting libraries (structurally compatible with VizScale.tick).\n\n",
      "page": "sig/CALENDAR_SERIES.md#type-axis_tick"
     },
     {

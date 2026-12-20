@@ -11,10 +11,11 @@ documented when a comment describes it, alone or together with the entry before 
 | [`LIN_ALG`](sig/LIN_ALG.md) | 21 | 21 | 100% | 18 | 18 |
 | [`ODE`](sig/ODE.md) | 6 | 6 | 100% | 1 | 1 |
 | [`OPTIMIZE`](sig/OPTIMIZE.md) | 6 | 6 | 100% | 3 | 3 |
+| [`SPARSE_LIN_ALG`](sig/SPARSE_LIN_ALG.md) | 21 | 21 | 100% | 15 | 15 |
 | [`SPECIAL`](sig/SPECIAL.md) | 20 | 20 | 100% | 20 | 20 |
 | [`SPLINE`](sig/SPLINE.md) | 9 | 9 | 100% | 6 | 6 |
 | [`STATS`](sig/STATS.md) | 26 | 26 | 100% | 16 | 16 |
-| **all** | 135 | 135 | 100% | 105 | 105 |
+| **all** | 156 | 156 | 100% | 120 | 120 |
 
 ## Members a signature describes
 
@@ -23,12 +24,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-8 structures have a page, with 135 members, of which 135 (100%) are described by a signature.
+9 structures have a page, with 156 members, of which 156 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 32 of them, in [`COMPLEX`](sig/COMPLEX.md) (5), [`DIST`](sig/DIST.md) (3), [`LIN_ALG`](sig/LIN_ALG.md) (5), [`ODE`](sig/ODE.md) (1), [`OPTIMIZE`](sig/OPTIMIZE.md) (1), [`SPECIAL`](sig/SPECIAL.md) (13), [`SPLINE`](sig/SPLINE.md) (1), [`STATS`](sig/STATS.md) (3).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 35 of them, in [`COMPLEX`](sig/COMPLEX.md) (5), [`DIST`](sig/DIST.md) (3), [`LIN_ALG`](sig/LIN_ALG.md) (5), [`ODE`](sig/ODE.md) (1), [`OPTIMIZE`](sig/OPTIMIZE.md) (1), [`SPARSE_LIN_ALG`](sig/SPARSE_LIN_ALG.md) (3), [`SPECIAL`](sig/SPECIAL.md) (13), [`SPLINE`](sig/SPLINE.md) (1), [`STATS`](sig/STATS.md) (3).
 
 ---
 

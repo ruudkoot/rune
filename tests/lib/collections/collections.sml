@@ -2,7 +2,7 @@
 (* Unit and edge-case tests for all 15 modules of lib/collections:
    OrdMapFn/StringMap/IntMap, OrdSetFn/StringSet/IntSet, Hash,
    HashTableFn/StringTable/IntTable, InternTableFn/StringIntern, DynArray,
-   CharBuf, Queue, ListSort, ArraySort, VectorSort, BinarySearch, and Graph
+   CharBuf, Queue, ListSort, ArraySort, VectorSort, BinarySearch, and DigraphOrder
    (including 50,000-node stack-safety stress tests). *)
 structure CollectionsTest =
 struct
@@ -701,7 +701,7 @@ struct
         | clrs 6 = [5, 7]
         | clrs 7 = [7, 99, ~1] (* self-loop + out-of-range neighbors ignored *)
         | clrs _ = []
-      val (nc, compOf) = Graph.sccInt (8, clrs)
+      val (nc, compOf) = DigraphOrder.sccInt (8, clrs)
       fun c i = Array.sub (compOf, i)
       val clrsOk =
         nc = 4
@@ -717,73 +717,73 @@ struct
         | gStr "b" = []
         | gStr "c" = []
         | gStr _ = []
-      val sccs1 = Graph.sccs String.compare (["c", "a", "b", "a"], gStr)
-      val sccs2 = Graph.sccs String.compare (["b", "c", "a"], gStr)
+      val sccs1 = DigraphOrder.sccs String.compare (["c", "a", "b", "a"], gStr)
+      val sccs2 = DigraphOrder.sccs String.compare (["b", "c", "a"], gStr)
 
       (* topoSortInt min-index Kahn tie-breaking: 2 -> 0, 1 isolated => [1, 2, 0] *)
       fun dag3 2 = [0]
         | dag3 _ = []
-      val topoDag = Graph.topoSortInt (3, dag3)
+      val topoDag = DigraphOrder.topoSortInt (3, dag3)
 
       (* Cycle with dead-end downstream node: 0 -> 1 -> 0, 1 -> 2.
          Cycle witness must contain ONLY cycle vertices [0, 1], not 2! *)
       fun cycTail 0 = [1]
         | cycTail 1 = [0, 2]
         | cycTail _ = []
-      val topoCyc = Graph.topoSortInt (3, cycTail)
+      val topoCyc = DigraphOrder.topoSortInt (3, cycTail)
 
       (* Self-loop cycle witness *)
-      val topoSelf = Graph.topoSortInt (1, fn 0 => [0] | _ => [])
+      val topoSelf = DigraphOrder.topoSortInt (1, fn 0 => [0] | _ => [])
 
       (* General topoSort *)
       val topoGen =
-        Graph.topoSort String.compare
+        DigraphOrder.topoSort String.compare
           (["c", "a", "b"], fn "c" => ["a"] | _ => [])
 
       (* 50,000-node linear chain: stack safety for sccInt and topoSortInt *)
       val chainN = 50000
       fun chainAdj i = if i + 1 < chainN then [i + 1] else []
-      val (chainCompCnt, chainComp) = Graph.sccInt (chainN, chainAdj)
+      val (chainCompCnt, chainComp) = DigraphOrder.sccInt (chainN, chainAdj)
       val chainSccOk =
         chainCompCnt = chainN
         andalso Array.sub (chainComp, 0) = chainN - 1
         andalso Array.sub (chainComp, chainN - 1) = 0
         andalso Array.sub (chainComp, 12345) = chainN - 1 - 12345
       val chainTopoOk =
-        case Graph.topoSortInt (chainN, chainAdj) of
-          Graph.TopoOrder ord =>
+        case DigraphOrder.topoSortInt (chainN, chainAdj) of
+          DigraphOrder.TopoOrder ord =>
             let
               fun verify ([], i) = i = chainN
                 | verify (x :: xs, i) = x = i andalso verify (xs, i + 1)
             in
               verify (ord, 0)
             end
-        | Graph.TopoCycle _ => false
+        | DigraphOrder.TopoCycle _ => false
 
       (* 50,000-node single cycle: stack safety for sccInt popComp and topoSortInt findCycle *)
       fun cycleAdj i = [(i + 1) mod chainN]
-      val (cycCompCnt, cycComp) = Graph.sccInt (chainN, cycleAdj)
+      val (cycCompCnt, cycComp) = DigraphOrder.sccInt (chainN, cycleAdj)
       val bigCycSccOk =
         cycCompCnt = 1 andalso Array.sub (cycComp, 0) = 0 andalso Array.sub (cycComp, chainN - 1) = 0
       val bigCycTopoOk =
-        case Graph.topoSortInt (chainN, cycleAdj) of
-          Graph.TopoCycle cyc => List.length cyc = chainN
-        | Graph.TopoOrder _ => false
+        case DigraphOrder.topoSortInt (chainN, cycleAdj) of
+          DigraphOrder.TopoCycle cyc => List.length cyc = chainN
+        | DigraphOrder.TopoOrder _ => false
     in
       check ("Domain & empty",
-             raisesDomain (fn () => Graph.sccInt (~1, fn _ => []))
-             andalso raisesDomain (fn () => Graph.topoSortInt (~1, fn _ => []))
-             andalso #1 (Graph.sccInt (0, fn _ => [])) = 0
-             andalso Graph.topoSortInt (0, fn _ => []) = Graph.TopoOrder []
-             andalso Graph.sccs Int.compare ([], fn _ => []) = []
-             andalso Graph.topoSort Int.compare ([], fn _ => []) = Graph.TopoOrder []);
+             raisesDomain (fn () => DigraphOrder.sccInt (~1, fn _ => []))
+             andalso raisesDomain (fn () => DigraphOrder.topoSortInt (~1, fn _ => []))
+             andalso #1 (DigraphOrder.sccInt (0, fn _ => [])) = 0
+             andalso DigraphOrder.topoSortInt (0, fn _ => []) = DigraphOrder.TopoOrder []
+             andalso DigraphOrder.sccs Int.compare ([], fn _ => []) = []
+             andalso DigraphOrder.topoSort Int.compare ([], fn _ => []) = DigraphOrder.TopoOrder []);
       check ("CLRS 8-node SCC", clrsOk);
       check ("sccs deterministic & independent order",
              sccs1 = [["b"], ["c"], ["a"]] andalso sccs1 = sccs2);
-      check ("topoSortInt min-index Kahn", topoDag = Graph.TopoOrder [1, 2, 0]);
-      check ("topoSortInt cycle witness excludes tail", topoCyc = Graph.TopoCycle [0, 1]);
-      check ("topoSortInt self-loop", topoSelf = Graph.TopoCycle [0]);
-      check ("topoSort general", topoGen = Graph.TopoOrder ["b", "c", "a"]);
+      check ("topoSortInt min-index Kahn", topoDag = DigraphOrder.TopoOrder [1, 2, 0]);
+      check ("topoSortInt cycle witness excludes tail", topoCyc = DigraphOrder.TopoCycle [0, 1]);
+      check ("topoSortInt self-loop", topoSelf = DigraphOrder.TopoCycle [0]);
+      check ("topoSort general", topoGen = DigraphOrder.TopoOrder ["b", "c", "a"]);
       check ("50000-node chain sccInt & topoSortInt (stack-safe)", chainSccOk andalso chainTopoOk);
       check ("50000-node cycle sccInt & topoSortInt (stack-safe)", bigCycSccOk andalso bigCycTopoOk)
     end

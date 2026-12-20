@@ -1,12 +1,12 @@
-(* libraries: test/unit color font plot *)
-(* Unit tests for PlotScale (forward/inverse across all continuous scales,
+(* libraries: test/unit color font viz plot *)
+(* Unit tests for VizScale (forward/inverse across all continuous scales,
    Talbot-Lin-Hanrahan Extended Wilkinson nice ticks, minor ticks, ASCII '-',
    LaTeX power formatting, perceptual colormaps & categorical palettes) and
    PlotTheme (all 6 themes backed by FontBook.latinModernPair). *)
 structure PlotScalesTicksTests =
 struct
   val check = Expect.that
-  structure S = PlotScale
+  structure S = VizScale
   structure T = PlotTheme
 
   fun approx (eps, a, b) =
@@ -198,14 +198,14 @@ struct
         andalso Color.approxEqual 1.0e~6 (S.sampleColor (catOI, (0.0, 7.0)) 3.0, Vector.sub (ColorPalette.okabeIto, 3)));
       check ("All 6 PlotThemes use FontBook.latinModernPair and high WCAG foreground contrast",
         List.all (fn th =>
-          #mathFamily (#typeface th) = "Latin Modern Math"
-          andalso #scaleMathToExHeight (#typeface th)
-          andalso Color.contrastRatio (#panelBackground th, #foreground th) >= 7.0
-          andalso Vector.length (#palette th) >= 8
-          andalso List.length (#colormap th) >= 2) themes);
+          #mathFamily (#typeface (#base th)) = "Latin Modern Math"
+          andalso #scaleMathToExHeight (#typeface (#base th))
+          andalso Color.contrastRatio (#panelBackground th, #foreground (#base th)) >= 7.0
+          andalso Vector.length (#palette (#base th)) >= 8
+          andalso List.length (#colormap (#base th)) >= 2) themes);
       check ("Dark theme has dark background while publication has bright background",
-        Color.luminance (#background T.dark) < 0.05
-        andalso Color.luminance (#background T.publication) > 0.95)
+        Color.luminance (#background (#base T.dark)) < 0.05
+        andalso Color.luminance (#background (#base T.publication)) > 0.95)
     end
 
   val tests =

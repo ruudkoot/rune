@@ -1,0 +1,18 @@
+algorithm: layered
+elk.direction: RIGHT
+node a {
+  layout [ position: 12, 16 size: 50, 30 ]
+  label "Alpha"
+  port out
+}
+node b {
+  layout [ position: 110, 16 size: 50, 30 ]
+  label "Beta"
+  port in
+}
+edge e0: a.out -> b.in {
+  layout [
+    section s0 [ start: 62, 31 bends: 86, 31 end: 110, 31 ]
+    junctionPoints: 86, 31
+  ]
+}

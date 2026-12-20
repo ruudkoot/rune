@@ -703,7 +703,7 @@ struct
                             in List.mapPartial (fn k => if r andalso signed k then NONE else M.find (owner, k)) (fvBind b) end)
           v
     in
-      List.map (List.map (fn i => Vector.sub (v, i))) (Graph.sccs Int.compare (List.tabulate (Vector.length v, fn i => i), fn i => Vector.sub (succs, i)))
+      List.map (List.map (fn i => Vector.sub (v, i))) (DigraphOrder.sccs Int.compare (List.tabulate (Vector.length v, fn i => i), fn i => Vector.sub (succs, i)))
     end
 
   (* An existential pattern's scope, by Laeufer and Odersky's rules (D41's

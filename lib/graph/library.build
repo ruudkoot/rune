@@ -1,0 +1,65 @@
+(* High-performance pure-SML graph representations and network algorithms
+   (docs/plans/lib/graphviz.md, M2-M7). *)
+requires collections random math simplex fd end
+exports (signature GRAPH_ERROR, structure GraphError,
+         signature GRAPH_LIMITS, structure GraphLimits,
+         signature GRAPH_CSR, structure GraphCsr,
+         signature GRAPH, structure Graph,
+         signature GRAPH_BUILDER, structure GraphBuilder,
+         signature GRAPH_EMBED, structure GraphEmbed,
+         signature GRAPH_HIERARCHY, structure GraphHierarchy,
+         signature GRAPH_HYPER, structure GraphHyper,
+         signature GRAPH_DYNAMIC, structure GraphDynamic,
+         signature GRAPH_TRAVERSE, structure GraphTraverse,
+         signature GRAPH_PATH, structure GraphPath,
+         signature GRAPH_FLOW, structure GraphFlow,
+         signature GRAPH_MATCH, structure GraphMatch,
+         signature GRAPH_PLANAR, structure GraphPlanar,
+         signature GRAPH_STRUCT, structure GraphStruct,
+         signature GRAPH_CENTRALITY, structure GraphCentrality,
+         signature GRAPH_COMMUNITY, structure GraphCommunity,
+         signature GRAPH_ISO, structure GraphIso,
+         signature GRAPH_EXACT, structure GraphExact,
+         signature GRAPH_GEN, structure GraphGen)
+annotate "demand" in
+  graph_error_sig.sml
+  graph_error.sml
+  graph_limits_sig.sml
+  graph_limits.sml
+  graph_csr_sig.sml
+  graph_csr.sml
+  graph_sig.sml
+  graph.sml
+  graph_builder_sig.sml
+  graph_builder.sml
+  graph_embed_sig.sml
+  graph_embed.sml
+  graph_hierarchy_sig.sml
+  graph_hierarchy.sml
+  graph_hyper_sig.sml
+  graph_hyper.sml
+  graph_dynamic_sig.sml
+  graph_dynamic.sml
+  graph_traverse_sig.sml
+  graph_traverse.sml
+  graph_path_sig.sml
+  graph_path.sml
+  graph_flow_sig.sml
+  graph_flow.sml
+  graph_match_sig.sml
+  graph_match.sml
+  graph_planar_sig.sml
+  graph_planar.sml
+  graph_struct_sig.sml
+  graph_struct.sml
+  graph_centrality_sig.sml
+  graph_centrality.sml
+  graph_community_sig.sml
+  graph_community.sml
+  graph_iso_sig.sml
+  graph_iso.sml
+  graph_exact_sig.sml
+  graph_exact.sml
+  graph_gen_sig.sml
+  graph_gen.sml
+end

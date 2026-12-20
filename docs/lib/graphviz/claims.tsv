@@ -1,0 +1,41 @@
+name	kind	signature	realisations	status	origin	source
+GRAPHVIZ_LIMITS	signature			required	declared	lib/graphviz/graphviz_limits_sig.sml
+GRAPH_ANIM	signature			required	declared	lib/graphviz/graph_anim_sig.sml
+GRAPH_CIRCULAR	signature			required	declared	lib/graphviz/graph_circular_sig.sml
+GRAPH_FORCE	signature			required	declared	lib/graphviz/graph_force_sig.sml
+GRAPH_GEOM	signature			required	declared	lib/graphviz/graph_geom_sig.sml
+GRAPH_HIERARCHY_LAYOUT	signature			required	declared	lib/graphviz/graph_hierarchy_layout_sig.sml
+GRAPH_LABEL	signature			required	declared	lib/graphviz/graph_label_sig.sml
+GRAPH_LAYERED	signature			required	declared	lib/graphviz/graph_layered_sig.sml
+GRAPH_ORTHO	signature			required	declared	lib/graphviz/graph_ortho_sig.sml
+GRAPH_OVERLAP	signature			required	declared	lib/graphviz/graph_overlap_sig.sml
+GRAPH_PORT	signature			required	declared	lib/graphviz/graph_port_sig.sml
+GRAPH_RELATIONAL	signature			required	declared	lib/graphviz/graph_relational_sig.sml
+GRAPH_ROUTE	signature			required	declared	lib/graphviz/graph_route_sig.sml
+GRAPH_SHAPE	signature			required	declared	lib/graphviz/graph_shape_sig.sml
+GRAPH_THEME	signature			required	declared	lib/graphviz/graph_theme_sig.sml
+GRAPH_TREE	signature			required	declared	lib/graphviz/graph_tree_sig.sml
+GRAPH_VIZ	signature			required	declared	lib/graphviz/graphviz_sig.sml
+GRAPH_VIZ_3D	signature			required	declared	lib/graphviz/graphviz_3d_sig.sml
+GRAPH_VIZ_STAT	signature			required	declared	lib/graphviz/graphviz_stat_sig.sml
+LAYOUT_METRICS	signature			required	declared	lib/graphviz/layout_metrics_sig.sml
+GraphAnim	structure	GRAPH_ANIM		required	claimed	lib/graphviz/graph_anim.sml
+GraphCircular	structure	GRAPH_CIRCULAR		required	claimed	lib/graphviz/graph_circular.sml
+GraphForce	structure	GRAPH_FORCE		required	claimed	lib/graphviz/graph_force.sml
+GraphGeom	structure	GRAPH_GEOM		required	claimed	lib/graphviz/graph_geom.sml
+GraphHierarchyLayout	structure	GRAPH_HIERARCHY_LAYOUT		required	claimed	lib/graphviz/graph_hierarchy_layout.sml
+GraphLabel	structure	GRAPH_LABEL		required	claimed	lib/graphviz/graph_label.sml
+GraphLayered	structure	GRAPH_LAYERED		required	claimed	lib/graphviz/graph_layered.sml
+GraphOrtho	structure	GRAPH_ORTHO		required	claimed	lib/graphviz/graph_ortho.sml
+GraphOverlap	structure	GRAPH_OVERLAP		required	claimed	lib/graphviz/graph_overlap.sml
+GraphPort	structure	GRAPH_PORT		required	claimed	lib/graphviz/graph_port.sml
+GraphRelational	structure	GRAPH_RELATIONAL		required	claimed	lib/graphviz/graph_relational.sml
+GraphRoute	structure	GRAPH_ROUTE		required	claimed	lib/graphviz/graph_route.sml
+GraphShape	structure	GRAPH_SHAPE		required	claimed	lib/graphviz/graph_shape.sml
+GraphTheme	structure	GRAPH_THEME		required	claimed	lib/graphviz/graph_theme.sml
+GraphTree	structure	GRAPH_TREE		required	claimed	lib/graphviz/graph_tree.sml
+GraphViz	structure	GRAPH_VIZ		required	claimed	lib/graphviz/graphviz.sml
+GraphViz3d	structure	GRAPH_VIZ_3D		required	claimed	lib/graphviz/graphviz_3d.sml
+GraphVizLimits	structure	GRAPHVIZ_LIMITS		required	claimed	lib/graphviz/graphviz_limits.sml
+GraphVizStat	structure	GRAPH_VIZ_STAT		required	claimed	lib/graphviz/graphviz_stat.sml
+LayoutMetrics	structure	LAYOUT_METRICS		required	claimed	lib/graphviz/layout_metrics.sml

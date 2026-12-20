@@ -12,7 +12,7 @@ persistent FIFO queues ([`Queue`](str/Queue.md)), binary min-heap priority queue
 ([`PriorityQueue`](str/PriorityQueue.md)), O(1) bounded LRU caches ([`LruCacheFn`](fun/LruCacheFn.md)), linear-time glob
 matching ([`Glob`](str/Glob.md)), stable and in-place sorting ([`ListSort`](str/ListSort.md), [`ArraySort`](str/ArraySort.md),
 [`VectorSort`](str/VectorSort.md)), binary search ([`BinarySearch`](str/BinarySearch.md)), and iterative stack-safe graph
-algorithms ([`Graph`](str/Graph.md)).
+algorithms ([`DigraphOrder`](str/DigraphOrder.md)).
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -23,9 +23,9 @@ algorithms ([`Graph`](str/Graph.md)).
 | [`ARRAY_SORT`](sig/ARRAY_SORT.md) | Stable mergesort and zero-extra-allocation in-place heapsort for `'a array`. |
 | [`BINARY_SEARCH`](sig/BINARY_SEARCH.md) | Index-based and sequence binary search over sorted ranges, vectors, and arrays. |
 | [`CHAR_BUF`](sig/CHAR_BUF.md) | Growable mutable `CharArray`\-backed string builder with optional capacity cap. |
+| [`DIGRAPH_ORDER`](sig/DIGRAPH_ORDER.md) | Iterative stack-safe Tarjan strongly connected components and deterministic topological sort. |
 | [`DYN_ARRAY`](sig/DYN_ARRAY.md) | Mutable dynamically resizing polymorphic arrays. |
 | [`GLOB`](sig/GLOB.md) | Linear-time O(n \* m) worst-case glob pattern matching supporting `*`, `?`, and `[...]` / `[!...]` / `[^...]` character classes (`lib/collections`). |
-| [`GRAPH`](sig/GRAPH.md) | Iterative stack-safe Tarjan strongly connected components and deterministic topological sort. |
 | [`HASH`](sig/HASH.md) | Portable 31-bit-safe `Word32.word` non-cryptographic hash combinators for hash tables. |
 | [`HASH_KEY`](sig/HASH_KEY.md) | Hashable equality keys for mutable hash tables and interning tables. |
 | [`HASH_TABLE`](sig/HASH_TABLE.md) | Mutable resizing hash tables without unspecified-order iteration. |

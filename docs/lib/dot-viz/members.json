@@ -1,0 +1,69 @@
+{
+ "signatures": {
+  "DOT_VIZ": {
+   "doc": "Visual bridge between Graphviz DOT, HTML-like labels, and `xdot` streams\nand pure-native `GraphViz` diagrams, `DrawTable` layouts, and `Draw.scene`.\n\n",
+   "page": "sig/DOT_VIZ.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "htmlToDrawTable",
+     "spec": "val htmlToDrawTable : {\n  table : DotHtml.table,\n  defaultFontSizePt : real,\n  defaultColor : Color.t,\n  defaultFill : Color.t option,\n  colorscheme : string option\n} -> DrawTable.table",
+     "doc": "`htmlToDrawTable cfg` converts a `DotHtml.table` AST into a `DrawTable.table`.\n\nPreserves `colspan`, `rowspan`, `<HR/>`, `<VR/>`, cell padding and spacing,\nper-side borders, `STYLE=\"ROUNDED\"`, `BGCOLOR`, `COLOR`, inline `<FONT>`\ncolor/size hints, `ALIGN`/`VALIGN`, and `PORT` names.\n\n**Example** `case DotHtml.parse \"<TABLE><TR><TD PORT=\\\"a\\\">x</TD><TD>y</TD></TR></TABLE>\" of DotHtml.Table t => List.length (#cells (htmlToDrawTable {table = t, defaultFontSizePt = 10.0, defaultColor = Color.black, defaultFill = NONE, colorscheme = NONE})) = 2 | _ => false`\n\n",
+     "page": "sig/DOT_VIZ.md#val-htmltodrawtable"
+    },
+    {
+     "kind": "val",
+     "name": "fromDot",
+     "spec": "val fromDot : DotAst.graph -> (DotAttr.node_attrs, DotAttr.edge_attrs) GraphViz.diagram",
+     "doc": "`fromDot g` converts a `DotAst.graph` into a styled `GraphViz.diagram`.\n\nPreserves clusters, `rankdir`, `layout` engine, `splines`, `overlap`,\n`nodesep`, `ranksep`, node shapes including `record`/`Mrecord` and HTML\n`<TABLE>` labels, ports/compasses, arrowheads, colors, styles, and fonts.\n\n**Raises** `DotError.DotError` on invalid attribute values or exceeded limits.\n\n**Example** `let val g = DotParse.parse \"digraph G { rankdir=LR; a [shape=box]; a -> b; }\" val d = fromDot g in Graph.nodeCount (GraphViz.graphOf d) = 2 andalso Graph.edgeCount (GraphViz.graphOf d) = 1 end`\n\n",
+     "page": "sig/DOT_VIZ.md#val-fromdot"
+    },
+    {
+     "kind": "val",
+     "name": "fromDotWithBook",
+     "spec": "val fromDotWithBook : FontBook.t -> DotAst.graph -> (DotAttr.node_attrs, DotAttr.edge_attrs) GraphViz.diagram",
+     "doc": "`fromDotWithBook book g` converts `g` into a `GraphViz.diagram`, measuring\nHTML `<TABLE>` and `record` shapes against `book`.\n\n**Raises** `DotError.DotError` on invalid attribute values or exceeded limits.\n\n**Example** `let val g = DotParse.parse \"digraph G { a -> b; }\" val d = fromDotWithBook (FontBook.default ()) g in Graph.edgeCount (GraphViz.graphOf d) = 1 end`\n\n",
+     "page": "sig/DOT_VIZ.md#val-fromdotwithbook"
+    },
+    {
+     "kind": "val",
+     "name": "renderDot",
+     "spec": "val renderDot : FontBook.t -> string -> Draw.scene",
+     "doc": "`renderDot book src` parses DOT source `src`, builds a diagram, and renders it via `GraphViz.toDraw`.\n\n**Raises** `DotError.DotError` on parse or attribute errors, or `GraphError.GraphError` on layout limit errors.\n\n**Example** `let val sc = renderDot (FontBook.default ()) \"digraph G { a [shape=box]; a -> b; }\" in #widthPt sc > 0.0 andalso #heightPt sc > 0.0 end`\n\n",
+     "page": "sig/DOT_VIZ.md#val-renderdot"
+    },
+    {
+     "kind": "val",
+     "name": "renderDotAst",
+     "spec": "val renderDotAst : FontBook.t -> DotAst.graph -> Draw.scene",
+     "doc": "`renderDotAst book g` converts `DotAst.graph` `g` and renders it via `GraphViz.toDraw`.\n\n**Raises** `DotError.DotError` or `GraphError.GraphError` on invalid attributes or exceeded limits.\n\n**Example** `let val sc = renderDotAst (FontBook.default ()) (DotParse.parse \"digraph G { a -> b; }\") in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/DOT_VIZ.md#val-renderdotast"
+    },
+    {
+     "kind": "val",
+     "name": "renderXdot",
+     "spec": "val renderXdot : FontBook.t -> DotAst.graph -> Draw.scene",
+     "doc": "`renderXdot book g` renders positioned `xdot` operations (`_draw_`, `_ldraw_`,\n`_hdraw_`, `_tdraw_`, `_hldraw_`, `_tldraw_`, `xdot`) from `g` into `Draw.scene`.\n\n**Raises** `DotError.DotError` on malformed `xdot` streams or exceeded limits.\n\n**Example** `let val g = DotParse.parse \"digraph G { graph [bb=\\\"0,0,100,60\\\", _draw_=\\\"c 7 -#000000 e 50 30 20 10\\\"]; }\" val sc = renderXdot (FontBook.default ()) g in Real.== (#widthPt sc, 100.0) andalso Real.== (#heightPt sc, 60.0) end`\n\n",
+     "page": "sig/DOT_VIZ.md#val-renderxdot"
+    },
+    {
+     "kind": "val",
+     "name": "renderXdotString",
+     "spec": "val renderXdotString : FontBook.t -> string -> Draw.scene",
+     "doc": "`renderXdotString book src` parses DOT/`xdot` source `src` and renders its `xdot` operations into `Draw.scene`.\n\n**Raises** `DotError.DotError` on DOT or `xdot` parse errors or exceeded limits.\n\n**Example** `let val sc = renderXdotString (FontBook.default ()) \"digraph G { a [_draw_=\\\"c 7 -#000000 e 40 30 20 15\\\"]; }\" in #widthPt sc > 0.0 andalso #heightPt sc > 0.0 end`\n\n",
+     "page": "sig/DOT_VIZ.md#val-renderxdotstring"
+    },
+    {
+     "kind": "val",
+     "name": "toDotWithLayout",
+     "spec": "val toDotWithLayout : GraphViz.compiled_graph -> DotAst.graph",
+     "doc": "`toDotWithLayout cg` exports `cg` as a positioned `DotAst.graph`.\n\nEmits `bb`, `pos`, `lp`, `width`, `height`, `xdotversion`, and\n`_draw_`/`_ldraw_`/`_hdraw_` `xdot` attributes.\n\n**Example** `let val book = FontBook.default () val cg = GraphViz.compile book (GraphViz.chain () [\"a\", \"b\"]) val dotG = toDotWithLayout cg val txt = DotPrint.toString dotG in String.isSubstring \"bb=\" txt andalso String.isSubstring \"pos=\" txt andalso String.isSubstring \"_draw_=\" txt end`\n\n",
+     "page": "sig/DOT_VIZ.md#val-todotwithlayout"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "DotViz": "DOT_VIZ"
+ }
+}

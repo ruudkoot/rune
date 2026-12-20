@@ -1,7 +1,7 @@
 (* Computational logic, universal algebra, term rewriting, unification theory,
    automated theorem proving, and Buchberger Groebner bases
    (docs/plans/lib/logic.md). *)
-requires collections binary unicode pretty digest rational bdd source end
+requires collections binary unicode pretty digest rational bdd source dot end
 exports (structure Signature, signature SIGNATURE,
          structure Term, signature TERM,
          structure HoTerm, signature HO_TERM,

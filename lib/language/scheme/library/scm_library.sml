@@ -913,10 +913,10 @@ struct
       val () = List.app (fn r => walk (S.noSpan, r)) roots
       val nodes = List.rev (!reachRev)
     in
-      case Graph.topoSort String.compare (nodes, fn k => Option.getOpt (StringMap.find (!dependents, k), [])) of
-        Graph.TopoOrder ks =>
+      case DigraphOrder.topoSort String.compare (nodes, fn k => Option.getOpt (StringMap.find (!dependents, k), [])) of
+        DigraphOrder.TopoOrder ks =>
           List.map (fn k => Option.valOf (StringMap.find (libMap, k))) ks
-      | Graph.TopoCycle cyc =>
+      | DigraphOrder.TopoCycle cyc =>
           let
             fun nameOf k =
               case StringMap.find (libMap, k) of

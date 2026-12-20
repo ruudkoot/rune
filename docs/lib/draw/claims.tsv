@@ -1,9 +1,15 @@
 name	kind	signature	realisations	status	origin	source
 DRAW	signature			required	declared	lib/draw/draw_sig.sml
 DRAW3D	signature			required	declared	lib/draw/draw3d_sig.sml
+DRAW_ARROW	signature			required	declared	lib/draw/draw_arrow_sig.sml
 DRAW_PATH	signature			required	declared	lib/draw/draw_path_sig.sml
 DRAW_RASTER	signature			required	declared	lib/draw/draw_raster_sig.sml
+DRAW_TABLE	signature			required	declared	lib/draw/draw_table_sig.sml
+DRAW_TEXT_PATH	signature			required	declared	lib/draw/draw_text_path_sig.sml
 Draw	structure	DRAW		required	claimed	lib/draw/draw.sml
 Draw3d	structure	DRAW3D		required	claimed	lib/draw/draw3d.sml
+DrawArrow	structure	DRAW_ARROW		required	claimed	lib/draw/draw_arrow.sml
 DrawPath	structure	DRAW_PATH		required	claimed	lib/draw/draw_path.sml
 DrawRaster	structure	DRAW_RASTER		required	claimed	lib/draw/draw_raster.sml
+DrawTable	structure	DRAW_TABLE		required	claimed	lib/draw/draw_table.sml
+DrawTextPath	structure	DRAW_TEXT_PATH		required	claimed	lib/draw/draw_text_path.sml

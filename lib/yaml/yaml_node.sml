@@ -279,7 +279,7 @@ struct
       List.rev (!acc)
     end
 
-  (* Detect alias reference cycles cleanly via lib/collections Graph.topoSortInt.
+  (* Detect alias reference cycles cleanly via lib/collections DigraphOrder.topoSortInt.
      Each anchor occurrence gets a unique dense vertex ID so anchor redefinition
      (YAML 1.2.2 section 6.9.2: alias binds to most recent preceding anchor) is
      modeled accurately. *)
@@ -326,9 +326,9 @@ struct
           val () =
             List.app (fn (u, v) => Array.update (adj, u, v :: Array.sub (adj, u))) (!edgesRev)
         in
-          case Graph.topoSortInt (nVerts, fn u => Array.sub (adj, u)) of
-            Graph.TopoOrder _ => false
-          | Graph.TopoCycle _ => true
+          case DigraphOrder.topoSortInt (nVerts, fn u => Array.sub (adj, u)) of
+            DigraphOrder.TopoOrder _ => false
+          | DigraphOrder.TopoCycle _ => true
         end
     end
 end

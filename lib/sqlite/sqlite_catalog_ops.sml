@@ -658,9 +658,9 @@ struct
     in
       if not (StringSet.member (viewSet, norm viewName)) then ()
       else
-        case Graph.topoSort String.compare (nodes, neighbors) of
-          Graph.TopoOrder _ => ()
-        | Graph.TopoCycle cyc =>
+        case DigraphOrder.topoSort String.compare (nodes, neighbors) of
+          DigraphOrder.TopoOrder _ => ()
+        | DigraphOrder.TopoCycle cyc =>
             let
               val target = norm viewName
               fun reachesCycle (curr : string, visited : StringSet.set) : bool =

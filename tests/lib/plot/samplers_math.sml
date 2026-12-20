@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d image font draw plot *)
+(* libraries: test/unit color geom2d image font draw viz plot *)
 (* Unit tests for adaptive 2D mathematical function sampling, pole/asymptote/
    jump discontinuity splitting (1/x, tan x, sin(1/x), floor x), parametric,
    polar, implicit, inequality layers, LaTeX mixed-math typography, and
@@ -27,6 +27,7 @@ struct
     | Draw.Mask {child, ...} => collectCurveContours child
     | Draw.Opacity (_, c) => collectCurveContours c
     | Draw.Blend (_, c) => collectCurveContours c
+    | Draw.DropShadow {child, ...} => collectCurveContours child
     | _ => []
 
   fun hasVerticalWall (plotH : real, contours : G2.segment list list) : bool =
@@ -179,7 +180,7 @@ struct
       val figLog = Plot.single (
         Plot.withTitle "Exponential Growth $y = e^x$" (
           Plot.withSubtitle "Log-10 axis with $\\LaTeX$-style $10^k$ ticks" (
-            Plot.withYScale PlotScale.Log10 (
+            Plot.withYScale VizScale.Log10 (
               Plot.withTheme PlotTheme.dark (
                 Plot.withSizePt (240.0, 180.0) (
                   Plot.plot2d [
@@ -205,7 +206,7 @@ struct
         not (List.null (collectCurveContours (#root (#scene cfImp)))));
       check ("Dark theme Log10 plot with funBand2d rasterizes cleanly",
         Image.width imgLog = 240 andalso Image.height imgLog = 180
-        andalso countNonBgPixels (imgLog, #background PlotTheme.dark) > 800)
+        andalso countNonBgPixels (imgLog, #background (#base PlotTheme.dark)) > 800)
     end
 
   val tests =

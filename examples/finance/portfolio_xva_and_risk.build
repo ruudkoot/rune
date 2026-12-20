@@ -1,2 +1,2 @@
-libraries random color opentype image png svg svg/draw pdf pdf/draw font draw calendar plot finance end
+libraries random color opentype image png svg svg/draw pdf pdf/draw font draw calendar viz plot finance end
 files portfolio_xva_and_risk.sml end

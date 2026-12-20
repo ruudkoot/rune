@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d math image font draw plot *)
+(* libraries: test/unit color geom2d math image font draw viz plot *)
 (* Live differential comparison of lib/plot against host Matplotlib 3.6.3,
    SciPy 1.11.4, and NumPy 1.26.4 via Python 3 across:
    1. Scale & tick coverage, monotonicity, and decade parity (MaxNLocator / LogLocator)
@@ -82,6 +82,7 @@ struct
     | Draw.Transform (_, c) => collectCurveVertices c
     | Draw.Clip {child, ...} => collectCurveVertices child
     | Draw.Opacity (_, c) => collectCurveVertices c
+    | Draw.DropShadow {child, ...} => collectCurveVertices child
     | _ => []
 
   fun collectTaggedCurveVertices (n : Draw.node) : G2.point list =
@@ -92,6 +93,7 @@ struct
     | Draw.Transform (_, c) => collectTaggedCurveVertices c
     | Draw.Clip {child, ...} => collectTaggedCurveVertices child
     | Draw.Opacity (_, c) => collectTaggedCurveVertices c
+    | Draw.DropShadow {child, ...} => collectTaggedCurveVertices child
     | _ => []
 
   fun testDifferentialAgainstMatplotlibScipy () =
@@ -304,8 +306,8 @@ struct
             | NONE => 1.0) 0.0 sadVerts
 
           (* 7. Talbot-Lin-Hanrahan tick coverage vs Matplotlib MaxNLocator *)
-          val runeTicks = List.filter #major (PlotScale.ticks {
-            scale = PlotScale.Linear, minVal = ~3.7, maxVal = 8.4,
+          val runeTicks = List.filter #major (VizScale.ticks {
+            scale = VizScale.Linear, minVal = ~3.7, maxVal = 8.4,
             targetCount = 6, availablePt = 320.0, labelSizePt = 8.5
           })
           val rFirst = #value (List.hd runeTicks)

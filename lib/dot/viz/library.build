@@ -1,0 +1,8 @@
+(* Visual bridge between Graphviz DOT, HTML-like labels, and xdot streams
+   and pure-native GraphViz and Draw.scene (docs/plans/lib/graphviz.md, M20). *)
+requires collections dot graphviz graph draw font color geom2d viz end
+exports (signature DOT_VIZ, structure DotViz)
+annotate "demand" in
+  dot_viz_sig.sml
+  dot_viz.sml
+end

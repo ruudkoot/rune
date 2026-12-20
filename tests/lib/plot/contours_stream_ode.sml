@@ -19,6 +19,7 @@ struct
     | Draw.Transform (_, c) => collectCurveSegments c
     | Draw.Clip {child, ...} => collectCurveSegments child
     | Draw.Opacity (_, c) => collectCurveSegments c
+    | Draw.DropShadow {child, ...} => collectCurveSegments child
     | _ => []
 
   fun collectTaggedCurveSegs (n : Draw.node) : (G2.point * G2.point) list =
@@ -29,6 +30,7 @@ struct
     | Draw.Transform (_, c) => collectTaggedCurveSegs c
     | Draw.Clip {child, ...} => collectTaggedCurveSegs child
     | Draw.Opacity (_, c) => collectTaggedCurveSegs c
+    | Draw.DropShadow {child, ...} => collectTaggedCurveSegs child
     | _ => []
 
   fun countLinearGradients (n : Draw.node) : int =
@@ -40,6 +42,7 @@ struct
     | Draw.Transform (_, c) => countLinearGradients c
     | Draw.Clip {child, ...} => countLinearGradients child
     | Draw.Opacity (_, c) => countLinearGradients c
+    | Draw.DropShadow {child, ...} => countLinearGradients child
     | _ => 0
 
   fun countRotatedTransforms (n : Draw.node) : int =
@@ -51,6 +54,7 @@ struct
     | Draw.Group ns => List.foldl (fn (c, a) => a + countRotatedTransforms c) 0 ns
     | Draw.Clip {child, ...} => countRotatedTransforms child
     | Draw.Opacity (_, c) => countRotatedTransforms c
+    | Draw.DropShadow {child, ...} => countRotatedTransforms child
     | _ => 0
 
   fun findFirstRaster (n : Draw.node) : Image.t option =
@@ -65,6 +69,7 @@ struct
     | Draw.Transform (_, c) => findFirstRaster c
     | Draw.Clip {child, ...} => findFirstRaster child
     | Draw.Opacity (_, c) => findFirstRaster c
+    | Draw.DropShadow {child, ...} => findFirstRaster child
     | _ => NONE
 
   fun testAsymptoticDeciderSaddleTopology () =

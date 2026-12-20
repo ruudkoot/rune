@@ -1332,6 +1332,90 @@ struct
                         [PdfContent.Save, PdfContent.SetExtGState gsName] @ childOps @ [PdfContent.Restore]
                       end
               end
+          | Draw.DropShadow {dxPt, dyPt, blurRadiusPt, color, child} =>
+              let
+                val childOps = emitNode (depth + 1, curCtm, child)
+              in
+                if List.null childOps then []
+                else
+                  let
+                    val dx = if Real.isFinite dxPt then dxPt else 0.0
+                    val dy = if Real.isFinite dyPt then dyPt else 0.0
+                    val blur =
+                      if Real.isFinite blurRadiusPt then
+                        Real.max (0.0, Real.min (32.0, blurRadiusPt))
+                      else 0.0
+                    val a = clamp01 (Color.alpha color)
+                  in
+                    if a <= 1.0e~9 then childOps
+                    else
+                      let
+                        val shadowRgb = Color.withAlpha 1.0 color
+                        fun recolor (d : int, n : Draw.node) : Draw.node =
+                          if d > maxSceneDepth then Draw.Empty
+                          else
+                            case n of
+                              Draw.Empty => Draw.Empty
+                            | Draw.Fill {contours, rule, ...} =>
+                                Draw.Fill {contours = contours, rule = rule, paint = Draw.Solid shadowRgb}
+                            | Draw.Stroke {contours, style, ...} =>
+                                Draw.Stroke {contours = contours, style = style, paint = Draw.Solid shadowRgb}
+                            | Draw.FillAndStroke {contours, rule, style, ...} =>
+                                Draw.FillAndStroke {
+                                  contours = contours, rule = rule,
+                                  fill = Draw.Solid shadowRgb, style = style, stroke = Draw.Solid shadowRgb
+                                }
+                            | Draw.GlyphRun {origin, glyphs, ...} =>
+                                Draw.GlyphRun {origin = origin, glyphs = glyphs, paint = Draw.Solid shadowRgb}
+                            | Draw.Paragraph {origin, paragraph, ...} =>
+                                Draw.Paragraph {origin = origin, paragraph = paragraph, paint = Draw.Solid shadowRgb}
+                            | Draw.Math {origin, mathBox, ...} =>
+                                Draw.Math {origin = origin, mathBox = mathBox, paint = Draw.Solid shadowRgb}
+                            | Draw.Raster {dest, ...} =>
+                                Draw.Fill {contours = P.rect dest, rule = Draw.NonZero, paint = Draw.Solid shadowRgb}
+                            | Draw.Tagged {child = c, ...} => recolor (d + 1, c)
+                            | Draw.Group ns => Draw.Group (List.map (fn c => recolor (d + 1, c)) ns)
+                            | Draw.Transform (m, c) => Draw.Transform (m, recolor (d + 1, c))
+                            | Draw.Clip {contours, rule, child = c} =>
+                                Draw.Clip {contours = contours, rule = rule, child = recolor (d + 1, c)}
+                            | Draw.Mask {mode, mask, child = c} =>
+                                Draw.Mask {mode = mode, mask = mask, child = recolor (d + 1, c)}
+                            | Draw.Opacity (al, c) => Draw.Opacity (al, recolor (d + 1, c))
+                            | Draw.Blend (_, c) => recolor (d + 1, c)
+                            | Draw.DropShadow {child = c, ...} => recolor (d + 1, c)
+                        val shadowNode = recolor (depth + 1, child)
+                        val shadowOps = emitNode (depth + 1, curCtm, shadowNode)
+                      in
+                        if List.null shadowOps then childOps
+                        else
+                          let
+                            val bb = paddedNodeBBox shadowNode
+                            val (fmName, _) = registerFormXObject (bb, SOME "DeviceRGB", true, shadowOps)
+                            fun paintAt (ox, oy, alphaLayer) =
+                              let val gs = registerBothAlphaGs alphaLayer
+                              in
+                                [PdfContent.Save,
+                                 PdfContent.ConcatMatrix (G.translate (ox, oy)),
+                                 PdfContent.SetExtGState gs,
+                                 PdfContent.PaintXObject fmName,
+                                 PdfContent.Restore]
+                              end
+                            val layers =
+                              if blur <= 0.5 then
+                                paintAt (dx, dy, a)
+                              else
+                                let val d = 0.35 * blur
+                                in
+                                  paintAt (dx + d, dy + d, 0.20 * a)
+                                  @ paintAt (dx - 0.5 * d, dy - 0.5 * d, 0.20 * a)
+                                  @ paintAt (dx, dy, 0.45 * a)
+                                end
+                          in
+                            layers @ childOps
+                          end
+                      end
+                  end
+              end
 
       (* ---- Assemble Root Content Stream, Resources, Page, Catalog, and XMP ---- *)
 
