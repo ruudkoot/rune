@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d math image font draw plot *)
+(* libraries: test/unit color geom2d math/float math/stats image font draw plot *)
 (* Unit tests for asymptotic-decider Marching Squares saddle disambiguation
    (f(x, y) = x * y), filled contours with inline labels and colorbar,
    quiver2d, Jobard-Lefer streamlines, ODE direction fields & phase portraits,

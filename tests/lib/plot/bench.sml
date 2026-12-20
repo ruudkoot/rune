@@ -1,5 +1,5 @@
-(* libraries: test/unit color geom2d geom3d math image font draw svg svg/draw pdf pdf/draw plot *)
-(* M17 performance benchmark suite for lib/geom3d, lib/math, lib/font, lib/draw,
+(* libraries: test/unit color geom2d geom3d math/float math/stats image font draw svg svg/draw pdf pdf/draw plot *)
+(* M17 performance benchmark suite for lib/geom3d, lib/math/float, lib/math/stats, lib/font, lib/draw,
    lib/svg (SvgDraw), lib/pdf (PdfDraw), and lib/plot.
 
    Default invocation (no --bench argument) runs a fast (< 2s) unit-test suite

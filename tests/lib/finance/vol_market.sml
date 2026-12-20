@@ -1,4 +1,4 @@
-(* libraries: test/unit random digest calendar math finance *)
+(* libraries: test/unit random digest calendar math/float math/stats finance *)
 (* Unit tests for Market (fixings, PSD correlations & Higham 2002 repair,
    FX spot graph & forwards, equity forwards, recipes, cycle detection,
    Sha256 component fingerprints, selective applyBump, rollAsOf) and

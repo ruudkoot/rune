@@ -1,8 +1,8 @@
-(* Pure-SML 7-Oracle External Differential Conformance Runner for lib/realinf
+(* Pure-SML 7-Oracle External Differential Conformance Runner for lib/math/realinf
    (docs/plans/lib/realinf.md, M14).
 
    Verifies 14 live differential conformance cases comparing live Rune
-   lib/realinf execution against seven independent host-installed mathematical
+   lib/math/realinf execution against seven independent host-installed mathematical
    oracles:
      1. FLINT 3.0.1 / Arb (arb, acb, arf, arb_mat, acb_mat, acb_calc, fmpz_mat_lll)
      2. PARI/GP 2.15.4 (/usr/bin/gp -q)

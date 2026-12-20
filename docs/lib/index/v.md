@@ -124,7 +124,7 @@
 - `variableOf` (val): [XPATH](../xpath/sig/XPATH.md#val-variableof) (`xpath`)
 - `variables` (val): [HS_MATCH](../language/haskell/sig/HS_MATCH.md#val-variables) (`language/haskell`)
 - `VariableTypeValueField` (con): [ASN1_SCHEMA](../asn1/sig/ASN1_SCHEMA.md#con-variabletypevaluefield) (`asn1`)
-- `variance` (val): [DIST](../math/sig/DIST.md#val-variance) (`math`)
+- `variance` (val): [DIST](../math/stats/sig/DIST.md#val-variance) (`math/stats`)
 - `variant` (type): [BINFMT_AR](../binfmt/sig/BINFMT_AR.md#type-variant) (`binfmt`), [OPC_PROPS](../opc/sig/OPC_PROPS.md#type-variant) (`opc`)
 - `variant` (val): [TERM](../logic/sig/TERM.md#val-variant) (`logic`)
 - `variantToString` (val): [MATHML_OP_DICT](../mathml/sig/MATHML_OP_DICT.md#val-varianttostring) (`mathml`)

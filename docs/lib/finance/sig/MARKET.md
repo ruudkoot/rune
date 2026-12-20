@@ -319,7 +319,7 @@ val correlationOf : correlation_matrix * string * string -> real
 val correlationMatrix : correlation_matrix -> LinAlg.mat
 ```
 
-`correlationMatrix cm` returns the dense [`LinAlg.mat`](../../math/sig/LIN_ALG.md#type-mat) view of `cm`.
+`correlationMatrix cm` returns the dense [`LinAlg.mat`](../../math/float/sig/LIN_ALG.md#type-mat) view of `cm`.
 
 ### <a name="val-choleskyfactor"></a>`choleskyFactor`
 

@@ -1,2 +1,2 @@
-libraries rational realinf end
+libraries rational math/realinf end
 files constants_cancellation_and_precision.sml end

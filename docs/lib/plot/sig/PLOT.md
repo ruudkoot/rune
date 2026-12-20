@@ -705,7 +705,7 @@ val odePhase2d : {
 } * (real * real -> real * real) -> layer2d
 ```
 
-`odePhase2d (cfg, rhs)` integrates autonomous 2D ODE trajectories from `#initials cfg` via [`Ode.solveIvp`](../../math/sig/ODE.md#val-solveivp).
+`odePhase2d (cfg, rhs)` integrates autonomous 2D ODE trajectories from `#initials cfg` via [`Ode.solveIvp`](../../math/float/sig/ODE.md#val-solveivp).
 
 ![Damped pendulum phase portrait integrated with Ode.solveIvp over a direction field.](../fig/PLOT-val-odephase2d.svg)
 
@@ -1006,7 +1006,7 @@ val odeTrajectory3d : {
 } * (real * Geom3d.point3 -> Geom3d.vec3) -> layer3d
 ```
 
-`odeTrajectory3d (cfg, rhs)` integrates 3D ODE trajectories from `#initials cfg` via [`Ode.solveIvp`](../../math/sig/ODE.md#val-solveivp).
+`odeTrajectory3d (cfg, rhs)` integrates 3D ODE trajectories from `#initials cfg` via [`Ode.solveIvp`](../../math/float/sig/ODE.md#val-solveivp).
 
 ![Lorenz strange attractor trajectory integrated via Ode.solveIvp.](../fig/PLOT-val-odetrajectory3d.svg)
 
@@ -1333,7 +1333,7 @@ val textAnnot : {x : real, y : real, text : string} -> layer2d
 val histogram : {bins : Stats.bin_rule, density : bool} -> real vector -> layer2d
 ```
 
-`histogram cfg xs` bins `xs` with [`Stats.histogram`](../../math/sig/STATS.md#val-histogram) and plots count or density bars.
+`histogram cfg xs` bins `xs` with [`Stats.histogram`](../../math/stats/sig/STATS.md#val-histogram) and plots count or density bars.
 
 ![Density-normalized histogram using the FreedmanDiaconis bin-width rule.](../fig/PLOT-val-histogram.svg)
 
@@ -1371,7 +1371,7 @@ end
 val freqPoly : {bins : Stats.bin_rule, density : bool} -> real vector -> layer2d
 ```
 
-`freqPoly cfg xs` plots a frequency polygon connecting the midpoints of [`Stats.histogram`](../../math/sig/STATS.md#val-histogram) bins.
+`freqPoly cfg xs` plots a frequency polygon connecting the midpoints of [`Stats.histogram`](../../math/stats/sig/STATS.md#val-histogram) bins.
 
 ![Frequency polygon tracing bin midpoints over a faint reference histogram.](../fig/PLOT-val-freqpoly.svg)
 
@@ -1412,7 +1412,7 @@ end
 val kde : {bandwidth : Stats.bw_rule, filled : bool} -> real vector -> layer2d
 ```
 
-`kde cfg xs` plots a 1D kernel density estimate computed via [`Stats.kde1d`](../../math/sig/STATS.md#val-kde1d), optionally filled.
+`kde cfg xs` plots a 1D kernel density estimate computed via [`Stats.kde1d`](../../math/stats/sig/STATS.md#val-kde1d), optionally filled.
 
 ![Filled 1D kernel density estimate of a bimodal sample using SheatherJones bandwidth.](../fig/PLOT-val-kde.svg)
 
@@ -1451,7 +1451,7 @@ end
 val kde2dContour : {grid : int * int, levels : int, filled : bool} -> real vector * real vector -> layer2d
 ```
 
-`kde2dContour cfg (xs, ys)` computes a 2D KDE via [`Stats.kde2d`](../../math/sig/STATS.md#val-kde2d) and plots contours or filled bands.
+`kde2dContour cfg (xs, ys)` computes a 2D KDE via [`Stats.kde2d`](../../math/stats/sig/STATS.md#val-kde2d) and plots contours or filled bands.
 
 ![Filled 2D kernel density contours for a bimodal bivariate distribution.](../fig/PLOT-val-kde2dcontour.svg)
 
@@ -1908,7 +1908,7 @@ end
 val smoothOls : {showCi95 : bool} -> (real * real) vector -> layer2d
 ```
 
-`smoothOls cfg pts` fits [`Stats.ols`](../../math/sig/STATS.md#val-ols) and draws the regression line with optional 95% confidence band.
+`smoothOls cfg pts` fits [`Stats.ols`](../../math/stats/sig/STATS.md#val-ols) and draws the regression line with optional 95% confidence band.
 
 ![Ordinary least-squares regression line with 95% confidence interval band over scattered points.](../fig/PLOT-val-smoothols.svg)
 
@@ -1949,7 +1949,7 @@ end
 val smoothPoly : {degree : int, showCi95 : bool} -> (real * real) vector -> layer2d
 ```
 
-`smoothPoly cfg pts` fits [`Stats.polyFit`](../../math/sig/STATS.md#val-polyfit) of `#degree cfg` with optional 95% confidence band.
+`smoothPoly cfg pts` fits [`Stats.polyFit`](../../math/stats/sig/STATS.md#val-polyfit) of `#degree cfg` with optional 95% confidence band.
 
 ![Cubic polynomial regression (degree = 3) with 95% confidence band.](../fig/PLOT-val-smoothpoly.svg)
 
@@ -1991,7 +1991,7 @@ end
 val smoothLoess : {span : real, degree : int, showCi95 : bool} -> (real * real) vector -> layer2d
 ```
 
-`smoothLoess cfg pts` fits Cleveland [`Stats.loess`](../../math/sig/STATS.md#val-loess) with optional pointwise 95% confidence band.
+`smoothLoess cfg pts` fits Cleveland [`Stats.loess`](../../math/stats/sig/STATS.md#val-loess) with optional pointwise 95% confidence band.
 
 ![Cleveland LOESS local regression curve with pointwise 95% confidence band.](../fig/PLOT-val-smoothloess.svg)
 

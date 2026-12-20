@@ -1,0 +1,13 @@
+name	kind	signature	realisations	status	origin	source
+COMPLEX	signature			required	declared	lib/math/float/complex_sig.sml
+LIN_ALG	signature			required	declared	lib/math/float/linalg_sig.sml
+ODE	signature			required	declared	lib/math/float/ode_sig.sml
+OPTIMIZE	signature			required	declared	lib/math/float/optimize_sig.sml
+SPECIAL	signature			required	declared	lib/math/float/special_sig.sml
+SPLINE	signature			required	declared	lib/math/float/spline_sig.sml
+Complex	structure	COMPLEX		required	claimed	lib/math/float/complex.sml
+LinAlg	structure	LIN_ALG		required	claimed	lib/math/float/linalg.sml
+Ode	structure	ODE		required	claimed	lib/math/float/ode.sml
+Optimize	structure	OPTIMIZE		required	claimed	lib/math/float/optimize.sml
+Special	structure	SPECIAL		required	claimed	lib/math/float/special.sml
+Spline	structure	SPLINE		required	claimed	lib/math/float/spline.sml

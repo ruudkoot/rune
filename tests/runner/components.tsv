@@ -421,8 +421,10 @@ lib/markdown/frontmatter/*	markdown/frontmatter
 lib/markdown/*	markdown
 tests/lib/markdown/*	markdown
 examples/markdown/*	markdown
-lib/math/*	math
-tests/lib/math/*	math
+lib/math/float/*	math/float
+tests/lib/math/float/*	math/float
+lib/math/stats/*	math/stats
+tests/lib/math/stats/*	math/stats
 lib/net/*	net
 tests/lib/net/*	net
 examples/net/*	net
@@ -467,10 +469,10 @@ lib/random/*	random
 tests/lib/random/*	random
 lib/rational/*	rational
 tests/lib/rational/*	rational
-lib/realinf/*	realinf
-tests/lib/realinf/*	realinf
-examples/realinf/*	realinf
-tests/runner/realinf*	realinf
+lib/math/realinf/*	math/realinf
+tests/lib/math/realinf/*	math/realinf
+examples/realinf/*	math/realinf
+tests/runner/realinf*	math/realinf
 lib/regex/*	regex
 tests/lib/regex/*	regex
 lib/relation/*	relation

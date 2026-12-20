@@ -1,4 +1,4 @@
-(* libraries: test/unit collections binary unicode digest rational math random json *)
+(* libraries: test/unit collections binary unicode digest rational math/float random json *)
 (* Unit, export-completeness, immutability, CPS, error-condition, and 3-way
    differential oracle tests (chezscheme, plt-r6rs, guile) for Milestone M22:
    - (rnrs lists (6))

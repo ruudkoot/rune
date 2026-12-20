@@ -1,2 +1,2 @@
-libraries color geom2d math opentype image png tiff svg svg/draw pdf pdf/draw font draw plot end
+libraries color geom2d math/float math/stats opentype image png tiff svg svg/draw pdf pdf/draw font draw plot end
 files stats_gallery.sml end

@@ -4,7 +4,7 @@
    Shares `runtime.build` and library units identically with
    `support_layer.build` via `--cache-dir lib/cache`, adding `syntax`, `core`,
    `expand`, `ScmEvalBridge`, and `ScmEvalEntry`. *)
-libraries collections binary unicode rational math sexpr end
+libraries collections binary unicode rational math/float sexpr end
 use runtime.build
 use ../syntax/syntax.build
 use ../core/core.build

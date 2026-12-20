@@ -1,5 +1,5 @@
 (* Standalone Rune-only example: R/ggplot2-grade statistical publication gallery
-   combining lib/math (Dist, Stats) and pure-native lib/plot (Plot, PlotStat):
+   combining lib/math/stats (Dist, Stats) and pure-native lib/plot (Plot, PlotStat):
      - Typed polymorphic 'row dataset with PlotStat.scatterBy, smoothOlsBy,
        smoothLoessBy, boxplotBy (notched), violinBy, and facetWrap small multiples
      - 2x3 gallery: Scatter+OLS+LOESS CI ribbons, Histogram+KDE+Rug, Notched
@@ -246,7 +246,7 @@ struct
       val allZ = Vector.map #z ds
       val allXY = Vector.map (fn r => (#x r, #y r)) ds
 
-      (* 1. Direct lib/math Dist & Stats quantitative verification. *)
+      (* 1. Direct lib/math/stats Dist & Stats quantitative verification. *)
       val stdNorm = Dist.Normal {mu = 0.0, sigma = 1.0}
       val q975 = Dist.quantile stdNorm 0.975
       val () = need (approx (1.0e~12, q975, 1.959963984540054)

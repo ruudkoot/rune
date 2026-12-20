@@ -5,7 +5,7 @@
    MDX parser/evaluator with SCOPE/SOLVE_ORDER, DRILLTHROUGH, immutable UPDATE
    CUBE writeback, role security, Mondrian XML / XMLA 1.1 codecs, and REPL
    pivot formatting (docs/plans/lib/cube.md). *)
-requires collections unicode pretty checksum json xml calendar math rational sqlite csv relation formula source end
+requires collections unicode pretty checksum json xml calendar math/float math/stats rational sqlite csv relation formula source end
 exports (signature CUBE_VAL, structure CubeVal,
          signature CUBE_DIM, structure CubeDim,
          signature CUBE_SCHEMA, structure CubeSchema,

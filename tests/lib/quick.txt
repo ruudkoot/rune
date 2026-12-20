@@ -7,7 +7,7 @@
 # Measured in make quick of 2026-12-12 at -j 12 (the testing-time roadmap's M7, brief 2's Part A): with every test of
 # the tier as it was (load 13 to 30), then with this list (load 5 to 14), where a library's test ran alone and so paid
 # for compiling the library. Out for 5 s or more in either: bdd, exif, icc, image, jupyter, language/haskell, opentype,
-# pdf, realinf, sqlite, uri, zmtp (5.0 to 6.7 s the second time); and for no test under 5 s the first time: asn1,
+# pdf, math/realinf, sqlite, uri, zmtp (5.0 to 6.7 s the second time); and for no test under 5 s the first time: asn1,
 # compiler, dap, draw, fd, finance, ini, jpeg, markdown, plot, png, sgml, terminal, test/runner, tiff, toy, xinclude,
 # xlink, xml, xpath, xproc, xquery, xsd, xslt, yaml.
 #
@@ -34,7 +34,7 @@ jsonrpc/jsonrpc  (4.6, 4.4)
 language/c/frontend  (3.0, 3.8)
 logic/signature_term_test  (4.7, 5.0)
 lsp/uri  (3.3, 4.7)
-math/optimize  (3.3, 4.4)
+math/float/optimize  (3.3, 4.4)
 pretty/pretty  (4.5, 4.1)
 random-kat  (2.9, 2.7)
 rational/rational  (3.2, 4.9)

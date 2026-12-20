@@ -461,7 +461,7 @@ type runtime_hooks = {
 ```
 
 Dynamic state adapter linking `CATCH`, `HANDLER-BIND`, `RESTART-BIND`,
-and [`SPECIAL`](../../../math/sig/SPECIAL.md) bindings to an external runtime when embedded (M10).
+and [`SPECIAL`](../../../math/float/sig/SPECIAL.md) bindings to an external runtime when embedded (M10).
 
 | Field | Type | Description |
 | --- | --- | --- |

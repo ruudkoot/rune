@@ -87,7 +87,7 @@ Under `--language=ansi`:
   `BIGNUM` (`IntInf.int`), canonical exact `RATIO` (`lib/rational`, including
   exact `Rational.rationalizeExact`), **two distinct IEEE-754 float formats**
   (`SHORT-FLOAT = SINGLE-FLOAT` binary32 and `DOUBLE-FLOAT = LONG-FLOAT`
-  binary64), and canonical rectangular `COMPLEX` (`lib/math` `Complex` with
+  binary64), and canonical rectangular `COMPLEX` (`lib/math/float` `Complex` with
   CLHS §12.1.5.3 branch cuts preserving `-0.0`).
 - Identity-bearing runtime values carry deterministic monotonic GC-safe
   `obj_id` stamps (never raw heap pointers), keeping `EQ`/`EQL`/`EQUAL`/`EQUALP`
@@ -249,7 +249,7 @@ Compiled Common Lisp programs combine up to four prebuilt artifacts:
    Contains `ClVal`, `ClNum`, `ClEqual`, `ClSpecial`, `ClControl`, `ClArray`,
    `ClHashtab`, `ClSubtype` (Baker/BDD `SUBTYPEP`), `ClClosRt`, `ClPathname`,
    `ClStream`, `ClPrims`, and `ClSupport` over `lib/{collections,binary,unicode,
-   digest,rational,math,bdd,random}`.
+   digest,rational,math/float,bdd,random}`.
 2. **On-demand eval/compile layer (`bin/rlisp.eval.layer`):** Built from
    `lib/language/lisp/runtime/eval_runtime.build` (`ClReader`, `ClPackage`,
    `ClExpand`, `ClCore`, `ClFasl`, `ClInterp`, `ClEvalBridge`, `eval_entry.sml`)

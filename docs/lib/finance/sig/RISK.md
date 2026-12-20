@@ -423,7 +423,7 @@ val vegaMatrix : sensitivity vector * string -> {
 }
 ```
 
-`vegaMatrix (risks, surfaceId)` pivots surface Vega sensitivities for `surfaceId` into an expiry-by-strike [`LinAlg.mat`](../../math/sig/LIN_ALG.md#type-mat).
+`vegaMatrix (risks, surfaceId)` pivots surface Vega sensitivities for `surfaceId` into an expiry-by-strike [`LinAlg.mat`](../../math/float/sig/LIN_ALG.md#type-mat).
 
 | Field | Type | Description |
 | --- | --- | --- |

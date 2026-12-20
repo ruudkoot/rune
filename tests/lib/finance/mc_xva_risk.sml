@@ -1,4 +1,4 @@
-(* libraries: test/unit random digest calendar math finance *)
+(* libraries: test/unit random digest calendar math/float math/stats finance *)
 (* Unit tests for Milestones M10 (Xva) and M11 (Risk) of lib/finance
    (docs/plans/lib/finance.md). *)
 structure FinanceXvaRiskTests =

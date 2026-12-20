@@ -19,11 +19,11 @@ structure MathmlEval :> MATHML_EVAL
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`MathmlEval`](../str/MathmlEval.md) | MathmlEval: Multi-domain exact/certified Content MathML evaluator over Rational, Complex, RealBall (lib/realinf), vectors/matrices/sets/logic, plus symbolic differentiation and simplification (docs/plans/lib/mathml.md, M5). | [lib/mathml/eval/mathml\_eval.sml](../../../../lib/mathml/eval/mathml_eval.sml) |
+| [`MathmlEval`](../str/MathmlEval.md) | MathmlEval: Multi-domain exact/certified Content MathML evaluator over Rational, Complex, RealBall (lib/math/realinf), vectors/matrices/sets/logic, plus symbolic differentiation and simplification (docs/plans/lib/mathml.md, M5). | [lib/mathml/eval/mathml\_eval.sml](../../../../lib/mathml/eval/mathml_eval.sml) |
 
 Symbolic and certified multi-domain Content MathML evaluator bridging
-`lib/rational` ([`Rational`](../../rational/str/Rational.md)), `lib/math` ([`Complex`](../../math/str/Complex.md)), `lib/realinf`
-([`RealBall`](../../realinf/str/RealBall.md) arbitrary-precision ball arithmetic), and boolean logic, plus
+`lib/rational` ([`Rational`](../../rational/str/Rational.md)), `lib/math/float` ([`Complex`](../../math/float/str/Complex.md)), `lib/math/realinf`
+([`RealBall`](../../math/realinf/str/RealBall.md) arbitrary-precision ball arithmetic), and boolean logic, plus
 symbolic differentiation and algebraic simplification.
 
 ## Interface
@@ -70,7 +70,7 @@ datatype value =
   | VSet of value list
 ```
 
-Evaluation result spanning exact integers/rationals, IEEE reals/complex, certified [`RealBall`](../../realinf/str/RealBall.md), vectors, matrices, sets, and booleans.
+Evaluation result spanning exact integers/rationals, IEEE reals/complex, certified [`RealBall`](../../math/realinf/str/RealBall.md), vectors, matrices, sets, and booleans.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ type eval_config = {
 }
 ```
 
-Evaluation configuration: variable environment, ball precision in bits (`0` \= exact/IEEE mode, `> 0` \= certified [`RealBall`](../../realinf/str/RealBall.md) mode), and step cap.
+Evaluation configuration: variable environment, ball precision in bits (`0` \= exact/IEEE mode, `> 0` \= certified [`RealBall`](../../math/realinf/str/RealBall.md) mode), and step cap.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -126,7 +126,7 @@ val eval : eval_config -> MathmlTypes.node -> value
 val evalBall : {env : (string * RealBall.t) list, precisionBits : int, limits : MathmlLimits.limits} -> MathmlTypes.node -> RealBall.t
 ```
 
-`evalBall {env, precisionBits, limits} node` evaluates `node` directly into a certified [`RealBall.t`](../../realinf/sig/REAL_BALL.md#type-t) enclosure at `precisionBits` bits of precision.
+`evalBall {env, precisionBits, limits} node` evaluates `node` directly into a certified [`RealBall.t`](../../math/realinf/sig/REAL_BALL.md#type-t) enclosure at `precisionBits` bits of precision.
 
 | Field | Type | Description |
 | --- | --- | --- |

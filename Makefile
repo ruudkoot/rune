@@ -365,8 +365,8 @@ all: vm boot runedoc runeopt runeffi basis-cache
 # file: every compile derives it from the library's build file and its
 # sources, and keeps it in its store (LibraryIndex; docs/build.md).
 # the libraries of docs/plans/repl.md (The libraries)
-REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt color geom2d geom3d math css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar plot finance logic rational realinf bdd simplex fd sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html
-DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval
+REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt color geom2d geom3d math/float math/stats css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar plot finance logic rational math/realinf bdd simplex fd sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html
+DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval math/float math/stats math/realinf
 DOC_LIBS := $(filter-out $(DOCS_DEDICATED_LIBS),$(REPL_LIBS)) compiler
 ARTIFACT_LIBS := plot
 
@@ -1001,7 +1001,7 @@ bin/rscheme.rbc: $(RUNE) rscheme.build $(SOURCES_RSCHEME) src/main/rune-hooks.sm
 	@mkdir -p bin
 	$(RUNE) --build rscheme.build -o $@
 	touch $@
-RSCHEME_SUPPORT_SRCS := $(filter-out lib/language/scheme/runtime/scm_eval_bridge.sml lib/language/scheme/runtime/eval_entry.sml,$(wildcard lib/collections/*.sml lib/binary/*.sml lib/unicode/*.sml lib/rational/*.sml lib/math/*.sml lib/language/scheme/runtime/*.sml))
+RSCHEME_SUPPORT_SRCS := $(filter-out lib/language/scheme/runtime/scm_eval_bridge.sml lib/language/scheme/runtime/eval_entry.sml,$(wildcard lib/collections/*.sml lib/binary/*.sml lib/unicode/*.sml lib/rational/*.sml lib/math/float/*.sml lib/language/scheme/runtime/*.sml))
 bin/rscheme.support.layer/.done: $(RUNE) $(RSCHEME_SUPPORT_SRCS) lib/language/scheme/runtime/runtime.build lib/language/scheme/runtime/support_layer.build | lib/cache/made
 	@mkdir -p bin/rscheme.support.layer/registers bin/rscheme.support.layer/stack build/rscheme-support
 	$(RUNE) --units --cache-dir lib/cache --emit-units bin/rscheme.support.layer/registers --build lib/language/scheme/runtime/support_layer.build -o build/rscheme-support/support.reg.rbc
@@ -1051,7 +1051,7 @@ bin/rlisp.rbc: $(RUNE) rlisp.build $(SOURCES_RLISP) src/main/rune-hooks.sml src/
 	@mkdir -p bin
 	$(RUNE) --build rlisp.build -o $@
 	touch $@
-RLISP_SUPPORT_SRCS := $(filter-out lib/language/lisp/runtime/cl_eval_bridge_sig.sml lib/language/lisp/runtime/cl_eval_bridge.sml lib/language/lisp/runtime/eval_entry.sml,$(wildcard lib/collections/*.sml lib/binary/*.sml lib/unicode/*.sml lib/rational/*.sml lib/math/*.sml lib/bdd/*.sml lib/random/*.sml lib/language/lisp/pkg/*.sml lib/language/lisp/runtime/*.sml))
+RLISP_SUPPORT_SRCS := $(filter-out lib/language/lisp/runtime/cl_eval_bridge_sig.sml lib/language/lisp/runtime/cl_eval_bridge.sml lib/language/lisp/runtime/eval_entry.sml,$(wildcard lib/collections/*.sml lib/binary/*.sml lib/unicode/*.sml lib/rational/*.sml lib/math/float/*.sml lib/bdd/*.sml lib/random/*.sml lib/language/lisp/pkg/*.sml lib/language/lisp/runtime/*.sml))
 bin/rlisp.support.layer/.done: $(RUNE) $(RLISP_SUPPORT_SRCS) lib/language/lisp/runtime/runtime.build lib/language/lisp/runtime/support_layer.build | lib/cache/made
 	@mkdir -p bin/rlisp.support.layer/registers bin/rlisp.support.layer/stack build/rlisp-support
 	$(RUNE) --units --cache-dir lib/cache --emit-units bin/rlisp.support.layer/registers --build lib/language/lisp/runtime/support_layer.build -o build/rlisp-support/support.reg.rbc
@@ -1999,6 +1999,9 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_PDF_XMP) --check
 	$(RUNEDOC) $(DOCS_MATHML_DRAW) --check
 	$(RUNEDOC) $(DOCS_MATHML_EVAL) --check
+	$(RUNEDOC) $(DOCS_MATH_FLOAT) --check
+	$(RUNEDOC) $(DOCS_MATH_STATS) --check
+	$(RUNEDOC) $(DOCS_MATH_REALINF) --check
 	$(foreach l,$(DOC_LIBS),$(RUNEDOC) $(call docs_lib,$(l)) $(if $(and $(filter $(l),$(ARTIFACT_LIBS)),$(wildcard docs/lib/$(l)/artifacts.tsv)),--artifacts-dir docs/lib/$(l),) --check &&) true
 	$(RUNEDOC) $(DOCS_OVERVIEW) --check
 	$(RUNEDOC) --palette docs/lib/palette --check
@@ -2077,8 +2080,14 @@ DOCS_MATHML_DRAW := --lib lib --library mathml/draw --out docs/lib/mathml-draw -
                     --library-docs mathml ../mathml --library-docs unicode ../unicode --library-docs xml ../xml --library-docs css ../css --library-docs color ../color --library-docs geom2d ../geom2d --library-docs opentype ../opentype --library-docs image ../image --library-docs font ../font --library-docs draw ../draw --library-docs svg ../svg --library-docs svg/draw ../svg-draw \
                     --conventions ../conventions.md
 DOCS_MATHML_EVAL := --lib lib --library mathml/eval --out docs/lib/mathml-eval --basis-docs ../basis \
-                    --library-docs mathml ../mathml --library-docs unicode ../unicode --library-docs rational ../rational --library-docs math ../math --library-docs realinf ../realinf \
+                    --library-docs mathml ../mathml --library-docs unicode ../unicode --library-docs rational ../rational --library-docs math/float ../math/float --library-docs math/realinf ../math/realinf \
                     --conventions ../conventions.md
+DOCS_MATH_FLOAT := --lib lib --library math/float --out docs/lib/math/float --basis-docs ../../basis \
+                   --library-docs collections ../../collections --conventions ../../conventions.md
+DOCS_MATH_STATS := --lib lib --library math/stats --out docs/lib/math/stats --basis-docs ../../basis \
+                   --library-docs collections ../../collections --library-docs math/float ../float --conventions ../../conventions.md
+DOCS_MATH_REALINF := --lib lib --library math/realinf --out docs/lib/math/realinf --basis-docs ../../basis \
+                     --library-docs rational ../../rational --library-docs collections ../../collections --conventions ../../conventions.md
 DOCS_WIN32_MODEL := --lib lib --library ffi/win32/model --out docs/lib/ffi/win32/model --basis-docs ../../../basis \
                     --library-docs ffi/win32/common ../common --library-docs unicode ../../../unicode \
                     --conventions ../../../conventions.md
@@ -2130,13 +2139,13 @@ DOCS_PROLOG := --lib lib --library language/prolog --out docs/lib/language/prolo
 DOCS_SCHEME := --lib lib --library language/scheme --out docs/lib/language/scheme --basis-docs ../../basis \
                --library-docs collections ../../collections --library-docs binary ../../binary \
                --library-docs unicode ../../unicode --library-docs rational ../../rational \
-               --library-docs math ../../math --library-docs sexpr ../../sexpr \
+               --library-docs math/float ../../math/float --library-docs sexpr ../../sexpr \
                --conventions ../../conventions.md
 # rlisp's front end, expander, Core IR, and runtime (docs/plans/language/lisp.md)
 DOCS_LISP := --lib lib --library language/lisp --out docs/lib/language/lisp --basis-docs ../../basis \
              --library-docs collections ../../collections --library-docs binary ../../binary \
              --library-docs unicode ../../unicode --library-docs rational ../../rational \
-             --library-docs math ../../math --library-docs bdd ../../bdd --library-docs random ../../random \
+             --library-docs math/float ../../math/float --library-docs bdd ../../bdd --library-docs random ../../random \
              --library-docs io ../../io --library-docs sexpr ../../sexpr \
              --conventions ../../conventions.md
 # the libraries of docs/plans/repl.md (The libraries), each in
@@ -2172,7 +2181,7 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter 7z,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs digest ../digest --library-docs random ../random --library-docs checksum ../checksum --library-docs calendar ../calendar --library-docs compress ../compress --library-docs pretty ../pretty --library-docs io ../io --library-docs archive ../archive --library-docs crypto ../crypto) \
            $(if $(filter tar,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs calendar ../calendar --library-docs compress ../compress --library-docs pretty ../pretty --library-docs io ../io --library-docs archive ../archive) \
            $(if $(filter xmldsig,$(1)),--library-docs binary ../binary --library-docs unicode ../unicode --library-docs digest ../digest --library-docs calendar ../calendar --library-docs xml ../xml --library-docs crypto ../crypto --library-docs pki ../pki) \
-           $(if $(filter formula,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs calendar ../calendar --library-docs math ../math) \
+           $(if $(filter formula,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs calendar ../calendar --library-docs math/stats ../math/stats) \
            $(if $(filter opc,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs uri ../uri --library-docs digest ../digest --library-docs random ../random --library-docs calendar ../calendar --library-docs pretty ../pretty --library-docs io ../io --library-docs crypto ../crypto --library-docs archive ../archive --library-docs zip ../zip --library-docs xml ../xml --library-docs xmldsig ../xmldsig) \
            $(if $(filter ooxml,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs calendar ../calendar --library-docs pretty ../pretty --library-docs xml ../xml --library-docs xsd ../xsd --library-docs color ../color --library-docs geom2d ../geom2d --library-docs image ../image --library-docs zip ../zip --library-docs opc ../opc --library-docs mathml ../mathml --library-docs formula ../formula) \
            $(if $(filter odf,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs calendar ../calendar --library-docs pretty ../pretty --library-docs xml ../xml --library-docs svg ../svg --library-docs color ../color --library-docs geom2d ../geom2d --library-docs geom3d ../geom3d --library-docs image ../image --library-docs zip ../zip --library-docs xmldsig ../xmldsig --library-docs relaxng ../relaxng --library-docs mathml ../mathml --library-docs formula ../formula --library-docs odf/package ../odf-package) \
@@ -2181,7 +2190,7 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter riff,$(1)),--library-docs binary ../binary --library-docs encoding ../encoding) \
            $(if $(filter ogg,$(1)),--library-docs binary ../binary --library-docs unicode ../unicode --library-docs checksum ../checksum) \
            $(if $(filter midi,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs pretty ../pretty --library-docs json ../json --library-docs xml ../xml --library-docs rational ../rational --library-docs riff ../riff --library-docs io ../io) \
-           $(if $(filter audio,$(1)),--library-docs binary ../binary --library-docs random ../random --library-docs rational ../rational --library-docs math ../math) \
+           $(if $(filter audio,$(1)),--library-docs binary ../binary --library-docs random ../random --library-docs rational ../rational --library-docs math/float ../math/float) \
            $(if $(filter wav,$(1)),--library-docs binary ../binary --library-docs io ../io --library-docs riff ../riff --library-docs audio ../audio) \
            $(if $(filter flac,$(1)),--library-docs binary ../binary --library-docs io ../io --library-docs unicode ../unicode --library-docs digest ../digest --library-docs checksum ../checksum --library-docs ogg ../ogg --library-docs audio ../audio) \
            $(if $(filter binfmt,$(1)),--library-docs binary ../binary --library-docs unicode ../unicode --library-docs digest ../digest --library-docs compress ../compress --library-docs pretty ../pretty --library-docs json ../json) \
@@ -2198,7 +2207,6 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter xproc,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs regex ../regex --library-docs binary ../binary --library-docs digest ../digest --library-docs encoding ../encoding --library-docs uri ../uri --library-docs json ../json --library-docs xml ../xml --library-docs xinclude ../xinclude --library-docs xdm ../xdm --library-docs xpath ../xpath --library-docs xsd ../xsd --library-docs relaxng ../relaxng --library-docs xquery ../xquery --library-docs xslt ../xslt) \
            $(if $(filter color,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode) \
            $(if $(filter geom3d,$(1)),--library-docs geom2d ../geom2d) \
-           $(if $(filter math,$(1)),--library-docs collections ../collections) \
            $(if $(filter css,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs pretty ../pretty --library-docs color ../color --library-docs source ../source --library-docs io ../io) \
            $(if $(filter html,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs entities ../entities --library-docs pretty ../pretty --library-docs xml ../xml --library-docs uri ../uri --library-docs css ../css --library-docs source ../source --library-docs io ../io) \
            $(if $(filter icc,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs digest ../digest --library-docs color ../color --library-docs encoding ../encoding) \
@@ -2212,14 +2220,13 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter svg,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs uri ../uri --library-docs pretty ../pretty --library-docs compress ../compress --library-docs xml ../xml --library-docs xlink ../xlink --library-docs color ../color --library-docs geom2d ../geom2d --library-docs css ../css --library-docs io ../io) \
            $(if $(filter pdf,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs digest ../digest --library-docs compress ../compress --library-docs xml ../xml --library-docs color ../color --library-docs geom2d ../geom2d --library-docs icc ../icc --library-docs image ../image --library-docs jpeg ../jpeg --library-docs tiff ../tiff --library-docs opentype ../opentype --library-docs pretty ../pretty --library-docs io ../io) \
            $(if $(filter calendar,$(1)),--library-docs collections ../collections --library-docs binary ../binary --library-docs rational ../rational --library-docs unicode ../unicode --library-docs io ../io) \
-           $(if $(filter plot,$(1)),--library-docs collections ../collections --library-docs random ../random --library-docs color ../color --library-docs geom2d ../geom2d --library-docs geom3d ../geom3d --library-docs math ../math --library-docs font ../font --library-docs image ../image --library-docs draw ../draw --library-docs calendar ../calendar) \
-           $(if $(filter finance,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs random ../random --library-docs checksum ../checksum --library-docs digest ../digest --library-docs math ../math --library-docs calendar ../calendar) \
+           $(if $(filter plot,$(1)),--library-docs collections ../collections --library-docs random ../random --library-docs color ../color --library-docs geom2d ../geom2d --library-docs geom3d ../geom3d --library-docs math/float ../math/float --library-docs math/stats ../math/stats --library-docs font ../font --library-docs image ../image --library-docs draw ../draw --library-docs calendar ../calendar) \
+           $(if $(filter finance,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs random ../random --library-docs checksum ../checksum --library-docs digest ../digest --library-docs math/float ../math/float --library-docs math/stats ../math/stats --library-docs calendar ../calendar) \
            $(if $(filter logic,$(1)),--library-docs collections ../collections --library-docs binary ../binary --library-docs unicode ../unicode --library-docs pretty ../pretty --library-docs digest ../digest --library-docs rational ../rational --library-docs bdd ../bdd --library-docs source ../source) \
-           $(if $(filter realinf,$(1)),--library-docs rational ../rational --library-docs collections ../collections) \
            $(if $(filter sqlite,$(1)),--library-docs collections ../collections --library-docs binary ../binary --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs json ../json --library-docs calendar ../calendar --library-docs random ../random --library-docs pretty ../pretty --library-docs regex ../regex --library-docs uri ../uri --library-docs source ../source --library-docs io ../io) \
            $(if $(filter csv,$(1)),--library-docs collections ../collections --library-docs source ../source --library-docs io ../io) \
            $(if $(filter relation,$(1)),--library-docs collections ../collections --library-docs pretty ../pretty --library-docs random ../random --library-docs json ../json --library-docs calendar ../calendar --library-docs rational ../rational --library-docs sqlite ../sqlite --library-docs csv ../csv --library-docs io ../io --library-docs binary ../binary --library-docs checksum ../checksum --library-docs unicode ../unicode) \
-           $(if $(filter cube,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs pretty ../pretty --library-docs checksum ../checksum --library-docs json ../json --library-docs xml ../xml --library-docs calendar ../calendar --library-docs math ../math --library-docs rational ../rational --library-docs sqlite ../sqlite --library-docs csv ../csv --library-docs relation ../relation --library-docs formula ../formula --library-docs source ../source) \
+           $(if $(filter cube,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs pretty ../pretty --library-docs checksum ../checksum --library-docs json ../json --library-docs xml ../xml --library-docs calendar ../calendar --library-docs math/float ../math/float --library-docs math/stats ../math/stats --library-docs rational ../rational --library-docs sqlite ../sqlite --library-docs csv ../csv --library-docs relation ../relation --library-docs formula ../formula --library-docs source ../source) \
            $(if $(filter yaml,$(1)),--library-docs collections ../collections --library-docs binary ../binary --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs json ../json --library-docs pretty ../pretty --library-docs calendar ../calendar --library-docs source ../source --library-docs io ../io) \
            $(if $(filter toml,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs json ../json --library-docs pretty ../pretty --library-docs calendar ../calendar --library-docs source ../source --library-docs io ../io) \
            $(if $(filter ini,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs pretty ../pretty --library-docs json ../json --library-docs source ../source --library-docs io ../io) \
@@ -2349,9 +2356,10 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page rdf/sqlite rdf-sqlite \
 	--library-page relation \
 	--library-page cube \
-	--library-page math \
+	--library-page math/float \
+	--library-page math/stats \
 	--library-page rational \
-	--library-page realinf \
+	--library-page math/realinf \
 	--library-page calendar \
 	--library-page finance \
 	--library-page logic \
@@ -2418,6 +2426,9 @@ docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_PDF_XMP)
 	$(RUNEDOC) $(DOCS_MATHML_DRAW)
 	$(RUNEDOC) $(DOCS_MATHML_EVAL)
+	$(RUNEDOC) $(DOCS_MATH_FLOAT)
+	$(RUNEDOC) $(DOCS_MATH_STATS)
+	$(RUNEDOC) $(DOCS_MATH_REALINF)
 	$(foreach l,$(filter-out $(ARTIFACT_LIBS),$(DOC_LIBS)),$(RUNEDOC) $(call docs_lib,$(l)) &&) true
 	$(foreach l,$(ARTIFACT_LIBS),$(call docs_with_artifacts,$(l)) &&) true
 	$(RUNEDOC) $(DOCS_OVERVIEW)
@@ -3294,7 +3305,7 @@ bin/rune-incremental: bin/rune-incremental.rbc bin/runevm Makefile
 	chmod +x $@
 EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/confharness_sig.sml tests/runner/confharness.sml tests/runner/xmlconf.sml tests/runner/xincludeconf.sml tests/runner/xsdconf.sml tests/runner/qt3conf.sml tests/runner/xqutsconf.sml tests/runner/xqfttsconf.sml tests/runner/xslt30conf.sml tests/runner/xproc30conf.sml tests/runner/svgconf.sml tests/runner/pngconf.sml tests/runner/jpegconf.sml tests/runner/iccconf.sml tests/runner/tiffconf.sml tests/runner/otfconf.sml tests/runner/pdfconf.sml tests/runner/fontconf.sml tests/runner/drawconf.sml tests/runner/plotconf.sml tests/runner/calendarconf.sml tests/runner/financeconf.sml tests/runner/logicconf.sml tests/runner/realinfconf.sml tests/runner/plconf.sml tests/runner/sqliteconf.sml tests/runner/relconf.sml tests/runner/cubeconf.sml tests/runner/scmconf.sml tests/runner/clconf.sml tests/runner/yamlconf.sml tests/runner/tomlconf.sml tests/runner/mdconf.sml tests/runner/jsonconf.sml tests/runner/asn1conf.sml tests/runner/iniconf.sml tests/runner/sgmlconf.sml tests/runner/idnaconf.sml tests/runner/zipconf.sml tests/runner/arjconf.sml tests/runner/lhaconf.sml tests/runner/sevenzipconf.sml tests/runner/tarconf.sml tests/runner/ooxmlconf.sml tests/runner/rngconf.sml tests/runner/odfconf.sml tests/runner/pkiconf.sml tests/runner/tlsconf.sml tests/runner/quicconf.sml tests/runner/httpconf.sml tests/runner/mathmlconf.sml tests/runner/rdfconf.sml tests/runner/midiconf.sml tests/runner/wavconf.sml tests/runner/flacconf.sml tests/runner/binfmtconf.sml tests/runner/html5libconf.sml tests/runner/external-main.sml
 bin/rune-external.rbc: $(RUNE) $(EXTERNAL_SRCS) FORCE
-	$(RUNE) --library test/runner --library json --library json/path --library test/unit --library collections --library binary --library source --library io --library unicode --library random --library digest --library checksum --library crypto --library encoding --library idna --library uri --library entities --library pretty --library xml --library regex --library xinclude --library xdm --library xpath --library xsd --library relaxng --library xquery --library xslt --library xproc --library compress --library archive --library zip --library arj --library lha --library 7z --library tar --library color --library geom2d --library geom3d --library math --library css --library icc --library exif --library image --library png --library jpeg --library tiff --library opentype --library font --library draw --library svg --library svg/draw --library pdf --library pdf/draw --library pdf/xmp --library calendar --library plot --library finance --library rational --library bdd --library logic --library realinf --library sqlite --library csv --library relation --library cube --library yaml --library toml --library markdown --library markdown/frontmatter --library asn1 --library asn1/xer --library asn1/jer --library ini --library sgml --library net/addr --library net --library net/sim --library pki --library tls --library quic --library http --library xmldsig --library formula --library opc --library ooxml --library odf/package --library odf --library mathml --library mathml/draw --library mathml/eval --library rdf --library rdf/http --library rdf/sqlite --library riff --library ogg --library midi --library midi/net --library audio --library wav --library flac --library binfmt --library html $(EXTERNAL_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library json/path --library test/unit --library collections --library binary --library source --library io --library unicode --library random --library digest --library checksum --library crypto --library encoding --library idna --library uri --library entities --library pretty --library xml --library regex --library xinclude --library xdm --library xpath --library xsd --library relaxng --library xquery --library xslt --library xproc --library compress --library archive --library zip --library arj --library lha --library 7z --library tar --library color --library geom2d --library geom3d --library math/float --library math/stats --library css --library icc --library exif --library image --library png --library jpeg --library tiff --library opentype --library font --library draw --library svg --library svg/draw --library pdf --library pdf/draw --library pdf/xmp --library calendar --library plot --library finance --library rational --library bdd --library logic --library math/realinf --library sqlite --library csv --library relation --library cube --library yaml --library toml --library markdown --library markdown/frontmatter --library asn1 --library asn1/xer --library asn1/jer --library ini --library sgml --library net/addr --library net --library net/sim --library pki --library tls --library quic --library http --library xmldsig --library formula --library opc --library ooxml --library odf/package --library odf --library mathml --library mathml/draw --library mathml/eval --library rdf --library rdf/http --library rdf/sqlite --library riff --library ogg --library midi --library midi/net --library audio --library wav --library flac --library binfmt --library html $(EXTERNAL_SRCS) -o $@
 bin/rune-external: bin/rune-external.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-external.rbc" "$$@"\n' > $@
 	chmod +x $@

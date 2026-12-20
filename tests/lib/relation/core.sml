@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode collections pretty random digest json calendar math rational sqlite csv relation *)
+(* libraries: test/unit unicode collections pretty random digest json calendar math/float math/stats rational sqlite csv relation *)
 (* Black-box unit tests for lib/relation core modules: OrdHash, FdSet, RelCol,
    RelExpr, Rel core, RelRecord, RelTableFn, RelIo, RelFmt, and RelRepl. *)
 structure RelationCoreTest =

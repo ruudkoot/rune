@@ -3,7 +3,7 @@
 <!-- Area: Graphics -->
 
 Pure native Standard ML 2D and 3D mathematical function plotting, statistical
-graphics, and typed Grammar-of-Graphics faceting over `lib/math`, `lib/font`,
+graphics, and typed Grammar-of-Graphics faceting over `lib/math/float`, `lib/math/stats`, `lib/font`,
 and `lib/draw`.
 
 Provides `PlotScale` for continuous, logarithmic, symlog, square-root, and

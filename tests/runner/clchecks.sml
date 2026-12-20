@@ -272,7 +272,7 @@ struct
      "--library", "language/lisp", "--library", "collections",
      "--library", "binary", "--library", "unicode", "--library", "io",
      "--library", "sexpr", "--library", "digest",
-     "--library", "rational", "--library", "math", "--library", "random",
+     "--library", "rational", "--library", "math/float", "--library", "random",
      "--library", "bdd", "--library", "json", "--library", "test/unit"]
     @ compilerMidAndLowerSrcs
 
@@ -286,35 +286,35 @@ struct
     | "syntax" =>
         runRbcSuite ("cl/unit/syntax",
                      ["bin/rune", "--library", "test/unit", "--library", "collections", "--library", "unicode",
-                      "--library", "binary", "--library", "rational", "--library", "math"]
+                      "--library", "binary", "--library", "rational", "--library", "math/float"]
                      @ pkgSrcs @ syntaxSrcs @ ["tests/cl/unit/syntax_tests.sml"],
                      120)
     | "core" =>
         runRbcSuite ("cl/unit/core",
                      ["bin/rune", "--library", "test/unit", "--library", "collections", "--library", "unicode",
                       "--library", "io", "--library", "sexpr",
-                      "--library", "rational", "--library", "math", "--library", "binary", "--library", "random"]
+                      "--library", "rational", "--library", "math/float", "--library", "binary", "--library", "random"]
                      @ pkgSrcs @ syntaxSrcs @ coreSrcs @ ["tests/cl/unit/core_tests.sml"],
                      120)
     | "expand" =>
         runRbcSuite ("cl/unit/expand",
                      ["bin/rune", "--library", "test/unit", "--library", "collections", "--library", "unicode",
                       "--library", "io", "--library", "sexpr",
-                      "--library", "rational", "--library", "math", "--library", "binary", "--library", "random"]
+                      "--library", "rational", "--library", "math/float", "--library", "binary", "--library", "random"]
                      @ pkgSrcs @ syntaxSrcs @ coreSrcs @ expandSrcs @ ["tests/cl/unit/expand_tests.sml"],
                      120)
     | "runtime" =>
         runRbcSuite ("cl/unit/runtime",
                      ["bin/rune", "--library", "test/unit", "--library", "collections", "--library", "binary",
                       "--library", "unicode", "--library", "digest", "--library", "rational",
-                      "--library", "math", "--library", "random", "--library", "bdd"]
+                      "--library", "math/float", "--library", "random", "--library", "bdd"]
                      @ pkgSrcs @ runtimeOnlySrcs @ ["tests/cl/unit/runtime_tests.sml"],
                      180)
     | "subtypep" =>
         runRbcSuite ("cl/unit/subtypep",
                      ["bin/rune", "--library", "test/unit", "--library", "language/lisp",
                       "--library", "collections", "--library", "binary", "--library", "unicode",
-                      "--library", "digest", "--library", "rational", "--library", "math",
+                      "--library", "digest", "--library", "rational", "--library", "math/float",
                       "--library", "random", "--library", "bdd",
                       "tests/cl/unit/subtypep_tests.sml"],
                      180)
@@ -355,7 +355,7 @@ struct
         ["bin/rune", "--units", "--cache-dir", "lib/cache",
          "--library", "collections", "--library", "binary",
          "--library", "unicode", "--library", "io", "--library", "sexpr", "--library", "digest",
-         "--library", "rational", "--library", "math",
+         "--library", "rational", "--library", "math/float",
          "--library", "bdd", "--library", "random",
          "--library", "json", "--library", "terminal",
          "--library", "pretty", "--library", "language/lisp",

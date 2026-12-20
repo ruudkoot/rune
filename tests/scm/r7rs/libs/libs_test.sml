@@ -1,4 +1,4 @@
-(* libraries: test/unit language/scheme collections unicode rational math random *)
+(* libraries: test/unit language/scheme collections unicode rational math/float random *)
 (* Unit, multi-engine (ScmInterp, runevm, runevm-stack), and differential tests
    for Milestone M16 (the remaining 10 R7RS-small standard libraries):
      (scheme eval), (scheme file), (scheme lazy), (scheme load),

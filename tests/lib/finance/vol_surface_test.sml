@@ -1,4 +1,4 @@
-(* libraries: test/unit calendar math finance *)
+(* libraries: test/unit calendar math/float math/stats finance *)
 (* Unit tests for VolSurface: flatBlack/flatNormal, StrikeGrid PCHIP/linear/const,
    Gatheral SVI eval & calibration, Hagan SABR Black/Normal eval, ATM continuity &
    calibration, FX Delta 25D/10D smile inversion, Dupire local volatility,

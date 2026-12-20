@@ -1,2 +1,2 @@
-libraries random math color opentype image png svg svg/draw pdf pdf/draw font draw calendar plot finance end
+libraries random math/float math/stats color opentype image png svg svg/draw pdf pdf/draw font draw calendar plot finance end
 files contracts_mc_and_pde.sml end

@@ -17,7 +17,7 @@ Flatt's sets-of-scopes expander (`lib/language/scheme/expand`), lowered to
 (`lib/language/scheme/lower`) directly to `Mid` with **zero changes** to `Mid`,
 `Low`, the bytecodes, or the VM. Compiled `.rbc` programs always link the lean
 frozen SML runtime support layer (`bin/rscheme.support.layer`, exposing
-`lib/unicode`, `lib/rational`, `lib/math`, and `lib/random`), and link a second
+`lib/unicode`, `lib/rational`, `lib/math/float`, and `lib/random`), and link a second
 on-demand frozen layer (`bin/rscheme.eval.layer`: reader, Flatt expander, and
 `ScmInterp`) only when `eval`, `load`, `environment`, `interaction-environment`,
 `scheme-report-environment`, or `null-environment` is reachable. How the parts
@@ -78,7 +78,7 @@ Under all `--language` modes:
   seamlessly to GMP-backed arbitrary-precision bignums (`IntInf.int`), exact
   canonical rationals (`lib/rational`, including exact `Rational.rationalizeExact`),
   IEEE-754 binary64 flonums (preserving `-0.0`, `±inf.0`, `+nan.0`), and
-  per-component exact/inexact rectangular complex numbers (`lib/math` `Complex`
+  per-component exact/inexact rectangular complex numbers (`lib/math/float` `Complex`
   with R6RS §11.7.4.3 / C99 Annex G branch cuts).
 - `equal?` uses Adams–Dybvig (2008) two-phase cycle-safe structural equality
   over monotonic GC-safe `obj_id` stamps (never raw heap addresses, so copying
@@ -258,7 +258,7 @@ Compiled Scheme programs combine up to three prebuilt artifacts:
    `bin/rune --units`). Contains `ScmVal`, the numeric tower (`ScmNum`),
    cycle-safe `ScmEqual`, `ScmControl`, `ScmRecords`, `ScmPorts`, `ScmBytevec`,
    `ScmHashtab`, `ScmEnums`, `ScmPrims`, and `ScmSupport` over `lib/unicode`,
-   `lib/rational`, `lib/math`, `lib/random`, `lib/collections`, `lib/binary`,
+   `lib/rational`, `lib/math/float`, `lib/random`, `lib/collections`, `lib/binary`,
    and `lib/digest`.
 2. **On-demand eval support layer (`bin/rscheme.eval.layer`):** Built from
    `lib/language/scheme/runtime/eval_runtime.build` (`ScmLexer`, `ScmReader`,

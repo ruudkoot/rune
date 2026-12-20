@@ -1,4 +1,4 @@
-(* Standalone Rune-only example: lib/realinf as the numerical backbone of a
+(* Standalone Rune-only example: lib/math/realinf as the numerical backbone of a
    computer algebra system:
      - Isolates and lifts real & complex algebraic roots of Wilkinson W_15
        and Mignotte polynomials into RealInf.t / ComplexInf.t

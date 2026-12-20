@@ -1,7 +1,7 @@
 # MathML Content Evaluation
 
 Symbolic and certified multi-domain Content MathML evaluator ([`MathmlEval`](str/MathmlEval.md))
-built over `lib/mathml`, `lib/rational`, `lib/math`, and `lib/realinf`.
+built over `lib/mathml`, `lib/rational`, `lib/math/float`, and `lib/math/realinf`.
 
 \#\# Modules
 
@@ -13,7 +13,7 @@ built over `lib/mathml`, `lib/rational`, `lib/math`, and `lib/realinf`.
 
 | Signature |  |
 | --- | --- |
-| [`MATHML_EVAL`](sig/MATHML_EVAL.md) | Symbolic and certified multi-domain Content MathML evaluator bridging `lib/rational` (`Rational`), `lib/math` (`Complex`), `lib/realinf` (`RealBall` arbitrary-precision ball arithmetic), and boolean logic, plus symbolic differentiation and algebraic simplification. |
+| [`MATHML_EVAL`](sig/MATHML_EVAL.md) | Symbolic and certified multi-domain Content MathML evaluator bridging `lib/rational` (`Rational`), `lib/math/float` (`Complex`), `lib/math/realinf` (`RealBall` arbitrary-precision ball arithmetic), and boolean logic, plus symbolic differentiation and algebraic simplification. |
 
 ---
 

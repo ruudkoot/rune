@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property collections binary unicode digest rational math random *)
+(* libraries: test/unit test/property collections binary unicode digest rational math/float random *)
 (* Unit & QuickCheck tests for Milestone M7: ScmVal, ScmNum, ScmEqual,
    ScmControl, ScmRecords, ScmPorts, ScmBytevec, ScmHashtab, ScmEnums,
    ScmPrims, and ScmSupport (docs/plans/language/scheme.md, D19-D22, M7). *)

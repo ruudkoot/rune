@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode rational math random *)
+(* libraries: test/unit collections unicode rational math/float random *)
 (* Unit and differential macro torture tests for Milestone M5:
    ScmScopes, ScmSyntaxObj, ScmExpand, and ScmExpandLint
    (docs/plans/language/scheme.md). *)

@@ -1,4 +1,4 @@
-(* libraries: collections binary unicode digest rational math random bdd json io sexpr test/unit *)
+(* libraries: collections binary unicode digest rational math/float random bdd json io sexpr test/unit *)
 (* Unit and multi-backend verification tests for Milestone M8:
    `ClOpt`, 100% direct-style `ClToMid`, and per-unit `.rbu` compilation
    (docs/plans/language/lisp.md, D19-D22, M8). *)

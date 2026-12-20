@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode rational math binary random io sexpr *)
+(* libraries: test/unit collections unicode rational math/float binary random io sexpr *)
 (* Unit tests for Milestone M6: ClCore, ClCoreText, ClCoreLint, ClFasl,
    and direct-style ClInterp (docs/plans/language/lisp.md). *)
 structure ClCoreTest =

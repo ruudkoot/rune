@@ -433,7 +433,7 @@ val rt_spec_push : ClVal.cl_val vector -> ClVal.cl_val
 val rt_spec_unwind : int -> unit
 ```
 
-`rt_spec_unwind mark` unwinds the dynamic [`SPECIAL`](../../../math/sig/SPECIAL.md) trail back to `mark`.
+`rt_spec_unwind mark` unwinds the dynamic [`SPECIAL`](../../../math/float/sig/SPECIAL.md) trail back to `mark`.
 
 ### <a name="val-rt_progv"></a>`rt_progv`
 

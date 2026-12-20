@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode binary rational math *)
+(* libraries: test/unit collections unicode binary rational math/float *)
 (* Unit tests for Milestone M4: ClSource, ClReadtable, ClReader, and ClPrint
    (docs/plans/language/lisp.md). *)
 structure ClSyntaxTest =

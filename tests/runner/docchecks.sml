@@ -260,21 +260,72 @@ struct
         val () = require (same (output, fromRoot "tests/basis/annotations.txt"), "stale documentation annotations")
     in say "gen-annotations: annotations.txt is up to date\n" end
 
+  local
+    datatype buildTok = BWord of string | BQuoted of string | BPunct of string
+
+    fun buildTokens (relPath : string, text : string) : buildTok list =
+      let
+        val n = String.size text
+        fun at i = String.sub (text, i)
+        fun pair (i, a, b) = i + 1 < n andalso at i = a andalso at (i + 1) = b
+        fun isDelim c = Char.isSpace c orelse Char.contains "(),=" c
+        fun comment (i, depth) =
+          if i >= n then raise Failed ("unterminated SML comment in " ^ relPath)
+          else if pair (i, #"(", #"*") then comment (i + 2, depth + 1)
+          else if pair (i, #"*", #")") then if depth = 1 then i + 2 else comment (i + 2, depth - 1)
+          else comment (i + 1, depth)
+        fun quoted i =
+          if i >= n then raise Failed ("unterminated string in " ^ relPath)
+          else if at i = #"\"" then i + 1
+          else quoted (i + 1)
+        fun scanWord i =
+          if i < n andalso not (isDelim (at i)) andalso at i <> #"\"" andalso not (pair (i, #"(", #"*")) then
+            scanWord (i + 1)
+          else i
+        fun go (i, acc) =
+          if i >= n then List.rev acc
+          else if Char.isSpace (at i) then go (i + 1, acc)
+          else if pair (i, #"(", #"*") then go (comment (i + 2, 1), acc)
+          else if at i = #"\"" then
+            let val j = quoted (i + 1)
+            in go (j, BQuoted (String.substring (text, i + 1, j - i - 2)) :: acc) end
+          else if Char.contains "(),=" (at i) then
+            go (i + 1, BPunct (String.str (at i)) :: acc)
+          else
+            let val j = scanWord i
+            in go (j, BWord (String.substring (text, i, j - i)) :: acc) end
+      in
+        go (0, [])
+      end
+  in
+    fun buildDeps (relPath : string, text : string) : (string * string) list =
+      let
+        fun stripPrefix (p, s) = if String.isPrefix p s then stripPrefix (p, String.extract (s, String.size p, NONE)) else s
+        fun normLib s =
+          let val base = hd (String.fields (fn c => c = #"#") s)
+          in stripPrefix ("./", base) end
+        fun go ([], _, _, acc) = List.rev acc
+          | go (tok :: rest, inBlock, parenDepth, acc) =
+              case (tok, inBlock, parenDepth) of
+                (BPunct "(", _, _) => go (rest, inBlock, parenDepth + 1, acc)
+              | (BPunct ")", _, _) => go (rest, inBlock, Int.max (0, parenDepth - 1), acc)
+              | (BWord "requires", NONE, 0) => go (rest, SOME "requires", 0, acc)
+              | (BWord "libraries", NONE, 0) => go (rest, SOME "libraries", 0, acc)
+              | (BWord "end", SOME _, 0) => go (rest, NONE, 0, acc)
+              | (BWord w, SOME kind, 0) => go (rest, inBlock, 0, (kind, normLib w) :: acc)
+              | (BQuoted s, SOME kind, 0) => go (rest, inBlock, 0, (kind, normLib s) :: acc)
+              | _ => go (rest, inBlock, parenDepth, acc)
+      in
+        go (buildTokens (relPath, text), NONE, 0, [])
+      end
+  end
+
   (* Read direct + transitive `requires ... end` dependencies from `lib/<name>/library.build`. *)
   fun libraryRequires (libName : string) : string list =
     let
       fun direct path =
         if not (exists path) then []
-        else
-          let
-            val toks = SmlScan.code (read path)
-            fun afterReq ("requires" :: rest) = takeEnd rest
-              | afterReq (_ :: rest) = afterReq rest
-              | afterReq [] = []
-            and takeEnd ("end" :: _) = []
-              | takeEnd (w :: rest) = w :: takeEnd rest
-              | takeEnd [] = []
-          in afterReq toks end
+        else List.mapPartial (fn ("requires", d) => SOME d | _ => NONE) (buildDeps (path, read path))
       fun closure ([], seen) = List.rev seen
         | closure (d :: rest, seen) =
             if member (d, seen) then closure (rest, seen)
@@ -421,64 +472,6 @@ struct
     end
 
   local
-    datatype buildTok = BWord of string | BQuoted of string | BPunct of string
-
-    fun buildTokens (relPath : string, text : string) : buildTok list =
-      let
-        val n = String.size text
-        fun at i = String.sub (text, i)
-        fun pair (i, a, b) = i + 1 < n andalso at i = a andalso at (i + 1) = b
-        fun isDelim c = Char.isSpace c orelse Char.contains "(),=" c
-        fun comment (i, depth) =
-          if i >= n then raise Failed ("unterminated SML comment in " ^ relPath)
-          else if pair (i, #"(", #"*") then comment (i + 2, depth + 1)
-          else if pair (i, #"*", #")") then if depth = 1 then i + 2 else comment (i + 2, depth - 1)
-          else comment (i + 1, depth)
-        fun quoted i =
-          if i >= n then raise Failed ("unterminated string in " ^ relPath)
-          else if at i = #"\"" then i + 1
-          else quoted (i + 1)
-        fun scanWord i =
-          if i < n andalso not (isDelim (at i)) andalso at i <> #"\"" andalso not (pair (i, #"(", #"*")) then
-            scanWord (i + 1)
-          else i
-        fun go (i, acc) =
-          if i >= n then List.rev acc
-          else if Char.isSpace (at i) then go (i + 1, acc)
-          else if pair (i, #"(", #"*") then go (comment (i + 2, 1), acc)
-          else if at i = #"\"" then
-            let val j = quoted (i + 1)
-            in go (j, BQuoted (String.substring (text, i + 1, j - i - 2)) :: acc) end
-          else if Char.contains "(),=" (at i) then
-            go (i + 1, BPunct (String.str (at i)) :: acc)
-          else
-            let val j = scanWord i
-            in go (j, BWord (String.substring (text, i, j - i)) :: acc) end
-      in
-        go (0, [])
-      end
-
-    fun buildDeps (relPath : string, text : string) : (string * string) list =
-      let
-        fun stripPrefix (p, s) = if String.isPrefix p s then stripPrefix (p, String.extract (s, String.size p, NONE)) else s
-        fun normLib s =
-          let val base = hd (String.fields (fn c => c = #"#") s)
-          in stripPrefix ("./", base) end
-        fun go ([], _, _, acc) = List.rev acc
-          | go (tok :: rest, inBlock, parenDepth, acc) =
-              case (tok, inBlock, parenDepth) of
-                (BPunct "(", _, _) => go (rest, inBlock, parenDepth + 1, acc)
-              | (BPunct ")", _, _) => go (rest, inBlock, Int.max (0, parenDepth - 1), acc)
-              | (BWord "requires", NONE, 0) => go (rest, SOME "requires", 0, acc)
-              | (BWord "libraries", NONE, 0) => go (rest, SOME "libraries", 0, acc)
-              | (BWord "end", SOME _, 0) => go (rest, NONE, 0, acc)
-              | (BWord w, SOME kind, 0) => go (rest, inBlock, 0, (kind, normLib w) :: acc)
-              | (BQuoted s, SOME kind, 0) => go (rest, inBlock, 0, (kind, normLib s) :: acc)
-              | _ => go (rest, inBlock, parenDepth, acc)
-      in
-        go (buildTokens (relPath, text), NONE, 0, [])
-      end
-
     fun buildFilesUnder (dir : string, rel : string) : string list =
       List.concat
         (List.map
