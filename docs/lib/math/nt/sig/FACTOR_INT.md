@@ -116,7 +116,7 @@ Canonical prime-power factorization of a nonzero integer `n = sign * prod p_i^e_
 val defaultOpts : opts
 ```
 
-Default options: complete factorization with BPSW primality (`prove = false`) and [`MathBudget.default`](../../../math/algebra/sig/MATH_BUDGET.md#val-default).
+Default options: complete factorization with BPSW primality (`prove = false`) and [`MathBudget.default`](../../algebra/sig/MATH_BUDGET.md#val-default).
 
 ## Integer factorization
 
@@ -158,7 +158,7 @@ val factorRational : opts -> Rational.t -> {sign : int, factors : (IntInf.int * 
 
 `factorRational opts r` factors nonzero rational `r` into signed prime powers (negative exponents for denominator primes).
 
-**Raises** [`MathError.Error`](../../../math/algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `Rational.isZero r`.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `Rational.isZero r`.
 
 **Equivalents** PARI/GP `factor(p/q)`.
 
@@ -198,7 +198,7 @@ val divisors : IntInf.int -> IntInf.int vector
 
 `divisors n` returns all positive divisors of `|n|` in ascending order.
 
-**Raises** [`MathError.Error`](../../../math/algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `n = 0`.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `n = 0`.
 
 **Equivalents** PARI/GP [`divisors`](#val-divisors); SymPy [`divisors`](#val-divisors); Mathematica `Divisors`.
 
@@ -218,7 +218,7 @@ val divisorsLenstra : IntInf.int * IntInf.int * IntInf.int -> IntInf.int list
 
 `divisorsLenstra (n, r, s)` returns all divisors `d` of `n` satisfying `d = r (mod s)` with `s > n^(1/3)` via Coppersmith/Lenstra.
 
-**Raises** [`MathError.Error`](../../../math/algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `s <= 0` or `n <= 0`.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `s <= 0` or `n <= 0`.
 
 **Equivalents** PARI/GP `divisorslenstra`.
 
@@ -285,7 +285,7 @@ val divRem : IntInf.int * IntInf.int -> IntInf.int * IntInf.int
 
 `divRem (a, b)` returns Euclidean quotient and remainder `(q, r)` matching PARI's `divrem`.
 
-**Raises** [`MathError.Error`](../../../math/algebra/sig/MATH_ERROR.md#exn-error) with `DivByZero` if `b = 0`.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DivByZero` if `b = 0`.
 
 **Equivalents** PARI/GP `divrem`.
 

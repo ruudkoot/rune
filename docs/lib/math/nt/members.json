@@ -1,5 +1,297 @@
 {
  "signatures": {
+  "ARITH_FN": {
+   "doc": "Classical multiplicative arithmetic functions, quadratic/Hilbert symbols,\nDedekind sums, Ramanujan tau, and finite Dirichlet series arithmetic.\n\n**Equivalents** PARI/GP `eulerphi`, `moebius`, `sigma`, `numdiv`, `omega`,\n`bigomega`, `core`, `coredisc`, `isfundamental`, `issquarefree`,\n`ispowerful`, `istotient`, `kronecker`, `hilbert`, `sumdedekind`,\n`ramanujantau`, `dirmul`, `dirdiv`, `direuler`, `dirpowers`,\n`dirpowerssum`, `sumdiv`, `sumdivmult`; FLINT `arith.h`; SymPy `ntheory`.\n\n",
+   "page": "sig/ARITH_FN.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "eulerPhi",
+     "spec": "val eulerPhi : IntInf.int -> IntInf.int",
+     "doc": "`eulerPhi n` computes Euler's totient function `phi(|n|)`.\n\n**Equivalents** PARI/GP `eulerphi`; FLINT `fmpz_euler_phi`; Mathematica `EulerPhi`; SymPy `totient`.\n\n",
+     "page": "sig/ARITH_FN.md#val-eulerphi"
+    },
+    {
+     "kind": "val",
+     "name": "isTotient",
+     "spec": "val isTotient : IntInf.int -> IntInf.int option",
+     "doc": "`isTotient n` returns `SOME k` if `eulerPhi k = n`, or `NONE` if `n` is a nontotient.\n\n**Equivalents** PARI/GP `istotient`.\n\n",
+     "page": "sig/ARITH_FN.md#val-istotient"
+    },
+    {
+     "kind": "val",
+     "name": "moebius",
+     "spec": "val moebius : IntInf.int -> int",
+     "doc": "`moebius n` returns the Mobius function `mu(n)` in `{~1, 0, 1}`.\n\n**Equivalents** PARI/GP `moebius`; FLINT `fmpz_moebius_mu`; Mathematica `MoebiusMu`; SymPy `mobius`.\n\n",
+     "page": "sig/ARITH_FN.md#val-moebius"
+    },
+    {
+     "kind": "val",
+     "name": "sigma",
+     "spec": "val sigma : IntInf.int * int -> IntInf.int",
+     "doc": "`sigma (n, k)` returns the sum of `k`\\-th powers of positive divisors `sigma_k(n)` (`k >= 0`).\n\n**Equivalents** PARI/GP `sigma`; FLINT `fmpz_divisor_sigma`; Mathematica `DivisorSigma`.\n\n",
+     "page": "sig/ARITH_FN.md#val-sigma"
+    },
+    {
+     "kind": "val",
+     "name": "numDiv",
+     "spec": "val numDiv : IntInf.int -> IntInf.int",
+     "doc": "`numDiv n` returns the number of positive divisors `d(n) = sigma_0(n)`.\n\n**Equivalents** PARI/GP `numdiv`; Mathematica `DivisorSigma[0, n]`.\n\n",
+     "page": "sig/ARITH_FN.md#val-numdiv"
+    },
+    {
+     "kind": "val",
+     "name": "omega",
+     "spec": "val omega : IntInf.int -> int",
+     "doc": "`omega n` returns the number of distinct prime factors of `n`.\n\n**Equivalents** PARI/GP `omega`; Mathematica `PrimeNu`.\n\n",
+     "page": "sig/ARITH_FN.md#val-omega"
+    },
+    {
+     "kind": "val",
+     "name": "bigOmega",
+     "spec": "val bigOmega : IntInf.int -> int",
+     "doc": "`bigOmega n` returns the number of prime factors of `n` counted with multiplicity.\n\n**Equivalents** PARI/GP `bigomega`; Mathematica `PrimeOmega`.\n\n",
+     "page": "sig/ARITH_FN.md#val-bigomega"
+    },
+    {
+     "kind": "val",
+     "name": "core",
+     "spec": "val core : IntInf.int -> IntInf.int * IntInf.int",
+     "doc": "`core n` returns `(c, f)` with `n = c * f^2` where `c` is squarefree (`f >= 0`).\n\n**Equivalents** PARI/GP `core`; SageMath `squarefree_part`.\n\n",
+     "page": "sig/ARITH_FN.md#val-core"
+    },
+    {
+     "kind": "val",
+     "name": "coreDisc",
+     "spec": "val coreDisc : IntInf.int -> IntInf.int * IntInf.int",
+     "doc": "`coreDisc n` returns `(d, f)` with `n = d * f^2` where `d` is a fundamental discriminant (or `1`).\n\n**Equivalents** PARI/GP `coredisc`; SageMath `fundamental_discriminant`.\n\n",
+     "page": "sig/ARITH_FN.md#val-coredisc"
+    },
+    {
+     "kind": "val",
+     "name": "isFundamental",
+     "spec": "val isFundamental : IntInf.int -> bool",
+     "doc": "`isFundamental d` returns `true` iff `d` is a fundamental discriminant (`d = 1` or field discriminant of a quadratic field).\n\n**Equivalents** PARI/GP `isfundamental`; SageMath `is_fundamental_discriminant`.\n\n",
+     "page": "sig/ARITH_FN.md#val-isfundamental"
+    },
+    {
+     "kind": "val",
+     "name": "isSquareFree",
+     "spec": "val isSquareFree : IntInf.int -> bool",
+     "doc": "`isSquareFree n` returns `true` iff `n <> 0` and no square prime divides `n`.\n\n**Equivalents** PARI/GP `issquarefree`.\n\n",
+     "page": "sig/ARITH_FN.md#val-issquarefree"
+    },
+    {
+     "kind": "val",
+     "name": "isPowerful",
+     "spec": "val isPowerful : IntInf.int -> bool",
+     "doc": "`isPowerful n` returns `true` iff every prime factor of `n` divides `n` at least twice.\n\n**Equivalents** PARI/GP `ispowerful`.\n\n",
+     "page": "sig/ARITH_FN.md#val-ispowerful"
+    },
+    {
+     "kind": "val",
+     "name": "kronecker",
+     "spec": "val kronecker : IntInf.int * IntInf.int -> int",
+     "doc": "`kronecker (a, b)` computes the Kronecker-Jacobi-Legendre symbol `(a / b)` in `{~1, 0, 1}`.\n\n**Equivalents** PARI/GP `kronecker`; FLINT `fmpz_jacobi`; SageMath `kronecker_symbol`.\n\n",
+     "page": "sig/ARITH_FN.md#val-kronecker"
+    },
+    {
+     "kind": "val",
+     "name": "hilbert",
+     "spec": "val hilbert : Rational.t * Rational.t * IntInf.int option -> int",
+     "doc": "`hilbert (a, b, pOpt)` computes the local Hilbert symbol `(a, b)_p` in `{~1, 1}` (`NONE` \\= real archimedean place `oo`).\n\n**Raises** `MathError.Error` with `Domain` if `a = 0`, `b = 0`, or `p` is not prime.\n\n**Equivalents** PARI/GP `hilbert`; SageMath `hilbert_symbol`.\n\n",
+     "page": "sig/ARITH_FN.md#val-hilbert"
+    },
+    {
+     "kind": "val",
+     "name": "sumDedekind",
+     "spec": "val sumDedekind : IntInf.int * IntInf.int -> Rational.t",
+     "doc": "`sumDedekind (h, k)` computes the exact Dedekind sum `s(h, k)` for `k > 0`, `gcd (h, k) = 1`.\n\n**Raises** `MathError.Error` with `Domain` if `k <= 0` or `gcd (h, k) <> 1`.\n\n**Equivalents** PARI/GP `sumdedekind`; FLINT `arith_dedekind_sum`; Mathematica `DedekindSum`.\n\n",
+     "page": "sig/ARITH_FN.md#val-sumdedekind"
+    },
+    {
+     "kind": "val",
+     "name": "ramanujanTau",
+     "spec": "val ramanujanTau : IntInf.int -> IntInf.int",
+     "doc": "`ramanujanTau n` computes Ramanujan's tau function `tau(n)` (coefficient of `q^n` in `Delta(q)`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 1`.\n\n**Equivalents** PARI/GP `ramanujantau`; FLINT `arith_ramanujan_tau`; Mathematica `RamanujanTau`.\n\n",
+     "page": "sig/ARITH_FN.md#val-ramanujantau"
+    },
+    {
+     "kind": "val",
+     "name": "sumDiv",
+     "spec": "val sumDiv : 'a RingCtx.ring_ctx -> IntInf.int * (IntInf.int -> 'a) -> 'a",
+     "doc": "`sumDiv ctx (n, f)` computes `sum_{d | n} f(d)` in ring context `ctx`.\n\n**Equivalents** PARI/GP `sumdiv`.\n\n",
+     "page": "sig/ARITH_FN.md#val-sumdiv"
+    },
+    {
+     "kind": "val",
+     "name": "sumDivMult",
+     "spec": "val sumDivMult : 'a RingCtx.ring_ctx -> IntInf.int * (IntInf.int * int -> 'a) -> 'a",
+     "doc": "`sumDivMult ctx (n, f)` computes `sum_{d | n} f(d)` exploiting multiplicativity of `f` on prime powers.\n\n**Equivalents** PARI/GP `sumdivmult`.\n\n",
+     "page": "sig/ARITH_FN.md#val-sumdivmult"
+    },
+    {
+     "kind": "val",
+     "name": "dirMul",
+     "spec": "val dirMul : 'a RingCtx.ring_ctx -> 'a vector * 'a vector -> 'a vector",
+     "doc": "`dirMul ctx (a, b)` computes the Dirichlet convolution `(a * b)(n) = sum_{d | n} a(d) b(n/d)` on 1-based coefficient vectors.\n\n**Equivalents** PARI/GP `dirmul`.\n\n",
+     "page": "sig/ARITH_FN.md#val-dirmul"
+    },
+    {
+     "kind": "val",
+     "name": "dirDiv",
+     "spec": "val dirDiv : 'a RingCtx.ring_ctx -> 'a vector * 'a vector -> 'a vector",
+     "doc": "`dirDiv ctx (a, b)` computes the Dirichlet quotient `a / b` (requires `b(1)` invertible in `ctx`).\n\n**Raises** `MathError.Error` with `DivByZero` if `b(1)` is not invertible.\n\n**Equivalents** PARI/GP `dirdiv`.\n\n",
+     "page": "sig/ARITH_FN.md#val-dirdiv"
+    },
+    {
+     "kind": "val",
+     "name": "dirEuler",
+     "spec": "val dirEuler : 'a RingCtx.ring_ctx -> (IntInf.int -> 'a vector) * int -> 'a vector",
+     "doc": "`dirEuler ctx (localFactor, maxN)` expands an Euler product `prod_{p <= maxN} F_p(p^(-s))^(-1)` up to `maxN`.\n\n**Equivalents** PARI/GP `direuler`.\n\n",
+     "page": "sig/ARITH_FN.md#val-direuler"
+    },
+    {
+     "kind": "val",
+     "name": "dirPowers",
+     "spec": "val dirPowers : int -> int * ComplexBall.t -> ComplexBall.t vector",
+     "doc": "`dirPowers prec (n, s)` returns `[1^s, 2^s, ..., n^s]` as `ComplexBall.t` values.\n\n**Equivalents** PARI/GP `dirpowers`.\n\n",
+     "page": "sig/ARITH_FN.md#val-dirpowers"
+    },
+    {
+     "kind": "val",
+     "name": "dirPowersSum",
+     "spec": "val dirPowersSum : int -> int * ComplexBall.t * (IntInf.int -> ComplexBall.t) option -> ComplexBall.t",
+     "doc": "`dirPowersSum prec (n, s, fOpt)` computes `sum_{k=1}^n f(k) k^s` (`fOpt = NONE` means `f(k) = 1`).\n\n**Equivalents** PARI/GP `dirpowerssum`.\n\n",
+     "page": "sig/ARITH_FN.md#val-dirpowerssum"
+    }
+   ]
+  },
+  "COMB": {
+   "doc": "Exact combinatorics: factorials, binomials, Fibonacci, Stirling numbers,\nharmonic numbers, Bernoulli and Euler numbers, and integer partitions.\n\n**Equivalents** PARI/GP `factorial`, `binomial`, `fibonacci`, `stirling`,\n`harmonic`, `bernfrac`, `bernreal`, `bernvec`, `eulerfrac`, `eulerreal`,\n`eulervec`, `numbpart`, `partitions`; FLINT `partitions.h`, `bernoulli.h`;\nSymPy `combinatorics`; Mathematica `PartitionsP`, `BernoulliB`, `EulerE`.\n\n",
+   "page": "sig/COMB.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "part_opts",
+     "spec": "type part_opts = {\n  maxPart : int option,\n  minPart : int option,\n  maxLen : int option,\n  minLen : int option\n}",
+     "doc": "Optional constraints on integer partitions (`partitions` / `forPart`).\n\n",
+     "page": "sig/COMB.md#type-part_opts"
+    },
+    {
+     "kind": "val",
+     "name": "unconstrainedPart",
+     "spec": "val unconstrainedPart : part_opts",
+     "doc": "Unconstrained partition options.\n\n",
+     "page": "sig/COMB.md#val-unconstrainedpart"
+    },
+    {
+     "kind": "val",
+     "name": "factorial",
+     "spec": "val factorial : int -> IntInf.int",
+     "doc": "`factorial n` computes exact `n!` via binary splitting (`n >= 0`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** PARI/GP `factorial`; FLINT `fmpz_fac_ui`.\n\n",
+     "page": "sig/COMB.md#val-factorial"
+    },
+    {
+     "kind": "val",
+     "name": "binomial",
+     "spec": "val binomial : IntInf.int * int -> IntInf.int",
+     "doc": "`binomial (n, k)` computes exact integer binomial coefficient `C(n, k)` for any `n in Z` and `k in Z`.\n\n**Equivalents** PARI/GP `binomial`; FLINT `fmpz_bin_uiui`; Mathematica `Binomial`.\n\n",
+     "page": "sig/COMB.md#val-binomial"
+    },
+    {
+     "kind": "val",
+     "name": "binomialRow",
+     "spec": "val binomialRow : int -> IntInf.int vector",
+     "doc": "`binomialRow n` returns `[C(n, 0), C(n, 1), ..., C(n, n)]` for `n >= 0`.\n\n**Equivalents** PARI/GP `binomial(n)`.\n\n",
+     "page": "sig/COMB.md#val-binomialrow"
+    },
+    {
+     "kind": "val",
+     "name": "fibonacci",
+     "spec": "val fibonacci : int -> IntInf.int",
+     "doc": "`fibonacci n` computes exact `F_n` for any signed integer `n` in `O(M(n))` fast doubling.\n\n**Equivalents** PARI/GP `fibonacci`; FLINT `fmpz_fib_ui`; Mathematica `Fibonacci`.\n\n",
+     "page": "sig/COMB.md#val-fibonacci"
+    },
+    {
+     "kind": "val",
+     "name": "stirling1",
+     "spec": "val stirling1 : int * int -> IntInf.int",
+     "doc": "`stirling1 (n, k)` computes the signed Stirling number of the first kind `s(n, k)`.\n\n**Equivalents** PARI/GP `stirling(n, k, 1)`; FLINT `arith_stirling_number_1`.\n\n",
+     "page": "sig/COMB.md#val-stirling1"
+    },
+    {
+     "kind": "val",
+     "name": "stirling2",
+     "spec": "val stirling2 : int * int -> IntInf.int",
+     "doc": "`stirling2 (n, k)` computes the Stirling number of the second kind `S(n, k)`.\n\n**Equivalents** PARI/GP `stirling(n, k, 2)`; FLINT `arith_stirling_number_2`.\n\n",
+     "page": "sig/COMB.md#val-stirling2"
+    },
+    {
+     "kind": "val",
+     "name": "harmonic",
+     "spec": "val harmonic : int * int -> Rational.t",
+     "doc": "`harmonic (n, r)` computes the exact generalized harmonic number `H_n^(r) = sum_{k=1}^n 1/k^r` (`n >= 0`, `r >= 1`).\n\n**Equivalents** PARI/GP `harmonic`; Mathematica `HarmonicNumber`.\n\n",
+     "page": "sig/COMB.md#val-harmonic"
+    },
+    {
+     "kind": "val",
+     "name": "bernFrac",
+     "spec": "val bernFrac : int -> Rational.t",
+     "doc": "`bernFrac n` returns the exact `n`\\-th Bernoulli number `B_n` (`B_1 = ~1/2`).\n\n**Equivalents** PARI/GP `bernfrac`; FLINT `bernoulli_fmpq_ui`; Mathematica `BernoulliB`.\n\n",
+     "page": "sig/COMB.md#val-bernfrac"
+    },
+    {
+     "kind": "val",
+     "name": "bernReal",
+     "spec": "val bernReal : int -> int -> RealBall.t",
+     "doc": "`bernReal prec n` returns `B_n` as a certified `RealBall.t` at `prec` bits.\n\n**Equivalents** PARI/GP `bernreal`.\n\n",
+     "page": "sig/COMB.md#val-bernreal"
+    },
+    {
+     "kind": "val",
+     "name": "bernVec",
+     "spec": "val bernVec : int -> Rational.t vector",
+     "doc": "`bernVec n` returns `[B_0, B_2, B_4, ..., B_{2n}]` efficiently.\n\n**Equivalents** PARI/GP `bernvec`.\n\n",
+     "page": "sig/COMB.md#val-bernvec"
+    },
+    {
+     "kind": "val",
+     "name": "eulerFrac",
+     "spec": "val eulerFrac : int -> IntInf.int",
+     "doc": "`eulerFrac n` returns the exact `n`\\-th Euler number `E_n` (`E_0 = 1, E_2 = ~1, E_4 = 5, ...`).\n\n**Equivalents** PARI/GP `eulerfrac`; FLINT `arith_euler_number`; Mathematica `EulerE`.\n\n",
+     "page": "sig/COMB.md#val-eulerfrac"
+    },
+    {
+     "kind": "val",
+     "name": "eulerReal",
+     "spec": "val eulerReal : int -> int -> RealBall.t",
+     "doc": "`eulerReal prec n` returns `E_n` as a certified `RealBall.t` at `prec` bits.\n\n**Equivalents** PARI/GP `eulerreal`.\n\n",
+     "page": "sig/COMB.md#val-eulerreal"
+    },
+    {
+     "kind": "val",
+     "name": "eulerVec",
+     "spec": "val eulerVec : int -> IntInf.int vector",
+     "doc": "`eulerVec n` returns `[E_0, E_2, E_4, ..., E_{2n}]`.\n\n**Equivalents** PARI/GP `eulervec`.\n\n",
+     "page": "sig/COMB.md#val-eulervec"
+    },
+    {
+     "kind": "val",
+     "name": "numbPart",
+     "spec": "val numbPart : int -> IntInf.int",
+     "doc": "`numbPart n` computes the exact unrestricted partition count `p(n)` via Hardy-Ramanujan-Rademacher (`BallCalc` \\+ `RealBall`).\n\n**Equivalents** PARI/GP `numbpart`; FLINT `partitions_fmpz_ui`; Mathematica `PartitionsP`.\n\n",
+     "page": "sig/COMB.md#val-numbpart"
+    },
+    {
+     "kind": "val",
+     "name": "partitions",
+     "spec": "val partitions : part_opts -> int -> int vector list",
+     "doc": "`partitions opts n` enumerates all partitions of `n` matching `opts` as ascending part vectors.\n\n**Raises** `MathError.Error` with `Budget` if output exceeds `MathBudget.default`.\n\n**Equivalents** PARI/GP `partitions`.\n\n",
+     "page": "sig/COMB.md#val-partitions"
+    }
+   ]
+  },
   "FACTOR_INT": {
    "doc": "Multi-stage arbitrary-precision integer factorization (trial division,\nPollard rho/Brent, Shanks SQUFOF, Lenstra ECM, and MPQS), fast Lehmer/\nhalf-GCD arithmetic, and divisor enumeration with explicit proof provenance.\n\n**Equivalents** PARI/GP `factorint`, `factorback`, `divisors`,\n`divisorslenstra`, `gcd`, `gcdext`, `bezout`, `halfgcd`, `lcm`, `divrem`,\n`addprimes`, `removeprimes`; FLINT `fmpz_factor`, `qsieve`; SageMath\n`factor`; SymPy `factorint`.\n\n",
    "page": "sig/FACTOR_INT.md",
@@ -122,6 +414,124 @@
      "spec": "val divRem : IntInf.int * IntInf.int -> IntInf.int * IntInf.int",
      "doc": "`divRem (a, b)` returns Euclidean quotient and remainder `(q, r)` matching PARI's `divrem`.\n\n**Raises** `MathError.Error` with `DivByZero` if `b = 0`.\n\n**Equivalents** PARI/GP `divrem`.\n\n",
      "page": "sig/FACTOR_INT.md#val-divrem"
+    }
+   ]
+  },
+  "MATH_ITER": {
+   "doc": "Lazy mathematical streams and fold iterators covering all 12 pure-math\nnumber-theoretic and combinatorial `for*` generators from PARI/GP 2.19.1.\n\n**Equivalents** PARI/GP `forprime`, `forprimestep`, `forcomposite`, `fordiv`,\n`fordivfactored`, `forfactored`, `forsquarefree`, `forpart`, `forperm`,\n`forsubgroup`, `forsubset`, `forvec`.\n\n",
+   "page": "sig/MATH_ITER.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "stream",
+     "spec": "datatype 'a stream = Nil | Cons of 'a * (unit -> 'a stream)",
+     "doc": "Pure lazy stream node producing one mathematical object at a time with `O(1)` working memory.\n\n",
+     "page": "sig/MATH_ITER.md#type-stream"
+    },
+    {
+     "kind": "val",
+     "name": "fold",
+     "spec": "val fold : ('a * 'b -> 'b) -> 'b -> 'a stream -> 'b",
+     "doc": "`fold f acc s` folds `f` strictly over finite stream `s`.\n\n",
+     "page": "sig/MATH_ITER.md#val-fold"
+    },
+    {
+     "kind": "val",
+     "name": "app",
+     "spec": "val app : ('a -> unit) -> 'a stream -> unit",
+     "doc": "`app f s` applies `f` to every element of finite stream `s`.\n\n",
+     "page": "sig/MATH_ITER.md#val-app"
+    },
+    {
+     "kind": "val",
+     "name": "take",
+     "spec": "val take : int * 'a stream -> 'a list",
+     "doc": "`take (n, s)` materializes up to the first `n` elements of `s`.\n\n",
+     "page": "sig/MATH_ITER.md#val-take"
+    },
+    {
+     "kind": "val",
+     "name": "primes",
+     "spec": "val primes : IntInf.int * IntInf.int option -> IntInf.int stream",
+     "doc": "`primes (lo, hiOpt)` streams primes `p >= lo` (up to `hi` when `SOME hi`).\n\n**Equivalents** PARI/GP `forprime`.\n\n",
+     "page": "sig/MATH_ITER.md#val-primes"
+    },
+    {
+     "kind": "val",
+     "name": "primeStep",
+     "spec": "val primeStep : IntInf.int * IntInf.int option * IntInf.int * IntInf.int -> IntInf.int stream",
+     "doc": "`primeStep (lo, hiOpt, residue, modulus)` streams primes `p >= lo` with `p = residue (mod modulus)`.\n\n**Equivalents** PARI/GP `forprimestep`.\n\n",
+     "page": "sig/MATH_ITER.md#val-primestep"
+    },
+    {
+     "kind": "val",
+     "name": "composites",
+     "spec": "val composites : IntInf.int * IntInf.int option -> IntInf.int stream",
+     "doc": "`composites (lo, hiOpt)` streams composite integers `c >= lo` (up to `hi` when `SOME hi`).\n\n**Equivalents** PARI/GP `forcomposite`.\n\n",
+     "page": "sig/MATH_ITER.md#val-composites"
+    },
+    {
+     "kind": "val",
+     "name": "divisors",
+     "spec": "val divisors : IntInf.int -> IntInf.int stream",
+     "doc": "`divisors n` streams positive divisors of `|n|` in ascending order.\n\n**Equivalents** PARI/GP `fordiv`.\n\n",
+     "page": "sig/MATH_ITER.md#val-divisors"
+    },
+    {
+     "kind": "val",
+     "name": "divisorsFactored",
+     "spec": "val divisorsFactored : IntInf.int -> (IntInf.int * FactorInt.factorization) stream",
+     "doc": "`divisorsFactored n` streams `(d, factorization(d))` over positive divisors of `|n|`.\n\n**Equivalents** PARI/GP `fordivfactored`.\n\n",
+     "page": "sig/MATH_ITER.md#val-divisorsfactored"
+    },
+    {
+     "kind": "val",
+     "name": "factored",
+     "spec": "val factored : IntInf.int * IntInf.int -> (IntInf.int * FactorInt.factorization) stream",
+     "doc": "`factored (lo, hi)` streams `(n, factorization(n))` for `lo <= n <= hi` using a segmented factor sieve.\n\n**Equivalents** PARI/GP `forfactored`.\n\n",
+     "page": "sig/MATH_ITER.md#val-factored"
+    },
+    {
+     "kind": "val",
+     "name": "squareFree",
+     "spec": "val squareFree : IntInf.int * IntInf.int -> (IntInf.int * FactorInt.factorization) stream",
+     "doc": "`squareFree (lo, hi)` streams squarefree integers `n` in `[lo, hi]` with their factorizations.\n\n**Equivalents** PARI/GP `forsquarefree`.\n\n",
+     "page": "sig/MATH_ITER.md#val-squarefree"
+    },
+    {
+     "kind": "val",
+     "name": "parts",
+     "spec": "val parts : Comb.part_opts * int -> int vector stream",
+     "doc": "`parts (opts, n)` streams all integer partitions of `n` obeying `opts`.\n\n**Equivalents** PARI/GP `forpart`.\n\n",
+     "page": "sig/MATH_ITER.md#val-parts"
+    },
+    {
+     "kind": "val",
+     "name": "perms",
+     "spec": "val perms : int -> Perm.t stream",
+     "doc": "`perms n` streams all permutations of `{1, ..., n}` in lexicographic order.\n\n**Equivalents** PARI/GP `forperm`.\n\n",
+     "page": "sig/MATH_ITER.md#val-perms"
+    },
+    {
+     "kind": "val",
+     "name": "subgroups",
+     "spec": "val subgroups : {bound : IntInf.int option, exactIndex : bool} -> AbelianGroup.t -> AbelianGroup.subgroup stream",
+     "doc": "`subgroups {bound, exactIndex} g` streams subgroups of finite abelian group `g`.\n\n**Equivalents** PARI/GP `forsubgroup`.\n\n",
+     "page": "sig/MATH_ITER.md#val-subgroups"
+    },
+    {
+     "kind": "val",
+     "name": "subsets",
+     "spec": "val subsets : int * int option -> int vector stream",
+     "doc": "`subsets (n, kOpt)` streams subsets of `{1, ..., n}` (of exact size `k` when `SOME k`, or all sizes when `NONE`).\n\n**Equivalents** PARI/GP `forsubset`.\n\n",
+     "page": "sig/MATH_ITER.md#val-subsets"
+    },
+    {
+     "kind": "val",
+     "name": "vecs",
+     "spec": "val vecs : {bounds : (IntInf.int * IntInf.int) vector, ordering : int} -> IntInf.int vector stream",
+     "doc": "`vecs {bounds, ordering}` streams integer tuples `v` with `lo_i <= v_i <= hi_i` (`ordering`: `0` unrestricted, `1` non-decreasing, `2` strictly increasing).\n\n**Equivalents** PARI/GP `forvec`.\n\n",
+     "page": "sig/MATH_ITER.md#val-vecs"
     }
    ]
   },
@@ -256,10 +666,391 @@
      "page": "sig/PRIME.md#val-isregularprime"
     }
    ]
+  },
+  "QFB": {
+   "doc": "Binary quadratic forms `a*x^2 + b*x*y + c*y^2` of positive or negative\ndiscriminant: Gauss composition, Shanks NUCOMP/NUDUPL, reduction with\n`SL_2(Z)` transforms, class numbers, Hurwitz class numbers, Cornacchia's\nalgorithm, and representation solving.\n\n**Equivalents** PARI/GP `Qfb`, `qfbcomp`, `qfbcompraw`, `qfbnucomp`,\n`qfbnupow`, `qfbpow`, `qfbpowraw`, `qfbred`, `qfbredsl2`, `qfbprimeform`,\n`qfbclassno`, `qfbhclassno`, `qfbcornacchia`, `qfbsolve`; FLINT `qfb.h`;\nSageMath `BinaryQF`.\n\n",
+   "page": "sig/QFB.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "Binary quadratic form `a*x^2 + b*x*y + c*y^2` of discriminant `D = b^2 - 4*a*c`.\n\n",
+     "page": "sig/QFB.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "sl2",
+     "spec": "type sl2 = {u00 : IntInf.int, u01 : IntInf.int, u10 : IntInf.int, u11 : IntInf.int}",
+     "doc": "Unimodular `2x2` integer matrix in `SL_2(Z)`.\n\n",
+     "page": "sig/QFB.md#type-sl2"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : IntInf.int * IntInf.int * IntInf.int -> t",
+     "doc": "`make (a, b, c)` constructs the binary quadratic form `a*x^2 + b*x*y + c*y^2`.\n\n**Raises** `MathError.Error` with `Domain` if `b^2 - 4*a*c` is a perfect square or `0`.\n\n**Equivalents** PARI/GP `Qfb`; FLINT `qfb_t`; SageMath `BinaryQF`.\n\n",
+     "page": "sig/QFB.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "coeffs",
+     "spec": "val coeffs : t -> IntInf.int * IntInf.int * IntInf.int",
+     "doc": "`coeffs q` returns `(a, b, c)`.\n\n",
+     "page": "sig/QFB.md#val-coeffs"
+    },
+    {
+     "kind": "val",
+     "name": "disc",
+     "spec": "val disc : t -> IntInf.int",
+     "doc": "`disc q` returns `D = b^2 - 4*a*c`.\n\n",
+     "page": "sig/QFB.md#val-disc"
+    },
+    {
+     "kind": "val",
+     "name": "isPositiveDefinite",
+     "spec": "val isPositiveDefinite : t -> bool",
+     "doc": "`isPositiveDefinite q` returns `true` iff `disc q < 0` and `a > 0`.\n\n",
+     "page": "sig/QFB.md#val-ispositivedefinite"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : t * IntInf.int * IntInf.int -> IntInf.int",
+     "doc": "`eval (q, x, y)` evaluates `a*x^2 + b*x*y + c*y^2`.\n\n",
+     "page": "sig/QFB.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "red",
+     "spec": "val red : t -> t",
+     "doc": "`red q` reduces `q` to its canonical reduced form (or one cycle step for indefinite `D > 0`).\n\n**Equivalents** PARI/GP `qfbred`; FLINT `qfb_reduce`.\n\n",
+     "page": "sig/QFB.md#val-red"
+    },
+    {
+     "kind": "val",
+     "name": "redSl2",
+     "spec": "val redSl2 : t -> t * sl2",
+     "doc": "`redSl2 q` reduces `q` and returns `(reducedForm, M)` where `M in SL_2(Z)` transforms `q` to `reducedForm`.\n\n**Equivalents** PARI/GP `qfbredsl2`.\n\n",
+     "page": "sig/QFB.md#val-redsl2"
+    },
+    {
+     "kind": "val",
+     "name": "comp",
+     "spec": "val comp : t * t -> t",
+     "doc": "`comp (q1, q2)` computes the reduced Gauss composition of forms `q1` and `q2` of equal discriminant.\n\n**Raises** `MathError.Error` with `RingMismatch` if discriminants differ.\n\n**Equivalents** PARI/GP `qfbcomp`; FLINT `qfb_nucomp`.\n\n",
+     "page": "sig/QFB.md#val-comp"
+    },
+    {
+     "kind": "val",
+     "name": "compRaw",
+     "spec": "val compRaw : t * t -> t",
+     "doc": "`compRaw (q1, q2)` computes unreduced Dirichlet/Gauss composition of `q1` and `q2`.\n\n**Equivalents** PARI/GP `qfbcompraw`.\n\n",
+     "page": "sig/QFB.md#val-compraw"
+    },
+    {
+     "kind": "val",
+     "name": "nucomp",
+     "spec": "val nucomp : t * t * IntInf.int -> t",
+     "doc": "`nucomp (q1, q2, l)` computes Shanks's NUCOMP composition with reduction bound `l = floor(|D/4|^(1/4))`.\n\n**Equivalents** PARI/GP `qfbnucomp`; FLINT `qfb_nucomp`.\n\n",
+     "page": "sig/QFB.md#val-nucomp"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : t * IntInf.int -> t",
+     "doc": "`pow (q, n)` computes the reduced `n`\\-th power of `q` in the form class group (`n in Z`).\n\n**Equivalents** PARI/GP `qfbpow`; FLINT `qfb_pow`.\n\n",
+     "page": "sig/QFB.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "powRaw",
+     "spec": "val powRaw : t * IntInf.int -> t",
+     "doc": "`powRaw (q, n)` computes the unreduced `n`\\-th power of `q`.\n\n**Equivalents** PARI/GP `qfbpowraw`.\n\n",
+     "page": "sig/QFB.md#val-powraw"
+    },
+    {
+     "kind": "val",
+     "name": "nupow",
+     "spec": "val nupow : t * IntInf.int * IntInf.int -> t",
+     "doc": "`nupow (q, n, l)` computes the `n`\\-th power of `q` via Shanks's NUDUPL/NUCOMP.\n\n**Equivalents** PARI/GP `qfbnupow`.\n\n",
+     "page": "sig/QFB.md#val-nupow"
+    },
+    {
+     "kind": "val",
+     "name": "primeForm",
+     "spec": "val primeForm : IntInf.int * IntInf.int -> t option",
+     "doc": "`primeForm (d, p)` constructs a primitive form of discriminant `d` with leading coefficient `p`, or `NONE` if `(d/p) = ~1`.\n\n**Equivalents** PARI/GP `qfbprimeform`; FLINT `qfb_prime_form`.\n\n",
+     "page": "sig/QFB.md#val-primeform"
+    },
+    {
+     "kind": "val",
+     "name": "classNo",
+     "spec": "val classNo : IntInf.int -> IntInf.int",
+     "doc": "`classNo d` computes the class number `h(d)` of discriminant `d` (Shanks baby-step giant-step for `d < 0`, regulator/cycles for `d > 0`).\n\n**Raises** `MathError.Error` with `Domain` if `d` is not a valid non-square discriminant (`d mod 4 in {0, 1}`).\n\n**Equivalents** PARI/GP `qfbclassno`.\n\n",
+     "page": "sig/QFB.md#val-classno"
+    },
+    {
+     "kind": "val",
+     "name": "hurwitzClassNo",
+     "spec": "val hurwitzClassNo : IntInf.int -> Rational.t",
+     "doc": "`hurwitzClassNo n` computes the exact rational Hurwitz class number `H(n)` for `n >= 0`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** PARI/GP `qfbhclassno`.\n\n",
+     "page": "sig/QFB.md#val-hurwitzclassno"
+    },
+    {
+     "kind": "val",
+     "name": "cornacchia",
+     "spec": "val cornacchia : IntInf.int * IntInf.int -> (IntInf.int * IntInf.int) option",
+     "doc": "`cornacchia (d, n)` solves `x^2 + d*y^2 = n` (or `4*n` with `cornacchia4`) in positive coprime integers for `d > 0`.\n\n**Equivalents** PARI/GP `qfbcornacchia`.\n\n",
+     "page": "sig/QFB.md#val-cornacchia"
+    },
+    {
+     "kind": "val",
+     "name": "cornacchia4",
+     "spec": "val cornacchia4 : IntInf.int * IntInf.int -> (IntInf.int * IntInf.int) option",
+     "doc": "`cornacchia4 (d, n)` solves `x^2 + d*y^2 = 4*n` in positive coprime integers (`d > 0`).\n\n",
+     "page": "sig/QFB.md#val-cornacchia4"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : t * IntInf.int * bool -> (IntInf.int * IntInf.int) list",
+     "doc": "`solve (q, n, allFlag)` solves `q(x, y) = n` in integers (returning one solution or all primitive solutions up to units when `allFlag = true`).\n\n**Equivalents** PARI/GP `qfbsolve`.\n\n",
+     "page": "sig/QFB.md#val-solve"
+    }
+   ]
+  },
+  "ZN_STAR": {
+   "doc": "Multiplicative groups `(Z/NZ)^*`, primitive roots, discrete logarithms,\nCoppersmith small-root attack, and Conrey Dirichlet characters with Gauss\nsums and conductor decomposition.\n\n**Equivalents** PARI/GP `znstar`, `znprimroot`, `znorder`, `znlog`,\n`zncoppersmith`, `znsubgroupgenerators`, `znchar`, `znconreychar`,\n`znconreyexp`, `znconreylog`, `znconreyconductor`, `znchardecompose`,\n`zncharconductor`, `zncharinduce`, `zncharisodd`, `znchartokronecker`,\n`znchartoprimitive`, `znchargauss`; FLINT `dirichlet.h`; SageMath\n`DirichletGroup`.\n\n",
+   "page": "sig/ZN_STAR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "group",
+     "spec": "type group",
+     "doc": "Precomputed structure of `(Z/NZ)^*` (`G = {modulus, order, cyc, gens}`).\n\n",
+     "page": "sig/ZN_STAR.md#type-group"
+    },
+    {
+     "kind": "type",
+     "name": "dchar",
+     "spec": "type dchar",
+     "doc": "Dirichlet character modulo `N` in canonical `group` coordinates.\n\n",
+     "page": "sig/ZN_STAR.md#type-dchar"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : IntInf.int -> group",
+     "doc": "`init n` computes the abelian group structure of `(Z/nZ)^*` (`n >= 1`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 1`.\n\n**Equivalents** PARI/GP `znstar`; FLINT `dirichlet_group_init`.\n\n",
+     "page": "sig/ZN_STAR.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "modulus",
+     "spec": "val modulus : group -> IntInf.int",
+     "doc": "`modulus g` returns `N`.\n\n",
+     "page": "sig/ZN_STAR.md#val-modulus"
+    },
+    {
+     "kind": "val",
+     "name": "abelianGroup",
+     "spec": "val abelianGroup : group -> AbelianGroup.t",
+     "doc": "`abelianGroup g` returns the abstract finite abelian group invariants of `g`.\n\n",
+     "page": "sig/ZN_STAR.md#val-abeliangroup"
+    },
+    {
+     "kind": "val",
+     "name": "gens",
+     "spec": "val gens : group -> IntInf.int list",
+     "doc": "`gens g` returns the canonical generators `[g_1, ..., g_r]` of `(Z/NZ)^*` as residues in `[0, N)`.\n\n",
+     "page": "sig/ZN_STAR.md#val-gens"
+    },
+    {
+     "kind": "val",
+     "name": "primRoot",
+     "spec": "val primRoot : IntInf.int -> IntInf.int option",
+     "doc": "`primRoot n` returns the smallest primitive root modulo `n`, or `NONE` if `(Z/nZ)^*` is not cyclic.\n\n**Equivalents** PARI/GP `znprimroot`; FLINT `n_primitive_root_prime`; SymPy `primitive_root`.\n\n",
+     "page": "sig/ZN_STAR.md#val-primroot"
+    },
+    {
+     "kind": "val",
+     "name": "elemOrder",
+     "spec": "val elemOrder : IntInf.int * IntInf.int * (IntInf.int * int) list option -> IntInf.int",
+     "doc": "`elemOrder (a, n, orderOpt)` returns the multiplicative order of `a` in `(Z/nZ)^*`.\n\n**Raises** `MathError.Error` with `Domain` if `gcd (a, n) <> 1`.\n\n**Equivalents** PARI/GP `znorder`; SymPy `n_order`.\n\n",
+     "page": "sig/ZN_STAR.md#val-elemorder"
+    },
+    {
+     "kind": "val",
+     "name": "dlog",
+     "spec": "val dlog : IntInf.int * IntInf.int * IntInf.int * (IntInf.int * int) list option -> IntInf.int option",
+     "doc": "`dlog (x, base, n, orderOpt)` solves `base^e = x (mod n)` for minimal `e >= 0`, or `NONE` if no solution exists.\n\n**Equivalents** PARI/GP `znlog`; FLINT `dlog.h`; SymPy `discrete_log`.\n\n",
+     "page": "sig/ZN_STAR.md#val-dlog"
+    },
+    {
+     "kind": "val",
+     "name": "subgroupGenerators",
+     "spec": "val subgroupGenerators : group * AbelianGroup.subgroup -> IntInf.int list",
+     "doc": "`subgroupGenerators (g, hnfSubgroup)` returns residue generators of a subgroup of `(Z/NZ)^*`.\n\n**Equivalents** PARI/GP `znsubgroupgenerators`.\n\n",
+     "page": "sig/ZN_STAR.md#val-subgroupgenerators"
+    },
+    {
+     "kind": "val",
+     "name": "coppersmith",
+     "spec": "val coppersmith : {polyCoeffs : IntInf.int vector, modulus : IntInf.int, xBound : IntInf.int, betaOpt : Rational.t option} -> IntInf.int list",
+     "doc": "`coppersmith {polyCoeffs, modulus, xBound, betaOpt}` finds small integer roots of `P(x) = 0 (mod b)` via Coppersmith's LLL method.\n\nReturns all integer roots `|x| <= xBound` modulo divisors `b | modulus` satisfying `b >= modulus^beta`.\n\n**Equivalents** PARI/GP `zncoppersmith`.\n\n",
+     "page": "sig/ZN_STAR.md#val-coppersmith"
+    },
+    {
+     "kind": "val",
+     "name": "charFromVec",
+     "spec": "val charFromVec : group * IntInf.int list -> dchar",
+     "doc": "`charFromVec (g, exps)` constructs a Dirichlet character from exponent coordinates relative to `gens g`.\n\n**Equivalents** PARI/GP `znchar`.\n\n",
+     "page": "sig/ZN_STAR.md#val-charfromvec"
+    },
+    {
+     "kind": "val",
+     "name": "conreyChar",
+     "spec": "val conreyChar : group * IntInf.int -> dchar",
+     "doc": "`conreyChar (g, m)` converts Conrey label `m` (`gcd (m, N) = 1`) into a `dchar`.\n\n**Raises** `MathError.Error` with `Domain` if `gcd (m, N) <> 1`.\n\n**Equivalents** PARI/GP `znconreychar`; FLINT `dirichlet_char_index`.\n\n",
+     "page": "sig/ZN_STAR.md#val-conreychar"
+    },
+    {
+     "kind": "val",
+     "name": "conreyExp",
+     "spec": "val conreyExp : group * dchar -> IntInf.int",
+     "doc": "`conreyExp (g, chi)` converts `chi` back to its canonical Conrey integer label `m in [1, N]`.\n\n**Equivalents** PARI/GP `znconreyexp`.\n\n",
+     "page": "sig/ZN_STAR.md#val-conreyexp"
+    },
+    {
+     "kind": "val",
+     "name": "conreyLog",
+     "spec": "val conreyLog : group * IntInf.int -> IntInf.int list",
+     "doc": "`conreyLog (g, m)` returns the discrete-log coordinate vector of `m` in `(Z/NZ)^*`.\n\n**Equivalents** PARI/GP `znconreylog`.\n\n",
+     "page": "sig/ZN_STAR.md#val-conreylog"
+    },
+    {
+     "kind": "val",
+     "name": "conreyConductor",
+     "spec": "val conreyConductor : group * IntInf.int -> IntInf.int",
+     "doc": "`conreyConductor (g, m)` returns the exact conductor of Conrey character `m`.\n\n**Equivalents** PARI/GP `znconreyconductor`.\n\n",
+     "page": "sig/ZN_STAR.md#val-conreyconductor"
+    },
+    {
+     "kind": "val",
+     "name": "charConductor",
+     "spec": "val charConductor : group * dchar -> IntInf.int",
+     "doc": "`charConductor (g, chi)` returns the minimal conductor `f | N` of `chi`.\n\n**Equivalents** PARI/GP `zncharconductor`; FLINT `dirichlet_conductor_char`.\n\n",
+     "page": "sig/ZN_STAR.md#val-charconductor"
+    },
+    {
+     "kind": "val",
+     "name": "charToPrimitive",
+     "spec": "val charToPrimitive : group * dchar -> group * dchar",
+     "doc": "`charToPrimitive (g, chi)` returns `(g0, chi0)` where `g0 = (Z/fZ)^*` and `chi0` is the primitive character inducing `chi`.\n\n**Equivalents** PARI/GP `znchartoprimitive`.\n\n",
+     "page": "sig/ZN_STAR.md#val-chartoprimitive"
+    },
+    {
+     "kind": "val",
+     "name": "charInduce",
+     "spec": "val charInduce : group * dchar * IntInf.int -> group * dchar",
+     "doc": "`charInduce (g, chi, newMod)` induces `chi` to a multiple `newMod` of `modulus g`.\n\n**Raises** `MathError.Error` with `Domain` if `modulus g` does not divide `newMod`.\n\n**Equivalents** PARI/GP `zncharinduce`.\n\n",
+     "page": "sig/ZN_STAR.md#val-charinduce"
+    },
+    {
+     "kind": "val",
+     "name": "charDecompose",
+     "spec": "val charDecompose : group * dchar * IntInf.int -> dchar * dchar",
+     "doc": "`charDecompose (g, chi, q)` splits `chi` into its `q`\\-part and coprime part (`q | N`).\n\n**Equivalents** PARI/GP `znchardecompose`.\n\n",
+     "page": "sig/ZN_STAR.md#val-chardecompose"
+    },
+    {
+     "kind": "val",
+     "name": "charIsOdd",
+     "spec": "val charIsOdd : group * dchar -> bool",
+     "doc": "`charIsOdd (g, chi)` returns `true` iff `chi(~1) = ~1`.\n\n**Equivalents** PARI/GP `zncharisodd`; FLINT `dirichlet_parity_char`.\n\n",
+     "page": "sig/ZN_STAR.md#val-charisodd"
+    },
+    {
+     "kind": "val",
+     "name": "charToKronecker",
+     "spec": "val charToKronecker : group * dchar -> IntInf.int option",
+     "doc": "`charToKronecker (g, chi)` returns `SOME D` (fundamental discriminant) if `chi` is quadratic (`order <= 2`), else `NONE`.\n\n**Equivalents** PARI/GP `znchartokronecker`.\n\n",
+     "page": "sig/ZN_STAR.md#val-chartokronecker"
+    },
+    {
+     "kind": "val",
+     "name": "charEval",
+     "spec": "val charEval : int -> group * dchar * IntInf.int -> ComplexBall.t",
+     "doc": "`charEval prec (g, chi, x)` evaluates `chi(x)` as a `ComplexBall.t` (`0` when `gcd (x, N) > 1`).\n\n**Equivalents** PARI/GP `chareval`; FLINT `acb_dirichlet_chi`.\n\n",
+     "page": "sig/ZN_STAR.md#val-chareval"
+    },
+    {
+     "kind": "val",
+     "name": "charGauss",
+     "spec": "val charGauss : int -> group * dchar * IntInf.int -> ComplexBall.t",
+     "doc": "`charGauss prec (g, chi, a)` computes the Gauss sum `tau_a(chi) = sum_{x mod N} chi(x) exp(2*pi*i*a*x/N)`.\n\n**Equivalents** PARI/GP `znchargauss`; FLINT `acb_dirichlet_gauss_sum`.\n\n",
+     "page": "sig/ZN_STAR.md#val-chargauss"
+    },
+    {
+     "kind": "val",
+     "name": "charMul",
+     "spec": "val charMul : group * dchar * dchar -> dchar",
+     "doc": "`charMul (g, c1, c2)` multiplies two Dirichlet characters modulo `N`.\n\n",
+     "page": "sig/ZN_STAR.md#val-charmul"
+    },
+    {
+     "kind": "val",
+     "name": "charDiv",
+     "spec": "val charDiv : group * dchar * dchar -> dchar",
+     "doc": "`charDiv (g, c1, c2)` computes `c1 * c2^-1`.\n\n",
+     "page": "sig/ZN_STAR.md#val-chardiv"
+    },
+    {
+     "kind": "val",
+     "name": "charConj",
+     "spec": "val charConj : group * dchar -> dchar",
+     "doc": "`charConj (g, c)` returns the conjugate character `c^-1`.\n\n",
+     "page": "sig/ZN_STAR.md#val-charconj"
+    },
+    {
+     "kind": "val",
+     "name": "charPow",
+     "spec": "val charPow : group * dchar * IntInf.int -> dchar",
+     "doc": "`charPow (g, c, k)` raises `c` to signed power `k`.\n\n",
+     "page": "sig/ZN_STAR.md#val-charpow"
+    },
+    {
+     "kind": "val",
+     "name": "charOrder",
+     "spec": "val charOrder : group * dchar -> IntInf.int",
+     "doc": "`charOrder (g, c)` returns the exact multiplicative order of `c`.\n\n",
+     "page": "sig/ZN_STAR.md#val-charorder"
+    },
+    {
+     "kind": "val",
+     "name": "charKer",
+     "spec": "val charKer : group * dchar -> AbelianGroup.subgroup",
+     "doc": "`charKer (g, c)` returns the HNF kernel subgroup `ker(c) <= (Z/NZ)^*`.\n\n",
+     "page": "sig/ZN_STAR.md#val-charker"
+    },
+    {
+     "kind": "val",
+     "name": "charGalois",
+     "spec": "val charGalois : group * dchar -> dchar list",
+     "doc": "`charGalois (g, c)` returns the Galois orbit of `c`.\n\n",
+     "page": "sig/ZN_STAR.md#val-chargalois"
+    }
+   ]
   }
  },
  "structures": {
+  "ArithFn": "ARITH_FN",
+  "Comb": "COMB",
   "FactorInt": "FACTOR_INT",
-  "Prime": "PRIME"
+  "MathIter": "MATH_ITER",
+  "Prime": "PRIME",
+  "Qfb": "QFB",
+  "ZnStar": "ZN_STAR"
  }
 }

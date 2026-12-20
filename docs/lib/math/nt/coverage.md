@@ -6,9 +6,14 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
+| [`ARITH_FN`](sig/ARITH_FN.md) | 23 | 23 | 100% | 23 | 23 |
+| [`COMB`](sig/COMB.md) | 17 | 17 | 100% | 15 | 15 |
 | [`FACTOR_INT`](sig/FACTOR_INT.md) | 17 | 17 | 100% | 14 | 14 |
+| [`MATH_ITER`](sig/MATH_ITER.md) | 16 | 16 | 100% | 15 | 15 |
 | [`PRIME`](sig/PRIME.md) | 18 | 18 | 100% | 16 | 16 |
-| **all** | 35 | 35 | 100% | 30 | 30 |
+| [`QFB`](sig/QFB.md) | 21 | 21 | 100% | 19 | 19 |
+| [`ZN_STAR`](sig/ZN_STAR.md) | 31 | 31 | 100% | 29 | 29 |
+| **all** | 143 | 143 | 100% | 131 | 131 |
 
 ## Members a signature describes
 
@@ -17,7 +22,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 35 members, of which 35 (100%) are described by a signature.
+7 structures have a page, with 143 members, of which 143 (100%) are described by a signature.
 
 ---
 

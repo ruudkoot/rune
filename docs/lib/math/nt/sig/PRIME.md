@@ -202,7 +202,7 @@ val nthPrime : int -> IntInf.int
 
 `nthPrime k` returns the `k`\-th prime (`k >= 1`, with `nthPrime 1 = 2`).
 
-**Raises** [`MathError.Error`](../../../math/algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `k < 1`.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `k < 1`.
 
 **Equivalents** PARI/GP `prime`; SymPy `prime`; Mathematica [`Prime`](../str/Prime.md).
 
@@ -244,7 +244,7 @@ val randomPrime : Random.gen * IntInf.int * (IntInf.int * IntInf.int) option -> 
 
 `randomPrime (rng, bound, congruenceOpt)` draws a uniform random prime `< bound` (optionally congruent to `a mod q`), returning `(p, nextRng)`.
 
-**Raises** [`MathError.Error`](../../../math/algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `bound <= 2` or no prime exists in the class.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `bound <= 2` or no prime exists in the class.
 
 **Equivalents** PARI/GP `randomprime`; SageMath `random_prime`.
 
@@ -256,7 +256,7 @@ val isRegularPrime : IntInf.int -> bool
 
 `isRegularPrime p` tests whether odd prime `p` is regular (does not divide the numerators of `B_2, ..., B_{p-3}`).
 
-**Raises** [`MathError.Error`](../../../math/algebra/sig/MATH_ERROR.md#exn-error) with `NotPrime` if `p` is not an odd prime.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `NotPrime` if `p` is not an odd prime.
 
 **Equivalents** PARI/GP `primeisregular`.
 

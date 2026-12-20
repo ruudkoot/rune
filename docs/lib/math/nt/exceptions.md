@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `MathError.Error`: [`factorRational`](sig/FACTOR_INT.md#val-factorrational) of FACTOR_INT, [`divisors`](sig/FACTOR_INT.md#val-divisors) of FACTOR_INT, [`divisorsLenstra`](sig/FACTOR_INT.md#val-divisorslenstra) of FACTOR_INT, [`divRem`](sig/FACTOR_INT.md#val-divrem) of FACTOR_INT, [`nthPrime`](sig/PRIME.md#val-nthprime) of PRIME, [`randomPrime`](sig/PRIME.md#val-randomprime) of PRIME, [`isRegularPrime`](sig/PRIME.md#val-isregularprime) of PRIME
+- `MathError.Error`: [`hilbert`](sig/ARITH_FN.md#val-hilbert) of ARITH_FN, [`sumDedekind`](sig/ARITH_FN.md#val-sumdedekind) of ARITH_FN, [`ramanujanTau`](sig/ARITH_FN.md#val-ramanujantau) of ARITH_FN, [`dirDiv`](sig/ARITH_FN.md#val-dirdiv) of ARITH_FN, [`factorial`](sig/COMB.md#val-factorial) of COMB, [`partitions`](sig/COMB.md#val-partitions) of COMB, [`factorRational`](sig/FACTOR_INT.md#val-factorrational) of FACTOR_INT, [`divisors`](sig/FACTOR_INT.md#val-divisors) of FACTOR_INT, [`divisorsLenstra`](sig/FACTOR_INT.md#val-divisorslenstra) of FACTOR_INT, [`divRem`](sig/FACTOR_INT.md#val-divrem) of FACTOR_INT, [`nthPrime`](sig/PRIME.md#val-nthprime) of PRIME, [`randomPrime`](sig/PRIME.md#val-randomprime) of PRIME, [`isRegularPrime`](sig/PRIME.md#val-isregularprime) of PRIME, [`make`](sig/QFB.md#val-make) of QFB, [`comp`](sig/QFB.md#val-comp) of QFB, [`classNo`](sig/QFB.md#val-classno) of QFB, [`hurwitzClassNo`](sig/QFB.md#val-hurwitzclassno) of QFB, [`init`](sig/ZN_STAR.md#val-init) of ZN_STAR, [`elemOrder`](sig/ZN_STAR.md#val-elemorder) of ZN_STAR, [`conreyChar`](sig/ZN_STAR.md#val-conreychar) of ZN_STAR, [`charInduce`](sig/ZN_STAR.md#val-charinduce) of ZN_STAR
 
 ---
 

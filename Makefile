@@ -2087,7 +2087,7 @@ DOCS_MATHML_EVAL := --lib lib --library mathml/eval --out docs/lib/mathml-eval -
 DOCS_MATH_ALGEBRA := --lib lib --library math/algebra --out docs/lib/math/algebra --basis-docs ../../basis \
                      --library-docs rational ../../rational --library-docs io ../../io --conventions ../../conventions.md
 DOCS_MATH_NT := --lib lib --library math/nt --out docs/lib/math/nt --basis-docs ../../basis \
-                --library-docs rational ../../rational --library-docs random ../../random --library-docs math/algebra ../algebra --conventions ../../conventions.md
+                --library-docs rational ../../rational --library-docs random ../../random --library-docs math/algebra ../algebra --library-docs math/realinf ../realinf --conventions ../../conventions.md
 DOCS_MATH_FLOAT := --lib lib --library math/float --out docs/lib/math/float --basis-docs ../../basis \
                    --library-docs collections ../../collections --conventions ../../conventions.md
 DOCS_MATH_STATS := --lib lib --library math/stats --out docs/lib/math/stats --basis-docs ../../basis \

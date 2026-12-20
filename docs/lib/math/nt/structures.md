@@ -14,8 +14,13 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
+| [`ArithFn`](str/ArithFn.md) | :> | [`ARITH_FN`](sig/ARITH_FN.md) |  |  | [lib/math/nt/arith\_fn.sml](../../../../lib/math/nt/arith_fn.sml) |
+| [`Comb`](str/Comb.md) | :> | [`COMB`](sig/COMB.md) |  |  | [lib/math/nt/comb.sml](../../../../lib/math/nt/comb.sml) |
 | [`FactorInt`](str/FactorInt.md) | :> | [`FACTOR_INT`](sig/FACTOR_INT.md) |  |  | [lib/math/nt/factor\_int.sml](../../../../lib/math/nt/factor_int.sml) |
+| [`MathIter`](str/MathIter.md) | :> | [`MATH_ITER`](sig/MATH_ITER.md) |  |  | [lib/math/nt/math\_iter.sml](../../../../lib/math/nt/math_iter.sml) |
 | [`Prime`](str/Prime.md) | :> | [`PRIME`](sig/PRIME.md) |  |  | [lib/math/nt/prime.sml](../../../../lib/math/nt/prime.sml) |
+| [`Qfb`](str/Qfb.md) | :> | [`QFB`](sig/QFB.md) |  |  | [lib/math/nt/qfb.sml](../../../../lib/math/nt/qfb.sml) |
+| [`ZnStar`](str/ZnStar.md) | :> | [`ZN_STAR`](sig/ZN_STAR.md) |  |  | [lib/math/nt/zn\_star.sml](../../../../lib/math/nt/zn_star.sml) |
 
 ---
 

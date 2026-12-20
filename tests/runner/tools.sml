@@ -2391,7 +2391,7 @@ struct
     | "color" => ["unicode", "collections"]
     | "geom3d" => ["geom2d"]
     | "math/algebra" => ["rational", "io"]
-    | "math/nt" => ["rational", "random", "math/algebra"]
+    | "math/nt" => ["rational", "random", "math/algebra", "math/realinf"]
     | "math/float" => ["collections"]
     | "math/stats" => ["collections", "math/float"]
     | "css" => ["collections", "unicode", "pretty", "color", "source", "io"]
