@@ -6,7 +6,7 @@ A node is one file of the library, named by the modules it declares; a family of
 one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
 means that the first needs the second to compile, as the library's index records it. An arrow
 that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 113 requirements between the 28 files become 33 arrows.
+library and not a wall of lines: the 141 requirements between the 32 files become 39 arrows.
 The order in which the library loads its files makes the graph acyclic: every arrow points at a
 file that is compiled earlier.
 
@@ -23,7 +23,7 @@ one need a file of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics, time, and finance<br>(28)"]
+  a0["Mathematics, time, and finance<br>(32)"]
 ```
 
 ## Mathematics, time, and finance
@@ -52,12 +52,16 @@ flowchart TD
   n19["BallLinAlg"]
   n20(["BALL_CALC"])
   n21["BallCalc"]
-  n22(["REAL_INF"])
-  n23["RealInf"]
-  n24(["COMPLEX_INF"])
-  n25["ComplexInf"]
-  n26(["REAL_INF_REPL"])
-  n27["RealInfRepl"]
+  n22(["BALL_ANALYSIS"])
+  n23["BallAnalysis"]
+  n24(["L_SERIES"])
+  n25["LSeries"]
+  n26(["REAL_INF"])
+  n27["RealInf"]
+  n28(["COMPLEX_INF"])
+  n29["ComplexInf"]
+  n30(["REAL_INF_REPL"])
+  n31["RealInfRepl"]
   n1 --> n0
   n2 --> n1
   n3 --> n2
@@ -85,12 +89,18 @@ flowchart TD
   n21 --> n20
   n21 --> n17
   n22 --> n7
-  n23 --> n21
   n23 --> n22
+  n23 --> n21
+  n23 --> n19
   n24 --> n23
   n25 --> n24
-  n26 --> n25
+  n26 --> n7
+  n27 --> n21
   n27 --> n26
+  n28 --> n27
+  n29 --> n28
+  n30 --> n29
+  n31 --> n30
 ```
 
 ---

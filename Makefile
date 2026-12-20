@@ -2093,7 +2093,7 @@ DOCS_MATH_FLOAT := --lib lib --library math/float --out docs/lib/math/float --ba
 DOCS_MATH_STATS := --lib lib --library math/stats --out docs/lib/math/stats --basis-docs ../../basis \
                    --library-docs collections ../../collections --library-docs math/float ../float --conventions ../../conventions.md
 DOCS_MATH_REALINF := --lib lib --library math/realinf --out docs/lib/math/realinf --basis-docs ../../basis \
-                     --library-docs rational ../../rational --library-docs collections ../../collections --conventions ../../conventions.md
+                     --library-docs rational ../../rational --library-docs collections ../../collections --library-docs math/algebra ../algebra --conventions ../../conventions.md
 DOCS_WIN32_MODEL := --lib lib --library ffi/win32/model --out docs/lib/ffi/win32/model --basis-docs ../../../basis \
                     --library-docs ffi/win32/common ../common --library-docs unicode ../../../unicode \
                     --conventions ../../../conventions.md

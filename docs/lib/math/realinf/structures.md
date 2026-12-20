@@ -14,6 +14,7 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
+| [`BallAnalysis`](str/BallAnalysis.md) | :> | [`BALL_ANALYSIS`](sig/BALL_ANALYSIS.md) |  |  | [lib/math/realinf/ball\_analysis.sml](../../../../lib/math/realinf/ball_analysis.sml) |
 | [`BallCalc`](str/BallCalc.md) | :> | [`BALL_CALC`](sig/BALL_CALC.md) |  |  | [lib/math/realinf/ball\_calc.sml](../../../../lib/math/realinf/ball_calc.sml) |
 | [`BallLinAlg`](str/BallLinAlg.md) | :> | [`BALL_LINALG`](sig/BALL_LINALG.md) |  |  | [lib/math/realinf/ball\_linalg.sml](../../../../lib/math/realinf/ball_linalg.sml) |
 | [`BallSeries`](str/BallSeries.md) | :> | [`BALL_SERIES`](sig/BALL_SERIES.md) |  |  | [lib/math/realinf/ball\_series.sml](../../../../lib/math/realinf/ball_series.sml) |
@@ -21,6 +22,7 @@ the signature names and no others.
 | [`ComplexBall`](str/ComplexBall.md) | :> | [`COMPLEX_BALL`](sig/COMPLEX_BALL.md) |  |  | [lib/math/realinf/complex\_ball.sml](../../../../lib/math/realinf/complex_ball.sml) |
 | [`ComplexElem`](str/ComplexElem.md) | :> | [`COMPLEX_ELEM`](sig/COMPLEX_ELEM.md) |  |  | [lib/math/realinf/complex\_elem.sml](../../../../lib/math/realinf/complex_elem.sml) |
 | [`ComplexInf`](str/ComplexInf.md) | :> | [`COMPLEX_INF`](sig/COMPLEX_INF.md) |  |  | [lib/math/realinf/complex\_inf.sml](../../../../lib/math/realinf/complex_inf.sml) |
+| [`LSeries`](str/LSeries.md) | :> | [`L_SERIES`](sig/L_SERIES.md) |  |  | [lib/math/realinf/l\_series.sml](../../../../lib/math/realinf/l_series.sml) |
 | [`Mag`](str/Mag.md) | :> | [`MAG`](sig/MAG.md) |  |  | [lib/math/realinf/mag.sml](../../../../lib/math/realinf/mag.sml) |
 | [`RealBall`](str/RealBall.md) | :> | [`REAL_BALL`](sig/REAL_BALL.md) |  |  | [lib/math/realinf/real\_ball.sml](../../../../lib/math/realinf/real_ball.sml) |
 | [`RealConst`](str/RealConst.md) | :> | [`REAL_CONST`](sig/REAL_CONST.md) |  |  | [lib/math/realinf/real\_const.sml](../../../../lib/math/realinf/real_const.sml) |

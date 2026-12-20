@@ -844,7 +844,7 @@ struct
     ("lib-sqlite-bomb-bound", "sqlite", false, ["sqlite"], "tests/runner/sqlite-bomb-bound.sml"),
     ("lib-relation-bomb-bound", "relation", false, ["collections", "sqlite", "csv", "relation"], "tests/runner/relation-bomb-bound.sml"),
     ("lib-cube-bomb-bound", "cube", false, ["collections", "unicode", "pretty", "digest", "json", "xml", "calendar", "math/float", "math/stats", "rational", "sqlite", "csv", "relation", "formula", "cube"], "tests/runner/cube-bomb-bound.sml"),
-    ("lib-realinf-bomb-bound", "math/realinf", false, ["rational", "math/realinf"], "tests/runner/realinf-bomb-bound.sml"),
+    ("lib-realinf-bomb-bound", "math/realinf", false, ["rational", "collections", "math/algebra", "math/realinf"], "tests/runner/realinf-bomb-bound.sml"),
     ("lib-yaml-bomb-bound", "yaml", false, ["yaml"], "tests/runner/yaml-bomb-bound.sml"),
     ("lib-yaml-stream-bound", "yaml", true, ["yaml"], "tests/runner/yaml-stream-bound.sml"),
     ("lib-toml-bomb-bound", "toml", false, ["toml"], "tests/runner/toml-bomb-bound.sml"),
@@ -2441,7 +2441,7 @@ struct
     | "csv" => ["collections", "source", "io", "unicode"]
     | "relation" => ["collections", "pretty", "random", "json", "calendar", "rational", "sqlite", "csv"]
     | "cube" => ["collections", "unicode", "pretty", "checksum", "json", "xml", "calendar", "math/float", "math/stats", "rational", "sqlite", "csv", "relation"]
-    | "math/realinf" => ["rational", "collections"]
+    | "math/realinf" => ["rational", "collections", "math/algebra"]
     | "yaml" => ["collections", "binary", "unicode", "encoding", "json", "pretty", "calendar", "source", "io"]
     | "toml" => ["collections", "unicode", "json", "pretty", "calendar", "source", "io"]
     | "ini" => ["collections", "unicode", "encoding", "pretty", "json", "source", "io"]

@@ -3,7 +3,7 @@
    linear algebra (with LLL/PSLQ), certified numerical calculus, demand-driven
    exact real and complex numbers, and REPL pretty-printers
    (docs/plans/lib/realinf.md). *)
-requires rational collections end
+requires rational collections math/algebra end
 exports (signature MAG, structure Mag,
          signature BIG_FLOAT, structure BigFloat,
          signature REAL_BALL, structure RealBall,
@@ -15,6 +15,8 @@ exports (signature MAG, structure Mag,
          signature SPECIAL_BALL, structure SpecialBall,
          signature BALL_LINALG, structure BallLinAlg,
          signature BALL_CALC, structure BallCalc,
+         signature BALL_ANALYSIS, structure BallAnalysis,
+         signature L_SERIES, structure LSeries,
          signature REAL_INF, structure RealInf,
          signature COMPLEX_INF, structure ComplexInf,
          signature REAL_INF_REPL, structure RealInfRepl)
@@ -41,6 +43,10 @@ annotate "demand" in
   ball_linalg.sml
   ball_calc_sig.sml
   ball_calc.sml
+  ball_analysis_sig.sml
+  ball_analysis.sml
+  l_series_sig.sml
+  l_series.sml
   real_inf_sig.sml
   real_inf.sml
   complex_inf_sig.sml

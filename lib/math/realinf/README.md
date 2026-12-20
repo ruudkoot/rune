@@ -7,9 +7,10 @@ rigorous midpoint-radius ball arithmetic (`Mag`, `RealBall`, `ComplexBall`),
 high-precision constants, elementary and special functions (including Jacobi
 theta and Weierstrass elliptic functions), truncated power series
 (`BallSeries`), arbitrary-precision linear algebra with LLL and PSLQ
-(`BallLinAlg`), certified numerical calculus (`BallCalc`), demand-driven exact
-real and complex numbers (`RealInf`, `ComplexInf`), and REPL pretty-printing
-(`RealInfRepl`).
+(`BallLinAlg`), certified numerical calculus (`BallCalc`), numerical integration,
+summation, and extrapolation (`BallAnalysis`), analytic functional-equation
+L-series (`LSeries`), demand-driven exact real and complex numbers (`RealInf`,
+`ComplexInf`), and REPL pretty-printing (`RealInfRepl`).
 
 Built purely in Standard ML '97 over Rune's GMP-backed `IntInf` and
 `lib/rational`, with zero C FFI (`_prim`) and zero graphics dependencies.
@@ -46,6 +47,15 @@ Compiled, documented, and executed exclusively with `rune` and `runevm` per
 - `BallCalc` (`BALL_CALC`): Certified adaptive Gauss-Legendre and tanh-sinh
   quadrature, Euler-Maclaurin summation, interval Newton / Krawczyk roots, and
   exact polynomial root isolation.
+- `BallAnalysis` (`BALL_ANALYSIS`): Double-exponential quadrature (`intNum`),
+  oscillatory and Romberg integration, Cauchy contours, CVZ/van Wijngaarden/
+  Euler-Maclaurin/Abel-Plana/Lagrange/Monien/Sidi/rational summation, prime
+  Euler sums and products, Zagier limit/asymptotic extrapolation, numerical
+  derivatives, Brent root finding, QD continued fractions, and Laurent series.
+- `LSeries` (`L_SERIES`): Analytic Dokchitser / Cohen-Molin functional-equation
+  L-series evaluator, Hardy `Z`-function, critical-line zero isolation,
+  central vanishing order, functional-equation verification, root-number/residue
+  recovery, theta series, and algebraic combinators.
 - `RealInf` (`REAL_INF`): Demand-driven exact computable reals with a
   `Rational.t` fast-path, budgeted comparisons, and always-terminating
   formatting.
