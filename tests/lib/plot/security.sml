@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d geom3d math image font draw plot *)
+(* libraries: test/unit color geom2d geom3d math image font draw viz plot *)
 (* Security, adversarial input, and resource-bound tests for lib/plot
    (docs/plans/lib/plot.md D8), verified under 16 MiB --heap-limit:
    NaN/Inf series, zero-range domains, huge grid/bin/degree/facet requests,
@@ -45,7 +45,7 @@ struct
           Plot.qqNorm {showEnvelope95 = true} badReals,
           Plot.bar [("NaN", nan), ("Inf", posInf), ("Ok", 4.0)]
         ]),
-        Plot.single (Plot.withXScale PlotScale.Log10 (Plot.withYScale PlotScale.Log10 (
+        Plot.single (Plot.withXScale VizScale.Log10 (Plot.withYScale VizScale.Log10 (
           Plot.plot2d [
             Plot.scatter (Vector.fromList [(~10.0, ~5.0), (0.0, 0.0), (~1.0, ~2.0)]),
             Plot.fun2d (fn x => ~x)

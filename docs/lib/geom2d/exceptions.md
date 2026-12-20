@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `Domain`: [`rasterizeEdges`](sig/GEOM2D_RASTER.md#val-rasterizeedges) of GEOM2D_RASTER
+- `Domain`: [`vpscSolve`](sig/GEOM2D_MESH.md#val-vpscsolve) of GEOM2D_MESH, [`rasterizeEdges`](sig/GEOM2D_RASTER.md#val-rasterizeedges) of GEOM2D_RASTER, [`buildHash`](sig/GEOM2D_SPATIAL.md#val-buildhash) of GEOM2D_SPATIAL
 
 ---
 

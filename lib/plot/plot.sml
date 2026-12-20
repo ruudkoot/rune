@@ -156,10 +156,10 @@ struct
     yLabel : string option,
     xLim : (real * real) option,
     yLim : (real * real) option,
-    xScale : PlotScale.continuous,
-    yScale : PlotScale.continuous,
-    xTicks : PlotScale.tick list option,
-    yTicks : PlotScale.tick list option,
+    xScale : VizScale.continuous,
+    yScale : VizScale.continuous,
+    xTicks : VizScale.tick list option,
+    yTicks : VizScale.tick list option,
     aspectEqual : bool,
     legend : legend_pos,
     theme : PlotTheme.t,
@@ -181,23 +181,13 @@ struct
     sizePt : (real * real) option
   }
 
-  datatype figure =
-      Fig2d of plot2d
-    | Fig3d of plot3d
-    | FigGrid of {rows : int, cols : int, gapPt : real, cells : figure list}
-    | FigJoint of {
-        title : string option,
-        theme : PlotTheme.t,
-        main : plot2d,
-        top : plot2d,
-        right : plot2d
-      }
+  type figure = VizFigure.t
 
   type panel2d_view = {
     panelId : int,
     screenRectPt : G2.box,
-    xScale : PlotScale.continuous,
-    yScale : PlotScale.continuous,
+    xScale : VizScale.continuous,
+    yScale : VizScale.continuous,
     xLim : real * real,
     yLim : real * real,
     dataToScreen : real * real -> G2.point,
@@ -313,8 +303,8 @@ struct
     yLabel = NONE,
     xLim = NONE,
     yLim = NONE,
-    xScale = PlotScale.Linear,
-    yScale = PlotScale.Linear,
+    xScale = VizScale.Linear,
+    yScale = VizScale.Linear,
     xTicks = NONE,
     yTicks = NONE,
     aspectEqual = false,
@@ -370,23 +360,9 @@ struct
   fun withTheme3d th (p : plot3d) : plot3d = setPlot3d {layers = #layers p, title = #title p, subtitle = #subtitle p, axisLabels = #axisLabels p, xLim = #xLim p, yLim = #yLim p, zLim = #zLim p, cameraCfg = #cameraCfg p, hsr = #hsr p, legend = #legend p, theme = th, sizePt = #sizePt p}
   fun withSizePt3d sz (p : plot3d) : plot3d = setPlot3d {layers = #layers p, title = #title p, subtitle = #subtitle p, axisLabels = #axisLabels p, xLim = #xLim p, yLim = #yLim p, zLim = #zLim p, cameraCfg = #cameraCfg p, hsr = #hsr p, legend = #legend p, theme = #theme p, sizePt = SOME sz}
 
-  fun single p = Fig2d p
-  fun single3d p = Fig3d p
-  fun grid {rows, cols, gapPt} figs =
-    let
-      val r = Int.max (1, Int.min (16, rows))
-      val c = Int.max (1, Int.min (16, cols))
-      val g = if Real.isFinite gapPt andalso gapPt >= 0.0 then Real.min (200.0, gapPt) else 10.0
-      fun take (0, _) = []
-        | take (_, []) = []
-        | take (k, x :: xs) = x :: take (k - 1, xs)
-    in
-      FigGrid {rows = r, cols = c, gapPt = g, cells = take (r * c, figs)}
-    end
-  fun row gapPt figs =
-    grid {rows = 1, cols = Int.max (1, Int.min (16, List.length figs)), gapPt = gapPt} figs
-  fun col gapPt figs =
-    grid {rows = Int.max (1, Int.min (16, List.length figs)), cols = 1, gapPt = gapPt} figs
+  val grid : {rows : int, cols : int, gapPt : real} -> figure list -> figure = VizFigure.grid
+  val row : real -> figure list -> figure = VizFigure.row
+  val col : real -> figure list -> figure = VizFigure.col
 
   (* ---- General Data Cleaning & Helpers ---- *)
 
@@ -475,10 +451,10 @@ struct
 
   fun paletteColor (theme : PlotTheme.t, idx : int) : Color.t =
     let
-      val pal = #palette theme
+      val pal = #palette (#base theme)
       val n = Vector.length pal
     in
-      if n = 0 then #foreground theme
+      if n = 0 then #foreground (#base theme)
       else Vector.sub (pal, idx mod n)
     end
 
@@ -493,24 +469,24 @@ struct
         else s
       end
 
-  fun isLogScale (PlotScale.Log10) = true
-    | isLogScale (PlotScale.LogBase _) = true
-    | isLogScale (PlotScale.Reverse s) = isLogScale s
+  fun isLogScale (VizScale.Log10) = true
+    | isLogScale (VizScale.LogBase _) = true
+    | isLogScale (VizScale.Reverse s) = isLogScale s
     | isLogScale _ = false
 
-  fun isSqrtScale (PlotScale.Sqrt) = true
-    | isSqrtScale (PlotScale.Reverse s) = isSqrtScale s
+  fun isSqrtScale (VizScale.Sqrt) = true
+    | isSqrtScale (VizScale.Reverse s) = isSqrtScale s
     | isSqrtScale _ = false
 
-  fun validForScale (sc : PlotScale.continuous, v : real) : bool =
-    Real.isFinite v andalso Real.isFinite (PlotScale.forward sc v)
+  fun validForScale (sc : VizScale.continuous, v : real) : bool =
+    Real.isFinite v andalso Real.isFinite (VizScale.forward sc v)
 
   (* Accumulate finite ranges respecting scale validity. *)
   type range_acc = {lo : real ref, hi : real ref, any : bool ref}
 
   fun newRange () : range_acc = {lo = ref (1.0 / 0.0), hi = ref (~1.0 / 0.0), any = ref false}
 
-  fun addVal (acc : range_acc, sc : PlotScale.continuous, v : real) : unit =
+  fun addVal (acc : range_acc, sc : VizScale.continuous, v : real) : unit =
     if validForScale (sc, v) then (
       if not (!(#any acc)) then (
         #any acc := true;
@@ -523,11 +499,11 @@ struct
     ) else ()
 
   fun addPairRange (rx : range_acc, ry : range_acc,
-                    xs : PlotScale.continuous, ys : PlotScale.continuous,
+                    xs : VizScale.continuous, ys : VizScale.continuous,
                     x : real, y : real) : unit =
     (addVal (rx, xs, x); addVal (ry, ys, y))
 
-  fun padLimit (sc : PlotScale.continuous, lo0 : real, hi0 : real, padFrac : real) : real * real =
+  fun padLimit (sc : VizScale.continuous, lo0 : real, hi0 : real, padFrac : real) : real * real =
     let
       val (lo, hi) = if lo0 <= hi0 then (lo0, hi0) else (hi0, lo0)
     in
@@ -535,8 +511,8 @@ struct
         let
           val lo' = if lo > 0.0 then lo else 1.0e~3
           val hi' = if hi > lo' then hi else lo' * 10.0
-          val l0 = PlotScale.forward PlotScale.Log10 lo'
-          val l1 = PlotScale.forward PlotScale.Log10 hi'
+          val l0 = VizScale.forward VizScale.Log10 lo'
+          val l1 = VizScale.forward VizScale.Log10 hi'
           val pad = (l1 - l0) * padFrac
         in
           (Math.pow (10.0, l0 - pad), Math.pow (10.0, l1 + pad))
@@ -558,7 +534,7 @@ struct
     end
 
   fun resolveAxisLim (explicit : (real * real) option, acc : range_acc,
-                      sc : PlotScale.continuous, padFrac : real,
+                      sc : VizScale.continuous, padFrac : real,
                       defLo : real, defHi : real) : real * real =
     case explicit of
       SOME (a, b) =>
@@ -767,7 +743,7 @@ struct
              if filled then
                let
                  val g = PlotContour.evalGrid {xRange = (x0, x1), yRange = (y0, y1), grid = grid} f
-                 val cm = Option.getOpt (#colormap style, #colormap theme)
+                 val cm = Option.getOpt (#colormap style, #colormap (#base theme))
                in
                  if #hasFinite g then
                    registerColorbar {cmap = cm, zMin = #zMin g, zMax = #zMax g, divergingPivot = NONE}
@@ -864,7 +840,7 @@ struct
                    if filled then
                      let
                        val zMax = Vector.foldl Real.max 0.0 (#z k2)
-                       val cm = Option.getOpt (#colormap style, #colormap theme)
+                       val cm = Option.getOpt (#colormap style, #colormap (#base theme))
                      in registerColorbar {cmap = cm, zMin = 0.0, zMax = Real.max (1.0e~12, zMax), divergingPivot = NONE} end
                    else ()
                  end handle _ => ())
@@ -874,7 +850,7 @@ struct
             (Vector.app (fn (x, y) => addPairRange (rx, ry, xScale, yScale, x, y)) pts;
              let
                val hb = computeHexbins (bins, pts)
-               val cm = Option.getOpt (#colormap style, #colormap theme)
+               val cm = Option.getOpt (#colormap style, #colormap (#base theme))
              in
                registerColorbar {cmap = cm, zMin = 0.0, zMax = Real.fromInt (#maxCount hb), divergingPivot = NONE}
              end)
@@ -979,7 +955,7 @@ struct
                         end
                   in scanC 0; scanR (r + 1) end
               val () = scanR 0
-              val cm = Option.getOpt (#colormap style, #colormap theme)
+              val cm = Option.getOpt (#colormap style, #colormap (#base theme))
             in
               registerXCat xLabs;
               registerYCat yLabs;
@@ -1130,7 +1106,7 @@ struct
       (* ---- Pass 1: Measure Titles, Axis Labels, Ticks, Colorbar & Margins ---- *)
       val titlePara =
         case #title p of
-          SOME t => if String.size t > 0 then SOME (L.layoutText (book, theme, #titleSizePt theme, SOME (safeW - 24.0), FontLayout.AlignCenter, t)) else NONE
+          SOME t => if String.size t > 0 then SOME (L.layoutText (book, theme, #titleSizePt (#base theme), SOME (safeW - 24.0), FontLayout.AlignCenter, t)) else NONE
         | NONE => NONE
       val subPara =
         case #subtitle p of
@@ -1153,7 +1129,7 @@ struct
       val estAvailH = Real.max (40.0, safeH - topM - 44.0)
       val estAvailW = Real.max (60.0, safeW - 60.0)
 
-      fun catTicks (v : string vector) : PlotScale.tick list =
+      fun catTicks (v : string vector) : VizScale.tick list =
         List.tabulate (Vector.length v, fn i => {value = Real.fromInt i, label = Vector.sub (v, i), major = true})
 
       val preYTicks =
@@ -1163,7 +1139,7 @@ struct
             (case !yCatR of
                SOME v => catTicks v
              | NONE =>
-                 PlotScale.ticks {
+                 VizScale.ticks {
                    scale = yScale, minVal = yLo0, maxVal = yHi0,
                    targetCount = Int.max (3, Int.min (8, Real.round (estAvailH / 34.0))),
                    availablePt = estAvailH, labelSizePt = #tickLabelSizePt theme
@@ -1225,17 +1201,17 @@ struct
         else ((xLo0, xHi0), (yLo0, yHi0))
 
       (* Final exact transformed domain bounds & invertible screen/data mappings *)
-      val sx0 = PlotScale.forward xScale xLo
-      val sx1 = PlotScale.forward xScale xHi
-      val sy0 = PlotScale.forward yScale yLo
-      val sy1 = PlotScale.forward yScale yHi
+      val sx0 = VizScale.forward xScale xLo
+      val sx1 = VizScale.forward xScale xHi
+      val sy0 = VizScale.forward yScale yLo
+      val sy1 = VizScale.forward yScale yHi
       val sxSpan = if Real.isFinite (sx1 - sx0) andalso Real.abs (sx1 - sx0) > 1.0e~30 then sx1 - sx0 else 1.0
       val sySpan = if Real.isFinite (sy1 - sy0) andalso Real.abs (sy1 - sy0) > 1.0e~30 then sy1 - sy0 else 1.0
 
       fun dataToScreen (x : real, y : real) : G2.point =
         let
-          val ux = PlotScale.forward xScale x
-          val uy = PlotScale.forward yScale y
+          val ux = VizScale.forward xScale x
+          val uy = VizScale.forward yScale y
           val px = plotMinX + ((ux - sx0) / sxSpan) * plotW
           val py = plotMaxY - ((uy - sy0) / sySpan) * plotH
         in
@@ -1256,8 +1232,8 @@ struct
           let
             val tx = (#x pt - plotMinX) / plotW
             val ty = (plotMaxY - #y pt) / plotH
-            val x = PlotScale.inverse xScale (sx0 + tx * sxSpan)
-            val y = PlotScale.inverse yScale (sy0 + ty * sySpan)
+            val x = VizScale.inverse xScale (sx0 + tx * sxSpan)
+            val y = VizScale.inverse yScale (sy0 + ty * sySpan)
           in
             if Real.isFinite x andalso Real.isFinite y then SOME (x, y) else NONE
           end
@@ -1270,7 +1246,7 @@ struct
             (case !xCatR of
                SOME v => catTicks v
              | NONE =>
-                 PlotScale.ticks {
+                 VizScale.ticks {
                    scale = xScale, minVal = xLo, maxVal = xHi,
                    targetCount = Int.max (3, Int.min (9, Real.round (plotW / 55.0))),
                    availablePt = plotW, labelSizePt = #tickLabelSizePt theme
@@ -1283,7 +1259,7 @@ struct
             (case !yCatR of
                SOME v => catTicks v
              | NONE =>
-                 PlotScale.ticks {
+                 VizScale.ticks {
                    scale = yScale, minVal = yLo, maxVal = yHi,
                    targetCount = Int.max (3, Int.min (8, Real.round (plotH / 34.0))),
                    availablePt = plotH, labelSizePt = #tickLabelSizePt theme
@@ -1324,7 +1300,7 @@ struct
           val fillCol = Option.getOpt (#fillColor style, col)
           val lw = Option.getOpt (#lineWidth style, #lineWidthPt theme)
           val dash = #dash style
-          val cmap = Option.getOpt (#colormap style, #colormap theme)
+          val cmap = Option.getOpt (#colormap style, #colormap (#base theme))
           val seriesName = Option.getOpt (#label style, "series-" ^ Int.toString idx)
 
           val rawNode =
@@ -1451,7 +1427,7 @@ struct
                     let
                       val zMin = #zMin g
                       val zMax = #zMax g
-                      val cs = PlotScale.Sequential cmap
+                      val cs = VizScale.Sequential cmap
                       val bandNodes =
                         if not filled then []
                         else
@@ -1460,7 +1436,7 @@ struct
                               val lo = zMin + (Real.fromInt k / Real.fromInt nLvls) * (zMax - zMin)
                               val hi = zMin + (Real.fromInt (k + 1) / Real.fromInt nLvls) * (zMax - zMin)
                               val mid = 0.5 * (lo + hi)
-                              val bandCol = PlotScale.sampleColor (cs, (zMin, zMax)) mid
+                              val bandCol = VizScale.sampleColor (cs, (zMin, zMax)) mid
                               val polys = PlotContour.filledBandPolygons (g, lo, hi)
                               val contours = List.concat (List.map (fn pts =>
                                 let val sPts = List.mapPartial dataToScreenOpt pts
@@ -1476,8 +1452,8 @@ struct
                           let
                             val lvl = zMin + (Real.fromInt (k + 1) / Real.fromInt nLvls) * (zMax - zMin)
                             val lineCol =
-                              if filled then Color.withAlpha 0.55 (Color.bestTextColor (PlotScale.sampleColor (cs, (zMin, zMax)) lvl))
-                              else PlotScale.sampleColor (cs, (zMin, zMax)) lvl
+                              if filled then Color.withAlpha 0.55 (Color.bestTextColor (VizScale.sampleColor (cs, (zMin, zMax)) lvl))
+                              else VizScale.sampleColor (cs, (zMin, zMax)) lvl
                             val lines = PlotContour.contourLines (g, lvl)
                             val lblStr = fmtCompact lvl
                             val lblPara = L.layoutText (book, theme, #tickLabelSizePt theme * 0.9, NONE, FontLayout.AlignCenter, lblStr)
@@ -1507,7 +1483,7 @@ struct
                                           placedLabelsR := G2.pt (#xPt il, #yPt il) :: !placedLabelsR;
                                           L.rotatedCenteredText (book, theme, #tickLabelSizePt theme * 0.9,
                                             #xPt il, #yPt il, #angleDeg il,
-                                            if filled then #foreground theme else lineCol, #text il)
+                                            if filled then #foreground (#base theme) else lineCol, #text il)
                                         )
                                   in
                                     Draw.Group [strokeN, lblN]
@@ -1857,7 +1833,7 @@ struct
                    SOME sp =>
                      let
                        val para = L.layoutText (book, theme, #axisLabelSizePt theme, NONE, FontLayout.AlignLeft, text)
-                       val txtCol = Option.getOpt (#color style, #foreground theme)
+                       val txtCol = Option.getOpt (#color style, #foreground (#base theme))
                      in
                        L.textNode (G2.pt (#x sp, #y sp - #heightPt para * 0.5), para, txtCol)
                      end
@@ -1969,14 +1945,14 @@ struct
                          zMin = 0.0, zMax = zMax, hasFinite = zMax > 0.0
                        }
                        val nLvls = Int.max (2, Int.min (24, levels))
-                       val cs = PlotScale.Sequential cmap
+                       val cs = VizScale.Sequential cmap
                        val bandNs =
                          if not filled then []
                          else List.tabulate (nLvls, fn k =>
                            let
                              val lo = (Real.fromInt k / Real.fromInt nLvls) * zMax
                              val hi = (Real.fromInt (k + 1) / Real.fromInt nLvls) * zMax
-                             val bCol = PlotScale.sampleColor (cs, (0.0, zMax)) (0.5 * (lo + hi))
+                             val bCol = VizScale.sampleColor (cs, (0.0, zMax)) (0.5 * (lo + hi))
                              val polys = PlotContour.filledBandPolygons (g, lo, hi)
                              val contours = List.concat (List.map (fn pts =>
                                let val sPts = List.mapPartial dataToScreenOpt pts
@@ -1988,7 +1964,7 @@ struct
                        val lineNs = List.tabulate (nLvls - 1, fn k =>
                          let
                            val lvl = (Real.fromInt (k + 1) / Real.fromInt nLvls) * zMax
-                           val lCol = PlotScale.sampleColor (cs, (0.0, zMax)) lvl
+                           val lCol = VizScale.sampleColor (cs, (0.0, zMax)) lvl
                          in
                            polylineNodes (PlotContour.contourLines (g, lvl), lCol, Real.max (0.7, lw * 0.7), dash)
                          end)
@@ -1999,11 +1975,11 @@ struct
             | KHexbin ({bins}, pts) =>
                 let
                   val hb = computeHexbins (bins, pts)
-                  val cs = PlotScale.Sequential cmap
+                  val cs = VizScale.Sequential cmap
                   val maxC = Real.fromInt (#maxCount hb)
                   val hexNodes = List.map (fn cell =>
                     let
-                      val hCol = PlotScale.sampleColor (cs, (0.0, maxC)) (Real.fromInt (#count cell))
+                      val hCol = VizScale.sampleColor (cs, (0.0, maxC)) (Real.fromInt (#count cell))
                       val verts = List.mapPartial (fn k =>
                         let
                           val ang = Math.pi / 6.0 + Real.fromInt k * Math.pi / 3.0
@@ -2028,7 +2004,7 @@ struct
                 let
                   val halfW = 0.28
                   val capW = 0.14
-                  val fg = #foreground theme
+                  val fg = #foreground (#base theme)
                   val nodes = List.tabulate (List.length groups, fn i =>
                     let
                       val (catName, xs) = List.nth (groups, i)
@@ -2092,7 +2068,7 @@ struct
                 end
             | KViolin ({showBoxplot}, groups) =>
                 let
-                  val fg = #foreground theme
+                  val fg = #foreground (#base theme)
                   val nodes = List.tabulate (List.length groups, fn i =>
                     let
                       val (_, xs) = List.nth (groups, i)
@@ -2159,7 +2135,7 @@ struct
                 let
                   val ov = Real.max (0.0, Real.min (2.5, if Real.isFinite overlap then overlap else 0.5))
                   val k = List.length groups
-                  val fg = #foreground theme
+                  val fg = #foreground (#base theme)
                   (* Paint top-most ridge (highest index) first so lower ridges cleanly overlap *)
                   val idxs = List.rev (List.tabulate (k, fn i => i))
                   val nodes = List.map (fn i =>
@@ -2258,7 +2234,7 @@ struct
                                 contours = P.rect bx, rule = Draw.NonZero,
                                 fill = Draw.Solid (Color.withAlpha 0.85 bCol),
                                 style = L.strokeStyle (0.6, []),
-                                stroke = Draw.Solid (#foreground theme)
+                                stroke = Draw.Solid (#foreground (#base theme))
                               }
                             in Draw.Tagged {id = tid, role = "bar", child = rN} end
                         | _ => Draw.Empty
@@ -2447,7 +2423,7 @@ struct
                            val y1 = #intercept qq + #slope qq * t1
                          in
                            case (dataToScreenOpt (t0, y0), dataToScreenOpt (t1, y1)) of
-                             (SOME a, SOME b) => L.lineSegNode (a, b, Color.withAlpha 0.75 (#foreground theme), 1.0, [4.0, 3.0])
+                             (SOME a, SOME b) => L.lineSegNode (a, b, Color.withAlpha 0.75 (#foreground (#base theme)), 1.0, [4.0, 3.0])
                            | _ => Draw.Empty
                          end
                        val dotNs = List.tabulate (n, fn i =>
@@ -2484,7 +2460,7 @@ struct
                            val y1 = #intercept qq + #slope qq * t1
                          in
                            case (dataToScreenOpt (t0, y0), dataToScreenOpt (t1, y1)) of
-                             (SOME a, SOME b) => L.lineSegNode (a, b, Color.withAlpha 0.75 (#foreground theme), 1.0, [4.0, 3.0])
+                             (SOME a, SOME b) => L.lineSegNode (a, b, Color.withAlpha 0.75 (#foreground (#base theme)), 1.0, [4.0, 3.0])
                            | _ => Draw.Empty
                          end
                        val dotNs = List.tabulate (n, fn i =>
@@ -2628,14 +2604,14 @@ struct
                     case !needColorbarR of
                       SOME cb => (#zMin cb, #zMax cb)
                     | NONE => (0.0, 1.0)
-                  val cs = PlotScale.Sequential cmap
+                  val cs = VizScale.Sequential cmap
                   val cellNs = List.concat (List.tabulate (nRows, fn r =>
                     let val rowV = Vector.sub (mat, r)
                     in
                       List.tabulate (Int.min (nCols, Vector.length rowV), fn c =>
                         let
                           val v = Vector.sub (rowV, c)
-                          val cCol = PlotScale.sampleColor (cs, (zLo, zHi)) v
+                          val cCol = VizScale.sampleColor (cs, (zLo, zHi)) v
                           val cx = Real.fromInt c
                           val cy = Real.fromInt r
                         in
@@ -2671,7 +2647,7 @@ struct
                 let
                   val nVar = Int.min (32, Vector.length series)
                   val cm = Option.getOpt (#colormap style, ColorPalette.coolwarm)
-                  val cs = PlotScale.Diverging {cmap = cm, pivot = 0.0}
+                  val cs = VizScale.Diverging {cmap = cm, pivot = 0.0}
                   val cellNs = List.concat (List.tabulate (nVar, fn r =>
                     List.tabulate (nVar, fn c =>
                       let
@@ -2683,7 +2659,7 @@ struct
                               if Vector.length xa < 2 then 0.0
                               else (Stats.corPearson (xa, xb) handle _ => 0.0)
                             end
-                        val cCol = PlotScale.sampleColor (cs, (~1.0, 1.0)) corr
+                        val cCol = VizScale.sampleColor (cs, (~1.0, 1.0)) corr
                         val cx = Real.fromInt c
                         val cy = Real.fromInt r
                       in
@@ -2770,7 +2746,7 @@ struct
         List.tabulate (List.length (#layers p), fn i => renderLayer (i, List.nth (#layers p, i)))
 
       (* ---- Panel Background, Gridlines, Spines, Ticks & Labels ---- *)
-      val fg = #foreground theme
+      val fg = #foreground (#base theme)
       val panelBgNode = Draw.Fill {
         contours = P.rect plotBox,
         rule = Draw.NonZero,
@@ -2779,7 +2755,7 @@ struct
 
       fun xGridAndTicks () : Draw.node list * Draw.node list =
         let
-          fun one (tk : PlotScale.tick, (grids, ticks)) =
+          fun one (tk : VizScale.tick, (grids, ticks)) =
             case dataToScreenOpt (#value tk, yLo) of
               NONE => (grids, ticks)
             | SOME sp =>
@@ -2811,7 +2787,7 @@ struct
 
       fun yGridAndTicks () : Draw.node list * Draw.node list =
         let
-          fun one (tk : PlotScale.tick, (grids, ticks)) =
+          fun one (tk : VizScale.tick, (grids, ticks)) =
             case dataToScreenOpt (xLo, #value tk) of
               NONE => (grids, ticks)
             | SOME sp =>
@@ -2943,7 +2919,7 @@ struct
       val scene : Draw.scene = {
         widthPt = rawW,
         heightPt = rawH,
-        background = SOME (#background theme),
+        background = SOME (#background (#base theme)),
         root = root
       }
 
@@ -3075,7 +3051,7 @@ struct
 
       val titlePara =
         case #title p of
-          SOME t => if String.size t > 0 then SOME (L.layoutText (book, theme, #titleSizePt theme, SOME (safeW - 24.0), FontLayout.AlignCenter, t)) else NONE
+          SOME t => if String.size t > 0 then SOME (L.layoutText (book, theme, #titleSizePt (#base theme), SOME (safeW - 24.0), FontLayout.AlignCenter, t)) else NONE
         | NONE => NONE
       val subPara =
         case #subtitle p of
@@ -3087,12 +3063,12 @@ struct
 
       (* Collect legend entries sequentially without List.nth *)
       val legEntriesRev : L.legend_entry list ref = ref []
-      val wireCol = Color.withAlpha 0.35 (#foreground theme)
+      val wireCol = Color.withAlpha 0.35 (#foreground (#base theme))
       fun buildPrepared ([], _, acc) = List.rev acc
         | buildPrepared ((prep, style) :: rest, idx, acc) =
             let
               val col = Option.getOpt (#color style, paletteColor (theme, idx))
-              val cmap = Option.getOpt (#colormap style, #colormap theme)
+              val cmap = Option.getOpt (#colormap style, #colormap (#base theme))
               val opac = L.clamp01 (Option.getOpt (#opacity style, 0.94))
               val seriesName = Option.getOpt (#label style, "series3d-" ^ Int.toString idx)
               val () =
@@ -3197,10 +3173,12 @@ struct
             end
       val layerNodes3d = buildPrepared (prepared, 0, [])
       val legEntries = List.rev (!legEntriesRev)
-      val (legBoxW, legBoxH, legMeasured) =
-        if #legend p = LegendNone orelse List.null legEntries then (0.0, 0.0, [])
-        else L.measureLegend (book, theme, legEntries)
-      val outsideRight = (#legend p = LegendOutsideRight) andalso not (List.null legMeasured)
+      val (legBoxW, legBoxH, legMeasuredOpt) =
+        if #legend p = LegendNone orelse List.null legEntries then (0.0, 0.0, NONE)
+        else
+          let val (w, h, m) = L.measureLegend (book, theme, legEntries)
+          in (w, h, SOME m) end
+      val outsideRight = (#legend p = LegendOutsideRight) andalso Option.isSome legMeasuredOpt
       val vpW = if outsideRight then Real.max (60.0, safeW - legBoxW - 14.0) else safeW
       val vpH = Real.max (40.0, safeH - topOffset)
       val aspect = vpW / vpH
@@ -3243,7 +3221,7 @@ struct
         | SOME tp =>
             Draw.Tagged {
               id = ~1, role = "title",
-              child = L.textNode (G2.pt (0.5 * (safeW - #widthPt tp), 6.0), tp, #foreground theme)
+              child = L.textNode (G2.pt (0.5 * (safeW - #widthPt tp), 6.0), tp, #foreground (#base theme))
             }
       val subNode =
         case subPara of
@@ -3251,28 +3229,29 @@ struct
         | SOME sp =>
             Draw.Tagged {
               id = ~1, role = "subtitle",
-              child = L.textNode (G2.pt (0.5 * (safeW - #widthPt sp), 6.0 + titleH), sp, #foreground theme)
+              child = L.textNode (G2.pt (0.5 * (safeW - #widthPt sp), 6.0 + titleH), sp, #foreground (#base theme))
             }
       val legNode =
-        if List.null legMeasured then Draw.Empty
-        else
-          let
-            val margin = 8.0
-            val orig =
-              case #legend p of
-                LegendOutsideRight => G2.pt (vpW + 6.0, topOffset + margin)
-              | LegendTopLeft => G2.pt (margin, topOffset + margin)
-              | LegendBottomRight => G2.pt (Real.max (margin, vpW - legBoxW - margin), Real.max (topOffset, topOffset + vpH - legBoxH - margin))
-              | LegendBottomLeft => G2.pt (margin, Real.max (topOffset, topOffset + vpH - legBoxH - margin))
-              | _ => G2.pt (Real.max (margin, vpW - legBoxW - margin), topOffset + margin)
-          in
-            L.buildLegend (theme, orig, legBoxW, legBoxH, legMeasured)
-          end
+        case legMeasuredOpt of
+          NONE => Draw.Empty
+        | SOME legMeasured =>
+            let
+              val margin = 8.0
+              val orig =
+                case #legend p of
+                  LegendOutsideRight => G2.pt (vpW + 6.0, topOffset + margin)
+                | LegendTopLeft => G2.pt (margin, topOffset + margin)
+                | LegendBottomRight => G2.pt (Real.max (margin, vpW - legBoxW - margin), Real.max (topOffset, topOffset + vpH - legBoxH - margin))
+                | LegendBottomLeft => G2.pt (margin, Real.max (topOffset, topOffset + vpH - legBoxH - margin))
+                | _ => G2.pt (Real.max (margin, vpW - legBoxW - margin), topOffset + margin)
+            in
+              L.buildLegend (theme, orig, legBoxW, legBoxH, legMeasured)
+            end
 
       val scene : Draw.scene = {
         widthPt = rawW,
         heightPt = rawH,
-        background = SOME (#background theme),
+        background = SOME (#background (#base theme)),
         root = Draw.Group [shifted3d, titleNode, subNode, legNode]
       }
 
@@ -3317,185 +3296,64 @@ struct
       }
     end
 
-  fun compileRec (book : FontBook.t, fig : figure,
-                  nextPanelR : int ref, nextTagR : int ref,
-                  p2AccR : panel2d_view list ref,
-                  p3AccR : panel3d_view list ref,
-                  hitsAccR : (int * hit_target) list ref,
-                  overrideSizePt : (real * real) option) : Draw.scene =
-    case fig of
-      Fig2d p =>
-        let
-          val pid = !nextPanelR
-          val () = nextPanelR := pid + 1
-          val (sc, v2) = compilePlot2d (book, p, pid, nextTagR, hitsAccR, overrideSizePt)
-          val () = p2AccR := v2 :: !p2AccR
-        in sc end
-    | Fig3d p =>
-        let
-          val pid = !nextPanelR
-          val () = nextPanelR := pid + 1
-          val (sc, v3) = compilePlot3d (book, p, pid, nextTagR, hitsAccR, overrideSizePt)
-          val () = p3AccR := v3 :: !p3AccR
-        in sc end
-    | FigGrid {rows, cols, gapPt, cells} =>
-        let
-          val rN = Int.max (1, Int.min (16, rows))
-          val cN = Int.max (1, Int.min (16, cols))
-          val cellOverride =
-            case overrideSizePt of
-              SOME (w, h) =>
-                SOME (Real.max (60.0, (w - gapPt * Real.fromInt (cN - 1)) / Real.fromInt cN),
-                      Real.max (50.0, (h - gapPt * Real.fromInt (rN - 1)) / Real.fromInt rN))
-            | NONE => NONE
+  (* ---- VizFigure Panel Bridges & Composite Statistical Figures ---- *)
 
-          (* Compile each cell independently collecting its own panels so we can shift them *)
-          val compiledCells = List.map (fn f =>
-            let
-              val subP2 = ref ([] : panel2d_view list)
-              val subP3 = ref ([] : panel3d_view list)
-              val sc = compileRec (book, f, nextPanelR, nextTagR, subP2, subP3, hitsAccR, cellOverride)
-            in
-              (sc, List.rev (!subP2), List.rev (!subP3))
-            end) cells
+  exception PlotPanel2dPayload of panel2d_view * (int * hit_target) list
+  exception PlotPanel3dPayload of panel3d_view * (int * hit_target) list
+  exception PlotJointPayload of panel2d_view list * (int * hit_target) list
 
-          val cellArr = Array.fromList compiledCells
-          val nCells = Array.length cellArr
+  fun toPanel (p : plot2d) : VizFigure.panel =
+    let
+      val theme = #theme p
+      val defSz =
+        case #sizePt p of
+          SOME sz => sz
+        | NONE => (#widthPt theme, #heightPt theme)
+    in
+      VizFigure.makePanel {
+        sizePt = defSz,
+        render = fn book => fn {panelId, nextTag, overrideSizePt} =>
+          let
+            val nextTagR = ref nextTag
+            val hitsAccR = ref ([] : (int * hit_target) list)
+            val (sc, v2) = compilePlot2d (book, p, panelId, nextTagR, hitsAccR, overrideSizePt)
+          in
+            {
+              scene = sc,
+              nextTag = !nextTagR,
+              payload = SOME (PlotPanel2dPayload (v2, List.rev (!hitsAccR)))
+            }
+          end
+      }
+    end
 
-          (* Compute max width per column and max height per row *)
-          val colW = Array.array (cN, 120.0)
-          val rowH = Array.array (rN, 90.0)
-          fun measureIdx k =
-            if k >= nCells then ()
-            else
-              let
-                val r = k div cN
-                val c = k mod cN
-                val (sc, _, _) = Array.sub (cellArr, k)
-                val cw = if Real.isFinite (#widthPt sc) andalso #widthPt sc > 0.0 then #widthPt sc else 120.0
-                val ch = if Real.isFinite (#heightPt sc) andalso #heightPt sc > 0.0 then #heightPt sc else 90.0
-              in
-                if r < rN andalso c < cN then (
-                  if cw > Array.sub (colW, c) then Array.update (colW, c, cw) else ();
-                  if ch > Array.sub (rowH, r) then Array.update (rowH, r, ch) else ()
-                ) else ();
-                measureIdx (k + 1)
-              end
-          val () = measureIdx 0
+  fun toPanel3d (p : plot3d) : VizFigure.panel =
+    let
+      val theme = #theme p
+      val defSz =
+        case #sizePt p of
+          SOME sz => sz
+        | NONE => (#widthPt theme, #heightPt theme)
+    in
+      VizFigure.makePanel {
+        sizePt = defSz,
+        render = fn book => fn {panelId, nextTag, overrideSizePt} =>
+          let
+            val nextTagR = ref nextTag
+            val hitsAccR = ref ([] : (int * hit_target) list)
+            val (sc, v3) = compilePlot3d (book, p, panelId, nextTagR, hitsAccR, overrideSizePt)
+          in
+            {
+              scene = sc,
+              nextTag = !nextTagR,
+              payload = SOME (PlotPanel3dPayload (v3, List.rev (!hitsAccR)))
+            }
+          end
+      }
+    end
 
-          val colX = Array.array (cN, 0.0)
-          val rowY = Array.array (rN, 0.0)
-          fun fillX (c, acc) =
-            if c >= cN then acc
-            else (Array.update (colX, c, acc); fillX (c + 1, acc + Array.sub (colW, c) + (if c + 1 < cN then gapPt else 0.0)))
-          fun fillY (r, acc) =
-            if r >= rN then acc
-            else (Array.update (rowY, r, acc); fillY (r + 1, acc + Array.sub (rowH, r) + (if r + 1 < rN then gapPt else 0.0)))
-
-          val totalW = fillX (0, 0.0)
-          val totalH = fillY (0, 0.0)
-          val bg =
-            if nCells > 0 then #background (#1 (Array.sub (cellArr, 0)))
-            else SOME Color.white
-
-          fun placeCell (k, acc) =
-            if k >= nCells then List.rev acc
-            else
-              let
-                val r = k div cN
-                val c = k mod cN
-              in
-                if r >= rN orelse c >= cN then List.rev acc
-                else
-                  let
-                    val (sc, sp2, sp3) = Array.sub (cellArr, k)
-                    val ox = Array.sub (colX, c)
-                    val oy = Array.sub (rowY, r)
-                    val () = List.app (fn v => p2AccR := shiftPanel2d (ox, oy, v) :: !p2AccR) sp2
-                    val () = List.app (fn v => p3AccR := shiftPanel3d (ox, oy, v) :: !p3AccR) sp3
-                    val cellBg =
-                      case #background sc of
-                        SOME col =>
-                          Draw.Fill {
-                            contours = P.rect {minX = 0.0, minY = 0.0, maxX = #widthPt sc, maxY = #heightPt sc},
-                            rule = Draw.NonZero, paint = Draw.Solid col
-                          }
-                      | NONE => Draw.Empty
-                    val placed = Draw.translate (ox, oy) (Draw.Group [cellBg, #root sc])
-                  in
-                    placeCell (k + 1, placed :: acc)
-                  end
-              end
-        in
-          {
-            widthPt = totalW,
-            heightPt = totalH,
-            background = bg,
-            root = Draw.Group (placeCell (0, []))
-          }
-        end
-    | FigJoint {title, theme, main, top, right} =>
-        let
-          val (totW, totH) =
-            case overrideSizePt of
-              SOME sz => sz
-            | NONE => (#widthPt theme, #heightPt theme * 1.25)
-          val titlePara =
-            case title of
-              SOME t => if String.size t > 0 then SOME (L.layoutText (book, theme, #titleSizePt theme, SOME (totW - 24.0), FontLayout.AlignCenter, t)) else NONE
-            | NONE => NONE
-          val topPad = case titlePara of SOME tp => #heightPt tp + 10.0 | NONE => 4.0
-          val gap = 6.0
-          val bodyH = Real.max (120.0, totH - topPad)
-          val mainW = Real.max (100.0, (totW - gap) * 0.76)
-          val rightW = Real.max (60.0, totW - gap - mainW)
-          val topH = Real.max (56.0, (bodyH - gap) * 0.24)
-          val mainH = Real.max (100.0, bodyH - gap - topH)
-
-          val idMain = !nextPanelR
-          val () = nextPanelR := idMain + 1
-          val (scMain, vMain) = compilePlot2d (book, main, idMain, nextTagR, hitsAccR, SOME (mainW, mainH))
-
-          val idTop = !nextPanelR
-          val () = nextPanelR := idTop + 1
-          val (scTop, vTop) = compilePlot2d (book, withXLim (#xLim vMain) top, idTop, nextTagR, hitsAccR, SOME (mainW, topH))
-
-          val idRight = !nextPanelR
-          val () = nextPanelR := idRight + 1
-          val (scRight, vRight) = compilePlot2d (book, withYLim (#yLim vMain) right, idRight, nextTagR, hitsAccR, SOME (rightW, mainH))
-
-          val oxMain = 0.0
-          val oyMain = topPad + topH + gap
-          val oxTop = 0.0
-          val oyTop = topPad
-          val oxRight = mainW + gap
-          val oyRight = oyMain
-
-          val () = p2AccR := shiftPanel2d (oxMain, oyMain, vMain) :: !p2AccR
-          val () = p2AccR := shiftPanel2d (oxTop, oyTop, vTop) :: !p2AccR
-          val () = p2AccR := shiftPanel2d (oxRight, oyRight, vRight) :: !p2AccR
-
-          val titleNode =
-            case titlePara of
-              NONE => Draw.Empty
-            | SOME tp =>
-                Draw.Tagged {
-                  id = ~1, role = "title",
-                  child = L.textNode (G2.pt (0.5 * (totW - #widthPt tp), 4.0), tp, #foreground theme)
-                }
-        in
-          {
-            widthPt = totW,
-            heightPt = totH,
-            background = SOME (#background theme),
-            root = Draw.Group [
-              titleNode,
-              Draw.translate (oxTop, oyTop) (#root scTop),
-              Draw.translate (oxMain, oyMain) (#root scMain),
-              Draw.translate (oxRight, oyRight) (#root scRight)
-            ]
-          }
-        end
+  fun single (p : plot2d) : figure = VizFigure.single (toPanel p)
+  fun single3d (p : plot3d) : figure = VizFigure.single (toPanel3d p)
 
   (* ---- High-Level Multi-Panel Statistical Figures: pairs & jointPlot ---- *)
 
@@ -3578,26 +3436,112 @@ struct
         withTheme theme (
           withLegend LegendNone (
             plot2d [mk2 (KHorizHistKde ys)]))
+      val defSz = (#widthPt theme, #heightPt theme * 1.25)
+      val panel = VizFigure.makePanel {
+        sizePt = defSz,
+        render = fn book => fn {panelId, nextTag, overrideSizePt} =>
+          let
+            val (totW, totH) =
+              case overrideSizePt of
+                SOME sz => sz
+              | NONE => defSz
+            val nextTagR = ref nextTag
+            val hitsAccR = ref ([] : (int * hit_target) list)
+            val titlePara =
+              case title of
+                SOME t => if String.size t > 0 then SOME (L.layoutText (book, theme, #titleSizePt (#base theme), SOME (totW - 24.0), FontLayout.AlignCenter, t)) else NONE
+              | NONE => NONE
+            val topPad = case titlePara of SOME tp => #heightPt tp + 10.0 | NONE => 4.0
+            val gap = 6.0
+            val bodyH = Real.max (120.0, totH - topPad)
+            val mainW = Real.max (100.0, (totW - gap) * 0.76)
+            val rightW = Real.max (60.0, totW - gap - mainW)
+            val topH = Real.max (56.0, (bodyH - gap) * 0.24)
+            val mainH = Real.max (100.0, bodyH - gap - topH)
+
+            val (scMain, vMain) = compilePlot2d (book, mainP, panelId, nextTagR, hitsAccR, SOME (mainW, mainH))
+            val (scTop, vTop) = compilePlot2d (book, withXLim (#xLim vMain) topP, panelId, nextTagR, hitsAccR, SOME (mainW, topH))
+            val (scRight, vRight) = compilePlot2d (book, withYLim (#yLim vMain) rightP, panelId, nextTagR, hitsAccR, SOME (rightW, mainH))
+
+            val oxMain = 0.0
+            val oyMain = topPad + topH + gap
+            val oxTop = 0.0
+            val oyTop = topPad
+            val oxRight = mainW + gap
+            val oyRight = oyMain
+
+            val vMain' = shiftPanel2d (oxMain, oyMain, vMain)
+            val vTop' = shiftPanel2d (oxTop, oyTop, vTop)
+            val vRight' = shiftPanel2d (oxRight, oyRight, vRight)
+
+            val titleNode =
+              case titlePara of
+                NONE => Draw.Empty
+              | SOME tp =>
+                  Draw.Tagged {
+                    id = ~1, role = "title",
+                    child = L.textNode (G2.pt (0.5 * (totW - #widthPt tp), 4.0), tp, #foreground (#base theme))
+                  }
+            val sc : Draw.scene = {
+              widthPt = totW,
+              heightPt = totH,
+              background = SOME (#background (#base theme)),
+              root = Draw.Group [
+                titleNode,
+                Draw.translate (oxTop, oyTop) (#root scTop),
+                Draw.translate (oxMain, oyMain) (#root scMain),
+                Draw.translate (oxRight, oyRight) (#root scRight)
+              ]
+            }
+          in
+            {
+              scene = sc,
+              nextTag = !nextTagR,
+              payload = SOME (PlotJointPayload ([vMain', vTop', vRight'], List.rev (!hitsAccR)))
+            }
+          end
+      }
     in
-      FigJoint {title = title, theme = theme, main = mainP, top = topP, right = rightP}
+      VizFigure.single panel
     end
 
   (* ---- Public Compile, Hit-Test, and Pure Native Output ---- *)
 
   fun compile (book : FontBook.t) (fig : figure) : compiled_figure =
     let
-      val nextPanelR = ref 0
-      val nextTagR = ref 1
+      val comp = VizFigure.compile book fig
       val p2AccR = ref ([] : panel2d_view list)
       val p3AccR = ref ([] : panel3d_view list)
       val hitsAccR = ref ([] : (int * hit_target) list)
-      val scene = compileRec (book, fig, nextPanelR, nextTagR, p2AccR, p3AccR, hitsAccR, NONE)
+      val () = Vector.app (fn cp : VizFigure.compiled_panel =>
+        let
+          val ox = #minX (#screenRectPt cp)
+          val oy = #minY (#screenRectPt cp)
+        in
+          case #payload cp of
+            SOME (PlotPanel2dPayload (v2, hs)) => (
+              p2AccR := shiftPanel2d (ox, oy, v2) :: !p2AccR;
+              List.app (fn h => hitsAccR := h :: !hitsAccR) hs
+            )
+          | SOME (PlotPanel3dPayload (v3, hs)) => (
+              p3AccR := shiftPanel3d (ox, oy, v3) :: !p3AccR;
+              List.app (fn h => hitsAccR := h :: !hitsAccR) hs
+            )
+          | SOME (PlotJointPayload (v2s, hs)) => (
+              List.app (fn v2 => p2AccR := shiftPanel2d (ox, oy, v2) :: !p2AccR) v2s;
+              List.app (fn h => hitsAccR := h :: !hitsAccR) hs
+            )
+          | _ => ()
+        end) (#panels comp)
+      val hitsSorted =
+        VectorSort.sort (fn ((a, _), (b, _)) => Int.compare (a, b))
+          (Vector.fromList (List.rev (!hitsAccR)))
     in
       {
-        scene = scene,
+        scene = #scene comp,
         panels2d = Vector.fromList (List.rev (!p2AccR)),
         panels3d = Vector.fromList (List.rev (!p3AccR)),
-        hits = Vector.fromList (List.rev (!hitsAccR))
+        hits = hitsSorted
       }
     end
 
@@ -3605,31 +3549,60 @@ struct
     let
       val ids = Draw.hitTest (#scene cf, pt, tolPt)
       val hitsVec = #hits cf
+      val pad = if Real.isFinite tolPt andalso tolPt > 0.0 then tolPt else 0.0
+      fun inBox (b : G2.box) : bool =
+        #x pt >= #minX b - pad andalso #x pt <= #maxX b + pad
+        andalso #y pt >= #minY b - pad andalso #y pt <= #maxY b + pad
+      fun in2dPanel (pid : int) : bool =
+        Vector.exists (fn pv : panel2d_view =>
+          #panelId pv = pid andalso inBox (#screenRectPt pv)) (#panels2d cf)
+      fun in3dPanel (pid : int) : bool =
+        Vector.exists (fn pv : panel3d_view =>
+          #panelId pv = pid andalso inBox (#screenRectPt pv)) (#panels3d cf)
+      fun inLegendZone (pid : int) : bool =
+        Vector.exists (fn pv : panel2d_view =>
+          let val b = #screenRectPt pv
+          in
+            #panelId pv = pid
+            andalso #x pt >= #minX b - pad
+            andalso #y pt >= #minY b - pad andalso #y pt <= #maxY b + pad
+          end) (#panels2d cf)
+        orelse
+        Vector.exists (fn pv : panel3d_view =>
+          let val b = #screenRectPt pv
+          in
+            #panelId pv = pid
+            andalso #x pt >= #minX b - pad
+            andalso #y pt >= #minY b - pad andalso #y pt <= #maxY b + pad
+          end) (#panels3d cf)
+      fun hitInPanelBounds (t : hit_target) : bool =
+        case t of
+          HitPoint2d {panelId, ...} => in2dPanel panelId
+        | HitCurve2d {panelId, ...} => in2dPanel panelId
+        | HitBar {panelId, ...} => in2dPanel panelId
+        | HitBoxplot {panelId, ...} => in2dPanel panelId
+        | HitPoint3d {panelId, ...} => in3dPanel panelId
+        | HitSurface3d {panelId, ...} => in3dPanel panelId
+        | HitLegendItem {panelId, ...} => inLegendZone panelId
       (* hitsVec is sorted strictly ascending by positive integer tag id *)
       fun lookup id =
-        case BinarySearch.find (fn ((k, _), target) => Int.compare (k, target)) (hitsVec, id) of
-          SOME i => SOME (#2 (Vector.sub (hitsVec, i)))
-        | NONE => NONE
+        if id <= 0 then NONE
+        else
+          case BinarySearch.find (fn ((k, _), target) => Int.compare (k, target)) (hitsVec, id) of
+            SOME i =>
+              let val tgt = #2 (Vector.sub (hitsVec, i))
+              in if hitInPanelBounds tgt then SOME tgt else NONE end
+          | NONE => NONE
     in
-      if Vector.length hitsVec = 0 then []
+      if Vector.length hitsVec = 0
+         orelse not (Real.isFinite (#x pt))
+         orelse not (Real.isFinite (#y pt)) then []
       else List.mapPartial lookup ids
     end
 
   fun toDraw (book : FontBook.t) (fig : figure) : Draw.scene =
-    #scene (compile book fig)
+    VizFigure.toDraw book fig
 
   fun toImage (book : FontBook.t, {dpi : real}) (fig : figure) : Image.t =
-    let
-      val sc = toDraw book fig
-      val opts : DrawRaster.options = {
-        dpi = dpi,
-        tolerancePx = 0.05,
-        hintText = FontRaster.HintNone,
-        lcdText = false,
-        clipRectPx = NONE,
-        limits = DrawRaster.defaultLimits
-      }
-    in
-      DrawRaster.rasterize opts sc
-    end
+    VizFigure.toImage (book, {dpi = dpi}) fig
 end

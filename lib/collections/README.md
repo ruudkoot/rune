@@ -14,4 +14,4 @@ persistent FIFO queues (`Queue`), binary min-heap priority queues
 (`PriorityQueue`), O(1) bounded LRU caches (`LruCacheFn`), linear-time glob
 matching (`Glob`), stable and in-place sorting (`ListSort`, `ArraySort`,
 `VectorSort`), binary search (`BinarySearch`), and iterative stack-safe graph
-algorithms (`Graph`).
+algorithms (`DigraphOrder`).

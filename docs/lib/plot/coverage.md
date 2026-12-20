@@ -6,12 +6,11 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`PLOT`](sig/PLOT.md) | 111 | 111 | 100% | 100 | 100 |
+| [`PLOT`](sig/PLOT.md) | 113 | 113 | 100% | 102 | 102 |
 | [`PLOT_CALENDAR`](sig/PLOT_CALENDAR.md) | 24 | 24 | 100% | 20 | 20 |
-| [`PLOT_SCALE`](sig/PLOT_SCALE.md) | 7 | 7 | 100% | 4 | 4 |
 | [`PLOT_STAT`](sig/PLOT_STAT.md) | 12 | 12 | 100% | 11 | 11 |
-| [`PLOT_THEME`](sig/PLOT_THEME.md) | 7 | 7 | 100% | 0 | 0 |
-| **all** | 161 | 161 | 100% | 135 | 135 |
+| [`PLOT_THEME`](sig/PLOT_THEME.md) | 8 | 8 | 100% | 1 | 1 |
+| **all** | 157 | 157 | 100% | 134 | 134 |
 
 ## Members a signature describes
 
@@ -20,12 +19,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-5 structures have a page, with 161 members, of which 161 (100%) are described by a signature.
+4 structures have a page, with 157 members, of which 157 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 16 of them, in [`PLOT`](sig/PLOT.md) (2), [`PLOT_CALENDAR`](sig/PLOT_CALENDAR.md) (2), [`PLOT_SCALE`](sig/PLOT_SCALE.md) (4), [`PLOT_STAT`](sig/PLOT_STAT.md) (2), [`PLOT_THEME`](sig/PLOT_THEME.md) (6).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 13 of them, in [`PLOT`](sig/PLOT.md) (2), [`PLOT_CALENDAR`](sig/PLOT_CALENDAR.md) (2), [`PLOT_STAT`](sig/PLOT_STAT.md) (2), [`PLOT_THEME`](sig/PLOT_THEME.md) (7).
 
 ---
 

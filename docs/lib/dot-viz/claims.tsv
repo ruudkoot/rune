@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+DOT_VIZ	signature			required	declared	lib/dot/viz/dot_viz_sig.sml
+DotViz	structure	DOT_VIZ		required	claimed	lib/dot/viz/dot_viz.sml

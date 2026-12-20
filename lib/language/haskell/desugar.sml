@@ -23,7 +23,7 @@ struct
         val vec = Vector.fromList (List.rev uniqRev)
         val n = Vector.length vec
         val (numComp, compOf) =
-          Graph.sccInt (n, fn i => List.mapPartial (fn w => M.find (pos, w)) (edges (Vector.sub (vec, i))))
+          DigraphOrder.sccInt (n, fn i => List.mapPartial (fn w => M.find (pos, w)) (edges (Vector.sub (vec, i))))
         val buckets = Array.array (numComp, [])
         fun fill i =
           if i < 0 then ()

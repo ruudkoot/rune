@@ -206,6 +206,7 @@ struct
     | Draw.Mask {child, ...} => hasTitleNode child
     | Draw.Opacity (_, c) => hasTitleNode c
     | Draw.Blend (_, c) => hasTitleNode c
+    | Draw.DropShadow {child, ...} => hasTitleNode child
     | _ => false
 
   fun finalizeFacets (freeScales : bool,

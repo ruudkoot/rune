@@ -108,7 +108,6 @@ struct
     "src/rprolog/store.sml",
     "src/rprolog/units.sml",
     "src/rprolog/repl/repl_session.sml",
-    "src/rprolog/repl/repl_front.sml",
     "src/rprolog/repl/repl_scan.sml",
     "src/rprolog/repl/repl_highlight.sml",
     "src/rprolog/repl/repl_complete.sml"

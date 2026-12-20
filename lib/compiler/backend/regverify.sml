@@ -309,10 +309,18 @@ struct
           val tableKnown = ref ~1
           val forwards : int list ref = ref []
 
+          (* a negated tag fact (notBase + t) joined with a positive tag fact
+             keeps the negation: if any reaching path proved s <> t, an
+             unguarded DECON/FIELD of tag t at the join is unsound *)
+          fun meetFact (fx, fy) =
+            if fx = fy then fx
+            else if fx >= notBase andalso fx < closBase andalso fy >= 1 andalso fy < notBase then fx
+            else if fy >= notBase andalso fy < closBase andalso fx >= 1 andalso fx < notBase then fy
+            else 0
           fun meetCell (x, y) =
             if x = y then x
             else if cRep x = UNSET orelse cRep y = UNSET then cUnset
-            else cell (lub (cRep x, cRep y), if cFact x = cFact y then cFact x else 0)
+            else cell (lub (cRep x, cRep y), meetFact (cFact x, cFact y))
           fun merge (a, b) =
             let
               val n = Int.min (Array.length a, Array.length b)
@@ -457,6 +465,7 @@ struct
               end
           fun factOf r = if r < 0 orelse r >= nl1 then 0 else cFact (Array.sub (!c, r))
           fun tagOf r = let val f = factOf r in if f >= 1 andalso f < notBase then f - 1 else ~1 end
+          fun notTagOf r = let val f = factOf r in if f >= notBase andalso f < closBase then f - notBase else ~1 end
           fun closOf r = let val f = factOf r in if f >= closBase then f - closBase else ~1 end
           fun setFact (r, fact) = if r < 0 orelse r >= nl1 then () else setCell (r, cell (cRep (Array.sub (!c, r)), fact))
           fun stop () = reach := false
@@ -546,8 +555,18 @@ struct
           fun readsAny rs = List.app (fn r => ignore (readCell r)) rs
           (* a constructor taken apart: of the tag a fact says (by hand) *)
           fun untag (opc, ops) =
-            let val t = tagOf (nth (ops, 1))
-            in if t < 0 orelse t = nth (ops, 2) then () else breach (opName opc ^ " of tag " ^ i2s (nth (ops, 2)) ^ " where a test says " ^ i2s t) end
+            let
+              val r = nth (ops, 1)
+              val want = nth (ops, 2)
+              val t = tagOf r
+              val nt = notTagOf r
+            in
+              if t >= 0 andalso t <> want then
+                breach (opName opc ^ " of tag " ^ i2s want ^ " where a test says " ^ i2s t)
+              else if nt = want then
+                breach (opName opc ^ " of tag " ^ i2s want ^ " where a test says not " ^ i2s nt)
+              else ()
+            end
 
           (* ---- one instruction, by RegCodes' tables ---- *)
           fun instr (opc, ops) =
@@ -760,8 +779,15 @@ struct
                   else breach ("a SWITCH's table that has " ^ opName opc);
                   table := !table - 1;
                   tableTag := !tableTag + 1;
-                  (* a known tag within the table: past it is untaken *)
-                  if !table = 0 andalso !tableKnown >= 0 andalso !tableKnown < !tableTag then stop () else ())
+                  (* a known tag within the table: past it is untaken;
+                     otherwise clear a negated tag fact on the default path,
+                     since an exhaustive SWITCH may route its fallback to an
+                     arm already ruled out by an outer test *)
+                  if !table = 0 then
+                    (if !tableKnown >= 0 andalso !tableKnown < !tableTag then stop ()
+                     else if !tableSubject >= 0 andalso notTagOf (!tableSubject) >= 0 then setFact (!tableSubject, 0)
+                     else ())
+                  else ())
                else instr (opc, ops))
 
           fun items ([], _) = ()

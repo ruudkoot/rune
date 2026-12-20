@@ -170,7 +170,7 @@ type axis_tick = {
 }
 ```
 
-Axis tick emitted for plotting libraries (structurally compatible with PlotScale.tick).
+Axis tick emitted for plotting libraries (structurally compatible with VizScale.tick).
 
 | Field | Type | Description |
 | --- | --- | --- |

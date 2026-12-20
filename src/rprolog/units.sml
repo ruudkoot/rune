@@ -361,7 +361,7 @@ struct
       fun depsOf (m : M.resolved_module) =
         List.mapPartial (fn dep => StringMap.find (modMap, dep)) (#dependencies (#iface m))
     in
-      List.concat (Graph.sccs cmp (mods, depsOf))
+      List.concat (DigraphOrder.sccs cmp (mods, depsOf))
     end
 
   (* ---- Single-unit compilation (without cross-unit DirectCall) ---- *)

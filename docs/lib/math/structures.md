@@ -19,6 +19,7 @@ the signature names and no others.
 | [`LinAlg`](str/LinAlg.md) | :> | [`LIN_ALG`](sig/LIN_ALG.md) |  |  | [lib/math/linalg.sml](../../../lib/math/linalg.sml) |
 | [`Ode`](str/Ode.md) | :> | [`ODE`](sig/ODE.md) |  |  | [lib/math/ode.sml](../../../lib/math/ode.sml) |
 | [`Optimize`](str/Optimize.md) | :> | [`OPTIMIZE`](sig/OPTIMIZE.md) |  |  | [lib/math/optimize.sml](../../../lib/math/optimize.sml) |
+| [`SparseLinAlg`](str/SparseLinAlg.md) | :> | [`SPARSE_LIN_ALG`](sig/SPARSE_LIN_ALG.md) |  |  | [lib/math/sparse\_linalg.sml](../../../lib/math/sparse_linalg.sml) |
 | [`Special`](str/Special.md) | :> | [`SPECIAL`](sig/SPECIAL.md) |  |  | [lib/math/special.sml](../../../lib/math/special.sml) |
 | [`Spline`](str/Spline.md) | :> | [`SPLINE`](sig/SPLINE.md) |  |  | [lib/math/spline.sml](../../../lib/math/spline.sml) |
 | [`Stats`](str/Stats.md) | :> | [`STATS`](sig/STATS.md) |  |  | [lib/math/stats.sml](../../../lib/math/stats.sml) |

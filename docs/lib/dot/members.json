@@ -1,0 +1,1063 @@
+{
+ "signatures": {
+  "DOT_AST": {
+   "doc": "Graphviz DOT Abstract Syntax Tree covering graphs, digraphs, subgraphs,\nchained edges, ports, compass points, attribute statements, and HTML ids.\n\n",
+   "page": "sig/DOT_AST.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "id",
+     "spec": "datatype id =\n    Ident of string\n  | Numeral of string\n  | Quoted of string\n  | Html of string",
+     "doc": "A DOT identifier token preserving lexical kind.\n\n",
+     "page": "sig/DOT_AST.md#type-id"
+    },
+    {
+     "kind": "datatype",
+     "name": "compass_pt",
+     "spec": "datatype compass_pt =\n    CompassN | CompassNE | CompassE | CompassSE\n  | CompassS | CompassSW | CompassW | CompassNW\n  | CompassC | CompassUnderscore",
+     "doc": "Compass point suffix on a node port specification.\n\n",
+     "page": "sig/DOT_AST.md#type-compass_pt"
+    },
+    {
+     "kind": "type",
+     "name": "port",
+     "spec": "type port = {\n  id : id option,\n  compass : compass_pt option\n}",
+     "doc": "Optional port and compass point attached to a `node_id`.\n\n",
+     "page": "sig/DOT_AST.md#type-port"
+    },
+    {
+     "kind": "type",
+     "name": "node_id",
+     "spec": "type node_id = {\n  id : id,\n  port : port option\n}",
+     "doc": "Node reference with optional port/compass suffix.\n\n",
+     "page": "sig/DOT_AST.md#type-node_id"
+    },
+    {
+     "kind": "type",
+     "name": "attr",
+     "spec": "type attr = {\n  name : id,\n  value : id\n}",
+     "doc": "Key-value attribute pair `name = value`.\n\n",
+     "page": "sig/DOT_AST.md#type-attr"
+    },
+    {
+     "kind": "type",
+     "name": "attr_list",
+     "spec": "type attr_list = attr list list",
+     "doc": "Sequence of `[...]` attribute blocks.\n\n",
+     "page": "sig/DOT_AST.md#type-attr_list"
+    },
+    {
+     "kind": "datatype",
+     "name": "attr_target",
+     "spec": "datatype attr_target =\n    GraphTarget\n  | NodeTarget\n  | EdgeTarget",
+     "doc": "Target of a default attribute statement (`graph [...]`, `node [...]`, `edge [...]`).\n\n",
+     "page": "sig/DOT_AST.md#type-attr_target"
+    },
+    {
+     "kind": "datatype",
+     "name": "edge_op",
+     "spec": "datatype edge_op =\n    DirectedOp\n  | UndirectedOp",
+     "doc": "Edge operator (`->` in digraphs, `--` in undirected graphs).\n\n",
+     "page": "sig/DOT_AST.md#type-edge_op"
+    },
+    {
+     "kind": "datatype",
+     "name": "graph_kind",
+     "spec": "datatype graph_kind =\n    GraphKind\n  | DigraphKind",
+     "doc": "Graph directionality keyword.\n\n",
+     "page": "sig/DOT_AST.md#type-graph_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "stmt",
+     "spec": "datatype stmt =\n    NodeStmt of {node : node_id, attrs : attr_list}\n  | EdgeStmt of {\n      head : edge_endpoint,\n      rest : (edge_op * edge_endpoint) list,\n      attrs : attr_list\n    }\n  | AttrStmt of {target : attr_target, attrs : attr_list}\n  | GraphAttr of attr\n  | SubgraphStmt of subgraph",
+     "doc": "A DOT statement inside a graph or subgraph.\n\n",
+     "page": "sig/DOT_AST.md#type-stmt"
+    },
+    {
+     "kind": "datatype",
+     "name": "edge_endpoint",
+     "spec": "datatype edge_endpoint =\n    NodeEndpoint of node_id\n  | SubgraphEndpoint of subgraph",
+     "doc": "Endpoint of an edge: either a node reference or an inline subgraph.\n\n",
+     "page": "sig/DOT_AST.md#type-edge_endpoint"
+    },
+    {
+     "kind": "datatype",
+     "name": "subgraph",
+     "spec": "datatype subgraph = Subgraph of {\n  id : id option,\n  stmts : stmt list\n}",
+     "doc": "Subgraph or cluster block with optional identifier and statements.\n\n",
+     "page": "sig/DOT_AST.md#type-subgraph"
+    },
+    {
+     "kind": "type",
+     "name": "graph",
+     "spec": "type graph = {\n  strict : bool,\n  kind : graph_kind,\n  id : id option,\n  stmts : stmt list\n}",
+     "doc": "Top-level Graphviz DOT graph.\n\n",
+     "page": "sig/DOT_AST.md#type-graph"
+    },
+    {
+     "kind": "val",
+     "name": "idValue",
+     "spec": "val idValue : id -> string",
+     "doc": "`idValue id` extracts the underlying string payload of `id`.\n\n**Example** `DotAst.idValue (DotAst.Ident \"abc\") = \"abc\"`\n\n",
+     "page": "sig/DOT_AST.md#val-idvalue"
+    },
+    {
+     "kind": "val",
+     "name": "idEqual",
+     "spec": "val idEqual : id * id -> bool",
+     "doc": "`idEqual (a, b)` tests semantic identifier equality between `a` and `b`.\n\n`Html` identifiers only match other `Html` identifiers with identical\ncontent; other identifiers compare by string payload.\n\n**Example** `DotAst.idEqual (DotAst.Ident \"a\", DotAst.Quoted \"a\")`\n\n",
+     "page": "sig/DOT_AST.md#val-idequal"
+    },
+    {
+     "kind": "val",
+     "name": "compassToString",
+     "spec": "val compassToString : compass_pt -> string",
+     "doc": "`compassToString c` renders `c` as its canonical DOT compass token.\n\n**Example** `DotAst.compassToString DotAst.CompassNW = \"nw\"`\n\n",
+     "page": "sig/DOT_AST.md#val-compasstostring"
+    },
+    {
+     "kind": "val",
+     "name": "compassFromString",
+     "spec": "val compassFromString : string -> compass_pt option",
+     "doc": "`compassFromString s` parses a case-insensitive DOT compass point token.\n\n**Example** `DotAst.compassFromString \"NE\" = SOME DotAst.CompassNE`\n\n",
+     "page": "sig/DOT_AST.md#val-compassfromstring"
+    },
+    {
+     "kind": "val",
+     "name": "flattenAttrs",
+     "spec": "val flattenAttrs : attr_list -> attr list",
+     "doc": "`flattenAttrs al` concatenates all `[...]` attribute groups in order.\n\n**Example** `length (DotAst.flattenAttrs [[{name = DotAst.Ident \"a\", value = DotAst.Ident \"1\"}], []]) = 1`\n\n",
+     "page": "sig/DOT_AST.md#val-flattenattrs"
+    },
+    {
+     "kind": "val",
+     "name": "simpleNode",
+     "spec": "val simpleNode : string -> node_id",
+     "doc": "`simpleNode s` constructs a `node_id` with `Ident s` and no port.\n\n**Example** `DotAst.idValue (#id (DotAst.simpleNode \"n0\")) = \"n0\"`\n\n",
+     "page": "sig/DOT_AST.md#val-simplenode"
+    },
+    {
+     "kind": "val",
+     "name": "attr",
+     "spec": "val attr : string * id -> attr",
+     "doc": "`attr (k, v)` constructs `{name = Ident k, value = v}`.\n\n**Example** `DotAst.idValue (#name (DotAst.attr (\"shape\", DotAst.Ident \"box\"))) = \"shape\"`\n\n",
+     "page": "sig/DOT_AST.md#val-attr"
+    },
+    {
+     "kind": "val",
+     "name": "emptyGraph",
+     "spec": "val emptyGraph : graph_kind -> graph",
+     "doc": "`emptyGraph kind` returns a non-strict anonymous empty graph of `kind`.\n\n**Example** `null (#stmts (DotAst.emptyGraph DotAst.DigraphKind))`\n\n",
+     "page": "sig/DOT_AST.md#val-emptygraph"
+    }
+   ]
+  },
+  "DOT_ATTR": {
+   "doc": "Typed Graphviz DOT attribute catalog, geometry parsers, label macro\nexpansion, and X11 / ColorBrewer colorscheme resolution.\n\n",
+   "page": "sig/DOT_ATTR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "rankdir",
+     "spec": "datatype rankdir = RankTB | RankBT | RankLR | RankRL",
+     "doc": "Graph layout direction (`rankdir`).\n\n",
+     "page": "sig/DOT_ATTR.md#type-rankdir"
+    },
+    {
+     "kind": "datatype",
+     "name": "splines_mode",
+     "spec": "datatype splines_mode =\n    SplinesNone\n  | SplinesLine\n  | SplinesPolyline\n  | SplinesCurved\n  | SplinesOrtho\n  | SplinesSpline\n  | SplinesCompound",
+     "doc": "Edge spline routing mode (`splines`).\n\n",
+     "page": "sig/DOT_ATTR.md#type-splines_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "overlap_mode",
+     "spec": "datatype overlap_mode =\n    OverlapTrue\n  | OverlapFalse\n  | OverlapScale\n  | OverlapPrism\n  | OverlapVoronoi\n  | OverlapCompress\n  | OverlapCustom of string",
+     "doc": "Node overlap removal mode (`overlap`).\n\n",
+     "page": "sig/DOT_ATTR.md#type-overlap_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "dir_type",
+     "spec": "datatype dir_type = DirForward | DirBack | DirBoth | DirNone",
+     "doc": "Edge arrow direction (`dir`).\n\n",
+     "page": "sig/DOT_ATTR.md#type-dir_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "shape_kind",
+     "spec": "datatype shape_kind =\n    ShapeBox | ShapePolygon | ShapeEllipse | ShapeOval | ShapeCircle\n  | ShapePoint | ShapeEgg | ShapeTriangle | ShapePlaintext | ShapePlain\n  | ShapeDiamond | ShapeTrapezium | ShapeParallelogram | ShapeHouse\n  | ShapePentagon | ShapeHexagon | ShapeSeptagon | ShapeOctagon\n  | ShapeDoublecircle | ShapeDoubleoctagon | ShapeTripleoctagon\n  | ShapeInvtriangle | ShapeInvtrapezium | ShapeInvhouse\n  | ShapeMdiamond | ShapeMsquare | ShapeMcircle\n  | ShapeRect | ShapeRectangle | ShapeSquare | ShapeStar | ShapeNone\n  | ShapeUnderline | ShapeCylinder | ShapeNote | ShapeTab | ShapeFolder\n  | ShapeBox3d | ShapeComponent\n  | ShapeRecord | ShapeMrecord\n  | ShapeCustom of string",
+     "doc": "Graphviz node shape (`shape`).\n\n",
+     "page": "sig/DOT_ATTR.md#type-shape_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "style_item",
+     "spec": "datatype style_item =\n    StyleSolid | StyleDashed | StyleDotted | StyleBold | StyleInvis\n  | StyleFilled | StyleStriped | StyleWedged | StyleDiagonals\n  | StyleRounded | StyleRadial | StyleTapered\n  | StyleCustom of string",
+     "doc": "Graphviz `style` keyword tokens.\n\n",
+     "page": "sig/DOT_ATTR.md#type-style_item"
+    },
+    {
+     "kind": "type",
+     "name": "point2",
+     "spec": "type point2 = {x : real, y : real}",
+     "doc": "2D point in Graphviz points (`72 pt = 1 inch`).\n\n",
+     "page": "sig/DOT_ATTR.md#type-point2"
+    },
+    {
+     "kind": "type",
+     "name": "rect",
+     "spec": "type rect = {llx : real, lly : real, urx : real, ury : real}",
+     "doc": "Bounding box `(llx, lly, urx, ury)` in points.\n\n",
+     "page": "sig/DOT_ATTR.md#type-rect"
+    },
+    {
+     "kind": "type",
+     "name": "spline_pos",
+     "spec": "type spline_pos = {\n  startPt : point2 option,\n  endPt : point2 option,\n  points : point2 list\n}",
+     "doc": "Parsed `pos` spline control sequence with optional start (`s,`) and end (`e,`) arrowheads.\n\n",
+     "page": "sig/DOT_ATTR.md#type-spline_pos"
+    },
+    {
+     "kind": "datatype",
+     "name": "label_text",
+     "spec": "datatype label_text =\n    TextLabel of string\n  | HtmlLabel of DotHtml.html_label",
+     "doc": "Parsed node/edge/graph label: plain/escaped text or HTML-like label AST.\n\n",
+     "page": "sig/DOT_ATTR.md#type-label_text"
+    },
+    {
+     "kind": "type",
+     "name": "graph_attrs",
+     "spec": "type graph_attrs = {\n  layout : string option,\n  rankdir : rankdir option,\n  splines : splines_mode option,\n  overlap : overlap_mode option,\n  nodesep : real option,\n  ranksep : real option,\n  sep : (real * real) option,\n  pad : (real * real) option,\n  margin : (real * real) option,\n  bgcolor : Color.t option,\n  colorscheme : string option,\n  fontname : string option,\n  fontsize : real option,\n  fontcolor : Color.t option,\n  label : label_text option,\n  bb : rect option,\n  lp : point2 option,\n  compound : bool option,\n  concentrate : bool option,\n  raw : DotAst.attr list\n}",
+     "doc": "Typed graph-level attributes.\n\n",
+     "page": "sig/DOT_ATTR.md#type-graph_attrs"
+    },
+    {
+     "kind": "type",
+     "name": "node_attrs",
+     "spec": "type node_attrs = {\n  shape : shape_kind option,\n  style : style_item list,\n  color : Color.t option,\n  fillcolor : Color.t option,\n  fontcolor : Color.t option,\n  colorscheme : string option,\n  fontname : string option,\n  fontsize : real option,\n  label : label_text option,\n  pos : point2 option,\n  width : real option,\n  height : real option,\n  margin : (real * real) option,\n  penwidth : real option,\n  group : string option,\n  rects : rect list,\n  raw : DotAst.attr list\n}",
+     "doc": "Typed node-level attributes.\n\n",
+     "page": "sig/DOT_ATTR.md#type-node_attrs"
+    },
+    {
+     "kind": "type",
+     "name": "edge_attrs",
+     "spec": "type edge_attrs = {\n  style : style_item list,\n  color : Color.t option,\n  fillcolor : Color.t option,\n  fontcolor : Color.t option,\n  colorscheme : string option,\n  fontname : string option,\n  fontsize : real option,\n  label : label_text option,\n  headlabel : label_text option,\n  taillabel : label_text option,\n  xlabel : label_text option,\n  arrowhead : string option,\n  arrowtail : string option,\n  arrowsize : real option,\n  dir : dir_type option,\n  penwidth : real option,\n  constraint : bool option,\n  minlen : int option,\n  weight : real option,\n  lhead : string option,\n  ltail : string option,\n  samehead : string option,\n  sametail : string option,\n  tailport : string option,\n  headport : string option,\n  pos : spline_pos option,\n  lp : point2 option,\n  raw : DotAst.attr list\n}",
+     "doc": "Typed edge-level attributes.\n\n",
+     "page": "sig/DOT_ATTR.md#type-edge_attrs"
+    },
+    {
+     "kind": "type",
+     "name": "cluster_attrs",
+     "spec": "type cluster_attrs = {\n  style : style_item list,\n  color : Color.t option,\n  fillcolor : Color.t option,\n  bgcolor : Color.t option,\n  fontcolor : Color.t option,\n  colorscheme : string option,\n  fontname : string option,\n  fontsize : real option,\n  label : label_text option,\n  bb : rect option,\n  lp : point2 option,\n  pencolor : Color.t option,\n  penwidth : real option,\n  raw : DotAst.attr list\n}",
+     "doc": "Typed cluster subgraph attributes.\n\n",
+     "page": "sig/DOT_ATTR.md#type-cluster_attrs"
+    },
+    {
+     "kind": "val",
+     "name": "defaultGraphAttrs",
+     "spec": "val defaultGraphAttrs : graph_attrs",
+     "doc": "Empty default graph attributes.\n\n",
+     "page": "sig/DOT_ATTR.md#val-defaultgraphattrs"
+    },
+    {
+     "kind": "val",
+     "name": "defaultNodeAttrs",
+     "spec": "val defaultNodeAttrs : node_attrs",
+     "doc": "Empty default node attributes.\n\n",
+     "page": "sig/DOT_ATTR.md#val-defaultnodeattrs"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEdgeAttrs",
+     "spec": "val defaultEdgeAttrs : edge_attrs",
+     "doc": "Empty default edge attributes.\n\n",
+     "page": "sig/DOT_ATTR.md#val-defaultedgeattrs"
+    },
+    {
+     "kind": "val",
+     "name": "defaultClusterAttrs",
+     "spec": "val defaultClusterAttrs : cluster_attrs",
+     "doc": "Empty default cluster attributes.\n\n",
+     "page": "sig/DOT_ATTR.md#val-defaultclusterattrs"
+    },
+    {
+     "kind": "val",
+     "name": "parseGraphAttrs",
+     "spec": "val parseGraphAttrs : DotAst.attr list -> graph_attrs",
+     "doc": "`parseGraphAttrs attrs` parses `attrs` into `graph_attrs`.\n\n**Raises** `DotError.DotError` with `AttrError` on malformed typed values.\n\n",
+     "page": "sig/DOT_ATTR.md#val-parsegraphattrs"
+    },
+    {
+     "kind": "val",
+     "name": "parseNodeAttrs",
+     "spec": "val parseNodeAttrs : DotAst.attr list -> node_attrs",
+     "doc": "`parseNodeAttrs attrs` parses `attrs` into `node_attrs`.\n\n**Raises** `DotError.DotError` with `AttrError` on malformed typed values.\n\n",
+     "page": "sig/DOT_ATTR.md#val-parsenodeattrs"
+    },
+    {
+     "kind": "val",
+     "name": "parseEdgeAttrs",
+     "spec": "val parseEdgeAttrs : DotAst.attr list -> edge_attrs",
+     "doc": "`parseEdgeAttrs attrs` parses `attrs` into `edge_attrs`.\n\n**Raises** `DotError.DotError` with `AttrError` on malformed typed values.\n\n",
+     "page": "sig/DOT_ATTR.md#val-parseedgeattrs"
+    },
+    {
+     "kind": "val",
+     "name": "parseClusterAttrs",
+     "spec": "val parseClusterAttrs : DotAst.attr list -> cluster_attrs",
+     "doc": "`parseClusterAttrs attrs` parses `attrs` into `cluster_attrs`.\n\n**Raises** `DotError.DotError` with `AttrError` on malformed typed values.\n\n",
+     "page": "sig/DOT_ATTR.md#val-parseclusterattrs"
+    },
+    {
+     "kind": "val",
+     "name": "mergeGraphAttrs",
+     "spec": "val mergeGraphAttrs : graph_attrs * DotAst.attr list -> graph_attrs",
+     "doc": "`mergeGraphAttrs (base, delta)` applies raw attributes `delta` onto `base`.\n\n",
+     "page": "sig/DOT_ATTR.md#val-mergegraphattrs"
+    },
+    {
+     "kind": "val",
+     "name": "mergeNodeAttrs",
+     "spec": "val mergeNodeAttrs : node_attrs * DotAst.attr list -> node_attrs",
+     "doc": "`mergeNodeAttrs (base, delta)` applies raw attributes `delta` onto `base`.\n\n",
+     "page": "sig/DOT_ATTR.md#val-mergenodeattrs"
+    },
+    {
+     "kind": "val",
+     "name": "mergeEdgeAttrs",
+     "spec": "val mergeEdgeAttrs : edge_attrs * DotAst.attr list -> edge_attrs",
+     "doc": "`mergeEdgeAttrs (base, delta)` applies raw attributes `delta` onto `base`.\n\n",
+     "page": "sig/DOT_ATTR.md#val-mergeedgeattrs"
+    },
+    {
+     "kind": "val",
+     "name": "graphAttrsToAst",
+     "spec": "val graphAttrsToAst : graph_attrs -> DotAst.attr list",
+     "doc": "`graphAttrsToAst ga` encodes `ga` back into a `DotAst.attr list`.\n\n",
+     "page": "sig/DOT_ATTR.md#val-graphattrstoast"
+    },
+    {
+     "kind": "val",
+     "name": "nodeAttrsToAst",
+     "spec": "val nodeAttrsToAst : node_attrs -> DotAst.attr list",
+     "doc": "`nodeAttrsToAst na` encodes `na` back into a `DotAst.attr list`.\n\n",
+     "page": "sig/DOT_ATTR.md#val-nodeattrstoast"
+    },
+    {
+     "kind": "val",
+     "name": "edgeAttrsToAst",
+     "spec": "val edgeAttrsToAst : edge_attrs -> DotAst.attr list",
+     "doc": "`edgeAttrsToAst ea` encodes `ea` back into a `DotAst.attr list`.\n\n",
+     "page": "sig/DOT_ATTR.md#val-edgeattrstoast"
+    },
+    {
+     "kind": "val",
+     "name": "clusterAttrsToAst",
+     "spec": "val clusterAttrsToAst : cluster_attrs -> DotAst.attr list",
+     "doc": "`clusterAttrsToAst ca` encodes `ca` back into a `DotAst.attr list`.\n\n",
+     "page": "sig/DOT_ATTR.md#val-clusterattrstoast"
+    },
+    {
+     "kind": "val",
+     "name": "resolveColor",
+     "spec": "val resolveColor : string option -> string -> Color.t option",
+     "doc": "`resolveColor schemeOpt spec` resolves a Graphviz color specification.\n\nSupports `#RGB`, `#RRGGBB`, `#RRGGBBAA`, HSV `\"h s v\"` / `\"h,s,v\"`,\ninline `/scheme/name`, ColorBrewer scheme indices (`\"blues5\"` \\+ `\"3\"`),\nX11 color names (including `gray0`..`gray100` and `1`..`4` shades),\nCSS/SVG names, and `\"transparent\"` / `\"none\"`.\n\n**Example** `Option.isSome (DotAttr.resolveColor (SOME \"blues5\") \"3\")`\n\n",
+     "page": "sig/DOT_ATTR.md#val-resolvecolor"
+    },
+    {
+     "kind": "val",
+     "name": "resolveColorScheme",
+     "spec": "val resolveColorScheme : string -> int -> Color.t option",
+     "doc": "`resolveColorScheme scheme index` resolves 1-based color `index` in a ColorBrewer `scheme`.\n\n**Example** `Option.isSome (DotAttr.resolveColorScheme \"set19\" 1)`\n\n",
+     "page": "sig/DOT_ATTR.md#val-resolvecolorscheme"
+    },
+    {
+     "kind": "val",
+     "name": "parsePos",
+     "spec": "val parsePos : string -> point2 option",
+     "doc": "`parsePos s` parses a `\"x,y\"` or `\"x,y!\"` point string.\n\n**Example** `case DotAttr.parsePos \"12.5,34.0!\" of SOME {x, y} => Real.== (x, 12.5) andalso Real.== (y, 34.0) | NONE => false`\n\n",
+     "page": "sig/DOT_ATTR.md#val-parsepos"
+    },
+    {
+     "kind": "val",
+     "name": "parseRect",
+     "spec": "val parseRect : string -> rect option",
+     "doc": "`parseRect s` parses a `\"llx,lly,urx,ury\"` bounding box string.\n\n**Example** `case DotAttr.parseRect \"0,0,100,50\" of SOME r => Real.== (#urx r, 100.0) | NONE => false`\n\n",
+     "page": "sig/DOT_ATTR.md#val-parserect"
+    },
+    {
+     "kind": "val",
+     "name": "parseSplinePos",
+     "spec": "val parseSplinePos : string -> spline_pos option",
+     "doc": "`parseSplinePos s` parses a Graphviz edge `pos` spline control string.\n\n**Example** `case DotAttr.parseSplinePos \"e,10,20 0,0 5,10\" of SOME sp => Option.isSome (#endPt sp) andalso length (#points sp) = 2 | NONE => false`\n\n",
+     "page": "sig/DOT_ATTR.md#val-parsesplinepos"
+    },
+    {
+     "kind": "val",
+     "name": "parseMargin",
+     "spec": "val parseMargin : string -> (real * real) option",
+     "doc": "`parseMargin s` parses a `\"x\"` or `\"x,y\"` real pair.\n\n**Example** `case DotAttr.parseMargin \"0.11,0.055\" of SOME (x, y) => Real.abs (x - 0.11) < 1e~9 andalso Real.abs (y - 0.055) < 1e~9 | NONE => false`\n\n",
+     "page": "sig/DOT_ATTR.md#val-parsemargin"
+    },
+    {
+     "kind": "val",
+     "name": "expandLabel",
+     "spec": "val expandLabel : {\n  label : string,\n  nodeName : string,\n  edgeName : string,\n  graphName : string,\n  tailName : string,\n  headName : string\n} -> string",
+     "doc": "`expandLabel spec` expands Graphviz placeholders (`\\N`, `\\E`, `\\G`, `\\T`, `\\H`, `\\L`)\nand `\\\"` / `\\\\` escapes in `label`.\n\n**Example** `DotAttr.expandLabel {label = \"\\\\N->\\\\G\", nodeName = \"a\", edgeName = \"\", graphName = \"G\", tailName = \"\", headName = \"\"} = \"a->G\"`\n\n",
+     "page": "sig/DOT_ATTR.md#val-expandlabel"
+    }
+   ]
+  },
+  "DOT_DOC": {
+   "doc": "Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff\nediting of Graphviz DOT documents.\n\nUntouched statements, comments (`/* */`, `//`, `#`), whitespace,\nindentation, CRLF/LF endings, identifier quoting, string concatenations,\nand attribute order re-emit verbatim (`DotDoc.toString (DotDoc.parse s) = s`).\n\n",
+   "page": "sig/DOT_DOC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "doc",
+     "spec": "type doc",
+     "doc": "Immutable lossless CST for a Graphviz DOT document.\n\n",
+     "page": "sig/DOT_DOC.md#type-doc"
+    },
+    {
+     "kind": "type",
+     "name": "diff_stats",
+     "spec": "type diff_stats = {\n  totalBytes : int,\n  preservedBytes : int,\n  rewrittenNodes : int,\n  insertedNodes : int,\n  deletedNodes : int\n}",
+     "doc": "Diff summary reporting preserved vs. rewritten bytes and nodes.\n\n",
+     "page": "sig/DOT_DOC.md#type-diff_stats"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> doc",
+     "doc": "`parse s` parses a lossless CST from `s` under `DotLimits.defaultLimits`.\n\nSatisfies the exact round-trip identity `toString (parse s) = s` on zero edits.\n\n**Raises** `DotError.DotError` on lexical, syntax, or limit errors.\n\n**Example** `let val s = \"digraph G {\\n  // keep\\n  a -> b;\\n}\\n\" in DotDoc.toString (DotDoc.parse s) = s end`\n\n",
+     "page": "sig/DOT_DOC.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWithLimits",
+     "spec": "val parseWithLimits : DotLimits.limits -> string -> doc",
+     "doc": "`parseWithLimits lim s` parses a lossless CST from `s` while enforcing `lim`.\n\n**Raises** `DotError.DotError` on lexical, syntax, or limit errors.\n\n",
+     "page": "sig/DOT_DOC.md#val-parsewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromAst",
+     "spec": "val fromAst : DotAst.graph -> doc",
+     "doc": "`fromAst g` constructs a fresh CST document from AST `g`.\n\n",
+     "page": "sig/DOT_DOC.md#val-fromast"
+    },
+    {
+     "kind": "val",
+     "name": "toAst",
+     "spec": "val toAst : doc -> DotAst.graph",
+     "doc": "`toAst d` projects `d` into a `DotAst.graph`.\n\n",
+     "page": "sig/DOT_DOC.md#val-toast"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : doc -> string",
+     "doc": "`toString d` renders `d`, copying untouched spans verbatim.\n\n",
+     "page": "sig/DOT_DOC.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "diffStats",
+     "spec": "val diffStats : doc -> diff_stats",
+     "doc": "`diffStats d` reports preserved-vs-rewritten byte and node counts for `d`.\n\n",
+     "page": "sig/DOT_DOC.md#val-diffstats"
+    },
+    {
+     "kind": "val",
+     "name": "setGraphAttr",
+     "spec": "val setGraphAttr : doc * DotAst.id * DotAst.id -> doc",
+     "doc": "`setGraphAttr (d, name, value)` updates or inserts a top-level graph attribute\nwhile preserving untouched statements, comments, and formatting.\n\n",
+     "page": "sig/DOT_DOC.md#val-setgraphattr"
+    },
+    {
+     "kind": "val",
+     "name": "removeGraphAttr",
+     "spec": "val removeGraphAttr : doc * DotAst.id -> doc",
+     "doc": "`removeGraphAttr (d, name)` removes a top-level graph attribute matching `name`.\n\n",
+     "page": "sig/DOT_DOC.md#val-removegraphattr"
+    },
+    {
+     "kind": "val",
+     "name": "setNodeAttr",
+     "spec": "val setNodeAttr : doc * string * DotAst.id * DotAst.id -> doc",
+     "doc": "`setNodeAttr (d, nodeName, name, value)` updates or inserts attribute `name=value`\non the node statement for `nodeName`, or inserts a node statement if absent.\n\n",
+     "page": "sig/DOT_DOC.md#val-setnodeattr"
+    },
+    {
+     "kind": "val",
+     "name": "removeNodeAttr",
+     "spec": "val removeNodeAttr : doc * string * DotAst.id -> doc",
+     "doc": "`removeNodeAttr (d, nodeName, name)` removes attribute `name` from `nodeName`'s statement.\n\n",
+     "page": "sig/DOT_DOC.md#val-removenodeattr"
+    },
+    {
+     "kind": "val",
+     "name": "setEdgeAttr",
+     "spec": "val setEdgeAttr : doc * string * string * DotAst.id * DotAst.id -> doc",
+     "doc": "`setEdgeAttr (d, srcName, dstName, name, value)` updates or inserts attribute\n`name=value` on the edge statement matching `(srcName, dstName)`.\n\n**Raises** `DotError.DotError` with `DocError` if no matching edge statement exists.\n\n",
+     "page": "sig/DOT_DOC.md#val-setedgeattr"
+    },
+    {
+     "kind": "val",
+     "name": "addNode",
+     "spec": "val addNode : doc * string * DotAst.attr list -> doc",
+     "doc": "`addNode (d, nodeName, attrs)` appends a new node statement to the root graph.\n\n",
+     "page": "sig/DOT_DOC.md#val-addnode"
+    },
+    {
+     "kind": "val",
+     "name": "addEdge",
+     "spec": "val addEdge : doc * string * string * DotAst.attr list -> doc",
+     "doc": "`addEdge (d, srcName, dstName, attrs)` appends a new edge statement to the root graph.\n\n",
+     "page": "sig/DOT_DOC.md#val-addedge"
+    },
+    {
+     "kind": "val",
+     "name": "removeNode",
+     "spec": "val removeNode : doc * string -> doc",
+     "doc": "`removeNode (d, nodeName)` removes node statements for `nodeName` and edges directly\nreferencing `nodeName`.\n\n",
+     "page": "sig/DOT_DOC.md#val-removenode"
+    },
+    {
+     "kind": "val",
+     "name": "removeEdge",
+     "spec": "val removeEdge : doc * string * string -> doc",
+     "doc": "`removeEdge (d, srcName, dstName)` removes edge statements matching `(srcName, dstName)`.\n\n",
+     "page": "sig/DOT_DOC.md#val-removeedge"
+    },
+    {
+     "kind": "val",
+     "name": "renameNode",
+     "spec": "val renameNode : doc * string * string -> doc",
+     "doc": "`renameNode (d, oldName, newName)` renames node identifier `oldName` to `newName`\nin place across node and edge statements while preserving attributes and comments.\n\n",
+     "page": "sig/DOT_DOC.md#val-renamenode"
+    },
+    {
+     "kind": "val",
+     "name": "setSubgraphAttr",
+     "spec": "val setSubgraphAttr : doc * string * DotAst.id * DotAst.id -> doc",
+     "doc": "`setSubgraphAttr (d, subgraphName, name, value)` updates or inserts a graph\nattribute inside the named subgraph `subgraphName`.\n\n**Raises** `DotError.DotError` with `DocError` if `subgraphName` is not found.\n\n",
+     "page": "sig/DOT_DOC.md#val-setsubgraphattr"
+    }
+   ]
+  },
+  "DOT_ERROR": {
+   "doc": "Structured error codes, spans, and exceptions for `lib/dot`.\n\n",
+   "page": "sig/DOT_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    LexError\n  | ParseError\n  | HtmlError\n  | AttrError\n  | XdotError\n  | DocError\n  | GraphError\n  | LimitExceeded\n  | InvalidArgument",
+     "doc": "Machine-readable classification for DOT lexing, parsing, attribute, and conversion errors.\n\n",
+     "page": "sig/DOT_ERROR.md#type-error_code"
+    },
+    {
+     "kind": "exception",
+     "name": "DotError",
+     "spec": "exception DotError of {\n  code : error_code,\n  message : string,\n  span : SourcePos.span option\n}",
+     "doc": "Raised on DOT lexing, parsing, attribute, xdot, CST, or limit errors.\n\n",
+     "page": "sig/DOT_ERROR.md#exn-doterror"
+    },
+    {
+     "kind": "val",
+     "name": "codeToString",
+     "spec": "val codeToString : error_code -> string",
+     "doc": "`codeToString c` formats `c` as its canonical constructor name.\n\n**Example** `DotError.codeToString DotError.ParseError = \"ParseError\"`\n\n",
+     "page": "sig/DOT_ERROR.md#val-codetostring"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : {code : error_code, message : string, span : SourcePos.span option} -> string",
+     "doc": "`format err` formats a `DotError` payload with optional source position.\n\n**Example** `DotError.format {code = DotError.LexError, message = \"bad\", span = NONE} = \"LexError: bad\"`\n\n",
+     "page": "sig/DOT_ERROR.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : error_code * string -> 'a",
+     "doc": "`fail (c, msg)` raises `DotError {code = c, message = msg, span = NONE}`.\n\n**Raises** `DotError` always.\n\n",
+     "page": "sig/DOT_ERROR.md#val-fail"
+    },
+    {
+     "kind": "val",
+     "name": "failAt",
+     "spec": "val failAt : error_code * string * SourcePos.span -> 'a",
+     "doc": "`failAt (c, msg, sp)` raises `DotError {code = c, message = msg, span = SOME sp}`.\n\n**Raises** `DotError` always.\n\n",
+     "page": "sig/DOT_ERROR.md#val-failat"
+    }
+   ]
+  },
+  "DOT_GRAPH": {
+   "doc": "Bidirectional conversion between `DotAst.graph` and `lib/graph`'s\n`(DotAttr.node_attrs, DotAttr.edge_attrs) Graph.t * GraphHierarchy.t`.\n\n",
+   "page": "sig/DOT_GRAPH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "conversion",
+     "spec": "type conversion = {\n  graph : (DotAttr.node_attrs, DotAttr.edge_attrs) Graph.t,\n  hierarchy : GraphHierarchy.t,\n  graphAttrs : DotAttr.graph_attrs,\n  nodeNames : string vector,\n  nameToNode : Graph.node_id StringMap.map,\n  clusterNames : string option vector,\n  clusterAttrs : DotAttr.cluster_attrs vector\n}",
+     "doc": "Full conversion result including node/cluster name tables and graph attributes.\n\n",
+     "page": "sig/DOT_GRAPH.md#type-conversion"
+    },
+    {
+     "kind": "val",
+     "name": "toGraphWithMap",
+     "spec": "val toGraphWithMap : DotAst.graph -> conversion",
+     "doc": "`toGraphWithMap g` converts a `DotAst.graph` into a `Graph.t`, `GraphHierarchy.t`,\nand node/cluster metadata under `DotLimits.defaultLimits`.\n\nExpands chained edges (`a -> b -> c`), subgraph endpoints (`{a b} -> {c d}`),\nscoped `node`/`edge`/`graph` default attributes, port/compass suffixes, and\n`strict` edge deduplication.\n\n**Raises** `DotError.DotError` on exceeded limits or invalid attribute values.\n\n",
+     "page": "sig/DOT_GRAPH.md#val-tographwithmap"
+    },
+    {
+     "kind": "val",
+     "name": "toGraphWithLimits",
+     "spec": "val toGraphWithLimits : DotLimits.limits -> DotAst.graph -> conversion",
+     "doc": "`toGraphWithLimits lim g` converts `g` while enforcing `lim`.\n\n**Raises** `DotError.DotError` on exceeded limits or invalid attribute values.\n\n",
+     "page": "sig/DOT_GRAPH.md#val-tographwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "toGraph",
+     "spec": "val toGraph : DotAst.graph -> (DotAttr.node_attrs, DotAttr.edge_attrs) Graph.t * GraphHierarchy.t",
+     "doc": "`toGraph g` converts `g` into `(graph, hierarchy)`.\n\n**Example** `let val (gr, _) = DotGraph.toGraph (DotParse.parse \"digraph G { a -> b; }\") val r = DotGraph.toGraphWithMap (DotParse.parse \"digraph G { a -> b; }\") in Vector.length (#nodeNames r) = 2 end`\n\n",
+     "page": "sig/DOT_GRAPH.md#val-tograph"
+    },
+    {
+     "kind": "val",
+     "name": "fromGraph",
+     "spec": "val fromGraph : {\n  kind : DotAst.graph_kind,\n  strict : bool,\n  id : DotAst.id option,\n  graphAttrs : DotAttr.graph_attrs option,\n  nodeName : Graph.node_id * 'n -> string,\n  nodeAttrs : Graph.node_id * 'n -> DotAst.attr list,\n  edgeAttrs : Graph.edge_id * 'e -> DotAst.attr list,\n  hierarchy : GraphHierarchy.t option,\n  clusterName : (GraphHierarchy.cluster_id -> string option) option,\n  clusterAttrs : (GraphHierarchy.cluster_id -> DotAst.attr list) option\n} -> ('n, 'e) Graph.t -> DotAst.graph",
+     "doc": "`fromGraph spec g` converts an arbitrary `('n, 'e) Graph.t` into a `DotAst.graph`\nusing the provided node naming, attribute, and optional cluster hierarchy callbacks.\n\n",
+     "page": "sig/DOT_GRAPH.md#val-fromgraph"
+    },
+    {
+     "kind": "val",
+     "name": "fromAttrGraph",
+     "spec": "val fromAttrGraph : {\n  kind : DotAst.graph_kind,\n  strict : bool,\n  id : DotAst.id option,\n  graphAttrs : DotAttr.graph_attrs\n} -> (DotAttr.node_attrs, DotAttr.edge_attrs) Graph.t * GraphHierarchy.t -> DotAst.graph",
+     "doc": "`fromAttrGraph spec (g, h)` converts `(DotAttr.node_attrs, DotAttr.edge_attrs) Graph.t * GraphHierarchy.t`\nback into a `DotAst.graph`.\n\n**Example** `let val g = DotParse.parse \"digraph G { a -> b; }\" val gh = DotGraph.toGraph g val g2 = DotGraph.fromAttrGraph {kind = DotAst.DigraphKind, strict = false, id = SOME (DotAst.Ident \"G\"), graphAttrs = DotAttr.defaultGraphAttrs} gh in length (#stmts g2) >= 3 end`\n\n",
+     "page": "sig/DOT_GRAPH.md#val-fromattrgraph"
+    }
+   ]
+  },
+  "DOT_HTML": {
+   "doc": "Graphviz HTML-like label AST and iterative depth-capped parser with W3C\nHTML entity decoding via `lib/entities`.\n\n",
+   "page": "sig/DOT_HTML.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "align",
+     "spec": "datatype align = AlignLeft | AlignCenter | AlignRight | AlignText",
+     "doc": "Horizontal alignment inside `<TABLE>`, `<TD>`, or `<BR/>`.\n\n",
+     "page": "sig/DOT_HTML.md#type-align"
+    },
+    {
+     "kind": "datatype",
+     "name": "valign",
+     "spec": "datatype valign = VAlignTop | VAlignMiddle | VAlignBottom",
+     "doc": "Vertical alignment inside `<TABLE>` or `<TD>`.\n\n",
+     "page": "sig/DOT_HTML.md#type-valign"
+    },
+    {
+     "kind": "datatype",
+     "name": "scale_mode",
+     "spec": "datatype scale_mode = ScaleFalse | ScaleTrue | ScaleWidth | ScaleHeight | ScaleBoth",
+     "doc": "Image scaling mode for `<IMG/>`.\n\n",
+     "page": "sig/DOT_HTML.md#type-scale_mode"
+    },
+    {
+     "kind": "type",
+     "name": "font_spec",
+     "spec": "type font_spec = {\n  color : string option,\n  face : string option,\n  pointSize : real option,\n  rawAttrs : (string * string) list\n}",
+     "doc": "Attributes of a `<FONT>` inline formatting element.\n\n",
+     "page": "sig/DOT_HTML.md#type-font_spec"
+    },
+    {
+     "kind": "type",
+     "name": "table_attrs",
+     "spec": "type table_attrs = {\n  align : align option,\n  balign : align option,\n  bgcolor : string option,\n  border : int option,\n  cellborder : int option,\n  cellpadding : int option,\n  cellspacing : int option,\n  color : string option,\n  columns : string option,\n  fixedsize : bool option,\n  gradientangle : int option,\n  height : int option,\n  href : string option,\n  id : string option,\n  port : string option,\n  rows : string option,\n  sides : string option,\n  style : string option,\n  target : string option,\n  title : string option,\n  tooltip : string option,\n  valign : valign option,\n  width : int option,\n  rawAttrs : (string * string) list\n}",
+     "doc": "Attributes of a `<TABLE>` element.\n\n",
+     "page": "sig/DOT_HTML.md#type-table_attrs"
+    },
+    {
+     "kind": "type",
+     "name": "td_attrs",
+     "spec": "type td_attrs = {\n  align : align option,\n  balign : align option,\n  bgcolor : string option,\n  border : int option,\n  cellpadding : int option,\n  cellspacing : int option,\n  color : string option,\n  colspan : int,\n  fixedsize : bool option,\n  gradientangle : int option,\n  height : int option,\n  href : string option,\n  id : string option,\n  port : string option,\n  rowspan : int,\n  sides : string option,\n  style : string option,\n  target : string option,\n  title : string option,\n  tooltip : string option,\n  valign : valign option,\n  width : int option,\n  rawAttrs : (string * string) list\n}",
+     "doc": "Attributes of a `<TD>` table cell element.\n\n",
+     "page": "sig/DOT_HTML.md#type-td_attrs"
+    },
+    {
+     "kind": "datatype",
+     "name": "inline",
+     "spec": "datatype inline =\n    Text of string\n  | Br of align option\n  | Bold of inline list\n  | Italic of inline list\n  | Underline of inline list\n  | Overline of inline list\n  | Strike of inline list\n  | Sub of inline list\n  | Sup of inline list\n  | Font of font_spec * inline list\n  | Img of {src : string, scale : scale_mode option, rawAttrs : (string * string) list}",
+     "doc": "Inline text, break, font, style, and image elements.\n\n",
+     "page": "sig/DOT_HTML.md#type-inline"
+    },
+    {
+     "kind": "datatype",
+     "name": "html_label",
+     "spec": "datatype html_label =\n    Inline of inline list\n  | Table of table",
+     "doc": "Root of a Graphviz HTML-like label: inline markup or a `<TABLE>`.\n\n",
+     "page": "sig/DOT_HTML.md#type-html_label"
+    },
+    {
+     "kind": "datatype",
+     "name": "cell_content",
+     "spec": "datatype cell_content =\n    CellEmpty\n  | CellInline of inline list\n  | CellTable of table",
+     "doc": "Content inside a `<TD>` cell.\n\n",
+     "page": "sig/DOT_HTML.md#type-cell_content"
+    },
+    {
+     "kind": "datatype",
+     "name": "td",
+     "spec": "datatype td = Td of {\n  attrs : td_attrs,\n  content : cell_content\n}",
+     "doc": "A `<TD>` cell with attributes and content.\n\n",
+     "page": "sig/DOT_HTML.md#type-td"
+    },
+    {
+     "kind": "datatype",
+     "name": "tr_item",
+     "spec": "datatype tr_item =\n    TdCell of td\n  | Vr",
+     "doc": "An item inside a `<TR>` row: a `<TD>` cell or a vertical rule `<VR/>`.\n\n",
+     "page": "sig/DOT_HTML.md#type-tr_item"
+    },
+    {
+     "kind": "datatype",
+     "name": "table_row",
+     "spec": "datatype table_row =\n    Tr of {attrs : (string * string) list, cells : tr_item list}\n  | Hr",
+     "doc": "A row inside a `<TABLE>`: a `<TR>` element or a horizontal rule `<HR/>`.\n\n",
+     "page": "sig/DOT_HTML.md#type-table_row"
+    },
+    {
+     "kind": "datatype",
+     "name": "table",
+     "spec": "datatype table = TableNode of {\n  attrs : table_attrs,\n  rows : table_row list\n}",
+     "doc": "A `<TABLE>` element with attributes and rows.\n\n",
+     "page": "sig/DOT_HTML.md#type-table"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> html_label",
+     "doc": "`parse s` parses a Graphviz HTML-like label string (without outer `< >` delimiters)\nunder `DotLimits.defaultLimits`.\n\nDecodes W3C named entities (`&amp;`, `&copy;`, `&alpha;`, ...) via `Entities`\nand numeric `&#...;` / `&#x...;` character references.\n\n**Raises** `DotError.DotError` with `HtmlError` or `LimitExceeded`.\n\n**Example** `case DotHtml.parse \"<B>hi &amp; bye</B>\" of DotHtml.Inline [DotHtml.Bold [DotHtml.Text \"hi & bye\"]] => true | _ => false`\n\n",
+     "page": "sig/DOT_HTML.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWithLimits",
+     "spec": "val parseWithLimits : DotLimits.limits -> string -> html_label",
+     "doc": "`parseWithLimits lim s` parses an HTML-like label while enforcing `lim`.\n\n**Raises** `DotError.DotError` with `HtmlError` or `LimitExceeded`.\n\n",
+     "page": "sig/DOT_HTML.md#val-parsewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : html_label -> string",
+     "doc": "`toString lbl` formats `lbl` back into HTML-like label markup (without outer `< >`).\n\n**Example** `DotHtml.toString (DotHtml.parse \"<B>x</B>\") = \"<B>x</B>\"`\n\n",
+     "page": "sig/DOT_HTML.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toPlainText",
+     "spec": "val toPlainText : html_label -> string",
+     "doc": "`toPlainText lbl` extracts plain UTF-8 text from `lbl` (stripping tags and inserting spaces/newlines).\n\n**Example** `DotHtml.toPlainText (DotHtml.parse \"<B>a</B><BR/>b\") = \"a\\nb\"`\n\n",
+     "page": "sig/DOT_HTML.md#val-toplaintext"
+    },
+    {
+     "kind": "val",
+     "name": "collectPorts",
+     "spec": "val collectPorts : html_label -> string list",
+     "doc": "`collectPorts lbl` lists all `PORT` attribute names occurring in `lbl` in document order.\n\n**Example** `DotHtml.collectPorts (DotHtml.parse \"<TABLE><TR><TD PORT=\\\"p0\\\">x</TD></TR></TABLE>\") = [\"p0\"]`\n\n",
+     "page": "sig/DOT_HTML.md#val-collectports"
+    }
+   ]
+  },
+  "DOT_LEX": {
+   "doc": "Lexer for the Graphviz DOT language supporting keywords, unquoted and\nUTF-8 identifiers, numerals, double-quoted strings with line continuation\nand escapes, balanced HTML-like strings, and C/C++/\\# comments.\n\n",
+   "page": "sig/DOT_LEX.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "token_kind",
+     "spec": "datatype token_kind =\n    KwStrict\n  | KwGraph\n  | KwDigraph\n  | KwNode\n  | KwEdge\n  | KwSubgraph\n  | IdentTok of string\n  | NumeralTok of string\n  | QuotedTok of string\n  | HtmlTok of string\n  | DirectedOp\n  | UndirectedOp\n  | LBrace\n  | RBrace\n  | LBracket\n  | RBracket\n  | Colon\n  | Semi\n  | Comma\n  | Equal\n  | Plus\n  | Eof",
+     "doc": "Lexical token categories of the Graphviz DOT grammar.\n\n",
+     "page": "sig/DOT_LEX.md#type-token_kind"
+    },
+    {
+     "kind": "type",
+     "name": "token",
+     "spec": "type token = {\n  kind : token_kind,\n  span : SourcePos.span,\n  startByte : int,\n  endByte : int\n}",
+     "doc": "A lexed DOT token with source span and exact byte offsets `[startByte, endByte)`.\n\n",
+     "page": "sig/DOT_LEX.md#type-token"
+    },
+    {
+     "kind": "val",
+     "name": "lex",
+     "spec": "val lex : string -> token list",
+     "doc": "`lex src` tokenizes `src` under `DotLimits.defaultLimits`.\n\n**Raises** `DotError.DotError` on lexical errors or exceeded limits.\n\n**Example** `length (DotLex.lex \"digraph G { }\") = 5`\n\n",
+     "page": "sig/DOT_LEX.md#val-lex"
+    },
+    {
+     "kind": "val",
+     "name": "lexWithLimits",
+     "spec": "val lexWithLimits : DotLimits.limits -> string -> token list",
+     "doc": "`lexWithLimits lim src` tokenizes `src` while enforcing `lim`.\n\n**Raises** `DotError.DotError` on lexical errors or exceeded limits.\n\n",
+     "page": "sig/DOT_LEX.md#val-lexwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "tokenToString",
+     "spec": "val tokenToString : token_kind -> string",
+     "doc": "`tokenToString k` renders a human-readable description of token kind `k`.\n\n**Example** `DotLex.tokenToString DotLex.DirectedOp = \"->\"`\n\n",
+     "page": "sig/DOT_LEX.md#val-tokentostring"
+    }
+   ]
+  },
+  "DOT_LIMITS": {
+   "doc": "Resource caps and DoS guards for DOT lexing, parsing, HTML labels, and xdot.\n\n",
+   "page": "sig/DOT_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxInputBytes : int,\n  maxNodes : int,\n  maxEdges : int,\n  maxSubgraphDepth : int,\n  maxChainLen : int,\n  maxHtmlDepth : int,\n  maxTableCells : int,\n  maxAttrBytes : int,\n  maxXdotOps : int\n}",
+     "doc": "Resource limits enforced across `DotLex`, `DotParse`, `DotHtml`, `DotXdot`, and `DotGraph`.\n\n",
+     "page": "sig/DOT_LIMITS.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default caps: 16 MiB input, 1M nodes, 2M edges, depth 128 subgraphs,\nchain 4096, HTML depth 64, 50000 table cells, 1 MiB attrs, 1M xdot ops.\n\n**Example** `#maxSubgraphDepth DotLimits.defaultLimits = 128 andalso #maxHtmlDepth DotLimits.defaultLimits = 64`\n\n",
+     "page": "sig/DOT_LIMITS.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : limits -> unit",
+     "doc": "`validate lim` checks that all fields in `lim` are non-negative.\n\n**Raises** `DotError.DotError` with `InvalidArgument` if any limit is negative.\n\n",
+     "page": "sig/DOT_LIMITS.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "checkInputBytes",
+     "spec": "val checkInputBytes : limits * int -> unit",
+     "doc": "`checkInputBytes (lim, n)` verifies `0 <= n <= #maxInputBytes lim`.\n\n**Raises** `DotError.DotError` with `LimitExceeded` if `n > #maxInputBytes lim`.\n\n",
+     "page": "sig/DOT_LIMITS.md#val-checkinputbytes"
+    },
+    {
+     "kind": "val",
+     "name": "checkNodes",
+     "spec": "val checkNodes : limits * int -> unit",
+     "doc": "`checkNodes (lim, n)` verifies `0 <= n <= #maxNodes lim`.\n\n**Raises** `DotError.DotError` with `LimitExceeded` if `n > #maxNodes lim`.\n\n",
+     "page": "sig/DOT_LIMITS.md#val-checknodes"
+    },
+    {
+     "kind": "val",
+     "name": "checkEdges",
+     "spec": "val checkEdges : limits * int -> unit",
+     "doc": "`checkEdges (lim, n)` verifies `0 <= n <= #maxEdges lim`.\n\n**Raises** `DotError.DotError` with `LimitExceeded` if `n > #maxEdges lim`.\n\n",
+     "page": "sig/DOT_LIMITS.md#val-checkedges"
+    },
+    {
+     "kind": "val",
+     "name": "checkSubgraphDepth",
+     "spec": "val checkSubgraphDepth : limits * int -> unit",
+     "doc": "`checkSubgraphDepth (lim, d)` verifies `0 <= d <= #maxSubgraphDepth lim`.\n\n**Raises** `DotError.DotError` with `LimitExceeded` if `d > #maxSubgraphDepth lim`.\n\n",
+     "page": "sig/DOT_LIMITS.md#val-checksubgraphdepth"
+    },
+    {
+     "kind": "val",
+     "name": "checkChainLen",
+     "spec": "val checkChainLen : limits * int -> unit",
+     "doc": "`checkChainLen (lim, n)` verifies `0 <= n <= #maxChainLen lim`.\n\n**Raises** `DotError.DotError` with `LimitExceeded` if `n > #maxChainLen lim`.\n\n",
+     "page": "sig/DOT_LIMITS.md#val-checkchainlen"
+    },
+    {
+     "kind": "val",
+     "name": "checkHtmlDepth",
+     "spec": "val checkHtmlDepth : limits * int -> unit",
+     "doc": "`checkHtmlDepth (lim, d)` verifies `0 <= d <= #maxHtmlDepth lim`.\n\n**Raises** `DotError.DotError` with `LimitExceeded` if `d > #maxHtmlDepth lim`.\n\n",
+     "page": "sig/DOT_LIMITS.md#val-checkhtmldepth"
+    },
+    {
+     "kind": "val",
+     "name": "checkTableCells",
+     "spec": "val checkTableCells : limits * int -> unit",
+     "doc": "`checkTableCells (lim, n)` verifies `0 <= n <= #maxTableCells lim`.\n\n**Raises** `DotError.DotError` with `LimitExceeded` if `n > #maxTableCells lim`.\n\n",
+     "page": "sig/DOT_LIMITS.md#val-checktablecells"
+    },
+    {
+     "kind": "val",
+     "name": "checkAttrBytes",
+     "spec": "val checkAttrBytes : limits * int -> unit",
+     "doc": "`checkAttrBytes (lim, n)` verifies `0 <= n <= #maxAttrBytes lim`.\n\n**Raises** `DotError.DotError` with `LimitExceeded` if `n > #maxAttrBytes lim`.\n\n",
+     "page": "sig/DOT_LIMITS.md#val-checkattrbytes"
+    },
+    {
+     "kind": "val",
+     "name": "checkXdotOps",
+     "spec": "val checkXdotOps : limits * int -> unit",
+     "doc": "`checkXdotOps (lim, n)` verifies `0 <= n <= #maxXdotOps lim`.\n\n**Raises** `DotError.DotError` with `LimitExceeded` if `n > #maxXdotOps lim`.\n\n",
+     "page": "sig/DOT_LIMITS.md#val-checkxdotops"
+    }
+   ]
+  },
+  "DOT_PARSE": {
+   "doc": "Iterative, depth-capped parser for the Graphviz DOT language.\n\n",
+   "page": "sig/DOT_PARSE.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> DotAst.graph",
+     "doc": "`parse src` parses a DOT graph from `src` under `DotLimits.defaultLimits`.\n\nSupports `strict`, `graph`/`digraph`, `subgraph`, chained edges, ports and\ncompass points, `\"a\" + \"b\"` string concatenation, HTML `<...>` strings,\nand C/C++/`#` comments. Iterative explicit-stack parsing guarantees safety\nagainst call-stack overflow on deep nesting.\n\n**Raises** `DotError.DotError` on lexical, syntax, or limit errors.\n\n**Example** `length (#stmts (DotParse.parse \"digraph G { a -> b; }\")) = 1`\n\n",
+     "page": "sig/DOT_PARSE.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWithLimits",
+     "spec": "val parseWithLimits : DotLimits.limits -> string -> DotAst.graph",
+     "doc": "`parseWithLimits lim src` parses a DOT graph from `src` while enforcing `lim`.\n\n**Raises** `DotError.DotError` on lexical, syntax, or limit errors.\n\n",
+     "page": "sig/DOT_PARSE.md#val-parsewithlimits"
+    }
+   ]
+  },
+  "DOT_PRINT": {
+   "doc": "Pretty-printer and compact formatter for Graphviz `DotAst.graph` values.\n\n",
+   "page": "sig/DOT_PRINT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  indent : int,\n  width : int,\n  compact : bool\n}",
+     "doc": "Formatting options controlling indentation, target line width, and compactness.\n\n",
+     "page": "sig/DOT_PRINT.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default pretty-printing options (`indent = 2`, `width = 100`, `compact = false`).\n\n",
+     "page": "sig/DOT_PRINT.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "compactOptions",
+     "spec": "val compactOptions : options",
+     "doc": "Single-line compact printing options (`indent = 0`, `compact = true`).\n\n",
+     "page": "sig/DOT_PRINT.md#val-compactoptions"
+    },
+    {
+     "kind": "val",
+     "name": "escapeText",
+     "spec": "val escapeText : string -> string",
+     "doc": "`escapeText s` escapes all `\\`, `\"`, `\\n`, `\\r`, and `\\t` in plain text `s`\nfor embedding inside a DOT double-quoted string.\n\n**Example** `DotPrint.escapeText \"a\\\"b\\nc\" = \"a\\\\\\\"b\\\\nc\"`\n\n",
+     "page": "sig/DOT_PRINT.md#val-escapetext"
+    },
+    {
+     "kind": "val",
+     "name": "quotedText",
+     "spec": "val quotedText : string -> DotAst.id",
+     "doc": "`quotedText s` constructs `DotAst.Quoted (escapeText s)`.\n\n**Example** `DotAst.idValue (DotPrint.quotedText \"hi\") = \"hi\"`\n\n",
+     "page": "sig/DOT_PRINT.md#val-quotedtext"
+    },
+    {
+     "kind": "val",
+     "name": "formatId",
+     "spec": "val formatId : DotAst.id -> string",
+     "doc": "`formatId id` formats a `DotAst.id` into valid DOT token text, quoting\nunquoted `Ident` strings if they contain special characters or keywords.\n\n**Example** `DotPrint.formatId (DotAst.Ident \"node\") = \"\\\"node\\\"\"`\n\n",
+     "page": "sig/DOT_PRINT.md#val-formatid"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : options -> DotAst.graph -> unit Pretty.doc",
+     "doc": "`toPretty opts g` builds a `Pretty.doc` representing graph `g` under `opts`.\n\n",
+     "page": "sig/DOT_PRINT.md#val-topretty"
+    },
+    {
+     "kind": "val",
+     "name": "toStringWith",
+     "spec": "val toStringWith : options -> DotAst.graph -> string",
+     "doc": "`toStringWith opts g` renders `g` to a string using `opts`.\n\n",
+     "page": "sig/DOT_PRINT.md#val-tostringwith"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : DotAst.graph -> string",
+     "doc": "`toString g` renders `g` with `defaultOptions`.\n\n**Example** `String.isSubstring \"digraph G\" (DotPrint.toString {strict = false, kind = DotAst.DigraphKind, id = SOME (DotAst.Ident \"G\"), stmts = []})`\n\n",
+     "page": "sig/DOT_PRINT.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toCompactString",
+     "spec": "val toCompactString : DotAst.graph -> string",
+     "doc": "`toCompactString g` renders `g` in single-line compact form.\n\n**Example** `DotPrint.toCompactString (DotAst.emptyGraph DotAst.DigraphKind) = \"digraph {}\"`\n\n",
+     "page": "sig/DOT_PRINT.md#val-tocompactstring"
+    }
+   ]
+  },
+  "DOT_XDOT": {
+   "doc": "Parser and emitter for Graphviz `xdot` drawing operation streams\n(`E`, `e`, `P`, `p`, `L`, `B`, `b`, `T`, `t`, `C`, `c`, `F`, `S`, `I`, `H`).\n\n",
+   "page": "sig/DOT_XDOT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "text_align",
+     "spec": "datatype text_align =\n    TextLeft\n  | TextCenter\n  | TextRight",
+     "doc": "Horizontal text justification in `xdot` `T` operations.\n\n",
+     "page": "sig/DOT_XDOT.md#type-text_align"
+    },
+    {
+     "kind": "datatype",
+     "name": "op_item",
+     "spec": "datatype op_item =\n    FilledEllipse of {x : real, y : real, w : real, h : real}\n  | UnfilledEllipse of {x : real, y : real, w : real, h : real}\n  | FilledPolygon of DotAttr.point2 list\n  | UnfilledPolygon of DotAttr.point2 list\n  | Polyline of DotAttr.point2 list\n  | UnfilledBezier of DotAttr.point2 list\n  | FilledBezier of DotAttr.point2 list\n  | Text of {x : real, y : real, align : text_align, width : real, text : string}\n  | FontChar of int\n  | FillColor of string\n  | PenColor of string\n  | Font of {size : real, name : string}\n  | Style of string\n  | Image of {x : real, y : real, w : real, h : real, path : string}\n  | Hyperlink of {rect : (real * real * real * real) option, url : string}",
+     "doc": "Single `xdot` drawing instruction.\n\n",
+     "page": "sig/DOT_XDOT.md#type-op_item"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> op_item list",
+     "doc": "`parse s` parses an `xdot` operation string under `DotLimits.defaultLimits`.\n\n**Raises** `DotError.DotError` with `XdotError` or `LimitExceeded`.\n\n**Example** `length (DotXdot.parse \"c 7 -#000000 e 27 18 27 18 \") = 2`\n\n",
+     "page": "sig/DOT_XDOT.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWithLimits",
+     "spec": "val parseWithLimits : DotLimits.limits -> string -> op_item list",
+     "doc": "`parseWithLimits lim s` parses an `xdot` stream while enforcing `lim`.\n\n**Raises** `DotError.DotError` with `XdotError` or `LimitExceeded`.\n\n",
+     "page": "sig/DOT_XDOT.md#val-parsewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : op_item list -> string",
+     "doc": "`toString ops` serializes `ops` back into canonical Graphviz `xdot` syntax.\n\n**Example** `DotXdot.toString [DotXdot.PenColor \"#000000\"] = \"c 7 -#000000\"`\n\n",
+     "page": "sig/DOT_XDOT.md#val-tostring"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "DotAst": "DOT_AST",
+  "DotAttr": "DOT_ATTR",
+  "DotDoc": "DOT_DOC",
+  "DotError": "DOT_ERROR",
+  "DotGraph": "DOT_GRAPH",
+  "DotHtml": "DOT_HTML",
+  "DotLex": "DOT_LEX",
+  "DotLimits": "DOT_LIMITS",
+  "DotParse": "DOT_PARSE",
+  "DotPrint": "DOT_PRINT",
+  "DotXdot": "DOT_XDOT"
+ }
+}

@@ -381,7 +381,7 @@ struct
                     else ()) body) rules
 
           val sccs =
-            Graph.sccs String.compare (idbPreds, fn p => StringTable.lookup (allDepsTbl, p))
+            DigraphOrder.sccs String.compare (idbPreds, fn p => StringTable.lookup (allDepsTbl, p))
           val sccVec = Vector.fromList sccs
           val numSccs = Vector.length sccVec
 

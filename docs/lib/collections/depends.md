@@ -52,7 +52,7 @@ flowchart TD
   n19["ArraySort : ARRAY_SORT"]
   n20["VectorSort : VECTOR_SORT"]
   n21["BinarySearch : BINARY_SEARCH"]
-  n22["Graph : GRAPH"]
+  n22["DigraphOrder : DIGRAPH_ORDER"]
   n2 --> n0
   n2 --> n1
   n4 --> n0

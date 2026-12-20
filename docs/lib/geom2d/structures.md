@@ -15,7 +15,9 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Geom2d`](str/Geom2d.md) | : | [`GEOM2D`](sig/GEOM2D.md) |  |  | [lib/geom2d/geom2d.sml](../../../lib/geom2d/geom2d.sml) |
+| [`Geom2dMesh`](str/Geom2dMesh.md) | :> | [`GEOM2D_MESH`](sig/GEOM2D_MESH.md) |  |  | [lib/geom2d/geom2d\_mesh.sml](../../../lib/geom2d/geom2d_mesh.sml) |
 | [`Geom2dRaster`](str/Geom2dRaster.md) | :> | [`GEOM2D_RASTER`](sig/GEOM2D_RASTER.md) |  |  | [lib/geom2d/geom2d\_raster.sml](../../../lib/geom2d/geom2d_raster.sml) |
+| [`Geom2dSpatial`](str/Geom2dSpatial.md) | :> | [`GEOM2D_SPATIAL`](sig/GEOM2D_SPATIAL.md) |  |  | [lib/geom2d/geom2d\_spatial.sml](../../../lib/geom2d/geom2d_spatial.sml) |
 
 ---
 

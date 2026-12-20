@@ -1272,6 +1272,146 @@ struct
                  in
                    blendIdx 0
                  end)
+        | Draw.DropShadow {dxPt, dyPt, blurRadiusPt, color, child} =>
+            let
+              val dx = if Real.isFinite dxPt then dxPt else 0.0
+              val dy = if Real.isFinite dyPt then dyPt else 0.0
+              val rPt =
+                if Real.isFinite blurRadiusPt then
+                  Real.max (0.0, Real.min (32.0, blurRadiusPt))
+                else 0.0
+              val lin = Color.toLinearRgb color
+              val sr = clamp01 (#r lin)
+              val sg = clamp01 (#g lin)
+              val sb = clamp01 (#b lin)
+              val sa = clamp01 (#a lin)
+              val det = Real.abs (#a ctm * #d ctm - #b ctm * #c ctm)
+              val scalePx = if Real.isFinite det andalso det > 1.0e~18 then Math.sqrt det else 0.0
+              val () =
+                if sa > 1.0e~9 andalso scalePx > 1.0e~9 then
+                  let
+                    val sigmaPx = rPt * scalePx
+                    val blurPad = if sigmaPx <= 0.05 then 0 else Real.ceil (3.0 * sigmaPx)
+                    val w = #w cv
+                    val h = #h cv
+                    val ox = #ox cv
+                    val oy = #oy cv
+                    val bufW = w + 2 * blurPad
+                    val bufH = h + 2 * blurPad
+                    val lim = #limits opts
+                    val () =
+                      if bufW > #maxWidthPx lim orelse bufH > #maxHeightPx lim
+                         orelse bufW > Int.quot (#maxPixels lim, bufH) then
+                        raise RasterLimitError "DropShadow offscreen buffer exceeds raster limits"
+                      else ()
+                    val shadowCv = createCanvas (ox - blurPad, oy - blurPad, bufW, bufH)
+                    val shadowCtm = G.mul (ctm, G.translate (dx, dy))
+                    val () = renderNode (cache, opts, depth + 1, shadowCv, NONE, shadowCtm, child)
+                    val sd = #data shadowCv
+                    val dst = #data cv
+                  in
+                    if blurPad = 0 then
+                      let
+                        val n = w * h
+                        fun lp i =
+                          if i >= n then ()
+                          else
+                            let
+                              val k = i * 4
+                              val a0 = clamp01 (Array.sub (sd, k + 3))
+                              val clipF =
+                                case clipOpt of
+                                  NONE => 1.0
+                                | SOME cl => Array.sub (cl, i)
+                              val effA = a0 * sa * clipF
+                            in
+                              if effA > 1.0e~9 then
+                                compositePixelSrcOver (dst, k, sr * effA, sg * effA, sb * effA, effA)
+                              else ();
+                              lp (i + 1)
+                            end
+                      in
+                        lp 0
+                      end
+                    else
+                      let
+                        val kLen = 2 * blurPad + 1
+                        val inv2Sig2 = 1.0 / (2.0 * sigmaPx * sigmaPx)
+                        val rawKern = Vector.tabulate (kLen, fn m =>
+                          let val d = Real.fromInt (m - blurPad)
+                          in Math.exp (~(d * d) * inv2Sig2) end)
+                        val kSum = Vector.foldl op+ 0.0 rawKern
+                        val kern = Vector.map (fn v => v / kSum) rawKern
+                        val tmp = Array.array (w * bufH, 0.0)
+
+                        fun horizRow by =
+                          if by >= bufH then ()
+                          else
+                            let
+                              val sRow = by * bufW
+                              val tRow = by * w
+                              fun horizCol cx =
+                                if cx >= w then ()
+                                else
+                                  let
+                                    val sStart = sRow + cx
+                                    fun sumK (m, acc) =
+                                      if m >= kLen then acc
+                                      else
+                                        sumK (m + 1,
+                                          acc + Array.sub (sd, (sStart + m) * 4 + 3)
+                                                * Vector.sub (kern, m))
+                                  in
+                                    Array.update (tmp, tRow + cx, sumK (0, 0.0));
+                                    horizCol (cx + 1)
+                                  end
+                            in
+                              horizCol 0;
+                              horizRow (by + 1)
+                            end
+
+                        fun vertRow cy =
+                          if cy >= h then ()
+                          else
+                            let
+                              val cvRow = cy * w
+                              fun vertCol cx =
+                                if cx >= w then ()
+                                else
+                                  let
+                                    fun sumK (m, acc) =
+                                      if m >= kLen then acc
+                                      else
+                                        sumK (m + 1,
+                                          acc + Array.sub (tmp, (cy + m) * w + cx)
+                                                * Vector.sub (kern, m))
+                                    val blurredA = clamp01 (sumK (0, 0.0))
+                                    val cIdx = cvRow + cx
+                                    val clipF =
+                                      case clipOpt of
+                                        NONE => 1.0
+                                      | SOME cl => Array.sub (cl, cIdx)
+                                    val effA = blurredA * sa * clipF
+                                  in
+                                    if effA > 1.0e~9 then
+                                      compositePixelSrcOver (dst, cIdx * 4,
+                                        sr * effA, sg * effA, sb * effA, effA)
+                                    else ();
+                                    vertCol (cx + 1)
+                                  end
+                            in
+                              vertCol 0;
+                              vertRow (cy + 1)
+                            end
+                      in
+                        horizRow 0;
+                        vertRow 0
+                      end
+                  end
+                else ()
+            in
+              renderNode (cache, opts, depth + 1, cv, clipOpt, ctm, child)
+            end
       end
 
   (* ---- Validation & Entry Points ---- *)

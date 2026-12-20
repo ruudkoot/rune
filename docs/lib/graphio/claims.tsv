@@ -1,0 +1,17 @@
+name	kind	signature	realisations	status	origin	source
+ELK_IO	signature			required	declared	lib/graphio/elk_io_sig.sml
+GEXF	signature			required	declared	lib/graphio/gexf_sig.sml
+GML	signature			required	declared	lib/graphio/gml_sig.sml
+GRAPH6	signature			required	declared	lib/graphio/graph6_sig.sml
+GRAPH_IO_ERROR	signature			required	declared	lib/graphio/graphio_error_sig.sml
+GRAPH_IO_LIMITS	signature			required	declared	lib/graphio/graphio_limits_sig.sml
+GRAPH_ML	signature			required	declared	lib/graphio/graphml_sig.sml
+GRAPH_STREAM_IO	signature			required	declared	lib/graphio/graph_stream_io_sig.sml
+ElkIo	structure	ELK_IO		required	claimed	lib/graphio/elk_io.sml
+Gexf	structure	GEXF		required	claimed	lib/graphio/gexf.sml
+Gml	structure	GML		required	claimed	lib/graphio/gml.sml
+Graph6	structure	GRAPH6		required	claimed	lib/graphio/graph6.sml
+GraphIoError	structure	GRAPH_IO_ERROR		required	claimed	lib/graphio/graphio_error.sml
+GraphIoLimits	structure	GRAPH_IO_LIMITS		required	claimed	lib/graphio/graphio_limits.sml
+GraphMl	structure	GRAPH_ML		required	claimed	lib/graphio/graphml.sml
+GraphStreamIo	structure	GRAPH_STREAM_IO		required	claimed	lib/graphio/graph_stream_io.sml

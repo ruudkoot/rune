@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns"
+         xmlns:y="http://www.yworks.com/xml/graphml">
+  <key id="d0" for="node" yfiles.type="nodegraphics"/>
+  <key id="d1" for="edge" yfiles.type="edgegraphics"/>
+  <graph id="G" edgedefault="directed">
+    <node id="n0">
+      <data key="d0">
+        <y:ShapeNode>
+          <y:Geometry x="20.0" y="20.0" width="60.0" height="30.0"/>
+          <y:Fill color="#E8F0FE"/>
+          <y:BorderStyle color="#1A73E8" width="1.5"/>
+          <y:NodeLabel>Start</y:NodeLabel>
+        </y:ShapeNode>
+      </data>
+    </node>
+    <node id="n1">
+      <data key="d0">
+        <y:ShapeNode>
+          <y:Geometry x="140.0" y="20.0" width="60.0" height="30.0"/>
+          <y:Fill color="#E6F4EA"/>
+          <y:BorderStyle color="#1E8E3E" width="1.5"/>
+          <y:NodeLabel>End</y:NodeLabel>
+        </y:ShapeNode>
+      </data>
+    </node>
+    <edge id="e0" source="n0" target="n1">
+      <data key="d1">
+        <y:PolyLineEdge>
+          <y:Path sx="0.0" sy="0.0" tx="0.0" ty="0.0">
+            <y:Point x="110.0" y="35.0"/>
+          </y:Path>
+          <y:LineStyle color="#3C4043" width="1.2"/>
+          <y:EdgeLabel>flow</y:EdgeLabel>
+        </y:PolyLineEdge>
+      </data>
+    </edge>
+  </graph>
+</graphml>

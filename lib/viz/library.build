@@ -1,0 +1,18 @@
+(* Shared visualization primitives: continuous/color/size scales, visual themes,
+   legends/colorbars/size legends, and heterogeneous multi-panel figures
+   (docs/plans/lib/graphviz.md, M10). *)
+requires collections color geom2d font image draw end
+exports (structure VizScale, signature VIZ_SCALE,
+         structure VizTheme, signature VIZ_THEME,
+         structure VizLegend, signature VIZ_LEGEND,
+         structure VizFigure, signature VIZ_FIGURE)
+annotate "demand" in
+  viz_scale_sig.sml
+  viz_scale.sml
+  viz_theme_sig.sml
+  viz_theme.sml
+  viz_legend_sig.sml
+  viz_legend.sml
+  viz_figure_sig.sml
+  viz_figure.sml
+end

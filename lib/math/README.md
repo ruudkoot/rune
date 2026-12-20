@@ -13,6 +13,9 @@ for Cody `erf`/`erfc`, `erfinv`, `gamma`/`lgamma`/`digamma`/`beta`/`lbeta`,
 regularized incomplete gamma and beta functions, Bessel `J0`/`J1`/`Jn`, `sinc`, and
 normalized `sincPi`; `LinAlg` for partial-pivot LU, SPD Cholesky, Householder QR
 least squares, exact 2x2 SVD, and Jacobi symmetric 3x3 eigendecomposition;
+`SparseLinAlg` for CSR sparse matrices, SpMV, RCM ordering, preconditioned
+Conjugate Gradient, sparse LDL^T solving, Lanczos eigensolvers, and power
+iteration;
 `Spline` for natural, clamped, and not-a-knot cubic splines, monotone
 Fritsch-Carlson PCHIP, and Akima interpolation; `Ode` for FSAL Dormand-Prince
 `RK45` with Shampine 4th-order dense output and stiff `Rosenbrock23Stiff`

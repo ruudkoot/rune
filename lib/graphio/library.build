@@ -1,0 +1,30 @@
+(* Pure Standard ML non-DOT graph file format codecs: GraphML, GEXF, GML, ELK,
+   Graph6/Sparse6/Digraph6, and streaming Matrix Market, DIMACS, Pajek, and
+   CSV/TSV/EdgeList/AdjList (docs/plans/lib/graphviz.md, M12). *)
+requires collections unicode source io xml json csv pretty graph end
+exports (signature GRAPH_IO_ERROR, structure GraphIoError,
+         signature GRAPH_IO_LIMITS, structure GraphIoLimits,
+         signature GRAPH_ML, structure GraphMl,
+         signature GEXF, structure Gexf,
+         signature GML, structure Gml,
+         signature ELK_IO, structure ElkIo,
+         signature GRAPH6, structure Graph6,
+         signature GRAPH_STREAM_IO, structure GraphStreamIo)
+annotate "demand" in
+  graphio_error_sig.sml
+  graphio_error.sml
+  graphio_limits_sig.sml
+  graphio_limits.sml
+  graphml_sig.sml
+  graphml.sml
+  gexf_sig.sml
+  gexf.sml
+  gml_sig.sml
+  gml.sml
+  elk_io_sig.sml
+  elk_io.sml
+  graph6_sig.sml
+  graph6.sml
+  graph_stream_io_sig.sml
+  graph_stream_io.sml
+end

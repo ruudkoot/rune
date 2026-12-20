@@ -1,37 +1,31 @@
-(* Publication and scientific plot visual themes controlling typography,
-   colorblind-safe series cycles, spines, gridlines, and layout margins.
+(* Publication and scientific plot visual themes extending `VizTheme.t` with
+   Cartesian gridlines, spines, panel surfaces, and axis typography.
 
    Area: Graphics *)
 signature PLOT_THEME =
 sig
   (* ---- Types ---- *)
 
-  (* Visual theme record specifying dimensions, colors, gridlines, spines, typography, and palettes. *)
+  (* Plot visual theme record embedding base `VizTheme.t` alongside Cartesian panel, grid, spine, and line settings. *)
   type t = {
-    name : string,
+    base : VizTheme.t,
     widthPt : real,
     heightPt : real,
-    background : Color.t,
     panelBackground : Color.t,
-    foreground : Color.t,
     gridColor : Color.t,
     minorGridColor : Color.t option,
     showMajorGrid : bool,
     showMinorGrid : bool,
     showTopRightSpines : bool,
-    typeface : FontBook.typeface_pair,
-    titleSizePt : real,
     axisLabelSizePt : real,
     tickLabelSizePt : real,
     legendSizePt : real,
-    lineWidthPt : real,
-    palette : Color.t vector,
-    colormap : (real * Color.t) list
+    lineWidthPt : real
   }
 
   (* ---- Curated scientific themes ---- *)
 
-  (* Clean journal-ready theme using `FontBook.latinModernPair`, Okabe-Ito series colors, and Viridis colormap.
+  (* Clean journal-ready theme using `VizTheme.publication` (`FontBook.latinModernPair`, Okabe-Ito, Viridis).
 
      Figure: Two-series damped wave comparison rendered with the `publication` theme.
 
@@ -50,7 +44,7 @@ sig
                              (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x))))
                        ])))))))
 
-     Example: `#name publication = "publication" andalso not (#showTopRightSpines publication)` *)
+     Example: `#name (#base publication) = "publication" andalso not (#showTopRightSpines publication)` *)
   val publication : t
 
   (* Traditional four-spine scientific plot theme with major and minor gridlines.
@@ -72,7 +66,7 @@ sig
                              (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x))))
                        ])))))))
 
-     Example: `#name classic = "classic" andalso #showTopRightSpines classic` *)
+     Example: `#name (#base classic) = "classic" andalso #showTopRightSpines classic` *)
   val classic : t
 
   (* Low-clutter light theme with subtle gridlines, Tableau-10 palette, and Cividis colormap.
@@ -94,7 +88,7 @@ sig
                              (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x))))
                        ])))))))
 
-     Example: `#name minimal = "minimal" andalso #showMajorGrid minimal` *)
+     Example: `#name (#base minimal) = "minimal" andalso #showMajorGrid minimal` *)
   val minimal : t
 
   (* Grammar-of-Graphics gray panel theme with crisp white major and minor gridlines.
@@ -116,7 +110,7 @@ sig
                              (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x))))
                        ])))))))
 
-     Example: `#name ggplotGray = "ggplotGray" andalso #showMinorGrid ggplotGray` *)
+     Example: `#name (#base ggplotGray) = "ggplotGray" andalso #showMinorGrid ggplotGray` *)
   val ggplotGray : t
 
   (* High-contrast dark-background scientific theme with bright colorblind-safe series palette and Plasma colormap.
@@ -138,7 +132,7 @@ sig
                              (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x))))
                        ])))))))
 
-     Example: `#name dark = "dark" andalso Color.luminance (#background dark) < 0.1` *)
+     Example: `#name (#base dark) = "dark" andalso Color.luminance (#background (#base dark)) < 0.1` *)
   val dark : t
 
   (* Edward Tufte high data-ink ratio theme without background grids or top/right spines.
@@ -160,6 +154,13 @@ sig
                              (Plot.fun2dRange ((0.0, 10.0), fn x => Math.exp (~0.15 * x))))
                        ])))))))
 
-     Example: `#name tufte = "tufte" andalso not (#showMajorGrid tufte)` *)
+     Example: `#name (#base tufte) = "tufte" andalso not (#showMajorGrid tufte)` *)
   val tufte : t
+
+  (* `withBase base theme` returns `theme` with its underlying `VizTheme.t` replaced by `base`.
+
+     Updates `panelBackground` to `#surface base` and adapts gridline contrast when switching between light and dark surfaces.
+
+     Example: `#name (#base (withBase VizTheme.dark publication)) = "dark"` *)
+  val withBase : VizTheme.t -> t -> t
 end

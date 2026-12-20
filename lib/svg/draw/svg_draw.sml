@@ -1340,6 +1340,38 @@ struct
                   Draw.SrcOver => afterOpacity
                 | bm => Draw.Blend (bm, afterOpacity)
 
+              (* 4b. Filter (FeDropShadow) *)
+              val afterFilter =
+                case #filter eff of
+                  NONE => afterBlend
+                | SOME fRef =>
+                    if asciiLower (trimAscii fRef) = "none" then afterBlend
+                    else
+                      (case extractLocalId fRef of
+                         NONE => afterBlend
+                       | SOME fid =>
+                           case mapFind (idMap, fid) of
+                             SOME (Svg.Filter flt) =>
+                               (case List.find (fn Svg.FeDropShadow _ => true | _ => false) (#primitives flt) of
+                                  SOME (Svg.FeDropShadow ds) =>
+                                    let
+                                      val dx = getOpt (#dx ds, 2.0)
+                                      val dy = getOpt (#dy ds, 2.0)
+                                      val (sx, _) = #stdDeviation ds
+                                      val baseCol = getOpt (#floodColor ds, Color.black)
+                                      val opVal = getOpt (#floodOpacity ds, Color.alpha baseCol)
+                                    in
+                                      Draw.DropShadow {
+                                        dxPt = dx,
+                                        dyPt = dy,
+                                        blurRadiusPt = Real.max (0.0, sx),
+                                        color = Color.withAlpha (clamp01 opVal) baseCol,
+                                        child = afterBlend
+                                      }
+                                    end
+                                | _ => afterBlend)
+                           | _ => afterBlend)
+
               (* 5. Semantic Tagged ID (data-rune-tag-id or SVG id attribute) *)
               val afterTag =
                 let
@@ -1369,8 +1401,8 @@ struct
                                end)
                 in
                   case tagOpt of
-                    NONE => afterBlend
-                  | SOME (tid, roleStr) => Draw.Tagged {id = tid, role = roleStr, child = afterBlend}
+                    NONE => afterFilter
+                  | SOME (tid, roleStr) => Draw.Tagged {id = tid, role = roleStr, child = afterFilter}
                 end
 
               (* 6. Element transform *)
@@ -3479,6 +3511,7 @@ struct
                       countNode (depth + 1, child)
                     else ()
                 | Draw.Blend (_, child) => countNode (depth + 1, child)
+                | Draw.DropShadow {child, ...} => countNode (depth + 1, child)
 
             val () = countNode (0, #root sc)
 
@@ -3916,6 +3949,89 @@ struct
                       in
                         [SvgBuild.g [modFn] kids]
                       end
+              end
+          | Draw.DropShadow {dxPt, dyPt, blurRadiusPt, color, child} =>
+              let
+                val kids = emitNode (depth + 1, child)
+              in
+                if List.null kids then []
+                else
+                  let
+                    val dx = if Real.isFinite dxPt then dxPt else 0.0
+                    val dy = if Real.isFinite dyPt then dyPt else 0.0
+                    val blur =
+                      if Real.isFinite blurRadiusPt then
+                        Real.max (0.0, Real.min (32.0, blurRadiusPt))
+                      else 0.0
+                    val a = clamp01 (Color.alpha color)
+                  in
+                    if a <= 1.0e~9 then kids
+                    else
+                      let
+                        val fid = registerDef ("ds", fn idStr =>
+                          if staticMode then
+                            let
+                              val rgb = Color.withAlpha 1.0 color
+                              val opOpt = if a < 1.0 - 1.0e~6 then SOME a else NONE
+                              fun pct v = SOME (CssValue.DimLen (v, CssValue.Percent))
+                            in
+                              Svg.Filter {
+                                x = pct ~50.0,
+                                y = pct ~50.0,
+                                width = pct 200.0,
+                                height = pct 200.0,
+                                filterUnits = NONE,
+                                primitiveUnits = NONE,
+                                common = withIdCommon (idStr, Svg.emptyCommon),
+                                primitives = [
+                                  Svg.FeGaussianBlur {
+                                    in1 = SOME "SourceAlpha",
+                                    stdDeviation = (blur, NONE),
+                                    edgeMode = NONE,
+                                    result = SOME "blur",
+                                    common = Svg.emptyCommon
+                                  },
+                                  Svg.FeOffset {
+                                    in1 = SOME "blur",
+                                    dx = SOME dx,
+                                    dy = SOME dy,
+                                    result = SOME "offsetBlur",
+                                    common = Svg.emptyCommon
+                                  },
+                                  Svg.FeFlood {
+                                    floodColor = SOME rgb,
+                                    floodOpacity = opOpt,
+                                    result = SOME "flood",
+                                    common = Svg.emptyCommon
+                                  },
+                                  Svg.FeComposite {
+                                    in1 = SOME "flood",
+                                    in2 = SOME "offsetBlur",
+                                    operator = "in",
+                                    k = NONE,
+                                    result = SOME "shadow",
+                                    common = Svg.emptyCommon
+                                  },
+                                  Svg.FeMerge {
+                                    nodes = ["shadow", "SourceGraphic"],
+                                    result = NONE,
+                                    common = Svg.emptyCommon
+                                  }
+                                ]
+                              }
+                            end
+                          else
+                            SvgBuild.dropShadowFilter {
+                              id = idStr,
+                              dx = dx,
+                              dy = dy,
+                              stdDeviation = blur,
+                              color = color
+                            })
+                      in
+                        [SvgBuild.g [SvgBuild.filter fid] kids]
+                      end
+                  end
               end
 
       val bgNodes =

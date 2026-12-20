@@ -445,6 +445,6 @@ struct
       ["check", "docs", "docs-consistency", "component:doc", "component:basis"]
   val figuresTree = List.foldl (fn (tag, tree) => Test.tag tag tree)
       (Test.describe "docs" [job ("figures", ["docs-figures"], [])])
-      ["check", "docs", "docs-consistency", "component:doc", "component:plot", "component:draw", "component:svg", "component:font"]
+      ["check", "docs", "docs-consistency", "component:doc", "component:viz", "component:plot", "component:graphviz", "component:draw", "component:svg", "component:font"]
   val tree = Test.describe "" [documentationTree, figuresTree]
 end

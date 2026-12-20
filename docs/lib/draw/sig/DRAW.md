@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 14 of 14 entries documented |
+| Documentation | 15 of 15 entries documented |
 | Tests | not listed |
 | Source | [lib/draw/draw\_sig.sml](../../../../lib/draw/draw_sig.sml) |
 
@@ -112,6 +112,13 @@ sig
     | <a href="#con-mask">Mask</a> of {<a href="#fld-mask.mode">mode</a> : mask_mode, <a href="#fld-mask.mask">mask</a> : node, <a href="#fld-mask.child">child</a> : node}
     | <a href="#con-opacity">Opacity</a> of real * node
     | <a href="#con-blend">Blend</a> of blend_mode * node
+    | <a href="#con-dropshadow">DropShadow</a> of {
+        <a href="#fld-dropshadow.dxpt">dxPt</a> : real,
+        <a href="#fld-dropshadow.dypt">dyPt</a> : real,
+        <a href="#fld-dropshadow.blurradiuspt">blurRadiusPt</a> : real,
+        <a href="#fld-dropshadow.color">color</a> : Color.t,
+        <a href="#fld-dropshadow.child">child</a> : node
+      }
   type <a href="#type-scene">scene</a> = {
     <a href="#fld-scene.widthpt">widthPt</a> : real,
     <a href="#fld-scene.heightpt">heightPt</a> : real,
@@ -125,6 +132,7 @@ sig
   val <a href="#val-scale">scale</a> : real * real -&gt; node -&gt; node
   val <a href="#val-rotatedeg">rotateDeg</a> : real -&gt; node -&gt; node
   val <a href="#val-sortgradientstops">sortGradientStops</a> : gradient_stop list -&gt; (real * Color.t) list
+  val <a href="#val-labelhalo">labelHalo</a> : {<a href="#fld-labelhalo.halocolor">haloColor</a> : Color.t, <a href="#fld-labelhalo.halowidthpt">haloWidthPt</a> : real, <a href="#fld-labelhalo.node">node</a> : node} -&gt; node
 end
 </pre>
 
@@ -284,6 +292,13 @@ datatype node =
   | Mask of {mode : mask_mode, mask : node, child : node}
   | Opacity of real * node
   | Blend of blend_mode * node
+  | DropShadow of {
+      dxPt : real,
+      dyPt : real,
+      blurRadiusPt : real,
+      color : Color.t,
+      child : node
+    }
 ```
 
 Algebraic 2D scene graph node in top-down point coordinates.
@@ -337,6 +352,12 @@ Algebraic 2D scene graph node in top-down point coordinates.
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-mask.child"></a>`child` | `node` |  |
 | <a name="con-opacity"></a>`Opacity` | `real * node` | Isolated group opacity multiplier in `[0.0, 1.0]` applied to `child`. |
 | <a name="con-blend"></a>`Blend` | `blend_mode * node` | Isolated group composited onto backdrop with [`blend_mode`](#type-blend_mode). |
+| <a name="con-dropshadow"></a>`DropShadow` | `{ dxPt : real, dyPt : real, blurRadiusPt : real, color : Color.t, child : node }` | Gaussian drop shadow rendered behind `child` offset by `(dxPt, dyPt)` with `blurRadiusPt`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dropshadow.dxpt"></a>`dxPt` | `real` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dropshadow.dypt"></a>`dyPt` | `real` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dropshadow.blurradiuspt"></a>`blurRadiusPt` | `real` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dropshadow.color"></a>`color` | `Color.t` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-dropshadow.child"></a>`child` | `node` |  |
 
 ### <a name="type-scene"></a>`scene`
 
@@ -433,6 +454,24 @@ val sortGradientStops : gradient_stop list -> (real * Color.t) list
 `sortGradientStops stops` filters non-finite offsets, clamps offsets to `[0.0, 1.0]`, and stably sorts `stops` by offset.
 
 **Example** `List.length (sortGradientStops [{offset = 1.5, color = Color.white}, {offset = 0.0 / 0.0, color = Color.transparent}, {offset = ~0.2, color = Color.black}]) = 2`
+
+### <a name="val-labelhalo"></a>`labelHalo`
+
+```sml
+val labelHalo : {haloColor : Color.t, haloWidthPt : real, node : node} -> node
+```
+
+`labelHalo {haloColor, haloWidthPt, node}` wraps `node` with a soft background outline halo for legibility over edges.
+
+Extracts geometry and glyph outlines from `node` and strokes a `2.0 * haloWidthPt` rounded halo in `haloColor` behind `node`.
+
+**Example** `case labelHalo {haloColor = Color.white, haloWidthPt = 1.5, node = Fill {contours = DrawPath.rect {minX = 0.0, minY = 0.0, maxX = 4.0, maxY = 4.0}, rule = NonZero, paint = Solid Color.black}} of Group _ => true | _ => false`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-labelhalo.halocolor"></a>`haloColor` | `Color.t` |  |
+| <a name="fld-labelhalo.halowidthpt"></a>`haloWidthPt` | `real` |  |
+| <a name="fld-labelhalo.node"></a>`node` | `node` |  |
 
 ---
 

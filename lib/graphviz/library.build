@@ -1,0 +1,65 @@
+(* Pure-native graph visualization: shapes, ports, resolved layout geometry,
+   themes, and quantitative aesthetic metrics (docs/plans/lib/graphviz.md, M13). *)
+requires collections random color geom2d geom3d math font image draw viz graph end
+exports (signature GRAPHVIZ_LIMITS, structure GraphVizLimits,
+         signature GRAPH_SHAPE, structure GraphShape,
+         signature GRAPH_PORT, structure GraphPort,
+         signature GRAPH_GEOM, structure GraphGeom,
+         signature GRAPH_THEME, structure GraphTheme,
+         signature LAYOUT_METRICS, structure LayoutMetrics,
+         signature GRAPH_LAYERED, structure GraphLayered,
+         signature GRAPH_ORTHO, structure GraphOrtho,
+         signature GRAPH_FORCE, structure GraphForce,
+         signature GRAPH_TREE, structure GraphTree,
+         signature GRAPH_CIRCULAR, structure GraphCircular,
+         signature GRAPH_HIERARCHY_LAYOUT, structure GraphHierarchyLayout,
+         signature GRAPH_RELATIONAL, structure GraphRelational,
+         signature GRAPH_ROUTE, structure GraphRoute,
+         signature GRAPH_OVERLAP, structure GraphOverlap,
+         signature GRAPH_LABEL, structure GraphLabel,
+         signature GRAPH_ANIM, structure GraphAnim,
+         signature GRAPH_VIZ, structure GraphViz,
+         signature GRAPH_VIZ_STAT, structure GraphVizStat,
+         signature GRAPH_VIZ_3D, structure GraphViz3d)
+annotate "demand" in
+  graphviz_limits_sig.sml
+  graphviz_limits.sml
+  graph_shape_sig.sml
+  graph_shape.sml
+  graph_port_sig.sml
+  graph_port.sml
+  graph_geom_sig.sml
+  graph_geom.sml
+  graph_theme_sig.sml
+  graph_theme.sml
+  layout_metrics_sig.sml
+  layout_metrics.sml
+  graph_layered_sig.sml
+  graph_layered.sml
+  graph_ortho_sig.sml
+  graph_ortho.sml
+  graph_force_sig.sml
+  graph_force.sml
+  graph_tree_sig.sml
+  graph_tree.sml
+  graph_circular_sig.sml
+  graph_circular.sml
+  graph_hierarchy_layout_sig.sml
+  graph_hierarchy_layout.sml
+  graph_relational_sig.sml
+  graph_relational.sml
+  graph_route_sig.sml
+  graph_route.sml
+  graph_overlap_sig.sml
+  graph_overlap.sml
+  graph_label_sig.sml
+  graph_label.sml
+  graph_anim_sig.sml
+  graph_anim.sml
+  graphviz_sig.sml
+  graphviz.sml
+  graphviz_stat_sig.sml
+  graphviz_stat.sml
+  graphviz_3d_sig.sml
+  graphviz_3d.sml
+end

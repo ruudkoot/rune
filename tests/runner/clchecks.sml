@@ -257,7 +257,6 @@ struct
        "src/repl/common/repl_util.sml",
        "src/repl/common/repl_front_sig.sml",
        "src/repl/common/repl_front.sml",
-       "src/rlisp/repl/repl_front.sml",
        "src/rlisp/repl/repl_scan.sml",
        "src/rlisp/repl/repl_session.sml",
        "src/rlisp/repl/repl_highlight.sml",

@@ -1,2 +1,2 @@
-libraries bdd color geom2d opentype image png svg svg/draw pdf pdf/draw font draw plot logic end
+libraries bdd color geom2d opentype image png svg svg/draw pdf pdf/draw font draw viz plot logic end
 files sat_modal_and_fol_prover.sml end

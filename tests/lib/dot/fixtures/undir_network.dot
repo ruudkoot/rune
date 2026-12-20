@@ -1,0 +1,8 @@
+graph Barbell {
+  layout=neato;
+  overlap=prism;
+  node [shape=circle];
+  a0 -- a1 -- a2 -- a0;
+  b0 -- b1 -- b2 -- b0;
+  a2 -- b0 [label="bridge"];
+}

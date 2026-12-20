@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`PLOT_THEME`](../sig/PLOT_THEME.md) |
 | Status | required |
-| Members | 7 |
+| Members | 8 |
 | Tests | not listed |
 | Source | [lib/plot/plot\_theme.sml](../../../../lib/plot/plot_theme.sml) |
 
@@ -22,13 +22,14 @@ What each means is on [`PLOT_THEME`](../sig/PLOT_THEME.md); the types are this s
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`t`](../sig/PLOT_THEME.md#type-t) | `{axisLabelSizePt : real, background : Color.t, colormap : (real * Color.t) list, foreground : Color.t, gridColor : Color.t, heightPt : real, legendSizePt : real, lineWidthPt : real, minorGridColor : Color.t option, name : string, palette : Color.t vector, panelBackground : Color.t, showMajorGrid : bool, showMinorGrid : bool, showTopRightSpines : bool, tickLabelSizePt : real, titleSizePt : real, typeface : {mathFamily : string, prose : {families : string list, monospace : bool, slant : FontBook.slant, stretch : FontBook.stretch, weight : int}, scaleMathToExHeight : bool}, widthPt : real}` |
+| type | [`t`](../sig/PLOT_THEME.md#type-t) | `{axisLabelSizePt : real, base : {background : Color.t, borderColor : Color.t, colormap : (real * Color.t) list, divergingColormap : (real * Color.t) list, foreground : Color.t, labelSizePt : real, mutedForeground : Color.t, name : string, palette : Color.t vector, smallSizePt : real, subtitleSizePt : real, surface : Color.t, titleSizePt : real, typeface : {mathFamily : string, prose : {families : string list, monospace : bool, slant : FontBook.slant, stretch : FontBook.stretch, weight : int}, scaleMathToExHeight : bool}}, gridColor : Color.t, heightPt : real, legendSizePt : real, lineWidthPt : real, minorGridColor : Color.t option, panelBackground : Color.t, showMajorGrid : bool, showMinorGrid : bool, showTopRightSpines : bool, tickLabelSizePt : real, widthPt : real}` |
 | val | [`classic`](../sig/PLOT_THEME.md#val-classic) | `t` |
 | val | [`dark`](../sig/PLOT_THEME.md#val-dark) | `t` |
 | val | [`ggplotGray`](../sig/PLOT_THEME.md#val-ggplotgray) | `t` |
 | val | [`minimal`](../sig/PLOT_THEME.md#val-minimal) | `t` |
 | val | [`publication`](../sig/PLOT_THEME.md#val-publication) | `t` |
 | val | [`tufte`](../sig/PLOT_THEME.md#val-tufte) | `t` |
+| val | [`withBase`](../sig/PLOT_THEME.md#val-withbase) | `{background : Color.t, borderColor : Color.t, colormap : (real * Color.t) list, divergingColormap : (real * Color.t) list, foreground : Color.t, labelSizePt : real, mutedForeground : Color.t, name : string, palette : Color.t vector, smallSizePt : real, subtitleSizePt : real, surface : Color.t, titleSizePt : real, typeface : {mathFamily : string, prose : {families : string list, monospace : bool, slant : FontBook.slant, stretch : FontBook.stretch, weight : int}, scaleMathToExHeight : bool}} -> t -> t` |
 
 ---
 

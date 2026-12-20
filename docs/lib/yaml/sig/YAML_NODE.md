@@ -396,7 +396,7 @@ val hasCycles : document -> bool
 ```
 
 `hasCycles doc` is `true` iff alias references in `doc` form a cycle
-(detected via `lib/collections`'s [`Graph`](../../collections/str/Graph.md)).
+(detected via `lib/collections`'s [`DigraphOrder`](../../collections/str/DigraphOrder.md)).
 
 ---
 

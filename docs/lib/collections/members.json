@@ -207,6 +207,47 @@
     }
    ]
   },
+  "DIGRAPH_ORDER": {
+   "doc": "Iterative stack-safe Tarjan strongly connected components and deterministic topological sort.\n\n",
+   "page": "sig/DIGRAPH_ORDER.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "topo_result",
+     "spec": "datatype 'a topo_result =\n    TopoOrder of 'a list\n  | TopoCycle of 'a list",
+     "doc": "Result of a topological sort: a dependency-respecting order or a witness cycle.\n\n",
+     "page": "sig/DIGRAPH_ORDER.md#type-topo_result"
+    },
+    {
+     "kind": "val",
+     "name": "sccInt",
+     "spec": "val sccInt : int * (int -> int list) -> int * int array",
+     "doc": "`sccInt (n, neighbors)` computes Tarjan SCCs on vertices `0 .. n - 1` iteratively.\n\nReturns `(numComp, compOf)` where component IDs `0 .. numComp - 1` are in reverse\ntopological order (if `u -> v` crosses components then `compOf[u] > compOf[v]`).\n\n**Raises** `Domain` if `n < 0`.\n\n",
+     "page": "sig/DIGRAPH_ORDER.md#val-sccint"
+    },
+    {
+     "kind": "val",
+     "name": "sccs",
+     "spec": "val sccs : ('a * 'a -> order) -> 'a list * ('a -> 'a list) -> 'a list list",
+     "doc": "`sccs cmp (nodes, neighbors)` returns strongly connected components in reverse topological order.\n\nVertices within each component and independent components are ordered deterministically by `cmp`.\n\n**Example** `length (DigraphOrder.sccs Int.compare ([0, 1], fn 0 => [1] | 1 => [0] | _ => [])) = 1`\n\n",
+     "page": "sig/DIGRAPH_ORDER.md#val-sccs"
+    },
+    {
+     "kind": "val",
+     "name": "topoSortInt",
+     "spec": "val topoSortInt : int * (int -> int list) -> int topo_result",
+     "doc": "`topoSortInt (n, neighbors)` computes a deterministic min-index Kahn topological order on `0 .. n - 1`.\n\nFor every directed edge `u -> v`, `u` precedes `v` in `TopoOrder`. Returns `TopoCycle`\non a directed cycle.\n\n**Raises** `Domain` if `n < 0`.\n\n",
+     "page": "sig/DIGRAPH_ORDER.md#val-toposortint"
+    },
+    {
+     "kind": "val",
+     "name": "topoSort",
+     "spec": "val topoSort : ('a * 'a -> order) -> 'a list * ('a -> 'a list) -> 'a topo_result",
+     "doc": "`topoSort cmp (nodes, neighbors)` computes a deterministic topological order on general nodes.\n\n",
+     "page": "sig/DIGRAPH_ORDER.md#val-toposort"
+    }
+   ]
+  },
   "DYN_ARRAY": {
    "doc": "Mutable dynamically resizing polymorphic arrays.\n\n",
    "page": "sig/DYN_ARRAY.md",
@@ -405,47 +446,6 @@
      "spec": "val matchesUtf8 : string * string -> bool",
      "doc": "`matchesUtf8 (pattern, text)` reports whether UTF-8 `text` matches `pattern` by Unicode codepoints in linear worst-case time.\n\n**Example** `Glob.matchesUtf8 (\"a?c\", \"a\\195\\169c\")`\n\n",
      "page": "sig/GLOB.md#val-matchesutf8"
-    }
-   ]
-  },
-  "GRAPH": {
-   "doc": "Iterative stack-safe Tarjan strongly connected components and deterministic topological sort.\n\n",
-   "page": "sig/GRAPH.md",
-   "members": [
-    {
-     "kind": "datatype",
-     "name": "topo_result",
-     "spec": "datatype 'a topo_result =\n    TopoOrder of 'a list\n  | TopoCycle of 'a list",
-     "doc": "Result of a topological sort: a dependency-respecting order or a witness cycle.\n\n",
-     "page": "sig/GRAPH.md#type-topo_result"
-    },
-    {
-     "kind": "val",
-     "name": "sccInt",
-     "spec": "val sccInt : int * (int -> int list) -> int * int array",
-     "doc": "`sccInt (n, neighbors)` computes Tarjan SCCs on vertices `0 .. n - 1` iteratively.\n\nReturns `(numComp, compOf)` where component IDs `0 .. numComp - 1` are in reverse\ntopological order (if `u -> v` crosses components then `compOf[u] > compOf[v]`).\n\n**Raises** `Domain` if `n < 0`.\n\n",
-     "page": "sig/GRAPH.md#val-sccint"
-    },
-    {
-     "kind": "val",
-     "name": "sccs",
-     "spec": "val sccs : ('a * 'a -> order) -> 'a list * ('a -> 'a list) -> 'a list list",
-     "doc": "`sccs cmp (nodes, neighbors)` returns strongly connected components in reverse topological order.\n\nVertices within each component and independent components are ordered deterministically by `cmp`.\n\n**Example** `length (Graph.sccs Int.compare ([0, 1], fn 0 => [1] | 1 => [0] | _ => [])) = 1`\n\n",
-     "page": "sig/GRAPH.md#val-sccs"
-    },
-    {
-     "kind": "val",
-     "name": "topoSortInt",
-     "spec": "val topoSortInt : int * (int -> int list) -> int topo_result",
-     "doc": "`topoSortInt (n, neighbors)` computes a deterministic min-index Kahn topological order on `0 .. n - 1`.\n\nFor every directed edge `u -> v`, `u` precedes `v` in `TopoOrder`. Returns `TopoCycle`\non a directed cycle.\n\n**Raises** `Domain` if `n < 0`.\n\n",
-     "page": "sig/GRAPH.md#val-toposortint"
-    },
-    {
-     "kind": "val",
-     "name": "topoSort",
-     "spec": "val topoSort : ('a * 'a -> order) -> 'a list * ('a -> 'a list) -> 'a topo_result",
-     "doc": "`topoSort cmp (nodes, neighbors)` computes a deterministic topological order on general nodes.\n\n",
-     "page": "sig/GRAPH.md#val-toposort"
     }
    ]
   },
@@ -1611,9 +1611,9 @@
   "ArraySort": "ARRAY_SORT",
   "BinarySearch": "BINARY_SEARCH",
   "CharBuf": "CHAR_BUF",
+  "DigraphOrder": "DIGRAPH_ORDER",
   "DynArray": "DYN_ARRAY",
   "Glob": "GLOB",
-  "Graph": "GRAPH",
   "Hash": "HASH",
   "HashTableFn": "HASH_TABLE",
   "IntMap": "ORD_MAP",

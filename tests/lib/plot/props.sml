@@ -1,8 +1,8 @@
-(* libraries: test/unit test/property random color geom2d image font draw plot *)
+(* libraries: test/unit test/property random color geom2d image font draw viz plot *)
 (* QuickCheck property tests for lib/plot (docs/plans/lib/plot.md Tier 2):
-   1. PlotScale.forward / inverse exact round-trip across all continuous scales.
-   2. PlotScale.ticks produces finite, strictly increasing, ASCII-only ticks.
-   3. PlotScale.sampleColor endpoint clamping and finite RGB channels.
+   1. VizScale.forward / inverse exact round-trip across all continuous scales.
+   2. VizScale.ticks produces finite, strictly increasing, ASCII-only ticks.
+   3. VizScale.sampleColor endpoint clamping and finite RGB channels.
    4. Adaptive fun2d sampling produces strictly finite vertices and minimal
       exact endpoints for random linear functions ax + b.
    5. Plot.compile panel2d_view screenToData o dataToScreen = SOME p within 1e-9
@@ -41,22 +41,22 @@ struct
           let
             val (sc, x) =
               case kind of
-                0 => (PlotScale.Linear, rawX)
-              | 1 => (PlotScale.Log10, Real.abs rawX + 1.0e~3)
-              | 2 => (PlotScale.LogBase 2.0, Real.abs rawX + 1.0e~3)
-              | 3 => (PlotScale.Symlog {linThresh = 1.0}, rawX)
-              | 4 => (PlotScale.Symlog {linThresh = 0.05}, rawX)
-              | 5 => (PlotScale.Sqrt, Real.abs rawX)
-              | 6 => (PlotScale.Reverse PlotScale.Linear, rawX)
-              | _ => (PlotScale.Reverse (PlotScale.Symlog {linThresh = 2.0}), rawX)
-            val u = PlotScale.forward sc x
-            val xBack = PlotScale.inverse sc u
+                0 => (VizScale.Linear, rawX)
+              | 1 => (VizScale.Log10, Real.abs rawX + 1.0e~3)
+              | 2 => (VizScale.LogBase 2.0, Real.abs rawX + 1.0e~3)
+              | 3 => (VizScale.Symlog {linThresh = 1.0}, rawX)
+              | 4 => (VizScale.Symlog {linThresh = 0.05}, rawX)
+              | 5 => (VizScale.Sqrt, Real.abs rawX)
+              | 6 => (VizScale.Reverse VizScale.Linear, rawX)
+              | _ => (VizScale.Reverse (VizScale.Symlog {linThresh = 2.0}), rawX)
+            val u = VizScale.forward sc x
+            val xBack = VizScale.inverse sc u
           in
             Prop.holds (Real.isFinite u andalso approxRel (1.0e~10, 1.0e~10, xBack, x))
           end))
     end
 
-  fun isStrictlyInc ([] : PlotScale.tick list) = true
+  fun isStrictlyInc ([] : VizScale.tick list) = true
     | isStrictlyInc [_] = true
     | isStrictlyInc (a :: (rest as (b :: _))) = #value a < #value b andalso isStrictlyInc rest
 
@@ -69,12 +69,12 @@ struct
           let
             val (sc, lo, hi) =
               case kind of
-                0 => (PlotScale.Linear, lo0, lo0 + span)
-              | 1 => (PlotScale.Log10, Real.abs lo0 + 0.01, Real.abs lo0 + 0.01 + span * 10.0)
-              | 2 => (PlotScale.Symlog {linThresh = 1.0}, lo0 - span, lo0 + span)
-              | 3 => (PlotScale.Sqrt, Real.abs lo0, Real.abs lo0 + span)
-              | _ => (PlotScale.Reverse PlotScale.Linear, lo0, lo0 + span)
-            val ts = PlotScale.ticks {
+                0 => (VizScale.Linear, lo0, lo0 + span)
+              | 1 => (VizScale.Log10, Real.abs lo0 + 0.01, Real.abs lo0 + 0.01 + span * 10.0)
+              | 2 => (VizScale.Symlog {linThresh = 1.0}, lo0 - span, lo0 + span)
+              | 3 => (VizScale.Sqrt, Real.abs lo0, Real.abs lo0 + span)
+              | _ => (VizScale.Reverse VizScale.Linear, lo0, lo0 + span)
+            val ts = VizScale.ticks {
               scale = sc, minVal = lo, maxVal = hi,
               targetCount = 6, availablePt = 300.0, labelSizePt = 8.5
             }
@@ -99,10 +99,10 @@ struct
           let
             val hi = lo + span
             val v = lo + frac * span
-            val cs = PlotScale.Sequential ColorPalette.viridis
-            val c = PlotScale.sampleColor (cs, (lo, hi)) v
-            val cLo = PlotScale.sampleColor (cs, (lo, hi)) lo
-            val cHi = PlotScale.sampleColor (cs, (lo, hi)) hi
+            val cs = VizScale.Sequential ColorPalette.viridis
+            val c = VizScale.sampleColor (cs, (lo, hi)) v
+            val cLo = VizScale.sampleColor (cs, (lo, hi)) lo
+            val cHi = VizScale.sampleColor (cs, (lo, hi)) hi
             val s = Color.toSrgb c
             val finiteRgb = Real.isFinite (#r s) andalso Real.isFinite (#g s) andalso Real.isFinite (#b s)
             val clampOk =
@@ -130,6 +130,7 @@ struct
         | Draw.Group ns => List.foldl (fn (c, a) => a + countCurveSegs c) 0 ns
         | Draw.Clip {child, ...} => countCurveSegs child
         | Draw.Transform (_, c) => countCurveSegs c
+        | Draw.DropShadow {child, ...} => countCurveSegs child
         | _ => 0
     in
       runProp ("adaptive-linear-ax-plus-b-minimal-segments", 0w3404, 40,
@@ -151,10 +152,10 @@ struct
       val pLin = Plot.withSizePt (200.0, 150.0) (
         Plot.withXLim (~10.0, 20.0) (Plot.withYLim (~5.0, 15.0) (Plot.plot2d [])))
       val pLog = Plot.withSizePt (200.0, 150.0) (
-        Plot.withXScale PlotScale.Log10 (Plot.withYScale (PlotScale.Symlog {linThresh = 1.0}) (
+        Plot.withXScale VizScale.Log10 (Plot.withYScale (VizScale.Symlog {linThresh = 1.0}) (
           Plot.withXLim (0.1, 1000.0) (Plot.withYLim (~100.0, 100.0) (Plot.plot2d [])))))
       val pRev = Plot.withSizePt (200.0, 150.0) (
-        Plot.withXScale (PlotScale.Reverse PlotScale.Linear) (
+        Plot.withXScale (VizScale.Reverse VizScale.Linear) (
           Plot.withXLim (0.0, 50.0) (Plot.withYLim (0.0, 25.0) (Plot.plot2d []))))
       val cf = Plot.compile book (Plot.grid {rows = 1, cols = 3, gapPt = 10.0} [
         Plot.single pLin, Plot.single pLog, Plot.single pRev

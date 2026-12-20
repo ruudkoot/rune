@@ -1,6 +1,6 @@
 (* Standalone Rune-only example: Mathematical publication gallery combining
    lib/math (Complex, Special, Spline, Ode.Rosenbrock23Stiff) and pure-native
-   lib/plot (PlotTheme.publication with FontBook.latinModernPair, PlotScale,
+   lib/plot (PlotTheme.publication with FontBook.latinModernPair, VizScale,
    Plot.grid):
      - Panel 0: Adaptive 1D pole splitting (tan x, 1/x) + Special.besselJ0 +
                 cubic Spline overlay and scatter knots
@@ -187,6 +187,11 @@ struct
             Draw.Mask {mode = mode, mask = walk mask, child = walk child}
         | Draw.Opacity (a, c) => Draw.Opacity (a, walk c)
         | Draw.Blend (bm, c) => Draw.Blend (bm, walk c)
+        | Draw.DropShadow {dxPt, dyPt, blurRadiusPt, color, child} =>
+            Draw.DropShadow {
+              dxPt = dxPt, dyPt = dyPt, blurRadiusPt = blurRadiusPt,
+              color = color, child = walk child
+            }
         | leaf => leaf
     in
       {
@@ -201,18 +206,18 @@ struct
     let
       val (book, hasLm) = loadPublicationBook ()
       val theme = PlotTheme.publication
-      val () = need (#mathFamily (#typeface theme) = "Latin Modern Math",
+      val () = need (#mathFamily (#typeface (#base theme)) = "Latin Modern Math",
                      "PlotTheme.publication does not use FontBook.latinModernPair")
 
-      (* Exercise PlotScale transforms & Talbot-Lin-Hanrahan tick placement. *)
-      val sym = PlotScale.Symlog {linThresh = 1.0}
-      val () = need (approx (1.0e~10, PlotScale.inverse sym (PlotScale.forward sym ~12.5), ~12.5),
-                     "PlotScale.Symlog round-trip failed")
-      val logTicks = PlotScale.ticks {
-        scale = PlotScale.Log10, minVal = 0.01, maxVal = 1000.0,
+      (* Exercise VizScale transforms & Talbot-Lin-Hanrahan tick placement. *)
+      val sym = VizScale.Symlog {linThresh = 1.0}
+      val () = need (approx (1.0e~10, VizScale.inverse sym (VizScale.forward sym ~12.5), ~12.5),
+                     "VizScale.Symlog round-trip failed")
+      val logTicks = VizScale.ticks {
+        scale = VizScale.Log10, minVal = 0.01, maxVal = 1000.0,
         targetCount = 6, availablePt = 240.0, labelSizePt = 8.5
       }
-      val () = need (List.length logTicks >= 4, "PlotScale.Log10 produced too few ticks")
+      val () = need (List.length logTicks >= 4, "VizScale.Log10 produced too few ticks")
 
       (* ---- Panel 0: Adaptive 1D pole splitting (tan x, 1/x) + Special.besselJ0 + cubic Spline ---- *)
       val knotXs = Vector.fromList [~3.5, ~2.5, ~1.5, ~0.5, 0.5, 1.5, 2.5, 3.5]
@@ -448,7 +453,7 @@ struct
           in (s1, s2, s3, s4) end)
     in
       print "Mathematical Plotting Gallery Example\n";
-      print ("  theme: " ^ #name theme ^
+      print ("  theme: " ^ #name (#base theme) ^
              " latinModernLoaded=" ^ Bool.toString hasLm ^
              " logTicks=" ^ Int.toString (List.length logTicks) ^
              " vdpStiffSteps=" ^ Int.toString (#stepsTaken vdpCheck) ^ "\n");

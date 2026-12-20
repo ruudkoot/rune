@@ -1,6 +1,6 @@
 # Index: Y
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [d](d.md) [ea-eo](ea-eo.md) [ep-ez](ep-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) **y** [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) **y** [z](z.md) [symbols](symbols.md)
 
 - `YamahaXgSystemOn` (con): [MIDI_SYSEX](../midi/sig/MIDI_SYSEX.md#con-yamahaxgsystemon) (`midi`)
 - `YAML` (sig): [`yaml`](../yaml/sig/YAML.md)
@@ -42,14 +42,17 @@
 - `yearFractionRational` (val): [BUSINESS_CALENDAR](../calendar/sig/BUSINESS_CALENDAR.md#val-yearfractionrational) (`calendar`)
 - `Yearly` (con): [CALENDAR_RECURRENCE](../calendar/sig/CALENDAR_RECURRENCE.md#con-yearly) (`calendar`)
 - `YearMonthDuration` (con): [XDM_ATOMIC](../xdm/sig/XDM_ATOMIC.md#con-yearmonthduration) (`xdm`)
+- `yenKShortest` (val): [GRAPH_PATH](../graph/sig/GRAPH_PATH.md#val-yenkshortest) (`graph`)
 - `Yes` (con): [NORMALIZE](../unicode/sig/NORMALIZE.md#con-yes) (`unicode`)
 - `YF` (con): [PL_OP](../language/prolog/sig/PL_OP.md#con-yf) (`language/prolog`)
+- `yfilesToDiagram` (val): [GRAPH_IO_VIZ](../graphio-viz/sig/GRAPH_IO_VIZ.md#val-yfilestodiagram) (`graphio/viz`)
 - `yFromLParam` (val): [WIN32_VALUES](../ffi/win32/common/sig/WIN32_VALUES.md#val-yfromlparam) (`ffi/win32/common`)
 - `YFX` (con): [PL_OP](../language/prolog/sig/PL_OP.md#con-yfx) (`language/prolog`)
 - `YIELD_CURVE` (sig): [`finance`](../finance/sig/YIELD_CURVE.md)
 - `YieldCurve` (str): [`finance`](../finance/str/YieldCurve.md)
 - `yieldCurve` (val): [MARKET](../finance/sig/MARKET.md#val-yieldcurve) (`finance`)
 - `YieldCurveId` (con): [MONEY](../finance/sig/MONEY.md#con-yieldcurveid) (`finance`)
+- `YifanHuSfdp` (con): [GRAPH_FORCE](../graphviz/sig/GRAPH_FORCE.md#con-yifanhusfdp) (`graphviz`)
 - `ymd` (type): [CIVIL_DATE](../calendar/sig/CIVIL_DATE.md#type-ymd) (`calendar`)
 - `ytd` (val): [CUBE_QUERY](../cube/sig/CUBE_QUERY.md#val-ytd) (`cube`)
 
