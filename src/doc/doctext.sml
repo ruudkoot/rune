@@ -29,7 +29,7 @@ struct
   (* The reserved paragraphs. The notes are those that record how the library
      reads or departs from its specification (D5). *)
   val notes = ["Reading", "Erratum", "Deviation", "Implementation", "Limitation"]
-  val keywords = ["Raises", "Example", "Counterexample", "Law", "Complexity", "See also", "Area", "Status", "Implements",
+  val keywords = ["Raises", "Example", "Counterexample", "Law", "Complexity", "See also", "Equivalents", "Area", "Status", "Implements",
                   "Pinned by", "Figure"] @ notes
   val statuses = ["required", "optional", "extension"]
 
@@ -293,6 +293,7 @@ struct
           "Raises" => if isSome (firstCode body) then NONE
                       else SOME "`Raises:` begins with the exception in backquotes, then says when"
         | "See also" => if hasCode then NONE else SOME "`See also:` names what to see in backquotes"
+        | "Equivalents" => if hasCode then NONE else SOME "`Equivalents:` names external counterparts in backquotes"
         | "Pinned by" => if hasCode then NONE else SOME "`Pinned by:` lists labels of checks in backquotes"
         | "Status" => if List.exists (fn s => s = plain body) statuses then NONE
                       else SOME "`Status:` is one of required, optional and extension"

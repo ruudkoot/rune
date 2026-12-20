@@ -1,0 +1,8 @@
+tests/doc/equivalents-errors.sml:9:3: error: `Equivalents:` names external counterparts in backquotes
+tests/doc/equivalents-errors.sml:12:3: error: `Equivalents:` names external counterparts in backquotes
+tests/doc/equivalents-errors.sml:15:3: error: `Equivalents (PARI):` is not known: a modifier is a law's name, `Law (Associative):`, or `Reading (the suite differs):`
+tests/doc/equivalents-errors.sml:19:12: error: `Equivalents:` does not belong in the comment of a constructor or a field
+tests/doc/equivalents-errors.sml:22:26: error: `Equivalents:` does not belong in the comment of a constructor or a field
+tests/doc/equivalents-errors.sml:25:3: error: `Equivalents:` does not belong in the comment of prose
+tests/doc/equivalents-errors.sml:32:3: error: `Equivalents:` does not belong in the comment of a sharing specification
+tests/doc/equivalents-errors.sml:35:3: error: `Equivalents:` does not belong in the comment of an include specification

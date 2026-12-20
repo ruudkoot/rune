@@ -211,6 +211,7 @@ struct
              | "Counterexample" => labelled ("Counterexample", body)
              | "Complexity" => labelled ("Complexity", body)
              | "See also" => labelled ("See also", body)
+             | "Equivalents" => labelled ("Equivalents", body)
              | "Area" => ""
              | "Status" => ""
              | "Implements" => ""
