@@ -26,7 +26,7 @@ file tests/doc/equivalents.sml
       spec: val gcd : t * t -> t
       head of gcd: gcd (a, b) (arguments: a b)
       para: `gcd (a, b)` returns the greatest common divisor of `a` and `b`.
-      reserved Equivalents: PARI/GP `gcd`; FLINT `fmpz_gcd`.
+      reserved Equivalents: PARI/GP `gcd`; FLINT `fmpz_gcd`; SageMath `Integer.digits`.
     source:
       |signature EQ =
       |sig

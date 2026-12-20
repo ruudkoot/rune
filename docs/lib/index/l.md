@@ -1,6 +1,6 @@
 # Index: L
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [d](d.md) [ea-eo](ea-eo.md) [ep-ez](ep-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) **l** [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-eo](ea-eo.md) [ep-ez](ep-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) **l** [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `L` (con): [BIDI](../unicode/sig/BIDI.md#con-l) (`unicode`)
 - `L` (str): [POSIX_TTY](../basis/sig/POSIX_TTY.md#str-l) (`basis`)
@@ -135,7 +135,7 @@
 - `LBracket` (con): [CSS_SYNTAX](../css/sig/CSS_SYNTAX.md#con-lbracket) (`css`)
 - `lch` (type): [COLOR](../color/sig/COLOR.md#type-lch) (`color`)
 - `LChar` (con): [CORE](../language/haskell/sig/CORE.md#con-lchar) (`language/haskell`), [HS_AST](../language/haskell/sig/HS_AST.md#con-lchar) (`language/haskell`)
-- `lcm` (val): [CL_NUM](../language/lisp/sig/CL_NUM.md#val-lcm) (`language/lisp`), [RATIONAL](../rational/sig/RATIONAL.md#val-lcm) (`rational`), [SCM_NUM](../language/scheme/sig/SCM_NUM.md#val-lcm) (`language/scheme`)
+- `lcm` (val): [CL_NUM](../language/lisp/sig/CL_NUM.md#val-lcm) (`language/lisp`), [EUCLIDEAN_DOMAIN](../math/algebra/sig/EUCLIDEAN_DOMAIN.md#val-lcm) (`math/algebra`), [RATIONAL](../rational/sig/RATIONAL.md#val-lcm) (`rational`), [RING_CTX](../math/algebra/sig/RING_CTX.md#val-lcm) (`math/algebra`), [SCM_NUM](../language/scheme/sig/SCM_NUM.md#val-lcm) (`language/scheme`)
 - `ldb` (val): [CL_NUM](../language/lisp/sig/CL_NUM.md#val-ldb) (`language/lisp`)
 - `ldbTest` (val): [CL_NUM](../language/lisp/sig/CL_NUM.md#val-ldbtest) (`language/lisp`)
 - `LdColonRightEqRight` (con): [MATHML_TYPES](../mathml/sig/MATHML_TYPES.md#con-ldcolonrighteqright) (`mathml`)
@@ -301,6 +301,7 @@
 - `libRefCompare` (val): [SCM_CORE](../language/scheme/sig/SCM_CORE.md#val-librefcompare) (`language/scheme`)
 - `libRefEq` (val): [SCM_CORE](../language/scheme/sig/SCM_CORE.md#val-librefeq) (`language/scheme`)
 - `libRefToString` (val): [SCM_CORE](../language/scheme/sig/SCM_CORE.md#val-libreftostring) (`language/scheme`)
+- `lift` (val): [ZN](../math/algebra/sig/ZN.md#val-lift) (`math/algebra`)
 - `liftFromPresentation` (val): [MATHML_CONTENT](../mathml/sig/MATHML_CONTENT.md#val-liftfrompresentation) (`mathml`)
 - `Light` (con): [CSS_MEDIA](../css/sig/CSS_MEDIA.md#con-light) (`css`)
 - `Lighten` (con): [DRAW](../draw/sig/DRAW.md#con-lighten) (`draw`)
@@ -504,6 +505,8 @@
 - `loadDataset` (val): [RDF_SQLITE](../rdf-sqlite/sig/RDF_SQLITE.md#val-loaddataset) (`rdf/sqlite`)
 - `loadHook` (val): [CL_CONTROL](../language/lisp/sig/CL_CONTROL.md#val-loadhook) (`language/lisp`), [CL_SUPPORT](../language/lisp/sig/CL_SUPPORT.md#val-loadhook) (`language/lisp`)
 - `loadLogicalPathnameTranslations` (val): [CL_PATHNAME](../language/lisp/sig/CL_PATHNAME.md#val-loadlogicalpathnametranslations) (`language/lisp`)
+- `loadPackageFile` (val): [MATH_DATA](../math/algebra/sig/MATH_DATA.md#val-loadpackagefile) (`math/algebra`)
+- `loadPackageLines` (val): [MATH_DATA](../math/algebra/sig/MATH_DATA.md#val-loadpackagelines) (`math/algebra`)
 - `loadProcedures` (val): [WAM_INTERP](../language/prolog/sig/WAM_INTERP.md#val-loadprocedures) (`language/prolog`)
 - `loadProgram` (val): [CL_INTERP](../language/lisp/sig/CL_INTERP.md#val-loadprogram) (`language/lisp`), [SCM_INTERP](../language/scheme/sig/SCM_INTERP.md#val-loadprogram) (`language/scheme`)
 - `loadSchemaDir` (val): [OOXML_VALIDATE](../ooxml/sig/OOXML_VALIDATE.md#val-loadschemadir) (`ooxml`)
@@ -577,6 +580,7 @@
 - `logeqv` (val): [CL_NUM](../language/lisp/sig/CL_NUM.md#val-logeqv) (`language/lisp`)
 - `logic_system` (type): [MODAL](../logic/sig/MODAL.md#type-logic_system) (`logic`)
 - `LogicError` (exn): [SIGNATURE](../logic/sig/SIGNATURE.md#exn-logicerror) (`logic`)
+- `logInt` (val): [MATH_BITS](../math/algebra/sig/MATH_BITS.md#val-logint) (`math/algebra`)
 - `logIntLi` (val): [REAL_INF](../math/realinf/sig/REAL_INF.md#val-logintli) (`math/realinf`), [SPECIAL_BALL](../math/realinf/sig/SPECIAL_BALL.md#val-logintli) (`math/realinf`)
 - `logior` (val): [CL_NUM](../language/lisp/sig/CL_NUM.md#val-logior) (`language/lisp`)
 - `LogLinearDiscount` (con): [YIELD_CURVE](../finance/sig/YIELD_CURVE.md#con-loglineardiscount) (`finance`)

@@ -1,6 +1,6 @@
 # Index: V
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [d](d.md) [ea-eo](ea-eo.md) [ep-ez](ep-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) **v** [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-eo](ea-eo.md) [ep-ez](ep-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) **v** [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `V` (str): [POSIX_TTY](../basis/sig/POSIX_TTY.md#str-v) (`basis`)
 - `V1_0` (con): [ODF_NS](../odf-package/sig/ODF_NS.md#con-v1_0) (`odf/package`), [TOML_CONFIG](../toml/sig/TOML_CONFIG.md#con-v1_0) (`toml`), [XML_NAME](../xml/sig/XML_NAME.md#con-v1_0) (`xml`)
@@ -86,7 +86,9 @@
 - `valToReal` (val): [CL_VAL](../language/lisp/sig/CL_VAL.md#val-valtoreal) (`language/lisp`)
 - `valToRealNum` (val): [SCM_VAL](../language/scheme/sig/SCM_VAL.md#val-valtorealnum) (`language/scheme`)
 - `valuation` (type): [PRICING](../finance/sig/PRICING.md#type-valuation) (`finance`)
+- `valuation` (val): [MATH_BITS](../math/algebra/sig/MATH_BITS.md#val-valuation) (`math/algebra`), [VALUED_FIELD](../math/algebra/sig/VALUED_FIELD.md#val-valuation) (`math/algebra`)
 - `valuation_cache` (type): [RISK](../finance/sig/RISK.md#type-valuation_cache) (`finance`)
+- `valuationRat` (val): [MATH_BITS](../math/algebra/sig/MATH_BITS.md#val-valuationrat) (`math/algebra`)
 - `Value` (con): [FOREIGN_POLICY](../ffi/model/sig/FOREIGN_POLICY.md#con-value) (`ffi/model`), [HS_MODULES](../language/haskell/sig/HS_MODULES.md#con-value) (`language/haskell`)
 - `Reg.value` (type): [WINDOWS](../basis/sig/WINDOWS.md#type-reg.value) (`basis`)
 - `value` (type): [ASN1](../asn1/sig/ASN1.md#type-value) (`asn1`), [CHECKSUM](../checksum/sig/CHECKSUM.md#type-value) (`checksum`), [CL_INTERP](../language/lisp/sig/CL_INTERP.md#type-value) (`language/lisp`), [CORE_PRIM_FAMILY](../language/haskell/sig/CORE_PRIM_FAMILY.md#type-value) (`language/haskell`), [C_CONST](../language/c/sig/C_CONST.md#type-value) (`language/c`), [C_INTEGER](../language/c/sig/C_INTEGER.md#type-value) (`language/c`), [EXIF](../exif/sig/EXIF.md#type-value) (`exif`), [FORMULA](../formula/sig/FORMULA.md#type-value) (`formula`), [JSON](../json/sig/JSON.md#type-value) (`json`), [MATHML_EVAL](../mathml-eval/sig/MATHML_EVAL.md#type-value) (`mathml/eval`), [SCM_INTERP](../language/scheme/sig/SCM_INTERP.md#type-value) (`language/scheme`), [SEEDED_HASH](../checksum/sig/SEEDED_HASH.md#type-value) (`checksum`), [SQLITE_VALUE](../sqlite/sig/SQLITE_VALUE.md#type-value) (`sqlite`), [TOML](../toml/sig/TOML.md#type-value) (`toml`), [YAML](../yaml/sig/YAML.md#type-value) (`yaml`)
@@ -95,6 +97,8 @@
 - `ValueAssign` (con): [ASN1_SCHEMA](../asn1/sig/ASN1_SCHEMA.md#con-valueassign) (`asn1`)
 - `valueAt` (val): [CELL_SET](../cube/sig/CELL_SET.md#val-valueat) (`cube`)
 - `valueCompare` (val): [XPATH_EVAL](../xpath/sig/XPATH_EVAL.md#val-valuecompare) (`xpath`)
+- `VALUED_FIELD` (sig): [`math/algebra`](../math/algebra/sig/VALUED_FIELD.md)
+- `valued_field_ctx` (type): [RING_CTX](../math/algebra/sig/RING_CTX.md#type-valued_field_ctx) (`math/algebra`)
 - `valueEq` (val): [CL_INTERP](../language/lisp/sig/CL_INTERP.md#val-valueeq) (`language/lisp`), [SCM_INTERP](../language/scheme/sig/SCM_INTERP.md#val-valueeq) (`language/scheme`)
 - `valueEqual` (val): [XSD_DATATYPES](../xsd/sig/XSD_DATATYPES.md#val-valueequal) (`xsd`)
 - `valueIn` (val): [MONEY](../finance/sig/MONEY.md#val-valuein) (`finance`)

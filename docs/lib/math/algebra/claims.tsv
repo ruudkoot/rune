@@ -1,0 +1,33 @@
+name	kind	signature	realisations	status	origin	source
+ABELIAN_GROUP	signature			required	declared	lib/math/algebra/abelian_group_sig.sml
+COMM_RING	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+EQ_TYPE	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+EUCLIDEAN_DOMAIN	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+FIELD	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+FINITE_FIELD	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+FINITE_FIELD_MOD	signature			required	declared	lib/math/algebra/finite_field_sig.sml
+GROUP	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+INTEGRAL_DOMAIN	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+MATH_ALG	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+MATH_BITS	signature			required	declared	lib/math/algebra/math_bits_sig.sml
+MATH_BUDGET	signature			required	declared	lib/math/algebra/math_budget_sig.sml
+MATH_DATA	signature			required	declared	lib/math/algebra/math_data_sig.sml
+MATH_ERROR	signature			required	declared	lib/math/algebra/math_error_sig.sml
+MONOID	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+ORDERED_FIELD	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+PERM	signature			required	declared	lib/math/algebra/abelian_group_sig.sml
+RING	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+RING_CTX	signature			required	declared	lib/math/algebra/ring_ctx_sig.sml
+SEMI_RING	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+VALUED_FIELD	signature			required	declared	lib/math/algebra/math_alg_sig.sml
+ZN	signature			required	declared	lib/math/algebra/zn_sig.sml
+MathAlg	structure	MATH_ALG		required	ascribed	lib/math/algebra/math_alg.sml
+MathAlg.Gf2Field	structure	FINITE_FIELD	where type t = bool	required	ascribed	lib/math/algebra/math_alg.sml
+MathAlg.IntRing	structure	EUCLIDEAN_DOMAIN	where type t = IntInf.int	required	ascribed	lib/math/algebra/math_alg.sml
+MathAlg.RatField	structure	ORDERED_FIELD	where type t = Rational.t	required	ascribed	lib/math/algebra/math_alg.sml
+MathBits	structure	MATH_BITS		required	ascribed	lib/math/algebra/math_bits.sml
+MathBudget	structure	MATH_BUDGET		required	ascribed	lib/math/algebra/math_budget.sml
+MathData	structure	MATH_DATA		required	ascribed	lib/math/algebra/math_data.sml
+MathError	structure	MATH_ERROR		required	ascribed	lib/math/algebra/math_error.sml
+PrimeFieldFn	functor	FINITE_FIELD	where type t = IntInf.int	required	claimed	lib/math/algebra/math_alg.sml
+RingCtx	structure	RING_CTX		required	ascribed	lib/math/algebra/ring_ctx.sml

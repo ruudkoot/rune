@@ -421,6 +421,8 @@ lib/markdown/frontmatter/*	markdown/frontmatter
 lib/markdown/*	markdown
 tests/lib/markdown/*	markdown
 examples/markdown/*	markdown
+lib/math/algebra/*	math/algebra
+tests/lib/math/algebra/*	math/algebra
 lib/math/float/*	math/float
 tests/lib/math/float/*	math/float
 lib/math/stats/*	math/stats

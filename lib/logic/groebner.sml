@@ -3,238 +3,87 @@
    criteria and Sugar selection, canonical reduced bases, cofactor certificates,
    ideal operations, and Term <-> Poly conversion (docs/plans/lib/logic.md, M12). *)
 
-(* RatField: exact arbitrary-precision rational field Q backed by `Rational.t`.
+(* RatField: exact arbitrary-precision rational field Q backed by `MathAlg.RatField`.
 
    Implements: COEFF_FIELD where type t = Rational.t *)
 structure RatField :> COEFF_FIELD where type t = Rational.t =
 struct
   type t = Rational.t
 
-  val zero : t = Rational.zero
-  val one : t = Rational.one
-  val fromInt : IntInf.int -> t = Rational.fromIntInf
-  val isZero : t -> bool = Rational.isZero
-  val add : t * t -> t = Rational.+
-  val sub : t * t -> t = Rational.-
-  val neg : t -> t = Rational.~
-  val mul : t * t -> t = Rational.*
+  val zero : t = MathAlg.RatField.zero
+  val one : t = MathAlg.RatField.one
+  val fromInt : IntInf.int -> t = MathAlg.RatField.fromInt
+  val isZero : t -> bool = MathAlg.RatField.isZero
+  val add : t * t -> t = MathAlg.RatField.add
+  val sub : t * t -> t = MathAlg.RatField.sub
+  val neg : t -> t = MathAlg.RatField.neg
+  val mul : t * t -> t = MathAlg.RatField.mul
 
   fun inv (x : t) : t =
-    Rational.inv x
-    handle Rational.DivByZero => raise Signature.LogicError "RatField.inv: division by zero"
+    MathAlg.RatField.inv x
+    handle MathError.Error _ => raise Signature.LogicError "RatField.inv: division by zero"
 
   fun divF (a : t, b : t) : t =
-    Rational./ (a, b)
-    handle Rational.DivByZero => raise Signature.LogicError "RatField.divF: division by zero"
+    MathAlg.RatField.divF (a, b)
+    handle MathError.Error _ => raise Signature.LogicError "RatField.divF: division by zero"
 
-  val toString : t -> string = Rational.toString
-  val compare : t * t -> order = Rational.compare
+  val toString : t -> string = MathAlg.RatField.toString
+  val compare : t * t -> order = MathAlg.RatField.compare
 end
 
-(* Gf2Field: finite prime field GF(2).
+(* Gf2Field: finite prime field GF(2) backed by `MathAlg.Gf2Field`.
 
-   Implements: COEFF_FIELD *)
-structure Gf2Field :> COEFF_FIELD =
+   Implements: COEFF_FIELD where type t = bool *)
+structure Gf2Field :> COEFF_FIELD where type t = bool =
 struct
-  val zeroI : IntInf.int = IntInf.fromInt 0
-  val twoI : IntInf.int = IntInf.fromInt 2
-
   type t = bool
 
-  val zero : t = false
-  val one : t = true
+  val zero : t = MathAlg.Gf2Field.zero
+  val one : t = MathAlg.Gf2Field.one
+  val fromInt : IntInf.int -> t = MathAlg.Gf2Field.fromInt
+  val isZero : t -> bool = MathAlg.Gf2Field.isZero
+  val add : t * t -> t = MathAlg.Gf2Field.add
+  val sub : t * t -> t = MathAlg.Gf2Field.sub
+  val neg : t -> t = MathAlg.Gf2Field.neg
+  val mul : t * t -> t = MathAlg.Gf2Field.mul
 
-  fun fromInt (n : IntInf.int) : t =
-    IntInf.mod (n, twoI) <> zeroI
+  fun inv (x : t) : t =
+    MathAlg.Gf2Field.inv x
+    handle MathError.Error _ => raise Signature.LogicError "Gf2Field.inv: division by zero"
 
-  fun isZero (x : t) : bool = not x
+  fun divF (a : t, b : t) : t =
+    MathAlg.Gf2Field.divF (a, b)
+    handle MathError.Error _ => raise Signature.LogicError "Gf2Field.divF: division by zero"
 
-  fun add (a : t, b : t) : t = (a <> b)
-  fun sub (a : t, b : t) : t = (a <> b)
-  fun neg (a : t) : t = a
-  fun mul (a : t, b : t) : t = (a andalso b)
-
-  fun inv true = true
-    | inv false = raise Signature.LogicError "Gf2Field.inv: division by zero"
-
-  fun divF (a, true) = a
-    | divF (_, false) = raise Signature.LogicError "Gf2Field.divF: division by zero"
-
-  fun toString false = "0"
-    | toString true = "1"
-
-  fun compare (false, false) = EQUAL
-    | compare (false, true) = LESS
-    | compare (true, false) = GREATER
-    | compare (true, true) = EQUAL
+  val toString : t -> string = MathAlg.Gf2Field.toString
+  val compare : t * t -> order = MathAlg.Gf2Field.compare
 end
 
-(* PrimeFieldFn: finite prime field GF(p).
+(* PrimeFieldFn: finite prime field GF(p) backed by `math/algebra` `PrimeFieldFn`.
 
    Implements: COEFF_FIELD *)
 functor PrimeFieldFn (val modulus : IntInf.int) :> COEFF_FIELD =
 struct
-  val zeroI : IntInf.int = IntInf.fromInt 0
-  val oneI : IntInf.int = IntInf.fromInt 1
-  val twoI : IntInf.int = IntInf.fromInt 2
+  structure PF = PrimeFieldFn (val modulus = modulus)
 
-  fun intInfToAscii (x : IntInf.int) : string =
-    if IntInf.< (x, zeroI) then "-" ^ IntInf.toString (IntInf.~ x)
-    else IntInf.toString x
+  type t = PF.t
 
-  val smallPrimes : IntInf.int list =
-    List.map IntInf.fromInt
-      [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41,
-       43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97]
+  fun mapErr (f : unit -> 'a) : 'a =
+    f () handle MathError.Error payload => raise Signature.LogicError (MathError.format payload)
 
-  fun modPow (base : IntInf.int, exp : IntInf.int, m : IntInf.int) : IntInf.int =
-    let
-      fun go (b, e, acc) =
-        if e = zeroI then acc
-        else
-          let
-            val acc' =
-              if IntInf.andb (e, oneI) <> zeroI then
-                IntInf.rem (IntInf.* (acc, b), m)
-              else acc
-            val b' = IntInf.rem (IntInf.* (b, b), m)
-          in
-            go (b', IntInf.~>> (e, 0w1), acc')
-          end
-    in
-      go (IntInf.rem (base, m), exp, oneI)
-    end
+  val zero : t = PF.zero
+  val one : t = PF.one
 
-  fun factorTwos (d : IntInf.int, s : int) : IntInf.int * int =
-    if IntInf.andb (d, oneI) = zeroI then
-      factorTwos (IntInf.~>> (d, 0w1), s + 1)
-    else
-      (d, s)
-
-  fun passesWitness (n : IntInf.int, d : IntInf.int, s : int, a : IntInf.int) : bool =
-    if IntInf.>= (a, n) then true
-    else
-      let
-        val x0 = modPow (a, d, n)
-        val nm1 = IntInf.- (n, oneI)
-        fun sqLoop (x, r) =
-          if r >= s then false
-          else
-            let
-              val x' = IntInf.rem (IntInf.* (x, x), n)
-            in
-              if x' = nm1 then true
-              else if x' = oneI then false
-              else sqLoop (x', r + 1)
-            end
-      in
-        if x0 = oneI orelse x0 = nm1 then true
-        else sqLoop (x0, 1)
-      end
-
-  fun isPrime (n : IntInf.int) : bool =
-    if IntInf.< (n, twoI) then false
-    else
-      let
-        fun checkSmall [] =
-              if IntInf.< (n, IntInf.fromInt 10201) then true
-              else
-                let
-                  val (d, s) = factorTwos (IntInf.- (n, oneI), 0)
-                in
-                  List.all (fn a => passesWitness (n, d, s, a)) smallPrimes
-                end
-          | checkSmall (p :: ps) =
-              if n = p then true
-              else if IntInf.rem (n, p) = zeroI then false
-              else checkSmall ps
-      in
-        checkSmall smallPrimes
-      end
-
-  (* Primality is checked once at functor application and enforced on every
-     field operation so invalid moduli raise Signature.LogicError cleanly
-     inside Standard ML '97 test harnesses. *)
-  val validModulus : bool = isPrime modulus
-
-  fun ensurePrime (opName : string) : unit =
-    if validModulus then ()
-    else
-      raise Signature.LogicError
-        ("PrimeFieldFn." ^ opName ^ ": modulus " ^ intInfToAscii modulus ^ " is not a prime >= 2")
-
-  type t = IntInf.int
-
-  val zero : t = zeroI
-  val one : t = oneI
-
-  fun fromInt (n : IntInf.int) : t =
-    (ensurePrime "fromInt"; IntInf.mod (n, modulus))
-
-  fun isZero (x : t) : bool =
-    (ensurePrime "isZero"; x = zeroI)
-
-  fun add (a : t, b : t) : t =
-    let
-      val () = ensurePrime "add"
-      val s = IntInf.+ (a, b)
-    in
-      if IntInf.>= (s, modulus) then IntInf.- (s, modulus) else s
-    end
-
-  fun sub (a : t, b : t) : t =
-    let
-      val () = ensurePrime "sub"
-      val d = IntInf.- (a, b)
-    in
-      if IntInf.< (d, zeroI) then IntInf.+ (d, modulus) else d
-    end
-
-  fun neg (a : t) : t =
-    let
-      val () = ensurePrime "neg"
-    in
-      if a = zeroI then zeroI else IntInf.- (modulus, a)
-    end
-
-  fun mul (a : t, b : t) : t =
-    (ensurePrime "mul"; IntInf.mod (IntInf.* (a, b), modulus))
-
-  fun extGcd (r0 : IntInf.int, r1 : IntInf.int, t0 : IntInf.int, t1 : IntInf.int)
-      : IntInf.int * IntInf.int =
-    if r1 = zeroI then (r0, t0)
-    else
-      let
-        val (q, r2) = IntInf.quotRem (r0, r1)
-      in
-        extGcd (r1, r2, t1, IntInf.- (t0, IntInf.* (q, t1)))
-      end
-
-  fun inv (a : t) : t =
-    let
-      val () = ensurePrime "inv"
-    in
-      if a = zeroI then
-        raise Signature.LogicError "PrimeFieldFn.inv: division by zero"
-      else
-        let
-          val (g, tVal) = extGcd (modulus, a, zeroI, oneI)
-        in
-          if g <> oneI then
-            raise Signature.LogicError "PrimeFieldFn.inv: element is not invertible"
-          else
-            IntInf.mod (tVal, modulus)
-        end
-    end
-
-  fun divF (a : t, b : t) : t =
-    (ensurePrime "divF"; mul (a, inv b))
-
-  fun toString (a : t) : string =
-    (ensurePrime "toString"; IntInf.toString a)
-
-  fun compare (a : t, b : t) : order =
-    (ensurePrime "compare"; IntInf.compare (a, b))
+  fun fromInt (n : IntInf.int) : t = mapErr (fn () => PF.fromInt n)
+  fun isZero (x : t) : bool = mapErr (fn () => PF.isZero x)
+  fun add (a : t, b : t) : t = mapErr (fn () => PF.add (a, b))
+  fun sub (a : t, b : t) : t = mapErr (fn () => PF.sub (a, b))
+  fun neg (a : t) : t = mapErr (fn () => PF.neg a)
+  fun mul (a : t, b : t) : t = mapErr (fn () => PF.mul (a, b))
+  fun inv (a : t) : t = mapErr (fn () => PF.inv a)
+  fun divF (a : t, b : t) : t = mapErr (fn () => PF.divF (a, b))
+  fun toString (a : t) : string = mapErr (fn () => PF.toString a)
+  fun compare (a : t, b : t) : order = mapErr (fn () => PF.compare (a, b))
 end
 
 (* GroebnerFn: Buchberger Groebner bases over an exact coefficient field.

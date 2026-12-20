@@ -5,7 +5,7 @@ directory of `lib/` with a library.build, documented from the signatures it is
 built from. A program asks for one by name, `rune --library NAME`; the Basis
 Library is what every program starts with.
 
-Index: [a](index/a.md) [b](index/b.md) [ca-cn](index/ca-cn.md) [co-cz](index/co-cz.md) [d](index/d.md) [ea-eo](index/ea-eo.md) [ep-ez](index/ep-ez.md) [fa-fn](index/fa-fn.md) [fo-fz](index/fo-fz.md) [g](index/g.md) [h](index/h.md) [ia-in](index/ia-in.md) [io-iz](index/io-iz.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [pa-pj](index/pa-pj.md) [pk-pz](index/pk-pz.md) [q](index/q.md) [ra-re](index/ra-re.md) [rf-rz](index/rf-rz.md) [sa-si](index/sa-si.md) [sj-sz](index/sj-sz.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md) [y](index/y.md) [z](index/z.md) [symbols](index/symbols.md)
+Index: [a](index/a.md) [b](index/b.md) [ca-cn](index/ca-cn.md) [co-cz](index/co-cz.md) [da-de](index/da-de.md) [df-dz](index/df-dz.md) [ea-eo](index/ea-eo.md) [ep-ez](index/ep-ez.md) [fa-fn](index/fa-fn.md) [fo-fz](index/fo-fz.md) [g](index/g.md) [h](index/h.md) [ia-in](index/ia-in.md) [io-iz](index/io-iz.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [pa-pk](index/pa-pk.md) [pl-pz](index/pl-pz.md) [q](index/q.md) [ra-re](index/ra-re.md) [rf-rz](index/rf-rz.md) [sa-si](index/sa-si.md) [sj-sz](index/sj-sz.md) [t](index/t.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md) [y](index/y.md) [z](index/z.md) [symbols](index/symbols.md)
 
 ## The Basis Library
 
@@ -176,6 +176,7 @@ Index: [a](index/a.md) [b](index/b.md) [ca-cn](index/ca-cn.md) [co-cz](index/co-
 
 | Library |  |
 | --- | --- |
+| [Core Algebra and Algebraic Domains](math/algebra/README.md) `math/algebra` | Structured mathematical error taxonomy (`MathError`), resource budgets (`MathBudget`), SML algebraic hierarchy (`MathAlg`, `PrimeFieldFn`), first-class runtime ring and field dictionaries (`RingCtx`), arbitrary-precision bit and root helpers (`MathBits`), and bounded PARI/GP data-file parsing (`MathData`). |
 | [Floating-point numerical mathematics](math/float/README.md) `math/float` | Pure Standard ML floating-point numerical analysis, special mathematical functions, dense linear algebra, nonlinear optimization, piecewise cubic and monotone splines, and adaptive stiff and non-stiff ODE solvers. |
 | [Probability distributions and statistics](math/stats/README.md) `math/stats` | Pure Standard ML continuous probability distributions and R-compatible statistical computing built over `lib/collections` and `lib/math/float`. |
 | [Rational numbers](rational/README.md) `rational` | Arbitrary-precision exact rational numbers over `IntInf.int`, stored in canonical reduced form with positive denominators. |

@@ -1,12 +1,12 @@
 # Index: Z
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [d](d.md) [ea-eo](ea-eo.md) [ep-ez](ep-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) **z** [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-eo](ea-eo.md) [ep-ez](ep-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) **z** [symbols](symbols.md)
 
 - `ZapfDingbats` (con): [PDF_FONT](../pdf/sig/PDF_FONT.md#con-zapfdingbats) (`pdf`)
 - `zar` (val): [MONEY](../finance/sig/MONEY.md#val-zar) (`finance`)
 - `ZERO` (con): [IEEE_REAL](../basis/sig/IEEE_REAL.md#con-zero) (`basis`)
 - `Zero` (con): [CONTRACT](../finance/sig/CONTRACT.md#con-zero) (`finance`)
-- `zero` (val): [BDD](../bdd/sig/BDD.md#val-zero) (`bdd`), [BIG_FLOAT](../math/realinf/sig/BIG_FLOAT.md#val-zero) (`math/realinf`), [COEFF_FIELD](../logic/sig/COEFF_FIELD.md#val-zero) (`logic`), [COMPLEX](../math/float/sig/COMPLEX.md#val-zero) (`math/float`), [COMPLEX_BALL](../math/realinf/sig/COMPLEX_BALL.md#val-zero) (`math/realinf`), [COMPLEX_INF](../math/realinf/sig/COMPLEX_INF.md#val-zero) (`math/realinf`), [MAG](../math/realinf/sig/MAG.md#val-zero) (`math/realinf`), [MONEY](../finance/sig/MONEY.md#val-zero) (`finance`), [RATIONAL](../rational/sig/RATIONAL.md#val-zero) (`rational`), [REAL_BALL](../math/realinf/sig/REAL_BALL.md#val-zero) (`math/realinf`), [REAL_INF](../math/realinf/sig/REAL_INF.md#val-zero) (`math/realinf`), [SEMIRING](../relation/sig/SEMIRING.md#val-zero) (`relation`), [SIMPLEX_FIELD](../simplex/sig/SIMPLEX_FIELD.md#val-zero) (`simplex`), [XDM_DECIMAL](../xdm/sig/XDM_DECIMAL.md#val-zero) (`xdm`)
+- `zero` (val): [BDD](../bdd/sig/BDD.md#val-zero) (`bdd`), [BIG_FLOAT](../math/realinf/sig/BIG_FLOAT.md#val-zero) (`math/realinf`), [COEFF_FIELD](../logic/sig/COEFF_FIELD.md#val-zero) (`logic`), [COMPLEX](../math/float/sig/COMPLEX.md#val-zero) (`math/float`), [COMPLEX_BALL](../math/realinf/sig/COMPLEX_BALL.md#val-zero) (`math/realinf`), [COMPLEX_INF](../math/realinf/sig/COMPLEX_INF.md#val-zero) (`math/realinf`), [FINITE_FIELD_MOD](../math/algebra/sig/FINITE_FIELD_MOD.md#val-zero) (`math/algebra`), [MAG](../math/realinf/sig/MAG.md#val-zero) (`math/realinf`), [MONEY](../finance/sig/MONEY.md#val-zero) (`finance`), [RATIONAL](../rational/sig/RATIONAL.md#val-zero) (`rational`), [REAL_BALL](../math/realinf/sig/REAL_BALL.md#val-zero) (`math/realinf`), [REAL_INF](../math/realinf/sig/REAL_INF.md#val-zero) (`math/realinf`), [SEMIRING](../relation/sig/SEMIRING.md#val-zero) (`relation`), [SEMI_RING](../math/algebra/sig/SEMI_RING.md#val-zero) (`math/algebra`), [SIMPLEX_FIELD](../simplex/sig/SIMPLEX_FIELD.md#val-zero) (`simplex`), [XDM_DECIMAL](../xdm/sig/XDM_DECIMAL.md#val-zero) (`xdm`), [ZN](../math/algebra/sig/ZN.md#val-zero) (`math/algebra`)
 - `ZeroBlock` (con): [TAR_FORMAT](../tar/sig/TAR_FORMAT.md#con-zeroblock) (`tar`)
 - `ZeroBondHelper` (con): [YIELD_CURVE](../finance/sig/YIELD_CURVE.md#con-zerobondhelper) (`finance`)
 - `ZeroCouponBond` (con): [INSTRUMENT](../finance/sig/INSTRUMENT.md#con-zerocouponbond) (`finance`)
@@ -48,6 +48,7 @@
 - `Zmtp` (str): [`zmtp`](../zmtp/str/Zmtp.md)
 - `ZMTP_WIRE` (sig): [`zmtp`](../zmtp/sig/ZMTP_WIRE.md)
 - `ZmtpWire` (str): [`zmtp`](../zmtp/str/ZmtpWire.md)
+- `ZN` (sig): [`math/algebra`](../math/algebra/sig/ZN.md)
 - `zone` (type): [ASN1_TIME](../asn1/sig/ASN1_TIME.md#type-zone) (`asn1`)
 - `zoned` (type): [TIME_ZONE](../calendar/sig/TIME_ZONE.md#type-zoned) (`calendar`)
 - `zonedAddDuration` (val): [TIME_ZONE](../calendar/sig/TIME_ZONE.md#val-zonedaddduration) (`calendar`)

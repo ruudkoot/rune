@@ -211,7 +211,7 @@ struct
              | "Counterexample" => labelled ("Counterexample", body)
              | "Complexity" => labelled ("Complexity", body)
              | "See also" => labelled ("See also", body)
-             | "Equivalents" => labelled ("Equivalents", body)
+             | "Equivalents" => "**Equivalents** " ^ M.inlines (linkWith true) body ^ "\n\n"
              | "Area" => ""
              | "Status" => ""
              | "Implements" => ""

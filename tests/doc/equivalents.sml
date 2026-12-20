@@ -29,7 +29,7 @@ sig
 
   (* `gcd (a, b)` returns the greatest common divisor of `a` and `b`.
 
-     Equivalents: PARI/GP `gcd`; FLINT `fmpz_gcd`. *)
+     Equivalents: PARI/GP `gcd`; FLINT `fmpz_gcd`; SageMath `Integer.digits`. *)
   val gcd : t * t -> t
 end
 

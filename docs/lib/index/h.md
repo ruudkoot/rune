@@ -1,6 +1,6 @@
 # Index: H
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [d](d.md) [ea-eo](ea-eo.md) [ep-ez](ep-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) **h** [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-eo](ea-eo.md) [ep-ez](ep-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) **h** [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `h1` (val): [HTML_BUILD](../html/sig/HTML_BUILD.md#val-h1) (`html`)
 - `H2` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-h2) (`unicode`)
@@ -18,6 +18,7 @@
 - `halfPtToPt` (val): [OOXML_UNIT](../ooxml/sig/OOXML_UNIT.md#val-halfpttopt) (`ooxml`)
 - `halign` (type): [MATHML_TYPES](../mathml/sig/MATHML_TYPES.md#type-halign) (`mathml`)
 - `Halted` (exn): [PL_BUILTINS](../language/prolog/sig/PL_BUILTINS.md#exn-halted) (`language/prolog`)
+- `hammingWeight` (val): [MATH_BITS](../math/algebra/sig/MATH_BITS.md#val-hammingweight) (`math/algebra`)
 - `handler` (type): [HTTP_SERVER](../http/sig/HTTP_SERVER.md#type-handler) (`http`)
 - `handler_entry` (type): [CL_CONTROL](../language/lisp/sig/CL_CONTROL.md#type-handler_entry) (`language/lisp`)
 - `handler_frame` (type): [CL_INTERP](../language/lisp/sig/CL_INTERP.md#type-handler_frame) (`language/lisp`)
@@ -113,6 +114,7 @@
 - `hasMathTable` (val): [OPENTYPE_MATH](../opentype/sig/OPENTYPE_MATH.md#val-hasmathtable) (`opentype`)
 - `hasNulls` (val): [REL_COL](../relation/sig/REL_COL.md#val-hasnulls) (`relation`)
 - `hasOrderedIndex` (val): [REL](../relation/sig/REL.md#val-hasorderedindex) (`relation`)
+- `hasPackage` (val): [MATH_DATA](../math/algebra/sig/MATH_DATA.md#val-haspackage) (`math/algebra`)
 - `hasPart` (val): [OPC](../opc/sig/OPC.md#val-haspart) (`opc`)
 - `hasPayloadData` (val): [TAR_FORMAT](../tar/sig/TAR_FORMAT.md#val-haspayloaddata) (`tar`)
 - `hasPrim` (val): [CL_PRIMS](../language/lisp/sig/CL_PRIMS.md#val-hasprim) (`language/lisp`)
@@ -179,6 +181,7 @@
 - `hestonEuropean` (val): [PRICING](../finance/sig/PRICING.md#val-hestoneuropean) (`finance`)
 - `HestonFourier` (con): [PRICING](../finance/sig/PRICING.md#con-hestonfourier) (`finance`)
 - `HestonQe` (con): [MONTE_CARLO](../finance/sig/MONTE_CARLO.md#con-hestonqe) (`finance`)
+- `Heuristic` (con): [MATH_ERROR](../math/algebra/sig/MATH_ERROR.md#con-heuristic) (`math/algebra`)
 - `heuristicTextMeasurer` (val): [SVG_EDIT](../svg/sig/SVG_EDIT.md#val-heuristictextmeasurer) (`svg`)
 - `HEX` (con): [STRING_CVT](../basis/sig/STRING_CVT.md#con-hex) (`basis`)
 - `HEX` (sig): [`binary`](../binary/sig/HEX.md)

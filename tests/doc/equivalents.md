@@ -93,7 +93,7 @@ val gcd : t * t -> t
 
 `gcd (a, b)` returns the greatest common divisor of `a` and `b`.
 
-**Equivalents** PARI/GP [`gcd`](#val-gcd); FLINT `fmpz_gcd`.
+**Equivalents** PARI/GP [`gcd`](#val-gcd); FLINT `fmpz_gcd`; SageMath `Integer.digits`.
 
 ---
 

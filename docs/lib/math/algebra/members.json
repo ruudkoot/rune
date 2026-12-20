@@ -1,0 +1,1597 @@
+{
+ "signatures": {
+  "ABELIAN_GROUP": {
+   "doc": "Finite abelian groups (elementary divisors, subgroup lattice enumeration,\ncharacter duality) and finite permutations (`Perm`).\n\n**Equivalents** PARI/GP `subgrouplist`, `charconj`, `chardiv`, `chareval`,\n`chargalois`, `charker`, `charmul`, `charorder`, `charpow`, `numtoperm`,\n`permtonum`, `permcycles`, `permorder`, `permsign`; SageMath\n`AdditiveAbelianGroup`, `Permutation`.\n\n",
+   "page": "sig/ABELIAN_GROUP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  order : IntInf.int,\n  cyc : IntInf.int list\n}",
+     "doc": "Finite abelian group given by elementary divisors `d_1 | ... | d_r` (`cyc` in descending divisibility order matching PARI: `d_k | d_{k-1}`).\n\n",
+     "page": "sig/ABELIAN_GROUP.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "char_elem",
+     "spec": "type char_elem = IntInf.int list",
+     "doc": "Finite abelian group character represented by exponents modulo `cyc`.\n\n",
+     "page": "sig/ABELIAN_GROUP.md#type-char_elem"
+    },
+    {
+     "kind": "type",
+     "name": "subgroup",
+     "spec": "type subgroup = {\n  index : IntInf.int,\n  hnfCols : IntInf.int vector vector\n}",
+     "doc": "HNF subgroup descriptor (columns generating a subgroup of `Z^r / diag(cyc)`).\n\n",
+     "page": "sig/ABELIAN_GROUP.md#type-subgroup"
+    },
+    {
+     "kind": "val",
+     "name": "fromCyc",
+     "spec": "val fromCyc : IntInf.int list -> t",
+     "doc": "`fromCyc cyc` normalizes positive cyclic invariants into descending divisibility chain `d_r | ... | d_1`.\n\n**Raises** `MathError.Error` with `Domain` if any entry is `<= 0`.\n\n",
+     "page": "sig/ABELIAN_GROUP.md#val-fromcyc"
+    },
+    {
+     "kind": "val",
+     "name": "order",
+     "spec": "val order : t -> IntInf.int",
+     "doc": "`order g` returns the cardinality `|g|`.\n\n",
+     "page": "sig/ABELIAN_GROUP.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "cyc",
+     "spec": "val cyc : t -> IntInf.int list",
+     "doc": "`cyc g` returns the elementary divisors `[d_1, ..., d_r]` with `d_{i+1} | d_i`.\n\n",
+     "page": "sig/ABELIAN_GROUP.md#val-cyc"
+    },
+    {
+     "kind": "val",
+     "name": "subgroupList",
+     "spec": "val subgroupList : {bound : IntInf.int option, exactIndex : bool} -> t -> subgroup list",
+     "doc": "`subgroupList {bound, exactIndex} g` enumerates all subgroups of `g` of index `<= bound` (or exact index when `exactIndex = true`).\n\n**Equivalents** PARI/GP `subgrouplist`.\n\n",
+     "page": "sig/ABELIAN_GROUP.md#val-subgrouplist"
+    },
+    {
+     "kind": "val",
+     "name": "charMul",
+     "spec": "val charMul : t * char_elem * char_elem -> char_elem",
+     "doc": "`charMul (g, c1, c2)` multiplies characters `c1` and `c2` in the dual group `g^`.\n\n**Equivalents** PARI/GP `charmul`.\n\n",
+     "page": "sig/ABELIAN_GROUP.md#val-charmul"
+    },
+    {
+     "kind": "val",
+     "name": "charDiv",
+     "spec": "val charDiv : t * char_elem * char_elem -> char_elem",
+     "doc": "`charDiv (g, c1, c2)` computes `c1 * c2^-1` in `g^`.\n\n**Equivalents** PARI/GP `chardiv`.\n\n",
+     "page": "sig/ABELIAN_GROUP.md#val-chardiv"
+    },
+    {
+     "kind": "val",
+     "name": "charConj",
+     "spec": "val charConj : t * char_elem -> char_elem",
+     "doc": "`charConj (g, c)` returns the complex-conjugate (inverse) character `c^-1`.\n\n**Equivalents** PARI/GP `charconj`.\n\n",
+     "page": "sig/ABELIAN_GROUP.md#val-charconj"
+    },
+    {
+     "kind": "val",
+     "name": "charPow",
+     "spec": "val charPow : t * char_elem * IntInf.int -> char_elem",
+     "doc": "`charPow (g, c, k)` raises character `c` to signed integer power `k`.\n\n**Equivalents** PARI/GP `charpow`.\n\n",
+     "page": "sig/ABELIAN_GROUP.md#val-charpow"
+    },
+    {
+     "kind": "val",
+     "name": "charOrder",
+     "spec": "val charOrder : t * char_elem -> IntInf.int",
+     "doc": "`charOrder (g, c)` returns the exact multiplicative order of character `c`.\n\n**Equivalents** PARI/GP `charorder`.\n\n",
+     "page": "sig/ABELIAN_GROUP.md#val-charorder"
+    },
+    {
+     "kind": "val",
+     "name": "charKer",
+     "spec": "val charKer : t * char_elem -> subgroup",
+     "doc": "`charKer (g, c)` returns the HNF subgroup `ker(c) <= g`.\n\n**Equivalents** PARI/GP `charker`.\n\n",
+     "page": "sig/ABELIAN_GROUP.md#val-charker"
+    },
+    {
+     "kind": "val",
+     "name": "charEvalRational",
+     "spec": "val charEvalRational : t * char_elem * IntInf.int list -> Rational.t",
+     "doc": "`charEvalRational (g, c, x)` returns `r in Q/Z` such that `c(x) = exp(2*pi*i*r)`.\n\n**Equivalents** PARI/GP `chareval`.\n\n",
+     "page": "sig/ABELIAN_GROUP.md#val-charevalrational"
+    },
+    {
+     "kind": "val",
+     "name": "charGalois",
+     "spec": "val charGalois : t * char_elem -> char_elem list",
+     "doc": "`charGalois (g, c)` returns the Galois-conjugacy orbit of character `c`.\n\n**Equivalents** PARI/GP `chargalois`.\n\n",
+     "page": "sig/ABELIAN_GROUP.md#val-chargalois"
+    }
+   ]
+  },
+  "COMM_RING": {
+   "doc": "Commutative unital ring.\n\n",
+   "page": "sig/COMM_RING.md",
+   "members": [
+    {
+     "kind": "include",
+     "name": "RING",
+     "spec": "include RING",
+     "doc": "",
+     "page": "sig/COMM_RING.md#include-ring"
+    }
+   ]
+  },
+  "EQ_TYPE": {
+   "doc": "Types equipped with mathematical equality, total ordering, and ASCII formatting.\n\n",
+   "page": "sig/EQ_TYPE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Underlying value type.\n\n",
+     "page": "sig/EQ_TYPE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "equal",
+     "spec": "val equal : t * t -> bool",
+     "doc": "`equal (a, b)` tests exact mathematical equality of `a` and `b`.\n\n",
+     "page": "sig/EQ_TYPE.md#val-equal"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : t * t -> order",
+     "doc": "`compare (a, b)` gives a deterministic total order compatible with `equal`.\n\n",
+     "page": "sig/EQ_TYPE.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString a` renders `a` in canonical ASCII notation.\n\n",
+     "page": "sig/EQ_TYPE.md#val-tostring"
+    }
+   ]
+  },
+  "EUCLIDEAN_DOMAIN": {
+   "doc": "Euclidean domain with division with remainder and extended GCD.\n\n",
+   "page": "sig/EUCLIDEAN_DOMAIN.md",
+   "members": [
+    {
+     "kind": "include",
+     "name": "INTEGRAL_DOMAIN",
+     "spec": "include INTEGRAL_DOMAIN",
+     "doc": "",
+     "page": "sig/EUCLIDEAN_DOMAIN.md#include-integral_domain"
+    },
+    {
+     "kind": "val",
+     "name": "divRem",
+     "spec": "val divRem : t * t -> t * t",
+     "doc": "`divRem (a, b)` returns `(q, r)` satisfying `a = q * b + r` with `r = 0` or smaller Euclidean norm.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero b`.\n\n",
+     "page": "sig/EUCLIDEAN_DOMAIN.md#val-divrem"
+    },
+    {
+     "kind": "val",
+     "name": "gcd",
+     "spec": "val gcd : t * t -> t",
+     "doc": "`gcd (a, b)` returns the canonical greatest common divisor of `a` and `b`.\n\n",
+     "page": "sig/EUCLIDEAN_DOMAIN.md#val-gcd"
+    },
+    {
+     "kind": "val",
+     "name": "gcdExt",
+     "spec": "val gcdExt : t * t -> {g : t, u : t, v : t}",
+     "doc": "`gcdExt (a, b)` returns `{g, u, v}` satisfying `u * a + v * b = g = gcd (a, b)`.\n\n",
+     "page": "sig/EUCLIDEAN_DOMAIN.md#val-gcdext"
+    },
+    {
+     "kind": "val",
+     "name": "lcm",
+     "spec": "val lcm : t * t -> t",
+     "doc": "`lcm (a, b)` returns the canonical least common multiple of `a` and `b`.\n\n",
+     "page": "sig/EUCLIDEAN_DOMAIN.md#val-lcm"
+    }
+   ]
+  },
+  "FIELD": {
+   "doc": "Exact field with total multiplicative inversion on nonzero elements.\n\n**Equivalents** `lib/logic` `COEFF_FIELD`; SageMath `Field`; FLINT `gr_ctx`.\n\n",
+   "page": "sig/FIELD.md",
+   "members": [
+    {
+     "kind": "include",
+     "name": "EUCLIDEAN_DOMAIN",
+     "spec": "include EUCLIDEAN_DOMAIN",
+     "doc": "",
+     "page": "sig/FIELD.md#include-euclidean_domain"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : t -> t",
+     "doc": "`inv a` returns `a^-1`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero a`.\n\n",
+     "page": "sig/FIELD.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "divF",
+     "spec": "val divF : t * t -> t",
+     "doc": "`divF (a, b)` returns `a * inv b`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero b`.\n\n",
+     "page": "sig/FIELD.md#val-divf"
+    },
+    {
+     "kind": "val",
+     "name": "fromRational",
+     "spec": "val fromRational : Rational.t -> t",
+     "doc": "`fromRational r` embeds exact rational `r` when denominator is invertible in the field.\n\n**Raises** `MathError.Error` with `DivByZero` if the denominator vanishes in this characteristic.\n\n",
+     "page": "sig/FIELD.md#val-fromrational"
+    }
+   ]
+  },
+  "FINITE_FIELD": {
+   "doc": "Static finite field `F_q`.\n\n",
+   "page": "sig/FINITE_FIELD.md",
+   "members": [
+    {
+     "kind": "include",
+     "name": "FIELD",
+     "spec": "include FIELD",
+     "doc": "",
+     "page": "sig/FINITE_FIELD.md#include-field"
+    },
+    {
+     "kind": "val",
+     "name": "prime",
+     "spec": "val prime : IntInf.int",
+     "doc": "Prime characteristic `p` of the field.\n\n",
+     "page": "sig/FINITE_FIELD.md#val-prime"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : int",
+     "doc": "Extension degree `n = [F_q : F_p]`.\n\n",
+     "page": "sig/FINITE_FIELD.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "order",
+     "spec": "val order : IntInf.int",
+     "doc": "Cardinality `q = p^n`.\n\n",
+     "page": "sig/FINITE_FIELD.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "primRoot",
+     "spec": "val primRoot : t",
+     "doc": "Multiplicative generator of `F_q^*`.\n\n",
+     "page": "sig/FINITE_FIELD.md#val-primroot"
+    },
+    {
+     "kind": "val",
+     "name": "frobenius",
+     "spec": "val frobenius : t * int -> t",
+     "doc": "`frobenius (a, k)` computes `a^(p^k)` efficiently.\n\n",
+     "page": "sig/FINITE_FIELD.md#val-frobenius"
+    }
+   ]
+  },
+  "FINITE_FIELD_MOD": {
+   "doc": "Arbitrary finite fields `F_{p^n}` with Conway/sparse irreducible defining\npolynomials, Frobenius endomorphisms, discrete logarithms, subfield\nembeddings, extensions, and first-class `FiniteFieldCtx` adapters.\n\n**Equivalents** PARI/GP `ffinit`, `ffgen`, `ffprimroot`, `fforder`, `fflog`,\n`fffrobenius`, `ffnbirred`, `ffmap`, `ffcompomap`, `ffinvmap`, `ffembed`,\n`ffextend`, `ffmaprel`; FLINT `fq_default`; SageMath `GF`.\n\n",
+   "page": "sig/FINITE_FIELD_MOD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "field",
+     "spec": "type field",
+     "doc": "Handle for a finite field `F_{p^n} = F_p[t]/(P(t))`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#type-field"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Element of a finite field `F_{p^n}`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "morphism",
+     "spec": "type morphism",
+     "doc": "Field homomorphism `sigma : F_{p^m} -> F_{p^n}` (`m | n`).\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#type-morphism"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : IntInf.int * int -> field",
+     "doc": "`init (p, n)` constructs `F_{p^n}` using a deterministic sparse monic irreducible polynomial over `F_p`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime or `Domain` if `n < 1`.\n\n**Equivalents** PARI/GP `ffinit`, `ffgen`; FLINT `fq_ctx_init`; SageMath `GF(p^n)`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "fromPoly",
+     "spec": "val fromPoly : IntInf.int * IntInf.int vector -> field",
+     "doc": "`fromPoly (p, coeffs)` constructs `F_p[t]/(P)` from ascending `F_p` coefficients `coeffs` of monic irreducible `P`.\n\n**Raises** `MathError.Error` with `NotPrime` or `NotIrreducible` if invalid.\n\n**Equivalents** PARI/GP `ffgen(T)`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-frompoly"
+    },
+    {
+     "kind": "val",
+     "name": "prime",
+     "spec": "val prime : field -> IntInf.int",
+     "doc": "`prime f` returns the prime characteristic `p` of `f`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-prime"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : field -> int",
+     "doc": "`degree f` returns the extension degree `n = [f : F_p]`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "order",
+     "spec": "val order : field -> IntInf.int",
+     "doc": "`order f` returns the cardinality `q = p^n`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "modulusPoly",
+     "spec": "val modulusPoly : field -> IntInf.int vector",
+     "doc": "`modulusPoly f` returns the defining monic irreducible polynomial coefficients over `F_p` (ascending).\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-moduluspoly"
+    },
+    {
+     "kind": "val",
+     "name": "gen",
+     "spec": "val gen : field -> elt",
+     "doc": "`gen f` returns the canonical generator `t mod P(t)` of `f`.\n\n**Equivalents** PARI/GP `ffgen`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-gen"
+    },
+    {
+     "kind": "val",
+     "name": "nbIrred",
+     "spec": "val nbIrred : IntInf.int * int -> IntInf.int",
+     "doc": "`nbIrred (p, n)` returns the exact number of monic irreducible polynomials of degree `n` over `F_p`.\n\n**Equivalents** PARI/GP `ffnbirred`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-nbirred"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : field -> elt",
+     "doc": "`zero f` returns `0` in `f`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : field -> elt",
+     "doc": "`one f` returns `1` in `f`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "ofInt",
+     "spec": "val ofInt : field * IntInf.int -> elt",
+     "doc": "`ofInt (f, k)` embeds integer `k` into `f`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-ofint"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoeffs",
+     "spec": "val fromCoeffs : field * IntInf.int vector -> elt",
+     "doc": "`fromCoeffs (f, cs)` creates an element from ascending `F_p` coefficients reduced modulo `modulusPoly f`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-fromcoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "toCoeffs",
+     "spec": "val toCoeffs : field * elt -> IntInf.int vector",
+     "doc": "`toCoeffs (f, x)` returns the canonical ascending `F_p` coefficient vector of length `<= degree f`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-tocoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : elt -> bool",
+     "doc": "`isZero x` tests whether `x = 0`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : field * elt * elt -> elt",
+     "doc": "`add (f, a, b)` computes `a + b` in `f`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : field * elt * elt -> elt",
+     "doc": "`sub (f, a, b)` computes `a - b` in `f`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : field * elt -> elt",
+     "doc": "`neg (f, a)` computes `-a` in `f`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : field * elt * elt -> elt",
+     "doc": "`mul (f, a, b)` computes `a * b` in `f`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : field * elt -> elt",
+     "doc": "`inv (f, a)` computes `a^-1` in `f`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero a`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "divF",
+     "spec": "val divF : field * elt * elt -> elt",
+     "doc": "`divF (f, a, b)` computes `a / b` in `f`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero b`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-divf"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : field * elt * IntInf.int -> elt",
+     "doc": "`pow (f, a, e)` computes `a^e` in `f` for any integer `e`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "frobenius",
+     "spec": "val frobenius : field * elt * int -> elt",
+     "doc": "`frobenius (f, x, k)` computes `x^(p^k)` for integer `k` (supporting negative `k` mod `degree f`).\n\n**Equivalents** PARI/GP `fffrobenius`; FLINT `fq_frobenius`; SageMath `FiniteField.frobenius_endomorphism`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-frobenius"
+    },
+    {
+     "kind": "val",
+     "name": "trace",
+     "spec": "val trace : field * elt -> IntInf.int",
+     "doc": "`trace (f, x)` returns the absolute trace `Tr_{F_q/F_p}(x)` in `[0, p)`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "norm",
+     "spec": "val norm : field * elt -> IntInf.int",
+     "doc": "`norm (f, x)` returns the absolute norm `N_{F_q/F_p}(x)` in `[0, p)`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "minPoly",
+     "spec": "val minPoly : field * elt -> IntInf.int vector",
+     "doc": "`minPoly (f, x)` returns the monic minimal polynomial of `x` over `F_p` (ascending coefficients).\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-minpoly"
+    },
+    {
+     "kind": "val",
+     "name": "charPoly",
+     "spec": "val charPoly : field * elt -> IntInf.int vector",
+     "doc": "`charPoly (f, x)` returns the monic characteristic polynomial of `x` over `F_p` (ascending coefficients).\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "primRoot",
+     "spec": "val primRoot : field -> {gen : elt, groupOrderFactors : (IntInf.int * int) list}",
+     "doc": "`primRoot f` returns a multiplicative generator of `F_q^*` along with the factorization of `q - 1`.\n\n**Equivalents** PARI/GP `ffprimroot`; SageMath `FiniteField.multiplicative_generator`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-primroot"
+    },
+    {
+     "kind": "val",
+     "name": "elemOrder",
+     "spec": "val elemOrder : field * elt * (IntInf.int * int) list option -> IntInf.int",
+     "doc": "`elemOrder (f, x, orderOpt)` computes the exact multiplicative order of nonzero `x` in `F_q^*`.\n\n**Raises** `MathError.Error` with `Domain` if `isZero x`.\n\n**Equivalents** PARI/GP `fforder`; SageMath `FiniteFieldElement.multiplicative_order`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-elemorder"
+    },
+    {
+     "kind": "val",
+     "name": "dlog",
+     "spec": "val dlog : field * elt * elt * (IntInf.int * int) list option -> IntInf.int option",
+     "doc": "`dlog (f, x, base, baseOrderOpt)` computes the discrete logarithm `e >= 0` such that `base^e = x`, or `NONE` if no solution exists.\n\n**Equivalents** PARI/GP `fflog`; SageMath `FiniteFieldElement.log`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-dlog"
+    },
+    {
+     "kind": "val",
+     "name": "sqrtOpt",
+     "spec": "val sqrtOpt : field * elt -> elt option",
+     "doc": "`sqrtOpt (f, x)` returns `SOME r` with `r^2 = x` in `f`, or `NONE` if `x` is a non-square.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-sqrtopt"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : field * string * elt -> string",
+     "doc": "`toString (f, varName, x)` formats `x` as a polynomial in `varName`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "embed",
+     "spec": "val embed : field * field -> morphism",
+     "doc": "`embed (src, dst)` constructs a canonical embedding `src -> dst` whenever `prime src = prime dst` and `degree src | degree dst`.\n\n**Raises** `MathError.Error` with `Domain` if no embedding exists.\n\n**Equivalents** PARI/GP `ffembed`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-embed"
+    },
+    {
+     "kind": "val",
+     "name": "extend",
+     "spec": "val extend : field * elt vector -> field * morphism",
+     "doc": "`extend (base, relPoly)` constructs an extension `L/base` defined by irreducible `relPoly` over `base`, returning `(L, embedding)`.\n\n**Raises** `MathError.Error` with `NotIrreducible` if `relPoly` is reducible over `base`.\n\n**Equivalents** PARI/GP `ffextend`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-extend"
+    },
+    {
+     "kind": "val",
+     "name": "applyMap",
+     "spec": "val applyMap : morphism * elt -> elt",
+     "doc": "`applyMap (m, x)` evaluates morphism `m` at `x`.\n\n**Equivalents** PARI/GP `ffmap`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-applymap"
+    },
+    {
+     "kind": "val",
+     "name": "compoMap",
+     "spec": "val compoMap : morphism * morphism -> morphism",
+     "doc": "`compoMap (m1, m2)` returns the composite morphism `m1 o m2`.\n\n**Raises** `MathError.Error` with `RingMismatch` if codomain of `m2` differs from domain of `m1`.\n\n**Equivalents** PARI/GP `ffcompomap`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-compomap"
+    },
+    {
+     "kind": "val",
+     "name": "invMap",
+     "spec": "val invMap : morphism -> morphism",
+     "doc": "`invMap m` returns the partial inverse (or full inverse for isomorphisms) of `m`.\n\n**Equivalents** PARI/GP `ffinvmap`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-invmap"
+    },
+    {
+     "kind": "val",
+     "name": "mapRel",
+     "spec": "val mapRel : morphism * elt vector -> elt vector",
+     "doc": "`mapRel (m, relPoly)` computes the relative polynomial of `codomain m` over `image m` or expresses elements via `m`.\n\n**Equivalents** PARI/GP `ffmaprel`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-maprel"
+    },
+    {
+     "kind": "val",
+     "name": "fieldCtx",
+     "spec": "val fieldCtx : field -> elt RingCtx.field_ctx",
+     "doc": "`fieldCtx f` exposes `f` as a first-class `RingCtx.field_ctx`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-fieldctx"
+    },
+    {
+     "kind": "val",
+     "name": "finiteFieldCtx",
+     "spec": "val finiteFieldCtx : field -> elt RingCtx.finite_field_ctx",
+     "doc": "`finiteFieldCtx f` exposes `f` as a first-class `RingCtx.finite_field_ctx`.\n\n",
+     "page": "sig/FINITE_FIELD_MOD.md#val-finitefieldctx"
+    }
+   ]
+  },
+  "GROUP": {
+   "doc": "Group with exact inverses.\n\n",
+   "page": "sig/GROUP.md",
+   "members": [
+    {
+     "kind": "include",
+     "name": "MONOID",
+     "spec": "include MONOID",
+     "doc": "",
+     "page": "sig/GROUP.md#include-monoid"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : t -> t",
+     "doc": "`inv a` returns the two-sided inverse of `a`.\n\n",
+     "page": "sig/GROUP.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "powSigned",
+     "spec": "val powSigned : t * IntInf.int -> t",
+     "doc": "`powSigned (a, n)` computes `a^n` for any integer `n` (including `n < 0`).\n\n",
+     "page": "sig/GROUP.md#val-powsigned"
+    }
+   ]
+  },
+  "INTEGRAL_DOMAIN": {
+   "doc": "Commutative integral domain (no nonzero zero-divisors) with exact divisibility.\n\n",
+   "page": "sig/INTEGRAL_DOMAIN.md",
+   "members": [
+    {
+     "kind": "include",
+     "name": "COMM_RING",
+     "spec": "include COMM_RING",
+     "doc": "",
+     "page": "sig/INTEGRAL_DOMAIN.md#include-comm_ring"
+    },
+    {
+     "kind": "val",
+     "name": "exactDiv",
+     "spec": "val exactDiv : t * t -> t option",
+     "doc": "`exactDiv (a, b)` returns `SOME q` with `a = q * b`, or `NONE` if `b` does not divide `a`.\n\n",
+     "page": "sig/INTEGRAL_DOMAIN.md#val-exactdiv"
+    },
+    {
+     "kind": "val",
+     "name": "unitNormal",
+     "spec": "val unitNormal : t -> {unitPart : t, canonical : t}",
+     "doc": "`unitNormal a` splits `a = u * c` into unit `u` and canonical associate `c` (with `c = 0` iff `a = 0`).\n\n",
+     "page": "sig/INTEGRAL_DOMAIN.md#val-unitnormal"
+    }
+   ]
+  },
+  "MATH_ALG": {
+   "doc": "Canonical static ring and field structures shared by `lib/math/*` and `lib/logic`.\n\n",
+   "page": "sig/MATH_ALG.md",
+   "members": [
+    {
+     "kind": "structure",
+     "name": "IntRing",
+     "spec": "structure IntRing : EUCLIDEAN_DOMAIN where type t = IntInf.int",
+     "doc": "Arbitrary-precision integer Euclidean domain `Z` over `IntInf.int`.\n\n",
+     "page": "sig/MATH_ALG.md#str-intring"
+    },
+    {
+     "kind": "structure",
+     "name": "RatField",
+     "spec": "structure RatField : ORDERED_FIELD where type t = Rational.t",
+     "doc": "Exact arbitrary-precision rational ordered field `Q` over `Rational.t`.\n\n",
+     "page": "sig/MATH_ALG.md#str-ratfield"
+    },
+    {
+     "kind": "structure",
+     "name": "Gf2Field",
+     "spec": "structure Gf2Field : FINITE_FIELD where type t = bool",
+     "doc": "Two-element finite field `F_2`.\n\n",
+     "page": "sig/MATH_ALG.md#str-gf2field"
+    }
+   ]
+  },
+  "MATH_BITS": {
+   "doc": "Exact integer bit, radix-digit, shift, valuation, and integer-root\noperations over Rune's GMP-backed `IntInf.int`.\n\n**Equivalents** PARI/GP `binary`, `digits`, `fromdigits`, `bitand`, `bitor`,\n`bitxor`, `bitneg`, `bitnegimply`, `bittest`, `bitset`, `bitclear`,\n`bitflip`, `hammingweight`, `sumdigits`, `shift`, `shiftmul`, `valuation`,\n`logint`, `sqrtint`, `sqrtnint`, `issquare`, `ispower`, `ispolygonal`,\n`exponent`.\n\n",
+   "page": "sig/MATH_BITS.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "digits",
+     "spec": "val digits : IntInf.int * IntInf.int -> IntInf.int list",
+     "doc": "`digits (x, base)` returns the big-endian digits of `|x|` in `base >= 2` (`[]` for `0`).\n\n**Raises** `MathError.Error` with `Domain` if `base < 2`.\n\n**Equivalents** PARI/GP `digits`; Mathematica `IntegerDigits`; SageMath `Integer.digits`.\n\n",
+     "page": "sig/MATH_BITS.md#val-digits"
+    },
+    {
+     "kind": "val",
+     "name": "fromDigits",
+     "spec": "val fromDigits : IntInf.int list * IntInf.int -> IntInf.int",
+     "doc": "`fromDigits (ds, base)` evaluates big-endian digits `ds` in `base >= 2`.\n\n**Raises** `MathError.Error` with `Domain` if `base < 2`.\n\n**Equivalents** PARI/GP `fromdigits`; Mathematica `FromDigits`.\n\n",
+     "page": "sig/MATH_BITS.md#val-fromdigits"
+    },
+    {
+     "kind": "val",
+     "name": "binary",
+     "spec": "val binary : IntInf.int -> int list",
+     "doc": "`binary x` returns the big-endian binary digits (`0`/`1`) of `|x|`.\n\n**Equivalents** PARI/GP `binary`.\n\n",
+     "page": "sig/MATH_BITS.md#val-binary"
+    },
+    {
+     "kind": "val",
+     "name": "sumDigits",
+     "spec": "val sumDigits : IntInf.int * IntInf.int -> IntInf.int",
+     "doc": "`sumDigits (x, base)` returns the sum of base-`base` digits of `|x|`.\n\n**Equivalents** PARI/GP `sumdigits`.\n\n",
+     "page": "sig/MATH_BITS.md#val-sumdigits"
+    },
+    {
+     "kind": "val",
+     "name": "hammingWeight",
+     "spec": "val hammingWeight : IntInf.int -> int",
+     "doc": "`hammingWeight x` returns the number of 1-bits in `|x|` (`popcount`).\n\n**Equivalents** PARI/GP `hammingweight`; FLINT `fmpz_popcnt`; SageMath `Integer.popcount`.\n\n",
+     "page": "sig/MATH_BITS.md#val-hammingweight"
+    },
+    {
+     "kind": "val",
+     "name": "bitLength",
+     "spec": "val bitLength : IntInf.int -> int",
+     "doc": "`bitLength x` returns the bit length of `|x|` (`0` for `0`).\n\n**Equivalents** FLINT `fmpz_bits`; SageMath `Integer.nbits`.\n\n",
+     "page": "sig/MATH_BITS.md#val-bitlength"
+    },
+    {
+     "kind": "val",
+     "name": "bitTest",
+     "spec": "val bitTest : IntInf.int * int -> bool",
+     "doc": "`bitTest (x, n)` tests bit `n >= 0` of two's-complement `x`.\n\n**Equivalents** PARI/GP `bittest`.\n\n",
+     "page": "sig/MATH_BITS.md#val-bittest"
+    },
+    {
+     "kind": "val",
+     "name": "bitSet",
+     "spec": "val bitSet : IntInf.int * int -> IntInf.int",
+     "doc": "`bitSet (x, n)` returns `x` with bit `n >= 0` set to `1`.\n\n**Equivalents** PARI/GP `bitset`.\n\n",
+     "page": "sig/MATH_BITS.md#val-bitset"
+    },
+    {
+     "kind": "val",
+     "name": "bitClear",
+     "spec": "val bitClear : IntInf.int * int -> IntInf.int",
+     "doc": "`bitClear (x, n)` returns `x` with bit `n >= 0` cleared to `0`.\n\n**Equivalents** PARI/GP `bitclear`.\n\n",
+     "page": "sig/MATH_BITS.md#val-bitclear"
+    },
+    {
+     "kind": "val",
+     "name": "bitFlip",
+     "spec": "val bitFlip : IntInf.int * int -> IntInf.int",
+     "doc": "`bitFlip (x, n)` returns `x` with bit `n >= 0` toggled.\n\n**Equivalents** PARI/GP `bitflip`.\n\n",
+     "page": "sig/MATH_BITS.md#val-bitflip"
+    },
+    {
+     "kind": "val",
+     "name": "bitNeg",
+     "spec": "val bitNeg : IntInf.int * int option -> IntInf.int",
+     "doc": "`bitNeg (x, nOpt)` computes bitwise negation (`~x - 1`), truncated to `n` bits when `SOME n` (`n >= 0`).\n\n**Equivalents** PARI/GP `bitneg`.\n\n",
+     "page": "sig/MATH_BITS.md#val-bitneg"
+    },
+    {
+     "kind": "val",
+     "name": "bitNegImply",
+     "spec": "val bitNegImply : IntInf.int * IntInf.int -> IntInf.int",
+     "doc": "`bitNegImply (x, y)` computes `x andb (notb y)`.\n\n**Equivalents** PARI/GP `bitnegimply`.\n\n",
+     "page": "sig/MATH_BITS.md#val-bitnegimply"
+    },
+    {
+     "kind": "val",
+     "name": "shift",
+     "spec": "val shift : IntInf.int * int -> IntInf.int",
+     "doc": "`shift (x, n)` shifts `x` left by `n` bits (`n >= 0`) or right by `-n` bits toward zero (`n < 0`).\n\n**Equivalents** PARI/GP `shift`.\n\n",
+     "page": "sig/MATH_BITS.md#val-shift"
+    },
+    {
+     "kind": "val",
+     "name": "valuation",
+     "spec": "val valuation : IntInf.int * IntInf.int -> (int * IntInf.int) option",
+     "doc": "`valuation (x, p)` returns `(v, u)` with `x = p^v * u` and `p` not dividing `u`, or `NONE` if `x = 0`.\n\n**Raises** `MathError.Error` with `Domain` if `|p| <= 1`.\n\n**Equivalents** PARI/GP `valuation`; FLINT `fmpz_remove`; SageMath `Integer.valuation`.\n\n",
+     "page": "sig/MATH_BITS.md#val-valuation"
+    },
+    {
+     "kind": "val",
+     "name": "valuationRat",
+     "spec": "val valuationRat : Rational.t * IntInf.int -> int option",
+     "doc": "`valuationRat (r, p)` returns the signed `p`\\-adic valuation of nonzero rational `r`, or `NONE` if `r = 0`.\n\n",
+     "page": "sig/MATH_BITS.md#val-valuationrat"
+    },
+    {
+     "kind": "val",
+     "name": "logInt",
+     "spec": "val logInt : IntInf.int * IntInf.int -> int * IntInf.int",
+     "doc": "`logInt (x, b)` returns `(e, b^e)` where `e = floor(log_b x)` for `x >= 1`, `b >= 2`.\n\n**Raises** `MathError.Error` with `Domain` if `x < 1` or `b < 2`.\n\n**Equivalents** PARI/GP `logint`; FLINT `fmpz_flog`.\n\n",
+     "page": "sig/MATH_BITS.md#val-logint"
+    },
+    {
+     "kind": "val",
+     "name": "sqrtInt",
+     "spec": "val sqrtInt : IntInf.int -> IntInf.int * IntInf.int",
+     "doc": "`sqrtInt x` returns `(s, rem)` with `s = floor(sqrt x)` and `rem = x - s^2` for `x >= 0`.\n\n**Raises** `MathError.Error` with `Domain` if `x < 0`.\n\n**Equivalents** PARI/GP `sqrtint`; FLINT `fmpz_sqrtrem`; SymPy `integer_nthroot`.\n\n",
+     "page": "sig/MATH_BITS.md#val-sqrtint"
+    },
+    {
+     "kind": "val",
+     "name": "sqrtnInt",
+     "spec": "val sqrtnInt : IntInf.int * int -> IntInf.int",
+     "doc": "`sqrtnInt (x, n)` returns `floor(x^(1/n))` for `x >= 0`, `n >= 1`.\n\n**Raises** `MathError.Error` with `Domain` if `x < 0` or `n < 1`.\n\n**Equivalents** PARI/GP `sqrtnint`; FLINT `fmpz_root`; SymPy `integer_nthroot`.\n\n",
+     "page": "sig/MATH_BITS.md#val-sqrtnint"
+    },
+    {
+     "kind": "val",
+     "name": "isSquare",
+     "spec": "val isSquare : IntInf.int -> IntInf.int option",
+     "doc": "`isSquare x` returns `SOME s` (`s >= 0`) if `x = s^2`, or `NONE` otherwise.\n\n**Equivalents** PARI/GP `issquare`; FLINT `fmpz_is_square`; SageMath `Integer.is_square`.\n\n",
+     "page": "sig/MATH_BITS.md#val-issquare"
+    },
+    {
+     "kind": "val",
+     "name": "isPower",
+     "spec": "val isPower : IntInf.int * int option -> (int * IntInf.int) option",
+     "doc": "`isPower (x, kOpt)` checks whether `x = r^k` (for specific `k >= 2`, or largest `k >= 2` when `NONE`).\n\n**Equivalents** PARI/GP `ispower`; FLINT `fmpz_is_perfect_power`; SymPy `perfect_power`.\n\n",
+     "page": "sig/MATH_BITS.md#val-ispower"
+    },
+    {
+     "kind": "val",
+     "name": "isPolygonal",
+     "spec": "val isPolygonal : IntInf.int * IntInf.int -> IntInf.int option",
+     "doc": "`isPolygonal (x, s)` returns `SOME n` if `x` is the `n`\\-th `s`\\-gonal number (`s >= 3`), or `NONE`.\n\n**Raises** `MathError.Error` with `Domain` if `s < 3`.\n\n**Equivalents** PARI/GP `ispolygonal`.\n\n",
+     "page": "sig/MATH_BITS.md#val-ispolygonal"
+    }
+   ]
+  },
+  "MATH_BUDGET": {
+   "doc": "Explicit resource budgets preventing DoS allocation across polynomial,\nmatrix, factoring, number-field, modular-form, and data-loading algorithms.\n\n**Equivalents** PARI/GP `parisizemax`, `factorlimit`, `primelimit`.\n\n",
+   "page": "sig/MATH_BUDGET.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  maxBits : int,\n  maxDegree : int,\n  maxMatrixDim : int,\n  maxSeriesTerms : int,\n  maxIters : int,\n  maxFactorWork : int,\n  maxDataBytes : int\n}",
+     "doc": "Explicit ceilings enforced before large allocations or exponential searches.\n\n",
+     "page": "sig/MATH_BUDGET.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : t",
+     "doc": "Default workstation budget balanced for interactive and library use.\n\n",
+     "page": "sig/MATH_BUDGET.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict16MiB",
+     "spec": "val strict16MiB : t",
+     "doc": "Tight budget proven safe inside a 16 MiB fixed-heap VM (`math/@bomb-bound`).\n\n",
+     "page": "sig/MATH_BUDGET.md#val-strict16mib"
+    },
+    {
+     "kind": "val",
+     "name": "checkBits",
+     "spec": "val checkBits : t * string * int -> unit",
+     "doc": "`checkBits (b, oper, bits)` raises `MathError.Error` with `Budget` if `bits <= 0` or `bits > #maxBits b`.\n\n**Raises** `MathError.Error` when `bits` exceeds `#maxBits b` or is non-positive.\n\n",
+     "page": "sig/MATH_BUDGET.md#val-checkbits"
+    },
+    {
+     "kind": "val",
+     "name": "checkDegree",
+     "spec": "val checkDegree : t * string * int -> unit",
+     "doc": "`checkDegree (b, oper, deg)` raises `MathError.Error` with `Budget` if `deg > #maxDegree b`.\n\n**Raises** `MathError.Error` when `deg` exceeds `#maxDegree b`.\n\n",
+     "page": "sig/MATH_BUDGET.md#val-checkdegree"
+    },
+    {
+     "kind": "val",
+     "name": "checkMatrixDim",
+     "spec": "val checkMatrixDim : t * string * int * int -> unit",
+     "doc": "`checkMatrixDim (b, oper, r, c)` raises `MathError.Error` if `r` or `c` is negative or exceeds `#maxMatrixDim b`.\n\n**Raises** `MathError.Error` on negative or oversized dimensions.\n\n",
+     "page": "sig/MATH_BUDGET.md#val-checkmatrixdim"
+    },
+    {
+     "kind": "val",
+     "name": "checkSeriesTerms",
+     "spec": "val checkSeriesTerms : t * string * int -> unit",
+     "doc": "`checkSeriesTerms (b, oper, n)` raises `MathError.Error` if `n < 0` or `n > #maxSeriesTerms b`.\n\n**Raises** `MathError.Error` on negative or oversized series order.\n\n",
+     "page": "sig/MATH_BUDGET.md#val-checkseriesterms"
+    },
+    {
+     "kind": "val",
+     "name": "checkDataBytes",
+     "spec": "val checkDataBytes : t * string * int -> unit",
+     "doc": "`checkDataBytes (b, oper, n)` raises `MathError.Error` if `n > #maxDataBytes b`.\n\n**Raises** `MathError.Error` when a data file exceeds `#maxDataBytes b`.\n\n",
+     "page": "sig/MATH_BUDGET.md#val-checkdatabytes"
+    }
+   ]
+  },
+  "MATH_DATA": {
+   "doc": "Bounded pure-SML reader for PARI/GP external mathematical data packages\n(`elldata`, `seadata`, `galdata`, `galpol`, `nflistdata`, `nftables`).\n\n**Equivalents** PARI/GP `datadir`, `read`, `readvec`.\n\n",
+   "page": "sig/MATH_DATA.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "datum",
+     "spec": "datatype datum =\n    DInt of IntInf.int\n  | DRat of Rational.t\n  | DStr of string\n  | DVec of datum vector\n  | DVecSmall of int vector\n  | DVar of string\n  | DAdd of datum * datum\n  | DSub of datum * datum\n  | DMul of datum * datum\n  | DPow of datum * int\n  | DNeg of datum",
+     "doc": "Minimal AST for plain-text GP literal expressions used across PARI's data packages.\n\n",
+     "page": "sig/MATH_DATA.md#type-datum"
+    },
+    {
+     "kind": "datatype",
+     "name": "package",
+     "spec": "datatype package =\n    EllData\n  | SeaData\n  | GalData\n  | GalPol\n  | NfListData\n  | NfTables",
+     "doc": "Named PARI external dataset packages.\n\n",
+     "page": "sig/MATH_DATA.md#type-package"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config = {\n  dataDir : string option,\n  budget : MathBudget.t\n}",
+     "doc": "Data-directory configuration passed explicitly to database-backed queries.\n\n",
+     "page": "sig/MATH_DATA.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : config",
+     "doc": "Default configuration checking `RUNE_MATH_DATA` and `PARI_DATADIR` when `dataDir = NONE`.\n\n",
+     "page": "sig/MATH_DATA.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "resolveDataDir",
+     "spec": "val resolveDataDir : config -> string option",
+     "doc": "`resolveDataDir cfg` resolves the active data root directory, or `NONE` if unavailable.\n\n",
+     "page": "sig/MATH_DATA.md#val-resolvedatadir"
+    },
+    {
+     "kind": "val",
+     "name": "packageName",
+     "spec": "val packageName : package -> string",
+     "doc": "`packageName pkg` returns the PARI subdirectory name (`\"elldata\"`, `\"seadata\"`, etc.).\n\n",
+     "page": "sig/MATH_DATA.md#val-packagename"
+    },
+    {
+     "kind": "val",
+     "name": "hasPackage",
+     "spec": "val hasPackage : config * package -> bool",
+     "doc": "`hasPackage (cfg, pkg)` returns `true` iff the package directory is present and readable.\n\n",
+     "page": "sig/MATH_DATA.md#val-haspackage"
+    },
+    {
+     "kind": "val",
+     "name": "parseDatum",
+     "spec": "val parseDatum : MathBudget.t * string -> datum",
+     "doc": "`parseDatum (bdg, text)` parses a single GP literal expression under `bdg`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget` on syntax or size violation.\n\n",
+     "page": "sig/MATH_DATA.md#val-parsedatum"
+    },
+    {
+     "kind": "val",
+     "name": "loadPackageFile",
+     "spec": "val loadPackageFile : config * package * string -> datum",
+     "doc": "`loadPackageFile (cfg, pkg, relPath)` reads and parses `<dataDir>/<pkg>/<relPath>`.\n\n**Raises** `MathError.Error` with `DataMissing` if absent or `Budget` if oversized.\n\n",
+     "page": "sig/MATH_DATA.md#val-loadpackagefile"
+    },
+    {
+     "kind": "val",
+     "name": "loadPackageLines",
+     "spec": "val loadPackageLines : config * package * string -> datum list",
+     "doc": "`loadPackageLines (cfg, pkg, relPath)` reads non-empty lines from `<dataDir>/<pkg>/<relPath>` as data literals.\n\n**Raises** `MathError.Error` with `DataMissing` or `Budget`.\n\n",
+     "page": "sig/MATH_DATA.md#val-loadpackagelines"
+    }
+   ]
+  },
+  "MATH_ERROR": {
+   "doc": "Structured error taxonomy, mathematical rigor markers, and proof-status\ntypes shared across all `lib/math/*` libraries.\n\n**Equivalents** PARI/GP `errname`, `factor_proven`; FLINT `truth_t`.\n\n",
+   "page": "sig/MATH_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "kind",
+     "spec": "datatype kind =\n    Domain\n  | DivByZero\n  | Singular\n  | NotPrime\n  | NotIrreducible\n  | DimensionMismatch\n  | RingMismatch\n  | Precision\n  | Budget\n  | DataMissing\n  | Unsupported",
+     "doc": "Structured classification of mathematical and resource failures.\n\n",
+     "page": "sig/MATH_ERROR.md#type-kind"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of {kind : kind, oper : string, msg : string}",
+     "doc": "Uniform structured exception raised by `lib/math/*` on precondition or budget failure.\n\n",
+     "page": "sig/MATH_ERROR.md#exn-error"
+    },
+    {
+     "kind": "datatype",
+     "name": "provenance",
+     "spec": "datatype provenance =\n    Proven\n  | Probable",
+     "doc": "Distinguishes unconditionally proved primality/factorization from probable results.\n\n",
+     "page": "sig/MATH_ERROR.md#type-provenance"
+    },
+    {
+     "kind": "datatype",
+     "name": "grh_status",
+     "spec": "datatype grh_status =\n    Unconditional\n  | AssumedGRH",
+     "doc": "Distinguishes unconditional class-group/unit results from GRH-conditional ones.\n\n",
+     "page": "sig/MATH_ERROR.md#type-grh_status"
+    },
+    {
+     "kind": "datatype",
+     "name": "rigor",
+     "spec": "datatype rigor =\n    Certified\n  | Heuristic",
+     "doc": "Distinguishes mathematically certified ball enclosures from heuristic numerical estimates.\n\n",
+     "page": "sig/MATH_ERROR.md#type-rigor"
+    },
+    {
+     "kind": "val",
+     "name": "raiseError",
+     "spec": "val raiseError : kind * string * string -> 'a",
+     "doc": "`raiseError (kind, oper, msg)` raises `Error {kind = kind, oper = oper, msg = msg}`.\n\n**Raises** `Error` unconditionally with the supplied diagnostic payload.\n\n",
+     "page": "sig/MATH_ERROR.md#val-raiseerror"
+    },
+    {
+     "kind": "val",
+     "name": "kindToString",
+     "spec": "val kindToString : kind -> string",
+     "doc": "`kindToString k` returns a lowercase ASCII identifier naming error kind `k`.\n\n**Example** `MathError.kindToString MathError.DivByZero = \"div-by-zero\"`\n\n",
+     "page": "sig/MATH_ERROR.md#val-kindtostring"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : {kind : kind, oper : string, msg : string} -> string",
+     "doc": "`format {kind, oper, msg}` formats an error payload as a concise single-line diagnostic.\n\n",
+     "page": "sig/MATH_ERROR.md#val-format"
+    }
+   ]
+  },
+  "MONOID": {
+   "doc": "Associative unital monoid.\n\n",
+   "page": "sig/MONOID.md",
+   "members": [
+    {
+     "kind": "include",
+     "name": "EQ_TYPE",
+     "spec": "include EQ_TYPE",
+     "doc": "",
+     "page": "sig/MONOID.md#include-eq_type"
+    },
+    {
+     "kind": "val",
+     "name": "identity",
+     "spec": "val identity : t",
+     "doc": "Identity element of the monoid.\n\n",
+     "page": "sig/MONOID.md#val-identity"
+    },
+    {
+     "kind": "val",
+     "name": "combine",
+     "spec": "val combine : t * t -> t",
+     "doc": "`combine (a, b)` computes the monoid product of `a` and `b`.\n\n",
+     "page": "sig/MONOID.md#val-combine"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : t * IntInf.int -> t",
+     "doc": "`pow (a, n)` computes the `n`\\-th monoid power of `a` for `n >= 0`.\n\n**Raises** `MathError.Error` if `n < 0`.\n\n",
+     "page": "sig/MONOID.md#val-pow"
+    }
+   ]
+  },
+  "ORDERED_FIELD": {
+   "doc": "Totally ordered field (`Q`, real algebraic subfields).\n\n",
+   "page": "sig/ORDERED_FIELD.md",
+   "members": [
+    {
+     "kind": "include",
+     "name": "FIELD",
+     "spec": "include FIELD",
+     "doc": "",
+     "page": "sig/ORDERED_FIELD.md#include-field"
+    },
+    {
+     "kind": "val",
+     "name": "sign",
+     "spec": "val sign : t -> int",
+     "doc": "`sign a` returns `~1`, `0`, or `1`.\n\n",
+     "page": "sig/ORDERED_FIELD.md#val-sign"
+    },
+    {
+     "kind": "val",
+     "name": "abs",
+     "spec": "val abs : t -> t",
+     "doc": "`abs a` returns `|a|`.\n\n",
+     "page": "sig/ORDERED_FIELD.md#val-abs"
+    }
+   ]
+  },
+  "PERM": {
+   "doc": "Finite permutations on `{1, ..., n}` with Lehmer coding, disjoint cycle\ndecomposition, order, and parity.\n\n**Equivalents** PARI/GP `numtoperm`, `permtonum`, `permcycles`, `permorder`,\n`permsign`; SymPy `Permutation`; SageMath `Permutation`.\n\n",
+   "page": "sig/PERM.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "Permutation of `{1, ..., n}` stored as a validated 1-based image vector.\n\n",
+     "page": "sig/PERM.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "identity",
+     "spec": "val identity : int -> t",
+     "doc": "`identity n` returns the identity permutation on `{1, ..., n}` (`n >= 0`).\n\n",
+     "page": "sig/PERM.md#val-identity"
+    },
+    {
+     "kind": "val",
+     "name": "fromImages",
+     "spec": "val fromImages : int vector -> t",
+     "doc": "`fromImages v` validates a 1-based permutation image vector of `{1, ..., n}`.\n\n**Raises** `MathError.Error` with `Domain` if `v` is not a bijection of `{1, ..., n}`.\n\n",
+     "page": "sig/PERM.md#val-fromimages"
+    },
+    {
+     "kind": "val",
+     "name": "toImages",
+     "spec": "val toImages : t -> int vector",
+     "doc": "`toImages p` returns the 1-based image vector `[p(1), ..., p(n)]`.\n\n",
+     "page": "sig/PERM.md#val-toimages"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : t -> int",
+     "doc": "`degree p` returns `n`.\n\n",
+     "page": "sig/PERM.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "apply",
+     "spec": "val apply : t * int -> int",
+     "doc": "`apply (p, i)` returns `p(i)` for `1 <= i <= degree p`.\n\n**Raises** `MathError.Error` with `Domain` if `i` is out of range.\n\n",
+     "page": "sig/PERM.md#val-apply"
+    },
+    {
+     "kind": "val",
+     "name": "compose",
+     "spec": "val compose : t * t -> t",
+     "doc": "`compose (p, q)` returns `(p o q)(i) = p(q(i))`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if degrees differ.\n\n",
+     "page": "sig/PERM.md#val-compose"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : t -> t",
+     "doc": "`inv p` returns the inverse permutation `p^-1`.\n\n",
+     "page": "sig/PERM.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "cycles",
+     "spec": "val cycles : t -> int list list",
+     "doc": "`cycles p` decomposes `p` into canonical disjoint cycles (including 1-cycles).\n\n**Equivalents** PARI/GP `permcycles`; SymPy `Permutation.full_cyclic_form`.\n\n",
+     "page": "sig/PERM.md#val-cycles"
+    },
+    {
+     "kind": "val",
+     "name": "order",
+     "spec": "val order : t -> IntInf.int",
+     "doc": "`order p` computes the multiplicative order of `p` as the LCM of cycle lengths.\n\n**Equivalents** PARI/GP `permorder`; SymPy `Permutation.order`.\n\n",
+     "page": "sig/PERM.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "sign",
+     "spec": "val sign : t -> int",
+     "doc": "`sign p` returns `1` for even permutations and `~1` for odd permutations.\n\n**Equivalents** PARI/GP `permsign`; SymPy `Permutation.signature`.\n\n",
+     "page": "sig/PERM.md#val-sign"
+    },
+    {
+     "kind": "val",
+     "name": "numToPerm",
+     "spec": "val numToPerm : int * IntInf.int -> t",
+     "doc": "`numToPerm (n, k)` returns the `k`\\-th permutation of `S_n` (`0 <= k < n!`) in PARI's Lehmer order.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0` or `k` is out of range.\n\n**Equivalents** PARI/GP `numtoperm`.\n\n",
+     "page": "sig/PERM.md#val-numtoperm"
+    },
+    {
+     "kind": "val",
+     "name": "permToNum",
+     "spec": "val permToNum : t -> IntInf.int",
+     "doc": "`permToNum p` returns the PARI Lehmer rank `k in [0, n!)` of `p`.\n\n**Equivalents** PARI/GP `permtonum`.\n\n",
+     "page": "sig/PERM.md#val-permtonum"
+    }
+   ]
+  },
+  "RING": {
+   "doc": "Unital associative ring (not necessarily commutative).\n\n",
+   "page": "sig/RING.md",
+   "members": [
+    {
+     "kind": "include",
+     "name": "SEMI_RING",
+     "spec": "include SEMI_RING",
+     "doc": "",
+     "page": "sig/RING.md#include-semi_ring"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : t -> t",
+     "doc": "`neg a` returns `-a`.\n\n",
+     "page": "sig/RING.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * t -> t",
+     "doc": "`sub (a, b)` returns `a - b`.\n\n",
+     "page": "sig/RING.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "fromInt",
+     "spec": "val fromInt : IntInf.int -> t",
+     "doc": "`fromInt n` embeds integer `n` into the ring via the canonical homomorphism `Z -> R`.\n\n",
+     "page": "sig/RING.md#val-fromint"
+    },
+    {
+     "kind": "val",
+     "name": "characteristic",
+     "spec": "val characteristic : IntInf.int",
+     "doc": "Characteristic of the ring (`0` for characteristic zero).\n\n",
+     "page": "sig/RING.md#val-characteristic"
+    },
+    {
+     "kind": "val",
+     "name": "invOpt",
+     "spec": "val invOpt : t -> t option",
+     "doc": "`invOpt a` returns `SOME (a^-1)` if `a` is a unit, or `NONE` otherwise.\n\n",
+     "page": "sig/RING.md#val-invopt"
+    }
+   ]
+  },
+  "RING_CTX": {
+   "doc": "First-class immutable runtime algebraic domain dictionaries (`RingCtx`,\n`EuclideanCtx`, `FieldCtx`, `FiniteFieldCtx`, `ValuedFieldCtx`) enabling\ngeneric polynomial, matrix, series, algebra, and curve algorithms over both\nstatic SML rings and runtime-parameterized domains (`Z/nZ`, `F_q`, `Q_p`,\nnumber fields `K`, relative extensions `L/K`).\n\n**Equivalents** FLINT `gr_ctx_t`; SageMath `Parent`; Nemo `Ring`.\n\n",
+   "page": "sig/RING_CTX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "ring_ctx",
+     "spec": "type 'a ring_ctx = {\n  name : string,\n  isCommutative : bool,\n  characteristic : IntInf.int,\n  zero : 'a,\n  one : 'a,\n  isZero : 'a -> bool,\n  equal : 'a * 'a -> bool,\n  compare : 'a * 'a -> order,\n  toString : 'a -> string,\n  add : 'a * 'a -> 'a,\n  sub : 'a * 'a -> 'a,\n  neg : 'a -> 'a,\n  mul : 'a * 'a -> 'a,\n  fromInt : IntInf.int -> 'a,\n  invOpt : 'a -> 'a option\n}",
+     "doc": "Runtime dictionary for a unital ring (possibly non-commutative).\n\n",
+     "page": "sig/RING_CTX.md#type-ring_ctx"
+    },
+    {
+     "kind": "type",
+     "name": "euclidean_ctx",
+     "spec": "type 'a euclidean_ctx = {\n  ring : 'a ring_ctx,\n  exactDiv : 'a * 'a -> 'a option,\n  unitNormal : 'a -> {unitPart : 'a, canonical : 'a},\n  divRem : 'a * 'a -> 'a * 'a,\n  gcd : 'a * 'a -> 'a,\n  gcdExt : 'a * 'a -> {g : 'a, u : 'a, v : 'a}\n}",
+     "doc": "Runtime dictionary for a Euclidean domain.\n\n",
+     "page": "sig/RING_CTX.md#type-euclidean_ctx"
+    },
+    {
+     "kind": "type",
+     "name": "field_ctx",
+     "spec": "type 'a field_ctx = {\n  ring : 'a ring_ctx,\n  inv : 'a -> 'a,\n  divF : 'a * 'a -> 'a,\n  fromRational : Rational.t -> 'a\n}",
+     "doc": "Runtime dictionary for an exact field.\n\n",
+     "page": "sig/RING_CTX.md#type-field_ctx"
+    },
+    {
+     "kind": "type",
+     "name": "finite_field_ctx",
+     "spec": "type 'a finite_field_ctx = {\n  field : 'a field_ctx,\n  prime : IntInf.int,\n  degree : int,\n  order : IntInf.int,\n  primRoot : 'a,\n  frobenius : 'a * int -> 'a\n}",
+     "doc": "Runtime dictionary for a finite field `F_{p^n}`.\n\n",
+     "page": "sig/RING_CTX.md#type-finite_field_ctx"
+    },
+    {
+     "kind": "type",
+     "name": "valued_field_ctx",
+     "spec": "type 'a valued_field_ctx = {\n  field : 'a field_ctx,\n  valuation : 'a -> int option,\n  precision : 'a -> int option\n}",
+     "doc": "Runtime dictionary for a discrete valuation field (`Q_p`, `K((t))`).\n\n",
+     "page": "sig/RING_CTX.md#type-valued_field_ctx"
+    },
+    {
+     "kind": "val",
+     "name": "intEuclideanCtx",
+     "spec": "val intEuclideanCtx : IntInf.int euclidean_ctx",
+     "doc": "Runtime Euclidean context for `Z = IntInf.int`.\n\n",
+     "page": "sig/RING_CTX.md#val-inteuclideanctx"
+    },
+    {
+     "kind": "val",
+     "name": "intRingCtx",
+     "spec": "val intRingCtx : IntInf.int ring_ctx",
+     "doc": "Runtime ring context for `Z = IntInf.int`.\n\n",
+     "page": "sig/RING_CTX.md#val-intringctx"
+    },
+    {
+     "kind": "val",
+     "name": "ratFieldCtx",
+     "spec": "val ratFieldCtx : Rational.t field_ctx",
+     "doc": "Runtime field context for `Q = Rational.t`.\n\n",
+     "page": "sig/RING_CTX.md#val-ratfieldctx"
+    },
+    {
+     "kind": "val",
+     "name": "gf2FiniteFieldCtx",
+     "spec": "val gf2FiniteFieldCtx : bool finite_field_ctx",
+     "doc": "Runtime finite-field context for `F_2 = bool`.\n\n",
+     "page": "sig/RING_CTX.md#val-gf2finitefieldctx"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : 'a ring_ctx -> 'a * IntInf.int -> 'a",
+     "doc": "`pow ctx (a, n)` computes `a^n` in `ctx` by binary exponentiation (`n < 0` uses `invOpt`).\n\n**Raises** `MathError.Error` with `DivByZero` if `n < 0` and `a` is not a unit.\n\n",
+     "page": "sig/RING_CTX.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "sum",
+     "spec": "val sum : 'a ring_ctx -> 'a list -> 'a",
+     "doc": "`sum ctx xs` sums the elements of `xs` in `ctx`, returning `#zero ctx` for `[]`.\n\n",
+     "page": "sig/RING_CTX.md#val-sum"
+    },
+    {
+     "kind": "val",
+     "name": "prod",
+     "spec": "val prod : 'a ring_ctx -> 'a list -> 'a",
+     "doc": "`prod ctx xs` multiplies the elements of `xs` in `ctx`, returning `#one ctx` for `[]`.\n\n",
+     "page": "sig/RING_CTX.md#val-prod"
+    },
+    {
+     "kind": "val",
+     "name": "lcm",
+     "spec": "val lcm : 'a euclidean_ctx -> 'a * 'a -> 'a",
+     "doc": "`lcm ctx (a, b)` computes the canonical least common multiple in `ctx`.\n\n",
+     "page": "sig/RING_CTX.md#val-lcm"
+    },
+    {
+     "kind": "val",
+     "name": "fieldToEuclidean",
+     "spec": "val fieldToEuclidean : 'a field_ctx -> 'a euclidean_ctx",
+     "doc": "`fieldToEuclidean ctx` views any `field_ctx` as a `euclidean_ctx`.\n\n",
+     "page": "sig/RING_CTX.md#val-fieldtoeuclidean"
+    },
+    {
+     "kind": "val",
+     "name": "polyQuotientRing",
+     "spec": "val polyQuotientRing : 'a field_ctx -> 'a vector * string -> 'a vector ring_ctx",
+     "doc": "`polyQuotientRing ctx (modulus, varName)` builds a ring context for `K[x]/(modulus)` when `K` is a field.\n\n**Raises** `MathError.Error` with `Domain` if `modulus` is constant or empty.\n\n",
+     "page": "sig/RING_CTX.md#val-polyquotientring"
+    }
+   ]
+  },
+  "SEMI_RING": {
+   "doc": "Unital semiring.\n\n",
+   "page": "sig/SEMI_RING.md",
+   "members": [
+    {
+     "kind": "include",
+     "name": "EQ_TYPE",
+     "spec": "include EQ_TYPE",
+     "doc": "",
+     "page": "sig/SEMI_RING.md#include-eq_type"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : t",
+     "doc": "Additive identity `0`.\n\n",
+     "page": "sig/SEMI_RING.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : t",
+     "doc": "Multiplicative identity `1`.\n\n",
+     "page": "sig/SEMI_RING.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : t -> bool",
+     "doc": "`isZero a` returns `true` iff `equal (a, zero)`.\n\n",
+     "page": "sig/SEMI_RING.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "isOne",
+     "spec": "val isOne : t -> bool",
+     "doc": "`isOne a` returns `true` iff `equal (a, one)`.\n\n",
+     "page": "sig/SEMI_RING.md#val-isone"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : t * t -> t",
+     "doc": "`add (a, b)` returns `a + b`.\n\n",
+     "page": "sig/SEMI_RING.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : t * t -> t",
+     "doc": "`mul (a, b)` returns `a * b`.\n\n",
+     "page": "sig/SEMI_RING.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : t * IntInf.int -> t",
+     "doc": "`pow (a, n)` returns `a^n` for non-negative `n`.\n\n**Raises** `MathError.Error` if `n < 0`.\n\n",
+     "page": "sig/SEMI_RING.md#val-pow"
+    }
+   ]
+  },
+  "VALUED_FIELD": {
+   "doc": "Discrete valuation field (such as `Q_p` or Laurent series `K((x))`).\n\n",
+   "page": "sig/VALUED_FIELD.md",
+   "members": [
+    {
+     "kind": "include",
+     "name": "FIELD",
+     "spec": "include FIELD",
+     "doc": "",
+     "page": "sig/VALUED_FIELD.md#include-field"
+    },
+    {
+     "kind": "val",
+     "name": "valuation",
+     "spec": "val valuation : t -> int option",
+     "doc": "`valuation a` returns `SOME v` for nonzero `a` and `NONE` for `0` (`+oo`).\n\n",
+     "page": "sig/VALUED_FIELD.md#val-valuation"
+    },
+    {
+     "kind": "val",
+     "name": "precision",
+     "spec": "val precision : t -> int option",
+     "doc": "`precision a` returns the relative precision (in digits/terms) of `a`, or `NONE` if exact.\n\n",
+     "page": "sig/VALUED_FIELD.md#val-precision"
+    }
+   ]
+  },
+  "ZN": {
+   "doc": "Modular integer rings `Z/nZ` with runtime modulus `n >= 1`, Chinese\nRemainder Theorem, centered lifting, and first-class `RingCtx` / `FieldCtx`\nadapters.\n\n**Equivalents** PARI/GP `Mod`, `lift`, `liftint`, `centerlift`, `chinese`,\n`characteristic`; FLINT `fmpz_mod`; SageMath `IntegerModRing`.\n\n",
+   "page": "sig/ZN.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "ring",
+     "spec": "type ring",
+     "doc": "Handle for the residue ring `Z/nZ` (`n >= 1`).\n\n",
+     "page": "sig/ZN.md#type-ring"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elem",
+     "spec": "eqtype elem",
+     "doc": "Canonical residue class in `[0, n)` relative to a `ring`.\n\n",
+     "page": "sig/ZN.md#type-elem"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : IntInf.int -> ring",
+     "doc": "`make n` constructs the residue ring `Z/nZ` for `n >= 1`.\n\n**Raises** `MathError.Error` with `Domain` if `n <= 0`.\n\n**Equivalents** PARI/GP `Mod`; FLINT `fmpz_mod_ctx_init`; SageMath `Zmod`.\n\n",
+     "page": "sig/ZN.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "modulus",
+     "spec": "val modulus : ring -> IntInf.int",
+     "doc": "`modulus r` returns the positive modulus `n` of `r`.\n\n**Equivalents** PARI/GP `characteristic`, `.mod`; SageMath `IntegerModRing.order`.\n\n",
+     "page": "sig/ZN.md#val-modulus"
+    },
+    {
+     "kind": "val",
+     "name": "characteristic",
+     "spec": "val characteristic : ring -> IntInf.int",
+     "doc": "`characteristic r` returns `modulus r` (with `Z/1Z` having characteristic `1`).\n\n",
+     "page": "sig/ZN.md#val-characteristic"
+    },
+    {
+     "kind": "val",
+     "name": "ofInt",
+     "spec": "val ofInt : ring * IntInf.int -> elem",
+     "doc": "`ofInt (r, a)` reduces `a` to its canonical residue in `[0, modulus r)`.\n\n**Equivalents** PARI/GP `Mod(a, n)`; FLINT `fmpz_mod_set_fmpz`.\n\n",
+     "page": "sig/ZN.md#val-ofint"
+    },
+    {
+     "kind": "val",
+     "name": "lift",
+     "spec": "val lift : elem -> IntInf.int",
+     "doc": "`lift x` returns the canonical non-negative representative in `[0, n)`.\n\n**Equivalents** PARI/GP `lift`, `liftint`; SageMath `IntegerMod.lift`.\n\n",
+     "page": "sig/ZN.md#val-lift"
+    },
+    {
+     "kind": "val",
+     "name": "centerLift",
+     "spec": "val centerLift : ring * elem -> IntInf.int",
+     "doc": "`centerLift (r, x)` returns the unique representative in `(-n/2, n/2]`.\n\n**Equivalents** PARI/GP `centerlift`; SageMath `IntegerMod.lift_centered`.\n\n",
+     "page": "sig/ZN.md#val-centerlift"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : ring -> elem",
+     "doc": "`zero r` returns `0 mod n`.\n\n",
+     "page": "sig/ZN.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : ring -> elem",
+     "doc": "`one r` returns `1 mod n`.\n\n",
+     "page": "sig/ZN.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : elem -> bool",
+     "doc": "`isZero x` returns `true` iff `x` represents `0 mod n`.\n\n",
+     "page": "sig/ZN.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : ring * elem * elem -> elem",
+     "doc": "`add (r, a, b)` returns `(a + b) mod n`.\n\n",
+     "page": "sig/ZN.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : ring * elem * elem -> elem",
+     "doc": "`sub (r, a, b)` returns `(a - b) mod n`.\n\n",
+     "page": "sig/ZN.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : ring * elem -> elem",
+     "doc": "`neg (r, a)` returns `(-a) mod n`.\n\n",
+     "page": "sig/ZN.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : ring * elem * elem -> elem",
+     "doc": "`mul (r, a, b)` returns `(a * b) mod n`.\n\n",
+     "page": "sig/ZN.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "invOpt",
+     "spec": "val invOpt : ring * elem -> elem option",
+     "doc": "`invOpt (r, a)` returns `SOME (a^-1 mod n)` if `gcd (a, n) = 1`, or `NONE` otherwise.\n\n",
+     "page": "sig/ZN.md#val-invopt"
+    },
+    {
+     "kind": "val",
+     "name": "divOpt",
+     "spec": "val divOpt : ring * elem * elem -> elem option",
+     "doc": "`divOpt (r, a, b)` returns `SOME (a * b^-1 mod n)` when `b` is a unit, or `NONE`.\n\n",
+     "page": "sig/ZN.md#val-divopt"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : ring * elem * IntInf.int -> elem",
+     "doc": "`pow (r, a, e)` computes `a^e mod n` for any signed integer `e`.\n\n**Raises** `MathError.Error` with `DivByZero` if `e < 0` and `a` is not a unit.\n\n",
+     "page": "sig/ZN.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "chinese",
+     "spec": "val chinese : (ring * elem) * (ring * elem) -> (ring * elem) option",
+     "doc": "`chinese ((r1, a1), (r2, a2))` solves `x = a1 (mod n1)` and `x = a2 (mod n2)`, returning `SOME (Z/lcm, x)` when consistent or `NONE` if incompatible.\n\n**Equivalents** PARI/GP `chinese`; FLINT `fmpz_CRT`; SageMath `crt`; Mathematica `ChineseRemainder`; SymPy `crt`.\n\n",
+     "page": "sig/ZN.md#val-chinese"
+    },
+    {
+     "kind": "val",
+     "name": "chineseList",
+     "spec": "val chineseList : (ring * elem) list -> (ring * elem) option",
+     "doc": "`chineseList eqs` solves a list of simultaneous congruences `(r_i, a_i)`, returning `NONE` if inconsistent.\n\n",
+     "page": "sig/ZN.md#val-chineselist"
+    },
+    {
+     "kind": "val",
+     "name": "ringCtx",
+     "spec": "val ringCtx : ring -> elem RingCtx.ring_ctx",
+     "doc": "`ringCtx r` exposes `Z/nZ` as a first-class `RingCtx.ring_ctx`.\n\n",
+     "page": "sig/ZN.md#val-ringctx"
+    },
+    {
+     "kind": "val",
+     "name": "fieldCtxOpt",
+     "spec": "val fieldCtxOpt : ring -> elem RingCtx.field_ctx option",
+     "doc": "`fieldCtxOpt r` returns `SOME ctx` if `modulus r` is prime (checked via BPSW/trial), else `NONE`.\n\n",
+     "page": "sig/ZN.md#val-fieldctxopt"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MathAlg": "MATH_ALG",
+  "MathAlg.Gf2Field": "FINITE_FIELD",
+  "MathAlg.IntRing": "EUCLIDEAN_DOMAIN",
+  "MathAlg.RatField": "ORDERED_FIELD",
+  "MathBits": "MATH_BITS",
+  "MathBudget": "MATH_BUDGET",
+  "MathData": "MATH_DATA",
+  "MathError": "MATH_ERROR",
+  "PrimeFieldFn": "FINITE_FIELD",
+  "RingCtx": "RING_CTX"
+ }
+}
