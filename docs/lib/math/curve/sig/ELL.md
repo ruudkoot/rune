@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 64 of 64 entries documented |
+| Documentation | 108 of 108 entries documented |
 | Tests | not listed |
 | Source | [lib/math/curve/ell\_sig.sml](../../../../../lib/math/curve/ell_sig.sml) |
 
@@ -43,7 +43,9 @@ isogenies, Tate local/global reduction, and SEA point counting.
 [Generic curve arithmetic over any \`FieldCtx\`](#generic-curve-arithmetic-over-any-fieldctx) &middot;
 [Elliptic curves over \`Q\`](#elliptic-curves-over-q) &middot;
 [Finite fields \`F\_q\`, \`ellap\`, \`ellsea\`, Tate pairing](#finite-fields-fq-ellap-ellsea-tate-pairing) &middot;
-[Number-field curves \`E / K\`](#number-field-curves-e--k)
+[Number-field curves \`E / K\`](#number-field-curves-e--k) &middot;
+[Complex analytic &amp; formal group](#complex-analytic--formal-group) &middot;
+[Heights, BSD, Heegner points, Mordell-Weil 2-descent, and p-adic invariants](#heights-bsd-heegner-points-mordell-weil-2-descent-and-p-adic-invariants)
 
 ## Interface
 
@@ -58,6 +60,16 @@ sig
   type <a href="#type-curve_q">curve_q</a>
   type <a href="#type-curve_nf">curve_nf</a>
   type <a href="#type-curve_ff">curve_ff</a>
+  type <a href="#type-curve_c">curve_c</a>
+  type <a href="#type-curve_padic">curve_padic</a>
+  type <a href="#type-rank_ctx">rank_ctx</a>
+  type <a href="#type-rank_result">rank_result</a> = {
+    <a href="#fld-rank_result.lower">lower</a> : int,
+    <a href="#fld-rank_result.upper">upper</a> : int,
+    <a href="#fld-rank_result.sha2rank">sha2Rank</a> : int,
+    <a href="#fld-rank_result.generators">generators</a> : Rational.t point list,
+    <a href="#fld-rank_result.proven">proven</a> : bool
+  }
   type <a href="#type-local_red">local_red</a> = {
     <a href="#fld-local_red.condexp">condExp</a> : int,
     <a href="#fld-local_red.kodairacode">kodairaCode</a> : string,
@@ -133,6 +145,46 @@ sig
   val <a href="#val-torsnf">torsNf</a> : curve_nf -&gt; {<a href="#fld-torsnf.group">group</a> : AbelianGroup.t, <a href="#fld-torsnf.gens">gens</a> : Nf.elt point list}
   val <a href="#val-localrednf">localRedNf</a> : curve_nf * Nf.prime_ideal -&gt; {<a href="#fld-localrednf.condexp">condExp</a> : int, <a href="#fld-localrednf.kodairacode">kodairaCode</a> : string, <a href="#fld-localrednf.tamagawa">tamagawa</a> : int}
   val <a href="#val-globalrednf">globalRedNf</a> : Bnf.t * curve_nf -&gt; {<a href="#fld-globalrednf.conductor">conductor</a> : Ideal.t, <a href="#fld-globalrednf.tamagawaprod">tamagawaProd</a> : IntInf.int}
+  val <a href="#val-initc">initC</a> : int -&gt; ComplexBall.t weierstrass -&gt; curve_c
+  val <a href="#val-periods">periods</a> : int -&gt; curve_c -&gt; {<a href="#fld-periods.omega1">omega1</a> : ComplexBall.t, <a href="#fld-periods.omega2">omega2</a> : ComplexBall.t, <a href="#fld-periods.area">area</a> : RealBall.t}
+  val <a href="#val-eta">eta</a> : int -&gt; curve_c -&gt; ComplexBall.t * ComplexBall.t
+  val <a href="#val-eisnum">eisNum</a> : int -&gt; curve_c * int * bool -&gt; ComplexBall.t
+  val <a href="#val-wp">wp</a> : int -&gt; curve_c * ComplexBall.t -&gt; ComplexBall.t * ComplexBall.t
+  val <a href="#val-zeta">zeta</a> : int -&gt; curve_c * ComplexBall.t -&gt; ComplexBall.t
+  val <a href="#val-sigma">sigma</a> : int -&gt; curve_c * ComplexBall.t -&gt; ComplexBall.t
+  val <a href="#val-ellj">ellJ</a> : int -&gt; ComplexBall.t -&gt; ComplexBall.t
+  val <a href="#val-pointtoz">pointToZ</a> : int -&gt; curve_c * ComplexBall.t point -&gt; ComplexBall.t
+  val <a href="#val-ztopoint">zToPoint</a> : int -&gt; curve_c * ComplexBall.t -&gt; ComplexBall.t point
+  val <a href="#val-taniyama">taniyama</a> : curve_q * int -&gt; Rational.t PowerSeries.ser * Rational.t PowerSeries.ser
+  val <a href="#val-formaldiff">formalDiff</a> : curve_q * int -&gt; Rational.t PowerSeries.ser
+  val <a href="#val-formallog">formalLog</a> : curve_q * int -&gt; Rational.t PowerSeries.ser
+  val <a href="#val-formalexp">formalExp</a> : curve_q * int -&gt; Rational.t PowerSeries.ser
+  val <a href="#val-formalw">formalW</a> : curve_q * int -&gt; Rational.t PowerSeries.ser
+  val <a href="#val-formalpoint">formalPoint</a> : curve_q * int -&gt; Rational.t PowerSeries.ser * Rational.t PowerSeries.ser
+  val <a href="#val-height">height</a> : int -&gt; curve_q * Rational.t point -&gt; RealBall.t
+  val <a href="#val-bil">bil</a> : int -&gt; curve_q * Rational.t point * Rational.t point -&gt; RealBall.t
+  val <a href="#val-heightmatrix">heightMatrix</a> : int -&gt; curve_q * Rational.t point list -&gt; BallLinAlg.real_mat
+  val <a href="#val-lseriesspec">lSeriesSpec</a> : curve_q -&gt; LSeries.spec
+  val <a href="#val-l1">l1</a> : int -&gt; curve_q * int -&gt; RealBall.t BallAnalysis.approx
+  val <a href="#val-analyticrank">analyticRank</a> : int -&gt; curve_q * RealBall.t option -&gt; {<a href="#fld-analyticrank.rank">rank</a> : int, <a href="#fld-analyticrank.leadingderiv">leadingDeriv</a> : RealBall.t} BallAnalysis.approx
+  val <a href="#val-bsd">bsd</a> : int -&gt; curve_q -&gt; RealBall.t
+  val <a href="#val-moddegree">modDegree</a> : int -&gt; curve_q -&gt; IntInf.int * RealBall.t
+  val <a href="#val-maninconstant">maninConstant</a> : curve_q -&gt; IntInf.int
+  val <a href="#val-heegner">heegner</a> : int -&gt; curve_q -&gt; Rational.t point
+  val <a href="#val-heegnertwist">heegnerTwist</a> : curve_q * IntInf.int option -&gt; IntInf.int
+  val <a href="#val-rankinit">rankInit</a> : curve_q -&gt; rank_ctx
+  val <a href="#val-rank">rank</a> : rank_ctx * int * Rational.t point list -&gt; rank_result
+  val <a href="#val-twocover">twoCover</a> : curve_q * IntPoly.t -&gt; Rational.t point option
+  val <a href="#val-generators">generators</a> : MathData.config * curve_q -&gt; Rational.t point list * RealBall.t
+  val <a href="#val-saturation">saturation</a> : curve_q * Rational.t point list * int -&gt; Rational.t point list * IntInf.int
+  val <a href="#val-ratpoints">ratPoints</a> : curve_q * IntInf.int -&gt; Rational.t point list
+  val <a href="#val-initpadic">initPadic</a> : Padic.field * Padic.t weierstrass * int -&gt; curve_padic
+  val <a href="#val-padicfrobenius">padicFrobenius</a> : curve_q * IntInf.int * int -&gt; Padic.t vector vector
+  val <a href="#val-padics2">padicS2</a> : curve_q * IntInf.int * int -&gt; Padic.t
+  val <a href="#val-padiclog">padicLog</a> : curve_q * IntInf.int * int * Rational.t point -&gt; Padic.t
+  val <a href="#val-padicheight">padicHeight</a> : curve_q * IntInf.int * int * Rational.t point -&gt; Padic.t
+  val <a href="#val-padicheightmatrix">padicHeightMatrix</a> : curve_q * IntInf.int * int * Rational.t point list -&gt; Padic.t vector vector
+  val <a href="#val-padicregulator">padicRegulator</a> : curve_q * IntInf.int * int * Rational.t point list -&gt; Padic.t
 end
 </pre>
 
@@ -207,6 +259,52 @@ type curve_ff
 ```
 
 Precomputed elliptic curve over a finite field `F_q`.
+
+### <a name="type-curve_c"></a>`curve_c`
+
+```sml
+type curve_c
+```
+
+Precomputed elliptic curve over `C`.
+
+### <a name="type-curve_padic"></a>`curve_padic`
+
+```sml
+type curve_padic
+```
+
+Precomputed elliptic curve over `Q_p`.
+
+### <a name="type-rank_ctx"></a>`rank_ctx`
+
+```sml
+type rank_ctx
+```
+
+Precomputed 2-descent context for [`rank`](#val-rank).
+
+### <a name="type-rank_result"></a>`rank_result`
+
+```sml
+type rank_result = {
+  lower : int,
+  upper : int,
+  sha2Rank : int,
+  generators : Rational.t point list,
+  proven : bool
+}
+```
+
+Result of 2-descent Mordell-Weil rank computation.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-rank_result.lower"></a>`lower` | `int` | Proven lower bound on rank `r`. |
+| <a name="fld-rank_result.upper"></a>`upper` | `int` | Upper bound from 2-Selmer minus 2-torsion. |
+| <a name="fld-rank_result.sha2rank"></a>`sha2Rank` | `int` | 2-rank of Sha, i.e. `upper - lower` when proved. |
+| <a name="fld-rank_result.generators"></a>`generators` | `Rational.t point list` | Independent non-torsion rational points found. |
+| <a name="fld-rank_result.proven"></a>`proven` | `bool` | True when `lower = upper`. |
 
 ### <a name="type-local_red"></a>`local_red`
 
@@ -873,6 +971,425 @@ val globalRedNf : Bnf.t * curve_nf -> {conductor : Ideal.t, tamagawaProd : IntIn
 | --- | --- | --- |
 | <a name="fld-globalrednf.conductor"></a>`conductor` | `Ideal.t` |  |
 | <a name="fld-globalrednf.tamagawaprod"></a>`tamagawaProd` | `IntInf.int` |  |
+
+## Complex analytic &amp; formal group
+
+### <a name="val-initc"></a>`initC`
+
+```sml
+val initC : int -> ComplexBall.t weierstrass -> curve_c
+```
+
+`initC prec w` initializes a complex elliptic curve at `prec` bits of precision.
+
+**Equivalents** PARI/GP `ellinit`.
+
+### <a name="val-periods"></a>`periods`
+
+```sml
+val periods : int -> curve_c -> {omega1 : ComplexBall.t, omega2 : ComplexBall.t, area : RealBall.t}
+```
+
+`periods prec e` computes complex lattice periods `{omega1, omega2, area}` with `Im(omega1/omega2) > 0`.
+
+**Equivalents** PARI/GP `ellperiods`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-periods.omega1"></a>`omega1` | `ComplexBall.t` |  |
+| <a name="fld-periods.omega2"></a>`omega2` | `ComplexBall.t` |  |
+| <a name="fld-periods.area"></a>`area` | `RealBall.t` |  |
+
+### <a name="val-eta"></a>`eta`
+
+```sml
+val eta : int -> curve_c -> ComplexBall.t * ComplexBall.t
+```
+
+`eta prec e` computes the quasi-periods `(eta1, eta2)` satisfying Legendre's relation `omega1 * eta2 - omega2 * eta1 = 2 * pi * i`.
+
+**Equivalents** PARI/GP `elleta`.
+
+### <a name="val-eisnum"></a>`eisNum`
+
+```sml
+val eisNum : int -> curve_c * int * bool -> ComplexBall.t
+```
+
+`eisNum prec (e, weight, normalized)` computes the lattice Eisenstein number of even `weight >= 2`; when `normalized` is true, returns `(g2, g3)` for weights `4` and `6`.
+
+**Equivalents** PARI/GP `elleisnum`.
+
+### <a name="val-wp"></a>`wp`
+
+```sml
+val wp : int -> curve_c * ComplexBall.t -> ComplexBall.t * ComplexBall.t
+```
+
+`wp prec (e, z)` computes the Weierstrass elliptic functions `(wp(z), wp'(z))`.
+
+**Equivalents** PARI/GP `ellwp`.
+
+### <a name="val-zeta"></a>`zeta`
+
+```sml
+val zeta : int -> curve_c * ComplexBall.t -> ComplexBall.t
+```
+
+`zeta prec (e, z)` computes the Weierstrass zeta function `zeta(z)`.
+
+**Equivalents** PARI/GP `ellzeta`.
+
+### <a name="val-sigma"></a>`sigma`
+
+```sml
+val sigma : int -> curve_c * ComplexBall.t -> ComplexBall.t
+```
+
+`sigma prec (e, z)` computes the Weierstrass sigma function `sigma(z)`.
+
+**Equivalents** PARI/GP `ellsigma`.
+
+### <a name="val-ellj"></a>`ellJ`
+
+```sml
+val ellJ : int -> ComplexBall.t -> ComplexBall.t
+```
+
+`ellJ prec tau` computes the modular `j`\-invariant `j(tau)` for `Im(tau) > 0`.
+
+**Equivalents** PARI/GP `ellj`.
+
+### <a name="val-pointtoz"></a>`pointToZ`
+
+```sml
+val pointToZ : int -> curve_c * ComplexBall.t point -> ComplexBall.t
+```
+
+`pointToZ prec (e, pt)` maps a point on `e` into the complex torus `C / (Z * omega1 + Z * omega2)`.
+
+**Equivalents** PARI/GP `ellpointtoz`.
+
+### <a name="val-ztopoint"></a>`zToPoint`
+
+```sml
+val zToPoint : int -> curve_c * ComplexBall.t -> ComplexBall.t point
+```
+
+`zToPoint prec (e, z)` maps a complex torus parameter `z` back to an affine or infinity point on `e`.
+
+**Equivalents** PARI/GP `ellztopoint`.
+
+### <a name="val-taniyama"></a>`taniyama`
+
+```sml
+val taniyama : curve_q * int -> Rational.t PowerSeries.ser * Rational.t PowerSeries.ser
+```
+
+`taniyama (e, n)` computes the modular parametrization power series `(X(q), Y(q))` of `e / Q` to precision `n`.
+
+**Equivalents** PARI/GP `elltaniyama`.
+
+### <a name="val-formaldiff"></a>`formalDiff`
+
+```sml
+val formalDiff : curve_q * int -> Rational.t PowerSeries.ser
+```
+
+`formalDiff (e, n)` computes the invariant differential expansion `omega / dt` at `t = -x/y` to precision `n`.
+
+**Equivalents** PARI/GP `ellformaldifferential`.
+
+### <a name="val-formallog"></a>`formalLog`
+
+```sml
+val formalLog : curve_q * int -> Rational.t PowerSeries.ser
+```
+
+`formalLog (e, n)` computes the formal group logarithm series `log_E(t)` to precision `n`.
+
+**Equivalents** PARI/GP `ellformallog`.
+
+### <a name="val-formalexp"></a>`formalExp`
+
+```sml
+val formalExp : curve_q * int -> Rational.t PowerSeries.ser
+```
+
+`formalExp (e, n)` computes the formal group exponential series `exp_E(z)` to precision `n`.
+
+**Equivalents** PARI/GP `ellformalexp`.
+
+### <a name="val-formalw"></a>`formalW`
+
+```sml
+val formalW : curve_q * int -> Rational.t PowerSeries.ser
+```
+
+`formalW (e, n)` computes the formal group series `w(t) = -1/y` to order `n`.
+
+**Equivalents** PARI/GP `ellformalw`.
+
+### <a name="val-formalpoint"></a>`formalPoint`
+
+```sml
+val formalPoint : curve_q * int -> Rational.t PowerSeries.ser * Rational.t PowerSeries.ser
+```
+
+`formalPoint (e, n)` computes `(x(t), y(t))` in the formal group parameter `t = -x/y` to order `n`.
+
+**Equivalents** PARI/GP `ellformalpoint`.
+
+## Heights, BSD, Heegner points, Mordell-Weil 2-descent, and p-adic invariants
+
+### <a name="val-height"></a>`height`
+
+```sml
+val height : int -> curve_q * Rational.t point -> RealBall.t
+```
+
+`height prec (e, pt)` computes the canonical Neron-Tate height `h^(pt)` of `pt` in `E(Q)`.
+
+**Equivalents** PARI/GP `ellheight`.
+
+### <a name="val-bil"></a>`bil`
+
+```sml
+val bil : int -> curve_q * Rational.t point * Rational.t point -> RealBall.t
+```
+
+`bil prec (e, p, q)` computes the Neron-Tate bilinear height pairing `<p, q>`.
+
+**Equivalents** PARI/GP `ellbil`.
+
+### <a name="val-heightmatrix"></a>`heightMatrix`
+
+```sml
+val heightMatrix : int -> curve_q * Rational.t point list -> BallLinAlg.real_mat
+```
+
+`heightMatrix prec (e, pts)` computes the Neron-Tate regulator height matrix of `pts`.
+
+**Equivalents** PARI/GP `ellheightmatrix`.
+
+### <a name="val-lseriesspec"></a>`lSeriesSpec`
+
+```sml
+val lSeriesSpec : curve_q -> LSeries.spec
+```
+
+`lSeriesSpec e` constructs the [`LSeries.spec`](../../realinf/sig/L_SERIES.md#type-spec) of `L(E, s)` for `e / Q`.
+
+**Equivalents** PARI/GP `elllseries`.
+
+### <a name="val-l1"></a>`l1`
+
+```sml
+val l1 : int -> curve_q * int -> RealBall.t BallAnalysis.approx
+```
+
+`l1 prec (e, derivOrder)` evaluates `L^(derivOrder)(E, 1)`.
+
+**Equivalents** PARI/GP `ellL1`.
+
+### <a name="val-analyticrank"></a>`analyticRank`
+
+```sml
+val analyticRank : int -> curve_q * RealBall.t option -> {rank : int, leadingDeriv : RealBall.t} BallAnalysis.approx
+```
+
+`analyticRank prec (e, epsOpt)` computes the analytic rank `r` and leading derivative `L^(r)(E, 1)`.
+
+**Equivalents** PARI/GP `ellanalyticrank`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-analyticrank.rank"></a>`rank` | `int` |  |
+| <a name="fld-analyticrank.leadingderiv"></a>`leadingDeriv` | `RealBall.t` |  |
+
+### <a name="val-bsd"></a>`bsd`
+
+```sml
+val bsd : int -> curve_q -> RealBall.t
+```
+
+`bsd prec e` computes the BSD constant `Omega * prod c_p / |E(Q)_tors|^2` (predicting `|Sha| * R` when paired with `L^(r)(E, 1) / r!`).
+
+**Equivalents** PARI/GP `ellbsd`.
+
+### <a name="val-moddegree"></a>`modDegree`
+
+```sml
+val modDegree : int -> curve_q -> IntInf.int * RealBall.t
+```
+
+`modDegree prec e` computes the modular degree `deg(phi_E)` of `e / Q` and its real error indicator.
+
+**Equivalents** PARI/GP `ellmoddegree`.
+
+### <a name="val-maninconstant"></a>`maninConstant`
+
+```sml
+val maninConstant : curve_q -> IntInf.int
+```
+
+`maninConstant e` computes the Manin constant `c_E` of `e / Q`.
+
+**Equivalents** PARI/GP `ellmaninconstant`.
+
+### <a name="val-heegner"></a>`heegner`
+
+```sml
+val heegner : int -> curve_q -> Rational.t point
+```
+
+`heegner prec e` computes a non-torsion rational point of analytic-rank-1 curve `e / Q` via Heegner points.
+
+**Equivalents** PARI/GP `ellheegner`.
+
+### <a name="val-heegnertwist"></a>`heegnerTwist`
+
+```sml
+val heegnerTwist : curve_q * IntInf.int option -> IntInf.int
+```
+
+`heegnerTwist (e, discBound)` finds a suitable Heegner fundamental discriminant `D < 0` for `e`.
+
+**Equivalents** PARI/GP `ellheegnertwist`.
+
+### <a name="val-rankinit"></a>`rankInit`
+
+```sml
+val rankInit : curve_q -> rank_ctx
+```
+
+`rankInit e` initializes 2-descent data for `e / Q`.
+
+**Equivalents** PARI/GP `ellrankinit`.
+
+### <a name="val-rank"></a>`rank`
+
+```sml
+val rank : rank_ctx * int * Rational.t point list -> rank_result
+```
+
+`rank (ctx, effort, knownPts)` performs 2-descent to bound/prove the Mordell-Weil rank and find independent points.
+
+**Equivalents** PARI/GP `ellrank`.
+
+### <a name="val-twocover"></a>`twoCover`
+
+```sml
+val twoCover : curve_q * IntPoly.t -> Rational.t point option
+```
+
+`twoCover (e, quartic)` computes a rational point on a 2-cover quartic `y^2 = g(x)` if found within effort bound.
+
+**Equivalents** PARI/GP `ell2cover`.
+
+Also in the [top-level environment](../top-level.md): `twoCover`.
+
+### <a name="val-generators"></a>`generators`
+
+```sml
+val generators : MathData.config * curve_q -> Rational.t point list * RealBall.t
+```
+
+`generators (dataCfg, e)` computes Mordell-Weil generators of `e / Q` using `elldata` or 2-descent + Heegner + saturation.
+
+**Equivalents** PARI/GP `ellgenerators`.
+
+### <a name="val-saturation"></a>`saturation`
+
+```sml
+val saturation : curve_q * Rational.t point list * int -> Rational.t point list * IntInf.int
+```
+
+`saturation (e, pts, maxPrime)` saturates independent points `pts` in `E(Q)` at all primes `<= maxPrime`, returning `(gens, index)`.
+
+**Equivalents** PARI/GP `ellsaturation`.
+
+### <a name="val-ratpoints"></a>`ratPoints`
+
+```sml
+val ratPoints : curve_q * IntInf.int -> Rational.t point list
+```
+
+`ratPoints (e, heightBound)` searches for all rational points on `e` of naive `x`\-height `<= heightBound`.
+
+**Equivalents** PARI/GP `ellratpoints`.
+
+Also in the [top-level environment](../top-level.md): `ratPoints`.
+
+### <a name="val-initpadic"></a>`initPadic`
+
+```sml
+val initPadic : Padic.field * Padic.t weierstrass * int -> curve_padic
+```
+
+`initPadic (f, w, relPrec)` initializes a `p`\-adic elliptic curve over `Q_p` with precision `relPrec`.
+
+**Equivalents** PARI/GP `ellinit`.
+
+### <a name="val-padicfrobenius"></a>`padicFrobenius`
+
+```sml
+val padicFrobenius : curve_q * IntInf.int * int -> Padic.t vector vector
+```
+
+`padicFrobenius (e, p, prec)` computes the Monsky-Washnitzer Frobenius matrix on `H^1_dR(E / Q_p)`.
+
+**Equivalents** PARI/GP `ellpadicfrobenius`.
+
+### <a name="val-padics2"></a>`padicS2`
+
+```sml
+val padicS2 : curve_q * IntInf.int * int -> Padic.t
+```
+
+`padicS2 (e, p, prec)` computes the `p`\-adic slope parameter `s_2` for the canonical `p`\-adic height.
+
+**Equivalents** PARI/GP `ellpadics2`.
+
+### <a name="val-padiclog"></a>`padicLog`
+
+```sml
+val padicLog : curve_q * IntInf.int * int * Rational.t point -> Padic.t
+```
+
+`padicLog (e, p, prec, pt)` computes the `p`\-adic formal group logarithm of `pt` in `E(Q)`.
+
+**Equivalents** PARI/GP `ellpadiclog`.
+
+### <a name="val-padicheight"></a>`padicHeight`
+
+```sml
+val padicHeight : curve_q * IntInf.int * int * Rational.t point -> Padic.t
+```
+
+`padicHeight (e, p, prec, pt)` computes the cyclotomic Mazur-Tate `p`\-adic canonical height `h_p(pt)`.
+
+**Equivalents** PARI/GP `ellpadicheight`.
+
+### <a name="val-padicheightmatrix"></a>`padicHeightMatrix`
+
+```sml
+val padicHeightMatrix : curve_q * IntInf.int * int * Rational.t point list -> Padic.t vector vector
+```
+
+`padicHeightMatrix (e, p, prec, pts)` computes the `p`\-adic height pairing matrix of `pts`.
+
+**Equivalents** PARI/GP `ellpadicheightmatrix`.
+
+### <a name="val-padicregulator"></a>`padicRegulator`
+
+```sml
+val padicRegulator : curve_q * IntInf.int * int * Rational.t point list -> Padic.t
+```
+
+`padicRegulator (e, p, prec, pts)` computes the `p`\-adic regulator determinant of `pts`.
+
+**Equivalents** PARI/GP `ellpadicregulator`.
 
 ---
 

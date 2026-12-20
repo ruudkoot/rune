@@ -1,9 +1,10 @@
 # Elliptic &amp; Hyperelliptic Curves
 
-Elliptic curves over `Q`, number fields `K`, finite fields `F_q`, and generic
-`RingCtx.field_ctx` domains in pure Standard ML '97 over Rune's GMP-backed
-`IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`, `lib/math/nt`,
-`lib/math/poly`, `lib/math/linalg`, and `lib/math/nf`.
+Elliptic curves over `Q`, number fields `K`, finite fields `F_q`, `C`, `Q_p`,
+and generic `RingCtx.field_ctx` domains in pure Standard ML '97 over Rune's
+GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/compress`,
+`lib/math/algebra`, `lib/math/nt`, `lib/math/poly`, `lib/math/padic`,
+`lib/math/linalg`, `lib/math/realinf`, and `lib/math/nf`.
 
 \#\# Modules
 
@@ -18,13 +19,26 @@ Elliptic curves over `Q`, number fields `K`, finite fields `F_q`, and generic
   `isIsomQ`, `isCmQ`, `isomatQ`, `isotreeQ`), finite-field curves and SEA
   point counting (`initFf`, `cardFf`, `traceFf`, `charPolyFf`, `groupFf`,
   `logFf`, `tatePairingFf`, `isSupersingularFf`, `supersingularJ`, `ap`, `ak`,
-  `an`, `modularEqn`), and curves over number fields (`initNf`, `torsNf`,
-  `localRedNf`, `globalRedNf`).
+  `an`, `modularEqn`), curves over number fields (`initNf`, `torsNf`,
+  `localRedNf`, `globalRedNf`), complex analytic and formal group
+  functions (`initC`, `periods`, `eta`, `eisNum`, `wp`, `zeta`, `sigma`,
+  `ellJ`, `pointToZ`, `zToPoint`, `taniyama`, `formalDiff`, `formalLog`,
+  `formalExp`, `formalW`, `formalPoint`), canonical heights, BSD, Heegner
+  points, and 2-descent (`height`, `bil`, `heightMatrix`, `lSeriesSpec`, `l1`,
+  `analyticRank`, `bsd`, `modDegree`, `maninConstant`, `heegner`,
+  `heegnerTwist`, `rankInit`, `rank`, [`twoCover`](sig/ELL.md#val-twocover), `generators`, `saturation`,
+  [`ratPoints`](sig/ELL.md#val-ratpoints)), and `p`\-adic curves and heights (`initPadic`, `padicFrobenius`,
+  `padicS2`, `padicLog`, `padicHeight`, `padicHeightMatrix`,
+  `padicRegulator`).
+- [`EllDb`](str/EllDb.md) ([`ELL_DB`](sig/ELL_DB.md)): Cremona elliptic curve database lookup and streaming
+  (`convertName`, `formatName`, `identify`, `searchByName`,
+  `searchByConductor`, `forEll`), with built-in Cremona tables for
+  conductors `N <= 100` and PARI `elldata` file loading.
 
 \#\# Quick start
 
 ```sml
-(* Load via `rune --library rational --library random --library math/algebra --library math/nt --library math/poly --library math/linalg --library math/nf --library math/curve` *)
+(* Load via `rune --library rational --library random --library math/algebra --library math/nt --library math/poly --library math/padic --library math/linalg --library math/realinf --library math/nf --library math/curve` *)
 val w = {a1 = Rational.zero, a2 = Rational.fromInt (~1),
          a3 = Rational.one, a4 = Rational.fromInt (~10),
          a6 = Rational.fromInt (~20)}
@@ -32,6 +46,7 @@ val e = Ell.initQ {model = w, prec = 128}
 val gr = Ell.globalRed e     (* conductor = 11 *)
 val tr = Ell.torsQ e         (* Z/5Z *)
 val ap101 = Ell.ap (e, IntInf.fromInt 101)
+val dbEntry = EllDb.searchByName (MathData.defaultConfig, "37a1")
 ```
 
 [How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
@@ -41,6 +56,7 @@ val ap101 = Ell.ap (e, IntInf.fromInt 101)
 | Signature |  |
 | --- | --- |
 | [`ELL`](sig/ELL.md) | Elliptic curves over `Q`, number fields `K`, finite fields `F_q`, and generic `FieldCtx` domains: Weierstrass models, group law, torsion, pairings, Velu isogenies, Tate local/global reduction, and SEA point counting. |
+| [`ELL_DB`](sig/ELL_DB.md) | Cremona elliptic curve database: name conversion, lookup by label or conductor, curve identification, and streaming iteration. |
 
 ---
 

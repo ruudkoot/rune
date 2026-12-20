@@ -2397,7 +2397,7 @@ struct
     | "math/linalg" => ["rational", "math/algebra", "math/nt", "math/poly", "math/realinf"]
     | "math/nf" => ["rational", "random", "math/algebra", "math/nt", "math/poly", "math/linalg", "math/realinf"]
     | "math/csa" => ["rational", "random", "math/algebra", "math/nt", "math/poly", "math/linalg", "math/nf"]
-    | "math/curve" => ["rational", "random", "math/algebra", "math/nt", "math/poly", "math/linalg", "math/nf"]
+    | "math/curve" => ["rational", "random", "compress", "math/algebra", "math/nt", "math/poly", "math/padic", "math/linalg", "math/realinf", "math/nf"]
     | "compat/pari" => ["rational", "random", "math/algebra", "math/realinf", "math/nt", "math/poly", "math/padic", "math/linalg"]
     | "math/float" => ["collections"]
     | "math/stats" => ["collections", "math/float"]

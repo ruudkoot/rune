@@ -39,6 +39,24 @@ sig
   (* Precomputed elliptic curve over a finite field `F_q`. *)
   type curve_ff
 
+  (* Precomputed elliptic curve over `C`. *)
+  type curve_c
+
+  (* Precomputed elliptic curve over `Q_p`. *)
+  type curve_padic
+
+  (* Precomputed 2-descent context for `rank`. *)
+  type rank_ctx
+
+  (* Result of 2-descent Mordell-Weil rank computation. *)
+  type rank_result = {
+    lower : int,                        (* Proven lower bound on rank `r`. *)
+    upper : int,                        (* Upper bound from 2-Selmer minus 2-torsion. *)
+    sha2Rank : int,                     (* 2-rank of Sha, i.e. `upper - lower` when proved. *)
+    generators : Rational.t point list, (* Independent non-torsion rational points found. *)
+    proven : bool                       (* True when `lower = upper`. *)
+  }
+
   (* Tate local reduction data at a prime `p` (`elllocalred`). *)
   type local_red = {
     condExp : int,             (* Exponent `f_p` of `p` in conductor `N`. *)
@@ -341,4 +359,208 @@ sig
 
   (* `globalRedNf (b, e)` computes conductor ideal and global reduction over `Bnf.t`. *)
   val globalRedNf : Bnf.t * curve_nf -> {conductor : Ideal.t, tamagawaProd : IntInf.int}
+
+  (* ---- Complex analytic & formal group ---- *)
+
+  (* `initC prec w` initializes a complex elliptic curve at `prec` bits of precision.
+
+     Equivalents: PARI/GP `ellinit`. *)
+  val initC : int -> ComplexBall.t weierstrass -> curve_c
+
+  (* `periods prec e` computes complex lattice periods `{omega1, omega2, area}` with `Im(omega1/omega2) > 0`.
+
+     Equivalents: PARI/GP `ellperiods`. *)
+  val periods : int -> curve_c -> {omega1 : ComplexBall.t, omega2 : ComplexBall.t, area : RealBall.t}
+
+  (* `eta prec e` computes the quasi-periods `(eta1, eta2)` satisfying Legendre's relation `omega1 * eta2 - omega2 * eta1 = 2 * pi * i`.
+
+     Equivalents: PARI/GP `elleta`. *)
+  val eta : int -> curve_c -> ComplexBall.t * ComplexBall.t
+
+  (* `eisNum prec (e, weight, normalized)` computes the lattice Eisenstein number of even `weight >= 2`; when `normalized` is true, returns `(g2, g3)` for weights `4` and `6`.
+
+     Equivalents: PARI/GP `elleisnum`. *)
+  val eisNum : int -> curve_c * int * bool -> ComplexBall.t
+
+  (* `wp prec (e, z)` computes the Weierstrass elliptic functions `(wp(z), wp'(z))`.
+
+     Equivalents: PARI/GP `ellwp`. *)
+  val wp : int -> curve_c * ComplexBall.t -> ComplexBall.t * ComplexBall.t
+
+  (* `zeta prec (e, z)` computes the Weierstrass zeta function `zeta(z)`.
+
+     Equivalents: PARI/GP `ellzeta`. *)
+  val zeta : int -> curve_c * ComplexBall.t -> ComplexBall.t
+
+  (* `sigma prec (e, z)` computes the Weierstrass sigma function `sigma(z)`.
+
+     Equivalents: PARI/GP `ellsigma`. *)
+  val sigma : int -> curve_c * ComplexBall.t -> ComplexBall.t
+
+  (* `ellJ prec tau` computes the modular `j`-invariant `j(tau)` for `Im(tau) > 0`.
+
+     Equivalents: PARI/GP `ellj`. *)
+  val ellJ : int -> ComplexBall.t -> ComplexBall.t
+
+  (* `pointToZ prec (e, pt)` maps a point on `e` into the complex torus `C / (Z * omega1 + Z * omega2)`.
+
+     Equivalents: PARI/GP `ellpointtoz`. *)
+  val pointToZ : int -> curve_c * ComplexBall.t point -> ComplexBall.t
+
+  (* `zToPoint prec (e, z)` maps a complex torus parameter `z` back to an affine or infinity point on `e`.
+
+     Equivalents: PARI/GP `ellztopoint`. *)
+  val zToPoint : int -> curve_c * ComplexBall.t -> ComplexBall.t point
+
+  (* `taniyama (e, n)` computes the modular parametrization power series `(X(q), Y(q))` of `e / Q` to precision `n`.
+
+     Equivalents: PARI/GP `elltaniyama`. *)
+  val taniyama : curve_q * int -> Rational.t PowerSeries.ser * Rational.t PowerSeries.ser
+
+  (* `formalDiff (e, n)` computes the invariant differential expansion `omega / dt` at `t = -x/y` to precision `n`.
+
+     Equivalents: PARI/GP `ellformaldifferential`. *)
+  val formalDiff : curve_q * int -> Rational.t PowerSeries.ser
+
+  (* `formalLog (e, n)` computes the formal group logarithm series `log_E(t)` to precision `n`.
+
+     Equivalents: PARI/GP `ellformallog`. *)
+  val formalLog : curve_q * int -> Rational.t PowerSeries.ser
+
+  (* `formalExp (e, n)` computes the formal group exponential series `exp_E(z)` to precision `n`.
+
+     Equivalents: PARI/GP `ellformalexp`. *)
+  val formalExp : curve_q * int -> Rational.t PowerSeries.ser
+
+  (* `formalW (e, n)` computes the formal group series `w(t) = -1/y` to order `n`.
+
+     Equivalents: PARI/GP `ellformalw`. *)
+  val formalW : curve_q * int -> Rational.t PowerSeries.ser
+
+  (* `formalPoint (e, n)` computes `(x(t), y(t))` in the formal group parameter `t = -x/y` to order `n`.
+
+     Equivalents: PARI/GP `ellformalpoint`. *)
+  val formalPoint : curve_q * int -> Rational.t PowerSeries.ser * Rational.t PowerSeries.ser
+
+  (* ---- Heights, BSD, Heegner points, Mordell-Weil 2-descent, and p-adic invariants ---- *)
+
+  (* `height prec (e, pt)` computes the canonical Neron-Tate height `h^(pt)` of `pt` in `E(Q)`.
+
+     Equivalents: PARI/GP `ellheight`. *)
+  val height : int -> curve_q * Rational.t point -> RealBall.t
+
+  (* `bil prec (e, p, q)` computes the Neron-Tate bilinear height pairing `<p, q>`.
+
+     Equivalents: PARI/GP `ellbil`. *)
+  val bil : int -> curve_q * Rational.t point * Rational.t point -> RealBall.t
+
+  (* `heightMatrix prec (e, pts)` computes the Neron-Tate regulator height matrix of `pts`.
+
+     Equivalents: PARI/GP `ellheightmatrix`. *)
+  val heightMatrix : int -> curve_q * Rational.t point list -> BallLinAlg.real_mat
+
+  (* `lSeriesSpec e` constructs the `LSeries.spec` of `L(E, s)` for `e / Q`.
+
+     Equivalents: PARI/GP `elllseries`. *)
+  val lSeriesSpec : curve_q -> LSeries.spec
+
+  (* `l1 prec (e, derivOrder)` evaluates `L^(derivOrder)(E, 1)`.
+
+     Equivalents: PARI/GP `ellL1`. *)
+  val l1 : int -> curve_q * int -> RealBall.t BallAnalysis.approx
+
+  (* `analyticRank prec (e, epsOpt)` computes the analytic rank `r` and leading derivative `L^(r)(E, 1)`.
+
+     Equivalents: PARI/GP `ellanalyticrank`. *)
+  val analyticRank : int -> curve_q * RealBall.t option -> {rank : int, leadingDeriv : RealBall.t} BallAnalysis.approx
+
+  (* `bsd prec e` computes the BSD constant `Omega * prod c_p / |E(Q)_tors|^2` (predicting `|Sha| * R` when paired with `L^(r)(E, 1) / r!`).
+
+     Equivalents: PARI/GP `ellbsd`. *)
+  val bsd : int -> curve_q -> RealBall.t
+
+  (* `modDegree prec e` computes the modular degree `deg(phi_E)` of `e / Q` and its real error indicator.
+
+     Equivalents: PARI/GP `ellmoddegree`. *)
+  val modDegree : int -> curve_q -> IntInf.int * RealBall.t
+
+  (* `maninConstant e` computes the Manin constant `c_E` of `e / Q`.
+
+     Equivalents: PARI/GP `ellmaninconstant`. *)
+  val maninConstant : curve_q -> IntInf.int
+
+  (* `heegner prec e` computes a non-torsion rational point of analytic-rank-1 curve `e / Q` via Heegner points.
+
+     Equivalents: PARI/GP `ellheegner`. *)
+  val heegner : int -> curve_q -> Rational.t point
+
+  (* `heegnerTwist (e, discBound)` finds a suitable Heegner fundamental discriminant `D < 0` for `e`.
+
+     Equivalents: PARI/GP `ellheegnertwist`. *)
+  val heegnerTwist : curve_q * IntInf.int option -> IntInf.int
+
+  (* `rankInit e` initializes 2-descent data for `e / Q`.
+
+     Equivalents: PARI/GP `ellrankinit`. *)
+  val rankInit : curve_q -> rank_ctx
+
+  (* `rank (ctx, effort, knownPts)` performs 2-descent to bound/prove the Mordell-Weil rank and find independent points.
+
+     Equivalents: PARI/GP `ellrank`. *)
+  val rank : rank_ctx * int * Rational.t point list -> rank_result
+
+  (* `twoCover (e, quartic)` computes a rational point on a 2-cover quartic `y^2 = g(x)` if found within effort bound.
+
+     Equivalents: PARI/GP `ell2cover`. *)
+  val twoCover : curve_q * IntPoly.t -> Rational.t point option
+
+  (* `generators (dataCfg, e)` computes Mordell-Weil generators of `e / Q` using `elldata` or 2-descent + Heegner + saturation.
+
+     Equivalents: PARI/GP `ellgenerators`. *)
+  val generators : MathData.config * curve_q -> Rational.t point list * RealBall.t
+
+  (* `saturation (e, pts, maxPrime)` saturates independent points `pts` in `E(Q)` at all primes `<= maxPrime`, returning `(gens, index)`.
+
+     Equivalents: PARI/GP `ellsaturation`. *)
+  val saturation : curve_q * Rational.t point list * int -> Rational.t point list * IntInf.int
+
+  (* `ratPoints (e, heightBound)` searches for all rational points on `e` of naive `x`-height `<= heightBound`.
+
+     Equivalents: PARI/GP `ellratpoints`. *)
+  val ratPoints : curve_q * IntInf.int -> Rational.t point list
+
+  (* `initPadic (f, w, relPrec)` initializes a `p`-adic elliptic curve over `Q_p` with precision `relPrec`.
+
+     Equivalents: PARI/GP `ellinit`. *)
+  val initPadic : Padic.field * Padic.t weierstrass * int -> curve_padic
+
+  (* `padicFrobenius (e, p, prec)` computes the Monsky-Washnitzer Frobenius matrix on `H^1_dR(E / Q_p)`.
+
+     Equivalents: PARI/GP `ellpadicfrobenius`. *)
+  val padicFrobenius : curve_q * IntInf.int * int -> Padic.t vector vector
+
+  (* `padicS2 (e, p, prec)` computes the `p`-adic slope parameter `s_2` for the canonical `p`-adic height.
+
+     Equivalents: PARI/GP `ellpadics2`. *)
+  val padicS2 : curve_q * IntInf.int * int -> Padic.t
+
+  (* `padicLog (e, p, prec, pt)` computes the `p`-adic formal group logarithm of `pt` in `E(Q)`.
+
+     Equivalents: PARI/GP `ellpadiclog`. *)
+  val padicLog : curve_q * IntInf.int * int * Rational.t point -> Padic.t
+
+  (* `padicHeight (e, p, prec, pt)` computes the cyclotomic Mazur-Tate `p`-adic canonical height `h_p(pt)`.
+
+     Equivalents: PARI/GP `ellpadicheight`. *)
+  val padicHeight : curve_q * IntInf.int * int * Rational.t point -> Padic.t
+
+  (* `padicHeightMatrix (e, p, prec, pts)` computes the `p`-adic height pairing matrix of `pts`.
+
+     Equivalents: PARI/GP `ellpadicheightmatrix`. *)
+  val padicHeightMatrix : curve_q * IntInf.int * int * Rational.t point list -> Padic.t vector vector
+
+  (* `padicRegulator (e, p, prec, pts)` computes the `p`-adic regulator determinant of `pts`.
+
+     Equivalents: PARI/GP `ellpadicregulator`. *)
+  val padicRegulator : curve_q * IntInf.int * int * Rational.t point list -> Padic.t
 end

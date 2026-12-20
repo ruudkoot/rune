@@ -15,6 +15,7 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Ell`](str/Ell.md) | :> | [`ELL`](sig/ELL.md) |  |  | [lib/math/curve/ell.sml](../../../../lib/math/curve/ell.sml) |
+| [`EllDb`](str/EllDb.md) | :> | [`ELL_DB`](sig/ELL_DB.md) |  |  | [lib/math/curve/ell\_db.sml](../../../../lib/math/curve/ell_db.sml) |
 
 ---
 
