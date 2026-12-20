@@ -1,0 +1,4 @@
+libraries binary binfmt end
+files
+  mini_linker_and_relocator.sml
+end

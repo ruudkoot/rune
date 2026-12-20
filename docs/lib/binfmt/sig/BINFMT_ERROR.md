@@ -1,0 +1,158 @@
+# signature BINFMT_ERROR
+
+[Executable, Object, Static Archive, and Debug/Unwind Binary Formats](../README.md) &rsaquo; Compiler and languages &rsaquo; **BINFMT_ERROR**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 6 of 6 entries documented |
+| Tests | not listed |
+| Source | [lib/binfmt/binfmt\_error\_sig.sml](../../../../lib/binfmt/binfmt_error_sig.sml) |
+
+## Synopsis
+
+```sml
+signature BINFMT_ERROR
+structure BinfmtError :> BINFMT_ERROR
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`BinfmtError`](../str/BinfmtError.md) | Structured error diagnostics for lib/binfmt (docs/plans/lib/binfmt.md, M2). | [lib/binfmt/binfmt\_error.sml](../../../../lib/binfmt/binfmt_error.sml) |
+
+Structured error diagnostics for `lib/binfmt`.
+
+## Interface
+
+<pre>
+signature BINFMT_ERROR =
+sig
+  datatype <a href="#type-kind">kind</a> =
+      <a href="#con-invalidmagic">InvalidMagic</a>
+    | <a href="#con-unsupportedformat">UnsupportedFormat</a>
+    | <a href="#con-unsupportedarch">UnsupportedArch</a>
+    | <a href="#con-invalidheader">InvalidHeader</a>
+    | <a href="#con-invalidsection">InvalidSection</a>
+    | <a href="#con-invalidsegment">InvalidSegment</a>
+    | <a href="#con-invalidsymbol">InvalidSymbol</a>
+    | <a href="#con-invalidrelocation">InvalidRelocation</a>
+    | <a href="#con-invalidarchive">InvalidArchive</a>
+    | <a href="#con-invaliddwarf">InvalidDwarf</a>
+    | <a href="#con-truncateddata">TruncatedData</a>
+    | <a href="#con-limitexceeded">LimitExceeded</a>
+    | <a href="#con-relocationoverflow">RelocationOverflow</a>
+    | <a href="#con-checksummismatch">ChecksumMismatch</a>
+  type <a href="#type-detail">detail</a> = {
+    <a href="#fld-detail.kind">kind</a> : kind,
+    <a href="#fld-detail.code">code</a> : string,
+    <a href="#fld-detail.offset">offset</a> : int option,
+    <a href="#fld-detail.message">message</a> : string
+  }
+  exception <a href="#exn-error">Error</a> of detail
+  val <a href="#val-fail">fail</a> : kind * string * string -&gt; 'a
+  val <a href="#val-failat">failAt</a> : kind * string * int option * string -&gt; 'a
+  val <a href="#val-tostring">toString</a> : detail -&gt; string
+end
+</pre>
+
+### <a name="type-kind"></a>`kind`
+
+```sml
+datatype kind =
+    InvalidMagic
+  | UnsupportedFormat
+  | UnsupportedArch
+  | InvalidHeader
+  | InvalidSection
+  | InvalidSegment
+  | InvalidSymbol
+  | InvalidRelocation
+  | InvalidArchive
+  | InvalidDwarf
+  | TruncatedData
+  | LimitExceeded
+  | RelocationOverflow
+  | ChecksumMismatch
+```
+
+Diagnostic error category across ELF, PE/COFF, Mach-O, ar, DWARF, and WASM codecs.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-invalidmagic"></a>`InvalidMagic` |  |  |
+| <a name="con-unsupportedformat"></a>`UnsupportedFormat` |  |  |
+| <a name="con-unsupportedarch"></a>`UnsupportedArch` |  |  |
+| <a name="con-invalidheader"></a>`InvalidHeader` |  |  |
+| <a name="con-invalidsection"></a>`InvalidSection` |  |  |
+| <a name="con-invalidsegment"></a>`InvalidSegment` |  |  |
+| <a name="con-invalidsymbol"></a>`InvalidSymbol` |  |  |
+| <a name="con-invalidrelocation"></a>`InvalidRelocation` |  |  |
+| <a name="con-invalidarchive"></a>`InvalidArchive` |  |  |
+| <a name="con-invaliddwarf"></a>`InvalidDwarf` |  |  |
+| <a name="con-truncateddata"></a>`TruncatedData` |  |  |
+| <a name="con-limitexceeded"></a>`LimitExceeded` |  |  |
+| <a name="con-relocationoverflow"></a>`RelocationOverflow` |  |  |
+| <a name="con-checksummismatch"></a>`ChecksumMismatch` |  |  |
+
+### <a name="type-detail"></a>`detail`
+
+```sml
+type detail = {
+  kind : kind,
+  code : string,
+  offset : int option,
+  message : string
+}
+```
+
+Structured diagnostic payload carried by [`Error`](#exn-error).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-detail.kind"></a>`kind` | `kind` |  |
+| <a name="fld-detail.code"></a>`code` | `string` |  |
+| <a name="fld-detail.offset"></a>`offset` | `int option` |  |
+| <a name="fld-detail.message"></a>`message` | `string` |  |
+
+### <a name="exn-error"></a>`Error`
+
+```sml
+exception Error of detail
+```
+
+Raised on malformed binary formats, relocation overflows, or resource limit violations.
+
+### <a name="val-fail"></a>`fail`
+
+```sml
+val fail : kind * string * string -> 'a
+```
+
+`fail (kind, code, msg)` raises [`Error`](#exn-error) without a byte offset.
+
+### <a name="val-failat"></a>`failAt`
+
+```sml
+val failAt : kind * string * int option * string -> 'a
+```
+
+`failAt (kind, code, off, msg)` raises [`Error`](#exn-error) at byte offset `off`.
+
+### <a name="val-tostring"></a>`toString`
+
+```sml
+val toString : detail -> string
+```
+
+`toString detail` formats a human-readable diagnostic line.
+
+**Example** `String.isSubstring "ELF" (BinfmtError.toString {kind = BinfmtError.InvalidMagic, code = "ELF-MAG", offset = SOME 0, message = "bad magic"})`
+
+## See also
+
+[`BINFMT_LIMITS`](../sig/BINFMT_LIMITS.md), [`BINFMT_OBJ`](../sig/BINFMT_OBJ.md)
+
+---
+
+<sub>Generated by runedoc from lib/binfmt/binfmt\_error\_sig.sml; do not edit.</sub>

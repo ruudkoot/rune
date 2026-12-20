@@ -1,0 +1,4 @@
+libraries binary json binfmt end
+files
+  inspect_self_binary.sml
+end

@@ -1,0 +1,4 @@
+libraries binary binfmt end
+files
+  cross_platform_objects.sml
+end
