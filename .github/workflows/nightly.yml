@@ -16,7 +16,10 @@
 #   outside oracles (the other Prologs and Schemes, the Python, image, font
 #   and SVG libraries), each test run once more when it fails
 #   (docs/testing.md, Flaky tests); their failure fails none of the jobs
-#   rune;
+#   rune. MLton and Poly/ML must build Rune: a failure of their builds of
+#   the compiler is a defect to fix. SML/NJ's and MLKit's jobs, and cross's
+#   use of them, stay while their builds work and go when one breaks (the
+#   owner's rule, 2026-12-20; docs/building.md);
 # - compiler-mutants: the mutants of the compiler and of the cache, in
 #   four shards;
 # - sdl: headless SDL and the shared Win32 behaviour;
@@ -326,7 +329,9 @@ jobs:
   # install is an error, not a skip. The job makes what its tests need that
   # the build did not: the host's own builds, which make check-tools leaves
   # out since the testing-time roadmap's M6. MLKit's, the longest, first.
-  # Its failure fails none of the jobs rune: report lists it apart.
+  # Its failure fails none of the jobs rune: report lists it apart. Of the
+  # hosts only MLton and Poly/ML must build Rune (docs/building.md); the
+  # others' entries stay while their builds work.
   hosts:
     needs: [build, archives]
     runs-on: ubuntu-24.04
