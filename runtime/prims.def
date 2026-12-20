@@ -597,3 +597,6 @@ file_write_char  2  int * char -> bool       file_write of one character, with n
 bytes_sub_word   3  bytearray * int * int -> Word64.word   Element i of an array of bytes read as a word of a form, the element's width w in bytes, 1 to 8, plus 16 where its most significant byte comes first (array, i, form): the bytes w * i to w * i + w - 1. Raises Subscript where i < 0 or the array is shorter than w * (i + 1); another form is a bytecode error.
 string_sub_word  3  string * int * int -> Word64.word   The same of a string (a Word8Vector's bytes).
 bytes_update_word 4  bytearray * int * int * Word64.word -> unit   Store the low w bytes of a word as element i of an array of bytes, of a form as bytes_sub_word's (array, i, form, word); raises Subscript as bytes_sub_word does.
+
+# --- vectors made in place (Vector.tabulate; ir-and-optimization M10) ---
+array_freeze     1  'a array -> 'a vector    The array made the vector of its elements in place, without a copy: what Vector.tabulate makes of the array it has filled, which nothing else holds. The array is the vector from here on and is never used as an array again.

@@ -521,7 +521,8 @@ struct
     ("file_write_char", 515, 2),
     ("bytes_sub_word", 516, 3),
     ("string_sub_word", 517, 3),
-    ("bytes_update_word", 518, 4)
+    ("bytes_update_word", 518, 4),
+    ("array_freeze", 519, 1)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -1237,7 +1238,8 @@ struct
             (* file_write_char *) ([1, 4], 5),
             (* bytes_sub_word *) ([6, 1, 1], 10),
             (* string_sub_word *) ([6, 1, 1], 10),
-            (* bytes_update_word *) ([6, 1, 1, 10], 8)]);
+            (* bytes_update_word *) ([6, 1, 1, 10], 8),
+            (* array_freeze *) ([6], 6)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
 end
@@ -1780,7 +1782,8 @@ struct
              (* file_write_char *) ([Con ("int", []), Con ("char", [])], Con ("bool", [])),
              (* bytes_sub_word *) ([Con ("bytearray", []), Con ("int", []), Con ("int", [])], Con ("Word64.word", [])),
              (* string_sub_word *) ([Con ("string", []), Con ("int", []), Con ("int", [])], Con ("Word64.word", [])),
-             (* bytes_update_word *) ([Con ("bytearray", []), Con ("int", []), Con ("int", []), Con ("Word64.word", [])], Con ("unit", []))]
+             (* bytes_update_word *) ([Con ("bytearray", []), Con ("int", []), Con ("int", []), Con ("Word64.word", [])], Con ("unit", [])),
+             (* array_freeze *) ([Con ("array", [Var 0])], Con ("vector", [Var 0]))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

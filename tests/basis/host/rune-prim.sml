@@ -501,6 +501,9 @@ struct
     else ArraySlice.copy {src = ArraySlice.slice (src, si, SOME n), dst = dst, di = di}
   fun vector_from_list l = if longer (l, maxLen) then raise Size else Vector.fromList l
   fun array_to_vector a = Array.vector a
+  (* the host has no array to make a vector in place: a copy is the same
+     vector, and nothing holds the array after it *)
+  fun array_freeze a = Array.vector a
   (* ---- PackWord's words: element i of a run of bytes as a word of a form,
      the element's width w in bytes, 1 to 8, plus 16 where its most
      significant byte comes first ---- *)

@@ -1111,7 +1111,12 @@ struct
          {name = "string_sub_word", arity = 3, ty = "string * int * int -> Word64.word", effects = [Raises],
           doc = "The same of a string (a Word8Vector's bytes)."},
          {name = "bytes_update_word", arity = 4, ty = "bytearray * int * int * Word64.word -> unit", effects = [Raises, WritesHeap],
-          doc = "Store the low w bytes of a word as element i of an array of bytes, of a form as bytes_sub_word's (array, i, form, word); raises Subscript as bytes_sub_word does."}]]
+          doc = "Store the low w bytes of a word as element i of an array of bytes, of a form as bytes_sub_word's (array, i, form, word); raises Subscript as bytes_sub_word does."}],
+       (* Vector.tabulate's vector, which it copied from the array it had
+          filled (M10) *)
+       group "vectors made in place (Vector.tabulate; ir-and-optimization M10)"
+        [{name = "array_freeze", arity = 1, ty = "'a array -> 'a vector", effects = [WritesHeap],
+          doc = "The array made the vector of its elements in place, without a copy: what Vector.tabulate makes of the array it has filled, which nothing else holds. The array is the vector from here on and is never used as an array again."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

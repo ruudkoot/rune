@@ -1962,6 +1962,13 @@ static int p_array_to_vector(VM *vm) {
     for (uint64_t i = 0; i < n; i++) obj_fill_field(v, i, obj_field(a, i));
     return ret(vm, 1, mk_ptr(v));
 }
+/* The array Vector.tabulate has filled, which nothing else holds, made its
+   vector in place (obj_freeze): no copy, and no second allocation */
+static int p_array_freeze(VM *vm) {
+    Obj *a = check_obj(vm, ARG(0), K_ARRAY, "array_freeze");
+    obj_freeze(a);
+    return ret(vm, 1, mk_ptr(a));
+}
 static int p_vector_length(VM *vm) { Obj *a = check_obj(vm, ARG(0), K_TUPLE, "vector_length"); return ret(vm, 1, mk_int(obj_length(a))); }
 static int p_vector_sub(VM *vm) {
     Obj *a = check_obj(vm, ARG(1), K_TUPLE, "vector_sub");
