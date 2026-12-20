@@ -89,7 +89,7 @@ struct
             (vm::options @ [path code,path library,path adapters] @ cFacts @ (if application then ["--smoke"] else []))),"SDL semantic suite did not finish")
         fun one bytecode vm =
           let val code=directory ^ "/" ^ bytecode ^ ".rbc"
-              val ()=ignore(run ("compile-" ^ bytecode)([env("RUNE","bin/rune"),"--library","ffi/runtime","--library",if driver then "ffi/win32/sdldriver" else "sdl"] @
+              val ()=ignore(run ("compile-" ^ bytecode)([env("RUNE","bin/rune"),"--library","ffi/marshal","--library","ffi/runtime","--library",if driver then "ffi/win32/sdldriver" else "sdl"] @
                 (if driver orelse contract then ["--library","ffi/win32/common"] else []) @
                 (if model then ["--library","ffi/win32/model"] else []) @ (if contract then ["--library","test/unit"] else []) @ ["--target=" ^ bytecode,
                 "--build",if contract then "tests/ffi/win32/sdl-contract.build" else if application then "examples/win32/sdl.build" else if failure then "tests/ffi/win32/sdl-driver-failure.build" else if driver then "tests/ffi/win32/sdl-driver.build" else "tests/ffi/sdl/smoke.build","--path","SDL_GENERATED=" ^ fromRoot generated,"-o",code]))

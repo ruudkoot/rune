@@ -1467,7 +1467,7 @@ struct
                               (* rule 86: the functor's signature is what its
                                  body gave, and T' the names of it the body
                                  made *)
-                              val {summary as {generated, result}, lo, ...} =
+                              val {summary as {generated, result, ...}, lo, ...} =
                                 recordOf (Elaborate.functorRecords, #id b, #span b, "functor " ^ #name b)
                               val theirs = List.foldl (fn (c : Types.tycon, m) => IntMap.insert (m, #stamp c, ())) IntMap.empty generated
                               val made = namesOfEnv result
@@ -1807,7 +1807,7 @@ struct
               val result = recorded (n, sp, "a functor's application")
             in
               (case (checking, functorOf funid, result) of
-                 (true, SOME ({bound, env = pEnv, ...}, {generated, result = rEnv}), SBase re) =>
+                 (true, SOME ({bound, env = pEnv, ...}, {generated, result = rEnv, ...}), SBase re) =>
                    let
                      val layers = layersOf actual
                      val phi = phiByPaths (sp, bound, pEnv, layers, true)

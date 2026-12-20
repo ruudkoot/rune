@@ -365,6 +365,7 @@
 - `upperGamma` (val): [COMPLEX_INF](../realinf/sig/COMPLEX_INF.md#val-uppergamma) (`realinf`), [REAL_INF](../realinf/sig/REAL_INF.md#val-uppergamma) (`realinf`)
 - `upperGammaComplex` (val): [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-uppergammacomplex) (`realinf`)
 - `upperGammaReal` (val): [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-uppergammareal) (`realinf`)
+- `upperRuns` (val): [CODE_POINT](../unicode/sig/CODE_POINT.md#val-upperruns) (`unicode`)
 - `UpperZone` (con): [MIDI_PROFILE](../midi/sig/MIDI_PROFILE.md#con-upperzone) (`midi`)
 - `Upright` (con): [FONT_BOOK](../font/sig/FONT_BOOK.md#con-upright) (`font`)
 - `upsampling` (type): [JPEG](../jpeg/sig/JPEG.md#type-upsampling) (`jpeg`)

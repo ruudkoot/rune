@@ -377,7 +377,7 @@ struct
 
   fun renderDoc (ps : printer_settings, d : string Pretty.doc) : string =
     let
-      val w = Option.getOpt (#rightMargin ps, ReplFront.width ())
+      val w = Option.getOpt (#rightMargin ps, ReplFront.width 80)
       val stack : string list ref = ref []
       val pieces =
         if #pretty ps then Pretty.layout w d

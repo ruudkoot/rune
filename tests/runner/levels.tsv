@@ -4742,6 +4742,27 @@ pair	lang/register-callret/exp.case_int_switch	0.0
 pair	lang/register-verify/rt.gc_huge-chunks	1.9
 pair	lang/register-gc-low-pause-cycles/rt.gc_huge-chunks	4.1
 pair	lang/register-escape-interp/rt.size_escape	4.2
+pair	lang/register-escape-nursery0/basis.netsys_names	0.0
+pair	lang/test/basis.real_round	0.0
+pair	lang/test/basis.real_stored	0.0
+pair	lang/register-escape-jit/rt.deeprec_closure	0.1
+pair	lang/register-escape-jit/rt.call_results-area	0.0
+pair	lang/register-escape-jit/rt.call_results-sum	0.0
+pair	lang/register-escape-jit/basis.real_round	0.0
+pair	lang/register-escape-jit/rt.div_semantics	0.0
+pair	lang/register-escape-jit/rt.int64_overflow	0.0
+pair	lang/register-escape-jit/rt.int64_homes	0.0
+pair	lang/register-gc-low-pause-cycles/rt.size_primitives	0.1
+pair	lang/register-gc-low-pause-cycles/rt.size_vector	0.1
+pair	lang/register-gc-low-pause/rt.size_vector	0.1
+pair	lang/register-escape-jit/exp.handle_raw-home	0.1
+pair	lang/register-escape-jit/basis.shm_mmap	0.1
+pair	lang/register-escape-jit/basis.os.path_windows	0.0
+pair	lang/register-escape-jit/ty.overload.literal_real32	0.0
+pair	lang/register-gcbits-stress/basis.real_stored	0.5
+pair	lang/register-gcbits-stress/rt.size_read-long	0.4
+pair	lang/register-escape-interp/rt.size_primitives	0.8
+pair	lang/register-escape-compact/rt.div_constant	2.5
 # order PROGRAM CPU: E3's greedy order of the differential checks, first first
 order	rt.equality_interrupt	83.0
 order	mod.dynamic.functor_export	73.0

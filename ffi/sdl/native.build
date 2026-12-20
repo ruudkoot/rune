@@ -1,5 +1,6 @@
 (* SDL_GENERATED names the generator output for the executing target.
    Generation and C compilation are explicit prerequisites; .build executes
    no shell commands. Compile with --library sdl. *)
+libraries ffi/marshal ffi/runtime sdl end
 use "$(SDL_GENERATED)/current.build"
 instantiate.sml

@@ -22,7 +22,7 @@
 structure ReplLoop =
 struct
   fun err s =
-    (TextIO.flushOut TextIO.stdOut; ReplFront.freshLine (); TextIO.output (TextIO.stdErr, s); TextIO.flushOut TextIO.stdErr)
+    (TextIO.flushOut TextIO.stdOut; RuneReplFront.freshLine (); TextIO.output (TextIO.stdErr, s); TextIO.flushOut TextIO.stdErr)
 
   (* The frames the last exception that left the code the REPL ran went
      through, innermost first (:bt) *)
@@ -44,21 +44,21 @@ struct
   fun uncaught e =
     case !uncaughtHook of SOME h => h e | NONE =>
     case e of
-      SML90.Interrupt => err (ReplFront.paint "repl.interrupt" "Interrupt" ^ "\n")
+      SML90.Interrupt => err (RuneReplFront.paint "repl.interrupt" "Interrupt" ^ "\n")
     | IO.Io {name, function, cause} =>
         (* what failed, on what and why, as Poly/ML shows the fields *)
-        err (ReplFront.paint "repl.exception" "uncaught exception" ^ " Io: " ^ function ^ " " ^ name ^ ": "
+        err (RuneReplFront.paint "repl.exception" "uncaught exception" ^ " Io: " ^ function ^ " " ^ name ^ ": "
              ^ (case cause of OS.SysErr (m, _) => m | c => General.exnMessage c) ^ "\n")
-    | _ => err (ReplFront.paint "repl.exception" "uncaught exception" ^ " " ^ General.exnMessage e ^ "\n")
+    | _ => err (RuneReplFront.paint "repl.exception" "uncaught exception" ^ " " ^ General.exnMessage e ^ "\n")
 
   (* where an uncaught exception was raised, on a terminal: the innermost
      frame of the trace, :bt the rest *)
   fun whereRaised (e : exn) =
-    if not (!ReplFront.editing) then ()
+    if not (!RuneReplFront.editing) then ()
     else
       case List.find (fn {file, ...} : Runtime.frame => file <> "") (!lastTrace) of
         SOME {function, file, line, column} =>
-          err (ReplFront.paint "repl.ui" ((case e of SML90.Interrupt => "  interrupted in " | _ => "  raised in ")
+          err (RuneReplFront.paint "repl.ui" ((case e of SML90.Interrupt => "  interrupted in " | _ => "  raised in ")
                                           ^ function ^ " at " ^ Source.shownPlace (file, line, column)
                                           ^ (if List.length (!lastTrace) > 1 then " (:bt for the rest)" else ""))
                ^ "\n")
@@ -66,11 +66,11 @@ struct
 
   (* f () with the interrupt's mask on, and as it was after, which raises
      an interrupt that waited where the mask was off *)
-  val masked : (unit -> 'a) -> 'a = ReplFront.masked
+  val masked : (unit -> 'a) -> 'a = RuneReplFront.masked
 
   (* f () with the mask off, where it is on, and on again after: an
      interrupt that waited is raised as it goes *)
-  val unmasked : (unit -> 'a) -> 'a = ReplFront.unmasked
+  val unmasked : (unit -> 'a) -> 'a = RuneReplFront.unmasked
 
 
   (* the entries of the session, the newest first, and whether each went
@@ -196,7 +196,7 @@ struct
               case compiled of
                 NONE => false
               | SOME {run, delta, declared, bind} =>
-                  ((ReplFront.running (); timed running (fn () => unmasked (fn () => runUser run)); ReplFront.freshLine ();
+                  ((RuneReplFront.running (); timed running (fn () => unmasked (fn () => runUser run)); RuneReplFront.freshLine ();
                     ReplSession.env := Env.plus (!ReplSession.env, delta);
                     bind ();
                     (* where its names were bound, for :info and :edit *)
@@ -214,7 +214,7 @@ struct
                        andalso (!RuneCompiler.feedback = "normal" orelse !RuneCompiler.feedback = "verbose")
                     then (case !uncaughtHook of
                             SOME _ => !declaredHook declared
-                          | NONE => (ReplFront.freshLine ();
+                          | NONE => (RuneReplFront.freshLine ();
                                      List.app (fn s => print (ReplHighlight.paint (!ReplSession.env, s, ReplHighlight.code) ^ "\n"))
                                               declared))
                     else ();
@@ -357,8 +357,8 @@ struct
   fun say (s : string) =
     case !sayHook of
       SOME h => h s
-    | NONE => (ReplFront.freshLine (); TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
-  fun ui (s : string) = say (ReplFront.paint "repl.ui" s ^ "\n")
+    | NONE => (RuneReplFront.freshLine (); TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
+  fun ui (s : string) = say (RuneReplFront.paint "repl.ui" s ^ "\n")
 
   fun hasChanged ({file, text, ...} : used) = (#text (Source.readFile (!ReplSession.mode, file)) <> text) handle IO.Io _ => true
 
@@ -489,7 +489,7 @@ struct
   (* the engine numbers its entries too, whose traces a front shows *)
   val numbered = ref false
   fun entryName () =
-    if !ReplFront.editing orelse !numbered then "stdIn#" ^ Int.toString (!entryCount + 1) else "stdIn"
+    if !RuneReplFront.editing orelse !numbered then "stdIn#" ^ Int.toString (!entryCount + 1) else "stdIn"
 
   (* what :time says of an entry *)
   fun ms (t : Time.time) = ReplUtil.fmtDurationMs (Time.toMilliseconds t)
@@ -499,7 +499,7 @@ struct
       val {usr, sys} = Timer.checkCPUTimer cpu
       val kb = (#bytes s1 - #bytes s0) div 1024
     in
-      err (ReplFront.paint "repl.timing"
+      err (RuneReplFront.paint "repl.timing"
              ("  " ^ ms (Time.- (Time.now (), w0)) ^ " in all: compiling " ^ ms (!compiling) ^ ", running " ^ ms (!running)
               ^ "; " ^ ms (Time.+ (usr, sys)) ^ " of CPU; " ^ Int.toString kb ^ " KB allocated, "
               ^ Int.toString (#collections s1 - #collections s0) ^ " collections") ^ "\n")
@@ -516,7 +516,7 @@ struct
 
   fun step (text : string, last : bool) : bool * bool =
     if CharVector.all Char.isSpace text then (true, true)
-    else if ReplFront.isCommand text then (true, !commandHook text)
+    else if RuneReplFront.isCommand text then (true, !commandHook text)
     else
       let
         val name = case !nextName of SOME n => (nextName := NONE; n) | NONE => entryName ()
@@ -559,7 +559,7 @@ struct
            NONE => (print "\n"; uncaught SML90.Interrupt; read ([], ReplScan.new (), !RuneCompiler.prompt1))
          | SOME NONE => if null lines then print "\n" else ignore (step (String.concat (List.rev lines) ^ "\n;", true))
          | SOME (SOME line) =>
-             if null lines andalso ReplFront.isCommand line then
+             if null lines andalso RuneReplFront.isCommand line then
                (ignore (!commandHook line); again ())
              else
              let
@@ -579,15 +579,15 @@ struct
   fun isWhole (text : string) : bool =
     case parse ("stdIn", text) of More => false | _ => true
 
-  (* The loop on the editor (ReplFront): an entry at a time, run with the
+  (* The loop on the editor (RuneReplFront): an entry at a time, run with the
      terminal held quiet; ended at Ctrl-D on an empty entry *)
   fun editorLoop () : unit = editorLoopUntil (fn () => false)
   and editorLoopUntil (done : unit -> bool) : unit =
     (watch ();
-    case unmasked (fn () => ReplFront.readEntry (!ReplSession.env, isWhole)) handle SML90.Interrupt => ReplFront.Interrupted of
-      ReplFront.EndOfInput => ()
-    | ReplFront.Interrupted => editorLoopUntil done
-    | ReplFront.Entry text =>
+    case unmasked (fn () => RuneReplFront.readEntry (!ReplSession.env, isWhole)) handle SML90.Interrupt => RuneReplFront.Interrupted of
+      RuneReplFront.EndOfInput => ()
+    | RuneReplFront.Interrupted => editorLoopUntil done
+    | RuneReplFront.Entry text =>
         (if CharVector.all Char.isSpace text then ()
          else
            let
@@ -595,11 +595,11 @@ struct
            in
              ReplComplete.noteUses text;
              ReplHighlight.reset ();
-             ReplFront.ended ok
+             RuneReplFront.ended ok
            end;
          if done () then () else editorLoopUntil done))
 
-  fun loop () : unit = if !ReplFront.editing then editorLoop () else basicLoop ()
+  fun loop () : unit = if !RuneReplFront.editing then editorLoop () else basicLoop ()
 
   (* The loop at a stop of the debugger (ReplDebug): its prompt, the
      terminal as at the prompt, and the interrupt masked but for what runs,
@@ -607,18 +607,18 @@ struct
   fun nested (prompt : string, done : unit -> bool) : unit =
     let
       val (p1, p2) = (!RuneCompiler.prompt1, !RuneCompiler.prompt2)
-      val held = !ReplFront.holding
+      val held = !RuneReplFront.holding
       (* no file reloads while the program is stopped in one *)
       val watched = !watching
       fun restore () =
         (RuneCompiler.prompt1 := p1; RuneCompiler.prompt2 := p2; watching := watched;
-         if held then ReplFront.hold () else ())
+         if held then RuneReplFront.hold () else ())
     in
       watching := false;
       RuneCompiler.prompt1 := prompt;
       RuneCompiler.prompt2 := String.implode (List.map (fn _ => #" ") (String.explode prompt));
-      ReplFront.release ();
-      (masked (fn () => if !ReplFront.editing then editorLoopUntil done else basicLoopUntil done) before restore ())
+      RuneReplFront.release ();
+      (masked (fn () => if !RuneReplFront.editing then editorLoopUntil done else basicLoopUntil done) before restore ())
       handle e => (restore (); raise e)
     end
 
@@ -701,9 +701,9 @@ struct
       fun session args =
         let
           val options as {init, files, exprs, engine, libraries, libDir, ...} =
-            ReplFront.parseArgs args
-            handle ReplFront.Usage msg => (err ("rune-repl: " ^ msg ^ "\n" ^ ReplFront.usage); OS.Process.exit OS.Process.failure)
-          val () = ReplFront.start options
+            RuneReplFront.parseArgs args
+            handle RuneReplFront.Usage msg => (err ("rune-repl: " ^ msg ^ "\n" ^ RuneReplFront.usage); OS.Process.exit OS.Process.failure)
+          val () = RuneReplFront.start options
           val () = ReplSession.mode := #mode options
           val () = Option.app ReplSession.setLibDir libDir
           val () =
@@ -718,7 +718,7 @@ struct
           val () = RuneRuntime.debugUser ()
           (* where :reload! comes back to, before the init file and the files *)
           val () = mark true
-          val () = if init then Option.app (fn f => use f handle e => uncaught e) (ReplFront.initFile ()) else ()
+          val () = if init then Option.app (fn f => use f handle e => uncaught e) (RuneReplFront.initFile ()) else ()
           (* `--unicode latin1` uses latin1, since --unicode takes its
              encoding only after an = *)
           fun hint f = if (f = "utf8" orelse f = "latin1") andalso not (OS.FileSys.access (f, []) handle OS.SysErr _ => false)

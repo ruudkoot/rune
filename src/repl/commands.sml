@@ -8,10 +8,10 @@ structure ReplCommands =
 struct
   type command = {name : string, args : string, help : string, run : string -> unit}
 
-  fun say (s : string) = (ReplFront.freshLine (); TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
+  fun say (s : string) = (RuneReplFront.freshLine (); TextIO.output (TextIO.stdOut, s); TextIO.flushOut TextIO.stdOut)
   fun complain (s : string) = ReplLoop.err (s ^ "\n")
 
-  fun paint role s = ReplFront.paint role s
+  fun paint role s = RuneReplFront.paint role s
 
   val trim : string -> string = Ascii.trim
 
@@ -49,8 +49,8 @@ struct
              fn v => case v of "on" => ReplDebug.ensure () | "off" => ReplSession.debugging := false
                              | _ => raise Fail ("on or off, not " ^ v))),
        row ("keys", "the editor's keys: emacs, or vi for Vi's modes",
-            (fn () => ReplFront.Common.keysName (ReplFront.Common.getKeys ()),
-             fn v => case v of "vi" => ReplFront.Common.setKeys LineEdit.Vi | "emacs" => ReplFront.Common.setKeys LineEdit.Emacs
+            (fn () => ReplFront.keysName (ReplFront.getKeys ()),
+             fn v => case v of "vi" => ReplFront.setKeys LineEdit.Vi | "emacs" => ReplFront.setKeys LineEdit.Emacs
                              | _ => raise Fail ("emacs or vi, not " ^ v))),
        row ("pause", "Ctrl-C pauses the program in the debugger rather than interrupting it",
             (fn () => if !ReplDebug.pauses then "on" else "off",
@@ -210,7 +210,7 @@ struct
   (* ---- the shell ---- *)
 
   fun shell (command : string) : unit =
-    ReplFront.shellLike (fn () => ignore (OS.Process.system command))
+    RuneReplFront.shellLike (fn () => ignore (OS.Process.system command))
 
   fun editor () : string =
     case (OS.Process.getEnv "VISUAL", OS.Process.getEnv "EDITOR") of
@@ -230,7 +230,7 @@ struct
                            then raise Fail (what ^ " was not defined in a file of yours") else (f, l)
           | [] => (what, 0)
     in
-      ReplFront.shellLike (fn () =>
+      RuneReplFront.shellLike (fn () =>
         ignore (OS.Process.system (editor () ^ (if line > 0 then " +" ^ Int.toString line else "") ^ " '" ^ file ^ "'")));
       !ReplLoop.reloadHook file
     end

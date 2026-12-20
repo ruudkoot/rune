@@ -378,6 +378,41 @@
      "spec": "val isWhiteSpace : int -> bool",
      "doc": "`isWhiteSpace c` is the property White\\_Space of the code point `c`:\nwhether Unicode defines it as white space; false for an integer that\nis no code point.\n\nAt 18.0.0 those are the space separators (Zs), the line separator\nU+2028 (Zl), the paragraph separator U+2029 (Zp), and six controls:\ntab, line feed, vertical tab, form feed, carriage return and next line,\nU+0085. The zero width space U+200B, a format character (Cf), is not\nwhite space.\n\nA binary search over ranges, built at the first use.\n\n**Example** `isWhiteSpace 0x20 andalso isWhiteSpace 0x9 andalso isWhiteSpace 0xA0 andalso isWhiteSpace 0x3000`\n\n**Example** `isWhiteSpace 0x85 andalso isWhiteSpace 0x2028 andalso isWhiteSpace 0x2029`, next line and the two separators\n\n**Example** `not (isWhiteSpace 0x200B) andalso not (isWhiteSpace 0x41) andalso not (isWhiteSpace ~1)`\n\n",
      "page": "sig/CODE_POINT.md#val-iswhitespace"
+    },
+    {
+     "kind": "val",
+     "name": "categoryRanges",
+     "spec": "val categoryRanges : unit -> (int * int * category) list",
+     "doc": "`categoryRanges ()` is the sorted, disjoint, inclusive ranges\n`(first, last, g)` of non-`Unassigned` code points.\n\n**Example** `case categoryRanges () of (0, 31, Control) :: _ => true | _ => false`\n\n",
+     "page": "sig/CODE_POINT.md#val-categoryranges"
+    },
+    {
+     "kind": "val",
+     "name": "upperRuns",
+     "spec": "val upperRuns : unit -> (int * int * int * int) list",
+     "doc": "`upperRuns ()` is the sorted simple uppercase runs\n`(first, last, step, delta)`.\n\nEvery `c` in `first..last` with `(c - first) mod step = 0` maps to\n`c + delta`.\n\n**Example** `case upperRuns () of (0x61, 0x7A, 1, ~32) :: _ => true | _ => false`\n\n",
+     "page": "sig/CODE_POINT.md#val-upperruns"
+    },
+    {
+     "kind": "val",
+     "name": "lowerRuns",
+     "spec": "val lowerRuns : unit -> (int * int * int * int) list",
+     "doc": "`lowerRuns ()` is the sorted simple lowercase runs\n`(first, last, step, delta)`.\n\nEvery `c` in `first..last` with `(c - first) mod step = 0` maps to\n`c + delta`.\n\n**Example** `case lowerRuns () of (0x41, 0x5A, 1, 32) :: _ => true | _ => false`\n\n",
+     "page": "sig/CODE_POINT.md#val-lowerruns"
+    },
+    {
+     "kind": "val",
+     "name": "titleRuns",
+     "spec": "val titleRuns : unit -> (int * int * int * int) list",
+     "doc": "`titleRuns ()` is the sorted simple titlecase runs\n`(first, last, step, delta)`.\n\nEvery `c` in `first..last` with `(c - first) mod step = 0` maps to\n`c + delta`.\n\n**Example** `case titleRuns () of (0x61, 0x7A, 1, ~32) :: _ => true | _ => false`\n\n",
+     "page": "sig/CODE_POINT.md#val-titleruns"
+    },
+    {
+     "kind": "val",
+     "name": "whiteSpaceRanges",
+     "spec": "val whiteSpaceRanges : unit -> (int * int) list",
+     "doc": "`whiteSpaceRanges ()` is the sorted, disjoint, inclusive ranges\n`(first, last)` of code points with the `White_Space` property.\n\n**Example** `case whiteSpaceRanges () of (0x9, 0xD) :: (0x20, 0x20) :: _ => true | _ => false`\n\n",
+     "page": "sig/CODE_POINT.md#val-whitespaceranges"
     }
    ]
   },

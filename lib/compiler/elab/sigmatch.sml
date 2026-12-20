@@ -389,9 +389,11 @@ struct
           (* each fresh name stands for what the structure made its type,
              which the intermediate representations see through (Ty) *)
           fun abstract (c : Types.tycon, m) =
-            let val c' = freshTycon (#name c, #arity c, #eq c)
+            let
+              val realized = IntMap.find (phi, #stamp c)
+              val c' = freshTycon (Types.sealedName (c, realized), #arity c, #eq c)
             in
-              case IntMap.find (phi, #stamp c) of
+              case realized of
                 SOME fcn => (Ty.bindRealization (#stamp c', fcn); Types.noteSealed (#stamp c', fcn))
               | NONE => ();
               IntMap.insert (m, #stamp c, TName c')

@@ -110,6 +110,7 @@
 - `White` (con): [HS_CHAR](../language/haskell/sig/HS_CHAR.md#con-white) (`language/haskell`)
 - `white` (val): [COLOR](../color/sig/COLOR.md#val-white) (`color`)
 - `Whitespace` (con): [CL_READTABLE](../language/lisp/sig/CL_READTABLE.md#con-whitespace) (`language/lisp`), [CSS_SYNTAX](../css/sig/CSS_SYNTAX.md#con-whitespace) (`css`), [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-whitespace) (`language/haskell`)
+- `whiteSpaceRanges` (val): [CODE_POINT](../unicode/sig/CODE_POINT.md#val-whitespaceranges) (`unicode`)
 - `Whole` (con): [CORE_RUNTIME](../language/haskell/sig/CORE_RUNTIME.md#con-whole) (`language/haskell`)
 - `whole` (val): [MIDI_BUILD](../midi/sig/MIDI_BUILD.md#val-whole) (`midi`)
 - `WhySemiring` (str): [REL_IVM](../relation/sig/REL_IVM.md#str-whysemiring) (`relation`)

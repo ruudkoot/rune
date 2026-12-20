@@ -219,6 +219,26 @@ struct
     | C.ParagraphSeparator => true
     | _ => (c >= 0x9 andalso c <= 0xD) orelse c = 0x85
 
+  fun tables () =
+    let
+      val cr = C.categoryRanges ()
+      val ur = C.upperRuns ()
+      val lr = C.lowerRuns ()
+      val tr = C.titleRuns ()
+      val wr = C.whiteSpaceRanges ()
+    in
+      Expect.that ("categoryRanges non-empty and sorted",
+                   not (null cr) andalso List.all (fn (lo, hi, g) => lo <= hi andalso g <> C.Unassigned andalso C.category lo = g andalso C.category hi = g) cr);
+      Expect.that ("upperRuns agree with toUpper",
+                   not (null ur) andalso List.all (fn (lo, hi, step, d) => lo <= hi andalso step >= 1 andalso C.toUpper lo = lo + d andalso C.toUpper hi = hi + d) ur);
+      Expect.that ("lowerRuns agree with toLower",
+                   not (null lr) andalso List.all (fn (lo, hi, step, d) => lo <= hi andalso step >= 1 andalso C.toLower lo = lo + d andalso C.toLower hi = hi + d) lr);
+      Expect.that ("titleRuns agree with toTitle",
+                   not (null tr) andalso List.all (fn (lo, hi, step, d) => lo <= hi andalso step >= 1 andalso C.toTitle lo = lo + d andalso C.toTitle hi = hi + d) tr);
+      Expect.that ("whiteSpaceRanges agree with isWhiteSpace",
+                   not (null wr) andalso List.all (fn (lo, hi) => lo <= hi andalso C.isWhiteSpace lo andalso C.isWhiteSpace hi) wr)
+    end
+
   val tests =
     Test.describe "unicode/code-point"
       [Test.it "version" (fn () => Expect.that ("18.0.0", C.version = "18.0.0")),
@@ -233,6 +253,7 @@ struct
          andalso C.toLower (C.toLower c) = C.toLower c
          andalso C.toUpper (C.toTitle c) = C.toUpper c)),
        Test.it "white space" (everyCodePoint ("isWhiteSpace", fn c => C.isWhiteSpace c = white c)),
+       Test.it "tables" tables,
        Test.it "beyond" beyond]
 end
 

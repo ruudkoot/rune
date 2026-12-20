@@ -29,7 +29,7 @@ put() {
 gen() {
   prog=$1 list=$2 mainprefix=$3 polyscript=$4
   srcs=$(sh scripts/plan-files.sh "$list")
-  srcs=$(echo "$srcs" | grep -v -x -e build/config.sml -e "src/main/${mainprefix}rune-main.sml")
+  srcs=$(echo "$srcs" | grep -v -x -e build/config.sml -e src/main/rune-hooks.sml -e "src/main/${mainprefix}rune-main.sml")
 
   # --- MLton ----------------------------------------------------------------
   {

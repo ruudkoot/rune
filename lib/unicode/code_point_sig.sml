@@ -168,4 +168,45 @@ sig
 
      Example: `not (isWhiteSpace 0x200B) andalso not (isWhiteSpace 0x41) andalso not (isWhiteSpace ~1)` *)
   val isWhiteSpace : int -> bool
+
+  (* ---- Compact table views ---- *)
+
+  (* `categoryRanges ()` is the sorted, disjoint, inclusive ranges
+     `(first, last, g)` of non-`Unassigned` code points.
+
+     Example: `case categoryRanges () of (0, 31, Control) :: _ => true | _ => false` *)
+  val categoryRanges : unit -> (int * int * category) list
+
+  (* `upperRuns ()` is the sorted simple uppercase runs
+     `(first, last, step, delta)`.
+
+     Every `c` in `first..last` with `(c - first) mod step = 0` maps to
+     `c + delta`.
+
+     Example: `case upperRuns () of (0x61, 0x7A, 1, ~32) :: _ => true | _ => false` *)
+  val upperRuns : unit -> (int * int * int * int) list
+
+  (* `lowerRuns ()` is the sorted simple lowercase runs
+     `(first, last, step, delta)`.
+
+     Every `c` in `first..last` with `(c - first) mod step = 0` maps to
+     `c + delta`.
+
+     Example: `case lowerRuns () of (0x41, 0x5A, 1, 32) :: _ => true | _ => false` *)
+  val lowerRuns : unit -> (int * int * int * int) list
+
+  (* `titleRuns ()` is the sorted simple titlecase runs
+     `(first, last, step, delta)`.
+
+     Every `c` in `first..last` with `(c - first) mod step = 0` maps to
+     `c + delta`.
+
+     Example: `case titleRuns () of (0x61, 0x7A, 1, ~32) :: _ => true | _ => false` *)
+  val titleRuns : unit -> (int * int * int * int) list
+
+  (* `whiteSpaceRanges ()` is the sorted, disjoint, inclusive ranges
+     `(first, last)` of code points with the `White_Space` property.
+
+     Example: `case whiteSpaceRanges () of (0x9, 0xD) :: (0x20, 0x20) :: _ => true | _ => false` *)
+  val whiteSpaceRanges : unit -> (int * int) list
 end

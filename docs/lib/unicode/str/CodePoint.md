@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CODE_POINT`](../sig/CODE_POINT.md) |
 | Status | required |
-| Members | 11 |
+| Members | 16 |
 | Tests | not listed |
 | Source | [lib/unicode/code\_point.sml](../../../../lib/unicode/code_point.sml) |
 
@@ -26,13 +26,18 @@ What each means is on [`CODE_POINT`](../sig/CODE_POINT.md); the types are this s
 | datatype | [`major`](../sig/CODE_POINT.md#type-major) | `Letter` &#124; `Mark` &#124; `Number` &#124; `Punctuation` &#124; `Symbol` &#124; `Separator` &#124; `Other` |
 | val | [`abbreviation`](../sig/CODE_POINT.md#val-abbreviation) | `category -> string` |
 | val | [`category`](../sig/CODE_POINT.md#val-category) | `int -> category` |
+| val | [`categoryRanges`](../sig/CODE_POINT.md#val-categoryranges) | `unit -> (int * int * category) list` |
 | val | [`fromAbbreviation`](../sig/CODE_POINT.md#val-fromabbreviation) | `string -> category option` |
 | val | [`isWhiteSpace`](../sig/CODE_POINT.md#val-iswhitespace) | `int -> bool` |
+| val | [`lowerRuns`](../sig/CODE_POINT.md#val-lowerruns) | `unit -> (int * int * int * int) list` |
 | val | [`major`](../sig/CODE_POINT.md#val-major) | `category -> major` |
+| val | [`titleRuns`](../sig/CODE_POINT.md#val-titleruns) | `unit -> (int * int * int * int) list` |
 | val | [`toLower`](../sig/CODE_POINT.md#val-tolower) | `int -> int` |
 | val | [`toTitle`](../sig/CODE_POINT.md#val-totitle) | `int -> int` |
 | val | [`toUpper`](../sig/CODE_POINT.md#val-toupper) | `int -> int` |
+| val | [`upperRuns`](../sig/CODE_POINT.md#val-upperruns) | `unit -> (int * int * int * int) list` |
 | val | [`version`](../sig/CODE_POINT.md#val-version) | `string` |
+| val | [`whiteSpaceRanges`](../sig/CODE_POINT.md#val-whitespaceranges) | `unit -> (int * int) list` |
 
 ---
 

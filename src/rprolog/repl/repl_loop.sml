@@ -950,7 +950,7 @@ struct
         else
           case #historyFile opts of
             SOME f => SOME f
-          | NONE => ReplFront.defaultHistoryFile ()
+          | NONE => ReplFront.defaultHistoryFile "rprolog/history"
       val () =
         ReplFront.start {
           quiet = #quiet opts,
@@ -960,7 +960,7 @@ struct
           historyFile = histFile
         }
       val sess = ReplSession.create (opts, progName)
-      val () = ReplFront.setProtocolEnv (SOME (#env sess))
+      val () = ReplFront.setProtocolMirror (SOME (fn s => PlBuiltins.protocolWrite (#env sess, s)))
       val () = ReplAnswer.showChoicepointsHook := ReplDebug.showChoicepoints
 
       val histCounter = ref 1
@@ -974,7 +974,7 @@ struct
               val lexCfg = #lexer (ReplSession.parserState sess)
               val res =
                 unmasked (fn () =>
-                  ReplFront.readQuery {
+                  ReplFront.readExpr {
                     prompt = prompt,
                     continuation = "|    ",
                     isComplete = fn txt => ReplScan.isComplete (lexCfg, txt),
@@ -1050,7 +1050,7 @@ struct
            val () =
              if #noInit opts then ()
              else
-               case ReplFront.defaultInitFile () of
+               case ReplFront.defaultInitFile "rprolog/init.pl" of
                  SOME initPath =>
                    (ReplLoader.consultFile (sess, initPath)
                     handle PlBuiltins.Halted code => raise ExitReplLoop code

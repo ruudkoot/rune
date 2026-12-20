@@ -59,7 +59,7 @@ struct
      body leaves free refuses the declaration (rule 89), and so does a
      flexible record it leaves; one of the basis's that a later declaration
      of the topdec may determine the summary shares. *)
-  type summary = {generated : tycon list, result : env}
+  type summary = {generated : tycon list, hidden : tycon list, result : env}
 
   datatype funinfo =
       FunInfo of {param : string option, paramSig : SigMatch.sigma, summary : summary, binding : Env.origin,
@@ -1271,28 +1271,43 @@ struct
         | other => other
     in Env {vals = StringMap.map value vals, tys = tys, strs = StringMap.map (fn e => freshSlots (g, e)) strs, origins = origins} end
 
-  (* The type names made from lo on that an environment names, and those
-     an opaque one of them stands for (Ty.realizations), by stamp: what an
-     application's summary makes fresh, so that a type of a client is
-     never one of the body's that names the parameter's types *)
-  fun generatedDeep (lo : int, e : env) : tycon list =
+  (* The type names made from lo on that an environment names directly
+     (the static layer's generated names), and the additional names made
+     from lo on reachable only through their opaque realisations
+     (Ty.realizations, the ABI layer's hidden names): splitting the two
+     keeps the static layer independent of ABI realisations while letting
+     an application make every body-generated name fresh. *)
+  fun generatedSplit (lo : int, e : env) : tycon list * tycon list =
     let
-      val seen : tycon IntMap.map ref = ref IntMap.empty
-      fun name (c : tycon) =
-        if #stamp c < lo orelse IntMap.member (!seen, #stamp c) then ()
-        else
-          (seen := IntMap.insert (!seen, #stamp c, c);
-           case StampTable.find (Ty.realizations, #stamp c) of
-             SOME (TName c') => name c'
-           | SOME (TAbbrev (_, t)) => ty t
-           | NONE => ())
-      and ty t =
+      val direct : tycon IntMap.map ref = ref IntMap.empty
+      fun shallowName (c : tycon) =
+        if #stamp c < lo orelse IntMap.member (!direct, #stamp c) then ()
+        else direct := IntMap.insert (!direct, #stamp c, c)
+      fun shallowTy t =
         case prune t of
           TVar _ => ()
-        | TCon (c, args) => (name c; List.app ty args)
-        | TRecord fields => List.app (fn (_, a) => ty a) fields
-        | TArrow (a, b) => (ty a; ty b)
-    in appEnvTypes ty e; IntMap.values (!seen) end
+        | TCon (c, args) => (shallowName c; List.app shallowTy args)
+        | TRecord fields => List.app (fn (_, a) => shallowTy a) fields
+        | TArrow (a, b) => (shallowTy a; shallowTy b)
+      val () = appEnvTypes shallowTy e
+      val gen = IntMap.values (!direct)
+      val extra : tycon IntMap.map ref = ref IntMap.empty
+      fun deepName (c : tycon) =
+        if #stamp c < lo orelse IntMap.member (!direct, #stamp c) orelse IntMap.member (!extra, #stamp c) then ()
+        else (extra := IntMap.insert (!extra, #stamp c, c); follow (#stamp c))
+      and follow s =
+        case StampTable.find (Ty.realizations, s) of
+          SOME (TName c') => deepName c'
+        | SOME (TAbbrev (_, t)) => deepTy t
+        | NONE => ()
+      and deepTy t =
+        case prune t of
+          TVar _ => ()
+        | TCon (c, args) => (deepName c; List.app deepTy args)
+        | TRecord fields => List.app (fn (_, a) => deepTy a) fields
+        | TArrow (a, b) => (deepTy a; deepTy b)
+      val () = List.app (fn c => follow (#stamp c)) gen
+    in (gen, IntMap.values (!extra)) end
 
   (* A name an application's summary made fresh (c'), in place of the
      body's (c): a datatype's constructors with the types the application
@@ -2419,7 +2434,9 @@ struct
                   | NONE => err (#span b, "the result of functor " ^ #name b ^ " has a type its body does not determine")
                 end
               val summary =
-                if closure (b, result) then {generated = generatedDeep (lo, result), result = placeholders result}
+                if closure (b, result) then
+                  let val (gen, hid) = generatedSplit (lo, result)
+                  in {generated = gen, hidden = hid, result = placeholders result} end
                 else refuse ()
               val _ = noteModule (functorRecords, #id b, {sigma = sigma, summary = summary, lo = lo})
               val func = freshStamp ()
@@ -2493,7 +2510,8 @@ struct
               val result = realizeEnv (phi, #env sigmaB)
               val _ = specDatatypes (code, fn c => List.exists (fn (_, c') => #stamp c' = #stamp c) fresh, result)
               val _ = noteModule (moduleResults, n, result)
-              val summary = {generated = generatedDeep (lo, result), result = placeholders result}
+              val (gen, hid) = generatedSplit (lo, result)
+              val summary = {generated = gen, hidden = hid, result = placeholders result}
               val _ = noteModule (functorRecords, #id b, {sigma = sigma, summary = summary, lo = lo})
               val func = freshStamp ()
               val fty = functorTy (sigma, result)
@@ -2561,11 +2579,13 @@ struct
                    (* a functor inlined where it is applied: the unit depends on
                       its body (UnitBasis.fingerprint, "inl") *)
                    val () = if isSome (StampTable.find (!inlinedFunctions, func)) then Usage.use ("inl", funid) else ()
-                   val {generated, result} = summary
+                   val {generated, hidden, result} = summary
                    val (phi, specE) = ElabStats.during ElabStats.Match (fn () => SigMatch.match (paramSig, argEnv, sp))
                    val descs = descriptors (code, paramSig, phi, sp)
                    val _ = noteModule (freshFrom, n, !tyconCounter)
-                   val fresh = noteModule (appliedNames, n, List.map (fn c => (c, freshTycon (#name c, #arity c, #eq c))) generated)
+                   val freshGen = noteModule (appliedNames, n, List.map (fn c => (c, freshTycon (#name c, #arity c, #eq c))) generated)
+                   val freshHidden = List.map (fn c => (c, freshTycon (#name c, #arity c, #eq c))) hidden
+                   val fresh = freshGen @ freshHidden
                    val bound = List.map (fn (c : tycon) => (c, case IntMap.find (phi, #stamp c) of
                                                                 SOME f => f
                                                               | NONE => TName c)) (#bound paramSig)
@@ -2598,11 +2618,13 @@ struct
                   compile checks them *)
                fun typed () =
                  let
-                   val {generated, result} = summary
+                   val {generated, hidden, result} = summary
                    val (phi, _) = ElabStats.during ElabStats.Match (fn () => SigMatch.match (paramSig, argEnv, sp))
                    val _ = descriptors (code, paramSig, phi, sp)
                    val _ = noteModule (freshFrom, n, !tyconCounter)
-                   val fresh = noteModule (appliedNames, n, List.map (fn c => (c, freshTycon (#name c, #arity c, #eq c))) generated)
+                   val freshGen = noteModule (appliedNames, n, List.map (fn c => (c, freshTycon (#name c, #arity c, #eq c))) generated)
+                   val freshHidden = List.map (fn c => (c, freshTycon (#name c, #arity c, #eq c))) hidden
+                   val fresh = freshGen @ freshHidden
                    val phi = List.foldl (fn ((c, c'), m) => IntMap.insert (m, #stamp c, TName c')) phi fresh
                    (* the names made fresh as a compile makes them, with their
                       constructors, layouts and realisations, which what
