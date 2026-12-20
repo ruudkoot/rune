@@ -2,75 +2,55 @@
 
 [Dates, times, and calendars](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 64 requirements between the 20 files become 21 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 64 requirements across 20 files become 10 nodes and 11 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics, time, and finance<br>(20)"]
+  a0["Mathematics, time, and finance<br>(10)"]
 ```
 
 ## Mathematics, time, and finance
 
 ```mermaid
 flowchart TD
-  n0(["CIVIL_DATE"])
-  n1["CivilDate"]
-  n2(["TIME_OF_DAY"])
-  n3["TimeOfDay"]
-  n4(["DATE_TIME"])
-  n5["DateTime"]
-  n6(["TIME_ZONE"])
-  n7["TimeZone"]
-  n8(["DATE_RANGE"])
-  n9["DateRange"]
-  n10(["CALENDAR_SYSTEM"])
-  n11["CalendarSystem"]
-  n12(["BUSINESS_CALENDAR"])
-  n13["BusinessCalendar"]
-  n14(["CALENDAR_RECURRENCE"])
-  n15["CalendarRecurrence"]
-  n16(["CALENDAR_FORMAT"])
-  n17["CalendarFormat"]
-  n18(["CALENDAR_SERIES"])
-  n19["CalendarSeries"]
+  n0["CivilDate : CIVIL_DATE"]
+  n1["TimeOfDay : TIME_OF_DAY"]
+  n2["DateTime : DATE_TIME"]
+  n3["TimeZone : TIME_ZONE"]
+  n4["DateRange : DATE_RANGE"]
+  n5["CalendarSystem : CALENDAR_SYSTEM"]
+  n6["BusinessCalendar : BUSINESS_CALENDAR"]
+  n7["CalendarRecurrence : CALENDAR_RECURRENCE"]
+  n8["CalendarFormat : CALENDAR_FORMAT"]
+  n9["CalendarSeries : CALENDAR_SERIES"]
   n1 --> n0
-  n3 --> n1
+  n2 --> n1
   n3 --> n2
-  n4 --> n3
+  n4 --> n2
   n5 --> n4
   n6 --> n5
-  n7 --> n6
+  n7 --> n4
   n8 --> n5
+  n8 --> n3
+  n9 --> n6
   n9 --> n8
-  n10 --> n9
-  n11 --> n10
-  n12 --> n11
-  n13 --> n12
-  n14 --> n9
-  n15 --> n14
-  n16 --> n11
-  n16 --> n7
-  n17 --> n16
-  n18 --> n13
-  n18 --> n17
-  n19 --> n18
 ```
 
 ---

@@ -2,35 +2,35 @@
 
 [The Standard ML Basis Library](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 649 requirements between the 166 files become 280 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 649 requirements across 166 files become 132 nodes and 224 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["The language<br>(4)"]
-  a1["Text and characters<br>(17)"]
-  a2["Lists and options<br>(6)"]
-  a3["Numbers<br>(27)"]
-  a4["Sequences<br>(37)"]
-  a5["The operating system<br>(43)"]
-  a6["Input and output<br>(14)"]
-  a7["The runtime<br>(18)"]
+  a0["The language<br>(2)"]
+  a1["Text and characters<br>(15)"]
+  a2["Lists and options<br>(3)"]
+  a3["Numbers<br>(26)"]
+  a4["Sequences<br>(32)"]
+  a5["The operating system<br>(32)"]
+  a6["Input and output<br>(13)"]
+  a7["The runtime<br>(9)"]
   a6 -- 3 --> a2
   a6 -- 5 --> a3
   a6 -- 3 --> a4
@@ -38,35 +38,33 @@ flowchart LR
   a6 -- 3 --> a5
   a3 -- 2 --> a2
   a3 -- 3 --> a4
-  a3 -- 4 --> a1
+  a3 -- 3 --> a1
   a4 -- 2 --> a2
   a4 -- 10 --> a3
   a4 -- 3 --> a1
   a1 -- 1 --> a2
   a1 -- 1 --> a3
-  a1 -- 6 --> a4
+  a1 -- 5 --> a4
   a0 -- 1 --> a6
-  a5 -- 12 --> a6
+  a5 -- 6 --> a6
   a5 -- 2 --> a2
-  a5 -- 11 --> a3
-  a5 -- 2 --> a4
+  a5 -- 8 --> a3
+  a5 -- 1 --> a4
   a5 -- 4 --> a1
-  a7 -- 2 --> a6
-  a7 -- 6 --> a3
-  a7 -- 5 --> a4
+  a7 -- 1 --> a6
+  a7 -- 4 --> a3
+  a7 -- 3 --> a4
   a7 -- 2 --> a1
-  a7 -- 3 --> a0
-  a7 -- 5 --> a5
+  a7 -- 2 --> a0
+  a7 -- 2 --> a5
 ```
 
 ## The language
 
 ```mermaid
 flowchart TD
-  n0["General"]
-  n85(["SML90"])
-  n115(["GENERAL"])
-  n137(["SML90"])
+  n0["General : GENERAL"]
+  n82["SML90"]
 ```
 
 It also needs Input and output (1).
@@ -76,51 +74,45 @@ It also needs Input and output (1).
 ```mermaid
 flowchart TD
   n1["StringCvt"]
-  n2["Bool"]
+  n2["Bool : BOOL"]
   n20["Char"]
   n21["String"]
   n30["Substring"]
-  n59["Text"]
-  n75["Byte"]
-  n110(["BOOL"])
-  n111(["BYTE"])
-  n112(["CHAR"])
-  n138(["STRING"])
-  n139(["STRING_CVT"])
-  n140(["SUBSTRING"])
-  n150(["TEXT"])
-  n162["Wide* (8)"]
-  n163["WideStringCvt"]
-  n164["WideText"]
+  n58["Text"]
+  n73["Byte : BYTE"]
+  n95(["CHAR"])
+  n112(["STRING"])
+  n113(["STRING_CVT"])
+  n114(["SUBSTRING"])
+  n120(["TEXT"])
+  n128["Wide* (8)"]
+  n129["WideStringCvt"]
+  n130["WideText"]
   n2 --> n1
   n21 --> n20
   n30 --> n21
-  n110 --> n1
+  n95 --> n21
   n112 --> n21
-  n138 --> n21
-  n150 --> n112
-  n150 --> n138
-  n150 --> n140
-  n162 --> n112
-  n162 --> n138
-  n162 --> n140
-  n163 --> n139
-  n163 --> n162
-  n164 --> n162
+  n120 --> n95
+  n120 --> n112
+  n120 --> n114
+  n128 --> n95
+  n128 --> n112
+  n128 --> n114
+  n129 --> n113
+  n129 --> n128
+  n130 --> n128
 ```
 
-It also needs Numbers (1), Lists and options (1), Sequences (6).
+It also needs Numbers (1), Lists and options (1), Sequences (5).
 
 ## Lists and options
 
 ```mermaid
 flowchart TD
-  n3["Option"]
-  n4["List"]
-  n5["ListPair"]
-  n121(["LIST"])
-  n122(["LIST_PAIR"])
-  n127(["OPTION"])
+  n3["Option : OPTION"]
+  n4["List : LIST"]
+  n5["ListPair : LIST_PAIR"]
 ```
 
 ## Numbers
@@ -141,19 +133,18 @@ flowchart TD
   n17["Word8"]
   n18["Word16"]
   n19["Word32"]
-  n22["IEEEReal"]
+  n22["IEEEReal : IEEE_REAL"]
   n23["Real<br>Math<br>LargeReal<br>Real64"]
   n35["PackWord* (6)"]
   n36["PackReal* (4)"]
-  n60["Position"]
-  n117(["IEEE_REAL"])
-  n119(["INT_INF"])
-  n123(["MATH"])
-  n132(["PACK_REAL"])
-  n133(["PACK_WORD"])
-  n148(["REAL"])
-  n159["Real32"]
-  n160["PackReal32Big<br>PackReal32Little"]
+  n59["Position"]
+  n98(["INT_INF"])
+  n99(["MATH"])
+  n107(["PACK_REAL"])
+  n108(["PACK_WORD"])
+  n119(["REAL"])
+  n125["Real32"]
+  n126["PackReal32Big<br>PackReal32Little"]
   n7 --> n6
   n8 --> n7
   n9 --> n8
@@ -171,28 +162,28 @@ flowchart TD
   n23 --> n7
   n36 --> n23
   n36 --> n35
-  n60 --> n16
-  n119 --> n12
-  n119 --> n9
-  n148 --> n23
-  n148 --> n123
-  n159 --> n148
-  n159 --> n9
-  n160 --> n159
-  n160 --> n35
-  n160 --> n19
+  n59 --> n16
+  n98 --> n12
+  n98 --> n9
+  n119 --> n23
+  n119 --> n99
+  n125 --> n119
+  n125 --> n9
+  n126 --> n125
+  n126 --> n35
+  n126 --> n19
 ```
 
-It also needs Text and characters (4), Lists and options (2), Sequences (3).
+It also needs Text and characters (3), Lists and options (2), Sequences (3).
 
 ## Sequences
 
 ```mermaid
 flowchart TD
-  n24["Vector"]
-  n25["Array"]
-  n26["VectorSlice"]
-  n27["ArraySlice"]
+  n24["Vector : VECTOR"]
+  n25["Array : ARRAY"]
+  n26["VectorSlice : VECTOR_SLICE"]
+  n27["ArraySlice : ARRAY_SLICE"]
   n28(["MONO_* (4)"])
   n29["CharVector"]
   n31["CharVectorSlice"]
@@ -201,31 +192,26 @@ flowchart TD
   n34["Word8ArraySlice"]
   n37["CharArray"]
   n38["CharArraySlice"]
-  n39(["ARRAY2"])
-  n40["Array2"]
-  n41(["MONO_ARRAY2"])
-  n42["CharArray2"]
-  n43["Word8Array2"]
-  n44["Bool* (5)"]
-  n45["Int* (5)"]
-  n46["Int8* (5)"]
-  n47["Int16* (5)"]
-  n48["Int32* (5)"]
-  n49["LargeInt* (5)"]
-  n50["Word* (5)"]
-  n51["Word16* (5)"]
-  n52["Word32* (5)"]
-  n53["Real* (5)"]
-  n54["Int64* (5)"]
-  n55["Word64* (5)"]
-  n56["LargeWord* (5)"]
-  n57["LargeReal* (5)"]
-  n58["Real64* (5)"]
-  n106(["ARRAY"])
-  n107(["ARRAY_SLICE"])
-  n144(["VECTOR"])
-  n145(["VECTOR_SLICE"])
-  n161["Real32* (5)"]
+  n39["Array2 : ARRAY2"]
+  n40(["MONO_ARRAY2"])
+  n41["CharArray2"]
+  n42["Word8Array2"]
+  n43["Bool* (5)"]
+  n44["Int* (5)"]
+  n45["Int8* (5)"]
+  n46["Int16* (5)"]
+  n47["Int32* (5)"]
+  n48["LargeInt* (5)"]
+  n49["Word* (5)"]
+  n50["Word16* (5)"]
+  n51["Word32* (5)"]
+  n52["Real* (5)"]
+  n53["Int64* (5)"]
+  n54["Word64* (5)"]
+  n55["LargeWord* (5)"]
+  n56["LargeReal* (5)"]
+  n57["Real64* (5)"]
+  n127["Real32* (5)"]
   n25 --> n24
   n26 --> n24
   n27 --> n25
@@ -238,47 +224,41 @@ flowchart TD
   n37 --> n29
   n38 --> n37
   n38 --> n31
-  n39 --> n24
+  n39 --> n25
   n40 --> n39
-  n40 --> n25
+  n41 --> n29
   n41 --> n40
-  n42 --> n29
-  n42 --> n41
-  n43 --> n41
-  n43 --> n32
+  n42 --> n40
+  n42 --> n32
+  n43 --> n28
+  n43 --> n40
   n44 --> n28
-  n44 --> n41
+  n44 --> n40
   n45 --> n28
-  n45 --> n41
+  n45 --> n40
   n46 --> n28
-  n46 --> n41
+  n46 --> n40
   n47 --> n28
-  n47 --> n41
+  n47 --> n40
   n48 --> n28
-  n48 --> n41
+  n48 --> n40
   n49 --> n28
-  n49 --> n41
+  n49 --> n40
   n50 --> n28
-  n50 --> n41
+  n50 --> n40
   n51 --> n28
-  n51 --> n41
+  n51 --> n40
   n52 --> n28
-  n52 --> n41
+  n52 --> n40
   n53 --> n28
-  n53 --> n41
+  n53 --> n40
   n54 --> n28
-  n54 --> n41
-  n55 --> n28
-  n55 --> n41
-  n56 --> n55
-  n57 --> n53
-  n58 --> n53
-  n106 --> n24
-  n107 --> n25
-  n107 --> n26
-  n145 --> n24
-  n161 --> n28
-  n161 --> n41
+  n54 --> n40
+  n55 --> n54
+  n56 --> n52
+  n57 --> n52
+  n127 --> n28
+  n127 --> n40
 ```
 
 It also needs Lists and options (2), Text and characters (3), Numbers (10).
@@ -287,150 +267,111 @@ It also needs Lists and options (2), Text and characters (3), Numbers (10).
 
 ```mermaid
 flowchart TD
-  n61(["TIME"])
-  n62["Time"]
-  n63["Timer"]
-  n64["Date"]
-  n65(["OS"])
-  n71["Posix"]
-  n77["Socket"]
-  n78["NetHostDB<br>NetProtDB<br>NetServDB"]
-  n79["INetSock<br>UnixSock<br>GenericSock"]
-  n80(["INET6_SOCK"])
-  n81["INet6Sock"]
-  n82["Unix"]
-  n83["Windows"]
-  n84["CommandLine"]
-  n99(["NET_SYS"])
-  n100["NetSys"]
-  n109(["BIT_FLAGS"])
-  n113(["COMMAND_LINE"])
-  n114(["DATE"])
-  n116(["GENERIC_SOCK"])
-  n118(["INET_SOCK"])
-  n124(["NET_HOST_DB"])
-  n125(["NET_PROT_DB"])
-  n126(["NET_SERV_DB"])
-  n128(["OS_FILE_SYS"])
-  n129(["OS_IO"])
-  n130(["OS_PATH"])
-  n131(["OS_PROCESS"])
-  n134(["POSIX_PROC_ENV"])
-  n135(["POSIX_SIGNAL"])
-  n136(["POSIX_SYS_DB"])
-  n142(["TIMER"])
-  n143(["UNIX_SOCK"])
-  n146(["POSIX_TTY"])
-  n147(["POSIX_IO"])
-  n149(["OS"])
-  n152(["WINDOWS"])
-  n153(["UNIX"])
-  n154(["SOCKET"])
-  n155(["POSIX_PROCESS"])
-  n156(["POSIX_FILE_SYS"])
-  n157(["POSIX_ERROR"])
-  n158(["POSIX"])
-  n62 --> n61
-  n63 --> n62
-  n64 --> n62
-  n65 --> n62
-  n77 --> n62
-  n79 --> n78
-  n79 --> n77
-  n80 --> n77
-  n81 --> n77
-  n82 --> n149
-  n82 --> n65
-  n82 --> n71
-  n83 --> n149
-  n83 --> n65
-  n83 --> n71
-  n99 --> n149
-  n99 --> n65
-  n99 --> n77
-  n100 --> n77
-  n114 --> n62
-  n116 --> n77
-  n118 --> n78
-  n118 --> n77
-  n128 --> n62
-  n129 --> n62
-  n131 --> n62
-  n134 --> n62
-  n142 --> n62
-  n143 --> n77
-  n146 --> n109
-  n147 --> n109
-  n149 --> n128
-  n149 --> n129
-  n149 --> n130
-  n149 --> n131
-  n152 --> n109
-  n152 --> n149
-  n152 --> n65
-  n153 --> n149
-  n153 --> n65
-  n154 --> n78
-  n154 --> n149
-  n154 --> n65
-  n155 --> n109
-  n155 --> n149
-  n155 --> n65
-  n156 --> n109
-  n156 --> n149
-  n156 --> n65
-  n157 --> n149
-  n157 --> n65
-  n158 --> n157
-  n158 --> n156
-  n158 --> n147
-  n158 --> n155
-  n158 --> n134
-  n158 --> n135
-  n158 --> n136
-  n158 --> n146
+  n60["Time : TIME"]
+  n61["Timer : TIMER"]
+  n62["Date : DATE"]
+  n63["OS"]
+  n69["Posix : POSIX"]
+  n75["Socket : SOCKET"]
+  n76["NetHostDB<br>NetProtDB<br>NetServDB"]
+  n77["INetSock<br>UnixSock<br>GenericSock"]
+  n78["INet6Sock : INET6_SOCK"]
+  n79["Unix : UNIX"]
+  n80["Windows : WINDOWS"]
+  n81["CommandLine : COMMAND_LINE"]
+  n90["NetSys : NET_SYS"]
+  n94(["BIT_FLAGS"])
+  n96(["GENERIC_SOCK"])
+  n97(["INET_SOCK"])
+  n100(["NET_HOST_DB"])
+  n101(["NET_PROT_DB"])
+  n102(["NET_SERV_DB"])
+  n103(["OS_FILE_SYS"])
+  n104(["OS_IO"])
+  n105(["OS_PATH"])
+  n106(["OS_PROCESS"])
+  n109(["POSIX_PROC_ENV"])
+  n110(["POSIX_SIGNAL"])
+  n111(["POSIX_SYS_DB"])
+  n116(["UNIX_SOCK"])
+  n117(["POSIX_TTY"])
+  n118(["POSIX_IO"])
+  n122(["POSIX_PROCESS"])
+  n123(["POSIX_FILE_SYS"])
+  n124(["POSIX_ERROR"])
+  n61 --> n60
+  n62 --> n60
+  n63 --> n103
+  n63 --> n104
+  n63 --> n105
+  n63 --> n106
+  n69 --> n124
+  n69 --> n123
+  n69 --> n118
+  n69 --> n122
+  n69 --> n109
+  n69 --> n110
+  n69 --> n111
+  n69 --> n117
+  n75 --> n76
+  n75 --> n63
+  n77 --> n75
+  n78 --> n75
+  n79 --> n69
+  n80 --> n69
+  n90 --> n75
+  n96 --> n75
+  n97 --> n75
+  n103 --> n60
+  n104 --> n60
+  n106 --> n60
+  n109 --> n60
+  n116 --> n75
+  n117 --> n94
+  n118 --> n94
+  n122 --> n94
+  n122 --> n63
+  n123 --> n94
+  n123 --> n63
+  n124 --> n63
 ```
 
-It also needs Numbers (11), Text and characters (4), Lists and options (2), Input and output (12), Sequences (2).
+It also needs Numbers (8), Text and characters (4), Lists and options (2), Sequences (1), Input and output (6).
 
 ## Input and output
 
 ```mermaid
 flowchart TD
-  n66(["IO"])
-  n67(["PRIM_IO"])
-  n68(["STREAM_IO"])
-  n69["TextPrimIO"]
-  n70["BinPrimIO"]
-  n72(["IMPERATIVE_IO"])
-  n73["PrimIO<br>StreamIO<br>ImperativeIO"]
-  n74["TextIO"]
-  n76["BinIO"]
-  n108(["BIN_IO"])
-  n120(["IO"])
-  n141(["TEXT_STREAM_IO"])
-  n151(["TEXT_IO"])
-  n165["WideTextPrimIO<br>WideTextIO"]
-  n68 --> n120
-  n68 --> n66
-  n69 --> n120
-  n69 --> n66
-  n70 --> n120
+  n64["IO"]
+  n65(["PRIM_IO"])
+  n66(["STREAM_IO"])
+  n67["TextPrimIO"]
+  n68["BinPrimIO"]
+  n70(["IMPERATIVE_IO"])
+  n71["PrimIO<br>StreamIO<br>ImperativeIO"]
+  n72["TextIO"]
+  n74["BinIO"]
+  n93(["BIN_IO"])
+  n115(["TEXT_STREAM_IO"])
+  n121(["TEXT_IO"])
+  n131["WideTextPrimIO<br>WideTextIO"]
+  n66 --> n64
+  n67 --> n64
+  n68 --> n64
   n70 --> n66
-  n72 --> n68
-  n73 --> n72
-  n73 --> n67
+  n71 --> n70
+  n71 --> n65
+  n72 --> n66
+  n72 --> n65
+  n72 --> n67
   n74 --> n68
-  n74 --> n67
-  n74 --> n69
-  n76 --> n70
-  n76 --> n68
-  n76 --> n67
-  n108 --> n70
-  n108 --> n72
-  n141 --> n68
-  n151 --> n141
-  n165 --> n74
+  n74 --> n66
+  n74 --> n65
+  n93 --> n68
+  n93 --> n70
+  n115 --> n66
+  n121 --> n115
+  n131 --> n72
 ```
 
 It also needs The operating system (3), Numbers (5), Sequences (3), Lists and options (3), Text and characters (2).
@@ -439,30 +380,20 @@ It also needs The operating system (3), Numbers (5), Sequences (3), Lists and op
 
 ```mermaid
 flowchart TD
-  n86(["RUNTIME"])
-  n87["Runtime"]
-  n88(["DYNAMIC"])
-  n89["Dynamic"]
-  n90(["COMPILER"])
-  n91(["TERMINAL"])
-  n92["Terminal"]
-  n93(["SUBPROCESS"])
-  n94["Subprocess"]
-  n95(["PTY"])
-  n96["Pty"]
-  n97(["SHM"])
-  n98["Shm"]
-  n101["Compiler"]
-  n102(["REPL"])
-  n103["Repl"]
-  n104(["DISPLAY"])
-  n105["Display"]
-  n89 --> n88
-  n89 --> n87
-  n95 --> n94
+  n83["Runtime : RUNTIME"]
+  n84["Dynamic : DYNAMIC"]
+  n85["Compiler : COMPILER"]
+  n86["Terminal : TERMINAL"]
+  n87["Subprocess : SUBPROCESS"]
+  n88["Pty : PTY"]
+  n89["Shm : SHM"]
+  n91["Repl : REPL"]
+  n92["Display : DISPLAY"]
+  n84 --> n83
+  n88 --> n87
 ```
 
-It also needs Input and output (2), Sequences (5), Text and characters (2), The language (3), The operating system (5), Numbers (6).
+It also needs Input and output (1), Text and characters (2), The language (2), Sequences (3), Numbers (4), The operating system (2).
 
 ---
 

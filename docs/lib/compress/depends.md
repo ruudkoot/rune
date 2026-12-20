@@ -2,112 +2,72 @@
 
 [Compression](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 53 requirements between the 38 files become 40 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 53 requirements across 38 files become 19 nodes and 19 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Compression and archives<br>(38)"]
+  a0["Compression and archives<br>(19)"]
 ```
 
 ## Compression and archives
 
 ```mermaid
 flowchart TD
-  n0(["DEFLATE"])
-  n1["Deflate"]
-  n2(["DEFLATE_STREAM"])
-  n3["DeflateStream"]
-  n4(["ZLIB"])
-  n5["Zlib"]
-  n6(["GZIP"])
-  n7["Gzip"]
-  n8(["BZIP2"])
-  n9["Bzip2"]
-  n10(["LZMA"])
-  n11["Lzma"]
-  n12(["LZMA2"])
-  n13["Lzma2"]
-  n14(["BCJ"])
-  n15["Bcj"]
-  n16(["PPMD"])
-  n17["Ppmd"]
-  n18(["XZ"])
-  n19["Xz"]
-  n20(["LZ4"])
-  n21["Lz4"]
-  n22(["ZSTD"])
-  n23["Zstd"]
-  n24(["BROTLI"])
-  n25["Brotli"]
-  n26(["ARJ_LZ"])
-  n27["ArjLz"]
-  n28(["LZH"])
-  n29["Lzh"]
-  n30(["PACK_BITS"])
-  n31["PackBits"]
-  n32(["LZW"])
-  n33["Lzw"]
-  n34(["CCITT"])
-  n35["Ccitt"]
-  n36(["PREDICTOR"])
-  n37["Predictor"]
+  n0["Deflate : DEFLATE"]
+  n1["DeflateStream : DEFLATE_STREAM"]
+  n2["Zlib : ZLIB"]
+  n3["Gzip : GZIP"]
+  n4["Bzip2 : BZIP2"]
+  n5["Lzma : LZMA"]
+  n6["Lzma2 : LZMA2"]
+  n7["Bcj : BCJ"]
+  n8["Ppmd : PPMD"]
+  n9["Xz : XZ"]
+  n10["Lz4 : LZ4"]
+  n11["Zstd : ZSTD"]
+  n12["Brotli : BROTLI"]
+  n13["ArjLz : ARJ_LZ"]
+  n14["Lzh : LZH"]
+  n15["PackBits : PACK_BITS"]
+  n16["Lzw : LZW"]
+  n17["Ccitt : CCITT"]
+  n18["Predictor : PREDICTOR"]
   n1 --> n0
   n2 --> n1
-  n3 --> n2
-  n4 --> n1
-  n5 --> n3
-  n5 --> n4
-  n6 --> n1
-  n7 --> n3
-  n7 --> n6
-  n9 --> n8
-  n9 --> n1
-  n10 --> n1
-  n11 --> n10
-  n12 --> n11
-  n13 --> n12
-  n15 --> n14
-  n15 --> n1
-  n17 --> n1
-  n17 --> n16
-  n18 --> n15
-  n18 --> n13
-  n19 --> n18
-  n21 --> n1
-  n21 --> n20
-  n22 --> n1
-  n23 --> n22
-  n24 --> n1
-  n25 --> n24
-  n27 --> n26
-  n27 --> n1
-  n29 --> n1
-  n29 --> n28
-  n31 --> n1
-  n31 --> n30
-  n33 --> n1
-  n33 --> n32
-  n35 --> n34
-  n35 --> n1
-  n37 --> n1
-  n37 --> n36
+  n3 --> n1
+  n4 --> n0
+  n5 --> n0
+  n6 --> n5
+  n7 --> n0
+  n8 --> n0
+  n9 --> n7
+  n9 --> n6
+  n10 --> n0
+  n11 --> n0
+  n12 --> n0
+  n13 --> n0
+  n14 --> n0
+  n15 --> n0
+  n16 --> n0
+  n17 --> n0
+  n18 --> n0
 ```
 
 ---

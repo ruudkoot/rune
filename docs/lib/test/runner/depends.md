@@ -2,82 +2,58 @@
 
 [Running tests](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 37 requirements between the 24 files become 24 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 37 requirements across 24 files become 12 nodes and 12 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Testing<br>(24)"]
+  a0["Testing<br>(12)"]
 ```
 
 ## Testing
 
 ```mermaid
 flowchart TD
-  n0(["SCHEDULER"])
-  n1["Scheduler"]
-  n2(["SUPERVISOR"])
-  n3["Supervisor"]
-  n4(["TEST_HISTORY"])
-  n5["TestHistory"]
-  n6(["EXPECTATIONS"])
-  n7["Expectations"]
-  n8(["REQUIREMENTS"])
-  n9["Requirements"]
-  n10(["REPORT"])
-  n11["Report"]
-  n12(["COMPONENTS"])
-  n13["Components"]
-  n14(["COSTS"])
-  n15["Costs"]
-  n16(["LEVELS"])
-  n17["Levels"]
-  n18(["SHARDS"])
-  n19["Shards"]
-  n20(["RUN"])
-  n21["Run"]
-  n22(["CLI"])
-  n23["Cli"]
+  n0["Scheduler : SCHEDULER"]
+  n1["Supervisor : SUPERVISOR"]
+  n2["TestHistory : TEST_HISTORY"]
+  n3["Expectations : EXPECTATIONS"]
+  n4["Requirements : REQUIREMENTS"]
+  n5["Report : REPORT"]
+  n6["Components : COMPONENTS"]
+  n7["Costs : COSTS"]
+  n8["Levels : LEVELS"]
+  n9["Shards : SHARDS"]
+  n10["Run : RUN"]
+  n11["Cli : CLI"]
   n1 --> n0
-  n3 --> n2
-  n3 --> n1
-  n5 --> n4
   n7 --> n6
-  n9 --> n8
+  n8 --> n7
+  n10 --> n7
+  n10 --> n3
+  n10 --> n5
+  n10 --> n4
+  n10 --> n1
+  n10 --> n2
+  n11 --> n8
   n11 --> n10
-  n13 --> n12
-  n15 --> n14
-  n15 --> n13
-  n17 --> n15
-  n17 --> n16
-  n19 --> n18
-  n20 --> n7
-  n20 --> n11
-  n20 --> n9
-  n20 --> n3
-  n21 --> n15
-  n21 --> n20
-  n21 --> n5
-  n22 --> n17
-  n22 --> n21
-  n23 --> n22
-  n23 --> n19
+  n11 --> n9
 ```
 
 ---

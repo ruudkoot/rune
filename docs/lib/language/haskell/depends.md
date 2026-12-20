@@ -2,251 +2,142 @@
 
 [Haskell front end](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 275 requirements between the 90 files become 127 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 275 requirements across 90 files become 45 nodes and 63 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Compiler and languages<br>(90)"]
+  a0["Compiler and languages<br>(45)"]
 ```
 
 ## Compiler and languages
 
 ```mermaid
 flowchart TD
-  n0(["HS_SOURCE"])
-  n1["HsSource"]
-  n2(["HS_CHAR"])
-  n3["HsChar"]
-  n4(["HS_TOKEN"])
-  n5["HsToken"]
-  n6(["HS_LITERATE"])
-  n7["HsLiterate"]
-  n8(["HS_CPP"])
-  n9["HsCpp"]
-  n10(["HS_LANGUAGE"])
-  n11["HsLanguage"]
-  n12(["HS_LIBRARY_NAMES"])
-  n13["HsLibraryNames"]
-  n14(["HS_HEADER"])
-  n15["HsHeader"]
-  n16(["HS_LEXER"])
-  n17["HsLexer"]
-  n18(["HS_LAYOUT"])
-  n19["HsLayout"]
-  n20(["HS_AST"])
-  n21["HsAst"]
-  n22(["HS_PARSER"])
-  n23["HsParser"]
-  n24(["HS_PRINT"])
-  n25["HsPrint"]
-  n26(["HS_DUMP"])
-  n27["HsDump"]
-  n28(["HS_USAGE"])
-  n29["HsUsage"]
-  n30(["HS_MODULES"])
-  n31["HsModules"]
-  n32(["HS_FOREIGN"])
-  n33["HsForeign"]
-  n34(["HS_FIXITY"])
-  n35["HsFixity"]
-  n36(["HS_RENAME"])
-  n37["HsRename"]
-  n38(["HS_TYPES"])
-  n39["HsTypes"]
-  n40(["HS_CLASSES"])
-  n41["HsClasses"]
-  n42(["HS_EVIDENCE"])
-  n43["HsEvidence"]
-  n44(["HS_KINDS"])
-  n45["HsKinds"]
-  n46(["HS_DERIVE"])
-  n47["HsDerive"]
-  n48(["HS_INFER"])
-  n49["HsInfer"]
-  n50(["HS_MOD_IFACE"])
-  n51["HsModIface"]
-  n52(["HS_IFACE"])
-  n53["HsIface"]
-  n54(["CORE"])
-  n55["Core"]
-  n56(["CORE_TEXT"])
-  n57["CoreText"]
-  n58(["CORE_UNITS"])
-  n59["CoreUnits"]
-  n60(["CORE_PRIM_FAMILY"])
-  n61["CorePrimFamily"]
-  n62(["CORE_PRIM"])
-  n63["CorePrim"]
-  n64(["CORE_RUNTIME"])
-  n65["CoreRuntime"]
-  n66(["CORE_LINT"])
-  n67["CoreLint"]
-  n68(["CORE_INTERP"])
-  n69["CoreInterp"]
-  n70(["CORE_GEN"])
-  n71["CoreGen"]
-  n72(["CORE_TO_MID"])
-  n73["CoreToMid"]
-  n74(["CORE_STRICT"])
-  n75["CoreStrict"]
-  n76(["CORE_SIMPLIFY"])
-  n77["CoreSimplify"]
-  n78(["HS_LINT"])
-  n79["HsLint"]
-  n80(["HS_DS_CORE"])
-  n81["HsDsCore"]
-  n82(["HS_DS_ENV"])
-  n83["HsDsEnv"]
-  n84(["HS_DS_FOREIGN"])
-  n85["HsDsForeign"]
-  n86(["HS_MATCH"])
-  n87["HsMatch"]
-  n88(["HS_DESUGAR"])
-  n89["HsDesugar"]
-  n1 --> n0
-  n3 --> n2
-  n5 --> n4
-  n7 --> n6
+  n0["HsSource : HS_SOURCE"]
+  n1["HsChar : HS_CHAR"]
+  n2["HsToken : HS_TOKEN"]
+  n3["HsLiterate : HS_LITERATE"]
+  n4["HsCpp : HS_CPP"]
+  n5["HsLanguage : HS_LANGUAGE"]
+  n6["HsLibraryNames : HS_LIBRARY_NAMES"]
+  n7["HsHeader : HS_HEADER"]
+  n8["HsLexer : HS_LEXER"]
+  n9["HsLayout : HS_LAYOUT"]
+  n10["HsAst : HS_AST"]
+  n11["HsParser : HS_PARSER"]
+  n12["HsPrint : HS_PRINT"]
+  n13["HsDump : HS_DUMP"]
+  n14["HsUsage : HS_USAGE"]
+  n15["HsModules : HS_MODULES"]
+  n16["HsForeign : HS_FOREIGN"]
+  n17["HsFixity : HS_FIXITY"]
+  n18["HsRename : HS_RENAME"]
+  n19["HsTypes : HS_TYPES"]
+  n20["HsClasses : HS_CLASSES"]
+  n21["HsEvidence : HS_EVIDENCE"]
+  n22["HsKinds : HS_KINDS"]
+  n23["HsDerive : HS_DERIVE"]
+  n24["HsInfer : HS_INFER"]
+  n25["HsModIface : HS_MOD_IFACE"]
+  n26["HsIface : HS_IFACE"]
+  n27["Core : CORE"]
+  n28["CoreText : CORE_TEXT"]
+  n29["CoreUnits : CORE_UNITS"]
+  n30["CorePrimFamily : CORE_PRIM_FAMILY"]
+  n31["CorePrim : CORE_PRIM"]
+  n32["CoreRuntime : CORE_RUNTIME"]
+  n33["CoreLint : CORE_LINT"]
+  n34["CoreInterp : CORE_INTERP"]
+  n35["CoreGen : CORE_GEN"]
+  n36["CoreToMid : CORE_TO_MID"]
+  n37["CoreStrict : CORE_STRICT"]
+  n38["CoreSimplify : CORE_SIMPLIFY"]
+  n39["HsLint : HS_LINT"]
+  n40["HsDsCore : HS_DS_CORE"]
+  n41["HsDsEnv : HS_DS_ENV"]
+  n42["HsDsForeign : HS_DS_FOREIGN"]
+  n43["HsMatch : HS_MATCH"]
+  n44["HsDesugar : HS_DESUGAR"]
+  n3 --> n0
+  n4 --> n3
   n7 --> n1
   n8 --> n1
-  n9 --> n8
-  n9 --> n7
+  n8 --> n5
+  n8 --> n0
+  n8 --> n2
+  n9 --> n5
+  n9 --> n0
+  n9 --> n2
+  n10 --> n1
+  n10 --> n0
+  n10 --> n2
   n11 --> n10
-  n13 --> n12
+  n11 --> n9
+  n11 --> n8
+  n11 --> n3
+  n12 --> n10
+  n13 --> n10
+  n15 --> n10
+  n15 --> n5
   n15 --> n14
-  n15 --> n3
-  n16 --> n11
-  n16 --> n5
-  n17 --> n16
-  n17 --> n3
-  n17 --> n1
-  n18 --> n11
-  n18 --> n1
-  n18 --> n5
-  n19 --> n18
-  n20 --> n1
-  n20 --> n5
+  n16 --> n10
+  n17 --> n10
+  n18 --> n16
+  n18 --> n15
+  n20 --> n19
+  n20 --> n14
   n21 --> n20
-  n21 --> n3
-  n22 --> n21
-  n22 --> n17
-  n23 --> n22
-  n23 --> n19
-  n23 --> n7
+  n21 --> n0
+  n22 --> n15
+  n22 --> n19
+  n23 --> n15
+  n24 --> n23
   n24 --> n21
+  n24 --> n16
+  n24 --> n22
   n25 --> n24
-  n26 --> n21
-  n27 --> n26
+  n26 --> n25
+  n28 --> n27
   n29 --> n28
-  n30 --> n21
-  n30 --> n11
   n31 --> n30
-  n31 --> n29
-  n32 --> n21
-  n33 --> n32
-  n34 --> n21
-  n35 --> n34
+  n31 --> n28
+  n32 --> n28
+  n33 --> n31
+  n34 --> n31
+  n35 --> n28
   n36 --> n31
-  n37 --> n36
-  n37 --> n33
-  n39 --> n38
-  n40 --> n39
+  n37 --> n31
+  n37 --> n6
+  n38 --> n37
+  n39 --> n6
+  n39 --> n27
+  n39 --> n24
+  n40 --> n28
   n41 --> n40
-  n41 --> n29
-  n42 --> n1
-  n42 --> n39
-  n43 --> n42
+  n41 --> n24
+  n42 --> n40
+  n42 --> n16
   n43 --> n41
-  n44 --> n21
-  n44 --> n11
-  n44 --> n39
-  n45 --> n44
-  n45 --> n31
-  n46 --> n21
-  n47 --> n46
-  n47 --> n31
-  n48 --> n43
-  n48 --> n45
-  n49 --> n48
-  n49 --> n47
-  n49 --> n33
-  n50 --> n49
-  n51 --> n50
-  n52 --> n51
-  n53 --> n52
-  n55 --> n54
-  n56 --> n55
-  n57 --> n56
-  n58 --> n55
-  n59 --> n58
-  n59 --> n57
-  n61 --> n60
-  n62 --> n55
-  n62 --> n61
-  n63 --> n62
-  n63 --> n57
-  n64 --> n55
-  n65 --> n64
-  n65 --> n57
-  n66 --> n55
-  n67 --> n66
-  n67 --> n63
-  n68 --> n55
-  n69 --> n68
-  n69 --> n63
-  n70 --> n55
-  n71 --> n70
-  n71 --> n57
-  n72 --> n55
-  n73 --> n72
-  n73 --> n63
-  n74 --> n55
-  n75 --> n74
-  n75 --> n63
-  n75 --> n13
-  n76 --> n55
-  n76 --> n13
-  n77 --> n76
-  n77 --> n75
-  n78 --> n55
-  n78 --> n49
-  n78 --> n13
-  n79 --> n78
-  n80 --> n55
-  n81 --> n57
-  n81 --> n80
-  n82 --> n81
-  n82 --> n49
-  n83 --> n82
-  n84 --> n55
-  n84 --> n33
-  n85 --> n84
-  n85 --> n81
-  n86 --> n83
-  n87 --> n86
-  n88 --> n55
-  n88 --> n49
-  n89 --> n63
-  n89 --> n88
-  n89 --> n85
-  n89 --> n87
+  n44 --> n31
+  n44 --> n42
+  n44 --> n43
 ```
 
 ---

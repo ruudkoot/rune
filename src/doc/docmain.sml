@@ -33,12 +33,12 @@ struct
     \  --title TEXT    the title of the pages when the library has no README.md.\n\
     \                  A README.md that begins with a heading names the library,\n\
     \                  and that heading is the title; TEXT then has to be the same\n\
-    \  --overview DIR  write DIR/README.md and DIR/index/*.md, the overview and\n\
-    \                  global identifier index of the libraries named with\n\
-    \                  --library-page, grouped by the Area of each library's\n\
-    \                  README.md, and stop; with --check, fail if they are not\n\
-    \                  what would be written. A library's row is the heading of\n\
-    \                  that file and its first paragraph\n\
+    \  --overview DIR  write DIR/README.md, DIR/depends.md and DIR/index/*.md, the\n\
+    \                  overview, library dependency graph and global identifier index\n\
+    \                  of the libraries named with --library-page, grouped by the\n\
+    \                  Area of each library's README.md, and stop; with --check,\n\
+    \                  fail if they are not what would be written. A library's row\n\
+    \                  is the heading of that file and its first paragraph\n\
     \  --library-page NAME [REL]\n\
     \                  one library of that overview: NAME as --library takes it,\n\
     \                  and REL the directory of its pages under DIR (NAME, when\n\
@@ -562,22 +562,24 @@ struct
          println ("runedoc: wrote the palette to " ^ dir); OS.Process.success)
     end
 
-  (* --overview: DIR/README.md (one row per --library-page) and DIR/index/*.md
-     (one global index over all listed libraries). Unlike a library's tree,
-     this leaves the libraries' pages beside them untouched and prunes stale
-     files only inside DIR/index/. *)
+  (* --overview: DIR/README.md (one row per --library-page), DIR/depends.md
+     (dependency graph across all listed libraries), and DIR/index/*.md (one
+     global index over all listed libraries). Unlike a library's tree, this
+     leaves the libraries' pages beside them untouched and prunes stale files
+     only inside DIR/index/. *)
   fun writeOverview (dir : string) : OS.Process.status =
     let
       val pages = !libraryPages
       val () = if List.null pages then raise Usage "--overview needs --library-page NAME" else ()
-      val {readme, index} =
+      val {readme, depends, index} =
         DocSite.overview
           (List.map (fn (name, rel) => {name = name, dir = directoryOf name, rel = rel}) pages)
         handle BasisManifest.Usage why => raise Usage why
       val status = report ()
       val readmePath = dir ^ "/README.md"
+      val dependsPath = dir ^ "/depends.md"
       val indexDir = dir ^ "/index"
-      val totalFiles = 1 + List.length index
+      val totalFiles = 2 + List.length index
     in
       if not (OS.Process.isSuccess status) then status
       else if !check then
@@ -586,7 +588,11 @@ struct
             case DocSite.readFile readmePath of
               NONE => [readmePath ^ " is missing"]
             | SOME t => if t = readme then [] else [readmePath ^ " is out of date"]
-          val differences = readmeDiff @ DocSite.check (indexDir, index)
+          val dependsDiff =
+            case DocSite.readFile dependsPath of
+              NONE => [dependsPath ^ " is missing"]
+            | SOME t => if t = depends then [] else [dependsPath ^ " is out of date"]
+          val differences = readmeDiff @ dependsDiff @ DocSite.check (indexDir, index)
         in
           case differences of
             [] => (println ("runedoc: " ^ dir ^ " overview is up to date (" ^ Int.toString totalFiles ^ " files)");
@@ -598,6 +604,7 @@ struct
       else
         (DocSite.makeDirs dir;
          DocSite.writeAtomic (readmePath, readme);
+         DocSite.writeAtomic (dependsPath, depends);
          if List.null index then
            if DocSite.isDir indexDir then
              (DocSite.write (indexDir, []);

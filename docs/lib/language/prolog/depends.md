@@ -2,144 +2,95 @@
 
 [Prolog front end and WAM-lite compiler](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 141 requirements between the 48 files become 62 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 141 requirements across 48 files become 24 nodes and 37 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Compiler and languages<br>(48)"]
+  a0["Compiler and languages<br>(24)"]
 ```
 
 ## Compiler and languages
 
 ```mermaid
 flowchart TD
-  n0(["PL_SOURCE"])
-  n1["PlSource"]
-  n2(["PL_TOKEN"])
-  n3["PlToken"]
-  n4(["PL_OP"])
-  n5["PlOp"]
-  n6(["PL_AST"])
-  n7["PlAst"]
-  n8(["PL_LEXER"])
-  n9["PlLexer"]
-  n10(["PL_PARSER"])
-  n11["PlParser"]
-  n12(["PL_PRINT"])
-  n13["PlPrint"]
-  n14(["PL_MODULE"])
-  n15["PlModule"]
-  n16(["PL_DCG"])
-  n17["PlDcg"]
-  n18(["PL_CHR"])
-  n19["PlChr"]
-  n20(["PL_TABLE_EXPAND"])
-  n21["PlTableExpand"]
-  n22(["PL_TERM"])
-  n23["PlTerm"]
-  n24(["WAM"])
-  n25["Wam"]
-  n26(["WAM_TEXT"])
-  n27["WamText"]
-  n28(["WAM_LINT"])
-  n29["WamLint"]
-  n30(["WAM_INTERP"])
-  n31["WamInterp"]
-  n32(["PL_COMPILE"])
-  n33["PlCompile"]
-  n34(["PL_ARITH"])
-  n35["PlArith"]
-  n36(["PL_IO"])
-  n37["PlIo"]
-  n38(["PL_DB"])
-  n39["PlDb"]
-  n40(["PL_SOLVERS"])
-  n41["PlSolvers"]
-  n42(["PL_TABLING"])
-  n43["PlTabling"]
-  n44(["PL_BUILTINS"])
-  n45["PlBuiltins"]
-  n46(["PL_SUPPORT"])
-  n47["PlSupport"]
+  n0["PlSource : PL_SOURCE"]
+  n1["PlToken : PL_TOKEN"]
+  n2["PlOp : PL_OP"]
+  n3["PlAst : PL_AST"]
+  n4["PlLexer : PL_LEXER"]
+  n5["PlParser : PL_PARSER"]
+  n6["PlPrint : PL_PRINT"]
+  n7["PlModule : PL_MODULE"]
+  n8["PlDcg : PL_DCG"]
+  n9["PlChr : PL_CHR"]
+  n10["PlTableExpand : PL_TABLE_EXPAND"]
+  n11["PlTerm : PL_TERM"]
+  n12["Wam : WAM"]
+  n13["WamText : WAM_TEXT"]
+  n14["WamLint : WAM_LINT"]
+  n15["WamInterp : WAM_INTERP"]
+  n16["PlCompile : PL_COMPILE"]
+  n17["PlArith : PL_ARITH"]
+  n18["PlIo : PL_IO"]
+  n19["PlDb : PL_DB"]
+  n20["PlSolvers : PL_SOLVERS"]
+  n21["PlTabling : PL_TABLING"]
+  n22["PlBuiltins : PL_BUILTINS"]
+  n23["PlSupport : PL_SUPPORT"]
   n1 --> n0
-  n2 --> n1
-  n3 --> n2
+  n3 --> n0
+  n4 --> n1
+  n5 --> n3
   n5 --> n4
-  n6 --> n1
-  n7 --> n6
+  n5 --> n2
+  n6 --> n3
+  n6 --> n2
+  n7 --> n5
   n8 --> n3
-  n9 --> n8
-  n10 --> n7
-  n10 --> n9
-  n10 --> n5
-  n11 --> n10
-  n12 --> n7
-  n12 --> n5
+  n9 --> n3
+  n10 --> n3
   n13 --> n12
-  n14 --> n11
-  n15 --> n14
+  n14 --> n12
+  n15 --> n11
+  n15 --> n12
+  n16 --> n9
+  n16 --> n8
   n16 --> n7
-  n17 --> n16
-  n18 --> n7
-  n19 --> n18
-  n20 --> n7
-  n21 --> n20
+  n16 --> n10
+  n16 --> n11
+  n16 --> n12
+  n17 --> n11
+  n18 --> n5
+  n18 --> n6
+  n18 --> n11
+  n19 --> n11
+  n19 --> n12
+  n20 --> n11
+  n21 --> n17
+  n21 --> n12
+  n22 --> n19
+  n22 --> n18
+  n22 --> n20
+  n22 --> n21
+  n22 --> n15
   n23 --> n22
-  n25 --> n24
-  n26 --> n25
-  n27 --> n26
-  n28 --> n25
-  n29 --> n28
-  n30 --> n23
-  n30 --> n25
-  n31 --> n30
-  n32 --> n15
-  n32 --> n25
-  n33 --> n32
-  n33 --> n19
-  n33 --> n17
-  n33 --> n21
-  n33 --> n23
-  n34 --> n23
-  n35 --> n34
-  n36 --> n11
-  n36 --> n23
-  n37 --> n36
-  n37 --> n13
-  n38 --> n23
-  n38 --> n25
-  n39 --> n38
-  n40 --> n23
-  n41 --> n40
-  n42 --> n23
-  n42 --> n25
-  n43 --> n42
-  n43 --> n35
-  n44 --> n39
-  n44 --> n37
-  n44 --> n41
-  n44 --> n43
-  n44 --> n31
-  n45 --> n44
-  n46 --> n45
-  n47 --> n46
 ```
 
 ---

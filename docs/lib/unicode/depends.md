@@ -2,86 +2,60 @@
 
 [Unicode](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 28 requirements between the 26 files become 26 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 28 requirements across 26 files become 13 nodes and 13 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Text and terminals<br>(26)"]
+  a0["Text and terminals<br>(13)"]
 ```
 
 ## Text and terminals
 
 ```mermaid
 flowchart TD
-  n0(["UTF8"])
-  n1["Utf8"]
-  n2(["DISPLAY_WIDTH"])
-  n3["DisplayWidth"]
-  n4(["GRAPHEME"])
-  n5["Grapheme"]
-  n6(["NORMALIZE"])
-  n7["Normalize"]
-  n8(["IDENTIFIER"])
-  n9["Identifier"]
-  n10(["UNICODE_SECURITY"])
-  n11["UnicodeSecurity"]
-  n12(["CODE_POINT"])
-  n13["CodePoint"]
-  n14(["UNICODE_CASE_FOLD"])
-  n15["CaseFold"]
-  n16(["ASCII"])
-  n17["Ascii"]
-  n18(["BIDI"])
-  n19["Bidi"]
-  n20(["LINE_BREAK"])
-  n21["LineBreak"]
-  n22(["SCRIPT"])
-  n23["Script"]
-  n24(["BCP47"])
-  n25["Bcp47"]
+  n0["Utf8 : UTF8"]
+  n1["DisplayWidth : DISPLAY_WIDTH"]
+  n2["Grapheme : GRAPHEME"]
+  n3["Normalize : NORMALIZE"]
+  n4["Identifier : IDENTIFIER"]
+  n5["UnicodeSecurity : UNICODE_SECURITY"]
+  n6["CodePoint : CODE_POINT"]
+  n7["CaseFold : UNICODE_CASE_FOLD"]
+  n8["Ascii : ASCII"]
+  n9["Bidi : BIDI"]
+  n10["LineBreak : LINE_BREAK"]
+  n11["Script : SCRIPT"]
+  n12["Bcp47 : BCP47"]
   n1 --> n0
-  n3 --> n2
-  n3 --> n1
-  n5 --> n3
+  n2 --> n1
+  n3 --> n0
+  n4 --> n0
   n5 --> n4
+  n5 --> n3
   n7 --> n6
-  n7 --> n1
-  n9 --> n8
-  n9 --> n1
+  n7 --> n0
+  n9 --> n0
+  n10 --> n0
+  n11 --> n8
   n11 --> n9
-  n11 --> n7
-  n11 --> n10
-  n13 --> n12
-  n15 --> n13
-  n15 --> n14
-  n15 --> n1
-  n17 --> n16
-  n19 --> n18
-  n19 --> n1
-  n21 --> n20
-  n21 --> n1
-  n23 --> n17
-  n23 --> n19
-  n23 --> n22
-  n25 --> n17
-  n25 --> n24
+  n12 --> n8
 ```
 
 ---

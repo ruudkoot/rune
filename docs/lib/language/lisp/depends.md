@@ -2,164 +2,97 @@
 
 [Common Lisp front end, direct-style core IR, expander, and runtime support](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 180 requirements between the 56 files become 74 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 180 requirements across 56 files become 28 nodes and 35 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Compiler and languages<br>(56)"]
+  a0["Compiler and languages<br>(28)"]
 ```
 
 ## Compiler and languages
 
 ```mermaid
 flowchart TD
-  n0(["CL_SYM"])
-  n1["ClSym"]
-  n2(["CL_PACKAGE"])
-  n3["ClPackage"]
-  n4(["CL_SOURCE"])
-  n5["ClSource"]
-  n6(["CL_READTABLE"])
-  n7["ClReadtable"]
-  n8(["CL_READER"])
-  n9["ClReader"]
-  n10(["CL_PRINT"])
-  n11["ClPrint"]
-  n12(["CL_CORE"])
-  n13["ClCore"]
-  n14(["CL_CORE_TEXT"])
-  n15["ClCoreText"]
-  n16(["CL_CORE_LINT"])
-  n17["ClCoreLint"]
-  n18(["CL_FASL"])
-  n19["ClFasl"]
-  n20(["CL_INTERP"])
-  n21["ClInterp"]
-  n22(["CL_LAMBDA_LIST"])
-  n23["ClLambdaList"]
-  n24(["CL_EXPAND"])
-  n25["ClExpand"]
-  n26(["CL_EXPAND_LINT"])
-  n27["ClExpandLint"]
-  n28(["CL_VAL"])
-  n29["ClVal"]
-  n30(["CL_NUM"])
-  n31["ClNum"]
-  n32(["CL_EQUAL"])
-  n33["ClEqual"]
-  n34(["CL_SPECIAL"])
-  n35["ClSpecial"]
-  n36(["CL_CONTROL"])
-  n37["ClControl"]
-  n38(["CL_ARRAY"])
-  n39["ClArray"]
-  n40(["CL_HASHTAB"])
-  n41["ClHashtab"]
-  n42(["CL_SUBTYPE"])
-  n43["ClSubtype"]
-  n44(["CL_CLOS_RT"])
-  n45["ClClosRt"]
-  n46(["CL_PATHNAME"])
-  n47["ClPathname"]
-  n48(["CL_STREAM"])
-  n49["ClStream"]
-  n50(["CL_PRIMS"])
-  n51["ClPrims"]
-  n52(["CL_SUPPORT"])
-  n53["ClSupport"]
-  n54(["CL_LIBRARY"])
-  n55["ClLibrary"]
+  n0["ClSym : CL_SYM"]
+  n1["ClPackage : CL_PACKAGE"]
+  n2["ClSource : CL_SOURCE"]
+  n3["ClReadtable : CL_READTABLE"]
+  n4["ClReader : CL_READER"]
+  n5["ClPrint : CL_PRINT"]
+  n6["ClCore : CL_CORE"]
+  n7["ClCoreText : CL_CORE_TEXT"]
+  n8["ClCoreLint : CL_CORE_LINT"]
+  n9["ClFasl : CL_FASL"]
+  n10["ClInterp : CL_INTERP"]
+  n11["ClLambdaList : CL_LAMBDA_LIST"]
+  n12["ClExpand : CL_EXPAND"]
+  n13["ClExpandLint : CL_EXPAND_LINT"]
+  n14["ClVal : CL_VAL"]
+  n15["ClNum : CL_NUM"]
+  n16["ClEqual : CL_EQUAL"]
+  n17["ClSpecial : CL_SPECIAL"]
+  n18["ClControl : CL_CONTROL"]
+  n19["ClArray : CL_ARRAY"]
+  n20["ClHashtab : CL_HASHTAB"]
+  n21["ClSubtype : CL_SUBTYPE"]
+  n22["ClClosRt : CL_CLOS_RT"]
+  n23["ClPathname : CL_PATHNAME"]
+  n24["ClStream : CL_STREAM"]
+  n25["ClPrims : CL_PRIMS"]
+  n26["ClSupport : CL_SUPPORT"]
+  n27["ClLibrary : CL_LIBRARY"]
   n1 --> n0
-  n2 --> n1
   n3 --> n2
+  n4 --> n1
+  n4 --> n3
   n5 --> n4
-  n6 --> n5
   n7 --> n6
-  n8 --> n3
-  n8 --> n7
-  n9 --> n8
-  n10 --> n9
-  n11 --> n10
+  n8 --> n6
+  n9 --> n7
+  n10 --> n6
+  n10 --> n4
+  n11 --> n6
+  n11 --> n4
+  n12 --> n8
+  n12 --> n10
+  n12 --> n11
   n13 --> n12
-  n14 --> n13
+  n14 --> n1
   n15 --> n14
-  n16 --> n13
-  n17 --> n16
-  n18 --> n13
+  n16 --> n15
+  n17 --> n14
+  n18 --> n16
   n19 --> n18
-  n19 --> n15
-  n20 --> n13
-  n21 --> n20
-  n21 --> n9
-  n22 --> n13
-  n22 --> n9
-  n23 --> n22
-  n24 --> n21
+  n20 --> n16
+  n21 --> n19
+  n22 --> n18
+  n23 --> n18
+  n24 --> n19
+  n24 --> n23
+  n24 --> n17
+  n25 --> n22
+  n25 --> n20
   n25 --> n24
-  n25 --> n17
-  n25 --> n23
+  n25 --> n21
   n26 --> n25
-  n27 --> n26
-  n28 --> n3
-  n29 --> n28
-  n30 --> n29
-  n31 --> n30
-  n32 --> n29
-  n33 --> n32
-  n33 --> n31
-  n34 --> n29
-  n35 --> n34
-  n36 --> n29
-  n37 --> n36
-  n37 --> n33
-  n38 --> n29
-  n39 --> n38
-  n39 --> n37
-  n40 --> n29
-  n41 --> n40
-  n41 --> n33
-  n42 --> n29
-  n43 --> n42
-  n43 --> n39
-  n44 --> n29
-  n45 --> n44
-  n45 --> n37
-  n46 --> n29
-  n47 --> n46
-  n47 --> n37
-  n48 --> n29
-  n49 --> n48
-  n49 --> n39
-  n49 --> n47
-  n49 --> n35
-  n50 --> n31
-  n51 --> n50
-  n51 --> n45
-  n51 --> n41
-  n51 --> n49
-  n51 --> n43
-  n52 --> n29
-  n53 --> n52
-  n53 --> n51
-  n54 --> n3
-  n55 --> n54
+  n27 --> n1
 ```
 
 ---

@@ -2,96 +2,70 @@
 
 [CSS](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 82 requirements between the 29 files become 33 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 82 requirements across 29 files become 17 nodes and 19 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["XML and Web<br>(29)"]
+  a0["XML and Web<br>(17)"]
 ```
 
 ## XML and Web
 
 ```mermaid
 flowchart TD
-  n0(["CSS_POS"])
-  n1["CssPos"]
-  n2(["CSS_CONFIG"])
-  n3["CssConfig"]
-  n4(["CSS_SYNTAX"])
-  n5["CssSyntax"]
-  n6(["CSS_VALUE"])
-  n7["CssValue"]
-  n8(["CSS_SELECT"])
-  n9["CssSelect"]
-  n10(["DOM_TREE"])
-  n11(["CSS_SELECT_DOM"])
-  n12["CssSelectFn"]
-  n13(["CSS_MEDIA"])
-  n14["CssMedia"]
-  n15(["CSS_SHEET"])
-  n16["CssSheet"]
-  n17(["CSS_BUILD"])
-  n18["CssBuild"]
-  n19(["CSS_DOC"])
-  n20["CssDoc"]
-  n21(["CSS_CURSOR"])
-  n22["CssCursor"]
-  n23(["CSS_STREAM"])
-  n24["CssStream"]
-  n25(["CSS_CASCADE"])
-  n26["CssCascade"]
-  n27(["CSS_CASCADE_DOM"])
-  n28["CssCascadeFn"]
-  n1 --> n0
+  n0["CssPos : CSS_POS"]
+  n1["CssConfig : CSS_CONFIG"]
+  n2["CssSyntax : CSS_SYNTAX"]
+  n3["CssValue : CSS_VALUE"]
+  n4["CssSelect : CSS_SELECT"]
+  n5(["DOM_TREE"])
+  n6(["CSS_SELECT_DOM"])
+  n7["CssSelectFn"]
+  n8["CssMedia : CSS_MEDIA"]
+  n9["CssSheet : CSS_SHEET"]
+  n10["CssBuild : CSS_BUILD"]
+  n11["CssDoc : CSS_DOC"]
+  n12["CssCursor : CSS_CURSOR"]
+  n13["CssStream : CSS_STREAM"]
+  n14["CssCascade : CSS_CASCADE"]
+  n15(["CSS_CASCADE_DOM"])
+  n16["CssCascadeFn"]
+  n2 --> n0
   n3 --> n2
-  n4 --> n1
-  n5 --> n4
-  n6 --> n5
+  n4 --> n2
+  n6 --> n4
   n7 --> n6
-  n8 --> n5
+  n7 --> n5
+  n8 --> n3
   n9 --> n8
+  n9 --> n4
+  n10 --> n9
+  n11 --> n1
   n11 --> n9
   n12 --> n11
-  n12 --> n10
-  n13 --> n5
-  n14 --> n13
-  n14 --> n7
+  n13 --> n1
+  n13 --> n4
+  n14 --> n9
   n15 --> n14
-  n15 --> n9
   n16 --> n15
-  n17 --> n16
-  n18 --> n17
-  n19 --> n3
-  n19 --> n16
-  n20 --> n19
-  n21 --> n20
-  n22 --> n21
-  n23 --> n3
-  n23 --> n1
-  n24 --> n23
-  n24 --> n9
-  n25 --> n16
-  n26 --> n25
-  n27 --> n26
-  n28 --> n27
-  n28 --> n12
+  n16 --> n7
 ```
 
 ---

@@ -2,117 +2,73 @@
 
 [Resource Description Framework](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 113 requirements between the 32 files become 51 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 113 requirements across 32 files become 16 nodes and 23 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["XML and Web<br>(32)"]
+  a0["XML and Web<br>(16)"]
 ```
 
 ## XML and Web
 
 ```mermaid
 flowchart TD
-  n0(["RDF_ERROR"])
-  n1["RdfError"]
-  n2(["RDF_LIMITS"])
-  n3["RdfLimits"]
-  n4(["RDF_VOCAB"])
-  n5["RdfVocab"]
-  n6(["RDF_TERM"])
-  n7["RdfTerm"]
-  n8(["RDF_GRAPH"])
-  n9["RdfGraph"]
-  n10(["RDF_CANON"])
-  n11["RdfCanon"]
-  n12(["RDF_NTRIPLES"])
-  n13["RdfNTriples"]
-  n14(["RDF_PATCH"])
-  n15["RdfPatch"]
-  n16(["RDF_TURTLE"])
-  n17["RdfTurtle"]
-  n18(["RDF_XML"])
-  n19["RdfXml"]
-  n20(["RDF_RDFA"])
-  n21["RdfRdfa"]
-  n22(["RDF_JSONLD"])
-  n23["RdfJsonLd"]
-  n24(["RDF_REASON"])
-  n25["RdfReason"]
-  n26(["RDF_SHACL"])
-  n27["RdfShacl"]
-  n28(["RDF_SPARQL"])
-  n29["RdfSparql"]
-  n30(["RDF_FORMAT"])
-  n31["RdfFormat"]
-  n1 --> n0
+  n0["RdfError : RDF_ERROR"]
+  n1["RdfLimits : RDF_LIMITS"]
+  n2["RdfVocab : RDF_VOCAB"]
+  n3["RdfTerm : RDF_TERM"]
+  n4["RdfGraph : RDF_GRAPH"]
+  n5["RdfCanon : RDF_CANON"]
+  n6["RdfNTriples : RDF_NTRIPLES"]
+  n7["RdfPatch : RDF_PATCH"]
+  n8["RdfTurtle : RDF_TURTLE"]
+  n9["RdfXml : RDF_XML"]
+  n10["RdfRdfa : RDF_RDFA"]
+  n11["RdfJsonLd : RDF_JSONLD"]
+  n12["RdfReason : RDF_REASON"]
+  n13["RdfShacl : RDF_SHACL"]
+  n14["RdfSparql : RDF_SPARQL"]
+  n15["RdfFormat : RDF_FORMAT"]
+  n3 --> n0
   n3 --> n2
+  n4 --> n3
   n5 --> n4
+  n5 --> n1
+  n6 --> n5
   n7 --> n6
-  n7 --> n1
-  n7 --> n5
-  n8 --> n7
-  n9 --> n8
-  n10 --> n9
-  n10 --> n3
-  n11 --> n10
-  n12 --> n9
-  n12 --> n3
-  n13 --> n12
-  n13 --> n11
-  n14 --> n9
-  n14 --> n3
-  n15 --> n14
-  n15 --> n13
-  n16 --> n9
-  n16 --> n3
-  n17 --> n16
-  n17 --> n11
-  n18 --> n9
-  n18 --> n3
-  n19 --> n18
-  n20 --> n9
-  n20 --> n3
-  n21 --> n20
-  n22 --> n9
-  n22 --> n3
-  n23 --> n22
-  n23 --> n11
-  n24 --> n9
-  n24 --> n3
-  n25 --> n24
-  n26 --> n9
-  n26 --> n3
-  n27 --> n26
-  n28 --> n9
-  n28 --> n3
-  n29 --> n28
-  n29 --> n11
-  n30 --> n9
-  n30 --> n3
-  n31 --> n30
-  n31 --> n23
-  n31 --> n13
-  n31 --> n21
-  n31 --> n17
-  n31 --> n19
+  n8 --> n5
+  n9 --> n4
+  n9 --> n1
+  n10 --> n4
+  n10 --> n1
+  n11 --> n5
+  n12 --> n4
+  n12 --> n1
+  n13 --> n4
+  n13 --> n1
+  n14 --> n5
+  n15 --> n11
+  n15 --> n6
+  n15 --> n10
+  n15 --> n8
+  n15 --> n9
 ```
 
 ---
