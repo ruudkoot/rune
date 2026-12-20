@@ -14,12 +14,18 @@ pin).
 - **The brief asks for three things:** the IRs reconsidered, every pass placed at -O0 to -O4+ by measured cost and gain,
   and a native back end with its assembler, object formats and linker in SML.
 
+**Decided** by the owner on 2026-12-20: every decision as recommended, with four rulings: the levels' rules and budgets
+(D23, R38); `Runtime.same` rules out no optimisation (R39); Poly/ML and MLton, not SML/NJ and MLKit, must build Rune,
+and need build nothing else (R40); Rune's code stays portable to a 31-bit `int` (R41).
+
 **What it plans** (the figures are the experiments', marked there):
 - **Keep the IRs; add facts, not forms** (D1, D3-D6). Mid stays the one typed IR for every front end, Low the last
   shared one. Effects live in a lattice and per-function summaries, not in types; handlers stay regions; no types or
   layouts below Mid. None of the prototypes needed more.
-- **Levels by rules and budgets, the census's fixes** (M1, M2; D12, D15, D21, D23). Simplify's constants become level
-  parameters. rhc's Core optimiser moves to its default level: nofib runs 53.7% fewer VM instructions (E12).
+- **Levels by rules and budgets, the census's fixes** (M1, M2; D12, D15, D21, D23). -O1 is the baseline of cheap passes
+  with a high gain; -O0 the fastest compile; -O2 may cost up to 4 times -O1's compile and 2 times its code, -O3 16 and 4
+  times; passes are judged as a set (the owner's budgets). Simplify's constants become level parameters. rhc's Core
+  optimiser moves to its default level: nofib runs 53.7% fewer VM instructions (E12).
 - **Calls made known** (M3; D2 A, D13). Selective monomorphisation, `valfun` and `fspec`: 7.7% off the MLton set as a
   group (E8). No first-order whole-program stage.
 - **Effects and redundancy** (M4; D5, D10). A CSE on Mid and a value numbering on Low: 2.59% of the MLton set's tier-2
@@ -61,9 +67,10 @@ pin).
 
 Written 2026-12-18 and 2026-12-19 against master `d736482f38` (the pin), which holds the Mid roadmap
 (`docs/plans/ir/mid-proposals.md`, PR #105), on branch `ir-and-optimization`; every `path:line` is at the pin. Master
-moved while it was written (libraries, PR #106; rlisp, PR #107, `fa612dab0e`); nothing cited changed meaning [read]. Not
-decided: every decision but D36 (the owner's answer, R1) is recommended, and the owner decides (*Decisions*). No
-milestone has started.
+moved while it was written (libraries, PR #106; rlisp, PR #107, `fa612dab0e`); nothing cited changed meaning [read].
+Decided by the owner on 2026-12-20: every decision as recommended (D36 by the answer of 2026-12-18, R1), with four
+rulings of that day: the levels' rules and budgets (D23, R38), `Runtime.same` (R39), the compilers that must build Rune
+(R40) and a 31-bit `int` (R41) (*Decisions*). No milestone has started.
 
 | Milestone | Decisions | State |
 |---|---|---|
@@ -282,7 +289,10 @@ this roadmap disagrees, it says so here and argues it in the decision named.
    and code size against -O1, and what gain per cost a pass must show to enter it (E4, D23). -O0 keeps code close to the
    source for debugging; -O1 is the default and the level Rune builds itself with; -O2 takes passes whose gain is real
    and whose cost is moderate; -O3 takes passes with a real gain on some programs at a large compile-time or size
-   cost; -O4 and above take whole-program analyses and experiments (as OxCaml's -O3 and its reaper do, S1.3).
+   cost; -O4 and above take whole-program analyses and experiments (as OxCaml's -O3 and its reaper do, S1.3). *The
+   owner's answer* (2026-12-20, D23): -O1 is the baseline, cheap passes with a high gain, not compared with -O0; -O0 is
+   whatever makes the compile faster; -O2 may cost up to 4 times -O1's compile time and 2 times its code, -O3 up to 16
+   and 4 times; and passes are judged as a set, not by each one's worst program.
 
 4. **"No external dependencies" needs a precise reading.** Rune's runtime is C (`librune.a`) and calls libc, libm and
    libffi. An SML linker must therefore read the C compiler's relocatable objects and archives, or the runtime must be
@@ -3166,9 +3176,10 @@ is resolution in the lattice, not a place for it [inferred]:
   `never_returns`,
   `~/.cache/claude-rune-drafts/mid-proposals/survey/oxcaml-src/oxcaml/middle_end/flambda2/reaper/analysis.mli:54-59`)
   [read].
-- *Allocation.* An immutable tuple may be dropped but not shared, because `Runtime.same` (`ptr_eq`,
-  `lib/basis/runtime.sml:120`) observes identity (E6's mask 8); a `ref` or an array is a fresh mutable object, as
-  Flambda 2's `Only_generative_effects of Mutability.t` records [read].
+- *Allocation.* An immutable tuple may be dropped, and shared too: `Runtime.same` (`ptr_eq`,
+  `lib/basis/runtime.sml:120`) observes identity (E6's mask 8), but the owner rules that it keeps no optimisation out,
+  its documentation saying that optimisations may add or remove sharing (R39). A `ref` or an array is a fresh mutable
+  object and is never shared, as Flambda 2's `Only_generative_effects of Mutability.t` records [read].
 - *Reads and writes by class.* Mid's types give a type-based alias analysis for free: a `ref_get` at `int ref` cannot
   see a `ref_set` at `string ref`. Casts weaken it: rhc's 13,748 `unsafe_cast`s
   (`docs/plans/ir/mid-proposals.md:1105-1112`) and the functor and dynamic casts to `any`
@@ -3186,7 +3197,7 @@ A Rune table in GHC's form, from `Isa.effect`, is the provisional answer for D5,
 |---|---|---|---|---|
 | pure (`[]`) | yes | yes | yes | yes |
 | `Raises` only (`int_add`, `int_div`, `sub`'s check) | no | yes | only where it would run anyway (peeling, below) | not past another effect |
-| `Allocates` immutable (`Tuple`, `Con`) | yes | no (`Runtime.same`) | no | yes |
+| `Allocates` immutable (`Tuple`, `Con`) | yes | yes (R39) | if its operands are invariant (R39) | yes |
 | `Allocates` mutable (`ref_new`, `array`) | yes | no | no | yes |
 | `ReadsHeap` | yes | if no write to its class between | if the loop writes no object of its class | not past a write to its class |
 | `WritesHeap`, `System`, image | no | no | no | no |
@@ -3292,9 +3303,10 @@ Flambda 2's equations at joins (PRE-lite, for loops' carried values), then an ae
 
 **What Rune should take, and what not.** Take E6's design inside Simplify rather than as a pass of its own, because E6's
 separate walk cost more compile time than it saved on the compiler (`docs/plans/ir/mid-proposals.md:2832-2834`) [counted
-there]. Take TIL's and GHC's rule that a raising step may be shared but not dropped. Do not share allocations. Do not
-expect much: the others' totals are under 1% where earlier passes already simplify, and Rune's Simplify already decides
-repeated tag tests [inferred]. E5's dynamic value numbering bounds it on Rune's workloads; E10 places it.
+there]. Take TIL's and GHC's rule that a raising step may be shared but not dropped. Share immutable allocations too
+where it pays (R39), never mutable ones. Do not expect much: the others' totals are under 1% where earlier passes
+already simplify, and Rune's Simplify already decides repeated tag tests [inferred]. E5's dynamic value numbering bounds
+it on Rune's workloads; E10 places it.
 
 #### S3.4 Dead code, useless values and constant propagation
 
@@ -3624,8 +3636,9 @@ escape analysis, Stadler, Wuerthinger, Moessenboeck, CGO 2014; LuaJIT's allocati
 
 **What it needs from the IR.** SSA or ANF with the control flow explicit, loads and stores tied to their objects
 (effects, S3.1), and a way to rematerialise an object where it escapes or where a deoptimisation or a GC root needs it
-[read]. Object identity matters: Rune's `Runtime.same` makes an immutable object's identity observable, so a scalar
-replaced object must be one whose identity is never asked (`lib/basis/runtime.sml:120`) [inferred].
+[read]. Rune's `Runtime.same` makes an immutable object's identity observable (`lib/basis/runtime.sml:120`), but the
+owner rules that optimisations may add or remove sharing (R39), so a scalar-replaced immutable object need not be one
+whose identity is never asked; a mutable object's identity stays exact [inferred].
 
 **Where the others run it.** Graal: `PartialEscapePhase` with read elimination
 (`/home/ruud/reference/java/graal/compiler/src/jdk.graal.compiler/src/jdk/graal/compiler/virtual/phases/ea/PartialEscapePhase.java:83-115`)
@@ -4492,7 +4505,8 @@ sections if mingw's import libraries are read; on AArch64, BTI notes if the syst
 - **B. Medium: A, plus a raw area per frame that the collector skips,** its size read from the frame (a count in the
   header, or from the function by the info word). Pointers are still told by tags; nothing is scanned conservatively;
   but the collector, images and the frame walk learn one more field. Reals and `Int64` cross calls unboxed. This is a
-  map in the weakest sense, and arguably within D5 A's letter, not its spirit; the owner decides.
+  map in the weakest sense, and arguably within D5 A's letter, not its spirit; the owner took D27 as recommended, A now
+  and B as a measured variant (2026-12-20).
 - **C. Large: machine-stack frames with stack maps keyed by return address** (OCaml, LLVM, Cranelift, Go). Drops D5 A.
   Gains return prediction, ordinary unwinding and raw values anywhere; pays for two kinds of frames in one process
   whenever native code calls back into the VM's interpreter (FFI callbacks), maps checked by every walk, a stack per
@@ -6335,6 +6349,11 @@ D10-D22 will add]:
   times its code.
 - **-O4 and up**: what a budget of 3 cannot hold: whole-program flow analyses (0CFA and defunctionalisation, E8),
   specialisation without a size limit, profile-guided passes, a search over pass orders.
+
+*Superseded* (2026-12-20): the owner set the levels' rules and budgets (D23, R38): -O1 the baseline of cheap passes with
+a high gain, not compared with -O0; -O0 whatever makes the compile faster than -O1; -O2 up to 4 times -O1's compile time
+and 2 times its code; -O3 up to 16 and 4 times; passes judged as a set, so that no one program's loss keeps a pass out.
+The measurements above stand; the budgets in this list were this experiment's estimates.
 
 **What broke, and defects found.** No variant changed what a program prints, and every variant compiler compiled the
 compiler to the reference bytes [counted]. Defects of placement and of tooling:
@@ -9417,7 +9436,8 @@ the byte, and the self-compile is exact. What the work met:
   `-fPIE` archive, the system's crt files, `libc_nonshared.a`, `libgcc.a` and the shared libraries' `.dynsym` and
   versions directly; nothing has to be rebuilt. **Open:** whether the toolchain is built by Rune alone, as rhc is
   (`lib/compiler/library.build:1-8`), or by every host that builds the compiler; the second needs `Int64` throughout
-  (*What broke*).
+  (*What broke*). *Settled* (the owner, 2026-12-20): the toolchain is part of the compiler, so Poly/ML and MLton build
+  it (R40), and Rune's code stays portable to a 31-bit `int` (R41): `Int64` throughout.
 - **D33.** Debug information is all that stage 3 dropped: `.loc` and `.cfi_*`. The linker already passes the C runtime's
   `.eh_frame` through. Line tables and CFI for generated code are new writers (`.debug_line`, `.eh_frame` entries), and
   `.eh_frame_hdr` in the linker [inferred].
@@ -9616,15 +9636,20 @@ generator's size; whether generated sequences compile as cheaply as hand-written
   `runevm --count` instructions and allocation counters at tier 2, with cycles pinned and best of five as an indication;
   native code by `perf stat -e instructions:u,cycles:u`. A pass is placed at a level by what it does on the engine that
   will run the code (E4, D23).
-- **The gates move from "unchanged" to "never worse".** As in the Mid roadmap, each milestone that optimises says what
-  it may move and keeps: the fixpoint of the bootstrap (`make bootstrap`, `Makefile:2616`), every lint level
+- **The gates move from "unchanged" to "better as a set".** As in the Mid roadmap, each milestone that optimises says
+  what it may move and keeps: the fixpoint of the bootstrap (`make bootstrap`, `Makefile:2616`), every lint level
   (`make check-levels`, `Makefile:1770`), the cross-host bytes (`make check-cross`, `Makefile:1758`), and the
-  performance budgets, which may only fall (`make perf-check`, `Makefile:2310`).
-- **The hosts still build the compiler.** The compiler is SML '97 built by Rune 0.3, MLton, SML/NJ 110.99.9 (64 and 32
-  bits) and 2026.2, Poly/ML and MLKit (`Makefile:6-11,75-81`). Everything this roadmap adds to the compiler, and every
-  library under `lib/` it adds for the native back end, must compile on all of them; nothing may rely on a host's
-  extension, nor on Rune's 63-bit `int`: 32-bit SML/NJ has a 31-bit one, and E14's toolchain libraries, written for
-  Rune, assume 63 bits (R10; D32).
+  performance budgets (`make perf-check`, `Makefile:2310`), which fall where the level gains and may rise for a program
+  the milestone names: passes are judged as a set, and a level's set gains almost everywhere (D23, R38).
+- **Poly/ML and MLton still build Rune** (the owner, 2026-12-20, R40). The compiler, and every library it needs, is SML
+  '97 built by Rune 0.3, Poly/ML and MLton. `Makefile:6-11,75-81` names SML/NJ 110.99.9 (64 and 32 bits), SML/NJ 2026.2
+  and MLKit as well: they are no longer required, being too buggy, and their builds stay until they break, or until
+  newer releases bring them back. Everything this roadmap adds to the compiler, the native back end's libraries under
+  `lib/` included, must compile with Poly/ML and MLton; nothing may rely on a host's extension. Nothing else (rhc,
+  `lib/gas`, a library the compiler does not need) need ever be built by a compiler other than Rune.
+- **Rune's code stays portable to a 31-bit `int`** (the owner, 2026-12-20, R41): 32-bit Rune will move to one, and
+  MLton's `Int` is 32 bits (`docs/building.md:936-937`). E14's toolchain libraries, written for Rune, assume 63 bits and
+  must change (R10; D32).
 - **Units, codecs and versions.** A new Mid form changes MidCodec's tags and bumps `UnitMid.version` (now 7,
   `lib/compiler/driver/unitmid.sml:25`) and `UnitBasis.version` (now 27, `lib/compiler/driver/unitbasis.sml:85`); a
   change to the bytecode bumps `RBC_VERSION` (now 6, `runtime/isa.h:8`); a change to the image bumps its version.
@@ -9692,7 +9717,7 @@ Code: register bytecode     Code: stack bytecode              Native (D24)
 | Mid's passes | Simplify with fixed constants; equality at -O2 only | the census's fixes (M1); constants as level parameters (M2); calls made known (M3); effect summaries, CSE and Low's value numbering (M4); loop facts (M5); Basis rules (M6); known exceptions at handlers (M7) |
 | Representation | boxes next to none at tier 2; real arrays flat; tuples returned and taken apart | `IntTable`'s buckets flat; a constructor over a tuple returned in the return area, with tail calls from outside it rebuilt; loop-carried tuples flattened only under a register budget (D16) |
 | Low | reps only; loop heads from Lower | loop facts, GC kinds, per-field mutability as the passes that read them land (D3); a GVN of what Lower makes (D10) |
-| Levels | -O0 to -O2; -O2 = -O1 + `equality` | -O0 to -O3 by rules and budgets; -O4 and above for the whole-program follow-on (D23) |
+| Levels | -O0 to -O2; -O2 = -O1 + `equality` | -O0 the fastest compile; -O1 the baseline; -O2 and -O3 within 4 and 16 times -O1's compile; -O4 and above past -O3's budget (D23) |
 | Units | per-mode pass lists; summaries of inline candidates and wrappers | summaries gain effect facts and small polymorphic bodies (D8) |
 | rhc | Core passes at -O2 only; Core to Mid as text | Core passes at its default; Core to Mid without text (D7) |
 | Native code | runeopt: stack-bytecode templates, `as` and `cc` | a back end from Low in SML; images and executables; no external tool at compile time (D24-D36) |
@@ -9749,9 +9774,9 @@ recommends:
 | `simplify` (inline size 12, specialise, flattenJoin, folding), two rounds | Mid | both | -O1 | -O1 | the largest value: the compiler compiling itself takes 63.4% more instructions without it (`docs/plans/language/haskell98.md:3934-3952`, an older commit) |
 | `loopify` (rule A) | Mid | whole | -O1 | -O1 | -6.3% by count without it, +53.8% at tier 2 on mandelbrot |
 | `equality` | Mid | both | -O2 | -O1 | life +51.0% by count, -34.8% at tier 2; E1, E8 (R12, R22) |
-| Simplify's third round, inline-once, inline size 16 | Mid | both (inline-once whole only) | -O1 (size 16: none; 12 today) | -O2 | yield under 1 |
+| Simplify's third round, inline-once, a larger inline size (16, 24 or 48, M2) | Mid | both (inline-once whole only) | -O1 (16 and up: none; 12 today) | -O2 | yield under 1; within 4 times -O1's compile and 2 times its code |
 | `results` (results in globals) | Low | whole | -O1 | -O2, with a rule for where it applies | -0.39% by count without it on the compiler, -4.29% at tier 2 |
-| inline size 48, Simplify's growth budget raised | Mid | both | none | -O3 | a gain on some programs at a large cost |
+| inline sizes and Simplify's growth budget above -O2's | Mid | both | none | -O3 | within 16 times -O1's compile and 4 times its code |
 
 Simplify's constants (rounds, inline sizes, growth) become level parameters in `MidOptions` (D12, D23).
 
@@ -9880,8 +9905,9 @@ the same program.
 E14 built the x86-64 ELF toolchain in SML and linked the compiler with it, no `as`, `ld` or `cc`, to an executable that
 compiles the compiler to bytes identical to `bin/rune.stack.rbc` (E14) [counted]. D32 names the libraries: `lib/x64` and
 `lib/aarch64` (encoders), `lib/elf` and `lib/coff` (object formats, reader and writer), `lib/ar`, `lib/link`,
-`lib/dwarf`; E14's GNU-as subset stays a test oracle. The libraries must build on 32-bit hosts (R10): offsets and
-addresses are `Int64`/`Word64`, not `int`.
+`lib/dwarf`; E14's GNU-as subset stays a test oracle. The libraries are part of the compiler, so Poly/ML and MLton build
+them (R40), and they assume no more than a 31-bit `int` (R10, R41): offsets and addresses are `Int64`/`Word64`, not
+`int`.
 
 The link (D32): first against `librune.a` as built today (B: glibc's symbol versions, COPY relocations, the C start
 files), then against a runtime built for Rune's linker (C: `-fPIC -fno-plt`, Rune's own `_start`, imports by table),
@@ -9932,10 +9958,13 @@ general apply grow the stack, an interrupt at a poll is fatal, the top level sta
 Each decision states the question, the options with the size of each, the one this roadmap recommends, how each option
 fares on the tests of *Constraints* (SML '97 first; later optimisation; compile time; correctness; the future), the
 evidence, the strongest argument against the recommendation, what is basic now and what a follow-on roadmap takes
-further, what would reopen it, and the milestone where it lands. Decisions are recommended, not taken (all but D36,
-which the owner's answer settled): the owner decides. They are grouped as the brief's three deliverables are: the IR
-pipeline (D1-D9), the passes (D10-D23), the native back end (D24-D36), then the front ends, the future and what the
-measurements found outside the IR (D37-D40).
+further, what would reopen it, and the milestone where it lands. The owner took every decision as recommended on
+2026-12-20 (D36 by the answer of 2026-12-18), as each says under its heading. The same day the owner set the levels'
+rules and budgets (D23, R38), ruled that `Runtime.same` rules out no optimisation (R39), named Poly/ML and MLton as the
+compilers that must build Rune, while nothing else need be built by a compiler other than Rune (R40), and kept Rune's
+code portable to a 31-bit `int` (R41). They are grouped as the brief's three deliverables are: the IR pipeline (D1-D9),
+the passes (D10-D23), the native back end (D24-D36), then the front ends, the future and what the measurements found
+outside the IR (D37-D40).
 
 Two rules run through all of them, because the experiments forced them:
 
@@ -9959,6 +9988,8 @@ IR every front end meets and the optimiser works on, or should it be replaced?
   joins, handlers and returns with one form.
 - **C. Large: first-class CPS** (SML/NJ) or **an untyped first-order IR** (GRIN).
 - **D. Medium: Low as the optimising IR** (SSA with block parameters), Mid kept only for what needs types.
+
+**Decided (the owner, 2026-12-20):** A, as recommended.
 
 **The tests.** *SML '97:* no measured gap traces to Mid's form: E1 puts about 55% of Rune's gap to MLton in the back end
 at most (R11, R28), E5 bounds the redundancy passes Mid lacks at a few percent, and E8's calls-made-known group
@@ -10000,6 +10031,8 @@ Lands in no milestone of its own: each extension lands with the decision that ne
 - **C. Large: a whole-unit flow analysis over Mid or a typed Low**, as OxCaml's reaper at its -O3: dead fields,
   calling-convention changes, unboxing of values that do not escape, with a link-time mode for units (S1.3; candidate
   P4).
+
+**Decided (the owner, 2026-12-20):** A, as recommended.
 
 GRIN is surveyed, not an option: in a strict language its core reduces to 0CFA defunctionalisation, which middle-end M12
 measured and declined alone, and it is untyped against middle-end D3 (S1.6; objection 11).
@@ -10050,6 +10083,8 @@ targets share. What does it gain, and what lies below it for the native back end
   reps.
 - **C. Medium: one machine-level LIR shared by the native back end and the JIT** (jit.md D7 A's IR in SML and C).
 
+**Decided (the owner, 2026-12-20):** A, as recommended.
+
 **The tests.** *SML '97:* E13's slice needed nothing Low lacked: 99.2% of the bootstrap's functions were compiled from
 Low as it is (E13); what Low lacks is what the passes after it need: loops for LICM (D11) and the allocator's exact
 liveness, which Lower's loop-head rule gives today and LICM would break (S2; `lib/compiler/backend/lower.sml:26-30`), GC
@@ -10084,6 +10119,8 @@ Lands in M5 (loops), M4 (mutability) and M18 (GC kinds).
 - **B. Medium: object types in Low**, as MLton's SSA2 (per-field mutability, tuple shapes), checked by a Low lint.
 - **C. Large: a layout level in Mid's types**: kinds that say a value's layout, so that a pair can be flattened into a
   list cell at one type and not another, and an unboxed sum can be held as a value.
+
+**Decided (the owner, 2026-12-20):** A, as recommended.
 
 **The tests.** *SML '97:* none of E11's prototypes needed a type below Mid. Unboxed returns of a constructor over a
 tuple, tail calls made into calls and a rebuild, and flattened loop-carried tuples were all decided on Mid: its syntax,
@@ -10128,6 +10165,9 @@ lattice beside the primitives with summaries beside Mid, in Mid's syntax, or in 
 - **C. Large: effect rows in Mid's types** (Koka's, Flix's): an arrow carries its effects, inferred on Mid since no
   front end knows them.
 
+**Decided (the owner, 2026-12-20):** A, as recommended. `Runtime.same` rules out no optimisation (R39), so the split of
+`Allocates` lets an immutable allocation be shared, never a mutable one (D10).
+
 **The tests.** *SML '97:* E10 built A: one new constructor, `AllocatesMutable`, on 7 primitives (7 lines of
 `src/isa/prims.sml`); a primitive table of 522 primitives, 364 of which may raise; and summaries of every function, over
 the MLton set's 15,029 functions (2,229 pure but for raising, 3,964 that never raise, 134 that never return) and the
@@ -10170,6 +10210,8 @@ a handler carries it?
   and the handler no longer tests its constructor. **Recommended.**
 - **B. Small: A plus a rule that drops dead regions and handlers that only re-raise.**
 - **C. Large: handlers as named second-class continuations** (P2), through every pass, MidLint and Lower.
+
+**Decided (the owner, 2026-12-20):** A, as recommended.
 
 **The tests.** *SML '97:* E9 counted handlers on the VM [counted]:
 
@@ -10218,6 +10260,8 @@ one typed Core shared by every front end?
 - **B. Medium: demand facts handed to Mid** (D47 B: a force that cannot raise or loop, a suspension forced on the spot),
   so that Mid's passes, which SML also uses, do the work.
 - **C. Large: one shared typed Core** above Mid for every front end, with Haskell's optimiser in it.
+
+**Decided (the owner, 2026-12-20):** A, as recommended.
 
 **The tests.** *SML '97:* A and C leave SML untouched; B would make Mid's `susp` and force facts serve SML's future
 laziness annotations. *Later optimisation:* A keeps Core's passes where Haskell's types are (dictionaries, `!T`); B
@@ -10268,6 +10312,8 @@ boundary?
   D2's analyses) over the units' Mid when an executable is made.
 - **C. Large: two chains of IRs**, a whole-program one (first order, MLton-shaped) and a separate one.
 
+**Decided (the owner, 2026-12-20):** A, as recommended.
+
 **The tests.** *SML '97:* units cost the bootstrap 12.9% more compile than whole, Rune compiling MLton 2.19x, where the
 unit machinery is 56.1% of the work, its interfaces 54.4% (E2) [counted]; code built in units mode runs 1.05-1.12 of the
 instructions of whole-built code on Rune's own compiler (E2b) [counted]; on the MLton set units-built programs
@@ -10312,6 +10358,8 @@ read back after every stage (`lib/compiler/util/pass.sml:19-31`; linting roadmap
 - **B. Medium: A plus translation validation** of the native back end (checking each function's code against its Low).
 - **C. None beyond today's lints**, the native back end tested by its outputs only.
 
+**Decided (the owner, 2026-12-20):** A, as recommended.
+
 **The tests.** *SML '97:* none run in a user's compile at the default level 0. *Later optimisation:* each check is what
 lets a pass be changed without a regression hunt; MLton's SSA type check after every pass "slows down optimizer by 50%"
 (Weeks 2006, S1). *Compile time:* on the compiler's sources lint level 1 adds 37.1% and level 2 97.2%
@@ -10344,6 +10392,9 @@ constants across calls, partial redundancy)?
   a call, captured values, fields, tags, lengths, pure primitives, globals and slots (`g23`). **Recommended,** at -O2.
 - **C. Large: B plus type-based alias classes, constants across calls (`g7`), and partial redundancy elimination.**
 
+**Decided (the owner, 2026-12-20):** B, at -O2, as recommended; sharing immutable allocations is one of its variants
+(R39).
+
 **The tests.** *SML '97:* E10 built each, every output the pin's [counted]:
 
 | Variant | MLton set, bytecode (geomean) | MLton set, tier 2 (geomean; worst program) | Bootstrap (bytecode) | Compile |
@@ -10366,8 +10417,12 @@ after every pass, LowLint, RegVerify) on every variant, every output the pin's [
 front ends gain most (E5: rscheme's tag tests and fields).
 
 **The rule.** At D23's rules B is an -O2 pass: its yield on the bootstrap is about 0.5 for `c39g7` (3.18% of the
-compiler's run for 5.9% more compile), its gain on the MLton set below its share of the compile, and no program loses
-more than 1% at tier 2 [counted; inferred]. With integer keys it may meet -O1's rule; it moves there only if it does.
+compiler's run for 5.9% more compile) and its gain on the MLton set below its share of the compile, so it is not cheap
+enough for -O1, and its 5.9% is far inside -O2's budget of 4 times -O1's compile [counted; inferred]. With integer keys
+it may meet -O1's rule; it moves there only if it does. **Sharing allocations.** `Runtime.same` rules out no
+optimisation (R39), so B may also share immutable allocations (`Tuple`, `Con`) and the calls whose summaries allocate
+only immutable objects, never mutable ones: the Mid roadmap's E6 shared the first for 1.02% of the r7rs kernels' bytes
+and 0.03% of the Prolog runs' (`docs/plans/ir/mid-proposals.md:2157-2158`) [counted there]. M4 builds it as a variant.
 
 **The evidence.** E10 (`results/E10/`: `tables.md`, `boot.tsv`, `value.tsv`); E5's bounds (2.19% redundant pure
 operations, 0.83% reads); the Mid roadmap's E6 prototype, reproduced (`simple` -12.1%, `tyan` -6.0%).
@@ -10396,6 +10451,8 @@ self-tail loops Lower makes (`lib/compiler/backend/lower.sml:435-457`), or as lo
   E10).
 - **C. Large: B plus LICM of loads by alias class, peeling for raising invariants, and induction variables** (the loops
   follow-on, F6).
+
+**Decided (the owner, 2026-12-20):** A, as recommended.
 
 **The tests.** *SML '97:* E10 built B and a hoisting over self-tail loops [counted]. LICM over `JoinRec` hoisted 3 steps
 in the 35 MLton programs and none in the bootstrap: `JoinRec` loops are rare at the pin (loopify's rule A,
@@ -10433,6 +10490,8 @@ Lands in M5. This reverses R19's D11 on E10's evidence.
   inside a group of several; two rounds at -O1, three at -O2; inline size 12 at -O1 and 16 at -O2; the constants in
   `MidOptions`. **Recommended.**
 - **C. Medium: a new inliner** with cost-benefit heuristics (GHC's discounts, Flambda's speculative inlining).
+
+**Decided (the owner, 2026-12-20):** B, as recommended.
 
 **The tests.** *SML '97:* inline is worth 15.1% of the bootstrap's run and 23.3% of the MLton set's (E4); what is left
 is small: calls to non-recursive callees of at most 20 instructions are 0.77% of the bootstrap's instructions and 0 at
@@ -10478,6 +10537,8 @@ at?
 - **C. Medium: monomorphise every polymorphic function** at the types it is used at (`all`), as MLton does for its whole
   program.
 
+**Decided (the owner, 2026-12-20):** B, as recommended.
+
 **The tests.** *SML '97:* B takes life to 30.3% of -O1's instructions and zebra down 41.9%, md5 down 20.5% (E8); C gains
 no more on the MLton set (-4.4% against B's -4.9% at -O2) and loses 13.5% on count-graphs, where one shared copy per
 type receives different local closures (E8). *Later optimisation:* both feed inlining and `equality`; C duplicates code
@@ -10514,6 +10575,8 @@ Lands in M3 (`equality`'s move to -O1 is D23's, in M2).
 - **B. Medium: 0CFA at -O2 or -O3**, making single-target unknown calls known.
 - **C. Large: defunctionalisation** of unknown calls with few targets into switches, inside a whole-program stage (D2
   B).
+
+**Decided (the owner, 2026-12-20):** A, as recommended.
 
 **The tests.** *SML '97:* an unknown call costs 22.0 x86 instructions more than a known one at tier 2 (E8); making every
 one-target call known is worth a factor of 1.024 on the MLton set and 1.1% of the bootstrap, all targets 1.037 and 2.9%
@@ -10552,6 +10615,8 @@ Lands nowhere now; named in D39.
 - **B. Medium: A plus contification by dominators** (Fluet and Weeks 2001) as a pass of its own, sharing one
   continuation among several call sites (middle-end D1's plan).
 - **C. None:** Simplify's inlining of functions called once and loopify as they are.
+
+**Decided (the owner, 2026-12-20):** A, at -O1, as recommended.
 
 **The tests.** *SML '97:* local closures made after Lift are called as unknown calls: in boyer 999,768 + 158,736
 closures and 83.5% of its unknown calls (Appendix A's defect 3, E5; `lib/compiler/core/simplify.sml:798-810`;
@@ -10593,6 +10658,8 @@ real fields, fixnum widths?
   tuples, by Workers run again after Simplify's specialisation, as a measured variant under a register
   budget. **Recommended.**
 - **C. Large: B, then unboxed single-constructor datatypes, raw real fields and per-instance layouts.**
+
+**Decided (the owner, 2026-12-20):** B, as recommended.
 
 **The tests.** *SML '97:* each change was built and run on the 49 MLton programs, `tests/perf` and the bootstrap, every
 output the pin's (E11) [counted]:
@@ -10648,6 +10715,9 @@ Lands in M8.
 - **B. Medium: scalar replacement of objects that never leave their function**, after inlining.
 - **C. Large: partial escape analysis and allocation sinking** (Graal's), or stack allocation.
 
+**Decided (the owner, 2026-12-20):** A, as recommended. `Runtime.same` no longer asks that a replaced object's identity
+be unobserved (R39).
+
 **The tests.** *SML '97:* objects that never leave their function are 2.3% of the MLton set's bytes and 3.6% of the
 bootstrap's; returned once 31.4% and 23.2%, passed as an argument 24.1% and 15.0%, passed at a tail call 31.3% and 23.0%
 (E6). What B reaches is the first class; what unboxed returns (D16) reach is much of the second. E11 built the unboxing
@@ -10681,6 +10751,8 @@ Lands nowhere now.
 - **B. Medium: loop bounds-check elimination** with induction variables and a dominating test.
 - **C. Large: range analysis with loop versioning.**
 
+**Decided (the owner, 2026-12-20):** A, as recommended.
+
 **The tests.** *SML '97:* checked accesses are 2.62% of the bootstrap's instructions (0.96% in loops); MLton set
 median 1.26%, but 30.6% on fft-realarray and 15.1% on tensor (E5). A simple prover (constant start and step, a
 dominating test against the same array's length) proves none on any workload: the ranges come from callers' arguments
@@ -10708,6 +10780,8 @@ Lands nowhere now.
   D40). **Recommended.**
 - **B. Large: a rule language** (GHC's RULES) or short-cut fusion over the Basis.
 - **C. None.**
+
+**Decided (the owner, 2026-12-20):** A, as recommended.
 
 **The tests.** *SML '97:* producers allocate 9.5% of the bootstrap's bytes (`map` 7.1%) and 5.9% of the MLton set's on
 average, but the median program has none, and producer calls with one consumer are 6.8% of the bootstrap's producer
@@ -10738,6 +10812,8 @@ Lands in M6.
   returned constructors if a prototype pays; head strictness stays as it is. **Recommended.**
 - **B. Medium: GHC's demand lattice** (usage, products, absence, CPR) in Core.
 - **C. Medium: a demand analysis in Mid** over `susp` and force, shared with SML's future laziness annotations.
+
+**Decided (the owner, 2026-12-20):** A, as recommended.
 
 **The tests.** *SML '97:* only C serves SML, and only once SML has `lazy`. *Later optimisation:* A and B keep analyses
 where Haskell's types are; C would need force facts Mid does not have (force has every effect,
@@ -10780,6 +10856,8 @@ Lands in M11.
   **Recommended.**
 - **C. Large: supercompilation or an offline partial evaluator**, at -O4 at most.
 
+**Decided (the owner, 2026-12-20):** B, as recommended.
+
 **The tests.** *SML '97:* no bound for SCCP was counted; the tests a dominating edge decides are 0.01% of the
 bootstrap's instructions and 0.35% at most in the MLton set (E5) [counted], which bounds MLton's redundant-tests pass
 and suggests Simplify leaves little for B. *Later optimisation:* SCCP catches what Lower exposes (constants made by
@@ -10809,6 +10887,8 @@ Lands in M1 (folding) and M4.
 - **B. Medium: SLP vectorisation on the native LIR**, after flat real arrays and raw fields.
 - **C. Large: loop vectorisation.**
 
+**Decided (the owner, 2026-12-20):** A, as recommended.
+
 **The tests.** *SML '97:* loops over unboxed arrays are 0 in the bootstrap, rhc and rscheme; on the MLton set the median
 is 0, the mean 7.2%, carried by four programs (zern, tensor, fft-realarray, checksum) (E5). *Later optimisation:* B
 needs a native back end (D24) and a loop structure (D3). *Compile time:* SLP is cheap on small blocks. *Correctness:*
@@ -10833,40 +10913,60 @@ Lands nowhere now.
 
 - **A. None: today's levels** (-O0 none; -O1 everything; -O2 = -O1 + `equality`; no -O3).
 - **B. Small: levels defined by rules and budgets, with E4's placement.** **Recommended.**
-  - **-O0, code close to the source:** `trees` and `shake` (whole programs), both of which make the compile cheaper.
-  - **-O1, cheap with a high gain (the default, and the level Rune builds itself with):** `expand`, `lift`, `workers`,
-    `simplify` with two rounds, `inline` at size 12, `specialise`, `loopify=auto`, `uncurry`, `refs`, `flattenJoin`, and
-    `equality` (moved from -O2), with D13's `eqho`, `valfun`, `fspec`; D5's cut after calls that never return and D6's
-    known exceptions at handlers as they land.
-  - **-O2, balanced:** Simplify's third round, inline-once, inline size 16, `results` (with a rule for where it
-    applies), and D10's CSE and Low value numbering (-O1 if their integer-keyed forms meet its rule).
-  - **-O3, a real gain on some programs at a large cost:** inline size 48 and Simplify's growth budget raised; empty of
-    new passes until the follow-on roadmaps fill it.
-  - **-O4 and above, too costly for -O3 or experimental:** the whole-program follow-on's analyses (D2), unlimited
-    specialisation, profile-guided optimisation, search over pass orders.
+  - **-O0, the fastest compile:** every pass that makes the compile faster; today `trees` and `shake` (whole programs).
+  - **-O1, the baseline: cheap passes with a high gain (the default, and the level Rune builds itself with):** `expand`,
+    `lift`, `workers`, `simplify` with two rounds, `inline` at size 12, `specialise`, `loopify=auto`, `uncurry`, `refs`,
+    `flattenJoin`, and `equality` (moved from -O2), with D13's `eqho`, `valfun`, `fspec`; D5's cut after calls that
+    never return and D6's known exceptions at handlers as they land.
+  - **-O2, up to 4 times -O1's compile and 2 times its code:** Simplify's third round, inline-once, a larger inline size
+    (16, 24 or 48, picked in M2: 48 costs 44% more code, E4), `results` (with a rule for where it applies), and D10's
+    CSE and Low value numbering (-O1 if their integer-keyed forms meet its rule).
+  - **-O3, up to 16 times -O1's compile and 4 times its code:** inline sizes and Simplify's growth budget above -O2's;
+    specialisation without a size limit and the whole-program follow-on's analyses (D2) where they fit the budget; the
+    follow-on roadmaps fill it.
+  - **-O4 and above, past -O3's budget or experimental:** profile-guided optimisation, search over pass orders, and
+    whatever -O3's budget cannot hold.
 - **C. Medium: levels by compile-time budget only** (GCC's -Og, -Os style), without per-pass rules.
 
-**The rules and budgets** [estimate], each judged on tier 2 where the count and tier 2 disagree (R22). Yield is run
-instructions saved on the bootstrap per compile instruction added (1 / break-even):
+**Decided (the owner, 2026-12-20):** B, with the owner's rules and budgets (R38): -O1 is the baseline, cheap passes with
+a high gain, not compared with -O0; -O0 takes whatever makes the compile faster than -O1; -O2 may cost up to 4
+times -O1's compile time and 2 times its code, -O3 up to 16 and 4 times; and passes are judged as a set. They replace
+the budgets this roadmap recommended (-O1 within 1.6 times -O0's compile and 1.15 times its code, -O2 within 1.25
+and 1.2 times -O1's, -O3 within 3 and 2 times, and no program slower by over 1%); the table below is the owner's.
 
-| Level | A pass enters if | Compile budget | Code budget |
-|---|---|---|---|
-| -O0 | it makes the compile cheaper | no more than today's -O0 | |
-| -O1 | yield at least 1, or its gain on a set is at least its share of that set's compile; no program slower by over 1% at tier 2 | at most 1.6x -O0 on the bootstrap (today 1.59x), 1.1x on whole programs | at most 1.15x -O0 (today 1.10x) |
-| -O2 | yield at least 0.1, or at least 0.5% on a set; no tier-2 loss over 1% | at most 1.25x -O1 | at most 1.2x -O1 |
-| -O3 | at least 5% on some class of programs; no tier-2 loss | at most 3x -O1 | at most 2x -O1 |
+**The rules and budgets** (the owner's, R38), each judged on tier 2 where the count and tier 2 disagree (R22). Yield is
+run instructions saved on the bootstrap per compile instruction added (1 / break-even):
 
-Budgets are stated per unit of input (instructions per Mid node in, per Low operation in), not as a share of a compile,
-because the Mid passes are 14% of an example's compile, 23% of a library suite's, 33% of the bootstrap's and about 10%
-of MLton's (E2, R13). The native back end's budget is D24's.
+| Level | What it is | A pass enters if | Compile budget | Code budget |
+|---|---|---|---|---|
+| -O0 | the fastest compile | it makes the compile faster | faster than -O1 | none |
+| -O1 | the baseline, the default | it is cheap with a high gain: yield at least 1, or its gain on a set at least its share of that set's compile | none against -O0 | none against -O0 |
+| -O2 | | it adds to the gain of -O2's set | at most 4x -O1 | at most 2x -O1 |
+| -O3 | | it adds to the gain of -O3's set | at most 16x -O1 | at most 4x -O1 |
+| -O4+ | past -O3's budget, or experimental | | none | none |
+
+**Passes are judged as a set** (the owner). A pass often loses more than 1% on a few programs and gains well elsewhere,
+while a level's passes together gain almost everywhere. So a pass is valued by what it adds to its level's set (the set
+with it against the set without it, as E4's leave-one-out measures), over all the workloads, and no one program's loss
+keeps it out. What is judged program by program is the set: each level, against the one below, gains on almost every
+program of the bootstrap, the MLton set, tests/perf and nofib at tier 2, and the milestone that moves it names the
+programs that lose and why (*Gates*).
+
+**The budgets** are the whole compile's time and the program's code against -O1's on the same input, on each compile
+workload (the bootstrap, MLton's compiler, the lib suites, the examples). A ratio of the whole compile leaves the
+optimiser most room where it is a small part of the compile: the Mid passes are 14% of an example's compile, 23% of a
+library suite's, 33% of the bootstrap's and about 10% of MLton's (E2, R13), so if -O2's room went to them alone they
+could grow about 10 times on the bootstrap and 31 times on MLton's sources, and -O3's about 46 and 151 times [inferred].
+The native back end's budget is D24's.
 
 **The tests.** *SML '97:* E4's placement makes the proposed -O1 compile the compiler about 5.7% faster (149.7M fewer
 instructions) for output 0.4% slower by count and faster at tier 2, by `results`' 4.5% [estimate] (E4). *Later
-optimisation:* every new pass gets a rule to meet, measured; Simplify's constants become level parameters
-(D12). *Compile time:* -O0 becomes cheaper than today's on whole programs (today it compiles small whole programs dearer
-than -O1, having no `shake`: tests/perf +24.4%, E4). *Correctness:* each level's bytes are pinned by
-`make check-levels`; the bootstrap fixpoint holds at each. *The future:* rhc's levels follow the same rules (D7:
-`core-simplify` and `core-specialise` at its -O1).
+optimisation:* every new pass is valued in its level's set, measured; Simplify's constants become level parameters
+(D12); -O2's and -O3's budgets leave the follow-on roadmaps room. *Compile time:* -O0 becomes cheaper than today's on
+whole programs (today it compiles small whole programs dearer than -O1, having no `shake`: tests/perf +24.4%, E4). -O1
+keeps its cost by its own rule; -O2 may cost up to 4 times its compile and -O3 up to 16 times. *Correctness:* each
+level's bytes are pinned by `make check-levels`; the bootstrap fixpoint holds at each. *The future:* rhc's levels follow
+the same rules (D7: `core-simplify` and `core-specialise` at its -O1).
 
 **The evidence.** E4 (`results/E4/`): costs per stage and part, leave-one-out and add-one values on the bootstrap, the
 MLton set, tests/perf and nofib, the tier-2 timings that reverse the count (life with `equality` +51.0% by count, -34.8%
@@ -10876,7 +10976,9 @@ E8: `equality` at -O1 (life, zebra).
 
 **The strongest argument against.** The evidence is weaker than the budgets look: the bootstrap is one symbolic program
 judging passes on itself; break-even assumes one compile is worth one run; tier 2 was timed on six programs and the
-bootstrap; the proposed levels were summed from leave-one-out figures, not built, and costs do not add (E4).
+bootstrap; the proposed levels were summed from leave-one-out figures, not built, and costs do not add (E4). Judging
+passes as a set lets in a pass that loses on a class of programs the set's gains hide; the losers each milestone names
+are the check.
 
 **Basic now, state of the art later.** Now: B with the passes that exist, the constants as parameters, `results`' rule.
 Later: each follow-on roadmap places its passes by these rules; profile-guided levels (D39).
@@ -10899,6 +11001,8 @@ Lands in M2.
 - **B. Small: from Low through one level** (macro selection straight to x86-64 items, as E13's slice does).
 - **C. Medium: ahead-of-time compilation of register bytecode** (tier 2 run before the program instead of during it, or
   runeopt's model on the register VM).
+
+**Decided (the owner, 2026-12-20):** A, as recommended.
 
 C or LLVM output is excluded by the brief.
 
@@ -10950,6 +11054,8 @@ Lands in M13, M14 and M15.
 - **C. Small: a fast local allocator** (every value live into a block spilled), for -O0 and very large functions.
 - **D. Large: graph colouring** (iterated register coalescing) or PBQP.
 
+**Decided (the owner, 2026-12-20):** A now and B as the follow-on, as recommended.
+
 **The tests.** *SML '97:* A reaches MLton's count on fib and runs tak at 1.20x MLton's instructions (E13); C's code
 is 2.0-2.2x A's on mandelbrot and real_nbody and 8-25% worse on nine of seventeen programs (E13) [counted]; B would
 compile the 67 functions A refuses and stop boxing reals at every spill (E13). *Later optimisation:* B is what a
@@ -10982,6 +11088,8 @@ Lands in M13 and M14; the follow-on is named in D39.
   addressing modes) and a peephole pass in emission. **Recommended.**
 - **B. Medium: selection generated from rules** (Cranelift's ISLE, checked mechanically), from the same description.
 - **C. Large: tree-pattern matching (BURS) or GCC-style expand and combine.**
+
+**Decided (the owner, 2026-12-20):** A, as recommended.
 
 The description is new: `src/isa` describes the VM's bytecode and primitives, not machines (`src/isa/isa.sml:1-10`; R3).
 
@@ -11016,6 +11124,8 @@ Lands in M13, M14 and M21.
   rule.
 - **C. Large: frames on the machine stack with stack maps** (OCaml's frame tables, MLton's frame layouts, GHC's info
   tables); drops D5 A.
+
+**Decided (the owner, 2026-12-20):** A now, with B as a measured variant, as recommended.
 
 **The tests.** *SML '97:* A runs with the collector, the interpreter's frame walk and tier 2 unchanged and costs nothing
 measurable on calls (E13); every real live across a call is boxed (raytrace: 6.2% of its native samples in `mk_real`,
@@ -11052,6 +11162,8 @@ pushed on the machine stack, as OCaml does), or unwind tables as C++ does?
 - **B. Small: a handler pushed on the machine stack** (OCaml's), linked through a register.
 - **C. Medium: unwind tables** (DWARF's `.eh_frame` or Windows' `.pdata`), nothing done at a push.
 - **D. Medium: a hybrid**, tables for regions whose handler is a cleanup or a re-raise, pushes for the rest.
+
+**Decided (the owner, 2026-12-20):** A, as recommended.
 
 **The tests.** *SML '97:* E9 timed each mechanism per operation [timed, load 6.3-6.8]:
 
@@ -11098,6 +11210,8 @@ addresses live?
 - **C. Medium: B plus native `call`/`ret`** (return addresses on the machine stack, which the processor predicts), as a
   measured variant.
 
+**Decided (the owner, 2026-12-20):** B, as recommended.
+
 **The tests.** *SML '97:* the slice's B makes native fib equal MLton's instruction count and tak 1.20x (E13); E7's hand
 ideal puts native `call`/`ret` at 7% of fib's instructions but 15% of its cycles (v2 against v1) [counted on
 hand-written code, cycles at load about 12]. Tier 2's `--jit-returns=call` made a fib call 8.05 to 7.62 cycles but whole
@@ -11137,6 +11251,8 @@ Lands in M13 and M14 (B) and M18 (C).
   analysis). **Recommended as the refinement**, once measured.
 - **C. Small: guard-page safepoints** (a load from a page the runtime protects).
 
+**Decided (the owner, 2026-12-20):** A, with B as the refinement once measured, as recommended.
+
 Asynchronous preemption by signal is out while heap-layout D5 A holds (no conservative scan of a frame).
 
 **The tests.** *SML '97:* a poll at a back edge is two instructions per iteration (E13); its cost was not separated in
@@ -11172,6 +11288,8 @@ and must agree on every engine (`docs/runtime.md:1193-1201`). Does native code k
   `perf stat -e instructions:u` beside the VM's count of the same program. **Recommended.**
 - **C. Small: a count per block or per function behind a flag** (a profile, not the contract).
 
+**Decided (the owner, 2026-12-20):** B, as recommended.
+
 **The tests.** *SML '97:* the count costs 1.7-12.1% of tier 2's instructions and a register (r15), and 3% of fib's
 cycles (E7) [counted; cycles at load about 12]; giving r15 to the allocator gained 20% on matrix-multiply only
 (E7). *Later optimisation:* A ties every native pass to the VM's instruction boundaries; no pass could move work across
@@ -11206,6 +11324,9 @@ Lands in M13 and M14.
 - **D. Small: an appended image** (an executable runtime with the program's code appended and mapped at start-up, as
   SBCL and Chez do): no linker, no relocations; a fallback, not a goal.
 
+**Decided (the owner, 2026-12-20):** B first, then C, as recommended. The libraries are part of the compiler, so Poly/ML
+and MLton must build them (R40), and they assume no more than a 31-bit `int` (R41).
+
 The libraries, in the form of `lib/binary` (E14's names, following `lib/`'s one-format-per-library habit): `lib/x64` and
 later `lib/aarch64` (encoders), `lib/elf` and later `lib/coff` (object formats, reader and writer), `lib/ar` (archives),
 `lib/link` (the ELF linker, later PE), `lib/dwarf` (D33). E14's GNU-as subset (`lib/gas`) stays a test oracle, not a
@@ -11218,8 +11339,9 @@ processes; the text route through the assembler costs 3.0x GNU as, all but about
 and parsing the text 54%, the collector 18%, symbol tables 8%) [inferred], which the direct route does not pay (E14)
 [timed, load 13.4-14.9]. *Correctness:* E14's strongest check: the compiler assembled and linked by the SML toolchain
 alone compiles itself to bytes identical to `bin/rune.stack.rbc` (E14) [counted]; `cc` and GNU as stay oracles in the
-tests. *The future:* PE/COFF adds about 1,250 lines and AArch64 ELF about 850 (E14) [estimate]; all libraries must build
-on every host, including 32-bit SML/NJ, so they may not assume a 63-bit `int` (R10).
+tests. *The future:* PE/COFF adds about 1,250 lines and AArch64 ELF about 850 (E14) [estimate]; the libraries are part
+of the compiler, so Poly/ML and MLton must build them (R40), and they may not assume more than a 31-bit `int`: 32-bit
+Rune moves to one (R41), and MLton's `Int` is 32 bits (`docs/building.md:936-937`) (R10).
 
 **The evidence.** E14 built B in 3,482 lines of SML (`results/E14/stage5-link.patch`): an encoder matching GNU as on
 45,868 forms, an ELF writer and reader, an archive reader, a linker producing a dynamic executable with interpreter,
@@ -11250,6 +11372,8 @@ Lands in M12 (B), M15 (B's linker used), M16 (C) and M20 (PE/COFF).
   libgcc's unwinder see every SML frame (OCaml 5 describes its fiber switches this way). **Recommended next, as an
   experiment.**
 - **C. Large: descriptions of variables** (DWARF location lists through every pass) and CodeView/PDB for Visual Studio.
+
+**Decided (the owner, 2026-12-20):** A first, then B as an experiment, as recommended.
 
 **The tests.** *SML '97:* none at run time. *Later optimisation:* a line table must survive every pass (middle-end D7
 records inline frames in the line table already). *Compile time:* A is small; C is large (LLVM's PDB writer and CodeView
@@ -11282,6 +11406,8 @@ Lands in M17 and M20.
   staying the portable interpreter. **Recommended.**
 - **B. None: kept frozen beside the native back end.**
 - **C. Small: retired now.**
+
+**Decided (the owner, 2026-12-20):** A, as recommended.
 
 **The tests.** *SML '97:* `runeopt` runs the bootstrap in 46.29G instructions against tier 2's 28.65G and MLton's 11.98G
 (`docs/performance.md:459-466`) [counted there]; E13's slice runs fewer instructions than `runeopt` on every kernel both
@@ -11326,6 +11452,8 @@ decided, not built) still stand?
   the runtime.
 - **C. Medium: generate the C encoders from the SML description** (S2's recommendation), one description for both.
 
+**Decided (the owner, 2026-12-20):** A, as recommended.
+
 **The tests.** *SML '97:* compiled programs are what the MLton set, the bootstrap and HOL4 run; the slice's code runs
 fewer instructions than tier 2 on fourteen of seventeen programs (nucleic at 0.997), level on life, more on raytrace and
 barnes-hut (E13). *Later optimisation:* one optimiser, in SML, with Low's lints and the compiler's tests; B builds a
@@ -11362,6 +11490,8 @@ Lands in M13 (the shared frames and loader) and M21 (the description's second co
 - **B. x86-64 ELF only**, the rest left to follow-ons.
 - **C. AArch64 before Windows.**
 
+**Decided (the owner, 2026-12-18):** A, the owner's answer (R1).
+
 **The tests.** *SML '97:* x86-64 Linux is where Rune is measured and built. *Later optimisation:* designing for two ISAs
 from the start keeps the machine description (D26) and the LIR (D3) honest. *Compile time:* none. *Correctness:* Windows
 runs the VM and JIT under mingw already, aarch64 under qemu and on a CI host (*Where we are*). *The future:* macOS is
@@ -11391,6 +11521,8 @@ Lands as the native milestones' order: x86-64 ELF (M13 to M18), then M20, then M
 - **B. Medium: A plus the requests that help one dynamic front end** (immediates in its universal datatype, `Real32`
   arithmetic, closure flattening per arity).
 - **C. None.**
+
+**Decided (the owner, 2026-12-20):** A, as recommended.
 
 What A takes, item by item [read] (the Mid roadmap decided several; *Where we are*):
 
@@ -11437,6 +11569,8 @@ dependent types. What must the IRs chosen here leave room for?
 - **B. Medium: build the reservations now** (effect-handler primitives, fibers in native frames, a layout level in Mid's
   types).
 
+**Decided (the owner, 2026-12-20):** A, as recommended.
+
 What A records [read, from the surveys; inferred where marked]:
 
 - **Effect handlers (rml).** OCaml 5's handlers are primitives with every effect over one-shot fibers, not effect types
@@ -11478,6 +11612,8 @@ of the art later. Which roadmaps does this one hand on, and in what order?
 - **B. Medium: fold the first three (register allocation, instruction selection, representation) into this roadmap** as
   further milestones.
 - **C. None named:** each later roadmap written when wanted.
+
+**Decided (the owner, 2026-12-20):** A, as recommended.
 
 **The follow-ons, in the provisional order** (each brief in *Follow-on roadmaps* gives its first measurement and what it
 starts from):
@@ -11523,6 +11659,8 @@ front end. Which does this roadmap take, and which does it hand on?
 - **B. Medium: take the compiler-adjacent and the small runtime items as one milestone group here; hand the rest
   on.** **Recommended.**
 - **C. Large: take all of them here.**
+
+**Decided (the owner, 2026-12-20):** B, as recommended.
 
 The items, ranked by what three experiments measured [counted unless marked]:
 
@@ -11660,8 +11798,8 @@ M12-M15 (the brief's third deliverable), M22.
     (`:981`), the growth budget and the rounds (`:2447`, `:2453`) and `flattenJoin` become fields of `MidOptions`
     (`lib/compiler/settings.sml:38-77`), set by the level and by flags, so that each can be measured and placed (E4).
   - **The placement** (D23, E4): -O0 `trees` and `shake`; -O1 as today less Simplify's third round and inline-once, plus
-    `equality` (moved from -O2); -O2 the third round, inline-once, inline size 16, `results` with a rule for where it
-    applies; -O3 inline size 48 and a raised growth budget. `--passes` keeps overriding.
+    `equality` (moved from -O2); -O2 the third round, inline-once, a larger inline size, `results` with a rule for where
+    it applies; -O3 inline sizes and a growth budget above -O2's. `--passes` keeps overriding.
   - **`results`' rule.** Results in globals saves 4.1% of the compiler's allocation and costs it 4.3% of tier 2's
     instructions; it saves 6.0% on barnes-hut (E4). The rule takes the functions where it pays (the variants below).
   - **rhc's levels** (D7, D23): `core-simplify` and `core-specialise` at rhc's -O1, its default; a conformance level
@@ -11675,14 +11813,17 @@ M12-M15 (the brief's third deliverable), M22.
   - `results`' rule: (a) off at -O1, on at -O2 everywhere; (b) on only for functions whose results are taken apart at
     every call site; (c) on only in whole programs over a size. Picked by tier-2 instructions on the bootstrap and
     barnes-hut; on a tie, (a).
-  - inline size at -O2: 14, 16, 20. Picked by D23's -O2 rule on the bootstrap and the MLton set; on a tie, 16.
+  - inline size at -O2: 16, 24 or 48 (E4: yields 0.48, 0.30 and 0.15 on the bootstrap, 7.6%, 18.4% and 44.0% more code),
+    and -O3's above it. Picked by what each adds to its level's set on the bootstrap, the MLton set and `tests/perf`,
+    within the level's budget (D23); on a tie, the smaller.
   - `equality` at -O1 with and without a second Simplify after it (M3 makes the second run general). Picked by life,
     zebra, boyer at tier 2; on a tie, without.
 * **Starts from:** E4's knob compiler (`results/E4/patches/knob.patch` and the one-line changes E4's section lists).
 * **Rests on:** D23 B, D12 B, D7, R12, R22.
 * **Done when:**
-  - G-run and G-compile at each level: -O1's compile of the compiler within 1.6x -O0's and its code within 1.15x; -O2
-    within 1.25x -O1's compile; no program slower at tier 2 by more than 1% at -O1 or -O2 unless named;
+  - G-run and G-compile at each level: -O0's compile faster than -O1's on every compile workload; -O2 within 4
+    times -O1's compile and 2 times its code, -O3 within 16 and 4 times; each level's set gaining on almost every
+    program against the level below, the programs that lose named (D23);
   - `make check-levels` covers -O3; the bootstrap's fixpoint at each level;
   - the levels' table in `docs/ir.md` matches `pass.sml`'s; rhc's tiers at its new default.
 * **Touches:** `lib/compiler/settings.sml`, `lib/compiler/core/simplify.sml`, `lib/compiler/util/pass.sml`,
@@ -11738,6 +11879,8 @@ M12-M15 (the brief's third deliverable), M22.
   - **Per-field mutability on Low** (D3 A): each object Lower allocates says which of its fields can change, read by the
     value numbering (Low's `Select`, `Field` and `Decon` already read only fields SML never changes; refs and arrays go
     through primitives, E11).
+  - **`Runtime.same`'s documentation** (`lib/basis/runtime_sig.sml:154-170`) says that optimisations may add or remove
+    sharing: two equal immutable values may be one object or two, at any level (R39).
   - **A cut after a call that never returns** in Simplify (398 sites in the MLton set's compiles, 689 in the
     bootstrap's).
 * **What does not land:** effect rows in types (D5 C); type-based alias classes (0.005 points, E10); PRE and loads by
@@ -11745,6 +11888,10 @@ M12-M15 (the brief's third deliverable), M22.
 * **Variants to build and tune:**
   - `g23` against `g7` (constants across calls too). Picked by tier 2's `instructions:u` on the MLton set, geometric
     mean and worst program, then cycles on a quiet machine; on a tie, `g23` (half the compile, no loss across a call).
+  - Sharing immutable allocations (`Tuple`, `Con`) and the calls whose summaries allocate only immutable objects,
+    against not (R39; the Mid roadmap's E6 shared the first for 1.02% of the r7rs kernels' bytes,
+    `docs/plans/ir/mid-proposals.md:2157-2158`). Picked by tier 2's instructions and the bytes allocated on the MLton
+    set and the bootstrap; on a tie, sharing.
   - SCCP over Low with the never-returns fact (D21 B). Kept at -O1 if it meets -O1's rule, else dropped (D21).
   - The level of each part: -O2 by D23's rules as built (E10: `c39g23` -2.59% at tier 2 for +5.9% compile); -O1 for any
     part whose integer-keyed form meets -O1's rule.
@@ -11756,7 +11903,7 @@ M12-M15 (the brief's third deliverable), M22.
 * **Rests on:** D5 A, D10 B, D21 B, D3 A, D23, R22.
 * **Done when:**
   - G-run and G-compile on the bootstrap, the MLton set and `tests/perf`: the MLton set at least 2.0% fewer tier-2
-    instructions (geometric mean), no program worse by over 1%;
+    instructions (geometric mean), the programs that lose named and -O2's set still gaining almost everywhere (D23);
   - `fcse` and `fgvn` together under 3% of the bootstrap's compile (E10, string keys: 11.1%);
   - `--lint=2` (MidLint after every pass, LowLint, RegVerify) on the bootstrap and the MLton set, every output the
     pin's;
@@ -11765,7 +11912,8 @@ M12-M15 (the brief's third deliverable), M22.
   - the unit codec's version raised for the exported summaries.
 * **Touches:** `src/isa/isa.sml`, `src/isa/prims.sml`, `lib/compiler/core/simplify.sml`,
   `lib/compiler/core/midlint.sml`, a new effects module beside them, a new Low pass beside
-  `lib/compiler/backend/regs.sml`, `lib/compiler/driver/midpipeline.sml`, the unit store's interface code, `tests/ir`.
+  `lib/compiler/backend/regs.sml`, `lib/compiler/driver/midpipeline.sml`, the unit store's interface code,
+  `lib/basis/runtime_sig.sml`, `tests/ir`.
 
 ### M5. Loop facts (D3 A, D11 A; size, about 400 lines [estimate]; after M4)
 
@@ -11963,8 +12111,8 @@ M12-M15 (the brief's third deliverable), M22.
     hash, symbol versions (`fmod@GLIBC_2.2.5`), BIND_NOW stubs, COPY relocations, local-exec TLS, the C start files (D32
     B);
   - `lib/gas`: E14's GNU-as subset, a test oracle only (runeopt's `-S` output assembled to the bytes `as` makes).
-    Offsets and addresses are `Int64`/`Word64`, so that the libraries build on the 32-bit hosts the compiler is built on
-    (R10; `src/opt/rbc.sml:37-44` assumes 31 bits today).
+    Offsets and addresses are `Int64`/`Word64`, so that the libraries build with MLton, whose `Int` is 32 bits, and run
+    on a 31-bit `int` (R10, R40, R41; `src/opt/rbc.sml:37-44` assumes 31 bits today).
 * **What does not land:** PIE, RELRO, CET notes, `.eh_frame_hdr`, `SHF_MERGE`, GOTPCRELX relaxation, static linking
   (D32's later items); PE/COFF (M20); AArch64 (M21); DWARF (M17).
 * **Variants to build and tune:**
@@ -11983,7 +12131,8 @@ M12-M15 (the brief's third deliverable), M22.
     compiler so linked compiles the compiler to bytes identical to `bin/rune.stack.rbc`
     (`results/E14/stage5/selfcompile.txt`);
   - `readelf -a -W` and `llvm-readobj` read every object and executable with an empty standard error;
-  - the libraries build and their tests pass under 32-bit SML/NJ;
+  - the libraries the compiler links (`lib/x64`, `lib/elf`, `lib/ar`, `lib/link`) build and their tests pass under
+    Poly/ML and MLton; `lib/gas`, a test oracle, is built by Rune alone (R40);
   - `make check` green with the new libraries' tests (`tests/lib/x64`, `elf`, `ar`, `link`, `gas`).
 * **Touches:** `lib/x64`, `lib/elf`, `lib/ar`, `lib/link`, `lib/gas` (new), `tests/lib/*`, `Makefile`.
 
@@ -12109,8 +12258,8 @@ M12-M15 (the brief's third deliverable), M22.
   not written there.
 * **Rests on:** D32 C.
 * **Done when:** M15's tests pass with the new runtime and no C development file present (checked in a container or a
-  chroot without them); `readelf` shows PIE, RELRO, the CET note; `make check` green; the 32-bit host build of the
-  libraries still passes (R10).
+  chroot without them); `readelf` shows PIE, RELRO, the CET note; `make check` green; the libraries' Poly/ML and MLton
+  builds still pass (R10, R40).
 * **Touches:** `Makefile` (the runtime's build), `runtime/native/` (`_start`, the import table), `lib/link`.
 
 ### M17. Debug and unwind information (D33 A, then B's experiment; size, about 1,200 lines [estimate]; after M15)
@@ -12249,14 +12398,14 @@ geometric mean of the programs' changes (they differ in sign at times: *Measurin
 - VM counts (`runevm --count`): instructions, bytes, objects;
 - tier-2 instructions (`perf stat -e instructions:u` of `--jit=all --jit-tier=2`, pinned, least of five) beside them;
 - where the count and tier 2 disagree in sign, tier 2 decides (R22); a pass whose count rises is kept if tier 2 gains;
-- no program slower by more than the level's limit at tier 2 (D23: 1% at -O1 and -O2, none at -O3) unless the milestone
-  names it and why;
+- each level's set judged whole (D23): against the level below it gains on almost every program at tier 2; a pass is
+  valued by what it adds to its level's set, and the programs that lose are named with why;
 - cycles on a quiet machine (pinned, best of five alternating rounds, the spread reported) for any claim of 2% or less.
 
 **G-compile (every milestone that adds or moves a pass).** `--pass-stats=count` per stage on the bootstrap, the MLton
-set's largest programs and an rhc program; each pass's cost per unit of work (per Mid node in, per Low operation in:
-R13) within D23's budget for its level; `tests/perf/*.budget` not exceeded, or raised in the same commit with the
-reason.
+set's largest programs and an rhc program; each level's compile time and code against -O1's on the same input within
+D23's budget, and each pass's cost per unit of work (per Mid node in, per Low operation in: R13) reported;
+`tests/perf/*.budget` not exceeded, or raised in the same commit with the reason.
 
 **G-native (every native milestone).** On the same sets:
 - every output, exit code and error equal to the VM's at each level the milestone covers;
@@ -12432,8 +12581,8 @@ target have no user yet.
   `docs/plans/performance/`; D40's Basis items join the first's list.
 - **`docs/plans/runeffi.md`**: callbacks enter a stack-bytecode interpreter that native executables link
   (`docs/plans/runeffi.md:518-526`); D34 keeps that for the native back end until it compiles callbacks itself.
-- **`docs/plans/32-bit-vm.md`**: the 8-byte word on every width; 32-bit SML/NJ is a host (R10) whose 31-bit `int` the
-  toolchain libraries must respect (D32).
+- **`docs/plans/32-bit-vm.md`**: decided the 8-byte word on every width; the owner now moves 32-bit Rune to a 31-bit
+  `int` (2026-12-20, R41), so Rune's code, the toolchain libraries included, assumes no more than 31 bits (D32).
 - **`docs/plans/web-native.md`** (two lines: JavaScript or WebAssembly) is outside D36's targets.
 - **`docs/plans/sml97-extensions.md`**: a dynamic or virtual functor is opaque to whole-program passes
   (`docs/plans/sml97-extensions.md:254-266`), which D2 A does not need.
@@ -12466,9 +12615,9 @@ target have no user yet.
 - **Owning a linker.** glibc's symbol versions, new ABI markers, CET/IBT notes, PIE and RELRO defaults, and what
   debuggers need from the symbol table move under it (E14). D32 C (a runtime built for Rune's linker) narrows what it
   must read; a distribution's change of default can still break a link.
-- **The 32-bit hosts.** The compiler is built by 32-bit SML/NJ too; libraries that assume a 63-bit `int` fail there
-  (E14; R10). Every toolchain library uses `Int64`/`Word64` for offsets and addresses, and the 32-bit host build is in
-  each toolchain milestone's *Done when*.
+- **A 31-bit `int`.** MLton builds the compiler with a 32-bit `Int`, and 32-bit Rune will move to a 31-bit one (R40,
+  R41); libraries that assume a 63-bit `int` fail there (E14; R10). Every toolchain library uses `Int64`/`Word64` for
+  offsets and addresses, and the MLton build is in each toolchain milestone's *Done when*.
 - **Level changes that move the bootstrap.** Moving `equality` to -O1 and `results` to -O2 changes the compiler's own
   build (D23). The fixpoint and `check-levels` catch a wrong program; the bootstrap's budget and tier 2 catch a slower
   compiler.
@@ -12952,8 +13101,9 @@ E2's `hol/hol4-overloading-declaration.patch` is not a Rune prototype: it is the
 ## Appendix C: rulings made while drafting
 
 While the experiments ran, the drafting recorded what each result settled, so that later experiments and parts followed
-it. The parts cite these rulings as R1 to R33; the ones cited are below, each with the evidence it came from. R1 and R16
-are the owner's; the rest were the drafting's, and the decisions above restate what the owner is asked to decide.
+it. The parts cite these rulings as R1 to R33 and R38 to R41; the ones cited are below, each with the evidence it came
+from. R1, R16 and R38 to R41 are the owner's; the rest were the drafting's, and the decisions above restate them as the
+owner took them.
 
 | Ruling | What it settled | From |
 |---|---|---|
@@ -12963,7 +13113,7 @@ are the owner's; the rest were the drafting's, and the decisions above restate w
 | R7 | E8 measures those stages; E6 counts dead fields; E9 counts same-function raises and what regions refuse | S1 |
 | R8 | The danger of an IR chosen early and frozen is in Low (reps only), not in Mid (objection 10) | S1 |
 | R9 | D32's options as E14 framed them: an encoder linked by `cc`; Rune's own linker against `librune.a` as built; the runtime built for Rune's linker; an appended image | E14 |
-| R10 | The toolchain libraries must build on every host, 32-bit SML/NJ included: no 63-bit `int` assumed (*Constraints*, D32) | E14 |
+| R10 | The toolchain libraries assume no 63-bit `int` (*Constraints*, D32): first because 32-bit SML/NJ built the compiler; since R40 and R41 because MLton's `Int` is 32 bits and 32-bit Rune moves to a 31-bit `int` | E14 |
 | R11 | Objection 2 with numbers; the order of the work: the census's cheap IR fixes first, the native back end as the largest item, the runtime's and the Basis's causes named and handed on. Its "back end about 55% of the gap" became an upper bound in R28 | E1 |
 | R12 | `equality` took 35% off `life` at -O2: E4 reports its cost and value at -O1, D13 cites `life` and `zebra` | E1 |
 | R13 | Compile budgets are stated per unit of work (instructions per Mid node, per Low operation), since the Mid share of a compile runs from 14% to 33% | E2 |
@@ -12984,3 +13134,7 @@ are the owner's; the rest were the drafting's, and the decisions above restate w
 | R31 | D35: share the machine description's facts, keep two encoders, each checked against the same assembler | E13, S2 |
 | R32 | The runtime's sequences are shared first: generated from `masm.c` into the native back end's neutral level, as runeopt's templates are | E16 |
 | R33 | D7 A with Core handed to Mid as a value; D20 narrowed to the comprehension translation and let to case | E12 |
+| R38 | The levels' rules and budgets (D23): -O1 the baseline, cheap passes with a high gain, not compared with -O0; -O0 whatever makes the compile faster than -O1; -O2 up to 4 times -O1's compile time and 2 times its code; -O3 up to 16 and 4 times; passes judged as a set, a loss over 1% on some programs allowed where the set gains almost everywhere | the owner, 2026-12-20 |
+| R39 | `Runtime.same` rules out no optimisation; its documentation says that optimisations may add or remove sharing (D5, D10, D17, M4) | the owner, 2026-12-20 |
+| R40 | Rune (the compiler and the libraries it needs) must build with Poly/ML and MLton; SML/NJ and MLKit are no longer required, being too buggy, and their builds stay until they break or newer releases bring them back; nothing else (rhc, a library Rune does not need) need ever be built by a compiler other than Rune (*Constraints*, D32) | the owner, 2026-12-20 |
+| R41 | Rune's code stays portable to a 31-bit `int`: 32-bit Rune will move to one (*Constraints*, D32) | the owner, 2026-12-20 |
