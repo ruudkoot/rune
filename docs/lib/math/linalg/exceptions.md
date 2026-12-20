@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `MathError.Error`: [`fromRows`](sig/INT_MAT.md#val-fromrows) of INT_MAT
+- `MathError.Error`: [`fromRows`](sig/INT_MAT.md#val-fromrows) of INT_MAT, [`qfMinim`](sig/LATTICE.md#val-qfminim) of LATTICE
 
 ---
 

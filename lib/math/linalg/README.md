@@ -2,9 +2,10 @@
 
 <!-- Area: Mathematics, time, and finance -->
 
-Exact dense integer, rational, modular, and generic linear algebra in pure
-Standard ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`,
-`lib/math/algebra`, `lib/math/nt`, and `lib/math/poly`.
+Exact dense integer, rational, modular, generic, lattice, and quadratic-form
+linear algebra in pure Standard ML '97 over Rune's GMP-backed `IntInf`,
+`lib/rational`, `lib/math/algebra`, `lib/math/nt`, `lib/math/poly`, and
+`lib/math/realinf`.
 
 ## Modules
 
@@ -27,10 +28,21 @@ Standard ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`,
   kernel, image, intersection, basis supplement, `charPoly`, `minPoly`,
   `frobenius`), plus arbitrary-modulus `Z/dZ` linear algebra (`detMod`,
   `kerMod`, `imageMod`, `invMod`, `solveMod`, `modHnf`, `matReduce`).
+- `Lattice` (`LATTICE`): Exact/Gram LLL (`lll`, `lllGram`, `lllBall`), integer
+  and algebraic relation detection (`linDep`, `algDep`), Fincke-Pohst /
+  Schnorr-Euchner short- and closest-vector enumeration (`qfMinim`, `qfCvp`,
+  `qfRep`, lazy `forQfVec`), Plesken-Souvignier lattice automorphism and
+  isomorphism backtracking (`qfAuto`, `qfAutoExport`, `qfIsomInit`, `qfIsom`,
+  `qfOrbits`), and Voronoi perfection rank (`qfPerfection`).
+- `QuadForm` (`QUAD_FORM`): General `n`-ary quadratic forms (`bil`, `eval`,
+  `evalMat`, Lagrange/Gauss diagonalization `gaussRed`, Sylvester inertia
+  `sign`, certified `cholesky` and `jacobi`, local determinant `minimize`,
+  Denis Simon's `solve` and `param`), plus certified `BallLinAlg` wrappers
+  (`matQr`, `matHouseholder`, `matEigen`, `normL2`, `normLp`).
 
 ## Quick start
 
-    (* Load via `rune --library rational --library math/algebra --library math/nt --library math/poly --library math/linalg` *)
+    (* Load via `rune --library rational --library math/algebra --library math/nt --library math/poly --library math/realinf --library math/linalg` *)
     val m = IntMat.fromRows (Vector.fromList [
       Vector.fromList (List.map IntInf.fromInt [2, 4, 6]),
       Vector.fromList (List.map IntInf.fromInt [1, 3, 5])
@@ -38,3 +50,5 @@ Standard ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`,
     val {h, u} = IntMat.hnfWithTransform m
     val d = IntMat.snf m
     val k = IntMat.kerInt m
+    val e8 = IntMat.tabulate (8, 8, fn (i, j) => IntInf.fromInt (if i = j then 2 else 0))
+    val minVecs = Lattice.qfMinim {gram = e8, boundOpt = NONE, maxVecsOpt = NONE}

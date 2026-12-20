@@ -2394,7 +2394,7 @@ struct
     | "math/nt" => ["rational", "random", "math/algebra", "math/realinf"]
     | "math/poly" => ["rational", "math/algebra", "math/nt", "math/realinf"]
     | "math/padic" => ["rational", "math/algebra", "math/nt", "math/poly"]
-    | "math/linalg" => ["rational", "math/algebra", "math/nt", "math/poly"]
+    | "math/linalg" => ["rational", "math/algebra", "math/nt", "math/poly", "math/realinf"]
     | "math/float" => ["collections"]
     | "math/stats" => ["collections", "math/float"]
     | "css" => ["collections", "unicode", "pretty", "color", "source", "io"]

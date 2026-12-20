@@ -314,6 +314,145 @@
     }
    ]
   },
+  "LATTICE": {
+   "doc": "Exact and real lattice reduction, integer relation detection, short and\nclosest vector enumeration, and lattice automorphism/isomorphism groups.\n\nCovers LLL / L^2 (`lll`, `lllGram`, `lllBall`), `linDep` / `algDep`,\nFincke-Pohst enumeration (`qfMinim`, `qfCvp`, `qfRep`, `forQfVec`),\nPlesken-Souvignier backtracking (`qfAuto`, `qfIsomInit`, `qfIsom`,\n`qfOrbits`), and Voronoi perfection rank (`qfPerfection`).\n\n**Equivalents** PARI/GP `qflll`, `qflllgram`, `lindep`, `algdep`, `qfminim`,\n`qfcvp`, `qfrep`, `forqfvec`, `qfauto`, `qfautoexport`, `qfisominit`,\n`qfisom`, `qforbits`, `qfperfection`; FLINT `fmpz_lll.h`; SageMath\n`IntegerLattice`.\n\n",
+   "page": "sig/LATTICE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "isom_data",
+     "spec": "type isom_data",
+     "doc": "Precomputed invariants for Plesken-Souvignier lattice isomorphism testing (`qfisominit`).\n\n",
+     "page": "sig/LATTICE.md#type-isom_data"
+    },
+    {
+     "kind": "type",
+     "name": "minim_result",
+     "spec": "type minim_result = {\n  count : IntInf.int,\n  maxNorm : Rational.t,\n  vectors : IntInf.int vector list\n}",
+     "doc": "Result of Fincke-Pohst short-vector enumeration (`qfminim`).\n\n",
+     "page": "sig/LATTICE.md#type-minim_result"
+    },
+    {
+     "kind": "type",
+     "name": "cvp_result",
+     "spec": "type cvp_result = {\n  count : IntInf.int,\n  maxDist : RealBall.t,\n  vectors : IntInf.int vector list\n}",
+     "doc": "Result of closest vector problem (`qfcvp`).\n\n",
+     "page": "sig/LATTICE.md#type-cvp_result"
+    },
+    {
+     "kind": "type",
+     "name": "auto_group",
+     "spec": "type auto_group = {\n  order : IntInf.int,\n  generators : IntMat.t list\n}",
+     "doc": "Result of lattice automorphism group computation (`qfauto`).\n\n",
+     "page": "sig/LATTICE.md#type-auto_group"
+    },
+    {
+     "kind": "val",
+     "name": "lll",
+     "spec": "val lll : {delta : Rational.t, removeDeps : bool} -> IntMat.t -> IntMat.t",
+     "doc": "`lll {delta, removeDeps} basisCols` computes the unimodular LLL / L^2 transformation matrix `U` reducing column lattice `basisCols`.\n\n**Equivalents** PARI/GP `qflll`; FLINT `fmpz_lll`.\n\n",
+     "page": "sig/LATTICE.md#val-lll"
+    },
+    {
+     "kind": "val",
+     "name": "lllGram",
+     "spec": "val lllGram : {delta : Rational.t} -> IntMat.t -> IntMat.t",
+     "doc": "`lllGram {delta} gram` computes unimodular `U` reducing symmetric positive-semidefinite Gram matrix `gram` (`U^T * gram * U`).\n\n**Equivalents** PARI/GP `qflllgram`.\n\n",
+     "page": "sig/LATTICE.md#val-lllgram"
+    },
+    {
+     "kind": "val",
+     "name": "lllBall",
+     "spec": "val lllBall : {prec : int, delta : Rational.t} -> BallLinAlg.real_mat -> IntMat.t",
+     "doc": "`lllBall {prec, delta} basisCols` computes unimodular LLL transformation `U` for a real ball basis matrix.\n\n**Equivalents** PARI/GP `qflll` on real matrices.\n\n",
+     "page": "sig/LATTICE.md#val-lllball"
+    },
+    {
+     "kind": "val",
+     "name": "linDep",
+     "spec": "val linDep : {prec : int, bitDrop : int option} -> ComplexBall.t vector -> IntInf.int vector",
+     "doc": "`linDep {prec, bitDrop} xs` finds a small nonzero integer vector `m` with `sum m_i * x_i ~ 0` via LLL / PSLQ.\n\n**Equivalents** PARI/GP `lindep`; mpmath `identify`.\n\n",
+     "page": "sig/LATTICE.md#val-lindep"
+    },
+    {
+     "kind": "val",
+     "name": "algDep",
+     "spec": "val algDep : {prec : int, degree : int, bitDrop : int option} -> ComplexBall.t -> IntPoly.t",
+     "doc": "`algDep {prec, degree, bitDrop} z` finds an irreducible integer polynomial of degree `<= degree` nearly vanishing at `z`.\n\n**Equivalents** PARI/GP `algdep`; SageMath `algdep`.\n\n",
+     "page": "sig/LATTICE.md#val-algdep"
+    },
+    {
+     "kind": "val",
+     "name": "qfMinim",
+     "spec": "val qfMinim : {gram : IntMat.t, boundOpt : IntInf.int option, maxVecsOpt : int option} -> minim_result",
+     "doc": "`qfMinim {gram, boundOpt, maxVecsOpt}` enumerates nonzero `x in Z^n` with `x^T * gram * x <= bound` (minimal norm if `NONE`).\n\n**Raises** `MathError.Error` with `Domain` if `gram` is not positive definite.\n\n**Equivalents** PARI/GP `qfminim`.\n\n",
+     "page": "sig/LATTICE.md#val-qfminim"
+    },
+    {
+     "kind": "val",
+     "name": "qfCvp",
+     "spec": "val qfCvp : int -> {gram : IntMat.t, target : RealBall.t vector, boundOpt : RealBall.t option, maxVecsOpt : int option} -> cvp_result",
+     "doc": "`qfCvp prec {gram, target, boundOpt, maxVecsOpt}` finds lattice vectors `x in Z^n` closest to `target` under quadratic form `gram`.\n\n**Equivalents** PARI/GP `qfcvp`.\n\n",
+     "page": "sig/LATTICE.md#val-qfcvp"
+    },
+    {
+     "kind": "val",
+     "name": "qfRep",
+     "spec": "val qfRep : {gram : IntMat.t, bound : int, oddOnly : bool} -> IntInf.int vector",
+     "doc": "`qfRep {gram, bound, oddOnly}` returns `[r_1, ..., r_bound]` counting half-representations `x^T * gram * x = 2*k` (or `k`).\n\n**Equivalents** PARI/GP `qfrep`.\n\n",
+     "page": "sig/LATTICE.md#val-qfrep"
+    },
+    {
+     "kind": "val",
+     "name": "forQfVec",
+     "spec": "val forQfVec : IntMat.t * IntInf.int -> IntInf.int vector MathIter.stream",
+     "doc": "`forQfVec (gram, bound)` lazily streams all nonzero half-space lattice vectors `x` with `x^T * gram * x <= bound`.\n\n**Equivalents** PARI/GP `forqfvec`.\n\n",
+     "page": "sig/LATTICE.md#val-forqfvec"
+    },
+    {
+     "kind": "val",
+     "name": "qfAuto",
+     "spec": "val qfAuto : IntMat.t * IntMat.t list -> auto_group",
+     "doc": "`qfAuto (gram, extraGrams)` computes the finite automorphism group `Aut(gram)` via Plesken-Souvignier backtracking.\n\n**Equivalents** PARI/GP `qfauto`.\n\n",
+     "page": "sig/LATTICE.md#val-qfauto"
+    },
+    {
+     "kind": "val",
+     "name": "qfAutoExport",
+     "spec": "val qfAutoExport : auto_group * string -> string",
+     "doc": "`qfAutoExport (grp, format)` exports `grp` as a GAP (`\"gap\"`) or Magma (`\"magma\"`) group specification string.\n\n**Equivalents** PARI/GP `qfautoexport`.\n\n",
+     "page": "sig/LATTICE.md#val-qfautoexport"
+    },
+    {
+     "kind": "val",
+     "name": "qfIsomInit",
+     "spec": "val qfIsomInit : IntMat.t * IntInf.int option -> isom_data",
+     "doc": "`qfIsomInit (gram, maxNormOpt)` precomputes canonical fingerprints for isomorphism testing against `gram`.\n\n**Equivalents** PARI/GP `qfisominit`.\n\n",
+     "page": "sig/LATTICE.md#val-qfisominit"
+    },
+    {
+     "kind": "val",
+     "name": "qfIsom",
+     "spec": "val qfIsom : isom_data * IntMat.t -> IntMat.t option",
+     "doc": "`qfIsom (g1, g2)` returns `SOME U` (unimodular with `U^T * g1 * U = g2`) if `g1` and `g2` are isometric, else `NONE`.\n\n**Equivalents** PARI/GP `qfisom`.\n\n",
+     "page": "sig/LATTICE.md#val-qfisom"
+    },
+    {
+     "kind": "val",
+     "name": "qfOrbits",
+     "spec": "val qfOrbits : auto_group * IntInf.int vector list -> IntInf.int vector list list",
+     "doc": "`qfOrbits (grp, vecs)` partitions `vecs` into disjoint orbits under the finite matrix group `grp`.\n\n**Equivalents** PARI/GP `qforbits`.\n\n",
+     "page": "sig/LATTICE.md#val-qforbits"
+    },
+    {
+     "kind": "val",
+     "name": "qfPerfection",
+     "spec": "val qfPerfection : IntMat.t -> int",
+     "doc": "`qfPerfection gram` computes the perfection rank of positive-definite Gram matrix `gram`.\n\n**Equivalents** PARI/GP `qfperfection`.\n\n",
+     "page": "sig/LATTICE.md#val-qfperfection"
+    }
+   ]
+  },
   "MATRIX": {
    "doc": "Static functor signature for dense matrices over a compile-time `RING`.\n\n",
    "page": "sig/MATRIX.md",
@@ -571,6 +710,124 @@
     }
    ]
   },
+  "QUAD_FORM": {
+   "doc": "General n-ary quadratic forms and arbitrary-precision numerical matrix\ndecompositions over `BallLinAlg`.\n\nProvides Gauss reduction, signature, Cholesky, Jacobi eigendecomposition,\ndeterminant minimization, Simon's `qfsolve` isotropic vector solver,\n`qfparam` conic parametrization, and QR / Householder / eigenvalue / Lp-norm\nwrappers.\n\n**Equivalents** PARI/GP `qfbil`, `qfeval`, `qfnorm`, `qfgaussred`, `qfsign`,\n`qfcholesky`, `qfjacobi`, `qfminimize`, `qfsolve`, `qfparam`, `matqr`,\n`mathouseholder`, `mateigen`, `norml2`, `normlp`; SageMath `QuadraticForm`.\n\n",
+   "page": "sig/QUAD_FORM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "solve_result",
+     "spec": "datatype solve_result =\n    Isotropic of IntInf.int vector\n  | LocalObstruction of IntInf.int",
+     "doc": "Outcome of Simon's `qfsolve` over `Q`: isotropic vector or local obstruction prime / `~1` for `oo`.\n\n",
+     "page": "sig/QUAD_FORM.md#type-solve_result"
+    },
+    {
+     "kind": "val",
+     "name": "bil",
+     "spec": "val bil : RatMat.t * Rational.t vector * Rational.t vector -> Rational.t",
+     "doc": "`bil (g, x, y)` evaluates the symmetric bilinear form `x^T * g * y`.\n\n**Equivalents** PARI/GP `qfbil`.\n\n",
+     "page": "sig/QUAD_FORM.md#val-bil"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : RatMat.t * Rational.t vector -> Rational.t",
+     "doc": "`eval (g, x)` evaluates the quadratic form `x^T * g * x` (and matrix form `X^T * g * X` via `evalMat`).\n\n**Equivalents** PARI/GP `qfeval`, `qfnorm`.\n\n",
+     "page": "sig/QUAD_FORM.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "evalMat",
+     "spec": "val evalMat : RatMat.t * RatMat.t -> RatMat.t",
+     "doc": "`evalMat (g, xMat)` evaluates `xMat^T * g * xMat`.\n\n",
+     "page": "sig/QUAD_FORM.md#val-evalmat"
+    },
+    {
+     "kind": "val",
+     "name": "gaussRed",
+     "spec": "val gaussRed : RatMat.t -> {transform : RatMat.t, diag : Rational.t vector}",
+     "doc": "`gaussRed g` computes Lagrange/Gauss diagonalization of symmetric `g`, returning transform and diagonal weights.\n\n**Equivalents** PARI/GP `qfgaussred`.\n\n",
+     "page": "sig/QUAD_FORM.md#val-gaussred"
+    },
+    {
+     "kind": "val",
+     "name": "sign",
+     "spec": "val sign : RatMat.t -> int * int",
+     "doc": "`sign g` returns `(pos, neg)` counts of positive and negative eigenvalues of symmetric `g`.\n\n**Equivalents** PARI/GP `qfsign`.\n\n",
+     "page": "sig/QUAD_FORM.md#val-sign"
+    },
+    {
+     "kind": "val",
+     "name": "cholesky",
+     "spec": "val cholesky : int -> BallLinAlg.real_mat -> BallLinAlg.real_mat option",
+     "doc": "`cholesky prec g` computes the upper-triangular Cholesky factor `R` (`R^T * R = g`) of positive-definite `g`.\n\n**Equivalents** PARI/GP `qfcholesky`.\n\n",
+     "page": "sig/QUAD_FORM.md#val-cholesky"
+    },
+    {
+     "kind": "val",
+     "name": "jacobi",
+     "spec": "val jacobi : int -> BallLinAlg.real_mat -> {values : RealBall.t vector, vectors : BallLinAlg.real_mat}",
+     "doc": "`jacobi prec g` computes certified eigenvalues and orthonormal eigenvectors of real symmetric `g`.\n\n**Equivalents** PARI/GP `qfjacobi`.\n\n",
+     "page": "sig/QUAD_FORM.md#val-jacobi"
+    },
+    {
+     "kind": "val",
+     "name": "minimize",
+     "spec": "val minimize : IntMat.t -> {form : IntMat.t, transform : RatMat.t, scale : IntInf.int}",
+     "doc": "`minimize g` minimizes the determinant of symmetric integer matrix `g`, returning `(minG, transform, scale)`.\n\n**Equivalents** PARI/GP `qfminimize`.\n\n",
+     "page": "sig/QUAD_FORM.md#val-minimize"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : IntMat.t -> solve_result",
+     "doc": "`solve g` finds a nontrivial rational isotropic vector `x^T * g * x = 0` or certifies a local Hasse obstruction.\n\n**Equivalents** PARI/GP `qfsolve`.\n\n",
+     "page": "sig/QUAD_FORM.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "param",
+     "spec": "val param : IntMat.t * IntInf.int vector * bool -> IntPoly.t vector",
+     "doc": "`param (g, sol, degFlag)` parametrizes all rational points on the ternary conic `x^T * g * x = 0` from known point `sol`.\n\n**Equivalents** PARI/GP `qfparam`.\n\n",
+     "page": "sig/QUAD_FORM.md#val-param"
+    },
+    {
+     "kind": "val",
+     "name": "matQr",
+     "spec": "val matQr : int -> BallLinAlg.complex_mat -> {q : BallLinAlg.complex_mat, r : BallLinAlg.complex_mat}",
+     "doc": "`matQr prec a` computes certified QR factorization `(Q, R)` of real/complex ball matrix `a`.\n\n**Equivalents** PARI/GP `matqr`.\n\n",
+     "page": "sig/QUAD_FORM.md#val-matqr"
+    },
+    {
+     "kind": "val",
+     "name": "matHouseholder",
+     "spec": "val matHouseholder : int -> BallLinAlg.complex_mat * BallLinAlg.complex_mat -> BallLinAlg.complex_mat",
+     "doc": "`matHouseholder prec (qFactor, rhs)` applies a Householder reflector decomposition to `rhs`.\n\n**Equivalents** PARI/GP `mathouseholder`.\n\n",
+     "page": "sig/QUAD_FORM.md#val-mathouseholder"
+    },
+    {
+     "kind": "val",
+     "name": "matEigen",
+     "spec": "val matEigen : int -> BallLinAlg.complex_mat -> {values : ComplexBall.t list, vectors : BallLinAlg.complex_mat}",
+     "doc": "`matEigen prec a` computes certified eigenvalues and eigenvectors of complex matrix `a`.\n\n**Equivalents** PARI/GP `mateigen`.\n\n",
+     "page": "sig/QUAD_FORM.md#val-mateigen"
+    },
+    {
+     "kind": "val",
+     "name": "normL2",
+     "spec": "val normL2 : int -> ComplexBall.t vector -> RealBall.t",
+     "doc": "`normL2 prec xs` computes the squared Euclidean norm `sum |x_i|^2` (matching PARI's `norml2`).\n\n**Equivalents** PARI/GP `norml2`.\n\n",
+     "page": "sig/QUAD_FORM.md#val-norml2"
+    },
+    {
+     "kind": "val",
+     "name": "normLp",
+     "spec": "val normLp : int -> ComplexBall.t vector * RealBall.t option -> RealBall.t",
+     "doc": "`normLp prec (xs, pOpt)` computes the `L^p` norm (`L^oo` when `pOpt = NONE`).\n\n**Equivalents** PARI/GP `normlp`.\n\n",
+     "page": "sig/QUAD_FORM.md#val-normlp"
+    }
+   ]
+  },
   "RAT_MAT": {
    "doc": "Exact dense rational linear algebra over `Q`: Gaussian elimination, kernel,\nimage, inverse image, intersection, basis supplement, Hilbert matrices,\nFrobenius and Hessenberg normal forms, and exact linear solves.\n\n**Equivalents** PARI/GP `matsolve`, `matinverseimage`, `matker`, `matimage`,\n`matimagecompl`, `matintersect`, `matsupplement`, `mathilbert`,\n`matfrobenius`, `mathess`, `matreduce`, `charpoly`, `minpoly`; FLINT\n`fmpq_mat.h`; SageMath `MatrixSpace(QQ)`.\n\n",
    "page": "sig/RAT_MAT.md",
@@ -783,8 +1040,10 @@
  },
  "structures": {
   "IntMat": "INT_MAT",
+  "Lattice": "LATTICE",
   "MatCtx": "MAT_CTX",
   "MatFn": "MATRIX",
+  "QuadForm": "QUAD_FORM",
   "RatMat": "RAT_MAT"
  }
 }

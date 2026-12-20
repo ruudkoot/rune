@@ -1,9 +1,13 @@
 name	kind	signature	realisations	status	origin	source
 INT_MAT	signature			required	declared	lib/math/linalg/int_mat_sig.sml
+LATTICE	signature			required	declared	lib/math/linalg/lattice_sig.sml
 MATRIX	signature			required	declared	lib/math/linalg/mat_sig.sml
 MAT_CTX	signature			required	declared	lib/math/linalg/mat_sig.sml
+QUAD_FORM	signature			required	declared	lib/math/linalg/quad_form_sig.sml
 RAT_MAT	signature			required	declared	lib/math/linalg/rat_mat_sig.sml
 IntMat	structure	INT_MAT		required	ascribed	lib/math/linalg/int_mat.sml
+Lattice	structure	LATTICE		required	ascribed	lib/math/linalg/lattice.sml
 MatCtx	structure	MAT_CTX		required	ascribed	lib/math/linalg/mat.sml
 MatFn	functor	MATRIX	where type elem = R.t	required	claimed	lib/math/linalg/mat.sml
+QuadForm	structure	QUAD_FORM		required	ascribed	lib/math/linalg/quad_form.sml
 RatMat	structure	RAT_MAT		required	ascribed	lib/math/linalg/rat_mat.sml

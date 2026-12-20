@@ -15,7 +15,9 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`IntMat`](str/IntMat.md) | :> | [`INT_MAT`](sig/INT_MAT.md) |  |  | [lib/math/linalg/int\_mat.sml](../../../../lib/math/linalg/int_mat.sml) |
+| [`Lattice`](str/Lattice.md) | :> | [`LATTICE`](sig/LATTICE.md) |  |  | [lib/math/linalg/lattice.sml](../../../../lib/math/linalg/lattice.sml) |
 | [`MatCtx`](str/MatCtx.md) | :> | [`MAT_CTX`](sig/MAT_CTX.md) |  |  | [lib/math/linalg/mat.sml](../../../../lib/math/linalg/mat.sml) |
+| [`QuadForm`](str/QuadForm.md) | :> | [`QUAD_FORM`](sig/QUAD_FORM.md) |  |  | [lib/math/linalg/quad\_form.sml](../../../../lib/math/linalg/quad_form.sml) |
 | [`RatMat`](str/RatMat.md) | :> | [`RAT_MAT`](sig/RAT_MAT.md) |  |  | [lib/math/linalg/rat\_mat.sml](../../../../lib/math/linalg/rat_mat.sml) |
 
 ---

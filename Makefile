@@ -2100,7 +2100,7 @@ DOCS_MATH_REALINF := --lib lib --library math/realinf --out docs/lib/math/realin
 DOCS_MATH_POLY := --lib lib --library math/poly --out docs/lib/math/poly --basis-docs ../../basis \
                   --library-docs rational ../../rational --library-docs math/algebra ../algebra --library-docs math/nt ../nt --library-docs math/realinf ../realinf --conventions ../../conventions.md
 DOCS_MATH_PADIC := --lib lib --library math/padic --out docs/lib/math/padic --basis-docs ../../basis --library-docs rational ../../rational --library-docs math/algebra ../algebra --library-docs math/nt ../nt --library-docs math/poly ../poly --conventions ../../conventions.md
-DOCS_MATH_LINALG := --lib lib --library math/linalg --out docs/lib/math/linalg --basis-docs ../../basis --library-docs rational ../../rational --library-docs math/algebra ../algebra --library-docs math/nt ../nt --library-docs math/poly ../poly --conventions ../../conventions.md
+DOCS_MATH_LINALG := --lib lib --library math/linalg --out docs/lib/math/linalg --basis-docs ../../basis --library-docs rational ../../rational --library-docs math/algebra ../algebra --library-docs math/nt ../nt --library-docs math/poly ../poly --library-docs math/realinf ../realinf --conventions ../../conventions.md
 DOCS_WIN32_MODEL := --lib lib --library ffi/win32/model --out docs/lib/ffi/win32/model --basis-docs ../../../basis \
                     --library-docs ffi/win32/common ../common --library-docs unicode ../../../unicode \
                     --conventions ../../../conventions.md

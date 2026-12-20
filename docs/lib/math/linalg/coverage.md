@@ -7,10 +7,12 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`INT_MAT`](sig/INT_MAT.md) | 44 | 44 | 100% | 43 | 43 |
+| [`LATTICE`](sig/LATTICE.md) | 19 | 19 | 100% | 15 | 15 |
 | [`MATRIX`](sig/MATRIX.md) | 12 | 12 | 100% | 10 | 10 |
 | [`MAT_CTX`](sig/MAT_CTX.md) | 23 | 23 | 100% | 22 | 22 |
+| [`QUAD_FORM`](sig/QUAD_FORM.md) | 16 | 16 | 100% | 15 | 15 |
 | [`RAT_MAT`](sig/RAT_MAT.md) | 29 | 29 | 100% | 28 | 28 |
-| **all** | 108 | 108 | 100% | 103 | 103 |
+| **all** | 143 | 143 | 100% | 133 | 133 |
 
 ## Members a signature describes
 
@@ -19,7 +21,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-3 structures have a page, with 96 members, of which 96 (100%) are described by a signature.
+5 structures have a page, with 131 members, of which 131 (100%) are described by a signature.
 
 ---
 
