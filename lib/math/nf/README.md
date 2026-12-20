@@ -37,6 +37,20 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
   `bidGroup`, `bidGens`, `log`, `principalUnits`), Galois Frobenius and
   higher ramification groups (`frobenius`, `ramGroups`), and bounded-norm
   ideal enumeration (`list`, `listArch`).
+- `Bnf` (`BNF`): Buchmann's subexponential class-group and unit-group engine
+  (`init`, `certify` for unconditional GRH-free certification, `classGroup`,
+  `regulator`, `torsionUnit`, `fundUnits`, `sUnits`), principal ideal testing
+  (`isPrincipal`), unit/S-unit membership (`isUnit`, `isSUnit`, `signUnit`),
+  narrow class group (`narrow`), norm equations (`isNorm`, `isIntNorm`),
+  module decoding (`decodeModule`), Jaulent `l`-adic logarithmic class groups
+  (`logClassGroup`, `logDegree`, `logEf`), and Dedekind zeta Dirichlet
+  coefficients (`dirZetaK`).
+- `QuadField` (`QUAD_FIELD`): Specialized quadratic number field operations
+  (`disc`, `poly`, `gen`, `unit`, `unitIndex`, `unitNorm`, `regulator`,
+  `classUnit`), Hilbert class fields (`hilbert`), and ray class fields (`ray`).
+- `Thue` (`THUE`): Thue Diophantine equation solver `F(x, y) = a` (`init`,
+  `status`, `solve`) using Baker-Matveev linear forms in logarithms,
+  Bilu-Hanrot LLL reduction, binary quadratic forms, and resultant elimination.
 
 ## Quick start
 
@@ -50,3 +64,6 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
     val pr = List.hd prs
     val bid = Ideal.star (k, (Ideal.pow (k, Ideal.fromPrime (k, pr), IntInf.fromInt 2), Vector.fromList [false]))
     val grp = Ideal.bidGroup bid
+    val b = Bnf.certify (Bnf.init {poly = IntPoly.fromDescCoeffs (List.map IntInf.fromInt [1, 0, 23]), prec = 128, tech = NONE})
+    val th = Thue.init {poly = IntPoly.fromDescCoeffs (List.map IntInf.fromInt [1, 0, ~3, ~1]), unconditional = true}
+    val sols = Thue.solve (th, IntInf.fromInt 1, NONE)

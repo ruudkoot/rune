@@ -35,6 +35,20 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
   `bidGroup`, `bidGens`, `log`, `principalUnits`), Galois Frobenius and
   higher ramification groups (`frobenius`, `ramGroups`), and bounded-norm
   ideal enumeration (`list`, `listArch`).
+- [`Bnf`](str/Bnf.md) ([`BNF`](sig/BNF.md)): Buchmann's subexponential class-group and unit-group engine
+  (`init`, `certify` for unconditional GRH-free certification, `classGroup`,
+  `regulator`, `torsionUnit`, `fundUnits`, `sUnits`), principal ideal testing
+  (`isPrincipal`), unit/S-unit membership (`isUnit`, `isSUnit`, `signUnit`),
+  narrow class group (`narrow`), norm equations (`isNorm`, `isIntNorm`),
+  module decoding (`decodeModule`), Jaulent `l`\-adic logarithmic class groups
+  (`logClassGroup`, `logDegree`, `logEf`), and Dedekind zeta Dirichlet
+  coefficients (`dirZetaK`).
+- [`QuadField`](str/QuadField.md) ([`QUAD_FIELD`](sig/QUAD_FIELD.md)): Specialized quadratic number field operations
+  (`disc`, `poly`, `gen`, `unit`, `unitIndex`, `unitNorm`, `regulator`,
+  `classUnit`), Hilbert class fields (`hilbert`), and ray class fields (`ray`).
+- [`Thue`](str/Thue.md) ([`THUE`](sig/THUE.md)): Thue Diophantine equation solver `F(x, y) = a` (`init`,
+  `status`, `solve`) using Baker-Matveev linear forms in logarithms,
+  Bilu-Hanrot LLL reduction, binary quadratic forms, and resultant elimination.
 
 \#\# Quick start
 
@@ -49,6 +63,9 @@ val prs = Ideal.primeDec (k, IntInf.fromInt 2, NONE)
 val pr = List.hd prs
 val bid = Ideal.star (k, (Ideal.pow (k, Ideal.fromPrime (k, pr), IntInf.fromInt 2), Vector.fromList [false]))
 val grp = Ideal.bidGroup bid
+val b = Bnf.certify (Bnf.init {poly = IntPoly.fromDescCoeffs (List.map IntInf.fromInt [1, 0, 23]), prec = 128, tech = NONE})
+val th = Thue.init {poly = IntPoly.fromDescCoeffs (List.map IntInf.fromInt [1, 0, ~3, ~1]), unconditional = true}
+val sols = Thue.solve (th, IntInf.fromInt 1, NONE)
 ```
 
 [How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
@@ -57,8 +74,11 @@ val grp = Ideal.bidGroup bid
 
 | Signature |  |
 | --- | --- |
+| [`BNF`](sig/BNF.md) | Buchmann's subexponential class group and fundamental unit group engine (`bnf`), unconditional GRH-free certification (`bnfcertify`), principal ideal testing, S-units, norm equations, and Dedekind zeta Dirichlet coefficients. |
 | [`IDEAL`](sig/IDEAL.md) | Fractional and integral ideals of `O_K`: HNF and two-element forms, arithmetic, prime decomposition, CRT, `(O_K / I)^*`, Galois inertia, and enumeration. |
 | [`NF`](sig/NF.md) | Algebraic number fields `K = Q[x]/(T(x))`: maximal orders, discriminants, `polred*` reduction, element arithmetic, `modpr`, factoring, and subfields. |
+| [`QUAD_FIELD`](sig/QUAD_FIELD.md) | Specialized quadratic number field operations: discriminants, fundamental units, regulators, class groups via binary quadratic forms, Hilbert class fields, and ray class fields of quadratic fields. |
+| [`THUE`](sig/THUE.md) | Thue Diophantine equation solver `F(x, y) = a` (`deg F >= 3`, irreducible) using Baker's linear forms in logarithms, Bilu-Hanrot reduction, LLL, and [`Bnf`](str/Bnf.md) unit/norm computations. |
 
 ---
 

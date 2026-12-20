@@ -14,8 +14,11 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
+| [`Bnf`](str/Bnf.md) | :> | [`BNF`](sig/BNF.md) |  |  | [lib/math/nf/bnf.sml](../../../../lib/math/nf/bnf.sml) |
 | [`Ideal`](str/Ideal.md) | :> | [`IDEAL`](sig/IDEAL.md) |  |  | [lib/math/nf/ideal.sml](../../../../lib/math/nf/ideal.sml) |
 | [`Nf`](str/Nf.md) | :> | [`NF`](sig/NF.md) |  |  | [lib/math/nf/nf.sml](../../../../lib/math/nf/nf.sml) |
+| [`QuadField`](str/QuadField.md) | :> | [`QUAD_FIELD`](sig/QUAD_FIELD.md) |  |  | [lib/math/nf/quad\_field.sml](../../../../lib/math/nf/quad_field.sml) |
+| [`Thue`](str/Thue.md) | :> | [`THUE`](sig/THUE.md) |  |  | [lib/math/nf/thue.sml](../../../../lib/math/nf/thue.sml) |
 
 ---
 

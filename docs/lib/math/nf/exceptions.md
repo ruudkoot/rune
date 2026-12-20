@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `MathError.Error`: [`addToOne`](sig/IDEAL.md#val-addtoone) of IDEAL, [`init`](sig/NF.md#val-init) of NF
+- `MathError.Error`: [`addToOne`](sig/IDEAL.md#val-addtoone) of IDEAL, [`init`](sig/NF.md#val-init) of NF, [`unit`](sig/QUAD_FIELD.md#val-unit) of QUAD_FIELD, [`init`](sig/THUE.md#val-init) of THUE
 
 ---
 

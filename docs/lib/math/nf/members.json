@@ -1,5 +1,172 @@
 {
  "signatures": {
+  "BNF": {
+   "doc": "Buchmann's subexponential class group and fundamental unit group engine\n(`bnf`), unconditional GRH-free certification (`bnfcertify`), principal ideal\ntesting, S-units, norm equations, and Dedekind zeta Dirichlet coefficients.\n\n**Equivalents** PARI/GP `bnfinit`, `bnfcertify`, `bnfisprincipal`, `bnfunits`,\n`bnfisunit`, `bnfsunit`, `bnfissunit`, `bnfsignunit`, `bnfnarrow`,\n`bnfisnorm`, `bnfisintnorm`, `bnfdecodemodule`, `bnflog`, `bnflogdegree`,\n`bnflogef`, `dirzetak`; SageMath `NumberField.class_group`, `UnitGroup`.\n\n",
+   "page": "sig/BNF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Class-group and unit-group data for a number field `K`, carrying explicit `grh_status`.\n\n",
+     "page": "sig/BNF.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "sunit_data",
+     "spec": "type sunit_data",
+     "doc": "Precomputed S-unit group data for a finite set of prime ideals `S`.\n\n",
+     "page": "sig/BNF.md#type-sunit_data"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : {poly : IntPoly.t, prec : int, tech : {c1 : real, c2 : real} option} -> t",
+     "doc": "`init {poly, prec, tech}` computes class group, regulator, and fundamental units of `Q[x]/(poly)` via Buchmann's algorithm (tagged `AssumedGRH` until certified).\n\n**Equivalents** PARI/GP `bnfinit`.\n\n",
+     "page": "sig/BNF.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "certify",
+     "spec": "val certify : t -> t",
+     "doc": "`certify b` proves unconditionally (without GRH) that the class group and regulator of `b` are exact, returning an `Unconditional` `Bnf.t`.\n\n**Equivalents** PARI/GP `bnfcertify`.\n\n",
+     "page": "sig/BNF.md#val-certify"
+    },
+    {
+     "kind": "val",
+     "name": "status",
+     "spec": "val status : t -> MathError.grh_status",
+     "doc": "`status b` returns `Unconditional` if certified free of GRH, else `AssumedGRH`.\n\n",
+     "page": "sig/BNF.md#val-status"
+    },
+    {
+     "kind": "val",
+     "name": "nf",
+     "spec": "val nf : t -> Nf.t",
+     "doc": "`nf b` extracts the underlying `Nf.t`.\n\n**Equivalents** PARI/GP `.nf`.\n\n",
+     "page": "sig/BNF.md#val-nf"
+    },
+    {
+     "kind": "val",
+     "name": "classGroup",
+     "spec": "val classGroup : t -> {group : AbelianGroup.t, gens : Ideal.t list}",
+     "doc": "`classGroup b` returns the finite abelian class group `Cl(K)` (`order`, `cyc`) and generator ideals.\n\n**Equivalents** PARI/GP `.clgp`, `.no`, `.cyc`, `.gen`.\n\n",
+     "page": "sig/BNF.md#val-classgroup"
+    },
+    {
+     "kind": "val",
+     "name": "regulator",
+     "spec": "val regulator : t -> RealBall.t",
+     "doc": "`regulator b` returns the certified regulator `R_K` of `K`.\n\n**Equivalents** PARI/GP `.reg`.\n\n",
+     "page": "sig/BNF.md#val-regulator"
+    },
+    {
+     "kind": "val",
+     "name": "torsionUnit",
+     "spec": "val torsionUnit : t -> int * Nf.elt",
+     "doc": "`torsionUnit b` returns `(w, zeta)` where `w` is the number of roots of unity in `K`.\n\n**Equivalents** PARI/GP `.tu`.\n\n",
+     "page": "sig/BNF.md#val-torsionunit"
+    },
+    {
+     "kind": "val",
+     "name": "fundUnits",
+     "spec": "val fundUnits : t -> Nf.elt list",
+     "doc": "`fundUnits b` returns the fundamental units `[u_1, ..., u_{r1+r2-1}]` (compact or expanded).\n\n**Equivalents** PARI/GP `.fu`, `bnfunits`.\n\n",
+     "page": "sig/BNF.md#val-fundunits"
+    },
+    {
+     "kind": "val",
+     "name": "sUnits",
+     "spec": "val sUnits : t * Nf.prime_ideal list -> sunit_data",
+     "doc": "`sUnits (b, primes)` computes the `S`\\-unit group for finite prime-ideal list `primes`.\n\n**Equivalents** PARI/GP `bnfsunit`.\n\n",
+     "page": "sig/BNF.md#val-sunits"
+    },
+    {
+     "kind": "val",
+     "name": "isPrincipal",
+     "spec": "val isPrincipal : t * Ideal.t -> {classCoords : IntInf.int list, generator : Nf.elt option}",
+     "doc": "`isPrincipal (b, idl)` expresses ideal `idl` in `Cl(K)` coordinates and returns `SOME alpha` with `idl = alpha * O_K` when principal.\n\n**Equivalents** PARI/GP `bnfisprincipal`.\n\n",
+     "page": "sig/BNF.md#val-isprincipal"
+    },
+    {
+     "kind": "val",
+     "name": "isUnit",
+     "spec": "val isUnit : t * Nf.elt -> IntInf.int list option",
+     "doc": "`isUnit (b, x)` expresses unit `x in O_K^*` in terms of `fundUnits b` and `torsionUnit b`, or `NONE` if `x` is not a unit.\n\n**Equivalents** PARI/GP `bnfisunit`.\n\n",
+     "page": "sig/BNF.md#val-isunit"
+    },
+    {
+     "kind": "val",
+     "name": "isSUnit",
+     "spec": "val isSUnit : t * sunit_data * Nf.elt -> IntInf.int list option",
+     "doc": "`isSUnit (b, su, x)` expresses `x` in terms of `S`\\-units `su`, or `NONE` if `x` is not an `S`\\-unit.\n\n**Equivalents** PARI/GP `bnfissunit`.\n\n",
+     "page": "sig/BNF.md#val-issunit"
+    },
+    {
+     "kind": "val",
+     "name": "signUnit",
+     "spec": "val signUnit : t -> int vector vector",
+     "doc": "`signUnit b` returns the `r1`\\-by-`(r1+r2-1)` sign matrix of fundamental units at all real embeddings.\n\n**Equivalents** PARI/GP `bnfsignunit`.\n\n",
+     "page": "sig/BNF.md#val-signunit"
+    },
+    {
+     "kind": "val",
+     "name": "narrow",
+     "spec": "val narrow : t -> {group : AbelianGroup.t, gens : Ideal.t list}",
+     "doc": "`narrow b` returns the narrow class group `Cl^+(K)` and generator ideals.\n\n**Equivalents** PARI/GP `bnfnarrow`.\n\n",
+     "page": "sig/BNF.md#val-narrow"
+    },
+    {
+     "kind": "val",
+     "name": "isNorm",
+     "spec": "val isNorm : t * Rational.t * bool -> {solution : Nf.elt, obstruction : IntInf.int}",
+     "doc": "`isNorm (b, x, prove)` solves `N_{K/Q}(alpha) = x` in `K` (returning `obstruction = 1` when `x` is a norm).\n\n**Equivalents** PARI/GP `bnfisnorm`.\n\n",
+     "page": "sig/BNF.md#val-isnorm"
+    },
+    {
+     "kind": "val",
+     "name": "isIntNorm",
+     "spec": "val isIntNorm : t * IntInf.int -> Nf.elt list",
+     "doc": "`isIntNorm (b, n)` returns all integral elements `alpha in O_K` (up to units) with `N_{K/Q}(alpha) = n`.\n\n**Equivalents** PARI/GP `bnfisintnorm`.\n\n",
+     "page": "sig/BNF.md#val-isintnorm"
+    },
+    {
+     "kind": "val",
+     "name": "decodeModule",
+     "spec": "val decodeModule : Nf.t * IntInf.int -> Ideal.modulus",
+     "doc": "`decodeModule (k, encoded)` decodes PARI's compact module/conductor representation.\n\n**Equivalents** PARI/GP `bnfdecodemodule`.\n\n",
+     "page": "sig/BNF.md#val-decodemodule"
+    },
+    {
+     "kind": "val",
+     "name": "logClassGroup",
+     "spec": "val logClassGroup : t * IntInf.int -> AbelianGroup.t",
+     "doc": "`logClassGroup (b, l)` computes the `l`\\-adic logarithmic class group `Cl_l~(K)` for prime `l`.\n\n**Equivalents** PARI/GP `bnflog`.\n\n",
+     "page": "sig/BNF.md#val-logclassgroup"
+    },
+    {
+     "kind": "val",
+     "name": "logDegree",
+     "spec": "val logDegree : Nf.t * Nf.prime_ideal * IntInf.int -> int",
+     "doc": "`logDegree (k, pr, l)` computes the logarithmic degree of `pr` for prime `l`.\n\n**Equivalents** PARI/GP `bnflogdegree`.\n\n",
+     "page": "sig/BNF.md#val-logdegree"
+    },
+    {
+     "kind": "val",
+     "name": "logEf",
+     "spec": "val logEf : Nf.t * Nf.prime_ideal * IntInf.int -> int * int",
+     "doc": "`logEf (k, pr, l)` computes the logarithmic ramification and inertia `(e~, f~)` at `pr`.\n\n**Equivalents** PARI/GP `bnflogef`.\n\n",
+     "page": "sig/BNF.md#val-logef"
+    },
+    {
+     "kind": "val",
+     "name": "dirZetaK",
+     "spec": "val dirZetaK : Nf.t * int -> IntInf.int vector",
+     "doc": "`dirZetaK (k, maxN)` computes the first `maxN` Dirichlet coefficients of the Dedekind zeta function `zeta_K(s)`.\n\n**Equivalents** PARI/GP `dirzetak`.\n\n",
+     "page": "sig/BNF.md#val-dirzetak"
+    }
+   ]
+  },
   "IDEAL": {
    "doc": "Fractional and integral ideals of `O_K`: HNF and two-element forms,\narithmetic, prime decomposition, CRT, `(O_K / I)^*`, Galois inertia, and\nenumeration.\n\nSupports ideal HNF/two-element representations, Dedekind-Kummer and\nBuchmann-Lenstra prime decomposition (`idealprimedec`), ideal factorization,\nChinese remainder theorem, ray-modulus unit groups `(O_K / m)^*` (`idealstar`\n/ `ideallog`), principal units, Frobenius and higher ramification groups, LLL\nreduction, and bounded-norm enumeration.\n\n**Equivalents** PARI/GP `idealhnf`, `idealtwoelt`, `idealfromgens`, `nfisideal`,\n`idealadd`, `idealaddtoone`, `idealmul`, `idealdiv`, `idealinv`, `idealpow`,\n`idealintersect`, `idealnorm`, `idealnumden`, `idealval`, `idealcoprime`,\n`idealchinese`, `idealappr`, `idealprimedec`, `idealfactor`,\n`idealfactorback`, `idealismaximal`, `idealispower`, `idealmin`, `idealred`,\n`idealredmodpower`, `idealstar`, `ideallog`, `idealprincipalunits`,\n`idealfrobenius`, `idealramgroups`, `ideallist`, `ideallistarch`,\n`idealdown`.\n\n",
    "page": "sig/IDEAL.md",
@@ -823,10 +990,137 @@
      "page": "sig/NF.md#val-fieldctx"
     }
    ]
+  },
+  "QUAD_FIELD": {
+   "doc": "Specialized quadratic number field operations: discriminants, fundamental\nunits, regulators, class groups via binary quadratic forms, Hilbert class\nfields, and ray class fields of quadratic fields.\n\n**Equivalents** PARI/GP `quaddisc`, `quadpoly`, `quadgen`, `quadunit`,\n`quadunitindex`, `quadunitnorm`, `quadregulator`, `quadclassunit`,\n`quadhilbert`, `quadray`.\n\n",
+   "page": "sig/QUAD_FIELD.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "quad_elt",
+     "spec": "eqtype quad_elt",
+     "doc": "Quadratic integer `a + b * w` where `w = (D + sqrt(D))/2` (`D = 0, 1 mod 4`).\n\n",
+     "page": "sig/QUAD_FIELD.md#type-quad_elt"
+    },
+    {
+     "kind": "type",
+     "name": "class_unit",
+     "spec": "type class_unit = {\n  disc : IntInf.int,\n  group : AbelianGroup.t,\n  gens : Qfb.t list,\n  regulator : RealBall.t,\n  status : MathError.grh_status\n}",
+     "doc": "Class group and regulator result for a quadratic order of discriminant `D`.\n\n",
+     "page": "sig/QUAD_FIELD.md#type-class_unit"
+    },
+    {
+     "kind": "val",
+     "name": "disc",
+     "spec": "val disc : Rational.t -> IntInf.int",
+     "doc": "`disc x` returns the fundamental discriminant of `Q(sqrt(x))` for non-square rational `x`.\n\n**Equivalents** PARI/GP `quaddisc`.\n\n",
+     "page": "sig/QUAD_FIELD.md#val-disc"
+    },
+    {
+     "kind": "val",
+     "name": "poly",
+     "spec": "val poly : IntInf.int -> IntPoly.t",
+     "doc": "`poly d` returns the canonical minimal polynomial `x^2 - (d mod 2)*x + ((d mod 2) - d)/4` of discriminant `d`.\n\n**Equivalents** PARI/GP `quadpoly`.\n\n",
+     "page": "sig/QUAD_FIELD.md#val-poly"
+    },
+    {
+     "kind": "val",
+     "name": "gen",
+     "spec": "val gen : IntInf.int -> quad_elt",
+     "doc": "`gen d` returns the quadratic generator `w` of discriminant `d`.\n\n**Equivalents** PARI/GP `quadgen`.\n\n",
+     "page": "sig/QUAD_FIELD.md#val-gen"
+    },
+    {
+     "kind": "val",
+     "name": "unit",
+     "spec": "val unit : IntInf.int -> quad_elt",
+     "doc": "`unit d` returns the fundamental unit `epsilon > 1` of the real quadratic order of discriminant `d > 0`.\n\n**Raises** `MathError.Error` with `Domain` if `d <= 0` or `d` is a square.\n\n**Equivalents** PARI/GP `quadunit`.\n\n",
+     "page": "sig/QUAD_FIELD.md#val-unit"
+    },
+    {
+     "kind": "val",
+     "name": "unitIndex",
+     "spec": "val unitIndex : IntInf.int -> IntInf.int",
+     "doc": "`unitIndex d` returns the Hasse unit index `[O_K^* : O_K^+*]` (or `[O^* : O_f^*]`) for discriminant `d`.\n\n**Equivalents** PARI/GP `quadunitindex`.\n\n",
+     "page": "sig/QUAD_FIELD.md#val-unitindex"
+    },
+    {
+     "kind": "val",
+     "name": "unitNorm",
+     "spec": "val unitNorm : IntInf.int -> int",
+     "doc": "`unitNorm d` returns the norm `N(epsilon)` in `{~1, 1}` of the fundamental unit for `d > 0`.\n\n**Equivalents** PARI/GP `quadunitnorm`.\n\n",
+     "page": "sig/QUAD_FIELD.md#val-unitnorm"
+    },
+    {
+     "kind": "val",
+     "name": "regulator",
+     "spec": "val regulator : int -> IntInf.int -> RealBall.t",
+     "doc": "`regulator prec d` computes the regulator `ln(epsilon)` of real quadratic discriminant `d > 0` at `prec` bits.\n\n**Equivalents** PARI/GP `quadregulator`.\n\n",
+     "page": "sig/QUAD_FIELD.md#val-regulator"
+    },
+    {
+     "kind": "val",
+     "name": "classUnit",
+     "spec": "val classUnit : int -> IntInf.int -> class_unit",
+     "doc": "`classUnit prec d` computes the class group, generators, and regulator of discriminant `d` via subexponential McCurley/Buchmann.\n\n**Equivalents** PARI/GP `quadclassunit`.\n\n",
+     "page": "sig/QUAD_FIELD.md#val-classunit"
+    },
+    {
+     "kind": "val",
+     "name": "hilbert",
+     "spec": "val hilbert : IntInf.int -> IntPoly.t",
+     "doc": "`hilbert d` computes a defining polynomial over `Q` of the Hilbert class field of `Q(sqrt(d))`.\n\n**Equivalents** PARI/GP `quadhilbert`.\n\n",
+     "page": "sig/QUAD_FIELD.md#val-hilbert"
+    },
+    {
+     "kind": "val",
+     "name": "ray",
+     "spec": "val ray : IntInf.int * IntInf.int -> IntPoly.t",
+     "doc": "`ray (d, conductor)` computes a defining polynomial of the ray class field modulo `conductor` over `Q(sqrt(d))`.\n\n**Equivalents** PARI/GP `quadray`.\n\n",
+     "page": "sig/QUAD_FIELD.md#val-ray"
+    }
+   ]
+  },
+  "THUE": {
+   "doc": "Thue Diophantine equation solver `F(x, y) = a` (`deg F >= 3`, irreducible)\nusing Baker's linear forms in logarithms, Bilu-Hanrot reduction, LLL, and\n`Bnf` unit/norm computations.\n\n**Equivalents** PARI/GP `thueinit`, `thue`.\n\n",
+   "page": "sig/THUE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Precomputed Thue solver context carrying `Bnf.t`, Baker bounds, and explicit GRH status.\n\n",
+     "page": "sig/THUE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : {poly : IntPoly.t, unconditional : bool} -> t",
+     "doc": "`init {poly, unconditional}` initializes the Thue solver for binary form `y^d * poly(x/y)` (`unconditional = true` runs `Bnf.certify`).\n\n**Raises** `MathError.Error` with `Domain` if `deg poly < 1`.\n\n**Equivalents** PARI/GP `thueinit`.\n\n",
+     "page": "sig/THUE.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "status",
+     "spec": "val status : t -> MathError.grh_status",
+     "doc": "`status th` returns `Unconditional` or `AssumedGRH`.\n\n",
+     "page": "sig/THUE.md#val-status"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : t * IntInf.int * FactorInt.factorization option -> (IntInf.int * IntInf.int) list",
+     "doc": "`solve (th, rhs, rhsFactorOpt)` finds all integer solutions `(x, y)` to `F(x, y) = rhs`.\n\n**Equivalents** PARI/GP `thue`.\n\n",
+     "page": "sig/THUE.md#val-solve"
+    }
+   ]
   }
  },
  "structures": {
+  "Bnf": "BNF",
   "Ideal": "IDEAL",
-  "Nf": "NF"
+  "Nf": "NF",
+  "QuadField": "QUAD_FIELD",
+  "Thue": "THUE"
  }
 }

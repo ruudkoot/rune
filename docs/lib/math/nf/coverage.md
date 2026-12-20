@@ -6,9 +6,12 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
+| [`BNF`](sig/BNF.md) | 23 | 23 | 100% | 21 | 21 |
 | [`IDEAL`](sig/IDEAL.md) | 41 | 41 | 100% | 38 | 38 |
 | [`NF`](sig/NF.md) | 75 | 75 | 100% | 71 | 71 |
-| **all** | 116 | 116 | 100% | 109 | 109 |
+| [`QUAD_FIELD`](sig/QUAD_FIELD.md) | 12 | 12 | 100% | 10 | 10 |
+| [`THUE`](sig/THUE.md) | 4 | 4 | 100% | 3 | 3 |
+| **all** | 155 | 155 | 100% | 143 | 143 |
 
 ## Members a signature describes
 
@@ -17,7 +20,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 116 members, of which 116 (100%) are described by a signature.
+5 structures have a page, with 155 members, of which 155 (100%) are described by a signature.
 
 ---
 
