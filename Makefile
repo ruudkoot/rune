@@ -365,8 +365,8 @@ all: vm boot runedoc runeopt runeffi basis-cache
 # file: every compile derives it from the library's build file and its
 # sources, and keeps it in its store (LibraryIndex; docs/build.md).
 # the libraries of docs/plans/repl.md (The libraries)
-REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt color geom2d geom3d math/float math/stats css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar plot finance logic rational math/algebra math/nt math/realinf math/poly bdd simplex fd sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html
-DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval math/algebra math/nt math/float math/stats math/realinf math/poly
+REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt color geom2d geom3d math/float math/stats css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar plot finance logic rational math/algebra math/nt math/realinf math/poly math/linalg bdd simplex fd sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html
+DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval math/algebra math/nt math/float math/stats math/realinf math/poly math/linalg
 DOC_LIBS := $(filter-out $(DOCS_DEDICATED_LIBS),$(REPL_LIBS)) compiler
 ARTIFACT_LIBS := plot
 
@@ -2005,6 +2005,7 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_MATH_STATS) --check
 	$(RUNEDOC) $(DOCS_MATH_REALINF) --check
 	$(RUNEDOC) $(DOCS_MATH_POLY) --check
+	$(RUNEDOC) $(DOCS_MATH_LINALG) --check
 	$(foreach l,$(DOC_LIBS),$(RUNEDOC) $(call docs_lib,$(l)) $(if $(and $(filter $(l),$(ARTIFACT_LIBS)),$(wildcard docs/lib/$(l)/artifacts.tsv)),--artifacts-dir docs/lib/$(l),) --check &&) true
 	$(RUNEDOC) $(DOCS_OVERVIEW) --check
 	$(RUNEDOC) --palette docs/lib/palette --check
@@ -2097,6 +2098,7 @@ DOCS_MATH_REALINF := --lib lib --library math/realinf --out docs/lib/math/realin
                      --library-docs rational ../../rational --library-docs collections ../../collections --library-docs math/algebra ../algebra --conventions ../../conventions.md
 DOCS_MATH_POLY := --lib lib --library math/poly --out docs/lib/math/poly --basis-docs ../../basis \
                   --library-docs rational ../../rational --library-docs math/algebra ../algebra --library-docs math/nt ../nt --library-docs math/realinf ../realinf --conventions ../../conventions.md
+DOCS_MATH_LINALG := --lib lib --library math/linalg --out docs/lib/math/linalg --basis-docs ../../basis --library-docs rational ../../rational --library-docs math/algebra ../algebra --library-docs math/nt ../nt --library-docs math/poly ../poly --conventions ../../conventions.md
 DOCS_WIN32_MODEL := --lib lib --library ffi/win32/model --out docs/lib/ffi/win32/model --basis-docs ../../../basis \
                     --library-docs ffi/win32/common ../common --library-docs unicode ../../../unicode \
                     --conventions ../../../conventions.md
@@ -2372,6 +2374,7 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page rational \
 	--library-page math/realinf \
 	--library-page math/poly \
+	--library-page math/linalg \
 	--library-page calendar \
 	--library-page finance \
 	--library-page logic \
@@ -2444,6 +2447,7 @@ docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_MATH_STATS)
 	$(RUNEDOC) $(DOCS_MATH_REALINF)
 	$(RUNEDOC) $(DOCS_MATH_POLY)
+	$(RUNEDOC) $(DOCS_MATH_LINALG)
 	$(foreach l,$(filter-out $(ARTIFACT_LIBS),$(DOC_LIBS)),$(RUNEDOC) $(call docs_lib,$(l)) &&) true
 	$(foreach l,$(ARTIFACT_LIBS),$(call docs_with_artifacts,$(l)) &&) true
 	$(RUNEDOC) $(DOCS_OVERVIEW)

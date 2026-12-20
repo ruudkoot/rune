@@ -1,0 +1,790 @@
+{
+ "signatures": {
+  "INT_MAT": {
+   "doc": "Exact dense integer linear algebra over `Z`: Bareiss/modular determinant,\nHermite Normal Form (HNF), Smith Normal Form (SNF), integer kernels,\nimages, linear solving, permanents, characteristic/minimal polynomials,\nFrobenius normal form, and `matrixqz`.\n\n**Equivalents** PARI/GP `Mat`, `matid`, `matsize`, `mattranspose`, `matconcat`,\n`matdiagonal`, `matisdiagonal`, `matmuldiagonal`, `matmultodiagonal`,\n`matdet`, `matdetint`, `matkerint`, `mathnf`, `mathnfmod`, `mathnfmodid`,\n`matsnf`, `snfrank`, `matrank`, `matindexrank`, `matadjoint`, `matpermanent`,\n`matpascal`, `matcompanion`, `charpoly`, `minpoly`, `matfrobenius`, `trace`,\n`matrixqz`; FLINT `fmpz_mat.h`; SageMath `MatrixSpace(ZZ)`.\n\n",
+   "page": "sig/INT_MAT.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "Immutable exact `m`\\-by-`n` integer matrix stored row-major.\n\n",
+     "page": "sig/INT_MAT.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "fromRows",
+     "spec": "val fromRows : IntInf.int vector vector -> t",
+     "doc": "`fromRows rows` builds a validated rectangular integer matrix (enforcing `MathBudget.default`).\n\n**Raises** `MathError.Error` with `DimensionMismatch` on ragged rows or `Budget` if oversized.\n\n",
+     "page": "sig/INT_MAT.md#val-fromrows"
+    },
+    {
+     "kind": "val",
+     "name": "fromCols",
+     "spec": "val fromCols : IntInf.int vector vector -> t",
+     "doc": "`fromCols cols` builds a matrix whose columns are `cols`.\n\n",
+     "page": "sig/INT_MAT.md#val-fromcols"
+    },
+    {
+     "kind": "val",
+     "name": "tabulate",
+     "spec": "val tabulate : int * int * (int * int -> IntInf.int) -> t",
+     "doc": "`tabulate (r, c, f)` builds an `r`\\-by-`c` matrix with entry `(i, j)` equal to `f (i, j)`.\n\n",
+     "page": "sig/INT_MAT.md#val-tabulate"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : int * int -> t",
+     "doc": "`zero (r, c)` returns the `r`\\-by-`c` zero matrix.\n\n",
+     "page": "sig/INT_MAT.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "identity",
+     "spec": "val identity : int -> t",
+     "doc": "`identity n` returns the `n`\\-by-`n` identity matrix.\n\n**Equivalents** PARI/GP `matid`.\n\n",
+     "page": "sig/INT_MAT.md#val-identity"
+    },
+    {
+     "kind": "val",
+     "name": "diagonal",
+     "spec": "val diagonal : IntInf.int vector -> t",
+     "doc": "`diagonal ds` builds a square diagonal matrix from `ds`.\n\n**Equivalents** PARI/GP `matdiagonal`.\n\n",
+     "page": "sig/INT_MAT.md#val-diagonal"
+    },
+    {
+     "kind": "val",
+     "name": "pascal",
+     "spec": "val pascal : int * IntInf.int option -> t",
+     "doc": "`pascal (n, qOpt)` returns the `(n+1)`\\-by-`(n+1)` Pascal triangle matrix (with `q`\\-binomial entries when `SOME q`).\n\n**Equivalents** PARI/GP `matpascal`.\n\n",
+     "page": "sig/INT_MAT.md#val-pascal"
+    },
+    {
+     "kind": "val",
+     "name": "companion",
+     "spec": "val companion : IntPoly.t -> t",
+     "doc": "`companion p` returns the companion matrix of monic integer polynomial `p`.\n\n**Equivalents** PARI/GP `matcompanion`.\n\n",
+     "page": "sig/INT_MAT.md#val-companion"
+    },
+    {
+     "kind": "val",
+     "name": "rows",
+     "spec": "val rows : t -> int",
+     "doc": "`rows m` returns the row count of `m`.\n\n",
+     "page": "sig/INT_MAT.md#val-rows"
+    },
+    {
+     "kind": "val",
+     "name": "cols",
+     "spec": "val cols : t -> int",
+     "doc": "`cols m` returns the column count of `m`.\n\n",
+     "page": "sig/INT_MAT.md#val-cols"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : t -> int * int",
+     "doc": "`size m` returns `(rows m, cols m)`.\n\n**Equivalents** PARI/GP `matsize`.\n\n",
+     "page": "sig/INT_MAT.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * int * int -> IntInf.int",
+     "doc": "`sub (m, i, j)` returns entry `(i, j)` (0-indexed).\n\n",
+     "page": "sig/INT_MAT.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "toRows",
+     "spec": "val toRows : t -> IntInf.int vector vector",
+     "doc": "`toRows m` extracts the row vectors of `m`.\n\n",
+     "page": "sig/INT_MAT.md#val-torows"
+    },
+    {
+     "kind": "val",
+     "name": "toCols",
+     "spec": "val toCols : t -> IntInf.int vector vector",
+     "doc": "`toCols m` extracts the column vectors of `m`.\n\n",
+     "page": "sig/INT_MAT.md#val-tocols"
+    },
+    {
+     "kind": "val",
+     "name": "isDiagonal",
+     "spec": "val isDiagonal : t -> bool",
+     "doc": "`isDiagonal m` returns `true` iff `m` is square and all off-diagonal entries are zero.\n\n**Equivalents** PARI/GP `matisdiagonal`.\n\n",
+     "page": "sig/INT_MAT.md#val-isdiagonal"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : t -> t",
+     "doc": "`transpose m` returns `m^T`.\n\n**Equivalents** PARI/GP `mattranspose`.\n\n",
+     "page": "sig/INT_MAT.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "concatBlocks",
+     "spec": "val concatBlocks : t vector vector -> t",
+     "doc": "`concatBlocks blocks` assembles a block matrix from a 2D grid of matrices.\n\n**Equivalents** PARI/GP `matconcat`.\n\n",
+     "page": "sig/INT_MAT.md#val-concatblocks"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : t * t -> t",
+     "doc": "`add (a, b)` returns `a + b`.\n\n",
+     "page": "sig/INT_MAT.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "subMat",
+     "spec": "val subMat : t * t -> t",
+     "doc": "`subMat (a, b)` returns `a - b`.\n\n",
+     "page": "sig/INT_MAT.md#val-submat"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : t -> t",
+     "doc": "`neg a` returns `-a`.\n\n",
+     "page": "sig/INT_MAT.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : IntInf.int * t -> t",
+     "doc": "`scale (c, a)` returns `c * a`.\n\n",
+     "page": "sig/INT_MAT.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : t * t -> t",
+     "doc": "`mul (a, b)` returns `a * b`.\n\n",
+     "page": "sig/INT_MAT.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "mulDiag",
+     "spec": "val mulDiag : t * IntInf.int vector -> t",
+     "doc": "`mulDiag (a, diagVec)` multiplies `a * diag(diagVec)`.\n\n**Equivalents** PARI/GP `matmuldiagonal`.\n\n",
+     "page": "sig/INT_MAT.md#val-muldiag"
+    },
+    {
+     "kind": "val",
+     "name": "mulToDiag",
+     "spec": "val mulToDiag : t * t -> IntInf.int vector",
+     "doc": "`mulToDiag (a, b)` computes the diagonal vector of `a * b` in `O(m*n)`.\n\n**Equivalents** PARI/GP `matmultodiagonal`.\n\n",
+     "page": "sig/INT_MAT.md#val-multodiag"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : t * IntInf.int -> t",
+     "doc": "`pow (a, n)` returns `a^n` for square `a` and `n >= 0`.\n\n",
+     "page": "sig/INT_MAT.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "trace",
+     "spec": "val trace : t -> IntInf.int",
+     "doc": "`trace a` returns the trace of square matrix `a`.\n\n**Equivalents** PARI/GP `trace`.\n\n",
+     "page": "sig/INT_MAT.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "det",
+     "spec": "val det : t -> IntInf.int",
+     "doc": "`det a` computes exact `det(a)` via fraction-free Bareiss / CRT modular algorithm.\n\n**Equivalents** PARI/GP `matdet`; FLINT `fmpz_mat_det`.\n\n",
+     "page": "sig/INT_MAT.md#val-det"
+    },
+    {
+     "kind": "val",
+     "name": "detInt",
+     "spec": "val detInt : t -> IntInf.int",
+     "doc": "`detInt a` computes a multiple of the lattice determinant of `a` via Gauss-Bareiss.\n\n**Equivalents** PARI/GP `matdetint`.\n\n",
+     "page": "sig/INT_MAT.md#val-detint"
+    },
+    {
+     "kind": "val",
+     "name": "adjoint",
+     "spec": "val adjoint : t -> t",
+     "doc": "`adjoint a` computes the classical adjugate matrix `adj(a)` with `a * adj(a) = det(a) * I`.\n\n**Equivalents** PARI/GP `matadjoint`.\n\n",
+     "page": "sig/INT_MAT.md#val-adjoint"
+    },
+    {
+     "kind": "val",
+     "name": "permanent",
+     "spec": "val permanent : t -> IntInf.int",
+     "doc": "`permanent a` computes the matrix permanent via Ryser's Gray-code algorithm.\n\n**Equivalents** PARI/GP `matpermanent`.\n\n",
+     "page": "sig/INT_MAT.md#val-permanent"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : t -> int",
+     "doc": "`rank a` returns the exact rank of `a` over `Q`.\n\n**Equivalents** PARI/GP `matrank`.\n\n",
+     "page": "sig/INT_MAT.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "indexRank",
+     "spec": "val indexRank : t -> int vector * int vector",
+     "doc": "`indexRank a` returns `(rowIndices, colIndices)` of a maximal nonsingular submatrix of `a`.\n\n**Equivalents** PARI/GP `matindexrank`.\n\n",
+     "page": "sig/INT_MAT.md#val-indexrank"
+    },
+    {
+     "kind": "val",
+     "name": "charPoly",
+     "spec": "val charPoly : t -> IntPoly.t",
+     "doc": "`charPoly a` computes `det(x * I - a)` in `Z[x]`.\n\n**Equivalents** PARI/GP `charpoly`; FLINT `fmpz_mat_charpoly`.\n\n",
+     "page": "sig/INT_MAT.md#val-charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "minPoly",
+     "spec": "val minPoly : t -> IntPoly.t",
+     "doc": "`minPoly a` computes the monic minimal polynomial of `a` in `Z[x]`.\n\n**Equivalents** PARI/GP `minpoly`.\n\n",
+     "page": "sig/INT_MAT.md#val-minpoly"
+    },
+    {
+     "kind": "val",
+     "name": "hnf",
+     "spec": "val hnf : t -> t",
+     "doc": "`hnf a` computes the upper-triangular column Hermite Normal Form `H` of `a` (PARI convention: columns generate the lattice).\n\n**Equivalents** PARI/GP `mathnf`; FLINT `fmpz_mat_hnf`; SymPy `hermite_normal_form`.\n\n",
+     "page": "sig/INT_MAT.md#val-hnf"
+    },
+    {
+     "kind": "val",
+     "name": "hnfWithTransform",
+     "spec": "val hnfWithTransform : t -> {h : t, u : t}",
+     "doc": "`hnfWithTransform a` computes `{h, u}` where `a * u = h`, `u` unimodular, and `h` is in column HNF.\n\n**Equivalents** PARI/GP `mathnf(a, 1)`.\n\n",
+     "page": "sig/INT_MAT.md#val-hnfwithtransform"
+    },
+    {
+     "kind": "val",
+     "name": "hnfMod",
+     "spec": "val hnfMod : t * IntInf.int -> t",
+     "doc": "`hnfMod (a, detMultiple)` computes column HNF of full-rank `a` using modular HNF modulo `detMultiple`.\n\n**Equivalents** PARI/GP `mathnfmod`.\n\n",
+     "page": "sig/INT_MAT.md#val-hnfmod"
+    },
+    {
+     "kind": "val",
+     "name": "hnfModId",
+     "spec": "val hnfModId : t * IntInf.int -> t",
+     "doc": "`hnfModId (a, d)` computes column HNF of `[a | d * I]` efficiently.\n\n**Equivalents** PARI/GP `mathnfmodid`.\n\n",
+     "page": "sig/INT_MAT.md#val-hnfmodid"
+    },
+    {
+     "kind": "val",
+     "name": "snf",
+     "spec": "val snf : t -> IntInf.int vector",
+     "doc": "`snf a` returns the invariant factors `[d_1, ..., d_n]` (with `d_{i+1} | d_i`, matching PARI's `matsnf`).\n\n**Equivalents** PARI/GP `matsnf`; FLINT `fmpz_mat_snf`.\n\n",
+     "page": "sig/INT_MAT.md#val-snf"
+    },
+    {
+     "kind": "val",
+     "name": "snfWithTransforms",
+     "spec": "val snfWithTransforms : t -> {u : t, v : t, d : IntInf.int vector}",
+     "doc": "`snfWithTransforms a` returns `{u, v, d}` with unimodular `u, v` satisfying `u * a * v = diag(d)`.\n\n**Equivalents** PARI/GP `matsnf(a, 1)`.\n\n",
+     "page": "sig/INT_MAT.md#val-snfwithtransforms"
+    },
+    {
+     "kind": "val",
+     "name": "snfRank",
+     "spec": "val snfRank : IntInf.int vector * int option -> int",
+     "doc": "`snfRank (d, rankOpt)` computes the rank/structure summary from SNF diagonal `d`.\n\n**Equivalents** PARI/GP `snfrank`.\n\n",
+     "page": "sig/INT_MAT.md#val-snfrank"
+    },
+    {
+     "kind": "val",
+     "name": "kerInt",
+     "spec": "val kerInt : t -> t",
+     "doc": "`kerInt a` computes an LLL-reduced Z-basis of the integer right kernel `{x in Z^n : a * x = 0}`.\n\n**Equivalents** PARI/GP `matkerint`; FLINT `fmpz_mat_nullspace`.\n\n",
+     "page": "sig/INT_MAT.md#val-kerint"
+    },
+    {
+     "kind": "val",
+     "name": "matrixQz",
+     "spec": "val matrixQz : t * IntInf.int -> t",
+     "doc": "`matrixQz (a, p)` modifies integer matrix `a` (`rows >= cols`) so its columns have prime-`p` content saturated.\n\nModes: `p = 0` saturates all primes; `p = ~1` gives a Z-basis of intersection with `Z^m`; `p = ~2` gives a Z-basis of `Q^m cap Z^m`.\n\n**Equivalents** PARI/GP `matrixqz`.\n\n",
+     "page": "sig/INT_MAT.md#val-matrixqz"
+    }
+   ]
+  },
+  "MATRIX": {
+   "doc": "Static functor signature for dense matrices over a compile-time `RING`.\n\n",
+   "page": "sig/MATRIX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "elem",
+     "spec": "type elem",
+     "doc": "Entry ring element type.\n\n",
+     "page": "sig/MATRIX.md#type-elem"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Dense immutable `m`\\-by-`n` matrix.\n\n",
+     "page": "sig/MATRIX.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "fromRows",
+     "spec": "val fromRows : elem vector vector -> t",
+     "doc": "`fromRows rows` builds a validated rectangular matrix.\n\n",
+     "page": "sig/MATRIX.md#val-fromrows"
+    },
+    {
+     "kind": "val",
+     "name": "identity",
+     "spec": "val identity : int -> t",
+     "doc": "`identity n` returns the `n`\\-by-`n` identity matrix.\n\n",
+     "page": "sig/MATRIX.md#val-identity"
+    },
+    {
+     "kind": "val",
+     "name": "rows",
+     "spec": "val rows : t -> int",
+     "doc": "`rows m` returns the number of rows.\n\n",
+     "page": "sig/MATRIX.md#val-rows"
+    },
+    {
+     "kind": "val",
+     "name": "cols",
+     "spec": "val cols : t -> int",
+     "doc": "`cols m` returns the number of columns.\n\n",
+     "page": "sig/MATRIX.md#val-cols"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * int * int -> elem",
+     "doc": "`sub (m, i, j)` returns entry `(i, j)`.\n\n",
+     "page": "sig/MATRIX.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : t -> t",
+     "doc": "`transpose m` returns `m^T`.\n\n",
+     "page": "sig/MATRIX.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : t * t -> t",
+     "doc": "`add (a, b)` returns `a + b`.\n\n",
+     "page": "sig/MATRIX.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "subMat",
+     "spec": "val subMat : t * t -> t",
+     "doc": "`subMat (a, b)` returns `a - b`.\n\n",
+     "page": "sig/MATRIX.md#val-submat"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : t * t -> t",
+     "doc": "`mul (a, b)` returns `a * b`.\n\n",
+     "page": "sig/MATRIX.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "trace",
+     "spec": "val trace : t -> elem",
+     "doc": "`trace a` returns the trace of square `a`.\n\n",
+     "page": "sig/MATRIX.md#val-trace"
+    }
+   ]
+  },
+  "MAT_CTX": {
+   "doc": "Runtime-context exact linear algebra over any `RingCtx` / `FieldCtx` and\nmodular linear algebra over `Z/dZ`.\n\n",
+   "page": "sig/MAT_CTX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "mat",
+     "spec": "type 'a mat = 'a vector vector",
+     "doc": "Rectangular row-major matrix over `'a`.\n\n",
+     "page": "sig/MAT_CTX.md#type-mat"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a RingCtx.ring_ctx -> 'a mat * 'a mat -> 'a mat",
+     "doc": "`add ctx (a, b)` computes `a + b` over `ctx`.\n\n",
+     "page": "sig/MAT_CTX.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a RingCtx.ring_ctx -> 'a mat * 'a mat -> 'a mat",
+     "doc": "`mul ctx (a, b)` computes `a * b` over `ctx`.\n\n",
+     "page": "sig/MAT_CTX.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : 'a mat -> 'a mat",
+     "doc": "`transpose m` transposes rectangular matrix `m`.\n\n",
+     "page": "sig/MAT_CTX.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "det",
+     "spec": "val det : 'a RingCtx.field_ctx -> 'a mat -> 'a",
+     "doc": "`det ctx a` computes `det(a)` over field `ctx`.\n\n",
+     "page": "sig/MAT_CTX.md#val-det"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : 'a RingCtx.field_ctx -> 'a mat -> int",
+     "doc": "`rank ctx a` computes `rank(a)` over field `ctx`.\n\n",
+     "page": "sig/MAT_CTX.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "invOpt",
+     "spec": "val invOpt : 'a RingCtx.field_ctx -> 'a mat -> 'a mat option",
+     "doc": "`invOpt ctx a` computes `a^(-1)` over field `ctx`, or `NONE` if singular.\n\n",
+     "page": "sig/MAT_CTX.md#val-invopt"
+    },
+    {
+     "kind": "val",
+     "name": "solveOpt",
+     "spec": "val solveOpt : 'a RingCtx.field_ctx -> 'a mat * 'a mat -> 'a mat option",
+     "doc": "`solveOpt ctx (a, b)` solves `a * X = b` over field `ctx`, or `NONE`.\n\n",
+     "page": "sig/MAT_CTX.md#val-solveopt"
+    },
+    {
+     "kind": "val",
+     "name": "inverseImage",
+     "spec": "val inverseImage : 'a RingCtx.field_ctx -> 'a mat * 'a mat -> 'a mat option",
+     "doc": "`inverseImage ctx (a, b)` finds one `X` with `a * X = b` over field `ctx`, or `NONE`.\n\n",
+     "page": "sig/MAT_CTX.md#val-inverseimage"
+    },
+    {
+     "kind": "val",
+     "name": "ker",
+     "spec": "val ker : 'a RingCtx.field_ctx -> 'a mat -> 'a mat",
+     "doc": "`ker ctx a` returns a column basis of `ker(a)` over field `ctx`.\n\n",
+     "page": "sig/MAT_CTX.md#val-ker"
+    },
+    {
+     "kind": "val",
+     "name": "image",
+     "spec": "val image : 'a RingCtx.field_ctx -> 'a mat -> 'a mat",
+     "doc": "`image ctx a` returns a column basis of `im(a)` over field `ctx`.\n\n",
+     "page": "sig/MAT_CTX.md#val-image"
+    },
+    {
+     "kind": "val",
+     "name": "intersect",
+     "spec": "val intersect : 'a RingCtx.field_ctx -> 'a mat * 'a mat -> 'a mat",
+     "doc": "`intersect ctx (a, b)` computes a basis of `im(a) cap im(b)` over field `ctx`.\n\n",
+     "page": "sig/MAT_CTX.md#val-intersect"
+    },
+    {
+     "kind": "val",
+     "name": "supplement",
+     "spec": "val supplement : 'a RingCtx.field_ctx -> 'a mat -> 'a mat",
+     "doc": "`supplement ctx a` extends linearly independent columns of `a` to a square basis over `ctx`.\n\n",
+     "page": "sig/MAT_CTX.md#val-supplement"
+    },
+    {
+     "kind": "val",
+     "name": "charPoly",
+     "spec": "val charPoly : 'a RingCtx.field_ctx -> 'a mat -> 'a PolyCtx.poly",
+     "doc": "`charPoly ctx a` computes `det(x * I - a)` in `K[x]`.\n\n",
+     "page": "sig/MAT_CTX.md#val-charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "minPoly",
+     "spec": "val minPoly : 'a RingCtx.field_ctx -> 'a mat -> 'a PolyCtx.poly",
+     "doc": "`minPoly ctx a` computes the monic minimal polynomial of `a` in `K[x]`.\n\n",
+     "page": "sig/MAT_CTX.md#val-minpoly"
+    },
+    {
+     "kind": "val",
+     "name": "frobenius",
+     "spec": "val frobenius : 'a RingCtx.field_ctx -> 'a mat -> {form : 'a mat, basis : 'a mat, invariantFactors : 'a PolyCtx.poly list}",
+     "doc": "`frobenius ctx a` computes the Frobenius rational canonical form over field `ctx`.\n\n",
+     "page": "sig/MAT_CTX.md#val-frobenius"
+    },
+    {
+     "kind": "val",
+     "name": "detMod",
+     "spec": "val detMod : IntMat.t * IntInf.int -> IntInf.int",
+     "doc": "`detMod (a, d)` computes `det(a) mod d` for arbitrary `d >= 1`.\n\n**Equivalents** PARI/GP `matdetmod`.\n\n",
+     "page": "sig/MAT_CTX.md#val-detmod"
+    },
+    {
+     "kind": "val",
+     "name": "kerMod",
+     "spec": "val kerMod : IntMat.t * IntInf.int -> IntMat.t",
+     "doc": "`kerMod (a, d)` computes a Howell-form generating matrix of `{x mod d : a * x = 0 (mod d)}`.\n\n**Equivalents** PARI/GP `matkermod`.\n\n",
+     "page": "sig/MAT_CTX.md#val-kermod"
+    },
+    {
+     "kind": "val",
+     "name": "imageMod",
+     "spec": "val imageMod : IntMat.t * IntInf.int -> IntMat.t",
+     "doc": "`imageMod (a, d)` computes a Howell-form basis of the column span of `a` in `(Z/dZ)^m`.\n\n**Equivalents** PARI/GP `matimagemod`.\n\n",
+     "page": "sig/MAT_CTX.md#val-imagemod"
+    },
+    {
+     "kind": "val",
+     "name": "invMod",
+     "spec": "val invMod : IntMat.t * IntInf.int -> IntMat.t option",
+     "doc": "`invMod (a, d)` computes `a^(-1) mod d`, or `NONE` if `gcd (det a, d) <> 1`.\n\n**Equivalents** PARI/GP `matinvmod`.\n\n",
+     "page": "sig/MAT_CTX.md#val-invmod"
+    },
+    {
+     "kind": "val",
+     "name": "solveMod",
+     "spec": "val solveMod : IntMat.t * IntInf.int vector * IntInf.int vector * bool -> (IntInf.int vector * IntMat.t) option",
+     "doc": "`solveMod (a, d, b, allFlag)` solves `a * x = b (mod d)` returning `NONE` if inconsistent or `SOME (x0, kerBasis)`.\n\n**Equivalents** PARI/GP `matsolvemod`.\n\n",
+     "page": "sig/MAT_CTX.md#val-solvemod"
+    },
+    {
+     "kind": "val",
+     "name": "modHnf",
+     "spec": "val modHnf : IntMat.t * IntInf.int -> IntMat.t",
+     "doc": "`modHnf (a, d)` computes the Howell normal form of `a` modulo `d`.\n\n**Equivalents** PARI/GP `matmodhnf`.\n\n",
+     "page": "sig/MAT_CTX.md#val-modhnf"
+    },
+    {
+     "kind": "val",
+     "name": "matReduce",
+     "spec": "val matReduce : ('a * 'a -> order) -> ('a * IntInf.int) list -> ('a * IntInf.int) list",
+     "doc": "`matReduce cmp pairs` collects and merges `(key, multiplicity)` entries into canonical sorted reduced form (PARI `matreduce`).\n\n**Equivalents** PARI/GP `matreduce`.\n\n",
+     "page": "sig/MAT_CTX.md#val-matreduce"
+    }
+   ]
+  },
+  "RAT_MAT": {
+   "doc": "Exact dense rational linear algebra over `Q`: Gaussian elimination, kernel,\nimage, inverse image, intersection, basis supplement, Hilbert matrices,\nFrobenius and Hessenberg normal forms, and exact linear solves.\n\n**Equivalents** PARI/GP `matsolve`, `matinverseimage`, `matker`, `matimage`,\n`matimagecompl`, `matintersect`, `matsupplement`, `mathilbert`,\n`matfrobenius`, `mathess`, `matreduce`, `charpoly`, `minpoly`; FLINT\n`fmpq_mat.h`; SageMath `MatrixSpace(QQ)`.\n\n",
+   "page": "sig/RAT_MAT.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "Immutable exact `m`\\-by-`n` rational matrix stored row-major.\n\n",
+     "page": "sig/RAT_MAT.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "fromRows",
+     "spec": "val fromRows : Rational.t vector vector -> t",
+     "doc": "`fromRows rows` builds a validated rectangular rational matrix.\n\n",
+     "page": "sig/RAT_MAT.md#val-fromrows"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntMat",
+     "spec": "val fromIntMat : IntMat.t -> t",
+     "doc": "`fromIntMat m` embeds `IntMat.t` into `Q^{r x c}`.\n\n",
+     "page": "sig/RAT_MAT.md#val-fromintmat"
+    },
+    {
+     "kind": "val",
+     "name": "clearDenom",
+     "spec": "val clearDenom : t -> IntMat.t * IntInf.int",
+     "doc": "`clearDenom m` returns `(intMat, denom)` with `m = (1/denom) * intMat`, `denom > 0`.\n\n",
+     "page": "sig/RAT_MAT.md#val-cleardenom"
+    },
+    {
+     "kind": "val",
+     "name": "identity",
+     "spec": "val identity : int -> t",
+     "doc": "`identity n` returns the `n`\\-by-`n` rational identity matrix.\n\n",
+     "page": "sig/RAT_MAT.md#val-identity"
+    },
+    {
+     "kind": "val",
+     "name": "hilbert",
+     "spec": "val hilbert : int -> t",
+     "doc": "`hilbert n` returns the exact `n`\\-by-`n` Hilbert matrix `H_{i,j} = 1/(i + j + 1)`.\n\n**Equivalents** PARI/GP `mathilbert`; FLINT `fmpq_mat_hilbert_matrix`.\n\n",
+     "page": "sig/RAT_MAT.md#val-hilbert"
+    },
+    {
+     "kind": "val",
+     "name": "rows",
+     "spec": "val rows : t -> int",
+     "doc": "`rows m` returns the row count.\n\n",
+     "page": "sig/RAT_MAT.md#val-rows"
+    },
+    {
+     "kind": "val",
+     "name": "cols",
+     "spec": "val cols : t -> int",
+     "doc": "`cols m` returns the column count.\n\n",
+     "page": "sig/RAT_MAT.md#val-cols"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * int * int -> Rational.t",
+     "doc": "`sub (m, i, j)` returns entry `(i, j)`.\n\n",
+     "page": "sig/RAT_MAT.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "toRows",
+     "spec": "val toRows : t -> Rational.t vector vector",
+     "doc": "`toRows m` extracts the rows of `m`.\n\n",
+     "page": "sig/RAT_MAT.md#val-torows"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : t -> t",
+     "doc": "`transpose m` returns `m^T`.\n\n",
+     "page": "sig/RAT_MAT.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : t * t -> t",
+     "doc": "`add (a, b)` returns `a + b`.\n\n",
+     "page": "sig/RAT_MAT.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "subMat",
+     "spec": "val subMat : t * t -> t",
+     "doc": "`subMat (a, b)` returns `a - b`.\n\n",
+     "page": "sig/RAT_MAT.md#val-submat"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : t * t -> t",
+     "doc": "`mul (a, b)` returns `a * b`.\n\n",
+     "page": "sig/RAT_MAT.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : Rational.t * t -> t",
+     "doc": "`scale (c, a)` returns `c * a`.\n\n",
+     "page": "sig/RAT_MAT.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "det",
+     "spec": "val det : t -> Rational.t",
+     "doc": "`det a` computes exact `det(a)` in `Q`.\n\n",
+     "page": "sig/RAT_MAT.md#val-det"
+    },
+    {
+     "kind": "val",
+     "name": "invOpt",
+     "spec": "val invOpt : t -> t option",
+     "doc": "`invOpt a` computes exact `a^(-1)` in `Q`, or `NONE` if singular.\n\n",
+     "page": "sig/RAT_MAT.md#val-invopt"
+    },
+    {
+     "kind": "val",
+     "name": "solveOpt",
+     "spec": "val solveOpt : t * t -> t option",
+     "doc": "`solveOpt (a, b)` solves `a * X = b` for nonsingular square `a`, or `NONE` if singular.\n\n**Equivalents** PARI/GP `matsolve`; FLINT `fmpq_mat_solve_dixon`.\n\n",
+     "page": "sig/RAT_MAT.md#val-solveopt"
+    },
+    {
+     "kind": "val",
+     "name": "inverseImage",
+     "spec": "val inverseImage : t * t -> t option",
+     "doc": "`inverseImage (a, b)` finds one `X` with `a * X = b` for arbitrary rectangular `a`, or `NONE` if inconsistent.\n\n**Equivalents** PARI/GP `matinverseimage`.\n\n",
+     "page": "sig/RAT_MAT.md#val-inverseimage"
+    },
+    {
+     "kind": "val",
+     "name": "ker",
+     "spec": "val ker : t -> t",
+     "doc": "`ker a` returns a matrix whose columns form a basis of `ker(a)`.\n\n**Equivalents** PARI/GP `matker`.\n\n",
+     "page": "sig/RAT_MAT.md#val-ker"
+    },
+    {
+     "kind": "val",
+     "name": "image",
+     "spec": "val image : t -> t",
+     "doc": "`image a` returns a matrix whose columns form a basis of `im(a)`.\n\n**Equivalents** PARI/GP `matimage`.\n\n",
+     "page": "sig/RAT_MAT.md#val-image"
+    },
+    {
+     "kind": "val",
+     "name": "imageCompl",
+     "spec": "val imageCompl : t -> int vector",
+     "doc": "`imageCompl a` returns the column indices of a basis of a complement of `im(a)`.\n\n**Equivalents** PARI/GP `matimagecompl`.\n\n",
+     "page": "sig/RAT_MAT.md#val-imagecompl"
+    },
+    {
+     "kind": "val",
+     "name": "intersect",
+     "spec": "val intersect : t * t -> t",
+     "doc": "`intersect (a, b)` returns a basis of `im(a) cap im(b)`.\n\n**Equivalents** PARI/GP `matintersect`.\n\n",
+     "page": "sig/RAT_MAT.md#val-intersect"
+    },
+    {
+     "kind": "val",
+     "name": "supplement",
+     "spec": "val supplement : t -> t",
+     "doc": "`supplement a` extends linearly independent columns of `a` to an invertible square matrix.\n\n**Equivalents** PARI/GP `matsupplement`.\n\n",
+     "page": "sig/RAT_MAT.md#val-supplement"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : t -> int",
+     "doc": "`rank a` returns `rank(a)`.\n\n",
+     "page": "sig/RAT_MAT.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "charPoly",
+     "spec": "val charPoly : t -> RatPoly.t",
+     "doc": "`charPoly a` computes `det(x * I - a)` in `Q[x]`.\n\n",
+     "page": "sig/RAT_MAT.md#val-charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "minPoly",
+     "spec": "val minPoly : t -> RatPoly.t",
+     "doc": "`minPoly a` computes the monic minimal polynomial of `a` in `Q[x]`.\n\n",
+     "page": "sig/RAT_MAT.md#val-minpoly"
+    },
+    {
+     "kind": "val",
+     "name": "frobenius",
+     "spec": "val frobenius : t -> {form : t, basis : t, invariantFactors : RatPoly.t list}",
+     "doc": "`frobenius a` returns `{form, basis, blocks}` giving the rational canonical (Frobenius) normal form of `a`.\n\n**Equivalents** PARI/GP `matfrobenius`.\n\n",
+     "page": "sig/RAT_MAT.md#val-frobenius"
+    },
+    {
+     "kind": "val",
+     "name": "hessenberg",
+     "spec": "val hessenberg : t -> t",
+     "doc": "`hessenberg a` reduces `a` to upper Hessenberg form via exact similarity transforms.\n\n**Equivalents** PARI/GP `mathess`.\n\n",
+     "page": "sig/RAT_MAT.md#val-hessenberg"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "IntMat": "INT_MAT",
+  "MatCtx": "MAT_CTX",
+  "MatFn": "MATRIX",
+  "RatMat": "RAT_MAT"
+ }
+}

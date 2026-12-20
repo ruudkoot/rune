@@ -1,0 +1,18 @@
+(* Exact linear algebra over Z, Q, static RING functors, and runtime
+   RingCtx/FieldCtx dictionaries, including Bareiss/CRT determinants,
+   column HNF, Smith Normal Form, LLL-reduced integer kernels, matrixqz,
+   Dixon/RREF rational solving, Hessenberg and Frobenius normal forms, and
+   Howell modular linear algebra over Z/dZ (docs/plans/math/pari.md, M13). *)
+requires rational math/algebra math/nt math/poly end
+exports (signature INT_MAT, structure IntMat,
+         signature RAT_MAT, structure RatMat,
+         signature MATRIX, signature MAT_CTX,
+         structure MatCtx, functor MatFn)
+annotate "demand" in
+  int_mat_sig.sml
+  int_mat.sml
+  rat_mat_sig.sml
+  rat_mat.sml
+  mat_sig.sml
+  mat.sml
+end
