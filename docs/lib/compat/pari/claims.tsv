@@ -1,0 +1,6 @@
+name	kind	signature	realisations	status	origin	source
+PARI	signature			required	declared	lib/compat/pari/pari_sig.sml
+PARI_GEN	signature			required	declared	lib/compat/pari/pari_gen_sig.sml
+PARI_PART1	signature			required	declared	lib/compat/pari/pari_part1.sml
+PariGen	structure	PARI_GEN		required	ascribed	lib/compat/pari/pari_gen.sml
+PariPart1	structure	PARI_PART1		required	ascribed	lib/compat/pari/pari_part1.sml
