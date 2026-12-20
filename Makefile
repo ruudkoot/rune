@@ -365,8 +365,8 @@ all: vm boot runedoc runeopt runeffi basis-cache
 # file: every compile derives it from the library's build file and its
 # sources, and keeps it in its store (LibraryIndex; docs/build.md).
 # the libraries of docs/plans/repl.md (The libraries)
-REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt color geom2d geom3d math/float math/stats css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar plot finance logic rational math/algebra math/realinf bdd simplex fd sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html
-DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval math/algebra math/float math/stats math/realinf
+REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt color geom2d geom3d math/float math/stats css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar plot finance logic rational math/algebra math/nt math/realinf bdd simplex fd sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html
+DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval math/algebra math/nt math/float math/stats math/realinf
 DOC_LIBS := $(filter-out $(DOCS_DEDICATED_LIBS),$(REPL_LIBS)) compiler
 ARTIFACT_LIBS := plot
 
@@ -2000,6 +2000,7 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_MATHML_DRAW) --check
 	$(RUNEDOC) $(DOCS_MATHML_EVAL) --check
 	$(RUNEDOC) $(DOCS_MATH_ALGEBRA) --check
+	$(RUNEDOC) $(DOCS_MATH_NT) --check
 	$(RUNEDOC) $(DOCS_MATH_FLOAT) --check
 	$(RUNEDOC) $(DOCS_MATH_STATS) --check
 	$(RUNEDOC) $(DOCS_MATH_REALINF) --check
@@ -2085,6 +2086,8 @@ DOCS_MATHML_EVAL := --lib lib --library mathml/eval --out docs/lib/mathml-eval -
                     --conventions ../conventions.md
 DOCS_MATH_ALGEBRA := --lib lib --library math/algebra --out docs/lib/math/algebra --basis-docs ../../basis \
                      --library-docs rational ../../rational --library-docs io ../../io --conventions ../../conventions.md
+DOCS_MATH_NT := --lib lib --library math/nt --out docs/lib/math/nt --basis-docs ../../basis \
+                --library-docs rational ../../rational --library-docs random ../../random --library-docs math/algebra ../algebra --conventions ../../conventions.md
 DOCS_MATH_FLOAT := --lib lib --library math/float --out docs/lib/math/float --basis-docs ../../basis \
                    --library-docs collections ../../collections --conventions ../../conventions.md
 DOCS_MATH_STATS := --lib lib --library math/stats --out docs/lib/math/stats --basis-docs ../../basis \
@@ -2360,6 +2363,7 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page relation \
 	--library-page cube \
 	--library-page math/algebra \
+	--library-page math/nt \
 	--library-page math/float \
 	--library-page math/stats \
 	--library-page rational \
@@ -2431,6 +2435,7 @@ docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_MATHML_DRAW)
 	$(RUNEDOC) $(DOCS_MATHML_EVAL)
 	$(RUNEDOC) $(DOCS_MATH_ALGEBRA)
+	$(RUNEDOC) $(DOCS_MATH_NT)
 	$(RUNEDOC) $(DOCS_MATH_FLOAT)
 	$(RUNEDOC) $(DOCS_MATH_STATS)
 	$(RUNEDOC) $(DOCS_MATH_REALINF)

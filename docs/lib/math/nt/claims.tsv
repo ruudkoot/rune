@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+FACTOR_INT	signature			required	declared	lib/math/nt/factor_int_sig.sml
+PRIME	signature			required	declared	lib/math/nt/prime_sig.sml
+FactorInt	structure	FACTOR_INT		required	ascribed	lib/math/nt/factor_int.sml
+Prime	structure	PRIME		required	ascribed	lib/math/nt/prime.sml

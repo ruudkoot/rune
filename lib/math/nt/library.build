@@ -1,0 +1,14 @@
+(* Number theory: primality testing (BPSW, ECPP, Pocklington), independently
+   verifiable primality certificates, prime sieves and counting, multi-stage
+   integer factorization (trial division, rho, SQUFOF, ECM, SIQS/MPQS),
+   Lehmer/half-GCD, and Coppersmith/Lenstra divisor search
+   (docs/plans/math/pari.md, M7). *)
+requires rational random math/algebra end
+exports (signature PRIME, structure Prime,
+         signature FACTOR_INT, structure FactorInt)
+annotate "demand" in
+  prime_sig.sml
+  prime.sml
+  factor_int_sig.sml
+  factor_int.sml
+end
