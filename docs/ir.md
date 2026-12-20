@@ -1354,7 +1354,20 @@ does.
   it a nullary constructor, is copied there, where its tests of the tag
   then fold (a case of an inlined `compare`); a raise in a handler's
   region, in the region's own code, is a jump to the handler, made a join
-  point. A join point of a parameter that is a tuple its body only takes
+  point. A jump that gives such a join point an exception made in the
+  function, whose constructor decides the tests the handler starts with
+  -- the exception's constructor compared with one known to be it or not:
+  the same, a builtin of the same number, or another that a `NewExn` or a
+  builtin made -- goes to the arm they reach, with the payload for what
+  the arm takes of the exception, so that the exception is not made, nor
+  its constructor tested
+  ([plans/performance/ir-and-optimization.md](plans/performance/ir-and-optimization.md),
+  M7). The arm becomes a join point the handler jumps to too, or, where
+  it is a jump or a return of an atom, which cannot raise, is put at the
+  jump, with the exception the jump gives where it names it (a jump to an
+  outer handler, which may decide it in turn); another arm that names the
+  exception, or a test not decided, leaves the jump as it is. A join
+  point of a parameter that is a tuple its body only takes
   apart, where some jump gives it a tuple made there, has the tuple's
   fields as its parameters instead: each jump gives the parts, or the
   fields of what it gives, and the tuple goes

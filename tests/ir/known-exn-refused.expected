@@ -1,0 +1,44 @@
+(* after simplify *)
+(val g1 : exncon
+  (return (newexn "E")))
+(funs
+  (fn g2 ((v1 : exn) (v2 : int)) : int "given"
+    (join j1 ((v3 : exn))
+      (let (v4 : exncon) (exncon v3)
+      (let (v5 : bool) (prim ptr_eq v4 g1 : (exncon * exncon) -> bool)
+      (if v5
+        (let (v6 : int) (exnarg v3 : int)
+        (return v6))
+        (raise v3))))
+    (handle v7
+      (let (v8 : bool) (prim imm_eq v2 0 : (int * int) -> bool)
+      (if v8
+        (jump j1 v1)
+        (return (prim int_add v2 1 : (int * int) -> int))))
+      (jump j1 v7)))))
+(funs
+  (fn g3 ((v9 : int)) : int * exn "named"
+    (join j2 ((v10 : exn))
+      (let (v11 : exncon) (exncon v10)
+      (let (v12 : bool) (prim ptr_eq v11 g1 : (exncon * exncon) -> bool)
+      (if v12
+        (let (v13 : int) (exnarg v10 : int)
+        (return (tuple v13 v10)))
+        (raise v10))))
+    (handle v14
+      (let (v15 : bool) (prim imm_eq v9 0 : (int * int) -> bool)
+      (if v15
+        (let (v16 : exn) (mkexn g1 1)
+        (jump j2 v16))
+        (let (v17 : exn) (mkexn g1 0)
+        (return (tuple v9 v17)))))
+      (jump j2 v14)))))
+(val g4 : int * (int * exn) * (int * exn)
+  (let (v18 : exn) (mkexn g1 2)
+  (let (v19 : int) (app g2 v18 0)
+  (let (v20 : exn) (mkexn g1 2)
+  (let (v21 : int) (app g2 v20 1)
+  (let (v22 : int) (prim int_add v19 v21 : (int * int) -> int)
+  (let (v23 : int * exn) (app g3 0)
+  (let (v24 : int * exn) (app g3 1)
+  (return (tuple v22 v23 v24))))))))))
