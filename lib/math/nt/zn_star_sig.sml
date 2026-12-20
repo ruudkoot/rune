@@ -91,6 +91,13 @@ sig
      Equivalents: PARI/GP `znconreylog`. *)
   val conreyLog : group * IntInf.int -> IntInf.int list
 
+  (* `conreyFromLog (g, logs)` reconstructs the Conrey integer `m in [1, N]` from primary Conrey coordinates `logs`.
+
+     Raises: `MathError.Error` with `DimensionMismatch` if `logs` length does not match `g`.
+
+     Equivalents: PARI/GP `znconreyexp`. *)
+  val conreyFromLog : group * IntInf.int list -> IntInf.int
+
   (* `conreyConductor (g, m)` returns the exact conductor of Conrey character `m`.
 
      Equivalents: PARI/GP `znconreyconductor`. *)
@@ -132,6 +139,20 @@ sig
 
      Equivalents: PARI/GP `chareval`; FLINT `acb_dirichlet_chi`. *)
   val charEval : int -> group * dchar * IntInf.int -> ComplexBall.t
+
+  (* `charEvalRat (g, chi, x)` returns `r in Q cap [0, 1)` with `chi(x) = exp(2*pi*i*r)` for `gcd (x, N) = 1`.
+
+     Raises: `MathError.Error` with `Domain` if `gcd (x, N) <> 1`.
+
+     Equivalents: PARI/GP `chareval`. *)
+  val charEvalRat : group * dchar * IntInf.int -> Rational.t
+
+  (* `charExps (g, chi)` returns the canonical exponent coordinates of `chi` relative to `gens g`.
+
+     Raises: `MathError.Error` with `DimensionMismatch` if `chi` rank does not match `g`.
+
+     Equivalents: PARI/GP `znchar`. *)
+  val charExps : group * dchar -> IntInf.int list
 
   (* `charGauss prec (g, chi, a)` computes the Gauss sum `tau_a(chi) = sum_{x mod N} chi(x) exp(2*pi*i*a*x/N)`.
 

@@ -594,19 +594,35 @@ struct
         Expect.eq Bool.toString ("charIsOdd-15-11", true, fn () => ZnStar.charIsOdd (g15, chi11));
         Expect.eq Bool.toString ("charIsOdd-15-14", true, fn () => ZnStar.charIsOdd (g15, chi14));
 
-        (* conreyLog on G24 against PARI/GP reference vectors and charFromVec on gens g15 *)
+        (* conreyLog / conreyFromLog round-trip and charFromVec / charExps round-trip *)
         Expect.equal (fn (a, b) => a = b, intListShow) ("conreyLog-24-7",
           [z 1, z 0, z 0], fn () => ZnStar.conreyLog (g24, z 7));
         Expect.equal (fn (a, b) => a = b, intListShow) ("conreyLog-24-11",
           [z 1, z 1, z 1], fn () => ZnStar.conreyLog (g24, z 11));
         Expect.equal (fn (a, b) => a = b, intListShow) ("conreyLog-24-13",
           [z 0, z 1, z 0], fn () => ZnStar.conreyLog (g24, z 13));
+        List.app
+          (fn m =>
+            Expect.eq IntInf.toString ("conreyFromLog-24-" ^ IntInf.toString m, m,
+              fn () => ZnStar.conreyFromLog (g24, ZnStar.conreyLog (g24, m))))
+          [z 1, z 5, z 7, z 11, z 13, z 17, z 19, z 23];
+        Expect.eq IntInf.toString ("conreyFromLog-mod1", z 1,
+          fn () => ZnStar.conreyFromLog (ZnStar.init (z 1), []));
+        expectMathError ("conreyFromLog-dim-mismatch", MathError.DimensionMismatch,
+          fn () => ZnStar.conreyFromLog (g24, [z 0, z 1]));
         let
           val g15Gens = ZnStar.gens g15
           val g15Cyc = AbelianGroup.cyc (ZnStar.abelianGroup g15)
           val cVec = ZnStar.charFromVec (g15, [z 1, z 1])
+          val chi7Exps = ZnStar.charExps (g15, chi7)
         in
           Expect.eq IntInf.toString ("charFromVec-15-order", z 4, fn () => ZnStar.charOrder (g15, cVec));
+          Expect.equal (fn (a, b) => a = b, intListShow) ("charExps-15-1-1",
+            [z 1, z 1], fn () => ZnStar.charExps (g15, cVec));
+          Expect.eq IntInf.toString ("charExps-roundtrip-chi7", z 7,
+            fn () => ZnStar.conreyExp (g15, ZnStar.charFromVec (g15, chi7Exps)));
+          expectMathError ("charExps-dim-mismatch", MathError.DimensionMismatch,
+            fn () => ZnStar.charExps (g24, chi7));
           Expect.that ("charFromVec-15-eval-gen0",
             CB.overlaps (ZnStar.charEval prec (g15, cVec, List.nth (g15Gens, 0)),
               if List.nth (g15Cyc, 0) = z 4 then CB.i else CB.fromInt ~1));
@@ -641,7 +657,21 @@ struct
                   else true)
                   [z 1, z 5, z 7, z 11])));
 
-        (* charEval: chi7(2) = i, chi7(3) = 0, chi7(14) = -1, multiplicativity *)
+        (* charEval & charEvalRat: chi7(1)=1, chi7(2)=i, chi7(4)=-1, chi7(8)=-i, chi7(3)=0 *)
+        Expect.eq R.toString ("charEvalRat-chi7-1", R.zero,
+          fn () => ZnStar.charEvalRat (g15, chi7, z 1));
+        Expect.eq R.toString ("charEvalRat-chi7-2", q (1, 4),
+          fn () => ZnStar.charEvalRat (g15, chi7, z 2));
+        Expect.eq R.toString ("charEvalRat-chi7-4", q (1, 2),
+          fn () => ZnStar.charEvalRat (g15, chi7, z 4));
+        Expect.eq R.toString ("charEvalRat-chi7-8", q (3, 4),
+          fn () => ZnStar.charEvalRat (g15, chi7, z 8));
+        Expect.eq R.toString ("charEvalRat-chi7-14", q (1, 2),
+          fn () => ZnStar.charEvalRat (g15, chi7, z 14));
+        expectMathError ("charEvalRat-chi7-3-Domain", MathError.Domain,
+          fn () => ZnStar.charEvalRat (g15, chi7, z 3));
+        expectMathError ("charEvalRat-chi7-5-Domain", MathError.Domain,
+          fn () => ZnStar.charEvalRat (g15, chi7, z 5));
         cballEnclosesExact ("charEval-chi7-2", prec,
           ZnStar.charEval prec (g15, chi7, z 2), CB.i);
         cballEnclosesExact ("charEval-chi7-3-zero", prec,

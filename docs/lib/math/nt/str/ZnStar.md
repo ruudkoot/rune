@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ZN_STAR`](../sig/ZN_STAR.md) |
 | Status | required |
-| Members | 31 |
+| Members | 34 |
 | Tests | not listed |
 | Source | [lib/math/nt/zn\_star.sml](../../../../../lib/math/nt/zn_star.sml) |
 
@@ -30,6 +30,8 @@ What each means is on [`ZN_STAR`](../sig/ZN_STAR.md); the types are this structu
 | val | [`charDecompose`](../sig/ZN_STAR.md#val-chardecompose) | `group * dchar * IntInf.int -> dchar * dchar` |
 | val | [`charDiv`](../sig/ZN_STAR.md#val-chardiv) | `group * dchar * dchar -> dchar` |
 | val | [`charEval`](../sig/ZN_STAR.md#val-chareval) | `int -> group * dchar * IntInf.int -> ComplexBall.t` |
+| val | [`charEvalRat`](../sig/ZN_STAR.md#val-charevalrat) | `group * dchar * IntInf.int -> Rational.t` |
+| val | [`charExps`](../sig/ZN_STAR.md#val-charexps) | `group * dchar -> IntInf.int list` |
 | val | [`charFromVec`](../sig/ZN_STAR.md#val-charfromvec) | `group * IntInf.int list -> dchar` |
 | val | [`charGalois`](../sig/ZN_STAR.md#val-chargalois) | `group * dchar -> dchar list` |
 | val | [`charGauss`](../sig/ZN_STAR.md#val-chargauss) | `int -> group * dchar * IntInf.int -> ComplexBall.t` |
@@ -44,6 +46,7 @@ What each means is on [`ZN_STAR`](../sig/ZN_STAR.md); the types are this structu
 | val | [`conreyChar`](../sig/ZN_STAR.md#val-conreychar) | `group * IntInf.int -> dchar` |
 | val | [`conreyConductor`](../sig/ZN_STAR.md#val-conreyconductor) | `group * IntInf.int -> IntInf.int` |
 | val | [`conreyExp`](../sig/ZN_STAR.md#val-conreyexp) | `group * dchar -> IntInf.int` |
+| val | [`conreyFromLog`](../sig/ZN_STAR.md#val-conreyfromlog) | `group * IntInf.int list -> IntInf.int` |
 | val | [`conreyLog`](../sig/ZN_STAR.md#val-conreylog) | `group * IntInf.int -> IntInf.int list` |
 | val | [`coppersmith`](../sig/ZN_STAR.md#val-coppersmith) | `{betaOpt : Rational.t option, modulus : IntInf.int, polyCoeffs : IntInf.int vector, xBound : IntInf.int} -> IntInf.int list` |
 | val | [`dlog`](../sig/ZN_STAR.md#val-dlog) | `IntInf.int * IntInf.int * IntInf.int * (IntInf.int * int) list option -> IntInf.int option` |

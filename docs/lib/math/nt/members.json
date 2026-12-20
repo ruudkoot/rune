@@ -931,6 +931,13 @@
     },
     {
      "kind": "val",
+     "name": "conreyFromLog",
+     "spec": "val conreyFromLog : group * IntInf.int list -> IntInf.int",
+     "doc": "`conreyFromLog (g, logs)` reconstructs the Conrey integer `m in [1, N]` from primary Conrey coordinates `logs`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `logs` length does not match `g`.\n\n**Equivalents** PARI/GP `znconreyexp`.\n\n",
+     "page": "sig/ZN_STAR.md#val-conreyfromlog"
+    },
+    {
+     "kind": "val",
      "name": "conreyConductor",
      "spec": "val conreyConductor : group * IntInf.int -> IntInf.int",
      "doc": "`conreyConductor (g, m)` returns the exact conductor of Conrey character `m`.\n\n**Equivalents** PARI/GP `znconreyconductor`.\n\n",
@@ -984,6 +991,20 @@
      "spec": "val charEval : int -> group * dchar * IntInf.int -> ComplexBall.t",
      "doc": "`charEval prec (g, chi, x)` evaluates `chi(x)` as a `ComplexBall.t` (`0` when `gcd (x, N) > 1`).\n\n**Equivalents** PARI/GP `chareval`; FLINT `acb_dirichlet_chi`.\n\n",
      "page": "sig/ZN_STAR.md#val-chareval"
+    },
+    {
+     "kind": "val",
+     "name": "charEvalRat",
+     "spec": "val charEvalRat : group * dchar * IntInf.int -> Rational.t",
+     "doc": "`charEvalRat (g, chi, x)` returns `r in Q cap [0, 1)` with `chi(x) = exp(2*pi*i*r)` for `gcd (x, N) = 1`.\n\n**Raises** `MathError.Error` with `Domain` if `gcd (x, N) <> 1`.\n\n**Equivalents** PARI/GP `chareval`.\n\n",
+     "page": "sig/ZN_STAR.md#val-charevalrat"
+    },
+    {
+     "kind": "val",
+     "name": "charExps",
+     "spec": "val charExps : group * dchar -> IntInf.int list",
+     "doc": "`charExps (g, chi)` returns the canonical exponent coordinates of `chi` relative to `gens g`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `chi` rank does not match `g`.\n\n**Equivalents** PARI/GP `znchar`.\n\n",
+     "page": "sig/ZN_STAR.md#val-charexps"
     },
     {
      "kind": "val",

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 31 of 31 entries documented |
+| Documentation | 34 of 34 entries documented |
 | Tests | not listed |
 | Source | [lib/math/nt/zn\_star\_sig.sml](../../../../../lib/math/nt/zn_star_sig.sml) |
 
@@ -58,6 +58,7 @@ sig
   val <a href="#val-conreychar">conreyChar</a> : group * IntInf.int -&gt; dchar
   val <a href="#val-conreyexp">conreyExp</a> : group * dchar -&gt; IntInf.int
   val <a href="#val-conreylog">conreyLog</a> : group * IntInf.int -&gt; IntInf.int list
+  val <a href="#val-conreyfromlog">conreyFromLog</a> : group * IntInf.int list -&gt; IntInf.int
   val <a href="#val-conreyconductor">conreyConductor</a> : group * IntInf.int -&gt; IntInf.int
   val <a href="#val-charconductor">charConductor</a> : group * dchar -&gt; IntInf.int
   val <a href="#val-chartoprimitive">charToPrimitive</a> : group * dchar -&gt; group * dchar
@@ -66,6 +67,8 @@ sig
   val <a href="#val-charisodd">charIsOdd</a> : group * dchar -&gt; bool
   val <a href="#val-chartokronecker">charToKronecker</a> : group * dchar -&gt; IntInf.int option
   val <a href="#val-chareval">charEval</a> : int -&gt; group * dchar * IntInf.int -&gt; ComplexBall.t
+  val <a href="#val-charevalrat">charEvalRat</a> : group * dchar * IntInf.int -&gt; Rational.t
+  val <a href="#val-charexps">charExps</a> : group * dchar -&gt; IntInf.int list
   val <a href="#val-chargauss">charGauss</a> : int -&gt; group * dchar * IntInf.int -&gt; ComplexBall.t
   val <a href="#val-charmul">charMul</a> : group * dchar * dchar -&gt; dchar
   val <a href="#val-chardiv">charDiv</a> : group * dchar * dchar -&gt; dchar
@@ -238,6 +241,18 @@ val conreyLog : group * IntInf.int -> IntInf.int list
 
 **Equivalents** PARI/GP `znconreylog`.
 
+### <a name="val-conreyfromlog"></a>`conreyFromLog`
+
+```sml
+val conreyFromLog : group * IntInf.int list -> IntInf.int
+```
+
+`conreyFromLog (g, logs)` reconstructs the Conrey integer `m in [1, N]` from primary Conrey coordinates `logs`.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DimensionMismatch` if `logs` length does not match `g`.
+
+**Equivalents** PARI/GP `znconreyexp`.
+
 ### <a name="val-conreyconductor"></a>`conreyConductor`
 
 ```sml
@@ -319,6 +334,30 @@ val charEval : int -> group * dchar * IntInf.int -> ComplexBall.t
 `charEval prec (g, chi, x)` evaluates `chi(x)` as a [`ComplexBall.t`](../../realinf/sig/COMPLEX_BALL.md#type-t) (`0` when `gcd (x, N) > 1`).
 
 **Equivalents** PARI/GP `chareval`; FLINT `acb_dirichlet_chi`.
+
+### <a name="val-charevalrat"></a>`charEvalRat`
+
+```sml
+val charEvalRat : group * dchar * IntInf.int -> Rational.t
+```
+
+`charEvalRat (g, chi, x)` returns `r in Q cap [0, 1)` with `chi(x) = exp(2*pi*i*r)` for `gcd (x, N) = 1`.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `gcd (x, N) <> 1`.
+
+**Equivalents** PARI/GP `chareval`.
+
+### <a name="val-charexps"></a>`charExps`
+
+```sml
+val charExps : group * dchar -> IntInf.int list
+```
+
+`charExps (g, chi)` returns the canonical exponent coordinates of `chi` relative to `gens g`.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DimensionMismatch` if `chi` rank does not match `g`.
+
+**Equivalents** PARI/GP `znchar`.
 
 ### <a name="val-chargauss"></a>`charGauss`
 

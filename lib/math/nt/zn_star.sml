@@ -1445,6 +1445,40 @@ struct
         ListPair.map (fn (e, d) => IntInf.mod (e, d)) (exps, cycs)
     end
 
+  fun charExps (g : group, chi : dchar) : IntInf.int list =
+    let
+      val cycs = AbelianGroup.cyc (#abGrp g)
+    in
+      if List.length chi <> List.length cycs then
+        MathError.raiseError (MathError.DimensionMismatch, "ZnStar.charExps", "character rank mismatch")
+      else
+        ListPair.map (fn (e, d) => IntInf.mod (e, d)) (chi, cycs)
+    end
+
+  fun conreyFromLog (g : group, logs : IntInf.int list) : IntInf.int =
+    let
+      val n = #modulus g
+      val r = Vector.length (#primGens g)
+    in
+      if List.length logs <> r then
+        MathError.raiseError (MathError.DimensionMismatch, "ZnStar.conreyFromLog", "Conrey log length mismatch")
+      else if n <= twoI then oneI
+      else
+        let
+          fun go (_, [], acc) = if acc = zeroI then oneI else acc
+            | go (j, l :: ls, acc) =
+                let
+                  val pg = Vector.sub (#primGens g, j)
+                  val po = Vector.sub (#primOrders g, j)
+                  val lj = IntInf.mod (l, po)
+                in
+                  go (j + 1, ls, IntInf.mod (IntInf.* (acc, powMod (pg, lj, n)), n))
+                end
+        in
+          go (0, logs, oneI)
+        end
+    end
+
   fun conreyChar (g : group, m : IntInf.int) : dchar =
     let
       val logs = Vector.fromList (conreyLog (g, m))
@@ -1580,7 +1614,10 @@ struct
     conreyConductor (g, conreyExp (g, chi))
 
   fun charEvalRat (g : group, chi : dchar, x : IntInf.int) : Rational.t =
-    AbelianGroup.charEvalRational (#abGrp g, chi, snfCoords (g, x))
+    if FactorInt.gcd (x, #modulus g) <> oneI then
+      MathError.raiseError (MathError.Domain, "ZnStar.charEvalRat", "x is not coprime to modulus")
+    else
+      AbelianGroup.charEvalRational (#abGrp g, chi, snfCoords (g, x))
 
   fun charToPrimitive (g : group, chi : dchar) : group * dchar =
     let
