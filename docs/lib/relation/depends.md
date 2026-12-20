@@ -2,94 +2,67 @@
 
 [Relation](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 99 requirements between the 30 files become 30 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 99 requirements across 30 files become 17 nodes and 16 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Databases<br>(30)"]
+  a0["Databases<br>(17)"]
 ```
 
 ## Databases
 
 ```mermaid
 flowchart TD
-  n0(["ORD_HASH"])
-  n1["OrdHash"]
-  n2(["FD_SET"])
-  n3["FdSet"]
-  n4(["REL_COL"])
-  n5["RelCol"]
-  n6(["REL_EXPR"])
-  n7["RelExpr"]
-  n8(["REL_PLAN"])
-  n9["RelPlan"]
-  n10(["REL"])
-  n11["Rel"]
-  n12(["REL_RECORD"])
-  n13["RelRecord"]
-  n14(["REL_SCHEMA<br>REL_TABLE"])
-  n15["RelTableFn"]
-  n16(["REL_OLTP"])
-  n17["RelOltp"]
-  n18(["REL_WCOJ"])
-  n19["RelWcoj"]
-  n20(["SEMIRING<br>K_REL<br>REL_IVM"])
-  n21["KRelFn<br>RelIvm"]
-  n22(["REL_SQLITE"])
-  n23["RelSqlite"]
-  n24(["REL_IO"])
-  n25["RelIo"]
-  n26(["REL_FMT"])
-  n27["RelFmt"]
-  n28(["REL_REPL"])
-  n29["RelRepl"]
-  n1 --> n0
+  n0["OrdHash : ORD_HASH"]
+  n1["FdSet : FD_SET"]
+  n2["RelCol : REL_COL"]
+  n3["RelExpr : REL_EXPR"]
+  n4["RelPlan : REL_PLAN"]
+  n5["Rel : REL"]
+  n6["RelRecord : REL_RECORD"]
+  n7(["REL_SCHEMA<br>REL_TABLE"])
+  n8["RelTableFn"]
+  n9["RelOltp : REL_OLTP"]
+  n10["RelWcoj : REL_WCOJ"]
+  n11(["SEMIRING<br>K_REL<br>REL_IVM"])
+  n12["KRelFn<br>RelIvm"]
+  n13["RelSqlite : REL_SQLITE"]
+  n14["RelIo : REL_IO"]
+  n15["RelFmt : REL_FMT"]
+  n16["RelRepl : REL_REPL"]
+  n2 --> n0
+  n3 --> n1
   n3 --> n2
-  n4 --> n1
+  n4 --> n3
   n5 --> n4
-  n6 --> n3
   n6 --> n5
   n7 --> n6
   n8 --> n7
-  n9 --> n8
-  n10 --> n9
-  n11 --> n10
+  n9 --> n5
+  n10 --> n5
+  n11 --> n5
   n12 --> n11
-  n13 --> n12
-  n14 --> n13
-  n15 --> n14
-  n16 --> n11
-  n17 --> n16
-  n18 --> n11
-  n19 --> n18
-  n20 --> n11
-  n21 --> n20
-  n22 --> n11
-  n23 --> n22
-  n24 --> n11
-  n25 --> n24
-  n26 --> n17
-  n27 --> n26
-  n28 --> n17
-  n29 --> n28
-  n29 --> n27
+  n13 --> n5
+  n14 --> n5
+  n15 --> n9
+  n16 --> n15
 ```
 
 ---

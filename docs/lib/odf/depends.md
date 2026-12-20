@@ -2,79 +2,54 @@
 
 [OpenDocument Format](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 32 requirements between the 22 files become 23 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 32 requirements across 22 files become 11 nodes and 9 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Data formats<br>(22)"]
+  a0["Data formats<br>(11)"]
 ```
 
 ## Data formats
 
 ```mermaid
 flowchart TD
-  n0(["ODF_STYLE"])
-  n1["OdfStyle"]
-  n2(["ODF_DATA_STYLE"])
-  n3["OdfDataStyle"]
-  n4(["ODF_MATH"])
-  n5["OdfMath"]
-  n6(["ODF_CHART"])
-  n7["OdfChart"]
-  n8(["ODF_DRAW"])
-  n9["OdfDraw"]
-  n10(["ODF_ODT"])
-  n11["OdfOdt"]
-  n12(["ODF_ODS"])
-  n13["OdfOds"]
-  n14(["ODF_ODS_STREAM"])
-  n15["OdfOdsStream"]
-  n16(["ODF_ODP"])
-  n17["OdfOdp"]
-  n18(["ODF_VALIDATE"])
-  n19["OdfValidate"]
-  n20(["ODF"])
-  n21["Odf"]
-  n1 --> n0
-  n3 --> n2
+  n0["OdfStyle : ODF_STYLE"]
+  n1["OdfDataStyle : ODF_DATA_STYLE"]
+  n2["OdfMath : ODF_MATH"]
+  n3["OdfChart : ODF_CHART"]
+  n4["OdfDraw : ODF_DRAW"]
+  n5["OdfOdt : ODF_ODT"]
+  n6["OdfOds : ODF_ODS"]
+  n7["OdfOdsStream : ODF_ODS_STREAM"]
+  n8["OdfOdp : ODF_ODP"]
+  n9["OdfValidate : ODF_VALIDATE"]
+  n10["Odf : ODF"]
   n5 --> n4
+  n5 --> n2
+  n5 --> n0
+  n6 --> n1
+  n6 --> n5
   n7 --> n6
-  n9 --> n8
-  n10 --> n5
-  n10 --> n1
-  n11 --> n10
-  n11 --> n9
-  n12 --> n3
-  n12 --> n1
-  n13 --> n12
-  n13 --> n11
-  n14 --> n13
-  n15 --> n14
-  n16 --> n9
-  n16 --> n1
-  n17 --> n16
-  n17 --> n11
-  n19 --> n18
-  n21 --> n20
-  n21 --> n17
-  n21 --> n13
+  n8 --> n5
+  n10 --> n8
+  n10 --> n6
 ```
 
 ---

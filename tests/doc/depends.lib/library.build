@@ -1,0 +1,18 @@
+(* Fixture for per-library depends.md 1-to-1 merging and cycle guard. *)
+pair_sig.sml
+pair.sml
+mid.sml
+top.sml
+same_sig.sml
+same.sml
+same_file.sml
+caps_only.sml
+multi_sig.sml
+multi.sml
+fun_sig.sml
+fun_fn.sml
+inner_sig.sml
+outer.sml
+cycle_sig.sml
+cycle_helper.sml
+cycle_impl.sml

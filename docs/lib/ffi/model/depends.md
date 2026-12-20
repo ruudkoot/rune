@@ -2,87 +2,59 @@
 
 [Foreign binding model](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 52 requirements between the 22 files become 31 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 52 requirements across 22 files become 11 nodes and 14 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Foreign interfaces<br>(22)"]
+  a0["Foreign interfaces<br>(11)"]
 ```
 
 ## Foreign interfaces
 
 ```mermaid
 flowchart TD
-  n0(["FOREIGN_MODEL"])
-  n1["ForeignModel"]
-  n2(["FOREIGN_JSON"])
-  n3["ForeignJson"]
-  n4(["FOREIGN_TARGET"])
-  n5["ForeignTarget"]
-  n6(["FOREIGN_POLICY"])
-  n7["ForeignPolicy"]
-  n8(["FOREIGN_PROJECTION"])
-  n9["ForeignProjection"]
-  n10(["FOREIGN_VALIDATE"])
-  n11["ForeignValidate"]
-  n12(["FOREIGN_SHIM"])
-  n13["ForeignShim"]
-  n14(["FOREIGN_COVERAGE"])
-  n15["ForeignCoverage"]
-  n16(["FOREIGN_PUBLIC"])
-  n17["ForeignPublic"]
-  n18(["FOREIGN_ADAPTER"])
-  n19["ForeignAdapter"]
-  n20(["FOREIGN_GENERATE"])
-  n21["ForeignGenerate"]
+  n0["ForeignModel : FOREIGN_MODEL"]
+  n1["ForeignJson : FOREIGN_JSON"]
+  n2["ForeignTarget : FOREIGN_TARGET"]
+  n3["ForeignPolicy : FOREIGN_POLICY"]
+  n4["ForeignProjection : FOREIGN_PROJECTION"]
+  n5["ForeignValidate : FOREIGN_VALIDATE"]
+  n6["ForeignShim : FOREIGN_SHIM"]
+  n7["ForeignCoverage : FOREIGN_COVERAGE"]
+  n8["ForeignPublic : FOREIGN_PUBLIC"]
+  n9["ForeignAdapter : FOREIGN_ADAPTER"]
+  n10["ForeignGenerate : FOREIGN_GENERATE"]
   n1 --> n0
   n2 --> n1
-  n3 --> n2
-  n4 --> n1
+  n3 --> n1
+  n4 --> n3
   n5 --> n4
-  n5 --> n3
-  n6 --> n1
-  n7 --> n6
-  n7 --> n3
-  n8 --> n7
-  n9 --> n8
+  n7 --> n0
+  n8 --> n4
+  n8 --> n2
+  n9 --> n3
+  n10 --> n9
   n10 --> n7
-  n11 --> n10
-  n11 --> n9
-  n13 --> n12
-  n14 --> n1
-  n15 --> n14
-  n16 --> n7
-  n16 --> n5
-  n17 --> n16
-  n17 --> n9
-  n18 --> n7
-  n19 --> n18
-  n20 --> n7
-  n20 --> n5
-  n21 --> n20
-  n21 --> n19
-  n21 --> n15
-  n21 --> n17
-  n21 --> n13
-  n21 --> n11
+  n10 --> n8
+  n10 --> n6
+  n10 --> n5
 ```
 
 ---

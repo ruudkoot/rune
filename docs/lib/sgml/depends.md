@@ -2,78 +2,56 @@
 
 [SGML](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 80 requirements between the 22 files become 22 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 80 requirements across 22 files become 11 nodes and 11 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["XML and Web<br>(22)"]
+  a0["XML and Web<br>(11)"]
 ```
 
 ## XML and Web
 
 ```mermaid
 flowchart TD
-  n0(["SGML_POS"])
-  n1["SgmlPos"]
-  n2(["SGML_DECL"])
-  n3["SgmlDecl"]
-  n4(["SGML_CATALOG"])
-  n5["SgmlCatalog"]
-  n6(["SGML_CONFIG"])
-  n7["SgmlConfig"]
-  n8(["SGML_DTD"])
-  n9["SgmlDtd"]
-  n10(["SGML_STREAM"])
-  n11["SgmlStream"]
-  n12(["SGML"])
-  n13["Sgml"]
-  n14(["SGML_BUILD"])
-  n15["SgmlBuild"]
-  n16(["SGML_PATH"])
-  n17["SgmlPath"]
-  n18(["SGML_DOC"])
-  n19["SgmlDoc"]
-  n20(["SGML_CURSOR"])
-  n21["SgmlCursor"]
+  n0["SgmlPos : SGML_POS"]
+  n1["SgmlDecl : SGML_DECL"]
+  n2["SgmlCatalog : SGML_CATALOG"]
+  n3["SgmlConfig : SGML_CONFIG"]
+  n4["SgmlDtd : SGML_DTD"]
+  n5["SgmlStream : SGML_STREAM"]
+  n6["Sgml : SGML"]
+  n7["SgmlBuild : SGML_BUILD"]
+  n8["SgmlPath : SGML_PATH"]
+  n9["SgmlDoc : SGML_DOC"]
+  n10["SgmlCursor : SGML_CURSOR"]
   n1 --> n0
+  n2 --> n0
   n3 --> n2
   n3 --> n1
+  n4 --> n3
   n5 --> n4
-  n5 --> n1
   n6 --> n5
-  n6 --> n3
   n7 --> n6
-  n8 --> n7
+  n8 --> n6
   n9 --> n8
   n10 --> n9
-  n11 --> n10
-  n12 --> n11
-  n13 --> n12
-  n14 --> n13
-  n15 --> n14
-  n16 --> n13
-  n17 --> n16
-  n18 --> n17
-  n19 --> n18
-  n20 --> n19
-  n21 --> n20
 ```
 
 ---

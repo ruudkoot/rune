@@ -183,6 +183,7 @@ struct
       val () = optional (".types", fn () => read (site ^ "/types.md"))
       val () = optional (".structures", fn () => read (site ^ "/structures.md"))
       val () = optional (".claims", fn () => read (site ^ "/claims.tsv"))
+      val () = optional (".depends", fn () => read (site ^ "/depends.md"))
       fun programs (ext, flag) =
         if exists (t ext) then
           let val d = out ^ "/" ^ n ^ ext
@@ -225,6 +226,20 @@ struct
           fail ("doc: overview: runedoc failed: " ^ firstLine err)
         else ()
       val () = sameDoc ("overview.md", out ^ "/README.md", "tests/doc/overview.md")
+      val () =
+        if exists (out ^ "/depends.md")
+           andalso contains (out ^ "/depends.md", "# What depends on what")
+           andalso contains (out ^ "/depends.md", "[Libraries](README.md)")
+           andalso contains (out ^ "/depends.md", "## The areas")
+           andalso contains (out ^ "/depends.md", "flowchart LR")
+           andalso contains (out ^ "/depends.md", "a0[\"Colour<br>(1)\"]")
+           andalso contains (out ^ "/depends.md", "a1[\"Other<br>(1)\"]")
+           andalso contains (out ^ "/depends.md", "## Colour")
+           andalso contains (out ^ "/depends.md", "n0[\"red\"]")
+           andalso contains (out ^ "/depends.md", "## Other")
+           andalso contains (out ^ "/depends.md", "n1[\"blue\"]")
+        then ()
+        else fail ("doc: overview: depends.md missing expected sections or nodes")
       val indexFiles = sort (entries (out ^ "/index"))
       val () =
         if indexFiles = ["b.md", "g.md", "r.md", "x.md", "y.md"] then ()
@@ -240,6 +255,21 @@ struct
         if code2 <> 0 orelse size (read err) > 0 then
           fail ("doc: overview: --check failed: " ^ firstLine err)
         else ()
+      (* Missing or out-of-date depends.md is rejected by --check, and regenerated cleanly. *)
+      val () = rmTree (out ^ "/depends.md")
+      val codeMissingDep = exec {cmd = args @ ["--check"], dir = NONE, stdin = "", stdout = "", stderr = err, timeout = 0}
+      val () =
+        if codeMissingDep <> 0 andalso contains (err, "depends.md is missing") then ()
+        else fail ("doc: overview: --check did not reject missing depends.md")
+      val () = write (out ^ "/depends.md", "stale\n")
+      val codeStaleDep = exec {cmd = args @ ["--check"], dir = NONE, stdin = "", stdout = "", stderr = err, timeout = 0}
+      val () =
+        if codeStaleDep <> 0 andalso contains (err, "depends.md is out of date") then ()
+        else fail ("doc: overview: --check did not reject stale depends.md")
+      val codeRestoreDep = exec {cmd = args, dir = NONE, stdin = "", stdout = "", stderr = err, timeout = 0}
+      val () =
+        if codeRestoreDep = 0 andalso exists (out ^ "/depends.md") then ()
+        else fail ("doc: overview: write mode did not restore depends.md")
       (* Stale cleanup inside index/ leaves sibling library directories untouched. *)
       val () = mkdirs (out ^ "/red")
       val () = write (out ^ "/red/keep.md", "keep\n")
@@ -250,8 +280,71 @@ struct
         else fail ("doc: overview: --check did not reject stale index file")
       val codeClean = exec {cmd = args, dir = NONE, stdin = "", stdout = "", stderr = err, timeout = 0}
       val () =
-        if codeClean = 0 andalso not (exists (out ^ "/index/stale.md")) andalso exists (out ^ "/red/keep.md") then ()
-        else fail ("doc: overview: stale index pruning failed or touched sibling dir")
+        if codeClean = 0 andalso not (exists (out ^ "/index/stale.md")) andalso exists (out ^ "/red/keep.md")
+           andalso exec {cmd = args @ ["--check"], dir = NONE, stdin = "", stdout = "", stderr = err, timeout = 0} = 0
+        then ()
+        else fail ("doc: overview: stale index pruning failed, touched sibling dir, or --check failed after clean")
+      (* Multi-area synthetic overview with basis, zero-dependency libraries, and
+         global transitive reduction across areas and libraries. *)
+      val depsRoot = docOut ^ "/overview-deps-lib"
+      val depsOut = docOut ^ "/overview-deps-out"
+      val depsErr = docOut ^ "/overview-deps.err"
+      val () = (rmTree depsRoot; rmTree depsOut;
+                List.app (fn d => mkdirs (depsRoot ^ "/" ^ d)) ["basis", "alpha", "beta", "gamma", "delta"])
+      val () = write (depsRoot ^ "/basis/README.md", "# The Basis Library\n\n<!-- Area: The Basis Library -->\n\nCore basis.\n")
+      val () = write (depsRoot ^ "/basis/library.build", "basis.sml\n")
+      val () = write (depsRoot ^ "/basis/basis.sml", "(* Basis sig. *)\nsignature BASIS_ITEM =\nsig\n  (* Value. *)\n  val b : int\nend\n")
+      val () = write (depsRoot ^ "/alpha/README.md", "# Alpha\n\n<!-- Area: Core -->\n\nAlpha library.\n")
+      val () = write (depsRoot ^ "/alpha/library.build", "alpha.sml\n")
+      val () = write (depsRoot ^ "/alpha/alpha.sml", "(* Alpha sig. *)\nsignature ALPHA =\nsig\n  (* Value. *)\n  val a : int\nend\n")
+      val () = write (depsRoot ^ "/beta/README.md", "# Beta\n\n<!-- Area: Core -->\n\nBeta library.\n")
+      val () = write (depsRoot ^ "/beta/library.build", "requires alpha end\nexports (signature BETA)\nbeta.sml\n")
+      val () = write (depsRoot ^ "/beta/beta.sml", "(* Beta sig. *)\nsignature BETA =\nsig\n  (* Value. *)\n  val b : int\nend\n")
+      val () = write (depsRoot ^ "/gamma/README.md", "# Gamma\n\n<!-- Area: Extra -->\n\nGamma library.\n")
+      val () = write (depsRoot ^ "/gamma/library.build", "requires alpha beta end\nexports (signature GAMMA)\ngamma.sml\n")
+      val () = write (depsRoot ^ "/gamma/gamma.sml", "(* Gamma sig. *)\nsignature GAMMA =\nsig\n  (* Value. *)\n  val g : int\nend\n")
+      val () = write (depsRoot ^ "/delta/README.md", "# Delta\n\n<!-- Area: Extra -->\n\nDelta library.\n")
+      val () = write (depsRoot ^ "/delta/library.build", "delta.sml\n")
+      val () = write (depsRoot ^ "/delta/delta.sml", "(* Delta sig. *)\nsignature DELTA =\nsig\n  (* Value. *)\n  val d : int\nend\n")
+      val depsArgs = ["bin/runedoc", "--lib", depsRoot, "--overview", depsOut,
+                      "--library-page", "basis", "basis",
+                      "--library-page", "alpha", "alpha",
+                      "--library-page", "beta", "beta",
+                      "--library-page", "gamma", "gamma",
+                      "--library-page", "delta", "delta"]
+      val depsCode = exec {cmd = depsArgs, dir = NONE, stdin = "", stdout = "", stderr = depsErr, timeout = 0}
+      val () =
+        if depsCode = 0 andalso size (read depsErr) = 0 then ()
+        else fail ("doc: overview-deps: runedoc failed: " ^ firstLine depsErr)
+      val depsMd = depsOut ^ "/depends.md"
+      val () =
+        if contains (depsOut ^ "/README.md", "[What depends on what](depends.md)\n\nIndex:")
+           andalso contains (depsMd, "[Libraries](README.md)")
+           andalso contains (depsMd, "7 requirements between the 5 libraries become 4 arrows")
+           andalso contains (depsMd, "a0[\"The Basis Library<br>(1)\"]")
+           andalso contains (depsMd, "a1[\"Core<br>(2)\"]")
+           andalso contains (depsMd, "a2[\"Extra<br>(2)\"]")
+           andalso contains (depsMd, "a1 -- 1 --> a0")
+           andalso contains (depsMd, "a2 -- 1 --> a1")
+           andalso contains (depsMd, "a2 -- 1 --> a0")
+           andalso contains (depsMd, "n1[\"alpha\"]")
+           andalso contains (depsMd, "n2[\"beta\"]")
+           andalso contains (depsMd, "n0([\"basis\"])")
+           andalso contains (depsMd, "n2 --> n1")
+           andalso contains (depsMd, "n1 -.-> n0")
+           andalso not (contains (depsMd, "n2 -.-> n0"))
+           andalso contains (depsMd, "n3[\"gamma\"]")
+           andalso contains (depsMd, "n4[\"delta\"]")
+           andalso contains (depsMd, "n3 -.-> n2")
+           andalso contains (depsMd, "n4 -.-> n0")
+           andalso not (contains (depsMd, "n3 -.-> n1"))
+           andalso not (contains (depsMd, "n3 -.-> n0"))
+        then ()
+        else fail ("doc: overview-deps: generated depends.md did not match expected areas, counts, or transitive reduction")
+      val depsCheck = exec {cmd = depsArgs @ ["--check"], dir = NONE, stdin = "", stdout = "", stderr = depsErr, timeout = 0}
+      val () =
+        if depsCheck = 0 andalso size (read depsErr) = 0 then ()
+        else fail ("doc: overview-deps: --check failed: " ^ firstLine depsErr)
       (* Modules (signatures, nested structures, aliases, functors), collisions,
          inline substructure members, constructors, and symbolic identifiers. *)
       val richRoot = docOut ^ "/overview-rich-lib"

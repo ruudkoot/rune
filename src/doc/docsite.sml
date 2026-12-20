@@ -1335,24 +1335,160 @@ struct
                 {title = t, overview = doc})
     end
 
-  (* docs/lib/README.md and docs/lib/index/*.md: the libraries grouped by area,
-     plus one global index over every public signature, structure, functor and
-     signature member across all listed libraries. The order of the areas, and
-     of the libraries in one, is the order they were asked for. The name of a
-     row is the heading of the library's README.md, and the name in code is
-     what `rune --library` takes. *)
-  fun overview (pages : {name : string, dir : string, rel : string} list) : {readme : string, index : file list} =
+  (* Top-level library dependency page (`docs/lib/depends.md`): direct
+     `requires` from each library's `library.build`, plus an implicit dependency
+     on `basis` for every non-`basis` library when `basis` is part of the
+     overview, followed by cycle-safe global transitive reduction. *)
+  fun overviewDepends (libs : {name : string, dir : string, area : string} list) : string =
+    let
+      val libSet = List.foldl (fn (l, s) => StringSet.add (s, #name l)) StringSet.empty libs
+      val hasBasis = StringSet.member (libSet, "basis")
+      val areaMap = List.foldl (fn (l, m) => StringMap.insert (m, #name l, #area l)) StringMap.empty libs
+      fun areaOf (name : string) = Option.getOpt (StringMap.find (areaMap, name), "")
+      val succMap =
+        List.foldl (fn (l, m) =>
+                      let
+                        val reqs =
+                          List.mapPartial
+                            (fn w =>
+                               let val d = #name (BasisManifest.importOf w)
+                               in if d <> #name l andalso StringSet.member (libSet, d) then SOME d else NONE end)
+                            (DocElab.requiresOf (#dir l))
+                        val withBasis =
+                          if hasBasis andalso #name l <> "basis" then reqs @ ["basis"] else reqs
+                      in
+                        StringMap.insert (m, #name l, distinctStrings withBasis)
+                      end)
+                   StringMap.empty libs
+      fun succOf (name : string) = Option.getOpt (StringMap.find (succMap, name), [])
+      val rawCount = List.foldl (fn (l, n) => n + List.length (succOf (#name l))) 0 libs
+      fun reachFrom (start : string) : StringSet.set =
+        let
+          fun dfs ([], seen) = seen
+            | dfs (x :: xs, seen) =
+                if StringSet.member (seen, x) then dfs (xs, seen)
+                else dfs (succOf x @ xs, StringSet.add (seen, x))
+        in
+          dfs (succOf start, StringSet.empty)
+        end
+      val reachMap =
+        List.foldl (fn (l, m) => StringMap.insert (m, #name l, reachFrom (#name l))) StringMap.empty libs
+      fun reachOf (name : string) = Option.getOpt (StringMap.find (reachMap, name), StringSet.empty)
+      val reducedMap =
+        List.foldl (fn (l, m) =>
+                      let
+                        val s = succOf (#name l)
+                        val kept =
+                          List.filter (fn v => not (List.exists (fn w => w <> v andalso StringSet.member (reachOf w, v)) s)) s
+                      in
+                        StringMap.insert (m, #name l, kept)
+                      end)
+                   StringMap.empty libs
+      fun reducedOf (name : string) = Option.getOpt (StringMap.find (reducedMap, name), [])
+      val reducedEdges =
+        List.concat (List.map (fn l => List.map (fn v => (#name l, v)) (reducedOf (#name l))) libs)
+      val areas = distinctStrings (List.map #area libs)
+      fun libsOf (a : string) = List.filter (fn l => #area l = a) libs
+      val areaIds =
+        List.foldl (fn ((a, k), m) => StringMap.insert (m, a, "a" ^ Int.toString k))
+                   StringMap.empty
+                   (ListPair.zip (areas, List.tabulate (List.length areas, fn k => k)))
+      fun areaId (a : string) = Option.getOpt (StringMap.find (areaIds, a), "a")
+      val libIds =
+        List.foldl (fn ((l, k), m) => StringMap.insert (m, #name l, "n" ^ Int.toString k))
+                   StringMap.empty
+                   (ListPair.zip (libs, List.tabulate (List.length libs, fn k => k)))
+      fun libId (name : string) = Option.getOpt (StringMap.find (libIds, name), "n")
+      fun mermaid (lines : string list) : string =
+        "```mermaid\n" ^ String.concatWith "\n" lines ^ "\n```\n\n"
+      val areaEdges =
+        List.foldl (fn ((u, v), acc) =>
+                      let val (a, b) = (areaOf u, areaOf v)
+                      in
+                        if a = b then acc
+                        else
+                          case List.find (fn (a', b', _) => a' = a andalso b' = b) acc of
+                            SOME _ => List.map (fn (a', b', n) => if a' = a andalso b' = b then (a', b', n + 1) else (a', b', n)) acc
+                          | NONE => acc @ [(a, b, 1)]
+                      end)
+                   [] reducedEdges
+      val areaEdges =
+        sort (fn ((a, b, _), (a', b', _)) =>
+                case String.compare (a, a') of
+                  LESS => true | GREATER => false | EQUAL => String.compare (b, b') = LESS)
+             areaEdges
+      fun areaGraph () =
+        mermaid (["flowchart LR"]
+                 @ List.map (fn a => "  " ^ areaId a ^ "[\"" ^ a ^ "<br>(" ^ Int.toString (List.length (libsOf a)) ^ ")\"]") areas
+                 @ List.map (fn (a, b, n) => "  " ^ areaId a ^ " -- " ^ Int.toString n ^ " --> " ^ areaId b) areaEdges)
+      fun areaSection (a : string) =
+        let
+          val here = libsOf a
+          val intraEdges =
+            List.concat (List.map (fn l => List.mapPartial (fn v => if areaOf v = a then SOME (#name l, v) else NONE)
+                                                           (reducedOf (#name l))) here)
+          val extEdges =
+            List.concat (List.map (fn l => List.mapPartial (fn v => if areaOf v <> a then SOME (#name l, v) else NONE)
+                                                           (reducedOf (#name l))) here)
+          val extSet = List.foldl (fn ((_, v), s) => StringSet.add (s, v)) StringSet.empty extEdges
+          val externals = List.filter (fn l => StringSet.member (extSet, #name l)) libs
+        in
+          "## " ^ M.escape a ^ "\n\n"
+          ^ mermaid (["flowchart TD"]
+                     @ List.map (fn l => "  " ^ libId (#name l) ^ "[\"" ^ #name l ^ "\"]") here
+                     @ List.map (fn l => "  " ^ libId (#name l) ^ "([\"" ^ #name l ^ "\"])") externals
+                     @ List.map (fn (u, v) => "  " ^ libId u ^ " --> " ^ libId v) intraEdges
+                     @ List.map (fn (u, v) => "  " ^ libId u ^ " -.-> " ^ libId v) extEdges)
+        end
+      val foundationText =
+        if hasBasis then "Every library other than `basis` implicitly depends on `basis`. "
+        else ""
+      val leafText =
+        if hasBasis then ", leaving libraries with no other dependencies pointing directly to `basis`"
+        else ""
+    in
+      "# What depends on what\n\n"
+      ^ "[Libraries](README.md)\n\n"
+      ^ "In each area diagram, a square node is a library in that area (named as `rune --library NAME` takes it)\n"
+      ^ "and a rounded node is a direct dependency in another area. A solid arrow points to a dependency\n"
+      ^ "in the same area, and a dashed arrow points to a dependency in another area.\n\n"
+      ^ foundationText ^ "An arrow that a path of other arrows already implies is left out, so that what\n"
+      ^ "is left is the shape of the libraries rather than a wall of lines: the "
+      ^ Int.toString rawCount ^ " requirements between the " ^ Int.toString (List.length libs)
+      ^ " libraries become " ^ Int.toString (List.length reducedEdges) ^ " arrows" ^ leafText ^ ".\n\n"
+      ^ "## The areas\n\n"
+      ^ "How the areas rest on each other; each node shows an area and how many libraries it has, and\n"
+      ^ "the number on an arrow is how many reduced cross-area dependencies lead from the one to the other.\n\n"
+      ^ areaGraph ()
+      ^ String.concat (List.map areaSection areas)
+      ^ "---\n\n<sub>Generated by runedoc; do not edit.</sub>\n"
+    end
+
+  (* docs/lib/README.md, docs/lib/depends.md and docs/lib/index/*.md: the
+     libraries grouped by area, the library dependency graph, plus one global
+     index over every public signature, structure, functor and signature member
+     across all listed libraries. The order of the areas, and of the libraries
+     in one, is the order they were asked for. The name of a row is the heading
+     of the library's README.md, and the name in code is what `rune --library`
+     takes. *)
+  fun overview (pages : {name : string, dir : string, rel : string} list)
+               : {readme : string, depends : string, index : file list} =
     let
       fun insert ((area, row), []) = [(area, [row])]
         | insert ((area, row), (a, rows) :: rest) =
             if a = area then (a, rows @ [row]) :: rest
             else (a, rows) :: insert ((area, row), rest)
+      val describedPages = List.map (fn p => (p, described (#dir p))) pages
       val groups =
-        List.foldl (fn (p, acc) =>
-                      let val {area, title, blurb} = described (#dir p)
-                          val row = ["[" ^ M.escape title ^ "](" ^ #rel p ^ "/README.md) " ^ M.code (#name p), blurb]
+        List.foldl (fn ((p, {area, title, blurb}), acc) =>
+                      let val row = ["[" ^ M.escape title ^ "](" ^ #rel p ^ "/README.md) " ^ M.code (#name p), blurb]
                       in if area = "" then acc else insert ((area, row), acc) end)
-                   [] pages
+                   [] describedPages
+      val libs =
+        List.mapPartial (fn ({name, dir, ...}, {area, ...}) =>
+                           if area = "" then NONE else SOME {name = name, dir = dir, area = area})
+                        describedPages
+      val dependsText = overviewDepends libs
       val occs = List.concat (List.map occurrencesOfLibrary pages)
       val (indexFiles, nav) = globalIndexPages occs
       fun section (area, rows) = "## " ^ M.escape area ^ "\n\n" ^ M.table (["Library", ""], rows)
@@ -1367,10 +1503,14 @@ struct
         ^ "directory of `lib/` with a library.build, documented from the signatures it is\n"
         ^ "built from. A program asks for one by name, `rune --library NAME`; the Basis\n"
         ^ "Library is what every program starts with.\n\n"
+        ^ "[What depends on what](depends.md)\n\n"
         ^ indexBar
         ^ String.concat (List.map section groups)
         ^ "---\n\n<sub>Generated by runedoc; do not edit.</sub>\n"
-      val allFiles = ("README.md", readmeText) :: List.map (fn (p, text) => ("index/" ^ p, text)) indexFiles
+      val allFiles =
+        ("README.md", readmeText)
+        :: ("depends.md", dependsText)
+        :: List.map (fn (p, text) => ("index/" ^ p, text)) indexFiles
       val () =
         ignore (List.foldl (fn ((path, _), seen) =>
                               let val key = String.map Char.toLower path
@@ -1387,7 +1527,7 @@ struct
                                                     " bytes; GitHub renders pages up to about " ^ Int.toString pageLimit)
                     else ()) allFiles
     in
-      {readme = readmeText, index = indexFiles}
+      {readme = readmeText, depends = dependsText, index = indexFiles}
     end
 
   (* Every anchor of a page once, and every link to a page and an anchor that
@@ -1738,20 +1878,57 @@ struct
     DocExamples.structureOf (claims, fn c : DocClaims.claim => case #status c of SOME st => st | NONE => sigStatus (#signat c))
 
   (* ---- what depends on what ---- *)
-  (* The graph the library's index records: a node is one source file, named by the
-     public modules it declares, and an edge is a `requires`. A file that
-     declares nothing public is left out, and what it needs is added to what
-     needs it, so that the graph is of the library a program sees and not of
-     the plumbing. An edge that a path already implies is left out (the
-     transitive reduction of the graph, which the load order makes acyclic):
-     that is what makes it readable, since it turns 560 requirements into 238
-     edges. The areas are those of the signatures. *)
-  fun dependsPage isPublic (env : P.env, title : string, entries : BasisManifest.entry list,
-                   areaOfModule : string -> string option) : string =
+  (* The graph the library's index records: a node is one source file (named by
+     the public modules it declares), or a merged 1-to-1 structure-signature
+     pair `Str : SIG` (or `Name` when both have the same name) when merging
+     keeps the graph acyclic, and an edge is a `requires`. A file that declares
+     nothing public is left out, and what it needs is added to what needs it,
+     so that the graph is of the library a program sees and not of the
+     plumbing. An edge that a path already implies is left out (the transitive
+     reduction of the post-merge DAG). The areas are those of the signatures. *)
+  datatype fileDecl = SigDecl of string | StrDecl of string | FunDecl of string
+
+  fun dependsPage isPublic (env : P.env, title : string, dir : string,
+                            entries : BasisManifest.entry list,
+                            modules : I.module list,
+                            claims : DocClaims.claim list,
+                            areaOfModule : string -> string option) : string =
     let
       val entries = List.filter (fn e : BasisManifest.entry => #when e <> BasisManifest.Seal) entries
-      fun isModule (n : string) = n <> "" andalso Char.isUpper (String.sub (n, 0))
       val distinct = distinctStrings
+      fun distinctInts (xs : int list) : int list =
+        let
+          val (_, revAcc) =
+            List.foldl (fn (x, (seen, acc)) =>
+                          if IntSet.member (seen, x) then (seen, acc)
+                          else (IntSet.add (seen, x), x :: acc))
+                       (IntSet.empty, []) xs
+        in List.rev revAcc end
+      val declMapRev =
+        List.foldl (fn (m, mp) =>
+                      let
+                        fun add (f, d) =
+                          let val key = P.normalise f
+                          in StringMap.insert (mp, key, d :: Option.getOpt (StringMap.find (mp, key), [])) end
+                      in
+                        case m of
+                          I.Signature r => if isPublic (#name r) then add (#file r, SigDecl (#name r)) else mp
+                        | I.Struct r => if isPublic (#name r) then add (#file r, StrDecl (#name r)) else mp
+                        | I.Functor r => if isPublic (#name r) then add (#file r, FunDecl (#name r)) else mp
+                        | I.Decl _ => mp
+                      end)
+                   StringMap.empty modules
+      val declMap = StringMap.map List.rev declMapRev
+      fun declsOf (f : string) : fileDecl list =
+        Option.getOpt (StringMap.find (declMap, P.normalise (dir ^ "/" ^ f)), [])
+      fun sigsOf (f : string) : string list =
+        List.mapPartial (fn SigDecl n => SOME n | _ => NONE) (declsOf f)
+      fun strsOf (f : string) : string list =
+        List.mapPartial (fn StrDecl n => SOME n | _ => NONE) (declsOf f)
+      fun funsOf (f : string) : string list =
+        List.mapPartial (fn FunDecl n => SOME n | _ => NONE) (declsOf f)
+      fun modulesOf (f : string) : string list =
+        List.map (fn SigDecl n => n | StrDecl n => n | FunDecl n => n) (declsOf f)
       (* every file that provides a name: `OS` is a structure and a signature,
          and a file that needs the name needs both, as the loader does *)
       val owner =
@@ -1760,11 +1937,6 @@ struct
                                     StringMap.insert (m, p, #file e :: Option.getOpt (StringMap.find (m, p), [])))
                                  m (#provides e))
                    StringMap.empty entries
-      val publicOf =
-        List.foldl (fn (e : BasisManifest.entry, m) =>
-                      StringMap.insert (m, #file e, List.filter (fn p => isModule p andalso isPublic p) (BasisManifest.public e)))
-                   StringMap.empty entries
-      fun modulesOf (f : string) = Option.getOpt (StringMap.find (publicOf, f), [])
       val needs =
         List.foldl (fn (e : BasisManifest.entry, m) =>
                       StringMap.insert (m, #file e,
@@ -1790,56 +1962,201 @@ struct
         end
       val succ = List.foldl (fn (f, m) => StringMap.insert (m, f, expand f)) StringMap.empty files
       fun succOf (f : string) = Option.getOpt (StringMap.find (succ, f), [])
-      (* every file a file needs, at any distance: computed once for each *)
-      val closures : unit StringMap.map StringMap.map ref = ref StringMap.empty
-      fun closureOf (f : string) : unit StringMap.map =
-        case StringMap.find (!closures, f) of
-          SOME m => m
-        | NONE =>
-            let
-              val m = List.foldl (fn (s, m) => StringMap.unionWith (fn _ => ()) (StringMap.insert (m, s, ()), closureOf s))
-                                 StringMap.empty (succOf f)
-            in
-              closures := StringMap.insert (!closures, f, m); m
-            end
-      fun edgesOf (f : string) : string list =
-        List.filter (fn b => not (List.exists (fn s => s <> b andalso StringMap.member (closureOf s, b)) (succOf f)))
-                    (succOf f)
-      val edges = List.concat (List.map (fn f => List.map (fn g => (f, g)) (edgesOf f)) files)
-      (* ---- the nodes ---- *)
+      val rawFileReqs = List.foldl (fn (f, n) => n + List.length (succOf f)) 0 files
+      (* ---- 1-to-1 structure-signature merging with cycle guard ---- *)
+      fun isOneToOne (strName : string, sigName : string) : bool =
+        if CharVector.exists (fn c => c = #".") strName then false
+        else
+          let
+            val sigsClaimed =
+              distinct
+                (List.mapPartial (fn c : DocClaims.claim =>
+                                    if not (#isFunctor c) andalso #name c = strName then SOME (#signat c) else NONE)
+                                 claims)
+            val claimants =
+              List.foldl (fn (c : DocClaims.claim, acc) =>
+                            if #signat c <> sigName then acc
+                            else
+                              let val k = (#isFunctor c, #name c)
+                              in if List.exists (fn k' => k' = k) acc then acc else k :: acc end)
+                         [] claims
+          in
+            sigsClaimed = [sigName] andalso claimants = [(false, strName)]
+          end
       fun areaOfFile (f : string) : string =
         case List.mapPartial areaOfModule (modulesOf f) of
           a :: _ => a
         | [] => "Not in an area"
-      (* the label of a node: the module, the modules, or the family they are *)
+      (* the label of an unmerged file: the module, the 1-to-1 same-file pair,
+         the modules, or the family they are *)
       fun labelOf (f : string) : string =
-        case modulesOf f of
-          [one] => one
-        | ms =>
-            let
-              fun prefix (p, []) = p
-                | prefix (p, m :: rest) =
-                    let
-                      fun common (i) = if i < String.size p andalso i < String.size m
-                                          andalso String.sub (p, i) = String.sub (m, i)
-                                       then common (i + 1) else i
-                    in prefix (String.substring (p, 0, common 0), rest) end
-              val p = case ms of m :: rest => prefix (m, rest) | [] => ""
-            in
-              if List.length ms >= 4 andalso String.size p >= 3
-              then p ^ "* (" ^ Int.toString (List.length ms) ^ ")"
-              else String.concatWith "<br>" ms
-            end
-      val ids = List.foldl (fn ((f, k), m) => StringMap.insert (m, f, "n" ^ Int.toString k)) StringMap.empty
-                           (ListPair.zip (files, List.tabulate (List.length files, fn k => k)))
-      fun idOf (f : string) = Option.getOpt (StringMap.find (ids, f), "n")
-      (* a file that declares only signatures: every name it declares is in capitals *)
+        case (sigsOf f, strsOf f, funsOf f) of
+          ([sigName], [strName], []) =>
+            if isOneToOne (strName, sigName) then
+              if strName = sigName then strName else strName ^ " : " ^ sigName
+            else
+              String.concatWith "<br>" (modulesOf f)
+        | _ =>
+            (case modulesOf f of
+               [one] => one
+             | ms =>
+                 let
+                   fun prefix (p, []) = p
+                     | prefix (p, m :: rest) =
+                         let
+                           fun common (i) = if i < String.size p andalso i < String.size m
+                                               andalso String.sub (p, i) = String.sub (m, i)
+                                            then common (i + 1) else i
+                         in prefix (String.substring (p, 0, common 0), rest) end
+                   val p = case ms of m :: rest => prefix (m, rest) | [] => ""
+                 in
+                   if List.length ms >= 4 andalso String.size p >= 3
+                   then p ^ "* (" ^ Int.toString (List.length ms) ^ ")"
+                   else String.concatWith "<br>" ms
+                 end)
       fun isSignatureFile (f : string) =
-        List.all (fn n => not (CharVector.exists Char.isLower n)) (modulesOf f)
-      fun node (f : string) =
-        "  " ^ idOf f ^ (if isSignatureFile f then "([\"" ^ labelOf f ^ "\"])" else "[\"" ^ labelOf f ^ "\"]")
-      val areas = distinct (List.map areaOfFile files)
-      fun filesOf (a : string) = List.filter (fn f => areaOfFile f = a) files
+        not (List.null (sigsOf f)) andalso List.null (strsOf f) andalso List.null (funsOf f)
+      val fileIdxMap =
+        List.foldl (fn ((f, k), m) => StringMap.insert (m, f, k))
+                   StringMap.empty
+                   (ListPair.zip (files, List.tabulate (List.length files, fn k => k)))
+      fun fileIdx (f : string) = StringMap.find (fileIdxMap, f)
+      type gnode = {id : int, pos : int, label : string, area : string, isSig : bool}
+      val initNodeMap =
+        List.foldl (fn ((f, k), m) =>
+                      IntMap.insert (m, k,
+                                     {id = k, pos = k, label = labelOf f,
+                                      area = areaOfFile f, isSig = isSignatureFile f}))
+                   IntMap.empty
+                   (ListPair.zip (files, List.tabulate (List.length files, fn k => k)))
+      val initAdjMap =
+        List.foldl (fn ((f, k), m) =>
+                      IntMap.insert (m, k, distinctInts (List.mapPartial fileIdx (succOf f))))
+                   IntMap.empty
+                   (ListPair.zip (files, List.tabulate (List.length files, fn k => k)))
+      val sigFilesByName =
+        List.foldl (fn (f, m) =>
+                      case (sigsOf f, strsOf f, funsOf f) of
+                        ([sigName], [], []) =>
+                          StringMap.insert (m, sigName, Option.getOpt (StringMap.find (m, sigName), []) @ [f])
+                      | _ => m)
+                   StringMap.empty files
+      val candidates =
+        let
+          val raw =
+            List.concat
+              (List.mapPartial
+                 (fn fStr =>
+                    case (sigsOf fStr, strsOf fStr, funsOf fStr) of
+                      ([], [strName], []) =>
+                        let
+                          val sigNames =
+                            distinct
+                              (List.mapPartial (fn c : DocClaims.claim =>
+                                                  if not (#isFunctor c) andalso #name c = strName
+                                                  then SOME (#signat c) else NONE)
+                                               claims)
+                        in
+                          case sigNames of
+                            [sigName] =>
+                              if not (isOneToOne (strName, sigName)) then NONE
+                              else
+                                SOME
+                                  (List.mapPartial
+                                     (fn fSig =>
+                                        if fStr <> fSig andalso areaOfFile fStr = areaOfFile fSig then
+                                          (case (fileIdx fStr, fileIdx fSig) of
+                                             (SOME iStr, SOME iSig) => SOME (iStr, iSig, strName, sigName)
+                                           | _ => NONE)
+                                        else NONE)
+                                     (Option.getOpt (StringMap.find (sigFilesByName, sigName), [])))
+                          | _ => NONE
+                        end
+                    | _ => NONE)
+                 files)
+        in
+          sort (fn ((u1, v1, _, _), (u2, v2, _, _)) =>
+                  let val (m1, m2) = (Int.min (u1, v1), Int.min (u2, v2))
+                  in
+                    m1 < m2 orelse (m1 = m2 andalso (u1 < u2 orelse (u1 = u2 andalso v1 < v2)))
+                  end)
+               raw
+        end
+      fun wouldCreateCycle (adjM : int list IntMap.map, u : int, v : int) : bool =
+        let
+          fun adjOfM k = Option.getOpt (IntMap.find (adjM, k), [])
+          fun reachFrom (start : int) : IntSet.set =
+            let
+              fun dfs ([], seen) = seen
+                | dfs (x :: xs, seen) =
+                    if IntSet.member (seen, x) then dfs (xs, seen)
+                    else dfs (adjOfM x @ xs, IntSet.add (seen, x))
+            in
+              dfs (adjOfM start, IntSet.empty)
+            end
+        in
+          List.exists (fn w => w <> v andalso IntSet.member (reachFrom w, v)) (adjOfM u)
+          orelse List.exists (fn w => w <> u andalso IntSet.member (reachFrom w, u)) (adjOfM v)
+        end
+      val (nodeMap, adjMap) =
+        List.foldl (fn ((iStr, iSig, strName, sigName), (nodesM, adjM)) =>
+                      case (IntMap.find (nodesM, iStr), IntMap.find (nodesM, iSig)) of
+                        (SOME nStr, SOME nSig) =>
+                          if wouldCreateCycle (adjM, iStr, iSig) then (nodesM, adjM)
+                          else
+                            let
+                              val keepId = if #pos nStr <= #pos nSig then iStr else iSig
+                              val dropId = if keepId = iStr then iSig else iStr
+                              val mergedLabel = if strName = sigName then strName else strName ^ " : " ^ sigName
+                              val mergedNode =
+                                {id = keepId, pos = Int.min (#pos nStr, #pos nSig),
+                                 label = mergedLabel, area = #area nSig, isSig = false}
+                              val nodesM' = IntMap.insert (IntMap.remove (nodesM, dropId), keepId, mergedNode)
+                              fun adjOfM k = Option.getOpt (IntMap.find (adjM, k), [])
+                              val mergedSucc =
+                                distinctInts (List.filter (fn x => x <> iStr andalso x <> iSig)
+                                                          (adjOfM iStr @ adjOfM iSig))
+                              val adjM1 = IntMap.insert (IntMap.remove (adjM, dropId), keepId, mergedSucc)
+                              val adjM' =
+                                IntMap.mapi (fn (k, xs) =>
+                                               if k = keepId then xs
+                                               else distinctInts (List.map (fn x => if x = dropId then keepId else x) xs))
+                                            adjM1
+                            in
+                              (nodesM', adjM')
+                            end
+                      | _ => (nodesM, adjM))
+                   (initNodeMap, initAdjMap) candidates
+      val nodes = sort (fn (a : gnode, b : gnode) => #pos a < #pos b) (IntMap.values nodeMap)
+      fun succOf (nid : int) = Option.getOpt (IntMap.find (adjMap, nid), [])
+      (* every node a node needs, at any distance: computed once for each *)
+      val closures : IntSet.set IntMap.map ref = ref IntMap.empty
+      fun closureOf (nid : int) : IntSet.set =
+        case IntMap.find (!closures, nid) of
+          SOME s => s
+        | NONE =>
+            let
+              val s = List.foldl (fn (c, acc) => IntSet.union (IntSet.add (acc, c), closureOf c))
+                                 IntSet.empty (succOf nid)
+            in
+              closures := IntMap.insert (!closures, nid, s); s
+            end
+      fun edgesOf (nid : int) : int list =
+        List.filter (fn b => not (List.exists (fn s => s <> b andalso IntSet.member (closureOf s, b)) (succOf nid)))
+                    (succOf nid)
+      val edges = List.concat (List.map (fn nd : gnode => List.map (fn g => (#id nd, g)) (edgesOf (#id nd))) nodes)
+      (* ---- the nodes ---- *)
+      val ids =
+        List.foldl (fn ((nd : gnode, k), m) => IntMap.insert (m, #id nd, "n" ^ Int.toString k))
+                   IntMap.empty
+                   (ListPair.zip (nodes, List.tabulate (List.length nodes, fn k => k)))
+      fun idOf (nid : int) = Option.getOpt (IntMap.find (ids, nid), "n")
+      fun areaOfNode (nid : int) =
+        case IntMap.find (nodeMap, nid) of SOME nd => #area nd | NONE => "Not in an area"
+      fun node (nd : gnode) =
+        "  " ^ idOf (#id nd) ^ (if #isSig nd then "([\"" ^ #label nd ^ "\"])" else "[\"" ^ #label nd ^ "\"]")
+      val areas = distinct (List.map #area nodes)
+      fun nodesOf (a : string) = List.filter (fn nd : gnode => #area nd = a) nodes
       fun mermaid (lines : string list) : string =
         "```mermaid\n" ^ String.concatWith "\n" lines ^ "\n```\n\n"
       (* ---- the areas ---- *)
@@ -1848,7 +2165,7 @@ struct
       fun areaId (a : string) = Option.getOpt (StringMap.find (areaIds, a), "a")
       val areaEdges =
         List.foldl (fn ((f, g), acc) =>
-                      let val (a, b) = (areaOfFile f, areaOfFile g)
+                      let val (a, b) = (areaOfNode f, areaOfNode g)
                       in
                         if a = b then acc
                         else
@@ -1863,16 +2180,20 @@ struct
                            areaEdges
       fun areaGraph () =
         mermaid (["flowchart LR"]
-                 @ List.map (fn a => "  " ^ areaId a ^ "[\"" ^ a ^ "<br>(" ^ Int.toString (List.length (filesOf a)) ^ ")\"]") areas
+                 @ List.map (fn a => "  " ^ areaId a ^ "[\"" ^ a ^ "<br>(" ^ Int.toString (List.length (nodesOf a)) ^ ")\"]") areas
                  @ List.map (fn (a, b, n) => "  " ^ areaId a ^ " -- " ^ Int.toString n ^ " --> " ^ areaId b) areaEdges)
       fun areaSection (a : string) =
         let
-          val here = filesOf a
-          fun inside f = areaOfFile f = a
-          val inner = List.concat (List.map (fn f => List.mapPartial (fn g => if inside g then SOME (f, g) else NONE) (edgesOf f)) here)
+          val here = nodesOf a
+          fun inside nid = areaOfNode nid = a
+          val inner =
+            List.concat (List.map (fn nd : gnode =>
+                                     List.mapPartial (fn g => if inside g then SOME (#id nd, g) else NONE)
+                                                     (edgesOf (#id nd)))
+                                  here)
           val outward =
-            List.foldl (fn ((f, g), acc) =>
-                          let val b = areaOfFile g
+            List.foldl (fn ((_, g), acc) =>
+                          let val b = areaOfNode g
                           in
                             if b = a then acc
                             else
@@ -1880,7 +2201,7 @@ struct
                                 SOME _ => List.map (fn (b', n) => if b' = b then (b', n + 1) else (b', n)) acc
                               | NONE => acc @ [(b, 1)]
                           end)
-                       [] (List.concat (List.map (fn f => List.map (fn g => (f, g)) (edgesOf f)) here))
+                       [] (List.concat (List.map (fn nd : gnode => List.map (fn g => (#id nd, g)) (edgesOf (#id nd))) here))
         in
           "## " ^ M.escape a ^ "\n\n"
           ^ mermaid (["flowchart TD"]
@@ -1894,23 +2215,25 @@ struct
     in
       "# What depends on what\n\n"
       ^ "[" ^ M.escape title ^ "](README.md)\n\n"
-      ^ "A node is one file of the library, named by the modules it declares; a family of structures that\n"
-      ^ "one file declares, such as the five of `Int8`, is one node. An arrow from one node to another\n"
-      ^ "means that the first needs the second to compile, as the library's index records it. An arrow\n"
-      ^ "that a path of other arrows already implies is left out, so that what is left is the shape of the\n"
-      ^ "library and not a wall of lines: the "
-      ^ Int.toString (List.foldl (fn (f, n) => n + List.length (succOf f)) 0 files) ^ " requirements between the "
-      ^ Int.toString (List.length files) ^ " files become " ^ Int.toString (List.length edges) ^ " arrows.\n"
-      ^ "The order in which the library loads its files makes the graph acyclic: every arrow points at a\n"
-      ^ "file that is compiled earlier.\n\n"
-      ^ "A rounded node declares signatures, a square one structures. The library writes its structures\n"
-      ^ "first and the signatures of the specification after them, so an arrow from a signature to a\n"
+      ^ "A node is a source file of the library (named by the modules it declares, or a family such as the\n"
+      ^ "five of `Int8`), with a structure and the sole signature it implements merged into one node\n"
+      ^ "`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.\n"
+      ^ "An arrow from one node to another means that the first needs the second to compile, as the\n"
+      ^ "library's index records it. An arrow that a path of other arrows already implies is left out, so\n"
+      ^ "that what is left is the shape of the library and not a wall of lines: the "
+      ^ Int.toString rawFileReqs ^ " requirements across "
+      ^ Int.toString (List.length files) ^ " files become "
+      ^ Int.toString (List.length nodes) ^ " nodes and "
+      ^ Int.toString (List.length edges) ^ " arrows.\n"
+      ^ "The graph is acyclic.\n\n"
+      ^ "A square node is a structure, a functor, or a merged structure-signature pair; a rounded node\n"
+      ^ "is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a\n"
       ^ "structure means that the signature's text names that structure's types, as `STREAM_IO` names\n"
-      ^ "those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which\n"
-      ^ "is no part of this graph.\n\n"
+      ^ "those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this\n"
+      ^ "graph.\n\n"
       ^ "## The areas\n\n"
-      ^ "How the areas of the library rest on each other; the number on an arrow is how many files of the\n"
-      ^ "one need a file of the other.\n\n"
+      ^ "How the areas rest on each other; the number on an arrow is how many nodes of the one need a\n"
+      ^ "node of the other.\n\n"
       ^ areaGraph ()
       ^ String.concat (List.map areaSection areas)
       ^ "---\n\n<sub>Generated by runedoc from the library's index; do not edit.</sub>\n"
@@ -2460,7 +2783,7 @@ struct
         :: ("structures.md",
             structuresPage (env "", title, modules, sigStatus, indexRows,
                             Option.map DocElab.namesOf elaborated, basisLibrary))
-        :: ("depends.md", dependsPage isPublic (env "", title, DocElab.entriesOf dir, areaOfModule))
+        :: ("depends.md", dependsPage isPublic (env "", title, dir, DocElab.entriesOf dir, modules, claims, areaOfModule))
         :: ("exceptions.md", exceptionsPage (env "", title, sigs))
         :: ("notes.tsv", DocNotes.tsv labels notes)
         :: ("members.json", membersIndex isPublic (sigs, sort (fn (a : DocClaims.claim, b : DocClaims.claim) =>
