@@ -192,38 +192,46 @@ struct
       fun backSub c =
         if c < 0 then ()
         else
-          (case Array.sub (pivots, c) of
-             NONE => ()
-           | SOME (_, pRow) =>
-               let
-                 fun elimUpper r =
-                   if r >= c then ()
-                   else
-                     (case Array.sub (pivots, r) of
-                        NONE => ()
-                      | SOME (_, rRow) =>
-                          let
-                            val factor = Array.sub (rRow, c)
-                          in
-                            if factor = zeroI then ()
-                            else
-                              let
-                                fun upd j =
-                                  if j >= n then ()
+          let
+            val () =
+              case Array.sub (pivots, c) of
+                NONE => ()
+              | SOME (_, pRow) =>
+                  let
+                    fun elimUpper r =
+                      if r >= c then ()
+                      else
+                        let
+                          val () =
+                            case Array.sub (pivots, r) of
+                              NONE => ()
+                            | SOME (_, rRow) =>
+                                let
+                                  val factor = Array.sub (rRow, c)
+                                in
+                                  if factor = zeroI then ()
                                   else
-                                    (Array.update (rRow, j,
-                                       IntInf.mod (IntInf.- (Array.sub (rRow, j),
-                                         IntInf.* (factor, Array.sub (pRow, j))), p));
-                                     upd (j + 1))
-                              in
-                                upd c
-                              end
-                          end;
-                      elimUpper (r + 1))
-               in
-                 elimUpper 0
-               end;
-           backSub (c - 1))
+                                    let
+                                      fun upd j =
+                                        if j >= n then ()
+                                        else
+                                          (Array.update (rRow, j,
+                                             IntInf.mod (IntInf.- (Array.sub (rRow, j),
+                                               IntInf.* (factor, Array.sub (pRow, j))), p));
+                                           upd (j + 1))
+                                    in
+                                      upd c
+                                    end
+                                end
+                        in
+                          elimUpper (r + 1)
+                        end
+                  in
+                    elimUpper 0
+                  end
+          in
+            backSub (c - 1)
+          end
       val () = backSub (n - 1)
       fun collectFree (c, acc) =
         if c >= n then List.rev acc

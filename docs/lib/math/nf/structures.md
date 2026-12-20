@@ -18,6 +18,7 @@ the signature names and no others.
 | [`Ideal`](str/Ideal.md) | :> | [`IDEAL`](sig/IDEAL.md) |  |  | [lib/math/nf/ideal.sml](../../../../lib/math/nf/ideal.sml) |
 | [`Nf`](str/Nf.md) | :> | [`NF`](sig/NF.md) |  |  | [lib/math/nf/nf.sml](../../../../lib/math/nf/nf.sml) |
 | [`QuadField`](str/QuadField.md) | :> | [`QUAD_FIELD`](sig/QUAD_FIELD.md) |  |  | [lib/math/nf/quad\_field.sml](../../../../lib/math/nf/quad_field.sml) |
+| [`Rnf`](str/Rnf.md) | :> | [`RNF`](sig/RNF.md) |  |  | [lib/math/nf/rnf.sml](../../../../lib/math/nf/rnf.sml) |
 | [`Thue`](str/Thue.md) | :> | [`THUE`](sig/THUE.md) |  |  | [lib/math/nf/thue.sml](../../../../lib/math/nf/thue.sml) |
 
 ---

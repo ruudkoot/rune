@@ -200,38 +200,46 @@ struct
       fun backSub c =
         if c < 0 then ()
         else
-          (case Array.sub (pivots, c) of
-             NONE => ()
-           | SOME (_, pRow) =>
-               let
-                 fun elimUpper r =
-                   if r >= c then ()
-                   else
-                     (case Array.sub (pivots, r) of
-                        NONE => ()
-                      | SOME (_, rRow) =>
-                          let
-                            val factor = Array.sub (rRow, c)
-                          in
-                            if factor <> zeroI then
-                              let
-                                fun upd j =
-                                  if j >= n then ()
-                                  else
-                                    (Array.update (rRow, j,
-                                       IntInf.mod (IntInf.- (Array.sub (rRow, j),
-                                         IntInf.* (factor, Array.sub (pRow, j))), p));
-                                     upd (j + 1))
-                              in
-                                upd c
-                              end
-                            else ();
-                            elimUpper (r + 1)
-                          end)
-               in
-                 elimUpper 0
-               end;
-           backSub (c - 1))
+          let
+            val () =
+              case Array.sub (pivots, c) of
+                NONE => ()
+              | SOME (_, pRow) =>
+                  let
+                    fun elimUpper r =
+                      if r >= c then ()
+                      else
+                        let
+                          val () =
+                            case Array.sub (pivots, r) of
+                              NONE => ()
+                            | SOME (_, rRow) =>
+                                let
+                                  val factor = Array.sub (rRow, c)
+                                in
+                                  if factor <> zeroI then
+                                    let
+                                      fun upd j =
+                                        if j >= n then ()
+                                        else
+                                          (Array.update (rRow, j,
+                                             IntInf.mod (IntInf.- (Array.sub (rRow, j),
+                                               IntInf.* (factor, Array.sub (pRow, j))), p));
+                                           upd (j + 1))
+                                    in
+                                      upd c
+                                    end
+                                  else ()
+                                end
+                        in
+                          elimUpper (r + 1)
+                        end
+                  in
+                    elimUpper 0
+                  end
+          in
+            backSub (c - 1)
+          end
       val () = backSub (n - 1)
       fun collectFree (c, acc) =
         if c >= n then List.rev acc
@@ -1158,73 +1166,79 @@ struct
                 val proj = List.map (fn u => mulA (u, idem)) basis
                 val pivIdx = firstNzIdx idem
                 val invPiv = invMod (Vector.sub (idem, pivIdx), p)
-                fun findNonScalar [] = NONE
-                  | findNonScalar (u :: rest) =
-                      let
-                        val c = IntInf.mod (IntInf.* (Vector.sub (u, pivIdx), invPiv), p)
-                        val isScalar =
-                          (u = Vector.map (fn x => IntInf.mod (IntInf.* (c, x), p)) idem)
-                      in
-                        if isScalar then findNonScalar rest else SOME u
-                      end
+                fun isNonScalar u =
+                  let
+                    val c = IntInf.mod (IntInf.* (Vector.sub (u, pivIdx), invPiv), p)
+                  in
+                    not (u = Vector.map (fn x => IntInf.mod (IntInf.* (c, x), p)) idem)
+                  end
+                fun trySplit [] = [idem]
+                  | trySplit (u :: rest) =
+                      if not (isNonScalar u) then trySplit rest
+                      else
+                        let
+                          fun findMinPoly (d, pows) =
+                            let
+                              val rows = List.tabulate (dimA, fn rowIdx =>
+                                Array.tabulate (d + 1, fn colIdx =>
+                                  Vector.sub (List.nth (pows, colIdx), rowIdx)))
+                              val ker = fpNullspaceFromRows (d + 1, rows, p)
+                            in
+                              case ker of
+                                kVec :: _ => IntPoly.fromCoeffs kVec
+                              | [] => findMinPoly (d + 1, pows @ [mulA (List.last pows, u)])
+                            end
+                          val minP = findMinPoly (1, [idem, u])
+                          val (_, facs) = PolyCtx.factorModPrime (p, minP)
+                        in
+                          if List.length facs <= 1 then trySplit rest
+                          else
+                            let
+                              fun evalPolyA (g : IntPoly.t, x : IntInf.int vector)
+                                    : IntInf.int vector =
+                                let
+                                  val dg = IntPoly.degree g
+                                  fun horner (i, acc) =
+                                    if i < 0 then acc
+                                    else
+                                      let
+                                        val ci = Vector.map (fn v =>
+                                          IntInf.mod (IntInf.* (IntPoly.coeff (g, i), v), p)) idem
+                                        val prod = mulA (acc, x)
+                                        val next = Vector.tabulate (dimA, fn m =>
+                                          IntInf.mod (IntInf.+ (Vector.sub (prod, m),
+                                                                Vector.sub (ci, m)), p))
+                                      in
+                                        horner (i - 1, next)
+                                      end
+                                in
+                                  if dg < 0 then Vector.tabulate (dimA, fn _ => zeroI)
+                                  else horner (dg, Vector.tabulate (dimA, fn _ => zeroI))
+                                end
+                              val ff1 = FiniteField.init (p, 1)
+                              val ff1Ctx = FiniteField.fieldCtx ff1
+                              val subIdems = List.map (fn (fi, _) =>
+                                let
+                                  val (gi, _) = intPolyDivRemModP (minP, fi, p)
+                                  val {u = hiVec, ...} = PolyCtx.gcdExt ff1Ctx
+                                    (Vector.tabulate (IntPoly.degree gi + 1, fn i =>
+                                       FiniteField.ofInt (ff1, IntPoly.coeff (gi, i))),
+                                     Vector.tabulate (IntPoly.degree fi + 1, fn i =>
+                                       FiniteField.ofInt (ff1, IntPoly.coeff (fi, i))))
+                                  val hi = IntPoly.fromCoeffs (Vector.map (fn c =>
+                                    let val cs = FiniteField.toCoeffs (ff1, c) in
+                                      if Vector.length cs = 0 then zeroI else Vector.sub (cs, 0)
+                                    end) hiVec)
+                                  val (_, eiPoly) = intPolyDivRemModP (IntPoly.mul (gi, hi), minP, p)
+                                in
+                                  evalPolyA (eiPoly, u)
+                                end) facs
+                            in
+                              List.concat (List.map (fn subE => splitIdempotents (subE, proj)) subIdems)
+                            end
+                        end
               in
-                case findNonScalar proj of
-                  NONE => [idem]
-                | SOME u =>
-                    let
-                      fun findMinPoly (d, pows) =
-                        let
-                          val rows = List.tabulate (dimA, fn rowIdx =>
-                            Array.tabulate (d + 1, fn colIdx =>
-                              Vector.sub (List.nth (pows, colIdx), rowIdx)))
-                          val ker = fpNullspaceFromRows (d + 1, rows, p)
-                        in
-                          case ker of
-                            kVec :: _ => IntPoly.fromCoeffs kVec
-                          | [] => findMinPoly (d + 1, pows @ [mulA (List.last pows, u)])
-                        end
-                      val minP = findMinPoly (1, [idem, u])
-                      val (_, facs) = PolyCtx.factorModPrime (p, minP)
-                      fun evalPolyA (g : IntPoly.t, x : IntInf.int vector) : IntInf.int vector =
-                        let
-                          val dg = IntPoly.degree g
-                          fun horner (i, acc) =
-                            if i < 0 then acc
-                            else
-                              let
-                                val ci = Vector.map (fn v =>
-                                  IntInf.mod (IntInf.* (IntPoly.coeff (g, i), v), p)) idem
-                                val prod = mulA (acc, x)
-                                val next = Vector.tabulate (dimA, fn m =>
-                                  IntInf.mod (IntInf.+ (Vector.sub (prod, m), Vector.sub (ci, m)), p))
-                              in
-                                horner (i - 1, next)
-                              end
-                        in
-                          if dg < 0 then Vector.tabulate (dimA, fn _ => zeroI)
-                          else horner (dg, Vector.tabulate (dimA, fn _ => zeroI))
-                        end
-                      val ff1 = FiniteField.init (p, 1)
-                      val ff1Ctx = FiniteField.fieldCtx ff1
-                      val subIdems = List.map (fn (fi, _) =>
-                        let
-                          val (gi, _) = intPolyDivRemModP (minP, fi, p)
-                          val {u = hiVec, ...} = PolyCtx.gcdExt ff1Ctx
-                            (Vector.tabulate (IntPoly.degree gi + 1, fn i =>
-                               FiniteField.ofInt (ff1, IntPoly.coeff (gi, i))),
-                             Vector.tabulate (IntPoly.degree fi + 1, fn i =>
-                               FiniteField.ofInt (ff1, IntPoly.coeff (fi, i))))
-                          val hi = IntPoly.fromCoeffs (Vector.map (fn c =>
-                            let val cs = FiniteField.toCoeffs (ff1, c) in
-                              if Vector.length cs = 0 then zeroI else Vector.sub (cs, 0)
-                            end) hiVec)
-                          val (_, eiPoly) = intPolyDivRemModP (IntPoly.mul (gi, hi), minP, p)
-                        in
-                          evalPolyA (eiPoly, u)
-                        end) facs
-                    in
-                      List.concat (List.map (fn subE => splitIdempotents (subE, proj)) subIdems)
-                    end
+                trySplit proj
               end
             val idems = splitIdempotents (oneA, frobSub)
             fun idemToPrime (idem : IntInf.int vector) : Nf.prime_ideal =

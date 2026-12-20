@@ -49,6 +49,16 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
 - [`Thue`](str/Thue.md) ([`THUE`](sig/THUE.md)): Thue Diophantine equation solver `F(x, y) = a` (`init`,
   `status`, `solve`) using Baker-Matveev linear forms in logarithms,
   Bilu-Hanrot LLL reduction, binary quadratic forms, and resultant elimination.
+- [`Rnf`](str/Rnf.md) ([`RNF`](sig/RNF.md)): Relative number field extensions `L / K` and Dedekind
+  pseudo-matrices (`nfHnf`, `nfHnfMod`, `nfSnf`, `nfDetInt`), relative orders,
+  pseudo-bases and Steinitz classes (`init`, `equation`, `pseudoBasis`,
+  `steinitz`, `isFree`, `basis`, `hnfBasis`, `disc`, `det`, `dedekind`),
+  abelianity, Artin conductors, local cyclotomicity, Kummer extensions, and
+  relative norm groups/equations (`isAbelian`, `conductor`, `isLocalCyclo`,
+  `kummer`, `normGroup`, `isNormInit`, `isNorm`), relative element and ideal
+  arithmetic (`elt*`, `algToBasis`, `basisToAlg`, `charPoly`, `ideal*`), and
+  relative polynomial/Gram reduction (`polRed`, `polRedAbs`, `polRedBest`,
+  `lllGram`).
 
 \#\# Quick start
 
@@ -78,6 +88,7 @@ val sols = Thue.solve (th, IntInf.fromInt 1, NONE)
 | [`IDEAL`](sig/IDEAL.md) | Fractional and integral ideals of `O_K`: HNF and two-element forms, arithmetic, prime decomposition, CRT, `(O_K / I)^*`, Galois inertia, and enumeration. |
 | [`NF`](sig/NF.md) | Algebraic number fields `K = Q[x]/(T(x))`: maximal orders, discriminants, `polred*` reduction, element arithmetic, `modpr`, factoring, and subfields. |
 | [`QUAD_FIELD`](sig/QUAD_FIELD.md) | Specialized quadratic number field operations: discriminants, fundamental units, regulators, class groups via binary quadratic forms, Hilbert class fields, and ray class fields of quadratic fields. |
+| [`RNF`](sig/RNF.md) | Relative number field extensions `L / K` and Dedekind pseudo-matrices: HNF/SNF over `O_K`, pseudo-bases, Steinitz classes, relative discriminants, conductors, Kummer extensions, relative norm equations, and relative ideal arithmetic. |
 | [`THUE`](sig/THUE.md) | Thue Diophantine equation solver `F(x, y) = a` (`deg F >= 3`, irreducible) using Baker's linear forms in logarithms, Bilu-Hanrot reduction, LLL, and [`Bnf`](str/Bnf.md) unit/norm computations. |
 
 ---

@@ -1362,6 +1362,43 @@ struct
       verifyTwoElt ("QS5-pr5^12", kS5, modS5Pow12)
     end
 
+  fun testRegPrimeDecSqrtM23Zeta3 () =
+    let
+      (* Q(sqrt(-23), zeta_3): x^4 - x^3 - 5*x^2 - 6*x + 36, index = 30 *)
+      val pSqrtM23Zeta3 = intPoly [36, ~6, ~5, ~1, 1]
+      val k = Nf.init {poly = pSqrtM23Zeta3, prec = 128, partialMaxOrder = false}
+
+      fun checkP (pInt : int) =
+        let
+          val p = z pInt
+          val tag = "M23Z3-p" ^ Int.toString pInt
+          val prs = Ideal.primeDec (k, p, NONE)
+          val sumEF = List.foldl (fn (pr, acc) => acc + #e pr * #f pr) 0 prs
+          val pIdl = Ideal.fromInt (k, p)
+          val recon = Ideal.factorBack (k,
+            List.map (fn pr => (Ideal.fromPrime (k, pr), #e pr)) prs)
+          fun allDistinct [] = true
+            | allDistinct (x :: xs) =
+                not (List.exists (fn y => y = x) xs) andalso allDistinct xs
+          val primeIdls = List.map (fn pr => Ideal.fromPrime (k, pr)) prs
+        in
+          Expect.eq Int.toString (tag ^ "-sum-ef", 4, fn () => sumEF);
+          Expect.that (tag ^ "-distinct-primes", allDistinct primeIdls);
+          Expect.that (tag ^ "-recon-p*OK", recon = pIdl);
+          Expect.that (tag ^ "-all-isMaximal",
+            List.all (fn pr =>
+              case Ideal.isMaximal (k, Ideal.fromPrime (k, pr)) of
+                NONE => false
+              | SOME pr2 => primeIdealEq (k, pr, pr2)) prs);
+          Expect.that (tag ^ "-all-valAt-p",
+            List.all (fn pr => Ideal.valAt (k, pIdl, pr) = #e pr) prs)
+        end
+    in
+      Expect.eq Int.toString ("M23Z3-deg", 4, fn () => Nf.degree k);
+      Expect.eq IntInf.toString ("M23Z3-index-30", z 30, fn () => Nf.index k);
+      List.app checkP [2, 3, 5, 7, 23]
+    end
+
   val tests =
     Test.describe "math/nf/ideal"
       [Test.it "construction-and-inspection" testConstructionAndInspection,
@@ -1375,7 +1412,8 @@ struct
        Test.it "enumeration" testEnumeration,
        Test.it "errors" testErrors,
        Test.it "reg-large-crt-and-star" testRegLargeCrtAndStar,
-       Test.it "reg-addToOne-zero-and-twoElt" testRegAddToOneZeroAndTwoElt]
+       Test.it "reg-addToOne-zero-and-twoElt" testRegAddToOneZeroAndTwoElt,
+       Test.it "reg-primeDec-sqrtm23-zeta3" testRegPrimeDecSqrtM23Zeta3]
 end
 
 structure IdealTestMain =

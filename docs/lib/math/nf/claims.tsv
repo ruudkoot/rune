@@ -3,9 +3,11 @@ BNF	signature			required	declared	lib/math/nf/bnf_sig.sml
 IDEAL	signature			required	declared	lib/math/nf/ideal_sig.sml
 NF	signature			required	declared	lib/math/nf/nf_sig.sml
 QUAD_FIELD	signature			required	declared	lib/math/nf/quad_field_sig.sml
+RNF	signature			required	declared	lib/math/nf/rnf_sig.sml
 THUE	signature			required	declared	lib/math/nf/thue_sig.sml
 Bnf	structure	BNF		required	ascribed	lib/math/nf/bnf.sml
 Ideal	structure	IDEAL		required	ascribed	lib/math/nf/ideal.sml
 Nf	structure	NF		required	ascribed	lib/math/nf/nf.sml
 QuadField	structure	QUAD_FIELD		required	ascribed	lib/math/nf/quad_field.sml
+Rnf	structure	RNF		required	ascribed	lib/math/nf/rnf.sml
 Thue	structure	THUE		required	ascribed	lib/math/nf/thue.sml

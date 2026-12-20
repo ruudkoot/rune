@@ -1081,6 +1081,376 @@
     }
    ]
   },
+  "RNF": {
+   "doc": "Relative number field extensions `L / K` and Dedekind pseudo-matrices:\nHNF/SNF over `O_K`, pseudo-bases, Steinitz classes, relative discriminants,\nconductors, Kummer extensions, relative norm equations, and relative ideal\narithmetic.\n\n**Equivalents** PARI/GP `nfhnf`, `nfhnfmod`, `nfsnf`, `nfdetint`, `rnfinit`,\n`rnfequation`, `rnfbasis`, `rnfhnfbasis`, `rnfpseudobasis`, `rnfsteinitz`,\n`rnfdisc`, `rnfdet`, `rnfdedekind`, `rnfconductor`, `rnfisabelian`,\n`rnfisfree`, `rnfislocalcyclo`, `rnfkummer`, `rnfisnorminit`, `rnfisnorm`,\n`rnfnormgroup`, `rnfeltabstorel`, `rnfeltreltoabs`, `rnfeltup`, `rnfeltdown`,\n`rnfeltnorm`, `rnfelttrace`, `rnfalgtobasis`, `rnfbasistoalg`, `rnfcharpoly`,\n`rnfidealabstorel`, `rnfidealreltoabs`, `rnfidealup`, `rnfidealdown`,\n`rnfidealhnf`, `rnfidealmul`, `rnfidealfactor`, `rnfidealprimedec`,\n`rnfidealnormabs`, `rnfidealnormrel`, `rnfidealtwoelt`, `rnfpolred`,\n`rnfpolredabs`, `rnfpolredbest`, `rnflllgram`.\n\n",
+   "page": "sig/RNF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Relative extension `L = K[y]/(P(y))` over base number field `K`.\n\n",
+     "page": "sig/RNF.md#type-t"
+    },
+    {
+     "kind": "eqtype",
+     "name": "rel_elt",
+     "spec": "eqtype rel_elt",
+     "doc": "Element of `L` in relative `O_K`\\-pseudo-basis or polynomial coordinates.\n\n",
+     "page": "sig/RNF.md#type-rel_elt"
+    },
+    {
+     "kind": "type",
+     "name": "pseudo_mat",
+     "spec": "type pseudo_mat = {\n  mat : Nf.elt vector vector,\n  ideals : Ideal.t vector\n}",
+     "doc": "Dedekind pseudo-matrix `(A, [I_1, ..., I_m])` over `O_K`.\n\n",
+     "page": "sig/RNF.md#type-pseudo_mat"
+    },
+    {
+     "kind": "type",
+     "name": "rel_ideal",
+     "spec": "type rel_ideal = pseudo_mat",
+     "doc": "Relative fractional ideal of `O_L` as a pseudo-matrix over `O_K`.\n\n",
+     "page": "sig/RNF.md#type-rel_ideal"
+    },
+    {
+     "kind": "type",
+     "name": "norm_ctx",
+     "spec": "type norm_ctx",
+     "doc": "Precomputed norm-equation context for `L / K` (`rnfisnorminit`).\n\n",
+     "page": "sig/RNF.md#type-norm_ctx"
+    },
+    {
+     "kind": "val",
+     "name": "nfHnf",
+     "spec": "val nfHnf : Nf.t * pseudo_mat -> pseudo_mat",
+     "doc": "`nfHnf (k, pm)` computes the Hermite Normal Form of pseudo-matrix `pm` over `O_K`.\n\n**Equivalents** PARI/GP `nfhnf`.\n\n",
+     "page": "sig/RNF.md#val-nfhnf"
+    },
+    {
+     "kind": "val",
+     "name": "nfHnfMod",
+     "spec": "val nfHnfMod : Nf.t * pseudo_mat * Ideal.t -> pseudo_mat",
+     "doc": "`nfHnfMod (k, pm, detIdeal)` computes modular HNF of `pm` given a multiple `detIdeal` of its determinant ideal.\n\n**Equivalents** PARI/GP `nfhnfmod`.\n\n",
+     "page": "sig/RNF.md#val-nfhnfmod"
+    },
+    {
+     "kind": "val",
+     "name": "nfSnf",
+     "spec": "val nfSnf : Nf.t * pseudo_mat -> Ideal.t list",
+     "doc": "`nfSnf (k, pm)` computes the Smith Normal Form invariant ideals of `pm` over `O_K`.\n\n**Equivalents** PARI/GP `nfsnf`.\n\n",
+     "page": "sig/RNF.md#val-nfsnf"
+    },
+    {
+     "kind": "val",
+     "name": "nfDetInt",
+     "spec": "val nfDetInt : Nf.t * pseudo_mat -> Ideal.t",
+     "doc": "`nfDetInt (k, pm)` computes an integral ideal multiple of the determinant ideal of `pm`.\n\n**Equivalents** PARI/GP `nfdetint`.\n\n",
+     "page": "sig/RNF.md#val-nfdetint"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : Nf.t * Nf.elt PolyCtx.poly -> t",
+     "doc": "`init (baseNf, relPoly)` initializes relative extension `L = K[y]/(relPoly)`.\n\n**Equivalents** PARI/GP `rnfinit`.\n\n",
+     "page": "sig/RNF.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "baseNf",
+     "spec": "val baseNf : t -> Nf.t",
+     "doc": "`baseNf r` returns the base field `K`.\n\n",
+     "page": "sig/RNF.md#val-basenf"
+    },
+    {
+     "kind": "val",
+     "name": "absNf",
+     "spec": "val absNf : t -> Nf.t",
+     "doc": "`absNf r` returns the absolute number field `L / Q`.\n\n",
+     "page": "sig/RNF.md#val-absnf"
+    },
+    {
+     "kind": "val",
+     "name": "equation",
+     "spec": "val equation : Nf.t * Nf.elt PolyCtx.poly -> {absPoly : IntPoly.t, baseRoot : RatPoly.t, shift : int}",
+     "doc": "`equation (baseNf, relPoly)` computes an absolute defining polynomial `P_abs(x) in Z[x]` for `L / Q` and the shift `k`.\n\n**Equivalents** PARI/GP `rnfequation`.\n\n",
+     "page": "sig/RNF.md#val-equation"
+    },
+    {
+     "kind": "val",
+     "name": "pseudoBasis",
+     "spec": "val pseudoBasis : t -> pseudo_mat",
+     "doc": "`pseudoBasis r` returns the pseudo-basis of `O_L` as a projective `O_K`\\-module.\n\n**Equivalents** PARI/GP `rnfpseudobasis`.\n\n",
+     "page": "sig/RNF.md#val-pseudobasis"
+    },
+    {
+     "kind": "val",
+     "name": "steinitz",
+     "spec": "val steinitz : Bnf.t * Nf.elt PolyCtx.poly -> pseudo_mat * Ideal.t",
+     "doc": "`steinitz (baseBnf, relPoly)` returns the Steinitz class of `O_L` over `O_K` in `Cl(K)`.\n\n**Equivalents** PARI/GP `rnfsteinitz`.\n\n",
+     "page": "sig/RNF.md#val-steinitz"
+    },
+    {
+     "kind": "val",
+     "name": "isFree",
+     "spec": "val isFree : Bnf.t * Nf.elt PolyCtx.poly -> bool",
+     "doc": "`isFree (baseBnf, relPoly)` returns `true` iff `O_L` is a free `O_K`\\-module.\n\n**Equivalents** PARI/GP `rnfisfree`.\n\n",
+     "page": "sig/RNF.md#val-isfree"
+    },
+    {
+     "kind": "val",
+     "name": "basis",
+     "spec": "val basis : Bnf.t * Nf.elt PolyCtx.poly -> Nf.elt PolyCtx.poly vector option",
+     "doc": "`basis (baseBnf, relPoly)` returns an explicit `O_K`\\-basis of `O_L` when `O_L` is free over `O_K`.\n\n**Equivalents** PARI/GP `rnfbasis`.\n\n",
+     "page": "sig/RNF.md#val-basis"
+    },
+    {
+     "kind": "val",
+     "name": "hnfBasis",
+     "spec": "val hnfBasis : Bnf.t * Nf.elt PolyCtx.poly -> Nf.elt vector vector option",
+     "doc": "`hnfBasis (baseBnf, relPoly)` returns the HNF `O_K`\\-basis of `O_L` when free, else `NONE`.\n\n**Equivalents** PARI/GP `rnfhnfbasis`.\n\n",
+     "page": "sig/RNF.md#val-hnfbasis"
+    },
+    {
+     "kind": "val",
+     "name": "disc",
+     "spec": "val disc : Nf.t * Nf.elt PolyCtx.poly -> Ideal.t * Nf.elt",
+     "doc": "`disc (baseNf, relPoly)` returns `(relDiscIdeal, relDiscElem)` of `L / K`.\n\n**Equivalents** PARI/GP `rnfdisc`.\n\n",
+     "page": "sig/RNF.md#val-disc"
+    },
+    {
+     "kind": "val",
+     "name": "det",
+     "spec": "val det : Nf.t * Nf.elt PolyCtx.poly -> Ideal.t",
+     "doc": "`det (baseNf, relPoly)` returns the determinant ideal of the relative order `O_L` over `O_K`.\n\n**Equivalents** PARI/GP `rnfdet`.\n\n",
+     "page": "sig/RNF.md#val-det"
+    },
+    {
+     "kind": "val",
+     "name": "dedekind",
+     "spec": "val dedekind : Nf.t * Nf.elt PolyCtx.poly * Nf.prime_ideal -> {isMaximal : bool, factor : Nf.elt PolyCtx.poly, valDisc : int}",
+     "doc": "`dedekind (baseNf, relPoly, pr)` applies the relative Dedekind criterion at prime ideal `pr` of `O_K`.\n\n**Equivalents** PARI/GP `rnfdedekind`.\n\n",
+     "page": "sig/RNF.md#val-dedekind"
+    },
+    {
+     "kind": "val",
+     "name": "isAbelian",
+     "spec": "val isAbelian : Nf.t * Nf.elt PolyCtx.poly -> bool",
+     "doc": "`isAbelian (baseNf, relPoly)` tests whether `L / K` is an abelian Galois extension.\n\n**Equivalents** PARI/GP `rnfisabelian`.\n\n",
+     "page": "sig/RNF.md#val-isabelian"
+    },
+    {
+     "kind": "val",
+     "name": "conductor",
+     "spec": "val conductor : Bnf.t * Nf.elt PolyCtx.poly -> {modulus : Ideal.modulus, normSubgroup : AbelianGroup.subgroup} option",
+     "doc": "`conductor (baseBnf, relPoly)` computes the Artin conductor, ray class group, and norm subgroup of abelian `L / K`.\n\n**Equivalents** PARI/GP `rnfconductor`.\n\n",
+     "page": "sig/RNF.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "isLocalCyclo",
+     "spec": "val isLocalCyclo : t -> bool",
+     "doc": "`isLocalCyclo r` tests whether `L / K` is locally cyclotomic everywhere.\n\n**Equivalents** PARI/GP `rnfislocalcyclo`.\n\n",
+     "page": "sig/RNF.md#val-islocalcyclo"
+    },
+    {
+     "kind": "val",
+     "name": "kummer",
+     "spec": "val kummer : Bnf.t * Ideal.modulus * AbelianGroup.subgroup -> Nf.elt PolyCtx.poly",
+     "doc": "`kummer (baseBnf, modl, normSubgroup)` constructs a Kummer defining polynomial for a prime-degree cyclic extension of `K`.\n\n**Equivalents** PARI/GP `rnfkummer`.\n\n",
+     "page": "sig/RNF.md#val-kummer"
+    },
+    {
+     "kind": "val",
+     "name": "normGroup",
+     "spec": "val normGroup : Bnf.t * Ideal.modulus * Nf.elt PolyCtx.poly -> AbelianGroup.subgroup",
+     "doc": "`normGroup (baseBnf, modl, relPoly)` returns the HNF norm subgroup of `L / K` inside the ray class group modulo `modl`.\n\n**Equivalents** PARI/GP `rnfnormgroup`.\n\n",
+     "page": "sig/RNF.md#val-normgroup"
+    },
+    {
+     "kind": "val",
+     "name": "isNormInit",
+     "spec": "val isNormInit : Nf.t * Nf.elt PolyCtx.poly * bool -> norm_ctx",
+     "doc": "`isNormInit (baseNf, relPoly, prove)` precomputes data to solve relative norm equations `N_{L/K}(y) = x`.\n\n**Equivalents** PARI/GP `rnfisnorminit`.\n\n",
+     "page": "sig/RNF.md#val-isnorminit"
+    },
+    {
+     "kind": "val",
+     "name": "isNorm",
+     "spec": "val isNorm : norm_ctx * Nf.elt -> rel_elt * Nf.elt",
+     "doc": "`isNorm (ctx, x)` solves `N_{L/K}(y) = x` returning `(y, obstruction)`.\n\n**Equivalents** PARI/GP `rnfisnorm`.\n\n",
+     "page": "sig/RNF.md#val-isnorm"
+    },
+    {
+     "kind": "val",
+     "name": "eltAbsToRel",
+     "spec": "val eltAbsToRel : t * Nf.elt -> rel_elt",
+     "doc": "`eltAbsToRel (r, x)` converts absolute element `x in L` to relative representation over `K`.\n\n**Equivalents** PARI/GP `rnfeltabstorel`.\n\n",
+     "page": "sig/RNF.md#val-eltabstorel"
+    },
+    {
+     "kind": "val",
+     "name": "eltRelToAbs",
+     "spec": "val eltRelToAbs : t * rel_elt -> Nf.elt",
+     "doc": "`eltRelToAbs (r, y)` converts relative element `y` to absolute representation in `absNf r`.\n\n**Equivalents** PARI/GP `rnfeltreltoabs`.\n\n",
+     "page": "sig/RNF.md#val-eltreltoabs"
+    },
+    {
+     "kind": "val",
+     "name": "eltUp",
+     "spec": "val eltUp : t * Nf.elt -> rel_elt",
+     "doc": "`eltUp (r, a)` lifts base element `a in K` into `L`.\n\n**Equivalents** PARI/GP `rnfeltup`.\n\n",
+     "page": "sig/RNF.md#val-eltup"
+    },
+    {
+     "kind": "val",
+     "name": "eltDown",
+     "spec": "val eltDown : t * rel_elt -> Nf.elt option",
+     "doc": "`eltDown (r, y)` projects `y in L` down to `K`, or `NONE` if `y` is not in `K`.\n\n**Equivalents** PARI/GP `rnfeltdown`.\n\n",
+     "page": "sig/RNF.md#val-eltdown"
+    },
+    {
+     "kind": "val",
+     "name": "eltNorm",
+     "spec": "val eltNorm : t * rel_elt -> Nf.elt",
+     "doc": "`eltNorm (r, y)` computes the relative norm `N_{L/K}(y) in K`.\n\n**Equivalents** PARI/GP `rnfeltnorm`.\n\n",
+     "page": "sig/RNF.md#val-eltnorm"
+    },
+    {
+     "kind": "val",
+     "name": "eltTrace",
+     "spec": "val eltTrace : t * rel_elt -> Nf.elt",
+     "doc": "`eltTrace (r, y)` computes the relative trace `Tr_{L/K}(y) in K`.\n\n**Equivalents** PARI/GP `rnfelttrace`.\n\n",
+     "page": "sig/RNF.md#val-elttrace"
+    },
+    {
+     "kind": "val",
+     "name": "algToBasis",
+     "spec": "val algToBasis : t * Nf.elt PolyCtx.poly -> rel_elt",
+     "doc": "`algToBasis (r, p)` converts relative polynomial `p(y)` to pseudo-basis coordinates.\n\n**Equivalents** PARI/GP `rnfalgtobasis`.\n\n",
+     "page": "sig/RNF.md#val-algtobasis"
+    },
+    {
+     "kind": "val",
+     "name": "basisToAlg",
+     "spec": "val basisToAlg : t * rel_elt -> Nf.elt PolyCtx.poly",
+     "doc": "`basisToAlg (r, y)` converts relative coordinates `y` to a polynomial in `K[y]`.\n\n**Equivalents** PARI/GP `rnfbasistoalg`.\n\n",
+     "page": "sig/RNF.md#val-basistoalg"
+    },
+    {
+     "kind": "val",
+     "name": "charPoly",
+     "spec": "val charPoly : Nf.t * Nf.elt PolyCtx.poly * Nf.elt PolyCtx.poly -> Nf.elt PolyCtx.poly",
+     "doc": "`charPoly (baseNf, relPoly, elem)` computes the relative characteristic polynomial of `elem` over `K`.\n\n**Equivalents** PARI/GP `rnfcharpoly`.\n\n",
+     "page": "sig/RNF.md#val-charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "idealAbsToRel",
+     "spec": "val idealAbsToRel : t * Ideal.t -> rel_ideal",
+     "doc": "`idealAbsToRel (r, idl)` converts an absolute ideal of `O_L` to a relative pseudo-matrix ideal.\n\n**Equivalents** PARI/GP `rnfidealabstorel`.\n\n",
+     "page": "sig/RNF.md#val-idealabstorel"
+    },
+    {
+     "kind": "val",
+     "name": "idealRelToAbs",
+     "spec": "val idealRelToAbs : t * rel_ideal -> Ideal.t",
+     "doc": "`idealRelToAbs (r, ridl)` converts a relative ideal of `O_L` to an absolute HNF ideal.\n\n**Equivalents** PARI/GP `rnfidealreltoabs`.\n\n",
+     "page": "sig/RNF.md#val-idealreltoabs"
+    },
+    {
+     "kind": "val",
+     "name": "idealUp",
+     "spec": "val idealUp : t * Ideal.t -> rel_ideal",
+     "doc": "`idealUp (r, idl)` lifts an ideal of `O_K` to `idl * O_L`.\n\n**Equivalents** PARI/GP `rnfidealup`.\n\n",
+     "page": "sig/RNF.md#val-idealup"
+    },
+    {
+     "kind": "val",
+     "name": "idealDown",
+     "spec": "val idealDown : t * rel_ideal -> Ideal.t",
+     "doc": "`idealDown (r, ridl)` computes `ridl cap O_K`.\n\n**Equivalents** PARI/GP `rnfidealdown`.\n\n",
+     "page": "sig/RNF.md#val-idealdown"
+    },
+    {
+     "kind": "val",
+     "name": "idealHnf",
+     "spec": "val idealHnf : t * rel_ideal -> rel_ideal",
+     "doc": "`idealHnf (r, ridl)` normalizes a relative ideal into HNF over `O_K`.\n\n**Equivalents** PARI/GP `rnfidealhnf`.\n\n",
+     "page": "sig/RNF.md#val-idealhnf"
+    },
+    {
+     "kind": "val",
+     "name": "idealMul",
+     "spec": "val idealMul : t * rel_ideal * rel_ideal -> rel_ideal",
+     "doc": "`idealMul (r, i1, i2)` multiplies two relative ideals of `O_L`.\n\n**Equivalents** PARI/GP `rnfidealmul`.\n\n",
+     "page": "sig/RNF.md#val-idealmul"
+    },
+    {
+     "kind": "val",
+     "name": "idealPrimeDec",
+     "spec": "val idealPrimeDec : t * Nf.prime_ideal -> (Nf.prime_ideal * int * int) list",
+     "doc": "`idealPrimeDec (r, pr)` factors `pr * O_L` into relative prime ideals.\n\n**Equivalents** PARI/GP `rnfidealprimedec`.\n\n",
+     "page": "sig/RNF.md#val-idealprimedec"
+    },
+    {
+     "kind": "val",
+     "name": "idealFactor",
+     "spec": "val idealFactor : t * rel_ideal -> (Nf.prime_ideal * int) list",
+     "doc": "`idealFactor (r, ridl)` factors a relative ideal into prime ideals of `O_L`.\n\n**Equivalents** PARI/GP `rnfidealfactor`.\n\n",
+     "page": "sig/RNF.md#val-idealfactor"
+    },
+    {
+     "kind": "val",
+     "name": "idealNormAbs",
+     "spec": "val idealNormAbs : t * rel_ideal -> Rational.t",
+     "doc": "`idealNormAbs (r, ridl)` computes the absolute rational norm `N_{L/Q}(ridl)`.\n\n**Equivalents** PARI/GP `rnfidealnormabs`.\n\n",
+     "page": "sig/RNF.md#val-idealnormabs"
+    },
+    {
+     "kind": "val",
+     "name": "idealNormRel",
+     "spec": "val idealNormRel : t * rel_ideal -> Ideal.t",
+     "doc": "`idealNormRel (r, ridl)` computes the relative norm ideal `N_{L/K}(ridl)` in `O_K`.\n\n**Equivalents** PARI/GP `rnfidealnormrel`.\n\n",
+     "page": "sig/RNF.md#val-idealnormrel"
+    },
+    {
+     "kind": "val",
+     "name": "idealTwoElt",
+     "spec": "val idealTwoElt : t * rel_ideal -> rel_elt * rel_elt",
+     "doc": "`idealTwoElt (r, ridl)` returns a two-element relative representation of `ridl`.\n\n**Equivalents** PARI/GP `rnfidealtwoelt`.\n\n",
+     "page": "sig/RNF.md#val-idealtwoelt"
+    },
+    {
+     "kind": "val",
+     "name": "polRed",
+     "spec": "val polRed : Nf.t * Nf.elt PolyCtx.poly -> Nf.elt PolyCtx.poly list",
+     "doc": "`polRed (baseNf, relPoly)` computes reduced relative defining polynomials for `L / K`.\n\n**Equivalents** PARI/GP `rnfpolred`.\n\n",
+     "page": "sig/RNF.md#val-polred"
+    },
+    {
+     "kind": "val",
+     "name": "polRedAbs",
+     "spec": "val polRedAbs : Nf.t * Nf.elt PolyCtx.poly -> Nf.elt PolyCtx.poly",
+     "doc": "`polRedAbs (baseNf, relPoly)` computes a canonical minimal relative defining polynomial for `L / K`.\n\n**Equivalents** PARI/GP `rnfpolredabs`.\n\n",
+     "page": "sig/RNF.md#val-polredabs"
+    },
+    {
+     "kind": "val",
+     "name": "polRedBest",
+     "spec": "val polRedBest : Nf.t * Nf.elt PolyCtx.poly -> Nf.elt PolyCtx.poly",
+     "doc": "`polRedBest (baseNf, relPoly)` computes a fast strongly reduced relative polynomial for `L / K`.\n\n**Equivalents** PARI/GP `rnfpolredbest`.\n\n",
+     "page": "sig/RNF.md#val-polredbest"
+    },
+    {
+     "kind": "val",
+     "name": "lllGram",
+     "spec": "val lllGram : Nf.t * Nf.elt PolyCtx.poly * BallLinAlg.real_mat -> pseudo_mat",
+     "doc": "`lllGram (baseNf, relPoly, gram)` performs relative LLL reduction on a Hermitian/Gram matrix over `K`.\n\n**Equivalents** PARI/GP `rnflllgram`.\n\n",
+     "page": "sig/RNF.md#val-lllgram"
+    }
+   ]
+  },
   "THUE": {
    "doc": "Thue Diophantine equation solver `F(x, y) = a` (`deg F >= 3`, irreducible)\nusing Baker's linear forms in logarithms, Bilu-Hanrot reduction, LLL, and\n`Bnf` unit/norm computations.\n\n**Equivalents** PARI/GP `thueinit`, `thue`.\n\n",
    "page": "sig/THUE.md",
@@ -1121,6 +1491,7 @@
   "Ideal": "IDEAL",
   "Nf": "NF",
   "QuadField": "QUAD_FIELD",
+  "Rnf": "RNF",
   "Thue": "THUE"
  }
 }

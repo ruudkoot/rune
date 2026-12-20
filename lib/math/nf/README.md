@@ -51,6 +51,16 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
 - `Thue` (`THUE`): Thue Diophantine equation solver `F(x, y) = a` (`init`,
   `status`, `solve`) using Baker-Matveev linear forms in logarithms,
   Bilu-Hanrot LLL reduction, binary quadratic forms, and resultant elimination.
+- `Rnf` (`RNF`): Relative number field extensions `L / K` and Dedekind
+  pseudo-matrices (`nfHnf`, `nfHnfMod`, `nfSnf`, `nfDetInt`), relative orders,
+  pseudo-bases and Steinitz classes (`init`, `equation`, `pseudoBasis`,
+  `steinitz`, `isFree`, `basis`, `hnfBasis`, `disc`, `det`, `dedekind`),
+  abelianity, Artin conductors, local cyclotomicity, Kummer extensions, and
+  relative norm groups/equations (`isAbelian`, `conductor`, `isLocalCyclo`,
+  `kummer`, `normGroup`, `isNormInit`, `isNorm`), relative element and ideal
+  arithmetic (`elt*`, `algToBasis`, `basisToAlg`, `charPoly`, `ideal*`), and
+  relative polynomial/Gram reduction (`polRed`, `polRedAbs`, `polRedBest`,
+  `lllGram`).
 
 ## Quick start
 
