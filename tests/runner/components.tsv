@@ -425,6 +425,8 @@ lib/math/algebra/*	math/algebra
 tests/lib/math/algebra/*	math/algebra
 lib/math/nt/*	math/nt
 tests/lib/math/nt/*	math/nt
+lib/math/poly/*	math/poly
+tests/lib/math/poly/*	math/poly
 lib/math/float/*	math/float
 tests/lib/math/float/*	math/float
 lib/math/stats/*	math/stats

@@ -1,0 +1,19 @@
+(* Univariate polynomials over Z, Q, and arbitrary static RINGs or runtime
+   RingCtx/FieldCtx/FiniteFieldCtx dictionaries: Karatsuba and Kronecker
+   multiplication, subresultant PRS, half-GCD, resultants, discriminants,
+   Hensel lifting, finite-field factorization (SQF, DDF, Cantor-Zassenhaus,
+   cyclotomic splitting, root finding), and radix-2 complex ball FFT
+   (docs/plans/math/pari.md, M9). *)
+requires rational math/algebra math/nt math/realinf end
+exports (signature INT_POLY, structure IntPoly,
+         signature RAT_POLY, structure RatPoly,
+         signature POLY_CTX, signature POLY,
+         structure PolyCtx, functor PolyFn)
+annotate "demand" in
+  int_poly_sig.sml
+  int_poly.sml
+  rat_poly_sig.sml
+  rat_poly.sml
+  poly_sig.sml
+  poly.sml
+end

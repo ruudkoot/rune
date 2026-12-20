@@ -1,0 +1,923 @@
+{
+ "signatures": {
+  "INT_POLY": {
+   "doc": "Dense univariate polynomials over `Z` (`IntInf.int`) with Karatsuba/Kronecker\nmultiplication, subresultant PRS, half-GCD, resultants, discriminants,\nHensel lifting, and symbolic calculus.\n\n**Equivalents** PARI/GP `Pol`, `Polrev`, `poldegree`, `pollead`, `polcoef`,\n`content`, `deriv`, `derivn`, `intformal`, `sumformal`, `eval`, `subst`,\n`substpol`, `polresultant`, `polresultantext`, `bezoutres`, `poldisc`,\n`poldiscfactors`, `poldiscreduced`, `polsylvestermatrix`, `polsym`,\n`polrecip`, `poltomonic`, `polgraeffe`, `polhensellift`; FLINT `fmpz_poly.h`;\nSageMath `ZZ[x]`.\n\n",
+   "page": "sig/INT_POLY.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "Dense univariate integer polynomial `sum_{k=0}^d c_k x^k` with nonzero leading term (zero poly has degree `~1`).\n\n",
+     "page": "sig/INT_POLY.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : t",
+     "doc": "Zero polynomial.\n\n",
+     "page": "sig/INT_POLY.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : t",
+     "doc": "Constant polynomial `1`.\n\n",
+     "page": "sig/INT_POLY.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "x",
+     "spec": "val x : t",
+     "doc": "Indeterminate polynomial `x`.\n\n",
+     "page": "sig/INT_POLY.md#val-x"
+    },
+    {
+     "kind": "val",
+     "name": "const",
+     "spec": "val const : IntInf.int -> t",
+     "doc": "`const c` constructs the constant polynomial `c`.\n\n",
+     "page": "sig/INT_POLY.md#val-const"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoeffs",
+     "spec": "val fromCoeffs : IntInf.int vector -> t",
+     "doc": "`fromCoeffs cs` constructs a canonical polynomial from ascending coefficients `[c_0, c_1, ..., c_d]`.\n\n**Equivalents** PARI/GP `Polrev`.\n\n",
+     "page": "sig/INT_POLY.md#val-fromcoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "fromDescCoeffs",
+     "spec": "val fromDescCoeffs : IntInf.int list -> t",
+     "doc": "`fromDescCoeffs cs` constructs a canonical polynomial from descending coefficients `[c_d, ..., c_0]`.\n\n**Equivalents** PARI/GP `Pol`.\n\n",
+     "page": "sig/INT_POLY.md#val-fromdesccoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "toCoeffs",
+     "spec": "val toCoeffs : t -> IntInf.int vector",
+     "doc": "`toCoeffs p` returns the canonical ascending coefficient vector (length `0` for `zero`).\n\n",
+     "page": "sig/INT_POLY.md#val-tocoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : t -> bool",
+     "doc": "`isZero p` returns `true` iff `p = zero`.\n\n",
+     "page": "sig/INT_POLY.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : t -> int",
+     "doc": "`degree p` returns the degree of `p`, or `~1` for `zero`.\n\n**Equivalents** PARI/GP `poldegree`.\n\n",
+     "page": "sig/INT_POLY.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "lead",
+     "spec": "val lead : t -> IntInf.int",
+     "doc": "`lead p` returns the leading coefficient of `p` (`0` for `zero`).\n\n**Equivalents** PARI/GP `pollead`.\n\n",
+     "page": "sig/INT_POLY.md#val-lead"
+    },
+    {
+     "kind": "val",
+     "name": "coeff",
+     "spec": "val coeff : t * int -> IntInf.int",
+     "doc": "`coeff (p, k)` returns the coefficient of `x^k` (`0` if `k < 0` or `k > degree p`).\n\n**Equivalents** PARI/GP `polcoef`, `polcoeff`.\n\n",
+     "page": "sig/INT_POLY.md#val-coeff"
+    },
+    {
+     "kind": "val",
+     "name": "content",
+     "spec": "val content : t -> IntInf.int",
+     "doc": "`content p` returns the non-negative GCD of all coefficients of `p`.\n\n**Equivalents** PARI/GP `content`; FLINT `fmpz_poly_content`.\n\n",
+     "page": "sig/INT_POLY.md#val-content"
+    },
+    {
+     "kind": "val",
+     "name": "primitivePart",
+     "spec": "val primitivePart : t -> t",
+     "doc": "`primitivePart p` returns `p / content p` normalized with positive leading coefficient.\n\n**Equivalents** FLINT `fmpz_poly_primitive_part`.\n\n",
+     "page": "sig/INT_POLY.md#val-primitivepart"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : t * t -> t",
+     "doc": "`add (a, b)` returns `a + b`.\n\n",
+     "page": "sig/INT_POLY.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * t -> t",
+     "doc": "`sub (a, b)` returns `a - b`.\n\n",
+     "page": "sig/INT_POLY.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : t -> t",
+     "doc": "`neg a` returns `-a`.\n\n",
+     "page": "sig/INT_POLY.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : IntInf.int * t -> t",
+     "doc": "`scale (c, a)` returns `c * a`.\n\n",
+     "page": "sig/INT_POLY.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : t * t -> t",
+     "doc": "`mul (a, b)` returns `a * b` (Karatsuba / Kronecker substitution for large degree).\n\n",
+     "page": "sig/INT_POLY.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : t * int -> t",
+     "doc": "`pow (a, n)` returns `a^n` (`n >= 0`).\n\n",
+     "page": "sig/INT_POLY.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "pseudoDivRem",
+     "spec": "val pseudoDivRem : t * t -> t * t",
+     "doc": "`pseudoDivRem (a, b)` returns `(q, r)` with `lead(b)^(deg a - deg b + 1) * a = q * b + r`.\n\n",
+     "page": "sig/INT_POLY.md#val-pseudodivrem"
+    },
+    {
+     "kind": "val",
+     "name": "exactDiv",
+     "spec": "val exactDiv : t * t -> t option",
+     "doc": "`exactDiv (a, b)` returns `SOME q` with `a = q * b` in `Z[x]`, or `NONE`.\n\n",
+     "page": "sig/INT_POLY.md#val-exactdiv"
+    },
+    {
+     "kind": "val",
+     "name": "gcd",
+     "spec": "val gcd : t * t -> t",
+     "doc": "`gcd (a, b)` computes the canonical primitive GCD in `Z[x]` via modular / subresultant algorithm.\n\n**Equivalents** PARI/GP `gcd`; FLINT `fmpz_poly_gcd`.\n\n",
+     "page": "sig/INT_POLY.md#val-gcd"
+    },
+    {
+     "kind": "val",
+     "name": "resultant",
+     "spec": "val resultant : t * t -> IntInf.int",
+     "doc": "`resultant (a, b)` computes the exact Sylvester resultant `Res(a, b)`.\n\n**Equivalents** PARI/GP `polresultant`; FLINT `fmpz_poly_resultant`.\n\n",
+     "page": "sig/INT_POLY.md#val-resultant"
+    },
+    {
+     "kind": "val",
+     "name": "resultantExt",
+     "spec": "val resultantExt : t * t -> {res : IntInf.int, u : t, v : t}",
+     "doc": "`resultantExt (a, b)` returns `{res, u, v}` satisfying `u * a + v * b = res = Res(a, b)`.\n\n**Equivalents** PARI/GP `polresultantext`, `bezoutres`.\n\n",
+     "page": "sig/INT_POLY.md#val-resultantext"
+    },
+    {
+     "kind": "val",
+     "name": "disc",
+     "spec": "val disc : t -> IntInf.int",
+     "doc": "`disc p` computes the exact polynomial discriminant `Disc(p)`.\n\n**Equivalents** PARI/GP `poldisc`; FLINT `fmpz_poly_discriminant`.\n\n",
+     "page": "sig/INT_POLY.md#val-disc"
+    },
+    {
+     "kind": "val",
+     "name": "discFactors",
+     "spec": "val discFactors : t * bool -> IntInf.int * FactorInt.factorization",
+     "doc": "`discFactors (p, partial)` returns `(disc p, factorization)` computed via discriminant factoring shortcuts.\n\n**Equivalents** PARI/GP `poldiscfactors`.\n\n",
+     "page": "sig/INT_POLY.md#val-discfactors"
+    },
+    {
+     "kind": "val",
+     "name": "discReduced",
+     "spec": "val discReduced : t -> IntInf.int",
+     "doc": "`discReduced p` returns the reduced discriminant (smallest positive `d` in `p * Z[x] + p' * Z[x]`).\n\n**Equivalents** PARI/GP `poldiscreduced`.\n\n",
+     "page": "sig/INT_POLY.md#val-discreduced"
+    },
+    {
+     "kind": "val",
+     "name": "sylvesterMatrix",
+     "spec": "val sylvesterMatrix : t * t -> IntInf.int vector vector",
+     "doc": "`sylvesterMatrix (a, b)` returns the `(deg a + deg b)`\\-by-`(deg a + deg b)` Sylvester matrix rows.\n\n**Equivalents** PARI/GP `polsylvestermatrix`.\n\n",
+     "page": "sig/INT_POLY.md#val-sylvestermatrix"
+    },
+    {
+     "kind": "val",
+     "name": "newtonSym",
+     "spec": "val newtonSym : t * int -> IntInf.int vector",
+     "doc": "`newtonSym (p, k)` returns the Newton power sums `[s_0, s_1, ..., s_k]` of the roots of monic `p`.\n\n**Equivalents** PARI/GP `polsym`.\n\n",
+     "page": "sig/INT_POLY.md#val-newtonsym"
+    },
+    {
+     "kind": "val",
+     "name": "deriv",
+     "spec": "val deriv : t -> t",
+     "doc": "`deriv p` returns the formal derivative `p'`.\n\n**Equivalents** PARI/GP `deriv`.\n\n",
+     "page": "sig/INT_POLY.md#val-deriv"
+    },
+    {
+     "kind": "val",
+     "name": "derivN",
+     "spec": "val derivN : t * int -> t",
+     "doc": "`derivN (p, k)` returns the `k`\\-th formal derivative `p^(k)` (`k >= 0`).\n\n**Equivalents** PARI/GP `derivn`.\n\n",
+     "page": "sig/INT_POLY.md#val-derivn"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : t * IntInf.int -> IntInf.int",
+     "doc": "`eval (p, v)` evaluates `p(v)` at integer `v` via Horner's rule.\n\n**Equivalents** PARI/GP `eval`.\n\n",
+     "page": "sig/INT_POLY.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "subst",
+     "spec": "val subst : t * t -> t",
+     "doc": "`subst (p, q)` computes the polynomial composition `p(q(x))`.\n\n**Equivalents** PARI/GP `subst`.\n\n",
+     "page": "sig/INT_POLY.md#val-subst"
+    },
+    {
+     "kind": "val",
+     "name": "substPol",
+     "spec": "val substPol : t * t * t -> t",
+     "doc": "`substPol (p, oldSub, newSub)` replaces occurrences of polynomial `oldSub` in `p` by `newSub`.\n\n**Equivalents** PARI/GP `substpol`.\n\n",
+     "page": "sig/INT_POLY.md#val-substpol"
+    },
+    {
+     "kind": "val",
+     "name": "recip",
+     "spec": "val recip : t -> t",
+     "doc": "`recip p` returns the reciprocal polynomial `x^(deg p) * p(1/x)`.\n\n**Equivalents** PARI/GP `polrecip`.\n\n",
+     "page": "sig/INT_POLY.md#val-recip"
+    },
+    {
+     "kind": "val",
+     "name": "toMonic",
+     "spec": "val toMonic : t -> t",
+     "doc": "`toMonic p` returns monic `a^(d-1) * p(x / a)` (`a = lead p`, `d = deg p`), preserving the splitting field.\n\n**Equivalents** PARI/GP `poltomonic`.\n\n",
+     "page": "sig/INT_POLY.md#val-tomonic"
+    },
+    {
+     "kind": "val",
+     "name": "graeffe",
+     "spec": "val graeffe : t -> t",
+     "doc": "`graeffe p` returns `g` such that `g(x^2) = p(x) * p(-x)` (roots squared).\n\n**Equivalents** PARI/GP `polgraeffe`.\n\n",
+     "page": "sig/INT_POLY.md#val-graeffe"
+    },
+    {
+     "kind": "val",
+     "name": "henselLift",
+     "spec": "val henselLift : {poly : t, factors : t list, prime : IntInf.int, liftExp : int} -> t list",
+     "doc": "`henselLift {poly, factors, prime, liftExp}` lifts a pairwise-coprime factorization modulo `prime` to `prime^liftExp`.\n\n**Equivalents** PARI/GP `polhensellift`; FLINT `fmpz_poly_hensel_lift`.\n\n",
+     "page": "sig/INT_POLY.md#val-hensellift"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : string * t -> string",
+     "doc": "`toString (varName, p)` formats `p` in canonical descending ASCII notation.\n\n",
+     "page": "sig/INT_POLY.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "ringCtx",
+     "spec": "val ringCtx : t RingCtx.ring_ctx",
+     "doc": "`ringCtx` exposes `Z[x]` as a first-class `RingCtx.ring_ctx`.\n\n",
+     "page": "sig/INT_POLY.md#val-ringctx"
+    }
+   ]
+  },
+  "POLY": {
+   "doc": "Static functor signature for univariate polynomials over a compile-time `RING`.\n\n",
+   "page": "sig/POLY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "coeff",
+     "spec": "type coeff",
+     "doc": "Coefficient type.\n\n",
+     "page": "sig/POLY.md#type-coeff"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Univariate polynomial `sum c_k x^k`.\n\n",
+     "page": "sig/POLY.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : t",
+     "doc": "Zero polynomial.\n\n",
+     "page": "sig/POLY.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : t",
+     "doc": "Constant polynomial `1`.\n\n",
+     "page": "sig/POLY.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "x",
+     "spec": "val x : t",
+     "doc": "Indeterminate `x`.\n\n",
+     "page": "sig/POLY.md#val-x"
+    },
+    {
+     "kind": "val",
+     "name": "const",
+     "spec": "val const : coeff -> t",
+     "doc": "`const c` constructs constant polynomial `c`.\n\n",
+     "page": "sig/POLY.md#val-const"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoeffs",
+     "spec": "val fromCoeffs : coeff vector -> t",
+     "doc": "`fromCoeffs cs` constructs a canonical polynomial from ascending coefficients.\n\n",
+     "page": "sig/POLY.md#val-fromcoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "toCoeffs",
+     "spec": "val toCoeffs : t -> coeff vector",
+     "doc": "`toCoeffs p` returns ascending coefficients.\n\n",
+     "page": "sig/POLY.md#val-tocoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : t -> int",
+     "doc": "`degree p` returns `deg p` (`~1` for `zero`).\n\n",
+     "page": "sig/POLY.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "lead",
+     "spec": "val lead : t -> coeff",
+     "doc": "`lead p` returns leading coefficient (`zero` coeff for `zero`).\n\n",
+     "page": "sig/POLY.md#val-lead"
+    },
+    {
+     "kind": "val",
+     "name": "coeff",
+     "spec": "val coeff : t * int -> coeff",
+     "doc": "`coeff (p, k)` returns the `k`\\-th coefficient.\n\n",
+     "page": "sig/POLY.md#val-coeff"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : t * t -> t",
+     "doc": "`add (a, b)` returns `a + b`.\n\n",
+     "page": "sig/POLY.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * t -> t",
+     "doc": "`sub (a, b)` returns `a - b`.\n\n",
+     "page": "sig/POLY.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : t -> t",
+     "doc": "`neg a` returns `-a`.\n\n",
+     "page": "sig/POLY.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : t * t -> t",
+     "doc": "`mul (a, b)` returns `a * b`.\n\n",
+     "page": "sig/POLY.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : t * int -> t",
+     "doc": "`pow (a, n)` returns `a^n`.\n\n",
+     "page": "sig/POLY.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "deriv",
+     "spec": "val deriv : t -> t",
+     "doc": "`deriv p` returns formal derivative `p'`.\n\n",
+     "page": "sig/POLY.md#val-deriv"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : t * coeff -> coeff",
+     "doc": "`eval (p, v)` evaluates `p(v)`.\n\n",
+     "page": "sig/POLY.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "subst",
+     "spec": "val subst : t * t -> t",
+     "doc": "`subst (p, q)` computes `p(q(x))`.\n\n",
+     "page": "sig/POLY.md#val-subst"
+    }
+   ]
+  },
+  "POLY_CTX": {
+   "doc": "Runtime-context univariate polynomials over any `RingCtx` / `FieldCtx` /\n`FiniteFieldCtx`, plus finite-field factorization and complex FFT.\n\n",
+   "page": "sig/POLY_CTX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "poly",
+     "spec": "type 'a poly = 'a vector",
+     "doc": "Ascending dense polynomial over coefficient type `'a` (no trailing zeros).\n\n",
+     "page": "sig/POLY_CTX.md#type-poly"
+    },
+    {
+     "kind": "val",
+     "name": "normalize",
+     "spec": "val normalize : 'a RingCtx.ring_ctx -> 'a vector -> 'a poly",
+     "doc": "`normalize ctx cs` strips trailing zeros using `#isZero ctx`.\n\n",
+     "page": "sig/POLY_CTX.md#val-normalize"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : 'a poly -> int",
+     "doc": "`degree p` returns `Vector.length p - 1` (`~1` for zero).\n\n",
+     "page": "sig/POLY_CTX.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a RingCtx.ring_ctx -> 'a poly * 'a poly -> 'a poly",
+     "doc": "`add ctx (a, b)` returns `a + b` in `R[x]`.\n\n",
+     "page": "sig/POLY_CTX.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a RingCtx.ring_ctx -> 'a poly * 'a poly -> 'a poly",
+     "doc": "`sub ctx (a, b)` returns `a - b` in `R[x]`.\n\n",
+     "page": "sig/POLY_CTX.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a RingCtx.ring_ctx -> 'a poly -> 'a poly",
+     "doc": "`neg ctx a` returns `-a` in `R[x]`.\n\n",
+     "page": "sig/POLY_CTX.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a RingCtx.ring_ctx -> 'a poly * 'a poly -> 'a poly",
+     "doc": "`mul ctx (a, b)` returns `a * b` in `R[x]`.\n\n",
+     "page": "sig/POLY_CTX.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divRem",
+     "spec": "val divRem : 'a RingCtx.field_ctx -> 'a poly * 'a poly -> 'a poly * 'a poly",
+     "doc": "`divRem ctx (a, b)` returns `(q, r)` in `K[x]` over field `ctx`.\n\n**Raises** `MathError.Error` with `DivByZero` if `b` is zero.\n\n",
+     "page": "sig/POLY_CTX.md#val-divrem"
+    },
+    {
+     "kind": "val",
+     "name": "gcd",
+     "spec": "val gcd : 'a RingCtx.field_ctx -> 'a poly * 'a poly -> 'a poly",
+     "doc": "`gcd ctx (a, b)` computes the monic GCD in `K[x]`.\n\n",
+     "page": "sig/POLY_CTX.md#val-gcd"
+    },
+    {
+     "kind": "val",
+     "name": "gcdExt",
+     "spec": "val gcdExt : 'a RingCtx.field_ctx -> 'a poly * 'a poly -> {g : 'a poly, u : 'a poly, v : 'a poly}",
+     "doc": "`gcdExt ctx (a, b)` returns `{g, u, v}` with `u * a + v * b = g` in `K[x]`.\n\n",
+     "page": "sig/POLY_CTX.md#val-gcdext"
+    },
+    {
+     "kind": "val",
+     "name": "powMod",
+     "spec": "val powMod : 'a RingCtx.field_ctx -> 'a poly * IntInf.int * 'a poly -> 'a poly",
+     "doc": "`powMod ctx (a, e, modulus)` computes `a^e mod modulus` in `K[x]`.\n\n",
+     "page": "sig/POLY_CTX.md#val-powmod"
+    },
+    {
+     "kind": "val",
+     "name": "resultant",
+     "spec": "val resultant : 'a RingCtx.field_ctx -> 'a poly * 'a poly -> 'a",
+     "doc": "`resultant ctx (a, b)` computes `Res(a, b)` in `K`.\n\n",
+     "page": "sig/POLY_CTX.md#val-resultant"
+    },
+    {
+     "kind": "val",
+     "name": "disc",
+     "spec": "val disc : 'a RingCtx.field_ctx -> 'a poly -> 'a",
+     "doc": "`disc ctx p` computes `Disc(p)` in `K`.\n\n",
+     "page": "sig/POLY_CTX.md#val-disc"
+    },
+    {
+     "kind": "val",
+     "name": "deriv",
+     "spec": "val deriv : 'a RingCtx.ring_ctx -> 'a poly -> 'a poly",
+     "doc": "`deriv ctx p` computes `p'` in `R[x]`.\n\n",
+     "page": "sig/POLY_CTX.md#val-deriv"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : 'a RingCtx.ring_ctx -> 'a poly * 'a -> 'a",
+     "doc": "`eval ctx (p, v)` evaluates `p(v)` in `R`.\n\n",
+     "page": "sig/POLY_CTX.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "interpolate",
+     "spec": "val interpolate : 'a RingCtx.field_ctx -> 'a vector * 'a vector -> 'a poly",
+     "doc": "`interpolate ctx (xs, ys)` computes Lagrange interpolation over field `ctx`.\n\n",
+     "page": "sig/POLY_CTX.md#val-interpolate"
+    },
+    {
+     "kind": "val",
+     "name": "fromRoots",
+     "spec": "val fromRoots : 'a RingCtx.ring_ctx -> 'a list -> 'a poly",
+     "doc": "`fromRoots ctx rs` returns `prod (x - r_i)` in `R[x]`.\n\n",
+     "page": "sig/POLY_CTX.md#val-fromroots"
+    },
+    {
+     "kind": "val",
+     "name": "polyRingCtx",
+     "spec": "val polyRingCtx : 'a RingCtx.ring_ctx -> 'a poly RingCtx.ring_ctx",
+     "doc": "`polyRingCtx ctx` lifts `R` to a `RingCtx.ring_ctx` for `R[x]`.\n\n",
+     "page": "sig/POLY_CTX.md#val-polyringctx"
+    },
+    {
+     "kind": "val",
+     "name": "polyEuclideanCtx",
+     "spec": "val polyEuclideanCtx : 'a RingCtx.field_ctx -> 'a poly RingCtx.euclidean_ctx",
+     "doc": "`polyEuclideanCtx ctx` lifts field `K` to a `RingCtx.euclidean_ctx` for `K[x]`.\n\n",
+     "page": "sig/POLY_CTX.md#val-polyeuclideanctx"
+    },
+    {
+     "kind": "val",
+     "name": "factorSqf",
+     "spec": "val factorSqf : 'a RingCtx.finite_field_ctx -> 'a poly -> ('a poly * int) list",
+     "doc": "`factorSqf ctx p` computes Yun/Musser square-free decomposition `[(g_i, e_i)]` over finite field `ctx`.\n\n**Equivalents** PARI/GP `factormodSQF`.\n\n",
+     "page": "sig/POLY_CTX.md#val-factorsqf"
+    },
+    {
+     "kind": "val",
+     "name": "factorDdf",
+     "spec": "val factorDdf : 'a RingCtx.finite_field_ctx -> 'a poly -> ('a poly * int) list",
+     "doc": "`factorDdf ctx p` computes distinct-degree factorization `[(h_d, d)]` of square-free monic `p` over `ctx`.\n\n**Equivalents** PARI/GP `factormodDDF`.\n\n",
+     "page": "sig/POLY_CTX.md#val-factorddf"
+    },
+    {
+     "kind": "val",
+     "name": "factorCantor",
+     "spec": "val factorCantor : 'a RingCtx.finite_field_ctx -> 'a poly * int -> 'a poly list",
+     "doc": "`factorCantor ctx (p, d)` splits a product `p` of distinct irreducible degree-`d` factors over `ctx` via Cantor-Zassenhaus.\n\n**Equivalents** PARI/GP `factorcantor`.\n\n",
+     "page": "sig/POLY_CTX.md#val-factorcantor"
+    },
+    {
+     "kind": "val",
+     "name": "factorFiniteField",
+     "spec": "val factorFiniteField : 'a RingCtx.finite_field_ctx -> 'a poly -> 'a * ('a poly * int) list",
+     "doc": "`factorFiniteField ctx p` completely factors `p` over finite field `ctx` into `(leadCoeff, [(irredMonic, mult)])`.\n\n**Equivalents** PARI/GP `factormod`, `factorff`; FLINT `fq_poly_factor`.\n\n",
+     "page": "sig/POLY_CTX.md#val-factorfinitefield"
+    },
+    {
+     "kind": "val",
+     "name": "isIrreducibleFiniteField",
+     "spec": "val isIrreducibleFiniteField : 'a RingCtx.finite_field_ctx -> 'a poly -> bool",
+     "doc": "`isIrreducibleFiniteField ctx p` tests irreducibility of `p` over `ctx` via Rabin's test.\n\n**Equivalents** PARI/GP `polisirreducible`.\n\n",
+     "page": "sig/POLY_CTX.md#val-isirreduciblefinitefield"
+    },
+    {
+     "kind": "val",
+     "name": "rootsFiniteField",
+     "spec": "val rootsFiniteField : 'a RingCtx.finite_field_ctx -> 'a poly -> ('a * int) list",
+     "doc": "`rootsFiniteField ctx p` returns all distinct roots of `p` in `ctx` with multiplicities.\n\n**Equivalents** PARI/GP `polrootsmod`, `polrootsff`.\n\n",
+     "page": "sig/POLY_CTX.md#val-rootsfinitefield"
+    },
+    {
+     "kind": "val",
+     "name": "factorModPrime",
+     "spec": "val factorModPrime : IntInf.int * IntPoly.t -> IntInf.int * (IntPoly.t * int) list",
+     "doc": "`factorModPrime (p, poly)` factors an integer polynomial `poly` modulo prime `p`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime.\n\n**Equivalents** PARI/GP `factormod(T, p)`.\n\n",
+     "page": "sig/POLY_CTX.md#val-factormodprime"
+    },
+    {
+     "kind": "val",
+     "name": "factorModCyclo",
+     "spec": "val factorModCyclo : int * IntInf.int -> IntPoly.t list",
+     "doc": "`factorModCyclo (n, p)` factors the `n`\\-th cyclotomic polynomial `Phi_n(x)` modulo prime `p`.\n\n**Equivalents** PARI/GP `factormodcyclo`.\n\n",
+     "page": "sig/POLY_CTX.md#val-factormodcyclo"
+    },
+    {
+     "kind": "val",
+     "name": "rootsModPrime",
+     "spec": "val rootsModPrime : IntInf.int * IntPoly.t -> IntInf.int list",
+     "doc": "`rootsModPrime (p, poly)` returns all distinct roots of `poly` in `F_p` as canonical residues in `[0, p)`.\n\n**Equivalents** PARI/GP `polrootsmod(T, p)`.\n\n",
+     "page": "sig/POLY_CTX.md#val-rootsmodprime"
+    },
+    {
+     "kind": "val",
+     "name": "fft",
+     "spec": "val fft : int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector",
+     "doc": "`fft prec (rootsOf1, v)` computes the radix-2 discrete Fourier transform of power-of-two length vector `v`.\n\n**Raises** `MathError.Error` with `Domain` if length is not a power of 2.\n\n**Equivalents** PARI/GP `fft`; FLINT `acb_dft`.\n\n",
+     "page": "sig/POLY_CTX.md#val-fft"
+    },
+    {
+     "kind": "val",
+     "name": "fftInv",
+     "spec": "val fftInv : int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector",
+     "doc": "`fftInv prec (rootsOf1, v)` computes the inverse discrete Fourier transform of `v`.\n\n**Equivalents** PARI/GP `fftinv`.\n\n",
+     "page": "sig/POLY_CTX.md#val-fftinv"
+    }
+   ]
+  },
+  "RAT_POLY": {
+   "doc": "Dense univariate polynomials over `Q` (`Rational.t`) forming a Euclidean\ndomain with Lagrange interpolation, formal integration/summation, half-GCD,\nand exact `Z[x]` primitive-part conversions.\n\n**Equivalents** PARI/GP `Pol`, `divrem`, `gcd`, `gcdext`, `halfgcd`,\n`intformal`, `sumformal`, `polinterpolate`, `polfromroots`, `numerator`,\n`denominator`; FLINT `fmpq_poly.h`; SageMath `QQ[x]`.\n\n",
+   "page": "sig/RAT_POLY.md",
+   "members": [
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "Dense univariate rational polynomial `sum_{k=0}^d c_k x^k`.\n\n",
+     "page": "sig/RAT_POLY.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : t",
+     "doc": "Zero polynomial.\n\n",
+     "page": "sig/RAT_POLY.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : t",
+     "doc": "Constant polynomial `1`.\n\n",
+     "page": "sig/RAT_POLY.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "x",
+     "spec": "val x : t",
+     "doc": "Indeterminate polynomial `x`.\n\n",
+     "page": "sig/RAT_POLY.md#val-x"
+    },
+    {
+     "kind": "val",
+     "name": "const",
+     "spec": "val const : Rational.t -> t",
+     "doc": "`const c` constructs the constant rational polynomial `c`.\n\n",
+     "page": "sig/RAT_POLY.md#val-const"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoeffs",
+     "spec": "val fromCoeffs : Rational.t vector -> t",
+     "doc": "`fromCoeffs cs` constructs a canonical polynomial from ascending rational coefficients.\n\n",
+     "page": "sig/RAT_POLY.md#val-fromcoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntPoly",
+     "spec": "val fromIntPoly : IntPoly.t -> t",
+     "doc": "`fromIntPoly p` embeds `IntPoly.t` into `Q[x]`.\n\n",
+     "page": "sig/RAT_POLY.md#val-fromintpoly"
+    },
+    {
+     "kind": "val",
+     "name": "toCoeffs",
+     "spec": "val toCoeffs : t -> Rational.t vector",
+     "doc": "`toCoeffs p` returns ascending coefficients (empty for `zero`).\n\n",
+     "page": "sig/RAT_POLY.md#val-tocoeffs"
+    },
+    {
+     "kind": "val",
+     "name": "clearDenom",
+     "spec": "val clearDenom : t -> IntPoly.t * IntInf.int",
+     "doc": "`clearDenom p` returns `(prim, denom)` with `p = (1/denom) * prim`, `denom > 0`, `prim in Z[x]`.\n\n**Equivalents** PARI/GP `numerator`, `denominator`, `content`.\n\n",
+     "page": "sig/RAT_POLY.md#val-cleardenom"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : t -> bool",
+     "doc": "`isZero p` tests `p = zero`.\n\n",
+     "page": "sig/RAT_POLY.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : t -> int",
+     "doc": "`degree p` returns `deg p` (`~1` for `zero`).\n\n",
+     "page": "sig/RAT_POLY.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "lead",
+     "spec": "val lead : t -> Rational.t",
+     "doc": "`lead p` returns the leading coefficient (`Rational.zero` for `zero`).\n\n",
+     "page": "sig/RAT_POLY.md#val-lead"
+    },
+    {
+     "kind": "val",
+     "name": "coeff",
+     "spec": "val coeff : t * int -> Rational.t",
+     "doc": "`coeff (p, k)` returns coefficient `c_k`.\n\n",
+     "page": "sig/RAT_POLY.md#val-coeff"
+    },
+    {
+     "kind": "val",
+     "name": "makeMonic",
+     "spec": "val makeMonic : t -> t",
+     "doc": "`makeMonic p` divides nonzero `p` by `lead p`.\n\n",
+     "page": "sig/RAT_POLY.md#val-makemonic"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : t * t -> t",
+     "doc": "`add (a, b)` returns `a + b`.\n\n",
+     "page": "sig/RAT_POLY.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * t -> t",
+     "doc": "`sub (a, b)` returns `a - b`.\n\n",
+     "page": "sig/RAT_POLY.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : t -> t",
+     "doc": "`neg a` returns `-a`.\n\n",
+     "page": "sig/RAT_POLY.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : Rational.t * t -> t",
+     "doc": "`scale (c, a)` returns `c * a`.\n\n",
+     "page": "sig/RAT_POLY.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : t * t -> t",
+     "doc": "`mul (a, b)` returns `a * b`.\n\n",
+     "page": "sig/RAT_POLY.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : t * int -> t",
+     "doc": "`pow (a, n)` returns `a^n` (`n >= 0`).\n\n",
+     "page": "sig/RAT_POLY.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "divRem",
+     "spec": "val divRem : t * t -> t * t",
+     "doc": "`divRem (a, b)` returns `(q, r)` with `a = q * b + r`, `deg r < deg b`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero b`.\n\n",
+     "page": "sig/RAT_POLY.md#val-divrem"
+    },
+    {
+     "kind": "val",
+     "name": "gcd",
+     "spec": "val gcd : t * t -> t",
+     "doc": "`gcd (a, b)` returns the canonical monic GCD of `a` and `b`.\n\n",
+     "page": "sig/RAT_POLY.md#val-gcd"
+    },
+    {
+     "kind": "val",
+     "name": "gcdExt",
+     "spec": "val gcdExt : t * t -> {g : t, u : t, v : t}",
+     "doc": "`gcdExt (a, b)` returns `{g, u, v}` with `u * a + v * b = g = gcd (a, b)`.\n\n",
+     "page": "sig/RAT_POLY.md#val-gcdext"
+    },
+    {
+     "kind": "val",
+     "name": "halfGcd",
+     "spec": "val halfGcd : t * t -> {m00 : t, m01 : t, m10 : t, m11 : t, a : t, b : t}",
+     "doc": "`halfGcd (a, b)` performs one half-GCD step on `(a, b)` in `Q[x]`.\n\n**Equivalents** PARI/GP `halfgcd`.\n\n",
+     "page": "sig/RAT_POLY.md#val-halfgcd"
+    },
+    {
+     "kind": "val",
+     "name": "lcm",
+     "spec": "val lcm : t * t -> t",
+     "doc": "`lcm (a, b)` returns the monic LCM of `a` and `b`.\n\n",
+     "page": "sig/RAT_POLY.md#val-lcm"
+    },
+    {
+     "kind": "val",
+     "name": "resultant",
+     "spec": "val resultant : t * t -> Rational.t",
+     "doc": "`resultant (a, b)` computes `Res(a, b)` in `Q`.\n\n",
+     "page": "sig/RAT_POLY.md#val-resultant"
+    },
+    {
+     "kind": "val",
+     "name": "disc",
+     "spec": "val disc : t -> Rational.t",
+     "doc": "`disc p` computes `Disc(p)` in `Q`.\n\n",
+     "page": "sig/RAT_POLY.md#val-disc"
+    },
+    {
+     "kind": "val",
+     "name": "deriv",
+     "spec": "val deriv : t -> t",
+     "doc": "`deriv p` computes `p'`.\n\n",
+     "page": "sig/RAT_POLY.md#val-deriv"
+    },
+    {
+     "kind": "val",
+     "name": "derivN",
+     "spec": "val derivN : t * int -> t",
+     "doc": "`derivN (p, k)` computes `p^(k)`.\n\n",
+     "page": "sig/RAT_POLY.md#val-derivn"
+    },
+    {
+     "kind": "val",
+     "name": "intFormal",
+     "spec": "val intFormal : t -> t",
+     "doc": "`intFormal p` computes the formal antiderivative `integral_0^x p(t) dt`.\n\n**Equivalents** PARI/GP `intformal`; FLINT `fmpq_poly_integral`.\n\n",
+     "page": "sig/RAT_POLY.md#val-intformal"
+    },
+    {
+     "kind": "val",
+     "name": "sumFormal",
+     "spec": "val sumFormal : t -> t",
+     "doc": "`sumFormal p` computes the polynomial `S(x)` satisfying `S(n) - S(n - 1) = p(n)` with `S(0) = 0`.\n\n**Equivalents** PARI/GP `sumformal`.\n\n",
+     "page": "sig/RAT_POLY.md#val-sumformal"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : t * Rational.t -> Rational.t",
+     "doc": "`eval (p, v)` evaluates `p(v)` at rational `v`.\n\n",
+     "page": "sig/RAT_POLY.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "subst",
+     "spec": "val subst : t * t -> t",
+     "doc": "`subst (p, q)` computes `p(q(x))`.\n\n",
+     "page": "sig/RAT_POLY.md#val-subst"
+    },
+    {
+     "kind": "val",
+     "name": "interpolate",
+     "spec": "val interpolate : Rational.t vector * Rational.t vector -> t",
+     "doc": "`interpolate (xs, ys)` computes the unique Lagrange interpolating polynomial of degree `< n` through `(xs_i, ys_i)`.\n\n**Raises** `MathError.Error` with `Domain` if lengths differ or `xs` has duplicates.\n\n**Equivalents** PARI/GP `polinterpolate`.\n\n",
+     "page": "sig/RAT_POLY.md#val-interpolate"
+    },
+    {
+     "kind": "val",
+     "name": "fromRoots",
+     "spec": "val fromRoots : Rational.t list -> t",
+     "doc": "`fromRoots rs` returns `prod (x - r_i)`.\n\n**Equivalents** PARI/GP `polfromroots`.\n\n",
+     "page": "sig/RAT_POLY.md#val-fromroots"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : string * t -> string",
+     "doc": "`toString (varName, p)` formats `p` in canonical ASCII notation.\n\n",
+     "page": "sig/RAT_POLY.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "euclideanCtx",
+     "spec": "val euclideanCtx : t RingCtx.euclidean_ctx",
+     "doc": "`euclideanCtx` exposes `Q[x]` as a first-class `RingCtx.euclidean_ctx`.\n\n",
+     "page": "sig/RAT_POLY.md#val-euclideanctx"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "IntPoly": "INT_POLY",
+  "PolyCtx": "POLY_CTX",
+  "PolyFn": "POLY",
+  "RatPoly": "RAT_POLY"
+ }
+}
