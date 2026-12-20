@@ -1,0 +1,538 @@
+{
+ "signatures": {
+  "NF": {
+   "doc": "Algebraic number fields `K = Q[x]/(T(x))`: maximal orders, discriminants,\n`polred*` reduction, element arithmetic, `modpr`, factoring, and subfields.\n\nImplements Round 2/4 maximal orders, certified Minkowski embeddings, local\nHilbert symbols, Trager polynomial factorization, composita, splitting\nfields, Kluners-van Hoeij subfields, and Galois automorphisms.\n\n**Equivalents** PARI/GP `nfinit`, `nfbasis`, `nfdisc`, `nfdiscfactors`,\n`nfcertify`, `nfnewprec`, `polred`, `polredabs`, `polredbest`, `polredord`,\n`poltschirnhaus`, `nfalgtobasis`, `nfbasistoalg`, `matalgtobasis`,\n`matbasistoalg`, `nfelt*`, `nfmodpr*`, `nfkermodpr`, `nfsolvemodpr`,\n`nffactor`, `factornf`, `nfroots`, `nffactormod`, `nfpolsturm`, `nfhilbert`,\n`nfislocalpower`, `nfrootsof1`, `nfweilheight`, `nfisisom`, `nfisincl`,\n`nfcompositum`, `polcompositum`, `nfsplitting`, `nfsubfields*`,\n`nfgaloisconj`, `nfgaloisapply`, `modreverse`, `bestapprnf`, `conjvec`;\nFLINT `nf.h`, `nf_elem.h`; SageMath `NumberField`.\n\n",
+   "page": "sig/NF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Precomputed number field structure `K = Q[x]/(T)` with maximal order `O_K`, signature `(r1, r2)`, roots, and embeddings.\n\n",
+     "page": "sig/NF.md#type-t"
+    },
+    {
+     "kind": "eqtype",
+     "name": "elt",
+     "spec": "eqtype elt",
+     "doc": "Algebraic element of `K` stored in the integral basis `Z_K` (length `n = deg T`).\n\n",
+     "page": "sig/NF.md#type-elt"
+    },
+    {
+     "kind": "type",
+     "name": "prime_ideal",
+     "spec": "type prime_ideal = {\n  p : IntInf.int,\n  gen : elt,\n  e : int,\n  f : int,\n  antiUniformizer : elt\n}",
+     "doc": "Prime ideal `pr` of `O_K` (lying above rational prime `p`, with ramification `e`, inertia `f`, two-element gens).\n\n",
+     "page": "sig/NF.md#type-prime_ideal"
+    },
+    {
+     "kind": "type",
+     "name": "modpr",
+     "spec": "type modpr",
+     "doc": "Precomputed residue field reduction context `O_K / pr` (`nfmodprinit`).\n\n",
+     "page": "sig/NF.md#type-modpr"
+    },
+    {
+     "kind": "val",
+     "name": "basis",
+     "spec": "val basis : {poly : IntPoly.t, maxPrimeOpt : IntInf.int option} -> RatPoly.t vector",
+     "doc": "`basis {poly, maxPrimeOpt}` computes an integral basis of `O_K` via Round 2 / Round 4 (`NONE` \\= full factorization).\n\n**Equivalents** PARI/GP `nfbasis`.\n\n",
+     "page": "sig/NF.md#val-basis"
+    },
+    {
+     "kind": "val",
+     "name": "disc",
+     "spec": "val disc : {poly : IntPoly.t, maxPrimeOpt : IntInf.int option} -> IntInf.int",
+     "doc": "`disc {poly, maxPrimeOpt}` computes the exact field discriminant `d_K` of `Q[x]/(poly)`.\n\n**Equivalents** PARI/GP `nfdisc`.\n\n",
+     "page": "sig/NF.md#val-disc"
+    },
+    {
+     "kind": "val",
+     "name": "discFactors",
+     "spec": "val discFactors : IntPoly.t -> IntInf.int * FactorInt.factorization",
+     "doc": "`discFactors poly` returns `(d_K, factorization)` of the field discriminant.\n\n**Equivalents** PARI/GP `nfdiscfactors`.\n\n",
+     "page": "sig/NF.md#val-discfactors"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : {poly : IntPoly.t, prec : int, partialMaxOrder : bool} -> t",
+     "doc": "`init {poly, prec, partialMaxOrder}` initializes a full `Nf.t` structure at `prec` bits of complex precision.\n\n**Raises** `MathError.Error` with `NotIrreducible` if `poly` is reducible over `Q`.\n\n**Equivalents** PARI/GP `nfinit`; FLINT `nf_init`; SageMath `NumberField`.\n\n",
+     "page": "sig/NF.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "certify",
+     "spec": "val certify : t -> IntInf.int list",
+     "doc": "`certify k` verifies that the cached maximal order of `k` is unconditionally maximal (returns empty list if certified, else composite factors to re-check).\n\n**Equivalents** PARI/GP `nfcertify`.\n\n",
+     "page": "sig/NF.md#val-certify"
+    },
+    {
+     "kind": "val",
+     "name": "newPrec",
+     "spec": "val newPrec : t * int -> t",
+     "doc": "`newPrec (k, prec)` recomputes complex embeddings, roots, and `T_2` matrix of `k` to `prec` bits.\n\n**Equivalents** PARI/GP `nfnewprec`.\n\n",
+     "page": "sig/NF.md#val-newprec"
+    },
+    {
+     "kind": "val",
+     "name": "pol",
+     "spec": "val pol : t -> IntPoly.t",
+     "doc": "`pol k` returns the defining monic irreducible polynomial `T(x) in Z[x]`.\n\n**Equivalents** PARI/GP `.pol`.\n\n",
+     "page": "sig/NF.md#val-pol"
+    },
+    {
+     "kind": "val",
+     "name": "degree",
+     "spec": "val degree : t -> int",
+     "doc": "`degree k` returns `n = [K : Q]`.\n\n",
+     "page": "sig/NF.md#val-degree"
+    },
+    {
+     "kind": "val",
+     "name": "sign",
+     "spec": "val sign : t -> int * int",
+     "doc": "`sign k` returns `(r1, r2)` (real and pairs of complex embeddings).\n\n**Equivalents** PARI/GP `.sign`, `.r1`, `.r2`.\n\n",
+     "page": "sig/NF.md#val-sign"
+    },
+    {
+     "kind": "val",
+     "name": "fieldDisc",
+     "spec": "val fieldDisc : t -> IntInf.int",
+     "doc": "`fieldDisc k` returns the field discriminant `d_K`.\n\n**Equivalents** PARI/GP `.disc`.\n\n",
+     "page": "sig/NF.md#val-fielddisc"
+    },
+    {
+     "kind": "val",
+     "name": "index",
+     "spec": "val index : t -> IntInf.int",
+     "doc": "`index k` returns the equation-order index `[O_K : Z[theta]]`.\n\n**Equivalents** PARI/GP `.index`.\n\n",
+     "page": "sig/NF.md#val-index"
+    },
+    {
+     "kind": "val",
+     "name": "zk",
+     "spec": "val zk : t -> RatPoly.t vector",
+     "doc": "`zk k` returns the integral basis `[w_1, ..., w_n]` as polynomials in `Q[x]`.\n\n**Equivalents** PARI/GP `.zk`.\n\n",
+     "page": "sig/NF.md#val-zk"
+    },
+    {
+     "kind": "val",
+     "name": "roots",
+     "spec": "val roots : t -> ComplexBall.t vector",
+     "doc": "`roots k` returns the `r1` real roots followed by `r2` upper-half-plane complex roots of `T`.\n\n**Equivalents** PARI/GP `.roots`.\n\n",
+     "page": "sig/NF.md#val-roots"
+    },
+    {
+     "kind": "val",
+     "name": "t2Matrix",
+     "spec": "val t2Matrix : t -> BallLinAlg.real_mat",
+     "doc": "`t2Matrix k` returns the real positive-definite `T_2` Gram matrix of `O_K`.\n\n**Equivalents** PARI/GP `.t2`.\n\n",
+     "page": "sig/NF.md#val-t2matrix"
+    },
+    {
+     "kind": "val",
+     "name": "diff",
+     "spec": "val diff : t -> IntMat.t",
+     "doc": "`diff k` returns the different ideal `D_K` as a column HNF integer matrix.\n\n**Equivalents** PARI/GP `.diff`.\n\n",
+     "page": "sig/NF.md#val-diff"
+    },
+    {
+     "kind": "val",
+     "name": "codiff",
+     "spec": "val codiff : t -> RatMat.t",
+     "doc": "`codiff k` returns the codifferent ideal `D_K^(-1)` as a rational HNF matrix.\n\n**Equivalents** PARI/GP `.codiff`.\n\n",
+     "page": "sig/NF.md#val-codiff"
+    },
+    {
+     "kind": "val",
+     "name": "polRed",
+     "spec": "val polRed : IntPoly.t -> IntPoly.t list",
+     "doc": "`polRed poly` computes small defining polynomials for `Q[x]/(poly)` and its subfields via LLL on `T_2`.\n\n**Equivalents** PARI/GP `polred`.\n\n",
+     "page": "sig/NF.md#val-polred"
+    },
+    {
+     "kind": "val",
+     "name": "polRedAbs",
+     "spec": "val polRedAbs : IntPoly.t -> IntPoly.t * RatPoly.t",
+     "doc": "`polRedAbs poly` computes the canonical minimal-`T_2` defining polynomial of `Q[x]/(poly)` and change-of-variable map.\n\n**Equivalents** PARI/GP `polredabs`.\n\n",
+     "page": "sig/NF.md#val-polredabs"
+    },
+    {
+     "kind": "val",
+     "name": "polRedBest",
+     "spec": "val polRedBest : IntPoly.t -> IntPoly.t * RatPoly.t",
+     "doc": "`polRedBest poly` computes a strongly reduced (polynomial-time) defining polynomial and reverse map.\n\n**Equivalents** PARI/GP `polredbest`.\n\n",
+     "page": "sig/NF.md#val-polredbest"
+    },
+    {
+     "kind": "val",
+     "name": "polRedOrd",
+     "spec": "val polRedOrd : IntPoly.t -> IntPoly.t list",
+     "doc": "`polRedOrd poly` computes reduced defining polynomials for the equation order `Z[x]/(poly)`.\n\n**Equivalents** PARI/GP `polredord`.\n\n",
+     "page": "sig/NF.md#val-polredord"
+    },
+    {
+     "kind": "val",
+     "name": "polTschirnhaus",
+     "spec": "val polTschirnhaus : Random.gen * IntPoly.t -> IntPoly.t * Random.gen",
+     "doc": "`polTschirnhaus (rng, poly)` applies a random Tschirnhausen transformation to `poly`.\n\n**Equivalents** PARI/GP `poltschirnhaus`.\n\n",
+     "page": "sig/NF.md#val-poltschirnhaus"
+    },
+    {
+     "kind": "val",
+     "name": "algToBasis",
+     "spec": "val algToBasis : t * RatPoly.t -> elt",
+     "doc": "`algToBasis (k, p)` converts algebraic expression `p(theta)` into `Z_K`\\-basis coordinates.\n\n**Equivalents** PARI/GP `nfalgtobasis`.\n\n",
+     "page": "sig/NF.md#val-algtobasis"
+    },
+    {
+     "kind": "val",
+     "name": "basisToAlg",
+     "spec": "val basisToAlg : t * elt -> RatPoly.t",
+     "doc": "`basisToAlg (k, x)` converts `Z_K`\\-basis coordinates `x` back to `RatPoly.t` modulo `T`.\n\n**Equivalents** PARI/GP `nfbasistoalg`.\n\n",
+     "page": "sig/NF.md#val-basistoalg"
+    },
+    {
+     "kind": "val",
+     "name": "matAlgToBasis",
+     "spec": "val matAlgToBasis : t * RatPoly.t vector vector -> elt vector vector",
+     "doc": "`matAlgToBasis (k, m)` applies `algToBasis` entrywise to a matrix of `RatPoly.t`.\n\n**Equivalents** PARI/GP `matalgtobasis`.\n\n",
+     "page": "sig/NF.md#val-matalgtobasis"
+    },
+    {
+     "kind": "val",
+     "name": "matBasisToAlg",
+     "spec": "val matBasisToAlg : t * elt vector vector -> RatPoly.t vector vector",
+     "doc": "`matBasisToAlg (k, m)` applies `basisToAlg` entrywise to a matrix of `elt`.\n\n**Equivalents** PARI/GP `matbasistoalg`.\n\n",
+     "page": "sig/NF.md#val-matbasistoalg"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoords",
+     "spec": "val fromCoords : Rational.t vector -> elt",
+     "doc": "`fromCoords cs` builds an `elt` from `Z_K`\\-basis rational coordinates.\n\n",
+     "page": "sig/NF.md#val-fromcoords"
+    },
+    {
+     "kind": "val",
+     "name": "toCoords",
+     "spec": "val toCoords : elt -> Rational.t vector",
+     "doc": "`toCoords x` returns the `Z_K`\\-basis rational coordinates of `x`.\n\n",
+     "page": "sig/NF.md#val-tocoords"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : t -> elt",
+     "doc": "`zero k` returns `0 in K`.\n\n",
+     "page": "sig/NF.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : t -> elt",
+     "doc": "`one k` returns `1 in K`.\n\n",
+     "page": "sig/NF.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "eltAdd",
+     "spec": "val eltAdd : t * elt * elt -> elt",
+     "doc": "`eltAdd (k, a, b)` returns `a + b` in `K`.\n\n**Equivalents** PARI/GP `nfeltadd`.\n\n",
+     "page": "sig/NF.md#val-eltadd"
+    },
+    {
+     "kind": "val",
+     "name": "eltSub",
+     "spec": "val eltSub : t * elt * elt -> elt",
+     "doc": "`eltSub (k, a, b)` returns `a - b` in `K`.\n\n",
+     "page": "sig/NF.md#val-eltsub"
+    },
+    {
+     "kind": "val",
+     "name": "eltMul",
+     "spec": "val eltMul : t * elt * elt -> elt",
+     "doc": "`eltMul (k, a, b)` returns `a * b` in `K`.\n\n**Equivalents** PARI/GP `nfeltmul`.\n\n",
+     "page": "sig/NF.md#val-eltmul"
+    },
+    {
+     "kind": "val",
+     "name": "eltDiv",
+     "spec": "val eltDiv : t * elt * elt -> elt",
+     "doc": "`eltDiv (k, a, b)` returns `a / b` in `K`.\n\n**Equivalents** PARI/GP `nfeltdiv`.\n\n",
+     "page": "sig/NF.md#val-eltdiv"
+    },
+    {
+     "kind": "val",
+     "name": "eltPow",
+     "spec": "val eltPow : t * elt * IntInf.int -> elt",
+     "doc": "`eltPow (k, a, e)` returns `a^e` for signed integer `e`.\n\n**Equivalents** PARI/GP `nfeltpow`.\n\n",
+     "page": "sig/NF.md#val-eltpow"
+    },
+    {
+     "kind": "val",
+     "name": "eltDivRem",
+     "spec": "val eltDivRem : t * elt * elt -> elt * elt",
+     "doc": "`eltDivRem (k, a, b)` returns `(q, r)` with `q in O_K`, `a = q * b + r` and small `r`.\n\n**Equivalents** PARI/GP `nfeltdivrem`, `nfeltdiveuc`, `nfeltmod`.\n\n",
+     "page": "sig/NF.md#val-eltdivrem"
+    },
+    {
+     "kind": "val",
+     "name": "eltReduce",
+     "spec": "val eltReduce : t * elt * IntMat.t -> elt",
+     "doc": "`eltReduce (k, a, idealHnf)` reduces `a` modulo integral ideal `idealHnf`.\n\n**Equivalents** PARI/GP `nfeltreduce`.\n\n",
+     "page": "sig/NF.md#val-eltreduce"
+    },
+    {
+     "kind": "val",
+     "name": "eltNorm",
+     "spec": "val eltNorm : t * elt -> Rational.t",
+     "doc": "`eltNorm (k, a)` computes the absolute norm `N_{K/Q}(a)`.\n\n**Equivalents** PARI/GP `nfeltnorm`.\n\n",
+     "page": "sig/NF.md#val-eltnorm"
+    },
+    {
+     "kind": "val",
+     "name": "eltTrace",
+     "spec": "val eltTrace : t * elt -> Rational.t",
+     "doc": "`eltTrace (k, a)` computes the absolute trace `Tr_{K/Q}(a)`.\n\n**Equivalents** PARI/GP `nfelttrace`.\n\n",
+     "page": "sig/NF.md#val-elttrace"
+    },
+    {
+     "kind": "val",
+     "name": "eltEmbed",
+     "spec": "val eltEmbed : int -> t * elt -> ComplexBall.t vector",
+     "doc": "`eltEmbed prec (k, a)` returns the `r1 + r2` archimedean embeddings of `a` (`conjVec`).\n\n**Equivalents** PARI/GP `nfeltembed`, `conjvec`.\n\n",
+     "page": "sig/NF.md#val-eltembed"
+    },
+    {
+     "kind": "val",
+     "name": "eltSign",
+     "spec": "val eltSign : t * elt -> int vector",
+     "doc": "`eltSign (k, a)` returns the signs in `{~1, 0, 1}` of `a` at all `r1` real places of `k`.\n\n**Equivalents** PARI/GP `nfeltsign`.\n\n",
+     "page": "sig/NF.md#val-eltsign"
+    },
+    {
+     "kind": "val",
+     "name": "eltVal",
+     "spec": "val eltVal : t * elt * prime_ideal -> int option",
+     "doc": "`eltVal (k, a, pr)` returns the `pr`\\-adic valuation `v_pr(a)` (`NONE` if `a = 0`).\n\n**Equivalents** PARI/GP `nfeltval`.\n\n",
+     "page": "sig/NF.md#val-eltval"
+    },
+    {
+     "kind": "val",
+     "name": "eltIsSquare",
+     "spec": "val eltIsSquare : t * elt -> elt option",
+     "doc": "`eltIsSquare (k, a)` returns `SOME s` if `a = s^2` in `K`, or `NONE`.\n\n**Equivalents** PARI/GP `nfeltissquare`.\n\n",
+     "page": "sig/NF.md#val-eltissquare"
+    },
+    {
+     "kind": "val",
+     "name": "eltIsPower",
+     "spec": "val eltIsPower : t * elt * int -> elt option",
+     "doc": "`eltIsPower (k, a, n)` returns `SOME r` if `a = r^n` in `K`, or `NONE`.\n\n**Equivalents** PARI/GP `nfeltispower`.\n\n",
+     "page": "sig/NF.md#val-eltispower"
+    },
+    {
+     "kind": "val",
+     "name": "modPrInit",
+     "spec": "val modPrInit : t * prime_ideal -> modpr",
+     "doc": "`modPrInit (k, pr)` initializes the residue field `O_K / pr`.\n\n**Equivalents** PARI/GP `nfmodprinit`.\n\n",
+     "page": "sig/NF.md#val-modprinit"
+    },
+    {
+     "kind": "val",
+     "name": "modPr",
+     "spec": "val modPr : t * elt * modpr -> FiniteField.elt",
+     "doc": "`modPr (k, a, mp)` reduces `pr`\\-integral `a` into `O_K / pr`.\n\n**Equivalents** PARI/GP `nfmodpr`, `nfeltreducemodpr`.\n\n",
+     "page": "sig/NF.md#val-modpr"
+    },
+    {
+     "kind": "val",
+     "name": "modPrLift",
+     "spec": "val modPrLift : t * FiniteField.elt * modpr -> elt",
+     "doc": "`modPrLift (k, x, mp)` lifts an element of `O_K / pr` back to `O_K`.\n\n**Equivalents** PARI/GP `nfmodprlift`.\n\n",
+     "page": "sig/NF.md#val-modprlift"
+    },
+    {
+     "kind": "val",
+     "name": "eltMulModPr",
+     "spec": "val eltMulModPr : t * elt * elt * modpr -> elt",
+     "doc": "`eltMulModPr (k, a, b, mp)` multiplies two elements modulo `pr`.\n\n**Equivalents** PARI/GP `nfeltmulmodpr`.\n\n",
+     "page": "sig/NF.md#val-eltmulmodpr"
+    },
+    {
+     "kind": "val",
+     "name": "eltDivModPr",
+     "spec": "val eltDivModPr : t * elt * elt * modpr -> elt",
+     "doc": "`eltDivModPr (k, a, b, mp)` divides `a` by `b` modulo `pr`.\n\n**Equivalents** PARI/GP `nfeltdivmodpr`.\n\n",
+     "page": "sig/NF.md#val-eltdivmodpr"
+    },
+    {
+     "kind": "val",
+     "name": "eltPowModPr",
+     "spec": "val eltPowModPr : t * elt * IntInf.int * modpr -> elt",
+     "doc": "`eltPowModPr (k, a, e, mp)` computes `a^e mod pr`.\n\n**Equivalents** PARI/GP `nfeltpowmodpr`.\n\n",
+     "page": "sig/NF.md#val-eltpowmodpr"
+    },
+    {
+     "kind": "val",
+     "name": "kerModPr",
+     "spec": "val kerModPr : t * elt vector vector * modpr -> elt vector vector",
+     "doc": "`kerModPr (k, mat, mp)` computes the kernel of `mat` over `O_K / pr`.\n\n**Equivalents** PARI/GP `nfkermodpr`.\n\n",
+     "page": "sig/NF.md#val-kermodpr"
+    },
+    {
+     "kind": "val",
+     "name": "solveModPr",
+     "spec": "val solveModPr : t * elt vector vector * elt vector * modpr -> elt vector option",
+     "doc": "`solveModPr (k, mat, rhs, mp)` solves `mat * x = rhs` over `O_K / pr`.\n\n**Equivalents** PARI/GP `nfsolvemodpr`.\n\n",
+     "page": "sig/NF.md#val-solvemodpr"
+    },
+    {
+     "kind": "val",
+     "name": "factorPoly",
+     "spec": "val factorPoly : t * elt PolyCtx.poly -> elt * (elt PolyCtx.poly * int) list",
+     "doc": "`factorPoly (k, poly)` factors `poly in K[y]` into irreducible factors over `K`.\n\n**Equivalents** PARI/GP `nffactor`, `factornf`.\n\n",
+     "page": "sig/NF.md#val-factorpoly"
+    },
+    {
+     "kind": "val",
+     "name": "factorPolyMod",
+     "spec": "val factorPolyMod : t * elt PolyCtx.poly * prime_ideal -> (elt PolyCtx.poly * int) list",
+     "doc": "`factorPolyMod (k, poly, pr)` factors `poly in O_K[y]` modulo prime ideal `pr`.\n\n**Equivalents** PARI/GP `nffactormod`.\n\n",
+     "page": "sig/NF.md#val-factorpolymod"
+    },
+    {
+     "kind": "val",
+     "name": "rootsPoly",
+     "spec": "val rootsPoly : t * elt PolyCtx.poly -> elt list",
+     "doc": "`rootsPoly (k, poly)` returns all roots of `poly` lying in `K`.\n\n**Equivalents** PARI/GP `nfroots`.\n\n",
+     "page": "sig/NF.md#val-rootspoly"
+    },
+    {
+     "kind": "val",
+     "name": "polSturm",
+     "spec": "val polSturm : t * elt PolyCtx.poly * (Rational.t * Rational.t) option -> int vector",
+     "doc": "`polSturm (k, poly, rangeOpt)` counts real roots of `poly in K[y]` at each real embedding of `K`.\n\n**Equivalents** PARI/GP `nfpolsturm`.\n\n",
+     "page": "sig/NF.md#val-polsturm"
+    },
+    {
+     "kind": "val",
+     "name": "hilbert",
+     "spec": "val hilbert : t * elt * elt * prime_ideal option -> int",
+     "doc": "`hilbert (k, a, b, prOpt)` computes the local Hilbert symbol `(a, b)_pr` in `K` (or at real place `idx` when `NONE`).\n\n**Equivalents** PARI/GP `nfhilbert`.\n\n",
+     "page": "sig/NF.md#val-hilbert"
+    },
+    {
+     "kind": "val",
+     "name": "isLocalPower",
+     "spec": "val isLocalPower : t * prime_ideal * elt * int -> bool",
+     "doc": "`isLocalPower (k, pr, a, n)` tests whether `a` is an `n`\\-th power in the completion `K_pr`.\n\n**Equivalents** PARI/GP `nfislocalpower`.\n\n",
+     "page": "sig/NF.md#val-islocalpower"
+    },
+    {
+     "kind": "val",
+     "name": "rootsOf1",
+     "spec": "val rootsOf1 : t -> int * elt",
+     "doc": "`rootsOf1 k` computes the cyclic torsion subgroup of roots of unity in `K^*`: `(order, generator)`.\n\n**Equivalents** PARI/GP `nfrootsof1`.\n\n",
+     "page": "sig/NF.md#val-rootsof1"
+    },
+    {
+     "kind": "val",
+     "name": "weilHeight",
+     "spec": "val weilHeight : int -> t * elt -> RealBall.t",
+     "doc": "`weilHeight prec (k, a)` computes the absolute logarithmic Weil height `h(a)` of `a in K`.\n\n**Equivalents** PARI/GP `nfweilheight`.\n\n",
+     "page": "sig/NF.md#val-weilheight"
+    },
+    {
+     "kind": "val",
+     "name": "isIsom",
+     "spec": "val isIsom : t * t -> RatPoly.t list",
+     "doc": "`isIsom (k1, k2)` returns all field isomorphisms `K_1 -> K_2` (images of generator `theta_1` in `K_2`).\n\n**Equivalents** PARI/GP `nfisisom`.\n\n",
+     "page": "sig/NF.md#val-isisom"
+    },
+    {
+     "kind": "val",
+     "name": "isIncl",
+     "spec": "val isIncl : t * t -> RatPoly.t list",
+     "doc": "`isIncl (k1, k2)` returns all field embeddings `K_1 -> K_2`.\n\n**Equivalents** PARI/GP `nfisincl`.\n\n",
+     "page": "sig/NF.md#val-isincl"
+    },
+    {
+     "kind": "val",
+     "name": "compositum",
+     "spec": "val compositum : IntPoly.t * IntPoly.t -> {poly : IntPoly.t, emb1 : RatPoly.t, emb2 : RatPoly.t, k : int} list",
+     "doc": "`compositum (p1, p2)` computes all irreducible composita of `Q[x]/(p1)` and `Q[x]/(p2)` with embeddings.\n\n**Equivalents** PARI/GP `nfcompositum`, `polcompositum`.\n\n",
+     "page": "sig/NF.md#val-compositum"
+    },
+    {
+     "kind": "val",
+     "name": "splittingField",
+     "spec": "val splittingField : IntPoly.t * int option -> IntPoly.t",
+     "doc": "`splittingField (poly, degBoundOpt)` computes a defining polynomial of the splitting field of `poly` over `Q`.\n\n**Equivalents** PARI/GP `nfsplitting`.\n\n",
+     "page": "sig/NF.md#val-splittingfield"
+    },
+    {
+     "kind": "val",
+     "name": "subfields",
+     "spec": "val subfields : t * int option -> (IntPoly.t * RatPoly.t) list",
+     "doc": "`subfields (k, degOpt)` returns all subfields `(definingPoly, embedding)` of `K` (of degree `d` when `SOME d`).\n\n**Equivalents** PARI/GP `nfsubfields`.\n\n",
+     "page": "sig/NF.md#val-subfields"
+    },
+    {
+     "kind": "val",
+     "name": "subfieldsMax",
+     "spec": "val subfieldsMax : t -> (IntPoly.t * RatPoly.t) list",
+     "doc": "`subfieldsMax k` returns all maximal proper subfields of `K`.\n\n**Equivalents** PARI/GP `nfsubfieldsmax`.\n\n",
+     "page": "sig/NF.md#val-subfieldsmax"
+    },
+    {
+     "kind": "val",
+     "name": "subfieldsCm",
+     "spec": "val subfieldsCm : t -> (IntPoly.t * RatPoly.t) option",
+     "doc": "`subfieldsCm k` returns the maximal CM subfield of `K`, or `NONE` if none exists.\n\n**Equivalents** PARI/GP `nfsubfieldscm`.\n\n",
+     "page": "sig/NF.md#val-subfieldscm"
+    },
+    {
+     "kind": "val",
+     "name": "galoisConj",
+     "spec": "val galoisConj : t -> RatPoly.t list",
+     "doc": "`galoisConj k` returns all `Q`\\-automorphisms of `K` as polynomials in `theta`.\n\n**Equivalents** PARI/GP `nfgaloisconj`.\n\n",
+     "page": "sig/NF.md#val-galoisconj"
+    },
+    {
+     "kind": "val",
+     "name": "galoisApply",
+     "spec": "val galoisApply : t * RatPoly.t * elt -> elt",
+     "doc": "`galoisApply (k, auto, x)` applies automorphism `auto` to element `x in K`.\n\n**Equivalents** PARI/GP `nfgaloisapply`.\n\n",
+     "page": "sig/NF.md#val-galoisapply"
+    },
+    {
+     "kind": "val",
+     "name": "modReverse",
+     "spec": "val modReverse : RatPoly.t * RatPoly.t -> RatPoly.t",
+     "doc": "`modReverse (a, modulus)` computes the reverse polynomial `Q` such that `Q(a(x)) = x mod modulus`.\n\n**Equivalents** PARI/GP `modreverse`.\n\n",
+     "page": "sig/NF.md#val-modreverse"
+    },
+    {
+     "kind": "val",
+     "name": "bestApprNf",
+     "spec": "val bestApprNf : int -> t * ComplexBall.t * IntInf.int -> elt",
+     "doc": "`bestApprNf prec (k, z, bound)` finds an algebraic number in `K` of bounded height closest to `z`.\n\n**Equivalents** PARI/GP `bestapprnf`.\n\n",
+     "page": "sig/NF.md#val-bestapprnf"
+    },
+    {
+     "kind": "val",
+     "name": "fieldCtx",
+     "spec": "val fieldCtx : t -> elt RingCtx.field_ctx",
+     "doc": "`fieldCtx k` exposes `K` as a first-class `RingCtx.field_ctx`.\n\n",
+     "page": "sig/NF.md#val-fieldctx"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Nf": "NF"
+ }
+}

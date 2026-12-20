@@ -431,6 +431,8 @@ lib/math/padic/*	math/padic
 tests/lib/math/padic/*	math/padic
 lib/math/linalg/*	math/linalg
 tests/lib/math/linalg/*	math/linalg
+lib/math/nf/*	math/nf
+tests/lib/math/nf/*	math/nf
 lib/math/float/*	math/float
 tests/lib/math/float/*	math/float
 lib/math/stats/*	math/stats

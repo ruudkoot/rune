@@ -1,0 +1,11 @@
+(* Algebraic number fields K = Q[x]/(T(x)): Round 2/4 maximal orders,
+   discriminants, polynomial reduction (polred, polredbest, polredabs), element arithmetic,
+   prime-ideal reduction (modpr), polynomial factoring/roots over K,
+   local Hilbert symbols, subfields, composita, and Galois conjugates
+   (docs/plans/math/pari.md, M15). *)
+requires rational random math/algebra math/nt math/poly math/linalg math/realinf end
+exports (signature NF, structure Nf)
+annotate "demand" in
+  nf_sig.sml
+  nf.sml
+end
