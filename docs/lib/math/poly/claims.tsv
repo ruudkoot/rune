@@ -1,9 +1,15 @@
 name	kind	signature	realisations	status	origin	source
 INT_POLY	signature			required	declared	lib/math/poly/int_poly_sig.sml
+MPOLY_CTX	signature			required	declared	lib/math/poly/mpoly_sig.sml
 POLY	signature			required	declared	lib/math/poly/poly_sig.sml
 POLY_CTX	signature			required	declared	lib/math/poly/poly_sig.sml
+POLY_FACTOR	signature			required	declared	lib/math/poly/poly_factor_sig.sml
 RAT_POLY	signature			required	declared	lib/math/poly/rat_poly_sig.sml
+SPECIAL_POLY	signature			required	declared	lib/math/poly/special_poly_sig.sml
 IntPoly	structure	INT_POLY		required	ascribed	lib/math/poly/int_poly.sml
+MPoly	structure	MPOLY_CTX		required	ascribed	lib/math/poly/mpoly.sml
 PolyCtx	structure	POLY_CTX		required	ascribed	lib/math/poly/poly.sml
+PolyFactor	structure	POLY_FACTOR		required	ascribed	lib/math/poly/poly_factor.sml
 PolyFn	functor	POLY	where type coeff = R.t	required	claimed	lib/math/poly/poly.sml
 RatPoly	structure	RAT_POLY		required	ascribed	lib/math/poly/rat_poly.sml
+SpecialPoly	structure	SPECIAL_POLY		required	ascribed	lib/math/poly/special_poly.sml

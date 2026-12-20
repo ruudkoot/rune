@@ -293,6 +293,131 @@
     }
    ]
   },
+  "MPOLY_CTX": {
+   "doc": "Sparse multivariate polynomials over any `RingCtx`, multivariate\nsubstitution, differential operators (`diffop`), and multivariate integer\nfactorization.\n\n**Equivalents** PARI/GP `substvec`, `diffop`, `variables`, `factor`\n(multivariate); FLINT `fmpz_mpoly.h`, `fmpq_mpoly.h`; SageMath\n`MPolynomialRing`.\n\n",
+   "page": "sig/MPOLY_CTX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "mpoly",
+     "spec": "type 'a mpoly",
+     "doc": "Sparse canonical multivariate polynomial over coefficient type `'a`.\n\n",
+     "page": "sig/MPOLY_CTX.md#type-mpoly"
+    },
+    {
+     "kind": "type",
+     "name": "mono",
+     "spec": "type mono = int vector",
+     "doc": "Monomial exponent tuple `[e_0, ..., e_{n-1}]`.\n\n",
+     "page": "sig/MPOLY_CTX.md#type-mono"
+    },
+    {
+     "kind": "type",
+     "name": "ring_spec",
+     "spec": "type ring_spec = {vars : string vector}",
+     "doc": "Variable ordering descriptor.\n\n",
+     "page": "sig/MPOLY_CTX.md#type-ring_spec"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : ring_spec -> 'a mpoly",
+     "doc": "`zero spec` returns the zero multivariate polynomial in `spec`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "const",
+     "spec": "val const : 'a RingCtx.ring_ctx -> ring_spec * 'a -> 'a mpoly",
+     "doc": "`const ctx (spec, c)` returns the constant polynomial `c`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-const"
+    },
+    {
+     "kind": "val",
+     "name": "var",
+     "spec": "val var : 'a RingCtx.ring_ctx -> ring_spec * int -> 'a mpoly",
+     "doc": "`var ctx (spec, idx)` returns the `idx`\\-th indeterminate `x_idx`.\n\n**Raises** `MathError.Error` with `Domain` if `idx` is out of bounds.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-var"
+    },
+    {
+     "kind": "val",
+     "name": "fromTerms",
+     "spec": "val fromTerms : 'a RingCtx.ring_ctx -> ring_spec * ('a * mono) list -> 'a mpoly",
+     "doc": "`fromTerms ctx (spec, terms)` builds a canonical multivariate polynomial from `(coeff, mono)` terms.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Domain` on invalid monomials.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-fromterms"
+    },
+    {
+     "kind": "val",
+     "name": "toTerms",
+     "spec": "val toTerms : 'a mpoly -> ('a * mono) list",
+     "doc": "`toTerms p` extracts canonical sorted `(coeff, mono)` pairs.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-toterms"
+    },
+    {
+     "kind": "val",
+     "name": "variables",
+     "spec": "val variables : 'a mpoly -> string list",
+     "doc": "`variables p` returns the list of variable names appearing with positive degree in `p`.\n\n**Equivalents** PARI/GP `variables`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-variables"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a RingCtx.ring_ctx -> 'a mpoly * 'a mpoly -> 'a mpoly",
+     "doc": "`add ctx (a, b)` returns `a + b`.\n\n**Raises** `MathError.Error` with `RingMismatch` if variable specs differ.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a RingCtx.ring_ctx -> 'a mpoly * 'a mpoly -> 'a mpoly",
+     "doc": "`sub ctx (a, b)` returns `a - b`.\n\n**Raises** `MathError.Error` with `RingMismatch` if variable specs differ.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a RingCtx.ring_ctx -> 'a mpoly * 'a mpoly -> 'a mpoly",
+     "doc": "`mul ctx (a, b)` returns `a * b`.\n\n**Raises** `MathError.Error` with `RingMismatch` if variable specs differ.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "deriv",
+     "spec": "val deriv : 'a RingCtx.ring_ctx -> 'a mpoly * int -> 'a mpoly",
+     "doc": "`deriv ctx (p, varIdx)` computes the partial derivative `dp / dx_{varIdx}`.\n\n**Raises** `MathError.Error` with `Domain` if `varIdx` is out of bounds.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-deriv"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : 'a RingCtx.ring_ctx -> 'a mpoly * 'a vector -> 'a",
+     "doc": "`eval ctx (p, vals)` evaluates `p` at point `vals`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `vals` length mismatches `p`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "substVec",
+     "spec": "val substVec : 'a RingCtx.ring_ctx -> 'a mpoly * int vector * 'a mpoly vector -> 'a mpoly",
+     "doc": "`substVec ctx (p, varIndices, replacements)` performs simultaneous parallel substitution of multiple variables.\n\n**Raises** `MathError.Error` with `DimensionMismatch`, `Domain`, or `RingMismatch` on invalid inputs.\n\n**Equivalents** PARI/GP `substvec`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-substvec"
+    },
+    {
+     "kind": "val",
+     "name": "diffOp",
+     "spec": "val diffOp : 'a RingCtx.ring_ctx -> {expr : 'a mpoly, derivs : 'a mpoly vector, order : int} -> 'a mpoly",
+     "doc": "`diffOp ctx {expr, derivs, order}` applies the derivation `D = sum derivs_i * d/dx_i` `order` times to `expr`.\n\n**Raises** `MathError.Error` with `Domain`, `DimensionMismatch`, or `RingMismatch` on invalid inputs.\n\n**Equivalents** PARI/GP `diffop`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-diffop"
+    },
+    {
+     "kind": "val",
+     "name": "factorIntMPoly",
+     "spec": "val factorIntMPoly : IntInf.int mpoly -> IntInf.int * (IntInf.int mpoly * int) list",
+     "doc": "`factorIntMPoly p` completely factors a multivariate integer polynomial over `Z[x_1, ..., x_n]`.\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** PARI/GP `factor` on multivariate polynomials; FLINT `fmpz_mpoly_factor`.\n\n",
+     "page": "sig/MPOLY_CTX.md#val-factorintmpoly"
+    }
+   ]
+  },
   "POLY": {
    "doc": "Static functor signature for univariate polynomials over a compile-time `RING`.\n\n",
    "page": "sig/POLY.md",
@@ -648,6 +773,110 @@
     }
    ]
   },
+  "POLY_FACTOR": {
+   "doc": "Exact univariate factorization over `Z[x]` and `Q[x]`, root bounds, Sturm\ncounting, VCA real root isolation, complex root certification, and Pade/CF.\n\nUses Hensel lifting and van Hoeij LLL recombination for factorization,\nVincent-Collins-Akritas (VCA) for real root isolation, Schonhage /\nAberth-Ehrlich / Krawczyk certification for complex roots, and continued\nfractions / Pade rational approximation.\n\n**Equivalents** PARI/GP `factor`, `polisirreducible`, `polrootsbound`,\n`polsturm`, `polrootsreal`, `polroots`, `contfrac`, `contfracpnqn`,\n`bestappr`, `bestapprPade`; FLINT `fmpz_poly_factor`, `arb_fmpz_poly`;\nSageMath `Polynomial.factor`, `Polynomial.roots`.\n\n",
+   "page": "sig/POLY_FACTOR.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "factorIntPoly",
+     "spec": "val factorIntPoly : IntPoly.t -> IntInf.int * (IntPoly.t * int) list",
+     "doc": "`factorIntPoly p` factors `p in Z[x]` into `(content, [(irredPrimitive, mult)])` via Hensel + van Hoeij LLL.\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** PARI/GP `factor(P)`; FLINT `fmpz_poly_factor`; SymPy `factor_list`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-factorintpoly"
+    },
+    {
+     "kind": "val",
+     "name": "factorRatPoly",
+     "spec": "val factorRatPoly : RatPoly.t -> Rational.t * (RatPoly.t * int) list",
+     "doc": "`factorRatPoly p` factors `p in Q[x]` into `(leadCoeff, [(irredMonic, mult)])`.\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** PARI/GP `factor(P)`; FLINT `fmpq_poly_factor`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-factorratpoly"
+    },
+    {
+     "kind": "val",
+     "name": "isIrreducibleInt",
+     "spec": "val isIrreducibleInt : IntPoly.t -> bool",
+     "doc": "`isIrreducibleInt p` tests irreducibility of primitive `p in Z[x]`.\n\n**Equivalents** PARI/GP `polisirreducible`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-isirreducibleint"
+    },
+    {
+     "kind": "val",
+     "name": "isIrreducibleRat",
+     "spec": "val isIrreducibleRat : RatPoly.t -> bool",
+     "doc": "`isIrreducibleRat p` tests irreducibility of `p in Q[x]`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-isirreduciblerat"
+    },
+    {
+     "kind": "val",
+     "name": "rootsBound",
+     "spec": "val rootsBound : int -> RatPoly.t -> RealBall.t",
+     "doc": "`rootsBound prec p` computes a sharp certified upper bound (Fujiwara/Cauchy/Graeffe) on `max |z|` over roots of `p`.\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** PARI/GP `polrootsbound`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-rootsbound"
+    },
+    {
+     "kind": "val",
+     "name": "sturmCount",
+     "spec": "val sturmCount : RatPoly.t * (Rational.t * Rational.t) option -> int",
+     "doc": "`sturmCount (p, rangeOpt)` returns the exact number of distinct real roots of `p` in `(a, b]` (or `(-oo, +oo)` when `NONE`).\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** PARI/GP `polsturm`; SymPy `count_roots`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-sturmcount"
+    },
+    {
+     "kind": "val",
+     "name": "rootsReal",
+     "spec": "val rootsReal : int -> RatPoly.t * (Rational.t * Rational.t) option -> (RealBall.t * int) list",
+     "doc": "`rootsReal prec (p, rangeOpt)` computes certified ascending `RealBall.t` enclosures of all real roots of `p` in `[a, b]` (with multiplicities).\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** PARI/GP `polrootsreal`; FLINT `arb_fmpz_poly_complex_roots`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-rootsreal"
+    },
+    {
+     "kind": "val",
+     "name": "rootsComplex",
+     "spec": "val rootsComplex : int -> RatPoly.t -> (ComplexBall.t * int) list",
+     "doc": "`rootsComplex prec p` computes certified `ComplexBall.t` enclosures of all complex roots of `p` with multiplicities.\n\nUses square-free decomposition, Aberth-Ehrlich iteration, and Krawczyk / Smith disk certification.\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** PARI/GP `polroots`; FLINT `arb_fmpz_poly_complex_roots`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-rootscomplex"
+    },
+    {
+     "kind": "val",
+     "name": "rootsComplexBall",
+     "spec": "val rootsComplexBall : int -> ComplexBall.t vector -> ComplexBall.t list",
+     "doc": "`rootsComplexBall prec coeffs` computes certified roots of an arbitrary-precision complex ball polynomial `sum c_k z^k`.\n\n**Equivalents** PARI/GP `polroots` on `t_REAL`/`t_COMPLEX` polynomials.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-rootscomplexball"
+    },
+    {
+     "kind": "val",
+     "name": "contFracRat",
+     "spec": "val contFracRat : Rational.t -> IntInf.int list",
+     "doc": "`contFracRat r` returns the exact canonical finite simple continued fraction `[a_0, a_1, ..., a_k]` of rational `r`.\n\n**Equivalents** PARI/GP `contfrac`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-contfracrat"
+    },
+    {
+     "kind": "val",
+     "name": "contFracBall",
+     "spec": "val contFracBall : RealBall.t * int -> IntInf.int list",
+     "doc": "`contFracBall (x, maxTerms)` extracts provably determined simple continued fraction quotients of `x`.\n\n**Equivalents** PARI/GP `contfrac`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-contfracball"
+    },
+    {
+     "kind": "val",
+     "name": "contFracPnqn",
+     "spec": "val contFracPnqn : IntInf.int list * bool -> (IntInf.int * IntInf.int) list",
+     "doc": "`contFracPnqn (terms, keepAll)` computes convergents `(p_k, q_k)` from partial quotients `terms`.\n\n**Equivalents** PARI/GP `contfracpnqn`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-contfracpnqn"
+    },
+    {
+     "kind": "val",
+     "name": "bestAppr",
+     "spec": "val bestAppr : RealBall.t * IntInf.int -> Rational.t",
+     "doc": "`bestAppr (x, maxDenom)` finds the best rational approximation `p/q` (`1 <= q <= maxDenom`) to `x`.\n\n**Raises** `MathError.Error` with `Domain` if `maxDenom < 1` or `x` is non-finite.\n\n**Equivalents** PARI/GP `bestappr`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-bestappr"
+    },
+    {
+     "kind": "val",
+     "name": "bestApprPade",
+     "spec": "val bestApprPade : {series : Rational.t vector, numDeg : int, denDeg : int} -> RatPoly.t * RatPoly.t",
+     "doc": "`bestApprPade {series, numDeg, denDeg}` computes the `[numDeg / denDeg]` Pade rational approximant `(P, Q)` of `series`.\n\n**Raises** `MathError.Error` with `Domain` if degrees are negative or `Precision` if `series` is too short.\n\n**Equivalents** PARI/GP `bestapprPade`.\n\n",
+     "page": "sig/POLY_FACTOR.md#val-bestapprpade"
+    }
+   ]
+  },
   "RAT_POLY": {
    "doc": "Dense univariate polynomials over `Q` (`Rational.t`) forming a Euclidean\ndomain with Lagrange interpolation, formal integration/summation, half-GCD,\nand exact `Z[x]` primitive-part conversions.\n\n**Equivalents** PARI/GP `Pol`, `divrem`, `gcd`, `gcdext`, `halfgcd`,\n`intformal`, `sumformal`, `polinterpolate`, `polfromroots`, `numerator`,\n`denominator`; FLINT `fmpq_poly.h`; SageMath `QQ[x]`.\n\n",
    "page": "sig/RAT_POLY.md",
@@ -912,12 +1141,147 @@
      "page": "sig/RAT_POLY.md#val-euclideanctx"
     }
    ]
+  },
+  "SPECIAL_POLY": {
+   "doc": "Named families of exact number-theoretic, orthogonal, and modular\npolynomials.\n\nCovers cyclotomic, subcyclotomic, Chebyshev, Legendre, Hermite, Laguerre,\nBernoulli, Euler, Eulerian, Zagier, Hilbert class polynomials, and\nclassical / Weber / Atkin modular polynomials (`seadata` \\+ on-the-fly\n`q`\\-expansion / CRT).\n\n**Equivalents** PARI/GP `polcyclo`, `polcyclofactors`, `poliscyclo`,\n`poliscycloprod`, `polsubcyclo`, `polsubcyclofast`, `polchebyshev`,\n`poltchebi`, `pollegendre`, `polhermite`, `pollaguerre`, `bernpol`,\n`eulerpol`, `eulerianpol`, `polzagier`, `polclass`, `polisclass`,\n`polmodular`.\n\n",
+   "page": "sig/SPECIAL_POLY.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "modular_inv",
+     "spec": "datatype modular_inv =\n    InvJ\n  | InvWeberF\n  | InvDoubleEta\n  | InvCode of int",
+     "doc": "Modular invariant family for `hilbertClassPoly`, `isClassPoly`, and `modularPoly`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#type-modular_inv"
+    },
+    {
+     "kind": "val",
+     "name": "cyclo",
+     "spec": "val cyclo : int -> IntPoly.t",
+     "doc": "`cyclo n` computes the `n`\\-th cyclotomic polynomial `Phi_n(x) in Z[x]` (`n >= 1`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 1`.\n\n**Equivalents** PARI/GP `polcyclo`; FLINT `fmpz_poly_cyclotomic`; Mathematica `Cyclotomic`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-cyclo"
+    },
+    {
+     "kind": "val",
+     "name": "cycloFactors",
+     "spec": "val cycloFactors : IntPoly.t -> IntPoly.t list",
+     "doc": "`cycloFactors p` returns all irreducible cyclotomic factors `Phi_d` dividing `p in Z[x]`.\n\n**Raises** `MathError.Error` with `Domain` if `p` is zero.\n\n**Equivalents** PARI/GP `polcyclofactors`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-cyclofactors"
+    },
+    {
+     "kind": "val",
+     "name": "isCyclo",
+     "spec": "val isCyclo : IntPoly.t -> int option",
+     "doc": "`isCyclo p` returns `SOME n` if `p = Phi_n(x)`, or `NONE`.\n\n**Equivalents** PARI/GP `poliscyclo`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-iscyclo"
+    },
+    {
+     "kind": "val",
+     "name": "isCycloProd",
+     "spec": "val isCycloProd : IntPoly.t -> bool",
+     "doc": "`isCycloProd p` returns `true` iff `p` is a monic product of cyclotomic polynomials of degree \\>= 1.\n\n**Equivalents** PARI/GP `poliscycloprod`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-iscycloprod"
+    },
+    {
+     "kind": "val",
+     "name": "subcyclo",
+     "spec": "val subcyclo : IntInf.int * int -> IntPoly.t list",
+     "doc": "`subcyclo (n, d)` returns defining polynomials of all subfields of `Q(zeta_n)` of degree `d`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 1` or `d < 1`.\n\n**Equivalents** PARI/GP `polsubcyclo`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-subcyclo"
+    },
+    {
+     "kind": "val",
+     "name": "subcycloFast",
+     "spec": "val subcycloFast : IntInf.int * int -> IntPoly.t",
+     "doc": "`subcycloFast (p, d)` rapidly computes the unique degree-`d` subfield polynomial of `Q(zeta_p)` for prime `p` (`d | p - 1`).\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime or `Domain` if `d < 1` or `d` does not divide `p - 1`.\n\n**Equivalents** PARI/GP `polsubcyclofast`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-subcyclofast"
+    },
+    {
+     "kind": "val",
+     "name": "chebyshev",
+     "spec": "val chebyshev : int * int -> IntPoly.t",
+     "doc": "`chebyshev (n, kind)` computes Chebyshev `T_n(x)` (`kind = 1`) or `U_n(x)` (`kind = 2`) in `Z[x]`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0` or `kind` is not `1` or `2`.\n\n**Equivalents** PARI/GP `polchebyshev`, `poltchebi`; FLINT `fmpz_poly_chebyshev_t`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-chebyshev"
+    },
+    {
+     "kind": "val",
+     "name": "legendre",
+     "spec": "val legendre : int -> RatPoly.t",
+     "doc": "`legendre n` computes the `n`\\-th Legendre polynomial `P_n(x) in Q[x]`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** PARI/GP `pollegendre`; FLINT `fmpq_poly_legendre_p`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-legendre"
+    },
+    {
+     "kind": "val",
+     "name": "hermite",
+     "spec": "val hermite : int -> IntPoly.t",
+     "doc": "`hermite n` computes the physicist's Hermite polynomial `H_n(x) in Z[x]`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** PARI/GP `polhermite`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-hermite"
+    },
+    {
+     "kind": "val",
+     "name": "laguerre",
+     "spec": "val laguerre : int * Rational.t option -> RatPoly.t",
+     "doc": "`laguerre (n, alphaOpt)` computes the generalized Laguerre polynomial `L_n^(alpha)(x)` (`alpha = 0` when `NONE`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** PARI/GP `pollaguerre`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-laguerre"
+    },
+    {
+     "kind": "val",
+     "name": "bernPol",
+     "spec": "val bernPol : int -> RatPoly.t",
+     "doc": "`bernPol n` computes the `n`\\-th Bernoulli polynomial `B_n(x) in Q[x]`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** PARI/GP `bernpol`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-bernpol"
+    },
+    {
+     "kind": "val",
+     "name": "eulerPol",
+     "spec": "val eulerPol : int -> RatPoly.t",
+     "doc": "`eulerPol n` computes the `n`\\-th Euler polynomial `E_n(x) in Q[x]`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** PARI/GP `eulerpol`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-eulerpol"
+    },
+    {
+     "kind": "val",
+     "name": "eulerianPol",
+     "spec": "val eulerianPol : int -> IntPoly.t",
+     "doc": "`eulerianPol n` computes the `n`\\-th Eulerian polynomial `A_n(x) in Z[x]`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** PARI/GP `eulerianpol`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-eulerianpol"
+    },
+    {
+     "kind": "val",
+     "name": "zagier",
+     "spec": "val zagier : int * int -> RatPoly.t",
+     "doc": "`zagier (n, m)` computes Zagier's polynomial `P_n^(m)(x) in Q[x]`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n**Equivalents** PARI/GP `polzagier`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-zagier"
+    },
+    {
+     "kind": "val",
+     "name": "hilbertClassPoly",
+     "spec": "val hilbertClassPoly : {disc : IntInf.int, inv : modular_inv} -> IntPoly.t",
+     "doc": "`hilbertClassPoly {disc, inv}` computes the Hilbert or class-invariant polynomial `H_D(x) in Z[x]` for `disc < 0`.\n\n**Raises** `MathError.Error` with `Domain` if `disc >= 0`, `disc mod 4` not in `{0, 1}`, or `inv` is incompatible with `disc`.\n\n**Equivalents** PARI/GP `polclass`; FLINT `acb_modular_hilbert_class_poly`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-hilbertclasspoly"
+    },
+    {
+     "kind": "val",
+     "name": "isClassPoly",
+     "spec": "val isClassPoly : IntPoly.t * IntInf.int option -> (IntInf.int * modular_inv) option",
+     "doc": "`isClassPoly (p, discOpt)` tests whether `p` is a class polynomial and returns `SOME (D, inv)` when identified.\n\n**Equivalents** PARI/GP `polisclass`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-isclasspoly"
+    },
+    {
+     "kind": "val",
+     "name": "modularPoly",
+     "spec": "val modularPoly : {level : int, inv : modular_inv, dataCfg : MathData.config} -> IntPoly.t vector",
+     "doc": "`modularPoly {level, inv, dataCfg}` computes the symmetric bivariate modular polynomial `Phi_level(X, Y)`.\n\nLoads from `seadata` when available in `dataCfg` or computes on the fly via exact `q`\\-expansion.\nReturns ascending coefficients in `X` as polynomials in `Y`.\n\n**Raises** `MathError.Error` with `Domain` or `NotPrime` if `level` is not a compatible prime.\n\n**Equivalents** PARI/GP `polmodular`.\n\n",
+     "page": "sig/SPECIAL_POLY.md#val-modularpoly"
+    }
+   ]
   }
  },
  "structures": {
   "IntPoly": "INT_POLY",
+  "MPoly": "MPOLY_CTX",
   "PolyCtx": "POLY_CTX",
+  "PolyFactor": "POLY_FACTOR",
   "PolyFn": "POLY",
-  "RatPoly": "RAT_POLY"
+  "RatPoly": "RAT_POLY",
+  "SpecialPoly": "SPECIAL_POLY"
  }
 }

@@ -2,10 +2,10 @@
 
 <!-- Area: Mathematics, time, and finance -->
 
-Univariate polynomials over `Z`, `Q`, static `RING` functors, and runtime
-`RingCtx` / `FieldCtx` / `FiniteFieldCtx` domains in pure Standard ML '97 over
-Rune's GMP-backed `IntInf`, `lib/rational`, `lib/math/algebra`, `lib/math/nt`,
-and `lib/math/realinf`.
+Univariate and multivariate polynomials over `Z`, `Q`, static `RING` functors,
+and runtime `RingCtx` / `FieldCtx` / `FiniteFieldCtx` domains in pure Standard
+ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`, `lib/math/algebra`,
+`lib/math/nt`, and `lib/math/realinf`.
 
 ## Modules
 
@@ -29,10 +29,29 @@ and `lib/math/realinf`.
   `factorModCyclo`), Rabin irreducibility testing, root finding over `F_p` and
   `F_{p^n}`, and radix-2 complex ball FFT / inverse FFT (`fft`, `fftInv`,
   with `fftInv` normalized by `1/N`).
+- `PolyFactor` (`POLY_FACTOR`): Exact univariate factorization over `Z[x]` and
+  `Q[x]` via quadratic Hensel lifting and self-contained van Hoeij LLL knapsack
+  recombination, irreducibility testing, Fujiwara/Graeffe root bounds, Sturm
+  exact real-root counting, VCA real root isolation with certified `RealBall.t`
+  refinement, certified complex root enclosures via Aberth-Ehrlich + Krawczyk /
+  Smith disks (`rootsComplex`, `rootsComplexBall`), continued fractions, and
+  rational / Pade approximation (`bestAppr`, `bestApprPade`).
+- `SpecialPoly` (`SPECIAL_POLY`): Exact cyclotomic (`cyclo`, `cycloFactors`,
+  `isCyclo`, `isCycloProd`) and subcyclotomic (`subcyclo`, `subcycloFast`)
+  polynomials, Chebyshev, Legendre, Hermite, Laguerre, Bernoulli, Euler,
+  Eulerian, and Zagier polynomials, Hilbert/Weber/double-eta class polynomials
+  (`hilbertClassPoly`, `isClassPoly`), and bivariate modular polynomials
+  (`modularPoly` via `seadata` or on-the-fly exact `q`-expansion).
+- `MPoly` (`MPOLY_CTX`): Sparse GrevLex-canonical multivariate polynomials over any
+  `RingCtx.ring_ctx` with partial derivatives, evaluation, simultaneous parallel
+  substitution (`substVec`), repeated differential operators (`diffOp`), and
+  complete multivariate integer polynomial factorization (`factorIntMPoly`) via
+  subresultant GCD, Yun square-free decomposition, and monic ideal-adic Hensel
+  lifting.
 
 ## Quick start
 
     (* Load via `rune --library rational --library math/algebra --library math/nt --library math/realinf --library math/poly` *)
     val p = IntPoly.fromDescCoeffs (List.map IntInf.fromInt [1, 0, ~2])
     val d = IntPoly.disc p
-    val (lc, fac) = PolyCtx.factorModPrime (IntInf.fromInt 5, p)
+    val (lc, fac) = PolyFactor.factorIntPoly p

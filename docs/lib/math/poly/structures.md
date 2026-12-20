@@ -15,8 +15,11 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`IntPoly`](str/IntPoly.md) | :> | [`INT_POLY`](sig/INT_POLY.md) |  |  | [lib/math/poly/int\_poly.sml](../../../../lib/math/poly/int_poly.sml) |
+| [`MPoly`](str/MPoly.md) | :> | [`MPOLY_CTX`](sig/MPOLY_CTX.md) |  |  | [lib/math/poly/mpoly.sml](../../../../lib/math/poly/mpoly.sml) |
 | [`PolyCtx`](str/PolyCtx.md) | :> | [`POLY_CTX`](sig/POLY_CTX.md) |  |  | [lib/math/poly/poly.sml](../../../../lib/math/poly/poly.sml) |
+| [`PolyFactor`](str/PolyFactor.md) | :> | [`POLY_FACTOR`](sig/POLY_FACTOR.md) |  |  | [lib/math/poly/poly\_factor.sml](../../../../lib/math/poly/poly_factor.sml) |
 | [`RatPoly`](str/RatPoly.md) | :> | [`RAT_POLY`](sig/RAT_POLY.md) |  |  | [lib/math/poly/rat\_poly.sml](../../../../lib/math/poly/rat_poly.sml) |
+| [`SpecialPoly`](str/SpecialPoly.md) | :> | [`SPECIAL_POLY`](sig/SPECIAL_POLY.md) |  |  | [lib/math/poly/special\_poly.sml](../../../../lib/math/poly/special_poly.sml) |
 
 ---
 
