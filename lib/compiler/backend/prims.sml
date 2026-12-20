@@ -518,7 +518,10 @@ struct
     ("address_of", 512, 1),
     ("address_adopt", 513, 1),
     ("address_call", 514, 2),
-    ("file_write_char", 515, 2)
+    ("file_write_char", 515, 2),
+    ("bytes_sub_word", 516, 3),
+    ("string_sub_word", 517, 3),
+    ("bytes_update_word", 518, 4)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -1231,7 +1234,10 @@ struct
             (* address_of *) ([10], 10),
             (* address_adopt *) ([10], 10),
             (* address_call *) ([10, 6], 6),
-            (* file_write_char *) ([1, 4], 5)]);
+            (* file_write_char *) ([1, 4], 5),
+            (* bytes_sub_word *) ([6, 1, 1], 10),
+            (* string_sub_word *) ([6, 1, 1], 10),
+            (* bytes_update_word *) ([6, 1, 1, 10], 8)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
 end
@@ -1771,7 +1777,10 @@ struct
              (* address_of *) ([Con ("Word64.word", [])], Con ("Word64.word", [])),
              (* address_adopt *) ([Con ("Word64.word", [])], Con ("Word64.word", [])),
              (* address_call *) ([Con ("Word64.word", []), Con ("string", [])], Tuple [Con ("bool", []), Con ("Word64.word", []), Con ("string", []), Con ("string", []), Con ("int", []), Con ("Word32.word", [])]),
-             (* file_write_char *) ([Con ("int", []), Con ("char", [])], Con ("bool", []))]
+             (* file_write_char *) ([Con ("int", []), Con ("char", [])], Con ("bool", [])),
+             (* bytes_sub_word *) ([Con ("bytearray", []), Con ("int", []), Con ("int", [])], Con ("Word64.word", [])),
+             (* string_sub_word *) ([Con ("string", []), Con ("int", []), Con ("int", [])], Con ("Word64.word", [])),
+             (* bytes_update_word *) ([Con ("bytearray", []), Con ("int", []), Con ("int", []), Con ("Word64.word", [])], Con ("unit", []))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

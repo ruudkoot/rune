@@ -3290,6 +3290,51 @@ static int p_bytes_extract(VM *vm) {
     return ret(vm, 3, mk_ptr(r));
 }
 
+/* The words of PackWord<N>Big and PackWord<N>Little (lib/basis/pack_word.sml):
+   element i of a run of bytes read or written as a word of a form, the
+   element's width w in bytes, 1 to 8, plus 16 where its most significant
+   byte comes first. Another form is a bytecode error. */
+static unsigned word_form(VM *vm, Value form, const char *name, int *big) {
+    check_tag(vm, form, T_INT, name);
+    int64_t f = val_imm(form);
+    if (f < 1 || f > 24 || (f & 15) < 1 || (f & 15) > 8) vm_fatal(vm, "primitive %s: bad form", name);
+    *big = (f & 16) != 0;
+    return (unsigned)(f & 15);
+}
+/* element i of width w lies in a run of len bytes: i >= 0 and w * (i + 1)
+   <= len, worked out without the product, which may overflow */
+static int word_in(int64_t i, unsigned w, uint64_t len) { return i >= 0 && len >= w && (uint64_t)i <= (len - w) / w; }
+static uint64_t word_read(const unsigned char *p, unsigned w, int big) {
+    uint64_t r = 0;
+    for (unsigned k = 0; k < w; k++) r = r << 8 | p[big ? k : w - 1 - k];
+    return r;
+}
+static int sub_word(VM *vm, int kind, const char *name) {
+    Obj *s = check_obj(vm, ARG(2), kind, name);
+    check_tag(vm, ARG(1), T_INT, name);
+    int big;
+    unsigned w = word_form(vm, ARG(0), name, &big);
+    int64_t i = val_imm(ARG(1));
+    if (!word_in(i, w, obj_length(s))) return raise_with(vm, 3, EXN_SUBSCRIPT);
+    uint64_t x = word_read((const unsigned char *)obj_bytes(s) + (uint64_t)i * w, w, big);
+    return ret(vm, 3, mk_word64(x));   /* may collect: s is not read again */
+}
+static int p_bytes_sub_word(VM *vm) { return sub_word(vm, K_BYTES, "bytes_sub_word"); }
+static int p_string_sub_word(VM *vm) { return sub_word(vm, K_STRING, "string_sub_word"); }
+static int p_bytes_update_word(VM *vm) {
+    Obj *a = check_obj(vm, ARG(3), K_BYTES, "bytes_update_word");
+    check_tag(vm, ARG(2), T_INT, "bytes_update_word");
+    check_tag(vm, ARG(0), T_WORD64, "bytes_update_word");
+    int big;
+    unsigned w = word_form(vm, ARG(1), "bytes_update_word", &big);
+    int64_t i = val_imm(ARG(2));
+    if (!word_in(i, w, obj_length(a))) return raise_with(vm, 4, EXN_SUBSCRIPT);
+    unsigned char *p = (unsigned char *)obj_bytes(a) + (uint64_t)i * w;
+    uint64_t x = val_word64(ARG(0));
+    for (unsigned k = 0; k < w; k++, x >>= 8) p[big ? w - 1 - k : k] = (unsigned char)(x & 255);
+    return ret(vm, 4, mk_unit());
+}
+
 static int p_reals_new(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "reals_new");
     check_tag(vm, ARG(0), T_REAL, "reals_new");

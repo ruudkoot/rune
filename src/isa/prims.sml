@@ -1102,7 +1102,16 @@ struct
           a string to write (the ir-and-optimization roadmap's M10, D40 B) *)
        group "a character written (TextIO.output1; ir-and-optimization M10)"
         [{name = "file_write_char", arity = 2, ty = "int * char -> bool", effects = anything,
-          doc = "file_write of one character, with no string made (handle, character): false where it fails, file_error and file_errno saying why."}]]
+          doc = "file_write of one character, with no string made (handle, character): false where it fails, file_error and file_errno saying why."}],
+       (* PackWord's words, which the Basis read and wrote a byte at a time
+          (M10) *)
+       group "words packed in bytes (PackWord<N>Big and PackWord<N>Little; ir-and-optimization M10)"
+        [{name = "bytes_sub_word", arity = 3, ty = "bytearray * int * int -> Word64.word", effects = [Raises, ReadsHeap],
+          doc = "Element i of an array of bytes read as a word of a form, the element's width w in bytes, 1 to 8, plus 16 where its most significant byte comes first (array, i, form): the bytes w * i to w * i + w - 1. Raises Subscript where i < 0 or the array is shorter than w * (i + 1); another form is a bytecode error."},
+         {name = "string_sub_word", arity = 3, ty = "string * int * int -> Word64.word", effects = [Raises],
+          doc = "The same of a string (a Word8Vector's bytes)."},
+         {name = "bytes_update_word", arity = 4, ty = "bytearray * int * int * Word64.word -> unit", effects = [Raises, WritesHeap],
+          doc = "Store the low w bytes of a word as element i of an array of bytes, of a form as bytes_sub_word's (array, i, form, word); raises Subscript as bytes_sub_word does."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

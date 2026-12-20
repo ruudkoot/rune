@@ -519,6 +519,9 @@ enum Prim {
   PRIM_address_adopt = 513,
   PRIM_address_call = 514,
   PRIM_file_write_char = 515,
+  PRIM_bytes_sub_word = 516,
+  PRIM_string_sub_word = 517,
+  PRIM_bytes_update_word = 518,
   PRIM__COUNT
 };
 
@@ -1039,6 +1042,9 @@ static const char *const prim_names[] = {
   "address_adopt",
   "address_call",
   "file_write_char",
+  "bytes_sub_word",
+  "string_sub_word",
+  "bytes_update_word",
 };
 
 static const unsigned char prim_arity[] = {
@@ -1558,6 +1564,9 @@ static const unsigned char prim_arity[] = {
   1,
   2,
   2,
+  3,
+  3,
+  4,
 };
 
 /* what each primitive's result is (the representations of
@@ -2080,6 +2089,9 @@ static const unsigned char prim_result[] = {
   10,
   0,
   5,
+  10,
+  10,
+  8,
 };
 
 #define RUNE_PRIM_LIST(X) \
@@ -2598,6 +2610,9 @@ static const unsigned char prim_result[] = {
   X(address_of) \
   X(address_adopt) \
   X(address_call) \
-  X(file_write_char)
+  X(file_write_char) \
+  X(bytes_sub_word) \
+  X(string_sub_word) \
+  X(bytes_update_word)
 
 #endif

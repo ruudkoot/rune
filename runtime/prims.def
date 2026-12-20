@@ -592,3 +592,8 @@ address_call     2  Word64.word * string -> bool * Word64.word * string * string
 
 # --- a character written (TextIO.output1; ir-and-optimization M10) ---
 file_write_char  2  int * char -> bool       file_write of one character, with no string made (handle, character): false where it fails, file_error and file_errno saying why.
+
+# --- words packed in bytes (PackWord<N>Big and PackWord<N>Little; ir-and-optimization M10) ---
+bytes_sub_word   3  bytearray * int * int -> Word64.word   Element i of an array of bytes read as a word of a form, the element's width w in bytes, 1 to 8, plus 16 where its most significant byte comes first (array, i, form): the bytes w * i to w * i + w - 1. Raises Subscript where i < 0 or the array is shorter than w * (i + 1); another form is a bytecode error.
+string_sub_word  3  string * int * int -> Word64.word   The same of a string (a Word8Vector's bytes).
+bytes_update_word 4  bytearray * int * int * Word64.word -> unit   Store the low w bytes of a word as element i of an array of bytes, of a form as bytes_sub_word's (array, i, form, word); raises Subscript as bytes_sub_word does.
