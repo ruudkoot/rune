@@ -536,6 +536,30 @@ struct
       val (md20, _) = Ell.modDegree 64 e20
       val (md37, _) = Ell.modDegree 64 e37
       val (md389, _) = Ell.modDegree 64 e389
+
+      (* Regressions: 32a1^-3 (p=2 I*3 rootNo/L1), I*3 k6=10,11,12..14,c6=0, and 11a1^8 *)
+      val e32 = Ell.initQ {model = modelQInts (0, 0, 0, 4, 0), prec = 128}
+      val e32tM3 = Ell.twist (e32, z ~3)
+      val l1_32tM3 = Ell.l1 128 (e32tM3, 0)
+      val pariL1_32tM3 = parseRealBall (128, "1.513845634801247145471736256678195780197")
+      val iStar3Cases : (string * R.t Ell.weierstrass * int * int) list =
+        [("I*3 c6=0 32a1",        modelQInts (0, 0, 0, 4, 0),     ~1, 1),
+         ("I*3 c6=0 32a1^-3",     modelQInts (0, 0, 0, 36, 0),    1,  1),
+         ("I*3 c6=0 [0,0,0,20]",  modelQInts (0, 0, 0, 20, 0),    ~1, ~1),
+         ("I*3 c6=0 [0,0,0,-12]", modelQInts (0, 0, 0, ~12, 0),   1,  ~1),
+         ("I*3 k6=10 (+)",        modelQInts (0, ~4, 0, ~28, ~16), 1,  ~1),
+         ("I*3 k6=10 (-)",        modelQInts (0, ~4, 0, 4, ~16),  ~1, 1),
+         ("I*3 k6=11 (-)",        modelQInts (0, ~4, 0, ~28, 16), ~1, ~1),
+         ("I*3 k6=11 (+)",        modelQInts (0, ~4, 0, 4, 16),   1,  ~1),
+         ("I*3 k6=12 (-)",        modelQInts (0, ~4, 0, ~12, 16), ~1, 1),
+         ("I*3 k6=13 (+)",        modelQInts (0, ~4, 0, ~44, 16), 1,  1),
+         ("I*3 k6=13 (-)",        modelQInts (0, ~4, 0, 4, ~48),  ~1, 1),
+         ("I*3 k6=14 (-)",        modelQInts (0, ~4, 0, ~60, ~48), ~1, ~1)]
+      val e11t8 = Ell.twist (e11, z 8)
+      val (e11t8Min, _) = Ell.minimalModel e11t8
+      val gr11t8 = Ell.globalRed e11t8
+      val lr11t8_2 = Ell.localRed (e11t8, z 2)
+      val lr11t8_11 = Ell.localRed (e11t8, z 11)
     in
       expectRealZero ("height(11a1, Inf) = 0", prec, ~70, h11Inf);
       expectRealZero ("height(11a1, torsion (5,5)) = 0", prec, ~70, h11Tors);
@@ -591,7 +615,27 @@ struct
       Expect.eq IntInf.toString ("maninConstant 11a1", z 1, fn () => Ell.maninConstant e11);
       Expect.eq IntInf.toString ("maninConstant 20a1", z 1, fn () => Ell.maninConstant e20);
       Expect.eq IntInf.toString ("maninConstant 37a1", z 1, fn () => Ell.maninConstant e37);
-      Expect.eq IntInf.toString ("maninConstant 389a1", z 1, fn () => Ell.maninConstant e389)
+      Expect.eq IntInf.toString ("maninConstant 389a1", z 1, fn () => Ell.maninConstant e389);
+
+      (* Regression assertions: 32a1^-3, I*3 p=2 rootNo cases, and 11a1^8 *)
+      Expect.eq Int.toString ("32a1^-3 rootNo = 1", 1, fn () => Ell.rootNo (e32tM3, NONE));
+      Expect.eq Int.toString ("32a1^-3 rootNo(2) = 1", 1, fn () => Ell.rootNo (e32tM3, SOME (z 2)));
+      expectRealClose ("32a1^-3 L(E, 1) = 1.5138456348...", 128, ~80, #value l1_32tM3, pariL1_32tM3);
+      List.app (fn (lbl, w, expRn2, expRn) =>
+        let
+          val e = Ell.initQ {model = w, prec = 64}
+          val lr2 = Ell.localRed (e, z 2)
+        in
+          Expect.eq (fn s => s) (lbl ^ " kodaira = I*3", "I*3", fn () => #kodairaCode lr2);
+          Expect.eq Int.toString (lbl ^ " rootNo(2)", expRn2, fn () => Ell.rootNo (e, SOME (z 2)));
+          Expect.eq Int.toString (lbl ^ " rootNo", expRn, fn () => Ell.rootNo (e, NONE))
+        end) iStar3Cases;
+      Expect.that ("11a1^8 minimalModel = [0,1,0,-41,-199]",
+        weierEqRat (Ell.modelQ e11t8Min, modelQInts (0, 1, 0, ~41, ~199)));
+      Expect.eq IntInf.toString ("11a1^8 conductor = 704", z 704, fn () => #conductor gr11t8);
+      Expect.eq IntInf.toString ("11a1^8 tamagawaProd = 1", z 1, fn () => #tamagawaProd gr11t8);
+      Expect.eq Int.toString ("11a1^8 c_2 = 1", 1, fn () => #tamagawa lr11t8_2);
+      Expect.eq Int.toString ("11a1^8 c_11 = 1", 1, fn () => #tamagawa lr11t8_11)
     end
 
   (* ======================================================================== *)

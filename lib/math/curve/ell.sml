@@ -2244,7 +2244,8 @@ struct
                     if c6m4 = threeI then ~(bit (c4p, 3))
                     else ~(bit (c4p, 3) * ed)
                   else if kod = "I*3" then
-                    if c6p = zeroI orelse k6 >= 11 then bit (c4p, 2)
+                    if c6p = zeroI orelse k6 >= 12 then ~(bit (c4p, 2) * bit (c4p, 3))
+                    else if k6 = 11 then bit (c4p, 2) * bit (c4p, 3)
                     else ~(bit (c4p, 2) * bit (c4p, 3) * e6)
                   else if kod = "III*" then
                     if c4m4 = oneI then h6 else h6 * e6
