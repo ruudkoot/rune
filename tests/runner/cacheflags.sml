@@ -78,6 +78,8 @@ struct
      key ("specialise-size", "--specialise-size", ["--specialise-size=0"]),
      key ("growth", "--growth", ["--growth=0"]), key ("rounds", "--rounds", ["--rounds=1"]),
      key ("flatten-join", "--flatten-join", ["--flatten-join=off"]),
+     (* mono's, the same (ir-and-optimization M3) *)
+     key ("copy-budget", "--copy-budget", ["--copy-budget=0"]),
      key ("int-bits-64", "--int-bits", ["--int-bits=64"]), free ("int-bits-63", "--int-bits", ["--int-bits=63"]),
      key ("flex-records", "--flex-records", ["--flex-records=program"]),
      key ("overloading", "--overloading", ["--overloading=topdec"]),

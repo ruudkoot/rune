@@ -1,0 +1,57 @@
+(* after mono *)
+(funs
+  (fn g1 ['a] ((v1 : 'a * 'a)) : bool "same"
+    (let (v2 : 'a) (select 0 v1)
+    (let (v3 : 'a) v2
+    (let (v4 : 'a) (select 1 v1)
+    (let (v5 : 'a) v4
+    (return (prim poly_eq v3 v5 : ('a * 'a) -> bool)))))))
+  (fn g2 ((v6 : (int * int) * (int * int))) : bool "same"
+    (let (v7 : int * int) (select 0 v6)
+    (let (v8 : int * int) v7
+    (let (v9 : int * int) (select 1 v6)
+    (let (v10 : int * int) v9
+    (return (prim poly_eq v8 v10 : ((int * int) * (int * int)) -> bool))))))))
+(val g3 : bool
+  (let (v11 : int * int) (tuple 1 2)
+  (let (v12 : int * int) (tuple 1 2)
+  (let (v13 : (int * int) * (int * int)) (tuple v11 v12)
+  (return (app g2 v13))))))
+(* after simplify *)
+(funs
+  (fn g1 ((v1 : int * int) (v2 : int * int)) : bool "="
+    (let (v3 : int) (select 0 v1)
+    (let (v4 : int) (select 0 v2)
+    (let (v5 : bool) (prim imm_eq v3 v4 : (int * int) -> bool)
+    (if v5
+      (let (v6 : int) (select 1 v1)
+      (let (v7 : int) (select 1 v2)
+      (return (prim imm_eq v6 v7 : (int * int) -> bool))))
+      (return (con0 0 : bool)))))))
+  (fn g2 ((v8 : int * int) (v9 : int * int)) : bool "="
+    (let (v10 : bool) (prim ptr_eq v8 v9 : ((int * int) * (int * int)) -> bool)
+    (if v10
+      (return (con0 1 : bool))
+      (let (v11 : int) (select 0 v8)
+      (let (v12 : int) (select 0 v9)
+      (let (v13 : bool) (prim imm_eq v11 v12 : (int * int) -> bool)
+      (if v13
+        (let (v14 : int) (select 1 v8)
+        (let (v15 : int) (select 1 v9)
+        (return (prim imm_eq v14 v15 : (int * int) -> bool))))
+        (return (con0 0 : bool))))))))))
+(funs
+  (fn g3 ['a] ((v16 : 'a) (v17 : 'a)) : bool "same"
+    (return (prim poly_eq v16 v17 : ('a * 'a) -> bool)))
+  (fn g4 ((v18 : int * int) (v19 : int * int)) : bool "same"
+    (let (v20 : bool) (prim ptr_eq v18 v19 : ((int * int) * (int * int)) -> bool)
+    (if v20
+      (return (con0 1 : bool))
+      (return (app g1 v18 v19))))))
+(val g5 : bool
+  (let (v21 : int * int) (tuple 1 2)
+  (let (v22 : int * int) (tuple 1 2)
+  (let (v23 : bool) (prim ptr_eq v21 v22 : ((int * int) * (int * int)) -> bool)
+  (if v23
+    (return (con0 1 : bool))
+    (return (con0 1 : bool)))))))

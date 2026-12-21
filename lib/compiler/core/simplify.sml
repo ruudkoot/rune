@@ -1172,12 +1172,13 @@ struct
      variable of a scheme, so that the copy is of none; one copy for each
      function, types and functions given, which a call made later uses too.
      The copies are simplified after the definition whose calls made them,
-     and put before it. A function that does not call itself is copied too,
-     but only from a copy, given the local functions the copy was given
-     (performance M8: the loop of MLton's peek calls a function with the
-     closures it is given, whose results that function takes apart); from
-     elsewhere, copies of every small function of functions grew the
-     compiler by 4% and made it slower. *)
+     and put before it. A function that does not call itself is copied too:
+     from a copy, given the local functions the copy was given (performance
+     M8: the loop of MLton's peek calls a function with the closures it is
+     given, whose results that function takes apart); from elsewhere, given
+     functions of the top level only (the part fspec, fspecOn below), since
+     copies of every small function for the local functions it is given
+     grew the compiler by 4% and made it slower. *)
   val specialisable : (fundef * int list * bool) StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Simplify.specialisable", specialisable, StampTable.copy)
   val globalFuns : unit StampTable.table ref = ref (StampTable.table 16)
@@ -1339,6 +1340,28 @@ struct
   val currentDepth = ref 0
   val () = CompilerState.cellRoot ("Simplify.currentDepth", currentDepth)
   val maxClosureDepth = 2
+  (* The part `fspec` (ir-and-optimization M3, D13 B): a function that does
+     not call itself is copied for the functions of the top level a call
+     gives it, outside a copy too -- md5's XX, given F to H, whose call of
+     its parameter is then a known call of each, put in place (E8: md5
+     20.5% fewer instructions, the compiler 0.5%, in 3.4% more code). For
+     the functions of the top level only: the local functions a call gives
+     are left to the copies above, where the comment's cost was measured. *)
+  val fspecOn = ref false
+  val () = CompilerState.cellRoot ("Simplify.fspecOn", fspecOn)
+  (* The functions that fspec copied, with the types, for the copy that a
+     copy is made in, and for that copy, and so on, by the copy's name, and
+     those of the function being simplified (a copy of specialisation made
+     in a copy keeps the copy's): fspec makes no copy of a function among
+     them at other types, since functions that call each other at growing
+     types (polymorphic recursion, tests/ir/hs-nest2.mid) give each copy a
+     call at types no copy was made for, for ever. At the same types the
+     functions given are of the top level, which are finitely many. A call
+     of a copy made already is one at any depth. *)
+  val fspecChain : (var * string) list StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Simplify.fspecChain", fspecChain, StampTable.copy)
+  val currentChain : (var * string) list ref = ref []
+  val () = CompilerState.cellRoot ("Simplify.currentChain", currentChain)
   (* The variables free in f, by stamp: f's own name among them where it
      calls itself. *)
   fun freeVars (f : fundef) : var list =
@@ -1591,10 +1614,12 @@ struct
       App (Global (h, ts), args) =>
         (case StampTable.find (!specialisable, h) of
            NONE => r
-         | SOME (_, _, false) => if !currentDepth = 0 then r else specialisedOn r
-         | SOME _ => specialisedOn r)
+         | SOME (_, _, false) =>
+             if !currentDepth > 0 then specialisedOn true r else if !fspecOn then specialisedOn false r else r
+         | SOME _ => specialisedOn true r)
     | _ => r
-  and specialisedOn (r : rhs) : rhs =
+  (* where closures, the local functions given too *)
+  and specialisedOn (closures : bool) (r : rhs) : rhs =
     case r of
       App (Global (h, ts), args) =>
         (case StampTable.find (!specialisable, h) of
@@ -1605,7 +1630,7 @@ struct
                   closed types, which captures only variables of closed
                   types, where the copy only calls it *)
                fun closure (i, g) =
-                 case (if !currentDepth < maxClosureDepth then StampTable.find (!localFuns, g) else NONE) of
+                 case (if closures andalso !currentDepth < maxClosureDepth then StampTable.find (!localFuns, g) else NONE) of
                    NONE => NONE
                  | SOME lf =>
                      let
@@ -1639,6 +1664,7 @@ struct
                          Int.toString i ^ ":" ^ Int.toString g ^ "[" ^ String.concatWith "," (List.map tyKey ts') ^ "]"
                      | given (i, Var (g, _), _) = Int.toString i ^ ":L" ^ Int.toString g
                      | given _ = ""
+                   val tysKey = String.concatWith ";" (List.map tyKey ts)
                    val key = String.concatWith ";" (Int.toString h :: List.map tyKey ts @ List.map given fixed)
                    fun fixes () =
                      List.map (fn (i, a, NONE) => (i, FixAtom a)
@@ -1658,12 +1684,16 @@ struct
                             andalso not (List.all (fn (_, _, SOME (lf, _)) => isSome (StampTable.find (!wrapperFuns, #name lf))
                                                     | _ => true) fixed)
                          then NONE
+                         else if not closures andalso List.exists (fn (g, k) => g = h andalso k <> tysKey) (!currentChain) then NONE
                          else
                            let val h' = freshStamp ()
                            in
                              if closures
                              then (StampTable.insert (!closureDepth, h', !currentDepth + 1); budget := !budget - size (#body f))
                              else ();
+                             (case if closures then !currentChain else (h, tysKey) :: !currentChain of
+                                [] => ()
+                              | c => StampTable.insert (!fspecChain, h', c));
                              copies := StringMap.insert (!copies, key, h');
                              pendingCopies := makeCopy (f, h', ts, fixes ()) :: !pendingCopies;
                              SOME h'
@@ -2928,16 +2958,19 @@ struct
      its size, on a whole program (the part `once`, from -O2: E4 found it
      costing the compiler's compile 8.4 times what it saved its run).
      loopify is rule A's mode (MidOptions, docs/ir.md): Off takes no loop,
-     Auto those its guards let by, On every one its shape allows. limits
+     Auto those its guards let by, On every one its shape allows. fspec
+     is specialisation's copy of a function that does not call itself for
+     the functions of the top level a call gives it (fspecOn). limits
      are the level's sizes, growth, rounds and flattenJoin
      (MidOptions.limits). *)
-  type options = {inline : bool, specialise : bool, equality : bool, once : bool, loopify : MidOptions.loopify,
-                  limits : MidOptions.limits}
+  type options = {inline : bool, specialise : bool, equality : bool, once : bool, fspec : bool,
+                  loopify : MidOptions.loopify, limits : MidOptions.limits}
 
-  fun program ({inline, specialise, equality, once = onceOn, loopify, limits} : options) (p : program) : program =
+  fun program ({inline, specialise, equality, once = onceOn, fspec, loopify, limits} : options) (p : program) : program =
     let
       val () = inlining := inline
-      val {inlineSize = size0, specialiseSize = size1, growth, rounds = roundsN, flattenJoin = flatten} = limits
+      val () = fspecOn := (specialise andalso fspec)
+      val {inlineSize = size0, specialiseSize = size1, growth, rounds = roundsN, flattenJoin = flatten, ...} = limits
       val () = (inlineSize := size0; specialiseSize := size1; flattening := flatten)
       (* what a definition of n nodes may grow by inlining: growth percent
          of n, and 32 more, without a product a 31-bit int could not hold *)
@@ -3042,7 +3075,8 @@ struct
       val () = copies := StringMap.empty
       val () = pendingCopies := []
       val () = (localFuns := StampTable.table 256; liftedFuns := StampTable.table 64;
-                closureDepth := StampTable.table 64; currentDepth := 0; wrapperFuns := StampTable.table 16)
+                closureDepth := StampTable.table 64; currentDepth := 0; wrapperFuns := StampTable.table 16;
+                fspecChain := StampTable.table 16; currentChain := [])
       val () = globalFuns := StampTable.table 1024
       val () = exnGlobals := exnGlobalsOf p
       val () = List.app (fn Funs fs => List.app (fn f => StampTable.insert (!globalFuns, #name f, ())) fs | _ => ()) p
@@ -3062,10 +3096,12 @@ struct
         let
           val () = roundParams := params
           val () = currentDepth := (case StampTable.find (!closureDepth, name) of SOME d => d | NONE => 0)
+          val () = currentChain := getOpt (StampTable.find (!fspecChain, name), [])
           val () = currentFun := name
           val f' = {name = name, label = label, tyvars = tyvars, params = params, result = result, body = simplify body}
           val () = currentFun := ~1
           val () = currentDepth := 0
+          val () = currentChain := []
         in
           (* a static parameter of function type that simplifying shows
              (its call of itself gives it on through a tuple, say): the

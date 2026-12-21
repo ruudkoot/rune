@@ -31,7 +31,7 @@ struct
      "lib/compiler/core/midtext.sml", "lib/compiler/core/midcodec.sml",
      "lib/compiler/core/midcanon.sml", "lib/compiler/core/target.sml",
      "lib/compiler/core/shake.sml", "lib/compiler/core/lift.sml",
-     "lib/compiler/core/simplify.sml", "lib/compiler/core/workers.sml",
+     "lib/compiler/core/simplify.sml", "lib/compiler/core/mono.sml", "lib/compiler/core/workers.sml",
      "lib/compiler/core/refs.sml",
      "lib/compiler/backend/code.sml", "lib/compiler/backend/low.sml",
      "lib/compiler/backend/target.sml", "lib/compiler/backend/lowlint.sml",

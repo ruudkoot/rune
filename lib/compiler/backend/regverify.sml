@@ -32,7 +32,8 @@
      a SWITCH, or a JUMPIF or JUMPIFNOT of an imm_eq of a tag and a small
      int or a tag a fact gives, made just before (tagTest: an inlined
      function of `=` with a constructor, ir-and-optimization M2); FIELD and
-     DECON of another tag than a fact says are breaches;
+     DECON of another tag than a fact says are breaches; where two tags
+     no fact gives are equal, neither keeps a negated fact (twins);
    * a known call passes the callee's parameters, a closure is of a
      function of one parameter and captures what each of its closures
      captures, ENV and SELF are only in a function closures are made of and
@@ -577,16 +578,12 @@ struct
               else ()
             end
 
-          (* A test of a tag that is a comparison, as Lower makes of the
-             `=` of tags that Simplify's functions of `=` begin with
-             (docs/ir.md, Equality), where one of its values is known --
-             a constructor such a function is inlined with: register d,
-             which JUMPIF or JUMPIFNOT tests, is imm_eq of a and b, which
-             the two instructions before it made, of the tag of x
-             (CONTAG) and a small int k (INT), or of the tags of x and of
-             one a fact gives tag k; none of the three wrote x. Then
-             (x, k): d says whether x has tag k. *)
-          fun tagTest d =
+          (* What register d, which JUMPIF or JUMPIFNOT tests, compares,
+             where it is imm_eq of a and b, which the two instructions
+             before it made: of each, SOME (true, x), the tag of x
+             (CONTAG), where none of the three wrote x, or SOME (false,
+             k), the int k (INT) *)
+          fun compared d =
             case !recent of
               [(p, [pn, d', a, b]), i1 as (_, w1 :: _), i2 as (_, w2 :: _)] =>
                 if p <> R.PRIM orelse pn <> immEq orelse d' <> d orelse a = b
@@ -595,8 +592,6 @@ struct
                   let
                     val written = [a, b, d]
                     fun untouched x = not (List.exists (fn w => w = x) written)
-                    (* what made register r: SOME (true, x), the tag of x;
-                       SOME (false, k), the int k *)
                     fun by r =
                       case if w1 = r then i1 else i2 of
                         (opc, [_, y]) =>
@@ -604,19 +599,43 @@ struct
                           else if opc = R.INT then SOME (false, y)
                           else NONE
                       | _ => NONE
-                    fun small k = k >= 0 andalso k < notBase - 1
-                  in
-                    case (by a, by b) of
-                      (SOME (true, x), SOME (false, k)) => if small k then SOME (x, k) else NONE
-                    | (SOME (false, k), SOME (true, x)) => if small k then SOME (x, k) else NONE
-                    | (SOME (true, x), SOME (true, y)) =>
-                        if x = y then NONE
-                        else if tagOf y >= 0 then SOME (x, tagOf y)
-                        else if tagOf x >= 0 then SOME (y, tagOf x)
-                        else NONE
-                    | _ => NONE
-                  end
+                  in SOME (by a, by b) end
             | _ => NONE
+
+          (* A test of a tag that is a comparison, as Lower makes of the
+             `=` of tags that Simplify's functions of `=` begin with
+             (docs/ir.md, Equality), where one of its values is known --
+             a constructor such a function is inlined with: d compares
+             the tag of x with a small int k, or with the tag of one a
+             fact gives tag k. Then (x, k): d says whether x has tag k. *)
+          fun tagTest d =
+            let fun small k = k >= 0 andalso k < notBase - 1
+            in
+              case compared d of
+                SOME (SOME (true, x), SOME (false, k)) => if small k then SOME (x, k) else NONE
+              | SOME (SOME (false, k), SOME (true, x)) => if small k then SOME (x, k) else NONE
+              | SOME (SOME (true, x), SOME (true, y)) =>
+                  if x = y then NONE
+                  else if tagOf y >= 0 then SOME (x, tagOf y)
+                  else if tagOf x >= 0 then SOME (y, tagOf x)
+                  else NONE
+              | _ => NONE
+            end
+
+          (* The tags of x and y compared where no fact gives either: on
+             the way where they are equal, what a test then says of one's
+             tag holds of the other's, which the facts do not follow (a
+             function of `=` inlined takes the second value apart at the
+             tag it tested the first for). A negated fact of either -- one
+             that a meet kept from one way into a label (meetFact) -- is
+             dropped on that way, since it would call a FIELD of the second
+             that the test of the first guards a breach (tests/ir's
+             hs-nest-eq at -O3 since ir-and-optimization M3). *)
+          fun twins d =
+            case compared d of
+              SOME (SOME (true, x), SOME (true, y)) => if x = y then NONE else SOME (x, y)
+            | _ => NONE
+          fun forgetNot r = if notTagOf r >= 0 then setFact (r, 0) else ()
 
           (* ---- one instruction, by RegCodes' tables ---- *)
           fun instr (opc, ops) =
@@ -646,7 +665,16 @@ struct
                      (ninstr := !ninstr + 1;
                       need (opc, s, RCON0, 0);
                       case tagTest s of
-                        NONE => arrive (l, 0, ~1, 0)
+                        NONE =>
+                          (case twins s of
+                             NONE => arrive (l, 0, ~1, 0)
+                           | SOME (x, y) =>
+                               (* the way where the tags are equal: on past
+                                  JUMPIFNOT, to l from JUMPIF *)
+                               if opc = R.JUMPIFNOT then (arrive (l, 0, ~1, 0); forgetNot x; forgetNot y)
+                               else
+                                 let val fx = factOf x val fy = factOf y
+                                 in forgetNot x; forgetNot y; arrive (l, 0, ~1, 0); setFact (x, fx); setFact (y, fy) end)
                       | SOME (x, k) =>
                           (* a test a fact answers: one way untaken, as of
                              JUMPIFNOTTAG; the way where x has tag k, and

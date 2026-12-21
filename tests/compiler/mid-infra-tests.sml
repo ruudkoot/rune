@@ -436,7 +436,8 @@ struct
                | BackendCli.Other => a :: runB r
          val leftover = runB ["-O2", "--target=stack", "--fuel=7", "--passes=shake,lift",
                               "--int-bits=64", "--check-casts", "--mid-roundtrip",
-                              "--loopify=on", "--inline-size=30", "--rounds=4", "--flatten-join=off", "file.sml"]
+                              "--loopify=on", "--inline-size=30", "--rounds=4", "--flatten-join=off", "--copy-budget=200",
+                              "file.sml"]
          val two = MidOptions.atLevel 2
          fun refused (arg, want) =
            case BackendCli.step bCfg [arg] of
@@ -450,11 +451,12 @@ struct
          assert (!Lower.checkCasts, "BackendCli --check-casts");
          assert (!CompilerSettings.midRoundTrip, "BackendCli --mid-roundtrip");
          assert (#loopify (!MidOptions.current) = MidOptions.On, "BackendCli --loopify=on");
-         (* Simplify's limits: the level's, but where a flag set one
-            (ir-and-optimization M2) *)
+         (* Simplify's limits and mono's: the level's, but where a flag
+            set one (ir-and-optimization M2, M3) *)
          assert (MidOptions.limits 2 = {inlineSize = 30, specialiseSize = #specialiseSize two, growth = #growth two,
-                                        rounds = 4, flattenJoin = false}, "BackendCli Simplify's limits");
+                                        rounds = 4, flattenJoin = false, copyBudget = 200}, "BackendCli Simplify's limits");
          assert (List.exists (fn kv => kv = ("inline-size", "30")) (MidOptions.settings ()), "MidOptions.settings inline-size");
+         assert (List.exists (fn kv => kv = ("copy-budget", "200")) (MidOptions.settings ()), "MidOptions.settings copy-budget");
          assert (#rounds (MidOptions.atLevel 1) < #rounds two, "-O1 has fewer rounds than -O2");
          assert (#inlineSize (MidOptions.atLevel 1) < #inlineSize two, "-O1 inlines less than -O2");
          assert (#inlineSize two <= #inlineSize (MidOptions.atLevel 3), "-O3 inlines at least what -O2 does");
@@ -462,6 +464,7 @@ struct
          refused ("--rounds=0", "--rounds requires a number from 1 to 1000000, not 0");
          refused ("--growth=1000001", "--growth requires a number from 0 to 1000000, not 1000001");
          refused ("--flatten-join=yes", "--flatten-join requires on or off, not yes");
+         refused ("--copy-budget=-1", "--copy-budget requires a number from 0 to 1000000, not -1");
          assert (runB ["-O3"] = [], "BackendCli -O3");
          assertEqInt (!Pass.level, 3, "BackendCli -O3 sets the level")
        end;
