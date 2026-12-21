@@ -85,6 +85,13 @@ enum AsmCond {
 #include "asm_text.h"
 typedef AsmText Asm;
 typedef AsmTextLabel AsmLabel;
+#elif defined(RUNE_ASM_SML)
+/* the SML backend (asm_sml.h): x86-64's numbers, the code as calls of
+   lib/native's neutral level for its generated sequences */
+#include "x64.h"
+#include "asm_sml.h"
+typedef AsmSml Asm;
+typedef AsmSmlLabel AsmLabel;
 #else
 #include "x64.h"
 typedef X64 Asm;

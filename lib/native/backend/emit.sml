@@ -1,0 +1,271 @@
+(* The emission of the native back end (docs/plans/performance/
+   ir-and-optimization.md, M13, D27 A): a function's items in order into a
+   buffer of lib/x64 (X64Buffer: its jumps relaxed, its labels resolved),
+   their slow paths after; the landings at odd offsets with the slots live
+   there (the frames' walk and the collector read them); the syncs and
+   reloads through two stubs every function shares. A jump to the next
+   item's label is left out only where it is the last instruction an item
+   emits. Then the image: the functions, the stubs, the helpers' slots and
+   the real constants' slots, the references between them patched. *)
+structure NativeEmit =
+struct
+  structure X = X64
+  structure B = X64Buffer
+  structure T = NativeTarget
+  structure NL = NativeLayout
+  open NativeItems
+
+  type fnOut = {fid : int, code : Word8Vector.vector, fixups : B.fixup list, regEntry : int, frame : int, need : int,
+                lands : NativeImage.landing list}
+
+  (* the stubs every function's syncs and reloads call (eax the function
+     and the top's slot, fid << 8 | sp; r11 the live mask; the pc written
+     before the call); they clobber rax and r11 alone *)
+  fun stubCode () : (string * ((X.instr -> unit) -> unit)) list =
+    let val vmf = T.vmf val rax = T.rax val r11 = T.r11 val BASE = T.base val HP = T.heap
+    in
+      [("Ssync", fn ins =>
+          (ins (X.Mov (X.Q, X.R r11, vmf NL.VM_TOP_LIVE));
+           ins (X.Mov (X.L, X.R rax, X.R r11)); ins (X.Shift (X.SHR, X.L, X.Count 8, X.R r11));
+           ins (X.Mov (X.L, X.R r11, vmf NL.VM_FUNC));
+           ins (X.Movzx (X.B, X.L, X.R rax, rax));
+           ins (X.Mov (X.Q, X.R BASE, X.R r11)); ins (X.Alu (X.SUB, X.Q, vmf NL.VM_STACK, X.R r11));
+           ins (X.Shift (X.SAR, X.Q, X.Count 3, X.R r11));
+           ins (X.Mov (X.Q, X.R r11, vmf NL.VM_FP));
+           ins (X.Alu (X.ADD, X.Q, X.R r11, X.R rax)); ins (X.Mov (X.Q, X.R rax, vmf NL.VM_SP));
+           ins (X.Mov (X.Q, X.R BASE, vmf NL.VM_TOP_FRAME));
+           (* the allocation pointer written back (native-frames.md, M8) *)
+           ins (X.Mov (X.Q, X.R HP, X.R rax)); ins (X.Alu (X.SUB, X.Q, vmf NL.VM_HEAP_FROM, X.R rax));
+           ins (X.Alu (X.SUB, X.Q, vmf NL.VM_HEAP_USED, X.R rax));
+           ins (X.Alu (X.ADD, X.Q, X.R rax, vmf NL.VM_BYTES_ALLOCATED)); ins (X.Alu (X.ADD, X.Q, X.R rax, vmf NL.VM_HEAP_USED));
+           ins X.Ret)),
+       ("Sreload", fn ins =>
+          (ins (X.Mov (X.Q, vmf NL.VM_FP, X.R BASE)); ins (X.Shift (X.SHL, X.Q, X.Count 3, X.R BASE));
+           ins (X.Alu (X.ADD, X.Q, vmf NL.VM_STACK, X.R BASE));
+           ins (X.Mov (X.Q, vmf NL.VM_HEAP_FROM, X.R HP)); ins (X.Alu (X.ADD, X.Q, vmf NL.VM_HEAP_USED, X.R HP));
+           ins X.Ret))]
+    end
+
+  (* the helpers and the real constants the functions name, for the image *)
+  val helpers : string list ref = ref []
+  val reals : int list ref = ref []
+  fun note (r, x) = if List.exists (fn y => y = x) (!r) then () else r := x :: !r
+
+  fun emitFunc (info : progInfo, fid : int, nblocks : int, isNative : int -> bool, positions : Low.pos option vector,
+                {regOf, slotOf = _, nslots, items = its, start, stop, maskAt, liveAcross} : NativeAlloc.alloc) : fnOut =
+    let
+      val b = B.new ()
+      (* the blocks' labels are their numbers, and the body's nblocks *)
+      val () = List.app (fn _ => ignore (B.newLabel b)) (List.tabulate (nblocks + 1, fn i => i))
+      val frame = Int.max (Int.max (nslots, #bcLocals info fid), 1)
+      val () = if frame > T.maxFrame then unsup "a frame of more than 200 slots" else ()
+      val need = frame + 32
+      val regEntry = ref NONE
+      val lands = ref []
+      val slows = ref []
+      (* the pcs the frame has where it waits or runs: within the
+         bytecode's code of the item's position, so that a trace names its
+         line; a landing's its own, which the collector's table of the
+         function is keyed by (outside the function's code where its
+         position's runs have none left) *)
+      val (cstart, cend) = #codeRange info fid
+      fun runsOf k = #pcRegions info (fid, if k >= 0 andalso k < Vector.length positions then Vector.sub (positions, k)
+                                           else NONE)
+      fun pcAt k = case runsOf k of (s, _) :: _ => s + 1 | [] => cstart + 1
+      val taken = ref (IntMap.empty : unit IntMap.map)
+      val beyond = ref cend
+      fun landPc k =
+        let
+          fun free (s, e) = if s >= e then NONE
+                            else if isSome (IntMap.find (!taken, s + 1)) then free (s + 1, e) else SOME (s + 1)
+          fun first [] = NONE
+            | first (r :: rs) = case free r of SOME p => SOME p | NONE => first rs
+          val p = case first (runsOf k @ [(cstart, cend)]) of
+                    SOME p => p
+                  | NONE => (beyond := !beyond + 1; !beyond)
+        in taken := IntMap.insert (!taken, p, ()); p end
+      (* a jump not yet emitted: left out where the next item is its label *)
+      val pending : int option ref = ref NONE
+      fun flush () = case !pending of
+                       SOME l => (pending := NONE; B.jump (b, NONE, X.Lab {label = l, add = 0}))
+                     | NONE => ()
+      fun ins (X.Mov (X.Q, X.I (X.Int k), X.R d)) =
+            (flush ();
+             if IntInf.>= (k, 0) andalso IntInf.<= (k, 2147483647) then B.emit (b, X.Mov (X.L, X.I (X.Int k), X.R d))
+             else B.emit (b, X.Mov (X.Q, X.I (X.Int k), X.R d)))
+        | ins i = (flush (); B.emit (b, i))
+      fun jcc (c, l) = (flush (); B.jump (b, SOME c, X.Lab {label = l, add = 0}))
+      fun jmp l = (flush (); pending := SOME l)
+      fun bind l = (flush (); if l = ~2 then regEntry := SOME (B.here b) else B.bind (b, l))
+      fun lab () = B.newLabel b
+      fun seq () = (flush (); b)
+      fun helperOp name = (note (helpers, name); T.rip ("H" ^ name))
+      fun funcRef g = T.sym ("F" ^ Int.toString g)
+      fun real (ix, d) = (note (reals, ix); ins (X.MovSd (T.rip ("R" ^ Int.toString ix), X.X d)))
+      fun syncCode (sp, mask : IntInf.int, pc) =
+        (if sp > 255 then unsup "a sync's top past 255" else ();
+         ins (X.Mov (X.L, T.imm pc, T.vmf NL.VM_PC));
+         ins (X.Mov (X.L, T.imm (fid * 256 + sp), X.R T.rax));
+         loadImm (ins, mask, T.r11);
+         ins (X.Call (X.Near (T.sym "Ssync"))))
+      fun reloadCode () = ins (X.Call (X.Near (T.sym "Sreload")))
+      (* the registers live across item i: the vregs whose ranges cover it,
+         from a sweep over them by their starts *)
+      val byStart = msort (fn (u, v) => Array.sub (start, u) < Array.sub (start, v))
+                          (List.filter (fn v => Array.sub (start, v) >= 0) (List.tabulate (Array.length start, fn v => v)))
+      val rest = ref byStart
+      val active = ref ([] : int list)
+      fun advance i =
+        let
+          fun take () =
+            case !rest of
+              v :: vs => if Array.sub (start, v) <= 2 * i then (active := v :: !active; rest := vs; take ()) else ()
+            | [] => ()
+        in take (); active := List.filter (fn v => Array.sub (stop, v) >= 2 * i) (!active) end
+      (* what item i (the selection's item orig) emits, a refusal saying which *)
+      fun at (i, orig, th) =
+        th () handle Unsupported s => raise Unsupported (s ^ ", in item " ^ Int.toString i ^ " (selected as " ^ Int.toString orig ^ ")")
+      fun envFor (i, orig, usub, dsub, defs, temps, none) =
+        let
+          (* the slow paths run after the last item: what is live across them is
+             taken now -- nothing of the registers across a call, whose live
+             out the allocation spilled, nor across a tail call or a return,
+             a range that spans the item over a hole in it being no value *)
+          val act = if none then [] else !active
+          fun r v = regOf (mapSub (usub, v))
+          and mapSub (sub, v) = case List.find (fn (a, _) => a = v) sub of SOME (_, w) => w | NONE => v
+          fun opnd v = let val w = mapSub (usub, v) in if w <= ~2 then T.slotOp (~2 - w) else X.R (regOf w) end
+          fun d v = let val w = mapSub (dsub, v) in if w < 0 then ~1 else regOf w end
+          fun across also =
+            let
+              val out = List.filter (fn v => Array.sub (stop, v) >= 2 * i + 1 andalso
+                                             not (List.exists (fn w => w = v) defs) andalso
+                                             not (List.exists (fn w => w = v) temps) andalso
+                                             liveAcross (orig, v)) act
+              val also' = List.filter (fn w => w >= 0) (List.map (fn v => mapSub (usub, v)) also)
+            in out @ List.filter (fn v => not (List.exists (fn w => w = v) out)) also' end
+          fun uniq [] = [] | uniq (x :: xs) = x :: uniq (List.filter (fn y => y <> x) xs)
+          fun safe {pre, pushed, helper, sync, also, post} =
+            let
+              val all = across also
+              val gl = uniq (List.map regOf (List.filter (fn v => clsOf v = G) all))
+              val gl = if sync then gl else List.filter (fn r => List.exists (fn c => c = r) T.callerSaved) gl
+              val fl = uniq (List.map regOf (List.filter (fn v => clsOf v = F) all))
+              val k = List.length gl
+              val fsz = 16 * ((List.length fl + 1) div 2)
+            in
+              ignore (List.foldl (fn (g, j) => (ins (X.Mov (X.Q, X.R g, T.slotOp (frame + j))); j + 1)) 0 gl);
+              if fsz > 0 then
+                (ins (X.Alu (X.SUB, X.Q, T.imm fsz, X.R T.rsp));
+                 ignore (List.foldl (fn (x, j) => (ins (X.MovSd (X.X x, T.mb (T.rsp, 8 * j))); j + 1)) 0 fl))
+              else ();
+              pre k;
+              if sync then syncCode (frame + k + pushed, maskAt (orig, false), pcAt orig) else ();
+              ins (X.Mov (X.Q, X.R T.vm, X.R T.rdi));
+              ins (X.Call (X.Ind (helperOp helper)));
+              if sync then reloadCode () else ();
+              post fsz;
+              if fsz > 0 then
+                (ignore (List.foldl (fn (x, j) => (ins (X.MovSd (T.mb (T.rsp, 8 * j), X.X x)); j + 1)) 0 fl);
+                 ins (X.Alu (X.ADD, X.Q, T.imm fsz, X.R T.rsp)))
+              else ();
+              ignore (List.foldl (fn (g, j) => (ins (X.Mov (X.Q, T.slotOp (frame + j), X.R g)); j + 1)) 0 gl)
+            end
+          fun landing l =
+            (flush ();
+             B.align (b, 2, B.Nops); B.emit (b, X.Nop);
+             B.bind (b, l);
+             lands := (l, landPc orig, maskAt (orig, true)) :: !lands)
+          fun slow th = let val l = B.newLabel b in slows := (l, fn () => at (i, orig, th)) :: !slows; l end
+          fun sync nargs =
+            syncCode (frame, IntInf.- (IntInf.<< (1, Word.fromInt (Int.min (nargs, 64))), 1), pcAt orig)
+        in
+          Env {seq = seq, r = r, d = d, opnd = opnd, ins = ins, jcc = jcc, jmp = jmp, bind = bind, lab = lab,
+               landing = landing, need = need, frame = frame, fid = fid, slow = slow, safe = safe, real = real,
+               helperOp = helperOp, funcRef = funcRef, native = isNative, sync = sync, reload = reloadCode}
+        end
+      val n = Vector.length its
+      fun one (i, it) =
+        (advance i;
+         case it of
+           Lab l => bind l
+         | Op {usub, dsub, defs, temps, emit, orig, clobAll, exit, targets, ...} =>
+             (at (i, orig, fn () => emit (envFor (i, orig, usub, dsub, defs, temps, clobAll orelse (exit andalso null targets))));
+              (* a jump to the next item's label, the item's last, left out *)
+              case (!pending, if i + 1 < n then SOME (Vector.sub (its, i + 1)) else NONE) of
+                (SOME l, SOME (Lab l')) => if l = l' then pending := NONE else flush ()
+              | _ => flush ()))
+      val () = Vector.appi one its
+      fun drain () =
+        case !slows of
+          [] => ()
+        | ss => (slows := []; List.app (fn (l, th) => (B.bind (b, l); th (); flush ())) (List.rev ss); drain ())
+      val () = drain ()
+      val {code, fixups, labelOffset, ...} = B.finish (b, fn _ => true)
+      val () = List.app (fn {referent = X.ToLabel _, ...} => unsup "a jump to a label never bound" | _ => ()) fixups
+      fun offsetOf l = case labelOffset l of SOME k => k | NONE => unsup "a landing never bound"
+      val landings = List.rev (List.map (fn (l, pc, mask) =>
+                                           let val off = offsetOf l
+                                           in if off mod 2 = 1 then {offset = off, pc = pc, mask = mask}
+                                              else unsup "a landing at an even offset"
+                                           end) (!lands))
+    in
+      {fid = fid, code = code, fixups = fixups, regEntry = case !regEntry of SOME l => offsetOf l | NONE => 0,
+       frame = frame, need = need, lands = landings}
+    end
+
+  (* the image's code: each function at a multiple of 16, the stubs, the
+     helpers' slots and the reals', the references patched *)
+  fun layout (outs : fnOut list) =
+    let
+      fun align16 k = (k + 15) div 16 * 16
+      val starts = List.foldl (fn (f : fnOut, (at, acc)) => (align16 at + Word8Vector.length (#code f), (align16 at, f) :: acc))
+                              (0, []) outs
+      val (fend, placed) = (#1 starts, List.rev (#2 starts))
+      val stubs = List.map (fn (name, code) =>
+                              let val sb = B.new ()
+                              in code (fn i => B.emit (sb, i)); (name, #code (B.finish (sb, fn _ => true))) end) (stubCode ())
+      val (stubEnd, stubAt) =
+        List.foldl (fn ((name, c), (at, acc)) => (align16 at + Word8Vector.length c, (name, align16 at, c) :: acc)) (fend, []) stubs
+      val slotBase = (stubEnd + 7) div 8 * 8
+      val hs = List.rev (!helpers)
+      val rs = List.rev (!reals)
+      val helperAt = ListPair.zip (hs, List.tabulate (List.length hs, fn k => slotBase + 8 * k))
+      val realBase = slotBase + 8 * List.length hs
+      val realAt = ListPair.zip (rs, List.tabulate (List.length rs, fn k => realBase + 8 * k))
+      val total = realBase + 8 * List.length rs
+      val out = Word8Array.array (total, 0w0)
+      fun put (at, v) = Word8Array.copyVec {src = v, dst = out, di = at}
+      val funcAt = List.foldl (fn ((at, f : fnOut), m) => IntMap.insert (m, #fid f, at + #regEntry f)) IntMap.empty placed
+      (* F<g>, a function's entry for a known call; H<name>, a helper's
+         slot; R<ix>, a real constant's; and the stubs *)
+      fun symAt s =
+        let val tail = String.extract (s, 1, NONE)
+        in
+          case (String.sub (s, 0), Int.fromString tail) of
+            (#"F", SOME g) => IntMap.find (funcAt, g)
+          | (#"H", _) => Option.map #2 (List.find (fn (h, _) => h = tail) helperAt)
+          | (#"R", SOME ix) => Option.map #2 (List.find (fn (r, _) => r = ix) realAt)
+          | _ => (case List.find (fn (n, _, _) => n = s) stubAt of SOME (_, a, _) => SOME a | NONE => NONE)
+        end
+      fun target s = case symAt s of SOME a => a | NONE => unsup ("an unbound symbol " ^ s)
+      fun put32 (at, v) =
+        let val w = Word32.fromInt v
+        in List.app (fn k => Word8Array.update (out, at + k, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, Word.fromInt (8 * k)), 0wxFF)))))
+                    [0, 1, 2, 3]
+        end
+      val () =
+        List.app (fn (at, f : fnOut) =>
+                    (put (at, #code f);
+                     List.app (fn {offset, kind, referent, addend, ...} =>
+                                 case (kind, referent) of
+                                   (X.PC32, X.ToSymbol s) => put32 (at + offset, target s + IntInf.toInt addend - (at + offset))
+                                 | (X.PLT32, X.ToSymbol s) => put32 (at + offset, target s + IntInf.toInt addend - (at + offset))
+                                 | _ => unsup "a fixup not PC-relative to a symbol") (#fixups f)))
+                 placed
+      val () = List.app (fn (_, a, c) => put (a, c)) stubAt
+    in
+      {code = Word8Array.vector out, placed = placed,
+       helpers = List.map (fn (h, a) => (a, h)) helperAt, reals = List.map (fn (r, a) => (a, r)) realAt}
+    end
+end

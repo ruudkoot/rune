@@ -314,6 +314,8 @@
 - `UnsupportedPrecision` (con): [JPEG](../jpeg/sig/JPEG.md#con-unsupportedprecision) (`jpeg`)
 - `UnsupportedTag` (con): [ICC](../icc/sig/ICC.md#con-unsupportedtag) (`icc`)
 - `UnsupportedVersion` (con): [ICC](../icc/sig/ICC.md#con-unsupportedversion) (`icc`)
+- `untagInt` (val): [NATIVE_SEQUENCES](../native/sig/NATIVE_SEQUENCES.md#val-untagint) (`native`)
+- `untagWord` (val): [NATIVE_SEQUENCES](../native/sig/NATIVE_SEQUENCES.md#val-untagword) (`native`)
 - `Until` (con): [CONTRACT](../finance/sig/CONTRACT.md#con-until) (`finance`)
 - `Reader.until` (val): [NET_STREAM](../net/sig/NET_STREAM.md#val-reader.until) (`net`)
 - `W.untraced` (val): [POSIX_PROCESS](../basis/sig/POSIX_PROCESS.md#val-w.untraced) (`basis`)

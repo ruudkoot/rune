@@ -510,6 +510,7 @@
 - `transportParameterError` (val): [QUIC_TYPES](../quic/sig/QUIC_TYPES.md#val-transportparametererror) (`quic`)
 - `transpose` (val): [IMAGE](../image/sig/IMAGE.md#val-transpose) (`image`), [LIN_ALG](../math/sig/LIN_ALG.md#val-transpose) (`math`), [MIDI_EDIT](../midi/sig/MIDI_EDIT.md#val-transpose) (`midi`), [SPARSE_LIN_ALG](../math/sig/SPARSE_LIN_ALG.md#val-transpose) (`math`)
 - `TransposeChars` (con): [LINE_EDIT](../terminal/sig/LINE_EDIT.md#con-transposechars) (`terminal`)
+- `trap` (val): [NATIVE_ASM](../native/sig/NATIVE_ASM.md#val-trap) (`native`)
 - `Trapezium` (con): [GRAPH_SHAPE](../graphviz/sig/GRAPH_SHAPE.md#con-trapezium) (`graphviz`)
 - `traversal` (type): [ARRAY2](../basis/sig/ARRAY2.md#type-traversal) (`basis`), [MONO_ARRAY2](../basis/sig/MONO_ARRAY2.md#type-traversal) (`basis`)
 - `traversal` (val): [BASIS_DATA_ARB](../test/property-basis/sig/BASIS_DATA_ARB.md#val-traversal) (`test/property/basis`)

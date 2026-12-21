@@ -851,7 +851,12 @@ D11):
   loop's body, and at a call, before either does anything: in the register
   loop and the stack loop (`POLL`, in the bodies of `src/isa/regs.sml` and
   `src/isa/stack.sml`), and in the code the JIT makes, a compare and a
-  branch to a slow path (`SLOW_INTERRUPT`, `runtime/register/jit/compile.c`).
+  branch to a slow path (`SLOW_INTERRUPT`, `runtime/register/jit/compile.c`);
+  in the code `rune --native` makes (`lib/native`), the same compare at a
+  jump back and at a self tail call, and at a call's entry the room
+  check, whose limit the flag's setter makes 0 (`nat_h_poll`,
+  `runtime/register/jit/aot.c`; `runtime/register/README.md`, *Native
+  code made ahead of time*).
   Every run that does not end does one or the other without end, so every
   one is interrupted;
 * a poll that finds the flag set clears it and raises the exception at that

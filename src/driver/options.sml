@@ -51,6 +51,7 @@ struct
   val readMid : string option ref = ref NONE   (* --read-mid FILE: a Mid program, not SML *)
   val midRoundTrip = CompilerSettings.midRoundTrip (* --mid-roundtrip: check MidText against itself *)
   val target = CompilerSettings.target         (* --target=T: the bytecode made (Target) *)
+  val native = CompilerSettings.native         (* --native: native code beside the program (lib/native) *)
 
   val usage =
     "usage: rune [options] file.sml ...\n\
@@ -206,6 +207,9 @@ struct
     \                    Suspensions); the code is what it is without it elsewhere\n\
     \  --target=T        the bytecode to make: registers (runevm's, the default,\n\
     \                    from -O1) or stack (runevm-stack's)\n\
+    \  --native          also make x86-64 code of the program's functions, in a\n\
+    \                    file beside it (P.nat for P.rbc), which runevm --native\n\
+    \                    runs; of a whole program's register bytecode alone\n\
     \  --version         print the version and exit\n\
     \  --help            print this message\n"
 
@@ -247,8 +251,9 @@ struct
 
   (* A name --passes, --dump-before or --dump-after gives, which a compile
      must have: an optional pass of the pipeline, or a stage -- the
-     driver's front end (Main), the pipeline's, Emit's -- or all *)
-  fun stages () : string list = ["lex", "select", "parse", "elaborate"] @ Pipeline.stageNames () @ ["emit", "all"]
+     driver's front end (Main), the pipeline's, the native back end's
+     (with --native), Emit's -- or all *)
+  fun stages () : string list = ["lex", "select", "parse", "elaborate"] @ Pipeline.stageNames () @ ["native", "emit", "all"]
   fun known (option : string, what : string, names : string list) (name : string) : string =
     if List.exists (fn n => n = name) names then name
     else raise Usage (option ^ " requires " ^ what ^ " of " ^ String.concatWith ", " names ^ ", not " ^ name)
@@ -317,6 +322,7 @@ struct
     | "-j" :: n :: rest => (jobs := jobCount n; parse rest)
     | "--jobs" :: n :: rest => (jobs := jobCount n; parse rest)
     | "--whole" :: rest => (wholeFromUnits := true; parse rest)
+    | "--native" :: rest => (native := true; parse rest)
     | "--deps" :: rest => (deps := true; parse rest)
     | "--deps-dot" :: rest => (depsDot := true; parse rest)
     | "--deps-uses" :: rest => (depsUses := true; parse rest)

@@ -16,9 +16,21 @@
    expression of it (8 + 8 * n, or 1 + 2 * v for the word of an immediate,
    written as IntInf arithmetic: a host's int may be 31 bits) and checked at
    a third point. A
-   parameter the text does not depend on linearly stops the generator. */
+   parameter the text does not depend on linearly stops the generator.
+
+   Built with -DRUNE_ASM_SML (bin/runenative-templates) it is the SML-item
+   backend of the native back end (docs/plans/performance/ir-and-optimization.md,
+   M13, R32): the operations lib/native's items are made of, run against
+   the SML backend of the assembler (asm_sml.h) with every register they
+   touch marked as a parameter, written as the functions of
+   lib/native/native_sequences.sml over the neutral level (NATIVE_ASM),
+   with the layout's numbers in lib/native/native_layout.sml; `make
+   templates` remakes both and check-templates refuses stale ones. */
 #include "masm.h"
 #include "native/native_offsets.h"
+#ifdef RUNE_ASM_SML
+#include "native_layout.h"
+#endif
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,19 +48,51 @@ typedef void (*OpFn)(const int64_t *p);
 typedef struct { const char *sml;   /* the function's name and parameters, e.g. "checkImm line (s, unless)" */
                  OpFn fn; Param params[4]; int nparams;
                  int fixed;         /* the operation works in registers of its own (rax, rcx, rdx, r8): none is a hole */
+#ifdef RUNE_ASM_SML
+                 const char *marks; /* the registers it touches, each a parameter: "S0=x S1=y F0=f" (R_S0, R_S1, F_S0) */
+                 const char *doc;   /* what it does, for the signature's comment */
+#endif
                } Op;
 
 static void die(const char *what) { fprintf(stderr, "runeopt-templates: %s\n", what); exit(2); }
 
 /* a captured run of an operation: its lines */
 typedef struct { char **lines; int n; } Run;
+#ifdef RUNE_ASM_SML
+/* the marks of an operation: "S0=x S1=y F0=f" */
+static char mark_names[8][16];
+static void apply_marks(const char *marks) {
+    static const int sregs[7] = { R_S0, R_S1, R_S2, R_S3, R_S4, R_S5, R_S6 };
+    sx_unmark(A);
+    int k = 0;
+    for (const char *p = marks; *p; ) {
+        while (*p == ' ') p++;
+        if (!*p) break;
+        char kind = p[0];
+        int ix = p[1] - '0';
+        if (p[2] != '=' || ix < 0 || ix > 6 || (kind != 'S' && kind != 'F') || k == 8) die("a mark the generator cannot read");
+        p += 3;
+        int len = 0;
+        while (p[len] && p[len] != ' ') len++;
+        snprintf(mark_names[k], sizeof mark_names[k], "{%.*s}", len, p);
+        if (kind == 'S') tx_reg(A, sregs[ix], mark_names[k]); else sx_freg(A, ix == 0 ? F_S0 : F_S1, mark_names[k]);
+        k++;
+        p += len;
+    }
+}
+#endif
 static Run run_op(const Op *op, const int64_t *p) {
     tx_clear(A);
     M.nfields = UINT32_MAX;
+#ifdef RUNE_ASM_SML
+    apply_marks(op->marks);
+    op->fn(p);
+#else
     int nregs = A->nregs;
     if (op->fixed) A->nregs = 0;
     op->fn(p);
     A->nregs = nregs;
+#endif
     if (A->failed) { for (int i = 0; i < A->n; i++) fprintf(stderr, "  %s\n", A->lines[i]); die("the text backend could not say an operation"); }
     Run r;
     r.n = A->n;
@@ -106,6 +150,10 @@ static void text_pieces(const char *s, int len) {
             char name[32], e[64];
             snprintf(name, sizeof name, "%.*s", j - i - 1, s + i + 1);
             size_t nl = strlen(name);
+#ifdef RUNE_ASM_SML
+            if (1) snprintf(e, sizeof e, "%s", name);
+            else
+#endif
             if (nl == 3 && (name[0] == 'r' || name[0] == 'b') && strcmp(name + 1, "32") == 0) snprintf(e, sizeof e, "reg32 %c", name[0]);
             else if (nl == 1 && (name[0] == 'r' || name[0] == 'b')) snprintf(e, sizeof e, "reg64 %s", name);
             else snprintf(e, sizeof e, "%s", name);
@@ -115,6 +163,11 @@ static void text_pieces(const char *s, int len) {
     }
 }
 static void print_pieces(void) {
+#ifdef RUNE_ASM_SML
+    /* SML: the pieces are code, side by side */
+    for (int i = 0; i < npieces; i++) fputs(pieces[i], stdout);
+    return;
+#endif
     for (int i = 0; i < npieces; i++) {
         if (i) fputs(" ^ ", stdout);
         if (!piece_islit[i]) { fputs(pieces[i], stdout); continue; }
@@ -139,7 +192,18 @@ static void template(const Op *op) {
     for (int k = 0; k < op->nparams; k++) check[k] = base[k] + 2;
     Run rc = run_op(op, check);
     if (rc.n != r0.n) die("an operation whose shape depends on a parameter");
+#ifdef RUNE_ASM_SML
+    printf("  fun %s =\n", op->sml);
+    if (A->nlabels) {
+        printf("    let\n");
+        for (int l = 0; l < A->nlabels; l++) printf("      val l_%c = N.label a\n", 'a' + l);
+        printf("    in\n");
+    }
+    printf("    (");
+    if (r0.n == 0) printf("()");
+#else
     printf("  fun %s =\n    (", op->sml);
+#endif
     for (int i = 0; i < r0.n; i++) {
         Tok t0[64], tj[4][64], tc[64];
         int n0 = tokenize(r0.lines[i], t0, 64);
@@ -159,6 +223,30 @@ static void template(const Op *op) {
             int64_t expect = c;
             for (int j = 0; j < op->nparams; j++) expect += coeff[j] * check[j];
             if (expect != tc[k].num) die("a number that is not linear in the parameters");
+#ifdef RUNE_ASM_SML
+            /* SML: a number is an int, or a whole's IntInf.int (movRI); one that
+               moves is int arithmetic of the parameters, which a 31-bit int holds */
+            if (!varies) {
+                char lit[32];
+                if (t0[k].num < 0) snprintf(lit, sizeof lit, "~%lld", -(long long)t0[k].num);
+                else snprintf(lit, sizeof lit, "%lld", (long long)t0[k].num);
+                piece_lit(lit, (int)strlen(lit));
+                continue;
+            }
+            {
+                char e[256], term[64];
+                snprintf(e, sizeof e, "(%s%lld", c < 0 ? "~" : "", (long long)(c < 0 ? -c : c));
+                for (int j = 0; j < op->nparams; j++) if (coeff[j]) {
+                    if (coeff[j] == 1) snprintf(term, sizeof term, " + %s", op->params[j].name);
+                    else snprintf(term, sizeof term, " + %s%lld * %s", coeff[j] < 0 ? "~" : "",
+                                  (long long)(coeff[j] < 0 ? -coeff[j] : coeff[j]), op->params[j].name);
+                    strncat(e, term, sizeof e - strlen(e) - 1);
+                }
+                strncat(e, ")", sizeof e - strlen(e) - 1);
+                piece_expr(e);
+                continue;
+            }
+#endif
             if (!varies) { char lit[32]; snprintf(lit, sizeof lit, "%lld", (long long)t0[k].num); piece_lit(lit, (int)strlen(lit)); continue; }
             /* the sum as an IntInf.int, written out: a host's int may be 31
                bits, which the word of a payload near 2^30 is past */
@@ -180,11 +268,17 @@ static void template(const Op *op) {
         /* a label is a line too: runeopt's `line` indents it, which the assembler allows */
         (void)islabel;
         if (i) fputs(";\n     ", stdout);
+#ifdef RUNE_ASM_SML
+        print_pieces();
+    }
+    fputs(A->nlabels ? ")\n    end\n" : ")\n", stdout);
+#else
         fputs("line (", stdout);
         print_pieces();
         fputs(")", stdout);
     }
     fputs(")\n", stdout);
+#endif
     free_run(&r0);
     for (int j = 0; j < op->nparams; j++) free_run(&rj[j]);
     free_run(&rc);
@@ -274,6 +368,7 @@ static void op_string_byte(const int64_t *p) { (void)p; ms_string_byte(&M, R_S1,
 enum { SLOT_FROM = 2500, SLOT_TO = 2600 };
 static void op_copy_mem(const int64_t *p) { (void)p; ms_copy(&M, SLOT_TO, SLOT_FROM); }
 
+#ifndef RUNE_ASM_SML
 /* the point a wide immediate is fitted at: past what a store of 32 bits holds */
 #define WIDE ((int64_t)1 << 40)
 static const Op ops[] = {
@@ -413,3 +508,210 @@ int main(void) {
     printf("end\n");
     return 0;
 }
+#else
+/* ---- the SML-item backend: lib/native's sequences ---- */
+static void nop_unused(void) {
+    (void)op_check_imm; (void)op_set; (void)op_set_wide; (void)op_set_imm; (void)op_set_bits; (void)op_load_bits;
+    (void)op_load_payload; (void)op_copy; (void)op_load_real; (void)op_load_real1; (void)op_set_real; (void)op_test_false;
+    (void)op_one_int; (void)op_one_word; (void)op_one_char; (void)op_two_int; (void)op_two_word; (void)op_two_char;
+    (void)op_two_words; (void)op_set_int; (void)op_set_wordnum; (void)op_set_char; (void)op_set_pay_int; (void)op_set_pay_word;
+    (void)op_int_wrap_add; (void)op_int_wrap_sub; (void)op_int_wrap_mul; (void)op_int_wrap_neg; (void)op_int_and; (void)op_int_or;
+    (void)op_int_xor; (void)op_int_not; (void)op_word_to_int_x; (void)op_untag_int; (void)op_untag_word; (void)op_load_obj;
+    (void)op_load_tag_of_con; (void)op_store_field; (void)op_need_unmarked; (void)op_set_field; (void)op_set_element;
+    (void)op_load_field; (void)op_load_len; (void)op_check_len; (void)op_load_contag; (void)op_need_len; (void)op_store_field_imm;
+    (void)op_load_field_payload; (void)op_element; (void)op_string_byte; (void)op_copy_mem; (void)op_alloc;
+}
+static void sx_alloc(const int64_t *p) { ms_alloc(&M, (int)p[0], (int)p[1], (uint32_t)p[2], &slow_label); }
+static void sx_alloc_undo(const int64_t *p) { ms_alloc_undo(&M, (int)p[0], (uint32_t)p[1]); }
+static void sx_store_field(const int64_t *p) { ms_store_field_reg(&M, R_S0, (uint32_t)p[0], R_S1); }
+static void sx_set_field(const int64_t *p) { ms_set_field_reg(&M, R_S0, (uint32_t)p[0], R_S1, 0); }
+static void sx_set_element(const int64_t *p) { (void)p; ms_set_element_reg(&M, R_S0, R_S1, R_S4, 0); }
+static void sx_set_element_imm(const int64_t *p) { (void)p; ms_set_element_reg(&M, R_S0, R_S1, R_S4, 1); }
+static void sx_need_unmarked(const int64_t *p) { (void)p; ms_need_unmarked(&M, &slow_label); }
+static void sx_load_field(const int64_t *p) { ms_load_field_bits(&M, R_S1, R_S0, (uint32_t)p[0]); }
+static void sx_load_len(const int64_t *p) { (void)p; ms_load_len(&M, R_S1, R_S0); }
+static void sx_load_contag(const int64_t *p) { (void)p; ms_load_contag(&M, R_S1, R_S0); }
+static void sx_element(const int64_t *p) { (void)p; ms_element(&M, R_S0, R_S1); }
+static void sx_string_byte(const int64_t *p) { (void)p; ms_string_byte(&M, R_S2, R_S0, R_S1); }
+static void sx_load_element(const int64_t *p) { (void)p; ms_load_element(&M, R_S2, R_S0, R_S1); }
+static void sx_check_index(const int64_t *p) { (void)p; ms_check_index(&M, R_S0, R_S1, R_S2, &slow_label); }
+static void sx_tag_of_con(const int64_t *p) { (void)p; ms_tag_of_con_reg(&M, R_S0); }
+static void sx_encode_real(const int64_t *p) { (void)p; ms_encode_real(&M, F_S0, &slow_label); }
+static void sx_decode_real(const int64_t *p) { (void)p; ms_decode_real(&M, F_S0, NULL); }
+static void sx_untag_int(const int64_t *p) { (void)p; ms_untag(&M, R_S0, T_INT); }
+static void sx_untag_word(const int64_t *p) { (void)p; ms_untag(&M, R_S0, T_WORD); }
+
+static const Op ops[] = {
+    { "alloc (a, kind, contag, n, x, slow)", sx_alloc, {{"kind", 1}, {"contag", 3}, {"n", 2}}, 3, 0, "S0=x",
+      "allocates an object of `n` fields into `x`, its header written|To `slow` where the nursery has no room, the allocation pointer moved on: the slow path takes it back. `n` is one or more." },
+    { "allocUndo (a, kind, n)", sx_alloc_undo, {{"kind", 1}, {"n", 2}}, 2, 0, "",
+      "takes back the room of an object of `n` fields that `alloc` went to its slow path with" },
+    { "storeField (a, b, i, r)", sx_store_field, {{"i", 2}}, 1, 0, "S0=b S1=r",
+      "fills field `i` of the fresh object in `b` with `r`" },
+    { "setField (a, b, i, r, s, t, u)", sx_set_field, {{"i", 2}}, 1, 0, "S0=b S1=r S2=s S3=t S6=u",
+      "stores `r` into field `i` of the object in `b`, through the barrier|`s`, `t` and `u` are clobbered." },
+    { "setElement (a, b, ix, r, s, t, u)", sx_set_element, {{0,0}}, 0, 0, "S0=b S1=ix S4=r S2=s S3=t S6=u",
+      "stores `r` into element `ix` of the array in `b`, through the barrier|`ix` is the index's payload; it, `s`, `t` and `u` are clobbered." },
+    { "setElementImm (a, b, ix, r)", sx_set_element_imm, {{0,0}}, 0, 0, "S0=b S1=ix S4=r",
+      "stores the immediate `r` into element `ix` of the array in `b`|`ix` is the index's payload, and clobbered; an immediate needs no barrier." },
+    { "needUnmarked (a, slow)", sx_need_unmarked, {{0,0}}, 0, 0, "",
+      "goes to `slow` while the low-pause collector marks|A store is then the primitive's, in C." },
+    { "loadField (a, r, b, i)", sx_load_field, {{"i", 2}}, 1, 0, "S0=b S1=r",
+      "loads field `i` of the object in `b` into `r`" },
+    { "loadLen (a, r, b)", sx_load_len, {{0,0}}, 0, 0, "S0=b S1=r",
+      "loads the length of the object in `b` into `r`: its fields, or a string's bytes" },
+    { "loadContag (a, r, b)", sx_load_contag, {{0,0}}, 0, 0, "S0=b S1=r",
+      "loads the constructor tag of the object in `b` into `r`" },
+    { "element (a, b, ix)", sx_element, {{0,0}}, 0, 0, "S0=b S1=ix",
+      "moves `b` on to element `ix` of the vector or array in `b`|The element is then field 0 of `b`; `ix` is the index's payload, and clobbered." },
+    { "loadElement (a, r, b, ix)", sx_load_element, {{0,0}}, 0, 0, "S0=b S1=ix S2=r",
+      "loads element `ix` of the vector or array in `b` into `r`|`ix` is the index's payload." },
+    { "checkIndex (a, b, ix, t, slow)", sx_check_index, {{0,0}}, 0, 0, "S0=b S1=ix S2=t",
+      "goes to `slow` where `ix` is no index of the object in `b`|`ix` is the index's payload, compared unsigned with the length; `t` is clobbered." },
+    { "stringByte (a, r, b, ix)", sx_string_byte, {{0,0}}, 0, 0, "S0=b S1=ix S2=r",
+      "loads byte `ix` of the string in `b` into `r`|`ix` is the index's payload; `b` is clobbered." },
+    { "tagOfCon (a, r)", sx_tag_of_con, {{0,0}}, 0, 0, "S0=r",
+      "makes `r` the tag of the constructor value in `r`" },
+    { "intAdd (a, x, y, slow)", op_int_add, {{0,0}}, 0, 0, "S0=x S1=y",
+      "adds the int in `y` to the int in `x`|To `slow` on overflow, `x` changed." },
+    { "intSub (a, x, y, slow)", op_int_sub, {{0,0}}, 0, 0, "S0=x S1=y",
+      "subtracts the int in `y` from the int in `x`|To `slow` on overflow, `x` changed." },
+    { "intMul (a, x, y, slow)", op_int_mul, {{0,0}}, 0, 0, "S0=x S1=y",
+      "multiplies the int in `x` by the int in `y`|To `slow` on overflow, `x` changed; `y` is clobbered." },
+    { "intNeg (a, x, y, slow)", op_int_neg, {{0,0}}, 0, 0, "S0=x S1=y",
+      "negates the int in `x`|To `slow` on overflow; `y` is clobbered." },
+    { "intToChar (a, x, slow)", op_int_to_char, {{0,0}}, 0, 0, "S0=x",
+      "goes to `slow` where the int in `x` is no char's code" },
+    { "wordAdd (a, x, y, slow)", op_word_add, {{0,0}}, 0, 0, "S0=x S1=y",
+      "adds the word in `y` to the word in `x`|Modulo the word's size; to `slow` where the sum has no immediate, in a VM whose words have 64 bits." },
+    { "wordSub (a, x, y, slow)", op_word_sub, {{0,0}}, 0, 0, "S0=x S1=y",
+      "subtracts the word in `y` from the word in `x`, modulo its size" },
+    { "wordMul (a, x, y, slow)", op_word_mul, {{0,0}}, 0, 0, "S0=x S1=y",
+      "multiplies the word in `x` by the word in `y`, modulo its size|`y` is clobbered." },
+    { "wordAnd (a, x, y, slow)", op_word_and, {{0,0}}, 0, 0, "S0=x S1=y",
+      "makes `x` the bits both words in `x` and `y` have" },
+    { "wordOr (a, x, y, slow)", op_word_or, {{0,0}}, 0, 0, "S0=x S1=y",
+      "makes `x` the bits either word in `x` or `y` has" },
+    { "wordXor (a, x, y, slow)", op_word_xor, {{0,0}}, 0, 0, "S0=x S1=y",
+      "makes `x` the bits in which the words in `x` and `y` differ" },
+    { "wordNot (a, x, slow)", op_word_not, {{0,0}}, 0, 0, "S0=x",
+      "complements the word in `x`" },
+    { "wordToInt (a, x, slow)", op_word_to_int, {{0,0}}, 0, 0, "S0=x",
+      "goes to `slow` where the word in `x` is past the largest int" },
+    { "intToWord (a, x, slow)", op_int_to_word, {{0,0}}, 0, 0, "S0=x",
+      "goes to `slow` where the int in `x` has no word of its bits" },
+    { "untagInt (a, r)", sx_untag_int, {{0,0}}, 0, 0, "S0=r",
+      "makes `r` the payload of the int whose word is in `r`" },
+    { "untagWord (a, r)", sx_untag_word, {{0,0}}, 0, 0, "S0=r",
+      "makes `r` the payload of the word whose word is in `r`" },
+    { "encodeReal (a, r, f, t, slow)", sx_encode_real, {{0,0}}, 0, 0, "S2=r S3=t F0=f",
+      "makes `r` the word of the real in `f`: an immediate, or zero's box|To `slow` where it needs a box made; `t` is clobbered." },
+    { "decodeReal (a, f, r, t)", sx_decode_real, {{0,0}}, 0, 0, "S2=r S3=t F0=f",
+      "makes `f` the real whose word is in `r`, an immediate or a box|`r` and `t` are clobbered." },
+};
+
+/* a parameter's type: the code sink, an int the numbers are fitted to, a
+   register, an xmm register, or a label */
+static const char *param_type(const Op *op, const char *name, int len) {
+    if (len == 1 && name[0] == 'a') return "NativeAsm.t";
+    for (int j = 0; j < op->nparams; j++) if ((int)strlen(op->params[j].name) == len && strncmp(op->params[j].name, name, (size_t)len) == 0) return "int";
+    for (const char *p = op->marks; *p; ) {
+        while (*p == ' ') p++;
+        if (!*p) break;
+        char kind = p[0];
+        p += 3;
+        int l = 0;
+        while (p[l] && p[l] != ' ') l++;
+        if (l == len && strncmp(p, name, (size_t)len) == 0) return kind == 'S' ? "NativeAsm.reg" : "NativeAsm.freg";
+        p += l;
+    }
+    return "NativeAsm.label";
+}
+static void print_sig_entry(const Op *op) {
+    const char *open = strchr(op->sml, '(');
+    int nlen = (int)(open - op->sml) - 1;
+    const char *bar = strchr(op->doc, '|');
+    if (bar) printf("  (* `%s` %.*s.\n\n     %s *)\n  val %.*s : ", op->sml, (int)(bar - op->doc), op->doc, bar + 1, nlen, op->sml);
+    else printf("  (* `%s` %s. *)\n  val %.*s : ", op->sml, op->doc, nlen, op->sml);
+    const char *p = open + 1;
+    int first = 1;
+    while (*p && *p != ')') {
+        while (*p == ' ' || *p == ',') p++;
+        int len = 0;
+        while (p[len] && p[len] != ',' && p[len] != ')') len++;
+        printf("%s%s", first ? "" : " * ", param_type(op, p, len));
+        first = 0;
+        p += len;
+    }
+    printf(" -> unit\n");
+}
+
+int main(int argc, char **argv) {
+    nop_unused();
+    ms_init(&M, 4096, 0, 0, NULL);
+    M.alloc_reg = 1;   /* the allocation pointer in a register (R_BASEI), as compiled code keeps it */
+    as_label_init(&unless_label); tx_label_name(&unless_label, "{unless}");
+    as_label_init(&slow_label); tx_label_name(&slow_label, "{slow}");
+    const size_t nops = sizeof ops / sizeof ops[0];
+    if (argc > 1 && strcmp(argv[1], "--signature") == 0) {
+        printf("(* lib/native/native_sequences_sig.sml -- generated by bin/runenative-templates\n"
+               "   (runtime/register/jit/templates.c) from the JIT's macro-assembler\n"
+               "   (runtime/register/jit/masm.c): DO NOT EDIT; `make templates` after a change\n"
+               "   to masm.c, and `make check-templates` refuses a stale file.\n"
+               "   Area: Compiler and languages *)\n\n"
+               "(* The runtime's sequences the native back end's items are made of, each\n"
+               "   what the JIT's macro-assembler emits for it, over the neutral level\n"
+               "   (`NativeAsm`), its registers parameters (docs/plans/performance/ir-and-optimization.md,\n"
+               "   M13, R32). A register an operation reads, writes or clobbers is one of\n"
+               "   its parameters: the item that uses it gives it a register of the\n"
+               "   allocation, or a temporary for one it clobbers. *)\n"
+               "signature NATIVE_SEQUENCES =\nsig\n");
+        for (size_t i = 0; i < nops; i++) { if (i) printf("\n"); print_sig_entry(&ops[i]); }
+        printf("end\n");
+        return 0;
+    }
+    if (argc > 1 && strcmp(argv[1], "--layout") == 0) {
+        printf("(* lib/native/native_layout.sml -- generated by bin/runenative-templates\n"
+               "   (runtime/register/jit/templates.c) from runtime/native/native_offsets.h and\n"
+               "   runtime/register/jit/native_layout.h: DO NOT EDIT; `make templates` remakes it,\n"
+               "   and `make check-templates` refuses a stale file.\n"
+               "   Area: Compiler and languages *)\n\n"
+               "(* The register VM's layout as the native back end's code names it: the\n"
+               "   offsets of the VM's fields, the sizes and the numbers of the kinds, and\n"
+               "   the key an image carries, which the runtime's loader compares with its\n"
+               "   own (docs/plans/performance/ir-and-optimization.md, M13). *)\n"
+               "signature NATIVE_LAYOUT =\nsig\n"
+               "  (* `layoutKey` is the key of the layout below, which an image is made for. *)\n"
+               "  val layoutKey : int\n"
+               "\n  (* ---- The offsets and sizes of runtime/native/native_offsets.h ---- *)\n\n");
+        /* each named as there, and documented by the C it is (a value past
+           a 31-bit int is left out: no code names one) */
+#define SIGN(name, value) if ((int64_t)(value) >= -(INT64_C(1) << 30) && (int64_t)(value) < (INT64_C(1) << 30)) \
+        printf("  (* `%s` is `%s`. *)\n  val %s : int\n", name, #value, name);
+        NATIVE_OFFSETS(SIGN)
+        printf("\n  (* ---- The layout of runtime/register/jit/native_layout.h ---- *)\n\n");
+        NATIVE_LAYOUT(SIGN)
+#undef SIGN
+        printf("end\n\nstructure NativeLayout : NATIVE_LAYOUT =\nstruct\n  val layoutKey = %u\n", (unsigned)native_layout_key());
+#define DEF(name, value) if ((int64_t)(value) >= -(INT64_C(1) << 30) && (int64_t)(value) < (INT64_C(1) << 30)) \
+        { int64_t v_ = (int64_t)(value); printf("  val %s = %s%lld\n", name, v_ < 0 ? "~" : "", (long long)(v_ < 0 ? -v_ : v_)); }
+        NATIVE_OFFSETS(DEF)
+        NATIVE_LAYOUT(DEF)
+#undef DEF
+        printf("end\n");
+        return 0;
+    }
+    printf("(* lib/native/native_sequences.sml -- generated by bin/runenative-templates\n"
+           "   (runtime/register/jit/templates.c) from the JIT's macro-assembler\n"
+           "   (runtime/register/jit/masm.c), against the SML backend of its assembler\n"
+           "   (asm_sml.c): DO NOT EDIT; `make templates` after a change to masm.c, and\n"
+           "   `make check-templates` refuses a stale file. Its numbers are the layout's\n"
+           "   whose key is NativeLayout.layoutKey. *)\n"
+           "structure NativeSequences : NATIVE_SEQUENCES =\n"
+           "struct\n"
+           "  structure N = NativeAsm\n");
+    for (size_t i = 0; i < nops; i++) template(&ops[i]);
+    printf("end\n");
+    return 0;
+}
+#endif

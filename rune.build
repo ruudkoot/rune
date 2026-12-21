@@ -1,10 +1,13 @@
-(* Compiler libraries followed by the command-line driver. *)
+(* Compiler libraries followed by the native back end
+   (lib/native/backend/backend.build, which sets MidPipeline's hooks for
+   --native) and the command-line driver. *)
 (* build/config.sml, the version and the compiler's identity, is what make
    writes with scripts/gen-version.sh (docs/building.md, The compiler's
    identity) *)
-libraries collections unicode digest binary end
+libraries collections unicode digest binary x64 native end
 build/config.sml
 use lib/compiler/internal.build
+use lib/native/backend/backend.build
 files
   src/isa/isa.sml
   src/isa/stack.sml

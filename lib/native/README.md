@@ -1,0 +1,27 @@
+# Native
+
+<!-- Area: Compiler and languages -->
+
+The target level of Rune's native back end and the images it writes
+(docs/plans/performance/ir-and-optimization.md, M13): x86-64 code made of a
+program's Low ahead of time, which the register VM loads beside the program and
+runs in place of its JIT's code (`rune --native`, `runevm --native`). It builds
+with Rune, MLton and Poly/ML, assuming no more than a 31-bit `int`.
+
+`NativeAsm` is the neutral level the back end and the generated sequences are
+written over: the JIT's portable assembler's operations (`runtime/register/jit/asm.h`)
+as calls that append `X64` instructions to an `X64Buffer`. `NativeSequences`
+is what the JIT's macro-assembler (`runtime/register/jit/masm.c`) emits for
+tagging, overflow, the allocation, the barrier, an element and a real's word,
+and `NativeLayout` the register VM's layout and the VM's fields, both generated
+from that C by `make templates` (`bin/runenative-templates`), so that a change
+to the layout changes the back end with it; `make check-templates` refuses a
+stale file. `NativeImage` encodes and decodes the image: the code, its
+functions with their frames and landings, and the slots of the helpers and
+real constants the loader fills, named by the hash of the program's file and
+the key of the layout it was made for.
+
+The back end itself, from Low to the image, is the compiler's
+(`backend/backend.build`, which `rune.build` uses): selection over virtual
+registers, a linear-scan allocation checked from level 2 of the lint, and the
+emission.

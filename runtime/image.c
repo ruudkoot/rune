@@ -414,8 +414,12 @@ static int has_escaped(VM *vm) {
         if (obj_len(o) == LEN_ESCAPE) return 1;
     return 0;
 }
+/* A run with native code (runevm --native, runtime/register/jit/aot.c) is
+   not one an image holds: its frames are laid out by lib/native, not as the
+   bytecode's, which a restored world takes them up as. Refused as live
+   foreign memory is, EBUSY. */
 int64_t vm_fork(VM *vm) {
-    if (foreign_live(vm->foreign) || vm->addresses_used) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return -1; }
+    if (foreign_live(vm->foreign) || vm->addresses_used || vm->jit.native) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return -1; }
     if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; sys_set_errno(EOVERFLOW); return -1; }
     fflush(NULL);
     for (size_t i = 0; i < vm->nfiles; i++) {
@@ -434,7 +438,7 @@ int64_t vm_fork(VM *vm) {
    what the system layer holds -- sockets, directory streams, a pipe -- is not
    in the image, and the files that are come back by their path. */
 int vm_save(VM *vm, const char *path) {
-    if (foreign_live(vm->foreign) || vm->addresses_used) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
+    if (foreign_live(vm->foreign) || vm->addresses_used || vm->jit.native) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
     /* an object past an image's 32 bits of length: OS.SysErr, "Value too
        large", before the file is made */
     if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; return 0; }

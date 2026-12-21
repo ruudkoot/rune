@@ -309,6 +309,8 @@ extern struct LandingSeen *jit_landing_seen;
 static inline uint32_t jit_seen_slot(Value w) { return (uint32_t)((w >> 1) * 0x9E3779B97F4A7C15u >> (64 - JIT_SEEN_BITS)); }
 /* function f's code is placed at at, size bytes: its range, for jit_landing_info */
 void jit_code_placed(JitProgram *jit, uint32_t f, const void *at, size_t size);
+/* --jit-perf-map: function f's code named in /tmp/perf-PID.map */
+void jit_perf_map(VM *vm, JitProgram *jit, uint32_t f);
 /* runtime/register/isa_regs.c: the frames whose return word is a landing
    in the code at [lo, hi) made to return to the interpreter, each told
    its caller's function and pc in its info word; and every frame that

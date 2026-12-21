@@ -527,6 +527,7 @@
 - `Prim` (con): [CORE](../language/haskell/sig/CORE.md#con-prim) (`language/haskell`)
 - `prim` (type): [CORE_PRIM](../language/haskell/sig/CORE_PRIM.md#type-prim) (`language/haskell`), [CORE_PRIM_FAMILY](../language/haskell/sig/CORE_PRIM_FAMILY.md#type-prim) (`language/haskell`), [MATHML_LAYOUT](../mathml-draw/sig/MATHML_LAYOUT.md#type-prim) (`mathml/draw`)
 - `prim_arity` (type): [CL_CORE](../language/lisp/sig/CL_CORE.md#type-prim_arity) (`language/lisp`), [SCM_CORE](../language/scheme/sig/SCM_CORE.md#type-prim_arity) (`language/scheme`)
+- `PRIM_COUNT` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-prim_count) (`native`)
 - `PRIM_IO` (sig): [`basis`](../basis/sig/PRIM_IO.md)
 - `prim_result` (type): [CL_INTERP](../language/lisp/sig/CL_INTERP.md#type-prim_result) (`language/lisp`), [SCM_INTERP](../language/scheme/sig/SCM_INTERP.md#type-prim_result) (`language/scheme`)
 - `PrimAtLeast` (con): [CL_CORE](../language/lisp/sig/CL_CORE.md#con-primatleast) (`language/lisp`), [SCM_CORE](../language/scheme/sig/SCM_CORE.md#con-primatleast) (`language/scheme`)

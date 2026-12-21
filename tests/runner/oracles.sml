@@ -485,6 +485,55 @@ struct
   val jitOneWith = jitOneOf true
   fun jitOne src = jitOneWith ("bin/rune", base src, src)
 
+  (* ---- aot: the code `rune --native` makes of a program (lib/native,
+     ir-and-optimization M13), run by `runevm --native`, prints what the
+     register bytecode alone prints on runevm, exits as it does, and errs
+     as it does, traces included: a native frame's pc is one of the
+     bytecode's at the same position (lib/native/backend/emit.sml); a
+     program with an .expected prints that. tests/aot has the paths E13
+     found wanting and those the milestone asks for: a million tail calls
+     through the general path of a call in constant stack (tail.vmargs), an
+     interrupt raised at a poll of native code, handlers past the array's
+     first room. Not a program that writes an image (a .restore beside it,
+     or the emulated fork), which a run with native code refuses (EBUSY:
+     runtime/image.c) *)
+  val aotSrcs = glob ("tests/aot", ".sml")
+  fun imageless src =
+    let val b = base src
+    in not (exists (b ^ ".restore")) andalso not (List.exists (fn w => w = "--emulate-fork") (sib (b, ".vmargs"))) end
+  fun aotOne src =
+    let
+      val b = base src and n = name src
+      val dir = run ^ "/aot/" ^ n
+      val () = scratch dir
+      fun f x = dir ^ "/" ^ x
+    in
+      if exec {cmd = ["bin/rune", "--native"] @ sib (b, ".cargs") @ [src, "-o", f "prog.rbc"], dir = NONE, stdin = "",
+               stdout = "", stderr = f "cerr", timeout = 0} <> 0
+      then say ("FAIL aot." ^ n ^ ": rune --native: " ^ firstNonEmpty (f "cerr") ^ "\n")
+      else if not (exists (f "prog.nat")) then say ("FAIL aot." ^ n ^ ": rune --native wrote no prog.nat\n")
+      else
+        let
+          fun go (way, opts) =
+            exec {cmd = ["bin/runevm"] @ opts @ sib (b, ".vmargs") @ ["prog.rbc"] @ sib (b, ".args"), dir = SOME dir,
+                  stdin = stdinOf b, stdout = f ("stdout." ^ way), stderr = f ("stderr." ^ way), timeout = 600}
+          val vm = go ("vm", [])
+          val nat = go ("native", ["--native"])
+        in
+          if nat = 126 orelse nat = 127 then say ("FAIL aot." ^ n ^ ": runevm --native did not run\n")
+          else if exists (b ^ ".expected") andalso read (b ^ ".expected") <> read (f "stdout.native") then
+            say ("FAIL aot." ^ n ^ ": prints other than " ^ b ^ ".expected: " ^ difference (b ^ ".expected", f "stdout.native") ^ "\n")
+          else if not (same (f "stdout.vm", f "stdout.native")) then
+            say ("FAIL aot." ^ n ^ ": prints differently: " ^ difference (f "stdout.vm", f "stdout.native") ^ "\n")
+          else if vm <> nat then
+            say ("FAIL aot." ^ n ^ ": exits " ^ Int.toString nat ^ ", not " ^ Int.toString vm ^ ": "
+                 ^ firstNonEmpty (f "stderr.native") ^ "\n")
+          else if not (same (f "stderr.vm", f "stderr.native")) then
+            say ("FAIL aot." ^ n ^ ": standard error differs: " ^ difference (f "stderr.vm", f "stderr.native") ^ "\n")
+          else ()
+        end
+    end
+
   (* the probe: one program, run as each of the others is, interpreted and
      at tier 2, prints what it is expected to, and the VM is one that can be
      run, so that runs that compare equal because nothing ran pass nothing
@@ -1343,6 +1392,7 @@ struct
     | ["jit-one-with", compiler, b, src] => SOME (fn () => jitOneWith (compiler, b, src))
     | ["jit-one-output", compiler, b, src] => SOME (fn () => jitOneOf false (compiler, b, src))
     | ["jit-probe"] => SOME jitProbe
+    | ["aot-one", src] => SOME (fn () => aotOne src)
     | ["jit-every-opcode"] => SOME jitEveryOpcode
     | ["jit-fatal", which] => SOME (fn () => jitFatal which)
     | ["jit-every-instruction"] => SOME jitEveryInstruction
@@ -1486,6 +1536,17 @@ struct
                         ("clean" :: List.map #1 regverifyKinds))),
        tagged ["test-register-jit", "component:runtime/jit"]
          (jitTreeOf ("bin/runevm", "jit", SOME ["all", "baseline", "opt"])),
+       (* native code made ahead of time: tests/aot and tests/perf at every level, tests/lang in the campaign *)
+       tagged ["test-register", "test-register-native", "component:runtime/register", "component:runtime/jit", "component:compiler"]
+         (let
+            (* in the time zone the language's tests are run in (Lang.tz), for those whose .expected reads it *)
+            fun aot (srcs, name) = List.map (fn src => jobIn (Lang.tz, name src, ["aot-one", src], [], 1, 600, 3600)) srcs
+          in
+            Test.describe "aot"
+              (List.map (Test.tag "check") (aot (aotSrcs @ glob ("tests/perf", ".sml"), name))
+               @ List.map (Test.tag "campaign-only" o Test.tag "nightly")
+                          (aot (List.filter imageless (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src)))
+          end),
        tagged ["check", "test-opt", "component:opt-native", "component:compiler"]
          (Test.describe "stack"
             (List.map (fn k => job ("@rbccheck-" ^ k, ["rbccheck-one", k], [], 1, 500, 600))

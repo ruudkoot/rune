@@ -21,6 +21,10 @@ struct
   val () = CompilerState.cellRoot ("CompilerSettings.midRoundTrip", midRoundTrip)
   val target = ref "registers"
   val () = CompilerState.cellRoot ("CompilerSettings.target", target)
+  (* --native: native code made of a whole program's register code, in a
+     file beside it (MidPipeline.nativeHook) *)
+  val native = ref false
+  val () = CompilerState.cellRoot ("CompilerSettings.native", native)
 end
 
 (* The settings of the optional optimisations from Mid down (docs/ir.md,

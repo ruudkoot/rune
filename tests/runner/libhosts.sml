@@ -122,6 +122,7 @@ struct
        ("binfmt.formats", ["binary", "unicode", "digest", "binfmt"], "binfmt/formats"),
        ("x64.forms", ["binary", "digest", "x64"], "x64/forms"),
        ("x64.buffer", ["binary", "x64"], "x64/buffer"),
+       ("native.image", ["binary", "x64", "native"], "native/image"),
        ("link.link", ["binary", "unicode", "digest", "binfmt", "link"], "link/link")]
   fun files libraries =
     let

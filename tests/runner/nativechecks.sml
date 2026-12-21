@@ -376,7 +376,15 @@ struct
   fun templates () =
     let val dir = directory "templates"
         val () = require (call dir "generate" ["bin/runeopt-templates"] = 0, "cannot generate native layout templates")
-    in sameFiles ("native layout templates", "src/opt/x64_layout.sml", dir ^ "/generate.out") end
+        val () = sameFiles ("native layout templates", "src/opt/x64_layout.sml", dir ^ "/generate.out")
+        (* lib/native's sequences, their signature and its layout (M13 of the ir-and-optimization roadmap) *)
+        fun one (name, args, file) =
+          (require (call dir name ("bin/runenative-templates" :: args) = 0, "cannot generate " ^ file);
+           sameFiles ("native back end's " ^ name, file, dir ^ "/" ^ name ^ ".out"))
+    in one ("sequences", [], "lib/native/native_sequences.sml");
+       one ("signature", ["--signature"], "lib/native/native_sequences_sig.sml");
+       one ("layout", ["--layout"], "lib/native/native_layout.sml")
+    end
   fun protect name f () = f () handle Check message => say ("FAIL native " ^ name ^ ": " ^ message ^ "\n")
                                     | BytecodeFixture.Bad message => say ("FAIL native " ^ name ^ ": " ^ message ^ "\n")
   fun command ["native-refuse", name] = SOME (protect name (fn () => refuse name))

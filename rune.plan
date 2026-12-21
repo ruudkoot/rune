@@ -252,11 +252,46 @@ library binary lib/binary
   unit binary:hex_sig.sml lib/binary/hex_sig.sml ascii demand
   unit binary:hex.sml lib/binary/hex.sml ascii demand
 end
+library x64 lib/x64
+  form header
+  requires binary
+  export signature X64
+  export signature X64_BUFFER
+  export structure X64
+  export structure X64Buffer
+  unit x64:x64_sig.sml lib/x64/x64_sig.sml ascii demand
+  unit x64:x64.sml lib/x64/x64.sml ascii demand
+  unit x64:x64_buffer_sig.sml lib/x64/x64_buffer_sig.sml ascii demand
+  unit x64:x64_buffer.sml lib/x64/x64_buffer.sml ascii demand
+end
+library native lib/native
+  form header
+  requires binary
+  requires x64
+  export signature NATIVE_ASM
+  export signature NATIVE_IMAGE
+  export signature NATIVE_LAYOUT
+  export signature NATIVE_SEQUENCES
+  export structure NativeAsm
+  export structure NativeImage
+  export structure NativeLayout
+  export structure NativeSequences
+  friend ../../rune.build
+  unit native:native_asm_sig.sml lib/native/native_asm_sig.sml ascii demand
+  unit native:native_asm.sml lib/native/native_asm.sml ascii demand
+  unit native:native_sequences_sig.sml lib/native/native_sequences_sig.sml ascii demand
+  unit native:native_sequences.sml lib/native/native_sequences.sml ascii demand
+  unit native:native_layout.sml lib/native/native_layout.sml ascii demand
+  unit native:native_image_sig.sml lib/native/native_image_sig.sml ascii demand
+  unit native:native_image.sml lib/native/native_image.sml ascii demand
+end
 program
   requires collections
   requires unicode
   requires digest
   requires binary
+  requires x64
+  requires native
   unit build/config.sml build/config.sml ascii
   use lib/compiler/internal.build
     use lib/compiler/frontend.build
@@ -354,6 +389,14 @@ program
     unit compiler:driver/context.sml lib/compiler/driver/context.sml ascii
     unit compiler:driver/prelude.sml lib/compiler/driver/prelude.sml ascii
   end
+  use lib/native/backend/backend.build
+    unit native:backend/target.sml lib/native/backend/target.sml ascii
+    unit native:backend/items.sml lib/native/backend/items.sml ascii
+    unit native:backend/select.sml lib/native/backend/select.sml ascii
+    unit native:backend/alloc.sml lib/native/backend/alloc.sml ascii
+    unit native:backend/emit.sml lib/native/backend/emit.sml ascii
+    unit native:backend/native.sml lib/native/backend/native.sml ascii
+  end
   unit src/isa/isa.sml src/isa/isa.sml ascii
   unit src/isa/stack.sml src/isa/stack.sml ascii
   unit src/opt/rbc.sml src/opt/rbc.sml ascii
@@ -369,13 +412,16 @@ program
   unit src/main/rune-main.sml src/main/rune-main.sml ascii
 end
 provenance
-  input rune.build 075e98513885a1df45f839cffd00f194f816e2d6821bdba96bcc29003920903b
+  input rune.build 14959cb7cc72f90e3f8ac9a197285dffda6e6fe74a11f32049040ea2f7db1050
   input lib/compiler/internal.build e210e1580040535ecf4ed5a26bccc7affe2794db4cf64b4ca5d1744e2a8e48c1
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
+  input lib/native/backend/backend.build bbab4ec9238574a0f92bd20e617717f0bff08993b27dbcd8f89cf9fbe00a7daf
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
   input lib/unicode/library.build cf085ad28da3535d51ac3196342e9b5b8d7828e5fee6021e392619e660af7ff5
   input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
+  input lib/x64/library.build 5b45fa30408d832dfce80eef4319f9ac48f5cbc833c36a250128e98d3b051cbb
+  input lib/native/library.build 10e47e6154d6e170122bf34af0f3df2d978470e3f4ec178c4c9c453a1489c61a
 end
