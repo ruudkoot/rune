@@ -1598,33 +1598,35 @@ struct
               RealBall.fromBigFloat (BigFloat.fromRealExact (Real.max (1e~4, dt)))
             end
           fun scanRange (tLo : RealBall.t, tHi : RealBall.t) : RealBall.t list =
-            if RealBall.ge (tLo, tHi) = RealBall.SurelyTrue then []
+            if BigFloat.compare (RealBall.mid tLo, RealBall.mid tHi) <> LESS then []
             else
               let
                 fun loop (tCur, fCur, acc) =
-                  if RealBall.ge (tCur, tHi) = RealBall.SurelyTrue then List.rev acc
-                  else
-                    let
-                      val dT = stepAt (realApprox64 tCur)
-                      val tNext0 = RealBall.add wp (tCur, dT)
-                      val tNext = if RealBall.gt (tNext0, tHi) = RealBall.SurelyTrue then tHi else tNext0
-                      val fNext = evalZ wp tNext
-                      val acc' =
-                        if (RealBall.isPositive fCur andalso RealBall.isNegative fNext) orelse
-                           (RealBall.isNegative fCur andalso RealBall.isPositive fNext) then
-                          let
-                            val {value = r, ...} = BallAnalysis.solveReal prec (evalZ, tCur, tNext)
-                          in
-                            r :: acc
-                          end
-                        else if RealBall.containsZero fNext andalso
-                                Mag.compare (realMagUpper fNext,
-                                             Mag.from2Exp (IntInf.fromInt (Int.~ (Int.quot (prec, 2))))) <> GREATER then
-                          RealBall.add prec (tNext, RealBall.zero) :: acc
-                        else acc
-                    in
-                      loop (tNext, fNext, acc')
-                    end
+                  let
+                    val dT = stepAt (realApprox64 tCur)
+                    val tNext0 = RealBall.add wp (tCur, dT)
+                    val noProgress = BigFloat.compare (RealBall.mid tNext0, RealBall.mid tCur) <> GREATER
+                    val atEnd = noProgress orelse
+                                BigFloat.compare (RealBall.mid tNext0, RealBall.mid tHi) <> LESS
+                    val tNext = if atEnd then tHi else tNext0
+                    val fNext = evalZ wp tNext
+                    val acc' =
+                      if (RealBall.isPositive fCur andalso RealBall.isNegative fNext) orelse
+                         (RealBall.isNegative fCur andalso RealBall.isPositive fNext) then
+                        let
+                          val {value = r, ...} = BallAnalysis.solveReal prec (evalZ, tCur, tNext)
+                        in
+                          r :: acc
+                        end
+                      else if RealBall.containsZero fNext andalso
+                              Mag.compare (realMagUpper fNext,
+                                           Mag.from2Exp (IntInf.fromInt (Int.~ (Int.quot (prec, 2))))) <> GREATER then
+                        RealBall.add prec (tNext, RealBall.zero) :: acc
+                      else acc
+                  in
+                    if atEnd then List.rev acc'
+                    else loop (tNext, fNext, acc')
+                  end
               in
                 loop (tLo, evalZ wp tLo, [])
               end

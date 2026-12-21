@@ -1114,6 +1114,24 @@ struct
       val tComplex = CB.fromRationalPair 64 (q (1, 1), q (7, 10))
       val vTh1 = LS.theta 64 (th1, tComplex, 0)
       val vThHalf = LS.theta 64 (thHalf, tComplex, 0)
+
+      (* 7. LSeries.zeros scanRange termination on inexact (rad > 0) endpoints *)
+      val hZeta48 = LS.init 48 (zSpec, {
+        center = RB.fromRational 48 (q (1, 2)),
+        halfWidth = RB.fromInt 2,
+        tMax = RB.fromInt 16,
+        derivOrder = 0
+      })
+      val t143 = RB.fromRational 48 (q (143, 10))
+      val t32 = RB.fromRational 48 (q (32, 10))
+      val t145 = RB.add 48 (t143, RB.fromRational 48 (q (2, 10)))
+      val tNeg143 = RB.fromRational 48 (q (~143, 10))
+      val firstZeroRef = rbFromStr (96, "14.13472514173469379045725198356247027078425711569922317446935")
+      val zPos1 = #value (LS.zeros 48 (hZeta48, (RB.fromInt 14, t143)))
+      val zZero32 = #value (LS.zeros 48 (hZeta48, (RB.zero, t32)))
+      val zEq = #value (LS.zeros 48 (hZeta48, (t143, t143)))
+      val zTail = #value (LS.zeros 48 (hZeta48, (t143, t145)))
+      val zNeg1 = #value (LS.zeros 48 (hZeta48, (tNeg143, RB.fromInt ~14)))
     in
       expectRigorHeuristic ("derivNum-wide-rigor", #rigor dWide);
       Expect.that ("derivNum-wide encloses 2.0", CB.contains (#value dWide, CB.fromInt 2));
@@ -1137,7 +1155,19 @@ struct
       Expect.that ("mul(zeta,zeta) checkFeq < -30", LS.checkFeq 64 (hZetaSq, NONE) < ~30);
       expectCBContains ("mul(zeta,zeta)(2) encloses (pi^2/6)^2", 40, #value vZetaSq2, zeta2SqExact);
 
-      expectCBClose ("theta complex-arg tMin=1 vs 1/2", 40, #value vTh1, #value vThHalf)
+      expectCBClose ("theta complex-arg tMin=1 vs 1/2", 40, #value vTh1, #value vThHalf);
+
+      Expect.that ("zeros inexact t143 rad > 0", not (M.isZero (RB.rad t143)));
+      Expect.that ("zeros inexact t32 rad > 0", not (M.isZero (RB.rad t32)));
+      Expect.that ("zeros inexact t145 rad > 0", not (M.isZero (RB.rad t145)));
+      Expect.that ("zeros inexact tNeg143 rad > 0", not (M.isZero (RB.rad tNeg143)));
+      Expect.eq Int.toString ("zeros [14, 143/10] count", 1, fn () => List.length zPos1);
+      expectRBClose ("zeros [14, 143/10] #1", 25, List.nth (zPos1, 0), firstZeroRef);
+      Expect.eq Int.toString ("zeros [0, 32/10] empty", 0, fn () => List.length zZero32);
+      Expect.eq Int.toString ("zeros [143/10, 143/10] empty", 0, fn () => List.length zEq);
+      Expect.eq Int.toString ("zeros [143/10, 143/10+2/10] empty", 0, fn () => List.length zTail);
+      Expect.eq Int.toString ("zeros [-143/10, ~14] count", 1, fn () => List.length zNeg1);
+      expectRBClose ("zeros [-143/10, ~14] #1", 25, List.nth (zNeg1, 0), RB.neg firstZeroRef)
     end
 
   val tests =
