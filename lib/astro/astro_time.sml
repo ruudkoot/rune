@@ -566,7 +566,9 @@ struct
       if mjdDay >= firstMjd then
         let
           val d = CivilDate.fromMjd mjdDay
+            handle CivilDate.CalendarError msg => outOfRange ("AstroTime.datAtDayFrac", msg)
           val inst = DateTime.instantFromUtcPlain (DateTime.makePlain (d, TimeOfDay.midnight))
+            handle CivilDate.CalendarError msg => outOfRange ("AstroTime.datAtDayFrac", msg)
         in
           Real.fromInt (DateTime.taiMinusUtcSeconds (table, inst))
         end
@@ -578,9 +580,11 @@ struct
 
   fun utcDayDriftAndLeap (table : DateTime.leap_table, mjdDay : int) =
     let
+      val nextDay = mjdDay + 1
+        handle Overflow => outOfRange ("AstroTime.utcDayDriftAndLeap", "MJD overflows int")
       val dat0 = datAtDayFrac (table, mjdDay, 0.0)
       val dat12 = datAtDayFrac (table, mjdDay, 0.5)
-      val dat24 = datAtDayFrac (table, mjdDay + 1, 0.0)
+      val dat24 = datAtDayFrac (table, nextDay, 0.0)
       val dlod = 2.0 * (dat12 - dat0)
       val dleap = dat24 - (dat0 + dlod)
     in
@@ -786,6 +790,76 @@ struct
       Vector.fromList sorted
     end
 
+  fun eopEvalAtClamped (eopTable : eop_table, leapTable : DateTime.leap_table, mjdUtc : real) =
+    let
+      val n = Vector.length eopTable
+      val firstMjd = #mjdUtc (Vector.sub (eopTable, 0))
+      val lastMjd = #mjdUtc (Vector.sub (eopTable, n - 1))
+      val mjdC =
+        if mjdUtc < firstMjd then firstMjd
+        else if mjdUtc > lastMjd then lastMjd
+        else mjdUtc
+      fun floorMjd m =
+        Real.floor m handle Overflow => outOfRange ("AstroTime.eop", "MJD overflows int")
+      fun bsearch (lo, hi) =
+        if lo >= hi then lo
+        else
+          let
+            val mid = lo + (hi - lo + 1) div 2
+          in
+            if #mjdUtc (Vector.sub (eopTable, mid)) <= mjdC then bsearch (mid, hi)
+            else bsearch (lo, mid - 1)
+          end
+      val i = bsearch (0, n - 1)
+    in
+      if n = 1 orelse i = n - 1 then
+        let
+          val e = Vector.sub (eopTable, i)
+          val m = #mjdUtc e
+          val d = datAtDayFrac (leapTable, floorMjd m, m - Real.realFloor m)
+        in
+          {entry = e, ut1MinusTai = #dut1Sec e - d}
+        end
+      else
+        let
+          val e0 = Vector.sub (eopTable, i)
+          val e1 = Vector.sub (eopTable, i + 1)
+          val m0 = #mjdUtc e0
+          val m1 = #mjdUtc e1
+        in
+          if Real.== (mjdC, m0) then
+            let
+              val d0 = datAtDayFrac (leapTable, floorMjd m0, m0 - Real.realFloor m0)
+            in
+              {entry = e0, ut1MinusTai = #dut1Sec e0 - d0}
+            end
+          else
+            let
+              val alpha = (mjdC - m0) / (m1 - m0)
+              fun lerp (v0, v1) = v0 + alpha * (v1 - v0)
+              val d0 = datAtDayFrac (leapTable, floorMjd m0, m0 - Real.realFloor m0)
+              val d1 = datAtDayFrac (leapTable, floorMjd m1, m1 - Real.realFloor m1)
+              val dq = datAtDayFrac (leapTable, floorMjd mjdC, 0.0)
+              val ut1Tai0 = #dut1Sec e0 - d0
+              val ut1Tai1 = #dut1Sec e1 - d1
+              val ut1MinusTai = lerp (ut1Tai0, ut1Tai1)
+              val dut1 = ut1MinusTai + dq
+            in
+              {
+                entry = {
+                  mjdUtc = mjdC,
+                  dut1Sec = dut1,
+                  xpArcsec = lerp (#xpArcsec e0, #xpArcsec e1),
+                  ypArcsec = lerp (#ypArcsec e0, #ypArcsec e1),
+                  dXMas = lerp (#dXMas e0, #dXMas e1),
+                  dYMas = lerp (#dYMas e0, #dYMas e1)
+                },
+                ut1MinusTai = ut1MinusTai
+              }
+            end
+        end
+    end
+
   fun eopInterpolateOpt (eopTable : eop_table, leapTable : DateTime.leap_table, mjdUtc : real) =
     let
       val n = Vector.length eopTable
@@ -795,54 +869,10 @@ struct
         let
           val firstMjd = #mjdUtc (Vector.sub (eopTable, 0))
           val lastMjd = #mjdUtc (Vector.sub (eopTable, n - 1))
+          val tol = 1.0e~12
         in
-          if mjdUtc < firstMjd orelse mjdUtc > lastMjd then NONE
-          else if n = 1 then SOME (Vector.sub (eopTable, 0))
-          else
-            let
-              (* Find largest idx with entry[idx].mjdUtc <= mjdUtc *)
-              fun bsearch (lo, hi) =
-                if lo >= hi then lo
-                else
-                  let
-                    val mid = lo + (hi - lo + 1) div 2
-                  in
-                    if #mjdUtc (Vector.sub (eopTable, mid)) <= mjdUtc then bsearch (mid, hi)
-                    else bsearch (lo, mid - 1)
-                  end
-              val i = bsearch (0, n - 1)
-            in
-              if i = n - 1 then SOME (Vector.sub (eopTable, n - 1))
-              else
-                let
-                  val e0 = Vector.sub (eopTable, i)
-                  val e1 = Vector.sub (eopTable, i + 1)
-                  val m0 = #mjdUtc e0
-                  val m1 = #mjdUtc e1
-                in
-                  if Real.== (mjdUtc, m0) then SOME e0
-                  else
-                    let
-                      val alpha = (mjdUtc - m0) / (m1 - m0)
-                      fun lerp (v0, v1) = v0 + alpha * (v1 - v0)
-                      val d0 = datAtDayFrac (leapTable, Real.floor m0, m0 - Real.realFloor m0)
-                      val d1 = datAtDayFrac (leapTable, Real.floor m1, m1 - Real.realFloor m1)
-                      val dq = datAtDayFrac (leapTable, Real.floor mjdUtc, 0.0)
-                      val ut1Tai0 = #dut1Sec e0 - d0
-                      val ut1Tai1 = #dut1Sec e1 - d1
-                      val dut1 = lerp (ut1Tai0, ut1Tai1) + dq
-                    in
-                      SOME {
-                        mjdUtc = mjdUtc,
-                        dut1Sec = dut1,
-                        xpArcsec = lerp (#xpArcsec e0, #xpArcsec e1),
-                        ypArcsec = lerp (#ypArcsec e0, #ypArcsec e1),
-                        dXMas = lerp (#dXMas e0, #dXMas e1),
-                        dYMas = lerp (#dYMas e0, #dYMas e1)
-                      }
-                    end
-                end
-            end
+          if mjdUtc < firstMjd - tol orelse mjdUtc > lastMjd + tol then NONE
+          else SOME (#entry (eopEvalAtClamped (eopTable, leapTable, mjdUtc)))
         end
     end
 
@@ -1083,36 +1113,41 @@ struct
 
   fun taiToUt1Pair (ctx : context, taiPair) =
     let
+      val eopTable = #eopTable ctx
+      val n = Vector.length eopTable
       val utcPair = taiToUtcPair (ctx, taiPair)
       val (mjdFl, fd) = jd2ToMjdFloorFrac utcPair
       val mjdUtc = mjdFl + fd
+      val tol = 1.0e~12
+      val inRange =
+        n > 0 andalso
+        mjdUtc >= #mjdUtc (Vector.sub (eopTable, 0)) - tol andalso
+        mjdUtc <= #mjdUtc (Vector.sub (eopTable, n - 1)) + tol
     in
-      case eopInterpolateOpt (#eopTable ctx, #leapTable ctx, mjdUtc) of
-        SOME e =>
-          let
-            val mjdDay = Real.round mjdFl handle Overflow => 0
-            val dat0 = datAtDayFrac (#leapTable ctx, mjdDay, 0.0)
-            val ut1MinusTai = #dut1Sec e - dat0
-          in
-            addTwo ("AstroTime.convert", taiPair, secondsToDaysPair ut1MinusTai)
-          end
-      | NONE =>
-          case #eopFallback ctx of
-            FallbackZeroDut1 => utcPair
-          | FallbackEspenakMeeus =>
-              let
-                val ttPair = taiToTtPair taiPair
-                val dt = deltaTSeconds (approxYearFromJd ttPair)
-              in
-                subTwo ("AstroTime.convert", ttPair, secondsToDaysPair dt)
-              end
-          | FallbackReject =>
-              missingErr ("AstroTime.convert", "EOP epoch outside table range")
+      if inRange then
+        let
+          val {ut1MinusTai, ...} = eopEvalAtClamped (eopTable, #leapTable ctx, mjdUtc)
+        in
+          addTwo ("AstroTime.convert", taiPair, secondsToDaysPair ut1MinusTai)
+        end
+      else
+        case #eopFallback ctx of
+          FallbackZeroDut1 => utcPair
+        | FallbackEspenakMeeus =>
+            let
+              val ttPair = taiToTtPair taiPair
+              val dt = deltaTSeconds (approxYearFromJd ttPair)
+            in
+              subTwo ("AstroTime.convert", ttPair, secondsToDaysPair dt)
+            end
+        | FallbackReject =>
+            missingErr ("AstroTime.convert", "EOP epoch outside table range")
     end
 
   fun ut1ToTaiPair (ctx : context, ut1Pair) =
     let
-      val n = Vector.length (#eopTable ctx)
+      val eopTable = #eopTable ctx
+      val n = Vector.length eopTable
       fun fallback () =
         case #eopFallback ctx of
           FallbackZeroDut1 => utcToTaiPair (ctx, ut1Pair)
@@ -1136,29 +1171,42 @@ struct
       if n = 0 then fallback ()
       else
         let
-          fun iterTai (k, taiGuess) =
-            if k <= 0 then SOME taiGuess
-            else
-              let
-                val utcGuess = taiToUtcPair (ctx, taiGuess)
-                val (mjdFl, fd) = jd2ToMjdFloorFrac utcGuess
-                val mjdUtc = mjdFl + fd
-              in
-                case eopInterpolateOpt (#eopTable ctx, #leapTable ctx, mjdUtc) of
-                  NONE => NONE
-                | SOME e =>
-                    let
-                      val mjdDay = Real.round mjdFl handle Overflow => 0
-                      val dat0 = datAtDayFrac (#leapTable ctx, mjdDay, 0.0)
-                      val ut1MinusTai = #dut1Sec e - dat0
-                    in
-                      iterTai (k - 1, subTwo ("AstroTime.convert", ut1Pair, secondsToDaysPair ut1MinusTai))
-                    end
-              end
+          val eFirst = Vector.sub (eopTable, 0)
+          val eLast = Vector.sub (eopTable, n - 1)
+          val firstMjd = #mjdUtc eFirst
+          val lastMjd = #mjdUtc eLast
+          val marginLow = (Real.abs (#dut1Sec eFirst) + 10.0) / daySec
+          val marginHigh = (Real.abs (#dut1Sec eLast) + 10.0) / daySec
+          val (uFl, uFd) = jd2ToMjdFloorFrac ut1Pair
+          val ut1Mjd = uFl + uFd
         in
-          case iterTai (3, ut1Pair) of
-            SOME tai => tai
-          | NONE => fallback ()
+          if ut1Mjd < firstMjd - marginLow orelse ut1Mjd > lastMjd + marginHigh then
+            fallback ()
+          else
+            let
+              fun iterTai (k, taiGuess) =
+                if k <= 0 then taiGuess
+                else
+                  let
+                    val utcGuess = taiToUtcPair (ctx, taiGuess)
+                    val (mjdFl, fd) = jd2ToMjdFloorFrac utcGuess
+                    val mjdUtc = mjdFl + fd
+                    val {ut1MinusTai, ...} = eopEvalAtClamped (eopTable, #leapTable ctx, mjdUtc)
+                  in
+                    iterTai (k - 1, subTwo ("AstroTime.convert", ut1Pair, secondsToDaysPair ut1MinusTai))
+                  end
+              val taiSeed = utcToTaiPair (ctx, ut1Pair)
+              val taiFinal = iterTai (3, taiSeed)
+              val utcFinal = taiToUtcPair (ctx, taiFinal)
+              val (mjdFl, fd) = jd2ToMjdFloorFrac utcFinal
+              val mjdFinal = mjdFl + fd
+              val tol = 1.0e~12
+            in
+              if mjdFinal >= firstMjd - tol andalso mjdFinal <= lastMjd + tol then
+                taiFinal
+              else
+                fallback ()
+            end
         end
     end
 
@@ -1269,7 +1317,8 @@ struct
                 val ttTm = convert ctx TT tm
                 val year = approxYearFromJd (#jd1 ttTm, #jd2 ttTm)
                 val dt = deltaTSeconds year
-                val mjdDay = Real.round mjdFl handle Overflow => 0
+                val mjdDay = Real.round mjdFl
+                  handle Overflow => outOfRange ("AstroTime.eopAt", "MJD overflows int")
                 val dat0 = datAtDayFrac (#leapTable ctx, mjdDay, 0.0)
                 val dut1 = ttMinusTaiSec + dat0 - dt
               in

@@ -1646,20 +1646,26 @@ struct
       val ctx = "AstroOrbit.formatTle"
       val idStr = formatNoradId (ctx, #noradId gp)
       val utcEpoch = AstroTime.convert AstroTime.defaultContext AstroTime.UTC (#epoch gp)
-      val iso = AstroTime.toIsoUtc 0 utcEpoch
-      val year0 = parseIntStrict (ctx, "epochYear", String.substring (iso, 0, 4))
-      val jan1 = AstroTime.fromYmdHms (AstroTime.UTC, {
-        year = year0, month = 1, day = 1, hour = 0, minute = 0, second = 0.0
-      })
-      val doy0 = 1.0 + AstroTime.diffDays AstroTime.defaultContext (utcEpoch, jan1)
-      val doyTicks = Real.round (doy0 * 1.0e8)
+      val (m1, m2) = AstroTime.toMjd2 utcEpoch
+      val (mjdDay0, fd0) =
+        if m2 < 0.0 then (Real.round m1 - 1, 1.0 + m2)
+        else (Real.round m1, m2)
+      val (mjdDay, fd) =
+        if fd0 >= 1.0 then (mjdDay0 + 1, fd0 - 1.0)
+        else if fd0 < 0.0 then (mjdDay0 - 1, fd0 + 1.0)
+        else (mjdDay0, fd0)
+      val baseDate = CivilDate.fromMjd mjdDay
+      val fracTicks0 = Real.round (fd * 1.0e8)
+      val (dateFinal, fracTicks) =
+        if fracTicks0 >= 100000000 then
+          (CivilDate.addDays (baseDate, 1), fracTicks0 - 100000000)
+        else if fracTicks0 < 0 then
+          (baseDate, 0)
+        else
+          (baseDate, fracTicks0)
+      val {year = year0, dayOfYear = wholeDoy} = CivilDate.toOrdinal dateFinal
       val doyStr =
-        let
-          val whole = doyTicks div 100000000
-          val frac = doyTicks mod 100000000
-        in
-          padLeft (3, #"0", Int.toString whole) ^ "." ^ padLeft (8, #"0", Int.toString frac)
-        end
+        padLeft (3, #"0", Int.toString wholeDoy) ^ "." ^ padLeft (8, #"0", Int.toString fracTicks)
       val _ =
         if year0 < 1957 orelse year0 > 2056 then
           outOfRange (ctx, "TLE epoch year out of [1957, 2056]: " ^ Int.toString year0)

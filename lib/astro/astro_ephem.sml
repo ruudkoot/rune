@@ -950,11 +950,24 @@ struct
     let
       val tl = Vector.sub (mdaVec, 0)
       val delta = et - tl
+      val _ =
+        if not (Real.isFinite tl) orelse not (Real.isFinite delta) then
+          formatErr (ctx, "non-finite epoch in SPK Type 1/21 record")
+        else ()
       val kqmax1 = exactIntFromReal (ctx, Vector.sub (mdaVec, 4 * dlSize + 7))
       val _ =
         if kqmax1 < 1 orelse kqmax1 > dlSize then
           formatErr (ctx, "invalid KQMAX1 in SPK Type 1/21 record")
         else ()
+      val kq0 = exactIntFromReal (ctx, Vector.sub (mdaVec, 4 * dlSize + 8))
+      val kq1 = exactIntFromReal (ctx, Vector.sub (mdaVec, 4 * dlSize + 9))
+      val kq2 = exactIntFromReal (ctx, Vector.sub (mdaVec, 4 * dlSize + 10))
+      fun checkKq kq =
+        if kq < 0 orelse kq >= dlSize orelse kq >= kqmax1 then
+          formatErr (ctx, "invalid KQ in SPK Type 1/21 record")
+        else ()
+      val _ = (checkKq kq0; checkKq kq1; checkKq kq2)
+      fun axisKq i = case i of 0 => kq0 | 1 => kq1 | _ => kq2
       val mq2 = kqmax1 - 2
       val fc = Array.array (dlSize + 2, 0.0)
       val wc = Array.array (dlSize + 2, 0.0)
@@ -1000,7 +1013,7 @@ struct
         let
           val refPos = Vector.sub (mdaVec, dlSize + 1 + 2 * i)
           val refVel = Vector.sub (mdaVec, dlSize + 2 + 2 * i)
-          val kq = exactIntFromReal (ctx, Vector.sub (mdaVec, 4 * dlSize + 8 + i))
+          val kq = axisKq i
           val dtBase = dlSize + 7 + i * dlSize
           fun sumDt (j, acc) =
             if j < 1 then acc
@@ -1031,7 +1044,7 @@ struct
       fun evalVelComp i =
         let
           val refVel = Vector.sub (mdaVec, dlSize + 2 + 2 * i)
-          val kq = exactIntFromReal (ctx, Vector.sub (mdaVec, 4 * dlSize + 8 + i))
+          val kq = axisKq i
           val dtBase = dlSize + 7 + i * dlSize
           fun sumDt (j, acc) =
             if j < 1 then acc
@@ -1048,48 +1061,87 @@ struct
 
   fun lagrangeInterp (ts : real vector, ys : real vector, t : real) : real =
     let
+      val ctx = "AstroEphem.lagrangeInterp"
+      val _ = if not (Real.isFinite t) then formatErr (ctx, "non-finite epoch") else ()
       val n = Vector.length ts
       fun outer (i, acc) =
         if i >= n then acc
         else
           let
             val ti = Vector.sub (ts, i)
+            val yi = Vector.sub (ys, i)
+            val _ =
+              if not (Real.isFinite ti) orelse not (Real.isFinite yi) then
+                formatErr (ctx, "non-finite table value in SPK Lagrange segment")
+              else ()
             fun prod (j, p) =
               if j >= n then p
               else if i = j then prod (j + 1, p)
               else
-                let val tj = Vector.sub (ts, j)
-                in prod (j + 1, p * ((t - tj) / (ti - tj))) end
+                let
+                  val tj = Vector.sub (ts, j)
+                  val denom = ti - tj
+                  val _ =
+                    if not (Real.isFinite tj) orelse not (Real.isFinite denom)
+                       orelse Real.== (ti, tj) orelse Real.== (denom, 0.0)
+                    then formatErr (ctx, "duplicate or non-finite timestamps in SPK Lagrange segment")
+                    else ()
+                in
+                  prod (j + 1, p * ((t - tj) / denom))
+                end
           in
-            outer (i + 1, acc + Vector.sub (ys, i) * prod (0, 1.0))
+            outer (i + 1, acc + yi * prod (0, 1.0))
           end
+      val res = outer (0, 0.0)
+      val _ =
+        if not (Real.isFinite res) then
+          formatErr (ctx, "non-finite interpolation result in SPK Lagrange segment")
+        else ()
     in
-      outer (0, 0.0)
+      res
     end
 
   fun hermiteInterp (ts : real vector, ys : real vector, dys : real vector, t : real) : real * real =
     let
+      val ctx = "AstroEphem.hermiteInterp"
+      val _ = if not (Real.isFinite t) then formatErr (ctx, "non-finite epoch") else ()
       val w = Vector.length ts
       val m = 2 * w
       val z = Array.array (m, 0.0)
       val c = Array.array (m, 0.0)
       fun init i =
         if i >= w then ()
-        else (
-          Array.update (z, 2 * i, Vector.sub (ts, i));
-          Array.update (z, 2 * i + 1, Vector.sub (ts, i));
-          Array.update (c, 2 * i, Vector.sub (ys, i));
-          Array.update (c, 2 * i + 1, Vector.sub (ys, i));
-          init (i + 1)
-        )
+        else
+          let
+            val ti = Vector.sub (ts, i)
+            val yi = Vector.sub (ys, i)
+            val dyi = Vector.sub (dys, i)
+            val _ =
+              if not (Real.isFinite ti) orelse not (Real.isFinite yi) orelse not (Real.isFinite dyi) then
+                formatErr (ctx, "non-finite table value in SPK Hermite segment")
+              else ()
+          in
+            Array.update (z, 2 * i, ti);
+            Array.update (z, 2 * i + 1, ti);
+            Array.update (c, 2 * i, yi);
+            Array.update (c, 2 * i + 1, yi);
+            init (i + 1)
+          end
       val _ = init 0
       fun pass1 k =
         if k <= 0 then ()
         else (
           if k mod 2 = 1 then Array.update (c, k, Vector.sub (dys, k div 2))
           else
-            let val denom = Array.sub (z, k) - Array.sub (z, k - 1)
-            in Array.update (c, k, (Array.sub (c, k) - Array.sub (c, k - 1)) / denom) end;
+            let
+              val denom = Array.sub (z, k) - Array.sub (z, k - 1)
+              val _ =
+                if not (Real.isFinite denom) orelse Real.== (denom, 0.0) then
+                  formatErr (ctx, "duplicate or non-finite timestamps in SPK Hermite segment")
+                else ()
+            in
+              Array.update (c, k, (Array.sub (c, k) - Array.sub (c, k - 1)) / denom)
+            end;
           pass1 (k - 1)
         )
       val _ = pass1 (m - 1)
@@ -1099,11 +1151,17 @@ struct
           let
             fun inner k =
               if k < j then ()
-              else (
-                Array.update (c, k,
-                  (Array.sub (c, k) - Array.sub (c, k - 1)) / (Array.sub (z, k) - Array.sub (z, k - j)));
-                inner (k - 1)
-              )
+              else
+                let
+                  val denom = Array.sub (z, k) - Array.sub (z, k - j)
+                  val _ =
+                    if not (Real.isFinite denom) orelse Real.== (denom, 0.0) then
+                      formatErr (ctx, "duplicate or non-finite timestamps in SPK Hermite segment")
+                    else ()
+                in
+                  Array.update (c, k, (Array.sub (c, k) - Array.sub (c, k - 1)) / denom);
+                  inner (k - 1)
+                end
           in
             inner (m - 1);
             passJ (j + 1)
@@ -1114,9 +1172,26 @@ struct
         else
           let val dt = t - Array.sub (z, k)
           in horner (k - 1, v * dt + Array.sub (c, k), dv * dt + v) end
+      val (v, dv) = horner (m - 2, Array.sub (c, m - 1), 0.0)
+      val _ =
+        if not (Real.isFinite v) orelse not (Real.isFinite dv) then
+          formatErr (ctx, "non-finite interpolation result in SPK Hermite segment")
+        else ()
     in
-      horner (m - 2, Array.sub (c, m - 1), 0.0)
+      (v, dv)
     end
+
+  fun safeFloorClamp (ctx : string, u : real, lo : int, hi : int) : int =
+    if not (Real.isFinite u) then formatErr (ctx, "non-finite interpolation index")
+    else if u <= Real.fromInt lo then lo
+    else if u >= Real.fromInt hi then hi
+    else clampInt (lo, hi, Real.floor u)
+
+  fun safeRoundClamp (ctx : string, u : real, lo : int, hi : int) : int =
+    if not (Real.isFinite u) then formatErr (ctx, "non-finite interpolation index")
+    else if u <= Real.fromInt lo then lo
+    else if u >= Real.fromInt hi then hi
+    else clampInt (lo, hi, Real.floor (Real.realRound u))
 
   fun evalSpkSegment (k : spk_kernel, seg : spk_segment_rec, et : real) : state_km =
     let
@@ -1135,7 +1210,7 @@ struct
           let
             val n = exactIntFromReal (ctx, readDafDouble1 (ctx, src, ord, fs, eAddr))
             val _ =
-              if n < 1 orelse 72 * n + (n div 100) + 1 <> segLen then
+              if n < 1 orelse 72 * n + ((n - 1) div 100) + 1 <> segLen then
                 formatErr (ctx, "corrupt SPK Type 1 segment directory")
               else ()
             val idx = binarySearchFirstGe (ctx, src, ord, fs, bAddr + 71 * n, n, et)
@@ -1151,7 +1226,7 @@ struct
             val recSiz = 4 * dlSize + 11
             val _ =
               if dlSize < 1 orelse dlSize > 100 orelse n < 1
-                 orelse n * recSiz + n + (n div 100) + 2 <> segLen
+                 orelse n * recSiz + n + ((n - 1) div 100) + 2 <> segLen
               then formatErr (ctx, "corrupt SPK Type 21 segment directory")
               else ()
             val idx = binarySearchFirstGe (ctx, src, ord, fs, bAddr + n * recSiz, n, et)
@@ -1168,15 +1243,19 @@ struct
             val n = exactIntFromReal (ctx, Vector.sub (tail, 3))
             val ncoeff = (rsize - 2) div 3
             val _ =
-              if intLen <= 0.0 orelse rsize < 5 orelse (rsize - 2) mod 3 <> 0
+              if not (Real.isFinite initEt) orelse not (Real.isFinite intLen) orelse intLen <= 0.0
+                 orelse rsize < 5 orelse (rsize - 2) mod 3 <> 0
                  orelse ncoeff > 256 orelse n < 1 orelse n * rsize + 4 <> segLen
               then formatErr (ctx, "corrupt SPK Type 2 segment directory")
               else ()
-            val idx = clampInt (0, n - 1, Real.floor ((et - initEt) / intLen))
+            val idx = safeFloorClamp (ctx, (et - initEt) / intLen, 0, n - 1)
             val recVec = readAt (bAddr + idx * rsize, rsize)
             val mid = Vector.sub (recVec, 0)
             val radius = Vector.sub (recVec, 1)
-            val _ = if radius <= 0.0 then formatErr (ctx, "non-positive radius in SPK Type 2") else ()
+            val _ =
+              if not (Real.isFinite mid) orelse not (Real.isFinite radius) orelse radius <= 0.0 then
+                formatErr (ctx, "non-positive or non-finite radius in SPK Type 2")
+              else ()
             val tau = (et - mid) / radius
             val (px, vx) = evalChebPosVel (recVec, 2, ncoeff, tau, radius)
             val (py, vy) = evalChebPosVel (recVec, 2 + ncoeff, ncoeff, tau, radius)
@@ -1193,15 +1272,19 @@ struct
             val n = exactIntFromReal (ctx, Vector.sub (tail, 3))
             val ncoeff = (rsize - 2) div 6
             val _ =
-              if intLen <= 0.0 orelse rsize < 8 orelse (rsize - 2) mod 6 <> 0
+              if not (Real.isFinite initEt) orelse not (Real.isFinite intLen) orelse intLen <= 0.0
+                 orelse rsize < 8 orelse (rsize - 2) mod 6 <> 0
                  orelse ncoeff > 256 orelse n < 1 orelse n * rsize + 4 <> segLen
               then formatErr (ctx, "corrupt SPK Type 3 segment directory")
               else ()
-            val idx = clampInt (0, n - 1, Real.floor ((et - initEt) / intLen))
+            val idx = safeFloorClamp (ctx, (et - initEt) / intLen, 0, n - 1)
             val recVec = readAt (bAddr + idx * rsize, rsize)
             val mid = Vector.sub (recVec, 0)
             val radius = Vector.sub (recVec, 1)
-            val _ = if radius <= 0.0 then formatErr (ctx, "non-positive radius in SPK Type 3") else ()
+            val _ =
+              if not (Real.isFinite mid) orelse not (Real.isFinite radius) orelse radius <= 0.0 then
+                formatErr (ctx, "non-positive or non-finite radius in SPK Type 3")
+              else ()
             val tau = (et - mid) / radius
           in
             {
@@ -1224,7 +1307,7 @@ struct
             val n = exactIntFromReal (ctx, Vector.sub (tail, 1))
             val ndir = segLen - (7 * n + 2)
             val _ =
-              if gm <= 0.0 orelse n < 1 orelse (ndir <> (n - 1) div 100 andalso ndir <> n div 100) then
+              if not (Real.isFinite gm) orelse gm <= 0.0 orelse n < 1 orelse (ndir <> (n - 1) div 100 andalso ndir <> n div 100) then
                 formatErr (ctx, "corrupt SPK Type 5 segment directory")
               else ()
             fun readState idx =
@@ -1278,11 +1361,11 @@ struct
             val n = exactIntFromReal (ctx, Vector.sub (tail, 3))
             val w = deg + 1
             val _ =
-              if stepEt <= 0.0 orelse deg < 0 orelse w > 64 orelse n < w orelse 6 * n + 4 <> segLen then
+              if not (Real.isFinite startEt) orelse not (Real.isFinite stepEt) orelse stepEt <= 0.0
+                 orelse deg < 0 orelse w > 64 orelse n < w orelse 6 * n + 4 <> segLen then
                 formatErr (ctx, "corrupt SPK Type 8 segment directory")
               else ()
-            val near = Real.realRound ((et - startEt) / stepEt)
-            val iMid = Real.floor near handle Overflow => 0
+            val iMid = safeRoundClamp (ctx, (et - startEt) / stepEt, 0, n - 1)
             val first = clampInt (0, n - w, iMid - (w div 2))
             val stVec = readAt (bAddr + 6 * first, 6 * w)
             val ts = Vector.tabulate (w, fn i => startEt + Real.fromInt (first + i) * stepEt)
@@ -1329,12 +1412,12 @@ struct
             val n = exactIntFromReal (ctx, Vector.sub (tail, 3))
             val w = (deg + 1) div 2
             val _ =
-              if stepEt <= 0.0 orelse deg < 1 orelse (deg + 1) mod 2 <> 0 orelse w > 32
+              if not (Real.isFinite startEt) orelse not (Real.isFinite stepEt) orelse stepEt <= 0.0
+                 orelse deg < 1 orelse (deg + 1) mod 2 <> 0 orelse w > 32
                  orelse n < w orelse 6 * n + 4 <> segLen
               then formatErr (ctx, "corrupt SPK Type 12 segment directory")
               else ()
-            val near = Real.realRound ((et - startEt) / stepEt)
-            val iMid = Real.floor near handle Overflow => 0
+            val iMid = safeRoundClamp (ctx, (et - startEt) / stepEt, 0, n - 1)
             val first = clampInt (0, n - w, iMid - (w div 2))
             val stVec = readAt (bAddr + 6 * first, 6 * w)
             val ts = Vector.tabulate (w, fn i => startEt + Real.fromInt (first + i) * stepEt)
@@ -1393,13 +1476,16 @@ struct
             val n = exactIntFromReal (ctx, Vector.sub (tail, 6))
             val ncoeff = (rsize div 3) - 1
             val _ =
-              if dscale <= 0.0 orelse tscale <= 0.0 orelse intLen <= 0.0
+              if not (Real.isFinite dscale) orelse not (Real.isFinite tscale)
+                 orelse not (Real.isFinite initJd) orelse not (Real.isFinite initFr)
+                 orelse not (Real.isFinite intLen)
+                 orelse dscale <= 0.0 orelse tscale <= 0.0 orelse intLen <= 0.0
                  orelse rsize < 6 orelse rsize mod 3 <> 0 orelse ncoeff > 256
                  orelse n < 1 orelse n * rsize + 7 <> segLen
               then formatErr (ctx, "corrupt SPK Type 20 segment directory")
               else ()
             val etDays = (et / daySec + dj00 - initJd) - initFr
-            val idx = clampInt (0, n - 1, Real.floor (etDays / intLen))
+            val idx = safeFloorClamp (ctx, etDays / intLen, 0, n - 1)
             val midDays = (Real.fromInt idx + 0.5) * intLen
             val halfSpanDays = 0.5 * intLen
             val tau = (etDays - midDays) / halfSpanDays
@@ -1522,7 +1608,12 @@ struct
           limitErr (ctx, "oversized JPL DE record length")
         else ()
 
-      val nBlocks = Real.ceil ((stopJd - startJd) / stepDays)
+      val spanBlocks = (stopJd - startJd) / stepDays
+      val _ =
+        if not (Real.isFinite spanBlocks) orelse spanBlocks <= 0.0 orelse spanBlocks > 1.0e8 then
+          formatErr (ctx, "invalid JPL DE block span")
+        else ()
+      val nBlocks = Real.ceil spanBlocks
       val _ =
         if nBlocks < 1 orelse fileSize < IntInf.fromInt 2 * IntInf.fromInt recBytes then
           formatErr (ctx, "truncated JPL DE file")
@@ -1568,7 +1659,7 @@ struct
           outOfRangeErr (ctx, "epoch outside JPL DE ephemeris span")
         else ()
       val dtClamped = Real.max (0.0, dtStart)
-      val blk = clampInt (0, #nBlocks k - 1, Real.floor (dtClamped / #stepDays info))
+      val blk = safeFloorClamp (ctx, dtClamped / #stepDays info, 0, #nBlocks k - 1)
       val recOff = IntInf.fromInt (2 + blk) * IntInf.fromInt (#recBytes k)
       val _ =
         if recOff + IntInf.fromInt (#recBytes k) > #fileSize k then
@@ -1584,10 +1675,18 @@ struct
           missingErr (ctx, "body series absent in JPL DE file")
         else ()
       val blockLen = t1 - t0
-      val _ = if blockLen <= 0.0 then formatErr (ctx, "invalid JPL DE block time bounds") else ()
+      val _ =
+        if not (Real.isFinite t0) orelse not (Real.isFinite t1)
+           orelse not (Real.isFinite blockLen) orelse blockLen <= 0.0 then
+          formatErr (ctx, "invalid JPL DE block time bounds")
+        else ()
       val subDays = blockLen / Real.fromInt nsub
+      val _ =
+        if not (Real.isFinite subDays) orelse subDays <= 0.0 then
+          formatErr (ctx, "invalid JPL DE sub-interval span")
+        else ()
       val dtBlk = (tdb1 - t0) + tdb2
-      val sub = clampInt (0, nsub - 1, Real.floor (dtBlk / subDays))
+      val sub = safeFloorClamp (ctx, dtBlk / subDays, 0, nsub - 1)
       val subStart = t0 + Real.fromInt sub * subDays
       val tau = 2.0 * (((tdb1 - subStart) + tdb2) / subDays) - 1.0
       val halfSubSec = 0.5 * subDays * daySec

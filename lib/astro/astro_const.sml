@@ -464,23 +464,26 @@ struct
     }
 
   fun vecNorm {x, y, z} =
-    let
-      val ax = Real.abs x
-      val ay = Real.abs y
-      val az = Real.abs z
-      val m = Real.max (ax, Real.max (ay, az))
-    in
-      if not (Real.isFinite m) then ax + ay + az
-      else if Real.== (m, 0.0) then 0.0
-      else
-        let
-          val rx = ax / m
-          val ry = ay / m
-          val rz = az / m
-        in
-          m * Math.sqrt (rx * rx + ry * ry + rz * rz)
-        end
-    end
+    if not (Real.isFinite x andalso Real.isFinite y andalso Real.isFinite z) then
+      if Real.isNan x orelse Real.isNan y orelse Real.isNan z then 0.0 / 0.0
+      else Real.posInf
+    else
+      let
+        val ax = Real.abs x
+        val ay = Real.abs y
+        val az = Real.abs z
+        val m = Real.max (ax, Real.max (ay, az))
+      in
+        if Real.== (m, 0.0) then 0.0
+        else
+          let
+            val rx = ax / m
+            val ry = ay / m
+            val rz = az / m
+          in
+            m * Math.sqrt (rx * rx + ry * ry + rz * rz)
+          end
+      end
 
   fun vecUnit (v as {x, y, z}) =
     let
@@ -508,32 +511,33 @@ struct
     end
 
   fun unitToSpherical {x, y, z} =
-    let
-      val ax = Real.abs x
-      val ay = Real.abs y
-      val az = Real.abs z
-      val m = Real.max (ax, Real.max (ay, az))
-    in
-      if not (Real.isFinite m) then
-        invalidArg ("AstroConst.unitToSpherical", "non-finite vector component")
-      else if Real.== (m, 0.0) then
-        {lon = 0.0, lat = 0.0}
-      else
-        let
-          val sx = x / m
-          val sy = y / m
-          val sz = z / m
-          val rxy = Math.sqrt (sx * sx + sy * sy)
-          val lon =
-            if Real.== (rxy, 0.0) then 0.0
-            else wrap2PiVal (Math.atan2 (sy, sx))
-          val lat =
-            if Real.== (sz, 0.0) then 0.0
-            else Math.atan2 (sz, rxy)
-        in
-          {lon = lon, lat = lat}
-        end
-    end
+    if not (Real.isFinite x andalso Real.isFinite y andalso Real.isFinite z) then
+      invalidArg ("AstroConst.unitToSpherical", "non-finite vector component")
+    else
+      let
+        val ax = Real.abs x
+        val ay = Real.abs y
+        val az = Real.abs z
+        val m = Real.max (ax, Real.max (ay, az))
+      in
+        if Real.== (m, 0.0) then
+          {lon = 0.0, lat = 0.0}
+        else
+          let
+            val sx = x / m
+            val sy = y / m
+            val sz = z / m
+            val rxy = Math.sqrt (sx * sx + sy * sy)
+            val lon =
+              if Real.== (rxy, 0.0) then 0.0
+              else wrap2PiVal (Math.atan2 (sy, sx))
+            val lat =
+              if Real.== (sz, 0.0) then 0.0
+              else Math.atan2 (sz, rxy)
+          in
+            {lon = lon, lat = lat}
+          end
+      end
 
   val mat3Identity : mat3 = {
     r00 = 1.0, r01 = 0.0, r02 = 0.0,

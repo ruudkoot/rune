@@ -403,28 +403,63 @@ struct
                 fail (AstroError.OutOfRange, ctx, "positive-step slice bounds out of range")
               else
                 let
-                  val newDim = if stop <= start then 0 else (stop - start + step - 1) div step
-                  val newOff = if newDim = 0 then off else off + start * s
-                  val newStride = s * step
+                  val stepInf = IntInf.fromInt step
+                  val newDimInf =
+                    if stop <= start then IntInf.fromInt 0
+                    else IntInf.div (IntInf.+ (IntInf.- (IntInf.fromInt stop, IntInf.fromInt start),
+                                               IntInf.- (stepInf, IntInf.fromInt 1)),
+                                     stepInf)
+                  val newDim = IntInf.toInt newDimInf
+                  val newOffInf =
+                    if newDim = 0 then IntInf.fromInt off
+                    else IntInf.+ (IntInf.fromInt off, IntInf.* (IntInf.fromInt start, IntInf.fromInt s))
+                  val newOff =
+                    if intInfFitsInt newOffInf then IntInf.toInt newOffInf
+                    else fail (AstroError.LimitExceeded, ctx, "sliced byte offset overflows Int.int")
+                  val newStrideInf = IntInf.* (IntInf.fromInt s, stepInf)
+                  val newStride =
+                    if intInfFitsInt newStrideInf then IntInf.toInt newStrideInf
+                    else if newDim <= 1 then s
+                    else fail (AstroError.LimitExceeded, ctx, "sliced byte stride overflows Int.int")
                 in
                   loop (ds, ss, rs, newOff, newDim :: revShp, newStride :: revStrides,
-                        IntInf.* (elemsInf, IntInf.fromInt newDim))
+                        IntInf.* (elemsInf, newDimInf))
                 end
             else
-              if start = stop andalso start >= 0 andalso start <= d then
-                loop (ds, ss, rs, off, 0 :: revShp, (s * step) :: revStrides, IntInf.fromInt 0)
-              else if start < 0 orelse start >= d orelse stop < ~1 orelse stop > start then
-                fail (AstroError.OutOfRange, ctx, "negative-step slice bounds out of range")
-              else
-                let
-                  val negStep = ~step
-                  val newDim = (start - stop + negStep - 1) div negStep
-                  val newOff = off + start * s
-                  val newStride = s * step
-                in
-                  loop (ds, ss, rs, newOff, newDim :: revShp, newStride :: revStrides,
-                        IntInf.* (elemsInf, IntInf.fromInt newDim))
-                end
+              let
+                val stepInf = IntInf.fromInt step
+                val negStepInf = IntInf.~ stepInf
+              in
+                if start = stop andalso start >= 0 andalso start <= d then
+                  let
+                    val newStrideInf = IntInf.* (IntInf.fromInt s, stepInf)
+                    val newStride = if intInfFitsInt newStrideInf then IntInf.toInt newStrideInf else 0
+                  in
+                    loop (ds, ss, rs, off, 0 :: revShp, newStride :: revStrides, IntInf.fromInt 0)
+                  end
+                else if start < 0 orelse start >= d orelse stop < ~1 orelse stop > start then
+                  fail (AstroError.OutOfRange, ctx, "negative-step slice bounds out of range")
+                else
+                  let
+                    val newDimInf =
+                      IntInf.div (IntInf.+ (IntInf.- (IntInf.fromInt start, IntInf.fromInt stop),
+                                            IntInf.- (negStepInf, IntInf.fromInt 1)),
+                                  negStepInf)
+                    val newDim = IntInf.toInt newDimInf
+                    val newOffInf = IntInf.+ (IntInf.fromInt off, IntInf.* (IntInf.fromInt start, IntInf.fromInt s))
+                    val newOff =
+                      if intInfFitsInt newOffInf then IntInf.toInt newOffInf
+                      else fail (AstroError.LimitExceeded, ctx, "sliced byte offset overflows Int.int")
+                    val newStrideInf = IntInf.* (IntInf.fromInt s, stepInf)
+                    val newStride =
+                      if intInfFitsInt newStrideInf then IntInf.toInt newStrideInf
+                      else if newDim <= 1 then s
+                      else fail (AstroError.LimitExceeded, ctx, "sliced byte stride overflows Int.int")
+                  in
+                    loop (ds, ss, rs, newOff, newDim :: revShp, newStride :: revStrides,
+                          IntInf.* (elemsInf, newDimInf))
+                  end
+              end
         | loop _ =
             fail (AstroError.InvalidArgument, ctx, "slice range count does not match array rank")
     in

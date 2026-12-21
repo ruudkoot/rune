@@ -404,7 +404,7 @@ struct
       val ctx = "FitsTable.sliceRows"
       val nr = #nrows tbl
       val () =
-        if start < 0 orelse len < 0 orelse start + len > nr then
+        if start < 0 orelse len < 0 orelse len > nr orelse start > nr - len then
           fail (AstroError.OutOfRange, ctx, "row slice out of bounds")
         else ()
       val cols' = Vector.map (fn c => {

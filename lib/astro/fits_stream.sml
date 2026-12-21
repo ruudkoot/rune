@@ -481,43 +481,59 @@ struct
             case FitsArray.bitpixFromInt bpInt of
               SOME b => b
             | NONE => fail (AstroError.UnsupportedFeature, ctx, "unsupported BITPIX")
-          val width = requireInt (ctx, hdr, "NAXIS1")
-          val height = requireInt (ctx, hdr, "NAXIS2")
+          val widthInf = requireIntInf (ctx, hdr, "NAXIS1")
+          val heightInf = requireIntInf (ctx, hdr, "NAXIS2")
           val sc = scalingFromHeader hdr
           val elemBytes = FitsArray.bytesPerElement bp
-          val rowBytesInf = IntInf.* (IntInf.fromInt width, IntInf.fromInt elemBytes)
-          val chunkElemsInf = IntInf.* (IntInf.fromInt width, IntInf.fromInt chunkRows)
-          val chunkBytesInf = IntInf.* (chunkElemsInf, IntInf.fromInt elemBytes)
           val () =
-            if width < 0 orelse height < 0 then
+            if widthInf < 0 orelse heightInf < 0 then
               fail (AstroError.FormatError, ctx, "negative image dimension")
-            else if chunkElemsInf > #maxElements lim then
-              fail (AstroError.LimitExceeded, ctx, "chunk element count exceeds limits.maxElements")
-            else if chunkBytesInf > #maxFileBytes lim then
-              fail (AstroError.LimitExceeded, ctx, "chunk byte size exceeds limits.maxFileBytes")
             else ()
-          fun loop row =
-            if row >= height then ()
-            else
-              let
-                val rowsHere = Int.min (chunkRows, height - row)
-                val readBytes = IntInf.toInt (IntInf.* (IntInf.fromInt rowsHere, rowBytesInf))
-                val off = IntInf.+ (#dataOffset s, IntInf.* (IntInf.fromInt row, rowBytesInf))
-                val rawBe =
-                  if readBytes = 0 then Word8Vector.fromList []
-                  else ByteSource.readExact (src, off, readBytes)
-                val arr = FitsArray.fromBigEndianBytes lim {
-                  bitpix = bp,
-                  shape = [width, rowsHere],
-                  scaling = sc,
-                  bytes = rawBe
-                }
-              in
-                f (row, arr);
-                loop (row + rowsHere)
-              end
         in
-          if width = 0 orelse height = 0 then () else loop 0
+          if widthInf = 0 orelse heightInf = 0 then ()
+          else
+            let
+              val () =
+                if not (intInfFitsInt widthInf) orelse not (intInfFitsInt heightInf) then
+                  fail (AstroError.LimitExceeded, ctx, "image dimensions overflow Int.int")
+                else ()
+              val width = IntInf.toInt widthInf
+              val height = IntInf.toInt heightInf
+              val effChunkRows = Int.min (chunkRows, height)
+              val rowBytesInf = IntInf.* (widthInf, IntInf.fromInt elemBytes)
+              val chunkElemsInf = IntInf.* (widthInf, IntInf.fromInt effChunkRows)
+              val chunkBytesInf = IntInf.* (chunkElemsInf, IntInf.fromInt elemBytes)
+              val () =
+                if chunkElemsInf > #maxElements lim then
+                  fail (AstroError.LimitExceeded, ctx, "chunk element count exceeds limits.maxElements")
+                else if chunkBytesInf > #maxFileBytes lim then
+                  fail (AstroError.LimitExceeded, ctx, "chunk byte size exceeds limits.maxFileBytes")
+                else if chunkBytesInf > IntInf.fromInt Word8Vector.maxLen then
+                  fail (AstroError.LimitExceeded, ctx, "chunk byte size exceeds Word8Vector.maxLen")
+                else ()
+              fun loop row =
+                if row >= height then ()
+                else
+                  let
+                    val rowsHere = Int.min (chunkRows, height - row)
+                    val readBytes = IntInf.toInt (IntInf.* (IntInf.fromInt rowsHere, rowBytesInf))
+                    val off = IntInf.+ (#dataOffset s, IntInf.* (IntInf.fromInt row, rowBytesInf))
+                    val rawBe =
+                      if readBytes = 0 then Word8Vector.fromList []
+                      else ByteSource.readExact (src, off, readBytes)
+                    val arr = FitsArray.fromBigEndianBytes lim {
+                      bitpix = bp,
+                      shape = [width, rowsHere],
+                      scaling = sc,
+                      bytes = rawBe
+                    }
+                  in
+                    f (row, arr);
+                    loop (row + rowsHere)
+                  end
+            in
+              loop 0
+            end
         end
     end
 
@@ -534,33 +550,94 @@ struct
             case FitsArray.bitpixFromInt (requireInt (ctx, hdr, "ZBITPIX")) of
               SOME b => b
             | NONE => fail (AstroError.UnsupportedFeature, ctx, "unsupported ZBITPIX")
-          val width = requireInt (ctx, hdr, "ZNAXIS1")
-          val height = requireInt (ctx, hdr, "ZNAXIS2")
+          val widthInf = requireIntInf (ctx, hdr, "ZNAXIS1")
+          val heightInf = requireIntInf (ctx, hdr, "ZNAXIS2")
           val sc = scalingFromHeader hdr
           val elemBytes = FitsArray.bytesPerElement zbp
+          val () =
+            if widthInf < 0 orelse heightInf < 0 then
+              fail (AstroError.FormatError, ctx, "negative ZIMAGE dimension")
+            else ()
         in
-          if width = 0 orelse height = 0 then ()
+          if widthInf = 0 orelse heightInf = 0 then ()
           else
             let
-              val tW = Int.min (width, getOpt (Fits.getInt (hdr, "ZTILE1"), width))
-              val tH = Int.min (height, getOpt (Fits.getInt (hdr, "ZTILE2"), 1))
               val () =
-                if tW <= 0 orelse tH <= 0 then
-                  fail (AstroError.FormatError, ctx, "ZTILE dimensions must be > 0")
-                else if IntInf.* (IntInf.fromInt tW, IntInf.* (IntInf.fromInt tH, IntInf.fromInt elemBytes))
-                        > IntInf.fromInt (#maxTileBytes lim) then
-                  fail (AstroError.LimitExceeded, ctx, "ZIMAGE tile size exceeds limits.maxTileBytes")
+                if not (intInfFitsInt widthInf) orelse not (intInfFitsInt heightInf) then
+                  fail (AstroError.LimitExceeded, ctx, "ZIMAGE dimensions overflow Int.int")
                 else ()
+              val width = IntInf.toInt widthInf
+              val height = IntInf.toInt heightInf
+              val tWReqInf =
+                case Fits.getCard (hdr, "ZTILE1") of
+                  NONE => widthInf
+                | SOME (Fits.ValInt n, _) => n
+                | _ => fail (AstroError.FormatError, ctx, "invalid ZTILE1")
+              val tHReqInf =
+                case Fits.getCard (hdr, "ZTILE2") of
+                  NONE => 1
+                | SOME (Fits.ValInt n, _) => n
+                | _ => fail (AstroError.FormatError, ctx, "invalid ZTILE2")
+              val () =
+                if tWReqInf <= 0 orelse tHReqInf <= 0 then
+                  fail (AstroError.FormatError, ctx, "ZTILE dimensions must be > 0")
+                else ()
+              val tWInf = if tWReqInf < widthInf then tWReqInf else widthInf
+              val tHInf = if tHReqInf < heightInf then tHReqInf else heightInf
+              val tileElemsInf = IntInf.* (tWInf, tHInf)
+              val tileBytesInf = IntInf.* (tileElemsInf, IntInf.fromInt elemBytes)
+              val () =
+                if tileElemsInf > #maxElements lim then
+                  fail (AstroError.LimitExceeded, ctx, "ZIMAGE tile element count exceeds limits.maxElements")
+                else if tileBytesInf > IntInf.fromInt (#maxTileBytes lim) then
+                  fail (AstroError.LimitExceeded, ctx, "ZIMAGE tile size exceeds limits.maxTileBytes")
+                else if tileBytesInf > #maxFileBytes lim then
+                  fail (AstroError.LimitExceeded, ctx, "ZIMAGE tile byte size exceeds limits.maxFileBytes")
+                else ()
+              val tW = IntInf.toInt tWInf
+              val tH = IntInf.toInt tHInf
               val comp = compressionFromHeader (ctx, hdr, zbp)
               val quant = quantizeFromHeader (ctx, hdr)
               val bt = readBinTableMeta (ctx, lim, hdr)
-              val ntilesX = (width + tW - 1) div tW
-              val ntilesY = (height + tH - 1) div tH
+              val ntilesXInf = IntInf.div (IntInf.+ (widthInf, IntInf.- (tWInf, 1)), tWInf)
+              val ntilesYInf = IntInf.div (IntInf.+ (heightInf, IntInf.- (tHInf, 1)), tHInf)
+              val totalTilesInf = IntInf.* (ntilesXInf, ntilesYInf)
               val () =
-                if #nrows bt <> ntilesX * ntilesY then
+                if IntInf.fromInt (#nrows bt) <> totalTilesInf then
                   fail (AstroError.FormatError, ctx, "ZIMAGE row count mismatch")
+                else if not (intInfFitsInt ntilesXInf) orelse not (intInfFitsInt ntilesYInf) then
+                  fail (AstroError.LimitExceeded, ctx, "ZIMAGE tile grid overflows Int.int")
                 else ()
+              val ntilesX = IntInf.toInt ntilesXInf
+              val ntilesY = IntInf.toInt ntilesYInf
               val rowBytes = #rowBytes bt
+              val effChunkRows = Int.min (chunkRows, height)
+              val effChunkRowsInf = IntInf.fromInt effChunkRows
+              val accElemsInf = IntInf.* (widthInf, effChunkRowsInf)
+              val accBytesInf = IntInf.* (accElemsInf, IntInf.fromInt elemBytes)
+              val stripElemsInf = IntInf.* (widthInf, tHInf)
+              val stripBytesInf = IntInf.* (stripElemsInf, IntInf.fromInt elemBytes)
+              val mainChunkBytesInf = IntInf.* (ntilesXInf, IntInf.fromInt rowBytes)
+              val () =
+                if accElemsInf > #maxElements lim then
+                  fail (AstroError.LimitExceeded, ctx, "ZIMAGE chunk element count exceeds limits.maxElements")
+                else if accBytesInf > #maxFileBytes lim then
+                  fail (AstroError.LimitExceeded, ctx, "ZIMAGE chunk byte size exceeds limits.maxFileBytes")
+                else if accBytesInf > IntInf.fromInt Word8Array.maxLen then
+                  fail (AstroError.LimitExceeded, ctx, "ZIMAGE chunk byte size exceeds Word8Array.maxLen")
+                else if stripElemsInf > #maxElements lim then
+                  fail (AstroError.LimitExceeded, ctx, "ZIMAGE strip element count exceeds limits.maxElements")
+                else if stripBytesInf > #maxFileBytes lim then
+                  fail (AstroError.LimitExceeded, ctx, "ZIMAGE strip byte size exceeds limits.maxFileBytes")
+                else if stripBytesInf > IntInf.fromInt Word8Array.maxLen then
+                  fail (AstroError.LimitExceeded, ctx, "ZIMAGE strip byte size exceeds Word8Array.maxLen")
+                else if ntilesXInf > IntInf.fromInt (#maxTableRows lim) then
+                  fail (AstroError.LimitExceeded, ctx, "ZIMAGE tile row count exceeds limits.maxTableRows")
+                else if mainChunkBytesInf > #maxFileBytes lim then
+                  fail (AstroError.LimitExceeded, ctx, "ZIMAGE tile-row table chunk exceeds limits.maxFileBytes")
+                else if mainChunkBytesInf > IntInf.fromInt Word8Vector.maxLen then
+                  fail (AstroError.LimitExceeded, ctx, "ZIMAGE tile-row table chunk exceeds Word8Vector.maxLen")
+                else ()
               val heapBase = IntInf.+ (#dataOffset s, #theap bt)
               val heapSize = #heapBytes bt
               fun findCol target =
@@ -628,8 +705,8 @@ struct
                 | _ => NONE
 
               val rowSizeBytes = width * elemBytes
-              (* Accumulator buffer for emitting exact chunkRows strips *)
-              val accBuf = Word8Array.array (chunkRows * rowSizeBytes, 0w0)
+              (* Accumulator buffer for emitting exact effChunkRows strips *)
+              val accBuf = Word8Array.array (effChunkRows * rowSizeBytes, 0w0)
               val accStartRowRef = ref 0
               val accFilledRef = ref 0
 
@@ -668,7 +745,7 @@ struct
                 in
                   cp 0;
                   accFilledRef := filled + 1;
-                  if !accFilledRef = chunkRows then flushAcc () else ()
+                  if !accFilledRef = effChunkRows then flushAcc () else ()
                 end
 
               fun tileRowLoop ty =
@@ -677,7 +754,7 @@ struct
                   let
                     val stripH = Int.min (tH, height - ty * tH)
                     val firstTile = ty * ntilesX
-                    val mainOff = IntInf.+ (#dataOffset s, IntInf.fromInt (firstTile * rowBytes))
+                    val mainOff = IntInf.+ (#dataOffset s, IntInf.* (IntInf.fromInt firstTile, IntInf.fromInt rowBytes))
                     val mainChunk = ByteSource.readExact (src, mainOff, ntilesX * rowBytes)
                     val stripArr = Word8Array.array (width * stripH * elemBytes, 0w0)
                     fun txLoop tx =
@@ -771,9 +848,15 @@ struct
       val rowBytes = #rowBytes bt
       val heapBase = IntInf.+ (#dataOffset s, #theap bt)
       val heapSize = #heapBytes bt
+      val effChunkRows = Int.min (chunkRows, nrows)
+      val chunkBytesInf = IntInf.* (IntInf.fromInt effChunkRows, IntInf.fromInt rowBytes)
       val () =
-        if chunkRows > #maxTableRows lim then
+        if effChunkRows > #maxTableRows lim then
           fail (AstroError.LimitExceeded, ctx, "chunkRows exceeds limits.maxTableRows")
+        else if chunkBytesInf > #maxFileBytes lim then
+          fail (AstroError.LimitExceeded, ctx, "BINTABLE chunk exceeds limits.maxFileBytes")
+        else if chunkBytesInf > IntInf.fromInt Word8Vector.maxLen then
+          fail (AstroError.LimitExceeded, ctx, "BINTABLE chunk exceeds Word8Vector.maxLen")
         else ()
       fun loop startRow =
         if startRow >= nrows then ()
@@ -829,25 +912,48 @@ struct
       val rowBytes = requireInt (ctx, hdr, "NAXIS1")
       val nrowsInf = requireIntInf (ctx, hdr, "NAXIS2")
       val () =
-        if not (intInfFitsInt nrowsInf) then fail (AstroError.LimitExceeded, ctx, "NAXIS2 overflows Int.int")
+        if rowBytes < 0 orelse nrowsInf < 0 then
+          fail (AstroError.FormatError, ctx, "negative TABLE dimension")
+        else if not (intInfFitsInt nrowsInf) then
+          fail (AstroError.LimitExceeded, ctx, "NAXIS2 overflows Int.int")
         else ()
       val nrows = IntInf.toInt nrowsInf
+      val effChunkRows = Int.min (chunkRows, nrows)
+      val chunkBytesInf = IntInf.* (IntInf.fromInt effChunkRows, IntInf.fromInt rowBytes)
       val tfields = requireInt (ctx, hdr, "TFIELDS")
       val () =
         if tfields < 0 then fail (AstroError.FormatError, ctx, "negative TFIELDS")
         else if tfields > #maxTableCols lim then fail (AstroError.LimitExceeded, ctx, "TFIELDS exceeds limits.maxTableCols")
+        else if effChunkRows > #maxTableRows lim then fail (AstroError.LimitExceeded, ctx, "chunkRows exceeds limits.maxTableRows")
+        else if chunkBytesInf > #maxFileBytes lim then fail (AstroError.LimitExceeded, ctx, "TABLE chunk exceeds limits.maxFileBytes")
+        else if chunkBytesInf > IntInf.fromInt Word8Vector.maxLen then fail (AstroError.LimitExceeded, ctx, "TABLE chunk exceeds Word8Vector.maxLen")
         else ()
       fun parseTformAscii text =
         let
           val t = Ascii.toUpper (trimSpaces text)
+          val () =
+            if String.size t < 2 then fail (AstroError.FormatError, ctx, "invalid ASCII TABLE TFORM: " ^ text)
+            else ()
           val code = String.sub (t, 0)
-          val wStr = List.hd (String.fields (fn c => c = #".") (String.extract (t, 1, NONE)))
-          val w = IntInf.toInt (valOf (parseFitsIntInf wStr))
+          val wStr =
+            case String.fields (fn c => c = #".") (String.extract (t, 1, NONE)) of
+              w :: _ => w
+            | [] => ""
+          val w =
+            case parseFitsIntInf wStr of
+              SOME iv =>
+                if iv <= 0 orelse not (intInfFitsInt iv) then
+                  fail (AstroError.FormatError, ctx, "invalid width in ASCII TABLE TFORM: " ^ text)
+                else IntInf.toInt iv
+            | NONE => fail (AstroError.FormatError, ctx, "invalid width in ASCII TABLE TFORM: " ^ text)
           val ct =
             case code of
               #"A" => FitsTable.ColAscii
             | #"I" => if w > 10 then FitsTable.ColInt64 else FitsTable.ColInt32
-            | _ => FitsTable.ColFloat64
+            | #"F" => FitsTable.ColFloat64
+            | #"E" => FitsTable.ColFloat64
+            | #"D" => FitsTable.ColFloat64
+            | _ => fail (AstroError.UnsupportedFeature, ctx, "unsupported ASCII TABLE TFORM: " ^ text)
         in
           (ct, w)
         end
@@ -855,9 +961,16 @@ struct
         List.tabulate (tfields, fn idx =>
           let
             val ks = Int.toString (idx + 1)
-            val tf = valOf (Fits.getString (hdr, "TFORM" ^ ks))
+            val tf =
+              case Fits.getString (hdr, "TFORM" ^ ks) of
+                SOME v => v
+              | NONE => fail (AstroError.FormatError, ctx, "missing TFORM" ^ ks)
             val tbcol = requireInt (ctx, hdr, "TBCOL" ^ ks)
             val (ct, w) = parseTformAscii tf
+            val () =
+              if tbcol < 1 orelse tbcol - 1 + w > rowBytes then
+                fail (AstroError.FormatError, ctx, "TBCOL" ^ ks ^ " + width exceeds NAXIS1")
+              else ()
             val tnullOpt = Fits.getString (hdr, "TNULL" ^ ks)
             val sp : FitsTable.column_spec = {
               name = getOpt (Fits.getString (hdr, "TTYPE" ^ ks), "COL" ^ ks),
@@ -900,9 +1013,18 @@ struct
                         else if isNull orelse fieldTrim = "" then FitsTable.NullCell
                         else
                           case ct of
-                            FitsTable.ColInt32 => FitsTable.Int32Cell (Vector.fromList [Int32.fromLarge (valOf (parseFitsIntInf fieldTrim))])
-                          | FitsTable.ColInt64 => FitsTable.Int64Cell (Vector.fromList [Int64.fromLarge (valOf (parseFitsIntInf fieldTrim))])
-                          | _ => FitsTable.Float64Cell (Vector.fromList [valOf (parseFitsReal fieldTrim)])
+                            FitsTable.ColInt32 =>
+                              (case parseFitsIntInf fieldTrim of
+                                 SOME iv => FitsTable.Int32Cell (Vector.fromList [Int32.fromLarge iv])
+                               | NONE => fail (AstroError.FormatError, ctx, "invalid integer in ASCII TABLE: " ^ fieldTrim))
+                          | FitsTable.ColInt64 =>
+                              (case parseFitsIntInf fieldTrim of
+                                 SOME iv => FitsTable.Int64Cell (Vector.fromList [Int64.fromLarge iv])
+                               | NONE => fail (AstroError.FormatError, ctx, "invalid integer in ASCII TABLE: " ^ fieldTrim))
+                          | _ =>
+                              (case parseFitsReal fieldTrim of
+                                 SOME rv => FitsTable.Float64Cell (Vector.fromList [rv])
+                               | NONE => fail (AstroError.FormatError, ctx, "invalid real in ASCII TABLE: " ^ fieldTrim))
                       end)
                 in
                   {spec = sp, cells = cells}
@@ -938,6 +1060,8 @@ struct
     elemsWritten : IntInf.int ref,
     bytesWritten : IntInf.int ref,
     datasumAcc : Word32.word ref,
+    datasumRemBuf : Word8Array.array,
+    datasumRemLen : int ref,
     finished : bool ref
   }
 
@@ -955,29 +1079,70 @@ struct
     rowsWritten : int ref,
     heapBuf : ByteBuf.t,
     datasumAcc : Word32.word ref,
+    datasumRemBuf : Word8Array.array,
+    datasumRemLen : int ref,
     finished : bool ref
   }
 
   fun sum1c (a : Word32.word, b : Word32.word) : Word32.word =
     let val s = Word32.+ (a, b) in if Word32.< (s, a) then Word32.+ (s, 0w1) else s end
 
-  fun addDatasumVec (init : Word32.word, v : Word8Vector.vector) : Word32.word =
+  fun addDatasumChunk (accRef : Word32.word ref, remBuf : Word8Array.array, remLenRef : int ref, v : Word8Vector.vector) : unit =
     let
       val n = Word8Vector.length v
+      val remLen = !remLenRef
+      fun fillPending (i, r) =
+        if r = 4 then (
+          accRef := sum1c (!accRef, Binary.getU32BEArr (remBuf, 0));
+          remLenRef := 0;
+          i
+        ) else if i >= n then (
+          remLenRef := r;
+          i
+        ) else (
+          Word8Array.update (remBuf, r, Word8Vector.sub (v, i));
+          fillPending (i + 1, r + 1)
+        )
+      val startPos =
+        if remLen > 0 then fillPending (0, remLen)
+        else 0
       fun loop (i, acc : Word32.word) =
         if i + 4 <= n then loop (i + 4, sum1c (acc, Binary.getU32BE (v, i)))
-        else if i < n then
-          let
-            fun bAt k = if i + k < n then Word32.fromInt (Word8.toInt (Word8Vector.sub (v, i + k))) else 0w0
-            val w = Word32.orb (
-              Word32.orb (Word32.<< (bAt 0, 0w24), Word32.<< (bAt 1, 0w16)),
-              Word32.orb (Word32.<< (bAt 2, 0w8), bAt 3))
-          in
-            sum1c (acc, w)
-          end
-        else acc
+        else (acc, i)
+      val (acc', tailPos) = loop (startPos, !accRef)
+      val () = accRef := acc'
+      val tailCount = n - tailPos
     in
-      loop (0, init)
+      if tailCount > 0 then (
+        let
+          fun cp k =
+            if k >= tailCount then ()
+            else (
+              Word8Array.update (remBuf, k, Word8Vector.sub (v, tailPos + k));
+              cp (k + 1)
+            )
+        in
+          cp 0;
+          remLenRef := tailCount
+        end
+      ) else ()
+    end
+
+  fun flushDatasumTail (accRef : Word32.word ref, remBuf : Word8Array.array, remLenRef : int ref) : unit =
+    let
+      val r = !remLenRef
+    in
+      if r > 0 then (
+        let
+          fun zeroFill k =
+            if k >= 4 then ()
+            else (Word8Array.update (remBuf, k, 0w0); zeroFill (k + 1))
+        in
+          zeroFill r;
+          accRef := sum1c (!accRef, Binary.getU32BEArr (remBuf, 0));
+          remLenRef := 0
+        end
+      ) else ()
     end
 
   fun addDatasumArr (v : Word8Array.array) : Word32.word =
@@ -1116,12 +1281,25 @@ struct
         | _ => List.foldl (fn (d, acc) =>
             if d < 0 then fail (AstroError.InvalidArgument, ctx, "negative axis dimension")
             else IntInf.* (acc, IntInf.fromInt d)) 1 shape
+      fun stripStaleNaxis h =
+        Fits.headerFromCards (List.filter (fn c =>
+          case c of
+            Fits.KeyCard {keyword, ...} =>
+              let
+                val k = Ascii.toUpper (trimSpaces keyword)
+              in
+                not (Ascii.startsWith {prefix = "NAXIS", text = k}
+                     andalso String.size k > 5
+                     andalso CharVector.all Ascii.isDigit (String.extract (k, 5, NONE)))
+              end
+          | _ => true) (Fits.headerCards h))
       fun setIf (h, k, v) = Fits.setCard (h, k, v, NONE)
+      val cleanHdr = stripStaleNaxis header
       val h0 =
         if isPrimary then
-          setIf (Fits.removeCard (header, "XTENSION"), "SIMPLE", Fits.ValLogical true)
+          setIf (Fits.removeCard (cleanHdr, "XTENSION"), "SIMPLE", Fits.ValLogical true)
         else
-          setIf (Fits.removeCard (header, "SIMPLE"), "XTENSION", Fits.ValString "IMAGE")
+          setIf (Fits.removeCard (cleanHdr, "SIMPLE"), "XTENSION", Fits.ValString "IMAGE")
       val h1 = setIf (h0, "BITPIX", Fits.ValInt (IntInf.fromInt bpInt))
       val h2 = setIf (h1, "NAXIS", Fits.ValInt (IntInf.fromInt (List.length shape)))
       val h3 =
@@ -1172,6 +1350,8 @@ struct
         elemsWritten = ref 0,
         bytesWritten = ref 0,
         datasumAcc = ref 0w0,
+        datasumRemBuf = Word8Array.array (4, 0w0),
+        datasumRemLen = ref 0,
         finished = ref false
       }
     end
@@ -1204,7 +1384,7 @@ struct
     in
       #elemsWritten s := nextElems;
       #bytesWritten s := IntInf.+ (!(#bytesWritten s), IntInf.fromInt (Word8Vector.length be));
-      #datasumAcc s := addDatasumVec (!(#datasumAcc s), be);
+      addDatasumChunk (#datasumAcc s, #datasumRemBuf s, #datasumRemLen s, be);
       writeRawToWriter (#writer s, be)
     end
 
@@ -1220,8 +1400,15 @@ struct
       val rem = IntInf.toInt (IntInf.mod (bw, IntInf.fromInt blockBytes))
       val padLen = if bw = 0 orelse rem = 0 then 0 else blockBytes - rem
       val () =
-        if padLen > 0 then writeRawToWriter (#writer s, Word8Vector.tabulate (padLen, fn _ => 0w0))
+        if padLen > 0 then
+          let
+            val padVec = Word8Vector.tabulate (padLen, fn _ => 0w0)
+          in
+            addDatasumChunk (#datasumAcc s, #datasumRemBuf s, #datasumRemLen s, padVec);
+            writeRawToWriter (#writer s, padVec)
+          end
         else ()
+      val () = flushDatasumTail (#datasumAcc s, #datasumRemBuf s, #datasumRemLen s)
       val w = #writer s
       val () =
         if #writeChecksums (#opts w) andalso writerCanSeek w then
@@ -1306,6 +1493,8 @@ struct
         rowsWritten = ref 0,
         heapBuf = ByteBuf.newBounded {initial = 64, maxBytes = IntInf.toInt (#maxHeapBytes AstroError.defaultLimits)},
         datasumAcc = ref 0w0,
+        datasumRemBuf = Word8Array.array (4, 0w0),
+        datasumRemLen = ref 0,
         finished = ref false
       }
     end
@@ -1433,7 +1622,12 @@ struct
             else ()
         | NONE => ()
       val rowBytes = #rowBytes s
-      val mainArr = Word8Array.array (nrows * rowBytes, 0w0)
+      val mainBytesInf = IntInf.* (IntInf.fromInt nrows, IntInf.fromInt rowBytes)
+      val () =
+        if mainBytesInf > IntInf.fromInt Word8Array.maxLen then
+          fail (AstroError.LimitExceeded, ctx, "table chunk byte size exceeds Word8Array.maxLen")
+        else ()
+      val mainArr = Word8Array.array (IntInf.toInt mainBytesInf, 0w0)
       val heapBuf = #heapBuf s
       fun colLoop ([], _, _) = ()
         | colLoop ((sp : FitsTable.column_spec) :: sps, (csp : FitsTable.column_spec) :: csps, colOff) =
@@ -1491,7 +1685,7 @@ struct
           val mainVec = Word8Array.vector mainArr
         in
           #rowsWritten s := nextRows;
-          #datasumAcc s := addDatasumVec (!(#datasumAcc s), mainVec);
+          addDatasumChunk (#datasumAcc s, #datasumRemBuf s, #datasumRemLen s, mainVec);
           writeRawToWriter (#writer s, mainVec)
         end
       ) else ()
@@ -1520,7 +1714,7 @@ struct
         else ()
       val () =
         if heapLen > 0 then (
-          #datasumAcc s := addDatasumVec (!(#datasumAcc s), heapVec);
+          addDatasumChunk (#datasumAcc s, #datasumRemBuf s, #datasumRemLen s, heapVec);
           writeRawToWriter (w, heapVec)
         ) else ()
       val totalDataBytes =
@@ -1528,8 +1722,15 @@ struct
       val rem = IntInf.toInt (IntInf.mod (totalDataBytes, IntInf.fromInt blockBytes))
       val padLen = if totalDataBytes = 0 orelse rem = 0 then 0 else blockBytes - rem
       val () =
-        if padLen > 0 then writeRawToWriter (w, Word8Vector.tabulate (padLen, fn _ => 0w0))
+        if padLen > 0 then
+          let
+            val padVec = Word8Vector.tabulate (padLen, fn _ => 0w0)
+          in
+            addDatasumChunk (#datasumAcc s, #datasumRemBuf s, #datasumRemLen s, padVec);
+            writeRawToWriter (w, padVec)
+          end
         else ()
+      val () = flushDatasumTail (#datasumAcc s, #datasumRemBuf s, #datasumRemLen s)
       val () =
         if seekable then (
           patchStringInHeader (#headerArr s, #sink w, #headerStartPos s, #naxis2CardOff s, 10, formatFixed20Int (IntInf.fromInt rw));

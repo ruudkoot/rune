@@ -1772,8 +1772,10 @@ struct
           val fu = u + au - uTarget
           val fv = v + bv - vTarget
           val err2 = fu * fu + fv * fv
+          val scale = 1.0 + Real.abs u + Real.abs v
+          val tol = 1.0e~12 * scale
         in
-          if err2 <= 1.0e~28 then (u, v)
+          if err2 <= tol * tol then (u, v)
           else if iter >= 50 then
             convErr ("Wcs.worldToPix", "SIP inverse Newton failed to converge")
           else
@@ -1790,22 +1792,34 @@ struct
                 let
                   val stepU = (fu * j22 - fv * j12) / det
                   val stepV = (j11 * fv - j21 * fu) / det
-                  fun backtrack (alpha, k) =
-                    let
-                      val un = u - alpha * stepU
-                      val vn = v - alpha * stepV
-                      val (aun, _, _) = evalPoly2D (#aCoeffs sip, un, vn)
-                      val (bvn, _, _) = evalPoly2D (#bCoeffs sip, un, vn)
-                      val funew = un + aun - uTarget
-                      val fvnew = vn + bvn - vTarget
-                      val errNew = funew * funew + fvnew * fvnew
-                    in
-                      if errNew < err2 orelse k >= 12 then (un, vn)
-                      else backtrack (0.5 * alpha, k + 1)
-                    end
-                  val (uNext, vNext) = backtrack (1.0, 0)
                 in
-                  newton (iter + 1, uNext, vNext)
+                  if Real.abs stepU <= 1.0e~13 * scale
+                     andalso Real.abs stepV <= 1.0e~13 * scale
+                     andalso err2 <= 1.0e~18 * scale * scale then
+                    (u, v)
+                  else
+                    let
+                      fun backtrack (alpha, k) =
+                        let
+                          val un = u - alpha * stepU
+                          val vn = v - alpha * stepV
+                          val (aun, _, _) = evalPoly2D (#aCoeffs sip, un, vn)
+                          val (bvn, _, _) = evalPoly2D (#bCoeffs sip, un, vn)
+                          val funew = un + aun - uTarget
+                          val fvnew = vn + bvn - vTarget
+                          val errNew = funew * funew + fvnew * fvnew
+                        in
+                          if errNew < err2 orelse k >= 12 then (un, vn)
+                          else backtrack (0.5 * alpha, k + 1)
+                        end
+                      val (uNext, vNext) = backtrack (1.0, 0)
+                    in
+                      if Real.== (uNext, u) andalso Real.== (vNext, v)
+                         andalso err2 <= 1.0e~18 * scale * scale then
+                        (u, v)
+                      else
+                        newton (iter + 1, uNext, vNext)
+                    end
                 end
             end
         end
@@ -1905,8 +1919,10 @@ struct
           val fx = xi - xiTarget
           val fy = eta - etaTarget
           val err2 = fx * fx + fy * fy
+          val scale = 1.0 + Real.abs x + Real.abs y
+          val tol = 1.0e~13 * scale
         in
-          if err2 <= 1.0e~30 then (x, y)
+          if err2 <= tol * tol then (x, y)
           else if iter >= 60 then
             convErr ("Wcs.worldToPix", "TPV inverse Newton failed to converge")
           else
@@ -1919,22 +1935,34 @@ struct
                 let
                   val stepX = (fx * dEtaDy - fy * dXiDy) / det
                   val stepY = (dXiDx * fy - dEtaDx * fx) / det
-                  fun backtrack (alpha, k) =
-                    let
-                      val xn = x - alpha * stepX
-                      val yn = y - alpha * stepY
-                      val (xin, _, _) = evalTpvPoly (#pv1 t, xn, yn)
-                      val (etan, _, _) = evalTpvPoly (#pv2 t, yn, xn)
-                      val fxn = xin - xiTarget
-                      val fyn = etan - etaTarget
-                      val errNew = fxn * fxn + fyn * fyn
-                    in
-                      if errNew < err2 orelse k >= 12 then (xn, yn)
-                      else backtrack (0.5 * alpha, k + 1)
-                    end
-                  val (xNext, yNext) = backtrack (1.0, 0)
                 in
-                  newton (iter + 1, xNext, yNext)
+                  if Real.abs stepX <= 1.0e~14 * scale
+                     andalso Real.abs stepY <= 1.0e~14 * scale
+                     andalso err2 <= 1.0e~18 * scale * scale then
+                    (x, y)
+                  else
+                    let
+                      fun backtrack (alpha, k) =
+                        let
+                          val xn = x - alpha * stepX
+                          val yn = y - alpha * stepY
+                          val (xin, _, _) = evalTpvPoly (#pv1 t, xn, yn)
+                          val (etan, _, _) = evalTpvPoly (#pv2 t, yn, xn)
+                          val fxn = xin - xiTarget
+                          val fyn = etan - etaTarget
+                          val errNew = fxn * fxn + fyn * fyn
+                        in
+                          if errNew < err2 orelse k >= 12 then (xn, yn)
+                          else backtrack (0.5 * alpha, k + 1)
+                        end
+                      val (xNext, yNext) = backtrack (1.0, 0)
+                    in
+                      if Real.== (xNext, x) andalso Real.== (yNext, y)
+                         andalso err2 <= 1.0e~18 * scale * scale then
+                        (x, y)
+                      else
+                        newton (iter + 1, xNext, yNext)
+                    end
                 end
             end
         end
@@ -1996,12 +2024,23 @@ struct
           val dy = evalBilinear (nx, xGrid, yGrid, dyTable, x, y)
           val resX = x + dx - xTarget
           val resY = y + dy - yTarget
+          val scale = 1.0 + Real.abs x + Real.abs y
+          val tol = 1.0e~12 * scale
         in
-          if resX * resX + resY * resY <= 1.0e~24 then (x, y)
+          if resX * resX + resY * resY <= tol * tol then (x, y)
           else if iter >= 80 then
             convErr ("Wcs.worldToPix", "TabLookup inverse failed to converge")
           else
-            fixedPoint (iter + 1, xTarget - dx, yTarget - dy)
+            let
+              val xNext = xTarget - dx
+              val yNext = yTarget - dy
+            in
+              if Real.== (xNext, x) andalso Real.== (yNext, y)
+                 andalso resX * resX + resY * resY <= 1.0e~18 * scale * scale then
+                (x, y)
+              else
+                fixedPoint (iter + 1, xNext, yNext)
+            end
         end
     in
       fixedPoint (0, xTarget, yTarget)
@@ -2626,19 +2665,49 @@ struct
         end
       val coordVec = extractRealVec coordCol
       val n = Vector.length coordVec
+      val _ =
+        if n = 0 then
+          formatErr (ctx, "-TAB coordinate vector '" ^ coordCol ^ "' is empty")
+        else if not (Vector.all Real.isFinite coordVec) then
+          formatErr (ctx, "-TAB coordinate vector '" ^ coordCol ^ "' contains non-finite value")
+        else ()
       val indexVec =
         case indexColOpt of
           SOME idxCol =>
             (case FitsTable.columnIndex (tbl, idxCol) of
                SOME _ =>
-                 let val iv = extractRealVec idxCol
+                 let
+                   val iv = extractRealVec idxCol
+                   val _ =
+                     if Vector.length iv <> n then
+                       formatErr (ctx, "-TAB index vector length mismatch")
+                     else if not (Vector.all Real.isFinite iv) then
+                       formatErr (ctx, "-TAB index vector '" ^ idxCol ^ "' contains non-finite value")
+                     else ()
                  in
-                   if Vector.length iv <> n then
-                     formatErr (ctx, "-TAB index vector length mismatch")
-                   else iv
+                   iv
                  end
              | NONE => Vector.tabulate (n, fn i => Real.fromInt (i + 1)))
         | NONE => Vector.tabulate (n, fn i => Real.fromInt (i + 1))
+      val () =
+        if n >= 2 then
+          let
+            val d0 = Vector.sub (indexVec, 1) - Vector.sub (indexVec, 0)
+            fun isMono i =
+              if i + 1 >= n then true
+              else
+                let val d = Vector.sub (indexVec, i + 1) - Vector.sub (indexVec, i)
+                in
+                  if d0 > 0.0 then d > 0.0 andalso isMono (i + 1)
+                  else if d0 < 0.0 then d < 0.0 andalso isMono (i + 1)
+                  else false
+                end
+          in
+            if not (isMono 0) then
+              formatErr (ctx, "-TAB index vector must be strictly monotonic")
+            else ()
+          end
+        else ()
     in
       {indexVec = indexVec, coordVec = coordVec}
     end
@@ -2679,14 +2748,46 @@ struct
           case #data hdu of
             Fits.TableData tbl =>
               let
-                fun getOptReals name =
+                fun getFiniteReals name =
                   case FitsTable.columnIndex (tbl, name) of
-                    SOME _ => SOME (Vector.map (fn x => Option.getOpt (x, 0.0)) (FitsTable.getReals (tbl, name)))
+                    SOME _ =>
+                      let
+                        val raw = FitsTable.getReals (tbl, name)
+                        val vals = Vector.map (fn opt =>
+                          case opt of
+                            SOME r =>
+                              if Real.isFinite r then r
+                              else formatErr (ctx, "lookup table column '" ^ name ^ "' contains non-finite value")
+                          | NONE =>
+                              formatErr (ctx, "lookup table column '" ^ name ^ "' contains null or NaN value")) raw
+                      in
+                        SOME vals
+                      end
                   | NONE => NONE
-                val xg = case getOptReals "XGRID" of SOME v => v | NONE => Vector.fromList [0.0, 1.0]
-                val yg = case getOptReals "YGRID" of SOME v => v | NONE => Vector.fromList [0.0, 1.0]
-                val dxt = case getOptReals "DX" of SOME v => v | NONE => Vector.tabulate (Vector.length xg * Vector.length yg, fn _ => 0.0)
-                val dyt = case getOptReals "DY" of SOME v => v | NONE => Vector.tabulate (Vector.length xg * Vector.length yg, fn _ => 0.0)
+                fun isStrictlyInc (v : real vector) : bool =
+                  let
+                    val len = Vector.length v
+                    fun loop i =
+                      if i + 1 >= len then true
+                      else if Vector.sub (v, i) < Vector.sub (v, i + 1) then loop (i + 1)
+                      else false
+                  in
+                    len >= 2 andalso loop 0
+                  end
+                val xg = case getFiniteReals "XGRID" of SOME v => v | NONE => Vector.fromList [0.0, 1.0]
+                val yg = case getFiniteReals "YGRID" of SOME v => v | NONE => Vector.fromList [0.0, 1.0]
+                val nx = Vector.length xg
+                val ny = Vector.length yg
+                val _ =
+                  if not (isStrictlyInc xg) orelse not (isStrictlyInc yg) then
+                    formatErr (ctx, "lookup table XGRID/YGRID must be strictly increasing with length >= 2")
+                  else ()
+                val dxt = case getFiniteReals "DX" of SOME v => v | NONE => Vector.tabulate (nx * ny, fn _ => 0.0)
+                val dyt = case getFiniteReals "DY" of SOME v => v | NONE => Vector.tabulate (nx * ny, fn _ => 0.0)
+                val _ =
+                  if Vector.length dxt <> nx * ny orelse Vector.length dyt <> nx * ny then
+                    formatErr (ctx, "lookup table DX/DY size does not match XGRID * YGRID")
+                  else ()
               in
                 SOME (TabLookup {extName = extName, xGrid = xg, yGrid = yg, dxTable = dxt, dyTable = dyt})
               end
@@ -3273,7 +3374,10 @@ struct
                     else false
                 in Vector.length v >= 2 andalso loop 0 end
             in
-              if not (isInc xGrid) orelse not (isInc yGrid) then
+              if not (Vector.all Real.isFinite xGrid) orelse not (Vector.all Real.isFinite yGrid)
+                 orelse not (Vector.all Real.isFinite dxTable) orelse not (Vector.all Real.isFinite dyTable) then
+                invalidArg (ctx, "TabLookup arrays must contain finite values")
+              else if not (isInc xGrid) orelse not (isInc yGrid) then
                 invalidArg (ctx, "TabLookup grids must be strictly increasing with length >= 2")
               else if Vector.length dxTable <> nx * ny orelse Vector.length dyTable <> nx * ny then
                 invalidArg (ctx, "TabLookup table size does not match xGrid * yGrid")

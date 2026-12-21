@@ -977,7 +977,8 @@ struct
     ("lib-graph-bomb-bound", "graph", false, ["collections", "random", "math", "simplex", "fd", "graph"], "tests/runner/graph-bomb-bound.sml"),
     ("lib-dot-bomb-bound", "dot", false, ["collections", "unicode", "entities", "source", "pretty", "color", "graph", "dot"], "tests/runner/dot-bomb-bound.sml"),
     ("lib-graphio-bomb-bound", "graphio", false, ["collections", "unicode", "source", "io", "xml", "json", "csv", "pretty", "graph", "graphio"], "tests/runner/graphio-bomb-bound.sml"),
-    ("lib-graphviz-bomb-bound", "graphviz", false, ["collections", "random", "color", "geom2d", "geom3d", "math", "font", "image", "draw", "viz", "graph", "graphviz"], "tests/runner/graphviz-bomb-bound.sml")
+    ("lib-graphviz-bomb-bound", "graphviz", false, ["collections", "random", "color", "geom2d", "geom3d", "math", "font", "image", "draw", "viz", "graph", "graphviz"], "tests/runner/graphviz-bomb-bound.sml"),
+    ("lib-astro-bomb-bound", "astro", false, ["collections", "binary", "unicode", "io", "compress", "checksum", "pretty", "json", "xml", "calendar", "math", "random", "astro"], "tests/runner/astro-bomb-bound.sml")
   ]
 
   fun runBound (key, lib, isStream, libs, src) =

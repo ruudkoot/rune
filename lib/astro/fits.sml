@@ -856,11 +856,14 @@ struct
 
   fun emitStringCards (prefix : string, s : string, comment : string option, accRev : string list) : string list =
     let
+      val ctx = "Fits.header"
       val escaped = escapeFitsQuotes s
       val pLen = String.size prefix
       val maxFirstContent = cardBytes - pLen - 2 (* opening ' and closing ' *)
     in
-      if String.size escaped <= maxFirstContent then
+      if maxFirstContent < 0 then
+        fail (AstroError.InvalidArgument, ctx, "FITS header card prefix exceeds 80-byte card limit")
+      else if String.size escaped <= maxFirstContent then
         let
           val minInner = 8
           val padded =
@@ -872,6 +875,8 @@ struct
         in
           fitCard80 (base ^ cmt) :: accRev
         end
+      else if maxFirstContent < 1 then
+        fail (AstroError.InvalidArgument, ctx, "FITS header card keyword too long for CONTINUE string")
       else
         (* Split across CONTINUE cards, never splitting an escaped '' pair *)
         let
@@ -879,7 +884,8 @@ struct
             let
               val len = String.size str
             in
-              if len <= maxChars then (str, "")
+              if maxChars <= 0 then ("", str)
+              else if len <= maxChars then (str, "")
               else
                 let
                   (* Check we don't split an odd trailing run of quotes in escaped string *)
@@ -887,14 +893,13 @@ struct
                     if i < 0 orelse String.sub (str, i) <> #"'" then cnt
                     else countQuotesAtEnd (i - 1, cnt + 1)
                   val cut =
-                    if maxChars <= 1 then 1
-                    else if countQuotesAtEnd (maxChars - 1, 0) mod 2 = 1 then maxChars - 1
+                    if countQuotesAtEnd (maxChars - 1, 0) mod 2 = 1 then maxChars - 1
                     else maxChars
                 in
                   (String.substring (str, 0, cut), String.extract (str, cut, NONE))
                 end
             end
-          val firstCap = Int.max (1, maxFirstContent - 1) (* leave 1 char for '&' *)
+          val firstCap = maxFirstContent - 1 (* leave 1 char for '&' *)
           val (c0, rest0) = takeSafeChunk (escaped, firstCap)
           val firstLine = fitCard80 (prefix ^ "'" ^ c0 ^ "&'")
           fun contLoop (rem : string, acc : string list) =
@@ -950,64 +955,78 @@ struct
     | BlankCard s => emitCommentaryCards ("        ", s, accRev)
     | KeyCard {keyword, value, comment} =>
         let
+          val ctx = "Fits.header"
           val nk = normKeyword keyword
           val isHierarch = Ascii.startsWith {prefix = "HIERARCH ", text = nk}
-          val prefix =
-            if isHierarch then nk ^ " = "
-            else
-              let
-                val () =
-                  if not (isValidStandardKeyword nk) then
-                    fail (AstroError.InvalidArgument, "Fits.header", "invalid FITS keyword: " ^ nk)
-                  else ()
-              in
-                padRightSpaces (8, nk) ^ "= "
-              end
+          fun chooseHierarchPrefix (valMinLen : int) : string =
+            if String.size nk + 3 + valMinLen <= cardBytes then nk ^ " = "
+            else if String.size nk + 2 + valMinLen <= cardBytes then nk ^ "= "
+            else if String.size nk + 1 + valMinLen <= cardBytes then nk ^ "="
+            else fail (AstroError.InvalidArgument, ctx, "HIERARCH card exceeds 80-byte FITS card limit")
+          val () =
+            if not isHierarch andalso not (isValidStandardKeyword nk) then
+              fail (AstroError.InvalidArgument, ctx, "invalid FITS keyword: " ^ nk)
+            else ()
+          fun emitCheckedValue (prefix : string, vStr : string) =
+            let
+              val base = prefix ^ vStr
+            in
+              if String.size base > cardBytes then
+                fail (AstroError.InvalidArgument, ctx, "FITS header card exceeds 80-byte card limit")
+              else
+                let
+                  val cmt = formatCommentSuffix (cardBytes, String.size base, comment)
+                in
+                  fitCard80 (base ^ cmt) :: accRev
+                end
+            end
         in
           case value of
-            ValString s => emitStringCards (prefix, s, comment, accRev)
+            ValString s =>
+              let
+                val prefix =
+                  if isHierarch then chooseHierarchPrefix 3 (* at least "'&'" *)
+                  else padRightSpaces (8, nk) ^ "= "
+              in
+                emitStringCards (prefix, s, comment, accRev)
+              end
           | ValLogical b =>
               let
                 val vStr = if isHierarch then (if b then "T" else "F")
                            else padLeftSpaces (20, if b then "T" else "F")
-                val base = prefix ^ vStr
-                val cmt = formatCommentSuffix (cardBytes, String.size base, comment)
+                val prefix = if isHierarch then chooseHierarchPrefix (String.size vStr) else padRightSpaces (8, nk) ^ "= "
               in
-                fitCard80 (base ^ cmt) :: accRev
+                emitCheckedValue (prefix, vStr)
               end
           | ValInt iv =>
               let
                 val raw = smlNumToFits (IntInf.toString iv)
                 val vStr = if isHierarch then raw else padLeftSpaces (20, raw)
-                val base = prefix ^ vStr
-                val cmt = formatCommentSuffix (cardBytes, String.size base, comment)
+                val prefix = if isHierarch then chooseHierarchPrefix (String.size vStr) else padRightSpaces (8, nk) ^ "= "
               in
-                fitCard80 (base ^ cmt) :: accRev
+                emitCheckedValue (prefix, vStr)
               end
           | ValReal r =>
               let
                 val raw = formatFitsReal r
                 val vStr = if isHierarch then raw else padLeftSpaces (20, raw)
-                val base = prefix ^ vStr
-                val cmt = formatCommentSuffix (cardBytes, String.size base, comment)
+                val prefix = if isHierarch then chooseHierarchPrefix (String.size vStr) else padRightSpaces (8, nk) ^ "= "
               in
-                fitCard80 (base ^ cmt) :: accRev
+                emitCheckedValue (prefix, vStr)
               end
           | ValComplex z =>
               let
                 val raw = "(" ^ formatFitsReal (#re z) ^ ", " ^ formatFitsReal (#im z) ^ ")"
                 val vStr = if isHierarch then raw else padLeftSpaces (20, raw)
-                val base = prefix ^ vStr
-                val cmt = formatCommentSuffix (cardBytes, String.size base, comment)
+                val prefix = if isHierarch then chooseHierarchPrefix (String.size vStr) else padRightSpaces (8, nk) ^ "= "
               in
-                fitCard80 (base ^ cmt) :: accRev
+                emitCheckedValue (prefix, vStr)
               end
           | ValEmpty =>
               let
-                val base = prefix
-                val cmt = formatCommentSuffix (cardBytes, String.size base, comment)
+                val prefix = if isHierarch then chooseHierarchPrefix 0 else padRightSpaces (8, nk) ^ "= "
               in
-                fitCard80 (base ^ cmt) :: accRev
+                emitCheckedValue (prefix, "")
               end
         end
 
@@ -1399,10 +1418,19 @@ struct
   fun readBinTableSpecs (ctx : string, lim : AstroError.limits, hdr : header)
       : int * int * IntInf.int * IntInf.int * FitsTable.column_spec list =
     let
-      val naxis1 = IntInf.toInt (requireIntInf (ctx, hdr, "NAXIS1"))
+      val naxis1Inf = requireIntInf (ctx, hdr, "NAXIS1")
+      val () =
+        if naxis1Inf < 0 then
+          fail (AstroError.FormatError, ctx, "negative NAXIS1")
+        else if not (intInfFitsInt naxis1Inf) then
+          fail (AstroError.LimitExceeded, ctx, "NAXIS1 overflows Int.int")
+        else ()
+      val naxis1 = IntInf.toInt naxis1Inf
       val naxis2Inf = requireIntInf (ctx, hdr, "NAXIS2")
       val () =
-        if naxis2Inf > IntInf.fromInt (#maxTableRows lim) then
+        if naxis2Inf < 0 then
+          fail (AstroError.FormatError, ctx, "negative NAXIS2")
+        else if naxis2Inf > IntInf.fromInt (#maxTableRows lim) then
           fail (AstroError.LimitExceeded, ctx, "NAXIS2 exceeds limits.maxTableRows")
         else if not (intInfFitsInt naxis2Inf) then
           fail (AstroError.LimitExceeded, ctx, "NAXIS2 overflows Int.int")
@@ -1414,6 +1442,8 @@ struct
           fail (AstroError.FormatError, ctx, "negative TFIELDS")
         else if tfieldsInf > IntInf.fromInt (#maxTableCols lim) then
           fail (AstroError.LimitExceeded, ctx, "TFIELDS exceeds limits.maxTableCols")
+        else if not (intInfFitsInt tfieldsInf) then
+          fail (AstroError.LimitExceeded, ctx, "TFIELDS overflows Int.int")
         else ()
       val ncols = IntInf.toInt tfieldsInf
       val pcount =
@@ -1664,10 +1694,19 @@ struct
   fun readAsciiTableSpecs (ctx : string, lim : AstroError.limits, hdr : header)
       : int * int * (FitsTable.column_spec * int * int * string option) list =
     let
-      val rowBytes = IntInf.toInt (requireIntInf (ctx, hdr, "NAXIS1"))
+      val rowBytesInf = requireIntInf (ctx, hdr, "NAXIS1")
+      val () =
+        if rowBytesInf < 0 then
+          fail (AstroError.FormatError, ctx, "negative TABLE NAXIS1")
+        else if not (intInfFitsInt rowBytesInf) then
+          fail (AstroError.LimitExceeded, ctx, "TABLE NAXIS1 overflows Int.int")
+        else ()
+      val rowBytes = IntInf.toInt rowBytesInf
       val nrowsInf = requireIntInf (ctx, hdr, "NAXIS2")
       val () =
-        if nrowsInf > IntInf.fromInt (#maxTableRows lim) then
+        if nrowsInf < 0 then
+          fail (AstroError.FormatError, ctx, "negative TABLE NAXIS2")
+        else if nrowsInf > IntInf.fromInt (#maxTableRows lim) then
           fail (AstroError.LimitExceeded, ctx, "TABLE NAXIS2 exceeds limits.maxTableRows")
         else if not (intInfFitsInt nrowsInf) then
           fail (AstroError.LimitExceeded, ctx, "TABLE NAXIS2 overflows Int.int")
@@ -1678,6 +1717,8 @@ struct
         if tfieldsInf < 0 then fail (AstroError.FormatError, ctx, "negative TFIELDS")
         else if tfieldsInf > IntInf.fromInt (#maxTableCols lim) then
           fail (AstroError.LimitExceeded, ctx, "TABLE TFIELDS exceeds limits.maxTableCols")
+        else if not (intInfFitsInt tfieldsInf) then
+          fail (AstroError.LimitExceeded, ctx, "TABLE TFIELDS overflows Int.int")
         else ()
       val ncols = IntInf.toInt tfieldsInf
       fun build colNum =
@@ -1690,12 +1731,14 @@ struct
                 SOME s => s
               | NONE => fail (AstroError.FormatError, ctx, "missing TFORM" ^ kStr)
             val tbcolInf = requireIntInf (ctx, hdr, "TBCOL" ^ kStr)
-            val tbcol = IntInf.toInt tbcolInf
             val (ct, w) = parseAsciiTform (ctx, tformStr)
             val () =
-              if tbcol < 1 orelse tbcol - 1 + w > rowBytes then
+              if tbcolInf < 1
+                 orelse IntInf.+ (IntInf.- (tbcolInf, 1), IntInf.fromInt w) > rowBytesInf
+              then
                 fail (AstroError.FormatError, ctx, "TBCOL" ^ kStr ^ " + width exceeds NAXIS1")
               else ()
+            val tbcol = IntInf.toInt tbcolInf
             val tnullStr = getString (hdr, "TNULL" ^ kStr)
             val tnullInt =
               case tnullStr of

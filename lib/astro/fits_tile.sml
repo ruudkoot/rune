@@ -228,10 +228,20 @@ struct
       if npix = 0 then Word8Vector.fromList []
       else
         let
-          val elemBytes = FitsArray.bytesPerElement bp
-          fun readU8 i = Word8.toInt (Word8Vector.sub (leBytes, i * elemBytes))
-          fun readI16 i = Binary.getI16LE (leBytes, i * elemBytes)
-          fun readI32W i = Binary.getU32LE (leBytes, i * elemBytes)
+          fun readSampleInt i =
+            case bp of
+              FitsArray.U8 => Word8.toInt (Word8Vector.sub (leBytes, i))
+            | FitsArray.I16 => Binary.getI16LE (leBytes, i * 2)
+            | FitsArray.I32 => Int32.toInt (Binary.getI32LE (leBytes, i * 4))
+            | _ => fail (AstroError.UnsupportedFeature, ctx, "RICE_1 requires U8, I16, or I32 BITPIX")
+          fun readU8 i = readSampleInt i
+          fun readI16 i = readSampleInt i
+          fun readI32W i =
+            case bp of
+              FitsArray.U8 => Word32.fromInt (Word8.toInt (Word8Vector.sub (leBytes, i)))
+            | FitsArray.I16 => Word32.fromLargeInt (Int.toLarge (Binary.getI16LE (leBytes, i * 2)))
+            | FitsArray.I32 => Binary.getU32LE (leBytes, i * 4)
+            | _ => fail (AstroError.UnsupportedFeature, ctx, "RICE_1 requires U8, I16, or I32 BITPIX")
           val hdr = Word8Array.array (bytePix, 0w0)
           val bw = BitWriter.new (BitReader.MsbFirst, npix + 16)
           val () =
@@ -780,7 +790,10 @@ struct
         DynArray.push (words, 0)
       )
       fun emit (opCode, data) =
-        DynArray.push (words, opCode * 4096 + data)
+        if DynArray.length words >= 65535 then
+          fail (AstroError.LimitExceeded, ctx, "PLIO_1 line list exceeds 65535 16-bit words")
+        else
+          DynArray.push (words, opCode * 4096 + data)
       fun emitZeros n =
         if n <= 0 then ()
         else
@@ -840,7 +853,10 @@ struct
                     val hi = v div 4096
                   in
                     emit (1, lo);
-                    DynArray.push (words, hi);
+                    if DynArray.length words >= 65535 then
+                      fail (AstroError.LimitExceeded, ctx, "PLIO_1 line list exceeds 65535 16-bit words")
+                    else
+                      DynArray.push (words, hi);
                     pvRef := v;
                     emitHighRun len;
                     scan (i + len)
@@ -849,6 +865,10 @@ struct
           end
       val () = scan 0
       val totalWords = DynArray.length words
+      val () =
+        if totalWords > 65535 then
+          fail (AstroError.LimitExceeded, ctx, "PLIO_1 line list exceeds 65535 16-bit words")
+        else ()
       val () = DynArray.update (words, 2, totalWords)
       val out = Word8Array.array (totalWords * 2, 0w0)
       fun pack k =
@@ -1317,7 +1337,7 @@ struct
       val npix = expNx * expNy
     in
       if npix = 0 then Word8Vector.fromList []
-      else if Word8Vector.length compressed < 22 then
+      else if Word8Vector.length compressed < 24 then
         fail (AstroError.FormatError, ctx, "truncated HCOMPRESS_1 header")
       else if Word8Vector.sub (compressed, 0) <> 0wxDD orelse Word8Vector.sub (compressed, 1) <> 0wx99 then
         fail (AstroError.FormatError, ctx, "invalid HCOMPRESS_1 magic bytes")
@@ -1475,7 +1495,7 @@ struct
     | FitsArray.F64 => BinaryFloat.setF64LE (arr, idx * 8, v)
     | _ => ()
 
-  fun quantizeTile {quantize : quantize, tileIndex : int, bp : FitsArray.bitpix, npix : int, leBytes : Word8Vector.vector} =
+  fun quantizeTile {quantize : quantize, nonNegative : bool, tileIndex : int, bp : FitsArray.bitpix, npix : int, leBytes : Word8Vector.vector} =
     let
       val ctx = "FitsTile.quantizeTile"
       val qLevel =
@@ -1513,7 +1533,6 @@ struct
             val mn = !minRef
             val mx = !maxRef
             val span = mx - mn
-            val zz = 0.5 * (mn + mx)
             val noise =
               if npix < 3 then span
               else
@@ -1548,11 +1567,15 @@ struct
               else if noise > 0.0 then noise / qLevel
               else if span > 0.0 then span / 65536.0
               else 1.0
-            val minSafeScale = if span > 0.0 then span / 4.0e9 else 1.0
-            val zs = if rawScale < minSafeScale then minSafeScale else rawScale
+            val maxQuantRange = if nonNegative then 134217700.0 else 4.0e9
+            val minSafeScale = if span > 0.0 then span / maxQuantRange else 1.0
+            val zs0 = if rawScale < minSafeScale then minSafeScale else rawScale
+            val zs = if zs0 <= 0.0 then 1.0 else zs0
+            val zz = if nonNegative then mn - zs else 0.5 * (mn + mx)
           in
-            (if zs <= 0.0 then 1.0 else zs, zz)
+            (zs, zz)
           end
+      val nullSentinel = if nonNegative then Int32.fromInt plioMaxVal else qNullVal
       val qBytes = Word8Array.array (npix * 4, 0w0)
       val seed =
         case quantize of
@@ -1560,6 +1583,11 @@ struct
         | QSubDither1 {seed, ...} => seed
         | QSubDither2 {seed, ...} => seed
       val startRand = ditherStartIndex (seed, tileIndex)
+      fun clampNonNeg (n : IntInf.int) : Int32.int =
+        if not nonNegative then (Int32.fromLarge n handle Overflow => nullSentinel)
+        else if n < 0 then 0
+        else if n >= IntInf.fromInt plioMaxVal then Int32.fromInt (plioMaxVal - 1)
+        else Int32.fromLarge n
       fun quantOne i =
         if i >= npix then ()
         else
@@ -1568,29 +1596,16 @@ struct
             val randIdx = (startRand + i) mod 10000
             val r = Vector.sub (ditherTable, randIdx)
             val q32 : Int32.int =
-              if not (Real.isFinite v) then qNullVal
+              if not (Real.isFinite v) then nullSentinel
               else
                 case quantize of
                   QNone =>
-                    let
-                      val n = Real.toLargeInt IEEEReal.TO_NEAREST ((v - zzero) / zscale)
-                    in
-                      Int32.fromLarge n handle Overflow => qNullVal
-                    end
+                    clampNonNeg (Real.toLargeInt IEEEReal.TO_NEAREST ((v - zzero) / zscale))
                 | QSubDither1 _ =>
-                    let
-                      val n = Real.toLargeInt IEEEReal.TO_NEAREST ((v - zzero) / zscale + r - 0.5)
-                    in
-                      Int32.fromLarge n handle Overflow => qNullVal
-                    end
+                    clampNonNeg (Real.toLargeInt IEEEReal.TO_NEAREST ((v - zzero) / zscale + r - 0.5))
                 | QSubDither2 _ =>
-                    if Real.== (v, 0.0) then qZeroVal
-                    else
-                      let
-                        val n = Real.toLargeInt IEEEReal.TO_NEAREST ((v - zzero) / zscale + r - 0.5)
-                      in
-                        Int32.fromLarge n handle Overflow => qNullVal
-                      end
+                    if (not nonNegative) andalso Real.== (v, 0.0) then qZeroVal
+                    else clampNonNeg (Real.toLargeInt IEEEReal.TO_NEAREST ((v - zzero) / zscale + r - 0.5))
           in
             Binary.setI32LE (qBytes, i * 4, q32);
             quantOne (i + 1)
@@ -1601,7 +1616,7 @@ struct
         qLeBytes = Word8Array.vector qBytes,
         zscale = zscale,
         zzero = zzero,
-        zblank = qNullVal
+        zblank = nullSentinel
       }
     end
 
@@ -1662,10 +1677,18 @@ struct
       val isFloat = zbitpix = FitsArray.F32 orelse zbitpix = FitsArray.F64
       val useQuant =
         isFloat andalso (case compression of NoCompress => false | Gzip1 => false | Gzip2 => false | _ => true)
+      val nonNegQuant = case compression of Plio1 => true | _ => false
       val (workBp, workBytes, zscaleOpt, zzeroOpt, zblankOpt) =
         if useQuant then
           let
-            val q = quantizeTile {quantize = quantize, tileIndex = tileIndex, bp = zbitpix, npix = npix, leBytes = leBytes}
+            val q = quantizeTile {
+              quantize = quantize,
+              nonNegative = nonNegQuant,
+              tileIndex = tileIndex,
+              bp = zbitpix,
+              npix = npix,
+              leBytes = leBytes
+            }
           in
             (FitsArray.I32, #qLeBytes q, SOME (#zscale q), SOME (#zzero q), SOME (#zblank q))
           end
@@ -1724,13 +1747,21 @@ struct
             }
           end
       | Plio1 =>
-          {
+          ({
             compressed = encodePlio1 (workBp, npix, workBytes),
             isUncompressed = false,
             zscale = zscaleOpt,
             zzero = zzeroOpt,
             zblank = zblankOpt
           }
+          handle AstroError.AstroError {code = AstroError.LimitExceeded, ...} =>
+            {
+              compressed = leToBe (zbitpix, leBytes),
+              isUncompressed = true,
+              zscale = NONE,
+              zzero = NONE,
+              zblank = NONE
+            })
       | Hcompress1 {scale, smooth} =>
           {
             compressed = encodeHcompress1 (scale, smooth, workBp, tileDims, workBytes),

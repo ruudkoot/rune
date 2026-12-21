@@ -2717,6 +2717,67 @@ struct
             end
         end
 
+  fun sameFrame (f1 : AstroFrame.frame, f2 : AstroFrame.frame) : bool =
+    case (f1, f2) of
+      (AstroFrame.ICRS, AstroFrame.ICRS) => true
+    | (AstroFrame.GCRS, AstroFrame.GCRS) => true
+    | (AstroFrame.CIRS, AstroFrame.CIRS) => true
+    | (AstroFrame.TIRS, AstroFrame.TIRS) => true
+    | (AstroFrame.ITRS, AstroFrame.ITRS) => true
+    | (AstroFrame.HADec, AstroFrame.HADec) => true
+    | (AstroFrame.AltAz, AstroFrame.AltAz) => true
+    | (AstroFrame.Galactic, AstroFrame.Galactic) => true
+    | (AstroFrame.Supergalactic, AstroFrame.Supergalactic) => true
+    | (AstroFrame.GeocentricMeanEcliptic t1, AstroFrame.GeocentricMeanEcliptic t2) =>
+        Real.== (AstroTime.toJd t1, AstroTime.toJd t2)
+    | (AstroFrame.GeocentricTrueEcliptic t1, AstroFrame.GeocentricTrueEcliptic t2) =>
+        Real.== (AstroTime.toJd t1, AstroTime.toJd t2)
+    | (AstroFrame.HeliocentricMeanEcliptic t1, AstroFrame.HeliocentricMeanEcliptic t2) =>
+        Real.== (AstroTime.toJd t1, AstroTime.toJd t2)
+    | (AstroFrame.BarycentricMeanEcliptic t1, AstroFrame.BarycentricMeanEcliptic t2) =>
+        Real.== (AstroTime.toJd t1, AstroTime.toJd t2)
+    | (AstroFrame.FK5 t1, AstroFrame.FK5 t2) =>
+        Real.== (AstroTime.toJd t1, AstroTime.toJd t2)
+    | (AstroFrame.FK4 t1, AstroFrame.FK4 t2) =>
+        Real.== (AstroTime.toJd t1, AstroTime.toJd t2)
+    | _ => false
+
+  fun isNorthPole (c : AstroFrame.sky_coord) : bool =
+    let
+      val latDeg = AstroConst.toDeg (#lat c)
+      val latRad = AstroConst.toRad (#lat c)
+    in
+      Real.== (latDeg, 90.0) orelse Real.== (latRad, 0.5 * pi)
+    end
+
+  fun isSouthPole (c : AstroFrame.sky_coord) : bool =
+    let
+      val latDeg = AstroConst.toDeg (#lat c)
+      val latRad = AstroConst.toRad (#lat c)
+    in
+      Real.== (latDeg, ~90.0) orelse Real.== (latRad, ~0.5 * pi)
+    end
+
+  fun coordToUnitXyz (c : AstroFrame.sky_coord) : real * real * real =
+    if isNorthPole c then (0.0, 0.0, 1.0)
+    else if isSouthPole c then (0.0, 0.0, ~1.0)
+    else
+      let
+        val v = AstroConst.sphericalToUnit {lon = #lon c, lat = #lat c}
+      in
+        (#x v, #y v, #z v)
+      end
+
+  fun angularSepRad (a : AstroFrame.sky_coord, b : AstroFrame.sky_coord) : real =
+    if not (sameFrame (#frame a, #frame b)) then
+      invalidArg ("AstroVo.angularSepRad", "coordinates must have matching frames")
+    else if (isNorthPole a andalso isNorthPole b) orelse
+            (isSouthPole a andalso isSouthPole b) then 0.0
+    else if (isNorthPole a andalso isSouthPole b) orelse
+            (isSouthPole a andalso isNorthPole b) then pi
+    else
+      AstroConst.toRad (AstroFrame.separation (a, b))
+
   fun regionContainsSky (obsCtx : AstroFrame.obs_context, reg : region) (coord : AstroFrame.sky_coord) : bool =
     let
       val ctx = "AstroVo.regionContainsSky"
@@ -2740,12 +2801,12 @@ struct
               RegCircle {cx, cy, radius} =>
                 if radius < 0.0 then false
                 else
-                  let val sep = AstroConst.toDeg (AstroFrame.separation (ptInFrame, mkCoord (cx, cy)))
+                  let val sep = angularSepRad (ptInFrame, mkCoord (cx, cy)) * radToDeg
                   in sep <= radius + 1.0e~12 end
             | RegAnnulus {cx, cy, innerRadius, outerRadius} =>
                 if outerRadius < 0.0 orelse outerRadius < innerRadius then false
                 else
-                  let val sep = AstroConst.toDeg (AstroFrame.separation (ptInFrame, mkCoord (cx, cy)))
+                  let val sep = angularSepRad (ptInFrame, mkCoord (cx, cy)) * radToDeg
                   in sep >= innerRadius - 1.0e~12 andalso sep <= outerRadius + 1.0e~12 end
             | RegEllipse {cx, cy, semiMajor, semiMinor, angleDeg} =>
                 (case gnomonicProjectDeg (cx, cy) (pLonDeg, pLatDeg) of
@@ -2782,7 +2843,7 @@ struct
                             | SOME pts2d => pointInPolygon2d (u, v, pts2d)
                           end))
             | RegPoint {x, y} =>
-                let val sep = AstroConst.toDeg (AstroFrame.separation (ptInFrame, mkCoord (x, y)))
+                let val sep = angularSepRad (ptInFrame, mkCoord (x, y)) * radToDeg
                 in sep <= 1.0e~10 end
             | RegLine {x1, y1, x2, y2} =>
                 (case unitMeanLonLatDeg [(x1, y1), (x2, y2)] of
@@ -2856,38 +2917,6 @@ struct
     frameOpt : AstroFrame.frame option,
     root : 'a kd_node
   }
-
-  fun sameFrame (f1 : AstroFrame.frame, f2 : AstroFrame.frame) : bool =
-    case (f1, f2) of
-      (AstroFrame.ICRS, AstroFrame.ICRS) => true
-    | (AstroFrame.GCRS, AstroFrame.GCRS) => true
-    | (AstroFrame.CIRS, AstroFrame.CIRS) => true
-    | (AstroFrame.TIRS, AstroFrame.TIRS) => true
-    | (AstroFrame.ITRS, AstroFrame.ITRS) => true
-    | (AstroFrame.HADec, AstroFrame.HADec) => true
-    | (AstroFrame.AltAz, AstroFrame.AltAz) => true
-    | (AstroFrame.Galactic, AstroFrame.Galactic) => true
-    | (AstroFrame.Supergalactic, AstroFrame.Supergalactic) => true
-    | (AstroFrame.GeocentricMeanEcliptic t1, AstroFrame.GeocentricMeanEcliptic t2) =>
-        Real.== (AstroTime.toJd t1, AstroTime.toJd t2)
-    | (AstroFrame.GeocentricTrueEcliptic t1, AstroFrame.GeocentricTrueEcliptic t2) =>
-        Real.== (AstroTime.toJd t1, AstroTime.toJd t2)
-    | (AstroFrame.HeliocentricMeanEcliptic t1, AstroFrame.HeliocentricMeanEcliptic t2) =>
-        Real.== (AstroTime.toJd t1, AstroTime.toJd t2)
-    | (AstroFrame.BarycentricMeanEcliptic t1, AstroFrame.BarycentricMeanEcliptic t2) =>
-        Real.== (AstroTime.toJd t1, AstroTime.toJd t2)
-    | (AstroFrame.FK5 t1, AstroFrame.FK5 t2) =>
-        Real.== (AstroTime.toJd t1, AstroTime.toJd t2)
-    | (AstroFrame.FK4 t1, AstroFrame.FK4 t2) =>
-        Real.== (AstroTime.toJd t1, AstroTime.toJd t2)
-    | _ => false
-
-  fun coordToUnitXyz (c : AstroFrame.sky_coord) : real * real * real =
-    let
-      val v = AstroConst.sphericalToUnit {lon = #lon c, lat = #lat c}
-    in
-      (#x v, #y v, #z v)
-    end
 
   fun entryAxisVal (axis : int, e : 'a sky_entry) : real =
     if axis = 0 then #x e else if axis = 1 then #y e else #z e
@@ -3075,7 +3104,7 @@ struct
                       in
                         if d2 <= pruneSq then
                           let
-                            val sepRad = AstroConst.toRad (AstroFrame.separation (center, #coord e))
+                            val sepRad = angularSepRad (center, #coord e)
                           in
                             if sepRad <= radVal then
                               accRef := (#idx e, sepRad, #payload e) :: !accRef
@@ -3137,7 +3166,7 @@ struct
                 in
                   if !countRef < k orelse d2 <= !pruneSqRef then
                     let
-                      val sepRad = AstroConst.toRad (AstroFrame.separation (center, #coord e))
+                      val sepRad = angularSepRad (center, #coord e)
                       val item = (#idx e, sepRad, #payload e)
                     in
                       if !countRef < k then
@@ -3228,7 +3257,7 @@ struct
                 in
                   if d2 <= !pruneSqRef then
                     let
-                      val sepRad = AstroConst.toRad (AstroFrame.separation (coordA, #coord e))
+                      val sepRad = angularSepRad (coordA, #coord e)
                     in
                       if sepRad <= maxSepRad then
                         case !bestRef of

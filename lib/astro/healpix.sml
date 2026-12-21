@@ -369,9 +369,10 @@ struct
 
   fun wrap2PiReal (x : real) : real =
     let
-      val r = Real.rem (x, twoPi)
+      val r0 = Real.rem (x, twoPi)
+      val r1 = if r0 < 0.0 then r0 + twoPi else r0
     in
-      if r < 0.0 then r + twoPi else r
+      if r1 >= twoPi orelse Real.== (r1, 0.0) then 0.0 else r1
     end
 
   fun floor64 (x : real) : Int64.int =
@@ -383,21 +384,23 @@ struct
   fun loc2xyf (nside : Int64.int, z : real, phi : real, sthOpt : real option) : Int64.int * Int64.int * int =
     let
       val za = Real.abs z
-      val tt = wrap2PiReal phi * invHalfPi
+      val tt0 = wrap2PiReal phi * invHalfPi
+      val tt1 = if tt0 >= 4.0 orelse Real.== (tt0, 0.0) then 0.0 else tt0
+      val tt = if 0.5 + tt1 >= 4.5 then 0.0 else tt1
       val nsReal = Real.fromLargeInt (Int64.toLarge nside)
     in
       if za <= twoOverThree then
         let
           val temp1 = nsReal * (0.5 + tt)
           val temp2 = nsReal * z * 0.75
-          val jp = floor64 (temp1 - temp2)
-          val jm = floor64 (temp1 + temp2)
+          val jp = Int64.max (0, floor64 (temp1 - temp2))
+          val jm = Int64.max (0, floor64 (temp1 + temp2))
           val ifp = Int64.div (jp, nside)
           val ifm = Int64.div (jm, nside)
           val face =
-            if ifp = ifm then (Int64.toInt ifp mod 4) + 4
-            else if ifp < ifm then Int64.toInt ifp
-            else Int64.toInt ifm + 8
+            if ifp = ifm then Int64.toInt (Int64.mod (ifp, 4)) + 4
+            else if ifp < ifm then Int64.toInt (Int64.mod (ifp, 4))
+            else Int64.toInt (Int64.mod (ifm, 4)) + 8
           val ix = Int64.mod (jm, nside)
           val iy = Int64.- (nside - 1, Int64.mod (jp, nside))
         in
@@ -411,7 +414,7 @@ struct
           val tmp =
             case sthOpt of
               SOME sth => nsReal * sth / Math.sqrt ((1.0 + za) / 3.0)
-            | NONE => nsReal * Math.sqrt (3.0 * (1.0 - za))
+            | NONE => nsReal * Math.sqrt (Real.max (0.0, 3.0 * (1.0 - za)))
           val jp0 = floor64 (tp * tmp)
           val jm0 = floor64 ((1.0 - tp) * tmp)
           val jp = clamp64 (0, nside - 1, jp0)
@@ -524,13 +527,13 @@ struct
       val ctx = "Healpix.lonLat2pix"
       val (order, ns) = validateNside (ctx, nside)
       val phi = AstroConst.toRad lon
-      val latR = AstroConst.toRad lat
-      val theta = halfPi - latR
-      val z = Math.sin latR
-      val sthOpt = if Real.abs latR > halfPi - 0.05 then SOME (Math.cos latR) else NONE
-      val _ = if theta < ~1.0e~12 orelse theta > pi + 1.0e~12 then
+      val latRaw = AstroConst.toRad lat
+      val _ = if latRaw < ~halfPi - 1.0e~12 orelse latRaw > halfPi + 1.0e~12 then
                 outOfRange (ctx, "latitude out of [-pi/2, pi/2]")
               else ()
+      val latR = if latRaw < ~halfPi then ~halfPi else if latRaw > halfPi then halfPi else latRaw
+      val z = Math.sin latR
+      val sthOpt = if Real.abs latR > halfPi - 0.05 then SOME (Real.max (0.0, Math.cos latR)) else NONE
       val (ix, iy, face) = loc2xyf (ns, z, phi, sthOpt)
     in
       case ord of

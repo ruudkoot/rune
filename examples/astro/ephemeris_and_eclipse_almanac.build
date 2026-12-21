@@ -1,0 +1,2 @@
+libraries calendar astro astro/plot color font draw svg svg/draw pdf pdf/draw viz plot end
+files ephemeris_and_eclipse_almanac.sml end
