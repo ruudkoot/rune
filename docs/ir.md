@@ -1919,8 +1919,8 @@ leaves implicit is explicit.
   operation of Low that is read where it is, never again where it is
   used): the tuple is not made. Likewise a function of a datatype each of
   whose returns is a constructor made there or a tail call of another such
-  function of the datatype, every call of which only asks the constructor
-  (`ConTag`, `ptr_eq` with a nullary one) and takes its argument: it
+  function of the datatype, most of whose calls only ask the constructor
+  (`ConTag`, `ptr_eq` with a nullary one) and take its argument (below): it
   returns the constructor's tag as a nullary constructor's, and the
   argument, or its fields, in the datatype's globals, which the program
   sets to () before anything runs, since a call reads them whatever the
@@ -1950,7 +1950,17 @@ leaves implicit is explicit.
   so where more than a quarter of the calls that take the argument apart
   use the tuple whole (NEST and its guard,
   [plans/performance/ir-and-optimization.md](plans/performance/ir-and-optimization.md),
-  M8).
+  M8). A call that needs the value whole, that does more with it than ask
+  the constructor and take the argument, makes it after the call from the
+  tag and every global or place the function fills: a test of the tag,
+  the constructor made in each arm, and a block after them whose
+  parameter it is (REBUILD); a function that returns otherwise and calls
+  one in tail position makes that tail call such a call, and returns the
+  value so made (UQ). A function more than a quarter of whose calls make
+  the value so, those tail calls among them, is not returned so, nor is
+  one that calls it in tail position and would return as it does, nor one
+  called in tail position from a definition of the top level (UQ with
+  REBUILD, M8).
 
 ### What a `Low` keeps
 

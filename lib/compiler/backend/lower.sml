@@ -500,12 +500,14 @@ struct
       val () = binds := (if !debugInfo then List.rev bound else [])
       val outerSlots = !currentSlots
       val outerSum = !currentSum
+      val outerResult = !currentResult
       val () = currentSlots := IntMap.find (!slotFuns, #name f)
       val () = currentSum := IntMap.find (!sumFuns, #name f)
+      val () = currentResult := #result f
       val () = exp (b, #body f, {ret = FunRet, depth = 0, labels = IntMap.empty,
                                  subst = let val t = StampTable.table 64
                                          in List.app (fn (x, v) => StampTable.insert (t, x, v)) bound; t end})
-      val () = (currentSlots := outerSlots; currentSum := outerSum)
+      val () = (currentSlots := outerSlots; currentSum := outerSum; currentResult := outerResult)
       (* what it returns: a datatype's tag where it returns the datatype in
          globals, the first field where it returns a tuple so *)
       val result =
@@ -785,7 +787,12 @@ struct
                                        fn i => if i >= read then v0
                                                else if !areaOn then defAny (b, L.Extra (i + 1))
                                                else defAny (b, L.Slot (List.nth (sumsOf stamp, i))))
-             in StampTable.insert (!sumCalls, x, g); setVirtual (b, x, Sum (v0, vs)); exp (b, body, cx) end
+             in
+               (* a call that needs the value whole makes it here *)
+               if isSome (StampTable.find (!rebuildCalls, x)) then
+                 exp (b, body, bindAs (cx, x, rebuildSum (b, #2 scheme, g, v0, vs)))
+               else (StampTable.insert (!sumCalls, x, g); setVirtual (b, x, Sum (v0, vs)); exp (b, body, cx))
+             end
          | (M.Decon (tag, t, a), _) =>
              (case virtualOf (b, a) of
                 SOME (Sum (_, vs)) =>
@@ -1045,7 +1052,60 @@ struct
         else
           let val v = defAs (b, L.CallK (g, List.map (fn a => atom (b, cx, a)) xs), L.RCon0)
           in pops (b, #depth cx); finish (b, L.Return v) end
+    (* one from a function that returns otherwise: a call, and the value
+       made after it from the tag and every place it fills, returned *)
+    | (M.App (M.Global (g, _), xs), _, FunRet) =>
+        (case IntMap.find (!sumFuns, g) of
+           SOME stamp =>
+             let
+               val v0 = defAs (b, L.CallK (g, List.map (fn a => atom (b, cx, a)) xs), L.RCon0)
+               val vs = List.tabulate (widthOf g, fn i => if !areaOn then defAny (b, L.Extra (i + 1))
+                                                          else defAny (b, L.Slot (List.nth (sumsOf stamp, i))))
+               val v = rebuildSum (b, !currentResult, g, v0, vs)
+             in pops (b, #depth cx); finish (b, L.Return v) end
+         | NONE => returnTuple (b, cx, r))
     | _ => returnTuple (b, cx, r)
+
+  (* The value of a datatype that a call of g returned in globals, made
+     whole from its tag and the places: a test of the tag, each constructor
+     made in a block of its own, and a block after them whose parameter it
+     is (Results, rebuildCalls) *)
+  and rebuildSum (b, t : Ty.ty, g : int, v0 : L.var, vs : L.var list) : L.var =
+    let
+      val cons = case Ty.view t of
+                   Ty.Con (stamp, _, _) =>
+                     (case Ty.datatypeOf stamp of SOME info => Ty.consOf info | NONE => bug "a value made after a call of no datatype")
+                 | _ => bug "a value made after a call of no datatype"
+      val rep = repOfTy t
+      val lj = newLabel b
+      fun make (tag, arg) =
+        let
+          val c =
+            case arg of
+              NONE => defAs (b, L.Con0 tag, rep)
+            | SOME _ =>
+                (case (Rep.fields (t, tag), nestTag (g, tag)) of
+                   (SOME n, _) => defAs (b, L.Con (tag, List.take (vs, n)), rep)
+                 | (NONE, SOME k) => defAs (b, L.Con (tag, [defAs (b, L.Tuple (List.take (vs, k)), L.RPtr)]), rep)
+                 | (NONE, NONE) => defAs (b, L.Con (tag, [hd vs]), rep))
+        in setTy (b, c, t); finish (b, L.Goto (lj, [c])) end
+      val arms = List.map (fn (tag, _, arg) => (tag, arg)) cons
+      val () =
+        case arms of
+          [one] => make one
+        | _ =>
+            let
+              val ls = List.map (fn arm => (arm, newLabel b)) (List.take (arms, List.length arms - 1))
+              val ld = newLabel b
+            in
+              (case ls of
+                 [((tag, _), l)] => finish (b, L.IfTag (v0, tag, l, ld))
+               | _ => finish (b, L.Switch (v0, List.map (fn ((tag, _), l) => (tag, l)) ls, ld)));
+              List.app (fn (arm, l) => (start (b, l, []); make arm)) ls;
+              start (b, ld, []); make (List.last arms)
+            end
+      val r = newVar b
+    in setRep (b, r, rep); setTy (b, r, t); start (b, lj, [r]); r end
 
   and letRest (b, cx, x, scheme, r, body) =
              case (slotCall r, Ty.view (#2 scheme)) of

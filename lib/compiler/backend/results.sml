@@ -197,13 +197,31 @@ struct
      them -- but not where more than a quarter of the calls that take it
      apart use the tuple whole, which they would make again (the guard).
      The functions that call each other in tail position return each
-     constructor alike (ir-and-optimization M8, D16 B: NEST). *)
+     constructor alike (ir-and-optimization M8, D16 B: NEST).
+
+     A call that needs the value whole -- that does more with it than ask
+     its constructor and take its argument -- makes it after the call, from
+     the tag and the globals: a test of the tag, the constructor made in
+     each arm, and a join (rebuildCalls; Lower.rebuildSum). A function that
+     returns otherwise and calls one of these in tail position makes that
+     tail call a call, the value made after it, which it returns; a
+     definition of the top level, which no function returns from, keeps
+     its callee from being chosen. A function more than a quarter of whose
+     calls make the value so, those tail calls among them, is not chosen,
+     as a tuple's eager calls are not (findSlotFuns), nor is one that calls
+     it in tail position and would return as it does (ir-and-optimization
+     M8, D16 B: UQ with REBUILD). *)
   val sumFuns : int IntMap.map ref = ref IntMap.empty            (* the function's global -> its datatype *)
   val () = CompilerState.cellRoot ("Results.sumFuns", sumFuns)
   val sumGlobals : int list IntMap.map ref = ref IntMap.empty    (* the datatype -> its globals *)
   val () = CompilerState.cellRoot ("Results.sumGlobals", sumGlobals)
   val currentSum : int option ref = ref NONE
   val () = CompilerState.cellRoot ("Results.currentSum", currentSum)
+  (* the Mid type the function being made returns (ir-and-optimization D4
+     A): the value a call in tail position of a function that returns in
+     globals makes after the call, where this one does not *)
+  val currentResult : Ty.ty ref = ref Ty.unit
+  val () = CompilerState.cellRoot ("Results.currentResult", currentResult)
   (* in the area, of each datatype, how many of its first fields some call
      reads, which each return of a constructor fills *)
   val sumPlaces : int IntMap.map ref = ref IntMap.empty
@@ -219,6 +237,10 @@ struct
   val sumWidths : int IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("Results.sumWidths", sumWidths)
   fun widthOf (g : int) : int = case IntMap.find (!sumWidths, g) of SOME w => w | NONE => 0
+  (* the calls of such functions that need the value whole, by the
+     variable bound to each: which make it after the call *)
+  val rebuildCalls : unit StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Results.rebuildCalls", rebuildCalls, StampTable.copy)
 
   fun sumWidth (t : Ty.ty) : int option =
     case Ty.view t of
@@ -305,23 +327,41 @@ struct
                                    | _ => ()) fs
                    | _ => ()) p
       fun stampOf g = Option.map #1 (StampTable.find (cands, g))
-      (* one walk of the program: the candidates that cannot be, and which
-         candidate's returns are another's tail calls (both ways) *)
+      (* the candidates in the order of the program *)
+      val candList =
+        List.foldr (fn (M.Funs fs, acc) => List.foldr (fn (f, acc) => if isSome (stampOf (#name f)) then #name f :: acc else acc) acc fs
+                     | (_, acc) => acc) [] p
+      (* one walk of the program: the candidates that cannot be, which
+         candidate's returns are another's tail calls (both ways), and of
+         each candidate its calls and those that make the value after the
+         call: a call that needs it whole, a tail call from a function that
+         returns otherwise *)
       val bad : unit StampTable.table = StampTable.table 256
       val tails : int list StampTable.table = StampTable.table 256       (* g -> the candidates whose tail calls call it *)
       val tailsOf : int list StampTable.table = StampTable.table 256     (* f -> the candidates it tail calls *)
       fun push (t, k, v) = StampTable.insert (t, k, v :: (case StampTable.find (t, k) of SOME vs => vs | NONE => []))
       fun no g = StampTable.insert (bad, g, ())
       fun has (t, g) = isSome (StampTable.find (t, g))
+      val calls : (int * int) StampTable.table = StampTable.table 256    (* g -> its calls, those that make the value *)
+      fun called (g, whole) =
+        let val (n, e) = getOpt (StampTable.find (calls, g), (0, 0))
+        in StampTable.insert (calls, g, (n + 1, if whole then e + 1 else e)) end
       val callVars : int list StampTable.table = StampTable.table 256    (* g -> the variables of its calls *)
+      val wholeVars : int list StampTable.table = StampTable.table 256   (* g -> those that need the value whole *)
+      (* in a definition of the top level, outside its functions *)
+      val inTop = ref false
       fun visit (own : int option) e =
         case e of
           M.Let (x, _, M.App (M.Global (g, _), _), b) =>
             ((if not (isSome (stampOf g)) then ()
-              else (push (callVars, g, x); if takenSum x then () else no g));
+              else
+                (push (callVars, g, x);
+                 if takenSum x then called (g, false) else (push (wholeVars, g, x); called (g, true))));
              visit own b)
         | M.Let (_, _, _, b) => visit own b
-        | M.Fun (fs, b) => (List.app (fn f => visit NONE (#body f)) fs; visit own b)
+        | M.Fun (fs, b) =>
+            let val outer = !inTop
+            in inTop := false; List.app (fn f => visit NONE (#body f)) fs; inTop := outer; visit own b end
         | M.Join (_, _, jb, sc) => (visit own jb; visit own sc)
         | M.JoinRec (_, _, jb, sc) => (visit own jb; visit own sc)
         | M.If (_, a, c) => (visit own a; visit own c)
@@ -334,38 +374,43 @@ struct
                  if isSome (stampOf g) andalso stampOf g = stampOf f then (push (tails, g, f); push (tailsOf, f, g))
                  else (no f; if isSome (stampOf g) then no g else ())
              | (SOME f, _) => no f
-             | (NONE, M.App (M.Global (g, _), _)) => if isSome (stampOf g) then no g else ()
+             | (NONE, M.App (M.Global (g, _), _)) =>
+                 if not (isSome (stampOf g)) then ()
+                 else if !inTop then no g
+                 else called (g, true)
              | (NONE, _) => ())
         | M.Mark (_, a) => visit own a
         | M.Case (_, arms, d) => List.app (visit own) (M.caseExps (arms, d))
         | M.Jump _ => ()
         | M.Raise _ => ()
       val () =
-        List.app (fn M.Val (_, _, e) => visit NONE e
-                   | M.Funs fs => List.app (fn f => visit (if isSome (stampOf (#name f)) then SOME (#name f) else NONE) (#body f)) fs
-                   | M.Do (_, e) => visit NONE e) p
-      (* a candidate that cannot be makes none of those it tail calls, nor
-         of those that tail call it *)
+        List.app (fn M.Val (_, _, e) => (inTop := true; visit NONE e)
+                   | M.Funs fs => (inTop := false; List.app (fn f => visit (if isSome (stampOf (#name f)) then SOME (#name f) else NONE) (#body f)) fs)
+                   | M.Do (_, e) => (inTop := true; visit NONE e)) p
+      (* a candidate that cannot be makes none of those that tail call it
+         and would return as it does: a tail call of it from one that
+         returns otherwise is made a call *)
       fun spread [] = ()
         | spread (g :: rest) =
-            let
-              val next = (case StampTable.find (tails, g) of SOME fs => fs | NONE => [])
-                         @ (case StampTable.find (tailsOf, g) of SOME hs => hs | NONE => [])
-              val fresh = List.filter (fn h => not (isSome (StampTable.find (bad, h)))) next
-            in
-              List.app no fresh; spread (fresh @ rest)
-            end
-      val badNow = ref []
-      val () = List.app (fn M.Funs fs => List.app (fn f => if isSome (StampTable.find (bad, #name f)) then badNow := #name f :: !badNow else ()) fs
-                          | _ => ()) p
-      val () = spread (!badNow)
-      val found =
-        List.foldl (fn (M.Funs fs, acc) =>
-                         List.foldl (fn (f, acc) =>
-                                       case StampTable.find (cands, #name f) of
-                                         SOME (stamp, w) => if isSome (StampTable.find (bad, #name f)) then acc else (#name f, stamp, w) :: acc
-                                       | NONE => acc) acc fs
-                     | (_, acc) => acc) [] p
+            let val fresh = List.filter (fn h => not (has (bad, h))) (getOpt (StampTable.find (tails, g), []))
+            in List.app no fresh; spread (fresh @ rest) end
+      val () = spread (List.filter (fn g => has (bad, g)) candList)
+      (* nor one more than a quarter of whose calls make the value after
+         the call, the tail calls of it from those that cannot be among
+         them; which may make more such tail calls: until none is left *)
+      fun over g =
+        let
+          val (n, e) = getOpt (StampTable.find (calls, g), (0, 0))
+          val u = List.length (List.filter (fn f => has (bad, f)) (getOpt (StampTable.find (tails, g), [])))
+        in 4 * (e + u) > n + u end
+      fun settle () =
+        case List.filter (fn g => not (has (bad, g)) andalso over g) candList of
+          [] => ()
+        | newly => (List.app no newly; spread newly; settle ())
+      val () = settle ()
+      (* the functions chosen, in the order of the program *)
+      val found = List.mapPartial (fn g => if has (bad, g) then NONE
+                                           else Option.map (fn (stamp, w) => (g, stamp, w)) (StampTable.find (cands, g))) candList
       val chosen : unit StampTable.table = StampTable.table 64
       val () = List.app (fn (g, _, _) => StampTable.insert (chosen, g, ())) found
       (* Of a function chosen, each constructor that boxes its argument,
@@ -437,6 +482,9 @@ struct
       sumNest := List.foldl (fn ((g, _, _), m) => nests (g, m)) IntMap.empty found;
       sumWidths := List.foldl (fn ((g, _, w), m) => IntMap.insert (m, g, List.foldl (fn ((_, k), w) => Int.max (k, w)) w (nestOf g)))
                               IntMap.empty found;
+      rebuildCalls := StampTable.table 64;
+      List.app (fn (g, _, _) => List.app (fn x => StampTable.insert (!rebuildCalls, x, ())) (getOpt (StampTable.find (wholeVars, g), [])))
+               found;
       sumFuns := List.foldl (fn ((g, stamp, _), m) => IntMap.insert (m, g, stamp)) IntMap.empty found;
       (* each datatype's globals, as many as the widest of its functions
          fills *)
@@ -448,7 +496,7 @@ struct
                           SOME gs => if List.length gs >= w then m
                                      else IntMap.insert (m, stamp, gs @ List.tabulate (w - List.length gs, fn _ => Stamp.fresh ()))
                         | NONE => IntMap.insert (m, stamp, List.tabulate (w, fn _ => Stamp.fresh ()))
-                      end) IntMap.empty (List.rev found)
+                      end) IntMap.empty found
     end
 
   fun findSlotFuns (p : M.program) : unit =
@@ -579,15 +627,20 @@ struct
       fun all n = List.tabulate (n, fn i => i)
       (* and of a datatype's, how many of its first fields: those its
          deconstructions read, of the widest -- a nested tuple's fields
-         where one takes it apart *)
+         where one takes it apart, every one the function fills where a
+         call makes the value *)
+      fun place (stamp, k) = if k > sumPlacesOf stamp then sumPlaces := IntMap.insert (!sumPlaces, stamp, k) else ()
       fun reads (x, g, stamp) =
         let
           val r0 = getOpt (StampTable.find (!sumRead, x), 0)
-          val r = List.foldl (fn ((_, tag), r) => case nestTag (g, tag) of SOME k => Int.max (k, r) | NONE => r)
-                             r0 (getOpt (StampTable.find (!deconOf, x), []))
+          val r =
+            if isSome (StampTable.find (!rebuildCalls, x)) then widthOf g
+            else List.foldl (fn ((_, tag), r) => case nestTag (g, tag) of SOME k => Int.max (k, r) | NONE => r)
+                            r0 (getOpt (StampTable.find (!deconOf, x), []))
           val () = if r <> r0 then StampTable.insert (!sumRead, x, r) else ()
-          val k = Int.min (r, List.length (sumsOf stamp))
-        in if k > sumPlacesOf stamp then sumPlaces := IntMap.insert (!sumPlaces, stamp, k) else () end
+        in place (stamp, Int.min (r, List.length (sumsOf stamp))) end
+      (* the datatype the function walked returns in globals, if it does *)
+      val sumOwn : int option ref = ref NONE
       fun callIn (own : int option) e =
         case e of
           M.Let (x, _, M.App (M.Global (g, _), _), b) =>
@@ -596,7 +649,12 @@ struct
               | NONE => (case IntMap.find (!sumFuns, g) of SOME stamp => reads (x, g, stamp) | NONE => ()));
              callIn own b)
         | M.Let (_, _, _, b) => callIn own b
-        | M.Fun (fs, b) => (List.app (fn f => callIn (IntMap.find (!slotFuns, #name f)) (#body f)) fs; callIn own b)
+        | M.Fun (fs, b) =>
+            let val outer = !sumOwn
+            in
+              sumOwn := NONE; List.app (fn f => callIn (IntMap.find (!slotFuns, #name f)) (#body f)) fs;
+              sumOwn := outer; callIn own b
+            end
         | M.Join (_, _, jb, sc) => (callIn own jb; callIn own sc)
         | M.JoinRec (_, _, jb, sc) => (callIn own jb; callIn own sc)
         | M.If (_, t, f) => (callIn own t; callIn own f)
@@ -604,7 +662,12 @@ struct
         | M.Return (M.App (M.Global (g, _), _)) =>
             (case IntMap.find (!slotFuns, g) of
                SOME n => if own = SOME n then () else need (n, all n)
-             | NONE => ())
+             | NONE =>
+                 (* from one that returns otherwise: a call, which makes the
+                    value from every place the callee fills *)
+                 case IntMap.find (!sumFuns, g) of
+                   SOME stamp => if !sumOwn = SOME stamp then () else place (stamp, widthOf g)
+                 | NONE => ())
         | M.Mark (_, a) => callIn own a
         | M.Case (_, arms, d) => List.app (callIn own) (M.caseExps (arms, d))
         | M.Jump _ => ()
@@ -612,12 +675,13 @@ struct
         | M.Return _ => ()
     in
       sumFuns := IntMap.empty; sumGlobals := IntMap.empty; sumPlaces := IntMap.empty;
-      sumNest := IntMap.empty; sumWidths := IntMap.empty;
+      sumNest := IntMap.empty; sumWidths := IntMap.empty; rebuildCalls := StampTable.table 1;
       if !resultsOn then findSumFuns (p, asValue) else ();
       slotNeeded := IntMap.empty;
-      List.app (fn M.Val (_, _, e) => callIn NONE e
-                 | M.Funs fs => List.app (fn f => callIn (IntMap.find (!slotFuns, #name f)) (#body f)) fs
-                 | M.Do (_, e) => callIn NONE e) p
+      List.app (fn M.Val (_, _, e) => (sumOwn := NONE; callIn NONE e)
+                 | M.Funs fs => List.app (fn f => (sumOwn := IntMap.find (!sumFuns, #name f);
+                                                   callIn (IntMap.find (!slotFuns, #name f)) (#body f))) fs
+                 | M.Do (_, e) => (sumOwn := NONE; callIn NONE e)) p
     end
 
 end
