@@ -355,6 +355,284 @@
     }
    ]
   },
+  "GALOIS": {
+   "doc": "Galois group computation (Allombert weakly-super-solvable `galoisinit`,\nStauduhar `polgalois` \\+ `galdata`/`galpol` readers), group structure,\ncharacter tables, Artin resolvents, fixed fields, and subgroup/subfield\nlattices.\n\n**Equivalents** PARI/GP `galoisinit`, `polgalois`, `galoisidentify`,\n`galoisgetgroup`, `galoisgetname`, `galoisgetpol`, `galoisisabelian`,\n`galoisisnormal`, `galoisorder`, `galoisconjclasses`, `galoischartable`,\n`galoischarpoly`, `galoischardet`, `galoissubgroups`, `galoissubfields`,\n`galoisfixedfield`, `galoispermtopol`, `galoissplittinginit`,\n`galoissubcyclo`, `galoisexport`, `nfresolvent`.\n\n",
+   "page": "sig/GALOIS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Galois group handle for a weakly-super-solvable Galois extension (`galoisinit`).\n\n",
+     "page": "sig/GALOIS.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "subgroup",
+     "spec": "type subgroup = {\n  gens : Perm.t list,\n  orders : int list\n}",
+     "doc": "Subgroup represented by generators and relative orders.\n\n",
+     "page": "sig/GALOIS.md#type-subgroup"
+    },
+    {
+     "kind": "type",
+     "name": "group_id",
+     "spec": "type group_id = {\n  order : int,\n  sign : int,\n  index : int,\n  name : string\n}",
+     "doc": "Transitive group identification `(order, signature, indexInDeg, name)`.\n\n",
+     "page": "sig/GALOIS.md#type-group_id"
+    },
+    {
+     "kind": "type",
+     "name": "char_table",
+     "spec": "type char_table = {\n  conjClasses : Perm.t list list,\n  table : ComplexBall.t vector vector\n}",
+     "doc": "Character table of finite group `G`: conjugacy class sizes and character values (as cyclotomic polynomials or `ComplexBall.t`).\n\n",
+     "page": "sig/GALOIS.md#type-char_table"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : IntPoly.t * IntInf.int option -> t option",
+     "doc": "`init (poly, primeOpt)` computes the Galois group `t` of Galois polynomial `poly` via Allombert's p-adic algorithm.\n\nReturns `NONE` if `poly` is not Galois over `Q` or not weakly super-solvable.\n\n**Equivalents** PARI/GP `galoisinit`.\n\n",
+     "page": "sig/GALOIS.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "splittingInit",
+     "spec": "val splittingInit : IntPoly.t * int option -> t",
+     "doc": "`splittingInit (poly, degBoundOpt)` computes the Galois group of the splitting field of arbitrary irreducible `poly`.\n\n**Equivalents** PARI/GP `galoissplittinginit`.\n\n",
+     "page": "sig/GALOIS.md#val-splittinginit"
+    },
+    {
+     "kind": "val",
+     "name": "polGalois",
+     "spec": "val polGalois : MathData.config * IntPoly.t -> group_id",
+     "doc": "`polGalois (dataCfg, poly)` identifies the Galois group of irreducible `poly` (built-in for `deg <= 7`, `galdata` for `8 <= deg <= 11`).\n\n**Equivalents** PARI/GP `polgalois`.\n\n",
+     "page": "sig/GALOIS.md#val-polgalois"
+    },
+    {
+     "kind": "val",
+     "name": "identify",
+     "spec": "val identify : t -> int * int",
+     "doc": "`identify g` returns the GAP/PARI abstract group ID `(order, index)` of `g`.\n\n**Equivalents** PARI/GP `galoisidentify`.\n\n",
+     "page": "sig/GALOIS.md#val-identify"
+    },
+    {
+     "kind": "val",
+     "name": "getGroup",
+     "spec": "val getGroup : MathData.config * int * int -> Perm.t list",
+     "doc": "`getGroup (dataCfg, order, index)` retrieves generators of abstract group `(order, index)` from `galpol`.\n\n**Equivalents** PARI/GP `galoisgetgroup`.\n\n",
+     "page": "sig/GALOIS.md#val-getgroup"
+    },
+    {
+     "kind": "val",
+     "name": "getName",
+     "spec": "val getName : MathData.config * int * int -> string",
+     "doc": "`getName (dataCfg, order, index)` returns the human-readable name of group `(order, index)` from `galpol`.\n\n**Equivalents** PARI/GP `galoisgetname`.\n\n",
+     "page": "sig/GALOIS.md#val-getname"
+    },
+    {
+     "kind": "val",
+     "name": "getPol",
+     "spec": "val getPol : MathData.config * int * int * int option -> IntPoly.t",
+     "doc": "`getPol (dataCfg, order, index, subIndexOpt)` returns a realization polynomial for group `(order, index)` from `galpol`.\n\n**Equivalents** PARI/GP `galoisgetpol`.\n\n",
+     "page": "sig/GALOIS.md#val-getpol"
+    },
+    {
+     "kind": "val",
+     "name": "group",
+     "spec": "val group : t -> Perm.t list",
+     "doc": "`group g` returns the list of permutation elements of `g`.\n\n**Equivalents** PARI/GP `.group`, `.gen`, `.orders`.\n\n",
+     "page": "sig/GALOIS.md#val-group"
+    },
+    {
+     "kind": "val",
+     "name": "order",
+     "spec": "val order : t -> int",
+     "doc": "`order g` returns `|g|`.\n\n**Equivalents** PARI/GP `galoisorder`.\n\n",
+     "page": "sig/GALOIS.md#val-order"
+    },
+    {
+     "kind": "val",
+     "name": "isAbelian",
+     "spec": "val isAbelian : t -> bool",
+     "doc": "`isAbelian g` tests whether `g` is abelian.\n\n**Equivalents** PARI/GP `galoisisabelian`.\n\n",
+     "page": "sig/GALOIS.md#val-isabelian"
+    },
+    {
+     "kind": "val",
+     "name": "isNormal",
+     "spec": "val isNormal : t * subgroup -> bool",
+     "doc": "`isNormal (g, sub)` tests whether subgroup `sub` is normal in `g`.\n\n**Equivalents** PARI/GP `galoisisnormal`.\n\n",
+     "page": "sig/GALOIS.md#val-isnormal"
+    },
+    {
+     "kind": "val",
+     "name": "conjClasses",
+     "spec": "val conjClasses : t -> Perm.t list list",
+     "doc": "`conjClasses g` partitions `g` into conjugacy classes.\n\n**Equivalents** PARI/GP `galoisconjclasses`.\n\n",
+     "page": "sig/GALOIS.md#val-conjclasses"
+    },
+    {
+     "kind": "val",
+     "name": "charTable",
+     "spec": "val charTable : int -> t -> char_table",
+     "doc": "`charTable prec g` computes the complex character table of `g` at `prec` bits.\n\n**Equivalents** PARI/GP `galoischartable`.\n\n",
+     "page": "sig/GALOIS.md#val-chartable"
+    },
+    {
+     "kind": "val",
+     "name": "charPoly",
+     "spec": "val charPoly : int -> t * ComplexBall.t vector * Perm.t -> ComplexBall.t PolyCtx.poly",
+     "doc": "`charPoly prec (g, chi, elem)` computes the characteristic polynomial of `elem` in representation with character `chi`.\n\n**Equivalents** PARI/GP `galoischarpoly`.\n\n",
+     "page": "sig/GALOIS.md#val-charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "charDet",
+     "spec": "val charDet : int -> t * ComplexBall.t vector -> ComplexBall.t vector",
+     "doc": "`charDet prec (g, chi)` computes the determinant 1-dimensional character `det(chi)`.\n\n**Equivalents** PARI/GP `galoischardet`.\n\n",
+     "page": "sig/GALOIS.md#val-chardet"
+    },
+    {
+     "kind": "val",
+     "name": "subgroups",
+     "spec": "val subgroups : t -> subgroup list",
+     "doc": "`subgroups g` enumerates all subgroups of `g`.\n\n**Equivalents** PARI/GP `galoissubgroups`.\n\n",
+     "page": "sig/GALOIS.md#val-subgroups"
+    },
+    {
+     "kind": "val",
+     "name": "fixedField",
+     "spec": "val fixedField : t * subgroup -> IntPoly.t * RatPoly.t",
+     "doc": "`fixedField (g, sub)` computes a defining polynomial and embedding of the fixed field `K^sub`.\n\n**Equivalents** PARI/GP `galoisfixedfield`.\n\n",
+     "page": "sig/GALOIS.md#val-fixedfield"
+    },
+    {
+     "kind": "val",
+     "name": "subfields",
+     "spec": "val subfields : t -> (IntPoly.t * RatPoly.t) list",
+     "doc": "`subfields g` returns defining polynomials and embeddings of all subfields of `K`.\n\n**Equivalents** PARI/GP `galoissubfields`.\n\n",
+     "page": "sig/GALOIS.md#val-subfields"
+    },
+    {
+     "kind": "val",
+     "name": "permToPol",
+     "spec": "val permToPol : t * Perm.t -> RatPoly.t",
+     "doc": "`permToPol (g, perm)` converts Galois permutation `perm` into the corresponding automorphism polynomial in `Q[x]`.\n\n**Equivalents** PARI/GP `galoispermtopol`.\n\n",
+     "page": "sig/GALOIS.md#val-permtopol"
+    },
+    {
+     "kind": "val",
+     "name": "subcyclo",
+     "spec": "val subcyclo : ZnStar.group * AbelianGroup.subgroup -> IntPoly.t",
+     "doc": "`subcyclo (znGroup, subgroup)` constructs the fixed subfield of `Q(zeta_n)` for subgroup `H <= (Z/nZ)^*`.\n\n**Equivalents** PARI/GP `galoissubcyclo`.\n\n",
+     "page": "sig/GALOIS.md#val-subcyclo"
+    },
+    {
+     "kind": "val",
+     "name": "export",
+     "spec": "val export : t * string -> string",
+     "doc": "`export (g, format)` exports `g` as a GAP (`\"gap\"`) or Magma (`\"magma\"`) permutation group string.\n\n**Equivalents** PARI/GP `galoisexport`.\n\n",
+     "page": "sig/GALOIS.md#val-export"
+    },
+    {
+     "kind": "val",
+     "name": "nfResolvent",
+     "spec": "val nfResolvent : IntPoly.t * int -> IntPoly.t",
+     "doc": "`nfResolvent (poly, invariantSpec)` computes a Galois resolvent polynomial of `poly` (Stauduhar/absolute resolvents).\n\n**Equivalents** PARI/GP `nfresolvent`.\n\n",
+     "page": "sig/GALOIS.md#val-nfresolvent"
+    }
+   ]
+  },
+  "GCHAR": {
+   "doc": "Hecke Grossencharacters over number fields (`gchar*`): initialization,\nevaluation on ideals and elements, conductors, algebraic Grossencharacters,\nlocal components, and discrete logarithms.\n\n**Equivalents** PARI/GP `gcharinit`, `gchareval`, `gcharconductor`,\n`gcharalgebraic`, `gcharisalgebraic`, `gcharlocal`, `gcharlog`,\n`gcharduallog`, `gcharidentify`, `gcharnewprec`.\n\n",
+   "page": "sig/GCHAR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Precomputed Grossencharacter group structure for modulus `m` over `Bnf.t`.\n\n",
+     "page": "sig/GCHAR.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "chi",
+     "spec": "type chi",
+     "doc": "Grossencharacter specified by discrete and continuous frequency coordinates.\n\n",
+     "page": "sig/GCHAR.md#type-chi"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : int -> Bnf.t * Ideal.modulus -> t",
+     "doc": "`init prec (baseBnf, modl)` initializes the space of Grossencharacters of modulus `modl` at `prec` bits.\n\n**Equivalents** PARI/GP `gcharinit`.\n\n",
+     "page": "sig/GCHAR.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "newPrec",
+     "spec": "val newPrec : t * int -> t",
+     "doc": "`newPrec (gc, prec)` recomputes real/complex precision data of `gc` to `prec` bits.\n\n**Equivalents** PARI/GP `gcharnewprec`.\n\n",
+     "page": "sig/GCHAR.md#val-newprec"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : int -> t * chi * Ideal.t -> ComplexBall.t",
+     "doc": "`eval prec (gc, c, idl)` evaluates Grossencharacter `c` at fractional ideal `idl` coprime to the modulus.\n\n**Equivalents** PARI/GP `gchareval`.\n\n",
+     "page": "sig/GCHAR.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "conductor",
+     "spec": "val conductor : t * chi -> Ideal.t",
+     "doc": "`conductor (gc, c)` computes the minimal finite ideal conductor of `c`.\n\n**Equivalents** PARI/GP `gcharconductor`.\n\n",
+     "page": "sig/GCHAR.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "algebraic",
+     "spec": "val algebraic : t * int vector * IntInf.int list -> chi",
+     "doc": "`algebraic (gc, infType, finitePart)` constructs an algebraic Grossencharacter (type `A_0`) with prescribed infinity type.\n\n**Equivalents** PARI/GP `gcharalgebraic`.\n\n",
+     "page": "sig/GCHAR.md#val-algebraic"
+    },
+    {
+     "kind": "val",
+     "name": "isAlgebraic",
+     "spec": "val isAlgebraic : t * chi -> int vector option",
+     "doc": "`isAlgebraic (gc, c)` tests whether `c` is algebraic (type `A_0`) and returns its infinity weights if so.\n\n**Equivalents** PARI/GP `gcharisalgebraic`.\n\n",
+     "page": "sig/GCHAR.md#val-isalgebraic"
+    },
+    {
+     "kind": "val",
+     "name": "localComponent",
+     "spec": "val localComponent : int -> t * chi * Nf.prime_ideal * Nf.elt -> ComplexBall.t",
+     "doc": "`localComponent prec (gc, c, pr, x)` evaluates the local character `c_pr(x)` at prime `pr`.\n\n**Equivalents** PARI/GP `gcharlocal`.\n\n",
+     "page": "sig/GCHAR.md#val-localcomponent"
+    },
+    {
+     "kind": "val",
+     "name": "log",
+     "spec": "val log : int -> t * Ideal.t -> RealBall.t vector",
+     "doc": "`log prec (gc, idl)` computes the dual basis coordinates of `idl` in the Grossencharacter lattice.\n\n**Equivalents** PARI/GP `gcharlog`.\n\n",
+     "page": "sig/GCHAR.md#val-log"
+    },
+    {
+     "kind": "val",
+     "name": "dualLog",
+     "spec": "val dualLog : int -> t * chi -> RealBall.t vector",
+     "doc": "`dualLog prec (gc, c)` extracts the character coordinates of `c` in `gc`.\n\n**Equivalents** PARI/GP `gcharduallog`.\n\n",
+     "page": "sig/GCHAR.md#val-duallog"
+    },
+    {
+     "kind": "val",
+     "name": "identify",
+     "spec": "val identify : int -> t * chi -> RealBall.t vector",
+     "doc": "`identify prec (gc, c)` identifies a Grossencharacter in canonical generator coordinates.\n\n**Equivalents** PARI/GP `gcharidentify`.\n\n",
+     "page": "sig/GCHAR.md#val-identify"
+    }
+   ]
+  },
   "IDEAL": {
    "doc": "Fractional and integral ideals of `O_K`: HNF and two-element forms,\narithmetic, prime decomposition, CRT, `(O_K / I)^*`, Galois inertia, and\nenumeration.\n\nSupports ideal HNF/two-element representations, Dedekind-Kummer and\nBuchmann-Lenstra prime decomposition (`idealprimedec`), ideal factorization,\nChinese remainder theorem, ray-modulus unit groups `(O_K / m)^*` (`idealstar`\n/ `ideallog`), principal units, Frobenius and higher ramification groups, LLL\nreduction, and bounded-norm enumeration.\n\n**Equivalents** PARI/GP `idealhnf`, `idealtwoelt`, `idealfromgens`, `nfisideal`,\n`idealadd`, `idealaddtoone`, `idealmul`, `idealdiv`, `idealinv`, `idealpow`,\n`idealintersect`, `idealnorm`, `idealnumden`, `idealval`, `idealcoprime`,\n`idealchinese`, `idealappr`, `idealprimedec`, `idealfactor`,\n`idealfactorback`, `idealismaximal`, `idealispower`, `idealmin`, `idealred`,\n`idealredmodpower`, `idealstar`, `ideallog`, `idealprincipalunits`,\n`idealfrobenius`, `idealramgroups`, `ideallist`, `ideallistarch`,\n`idealdown`.\n\n",
    "page": "sig/IDEAL.md",
@@ -1179,6 +1457,47 @@
     }
    ]
   },
+  "NF_TABLES": {
+   "doc": "Number field enumeration (`nflist` with `nflistdata`/`nftables` readers) and\ncyclotomic Iwasawa invariants (`subcyclohminus`, `subcycloiwasawa`,\n`subcyclopclgp`).\n\n**Equivalents** PARI/GP `nflist`, `subcyclohminus`, `subcycloiwasawa`,\n`subcyclopclgp`.\n\n",
+   "page": "sig/NF_TABLES.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "list_query",
+     "spec": "type list_query = {\n  groupName : string,\n  discMin : IntInf.int,\n  discMax : IntInf.int,\n  onlyReal : bool option,\n  dataCfg : MathData.config\n}",
+     "doc": "Specification for enumerating number fields of given Galois group and discriminant range (`nflist`).\n\n",
+     "page": "sig/NF_TABLES.md#type-list_query"
+    },
+    {
+     "kind": "val",
+     "name": "nfList",
+     "spec": "val nfList : list_query -> IntPoly.t list",
+     "doc": "`nfList query` enumerates defining polynomials of all number fields matching `query`.\n\n**Equivalents** PARI/GP `nflist`.\n\n",
+     "page": "sig/NF_TABLES.md#val-nflist"
+    },
+    {
+     "kind": "val",
+     "name": "subcycloHMinus",
+     "spec": "val subcycloHMinus : IntInf.int * AbelianGroup.subgroup -> IntInf.int",
+     "doc": "`subcycloHMinus (n, sub)` computes the relative class number `h^-` of the imaginary subfield of `Q(zeta_n)` fixed by `sub`.\n\n**Equivalents** PARI/GP `subcyclohminus`.\n\n",
+     "page": "sig/NF_TABLES.md#val-subcyclohminus"
+    },
+    {
+     "kind": "val",
+     "name": "subcycloIwasawa",
+     "spec": "val subcycloIwasawa : IntInf.int * IntInf.int * AbelianGroup.subgroup -> {lambda : int, mu : int, nu : int}",
+     "doc": "`subcycloIwasawa (p, conductor, sub)` computes the Iwasawa invariants `(lambda, mu, nu)` of the cyclotomic `Z_p`\\-extension of a subcyclotomic field.\n\n**Equivalents** PARI/GP `subcycloiwasawa`.\n\n",
+     "page": "sig/NF_TABLES.md#val-subcycloiwasawa"
+    },
+    {
+     "kind": "val",
+     "name": "subcycloPClGp",
+     "spec": "val subcycloPClGp : IntInf.int * IntInf.int * AbelianGroup.subgroup -> AbelianGroup.t",
+     "doc": "`subcycloPClGp (p, conductor, sub)` computes the `p`\\-part of the class group of an abelian subfield of `Q(zeta_conductor)`.\n\n**Equivalents** PARI/GP `subcyclopclgp`.\n\n",
+     "page": "sig/NF_TABLES.md#val-subcyclopclgp"
+    }
+   ]
+  },
   "QUAD_FIELD": {
    "doc": "Specialized quadratic number field operations: discriminants, fundamental\nunits, regulators, class groups via binary quadratic forms, Hilbert class\nfields, and ray class fields of quadratic fields.\n\n**Equivalents** PARI/GP `quaddisc`, `quadpoly`, `quadgen`, `quadunit`,\n`quadunitindex`, `quadunitnorm`, `quadregulator`, `quadclassunit`,\n`quadhilbert`, `quadray`.\n\n",
    "page": "sig/QUAD_FIELD.md",
@@ -1677,8 +1996,11 @@
  "structures": {
   "Bnf": "BNF",
   "Bnr": "BNR",
+  "GChar": "GCHAR",
+  "Galois": "GALOIS",
   "Ideal": "IDEAL",
   "Nf": "NF",
+  "NfTables": "NF_TABLES",
   "QuadField": "QUAD_FIELD",
   "Rnf": "RNF",
   "Thue": "THUE"

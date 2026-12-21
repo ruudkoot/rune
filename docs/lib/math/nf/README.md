@@ -68,6 +68,22 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
   and Rank-1 Stark units over totally real base fields (`classField`, `stark`,
   `starkUnit`), Hecke L-values `L(1, chi)` (`l1`), Artin root numbers
   (`rootNumber`), and Grunwald-Wang cyclic extensions (`grunwaldWang`).
+- [`Galois`](str/Galois.md) ([`GALOIS`](sig/GALOIS.md)): Galois group computation via Allombert's `p`\-adic
+  algorithm (`init`, `splittingInit`), Stauduhar transitive group
+  identification (`polGalois` for degrees 1-7 built-in and 8-11 via
+  `galdata`), `galpol` queries (`identify`, `getGroup`, `getName`, `getPol`),
+  group structure (`group`, `order`, `isAbelian`, `isNormal`, `conjClasses`),
+  Dixon complex character tables (`charTable`, `charPoly`, `charDet`),
+  subgroup and subfield lattices (`subgroups`, `fixedField`, `subfields`,
+  `permToPol`, `subcyclo`), GAP/Magma export (`export`), and resolvent
+  polynomials (`nfResolvent`).
+- [`GChar`](str/GChar.md) ([`GCHAR`](sig/GCHAR.md)): Hecke Grossencharacters over number fields (`init`,
+  `newPrec`, `eval`, `conductor`, `algebraic`, `isAlgebraic`,
+  `localComponent`, `log`, `dualLog`, `identify`).
+- [`NfTables`](str/NfTables.md) ([`NF_TABLES`](sig/NF_TABLES.md)): Number field enumeration by Galois group and
+  discriminant range (`nfList` with `nflistdata`/`nftables` readers and CFT
+  generation) and cyclotomic Iwasawa invariants (`subcycloHMinus`,
+  `subcycloIwasawa`, `subcycloPClGp`).
 
 \#\# Quick start
 
@@ -95,8 +111,11 @@ val sols = Thue.solve (th, IntInf.fromInt 1, NONE)
 | --- | --- |
 | [`BNF`](sig/BNF.md) | Buchmann's subexponential class group and fundamental unit group engine (`bnf`), unconditional GRH-free certification (`bnfcertify`), principal ideal testing, S-units, norm equations, and Dedekind zeta Dirichlet coefficients. |
 | [`BNR`](sig/BNR.md) | Ray class groups and computational Class Field Theory (`bnr`): conductors, class numbers, discriminant enumeration, Kummer &amp; Stark class-field construction, Hecke L-values `L(1, chi)`, root numbers, Stark units, and Grunwald-Wang extensions. |
+| [`GALOIS`](sig/GALOIS.md) | Galois group computation (Allombert weakly-super-solvable `galoisinit`, Stauduhar `polgalois` \+ `galdata`/`galpol` readers), group structure, character tables, Artin resolvents, fixed fields, and subgroup/subfield lattices. |
+| [`GCHAR`](sig/GCHAR.md) | Hecke Grossencharacters over number fields (`gchar*`): initialization, evaluation on ideals and elements, conductors, algebraic Grossencharacters, local components, and discrete logarithms. |
 | [`IDEAL`](sig/IDEAL.md) | Fractional and integral ideals of `O_K`: HNF and two-element forms, arithmetic, prime decomposition, CRT, `(O_K / I)^*`, Galois inertia, and enumeration. |
 | [`NF`](sig/NF.md) | Algebraic number fields `K = Q[x]/(T(x))`: maximal orders, discriminants, `polred*` reduction, element arithmetic, `modpr`, factoring, and subfields. |
+| [`NF_TABLES`](sig/NF_TABLES.md) | Number field enumeration (`nflist` with `nflistdata`/`nftables` readers) and cyclotomic Iwasawa invariants (`subcyclohminus`, `subcycloiwasawa`, `subcyclopclgp`). |
 | [`QUAD_FIELD`](sig/QUAD_FIELD.md) | Specialized quadratic number field operations: discriminants, fundamental units, regulators, class groups via binary quadratic forms, Hilbert class fields, and ray class fields of quadratic fields. |
 | [`RNF`](sig/RNF.md) | Relative number field extensions `L / K` and Dedekind pseudo-matrices: HNF/SNF over `O_K`, pseudo-bases, Steinitz classes, relative discriminants, conductors, Kummer extensions, relative norm equations, and relative ideal arithmetic. |
 | [`THUE`](sig/THUE.md) | Thue Diophantine equation solver `F(x, y) = a` (`deg F >= 3`, irreducible) using Baker's linear forms in logarithms, Bilu-Hanrot reduction, LLL, and [`Bnf`](str/Bnf.md) unit/norm computations. |

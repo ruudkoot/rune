@@ -13,7 +13,10 @@ exports (signature NF, structure Nf,
          signature QUAD_FIELD, structure QuadField,
          signature THUE, structure Thue,
          signature RNF, structure Rnf,
-         signature BNR, structure Bnr)
+         signature BNR, structure Bnr,
+         signature GALOIS, structure Galois,
+         signature GCHAR, structure GChar,
+         signature NF_TABLES, structure NfTables)
 annotate "demand" in
   nf_sig.sml
   nf.sml
@@ -29,4 +32,10 @@ annotate "demand" in
   rnf.sml
   bnr_sig.sml
   bnr.sml
+  galois_sig.sml
+  galois.sml
+  gchar_sig.sml
+  gchar.sml
+  nf_tables_sig.sml
+  nf_tables.sml
 end

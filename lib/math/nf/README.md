@@ -70,6 +70,22 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
   and Rank-1 Stark units over totally real base fields (`classField`, `stark`,
   `starkUnit`), Hecke L-values `L(1, chi)` (`l1`), Artin root numbers
   (`rootNumber`), and Grunwald-Wang cyclic extensions (`grunwaldWang`).
+- `Galois` (`GALOIS`): Galois group computation via Allombert's `p`-adic
+  algorithm (`init`, `splittingInit`), Stauduhar transitive group
+  identification (`polGalois` for degrees 1-7 built-in and 8-11 via
+  `galdata`), `galpol` queries (`identify`, `getGroup`, `getName`, `getPol`),
+  group structure (`group`, `order`, `isAbelian`, `isNormal`, `conjClasses`),
+  Dixon complex character tables (`charTable`, `charPoly`, `charDet`),
+  subgroup and subfield lattices (`subgroups`, `fixedField`, `subfields`,
+  `permToPol`, `subcyclo`), GAP/Magma export (`export`), and resolvent
+  polynomials (`nfResolvent`).
+- `GChar` (`GCHAR`): Hecke Grossencharacters over number fields (`init`,
+  `newPrec`, `eval`, `conductor`, `algebraic`, `isAlgebraic`,
+  `localComponent`, `log`, `dualLog`, `identify`).
+- `NfTables` (`NF_TABLES`): Number field enumeration by Galois group and
+  discriminant range (`nfList` with `nflistdata`/`nftables` readers and CFT
+  generation) and cyclotomic Iwasawa invariants (`subcycloHMinus`,
+  `subcycloIwasawa`, `subcycloPClGp`).
 
 ## Quick start
 

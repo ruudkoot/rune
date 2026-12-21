@@ -16,8 +16,11 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`Bnf`](str/Bnf.md) | :> | [`BNF`](sig/BNF.md) |  |  | [lib/math/nf/bnf.sml](../../../../lib/math/nf/bnf.sml) |
 | [`Bnr`](str/Bnr.md) | :> | [`BNR`](sig/BNR.md) |  |  | [lib/math/nf/bnr.sml](../../../../lib/math/nf/bnr.sml) |
+| [`GChar`](str/GChar.md) | :> | [`GCHAR`](sig/GCHAR.md) |  |  | [lib/math/nf/gchar.sml](../../../../lib/math/nf/gchar.sml) |
+| [`Galois`](str/Galois.md) | :> | [`GALOIS`](sig/GALOIS.md) |  |  | [lib/math/nf/galois.sml](../../../../lib/math/nf/galois.sml) |
 | [`Ideal`](str/Ideal.md) | :> | [`IDEAL`](sig/IDEAL.md) |  |  | [lib/math/nf/ideal.sml](../../../../lib/math/nf/ideal.sml) |
 | [`Nf`](str/Nf.md) | :> | [`NF`](sig/NF.md) |  |  | [lib/math/nf/nf.sml](../../../../lib/math/nf/nf.sml) |
+| [`NfTables`](str/NfTables.md) | :> | [`NF_TABLES`](sig/NF_TABLES.md) |  |  | [lib/math/nf/nf\_tables.sml](../../../../lib/math/nf/nf_tables.sml) |
 | [`QuadField`](str/QuadField.md) | :> | [`QUAD_FIELD`](sig/QUAD_FIELD.md) |  |  | [lib/math/nf/quad\_field.sml](../../../../lib/math/nf/quad_field.sml) |
 | [`Rnf`](str/Rnf.md) | :> | [`RNF`](sig/RNF.md) |  |  | [lib/math/nf/rnf.sml](../../../../lib/math/nf/rnf.sml) |
 | [`Thue`](str/Thue.md) | :> | [`THUE`](sig/THUE.md) |  |  | [lib/math/nf/thue.sml](../../../../lib/math/nf/thue.sml) |
