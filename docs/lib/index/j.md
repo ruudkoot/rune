@@ -1,11 +1,13 @@
 # Index: J
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) **j** [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) **j** [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pi](pa-pi.md) [pj-pz](pj-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-ss](sf-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `j2000Jd` (val): [ASTRO_CONST](../astro/sig/ASTRO_CONST.md#val-j2000jd) (`astro`)
 - `j2000TDB` (val): [ASTRO_TIME](../astro/sig/ASTRO_TIME.md#val-j2000tdb) (`astro`)
 - `j2000TT` (val): [ASTRO_TIME](../astro/sig/ASTRO_TIME.md#val-j2000tt) (`astro`)
 - `Jaccard` (con): [GRAPH_COMMUNITY](../graph/sig/GRAPH_COMMUNITY.md#con-jaccard) (`graph`)
+- `jaccard` (val): [BIO_INTERVAL](../bio/sig/BIO_INTERVAL.md#val-jaccard) (`bio`)
+- `jaccard_stats` (type): [BIO_INTERVAL](../bio/sig/BIO_INTERVAL.md#type-jaccard_stats) (`bio`)
 - `jacobiP` (val): [REAL_INF](../realinf/sig/REAL_INF.md#val-jacobip) (`realinf`), [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-jacobip) (`realinf`)
 - `jacobiTheta` (val): [COMPLEX_INF](../realinf/sig/COMPLEX_INF.md#val-jacobitheta) (`realinf`), [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-jacobitheta) (`realinf`)
 - `JamesClarkXmlTest` (con): [XML](../xml/sig/XML.md#con-jamesclarkxmltest) (`xml`)
@@ -15,6 +17,7 @@
 - `japaneseEraOf` (val): [CALENDAR_SYSTEM](../calendar/sig/CALENDAR_SYSTEM.md#val-japaneseeraof) (`calendar`)
 - `jar` (type): [HTTP_COOKIE](../http/sig/HTTP_COOKIE.md#type-jar) (`http`)
 - `Java` (con): [LHA_FORMAT](../lha/sig/LHA_FORMAT.md#con-java) (`lha`)
+- `Jc69` (con): [BIO_PHYLO_INFER](../bio/sig/BIO_PHYLO_INFER.md#con-jc69) (`bio`)
 - `JDemodulate` (con): [FOL](../logic/sig/FOL.md#con-jdemodulate) (`logic`)
 - `JEqFactor` (con): [FOL](../logic/sig/FOL.md#con-jeqfactor) (`logic`)
 - `JEqResolution` (con): [FOL](../logic/sig/FOL.md#con-jeqresolution) (`logic`)
@@ -25,6 +28,7 @@
 - `JL` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-jl) (`unicode`)
 - `job` (type): [SCHEDULER](../test/runner/sig/SCHEDULER.md#type-job) (`test/runner`)
 - `johnsonApsp` (val): [GRAPH_PATH](../graph/sig/GRAPH_PATH.md#val-johnsonapsp) (`graph`)
+- `Join` (con): [BIO_GENBANK](../bio/sig/BIO_GENBANK.md#con-join) (`bio`)
 - `join` (val): [CL_SOURCE](../language/lisp/sig/CL_SOURCE.md#val-join) (`language/lisp`), [CORE_UNITS](../language/haskell/sig/CORE_UNITS.md#val-join) (`language/haskell`), [HS_LINT](../language/haskell/sig/HS_LINT.md#val-join) (`language/haskell`), [HS_SOURCE](../language/haskell/sig/HS_SOURCE.md#val-join) (`language/haskell`), [OPTION](../basis/sig/OPTION.md#val-join) (`basis`), [PL_SOURCE](../language/prolog/sig/PL_SOURCE.md#val-join) (`language/prolog`), [SCM_SOURCE](../language/scheme/sig/SCM_SOURCE.md#val-join) (`language/scheme`), [UDP](../net/sig/UDP.md#val-join) (`net`)
 - `Opt.join` (val): [NET_SYS](../basis/sig/NET_SYS.md#val-opt.join) (`basis`)
 - `join_kind` (type): [REL_PLAN](../relation/sig/REL_PLAN.md#type-join_kind) (`relation`), [SQLITE_SQL](../sqlite/sig/SQLITE_SQL.md#type-join_kind) (`sqlite`)
@@ -128,6 +132,7 @@
 - `jsonToXdm` (val): [XPATH_EVAL](../xpath/sig/XPATH_EVAL.md#val-jsontoxdm) (`xpath`)
 - `JSuperposition` (con): [FOL](../logic/sig/FOL.md#con-jsuperposition) (`logic`)
 - `JT` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-jt) (`unicode`)
+- `Jtt` (con): [BIO_PHYLO_INFER](../bio/sig/BIO_PHYLO_INFER.md#con-jtt) (`bio`)
 - `judge` (val): [EXPECTATIONS](../test/runner/sig/EXPECTATIONS.md#val-judge) (`test/runner`)
 - `Jul` (con): [DATE](../basis/sig/DATE.md#con-jul) (`basis`)
 - `Julian` (con): [CALENDAR_SYSTEM](../calendar/sig/CALENDAR_SYSTEM.md#con-julian) (`calendar`)

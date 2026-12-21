@@ -1,9 +1,10 @@
 # Index: Z
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) **z** [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pi](pa-pi.md) [pj-pz](pj-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-ss](sf-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) **z** [symbols](symbols.md)
 
 - `z_t` (type): [TENSOR](../tensor/sig/TENSOR.md#type-z_t) (`tensor`)
 - `ZapfDingbats` (con): [PDF_FONT](../pdf/sig/PDF_FONT.md#con-zapfdingbats) (`pdf`)
+- `Zappo` (con): [BIO_VIZ_THEME](../bio-viz/sig/BIO_VIZ_THEME.md#con-zappo) (`bio/viz`)
 - `zar` (val): [MONEY](../finance/sig/MONEY.md#val-zar) (`finance`)
 - `zAtValue` (val): [ASTRO_COSMO](../astro/sig/ASTRO_COSMO.md#val-zatvalue) (`astro`)
 - `ZEA` (con): [WCS](../astro/sig/WCS.md#con-zea) (`astro`)
@@ -65,6 +66,7 @@
 - `ZonedDateTime` (con): [YAML](../yaml/sig/YAML.md#con-zoneddatetime) (`yaml`)
 - `zonedDateTime` (val): [YAML_BUILD](../yaml/sig/YAML_BUILD.md#val-zoneddatetime) (`yaml`)
 - `zonk` (val): [HS_TYPES](../language/haskell/sig/HS_TYPES.md#val-zonk) (`language/haskell`)
+- `zoom_level` (type): [BIO_BIGWIG](../bio/sig/BIO_BIGWIG.md#type-zoom_level) (`bio`)
 - `ZPN` (con): [WCS](../astro/sig/WCS.md#con-zpn) (`astro`)
 - `zrel` (type): [REL_IVM](../relation/sig/REL_IVM.md#type-zrel) (`relation`)
 - `ZScale` (con): [ASTRO_IMAGE](../astro-plot/sig/ASTRO_IMAGE.md#con-zscale) (`astro/plot`)

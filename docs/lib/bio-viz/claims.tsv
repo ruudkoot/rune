@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+BIO_VIZ_PHYLO	signature			required	declared	lib/bio/viz/bio_viz_phylo_sig.sml
+BIO_VIZ_PLOT	signature			required	declared	lib/bio/viz/bio_viz_plot_sig.sml
+BIO_VIZ_THEME	signature			required	declared	lib/bio/viz/bio_viz_theme_sig.sml
+BIO_VIZ_TRACK	signature			required	declared	lib/bio/viz/bio_viz_track_sig.sml
+BioVizPhylo	structure	BIO_VIZ_PHYLO		required	claimed	lib/bio/viz/bio_viz_phylo.sml
+BioVizPlot	structure	BIO_VIZ_PLOT		required	claimed	lib/bio/viz/bio_viz_plot.sml
+BioVizTheme	structure	BIO_VIZ_THEME		required	claimed	lib/bio/viz/bio_viz_theme.sml
+BioVizTrack	structure	BIO_VIZ_TRACK		required	claimed	lib/bio/viz/bio_viz_track.sml

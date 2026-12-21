@@ -1,0 +1,42 @@
+# structure BioPopGen
+
+[Bioinformatics](../README.md) &rsaquo; Science and engineering &rsaquo; [Structures](../structures.md) &rsaquo; **BioPopGen**
+
+|  |  |
+| --- | --- |
+| Signature | [`BIO_POPGEN`](../sig/BIO_POPGEN.md) |
+| Status | required |
+| Members | 14 |
+| Tests | not listed |
+| Source | [lib/bio/bio\_popgen.sml](../../../../lib/bio/bio_popgen.sml) |
+
+## Synopsis
+
+```sml
+structure BioPopGen :> BIO_POPGEN
+```
+
+## Members
+
+What each means is on [`BIO_POPGEN`](../sig/BIO_POPGEN.md); the types are this structure's own.
+
+|  | Member | Is |
+| --- | --- | --- |
+| type | [`diversity_stats`](../sig/BIO_POPGEN.md#type-diversity_stats) | `{pi : real, piPerSite : real, region : BioCoord.region, sampleChromosomes : int, segregatingSites : int, tajimasD : real option, wattersonTheta : real}` |
+| type | [`fst_result`](../sig/BIO_POPGEN.md#type-fst_result) | `{hudson : real, sitesUsed : int, weirCockerham : real}` |
+| type | [`gwas_hit`](../sig/BIO_POPGEN.md#type-gwas_hit) | `{beta : real, chrom : string, id : string option, maf : real, nSamples : int, negLog10P : real, pValue : real, pos : BioCoord.pos, se : real, stat : real}` |
+| type | [`ld_result`](../sig/BIO_POPGEN.md#type-ld_result) | `{d : real, dPrime : real, nGametes : int, rSquared : real}` |
+| type | [`site_stats`](../sig/BIO_POPGEN.md#type-site_stats) | `{alleleCounts : int vector, alleleFreqs : real vector, calledChromosomes : int, calledSamples : int, chrom : string, expectedHet : real, hwePValue : real option, maf : real, observedHet : real, pos : BioCoord.pos}` |
+| val | [`diversity`](../sig/BIO_POPGEN.md#val-diversity) | `{records : {altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector} list, region : BioCoord.region} -> diversity_stats` |
+| val | [`fst`](../sig/BIO_POPGEN.md#val-fst) | `{pop1Samples : int list, pop2Samples : int list} -> {altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector} list -> fst_result` |
+| val | [`genomicInflationLambda`](../sig/BIO_POPGEN.md#val-genomicinflationlambda) | `real vector -> real` |
+| val | [`gwasCaseControl`](../sig/BIO_POPGEN.md#val-gwascasecontrol) | `{cases : bool option vector, minMaf : real} -> {altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector} list -> gwas_hit list` |
+| val | [`gwasQuantitative`](../sig/BIO_POPGEN.md#val-gwasquantitative) | `{minMaf : real, phenotypes : real option vector} -> {altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector} list -> gwas_hit list` |
+| val | [`hweExact`](../sig/BIO_POPGEN.md#val-hweexact) | `{het : int, homAlt : int, homRef : int} -> real` |
+| val | [`linkageDisequilibrium`](../sig/BIO_POPGEN.md#val-linkagedisequilibrium) | `{altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector} * {altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector} -> ld_result option` |
+| val | [`siteStats`](../sig/BIO_POPGEN.md#val-sitestats) | `{altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector} -> site_stats` |
+| val | [`slidingWindowDiversity`](../sig/BIO_POPGEN.md#val-slidingwindowdiversity) | `{chromSizes : (string * Int64.int) list, stepSize : Int64.int, windowSize : Int64.int} -> {altAlleles : BioVcf.alt_allele list, chrom : string, filters : string list, formatKeys : string list, ids : string list, info : (string * BioVcf.field_value) list, pos : BioCoord.pos, qual : real option, refAllele : string, samples : (string * BioVcf.field_value) list vector} list -> diversity_stats list` |
+
+---
+
+<sub>Generated by runedoc from lib/bio/bio\_popgen.sml; do not edit.</sub>

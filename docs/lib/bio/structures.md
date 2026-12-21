@@ -1,0 +1,50 @@
+# Structures and what they implement
+
+[Bioinformatics](README.md)
+
+Every public structure of the library, with the signature it says it implements. Each has a page of
+its own, which shows its members with the types it gives them; the signature's page says what they
+mean. A signature of *none* means that no signature of the library names the structure: its own page
+is then the only place it is described. *in* before a signature means that the signature of the
+structure around it specifies this one.
+
+`:>` before a signature means that the source seals the structure with it, so that its types are its
+own; `:` that it matches it, which the test suite checks. Either way a program sees the members that
+the signature names and no others.
+
+| Structure |  | Signature | Realisations |  | Source |
+| --- | --- | --- | --- | --- | --- |
+| [`BioAlign`](str/BioAlign.md) | :> | [`BIO_ALIGN`](sig/BIO_ALIGN.md) |  |  | [lib/bio/bio\_align.sml](../../../lib/bio/bio_align.sml) |
+| [`BioBam`](str/BioBam.md) | :> | [`BIO_BAM`](sig/BIO_BAM.md) |  |  | [lib/bio/bio\_bam.sml](../../../lib/bio/bio_bam.sml) |
+| [`BioBcf`](str/BioBcf.md) | :> | [`BIO_BCF`](sig/BIO_BCF.md) |  |  | [lib/bio/bio\_bcf.sml](../../../lib/bio/bio_bcf.sml) |
+| [`BioBed`](str/BioBed.md) | :> | [`BIO_BED`](sig/BIO_BED.md) |  |  | [lib/bio/bio\_bed.sml](../../../lib/bio/bio_bed.sml) |
+| [`BioBgzf`](str/BioBgzf.md) | :> | [`BIO_BGZF`](sig/BIO_BGZF.md) |  |  | [lib/bio/bio\_bgzf.sml](../../../lib/bio/bio_bgzf.sml) |
+| [`BioBigWig`](str/BioBigWig.md) | :> | [`BIO_BIGWIG`](sig/BIO_BIGWIG.md) |  |  | [lib/bio/bio\_bigwig.sml](../../../lib/bio/bio_bigwig.sml) |
+| [`BioCoord`](str/BioCoord.md) | :> | [`BIO_COORD`](sig/BIO_COORD.md) |  |  | [lib/bio/bio\_coord.sml](../../../lib/bio/bio_coord.sml) |
+| [`BioCram`](str/BioCram.md) | :> | [`BIO_CRAM`](sig/BIO_CRAM.md) |  |  | [lib/bio/bio\_cram.sml](../../../lib/bio/bio_cram.sml) |
+| [`BioError`](str/BioError.md) | :> | [`BIO_ERROR`](sig/BIO_ERROR.md) |  |  | [lib/bio/bio\_error.sml](../../../lib/bio/bio_error.sml) |
+| [`BioFasta`](str/BioFasta.md) | :> | [`BIO_FASTA`](sig/BIO_FASTA.md) |  |  | [lib/bio/bio\_fasta.sml](../../../lib/bio/bio_fasta.sml) |
+| [`BioFastq`](str/BioFastq.md) | :> | [`BIO_FASTQ`](sig/BIO_FASTQ.md) |  |  | [lib/bio/bio\_fastq.sml](../../../lib/bio/bio_fastq.sml) |
+| [`BioFmIndex`](str/BioFmIndex.md) | :> | [`BIO_FM_INDEX`](sig/BIO_FM_INDEX.md) |  |  | [lib/bio/bio\_fm\_index.sml](../../../lib/bio/bio_fm_index.sml) |
+| [`BioGenBank`](str/BioGenBank.md) | :> | [`BIO_GENBANK`](sig/BIO_GENBANK.md) |  |  | [lib/bio/bio\_genbank.sml](../../../lib/bio/bio_genbank.sml) |
+| [`BioGfa`](str/BioGfa.md) | :> | [`BIO_GFA`](sig/BIO_GFA.md) |  |  | [lib/bio/bio\_gfa.sml](../../../lib/bio/bio_gfa.sml) |
+| [`BioGff`](str/BioGff.md) | :> | [`BIO_GFF`](sig/BIO_GFF.md) |  |  | [lib/bio/bio\_gff.sml](../../../lib/bio/bio_gff.sml) |
+| [`BioHmm`](str/BioHmm.md) | :> | [`BIO_HMM`](sig/BIO_HMM.md) |  |  | [lib/bio/bio\_hmm.sml](../../../lib/bio/bio_hmm.sml) |
+| [`BioIndex`](str/BioIndex.md) | :> | [`BIO_INDEX`](sig/BIO_INDEX.md) |  |  | [lib/bio/bio\_index.sml](../../../lib/bio/bio_index.sml) |
+| [`BioInterval`](str/BioInterval.md) | :> | [`BIO_INTERVAL`](sig/BIO_INTERVAL.md) |  |  | [lib/bio/bio\_interval.sml](../../../lib/bio/bio_interval.sml) |
+| [`BioLimits`](str/BioLimits.md) | :> | [`BIO_LIMITS`](sig/BIO_LIMITS.md) |  |  | [lib/bio/bio\_limits.sml](../../../lib/bio/bio_limits.sml) |
+| [`BioMsa`](str/BioMsa.md) | :> | [`BIO_MSA`](sig/BIO_MSA.md) |  |  | [lib/bio/bio\_msa.sml](../../../lib/bio/bio_msa.sml) |
+| [`BioPaf`](str/BioPaf.md) | :> | [`BIO_PAF`](sig/BIO_PAF.md) |  |  | [lib/bio/bio\_paf.sml](../../../lib/bio/bio_paf.sml) |
+| [`BioPhylo`](str/BioPhylo.md) | :> | [`BIO_PHYLO`](sig/BIO_PHYLO.md) |  |  | [lib/bio/bio\_phylo.sml](../../../lib/bio/bio_phylo.sml) |
+| [`BioPhyloInfer`](str/BioPhyloInfer.md) | :> | [`BIO_PHYLO_INFER`](sig/BIO_PHYLO_INFER.md) |  |  | [lib/bio/bio\_phylo\_infer.sml](../../../lib/bio/bio_phylo_infer.sml) |
+| [`BioPhyloXml`](str/BioPhyloXml.md) | :> | [`BIO_PHYLO_XML`](sig/BIO_PHYLO_XML.md) |  |  | [lib/bio/bio\_phylo\_xml.sml](../../../lib/bio/bio_phylo_xml.sml) |
+| [`BioPileup`](str/BioPileup.md) | :> | [`BIO_PILEUP`](sig/BIO_PILEUP.md) |  |  | [lib/bio/bio\_pileup.sml](../../../lib/bio/bio_pileup.sml) |
+| [`BioPopGen`](str/BioPopGen.md) | :> | [`BIO_POPGEN`](sig/BIO_POPGEN.md) |  |  | [lib/bio/bio\_popgen.sml](../../../lib/bio/bio_popgen.sml) |
+| [`BioPretty`](str/BioPretty.md) | :> | [`BIO_PRETTY`](sig/BIO_PRETTY.md) |  |  | [lib/bio/bio\_pretty.sml](../../../lib/bio/bio_pretty.sml) |
+| [`BioSam`](str/BioSam.md) | :> | [`BIO_SAM`](sig/BIO_SAM.md) |  |  | [lib/bio/bio\_sam.sml](../../../lib/bio/bio_sam.sml) |
+| [`BioSeq`](str/BioSeq.md) | :> | [`BIO_SEQ`](sig/BIO_SEQ.md) |  |  | [lib/bio/bio\_seq.sml](../../../lib/bio/bio_seq.sml) |
+| [`BioVcf`](str/BioVcf.md) | :> | [`BIO_VCF`](sig/BIO_VCF.md) |  |  | [lib/bio/bio\_vcf.sml](../../../lib/bio/bio_vcf.sml) |
+
+---
+
+<sub>Generated by runedoc; do not edit.</sub>

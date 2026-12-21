@@ -1,0 +1,237 @@
+{
+ "signatures": {
+  "BIO_VIZ_PHYLO": {
+   "doc": "Pure-SML phylogenetic tree rendering (rectangular, slanted, and radial /\ncircular phylograms and cladograms) with branch-length scale bars, bootstrap\nsupport badges, clade highlights, and tip annotation strips over `lib/draw`,\n`lib/svg`, and `lib/viz`.\n\n",
+   "page": "sig/BIO_VIZ_PHYLO.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "layout",
+     "spec": "datatype layout =\n    Rectangular\n  | Slanted\n  | Circular\n  | Fan of {startDeg : real, sweepDeg : real}",
+     "doc": "Tree geometric layout style.\n\n",
+     "page": "sig/BIO_VIZ_PHYLO.md#type-layout"
+    },
+    {
+     "kind": "type",
+     "name": "clade_highlight",
+     "spec": "type clade_highlight = {\n  nodeId : int,\n  label : string option,\n  fill : Color.t\n}",
+     "doc": "Colored background highlight spanning all descendants of a clade root node.\n\n",
+     "page": "sig/BIO_VIZ_PHYLO.md#type-clade_highlight"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config = {\n  layout : layout,\n  useBranchLengths : bool,\n  widthPt : real,\n  heightPt : real,\n  title : string option,\n  showTipLabels : bool,\n  showSupport : bool,\n  minSupportToShow : real,\n  showScaleBar : bool,\n  highlights : clade_highlight list,\n  collapsedNodes : (int * string) list,\n  tipColors : (string * Color.t) list,\n  theme : BioVizTheme.theme\n}",
+     "doc": "Configuration for phylogenetic tree rendering.\n\n",
+     "page": "sig/BIO_VIZ_PHYLO.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : config",
+     "doc": "Default rectangular phylogram configuration (`480 x 360 pt`, `BioVizTheme.publication`).\n\n",
+     "page": "sig/BIO_VIZ_PHYLO.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "toDraw",
+     "spec": "val toDraw : FontBook.t * config * BioPhylo.tree -> Draw.scene",
+     "doc": "`toDraw (book, cfg, t)` renders phylogenetic tree `t` into a `Draw.scene` using font book `book`.\n\n",
+     "page": "sig/BIO_VIZ_PHYLO.md#val-todraw"
+    },
+    {
+     "kind": "val",
+     "name": "toPanel",
+     "spec": "val toPanel : config * BioPhylo.tree -> VizFigure.panel",
+     "doc": "`toPanel (cfg, t)` lifts phylogenetic tree `t` into a composable `VizFigure.panel`.\n\n",
+     "page": "sig/BIO_VIZ_PHYLO.md#val-topanel"
+    },
+    {
+     "kind": "val",
+     "name": "toSvg",
+     "spec": "val toSvg : FontBook.t * config * BioPhylo.tree -> Svg.document",
+     "doc": "`toSvg (book, cfg, t)` renders `t` directly into a typed `Svg.document`.\n\n",
+     "page": "sig/BIO_VIZ_PHYLO.md#val-tosvg"
+    }
+   ]
+  },
+  "BIO_VIZ_PLOT": {
+   "doc": "Bioinformatics data visualizations over `lib/plot` and `lib/draw`:\nself/pairwise sequence dotplots, MSA alignment tracks with Shannon\ninformation sequence logos, Manhattan GWAS plots, differential-expression /\neffect-size Volcano plots, and GWAS Q-Q plots with genomic inflation\n`lambda_GC`.\n\n",
+   "page": "sig/BIO_VIZ_PLOT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "dotplot_config",
+     "spec": "type dotplot_config = {\n  title : string option,\n  xLabel : string,\n  yLabel : string,\n  kmerSize : int,\n  checkRevComp : bool,\n  widthPt : real,\n  heightPt : real,\n  theme : BioVizTheme.theme\n}",
+     "doc": "Configuration for a pairwise or self k-mer / alignment dotplot.\n\n",
+     "page": "sig/BIO_VIZ_PLOT.md#type-dotplot_config"
+    },
+    {
+     "kind": "type",
+     "name": "msa_logo_config",
+     "spec": "type msa_logo_config = {\n  title : string option,\n  startCol : int,\n  endCol : int option,\n  showLogo : bool,\n  showConservation : bool,\n  proteinPalette : BioVizTheme.protein_palette,\n  widthPt : real,\n  theme : BioVizTheme.theme\n}",
+     "doc": "Configuration for an MSA alignment track and Shannon sequence logo figure.\n\n",
+     "page": "sig/BIO_VIZ_PLOT.md#type-msa_logo_config"
+    },
+    {
+     "kind": "type",
+     "name": "manhattan_config",
+     "spec": "type manhattan_config = {\n  title : string option,\n  genomeWideP : real,\n  suggestiveP : real,\n  annotateTopN : int,\n  widthPt : real,\n  heightPt : real,\n  theme : BioVizTheme.theme\n}",
+     "doc": "Configuration for a chromosome-colored GWAS Manhattan plot.\n\n",
+     "page": "sig/BIO_VIZ_PLOT.md#type-manhattan_config"
+    },
+    {
+     "kind": "type",
+     "name": "volcano_point",
+     "spec": "type volcano_point = {\n  label : string option,\n  log2Fc : real,\n  pValue : real\n}",
+     "doc": "Point input for a Volcano plot (`log2FoldChange` vs `pValue`).\n\n",
+     "page": "sig/BIO_VIZ_PLOT.md#type-volcano_point"
+    },
+    {
+     "kind": "type",
+     "name": "volcano_config",
+     "spec": "type volcano_config = {\n  title : string option,\n  fcThreshold : real,\n  pThreshold : real,\n  annotateTopN : int,\n  widthPt : real,\n  heightPt : real,\n  theme : BioVizTheme.theme\n}",
+     "doc": "Configuration for a Volcano plot.\n\n",
+     "page": "sig/BIO_VIZ_PLOT.md#type-volcano_config"
+    },
+    {
+     "kind": "val",
+     "name": "dotplot",
+     "spec": "val dotplot : dotplot_config * BioSeq.seq * BioSeq.seq -> Plot.plot2d",
+     "doc": "`dotplot (cfg, seqX, seqY)` builds a `Plot.plot2d` pairwise/self k-mer dotplot highlighting forward and reverse-complement diagonals.\n\n",
+     "page": "sig/BIO_VIZ_PLOT.md#val-dotplot"
+    },
+    {
+     "kind": "val",
+     "name": "msaLogoToDraw",
+     "spec": "val msaLogoToDraw : FontBook.t * msa_logo_config * BioMsa.msa -> Draw.scene",
+     "doc": "`msaLogoToDraw (book, cfg, m)` renders an MSA block with optional Shannon information-bits sequence logo into a `Draw.scene`.\n\n",
+     "page": "sig/BIO_VIZ_PLOT.md#val-msalogotodraw"
+    },
+    {
+     "kind": "val",
+     "name": "msaLogoToPanel",
+     "spec": "val msaLogoToPanel : msa_logo_config * BioMsa.msa -> VizFigure.panel",
+     "doc": "`msaLogoToPanel (cfg, m)` lifts the MSA + sequence logo figure into a `VizFigure.panel`.\n\n",
+     "page": "sig/BIO_VIZ_PLOT.md#val-msalogotopanel"
+    },
+    {
+     "kind": "val",
+     "name": "manhattanPlot",
+     "spec": "val manhattanPlot : manhattan_config * BioPopGen.gwas_hit list -> Plot.plot2d",
+     "doc": "`manhattanPlot (cfg, hits)` builds a `Plot.plot2d` GWAS Manhattan plot with alternating chromosome colors and significance thresholds.\n\n",
+     "page": "sig/BIO_VIZ_PLOT.md#val-manhattanplot"
+    },
+    {
+     "kind": "val",
+     "name": "volcanoPlot",
+     "spec": "val volcanoPlot : volcano_config * volcano_point list -> Plot.plot2d",
+     "doc": "`volcanoPlot (cfg, pts)` builds a `Plot.plot2d` Volcano plot highlighting significantly up- and down-regulated points.\n\n",
+     "page": "sig/BIO_VIZ_PLOT.md#val-volcanoplot"
+    },
+    {
+     "kind": "val",
+     "name": "gwasQqPlot",
+     "spec": "val gwasQqPlot : {\n  title : string option,\n  widthPt : real,\n  heightPt : real,\n  theme : BioVizTheme.theme\n} -> real vector -> Plot.plot2d",
+     "doc": "`gwasQqPlot {title, widthPt, heightPt, theme} pValues` builds a `Plot.plot2d` observed-vs-expected `-log10(p)` Q-Q plot annotated with `lambda_GC`.\n\n",
+     "page": "sig/BIO_VIZ_PLOT.md#val-gwasqqplot"
+    }
+   ]
+  },
+  "BIO_VIZ_THEME": {
+   "doc": "Colorblind-safe bioinformatics color palettes and publication visual themes\nfor nucleotides, amino acids (ClustalX / RasMol / hydrophobicity), Phred\nquality ramps, gene features, variant classes, and phylogenetic clades over\n`lib/color` and `lib/viz`.\n\n",
+   "page": "sig/BIO_VIZ_THEME.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "protein_palette",
+     "spec": "datatype protein_palette =\n    ClustalX\n  | RasMol\n  | Hydrophobicity\n  | Zappo",
+     "doc": "Standard amino-acid coloring schemes.\n\n",
+     "page": "sig/BIO_VIZ_THEME.md#type-protein_palette"
+    },
+    {
+     "kind": "type",
+     "name": "theme",
+     "spec": "type theme = {\n  base : VizTheme.t,\n  nucleotideColor : char -> Color.t,\n  proteinColor : protein_palette -> char -> Color.t,\n  qualColor : int -> Color.t,\n  exonFill : Color.t,\n  cdsFill : Color.t,\n  utrFill : Color.t,\n  intronStroke : Color.t,\n  plusStrandFill : Color.t,\n  minusStrandFill : Color.t,\n  mismatchFill : Color.t,\n  indelStroke : Color.t,\n  branchStroke : Color.t,\n  cladePalette : Color.t vector\n}",
+     "doc": "Complete bioinformatics visualization theme extending `VizTheme.t`.\n\n",
+     "page": "sig/BIO_VIZ_THEME.md#type-theme"
+    },
+    {
+     "kind": "val",
+     "name": "publication",
+     "spec": "val publication : theme",
+     "doc": "Clean light publication theme with Okabe-Ito colorblind-safe nucleotide and clade colors.\n\n",
+     "page": "sig/BIO_VIZ_THEME.md#val-publication"
+    },
+    {
+     "kind": "val",
+     "name": "dark",
+     "spec": "val dark : theme",
+     "doc": "High-contrast dark-background theme for screens and slide decks.\n\n",
+     "page": "sig/BIO_VIZ_THEME.md#val-dark"
+    },
+    {
+     "kind": "val",
+     "name": "grayscale",
+     "spec": "val grayscale : theme",
+     "doc": "Grayscale print-safe theme using luminance and stroke-pattern distinctions.\n\n",
+     "page": "sig/BIO_VIZ_THEME.md#val-grayscale"
+    }
+   ]
+  },
+  "BIO_VIZ_TRACK": {
+   "doc": "Multi-track genome browser figure renderer: genomic coordinate axis ruler,\nGFF3/GTF gene/exon/CDS/UTR transcript models with strand arrows, BED\nintervals, BigWig/bedGraph/pileup coverage histograms, stacked BAM read\nalignments with mismatch/indel markers, and VCF variant lollipops.\n\n",
+   "page": "sig/BIO_VIZ_TRACK.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "track",
+     "spec": "datatype track =\n    RulerTrack of {label : string}\n  | GeneTrack of {label : string, models : BioGff.gene_model list, heightPt : real}\n  | BedTrack of {label : string, records : BioBed.record list, heightPt : real}\n  | SignalTrack of {\n      label : string,\n      intervals : BioBigWig.wig_interval list,\n      yRange : (real * real) option,\n      fill : Color.t option,\n      heightPt : real\n    }\n  | PileupTrack of {\n      label : string,\n      columns : BioPileup.column list,\n      heightPt : real\n    }\n  | AlignmentTrack of {\n      label : string,\n      header : BioSam.header,\n      records : BioSam.record list,\n      reference : BioSeq.seq option,\n      maxRows : int,\n      heightPt : real\n    }\n  | VariantTrack of {\n      label : string,\n      records : BioVcf.record list,\n      heightPt : real\n    }",
+     "doc": "Single horizontal track aligned to a shared genomic window `BioCoord.region`.\n\n",
+     "page": "sig/BIO_VIZ_TRACK.md#type-track"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config = {\n  window : BioCoord.region,\n  widthPt : real,\n  title : string option,\n  trackGapPt : real,\n  theme : BioVizTheme.theme\n}",
+     "doc": "Multi-track genome browser layout configuration.\n\n",
+     "page": "sig/BIO_VIZ_TRACK.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : BioCoord.region -> config",
+     "doc": "`defaultConfig window` returns a default 640 pt wide multi-track browser config for `window`.\n\n",
+     "page": "sig/BIO_VIZ_TRACK.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "toDraw",
+     "spec": "val toDraw : FontBook.t * config * track list -> Draw.scene",
+     "doc": "`toDraw (book, cfg, tracks)` renders stacked aligned genome tracks into a `Draw.scene`.\n\n",
+     "page": "sig/BIO_VIZ_TRACK.md#val-todraw"
+    },
+    {
+     "kind": "val",
+     "name": "toPanel",
+     "spec": "val toPanel : config * track list -> VizFigure.panel",
+     "doc": "`toPanel (cfg, tracks)` lifts the multi-track genome view into a composable `VizFigure.panel`.\n\n",
+     "page": "sig/BIO_VIZ_TRACK.md#val-topanel"
+    },
+    {
+     "kind": "val",
+     "name": "toSvg",
+     "spec": "val toSvg : FontBook.t * config * track list -> Svg.document",
+     "doc": "`toSvg (book, cfg, tracks)` renders the multi-track genome view directly into an `Svg.document`.\n\n",
+     "page": "sig/BIO_VIZ_TRACK.md#val-tosvg"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "BioVizPhylo": "BIO_VIZ_PHYLO",
+  "BioVizPlot": "BIO_VIZ_PLOT",
+  "BioVizTheme": "BIO_VIZ_THEME",
+  "BioVizTrack": "BIO_VIZ_TRACK"
+ }
+}
