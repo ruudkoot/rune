@@ -1267,7 +1267,7 @@ struct
     in
       List.app (fn p => (mkdirs (OS.Path.dir (copy ^ "/" ^ p)); write (copy ^ "/" ^ p, read p)))
         (["rune.build", "rune.workspace", "lib/compiler/internal.build", "lib/compiler/frontend.build", "lib/compiler/mid.build",
-          "lib/compiler/util.build"] @ lines (read list))
+          "lib/compiler/util.build", "lib/native/backend/backend.build"] @ lines (read list))
     end
 
   fun reproBuild nm =
