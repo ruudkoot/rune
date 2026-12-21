@@ -23,6 +23,15 @@ struct
      entry with them and one without do not share; off by default.
      RhcSyntax sets it, with the level, before the units are made *)
   val unfoldings = ref false
+  (* the options rhc shares with rune (BackendCli): --passes names the
+     Core simplifier's passes too, so that each can be measured alone
+     (ir-and-optimization, M1) *)
+  val backendConfig : BackendCli.config =
+    {allowPasses = SOME (BackendCli.validPasses @ List.map #1 (CoreSimplify.passes ())),
+     allowIntBits = #allowIntBits BackendCli.defaultConfig, onIntBits = #onIntBits BackendCli.defaultConfig,
+     allowCheckCasts = #allowCheckCasts BackendCli.defaultConfig,
+     allowMidRoundTrip = #allowMidRoundTrip BackendCli.defaultConfig,
+     allowDumpBefore = #allowDumpBefore BackendCli.defaultConfig, allowTwoArg = #allowTwoArg BackendCli.defaultConfig}
 
   type options =
     {readCore : string list,          (* --read-core FILE: Core text, read in order as one program *)
@@ -152,7 +161,9 @@ struct
     \  -O0, -O1, -O2         the level of Mid's optional passes (default: 1); at -O2 the\n\
     \                        Core simplifier too: core-simplify, core-specialise,\n\
     \                        core-eta, core-strict, core-cheap, core-simplify-2 (M23, M24, D51),\n\
-    \                        and a match by Sestoft's trees (--match=sestoft, D34)\n" ^
+    \                        and a match by Sestoft's trees (--match=sestoft, D34)\n\
+    \  --passes=P,...        run these optional passes, Core's and Mid's, whatever the\n\
+    \                        level (none, given none), as rune's --passes\n" ^
     MidOptions.help 24 ^
     "\
     \  --eta=E               the Core simplifier's eta-expansion (D48): pedantic, the default,\n\
@@ -274,7 +285,7 @@ struct
              | (_, _, _, SOME n, _) => (depth := count ("--depth", 1, n); go rest)
              | (_, _, _, _, SOME n) => (generate := SOME (count ("--generate-core", 0, n)); go rest)
              | (NONE, NONE, NONE, NONE, NONE) =>
-                 case BackendCli.step BackendCli.defaultConfig args of
+                 case BackendCli.step backendConfig args of
                    BackendCli.Handled rest' => go rest'
                  | BackendCli.Refused why => raise Usage why
                  | BackendCli.Other => raise Usage ("unknown option or argument: " ^ arg))
