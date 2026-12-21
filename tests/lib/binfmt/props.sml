@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property binary binfmt *)
+(* libraries: test/unit test/property binary binfmt binfmt/obj *)
 (* QuickCheck property tests for lib/binfmt: ELF/COFF/Mach-O object roundtrips,
    target triple bijectivity, and ULEB128/SLEB128 roundtrips
    (docs/plans/lib/binfmt.md, M9). *)

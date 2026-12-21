@@ -970,7 +970,7 @@ struct
     ("lib-midi-bomb-bound", "midi", false, ["binary", "collections", "unicode", "encoding", "pretty", "json", "xml", "rational", "midi"], "tests/runner/midi-bomb-bound.sml"),
     ("lib-wav-bomb-bound", "wav", false, ["binary", "collections", "unicode", "encoding", "random", "rational", "riff", "audio", "wav"], "tests/runner/wav-bomb-bound.sml"),
     ("lib-flac-bomb-bound", "flac", false, ["binary", "collections", "unicode", "encoding", "digest", "compress", "random", "rational", "ogg", "audio", "flac"], "tests/runner/flac-bomb-bound.sml"),
-    ("lib-binfmt-bomb-bound", "binfmt", false, ["binary", "unicode", "digest", "compress", "pretty", "json", "binfmt"], "tests/runner/binfmt-bomb-bound.sml"),
+    ("lib-binfmt-bomb-bound", "binfmt", false, ["binary", "unicode", "digest", "compress", "pretty", "json", "binfmt", "binfmt/obj"], "tests/runner/binfmt-bomb-bound.sml"),
     ("lib-lisp-bomb-bound", "language/lisp", false, ["collections", "binary", "sexpr", "language/lisp"], "tests/runner/lisp-bomb-bound.sml"),
     ("lib-simplex-bomb-bound", "simplex", false, ["collections", "rational", "simplex"], "tests/runner/simplex-bomb-bound.sml"),
     ("lib-graph-bomb-bound", "graph", false, ["collections", "random", "math", "simplex", "fd", "graph"], "tests/runner/graph-bomb-bound.sml"),
@@ -2587,7 +2587,11 @@ struct
     | "audio" => ["binary", "random", "rational", "math"]
     | "wav" => ["binary", "riff", "audio", "io"]
     | "flac" => ["binary", "unicode", "digest", "checksum", "ogg", "audio", "io"]
-    | "binfmt" => ["binary", "unicode", "digest", "compress", "pretty", "json"]
+    | "binfmt" => ["binary", "unicode", "digest"]
+    | "binfmt/obj" => ["binary", "unicode", "digest", "compress", "pretty", "json", "binfmt"]
+    | "x64" => ["binary"]
+    | "link" => ["binary", "collections", "unicode", "digest", "binfmt"]
+    | "gas" => ["binary", "collections", "unicode", "digest", "x64", "binfmt"]
     | "net" => ["net/addr", "collections"]
     | "net/sim" => ["net/addr", "net", "random"]
     | "html" => ["collections", "unicode", "encoding", "entities", "pretty", "xml", "uri", "css", "source", "io"]
@@ -2624,7 +2628,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "graphviz", "finance", "logic", "graph", "dot", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html"]
+  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "binfmt/obj", "x64", "link", "gas", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "graphviz", "finance", "logic", "graph", "dot", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which

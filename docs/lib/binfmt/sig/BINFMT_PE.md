@@ -670,7 +670,7 @@ val encodePe64 : {
 
 ## See also
 
-[`BINFMT_ARCH`](../sig/BINFMT_ARCH.md), [`BINFMT_OBJ`](../sig/BINFMT_OBJ.md), [`BINFMT_AR`](../sig/BINFMT_AR.md)
+[`BINFMT_ARCH`](../sig/BINFMT_ARCH.md), `BINFMT_OBJ`, [`BINFMT_AR`](../sig/BINFMT_AR.md)
 
 ---
 

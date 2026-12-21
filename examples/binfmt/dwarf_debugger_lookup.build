@@ -1,4 +1,4 @@
-libraries binary binfmt end
+libraries binary binfmt binfmt/obj end
 files
   dwarf_debugger_lookup.sml
 end

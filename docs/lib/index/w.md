@@ -2,6 +2,7 @@
 
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) **w** [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
+- `W` (con): [X64](../x64/sig/X64.md#con-w) (`x64`)
 - `W` (str): [POSIX_PROCESS](../basis/sig/POSIX_PROCESS.md#str-w) (`basis`)
 - `w` (type): [K_REL](../relation/sig/K_REL.md#type-w) (`relation`), [SEMIRING](../relation/sig/SEMIRING.md#type-w) (`relation`)
 - `W3cAll` (con): [ENTITIES](../entities/sig/ENTITIES.md#con-w3call) (`entities`)
@@ -60,7 +61,7 @@
 - `warnings` (val): [HS_INFER](../language/haskell/sig/HS_INFER.md#val-warnings) (`language/haskell`)
 - `Wasi` (con): [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#con-wasi) (`binfmt`)
 - `Wasm` (con): [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#con-wasm) (`binfmt`)
-- `wasm` (type): [BINFMT_WASM](../binfmt/sig/BINFMT_WASM.md#type-wasm) (`binfmt`)
+- `wasm` (type): [BINFMT_WASM](../binfmt-obj/sig/BINFMT_WASM.md#type-wasm) (`binfmt/obj`)
 - `Wasm32` (con): [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#con-wasm32) (`binfmt`)
 - `wasm32` (val): [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#val-wasm32) (`binfmt`)
 - `Wasm64` (con): [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#con-wasm64) (`binfmt`)

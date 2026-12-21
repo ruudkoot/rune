@@ -63,7 +63,7 @@ struct
       if n < wSz then []
       else
         let
-          val cnt = Int.min (2000000, if is64 then IntInf.toInt (Binary.getU64BE (data, 0)) else Option.getOpt (Binary.u32ToInt (Binary.getU32BE (data, 0)), 0))
+          val cnt = Int.min (2000000, if is64 then IntInf.toInt (IntInf.min (Binary.getU64BE (data, 0), IntInf.fromInt 2000000)) else Option.getOpt (Binary.u32ToInt (Binary.getU32BE (data, 0)), 0))
           val strStart = wSz + cnt * wSz
         in
           if strStart > n then []

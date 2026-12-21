@@ -521,7 +521,7 @@ val encodeAdhocCodeSignature : {identifier : string, imageBytes : Word8Vector.ve
 
 ## See also
 
-[`BINFMT_ARCH`](../sig/BINFMT_ARCH.md), [`BINFMT_OBJ`](../sig/BINFMT_OBJ.md), `SHA256`
+[`BINFMT_ARCH`](../sig/BINFMT_ARCH.md), `BINFMT_OBJ`, `SHA256`
 
 ---
 
