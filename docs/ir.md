@@ -1940,6 +1940,17 @@ leaves implicit is explicit.
   A tuple of more than 16 fields, or a datatype of more than 15 globals,
   is not returned so, on either target, so that the two choose the same
   functions and a program allocates the same on both VMs.
+  A constructor that boxes its argument, where every return of it, from
+  the function and from those its tail calls join it to, makes there a
+  tuple of k fields (`SOME (x, rest)`), is returned as the tuple's fields,
+  in k globals or places after the tag, neither the box nor the tuple
+  made: the datatype's globals are as many as the most any of its
+  functions fills. A call that takes the argument apart reads the fields,
+  and makes the tuple only where it uses it whole -- but none is returned
+  so where more than a quarter of the calls that take the argument apart
+  use the tuple whole (NEST and its guard,
+  [plans/performance/ir-and-optimization.md](plans/performance/ir-and-optimization.md),
+  M8).
 
 ### What a `Low` keeps
 

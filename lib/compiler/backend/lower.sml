@@ -121,6 +121,16 @@ struct
   datatype carry = CWhole of int | CVirt of int * virt
   val loopCarries : carry list StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Lower.loopCarries", loopCarries, StampTable.copy)
+  (* Of a variable of Mid bound to a call of a function that returns its
+     datatype in globals (a virt Sum), that function, whose constructors
+     returned as their tuples' fields (Results.sumNest) its deconstructions
+     read so (ir-and-optimization D4 A) *)
+  val sumCalls : int StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Lower.sumCalls", sumCalls, StampTable.copy)
+  fun nestedOf (a : M.atom, tag : int) : int option =
+    case a of
+      M.Var (y, _) => (case StampTable.find (!sumCalls, y) of SOME g => nestTag (g, tag) | NONE => NONE)
+    | _ => NONE
 
   val int32Max : IntInf.int = IntInf.fromInt 1073741823
 
@@ -670,9 +680,10 @@ struct
     | M.Decon (tag, t, a) =>
         (case virtualOf (b, a) of
            SOME (Sum (_, vs)) =>
-             (case Rep.fields (t, tag) of
-                NONE => hd vs
-              | SOME n => def (b, L.Tuple (List.take (vs, n))))
+             (case (Rep.fields (t, tag), nestedOf (a, tag)) of
+                (SOME n, _) => def (b, L.Tuple (List.take (vs, n)))
+              | (NONE, SOME k) => def (b, L.Tuple (List.take (vs, k)))
+              | (NONE, NONE) => hd vs)
          | _ => tyOfRhs (b, defAs (b, oper (b, cx, r), repOfRhs r), r))
     | _ => tyOfRhs (b, defAs (b, oper (b, cx, r), repOfRhs r), r)
 
@@ -743,7 +754,12 @@ struct
         (case virtualOf (b, a) of
            SOME (v as Parts _) => usesOf x = 1 andalso (setVirtual (b, x, v); true)
          | SOME (v as Fields _) => usesOf x = selectsOf x andalso (setVirtual (b, x, v); true)
-         | SOME (v as Sum _) => (setVirtual (b, x, v); true)
+         | SOME (v as Sum _) =>
+             (setVirtual (b, x, v);
+              (case a of
+                 M.Var (y, _) => (case StampTable.find (!sumCalls, y) of SOME g => StampTable.insert (!sumCalls, x, g) | NONE => ())
+               | _ => ());
+              true)
          | NONE => false)
     | _ => false
 
@@ -769,13 +785,18 @@ struct
                                        fn i => if i >= read then v0
                                                else if !areaOn then defAny (b, L.Extra (i + 1))
                                                else defAny (b, L.Slot (List.nth (sumsOf stamp, i))))
-             in setVirtual (b, x, Sum (v0, vs)); exp (b, body, cx) end
+             in StampTable.insert (!sumCalls, x, g); setVirtual (b, x, Sum (v0, vs)); exp (b, body, cx) end
          | (M.Decon (tag, t, a), _) =>
              (case virtualOf (b, a) of
                 SOME (Sum (_, vs)) =>
-                  (case Rep.fields (t, tag) of
-                     NONE => (noteKind (x, #2 scheme); exp (b, body, bindAs (cx, x, hd vs)))
-                   | SOME n => (setVirtual (b, x, Parts (List.take (vs, n))); exp (b, body, cx)))
+                  (case (Rep.fields (t, tag), nestedOf (a, tag)) of
+                     (SOME n, _) => (setVirtual (b, x, Parts (List.take (vs, n))); exp (b, body, cx))
+                   (* a tuple that came back as its fields: not made where
+                      each use takes a field, else made once here *)
+                   | (NONE, SOME k) =>
+                       if usesOf x = selectsOf x then (setVirtual (b, x, Parts (List.take (vs, k))); exp (b, body, cx))
+                       else exp (b, body, bindAs (cx, x, defAs (b, L.Tuple (List.take (vs, k)), L.RPtr)))
+                   | (NONE, NONE) => (noteKind (x, #2 scheme); exp (b, body, bindAs (cx, x, hd vs))))
               | _ => letRest (b, cx, x, scheme, r, body))
          | _ => letRest (b, cx, x, scheme, r, body))
     | M.Fun (fs, body) => exp (b, body, closures (b, cx, fs))
@@ -973,18 +994,32 @@ struct
      constructor's tag, its argument in the globals -- on the register
      target, of its fields as many as some call reads, with the tag, in the
      return area (a call reads more of a constructor of more fields, which
-     it does not take apart) *)
+     it does not take apart); an argument the function returns as its
+     tuple's fields (Results.sumNest), those fields *)
   and returnSum (b, cx, r : M.rhs) =
     case (r, !currentSum, #ret cx) of
       (M.Con (tag, t, a), SOME stamp, FunRet) =>
         let
-          val m = if !areaOn then Int.min (sumPlacesOf stamp, case Rep.fields (t, tag) of NONE => 1 | SOME n => n)
+          val nested = case (Rep.fields (t, tag), #self b) of (NONE, SOME f) => nestTag (f, tag) | _ => NONE
+          val m = if !areaOn then Int.min (sumPlacesOf stamp, case (Rep.fields (t, tag), nested) of
+                                                                (SOME n, _) => n
+                                                              | (NONE, SOME k) => k
+                                                              | (NONE, NONE) => 1)
                   else ~1
           val parts =
             if m = 0 then []
             else
             case Rep.fields (t, tag) of
-              NONE => [atom (b, cx, a)]
+              NONE =>
+                (case nested of
+                   NONE => [atom (b, cx, a)]
+                 | SOME k =>
+                     let val k = if m < 0 then k else m
+                     in
+                       case virtualOf (b, a) of
+                         SOME (Parts vs) => List.take (vs, k)
+                       | _ => let val v = atom (b, cx, a) in List.tabulate (k, fn i => def (b, L.Select (i, v))) end
+                     end)
             | SOME n =>
                 let val n = if m < 0 then n else m
                 in
@@ -1439,7 +1474,7 @@ struct
                                                             | _ => if IntMap.member (naryAsValues, #name f) then IntMap.insert (m, #name f, L.RPtr) else m) m fs
                                | (M.Do (gs, _), m) => List.foldl (fn ((g, (_, t)), m) => IntMap.insert (m, g, repOfTy t)) m gs)
                              IntMap.empty p;
-                selectUses := StampTable.table 1024; selectFields := StampTable.table 1024; sumUses := StampTable.table 1024; sumRead := StampTable.table 1024; binderFn := StampTable.table 4096; nextFn := 0; virtuals := StampTable.table 1024; loopCarries := StampTable.table 16;
+                selectUses := StampTable.table 1024; selectFields := StampTable.table 1024; sumUses := StampTable.table 1024; sumRead := StampTable.table 1024; deconOf := StampTable.table 1024; sumCalls := StampTable.table 64; binderFn := StampTable.table 4096; nextFn := 0; virtuals := StampTable.table 1024; loopCarries := StampTable.table 16;
                 nextFuncId := 0; globalFids := IntMap.empty; imported := IntMap.empty;
                 debugVars := []; binds := [];
                 knownFuns := List.foldl (fn (M.Funs fs, m) => List.foldl (fn (f, m) => IntMap.insert (m, #name f, ())) m fs
