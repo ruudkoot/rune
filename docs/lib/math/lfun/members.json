@@ -1,0 +1,293 @@
+{
+ "signatures": {
+  "HGM": {
+   "doc": "Hypergeometric motives (`hgm*`): cyclotomic/gamma/alpha parameter\nrepresentations, trace formulas, Euler factors, enumeration by degree,\ntwists, and L-function construction (`lfunhgm`).\n\n**Equivalents** PARI/GP `hgminit`, `hgmalpha`, `hgmgamma`, `hgmparams`,\n`hgmcyclo`, `hgmcoef`, `hgmcoefs`, `hgmeulerfactor`, `hgmbydegree`,\n`hgmtwist`, `hgmissymmetrical`, `lfunhgm`.\n\n",
+   "page": "sig/HGM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Precomputed hypergeometric motive family `H(alpha, beta; t)`.\n\n",
+     "page": "sig/HGM.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : int list * int list -> t",
+     "doc": "`init (cycloA, cycloB)` initializes a hypergeometric motive from cyclotomic parameter lists `(A, B)`.\n\n**Equivalents** PARI/GP `hgminit`.\n\n",
+     "page": "sig/HGM.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "alpha",
+     "spec": "val alpha : t -> Rational.t vector * Rational.t vector",
+     "doc": "`alpha h` returns the sorted rational parameter vectors `(alpha, beta)` in `(0, 1]^d`.\n\n**Equivalents** PARI/GP `hgmalpha`.\n\n",
+     "page": "sig/HGM.md#val-alpha"
+    },
+    {
+     "kind": "val",
+     "name": "gamma",
+     "spec": "val gamma : t -> (int * int) list",
+     "doc": "`gamma h` returns the signed integer Gamma-factor exponents `gamma_v` (`sum v * gamma_v = 0`).\n\n**Equivalents** PARI/GP `hgmgamma`.\n\n",
+     "page": "sig/HGM.md#val-gamma"
+    },
+    {
+     "kind": "val",
+     "name": "cyclo",
+     "spec": "val cyclo : t -> int list * int list",
+     "doc": "`cyclo h` returns the cyclotomic index lists `(A, B)`.\n\n**Equivalents** PARI/GP `hgmcyclo`.\n\n",
+     "page": "sig/HGM.md#val-cyclo"
+    },
+    {
+     "kind": "val",
+     "name": "params",
+     "spec": "val params : t -> {degree : int, weight : int, hodge : int vector, mConst : Rational.t}",
+     "doc": "`params h` returns `(degree, weight, HodgeVector, M_constant)` of `h`.\n\n**Equivalents** PARI/GP `hgmparams`.\n\n",
+     "page": "sig/HGM.md#val-params"
+    },
+    {
+     "kind": "val",
+     "name": "isSymmetrical",
+     "spec": "val isSymmetrical : t -> bool",
+     "doc": "`isSymmetrical h` returns `true` iff `h` is self-twist symmetrical (`alpha + beta = 1` up to shift).\n\n**Equivalents** PARI/GP `hgmissymmetrical`.\n\n",
+     "page": "sig/HGM.md#val-issymmetrical"
+    },
+    {
+     "kind": "val",
+     "name": "twist",
+     "spec": "val twist : t * IntInf.int -> t",
+     "doc": "`twist (h, d)` twists hypergeometric motive `h` by quadratic discriminant `d`.\n\n**Equivalents** PARI/GP `hgmtwist`.\n\n",
+     "page": "sig/HGM.md#val-twist"
+    },
+    {
+     "kind": "val",
+     "name": "byDegree",
+     "spec": "val byDegree : int * int option -> t list",
+     "doc": "`byDegree (deg, weightOpt)` enumerates all irreducible hypergeometric motive families of degree `deg` (and optional weight).\n\n**Equivalents** PARI/GP `hgmbydegree`.\n\n",
+     "page": "sig/HGM.md#val-bydegree"
+    },
+    {
+     "kind": "val",
+     "name": "coef",
+     "spec": "val coef : t * Rational.t * IntInf.int -> IntInf.int",
+     "doc": "`coef (h, tVal, p)` computes the Frobenius trace `a_p(H(tVal))` at prime `p`.\n\n**Equivalents** PARI/GP `hgmcoef`.\n\n",
+     "page": "sig/HGM.md#val-coef"
+    },
+    {
+     "kind": "val",
+     "name": "coefs",
+     "spec": "val coefs : t * Rational.t * int -> IntInf.int vector",
+     "doc": "`coefs (h, tVal, maxN)` computes `[a_1, ..., a_maxN]` of `H(tVal)`.\n\n**Equivalents** PARI/GP `hgmcoefs`.\n\n",
+     "page": "sig/HGM.md#val-coefs"
+    },
+    {
+     "kind": "val",
+     "name": "eulerFactor",
+     "spec": "val eulerFactor : t * Rational.t * IntInf.int -> IntPoly.t",
+     "doc": "`eulerFactor (h, tVal, p)` computes the local Euler factor `L_p(H(tVal), T) in Z[T]` at prime `p`.\n\n**Equivalents** PARI/GP `hgmeulerfactor`.\n\n",
+     "page": "sig/HGM.md#val-eulerfactor"
+    },
+    {
+     "kind": "val",
+     "name": "toLFun",
+     "spec": "val toLFun : t * Rational.t -> LFun.t",
+     "doc": "`toLFun (h, tVal)` constructs the global motivic `LFun.t` of `H(tVal)` (with wild-prime conductor determination).\n\n**Equivalents** PARI/GP `lfunhgm`.\n\n",
+     "page": "sig/HGM.md#val-tolfun"
+    }
+   ]
+  },
+  "LFUN": {
+   "doc": "General motivic L-functions built on `LSeries`: constructors for Riemann\nzeta, Dirichlet L-functions, Dedekind zeta, Hecke L-functions, Artin\nL-functions, elliptic curves, genus-2 curves, modular forms, eta quotients,\nquadratic forms, twists, symmetric powers, large-height evaluation, and\nreconstruction of modular forms from L-functions (`mffromlfun`).\n\n**Equivalents** PARI/GP `lfuncreate`, `lfuninit`, `lfun`, `lfunan`,\n`lfunlambda`, `lfunhardy`, `lfunzeros`, `lfunorderzero`, `lfuncheckfeq`,\n`lfunconductor`, `lfunrootres`, `lfuncost`, `lfunparams`, `lfuntheta`,\n`lfunthetainit`, `lfunthetacost`, `lfunmul`, `lfundiv`, `lfundual`,\n`lfunshift`, `lfuntwist`, `lfunsympow`, `lfunartin`, `lfunetaquo`,\n`lfungenus2`, `lfunmf`, `lfunmfspec`, `lfunqf`, `lfunlarge`, `mffromlfun`.\n\n",
+   "page": "sig/LFUN.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "High-level motivic L-function object wrapping `LSeries.spec` with arithmetic metadata.\n\n",
+     "page": "sig/LFUN.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : LSeries.spec -> t",
+     "doc": "`create spec` wraps a user-supplied functional-equation `LSeries.spec` as an `LFun.t`.\n\n**Equivalents** PARI/GP `lfuncreate`.\n\n",
+     "page": "sig/LFUN.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "riemannZeta",
+     "spec": "val riemannZeta : unit -> t",
+     "doc": "`riemannZeta ()` returns the Riemann zeta L-function `zeta(s)`.\n\n",
+     "page": "sig/LFUN.md#val-riemannzeta"
+    },
+    {
+     "kind": "val",
+     "name": "fromDirichlet",
+     "spec": "val fromDirichlet : ZnStar.group * ZnStar.dchar -> t",
+     "doc": "`fromDirichlet (g, chi)` constructs the Dirichlet L-function `L(s, chi)`.\n\n",
+     "page": "sig/LFUN.md#val-fromdirichlet"
+    },
+    {
+     "kind": "val",
+     "name": "fromNf",
+     "spec": "val fromNf : Nf.t -> t",
+     "doc": "`fromNf k` constructs the Dedekind zeta function `zeta_K(s)` of number field `k`.\n\n",
+     "page": "sig/LFUN.md#val-fromnf"
+    },
+    {
+     "kind": "val",
+     "name": "fromHecke",
+     "spec": "val fromHecke : Bnr.t * Bnr.ray_char -> t",
+     "doc": "`fromHecke (bnr, chi)` constructs the Hecke L-function `L(s, chi)` of ray class character `chi`.\n\n",
+     "page": "sig/LFUN.md#val-fromhecke"
+    },
+    {
+     "kind": "val",
+     "name": "fromGChar",
+     "spec": "val fromGChar : GChar.t * GChar.chi -> t",
+     "doc": "`fromGChar (gc, chi)` constructs the Hecke Grossencharacter L-function `L(s, chi)`.\n\n",
+     "page": "sig/LFUN.md#val-fromgchar"
+    },
+    {
+     "kind": "val",
+     "name": "fromEll",
+     "spec": "val fromEll : Ell.curve_q -> t",
+     "doc": "`fromEll e` constructs the Hasse-Weil L-function `L(E, s)` of elliptic curve `e / Q`.\n\n",
+     "page": "sig/LFUN.md#val-fromell"
+    },
+    {
+     "kind": "val",
+     "name": "fromGenus2",
+     "spec": "val fromGenus2 : Rational.t Hyperell.curve -> t",
+     "doc": "`fromGenus2 c` constructs the Hasse-Weil L-function `L(C, s)` of genus-2 curve `c / Q`.\n\n**Equivalents** PARI/GP `lfungenus2`.\n\n",
+     "page": "sig/LFUN.md#val-fromgenus2"
+    },
+    {
+     "kind": "val",
+     "name": "fromMf",
+     "spec": "val fromMf : ModForm.space * ModForm.form -> t",
+     "doc": "`fromMf (s, f)` constructs the L-function `L(f, s)` of modular eigenform `f`.\n\n**Equivalents** PARI/GP `lfunmf`.\n\n",
+     "page": "sig/LFUN.md#val-frommf"
+    },
+    {
+     "kind": "val",
+     "name": "fromEtaQuo",
+     "spec": "val fromEtaQuo : (int * int) list -> t",
+     "doc": "`fromEtaQuo pairs` constructs the L-function attached to an eigenform eta quotient.\n\n**Equivalents** PARI/GP `lfunetaquo`.\n\n",
+     "page": "sig/LFUN.md#val-frometaquo"
+    },
+    {
+     "kind": "val",
+     "name": "fromQf",
+     "spec": "val fromQf : IntMat.t -> t",
+     "doc": "`fromQf gram` constructs the Epstein zeta function `Z_Q(s)` of positive-definite quadratic form `gram`.\n\n**Equivalents** PARI/GP `lfunqf`.\n\n",
+     "page": "sig/LFUN.md#val-fromqf"
+    },
+    {
+     "kind": "val",
+     "name": "fromArtin",
+     "spec": "val fromArtin : Nf.t * Galois.t * BallLinAlg.complex_mat list * int -> t",
+     "doc": "`fromArtin (k, gal, repMatrices, order)` constructs the Artin L-function `L(rho, s)` of representation `rho` of `Gal(K/Q)`.\n\n**Equivalents** PARI/GP `lfunartin`.\n\n",
+     "page": "sig/LFUN.md#val-fromartin"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : t * t -> t",
+     "doc": "`mul (l1, l2)` returns `L_1(s) * L_2(s)`.\n\n**Equivalents** PARI/GP `lfunmul`.\n\n",
+     "page": "sig/LFUN.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divL",
+     "spec": "val divL : t * t -> t",
+     "doc": "`divL (l1, l2)` returns `L_1(s) / L_2(s)`.\n\n**Equivalents** PARI/GP `lfundiv`.\n\n",
+     "page": "sig/LFUN.md#val-divl"
+    },
+    {
+     "kind": "val",
+     "name": "dual",
+     "spec": "val dual : t -> t",
+     "doc": "`dual l` returns the dual L-function `L*(s)`.\n\n**Equivalents** PARI/GP `lfundual`.\n\n",
+     "page": "sig/LFUN.md#val-dual"
+    },
+    {
+     "kind": "val",
+     "name": "shift",
+     "spec": "val shift : t * Rational.t -> t",
+     "doc": "`shift (l, d)` returns `L(s - d)`.\n\n**Equivalents** PARI/GP `lfunshift`.\n\n",
+     "page": "sig/LFUN.md#val-shift"
+    },
+    {
+     "kind": "val",
+     "name": "twist",
+     "spec": "val twist : t * ZnStar.group * ZnStar.dchar -> t",
+     "doc": "`twist (l, g, chi)` twists `l` by primitive Dirichlet character `chi`.\n\n**Equivalents** PARI/GP `lfuntwist`.\n\n",
+     "page": "sig/LFUN.md#val-twist"
+    },
+    {
+     "kind": "val",
+     "name": "symPow",
+     "spec": "val symPow : t * int -> t",
+     "doc": "`symPow (l, m)` constructs the `m`\\-th symmetric power L-function `L(Sym^m, s)` (for elliptic curves / GL\\_2 forms).\n\n**Equivalents** PARI/GP `lfunsympow`.\n\n",
+     "page": "sig/LFUN.md#val-sympow"
+    },
+    {
+     "kind": "val",
+     "name": "toSpec",
+     "spec": "val toSpec : t -> LSeries.spec",
+     "doc": "`toSpec l` returns the underlying `LSeries.spec`.\n\n",
+     "page": "sig/LFUN.md#val-tospec"
+    },
+    {
+     "kind": "val",
+     "name": "an",
+     "spec": "val an : int -> t * int -> ComplexBall.t vector",
+     "doc": "`an prec (l, n)` returns `[a_1, ..., a_n]` of `l`.\n\n**Equivalents** PARI/GP `lfunan`.\n\n",
+     "page": "sig/LFUN.md#val-an"
+    },
+    {
+     "kind": "val",
+     "name": "params",
+     "spec": "val params : t -> {conductor : RealBall.t, weight : int, gammaShifts : ComplexBall.t list, rootNumber : ComplexBall.t option}",
+     "doc": "`params l` returns `(conductor, weight, gammaShifts, rootNumber)` of `l`.\n\n**Equivalents** PARI/GP `lfunparams`.\n\n",
+     "page": "sig/LFUN.md#val-params"
+    },
+    {
+     "kind": "val",
+     "name": "conductor",
+     "spec": "val conductor : int -> t * (IntInf.int * IntInf.int) option -> IntInf.int option",
+     "doc": "`conductor prec (l, setOpt)` numerically identifies an unknown integer conductor `N` of `l` from its functional equation.\n\n**Equivalents** PARI/GP `lfunconductor`.\n\n",
+     "page": "sig/LFUN.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "large",
+     "spec": "val large : int -> t * ComplexBall.t -> ComplexBall.t BallAnalysis.approx",
+     "doc": "`large prec (l, s)` evaluates `L(s)` at large imaginary height `|Im(s)|` via approximate functional equation / Riemann-Siegel.\n\n**Equivalents** PARI/GP `lfunlarge`.\n\n",
+     "page": "sig/LFUN.md#val-large"
+    },
+    {
+     "kind": "val",
+     "name": "mfSpec",
+     "spec": "val mfSpec : int -> t * ModForm.space -> ComplexBall.t vector * ComplexBall.t vector",
+     "doc": "`mfSpec prec (l, s)` computes even and odd critical-value period polynomials of a modular-form L-function.\n\n**Equivalents** PARI/GP `lfunmfspec`.\n\n",
+     "page": "sig/LFUN.md#val-mfspec"
+    },
+    {
+     "kind": "val",
+     "name": "mfFromLfun",
+     "spec": "val mfFromLfun : t * ModForm.space -> ModForm.form option",
+     "doc": "`mfFromLfun (l, space)` reconstructs a modular form `f` in `space` matching the Dirichlet coefficients of `l`.\n\n**Equivalents** PARI/GP `mffromlfun`.\n\n",
+     "page": "sig/LFUN.md#val-mffromlfun"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Hgm": "HGM",
+  "LFun": "LFUN"
+ }
+}

@@ -441,6 +441,8 @@ lib/math/curve/*	math/curve
 tests/lib/math/curve/*	math/curve
 lib/math/modform/*	math/modform
 tests/lib/math/modform/*	math/modform
+lib/math/lfun/*	math/lfun
+tests/lib/math/lfun/*	math/lfun
 lib/math/float/*	math/float
 tests/lib/math/float/*	math/float
 lib/math/stats/*	math/stats
