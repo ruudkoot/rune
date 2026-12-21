@@ -16,7 +16,9 @@ pin).
 
 **Decided** by the owner on 2026-12-20: every decision as recommended, with four rulings: the levels' rules and budgets
 (D23, R38); `Runtime.same` rules out no optimisation (R39); Poly/ML and MLton, not SML/NJ and MLKit, must build Rune,
-and need build nothing else (R40); Rune's code stays portable to a 31-bit `int` (R41).
+and need build nothing else (R40); Rune's code stays portable to a 31-bit `int` (R41). During the implementation, on
+2026-12-20: `lib/binfmt`, on master since the pin, is reused for the object formats and archives in place of the planned
+`lib/elf`, `lib/coff`, `lib/ar` and `lib/dwarf` (R42).
 
 **What it plans** (the figures are the experiments', marked there):
 - **Keep the IRs; add facts, not forms** (D1, D3-D6). Mid stays the one typed IR for every front end, Low the last
@@ -70,23 +72,25 @@ Written 2026-12-18 and 2026-12-19 against master `d736482f38` (the pin), which h
 moved while it was written (libraries, PR #106; rlisp, PR #107, `fa612dab0e`); nothing cited changed meaning [read].
 Decided by the owner on 2026-12-20: every decision as recommended (D36 by the answer of 2026-12-18, R1), with four
 rulings of that day: the levels' rules and budgets (D23, R38), `Runtime.same` (R39), the compilers that must build Rune
-(R40) and a 31-bit `int` (R41) (*Decisions*). No milestone has started.
+(R40) and a 31-bit `int` (R41) (*Decisions*). The implementation began on 2026-12-20 on this branch, each milestone an
+agent's branch merged after `make check`; during it the owner reused `lib/binfmt` for the object formats (R42). Each
+finished milestone ends with a **Done** paragraph: what landed, the variants picked, what was not met.
 
 | Milestone | Decisions | State |
 |---|---|---|
-| M1. The census's fixes | D12, D15, D21 | not started |
-| M2. The levels | D23, D12, D7 | not started |
+| M1. The census's fixes | D12, D15, D21 | done 2026-12-21; psdes-random's pair open |
+| M2. The levels | D23, D12, D7 | under way |
 | M3. Calls made known | D2, D13 | not started |
 | M4. Effects and redundancy | D5, D10, D21, D3 | not started |
 | M5. Loop facts | D3, D11 | not started |
 | M6. Basis rules | D19, D5 | not started |
-| M7. Handlers | D6 | not started |
+| M7. Handlers | D6 | done 2026-12-21 |
 | M8. Representation | D16, D4 | not started |
 | M9. Whole programs and units | D8 | not started |
-| M10. Outside the IR | D40 | not started |
-| M11. rhc | D7, D20 | not started |
-| M12. The toolchain libraries | D32 | not started |
-| M13. The native slice made a back end | D24-D27, D29-D31, D35 | not started |
+| M10. Outside the IR | D40 | done 2026-12-21 |
+| M11. rhc | D7, D20 | done 2026-12-21 |
+| M12. The toolchain libraries | D32 | done 2026-12-21 (R42) |
+| M13. The native slice made a back end | D24-D27, D29-D31, D35 | under way |
 | M14. The x86-64 back end | D24-D31 | not started |
 | M15. Native executables | D32, D24, D34 | not started |
 | M16. A runtime built for Rune's linker | D32 | not started |
@@ -9903,11 +9907,13 @@ the same program.
 ### The toolchain libraries
 
 E14 built the x86-64 ELF toolchain in SML and linked the compiler with it, no `as`, `ld` or `cc`, to an executable that
-compiles the compiler to bytes identical to `bin/rune.stack.rbc` (E14) [counted]. D32 names the libraries: `lib/x64` and
-`lib/aarch64` (encoders), `lib/elf` and `lib/coff` (object formats, reader and writer), `lib/ar`, `lib/link`,
-`lib/dwarf`; E14's GNU-as subset stays a test oracle. The libraries are part of the compiler, so Poly/ML and MLton build
-them (R40), and they assume no more than a 31-bit `int` (R10, R41): offsets and addresses are `Int64`/`Word64`, not
-`int`.
+compiles the compiler to bytes identical to `bin/rune.stack.rbc` (E14) [counted]. D32 names the libraries, as R42
+amended it: `lib/x64` and `lib/aarch64` (encoders); `lib/binfmt` (object formats and archives, reused from master: its
+core, ELF, PE/COFF, Mach-O and `ar`, built by the hosts since M12; DWARF in its Rune-only part `lib/binfmt/obj` until
+M17 moves what the compiler needs into the core); `lib/link` (the linker, over `lib/binfmt`); E14's GNU-as subset stays
+a test oracle (`lib/gas`). The libraries are part of the compiler, so Poly/ML and MLton build them (R40), and they
+assume no more than a 31-bit `int` (R10, R41): offsets and addresses are `IntInf` or `Word64` (Poly/ML 5.9.2 has no
+`Int64`, M12), not `int`.
 
 The link (D32): first against `librune.a` as built today (B: glibc's symbol versions, COPY relocations, the C start
 files), then against a runtime built for Rune's linker (C: `-fPIC -fno-plt`, Rune's own `_start`, imports by table),
@@ -11327,6 +11333,13 @@ Lands in M13 and M14.
 **Decided (the owner, 2026-12-20):** B first, then C, as recommended. The libraries are part of the compiler, so Poly/ML
 and MLton must build them (R40), and they assume no more than a 31-bit `int` (R41).
 
+**Amended (the owner, 2026-12-20, R42):** `lib/binfmt` (on master since the pin: ELF, PE/COFF, Mach-O, `ar`, DWARF,
+WebAssembly, an object builder and a small linker) is reused in place of `lib/elf`, `lib/coff`, `lib/ar` and
+`lib/dwarf`. M12 split it into a core the compiler links (ELF, PE/COFF, Mach-O, `ar`), which Poly/ML and MLton build,
+and a Rune-only `lib/binfmt/obj` (DWARF, WebAssembly, the object builder, the dumps), and put `lib/link` over the core
+as a library of its own; `lib/x64`, and later `lib/aarch64`, stay encoders of their own. M17 moves what the compiler
+needs of DWARF into the core.
+
 The libraries, in the form of `lib/binary` (E14's names, following `lib/`'s one-format-per-library habit): `lib/x64` and
 later `lib/aarch64` (encoders), `lib/elf` and later `lib/coff` (object formats, reader and writer), `lib/ar` (archives),
 `lib/link` (the ELF linker, later PE), `lib/dwarf` (D33). E14's GNU-as subset (`lib/gas`) stays a test oracle, not a
@@ -11790,6 +11803,15 @@ M12-M15 (the brief's third deliverable), M22.
 * **Touches:** `lib/compiler/core/simplify.sml`, `lift.sml`, `lib/compiler/backend/lower.sml` or `low.sml` (variant b),
   `lib/compiler/driver/midpipeline.sml`, `lib/basis` (IntN bounds), `src/rhc/options.sml`, `src/rhc/syntax.sml`,
   `src/rhc/simplify.sml`, `tests/ir`, `tests/perf/mlton-bench.txt`.
+* **Done** (2026-12-21, `ioi-m1` 3a6452a7e4): local closures by variant (a), a second Lift after Simplify (without it
+  the MLton set's tier 2 is 1.05% worse, knuth-bendix 7.6%); variant (b), `CallK` given the closure, not built (a new
+  Low operation through Lower, its lint, both targets, the VM and the JIT). Inline-once over groups by variant (b),
+  members of at most 48 nodes (`4 * inlineSize`): a tie on the MLton set, the cheaper compile. GHC's rule in its
+  non-recursive form: the recursive one, by `JoinRec`, slowed imp-for, peek, zern and smith-normal-form. The MLton set
+  at tier 2: -15.55% in sum, -2.71% in geometric mean (-1.62% without psdes-random); smith-normal-form +0.22% and
+  mlyacc +0.09% lose. The bootstrap's compile costs 4.31% more at tier 2 (the passes +5.70%, the compiler's better
+  code -1.31%). **Not met:** psdes-random's pair is still allocated: once its round function is inlined the pair is the
+  loop's carried tuple, which only flattening loop-carried tuples removes (open; M8 or a follow-on).
 
 ### M2. The levels (D23 B, D12 B, D7; size, about 300 lines [estimate]; after M1)
 
@@ -11964,6 +11986,10 @@ M12-M15 (the brief's third deliverable), M22.
 * **Done when:** G-run on the bootstrap, the MLton set and HOL4's kernel (E2's workload); `tests/ir` gains a program
   whose raise becomes a jump with the exception unmade, and one whose handler takes an unknown exception (refused).
 * **Touches:** `lib/compiler/core/simplify.sml`, `tests/ir`.
+* **Done** (2026-12-21, `ioi-m7` fbf7bc4c03): a known exception at a handler's join goes to the arm its constructor
+  reaches, the exception unmade, outer handlers reached through copied arms. 357 raises made jumps in the MLton set, 441
+  in the bootstrap (E9's 357 and 442); the run hardly moves (tier 2 -0.010% in geometric mean on the MLton set, -0.020%
+  on the bootstrap), since most raises that run cross functions (E9).
 
 ### M8. Representation (D16 B, D4 A; size, about 700 lines [estimate]; after M3)
 
@@ -12061,6 +12087,20 @@ M12-M15 (the brief's third deliverable), M22.
   `src/isa` with its effect (D5) and implemented in every engine (interpreter, tier 1, tier 2, the stack VM).
 * **Touches:** `runtime/gc/` (sizing), `lib/basis/streamio_fn.sml`, `lib/basis/pack_word.sml`, `lib/basis/vector.sml`,
   `src/isa`, `runtime/register`, `runtime/stack`.
+* **Done** (2026-12-21, `ioi-m10` 058ca15840): the primitive `file_write_char` landed for `output1`, not the SML buffer
+  that won on the numbers (0.35 of base against 0.46 at tier 2 on output1, 0.70 against 0.75 on ray): the top-level
+  `print` writes into the VM's C buffer, so a buffer in the stream lets `print` overtake it and loses what it holds at
+  exit (`impl/M10/evidence/output1-variant-a-loses-output.txt` in the drafts).
+* **For later (the owner, 2026-12-21):** `print` and `output1`. Rune keeps one output buffer, C's, which `print`, the
+  streams, the runtime and FFI code share (`lib/basis/textio.sml`: "the VM keeps the block; the stream keeps nothing").
+  What remains of output1's cost is the call into C for each character: a fast path for `file_write_char` in the loop
+  and tier 2 (`prim_fast`, a `putc` into the `FILE` buffer in line) keeps the one buffer and should recover most of the
+  SML buffer's gain. Basis-style buffering in the streams (`print` through `stdOut`'s stream, every exit path flushing
+  it, stdout flushed before stderr) is the larger alternative. Neither is planned yet; M18 or a follow-on takes it up.
+* **Also done** (2026-12-21): the nursery 4 MiB by default and grown to 8 MiB at most, not grown with the heap (a
+  fraction of the heap lost on small heaps and on large ones); `--gc low-pause` keeps its fixed 1 MiB. PackWord's words
+  are three primitives; `Vector.tabulate` freezes its array in place (its closure call per element stays: D13, D14). The
+  MLton set and `tests/perf` at tier 2: -8.5% in sum, -3.1% in geometric mean; the bootstrap -1.5%.
 
 ### M11. rhc (D7 A, D20 A; size, about 2,200 lines changed [estimate]; after none)
 
@@ -12099,20 +12139,29 @@ M12-M15 (the brief's third deliverable), M22.
   - `make check` green, `test-ir` and `--read-mid` unchanged.
 * **Touches:** `lib/language/haskell/coretomid.sml`, `desugar.sml`, `coresimplify_simp.sml`, `coresimplify_spec.sml`,
   `src/rhc/main.sml`, `src/rhc/units.sml`, `lib/compiler/core/midtext.sml`, `tests/hs`.
+* **Done** (2026-12-21, `ioi-m11` 1ec34f6396): Core handed to Mid as a value (every `.rbc` equal to the text handover's,
+  168 of 168; the -O1 compile over E3's set -36.1%); Wadler's translation at every level (-6.1% at -O1, -7.4% at -O2, as
+  E12); the Core simplifier counts no rewrite for a known case left as it was, which kept `core-specialise` running
+  every round (spectral_awards at -O2: 282.4M to 144.6M with the translation). Let to case dropped: its -1.9% in VM
+  instructions did not show at tier 2 beyond noise (R22). `CoreToMid` moved to rhc's own build fragment,
+  `lib/language/haskell/coretomid.build`.
 
 ### M12. The toolchain libraries (D32 B, R10; size, about 4,500 lines with tests [estimate]; after none)
 
 * **What:** E14's prototype made libraries of `lib/`, each in the form of `lib/binary`:
   - `lib/x64`: the x86-64 encoder, its instruction set as SML constructors, branches resolved in a code buffer
     (Cranelift's `MachBuffer` model, S4.7);
-  - `lib/elf`: ELF64 relocatable objects and executables, writer and reader;
-  - `lib/ar`: archives (to read `librune.a`);
+  - `lib/binfmt` (R42: reused from master in place of the planned `lib/elf` and `lib/ar`): its ELF part gains what E14's
+    writer and linker need (ELF64 relocatable objects and executables, writer and reader; archives, to read
+    `librune.a`), and its core (ELF, PE/COFF, Mach-O, `ar`) builds with Poly/ML and MLton, the parts that need
+    `compress`, `pretty` or `json` moved to a Rune-only `lib/binfmt/obj`;
   - `lib/link`: the ELF linker: a non-PIE dynamic executable with `PT_INTERP`, `PT_DYNAMIC`, `PT_TLS`, `DT_NEEDED`, SysV
     hash, symbol versions (`fmod@GLIBC_2.2.5`), BIND_NOW stubs, COPY relocations, local-exec TLS, the C start files (D32
     B);
   - `lib/gas`: E14's GNU-as subset, a test oracle only (runeopt's `-S` output assembled to the bytes `as` makes).
-    Offsets and addresses are `Int64`/`Word64`, so that the libraries build with MLton, whose `Int` is 32 bits, and run
-    on a 31-bit `int` (R10, R40, R41; `src/opt/rbc.sml:37-44` assumes 31 bits today).
+    Offsets and addresses are `IntInf` or `Word64` (Poly/ML 5.9.2 has no `Int64`), so that the libraries build with
+    MLton, whose `Int` is 32 bits, and run on a 31-bit `int` (R10, R40, R41; `src/opt/rbc.sml:37-44` assumes 31 bits
+    today).
 * **What does not land:** PIE, RELRO, CET notes, `.eh_frame_hdr`, `SHF_MERGE`, GOTPCRELX relaxation, static linking
   (D32's later items); PE/COFF (M20); AArch64 (M21); DWARF (M17).
 * **Variants to build and tune:**
@@ -12131,10 +12180,17 @@ M12-M15 (the brief's third deliverable), M22.
     compiler so linked compiles the compiler to bytes identical to `bin/rune.stack.rbc`
     (`results/E14/stage5/selfcompile.txt`);
   - `readelf -a -W` and `llvm-readobj` read every object and executable with an empty standard error;
-  - the libraries the compiler links (`lib/x64`, `lib/elf`, `lib/ar`, `lib/link`) build and their tests pass under
+  - the libraries the compiler links (`lib/x64`, `lib/binfmt`'s core, `lib/link`) build and their tests pass under
     Poly/ML and MLton; `lib/gas`, a test oracle, is built by Rune alone (R40);
-  - `make check` green with the new libraries' tests (`tests/lib/x64`, `elf`, `ar`, `link`, `gas`).
-* **Touches:** `lib/x64`, `lib/elf`, `lib/ar`, `lib/link`, `lib/gas` (new), `tests/lib/*`, `Makefile`.
+  - `make check` green with the new libraries' tests (`tests/lib/x64`, `binfmt`, `link`, `gas`).
+* **Touches:** `lib/x64`, `lib/link`, `lib/gas` (new), `lib/binfmt`, `tests/lib/*`, `Makefile`.
+* **Done** (2026-12-21, `ioi-m12` 460ed0f151 and 6dc7941c01): by R42, `lib/binfmt`'s core (ELF, PE/COFF, Mach-O, `ar`;
+  requiring `binary`, `unicode`, `digest`) builds with Poly/ML and MLton, and `lib/binfmt/obj` (DWARF, WebAssembly, the
+  object builder, the dumps) is Rune's alone; `lib/link` is a library of its own over the core, not binfmt's small
+  linker grown; `lib/x64` and `lib/gas` are new. The encoder is E14's form, a constructor per form: 21.77 VM
+  instructions per byte on the compiler's code (the record form 13% dearer); every form E14 checked agrees with GNU
+  `as`, and `llvm-mc` differs only in equivalent encodings (330). Poly/ML 5.9.2 has no `Int64`: 64-bit values are
+  `IntInf` or `Word64`.
 
 ### M13. The native slice made a back end (D24-D27 A, D29 B, D30 A, D31 B, D35 A; size, about 3,500 lines [estimate]; after M12)
 
@@ -12219,7 +12275,7 @@ M12-M15 (the brief's third deliverable), M22.
 
 * **What:** delivery (b) of D24: `rune --native -o prog` writes an x86-64 Linux executable with no `as`, `ld` or `cc`.
   - The back end's code, its landing tables and the program's `.rbc` (the parts the runtime still reads: globals, the
-    interpreter's fall-backs, the image's tables) written as an ELF relocatable object by `lib/elf`;
+    interpreter's fall-backs, the image's tables) written as an ELF relocatable object by `lib/binfmt` (R42);
   - linked by `lib/link` against `librune.a` as built today: the C start files, glibc's symbol versions, the 17 COPY
     relocations E14 found (D32 B);
   - the runtime's entry finds the native code in the executable instead of loading an image (`aot.c`'s loader given a
@@ -12241,7 +12297,7 @@ M12-M15 (the brief's third deliverable), M22.
   - `readelf -a -W`, `llvm-readobj` clean; the executables run without `librune.so` or a loader file at run time;
   - runeopt's tests that do not need debug information pass against native executables;
   - no `as`, `ld` or `cc` is run (checked by running with `PATH` emptied of them).
-* **Touches:** `lib/native`, `lib/link`, `lib/elf`, `src/driver/options.sml` and `main.sml` (`--native`, `-o`),
+* **Touches:** `lib/native`, `lib/link`, `lib/binfmt`, `src/driver/options.sml` and `main.sml` (`--native`, `-o`),
   `runtime/main.c` or `runtime/loader.c` (the linked table), `tests/runner/native.sml`, `Makefile`.
 
 ### M16. A runtime built for Rune's linker (D32 C; size, about 500 lines [estimate]; after M15)
@@ -12265,8 +12321,9 @@ M12-M15 (the brief's third deliverable), M22.
 ### M17. Debug and unwind information (D33 A, then B's experiment; size, about 1,200 lines [estimate]; after M15)
 
 * **What:**
-  - `lib/dwarf`: `.debug_line` with a minimal compilation unit, `.debug_info` naming the functions, `.eh_frame` saying
-    that SML code runs in the frame of the C entry, as runeopt's CFI says through the assembler today
+  - DWARF through `lib/binfmt`'s `BinfmtDwarf` (R42), what the compiler needs of it moved from the Rune-only
+    `lib/binfmt/obj` into the core: `.debug_line` with a minimal compilation unit, `.debug_info` naming the functions,
+    `.eh_frame` saying that SML code runs in the frame of the C entry, as runeopt's CFI says through the assembler today
     (`src/opt/x64.sml:366-376`); `.symtab` with every SML function.
   - The rest of runeopt's checks (`tests/runner/nativechecks.sml`): `readelf`, `llvm-dwarfdump`, `addr2line`; gdb and
     lldb stop at a source line and show the C frames around SML code.
@@ -12280,7 +12337,7 @@ M12-M15 (the brief's third deliverable), M22.
 * **Rests on:** D33 A, B.
 * **Done when:** runeopt's debug tests pass against native executables; `llvm-dwarfdump --verify` clean; B's result
   recorded either way.
-* **Touches:** `lib/dwarf` (new), `lib/native`, `lib/elf`, `tests/runner/nativechecks.sml`.
+* **Touches:** `lib/binfmt` (DWARF), `lib/native`, `tests/runner/nativechecks.sml`.
 
 ### M18. Native tuning (D27 B, D28 B or D, D29 C, D30 B, D3, D23; size, about 800 lines [estimate]; after M14)
 
@@ -12330,8 +12387,9 @@ M12-M15 (the brief's third deliverable), M22.
 ### M20. Windows x64, PE/COFF (D36 A, D32, D33; size, about 2,500 lines [estimate]; after M15, M17)
 
 * **What:**
-  - `lib/coff`: PE/COFF objects and executables, reader and writer; the relocations the mingw runtime asks for (`REL32`,
-    `ADDR64`, `ADDR32NB`), COMDAT `.refptr` sections (23), `__imp_` imports (190), emulated TLS (E14);
+  - `lib/binfmt`'s PE/COFF part (R42), objects and executables read and written, extended to the relocations the mingw
+    runtime asks for (`REL32`, `ADDR64`, `ADDR32NB`), COMDAT `.refptr` sections (23), `__imp_` imports (190), emulated
+    TLS (E14);
   - `lib/link` for PE: import tables against `msvcrt`/`ucrt` and `kernel32` as mingw links them;
   - the back end's Win64 differences: the C calls' convention (shadow space, `rcx`, `rdx`, `r8`, `r9`, callee-saved
     `xmm6`-`xmm15`), as the JIT's Win64 code has them;
@@ -12343,7 +12401,7 @@ M12-M15 (the brief's third deliverable), M22.
 * **Rests on:** D36 A, D32, D33.
 * **Done when:** `tests/perf` and the MLton set as Windows executables print as the VM does, on the Windows runner; the
   compiler as a Windows executable compiles itself to the VM build's bytes; `llvm-readobj` clean.
-* **Touches:** `lib/coff` (new), `lib/link`, `lib/native` (convention), `tests/runner/windowsdir.sml`, the Windows
+* **Touches:** `lib/binfmt` (PE/COFF), `lib/link`, `lib/native` (convention), `tests/runner/windowsdir.sml`, the Windows
   runner's scripts.
 
 ### M21. AArch64 (D36 A, D26, D35; size, about 3,500 lines [estimate]; after M15)
@@ -12351,8 +12409,8 @@ M12-M15 (the brief's third deliverable), M22.
 * **What:**
   - `lib/aarch64`: the encoder, checked against GNU `as` and `llvm-mc` as `lib/x64` is; the code buffer's islands and
     veneers for branch ranges;
-  - `lib/elf` and `lib/link` for AArch64: twelve relocation types and local-exec TLS, no COPY relocations, outline
-    atomics from libgcc (E14);
+  - `lib/binfmt`'s ELF part (R42) and `lib/link` for AArch64: twelve relocation types and local-exec TLS, no COPY
+    relocations, outline atomics from libgcc (E14);
   - the back end's second item level and selector over the same neutral level, the sequences generated from `masm.c`'s
     AArch64 side (`runtime/register/jit/asm_a64.c`), the JIT's register roles (`x21` the allocation pointer);
   - the second consumer of the machine description (D35): where the two selectors share more than half their code, F2's
@@ -12365,7 +12423,7 @@ M12-M15 (the brief's third deliverable), M22.
 * **Rests on:** D36 A, D26, D35, R31, R32.
 * **Done when:** `tests/perf` and the MLton set as AArch64 executables print as the VM does under qemu and on the CI
   host; the compiler compiles itself to the VM build's bytes there.
-* **Touches:** `lib/aarch64` (new), `lib/elf`, `lib/link`, `lib/native`, `runtime/register/jit/templates.c`.
+* **Touches:** `lib/aarch64` (new), `lib/binfmt`, `lib/link`, `lib/native`, `runtime/register/jit/templates.c`.
 
 ### M22. The close: measure again (D39 A, R16; documents; after M1-M21)
 
@@ -13101,8 +13159,8 @@ E2's `hol/hol4-overloading-declaration.patch` is not a Rune prototype: it is the
 ## Appendix C: rulings made while drafting
 
 While the experiments ran, the drafting recorded what each result settled, so that later experiments and parts followed
-it. The parts cite these rulings as R1 to R33 and R38 to R41; the ones cited are below, each with the evidence it came
-from. R1, R16 and R38 to R41 are the owner's; the rest were the drafting's, and the decisions above restate them as the
+it. The parts cite these rulings as R1 to R33 and R38 to R42; the ones cited are below, each with the evidence it came
+from. R1, R16 and R38 to R42 are the owner's; the rest were the drafting's, and the decisions above restate them as the
 owner took them.
 
 | Ruling | What it settled | From |
@@ -13138,3 +13196,4 @@ owner took them.
 | R39 | `Runtime.same` rules out no optimisation; its documentation says that optimisations may add or remove sharing (D5, D10, D17, M4) | the owner, 2026-12-20 |
 | R40 | Rune (the compiler and the libraries it needs) must build with Poly/ML and MLton; SML/NJ and MLKit are no longer required, being too buggy, and their builds stay until they break or newer releases bring them back; nothing else (rhc, a library Rune does not need) need ever be built by a compiler other than Rune (*Constraints*, D32) | the owner, 2026-12-20 |
 | R41 | Rune's code stays portable to a 31-bit `int`: 32-bit Rune will move to one (*Constraints*, D32) | the owner, 2026-12-20 |
+| R42 | `lib/binfmt`, on master since the pin, is reused and refactored for the object formats and archives in place of `lib/elf`, `lib/coff`, `lib/ar` and `lib/dwarf`; its core, which the compiler links, builds with Poly/ML and MLton (D32, M12) | the owner, 2026-12-20, during the implementation |
