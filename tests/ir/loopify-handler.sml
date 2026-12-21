@@ -1,8 +1,9 @@
 (* dump: --passes=shake,lift,workers,simplify,specialise,inline --dump-after=simplify *)
 (* Rule A (mid-proposals M5) in a handler's region: scan, called once,
    from guarded's region, is put there as a loop, inside the region, so
-   that its raise is a jump to the handler. retry is no loop: its call of
-   itself is in a handler's region, where a call is no tail call. *)
+   that its raise is a jump to the handler -- to its arm for Stop, with the
+   payload (ir-and-optimization M7). retry is no loop: its call of itself
+   is in a handler's region, where a call is no tail call. *)
 exception Stop of int
 fun scan (xs, acc : real) = case xs of [] => acc | y :: r => if y = 99 then raise Stop y else scan (r, acc * 2.0 + 0.5)
 fun guarded (xs, k) =

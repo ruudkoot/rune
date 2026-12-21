@@ -25,6 +25,10 @@
      branch's -- andalso and orelse as branches;
    * a raise in a handler's region, in the region's own code, is a jump to
      the handler, which becomes a join point;
+   * a jump that gives a handler's join point an exception made in the
+     function, whose constructor decides the handler's tests, goes to the
+     arm they reach, with the payload: the exception is not made, nor its
+     constructor tested (ir-and-optimization M7, D6 A);
    * a function nothing uses goes, and one called once, where it is made,
      is put where the call is, as is a function of the top level called
      once, alone in its group or not (groupOnce); a function of the top
@@ -296,7 +300,7 @@ struct
   (* ---- the rewriting ---- *)
 
   (* What a variable is known to be: a step that made it, of those whose
-     parts can be read back. *)
+     parts can be read back, or an exception constructor (knownExn). *)
   datatype known = Made of rhs
                  | Fields of atom vector   (* a tuple made of these, read a field in a step: a functor's record
                                               of many *)
@@ -1532,6 +1536,293 @@ struct
     | Var (g, ts) => if isSome (StampTable.find (!inlinable, g)) then SOME (g, ts) else NONE
     | _ => NONE
 
+  (* ---- known exceptions at a handler (ir-and-optimization M7, D6 A) ---- *)
+
+  (* What an exception constructor is known to be: one a NewExn made, in a
+     variable or a global, which no other constructor is; or the builtin of
+     a number (BuiltinExn), the same wherever it is made. *)
+  datatype exnName = NewVar of var | NewGlobal of var | Builtin of int
+
+  (* The globals of the program that a NewExn or a BuiltinExn makes, by
+     their stamps: in a unit, those of the unit, since those of the units
+     before it are not known. *)
+  val exnGlobals : exnName StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Simplify.exnGlobals", exnGlobals, StampTable.copy)
+
+  fun exnGlobalsOf (p : program) : exnName StampTable.table =
+    let
+      val t = StampTable.table 64
+      fun made (g, e) =
+        case e of
+          Mark (_, e) => made (g, e)
+        | Return (NewExn _) => StampTable.insert (t, g, NewGlobal g)
+        | Return (BuiltinExn k) => StampTable.insert (t, g, Builtin k)
+        | _ => ()
+    in
+      List.app (fn Val (g, _, e) => made (g, e) | _ => ()) p;
+      t
+    end
+
+  (* Whether two exception constructors, each with what it is known to be,
+     are the same: the same atom is, two builtins are where their numbers
+     are, and else two that are known are not; NONE where that is not
+     known. *)
+  fun sameExn ((a, na) : atom * exnName option, (b, nb) : atom * exnName option) : bool option =
+    let
+      val same =
+        case (a, b) of
+          (Var (x, []), Var (y, [])) => x = y
+        | (Global (x, []), Global (y, [])) => x = y
+        | _ => false
+    in
+      if same then SOME true
+      else
+        case (na, nb) of
+          (SOME (Builtin i), SOME (Builtin k)) => SOME (i = k)
+        | (SOME _, SOME _) => SOME false
+        | _ => NONE
+    end
+
+  (* A jump to j that is no longer there, out of the census. *)
+  fun unjump (c : census, j : label) : unit =
+    case StampTable.find (#labels c, j) of
+      SOME n => StampTable.insert (#labels c, j, Int.max (n - 1, 0))
+    | NONE => ()
+
+  (* Whether e names an atom p holds of, or jumps to a label l holds of,
+     in the functions made in it too. *)
+  fun mentions (p : atom -> bool, l : label -> bool) (e : exp) : bool =
+    let
+      fun go e =
+        case e of
+          Let (_, _, r, b) => existsAtomOfRhs p r orelse go b
+        | Fun (fs, b) => List.exists (fn (f : fundef) => go (#body f)) fs orelse go b
+        | Join (_, _, jb, sc) => go jb orelse go sc
+        | JoinRec (_, _, jb, sc) => go jb orelse go sc
+        | Jump (k, xs) => l k orelse List.exists p xs
+        | If (a, t, f) => p a orelse go t orelse go f
+        | Handle (a, _, h) => go a orelse go h
+        | Raise a => p a
+        | Return r => existsAtomOfRhs p r
+        | Mark (_, a) => go a
+        | Case (a, arms, d) => p a orelse List.exists go (caseExps (arms, d))
+    in go e end
+
+  (* A join point of one parameter, an exception -- a handler's, which the
+     Handle rule makes (simp) -- where a jump gives it an exception made in
+     the function (MkExn) whose constructor decides the tests its body
+     starts with: the jump goes to the arm they reach, with the payload for
+     what the arm takes of the exception (ExnArg), so that the exception is
+     not made -- what made it goes, where nothing else uses it -- nor its
+     constructor tested. The tests are the exception's constructor (ExnCon)
+     compared (ptr_eq) with one sameExn tells it from or not, and the
+     result tested (If), among the builtins compared with (BuiltinExn),
+     marks and the scopes of join points; the arm is what follows, past the
+     payloads taken, and names neither the exception nor what the tests
+     bind. It becomes a join point beside this one, which the body jumps to
+     in its place. An arm that is a jump or a return of an atom, which
+     cannot raise in the region the jump is in, is put at each jump
+     instead, and may name the exception, the one the jump gives: a jump to
+     an outer handler's join point, which may then decide it in turn. One
+     rewrite for a constructor, the jumps of every one the same as it, with
+     a payload of the type the arm takes; what it makes is counted in the
+     census and what it drops taken out, so that the census stays as exact
+     as it was. *)
+  fun knownExn (c : census, env : env, j : label, ps : (var * Ty.ty) list, jbody : exp, scope : exp) : exp option =
+    case ps of
+      [(x, t)] =>
+        if not (Ty.equal (t, Ty.exn)) then NONE
+        else
+          let
+            (* in scope: the exceptions and the constructors made, and what
+               each jump to j gives, in order *)
+            val made : (atom * atom) StampTable.table = StampTable.table 16
+            val names : exnName StampTable.table = StampTable.table 16
+            val given = ref []
+            fun collect e =
+              case e of
+                Let (v, _, MkExn (k, p), b) => (StampTable.insert (made, v, (k, p)); collect b)
+              | Let (v, _, NewExn _, b) => (StampTable.insert (names, v, NewVar v); collect b)
+              | Let (v, _, BuiltinExn n, b) => (StampTable.insert (names, v, Builtin n); collect b)
+              | Let (_, _, _, b) => collect b
+              | Fun (_, b) => collect b
+              | Join (_, _, jb, sc) => (collect jb; collect sc)
+              | JoinRec (_, _, jb, sc) => (collect jb; collect sc)
+              | If (_, th, el) => (collect th; collect el)
+              | Handle (a, _, h) => (collect a; collect h)
+              | Mark (_, a) => collect a
+              | Case (_, arms, d) => List.app collect (caseExps (arms, d))
+              | Jump (j', [a]) => if j' = j then given := a :: !given else ()
+              | Jump _ => ()
+              | Raise _ => ()
+              | Return _ => ()
+            val () = collect scope
+            (* the exception a jump gives, where it was made: its variable,
+               constructor and payload *)
+            fun madeOf a =
+              case substAtom (env, a) of
+                Var (v, []) =>
+                  (case StampTable.find (made, v) of
+                     SOME (k, p) => SOME (v, substAtom (env, k), substAtom (env, p))
+                   | NONE =>
+                       case StampTable.find (#known env, v) of
+                         SOME (Made (MkExn (k, p))) => SOME (v, k, p)
+                       | _ => NONE)
+              | _ => NONE
+            fun nameOf a =
+              case a of
+                Var (v, []) =>
+                  (case StampTable.find (names, v) of
+                     SOME n => SOME n
+                   | NONE =>
+                       case StampTable.find (#known env, v) of
+                         SOME (Made (NewExn _)) => SOME (NewVar v)
+                       | SOME (Made (BuiltinExn n)) => SOME (Builtin n)
+                       | _ => NONE)
+              | Global (g, []) => StampTable.find (!exnGlobals, g)
+              | _ => NONE
+            fun same (a, b) =
+              let val (a, b) = (substAtom (env, a), substAtom (env, b))
+              in sameExn ((a, nameOf a), (b, nameOf b)) end
+            (* where the constructor k takes jbody: what makes jbody of
+               what is put in the arm's place, the payloads the arm takes
+               (each its variable, its type and the type it is taken at),
+               the arm, and the position it is at; NONE where a test is not
+               decided or the arm names what the tests bind *)
+            fun armOf k =
+              let
+                exception Undecided
+                val bound : unit StampTable.table = StampTable.table 8
+                val cons : unit StampTable.table = StampTable.table 4
+                val tests : bool StampTable.table = StampTable.table 4
+                val labels : unit StampTable.table = StampTable.table 4
+                fun isCon (Var (v, [])) = isSome (StampTable.find (cons, v))
+                  | isCon _ = false
+                fun walk (e, put, pos) =
+                  case e of
+                    Mark (sp, a) => walk (a, fn a => put (Mark (sp, a)), SOME sp)
+                  | Let (v, s as ([], _), r, b) =>
+                      let
+                        fun test () = (StampTable.insert (bound, v, ()); walk (b, fn b => put (Let (v, s, r, b)), pos))
+                      in
+                        case r of
+                          ExnCon (Var (y, [])) => if y = x then (StampTable.insert (cons, v, ()); test ()) else arm (e, put, pos)
+                        | BuiltinExn n => (StampTable.insert (names, v, Builtin n); test ())
+                        | Prim ("ptr_eq", _, [a1, a2]) =>
+                            if isCon a1 orelse isCon a2 then
+                              (case same (k, if isCon a1 then a2 else a1) of
+                                 SOME is => (StampTable.insert (tests, v, is); test ())
+                               | NONE => raise Undecided)
+                            else arm (e, put, pos)
+                        | _ => arm (e, put, pos)
+                      end
+                  | If (a as Var (v, []), th, el) =>
+                      (case StampTable.find (tests, v) of
+                         SOME true => walk (th, fn th => put (If (a, th, el)), pos)
+                       | SOME false => walk (el, fn el => put (If (a, th, el)), pos)
+                       | NONE => arm (e, put, pos))
+                  | Join (l, qs, lb, sc) =>
+                      (StampTable.insert (labels, l, ()); walk (sc, fn sc => put (Join (l, qs, lb, sc)), pos))
+                  | _ => arm (e, put, pos)
+                and arm (e, put, pos) =
+                  let
+                    fun taken (e, ys) =
+                      case e of
+                        Let (y, ([], t), ExnArg (t', Var (x', [])), b) =>
+                          if x' = x then taken (b, (y, t, t') :: ys) else (List.rev ys, e)
+                      | _ => (List.rev ys, e)
+                    val (ys, body) = taken (e, [])
+                    (* a jump or a return of an atom, which may name the
+                       exception: the one the jump gives *)
+                    val small = case body of Jump _ => true | Return (Atom _) => true | _ => false
+                    fun named (Var (v, _)) = (v = x andalso not small) orelse isSome (StampTable.find (bound, v))
+                      | named _ = false
+                  in
+                    if mentions (named, fn l => isSome (StampTable.find (labels, l))) body then NONE
+                    else SOME (put, ys, body, pos, small)
+                  end
+              in
+                walk (jbody, fn e => e, NONE) handle Undecided => NONE
+              end
+            (* a payload of the type the arm takes it at, where its type
+               is known (typeOf: the binders the round started with) --
+               as it is where its constructor is the one the tests found,
+               but not taken on trust, nor from the constructor's argument
+               (Ty.exnArgOf), which knows a copy's only where a lint will
+               look, and so would make other bytes there *)
+            fun typeOfAtom a =
+              case a of
+                Const (_, t) => SOME t
+              | Con0 (_, t) => SOME t
+              | Unit => SOME Ty.unit
+              | Var (v, []) => (case typeOf v of SOME ([], t) => SOME t | _ => NONE)
+              | _ => NONE
+            fun typed (p, ys) =
+              null ys orelse
+              (case typeOfAtom p of
+                 SOME u => List.all (fn (_, t, _) => Ty.equal (u, t)) ys
+               | NONE => false)
+            fun first [] = NONE
+              | first (a :: rest) =
+                  case madeOf a of
+                    SOME (_, k, p) =>
+                      (case armOf k of
+                         SOME (arm as (_, ys, _, _, _)) => if typed (p, ys) then SOME (k, arm) else first rest
+                       | NONE => first rest)
+                  | NONE => first rest
+          in
+            case first (List.rev (!given)) of
+              NONE => NONE
+            | SOME (k, (put, ys, body, pos, small)) =>
+                if not (spend ()) then NONE
+                else
+                  let
+                    (* a jump that goes: of an exception made with a
+                       constructor the same as k, its payload *)
+                    fun takes a =
+                      case madeOf a of
+                        SOME (_, k', p) => if same (k, k') = SOME true andalso typed (p, ys) then SOME p else NONE
+                      | NONE => NONE
+                    val ja = freshStamp ()
+                    fun goes (a, p) =
+                      if small then List.foldl (fn ((y, _, _), e) => substVar (y, p) e) (substVar (x, a) body) ys
+                      else Jump (ja, List.map (fn _ => p) ys)
+                    fun redirect e =
+                      case e of
+                        Jump (j', [a]) =>
+                          if j' <> j then e
+                          else
+                            (case takes a of
+                               SOME p => let val e' = goes (a, p) in uncount (c, [a]); unjump (c, j); censusInto (c, e'); e' end
+                             | NONE => e)
+                      | Let (y, s, r, b) => Let (y, s, r, redirect b)
+                      | Fun (fs, b) => Fun (fs, redirect b)
+                      | Join (l, qs, lb, sc) => Join (l, qs, redirect lb, redirect sc)
+                      | JoinRec (l, qs, lb, sc) => JoinRec (l, qs, redirect lb, redirect sc)
+                      | If (a, th, el) => If (a, redirect th, redirect el)
+                      | Handle (a, y, h) => Handle (redirect a, y, redirect h)
+                      | Mark (sp, a) => Mark (sp, redirect a)
+                      | Case (a, arms, d) => let val (arms, d) = mapCase redirect (arms, d) in Case (a, arms, d) end
+                      | Jump _ => e
+                      | Raise _ => e
+                      | Return _ => e
+                    val scope = redirect scope
+                  in
+                    if small then SOME (Join (j, ps, jbody, scope))
+                    else
+                      let
+                        val zs = List.map (fn (_, t, t') => (freshStamp (), t, t')) ys
+                        val jump = Jump (ja, List.map (fn (z, _, _) => Var (z, [])) zs)
+                        val () = censusInto (c, jump)
+                        val taken = List.foldr (fn ((z, t, t'), e) => Let (z, ([], t), ExnArg (t', Var (x, [])), e)) jump zs
+                        val arm = case pos of SOME sp => Mark (sp, body) | NONE => body
+                      in
+                        SOME (Join (ja, List.map (fn (y, t, _) => (y, t)) ys, arm, Join (j, ps, put taken, scope)))
+                      end
+                  end
+          end
+    | _ => NONE
+
   (* A round: e simplified in env, with the census taken before. *)
   fun simp (c : census, env : env, e : exp) : exp =
     case e of
@@ -1752,15 +2043,20 @@ struct
              Tuple xs => StampTable.insert (#known env, x, Fields (Vector.fromList xs))
            | Con _ => StampTable.insert (#known env, x, Made r)
            | MkExn _ => StampTable.insert (#known env, x, Made r)
+           | NewExn _ => StampTable.insert (#known env, x, Made r)
+           | BuiltinExn _ => StampTable.insert (#known env, x, Made r)
            | _ => ();
            Let (x, s, r, simp (c, env, body)))
 
   and simpJoin (c, env, j, ps, jbody, scope) =
         if jumps (c, j) = 0 andalso spend () then simp (c, env, scope)
         else
-          (case (if jumps (c, j) = 1 then placeJump (j, ps, jbody, scope) else NONE) of
-             SOME e => if spend () then simp (c, env, e) else Join (j, ps, simp (c, env, jbody), simp (c, env, scope))
-           | NONE => Join (j, ps, simp (c, env, jbody), simp (c, env, scope)))
+          case knownExn (c, env, j, ps, jbody, scope) of
+            SOME e => simp (c, env, e)
+          | NONE =>
+              (case (if jumps (c, j) = 1 then placeJump (j, ps, jbody, scope) else NONE) of
+                 SOME e => if spend () then simp (c, env, e) else Join (j, ps, simp (c, env, jbody), simp (c, env, scope))
+               | NONE => Join (j, ps, simp (c, env, jbody), simp (c, env, scope)))
 
   and keepFun (c, env, fs, body) =
     let
@@ -2584,6 +2880,7 @@ struct
       val () = (localFuns := StampTable.table 256; liftedFuns := StampTable.table 64;
                 closureDepth := StampTable.table 64; currentDepth := 0; wrapperFuns := StampTable.table 16)
       val () = globalFuns := StampTable.table 1024
+      val () = exnGlobals := exnGlobalsOf p
       val () = List.app (fn Funs fs => List.app (fn f => StampTable.insert (!globalFuns, #name f, ())) fs | _ => ()) p
       (* each definition may grow by about its size by inlining: twice that
          runs the compiler no faster, in more code *)
