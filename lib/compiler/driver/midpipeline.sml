@@ -253,7 +253,9 @@ struct
                                size = Code.size}
                               (RegVerify.inject o Regs.program) low
       in
-        if !CompilerSettings.native then !nativeHook (low, code) else ();
+        (* a unit's code is never native: only a whole program's, which
+           --units --whole makes of the units' Mid at the end *)
+        if !CompilerSettings.native andalso !Pass.whole then !nativeHook (low, code) else ();
         code
       end
     else

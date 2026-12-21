@@ -396,6 +396,7 @@ program
     unit native:backend/select.sml lib/native/backend/select.sml ascii
     unit native:backend/alloc.sml lib/native/backend/alloc.sml ascii
     unit native:backend/emit.sml lib/native/backend/emit.sml ascii
+    unit native:backend/verify.sml lib/native/backend/verify.sml ascii
     unit native:backend/native.sml lib/native/backend/native.sml ascii
   end
   unit src/isa/isa.sml src/isa/isa.sml ascii
@@ -418,7 +419,7 @@ provenance
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
   input lib/compiler/mid.build 1b9933094072ff8c207d3942b13999423054a532d3408321dccf886b7cac860b
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
-  input lib/native/backend/backend.build bbab4ec9238574a0f92bd20e617717f0bff08993b27dbcd8f89cf9fbe00a7daf
+  input lib/native/backend/backend.build 3c2c1e73a14e036541ede83b1a5a7e71a7fbafdd1f359ec7557203e286678c16
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
   input lib/unicode/library.build cf085ad28da3535d51ac3196342e9b5b8d7828e5fee6021e392619e660af7ff5
   input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11

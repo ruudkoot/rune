@@ -24,13 +24,21 @@ struct
   (* a known native call's arguments (D29 B): up to six, in these *)
   val argRegs = [rdi, rsi, rdx, rcx, r8, r9]
   val maxRegArgs = 6
+  (* its results (D29 B): the first in rax, the next four in rdx and then
+     the argument registers after it, the rest in the VM's return area *)
+  val resultRegs = [rax, rdx, rcx, r8, r9]
+  val maxResultRegs = 4
   (* what a call into C may change of the allocated ones *)
   val callerSaved = [rsi, rdi, r10, r9, r8, rcx, rdx]
 
   (* past 63 the collector takes each slot of a frame as a root, which a
-     value in the slot allows (D27 A); a sync's top (fid << 8 | sp) wants
-     its slot under 256 *)
-  val maxFrame = 200
+     value in the slot allows (D27 A); a sync's word (fid << 12 | sp, in
+     32 bits) wants its top under 4096 and the function under 2^20: a
+     frame of maxFrame slots leaves room above it for what a call into C
+     keeps there and its arguments *)
+  val syncTopBits = 12
+  val maxFrame = 4000
+  val maxFunctions = 1048576
 
   fun memb (r, d) = X.Base {base = SOME r, index = NONE, disp = X.Int (IntInf.fromInt d)}
   fun mb (r, d) = X.M (memb (r, d))

@@ -160,13 +160,14 @@ struct
      rewritten items (item i reads at 2i, writes at 2i + 1); maskAt (o,
      landing): the frame's slots below 64 that hold a value live at the
      selection's item o -- across it at a landing, at it at a sync;
-     liveAcross (o, v): whether register vreg v holds a value across the
-     selection's item o, the register to be kept by a call into C there --
-     the selection's vreg if o reads it or it is live out of o, which a
-     range alone does not say where it spans a hole, a temporary always *)
+     liveAcross (o, vs): those of register vregs vs that hold a value
+     across the selection's item o, whose registers a call into C there
+     keeps -- the selection's vreg if o reads it or it is live out of o,
+     which a range alone does not say where it spans a hole, a temporary
+     always *)
   type alloc = {regOf : int -> int, slotOf : int -> int option, nslots : int, items : item vector,
                 start : int array, stop : int array, maskAt : int * bool -> IntInf.int,
-                liveAcross : int * int -> bool}
+                liveAcross : int * int list -> int list}
 
   fun mapSub (sub, v) = case List.find (fn (a, _) => a = v) sub of SOME (_, b) => b | NONE => v
 
@@ -229,9 +230,15 @@ struct
                              | _ => ()) its
       fun npreds l = case IntMap.find (!preds, l) of SOME k => k | NONE => 0
       val labAt = labelIndex its
-      fun callBetween (i, j) =
-        let fun go k = k < j andalso (case Vector.sub (its, k) of Op {clobAll = true, ...} => true | _ => go (k + 1))
-        in go (i + 1) end
+      (* the first call at or after each item (n where none) *)
+      val nextCall = Array.array (n + 1, n)
+      val () = let fun go k = if k < 0 then ()
+                              else (Array.update (nextCall, k, case Vector.sub (its, k) of
+                                                                 Op {clobAll = true, ...} => k
+                                                               | _ => Array.sub (nextCall, k + 1));
+                                    go (k - 1))
+               in go (n - 1) end
+      fun callBetween (i, j) = Array.sub (nextCall, i + 1) < j
       val carried = ref (IntMap.empty : (int * int) list IntMap.map)
       val avail : (int * int) list ref = ref []
       fun without (a, v) = List.filter (fn (w, _) => w <> v) a
@@ -242,7 +249,19 @@ struct
              avail := (if not reuse orelse npreds l <> 1 then []
                        else if i > 0 andalso not (isExit (i - 1)) then !avail
                        else case IntMap.find (!carried, l) of SOME a => a | NONE => []))
-        | one (i, Op {name, uses, defs, temps, early, clobAll, suse, pairs, targets, exit, usub, dsub, kind, emit = em, ...}) =
+        | one (i, Op {name, uses, defs, temps, early, clobAll, suse, pairs, targets, exit = false, usub, dsub, kind, emit = em, ...})
+            (* no spilled vreg: as it was, a call ending what is loaded *)
+            = if List.all (fn v => not (isSome (spilled v))) uses andalso List.all (fn v => not (isSome (spilled v))) defs
+              then (Array.update (rfirst, i, !count); Array.update (rpos, i, !count);
+                    emit (Op {name = name, uses = uses, defs = defs, temps = temps, early = early, clobAll = clobAll,
+                              suse = suse, pairs = pairs, targets = targets, exit = false, usub = usub, dsub = dsub,
+                              kind = kind, orig = i, emit = em});
+                    Array.update (rlast, i, !count - 1);
+                    if clobAll then avail := [] else ())
+              else general (i, Vector.sub (its, i))
+        | one (i, it) = general (i, it)
+      and general (_, Lab _) = ()
+        | general (i, Op {name, uses, defs, temps, early, clobAll, suse, pairs, targets, exit, usub, dsub, kind, emit = em, ...}) =
             let
               val () = Array.update (rfirst, i, !count)
               val usub' = ref usub val dsub' = ref dsub
@@ -312,6 +331,8 @@ struct
     let
       val lo = liveness (its0, handlerLabs)
       val nv0 = !nv
+      (* the marks of liveAcross *)
+      val across = Array.array (nv0, false)
       val {first, last, blockOf, nb} = #blocks lo
       val slotA = Array.array (nv0, ~1)
       val nslots = ref slotBase
@@ -333,7 +354,10 @@ struct
                       | (i, Op {clobAll = true, defs, ...}) =>
                           List.app (fn v => if List.exists (fn d => d = v) defs then () else spill v) (#outOf lo i)
                       | _ => ()) its0
-      val () = if !nslots > T.maxFrame then unsup "a frame of more than 200 slots" else ()
+      (* the variant of the -O0 allocator (D25 C, measured in M14 and not
+         taken): every value live into a block spilled, the scan left with
+         the blocks' own *)
+      val () = if !nslots > T.maxFrame then unsup ("a frame of more than " ^ Int.toString T.maxFrame ^ " slots") else ()
       (* what a scan that gives up starts again from, without reloads kept
          for later uses *)
       val slot0 = Array.tabulate (nv0, fn v => Array.sub (slotA, v))
@@ -428,9 +452,12 @@ struct
             let
               val free = ref pool
               val active : int list ref = ref []   (* by stop, rising *)
+              (* those whose ranges ended: a prefix of active, rising by stop *)
               fun expire p =
-                let val (gone, stay) = List.partition (fn v => Array.sub (stop, v) < p) (!active)
-                in List.app (fn v => free := Array.sub (regA, v) :: !free) gone; active := stay end
+                let fun drop (v :: vs) = if Array.sub (stop, v) < p then (free := Array.sub (regA, v) :: !free; drop vs)
+                                         else v :: vs
+                      | drop [] = []
+                in active := drop (!active) end
               fun insert v =
                 let fun ins [] = [v]
                       | ins (w :: ws) = if Array.sub (stop, v) <= Array.sub (stop, w) then v :: w :: ws else w :: ins ws
@@ -449,7 +476,12 @@ struct
                          val victim =
                            case cands of
                              c :: _ => List.foldl (fn (w, b) => if Array.sub (stop, w) > Array.sub (stop, b) then w else b) c cands
-                           | [] => unsup "out of registers for the temporaries of one item"
+                           | [] =>
+                               let val at = Int.max (Array.sub (start, v), Array.sub (stop, v)) div 2
+                               in unsup ("out of registers for the temporaries of one item: "
+                                         ^ (case Vector.sub (its, at) of Op {name, ...} => name | Lab _ => "a label")
+                                         ^ ", item " ^ Int.toString at)
+                               end
                        in
                          more := victim :: !more;
                          if victim = v then ()
@@ -462,20 +494,36 @@ struct
         in
           if not (List.null (!more)) then
             (List.app spill (!more);
-             if !nslots > T.maxFrame then unsup "a frame of more than 200 slots" else ();
+             if !nslots > T.maxFrame then unsup ("a frame of more than " ^ Int.toString T.maxFrame ^ " slots") else ();
              round (k + 1, reuse))
           else
             let
+              (* the slots below 64 of vregs vs, a bit each: in three words of
+                 22 bits (a 31-bit word holds them), made one IntInf at the end *)
               fun maskOf vs =
-                List.foldl (fn (v, m) =>
-                              let val s = if v < nv0 then Array.sub (slotA, v) else ~1
-                              in if s >= 0 andalso s < 64 then IntInf.orb (m, IntInf.<< (1, Word.fromInt s)) else m end)
-                           0 vs
+                let
+                  val w = Array.array (3, 0w0 : word)
+                  val () = List.app (fn v =>
+                                       let val s = if v < nv0 then Array.sub (slotA, v) else ~1
+                                       in if s >= 0 andalso s < 64
+                                          then Array.update (w, s div 22, Word.orb (Array.sub (w, s div 22),
+                                                                                    Word.<< (0w1, Word.fromInt (s mod 22))))
+                                          else ()
+                                       end) vs
+                  fun part k = IntInf.fromInt (Word.toInt (Array.sub (w, k)))
+                in
+                  if Array.sub (w, 1) = 0w0 andalso Array.sub (w, 2) = 0w0 then part 0
+                  else IntInf.orb (part 0, IntInf.orb (IntInf.<< (part 1, 0w22), IntInf.<< (part 2, 0w44)))
+                end
+              (* at a landing, what the frame keeps while it waits: what is
+                 live after the call but what the call defines, and what a
+                 handler reads should the call raise -- a definition's old
+                 value among it (the verifier found it, M14) *)
               fun maskAt (o', landing) =
                 case Vector.sub (its0, o') of
                   Op {uses, defs, ...} =>
                     let val out = #outOf lo o'
-                    in if landing then maskOf (List.filter (fn v => not (List.exists (fn d => d = v) defs)) out)
+                    in if landing then maskOf (List.filter (fn v => not (List.exists (fn d => d = v) defs)) out @ #h lo)
                        else maskOf (uses @ out)
                     end
                 | Lab _ => maskOf (#outOf lo o')
@@ -488,11 +536,12 @@ struct
                                         ^ (if Array.sub (start, v) < 0 then ", no range" else ""))
                          end,
                slotOf = spilledOrig, nslots = !nslots, items = its, start = start, stop = stop, maskAt = maskAt,
-               liveAcross = fn (o', v) =>
-                              v >= nv0 orelse List.exists (fn w => w = v) (#outOf lo o')
-                              orelse (case Vector.sub (its0, o') of
-                                        Op {uses, ...} => List.exists (fn w => w = v) uses
-                                      | Lab _ => false)}
+               liveAcross = fn (o', vs) =>
+                              let
+                                val ws = #outOf lo o' @ (case Vector.sub (its0, o') of Op {uses, ...} => uses | Lab _ => [])
+                                val () = List.app (fn w => Array.update (across, w, true)) ws
+                                val kept = List.filter (fn v => v >= nv0 orelse Array.sub (across, v)) vs
+                              in List.app (fn w => Array.update (across, w, false)) ws; kept end}
             end
         end
     in
