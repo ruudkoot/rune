@@ -227,6 +227,8 @@ struct
             notUtf8 raises; a vector too long to encode is the cause of one
             (streamio_fn.sml, the device) *)
          {write = fn v => (TextIO.output (outs, encodeString (name, v)); NONE) handle Size => SOME Size,
+          put = fn c => (TextIO.output (outs, encodeString (name, WideCharVector.fromList [c])); NONE)
+                        handle Size => SOME Size,
           flush = fn () => TextIO.flushOut outs})
       end
     fun instreamOf (ins, name) = mkInstream (StreamIO.mkInstream (reader (ins, name), empty))

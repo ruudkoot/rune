@@ -8,6 +8,7 @@ struct
   val fileOpen = _prim "file_open" : string * int -> int option
   val fileClose = _prim "file_close" : int -> bool
   val fileWrite = _prim "file_write" : int * string -> bool
+  val fileWriteChar = _prim "file_write_char" : int * char -> bool
   val fileFlush = _prim "file_flush" : int -> bool
   val fileReadVec = _prim "file_read_vec" : int * int -> string
   val fileAvail = _prim "file_avail" : int -> int
@@ -66,6 +67,8 @@ struct
   (* write (fd, s): s to the file, and NONE; or what writeString would
      raise, as SOME: a stream's write that needs no handler (streamio_fn.sml) *)
   fun write (fd, s) = if fileWrite (fd, s) then NONE else SOME (sysError ())
+  (* the same of one character (output1), with no string made *)
+  fun put (fd, c) = if fileWriteChar (fd, c) then NONE else SOME (sysError ())
   (* a close or a flush that fails (the last of a buffer not written: a
      full device) raises, as a write does; the stream's layer makes it Io *)
   fun close (fd : int) () = if fileClose fd then () else raise sysError ()

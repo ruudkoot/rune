@@ -8,20 +8,13 @@ struct
     (* a word of N bits is a LargeWord.word (Word64), in which 64 bits fit;
        a shift's count is a Word.word *)
     val bits = Word.fromInt (Int.* (8, bytesPerElem))
-    (* where the k-th byte (0 the least significant) of element i is *)
-    fun place (i, k) =
-      Int.+ (Int.* (bytesPerElem, i), if isBigEndian then Int.- (Int.- (bytesPerElem, 1), k) else k)
-    (* "Subscript if i < 0 or if length < bytesPerElem * (i + 1)", worked out
-       without the product, which overflows for a large i *)
-    fun check (length, i) =
-      if Int.< (i, 0) orelse Int.> (i, Int.div (Int.- (length, bytesPerElem), bytesPerElem))
-      then raise Subscript else ()
-    fun get sub (seq, i) =
-      let
-        fun go (k, w) =
-          if Int.< (k, 0) then w
-          else go (Int.- (k, 1), LargeWord.orb (LargeWord.<< (w, 0w8), Word8.toLarge (sub (seq, place (i, k)))))
-      in go (Int.- (bytesPerElem, 1), 0w0) end
+    (* the primitives read and write element i of the bytes, the width
+       bytesPerElem, plus 16 where the most significant byte comes first:
+       "Subscript if i < 0 or if length < bytesPerElem * (i + 1)" *)
+    val form = if isBigEndian then Int.+ (bytesPerElem, 16) else bytesPerElem
+    val subString = _prim "string_sub_word" : string * int * int -> LargeWord.word
+    val subBytes = _prim "bytes_sub_word" : RuneBytes.bytes * int * int -> LargeWord.word
+    val updateBytes = _prim "bytes_update_word" : RuneBytes.bytes * int * int * LargeWord.word -> unit
     (* "extends the sign bit (most significant bit)" *)
     fun extend w =
       if Word.>= (bits, Word.fromInt LargeWord.wordSize) then w
@@ -29,18 +22,12 @@ struct
       then LargeWord.orb (w, LargeWord.notb (LargeWord.- (LargeWord.<< (0w1, bits), 0w1)))
       else w
   in
-    fun subVec (v, i) = (check (Word8Vector.length v, i); get Word8Vector.sub (v, i))
+    fun subVec (v, i) = subString (Word8Vector.toString v, i, form)
     fun subVecX (v, i) = extend (subVec (v, i))
-    fun subArr (a, i) = (check (Word8Array.length a, i); get Word8Array.sub (a, i))
+    fun subArr (a, i) = subBytes (Word8Array.bytes a, i, form)
     fun subArrX (a, i) = extend (subArr (a, i))
     (* "stores the bytesPerElem low-order bytes of the word w" *)
-    fun update (a, i, w) =
-      let
-        fun go k =
-          if Int.>= (k, bytesPerElem) then ()
-          else (Word8Array.update (a, place (i, k), Word8.fromLarge (LargeWord.>> (w, Word.fromInt (Int.* (8, k)))));
-                go (Int.+ (k, 1)))
-      in check (Word8Array.length a, i); go 0 end
+    fun update (a, i, w) = updateBytes (Word8Array.bytes a, i, form, w)
   end
 end
 

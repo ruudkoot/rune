@@ -129,6 +129,7 @@ struct
         val ({getPos, setPos, endPos, verifyPos}, remember) = positions (fd, name, closed)
         (* what writeString would raise, as the answer (the stream's device) *)
         fun write s = if !closed then closedIo (name, "writeVec") else RuneFile.write (fd, s)
+        fun put c = if !closed then closedIo (name, "writeVec") else RuneFile.put (fd, c)
         fun writeVec sl =
           let val s = CharVectorSlice.vector sl
           in (case write s of NONE => () | SOME e => raise e); RuneFile.flush fd (); size s end
@@ -139,7 +140,7 @@ struct
                         getPos = getPos, setPos = setPos, endPos = endPos, verifyPos = verifyPos,
                         close = fn () => if !closed then () else (remember (); closed := true; RuneFile.close fd ()),
                         ioDesc = SOME (RuneIODesc.FD (RuneFile.descriptor fd))},
-         {write = write, flush = RuneFile.flush fd})
+         {write = write, put = put, flush = RuneFile.flush fd})
       end
     fun instreamOf (fd, name) = mkInstream (StreamIO.mkInstream (reader (fd, name), ""))
     (* "When opening a stream for writing, the stream will be block buffered

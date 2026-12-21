@@ -17,10 +17,11 @@ struct
   val append = _prim "vector_concat" : 'a vector * 'a vector -> 'a vector
   val extract = _prim "vector_extract" : 'a vector * int * int -> 'a vector
 
-  (* a vector is made as an array, filled in place and then copied: no list *)
+  (* a vector is made as an array, filled in place and then made the vector
+     where it lies (array_freeze): no list, and no copy *)
   val newArray = _prim "array_new" : int * 'a -> 'a array
   val setArray = _prim "array_update" : 'a array * int * 'a -> unit
-  val frozen = _prim "array_to_vector" : 'a array -> 'a vector
+  val frozen = _prim "array_freeze" : 'a array -> 'a vector
 
   (* "If n < 0 or maxLen < n, then the Size exception is raised": before f
      is applied; then f of 0 to n - 1 in turn *)

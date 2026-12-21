@@ -1962,6 +1962,13 @@ static int p_array_to_vector(VM *vm) {
     for (uint64_t i = 0; i < n; i++) obj_fill_field(v, i, obj_field(a, i));
     return ret(vm, 1, mk_ptr(v));
 }
+/* The array Vector.tabulate has filled, which nothing else holds, made its
+   vector in place (obj_freeze): no copy, and no second allocation */
+static int p_array_freeze(VM *vm) {
+    Obj *a = check_obj(vm, ARG(0), K_ARRAY, "array_freeze");
+    obj_freeze(a);
+    return ret(vm, 1, mk_ptr(a));
+}
 static int p_vector_length(VM *vm) { Obj *a = check_obj(vm, ARG(0), K_TUPLE, "vector_length"); return ret(vm, 1, mk_int(obj_length(a))); }
 static int p_vector_sub(VM *vm) {
     Obj *a = check_obj(vm, ARG(1), K_TUPLE, "vector_sub");
@@ -2237,6 +2244,17 @@ static int p_file_write(VM *vm) {
     file_turn(vm, ARG(1), FILE_WROTE);
     if (f == stderr) fflush(stdout);
     if (fwrite(obj_bytes(s), 1, obj_length(s), f) != obj_length(s)) { vm->io_errno = errno; return ret(vm, 2, mk_bool(0)); }
+    return ret(vm, 2, mk_bool(1));
+}
+/* file_write of one character, which TextIO.output1 writes with no string
+   made */
+static int p_file_write_char(VM *vm) {
+    FILE *f = file_of(vm, ARG(1), "file_write_char");
+    check_tag(vm, ARG(0), T_CHAR, "file_write_char");
+    if (!f) { vm->io_errno = EBADF; return ret(vm, 2, mk_bool(0)); }
+    file_turn(vm, ARG(1), FILE_WROTE);
+    if (f == stderr) fflush(stdout);
+    if (putc((int)(val_imm(ARG(0)) & 255), f) == EOF) { vm->io_errno = errno; return ret(vm, 2, mk_bool(0)); }
     return ret(vm, 2, mk_bool(1));
 }
 /* false where fflush fails (a full device), io_errno saying why; true for
@@ -3277,6 +3295,51 @@ static int p_bytes_extract(VM *vm) {
     a = val_ptr(ARG(2));   /* may have moved */
     if (n) memcpy(obj_bytes(r), obj_bytes(a) + i, (size_t)n);
     return ret(vm, 3, mk_ptr(r));
+}
+
+/* The words of PackWord<N>Big and PackWord<N>Little (lib/basis/pack_word.sml):
+   element i of a run of bytes read or written as a word of a form, the
+   element's width w in bytes, 1 to 8, plus 16 where its most significant
+   byte comes first. Another form is a bytecode error. */
+static unsigned word_form(VM *vm, Value form, const char *name, int *big) {
+    check_tag(vm, form, T_INT, name);
+    int64_t f = val_imm(form);
+    if (f < 1 || f > 24 || (f & 15) < 1 || (f & 15) > 8) vm_fatal(vm, "primitive %s: bad form", name);
+    *big = (f & 16) != 0;
+    return (unsigned)(f & 15);
+}
+/* element i of width w lies in a run of len bytes: i >= 0 and w * (i + 1)
+   <= len, worked out without the product, which may overflow */
+static int word_in(int64_t i, unsigned w, uint64_t len) { return i >= 0 && len >= w && (uint64_t)i <= (len - w) / w; }
+static uint64_t word_read(const unsigned char *p, unsigned w, int big) {
+    uint64_t r = 0;
+    for (unsigned k = 0; k < w; k++) r = r << 8 | p[big ? k : w - 1 - k];
+    return r;
+}
+static int sub_word(VM *vm, int kind, const char *name) {
+    Obj *s = check_obj(vm, ARG(2), kind, name);
+    check_tag(vm, ARG(1), T_INT, name);
+    int big;
+    unsigned w = word_form(vm, ARG(0), name, &big);
+    int64_t i = val_imm(ARG(1));
+    if (!word_in(i, w, obj_length(s))) return raise_with(vm, 3, EXN_SUBSCRIPT);
+    uint64_t x = word_read((const unsigned char *)obj_bytes(s) + (uint64_t)i * w, w, big);
+    return ret(vm, 3, mk_word64(x));   /* may collect: s is not read again */
+}
+static int p_bytes_sub_word(VM *vm) { return sub_word(vm, K_BYTES, "bytes_sub_word"); }
+static int p_string_sub_word(VM *vm) { return sub_word(vm, K_STRING, "string_sub_word"); }
+static int p_bytes_update_word(VM *vm) {
+    Obj *a = check_obj(vm, ARG(3), K_BYTES, "bytes_update_word");
+    check_tag(vm, ARG(2), T_INT, "bytes_update_word");
+    check_tag(vm, ARG(0), T_WORD64, "bytes_update_word");
+    int big;
+    unsigned w = word_form(vm, ARG(1), "bytes_update_word", &big);
+    int64_t i = val_imm(ARG(2));
+    if (!word_in(i, w, obj_length(a))) return raise_with(vm, 4, EXN_SUBSCRIPT);
+    unsigned char *p = (unsigned char *)obj_bytes(a) + (uint64_t)i * w;
+    uint64_t x = val_word64(ARG(0));
+    for (unsigned k = 0; k < w; k++, x >>= 8) p[big ? w - 1 - k : k] = (unsigned char)(x & 255);
+    return ret(vm, 4, mk_unit());
 }
 
 static int p_reals_new(VM *vm) {
