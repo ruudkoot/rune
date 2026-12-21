@@ -129,6 +129,7 @@ tests/runner/tracecheck.sml	runtime/gc
 runtime/register/*	runtime/register
 tests/register/*	runtime/register
 runtime/register/jit*	runtime/jit
+tests/aot/*	runtime/jit
 tests/runner/jitdumpcheck.sml	runtime/jit
 runtime/stack/*	runtime/stack
 
@@ -593,6 +594,8 @@ examples/binfmt/*	binfmt
 tests/runner/binfmt*	binfmt
 lib/x64/*	x64
 tests/lib/x64/*	x64
+lib/native/*	native
+tests/lib/native/*	native
 lib/link/*	link
 tests/lib/link/*	link
 lib/gas/*	gas

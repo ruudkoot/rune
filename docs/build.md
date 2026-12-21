@@ -246,7 +246,9 @@ naming files or by using a sub-build (*A library's header*, below): the
 programs the other SML systems build, `rune.build`, `runedoc.build`,
 `runeisa.build` and `runeopt.build`, list files of the compiler's library or
 use its `internal.build` and `frontend.build`, which the other systems'
-lists keep to what each needs, and the library names them.
+lists keep to what each needs, and the library names them; `rune.build`
+uses `lib/native`'s `backend/backend.build` too, the native back end
+(`--native`), of which `lib/native`'s header names it the one friend.
 
 Reaching into a library with no header, which keeps the meaning it had (*A
 library with no header*, below), is a warning until the win32 work's

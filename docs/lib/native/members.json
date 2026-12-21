@@ -1,0 +1,1560 @@
+{
+ "signatures": {
+  "NATIVE_ASM": {
+   "doc": "The neutral level of the native back end: the operations of the JIT's\nportable assembler (runtime/register/jit/asm.h), in SML, over a code\nbuffer, which the generated sequences (`NativeSequences`) and the items\nof the back end are written in (docs/plans/performance/ir-and-optimization.md,\nM13, D24). What an operation promises is asm.h's: add, sub, cmp, test and\nneg set the flags a following `jcc` or `setcc` reads, the others leave\nthem undefined; a displacement is 32 bits; an immediate of the\narithmetic is 32 bits, signed, and of `movRI` 64\\. Registers are the\ntarget's numbers; `vm`, `heap` and `base` are those the code keeps.\nArea: Compiler and languages\n\n",
+   "page": "sig/NATIVE_ASM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "A code buffer: `X64Buffer`'s, on x86-64.\n\n",
+     "page": "sig/NATIVE_ASM.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "reg",
+     "spec": "type reg = int",
+     "doc": "A general register, by the target's number.\n\n",
+     "page": "sig/NATIVE_ASM.md#type-reg"
+    },
+    {
+     "kind": "type",
+     "name": "freg",
+     "spec": "type freg = int",
+     "doc": "A floating-point register, by the target's number.\n\n",
+     "page": "sig/NATIVE_ASM.md#type-freg"
+    },
+    {
+     "kind": "type",
+     "name": "label",
+     "spec": "type label = int",
+     "doc": "A label of the buffer.\n\n",
+     "page": "sig/NATIVE_ASM.md#type-label"
+    },
+    {
+     "kind": "datatype",
+     "name": "cond",
+     "spec": "datatype cond = Ov | NoOv | Below | AboveEq | Equal | NotEqual | BelowEq | Above\n              | Sign | NoSign | Parity | NoParity | Less | GreaterEq | LessEq | Greater",
+     "doc": "The conditions a jump or a `setcc` tests, as asm.h's: overflow, unsigned below ..., signed greater.\n\n",
+     "page": "sig/NATIVE_ASM.md#type-cond"
+    },
+    {
+     "kind": "val",
+     "name": "vm",
+     "spec": "val vm : reg",
+     "doc": "`vm` is the register that holds the VM.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-vm"
+    },
+    {
+     "kind": "val",
+     "name": "heap",
+     "spec": "val heap : reg",
+     "doc": "`heap` is the register that holds the allocation pointer.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-heap"
+    },
+    {
+     "kind": "val",
+     "name": "base",
+     "spec": "val base : reg",
+     "doc": "`base` is the register that holds the frame's base.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-base"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : unit -> t",
+     "doc": "`new ()` returns an empty buffer.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "buffer",
+     "spec": "val buffer : t -> X64Buffer.t",
+     "doc": "`buffer a` returns the code buffer under `a`, for what the neutral level does not say.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-buffer"
+    },
+    {
+     "kind": "val",
+     "name": "emit",
+     "spec": "val emit : t * X64.instr -> unit",
+     "doc": "`emit (a, i)` appends the target's instruction `i`; a jump to a label is better made by `jmp` and `jcc`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-emit"
+    },
+    {
+     "kind": "val",
+     "name": "label",
+     "spec": "val label : t -> label",
+     "doc": "`label a` returns a new label of `a`, not yet bound.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-label"
+    },
+    {
+     "kind": "val",
+     "name": "bind",
+     "spec": "val bind : t * label -> unit",
+     "doc": "`bind (a, l)` binds `l` to where the code is now.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-bind"
+    },
+    {
+     "kind": "val",
+     "name": "movRR",
+     "spec": "val movRR : t * reg * reg -> unit",
+     "doc": "`movRR (a, d, s)` copies `s` into `d`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-movrr"
+    },
+    {
+     "kind": "val",
+     "name": "movRI",
+     "spec": "val movRI : t * reg * IntInf.int -> unit",
+     "doc": "`movRI (a, d, n)` sets `d` to the 64 bits of `n`, which is below 2^64 and not below \\~2^63.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-movri"
+    },
+    {
+     "kind": "val",
+     "name": "ld64",
+     "spec": "val ld64 : t * reg * reg * int -> unit",
+     "doc": "`ld64 (a, d, b, k)` loads the 64 bits at `b + k` into `d`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-ld64"
+    },
+    {
+     "kind": "val",
+     "name": "ld32",
+     "spec": "val ld32 : t * reg * reg * int -> unit",
+     "doc": "`ld32 (a, d, b, k)` loads the 32 bits at `b + k` into `d`, zero-extended.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-ld32"
+    },
+    {
+     "kind": "val",
+     "name": "ld32s",
+     "spec": "val ld32s : t * reg * reg * int -> unit",
+     "doc": "`ld32s (a, d, b, k)` loads the 32 bits at `b + k` into `d`, sign-extended.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-ld32s"
+    },
+    {
+     "kind": "val",
+     "name": "ld16",
+     "spec": "val ld16 : t * reg * reg * int -> unit",
+     "doc": "`ld16 (a, d, b, k)` loads the 16 bits at `b + k` into `d`, zero-extended.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-ld16"
+    },
+    {
+     "kind": "val",
+     "name": "ld8",
+     "spec": "val ld8 : t * reg * reg * int -> unit",
+     "doc": "`ld8 (a, d, b, k)` loads the byte at `b + k` into `d`, zero-extended.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-ld8"
+    },
+    {
+     "kind": "val",
+     "name": "ld64x",
+     "spec": "val ld64x : t * reg * reg * reg * int * int -> unit",
+     "doc": "`ld64x (a, d, b, x, s, k)` loads the 64 bits at `b + x * s + k` into `d`; `s` is 1, 2, 4 or 8.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-ld64x"
+    },
+    {
+     "kind": "val",
+     "name": "st64",
+     "spec": "val st64 : t * reg * int * reg -> unit",
+     "doc": "`st64 (a, b, k, r)` stores `r` at `b + k`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-st64"
+    },
+    {
+     "kind": "val",
+     "name": "st32",
+     "spec": "val st32 : t * reg * int * reg -> unit",
+     "doc": "`st32 (a, b, k, r)` stores the low 32 bits of `r` at `b + k`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-st32"
+    },
+    {
+     "kind": "val",
+     "name": "st8",
+     "spec": "val st8 : t * reg * int * reg -> unit",
+     "doc": "`st8 (a, b, k, r)` stores the low byte of `r` at `b + k`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-st8"
+    },
+    {
+     "kind": "val",
+     "name": "st64i",
+     "spec": "val st64i : t * reg * int * int -> unit",
+     "doc": "`st64i (a, b, k, n)` stores `n`, sign-extended to 64 bits, at `b + k`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-st64i"
+    },
+    {
+     "kind": "val",
+     "name": "st32i",
+     "spec": "val st32i : t * reg * int * int -> unit",
+     "doc": "`st32i (a, b, k, n)` stores the 32 bits of `n` at `b + k`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-st32i"
+    },
+    {
+     "kind": "val",
+     "name": "st8i",
+     "spec": "val st8i : t * reg * int * int -> unit",
+     "doc": "`st8i (a, b, k, n)` stores the byte `n` at `b + k`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-st8i"
+    },
+    {
+     "kind": "val",
+     "name": "lea",
+     "spec": "val lea : t * reg * reg * int -> unit",
+     "doc": "`lea (a, d, b, k)` sets `d` to `b + k`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-lea"
+    },
+    {
+     "kind": "val",
+     "name": "leax",
+     "spec": "val leax : t * reg * reg * reg * int * int -> unit",
+     "doc": "`leax (a, d, b, x, s, k)` sets `d` to `b + x * s + k`; `s` is 1, 2, 4 or 8.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-leax"
+    },
+    {
+     "kind": "val",
+     "name": "leaLabel",
+     "spec": "val leaLabel : t * reg * label -> unit",
+     "doc": "`leaLabel (a, d, l)` sets `d` to the address of `l`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-lealabel"
+    },
+    {
+     "kind": "val",
+     "name": "addRR",
+     "spec": "val addRR : t * reg * reg -> unit",
+     "doc": "`addRR (a, d, s)` adds `s` to `d`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-addrr"
+    },
+    {
+     "kind": "val",
+     "name": "subRR",
+     "spec": "val subRR : t * reg * reg -> unit",
+     "doc": "`subRR (a, d, s)` subtracts `s` from `d`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-subrr"
+    },
+    {
+     "kind": "val",
+     "name": "andRR",
+     "spec": "val andRR : t * reg * reg -> unit",
+     "doc": "`andRR (a, d, s)` makes `d` the bits of `d` and `s`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-andrr"
+    },
+    {
+     "kind": "val",
+     "name": "orRR",
+     "spec": "val orRR : t * reg * reg -> unit",
+     "doc": "`orRR (a, d, s)` makes `d` the bits of `d` or `s`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-orrr"
+    },
+    {
+     "kind": "val",
+     "name": "xorRR",
+     "spec": "val xorRR : t * reg * reg -> unit",
+     "doc": "`xorRR (a, d, s)` makes `d` the bits in which `d` and `s` differ.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-xorrr"
+    },
+    {
+     "kind": "val",
+     "name": "cmpRR",
+     "spec": "val cmpRR : t * reg * reg -> unit",
+     "doc": "`cmpRR (a, x, y)` sets the flags of `x - y`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-cmprr"
+    },
+    {
+     "kind": "val",
+     "name": "testRR",
+     "spec": "val testRR : t * reg * reg -> unit",
+     "doc": "`testRR (a, x, y)` sets the flags of the bits of `x` and `y`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-testrr"
+    },
+    {
+     "kind": "val",
+     "name": "mulRR",
+     "spec": "val mulRR : t * reg * reg -> unit",
+     "doc": "`mulRR (a, d, s)` multiplies `d` by `s`; the flags say an overflow (`Ov`).\n\n",
+     "page": "sig/NATIVE_ASM.md#val-mulrr"
+    },
+    {
+     "kind": "val",
+     "name": "addRI",
+     "spec": "val addRI : t * reg * int -> unit",
+     "doc": "`addRI (a, d, n)` adds `n` to `d`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-addri"
+    },
+    {
+     "kind": "val",
+     "name": "subRI",
+     "spec": "val subRI : t * reg * int -> unit",
+     "doc": "`subRI (a, d, n)` subtracts `n` from `d`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-subri"
+    },
+    {
+     "kind": "val",
+     "name": "cmpRI",
+     "spec": "val cmpRI : t * reg * int -> unit",
+     "doc": "`cmpRI (a, x, n)` sets the flags of `x - n`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-cmpri"
+    },
+    {
+     "kind": "val",
+     "name": "andRI",
+     "spec": "val andRI : t * reg * int -> unit",
+     "doc": "`andRI (a, d, n)` makes `d` the bits of `d` and `n`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-andri"
+    },
+    {
+     "kind": "val",
+     "name": "orRI",
+     "spec": "val orRI : t * reg * int -> unit",
+     "doc": "`orRI (a, d, n)` makes `d` the bits of `d` or `n`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-orri"
+    },
+    {
+     "kind": "val",
+     "name": "testRI",
+     "spec": "val testRI : t * reg * int -> unit",
+     "doc": "`testRI (a, x, n)` sets the flags `Equal` and `NotEqual` read of the bits of `x` and `n`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-testri"
+    },
+    {
+     "kind": "val",
+     "name": "test8MI",
+     "spec": "val test8MI : t * reg * int * int -> unit",
+     "doc": "`test8MI (a, b, k, n)` sets the flags `Equal` and `NotEqual` read of the byte at `b + k` and `n`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-test8mi"
+    },
+    {
+     "kind": "val",
+     "name": "rorRI",
+     "spec": "val rorRI : t * reg * int -> unit",
+     "doc": "`rorRI (a, r, n)` rotates `r` right by `n`, 1 to 63.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-rorri"
+    },
+    {
+     "kind": "val",
+     "name": "mulRI",
+     "spec": "val mulRI : t * reg * reg * int -> unit",
+     "doc": "`mulRI (a, d, s, n)` sets `d` to `s * n`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-mulri"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : t * reg -> unit",
+     "doc": "`neg (a, r)` negates `r`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "notR",
+     "spec": "val notR : t * reg -> unit",
+     "doc": "`notR (a, r)` complements the bits of `r`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-notr"
+    },
+    {
+     "kind": "val",
+     "name": "shlRI",
+     "spec": "val shlRI : t * reg * int -> unit",
+     "doc": "`shlRI (a, r, n)` shifts `r` left by `n`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-shlri"
+    },
+    {
+     "kind": "val",
+     "name": "shrRI",
+     "spec": "val shrRI : t * reg * int -> unit",
+     "doc": "`shrRI (a, r, n)` shifts `r` right by `n`, unsigned.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-shrri"
+    },
+    {
+     "kind": "val",
+     "name": "sarRI",
+     "spec": "val sarRI : t * reg * int -> unit",
+     "doc": "`sarRI (a, r, n)` shifts `r` right by `n`, signed.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-sarri"
+    },
+    {
+     "kind": "val",
+     "name": "addMI",
+     "spec": "val addMI : t * reg * int * int -> unit",
+     "doc": "`addMI (a, b, k, n)` adds `n` to the 64 bits at `b + k`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-addmi"
+    },
+    {
+     "kind": "val",
+     "name": "addRM",
+     "spec": "val addRM : t * reg * reg * int -> unit",
+     "doc": "`addRM (a, d, b, k)` adds the 64 bits at `b + k` to `d`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-addrm"
+    },
+    {
+     "kind": "val",
+     "name": "addMR",
+     "spec": "val addMR : t * reg * int * reg -> unit",
+     "doc": "`addMR (a, b, k, s)` adds `s` to the 64 bits at `b + k`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-addmr"
+    },
+    {
+     "kind": "val",
+     "name": "subRM",
+     "spec": "val subRM : t * reg * reg * int -> unit",
+     "doc": "`subRM (a, d, b, k)` subtracts the 64 bits at `b + k` from `d`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-subrm"
+    },
+    {
+     "kind": "val",
+     "name": "cmpRM",
+     "spec": "val cmpRM : t * reg * reg * int -> unit",
+     "doc": "`cmpRM (a, x, b, k)` sets the flags of `x` less the 64 bits at `b + k`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-cmprm"
+    },
+    {
+     "kind": "val",
+     "name": "cmpMI",
+     "spec": "val cmpMI : t * reg * int * int -> unit",
+     "doc": "`cmpMI (a, b, k, n)` sets the flags of the 64 bits at `b + k` less `n`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-cmpmi"
+    },
+    {
+     "kind": "val",
+     "name": "cmp8MI",
+     "spec": "val cmp8MI : t * reg * int * int -> unit",
+     "doc": "`cmp8MI (a, b, k, n)` sets the flags of the byte at `b + k` less `n`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-cmp8mi"
+    },
+    {
+     "kind": "val",
+     "name": "cmp32MI",
+     "spec": "val cmp32MI : t * reg * int * int -> unit",
+     "doc": "`cmp32MI (a, b, k, n)` sets the flags of the 32 bits at `b + k` less `n`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-cmp32mi"
+    },
+    {
+     "kind": "val",
+     "name": "jmp",
+     "spec": "val jmp : t * label -> unit",
+     "doc": "`jmp (a, l)` jumps to `l`, in the shortest form that reaches.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-jmp"
+    },
+    {
+     "kind": "val",
+     "name": "jcc",
+     "spec": "val jcc : t * cond * label -> unit",
+     "doc": "`jcc (a, c, l)` jumps to `l` where the flags say `c`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-jcc"
+    },
+    {
+     "kind": "val",
+     "name": "jmpR",
+     "spec": "val jmpR : t * reg -> unit",
+     "doc": "`jmpR (a, r)` jumps to the address in `r`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-jmpr"
+    },
+    {
+     "kind": "val",
+     "name": "jmpM",
+     "spec": "val jmpM : t * reg * int -> unit",
+     "doc": "`jmpM (a, b, k)` jumps to the address at `b + k`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-jmpm"
+    },
+    {
+     "kind": "val",
+     "name": "trap",
+     "spec": "val trap : t -> unit",
+     "doc": "`trap a` stops the program: an instruction that faults.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-trap"
+    },
+    {
+     "kind": "val",
+     "name": "setcc",
+     "spec": "val setcc : t * reg * cond -> unit",
+     "doc": "`setcc (a, d, c)` sets `d` to 1 where the flags say `c`, else 0.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-setcc"
+    },
+    {
+     "kind": "val",
+     "name": "fld",
+     "spec": "val fld : t * freg * reg * int -> unit",
+     "doc": "`fld (a, f, b, k)` loads the double at `b + k` into `f`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-fld"
+    },
+    {
+     "kind": "val",
+     "name": "fst",
+     "spec": "val fst : t * reg * int * freg -> unit",
+     "doc": "`fst (a, b, k, f)` stores the double in `f` at `b + k`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-fst"
+    },
+    {
+     "kind": "val",
+     "name": "fmov",
+     "spec": "val fmov : t * freg * freg -> unit",
+     "doc": "`fmov (a, d, s)` copies the double in `s` into `d`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-fmov"
+    },
+    {
+     "kind": "val",
+     "name": "fadd",
+     "spec": "val fadd : t * freg * freg -> unit",
+     "doc": "`fadd (a, d, s)` adds `s` to `d`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-fadd"
+    },
+    {
+     "kind": "val",
+     "name": "fsub",
+     "spec": "val fsub : t * freg * freg -> unit",
+     "doc": "`fsub (a, d, s)` subtracts `s` from `d`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-fsub"
+    },
+    {
+     "kind": "val",
+     "name": "fmul",
+     "spec": "val fmul : t * freg * freg -> unit",
+     "doc": "`fmul (a, d, s)` multiplies `d` by `s`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-fmul"
+    },
+    {
+     "kind": "val",
+     "name": "fdiv",
+     "spec": "val fdiv : t * freg * freg -> unit",
+     "doc": "`fdiv (a, d, s)` divides `d` by `s`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-fdiv"
+    },
+    {
+     "kind": "val",
+     "name": "fsqrt",
+     "spec": "val fsqrt : t * freg * freg -> unit",
+     "doc": "`fsqrt (a, d, s)` sets `d` to the square root of `s`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-fsqrt"
+    },
+    {
+     "kind": "val",
+     "name": "fcmp",
+     "spec": "val fcmp : t * freg * freg -> unit",
+     "doc": "`fcmp (a, x, y)` sets the flags of `x` against `y`: `Above`, `AboveEq` and `Equal` are false on a NaN only with `NoParity`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-fcmp"
+    },
+    {
+     "kind": "val",
+     "name": "fzero",
+     "spec": "val fzero : t * freg -> unit",
+     "doc": "`fzero (a, f)` sets `f` to +0.0.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-fzero"
+    },
+    {
+     "kind": "val",
+     "name": "fmovRF",
+     "spec": "val fmovRF : t * reg * freg -> unit",
+     "doc": "`fmovRF (a, r, f)` copies the 64 bits of the double in `f` into `r`.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-fmovrf"
+    },
+    {
+     "kind": "val",
+     "name": "fmovFR",
+     "spec": "val fmovFR : t * freg * reg -> unit",
+     "doc": "`fmovFR (a, f, r)` copies the 64 bits in `r` into `f`, as a double.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-fmovfr"
+    }
+   ]
+  },
+  "NATIVE_IMAGE": {
+   "doc": "An image of native code (docs/plans/performance/ir-and-optimization.md,\nM13, delivery (a)): the code the back end made of a program's functions,\nwhich the register VM places in its JIT's region beside the program\n(runtime/register/jit/aot.c, `runevm --native`).\n\n",
+   "page": "sig/NATIVE_IMAGE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "landing",
+     "spec": "type landing = {offset : int, pc : int, mask : IntInf.int}",
+     "doc": "A place the code is entered at from outside, by a return.\n\nIts offset from the function's start, the bytecode's pc the frame\nshows while it waits there, and the frame's slots below 64 that hold a\nvalue there (bit i, slot i).\n\n",
+     "page": "sig/NATIVE_IMAGE.md#type-landing"
+    },
+    {
+     "kind": "type",
+     "name": "func",
+     "spec": "type func = {id : int, start : int, size : int, regEntry : int, frame : int, need : int, landings : landing list}",
+     "doc": "A function's code.\n\nIts id, where it starts in the code and its size, the offset of its\nentry for a known call (arguments in registers), its frame's slots,\nthe room it wants above its base and its landings.\n\n",
+     "page": "sig/NATIVE_IMAGE.md#type-func"
+    },
+    {
+     "kind": "type",
+     "name": "image",
+     "spec": "type image = {layoutKey : int, programHash : int, programSize : int, nprog : int, funcs : func list,\n              code : Word8Vector.vector, helpers : (int * string) list, reals : (int * int) list, flags : int}",
+     "doc": "An image: the native code of a program's functions.\n\nThe layout it is made for (`NativeLayout.layoutKey`), the program's\nfile it goes with (its hash, `hash`, and its size), the program's\nfunctions, the functions it has, the code, the slots of the helpers to\nfill (offset and name) and those of the real constants (offset and the\nconstant's index in the program's table), and flags.\n\n",
+     "page": "sig/NATIVE_IMAGE.md#type-image"
+    },
+    {
+     "kind": "val",
+     "name": "version",
+     "spec": "val version : int",
+     "doc": "`version` is the version of the layout `encode` writes.\n\n",
+     "page": "sig/NATIVE_IMAGE.md#val-version"
+    },
+    {
+     "kind": "val",
+     "name": "hash",
+     "spec": "val hash : Word8Vector.vector -> int",
+     "doc": "`hash v` is the FNV-1a hash of the bytes of `v`, its low 30 bits (an\nint of 31 bits holds it), which an image names its program's file by.\n\n**Example** `NativeImage.hash (Word8Vector.fromList []) = 0x011C9DC5`\n\n",
+     "page": "sig/NATIVE_IMAGE.md#val-hash"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : image -> Word8Vector.vector",
+     "doc": "`encode i` is the file of the image `i`: a header of eleven 32-bit\nwords, then the helpers, the reals, the functions and the code.\n\nThe header holds \"RNAT\", `version`, the layout's key, the program's\nhash and size, its functions, the image's functions, the code's\nbytes, the helpers, the reals and the flags, little-endian; the\nloader reads it so (runtime/register/jit/aot.c).\n\n",
+     "page": "sig/NATIVE_IMAGE.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : Word8Vector.vector -> image",
+     "doc": "`decode v` is the image whose file `v` is, as `encode` wrote it.\n\nRaises `Fail` where `v` is not such a file.\n\n",
+     "page": "sig/NATIVE_IMAGE.md#val-decode"
+    }
+   ]
+  },
+  "NATIVE_LAYOUT": {
+   "doc": "The register VM's layout as the native back end's code names it: the\noffsets of the VM's fields, the sizes and the numbers of the kinds, and\nthe key an image carries, which the runtime's loader compares with its\nown (docs/plans/performance/ir-and-optimization.md, M13).\n\n",
+   "page": "sig/NATIVE_LAYOUT.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "layoutKey",
+     "spec": "val layoutKey : int",
+     "doc": "`layoutKey` is the key of the layout below, which an image is made for.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-layoutkey"
+    },
+    {
+     "kind": "val",
+     "name": "VM_STACK",
+     "spec": "val VM_STACK : int",
+     "doc": "`VM_STACK` is `offsetof(VM, stack)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_stack"
+    },
+    {
+     "kind": "val",
+     "name": "VM_CHECKED",
+     "spec": "val VM_CHECKED : int",
+     "doc": "`VM_CHECKED` is `offsetof(VM, checked)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_checked"
+    },
+    {
+     "kind": "val",
+     "name": "VM_SP",
+     "spec": "val VM_SP : int",
+     "doc": "`VM_SP` is `offsetof(VM, sp)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_sp"
+    },
+    {
+     "kind": "val",
+     "name": "VM_STACK_CAP",
+     "spec": "val VM_STACK_CAP : int",
+     "doc": "`VM_STACK_CAP` is `offsetof(VM, stack_cap)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_stack_cap"
+    },
+    {
+     "kind": "val",
+     "name": "VM_FRAMES",
+     "spec": "val VM_FRAMES : int",
+     "doc": "`VM_FRAMES` is `offsetof(VM, frames)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_frames"
+    },
+    {
+     "kind": "val",
+     "name": "VM_FP",
+     "spec": "val VM_FP : int",
+     "doc": "`VM_FP` is `offsetof(VM, fp)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_fp"
+    },
+    {
+     "kind": "val",
+     "name": "VM_FRAMES_CAP",
+     "spec": "val VM_FRAMES_CAP : int",
+     "doc": "`VM_FRAMES_CAP` is `offsetof(VM, frames_cap)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_frames_cap"
+    },
+    {
+     "kind": "val",
+     "name": "VM_FP_LOW",
+     "spec": "val VM_FP_LOW : int",
+     "doc": "`VM_FP_LOW` is `offsetof(VM, fp_low)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_fp_low"
+    },
+    {
+     "kind": "val",
+     "name": "VM_HP",
+     "spec": "val VM_HP : int",
+     "doc": "`VM_HP` is `offsetof(VM, hp)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_hp"
+    },
+    {
+     "kind": "val",
+     "name": "VM_CONSTS",
+     "spec": "val VM_CONSTS : int",
+     "doc": "`VM_CONSTS` is `offsetof(VM, prog.consts)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_consts"
+    },
+    {
+     "kind": "val",
+     "name": "VM_GLOBALS",
+     "spec": "val VM_GLOBALS : int",
+     "doc": "`VM_GLOBALS` is `offsetof(VM, globals)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_globals"
+    },
+    {
+     "kind": "val",
+     "name": "VM_GLOBAL_SET",
+     "spec": "val VM_GLOBAL_SET : int",
+     "doc": "`VM_GLOBAL_SET` is `offsetof(VM, global_set)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_global_set"
+    },
+    {
+     "kind": "val",
+     "name": "VM_BUILTIN_EXNS",
+     "spec": "val VM_BUILTIN_EXNS : int",
+     "doc": "`VM_BUILTIN_EXNS` is `offsetof(VM, builtin_exns)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_builtin_exns"
+    },
+    {
+     "kind": "val",
+     "name": "VM_INSTRUCTIONS",
+     "spec": "val VM_INSTRUCTIONS : int",
+     "doc": "`VM_INSTRUCTIONS` is `offsetof(VM, instructions)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_instructions"
+    },
+    {
+     "kind": "val",
+     "name": "VM_PC",
+     "spec": "val VM_PC : int",
+     "doc": "`VM_PC` is `offsetof(VM, pc)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_pc"
+    },
+    {
+     "kind": "val",
+     "name": "VM_HEAP_FROM",
+     "spec": "val VM_HEAP_FROM : int",
+     "doc": "`VM_HEAP_FROM` is `offsetof(VM, alloc.from)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_heap_from"
+    },
+    {
+     "kind": "val",
+     "name": "VM_HEAP_SIZE",
+     "spec": "val VM_HEAP_SIZE : int",
+     "doc": "`VM_HEAP_SIZE` is `offsetof(VM, alloc.size)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_heap_size"
+    },
+    {
+     "kind": "val",
+     "name": "VM_HEAP_USED",
+     "spec": "val VM_HEAP_USED : int",
+     "doc": "`VM_HEAP_USED` is `offsetof(VM, alloc.used)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_heap_used"
+    },
+    {
+     "kind": "val",
+     "name": "VM_GC_NURSERY",
+     "spec": "val VM_GC_NURSERY : int",
+     "doc": "`VM_GC_NURSERY` is `offsetof(VM, gc.nursery)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_gc_nursery"
+    },
+    {
+     "kind": "val",
+     "name": "VM_GC_MARKING",
+     "spec": "val VM_GC_MARKING : int",
+     "doc": "`VM_GC_MARKING` is `offsetof(VM, gc.marking)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_gc_marking"
+    },
+    {
+     "kind": "val",
+     "name": "VM_BYTES_ALLOCATED",
+     "spec": "val VM_BYTES_ALLOCATED : int",
+     "doc": "`VM_BYTES_ALLOCATED` is `offsetof(VM, bytes_allocated)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_bytes_allocated"
+    },
+    {
+     "kind": "val",
+     "name": "VM_OBJECTS_ALLOCATED",
+     "spec": "val VM_OBJECTS_ALLOCATED : int",
+     "doc": "`VM_OBJECTS_ALLOCATED` is `offsetof(VM, objects_allocated)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_objects_allocated"
+    },
+    {
+     "kind": "val",
+     "name": "VM_GC_STRESS",
+     "spec": "val VM_GC_STRESS : int",
+     "doc": "`VM_GC_STRESS` is `offsetof(VM, gc_stress)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_gc_stress"
+    },
+    {
+     "kind": "val",
+     "name": "VM_REAL_ZERO",
+     "spec": "val VM_REAL_ZERO : int",
+     "doc": "`VM_REAL_ZERO` is `offsetof(VM, real_boxes)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_real_zero"
+    },
+    {
+     "kind": "val",
+     "name": "VM_ALLOC_LIMIT",
+     "spec": "val VM_ALLOC_LIMIT : int",
+     "doc": "`VM_ALLOC_LIMIT` is `offsetof(VM, alloc_limit)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_alloc_limit"
+    },
+    {
+     "kind": "val",
+     "name": "VM_STACK_ROOM",
+     "spec": "val VM_STACK_ROOM : int",
+     "doc": "`VM_STACK_ROOM` is `offsetof(VM, stack_room)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_stack_room"
+    },
+    {
+     "kind": "val",
+     "name": "VM_INTERRUPT",
+     "spec": "val VM_INTERRUPT : int",
+     "doc": "`VM_INTERRUPT` is `offsetof(VM, interrupt)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_interrupt"
+    },
+    {
+     "kind": "val",
+     "name": "VM_TOP_LIVE",
+     "spec": "val VM_TOP_LIVE : int",
+     "doc": "`VM_TOP_LIVE` is `offsetof(VM, top_live)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_top_live"
+    },
+    {
+     "kind": "val",
+     "name": "VM_TOP_FRAME",
+     "spec": "val VM_TOP_FRAME : int",
+     "doc": "`VM_TOP_FRAME` is `offsetof(VM, top_frame)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_top_frame"
+    },
+    {
+     "kind": "val",
+     "name": "VM_FUNC",
+     "spec": "val VM_FUNC : int",
+     "doc": "`VM_FUNC` is `offsetof(VM, func)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_func"
+    },
+    {
+     "kind": "val",
+     "name": "VM_JIT_CALLS",
+     "spec": "val VM_JIT_CALLS : int",
+     "doc": "`VM_JIT_CALLS` is `offsetof(VM, jit_calls)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_jit_calls"
+    },
+    {
+     "kind": "val",
+     "name": "VM_HANDLERS",
+     "spec": "val VM_HANDLERS : int",
+     "doc": "`VM_HANDLERS` is `offsetof(VM, handlers)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_handlers"
+    },
+    {
+     "kind": "val",
+     "name": "VM_HANDLERS_CAP",
+     "spec": "val VM_HANDLERS_CAP : int",
+     "doc": "`VM_HANDLERS_CAP` is `offsetof(VM, handlers_cap)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_handlers_cap"
+    },
+    {
+     "kind": "val",
+     "name": "VM_DBG",
+     "spec": "val VM_DBG : int",
+     "doc": "`VM_DBG` is `offsetof(VM, dbg)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_dbg"
+    },
+    {
+     "kind": "val",
+     "name": "VM_RAISE_MARK",
+     "spec": "val VM_RAISE_MARK : int",
+     "doc": "`VM_RAISE_MARK` is `offsetof(VM, raise_mark)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_raise_mark"
+    },
+    {
+     "kind": "val",
+     "name": "VM_RETS",
+     "spec": "val VM_RETS : int",
+     "doc": "`VM_RETS` is `offsetof(VM, rets)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_rets"
+    },
+    {
+     "kind": "val",
+     "name": "VM_NFUNCS",
+     "spec": "val VM_NFUNCS : int",
+     "doc": "`VM_NFUNCS` is `offsetof(VM, prog.nfuncs)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_nfuncs"
+    },
+    {
+     "kind": "val",
+     "name": "VM_FUNCS",
+     "spec": "val VM_FUNCS : int",
+     "doc": "`VM_FUNCS` is `offsetof(VM, prog.funcs)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_funcs"
+    },
+    {
+     "kind": "val",
+     "name": "HANDLER_SIZE",
+     "spec": "val HANDLER_SIZE : int",
+     "doc": "`HANDLER_SIZE` is `sizeof(Handler)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-handler_size"
+    },
+    {
+     "kind": "val",
+     "name": "HANDLER_PC",
+     "spec": "val HANDLER_PC : int",
+     "doc": "`HANDLER_PC` is `offsetof(Handler, pc)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-handler_pc"
+    },
+    {
+     "kind": "val",
+     "name": "HANDLER_FUNC",
+     "spec": "val HANDLER_FUNC : int",
+     "doc": "`HANDLER_FUNC` is `offsetof(Handler, func)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-handler_func"
+    },
+    {
+     "kind": "val",
+     "name": "HANDLER_SP",
+     "spec": "val HANDLER_SP : int",
+     "doc": "`HANDLER_SP` is `offsetof(Handler, sp)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-handler_sp"
+    },
+    {
+     "kind": "val",
+     "name": "HANDLER_FP",
+     "spec": "val HANDLER_FP : int",
+     "doc": "`HANDLER_FP` is `offsetof(Handler, fp)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-handler_fp"
+    },
+    {
+     "kind": "val",
+     "name": "HANDLER_NATIVE",
+     "spec": "val HANDLER_NATIVE : int",
+     "doc": "`HANDLER_NATIVE` is `offsetof(Handler, native)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-handler_native"
+    },
+    {
+     "kind": "val",
+     "name": "FUNCTION_SIZE",
+     "spec": "val FUNCTION_SIZE : int",
+     "doc": "`FUNCTION_SIZE` is `sizeof(Function)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-function_size"
+    },
+    {
+     "kind": "val",
+     "name": "FUNCTION_NLOCALS",
+     "spec": "val FUNCTION_NLOCALS : int",
+     "doc": "`FUNCTION_NLOCALS` is `offsetof(Function, nlocals)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-function_nlocals"
+    },
+    {
+     "kind": "val",
+     "name": "FRAME_SIZE",
+     "spec": "val FRAME_SIZE : int",
+     "doc": "`FRAME_SIZE` is `sizeof(Frame)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-frame_size"
+    },
+    {
+     "kind": "val",
+     "name": "FRAME_FUNC",
+     "spec": "val FRAME_FUNC : int",
+     "doc": "`FRAME_FUNC` is `offsetof(Frame, func)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-frame_func"
+    },
+    {
+     "kind": "val",
+     "name": "FRAME_RET_PC",
+     "spec": "val FRAME_RET_PC : int",
+     "doc": "`FRAME_RET_PC` is `offsetof(Frame, ret_pc)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-frame_ret_pc"
+    },
+    {
+     "kind": "val",
+     "name": "FRAME_BASE",
+     "spec": "val FRAME_BASE : int",
+     "doc": "`FRAME_BASE` is `offsetof(Frame, base)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-frame_base"
+    },
+    {
+     "kind": "val",
+     "name": "FRAME_CLOSURE",
+     "spec": "val FRAME_CLOSURE : int",
+     "doc": "`FRAME_CLOSURE` is `offsetof(Frame, closure)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-frame_closure"
+    },
+    {
+     "kind": "val",
+     "name": "FRAME_NATIVE_RET",
+     "spec": "val FRAME_NATIVE_RET : int",
+     "doc": "`FRAME_NATIVE_RET` is `offsetof(Frame, native_ret)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-frame_native_ret"
+    },
+    {
+     "kind": "val",
+     "name": "OBJ_KIND",
+     "spec": "val OBJ_KIND : int",
+     "doc": "`OBJ_KIND` is `offsetof(Obj, kind)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-obj_kind"
+    },
+    {
+     "kind": "val",
+     "name": "OBJ_CONTAG",
+     "spec": "val OBJ_CONTAG : int",
+     "doc": "`OBJ_CONTAG` is `offsetof(Obj, contag)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-obj_contag"
+    },
+    {
+     "kind": "val",
+     "name": "OBJ_LEN",
+     "spec": "val OBJ_LEN : int",
+     "doc": "`OBJ_LEN` is `offsetof(Obj, len)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-obj_len"
+    },
+    {
+     "kind": "val",
+     "name": "OBJ_FIELDS",
+     "spec": "val OBJ_FIELDS : int",
+     "doc": "`OBJ_FIELDS` is `sizeof(Obj)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-obj_fields"
+    },
+    {
+     "kind": "val",
+     "name": "CHUNK_DIRTY_AT",
+     "spec": "val CHUNK_DIRTY_AT : int",
+     "doc": "`CHUNK_DIRTY_AT` is `offsetof(Chunk, dirty_at)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-chunk_dirty_at"
+    },
+    {
+     "kind": "val",
+     "name": "CHUNK_CARDS_AT",
+     "spec": "val CHUNK_CARDS_AT : int",
+     "doc": "`CHUNK_CARDS_AT` is `offsetof(Chunk, cards_at)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-chunk_cards_at"
+    },
+    {
+     "kind": "val",
+     "name": "CHUNK_DIRTY_ANY",
+     "spec": "val CHUNK_DIRTY_ANY : int",
+     "doc": "`CHUNK_DIRTY_ANY` is `offsetof(Chunk, dirty_any)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-chunk_dirty_any"
+    },
+    {
+     "kind": "val",
+     "name": "VALUE_SIZE",
+     "spec": "val VALUE_SIZE : int",
+     "doc": "`VALUE_SIZE` is `sizeof(Value)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-value_size"
+    },
+    {
+     "kind": "val",
+     "name": "T_UNIT",
+     "spec": "val T_UNIT : int",
+     "doc": "`T_UNIT` is `T_UNIT`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-t_unit"
+    },
+    {
+     "kind": "val",
+     "name": "T_INT",
+     "spec": "val T_INT : int",
+     "doc": "`T_INT` is `T_INT`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-t_int"
+    },
+    {
+     "kind": "val",
+     "name": "T_WORD",
+     "spec": "val T_WORD : int",
+     "doc": "`T_WORD` is `T_WORD`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-t_word"
+    },
+    {
+     "kind": "val",
+     "name": "T_REAL",
+     "spec": "val T_REAL : int",
+     "doc": "`T_REAL` is `T_REAL`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-t_real"
+    },
+    {
+     "kind": "val",
+     "name": "T_CHAR",
+     "spec": "val T_CHAR : int",
+     "doc": "`T_CHAR` is `T_CHAR`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-t_char"
+    },
+    {
+     "kind": "val",
+     "name": "T_CON0",
+     "spec": "val T_CON0 : int",
+     "doc": "`T_CON0` is `T_CON0`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-t_con0"
+    },
+    {
+     "kind": "val",
+     "name": "T_PTR",
+     "spec": "val T_PTR : int",
+     "doc": "`T_PTR` is `T_PTR`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-t_ptr"
+    },
+    {
+     "kind": "val",
+     "name": "K_TUPLE",
+     "spec": "val K_TUPLE : int",
+     "doc": "`K_TUPLE` is `K_TUPLE`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-k_tuple"
+    },
+    {
+     "kind": "val",
+     "name": "K_CON",
+     "spec": "val K_CON : int",
+     "doc": "`K_CON` is `K_CON`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-k_con"
+    },
+    {
+     "kind": "val",
+     "name": "K_CLOSURE",
+     "spec": "val K_CLOSURE : int",
+     "doc": "`K_CLOSURE` is `K_CLOSURE`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-k_closure"
+    },
+    {
+     "kind": "val",
+     "name": "K_STRING",
+     "spec": "val K_STRING : int",
+     "doc": "`K_STRING` is `K_STRING`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-k_string"
+    },
+    {
+     "kind": "val",
+     "name": "K_REF",
+     "spec": "val K_REF : int",
+     "doc": "`K_REF` is `K_REF`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-k_ref"
+    },
+    {
+     "kind": "val",
+     "name": "K_ARRAY",
+     "spec": "val K_ARRAY : int",
+     "doc": "`K_ARRAY` is `K_ARRAY`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-k_array"
+    },
+    {
+     "kind": "val",
+     "name": "K_EXN",
+     "spec": "val K_EXN : int",
+     "doc": "`K_EXN` is `K_EXN`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-k_exn"
+    },
+    {
+     "kind": "val",
+     "name": "K_EXNCON",
+     "spec": "val K_EXNCON : int",
+     "doc": "`K_EXNCON` is `K_EXNCON`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-k_exncon"
+    },
+    {
+     "kind": "val",
+     "name": "K_REAL",
+     "spec": "val K_REAL : int",
+     "doc": "`K_REAL` is `K_REAL`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-k_real"
+    },
+    {
+     "kind": "val",
+     "name": "K_BOX",
+     "spec": "val K_BOX : int",
+     "doc": "`K_BOX` is `K_BOX`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-k_box"
+    },
+    {
+     "kind": "val",
+     "name": "K_BYTES",
+     "spec": "val K_BYTES : int",
+     "doc": "`K_BYTES` is `K_BYTES`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-k_bytes"
+    },
+    {
+     "kind": "val",
+     "name": "K_REALS",
+     "spec": "val K_REALS : int",
+     "doc": "`K_REALS` is `K_REALS`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-k_reals"
+    },
+    {
+     "kind": "val",
+     "name": "K_THUNK",
+     "spec": "val K_THUNK : int",
+     "doc": "`K_THUNK` is `K_THUNK`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-k_thunk"
+    },
+    {
+     "kind": "val",
+     "name": "K_IND",
+     "spec": "val K_IND : int",
+     "doc": "`K_IND` is `K_IND`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-k_ind"
+    },
+    {
+     "kind": "val",
+     "name": "THUNK_SELECTOR",
+     "spec": "val THUNK_SELECTOR : int",
+     "doc": "`THUNK_SELECTOR` is `THUNK_SELECTOR`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-thunk_selector"
+    },
+    {
+     "kind": "val",
+     "name": "INT64",
+     "spec": "val INT64 : int",
+     "doc": "`INT64` is `NATIVE_INT64`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-int64"
+    },
+    {
+     "kind": "val",
+     "name": "REAL_BOXED",
+     "spec": "val REAL_BOXED : int",
+     "doc": "`REAL_BOXED` is `NATIVE_REAL_BOXED`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-real_boxed"
+    },
+    {
+     "kind": "val",
+     "name": "GC_BITS",
+     "spec": "val GC_BITS : int",
+     "doc": "`GC_BITS` is `NATIVE_GC_BITS`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-gc_bits"
+    },
+    {
+     "kind": "val",
+     "name": "BARRIER_CARDS",
+     "spec": "val BARRIER_CARDS : int",
+     "doc": "`BARRIER_CARDS` is `NATIVE_BARRIER_CARDS`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-barrier_cards"
+    },
+    {
+     "kind": "val",
+     "name": "REG_HEADER",
+     "spec": "val REG_HEADER : int",
+     "doc": "`REG_HEADER` is `REG_HEADER`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-reg_header"
+    },
+    {
+     "kind": "val",
+     "name": "REG_PAP",
+     "spec": "val REG_PAP : int",
+     "doc": "`REG_PAP` is `REG_PAP`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-reg_pap"
+    },
+    {
+     "kind": "val",
+     "name": "ROOM_SLACK",
+     "spec": "val ROOM_SLACK : int",
+     "doc": "`ROOM_SLACK` is `ROOM_SLACK`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-room_slack"
+    },
+    {
+     "kind": "val",
+     "name": "CHUNK_SIZE",
+     "spec": "val CHUNK_SIZE : int",
+     "doc": "`CHUNK_SIZE` is `CHUNK_SIZE`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-chunk_size"
+    },
+    {
+     "kind": "val",
+     "name": "GC_CARD_SHIFT",
+     "spec": "val GC_CARD_SHIFT : int",
+     "doc": "`GC_CARD_SHIFT` is `GC_CARD_SHIFT`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-gc_card_shift"
+    },
+    {
+     "kind": "val",
+     "name": "GC_BLOCK_SHIFT",
+     "spec": "val GC_BLOCK_SHIFT : int",
+     "doc": "`GC_BLOCK_SHIFT` is `GC_BLOCK_SHIFT`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-gc_block_shift"
+    },
+    {
+     "kind": "val",
+     "name": "REAL_BOX_ZERO",
+     "spec": "val REAL_BOX_ZERO : int",
+     "doc": "`REAL_BOX_ZERO` is `REAL_BOX_ZERO`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-real_box_zero"
+    },
+    {
+     "kind": "val",
+     "name": "REAL_ROT_SHIFT",
+     "spec": "val REAL_ROT_SHIFT : int",
+     "doc": "`REAL_ROT_SHIFT` is `61`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-real_rot_shift"
+    },
+    {
+     "kind": "val",
+     "name": "PAYLOAD_ALIGN",
+     "spec": "val PAYLOAD_ALIGN : int",
+     "doc": "`PAYLOAD_ALIGN` is `PAYLOAD_ALIGN`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-payload_align"
+    },
+    {
+     "kind": "val",
+     "name": "PAYLOAD_MIN",
+     "spec": "val PAYLOAD_MIN : int",
+     "doc": "`PAYLOAD_MIN` is `PAYLOAD_MIN`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-payload_min"
+    },
+    {
+     "kind": "val",
+     "name": "CLOSURE_NARY0",
+     "spec": "val CLOSURE_NARY0 : int",
+     "doc": "`CLOSURE_NARY0` is `CLOSURE_NARY(0)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-closure_nary0"
+    },
+    {
+     "kind": "val",
+     "name": "VM_RETS_N",
+     "spec": "val VM_RETS_N : int",
+     "doc": "`VM_RETS_N` is `VM_RETS`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_rets_n"
+    },
+    {
+     "kind": "val",
+     "name": "PRIM_COUNT",
+     "spec": "val PRIM_COUNT : int",
+     "doc": "`PRIM_COUNT` is `PRIM__COUNT`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-prim_count"
+    }
+   ]
+  },
+  "NATIVE_SEQUENCES": {
+   "doc": "The runtime's sequences the native back end's items are made of, each\nwhat the JIT's macro-assembler emits for it, over the neutral level\n(`NativeAsm`), its registers parameters (docs/plans/performance/ir-and-optimization.md,\nM13, R32). A register an operation reads, writes or clobbers is one of\nits parameters: the item that uses it gives it a register of the\nallocation, or a temporary for one it clobbers.\n\n",
+   "page": "sig/NATIVE_SEQUENCES.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "alloc",
+     "spec": "val alloc : NativeAsm.t * int * int * int * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`alloc (a, kind, contag, n, x, slow)` allocates an object of `n` fields into `x`, its header written.\n\nTo `slow` where the nursery has no room, the allocation pointer moved on: the slow path takes it back. `n` is one or more.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-alloc"
+    },
+    {
+     "kind": "val",
+     "name": "allocUndo",
+     "spec": "val allocUndo : NativeAsm.t * int * int -> unit",
+     "doc": "`allocUndo (a, kind, n)` takes back the room of an object of `n` fields that `alloc` went to its slow path with.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-allocundo"
+    },
+    {
+     "kind": "val",
+     "name": "storeField",
+     "spec": "val storeField : NativeAsm.t * NativeAsm.reg * int * NativeAsm.reg -> unit",
+     "doc": "`storeField (a, b, i, r)` fills field `i` of the fresh object in `b` with `r`.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-storefield"
+    },
+    {
+     "kind": "val",
+     "name": "setField",
+     "spec": "val setField : NativeAsm.t * NativeAsm.reg * int * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`setField (a, b, i, r, s, t, u)` stores `r` into field `i` of the object in `b`, through the barrier.\n\n`s`, `t` and `u` are clobbered.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-setfield"
+    },
+    {
+     "kind": "val",
+     "name": "setElement",
+     "spec": "val setElement : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`setElement (a, b, ix, r, s, t, u)` stores `r` into element `ix` of the array in `b`, through the barrier.\n\n`ix` is the index's payload; it, `s`, `t` and `u` are clobbered.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-setelement"
+    },
+    {
+     "kind": "val",
+     "name": "setElementImm",
+     "spec": "val setElementImm : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`setElementImm (a, b, ix, r)` stores the immediate `r` into element `ix` of the array in `b`.\n\n`ix` is the index's payload, and clobbered; an immediate needs no barrier.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-setelementimm"
+    },
+    {
+     "kind": "val",
+     "name": "needUnmarked",
+     "spec": "val needUnmarked : NativeAsm.t * NativeAsm.label -> unit",
+     "doc": "`needUnmarked (a, slow)` goes to `slow` while the low-pause collector marks.\n\nA store is then the primitive's, in C.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-needunmarked"
+    },
+    {
+     "kind": "val",
+     "name": "loadField",
+     "spec": "val loadField : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * int -> unit",
+     "doc": "`loadField (a, r, b, i)` loads field `i` of the object in `b` into `r`.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-loadfield"
+    },
+    {
+     "kind": "val",
+     "name": "loadLen",
+     "spec": "val loadLen : NativeAsm.t * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`loadLen (a, r, b)` loads the length of the object in `b` into `r`: its fields, or a string's bytes.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-loadlen"
+    },
+    {
+     "kind": "val",
+     "name": "loadContag",
+     "spec": "val loadContag : NativeAsm.t * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`loadContag (a, r, b)` loads the constructor tag of the object in `b` into `r`.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-loadcontag"
+    },
+    {
+     "kind": "val",
+     "name": "element",
+     "spec": "val element : NativeAsm.t * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`element (a, b, ix)` moves `b` on to element `ix` of the vector or array in `b`.\n\nThe element is then field 0 of `b`; `ix` is the index's payload, and clobbered.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-element"
+    },
+    {
+     "kind": "val",
+     "name": "loadElement",
+     "spec": "val loadElement : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`loadElement (a, r, b, ix)` loads element `ix` of the vector or array in `b` into `r`.\n\n`ix` is the index's payload.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-loadelement"
+    },
+    {
+     "kind": "val",
+     "name": "checkIndex",
+     "spec": "val checkIndex : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`checkIndex (a, b, ix, t, slow)` goes to `slow` where `ix` is no index of the object in `b`.\n\n`ix` is the index's payload, compared unsigned with the length; `t` is clobbered.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-checkindex"
+    },
+    {
+     "kind": "val",
+     "name": "stringByte",
+     "spec": "val stringByte : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`stringByte (a, r, b, ix)` loads byte `ix` of the string in `b` into `r`.\n\n`ix` is the index's payload; `b` is clobbered.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-stringbyte"
+    },
+    {
+     "kind": "val",
+     "name": "tagOfCon",
+     "spec": "val tagOfCon : NativeAsm.t * NativeAsm.reg -> unit",
+     "doc": "`tagOfCon (a, r)` makes `r` the tag of the constructor value in `r`.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-tagofcon"
+    },
+    {
+     "kind": "val",
+     "name": "intAdd",
+     "spec": "val intAdd : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`intAdd (a, x, y, slow)` adds the int in `y` to the int in `x`.\n\nTo `slow` on overflow, `x` changed.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-intadd"
+    },
+    {
+     "kind": "val",
+     "name": "intSub",
+     "spec": "val intSub : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`intSub (a, x, y, slow)` subtracts the int in `y` from the int in `x`.\n\nTo `slow` on overflow, `x` changed.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-intsub"
+    },
+    {
+     "kind": "val",
+     "name": "intMul",
+     "spec": "val intMul : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`intMul (a, x, y, slow)` multiplies the int in `x` by the int in `y`.\n\nTo `slow` on overflow, `x` changed; `y` is clobbered.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-intmul"
+    },
+    {
+     "kind": "val",
+     "name": "intNeg",
+     "spec": "val intNeg : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`intNeg (a, x, y, slow)` negates the int in `x`.\n\nTo `slow` on overflow; `y` is clobbered.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-intneg"
+    },
+    {
+     "kind": "val",
+     "name": "intToChar",
+     "spec": "val intToChar : NativeAsm.t * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`intToChar (a, x, slow)` goes to `slow` where the int in `x` is no char's code.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-inttochar"
+    },
+    {
+     "kind": "val",
+     "name": "wordAdd",
+     "spec": "val wordAdd : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`wordAdd (a, x, y, slow)` adds the word in `y` to the word in `x`.\n\nModulo the word's size; to `slow` where the sum has no immediate, in a VM whose words have 64 bits.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-wordadd"
+    },
+    {
+     "kind": "val",
+     "name": "wordSub",
+     "spec": "val wordSub : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`wordSub (a, x, y, slow)` subtracts the word in `y` from the word in `x`, modulo its size.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-wordsub"
+    },
+    {
+     "kind": "val",
+     "name": "wordMul",
+     "spec": "val wordMul : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`wordMul (a, x, y, slow)` multiplies the word in `x` by the word in `y`, modulo its size.\n\n`y` is clobbered.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-wordmul"
+    },
+    {
+     "kind": "val",
+     "name": "wordAnd",
+     "spec": "val wordAnd : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`wordAnd (a, x, y, slow)` makes `x` the bits both words in `x` and `y` have.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-wordand"
+    },
+    {
+     "kind": "val",
+     "name": "wordOr",
+     "spec": "val wordOr : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`wordOr (a, x, y, slow)` makes `x` the bits either word in `x` or `y` has.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-wordor"
+    },
+    {
+     "kind": "val",
+     "name": "wordXor",
+     "spec": "val wordXor : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`wordXor (a, x, y, slow)` makes `x` the bits in which the words in `x` and `y` differ.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-wordxor"
+    },
+    {
+     "kind": "val",
+     "name": "wordNot",
+     "spec": "val wordNot : NativeAsm.t * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`wordNot (a, x, slow)` complements the word in `x`.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-wordnot"
+    },
+    {
+     "kind": "val",
+     "name": "wordToInt",
+     "spec": "val wordToInt : NativeAsm.t * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`wordToInt (a, x, slow)` goes to `slow` where the word in `x` is past the largest int.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-wordtoint"
+    },
+    {
+     "kind": "val",
+     "name": "intToWord",
+     "spec": "val intToWord : NativeAsm.t * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`intToWord (a, x, slow)` goes to `slow` where the int in `x` has no word of its bits.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-inttoword"
+    },
+    {
+     "kind": "val",
+     "name": "untagInt",
+     "spec": "val untagInt : NativeAsm.t * NativeAsm.reg -> unit",
+     "doc": "`untagInt (a, r)` makes `r` the payload of the int whose word is in `r`.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-untagint"
+    },
+    {
+     "kind": "val",
+     "name": "untagWord",
+     "spec": "val untagWord : NativeAsm.t * NativeAsm.reg -> unit",
+     "doc": "`untagWord (a, r)` makes `r` the payload of the word whose word is in `r`.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-untagword"
+    },
+    {
+     "kind": "val",
+     "name": "encodeReal",
+     "spec": "val encodeReal : NativeAsm.t * NativeAsm.reg * NativeAsm.freg * NativeAsm.reg * NativeAsm.label -> unit",
+     "doc": "`encodeReal (a, r, f, t, slow)` makes `r` the word of the real in `f`: an immediate, or zero's box.\n\nTo `slow` where it needs a box made; `t` is clobbered.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-encodereal"
+    },
+    {
+     "kind": "val",
+     "name": "decodeReal",
+     "spec": "val decodeReal : NativeAsm.t * NativeAsm.freg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "doc": "`decodeReal (a, f, r, t)` makes `f` the real whose word is in `r`, an immediate or a box.\n\n`r` and `t` are clobbered.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#val-decodereal"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "NativeAsm": "NATIVE_ASM",
+  "NativeImage": "NATIVE_IMAGE",
+  "NativeLayout": "NATIVE_LAYOUT",
+  "NativeSequences": "NATIVE_SEQUENCES"
+ }
+}

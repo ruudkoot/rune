@@ -1,0 +1,164 @@
+(* The items of the native back end (docs/plans/performance/
+   ir-and-optimization.md, M13, D26 A): machine code over virtual
+   registers, each item what one Low operation or transfer makes, with the
+   runtime's sequences (NativeSequences) expanded in it; what the
+   allocation and the emission know of an item is its uses, definitions,
+   temporaries and jumps, and its code is a function of the registers it
+   was given (env). *)
+structure NativeItems =
+struct
+  structure X = X64
+  structure T = NativeTarget
+
+  exception Unsupported of string
+  fun unsup s = raise Unsupported s
+
+  (* ---- virtual registers: G (a general register: a value, tagged) or F
+     (an xmm: a real's bits) ---- *)
+  datatype cls = G | F
+  val clsA : cls array ref = ref (Array.array (0, G))
+  val originA : int array ref = ref (Array.array (0, 0))
+  val tempA : bool array ref = ref (Array.array (0, false))
+  val nv = ref 0
+  (* a register a vreg would like (a parameter's or a call argument's): the allocation's hint *)
+  val hintR : int IntMap.map ref = ref IntMap.empty
+  fun hintReg (v, r) = if isSome (IntMap.find (!hintR, v)) then () else hintR := IntMap.insert (!hintR, v, r)
+  fun resetV () =
+    (clsA := Array.array (256, G); originA := Array.array (256, 0); tempA := Array.array (256, false); nv := 0;
+     hintR := IntMap.empty)
+  fun growV () =
+    if !nv < Array.length (!clsA) then ()
+    else
+      let
+        val n = 2 * Array.length (!clsA)
+        fun g (a, d) = Array.tabulate (n, fn i => if i < Array.length a then Array.sub (a, i) else d)
+      in clsA := g (!clsA, G); originA := g (!originA, 0); tempA := g (!tempA, false) end
+  fun newV' (c, origin, temp) =
+    (growV ();
+     let val v = !nv
+     in Array.update (!clsA, v, c); Array.update (!originA, v, if origin < 0 then v else origin);
+        Array.update (!tempA, v, temp); nv := v + 1; v
+     end)
+  fun newV c = newV' (c, ~1, false)
+  fun clsOf v = Array.sub (!clsA, v)
+  fun originOf v = Array.sub (!originA, v)
+  fun isTemp v = Array.sub (!tempA, v)
+
+  (* a stable merge sort, rising by lt *)
+  fun msort (lt : 'a * 'a -> bool) (xs : 'a list) : 'a list =
+    let
+      fun merge ([], ys) = ys
+        | merge (xs, []) = xs
+        | merge (a as x :: xs, b as y :: ys) = if lt (y, x) then y :: merge (a, ys) else x :: merge (xs, b)
+      fun split (x :: y :: r) = let val (a, b) = split r in (x :: a, y :: b) end
+        | split l = (l, [])
+      fun sort [] = []
+        | sort [x] = [x]
+        | sort l = let val (a, b) = split l in merge (sort a, sort b) end
+    in sort xs end
+
+  (* ---- the items of a function ---- *)
+  (* What an item's code is given: r, a used vreg's register; d, a defined
+     one's (a spill may give the two sides of one vreg two temporaries); seq,
+     the function's buffer for NativeAsm and NativeSequences; and the
+     emitter's services. Block labels are the blocks' numbers, the others
+     lab's. *)
+  datatype env = Env of {
+      seq : unit -> NativeAsm.t,
+      r : int -> int,
+      d : int -> int,
+      opnd : int -> X.operand,
+      ins : X.instr -> unit,
+      jcc : X.cond * int -> unit,
+      jmp : int -> unit,
+      bind : int -> unit,
+      lab : unit -> int,
+      landing : int -> unit,
+      need : int,
+      frame : int,
+      fid : int,
+      slow : (unit -> unit) -> int,
+      safe : {pre : int -> unit, pushed : int, helper : string, sync : bool, also : int list,
+              post : int -> unit} -> unit,
+      real : int * int -> unit,
+      helperOp : string -> X.operand,
+      funcRef : int -> X.value,
+      native : int -> bool,
+      sync : int -> unit,
+      reload : unit -> unit
+    }
+  (* what the spill's rewrite made an item: a reload of a slot into its
+     temporary, a store into a slot of the vreg it holds, a slot copied into
+     another *)
+  datatype kind = Plain | Load of int | Store of int * int | Copy of int * int * int
+  datatype item =
+      Lab of int
+    | Op of {name : string, uses : int list, defs : int list, temps : int list, early : bool, clobAll : bool,
+             suse : int list, pairs : (int * int) list, targets : int list, exit : bool,
+             usub : (int * int) list, dsub : (int * int) list, kind : kind, orig : int, emit : env -> unit}
+
+  (* an item some of whose uses (suse) may be read from their slots where spilled (env's opnd) *)
+  fun memOk (Op {name, uses, defs, temps, early, clobAll, pairs, targets, exit, usub, dsub, kind, orig, emit, ...}, mu) =
+        Op {name = name, uses = uses, defs = defs, temps = temps, early = early, clobAll = clobAll, suse = mu,
+            pairs = pairs, targets = targets, exit = exit, usub = usub, dsub = dsub, kind = kind, orig = orig, emit = emit}
+    | memOk (it, _) = it
+  (* a move's pairs, destination then source, kept beside its uses and definitions (the spill's rewrite) *)
+  fun withPairs (Op {name, uses, defs, temps, early, clobAll, suse, targets, exit, usub, dsub, kind, orig, emit, ...}, ps) =
+        Op {name = name, uses = uses, defs = defs, temps = temps, early = early, clobAll = clobAll, suse = suse,
+            pairs = ps, targets = targets, exit = exit, usub = usub, dsub = dsub, kind = kind, orig = orig, emit = emit}
+    | withPairs (it, _) = it
+  fun op' {name, uses, defs, temps, early, clobAll, targets, exit, emit} =
+    Op {name = name, uses = uses, defs = defs, temps = temps, early = early, clobAll = clobAll, suse = [], pairs = [],
+        targets = targets, exit = exit, usub = [], dsub = [], kind = Plain, orig = ~1, emit = emit}
+  (* an ordinary item: no branch, no call *)
+  fun plain (name, uses, defs, early, emit) =
+    op' {name = name, uses = uses, defs = defs, temps = [], early = early, clobAll = false, targets = [], exit = false,
+         emit = emit}
+  fun itemUses (Op r) = #uses r | itemUses (Lab _) = []
+  fun itemDefs (Op r) = #defs r @ #temps r | itemDefs (Lab _) = []
+
+  (* ---- small sequences ---- *)
+  fun int n = X.Int (IntInf.fromInt n)
+  fun movRR (ins, s, d) = if s = d then () else ins (X.Mov (X.Q, X.R s, X.R d))
+  fun movFF (ins, s, d) = if s = d then () else ins (X.Sse (X.MOVAPD, X.X s, d))
+  fun fits32 (n : IntInf.int) = IntInf.>= (n, ~2147483648) andalso IntInf.<= (n, 2147483647)
+  fun loadImm (ins, n : IntInf.int, d) =
+    if IntInf.>= (n, 0) andalso IntInf.<= (n, 4294967295) then ins (X.Mov (X.L, X.I (X.Int n), X.R d))
+    else if fits32 n then ins (X.Mov (X.Q, X.I (X.Int n), X.R d))
+    else ins (X.MovAbs (if IntInf.< (n, 0) then IntInf.+ (n, IntInf.pow (2, 64)) else n, d))
+  fun tagged (i : IntInf.int) = IntInf.+ (IntInf.* (i, 2), 1)
+  (* rd := 2 rs + 1: a payload tagged *)
+  fun retag (ins, s, d) = ins (X.Lea (X.Q, X.Base {base = SOME s, index = SOME (s, 1), disp = int 1}, d))
+
+  (* a sequential order for moves in parallel (dst, src): none reads what an
+     earlier wrote; a cycle through the scratch *)
+  fun parMoves (moves : (int * int) list, mv : int * int -> unit, scratch : int) =
+    let
+      fun go [] = ()
+        | go ms =
+            let val ms = List.filter (fn (d, s) => d <> s) ms
+            in
+              case ms of
+                [] => ()
+              | _ =>
+                case List.find (fn (d, _) => not (List.exists (fn (_, s) => s = d) ms)) ms of
+                  SOME (d, s) => (mv (s, d); go (List.filter (fn (d', _) => d' <> d) ms))
+                | NONE =>
+                    (* every destination is read: one kept in the scratch, its readers read that *)
+                    let val (d, _) = hd ms
+                    in mv (d, scratch);
+                       go (List.map (fn (d', s') => if s' = d then (d', scratch) else (d', s')) ms)
+                    end
+            end
+    in go moves end
+
+  (* the program's tables, as the code made of it has them; and where the
+     bytecode has each function's code (codeRange: its first pc and the one
+     past its last) and in it the code of a position (pcRegions: each run of
+     pcs the line table gives that position, first and one past the last),
+     whose pcs native code gives its frames, so that a trace names the lines
+     the bytecode's would *)
+  type progInfo = {arity : int -> int option, globalIx : int -> int, constIx : Literal.const -> int option,
+                   primIx : string -> int, bcLocals : int -> int,
+                   codeRange : int -> int * int, pcRegions : int * Low.pos option -> (int * int) list}
+end

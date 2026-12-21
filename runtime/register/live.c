@@ -8,6 +8,7 @@
 #include "live.h"
 #include "regvm.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 
 /* The registers an instruction reads and the one it writes, as the tables
@@ -171,4 +172,25 @@ uint64_t reg_frame_live(VM *vm, uint32_t func, uint32_t ret_pc) {
     if (!fn->nlive) return ~(uint64_t)0;
     uint32_t i = live_slot(fn->live_pc, fn->nlive - 1, ret_pc);
     return fn->live_pc[i] == ret_pc ? fn->live_at[i] : ~(uint64_t)0;
+}
+
+/* the table of a function whose code was made elsewhere (lib/native's,
+   jit/aot.c): its return points and what is live at each, made now, so
+   that the collector never works one out from the bytecode */
+void reg_frame_live_set(VM *vm, uint32_t func, uint32_t n, const uint32_t *pcs, const uint64_t *masks) {
+    Function *fn = &vm->prog.funcs[func];
+    free(fn->live_pc); free(fn->live_at);
+    uint32_t size = 2;
+    while (size < 2 * n) size *= 2;
+    uint32_t *t = malloc(size * sizeof *t);
+    uint64_t *at = malloc(size * sizeof *at);
+    if (!t || !at) { fprintf(stderr, "runevm: out of memory (live)\n"); exit(2); }
+    for (uint32_t i = 0; i < size; i++) t[i] = LIVE_EMPTY;
+    for (uint32_t k = 0; k < n; k++) {
+        uint32_t i = live_slot(t, size - 1, pcs[k]);
+        t[i] = pcs[k];
+        at[i] = masks[k];
+    }
+    fn->live_made = 1;
+    fn->nlive = size; fn->live_pc = t; fn->live_at = at;
 }

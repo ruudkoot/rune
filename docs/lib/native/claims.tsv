@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+NATIVE_ASM	signature			required	declared	lib/native/native_asm_sig.sml
+NATIVE_IMAGE	signature			required	declared	lib/native/native_image_sig.sml
+NATIVE_LAYOUT	signature			required	declared	lib/native/native_layout.sml
+NATIVE_SEQUENCES	signature			required	declared	lib/native/native_sequences_sig.sml
+NativeAsm	structure	NATIVE_ASM	where type t = X64Buffer.t	required	ascribed	lib/native/native_asm.sml
+NativeImage	structure	NATIVE_IMAGE		required	ascribed	lib/native/native_image.sml
+NativeLayout	structure	NATIVE_LAYOUT		required	ascribed	lib/native/native_layout.sml
+NativeSequences	structure	NATIVE_SEQUENCES		required	ascribed	lib/native/native_sequences.sml

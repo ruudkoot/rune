@@ -1,0 +1,25 @@
+(* The native back end's target level and its images
+   (docs/plans/performance/ir-and-optimization.md, M13, D24 A, R32): the
+   neutral level over lib/x64 (NativeAsm), the runtime's sequences and the
+   register VM's layout generated from the JIT's macro-assembler
+   (NativeSequences, NativeLayout; `make templates`), and the image the
+   register VM loads (NativeImage). The back end from Low is
+   backend/backend.build, which rune.build, a friend, uses after the
+   compiler's files.
+   The compiler links it: it builds with MLton and Poly/ML and assumes no
+   more than a 31-bit int (R40, R41). *)
+requires binary x64 end
+friends ../../rune.build end
+exports (signature NATIVE_ASM, structure NativeAsm,
+         signature NATIVE_SEQUENCES, structure NativeSequences,
+         signature NATIVE_LAYOUT, structure NativeLayout,
+         signature NATIVE_IMAGE, structure NativeImage)
+annotate "demand" in
+  native_asm_sig.sml
+  native_asm.sml
+  native_sequences_sig.sml
+  native_sequences.sml
+  native_layout.sml
+  native_image_sig.sml
+  native_image.sml
+end

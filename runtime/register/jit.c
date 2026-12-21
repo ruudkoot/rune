@@ -95,6 +95,7 @@ static void landings_forget(JitProgram *jit) {
     jit->nseen_used = 0;
 }
 static VM *the_vm;
+void nat_load(VM *vm, JitProgram *jit);
 
 static void jit_make(VM *vm, JitProgram *jit) {
     Program *p = &vm->prog;
@@ -176,8 +177,9 @@ static void jit_make(VM *vm, JitProgram *jit) {
 }
 
 /* --jit-perf-map: a line per function compiled, in the form perf reads
-   (tools/perf/Documentation/jit-interface.txt): start, size, name */
-static void perf_map(VM *vm, JitProgram *jit, uint32_t f) {
+   (tools/perf/Documentation/jit-interface.txt): start, size, name; the
+   native code's functions are named jit3 */
+void jit_perf_map(VM *vm, JitProgram *jit, uint32_t f) {
     static FILE *map;
     if (!map) {
         char name[64];
@@ -199,7 +201,7 @@ void jit_tier_up(VM *vm, JitProgram *jit, uint32_t f) {
     if (jit->full || jit->codes[f].entry) return;
     clock_t t0 = clock();
     if (!jit_compile_tier(vm, jit, f, tier_of(vm)) && jit->code_used + (1u << 20) > jit->code_top) jit->full = 1;
-    else if (vm->jit.perf_map && jit->codes[f].entry) perf_map(vm, jit, f);
+    else if (vm->jit.perf_map && jit->codes[f].entry) jit_perf_map(vm, jit, f);
     jit->compile_seconds += (double)(clock() - t0) / CLOCKS_PER_SEC;
 }
 
@@ -362,7 +364,14 @@ static void jit_grow(VM *vm, JitProgram *jit) {
 
 JitProgram *jit_program(VM *vm) {
     if (vm->jit.mode == JIT_DEFAULT) vm->jit.mode = JIT_DEFAULT_MODE;
-    if (vm->jit.mode == JIT_OFF) return NULL;
+    if (vm->jit.mode == JIT_OFF) {
+        /* native code (runevm --native) is placed among the JIT's */
+        if (vm->jit.native) { fprintf(stderr, "runevm: --native: not with --jit=off\n"); exit(2); }
+        return NULL;
+    }
+    /* native code is never taken back: its frames are not the bytecode's,
+       which the interpreter would take them up as (jit_invalidate) */
+    if (vm->jit.native && vm->jit.stress) { fprintf(stderr, "runevm: --native: not with --jit-stress\n"); exit(2); }
     if (!the_program) {
         the_program = calloc(1, sizeof(JitProgram));
         if (!the_program) { fprintf(stderr, "runevm: out of memory (JIT)\n"); exit(2); }
@@ -385,6 +394,10 @@ JitProgram *jit_program(VM *vm) {
              || the_program->nfuncs != vm->prog.nfuncs) {
         jit_make(vm, the_program);
         the_program->epoch = vm->prog_epoch;
+        /* the native code made ahead of time (jit/aot.c, runevm --native):
+           once, into the program it was made of */
+        static int native_loaded;
+        if (!native_loaded) { native_loaded = 1; nat_load(vm, the_program); }
     }
     return the_program;
 }
@@ -515,3 +528,14 @@ int jit_check(void) {
     printf("jit-check: ok\n");
     return 0;
 }
+
+/* the native code made ahead of time (lib/native; ir-and-optimization
+   M13): x86-64 alone */
+#if defined(__x86_64__) && !defined(_WIN32) && !defined(RUNE_ASM_TEXT)
+#include "jit/aot.c"
+#else
+void nat_load(VM *vm, JitProgram *jit) {
+    (void)jit;
+    if (vm->jit.native) { fprintf(stderr, "runevm: --native: no native code on this machine\n"); exit(2); }
+}
+#endif
