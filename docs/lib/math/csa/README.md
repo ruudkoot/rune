@@ -19,10 +19,22 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
   (`subAlg`, `quotient`), tensor products (`tensor`), prime subalgebras
   (`primeSubAlg`), algebra isomorphism testing (`isIsom`), and first-class
   `RingCtx.ring_ctx` adapters (`ringCtx`).
-- `CsAlg` (upcoming in M22): Cyclic algebras, quaternion algebras, and central
-  simple algebras over number fields, local Hasse invariants, Albert-Brauer-Hasse-Noether
-  splitting, Skolem-Noether conjugation, Eichler orders, and maximal orders /
-  lattice transporters.
+- [`CsAlg`](str/CsAlg.md) ([`CS_ALG`](sig/CS_ALG.md)): Cyclic algebras `(L/K, sigma, b)`, quaternion algebras
+  `(a, b)_K`, and Hasse-invariant-specified central simple algebras over arbitrary
+  number fields (`initCyclic`, `initQuaternion`, `initFromHasse`, `newPrec`),
+  Round-2/Friedrichs maximal orders `O_A` (`basis`, `invBasis`, `disc`,
+  `makeIntegral`), element arithmetic and reduced invariants (`add`, `sub`,
+  `neg`, `mul`, `sqr`, `pow`, `invOpt`, `norm`, `trace`, `charPoly`,
+  `algToBasis`, `basisToAlg`, `eltFromNf`, `isQuatAlg`, `quatToBasis`,
+  `basisToQuat`, `relMulTable`), exact local Hasse invariants at finite and real
+  places (`hasse`, `hasseFinite`, `hasseInf`, `index`, `isRamified`,
+  `ramifiedPlaces`), Albert-Brauer-Hasse-Noether global splitting and explicit
+  matrix isomorphisms `A -> M_d(K)` (`isSplit`, `split`, `splittingData`,
+  `splittingField`), Skolem-Noether conjugation (`skolemNoether`), Eichler
+  orders (`eichlerBasis`), residue matrix reductions `O_A / pr * O_A ~= M_d(F_q)`
+  (`modPrInit`, `modPr`, `modPrLift`), and canonical HNF lattice/order arithmetic
+  (`latHnf`, `latAdd`, `latInter`, `latMul`, `latContains`, `latElement`,
+  `latIndex`, `latSubset`, `latLeftTransporter`, `latRightTransporter`).
 
 \#\# Quick start
 
@@ -33,6 +45,14 @@ val s3 = List.map (fn xs => Perm.fromImages (Vector.fromList xs))
 val alg = AssocAlg.groupAlg (s3, NONE)
 val (rad, factors) = AssocAlg.simpleDec alg
 val dims = List.map (fn (f, _) => AssocAlg.dim f) factors  (* [1, 1, 4] *)
+
+(* Quaternion algebra (-1, -1)_Q (Hurwitz quaternions) *)
+val qField = Nf.init {poly = IntPoly.fromCoeffs (Vector.fromList [IntInf.fromInt 0, IntInf.fromInt 1]),
+                      prec = 64, partialMaxOrder = false}
+val m1 = Nf.eltSub (qField, Nf.zero qField, Nf.one qField)
+val quat = CsAlg.initQuaternion {center = qField, a = m1, b = m1, maxOrder = true}
+val d = CsAlg.disc quat        (* ~64 *)
+val idx = CsAlg.index (quat, NONE)  (* 2 *)
 ```
 
 [How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
@@ -42,6 +62,7 @@ val dims = List.map (fn (f, _) => AssocAlg.dim f) factors  (* [1, 1, 4] *)
 | Signature |  |
 | --- | --- |
 | [`ASSOC_ALG`](sig/ASSOC_ALG.md) | Finite-dimensional associative algebras over `Q`, `F_p`, or a number field given by multiplication tables: Wedderburn-Malcev radical and simple decomposition, center, subalgebras, quotients, tensor products, group algebras, and isomorphism testing. |
+| [`CS_ALG`](sig/CS_ALG.md) | Central simple, cyclic, and quaternion algebras over number fields: Hasse invariants, Schur index, ramified places, splitting and Skolem-Noether isomorphisms, Eichler orders, residue reductions (`algmodpr`), and full order/lattice arithmetic (`alglat*`). |
 
 ---
 

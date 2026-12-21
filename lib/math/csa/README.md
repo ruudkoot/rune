@@ -21,10 +21,22 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
   (`subAlg`, `quotient`), tensor products (`tensor`), prime subalgebras
   (`primeSubAlg`), algebra isomorphism testing (`isIsom`), and first-class
   `RingCtx.ring_ctx` adapters (`ringCtx`).
-- `CsAlg` (upcoming in M22): Cyclic algebras, quaternion algebras, and central
-  simple algebras over number fields, local Hasse invariants, Albert-Brauer-Hasse-Noether
-  splitting, Skolem-Noether conjugation, Eichler orders, and maximal orders /
-  lattice transporters.
+- `CsAlg` (`CS_ALG`): Cyclic algebras `(L/K, sigma, b)`, quaternion algebras
+  `(a, b)_K`, and Hasse-invariant-specified central simple algebras over arbitrary
+  number fields (`initCyclic`, `initQuaternion`, `initFromHasse`, `newPrec`),
+  Round-2/Friedrichs maximal orders `O_A` (`basis`, `invBasis`, `disc`,
+  `makeIntegral`), element arithmetic and reduced invariants (`add`, `sub`,
+  `neg`, `mul`, `sqr`, `pow`, `invOpt`, `norm`, `trace`, `charPoly`,
+  `algToBasis`, `basisToAlg`, `eltFromNf`, `isQuatAlg`, `quatToBasis`,
+  `basisToQuat`, `relMulTable`), exact local Hasse invariants at finite and real
+  places (`hasse`, `hasseFinite`, `hasseInf`, `index`, `isRamified`,
+  `ramifiedPlaces`), Albert-Brauer-Hasse-Noether global splitting and explicit
+  matrix isomorphisms `A -> M_d(K)` (`isSplit`, `split`, `splittingData`,
+  `splittingField`), Skolem-Noether conjugation (`skolemNoether`), Eichler
+  orders (`eichlerBasis`), residue matrix reductions `O_A / pr * O_A ~= M_d(F_q)`
+  (`modPrInit`, `modPr`, `modPrLift`), and canonical HNF lattice/order arithmetic
+  (`latHnf`, `latAdd`, `latInter`, `latMul`, `latContains`, `latElement`,
+  `latIndex`, `latSubset`, `latLeftTransporter`, `latRightTransporter`).
 
 ## Quick start
 
@@ -34,3 +46,11 @@ Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`,
     val alg = AssocAlg.groupAlg (s3, NONE)
     val (rad, factors) = AssocAlg.simpleDec alg
     val dims = List.map (fn (f, _) => AssocAlg.dim f) factors  (* [1, 1, 4] *)
+
+    (* Quaternion algebra (-1, -1)_Q (Hurwitz quaternions) *)
+    val qField = Nf.init {poly = IntPoly.fromCoeffs (Vector.fromList [IntInf.fromInt 0, IntInf.fromInt 1]),
+                          prec = 64, partialMaxOrder = false}
+    val m1 = Nf.eltSub (qField, Nf.zero qField, Nf.one qField)
+    val quat = CsAlg.initQuaternion {center = qField, a = m1, b = m1, maxOrder = true}
+    val d = CsAlg.disc quat        (* ~64 *)
+    val idx = CsAlg.index (quat, NONE)  (* 2 *)

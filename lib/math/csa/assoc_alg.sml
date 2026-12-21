@@ -300,12 +300,32 @@ struct
 
   fun imageSafe (fctx : 'a RingCtx.field_ctx) (r : int, c : int, a : 'a MatCtx.mat) : 'a MatCtx.mat * int =
     if r = 0 orelse c = 0 then (zeroMatCtx fctx (r, 0), 0)
-    else
+    else if c <= 256 then
       let
         val im = MatCtx.image fctx a
         val imCols = if Vector.length im = 0 then 0 else Vector.length (Vector.sub (im, 0))
       in
         (im, imCols)
+      end
+    else
+      let
+        val allCols = matCols (r, a)
+        fun processBatch (startIdx : int, curMat : 'a MatCtx.mat, curCols : int) : 'a MatCtx.mat * int =
+          if startIdx >= c orelse curCols >= r then (curMat, curCols)
+          else
+            let
+              val maxBatch = Int.max (1, Int.min (256, 512 - curCols))
+              val take = Int.min (maxBatch, c - startIdx)
+              val curVecs = if curCols = 0 then Vector.fromList [] else matCols (r, curMat)
+              val sliceVecs = Vector.tabulate (take, fn k => Vector.sub (allCols, startIdx + k))
+              val combined = colsToMat (r, Vector.concat [curVecs, sliceVecs])
+              val nextIm = MatCtx.image fctx combined
+              val nextCols = if Vector.length nextIm = 0 then 0 else Vector.length (Vector.sub (nextIm, 0))
+            in
+              processBatch (startIdx + take, nextIm, nextCols)
+            end
+      in
+        processBatch (0, zeroMatCtx fctx (r, 0), 0)
       end
 
   fun vecIsZeroCtx (fctx : 'a RingCtx.field_ctx) (v : 'a vector) : bool =
@@ -1473,10 +1493,20 @@ struct
           val fctx = mkFpFieldCtx p
           val rCtx = #ring fctx
           val fpTables = Vector.map (fn m => ratMatToFpMat ("AssocAlg.radical", p, m)) tables
-          (* Commutator subspace [A, A] *)
-          fun collectComms (i, j, acc) =
-            if i >= d then acc
-            else if j >= d then collectComms (i + 1, i + 2, acc)
+          (* Commutator subspace [A, A], incrementally reduced in batches <= 128 *)
+          fun flushComms (curMat, curCols, []) = (curMat, curCols)
+            | flushComms (curMat, curCols, batch) =
+                if curCols >= d then (curMat, curCols)
+                else
+                  let
+                    val curVecs = if curCols = 0 then Vector.fromList [] else matCols (d, curMat)
+                    val combined = colsToMat (d, Vector.concat [curVecs, Vector.fromList batch])
+                  in
+                    imageSafe fctx (d, curCols + List.length batch, combined)
+                  end
+          fun collectComms (i, j, curMat, curCols, batch, batchLen) =
+            if i >= d orelse curCols >= d then flushComms (curMat, curCols, batch)
+            else if j >= d then collectComms (i + 1, i + 2, curMat, curCols, batch, batchLen)
             else
               let
                 val mi = Vector.sub (fpTables, i)
@@ -1484,14 +1514,16 @@ struct
                 val v = Vector.tabulate (d, fn k =>
                   modPos (IntInf.- (Vector.sub (Vector.sub (mi, k), j), Vector.sub (Vector.sub (mj, k), i)), p))
               in
-                if vecIsZeroCtx fctx v then collectComms (i, j + 1, acc)
-                else collectComms (i, j + 1, v :: acc)
+                if vecIsZeroCtx fctx v then
+                  collectComms (i, j + 1, curMat, curCols, batch, batchLen)
+                else if batchLen + 1 >= 128 then
+                  let val (nextMat, nextCols) = flushComms (curMat, curCols, v :: batch) in
+                    collectComms (i, j + 1, nextMat, nextCols, [], 0)
+                  end
+                else
+                  collectComms (i, j + 1, curMat, curCols, v :: batch, batchLen + 1)
               end
-          val commList = collectComms (0, 1, [])
-          val (cMat, cCols) =
-            case commList of
-              [] => (zeroMatCtx fctx (d, 0), 0)
-            | _ => imageSafe fctx (d, List.length commList, colsToMat (d, Vector.fromList commList))
+          val (cMat, cCols) = collectComms (0, 1, zeroMatCtx fctx (d, 0), 0, [], 0)
           val m = d - cCols
         in
           if m = 0 then

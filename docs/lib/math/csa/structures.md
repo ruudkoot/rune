@@ -15,6 +15,7 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`AssocAlg`](str/AssocAlg.md) | :> | [`ASSOC_ALG`](sig/ASSOC_ALG.md) |  |  | [lib/math/csa/assoc\_alg.sml](../../../../lib/math/csa/assoc_alg.sml) |
+| [`CsAlg`](str/CsAlg.md) | :> | [`CS_ALG`](sig/CS_ALG.md) |  |  | [lib/math/csa/cs\_alg.sml](../../../../lib/math/csa/cs_alg.sml) |
 
 ---
 

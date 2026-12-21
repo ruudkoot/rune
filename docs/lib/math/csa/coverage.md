@@ -7,7 +7,8 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`ASSOC_ALG`](sig/ASSOC_ALG.md) | 43 | 43 | 100% | 40 | 40 |
-| **all** | 43 | 43 | 100% | 40 | 40 |
+| [`CS_ALG`](sig/CS_ALG.md) | 61 | 61 | 100% | 56 | 56 |
+| **all** | 104 | 104 | 100% | 96 | 96 |
 
 ## Members a signature describes
 
@@ -16,7 +17,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 43 members, of which 43 (100%) are described by a signature.
+2 structures have a page, with 104 members, of which 104 (100%) are described by a signature.
 
 ---
 
