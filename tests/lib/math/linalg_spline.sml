@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode *)
+(* libraries: test/unit unicode tensor *)
 (* Unit tests for LinAlg (LU, Cholesky, Householder QR, 2x2 SVD, general
    symmetric Jacobi eigensolver, PSD lower factor, Thomas tridiagonal solver)
    and Spline (NaturalCubic, ClampedCubic, NotAKnotCubic, MonotonePchip, Akima). *)
@@ -354,13 +354,107 @@ struct
         fn () => Spline.sample (sPchip, 0))
     end
 
+  fun linalgTensorInteropAndContracts () =
+    let
+      val m = LinAlg.fromRows (Vector.fromList [
+        Vector.fromList [1.5, ~2.5, 3.0],
+        Vector.fromList [4.0, 5.5, ~6.5]
+      ])
+      val t = LinAlg.toTensor m
+      val rv = Tensor.toRealVector t
+      val mBack = LinAlg.fromTensor t
+
+      (* Strided non-contiguous rank-2 tensor via transpose/slice *)
+      val tTrans = Tensor.transpose2d t
+      val mTrans = LinAlg.fromTensor tTrans
+      val mEmpty = LinAlg.identity 0
+      val tEmpty = LinAlg.toTensor mEmpty
+      val mEmptyBack = LinAlg.fromTensor tEmpty
+
+      val scalarT = Tensor.scalar TensorDtype.f64 42.0
+      val vecT = Tensor.fromList TensorDtype.f64 ([3], [1.0, 2.0, 3.0])
+      val cubeT = Tensor.zeros TensorDtype.f64 [2, 2, 2]
+
+      (* Explicit 0x0 LU solve success and 1e-15*normA singularity check *)
+      val xEmpty = LinAlg.solveLu (LinAlg.identity 0, Vector.fromList [])
+      val nearSing = LinAlg.fromRows (Vector.fromList [
+        Vector.fromList [1.0, 2.0],
+        Vector.fromList [2.0, 4.0 + 1.0e~16]
+      ])
+
+      (* Asymmetric matrices where lower/upper triangle alone would look SPD/symmetric *)
+      val asymChol = LinAlg.fromRows (Vector.fromList [
+        Vector.fromList [4.0, 1.0],
+        Vector.fromList [0.0, 4.0]
+      ])
+      val asymEig = LinAlg.fromRows (Vector.fromList [
+        Vector.fromList [2.0, 1.0e~7],
+        Vector.fromList [0.0, 3.0]
+      ])
+      val nanMat = LinAlg.fromRows (Vector.fromList [
+        Vector.fromList [0.0 / 0.0, 0.0],
+        Vector.fromList [0.0, 1.0]
+      ])
+    in
+      check ("toTensor rank is 2", Tensor.rank t = 2);
+      check ("toTensor shape is [2, 3]", Tensor.shape t = [2, 3]);
+      check ("toTensor dtypeId is F64", Tensor.dtypeId t = TensorDtype.F64);
+      check ("toTensor unboxed RealVector length", RealVector.length rv = 6);
+      check ("toTensor unboxed RealVector values",
+        approx (0.0, RealVector.sub (rv, 0), 1.5)
+        andalso approx (0.0, RealVector.sub (rv, 5), ~6.5));
+      check ("fromTensor round-trip", matApprox (0.0, mBack, m));
+      check ("fromTensor strided transpose round-trip",
+        matApprox (0.0, mTrans, LinAlg.transpose m));
+      check ("fromTensor 0x0 round-trip",
+        LinAlg.rows mEmptyBack = 0 andalso LinAlg.cols mEmptyBack = 0);
+      Expect.raises ("fromTensor 0-D raises DimensionMismatch",
+        fn LinAlg.DimensionMismatch _ => true | _ => false,
+        fn () => LinAlg.fromTensor scalarT);
+      Expect.raises ("fromTensor 1-D raises DimensionMismatch",
+        fn LinAlg.DimensionMismatch _ => true | _ => false,
+        fn () => LinAlg.fromTensor vecT);
+      Expect.raises ("fromTensor 3-D raises DimensionMismatch",
+        fn LinAlg.DimensionMismatch _ => true | _ => false,
+        fn () => LinAlg.fromTensor cubeT);
+      Expect.raises ("sub negative row raises Subscript",
+        fn Subscript => true | _ => false,
+        fn () => LinAlg.sub (m, ~1, 0));
+      Expect.raises ("sub negative col raises Subscript",
+        fn Subscript => true | _ => false,
+        fn () => LinAlg.sub (m, 0, ~1));
+      Expect.raises ("sub out-of-bounds raises Subscript",
+        fn Subscript => true | _ => false,
+        fn () => LinAlg.sub (m, 2, 0));
+      check ("solveLu 0x0 succeeds", Vector.length xEmpty = 0);
+      Expect.raises ("solveLu near-singular 1e-15*normA raises SingularMatrix",
+        fn LinAlg.SingularMatrix _ => true | _ => false,
+        fn () => LinAlg.solveLu (nearSing, Vector.fromList [1.0, 2.0]));
+      Expect.raises ("solveLu NaN raises SingularMatrix",
+        fn LinAlg.SingularMatrix _ => true | _ => false,
+        fn () => LinAlg.solveLu (nanMat, Vector.fromList [1.0, 1.0]));
+      Expect.raises ("choleskyFactor asymmetric raises SingularMatrix",
+        fn LinAlg.SingularMatrix _ => true | _ => false,
+        fn () => LinAlg.choleskyFactor asymChol);
+      Expect.raises ("solveCholesky asymmetric raises SingularMatrix",
+        fn LinAlg.SingularMatrix _ => true | _ => false,
+        fn () => LinAlg.solveCholesky (asymChol, Vector.fromList [1.0, 1.0]));
+      Expect.raises ("symEigen asymmetric raises SingularMatrix",
+        fn LinAlg.SingularMatrix _ => true | _ => false,
+        fn () => LinAlg.symEigen asymEig);
+      Expect.raises ("psdLowerFactor asymmetric raises SingularMatrix",
+        fn LinAlg.SingularMatrix _ => true | _ => false,
+        fn () => LinAlg.psdLowerFactor asymEig)
+    end
+
   val tests =
     Test.describe "math/linalg_spline"
       [Test.it "linalg-lu-cholesky" linalgLuAndCholesky,
        Test.it "linalg-qr-svd-eigen" linalgQrSvdEigen,
        Test.it "linalg-new-factors-solvers" linalgNewFactorsAndSolvers,
        Test.it "spline-cubic-exactness" splineCubicExactness,
-       Test.it "spline-pchip-akima" splinePchipAndAkima]
+       Test.it "spline-pchip-akima" splinePchipAndAkima,
+       Test.it "linalg-tensor-interop" linalgTensorInteropAndContracts]
 end
 
 structure MathLinAlgSplineTestsMain =

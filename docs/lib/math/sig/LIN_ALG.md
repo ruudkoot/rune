@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 21 of 21 entries documented |
+| Documentation | 23 of 23 entries documented |
 | Tests | not listed |
 | Source | [lib/math/linalg\_sig.sml](../../../../lib/math/linalg_sig.sml) |
 
@@ -61,6 +61,8 @@ sig
   val <a href="#val-psdlowerfactor">psdLowerFactor</a> : mat -&gt; mat
   val <a href="#val-solvetridiagonal">solveTridiagonal</a> : {<a href="#fld-solvetridiagonal.lower">lower</a> : real vector, <a href="#fld-solvetridiagonal.diag">diag</a> : real vector, <a href="#fld-solvetridiagonal.upper">upper</a> : real vector, <a href="#fld-solvetridiagonal.rhs">rhs</a> : real vector} -&gt; real vector
   val <a href="#val-symeigen">symEigen</a> : mat -&gt; {<a href="#fld-symeigen.values">values</a> : real vector, <a href="#fld-symeigen.vectors">vectors</a> : mat}
+  val <a href="#val-totensor">toTensor</a> : mat -&gt; Tensor.f64
+  val <a href="#val-fromtensor">fromTensor</a> : Tensor.f64 -&gt; mat
 end
 </pre>
 
@@ -332,6 +334,28 @@ val symEigen : mat -> {values : real vector, vectors : mat}
 | --- | --- | --- |
 | <a name="fld-symeigen.values"></a>`values` | `real vector` |  |
 | <a name="fld-symeigen.vectors"></a>`vectors` | `mat` |  |
+
+### <a name="val-totensor"></a>`toTensor`
+
+```sml
+val toTensor : mat -> Tensor.f64
+```
+
+`toTensor m` returns the underlying rank-2 unboxed [`Tensor.f64`](../../tensor/sig/TENSOR.md#type-f64) view of `m` in O(1).
+
+External equivalents: NumPy numpy.asarray, Julia `Matrix`.
+
+### <a name="val-fromtensor"></a>`fromTensor`
+
+```sml
+val fromTensor : Tensor.f64 -> mat
+```
+
+`fromTensor t` validates that `t` has rank 2 and wraps it as a [`mat`](#type-mat) in O(1).
+
+**Raises** [`DimensionMismatch`](#exn-dimensionmismatch) if `Tensor.rank t <> 2`.
+
+External equivalents: NumPy numpy.atleast\_2d / rank-2 assertion.
 
 ---
 

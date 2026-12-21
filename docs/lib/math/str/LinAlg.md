@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`LIN_ALG`](../sig/LIN_ALG.md) |
 | Status | required |
-| Members | 21 |
+| Members | 23 |
 | Tests | not listed |
 | Source | [lib/math/linalg.sml](../../../../lib/math/linalg.sml) |
 
@@ -28,6 +28,7 @@ What each means is on [`LIN_ALG`](../sig/LIN_ALG.md); the types are this structu
 | val | [`choleskyFactor`](../sig/LIN_ALG.md#val-choleskyfactor) | `mat -> mat` |
 | val | [`cols`](../sig/LIN_ALG.md#val-cols) | `mat -> int` |
 | val | [`fromRows`](../sig/LIN_ALG.md#val-fromrows) | `real vector vector -> mat` |
+| val | [`fromTensor`](../sig/LIN_ALG.md#val-fromtensor) | `real Tensor.t -> mat` |
 | val | [`identity`](../sig/LIN_ALG.md#val-identity) | `int -> mat` |
 | val | [`leastSquaresQr`](../sig/LIN_ALG.md#val-leastsquaresqr) | `mat * real vector -> {coeffs : real vector, rMatrix : mat, residuals : real vector, rss : real}` |
 | val | [`matMul`](../sig/LIN_ALG.md#val-matmul) | `mat * mat -> mat` |
@@ -42,6 +43,7 @@ What each means is on [`LIN_ALG`](../sig/LIN_ALG.md); the types are this structu
 | val | [`svd2x2`](../sig/LIN_ALG.md#val-svd2x2) | `real * real * real * real -> {s1 : real, s2 : real, u : real * real * real * real, vt : real * real * real * real}` |
 | val | [`symEigen`](../sig/LIN_ALG.md#val-symeigen) | `mat -> {values : real vector, vectors : mat}` |
 | val | [`tabulate`](../sig/LIN_ALG.md#val-tabulate) | `int * int * (int * int -> real) -> mat` |
+| val | [`toTensor`](../sig/LIN_ALG.md#val-totensor) | `mat -> real Tensor.t` |
 | val | [`transpose`](../sig/LIN_ALG.md#val-transpose) | `mat -> mat` |
 
 ---

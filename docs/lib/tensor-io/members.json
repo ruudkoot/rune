@@ -1,0 +1,230 @@
+{
+ "signatures": {
+  "TENSOR_BRIDGE": {
+   "doc": "Lossless cross-library tensor bridges between `lib/tensor` and `Image.t`,\n`Audio.t`, zero-copy `RelCol.col_data`, and certified `RealBall.t` /\n`ComplexBall.t` matrices (`BallLinAlg`).\n\nExternal equivalents: PIL/Pillow numpy.asarray(img), torchaudio / scipy.io.wavfile,\nPandas/Polars `to_numpy`, Arb/Flint matrix wrappers.\n\n",
+   "page": "sig/TENSOR_BRIDGE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "image_axis_order",
+     "spec": "datatype image_axis_order =\n    Hwc\n  | Chw",
+     "doc": "Channel axis placement for 3-D image tensors.\n\n",
+     "page": "sig/TENSOR_BRIDGE.md#type-image_axis_order"
+    },
+    {
+     "kind": "val",
+     "name": "fromImageU8",
+     "spec": "val fromImageU8 : image_axis_order -> Image.t -> Tensor.u8",
+     "doc": "`fromImageU8 order img` converts an 8-bit `Image.t` to `[H, W, C]` or `[C, H, W]` `u8`.\n\nResolves `Bgra8` to logical RGBA order and expands `Indexed8` palettes.\n\n**Raises** `TensorError` with `UnsupportedDtype` on 16-bit or floating-point image layouts.\n\n",
+     "page": "sig/TENSOR_BRIDGE.md#val-fromimageu8"
+    },
+    {
+     "kind": "val",
+     "name": "toImageU8",
+     "spec": "val toImageU8 : {\n  order : image_axis_order,\n  colorSpace : Image.color_space,\n  alpha : Image.alpha_mode\n} -> Tensor.u8 -> Image.t",
+     "doc": "`toImageU8 {order, colorSpace, alpha} t` converts an `[H, W, C]` or `[C, H, W]` `u8` tensor to `Image.t`.\n\n**Raises** `TensorError` with `InvalidShape` or `ShapeMismatch` on invalid shape or metadata.\n\n",
+     "page": "sig/TENSOR_BRIDGE.md#val-toimageu8"
+    },
+    {
+     "kind": "val",
+     "name": "fromImageF32",
+     "spec": "val fromImageF32 : image_axis_order -> Image.t -> Tensor.f32",
+     "doc": "`fromImageF32 order img` converts any `Image.t` to normalized `f32` channels.\n\n",
+     "page": "sig/TENSOR_BRIDGE.md#val-fromimagef32"
+    },
+    {
+     "kind": "val",
+     "name": "fromImageF64",
+     "spec": "val fromImageF64 : image_axis_order -> Image.t -> Tensor.f64",
+     "doc": "`fromImageF64 order img` converts any `Image.t` to normalized `f64` channels.\n\n",
+     "page": "sig/TENSOR_BRIDGE.md#val-fromimagef64"
+    },
+    {
+     "kind": "val",
+     "name": "fromAudioF64",
+     "spec": "val fromAudioF64 : Audio.t -> Tensor.f64",
+     "doc": "`fromAudioF64 a` extracts normalized `f64` samples (`[frames, ch]` or `[ch, frames]`).\n\n",
+     "page": "sig/TENSOR_BRIDGE.md#val-fromaudiof64"
+    },
+    {
+     "kind": "val",
+     "name": "fromAudioF32",
+     "spec": "val fromAudioF32 : Audio.t -> Tensor.f32",
+     "doc": "`fromAudioF32 a` extracts normalized `f32` samples (`[frames, ch]` or `[ch, frames]`).\n\n",
+     "page": "sig/TENSOR_BRIDGE.md#val-fromaudiof32"
+    },
+    {
+     "kind": "val",
+     "name": "toAudioF64",
+     "spec": "val toAudioF64 : {\n  sampleRate : int,\n  layout : Audio.channel_layout,\n  packing : Audio.packing\n} -> Tensor.f64 -> Audio.t",
+     "doc": "`toAudioF64 {sampleRate, layout, packing} t` converts a 2-D `f64` tensor to `Audio.t`.\n\n**Raises** `TensorError` with `ShapeMismatch` or `InvalidShape` on invalid rank or rate.\n\n",
+     "page": "sig/TENSOR_BRIDGE.md#val-toaudiof64"
+    },
+    {
+     "kind": "val",
+     "name": "fromRelColF64",
+     "spec": "val fromRelColF64 : RelCol.col_data -> Tensor.f64",
+     "doc": "`fromRelColF64 d` wraps a non-null `RelCol.KReal` column as 1-D `f64` in O(1) zero-copy.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `InvalidFormat` if non-real or nullable.\n\n",
+     "page": "sig/TENSOR_BRIDGE.md#val-fromrelcolf64"
+    },
+    {
+     "kind": "val",
+     "name": "toRelColF64",
+     "spec": "val toRelColF64 : real RelCol.col * Tensor.f64 -> RelCol.col_data",
+     "doc": "`toRelColF64 (col, t)` wraps 1-D `f64` tensor `t` as a `RelCol.col_data` in O(1) if contiguous.\n\n**Raises** `TensorError` with `ShapeMismatch` if `t` is not 1-D.\n\n",
+     "page": "sig/TENSOR_BRIDGE.md#val-torelcolf64"
+    },
+    {
+     "kind": "val",
+     "name": "realBallDtype",
+     "spec": "val realBallDtype : int -> RealBall.t TensorDtype.dtype",
+     "doc": "`realBallDtype prec` constructs a `RealBall.t` field witness operating at `prec` bits.\n\n**Raises** `TensorError` with `InvalidShape` if `prec <= 0`.\n\n",
+     "page": "sig/TENSOR_BRIDGE.md#val-realballdtype"
+    },
+    {
+     "kind": "val",
+     "name": "complexBallDtype",
+     "spec": "val complexBallDtype : int -> ComplexBall.t TensorDtype.dtype",
+     "doc": "`complexBallDtype prec` constructs a `ComplexBall.t` field witness operating at `prec` bits.\n\n**Raises** `TensorError` with `InvalidShape` if `prec <= 0`.\n\n",
+     "page": "sig/TENSOR_BRIDGE.md#val-complexballdtype"
+    },
+    {
+     "kind": "val",
+     "name": "toBallMat",
+     "spec": "val toBallMat : RealBall.t Tensor.t -> BallLinAlg.real_mat",
+     "doc": "`toBallMat t` converts a non-empty 2-D `RealBall.t` tensor to `BallLinAlg.real_mat`.\n\n**Raises** `TensorError` with `ShapeMismatch` or `LimitExceeded`.\n\n",
+     "page": "sig/TENSOR_BRIDGE.md#val-toballmat"
+    },
+    {
+     "kind": "val",
+     "name": "fromBallMat",
+     "spec": "val fromBallMat : int -> BallLinAlg.real_mat -> RealBall.t Tensor.t",
+     "doc": "`fromBallMat prec m` converts `BallLinAlg.real_mat` `m` into a 2-D tensor at precision `prec`.\n\n",
+     "page": "sig/TENSOR_BRIDGE.md#val-fromballmat"
+    },
+    {
+     "kind": "val",
+     "name": "toComplexBallMat",
+     "spec": "val toComplexBallMat : ComplexBall.t Tensor.t -> BallLinAlg.complex_mat",
+     "doc": "`toComplexBallMat t` converts a non-empty 2-D `ComplexBall.t` tensor to `BallLinAlg.complex_mat`.\n\n**Raises** `TensorError` with `ShapeMismatch` or `LimitExceeded`.\n\n",
+     "page": "sig/TENSOR_BRIDGE.md#val-tocomplexballmat"
+    },
+    {
+     "kind": "val",
+     "name": "fromComplexBallMat",
+     "spec": "val fromComplexBallMat : int -> BallLinAlg.complex_mat -> ComplexBall.t Tensor.t",
+     "doc": "`fromComplexBallMat prec m` converts `BallLinAlg.complex_mat` `m` into a 2-D tensor at precision `prec`.\n\n",
+     "page": "sig/TENSOR_BRIDGE.md#val-fromcomplexballmat"
+    }
+   ]
+  },
+  "TENSOR_NPZ": {
+   "doc": "Pure-SML multi-array NumPy `.npz` archive reader and writer backed by\n`lib/zip` with ZIP-bomb and shape-overflow pre-allocation protection.\n\nExternal equivalents: NumPy numpy.savez / numpy.savez\\_compressed / numpy.load.\n\n",
+   "page": "sig/TENSOR_NPZ.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "listNames",
+     "spec": "val listNames : TensorError.limits -> Word8Vector.vector -> string list",
+     "doc": "`listNames lim bytes` returns the logical array names stored in `.npz` archive `bytes`.\n\nStrips trailing `\".npy\"` suffixes matching NumPy's NpzFile.files convention\nwhile enforcing `lim` without decompressing array payloads.\n\n**Raises** `TensorError` with `InvalidFormat` or `LimitExceeded`.\n\n",
+     "page": "sig/TENSOR_NPZ.md#val-listnames"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : TensorError.limits -> Word8Vector.vector -> (string * DynTensor.t) list",
+     "doc": "`decode lim bytes` reads all tensors from `.npz` archive `bytes` under limits `lim`.\n\nEnforces `maxEntries`, `maxBytes`, `maxElements`, and `maxRank` across\narchive entries before decompressing or allocating array payloads.\n\n**Raises** `TensorError` with `InvalidFormat`, `UnsupportedDtype`, or `LimitExceeded`.\n\n",
+     "page": "sig/TENSOR_NPZ.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : {compress : bool} -> (string * DynTensor.t) list -> Word8Vector.vector",
+     "doc": "`encode {compress} namedTensors` serializes `namedTensors` into `.npz` archive bytes.\n\nUses Deflate when `compress` is `true` and Store otherwise.\n\n**Raises** `TensorError` with `InvalidFormat` or `UnsupportedDtype`.\n\n",
+     "page": "sig/TENSOR_NPZ.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : TensorError.limits -> string -> (string * DynTensor.t) list",
+     "doc": "`readFile lim path` reads and decodes `.npz` archive `path` under limits `lim`.\n\n**Raises** `TensorError` or `IO.Io` if the file cannot be opened.\n\n",
+     "page": "sig/TENSOR_NPZ.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : {compress : bool} -> string * (string * DynTensor.t) list -> unit",
+     "doc": "`writeFile {compress} (path, namedTensors)` writes `.npz` archive `namedTensors` to `path`.\n\n**Raises** `TensorError` or `IO.Io` if the file cannot be written.\n\n",
+     "page": "sig/TENSOR_NPZ.md#val-writefile"
+    }
+   ]
+  },
+  "TENSOR_SAFETENSORS": {
+   "doc": "Pure-SML HuggingFace `.safetensors` codec with strict JSON header validation,\nzero-overlap/no-hole span verification, and pre-allocation bomb bounds\nsupporting `F64`, `F32`, `F16`, `BF16`, `I64`..`I8`, `U64`..`U8`, and `BOOL`.\n\nExternal equivalents: HuggingFace `safetensors` (`safe_open`/`save_file`/`load`).\n\n",
+   "page": "sig/TENSOR_SAFETENSORS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "entry_info",
+     "spec": "type entry_info = {\n  name : string,\n  dtype : TensorDtype.dtype_id,\n  shape : int list,\n  startOffset : IntInf.int,\n  endOffset : IntInf.int\n}",
+     "doc": "Metadata for a single tensor entry inside a `.safetensors` header.\n\n",
+     "page": "sig/TENSOR_SAFETENSORS.md#type-entry_info"
+    },
+    {
+     "kind": "type",
+     "name": "file_header",
+     "spec": "type file_header = {\n  metadata : (string * string) list,\n  entries : entry_info list\n}",
+     "doc": "Parsed `.safetensors` header containing optional string metadata and tensor descriptors.\n\n",
+     "page": "sig/TENSOR_SAFETENSORS.md#type-file_header"
+    },
+    {
+     "kind": "val",
+     "name": "inspectHeader",
+     "spec": "val inspectHeader : TensorError.limits -> Word8Vector.vector -> file_header",
+     "doc": "`inspectHeader lim bytes` parses and validates the `.safetensors` header of `bytes`.\n\nEnforces `lim` (`maxHeaderBytes`, `maxEntries`, `maxRank`, `maxElements`,\n`maxBytes`) and verifies non-overlapping, gap-free `data_offsets` without\ndecoding tensor data.\n\n**Raises** `TensorError` with `InvalidFormat`, `UnsupportedDtype`, or `LimitExceeded`.\n\n",
+     "page": "sig/TENSOR_SAFETENSORS.md#val-inspectheader"
+    },
+    {
+     "kind": "val",
+     "name": "inspectSource",
+     "spec": "val inspectSource : TensorError.limits -> ByteSource.source -> file_header",
+     "doc": "`inspectSource lim src` inspects the `.safetensors` header from `src` in O(header) memory.\n\nReads only the 8-byte header size and JSON header from `src` without loading\ntensor payload bytes.\n\n**Raises** `TensorError` with `InvalidFormat`, `UnsupportedDtype`, or `LimitExceeded`.\n\n",
+     "page": "sig/TENSOR_SAFETENSORS.md#val-inspectsource"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : TensorError.limits -> Word8Vector.vector -> {\n  metadata : (string * string) list,\n  tensors : (string * DynTensor.t) list\n}",
+     "doc": "`decode lim bytes` decodes metadata and all tensors from `.safetensors` `bytes`.\n\n**Raises** `TensorError` with `InvalidFormat`, `UnsupportedDtype`, or `LimitExceeded`.\n\n",
+     "page": "sig/TENSOR_SAFETENSORS.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : {\n  metadata : (string * string) list,\n  tensors : (string * DynTensor.t) list\n} -> Word8Vector.vector",
+     "doc": "`encode {metadata, tensors}` serializes `metadata` and `tensors` in `.safetensors` format.\n\n**Raises** `TensorError` with `InvalidFormat` or `UnsupportedDtype`.\n\n",
+     "page": "sig/TENSOR_SAFETENSORS.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : TensorError.limits -> string -> {\n  metadata : (string * string) list,\n  tensors : (string * DynTensor.t) list\n}",
+     "doc": "`readFile lim path` reads and decodes `.safetensors` file `path` under limits `lim`.\n\n**Raises** `TensorError` or `IO.Io` if the file cannot be opened.\n\n",
+     "page": "sig/TENSOR_SAFETENSORS.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string * {\n  metadata : (string * string) list,\n  tensors : (string * DynTensor.t) list\n} -> unit",
+     "doc": "`writeFile (path, {metadata, tensors})` encodes and writes `.safetensors` data to `path`.\n\n**Raises** `TensorError` or `IO.Io` if the file cannot be written.\n\n",
+     "page": "sig/TENSOR_SAFETENSORS.md#val-writefile"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "TensorBridge": "TENSOR_BRIDGE",
+  "TensorNpz": "TENSOR_NPZ",
+  "TensorSafetensors": "TENSOR_SAFETENSORS"
+ }
+}

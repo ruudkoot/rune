@@ -195,9 +195,104 @@ library rational lib/rational
   unit rational:rational_sig.sml lib/rational/rational_sig.sml ascii demand
   unit rational:rational.sml lib/rational/rational.sml ascii demand
 end
+library random lib/random
+  form header
+  export signature RANDOM
+  export structure Random
+  unit random:random_sig.sml lib/random/random_sig.sml ascii demand
+  unit random:random.sml lib/random/random.sml ascii demand
+end
+library pretty lib/pretty
+  form header
+  requires unicode
+  export signature PRETTY
+  export structure Pretty
+  unit pretty:pretty_sig.sml lib/pretty/pretty_sig.sml ascii demand
+  unit pretty:pretty.sml lib/pretty/pretty.sml ascii demand
+end
+library io lib/io
+  form header
+  requires binary
+  export signature BYTE_SINK
+  export signature BYTE_SOURCE
+  export signature FILE_IO
+  export signature PULL_BUF
+  export structure ByteSink
+  export structure ByteSource
+  export structure FileIo
+  export structure PullBuf
+  unit io:byte_source_sig.sml lib/io/byte_source_sig.sml ascii demand
+  unit io:byte_source.sml lib/io/byte_source.sml ascii demand
+  unit io:byte_sink_sig.sml lib/io/byte_sink_sig.sml ascii demand
+  unit io:byte_sink.sml lib/io/byte_sink.sml ascii demand
+  unit io:file_io_sig.sml lib/io/file_io_sig.sml ascii demand
+  unit io:file_io.sml lib/io/file_io.sml ascii demand
+  unit io:pull_buf_sig.sml lib/io/pull_buf_sig.sml ascii demand
+  unit io:pull_buf.sml lib/io/pull_buf.sml ascii demand
+end
+library tensor lib/tensor
+  form header
+  requires binary
+  requires collections
+  requires rational
+  requires random
+  requires pretty
+  requires io
+  export signature BLAS
+  export signature DYN_TENSOR
+  export signature EINSUM
+  export signature EXACT_LIN_ALG
+  export signature LAPACK
+  export signature TENSOR
+  export signature TENSOR_DTYPE
+  export signature TENSOR_ERROR
+  export signature TENSOR_NPY
+  export signature TENSOR_PRETTY
+  export signature TENSOR_REPL
+  export structure Blas
+  export structure DynTensor
+  export structure Einsum
+  export structure ExactLinAlg
+  export structure Lapack
+  export structure Tensor
+  export structure TensorDtype
+  export structure TensorError
+  export structure TensorNpy
+  export structure TensorPretty
+  export structure TensorRepl
+  unit tensor:tensor_error_sig.sml lib/tensor/tensor_error_sig.sml ascii demand
+  unit tensor:tensor_error.sml lib/tensor/tensor_error.sml ascii demand
+  unit tensor:tensor_float16.sml lib/tensor/tensor_float16.sml ascii demand
+  unit tensor:tensor_dtype_sig.sml lib/tensor/tensor_dtype_sig.sml ascii demand
+  unit tensor:tensor_dtype.sml lib/tensor/tensor_dtype.sml ascii demand
+  unit tensor:tensor_storage.sml lib/tensor/tensor_storage.sml ascii demand
+  unit tensor:tensor_sig.sml lib/tensor/tensor_sig.sml ascii demand
+  unit tensor:tensor.sml lib/tensor/tensor.sml ascii demand
+  unit tensor:dyn_tensor_sig.sml lib/tensor/dyn_tensor_sig.sml ascii demand
+  unit tensor:dyn_tensor.sml lib/tensor/dyn_tensor.sml ascii demand
+  unit tensor:blas_sig.sml lib/tensor/blas_sig.sml ascii demand
+  unit tensor:blas.sml lib/tensor/blas.sml ascii demand
+  unit tensor:einsum_sig.sml lib/tensor/einsum_sig.sml ascii demand
+  unit tensor:einsum.sml lib/tensor/einsum.sml ascii demand
+  unit tensor:lapack_core.sml lib/tensor/lapack_core.sml ascii demand
+  unit tensor:lapack_spectral.sml lib/tensor/lapack_spectral.sml ascii demand
+  unit tensor:lapack_qz.sml lib/tensor/lapack_qz.sml ascii demand
+  unit tensor:lapack_func.sml lib/tensor/lapack_func.sml ascii demand
+  unit tensor:lapack_sig.sml lib/tensor/lapack_sig.sml ascii demand
+  unit tensor:lapack.sml lib/tensor/lapack.sml ascii demand
+  unit tensor:exact_linalg_sig.sml lib/tensor/exact_linalg_sig.sml ascii demand
+  unit tensor:exact_linalg.sml lib/tensor/exact_linalg.sml ascii demand
+  unit tensor:tensor_npy_sig.sml lib/tensor/tensor_npy_sig.sml ascii demand
+  unit tensor:tensor_npy.sml lib/tensor/tensor_npy.sml ascii demand
+  unit tensor:tensor_pretty_sig.sml lib/tensor/tensor_pretty_sig.sml ascii demand
+  unit tensor:tensor_pretty.sml lib/tensor/tensor_pretty.sml ascii demand
+  unit tensor:tensor_repl_sig.sml lib/tensor/tensor_repl_sig.sml ascii demand
+  unit tensor:tensor_repl.sml lib/tensor/tensor_repl.sml ascii demand
+end
 library math lib/math
   form header
   requires collections
+  requires tensor
   export signature COMPLEX
   export signature DIST
   export signature LIN_ALG
@@ -247,14 +342,6 @@ library source lib/source
   unit source:source_pos.sml lib/source/source_pos.sml ascii demand
   unit source:line_table_sig.sml lib/source/line_table_sig.sml ascii demand
   unit source:line_table.sml lib/source/line_table.sml ascii demand
-end
-library pretty lib/pretty
-  form header
-  requires unicode
-  export signature PRETTY
-  export structure Pretty
-  unit pretty:pretty_sig.sml lib/pretty/pretty_sig.sml ascii demand
-  unit pretty:pretty.sml lib/pretty/pretty.sml ascii demand
 end
 library sexpr lib/sexpr
   form header
@@ -403,26 +490,6 @@ library language/scheme lib/language/scheme
   unit language/scheme:library/scm_r6rs_lib_sig.sml lib/language/scheme/library/scm_r6rs_lib_sig.sml ascii demand
   unit language/scheme:library/scm_r6rs_lib.sml lib/language/scheme/library/scm_r6rs_lib.sml ascii demand
   unit language/scheme:library/scm_library.sml lib/language/scheme/library/scm_library.sml ascii demand
-end
-library io lib/io
-  form header
-  requires binary
-  export signature BYTE_SINK
-  export signature BYTE_SOURCE
-  export signature FILE_IO
-  export signature PULL_BUF
-  export structure ByteSink
-  export structure ByteSource
-  export structure FileIo
-  export structure PullBuf
-  unit io:byte_source_sig.sml lib/io/byte_source_sig.sml ascii demand
-  unit io:byte_source.sml lib/io/byte_source.sml ascii demand
-  unit io:byte_sink_sig.sml lib/io/byte_sink_sig.sml ascii demand
-  unit io:byte_sink.sml lib/io/byte_sink.sml ascii demand
-  unit io:file_io_sig.sml lib/io/file_io_sig.sml ascii demand
-  unit io:file_io.sml lib/io/file_io.sml ascii demand
-  unit io:pull_buf_sig.sml lib/io/pull_buf_sig.sml ascii demand
-  unit io:pull_buf.sml lib/io/pull_buf.sml ascii demand
 end
 library terminal lib/terminal
   form header
@@ -578,15 +645,17 @@ provenance
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
   input lib/unicode/library.build cf085ad28da3535d51ac3196342e9b5b8d7828e5fee6021e392619e660af7ff5
   input lib/rational/library.build 678821a56e025375c702be22ee465802cd422c889365f6f57e61c13598b65b26
-  input lib/math/library.build 958bb743702696799b19c74116600af733cfd7b95d6738187fce3a8ab5ecbffe
-  input lib/source/library.build e94a0f1d0a7c3309920ece9121d869e79d09cf46f99d61f7256cfab4e240b6a1
+  input lib/random/library.build 92cf996dfaafe247bcedee5544bd0974211cfef6de8e4f7a0c015d2a52184307
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
+  input lib/io/library.build b8cb8f28168d68142cbc2a14feef88f7e1ff160eb369e6f105f488fc2a6d3cef
+  input lib/tensor/library.build cf7c5c165d2d1a426375dd7f593b5b1133d8a241c4c85979b6e870be0ee3f587
+  input lib/math/library.build b3e903663c94078be70eb7ce3698514cb8371dc0091bf4cdf296997d53ed7e87
+  input lib/source/library.build e94a0f1d0a7c3309920ece9121d869e79d09cf46f99d61f7256cfab4e240b6a1
   input lib/sexpr/library.build a310c7ef1de23a4cf54759bdb497245aff419f51a94aa064c0f877394fdeea09
   input lib/language/scheme/library.build 7f072941cb1ee072e8ee9d1514f849d0e61a6f410395137cc440b3ea13c9446e
   input lib/language/scheme/syntax/syntax.build ae7f2e633d1a9002106c90331a03493071f778e9935335de34902ed0bbd3a3e3
   input lib/language/scheme/core/core.build 3d27fd4599ba45235ea918e4eca65eee0d78a4d4cbec549867d9e7c957ac5198
   input lib/language/scheme/expand/expand.build ab36fb6d88960f3bf5cabcd3d7df87a5bbe472415ac1b50cfd75bd76deb3c6fe
   input lib/language/scheme/runtime/runtime.build a27319ad59cb505e8029a561585842dc50b2543cf45c927f730b44a80d20046f
-  input lib/io/library.build b8cb8f28168d68142cbc2a14feef88f7e1ff160eb369e6f105f488fc2a6d3cef
   input lib/terminal/library.build ba32a83c33f71ae073bb23fdd1ec72af59a0a8e615c7585b184f2e49ae305a90
 end

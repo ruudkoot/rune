@@ -3,6 +3,7 @@
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) **q** [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `Q` (con): [CSS_VALUE](../css/sig/CSS_VALUE.md#con-q) (`css`)
+- `q_t` (type): [TENSOR](../tensor/sig/TENSOR.md#type-q_t) (`tensor`)
 - `QCONID` (con): [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-qconid) (`language/haskell`)
 - `QCONSYM` (con): [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-qconsym) (`language/haskell`)
 - `QName` (con): [XDM_ATOMIC](../xdm/sig/XDM_ATOMIC.md#con-qname) (`xdm`)
@@ -14,7 +15,13 @@
 - `qqDist` (val): [PLOT](../plot/sig/PLOT.md#val-qqdist) (`plot`), [STATS](../math/sig/STATS.md#val-qqdist) (`math`)
 - `qqNorm` (val): [PLOT](../plot/sig/PLOT.md#val-qqnorm) (`plot`)
 - `qqNormal` (val): [STATS](../math/sig/STATS.md#val-qqnormal) (`math`)
+- `qr` (val): [LAPACK](../tensor/sig/LAPACK.md#val-qr) (`tensor`)
+- `qr_mode` (type): [LAPACK](../tensor/sig/LAPACK.md#type-qr_mode) (`tensor`)
+- `QrComplete` (con): [LAPACK](../tensor/sig/LAPACK.md#con-qrcomplete) (`tensor`)
 - `qrFactor` (val): [LIN_ALG](../math/sig/LIN_ALG.md#val-qrfactor) (`math`)
+- `qrPivoted` (val): [LAPACK](../tensor/sig/LAPACK.md#val-qrpivoted) (`tensor`)
+- `QrReduced` (con): [LAPACK](../tensor/sig/LAPACK.md#con-qrreduced) (`tensor`)
+- `QrROnly` (con): [LAPACK](../tensor/sig/LAPACK.md#con-qrronly) (`tensor`)
 - `qtd` (val): [CUBE_QUERY](../cube/sig/CUBE_QUERY.md#val-qtd) (`cube`)
 - `QU` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-qu) (`unicode`)
 - `Quad` (con): [AUDIO](../audio/sig/AUDIO.md#con-quad) (`audio`)
@@ -45,7 +52,7 @@
 - `QualMomentAbout` (con): [MATHML_TYPES](../mathml/sig/MATHML_TYPES.md#con-qualmomentabout) (`mathml`)
 - `QualUplimit` (con): [MATHML_TYPES](../mathml/sig/MATHML_TYPES.md#con-qualuplimit) (`mathml`)
 - `Agg.quantile` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-agg.quantile) (`relation`)
-- `quantile` (val): [DIST](../math/sig/DIST.md#val-quantile) (`math`), [STATS](../math/sig/STATS.md#val-quantile) (`math`)
+- `quantile` (val): [DIST](../math/sig/DIST.md#val-quantile) (`math`), [STATS](../math/sig/STATS.md#val-quantile) (`math`), [TENSOR](../tensor/sig/TENSOR.md#val-quantile) (`tensor`)
 - `quantile_type` (type): [STATS](../math/sig/STATS.md#type-quantile_type) (`math`)
 - `quantiles` (val): [STATS](../math/sig/STATS.md#val-quantiles) (`math`)
 - `quantity` (type): [SGML_DECL](../sgml/sig/SGML_DECL.md#type-quantity) (`sgml`)
@@ -152,6 +159,8 @@
 - `quotTrunc` (val): [FD_DOMAIN](../fd/sig/FD_DOMAIN.md#val-quottrunc) (`fd`)
 - `QVARID` (con): [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-qvarid) (`language/haskell`)
 - `QVARSYM` (con): [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-qvarsym) (`language/haskell`)
+- `qzComplex` (val): [LAPACK](../tensor/sig/LAPACK.md#val-qzcomplex) (`tensor`)
+- `qzReal` (val): [LAPACK](../tensor/sig/LAPACK.md#val-qzreal) (`tensor`)
 
 ---
 

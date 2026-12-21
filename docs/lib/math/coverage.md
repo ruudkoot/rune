@@ -8,14 +8,14 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`COMPLEX`](sig/COMPLEX.md) | 38 | 38 | 100% | 34 | 34 |
 | [`DIST`](sig/DIST.md) | 9 | 9 | 100% | 7 | 7 |
-| [`LIN_ALG`](sig/LIN_ALG.md) | 21 | 21 | 100% | 18 | 18 |
+| [`LIN_ALG`](sig/LIN_ALG.md) | 23 | 23 | 100% | 20 | 20 |
 | [`ODE`](sig/ODE.md) | 6 | 6 | 100% | 1 | 1 |
 | [`OPTIMIZE`](sig/OPTIMIZE.md) | 6 | 6 | 100% | 3 | 3 |
 | [`SPARSE_LIN_ALG`](sig/SPARSE_LIN_ALG.md) | 21 | 21 | 100% | 15 | 15 |
 | [`SPECIAL`](sig/SPECIAL.md) | 20 | 20 | 100% | 20 | 20 |
 | [`SPLINE`](sig/SPLINE.md) | 9 | 9 | 100% | 6 | 6 |
 | [`STATS`](sig/STATS.md) | 26 | 26 | 100% | 16 | 16 |
-| **all** | 156 | 156 | 100% | 120 | 120 |
+| **all** | 158 | 158 | 100% | 122 | 122 |
 
 ## Members a signature describes
 
@@ -24,7 +24,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-9 structures have a page, with 156 members, of which 156 (100%) are described by a signature.
+9 structures have a page, with 158 members, of which 158 (100%) are described by a signature.
 
 ## Examples that are run
 

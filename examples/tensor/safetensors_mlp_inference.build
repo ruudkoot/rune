@@ -1,0 +1,2 @@
+libraries rational tensor tensor/io end
+files safetensors_mlp_inference.sml end

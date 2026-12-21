@@ -491,6 +491,20 @@
      "spec": "val symEigen : mat -> {values : real vector, vectors : mat}",
      "doc": "`symEigen m` computes ascending eigenvalues and orthonormal column eigenvectors of any real symmetric `n`\\-by-`n` matrix `m`.\n\n**Raises** `DimensionMismatch` if `m` is not square.\n\n**Raises** `SingularMatrix` if `m` is not symmetric or contains non-finite entries.\n\n",
      "page": "sig/LIN_ALG.md#val-symeigen"
+    },
+    {
+     "kind": "val",
+     "name": "toTensor",
+     "spec": "val toTensor : mat -> Tensor.f64",
+     "doc": "`toTensor m` returns the underlying rank-2 unboxed `Tensor.f64` view of `m` in O(1).\n\nExternal equivalents: NumPy numpy.asarray, Julia `Matrix`.\n\n",
+     "page": "sig/LIN_ALG.md#val-totensor"
+    },
+    {
+     "kind": "val",
+     "name": "fromTensor",
+     "spec": "val fromTensor : Tensor.f64 -> mat",
+     "doc": "`fromTensor t` validates that `t` has rank 2 and wraps it as a `mat` in O(1).\n\n**Raises** `DimensionMismatch` if `Tensor.rank t <> 2`.\n\nExternal equivalents: NumPy numpy.atleast\\_2d / rank-2 assertion.\n\n",
+     "page": "sig/LIN_ALG.md#val-fromtensor"
     }
    ]
   },

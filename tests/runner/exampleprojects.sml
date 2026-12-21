@@ -167,7 +167,13 @@ struct
      {build="examples/dot/parse_edit_and_render.build",libraries=["color","geom2d","image","png","svg","svg/draw","pdf","pdf/draw","font","draw","graph","graphviz","dot","dot/viz"],sources=["examples/dot/parse_edit_and_render.sml"],gate=RuneOnly},
      {build="examples/graphio/formats_and_tikz_interop.build",libraries=["io","color","geom2d","font","draw","graph","graphviz","graphio","graphio/viz"],sources=["examples/graphio/formats_and_tikz_interop.sml"],gate=RuneOnly},
      {build="examples/graphviz/layout_gallery.build",libraries=["color","geom2d","geom3d","image","png","svg","svg/draw","font","draw","viz","graph","graphviz"],sources=["examples/graphviz/layout_gallery.sml"],gate=RuneOnly},
-     {build="examples/graphviz/analytics_dashboard_and_morph.build",libraries=["random","color","geom2d","math","image","png","svg","svg/draw","font","draw","viz","plot","graph","graphviz"],sources=["examples/graphviz/analytics_dashboard_and_morph.sml"],gate=RuneOnly}]
+     {build="examples/graphviz/analytics_dashboard_and_morph.build",libraries=["random","color","geom2d","math","image","png","svg","svg/draw","font","draw","viz","plot","graph","graphviz"],sources=["examples/graphviz/analytics_dashboard_and_morph.sml"],gate=RuneOnly},
+     {build="examples/tensor/control_qz_expm.build",libraries=["rational","tensor"],sources=["examples/tensor/control_qz_expm.sml"],gate=RuneOnly},
+     {build="examples/tensor/einsum_tensor_network.build",libraries=["rational","tensor"],sources=["examples/tensor/einsum_tensor_network.sml"],gate=RuneOnly},
+     {build="examples/tensor/exact_hnf_snf_lattice.build",libraries=["rational","tensor"],sources=["examples/tensor/exact_hnf_snf_lattice.sml"],gate=RuneOnly},
+     {build="examples/tensor/safetensors_mlp_inference.build",libraries=["rational","tensor","tensor/io"],sources=["examples/tensor/safetensors_mlp_inference.sml"],gate=RuneOnly},
+     {build="examples/tensor/svd_pca_compression.build",libraries=["rational","tensor","tensor/io","color","geom2d","opentype","image","png","svg","svg/draw","pdf","pdf/draw","font","draw","viz","plot"],sources=["examples/tensor/svd_pca_compression.sml"],gate=RuneOnly},
+     {build="examples/tensor/audio_image_plot_pipeline.build",libraries=["rational","tensor","tensor/io","audio","math","color","geom2d","opentype","image","png","svg","svg/draw","pdf","pdf/draw","font","draw","viz","plot"],sources=["examples/tensor/audio_image_plot_pipeline.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

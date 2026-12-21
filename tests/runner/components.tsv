@@ -531,6 +531,13 @@ lib/tar/*	tar
 tests/lib/tar/*	tar
 examples/tar/*	tar
 tests/runner/tar*	tar
+lib/tensor/io/*	tensor/io
+tests/lib/tensor/io/*	tensor/io
+lib/tensor/*	tensor
+tests/lib/tensor/*	tensor
+examples/tensor/*	tensor
+tests/runner/tensor*	tensor
+tests/repl/library_tensor*	tensor
 lib/terminal/*	terminal
 tests/lib/terminal/*	terminal
 tests/runner/terminal*	terminal
