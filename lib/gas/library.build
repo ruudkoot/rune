@@ -2,7 +2,7 @@
    writes, to ELF64 relocatable objects: the native back end's test oracle
    (docs/plans/performance/ir-and-optimization.md, M12). Rune-only (D32 B):
    the compiler does not link it. *)
-requires binary collections x64 binfmt end
+requires collections x64 binfmt end
 exports (signature GAS, structure Gas)
 annotate "demand" in
   gas_sig.sml
