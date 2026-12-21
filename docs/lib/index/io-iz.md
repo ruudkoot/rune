@@ -473,7 +473,7 @@
 - `isValidWith` (val): [IDNA](../idna/sig/IDNA.md#val-isvalidwith) (`idna`)
 - `isVariant` (val): [PL_TABLING](../language/prolog/sig/PL_TABLING.md#val-isvariant) (`language/prolog`)
 - `isVector` (val): [CL_ARRAY](../language/lisp/sig/CL_ARRAY.md#val-isvector) (`language/lisp`)
-- `isWasm` (val): [BINFMT_WASM](../binfmt/sig/BINFMT_WASM.md#val-iswasm) (`binfmt`)
+- `isWasm` (val): [BINFMT_WASM](../binfmt-obj/sig/BINFMT_WASM.md#val-iswasm) (`binfmt/obj`)
 - `isWeakSigAlg` (val): [PKI_ALG](../pki/sig/PKI_ALG.md#val-isweaksigalg) (`pki`)
 - `isWeekend` (val): [BUSINESS_CALENDAR](../calendar/sig/BUSINESS_CALENDAR.md#val-isweekend) (`calendar`)
 - `isWellFormedQuad` (val): [RDF_TERM](../rdf/sig/RDF_TERM.md#val-iswellformedquad) (`rdf`)

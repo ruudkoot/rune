@@ -110,7 +110,7 @@ Strict resource limits rejecting truncated tables and malformed headers.
 
 ## See also
 
-[`BINFMT_ERROR`](../sig/BINFMT_ERROR.md), [`BINFMT_OBJ`](../sig/BINFMT_OBJ.md)
+[`BINFMT_ERROR`](../sig/BINFMT_ERROR.md), `BINFMT_OBJ`
 
 ---
 

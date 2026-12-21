@@ -1,19 +1,18 @@
-(* Pure Standard ML '97 cross-platform executable, object, static archive, and
-   debug/unwind binary format library: ELF32/64, PE32/PE32+/COFF, Mach-O 32/64
-   & Fat, GNU/BSD/COFF ar, DWARF v2-v5 & .eh_frame CFI, WebAssembly, unified
-   BinfmtObj builder & mini linker (docs/plans/lib/binfmt.md). Rune-only (D4). *)
-requires binary unicode digest compress pretty json end
+(* Pure Standard ML '97 object file formats: ELF32/64, PE32/PE32+/COFF,
+   Mach-O 32/64 & Fat, and GNU/BSD/COFF ar archives, read and written
+   (docs/plans/lib/binfmt.md). The part the compiler links: it builds with
+   MLton and Poly/ML and assumes no more than a 31-bit int
+   (docs/plans/performance/ir-and-optimization.md, M12, R40-R42). DWARF,
+   WebAssembly, compressed sections, BinfmtObj and its pretty dumps are
+   lib/binfmt/obj's, Rune-only (D4). *)
+requires binary unicode digest end
 exports (signature BINFMT_ERROR, structure BinfmtError,
          signature BINFMT_LIMITS, structure BinfmtLimits,
          signature BINFMT_ARCH, structure BinfmtArch,
          signature BINFMT_ELF, structure BinfmtElf,
          signature BINFMT_PE, structure BinfmtPe,
          signature BINFMT_MACHO, structure BinfmtMacho,
-         signature BINFMT_AR, structure BinfmtAr,
-         signature BINFMT_DWARF, structure BinfmtDwarf,
-         signature BINFMT_WASM, structure BinfmtWasm,
-         signature BINFMT_OBJ, structure BinfmtObj,
-         signature BINFMT_PRETTY, structure BinfmtPretty)
+         signature BINFMT_AR, structure BinfmtAr)
 annotate "demand" in
   binfmt_error_sig.sml
   binfmt_error.sml
@@ -29,12 +28,4 @@ annotate "demand" in
   binfmt_macho.sml
   binfmt_ar_sig.sml
   binfmt_ar.sml
-  binfmt_dwarf_sig.sml
-  binfmt_dwarf.sml
-  binfmt_wasm_sig.sml
-  binfmt_wasm.sml
-  binfmt_obj_sig.sml
-  binfmt_obj.sml
-  binfmt_pretty_sig.sml
-  binfmt_pretty.sml
 end

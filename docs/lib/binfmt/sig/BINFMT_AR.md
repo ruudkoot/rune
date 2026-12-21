@@ -181,7 +181,7 @@ directly.
 
 ## See also
 
-[`BINFMT_ELF`](../sig/BINFMT_ELF.md), [`BINFMT_PE`](../sig/BINFMT_PE.md), [`BINFMT_MACHO`](../sig/BINFMT_MACHO.md), [`BINFMT_OBJ`](../sig/BINFMT_OBJ.md)
+[`BINFMT_ELF`](../sig/BINFMT_ELF.md), [`BINFMT_PE`](../sig/BINFMT_PE.md), [`BINFMT_MACHO`](../sig/BINFMT_MACHO.md), `BINFMT_OBJ`
 
 ---
 

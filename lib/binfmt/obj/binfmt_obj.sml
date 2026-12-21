@@ -61,7 +61,7 @@ struct
                 if #shType s = BinfmtElf.shtNobits then Bss
                 else if IntInf.mod (IntInf.div (#flags s, BinfmtElf.shfExecInstr), IntInf.fromInt 2) = IntInf.fromInt 1 then Code
                 else classifySecName (#name s)
-              val dat = BinfmtElf.sectionDataDecompressed lim (e, s) handle _ => #data s
+              val dat = BinfmtElfCompressed.sectionDataDecompressed lim (e, s) handle _ => #data s
             in SOME {name = #name s, kind = k, addr = #addr s, size = #size s, align = Int.max (1, IntInf.toInt (#addrAlign s)), data = dat} end) (#sections e)
 
       val rawSyms = if not (null (#symbols e)) then #symbols e else #dynSymbols e

@@ -1,4 +1,4 @@
-libraries binary binfmt end
+libraries binary binfmt binfmt/obj end
 files
   emit_and_link_elf_object.sml
 end

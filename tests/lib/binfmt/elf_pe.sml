@@ -1,4 +1,4 @@
-(* libraries: test/unit binary compress digest binfmt *)
+(* libraries: test/unit binary compress digest binfmt binfmt/obj *)
 (* Unit tests for BinfmtElf (ELF32/64 LE & BE, SHF_COMPRESSED zlib/zstd,
    ET_REL, ET_EXEC, Build-ID surgical update) and BinfmtPe (COFF .obj &
    PE32+ .exe + RFC 1071 checksum) (docs/plans/lib/binfmt.md, M3-M4 & M9). *)
@@ -37,7 +37,7 @@ struct
       val withBid = BinfmtElf.setBuildId (bid, elf64)
       val parsed = BinfmtElf.parse BinfmtLimits.strict withBid
       val dbgSec = Option.valOf (BinfmtElf.findSection (".debug_str", parsed))
-      val decomp = BinfmtElf.sectionDataDecompressed BinfmtLimits.strict (parsed, dbgSec)
+      val decomp = BinfmtElfCompressed.sectionDataDecompressed BinfmtLimits.strict (parsed, dbgSec)
 
       (* Big-endian PowerPC64 ELF64 + 32-bit i386 ELF32 *)
       val ppcBe = BinfmtElf.encodeObject {

@@ -586,10 +586,17 @@ lib/flac/*	flac
 tests/lib/flac/*	flac
 examples/flac/*	flac
 tests/runner/flac*	flac
+lib/binfmt/obj/*	binfmt/obj
 lib/binfmt/*	binfmt
 tests/lib/binfmt/*	binfmt
 examples/binfmt/*	binfmt
 tests/runner/binfmt*	binfmt
+lib/x64/*	x64
+tests/lib/x64/*	x64
+lib/link/*	link
+tests/lib/link/*	link
+lib/gas/*	gas
+tests/lib/gas/*	gas
 lib/toml/*	toml
 tests/lib/toml/*	toml
 examples/toml/*	toml

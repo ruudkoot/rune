@@ -7,7 +7,7 @@ and a rounded node is a direct dependency in another area. A solid arrow points 
 in the same area, and a dashed arrow points to a dependency in another area.
 
 Every library other than `basis` implicitly depends on `basis`. An arrow that a path of other arrows already implies is left out, so that what
-is left is the shape of the libraries rather than a wall of lines: the 913 requirements between the 138 libraries become 332 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
+is left is the shape of the libraries rather than a wall of lines: the 927 requirements between the 142 libraries become 342 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
 
 ## The areas
 
@@ -30,7 +30,7 @@ flowchart LR
   a11["Databases<br>(4)"]
   a12["Mathematics, time, and finance<br>(6)"]
   a13["Logic and solvers<br>(4)"]
-  a14["Compiler and languages<br>(8)"]
+  a14["Compiler and languages<br>(12)"]
   a15["Foreign interfaces<br>(9)"]
   a9 -- 1 --> a7
   a9 -- 1 --> a4
@@ -40,12 +40,13 @@ flowchart LR
   a9 -- 2 --> a3
   a9 -- 1 --> a5
   a14 -- 1 --> a8
+  a14 -- 1 --> a7
   a14 -- 3 --> a4
-  a14 -- 8 --> a1
+  a14 -- 12 --> a1
   a14 -- 4 --> a13
   a14 -- 5 --> a12
   a14 -- 1 --> a2
-  a14 -- 2 --> a3
+  a14 -- 3 --> a3
   a8 -- 3 --> a7
   a8 -- 3 --> a1
   a8 -- 1 --> a12
@@ -749,12 +750,16 @@ flowchart TD
 flowchart TD
   n121["compiler"]
   n122["binfmt"]
-  n123["language/c"]
-  n124["language/cpp"]
-  n125["language/haskell"]
-  n126["language/prolog"]
-  n127["language/scheme"]
-  n128["language/lisp"]
+  n123["binfmt/obj"]
+  n124["x64"]
+  n125["link"]
+  n126["gas"]
+  n127["language/c"]
+  n128["language/cpp"]
+  n129["language/haskell"]
+  n130["language/prolog"]
+  n131["language/scheme"]
+  n132["language/lisp"]
   n1(["collections"])
   n2(["binary"])
   n4(["source"])
@@ -763,72 +768,83 @@ flowchart TD
   n11(["unicode"])
   n18(["json"])
   n23(["sexpr"])
+  n69(["digest"])
   n72(["compress"])
   n111(["math"])
   n113(["rational"])
   n118(["bdd"])
   n119(["fd"])
   n120(["simplex"])
-  n124 --> n123
-  n125 --> n124
+  n123 --> n122
+  n125 --> n122
+  n126 --> n124
+  n126 --> n122
+  n128 --> n127
+  n129 --> n128
   n121 -.-> n11
   n121 -.-> n1
-  n122 -.-> n72
-  n122 -.-> n18
-  n123 -.-> n1
-  n123 -.-> n5
-  n123 -.-> n11
-  n125 -.-> n4
-  n125 -.-> n113
-  n126 -.-> n2
-  n126 -.-> n118
-  n126 -.-> n120
-  n126 -.-> n119
-  n126 -.-> n4
-  n127 -.-> n2
-  n127 -.-> n113
-  n127 -.-> n111
-  n127 -.-> n23
-  n128 -.-> n113
-  n128 -.-> n111
-  n128 -.-> n118
-  n128 -.-> n6
-  n128 -.-> n5
-  n128 -.-> n23
+  n122 -.-> n2
+  n122 -.-> n11
+  n122 -.-> n69
+  n123 -.-> n72
+  n123 -.-> n18
+  n124 -.-> n2
+  n125 -.-> n1
+  n126 -.-> n1
+  n127 -.-> n1
+  n127 -.-> n5
+  n127 -.-> n11
+  n129 -.-> n4
+  n129 -.-> n113
+  n130 -.-> n2
+  n130 -.-> n118
+  n130 -.-> n120
+  n130 -.-> n119
+  n130 -.-> n4
+  n131 -.-> n2
+  n131 -.-> n113
+  n131 -.-> n111
+  n131 -.-> n23
+  n132 -.-> n113
+  n132 -.-> n111
+  n132 -.-> n118
+  n132 -.-> n6
+  n132 -.-> n5
+  n132 -.-> n23
 ```
 
 ## Foreign interfaces
 
 ```mermaid
 flowchart TD
-  n129["ffi/model"]
-  n130["ffi/marshal"]
-  n131["ffi/runtime"]
-  n132["ffi/win32/common"]
-  n133["ffi/win32/model"]
-  n134["ffi/win32/mock"]
-  n135["sdl"]
-  n136["ffi/win32/sdldriver"]
-  n137["ffi/win32/native"]
+  n133["ffi/model"]
+  n134["ffi/marshal"]
+  n135["ffi/runtime"]
+  n136["ffi/win32/common"]
+  n137["ffi/win32/model"]
+  n138["ffi/win32/mock"]
+  n139["sdl"]
+  n140["ffi/win32/sdldriver"]
+  n141["ffi/win32/native"]
   n0(["basis"])
   n2(["binary"])
   n11(["unicode"])
   n18(["json"])
-  n123(["language/c"])
-  n131 --> n130
-  n133 --> n132
-  n134 --> n133
-  n135 --> n131
-  n136 --> n132
-  n136 --> n135
-  n137 --> n131
-  n137 --> n132
-  n129 -.-> n18
-  n129 -.-> n123
-  n130 -.-> n11
-  n130 -.-> n2
-  n132 -.-> n0
-  n133 -.-> n11
+  n127(["language/c"])
+  n135 --> n134
+  n137 --> n136
+  n138 --> n137
+  n139 --> n135
+  n140 --> n136
+  n140 --> n139
+  n141 --> n135
+  n141 --> n136
+  n133 -.-> n18
+  n133 -.-> n127
+  n134 -.-> n11
+  n134 -.-> n2
+  n136 -.-> n0
+  n137 -.-> n11
 ```
 
 ---
