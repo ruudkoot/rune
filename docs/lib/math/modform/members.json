@@ -1,0 +1,384 @@
+{
+ "signatures": {
+  "MOD_FORM": {
+   "doc": "Classical modular forms of integer and half-integral weight on `Gamma_0(N)`\nand `Gamma_1(N)` with Nebentypus: trace formula, basis and newform\neigenbasis decomposition, Hecke operators, Atkin-Lehner involutions, cusps,\nFourier expansions, and built-in constructors.\n\n**Equivalents** PARI/GP `mfinit`, `mfspace`, `mfdim`, `mfbasis`,\n`mfeigenbasis`, `mfsplit`, `mfhecke`, `mfheckemat`, `mfcoef`, `mfcoefs`,\n`mfDelta`, `mfEk`, `mfEH`, `mfTheta`, `mfeisenstein`, `mffromell`,\n`mffrometaquo`, `mffromqf`, `mfatkininit`, `mfatkin`,\n`mfatkineigenvalues`, `mfcusps`, `mfnumcusps`, `mfcuspval`, `mfcuspwidth`,\n`mfcuspisregular`, `mfcosets`, `mftocoset`, `mfconductor`, `mfderiv`,\n`mfmul`, `mfdiv`, `mfpow`, `mflinear`, `mfshift`, `mfbd`, `mftonew`,\n`mftwist`, `mftraceform`, `mfsturm`, `mftobasis`, `mfembed`, `mffields`,\n`mfparams`, `mfdescribe`, `mfisCM`, `mfisequal`, `mfisetaquo`;\nSageMath `ModularForms`.\n\n",
+   "page": "sig/MOD_FORM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "subspace_kind",
+     "spec": "datatype subspace_kind =\n    NewCuspidal\n  | Cuspidal\n  | OldCuspidal\n  | Eisenstein\n  | FullSpace\n  | DihedralWeight1",
+     "doc": "Subspace selector matching PARI `mfinit` space codes (`0` \\= cuspidal new, `1` \\= cuspidal, `2` \\= old, `3` \\= Eisenstein, `4` \\= full).\n\n",
+     "page": "sig/MOD_FORM.md#type-subspace_kind"
+    },
+    {
+     "kind": "type",
+     "name": "space",
+     "spec": "type space",
+     "doc": "Modular form space `M_k(N, chi)` (integer or half-integral weight `k in (1/2)Z`).\n\n",
+     "page": "sig/MOD_FORM.md#type-space"
+    },
+    {
+     "kind": "type",
+     "name": "form",
+     "spec": "type form",
+     "doc": "Modular form element belonging to a space or constructed directly (`Delta`, `E_k`, eta quotient, theta, etc.).\n\n",
+     "page": "sig/MOD_FORM.md#type-form"
+    },
+    {
+     "kind": "type",
+     "name": "atkin_data",
+     "spec": "type atkin_data",
+     "doc": "Precomputed Atkin-Lehner `W_Q` operator data (`mfatkininit`).\n\n",
+     "page": "sig/MOD_FORM.md#type-atkin_data"
+    },
+    {
+     "kind": "type",
+     "name": "params",
+     "spec": "type params = {\n  level : int,\n  weight : Rational.t,\n  nebentypus : ZnStar.group * ZnStar.dchar\n}",
+     "doc": "Space parameters `(N, k, chi)` where `k` is a half-integer rational and `chi` is a Dirichlet character.\n\n",
+     "page": "sig/MOD_FORM.md#type-params"
+    },
+    {
+     "kind": "val",
+     "name": "dim",
+     "spec": "val dim : params * subspace_kind -> int",
+     "doc": "`dim (p, kind)` computes `dim M_k(N, chi)` (or subspace `kind`) in closed form via Riemann-Roch / trace formula.\n\n**Equivalents** PARI/GP `mfdim`.\n\n",
+     "page": "sig/MOD_FORM.md#val-dim"
+    },
+    {
+     "kind": "val",
+     "name": "sturm",
+     "spec": "val sturm : params * subspace_kind -> int",
+     "doc": "`sturm (p, kind)` returns the Sturm bound `B` such that `f = 0` iff `a_n(f) = 0` for all `n <= B`.\n\n**Equivalents** PARI/GP `mfsturm`.\n\n",
+     "page": "sig/MOD_FORM.md#val-sturm"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : params * subspace_kind -> space",
+     "doc": "`init (p, kind)` initializes the modular form space `M_k(N, chi)` with its basis and trace-form tables.\n\n**Equivalents** PARI/GP `mfinit`.\n\n",
+     "page": "sig/MOD_FORM.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "spaceOf",
+     "spec": "val spaceOf : params * subspace_kind -> space",
+     "doc": "`spaceOf (p, kind)` returns the subspace descriptor.\n\n**Equivalents** PARI/GP `mfspace`.\n\n",
+     "page": "sig/MOD_FORM.md#val-spaceof"
+    },
+    {
+     "kind": "val",
+     "name": "basis",
+     "spec": "val basis : space -> form list",
+     "doc": "`basis s` returns a basis of modular forms spanning `s`.\n\n**Equivalents** PARI/GP `mfbasis`.\n\n",
+     "page": "sig/MOD_FORM.md#val-basis"
+    },
+    {
+     "kind": "val",
+     "name": "eigenBasis",
+     "spec": "val eigenBasis : space -> form list",
+     "doc": "`eigenBasis s` decomposes the new cuspidal space `s` into Galois-conjugacy orbits of normalized Hecke eigenforms.\n\n**Equivalents** PARI/GP `mfeigenbasis`.\n\n",
+     "page": "sig/MOD_FORM.md#val-eigenbasis"
+    },
+    {
+     "kind": "val",
+     "name": "split",
+     "spec": "val split : space * int option -> {forms : form list, fields : IntPoly.t list}",
+     "doc": "`split (s, dimBoundOpt)` splits `s` into Hecke-irreducible eigenspaces with minimal polynomials.\n\n**Equivalents** PARI/GP `mfsplit`.\n\n",
+     "page": "sig/MOD_FORM.md#val-split"
+    },
+    {
+     "kind": "val",
+     "name": "toBasis",
+     "spec": "val toBasis : space * form -> Rational.t vector option",
+     "doc": "`toBasis (s, f)` expresses `f` as a coordinate vector in `basis s`.\n\n**Equivalents** PARI/GP `mftobasis`.\n\n",
+     "page": "sig/MOD_FORM.md#val-tobasis"
+    },
+    {
+     "kind": "val",
+     "name": "params",
+     "spec": "val params : form -> params * IntPoly.t",
+     "doc": "`params f` returns `(level, weight, nebentypus, fieldPoly)` of `f`.\n\n**Equivalents** PARI/GP `mfparams`.\n\n",
+     "page": "sig/MOD_FORM.md#val-params"
+    },
+    {
+     "kind": "val",
+     "name": "describe",
+     "spec": "val describe : form -> string",
+     "doc": "`describe f` returns a human-readable description of how `f` was constructed.\n\n**Equivalents** PARI/GP `mfdescribe`.\n\n",
+     "page": "sig/MOD_FORM.md#val-describe"
+    },
+    {
+     "kind": "val",
+     "name": "fields",
+     "spec": "val fields : space -> IntPoly.t list",
+     "doc": "`fields s` returns the Hecke coefficient field defining polynomials of newforms in `s`.\n\n**Equivalents** PARI/GP `mffields`.\n\n",
+     "page": "sig/MOD_FORM.md#val-fields"
+    },
+    {
+     "kind": "val",
+     "name": "embed",
+     "spec": "val embed : int -> form * int option -> ComplexBall.t vector",
+     "doc": "`embed prec (f, embeddingIdxOpt)` computes complex embeddings of the coefficient field of `f`.\n\n**Equivalents** PARI/GP `mfembed`.\n\n",
+     "page": "sig/MOD_FORM.md#val-embed"
+    },
+    {
+     "kind": "val",
+     "name": "delta",
+     "spec": "val delta : unit -> form",
+     "doc": "`delta ()` constructs Ramanujan's cusp form `Delta(z) in S_{12}(SL_2(Z))`.\n\n**Equivalents** PARI/GP `mfDelta`.\n\n",
+     "page": "sig/MOD_FORM.md#val-delta"
+    },
+    {
+     "kind": "val",
+     "name": "ek",
+     "spec": "val ek : int -> form",
+     "doc": "`ek k` constructs the normalized Eisenstein series `E_k(z)` for even `k >= 2`.\n\n**Equivalents** PARI/GP `mfEk`.\n\n",
+     "page": "sig/MOD_FORM.md#val-ek"
+    },
+    {
+     "kind": "val",
+     "name": "eh",
+     "spec": "val eh : Rational.t -> form",
+     "doc": "`eh k` constructs Cohen's half-integral weight Eisenstein series `H_k` (`k in (1/2) + Z`).\n\n**Equivalents** PARI/GP `mfEH`.\n\n",
+     "page": "sig/MOD_FORM.md#val-eh"
+    },
+    {
+     "kind": "val",
+     "name": "theta",
+     "spec": "val theta : (ZnStar.group * ZnStar.dchar) option -> form",
+     "doc": "`theta psiOpt` constructs the classical weight-`1/2` (or `3/2`) Jacobi theta series.\n\n**Equivalents** PARI/GP `mfTheta`.\n\n",
+     "page": "sig/MOD_FORM.md#val-theta"
+    },
+    {
+     "kind": "val",
+     "name": "eisenstein",
+     "spec": "val eisenstein : int * (ZnStar.group * ZnStar.dchar) * (ZnStar.group * ZnStar.dchar) -> form",
+     "doc": "`eisenstein (k, chi1, chi2)` constructs the Eisenstein series `E_k(chi1, chi2)`.\n\n**Equivalents** PARI/GP `mfeisenstein`.\n\n",
+     "page": "sig/MOD_FORM.md#val-eisenstein"
+    },
+    {
+     "kind": "val",
+     "name": "traceForm",
+     "spec": "val traceForm : params -> form",
+     "doc": "`traceForm p` constructs the trace form `Tr M_k(N, chi)`.\n\n**Equivalents** PARI/GP `mftraceform`.\n\n",
+     "page": "sig/MOD_FORM.md#val-traceform"
+    },
+    {
+     "kind": "val",
+     "name": "fromEll",
+     "spec": "val fromEll : Ell.curve_q -> form",
+     "doc": "`fromEll e` constructs the weight-2 newform attached to elliptic curve `e / Q` by modularity.\n\n**Equivalents** PARI/GP `mffromell`.\n\n",
+     "page": "sig/MOD_FORM.md#val-fromell"
+    },
+    {
+     "kind": "val",
+     "name": "fromEtaQuo",
+     "spec": "val fromEtaQuo : (int * int) list -> form",
+     "doc": "`fromEtaQuo pairs` constructs the eta quotient `prod eta(d_i * tau)^{r_i}` from `(d_i, r_i)` pairs.\n\n**Equivalents** PARI/GP `mffrometaquo`.\n\n",
+     "page": "sig/MOD_FORM.md#val-frometaquo"
+    },
+    {
+     "kind": "val",
+     "name": "fromQf",
+     "spec": "val fromQf : IntMat.t * IntPoly.t option -> form",
+     "doc": "`fromQf (gram, harmonicPolyOpt)` constructs the theta series attached to positive-definite even lattice `gram`.\n\n**Equivalents** PARI/GP `mffromqf`.\n\n",
+     "page": "sig/MOD_FORM.md#val-fromqf"
+    },
+    {
+     "kind": "val",
+     "name": "coef",
+     "spec": "val coef : form * int -> RatPoly.t",
+     "doc": "`coef (f, n)` computes the `n`\\-th Fourier coefficient `a_n(f)` (`n >= 0`).\n\n**Equivalents** PARI/GP `mfcoef`.\n\n",
+     "page": "sig/MOD_FORM.md#val-coef"
+    },
+    {
+     "kind": "val",
+     "name": "coefs",
+     "spec": "val coefs : form * int * int option -> RatPoly.t vector",
+     "doc": "`coefs (f, n, stepOpt)` returns `[a_0(f), a_1(f), ..., a_n(f)]` (optionally stepping by `step`).\n\n**Equivalents** PARI/GP `mfcoefs`.\n\n",
+     "page": "sig/MOD_FORM.md#val-coefs"
+    },
+    {
+     "kind": "val",
+     "name": "hecke",
+     "spec": "val hecke : space * form * int -> form",
+     "doc": "`hecke (s, f, n)` applies the `n`\\-th Hecke operator `T_n` to `f in s`.\n\n**Equivalents** PARI/GP `mfhecke`.\n\n",
+     "page": "sig/MOD_FORM.md#val-hecke"
+    },
+    {
+     "kind": "val",
+     "name": "heckeMat",
+     "spec": "val heckeMat : space * int -> RatMat.t",
+     "doc": "`heckeMat (s, n)` computes the matrix of Hecke operator `T_n` on `basis s`.\n\n**Equivalents** PARI/GP `mfheckemat`.\n\n",
+     "page": "sig/MOD_FORM.md#val-heckemat"
+    },
+    {
+     "kind": "val",
+     "name": "atkinInit",
+     "spec": "val atkinInit : space * int -> atkin_data",
+     "doc": "`atkinInit (s, q)` precomputes the Atkin-Lehner involution `W_q` on `s` (`q || N`).\n\n**Equivalents** PARI/GP `mfatkininit`.\n\n",
+     "page": "sig/MOD_FORM.md#val-atkininit"
+    },
+    {
+     "kind": "val",
+     "name": "atkin",
+     "spec": "val atkin : atkin_data * form -> form",
+     "doc": "`atkin (atkinData, f)` applies `W_q` to `f`.\n\n**Equivalents** PARI/GP `mfatkin`.\n\n",
+     "page": "sig/MOD_FORM.md#val-atkin"
+    },
+    {
+     "kind": "val",
+     "name": "atkinEigenvalues",
+     "spec": "val atkinEigenvalues : space * int -> ComplexBall.t vector list",
+     "doc": "`atkinEigenvalues (s, q)` computes the Atkin-Lehner eigenvalues on newforms of `s` at `q || N`.\n\n**Equivalents** PARI/GP `mfatkineigenvalues`.\n\n",
+     "page": "sig/MOD_FORM.md#val-atkineigenvalues"
+    },
+    {
+     "kind": "val",
+     "name": "cusps",
+     "spec": "val cusps : int -> Rational.t option list",
+     "doc": "`cusps level` lists all inequivalent cusps of `Gamma_0(level)` as rationals (with `NONE` \\= `oo`).\n\n**Equivalents** PARI/GP `mfcusps`.\n\n",
+     "page": "sig/MOD_FORM.md#val-cusps"
+    },
+    {
+     "kind": "val",
+     "name": "numCusps",
+     "spec": "val numCusps : int -> int",
+     "doc": "`numCusps level` returns the exact number of cusps of `Gamma_0(level)`.\n\n**Equivalents** PARI/GP `mfnumcusps`.\n\n",
+     "page": "sig/MOD_FORM.md#val-numcusps"
+    },
+    {
+     "kind": "val",
+     "name": "cuspWidth",
+     "spec": "val cuspWidth : int * Rational.t option -> int",
+     "doc": "`cuspWidth (level, cusp)` computes the width of `cusp` on `Gamma_0(level)`.\n\n**Equivalents** PARI/GP `mfcuspwidth`.\n\n",
+     "page": "sig/MOD_FORM.md#val-cuspwidth"
+    },
+    {
+     "kind": "val",
+     "name": "cuspIsRegular",
+     "spec": "val cuspIsRegular : params * Rational.t option -> bool",
+     "doc": "`cuspIsRegular (p, cusp)` tests whether `cusp` is regular for `(N, k, chi)`.\n\n**Equivalents** PARI/GP `mfcuspisregular`.\n\n",
+     "page": "sig/MOD_FORM.md#val-cuspisregular"
+    },
+    {
+     "kind": "val",
+     "name": "cuspVal",
+     "spec": "val cuspVal : space * form * Rational.t option -> Rational.t",
+     "doc": "`cuspVal (s, f, cusp)` computes the order of vanishing of `f` at `cusp`.\n\n**Equivalents** PARI/GP `mfcuspval`.\n\n",
+     "page": "sig/MOD_FORM.md#val-cuspval"
+    },
+    {
+     "kind": "val",
+     "name": "cosets",
+     "spec": "val cosets : int -> Qfb.sl2 vector",
+     "doc": "`cosets level` returns right coset representatives of `Gamma_0(level)` in `SL_2(Z)`.\n\n**Equivalents** PARI/GP `mfcosets`.\n\n",
+     "page": "sig/MOD_FORM.md#val-cosets"
+    },
+    {
+     "kind": "val",
+     "name": "toCoset",
+     "spec": "val toCoset : int * Qfb.sl2 -> Qfb.sl2 * int",
+     "doc": "`toCoset (level, m)` decomposes `m in SL_2(Z)` as `gamma * r` where `gamma in Gamma_0(level)` and `r` is a coset rep.\n\n**Equivalents** PARI/GP `mftocoset`.\n\n",
+     "page": "sig/MOD_FORM.md#val-tocoset"
+    },
+    {
+     "kind": "val",
+     "name": "conductor",
+     "spec": "val conductor : space * form -> int",
+     "doc": "`conductor (s, f)` computes the minimal level of modular form `f`.\n\n**Equivalents** PARI/GP `mfconductor`.\n\n",
+     "page": "sig/MOD_FORM.md#val-conductor"
+    },
+    {
+     "kind": "val",
+     "name": "linear",
+     "spec": "val linear : form list * Rational.t list -> form",
+     "doc": "`linear (forms, coeffs)` forms the linear combination `sum coeffs_i * forms_i`.\n\n**Equivalents** PARI/GP `mflinear`.\n\n",
+     "page": "sig/MOD_FORM.md#val-linear"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : form * form -> form",
+     "doc": "`mul (f1, f2)` multiplies modular forms `f1` and `f2`.\n\n**Equivalents** PARI/GP `mfmul`.\n\n",
+     "page": "sig/MOD_FORM.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divF",
+     "spec": "val divF : form * form -> form",
+     "doc": "`divF (f1, f2)` divides modular form `f1` by `f2` when holomorphic/meromorphic.\n\n**Equivalents** PARI/GP `mfdiv`.\n\n",
+     "page": "sig/MOD_FORM.md#val-divf"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : form * int -> form",
+     "doc": "`pow (f, n)` computes `f^n` (`n >= 0`).\n\n**Equivalents** PARI/GP `mfpow`.\n\n",
+     "page": "sig/MOD_FORM.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "shift",
+     "spec": "val shift : form * int -> form",
+     "doc": "`shift (f, m)` shifts the `q`\\-expansion by `q^m` (dividing by `q^m` when `m < 0`).\n\n**Equivalents** PARI/GP `mfshift`.\n\n",
+     "page": "sig/MOD_FORM.md#val-shift"
+    },
+    {
+     "kind": "val",
+     "name": "bd",
+     "spec": "val bd : form * int -> form",
+     "doc": "`bd (f, d)` applies the degeneracy operator `B_d(f)(tau) = f(d * tau)`.\n\n**Equivalents** PARI/GP `mfbd`.\n\n",
+     "page": "sig/MOD_FORM.md#val-bd"
+    },
+    {
+     "kind": "val",
+     "name": "deriv",
+     "spec": "val deriv : form * int -> form",
+     "doc": "`deriv (f, order)` applies the Ramanujan `theta = q d/dq` operator `order` times.\n\n**Equivalents** PARI/GP `mfderiv`.\n\n",
+     "page": "sig/MOD_FORM.md#val-deriv"
+    },
+    {
+     "kind": "val",
+     "name": "toNew",
+     "spec": "val toNew : space * form -> (int * form) list",
+     "doc": "`toNew (s, f)` expresses `f` as a sum of `B_d(g)` for newforms `g` of levels dividing `N`.\n\n**Equivalents** PARI/GP `mftonew`.\n\n",
+     "page": "sig/MOD_FORM.md#val-tonew"
+    },
+    {
+     "kind": "val",
+     "name": "twist",
+     "spec": "val twist : form * IntInf.int -> form",
+     "doc": "`twist (f, disc)` twists `f` by the Kronecker character `(disc / .)`.\n\n**Equivalents** PARI/GP `mftwist`.\n\n",
+     "page": "sig/MOD_FORM.md#val-twist"
+    },
+    {
+     "kind": "val",
+     "name": "isCm",
+     "spec": "val isCm : form -> IntInf.int option",
+     "doc": "`isCm f` returns `SOME D` if newform `f` has complex multiplication by discriminant `D < 0`, else `NONE`.\n\n**Equivalents** PARI/GP `mfisCM`.\n\n",
+     "page": "sig/MOD_FORM.md#val-iscm"
+    },
+    {
+     "kind": "val",
+     "name": "isEqual",
+     "spec": "val isEqual : form * form -> bool",
+     "doc": "`isEqual (f1, f2)` checks exact equality of two modular forms using the Sturm bound.\n\n**Equivalents** PARI/GP `mfisequal`.\n\n",
+     "page": "sig/MOD_FORM.md#val-isequal"
+    },
+    {
+     "kind": "val",
+     "name": "isEtaQuo",
+     "spec": "val isEtaQuo : form -> (int * int) list option",
+     "doc": "`isEtaQuo f` returns `SOME pairs` if `f` is an eta quotient, else `NONE`.\n\n**Equivalents** PARI/GP `mfisetaquo`.\n\n",
+     "page": "sig/MOD_FORM.md#val-isetaquo"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "ModForm": "MOD_FORM"
+ }
+}
