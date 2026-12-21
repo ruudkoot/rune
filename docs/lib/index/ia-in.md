@@ -747,7 +747,7 @@
 - `InvalidApp1Prefix` (con): [EXIF](../exif/sig/EXIF.md#con-invalidapp1prefix) (`exif`)
 - `InvalidArc` (exn): [OS_PATH](../basis/sig/OS_PATH.md#exn-invalidarc) (`basis`)
 - `InvalidArchive` (con): [BINFMT_ERROR](../binfmt/sig/BINFMT_ERROR.md#con-invalidarchive) (`binfmt`)
-- `InvalidArgument` (con): [DOT_ERROR](../dot/sig/DOT_ERROR.md#con-invalidargument) (`dot`), [GRAPH_ERROR](../graph/sig/GRAPH_ERROR.md#con-invalidargument) (`graph`)
+- `InvalidArgument` (con): [ASTRO_ERROR](../astro/sig/ASTRO_ERROR.md#con-invalidargument) (`astro`), [DOT_ERROR](../dot/sig/DOT_ERROR.md#con-invalidargument) (`dot`), [GRAPH_ERROR](../graph/sig/GRAPH_ERROR.md#con-invalidargument) (`graph`)
 - `invalidateCall` (val): [PL_TABLING](../language/prolog/sig/PL_TABLING.md#val-invalidatecall) (`language/prolog`)
 - `invalidatePi` (val): [PL_TABLING](../language/prolog/sig/PL_TABLING.md#val-invalidatepi) (`language/prolog`)
 - `invalidatePic4` (val): [CL_CLOS_RT](../language/lisp/sig/CL_CLOS_RT.md#val-invalidatepic4) (`language/lisp`)

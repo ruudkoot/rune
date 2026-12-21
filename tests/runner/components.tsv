@@ -310,6 +310,7 @@ lib/asn1/*	asn1
 tests/lib/asn1/*	asn1
 examples/asn1/*	asn1
 tests/runner/asn1*	asn1
+lib/astro/*	astro
 lib/bdd/*	bdd
 tests/lib/bdd/*	bdd
 lib/binary/*	binary

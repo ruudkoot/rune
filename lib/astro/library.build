@@ -1,0 +1,11 @@
+(* Pure Standard ML '97 astronomy, astrophysics, FITS 4.0, WCS, IAU time/frames,
+   VSOP87/ELP2000/SPICE/DE ephemerides, SGP4 orbits, HEALPix/SHT/MOC, cosmology,
+   VOTable, aperture/PSF photometry, and blind plate solving (docs/plans/lib/astro.md). *)
+exports (signature ASTRO_ERROR, structure AstroError,
+         signature ASTRO_CONST, structure AstroConst)
+annotate "demand" in
+  astro_error_sig.sml
+  astro_error.sml
+  astro_const_sig.sml
+  astro_const.sml
+end

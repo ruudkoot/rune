@@ -882,6 +882,7 @@
 - `putU8` (val): [SCM_PORTS](../language/scheme/sig/SCM_PORTS.md#val-putu8) (`language/scheme`)
 - `PutVar` (con): [WAM](../language/prolog/sig/WAM.md#con-putvar) (`language/prolog`)
 - `pv01` (val): [RISK](../finance/sig/RISK.md#val-pv01) (`finance`)
+- `pv3` (type): [ASTRO_CONST](../astro/sig/ASTRO_CONST.md#type-pv3) (`astro`)
 - `PValid` (con): [IDNA_TABLE](../idna/sig/IDNA_TABLE.md#con-pvalid) (`idna`)
 - `PValue` (con): [RNG_AST](../relaxng/sig/RNG_AST.md#con-pvalue) (`relaxng`)
 - `PVar` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-pvar) (`language/haskell`)

@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+ASTRO_CONST	signature			required	declared	lib/astro/astro_const_sig.sml
+ASTRO_ERROR	signature			required	declared	lib/astro/astro_error_sig.sml
+AstroConst	structure	ASTRO_CONST		required	claimed	lib/astro/astro_const.sml
+AstroError	structure	ASTRO_ERROR		required	claimed	lib/astro/astro_error.sml

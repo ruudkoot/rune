@@ -21,6 +21,7 @@
 - `kb_step_kind` (type): [COMPLETION](../logic/sig/COMPLETION.md#type-kb_step_kind) (`logic`)
 - `Kbo` (con): [TERM_ORDER](../logic/sig/TERM_ORDER.md#con-kbo) (`logic`)
 - `kbo_weights` (type): [TERM_ORDER](../logic/sig/TERM_ORDER.md#type-kbo_weights) (`logic`)
+- `kBoltzmann` (val): [ASTRO_CONST](../astro/sig/ASTRO_CONST.md#val-kboltzmann) (`astro`)
 - `KBool` (con): [CUBE_DIM](../cube/sig/CUBE_DIM.md#con-kbool) (`cube`), [REL_COL](../relation/sig/REL_COL.md#con-kbool) (`relation`)
 - `kbStep` (val): [COMPLETION](../logic/sig/COMPLETION.md#val-kbstep) (`logic`)
 - `KCon` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-kcon) (`language/haskell`)

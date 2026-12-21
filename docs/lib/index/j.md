@@ -2,6 +2,7 @@
 
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) **j** [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
+- `j2000Jd` (val): [ASTRO_CONST](../astro/sig/ASTRO_CONST.md#val-j2000jd) (`astro`)
 - `Jaccard` (con): [GRAPH_COMMUNITY](../graph/sig/GRAPH_COMMUNITY.md#con-jaccard) (`graph`)
 - `jacobiP` (val): [REAL_INF](../realinf/sig/REAL_INF.md#val-jacobip) (`realinf`), [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-jacobip) (`realinf`)
 - `jacobiTheta` (val): [COMPLEX_INF](../realinf/sig/COMPLEX_INF.md#val-jacobitheta) (`realinf`), [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-jacobitheta) (`realinf`)
@@ -125,7 +126,9 @@
 - `judge` (val): [EXPECTATIONS](../test/runner/sig/EXPECTATIONS.md#val-judge) (`test/runner`)
 - `Jul` (con): [DATE](../basis/sig/DATE.md#con-jul) (`basis`)
 - `Julian` (con): [CALENDAR_SYSTEM](../calendar/sig/CALENDAR_SYSTEM.md#con-julian) (`calendar`)
+- `julianCenturyDays` (val): [ASTRO_CONST](../astro/sig/ASTRO_CONST.md#val-juliancenturydays) (`astro`)
 - `JulianGregorian` (con): [CALENDAR_SYSTEM](../calendar/sig/CALENDAR_SYSTEM.md#con-juliangregorian) (`calendar`)
+- `julianYearDays` (val): [ASTRO_CONST](../astro/sig/ASTRO_CONST.md#val-julianyeardays) (`astro`)
 - `Jump` (con): [WAM](../language/prolog/sig/WAM.md#con-jump) (`language/prolog`)
 - `Jun` (con): [DATE](../basis/sig/DATE.md#con-jun) (`basis`)
 - `JUPYTER` (sig): [`jupyter`](../jupyter/sig/JUPYTER.md)

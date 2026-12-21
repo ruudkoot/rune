@@ -10,6 +10,7 @@
 - `b150` (val): [POSIX_TTY](../basis/sig/POSIX_TTY.md#val-b150) (`basis`)
 - `b1800` (val): [POSIX_TTY](../basis/sig/POSIX_TTY.md#val-b1800) (`basis`)
 - `b19200` (val): [POSIX_TTY](../basis/sig/POSIX_TTY.md#val-b19200) (`basis`)
+- `b1950Jd` (val): [ASTRO_CONST](../astro/sig/ASTRO_CONST.md#val-b1950jd) (`astro`)
 - `B2` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-b2) (`unicode`)
 - `b200` (val): [POSIX_TTY](../basis/sig/POSIX_TTY.md#val-b200) (`basis`)
 - `b2400` (val): [POSIX_TTY](../basis/sig/POSIX_TTY.md#val-b2400) (`basis`)
