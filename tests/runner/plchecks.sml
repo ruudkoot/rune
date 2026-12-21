@@ -71,6 +71,7 @@ struct
     "lib/compiler/core/shake.sml",
     "lib/compiler/core/lift.sml",
     "lib/compiler/core/simplify.sml",
+    "lib/compiler/core/mono.sml",
     "lib/compiler/core/workers.sml",
     "lib/compiler/core/refs.sml",
     "lib/compiler/backend/code.sml",

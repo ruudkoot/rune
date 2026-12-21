@@ -26,6 +26,7 @@ files
   core/shake.sml
   core/lift.sml
   core/simplify.sml
+  core/mono.sml
   core/workers.sml
   core/refs.sml
   backend/code.sml

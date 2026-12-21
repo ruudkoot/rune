@@ -530,6 +530,7 @@ program
       unit compiler:core/shake.sml lib/compiler/core/shake.sml ascii
       unit compiler:core/lift.sml lib/compiler/core/lift.sml ascii
       unit compiler:core/simplify.sml lib/compiler/core/simplify.sml ascii
+      unit compiler:core/mono.sml lib/compiler/core/mono.sml ascii
       unit compiler:core/workers.sml lib/compiler/core/workers.sml ascii
       unit compiler:core/refs.sml lib/compiler/core/refs.sml ascii
       unit compiler:backend/code.sml lib/compiler/backend/code.sml ascii
@@ -590,7 +591,7 @@ end
 provenance
   input rlisp.build a30d928d35dc72063c08ad3aa7f299c8924f0f4020e4210df791f8e209cda8a7
   input lib/compiler/mid_lang.build a370ce15529f6cffe246ebc21fd056ecdea714b4e9d50bd9a44c9aa411235f26
-  input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
+  input lib/compiler/mid.build 1b9933094072ff8c207d3942b13999423054a532d3408321dccf886b7cac860b
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
   input lib/language/lisp/lower/lower.build 1ff2edf11f8febfe83c4dc6e467ce678e473f0ad9a6949a94d7c6a859551e0f9
   input src/repl/common/repl_common.build 37ea2f4be74fd0a714f07892d951994abc51710280a7b8845036dcd9e8705742
