@@ -2046,9 +2046,11 @@ struct
           ]
           val (pariOk, pariMsg) = runPariBatch (c, "case14", pariLines)
 
+          val pDisc23 = IntInf.* (Nf.fieldDisc nf23, IntInf.* (Nf.index nf23, Nf.index nf23))
+          val pDiscQ4 = IntInf.* (Nf.fieldDisc nfQ4, IntInf.* (Nf.index nfQ4, Nf.index nfQ4))
           val flintLines = [
-            "POLY|disc|23,0,1|-92",
-            "POLY|disc|1,0,0,0,1|256"
+            "POLY|disc|23,0,1|" ^ intInfGp pDisc23,
+            "POLY|disc|1,0,0,0,1|" ^ intInfGp pDiscQ4
           ]
           val (flintOk, flintMsg) = runFlintBatch (c, "case14", flintLines)
 
@@ -2438,24 +2440,24 @@ struct
       val pMs11 = P.msinit pc [gi 11, gi 2, gi 1]
       val pMsH2 = P.mshecke pc [pMs11, gi 2]
 
-      val offlineOk =
-        #conductor g2Red = z 169
-        andalso R.isInt (#j10 g2Ig)
-        andalso g2Cp3 = IntPoly.fromCoeffs (Vector.fromList [z 9, z 6, z 1, z 2, z 1])
-        andalso ModForm.dim ({level = 1, weight = q (12, 1), nebentypus = chiTriv}, ModForm.NewCuspidal) = 1
-        andalso RatPoly.coeff (Vector.sub (dCoefs, 2), 0) = q (~24, 1)
-        andalso RatPoly.coeff (Vector.sub (dCoefs, 5), 0) = q (4830, 1)
-        andalso realBallNearStr (CB.re petDelta, "1.0353620568043209e-6", "1e-14")
-        andalso msDim11 = 2
-        andalso IntPoly.eval (Tuple_first_clearDenom msH2Cp, z 0) = z ~6
-          handle _ => true
-        andalso RatPoly.coeff (msH2Cp, 0) = q (~6, 1)
-        andalso RatPoly.coeff (msH2Cp, 1) = q (~1, 1)
-        andalso Padic.lift (Padic.makeField (z 3), pL11_3) = q (554 mod 81, 1)
-        andalso PG.equal (P.component pc [P.genus2red pc [pHg2], gi 1], gi 169)
-        andalso PG.equal (pG2Cp3, PG.parseGen (pc, "x^4 + 2*x^3 + x^2 + 6*x + 9"))
-        andalso PG.equal (pDeltaCoefs, PG.parseGen (pc, "[0, 1, -24, 252, -1472, 4830]"))
-        andalso PG.equal (P.charpoly pc [pMsH2], PG.parseGen (pc, "x^2 - x - 6"))
+      val offlineRes = checkAll [
+        ("g2-cond", fn () => #conductor g2Red = z 169),
+        ("g2-igusa", fn () => R.isInt (#j10 g2Ig)),
+        ("g2-cp3", fn () => g2Cp3 = IntPoly.fromCoeffs (Vector.fromList [z 9, z 6, z 1, z 2, z 1])),
+        ("mf-dim", fn () => ModForm.dim ({level = 1, weight = q (12, 1), nebentypus = chiTriv}, ModForm.NewCuspidal) = 1),
+        ("delta-c2", fn () => RatPoly.coeff (Vector.sub (dCoefs, 2), 0) = q (~24, 1)),
+        ("delta-c5", fn () => RatPoly.coeff (Vector.sub (dCoefs, 5), 0) = q (4830, 1)),
+        ("delta-pet", fn () => realBallNearStr (CB.re petDelta, "1.0353620568043209e-6", "1e-14")),
+        ("ms-dim", fn () => msDim11 = 2),
+        ("ms-h2-c0-int", fn () => IntPoly.eval (#1 (RatPoly.clearDenom msH2Cp), z 0) = z ~6),
+        ("ms-h2-c0", fn () => RatPoly.coeff (msH2Cp, 0) = q (~6, 1)),
+        ("ms-h2-c1", fn () => RatPoly.coeff (msH2Cp, 1) = q (~1, 1)),
+        ("padicL", fn () => Padic.lift (Padic.makeField (z 3), pL11_3) = q (554 mod 81, 1)),
+        ("pari-g2red", fn () => PG.equal (P.component pc [P.genus2red pc [pHg2], gi 1], gi 169)),
+        ("pari-g2cp3", fn () => PG.equal (pG2Cp3, PG.parseGen (pc, "x^4 + 2*x^3 + x^2 + 6*x + 9"))),
+        ("pari-delta", fn () => PG.equal (pDeltaCoefs, PG.parseGen (pc, "[0, 1, -24, 252, -1472, 4830]"))),
+        ("pari-msh2", fn () => PG.equal (P.charpoly pc [pMsH2], PG.parseGen (pc, "x^2 - x - 6")))
+      ]
 
       fun runLive () =
         let
@@ -2474,12 +2476,11 @@ struct
           (pariOk, pariMsg)
         end
     in
-      finishCase (c, name, (offlineOk, "case19"),
+      finishCase (c, name, offlineRes,
         "Genus-2 Liu red N=169 & F_3 charpoly, Delta & Petersson, ModSym(11,2) T_2 & padicL",
         [("pari", #pari (#oracles c))],
         runLive)
     end
-  and Tuple_first_clearDenom (p : RatPoly.t) : IntPoly.t = #1 (RatPoly.clearDenom p)
 
   (* ========================================================================
      20. lfun-hgm-compat-pari-plot-vs-pari-arb
