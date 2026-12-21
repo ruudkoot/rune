@@ -122,7 +122,7 @@ otherwise:
 | `-O0` | `trees`, `shake` (a whole program) | -- (no `simplify`) |
 | `-O1` | those, `expand`, `lift` (twice), `workers`, `simplify` with `inline`, `specialise` and `equality`, `refs`, `uncurry`, and `shake` again | 12, 64, 100%, 2, on |
 | `-O2` | those, `once` and `results` | 16, 64, 100%, 3, on |
-| `-O3`, `-O4` | those of `-O2` | 48, 64, 100%, 3, on |
+| `-O3`, `-O4` | those of `-O2` | those of `-O2`, for now (below) |
 
 What they cost and gain, measured as the milestone landed
 (ir-and-optimization M2; the compiler built at each level compiling
@@ -133,7 +133,6 @@ geometric mean of each program against the level below; counted):
 |---|---:|---:|---:|---|---|
 | `-O0` against `-O1` | 0.66 | 0.78 | 1.57 | 0.97, 2.13, 2.23 | 0.99, 2.01 |
 | `-O2` against `-O1` | 1.09 | 1.08 | 1.06 | 1.03, 0.96, 0.97 | 1.01, 0.96 |
-| `-O3` against `-O2` | 1.17 | 1.38 | 1.02 | 1.05, 1.23, 0.99 | 1.01, 1.03 |
 
 The placement, by E4's measurements and the milestone's:
 
@@ -173,20 +172,29 @@ The placement, by E4's measurements and the milestone's:
   It gains on 14 of MLton's programs by over 1% and 12 of `tests/perf`'s;
   it loses on `knuth-bendix` (2.6%) and on the compiler compiling itself
   (6.1%).
-* `-O3` inlines functions of 48 nodes. Of the limits above `-O2`'s
-  measured (sizes of 24 and 48, and with each a growth of 200% and a
-  `specialiseSize` of 128), none gains at tier 2 on almost every program:
-  48 is the one whose set gains on MLton's programs taken together (0.6%
-  in the geometric mean; `tsp` 27.7%, `matrix-multiply` 23.3%, `raytrace`
-  19.1%, `ray` 11.6%, `knuth-bendix` 10.9% and `tensor` 9.7% fewer
-  instructions), and it loses on twelve of them (`fxp` 27.3%, `pidigits`
-  19.9%, `lexgen` 18.4%, `simple` 15.4%, `vliw` 6.6%, `nucleic` 3.0%,
-  `barnes-hut` 2.0%, and five by 1% to 1.7%), on `zebra` (55%), on
-  `tests/perf` (2.8%: `dispatch_wide` 43.6%, `intinf_fact` 14.9%) and on
-  the compiler (1.9%), well within its budget: 1.28 times `-O1`'s compile
-  of the compiler and 1.49 times its code. A growth of 200% lost the
-  compiler 5.1% more and MLton's 0.2%. The passes of the milestones after
-  this one are to fill it (D23).
+* `-O3` is, for now, `-O2`: the size of a function it inlines is
+  provisional, `-O2`'s 16 nodes, and is to be tuned again as the
+  milestones after this one (M3 to M9) give `-O3` passes of its own (the
+  owner's word of 2026-12-21: the size at which `-O3`'s set gains over
+  `-O2`'s, or `-O2`'s where none does; D23). Of the sizes measured above
+  `-O2`'s, each with `-O2`'s other limits, none gained at tier 2 over
+  `-O2` on MLton's programs, `tests/perf` and the compiler compiling
+  itself at once, without a program losing heavily (geometric means of
+  tier 2's instructions against `-O2`; the compile and the code of the
+  compiler's compile of itself):
+
+  | Inline size | The compiler: compile, code, tier 2 | MLton's: compile, code, tier 2 | `tests/perf`: tier 2 | Over 1% worse at tier 2 |
+  |---|---|---|---|---|
+  | 18 | +1.6%, +3.2%, -0.30% | 1.007, 1.023, 0.998 | 1.024 | `dispatch_wide` 39%, `hash_mod` 2.8%, `vliw` 2.7% |
+  | 20 | +2.6%, +5.0%, -0.36% | 1.014, 1.120, 1.004 | 1.024 | `lexgen` 18%, `pidigits` 16%, `vliw` 7.5%, `dispatch_wide` 39%, and five by 1% to 2.8% |
+  | 24 | +6.0%, +12.0%, +0.43% | 1.021, 1.140, 1.007 | 1.034 | `lexgen` 18%, `pidigits` 17%, `simple` 12%, `fxp` 6.9%, `vliw` 6.9%, `dispatch_wide` 41%, `intinf_fact` 15%, and four by 1.1% to 2.2% |
+  | 32 | +10.0%, +20.6%, +0.52% | 1.030, 1.149, 1.000 | 1.020 | `lexgen` 18%, `fxp` 17%, `pidigits` 13%, `simple` 11%, `vliw` 8.1%, `dispatch_wide` 41%, `intinf_fact` 15%, and four by 1% to 2.2% |
+  | 48 | +17.0%, +38.4%, +1.89% | 1.047, 1.230, 0.994 | 1.028 | `fxp` 27%, `pidigits` 20%, `lexgen` 18%, `simple` 15%, `vliw` 6.6%, `nucleic` 3.0%, `zebra` 55%, `dispatch_wide` 44%, `intinf_fact` 15%, and seven by 1% to 2% |
+
+  `dispatch_wide`'s loss is the JIT's: from 18 nodes its code is 54%
+  larger, in a run of 168,000 instructions in the VM, which inlining
+  changes by 0.1%. A growth of 200% or a `specialiseSize` of 128, with a
+  size of 24 or 48, lost more (M2).
 
 Where a level gains in the VM's count and loses at tier 2, the
 collector is most of the difference: inlining leaves more of the heap

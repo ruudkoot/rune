@@ -62,14 +62,14 @@ struct
      the compiler more than they save its run (E4, M2); -O2 the third
      round and functions of 16 nodes, where 24 and 48 lost more of
      MLton's programs at tier 2 than they gained (ir-and-optimization M2);
-     -O3 and above functions of 48 nodes, the one size above -O2's whose
-     set gained on MLton's programs taken together (by 0.6%, losing on
-     twelve of them), where a growth of 200% or a specialiseSize of 128
-     lost more (M2). -O0 runs no Simplify. *)
+     -O3 and above, for now, -O2's: no size from 18 to 48 gained at tier 2
+     over -O2 on MLton's programs, tests/perf and the compiler at once
+     (the owner's word of 2026-12-21: the size at which -O3 gains, or
+     -O2's), a size to be tuned again as M3-M9 give -O3 passes of its own.
+     -O0 runs no Simplify. *)
   fun atLevel (level : int) : limits =
     if level <= 1 then {inlineSize = 12, specialiseSize = 64, growth = 100, rounds = 2, flattenJoin = true}
-    else if level = 2 then {inlineSize = 16, specialiseSize = 64, growth = 100, rounds = 3, flattenJoin = true}
-    else {inlineSize = 48, specialiseSize = 64, growth = 100, rounds = 3, flattenJoin = true}
+    else {inlineSize = 16, specialiseSize = 64, growth = 100, rounds = 3, flattenJoin = true}
 
   (* the settings: loopify, and each of Simplify's limits a flag set, NONE
      where the level's holds *)
@@ -177,8 +177,8 @@ struct
       \tier 2 (the default); on, wherever it may be; off, nowhere"),
      ("--inline-size=N",
       "put a function of at most N nodes where it is called (twice that for \
-      \one that returns functions); the level's by default: 12 at -O1, 16 at \
-      \-O2, 48 from -O3"),
+      \one that returns functions); the level's by default: 12 at -O1, 16 \
+      \from -O2"),
      ("--specialise-size=N",
       "copy a function of at most N nodes for the functions given it; the \
       \level's by default: 64"),
