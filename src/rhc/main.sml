@@ -308,9 +308,11 @@ struct
                   :: List.map (fn f => let val text = readFile f in (OS.Path.base (OS.Path.file f), text, fn () => parsed (f, text)) end)
                               (#readCore opts)
       val (built, cores) = List.foldl build ([], []) units
-      (* M21's C: the units' Core joined, what main reaches compiled whole,
-         its bytecode kept by the hash of that Core (the link memo), which
-         covers all the back end reads *)
+      (* M21's C: the units' Core joined, what main reaches compiled whole
+         as a whole compile compiles it, the Core simplifier's passes of the
+         level and all (RhcSimplify.run), its bytecode kept by the hash of
+         that Core and the simplifier's options that the configuration does
+         not hold (the link memo), which covers all the link reads *)
       fun linkWhole () =
         let
           val reached = CoreUnits.reach (CoreUnits.join cores, ["main"])
@@ -318,7 +320,11 @@ struct
                      [] => ()
                    | xs => raise RhcUnits.Error ("imported and defined by no unit: " ^ String.concatWith ", " xs)
           val () = check ("the program", reached)
-          val key = RhcStore.key ("link", [("core", Pickle.hash (CoreText.show reached))])
+          val simplifier = String.concatWith ","
+                             [case !RhcOptions.eta of CoreSimplify.Pedantic => "pedantic" | CoreSimplify.Ghc => "ghc",
+                              if !RhcOptions.cheap then "cheap" else "no-cheap",
+                              if !CoreStrict.enabled then "strictness" else "no-strictness"]
+          val key = RhcStore.key ("link", [("core", Pickle.hash (CoreText.show reached)), ("simplifier", simplifier)])
           fun bytesOf f = Byte.bytesToString (FileIo.readBytes f)
           fun write (f, b) = FileIo.writeBytes (f, Byte.stringToBytes b)
           fun said what = if #showUnits opts then eprint ("rhc: link: " ^ what ^ "\n") else ()
@@ -326,7 +332,7 @@ struct
           case lookup key (RhcStore.holds {level = RhcStoreConfig.codeLevel (), current = fn _ => "?"}) of
             SOME (UnitStore.Found ({sections, ...}, _)) => (said "taken"; write (out, #parts sections 0); 0)
           | _ =>
-              let val status = compile (opts, #readCore opts, reached, out)
+              let val status = compile (opts, #readCore opts, RhcSimplify.run (#readCore opts, true, reached), out)
               in
                 if status = 0 then (keep (key, [], RhcStoreConfig.codeLevel (), {iface = "", parts = fn _ => bytesOf out, count = 1}); said "compiled") else ();
                 status

@@ -1167,14 +1167,18 @@ and starts in 3,850 instructions against 1,403
 programs use `--link=whole`, the roadmap's C: a unit's entry keeps its Core
 and its interface, not code; the link joins the units' Core
 (`CoreUnits.join`), keeps what `main` reaches (`CoreUnits.reach`) and
-compiles that whole, Shake and all, so a program's size and start-up are a
-whole program's and its bytes are a whole compile's of the same Core. What
+compiles that whole, the Core simplifier's passes of the level
+(`RhcSimplify.run`, from `-O1`), Shake and all, so a program's size and
+start-up are a whole program's and its bytes are a whole compile's of the
+same Core at every level. What
 the units save is the front end, a module's reading, checking and
 desugaring, which is most of a compile (hello whole is 142M VM
 instructions, hello's own unit's back end about 4.3M); the back end runs
 over what the program reaches at each link that changes it. The link memo
-is an entry keyed by the hash of the units' Core, which is all the back
-end reads, holding the program's bytecode. No change to Rune's Link
+is an entry keyed by the hash of the units' Core and the Core simplifier's
+options that the configuration does not hold (`--eta`,
+`--no-cheap-eagerness`, `--strictness`), which is all the link reads,
+holding the program's bytecode. No change to Rune's Link
 is needed for it, where a Shake over linked bytecode would be one.
 
 **A program of Haskell.** `rhc --units FILE.hs` (`src/rhc/driver.sml`),

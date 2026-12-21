@@ -66,19 +66,26 @@ struct
   (* each level's (the owner's rules of 2026-12-20, R38; docs/ir.md, The
      optimisation levels): -O1, the baseline, two rounds and functions of
      12 nodes, where the third round and a larger size cost a compile of
-     the compiler more than they save its run (E4, M2); -O2 the third
-     round and functions of 16 nodes, where 24 and 48 lost more of
-     MLton's programs at tier 2 than they gained (ir-and-optimization M2);
-     -O3 and above, for now, -O2's: no size from 18 to 48 gained at tier 2
-     over -O2 on MLton's programs, tests/perf and the compiler at once
-     (the owner's word of 2026-12-21: the size at which -O3 gains, or
-     -O2's), a size to be tuned again as M3-M9 give -O3 passes of its own.
-     -O0 runs no Simplify. mono copies a definition at most 150% of the
-     times it is used, at every level: of the budgets measured (none, 200%
-     and 150%) the one whose copies' code was the smallest; it binds on
-     zebra (6.1% less code than at 200%, and 2.0% more instructions at
-     tier 2) and model-elimination, and leaves the compiler's code the
-     same size (ir-and-optimization M3). *)
+     the compiler more than they save its run (E4, M2), and where the
+     compiler compiling itself runs fewest instructions at tier 2 of the
+     sizes from 8 to 20 (measured again with equality's budget, the
+     owner's word of 2026-12-21, and with M3's passes, resimplify at -O1
+     or not, R47); -O2 the third round and functions of 16 nodes, which
+     lose to -O1 on knuth-bendix alone, where 18 gains 0.3% of the run on
+     MLton's programs and the compiler and loses vliw and hash_mod by
+     nearly 3% each, and 20 to 48 lose more of MLton's programs than they
+     gain (ir-and-optimization M2); -O3 and above, for now, -O2's: no size
+     from 18 to 48 gained at tier 2 over -O2 on MLton's programs,
+     tests/perf and the compiler at once (the owner's word of 2026-12-21:
+     the size at which -O3 gains, or -O2's), a size to be tuned again as
+     M3-M9 give -O3 passes of its own. A program whose run at tier 2 is
+     mostly the JIT's compile decides none of these sizes (the owner's
+     word of 2026-12-21). -O0 runs no Simplify. mono copies a definition
+     at most 150% of the times it is used, at every level: of the budgets
+     measured (none, 200% and 150%) the one whose copies' code was the
+     smallest; it binds on zebra (6.1% less code than at 200%, and 2.0%
+     more instructions at tier 2) and model-elimination, and leaves the
+     compiler's code the same size (ir-and-optimization M3). *)
   fun atLevel (level : int) : limits =
     if level <= 1 then {inlineSize = 12, specialiseSize = 64, growth = 100, rounds = 2, flattenJoin = true, copyBudget = 150}
     else {inlineSize = 16, specialiseSize = 64, growth = 100, rounds = 3, flattenJoin = true, copyBudget = 150}

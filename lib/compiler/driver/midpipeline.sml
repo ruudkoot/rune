@@ -140,11 +140,15 @@ struct
      (* Simplify again, for what mono's copies, fspec's and valfun's known
         calls left it, from -O2 (M3): at -O1 it ran MLton's programs 1.4%
         fewer instructions at tier 2 in the geometric mean for 1.5% more of
-        their compile, and made the compiler's compile of itself 6.8%
-        dearer for none of its run. Once: to a fixpoint, the six programs
-        it serves most compiled 4.5% dearer for 0.1% fewer instructions,
-        and M3's passes made the compiler's compile of itself 24.2% dearer
-        where with one run they made it 12.1% *)
+        their compile, and made the compiler's compile of itself 6.8% dearer
+        for none of its run; judged again as a part of -O1's set (R47, M2),
+        it gained 15 of 48 programs by over 1% and lost knuth-bendix alone
+        (1.0%), and still cost the compiler 6.4% of its compile and 0.36% of
+        its run, MLton's programs 1.5% of their compile for 1.2% of their
+        run: not cheap for its gain. Once: to a fixpoint, the six programs it
+        serves most compiled 4.5% dearer for 0.1% fewer instructions, and
+        M3's passes made the compiler's compile of itself 24.2% dearer where
+        with one run they made it 12.1% *)
      {name = "resimplify", from = 2, run = fn m => Simplify.program (simplifyOptions ()) m, gate = fn () => true},
      pass ("refs", Refs.program),
      (* D15 C: calls of n arguments, which every engine tests the arity of (Uncurry) *)
