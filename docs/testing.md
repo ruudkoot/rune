@@ -291,7 +291,7 @@ holding the one before (the testing-time roadmap's D1, D4 and D5):
 | Level | When | What it holds | Budget |
 |---|---|---|---|
 | `quick` | while editing (`make quick`) | the tag `quick` (*Tiers, profiles and what changed*, below) | a smoke test |
-| `milestone` | after each milestone's commit (`make check`) | the base, the tests that caught a fault, and differential checks as the budget leaves (below) | 11,500 s of CPU, 15 minutes with this machine to itself |
+| `milestone` | after each milestone's commit (`make check`) | the base, the tests that caught a fault, and differential checks as the budget leaves (below) | 12,000 s of CPU, about 16 minutes with this machine to itself |
 | `campaign` | at a campaign's close and for a pull request (`make check-campaign`) | every test of the tags `check` and `nightly` but the hosts' and `measure` | about 115,000 s of CPU, 2.7 h here |
 | `nightly` | every night | every test of the tags `check` and `nightly`, the hosts' among them | about an hour a job, in jobs at once in CI (*CI*) |
 
@@ -345,7 +345,11 @@ The base's threshold is 4 s, not the roadmap's 10 s: under 10 s the base
 alone was 12,164 s of CPU on 2026-12-12, over the budget, once the suites
 of `lib` and `scale` had joined it. Under 4 s it is 8,065 s, and the
 budget leaves, after the tests named, E3's 14 programs and a window of 32
-of the 411 others (11,265 s in all, 2026-12-13). Its file,
+of the 411 others (11,265 s in all, 2026-12-13). The budget was 11,500 s
+until 2026-12-21, when the owner raised it to 12,000 s: the tests of the
+ir-and-optimization roadmap's M2 and M10 to M13 had taken the milestone's
+prediction to 11,510 s, and the base and the tests named no longer left
+room. Its file,
 `tests/runner/levels.tsv`, holds the budget and threshold, the small tests
 that take the threshold or more (`slow`), every other test of 10 s or more
 (`cpu`), the tests named (`fault`, `catch`, `pair`, with why), the
