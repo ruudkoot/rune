@@ -173,7 +173,13 @@ struct
      {build="examples/tensor/exact_hnf_snf_lattice.build",libraries=["rational","tensor"],sources=["examples/tensor/exact_hnf_snf_lattice.sml"],gate=RuneOnly},
      {build="examples/tensor/safetensors_mlp_inference.build",libraries=["rational","tensor","tensor/io"],sources=["examples/tensor/safetensors_mlp_inference.sml"],gate=RuneOnly},
      {build="examples/tensor/svd_pca_compression.build",libraries=["rational","tensor","tensor/io","color","geom2d","opentype","image","png","svg","svg/draw","pdf","pdf/draw","font","draw","viz","plot"],sources=["examples/tensor/svd_pca_compression.sml"],gate=RuneOnly},
-     {build="examples/tensor/audio_image_plot_pipeline.build",libraries=["rational","tensor","tensor/io","audio","math","color","geom2d","opentype","image","png","svg","svg/draw","pdf","pdf/draw","font","draw","viz","plot"],sources=["examples/tensor/audio_image_plot_pipeline.sml"],gate=RuneOnly}]
+     {build="examples/tensor/audio_image_plot_pipeline.build",libraries=["rational","tensor","tensor/io","audio","math","color","geom2d","opentype","image","png","svg","svg/draw","pdf","pdf/draw","font","draw","viz","plot"],sources=["examples/tensor/audio_image_plot_pipeline.sml"],gate=RuneOnly},
+     {build="examples/astro/fits_wcs_and_surgical_edit.build",libraries=["io","astro","astro/plot","png"],sources=["examples/astro/fits_wcs_and_surgical_edit.sml"],gate=RuneOnly},
+     {build="examples/astro/ephemeris_and_eclipse_almanac.build",libraries=["calendar","astro","astro/plot","color","font","draw","svg","svg/draw","pdf","pdf/draw","viz","plot"],sources=["examples/astro/ephemeris_and_eclipse_almanac.sml"],gate=RuneOnly},
+     {build="examples/astro/healpix_cmb_and_moc_survey.build",libraries=["random","astro","astro/plot","color","font","draw","svg","svg/draw","image","png","viz","plot"],sources=["examples/astro/healpix_cmb_and_moc_survey.sml"],gate=RuneOnly},
+     {build="examples/astro/photometry_and_blind_plate_solve.build",libraries=["random","astro","astro/plot","astro/relation","relation","color","font","draw","svg","svg/draw","image","png","viz","plot"],sources=["examples/astro/photometry_and_blind_plate_solve.sml"],gate=RuneOnly},
+     {build="examples/astro/cosmology_and_spectroscopy.build",libraries=["astro","astro/plot","color","font","draw","svg","svg/draw","pdf","pdf/draw","viz","plot"],sources=["examples/astro/cosmology_and_spectroscopy.sml"],gate=RuneOnly},
+     {build="examples/astro/streaming_catalog_crossmatch.build",libraries=["io","astro","astro/relation","relation"],sources=["examples/astro/streaming_catalog_crossmatch.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

@@ -1,6 +1,6 @@
 # Index: R (rf-rz)
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) **rf-rz** [sa-si](sa-si.md) [sj-sz](sj-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) **rf-rz** [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `Rf64` (con): [RIFF](../riff/sig/RIFF.md#con-rf64) (`riff`)
 - `Rf64Wave` (con): [WAV](../wav/sig/WAV.md#con-rf64wave) (`wav`)
@@ -49,8 +49,10 @@
 - `RightTop` (con): [IMAGE](../image/sig/IMAGE.md#con-righttop) (`image`)
 - `rigid` (type): [HS_TYPES](../language/haskell/sig/HS_TYPES.md#type-rigid) (`language/haskell`)
 - `rigidIn` (val): [HS_TYPES](../language/haskell/sig/HS_TYPES.md#val-rigidin) (`language/haskell`)
+- `Ring` (con): [HEALPIX](../astro/sig/HEALPIX.md#con-ring) (`astro`)
 - `ring` (type): [GROEBNER](../logic/sig/GROEBNER.md#type-ring) (`logic`)
 - `ring` (val): [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#val-ring) (`tensor`), [THEORIES](../logic/sig/THEORIES.md#val-ring) (`logic`)
+- `ring2nest` (val): [HEALPIX](../astro/sig/HEALPIX.md#val-ring2nest) (`astro`)
 - `ring_encoding` (type): [GROEBNER](../logic/sig/GROEBNER.md#type-ring_encoding) (`logic`)
 - `ring_ops` (type): [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#type-ring_ops) (`tensor`)
 - `ringOps` (val): [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#val-ringops) (`tensor`)
@@ -60,6 +62,8 @@
 - `RiscV32` (con): [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#con-riscv32) (`binfmt`)
 - `RiscV64` (con): [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#con-riscv64) (`binfmt`)
 - `RiscVCall` (con): [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#con-riscvcall) (`binfmt`)
+- `Rise` (con): [ASTRO_EPHEM](../astro/sig/ASTRO_EPHEM.md#con-rise) (`astro`)
+- `rise_set_event` (type): [ASTRO_EPHEM](../astro/sig/ASTRO_EPHEM.md#type-rise_set_event) (`astro`)
 - `risingFactorial` (val): [COMPLEX_INF](../realinf/sig/COMPLEX_INF.md#val-risingfactorial) (`realinf`), [REAL_INF](../realinf/sig/REAL_INF.md#val-risingfactorial) (`realinf`)
 - `risingFactorialComplex` (val): [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-risingfactorialcomplex) (`realinf`)
 - `risingFactorialReal` (val): [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-risingfactorialreal) (`realinf`)

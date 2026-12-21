@@ -310,6 +310,15 @@ lib/asn1/*	asn1
 tests/lib/asn1/*	asn1
 examples/asn1/*	asn1
 tests/runner/asn1*	asn1
+lib/astro/plot/*	astro/plot
+tests/lib/astro/plot/*	astro/plot
+lib/astro/relation/*	astro/relation
+tests/lib/astro/relation/*	astro/relation
+lib/astro/*	astro
+tests/lib/astro/*	astro
+examples/astro/*	astro
+tools/astro/*	astro
+tests/runner/astro*	astro
 lib/bdd/*	bdd
 tests/lib/bdd/*	bdd
 lib/binary/*	binary

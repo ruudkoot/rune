@@ -1,0 +1,55 @@
+{
+ "signatures": {
+  "ASTRO_REL": {
+   "doc": "Bidirectional relational DataFrame bridge between `lib/astro` catalogs\n(`FitsTable.t`, `AstroVo.votable_table`, `AstroPhot.source`) and\n`lib/relation` (`Rel.t`), plus spherical spatial catalog cross-match joins.\n\n",
+   "page": "sig/ASTRO_REL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "fitsTableToRel",
+     "spec": "val fitsTableToRel : FitsTable.t -> Rel.t",
+     "doc": "`fitsTableToRel tbl` converts scalar and 1D-string columns of `tbl` into an unboxed columnar `Rel.t` preserving `TNULLn`/`NaN` nulls.\n\n",
+     "page": "sig/ASTRO_REL.md#val-fitstabletorel"
+    },
+    {
+     "kind": "val",
+     "name": "relToFitsTable",
+     "spec": "val relToFitsTable : Rel.t -> FitsTable.t",
+     "doc": "`relToFitsTable r` encodes a materialized `Rel.t` into a FITS `BINTABLE`\\-ready `FitsTable.t`.\n\n",
+     "page": "sig/ASTRO_REL.md#val-reltofitstable"
+    },
+    {
+     "kind": "val",
+     "name": "votableToRel",
+     "spec": "val votableToRel : AstroVo.votable_table -> Rel.t",
+     "doc": "`votableToRel vt` converts an IVOA `AstroVo.votable_table` into a `Rel.t`.\n\n",
+     "page": "sig/ASTRO_REL.md#val-votabletorel"
+    },
+    {
+     "kind": "val",
+     "name": "relToVotable",
+     "spec": "val relToVotable : {\n  name : string option,\n  coosys : AstroVo.votable_coosys list,\n  rel : Rel.t\n} -> AstroVo.votable_table",
+     "doc": "`relToVotable {name, coosys, rel}` converts a `Rel.t` into an IVOA `AstroVo.votable_table`.\n\n",
+     "page": "sig/ASTRO_REL.md#val-reltovotable"
+    },
+    {
+     "kind": "val",
+     "name": "sourcesToRel",
+     "spec": "val sourcesToRel : AstroPhot.source vector -> Rel.t",
+     "doc": "`sourcesToRel srcs` exports `AstroPhot.source vector` detections into a typed `Rel.t`.\n\nColumns emitted are `id`, `x`, `y`, `flux`, `peak`, `fwhm`, `a`, `b`, `theta`, `kron_r`, `sharpness`, `roundness`, `npix`, and `flags`.\n\n",
+     "page": "sig/ASTRO_REL.md#val-sourcestorel"
+    },
+    {
+     "kind": "val",
+     "name": "skyJoin",
+     "spec": "val skyJoin : {\n  left : Rel.t,\n  right : Rel.t,\n  leftRa : real RelCol.col,\n  leftDec : real RelCol.col,\n  rightRa : real RelCol.col,\n  rightDec : real RelCol.col,\n  maxSep : AstroConst.angle,\n  sepCol : real RelCol.col\n} -> Rel.t",
+     "doc": "`skyJoin {left, right, leftRa, leftDec, rightRa, rightDec, maxSep, sepCol}` performs an angular cross-match inner join between two `Rel.t` sky catalogs.\n\nCoordinates in `leftRa`/`leftDec` and `rightRa`/`rightDec` are in degrees and indexed via `AstroVo` spherical KD-trees within `maxSep`, appending match separation in arcseconds as `sepCol`.\n\n",
+     "page": "sig/ASTRO_REL.md#val-skyjoin"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "AstroRel": "ASTRO_REL"
+ }
+}

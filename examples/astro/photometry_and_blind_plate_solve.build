@@ -1,0 +1,2 @@
+libraries random astro astro/plot astro/relation relation color font draw svg svg/draw image png viz plot end
+files photometry_and_blind_plate_solve.sml end

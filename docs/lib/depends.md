@@ -7,7 +7,7 @@ and a rounded node is a direct dependency in another area. A solid arrow points 
 in the same area, and a dashed arrow points to a dependency in another area.
 
 Every library other than `basis` implicitly depends on `basis`. An arrow that a path of other arrows already implies is left out, so that what
-is left is the shape of the libraries rather than a wall of lines: the 931 requirements between the 140 libraries become 327 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
+is left is the shape of the libraries rather than a wall of lines: the 959 requirements between the 143 libraries become 336 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
 
 ## The areas
 
@@ -32,6 +32,7 @@ flowchart LR
   a13["Logic and solvers<br>(4)"]
   a14["Compiler and languages<br>(8)"]
   a15["Foreign interfaces<br>(9)"]
+  a16["Science and engineering<br>(3)"]
   a9 -- 1 --> a7
   a9 -- 1 --> a4
   a9 -- 3 --> a1
@@ -102,6 +103,12 @@ flowchart LR
   a6 -- 1 --> a2
   a6 -- 1 --> a0
   a6 -- 1 --> a5
+  a16 -- 1 --> a8
+  a16 -- 1 --> a4
+  a16 -- 1 --> a11
+  a16 -- 1 --> a10
+  a16 -- 2 --> a12
+  a16 -- 1 --> a5
   a2 -- 1 --> a4
   a2 -- 1 --> a1
   a2 -- 1 --> a3
@@ -827,6 +834,31 @@ flowchart TD
   n132 -.-> n2
   n134 -.-> n0
   n135 -.-> n11
+```
+
+## Science and engineering
+
+```mermaid
+flowchart TD
+  n140["astro"]
+  n141["astro/plot"]
+  n142["astro/relation"]
+  n18(["json"])
+  n39(["xml"])
+  n72(["compress"])
+  n103(["plot"])
+  n109(["relation"])
+  n111(["math"])
+  n117(["calendar"])
+  n141 --> n140
+  n142 --> n140
+  n140 -.-> n72
+  n140 -.-> n18
+  n140 -.-> n39
+  n140 -.-> n117
+  n140 -.-> n111
+  n141 -.-> n103
+  n142 -.-> n109
 ```
 
 ---
