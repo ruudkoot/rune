@@ -117,7 +117,12 @@ struct
        ("simplex.simplex", ["collections", "rational", "simplex"], "simplex/simplex"),
        ("simplex.props", ["collections", "rational", "simplex"], "simplex/props"),
        ("sexpr.sexpr", ["collections", "unicode", "source", "pretty", "sexpr"], "sexpr/sexpr"),
-       ("sexpr.props", ["collections", "unicode", "source", "pretty", "sexpr"], "sexpr/props")]
+       ("sexpr.props", ["collections", "unicode", "source", "pretty", "sexpr"], "sexpr/props"),
+       ("binfmt.elf_core", ["binary", "unicode", "digest", "binfmt"], "binfmt/elf_core"),
+       ("binfmt.formats", ["binary", "unicode", "digest", "binfmt"], "binfmt/formats"),
+       ("x64.forms", ["binary", "digest", "x64"], "x64/forms"),
+       ("x64.buffer", ["binary", "x64"], "x64/buffer"),
+       ("link.link", ["binary", "unicode", "digest", "binfmt", "link"], "link/link")]
   fun files libraries =
     let
       fun one "unit" = unit ()

@@ -1,0 +1,34 @@
+{
+ "signatures": {
+  "ELF_LINK": {
+   "doc": "A linker of x86-64 ELF objects into a dynamically linked, non-PIE\nexecutable (`ET_EXEC` at 0x400000): the native back end's linker\n(docs/plans/performance/ir-and-optimization.md, M12, D32 B, from E14's\nprototype), on `BinfmtElf` and `BinfmtAr`. It reads relocatable objects,\n`ar` archives (a member is pulled for each strong symbol still undefined,\nuntil none is), shared objects and GNU ld scripts; makes GOT slots, PLT\nstubs (`jmp *slot(%rip)`, bound at load: no lazy binding), `COPY`\nrelocations for the data a program reaches PC-relatively in a shared\nobject, symbol versions and local-exec TLS; and lays the sections out in\nfour segments (R, RX, R, RW). It does not make PIE, RELRO, `.eh_frame_hdr`\nor a symbol table, merge `SHF_MERGE` sections, or relax GOT loads.\n\nIt is pure: the caller reads the inputs and writes the result. It builds\nwith MLton and Poly/ML and assumes no more than a 31-bit int (R40, R41):\naddresses, values and addends are `IntInf.int`.\n\n**See also** `BINFMT_ELF`, `BINFMT_AR`\n\n",
+   "page": "sig/ELF_LINK.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of string",
+     "doc": "An input the linker cannot use, a symbol left undefined or defined\ntwice, a relocation it does not apply or that does not reach.\n\n",
+     "page": "sig/ELF_LINK.md#exn-error"
+    },
+    {
+     "kind": "type",
+     "name": "stats",
+     "spec": "type stats = {objects : int, members : int, sharedObjects : int, relocations : int, pltEntries : int,\n              gotSlots : int, copies : int, dynamicRelocations : int, outputBytes : int,\n              textBytes : int, relocationTypes : (string * int) list}",
+     "doc": "What one link made, counted.\n\nThe objects linked and of them the archive members, the shared objects\nneeded, the relocations applied, the PLT stubs, GOT slots, copies and\ndynamic relocations made, the size of the file and of `.text`, and the\ncount of each relocation type.\n\n",
+     "page": "sig/ELF_LINK.md#type-stats"
+    },
+    {
+     "kind": "val",
+     "name": "link",
+     "spec": "val link : {inputs : string list, libDirs : string list, interp : string, entry : string,\n            read : string -> Word8Vector.vector, exists : string -> bool} -> Word8Vector.vector * stats",
+     "doc": "`link {inputs, libDirs, interp, entry, read, exists}` links the inputs in order and returns the executable's bytes.\n\nAn input is a path or\n`-lNAME` (the file libNAME.so, else libNAME.a, in the first of `libDirs` that\nhas one); `read` gives a path's bytes and `exists` tells whether it can\nbe read. `interp` is the dynamic loader's path and `entry` the symbol\nthe program starts at.\n\n",
+     "page": "sig/ELF_LINK.md#val-link"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "ElfLink": "ELF_LINK"
+ }
+}

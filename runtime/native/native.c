@@ -322,7 +322,7 @@ typedef struct Options {
     size_t heap, gc_stress, heap_fill, heap_limit, equality_work, nursery, nursery_max;
     size_t stack;   /* --stack-size: 0, the default */
     int old_kind;
-    int stats, count, emulate_fork, checked, gc_verify, gc_compact, gc_stress_cycles, low_pause, nursery_max_set;
+    int stats, count, emulate_fork, checked, gc_verify, gc_compact, gc_stress_cycles, low_pause, nursery_max_set, nursery_set;
     int gc_stress_full, caf_mode, heap_stack;
     char *restore, *gc_log;
     size_t intinf_bits, intinf_memory;
@@ -388,7 +388,7 @@ static void options(const char *text, const char *where, Options *o) {
         else if (strcmp(w, "--gc-stress") == 0 && i + 1 < n && size_arg(words[i + 1], &o->gc_stress) && o->gc_stress > 0)
             i++;
         else if (strcmp(w, "--nursery") == 0 && i + 1 < n && size_arg(words[i + 1], &o->nursery))
-            i++;
+            i++, o->nursery_set = 1;
         else if (strcmp(w, "--nursery-max") == 0 && i + 1 < n && size_arg(words[i + 1], &o->nursery_max))
             i++, o->nursery_max_set = 1;
         else if (strcmp(w, "--gc") == 0 && i + 1 < n && (strcmp(words[i + 1], "throughput") == 0 || strcmp(words[i + 1], "low-pause") == 0)) {
@@ -426,7 +426,7 @@ static void options(const char *text, const char *where, Options *o) {
 static char *program_name;
 
 int main(int argc, char **argv) {
-    Options o = { .heap = 4u << 20, .heap_fill = 50, .nursery = (size_t)1 << 20, .nursery_max = (size_t)8 << 20, .old_kind = OLD_IMMIX };
+    Options o = { .heap = 4u << 20, .heap_fill = 50, .nursery = NURSERY_DEFAULT, .nursery_max = (size_t)8 << 20, .old_kind = OLD_IMMIX };
     int child = argc == 3 && strcmp(argv[0], "runevm") == 0 && strcmp(argv[1], "--resume") == 0;
     vm_same_program = same_program;
     options(rune_options, "runeopt --options", &o);
@@ -435,6 +435,7 @@ int main(int argc, char **argv) {
     const char *env = getenv("RUNEVM_OPTIONS");
     if (env) { options(env, "RUNEVM_OPTIONS", &o); unsetenv("RUNEVM_OPTIONS"); }
     if (o.low_pause && !o.nursery_max_set) o.nursery_max = 0;   /* the low-pause collector's nursery stays --nursery N */
+    if (o.low_pause && !o.nursery_set) o.nursery = NURSERY_LOW_PAUSE;   /* 1 MiB unless it is given */
     if (!child && !o.intinf_given && getenv("RUNEVM_INTINF") &&
         !vm_intinf_mode(getenv("RUNEVM_INTINF"), &o.intinf_mode)) {
         fputs("runevm: RUNEVM_INTINF must be auto, gmp or sml\n", stderr); return 2;

@@ -1207,17 +1207,18 @@ in `lib/language/haskell` and documented with that library: what it is
 applied, lazy `let` and `letrec`, and `case` the one place a value is
 forced), its text ([CORE_TEXT](lib/language/haskell/sig/CORE_TEXT.md)),
 its lint's rules ([CORE_LINT](lib/language/haskell/sig/CORE_LINT.md)), its
-interpreter ([CORE_INTERP](lib/language/haskell/sig/CORE_INTERP.md)), its
-units ([CORE_UNITS](lib/language/haskell/sig/CORE_UNITS.md)) and Core to
-Mid ([CORE_TO_MID](lib/language/haskell/sig/CORE_TO_MID.md)), which writes
-Mid's text, which rhc reads with `MidText.parse` and hands to
-`MidPipeline.midStage`. Its stages are `read` or `desugar` (Core,
-CoreLint at every level, and its text read back at level 3) and
-`coretomid` (Mid's text), names `--dump-after` takes as it takes Mid's
-passes'. What rhc's Mid has that SML's does not -- suspensions, `Case`
-from every match, a type variable applied and the arrows as type names, a
-forall in a dictionary's field and, for rank-N types, in a parameter's type
--- is in *Mid* and *Suspensions* above.
+interpreter ([CORE_INTERP](lib/language/haskell/sig/CORE_INTERP.md)) and
+its units ([CORE_UNITS](lib/language/haskell/sig/CORE_UNITS.md)). Core to
+Mid ([coretomid_sig.sml](../lib/language/haskell/coretomid_sig.sml)),
+which makes Mid's syntax and so is built with rhc, not with the library,
+hands Mid to `MidPipeline.midStage` as a value; Mid's text is for a dump,
+`--read-mid` and the lint's round trip. Its stages are `read` or
+`desugar` (Core, CoreLint at every level, and its text read back at level
+3) and `coretomid` (Mid, dumped as Mid's text), names `--dump-after` takes
+as it takes Mid's passes'. What rhc's Mid has that SML's does not --
+suspensions, `Case` from every match, a type variable applied and the
+arrows as type names, a forall in a dictionary's field and, for rank-N
+types, in a parameter's type -- is in *Mid* and *Suspensions* above.
 
 ## Matches
 

@@ -13,7 +13,7 @@ to. Its text, [`CoreText`](str/CoreText.md), is a contract between the front end
 it, and Core to Mid, which reads it: a program in it runs before there is a
 parser. [`CoreLint`](str/CoreLint.md) checks a program, [`CoreInterp`](str/CoreInterp.md) runs it, [`CorePrim`](str/CorePrim.md) is
 what it can do that is not Core, and [`CoreGen`](str/CoreGen.md) makes programs to test them
-with. [`CoreToMid`](str/CoreToMid.md) lowers a program to Mid's text, a lazy position a
+with. `CoreToMid` lowers a program to Mid's text, a lazy position a
 suspension and an evaluated one its value, which rhc gives to the passes of
 `lib/compiler` from Mid on. A program may be in units (M21): a unit takes a
 value of another by an import, `(import x TYPE)`, and a type by a copy of
@@ -111,7 +111,6 @@ The roadmaps are `docs/plans/language/haskell98.md` and `docs/plans/language/has
 | [`CORE_SIMPLIFY`](sig/CORE_SIMPLIFY.md) | The Core simplifier (the haskell98 roadmap's M23; D47, D48, D49): rhc's optimiser, on Core, at -O2; Mid's passes run below it unchanged (D47). |
 | [`CORE_STRICT`](sig/CORE_STRICT.md) | Strictness (the haskell98 roadmap's M24, D50's C): one backward analysis with signatures, and its result in Core's types. |
 | [`CORE_TEXT`](sig/CORE_TEXT.md) | Core as text, and back (the haskell98 roadmap, D2): the contract between the front end, which writes Core, and Core to Mid, which reads it. `show` prints a program for a dump (rhc --dump-after) or a test (tests/hs/core), and `parse` reads what it prints, so that print, read, print is the identity; rhc checks that at lint level 3. |
-| [`CORE_TO_MID`](sig/CORE_TO_MID.md) | Core to Mid (the haskell98 roadmap, M10): a Core program as a program of Mid's text, which rhc reads with Mid's own reader and gives to the passes from Mid on (MidPipeline), its list without expand. |
 | [`CORE_UNITS`](sig/CORE_UNITS.md) | Core in units (the haskell98 roadmap's M21): a program of several units, each a Core program that names what it takes of the others, a value by an import (`(import x TYPE)`) and a type by a copy of its declaration, joined into one program, which Core's interpreter runs and a compile whole takes. |
 | [`HS_AST`](sig/HS_AST.md) | The abstract syntax of Haskell 98, the Report's chapter 10, before names and fixity are resolved (the haskell98 roadmap's D28). |
 | [`HS_CHAR`](sig/HS_CHAR.md) | The classes of characters of the Haskell 98 Report's lexical syntax (chapter 2, section 9.2), by code point. |

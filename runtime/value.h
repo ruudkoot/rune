@@ -427,6 +427,11 @@ static inline int obj_has_env(const Obj *o) {
 /* A fresh closure becomes a suspension of the same fields, in place
    (thunk_make): the kind rewritten beside the collector's bits. */
 static inline void obj_become_thunk(Obj *o) { o->kind = (uint8_t)((o->kind & OBJ_GC_BITS) | K_THUNK); }
+/* An array that nothing else holds becomes the vector of its fields, in
+   place (array_freeze, which Vector.tabulate makes its vector with): the
+   kind rewritten beside the collector's bits. The two are laid out alike,
+   and the fields were written through the barrier while it was an array. */
+static inline void obj_freeze(Obj *o) { o->kind = (uint8_t)((o->kind & OBJ_GC_BITS) | K_TUPLE); }
 /* A suspension goes under evaluation (BLACKHOLE): a header write. What it
    held is let go; while the low-pause collector's cycle marks, the caller
    shades it first, as a store over it would (vm_blackhole, runtime/vm.h). */

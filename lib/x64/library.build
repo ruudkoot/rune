@@ -1,0 +1,13 @@
+(* The x86-64 encoder and code buffer of the native back end
+   (docs/plans/performance/ir-and-optimization.md, M12, D32 B). The compiler
+   links it: it builds with MLton and Poly/ML and assumes no more than a
+   31-bit int (R40, R41). *)
+requires binary end
+exports (signature X64, structure X64,
+         signature X64_BUFFER, structure X64Buffer)
+annotate "demand" in
+  x64_sig.sml
+  x64.sml
+  x64_buffer_sig.sml
+  x64_buffer.sml
+end

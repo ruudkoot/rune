@@ -180,7 +180,7 @@ tested at 2 MiB.
 
 It has three spaces:
 
-* **The nursery,** 1 to 8 MiB as the heap's room allows, where every
+* **The nursery,** 4 to 8 MiB as the heap's room allows, where every
   object but a large one is made.
   Allocation is a bump of a pointer in it, in the VM's C and in line in
   compiled code.
@@ -197,13 +197,15 @@ the program's code are not in the heap.
 * The heap's first size is 4 MiB, and `runevm --heap-size N` sets it (at
   least 4096 bytes).
 * `runevm --nursery N` sets the nursery's first size and its least (at
-  least 4096 bytes, 1 MiB by default), and `--nursery-max N` its most (8
-  MiB by default): after every full collection the nursery is half of the
+  least 4096 bytes, 4 MiB by default: E3's, which ran nofib's programs in
+  0.88 of the cycles of 1 MiB, the default before, and the bootstrap in
+  0.90; the ir-and-optimization roadmap's M10, D40 B), and `--nursery-max
+  N` its most (8 MiB by default): after every full collection the nursery is half of the
   room the heap has left, within the two, so that a program whose
   short-lived data is large has a nursery large enough not to promote it
   (`--nursery-max 0` keeps it at its first size, as `--gc low-pause` does
-  unless `--nursery-max` is given: a minor collection's pause is in
-  proportion to the nursery). Its size follows the
+  unless `--nursery-max` is given, at 1 MiB unless `--nursery` is: a
+  minor collection's pause is in proportion to the nursery). Its size follows the
   heap's, so the same run makes the same nurseries. A nursery smaller than
   32 KiB takes objects of a quarter of its size and more to the
   large-object space. `--nursery 0`

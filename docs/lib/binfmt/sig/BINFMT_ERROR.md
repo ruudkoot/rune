@@ -151,7 +151,7 @@ val toString : detail -> string
 
 ## See also
 
-[`BINFMT_LIMITS`](../sig/BINFMT_LIMITS.md), [`BINFMT_OBJ`](../sig/BINFMT_OBJ.md)
+[`BINFMT_LIMITS`](../sig/BINFMT_LIMITS.md), `BINFMT_OBJ`
 
 ---
 

@@ -19,6 +19,8 @@
 - `zeroRate` (val): [YIELD_CURVE](../finance/sig/YIELD_CURVE.md#val-zerorate) (`finance`)
 - `zeroRateAtTime` (val): [YIELD_CURVE](../finance/sig/YIELD_CURVE.md#val-zerorateattime) (`finance`)
 - `ZeroRtt` (con): [QUIC_PACKET](../quic/sig/QUIC_PACKET.md#con-zerortt) (`quic`)
+- `Zeros` (con): [X64_BUFFER](../x64/sig/X64_BUFFER.md#con-zeros) (`x64`)
+- `zeros` (val): [X64_BUFFER](../x64/sig/X64_BUFFER.md#val-zeros) (`x64`)
 - `zeroTime` (val): [TIME](../basis/sig/TIME.md#val-zerotime) (`basis`)
 - `zeroVec` (val): [GEOM2D](../geom2d/sig/GEOM2D.md#val-zerovec) (`geom2d`)
 - `zeroVec3` (val): [GEOM3D](../geom3d/sig/GEOM3D.md#val-zerovec3) (`geom3d`)

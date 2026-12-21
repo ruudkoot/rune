@@ -100,6 +100,14 @@ struct
     if len <= 0 orelse s < 0 orelse s >= Word8Vector.length v then Word8Vector.fromList []
     else Word8VectorSlice.vector (Word8VectorSlice.slice (v, s, SOME (Int.min (len, Word8Vector.length v - s))))
 
+  (* A 64-bit offset or size from the file as an int, clamped to
+     [-1, 2^30 - 1] so that no host's int overflows; subVec clamps it to the
+     bytes there are. *)
+  fun clampInt (n : IntInf.int) : int =
+    if IntInf.> (n, IntInf.fromInt 0x3FFFFFFF) then 0x3FFFFFFF
+    else if IntInf.< (n, IntInf.fromInt ~1) then ~1
+    else IntInf.toInt n
+
   fun readCString (v, off) =
     let val n = Word8Vector.length v
         fun find i = if i >= n orelse Word8Vector.sub (v, i) = 0w0 then i else find (i + 1)
@@ -255,7 +263,7 @@ struct
                              Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, so + 48)), 0),
                              Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, so + 52)), 0),
                              Binary.getU32 ord (v, so + 56))
-                        val sDat = if fO > 0 andalso IntInf.> (sz, IntInf.fromInt 0) andalso fO < n then subVec (v, fO, IntInf.toInt sz) else Word8Vector.fromList []
+                        val sDat = if fO > 0 andalso IntInf.> (sz, IntInf.fromInt 0) andalso fO < n then subVec (v, fO, clampInt sz) else Word8Vector.fromList []
                         val sec : section = {index = idx, sectName = sNm, segName = sgNm, addr = ad, size = sz, offset = fO, alignLog2 = al, flags = fl, data = sDat, relocations = []}
                       in (sec, (idx, relO, nRel)) end)
                   val seg : segment = {segName = segName, vmAddr = vmA, vmSize = vmS, fileOff = fOff, fileSize = fSz, maxProt = maxP, initProt = initP, flags = sFl, sections = List.map #1 secsAndRel}
@@ -389,7 +397,7 @@ struct
           val (fOff, fSz, al) =
             if is64 then (Binary.getU64BE (v, o1 + 8), Binary.getU64BE (v, o1 + 16), Option.getOpt (Binary.u32ToInt (Binary.getU32BE (v, o1 + 24)), 12))
             else (Word32.toLargeInt (Binary.getU32BE (v, o1 + 8)), Word32.toLargeInt (Binary.getU32BE (v, o1 + 12)), Option.getOpt (Binary.u32ToInt (Binary.getU32BE (v, o1 + 16)), 12))
-          val dat = subVec (v, IntInf.toInt fOff, IntInf.toInt fSz)
+          val dat = subVec (v, clampInt fOff, clampInt fSz)
         in {cpuType = ct, cpuSubType = cst, arch = cpuTypeToArch ct, offset = fOff, size = fSz, alignLog2 = al, data = dat} end)
     end
 
@@ -400,7 +408,8 @@ struct
 
   (* ---- Mach-O 64-bit Relocatable Object Writer ---- *)
 
-  fun encodeObject64 {arch, sections, symbols, relocations} : Word8Vector.vector =
+  fun encodeObject64 {arch, sections : obj_section_spec list, symbols : obj_symbol_spec list, relocations : obj_reloc_spec list}
+      : Word8Vector.vector =
     let
       val (cpuType, cpuSubType) = archToCpuType arch
       val nSecs = length sections

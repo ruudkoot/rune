@@ -1,8 +1,8 @@
 (* Core, rhc's typed lazy intermediate language (D2; the roadmap's M8), in
    load order: its terms, its text, the interpreter's files, the families
    of primitives, its primitives, rhc's runtime written
-   in it, its check, its interpreter, a generator of its programs (D55)
-   and Core to Mid. *)
+   in it, its check, its interpreter and a generator of its programs (D55).
+   Core to Mid, which makes Mid, is coretomid.build, rhc's. *)
 files
   core_sig.sml
   core.sml
@@ -28,6 +28,4 @@ files
   coreinterp.sml
   coregen_sig.sml
   coregen.sml
-  coretomid_sig.sml
-  coretomid.sml
 end
