@@ -160,6 +160,32 @@ The placement, by E4's measurements and the milestone's:
   allocated without `once` and `results`; 30% more at tier 2),
   `psdes-random` (44%), `zebra` (51%), the dispatch programs of
   `tests/perf` (up to 17%).
+
+  Its inline size of 12 nodes was measured again with `equality`'s
+  budget in place (the owner's word of 2026-12-21), each size with
+  `-O1`'s other limits, against 12: the compile and the code of the
+  compiler's compile of itself, and the compiler so made compiling
+  itself at tier 2; geometric means of tier 2's instructions, leaving out
+  the programs whose run is mostly the JIT's compile (below); `extra` is
+  E4's programs of `equality`, `life`, `zebra`, `matrix-multiply` and
+  `boyer`:
+
+  | Inline size | The compiler: compile, code, tier 2 | MLton's: compile, code, tier 2 | `tests/perf`: tier 2 | `extra`: tier 2 | Over 1% worse at tier 2 |
+  |---|---|---|---|---|---|
+  | 8 | -3.6%, -7.4%, +1.1% | 0.997, 0.996, 1.016 | 1.010 | 1.067 | `vector32-concat` 24%, `matrix-multiply` 15%, `boyer` 8.4%, `dispatch_word` 6.4%, `fxp` 5.7%, `array_sieve` 5.7%, `simple` 5.5%, `knuth-bendix` 4.3%, `zebra` 3.7%, `nucleic` 3.6%, and five by 1.4% to 2.5% |
+  | 10 | -1.9%, -4.2%, +3.5% | 0.998, 0.990, 1.008 | 1.001 | 1.000 | `vector32-concat` 24%, `fxp` 5.8%, `tensor` 2.2% |
+  | 14 | +1.6%, +3.0%, +2.7% | 1.003, 1.023, 0.998 | 1.005 | 0.992 | `knuth-bendix` 6.7%, `wc-input1` 4.7%, `wc-scanStream` 2.2%, `array_sieve` 1.2% |
+  | 16 | +2.9%, +5.4%, +2.8% | 1.006, 1.041, 0.996 | 1.006 | 0.992 | `knuth-bendix` 11%, `fxp` 1.3%, `array_sieve` 1.2% |
+  | 18 | +4.1%, +7.7%, +2.3% | 1.008, 1.049, 0.993 | 0.996 | 0.992 | `knuth-bendix` 11%, `hash_mod` 3.2%, `vliw` 2.5%, `fxp` 1.7%, `simple` 1.2% |
+  | 20 | +4.8%, +9.0%, +2.4% | 1.009, 1.053, 0.987 | 0.996 | 0.992 | `knuth-bendix` 11%, `hash_mod` 3.2%, `vliw` 2.9%, `fxp` 1.8% |
+
+  A smaller size compiles cheaper and loses the run of MLton's programs
+  and of the compiler. A larger one gains up
+  to 1.3% of MLton's programs, 0.4% of `tests/perf` and 0.8% of `extra`,
+  and costs the compiler, Rune's largest program and the one it builds
+  itself with at `-O1`, 2.3% to 2.8% of its run, 1.6% to 4.8% of its
+  compile and 3.0% to 9.0% of its code, with `knuth-bendix` 7% to 11%
+  worse: 12 stays.
 * `-O2` adds the third round, inline-once and `results` with no rule but
   the whole program (the rule's variants were measured: on only for a
   function whose results every call takes apart, the same on the
@@ -173,6 +199,32 @@ The placement, by E4's measurements and the milestone's:
   It gains on 14 of MLton's programs by over 1% and 12 of `tests/perf`'s;
   it loses on `knuth-bendix` (2.6%) and on the compiler compiling itself
   (6.1%).
+
+  Its size was measured again as `-O1`'s was, each size with `-O2`'s
+  other limits, against `-O1`:
+
+  | Inline size | The compiler: compile, code, tier 2 | MLton's: compile, code, tier 2 | `tests/perf`: tier 2 | `extra`: tier 2 | Over 1% worse at tier 2 |
+  |---|---|---|---|---|---|
+  | 16 | +9.3%, +8.0%, +6.1% | 1.030, 0.957, 0.972 | 0.960 | 0.874 | `knuth-bendix` 2.6% |
+  | 18 | +11.0%, +11.5%, +5.8% | 1.037, 0.979, 0.970 | 0.963 | 0.874 | `knuth-bendix` 2.8%, `vliw` 2.2% |
+  | 20 | +12.2%, +13.4%, +5.7% | 1.045, 1.071, 0.972 | 0.963 | 0.875 | `lexgen` 19%, `vliw` 6.9%, `knuth-bendix` 4.0%, `fxp` 1.4% |
+  | 24 | +15.9%, +21.0%, +6.5% | 1.052, 1.090, 0.975 | 0.961 | 0.875 | `lexgen` 18%, `simple` 11%, `fxp` 6.9%, `vliw` 6.3%, `knuth-bendix` 4.8% |
+
+  The compiler's loss against `-O1`, about 6%, is inline-once's and
+  `results`' (above), at every size. 16 stays: of the 49 programs
+  (MLton's, `tests/perf`'s and `extra`'s, less the six of the JIT's
+  below) it loses on one by over 1% and gains on 23. 18 gains on 16 by
+  0.2% of MLton's programs and 0.3% of the compiler's run, with `extra`
+  the same, for 1.6% more of the compiler's compile and 3.2% of its
+  code; it loses `vliw` by 2.7% (1.1% fewer instructions in the VM, 21%
+  more code) and `tests/perf` by 0.3%, `hash_mod`'s 2.8% (the JIT's
+  compile of 9% more code, its count in the VM the same; its run is 28%
+  the JIT's compile).
+
+  The size of a group called once that inline-once takes, four times
+  the inline size (`groupOnceSize`), follows the size: held at 64 at a
+  size of 18, it made the same code of every program measured, and of
+  the compiler 0.02% less.
 * `-O3` is, for now, `-O2`: the size of a function it inlines is
   provisional, `-O2`'s 16 nodes, and is to be tuned again as the
   milestones after this one (M3 to M9) give `-O3` passes of its own (the
@@ -195,7 +247,31 @@ The placement, by E4's measurements and the milestone's:
   `dispatch_wide`'s loss is the JIT's: from 18 nodes its code is 54%
   larger, in a run of 168,000 instructions in the VM, which inlining
   changes by 0.1%. A growth of 200% or a `specialiseSize` of 128, with a
-  size of 24 or 48, lost more (M2).
+  size of 24 or 48, lost more (M2). Without the programs whose run is
+  mostly the JIT's compile (below), measured again with `equality`'s
+  budget, `tests/perf` at 18, 20 and 24 is still 1.003, 1.003 and 1.001
+  of `-O2`'s (`hash_mod` 2.8%, 2.8% and 1.9% worse) and MLton's
+  programs 0.998, 1.000 and 1.003: `-O3` keeps `-O2`'s 16.
+
+A program whose run at tier 2 is mostly the JIT's compile decides no
+level's inline size (the owner's word of 2026-12-21): the size changes
+the code the JIT compiles more than the run it compiles it for. Its
+share is the instructions under `jit_compile_tier`, inclusive, over the
+run's, counted by callgrind (`--smc-check=all`) at `--jit=all
+--jit-tier=2` with the program compiled at `-O1`; at a half or more, the
+program is left out of the geometric means and of the losers above, and
+reported apart. Six are: MLton's `pidigits` (52%) and `tests/perf`'s
+`dispatch_wide` (72%), `intinf_fact` (65%), `dispatch_sparse` (64%),
+`real_nbody` (64%) and `list_ops` (50%); the rest of `tests/perf` is at
+18% to 49%, MLton's at 22% (`fxp`) and less (those of over 2 billion
+instructions, too long for callgrind, under 3% by the size of their
+code). Apart, against `-O1` at 12: `dispatch_wide` is 19% better at 8
+and 38% to 40% worse from 18, at either level; `pidigits` 3.3% worse at
+14 and 5.7% from 16 at `-O1`, and 7.7% better at `-O2`'s 16 and 18 and
+6.8% and 7.5% worse at its 20 and 24; `intinf_fact` 2.3% better at 8 and
+10, and 11% worse at `-O2`'s 24; `dispatch_sparse`, `list_ops` and
+`real_nbody` within 2% at `-O1`, and 1.2% to 5.0% better at `-O2`, at
+every size.
 
 Where a level gains in the VM's count and loses at tier 2, the
 collector is most of the difference: inlining leaves more of the heap
