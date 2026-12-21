@@ -1,6 +1,6 @@
 # Index: R (ra-rd)
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pi](pa-pi.md) [pj-pz](pj-pz.md) [q](q.md) **ra-rd** [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-ss](sf-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pi](pa-pi.md) [pj-pz](pj-pz.md) [q](q.md) **ra-rd** [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-ss](sf-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `R` (con): [BIDI](../unicode/sig/BIDI.md#con-r) (`unicode`)
 - `R1` (con): [STATS](../math/sig/STATS.md#con-r1) (`math`)
@@ -44,6 +44,7 @@
 - `raiseNonContinuable` (val): [SCM_CONTROL](../language/scheme/sig/SCM_CONTROL.md#val-raisenoncontinuable) (`language/scheme`)
 - `raisers` (val): [HS_DS_CORE](../language/haskell/sig/HS_DS_CORE.md#val-raisers) (`language/haskell`)
 - `raises` (val): [EXPECT](../test/unit/sig/EXPECT.md#val-raises) (`test/unit`)
+- `ramachandran` (val): [CHEM_BIO](../chem/sig/CHEM_BIO.md#val-ramachandran) (`chem`)
 - `ramp` (val): [COLOR_PALETTE](../color/sig/COLOR_PALETTE.md#val-ramp) (`color`)
 - `randInt` (val): [TENSOR](../tensor/sig/TENSOR.md#val-randint) (`tensor`)
 - `randNormal` (val): [TENSOR](../tensor/sig/TENSOR.md#val-randnormal) (`tensor`)
@@ -182,7 +183,7 @@
 - `RD` (con): [PRIM_IO](../basis/sig/PRIM_IO.md#con-rd) (`basis`)
 - `RDelText` (con): [OOXML_DOCX](../ooxml/sig/OOXML_DOCX.md#con-rdeltext) (`ooxml`)
 - `Rdf` (con): [RDF_REASON](../rdf/sig/RDF_REASON.md#con-rdf) (`rdf`)
-- `rdf` (val): [RDF_VOCAB](../rdf/sig/RDF_VOCAB.md#val-rdf) (`rdf`)
+- `rdf` (val): [CHEM_CRYSTAL](../chem/sig/CHEM_CRYSTAL.md#val-rdf) (`chem`), [RDF_VOCAB](../rdf/sig/RDF_VOCAB.md#val-rdf) (`rdf`)
 - `rdf11Options` (val): [RDF_NTRIPLES](../rdf/sig/RDF_NTRIPLES.md#val-rdf11options) (`rdf`)
 - `rdf11ParseOptions` (val): [RDF_TURTLE](../rdf/sig/RDF_TURTLE.md#val-rdf11parseoptions) (`rdf`), [RDF_XML](../rdf/sig/RDF_XML.md#val-rdf11parseoptions) (`rdf`)
 - `Rdf1_1` (con): [RDF_TERM](../rdf/sig/RDF_TERM.md#con-rdf1_1) (`rdf`)
@@ -293,6 +294,8 @@
 - `RdfXml.G` (str): [`rdf`](../rdf/str/RdfGraph.md)
 - `RdfXml.T` (str): [`rdf`](../rdf/str/RdfTerm.md)
 - `rdfXmlLiteral` (val): [RDF_VOCAB](../rdf/sig/RDF_VOCAB.md#val-rdfxmlliteral) (`rdf`)
+- `rdkitLight` (val): [CHEM_DRAW_THEME](../chem-draw/sig/CHEM_DRAW_THEME.md#val-rdkitlight) (`chem/draw`)
+- `rdkitPath` (val): [CHEM_FINGERPRINT](../chem/sig/CHEM_FINGERPRINT.md#val-rdkitpath) (`chem`)
 - `rdn` (type): [PKI_NAME](../pki/sig/PKI_NAME.md#type-rdn) (`pki`)
 - `RDrawing` (con): [OOXML_DOCX](../ooxml/sig/OOXML_DOCX.md#con-rdrawing) (`ooxml`)
 

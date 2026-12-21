@@ -219,13 +219,168 @@ struct
              andalso flowOk)
         end)
 
+  (* 6. Minimum Cycle Basis & Relevant Cycles invariants + permutation invariance *)
+  fun canonicalizeNodes (ns : int list) : int list =
+    let
+      val v = Vector.fromList ns
+      val k = Vector.length v
+      fun findMin (i, bestI, bestV) =
+        if i >= k then bestI
+        else
+          let val x = Vector.sub (v, i)
+          in if x < bestV then findMin (i + 1, i, x) else findMin (i + 1, bestI, bestV)
+          end
+      val minIdx = findMin (1, 0, Vector.sub (v, 0))
+      val prevIdx = (minIdx + k - 1) mod k
+      val nextIdx = (minIdx + 1) mod k
+    in
+      if Vector.sub (v, nextIdx) <= Vector.sub (v, prevIdx) then
+        List.tabulate (k, fn t => Vector.sub (v, (minIdx + t) mod k))
+      else
+        List.tabulate (k, fn t => Vector.sub (v, (minIdx + k - t) mod k))
+    end
+
+  fun cmpNodeCycles (a : int list, b : int list) : order =
+    case Int.compare (length a, length b) of
+      EQUAL => List.collate Int.compare (a, b)
+    | ol => ol
+
+  fun verifySimpleCycle (vw : GraphCsr.view, cyc : GraphStruct.cycle) : bool =
+    let
+      val ns = #nodes cyc
+      val es = #edges cyc
+      val k = length ns
+    in
+      k >= 3 andalso length es = k
+      andalso length (ListSort.sortUnique Int.compare ns) = k
+      andalso length (ListSort.sortUnique Int.compare es) = k
+      andalso (let val minN = List.foldl Int.min (hd ns) (tl ns)
+               in hd ns = minN andalso List.nth (ns, 1) < List.last ns end)
+      andalso List.all (fn idx =>
+        let
+          val u = List.nth (ns, idx)
+          val v = List.nth (ns, (idx + 1) mod k)
+          val e = List.nth (es, idx)
+          val (a, b) = GraphCsr.viewEdgeEndpoints (vw, e)
+        in
+          (a = u andalso b = v) orelse (a = v andalso b = u)
+        end) (List.tabulate (k, fn i => i))
+    end
+
+  fun gf2Indep (m : int, cycles : GraphStruct.cycle list) : bool =
+    let
+      val pivots = Array.array (m, NONE)
+      fun ins (cyc : GraphStruct.cycle) =
+        let
+          val row = Array.array (m, false)
+          val () = List.app (fn e => Array.update (row, e, not (Array.sub (row, e)))) (#edges cyc)
+          fun red col =
+            if col >= m then false
+            else if not (Array.sub (row, col)) then red (col + 1)
+            else
+              case Array.sub (pivots, col) of
+                SOME p =>
+                  (let fun lp j = if j >= m then () else (Array.update (row, j, Array.sub (row, j) <> Array.sub (p, j)); lp (j + 1))
+                   in lp col end;
+                   red (col + 1))
+              | NONE => (Array.update (pivots, col, SOME row); true)
+        in
+          red 0
+        end
+    in
+      List.all ins cycles
+    end
+
+  fun propMcbAndRelevantCycles () =
+    Prop.forAllGen (Gen.pair (randomUndirGraph 10, seedGen), showG)
+      (fn (g, s) =>
+        let
+          val n = GraphCsr.nodeCount g
+          val m = GraphCsr.edgeCount g
+          val vw = GraphCsr.fullView g
+          val wcc = GraphTraverse.wcc vw
+          val expRank = m - n + #count wcc
+
+          val mcb = GraphStruct.minimumCycleBasis vw
+          val rel = GraphStruct.relevantCycles vw
+
+          val mcbTotalLen = List.foldl (fn (c, acc) => length (#nodes c) + acc) 0 (#cycles mcb)
+          (* Compare against a spanning-forest fundamental cycle basis *)
+          val treeArr = Array.array (m, false)
+          val mst = GraphPath.mstKruskal vw
+          val () = List.app (fn e => Array.update (treeArr, e, true)) (#edges mst)
+          val fundBound =
+            let
+              val adj = Array.array (n, [])
+              val () = List.app (fn e =>
+                if Array.sub (treeArr, e) then
+                  let val (u, v) = GraphCsr.edgeEndpoints (g, e)
+                  in Array.update (adj, u, v :: Array.sub (adj, u));
+                     Array.update (adj, v, u :: Array.sub (adj, v))
+                  end
+                else ()) (List.tabulate (m, fn i => i))
+              fun treeDist (u0, v0) =
+                let
+                  val d = Array.array (n, ~1)
+                  val q = DynArray.new (n, 0)
+                  val () = Array.update (d, u0, 0)
+                  val () = DynArray.push (q, u0)
+                  fun bfs i =
+                    if i >= DynArray.length q then ()
+                    else
+                      let val u = DynArray.sub (q, i)
+                      in
+                        List.app (fn w =>
+                          if Array.sub (d, w) < 0 then
+                            (Array.update (d, w, Array.sub (d, u) + 1); DynArray.push (q, w))
+                          else ()) (Array.sub (adj, u));
+                        bfs (i + 1)
+                      end
+                in
+                  bfs 0;
+                  Array.sub (d, v0)
+                end
+              fun sumFund (e, acc) =
+                if Array.sub (treeArr, e) then acc
+                else let val (u, v) = GraphCsr.edgeEndpoints (g, e)
+                     in acc + treeDist (u, v) + 1 end
+            in
+              List.foldl sumFund 0 (List.tabulate (m, fn i => i))
+            end
+
+          val mcbNodes = List.map #nodes (#cycles mcb)
+          val relNodes = List.map #nodes (#cycles rel)
+          val mcbSubsetRel = List.all (fn ns => List.exists (fn rns => ns = rns) relNodes) mcbNodes
+
+          val perm = makePerm (n, s)
+          val gp = permuteCsr (g, perm)
+          val relP = GraphStruct.relevantCycles (GraphCsr.fullView gp)
+          val mappedRelNodes =
+            ListSort.sort cmpNodeCycles
+              (List.map (fn c => canonicalizeNodes (List.map (fn u => Vector.sub (perm, u)) (#nodes c))) (#cycles rel))
+          val relPNodes = ListSort.sort cmpNodeCycles (List.map #nodes (#cycles relP))
+        in
+          Prop.holds
+            (#rank mcb = expRank
+             andalso #mcbRank rel = expRank
+             andalso length (#cycles mcb) = expRank
+             andalso List.all (fn c => verifySimpleCycle (vw, c)) (#cycles mcb)
+             andalso List.all (fn c => verifySimpleCycle (vw, c)) (#cycles rel)
+             andalso gf2Indep (m, #cycles mcb)
+             andalso mcbTotalLen <= fundBound
+             andalso mcbSubsetRel
+             andalso #mcbRank relP = expRank
+             andalso mappedRelNodes = relPNodes)
+        end)
+
   val tests =
     Test.describe "graph/props"
       [Test.property "iso-and-nauty-perm-invariance" propIsoAndNautyPermInvariance,
        Test.property "exact-clique-and-coloring" propExactCliqueAndColoring,
        Test.property "exact-min-fas" propExactMinFas,
        Test.property "generator-invariants" propGeneratorInvariants,
-       Test.property "mst-and-flow-consistency" propMstAndFlow]
+       Test.property "mst-and-flow-consistency" propMstAndFlow,
+       Test.property "mcb-and-relevant-cycles" propMcbAndRelevantCycles]
 end
 
 structure GraphPropsMain =

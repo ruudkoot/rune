@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 23 of 23 entries documented |
+| Documentation | 25 of 25 entries documented |
 | Tests | not listed |
 | Source | [lib/math/linalg\_sig.sml](../../../../lib/math/linalg_sig.sml) |
 
@@ -22,8 +22,8 @@ structure LinAlg :> LIN_ALG
 | [`LinAlg`](../str/LinAlg.md) |  | [lib/math/linalg.sml](../../../../lib/math/linalg.sml) |
 
 Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR,
-2x2 SVD, general symmetric Jacobi eigensolver, PSD factor, and Thomas
-tridiagonal solver.
+2x2/3x3 SVD and 3x3 determinant, general symmetric Jacobi eigensolver,
+PSD factor, and Thomas tridiagonal solver.
 
 ## Interface
 
@@ -56,6 +56,8 @@ sig
     <a href="#fld-svd2x2.s2">s2</a> : real,
     <a href="#fld-svd2x2.vt">vt</a> : real * real * real * real
   }
+  val <a href="#val-det3x3">det3x3</a> : (real * real * real) * (real * real * real) * (real * real * real) -&gt; real
+  val <a href="#val-svd3x3">svd3x3</a> : mat -&gt; {<a href="#fld-svd3x3.u">u</a> : mat, <a href="#fld-svd3x3.s">s</a> : real * real * real, <a href="#fld-svd3x3.vt">vt</a> : mat}
   val <a href="#val-choleskyfactor">choleskyFactor</a> : mat -&gt; mat
   val <a href="#val-qrfactor">qrFactor</a> : mat -&gt; {<a href="#fld-qrfactor.q">q</a> : mat, <a href="#fld-qrfactor.r">r</a> : mat}
   val <a href="#val-psdlowerfactor">psdLowerFactor</a> : mat -&gt; mat
@@ -251,6 +253,38 @@ val svd2x2 : (real * real * real * real) -> {
 | <a name="fld-svd2x2.s1"></a>`s1` | `real` |  |
 | <a name="fld-svd2x2.s2"></a>`s2` | `real` |  |
 | <a name="fld-svd2x2.vt"></a>`vt` | `real * real * real * real` |  |
+
+### <a name="val-det3x3"></a>`det3x3`
+
+```sml
+val det3x3 : (real * real * real) * (real * real * real) * (real * real * real) -> real
+```
+
+`det3x3 (r0, r1, r2)` returns the determinant of the 3x3 row-major matrix with rows `r0`, `r1`, and `r2`.
+
+**Example** `Real.abs (det3x3 ((1.0, 0.0, 0.0), (0.0, 2.0, 0.0), (0.0, 0.0, ~3.0)) + 6.0) < 1.0e~14`
+
+### <a name="val-svd3x3"></a>`svd3x3`
+
+```sml
+val svd3x3 : mat -> {u : mat, s : real * real * real, vt : mat}
+```
+
+`svd3x3 m` computes the singular value decomposition `U * diag(s1, s2, s3) * V^T` of a 3x3 matrix `m` with `s1 >= s2 >= s3 >= 0`.
+
+Returns orthogonal 3x3 matrices `u` and `vt` and descending singular values `s = (s1, s2, s3)`.
+
+**Raises** [`DimensionMismatch`](#exn-dimensionmismatch) if `rows m <> 3` or `cols m <> 3`.
+
+**Raises** [`SingularMatrix`](#exn-singularmatrix) if `m` contains non-finite entries.
+
+**Example** `let val {s = (s1, s2, s3), ...} = svd3x3 (fromRows (Vector.fromList [Vector.fromList [3.0, 0.0, 0.0], Vector.fromList [0.0, ~2.0, 0.0], Vector.fromList [0.0, 0.0, 1.0]])) in Real.abs (s1 - 3.0) < 1.0e~14 andalso Real.abs (s2 - 2.0) < 1.0e~14 andalso Real.abs (s3 - 1.0) < 1.0e~14 end`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-svd3x3.u"></a>`u` | `mat` |  |
+| <a name="fld-svd3x3.s"></a>`s` | `real * real * real` |  |
+| <a name="fld-svd3x3.vt"></a>`vt` | `mat` |  |
 
 ### <a name="val-choleskyfactor"></a>`choleskyFactor`
 

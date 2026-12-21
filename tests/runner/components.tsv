@@ -328,6 +328,14 @@ lib/source/*	source
 tests/lib/source/*	source
 lib/checksum/*	checksum
 tests/lib/checksum/*	checksum
+lib/chem/draw/*	chem/draw
+tests/lib/chem/draw/*	chem/draw
+lib/chem/*	chem
+tests/lib/chem/*	chem
+examples/chem/*	chem
+tests/runner/chem*	chem
+tests/runner/cdk_bridge/*	chem
+tests/repl/library_chem*	chem
 lib/io/*	io
 tests/lib/io/*	io
 tests/runner/io*	io

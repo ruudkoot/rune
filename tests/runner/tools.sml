@@ -979,7 +979,8 @@ struct
     ("lib-graphio-bomb-bound", "graphio", false, ["collections", "unicode", "source", "io", "xml", "json", "csv", "pretty", "graph", "graphio"], "tests/runner/graphio-bomb-bound.sml"),
     ("lib-graphviz-bomb-bound", "graphviz", false, ["collections", "random", "color", "geom2d", "geom3d", "math", "font", "image", "draw", "viz", "graph", "graphviz"], "tests/runner/graphviz-bomb-bound.sml"),
     ("lib-astro-bomb-bound", "astro", false, ["collections", "binary", "unicode", "io", "compress", "checksum", "pretty", "json", "xml", "calendar", "math", "random", "astro"], "tests/runner/astro-bomb-bound.sml"),
-    ("lib-bio-bomb-bound", "bio", false, ["binary", "collections", "unicode", "checksum", "digest", "compress", "io", "math", "random", "pretty", "json", "xml", "bio"], "tests/runner/bio-bomb-bound.sml")
+    ("lib-bio-bomb-bound", "bio", false, ["binary", "collections", "unicode", "checksum", "digest", "compress", "io", "math", "random", "pretty", "json", "xml", "bio"], "tests/runner/bio-bomb-bound.sml"),
+    ("lib-chem-bomb-bound", "chem", false, ["collections", "binary", "io", "compress", "geom3d", "chem"], "tests/runner/chem-bomb-bound.sml")
   ]
 
   fun runBound (key, lib, isStream, libs, src) =
@@ -2466,7 +2467,7 @@ struct
      library and those it uses, 2 to 45 s each to compile and run under that
      load. In two parts, sgml's, svg's and pdf's heaviest files fell in one,
      61 to 68 s *)
-  val examplesParts = [("svg", 3), ("pdf", 4), ("sgml", 3), ("finance", 2), ("font", 2)]
+  val examplesParts = [("svg", 3), ("pdf", 4), ("sgml", 3), ("finance", 2), ("font", 2), ("chem", 4), ("chem/draw", 2)]
 
   (* what of the libraries it requires a library's examples use, which a
      header does not show a client: the client names them (docs/build.md, A
@@ -2600,6 +2601,8 @@ struct
     | "net" => ["net/addr", "collections"]
     | "net/sim" => ["net/addr", "net", "random"]
     | "html" => ["collections", "unicode", "encoding", "entities", "pretty", "xml", "uri", "css", "source", "io"]
+    | "chem" => ["collections", "unicode", "binary", "checksum", "digest", "random", "rational", "math", "graph", "geom2d", "geom3d", "pretty", "source", "io", "compress", "json", "xml"]
+    | "chem/draw" => ["collections", "color", "geom2d", "geom3d", "font", "image", "draw", "svg", "svg/draw", "viz", "chem"]
     | "test/property" => ["random"]
     | "test/property/basis" => ["random", "test/property"]
     | "test/unit" => ["collections", "test/property"]
@@ -2636,7 +2639,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "graphviz", "finance", "logic", "graph", "dot", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "realinf", "tensor", "tensor/io", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html", "astro", "astro/plot", "astro/relation", "bio", "bio/viz", "bio/graph", "bio/rel"]
+  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "graphviz", "finance", "logic", "graph", "dot", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "realinf", "tensor", "tensor/io", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html", "astro", "astro/plot", "astro/relation", "bio", "bio/viz", "bio/graph", "bio/rel", "chem", "chem/draw"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which

@@ -1,0 +1,7 @@
+name	kind	signature	realisations	status	origin	source
+CHEM_DEPICT	signature			required	declared	lib/chem/draw/chem_depict_sig.sml
+CHEM_DRAW3D	signature			required	declared	lib/chem/draw/chem_draw3d_sig.sml
+CHEM_DRAW_THEME	signature			required	declared	lib/chem/draw/chem_draw_theme_sig.sml
+ChemDepict	structure	CHEM_DEPICT		required	claimed	lib/chem/draw/chem_depict.sml
+ChemDraw3d	structure	CHEM_DRAW3D		required	claimed	lib/chem/draw/chem_draw3d.sml
+ChemDrawTheme	structure	CHEM_DRAW_THEME		required	claimed	lib/chem/draw/chem_draw_theme.sml

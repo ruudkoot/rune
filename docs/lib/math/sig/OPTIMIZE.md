@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 6 of 6 entries documented |
+| Documentation | 8 of 8 entries documented |
 | Tests | not listed |
 | Source | [lib/math/optimize\_sig.sml](../../../../lib/math/optimize_sig.sml) |
 
@@ -21,7 +21,8 @@ structure Optimize :> OPTIMIZE
 | --- | --- | --- |
 | [`Optimize`](../str/Optimize.md) |  | [lib/math/optimize.sml](../../../../lib/math/optimize.sml) |
 
-1D root-finding and unconstrained nonlinear optimization: Brent, Levenberg-Marquardt, and Nelder-Mead.
+1D root-finding and unconstrained nonlinear optimization: Brent, Levenberg-Marquardt,
+Nelder-Mead, L-BFGS, and Polak-Ribiere+ conjugate gradient.
 
 ## Interface
 
@@ -60,6 +61,22 @@ sig
     <a href="#fld-neldermead.step">step</a> : real vector,
     <a href="#fld-neldermead.tol">tol</a> : real,
     <a href="#fld-neldermead.maxiter">maxIter</a> : int
+  } -&gt; opt_result
+  val <a href="#val-lbfgs">lbfgs</a> : {
+    <a href="#fld-lbfgs.objective">objective</a> : real vector -&gt; real,
+    <a href="#fld-lbfgs.grad">grad</a> : real vector -&gt; real vector,
+    <a href="#fld-lbfgs.initial">initial</a> : real vector,
+    <a href="#fld-lbfgs.historysize">historySize</a> : int,
+    <a href="#fld-lbfgs.gradtol">gradTol</a> : real,
+    <a href="#fld-lbfgs.steptol">stepTol</a> : real,
+    <a href="#fld-lbfgs.maxiter">maxIter</a> : int
+  } -&gt; opt_result
+  val <a href="#val-conjugategradient">conjugateGradient</a> : {
+    <a href="#fld-conjugategradient.objective">objective</a> : real vector -&gt; real,
+    <a href="#fld-conjugategradient.grad">grad</a> : real vector -&gt; real vector,
+    <a href="#fld-conjugategradient.initial">initial</a> : real vector,
+    <a href="#fld-conjugategradient.gradtol">gradTol</a> : real,
+    <a href="#fld-conjugategradient.maxiter">maxIter</a> : int
   } -&gt; opt_result
 end
 </pre>
@@ -183,6 +200,66 @@ val nelderMead : {
 | <a name="fld-neldermead.step"></a>`step` | `real vector` |  |
 | <a name="fld-neldermead.tol"></a>`tol` | `real` |  |
 | <a name="fld-neldermead.maxiter"></a>`maxIter` | `int` |  |
+
+### <a name="val-lbfgs"></a>`lbfgs`
+
+```sml
+val lbfgs : {
+  objective : real vector -> real,
+  grad : real vector -> real vector,
+  initial : real vector,
+  historySize : int,
+  gradTol : real,
+  stepTol : real,
+  maxIter : int
+} -> opt_result
+```
+
+`lbfgs spec` minimizes `objective` via limited-memory BFGS with analytic gradients and strong Wolfe line search.
+
+Uses Nocedal-Wright two-loop recursion with `historySize` curvature pairs and stops when `||g||_inf <= gradTol` or `||s||_inf <= stepTol`.
+
+**Raises** [`OptimizationError`](#exn-optimizationerror) on invalid parameters, empty initial vector, or non-finite objective/gradient values.
+
+**Example** `#converged (Optimize.lbfgs {objective = fn v => let val x = Vector.sub (v, 0) - 2.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) - 2.0)], initial = Vector.fromList [0.0], historySize = 5, gradTol = 1.0e~10, stepTol = 1.0e~12, maxIter = 50})`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-lbfgs.objective"></a>`objective` | `real vector -> real` |  |
+| <a name="fld-lbfgs.grad"></a>`grad` | `real vector -> real vector` |  |
+| <a name="fld-lbfgs.initial"></a>`initial` | `real vector` |  |
+| <a name="fld-lbfgs.historysize"></a>`historySize` | `int` |  |
+| <a name="fld-lbfgs.gradtol"></a>`gradTol` | `real` |  |
+| <a name="fld-lbfgs.steptol"></a>`stepTol` | `real` |  |
+| <a name="fld-lbfgs.maxiter"></a>`maxIter` | `int` |  |
+
+### <a name="val-conjugategradient"></a>`conjugateGradient`
+
+```sml
+val conjugateGradient : {
+  objective : real vector -> real,
+  grad : real vector -> real vector,
+  initial : real vector,
+  gradTol : real,
+  maxIter : int
+} -> opt_result
+```
+
+`conjugateGradient spec` minimizes `objective` via Polak-Ribiere+ conjugate gradients and strong Wolfe line search.
+
+Applies automatic Powell orthogonality restarts and stops when `||g||_inf <= gradTol`.
+
+**Raises** [`OptimizationError`](#exn-optimizationerror) on invalid parameters, empty initial vector, or non-finite objective/gradient values.
+
+**Example** `#converged (Optimize.conjugateGradient {objective = fn v => let val x = Vector.sub (v, 0) + 1.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) + 1.0)], initial = Vector.fromList [3.0], gradTol = 1.0e~10, maxIter = 50})`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-conjugategradient.objective"></a>`objective` | `real vector -> real` |  |
+| <a name="fld-conjugategradient.grad"></a>`grad` | `real vector -> real vector` |  |
+| <a name="fld-conjugategradient.initial"></a>`initial` | `real vector` |  |
+| <a name="fld-conjugategradient.gradtol"></a>`gradTol` | `real` |  |
+| <a name="fld-conjugategradient.maxiter"></a>`maxIter` | `int` |  |
 
 ---
 

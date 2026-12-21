@@ -1,6 +1,6 @@
 (* Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR,
-   2x2 SVD, general symmetric Jacobi eigensolver, PSD factor, and Thomas
-   tridiagonal solver.
+   2x2/3x3 SVD and 3x3 determinant, general symmetric Jacobi eigensolver,
+   PSD factor, and Thomas tridiagonal solver.
 
    Area: Mathematics, time, and finance *)
 signature LIN_ALG =
@@ -96,6 +96,22 @@ sig
     s2 : real,
     vt : real * real * real * real
   }
+
+  (* `det3x3 (r0, r1, r2)` returns the determinant of the 3x3 row-major matrix with rows `r0`, `r1`, and `r2`.
+
+     Example: `Real.abs (det3x3 ((1.0, 0.0, 0.0), (0.0, 2.0, 0.0), (0.0, 0.0, ~3.0)) + 6.0) < 1.0e~14` *)
+  val det3x3 : (real * real * real) * (real * real * real) * (real * real * real) -> real
+
+  (* `svd3x3 m` computes the singular value decomposition `U * diag(s1, s2, s3) * V^T` of a 3x3 matrix `m` with `s1 >= s2 >= s3 >= 0`.
+
+     Returns orthogonal 3x3 matrices `u` and `vt` and descending singular values `s = (s1, s2, s3)`.
+
+     Raises: `DimensionMismatch` if `rows m <> 3` or `cols m <> 3`.
+
+     Raises: `SingularMatrix` if `m` contains non-finite entries.
+
+     Example: `let val {s = (s1, s2, s3), ...} = svd3x3 (fromRows (Vector.fromList [Vector.fromList [3.0, 0.0, 0.0], Vector.fromList [0.0, ~2.0, 0.0], Vector.fromList [0.0, 0.0, 1.0]])) in Real.abs (s1 - 3.0) < 1.0e~14 andalso Real.abs (s2 - 2.0) < 1.0e~14 andalso Real.abs (s3 - 1.0) < 1.0e~14 end` *)
+  val svd3x3 : mat -> {u : mat, s : real * real * real, vt : mat}
 
   (* `choleskyFactor a` computes lower-triangular `L` with `a = L * L^T` for symmetric positive-definite `a`.
 

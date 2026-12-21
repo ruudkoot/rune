@@ -1,3 +1,5 @@
 name	kind	signature	realisations	status	origin	source
 GEOM3D	signature			required	declared	lib/geom3d/geom3d_sig.sml
+GEOM3D_SPATIAL	signature			required	declared	lib/geom3d/geom3d_spatial_sig.sml
 Geom3d	structure	GEOM3D		required	claimed	lib/geom3d/geom3d.sml
+Geom3dSpatial	structure	GEOM3D_SPATIAL		required	claimed	lib/geom3d/geom3d_spatial.sml

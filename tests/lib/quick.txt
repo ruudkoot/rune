@@ -9,7 +9,8 @@
 # for compiling the library. Out for 5 s or more in either: bdd, exif, icc, image, jupyter, language/haskell, opentype,
 # pdf, realinf, sqlite, uri, zmtp (5.0 to 6.7 s the second time); and for no test under 5 s the first time: asn1,
 # compiler, dap, dot/viz, draw, fd, finance, graphio/viz, ini, jpeg, markdown, plot, png, sgml, terminal, test/runner, tiff, toy, xinclude,
-# xlink, xml, xpath, xproc, xquery, xsd, xslt, yaml.
+# xlink, xml, xpath, xproc, xquery, xsd, xslt, yaml; and later libraries with >= 5 s CPU (no test under 5 s):
+# chem (7.1 s CPU, chem/core_smiles_smarts), chem/draw (32.4 s CPU, chem/draw/depict_draw3d).
 #
 # TEST  (CPU s: first, second)
 binary/bench  (3.8, 4.0)

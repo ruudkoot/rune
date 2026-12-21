@@ -1,6 +1,6 @@
 # Index: K
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) **k** [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pi](pa-pi.md) [pj-pz](pj-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-ss](sf-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) **k** [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pi](pa-pi.md) [pj-pz](pj-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-ss](sf-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `K` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-k) (`language/haskell`)
 - `K33` (con): [GRAPH_PLANAR](../graph/sig/GRAPH_PLANAR.md#con-k33) (`graph`)
@@ -10,12 +10,17 @@
 - `K_PROC` (con): [POSIX_PROCESS](../basis/sig/POSIX_PROCESS.md#con-k_proc) (`basis`)
 - `K_REL` (sig): [`relation`](../relation/sig/K_REL.md)
 - `K_SAME_GROUP` (con): [POSIX_PROCESS](../basis/sig/POSIX_PROCESS.md#con-k_same_group) (`basis`)
+- `kabschAlign` (val): [GEOM3D](../geom3d/sig/GEOM3D.md#val-kabschalign) (`geom3d`)
+- `kabschRmsd` (val): [CHEM_GEOM3D](../chem/sig/CHEM_GEOM3D.md#val-kabschrmsd) (`chem`)
 - `kadabra_options` (type): [GRAPH_CENTRALITY](../graph/sig/GRAPH_CENTRALITY.md#type-kadabra_options) (`graph`)
 - `kadabra_result` (type): [GRAPH_CENTRALITY](../graph/sig/GRAPH_CENTRALITY.md#type-kadabra_result) (`graph`)
 - `kaimingNormal` (val): [TENSOR](../tensor/sig/TENSOR.md#val-kaimingnormal) (`tensor`)
 - `kaimingUniform` (val): [TENSOR](../tensor/sig/TENSOR.md#val-kaiminguniform) (`tensor`)
 - `KaiserSinc` (con): [AUDIO_RESAMPLE](../audio/sig/AUDIO_RESAMPLE.md#con-kaisersinc) (`audio`)
 - `KamadaKawai` (con): [GRAPH_FORCE](../graphviz/sig/GRAPH_FORCE.md#con-kamadakawai) (`graphviz`)
+- `kappa1` (val): [CHEM_DESCRIPTOR](../chem/sig/CHEM_DESCRIPTOR.md#val-kappa1) (`chem`)
+- `kappa2` (val): [CHEM_DESCRIPTOR](../chem/sig/CHEM_DESCRIPTOR.md#val-kappa2) (`chem`)
+- `kappa3` (val): [CHEM_DESCRIPTOR](../chem/sig/CHEM_DESCRIPTOR.md#val-kappa3) (`chem`)
 - `karlin_altschul` (type): [BIO_ALIGN](../bio/sig/BIO_ALIGN.md#type-karlin_altschul) (`bio`)
 - `karlinAltschul` (val): [BIO_ALIGN](../bio/sig/BIO_ALIGN.md#val-karlinaltschul) (`bio`)
 - `KastenYoung1989` (con): [ASTRO_SPEC](../astro/sig/ASTRO_SPEC.md#con-kastenyoung1989) (`astro`)
@@ -59,6 +64,7 @@
 - `KeepLastSection` (con): [INI_CONFIG](../ini/sig/INI_CONFIG.md#con-keeplastsection) (`ini`)
 - `KeepRaw` (con): [ARJ_EDITOR](../arj/sig/ARJ_EDITOR.md#con-keepraw) (`arj`), [LHA_EDITOR](../lha/sig/LHA_EDITOR.md#con-keepraw) (`lha`), [SEVEN_ZIP_EDITOR](../7z/sig/SEVEN_ZIP_EDITOR.md#con-keepraw) (`7z`), [TAR_EDITOR](../tar/sig/TAR_EDITOR.md#con-keepraw) (`tar`), [ZIP_EDITOR](../zip/sig/ZIP_EDITOR.md#con-keepraw) (`zip`)
 - `keepRaw` (val): [LINE_EDIT](../terminal/sig/LINE_EDIT.md#val-keepraw) (`terminal`)
+- `kekulize` (val): [CHEM_PERCEIVE](../chem/sig/CHEM_PERCEIVE.md#val-kekulize) (`chem`)
 - `kepler_elements` (type): [ASTRO_ORBIT](../astro/sig/ASTRO_ORBIT.md#type-kepler_elements) (`astro`)
 - `keplerToEquinoctial` (val): [ASTRO_ORBIT](../astro/sig/ASTRO_ORBIT.md#val-keplertoequinoctial) (`astro`)
 - `keplerToState` (val): [ASTRO_ORBIT](../astro/sig/ASTRO_ORBIT.md#val-keplertostate) (`astro`)

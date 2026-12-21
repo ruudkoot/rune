@@ -8,14 +8,14 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`COMPLEX`](sig/COMPLEX.md) | 38 | 38 | 100% | 34 | 34 |
 | [`DIST`](sig/DIST.md) | 9 | 9 | 100% | 7 | 7 |
-| [`LIN_ALG`](sig/LIN_ALG.md) | 23 | 23 | 100% | 20 | 20 |
+| [`LIN_ALG`](sig/LIN_ALG.md) | 25 | 25 | 100% | 22 | 22 |
 | [`ODE`](sig/ODE.md) | 6 | 6 | 100% | 1 | 1 |
-| [`OPTIMIZE`](sig/OPTIMIZE.md) | 6 | 6 | 100% | 3 | 3 |
+| [`OPTIMIZE`](sig/OPTIMIZE.md) | 8 | 8 | 100% | 5 | 5 |
 | [`SPARSE_LIN_ALG`](sig/SPARSE_LIN_ALG.md) | 21 | 21 | 100% | 15 | 15 |
 | [`SPECIAL`](sig/SPECIAL.md) | 20 | 20 | 100% | 20 | 20 |
 | [`SPLINE`](sig/SPLINE.md) | 9 | 9 | 100% | 6 | 6 |
 | [`STATS`](sig/STATS.md) | 26 | 26 | 100% | 16 | 16 |
-| **all** | 158 | 158 | 100% | 122 | 122 |
+| **all** | 162 | 162 | 100% | 126 | 126 |
 
 ## Members a signature describes
 
@@ -24,12 +24,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-9 structures have a page, with 158 members, of which 158 (100%) are described by a signature.
+9 structures have a page, with 162 members, of which 162 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 35 of them, in [`COMPLEX`](sig/COMPLEX.md) (5), [`DIST`](sig/DIST.md) (3), [`LIN_ALG`](sig/LIN_ALG.md) (5), [`ODE`](sig/ODE.md) (1), [`OPTIMIZE`](sig/OPTIMIZE.md) (1), [`SPARSE_LIN_ALG`](sig/SPARSE_LIN_ALG.md) (3), [`SPECIAL`](sig/SPECIAL.md) (13), [`SPLINE`](sig/SPLINE.md) (1), [`STATS`](sig/STATS.md) (3).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 39 of them, in [`COMPLEX`](sig/COMPLEX.md) (5), [`DIST`](sig/DIST.md) (3), [`LIN_ALG`](sig/LIN_ALG.md) (7), [`ODE`](sig/ODE.md) (1), [`OPTIMIZE`](sig/OPTIMIZE.md) (3), [`SPARSE_LIN_ALG`](sig/SPARSE_LIN_ALG.md) (3), [`SPECIAL`](sig/SPECIAL.md) (13), [`SPLINE`](sig/SPLINE.md) (1), [`STATS`](sig/STATS.md) (3).
 
 ---
 

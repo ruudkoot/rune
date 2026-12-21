@@ -1,0 +1,142 @@
+- = = = - marked: :reload! comes back here
+- loaded lib/collections, lib/unicode, lib/binary, lib/checksum, lib/digest, lib/random, lib/rational, lib/math, lib/simplex, lib/fd, lib/graph, lib/geom2d, lib/geom3d, lib/pretty, lib/source, lib/io, lib/compress, lib/json, lib/encoding, lib/idna, lib/net/addr, lib/uri, lib/entities, lib/color, lib/css, lib/xml, lib/chem
+- already loaded chem
+- already loaded pretty
+- val mol = Mol: C9H8O4 · MW=180.16 · 13 atoms · 13 bonds · 0 confs · sanitized(rdkit)
+          SMILES: CC(=O)Oc1ccccc1C(=O)O
+          ├─ 0    C    hyb=sp3 H=3
+          ├─ 1    C    hyb=sp2 H=0
+          ├─ 2    O    hyb=sp2 H=0
+          ├─ 3    O    hyb=sp2 H=0
+          ├─ 4    C    hyb=sp2 H=0 arom
+          ├─ 5    C    hyb=sp2 H=1 arom
+          ├─ 6    C    hyb=sp2 H=1 arom
+          ├─ 7    C    hyb=sp2 H=1 arom
+          ├─ 8    C    hyb=sp2 H=1 arom
+          ├─ 9    C    hyb=sp2 H=0 arom
+          ├─ 10   C    hyb=sp2 H=0
+          ├─ 11   O    hyb=sp2 H=0
+          └─ 12   O    hyb=sp2 H=1
+          Descriptors: LogP=1.31 · TPSA=63.60 : ChemMol.t
+- val it = Mol: C9H8O4 · MW=180.16 · 13 atoms · 13 bonds · 0 confs · sanitized(rdkit)
+         SMILES: CC(=O)Oc1ccccc1C(=O)O
+         ├─ 0    C    hyb=sp3 H=3
+         ├─ 1    C    hyb=sp2 H=0
+         ├─ 2    O    hyb=sp2 H=0
+         ├─ 3    O    hyb=sp2 H=0
+         ├─ 4    C    hyb=sp2 H=0 arom
+         ├─ 5    C    hyb=sp2 H=1 arom
+         ├─ 6    C    hyb=sp2 H=1 arom
+         ├─ 7    C    hyb=sp2 H=1 arom
+         ├─ 8    C    hyb=sp2 H=1 arom
+         ├─ 9    C    hyb=sp2 H=0 arom
+         ├─ 10   C    hyb=sp2 H=0
+         ├─ 11   O    hyb=sp2 H=0
+         └─ 12   O    hyb=sp2 H=1
+         Descriptors: LogP=1.31 · TPSA=63.60 : ChemMol.t
+- val rxn = Reaction: 2 reactants → 1 products
+          SMIRKS: [C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]
+          Reactants:
+          Mol: CHO2 · MW=45.02 · 3 atoms · 2 bonds · 0 confs · unsanitized
+            SMILES: [C:1](=[O:2])O
+            ├─ 0    C    hyb=? H=0
+            ├─ 1    O    hyb=? H=0
+            └─ 2    O    hyb=? H=1
+            Mol: N · MW=14.01 · 1 atoms · 0 bonds · 0 confs · unsanitized
+            SMILES: [N:3]
+            └─ 0    N    hyb=? H=0
+          Products:
+          Mol: CNO · MW=42.02 · 3 atoms · 2 bonds · 0 confs · unsanitized
+            SMILES: [C:1]([N:3])=[O:2]
+            ├─ 0    C    hyb=? H=0
+            ├─ 1    O    hyb=? H=0
+            └─ 2    N    hyb=? H=0 : ChemReaction.reaction
+- val bio = {conect = [],
+           id = "",
+           models =
+             #[{chains =
+                  #[{id = "A",
+                     residues =
+                       #[{atoms =
+                            #[{altLoc = "",
+                               atomicNum = 6,
+                               bFactor = 10.0,
+                               charge = "",
+                               element = "C",
+                               isHet = false,
+                               name = "CA",
+                               occupancy = 1.0,
+                               pos = {x = 0.0, y = 0.0, z = 0.0},
+                               serial = 1}],
+                          iCode = "",
+                          isHet = false,
+                          name = "ALA",
+                          secStruct = ?,
+                          seqId = 1}]}],
+                id = 1}],
+           spaceGroup = NONE,
+           title = "",
+           unitCell = NONE}
+  : {conect : (int * int) list, id : string, models : {chains : {id : string, residues : {atoms : {altLoc : string, atomicNum : int, bFactor : real, charge : string, element : string, isHet : bool, name : string, occupancy : real, pos : {x : real, y : real, z : real}, serial : int} vector, iCode : string, isHet : bool, name : string, secStruct : ChemBio.sec_struct, seqId : int} vector} vector, id : int} vector, spaceGroup : string option, title : string, unitCell : {a : real, alpha : real, b : real, beta : real, c : real, gamma : real} option}
+- val it = "Structure (untitled) \194\183 1 model(s) \194\183 0 CONECT(s)\n\226\148\148\226\148\128 Chain A: 1 residues, 1 atoms [A]"
+  : string
+- val cryst = {cell =
+               {a = {dx = 3.6, dy = 0.0, dz = 0.0},
+                b = {dx = 0.0, dy = 3.6, dz = 0.0},
+                c = {dx = 0.0, dy = 0.0, dz = 3.6},
+                periodic = (true, true, true)},
+             hallNumber = NONE,
+             sites =
+               #[{atomicNum = 29,
+                  charge = 0.0,
+                  frac = (0.0, 0.0, 0.0),
+                  label = "Cu1",
+                  occupancy = 1.0}],
+             spaceGroup = NONE,
+             title = "Cu"}
+  : {cell : {a : {dx : real, dy : real, dz : real}, b : {dx : real, dy : real, dz : real}, c : {dx : real, dy : real, dz : real}, periodic : bool * bool * bool}, hallNumber : int option, sites : {atomicNum : int, charge : real, frac : real * real * real, label : string, occupancy : real} vector, spaceGroup : string option, title : string}
+- val it = "Crystal \"Cu\" \194\183 SG=P1? \194\183 1 sites \194\183 pbc=(T,T,T)\nCell: a=3.600 b=3.600 c=3.600 alpha=90.0\194\176 beta=90.0\194\176 gamma=90.0\194\176 \194\183 V=46.66\n\226\148\148\226\148\128 Cu1    Cu  frac=(0.0000, 0.0000, 0.0000) occ=1.00"
+  : string
+- val qc = {atomicNums = #[],
+          basisCount = 0,
+          converged = true,
+          coords = #[],
+          dipole = NONE,
+          homoIndex = NONE,
+          lowdinCharges = NONE,
+          moEnergies = #[],
+          mulCharges = NONE,
+          program = "ORCA",
+          scfEnergies = [~76.342848],
+          vibFreqs = #[]}
+  : {atomicNums : int vector, basisCount : int, converged : bool, coords : {x : real, y : real, z : real} vector, dipole : {dx : real, dy : real, dz : real} option, homoIndex : int option, lowdinCharges : real vector option, moEnergies : real vector, mulCharges : real vector option, program : string, scfEnergies : real list, vibFreqs : real vector}
+- val it = "ORCA QC (converged) \194\183 0 atoms \194\183 0 basis funcs\nFinal SCF energy: -76.342848 Eh (1 cycle(s))"
+  : string
+- val it = () : unit
+- val it = Mol: C9H8O4 | MW=180.16 | 13 atoms | 13 bonds | 0 confs | sanitized(rdkit)
+         SMILES: CC(=O)Oc1ccccc1C(=O)O
+         * 0    C    hyb=sp3 H=3
+         * 1    C    hyb=sp2 H=0
+         * 2    O    hyb=sp2 H=0
+         * 3    O    hyb=sp2 H=0
+         * 4    C    hyb=sp2 H=0 arom
+         * 5    C    hyb=sp2 H=1 arom
+         * 6    C    hyb=sp2 H=1 arom
+         * 7    C    hyb=sp2 H=1 arom
+         * 8    C    hyb=sp2 H=1 arom
+         * 9    C    hyb=sp2 H=0 arom
+         * 10   C    hyb=sp2 H=0
+         * 11   O    hyb=sp2 H=0
+         ` 12   O    hyb=sp2 H=1
+         Descriptors: LogP=1.31 | TPSA=63.60 : ChemMol.t
+- val it = () : unit
+- val it = () : unit
+- val it = Mol: 13 atoms | 13 bonds | 0 confs
+         SMILES: CC(=O)Oc1ccccc1C(=O)O : ChemMol.t
+- val it = () : unit
+- val it = () : unit
+- val it = () : unit
+- stdIn:1:1: error: unbound variable or constructor: ChemElementData.elements
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: ChemSmiles.parse
+- 

@@ -1,0 +1,149 @@
+# signature CHEM_REPL
+
+[Chemistry and Molecular Modeling](../README.md) &rsaquo; Science and engineering &rsaquo; **CHEM_REPL**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 10 of 10 entries documented |
+| Tests | not listed |
+| Source | [lib/chem/chem\_repl\_sig.sml](../../../../lib/chem/chem_repl_sig.sml) |
+
+## Synopsis
+
+```sml
+signature CHEM_REPL
+structure ChemRepl :> CHEM_REPL
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`ChemRepl`](../str/ChemRepl.md) | Display-only REPL configuration and automatic `Compiler.addPrettyPrinter` hooks for [`ChemMol.t`](../sig/CHEM_MOL.md#type-t), [`ChemReaction.reaction`](../sig/CHEM_REACTION.md#type-reaction), [`ChemBio.structure_bio`](../sig/CHEM_BIO.md#type-structure_bio), [`ChemCrystal.crystal`](../sig/CHEM_CRYSTAL.md#type-crystal), and [`ChemQuantum.qc_result`](../sig/CHEM_QUANTUM.md#type-qc_result). | [lib/chem/chem\_repl.sml](../../../../lib/chem/chem_repl.sml) |
+
+Display-only REPL configuration and automatic [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter)
+hooks for [`ChemMol.t`](../sig/CHEM_MOL.md#type-t), [`ChemReaction.reaction`](../sig/CHEM_REACTION.md#type-reaction), [`ChemBio.structure_bio`](../sig/CHEM_BIO.md#type-structure_bio),
+[`ChemCrystal.crystal`](../sig/CHEM_CRYSTAL.md#type-crystal), and [`ChemQuantum.qc_result`](../sig/CHEM_QUANTUM.md#type-qc_result) activated upon
+`rune-repl --library chem` or `:load chem`.
+
+## Interface
+
+<pre>
+signature CHEM_REPL =
+sig
+  val <a href="#val-maxatoms">maxAtoms</a> : int ref
+  val <a href="#val-ascii">ascii</a> : bool ref
+  val <a href="#val-showformula">showFormula</a> : bool ref
+  val <a href="#val-showproperties">showProperties</a> : bool ref
+  val <a href="#val-prettymol">prettyMol</a> : ChemMol.t -&gt; unit Pretty.doc
+  val <a href="#val-prettyreaction">prettyReaction</a> : ChemReaction.reaction -&gt; unit Pretty.doc
+  val <a href="#val-prettybio">prettyBio</a> : ChemBio.structure_bio -&gt; unit Pretty.doc
+  val <a href="#val-prettycrystal">prettyCrystal</a> : ChemCrystal.crystal -&gt; unit Pretty.doc
+  val <a href="#val-prettyqc">prettyQc</a> : ChemQuantum.qc_result -&gt; unit Pretty.doc
+  val <a href="#val-installprinters">installPrinters</a> : unit -&gt; unit
+end
+</pre>
+
+### <a name="val-maxatoms"></a>`maxAtoms`
+
+```sml
+val maxAtoms : int ref
+```
+
+Maximum atoms or crystal sites displayed in REPL pretty output (default `24`).
+
+### <a name="val-ascii"></a>`ascii`
+
+```sml
+val ascii : bool ref
+```
+
+When `true`, render 7-bit ASCII formatting instead of UTF-8 symbols (default `false`).
+
+### <a name="val-showformula"></a>`showFormula`
+
+```sml
+val showFormula : bool ref
+```
+
+When `true`, display molecular formulas and molecular weights in REPL molecule summaries (default `true`).
+
+### <a name="val-showproperties"></a>`showProperties`
+
+```sml
+val showProperties : bool ref
+```
+
+When `true`, display molecule metadata properties and descriptor summaries in REPL molecule output (default `true`).
+
+### <a name="val-prettymol"></a>`prettyMol`
+
+```sml
+val prettyMol : ChemMol.t -> unit Pretty.doc
+```
+
+`prettyMol mol` formats `mol` as a `unit Pretty.doc` using the current REPL display refs.
+
+**Example** `String.isSubstring "C2H6O" (Pretty.render 80 (prettyMol (ChemSmiles.parse "CCO")))`
+
+### <a name="val-prettyreaction"></a>`prettyReaction`
+
+```sml
+val prettyReaction : ChemReaction.reaction -> unit Pretty.doc
+```
+
+`prettyReaction rxn` formats `rxn` as a `unit Pretty.doc` using `!ascii` and `!maxAtoms`.
+
+**Example** `String.isSubstring "Reaction" (Pretty.render 80 (prettyReaction (ChemReaction.parseSmirks "C.O>>CO")))`
+
+### <a name="val-prettybio"></a>`prettyBio`
+
+```sml
+val prettyBio : ChemBio.structure_bio -> unit Pretty.doc
+```
+
+`prettyBio st` formats macromolecular structure `st` as a `unit Pretty.doc`.
+
+**Example** `String.isSubstring "Structure" (Pretty.render 80 (prettyBio (ChemBio.parsePdb "HEADER    DEMO\nEND\n")))`
+
+### <a name="val-prettycrystal"></a>`prettyCrystal`
+
+```sml
+val prettyCrystal : ChemCrystal.crystal -> unit Pretty.doc
+```
+
+`prettyCrystal cryst` formats periodic crystal `cryst` as a `unit Pretty.doc` using `!ascii` and `!maxAtoms`.
+
+**Example** `String.isSubstring "Crystal" (Pretty.render 80 (prettyCrystal (ChemCrystal.parsePoscar "Cu\n1.0\n3.6 0 0\n0 3.6 0\n0 0 3.6\nCu\n1\nDirect\n0 0 0\n")))`
+
+### <a name="val-prettyqc"></a>`prettyQc`
+
+```sml
+val prettyQc : ChemQuantum.qc_result -> unit Pretty.doc
+```
+
+`prettyQc qc` formats quantum chemistry summary `qc` as a `unit Pretty.doc` using `!ascii`.
+
+**Example** `String.isSubstring "ORCA" (Pretty.render 80 (prettyQc (ChemQuantum.parseOrcaLog "O   R   C   A\nFINAL SINGLE POINT ENERGY     -1.0\nORCA TERMINATED NORMALLY\n")))`
+
+### <a name="val-installprinters"></a>`installPrinters`
+
+```sml
+val installPrinters : unit -> unit
+```
+
+`installPrinters ()` registers [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for chemistry types.
+
+Installs printers for [`ChemMol.t`](../sig/CHEM_MOL.md#type-t), [`ChemReaction.reaction`](../sig/CHEM_REACTION.md#type-reaction), [`ChemBio.structure_bio`](../sig/CHEM_BIO.md#type-structure_bio),
+[`ChemCrystal.crystal`](../sig/CHEM_CRYSTAL.md#type-crystal), and [`ChemQuantum.qc_result`](../sig/CHEM_QUANTUM.md#type-qc_result).
+In batch programs compiled by `rune` without a REPL, this is a zero-cost no-op.
+
+**Example** `(installPrinters (); true)`
+
+## See also
+
+[`CHEM_FORMAT`](../sig/CHEM_FORMAT.md), [`CHEM_MOL`](../sig/CHEM_MOL.md), [`CHEM_REACTION`](../sig/CHEM_REACTION.md), [`CHEM_BIO`](../sig/CHEM_BIO.md), [`CHEM_CRYSTAL`](../sig/CHEM_CRYSTAL.md), [`CHEM_QUANTUM`](../sig/CHEM_QUANTUM.md), `Pretty`, `Compiler`
+
+---
+
+<sub>Generated by runedoc from lib/chem/chem\_repl\_sig.sml; do not edit.</sub>

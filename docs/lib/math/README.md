@@ -38,9 +38,9 @@ host compiler shims.
 | --- | --- |
 | [`COMPLEX`](sig/COMPLEX.md) | Overflow-safe complex arithmetic, principal elementary functions, Lanczos complex Gamma, and Borwein complex Riemann Zeta. |
 | [`DIST`](sig/DIST.md) | Continuous probability distributions: density, log-density, CDF, survival, and high-precision quantiles. |
-| [`LIN_ALG`](sig/LIN_ALG.md) | Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR, 2x2 SVD, general symmetric Jacobi eigensolver, PSD factor, and Thomas tridiagonal solver. |
+| [`LIN_ALG`](sig/LIN_ALG.md) | Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR, 2x2/3x3 SVD and 3x3 determinant, general symmetric Jacobi eigensolver, PSD factor, and Thomas tridiagonal solver. |
 | [`ODE`](sig/ODE.md) | Adaptive initial-value ordinary differential equation solvers: FSAL Dormand-Prince RK45 with 4th-order dense output and stiff Rosenbrock23. |
-| [`OPTIMIZE`](sig/OPTIMIZE.md) | 1D root-finding and unconstrained nonlinear optimization: Brent, Levenberg-Marquardt, and Nelder-Mead. |
+| [`OPTIMIZE`](sig/OPTIMIZE.md) | 1D root-finding and unconstrained nonlinear optimization: Brent, Levenberg-Marquardt, Nelder-Mead, L-BFGS, and Polak-Ribiere+ conjugate gradient. |
 | [`SPARSE_LIN_ALG`](sig/SPARSE_LIN_ALG.md) | Sparse CSR matrices, iterative preconditioned Conjugate Gradient, direct sparse LDL^T solver with RCM fill reduction, and Lanczos / power iteration eigensolvers. |
 | [`SPECIAL`](sig/SPECIAL.md) | Special mathematical functions: error functions, gamma/beta families, regularized incomplete gamma and beta, Bessel J, and sinc. |
 | [`SPLINE`](sig/SPLINE.md) | Piecewise cubic, monotone Fritsch-Carlson PCHIP, and Akima splines with first and second derivatives. |

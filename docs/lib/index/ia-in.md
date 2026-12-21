@@ -1,6 +1,6 @@
 # Index: I (ia-in)
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) **ia-in** [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pi](pa-pi.md) [pj-pz](pj-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-ss](sf-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) **ia-in** [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pi](pa-pi.md) [pj-pz](pj-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-ss](sf-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `I` (str): [POSIX_TTY](../basis/sig/POSIX_TTY.md#str-i) (`basis`)
 - `i` (val): [COMPLEX](../math/sig/COMPLEX.md#val-i) (`math`), [COMPLEX_BALL](../realinf/sig/COMPLEX_BALL.md#val-i) (`realinf`), [COMPLEX_INF](../realinf/sig/COMPLEX_INF.md#val-i) (`realinf`)
@@ -259,6 +259,8 @@
 - `in_flags` (type): [SOCKET](../basis/sig/SOCKET.md#type-in_flags) (`basis`)
 - `inAddr` (val): [INET6_SOCK_ARB](../test/property-basis/sig/INET6_SOCK_ARB.md#val-inaddr) (`test/property/basis`), [SYSTEM_ARB](../test/property-basis/sig/SYSTEM_ARB.md#val-inaddr) (`test/property/basis`)
 - `InappropriateFallback` (con): [TLS_ERROR](../tls/sig/TLS_ERROR.md#con-inappropriatefallback) (`tls`)
+- `Inchi` (con): [CHEM_FORMAT](../chem/sig/CHEM_FORMAT.md#con-inchi) (`chem`)
+- `inchiToKey` (val): [CHEM_INCHI](../chem/sig/CHEM_INCHI.md#val-inchitokey) (`chem`)
 - `inchToEmu` (val): [OOXML_UNIT](../ooxml/sig/OOXML_UNIT.md#val-inchtoemu) (`ooxml`)
 - `Incidence` (con): [GRAPH_HYPER](../graph/sig/GRAPH_HYPER.md#con-incidence) (`graph`)
 - `IncidentalHoliday` (con): [BUSINESS_CALENDAR](../calendar/sig/BUSINESS_CALENDAR.md#con-incidentalholiday) (`calendar`)
@@ -505,7 +507,7 @@
 - `inspectPem` (val): [PKI](../pki/sig/PKI.md#val-inspectpem) (`pki`)
 - `inspectServer` (val): [TLS_CONFIG](../tls/sig/TLS_CONFIG.md#val-inspectserver) (`tls`)
 - `inspectSource` (val): [ARJ_PROTECT](../arj/sig/ARJ_PROTECT.md#val-inspectsource) (`arj`), [FITS](../astro/sig/FITS.md#val-inspectsource) (`astro`), [TENSOR_NPY](../tensor/sig/TENSOR_NPY.md#val-inspectsource) (`tensor`), [TENSOR_SAFETENSORS](../tensor-io/sig/TENSOR_SAFETENSORS.md#val-inspectsource) (`tensor/io`)
-- `installPrinters` (val): [REAL_INF_REPL](../realinf/sig/REAL_INF_REPL.md#val-installprinters) (`realinf`), [TENSOR_REPL](../tensor/sig/TENSOR_REPL.md#val-installprinters) (`tensor`)
+- `installPrinters` (val): [CHEM_REPL](../chem/sig/CHEM_REPL.md#val-installprinters) (`chem`), [REAL_INF_REPL](../realinf/sig/REAL_INF_REPL.md#val-installprinters) (`realinf`), [TENSOR_REPL](../tensor/sig/TENSOR_REPL.md#val-installprinters) (`tensor`)
 - `INSTANCE` (con): [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-instance) (`language/haskell`)
 - `Instance` (con): [HS_EVIDENCE](../language/haskell/sig/HS_EVIDENCE.md#con-instance) (`language/haskell`), [HS_USAGE](../language/haskell/sig/HS_USAGE.md#con-instance) (`language/haskell`)
 - `instance` (type): [HS_CLASSES](../language/haskell/sig/HS_CLASSES.md#type-instance) (`language/haskell`)

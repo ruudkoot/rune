@@ -273,13 +273,131 @@ struct
         andalso approxVec3 (1.0e~12, Geom3d.applyVec4 (t, Geom3d.unitX), Geom3d.unitX))
     end
 
+  fun anglesDihedralsAndRodrigues () =
+    let
+      val p0 = Geom3d.pt3 (0.0, 1.0, 0.0)
+      val p1 = Geom3d.origin3
+      val p2 = Geom3d.pt3 (0.0, 0.0, 1.0)
+      val dCis = Geom3d.dihedral3 (p0, p1, p2, Geom3d.pt3 (0.0, 1.0, 1.0))
+      val dTrans = Geom3d.dihedral3 (p0, p1, p2, Geom3d.pt3 (0.0, ~1.0, 1.0))
+      val dPlus90 = Geom3d.dihedral3 (p0, p1, p2, Geom3d.pt3 (~1.0, 0.0, 1.0))
+      val dMinus90 = Geom3d.dihedral3 (p0, p1, p2, Geom3d.pt3 (1.0, 0.0, 1.0))
+      val dCollinear = Geom3d.dihedral3 (p0, p1, p2, Geom3d.pt3 (0.0, 0.0, 2.0))
+      val piv = Geom3d.pt3 (2.0, 3.0, 4.0)
+      val rot90 = Geom3d.rodriguesRotate3 {pivot = piv, axis = Geom3d.vec3 (0.0, 0.0, 5.0), angleRad = Math.pi / 2.0}
+      val rotZero = Geom3d.rodriguesRotate3 {pivot = piv, axis = Geom3d.zeroVec3, angleRad = 1.2}
+      val testPt = Geom3d.pt3 (5.0, 3.0, 7.0)
+    in
+      check ("angle3 orthogonal", approx (1.0e~12, Geom3d.angle3 (Geom3d.unitX, Geom3d.unitY), Math.pi / 2.0));
+      check ("angle3 parallel", approx (1.0e~12, Geom3d.angle3 (Geom3d.vec3 (2.0, 3.0, 4.0), Geom3d.vec3 (4.0, 6.0, 8.0)), 0.0));
+      check ("angle3 antiparallel", approx (1.0e~12, Geom3d.angle3 (Geom3d.unitX, Geom3d.negVec3 Geom3d.unitX), Math.pi));
+      check ("angle3 zero vector safe", approx (0.0, Geom3d.angle3 (Geom3d.zeroVec3, Geom3d.unitZ), 0.0));
+      check ("angle3 huge/tiny no overflow/underflow",
+        approx (1.0e~12,
+          Geom3d.angle3 (Geom3d.vec3 (1.0e200, 0.0, 0.0), Geom3d.vec3 (1.0e~200, 1.0e~200, 0.0)),
+          Math.pi / 4.0));
+      check ("dihedral3 cis = 0", approx (1.0e~12, dCis, 0.0));
+      check ("dihedral3 trans = +pi in (~pi, pi]",
+        approx (1.0e~12, dTrans, Math.pi) andalso dTrans > ~Math.pi andalso dTrans <= Math.pi);
+      check ("dihedral3 IUPAC +pi/2", approx (1.0e~12, dPlus90, Math.pi / 2.0));
+      check ("dihedral3 IUPAC -pi/2", approx (1.0e~12, dMinus90, ~(Math.pi / 2.0)));
+      check ("dihedral3 collinear safe", approx (0.0, dCollinear, 0.0));
+      check ("rodriguesRotate3 about pivot",
+        approxPt3 (1.0e~12, rot90 testPt, Geom3d.pt3 (2.0, 6.0, 7.0)));
+      check ("rodriguesRotate3 zero axis identity",
+        approxPt3 (0.0, rotZero testPt, testPt))
+    end
+
+  fun det3OfMat4 (m : Geom3d.mat4) : real =
+    let
+      val c0 = Geom3d.transformVec4 (m, Geom3d.unitX)
+      val c1 = Geom3d.transformVec4 (m, Geom3d.unitY)
+      val c2 = Geom3d.transformVec4 (m, Geom3d.unitZ)
+    in
+      Geom3d.dot3 (c0, Geom3d.cross3 (c1, c2))
+    end
+
+  fun centroidAndKabsch () =
+    let
+      val emptyRes = Geom3d.kabschAlign (Vector.fromList [], Vector.fromList [])
+      val cEmpty = Geom3d.centroid3 (Vector.fromList [])
+      val pts = Vector.fromList [
+        Geom3d.pt3 (1.0, 0.0, 0.0),
+        Geom3d.pt3 (0.0, 2.0, 0.0),
+        Geom3d.pt3 (0.0, 0.0, 3.0),
+        Geom3d.pt3 (1.5, ~1.0, 2.5)
+      ]
+      val cPts = Geom3d.centroid3 pts
+      val qTrue = Geom3d.quatFromAxisAngle (Geom3d.normalize3 (Geom3d.vec3 (1.0, ~2.0, 3.0)), 1.15)
+      val xformTrue = Geom3d.mul4 (Geom3d.translate4 (4.0, ~7.0, 2.5), Geom3d.quatToMat4 qTrue)
+      val target = Vector.map (fn p => Geom3d.transformPoint4 (xformTrue, p)) pts
+      val res = Geom3d.kabschAlign (pts, target)
+      val resXform = Geom3d.mul4 (
+        Geom3d.translate4 (#dx (#translation res), #dy (#translation res), #dz (#translation res)),
+        #rotation res)
+      val alignedOk =
+        Vector.foldli (fn (i, p, ok) =>
+          ok andalso approxPt3 (1.0e~10,
+            Geom3d.transformPoint4 (resXform, p),
+            Vector.sub (target, i))) true pts
+
+      (* Single-point alignment *)
+      val singleM = Vector.fromList [Geom3d.pt3 (1.0, 2.0, 3.0)]
+      val singleT = Vector.fromList [Geom3d.pt3 (5.0, ~1.0, 8.0)]
+      val resSingle = Geom3d.kabschAlign (singleM, singleT)
+      val singleXform = Geom3d.mul4 (
+        Geom3d.translate4 (#dx (#translation resSingle), #dy (#translation resSingle), #dz (#translation resSingle)),
+        #rotation resSingle)
+
+      (* Improper reflection of chiral tetrahedron must still yield proper rotation det = +1 *)
+      val chiralM = Vector.fromList [
+        Geom3d.pt3 (0.0, 0.0, 0.0),
+        Geom3d.pt3 (2.0, 0.0, 0.0),
+        Geom3d.pt3 (0.0, 3.0, 0.0),
+        Geom3d.pt3 (0.0, 0.0, 4.0)
+      ]
+      val chiralRefl = Vector.map (fn {x, y, z} => Geom3d.pt3 (~x, y, z)) chiralM
+      val resRefl = Geom3d.kabschAlign (chiralM, chiralRefl)
+
+      (* Error handling *)
+      val mismatchRaised =
+        (ignore (Geom3d.kabschAlign (singleM, pts)); false) handle Domain => true
+      val nanRaised =
+        (ignore (Geom3d.kabschAlign (
+          Vector.fromList [Geom3d.pt3 (0.0 / 0.0, 0.0, 0.0)],
+          Vector.fromList [Geom3d.origin3])); false) handle Domain => true
+    in
+      check ("centroid3 empty = origin3", approxPt3 (0.0, cEmpty, Geom3d.origin3));
+      check ("centroid3 4 points", approxPt3 (1.0e~12, cPts, Geom3d.pt3 (0.625, 0.25, 1.375)));
+      check ("kabschAlign empty",
+        approxMat4 (0.0, #rotation emptyRes, Geom3d.identity4)
+        andalso approx (0.0, #rmsd emptyRes, 0.0)
+        andalso approxVec3 (0.0, #translation emptyRes, Geom3d.zeroVec3));
+      check ("kabschAlign exact recovery",
+        approx (1.0e~10, #rmsd res, 0.0)
+        andalso approx (1.0e~10, det3OfMat4 (#rotation res), 1.0)
+        andalso alignedOk);
+      check ("kabschAlign single point",
+        approx (1.0e~10, #rmsd resSingle, 0.0)
+        andalso approxPt3 (1.0e~10,
+          Geom3d.transformPoint4 (singleXform, Vector.sub (singleM, 0)),
+          Vector.sub (singleT, 0)));
+      check ("kabschAlign reflection keeps det R = +1 and positive rmsd",
+        approx (1.0e~10, det3OfMat4 (#rotation resRefl), 1.0)
+        andalso #rmsd resRefl > 0.1);
+      check ("kabschAlign raises Domain on length mismatch", mismatchRaised);
+      check ("kabschAlign raises Domain on non-finite coords", nanRaised)
+    end
+
   val tests =
     Test.describe "geom3d/vec_mat"
       [Test.it "points-and-vectors" pointsAndVectors,
        Test.it "bounding-boxes" boundingBoxes,
        Test.it "matrices-and-transforms" matricesAndTransforms,
        Test.it "matrix-inversion" matrixInversion,
-       Test.it "geom2d-aligned-aliases" geom2dAlignedAliases]
+       Test.it "geom2d-aligned-aliases" geom2dAlignedAliases,
+       Test.it "angles-dihedrals-and-rodrigues" anglesDihedralsAndRodrigues,
+       Test.it "centroid-and-kabsch" centroidAndKabsch]
 end
 
 structure Geom3dVecMatTestsMain =

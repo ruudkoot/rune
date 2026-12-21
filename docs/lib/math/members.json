@@ -342,7 +342,7 @@
    ]
   },
   "LIN_ALG": {
-   "doc": "Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR,\n2x2 SVD, general symmetric Jacobi eigensolver, PSD factor, and Thomas\ntridiagonal solver.\n\n",
+   "doc": "Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR,\n2x2/3x3 SVD and 3x3 determinant, general symmetric Jacobi eigensolver,\nPSD factor, and Thomas tridiagonal solver.\n\n",
    "page": "sig/LIN_ALG.md",
    "members": [
     {
@@ -459,6 +459,20 @@
     },
     {
      "kind": "val",
+     "name": "det3x3",
+     "spec": "val det3x3 : (real * real * real) * (real * real * real) * (real * real * real) -> real",
+     "doc": "`det3x3 (r0, r1, r2)` returns the determinant of the 3x3 row-major matrix with rows `r0`, `r1`, and `r2`.\n\n**Example** `Real.abs (det3x3 ((1.0, 0.0, 0.0), (0.0, 2.0, 0.0), (0.0, 0.0, ~3.0)) + 6.0) < 1.0e~14`\n\n",
+     "page": "sig/LIN_ALG.md#val-det3x3"
+    },
+    {
+     "kind": "val",
+     "name": "svd3x3",
+     "spec": "val svd3x3 : mat -> {u : mat, s : real * real * real, vt : mat}",
+     "doc": "`svd3x3 m` computes the singular value decomposition `U * diag(s1, s2, s3) * V^T` of a 3x3 matrix `m` with `s1 >= s2 >= s3 >= 0`.\n\nReturns orthogonal 3x3 matrices `u` and `vt` and descending singular values `s = (s1, s2, s3)`.\n\n**Raises** `DimensionMismatch` if `rows m <> 3` or `cols m <> 3`.\n\n**Raises** `SingularMatrix` if `m` contains non-finite entries.\n\n**Example** `let val {s = (s1, s2, s3), ...} = svd3x3 (fromRows (Vector.fromList [Vector.fromList [3.0, 0.0, 0.0], Vector.fromList [0.0, ~2.0, 0.0], Vector.fromList [0.0, 0.0, 1.0]])) in Real.abs (s1 - 3.0) < 1.0e~14 andalso Real.abs (s2 - 2.0) < 1.0e~14 andalso Real.abs (s3 - 1.0) < 1.0e~14 end`\n\n",
+     "page": "sig/LIN_ALG.md#val-svd3x3"
+    },
+    {
+     "kind": "val",
      "name": "choleskyFactor",
      "spec": "val choleskyFactor : mat -> mat",
      "doc": "`choleskyFactor a` computes lower-triangular `L` with `a = L * L^T` for symmetric positive-definite `a`.\n\n**Raises** `DimensionMismatch` if `a` is not square.\n\n**Raises** `SingularMatrix` if `a` is not symmetric, contains non-finite entries, or is not positive definite.\n\n",
@@ -557,7 +571,7 @@
    ]
   },
   "OPTIMIZE": {
-   "doc": "1D root-finding and unconstrained nonlinear optimization: Brent, Levenberg-Marquardt, and Nelder-Mead.\n\n",
+   "doc": "1D root-finding and unconstrained nonlinear optimization: Brent, Levenberg-Marquardt,\nNelder-Mead, L-BFGS, and Polak-Ribiere+ conjugate gradient.\n\n",
    "page": "sig/OPTIMIZE.md",
    "members": [
     {
@@ -601,6 +615,20 @@
      "spec": "val nelderMead : {\n  objective : real vector -> real,\n  initial : real vector,\n  step : real vector,\n  tol : real,\n  maxIter : int\n} -> opt_result",
      "doc": "`nelderMead spec` minimizes scalar `objective` via derivative-free Nelder-Mead simplex search.\n\n**Raises** `OptimizationError` on empty initial vector or non-finite objective evaluations.\n\n",
      "page": "sig/OPTIMIZE.md#val-neldermead"
+    },
+    {
+     "kind": "val",
+     "name": "lbfgs",
+     "spec": "val lbfgs : {\n  objective : real vector -> real,\n  grad : real vector -> real vector,\n  initial : real vector,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`lbfgs spec` minimizes `objective` via limited-memory BFGS with analytic gradients and strong Wolfe line search.\n\nUses Nocedal-Wright two-loop recursion with `historySize` curvature pairs and stops when `||g||_inf <= gradTol` or `||s||_inf <= stepTol`.\n\n**Raises** `OptimizationError` on invalid parameters, empty initial vector, or non-finite objective/gradient values.\n\n**Example** `#converged (Optimize.lbfgs {objective = fn v => let val x = Vector.sub (v, 0) - 2.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) - 2.0)], initial = Vector.fromList [0.0], historySize = 5, gradTol = 1.0e~10, stepTol = 1.0e~12, maxIter = 50})`\n\n",
+     "page": "sig/OPTIMIZE.md#val-lbfgs"
+    },
+    {
+     "kind": "val",
+     "name": "conjugateGradient",
+     "spec": "val conjugateGradient : {\n  objective : real vector -> real,\n  grad : real vector -> real vector,\n  initial : real vector,\n  gradTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`conjugateGradient spec` minimizes `objective` via Polak-Ribiere+ conjugate gradients and strong Wolfe line search.\n\nApplies automatic Powell orthogonality restarts and stops when `||g||_inf <= gradTol`.\n\n**Raises** `OptimizationError` on invalid parameters, empty initial vector, or non-finite objective/gradient values.\n\n**Example** `#converged (Optimize.conjugateGradient {objective = fn v => let val x = Vector.sub (v, 0) + 1.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) + 1.0)], initial = Vector.fromList [3.0], gradTol = 1.0e~10, maxIter = 50})`\n\n",
+     "page": "sig/OPTIMIZE.md#val-conjugategradient"
     }
    ]
   },

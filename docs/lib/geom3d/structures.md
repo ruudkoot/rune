@@ -15,6 +15,7 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`Geom3d`](str/Geom3d.md) | :> | [`GEOM3D`](sig/GEOM3D.md) |  |  | [lib/geom3d/geom3d.sml](../../../lib/geom3d/geom3d.sml) |
+| [`Geom3dSpatial`](str/Geom3dSpatial.md) | :> | [`GEOM3D_SPATIAL`](sig/GEOM3D_SPATIAL.md) |  |  | [lib/geom3d/geom3d\_spatial.sml](../../../lib/geom3d/geom3d_spatial.sml) |
 
 ---
 

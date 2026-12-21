@@ -225,6 +225,167 @@ struct
           end))
     end
 
+  (* Law 7: LinAlg.svd3x3 orthogonality, singular value ordering, reconstruction, and det3x3 product *)
+  fun lawSvd3x3AndDet3x3 () =
+    let
+      val gen = Gen.pair (Gen.intRange (0, 3), Gen.intRange (1, 100000))
+      fun show (kind, seed) = "kind=" ^ Int.toString kind ^ " seed=" ^ Int.toString seed
+
+      fun entry (seed, k) =
+        let
+          val h = ((seed * 1103 + k * 7919 + 12345) mod 401) - 200
+        in
+          Real.fromInt h / 40.0
+        end
+
+      fun matToTuple3 (m : LinAlg.mat) =
+        ((LinAlg.sub (m, 0, 0), LinAlg.sub (m, 0, 1), LinAlg.sub (m, 0, 2)),
+         (LinAlg.sub (m, 1, 0), LinAlg.sub (m, 1, 1), LinAlg.sub (m, 1, 2)),
+         (LinAlg.sub (m, 2, 0), LinAlg.sub (m, 2, 1), LinAlg.sub (m, 2, 2)))
+
+      fun matApprox (eps, a : LinAlg.mat, b : LinAlg.mat) =
+        List.all (fn i =>
+          List.all (fn j => approx (eps, LinAlg.sub (a, i, j), LinAlg.sub (b, i, j))) [0, 1, 2])
+          [0, 1, 2]
+    in
+      runProp ("math-svd3x3-det3x3", 80,
+        Prop.forAllGen (gen, show) (fn (kind, seed) =>
+          let
+            val a =
+              case kind of
+                0 => LinAlg.tabulate (3, 3, fn (i, j) => entry (seed, i * 3 + j))
+              | 1 =>
+                  (* Rank 2: row 2 is linear combination of rows 0 and 1 *)
+                  let
+                    val r0 = Vector.tabulate (3, fn j => entry (seed, j))
+                    val r1 = Vector.tabulate (3, fn j => entry (seed, 3 + j))
+                    val c0 = entry (seed, 6)
+                    val c1 = entry (seed, 7)
+                    val r2 = Vector.tabulate (3, fn j => c0 * Vector.sub (r0, j) + c1 * Vector.sub (r1, j))
+                  in
+                    LinAlg.fromRows (Vector.fromList [r0, r1, r2])
+                  end
+              | 2 =>
+                  (* Rank 1: outer product *)
+                  let
+                    val u = Vector.tabulate (3, fn i => entry (seed, i))
+                    val v = Vector.tabulate (3, fn j => entry (seed, 3 + j))
+                  in
+                    LinAlg.tabulate (3, 3, fn (i, j) => Vector.sub (u, i) * Vector.sub (v, j))
+                  end
+              | _ =>
+                  (* Near-zero / zero *)
+                  if seed mod 3 = 0 then
+                    LinAlg.tabulate (3, 3, fn _ => 0.0)
+                  else
+                    LinAlg.tabulate (3, 3, fn (i, j) => 1.0e~8 * entry (seed, i * 3 + j))
+
+            val b = LinAlg.tabulate (3, 3, fn (i, j) => entry (seed + 777, i * 3 + j))
+            val {u, s = (s1, s2, s3), vt} = LinAlg.svd3x3 a
+            val sMat = LinAlg.fromRows (Vector.fromList [
+              Vector.fromList [s1, 0.0, 0.0],
+              Vector.fromList [0.0, s2, 0.0],
+              Vector.fromList [0.0, 0.0, s3]
+            ])
+            val recon = LinAlg.matMul (LinAlg.matMul (u, sMat), vt)
+            val scale =
+              List.foldl (fn (i, mx) =>
+                List.foldl (fn (j, mxx) => Real.max (mxx, Real.abs (LinAlg.sub (a, i, j)))) mx [0, 1, 2])
+                1.0 [0, 1, 2]
+            val id3 = LinAlg.identity 3
+            val svdOk =
+              s1 >= s2 andalso s2 >= s3 andalso s3 >= 0.0
+              andalso matApprox (1.0e~11, LinAlg.matMul (LinAlg.transpose u, u), id3)
+              andalso matApprox (1.0e~11, LinAlg.matMul (vt, LinAlg.transpose vt), id3)
+              andalso matApprox (1.0e~11 * scale, recon, a)
+
+            val detA = LinAlg.det3x3 (matToTuple3 a)
+            val detB = LinAlg.det3x3 (matToTuple3 b)
+            val detAB = LinAlg.det3x3 (matToTuple3 (LinAlg.matMul (a, b)))
+            val detProdScale = Real.max (1.0, Real.abs detA * Real.abs detB)
+            val detOk =
+              approx (1.0e~11 * (scale * scale * scale), Real.abs detA, s1 * s2 * s3)
+              andalso approx (1.0e~10 * detProdScale, detAB, detA * detB)
+          in
+            Prop.holds (svdOk andalso detOk)
+          end))
+    end
+
+  (* Law 8: Optimize.lbfgs & Optimize.conjugateGradient find unique minimum of SPD quadratics
+     and analytic gradients match central-difference numerical gradients *)
+  fun lawOptimizeLbfgsAndCg () =
+    let
+      val gen = Gen.pair (Gen.intRange (2, 6), Gen.intRange (1, 10000))
+      fun show (n, seed) = "n=" ^ Int.toString n ^ " seed=" ^ Int.toString seed
+    in
+      runProp ("math-optimize-lbfgs-cg", 40,
+        Prop.forAllGen (gen, show) (fn (n, seed) =>
+          let
+            val weights = Vector.tabulate (n, fn i =>
+              0.5 + Real.fromInt ((seed * 13 + i * 29) mod 50))
+            val xStar = Vector.tabulate (n, fn i =>
+              Real.fromInt (((seed * 31 + i * 47) mod 81) - 40) / 10.0)
+            val x0 = Vector.tabulate (n, fn i =>
+              Real.fromInt (((seed * 17 + i * 61) mod 81) - 40) / 10.0)
+
+            fun obj (x : real vector) : real =
+              let
+                fun sum (i, acc) =
+                  if i >= n then acc
+                  else
+                    let val d = Vector.sub (x, i) - Vector.sub (xStar, i)
+                    in sum (i + 1, acc + 0.5 * Vector.sub (weights, i) * d * d) end
+              in sum (0, 0.0) end
+
+            fun grad (x : real vector) : real vector =
+              Vector.tabulate (n, fn i =>
+                Vector.sub (weights, i) * (Vector.sub (x, i) - Vector.sub (xStar, i)))
+
+            val gAna = grad x0
+            val gradMatchesFd =
+              List.all (fn i =>
+                let
+                  val xi = Vector.sub (x0, i)
+                  val h = 1.0e~6 * Real.max (1.0, Real.abs xi)
+                  val xp = Vector.tabulate (n, fn j => if j = i then xi + h else Vector.sub (x0, j))
+                  val xm = Vector.tabulate (n, fn j => if j = i then xi - h else Vector.sub (x0, j))
+                  val fd = (obj xp - obj xm) / (2.0 * h)
+                in
+                  approx (1.0e~5 * Real.max (1.0, Real.abs (Vector.sub (gAna, i))), Vector.sub (gAna, i), fd)
+                end)
+                (List.tabulate (n, fn i => i))
+
+            val resLbfgs = Optimize.lbfgs {
+              objective = obj,
+              grad = grad,
+              initial = x0,
+              historySize = 5,
+              gradTol = 1.0e~9,
+              stepTol = 1.0e~12,
+              maxIter = 100
+            }
+            val resCg = Optimize.conjugateGradient {
+              objective = obj,
+              grad = grad,
+              initial = x0,
+              gradTol = 1.0e~8,
+              maxIter = 200
+            }
+            fun closeToStar (v : real vector, eps : real) =
+              List.all (fn i => approx (eps, Vector.sub (v, i), Vector.sub (xStar, i)))
+                (List.tabulate (n, fn i => i))
+          in
+            Prop.holds (
+              gradMatchesFd
+              andalso #converged resLbfgs
+              andalso closeToStar (#params resLbfgs, 1.0e~7)
+              andalso #objective resLbfgs < 1.0e~14
+              andalso #converged resCg
+              andalso closeToStar (#params resCg, 1.0e~6)
+              andalso #objective resCg < 1.0e~12)
+          end))
+    end
+
   val tests =
     Test.describe "math/props"
       [Test.it "law-complex-inverse" lawComplexInverse,
@@ -232,7 +393,9 @@ struct
        Test.it "law-spline-pchip-monotone" lawSplinePchipMonotone,
        Test.it "law-dist-cdf-quantile" lawDistCdfQuantileInverse,
        Test.it "law-quantile-monotone-affine" lawQuantileMonotoneAffine,
-       Test.it "law-ode-linear-exact" lawOdeLinearExact]
+       Test.it "law-ode-linear-exact" lawOdeLinearExact,
+       Test.it "law-svd3x3-det3x3" lawSvd3x3AndDet3x3,
+       Test.it "law-optimize-lbfgs-cg" lawOptimizeLbfgsAndCg]
 end
 
 structure MathPropsTestsMain =
