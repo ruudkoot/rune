@@ -16,6 +16,7 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`Ell`](str/Ell.md) | :> | [`ELL`](sig/ELL.md) |  |  | [lib/math/curve/ell.sml](../../../../lib/math/curve/ell.sml) |
 | [`EllDb`](str/EllDb.md) | :> | [`ELL_DB`](sig/ELL_DB.md) |  |  | [lib/math/curve/ell\_db.sml](../../../../lib/math/curve/ell_db.sml) |
+| [`Hyperell`](str/Hyperell.md) | :> | [`HYPERELL`](sig/HYPERELL.md) |  |  | [lib/math/curve/hyperell.sml](../../../../lib/math/curve/hyperell.sml) |
 
 ---
 

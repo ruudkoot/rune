@@ -36,6 +36,12 @@ GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/compress`,
   (`convertName`, `formatName`, `identify`, `searchByName`,
   `searchByConductor`, `forEll`), with built-in Cremona tables for
   conductors `N <= 100` and PARI `elldata` file loading.
+- `Hyperell` (`HYPERELL`): Hyperelliptic and genus-2 curves `y^2 + Q(x)*y = P(x)`
+  (`discQ`, `genus`, `isOnCurveCtx`, `ordinateQ`, `changeCurveCtx`,
+  `changePointCtx`, `changePointInvCtx`, `changeComposeCtx`, `changeInvertCtx`,
+  `genus2Igusa`, `genus2Red`, `red`, `minimalModel`, `minimalDisc`,
+  `extremalModels`, `padicFrobenius`, `charPoly`, `genus2CharPoly`, `periods`,
+  `ratPoints`, `auto`, `isIsom`).
 
 ## Quick start
 

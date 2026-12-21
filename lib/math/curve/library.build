@@ -1,14 +1,19 @@
-(* Elliptic curves over Q, number fields K, finite fields F_q, C, Q_p, and
-   generic FieldCtx domains: Weierstrass group law, Tate local/global
-   reduction, minimal models, torsion, Weil & Tate pairings, Velu isogenies,
-   CM/supersingularity, SEA point counting, complex analytic periods and
-   Weierstrass functions, heights, BSD/L-series, Heegner points, 2-descent,
-   p-adic heights/Frobenius, and Cremona database (docs/plans/math/pari.md, M23-M24). *)
+(* Elliptic and hyperelliptic curves over Q, number fields K, finite fields
+   F_q, C, Q_p, and generic FieldCtx domains: Weierstrass group law, Tate
+   local/global reduction, minimal models, torsion, Weil & Tate pairings, Velu
+   isogenies, CM/supersingularity, SEA point counting, complex analytic periods
+   and Weierstrass functions, heights, BSD/L-series, Heegner points, 2-descent,
+   p-adic heights/Frobenius, Cremona database, Qing Liu genus-2 reduction,
+   Igusa invariants, Stoll-Cremona reduction, Kedlaya-Harvey p-adic Frobenius,
+   Molin-Neurohr complex period matrices, Stoll ratpoints, and automorphisms
+   (docs/plans/math/pari.md, M23-M25). *)
 requires rational random compress math/algebra math/nt math/poly math/padic math/linalg math/realinf math/nf end
-exports (signature ELL, structure Ell, signature ELL_DB, structure EllDb)
+exports (signature ELL, structure Ell, signature ELL_DB, structure EllDb, signature HYPERELL, structure Hyperell)
 annotate "demand" in
   ell_sig.sml
   ell.sml
   ell_db_sig.sml
   ell_db.sml
+  hyperell_sig.sml
+  hyperell.sml
 end

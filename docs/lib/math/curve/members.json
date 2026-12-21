@@ -816,10 +816,206 @@
      "page": "sig/ELL_DB.md#val-forell"
     }
    ]
+  },
+  "HYPERELL": {
+   "doc": "Hyperelliptic and genus-2 curves `y^2 + Q(x)*y = P(x)` over `Q`, `C`, and\ngeneric `FieldCtx` domains.\n\nSupports Liu's genus-2 local/global reduction, Igusa invariants, minimal and\nextremal integral models, Stoll-Cremona reduction, Kedlaya-Harvey p-adic\nFrobenius and zeta characteristic polynomials, Molin-Neurohr complex period\nmatrices, Stoll's rational-point sieve, automorphisms, and isomorphisms.\n\n**Equivalents** PARI/GP `genus2red`, `genus2igusa`, `genus2charpoly`,\n`hyperellred`, `hyperellminimalmodel`, `hyperellminimaldisc`,\n`hyperellextremalmodels`, `hyperellcharpoly`, `hyperelldisc`,\n`hyperellisoncurve`, `hyperellordinate`, `hyperellchangecurve`,\n`hyperellchangepoint`, `hyperellchangepointinv`, `hyperellchangecompose`,\n`hyperellchangeinvert`, `hyperellpadicfrobenius`, `hyperellperiods`,\n`hyperellratpoints`, `hyperellauto`, `hyperellisisom`; SageMath\n`HyperellipticCurve`.\n\n",
+   "page": "sig/HYPERELL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "curve",
+     "spec": "type 'a curve = {p : 'a PolyCtx.poly, q : 'a PolyCtx.poly}",
+     "doc": "Hyperelliptic curve model `y^2 + q(x)*y = p(x)` over coefficient type `'a`.\n\n",
+     "page": "sig/HYPERELL.md#type-curve"
+    },
+    {
+     "kind": "datatype",
+     "name": "point",
+     "spec": "datatype 'a point =\n    InfPlus\n  | InfMinus\n  | Affine of 'a * 'a",
+     "doc": "Affine or infinity point on a hyperelliptic curve.\n\n",
+     "page": "sig/HYPERELL.md#type-point"
+    },
+    {
+     "kind": "type",
+     "name": "change",
+     "spec": "type 'a change = {\n  m00 : 'a, m01 : 'a, m10 : 'a, m11 : 'a,\n  e : 'a,\n  h : 'a PolyCtx.poly\n}",
+     "doc": "Projective coordinate change `(M in GL_2, e in K^*, H(x))` on `y^2 + Q*y = P`.\n\n",
+     "page": "sig/HYPERELL.md#type-change"
+    },
+    {
+     "kind": "type",
+     "name": "igusa_invs",
+     "spec": "type igusa_invs = {\n  j2 : Rational.t,\n  j4 : Rational.t,\n  j6 : Rational.t,\n  j8 : Rational.t,\n  j10 : Rational.t\n}",
+     "doc": "Igusa-Clebsch / Igusa invariants `[J2, J4, J6, J8, J10]` of a genus-2 curve.\n\n",
+     "page": "sig/HYPERELL.md#type-igusa_invs"
+    },
+    {
+     "kind": "type",
+     "name": "genus2_red",
+     "spec": "type genus2_red = {\n  conductor : IntInf.int,\n  conductorFactor : FactorInt.factorization,\n  minimalModel : Rational.t curve,\n  localTypes : (IntInf.int * string * string) list\n}",
+     "doc": "Liu's genus-2 reduction report (`genus2red`).\n\n",
+     "page": "sig/HYPERELL.md#type-genus2_red"
+    },
+    {
+     "kind": "val",
+     "name": "discQ",
+     "spec": "val discQ : Rational.t curve -> Rational.t",
+     "doc": "`discQ c` computes the exact discriminant of hyperelliptic curve `c / Q`.\n\n**Equivalents** PARI/GP `hyperelldisc`.\n\n",
+     "page": "sig/HYPERELL.md#val-discq"
+    },
+    {
+     "kind": "val",
+     "name": "genus",
+     "spec": "val genus : 'a curve -> int",
+     "doc": "`genus c` returns the arithmetic genus `g = floor((max(deg p, 2*deg q) - 1)/2)`.\n\n",
+     "page": "sig/HYPERELL.md#val-genus"
+    },
+    {
+     "kind": "val",
+     "name": "isOnCurveCtx",
+     "spec": "val isOnCurveCtx : 'a RingCtx.field_ctx -> 'a curve * 'a point -> bool",
+     "doc": "`isOnCurveCtx ctx (c, pt)` tests whether `pt` lies on `c`.\n\n**Equivalents** PARI/GP `hyperellisoncurve`.\n\n",
+     "page": "sig/HYPERELL.md#val-isoncurvectx"
+    },
+    {
+     "kind": "val",
+     "name": "ordinateQ",
+     "spec": "val ordinateQ : Rational.t curve * Rational.t -> Rational.t list",
+     "doc": "`ordinateQ (c, x)` computes all rational `y` with `(x, y)` on `c / Q`.\n\n**Equivalents** PARI/GP `hyperellordinate`.\n\n",
+     "page": "sig/HYPERELL.md#val-ordinateq"
+    },
+    {
+     "kind": "val",
+     "name": "changeCurveCtx",
+     "spec": "val changeCurveCtx : 'a RingCtx.field_ctx -> 'a curve * 'a change -> 'a curve",
+     "doc": "`changeCurveCtx ctx (c, ch)` transforms `c` under coordinate change `ch`.\n\n**Equivalents** PARI/GP `hyperellchangecurve`.\n\n",
+     "page": "sig/HYPERELL.md#val-changecurvectx"
+    },
+    {
+     "kind": "val",
+     "name": "changePointCtx",
+     "spec": "val changePointCtx : 'a RingCtx.field_ctx -> 'a point * 'a change -> 'a point",
+     "doc": "`changePointCtx ctx (pt, ch)` transforms point `pt` under `ch`.\n\n**Equivalents** PARI/GP `hyperellchangepoint`.\n\n",
+     "page": "sig/HYPERELL.md#val-changepointctx"
+    },
+    {
+     "kind": "val",
+     "name": "changePointInvCtx",
+     "spec": "val changePointInvCtx : 'a RingCtx.field_ctx -> 'a point * 'a change -> 'a point",
+     "doc": "`changePointInvCtx ctx (pt, ch)` applies inverse transform of `ch` to `pt`.\n\n**Equivalents** PARI/GP `hyperellchangepointinv`.\n\n",
+     "page": "sig/HYPERELL.md#val-changepointinvctx"
+    },
+    {
+     "kind": "val",
+     "name": "changeComposeCtx",
+     "spec": "val changeComposeCtx : 'a RingCtx.field_ctx -> 'a change * 'a change -> 'a change",
+     "doc": "`changeComposeCtx ctx (c1, c2)` composes two hyperelliptic coordinate changes.\n\n**Equivalents** PARI/GP `hyperellchangecompose`.\n\n",
+     "page": "sig/HYPERELL.md#val-changecomposectx"
+    },
+    {
+     "kind": "val",
+     "name": "changeInvertCtx",
+     "spec": "val changeInvertCtx : 'a RingCtx.field_ctx -> 'a change -> 'a change",
+     "doc": "`changeInvertCtx ctx ch` inverts coordinate change `ch`.\n\n**Equivalents** PARI/GP `hyperellchangeinvert`.\n\n",
+     "page": "sig/HYPERELL.md#val-changeinvertctx"
+    },
+    {
+     "kind": "val",
+     "name": "genus2Igusa",
+     "spec": "val genus2Igusa : Rational.t curve -> igusa_invs",
+     "doc": "`genus2Igusa c` computes Igusa invariants `[J2, J4, J6, J8, J10]` of genus-2 curve `c`.\n\n**Equivalents** PARI/GP `genus2igusa`.\n\n",
+     "page": "sig/HYPERELL.md#val-genus2igusa"
+    },
+    {
+     "kind": "val",
+     "name": "genus2Red",
+     "spec": "val genus2Red : Rational.t curve * IntInf.int option -> genus2_red",
+     "doc": "`genus2Red (c, primeOpt)` runs Qing Liu's genus-2 reduction algorithm globally (`NONE`) or at `primeOpt`.\n\n**Equivalents** PARI/GP `genus2red`.\n\n",
+     "page": "sig/HYPERELL.md#val-genus2red"
+    },
+    {
+     "kind": "val",
+     "name": "red",
+     "spec": "val red : Rational.t curve -> Rational.t curve * Rational.t change",
+     "doc": "`red c` reduces the binary form and coefficients of `c / Q` via Stoll-Cremona reduction.\n\n**Equivalents** PARI/GP `hyperellred`.\n\n",
+     "page": "sig/HYPERELL.md#val-red"
+    },
+    {
+     "kind": "val",
+     "name": "minimalModel",
+     "spec": "val minimalModel : Rational.t curve -> Rational.t curve * Rational.t change",
+     "doc": "`minimalModel c` computes a global minimal integral model of `c / Q` and coordinate transform.\n\n**Equivalents** PARI/GP `hyperellminimalmodel`.\n\n",
+     "page": "sig/HYPERELL.md#val-minimalmodel"
+    },
+    {
+     "kind": "val",
+     "name": "minimalDisc",
+     "spec": "val minimalDisc : Rational.t curve -> IntInf.int",
+     "doc": "`minimalDisc c` returns the minimal integral discriminant of `c / Q`.\n\n**Equivalents** PARI/GP `hyperellminimaldisc`.\n\n",
+     "page": "sig/HYPERELL.md#val-minimaldisc"
+    },
+    {
+     "kind": "val",
+     "name": "extremalModels",
+     "spec": "val extremalModels : Rational.t curve * IntInf.int -> (Rational.t curve * Rational.t change) list",
+     "doc": "`extremalModels (c, prime)` computes all extremal integral models of `c` at `prime`.\n\n**Equivalents** PARI/GP `hyperellextremalmodels`.\n\n",
+     "page": "sig/HYPERELL.md#val-extremalmodels"
+    },
+    {
+     "kind": "val",
+     "name": "padicFrobenius",
+     "spec": "val padicFrobenius : Rational.t curve * IntInf.int * int -> Padic.t vector vector",
+     "doc": "`padicFrobenius (c, p, relPrec)` computes the `2g`\\-by-`2g` Frobenius matrix on Monsky-Washnitzer cohomology via Kedlaya-Harvey.\n\n**Equivalents** PARI/GP `hyperellpadicfrobenius`.\n\n",
+     "page": "sig/HYPERELL.md#val-padicfrobenius"
+    },
+    {
+     "kind": "val",
+     "name": "charPoly",
+     "spec": "val charPoly : Rational.t curve * IntInf.int -> IntPoly.t",
+     "doc": "`charPoly (c, p)` computes the Frobenius characteristic polynomial `L_p(T)` of `c` at good odd prime `p`.\n\n**Equivalents** PARI/GP `hyperellcharpoly`.\n\n",
+     "page": "sig/HYPERELL.md#val-charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "genus2CharPoly",
+     "spec": "val genus2CharPoly : Rational.t curve * IntInf.int -> IntPoly.t",
+     "doc": "`genus2CharPoly (c, p)` computes the Frobenius characteristic polynomial of genus-2 curve `c` mod `p`.\n\n**Equivalents** PARI/GP `genus2charpoly`.\n\n",
+     "page": "sig/HYPERELL.md#val-genus2charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "periods",
+     "spec": "val periods : int -> ComplexBall.t curve -> BallLinAlg.complex_mat",
+     "doc": "`periods prec c` computes the `g`\\-by-`2g` big period matrix `(Omega_1 | Omega_2)` of `c / C` at `prec` bits.\n\n**Equivalents** PARI/GP `hyperellperiods`.\n\n",
+     "page": "sig/HYPERELL.md#val-periods"
+    },
+    {
+     "kind": "val",
+     "name": "ratPoints",
+     "spec": "val ratPoints : Rational.t curve * IntInf.int -> Rational.t point list",
+     "doc": "`ratPoints (c, heightBound)` finds all rational points on `c / Q` of naive x-height `<= heightBound`.\n\n**Equivalents** PARI/GP `hyperellratpoints`.\n\n",
+     "page": "sig/HYPERELL.md#val-ratpoints"
+    },
+    {
+     "kind": "val",
+     "name": "auto",
+     "spec": "val auto : Rational.t curve -> Rational.t change list",
+     "doc": "`auto c` computes the rational automorphism group of `c`.\n\n**Equivalents** PARI/GP `hyperellauto`.\n\n",
+     "page": "sig/HYPERELL.md#val-auto"
+    },
+    {
+     "kind": "val",
+     "name": "isIsom",
+     "spec": "val isIsom : Rational.t curve * Rational.t curve -> Rational.t change list",
+     "doc": "`isIsom (c1, c2)` tests isomorphism between `c1` and `c2`, returning all isomorphisms `c1 -> c2`.\n\n**Equivalents** PARI/GP `hyperellisisom`.\n\n",
+     "page": "sig/HYPERELL.md#val-isisom"
+    }
+   ]
   }
  },
  "structures": {
   "Ell": "ELL",
-  "EllDb": "ELL_DB"
+  "EllDb": "ELL_DB",
+  "Hyperell": "HYPERELL"
  }
 }

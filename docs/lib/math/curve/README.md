@@ -34,6 +34,12 @@ GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/compress`,
   (`convertName`, `formatName`, `identify`, `searchByName`,
   `searchByConductor`, `forEll`), with built-in Cremona tables for
   conductors `N <= 100` and PARI `elldata` file loading.
+- [`Hyperell`](str/Hyperell.md) ([`HYPERELL`](sig/HYPERELL.md)): Hyperelliptic and genus-2 curves `y^2 + Q(x)*y = P(x)`
+  (`discQ`, `genus`, `isOnCurveCtx`, `ordinateQ`, `changeCurveCtx`,
+  `changePointCtx`, `changePointInvCtx`, `changeComposeCtx`, `changeInvertCtx`,
+  `genus2Igusa`, `genus2Red`, `red`, `minimalModel`, `minimalDisc`,
+  `extremalModels`, `padicFrobenius`, `charPoly`, `genus2CharPoly`, `periods`,
+  [`ratPoints`](sig/ELL.md#val-ratpoints), `auto`, `isIsom`).
 
 \#\# Quick start
 
@@ -57,6 +63,7 @@ val dbEntry = EllDb.searchByName (MathData.defaultConfig, "37a1")
 | --- | --- |
 | [`ELL`](sig/ELL.md) | Elliptic curves over `Q`, number fields `K`, finite fields `F_q`, and generic `FieldCtx` domains: Weierstrass models, group law, torsion, pairings, Velu isogenies, Tate local/global reduction, and SEA point counting. |
 | [`ELL_DB`](sig/ELL_DB.md) | Cremona elliptic curve database: name conversion, lookup by label or conductor, curve identification, and streaming iteration. |
+| [`HYPERELL`](sig/HYPERELL.md) | Hyperelliptic and genus-2 curves `y^2 + Q(x)*y = P(x)` over `Q`, `C`, and generic `FieldCtx` domains. |
 
 ---
 
