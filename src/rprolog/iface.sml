@@ -328,4 +328,274 @@ struct
     handle P.Bad msg => raise Bad msg
          | Subscript => raise Bad "truncated exported_proc list"
          | Overflow => raise Bad "corrupt integer in exported_proc list"
+
+  (* ---- Binary WAM-lite program codec (fast, deterministic) ---- *)
+
+  val smallIntMin : IntInf.int = IntInf.fromInt ~268435456
+  val smallIntMax : IntInf.int = IntInf.fromInt 268435455
+
+  fun wIntInf (w : P.writer, n : IntInf.int) : unit =
+    if IntInf.>= (n, smallIntMin) andalso IntInf.<= (n, smallIntMax) then
+      (P.byte (w, 0); P.int (w, IntInf.toInt n))
+    else
+      (P.byte (w, 1); P.string (w, IntInf.toString n))
+
+  fun rIntInf (r : P.reader) : IntInf.int =
+    case P.rbyte r of
+      0 => IntInf.fromInt (P.rint r)
+    | 1 =>
+        let val s = P.rstring r in
+          case IntInf.fromString s of
+            SOME n => n
+          | NONE => raise Bad ("corrupt IntInf in binary WAM: " ^ s)
+        end
+    | t => raise Bad ("unknown IntInf tag in binary WAM: " ^ Int.toString t)
+
+  fun wFloat64 (w : P.writer, x : real) : unit =
+    P.bytes (w, Byte.bytesToString (PackRealBig.toBytes x))
+
+  fun rFloat64 (r : P.reader) : real =
+    PackRealBig.fromBytes (Byte.stringToBytes (P.rbytes (r, 8)))
+
+  fun wVector (f : P.writer * 'a -> unit) (w : P.writer, v : 'a vector) : unit =
+    (P.nat (w, Vector.length v); Vector.app (fn x => f (w, x)) v)
+
+  fun rVector (f : P.reader -> 'a) (r : P.reader) : 'a vector =
+    let val n = P.rnat r in
+      Vector.tabulate (n, fn _ => f r)
+    end
+
+  fun wWamPi (w : P.writer, {module, name, arity} : Wam.pi) : unit =
+    (P.string (w, module); P.string (w, name); P.int (w, arity))
+
+  fun rWamPi (r : P.reader) : Wam.pi =
+    let
+      val module = P.rstring r
+      val name = P.rstring r
+    in
+      {module = module, name = name, arity = P.rint r}
+    end
+
+  fun wInstr (w : P.writer, ins : Wam.instr) : unit =
+    case ins of
+      Wam.GetVar (d, s) => (P.byte (w, 0); P.int (w, d); P.int (w, s))
+    | Wam.GetVal (r1, r2) => (P.byte (w, 1); P.int (w, r1); P.int (w, r2))
+    | Wam.GetAtom (a, r) => (P.byte (w, 2); P.int (w, a); P.int (w, r))
+    | Wam.GetInt (z, r) => (P.byte (w, 3); wIntInf (w, z); P.int (w, r))
+    | Wam.GetFloat (f, r) => (P.byte (w, 4); wFloat64 (w, f); P.int (w, r))
+    | Wam.GetString (s, r) => (P.byte (w, 5); P.string (w, s); P.int (w, r))
+    | Wam.GetRat (p, q, r) => (P.byte (w, 6); wIntInf (w, p); wIntInf (w, q); P.int (w, r))
+    | Wam.GetList (s, h, t) => (P.byte (w, 7); P.int (w, s); P.int (w, h); P.int (w, t))
+    | Wam.GetStr (fid, ar, s, args) =>
+        (P.byte (w, 8); P.int (w, fid); P.int (w, ar); P.int (w, s); P.list P.int (w, args))
+    | Wam.PutVar r => (P.byte (w, 9); P.int (w, r))
+    | Wam.PutAtom (r, a) => (P.byte (w, 10); P.int (w, r); P.int (w, a))
+    | Wam.PutInt (r, z) => (P.byte (w, 11); P.int (w, r); wIntInf (w, z))
+    | Wam.PutFloat (r, f) => (P.byte (w, 12); P.int (w, r); wFloat64 (w, f))
+    | Wam.PutString (r, s) => (P.byte (w, 13); P.int (w, r); P.string (w, s))
+    | Wam.PutRat (r, p, q) => (P.byte (w, 14); P.int (w, r); wIntInf (w, p); wIntInf (w, q))
+    | Wam.PutList (d, h, t) => (P.byte (w, 15); P.int (w, d); P.int (w, h); P.int (w, t))
+    | Wam.PutStr (d, fid, args) =>
+        (P.byte (w, 16); P.int (w, d); P.int (w, fid); P.list P.int (w, args))
+    | Wam.PutDict (d, t, kvs) =>
+        (P.byte (w, 17); P.int (w, d); P.int (w, t);
+         P.list (fn (w, (k, v)) => (P.int (w, k); P.int (w, v))) (w, kvs))
+    | Wam.SwitchOnTerm {arg, l_var, l_atom, l_int, l_float, l_list, l_str, l_other} =>
+        (P.byte (w, 18); P.int (w, arg);
+         P.option P.int (w, l_var); P.option P.int (w, l_atom);
+         P.option P.int (w, l_int); P.option P.int (w, l_float);
+         P.option P.int (w, l_list); P.option P.int (w, l_str);
+         P.option P.int (w, l_other))
+    | Wam.SwitchOnConst {arg, atoms, ints, default} =>
+        (P.byte (w, 19); P.int (w, arg);
+         P.list (fn (w, (a, l)) => (P.int (w, a); P.int (w, l))) (w, atoms);
+         P.list (fn (w, (z, l)) => (wIntInf (w, z); P.int (w, l))) (w, ints);
+         P.option P.int (w, default))
+    | Wam.SwitchOnStruct {arg, table, default} =>
+        (P.byte (w, 20); P.int (w, arg);
+         P.list (fn (w, (f, l)) => (P.int (w, f); P.int (w, l))) (w, table);
+         P.option P.int (w, default))
+    | Wam.Try (b, a) => (P.byte (w, 21); P.int (w, b); P.int (w, a))
+    | Wam.Retry (b, a) => (P.byte (w, 22); P.int (w, b); P.int (w, a))
+    | Wam.Trust b => (P.byte (w, 23); P.int (w, b))
+    | Wam.Jump t => (P.byte (w, 24); P.int (w, t))
+    | Wam.GetLevel r => (P.byte (w, 25); P.int (w, r))
+    | Wam.Cut r => (P.byte (w, 26); P.int (w, r))
+    | Wam.NeckCut => P.byte (w, 27)
+    | Wam.Call (pi, args, c) =>
+        (P.byte (w, 28); wWamPi (w, pi); P.list P.int (w, args); P.int (w, c))
+    | Wam.Execute (pi, args) =>
+        (P.byte (w, 29); wWamPi (w, pi); P.list P.int (w, args))
+    | Wam.Proceed => P.byte (w, 30)
+    | Wam.Fail => P.byte (w, 31)
+    | Wam.DirectCall (pi, args, res) =>
+        (P.byte (w, 32); wWamPi (w, pi); P.list P.int (w, args); P.option P.int (w, res))
+    | Wam.BranchBool (r, t, f) =>
+        (P.byte (w, 33); P.int (w, r); P.int (w, t); P.int (w, f))
+    | Wam.Catch (b, br, h) => (P.byte (w, 34); P.int (w, b); P.int (w, br); P.int (w, h))
+    | Wam.Throw r => (P.byte (w, 35); P.int (w, r))
+    | Wam.Reset (b, br, cr, a) =>
+        (P.byte (w, 36); P.int (w, b); P.int (w, br); P.int (w, cr); P.int (w, a))
+    | Wam.Shift r => (P.byte (w, 37); P.int (w, r))
+    | Wam.Builtin (nm, args, dst) =>
+        (P.byte (w, 38); P.string (w, nm); P.list P.int (w, args); P.option P.int (w, dst))
+    | Wam.Span (file, line, col) =>
+        (P.byte (w, 39); P.string (w, file); P.int (w, line); P.int (w, col))
+
+  fun rInstr (r : P.reader) : Wam.instr =
+    case P.rbyte r of
+      0 => let val d = P.rint r in Wam.GetVar (d, P.rint r) end
+    | 1 => let val r1 = P.rint r in Wam.GetVal (r1, P.rint r) end
+    | 2 => let val a = P.rint r in Wam.GetAtom (a, P.rint r) end
+    | 3 => let val z = rIntInf r in Wam.GetInt (z, P.rint r) end
+    | 4 => let val f = rFloat64 r in Wam.GetFloat (f, P.rint r) end
+    | 5 => let val s = P.rstring r in Wam.GetString (s, P.rint r) end
+    | 6 => let val p = rIntInf r val q = rIntInf r in Wam.GetRat (p, q, P.rint r) end
+    | 7 => let val s = P.rint r val h = P.rint r in Wam.GetList (s, h, P.rint r) end
+    | 8 =>
+        let val fid = P.rint r val ar = P.rint r val s = P.rint r in
+          Wam.GetStr (fid, ar, s, P.rlist P.rint r)
+        end
+    | 9 => Wam.PutVar (P.rint r)
+    | 10 => let val reg = P.rint r in Wam.PutAtom (reg, P.rint r) end
+    | 11 => let val reg = P.rint r in Wam.PutInt (reg, rIntInf r) end
+    | 12 => let val reg = P.rint r in Wam.PutFloat (reg, rFloat64 r) end
+    | 13 => let val reg = P.rint r in Wam.PutString (reg, P.rstring r) end
+    | 14 => let val reg = P.rint r val p = rIntInf r in Wam.PutRat (reg, p, rIntInf r) end
+    | 15 => let val d = P.rint r val h = P.rint r in Wam.PutList (d, h, P.rint r) end
+    | 16 => let val d = P.rint r val fid = P.rint r in Wam.PutStr (d, fid, P.rlist P.rint r) end
+    | 17 =>
+        let
+          val d = P.rint r
+          val t = P.rint r
+          val kvs = P.rlist (fn r => let val k = P.rint r in (k, P.rint r) end) r
+        in
+          Wam.PutDict (d, t, kvs)
+        end
+    | 18 =>
+        let
+          val arg = P.rint r
+          val l_var = P.roption P.rint r
+          val l_atom = P.roption P.rint r
+          val l_int = P.roption P.rint r
+          val l_float = P.roption P.rint r
+          val l_list = P.roption P.rint r
+          val l_str = P.roption P.rint r
+          val l_other = P.roption P.rint r
+        in
+          Wam.SwitchOnTerm {
+            arg = arg, l_var = l_var, l_atom = l_atom, l_int = l_int,
+            l_float = l_float, l_list = l_list, l_str = l_str, l_other = l_other
+          }
+        end
+    | 19 =>
+        let
+          val arg = P.rint r
+          val atoms = P.rlist (fn r => let val a = P.rint r in (a, P.rint r) end) r
+          val ints = P.rlist (fn r => let val z = rIntInf r in (z, P.rint r) end) r
+          val default = P.roption P.rint r
+        in
+          Wam.SwitchOnConst {arg = arg, atoms = atoms, ints = ints, default = default}
+        end
+    | 20 =>
+        let
+          val arg = P.rint r
+          val table = P.rlist (fn r => let val f = P.rint r in (f, P.rint r) end) r
+          val default = P.roption P.rint r
+        in
+          Wam.SwitchOnStruct {arg = arg, table = table, default = default}
+        end
+    | 21 => let val b = P.rint r in Wam.Try (b, P.rint r) end
+    | 22 => let val b = P.rint r in Wam.Retry (b, P.rint r) end
+    | 23 => Wam.Trust (P.rint r)
+    | 24 => Wam.Jump (P.rint r)
+    | 25 => Wam.GetLevel (P.rint r)
+    | 26 => Wam.Cut (P.rint r)
+    | 27 => Wam.NeckCut
+    | 28 =>
+        let val pi = rWamPi r val args = P.rlist P.rint r in
+          Wam.Call (pi, args, P.rint r)
+        end
+    | 29 => let val pi = rWamPi r in Wam.Execute (pi, P.rlist P.rint r) end
+    | 30 => Wam.Proceed
+    | 31 => Wam.Fail
+    | 32 =>
+        let val pi = rWamPi r val args = P.rlist P.rint r in
+          Wam.DirectCall (pi, args, P.roption P.rint r)
+        end
+    | 33 => let val reg = P.rint r val t = P.rint r in Wam.BranchBool (reg, t, P.rint r) end
+    | 34 => let val b = P.rint r val br = P.rint r in Wam.Catch (b, br, P.rint r) end
+    | 35 => Wam.Throw (P.rint r)
+    | 36 =>
+        let val b = P.rint r val br = P.rint r val cr = P.rint r in
+          Wam.Reset (b, br, cr, P.rint r)
+        end
+    | 37 => Wam.Shift (P.rint r)
+    | 38 =>
+        let val nm = P.rstring r val args = P.rlist P.rint r in
+          Wam.Builtin (nm, args, P.roption P.rint r)
+        end
+    | 39 =>
+        let val file = P.rstring r val line = P.rint r in
+          Wam.Span (file, line, P.rint r)
+        end
+    | t => raise Bad ("unknown WAM instr tag " ^ Int.toString t)
+
+  fun wBlock (w : P.writer, {label, instrs} : Wam.block) : unit =
+    (P.int (w, label); P.list wInstr (w, instrs))
+
+  fun rBlock (r : P.reader) : Wam.block =
+    let val label = P.rint r in {label = label, instrs = P.rlist rInstr r} end
+
+  fun wProc (w : P.writer, p : Wam.proc) : unit =
+    (wWamPi (w, #pi p);
+     P.byte (w, detCode (#det p));
+     P.bool (w, #shift_free p);
+     P.bool (w, #dynamic p);
+     P.int (w, #arity p);
+     P.int (w, #nregs p);
+     P.int (w, #entry p);
+     P.list wBlock (w, #blocks p))
+
+  fun rProc (r : P.reader) : Wam.proc =
+    let
+      val pi = rWamPi r
+      val det = detOf (P.rbyte r)
+      val sf = P.rbool r
+      val dyn = P.rbool r
+      val ar = P.rint r
+      val nr = P.rint r
+      val entry = P.rint r
+      val blocks = P.rlist rBlock r
+    in
+      {pi = pi, det = det, shift_free = sf, dynamic = dyn,
+       arity = ar, nregs = nr, entry = entry, blocks = blocks}
+    end
+
+  fun encodeWam ({atoms, functors, procs, init} : Wam.program) : string =
+    let val w = P.writer () in
+      P.string (w, "PLW1");
+      wVector P.string (w, atoms);
+      wVector (fn (w, (a, ar)) => (P.int (w, a); P.int (w, ar))) (w, functors);
+      P.list wProc (w, procs);
+      P.list wWamPi (w, init);
+      P.contents w
+    end
+
+  fun decodeWam (bytes : string) : Wam.program =
+    let
+      val r = P.reader bytes
+      val tag = P.rstring r
+      val () = if tag = "PLW1" then () else raise Bad ("bad binary WAM header: " ^ tag)
+      val atoms = rVector P.rstring r
+      val functors = rVector (fn r => let val a = P.rint r in (a, P.rint r) end) r
+      val procs = P.rlist rProc r
+      val init = P.rlist rWamPi r
+      val () = if P.atEnd r then () else raise Bad "trailing bytes in binary WAM"
+    in
+      {atoms = atoms, functors = functors, procs = procs, init = init}
+    end
+    handle P.Bad msg => raise Bad msg
+         | Subscript => raise Bad "truncated binary WAM"
+         | Overflow => raise Bad "corrupt integer in binary WAM"
 end

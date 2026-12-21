@@ -429,6 +429,7 @@
 - `GetFloat` (con): [WAM](../language/prolog/sig/WAM.md#con-getfloat) (`language/prolog`)
 - `getFrameF64` (val): [AUDIO](../audio/sig/AUDIO.md#val-getframef64) (`audio`)
 - `getFun` (val): [CL_INTERP](../language/lisp/sig/CL_INTERP.md#val-getfun) (`language/lisp`)
+- `getGensymCounter` (val): [CL_INTERP](../language/lisp/sig/CL_INTERP.md#val-getgensymcounter) (`language/lisp`)
 - `getgid` (val): [POSIX_PROC_ENV](../basis/sig/POSIX_PROC_ENV.md#val-getgid) (`basis`)
 - `getGitInt` (val): [INI](../ini/sig/INI.md#val-getgitint) (`ini`)
 - `getGlobal` (val): [SCM_INTERP](../language/scheme/sig/SCM_INTERP.md#val-getglobal) (`language/scheme`)

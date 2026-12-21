@@ -688,7 +688,7 @@ struct
         inlines = StringMap.values (!newInlsRef),
         compilerMacroSrcs = compilerMacroSrcs,
         evalWhenSrcs = evalWhenSrcs,
-        gensymAfter = NONE
+        gensymAfter = SOME (IntInf.fromInt (I.getGensymCounter (Ex.interpVm envAfter)))
       }
     end
 
@@ -1410,6 +1410,7 @@ struct
 
   type prepared_stdlib = {
     readerConfig : R.config,
+    baseEnv : Ex.env,
     getEnv : unit -> Ex.env,
     prior : string,
     units : prepared_stdlib_unit list,
@@ -1489,14 +1490,186 @@ struct
       val _ = evalLayerOpt
       val optOpts = clOptOptionsForLevel ()
       val defaultCode = isDefaultCodeSettings ()
-      val macSlotCounter = ref 0
+      val prevEnsureAllRef : (unit -> unit) ref = ref (fn () => ())
 
-      datatype env_state = EnvState of Ex.env * If.stdlib_unit list
+      datatype deferred_core =
+          CoreLoaded of C.program
+        | CoreBytes of string
+
+      type deferred_unit = {
+        iface : If.t,
+        meta : If.unit_meta,
+        core : deferred_core
+      }
+
+      fun getCoreProg (CoreLoaded p : deferred_core) : C.program = p
+        | getCoreProg (CoreBytes bs) = If.decodeCore bs
+
+      datatype env_state = EnvState of Ex.env * deferred_unit list
 
       fun forceEnv (EnvState (e, [])) = e
         | forceEnv (EnvState (e, revUnits)) =
-            List.foldl (fn (su, acc) => replayStdlibUnit (acc, su, macSlotCounter))
-                       e (List.rev revUnits)
+            let
+              val units = List.rev revUnits
+              val nUnits = List.length units
+              val reg = Ex.pkgRegistry e
+              val vm = Ex.interpVm e
+              val loadedArr = Array.array (nUnits, false)
+              val isExtArr =
+                Array.fromList
+                  (List.map (fn {iface, ...} : deferred_unit =>
+                    not (String.isPrefix "ansi/" (#unitName iface))) units)
+              val allLoadedRef = ref false
+              val inLoadRef = ref false
+              val prevHook = !prevEnsureAllRef
+
+              fun replaySrcList (eAcc : Ex.env, unitName : string, forms : {pkg : string option, src : string} list) : Ex.env =
+                List.foldl (fn ({pkg, src}, curEnv) =>
+                  let
+                    val curEnvPkg =
+                      case pkg of
+                        NONE => curEnv
+                      | SOME pnm =>
+                          case ClPackage.findPackage (reg, pnm) of
+                            SOME p => Ex.setCurrentPackage (curEnv, p)
+                          | NONE => curEnv
+                    val (_, nextEnv) = Ex.evalSource (curEnvPkg, unitName, src)
+                  in
+                    nextEnv
+                  end) eAcc forms
+
+              val loadFns =
+                Array.fromList
+                  (List.map (fn {iface, meta, core} => fn () =>
+                     let
+                       val prog = getCoreProg core
+                       val () =
+                         case I.loadProgram (vm, prog) of
+                           I.Done _ => ()
+                         | I.Uncaught cond =>
+                             raise Error ("stdlib replay condition in " ^ #unitName iface ^ ": " ^ I.valueToString cond)
+                         | I.StepLimit =>
+                             raise Error ("stdlib replay step limit in " ^ #unitName iface)
+                       val e1 = replaySrcList (e, #unitName iface, #evalWhenSrcs meta)
+                       val _ = replaySrcList (e1, #unitName iface, #compilerMacroSrcs meta)
+                     in
+                       ()
+                     end) units)
+
+              fun ensureLoaded (targetIdx : int, includeAllExt : bool) : unit =
+                if !inLoadRef orelse !allLoadedRef then ()
+                else
+                  let
+                    fun shouldLoad i =
+                      not (Array.sub (loadedArr, i))
+                      andalso (includeAllExt orelse not (Array.sub (isExtArr, i)) orelse i = targetIdx)
+                    val needAny =
+                      let
+                        fun check i =
+                          if i > targetIdx then false
+                          else if shouldLoad i then true
+                          else check (i + 1)
+                      in
+                        check 0
+                      end
+                  in
+                    if not needAny then
+                      if includeAllExt andalso targetIdx >= nUnits - 1 then allLoadedRef := true else ()
+                    else
+                      let
+                        val savedInLoad = !inLoadRef
+                        val savedPkg = Ex.currentPackage e
+                        val savedVmPkg = I.getSpecial (vm, {pkg = SOME "COMMON-LISP", name = "*PACKAGE*"})
+                        val savedGensym = I.getGensymCounter vm
+                        fun restore () =
+                          (inLoadRef := savedInLoad;
+                           I.setGensymCounter (vm, savedGensym);
+                           ignore (Ex.setCurrentPackage (e, savedPkg));
+                           case savedVmPkg of
+                             SOME pv => I.setSpecial (vm, {pkg = SOME "COMMON-LISP", name = "*PACKAGE*"}, pv)
+                           | NONE => ())
+                      in
+                        inLoadRef := true;
+                        (prevHook ();
+                         let
+                           fun loop i =
+                             if i > targetIdx then ()
+                             else (
+                               if shouldLoad i then (
+                                 Array.update (loadedArr, i, true);
+                                 (Array.sub (loadFns, i)) ()
+                               ) else ();
+                               loop (i + 1)
+                             )
+                         in
+                           loop 0
+                         end;
+                         if includeAllExt andalso targetIdx >= nUnits - 1 then allLoadedRef := true else ();
+                         restore ())
+                        handle ex => (restore (); raise ex)
+                      end
+                  end
+
+              fun installUnit (idx : int, {iface, meta, ...} : deferred_unit) : unit =
+                let
+                  val () = replayPkgDelta (reg, meta)
+                  val () = List.app (fn sr => ClSym.setSpecial (resolveSymRef (reg, sr), true)) (#specials meta)
+                  val () = List.app (fn sr => ClSym.setConstant (resolveSymRef (reg, sr), true)) (#constants meta)
+                  val () = List.app (fn (fnm, isInl) => Ex.setInlineStatus (e, fnm, isInl)) (#inlines meta)
+                  val () =
+                    List.app (fn ({name, core = macLam} : Ex.exported_macro) =>
+                      let val mSym = resolveSymRef (reg, name) in
+                        Ex.installLazyMacro (e, mSym, fn () =>
+                          let
+                            val () = ensureLoaded (idx, false)
+                          in
+                            case I.evalExp (vm, C.Lam macLam) of
+                              I.Done [v] => v
+                            | I.Uncaught cond =>
+                                raise Error ("stdlib replay macro condition " ^ C.symRefToString name ^ ": " ^ I.valueToString cond)
+                            | _ => raise Error ("stdlib replay macro eval failed: " ^ C.symRefToString name)
+                          end)
+                      end) (#macros iface)
+                in
+                  ()
+                end
+
+              fun listAppi f xs =
+                let
+                  fun go (_, []) = ()
+                    | go (i, x :: rest) = (f (i, x); go (i + 1, rest))
+                in
+                  go (0, xs)
+                end
+
+              val () =
+                case List.rev units of
+                  u :: _ =>
+                    (case #gensymAfter (#meta u) of
+                       SOME n => I.setGensymCounter (vm, IntInf.toInt n)
+                     | NONE => ())
+                | [] => ()
+              val () = listAppi installUnit units
+              val () =
+                listAppi (fn (idx, {meta, ...} : deferred_unit) =>
+                  if null (#compilerMacroSrcs meta) then ()
+                  else ensureLoaded (idx, false)) units
+              val () = prevEnsureAllRef := (fn () => (prevHook (); ensureLoaded (nUnits - 1, true)))
+              val () = Ex.setBeforeVmHook (e, !prevEnsureAllRef)
+              val lastPkgName =
+                case List.rev units of
+                  u :: _ => #package (#iface u)
+                | [] => NONE
+              val eFinal =
+                case lastPkgName of
+                  SOME pnm =>
+                    (case ClPackage.findPackage (reg, pnm) of
+                       SOME p => Ex.setCurrentPackage (e, p)
+                     | NONE => e)
+                | NONE => e
+            in
+              eFinal
+            end
 
       fun sayUnit (name : string, what : string) : unit =
         if #showUnits opts then eprint ("rlisp: " ^ name ^ ": " ^ what ^ "\n") else ()
@@ -1545,6 +1718,7 @@ struct
                 | NONE => let val e = forceEnv envState in memoEnv := SOME e; e end
             in
               {readerConfig = rCfg,
+               baseEnv = env0,
                getEnv = getEnv,
                prior = prior,
                units = List.rev accRev,
@@ -1566,7 +1740,7 @@ struct
                   judge = St.differing (fn ("src", _) => srcHash | _ => "?")
                 }
 
-              fun lookupUnit () : (If.t * If.unit_meta * C.program * string) option =
+              fun lookupUnit (decodeCoreNow : bool) : (If.t * If.unit_meta * deferred_core * string) option =
                 if not canReadStore then NONE
                 else
                   let
@@ -1577,9 +1751,12 @@ struct
                       (let
                          val iface = If.decode (#iface sections)
                          val meta = If.decodeMeta (#parts sections St.metaPart)
-                         val core = If.decodeCore (#parts sections St.corePart)
+                         val coreBytes = #parts sections St.corePart
+                         val dc =
+                           if decodeCoreNow then CoreLoaded (If.decodeCore coreBytes)
+                           else CoreBytes coreBytes
                        in
-                         SOME (iface, meta, core, sum)
+                         SOME (iface, meta, dc, sum)
                        end
                        handle If.Bad msg =>
                          if verify then raise Error ("--verify-store: corrupt stdlib unit in store (" ^ #id u ^ "): " ^ msg)
@@ -1594,7 +1771,7 @@ struct
                         else NONE
                   end
 
-              fun lookupStdlibLayer () : (If.stdlib_unit * string option) option =
+              fun lookupStdlibLayer () : (If.stdlib_header * string option) option =
                 case stdlibDirOpt of
                   NONE => NONE
                 | SOME stdDir =>
@@ -1607,8 +1784,8 @@ struct
                       else if needUnitCode andalso defaultCode andalso not (fileExists rbuPath) then NONE
                       else
                         let
-                          val su = If.decodeStdlibUnit (bytesOf cliPath)
-                          val iface = #iface su
+                          val hdr = If.decodeStdlibHeader (bytesOf cliPath)
+                          val iface = #iface hdr
                           val deps = #depFingerprints iface
                           fun depEq (k, want) =
                             List.exists (fn (dk, dv) => dk = k andalso dv = want) deps
@@ -1630,9 +1807,9 @@ struct
                             andalso initOk
                         in
                           if not valid then NONE
-                          else if not needUnitCode orelse not defaultCode then SOME (su, NONE)
+                          else if not needUnitCode orelse not defaultCode then SOME (hdr, NONE)
                           else if rbuHeaderMatches (codeFp, #id u, rbuPath) then
-                            SOME (su, SOME rbuPath)
+                            SOME (hdr, SOME rbuPath)
                           else NONE
                         end
                         handle If.Bad _ => NONE | IO.Io _ => NONE
@@ -1661,10 +1838,9 @@ struct
                         else NONE
                   end
 
-              fun saveUnit (iface : If.t, meta : If.unit_meta, core : C.program) : string =
+              fun saveUnitBytes (iface : If.t, meta : If.unit_meta, coreBytes : string) : string =
                 let
                   val ifaceBytes = If.encode iface
-                  val coreBytes = If.encodeCore core
                   val metaBytes = If.encodeMeta meta
                   val expHash = Pickle.hash ifaceBytes
                 in
@@ -1693,6 +1869,9 @@ struct
                     | NONE => expHash
                   else expHash
                 end
+
+              fun saveUnit (iface : If.t, meta : If.unit_meta, core : C.program) : string =
+                saveUnitBytes (iface, meta, If.encodeCore core)
 
               fun saveCodeBytes (iface : If.t, uBytes : string) : unit_code_loc =
                 if not canWriteStore then LocBytes uBytes
@@ -1731,14 +1910,14 @@ struct
               fun saveCodeUnit (iface : If.t, uc : Link.unitCode) : unit_code_loc =
                 saveCodeBytes (iface, encodeUnitBytes (codeFp, uc))
 
-              val cachedUnit = if verify then NONE else lookupUnit ()
+              val cachedUnit = if verify then NONE else lookupUnit needCoreProg
               val EnvState (baseEnv, deferredRev) = envState
             in
               case cachedUnit of
-                SOME (iface, meta, core, unitSum) =>
+                SOME (iface, meta, dCore, unitSum) =>
                   let
-                    val su : If.stdlib_unit = {iface = iface, meta = meta, core = core}
-                    val nextEnvState = EnvState (baseEnv, su :: deferredRev)
+                    val du : deferred_unit = {iface = iface, meta = meta, core = dCore}
+                    val nextEnvState = EnvState (baseEnv, du :: deferredRev)
                     val (locOpt, codeTag) =
                       if not needUnitCode then (NONE, "cached (unit)")
                       else
@@ -1746,8 +1925,8 @@ struct
                           SOME (cfg, ck, _) => (SOME (LocStore {config = cfg, key = ck}), "cached")
                         | NONE =>
                             (case lookupStdlibLayer () of
-                               SOME (suL, SOME rbuPath) =>
-                                 if If.fingerprint (#iface suL) = If.fingerprint iface then
+                               SOME (hdrL, SOME rbuPath) =>
+                                 if If.fingerprint (#iface hdrL) = If.fingerprint iface then
                                    (if canWriteStore then ignore (saveCodeBytes (iface, bytesOf rbuPath)) else ();
                                     (SOME (LocFile rbuPath), "stdlib.rbu"))
                                  else
@@ -1756,7 +1935,7 @@ struct
                                        identity = #id u, support = getSupportLayer (),
                                        evalSupport = NONE,
                                        optOpts = optOpts, entry = M2M.EntryLibrary,
-                                       initRuntime = isFirst, prog = core
+                                       initRuntime = isFirst, prog = getCoreProg dCore
                                      }
                                    in
                                      (SOME (saveCodeUnit (iface, unit)), "compiled code")
@@ -1767,7 +1946,7 @@ struct
                                      identity = #id u, support = getSupportLayer (),
                                      evalSupport = NONE,
                                      optOpts = optOpts, entry = M2M.EntryLibrary,
-                                     initRuntime = isFirst, prog = core
+                                     initRuntime = isFirst, prog = getCoreProg dCore
                                    }
                                  in
                                    (SOME (saveCodeUnit (iface, unit)), "compiled code")
@@ -1779,7 +1958,7 @@ struct
                       unitDesc = u,
                       iface = iface,
                       meta = meta,
-                      coreOpt = if needCoreProg then SOME core else NONE,
+                      coreOpt = if needCoreProg then SOME (getCoreProg dCore) else NONE,
                       unitLocOpt = locOpt
                     }
                   in
@@ -1787,10 +1966,14 @@ struct
                   end
               | NONE =>
                   (case (if verify then NONE else lookupStdlibLayer ()) of
-                     SOME (su as {iface, meta, core}, rbuOpt) =>
+                     SOME ({iface, meta, coreBytes}, rbuOpt) =>
                        let
-                         val nextEnvState = EnvState (baseEnv, su :: deferredRev)
-                         val unitSum = saveUnit (iface, meta, core)
+                         val dCore =
+                           if needCoreProg then CoreLoaded (If.decodeCore coreBytes)
+                           else CoreBytes coreBytes
+                         val du : deferred_unit = {iface = iface, meta = meta, core = dCore}
+                         val nextEnvState = EnvState (baseEnv, du :: deferredRev)
+                         val unitSum = saveUnitBytes (iface, meta, coreBytes)
                          val locOpt =
                            if not needUnitCode then NONE
                            else
@@ -1804,7 +1987,7 @@ struct
                                      identity = #id u, support = getSupportLayer (),
                                      evalSupport = NONE,
                                      optOpts = optOpts, entry = M2M.EntryLibrary,
-                                     initRuntime = isFirst, prog = core
+                                     initRuntime = isFirst, prog = getCoreProg dCore
                                    }
                                  in
                                    SOME (saveCodeUnit (iface, unit))
@@ -1816,7 +1999,7 @@ struct
                            unitDesc = u,
                            iface = iface,
                            meta = meta,
-                           coreOpt = if needCoreProg then SOME core else NONE,
+                           coreOpt = if needCoreProg then SOME (getCoreProg dCore) else NONE,
                            unitLocOpt = locOpt
                          }
                        in
@@ -1829,11 +2012,11 @@ struct
                            expandFreshUnit (curEnv, u, unitExts, priorBefore, src, srcHash, isFirst)
                          val () =
                            if verify then
-                             case lookupUnit () of
-                               SOME (oldIf, oldMeta, oldCore, _) =>
+                             case lookupUnit true of
+                               SOME (oldIf, oldMeta, oldDCore, _) =>
                                  if If.encode iface = If.encode oldIf
                                     andalso If.encodeMeta meta = If.encodeMeta oldMeta
-                                    andalso If.encodeCore core = If.encodeCore oldCore then ()
+                                    andalso If.encodeCore core = If.encodeCore (getCoreProg oldDCore) then ()
                                  else raise Error ("--verify-store: stdlib unit differs from store: " ^ #id u)
                              | NONE => ()
                            else ()
@@ -2000,45 +2183,139 @@ struct
           evalLayerOpt = NONE
         }
         val userChunks = readInputs opts
-        fun stepUser ({file, text} : source_chunk, (curEnv, expsRev, macsRev, warnsRev, lastPkg, lastDecls)) =
-          let
-            val beforeMac = currentExportedMacroCount curEnv
-            val res = Ex.expandCompileFileSource (curEnv, file, text)
-            val () =
-              if Pass.linting' 0 then EL.checkExpandResult (EL.defaultOptions, res) else ()
-            val p = #program res
-            val unitMacs = List.drop (#macros res, beforeMac)
-          in
-            (#env res,
-             #init p :: expsRev,
-             List.rev unitMacs @ macsRev,
-             List.rev (#warnings res) @ warnsRev,
-             #package p,
-             #decls p)
-          end
-        val stdLastPkg =
-          case List.rev (#units std) of
-            u :: _ => #package (#iface u)
-          | [] => SOME "COMMON-LISP-USER"
-        val stdLastDecls =
-          case List.rev (#units std) of
-            u :: _ => #decls (#iface u)
-          | [] => []
-        val acc0 = (#getEnv std (), [], [], [], stdLastPkg, stdLastDecls)
-        val (finalEnv, expsRev, macsRev, warnsRev, lastPkg, lastDecls) =
-          List.foldl stepUser acc0 userChunks
-        val rawProg : C.program = {
-          package = lastPkg,
-          decls = lastDecls,
-          init = wrapProgn (List.rev expsRev)
-        }
-        val coreProg = checkCoreProgram rawProg
+        val verify = #verifyStore opts
+        val rootFile = case #files opts of f :: _ => f | [] => "."
+        val storeDir = St.storeFor {given = #store opts, none = #noStore opts, root = rootFile}
+        val readLayers = #layers opts @ (case #snapshot opts of SOME d => [d] | NONE => [])
+        val canUseCache = not verify andalso not (#expandOnly opts)
+        val canReadUser = canUseCache andalso (Option.isSome storeDir orelse not (null readLayers))
+        val canWriteUser = canUseCache andalso memoFits opts andalso Option.isSome storeDir
+        val isExprOnly = not (null (#evalExprs opts)) andalso null (#files opts)
+        val entryTag = if isExprOnly then "print" else "run"
+        val userSourceHashes =
+          [("prior", #prior std), ("entry", entryTag)]
+          @ List.map (fn {file, text} => (file, Pickle.hash text)) userChunks
+        val userUnitConfig = St.unitConfiguration opts
+        val userUnitSettings = St.unitSettings opts
+        val userUnitKey = St.key ("user:main", userSourceHashes)
+        val userHolds =
+          St.holdsBy {
+            level = St.lintLevel (),
+            prior = fn () => SOME (#prior std),
+            judge = St.differing (fn ("prior", _) => #prior std | _ => "?")
+          }
+
+        fun sayUser (what : string) : unit =
+          if #showUnits opts then eprint ("rlisp: main: " ^ what ^ "\n") else ()
+
+        fun lookupUserUnit () : (If.t * C.program) option =
+          if not canReadUser then NONE
+          else
+            let
+              val found = lookupIn (storeDir, readLayers, userUnitConfig, userUnitKey, userHolds)
+              fun decodeUser (sections : St.sections) =
+                (SOME (If.decode (#iface sections), If.decodeCore (#parts sections St.corePart))
+                 handle If.Bad _ => NONE)
+            in
+              case found of
+                UnitStore.Found ({sections, ...}, _) => decodeUser sections
+              | UnitStore.FoundBehind ({sections, ...}, _) => decodeUser sections
+              | UnitStore.Missed _ => NONE
+            end
       in
-        {readerConfig = #readerConfig std,
-         env = finalEnv,
-         coreProg = coreProg,
-         macros = List.rev macsRev,
-         warnings = List.rev warnsRev}
+        case lookupUserUnit () of
+          SOME (userIface, userCore) =>
+            (sayUser "cached (unit)";
+             {readerConfig = #readerConfig std,
+              env = #baseEnv std,
+              coreProg = userCore,
+              macros = #macros userIface,
+              warnings = []})
+        | NONE =>
+            let
+              fun stepUser ({file, text} : source_chunk, (curEnv, expsRev, macsRev, warnsRev, lastPkg, lastDecls)) =
+                let
+                  val beforeMac = currentExportedMacroCount curEnv
+                  val res = Ex.expandCompileFileSource (curEnv, file, text)
+                  val () =
+                    if Pass.linting' 0 then EL.checkExpandResult (EL.defaultOptions, res) else ()
+                  val p = #program res
+                  val unitMacs = List.drop (#macros res, beforeMac)
+                in
+                  (#env res,
+                   #init p :: expsRev,
+                   List.rev unitMacs @ macsRev,
+                   List.rev (#warnings res) @ warnsRev,
+                   #package p,
+                   #decls p)
+                end
+              val stdLastPkg =
+                case List.rev (#units std) of
+                  u :: _ => #package (#iface u)
+                | [] => SOME "COMMON-LISP-USER"
+              val stdLastDecls =
+                case List.rev (#units std) of
+                  u :: _ => #decls (#iface u)
+                | [] => []
+              val acc0 = (#getEnv std (), [], [], [], stdLastPkg, stdLastDecls)
+              val (finalEnv, expsRev, macsRev, warnsRev, lastPkg, lastDecls) =
+                List.foldl stepUser acc0 userChunks
+              val rawProg : C.program = {
+                package = lastPkg,
+                decls = lastDecls,
+                init = wrapProgn (List.rev expsRev)
+              }
+              val coreProg = checkCoreProgram rawProg
+              val macrosList = List.rev macsRev
+              val () =
+                if canWriteUser then
+                  case storeDir of
+                    SOME dir =>
+                      let
+                        val stripped = If.canonCore (CT.stripSpans coreProg)
+                        val evalR = ClOpt.isEvalReachable stripped
+                        val canonMacs =
+                          List.map (fn {name, core} => {name = name, core = If.canonLam core}) macrosList
+                        val iface : If.t = {
+                          unitName = "rlisp:main",
+                          dialect = #dialect opts,
+                          exts = #exts opts,
+                          package = #package stripped,
+                          decls = #decls stripped,
+                          exportedFuns = [],
+                          macros = canonMacs,
+                          depFingerprints = [("prior", #prior std)],
+                          evalReachable = evalR
+                        }
+                        val ib = If.encode iface
+                        val cb = If.encodeCore stripped
+                      in
+                        ignore (St.store {
+                          dir = dir,
+                          settings = userUnitSettings,
+                          config = userUnitConfig,
+                          key = userUnitKey,
+                          entry = {
+                            head = {
+                              usages = [("prior", #prior std)],
+                              exports = Pickle.hash ib,
+                              level = St.lintLevel (),
+                              prior = #prior std
+                            },
+                            sections = {iface = ib, parts = fn _ => cb, count = 1}
+                          }
+                        })
+                      end
+                  | NONE => ()
+                else ()
+              val () = sayUser "expanded"
+            in
+              {readerConfig = #readerConfig std,
+               env = finalEnv,
+               coreProg = coreProg,
+               macros = macrosList,
+               warnings = List.rev warnsRev}
+            end
       end
 
   fun compileToFasl (opts : O.options, progName : string, file : string, outPath : string) : unit =

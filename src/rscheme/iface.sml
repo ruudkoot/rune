@@ -2,10 +2,10 @@
    for separate compilation (docs/plans/language/scheme.md, M24).
 
    Encodes and decodes `ScmIface.t` values deterministically via `Pickle`
-   (header `"SCI1"`) with source spans stripped so interface bytes and
+   (header `"SCI2"`) with source spans stripped so interface bytes and
    fingerprints are path-independent and reproducible across machines and
    snapshots. Serializes Flatt integer `ScmScopes.t` sets, flat phase-indexed
-   binding rows, `ScmCoreText` transformer definitions, exported link keys
+   binding rows, binary `ScmCore` transformer definitions, exported link keys
    (`ScmToMid.exported_proc` and `ScmToMid.exported_global`), eval-reachability,
    origin metadata, and dependency fingerprints. *)
 structure ScmIface =
@@ -14,7 +14,6 @@ struct
   structure D = ScmDialect
   structure Sc = ScmScopes
   structure C = ScmCore
-  structure CT = ScmCoreText
   structure Ex = ScmExpand
   structure Lib = ScmLibrary
 
@@ -146,6 +145,199 @@ struct
   fun rScopes (r : P.reader) : Sc.t =
     Sc.fromList (P.rlist P.rint r)
 
+  (* ---- Binary ScmCore codec (fast, span-stripped) ---- *)
+
+  val smallIntMin : IntInf.int = IntInf.fromInt ~268435456
+  val smallIntMax : IntInf.int = IntInf.fromInt 268435455
+
+  fun wIntInf (w : P.writer, n : IntInf.int) : unit =
+    if IntInf.>= (n, smallIntMin) andalso IntInf.<= (n, smallIntMax) then
+      (P.byte (w, 0); P.int (w, IntInf.toInt n))
+    else
+      (P.byte (w, 1); P.string (w, IntInf.toString n))
+
+  fun rIntInf (r : P.reader) : IntInf.int =
+    case P.rbyte r of
+      0 => IntInf.fromInt (P.rint r)
+    | 1 =>
+        let val s = P.rstring r in
+          case IntInf.fromString s of
+            SOME n => n
+          | NONE => raise Bad ("corrupt IntInf in binary core: " ^ s)
+        end
+    | t => raise Bad ("unknown IntInf tag in binary core: " ^ Int.toString t)
+
+  fun wFloat64 (w : P.writer, x : real) : unit =
+    P.bytes (w, Byte.bytesToString (PackRealBig.toBytes x))
+
+  fun rFloat64 (r : P.reader) : real =
+    PackRealBig.fromBytes (Byte.stringToBytes (P.rbytes (r, 8)))
+
+  fun wVector (f : P.writer * 'a -> unit) (w : P.writer, v : 'a vector) : unit =
+    (P.nat (w, Vector.length v); Vector.app (fn x => f (w, x)) v)
+
+  fun rVector (f : P.reader -> 'a) (r : P.reader) : 'a vector =
+    let val n = P.rnat r in
+      Vector.tabulate (n, fn _ => f r)
+    end
+
+  fun wConstDatum (w : P.writer, d : C.const_datum) : unit =
+    case d of
+      C.CNull => P.byte (w, 0)
+    | C.CBool b => (P.byte (w, 1); P.bool (w, b))
+    | C.CVoid => P.byte (w, 2)
+    | C.CEof => P.byte (w, 3)
+    | C.CChar cp => (P.byte (w, 4); P.int (w, cp))
+    | C.CSym s => (P.byte (w, 5); P.string (w, s))
+    | C.CStr s => (P.byte (w, 6); P.string (w, s))
+    | C.CBytes bv => (P.byte (w, 7); P.string (w, Byte.bytesToString bv))
+    | C.CInt z => (P.byte (w, 8); wIntInf (w, z))
+    | C.CRat (a, b) => (P.byte (w, 9); wIntInf (w, a); wIntInf (w, b))
+    | C.CFlo x => (P.byte (w, 10); wFloat64 (w, x))
+    | C.CComp (re, im) => (P.byte (w, 11); wConstDatum (w, re); wConstDatum (w, im))
+    | C.CPair (a, b) => (P.byte (w, 12); wConstDatum (w, a); wConstDatum (w, b))
+    | C.CVec v => (P.byte (w, 13); wVector wConstDatum (w, v))
+    | C.CGraph {root, nodes} => (P.byte (w, 14); P.int (w, root); wVector wGraphNode (w, nodes))
+
+  and wGraphNode (w : P.writer, gn : C.graph_node) : unit =
+    case gn of
+      C.GAtom d => (P.byte (w, 0); wConstDatum (w, d))
+    | C.GPair (a, b) => (P.byte (w, 1); P.int (w, a); P.int (w, b))
+    | C.GVec v => (P.byte (w, 2); wVector P.int (w, v))
+
+  fun rConstDatum (r : P.reader) : C.const_datum =
+    case P.rbyte r of
+      0 => C.CNull
+    | 1 => C.CBool (P.rbool r)
+    | 2 => C.CVoid
+    | 3 => C.CEof
+    | 4 => C.CChar (P.rint r)
+    | 5 => C.CSym (P.rstring r)
+    | 6 => C.CStr (P.rstring r)
+    | 7 => C.CBytes (Byte.stringToBytes (P.rstring r))
+    | 8 => C.CInt (rIntInf r)
+    | 9 => let val a = rIntInf r in C.CRat (a, rIntInf r) end
+    | 10 => C.CFlo (rFloat64 r)
+    | 11 => let val re = rConstDatum r in C.CComp (re, rConstDatum r) end
+    | 12 => let val a = rConstDatum r in C.CPair (a, rConstDatum r) end
+    | 13 => C.CVec (rVector rConstDatum r)
+    | 14 => let val root = P.rint r in C.CGraph {root = root, nodes = rVector rGraphNode r} end
+    | t => raise Bad ("unknown const_datum tag " ^ Int.toString t)
+
+  and rGraphNode (r : P.reader) : C.graph_node =
+    case P.rbyte r of
+      0 => C.GAtom (rConstDatum r)
+    | 1 => let val a = P.rint r in C.GPair (a, P.rint r) end
+    | 2 => C.GVec (rVector P.rint r)
+    | t => raise Bad ("unknown graph_node tag " ^ Int.toString t)
+
+  fun wCoreExp (w : P.writer, e : C.core_exp) : unit =
+    case e of
+      C.Lit d => (P.byte (w, 0); wConstDatum (w, d))
+    | C.Var v => (P.byte (w, 1); P.int (w, v))
+    | C.Global (lr, slot) => (P.byte (w, 2); wLibRef (w, lr); P.int (w, slot))
+    | C.SetVar (v, rhs) => (P.byte (w, 3); P.int (w, v); wCoreExp (w, rhs))
+    | C.SetGlobal (lr, slot, rhs) => (P.byte (w, 4); wLibRef (w, lr); P.int (w, slot); wCoreExp (w, rhs))
+    | C.Lam {id, name, clauses, ...} =>
+        (P.byte (w, 5);
+         P.int (w, id);
+         P.option P.string (w, name);
+         P.list (fn (w, (ar, ps, b)) => (wArity (w, ar); P.list P.int (w, ps); wCoreExp (w, b))) (w, clauses))
+    | C.App (f, args, _) => (P.byte (w, 6); wCoreExp (w, f); P.list wCoreExp (w, args))
+    | C.If (c, t, f) => (P.byte (w, 7); wCoreExp (w, c); wCoreExp (w, t); wCoreExp (w, f))
+    | C.Begin es => (P.byte (w, 8); P.list wCoreExp (w, es))
+    | C.Let (bs, body) =>
+        (P.byte (w, 9);
+         P.list (fn (w, (v, r)) => (P.int (w, v); wCoreExp (w, r))) (w, bs);
+         wCoreExp (w, body))
+    | C.LetrecStar (bs, body) =>
+        (P.byte (w, 10);
+         P.list (fn (w, (v, r)) => (P.int (w, v); wCoreExp (w, r))) (w, bs);
+         wCoreExp (w, body))
+    | C.PrimOp (nm, args, _) => (P.byte (w, 11); P.string (w, nm); P.list wCoreExp (w, args))
+    | C.CallCC (f, _) => (P.byte (w, 12); wCoreExp (w, f))
+    | C.Values es => (P.byte (w, 13); P.list wCoreExp (w, es))
+    | C.CallWithValues (p, c, _) => (P.byte (w, 14); wCoreExp (w, p); wCoreExp (w, c))
+    | C.DynamicWind (b, t, a, _) => (P.byte (w, 15); wCoreExp (w, b); wCoreExp (w, t); wCoreExp (w, a))
+    | C.WithExnHandler (h, t, _) => (P.byte (w, 16); wCoreExp (w, h); wCoreExp (w, t))
+    | C.Raise (ex, _) => (P.byte (w, 17); wCoreExp (w, ex))
+    | C.RaiseContinuable (ex, _) => (P.byte (w, 18); wCoreExp (w, ex))
+
+  fun rCoreExp (r : P.reader) : C.core_exp =
+    case P.rbyte r of
+      0 => C.Lit (rConstDatum r)
+    | 1 => C.Var (P.rint r)
+    | 2 => let val lr = rLibRef r in C.Global (lr, P.rint r) end
+    | 3 => let val v = P.rint r in C.SetVar (v, rCoreExp r) end
+    | 4 => let val lr = rLibRef r val sl = P.rint r in C.SetGlobal (lr, sl, rCoreExp r) end
+    | 5 =>
+        let
+          val id = P.rint r
+          val name = P.roption P.rstring r
+          val clauses =
+            P.rlist (fn r =>
+              let val ar = rArity r val ps = P.rlist P.rint r in (ar, ps, rCoreExp r) end) r
+        in
+          C.Lam {id = id, name = name, clauses = clauses, span = C.noSpan}
+        end
+    | 6 => let val f = rCoreExp r in C.App (f, P.rlist rCoreExp r, C.noSpan) end
+    | 7 => let val c = rCoreExp r val t = rCoreExp r in C.If (c, t, rCoreExp r) end
+    | 8 => C.Begin (P.rlist rCoreExp r)
+    | 9 =>
+        let
+          val bs = P.rlist (fn r => let val v = P.rint r in (v, rCoreExp r) end) r
+        in
+          C.Let (bs, rCoreExp r)
+        end
+    | 10 =>
+        let
+          val bs = P.rlist (fn r => let val v = P.rint r in (v, rCoreExp r) end) r
+        in
+          C.LetrecStar (bs, rCoreExp r)
+        end
+    | 11 => let val nm = P.rstring r in C.PrimOp (nm, P.rlist rCoreExp r, C.noSpan) end
+    | 12 => C.CallCC (rCoreExp r, C.noSpan)
+    | 13 => C.Values (P.rlist rCoreExp r)
+    | 14 => let val p = rCoreExp r in C.CallWithValues (p, rCoreExp r, C.noSpan) end
+    | 15 => let val b = rCoreExp r val t = rCoreExp r in C.DynamicWind (b, t, rCoreExp r, C.noSpan) end
+    | 16 => let val h = rCoreExp r in C.WithExnHandler (h, rCoreExp r, C.noSpan) end
+    | 17 => C.Raise (rCoreExp r, C.noSpan)
+    | 18 => C.RaiseContinuable (rCoreExp r, C.noSpan)
+    | t => raise Bad ("unknown core_exp tag " ^ Int.toString t)
+
+  fun wCoreProg (w : P.writer, {globals, init} : C.program) : unit =
+    (P.list (fn (w, (lr, slot, nm)) => (wLibRef (w, lr); P.int (w, slot); P.string (w, nm))) (w, globals);
+     wCoreExp (w, init))
+
+  fun rCoreProg (r : P.reader) : C.program =
+    let
+      val globals = P.rlist (fn r => let val lr = rLibRef r val sl = P.rint r in (lr, sl, P.rstring r) end) r
+      val init = rCoreExp r
+    in
+      {globals = globals, init = init}
+    end
+
+  fun encodeCore (prog : C.program) : string =
+    let val w = P.writer () in
+      P.string (w, "SCC1");
+      wCoreProg (w, prog);
+      P.contents w
+    end
+
+  fun decodeCore (bytes : string) : C.program =
+    let
+      val r = P.reader bytes
+      val tag = P.rstring r
+      val () = if tag = "SCC1" then () else raise Bad ("bad binary ScmCore header: " ^ tag)
+      val prog = rCoreProg r
+      val () = if P.atEnd r then () else raise Bad "trailing bytes in binary ScmCore"
+    in
+      prog
+    end
+    handle P.Bad msg => raise Bad msg
+         | Subscript => raise Bad "truncated binary ScmCore"
+         | Overflow => raise Bad "corrupt integer in binary ScmCore"
+
   fun wTarget (w : P.writer, tgt : Ex.exported_target) : unit =
     case tgt of
       Ex.ExpGlobal (lib, slot, orig) =>
@@ -158,7 +350,7 @@ struct
         (P.int (w, 3);
          P.int (w, id);
          P.bool (w, isVarTrans);
-         P.string (w, CT.show (stripCoreSpansProg transformer));
+         wCoreProg (w, transformer);
          P.list wScopes (w, scopesUsed))
 
   fun rTarget (r : P.reader) : Ex.exported_target =
@@ -183,10 +375,7 @@ struct
         let
           val id = P.rint r
           val isVt = P.rbool r
-          val txt = P.rstring r
-          val prog =
-            CT.parse txt
-            handle CT.ParseError (_, msg) => raise Bad ("corrupt macro transformer: " ^ msg)
+          val prog = rCoreProg r
           val scs = P.rlist rScopes r
         in
           Ex.ExpMacro {
@@ -346,7 +535,7 @@ struct
 
   fun encode (iface : t) : string =
     let val w = P.writer () in
-      P.string (w, "SCI1");
+      P.string (w, "SCI2");
       wIface (w, iface);
       P.contents w
     end
@@ -355,7 +544,7 @@ struct
     let
       val r = P.reader bytes
       val tag = P.rstring r
-      val () = if tag = "SCI1" then () else raise Bad ("bad interface header: " ^ tag)
+      val () = if tag = "SCI2" then () else raise Bad ("bad interface header: " ^ tag)
       val iface = rIface r
       val () = if P.atEnd r then () else raise Bad "trailing bytes in interface"
     in
@@ -367,7 +556,7 @@ struct
 
   fun encodeList (ifaces : t list) : string =
     let val w = P.writer () in
-      P.string (w, "SCIL1");
+      P.string (w, "SCIL2");
       P.list wIface (w, ifaces);
       P.contents w
     end
@@ -376,7 +565,7 @@ struct
     let
       val r = P.reader bytes
       val tag = P.rstring r
-      val () = if tag = "SCIL1" then () else raise Bad ("bad interface list header: " ^ tag)
+      val () = if tag = "SCIL2" then () else raise Bad ("bad interface list header: " ^ tag)
       val ifaces = P.rlist rIface r
       val () = if P.atEnd r then () else raise Bad "trailing bytes in interface list"
     in

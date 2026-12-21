@@ -142,9 +142,7 @@
         (t 6131))))
 
 (defun sxhash (object)
-  (if (%ht-compiled-runtime-p)
-      (sxhash object)
-      (%sxhash-rec object 0)))
+  (sxhash object))
 
 (defun %equalp-real-hash (r)
   (let ((ar (if (< r 0) (- r) r)))
@@ -260,44 +258,39 @@
              (cap (max 1 sz))
              (rs (%validate-ht-rehash-size rehash-size))
              (rt (%validate-ht-rehash-threshold rehash-threshold)))
-        (vector '%cl-hash-table
-                test-sym
-                (cons cap nil)
-                rs
-                rt
-                (cons 0 nil)
-                (cons (make-array cap :initial-element nil) nil)))))
+        (make-hash-table :test test-sym :size cap
+                         :rehash-size rs :rehash-threshold rt))))
 
 (defun hash-table-test (hash-table)
-  (if (%ht-compiled-runtime-p)
+  (if (or (%ht-compiled-runtime-p) (%ht-prim-hash-table-p hash-table))
       (hash-table-test hash-table)
       (progn
         (%require-ht "hash-table-test" hash-table)
         (%ht-prim-svref hash-table 1))))
 
 (defun hash-table-size (hash-table)
-  (if (%ht-compiled-runtime-p)
+  (if (or (%ht-compiled-runtime-p) (%ht-prim-hash-table-p hash-table))
       (hash-table-size hash-table)
       (progn
         (%require-ht "hash-table-size" hash-table)
         (car (%ht-prim-svref hash-table 2)))))
 
 (defun hash-table-rehash-size (hash-table)
-  (if (%ht-compiled-runtime-p)
+  (if (or (%ht-compiled-runtime-p) (%ht-prim-hash-table-p hash-table))
       (hash-table-rehash-size hash-table)
       (progn
         (%require-ht "hash-table-rehash-size" hash-table)
         (%ht-prim-svref hash-table 3))))
 
 (defun hash-table-rehash-threshold (hash-table)
-  (if (%ht-compiled-runtime-p)
+  (if (or (%ht-compiled-runtime-p) (%ht-prim-hash-table-p hash-table))
       (hash-table-rehash-threshold hash-table)
       (progn
         (%require-ht "hash-table-rehash-threshold" hash-table)
         (%ht-prim-svref hash-table 4))))
 
 (defun hash-table-count (hash-table)
-  (if (%ht-compiled-runtime-p)
+  (if (or (%ht-compiled-runtime-p) (%ht-prim-hash-table-p hash-table))
       (hash-table-count hash-table)
       (progn
         (%require-ht "hash-table-count" hash-table)
@@ -336,7 +329,7 @@
         (rplaca (%ht-prim-svref ht 6) new-buckets)))))
 
 (defun gethash (key hash-table &optional default)
-  (if (%ht-compiled-runtime-p)
+  (if (or (%ht-compiled-runtime-p) (%ht-prim-hash-table-p hash-table))
       (gethash key hash-table default)
       (progn
         (%require-ht "gethash" hash-table)
@@ -363,7 +356,7 @@
 
 (defun (setf gethash) (new-value key hash-table &optional default)
   (declare (ignore default))
-  (if (%ht-compiled-runtime-p)
+  (if (or (%ht-compiled-runtime-p) (%ht-prim-hash-table-p hash-table))
       (%set-gethash key hash-table new-value)
       (progn
         (%require-ht "(setf gethash)" hash-table)
@@ -393,7 +386,7 @@
           new-value))))
 
 (defun remhash (key hash-table)
-  (if (%ht-compiled-runtime-p)
+  (if (or (%ht-compiled-runtime-p) (%ht-prim-hash-table-p hash-table))
       (remhash key hash-table)
       (progn
         (%require-ht "remhash" hash-table)
@@ -428,7 +421,7 @@
           removed))))
 
 (defun clrhash (hash-table)
-  (if (%ht-compiled-runtime-p)
+  (if (or (%ht-compiled-runtime-p) (%ht-prim-hash-table-p hash-table))
       (clrhash hash-table)
       (progn
         (%require-ht "clrhash" hash-table)
@@ -447,7 +440,7 @@
 ;;; ---- Snapshot & Iteration (MAPHASH, WITH-HASH-TABLE-ITERATOR) ----
 
 (defun %hash-table-snapshot-keys (hash-table)
-  (if (%ht-compiled-runtime-p)
+  (if (or (%ht-compiled-runtime-p) (%ht-prim-hash-table-p hash-table))
       (let ((entries (%ht-entries hash-table))
             (acc nil))
         (dolist (pair entries (nreverse acc))

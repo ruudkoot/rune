@@ -393,6 +393,18 @@
                      (t (lp (cdr xs))))))
       (lp lst)))
 
+  (defun %remq-one (item lst)
+    (let ((acc nil)
+          (cur lst))
+      (tagbody
+       lp
+         (when (consp cur)
+           (unless (eq item (car cur))
+             (push (car cur) acc))
+           (setq cur (cdr cur))
+           (go lp)))
+      (nreverse acc)))
+
   (defun %assq (key alist)
     (labels ((lp (xs)
                (cond ((null xs) nil)
@@ -565,6 +577,20 @@
       (visit cls))
     visited))
 
+(defun %dedup-edges (edges)
+  (let ((acc nil))
+    (dolist (e edges)
+      (let ((u (car e))
+            (v (cdr e))
+            (dup nil))
+        (dolist (a acc)
+          (when (and (eq (car a) u) (eq (cdr a) v))
+            (setq dup t)
+            (return)))
+        (unless dup
+          (push e acc))))
+    (nreverse acc)))
+
 (defun compute-class-precedence-list (class)
   (let* ((all (%collect-all-superclasses class))
          (edges nil))
@@ -576,7 +602,7 @@
             (dolist (s supers)
               (push (cons prev s) edges)
               (setq prev s))))))
-    (setq edges (%dedup-equal edges))
+    (setq edges (%dedup-edges edges))
     (let ((remaining all)
           (rev-cpl nil))
       (tagbody
@@ -608,7 +634,7 @@
                             (when found (return)))
                           (or found (car minimal))))))
                (push chosen rev-cpl)
-               (setq remaining (remove chosen remaining :test #'eq))
+               (setq remaining (%remq-one chosen remaining))
                (go lp)))))
       (nreverse rev-cpl))))
 
@@ -646,7 +672,7 @@
 
 (defun %make-slot-def-inst (metaclass name initform initfn initargs alloc type readers writers doc loc)
   (let* ((w (%cls-wrapper metaclass))
-         (inst (%rt-make-instance w (length *%slot-def-slot-names*) nil)))
+         (inst (%rt-make-instance w 10 nil)))
     (%rt-slot-set-at inst 0 name)
     (%rt-slot-set-at inst 1 initform)
     (%rt-slot-set-at inst 2 initfn)
@@ -660,17 +686,35 @@
     inst))
 
 (defun %make-direct-slot-def (spec-plist)
-  (%make-slot-def-inst *%standard-direct-slot-definition-class*
-                       (getf spec-plist ':name)
-                       (getf spec-plist ':initform)
-                       (getf spec-plist ':initfunction)
-                       (getf spec-plist ':initargs)
-                       (or (getf spec-plist ':allocation) ':instance)
-                       (if (member ':type spec-plist) (getf spec-plist ':type) t)
-                       (getf spec-plist ':readers)
-                       (getf spec-plist ':writers)
-                       (getf spec-plist ':documentation)
-                       nil))
+  (let ((name nil)
+        (initform nil)
+        (initfn nil)
+        (initargs nil)
+        (alloc ':instance)
+        (ty t)
+        (readers nil)
+        (writers nil)
+        (doc nil)
+        (cur spec-plist))
+    (tagbody
+     lp
+       (when (consp cur)
+         (let ((k (car cur))
+               (v (cadr cur)))
+           (case k
+             (:name (setq name v))
+             (:initform (setq initform v))
+             (:initfunction (setq initfn v))
+             (:initargs (setq initargs v))
+             (:allocation (when v (setq alloc v)))
+             (:type (setq ty (if v v nil)))
+             (:readers (setq readers v))
+             (:writers (setq writers v))
+             (:documentation (setq doc v))))
+         (setq cur (cddr cur))
+         (go lp)))
+    (%make-slot-def-inst *%standard-direct-slot-definition-class*
+                         name initform initfn initargs alloc ty readers writers doc nil)))
 
 (defun compute-effective-slot-definition (class name direct-slots)
   (declare (ignore class))
@@ -805,16 +849,19 @@
     (nreverse acc)))
 
 (defvar *%clos-gf-ready* nil)
+(defvar *%clos-has-cached-pic* nil)
 (defvar *%all-gfs* nil)
 (defvar *%gf-table* (make-hash-table :test #'equal))
 (defvar *%method-combinations* (make-hash-table :test #'eq))
 (defvar *%redef-migration-hook* nil)
 
 (defun %invalidate-all-gfs ()
-  (dolist (gf *%all-gfs*)
-    (let ((pic (%rt-slot-ref-or gf 15 nil)))
-      (when pic
-        (%rt-invalidate-pic4 pic)))))
+  (when *%clos-has-cached-pic*
+    (setq *%clos-has-cached-pic* nil)
+    (dolist (gf *%all-gfs*)
+      (let ((pic (%rt-slot-ref-or gf 15 nil)))
+        (when pic
+          (%rt-invalidate-pic4 pic))))))
 
 (defun %make-obsolete-migration-fn (old-wrapper new-class new-esds)
   (lambda (inst)
@@ -913,7 +960,7 @@
 
 (defun %bootstrap-make-raw-class (metaclass name direct-supers &key doc)
   (let* ((w-meta (%cls-wrapper metaclass))
-         (inst (%rt-make-instance w-meta (length *%class-slot-names*) nil)))
+         (inst (%rt-make-instance w-meta 12 nil)))
     (%set-cls-name inst name)
     (%set-cls-direct-supers inst direct-supers)
     (%set-cls-direct-subs inst nil)
@@ -2599,18 +2646,12 @@
               (push pos indices)))
           (nreverse indices)))))
 
-(defun %check-lambda-list-congruence (gf parsed-m)
+(defun %check-ll-congruence-fast (gf m-req m-opt m-rest m-key m-keys m-aok)
   (let ((gf-req (%gf-req-count gf))
         (gf-opt (%gf-opt-count gf))
         (gf-rest (%gf-rest-p gf))
         (gf-key (%gf-key-p gf))
-        (gf-keys (%gf-key-names gf))
-        (m-req (length (getf parsed-m ':req-vars)))
-        (m-opt (getf parsed-m ':opt-count))
-        (m-rest (getf parsed-m ':rest-p))
-        (m-key (getf parsed-m ':key-p))
-        (m-keys (getf parsed-m ':key-names))
-        (m-aok (getf parsed-m ':allow-other-keys-p)))
+        (gf-keys (%gf-key-names gf)))
     (unless (= gf-req m-req)
       (%err "Method required parameter count not congruent with generic function" (%gf-name gf)))
     (unless (= gf-opt m-opt)
@@ -2621,6 +2662,16 @@
       (dolist (gk gf-keys)
         (unless (%memq gk m-keys)
           (%err "Method missing required generic function keyword parameter" gk))))))
+
+(defun %check-lambda-list-congruence (gf parsed-m)
+  (%check-ll-congruence-fast
+   gf
+   (length (getf parsed-m ':req-vars))
+   (getf parsed-m ':opt-count)
+   (getf parsed-m ':rest-p)
+   (getf parsed-m ':key-p)
+   (getf parsed-m ':key-names)
+   (getf parsed-m ':allow-other-keys-p)))
 
 ;;; ---- Method Applicability, Specificity & Dispatch ----
 
@@ -3418,6 +3469,7 @@
                      (go lp-chk)))))))))))
 
 (defun %resolve-effective-runner (gf args)
+  (setq *%clos-has-cached-pic* t)
   (let ((applicable (%compute-applicable-methods-impl gf args)))
     (if (null applicable)
         (lambda (&rest call-args)
@@ -3474,12 +3526,40 @@
     (%dispatch-gf gf args)))
 
 (defun compute-discriminating-function (gf)
-  (lambda (&rest args)
-    (%dispatch-gf gf args)))
+  (let ((req (%gf-req-count gf))
+        (opt (%gf-opt-count gf))
+        (rest-or-key (or (%gf-rest-p gf) (%gf-key-p gf))))
+    (cond
+      ((and (= req 1) (= opt 0) (not rest-or-key))
+       (lambda (a0)
+         (let ((pic (%gf-pic4 gf)))
+           (if (and pic (not (%gf-has-eql-p gf)))
+               (if *%clos-native-ok*
+                   (cl::%clos-pic4-dispatch pic a0)
+                   (%rt-pic4-dispatch pic (list a0)))
+               (%dispatch-gf gf (list a0))))))
+      ((and (= req 2) (= opt 0) (not rest-or-key))
+       (lambda (a0 a1)
+         (let ((pic (%gf-pic4 gf)))
+           (if (and pic (not (%gf-has-eql-p gf)))
+               (if *%clos-native-ok*
+                   (cl::%clos-pic4-dispatch pic a0 a1)
+                   (%rt-pic4-dispatch pic (list a0 a1)))
+               (%dispatch-gf gf (list a0 a1))))))
+      (t
+       (lambda (&rest args)
+         (%dispatch-gf gf args))))))
 
 ;;; ---- ADD-METHOD / REMOVE-METHOD / FIND-METHOD / ENSURE-GENERIC-FUNCTION ----
 
-(defun %add-method-impl (gf method)
+(defun %any-eql-specializer-p (specs)
+  (let ((found nil))
+    (dolist (sp specs found)
+      (when (%eql-specializer-p sp)
+        (setq found t)
+        (return t)))))
+
+(defun %add-method-core (gf method check-cong-p)
   (let ((gf (%resolve-gf gf)))
     (unless gf (%err "add-method: expected generic-function" gf))
     (unless (%method-p method) (%err "add-method: expected method" method))
@@ -3487,23 +3567,32 @@
       (%err "add-method: method already belongs to another generic function" method))
     (unless (= (length (%m-specializers method)) (%gf-req-count gf))
       (%err "add-method: method specializer count mismatch" (%gf-name gf)))
-    (when (%m-lambda-list method)
+    (when (and check-cong-p (%m-lambda-list method))
       (%check-lambda-list-congruence gf (%parse-specialized-lambda-list (%m-lambda-list method))))
     (let ((quals (%m-qualifiers method))
           (specs (%m-specializers method))
+          (replaced nil)
           (filtered nil))
       (dolist (existing (%gf-methods gf))
-        (unless (and (equal (%m-qualifiers existing) quals)
-                     (equal (%m-specializers existing) specs))
-          (push existing filtered)))
-      (%set-gf-methods gf (cons method (nreverse filtered))))
-    (%set-m-gf method gf)
-    (%set-gf-has-eql-p gf (%gf-has-eql-specializers-p gf))
+        (if (and (equal (%m-qualifiers existing) quals)
+                 (equal (%m-specializers existing) specs))
+            (setq replaced t)
+            (push existing filtered)))
+      (%set-gf-methods gf (cons method (nreverse filtered)))
+      (%set-m-gf method gf)
+      (if replaced
+          (%set-gf-has-eql-p gf (%gf-has-eql-specializers-p gf))
+          (when (and (not (%gf-has-eql-p gf)) (%any-eql-specializer-p specs))
+            (%set-gf-has-eql-p gf t))))
     (when (%gf-pic4 gf)
       (%rt-invalidate-pic4 (%gf-pic4 gf)))
     gf))
 
+(defun %add-method-impl (gf method) (%add-method-core gf method t))
+(defun %add-method-unchecked (gf method) (%add-method-core gf method nil))
+
 (defun cl:add-method (gf method) (%add-method-impl gf method))
+(defvar *%orig-add-method-fn* #'cl:add-method)
 
 (defun %remove-method-impl (gf method)
   (let ((gf (%resolve-gf gf)))
@@ -3589,7 +3678,10 @@
           (if gf
               gf
               (let* ((w (%cls-wrapper gf-cls))
-                     (inst (%rt-make-instance w (length (%rt-wrapper-slot-names w)) nil)))
+                     (n-slots (if (eq gf-cls *%standard-generic-function-class*)
+                                  17
+                                  (length (%rt-wrapper-slot-names w))))
+                     (inst (%rt-make-instance w n-slots nil)))
                 (%set-gf-name inst function-name)
                 (%set-gf-methods inst nil)
                 (%set-gf-defgeneric-methods inst nil)
@@ -3676,7 +3768,10 @@
   (let* ((gf (gethash gf-name *%gf-table*))
          (m-cls (if gf (%gf-method-class gf) *%standard-method-class*))
          (w (%cls-wrapper m-cls))
-         (m (%rt-make-instance w (length (%rt-wrapper-slot-names w)) nil)))
+         (n-slots (if (eq m-cls *%standard-method-class*)
+                      8
+                      (length (%rt-wrapper-slot-names w))))
+         (m (%rt-make-instance w n-slots nil)))
     (%set-m-gf m nil)
     (%set-m-qualifiers m quals)
     (%set-m-lambda-list m ord-ll)
@@ -3824,7 +3919,14 @@
                                         ',(getf parsed ':allow-other-keys-p)
                                         ',mdoc
                                         ,runner-expr)))
-                            (%check-lambda-list-congruence ,gf-var ',parsed)
+                            (%check-ll-congruence-fast
+          ,gf-var
+          ,(length (getf parsed ':req-vars))
+          ,(getf parsed ':opt-count)
+          ',(getf parsed ':rest-p)
+          ',(getf parsed ':key-p)
+          ',(getf parsed ':key-names)
+          ',(getf parsed ':allow-other-keys-p))
                             (cl:add-method ,gf-var ,mvar)
                             (%set-gf-defgeneric-methods ,gf-var
                                                         (cons ,mvar (%gf-defgeneric-methods ,gf-var)))))))
@@ -3886,7 +3988,14 @@
                             (cl:ensure-generic-function
                              ',function-name
                              :lambda-list ',(getf parsed ':gf-ll))))))
-         (%check-lambda-list-congruence ,gf-var ',parsed)
+         (%check-ll-congruence-fast
+          ,gf-var
+          ,(length (getf parsed ':req-vars))
+          ,(getf parsed ':opt-count)
+          ',(getf parsed ':rest-p)
+          ',(getf parsed ':key-p)
+          ',(getf parsed ':key-names)
+          ',(getf parsed ':allow-other-keys-p))
          (let ((,m-var (%build-standard-method
                         ',function-name ',quals
                         ',(getf parsed ':ordinary-ll)
@@ -3895,7 +4004,9 @@
                         ',(getf parsed ':allow-other-keys-p)
                         ',doc
                         ,runner-expr)))
-           (cl:add-method ,gf-var ,m-var)
+           (if (eq (cl:fdefinition 'cl:add-method) *%orig-add-method-fn*)
+               (%add-method-unchecked ,gf-var ,m-var)
+               (cl:add-method ,gf-var ,m-var))
            ,m-var)))))
 
 (defun cl:call-next-method (&rest args)
@@ -3913,7 +4024,7 @@
 (defun %bootstrap-add-protocol-method (gf-name quals ord-ll spec-classes keywords aok-p runner-fn)
   (let ((gf (gethash gf-name *%gf-table*))
         (m (%build-standard-method gf-name quals ord-ll spec-classes keywords aok-p nil runner-fn)))
-    (%add-method-impl gf m)
+    (%add-method-unchecked gf m)
     m))
 
 (defun %gf-slot-initargs-from-methods (gf first-arg-cls)

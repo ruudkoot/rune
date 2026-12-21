@@ -1812,6 +1812,27 @@
     },
     {
      "kind": "val",
+     "name": "setInlineStatus",
+     "spec": "val setInlineStatus : env * ClCore.fun_name * bool -> unit",
+     "doc": "`setInlineStatus (e, fnName, isInline)` sets the global inline status of\n`fnName` in `e` to `InlineYes` when `isInline` is `true`, or `InlineNo`\nwhen `isInline` is `false`.\n\n",
+     "page": "sig/CL_EXPAND.md#val-setinlinestatus"
+    },
+    {
+     "kind": "val",
+     "name": "installLazyMacro",
+     "spec": "val installLazyMacro : env * ClSym.sym * (unit -> ClInterp.value) -> unit",
+     "doc": "`installLazyMacro (e, sym, thunk)` registers a lazy macro expander `thunk`\nfor `sym` in `e`.\n\nMarks `sym` as a macro; `thunk ()` is forced at most once on first lookup\nand its resulting `ClInterp.value` is cached.\n\n",
+     "page": "sig/CL_EXPAND.md#val-installlazymacro"
+    },
+    {
+     "kind": "val",
+     "name": "setBeforeVmHook",
+     "spec": "val setBeforeVmHook : env * (unit -> unit) -> unit",
+     "doc": "`setBeforeVmHook (e, hook)` installs `hook` on `e` to run before entering\nthe compile-time `ClInterp` VM for arbitrary user evaluation.\n\n",
+     "page": "sig/CL_EXPAND.md#val-setbeforevmhook"
+    },
+    {
+     "kind": "val",
      "name": "setExternalEvalHooks",
      "spec": "val setExternalEvalHooks : {\n  evalExp : ClCore.cl_exp -> ClInterp.outcome,\n  apply : ClInterp.value * ClInterp.value list -> ClInterp.outcome,\n  getMacroexpandHook : unit -> ClInterp.value option,\n  getFun : ClCore.fun_name -> ClInterp.value option,\n  opaqueToSpanned : exn * ClSource.span -> ClReader.spanned option,\n  resolveUninternedSym : int -> ClSym.sym option\n} option -> unit",
      "doc": "`setExternalEvalHooks hooksOpt` installs runtime eval, apply, and symbol\nlookup callbacks for compile-time evaluation in a booted Lisp runtime.\n\n",
@@ -2375,6 +2396,13 @@
     },
     {
      "kind": "val",
+     "name": "setMissingSymbolHook",
+     "spec": "val setMissingSymbolHook : vm * (unit -> unit) option -> unit",
+     "doc": "`setMissingSymbolHook (vm, hookOpt)` installs or clears a callback invoked\nbefore failing on an unbound function or variable lookup in `vm`.\n\n",
+     "page": "sig/CL_INTERP.md#val-setmissingsymbolhook"
+    },
+    {
+     "kind": "val",
      "name": "traceFun",
      "spec": "val traceFun : vm * ClCore.fun_name -> unit",
      "doc": "`traceFun (vm, fnName)` enables indented call/return tracing for `fnName`.\n\n",
@@ -2435,6 +2463,20 @@
      "spec": "val stepsUsed : vm -> int",
      "doc": "`stepsUsed vm` returns the step count recorded by the most recent evaluation.\n\n",
      "page": "sig/CL_INTERP.md#val-stepsused"
+    },
+    {
+     "kind": "val",
+     "name": "getGensymCounter",
+     "spec": "val getGensymCounter : vm -> int",
+     "doc": "`getGensymCounter vm` returns the current `GENSYM` counter of `vm`.\n\n",
+     "page": "sig/CL_INTERP.md#val-getgensymcounter"
+    },
+    {
+     "kind": "val",
+     "name": "setGensymCounter",
+     "spec": "val setGensymCounter : vm * int -> unit",
+     "doc": "`setGensymCounter (vm, n)` sets the `GENSYM` counter of `vm` to `n`.\n\n",
+     "page": "sig/CL_INTERP.md#val-setgensymcounter"
     },
     {
      "kind": "val",

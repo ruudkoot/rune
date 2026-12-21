@@ -1,7 +1,7 @@
 (* rprolog's separate-compilation store over `SectionedStoreFn`
    (docs/plans/language/prolog.md, M15).
 
-   Mirrors `RhcStore` using magic `"RPL"` and version `1`.
+   Mirrors `RhcStore` using magic `"RPL"` and version `2`.
    Stores per-unit `{iface, wam, meta, unitCode}` entries keyed by compiler
    identity, language/module/extension flags, unit name, and source hashes,
    validated by dependency usages (`holdsBy`) and rolling preceding-unit
@@ -12,7 +12,7 @@
 structure RprologStoreBase = SectionedStoreFn (
   struct
     val magic = "RPL"
-    val version = 1
+    val version = 2
     val tool = "rprolog"
     val storeDirName = ".rprolog"
     val envVar = "RPROLOG_STORE"

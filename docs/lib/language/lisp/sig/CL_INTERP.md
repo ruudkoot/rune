@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 50 of 50 entries documented |
+| Documentation | 53 of 53 entries documented |
 | Tests | not listed |
 | Source | [lib/language/lisp/core/cl\_interp\_sig.sml](../../../../../lib/language/lisp/core/cl_interp_sig.sml) |
 
@@ -161,6 +161,7 @@ sig
   val <a href="#val-setconditionsubtypehook">setConditionSubtypeHook</a> : vm * (value * ClCore.sym_ref -&gt; bool) option -&gt; unit
   val <a href="#val-settraceoutputhook">setTraceOutputHook</a> : vm * (string -&gt; unit) option -&gt; unit
   val <a href="#val-setopaqueeqhook">setOpaqueEqHook</a> : (exn * exn -&gt; bool) option -&gt; unit
+  val <a href="#val-setmissingsymbolhook">setMissingSymbolHook</a> : vm * (unit -&gt; unit) option -&gt; unit
   val <a href="#val-tracefun">traceFun</a> : vm * ClCore.fun_name -&gt; unit
   val <a href="#val-untracefun">untraceFun</a> : vm * ClCore.fun_name -&gt; unit
   val <a href="#val-tracedfuns">tracedFuns</a> : vm -&gt; ClCore.fun_name list
@@ -170,6 +171,8 @@ sig
   val <a href="#val-activerestarts">activeRestarts</a> : vm -&gt; restart_frame list
   val <a href="#val-hashandlers">hasHandlers</a> : vm -&gt; bool
   val <a href="#val-stepsused">stepsUsed</a> : vm -&gt; int
+  val <a href="#val-getgensymcounter">getGensymCounter</a> : vm -&gt; int
+  val <a href="#val-setgensymcounter">setGensymCounter</a> : vm * int -&gt; unit
   val <a href="#val-consttovalue">constToValue</a> : vm * ClCore.const_datum -&gt; value
   val <a href="#val-valueeq">valueEq</a> : value * value -&gt; bool
   val <a href="#val-valuetostring">valueToString</a> : value -&gt; string
@@ -701,6 +704,15 @@ val setOpaqueEqHook : (exn * exn -> bool) option -> unit
 
 `setOpaqueEqHook predOpt` installs or clears an equality predicate for external [`VOpaque`](#con-vopaque) payloads under `EQ`/`EQL`.
 
+### <a name="val-setmissingsymbolhook"></a>`setMissingSymbolHook`
+
+```sml
+val setMissingSymbolHook : vm * (unit -> unit) option -> unit
+```
+
+`setMissingSymbolHook (vm, hookOpt)` installs or clears a callback invoked
+before failing on an unbound function or variable lookup in `vm`.
+
 ### <a name="val-tracefun"></a>`traceFun`
 
 ```sml
@@ -772,6 +784,22 @@ val stepsUsed : vm -> int
 ```
 
 `stepsUsed vm` returns the step count recorded by the most recent evaluation.
+
+### <a name="val-getgensymcounter"></a>`getGensymCounter`
+
+```sml
+val getGensymCounter : vm -> int
+```
+
+`getGensymCounter vm` returns the current `GENSYM` counter of `vm`.
+
+### <a name="val-setgensymcounter"></a>`setGensymCounter`
+
+```sml
+val setGensymCounter : vm * int -> unit
+```
+
+`setGensymCounter (vm, n)` sets the `GENSYM` counter of `vm` to `n`.
 
 ### <a name="val-consttovalue"></a>`constToValue`
 

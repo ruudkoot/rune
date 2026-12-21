@@ -2010,7 +2010,7 @@ struct
     | (Ex.ExpCore k1, Ex.ExpCore k2) => k1 = k2
     | (Ex.ExpMacro {isVarTrans = v1, transformer = t1, ...},
        Ex.ExpMacro {isVarTrans = v2, transformer = t2, ...}) =>
-        v1 = v2 andalso CT.show (If.stripCoreSpansProg t1) = CT.show (If.stripCoreSpansProg t2)
+        v1 = v2 andalso If.encodeCore t1 = If.encodeCore t2
     | _ => false
 
   fun sameImportedBinding
@@ -3352,8 +3352,8 @@ struct
                     handle If.Bad msg => raise Error ("corrupt interface in store for " ^ unitLabel ^ ": " ^ msg)
                   val libIface = #lib iface
                   val unitProg =
-                    CT.parse (#parts secs St.corePart)
-                    handle CT.ParseError (_, msg) => raise Error ("corrupt ScmCore in store for " ^ unitLabel ^ ": " ^ msg)
+                    If.decodeCore (#parts secs St.corePart)
+                    handle If.Bad msg => raise Error ("corrupt ScmCore in store for " ^ unitLabel ^ ": " ^ msg)
                   val () = if Pass.linting' 2 then CL.checkPhase CL.Raw unitProg else ()
                   val fp = If.fingerprint iface
                   val origMap =
@@ -3436,7 +3436,7 @@ struct
                     exportedGlobals = []
                   }
                   val ifaceBytes = If.encode ifaceRec
-                  val coreBytes = CT.show (If.stripCoreSpansProg (#program cUnit))
+                  val coreBytes = If.encodeCore (#program cUnit)
                   val () =
                     case (verify, storedOpt) of
                       (true, SOME (e, _)) =>
@@ -3777,11 +3777,9 @@ struct
       val entryTag = if isExprEntry then "print" else "run"
       val linkKey =
         if canMemo orelse #verifyStore opts then
-          let val canonicalCore = CT.show (If.stripCoreSpansProg prog) in
-            St.key ("link", [("std", D.stdName (#std opts)),
-                             ("entry", entryTag),
-                             ("core", Pickle.hash canonicalCore)])
-          end
+          St.key ("link", [("std", D.stdName (#std opts)),
+                           ("entry", entryTag),
+                           ("core", Pickle.hash (If.encodeCore prog))])
         else ""
 
       fun sayLink (what : string) : unit =

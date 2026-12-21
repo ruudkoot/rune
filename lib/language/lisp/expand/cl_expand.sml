@@ -90,6 +90,10 @@ struct
     uninternedBySymId : int IntMap.map ref,
     symByValId : ClSym.sym IntMap.map ref,
     globalMacros : I.value IntMap.map ref,
+    lazyMacros : (unit -> I.value) IntMap.map ref,
+    stdlibMacroIds : IntSet.set ref,
+    beforeVmHook : (unit -> unit) ref,
+    suppressBeforeVmHook : bool ref,
     exportedMacros : exported_macro list ref,
     globalSymMacros : R.spanned IntMap.map ref,
     globalCompilerMacros : I.value StringMap.map ref,
@@ -191,6 +195,39 @@ struct
       #globalInlines c := StringMap.insert (!(#globalInlines c), fnKey, status)
     end
 
+  fun funNameKey (C.FunSym sr) : string =
+        "F:" ^ (case #pkg sr of NONE => "\001" | SOME p => p ^ "\000") ^ #name sr
+    | funNameKey (C.FunSetf sr) : string =
+        "S:" ^ (case #pkg sr of NONE => "\001" | SOME p => p ^ "\000") ^ #name sr
+
+  fun setInlineStatus (e : env, fnName : C.fun_name, isInline : bool) : unit =
+    let val c = unCtx (#ctx (unEnv e)) in
+      #globalInlines c := StringMap.insert (!(#globalInlines c), funNameKey fnName,
+                                             if isInline then InlineYes else InlineNo)
+    end
+
+  fun installLazyMacro (e : env, sym : ClSym.sym, thunk : unit -> I.value) : unit =
+    let
+      val c = unCtx (#ctx (unEnv e))
+      val sid = ClSym.id sym
+    in
+      ClSym.setMacro (sym, true);
+      #globalMacros c := IntMap.remove (!(#globalMacros c), sid);
+      #lazyMacros c := IntMap.insert (!(#lazyMacros c), sid, thunk);
+      #stdlibMacroIds c := IntSet.add (!(#stdlibMacroIds c), sid)
+    end
+
+  fun setBeforeVmHook (e : env, hook : unit -> unit) : unit =
+    let val c = unCtx (#ctx (unEnv e)) in
+      #beforeVmHook c := hook;
+      I.setMissingSymbolHook (#vm c, SOME (fn () =>
+        if !(#suppressBeforeVmHook c) then () else hook ()))
+    end
+
+  fun runBeforeVmHook (c : ctx) : unit =
+    if !(#suppressBeforeVmHook (unCtx c)) then ()
+    else (!(#beforeVmHook (unCtx c))) ()
+
   fun setExternalEvalHooks h =
     externalEvalHooks := h
 
@@ -205,12 +242,13 @@ struct
     | NONE => I.apply (#vm (unCtx c), fnVal, args)
 
   fun vmGetFun (c : ctx, fnm : C.fun_name) : I.value option =
-    case !externalEvalHooks of
-      SOME {getFun, ...} =>
-        (case getFun fnm of
-           SOME v => SOME v
-         | NONE => I.getFun (#vm (unCtx c), fnm))
-    | NONE => I.getFun (#vm (unCtx c), fnm)
+    (runBeforeVmHook c;
+     case !externalEvalHooks of
+       SOME {getFun, ...} =>
+         (case getFun fnm of
+            SOME v => SOME v
+          | NONE => I.getFun (#vm (unCtx c), fnm))
+     | NONE => I.getFun (#vm (unCtx c), fnm))
 
   fun isCoreBuiltinClMacro (sym : ClSym.sym) : bool =
     ClSym.homePkgId sym = SOME ClSym.clPkgId andalso
@@ -230,9 +268,24 @@ struct
      | _ => false)
 
   fun globalMacroFn (c : ctx, sym : ClSym.sym) : I.value option =
-    case IntMap.find (!(#globalMacros (unCtx c)), ClSym.id sym) of
-      SOME v => SOME v
-    | NONE => (!externalMacroHook) sym
+    let
+      val r = unCtx c
+      val sid = ClSym.id sym
+    in
+      case IntMap.find (!(#globalMacros r), sid) of
+        SOME v => SOME v
+      | NONE =>
+          (case IntMap.find (!(#lazyMacros r), sid) of
+             SOME thunk =>
+               let
+                 val () = #lazyMacros r := IntMap.remove (!(#lazyMacros r), sid)
+                 val v = thunk ()
+               in
+                 #globalMacros r := IntMap.insert (!(#globalMacros r), sid, v);
+                 SOME v
+               end
+           | NONE => (!externalMacroHook) sym)
+    end
 
   fun freshFrom (r : int ref) : int =
     let val v = !r in
@@ -284,11 +337,6 @@ struct
 
   fun isClSym (s : ClSym.sym, name : string) : bool =
     ClSym.homePkgId s = SOME ClSym.clPkgId andalso ClSym.name s = name
-
-  fun funNameKey (C.FunSym sr) : string =
-        "F:" ^ (case #pkg sr of NONE => "\001" | SOME p => p ^ "\000") ^ #name sr
-    | funNameKey (C.FunSetf sr) : string =
-        "S:" ^ (case #pkg sr of NONE => "\001" | SOME p => p ^ "\000") ^ #name sr
 
   fun tagKeySym (s : ClSym.sym) : string =
     "S:" ^ Int.toString (ClSym.id s)
@@ -1433,8 +1481,13 @@ struct
     end
 
   fun undefGlobalMacro (e : env, sym : ClSym.sym) : unit =
-    let val c = unCtx (#ctx (unEnv e)) in
-      #globalMacros c := IntMap.remove (!(#globalMacros c), ClSym.id sym)
+    let
+      val c = unCtx (#ctx (unEnv e))
+      val sid = ClSym.id sym
+    in
+      #globalMacros c := IntMap.remove (!(#globalMacros c), sid);
+      #lazyMacros c := IntMap.remove (!(#lazyMacros c), sid);
+      #stdlibMacroIds c := IntSet.remove (!(#stdlibMacroIds c), sid)
     end
 
   fun getMacroexpandHook (e : env) : I.value =
@@ -1546,9 +1599,10 @@ struct
       | NONE => StringMap.find (!(#globalCompilerMacros (unCtx (#ctx (unEnv e)))), k)
     end
 
-  fun invokeHook (e : env, sp : S.span, macroFn : I.value, formVal : I.value) : I.value =
+  fun invokeHookWith (e : env, sp : S.span, macroFn : I.value, formVal : I.value, isStdlib : bool) : I.value =
     let
       val c = #ctx (unEnv e)
+      val _ = isStdlib
       val hookFn = getMacroexpandHook e
       val envVal = I.VOpaque (EMacroEnv e)
       val () = #activeEnvRef (unCtx c) := SOME e
@@ -1562,6 +1616,9 @@ struct
           fail (sp, "Macroexpansion step limit exceeded")
     end
 
+  fun invokeHook (e : env, sp : S.span, macroFn : I.value, formVal : I.value) : I.value =
+    invokeHookWith (e, sp, macroFn, formVal, false)
+
   fun macroexpand1 (e : env, form : R.spanned) : R.spanned * bool =
     let
       val c = #ctx (unEnv e)
@@ -1574,8 +1631,13 @@ struct
                (case macroFunction (e, hs) of
                   SOME macroFn =>
                     let
+                      val isLex =
+                        case StringMap.find (#funs (unEnv e), funNameKey (C.FunSym (symToRef (pkgRegistry e, hs)))) of
+                          SOME (FunMacro _) => true
+                        | _ => false
+                      val isStd = not isLex andalso IntSet.member (!(#stdlibMacroIds (unCtx c)), ClSym.id hs)
                       val formVal = spannedToValue (c, form)
-                      val resVal = invokeHook (e, sp, macroFn, formVal)
+                      val resVal = invokeHookWith (e, sp, macroFn, formVal, isStd)
                     in
                       (valueToSpanned (c, sp, resVal), true)
                     end
@@ -2589,21 +2651,23 @@ struct
                       if specialOperatorP hs then
                         expandSpecialOp (e, hs, args, sp)
                       (* 3. Global macro *)
-                      else if not (isCoreBuiltinClMacro hs) andalso Option.isSome (globalMacroFn (c, hs)) then
-                        let
-                          val macroFn = Option.valOf (globalMacroFn (c, hs))
-                          val formVal = spannedToValue (c, form)
-                          val resVal = invokeHook (e, sp, macroFn, formVal)
-                        in
-                          expandExp (incMacroDepth (sp, e), valueToSpanned (c, sp, resVal))
-                        end
-                      (* 4. Compiler macro (if present and not notinline) *)
                       else
-                        let val (cmForm, cmExpanded) = expandCompilerMacro (e, form) in
-                          if cmExpanded then
-                            expandExp (incMacroDepth (sp, e), cmForm)
-                          (* 5. Defining & core bootstrap macros/forms *)
-                          else if isClSym (hs, "LAMBDA") then
+                        (case (if isCoreBuiltinClMacro hs then NONE else globalMacroFn (c, hs)) of
+                           SOME macroFn =>
+                             let
+                               val isStd = IntSet.member (!(#stdlibMacroIds (unCtx c)), ClSym.id hs)
+                               val formVal = spannedToValue (c, form)
+                               val resVal = invokeHookWith (e, sp, macroFn, formVal, isStd)
+                             in
+                               expandExp (incMacroDepth (sp, e), valueToSpanned (c, sp, resVal))
+                             end
+                         | NONE =>
+                             (* 4. Compiler macro (if present and not notinline) *)
+                             let val (cmForm, cmExpanded) = expandCompilerMacro (e, form) in
+                               if cmExpanded then
+                                 expandExp (incMacroDepth (sp, e), cmForm)
+                               (* 5. Defining & core bootstrap macros/forms *)
+                               else if isClSym (hs, "LAMBDA") then
                             (case args of
                                ll :: body => C.Lam (compileLambda (e, LL.Ordinary, NONE, NONE, ll, body, true, sp))
                              | [] => fail (sp, "Malformed LAMBDA form"))
@@ -2689,7 +2753,7 @@ struct
                                 SOME pnm => C.PrimOp (pnm, argExps, csp)
                               | NONE => C.App (emitFunRefExpr (c, reg, C.FunSym symRef, hs, csp), argExps, csp)
                             end
-                        end
+                        end)
                 end
           end
         end
@@ -3598,18 +3662,20 @@ struct
          before (#preserveUninternedQuote (unCtx c) := savedPres))
         handle ex => (#preserveUninternedQuote (unCtx c) := savedPres; raise ex)
       val () =
-        if hasLexBindings then
-          #globalMacros (unCtx c) := IntMap.remove (!(#globalMacros (unCtx c)), ClSym.id mSym)
-        else
-          let
-            val fnVal =
-              case vmEvalExp (c, C.Lam macLam) of
-                I.Done [v] => v
-              | I.Uncaught cond => fail (sp, "Error compiling DEFMACRO " ^ ClSym.name mSym ^ ": " ^ I.valueToString cond)
-              | _ => fail (sp, "Failed to evaluate DEFMACRO transformer " ^ ClSym.name mSym)
-          in
-            #globalMacros (unCtx c) := IntMap.insert (!(#globalMacros (unCtx c)), ClSym.id mSym, fnVal)
-          end
+        (#lazyMacros (unCtx c) := IntMap.remove (!(#lazyMacros (unCtx c)), ClSym.id mSym);
+         #stdlibMacroIds (unCtx c) := IntSet.remove (!(#stdlibMacroIds (unCtx c)), ClSym.id mSym);
+         if hasLexBindings then
+           #globalMacros (unCtx c) := IntMap.remove (!(#globalMacros (unCtx c)), ClSym.id mSym)
+         else
+           let
+             val fnVal =
+               case vmEvalExp (c, C.Lam macLam) of
+                 I.Done [v] => v
+               | I.Uncaught cond => fail (sp, "Error compiling DEFMACRO " ^ ClSym.name mSym ^ ": " ^ I.valueToString cond)
+               | _ => fail (sp, "Failed to evaluate DEFMACRO transformer " ^ ClSym.name mSym)
+           in
+             #globalMacros (unCtx c) := IntMap.insert (!(#globalMacros (unCtx c)), ClSym.id mSym, fnVal)
+           end)
       val mRef = symToRef (reg, mSym)
       val csp = S.toCoreSpan sp
       val symExp = emitSymExpr (c, reg, mSym, csp)
@@ -4207,6 +4273,7 @@ struct
   fun evalInVm (e : env, sp : S.span, exp : C.cl_exp) : I.value list =
     let
       val c = #ctx (unEnv e)
+      val () = runBeforeVmHook c
       val () = #activeEnvRef (unCtx c) := SOME e
     in
       case vmEvalExp (c, markEscapesExp exp) of
@@ -4396,10 +4463,16 @@ struct
                        (case globalMacroFn (c, hs) of
                           SOME macroFn =>
                             let
+                              val isStd = IntSet.member (!(#stdlibMacroIds (unCtx c)), ClSym.id hs)
                               val formVal = spannedToValue (c, form)
-                              val resVal = invokeHook (e, sp, macroFn, formVal)
+                              val resVal = invokeHookWith (e, sp, macroFn, formVal, isStd)
+                              val supRef = #suppressBeforeVmHook (unCtx c)
+                              val savedSup = !supRef
+                              val () = supRef := isStd
                             in
-                              expandTopLevelForm (incMacroDepth (sp, e), innerMode, valueToSpanned (c, sp, resVal))
+                              (expandTopLevelForm (incMacroDepth (sp, e), innerMode, valueToSpanned (c, sp, resVal))
+                               before (supRef := savedSup))
+                              handle ex => (supRef := savedSup; raise ex)
                             end
                         | NONE =>
                             let val ce = consumeBinds (expandExp (e, form)) in
@@ -5063,6 +5136,10 @@ struct
         uninternedBySymId = uninternedBySymId,
         symByValId = symByValId,
         globalMacros = ref IntMap.empty,
+        lazyMacros = ref IntMap.empty,
+        stdlibMacroIds = ref IntSet.empty,
+        beforeVmHook = ref (fn () => ()),
+        suppressBeforeVmHook = ref false,
         exportedMacros = ref [],
         globalSymMacros = ref IntMap.empty,
         globalCompilerMacros = ref StringMap.empty,

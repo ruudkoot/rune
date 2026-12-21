@@ -237,7 +237,8 @@
 
 ;;; ---- Funcallable-Standard-Object Support in FUNCALL / APPLY / FUNCTIONP ----
 
-(declaim (notinline cl:funcall cl:apply cl:functionp))
+(unless rlisp-clos::*%clos-native-ok*
+  (declaim (notinline cl:functionp cl:funcall cl:apply)))
 
 (defun cl:functionp (x)
   (or (%prim-functionp x)
@@ -269,7 +270,7 @@
                        (cons x (gather (car rest) (cdr rest))))))
           (%prim-apply real-fn (gather arg more-args))))))
 
-(progn
+(unless rlisp-clos::*%clos-native-ok*
   (cl::%clear-fmakunbound 'cl:functionp)
   (cl::%set-fdef-entry 'cl:functionp #'cl:functionp)
   (cl::%clear-fmakunbound 'cl:funcall)
@@ -302,8 +303,9 @@
                (let* ((w (rlisp-clos::%cls-wrapper cls))
                       (inst-names (rlisp-clos::%instance-slot-names-of
                                    (rlisp-clos::%cls-effective-slots cls))))
-                 (when (< (length (rlisp-clos::%rt-wrapper-slot-names w))
-                          (length inst-names))
+                 (when (and inst-names
+                            (< (length (rlisp-clos::%rt-wrapper-slot-names w))
+                               (length inst-names)))
                    (rlisp-clos::%set-cls-wrapper
                     cls
                     (rlisp-clos::%rt-make-wrapper
@@ -394,6 +396,7 @@
             (rlisp-clos::%eval-em-form em-form nil gf call-args)))))
 
 (defun %resolve-effective-runner-ex (gf args)
+  (setq rlisp-clos::*%clos-has-cached-pic* t)
   (if (rlisp-clos::%memq gf *%resolving-gfs*)
       (let* ((applicable (%prim-apply *%orig-compute-applicable-methods* (list gf args)))
              (mc (rlisp-clos::%gf-mc gf))
@@ -447,12 +450,14 @@
       ((<= req 0)
        (lambda (&rest args) (%prim-apply *%orig-dispatch-gf* (list gf args))))
       ((= req 1)
-       (let ((cache (make-hash-table :test #'eq))
+       (let ((cache nil)
              (epoch *%mop-dispatch-epoch*))
          (lambda (&rest args)
            (if (null args)
                (%prim-apply *%orig-dispatch-gf* (list gf args))
                (progn
+                 (unless cache
+                   (setq cache (make-hash-table :test #'eq)))
                  (unless (= epoch *%mop-dispatch-epoch*)
                    (clrhash cache)
                    (setq epoch *%mop-dispatch-epoch*))
@@ -464,12 +469,14 @@
                          (when ok (setf (gethash c0 cache) new-r))
                          (%prim-apply new-r args)))))))))
       ((= req 2)
-       (let ((cache (make-hash-table :test #'eq))
+       (let ((cache nil)
              (epoch *%mop-dispatch-epoch*))
          (lambda (&rest args)
            (if (null (cdr args))
                (%prim-apply *%orig-dispatch-gf* (list gf args))
                (progn
+                 (unless cache
+                   (setq cache (make-hash-table :test #'eq)))
                  (unless (= epoch *%mop-dispatch-epoch*)
                    (clrhash cache)
                    (setq epoch *%mop-dispatch-epoch*))
@@ -487,12 +494,14 @@
                            (setf (gethash c1 t1) new-r))
                          (%prim-apply new-r args)))))))))
       ((= req 3)
-       (let ((cache (make-hash-table :test #'eq))
+       (let ((cache nil)
              (epoch *%mop-dispatch-epoch*))
          (lambda (&rest args)
            (if (null (cddr args))
                (%prim-apply *%orig-dispatch-gf* (list gf args))
                (progn
+                 (unless cache
+                   (setq cache (make-hash-table :test #'eq)))
                  (unless (= epoch *%mop-dispatch-epoch*)
                    (clrhash cache)
                    (setq epoch *%mop-dispatch-epoch*))
@@ -515,12 +524,14 @@
                            (setf (gethash c2 t2) new-r))
                          (%prim-apply new-r args)))))))))
       ((= req 4)
-       (let ((cache (make-hash-table :test #'eq))
+       (let ((cache nil)
              (epoch *%mop-dispatch-epoch*))
          (lambda (&rest args)
            (if (null (cdddr args))
                (%prim-apply *%orig-dispatch-gf* (list gf args))
                (progn
+                 (unless cache
+                   (setq cache (make-hash-table :test #'eq)))
                  (unless (= epoch *%mop-dispatch-epoch*)
                    (clrhash cache)
                    (setq epoch *%mop-dispatch-epoch*))
@@ -548,12 +559,14 @@
                            (setf (gethash c3 t3) new-r))
                          (%prim-apply new-r args)))))))))
       (t
-       (let ((cache (make-hash-table :test #'equal))
+       (let ((cache nil)
              (epoch *%mop-dispatch-epoch*))
          (lambda (&rest args)
            (if (< (length args) req)
                (%prim-apply *%orig-dispatch-gf* (list gf args))
                (progn
+                 (unless cache
+                   (setq cache (make-hash-table :test #'equal)))
                  (unless (= epoch *%mop-dispatch-epoch*)
                    (clrhash cache)
                    (setq epoch *%mop-dispatch-epoch*))
@@ -598,7 +611,7 @@
 (defun %make-mop-method (gf-name quals ord-ll specs keywords aok-p fn)
   (let* ((m-cls rlisp-clos::*%standard-method-class*)
          (w (rlisp-clos::%cls-wrapper m-cls))
-         (m (rlisp-clos::%rt-make-instance w (length (rlisp-clos::%rt-wrapper-slot-names w)) nil)))
+         (m (rlisp-clos::%rt-make-instance w 8 nil)))
     (declare (ignore gf-name))
     (rlisp-clos::%set-m-gf m nil)
     (rlisp-clos::%set-m-qualifiers m quals)
@@ -610,22 +623,10 @@
     (rlisp-clos::%set-m-doc m nil)
     m))
 
-(defun %atomic-install-gf-impl (name lambda-list method-specs)
-  ;; Build the complete GF + attach all initial methods BEFORE binding NAME
-  ;; in *%gf-table* and fdefinition, so self-referential MOP GFs never have
-  ;; an empty-method window during bootstrap.
+(defun %atomic-install-gf-pre (name lambda-list req-n opt-n rest-p key-p key-names aok-p apo-idx method-specs)
   (let* ((gf-cls rlisp-clos::*%standard-generic-function-class*)
          (w (rlisp-clos::%cls-wrapper gf-cls))
-         (gf (rlisp-clos::%rt-make-instance w (length (rlisp-clos::%rt-wrapper-slot-names w)) nil))
-         (parsed (%parse-gf-ll-info lambda-list))
-         (req-vars (getf parsed ':req-vars))
-         (req-n (length req-vars))
-         (opt-n (getf parsed ':opt-count))
-         (rest-p (getf parsed ':rest-p))
-         (key-p (getf parsed ':key-p))
-         (key-names (getf parsed ':key-names))
-         (aok-p (getf parsed ':allow-other-keys-p))
-         (apo-idx (rlisp-clos::%compute-apo-indices req-vars nil)))
+         (gf (rlisp-clos::%rt-make-instance w 17 nil)))
     (rlisp-clos::%set-gf-name gf name)
     (rlisp-clos::%set-gf-lambda-list gf lambda-list)
     (rlisp-clos::%set-gf-req-count gf req-n)
@@ -648,20 +649,22 @@
           req-n
           (lambda (a) (rlisp-clos::%resolve-effective-runner gf a)))
          nil))
-    (dolist (ms method-specs)
-      (let* ((quals (car ms))
-             (ord-ll (cadr ms))
-             (specs (caddr ms))
-             (kws (cadddr ms))
-             (m-aok (car (cddddr ms)))
-             (fn (cadr (cddddr ms)))
-             (m (%make-mop-method name quals ord-ll specs kws m-aok fn)))
-        (rlisp-clos::%set-gf-methods gf (cons m (rlisp-clos::%gf-methods gf)))
-        (rlisp-clos::%set-m-gf m gf)
-        (dolist (sp specs)
-          (let ((cur (gethash sp *%specializer-direct-methods*)))
-            (unless (rlisp-clos::%memq m cur)
-              (setf (gethash sp *%specializer-direct-methods*) (cons m cur)))))))
+    (let ((mlist nil))
+      (dolist (ms method-specs)
+        (let* ((quals (car ms))
+               (ord-ll (cadr ms))
+               (specs (caddr ms))
+               (kws (cadddr ms))
+               (m-aok (car (cddddr ms)))
+               (fn (cadr (cddddr ms)))
+               (m (%make-mop-method name quals ord-ll specs kws m-aok fn)))
+          (push m mlist)
+          (rlisp-clos::%set-m-gf m gf)
+          (dolist (sp specs)
+            (let ((cur (gethash sp *%specializer-direct-methods*)))
+              (unless (rlisp-clos::%memq m cur)
+                (setf (gethash sp *%specializer-direct-methods*) (cons m cur)))))))
+      (rlisp-clos::%set-gf-methods gf (nreverse mlist)))
     (let ((df (lambda (&rest args) (%prim-apply *%orig-dispatch-gf* (list gf args)))))
       (setf (gethash gf *%gf-discrim-table*) df)
       (rlisp-clos::%rt-set-funcallable-fn gf df))
@@ -670,13 +673,39 @@
     (rlisp-clos::%install-gf-fdef name gf)
     gf))
 
+(defun %atomic-install-gf-impl (name lambda-list method-specs)
+  (let* ((parsed (%parse-gf-ll-info lambda-list))
+         (req-vars (getf parsed ':req-vars))
+         (req-n (length req-vars))
+         (opt-n (getf parsed ':opt-count))
+         (rest-p (getf parsed ':rest-p))
+         (key-p (getf parsed ':key-p))
+         (key-names (getf parsed ':key-names))
+         (aok-p (getf parsed ':allow-other-keys-p))
+         (apo-idx (rlisp-clos::%compute-apo-indices req-vars nil)))
+    (%atomic-install-gf-pre name lambda-list req-n opt-n rest-p key-p key-names aok-p apo-idx method-specs)))
+
 (defmacro %atomic-install-gf (name-form ll-form method-specs-expr)
   (let ((name (if (and (consp name-form) (eq (car name-form) 'quote))
                   (cadr name-form)
                   name-form)))
-    `(progn
-       ,(rlisp-clos::%make-gf-static-defun name)
-       (%atomic-install-gf-impl ,name-form ,ll-form ,method-specs-expr))))
+    (if (and (consp ll-form) (eq (car ll-form) 'quote) (consp (cdr ll-form)) (null (cddr ll-form)))
+        (let* ((ll (cadr ll-form))
+               (parsed (rlisp-clos::%parse-gf-lambda-list ll))
+               (req-vars (getf parsed ':req-vars))
+               (req-n (length req-vars))
+               (opt-n (getf parsed ':opt-count))
+               (rest-p (getf parsed ':rest-p))
+               (key-p (getf parsed ':key-p))
+               (key-names (getf parsed ':key-names))
+               (aok-p (getf parsed ':allow-other-keys-p))
+               (apo-idx (rlisp-clos::%compute-apo-indices req-vars nil)))
+          `(progn
+             ,(rlisp-clos::%make-gf-static-defun name)
+             (%atomic-install-gf-pre ,name-form ,ll-form ,req-n ,opt-n ',rest-p ',key-p ',key-names ',aok-p ',apo-idx ,method-specs-expr)))
+        `(progn
+           ,(rlisp-clos::%make-gf-static-defun name)
+           (%atomic-install-gf-impl ,name-form ,ll-form ,method-specs-expr)))))
 
 (defun %m-spec (quals ord-ll specs fn &optional kws aok)
   (list quals ord-ll specs kws aok fn))
@@ -2536,7 +2565,14 @@
                             (cl:ensure-generic-function
                              ',function-name
                              :lambda-list ',(getf parsed ':gf-ll))))))
-         (rlisp-clos::%check-lambda-list-congruence ,gf-var ',parsed)
+         (rlisp-clos::%check-ll-congruence-fast
+          ,gf-var
+          ,(length (getf parsed ':req-vars))
+          ,(getf parsed ':opt-count)
+          ',(getf parsed ':rest-p)
+          ',(getf parsed ':key-p)
+          ',(getf parsed ':key-names)
+          ',(getf parsed ':allow-other-keys-p))
          (let ((,m-var (cl:make-instance
                         (generic-function-method-class ,gf-var)
                         :qualifiers ',quals

@@ -13,11 +13,11 @@ documented when a comment describes it, alone or together with the entry before 
 | [`CL_CORE_LINT`](sig/CL_CORE_LINT.md) | 6 | 6 | 100% | 4 | 4 |
 | [`CL_CORE_TEXT`](sig/CL_CORE_TEXT.md) | 9 | 9 | 100% | 8 | 8 |
 | [`CL_EQUAL`](sig/CL_EQUAL.md) | 7 | 7 | 100% | 7 | 7 |
-| [`CL_EXPAND`](sig/CL_EXPAND.md) | 54 | 54 | 100% | 45 | 45 |
+| [`CL_EXPAND`](sig/CL_EXPAND.md) | 57 | 57 | 100% | 48 | 48 |
 | [`CL_EXPAND_LINT`](sig/CL_EXPAND_LINT.md) | 7 | 7 | 100% | 4 | 4 |
 | [`CL_FASL`](sig/CL_FASL.md) | 13 | 13 | 100% | 6 | 6 |
 | [`CL_HASHTAB`](sig/CL_HASHTAB.md) | 13 | 13 | 100% | 13 | 13 |
-| [`CL_INTERP`](sig/CL_INTERP.md) | 50 | 50 | 100% | 34 | 34 |
+| [`CL_INTERP`](sig/CL_INTERP.md) | 53 | 53 | 100% | 37 | 37 |
 | [`CL_LAMBDA_LIST`](sig/CL_LAMBDA_LIST.md) | 16 | 16 | 100% | 7 | 7 |
 | [`CL_LIBRARY`](sig/CL_LIBRARY.md) | 23 | 23 | 100% | 13 | 13 |
 | [`CL_NUM`](sig/CL_NUM.md) | 108 | 108 | 100% | 105 | 105 |
@@ -34,7 +34,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`CL_SUPPORT`](sig/CL_SUPPORT.md) | 90 | 90 | 100% | 78 | 78 |
 | [`CL_SYM`](sig/CL_SYM.md) | 64 | 64 | 100% | 51 | 51 |
 | [`CL_VAL`](sig/CL_VAL.md) | 55 | 55 | 100% | 26 | 26 |
-| **all** | 1001 | 1001 | 100% | 772 | 772 |
+| **all** | 1007 | 1007 | 100% | 778 | 778 |
 
 ## Members a signature describes
 
@@ -43,7 +43,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-28 structures have a page, with 1001 members, of which 1001 (100%) are described by a signature.
+28 structures have a page, with 1007 members, of which 1007 (100%) are described by a signature.
 
 ---
 

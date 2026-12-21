@@ -553,8 +553,8 @@ struct
             let
               val secs = #sections e
               val iface = I.decode (#iface secs)
-              val wam = WT.parse (#parts secs St.wamPart)
-                        handle WT.ParseError (_, msg) => raise Error ("corrupt WAM in store entry for " ^ unitName ^ ": " ^ msg)
+              val wam = I.decodeWam (#parts secs St.wamPart)
+                        handle I.Bad msg => raise Error ("corrupt WAM in store entry for " ^ unitName ^ ": " ^ msg)
               val defPis = I.decodePiList (#parts secs St.metaPart)
               val () = if Pass.linting' 2 then WL.check wam else ()
             in
@@ -571,7 +571,7 @@ struct
               val realDeps = sortBy String.compare (#dependencies iface)
               val usages = List.map (fn d => ("dep " ^ d, currentUsageVal ("dep " ^ d))) realDeps
               val ifaceBytes = I.encode iface
-              val wamBytes = WT.show wam
+              val wamBytes = I.encodeWam wam
               val metaBytes = I.encodePiList defPis
               val () =
                 case (verify, storedOpt) of
@@ -2991,7 +2991,7 @@ struct
       val canMemo = memoFits opts andalso (Option.isSome storeDir orelse not (null readLayers))
       val linkKey =
         if canMemo orelse #verifyStore opts then
-          St.key ("link", [("wam", Pickle.hash (WT.show prog))])
+          St.key ("link", [("wam", Pickle.hash (I.encodeWam prog))])
         else ""
 
       fun sayLink (what : string) : unit =

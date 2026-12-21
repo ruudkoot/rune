@@ -270,7 +270,7 @@ struct
       val dir = mkTempDir "cl_store_fmt"
       (* Verify bin/rlisp.stdlib.layer artifacts on disk *)
       val bootCli = readBytes "bin/rlisp.stdlib.layer/ifaces/ansi_boot.cli"
-      val () = check ("ansi_boot.cli has CLB1 magic", bytesContainsAscii (bootCli, "CLB1"))
+      val () = check ("ansi_boot.cli has CLB2 magic", bytesContainsAscii (bootCli, "CLB2"))
       val bootRegRbu = readBytes "bin/rlisp.stdlib.layer/registers/ansi_boot.rbu"
       val bootStkRbu = readBytes "bin/rlisp.stdlib.layer/stack/ansi_boot.rbu"
       val () = check ("ansi_boot.rbu (registers) non-empty", Word8Vector.length bootRegRbu > 32)

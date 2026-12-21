@@ -1627,8 +1627,7 @@
                              (and *%typep-ext-hook*
                                   (if (funcall *%typep-ext-hook* x 'logical-pathname env) t nil))))
        (random-state (and (fboundp 'random-state-p)
-                          (let ((cell (%type-assoc-eq 'random-state-p *%fdef-alist*)))
-                            (and cell (funcall (cdr cell) x)))))
+                          (funcall (fdefinition 'random-state-p) x)))
        (stream (if (%basic-val-p x) nil (streamp x)))
        (readtable (if (%basic-val-p x) nil (readtablep x)))
        (otherwise
@@ -1751,8 +1750,7 @@
     ((and (not (%basic-val-p object)) (readtablep object)) 'readtable)
     ((and (not (%basic-val-p object))
           (fboundp 'random-state-p)
-          (let ((cell (%type-assoc-eq 'random-state-p *%fdef-alist*)))
-            (and cell (funcall (cdr cell) object))))
+          (funcall (fdefinition 'random-state-p) object))
      'random-state)
     (t t)))
 
