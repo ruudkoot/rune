@@ -128,8 +128,8 @@ keep these invariants:
   `docs/ir.md`. Code is made by `Lower` and a target (`Stack`, `Regs`) at
   every level, after the optimisations of Mid from `-O1` (`Shake`, `Lift`,
   `Workers`, `Simplify` with its inlining and specialisation): `make
-  check-levels` holds `-O0` (no optional pass) and `-O2` to the same
-  output, traces included, and exit status for every program. A pass that
+  check-levels` holds `-O0` (no optional pass but `trees` and `shake`),
+  `-O2` and `-O3` to the same output, traces included, and exit status for every program. A pass that
   moves code into another function keeps its frames for traces (`Mid.pos`,
   docs/ir.md, *Positions*). A rewrite must leave every lint satisfied at
   any `--fuel`: what it makes of several parts is one rewrite, or each part

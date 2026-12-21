@@ -117,8 +117,9 @@ struct
 
   (* What a stage of Rune's does inside it, by the names --passes and the
      levels go by: `trees`, how translate compiles a match, which MatchComp
-     asks of Pass itself, and the parts of the stages from Mid on *)
-  val parts : (string * string * int) list = ("translate", "trees", 1) :: MidPipeline.parts
+     asks of Pass itself, from -O0, where it makes the compile cheaper too
+     (ir-and-optimization D23, E4), and the parts of the stages from Mid on *)
+  val parts : (string * string * int) list = ("translate", "trees", 0) :: MidPipeline.parts
   (* The names --passes may give, and the stages from Lambda to the
      target's code, which --dump-before and --dump-after may give *)
   fun optionalNames () : string list = distinct (passNames () @ List.map #2 parts)

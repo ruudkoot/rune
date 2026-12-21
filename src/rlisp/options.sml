@@ -107,7 +107,7 @@ struct
     \  --fuel=N                  limit middle-end optimization rewrites to N\n\
     \  --passes=P,...            run only these optional Mid passes\n\
     \  --int-bits=63|64          target immediate integer bit width (default: 63)\n\
-    \  -O0, -O1, -O2             Mid optimization level (default: -O1)\n" ^
+    \  -O0 to -O4                Mid optimization level (default: -O1; docs/ir.md)\n" ^
     MidOptions.help 28 ^
     "\
     \  --target=registers|stack  target VM bytecode (default: registers)\n\

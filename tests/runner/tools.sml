@@ -26,7 +26,7 @@ struct
   (* ---- tests/ir *)
   (* A program of Mid's text that runs (the haskell98 roadmap's M5): read
      alone, or after another file of tests/ir (`after FILE`), at each level
-     to each bytecode, linted at level 3, and run on its VM -- the register
+     from -O0 to -O3 to each bytecode, linted at level 3, and run on its VM -- the register
      bytecode interpreted and at tier 2 of the JIT -- each run printing and
      exiting as NAME.expected says: what it prints, then `status N`. *)
   fun irRun (n : string, src : string, how : string, f : string -> string) : unit =
@@ -64,7 +64,7 @@ struct
                        (one (level, "registers", [("bin/runevm", ["--jit=off"], "interpreted"),
                                                   ("bin/runevm", ["--jit=all", "--jit-tier=2"], "tier2")]);
                         one (level, "stack", [("bin/runevm-stack", [], "stack")])))
-                    ["O0", "O1", "O2"])
+                    ["O0", "O1", "O2", "O3"])
     end
 
   fun irOne src =
@@ -1533,7 +1533,7 @@ struct
       fun rune (n, flags) =
         exec {cmd = ["bin/rune", "--no-prelude"] @ flags @ ["-o", f (n ^ ".rbc"), "tests/ir/mid.sml"], dir = NONE, stdin = "",
               stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 300}
-      val optional = "expand, shake, lift, workers, simplify, refs, uncurry, trees, inline, specialise, equality, results"
+      val optional = "expand, shake, lift, workers, simplify, refs, uncurry, trees, inline, specialise, equality, once, results"
       val stages = "lex, select, parse, elaborate, translate, mid, midcanon, expand, shake, lift, workers, simplify, refs, "
                    ^ "uncurry, lower, stack, registers, emit, all"
       val refused =

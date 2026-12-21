@@ -28,7 +28,10 @@
      way in, and none where the frame is left;
    * a fact of a register's value: its constructor's tag (a constructor
      made, a tag tested), another tag than one, or a closure of a function.
-     A tag test a fact answers leaves the other way untaken; FIELD and
+     A tag test a fact answers leaves the other way untaken -- JUMPIFNOTTAG,
+     a SWITCH, or a JUMPIF or JUMPIFNOT of an imm_eq of a tag and a small
+     int or a tag a fact gives, made just before (tagTest: an inlined
+     function of `=` with a constructor, ir-and-optimization M2); FIELD and
      DECON of another tag than a fact says are breaches;
    * a known call passes the callee's parameters, a closure is of a
      function of one parameter and captures what each of its closures
@@ -224,6 +227,7 @@ struct
       val (primNames, primArities, primArgs, primRes, primImage) = prims ()
       val infos = opInfo ()
       val nprims = Vector.length primNames
+      val immEq = case Prims.find "imm_eq" of SOME (i, _) => i | NONE => ~1
       fun primName pn = if pn >= 0 andalso pn < nprims then Vector.sub (primNames, pn) else "primitive " ^ i2s pn
       fun opName opc = if opc >= 0 andalso opc < R.count then Vector.sub (R.names, opc) else "opcode " ^ i2s opc
       fun constRep k =
@@ -308,6 +312,10 @@ struct
           val tableTag = ref 0
           val tableKnown = ref ~1
           val forwards : int list ref = ref []
+          (* the instructions since the last label, the last first, three
+             at most: what a test of a tag that is a comparison is made of
+             (tagTest) *)
+          val recent : (int * int list) list ref = ref []
 
           (* a negated tag fact (notBase + t) joined with a positive tag fact
              keeps the negation: if any reaching path proved s <> t, an
@@ -406,6 +414,7 @@ struct
                       if a = !c then () else merge (a, !c);
                       c := a; shared := false));
                 Array.update (pending, l, NONE);
+                recent := [];
                 if !reach then
                   ((* the scratch holds nothing at a label *)
                    if scratch >= 0 andalso Array.sub (!c, scratch) <> cUnset then setCell (scratch, cUnset) else ();
@@ -568,6 +577,47 @@ struct
               else ()
             end
 
+          (* A test of a tag that is a comparison, as Lower makes of the
+             `=` of tags that Simplify's functions of `=` begin with
+             (docs/ir.md, Equality), where one of its values is known --
+             a constructor such a function is inlined with: register d,
+             which JUMPIF or JUMPIFNOT tests, is imm_eq of a and b, which
+             the two instructions before it made, of the tag of x
+             (CONTAG) and a small int k (INT), or of the tags of x and of
+             one a fact gives tag k; none of the three wrote x. Then
+             (x, k): d says whether x has tag k. *)
+          fun tagTest d =
+            case !recent of
+              [(p, [pn, d', a, b]), i1 as (_, w1 :: _), i2 as (_, w2 :: _)] =>
+                if p <> R.PRIM orelse pn <> immEq orelse d' <> d orelse a = b
+                   orelse not ((w1 = a andalso w2 = b) orelse (w1 = b andalso w2 = a)) then NONE
+                else
+                  let
+                    val written = [a, b, d]
+                    fun untouched x = not (List.exists (fn w => w = x) written)
+                    (* what made register r: SOME (true, x), the tag of x;
+                       SOME (false, k), the int k *)
+                    fun by r =
+                      case if w1 = r then i1 else i2 of
+                        (opc, [_, y]) =>
+                          if opc = R.CONTAG andalso untouched y then SOME (true, y)
+                          else if opc = R.INT then SOME (false, y)
+                          else NONE
+                      | _ => NONE
+                    fun small k = k >= 0 andalso k < notBase - 1
+                  in
+                    case (by a, by b) of
+                      (SOME (true, x), SOME (false, k)) => if small k then SOME (x, k) else NONE
+                    | (SOME (false, k), SOME (true, x)) => if small k then SOME (x, k) else NONE
+                    | (SOME (true, x), SOME (true, y)) =>
+                        if x = y then NONE
+                        else if tagOf y >= 0 then SOME (x, tagOf y)
+                        else if tagOf x >= 0 then SOME (y, tagOf x)
+                        else NONE
+                    | _ => NONE
+                  end
+            | _ => NONE
+
           (* ---- one instruction, by RegCodes' tables ---- *)
           fun instr (opc, ops) =
             let val info : opinfo = Vector.sub (infos, opc)
@@ -591,8 +641,26 @@ struct
                 (case ops of [s] => (ninstr := !ninstr + 1; need (opc, s, declaredResult, 0); leaving opc; stop ())
                            | _ => instr' (opc, ops))
               else if opc = R.JUMPIF orelse opc = R.JUMPIFNOT then
-                (case ops of [s, l] => (ninstr := !ninstr + 1; need (opc, s, RCON0, 0); arrive (l, 0, ~1, 0))
-                           | _ => instr' (opc, ops))
+                (case ops of
+                   [s, l] =>
+                     (ninstr := !ninstr + 1;
+                      need (opc, s, RCON0, 0);
+                      case tagTest s of
+                        NONE => arrive (l, 0, ~1, 0)
+                      | SOME (x, k) =>
+                          (* a test a fact answers: one way untaken, as of
+                             JUMPIFNOTTAG; the way where x has tag k, and
+                             the other, where it has another *)
+                          let val t' = tagOf x
+                          in
+                            if opc = R.JUMPIFNOT then
+                              (if t' >= 0 then (if t' = k then () else (arrive (l, 0, ~1, 0); stop ()))
+                               else (arrive (l, 0, x, notBase + k); setFact (x, 1 + k)))
+                            else
+                              (if t' >= 0 then (if t' = k then (arrive (l, 0, ~1, 0); stop ()) else ())
+                               else (arrive (l, 0, x, 1 + k); setFact (x, notBase + k)))
+                          end)
+                 | _ => instr' (opc, ops))
               else if opc = R.PRIM then
                 (case ops of
                    pn :: d :: rs =>
@@ -788,7 +856,8 @@ struct
                      else if !tableSubject >= 0 andalso notTagOf (!tableSubject) >= 0 then setFact (!tableSubject, 0)
                      else ())
                   else ())
-               else instr (opc, ops))
+               else instr (opc, ops);
+               recent := (case !recent of i1 :: i2 :: _ => [(opc, ops), i1, i2] | r => (opc, ops) :: r))
 
           fun items ([], _) = ()
             | items (it :: rest, k) =

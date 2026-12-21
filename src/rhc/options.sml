@@ -158,10 +158,13 @@ struct
     \  --link=whole|units    with --units, join the units' Core and compile what main\n\
     \                        reaches whole (whole), or link each unit's code (units, the\n\
     \                        default)\n\
-    \  -O0, -O1, -O2         the level of Mid's optional passes (default: 1); at -O2 the\n\
-    \                        Core simplifier too: core-simplify, core-specialise,\n\
-    \                        core-eta, core-strict, core-cheap, core-simplify-2 (M23, M24, D51),\n\
-    \                        and a match by Sestoft's trees (--match=sestoft, D34)\n\
+    \  -O0 to -O4            the level of the optional passes, Core's and Mid's (default:\n\
+    \                        1; rune's levels, docs/ir.md): -O0 none, the Report's\n\
+    \                        translation taken literally, the level of conformance; from\n\
+    \                        -O1 Mid's and the Core simplifier's core-simplify and\n\
+    \                        core-specialise; from -O2 its core-eta, core-strict,\n\
+    \                        core-cheap and core-simplify-2 (M23, M24, D51) and a match\n\
+    \                        by Sestoft's trees (--match=sestoft, D34)\n\
     \  --passes=P,...        run these optional passes, Core's and Mid's, whatever the\n\
     \                        level (none, given none), as rune's --passes\n" ^
     MidOptions.help 24 ^

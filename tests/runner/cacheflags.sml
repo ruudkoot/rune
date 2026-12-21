@@ -67,10 +67,17 @@ struct
   val rows : row list =
     [(* in the configuration *)
      key ("O0", "-O0", ["-O0"]), free ("O1", "-O1", ["-O1"]), key ("O2", "-O2", ["-O2"]),
+     key ("O3", "-O3", ["-O3"]), key ("O4", "-O4", ["-O4"]),
      key ("passes", "--passes", ["--passes=simplify"]),
      (* Mid's optional optimisations (MidOptions): a setting not its default *)
      key ("loopify-off", "--loopify", ["--loopify=off"]), key ("loopify-on", "--loopify", ["--loopify=on"]),
      free ("loopify-auto", "--loopify", ["--loopify=auto"]),
+     (* Simplify's limits, which the level sets and a flag in its place:
+        one given is in the key, even at the level's value *)
+     key ("inline-size", "--inline-size", ["--inline-size=0"]),
+     key ("specialise-size", "--specialise-size", ["--specialise-size=0"]),
+     key ("growth", "--growth", ["--growth=0"]), key ("rounds", "--rounds", ["--rounds=1"]),
+     key ("flatten-join", "--flatten-join", ["--flatten-join=off"]),
      key ("int-bits-64", "--int-bits", ["--int-bits=64"]), free ("int-bits-63", "--int-bits", ["--int-bits=63"]),
      key ("flex-records", "--flex-records", ["--flex-records=program"]),
      key ("overloading", "--overloading", ["--overloading=topdec"]),

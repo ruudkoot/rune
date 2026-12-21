@@ -494,7 +494,8 @@ struct
                        List.foldl (fn ("--selectors=generalised", _) => true | ("--selectors=monomorphic", _) => false
                                     | (_, g) => g) (!HsDesugar.generalisedSelectors) args
             val lastMatch = List.foldl (fn (a, m) => if String.isPrefix "--match=" a then SOME a else m) NONE args
-            val level = List.foldl (fn ("-O0", _) => 0 | ("-O1", _) => 1 | ("-O2", _) => 2 | (_, l) => l) (!Pass.level) args
+            val level = List.foldl (fn ("-O0", _) => 0 | ("-O1", _) => 1 | ("-O2", _) => 2 | ("-O3", _) => 3 | ("-O4", _) => 4
+                                     | (_, l) => l) (!Pass.level) args
             val () = HsMatch.order := (case lastMatch of
                                          SOME "--match=sestoft" => HsMatch.Sestoft
                                        | SOME _ => HsMatch.Report

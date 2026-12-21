@@ -135,7 +135,8 @@ check never changes what the compiler makes, so that a test linted tests
 the compiler a user runs: `levels/*` compiles every program of
 `tests/lang` and `tests/perf` to the register bytecode at level 2 and at
 level 0, at `-O2` and in units, and fails where the two differ by a byte,
-a unit's files and their bases too; `compiler/*` compares a program's
+a unit's files and their bases too (its builds at `-O0` and `-O3` are
+held to the same output, not bytes); `compiler/*` compares a program's
 units with `--mid-roundtrip` and without; and `Pass.checkAt` stops a
 compile whose check moved a counter of the compiler's names
 ([ir.md](ir.md), *Options*). Every rule of every lint has a negative
@@ -2017,9 +2018,9 @@ that `report/order`, `report/lazy` and `report/newtype` catch (HM01 to
 HM03 of rhc's mutants).
 
 **rhc's Core simplifier** (`tests/runner/hssimplify.sml`, `hs/simplify/*`; the
-roadmap's M23, D48, D49). rhc's optimiser on Core runs at `-O2`: its passes
-(`core-simplify`, `core-specialise`, `core-eta`, `core-cheap`,
-`core-simplify-2`) each
+roadmap's M23, D48, D49). rhc's optimiser on Core runs from `-O1`:
+`core-simplify` and `core-specialise` from `-O1`, `core-eta`, `core-cheap`
+and `core-simplify-2` from `-O2` (ir-and-optimization M2), each
 through `Pass.stage`, with CoreLint and HsLint's target check after each at
 level 2 and Core's text read back at level 3. Each program of
 `tests/hs/simplify` runs on Core's interpreter at `-O0` and `-O2` and on the
@@ -3469,8 +3470,9 @@ before Lower and Registers.
 
 Each shape is compiled at 2,000 and at 8,000 on each path: the whole
 program at `-O0`, `-O1`, `-O2` and `-O1` without the decision trees
-(`notrees`), in units, at `--lint=2` at `-O1` and at `-O0` (`lint2`,
-`O0lint2`), loaded by the REPL (`repl`), and analysed by the language
+(`notrees`), in units, at `--lint=2` at `-O1` and with no optional pass
+but `shake` (`lint2`, `O0lint2`: `-O0` before the decision trees came down
+to it, ir-and-optimization M2), loaded by the REPL (`repl`), and analysed by the language
 server's oracle (`lsp`: `tools/lsp/oracle.sml`, a cold check, a comment
 appended and its check, the comment taken away and its check), always
 without a store (`RUNE_CACHE` empty) and with no `RUNE_LINT` but the

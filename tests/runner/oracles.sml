@@ -8,7 +8,7 @@
 
    - levels: every program of tests/lang and tests/perf compiled to both
      bytecodes at -O0 and -O2, whole and of its units' Mid, and to the
-     register bytecode in units linked by Link, with the lint, must print,
+     register bytecode at -O3 and in units linked by Link, with the lint, must print,
      err and exit the same, the register bytecode's at tier 2 of the JIT
      too, and the register bytecode's at -O2 and in units must be the same
      bytes as at level 0, its unit files and their bases too
@@ -85,15 +85,16 @@ struct
   (* each target: its compiler, its checks, its builds, those compiled again
      at level 0 to compare the bytes, its VM, and the ways each build is
      run. The stack bytecode's builds check Mid's text against itself too;
-     the register bytecode's, the default, are built in units linked by
-     Link as well, and at -O2 and in units compared with the compile at
-     level 0 (what more costs: linting roadmap, M1 and M3). The compiler by
+     the register bytecode's, the default, are built at -O3 (its larger
+     limits, ir-and-optimization M2) and in units linked by Link as well,
+     and at -O2 and in units compared with the compile at level 0 (what
+     more costs: linting roadmap, M1 and M3). The compiler by
      its absolute path, as bin/rune-stack runs bin/rune: the library's
      files are named so in positions, which traces print *)
   val levelTargets =
     [("stack", "bin/rune-stack", ["--lint", "--mid-roundtrip"], ["O0", "O2", "U0", "U2"], [], "bin/runevm-stack",
       [("run", ["--checked"])]),
-     ("registers", fromRoot "bin/rune", ["--lint"], ["O0", "O2", "U0", "U2", "UL"], ["O2", "UL"], "bin/runevm",
+     ("registers", fromRoot "bin/rune", ["--lint"], ["O0", "O2", "O3", "U0", "U2", "UL"], ["O2", "UL"], "bin/runevm",
       [("run", ["--checked"]), ("tier2", ["--jit=all", "--jit-tier=2", "--checked"])])]
   (* with withRuns false, the compiles and their comparisons alone, under
      a label of their own (NAME@compiles), so that the two run at once *)
@@ -105,12 +106,14 @@ struct
       val () = mkdirs out
       val cargs = sib (b, ".cargs")
       fun file (t, k, ext) = out ^ "/" ^ label ^ "." ^ t ^ "." ^ k ^ ext
-      (* whole at -O0 and -O2, whole of its units' Mid, and in units linked
-         by Link (UL), whose unit files, bases too, are kept to compare *)
+      (* whole at -O0, -O2 and -O3, whole of its units' Mid, and in units
+         linked by Link (UL), whose unit files, bases too, are kept to
+         compare *)
       fun flags (t, k, lint) =
         case k of
           "O0" => ["-O0"]
         | "O2" => ["-O2"]
+        | "O3" => ["-O3"]
         | "U0" => ["--units", "--whole", "--no-cache", "-O0"]
         | "U2" => ["--units", "--whole", "--no-cache", "-O2"]
         | _ => ["--units", "-O1", "--cache-dir", file (t, k, if lint then ".cache" else ".plain.cache"),

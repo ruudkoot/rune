@@ -1,0 +1,84 @@
+(* after simplify *)
+(datatype shape () (0 "Box" : int * int) (1 "Dot"))
+(funs
+  (fn g1 ((v1 : shape) (v2 : shape)) : bool "="
+    (let (v3 : int) (tag v1)
+    (let (v4 : int) (tag v2)
+    (let (v5 : bool) (prim imm_eq v3 v4 : (int * int) -> bool)
+    (if v5
+      (case v1
+        (0
+          (let (v6 : int * int) (decon 0 v1 : shape)
+          (let (v7 : int * int) (decon 0 v2 : shape)
+          (let (v8 : int) (select 0 v6)
+          (let (v9 : int) (select 0 v7)
+          (let (v10 : bool) (prim imm_eq v8 v9 : (int * int) -> bool)
+          (if v10
+            (let (v11 : int) (select 1 v6)
+            (let (v12 : int) (select 1 v7)
+            (return (prim imm_eq v11 v12 : (int * int) -> bool))))
+            (return (con0 0 : bool)))))))))
+        (else
+          (return (con0 0 : bool))))
+      (return (con0 0 : bool)))))))
+  (fn g2 ((v13 : shape) (v14 : shape)) : bool "="
+    (let (v15 : bool) (prim ptr_eq v13 v14 : (shape * shape) -> bool)
+    (if v15
+      (return (con0 1 : bool))
+      (return (app g1 v13 v14))))))
+(funs
+  (fn g3 ((v16 : shape) (v17 : shape)) : bool "same"
+    (let (v18 : bool) (prim ptr_eq v16 v17 : (shape * shape) -> bool)
+    (if v18
+      (return (con0 1 : bool))
+      (return (app g1 v16 v17))))))
+(funs
+  (fn g4 ((v19 : int)) : int "mid"
+    (let (v20 : int) (prim int_mul v19 3 : (int * int) -> int)
+    (let (v21 : int) (prim int_add v20 1 : (int * int) -> int)
+    (let (v22 : int) (prim int_mul v21 v21 : (int * int) -> int)
+    (let (v23 : int) (prim int_sub v22 v19 : (int * int) -> int)
+    (let (v24 : int) (prim int_mul v21 7 : (int * int) -> int)
+    (let (v25 : int) (prim int_add v23 v24 : (int * int) -> int)
+    (let (v26 : int) (prim int_sub v25 v23 : (int * int) -> int)
+    (let (v27 : bool) (prim int_gt v25 100 : (int * int) -> bool)
+    (if v27
+      (let (v28 : int) (prim int_mul v21 v23 : (int * int) -> int)
+      (return (prim int_sub v26 v28 : (int * int) -> int)))
+      (let (v29 : int) (prim int_mul v23 2 : (int * int) -> int)
+      (return (prim int_add v26 v29 : (int * int) -> int))))))))))))))
+(funs
+  (fn g5 ((v30 : int)) : int "once"
+    (let (v31 : int) (prim int_mul v30 5 : (int * int) -> int)
+    (let (v32 : int) (prim int_add v31 2 : (int * int) -> int)
+    (let (v33 : int) (prim int_mul v32 v32 : (int * int) -> int)
+    (let (v34 : int) (prim int_sub v33 v30 : (int * int) -> int)
+    (let (v35 : int) (prim int_mul v32 11 : (int * int) -> int)
+    (let (v36 : int) (prim int_add v34 v35 : (int * int) -> int)
+    (let (v37 : int) (prim int_mul v36 v36 : (int * int) -> int)
+    (let (v38 : int) (prim int_sub v37 v34 : (int * int) -> int)
+    (let (v39 : int) (prim int_mul v36 v32 : (int * int) -> int)
+    (let (v40 : int) (prim int_add v38 v39 : (int * int) -> int)
+    (let (v41 : int) (prim int_mul v40 v40 : (int * int) -> int)
+    (let (v42 : int) (prim int_sub v41 v38 : (int * int) -> int)
+    (let (v43 : bool) (prim int_gt v42 1000 : (int * int) -> bool)
+    (if v43
+      (let (v44 : int) (prim int_mul v40 v38 : (int * int) -> int)
+      (return (prim int_sub v42 v44 : (int * int) -> int)))
+      (let (v45 : int) (prim int_mul v36 v34 : (int * int) -> int)
+      (return (prim int_add v42 v45 : (int * int) -> int)))))))))))))))))))
+(val g6 : bool
+  (let (v46 : int * int) (tuple 1 2)
+  (let (v47 : shape) (con 0 v46 : shape)
+  (let (v48 : int * int) (tuple 1 3)
+  (let (v49 : shape) (con 0 v48 : shape)
+  (let (v50 : bool) (prim ptr_eq v47 v49 : (shape * shape) -> bool)
+  (if v50
+    (return (con0 1 : bool))
+    (return (app g1 v47 v49)))))))))
+(val g7 : int
+  (let (v51 : int) (app g4 3)
+  (let (v52 : int) (app g4 4)
+  (return (prim int_add v51 v52 : (int * int) -> int)))))
+(val g8 : int
+  (return (app g5 5)))

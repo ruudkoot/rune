@@ -17,6 +17,9 @@
                       bin/rhc --lint=2 FLAGS --read-core FILE -o OUT refuses
                       it, with MESSAGE: a fault of Core to Mid made on
                       purpose (--fault) and what catches it.
+   The faults of Core to Mid and the forces ask for -O0, where no Core
+   pass runs before Core to Mid to take away what they count or make
+   (core-simplify runs from rhc's default, -O1: ir-and-optimization M2).
    At level 3 every program is printed, read back and printed again, so
    print, read, print is the identity on every test. A run reads NAME.stdin
    where there is one, and one of a test with a line `; files: own`, which

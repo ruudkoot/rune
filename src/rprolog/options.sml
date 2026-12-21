@@ -120,7 +120,7 @@ struct
     \  --pass-stats             print stage timing and IR sizes to stderr\n\
     \  --lint[=LEVEL]           check level: off, 0..3 (bare --lint is 2; honors RUNE_LINT)\n\
     \  --fuel=N                 limit middle-end optimization rewrites to N\n\
-    \  -O0, -O1, -O2            Mid optimization level (default: -O1)\n" ^
+    \  -O0 to -O4               Mid optimization level (default: -O1; docs/ir.md)\n" ^
     MidOptions.help 27 ^
     "\
     \  --target=registers|stack target VM bytecode (default: registers)\n\
