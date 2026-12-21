@@ -1,0 +1,16 @@
+(* Companion 2D skeletal depiction and 3D molecular rendering built over
+   `lib/chem`, `lib/draw`, `lib/svg/draw`, and `lib/viz`.
+   Rune-only (AGENTS.md). *)
+requires
+  collections color geom2d geom3d font image draw svg svg/draw viz chem
+end
+exports (
+  signature CHEM_DRAW_THEME, structure ChemDrawTheme,
+  signature CHEM_DEPICT,     structure ChemDepict,
+  signature CHEM_DRAW3D,     structure ChemDraw3d
+)
+annotate "demand" in
+  chem_draw_theme_sig.sml  chem_draw_theme.sml
+  chem_depict_sig.sml      chem_depict.sml
+  chem_draw3d_sig.sml      chem_draw3d.sml
+end

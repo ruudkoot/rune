@@ -185,7 +185,13 @@ struct
      {build="examples/bio/pangenome_gfa_and_debruijn.build",libraries=["graph","bio","bio/graph"],sources=["examples/bio/pangenome_gfa_and_debruijn.sml"],gate=RuneOnly},
      {build="examples/bio/popgen_gwas_relational.build",libraries=["io","relation","font","draw","svg","svg/draw","plot","bio","bio/rel","bio/viz"],sources=["examples/bio/popgen_gwas_relational.sml"],gate=RuneOnly},
      {build="examples/bio/phylo_msa_ml_and_viz.build",libraries=["pretty","color","font","svg","svg/draw","bio","bio/viz"],sources=["examples/bio/phylo_msa_ml_and_viz.sml"],gate=RuneOnly},
-     {build="examples/bio/motif_fmindex_dotplot.build",libraries=["font","svg","svg/draw","plot","bio","bio/viz"],sources=["examples/bio/motif_fmindex_dotplot.sml"],gate=RuneOnly}]
+     {build="examples/bio/motif_fmindex_dotplot.build",libraries=["font","svg","svg/draw","plot","bio","bio/viz"],sources=["examples/bio/motif_fmindex_dotplot.sml"],gate=RuneOnly},
+     {build="examples/chem/smiles_smarts_and_fingerprints.build",libraries=["binary","io","chem"],sources=["examples/chem/smiles_smarts_and_fingerprints.sml"],gate=RuneOnly},
+     {build="examples/chem/reactions_standardize_and_stoichiometry.build",libraries=["rational","chem"],sources=["examples/chem/reactions_standardize_and_stoichiometry.sml"],gate=RuneOnly},
+     {build="examples/chem/conformer_etkdg_uff_mmff94.build",libraries=["color","geom2d","geom3d","image","png","font","draw","svg","chem","chem/draw"],sources=["examples/chem/conformer_etkdg_uff_mmff94.sml"],gate=RuneOnly},
+     {build="examples/chem/protein_pdb_mmcif_and_ramachandran.build",libraries=["color","geom2d","geom3d","image","png","font","draw","svg","svg/draw","plot","chem","chem/draw"],sources=["examples/chem/protein_pdb_mmcif_and_ramachandran.sml"],gate=RuneOnly},
+     {build="examples/chem/crystal_cif_niggli_and_xrd.build",libraries=["color","geom2d","geom3d","image","png","font","draw","svg","svg/draw","plot","chem","chem/draw"],sources=["examples/chem/crystal_cif_niggli_and_xrd.sml"],gate=RuneOnly},
+     {build="examples/chem/quantum_cube_molden_and_huckel.build",libraries=["color","geom2d","geom3d","image","png","font","draw","svg","chem","chem/draw"],sources=["examples/chem/quantum_cube_molden_and_huckel.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

@@ -1,0 +1,59 @@
+(* Pure Standard ML '97 cheminformatics, molecular modeling, structural biology,
+   crystallography, and quantum chemistry I/O (docs/plans/lib/chem.md).
+   Rune-only (AGENTS.md). *)
+requires
+  collections unicode binary checksum digest random rational
+  math graph geom2d geom3d pretty source io compress json xml
+end
+exports (
+  signature CHEM_ERROR,       structure ChemError,
+  signature CHEM_LIMITS,      structure ChemLimits,
+  signature CHEM_ELEMENT,     structure ChemElement,
+  signature CHEM_MOL,         structure ChemMol,
+  signature CHEM_PERCEIVE,    structure ChemPerceive,
+  signature CHEM_SMILES,      structure ChemSmiles,
+  signature CHEM_INCHI,       structure ChemInchi,
+  signature CHEM_SMARTS,      structure ChemSmarts,
+  signature CHEM_MOLFILE,     structure ChemMolFile,
+  signature CHEM_REACTION,    structure ChemReaction,
+  signature CHEM_STANDARDIZE, structure ChemStandardize,
+  signature CHEM_FINGERPRINT, structure ChemFingerprint,
+  signature CHEM_DESCRIPTOR,  structure ChemDescriptor,
+  signature CHEM_COORD2D,     structure ChemCoord2d,
+  signature CHEM_GEOM3D,      structure ChemGeom3d,
+  signature CHEM_FORCEFIELD,  structure ChemForceField,
+  signature CHEM_CIF,         structure ChemCif,
+  signature CHEM_BIO,         structure ChemBio,
+  signature CHEM_CRYSTAL,     structure ChemCrystal,
+  signature CHEM_QUANTUM,     structure ChemQuantum,
+  signature CHEM_FORMAT,      structure ChemFormat,
+  signature CHEM_REPL,        structure ChemRepl
+)
+annotate "demand" in
+  chem_error_sig.sml        chem_error.sml
+  chem_limits_sig.sml       chem_limits.sml
+  chem_element_data.sml
+  chem_element_sig.sml      chem_element.sml
+  chem_mol_sig.sml          chem_mol.sml
+  chem_perceive_sig.sml     chem_perceive.sml
+  chem_smiles_sig.sml       chem_smiles.sml
+  chem_inchi_sig.sml        chem_inchi.sml
+  chem_smarts_sig.sml       chem_smarts.sml
+  chem_molfile_sig.sml      chem_molfile.sml
+  chem_reaction_sig.sml     chem_reaction.sml
+  chem_standardize_sig.sml  chem_standardize.sml
+  chem_fingerprint_sig.sml  chem_fingerprint.sml
+  chem_descriptor_sig.sml   chem_descriptor.sml
+  chem_coord2d_sig.sml      chem_coord2d.sml
+  chem_geom3d_sig.sml       chem_geom3d.sml
+  chem_ff_uff_data.sml
+  chem_ff_mmff_data.sml
+  chem_forcefield_sig.sml   chem_forcefield.sml
+  chem_cif_sig.sml          chem_cif.sml
+  chem_bio_sig.sml          chem_bio.sml
+  chem_spacegroups.sml
+  chem_crystal_sig.sml      chem_crystal.sml
+  chem_quantum_sig.sml      chem_quantum.sml
+  chem_format_sig.sml       chem_format.sml
+  chem_repl_sig.sml         chem_repl.sml
+end

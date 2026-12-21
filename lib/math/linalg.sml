@@ -1,7 +1,7 @@
 (* Dense real linear algebra backed by unboxed `Tensor.f64` (`lib/tensor`),
    delegating dense operations, BLAS, and LAPACK factorizations/solvers to
-   `Tensor`, `Blas`, and `Lapack` while preserving the `LIN_ALG` exception and
-   tolerance contract. *)
+   `Tensor`, `Blas`, and `Lapack` (plus closed-form 2x2 SVD and 3x3 determinant
+   and SVD) while preserving the `LIN_ALG` exception and tolerance contract. *)
 
 (* Implements: LIN_ALG *)
 structure LinAlg :> LIN_ALG =
@@ -352,6 +352,15 @@ struct
         end
     end
 
+  (* ---- 3x3 determinant ---- *)
+
+  fun det3x3 ((a00, a01, a02) : real * real * real,
+              (a10, a11, a12) : real * real * real,
+              (a20, a21, a22) : real * real * real) : real =
+    a00 * (a11 * a22 - a12 * a21)
+    - a01 * (a10 * a22 - a12 * a20)
+    + a02 * (a10 * a21 - a11 * a20)
+
   (* ---- PSD lower-triangular factor (Cholesky fast-path + Spectral-QR fallback) ---- *)
 
   fun psdLowerFactor (m : mat) : mat =
@@ -457,4 +466,142 @@ struct
           Vector.tabulate (RealVector.length solVec, fn i => RealVector.sub (solVec, i))
         end
     end
+
+  (* ---- 3x3 Jacobi SVD ---- *)
+
+  fun svd3x3 (m : mat) : {u : mat, s : real * real * real, vt : mat} =
+    if rows m <> 3 orelse cols m <> 3 then
+      raise DimensionMismatch "svd3x3: requires 3x3 matrix"
+    else
+      let
+        val data = Vector.tabulate (9, fn k => sub (m, k div 3, k mod 3))
+        fun checkAll (k, mx) =
+          if k >= 9 then mx
+          else
+            let val v = Vector.sub (data, k)
+            in
+              if not (Real.isFinite v) then
+                raise SingularMatrix "svd3x3: non-finite matrix entry"
+              else checkAll (k + 1, Real.max (mx, Real.abs v))
+            end
+        val scale = checkAll (0, 0.0)
+      in
+        if Real.== (scale, 0.0) then
+          {u = identity 3, s = (0.0, 0.0, 0.0), vt = identity 3}
+        else
+          let
+            val invScale = 1.0 / scale
+            val bData = Vector.map (fn x => x * invScale) data
+            fun bAt (i, j) = Vector.sub (bData, i * 3 + j)
+            val ata = tabulate (3, 3, fn (i, j) =>
+              bAt (0, i) * bAt (0, j) + bAt (1, i) * bAt (1, j) + bAt (2, i) * bAt (2, j))
+            val {vectors = vEig, ...} = symEigen ata
+
+            fun colVec (mat : mat, j : int) : real * real * real =
+              (sub (mat, 0, j), sub (mat, 1, j), sub (mat, 2, j))
+
+            fun dot3 ((x0, y0, z0) : real * real * real, (x1, y1, z1) : real * real * real) : real =
+              x0 * x1 + y0 * y1 + z0 * z1
+
+            fun add3 ((x0, y0, z0), (x1, y1, z1)) = (x0 + x1, y0 + y1, z0 + z1)
+            fun sub3 ((x0, y0, z0), (x1, y1, z1)) = (x0 - x1, y0 - y1, z0 - z1)
+            fun scale3 (s : real, (x, y, z)) = (s * x, s * y, s * z)
+            fun norm3 v = Math.sqrt (dot3 (v, v))
+            fun cross3 ((x0, y0, z0), (x1, y1, z1)) =
+              (y0 * z1 - z0 * y1, z0 * x1 - x0 * z1, x0 * y1 - y0 * x1)
+
+            fun mulB (vx, vy, vz) =
+              (bAt (0, 0) * vx + bAt (0, 1) * vy + bAt (0, 2) * vz,
+               bAt (1, 0) * vx + bAt (1, 1) * vy + bAt (1, 2) * vz,
+               bAt (2, 0) * vx + bAt (2, 1) * vy + bAt (2, 2) * vz)
+
+            fun orthUnit1 (u0 : real * real * real) : real * real * real =
+              let
+                val (ux, uy, uz) = u0
+                val ax = Real.abs ux
+                val ay = Real.abs uy
+                val az = Real.abs uz
+                val e =
+                  if ax <= ay andalso ax <= az then (1.0, 0.0, 0.0)
+                  else if ay <= az then (0.0, 1.0, 0.0)
+                  else (0.0, 0.0, 1.0)
+                val w = sub3 (e, scale3 (dot3 (u0, e), u0))
+                val nw = norm3 w
+              in
+                scale3 (1.0 / nw, w)
+              end
+
+            val v0 = colVec (vEig, 2)
+            val v1 = colVec (vEig, 1)
+            val v2 = colVec (vEig, 0)
+
+            val bv0 = mulB v0
+            val bv1 = mulB v1
+            val bv2 = mulB v2
+
+            val n0 = norm3 bv0
+            val u0 =
+              if n0 > 0.0 then scale3 (1.0 / n0, bv0)
+              else (1.0, 0.0, 0.0)
+            val sig0 = Real.max (0.0, dot3 (u0, bv0))
+
+            val w1a = sub3 (bv1, scale3 (dot3 (u0, bv1), u0))
+            val nw1a = norm3 w1a
+            val u1Raw =
+              if nw1a > 1.0e~14 then
+                let
+                  val u1a = scale3 (1.0 / nw1a, w1a)
+                  val w1b = sub3 (u1a, scale3 (dot3 (u0, u1a), u0))
+                  val nw1b = norm3 w1b
+                in
+                  if nw1b > 1.0e~14 then scale3 (1.0 / nw1b, w1b)
+                  else orthUnit1 u0
+                end
+              else
+                orthUnit1 u0
+            val d1 = dot3 (u1Raw, bv1)
+            val (u1, sig1) =
+              if d1 < 0.0 then (scale3 (~1.0, u1Raw), ~d1)
+              else (u1Raw, d1)
+
+            val c2a = cross3 (u0, u1)
+            val c2b = sub3 (c2a, add3 (scale3 (dot3 (u0, c2a), u0), scale3 (dot3 (u1, c2a), u1)))
+            val nc2 = norm3 c2b
+            val c2 = if nc2 > 0.0 then scale3 (1.0 / nc2, c2b) else cross3 (u0, u1)
+            val d2 = dot3 (c2, bv2)
+            val (u2, sig2) =
+              if d2 < 0.0 then (scale3 (~1.0, c2), ~d2)
+              else (c2, d2)
+
+            fun sort3 (a as (sa : real, _, _), b as (sb : real, _, _), c as (sc : real, _, _)) =
+              let
+                val (a1, b1) = if sa >= sb then (a, b) else (b, a)
+                val (b2, c2) = if #1 b1 >= sc then (b1, c) else (c, b1)
+                val (a2, b3) = if #1 a1 >= #1 b2 then (a1, b2) else (b2, a1)
+              in
+                (a2, b3, c2)
+              end
+
+            val ((s0', u0', v0'), (s1', u1', v1'), (s2', u2', v2')) =
+              sort3 ((sig0, u0, v0), (sig1, u1, v1), (sig2, u2, v2))
+
+            fun colsToMat ((x0, y0, z0), (x1, y1, z1), (x2, y2, z2)) : mat =
+              fromRows (Vector.fromList [
+                Vector.fromList [x0, x1, x2],
+                Vector.fromList [y0, y1, y2],
+                Vector.fromList [z0, z1, z2]
+              ])
+
+            fun rowsToMat ((x0, x1, x2), (y0, y1, y2), (z0, z1, z2)) : mat =
+              fromRows (Vector.fromList [
+                Vector.fromList [x0, x1, x2],
+                Vector.fromList [y0, y1, y2],
+                Vector.fromList [z0, z1, z2]
+              ])
+          in
+            {u = colsToMat (u0', u1', u2'),
+             s = (scale * s0', scale * s1', scale * s2'),
+             vt = rowsToMat (v0', v1', v2')}
+          end
+      end
 end

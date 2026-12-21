@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`LIN_ALG`](../sig/LIN_ALG.md) |
 | Status | required |
-| Members | 23 |
+| Members | 25 |
 | Tests | not listed |
 | Source | [lib/math/linalg.sml](../../../../lib/math/linalg.sml) |
 
@@ -27,6 +27,7 @@ What each means is on [`LIN_ALG`](../sig/LIN_ALG.md); the types are this structu
 | exception | [`SingularMatrix`](../sig/LIN_ALG.md#exn-singularmatrix) | `of string` |
 | val | [`choleskyFactor`](../sig/LIN_ALG.md#val-choleskyfactor) | `mat -> mat` |
 | val | [`cols`](../sig/LIN_ALG.md#val-cols) | `mat -> int` |
+| val | [`det3x3`](../sig/LIN_ALG.md#val-det3x3) | `(real * real * real) * (real * real * real) * (real * real * real) -> real` |
 | val | [`fromRows`](../sig/LIN_ALG.md#val-fromrows) | `real vector vector -> mat` |
 | val | [`fromTensor`](../sig/LIN_ALG.md#val-fromtensor) | `real Tensor.t -> mat` |
 | val | [`identity`](../sig/LIN_ALG.md#val-identity) | `int -> mat` |
@@ -41,6 +42,7 @@ What each means is on [`LIN_ALG`](../sig/LIN_ALG.md); the types are this structu
 | val | [`solveTridiagonal`](../sig/LIN_ALG.md#val-solvetridiagonal) | `{diag : real vector, lower : real vector, rhs : real vector, upper : real vector} -> real vector` |
 | val | [`sub`](../sig/LIN_ALG.md#val-sub) | `mat * int * int -> real` |
 | val | [`svd2x2`](../sig/LIN_ALG.md#val-svd2x2) | `real * real * real * real -> {s1 : real, s2 : real, u : real * real * real * real, vt : real * real * real * real}` |
+| val | [`svd3x3`](../sig/LIN_ALG.md#val-svd3x3) | `mat -> {s : real * real * real, u : mat, vt : mat}` |
 | val | [`symEigen`](../sig/LIN_ALG.md#val-symeigen) | `mat -> {values : real vector, vectors : mat}` |
 | val | [`tabulate`](../sig/LIN_ALG.md#val-tabulate) | `int * int * (int * int -> real) -> mat` |
 | val | [`toTensor`](../sig/LIN_ALG.md#val-totensor) | `mat -> real Tensor.t` |

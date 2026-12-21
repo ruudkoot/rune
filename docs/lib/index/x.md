@@ -1,6 +1,6 @@
 # Index: X
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pi](pa-pi.md) [pj-pz](pj-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-ss](sf-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) **x** [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pi](pa-pi.md) [pj-pz](pj-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-ss](sf-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) **x** [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `X25519` (con): [TLS_TYPES](../tls/sig/TLS_TYPES.md#con-x25519) (`tls`)
 - `x25519` (val): [EC](../crypto/sig/EC.md#val-x25519) (`crypto`)
@@ -180,7 +180,7 @@
 - `Xxh32` (str): [`checksum`](../checksum/str/Xxh32.md)
 - `Xxh64` (str): [`checksum`](../checksum/str/Xxh64.md)
 - `xyToXyz` (val): [COLOR_SPACE](../color/sig/COLOR_SPACE.md#val-xytoxyz) (`color`)
-- `Xyz` (con): [ICC](../icc/sig/ICC.md#con-xyz) (`icc`)
+- `Xyz` (con): [CHEM_FORMAT](../chem/sig/CHEM_FORMAT.md#con-xyz) (`chem`), [ICC](../icc/sig/ICC.md#con-xyz) (`icc`)
 - `xyz` (type): [COLOR_SPACE](../color/sig/COLOR_SPACE.md#type-xyz) (`color`), [ICC](../icc/sig/ICC.md#type-xyz) (`icc`)
 - `xyz_d65` (type): [COLOR](../color/sig/COLOR.md#type-xyz_d65) (`color`)
 - `xyzToLab` (val): [COLOR_SPACE](../color/sig/COLOR_SPACE.md#val-xyztolab) (`color`)

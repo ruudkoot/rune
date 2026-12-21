@@ -1,0 +1,195 @@
+{
+ "signatures": {
+  "CHEM_DEPICT": {
+   "doc": "Publication-grade 2D skeletal chemical depiction (`Draw.scene`, `Svg.document`,\nand `Image.t` rasterization) with stereo wedges, inner-ring double bonds,\naromatic rendering, highlights, reaction schemes, and `VizFigure` grids.\n\n**See also** `CHEM_DRAW_THEME`, `CHEM_DRAW3D`, `ChemCoord2d`, `ChemReaction`, `VizFigure`\n\n",
+   "page": "sig/CHEM_DEPICT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "highlight",
+     "spec": "type highlight = {\n  atoms : (int * Color.t) list,\n  bonds : (int * Color.t) list,\n  haloRadiusPt : real\n}",
+     "doc": "Substructure highlight specification with per-atom/per-bond colors and circular halo radius.\n\n",
+     "page": "sig/CHEM_DEPICT.md#type-highlight"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  widthPt : real,\n  heightPt : real,\n  theme : ChemDrawTheme.t,\n  kekule : bool,\n  showExplicitH : bool,\n  showAtomIndices : bool,\n  atomLabels : (int * string) list,\n  highlight : highlight option\n}",
+     "doc": "Rendering options controlling canvas size, visual theme, Kekule/H display,\natom indices, custom atom labels, and substructure highlights.\n\n",
+     "page": "sig/CHEM_DEPICT.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default depiction options (`320 x 240` pt, `ChemDrawTheme.rdkitLight`, aromatic bonds, implicit H).\n\n**Example** `Real.== (#widthPt defaultOptions, 320.0) andalso Real.== (#heightPt defaultOptions, 240.0) andalso not (#kekule defaultOptions)`\n\n",
+     "page": "sig/CHEM_DEPICT.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "molToDraw",
+     "spec": "val molToDraw : FontBook.t * options -> ChemMol.t -> Draw.scene",
+     "doc": "`molToDraw (book, opts) mol` depicts `mol` as a 2D vector `Draw.scene`.\n\nAuto-computes 2D coordinates and stereo wedges via `ChemCoord2d.add2dConformer` if `mol` has no 2D conformer, and masks bond endpoints behind labeled heteroatoms and terminal methyls.\n\n**Example** `let val sc = molToDraw (FontBook.default (), defaultOptions) ChemMol.empty in Real.== (#widthPt sc, 320.0) andalso Real.== (#heightPt sc, 240.0) end`\n\n",
+     "page": "sig/CHEM_DEPICT.md#val-moltodraw"
+    },
+    {
+     "kind": "val",
+     "name": "molToSvg",
+     "spec": "val molToSvg : FontBook.t * options -> ChemMol.t -> Svg.document",
+     "doc": "`molToSvg (book, opts) mol` depicts `mol` and exports it as an `Svg.document` via `SvgDraw.fromDraw`.\n\n**Example** `let val doc = molToSvg (FontBook.default (), defaultOptions) ChemMol.empty in Option.isSome (#viewBox (#root doc)) end`\n\n",
+     "page": "sig/CHEM_DEPICT.md#val-moltosvg"
+    },
+    {
+     "kind": "val",
+     "name": "molToImage",
+     "spec": "val molToImage : FontBook.t * options * {dpi : real} -> ChemMol.t -> Image.t",
+     "doc": "`molToImage (book, opts, {dpi}) mol` depicts `mol` and rasterizes it into an `Image.t` via `DrawRaster.rasterize`.\n\n**Raises** `DrawRaster.RasterLimitError` if `dpi` or canvas dimensions exceed `DrawRaster.defaultLimits`.\n\n**Example** `let val img = molToImage (FontBook.default (), {widthPt = 64.0, heightPt = 48.0, theme = ChemDrawTheme.acs1996, kekule = false, showExplicitH = false, showAtomIndices = false, atomLabels = [], highlight = NONE}, {dpi = 72.0}) ChemMol.empty in Image.width img = 64 andalso Image.height img = 48 end`\n\n",
+     "page": "sig/CHEM_DEPICT.md#val-moltoimage"
+    },
+    {
+     "kind": "val",
+     "name": "reactionToDraw",
+     "spec": "val reactionToDraw : FontBook.t * options -> ChemReaction.reaction -> Draw.scene",
+     "doc": "`reactionToDraw (book, opts) rxn` renders reaction `rxn` as reactants `+` reactants `->` (agents above arrow) products `+` products.\n\n**Example** `let val sc = reactionToDraw (FontBook.default (), defaultOptions) (ChemReaction.fromParts {reactants = [], agents = [], products = [], props = [], title = \"\"}) in Real.== (#widthPt sc, 320.0) end`\n\n",
+     "page": "sig/CHEM_DEPICT.md#val-reactiontodraw"
+    },
+    {
+     "kind": "val",
+     "name": "gridToDraw",
+     "spec": "val gridToDraw : FontBook.t * {\n  cols : int,\n  cellWidthPt : real,\n  cellHeightPt : real,\n  gapPt : real,\n  theme : ChemDrawTheme.t\n} -> (string * ChemMol.t) list -> Draw.scene",
+     "doc": "`gridToDraw (book, cfg) items` lays out labeled molecules into a multi-column `VizFigure.grid` scene.\n\n**Example** `let val sc = gridToDraw (FontBook.default (), {cols = 2, cellWidthPt = 120.0, cellHeightPt = 90.0, gapPt = 8.0, theme = ChemDrawTheme.rdkitLight}) [(\"empty\", ChemMol.empty)] in #widthPt sc >= 120.0 andalso #heightPt sc >= 90.0 end`\n\n",
+     "page": "sig/CHEM_DEPICT.md#val-gridtodraw"
+    }
+   ]
+  },
+  "CHEM_DRAW3D": {
+   "doc": "Native 3D molecular, macromolecular, periodic crystal, and Marching Cubes\norbital rendering over `Draw3d` (`projectTo2d` BSP vector and `rasterizeZBuffer`).\n\n**See also** `CHEM_DRAW_THEME`, `CHEM_DEPICT`, `Draw3d`, `ChemBio`, `ChemCrystal`, `ChemQuantum`\n\n",
+   "page": "sig/CHEM_DRAW3D.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "style3d",
+     "spec": "datatype style3d =\n    Wireframe\n  | Licorice\n  | BallAndStick\n  | SpaceFillingCpk",
+     "doc": "3D representation style for small molecules and crystal unit cells.\n\n",
+     "page": "sig/CHEM_DRAW3D.md#type-style3d"
+    },
+    {
+     "kind": "datatype",
+     "name": "bio_style",
+     "spec": "datatype bio_style =\n    BackboneTrace\n  | CartoonRibbon\n  | LicoriceAndLigand",
+     "doc": "3D representation style for macromolecular protein and nucleic-acid structures.\n\n",
+     "page": "sig/CHEM_DRAW3D.md#type-bio_style"
+    },
+    {
+     "kind": "val",
+     "name": "molToScene3d",
+     "spec": "val molToScene3d : {\n  style : style3d,\n  theme : ChemDrawTheme.t,\n  confId : int,\n  camera : Geom3d.camera option,\n  viewport : Geom2d.box\n} -> ChemMol.t -> Draw3d.scene3d",
+     "doc": "`molToScene3d {style, theme, confId, camera, viewport} mol` builds a `Draw3d.scene3d` for `mol`.\n\nUses conformer `confId` (falling back to the first 3D or 2D conformer, or auto-generated 2D coords) and auto-centers an orbit camera when `camera` is `NONE`.\n\n**Example** `let val vp = {minX = 0.0, minY = 0.0, maxX = 120.0, maxY = 90.0} val sc = molToScene3d {style = BallAndStick, theme = ChemDrawTheme.rdkitLight, confId = 0, camera = NONE, viewport = vp} ChemMol.empty in Real.== (#widthPt sc, 120.0) andalso Real.== (#heightPt sc, 90.0) end`\n\n",
+     "page": "sig/CHEM_DRAW3D.md#val-moltoscene3d"
+    },
+    {
+     "kind": "val",
+     "name": "bioToScene3d",
+     "spec": "val bioToScene3d : {\n  style : bio_style,\n  theme : ChemDrawTheme.t,\n  modelIndex : int,\n  camera : Geom3d.camera option,\n  viewport : Geom2d.box\n} -> ChemBio.structure_bio -> Draw3d.scene3d",
+     "doc": "`bioToScene3d {style, theme, modelIndex, camera, viewport} st` builds a `Draw3d.scene3d` for macromolecule `st`.\n\nRenders polymer chains in `style` colored by `ChemBio.sec_struct` and auto-centers an orbit camera when `camera` is `NONE`.\n\n**Example** `let val vp = {minX = 0.0, minY = 0.0, maxX = 120.0, maxY = 90.0} val st : ChemBio.structure_bio = {id = \"0\", title = \"\", models = Vector.fromList [], spaceGroup = NONE, unitCell = NONE, conect = []} val sc = bioToScene3d {style = CartoonRibbon, theme = ChemDrawTheme.rdkitLight, modelIndex = 0, camera = NONE, viewport = vp} st in Real.== (#widthPt sc, 120.0) end`\n\n",
+     "page": "sig/CHEM_DRAW3D.md#val-biotoscene3d"
+    },
+    {
+     "kind": "val",
+     "name": "crystalToScene3d",
+     "spec": "val crystalToScene3d : {\n  style : style3d,\n  theme : ChemDrawTheme.t,\n  showUnitCell : bool,\n  camera : Geom3d.camera option,\n  viewport : Geom2d.box\n} -> ChemCrystal.crystal -> Draw3d.scene3d",
+     "doc": "`crystalToScene3d {style, theme, showUnitCell, camera, viewport} cryst` builds a `Draw3d.scene3d` for crystal `cryst`.\n\nDraws periodic sites and in-cell bonds in `style` plus optional parallelepiped unit-cell edges when `showUnitCell` is `true`.\n\n**Example** `let val vp = {minX = 0.0, minY = 0.0, maxX = 100.0, maxY = 100.0} val c = ChemCrystal.fromCellParams {a = 4.0, b = 4.0, c = 4.0, alphaDeg = 90.0, betaDeg = 90.0, gammaDeg = 90.0, periodic = (true, true, true)} val cr : ChemCrystal.crystal = {title = \"c\", cell = c, spaceGroup = NONE, hallNumber = NONE, sites = Vector.fromList []} val sc = crystalToScene3d {style = BallAndStick, theme = ChemDrawTheme.rdkitLight, showUnitCell = true, camera = NONE, viewport = vp} cr in Real.== (#widthPt sc, 100.0) end`\n\n",
+     "page": "sig/CHEM_DRAW3D.md#val-crystaltoscene3d"
+    },
+    {
+     "kind": "val",
+     "name": "orbitalToScene3d",
+     "spec": "val orbitalToScene3d : {\n  posColor : Color.t,\n  negColor : Color.t,\n  isoLevel : real,\n  theme : ChemDrawTheme.t,\n  camera : Geom3d.camera option,\n  viewport : Geom2d.box\n} -> ChemMol.t option -> ChemQuantum.cube_grid -> Draw3d.scene3d",
+     "doc": "`orbitalToScene3d {posColor, negColor, isoLevel, theme, camera, viewport} molOpt grid` extracts orbital isosurfaces from `grid` around `molOpt`.\n\nEvaluates `ChemQuantum.marchingCubes` at `+isoLevel` (`posColor`) and `-isoLevel` (`negColor`) into shaded `Draw3d.Mesh3d` lobes alongside the molecular frame.\n\n**Example** `let val vp = {minX = 0.0, minY = 0.0, maxX = 80.0, maxY = 80.0} val g : ChemQuantum.cube_grid = {title = \"o\", comment = \"\", origin = Geom3d.origin3, counts = (2, 2, 2), axes = (Geom3d.unitX, Geom3d.unitY, Geom3d.unitZ), atomicNums = Vector.fromList [], charges = Vector.fromList [], coords = Vector.fromList [], values = Vector.fromList [~1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]} val sc = orbitalToScene3d {posColor = Color.fromRgb8 (40, 100, 220), negColor = Color.fromRgb8 (220, 60, 60), isoLevel = 0.2, theme = ChemDrawTheme.rdkitLight, camera = NONE, viewport = vp} NONE g in Real.== (#widthPt sc, 80.0) end`\n\n",
+     "page": "sig/CHEM_DRAW3D.md#val-orbitaltoscene3d"
+    },
+    {
+     "kind": "val",
+     "name": "toDraw",
+     "spec": "val toDraw : Draw3d.hsr_mode -> Draw3d.scene3d -> Draw.scene",
+     "doc": "`toDraw hsr sc3` projects 3D scene `sc3` into a 2D vector `Draw.scene` using `Draw3d.projectTo2d`.\n\n**Example** `let val vp = {minX = 0.0, minY = 0.0, maxX = 64.0, maxY = 48.0} val sc3 = molToScene3d {style = Wireframe, theme = ChemDrawTheme.acs1996, confId = 0, camera = NONE, viewport = vp} ChemMol.empty val d = toDraw Draw3d.DepthSortPainter sc3 in Real.== (#widthPt d, 64.0) end`\n\n",
+     "page": "sig/CHEM_DRAW3D.md#val-todraw"
+    },
+    {
+     "kind": "val",
+     "name": "toSvg",
+     "spec": "val toSvg : Draw3d.hsr_mode -> Draw3d.scene3d -> Svg.document",
+     "doc": "`toSvg hsr sc3` projects 3D scene `sc3` and exports an `Svg.document` via `SvgDraw.fromDraw`.\n\n**Example** `let val vp = {minX = 0.0, minY = 0.0, maxX = 64.0, maxY = 48.0} val sc3 = molToScene3d {style = Wireframe, theme = ChemDrawTheme.acs1996, confId = 0, camera = NONE, viewport = vp} ChemMol.empty val doc = toSvg Draw3d.DepthSortPainter sc3 in Option.isSome (#viewBox (#root doc)) end`\n\n",
+     "page": "sig/CHEM_DRAW3D.md#val-tosvg"
+    },
+    {
+     "kind": "val",
+     "name": "toImage",
+     "spec": "val toImage : {dpi : real, supersample : int} -> Draw3d.scene3d -> Image.t",
+     "doc": "`toImage cfg sc3` rasterizes 3D scene `sc3` directly into an `Image.t` via `Draw3d.rasterizeZBuffer`.\n\n**Raises** `DrawRaster.RasterLimitError` if `dpi` or canvas dimensions exceed `DrawRaster.defaultLimits`.\n\n**Example** `let val vp = {minX = 0.0, minY = 0.0, maxX = 32.0, maxY = 24.0} val sc3 = molToScene3d {style = Wireframe, theme = ChemDrawTheme.acs1996, confId = 0, camera = NONE, viewport = vp} ChemMol.empty val img = toImage {dpi = 72.0, supersample = 1} sc3 in Image.width img = 32 andalso Image.height img = 24 end`\n\n",
+     "page": "sig/CHEM_DRAW3D.md#val-toimage"
+    }
+   ]
+  },
+  "CHEM_DRAW_THEME": {
+   "doc": "Publication color, typography, and bond-geometry themes for 2D skeletal\ndepiction and 3D molecular visualization.\n\n**See also** `CHEM_DEPICT`, `CHEM_DRAW3D`, `ChemElement`, `Color`, `VizTheme`\n\n",
+   "page": "sig/CHEM_DRAW_THEME.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  name : string,\n  background : Color.t,\n  foreground : Color.t,\n  bondColor : Color.t,\n  fontSizePt : real,\n  bondWidthPt : real,\n  doubleBondOffsetPt : real,\n  wedgeWidthPt : real,\n  paddingPt : real,\n  colorByElement : bool,\n  typeface : FontBook.typeface_pair\n}",
+     "doc": "Visual theme controlling background, bond/atom ink, typography, bond\nmetrics, canvas padding, and element-coloring policy.\n\n",
+     "page": "sig/CHEM_DRAW_THEME.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "acs1996",
+     "spec": "val acs1996 : t",
+     "doc": "ACS Document 1996 publication style (crisp black-on-white geometry, 10 pt labels, 0.6 pt bonds).\n\n**Example** `#name acs1996 = \"acs1996\" andalso not (#colorByElement acs1996)`\n\n",
+     "page": "sig/CHEM_DRAW_THEME.md#val-acs1996"
+    },
+    {
+     "kind": "val",
+     "name": "rsc",
+     "spec": "val rsc : t",
+     "doc": "Royal Society of Chemistry publication style with slightly heavier strokes and element coloring.\n\n**Example** `#name rsc = \"rsc\" andalso #colorByElement rsc`\n\n",
+     "page": "sig/CHEM_DRAW_THEME.md#val-rsc"
+    },
+    {
+     "kind": "val",
+     "name": "rdkitLight",
+     "spec": "val rdkitLight : t",
+     "doc": "RDKit-inspired light theme with high-contrast Jmol/CPK heteroatom colors on white.\n\n**Example** `#name rdkitLight = \"rdkitLight\" andalso #colorByElement rdkitLight`\n\n",
+     "page": "sig/CHEM_DRAW_THEME.md#val-rdkitlight"
+    },
+    {
+     "kind": "val",
+     "name": "dark",
+     "spec": "val dark : t",
+     "doc": "High-contrast dark-background theme for dark-mode interfaces and presentations.\n\n**Example** `#name dark = \"dark\" andalso Color.luminance (#background dark) < 0.1`\n\n",
+     "page": "sig/CHEM_DRAW_THEME.md#val-dark"
+    },
+    {
+     "kind": "val",
+     "name": "monochrome",
+     "spec": "val monochrome : t",
+     "doc": "Pure monochrome theme rendering all atoms and bonds in `#foreground monochrome`.\n\n**Example** `#name monochrome = \"monochrome\" andalso not (#colorByElement monochrome)`\n\n",
+     "page": "sig/CHEM_DRAW_THEME.md#val-monochrome"
+    },
+    {
+     "kind": "val",
+     "name": "elementColor",
+     "spec": "val elementColor : t -> int -> Color.t",
+     "doc": "`elementColor theme z` returns the theme-adapted `Color.t` for atomic number `z`.\n\nUses `ChemElement.cpkColor` adapted for background contrast when `#colorByElement theme` is `true`, and `#foreground theme` when `false` or for neutral carbon in 2D light/dark themes.\n\n**Example** `Color.approxEqual 1.0e~6 (elementColor monochrome 8, #foreground monochrome) andalso not (Color.approxEqual 1.0e~3 (elementColor rdkitLight 8, elementColor rdkitLight 7))`\n\n",
+     "page": "sig/CHEM_DRAW_THEME.md#val-elementcolor"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "ChemDepict": "CHEM_DEPICT",
+  "ChemDraw3d": "CHEM_DRAW3D",
+  "ChemDrawTheme": "CHEM_DRAW_THEME"
+ }
+}

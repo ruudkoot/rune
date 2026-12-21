@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 18 of 18 entries documented |
+| Documentation | 21 of 21 entries documented |
 | Tests | not listed |
 | Source | [lib/graph/graph\_struct\_sig.sml](../../../../lib/graph/graph_struct_sig.sml) |
 
@@ -55,6 +55,10 @@ sig
     <a href="#fld-edge_coloring.numcolors">numColors</a> : int,
     <a href="#fld-edge_coloring.edgecolors">edgeColors</a> : int vector
   }
+  type <a href="#type-cycle">cycle</a> = {
+    <a href="#fld-cycle.nodes">nodes</a> : node_id list,
+    <a href="#fld-cycle.edges">edges</a> : edge_id list
+  }
   val <a href="#val-seriesparallel">seriesParallel</a> : GraphCsr.view -&gt; sp_result
   val <a href="#val-twoterminalseriesparallel">twoTerminalSeriesParallel</a> : GraphCsr.view * node_id * node_id -&gt; sp_tree option
   val <a href="#val-lexbfs">lexBfs</a> : GraphCsr.view -&gt; node_id list
@@ -66,6 +70,8 @@ sig
   val <a href="#val-maximalcliques">maximalCliques</a> : GraphCsr.view -&gt; node_id list list
   val <a href="#val-approxvertexcover">approxVertexCover</a> : GraphCsr.view -&gt; node_id list
   val <a href="#val-greedyindependentset">greedyIndependentSet</a> : GraphCsr.view -&gt; node_id list
+  val <a href="#val-minimumcyclebasis">minimumCycleBasis</a> : GraphCsr.view -&gt; {<a href="#fld-minimumcyclebasis.cycles">cycles</a> : cycle list, <a href="#fld-minimumcyclebasis.rank">rank</a> : int}
+  val <a href="#val-relevantcycles">relevantCycles</a> : GraphCsr.view -&gt; {<a href="#fld-relevantcycles.cycles">cycles</a> : cycle list, <a href="#fld-relevantcycles.mcbrank">mcbRank</a> : int}
 end
 </pre>
 
@@ -188,6 +194,26 @@ Proper edge coloring assigning non-negative color indices to active edges (`~1` 
 | <a name="fld-edge_coloring.numcolors"></a>`numColors` | `int` |  |
 | <a name="fld-edge_coloring.edgecolors"></a>`edgeColors` | `int vector` |  |
 
+### <a name="type-cycle"></a>`cycle`
+
+```sml
+type cycle = {
+  nodes : node_id list,
+  edges : edge_id list
+}
+```
+
+Canonical simple cycle with `length nodes = length edges >= 3`.
+
+Rotated to start at its smallest [`node_id`](#type-node_id) oriented toward its smaller
+adjacent neighbor, with `edges[k]` connecting `nodes[k]` and
+`nodes[(k + 1) mod length nodes]`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-cycle.nodes"></a>`nodes` | `node_id list` |  |
+| <a name="fld-cycle.edges"></a>`edges` | `edge_id list` |  |
+
 ### <a name="val-seriesparallel"></a>`seriesParallel`
 
 ```sml
@@ -297,6 +323,50 @@ val greedyIndependentSet : GraphCsr.view -> node_id list
 `greedyIndependentSet vw` returns a sorted maximal independent set via minimum-degree greedy selection.
 
 **Example** `length (greedyIndependentSet (GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (1, 2), (2, 3)]}))) >= 2`
+
+### <a name="val-minimumcyclebasis"></a>`minimumCycleBasis`
+
+```sml
+val minimumCycleBasis : GraphCsr.view -> {cycles : cycle list, rank : int}
+```
+
+`minimumCycleBasis vw` computes an exact GF(2) minimum-weight cycle basis of `vw`.
+
+Projects `vw` onto its active simple undirected graph (ignoring filtered nodes/edges,
+dropping self-loops, and keeping the minimum-weight edge with smallest [`edge_id`](#type-edge_id) among
+parallel edges). Returns `rank = |E_simple| - |V_active| + num_components` and `cycles`
+sorted by ascending length then lexicographical `nodes` and `edges`.
+
+**Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) with `InvalidArgument` if any active edge has a negative or non-finite weight.
+
+**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)]} val r = minimumCycleBasis (GraphCsr.fullView g) in #rank r = 2 andalso length (#cycles r) = 2 end`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-minimumcyclebasis.cycles"></a>`cycles` | `cycle list` |  |
+| <a name="fld-minimumcyclebasis.rank"></a>`rank` | `int` |  |
+
+### <a name="val-relevantcycles"></a>`relevantCycles`
+
+```sml
+val relevantCycles : GraphCsr.view -> {cycles : cycle list, mcbRank : int}
+```
+
+`relevantCycles vw` computes Vismara's exact union of all minimum cycle bases of `vw`.
+
+Projects `vw` onto its active simple undirected graph as in [`minimumCycleBasis`](#val-minimumcyclebasis) and returns
+every simple cycle not expressible as a GF(2) sum of strictly shorter cycles, together
+with the MCB cyclomatic number `mcbRank`. Cycles are canonicalized and sorted by ascending
+length then lexicographical `nodes` and `edges`.
+
+**Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) with `InvalidArgument` if any active edge has a negative or non-finite weight.
+
+**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)]} val r = relevantCycles (GraphCsr.fullView g) in #mcbRank r = 3 andalso length (#cycles r) = 4 end`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-relevantcycles.cycles"></a>`cycles` | `cycle list` |  |
+| <a name="fld-relevantcycles.mcbrank"></a>`mcbRank` | `int` |  |
 
 ---
 

@@ -7,7 +7,7 @@ Library is what every program starts with.
 
 [What depends on what](depends.md)
 
-Index: [a](index/a.md) [b](index/b.md) [ca-cn](index/ca-cn.md) [co-cz](index/co-cz.md) [da-de](index/da-de.md) [df-dz](index/df-dz.md) [ea-en](index/ea-en.md) [eo-ez](index/eo-ez.md) [fa-fn](index/fa-fn.md) [fo-fz](index/fo-fz.md) [g](index/g.md) [h](index/h.md) [ia-in](index/ia-in.md) [io-iz](index/io-iz.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [pa-pi](index/pa-pi.md) [pj-pz](index/pj-pz.md) [q](index/q.md) [ra-rd](index/ra-rd.md) [re](index/re.md) [rf-rz](index/rf-rz.md) [sa-se](index/sa-se.md) [sf-ss](index/sf-ss.md) [st-sz](index/st-sz.md) [ta-tn](index/ta-tn.md) [to-tz](index/to-tz.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md) [y](index/y.md) [z](index/z.md) [symbols](index/symbols.md)
+Index: [a](index/a.md) [b](index/b.md) [ca-cl](index/ca-cl.md) [cm-co](index/cm-co.md) [cp-cz](index/cp-cz.md) [da-de](index/da-de.md) [df-dz](index/df-dz.md) [ea-en](index/ea-en.md) [eo-ez](index/eo-ez.md) [fa-fn](index/fa-fn.md) [fo-fz](index/fo-fz.md) [g](index/g.md) [h](index/h.md) [ia-in](index/ia-in.md) [io-iz](index/io-iz.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [pa-pi](index/pa-pi.md) [pj-pz](index/pj-pz.md) [q](index/q.md) [ra-rd](index/ra-rd.md) [re](index/re.md) [rf-rz](index/rf-rz.md) [sa-se](index/sa-se.md) [sf-ss](index/sf-ss.md) [st-sz](index/st-sz.md) [ta-tn](index/ta-tn.md) [to-tz](index/to-tz.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md) [y](index/y.md) [z](index/z.md) [symbols](index/symbols.md)
 
 ## The Basis Library
 
@@ -170,6 +170,7 @@ Index: [a](index/a.md) [b](index/b.md) [ca-cn](index/ca-cn.md) [co-cz](index/co-
 | [Graph Visualization](graphviz/README.md) `graphviz` | Pure Standard ML graph layout geometry, vector node shapes, port resolution, visual graph themes, and quantitative aesthetic quality metrics. |
 | [DOT Visualization](dot-viz/README.md) `dot/viz` | Visual bridge between Graphviz DOT, HTML-like `<TABLE>` labels, and `xdot` drawing streams (`lib/dot`) and pure-native `lib/graphviz` and `lib/draw`. |
 | [Graph Format Visualization](graphio-viz/README.md) `graphio/viz` | Bidirectional visual-geometry bridges between `lib/graphio` graph formats and `lib/graphviz` (`GraphIoViz`), plus standalone and embeddable TikZ/PGF `.tex` export. |
+| [Molecular Visualization](chem-draw/README.md) `chem/draw` | Pure Standard ML '97 2D skeletal chemical depiction (`ChemDepict`), 3D molecular, macromolecular, crystal, and orbital rendering (`ChemDraw3d`), and publication color/typography themes (`ChemDrawTheme`) built over `lib/chem`, `lib/draw`, `lib/svg/draw`, and `lib/viz`. |
 
 ## Databases
 
@@ -240,6 +241,7 @@ Index: [a](index/a.md) [b](index/b.md) [ca-cn](index/ca-cn.md) [co-cz](index/co-
 | [Bio Visualization](bio-viz/README.md) `bio/viz` | Pure Standard ML '97 bioinformatics and genomics visualizations over `lib/draw`, `lib/svg`, `lib/viz`, `lib/plot`, and `lib/bio`, providing colorblind-safe biological themes, phylogenetic tree layouts, multi-track genome browser figures, sequence dotplots, Shannon sequence logos, and GWAS Manhattan, Volcano, and Q-Q plots. |
 | [Bio Graph](bio-graph/README.md) `bio/graph` | Bidirectional assembly and pangenome graph bridge between `lib/bio` and `lib/graph`. Provides conversions between `BioGfa.graph` and `Graph.t` / `GraphCsr.t`, weakly connected components, linear-time acyclic superbubble and snarl detection, dead-end tip pruning, shortest-walk queries (`BioGraphGfa`), and compacted canonical de Bruijn sequence assembly (`BioGraphDebruijn`). |
 | [Bio Relation](bio-rel/README.md) `bio/rel` | Bidirectional columnar DataFrame bridges between `lib/bio` genomic formats and Rune's `lib/relation` (`Rel.t`), exposing typed `RelCol` column witnesses for `Int64` genomic coordinates, strands, alleles, scores, and identifiers across BED, bedGraph, GFF3/GTF, VCF/BCF, SAM/BAM/CRAM, PAF, pileup, population-genetics windows, and GWAS association results. |
+| [Chemistry and Molecular Modeling](chem/README.md) `chem` | Pure Standard ML '97 cheminformatics, molecular modeling, structural biology, crystallography, and quantum-chemistry I/O stack providing periodic-table and isotopic calculations, immutable CSR molecular graphs, chemical perception (SSSR/relevant rings, pluggable aromaticity, Edmonds' Blossom Kekulization, IUPAC 2013 CIP stereochemistry, and `nauty` canonical ranking), line notations, substructure/MCS search, streaming file codecs, reactions and exact rational stoichiometry, standardization, fingerprints, descriptors, 2D layout, ETKDG 3D conformers, UFF and MMFF94 force fields, STAR/CIF, PDB/mmCIF/DCD macromolecules, periodic crystals, quantum chemistry, and REPL pretty-printing. |
 
 ---
 

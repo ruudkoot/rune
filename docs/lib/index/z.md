@@ -1,8 +1,10 @@
 # Index: Z
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pi](pa-pi.md) [pj-pz](pj-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-ss](sf-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) **z** [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pi](pa-pi.md) [pj-pz](pj-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-ss](sf-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) **z** [symbols](symbols.md)
 
 - `z_t` (type): [TENSOR](../tensor/sig/TENSOR.md#type-z_t) (`tensor`)
+- `zagrebM1` (val): [CHEM_DESCRIPTOR](../chem/sig/CHEM_DESCRIPTOR.md#val-zagrebm1) (`chem`)
+- `zagrebM2` (val): [CHEM_DESCRIPTOR](../chem/sig/CHEM_DESCRIPTOR.md#val-zagrebm2) (`chem`)
 - `ZapfDingbats` (con): [PDF_FONT](../pdf/sig/PDF_FONT.md#con-zapfdingbats) (`pdf`)
 - `Zappo` (con): [BIO_VIZ_THEME](../bio-viz/sig/BIO_VIZ_THEME.md#con-zappo) (`bio/viz`)
 - `zar` (val): [MONEY](../finance/sig/MONEY.md#val-zar) (`finance`)
@@ -54,6 +56,7 @@
 - `ZipStream` (str): [`zip`](../zip/str/ZipStream.md)
 - `ZLIB` (sig): [`compress`](../compress/sig/ZLIB.md)
 - `Zlib` (str): [`compress`](../compress/str/Zlib.md)
+- `zmatrix_row` (type): [CHEM_GEOM3D](../chem/sig/CHEM_GEOM3D.md#type-zmatrix_row) (`chem`)
 - `zModN` (val): [THEORIES](../logic/sig/THEORIES.md#val-zmodn) (`logic`)
 - `ZMTP` (sig): [`zmtp`](../zmtp/sig/ZMTP.md)
 - `Zmtp` (str): [`zmtp`](../zmtp/str/Zmtp.md)

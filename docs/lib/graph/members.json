@@ -3200,6 +3200,13 @@
      "page": "sig/GRAPH_STRUCT.md#type-edge_coloring"
     },
     {
+     "kind": "type",
+     "name": "cycle",
+     "spec": "type cycle = {\n  nodes : node_id list,\n  edges : edge_id list\n}",
+     "doc": "Canonical simple cycle with `length nodes = length edges >= 3`.\n\nRotated to start at its smallest `node_id` oriented toward its smaller\nadjacent neighbor, with `edges[k]` connecting `nodes[k]` and\n`nodes[(k + 1) mod length nodes]`.\n\n",
+     "page": "sig/GRAPH_STRUCT.md#type-cycle"
+    },
+    {
      "kind": "val",
      "name": "seriesParallel",
      "spec": "val seriesParallel : GraphCsr.view -> sp_result",
@@ -3275,6 +3282,20 @@
      "spec": "val greedyIndependentSet : GraphCsr.view -> node_id list",
      "doc": "`greedyIndependentSet vw` returns a sorted maximal independent set via minimum-degree greedy selection.\n\n**Example** `length (greedyIndependentSet (GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (1, 2), (2, 3)]}))) >= 2`\n\n",
      "page": "sig/GRAPH_STRUCT.md#val-greedyindependentset"
+    },
+    {
+     "kind": "val",
+     "name": "minimumCycleBasis",
+     "spec": "val minimumCycleBasis : GraphCsr.view -> {cycles : cycle list, rank : int}",
+     "doc": "`minimumCycleBasis vw` computes an exact GF(2) minimum-weight cycle basis of `vw`.\n\nProjects `vw` onto its active simple undirected graph (ignoring filtered nodes/edges,\ndropping self-loops, and keeping the minimum-weight edge with smallest `edge_id` among\nparallel edges). Returns `rank = |E_simple| - |V_active| + num_components` and `cycles`\nsorted by ascending length then lexicographical `nodes` and `edges`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any active edge has a negative or non-finite weight.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)]} val r = minimumCycleBasis (GraphCsr.fullView g) in #rank r = 2 andalso length (#cycles r) = 2 end`\n\n",
+     "page": "sig/GRAPH_STRUCT.md#val-minimumcyclebasis"
+    },
+    {
+     "kind": "val",
+     "name": "relevantCycles",
+     "spec": "val relevantCycles : GraphCsr.view -> {cycles : cycle list, mcbRank : int}",
+     "doc": "`relevantCycles vw` computes Vismara's exact union of all minimum cycle bases of `vw`.\n\nProjects `vw` onto its active simple undirected graph as in `minimumCycleBasis` and returns\nevery simple cycle not expressible as a GF(2) sum of strictly shorter cycles, together\nwith the MCB cyclomatic number `mcbRank`. Cycles are canonicalized and sorted by ascending\nlength then lexicographical `nodes` and `edges`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any active edge has a negative or non-finite weight.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)]} val r = relevantCycles (GraphCsr.fullView g) in #mcbRank r = 3 andalso length (#cycles r) = 4 end`\n\n",
+     "page": "sig/GRAPH_STRUCT.md#val-relevantcycles"
     }
    ]
   },

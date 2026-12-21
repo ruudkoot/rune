@@ -36,6 +36,11 @@ struct
     edgeColors : int vector
   }
 
+  type cycle = {
+    nodes : node_id list,
+    edges : edge_id list
+  }
+
   (* ---- Shared simple undirected CSR builder over active nodes/edges ---- *)
 
   type simple_undir = {
@@ -1403,6 +1408,1112 @@ struct
             else collect (u - 1, acc)
         in
           collect (n - 1, [])
+        end
+    end
+
+  (* ---- Minimum Cycle Basis & Vismara Relevant Cycles ---- *)
+
+  type weighted_simple = {
+    numActive : int,
+    denseToNode : node_id vector,
+    mSimple : int,
+    sEdgeU : int vector,
+    sEdgeV : int vector,
+    sEdgeW : real vector,
+    sEdgeOrig : edge_id vector,
+    adj : (int * int) vector array,
+    allUnitWeights : bool
+  }
+
+  fun buildWeightedSimple (vw : GraphCsr.view) : weighted_simple =
+    let
+      val n = GraphCsr.viewNodeCount vw
+      val m = GraphCsr.viewEdgeCount vw
+      val nodeToDense = Array.array (n, ~1)
+      val activeDyn = DynArray.new (Int.max (4, n), 0)
+      fun collectNodes u =
+        if u >= n then ()
+        else
+          (if GraphCsr.viewHasNode (vw, u) then
+             (Array.update (nodeToDense, u, DynArray.length activeDyn);
+              DynArray.push (activeDyn, u))
+           else ();
+           collectNodes (u + 1))
+      val () = collectNodes 0
+      val denseToNode = DynArray.toVector activeDyn
+      val numActive = Vector.length denseToNode
+
+      val rawDyn = DynArray.new (Int.max (8, m), (0, 0, 0.0, 0))
+      fun scanEdges e =
+        if e >= m then ()
+        else
+          (if GraphCsr.viewHasEdge (vw, e) then
+             let
+               val w = GraphCsr.viewEdgeWeight (vw, e)
+               val () =
+                 if not (Real.isFinite w) orelse w < 0.0 then
+                   GraphError.fail (GraphError.InvalidArgument,
+                     "cycle basis requires non-negative finite edge weights")
+                 else ()
+               val (u, v) = GraphCsr.viewEdgeEndpoints (vw, e)
+             in
+               if u <> v then
+                 let
+                   val du = Array.sub (nodeToDense, u)
+                   val dv = Array.sub (nodeToDense, v)
+                   val a = Int.min (du, dv)
+                   val b = Int.max (du, dv)
+                 in
+                   DynArray.push (rawDyn, (a, b, w, e))
+                 end
+               else ()
+             end
+           else ();
+           scanEdges (e + 1))
+      val () = scanEdges 0
+
+      val rawArr = Array.tabulate (DynArray.length rawDyn, fn i => DynArray.sub (rawDyn, i))
+      val () = ArraySort.sort (fn ((a1, b1, w1, e1), (a2, b2, w2, e2)) =>
+        case Int.compare (a1, a2) of
+          EQUAL =>
+            (case Int.compare (b1, b2) of
+               EQUAL =>
+                 (case Real.compare (w1, w2) of
+                    EQUAL => Int.compare (e1, e2)
+                  | ow => ow)
+             | ob => ob)
+        | oa => oa) rawArr
+
+      val rawLen = Array.length rawArr
+      val suDyn = DynArray.new (Int.max (4, rawLen), 0)
+      val svDyn = DynArray.new (Int.max (4, rawLen), 0)
+      val swDyn = DynArray.new (Int.max (4, rawLen), 1.0)
+      val soDyn = DynArray.new (Int.max (4, rawLen), 0)
+      val unitRef = ref true
+      fun dedup (i, prevA, prevB) =
+        if i >= rawLen then ()
+        else
+          let val (a, b, w, e) = Array.sub (rawArr, i)
+          in
+            if a = prevA andalso b = prevB then dedup (i + 1, prevA, prevB)
+            else
+              (DynArray.push (suDyn, a);
+               DynArray.push (svDyn, b);
+               DynArray.push (swDyn, w);
+               DynArray.push (soDyn, e);
+               if not (Real.== (w, 1.0)) then unitRef := false else ();
+               dedup (i + 1, a, b))
+          end
+      val () = dedup (0, ~1, ~1)
+
+      val sEdgeU = DynArray.toVector suDyn
+      val sEdgeV = DynArray.toVector svDyn
+      val sEdgeW = DynArray.toVector swDyn
+      val sEdgeOrig = DynArray.toVector soDyn
+      val mSimple = Vector.length sEdgeU
+
+      val adjList = Array.array (numActive, [])
+      fun addAdj ei =
+        if ei >= mSimple then ()
+        else
+          let
+            val a = Vector.sub (sEdgeU, ei)
+            val b = Vector.sub (sEdgeV, ei)
+          in
+            Array.update (adjList, a, (b, ei) :: Array.sub (adjList, a));
+            Array.update (adjList, b, (a, ei) :: Array.sub (adjList, b));
+            addAdj (ei + 1)
+          end
+      val () = addAdj 0
+      val adj = Array.tabulate (numActive, fn u =>
+        Vector.fromList (ListSort.sort (fn ((x, _), (y, _)) => Int.compare (x, y))
+          (Array.sub (adjList, u))))
+    in
+      {
+        numActive = numActive,
+        denseToNode = denseToNode,
+        mSimple = mSimple,
+        sEdgeU = sEdgeU,
+        sEdgeV = sEdgeV,
+        sEdgeW = sEdgeW,
+        sEdgeOrig = sEdgeOrig,
+        adj = adj,
+        allUnitWeights = !unitRef
+      }
+    end
+
+  fun extractBlocks (ws : weighted_simple) : int * int list list =
+    let
+      val n = #numActive ws
+      val m = #mSimple ws
+      val adj = #adj ws
+      val dfn = Array.array (n, ~1)
+      val low = Array.array (n, ~1)
+      val timer = ref 0
+      val numComp = ref 0
+      val edgeStack = DynArray.new (Int.max (8, Int.min (m, 64)), 0)
+      val dfsStack = DynArray.new (Int.max (8, Int.min (n, 64)), (0, ~1, 0))
+      val blocks = ref []
+
+      fun popBlockTo targetEdge =
+        let
+          fun loop acc =
+            case DynArray.pop edgeStack of
+              NONE => acc
+            | SOME e =>
+                if e = targetEdge then e :: acc
+                else loop (e :: acc)
+          val blk = loop []
+        in
+          if List.length blk >= 3 then blocks := blk :: !blocks else ()
+        end
+
+      fun runDfs () =
+        if DynArray.isEmpty dfsStack then ()
+        else
+          let
+            val topIdx = DynArray.length dfsStack - 1
+            val (u, pEdge, idx) = DynArray.sub (dfsStack, topIdx)
+            val nbrs = Array.sub (adj, u)
+          in
+            if idx >= Vector.length nbrs then
+              (ignore (DynArray.pop dfsStack);
+               if not (DynArray.isEmpty dfsStack) then
+                 let
+                   val pIdx = DynArray.length dfsStack - 1
+                   val (p, _, _) = DynArray.sub (dfsStack, pIdx)
+                   val lowU = Array.sub (low, u)
+                   val () = if lowU < Array.sub (low, p) then Array.update (low, p, lowU) else ()
+                 in
+                   if lowU >= Array.sub (dfn, p) then popBlockTo pEdge else ()
+                 end
+               else ();
+               runDfs ())
+            else
+              let
+                val () = DynArray.update (dfsStack, topIdx, (u, pEdge, idx + 1))
+                val (v, e) = Vector.sub (nbrs, idx)
+              in
+                if e = pEdge then runDfs ()
+                else if Array.sub (dfn, v) < 0 then
+                  let val t = !timer
+                  in
+                    timer := t + 1;
+                    DynArray.push (edgeStack, e);
+                    Array.update (dfn, v, t);
+                    Array.update (low, v, t);
+                    DynArray.push (dfsStack, (v, e, 0));
+                    runDfs ()
+                  end
+                else
+                  (if Array.sub (dfn, v) < Array.sub (dfn, u) then
+                     (DynArray.push (edgeStack, e);
+                      if Array.sub (dfn, v) < Array.sub (low, u) then
+                        Array.update (low, u, Array.sub (dfn, v))
+                      else ())
+                   else ();
+                   runDfs ())
+              end
+          end
+
+      fun scanRoots r =
+        if r >= n then ()
+        else
+          (if Array.sub (dfn, r) < 0 then
+             let val t = !timer
+             in
+               numComp := !numComp + 1;
+               timer := t + 1;
+               Array.update (dfn, r, t);
+               Array.update (low, r, t);
+               DynArray.push (dfsStack, (r, ~1, 0));
+               runDfs ()
+             end
+           else ();
+           scanRoots (r + 1))
+      val () = scanRoots 0
+    in
+      (!numComp, List.rev (!blocks))
+    end
+
+  type block_graph = {
+    nB : int,
+    mB : int,
+    rankB : int,
+    bNodeOrig : node_id vector,
+    bEdgeU : int vector,
+    bEdgeV : int vector,
+    bEdgeW : real vector,
+    bEdgeOrig : edge_id vector,
+    bAdj : (int * int) vector array,
+    allUnitWeights : bool
+  }
+
+  fun buildBlockGraph (ws : weighted_simple, blkEdges : int list, stamp : int array, blkId : int) : block_graph =
+    let
+      val sEdgeU = #sEdgeU ws
+      val sEdgeV = #sEdgeV ws
+      val sEdgeW = #sEdgeW ws
+      val sEdgeOrig = #sEdgeOrig ws
+      val denseToNode = #denseToNode ws
+
+      val vertsDyn = DynArray.new (List.length blkEdges + 1, 0)
+      val () = List.app (fn ei =>
+        let
+          val u = Vector.sub (sEdgeU, ei)
+          val v = Vector.sub (sEdgeV, ei)
+        in
+          if Array.sub (stamp, u) <> blkId then
+            (Array.update (stamp, u, blkId); DynArray.push (vertsDyn, u))
+          else ();
+          if Array.sub (stamp, v) <> blkId then
+            (Array.update (stamp, v, blkId); DynArray.push (vertsDyn, v))
+          else ()
+        end) blkEdges
+
+      val vertsArr = Array.tabulate (DynArray.length vertsDyn, fn i => DynArray.sub (vertsDyn, i))
+      val () = ArraySort.sort Int.compare vertsArr
+      val nB = Array.length vertsArr
+      val bNodeOrig = Vector.tabulate (nB, fn i => Vector.sub (denseToNode, Array.sub (vertsArr, i)))
+
+      val bsearch = fn target =>
+        let
+          fun go (lo, hi) =
+            let val mid = (lo + hi) div 2
+                val x = Array.sub (vertsArr, mid)
+            in
+              if x = target then mid
+              else if x < target then go (mid + 1, hi)
+              else go (lo, mid - 1)
+            end
+        in
+          go (0, nB - 1)
+        end
+
+      val sortedEdges = ListSort.sort Int.compare blkEdges
+      val mB = List.length sortedEdges
+      val buArr = Array.array (mB, 0)
+      val bvArr = Array.array (mB, 0)
+      val bwArr = Array.array (mB, 1.0)
+      val boArr = Array.array (mB, 0)
+      val adjList = Array.array (nB, [])
+      val () =
+        let
+          fun fill (_, []) = ()
+            | fill (bi, ei :: rest) =
+                let
+                  val u = bsearch (Vector.sub (sEdgeU, ei))
+                  val v = bsearch (Vector.sub (sEdgeV, ei))
+                  val a = Int.min (u, v)
+                  val b = Int.max (u, v)
+                in
+                  Array.update (buArr, bi, a);
+                  Array.update (bvArr, bi, b);
+                  Array.update (bwArr, bi, Vector.sub (sEdgeW, ei));
+                  Array.update (boArr, bi, Vector.sub (sEdgeOrig, ei));
+                  Array.update (adjList, a, (b, bi) :: Array.sub (adjList, a));
+                  Array.update (adjList, b, (a, bi) :: Array.sub (adjList, b));
+                  fill (bi + 1, rest)
+                end
+        in
+          fill (0, sortedEdges)
+        end
+      val bAdj = Array.tabulate (nB, fn u =>
+        Vector.fromList (ListSort.sort (fn ((x, _), (y, _)) => Int.compare (x, y))
+          (Array.sub (adjList, u))))
+    in
+      {
+        nB = nB,
+        mB = mB,
+        rankB = mB - nB + 1,
+        bNodeOrig = bNodeOrig,
+        bEdgeU = Array.vector buArr,
+        bEdgeV = Array.vector bvArr,
+        bEdgeW = Array.vector bwArr,
+        bEdgeOrig = Array.vector boArr,
+        bAdj = bAdj,
+        allUnitWeights = #allUnitWeights ws
+      }
+    end
+
+  (* ---- 31-bit-safe Word32 GF(2) bitset Gaussian elimination ---- *)
+
+  val zero32 = Word32.fromInt 0
+  val one32 = Word32.fromInt 1
+
+  fun toggleBit (arr : Word32.word array, k : int) : unit =
+    let
+      val idx = k div 32
+      val mask = Word32.<< (one32, Word.fromInt (k mod 32))
+    in
+      Array.update (arr, idx, Word32.xorb (Array.sub (arr, idx), mask))
+    end
+
+  fun ctz32 (w0 : Word32.word) : int =
+    let
+      val n = ref 0
+      val w = ref w0
+    in
+      if Word32.andb (!w, Word32.fromInt 65535) = zero32 then
+        (n := !n + 16; w := Word32.>> (!w, 0w16))
+      else ();
+      if Word32.andb (!w, Word32.fromInt 255) = zero32 then
+        (n := !n + 8; w := Word32.>> (!w, 0w8))
+      else ();
+      if Word32.andb (!w, Word32.fromInt 15) = zero32 then
+        (n := !n + 4; w := Word32.>> (!w, 0w4))
+      else ();
+      if Word32.andb (!w, Word32.fromInt 3) = zero32 then
+        (n := !n + 2; w := Word32.>> (!w, 0w2))
+      else ();
+      if Word32.andb (!w, one32) = zero32 then n := !n + 1 else ();
+      !n
+    end
+
+  fun gf2Reduce (pivots : Word32.word array option array,
+                 wordsPerVec : int,
+                 v : Word32.word array,
+                 insertFlag : bool) : bool =
+    let
+      val w = Array.tabulate (wordsPerVec, fn i => Array.sub (v, i))
+      fun xorRow (pRow : Word32.word array, startWi : int) =
+        let
+          fun lp j =
+            if j >= wordsPerVec then ()
+            else
+              (Array.update (w, j, Word32.xorb (Array.sub (w, j), Array.sub (pRow, j)));
+               lp (j + 1))
+        in
+          lp startWi
+        end
+      fun scanWord wi =
+        if wi >= wordsPerVec then false
+        else
+          let val wordVal = Array.sub (w, wi)
+          in
+            if wordVal = zero32 then scanWord (wi + 1)
+            else
+              let val col = wi * 32 + ctz32 wordVal
+              in
+                case Array.sub (pivots, col) of
+                  SOME pRow => (xorRow (pRow, wi); scanWord wi)
+                | NONE =>
+                    (if insertFlag then Array.update (pivots, col, SOME w) else ();
+                     true)
+              end
+          end
+    in
+      scanWord 0
+    end
+
+  fun canonicalCycle (bg : block_graph, bNodes : int list, bEdges : int list) : cycle =
+    let
+      val bNodeOrig = #bNodeOrig bg
+      val bEdgeOrig = #bEdgeOrig bg
+      val origNodes = Vector.fromList (List.map (fn u => Vector.sub (bNodeOrig, u)) bNodes)
+      val origEdges = Vector.fromList (List.map (fn e => Vector.sub (bEdgeOrig, e)) bEdges)
+      val k = Vector.length origNodes
+      fun findMin (i, bestI, bestVal) =
+        if i >= k then bestI
+        else
+          let val x = Vector.sub (origNodes, i)
+          in
+            if x < bestVal then findMin (i + 1, i, x)
+            else findMin (i + 1, bestI, bestVal)
+          end
+      val minIdx = findMin (1, 0, Vector.sub (origNodes, 0))
+      val prevIdx = (minIdx + k - 1) mod k
+      val nextIdx = (minIdx + 1) mod k
+    in
+      if Vector.sub (origNodes, nextIdx) <= Vector.sub (origNodes, prevIdx) then
+        {
+          nodes = List.tabulate (k, fn t => Vector.sub (origNodes, (minIdx + t) mod k)),
+          edges = List.tabulate (k, fn t => Vector.sub (origEdges, (minIdx + t) mod k))
+        }
+      else
+        {
+          nodes = List.tabulate (k, fn t => Vector.sub (origNodes, (minIdx + k - t) mod k)),
+          edges = List.tabulate (k, fn t => Vector.sub (origEdges, (minIdx + k - t - 1) mod k))
+        }
+    end
+
+  fun compareCycles (c1 : cycle, c2 : cycle) : order =
+    case Int.compare (List.length (#nodes c1), List.length (#nodes c2)) of
+      EQUAL =>
+        (case List.collate Int.compare (#nodes c1, #nodes c2) of
+           EQUAL => List.collate Int.compare (#edges c1, #edges c2)
+         | oc => oc)
+    | ol => ol
+
+  type spt_info = {
+    dist : real array,
+    hops : int array,
+    parentNode : int array,
+    parentEdge : int array,
+    rootChild : int array,
+    visitOrder : int vector
+  }
+
+  fun computeSpt (bg : block_graph, r : int) : spt_info =
+    let
+      val nB = #nB bg
+      val bAdj = #bAdj bg
+      val bEdgeW = #bEdgeW bg
+      val dist = Array.array (nB, Real.posInf)
+      val hops = Array.array (nB, ~1)
+      val parentNode = Array.array (nB, ~1)
+      val parentEdge = Array.array (nB, ~1)
+      val rootChild = Array.array (nB, ~1)
+      val visitDyn = DynArray.new (nB, 0)
+    in
+      if #allUnitWeights bg then
+        let
+          val () = Array.update (dist, r, 0.0)
+          val () = Array.update (hops, r, 0)
+          val () = Array.update (rootChild, r, r)
+          val () = DynArray.push (visitDyn, r)
+          fun bfs i =
+            if i >= DynArray.length visitDyn then ()
+            else
+              let
+                val u = DynArray.sub (visitDyn, i)
+                val hu = Array.sub (hops, u)
+                val rcU = Array.sub (rootChild, u)
+                val nbrs = Array.sub (bAdj, u)
+                val dLen = Vector.length nbrs
+                fun relax j =
+                  if j >= dLen then ()
+                  else
+                    let val (v, ei) = Vector.sub (nbrs, j)
+                    in
+                      if Array.sub (hops, v) < 0 then
+                        let val nh = hu + 1
+                        in
+                          Array.update (hops, v, nh);
+                          Array.update (dist, v, Real.fromInt nh);
+                          Array.update (parentNode, v, u);
+                          Array.update (parentEdge, v, ei);
+                          Array.update (rootChild, v, if u = r then v else rcU);
+                          DynArray.push (visitDyn, v)
+                        end
+                      else ();
+                      relax (j + 1)
+                    end
+              in
+                relax 0;
+                bfs (i + 1)
+              end
+          val () = bfs 0
+        in
+          {
+            dist = dist,
+            hops = hops,
+            parentNode = parentNode,
+            parentEdge = parentEdge,
+            rootChild = rootChild,
+            visitOrder = DynArray.toVector visitDyn
+          }
+        end
+      else
+        let
+          val settled = Array.array (nB, false)
+          fun cmpQ ((d1, h1, v1), (d2, h2, v2)) =
+            case Real.compare (d1, d2) of
+              EQUAL =>
+                (case Int.compare (h1, h2) of
+                   EQUAL => Int.compare (v1, v2)
+                 | oh => oh)
+            | od => od
+          val pq = PriorityQueue.new cmpQ
+          val () = Array.update (dist, r, 0.0)
+          val () = Array.update (hops, r, 0)
+          val () = Array.update (rootChild, r, r)
+          val () = PriorityQueue.push (pq, (0.0, 0, r))
+          fun dijk () =
+            case PriorityQueue.pop pq of
+              NONE => ()
+            | SOME (d, h, u) =>
+                if Array.sub (settled, u) then dijk ()
+                else
+                  let
+                    val () = Array.update (settled, u, true)
+                    val () = DynArray.push (visitDyn, u)
+                    val rcU = Array.sub (rootChild, u)
+                    val nbrs = Array.sub (bAdj, u)
+                    val dLen = Vector.length nbrs
+                    fun relax j =
+                      if j >= dLen then ()
+                      else
+                        let
+                          val (v, ei) = Vector.sub (nbrs, j)
+                        in
+                          if not (Array.sub (settled, v)) then
+                            let
+                              val nd = d + Vector.sub (bEdgeW, ei)
+                              val nh = h + 1
+                              val dv = Array.sub (dist, v)
+                              val hv = Array.sub (hops, v)
+                            in
+                              if nd < dv orelse (Real.== (nd, dv) andalso (hv < 0 orelse nh < hv)) then
+                                (Array.update (dist, v, nd);
+                                 Array.update (hops, v, nh);
+                                 Array.update (parentNode, v, u);
+                                 Array.update (parentEdge, v, ei);
+                                 Array.update (rootChild, v, if u = r then v else rcU);
+                                 PriorityQueue.push (pq, (nd, nh, v)))
+                              else ()
+                            end
+                          else ();
+                          relax (j + 1)
+                        end
+                  in
+                    relax 0;
+                    dijk ()
+                  end
+          val () = dijk ()
+        in
+          {
+            dist = dist,
+            hops = hops,
+            parentNode = parentNode,
+            parentEdge = parentEdge,
+            rootChild = rootChild,
+            visitOrder = DynArray.toVector visitDyn
+          }
+        end
+    end
+
+  fun solveBlockMcb (bg : block_graph) : cycle list =
+    let
+      val nB = #nB bg
+      val mB = #mB bg
+      val rankB = #rankB bg
+      val bEdgeU = #bEdgeU bg
+      val bEdgeV = #bEdgeV bg
+      val bEdgeW = #bEdgeW bg
+      val wordsPerVec = (mB + 31) div 32
+      val keepTrees = nB <= 1500
+      val sptOptArr = Array.array (if keepTrees then nB else 0, NONE)
+
+      val candsDyn = DynArray.new (Int.max (16, Int.min (nB * mB, 4096)), (0.0, 0, 0, 0))
+      fun genRoot r =
+        if r >= nB then ()
+        else
+          let
+            val spt = computeSpt (bg, r)
+            val () = if keepTrees then Array.update (sptOptArr, r, SOME spt) else ()
+            val dist = #dist spt
+            val hops = #hops spt
+            val parentEdge = #parentEdge spt
+            val rootChild = #rootChild spt
+            fun checkEdge ei =
+              if ei >= mB then ()
+              else
+                let
+                  val u = Vector.sub (bEdgeU, ei)
+                  val v = Vector.sub (bEdgeV, ei)
+                in
+                  if Array.sub (parentEdge, u) <> ei
+                     andalso Array.sub (parentEdge, v) <> ei
+                     andalso Array.sub (rootChild, u) <> Array.sub (rootChild, v)
+                  then
+                    let
+                      val wC = Array.sub (dist, u) + Vector.sub (bEdgeW, ei) + Array.sub (dist, v)
+                      val hC = Array.sub (hops, u) + 1 + Array.sub (hops, v)
+                    in
+                      DynArray.push (candsDyn, (wC, hC, r, ei))
+                    end
+                  else ();
+                  checkEdge (ei + 1)
+                end
+          in
+            checkEdge 0;
+            genRoot (r + 1)
+          end
+      val () = genRoot 0
+
+      val candsArr = Array.tabulate (DynArray.length candsDyn, fn i => DynArray.sub (candsDyn, i))
+      val () = ArraySort.sort (fn ((w1, h1, r1, e1), (w2, h2, r2, e2)) =>
+        case Real.compare (w1, w2) of
+          EQUAL =>
+            (case Int.compare (h1, h2) of
+               EQUAL =>
+                 (case Int.compare (r1, r2) of
+                    EQUAL => Int.compare (e1, e2)
+                  | orr => orr)
+             | oh => oh)
+        | ow => ow) candsArr
+
+      val pivots = Array.array (mB, NONE)
+      val basisCount = ref 0
+      val selected = ref []
+      val numCands = Array.length candsArr
+
+      fun getSpt r =
+        if keepTrees then valOf (Array.sub (sptOptArr, r))
+        else computeSpt (bg, r)
+
+      fun testCands i =
+        if i >= numCands orelse !basisCount >= rankB then ()
+        else
+          let
+            val (_, _, r, ei) = Array.sub (candsArr, i)
+            val spt = getSpt r
+            val pNode = #parentNode spt
+            val pEdge = #parentEdge spt
+            val u = Vector.sub (bEdgeU, ei)
+            val v = Vector.sub (bEdgeV, ei)
+            val bv = Array.array (wordsPerVec, zero32)
+            val () = toggleBit (bv, ei)
+            fun walkMark cur =
+              if cur = r then ()
+              else (toggleBit (bv, Array.sub (pEdge, cur)); walkMark (Array.sub (pNode, cur)))
+            val () = walkMark u
+            val () = walkMark v
+          in
+            if gf2Reduce (pivots, wordsPerVec, bv, true) then
+              let
+                fun walkUp (cur, nAcc, eAcc) =
+                  if cur = r then (r :: nAcc, eAcc)
+                  else walkUp (Array.sub (pNode, cur), cur :: nAcc, Array.sub (pEdge, cur) :: eAcc)
+                val (uNodes, uEdges) = walkUp (u, [], [])
+                fun walkDown (cur, nAcc, eAcc) =
+                  if cur = r then (List.rev nAcc, List.rev eAcc)
+                  else walkDown (Array.sub (pNode, cur), cur :: nAcc, Array.sub (pEdge, cur) :: eAcc)
+                val (vNodes, vEdges) = walkDown (v, [], [])
+                val cyc = canonicalCycle (bg, uNodes @ vNodes, uEdges @ (ei :: vEdges))
+              in
+                selected := cyc :: !selected;
+                basisCount := !basisCount + 1
+              end
+            else ();
+            testCands (i + 1)
+          end
+      val () = testCands 0
+    in
+      !selected
+    end
+
+  fun minimumCycleBasis (vw : GraphCsr.view) : {cycles : cycle list, rank : int} =
+    let
+      val ws = buildWeightedSimple vw
+      val numActive = #numActive ws
+      val mSimple = #mSimple ws
+      val (numComp, blocks) = extractBlocks ws
+      val rank = mSimple - numActive + numComp
+    in
+      if rank <= 0 then {cycles = [], rank = 0}
+      else
+        let
+          val stamp = Array.array (numActive, ~1)
+          fun solveAll ([], _, acc) = acc
+            | solveAll (blk :: rest, blkId, acc) =
+                let
+                  val bg = buildBlockGraph (ws, blk, stamp, blkId)
+                  val bCycles = solveBlockMcb bg
+                in
+                  solveAll (rest, blkId + 1, bCycles @ acc)
+                end
+          val allCycles = ListSort.sort compareCycles (solveAll (blocks, 0, []))
+        in
+          {cycles = allCycles, rank = rank}
+        end
+    end
+
+  datatype vismara_proto =
+      ProtoEven of {
+        weight : real,
+        root : int,
+        x : int,
+        p1 : int,
+        e1 : int,
+        p2 : int,
+        e2 : int,
+        bv : Word32.word array
+      }
+    | ProtoOdd of {
+        weight : real,
+        root : int,
+        p : int,
+        q : int,
+        e : int,
+        bv : Word32.word array
+      }
+
+  fun protoWeight (ProtoEven {weight, ...}) = weight
+    | protoWeight (ProtoOdd {weight, ...}) = weight
+
+  fun protoRoot (ProtoEven {root, ...}) = root
+    | protoRoot (ProtoOdd {root, ...}) = root
+
+  fun protoBv (ProtoEven {bv, ...}) = bv
+    | protoBv (ProtoOdd {bv, ...}) = bv
+
+  fun buildReachablePredsGe (bg : block_graph, r : int)
+      : spt_info * (int * int) list array * bool array * int array * int array * int array =
+    let
+      val nB = #nB bg
+      val bAdj = #bAdj bg
+      val bEdgeW = #bEdgeW bg
+      val unitW = #allUnitWeights bg
+      val spt = computeSpt (bg, r)
+      val dist = #dist spt
+      val hops = #hops spt
+      val visitOrder = #visitOrder spt
+
+      val predsGe = Array.array (nB, [])
+      val reachGe = Array.array (nB, false)
+      val treePNode = Array.array (nB, ~1)
+      val treePEdge = Array.array (nB, ~1)
+      val rootChildGe = Array.array (nB, ~1)
+
+      val () = Array.update (reachGe, r, true)
+      val () = Array.update (rootChildGe, r, r)
+
+      fun fillPreds v =
+        if v >= nB then ()
+        else
+          let val dv = Array.sub (dist, v)
+          in
+            if Real.isFinite dv then
+              let
+                val hv = Array.sub (hops, v)
+                val nbrs = Array.sub (bAdj, v)
+                val dLen = Vector.length nbrs
+                val tol = 1.0e~12 * Real.max (1.0, dv)
+                fun scan (j, acc) =
+                  if j < 0 then acc
+                  else
+                    let val (u, ei) = Vector.sub (nbrs, j)
+                    in
+                      if u >= r andalso Real.isFinite (Array.sub (dist, u)) then
+                        let
+                          val du = Array.sub (dist, u)
+                          val hu = Array.sub (hops, u)
+                          val ok =
+                            if unitW then hu + 1 = hv
+                            else
+                              let val w = Vector.sub (bEdgeW, ei)
+                              in Real.abs (du + w - dv) <= tol andalso (w > 0.0 orelse hu + 1 = hv)
+                              end
+                        in
+                          scan (j - 1, if ok then (u, ei) :: acc else acc)
+                        end
+                      else scan (j - 1, acc)
+                    end
+              in
+                Array.update (predsGe, v, scan (dLen - 1, []))
+              end
+            else ();
+            fillPreds (v + 1)
+          end
+      val () = fillPreds (r + 1)
+
+      val vLen = Vector.length visitOrder
+      fun propReach idx =
+        if idx >= vLen then ()
+        else
+          let val v = Vector.sub (visitOrder, idx)
+          in
+            if v > r then
+              let
+                val filt = List.filter (fn (u, _) => Array.sub (reachGe, u)) (Array.sub (predsGe, v))
+              in
+                Array.update (predsGe, v, filt);
+                case filt of
+                  (u0, e0) :: _ =>
+                    (Array.update (reachGe, v, true);
+                     Array.update (treePNode, v, u0);
+                     Array.update (treePEdge, v, e0);
+                     Array.update (rootChildGe, v, if u0 = r then v else Array.sub (rootChildGe, u0)))
+                | [] => ()
+              end
+            else ();
+            propReach (idx + 1)
+          end
+      val () = propReach 0
+    in
+      (spt, predsGe, reachGe, treePNode, treePEdge, rootChildGe)
+    end
+
+  fun enumeratePathsToRoot (predsGe : (int * int) list array,
+                            startNode : int,
+                            root : int,
+                            blocked : bool array,
+                            onPath : int list * int list -> unit) : unit =
+    if startNode = root then onPath ([root], [])
+    else
+      let
+        val stack = DynArray.new (16, (0, Vector.fromList [], 0, [], []))
+        val () = Array.update (blocked, startNode, true)
+        val () = DynArray.push (stack, (startNode, Vector.fromList (Array.sub (predsGe, startNode)), 0, [startNode], []))
+        fun step () =
+          if DynArray.isEmpty stack then ()
+          else
+            let
+              val topIdx = DynArray.length stack - 1
+              val (u, pVec, idx, pNodes, pEdges) = DynArray.sub (stack, topIdx)
+            in
+              if idx >= Vector.length pVec then
+                (ignore (DynArray.pop stack);
+                 Array.update (blocked, u, false);
+                 step ())
+              else
+                let
+                  val () = DynArray.update (stack, topIdx, (u, pVec, idx + 1, pNodes, pEdges))
+                  val (prev, ei) = Vector.sub (pVec, idx)
+                in
+                  if prev = root then
+                    (onPath (root :: pNodes, ei :: pEdges);
+                     step ())
+                  else if not (Array.sub (blocked, prev)) then
+                    (Array.update (blocked, prev, true);
+                     DynArray.push (stack, (prev, Vector.fromList (Array.sub (predsGe, prev)), 0,
+                                            prev :: pNodes, ei :: pEdges));
+                     step ())
+                  else step ()
+                end
+            end
+      in
+        step ()
+      end
+
+  fun solveBlockRelevant (bg : block_graph) : cycle list =
+    let
+      val nB = #nB bg
+      val mB = #mB bg
+      val rankB = #rankB bg
+      val bEdgeU = #bEdgeU bg
+      val bEdgeV = #bEdgeV bg
+      val bEdgeW = #bEdgeW bg
+      val unitW = #allUnitWeights bg
+      val wordsPerVec = (mB + 31) div 32
+
+      val protosDyn = DynArray.new (Int.max (16, Int.min (nB * mB, 4096)),
+        ProtoOdd {weight = 0.0, root = 0, p = 0, q = 0, e = 0, bv = Array.array (0, zero32)})
+
+      fun collectRoot r =
+        if r >= nB then ()
+        else
+          let
+            val (spt, predsGe, reachGe, treePNode, treePEdge, rootChildGe) =
+              buildReachablePredsGe (bg, r)
+            val dist = #dist spt
+
+            fun buildBv (a, b, extraEdges) =
+              let
+                val bv = Array.array (wordsPerVec, zero32)
+                val () = List.app (fn ei => toggleBit (bv, ei)) extraEdges
+                fun walk cur =
+                  if cur = r then ()
+                  else (toggleBit (bv, Array.sub (treePEdge, cur)); walk (Array.sub (treePNode, cur)))
+              in
+                walk a;
+                walk b;
+                bv
+              end
+
+            fun scanEven x =
+              if x >= nB then ()
+              else
+                (if Array.sub (reachGe, x) then
+                   let
+                     val ps = Array.sub (predsGe, x)
+                     fun pairs [] = ()
+                       | pairs ((p1, e1) :: rest) =
+                           let
+                             val rc1 = Array.sub (rootChildGe, p1)
+                             fun inner [] = ()
+                               | inner ((p2, e2) :: rs) =
+                                   (if rc1 <> Array.sub (rootChildGe, p2) then
+                                      let
+                                        val wSum = Array.sub (dist, p1) + Vector.sub (bEdgeW, e1)
+                                                   + Vector.sub (bEdgeW, e2) + Array.sub (dist, p2)
+                                      in
+                                        DynArray.push (protosDyn, ProtoEven {
+                                          weight = wSum,
+                                          root = r,
+                                          x = x,
+                                          p1 = p1,
+                                          e1 = e1,
+                                          p2 = p2,
+                                          e2 = e2,
+                                          bv = buildBv (p1, p2, [e1, e2])
+                                        })
+                                      end
+                                    else ();
+                                    inner rs)
+                           in
+                             inner rest;
+                             pairs rest
+                           end
+                   in
+                     pairs ps
+                   end
+                 else ();
+                 scanEven (x + 1))
+
+            fun scanOdd ei =
+              if ei >= mB then ()
+              else
+                let
+                  val p = Vector.sub (bEdgeU, ei)
+                  val q = Vector.sub (bEdgeV, ei)
+                in
+                  if p >= r andalso q > r
+                     andalso Array.sub (reachGe, p) andalso Array.sub (reachGe, q)
+                     andalso Array.sub (rootChildGe, p) <> Array.sub (rootChildGe, q)
+                  then
+                    let
+                      val dp = Array.sub (dist, p)
+                      val dq = Array.sub (dist, q)
+                      val w = Vector.sub (bEdgeW, ei)
+                      val tol = if unitW then 0.5 else 1.0e~12 * Real.max (1.0, dp + dq + w)
+                    in
+                      if dp + tol < dq + w andalso dq + tol < dp + w then
+                        DynArray.push (protosDyn, ProtoOdd {
+                          weight = dp + w + dq,
+                          root = r,
+                          p = p,
+                          q = q,
+                          e = ei,
+                          bv = buildBv (p, q, [ei])
+                        })
+                      else ()
+                    end
+                  else ();
+                  scanOdd (ei + 1)
+                end
+          in
+            scanEven (r + 1);
+            scanOdd 0;
+            collectRoot (r + 1)
+          end
+      val () = collectRoot 0
+
+      val protosArr = Array.tabulate (DynArray.length protosDyn, fn i => DynArray.sub (protosDyn, i))
+      val () = ArraySort.sort (fn (a, b) => Real.compare (protoWeight a, protoWeight b)) protosArr
+      val numProtos = Array.length protosArr
+
+      val pivots = Array.array (mB, NONE)
+      val basisSize = ref 0
+      val keptDyn = DynArray.new (Int.max (8, rankB),
+        ProtoOdd {weight = 0.0, root = 0, p = 0, q = 0, e = 0, bv = Array.array (0, zero32)})
+
+      fun processGroups i =
+        if i >= numProtos orelse !basisSize >= rankB then ()
+        else
+          let
+            val w0 = protoWeight (Array.sub (protosArr, i))
+            val grpTol = if unitW then 0.5 else 1.0e~11 * Real.max (1.0, w0)
+            fun findEnd j =
+              if j >= numProtos then j
+              else if protoWeight (Array.sub (protosArr, j)) - w0 <= grpTol then findEnd (j + 1)
+              else j
+            val jEnd = findEnd (i + 1)
+            val indep = ref []
+            fun testLoop k =
+              if k >= jEnd then ()
+              else
+                let val pr = Array.sub (protosArr, k)
+                in
+                  if gf2Reduce (pivots, wordsPerVec, protoBv pr, false) then
+                    (indep := pr :: !indep; DynArray.push (keptDyn, pr))
+                  else ();
+                  testLoop (k + 1)
+                end
+            val () = testLoop i
+            val () = List.app (fn pr =>
+              if !basisSize < rankB then
+                if gf2Reduce (pivots, wordsPerVec, protoBv pr, true) then
+                  basisSize := !basisSize + 1
+                else ()
+              else ()) (List.rev (!indep))
+          in
+            processGroups jEnd
+          end
+      val () = processGroups 0
+
+      val keptArr = Array.tabulate (DynArray.length keptDyn, fn i => DynArray.sub (keptDyn, i))
+      val () = ArraySort.sort (fn (a, b) => Int.compare (protoRoot a, protoRoot b)) keptArr
+      val numKept = Array.length keptArr
+      val blocked = Array.array (nB, false)
+      val cyclesAcc = ref []
+
+      fun expandGroups i =
+        if i >= numKept then ()
+        else
+          let
+            val r = protoRoot (Array.sub (keptArr, i))
+            val (_, predsGe, _, _, _, _) = buildReachablePredsGe (bg, r)
+            fun findEnd j =
+              if j >= numKept then j
+              else if protoRoot (Array.sub (keptArr, j)) = r then findEnd (j + 1)
+              else j
+            val jEnd = findEnd (i + 1)
+            fun expandOne k =
+              if k >= jEnd then ()
+              else
+                (case Array.sub (keptArr, k) of
+                   ProtoEven {x, p1, e1, p2, e2, ...} =>
+                     (Array.update (blocked, x, true);
+                      enumeratePathsToRoot (predsGe, p1, r, blocked, fn (p1Nodes, p1Edges) =>
+                        enumeratePathsToRoot (predsGe, p2, r, blocked, fn (p2Nodes, p2Edges) =>
+                          let
+                            val p2NodesRev = List.rev (List.tl p2Nodes)
+                            val p2EdgesRev = List.rev p2Edges
+                            val cyc = canonicalCycle (bg,
+                              p1Nodes @ (x :: p2NodesRev),
+                              p1Edges @ (e1 :: e2 :: p2EdgesRev))
+                          in
+                            cyclesAcc := cyc :: !cyclesAcc
+                          end));
+                      Array.update (blocked, x, false))
+                 | ProtoOdd {p, q, e, ...} =>
+                     enumeratePathsToRoot (predsGe, p, r, blocked, fn (p1Nodes, p1Edges) =>
+                       enumeratePathsToRoot (predsGe, q, r, blocked, fn (p2Nodes, p2Edges) =>
+                         let
+                           val p2NodesRev = List.rev (List.tl p2Nodes)
+                           val p2EdgesRev = List.rev p2Edges
+                           val cyc = canonicalCycle (bg,
+                             p1Nodes @ p2NodesRev,
+                             p1Edges @ (e :: p2EdgesRev))
+                         in
+                           cyclesAcc := cyc :: !cyclesAcc
+                         end));
+                 expandOne (k + 1))
+          in
+            expandOne i;
+            expandGroups jEnd
+          end
+      val () = expandGroups 0
+    in
+      !cyclesAcc
+    end
+
+  fun relevantCycles (vw : GraphCsr.view) : {cycles : cycle list, mcbRank : int} =
+    let
+      val ws = buildWeightedSimple vw
+      val numActive = #numActive ws
+      val mSimple = #mSimple ws
+      val (numComp, blocks) = extractBlocks ws
+      val rank = mSimple - numActive + numComp
+    in
+      if rank <= 0 then {cycles = [], mcbRank = 0}
+      else
+        let
+          val stamp = Array.array (numActive, ~1)
+          fun solveAll ([], _, acc) = acc
+            | solveAll (blk :: rest, blkId, acc) =
+                let
+                  val bg = buildBlockGraph (ws, blk, stamp, blkId)
+                  val bCycles = solveBlockRelevant bg
+                in
+                  solveAll (rest, blkId + 1, bCycles @ acc)
+                end
+          val allCycles = ListSort.sortUnique compareCycles (solveAll (blocks, 0, []))
+        in
+          {cycles = allCycles, mcbRank = rank}
         end
     end
 end

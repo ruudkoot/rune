@@ -475,12 +475,238 @@ struct
       val ch = GraphStruct.chordalPeq vPath
       val sp = GraphStruct.seriesParallel vPath
       val mis = GraphStruct.greedyIndependentSet vPath
+      val mcb = GraphStruct.minimumCycleBasis vPath
+      val rel = GraphStruct.relevantCycles vPath
     in
       check ("15k path lexBfs length", length lex = n);
       check ("15k path mcsOrder length", length mcs = n);
       check ("15k path chordal", #isChordal ch);
       check ("15k path seriesParallel", case sp of GraphStruct.SeriesParallel _ => true | _ => false);
-      check ("15k path MIS >= 7500", length mis >= 7500)
+      check ("15k path MIS >= 7500", length mis >= 7500);
+      check ("15k path MCB empty", #rank mcb = 0 andalso null (#cycles mcb));
+      check ("15k path relevantCycles empty", #mcbRank rel = 0 andalso null (#cycles rel))
+    end
+
+  fun verifyCycle (vw : GraphCsr.view, cyc : GraphStruct.cycle) : bool =
+    let
+      val ns = #nodes cyc
+      val es = #edges cyc
+      val k = length ns
+      val n = GraphCsr.viewNodeCount vw
+      val m = GraphCsr.viewEdgeCount vw
+    in
+      k >= 3 andalso length es = k
+      andalso List.all (fn u => u >= 0 andalso u < n andalso GraphCsr.viewHasNode (vw, u)) ns
+      andalso List.all (fn e => e >= 0 andalso e < m andalso GraphCsr.viewHasEdge (vw, e)) es
+      andalso length (ListSort.sortUnique Int.compare ns) = k
+      andalso length (ListSort.sortUnique Int.compare es) = k
+      andalso (let val minN = List.foldl Int.min (hd ns) (tl ns)
+               in hd ns = minN andalso List.nth (ns, 1) < List.last ns end)
+      andalso List.all (fn idx =>
+        let
+          val u = List.nth (ns, idx)
+          val v = List.nth (ns, (idx + 1) mod k)
+          val e = List.nth (es, idx)
+          val (a, b) = GraphCsr.viewEdgeEndpoints (vw, e)
+        in
+          (a = u andalso b = v) orelse (a = v andalso b = u)
+        end) (List.tabulate (k, fn i => i))
+    end
+
+  fun compareCyc (c1 : GraphStruct.cycle, c2 : GraphStruct.cycle) : order =
+    case Int.compare (length (#nodes c1), length (#nodes c2)) of
+      EQUAL =>
+        (case List.collate Int.compare (#nodes c1, #nodes c2) of
+           EQUAL => List.collate Int.compare (#edges c1, #edges c2)
+         | oc => oc)
+    | ol => ol
+
+  fun gf2Independent (m : int, cycles : GraphStruct.cycle list) : bool =
+    let
+      val pivots = Array.array (m, NONE)
+      fun insertCyc (cyc : GraphStruct.cycle) =
+        let
+          val row = Array.array (m, false)
+          val () = List.app (fn e => Array.update (row, e, not (Array.sub (row, e)))) (#edges cyc)
+          fun reduce col =
+            if col >= m then false
+            else if not (Array.sub (row, col)) then reduce (col + 1)
+            else
+              case Array.sub (pivots, col) of
+                SOME pRow =>
+                  (let fun lp j = if j >= m then () else (Array.update (row, j, Array.sub (row, j) <> Array.sub (pRow, j)); lp (j + 1))
+                   in lp col end;
+                   reduce (col + 1))
+              | NONE => (Array.update (pivots, col, SOME row); true)
+        in
+          reduce 0
+        end
+    in
+      List.all insertCyc cycles
+    end
+
+  fun testCycleBasisAndRelevant () =
+    let
+      val vEmpty = mkUndir (0, [])
+      val vTree = mkUndir (6, [(0, 1), (0, 2), (1, 3), (1, 4), (2, 5)])
+      val vK4 = mkUndir (4, kNEdges 4)
+      val vK33 = mkUndir (6, [
+        (0, 3), (0, 4), (0, 5),
+        (1, 3), (1, 4), (1, 5),
+        (2, 3), (2, 4), (2, 5)
+      ])
+      (* Cube / Cubane Q3 *)
+      val vCube = mkUndir (8, [
+        (0, 1), (1, 2), (2, 3), (3, 0),
+        (4, 5), (5, 6), (6, 7), (7, 4),
+        (0, 4), (1, 5), (2, 6), (3, 7)
+      ])
+      (* Adamantane: 10 vertices, 12 edges, 4 fused 6-cycles *)
+      val vAdamantane = mkUndir (10, [
+        (0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0),
+        (0, 7), (7, 6), (2, 8), (8, 6), (4, 9), (9, 6)
+      ])
+      (* Naphthalene: 10 vertices, 11 edges, 2 fused 6-cycles *)
+      val vNaphthalene = mkUndir (10, [
+        (0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0),
+        (4, 6), (6, 7), (7, 8), (8, 9), (9, 5)
+      ])
+      (* Azulene: 10 vertices, 11 edges, 5-cycle + 7-cycle sharing (3,4) *)
+      val vAzulene = mkUndir (10, [
+        (0, 1), (1, 2), (2, 3), (3, 4), (4, 0),
+        (3, 5), (5, 6), (6, 7), (7, 8), (8, 9), (9, 4)
+      ])
+      (* Disconnected: triangle (0..2) + K4 (3..6) + isolated 7 + edge (8,9) *)
+      val vDisconn = mkUndir (10, [
+        (0, 1), (1, 2), (2, 0),
+        (3, 4), (3, 5), (3, 6), (4, 5), (4, 6), (5, 6),
+        (8, 9)
+      ])
+      (* Filtered K4 -> K3 and diamond *)
+      val vFiltNode = GraphCsr.filterNodes (fn u => u <> 1) vK4
+      val vFiltEdge = GraphCsr.filterEdges (fn e => e <> 5) vK4
+      (* Multigraph + self-loops + weighted parallel edge dedup *)
+      val gMulti = GraphCsr.fromEdges {
+        direction = GraphCsr.Mixed,
+        nodeCount = 4,
+        edges = [
+          {src = 0, dst = 0, weight = 1.0, directed = false},
+          {src = 0, dst = 1, weight = 5.0, directed = true},
+          {src = 1, dst = 0, weight = 1.0, directed = false},
+          {src = 1, dst = 2, weight = 2.0, directed = true},
+          {src = 2, dst = 1, weight = 2.0, directed = false},
+          {src = 2, dst = 0, weight = 3.0, directed = false},
+          {src = 2, dst = 3, weight = 1.0, directed = true}
+        ]
+      }
+      val vMulti = GraphCsr.fullView gMulti
+      (* Weighted diamond: 4-cycle has weight 4.0, diagonal (0,2) has weight 10.0 *)
+      val gHeavyDiag = GraphCsr.fromEdges {
+        direction = GraphCsr.Undirected,
+        nodeCount = 4,
+        edges = [
+          {src = 0, dst = 1, weight = 1.0, directed = false},
+          {src = 1, dst = 2, weight = 1.0, directed = false},
+          {src = 2, dst = 3, weight = 1.0, directed = false},
+          {src = 3, dst = 0, weight = 1.0, directed = false},
+          {src = 0, dst = 2, weight = 10.0, directed = false}
+        ]
+      }
+      val vHeavyDiag = GraphCsr.fullView gHeavyDiag
+      (* Weighted diamond: diagonal (0,2) has weight 0.5 -> two 3-cycles strictly lighter than 4-cycle *)
+      val gLightDiag = GraphCsr.fromEdges {
+        direction = GraphCsr.Undirected,
+        nodeCount = 4,
+        edges = [
+          {src = 0, dst = 1, weight = 1.0, directed = false},
+          {src = 1, dst = 2, weight = 1.0, directed = false},
+          {src = 2, dst = 3, weight = 1.0, directed = false},
+          {src = 3, dst = 0, weight = 1.0, directed = false},
+          {src = 0, dst = 2, weight = 0.5, directed = false}
+        ]
+      }
+      val vLightDiag = GraphCsr.fullView gLightDiag
+
+      fun checkMcb (label, vw, expRank, expLens) =
+        let
+          val r = GraphStruct.minimumCycleBasis vw
+          val cs = #cycles r
+          val lens = List.map (fn c => length (#nodes c)) cs
+          val m = GraphCsr.viewEdgeCount vw
+        in
+          check (label ^ " rank", #rank r = expRank andalso length cs = expRank);
+          check (label ^ " lengths", lens = expLens);
+          check (label ^ " valid/sorted",
+            List.all (fn c => verifyCycle (vw, c)) cs
+            andalso ListSort.isSorted compareCyc cs);
+          check (label ^ " GF(2) indep", gf2Independent (m, cs))
+        end
+
+      fun checkRel (label, vw, expRank, expLens) =
+        let
+          val r = GraphStruct.relevantCycles vw
+          val cs = #cycles r
+          val lens = List.map (fn c => length (#nodes c)) cs
+        in
+          check (label ^ " mcbRank", #mcbRank r = expRank);
+          check (label ^ " lengths", lens = expLens);
+          check (label ^ " valid/sorted",
+            List.all (fn c => verifyCycle (vw, c)) cs
+            andalso ListSort.isSorted compareCyc cs)
+        end
+
+      val rMultiMcb = GraphStruct.minimumCycleBasis vMulti
+      val rMultiRel = GraphStruct.relevantCycles vMulti
+      val gNeg = GraphCsr.fromEdges {
+        direction = GraphCsr.Undirected,
+        nodeCount = 3,
+        edges = [
+          {src = 0, dst = 1, weight = ~1.0, directed = false},
+          {src = 1, dst = 2, weight = 1.0, directed = false},
+          {src = 2, dst = 0, weight = 1.0, directed = false}
+        ]
+      }
+      val negRejected =
+        (ignore (GraphStruct.minimumCycleBasis (GraphCsr.fullView gNeg)); false)
+        handle GraphError.GraphError {code = GraphError.InvalidArgument, ...} => true
+      val negRejectedRel =
+        (ignore (GraphStruct.relevantCycles (GraphCsr.fullView gNeg)); false)
+        handle GraphError.GraphError {code = GraphError.InvalidArgument, ...} => true
+    in
+      checkMcb ("empty", vEmpty, 0, []);
+      checkRel ("empty", vEmpty, 0, []);
+      checkMcb ("tree", vTree, 0, []);
+      checkRel ("tree", vTree, 0, []);
+      checkMcb ("K4", vK4, 3, [3, 3, 3]);
+      checkRel ("K4", vK4, 3, [3, 3, 3, 3]);
+      checkMcb ("K3,3", vK33, 4, [4, 4, 4, 4]);
+      checkRel ("K3,3", vK33, 4, [4, 4, 4, 4, 4, 4, 4, 4, 4]);
+      checkMcb ("cube", vCube, 5, [4, 4, 4, 4, 4]);
+      checkRel ("cube", vCube, 5, [4, 4, 4, 4, 4, 4]);
+      checkMcb ("adamantane", vAdamantane, 3, [6, 6, 6]);
+      checkRel ("adamantane", vAdamantane, 3, [6, 6, 6, 6]);
+      checkMcb ("naphthalene", vNaphthalene, 2, [6, 6]);
+      checkRel ("naphthalene", vNaphthalene, 2, [6, 6]);
+      checkMcb ("azulene", vAzulene, 2, [5, 7]);
+      checkRel ("azulene", vAzulene, 2, [5, 7]);
+      checkMcb ("disconnected", vDisconn, 4, [3, 3, 3, 3]);
+      checkRel ("disconnected", vDisconn, 4, [3, 3, 3, 3, 3]);
+      checkMcb ("filtered node K4->K3", vFiltNode, 1, [3]);
+      checkRel ("filtered node K4->K3", vFiltNode, 1, [3]);
+      checkMcb ("filtered edge K4->diamond", vFiltEdge, 2, [3, 3]);
+      checkRel ("filtered edge K4->diamond", vFiltEdge, 2, [3, 3]);
+      check ("multigraph MCB keeps min-weight & smallest edge_id",
+        #rank rMultiMcb = 1
+        andalso #cycles rMultiMcb = [{nodes = [0, 1, 2], edges = [2, 3, 5]}]);
+      check ("multigraph relevantCycles keeps min-weight & smallest edge_id",
+        #mcbRank rMultiRel = 1
+        andalso #cycles rMultiRel = [{nodes = [0, 1, 2], edges = [2, 3, 5]}]);
+      checkMcb ("heavy diagonal diamond MCB prefers 4-cycle", vHeavyDiag, 2, [3, 4]);
+      checkRel ("heavy diagonal diamond relevantCycles", vHeavyDiag, 2, [3, 3, 4]);
+      checkMcb ("light diagonal diamond MCB prefers two 3-cycles", vLightDiag, 2, [3, 3]);
+      checkRel ("light diagonal diamond relevantCycles excludes 4-cycle", vLightDiag, 2, [3, 3]);
+      check ("negative weight rejected by MCB", negRejected);
+      check ("negative weight rejected by relevantCycles", negRejectedRel)
     end
 
   val tests =
@@ -489,7 +715,8 @@ struct
        Test.it "lexbfs-mcs-and-chordal-peq" testLexBfsMcsAndChordal,
        Test.it "vertex-coloring-and-vizing-edge-coloring" testColoringAndVizing,
        Test.it "maximal-cliques-cover-and-mis" testCliquesCoverAndMis,
-       Test.it "large-scale-iterative" testLargeScaleIterative]
+       Test.it "large-scale-iterative" testLargeScaleIterative,
+       Test.it "minimum-cycle-basis-and-relevant-cycles" testCycleBasisAndRelevant]
 end
 
 structure GraphStructTestsMain =

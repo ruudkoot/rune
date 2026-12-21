@@ -570,11 +570,123 @@
      "spec": "val splitSegmentByPlane : plane3 * real -> point3 * point3 -> {front : (point3 * point3) option, back : (point3 * point3) option}",
      "doc": "`splitSegmentByPlane (plane, eps) (a, b)` splits segment `(a, b)` into front and back pieces.\n\nCoplanar segments are placed in `front` with `back = NONE` so total segment length is conserved without duplication.\n\n**Example** `let val r = splitSegmentByPlane ({normal = unitX, d = 0.0}, 1.0e~7) (pt3 (~2.0, 0.0, 0.0), pt3 (2.0, 0.0, 0.0)) in isSome (#front r) andalso isSome (#back r) end`\n\n",
      "page": "sig/GEOM3D.md#val-splitsegmentbyplane"
+    },
+    {
+     "kind": "val",
+     "name": "angle3",
+     "spec": "val angle3 : vec3 * vec3 -> real",
+     "doc": "`angle3 (u, v)` is the unsigned angle in `[0, pi]` between `u` and `v`.\n\nComputed stably via `atan2(|u x v|, u . v)` after normalization; returns `0.0` if either vector is zero.\n\n**Example** `Real.abs (angle3 (unitX, unitY) - Math.pi / 2.0) < 1.0e~12`\n\n",
+     "page": "sig/GEOM3D.md#val-angle3"
+    },
+    {
+     "kind": "val",
+     "name": "dihedral3",
+     "spec": "val dihedral3 : point3 * point3 * point3 * point3 -> real",
+     "doc": "`dihedral3 (p0, p1, p2, p3)` is the IUPAC signed torsion angle in `(~pi, pi]` around `p1 -> p2`.\n\nReturns `0.0` if any consecutive bond vector is zero or collinear.\n\n**Example** `Real.abs (dihedral3 (pt3 (0.0, 1.0, 0.0), origin3, pt3 (0.0, 0.0, 1.0), pt3 (0.0, ~1.0, 1.0)) - Math.pi) < 1.0e~12`\n\n",
+     "page": "sig/GEOM3D.md#val-dihedral3"
+    },
+    {
+     "kind": "val",
+     "name": "rodriguesRotate3",
+     "spec": "val rodriguesRotate3 : {pivot : point3, axis : vec3, angleRad : real} -> point3 -> point3",
+     "doc": "`rodriguesRotate3 {pivot, axis, angleRad} p` rotates `p` about the line through `pivot` along `axis` by `angleRad`.\n\nReturns `p` unchanged when `axis` has zero length.\n\n**Example** `let val p = rodriguesRotate3 {pivot = origin3, axis = unitZ, angleRad = Math.pi / 2.0} (pt3 (1.0, 0.0, 0.0)) in Real.abs (#x p) < 1.0e~12 andalso Real.abs (#y p - 1.0) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM3D.md#val-rodriguesrotate3"
+    },
+    {
+     "kind": "val",
+     "name": "centroid3",
+     "spec": "val centroid3 : point3 vector -> point3",
+     "doc": "`centroid3 pts` is the arithmetic mean of `pts`, or `origin3` when `pts` is empty.\n\n**Example** `Real.== (#x (centroid3 (Vector.fromList [pt3 (0.0, 0.0, 0.0), pt3 (4.0, 0.0, 0.0)])), 2.0)`\n\n",
+     "page": "sig/GEOM3D.md#val-centroid3"
+    },
+    {
+     "kind": "val",
+     "name": "kabschAlign",
+     "spec": "val kabschAlign : point3 vector * point3 vector -> {\n  rotation : mat4,\n  quat : quat,\n  translation : vec3,\n  rmsd : real\n}",
+     "doc": "`kabschAlign (mobile, target)` finds the optimal proper rotation and translation aligning `mobile` onto `target`.\n\nSolves Horn's 4x4 symmetric quaternion eigensystem by cyclic Jacobi iteration so `det rotation = +1` and\n`transformPoint4 (mul4 (translate4 (#dx translation, #dy translation, #dz translation), rotation), mobile[i])` aligns onto `target`.\nReturns `{rotation = identity4, quat = quatIdentity, translation = zeroVec3, rmsd = 0.0}` when both vectors are empty.\n\n**Raises** `Domain` when `mobile` and `target` differ in length or contain non-finite coordinates.\n\n**Example** `let val pts = Vector.fromList [pt3 (1.0, 0.0, 0.0), pt3 (0.0, 1.0, 0.0), pt3 (0.0, 0.0, 1.0)] val r = kabschAlign (pts, pts) in Real.abs (#rmsd r) < 1.0e~12 end`\n\n",
+     "page": "sig/GEOM3D.md#val-kabschalign"
+    }
+   ]
+  },
+  "GEOM3D_SPATIAL": {
+   "doc": "3D uniform spatial hash grid and periodic triclinic neighbor indexing.\n\nAll spatial hash keys use `Word32` / bounded 31-bit-safe integers so\n`lib/geom3d` remains portable across 31-bit and 64-bit Standard ML hosts.\n\n",
+   "page": "sig/GEOM3D_SPATIAL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cell_grid",
+     "spec": "type cell_grid",
+     "doc": "A 3D spatial index over `(id, point3)` pairs supporting radius, box, pair, and k-NN queries.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#type-cell_grid"
+    },
+    {
+     "kind": "type",
+     "name": "periodic_grid",
+     "spec": "type periodic_grid",
+     "doc": "A 3D periodic spatial index over `(id, point3)` pairs in a triclinic unit cell.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#type-periodic_grid"
+    },
+    {
+     "kind": "type",
+     "name": "cell_box",
+     "spec": "type cell_box = {\n  a : Geom3d.vec3,\n  b : Geom3d.vec3,\n  c : Geom3d.vec3,\n  periodic : bool * bool * bool\n}",
+     "doc": "A possibly triclinic unit cell spanned by basis vectors `a`, `b`, `c` with per-axis periodicity flags.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#type-cell_box"
+    },
+    {
+     "kind": "val",
+     "name": "buildCellGrid",
+     "spec": "val buildCellGrid : real -> (int * Geom3d.point3) vector -> cell_grid",
+     "doc": "`buildCellGrid cellSize pts` constructs a 3D spatial index with uniform voxel size `cellSize`.\n\n**Raises** `Domain` if `cellSize <= 0.0`, `cellSize` is non-finite, or any point has a non-finite coordinate.\n\n**Example** `List.length (queryBox (buildCellGrid 2.0 (Vector.fromList [(1, Geom3d.pt3 (1.0, 1.0, 1.0))]), {minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 2.0, maxY = 2.0, maxZ = 2.0})) = 1`\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-buildcellgrid"
+    },
+    {
+     "kind": "val",
+     "name": "queryRadius",
+     "spec": "val queryRadius : cell_grid * Geom3d.point3 * real -> (int * real) list",
+     "doc": "`queryRadius (grid, center, radius)` returns `(id, dist)` for all points within Euclidean distance `radius` of `center`.\n\n**Raises** `Domain` if `radius < 0.0`, `radius` is non-finite, or `center` has a non-finite coordinate.\n\n**Example** `case queryRadius (buildCellGrid 2.0 (Vector.fromList [(7, Geom3d.pt3 (3.0, 4.0, 0.0))]), Geom3d.origin3, 5.0) of [(id, d)] => id = 7 andalso Real.abs (d - 5.0) < 1.0e~12 | _ => false`\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-queryradius"
+    },
+    {
+     "kind": "val",
+     "name": "queryBox",
+     "spec": "val queryBox : cell_grid * Geom3d.box3 -> int list",
+     "doc": "`queryBox (grid, box)` returns the caller IDs of all points inside or on the boundary of `box`.\n\n**Raises** `Domain` if any coordinate of `box` is NaN.\n\n**Example** `queryBox (buildCellGrid 1.0 (Vector.fromList [(3, Geom3d.pt3 (1.0, 2.0, 3.0)), (4, Geom3d.pt3 (5.0, 5.0, 5.0))]), {minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 3.0, maxY = 3.0, maxZ = 3.0}) = [3]`\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-querybox"
+    },
+    {
+     "kind": "val",
+     "name": "queryPairsWithin",
+     "spec": "val queryPairsWithin : cell_grid * real -> (int * int * real) list",
+     "doc": "`queryPairsWithin (grid, cutoff)` returns `(idA, idB, dist)` for all distinct point pairs with `dist <= cutoff`.\n\n**Raises** `Domain` if `cutoff < 0.0` or is non-finite.\n\n**Example** `case queryPairsWithin (buildCellGrid 2.0 (Vector.fromList [(10, Geom3d.origin3), (20, Geom3d.pt3 (0.0, 0.0, 1.5))]), 2.0) of [(10, 20, d)] => Real.abs (d - 1.5) < 1.0e~12 | _ => false`\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-querypairswithin"
+    },
+    {
+     "kind": "val",
+     "name": "nearestK",
+     "spec": "val nearestK : cell_grid * Geom3d.point3 * int -> (int * real) list",
+     "doc": "`nearestK (grid, center, k)` returns up to `k` `(id, dist)` pairs nearest to `center`, sorted by ascending distance.\n\n**Raises** `Domain` if `k < 0` or `center` has a non-finite coordinate.\n\n**Example** `case nearestK (buildCellGrid 2.0 (Vector.fromList [(1, Geom3d.pt3 (5.0, 0.0, 0.0)), (2, Geom3d.pt3 (1.0, 0.0, 0.0))]), Geom3d.origin3, 1) of [(2, d)] => Real.abs (d - 1.0) < 1.0e~12 | _ => false`\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-nearestk"
+    },
+    {
+     "kind": "val",
+     "name": "buildPeriodicGrid",
+     "spec": "val buildPeriodicGrid : cell_box * real -> (int * Geom3d.point3) vector -> periodic_grid",
+     "doc": "`buildPeriodicGrid (box, cellSize) pts` builds a periodic neighbor index over `pts` in cell `box`.\n\n**Raises** `Domain` if `cellSize <= 0.0`, `cellSize` is non-finite, `box` has non-finite vectors or `|a . (b x c)| <= 1e~12`, or any point has a non-finite coordinate.\n\n**Example** `let val box : cell_box = {a = Geom3d.vec3 (4.0, 0.0, 0.0), b = Geom3d.vec3 (0.0, 4.0, 0.0), c = Geom3d.vec3 (0.0, 0.0, 4.0), periodic = (true, true, true)} val g = buildPeriodicGrid (box, 2.0) (Vector.fromList [(1, Geom3d.pt3 (0.5, 0.0, 0.0)), (2, Geom3d.pt3 (3.5, 0.0, 0.0))]) in List.length (queryPeriodicPairs (g, 1.5)) = 1 end`\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-buildperiodicgrid"
+    },
+    {
+     "kind": "val",
+     "name": "queryPeriodicPairs",
+     "spec": "val queryPeriodicPairs : periodic_grid * real -> {\n  i : int, j : int, shift : int * int * int, dist : real\n} list",
+     "doc": "`queryPeriodicPairs (grid, cutoff)` returns canonical periodic half-pairs `{i, j, shift, dist}` within `cutoff`.\n\nEach pair satisfies `dist = ||(pos[j] + sx*a + sy*b + sz*c) - pos[i]|| <= cutoff` and preserves self-images\nwhen `cutoff` reaches across a periodic cell boundary without double-counting.\n\n**Raises** `Domain` if `cutoff < 0.0` or is non-finite.\n\n**Example** `let val box : cell_box = {a = Geom3d.vec3 (3.0, 0.0, 0.0), b = Geom3d.vec3 (0.0, 10.0, 0.0), c = Geom3d.vec3 (0.0, 0.0, 10.0), periodic = (true, false, false)} val g = buildPeriodicGrid (box, 1.5) (Vector.fromList [(1, Geom3d.origin3)]) in case queryPeriodicPairs (g, 3.2) of [{i = 1, j = 1, shift = (1, 0, 0), dist}] => Real.abs (dist - 3.0) < 1.0e~12 | _ => false end`\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-queryperiodicpairs"
     }
    ]
   }
  },
  "structures": {
-  "Geom3d": "GEOM3D"
+  "Geom3d": "GEOM3D",
+  "Geom3dSpatial": "GEOM3D_SPATIAL"
  }
 }

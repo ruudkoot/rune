@@ -1,0 +1,45 @@
+name	kind	signature	realisations	status	origin	source
+CHEM_BIO	signature			required	declared	lib/chem/chem_bio_sig.sml
+CHEM_CIF	signature			required	declared	lib/chem/chem_cif_sig.sml
+CHEM_COORD2D	signature			required	declared	lib/chem/chem_coord2d_sig.sml
+CHEM_CRYSTAL	signature			required	declared	lib/chem/chem_crystal_sig.sml
+CHEM_DESCRIPTOR	signature			required	declared	lib/chem/chem_descriptor_sig.sml
+CHEM_ELEMENT	signature			required	declared	lib/chem/chem_element_sig.sml
+CHEM_ERROR	signature			required	declared	lib/chem/chem_error_sig.sml
+CHEM_FINGERPRINT	signature			required	declared	lib/chem/chem_fingerprint_sig.sml
+CHEM_FORCEFIELD	signature			required	declared	lib/chem/chem_forcefield_sig.sml
+CHEM_FORMAT	signature			required	declared	lib/chem/chem_format_sig.sml
+CHEM_GEOM3D	signature			required	declared	lib/chem/chem_geom3d_sig.sml
+CHEM_INCHI	signature			required	declared	lib/chem/chem_inchi_sig.sml
+CHEM_LIMITS	signature			required	declared	lib/chem/chem_limits_sig.sml
+CHEM_MOL	signature			required	declared	lib/chem/chem_mol_sig.sml
+CHEM_MOLFILE	signature			required	declared	lib/chem/chem_molfile_sig.sml
+CHEM_PERCEIVE	signature			required	declared	lib/chem/chem_perceive_sig.sml
+CHEM_QUANTUM	signature			required	declared	lib/chem/chem_quantum_sig.sml
+CHEM_REACTION	signature			required	declared	lib/chem/chem_reaction_sig.sml
+CHEM_REPL	signature			required	declared	lib/chem/chem_repl_sig.sml
+CHEM_SMARTS	signature			required	declared	lib/chem/chem_smarts_sig.sml
+CHEM_SMILES	signature			required	declared	lib/chem/chem_smiles_sig.sml
+CHEM_STANDARDIZE	signature			required	declared	lib/chem/chem_standardize_sig.sml
+ChemBio	structure	CHEM_BIO		required	claimed	lib/chem/chem_bio.sml
+ChemCif	structure	CHEM_CIF		required	claimed	lib/chem/chem_cif.sml
+ChemCoord2d	structure	CHEM_COORD2D		required	claimed	lib/chem/chem_coord2d.sml
+ChemCrystal	structure	CHEM_CRYSTAL		required	claimed	lib/chem/chem_crystal.sml
+ChemDescriptor	structure	CHEM_DESCRIPTOR		required	claimed	lib/chem/chem_descriptor.sml
+ChemElement	structure	CHEM_ELEMENT		required	claimed	lib/chem/chem_element.sml
+ChemError	structure	CHEM_ERROR		required	claimed	lib/chem/chem_error.sml
+ChemFingerprint	structure	CHEM_FINGERPRINT		required	claimed	lib/chem/chem_fingerprint.sml
+ChemForceField	structure	CHEM_FORCEFIELD		required	claimed	lib/chem/chem_forcefield.sml
+ChemFormat	structure	CHEM_FORMAT		required	claimed	lib/chem/chem_format.sml
+ChemGeom3d	structure	CHEM_GEOM3D		required	claimed	lib/chem/chem_geom3d.sml
+ChemInchi	structure	CHEM_INCHI		required	claimed	lib/chem/chem_inchi.sml
+ChemLimits	structure	CHEM_LIMITS		required	claimed	lib/chem/chem_limits.sml
+ChemMol	structure	CHEM_MOL		required	claimed	lib/chem/chem_mol.sml
+ChemMolFile	structure	CHEM_MOLFILE		required	claimed	lib/chem/chem_molfile.sml
+ChemPerceive	structure	CHEM_PERCEIVE		required	claimed	lib/chem/chem_perceive.sml
+ChemQuantum	structure	CHEM_QUANTUM		required	claimed	lib/chem/chem_quantum.sml
+ChemReaction	structure	CHEM_REACTION		required	claimed	lib/chem/chem_reaction.sml
+ChemRepl	structure	CHEM_REPL		required	claimed	lib/chem/chem_repl.sml
+ChemSmarts	structure	CHEM_SMARTS		required	claimed	lib/chem/chem_smarts.sml
+ChemSmiles	structure	CHEM_SMILES		required	claimed	lib/chem/chem_smiles.sml
+ChemStandardize	structure	CHEM_STANDARDIZE		required	claimed	lib/chem/chem_standardize.sml
