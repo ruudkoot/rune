@@ -46,6 +46,16 @@ struct
     | _ => NONE
   fun realCmp p = case p of "real_lt" => true | "real_le" => true | "real_gt" => true | "real_ge" => true
                           | "real_eq" => true | _ => false
+  (* the primitives done in line on the bits of reals: those that make a
+     real of them, and the arguments they read so *)
+  val realOps = ["real_add", "real_sub", "real_mul", "real_div", "real_neg", "real_abs", "real_sqrt",
+                 "real_exp", "real_ln", "real_sin", "real_cos", "real_tan", "real_atan", "real_sinh", "real_cosh",
+                 "real_tanh", "real_atan2", "real_pow"]
+  fun realMade p = List.exists (fn q => q = p) realOps orelse p = "int_to_real" orelse p = "reals_sub"
+  fun realArgs (p, vs : int list) =
+    if realCmp p orelse List.exists (fn q => q = p) realOps
+       orelse p = "real_trunc" orelse p = "real_floor" orelse p = "real_ceil" then vs
+    else case (p, vs) of ("reals_update", [_, _, v]) => [v] | _ => []
   fun negCond c =
     case c of
       X.Less => X.GreaterEq | X.GreaterEq => X.Less | X.LessEq => X.Greater | X.Greater => X.LessEq
@@ -81,22 +91,24 @@ struct
       ins (X.Mov (X.L, imm 1, X.R rax));
       ins (X.Jmp (X.Ind (#helperOp e "leave")))
     end
-  (* what nat_h_poll (aot.c) said: 2 on, 1 the interpreter, else a handler's code *)
+  (* what nat_h_poll (aot.c) said: 2 on, 1 the interpreter, else a
+     handler's code -- those two in a block the function's polls share *)
   fun afterPoll (env as Env e, fsz) =
-    let val ins = #ins e val back = #lab e ()
+    let
+      val ins = #ins e
+      val gone = #shared e ("poll " ^ Int.toString fsz, fn () =>
+                   let val hand = #lab e ()
+                   in
+                     ins (X.Alu (X.CMP, X.Q, imm 1, X.R rax));
+                     #jcc e (X.NotEqual, hand);
+                     if fsz > 0 then ins (X.Alu (X.ADD, X.Q, imm fsz, X.R T.rsp)) else ();
+                     ins (X.Jmp (X.Ind (#helperOp e "leave")));
+                     #bind e hand;
+                     toHandler (env, fsz)
+                   end)
     in
       ins (X.Alu (X.CMP, X.Q, imm 2, X.R rax));
-      #jcc e (X.Equal, back);
-      ins (X.Alu (X.CMP, X.Q, imm 1, X.R rax));
-      let val hand = #lab e ()
-      in
-        #jcc e (X.NotEqual, hand);
-        if fsz > 0 then ins (X.Alu (X.ADD, X.Q, imm fsz, X.R T.rsp)) else ();
-        ins (X.Jmp (X.Ind (#helperOp e "leave")));
-        #bind e hand
-      end;
-      toHandler (env, fsz);
-      #bind e back
+      #jcc e (X.NotEqual, gone)
     end
 
   fun selectFunc (info : progInfo, f : L.func)
@@ -123,11 +135,30 @@ struct
                                    | (_, a) => a) acc instrs) [] blocks
       val paramsOf = List.foldl (fn (({label, params, ...} : L.block), m) => IntMap.insert (m, label, params))
                                 IntMap.empty blocks
-      fun clsOfRep r = if r = L.RReal then F else G
+      (* A real's class: F (its bits in an xmm) where it is made by an
+         operation on reals, or used by them often enough to be worth
+         decoding once; else G, the value as it came (a box or an
+         immediate), decoded at each use on reals. A real only passed on --
+         from a call or a record to a call, a record or a return -- is never
+         decoded, nor spilled as a box made again *)
+      val fUses = Array.array (nvars + 1, 0)
+      val fMade = Array.array (nvars + 1, false)
+      val joined = Array.array (nvars + 1, false)
+      val () =
+        List.app (fn ({instrs, params, ...} : L.block) =>
+                    (List.app (fn x => Array.update (joined, x, true)) params;
+                     List.app (fn L.Def (x, L.Prim (p, vs)) =>
+                                    (List.app (fn v => Array.update (fUses, v, Array.sub (fUses, v) + 1)) (realArgs (p, vs));
+                                     if realMade p then Array.update (fMade, x, true) else ())
+                                | _ => ()) instrs)) blocks
+      val () = List.app (fn x => Array.update (joined, x, false)) (#params f)
+      fun isF x =
+        repOf x = L.RReal
+        andalso (Array.sub (fMade, x) orelse Array.sub (fUses, x) >= (if Array.sub (joined, x) then 1 else 2))
       (* every variable's vreg, made where it is first needed *)
       fun var x =
         let val v = Array.sub (vmap, x)
-        in if v >= 0 then v else let val v = newV (clsOfRep (repOf x)) in Array.update (vmap, x, v); v end end
+        in if v >= 0 then v else let val v = newV (if isF x then F else G) in Array.update (vmap, x, v); v end end
       fun setVar (x, v) = Array.update (vmap, x, v)
 
       (* a value (G) of a real (F): an immediate, zero's box, or a box made (D27 A) *)
@@ -141,6 +172,19 @@ struct
                                  sync = true, also = [], post = fn _ => ()};
                         movRR (#ins e, rax, d); #jmp e back))
           in NS.encodeReal (#seq e (), d, s, r11, sl); #bind e back end))
+      (* in an item's slow path: the value of the real in xmm f into
+         register d, its word or a box made *)
+      (* a real encoded in a slow path: also, the item's uses read after it,
+         which the box's helper must not lose (a use whose last read is the
+         item is no register kept across a call otherwise) *)
+      fun encodeIn (Env e, f, d, also) =
+        let
+          val back = #lab e ()
+          val sl = #slow e (fn () =>
+                     (#safe e {pre = fn _ => #ins e (X.MovQ (X.X f, X.R rsi)), pushed = 0, helper = "mkreal",
+                               sync = true, also = also, post = fn _ => ()};
+                      movRR (#ins e, rax, d); #jmp e back))
+        in NS.encodeReal (#seq e (), d, f, r11, sl); #bind e back end
       fun decodeOp (gv, fv) =
         emitI (plain ("decode", [gv], [fv], false, fn Env e =>
           (movRR (#ins e, #r e gv, rax); NS.decodeReal (#seq e (), #d e fv, rax, r11))))
@@ -148,6 +192,11 @@ struct
          spilled), or an immediate where an instruction takes one *)
       val constVal : IntInf.int option array = Array.array (nvars + 1, NONE)   (* a tagged immediate's word *)
       val realConst : int option array = Array.array (nvars + 1, NONE)       (* a real's, by its constant *)
+      (* the value a real was decoded from -- its box, or its immediate --
+         given again where the real is wanted as a value, rather than a box
+         made of the same bits (tier 2 keeps a real's box where its bits did
+         not change too: compile.c, jit_h_box_real) *)
+      val realSrc : int option array = Array.array (nvars + 1, NONE)
       fun tableLoad (Env e, ix, d) =
         (#ins e (X.Mov (X.Q, vmf NL.VM_CONSTS, X.R rax)); #ins e (X.Mov (X.Q, mb (rax, vsize * ix), X.R d)))
       fun valueOf x =
@@ -160,7 +209,11 @@ struct
             in emitI (plain ("const", [], [d], false, fn env as Env e => tableLoad (env, ix, #d e d))); d end
         | NONE =>
             let val v = var x
-            in if clsOf v = G then v else let val g = newV G in encodeOp (v, g); g end end
+            in if clsOf v = G then v
+               else case Array.sub (realSrc, x) of
+                      SOME g => g
+                    | NONE => let val g = newV G in encodeOp (v, g); g end
+            end
       fun realOf x =
         case Array.sub (realConst, x) of
           SOME ix =>
@@ -181,8 +234,11 @@ struct
       fun fvs fields = List.mapPartial (fn FV v => SOME v | FI _ => NONE) fields
       (* x defined by a value g: x is g, or g decoded *)
       fun defValue (x, g) =
-        if repOf x = L.RReal then let val v = var x in decodeOp (g, v) end
+        if isF x then let val v = var x in decodeOp (g, v); Array.update (realSrc, x, SOME g) end
         else setVar (x, g)
+      (* x defined by a real f: x is f, or f's value where x is not of class F *)
+      fun defReal (x, f) =
+        if isF x then setVar (x, f) else let val g = newV G in encodeOp (f, g); setVar (x, g) end
       fun newG () = newV G
 
       (* ---- the primitives' general path: the C of the VM's table
@@ -199,21 +255,26 @@ struct
                                                        | (FI c, j) => (ins (X.Mov (X.Q, imm c, slotOp (fr + k + j))); j + 1)) 0 args)),
                    pushed = List.length args, helper = "P" ^ Int.toString (#primIx info p), sync = true, also = also,
                    post = fn fsz =>
-                     let val ok = #lab e () val raised = #lab e ()
+                     let
+                       (* a raise or a result neither value nor raise: in a
+                          block the function's primitives share *)
+                       val gone = #shared e ("prim " ^ Int.toString fsz, fn () =>
+                                    let val raised = #lab e ()
+                                    in
+                                      ins (X.Alu (X.CMP, X.L, imm 1, X.R rax));
+                                      #jcc e (X.Equal, raised);
+                                      fatalCode (env, 5);
+                                      #bind e raised;
+                                      (* the handler vm_raise popped: its entry is still there *)
+                                      ins (X.Mov (X.Q, vmf NL.VM_HP, X.R rax));
+                                      ins (X.Imul3 (X.Q, int NL.HANDLER_SIZE, X.R rax, rax));
+                                      ins (X.Alu (X.ADD, X.Q, vmf NL.VM_HANDLERS, X.R rax));
+                                      ins (X.Mov (X.Q, mb (rax, NL.HANDLER_NATIVE), X.R rax));
+                                      toHandler (env, fsz)
+                                    end)
                      in
-                       ins (X.Alu (X.CMP, X.L, imm 1, X.R rax));
-                       #jcc e (X.Equal, raised);
                        ins (X.Test (X.L, X.R rax, X.R rax));
-                       #jcc e (X.Equal, ok);
-                       fatalCode (env, 5);
-                       #bind e raised;
-                       (* the handler vm_raise popped: its entry is still there *)
-                       ins (X.Mov (X.Q, vmf NL.VM_HP, X.R rax));
-                       ins (X.Imul3 (X.Q, int NL.HANDLER_SIZE, X.R rax, rax));
-                       ins (X.Alu (X.ADD, X.Q, vmf NL.VM_HANDLERS, X.R rax));
-                       ins (X.Mov (X.Q, mb (rax, NL.HANDLER_NATIVE), X.R rax));
-                       toHandler (env, fsz);
-                       #bind e ok;
+                       #jcc e (X.NotEqual, gone);
                        (* a callback's instructions, as tier 2 takes them (emit.c, emit_PRIM) *)
                        if p = "foreign" orelse p = "address_call" then ins (X.Mov (X.Q, vmf NL.VM_INSTRUCTIONS, X.R T.count)) else ();
                        (* the result where the first argument was *)
@@ -335,7 +396,7 @@ struct
           setVar (x, d)
         end
       fun realArith (x, sse, a, b) =
-        let val d = var x
+        let val d = newV F
         in
           (* d may share a's register (the operation in place) or b's: then
              the commutative ones swap their operands, the others go through
@@ -348,15 +409,17 @@ struct
               if dr <> rb orelse ra = rb then (movFF (ins, ra, dr); ins (X.Sse (sse, X.X rb, dr)))
               else if commutes then ins (X.Sse (sse, X.X ra, dr))
               else (movFF (ins, ra, 0); ins (X.Sse (sse, X.X rb, 0)); movFF (ins, 0, dr))
-            end))
+            end));
+          defReal (x, d)
         end
       fun realMask (x, a, bits : IntInf.int, sse) =
-        let val d = var x
+        let val d = newV F
         in
           emitI (plain ("rmask", [a], [d], true, fn Env e =>
             let val ins = #ins e val dr = #d e d
             in movFF (ins, #r e a, dr); ins (X.MovAbs (bits, rax)); ins (X.MovQ (X.R rax, X.X 0)); ins (X.Sse (sse, X.X 0, dr))
-            end))
+            end));
+          defReal (x, d)
         end
 
       (* ---- an element, a length, a byte ---- *)
@@ -556,6 +619,217 @@ struct
             in withSlow (name, p, [FV a], d, false, fn (Env e, sl) => (chk (#seq e (), #r e a, sl); movRR (#ins e, #r e a, #d e d)));
                setVar (x, d)
             end
+          (* the flags of a comparison as an order (LESS, EQUAL, GREATER: the
+             words 1, 3, 5) from its conditions ge (EQUAL or GREATER) and gt *)
+          fun orderOf (ins, ge, gt, dr) =
+            (ins (X.Setcc (ge, X.R rax)); ins (X.Setcc (gt, X.R r11));
+             ins (X.Movzx (X.B, X.Q, X.R rax, rax)); ins (X.Movzx (X.B, X.Q, X.R r11, r11));
+             ins (X.Alu (X.ADD, X.Q, X.R r11, X.R rax)); retag (ins, rax, dr))
+          (* the order of two ints, chars or words by their words, which the tag keeps *)
+          fun order (ge, gt) =
+            case vs of
+              [a0, b0] =>
+                let val a = valueOf a0 val bf = case immOf b0 of SOME k => FI k | NONE => FV (valueOf b0)
+                in simple (p, false, a :: fvs [bf], fn (env as Env e, d) => (cmpCode (env, a, bf); orderOf (#ins e, ge, gt, #d e d)))
+                end
+            | _ => unsup p
+          (* to sl unless both words in ra and rb are immediates (IntInf.int's small case) *)
+          fun bothImm (Env e, ra, rb, sl) =
+            (movRR (#ins e, ra, rax); #ins e (X.Alu (X.AND, X.Q, X.R rb, X.R rax));
+             #ins e (X.Test (X.B, imm 1, X.R rax)); #jcc e (X.Equal, sl))
+          (* IntInf.int's comparisons and order where both are immediates: an int's; else the primitive *)
+          fun intinfCmp (c, isOrder) =
+            let val (a, b) = g2 () val d = newG ()
+            in withSlow (p, p, [FV a, FV b], d, false, fn (env as Env e, sl) =>
+                 let val ins = #ins e val ra = #r e a val rb = #r e b val dr = #d e d
+                 in bothImm (env, ra, rb, sl); ins (X.Alu (X.CMP, X.Q, X.R rb, X.R ra));
+                    if isOrder then orderOf (ins, X.GreaterEq, X.Greater, dr) else boolOf (ins, c, dr)
+                 end);
+               setVar (x, d)
+            end
+          (* IntInf.int's arithmetic where both are immediates and the
+             result one too, as an int's (tier 2's, emit.c); else the primitive *)
+          fun intinfArith code =
+            let val (a, b) = g2 () val d = newG ()
+            in withSlow (p, p, [FV a, FV b], d, true, fn (env as Env e, sl) =>
+                 (bothImm (env, #r e a, #r e b, sl); code (env, #r e a, #r e b, #d e d, sl)));
+               setVar (x, d)
+            end
+          (* SML's quot and rem (to zero) by idiv, as idivmod; the divisors 0
+             and -1 the primitive's *)
+          fun iquotrem (isQuot, imms) =
+            let val (a, b) = g2 () val d = newG ()
+            in withSlow (p, p, [FV a, FV b], d, true, fn (env as Env e, sl) =>
+                 let val ins = #ins e val dr = #d e d
+                 in if imms then bothImm (env, #r e a, #r e b, sl) else ();
+                    movRR (ins, #r e b, r11); ins (X.Shift (X.SAR, X.Q, X.Count 1, X.R r11));
+                    ins (X.Alu (X.CMP, X.Q, imm 0, X.R r11)); #jcc e (X.Equal, sl);
+                    ins (X.Alu (X.CMP, X.Q, imm ~1, X.R r11)); #jcc e (X.Equal, sl);
+                    movRR (ins, #r e a, rax); ins (X.Shift (X.SAR, X.Q, X.Count 1, X.R rax));
+                    ins (X.Push (X.R rdx)); ins X.Cqo; ins (X.Un (X.IDIV, X.Q, X.R r11));
+                    if isQuot then () else ins (X.Mov (X.Q, X.R rdx, X.R rax));
+                    ins (X.Pop (X.R rdx));
+                    retag (ins, rax, dr)
+                 end);
+               setVar (x, d)
+            end
+          (* a word's div and mod, unsigned; a divisor of 0 the primitive's *)
+          fun udivmod isDiv =
+            let val (a, b) = g2 () val d = newG ()
+            in withSlow (p, p, [FV a, FV b], d, true, fn (Env e, sl) =>
+                 let val ins = #ins e val dr = #d e d
+                 in movRR (ins, #r e b, r11); ins (X.Shift (X.SHR, X.Q, X.Count 1, X.R r11)); #jcc e (X.Equal, sl);
+                    movRR (ins, #r e a, rax); ins (X.Shift (X.SHR, X.Q, X.Count 1, X.R rax));
+                    ins (X.Push (X.R rdx)); ins (X.Alu (X.XOR, X.L, X.R rdx, X.R rdx)); ins (X.Un (X.DIV, X.Q, X.R r11));
+                    if isDiv then () else ins (X.Mov (X.Q, X.R rdx, X.R rax));
+                    ins (X.Pop (X.R rdx));
+                    retag (ins, rax, dr)
+                 end);
+               setVar (x, d)
+            end
+          (* ---- Int64.int and Word64.word: an immediate (the payload, 63
+             bits), or a box of the 64 bits ---- *)
+          (* d := the 64 bits of the number whose word is in r *)
+          fun bits64 (Env e, signed, r, d) =
+            let val ins = #ins e val box = #lab e () val done = #lab e ()
+            in ins (X.Test (X.B, imm 1, X.R r)); #jcc e (X.Equal, box);
+               movRR (ins, r, d); ins (X.Shift (if signed then X.SAR else X.SHR, X.Q, X.Count 1, X.R d)); #jmp e done;
+               #bind e box; ins (X.Mov (X.Q, mb (r, NL.OBJ_FIELDS), X.R d));
+               #bind e done
+            end
+          (* dr := the word of the 64 bits in rax, an immediate; to sl where they need a box (the primitive makes it) *)
+          fun word64 (Env e, signed, dr, sl) =
+            let val ins = #ins e
+            in if signed then (movRR (ins, rax, r11); ins (X.Alu (X.ADD, X.Q, X.R rax, X.R r11)); #jcc e (X.Ov, sl);
+                               ins (X.Lea (X.Q, memb (r11, 1), dr)))
+               else (ins (X.Test (X.Q, X.R rax, X.R rax)); #jcc e (X.Sign, sl); retag (ins, rax, dr))
+            end
+          (* an operation on two such numbers: their bits in rax and r11,
+             code on them (to sl where it overflows) leaving the result's in
+             rax; or, with cond, a comparison, or an order where ord *)
+          fun num64 (signed, code) =
+            let val (a, b) = g2 () val d = newG ()
+            in withSlow (p, p, [FV a, FV b], d, true, fn (env as Env e, sl) =>
+                 (bits64 (env, signed, #r e b, r11); bits64 (env, signed, #r e a, rax);
+                  code (env, sl); word64 (env, signed, #d e d, sl)));
+               setVar (x, d)
+            end
+          fun num64Cmp (signed, c, isOrder) =
+            let val (a, b) = g2 ()
+            in simple (p, true, [a, b], fn (env as Env e, d) =>
+                 let val ins = #ins e val t = #d e d
+                 in (* the bits of b in d for the while: early, it is no operand's register *)
+                    bits64 (env, signed, #r e b, t); bits64 (env, signed, #r e a, rax);
+                    ins (X.Alu (X.CMP, X.Q, X.R t, X.R rax));
+                    if isOrder then (if signed then orderOf (ins, X.GreaterEq, X.Greater, t) else orderOf (ins, X.AboveEq, X.Above, t))
+                    else boolOf (ins, c, t)
+                 end)
+            end
+          (* the same 64 bits, read as the other type *)
+          fun reread (from, to) =
+            let val a = g1 () val d = newG ()
+            in withSlow (p, p, [FV a], d, true, fn (env as Env e, sl) =>
+                 (bits64 (env, from, #r e a, rax); word64 (env, to, #d e d, sl)));
+               setVar (x, d)
+            end
+          fun num64One (signed, code) =
+            let val a = g1 () val d = newG ()
+            in withSlow (p, p, [FV a], d, true, fn (env as Env e, sl) =>
+                 (bits64 (env, signed, #r e a, rax); code (env, sl); word64 (env, signed, #d e d, sl)));
+               setVar (x, d)
+            end
+          (* the order of two strings: their bytes, eight at a time while
+             they agree, then one at a time, unsigned, as memcmp; where one
+             is a prefix of the other the shorter first; a length of the
+             escape (past 32 bits) the primitive's. The result a bool
+             from cond, or an order *)
+          fun strOrder (cond, isOrder) =
+            let val (a, b) = g2 () val d = newG () val t1 = newG () val t2 = newG () val t3 = newG ()
+            in
+              emitI (op' {name = p, uses = [a, b], defs = [d], temps = [t1, t2, t3], early = false, clobAll = false,
+                          targets = [], exit = false, emit = fn env as Env e =>
+                let
+                  val ins = #ins e val ra = #r e a val rb = #r e b val dr = #d e d
+                  val n = #d e t1 val i = #d e t2 val c = #d e t3
+                  val back = #lab e ()
+                  val sl = #slow e (fn () => (primCall (env, p, [FV a, FV b], SOME d, [a, b]); #jmp e back))
+                  val words = #lab e () val bytes = #lab e () val lengths = #lab e () val done = #lab e ()
+                in
+                  ins (X.Mov (X.L, mb (ra, NL.OBJ_LEN), X.R rax));
+                  ins (X.Mov (X.L, mb (rb, NL.OBJ_LEN), X.R r11));
+                  ins (X.Alu (X.CMP, X.L, imm ~1, X.R rax)); #jcc e (X.Equal, sl);
+                  ins (X.Alu (X.CMP, X.L, imm ~1, X.R r11)); #jcc e (X.Equal, sl);
+                  movRR (ins, rax, n);
+                  ins (X.Alu (X.CMP, X.Q, X.R r11, X.R rax));
+                  ins (X.Cmov (X.Above, X.Q, X.R r11, n));
+                  ins (X.Alu (X.XOR, X.L, X.R i, X.R i));
+                  #bind e words;
+                  ins (X.Lea (X.Q, memb (i, 8), c)); ins (X.Alu (X.CMP, X.Q, X.R n, X.R c)); #jcc e (X.Above, bytes);
+                  ins (X.Mov (X.Q, mbi (ra, i, 1, NL.OBJ_FIELDS), X.R c));
+                  ins (X.Alu (X.CMP, X.Q, mbi (rb, i, 1, NL.OBJ_FIELDS), X.R c)); #jcc e (X.NotEqual, bytes);
+                  ins (X.Alu (X.ADD, X.Q, imm 8, X.R i)); #jmp e words;
+                  #bind e bytes;
+                  ins (X.Alu (X.CMP, X.Q, X.R n, X.R i)); #jcc e (X.AboveEq, lengths);
+                  ins (X.Movzx (X.B, X.L, mbi (ra, i, 1, NL.OBJ_FIELDS), c));
+                  ins (X.Alu (X.CMP, X.B, mbi (rb, i, 1, NL.OBJ_FIELDS), X.R c)); #jcc e (X.NotEqual, done);
+                  ins (X.Alu (X.ADD, X.Q, imm 1, X.R i)); #jmp e bytes;
+                  #bind e lengths;
+                  ins (X.Alu (X.CMP, X.Q, X.R r11, X.R rax));
+                  #bind e done;
+                  if isOrder then orderOf (ins, X.AboveEq, X.Above, dr) else boolOf (ins, cond, dr);
+                  #bind e back
+                end});
+              setVar (x, d)
+            end
+          (* a function of the C library on reals, which is all the
+             primitive does (prims.c), called with its arguments in xmm0 and
+             xmm1, nothing synced (tier 2's ms_call_pure) *)
+          fun libm name =
+            let
+              val args = List.map realOf vs
+              val d = newV F
+            in
+              emitI (plain (p, args, [d], false, fn Env e =>
+                #safe e {pre = fn _ => (case args of
+                                          [a] => movFF (#ins e, #r e a, 0)
+                                        | [a, b] => (movFF (#ins e, #r e a, 0); movFF (#ins e, #r e b, 1))
+                                        | _ => unsup p),
+                         pushed = 0, helper = name, sync = false, also = [], post = fn _ => movFF (#ins e, 0, #d e d)}));
+              defReal (x, d)
+            end
+          (* a real truncated, or its floor or ceiling, as an int: the
+             truncation is one conversion, the floor one less where it is
+             above the real, the ceiling one more where it is below; what 63
+             bits do not hold (a NaN and an infinity among it) the
+             primitive's, which raises *)
+          fun realToInt mode =
+            case vs of
+              [a0] =>
+                let val a = realOf a0 val d = newG () val t = newG ()
+                in
+                  emitI (op' {name = p, uses = [a], defs = [d], temps = [t], early = true, clobAll = false, targets = [],
+                              exit = false, emit = fn env as Env e =>
+                    let
+                      val ins = #ins e val fa = #r e a val dr = #d e d
+                      val back = #lab e ()
+                      val sl = #slow e (fn () => (encodeIn (env, fa, #d e t, []); primCall (env, p, [FV t], SOME d, []); #jmp e back))
+                      val whole = #lab e ()
+                    in
+                      ins (X.Cvttsd2si (X.Q, X.X fa, rax));
+                      if mode = 0 then ()
+                      else (ins (X.Sse (X.XORPD, X.X 0, 0)); ins (X.Cvtsi2sd (X.Q, X.R rax, 0));
+                            if mode < 0 then (ins (X.Sse (X.UCOMISD, X.X 0, fa)); #jcc e (X.AboveEq, whole);
+                                              ins (X.Alu (X.SUB, X.Q, imm 1, X.R rax)))
+                            else (ins (X.Sse (X.UCOMISD, X.X fa, 0)); #jcc e (X.AboveEq, whole);
+                                  ins (X.Alu (X.ADD, X.Q, imm 1, X.R rax)));
+                            #bind e whole);
+                      movRR (ins, rax, r11); ins (X.Alu (X.ADD, X.Q, X.R rax, X.R r11)); #jcc e (X.Ov, sl);
+                      ins (X.Lea (X.Q, memb (r11, 1), dr));
+                      #bind e back
+                    end});
+                  setVar (x, d)
+                end
+            | _ => unsup p
         in
           case (p, intCmp p) of
             (_, SOME c) => (case vs of [a0, b0] => cmpValue (x, c, a0, b0) | _ => unsup p)
@@ -677,16 +951,19 @@ struct
           | "real_abs" => (case vs of [a] => realMask (x, realOf a, IntInf.- (IntInf.pow (2, 63), 1), X.ANDPD) | _ => unsup p)
           | "real_sqrt" =>
               (case vs of
-                 [a0] => let val a = realOf a0 val d = var x
-                         in emitI (plain ("sqrt", [a], [d], false, fn Env e => #ins e (X.Sse (X.SQRTSD, X.X (#r e a), #d e d)))) end
+                 [a0] => let val a = realOf a0 val d = newV F
+                         in emitI (plain ("sqrt", [a], [d], false, fn Env e => #ins e (X.Sse (X.SQRTSD, X.X (#r e a), #d e d))));
+                            defReal (x, d)
+                         end
                | _ => unsup p)
           | "int_to_real" =>
-              let val a = g1 () val d = var x
+              let val a = g1 () val d = newV F
               in emitI (plain ("int_to_real", [a], [d], false, fn Env e =>
                    let val ins = #ins e
                    in movRR (ins, #r e a, rax); NS.untagInt (#seq e (), rax);
                       ins (X.Sse (X.XORPD, X.X (#d e d), #d e d));
-                      ins (X.Cvtsi2sd (X.Q, X.R rax, #d e d)) end))
+                      ins (X.Cvtsi2sd (X.Q, X.R rax, #d e d)) end));
+                 defReal (x, d)
               end
           | "ref_get" => load (x, g1 (), 0)
           | "ref_set" =>
@@ -702,6 +979,149 @@ struct
           | "bytes_length" => len (x, p, vs)
           | "string_sub" => byteAt (x, p, vs)
           | "bytes_sub" => byteAt (x, p, vs)
+          | "int_order" => order (X.GreaterEq, X.Greater)
+          | "char_order" => order (X.GreaterEq, X.Greater)
+          | "word_order" => order (X.AboveEq, X.Above)
+          | "string_order" => strOrder (X.Equal, true)
+          | "string_lt" => strOrder (X.Below, false)
+          | "string_le" => strOrder (X.BelowEq, false)
+          | "string_gt" => strOrder (X.Above, false)
+          | "string_ge" => strOrder (X.AboveEq, false)
+          | "int_quot" => iquotrem (true, false)
+          | "int_rem" => iquotrem (false, false)
+          | "word_div" => udivmod true
+          | "word_mod" => udivmod false
+          | "intinf_lt" => intinfCmp (X.Less, false)
+          | "intinf_le" => intinfCmp (X.LessEq, false)
+          | "intinf_gt" => intinfCmp (X.Greater, false)
+          | "intinf_ge" => intinfCmp (X.GreaterEq, false)
+          | "intinf_order" => intinfCmp (X.Equal, true)
+          | "intinf_add" =>
+              intinfArith (fn (Env e, ra, rb, dr, sl) =>
+                (movRR (#ins e, ra, dr); #ins e (X.Alu (X.SUB, X.Q, imm 1, X.R dr));
+                 #ins e (X.Alu (X.ADD, X.Q, X.R rb, X.R dr)); #jcc e (X.Ov, sl)))
+          | "intinf_sub" =>
+              intinfArith (fn (Env e, ra, rb, dr, sl) =>
+                (movRR (#ins e, ra, dr); #ins e (X.Alu (X.SUB, X.Q, X.R rb, X.R dr)); #jcc e (X.Ov, sl);
+                 #ins e (X.Alu (X.OR, X.Q, imm 1, X.R dr))))
+          | "intinf_mul" =>
+              intinfArith (fn (Env e, ra, rb, dr, sl) =>
+                (movRR (#ins e, ra, rax); #ins e (X.Shift (X.SAR, X.Q, X.Count 1, X.R rax));
+                 movRR (#ins e, rb, dr); #ins e (X.Alu (X.SUB, X.Q, imm 1, X.R dr));
+                 #ins e (X.Imul2 (X.Q, X.R rax, dr)); #jcc e (X.Ov, sl);
+                 #ins e (X.Alu (X.OR, X.Q, imm 1, X.R dr))))
+          | "intinf_quot" => iquotrem (true, true)
+          | "intinf_rem" => iquotrem (false, true)
+          | "intinf_neg" =>
+              let val a = g1 () val d = newG ()
+              in withSlow (p, p, [FV a], d, true, fn (Env e, sl) =>
+                   let val ins = #ins e val dr = #d e d
+                   in ins (X.Test (X.B, imm 1, X.R (#r e a))); #jcc e (X.Equal, sl);
+                      ins (X.Mov (X.Q, imm 2, X.R dr)); ins (X.Alu (X.SUB, X.Q, X.R (#r e a), X.R dr)); #jcc e (X.Ov, sl)
+                   end);
+                 setVar (x, d)
+              end
+          | "intinf_from_int" => same (g1 ())
+          | "intinf_to_int" =>
+              let val a = g1 () val d = newG ()
+              in withSlow (p, p, [FV a], d, false, fn (Env e, sl) =>
+                   (#ins e (X.Test (X.B, imm 1, X.R (#r e a))); #jcc e (X.Equal, sl); movRR (#ins e, #r e a, #d e d)));
+                 setVar (x, d)
+              end
+          | "int64_add" => num64 (true, fn (Env e, sl) => (#ins e (X.Alu (X.ADD, X.Q, X.R r11, X.R rax)); #jcc e (X.Ov, sl)))
+          | "int64_sub" => num64 (true, fn (Env e, sl) => (#ins e (X.Alu (X.SUB, X.Q, X.R r11, X.R rax)); #jcc e (X.Ov, sl)))
+          | "int64_mul" => num64 (true, fn (Env e, sl) => (#ins e (X.Imul2 (X.Q, X.R r11, rax)); #jcc e (X.Ov, sl)))
+          | "int64_neg" => num64One (true, fn (Env e, sl) => (#ins e (X.Un (X.NEG, X.Q, X.R rax)); #jcc e (X.Ov, sl)))
+          | "int64_lt" => num64Cmp (true, X.Less, false)
+          | "int64_le" => num64Cmp (true, X.LessEq, false)
+          | "int64_gt" => num64Cmp (true, X.Greater, false)
+          | "int64_ge" => num64Cmp (true, X.GreaterEq, false)
+          | "int64_order" => num64Cmp (true, X.Equal, true)
+          | "int64_from_int" => same (g1 ())   (* an int's word is the Int64.int's: an immediate of the same payload *)
+          | "int64_to_int" =>
+              (* an Int64.int an immediate is an int's word; a box is past an int *)
+              let val a = g1 () val d = newG ()
+              in withSlow (p, p, [FV a], d, false, fn (Env e, sl) =>
+                   (#ins e (X.Test (X.B, imm 1, X.R (#r e a))); #jcc e (X.Equal, sl); movRR (#ins e, #r e a, #d e d)));
+                 setVar (x, d)
+              end
+          | "word64_add" => num64 (false, fn (Env e, _) => #ins e (X.Alu (X.ADD, X.Q, X.R r11, X.R rax)))
+          | "word64_sub" => num64 (false, fn (Env e, _) => #ins e (X.Alu (X.SUB, X.Q, X.R r11, X.R rax)))
+          | "word64_mul" => num64 (false, fn (Env e, _) => #ins e (X.Imul2 (X.Q, X.R r11, rax)))
+          | "word64_notb" => num64One (false, fn (Env e, _) => #ins e (X.Un (X.NOT, X.Q, X.R rax)))
+          | "word64_lt" => num64Cmp (false, X.Below, false)
+          | "word64_le" => num64Cmp (false, X.BelowEq, false)
+          | "word64_gt" => num64Cmp (false, X.Above, false)
+          | "word64_ge" => num64Cmp (false, X.AboveEq, false)
+          | "word64_order" => num64Cmp (false, X.Equal, true)
+          | "word64_to_int64" => reread (false, true)
+          | "word64_from_int64" => reread (true, false)
+          | "real_trunc" => realToInt 0
+          | "real_floor" => realToInt ~1
+          | "real_ceil" => realToInt 1
+          | "real_exp" => libm "exp"
+          | "real_ln" => libm "log"
+          | "real_sin" => libm "sin"
+          | "real_cos" => libm "cos"
+          | "real_tan" => libm "tan"
+          | "real_atan" => libm "atan"
+          | "real_sinh" => libm "sinh"
+          | "real_cosh" => libm "cosh"
+          | "real_tanh" => libm "tanh"
+          | "real_atan2" => libm "atan2"
+          | "real_pow" => libm "pow"
+          | "reals_length" => len (x, p, vs)
+          | "reals_sub" =>
+              (case vs of
+                 [a0, i0] =>
+                   let val a = valueOf a0 val i = valueOf i0 val d = newV F
+                   in emitI (plain (p, [a, i], [d], false, fn env as Env e =>
+                        let
+                          val ins = #ins e val back = #lab e ()
+                          (* an index out of range: the primitive raises *)
+                          val sl = #slow e (fn () => (primCall (env, p, [FV a, FV i], NONE, [a, i]); #jmp e back))
+                        in indexCheck (env, #r e a, #r e i, sl);
+                           movRR (ins, #r e a, r11); NS.element (#seq e (), r11, rax);
+                           ins (X.MovSd (mb (r11, NL.OBJ_FIELDS), X.X (#d e d)));
+                           #bind e back
+                        end));
+                      defReal (x, d)
+                   end
+               | _ => unsup p)
+          | "reals_update" =>
+              (case vs of
+                 [a0, i0, v0] =>
+                   let val a = valueOf a0 val i = valueOf i0 val v = realOf v0 val t = newG ()
+                   in emitI (op' {name = p, uses = [a, i, v], defs = [], temps = [t], early = false, clobAll = false,
+                                  targets = [], exit = false, emit = fn env as Env e =>
+                        let
+                          val ins = #ins e val back = #lab e ()
+                          val sl = #slow e (fn () => (encodeIn (env, #r e v, #d e t, [a, i]);
+                                                      primCall (env, p, [FV a, FV i, FV t], NONE, [a, i]); #jmp e back))
+                        in indexCheck (env, #r e a, #r e i, sl);
+                           movRR (ins, #r e a, r11); NS.element (#seq e (), r11, rax);
+                           ins (X.MovSd (X.X (#r e v), mb (r11, NL.OBJ_FIELDS)));
+                           #bind e back
+                        end});
+                      Array.update (constVal, x, SOME 1)
+                   end
+               | _ => unsup p)
+          | "bytes_update" =>
+              (case vs of
+                 [a0, i0, c0] =>
+                   let val a = valueOf a0 val i = valueOf i0 val c = valueOf c0
+                   in emitI (plain (p, [a, i, c], [], false, fn env as Env e =>
+                        let
+                          val ins = #ins e val back = #lab e ()
+                          val sl = #slow e (fn () => (primCall (env, p, [FV a, FV i, FV c], NONE, [a, i, c]); #jmp e back))
+                        in indexCheck (env, #r e a, #r e i, sl);
+                           movRR (ins, #r e c, r11); ins (X.Shift (X.SHR, X.Q, X.Count 1, X.R r11));
+                           ins (X.Mov (X.B, X.R r11, mbi (#r e a, rax, 1, NL.OBJ_FIELDS)));
+                           #bind e back
+                        end));
+                      Array.update (constVal, x, SOME 1)
+                   end
+               | _ => unsup p)
           | "array_update" =>
               (case vs of
                  [a0, i0, v0] =>
@@ -802,27 +1222,36 @@ struct
                        go (List.map (fn (d', LS k) => if k = d then (d', LR r11) else (d', LS k) | m => m) ms)
                     end
         in go (List.filter (fn (d, l) => not (reads (d, l))) moves) end
+      (* the places of the return area the block's last known call filled
+         in registers (D29 B), each a vreg the call defines, which the
+         Extras right after it read and a return that passes them on gives
+         its caller; and that call's variable *)
+      val lastExtras : int list ref = ref []
+      val lastCall : int option ref = ref NONE
       fun callK (x, g, vs) =
         let
           val args = List.map fieldOf vs
           val d = newG ()
+          val extras = List.tabulate (#resultRegs info g, fn _ => newG ())
           val n = List.length args
           val () = if n <= maxRegArgs
                    then ListPair.app (fn (FV v, r) => if clsOf v = G then hintReg (v, r) else () | _ => ()) (args, argRegs)
                    else ()
         in
-          emitI (memOk (op' {name = "callk", uses = fvs args, defs = [d], temps = [], early = false, clobAll = true, targets = [],
-                      exit = false, emit = fn env as Env e =>
+          lastExtras := extras; lastCall := SOME x;
+          emitI (memOk (op' {name = "callk", uses = fvs args, defs = d :: extras, temps = [], early = false, clobAll = true,
+                      targets = [], exit = false, emit = fn env as Env e =>
             let
               val ins = #ins e val fr = #frame e val cb = vsize * (fr + header)
               val land = #lab e ()
             in
-              if #native e g andalso n <= maxRegArgs then
-                (argsToRegs (env, args);
+              if #native e g then
+                (if n <= maxRegArgs then argsToRegs (env, args) else argsToSlots (env, args, cb);
                  ins (X.Lea (X.Q, X.Rip (X.Lab {label = land, add = 0}), r11));
                  ins (X.Mov (X.Q, X.R r11, mb (BASE, cb - vsize)));
                  ins (X.Alu (X.ADD, X.Q, imm cb, X.R BASE));
                  ins (X.Jmp (X.Near (#funcRef e g))))
+              else if not (null extras) then unsup "a call by the VM's protocol of a function whose results go in registers"
               else
                 let
                   val top = #lab e ()
@@ -849,7 +1278,8 @@ struct
                 end;
               #landing e land;
               ins (X.Alu (X.SUB, X.Q, imm cb, X.R BASE));
-              movRR (ins, rax, #d e d)
+              (* the results out of their registers, in parallel (r11 free) *)
+              parMoves (ListPair.zip (List.map (#d e) (d :: extras), T.resultRegs), fn (s, t) => movRR (ins, s, t), r11)
             end}, fvs args));
           defValue (x, d)
         end
@@ -1002,8 +1432,8 @@ struct
                           (#ins e (X.Mov (X.Q, mb (BASE, ~2 * vsize), X.R rax)); NS.loadField (#seq e (), #d e d, rax, i + 1))));
                         defValue (x, d) end
         | L.Self => let val d = newG () in emitI (plain ("self", [], [d], false, fn Env e => #ins e (X.Mov (X.Q, mb (BASE, ~2 * vsize), X.R (#d e d))))); setVar (x, d) end
-        | L.Call (f0, a0) => closureCall (SOME x, f0, [a0], false)
-        | L.CallN (f0, vs) => closureCall (SOME x, f0, vs, false)
+        | L.Call (f0, a0) => (lastExtras := []; lastCall := NONE; closureCall (SOME x, f0, [a0], false))
+        | L.CallN (f0, vs) => (lastExtras := []; lastCall := NONE; closureCall (SOME x, f0, vs, false))
         | L.CallK (g, vs) => callK (x, g, vs)
         | L.Prim (p, vs) => if String.isPrefix "thunk_" p then unsup p else prim (x, p, vs)
         | L.Tuple [] => Array.update (constVal, x, SOME 1)
@@ -1029,6 +1459,8 @@ struct
                  end
              | NONE => unsup "closure of an unknown function")
         | L.Extra i =>
+            if i <= List.length (!lastExtras) then defValue (x, List.nth (!lastExtras, i - 1))
+            else
             let val d = newG ()
             in emitI (plain ("extra", [], [d], false, fn Env e => #ins e (X.Mov (X.Q, vmf (NL.VM_RETS + vsize * i), X.R (#d e d)))));
                defValue (x, d) end
@@ -1092,9 +1524,18 @@ struct
           val j = bix l
           val (dsts, srcs) = moves (case IntMap.find (paramsOf, l) of SOME ps => ps | NONE => [], vs)
         in moveItem ("goto", srcs, dsts, j, j <= i) end
-      fun branch (name, uses, targets, code) =
-        emitI (op' {name = name, uses = uses, defs = [], temps = [], early = false, clobAll = false,
-                    targets = targets, exit = true, emit = code})
+      (* the block whose transfer is selected: a branch back to it or
+         before it polls first, as a jump back does (D30 A) *)
+      val curBlock = ref 0
+      fun branchOp (name, uses, targets, code) =
+        let val back = List.exists (fn j => j <= !curBlock) targets
+        in op' {name = name, uses = uses, defs = [], temps = [], early = false, clobAll = false,
+                targets = targets, exit = true, emit = if back then (fn env => (pollCode env; code env)) else code}
+        end
+      fun branch (name, uses, targets, code) = emitI (branchOp (name, uses, targets, code))
+      (* one whose uses may be read where they were spilled (the arguments
+         of a tail call, the values of a return: no register for each) *)
+      fun branchMem (name, uses, targets, code) = emitI (memOk (branchOp (name, uses, targets, code), uses))
       fun cmpBranch (p, a0, b0, t, f) =
         if realCmp p then
           let val a = realOf a0 val b = realOf b0 val (u, w, c) = realCmpOperands (p, a, b)
@@ -1112,10 +1553,16 @@ struct
         else (loadImm (#ins e, k, r11); #ins e (X.Alu (X.CMP, X.Q, X.R r11, X.R r)))
       fun tailK (g, vs) =
         let val args = List.map fieldOf vs val n = List.length args
-        in branch ("tailk", fvs args, [], fn env as Env e =>
+        in branchMem ("tailk", fvs args, [], fn env as Env e =>
              let val ins = #ins e
              in
-               if #native e g andalso n <= maxRegArgs then (argsToRegs (env, args); ins (X.Jmp (X.Near (#funcRef e g))))
+               (* a native callee: its arguments in registers, or past six in
+                  its frame's slots, where its entry reads them; it claims
+                  its room itself, and reads no register it has not written *)
+               if #native e g then
+                 (if n <= maxRegArgs then argsToRegs (env, args) else argsToSlots (env, args, 0);
+                  ins (X.Jmp (X.Near (#funcRef e g))))
+               else if #resultRegs info g > 0 then unsup "a tail call by the VM's protocol of a function whose results go in registers"
                else
                  let
                    val top = #lab e ()
@@ -1139,8 +1586,32 @@ struct
                  end
              end)
         end
+      (* a return of results in registers (D29 B): the first in rax, the
+         next in the other result registers, any past them in the area *)
+      (* a return of results in registers (D29 B): the first in rax, the
+         next in the other result registers, any past them in the area; a
+         value spilled read from its slot (up to sixteen values, more than
+         the registers): the area's first, then the registers' moves in
+         parallel, then those from slots and the immediates *)
+      fun returnRegs (first, regs, area : (int * field) list) =
+        branchMem ("returnr", fvs (first :: regs @ List.map #2 area), [], fn Env e =>
+          let
+            val ins = #ins e
+            val pairs = ListPair.zip (T.resultRegs, first :: regs)
+            fun inReg w = case #opnd e w of X.R _ => true | _ => false
+          in
+            List.app (fn (i, FV w) => (case #opnd e w of
+                                         X.R s => ins (X.Mov (X.Q, X.R s, vmf (NL.VM_RETS + vsize * i)))
+                                       | m => (ins (X.Mov (X.Q, m, X.R r11)); ins (X.Mov (X.Q, X.R r11, vmf (NL.VM_RETS + vsize * i)))))
+                       | (i, FI c) => ins (X.Mov (X.Q, imm c, vmf (NL.VM_RETS + vsize * i)))) area;
+            parMoves (List.mapPartial (fn (r, FV w) => (case #opnd e w of X.R s => SOME (r, s) | _ => NONE) | _ => NONE) pairs,
+                      fn (s, t) => movRR (ins, s, t), r11);
+            List.app (fn (r, FI c) => ins (X.Mov (X.Q, imm c, X.R r))
+                       | (r, FV w) => if inReg w then () else ins (X.Mov (X.Q, #opnd e w, X.R r))) pairs;
+            ins (X.Jmp (X.Ind (mb (BASE, ~vsize))))
+          end)
       fun transfer (i, t, fused) =
-        case t of
+        case (curBlock := i; t) of
           L.Goto (l, vs) => goto (i, l, vs)
         | L.If (v, tl, el) =>
             (case fused of
@@ -1193,6 +1664,15 @@ struct
                   #jmp e dj))
             end
         | L.Return v =>
+            if #resultRegs info (#id f) > 0 then
+              (* the places in registers: those the block's last call
+                 filled, where the return passes them on, else unit *)
+              let
+                val k = #resultRegs info (#id f)
+                val passed = !lastCall = SOME v
+                val () = if passed andalso List.length (!lastExtras) <> k then unsup "a return that passes on other places" else ()
+              in returnRegs (fieldOf v, if passed then List.map FV (!lastExtras) else List.tabulate (k, fn _ => FI 1), []) end
+            else
             (case immOf v of
                SOME k => branch ("return", [], [], fn Env e =>
                            (#ins e (X.Mov (X.Q, imm k, X.R rax)); #ins e (X.Jmp (X.Ind (mb (BASE, ~vsize))))))
@@ -1243,6 +1723,18 @@ struct
                  end)
             end
         | L.ReturnN (v :: rest) =>
+            if #resultRegs info (#id f) > 0 then
+              (* the first places in registers, unit in those a constructor
+                 of fewer fields leaves, the rest in the area *)
+              let
+                val k = #resultRegs info (#id f)
+                val places = List.map fieldOf rest
+                val m = List.length places
+              in
+                returnRegs (fieldOf v, List.take (places, Int.min (m, k)) @ List.tabulate (Int.max (0, k - m), fn _ => FI 1),
+                            if m > k then ListPair.zip (List.tabulate (m - k, fn j => k + 1 + j), List.drop (places, k)) else [])
+              end
+            else
             let val g = valueOf v val more = List.map fieldOf rest
             in branch ("returnn", g :: fvs more, [], fn Env e =>
                  (ignore (List.foldl (fn (FV w, i) => (#ins e (X.Mov (X.Q, X.R (#r e w), vmf (NL.VM_RETS + vsize * i))); i + 1)
@@ -1306,7 +1798,8 @@ struct
         else ignore (List.foldl (fn (g, k) =>
                                    (emitI (plain ("param", [], [g], false, fn Env e => #ins e (X.Mov (X.Q, slotOp k, X.R (#d e g)))));
                                     k + 1)) 0 entryGs)
-      val () = ListPair.app (fn (p, g) => if clsOf (var p) = F then decodeOp (g, var p) else ()) (params, entryGs)
+      val () = ListPair.app (fn (p, g) => if clsOf (var p) = F then (decodeOp (g, var p); Array.update (realSrc, p, SOME g)) else ())
+                            (params, entryGs)
       val () = emitI (Lab bodyLab)
 
       (* ---- the blocks ---- *)
@@ -1316,6 +1809,7 @@ struct
         | _ => NONE
       fun block (i, b as {instrs, transfer = t, ...} : L.block) =
         let
+          val () = (lastExtras := []; lastCall := NONE)
           val fused =
             case (t, lastDef instrs) of
               (L.If (v, _, _), SOME (x, L.Prim (p, [a, b]))) =>

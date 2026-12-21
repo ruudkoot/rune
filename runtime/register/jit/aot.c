@@ -13,13 +13,16 @@
    the .rbc, hashed). Every function the image has is its code from then
    on, at tier 3: the interpreter and tier 2 call it as they call tier 2's
    code (its arguments in the frame's first slots, at the code's start);
-   its own calls to its own functions pass them in registers (D29 B). A
+   its own calls to its own functions pass them in registers (D29 B), and
+   the results past the first too, where every caller is its own (the
+   image's flag 1; the return barrier keeps them, masm.c). A
    function the image lacks -- one the back end refused -- stays with the
    JIT. Included by jit.c on x86-64 alone. */
 #include "register/jit/compile.h"
 #include "register/jit/native_layout.h"
 #include "register/live.h"
 #include "sys/sys.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -141,6 +144,19 @@ static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
     if (strcmp(name, "apply") == 0) { uint64_t (*f)(VM *, int64_t, int64_t) = nat_h_apply; FN(f); }
     if (strcmp(name, "mkreal") == 0) { Value (*f)(VM *, uint64_t) = nat_h_mkreal; FN(f); }
     if (strcmp(name, "poll") == 0) { const void *(*f)(VM *, int64_t) = nat_h_poll; FN(f); }
+    /* a function of the C library on reals, called with its arguments in
+       xmm0 and xmm1 and nothing of the VM (the VM in rdi, which it does not
+       read): all the primitive does (prims.c, p_real_sin and the others) */
+    static const struct { const char *name; double (*f1)(double); double (*f2)(double, double); } libm[] = {
+        { "exp", exp, NULL }, { "log", log, NULL }, { "sin", sin, NULL }, { "cos", cos, NULL }, { "tan", tan, NULL },
+        { "atan", atan, NULL }, { "sinh", sinh, NULL }, { "cosh", cosh, NULL }, { "tanh", tanh, NULL },
+        { "atan2", NULL, atan2 }, { "pow", NULL, pow },
+    };
+    for (size_t i = 0; i < sizeof libm / sizeof libm[0]; i++)
+        if (strcmp(name, libm[i].name) == 0) {
+            if (libm[i].f1) { double (*f)(double) = libm[i].f1; FN(f); }
+            double (*f)(double, double) = libm[i].f2; FN(f);
+        }
     if (strcmp(name, "leave") == 0) return (uint64_t)(uintptr_t)jit->leave_at;
     if (strcmp(name, "fillfrom") == 0) return (uint64_t)(uintptr_t)&jit->fill_from;
     if (name[0] == 'P') {
@@ -213,6 +229,7 @@ void nat_load(VM *vm, JitProgram *jit) {
     if (!rbc || rd32(f + 16) != (uint32_t)rlen || rd32(f + 12) != nat_hash(rbc, rlen)) nat_refuse(path, "made of another program");
     free(rbc);
     uint32_t nprog = rd32(f + 20), nnat = rd32(f + 24), ncode = rd32(f + 28), nhelp = rd32(f + 32), nreal = rd32(f + 36);
+    uint32_t flags = rd32(f + 40);
     /* the loader appends its apply functions after the program's own */
     if (nprog > vm->prog.nfuncs) nat_refuse(path, "of a program of more functions");
     if (JIT_CALLS_RET(vm)) nat_refuse(path, "not under --jit-returns=call");
@@ -255,18 +272,32 @@ void nat_load(VM *vm, JitProgram *jit) {
     sys_code_flush(at, ncode);
     jit->code_used += size;
     p = funcs;
-    uint32_t fn0_locals = vm->prog.funcs[0].nlocals, skipped = 0;
+    uint32_t skipped = 0;
     for (uint32_t i = 0; i < nnat; i++) {
         uint32_t fid = rd32(p), start = rd32(p + 4), fsize = rd32(p + 8), frame = rd32(p + 16);
         uint32_t need = rd32(p + 20), nlands = rd32(p + 24);
         const uint8_t *lp = p + 28;
         p += 28 + 16 * (size_t)nlands;
         if (fid >= nprog || start > ncode || fsize > ncode - start) nat_refuse(path, "a function out of range");
-        /* the top level (function 0): the interpreter runs it from the start (vm_frame_top_level), never through
-           its entry, with the bytecode's frame; a larger native frame would break the walk of its callees' frames */
-        if (fid == 0 && frame > fn0_locals) { skipped++; continue; }
         CodeObject *co = &jit->codes[fid];
         Function *fn = &vm->prog.funcs[fid];
+        /* the top level (function 0), whose frame vm_frame_top_level made
+           before the image was loaded: entered at its start, where the
+           interpreter would begin it (vm_loop's look for code at the pc it
+           is handed), with its frame grown to the native code's, the new
+           slots unit. Anywhere else -- the program begun -- it stays the
+           interpreter's. */
+        int top = 0;
+        if (fid == 0) {
+            if (vm->func == 0 && vm->fp == REG_HEADER && vm->pc == fn->code_offset && vm->sp == REG_HEADER + fn->nlocals) {
+                if (frame > fn->nlocals) {
+                    vm_grow_stack(vm, (size_t)REG_HEADER + frame + 1);
+                    for (uint32_t k = fn->nlocals; k < frame; k++) vm->stack[REG_HEADER + k] = mk_unit();
+                    vm->sp = REG_HEADER + frame;
+                }
+                top = 1;
+            } else { skipped++; continue; }
+        }
         free(co->land_offs); free(co->land_pcs);
         co->land_offs = malloc((nlands ? nlands : 1) * sizeof *co->land_offs);
         co->land_pcs = malloc((nlands ? nlands : 1) * sizeof *co->land_pcs);
@@ -279,7 +310,17 @@ void nat_load(VM *vm, JitProgram *jit) {
             masks[k] = rd64(lp + 16 * k + 8);
         }
         co->nlands = nlands;
+        free(co->osr_pcs); free(co->osr_offs);
+        co->osr_pcs = NULL; co->osr_offs = NULL;
         co->nosr = 0;
+        if (top) {
+            co->osr_pcs = malloc(sizeof *co->osr_pcs);
+            co->osr_offs = malloc(sizeof *co->osr_offs);
+            if (!co->osr_pcs || !co->osr_offs) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
+            co->osr_pcs[0] = fn->code_offset;
+            co->osr_offs[0] = 0;
+            co->nosr = 1;
+        }
         co->reg_entry = -1;
         co->nparams = 0;
         co->tier = 3;
@@ -298,12 +339,20 @@ void nat_load(VM *vm, JitProgram *jit) {
             }
             fn->nlocals = frame;
         }
+        /* nothing for a call to fill: native code reads no slot of its
+           frame it has not written (and the collector finds each slot a
+           value: the stack's clean part, and a dead one made unit) */
+        if (jit->fill_from) jit->fill_from[fid] = fn->nlocals;
         reg_frame_live_set(vm, fid, nlands, pcs, masks);
         free(pcs); free(masks);
         if (vm->jit.perf_map) jit_perf_map(vm, jit, fid);
     }
+    /* flag 1: some functions give results past the first in registers to
+       their callers' native code (D29 B), which a frame the interpreter
+       began would not read: refused where the program has begun */
+    if (skipped && (flags & 1)) nat_refuse(path, "results in registers, and the program begun");
     if (getenv("RUNE_NATIVE_STATS"))
         fprintf(stderr, "runevm: %s: %u functions, %u bytes of code%s\n", path, nnat - skipped, ncode,
-                skipped ? " (not the top level: its frame)" : "");
+                skipped ? " (not the top level: begun)" : "");
     free(f);
 }

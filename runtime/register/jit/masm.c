@@ -2106,11 +2106,16 @@ void ms_emit_barrier(Asm *a, int win, MsHelper helper) {
     memset(&m, 0, sizeof m);
     m.a = *a; m.win = win; m.nfields = UINT32_MAX;
     as_st64(&m.a, VMR, OFF(ret_value), R_S0);   /* the value, kept across the call */
+    /* and the results past it that native code returns in registers
+       between its own functions (lib/native, D29 B: on x86-64 rdx, rcx, r8
+       and r9), kept on the machine stack: no collection comes between */
+    as_push(&m.a, R_S2); as_push(&m.a, R_S1); as_push(&m.a, R_S3); as_push(&m.a, R_S4);
     as_mov_rr(&m.a, ms_arg(&m, 1), BASER);      /* the frame that returns */
     ms_call(&m, helper);
-    as_mov_rr(&m.a, R_S1, R_S0);
+    as_mov_rr(&m.a, R_S6, R_S0);
+    as_pop(&m.a, R_S4); as_pop(&m.a, R_S3); as_pop(&m.a, R_S1); as_pop(&m.a, R_S2);
     as_ld64(&m.a, R_S0, VMR, OFF(ret_value));
-    as_jmp_r(&m.a, R_S1);
+    as_jmp_r(&m.a, R_S6);
     *a = m.a;
 }
 void ms_emit_select(Asm *a, int win, MsHelper helper) {

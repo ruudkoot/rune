@@ -50,6 +50,79 @@ struct
     end
   and keyOf (f, line, col, i) = String.concatWith ":" (List.map Int.toString [f, line, col, i])
 
+  (* Results in registers (D29 B): a function whose callers read places
+     of the return area past its first result (Extra) gives the first four
+     in registers (NativeTarget.resultRegs) where every function that its
+     return can reach is native code -- its callers' code reads them --
+     and the area otherwise, as tier 2 and the interpreter read it. A
+     return reaches the callers of a function through its tail calls, and
+     through a return that passes on what the block's last call filled
+     (LowLint.results): the functions so joined are a group, which gives
+     its places one way, as many as any of its returns fills or any of its
+     callers reads. A group with a tail call through a closure keeps the
+     area: what its callee leaves in the registers is no value. *)
+  type groups = {calls : (int * int) list, rootOf : int -> int, width : int array, closureTail : bool array,
+                 members : int list array, callers : int list array}
+  fun resultGroups (low : L.program) : groups =
+    let
+      val nf = 1 + List.foldl (fn (f : L.func, m) => Int.max (m, #id f)) 0 low
+      val parent = Array.tabulate (nf, fn i => i)
+      fun find i = let val p = Array.sub (parent, i)
+                   in if p = i then i else let val r = find p in Array.update (parent, i, r); r end end
+      fun union (a, b) = if a >= nf orelse b >= nf then ()
+                         else let val ra = find a val rb = find b in if ra = rb then () else Array.update (parent, ra, rb) end
+      val width = Array.array (nf, 0)
+      val ctail = Array.array (nf, false)
+      val calls = ref []
+      fun widen (g, k) = if g < nf andalso k > Array.sub (width, g) then Array.update (width, g, k) else ()
+      fun func ({id, blocks, ...} : L.func) =
+        List.app (fn ({instrs, transfer, ...} : L.block) =>
+          let
+            (* the call the Extras read after, and the block's last call *)
+            fun scan ([], _, last) = last
+              | scan (i :: rest, after, last) =
+                  case i of
+                    L.At _ => scan (rest, after, last)
+                  | L.Def (x, L.CallK (g, _)) => (calls := (id, g) :: !calls; scan (rest, SOME g, SOME (x, g)))
+                  | L.Def (_, L.Extra k) => ((case after of SOME g => widen (g, k) | NONE => ()); scan (rest, after, last))
+                  | L.Def (_, L.Call _) => scan (rest, NONE, NONE)
+                  | L.Def (_, L.CallN _) => scan (rest, NONE, NONE)
+                  | _ => scan (rest, NONE, last)
+            val last = scan (instrs, NONE, NONE)
+          in
+            case transfer of
+              L.Return v => (case last of SOME (x, g) => if x = v then union (id, g) else () | NONE => ())
+            | L.ReturnN vs => widen (id, List.length vs - 1)
+            | L.TailCallK (g, _) => if g = id then () else union (id, g)
+            | L.TailCall _ => Array.update (ctail, id, true)
+            | L.TailCallN _ => Array.update (ctail, id, true)
+            | _ => ()
+          end) blocks
+      val () = List.app func low
+      val gw = Array.array (nf, 0) val gct = Array.array (nf, false)
+      val mem = Array.array (nf, []) val cal = Array.array (nf, [])
+      val () = Array.appi (fn (i, _) =>
+                             let val r = find i
+                             in Array.update (gw, r, Int.max (Array.sub (gw, r), Array.sub (width, i)));
+                                if Array.sub (ctail, i) then Array.update (gct, r, true) else ();
+                                Array.update (mem, r, i :: Array.sub (mem, r))
+                             end) parent
+      val () = List.app (fn (c, g) => if g < nf then let val r = find g in Array.update (cal, r, c :: Array.sub (cal, r)) end
+                                      else ()) (!calls)
+    in {calls = !calls, rootOf = find, width = gw, closureTail = gct, members = mem, callers = cal} end
+  (* each function's places in registers, where isNative says which are native code *)
+  fun resultRegsOf ({rootOf, width, closureTail, members, callers, ...} : groups, isNative : int -> bool) : int array =
+    let
+      val nf = Array.length width
+      val ok = Array.tabulate (nf, fn r =>
+                 rootOf r = r andalso Array.sub (width, r) > 0 andalso not (Array.sub (closureTail, r))
+                 andalso List.all isNative (Array.sub (members, r)) andalso List.all isNative (Array.sub (callers, r)))
+    in
+      Array.tabulate (nf, fn g => let val r = rootOf g
+                                  in if Array.sub (ok, r) then Int.min (Array.sub (width, r), NativeTarget.maxResultRegs) else 0 end)
+    end
+  val resultRegsA : int array ref = ref (Array.array (0, 0))
+
   fun progInfoOf (low : L.program, code : Code.program) : progInfo =
     let
       val arities = List.foldl (fn (f : L.func, m) => IntMap.insert (m, #id f, List.length (#params f))) IntMap.empty low
@@ -81,6 +154,7 @@ struct
        primIx = Code.primIdx,
        bcLocals = fn g => case IntMap.find (locals, g) of SOME n => n | NONE => unsup "a function with no code",
        codeRange = fn g => case IntMap.find (ranges, g) of SOME r => r | NONE => unsup "a function with no code",
+       resultRegs = fn g => if g >= 0 andalso g < Array.length (!resultRegsA) then Array.sub (!resultRegsA, g) else 0,
        pcRegions = fn (g, po) =>
                      case (po, IntMap.find (regions, g)) of
                        (SOME p, SOME m) => (case posKey p of
@@ -121,23 +195,32 @@ struct
           [SOME lo, SOME hi] => (fn g => lo <= g andalso g <= hi)
         | _ => raise Error.Bug ("RUNE_NATIVE_ONLY is LO-HI, odd or even, not " ^ s)
 
+  (* the instructions each phase took (Pass.instructions, where the
+     process counts them), for RUNE_NATIVE_STATS: selection, allocation,
+     the allocation's check, emission, the verifier and the image's layout *)
+  val phases = Array.array (6, 0)
+  fun phase (k, th) =
+    let val i0 = !Pass.instructions ()
+        val r = th ()
+    in Array.update (phases, k, Array.sub (phases, k) + (!Pass.instructions () - i0)); r end
+
   (* a function selected and allocated, with the vregs' state its emission reads *)
   type made = {fid : int, alloc : NativeAlloc.alloc, nblocks : int, lowOps : int, positions : L.pos option vector,
-               vstate : cls array * int array * bool array * int}
+               vstate : cls array * int array * bool array * int, handlers : int list, nparams : int}
 
   fun compileFunc (level, info, f : L.func) : made option =
     (resetV ();
      let
-       val {items, positions, handlers, nblocks} = NativeSelect.selectFunc (info, f)
-       val a = NativeAlloc.allocate (items, handlers, List.length (#params f))
+       val {items, positions, handlers, nblocks} = phase (0, fn () => NativeSelect.selectFunc (info, f))
+       val a = phase (1, fn () => NativeAlloc.allocate (items, handlers, List.length (#params f)))
        (* the frame emitFunc makes: refused here, before the check and the emission *)
        val () = if Int.max (Int.max (#nslots a, #bcLocals info (#id f)), 1) > NativeTarget.maxFrame
-                then unsup "a frame of more than 200 slots" else ()
-       val () = Pass.checkAt ("native", 2)
+                then unsup ("a frame of more than " ^ Int.toString NativeTarget.maxFrame ^ " slots") else ()
+       val () = phase (2, fn () => Pass.checkAt ("native", 2)
                   (fn a => NativeAlloc.check (a, handlers)
-                           handle NativeAlloc.CheckFailed m => raise Error.Bug ("the allocation of " ^ #name f ^ ": " ^ m)) a
+                           handle NativeAlloc.CheckFailed m => raise Error.Bug ("the allocation of " ^ #name f ^ ": " ^ m)) a)
      in SOME {fid = #id f, alloc = a, nblocks = nblocks, lowOps = lowOpsOf f, positions = positions,
-              vstate = (!clsA, !originA, !tempA, !nv)} end)
+              vstate = (!clsA, !originA, !tempA, !nv), handlers = handlers, nparams = List.length (#params f)} end)
     handle Unsupported s => (note (level, f, s); NONE)
          | X64.Encode s => (note (level, f, "encode: " ^ s); NONE)
 
@@ -191,13 +274,59 @@ struct
       else
         let
           val info = progInfoOf (low, code)
-          val () = reasons := []
+          val () = (reasons := []; Array.modify (fn _ => 0) phases)
           val byId = List.foldl (fn (f : L.func, m) => IntMap.insert (m, #id f, f)) IntMap.empty low
           val only = onlyOf ()
+          val groups = resultGroups low
+          val () = resultRegsA := resultRegsOf (groups, only)
           val mades = List.mapPartial (fn f => if only (#id f) then compileFunc (level, info, f)
                                                else (note (level, f, "left out by RUNE_NATIVE_ONLY"); NONE)) low
-          val outs = emitAll (level, info, mades, byId)
-          val {code = bytes, placed, helpers, reals} = NativeEmit.layout (List.map #2 outs)
+          (* the results in registers as the functions made say: where a
+             function of a group was not made, the group's functions and
+             their callers made again with the area, until none changes --
+             before the emission, then after it as the functions emitted say *)
+          val order = List.foldl (fn (f : L.func, (k, s)) => (k + 1, IntMap.insert (s, #id f, k))) (0, IntMap.empty) low
+          fun rank (m : made) = valOf (IntMap.find (#2 order, #fid m))
+          fun setOf fids = List.foldl (fn (g, s) => IntMap.insert (s, g, ())) IntMap.empty fids
+          fun inSet s g = isSome (IntMap.find (s, g))
+          fun changedOf rr' =
+            Array.foldli (fn (g, k, s) => if k <> Array.sub (!resultRegsA, g) then IntMap.insert (s, g, ()) else s) IntMap.empty rr'
+          (* the functions of the groups that changed, and their callers *)
+          fun againOf changed =
+            List.foldl (fn ((c, g), s) => if inSet changed g then IntMap.insert (s, c, ()) else s) changed (#calls groups)
+          fun redo (ms : made list, again) =
+            msort (fn (a, b) => rank a < rank b)
+                  (List.filter (fn m => not (inSet again (#fid m))) ms
+                   @ List.mapPartial (fn m => if inSet again (#fid m)
+                                              then compileFunc (level, info, valOf (IntMap.find (byId, #fid m))) else NONE) ms)
+          fun settleMade (ms : made list) =
+            let val rr' = resultRegsOf (groups, inSet (setOf (List.map #fid ms)))
+                val changed = changedOf rr'
+            in if IntMap.isEmpty changed then ms else (resultRegsA := rr'; settleMade (redo (ms, againOf changed))) end
+          fun settle (ms : made list) =
+            let
+              val outs = phase (3, fn () => emitAll (level, info, ms, byId))
+              val emitted = setOf (List.map (fn (m : made, _) => #fid m) outs)
+              val rr' = resultRegsOf (groups, inSet emitted)
+              val changed = changedOf rr'
+            in
+              if IntMap.isEmpty changed then outs
+              else
+                (* those emitted, and those that failed for these groups alone, made again *)
+                let val again = againOf changed
+                in
+                  resultRegsA := rr';
+                  settle (settleMade (redo (List.filter (fn m => inSet emitted (#fid m) orelse inSet again (#fid m)) ms, again)))
+                end
+            end
+          val outs = settle (settleMade mades)
+          (* the verifier (D9), from level 2 of the lint *)
+          val () = phase (4, fn () => Pass.checkAt ("nativeverify", 2)
+                     (List.app (fn (m : made, out) =>
+                                  NativeVerify.func {name = #name (valOf (IntMap.find (byId, #fid m))), items = #items (#alloc m),
+                                                     nslots = #nslots (#alloc m), handlers = #handlers m, nparams = #nparams m,
+                                                     codeRange = #codeRange info (#fid m), out = out})) outs)
+          val {code = bytes, placed, helpers, reals} = phase (5, fn () => NativeEmit.layout (List.map #2 outs))
           val fs = List.map (fn (start, {fid, code = c, regEntry, frame, need, lands, ...} : NativeEmit.fnOut) =>
                                {id = fid, start = start, size = Word8Vector.length c, regEntry = regEntry, frame = frame,
                                 need = need, landings = lands}) placed
@@ -211,13 +340,24 @@ struct
                   "native: " ^ Int.toString (List.length outs) ^ " of " ^ Int.toString (List.length low) ^ " functions, "
                   ^ Int.toString ops ^ " of " ^ Int.toString all ^ " Low operations, "
                   ^ Int.toString (Word8Vector.length bytes) ^ " bytes\n");
+                if !Pass.instructions () >= 0 then
+                  TextIO.output (TextIO.stdErr,
+                    "native: instructions: "
+                    ^ String.concatWith ", " (ListPair.map (fn (w, k) => w ^ " " ^ Int.toString (Array.sub (phases, k)))
+                                                           (["select", "allocate", "check", "emit", "verify", "layout"],
+                                                            List.tabulate (6, fn k => k))) ^ "\n")
+                else ();
                 List.app (fn (r, k) => TextIO.output (TextIO.stdErr, "native:   " ^ Int.toString k ^ " " ^ r ^ "\n"))
                          (msort (fn ((_, a), (_, b)) => a > b) (!reasons))
               end
             else ()
+          (* flag 1: results in registers, which no frame begun in the interpreter reads *)
+          val inRegs = List.exists (fn (m : made, _) => #resultRegs info (#fid m) > 0) outs
+          val image = {layoutKey = NativeLayout.layoutKey, programHash = 0, programSize = 0, nprog = nprog, funcs = fs,
+                       code = bytes, helpers = helpers, reals = reals, flags = if inRegs then 1 else 0}
         in
-          SOME {layoutKey = NativeLayout.layoutKey, programHash = 0, programSize = 0, nprog = nprog, funcs = fs,
-                code = bytes, helpers = helpers, reals = reals, flags = 0}
+          Pass.checkAt ("nativeverify", 2) NativeVerify.image image;
+          SOME image
         end
     end
 

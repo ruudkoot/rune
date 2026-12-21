@@ -22,6 +22,10 @@ real constants the loader fills, named by the hash of the program's file and
 the key of the layout it was made for.
 
 The back end itself, from Low to the image, is the compiler's
-(`backend/backend.build`, which `rune.build` uses): selection over virtual
-registers, a linear-scan allocation checked from level 2 of the lint, and the
-emission.
+(`backend/backend.build`, which `rune.build` uses, M14): selection over virtual
+registers, a linear-scan allocation checked from level 2 of the lint, the
+emission, and from that level the verifier, which holds each function's code to
+its frame's layout, its labels and the slots live at its landings and syncs.
+Its known calls pass arguments in registers, and results past the first where
+every caller of a function is native code; its compile cost per Low operation
+of the compiler compiled whole at -O1 is within the roadmap's budget (D24).

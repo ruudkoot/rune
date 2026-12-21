@@ -61,8 +61,10 @@ struct
   (* What an item's code is given: r, a used vreg's register; d, a defined
      one's (a spill may give the two sides of one vreg two temporaries); seq,
      the function's buffer for NativeAsm and NativeSequences; and the
-     emitter's services. Block labels are the blocks' numbers, the others
-     lab's. *)
+     emitter's services: slow, a slow path's label, its code after the
+     function's items; shared, the label of a block of code the function's
+     slow paths share, by its key, made once. Block labels are the blocks'
+     numbers, the others lab's. *)
   datatype env = Env of {
       seq : unit -> NativeAsm.t,
       r : int -> int,
@@ -78,6 +80,7 @@ struct
       frame : int,
       fid : int,
       slow : (unit -> unit) -> int,
+      shared : string * (unit -> unit) -> int,
       safe : {pre : int -> unit, pushed : int, helper : string, sync : bool, also : int list,
               post : int -> unit} -> unit,
       real : int * int -> unit,
@@ -157,8 +160,12 @@ struct
      past its last) and in it the code of a position (pcRegions: each run of
      pcs the line table gives that position, first and one past the last),
      whose pcs native code gives its frames, so that a trace names the lines
-     the bytecode's would *)
+     the bytecode's would; and how many of the places of the return area a
+     function's results fill go in registers (resultRegs, 0 to
+     NativeTarget.maxResultRegs: those of calls between native code only,
+     D29 B) *)
   type progInfo = {arity : int -> int option, globalIx : int -> int, constIx : Literal.const -> int option,
                    primIx : string -> int, bcLocals : int -> int,
-                   codeRange : int -> int * int, pcRegions : int * Low.pos option -> (int * int) list}
+                   codeRange : int -> int * int, pcRegions : int * Low.pos option -> (int * int) list,
+                   resultRegs : int -> int}
 end

@@ -574,7 +574,7 @@
      "kind": "type",
      "name": "image",
      "spec": "type image = {layoutKey : int, programHash : int, programSize : int, nprog : int, funcs : func list,\n              code : Word8Vector.vector, helpers : (int * string) list, reals : (int * int) list, flags : int}",
-     "doc": "An image: the native code of a program's functions.\n\nThe layout it is made for (`NativeLayout.layoutKey`), the program's\nfile it goes with (its hash, `hash`, and its size), the program's\nfunctions, the functions it has, the code, the slots of the helpers to\nfill (offset and name) and those of the real constants (offset and the\nconstant's index in the program's table), and flags.\n\n",
+     "doc": "An image: the native code of a program's functions.\n\nThe layout it is made for (`NativeLayout.layoutKey`), the program's\nfile it goes with (its hash, `hash`, and its size), the program's\nfunctions, the functions it has, the code, the slots of the helpers to\nfill (offset and name) and those of the real constants (offset and the\nconstant's index in the program's table), and flags: 1 where some\nfunction gives results past its first in registers to its callers'\nnative code, which the loader refuses where the program has begun in\nthe interpreter.\n\n",
      "page": "sig/NATIVE_IMAGE.md#type-image"
     },
     {
