@@ -1,0 +1,56 @@
+# structure TopoJson
+
+[Geospatial Format Codecs](../README.md) &rsaquo; Geospatial and GIS &rsaquo; [Structures](../structures.md) &rsaquo; **TopoJson**
+
+|  |  |
+| --- | --- |
+| Signature | [`TOPO_JSON`](../sig/TOPO_JSON.md) |
+| Status | required |
+| Members | 25 |
+| Tests | not listed |
+| Source | [lib/gis/io/topojson.sml](../../../../lib/gis/io/topojson.sml) |
+
+## Synopsis
+
+```sml
+structure TopoJson :> TOPO_JSON
+```
+
+TopoJSON v1 parser, serializer, quantizer, shared-arc topology builder,
+and client topology operations ([`neighbors`](../sig/TOPO_JSON.md#val-neighbors), [`merge`](../sig/TOPO_JSON.md#val-merge), [`mesh`](../sig/TOPO_JSON.md#val-mesh)).
+
+## Members
+
+What each means is on [`TOPO_JSON`](../sig/TOPO_JSON.md); the types are this structure's own.
+
+|  | Member | Is |
+| --- | --- | --- |
+| type | [`build_options`](../sig/TOPO_JSON.md#type-build_options) | `{limits : {maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int}, quantize : int option}` |
+| datatype | [`geom_data`](../sig/TOPO_JSON.md#type-geom_data) | `NullGeom` &#124; `Point` &#124; `MultiPoint` &#124; `LineString` &#124; `MultiLineString` &#124; `Polygon` &#124; `MultiPolygon` &#124; `GeometryCollection` |
+| datatype | [`geom_obj`](../sig/TOPO_JSON.md#type-geom_obj) | `GeomObj` |
+| type | [`topology`](../sig/TOPO_JSON.md#type-topology) | `{arcs : {m : real option, x : real, y : real, z : real option} vector vector, bbox : {maxX : real, maxY : real, minX : real, minY : real} option, foreign : (string * Json.value) list, objects : (string * geom_obj) list, transform : transform option}` |
+| type | [`transform`](../sig/TOPO_JSON.md#type-transform) | `{scale : real * real, translate : real * real}` |
+| val | [`decode`](../sig/TOPO_JSON.md#val-decode) | `string -> topology` |
+| val | [`decodeWith`](../sig/TOPO_JSON.md#val-decodewith) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> string -> topology` |
+| val | [`defaultBuildOptions`](../sig/TOPO_JSON.md#val-defaultbuildoptions) | `build_options` |
+| val | [`encode`](../sig/TOPO_JSON.md#val-encode) | `topology -> string` |
+| val | [`encodePretty`](../sig/TOPO_JSON.md#val-encodepretty) | `int -> topology -> string` |
+| val | [`fromFeatures`](../sig/TOPO_JSON.md#val-fromfeatures) | `string -> {bbox : {maxX : real, maxY : real, minX : real, minY : real} option, foreign : (string * Json.value) list, geometry : {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option} option, id : GeoJson.feature_id option, properties : (string * Json.value) list} list -> topology` |
+| val | [`fromFeaturesWith`](../sig/TOPO_JSON.md#val-fromfeatureswith) | `build_options -> string -> {bbox : {maxX : real, maxY : real, minX : real, minY : real} option, foreign : (string * Json.value) list, geometry : {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option} option, id : GeoJson.feature_id option, properties : (string * Json.value) list} list -> topology` |
+| val | [`fromGeoJson`](../sig/TOPO_JSON.md#val-fromgeojson) | `(string * GeoJson.object) list -> topology` |
+| val | [`fromGeoJsonWith`](../sig/TOPO_JSON.md#val-fromgeojsonwith) | `build_options -> (string * GeoJson.object) list -> topology` |
+| val | [`fromJson`](../sig/TOPO_JSON.md#val-fromjson) | `{maxBufferSegments : int, maxCoords : int, maxGridCells : int, maxInputBytes : int, maxNestingDepth : int, maxOverlayNodes : int, maxParts : int, maxRings : int} -> Json.value -> topology` |
+| val | [`merge`](../sig/TOPO_JSON.md#val-merge) | `topology * geom_obj list -> {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}` |
+| val | [`mesh`](../sig/TOPO_JSON.md#val-mesh) | `topology * geom_obj -> {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}` |
+| val | [`meshExterior`](../sig/TOPO_JSON.md#val-meshexterior) | `topology * geom_obj -> {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}` |
+| val | [`meshFilter`](../sig/TOPO_JSON.md#val-meshfilter) | `({a : geom_obj, b : geom_obj, same : bool} -> bool) -> topology * geom_obj -> {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}` |
+| val | [`meshInterior`](../sig/TOPO_JSON.md#val-meshinterior) | `topology * geom_obj -> {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}` |
+| val | [`neighbors`](../sig/TOPO_JSON.md#val-neighbors) | `topology * geom_obj list -> int list list` |
+| val | [`objectToGeoGeom`](../sig/TOPO_JSON.md#val-objecttogeogeom) | `topology * geom_obj -> {dim : GeoGeom.dim, geom : GeoGeom.geom, srid : int option}` |
+| val | [`toGeoJson`](../sig/TOPO_JSON.md#val-togeojson) | `topology * string -> GeoJson.object` |
+| val | [`toJson`](../sig/TOPO_JSON.md#val-tojson) | `topology -> Json.value` |
+| val | [`unquantizedBuildOptions`](../sig/TOPO_JSON.md#val-unquantizedbuildoptions) | `build_options` |
+
+---
+
+<sub>Generated by runedoc from lib/gis/io/topojson.sml; do not edit.</sub>

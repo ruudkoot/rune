@@ -1655,4 +1655,2294 @@ struct
             end
         end
     end
+
+  (* ---- Types for planar polygons, intersections, simplification, and bounding shapes ---- *)
+
+  type polygon_with_holes = {
+    exterior : Geom2d.point vector,
+    holes : Geom2d.point vector vector
+  }
+
+  datatype pip_result = Inside | Boundary | Outside
+
+  type segment = Geom2d.point * Geom2d.point
+
+  type seg_intersection = {
+    point : Geom2d.point,
+    segA : int,
+    segB : int,
+    proper : bool
+  }
+
+  (* ---- Exact point-on-segment and point-in-polygon with holes ---- *)
+
+  fun pointOnSeg (p : Geom2d.point, a : Geom2d.point, b : Geom2d.point) : bool =
+    if samePt (p, a) orelse samePt (p, b) then true
+    else
+      #x p >= Real.min (#x a, #x b) andalso #x p <= Real.max (#x a, #x b)
+      andalso #y p >= Real.min (#y a, #y b) andalso #y p <= Real.max (#y a, #y b)
+      andalso Real.== (orient2d (a, b, p), 0.0)
+
+  fun ringPip (ring : Geom2d.point vector, q : Geom2d.point) : pip_result =
+    let
+      val n = Vector.length ring
+    in
+      if n = 0 orelse not (Geom2d.isFinitePoint q) then Outside
+      else if n = 1 then
+        if samePt (q, Vector.sub (ring, 0)) then Boundary else Outside
+      else if n = 2 then
+        if pointOnSeg (q, Vector.sub (ring, 0), Vector.sub (ring, 1)) then Boundary else Outside
+      else
+        let
+          val qy = #y q
+          fun loop (i, wn) =
+            if i >= n then
+              if wn <> 0 then Inside else Outside
+            else
+              let
+                val a = Vector.sub (ring, i)
+                val b = Vector.sub (ring, (i + 1) mod n)
+              in
+                if pointOnSeg (q, a, b) then Boundary
+                else if #y a <= qy then
+                  if #y b > qy andalso orient2d (a, b, q) > 0.0 then
+                    loop (i + 1, wn + 1)
+                  else loop (i + 1, wn)
+                else
+                  if #y b <= qy andalso orient2d (a, b, q) < 0.0 then
+                    loop (i + 1, wn - 1)
+                  else loop (i + 1, wn)
+              end
+        in
+          loop (0, 0)
+        end
+    end
+
+  fun pointInPolygonWithHoles ({exterior, holes} : polygon_with_holes, q : Geom2d.point) : pip_result =
+    case ringPip (exterior, q) of
+      Outside => Outside
+    | Boundary => Boundary
+    | Inside =>
+        let
+          val nh = Vector.length holes
+          fun checkHoles i =
+            if i >= nh then Inside
+            else
+              case ringPip (Vector.sub (holes, i), q) of
+                Boundary => Boundary
+              | Inside => Outside
+              | Outside => checkHoles (i + 1)
+        in
+          checkHoles 0
+        end
+
+  (* ---- Polyline simplification (Douglas-Peucker & Visvalingam-Whyatt) ---- *)
+
+  fun simplifyDouglasPeucker (tol : real, pts : Geom2d.point vector) : Geom2d.point vector =
+    if not (Real.isFinite tol) orelse tol < 0.0 then raise Domain
+    else
+      let
+        val n = Vector.length pts
+      in
+        if n < 2 then pts
+        else if n = 2 then pts
+        else
+          let
+            val tolSq = tol * tol
+            val keep = Array.array (n, false)
+            val () = Array.update (keep, 0, true)
+            val () = Array.update (keep, n - 1, true)
+            fun recurse (lo, hi) =
+              if hi - lo <= 1 then ()
+              else
+                let
+                  val a = Vector.sub (pts, lo)
+                  val b = Vector.sub (pts, hi)
+                  fun scan (i, bestIdx, bestDSq) =
+                    if i >= hi then (bestIdx, bestDSq)
+                    else
+                      let val dSq = Geom2d.pointToSegDistSq (Vector.sub (pts, i), a, b)
+                      in
+                        if dSq > bestDSq then scan (i + 1, i, dSq)
+                        else scan (i + 1, bestIdx, bestDSq)
+                      end
+                  val (bestIdx, bestDSq) = scan (lo + 1, ~1, ~1.0)
+                in
+                  if bestIdx >= 0 andalso bestDSq > tolSq then
+                    (Array.update (keep, bestIdx, true);
+                     recurse (lo, bestIdx);
+                     recurse (bestIdx, hi))
+                  else ()
+                end
+            val () = recurse (0, n - 1)
+            fun collect (i, acc) =
+              if i < 0 then Vector.fromList acc
+              else if Array.sub (keep, i) then collect (i - 1, Vector.sub (pts, i) :: acc)
+              else collect (i - 1, acc)
+          in
+            collect (n - 1, [])
+          end
+      end
+
+  fun simplifyVisvalingam (minArea : real, pts : Geom2d.point vector) : Geom2d.point vector =
+    if not (Real.isFinite minArea) orelse minArea < 0.0 then raise Domain
+    else
+      let
+        val n = Vector.length pts
+      in
+        if n <= 2 then pts
+        else
+          let
+            val prev = Array.tabulate (n, fn i => i - 1)
+            val next = Array.tabulate (n, fn i => if i + 1 < n then i + 1 else ~1)
+            val alive = Array.array (n, true)
+            val version = Array.array (n, 0)
+
+            fun triArea i =
+              let
+                val p = Array.sub (prev, i)
+                val q = Array.sub (next, i)
+              in
+                if p < 0 orelse q < 0 then 0.0
+                else
+                  0.5 * Real.abs (orient2d (Vector.sub (pts, p), Vector.sub (pts, i), Vector.sub (pts, q)))
+              end
+
+            (* Binary min-heap storing (area, ver, idx). *)
+            val hCap = ref (Int.max (16, 4 * n))
+            val hArea = ref (Array.array (!hCap, 0.0))
+            val hVer = ref (Array.array (!hCap, 0))
+            val hIdx = ref (Array.array (!hCap, 0))
+            val hSize = ref 0
+
+            fun ensureCap () =
+              if !hSize < !hCap then ()
+              else
+                let
+                  val oldCap = !hCap
+                  val newCap = oldCap * 2
+                  val na = Array.array (newCap, 0.0)
+                  val nv = Array.array (newCap, 0)
+                  val ni = Array.array (newCap, 0)
+                  fun cp j =
+                    if j >= oldCap then ()
+                    else
+                      (Array.update (na, j, Array.sub (!hArea, j));
+                       Array.update (nv, j, Array.sub (!hVer, j));
+                       Array.update (ni, j, Array.sub (!hIdx, j));
+                       cp (j + 1))
+                in
+                  cp 0;
+                  hCap := newCap;
+                  hArea := na;
+                  hVer := nv;
+                  hIdx := ni
+                end
+
+            fun heapSwap (i, j) =
+              let
+                val a = Array.sub (!hArea, i)
+                val v = Array.sub (!hVer, i)
+                val idx = Array.sub (!hIdx, i)
+              in
+                Array.update (!hArea, i, Array.sub (!hArea, j));
+                Array.update (!hVer, i, Array.sub (!hVer, j));
+                Array.update (!hIdx, i, Array.sub (!hIdx, j));
+                Array.update (!hArea, j, a);
+                Array.update (!hVer, j, v);
+                Array.update (!hIdx, j, idx)
+              end
+
+            fun siftUp i =
+              if i <= 0 then ()
+              else
+                let val p = (i - 1) div 2
+                in
+                  if Array.sub (!hArea, i) < Array.sub (!hArea, p) then
+                    (heapSwap (i, p); siftUp p)
+                  else ()
+                end
+
+            fun siftDown i =
+              let
+                val sz = !hSize
+                val l = 2 * i + 1
+                val r = l + 1
+                val sm1 =
+                  if l < sz andalso Array.sub (!hArea, l) < Array.sub (!hArea, i) then l else i
+                val sm =
+                  if r < sz andalso Array.sub (!hArea, r) < Array.sub (!hArea, sm1) then r else sm1
+              in
+                if sm <> i then (heapSwap (i, sm); siftDown sm) else ()
+              end
+
+            fun push (a, idx) =
+              let
+                val () = ensureCap ()
+                val v = Array.sub (version, idx) + 1
+                val pos = !hSize
+              in
+                Array.update (version, idx, v);
+                Array.update (!hArea, pos, a);
+                Array.update (!hVer, pos, v);
+                Array.update (!hIdx, pos, idx);
+                hSize := pos + 1;
+                siftUp pos
+              end
+
+            fun initPush i =
+              if i >= n - 1 then ()
+              else (push (triArea i, i); initPush (i + 1))
+            val () = initPush 1
+
+            val maxAreaSeen = ref 0.0
+            val remaining = ref n
+
+            fun popLoop () =
+              if !hSize = 0 orelse !remaining <= 2 then ()
+              else
+                let
+                  val a = Array.sub (!hArea, 0)
+                  val v = Array.sub (!hVer, 0)
+                  val idx = Array.sub (!hIdx, 0)
+                  val last = !hSize - 1
+                in
+                  hSize := last;
+                  if last > 0 then (heapSwap (0, last); siftDown 0) else ();
+                  if not (Array.sub (alive, idx)) orelse v <> Array.sub (version, idx) then
+                    popLoop ()
+                  else
+                    let
+                      val effA = Real.max (a, !maxAreaSeen)
+                    in
+                      if effA > minArea then ()
+                      else
+                        let
+                          val p = Array.sub (prev, idx)
+                          val q = Array.sub (next, idx)
+                        in
+                          maxAreaSeen := effA;
+                          Array.update (alive, idx, false);
+                          remaining := !remaining - 1;
+                          if p >= 0 then Array.update (next, p, q) else ();
+                          if q >= 0 then Array.update (prev, q, p) else ();
+                          if p > 0 andalso Array.sub (alive, p) then push (triArea p, p) else ();
+                          if q < n - 1 andalso q >= 0 andalso Array.sub (alive, q) then push (triArea q, q) else ();
+                          popLoop ()
+                        end
+                    end
+                end
+
+            val () = popLoop ()
+            fun collect (i, acc) =
+              if i < 0 then Vector.fromList acc
+              else if Array.sub (alive, i) then collect (i - 1, Vector.sub (pts, i) :: acc)
+              else collect (i - 1, acc)
+          in
+            collect (n - 1, [])
+          end
+      end
+
+  (* ---- Welzl minimum bounding circle (deterministic) ---- *)
+
+  fun minBoundingCircle (rawPts : Geom2d.point vector) : {center : Geom2d.point, radius : real} option =
+    let
+      val ptsVec = dedupPointsKeepFirst rawPts
+      val n = Vector.length ptsVec
+    in
+      if n = 0 then NONE
+      else if n = 1 then SOME {center = Vector.sub (ptsVec, 0), radius = 0.0}
+      else
+        let
+          val arr = Array.tabulate (n, fn i => Vector.sub (ptsVec, i))
+          val st : Word32.word ref = ref 0wx9E3779B9
+          fun shuffle i =
+            if i <= 0 then ()
+            else
+              let
+                val s = Word32.+ (Word32.* (!st, 0wx1664525), 0wx3C6EF35F)
+                val () = st := s
+                val j = Word32.toInt (Word32.mod (Word32.>> (s, 0w8), Word32.fromInt (i + 1)))
+                val tmp = Array.sub (arr, i)
+              in
+                Array.update (arr, i, Array.sub (arr, j));
+                Array.update (arr, j, tmp);
+                shuffle (i - 1)
+              end
+          val () = shuffle (n - 1)
+
+          fun circle1 p = {center = p, radius = 0.0}
+          fun circle2 (a : Geom2d.point, b : Geom2d.point) =
+            let
+              val c = Geom2d.pt (0.5 * (#x a + #x b), 0.5 * (#y a + #y b))
+              val r = 0.5 * Geom2d.dist (a, b)
+            in
+              {center = c, radius = r}
+            end
+          fun inCircleTol ({center, radius}, p) =
+            Geom2d.dist (p, center) <= radius * (1.0 + 1.0e~12) + 1.0e~14
+          fun circle3 (a : Geom2d.point, b : Geom2d.point, c : Geom2d.point) =
+            let
+              val c12 = circle2 (a, b)
+              val c23 = circle2 (b, c)
+              val c13 = circle2 (a, c)
+              val best2 = ref (NONE : {center : Geom2d.point, radius : real} option)
+              fun try2 (circ, pt) =
+                if inCircleTol (circ, pt) then
+                  case !best2 of
+                    NONE => best2 := SOME circ
+                  | SOME cur => if #radius circ < #radius cur then best2 := SOME circ else ()
+                else ()
+              val () = (try2 (c12, c); try2 (c23, a); try2 (c13, b))
+            in
+              case !best2 of
+                SOME circ => circ
+              | NONE =>
+                  let
+                    val cc = circumcenter (a, b, c)
+                    val r = Real.max (Geom2d.dist (cc, a),
+                              Real.max (Geom2d.dist (cc, b), Geom2d.dist (cc, c)))
+                  in
+                    {center = cc, radius = r}
+                  end
+            end
+
+          val circ = ref (circle1 (Array.sub (arr, 0)))
+          fun loopI i =
+            if i >= n then ()
+            else
+              let val pi = Array.sub (arr, i)
+              in
+                if not (inCircleTol (!circ, pi)) then
+                  (circ := circle1 pi;
+                   let
+                     fun loopJ j =
+                       if j >= i then ()
+                       else
+                         let val pj = Array.sub (arr, j)
+                         in
+                           if not (inCircleTol (!circ, pj)) then
+                             (circ := circle2 (pi, pj);
+                              let
+                                fun loopK k =
+                                  if k >= j then ()
+                                  else
+                                    let val pk = Array.sub (arr, k)
+                                    in
+                                      if not (inCircleTol (!circ, pk)) then
+                                        circ := circle3 (pi, pj, pk)
+                                      else ();
+                                      loopK (k + 1)
+                                    end
+                              in
+                                loopK 0
+                              end)
+                           else ();
+                           loopJ (j + 1)
+                         end
+                   in
+                     loopJ 0
+                   end)
+                else ();
+                loopI (i + 1)
+              end
+          val () = loopI 1
+          val center = #center (!circ)
+          val radius = Array.foldl (fn (p, r) => Real.max (r, Geom2d.dist (p, center))) (#radius (!circ)) arr
+        in
+          SOME {center = center, radius = radius}
+        end
+    end
+
+  (* ---- Rotating-calipers minimum oriented bounding box ---- *)
+
+  fun minOrientedBox (rawPts : Geom2d.point vector) =
+    let
+      val hull = convexHull rawPts
+      val m = Vector.length hull
+    in
+      if m = 0 then NONE
+      else if m = 1 then
+        let val p = Vector.sub (hull, 0)
+        in
+          SOME {
+            corners = Vector.fromList [p, p, p, p],
+            center = p,
+            width = 0.0,
+            height = 0.0,
+            angleRad = 0.0,
+            area = 0.0
+          }
+        end
+      else if m = 2 then
+        let
+          val p0 = Vector.sub (hull, 0)
+          val p1 = Vector.sub (hull, 1)
+          val dx = #x p1 - #x p0
+          val dy = #y p1 - #y p0
+          val len = Math.sqrt (dx * dx + dy * dy)
+          val ang = Math.atan2 (dy, dx)
+          val c = Geom2d.pt (0.5 * (#x p0 + #x p1), 0.5 * (#y p0 + #y p1))
+        in
+          SOME {
+            corners = Vector.fromList [p0, p1, p1, p0],
+            center = c,
+            width = len,
+            height = 0.0,
+            angleRad = ang,
+            area = 0.0
+          }
+        end
+      else
+        let
+          fun proj (idx, ux, uy) =
+            let val p = Vector.sub (hull, idx)
+            in #x p * ux + #y p * uy end
+
+          fun scanMax (ux, uy) =
+            let
+              fun go (i, bestI, bestV) =
+                if i >= m then bestI
+                else
+                  let val v = proj (i, ux, uy)
+                  in if v > bestV then go (i + 1, i, v) else go (i + 1, bestI, bestV) end
+            in
+              go (1, 0, proj (0, ux, uy))
+            end
+
+          fun advanceMax (j, ux, uy, steps) =
+            if steps >= m then j
+            else
+              let
+                val jNext = (j + 1) mod m
+                val cur = proj (j, ux, uy)
+                val nxt = proj (jNext, ux, uy)
+              in
+                if nxt >= cur then advanceMax (jNext, ux, uy, steps + 1)
+                else j
+              end
+
+          fun edgeAxes i =
+            let
+              val a = Vector.sub (hull, i)
+              val b = Vector.sub (hull, (i + 1) mod m)
+              val dx = #x b - #x a
+              val dy = #y b - #y a
+              val len = Math.sqrt (dx * dx + dy * dy)
+              val ux = if len > 0.0 then dx / len else 1.0
+              val uy = if len > 0.0 then dy / len else 0.0
+            in
+              (ux, uy, ~uy, ux)
+            end
+
+          val (u0x, u0y, v0x, v0y) = edgeAxes 0
+          val jMaxU0 = scanMax (u0x, u0y)
+          val jMinU0 = scanMax (~u0x, ~u0y)
+          val jMaxV0 = scanMax (v0x, v0y)
+
+          fun buildBox (ux, uy, vx, vy, minU, maxU, minV, maxV) =
+            let
+              val w = Real.max (0.0, maxU - minU)
+              val h = Real.max (0.0, maxV - minV)
+              val area = w * h
+              fun fromUV (pu, pv) = Geom2d.pt (pu * ux + pv * vx, pu * uy + pv * vy)
+              val c0 = fromUV (minU, minV)
+              val c1 = fromUV (maxU, minV)
+              val c2 = fromUV (maxU, maxV)
+              val c3 = fromUV (minU, maxV)
+              val center = fromUV (0.5 * (minU + maxU), 0.5 * (minV + maxV))
+            in
+              {
+                corners = Vector.fromList [c0, c1, c2, c3],
+                center = center,
+                width = w,
+                height = h,
+                angleRad = Math.atan2 (uy, ux),
+                area = area
+              }
+            end
+
+          val minU0 = proj (jMinU0, u0x, u0y)
+          val maxU0 = proj (jMaxU0, u0x, u0y)
+          val minV0 = Real.min (proj (0, v0x, v0y), proj (1 mod m, v0x, v0y))
+          val maxV0 = proj (jMaxV0, v0x, v0y)
+          val best0 = buildBox (u0x, u0y, v0x, v0y, minU0, maxU0, minV0, maxV0)
+
+          fun loop (i, jMaxU, jMinU, jMaxV, best) =
+            if i >= m then best
+            else
+              let
+                val (ux, uy, vx, vy) = edgeAxes i
+                val jMaxU' = advanceMax (jMaxU, ux, uy, 0)
+                val jMinU' = advanceMax (jMinU, ~ux, ~uy, 0)
+                val jMaxV' = advanceMax (jMaxV, vx, vy, 0)
+                val minU = proj (jMinU', ux, uy)
+                val maxU = proj (jMaxU', ux, uy)
+                val minV = Real.min (proj (i, vx, vy), proj ((i + 1) mod m, vx, vy))
+                val maxV = proj (jMaxV', vx, vy)
+                val cand = buildBox (ux, uy, vx, vy, minU, maxU, minV, maxV)
+                val best' = if #area cand < #area best then cand else best
+              in
+                loop (i + 1, jMaxU', jMinU', jMaxV', best')
+              end
+        in
+          SOME (loop (1, jMaxU0, jMinU0, jMaxV0, best0))
+        end
+    end
+
+  (* ---- Bentley-Ottmann O((n + k) log n) segment-intersection sweep ---- *)
+
+  fun pairSegIntersections (idxA : int, (a0, a1) : segment, idxB : int, (b0, b1) : segment) : seg_intersection list =
+    if not (Geom2d.isFinitePoint a0 andalso Geom2d.isFinitePoint a1
+            andalso Geom2d.isFinitePoint b0 andalso Geom2d.isFinitePoint b1) then
+      []
+    else
+      let
+        val minXa = Real.min (#x a0, #x a1)
+        val maxXa = Real.max (#x a0, #x a1)
+        val minYa = Real.min (#y a0, #y a1)
+        val maxYa = Real.max (#y a0, #y a1)
+        val minXb = Real.min (#x b0, #x b1)
+        val maxXb = Real.max (#x b0, #x b1)
+        val minYb = Real.min (#y b0, #y b1)
+        val maxYb = Real.max (#y b0, #y b1)
+      in
+        if maxXa < minXb orelse maxXb < minXa orelse maxYa < minYb orelse maxYb < minYa then
+          []
+        else
+          let
+            val degA = samePt (a0, a1)
+            val degB = samePt (b0, b1)
+          in
+            if degA andalso degB then
+              if samePt (a0, b0) then [{point = a0, segA = idxA, segB = idxB, proper = false}] else []
+            else if degA then
+              if pointOnSeg (a0, b0, b1) then [{point = a0, segA = idxA, segB = idxB, proper = false}] else []
+            else if degB then
+              if pointOnSeg (b0, a0, a1) then [{point = b0, segA = idxA, segB = idxB, proper = false}] else []
+            else
+              let
+                val o1 = orient2d (a0, a1, b0)
+                val o2 = orient2d (a0, a1, b1)
+                val o3 = orient2d (b0, b1, a0)
+                val o4 = orient2d (b0, b1, a1)
+                val opp12 = (o1 > 0.0 andalso o2 < 0.0) orelse (o1 < 0.0 andalso o2 > 0.0)
+                val opp34 = (o3 > 0.0 andalso o4 < 0.0) orelse (o3 < 0.0 andalso o4 > 0.0)
+              in
+                if opp12 andalso opp34 then
+                  let
+                    val dxA = #x a1 - #x a0
+                    val dyA = #y a1 - #y a0
+                    val dxB = #x b1 - #x b0
+                    val dyB = #y b1 - #y b0
+                    val denom = dxA * dyB - dyA * dxB
+                    val (px, py) =
+                      if Real.abs denom > 1.0e~300 then
+                        let
+                          val t = ((#x b0 - #x a0) * dyB - (#y b0 - #y a0) * dxB) / denom
+                          val tc = Real.max (0.0, Real.min (1.0, t))
+                        in
+                          (#x a0 + tc * dxA, #y a0 + tc * dyA)
+                        end
+                      else
+                        let
+                          val dxa = dSub (realToDyadic (#x a1), realToDyadic (#x a0))
+                          val dya = dSub (realToDyadic (#y a1), realToDyadic (#y a0))
+                          val dxb = dSub (realToDyadic (#x b1), realToDyadic (#x b0))
+                          val dyb = dSub (realToDyadic (#y b1), realToDyadic (#y b0))
+                          val den = dSub (dMul (dxa, dyb), dMul (dya, dxb))
+                          val num = dSub (dMul (dSub (realToDyadic (#x b0), realToDyadic (#x a0)), dyb),
+                                          dMul (dSub (realToDyadic (#y b0), realToDyadic (#y a0)), dxb))
+                          val t = Real.max (0.0, Real.min (1.0, dyadicToReal num / dyadicToReal den))
+                        in
+                          (#x a0 + t * dxA, #y a0 + t * dyA)
+                        end
+                    val cx = Real.max (Real.max (minXa, minXb), Real.min (Real.min (maxXa, maxXb), px))
+                    val cy = Real.max (Real.max (minYa, minYb), Real.min (Real.min (maxYa, maxYb), py))
+                  in
+                    [{point = Geom2d.pt (cx, cy), segA = idxA, segB = idxB, proper = true}]
+                  end
+                else if Real.== (o1, 0.0) andalso Real.== (o2, 0.0)
+                        andalso Real.== (o3, 0.0) andalso Real.== (o4, 0.0) then
+                  let
+                    val (al, ar) = if cmpPtLex (a0, a1) <> GREATER then (a0, a1) else (a1, a0)
+                    val (bl, br) = if cmpPtLex (b0, b1) <> GREATER then (b0, b1) else (b1, b0)
+                    val lo = if cmpPtLex (al, bl) = GREATER then al else bl
+                    val hi = if cmpPtLex (ar, br) = LESS then ar else br
+                  in
+                    case cmpPtLex (lo, hi) of
+                      GREATER => []
+                    | EQUAL => [{point = lo, segA = idxA, segB = idxB, proper = false}]
+                    | LESS => [
+                        {point = lo, segA = idxA, segB = idxB, proper = false},
+                        {point = hi, segA = idxA, segB = idxB, proper = false}
+                      ]
+                  end
+                else
+                  let
+                    fun addTouch (cond, pt, acc) =
+                      if cond andalso not (List.exists (fn p => samePt (p, pt)) acc) then pt :: acc
+                      else acc
+                    val pts =
+                      addTouch (Real.== (o4, 0.0) andalso pointOnSeg (a1, b0, b1), a1,
+                        addTouch (Real.== (o3, 0.0) andalso pointOnSeg (a0, b0, b1), a0,
+                          addTouch (Real.== (o2, 0.0) andalso pointOnSeg (b1, a0, a1), b1,
+                            addTouch (Real.== (o1, 0.0) andalso pointOnSeg (b0, a0, a1), b0, []))))
+                  in
+                    List.map (fn p => {point = p, segA = idxA, segB = idxB, proper = false}) pts
+                  end
+              end
+          end
+      end
+
+  fun cmpSegIx (a : seg_intersection, b : seg_intersection) : order =
+    case Int.compare (#segA a, #segA b) of
+      EQUAL =>
+        (case Int.compare (#segB a, #segB b) of
+           EQUAL => cmpPtLex (#point a, #point b)
+         | ord => ord)
+    | ord => ord
+
+  (* Core sweep-line engine: when `selfMode = true`, treats `segsA` as one set
+     and emits pairs with `segA < segB`; when `selfMode = false`, emits pairs
+     `(a, b)` between `segsA` and `segsB`. *)
+  fun runSegmentSweep (selfMode : bool, segsA : segment vector, segsB : segment vector) : seg_intersection list =
+    let
+      val lenA = Vector.length segsA
+      val lenB = if selfMode then 0 else Vector.length segsB
+      val totalRaw = lenA + lenB
+    in
+      if lenA = 0 orelse (not selfMode andalso lenB = 0) then []
+      else
+        let
+          (* Normalize each finite segment so sL <= sR in lexicographic order. *)
+          val valid = Array.array (totalRaw, false)
+          val sLeft = Array.array (totalRaw, Geom2d.origin)
+          val sRight = Array.array (totalRaw, Geom2d.origin)
+          val sZero = Array.array (totalRaw, false)
+
+          fun initSegs (idx, (p0, p1)) =
+            if Geom2d.isFinitePoint p0 andalso Geom2d.isFinitePoint p1 then
+              let
+                val (l, r) = if cmpPtLex (p0, p1) <> GREATER then (p0, p1) else (p1, p0)
+              in
+                Array.update (valid, idx, true);
+                Array.update (sLeft, idx, l);
+                Array.update (sRight, idx, r);
+                Array.update (sZero, idx, samePt (l, r))
+              end
+            else ()
+          val () = Vector.appi (fn (i, s) => initSegs (i, s)) segsA
+          val () = if selfMode then () else Vector.appi (fn (j, s) => initSegs (lenA + j, s)) segsB
+
+          fun segOf id = (Array.sub (sLeft, id), Array.sub (sRight, id))
+          fun isVert id = Real.== (#x (Array.sub (sLeft, id)), #x (Array.sub (sRight, id)))
+
+          fun cmpSlope (id1 : int, id2 : int) : order =
+            let
+              val v1 = isVert id1
+              val v2 = isVert id2
+            in
+              if v1 andalso v2 then Int.compare (id1, id2)
+              else if v1 then GREATER
+              else if v2 then LESS
+              else
+                let
+                  val l1 = Array.sub (sLeft, id1)
+                  val r1 = Array.sub (sRight, id1)
+                  val l2 = Array.sub (sLeft, id2)
+                  val r2 = Array.sub (sRight, id2)
+                  val dx1 = #x r1 - #x l1
+                  val dy1 = #y r1 - #y l1
+                  val dx2 = #x r2 - #x l2
+                  val dy2 = #y r2 - #y l2
+                  val lhs = dy1 * dx2
+                  val rhs = dy2 * dx1
+                  val sum = Real.abs lhs + Real.abs rhs
+                  val err = 5.0e~16 * sum + 1.0e~300
+                in
+                  if Real.isFinite sum andalso Real.abs (lhs - rhs) > err then
+                    Real.compare (lhs, rhs)
+                  else
+                    let
+                      val d = dSub (dMul (dSub (realToDyadic (#y r1), realToDyadic (#y l1)),
+                                          dSub (realToDyadic (#x r2), realToDyadic (#x l2))),
+                                    dMul (dSub (realToDyadic (#y r2), realToDyadic (#y l2)),
+                                          dSub (realToDyadic (#x r1), realToDyadic (#x l1))))
+                    in
+                      if #1 d = zeroI then Int.compare (id1, id2)
+                      else if #1 d > zeroI then GREATER
+                      else LESS
+                    end
+                end
+            end
+
+          (* Open-addressing hash set for integer pairs (a <= b or (a in A, b in B)). *)
+          fun mkPairSet initCap =
+            let
+              val cap = ref initCap
+              val cnt = ref 0
+              val ka = ref (Array.array (initCap, ~1))
+              val kb = ref (Array.array (initCap, ~1))
+              fun hash (a, b, mask) =
+                Word32.toInt
+                  (Word32.andb
+                    (Word32.+ (Word32.* (Word32.fromInt a, 0wx9E3779B1),
+                               Word32.* (Word32.fromInt b, 0wx85EBCA6B)),
+                     Word32.fromInt mask))
+              fun insertNoResize (arrA, arrB, mask, a, b) =
+                let
+                  fun probe i =
+                    let val x = Array.sub (arrA, i)
+                    in
+                      if x < 0 then (Array.update (arrA, i, a); Array.update (arrB, i, b); true)
+                      else if x = a andalso Array.sub (arrB, i) = b then false
+                      else probe (Word32.toInt (Word32.andb (Word32.fromInt (i + 1), Word32.fromInt mask)))
+                    end
+                in
+                  probe (hash (a, b, mask))
+                end
+              fun rehash () =
+                let
+                  val oldCap = !cap
+                  val newCap = oldCap * 2
+                  val mask = newCap - 1
+                  val na = Array.array (newCap, ~1)
+                  val nb = Array.array (newCap, ~1)
+                  val oldA = !ka
+                  val oldB = !kb
+                  fun cp i =
+                    if i >= oldCap then ()
+                    else
+                      let val a = Array.sub (oldA, i)
+                      in
+                        if a >= 0 then ignore (insertNoResize (na, nb, mask, a, Array.sub (oldB, i))) else ();
+                        cp (i + 1)
+                      end
+                in
+                  cp 0;
+                  cap := newCap;
+                  ka := na;
+                  kb := nb
+                end
+              fun add (a, b) =
+                let
+                  val () = if !cnt * 2 >= !cap then rehash () else ()
+                  val added = insertNoResize (!ka, !kb, !cap - 1, a, b)
+                in
+                  if added then cnt := !cnt + 1 else ();
+                  added
+                end
+            in
+              add
+            end
+
+          val pairSetCap =
+            let
+              fun nextPow2 k = if k >= totalRaw * 2 + 16 then k else nextPow2 (k * 2)
+            in
+              nextPow2 32
+            end
+          val addEmitted = mkPairSet pairSetCap
+          val addScheduled = mkPairSet pairSetCap
+          val out = ref ([] : seg_intersection list)
+
+          fun emitPair (u, v) =
+            let
+              val (ia, ib, okPair) =
+                if selfMode then
+                  if u < v then (u, v, true)
+                  else if v < u then (v, u, true)
+                  else (0, 0, false)
+                else
+                  if u < lenA andalso v >= lenA then (u, v - lenA, true)
+                  else if v < lenA andalso u >= lenA then (v, u - lenA, true)
+                  else (0, 0, false)
+            in
+              if okPair andalso addEmitted (ia, ib) then
+                let
+                  val sa = Vector.sub (segsA, ia)
+                  val sb = if selfMode then Vector.sub (segsA, ib) else Vector.sub (segsB, ib)
+                  val ixs = pairSegIntersections (ia, sa, ib, sb)
+                in
+                  out := ixs @ !out
+                end
+              else ()
+            end
+
+          (* Array-backed AVL tree with parent pointers & payload swap. *)
+          val tParent = Array.array (totalRaw, ~1)
+          val tLeft = Array.array (totalRaw, ~1)
+          val tRight = Array.array (totalRaw, ~1)
+          val tHeight = Array.array (totalRaw, 1)
+          val segOfNode = Array.array (totalRaw, ~1)
+          val nodeOfSeg = Array.array (totalRaw, ~1)
+          val freeList = ref (List.tabulate (totalRaw, fn i => i))
+          val root = ref ~1
+
+          fun allocNode seg =
+            case !freeList of
+              n :: rest =>
+                (freeList := rest;
+                 Array.update (tParent, n, ~1);
+                 Array.update (tLeft, n, ~1);
+                 Array.update (tRight, n, ~1);
+                 Array.update (tHeight, n, 1);
+                 Array.update (segOfNode, n, seg);
+                 Array.update (nodeOfSeg, seg, n);
+                 n)
+            | [] => raise Fail "Geom2dMesh: AVL pool exhausted"
+
+          fun freeNode (n, seg) =
+            (Array.update (nodeOfSeg, seg, ~1);
+             Array.update (segOfNode, n, ~1);
+             freeList := n :: !freeList)
+
+          fun nodeH n = if n < 0 then 0 else Array.sub (tHeight, n)
+          fun updateH n =
+            if n < 0 then ()
+            else Array.update (tHeight, n, 1 + Int.max (nodeH (Array.sub (tLeft, n)), nodeH (Array.sub (tRight, n))))
+
+          fun bf n = if n < 0 then 0 else nodeH (Array.sub (tLeft, n)) - nodeH (Array.sub (tRight, n))
+
+          fun replaceChild (p, oldC, newC) =
+            (if p < 0 then root := newC
+             else if Array.sub (tLeft, p) = oldC then Array.update (tLeft, p, newC)
+             else Array.update (tRight, p, newC);
+             if newC >= 0 then Array.update (tParent, newC, p) else ())
+
+          fun rotRight y =
+            let
+              val x = Array.sub (tLeft, y)
+              val t2 = Array.sub (tRight, x)
+              val p = Array.sub (tParent, y)
+            in
+              replaceChild (p, y, x);
+              Array.update (tRight, x, y);
+              Array.update (tParent, y, x);
+              Array.update (tLeft, y, t2);
+              if t2 >= 0 then Array.update (tParent, t2, y) else ();
+              updateH y;
+              updateH x;
+              x
+            end
+
+          fun rotLeft x =
+            let
+              val y = Array.sub (tRight, x)
+              val t2 = Array.sub (tLeft, y)
+              val p = Array.sub (tParent, x)
+            in
+              replaceChild (p, x, y);
+              Array.update (tLeft, y, x);
+              Array.update (tParent, x, y);
+              Array.update (tRight, x, t2);
+              if t2 >= 0 then Array.update (tParent, t2, x) else ();
+              updateH x;
+              updateH y;
+              y
+            end
+
+          fun rebalanceUp n =
+            if n < 0 then ()
+            else
+              let
+                val () = updateH n
+                val b = bf n
+              in
+                if b > 1 then
+                  let
+                    val l = Array.sub (tLeft, n)
+                    val _ = if bf l < 0 then ignore (rotLeft l) else ()
+                    val top = rotRight n
+                  in
+                    rebalanceUp (Array.sub (tParent, top))
+                  end
+                else if b < ~1 then
+                  let
+                    val r = Array.sub (tRight, n)
+                    val _ = if bf r > 0 then ignore (rotRight r) else ()
+                    val top = rotLeft n
+                  in
+                    rebalanceUp (Array.sub (tParent, top))
+                  end
+                else rebalanceUp (Array.sub (tParent, n))
+              end
+
+          fun treeMin n =
+            if n < 0 then ~1
+            else
+              let val l = Array.sub (tLeft, n)
+              in if l < 0 then n else treeMin l end
+
+          fun treeMax n =
+            if n < 0 then ~1
+            else
+              let val r = Array.sub (tRight, n)
+              in if r < 0 then n else treeMax r end
+
+          fun nextNode n =
+            if n < 0 then ~1
+            else
+              let val r = Array.sub (tRight, n)
+              in
+                if r >= 0 then treeMin r
+                else
+                  let
+                    fun up (c, p) =
+                      if p < 0 then ~1
+                      else if Array.sub (tLeft, p) = c then p
+                      else up (p, Array.sub (tParent, p))
+                  in
+                    up (n, Array.sub (tParent, n))
+                  end
+              end
+
+          fun prevNode n =
+            if n < 0 then ~1
+            else
+              let val l = Array.sub (tLeft, n)
+              in
+                if l >= 0 then treeMax l
+                else
+                  let
+                    fun up (c, p) =
+                      if p < 0 then ~1
+                      else if Array.sub (tRight, p) = c then p
+                      else up (p, Array.sub (tParent, p))
+                  in
+                    up (n, Array.sub (tParent, n))
+                  end
+              end
+
+          fun avlDeleteSeg s =
+            let val n = Array.sub (nodeOfSeg, s)
+            in
+              if n < 0 then ()
+              else
+                let
+                  val l = Array.sub (tLeft, n)
+                  val r = Array.sub (tRight, n)
+                  val target =
+                    if l >= 0 andalso r >= 0 then
+                      let
+                        val succ = treeMin r
+                        val sSucc = Array.sub (segOfNode, succ)
+                      in
+                        Array.update (segOfNode, n, sSucc);
+                        Array.update (nodeOfSeg, sSucc, n);
+                        Array.update (nodeOfSeg, s, succ);
+                        Array.update (segOfNode, succ, s);
+                        succ
+                      end
+                    else n
+                  val child =
+                    let val cl = Array.sub (tLeft, target)
+                    in if cl >= 0 then cl else Array.sub (tRight, target) end
+                  val p = Array.sub (tParent, target)
+                in
+                  replaceChild (p, target, child);
+                  freeNode (target, s);
+                  rebalanceUp p
+                end
+            end
+
+          (* Epoch stamp array marking segments currently passing through `curPt`. *)
+          val atPtStamp = Array.array (totalRaw, 0)
+          val curStamp = ref 0
+
+          fun cmpInsertAt (curPt : Geom2d.point, s : int, t : int) : order =
+            if Array.sub (atPtStamp, t) = !curStamp then cmpSlope (s, t)
+            else
+              let
+                val tl = Array.sub (sLeft, t)
+                val tr = Array.sub (sRight, t)
+              in
+                if isVert t then
+                  if #y curPt < #y tl then LESS
+                  else if #y curPt > #y tr then GREATER
+                  else cmpSlope (s, t)
+                else
+                  let val oVal = orient2d (tl, tr, curPt)
+                  in
+                    if oVal > 0.0 then GREATER
+                    else if oVal < 0.0 then LESS
+                    else cmpSlope (s, t)
+                  end
+              end
+
+          fun avlInsertSeg (curPt, s) =
+            let
+              val n = allocNode s
+            in
+              if !root < 0 then root := n
+              else
+                let
+                  fun descend curr =
+                    let val t = Array.sub (segOfNode, curr)
+                    in
+                      case cmpInsertAt (curPt, s, t) of
+                        LESS =>
+                          let val l = Array.sub (tLeft, curr)
+                          in
+                            if l < 0 then
+                              (Array.update (tLeft, curr, n);
+                               Array.update (tParent, n, curr))
+                            else descend l
+                          end
+                      | _ =>
+                          let val r = Array.sub (tRight, curr)
+                          in
+                            if r < 0 then
+                              (Array.update (tRight, curr, n);
+                               Array.update (tParent, n, curr))
+                            else descend r
+                          end
+                    end
+                in
+                  descend (!root);
+                  rebalanceUp n
+                end
+            end
+
+          (* Binary search in T at `curPt` returning `(predNode, hitNodeOpt, succNode)`. *)
+          fun findAtPoint (curPt : Geom2d.point) =
+            let
+              fun descend (curr, bestPred, bestSucc) =
+                if curr < 0 then (bestPred, NONE, bestSucc)
+                else
+                  let
+                    val t = Array.sub (segOfNode, curr)
+                    val tl = Array.sub (sLeft, t)
+                    val tr = Array.sub (sRight, t)
+                  in
+                    if isVert t then
+                      if #y curPt < #y tl then descend (Array.sub (tLeft, curr), bestPred, curr)
+                      else if #y curPt > #y tr then descend (Array.sub (tRight, curr), curr, bestSucc)
+                      else (prevNode curr, SOME curr, nextNode curr)
+                    else
+                      let val oVal = orient2d (tl, tr, curPt)
+                      in
+                        if oVal < 0.0 then descend (Array.sub (tLeft, curr), bestPred, curr)
+                        else if oVal > 0.0 then descend (Array.sub (tRight, curr), curr, bestSucc)
+                        else (prevNode curr, SOME curr, nextNode curr)
+                      end
+                  end
+            in
+              descend (!root, ~1, ~1)
+            end
+
+          (* Min-heap of EvCross (pt, s1, s2). *)
+          val qCap = ref (Int.max (32, totalRaw))
+          val qPt = ref (Array.array (!qCap, Geom2d.origin))
+          val qS1 = ref (Array.array (!qCap, 0))
+          val qS2 = ref (Array.array (!qCap, 0))
+          val qSize = ref 0
+
+          fun qEnsureCap () =
+            if !qSize < !qCap then ()
+            else
+              let
+                val oldCap = !qCap
+                val newCap = oldCap * 2
+                val np = Array.array (newCap, Geom2d.origin)
+                val ns1 = Array.array (newCap, 0)
+                val ns2 = Array.array (newCap, 0)
+                fun cp i =
+                  if i >= oldCap then ()
+                  else
+                    (Array.update (np, i, Array.sub (!qPt, i));
+                     Array.update (ns1, i, Array.sub (!qS1, i));
+                     Array.update (ns2, i, Array.sub (!qS2, i));
+                     cp (i + 1))
+              in
+                cp 0;
+                qCap := newCap;
+                qPt := np;
+                qS1 := ns1;
+                qS2 := ns2
+              end
+
+          fun qSwap (i, j) =
+            let
+              val p = Array.sub (!qPt, i)
+              val s1 = Array.sub (!qS1, i)
+              val s2 = Array.sub (!qS2, i)
+            in
+              Array.update (!qPt, i, Array.sub (!qPt, j));
+              Array.update (!qS1, i, Array.sub (!qS1, j));
+              Array.update (!qS2, i, Array.sub (!qS2, j));
+              Array.update (!qPt, j, p);
+              Array.update (!qS1, j, s1);
+              Array.update (!qS2, j, s2)
+            end
+
+          fun qSiftUp i =
+            if i <= 0 then ()
+            else
+              let val p = (i - 1) div 2
+              in
+                if cmpPtLex (Array.sub (!qPt, i), Array.sub (!qPt, p)) = LESS then
+                  (qSwap (i, p); qSiftUp p)
+                else ()
+              end
+
+          fun qSiftDown i =
+            let
+              val sz = !qSize
+              val l = 2 * i + 1
+              val r = l + 1
+              val sm1 =
+                if l < sz andalso cmpPtLex (Array.sub (!qPt, l), Array.sub (!qPt, i)) = LESS then l else i
+              val sm =
+                if r < sz andalso cmpPtLex (Array.sub (!qPt, r), Array.sub (!qPt, sm1)) = LESS then r else sm1
+            in
+              if sm <> i then (qSwap (i, sm); qSiftDown sm) else ()
+            end
+
+          fun qPush (pt, s1, s2) =
+            let
+              val () = qEnsureCap ()
+              val pos = !qSize
+            in
+              Array.update (!qPt, pos, pt);
+              Array.update (!qS1, pos, s1);
+              Array.update (!qS2, pos, s2);
+              qSize := pos + 1;
+              qSiftUp pos
+            end
+
+          fun qPop () =
+            let
+              val pt = Array.sub (!qPt, 0)
+              val s1 = Array.sub (!qS1, 0)
+              val s2 = Array.sub (!qS2, 0)
+              val last = !qSize - 1
+            in
+              qSize := last;
+              if last > 0 then (qSwap (0, last); qSiftDown 0) else ();
+              (pt, s1, s2)
+            end
+
+          fun maybeScheduleCross (curPt, n1, n2) =
+            if n1 < 0 orelse n2 < 0 then ()
+            else
+              let
+                val u = Array.sub (segOfNode, n1)
+                val v = Array.sub (segOfNode, n2)
+                val (a, b) = if u < v then (u, v) else (v, u)
+              in
+                if a = b then ()
+                else
+                  let
+                    val (a0, a1) = segOf a
+                    val (b0, b1) = segOf b
+                    val o1 = orient2d (a0, a1, b0)
+                    val o2 = orient2d (a0, a1, b1)
+                    val o3 = orient2d (b0, b1, a0)
+                    val o4 = orient2d (b0, b1, a1)
+                    val opp12 = (o1 > 0.0 andalso o2 < 0.0) orelse (o1 < 0.0 andalso o2 > 0.0)
+                    val opp34 = (o3 > 0.0 andalso o4 < 0.0) orelse (o3 < 0.0 andalso o4 > 0.0)
+                  in
+                    if opp12 andalso opp34 then
+                      case pairSegIntersections (0, (a0, a1), 0, (b0, b1)) of
+                        {point = p, ...} :: _ =>
+                          (case cmpPtLex (p, curPt) of
+                             GREATER =>
+                               if addScheduled (a, b) then qPush (p, a, b) else ()
+                           | EQUAL => emitPair (a, b)
+                           | LESS => emitPair (a, b))
+                      | [] => ()
+                    else if Real.== (o1, 0.0) andalso Real.== (o2, 0.0)
+                            andalso Real.== (o3, 0.0) andalso Real.== (o4, 0.0) then
+                      emitPair (a, b)
+                    else ()
+                  end
+              end
+
+          (* Static sorted list of endpoint events: (pt, isStart, segId). *)
+          val epEvents =
+            let
+              fun collect (i, acc) =
+                if i >= totalRaw then acc
+                else if not (Array.sub (valid, i)) then collect (i + 1, acc)
+                else if Array.sub (sZero, i) then
+                  collect (i + 1, (Array.sub (sLeft, i), 2, i) :: acc)
+                else
+                  collect (i + 1, (Array.sub (sRight, i), 0, i) :: (Array.sub (sLeft, i), 1, i) :: acc)
+              val raw = collect (0, [])
+            in
+              mergeSort (fn ((p1, k1, i1), (p2, k2, i2)) =>
+                case cmpPtLex (p1, p2) of
+                  EQUAL => (case Int.compare (k1, k2) of EQUAL => Int.compare (i1, i2) | ord => ord)
+                | ord => ord) raw
+            end
+
+          val seenStamp = Array.array (totalRaw, 0)
+          val seenEpoch = ref 0
+
+          fun sweepLoop epRest =
+            let
+              val nextPtOpt =
+                case (epRest, !qSize > 0) of
+                  ([], false) => NONE
+                | ((p, _, _) :: _, false) => SOME p
+                | ([], true) => SOME (Array.sub (!qPt, 0))
+                | ((p, _, _) :: _, true) =>
+                    let val qp = Array.sub (!qPt, 0)
+                    in SOME (if cmpPtLex (p, qp) <> GREATER then p else qp) end
+            in
+              case nextPtOpt of
+                NONE => ()
+              | SOME curPt =>
+                  let
+                    fun takeEps ([], ends, starts, pts) = ([], ends, starts, pts)
+                      | takeEps (all as ((p, k, id) :: rest), ends, starts, pts) =
+                          if samePt (p, curPt) then
+                            if k = 0 then takeEps (rest, id :: ends, starts, pts)
+                            else if k = 1 then takeEps (rest, ends, id :: starts, pts)
+                            else takeEps (rest, ends, starts, id :: pts)
+                          else (all, ends, starts, pts)
+                    val (epNext, ends, starts, pointSegs) = takeEps (epRest, [], [], [])
+
+                    fun takeHeap acc =
+                      if !qSize > 0 andalso samePt (Array.sub (!qPt, 0), curPt) then
+                        let val (_, s1, s2) = qPop ()
+                        in takeHeap ((s1, s2) :: acc) end
+                      else acc
+                    val crossPairs = takeHeap []
+
+                    val () = seenEpoch := !seenEpoch + 1
+                    val ep = !seenEpoch
+                    val () = curStamp := ep
+
+                    val endSet = ref ([] : int list)
+                    val () = List.app (fn s =>
+                      if Array.sub (seenStamp, s) <> ep then
+                        (Array.update (seenStamp, s, ep); endSet := s :: !endSet)
+                      else ()) ends
+
+                    val throughAndEnds = ref ([] : int list)
+                    fun addActive s =
+                      if Array.sub (nodeOfSeg, s) >= 0 andalso Array.sub (atPtStamp, s) <> ep then
+                        (Array.update (atPtStamp, s, ep);
+                         throughAndEnds := s :: !throughAndEnds)
+                      else ()
+
+                    val () = List.app addActive ends
+                    val () = List.app (fn (s1, s2) =>
+                      if Array.sub (nodeOfSeg, s1) >= 0 andalso Array.sub (nodeOfSeg, s2) >= 0 then
+                        (addActive s1; addActive s2)
+                      else ()) crossPairs
+
+                    val nearTol = 1.0e~12 * Real.max (1.0, Real.abs (#x curPt) + Real.abs (#y curPt))
+                    val nearTolSq = nearTol * nearTol
+
+                    fun closeToPt (tl, tr) =
+                      pointOnSeg (curPt, tl, tr)
+                      orelse Geom2d.pointToSegDistSq (curPt, tl, tr) <= nearTolSq
+
+                    fun sameLine (s1, s2) =
+                      let
+                        val (a0, a1) = segOf s1
+                        val (b0, b1) = segOf s2
+                      in
+                        Real.== (orient2d (a0, a1, b0), 0.0)
+                        andalso Real.== (orient2d (a0, a1, b1), 0.0)
+                      end
+
+                    (* Walk outward from a node in T while passing through `curPt`
+                       (within 1e-12 float64 jitter) or collinear with the seed segment. *)
+                    fun walkDir (seedSeg, stepFn, startN) =
+                      let
+                        fun go n =
+                          if n < 0 then ()
+                          else
+                            let
+                              val t = Array.sub (segOfNode, n)
+                              val (tl, tr) = segOf t
+                            in
+                              if closeToPt (tl, tr) orelse sameLine (seedSeg, t) then
+                                (addActive t; go (stepFn n))
+                              else ()
+                            end
+                      in
+                        go startN
+                      end
+
+                    val () =
+                      List.app (fn s =>
+                        let val n = Array.sub (nodeOfSeg, s)
+                        in
+                          if n >= 0 then (walkDir (s, prevNode, prevNode n); walkDir (s, nextNode, nextNode n))
+                          else ()
+                        end) (!throughAndEnds)
+
+                    (* Also collect any nodes lying strictly between minNode and maxNode
+                       of any crossPairs that had 1-ULP ordering drift. *)
+                    val () =
+                      List.app (fn (s1, s2) =>
+                        let
+                          val n1 = Array.sub (nodeOfSeg, s1)
+                          val n2 = Array.sub (nodeOfSeg, s2)
+                        in
+                          if n1 >= 0 andalso n2 >= 0 then
+                            let
+                              fun walkBetween (cur, stop) =
+                                if cur < 0 orelse cur = stop then ()
+                                else (addActive (Array.sub (segOfNode, cur)); walkBetween (nextNode cur, stop))
+                              (* Determine whether n1 precedes n2 or vice versa. *)
+                              fun checkOrder (cur, limit) =
+                                if cur < 0 orelse limit <= 0 then false
+                                else if cur = n2 then true
+                                else checkOrder (nextNode cur, limit - 1)
+                            in
+                              if checkOrder (nextNode n1, 16) then walkBetween (nextNode n1, n2)
+                              else if checkOrder (nextNode n2, 16) then walkBetween (nextNode n2, n1)
+                              else ()
+                            end
+                          else ()
+                        end) crossPairs
+
+                    fun walkPointOnly (stepFn, startN) =
+                      let
+                        fun go n =
+                          if n < 0 then ()
+                          else
+                            let
+                              val t = Array.sub (segOfNode, n)
+                              val (tl, tr) = segOf t
+                            in
+                              if closeToPt (tl, tr) then
+                                (addActive t; go (stepFn n))
+                              else ()
+                            end
+                      in
+                        go startN
+                      end
+
+                    (* If starts or pointSegs exist, also probe T at curPt. *)
+                    val () =
+                      if not (List.null starts) orelse not (List.null pointSegs) then
+                        let val (pN, hitOpt, sN) = findAtPoint curPt
+                        in
+                          (case hitOpt of
+                             SOME h =>
+                               let val hs = Array.sub (segOfNode, h)
+                               in
+                                 addActive hs;
+                                 walkDir (hs, prevNode, prevNode h);
+                                 walkDir (hs, nextNode, nextNode h)
+                               end
+                           | NONE =>
+                               (walkPointOnly (prevNode, pN);
+                                walkPointOnly (nextNode, sN)))
+                        end
+                      else ()
+
+                    val activeAll = !throughAndEnds
+                    val throughOnly = List.filter (fn s => Array.sub (seenStamp, s) <> ep) activeAll
+                    val reInsert = mergeSort (fn (a, b) => cmpSlope (a, b)) (throughOnly @ starts)
+                    val allAtP = activeAll @ starts @ pointSegs
+
+                    (* Emit all intersections at curPt. *)
+                    val () =
+                      if selfMode then
+                        let
+                          val arr = Array.fromList allAtP
+                          val k = Array.length arr
+                          fun outer i =
+                            if i >= k then ()
+                            else
+                              let
+                                val u = Array.sub (arr, i)
+                                fun inner j =
+                                  if j >= k then ()
+                                  else (emitPair (u, Array.sub (arr, j)); inner (j + 1))
+                              in
+                                inner (i + 1); outer (i + 1)
+                              end
+                        in
+                          outer 0
+                        end
+                      else
+                        let
+                          val inA = List.filter (fn s => s < lenA) allAtP
+                          val inB = List.filter (fn s => s >= lenA) allAtP
+                        in
+                          List.app (fn a => List.app (fn b => emitPair (a, b)) inB) inA
+                        end
+
+                    (* Remove activeAll from T, then re-insert reInsert in post-curPt order. *)
+                    val () = List.app avlDeleteSeg activeAll
+                    val () = List.app (fn s => Array.update (atPtStamp, s, ep)) reInsert
+                    val () = List.app (fn s => avlInsertSeg (curPt, s)) reInsert
+
+                    (* Check newly adjacent neighbors in T. *)
+                    val () =
+                      case reInsert of
+                        [] =>
+                          let val (pN, _, sN) = findAtPoint curPt
+                          in
+                            if pN >= 0 andalso sN >= 0 then maybeScheduleCross (curPt, pN, sN) else ()
+                          end
+                      | low :: _ =>
+                          let
+                            val high = List.last reInsert
+                            val lowN = Array.sub (nodeOfSeg, low)
+                            val highN = Array.sub (nodeOfSeg, high)
+                            val pred = prevNode lowN
+                            val succ = nextNode highN
+                          in
+                            if pred >= 0 then maybeScheduleCross (curPt, pred, lowN) else ();
+                            if succ >= 0 then maybeScheduleCross (curPt, highN, succ) else ()
+                          end
+                  in
+                    sweepLoop epNext
+                  end
+            end
+
+          val () = sweepLoop epEvents
+        in
+          mergeSort cmpSegIx (!out)
+        end
+    end
+
+  fun segmentIntersections (segsA : segment vector, segsB : segment vector) : seg_intersection list =
+    runSegmentSweep (false, segsA, segsB)
+
+  (* ---- Planar polygon boolean operations ---- *)
+
+  fun cleanInputRing (wantCCW : bool, ring : Geom2d.point vector) : Geom2d.point list =
+    let
+      val n = Vector.length ring
+      fun collect (i, acc) =
+        if i >= n then List.rev acc
+        else
+          let val p = Vector.sub (ring, i)
+          in if Geom2d.isFinitePoint p then collect (i + 1, p :: acc) else collect (i + 1, acc) end
+      val pts = dedupPolyAdj (collect (0, []))
+    in
+      if List.length pts < 3 then []
+      else
+        let val area = polygonSignedArea pts
+        in
+          if Real.== (area, 0.0) then []
+          else if (wantCCW andalso area < 0.0) orelse ((not wantCCW) andalso area > 0.0) then
+            List.rev pts
+          else pts
+        end
+    end
+
+  fun cleanOutputRing (pts : Geom2d.point list) : Geom2d.point list =
+    let
+      val deduped = dedupPolyAdj pts
+      val n = List.length deduped
+    in
+      if n < 3 then []
+      else
+        let
+          val arr = Vector.fromList deduped
+          fun keepVert i =
+            let
+              val a = Vector.sub (arr, (i + n - 1) mod n)
+              val b = Vector.sub (arr, i)
+              val c = Vector.sub (arr, (i + 1) mod n)
+            in
+              if Real.== (orient2d (a, b, c), 0.0) then
+                (* Keep b only if it is a strict 180-deg spike, drop if collinear between a and c. *)
+                let
+                  val d1 = (#x b - #x a) * (#x c - #x b) + (#y b - #y a) * (#y c - #y b)
+                in
+                  d1 <= 0.0
+                end
+              else true
+            end
+          fun filterIdx (i, acc) =
+            if i < 0 then acc
+            else if keepVert i then filterIdx (i - 1, Vector.sub (arr, i) :: acc)
+            else filterIdx (i - 1, acc)
+          val out = filterIdx (n - 1, [])
+        in
+          if List.length out < 3 orelse Real.== (polygonSignedArea out, 0.0) then []
+          else out
+        end
+    end
+
+  fun ringBox (pts : Geom2d.point vector) : Geom2d.box =
+    let
+      val p0 = Vector.sub (pts, 0)
+      fun loop (i, minX, minY, maxX, maxY) =
+        if i >= Vector.length pts then
+          {minX = minX, minY = minY, maxX = maxX, maxY = maxY}
+        else
+          let val p = Vector.sub (pts, i)
+          in
+            loop (i + 1, Real.min (minX, #x p), Real.min (minY, #y p),
+                         Real.max (maxX, #x p), Real.max (maxY, #y p))
+          end
+    in
+      loop (1, #x p0, #y p0, #x p0, #y p0)
+    end
+
+  datatype bool_op = OpUnion | OpIntersect | OpDiff | OpXor
+
+  fun runPolygonBool (opKind : bool_op, polysA : polygon_with_holes list, polysB : polygon_with_holes list)
+      : polygon_with_holes list =
+    let
+      fun collectPolyEdges (isA : bool, polys : polygon_with_holes list, acc) =
+        List.foldl (fn ({exterior, holes}, a0) =>
+          let
+            val ext = cleanInputRing (true, exterior)
+          in
+            if List.null ext then a0
+            else
+              let
+                fun addRing ([], acc1) = acc1
+                  | addRing (pts as (first :: _), acc1) =
+                      let
+                        fun step ([], _) = acc1
+                          | step ([p], a) = (p, first, isA) :: a
+                          | step (p :: (rest as (q :: _)), a) = step (rest, (p, q, isA) :: a)
+                      in
+                        step (pts, acc1)
+                      end
+                val a1 = addRing (ext, a0)
+                val nh = Vector.length holes
+                fun addHoles (i, a) =
+                  if i >= nh then a
+                  else addHoles (i + 1, addRing (cleanInputRing (false, Vector.sub (holes, i)), a))
+              in
+                addHoles (0, a1)
+              end
+          end) acc polys
+
+      val edgesA = collectPolyEdges (true, polysA, [])
+      val edgesB = collectPolyEdges (false, polysB, [])
+    in
+      case (opKind, edgesA, edgesB) of
+        (OpIntersect, [], _) => []
+      | (OpIntersect, _, []) => []
+      | (OpDiff, [], _) => []
+      | (OpUnion, [], []) => []
+      | (OpXor, [], []) => []
+      | _ =>
+          let
+            val allEdges = Vector.fromList (edgesA @ edgesB)
+            val m = Vector.length allEdges
+            val allSegs = Vector.tabulate (m, fn i =>
+              let val (p, q, _) = Vector.sub (allEdges, i) in (p, q) end)
+            val (minX, minY, maxX, maxY) =
+              let
+                val (p0, _, _) = Vector.sub (allEdges, 0)
+                fun go (i, lx, ly, hx, hy) =
+                  if i >= m then (lx, ly, hx, hy)
+                  else
+                    let val (p, q, _) = Vector.sub (allEdges, i)
+                    in
+                      go (i + 1,
+                          Real.min (lx, Real.min (#x p, #x q)),
+                          Real.min (ly, Real.min (#y p, #y q)),
+                          Real.max (hx, Real.max (#x p, #x q)),
+                          Real.max (hy, Real.max (#y p, #y q)))
+                    end
+              in
+                go (0, #x p0, #y p0, #x p0, #y p0)
+              end
+            val span = Real.max (maxX - minX, maxY - minY)
+          in
+            if span <= 0.0 then []
+            else
+              let
+                val ixs = runSegmentSweep (true, allSegs, Vector.fromList [])
+                val perEdgeSplits = Array.array (m, [] : Geom2d.point list)
+                val () = List.app (fn {point, segA, segB, ...} =>
+                  (Array.update (perEdgeSplits, segA, point :: Array.sub (perEdgeSplits, segA));
+                   Array.update (perEdgeSplits, segB, point :: Array.sub (perEdgeSplits, segB)))) ixs
+
+                (* Canonicalize all endpoints and intersection points via exact/snap clustering. *)
+                val snapEps = 1.0e~12 * span
+
+                (* Collect all points: original endpoints (priority=0) then split points (priority=1). *)
+                val rawPts = ref ([] : (Geom2d.point * int) list)
+                val () = Vector.appi (fn (_, (p, q, _)) =>
+                  rawPts := (p, 0) :: (q, 0) :: !rawPts) allEdges
+                val () = Array.app (fn ps =>
+                  List.app (fn p => rawPts := (p, 1) :: !rawPts) ps) perEdgeSplits
+
+                (* Cluster points within snapEps via sorted-by-x sweep. *)
+                val sortedRaw = mergeSort (fn ((p1, pr1), (p2, pr2)) =>
+                  case Real.compare (#x p1, #x p2) of
+                    EQUAL => (case Real.compare (#y p1, #y p2) of EQUAL => Int.compare (pr1, pr2) | o2 => o2)
+                  | o1 => o1) (!rawPts)
+
+                val canonPtsList = ref ([] : Geom2d.point list)
+                val numCanon = ref 0
+                (* Active cluster window ordered by x within snapEps. *)
+                val window = ref ([] : (Geom2d.point * int) list)
+
+                fun findOrAddCanon (p : Geom2d.point) : int =
+                  let
+                    val px = #x p
+                    val py = #y p
+                    fun prune ([], acc) = List.rev acc
+                      | prune ((item as (cp, _)) :: rest, acc) =
+                          if px - #x cp > snapEps then prune (rest, acc)
+                          else prune (rest, item :: acc)
+                    val win = prune (!window, [])
+                    fun findMatch [] = NONE
+                      | findMatch ((cp, cid) :: rest) =
+                          if Real.abs (px - #x cp) <= snapEps andalso Real.abs (py - #y cp) <= snapEps then
+                            SOME cid
+                          else findMatch rest
+                  in
+                    case findMatch win of
+                      SOME cid => (window := win; cid)
+                    | NONE =>
+                        let val cid = !numCanon
+                        in
+                          numCanon := cid + 1;
+                          canonPtsList := p :: !canonPtsList;
+                          window := (p, cid) :: win;
+                          cid
+                        end
+                  end
+
+                val () = List.app (fn (p, _) => ignore (findOrAddCanon p)) sortedRaw
+                val canonPts = Vector.fromList (List.rev (!canonPtsList))
+
+                (* Lookup canonical vertex ID of any point using binary search + local scan on sorted window. *)
+                val sortedCanon = Vector.fromList (mergeSort (fn ((p1, _), (p2, _)) => cmpPtLex (p1, p2))
+                  (List.tabulate (Vector.length canonPts, fn i => (Vector.sub (canonPts, i), i))))
+                val nCanon = Vector.length sortedCanon
+
+                fun canonIdOf (p : Geom2d.point) : int =
+                  let
+                    val px = #x p
+                    val py = #y p
+                    fun bsearch (lo, hi) =
+                      if lo > hi then lo
+                      else
+                        let
+                          val mid = lo + (hi - lo) div 2
+                          val (mp, _) = Vector.sub (sortedCanon, mid)
+                        in
+                          case cmpPtLex (mp, p) of
+                            LESS => bsearch (mid + 1, hi)
+                          | _ => bsearch (lo, mid - 1)
+                        end
+                    val idx0 = bsearch (0, nCanon - 1)
+                    fun scanRight i =
+                      if i >= nCanon then NONE
+                      else
+                        let val (cp, cid) = Vector.sub (sortedCanon, i)
+                        in
+                          if #x cp - px > snapEps then NONE
+                          else if Real.abs (#y cp - py) <= snapEps then SOME cid
+                          else scanRight (i + 1)
+                        end
+                    fun scanLeft i =
+                      if i < 0 then NONE
+                      else
+                        let val (cp, cid) = Vector.sub (sortedCanon, i)
+                        in
+                          if px - #x cp > snapEps then NONE
+                          else if Real.abs (#y cp - py) <= snapEps then SOME cid
+                          else scanLeft (i - 1)
+                        end
+                  in
+                    case scanRight idx0 of
+                      SOME cid => cid
+                    | NONE =>
+                        (case scanLeft (idx0 - 1) of
+                           SOME cid => cid
+                         | NONE => findOrAddCanon p)
+                  end
+
+                (* Build noded canonical directed sub-edges (u, v, isA) with u <> v. *)
+                val subEdges = ref ([] : (int * int * bool) list)
+                val () = Vector.appi (fn (i, (p0, p1, isA)) =>
+                  let
+                    val dx = #x p1 - #x p0
+                    val dy = #y p1 - #y p0
+                    fun projT (p : Geom2d.point) = (#x p - #x p0) * dx + (#y p - #y p0) * dy
+                    val allPtsOnEdge = p0 :: p1 :: Array.sub (perEdgeSplits, i)
+                    val sortedPts = mergeSort (fn (a, b) => Real.compare (projT a, projT b)) allPtsOnEdge
+                    val ids = List.map canonIdOf sortedPts
+                    fun emitAdj [] = ()
+                      | emitAdj [_] = ()
+                      | emitAdj (u :: (rest as (v :: _))) =
+                          (if u <> v then subEdges := (u, v, isA) :: !subEdges else ();
+                           emitAdj rest)
+                  in
+                    emitAdj ids
+                  end) allEdges
+
+                (* Group undirected sub-edges (lo, hi) with lo < hi in canonPts lex order. *)
+                fun lexLtId (u, v) =
+                  cmpPtLex (Vector.sub (canonPts, u), Vector.sub (canonPts, v)) = LESS
+
+                val keyedSubs =
+                  List.map (fn (u, v, isA) =>
+                    if lexLtId (u, v) then
+                      (u, v, if isA then 1 else 0, if isA then 0 else 1)
+                    else
+                      (v, u, if isA then ~1 else 0, if isA then 0 else ~1)) (!subEdges)
+
+                val sortedSubs = mergeSort (fn ((u1, v1, _, _), (u2, v2, _, _)) =>
+                  case Int.compare (u1, u2) of EQUAL => Int.compare (v1, v2) | ord => ord) keyedSubs
+
+                fun combine ([], acc) = List.rev acc
+                  | combine ((u, v, da, db) :: rest, acc) =
+                      let
+                        fun foldSame ([], a, b) = ([], a, b)
+                          | foldSame (all as ((u2, v2, da2, db2) :: tail), a, b) =
+                              if u = u2 andalso v = v2 then foldSame (tail, a + da2, b + db2)
+                              else (all, a, b)
+                        val (rem, totA, totB) = foldSame (rest, da, db)
+                      in
+                        if totA = 0 andalso totB = 0 then combine (rem, acc)
+                        else combine (rem, (u, v, totA, totB) :: acc)
+                      end
+
+                val uniqueEdges = Vector.fromList (combine (sortedSubs, []))
+                val ne = Vector.length uniqueEdges
+              in
+                if ne = 0 then []
+                else
+                  let
+                    (* Sweep uniqueEdges to compute exact (wA1, wB1) and (wA2, wB2) on each side. *)
+                    val wA1 = Array.array (ne, 0)
+                    val wB1 = Array.array (ne, 0)
+                    val wA2 = Array.array (ne, 0)
+                    val wB2 = Array.array (ne, 0)
+
+                    fun edgePts eid =
+                      let val (u, v, _, _) = Vector.sub (uniqueEdges, eid)
+                      in (Vector.sub (canonPts, u), Vector.sub (canonPts, v)) end
+
+                    fun edgeIsVert eid =
+                      let val (p, q) = edgePts eid in Real.== (#x p, #x q) end
+
+                    fun cmpEdgeSlope (e1, e2) =
+                      let
+                        val (l1, r1) = edgePts e1
+                        val (l2, r2) = edgePts e2
+                        val dx1 = #x r1 - #x l1
+                        val dy1 = #y r1 - #y l1
+                        val dx2 = #x r2 - #x l2
+                        val dy2 = #y r2 - #y l2
+                        val lhs = dy1 * dx2
+                        val rhs = dy2 * dx1
+                        val sum = Real.abs lhs + Real.abs rhs
+                        val err = 5.0e~16 * sum + 1.0e~300
+                      in
+                        if Real.isFinite sum andalso Real.abs (lhs - rhs) > err then
+                          Real.compare (lhs, rhs)
+                        else
+                          let
+                            val d = dSub (dMul (dSub (realToDyadic (#y r1), realToDyadic (#y l1)),
+                                                dSub (realToDyadic (#x r2), realToDyadic (#x l2))),
+                                          dMul (dSub (realToDyadic (#y r2), realToDyadic (#y l2)),
+                                                dSub (realToDyadic (#x r1), realToDyadic (#x l1))))
+                          in
+                            if #1 d = zeroI then Int.compare (e1, e2)
+                            else if #1 d > zeroI then GREATER
+                            else LESS
+                          end
+                      end
+
+                    (* AVL tree over active non-vertical edges eid in 0..ne-1. *)
+                    val eParent = Array.array (ne, ~1)
+                    val eLeft = Array.array (ne, ~1)
+                    val eRight = Array.array (ne, ~1)
+                    val eHeight = Array.array (ne, 1)
+                    val eRoot = ref ~1
+
+                    fun eH n = if n < 0 then 0 else Array.sub (eHeight, n)
+                    fun eUpdH n =
+                      if n < 0 then ()
+                      else Array.update (eHeight, n, 1 + Int.max (eH (Array.sub (eLeft, n)), eH (Array.sub (eRight, n))))
+                    fun eBf n = if n < 0 then 0 else eH (Array.sub (eLeft, n)) - eH (Array.sub (eRight, n))
+                    fun eRepl (p, oldC, newC) =
+                      (if p < 0 then eRoot := newC
+                       else if Array.sub (eLeft, p) = oldC then Array.update (eLeft, p, newC)
+                       else Array.update (eRight, p, newC);
+                       if newC >= 0 then Array.update (eParent, newC, p) else ())
+                    fun eRotR y =
+                      let
+                        val x = Array.sub (eLeft, y)
+                        val t2 = Array.sub (eRight, x)
+                        val p = Array.sub (eParent, y)
+                      in
+                        eRepl (p, y, x);
+                        Array.update (eRight, x, y);
+                        Array.update (eParent, y, x);
+                        Array.update (eLeft, y, t2);
+                        if t2 >= 0 then Array.update (eParent, t2, y) else ();
+                        eUpdH y; eUpdH x; x
+                      end
+                    fun eRotL x =
+                      let
+                        val y = Array.sub (eRight, x)
+                        val t2 = Array.sub (eLeft, y)
+                        val p = Array.sub (eParent, x)
+                      in
+                        eRepl (p, x, y);
+                        Array.update (eLeft, y, x);
+                        Array.update (eParent, x, y);
+                        Array.update (eRight, x, t2);
+                        if t2 >= 0 then Array.update (eParent, t2, x) else ();
+                        eUpdH x; eUpdH y; y
+                      end
+                    fun eRebal n =
+                      if n < 0 then ()
+                      else
+                        let val () = eUpdH n val b = eBf n
+                        in
+                          if b > 1 then
+                            (if eBf (Array.sub (eLeft, n)) < 0 then ignore (eRotL (Array.sub (eLeft, n))) else ();
+                             eRebal (Array.sub (eParent, eRotR n)))
+                          else if b < ~1 then
+                            (if eBf (Array.sub (eRight, n)) > 0 then ignore (eRotR (Array.sub (eRight, n))) else ();
+                             eRebal (Array.sub (eParent, eRotL n)))
+                          else eRebal (Array.sub (eParent, n))
+                        end
+                    fun eMin n = if n < 0 then ~1 else let val l = Array.sub (eLeft, n) in if l < 0 then n else eMin l end
+                    fun eMax n = if n < 0 then ~1 else let val r = Array.sub (eRight, n) in if r < 0 then n else eMax r end
+                    fun ePrev n =
+                      if n < 0 then ~1
+                      else
+                        let val l = Array.sub (eLeft, n)
+                        in
+                          if l >= 0 then eMax l
+                          else
+                            let fun up (c, p) = if p < 0 then ~1 else if Array.sub (eRight, p) = c then p else up (p, Array.sub (eParent, p))
+                            in up (n, Array.sub (eParent, n)) end
+                        end
+                    fun eDelete eid =
+                      let
+                        val l = Array.sub (eLeft, eid)
+                        val r = Array.sub (eRight, eid)
+                      in
+                        if l >= 0 andalso r >= 0 then
+                          let
+                            val succ = eMin r
+                            val pSucc = Array.sub (eParent, succ)
+                            val pEid = Array.sub (eParent, eid)
+                            val cSucc = Array.sub (eRight, succ)
+                          in
+                            if pSucc = eid then
+                              (eRepl (pEid, eid, succ);
+                               Array.update (eLeft, succ, l);
+                               Array.update (eParent, l, succ);
+                               Array.update (eHeight, succ, Array.sub (eHeight, eid));
+                               eRebal succ)
+                            else
+                              (eRepl (pSucc, succ, cSucc);
+                               eRepl (pEid, eid, succ);
+                               Array.update (eLeft, succ, l);
+                               Array.update (eParent, l, succ);
+                               Array.update (eRight, succ, r);
+                               Array.update (eParent, r, succ);
+                               Array.update (eHeight, succ, Array.sub (eHeight, eid));
+                               eRebal pSucc)
+                          end
+                        else
+                          let
+                            val ch = if l >= 0 then l else r
+                            val p = Array.sub (eParent, eid)
+                          in
+                            eRepl (p, eid, ch);
+                            eRebal p
+                          end
+                      end
+
+                    fun cmpEdgeAt (p0 : Geom2d.point, e1 : int, e2 : int) : order =
+                      let
+                        val (l2, r2) = edgePts e2
+                        val oVal = orient2d (l2, r2, p0)
+                      in
+                        if oVal > 0.0 then GREATER
+                        else if oVal < 0.0 then LESS
+                        else cmpEdgeSlope (e1, e2)
+                      end
+
+                    fun eInsert (p0, eid) =
+                      (Array.update (eParent, eid, ~1);
+                       Array.update (eLeft, eid, ~1);
+                       Array.update (eRight, eid, ~1);
+                       Array.update (eHeight, eid, 1);
+                       if !eRoot < 0 then eRoot := eid
+                       else
+                         let
+                           fun go curr =
+                             case cmpEdgeAt (p0, eid, curr) of
+                               LESS =>
+                                 let val l = Array.sub (eLeft, curr)
+                                 in
+                                   if l < 0 then (Array.update (eLeft, curr, eid); Array.update (eParent, eid, curr))
+                                   else go l
+                                 end
+                             | _ =>
+                                 let val r = Array.sub (eRight, curr)
+                                 in
+                                   if r < 0 then (Array.update (eRight, curr, eid); Array.update (eParent, eid, curr))
+                                   else go r
+                                 end
+                         in
+                           go (!eRoot);
+                           eRebal eid
+                         end)
+
+                    fun ePredOfPoint (pt : Geom2d.point) : int =
+                      let
+                        fun go (curr, bestPred) =
+                          if curr < 0 then bestPred
+                          else
+                            let
+                              val (l, r) = edgePts curr
+                              val oVal = orient2d (l, r, pt)
+                            in
+                              if oVal > 0.0 then go (Array.sub (eRight, curr), curr)
+                              else go (Array.sub (eLeft, curr), bestPred)
+                            end
+                      in
+                        go (!eRoot, ~1)
+                      end
+
+                    (* Group sweep events by x coordinate:
+                       kind 0 = End non-vert, kind 1 = Start non-vert, kind 2 = Vert edge. *)
+                    val sweepEvs =
+                      let
+                        fun collect (eid, acc) =
+                          if eid >= ne then acc
+                          else
+                            let val (pl, pr) = edgePts eid
+                            in
+                              if edgeIsVert eid then
+                                collect (eid + 1, (#x pl, 2, #y pl, eid) :: acc)
+                              else
+                                collect (eid + 1, (#x pr, 0, #y pr, eid) :: (#x pl, 1, #y pl, eid) :: acc)
+                            end
+                      in
+                        mergeSort (fn ((x1, k1, y1, e1), (x2, k2, y2, e2)) =>
+                          case Real.compare (x1, x2) of
+                            EQUAL =>
+                              (case Int.compare (k1, k2) of
+                                 EQUAL =>
+                                   (case Real.compare (y1, y2) of
+                                      EQUAL =>
+                                        if k1 = 1 andalso k2 = 1 then cmpEdgeSlope (e1, e2)
+                                        else Int.compare (e1, e2)
+                                    | oy => oy)
+                               | ok => ok)
+                          | ox => ox) (collect (0, []))
+                      end
+
+                    fun runSweepX [] = ()
+                      | runSweepX (all as ((curX, _, _, _) :: _)) =
+                          let
+                            fun takeX ([], ends, starts, verts) = ([], ends, starts, verts)
+                              | takeX (xs as ((x, k, _, eid) :: rest), ends, starts, verts) =
+                                  if Real.== (x, curX) then
+                                    if k = 0 then takeX (rest, eid :: ends, starts, verts)
+                                    else if k = 1 then takeX (rest, ends, eid :: starts, verts)
+                                    else takeX (rest, ends, starts, eid :: verts)
+                                  else (xs, ends, starts, verts)
+                            val (restEvs, endsRev, startsRev, vertsRev) = takeX (all, [], [], [])
+                            val () = List.app eDelete endsRev
+                            val () = List.app (fn eid =>
+                              let
+                                val (pl, _) = edgePts eid
+                                val (_, _, da, db) = Vector.sub (uniqueEdges, eid)
+                                val () = eInsert (pl, eid)
+                                val pred = ePrev eid
+                                val (ba, bb) =
+                                  if pred < 0 then (0, 0)
+                                  else (Array.sub (wA1, pred), Array.sub (wB1, pred))
+                              in
+                                Array.update (wA2, eid, ba);
+                                Array.update (wB2, eid, bb);
+                                Array.update (wA1, eid, ba + da);
+                                Array.update (wB1, eid, bb + db)
+                              end) (List.rev startsRev)
+                            val () = List.app (fn eid =>
+                              let
+                                val (pl, pr) = edgePts eid
+                                val (_, _, da, db) = Vector.sub (uniqueEdges, eid)
+                                val mid = Geom2d.pt (#x pl, 0.5 * (#y pl + #y pr))
+                                val pred = ePredOfPoint mid
+                                val (ra, rb) =
+                                  if pred < 0 then (0, 0)
+                                  else (Array.sub (wA1, pred), Array.sub (wB1, pred))
+                              in
+                                Array.update (wA2, eid, ra);
+                                Array.update (wB2, eid, rb);
+                                Array.update (wA1, eid, ra + da);
+                                Array.update (wB1, eid, rb + db)
+                              end) (List.rev vertsRev)
+                          in
+                            runSweepX restEvs
+                          end
+                    val () = runSweepX sweepEvs
+
+                    fun opPred (inA, inB) =
+                      case opKind of
+                        OpUnion => inA orelse inB
+                      | OpIntersect => inA andalso inB
+                      | OpDiff => inA andalso (not inB)
+                      | OpXor => inA <> inB
+
+                    (* Collect surviving directed edges (u -> v). *)
+                    val outEdges = ref ([] : (int * int) list)
+                    fun filterEdges i =
+                      if i >= ne then ()
+                      else
+                        let
+                          val (u, v, _, _) = Vector.sub (uniqueEdges, i)
+                          val res1 = opPred (Array.sub (wA1, i) > 0, Array.sub (wB1, i) > 0)
+                          val res2 = opPred (Array.sub (wA2, i) > 0, Array.sub (wB2, i) > 0)
+                        in
+                          if res1 <> res2 then
+                            if res1 then outEdges := (u, v) :: !outEdges
+                            else outEdges := (v, u) :: !outEdges
+                          else ();
+                          filterEdges (i + 1)
+                        end
+                    val () = filterEdges 0
+                  in
+                    case !outEdges of
+                      [] => []
+                    | dirEdges =>
+                        let
+                          val nV = Vector.length canonPts
+                          val outArr = Array.array (nV, [] : (int * int) list)
+                          val dirVec = Vector.fromList dirEdges
+                          val nDir = Vector.length dirVec
+                          val edgeUsed = Array.array (nDir, false)
+                          val () = Vector.appi (fn (eid, (u, v)) =>
+                            Array.update (outArr, u, (v, eid) :: Array.sub (outArr, u))) dirVec
+
+                          (* Sort outgoing edges at each vertex by CCW angle around vertex for clean lookup. *)
+                          fun cwAngleFromBack (prevPt : Geom2d.point, curPt : Geom2d.point, nextPt : Geom2d.point) : real =
+                            let
+                              val bx = #x prevPt - #x curPt
+                              val by = #y prevPt - #y curPt
+                              val fx = #x nextPt - #x curPt
+                              val fy = #y nextPt - #y curPt
+                              val crossV = bx * fy - by * fx
+                              val dotV = bx * fx + by * fy
+                              (* CCW angle from back to fwd in [0, 2pi), so CW angle = 2pi - ccw. *)
+                              val ang = Math.atan2 (crossV, dotV)
+                              val ccw = if ang <= 0.0 then ang + 2.0 * Math.pi else ang
+                            in
+                              2.0 * Math.pi - ccw
+                            end
+
+                          val rawCycles = ref ([] : int list list)
+                          fun traceFrom (startEid, startU, startV) =
+                            let
+                              val () = Array.update (edgeUsed, startEid, true)
+                              fun step (prevU, curV, acc) =
+                                if curV = startU then List.rev acc
+                                else
+                                  let
+                                    val cands = List.filter (fn (_, eid) => not (Array.sub (edgeUsed, eid)))
+                                                            (Array.sub (outArr, curV))
+                                  in
+                                    case cands of
+                                      [] => []
+                                    | _ =>
+                                        let
+                                          val pPrev = Vector.sub (canonPts, prevU)
+                                          val pCur = Vector.sub (canonPts, curV)
+                                          fun pickBest ([], best) = best
+                                            | pickBest ((w, eid) :: rest, best as (_, _, bestAng)) =
+                                                let val ang = cwAngleFromBack (pPrev, pCur, Vector.sub (canonPts, w))
+                                                in if ang < bestAng then pickBest (rest, (w, eid, ang)) else pickBest (rest, best) end
+                                          val (w0, eid0) = hd cands
+                                          val ang0 = cwAngleFromBack (pPrev, pCur, Vector.sub (canonPts, w0))
+                                          val (bestW, bestEid, _) = pickBest (tl cands, (w0, eid0, ang0))
+                                        in
+                                          Array.update (edgeUsed, bestEid, true);
+                                          step (curV, bestW, curV :: acc)
+                                        end
+                                  end
+                              val cyc = step (startU, startV, [startU])
+                            in
+                              if List.length cyc >= 3 then rawCycles := cyc :: !rawCycles else ()
+                            end
+
+                          fun traceAll eid =
+                            if eid >= nDir then ()
+                            else
+                              (if not (Array.sub (edgeUsed, eid)) then
+                                 let val (u, v) = Vector.sub (dirVec, eid)
+                                 in traceFrom (eid, u, v) end
+                               else ();
+                               traceAll (eid + 1))
+                          val () = traceAll 0
+
+                          (* Split any pinched cycle with repeated vertices into simple sub-cycles. *)
+                          val stackPos = Array.array (nV, ~1)
+                          val simpleCycles = ref ([] : int list list)
+
+                          fun splitPinched (cyc : int list) : unit =
+                            let
+                              val stk = ref ([] : int list)
+                              val depth = ref 0
+                              fun clearArr [] = ()
+                                | clearArr (v :: vs) = (Array.update (stackPos, v, ~1); clearArr vs)
+                              fun popUntil (targetPos, acc) =
+                                if !depth <= targetPos then acc
+                                else
+                                  let
+                                    val top = hd (!stk)
+                                  in
+                                    stk := tl (!stk);
+                                    depth := !depth - 1;
+                                    Array.update (stackPos, top, ~1);
+                                    popUntil (targetPos, top :: acc)
+                                  end
+                              fun walk [] =
+                                    let val rem = List.rev (!stk)
+                                    in
+                                      clearArr rem;
+                                      if List.length rem >= 3 then simpleCycles := rem :: !simpleCycles else ()
+                                    end
+                                | walk (v :: vs) =
+                                    let val p = Array.sub (stackPos, v)
+                                    in
+                                      if p >= 0 then
+                                        let
+                                          val popped = popUntil (p + 1, [])
+                                          val subCyc = v :: popped
+                                        in
+                                          if List.length subCyc >= 3 then simpleCycles := subCyc :: !simpleCycles else ();
+                                          walk vs
+                                        end
+                                      else
+                                        (Array.update (stackPos, v, !depth);
+                                         stk := v :: !stk;
+                                         depth := !depth + 1;
+                                         walk vs)
+                                    end
+                            in
+                              walk cyc
+                            end
+
+                          val () = List.app splitPinched (!rawCycles)
+
+                          (* Classify simple cycles into CCW exteriors and CW holes. *)
+                          val exts = ref ([] : (Geom2d.point vector * real * Geom2d.box) list)
+                          val holeRings = ref ([] : (Geom2d.point vector * real * Geom2d.box) list)
+                          val () = List.app (fn idCyc =>
+                            let
+                              val pts = cleanOutputRing (List.map (fn id => Vector.sub (canonPts, id)) idCyc)
+                            in
+                              if List.length pts < 3 then ()
+                              else
+                                let
+                                  val area = polygonSignedArea pts
+                                  val vec = Vector.fromList pts
+                                  val bx = ringBox vec
+                                in
+                                  if area > 0.0 then exts := (vec, area, bx) :: !exts
+                                  else if area < 0.0 then holeRings := (vec, Real.abs area, bx) :: !holeRings
+                                  else ()
+                                end
+                            end) (!simpleCycles)
+
+                          val extVec = Vector.fromList (!exts)
+                          val nExt = Vector.length extVec
+                        in
+                          if nExt = 0 then []
+                          else
+                            let
+                              val extRtree =
+                                Geom2dSpatial.bulkLoadRtree (Vector.tabulate (nExt, fn i => (i, #3 (Vector.sub (extVec, i)))))
+                              val holesForExt = Array.array (nExt, [] : Geom2d.point vector list)
+
+                              fun pickTestPt (ring : Geom2d.point vector) : Geom2d.point =
+                                let
+                                  val a = Vector.sub (ring, 0)
+                                  val b = Vector.sub (ring, 1)
+                                in
+                                  Geom2d.pt (0.5 * (#x a + #x b), 0.5 * (#y a + #y b))
+                                end
+
+                              fun assignHole (hVec, hArea, hBox) =
+                                let
+                                  val cands = Geom2dSpatial.queryRtreeBox (extRtree, hBox)
+                                  val testPt = pickTestPt hVec
+                                  fun findBest ([], bestOpt) = bestOpt
+                                    | findBest (ei :: rest, bestOpt) =
+                                        let
+                                          val (eVec, eArea, _) = Vector.sub (extVec, ei)
+                                        in
+                                          if eArea <= hArea then findBest (rest, bestOpt)
+                                          else
+                                            case ringPip (eVec, testPt) of
+                                              Outside => findBest (rest, bestOpt)
+                                            | _ =>
+                                                (* Verify interior or boundary doesn't reject: check another edge midpoint if Boundary *)
+                                                let
+                                                  val insideOk =
+                                                    case ringPip (eVec, testPt) of
+                                                      Inside => true
+                                                    | Outside => false
+                                                    | Boundary =>
+                                                        (* If edge midpoint is on boundary, check a third vertex/midpoint *)
+                                                        let
+                                                          val k = Vector.length hVec
+                                                          fun anyIn i =
+                                                            if i >= k then true
+                                                            else
+                                                              let
+                                                                val p = Vector.sub (hVec, i)
+                                                                val q = Vector.sub (hVec, (i + 1) mod k)
+                                                                val m = Geom2d.pt (0.5 * (#x p + #x q), 0.5 * (#y p + #y q))
+                                                              in
+                                                                case ringPip (eVec, m) of
+                                                                  Inside => true
+                                                                | Outside => false
+                                                                | Boundary => anyIn (i + 1)
+                                                              end
+                                                        in
+                                                          anyIn 1
+                                                        end
+                                                in
+                                                  if not insideOk then findBest (rest, bestOpt)
+                                                  else
+                                                    case bestOpt of
+                                                      NONE => findBest (rest, SOME (ei, eArea))
+                                                    | SOME (_, bArea) =>
+                                                        if eArea < bArea then findBest (rest, SOME (ei, eArea))
+                                                        else findBest (rest, bestOpt)
+                                                end
+                                        end
+                                in
+                                  case findBest (cands, NONE) of
+                                    SOME (ei, _) => Array.update (holesForExt, ei, hVec :: Array.sub (holesForExt, ei))
+                                  | NONE => ()
+                                end
+
+                              val () = List.app assignHole (!holeRings)
+                            in
+                              List.tabulate (nExt, fn i => {
+                                exterior = #1 (Vector.sub (extVec, i)),
+                                holes = Vector.fromList (List.rev (Array.sub (holesForExt, i)))
+                              })
+                            end
+                        end
+                  end
+              end
+          end
+    end
+
+  fun polygonUnion (a, b) = runPolygonBool (OpUnion, a, b)
+  fun polygonIntersect (a, b) = runPolygonBool (OpIntersect, a, b)
+  fun polygonDiff (a, b) = runPolygonBool (OpDiff, a, b)
+  fun polygonXor (a, b) = runPolygonBool (OpXor, a, b)
 end

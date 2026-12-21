@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>KAT KML</name>
+    <Placemark id="pm1">
+      <name>Origin</name>
+      <Point><coordinates>4.9041,52.3676,2.0</coordinates></Point>
+    </Placemark>
+    <Placemark id="pm2">
+      <name>Box</name>
+      <Polygon>
+        <outerBoundaryIs><LinearRing><coordinates>0,0,0 2,0,0 2,2,0 0,2,0 0,0,0</coordinates></LinearRing></outerBoundaryIs>
+      </Polygon>
+    </Placemark>
+  </Document>
+</kml>

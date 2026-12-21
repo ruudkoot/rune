@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`TIFF`](../sig/TIFF.md) |
 | Status | required |
-| Members | 38 |
+| Members | 40 |
 | Tests | not listed |
 | Source | [lib/tiff/tiff.sml](../../../../lib/tiff/tiff.sml) |
 
@@ -22,6 +22,7 @@ What each means is on [`TIFF`](../sig/TIFF.md); the types are this structure's o
 
 |  | Member | Is |
 | --- | --- | --- |
+| datatype | [`band_data`](../sig/TIFF.md#type-band_data) | `BandU8` &#124; `BandS8` &#124; `BandU16` &#124; `BandS16` &#124; `BandU32` &#124; `BandS32` &#124; `BandF32` &#124; `BandF64` |
 | datatype | [`byte_order`](../sig/TIFF.md#type-byte_order) | `BigEndian` &#124; `LittleEndian` |
 | datatype | [`compression`](../sig/TIFF.md#type-compression) | `Uncompressed` &#124; `Ccitt1D` &#124; `CcittGroup3` &#124; `CcittGroup4` &#124; `Lzw` &#124; `Jpeg` &#124; `Deflate` &#124; `PackBits` |
 | type | [`document`](../sig/TIFF.md#type-document) | `{bigTiff : bool, byteOrder : Binary.order, pages : page vector}` |
@@ -32,6 +33,7 @@ What each means is on [`TIFF`](../sig/TIFF.md); the types are this structure's o
 | type | [`page`](../sig/TIFF.md#type-page) | `{dpi : {x : real, y : real} option, exif : Exif.t option, icc : Icc.profile option, image : Image.t, info : page_info, rawTags : raw_tag list}` |
 | type | [`page_info`](../sig/TIFF.md#type-page_info) | `{bitsPerSample : int vector, compression : compression, height : int, orientation : int option, photometric : int, planar : bool, sampleFormat : int, samplesPerPixel : int, tiled : bool, width : int}` |
 | datatype | [`predictor`](../sig/TIFF.md#type-predictor) | `PredNone` &#124; `PredHorizontal` &#124; `PredFloatingPoint` |
+| type | [`raw_bands`](../sig/TIFF.md#type-raw_bands) | `{bands : band_data vector, height : int, planar : bool, samplesPerPixel : int, width : int}` |
 | type | [`raw_tag`](../sig/TIFF.md#type-raw_tag) | `{bytes : Word8Vector.vector, count : int, fieldType : int, tag : int}` |
 | datatype | [`storage`](../sig/TIFF.md#type-storage) | `Strips` &#124; `Tiles` |
 | exception | [`TiffError`](../sig/TIFF.md#exn-tifferror) | `of {code : error_code, message : string, offset : int option}` |

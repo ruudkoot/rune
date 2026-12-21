@@ -17,6 +17,7 @@ struct
       Sequential of (real * Color.t) list
     | Diverging of {cmap : (real * Color.t) list, pivot : real}
     | Categorical of Color.t vector
+    | Binned of {breaks : real vector, colors : Color.t vector}
 
   datatype size_scale =
       AreaLinear
@@ -651,6 +652,41 @@ struct
               Vector.sub (pal, idx)
             end
         end
+    | Binned {breaks, colors} =>
+        let
+          val k = Vector.length colors
+          val nb = Vector.length breaks
+          fun validBreaks i =
+            if i >= nb then true
+            else
+              let val b = Vector.sub (breaks, i)
+              in
+                Real.isFinite b
+                andalso (i = 0 orelse Vector.sub (breaks, i - 1) <= b)
+                andalso validBreaks (i + 1)
+              end
+        in
+          if k = 0 orelse nb <> k + 1 orelse not (Real.isFinite v) orelse not (validBreaks 0) then
+            Color.black
+          else if v < Vector.sub (breaks, 0) then
+            Vector.sub (colors, 0)
+          else if v >= Vector.sub (breaks, k - 1) then
+            Vector.sub (colors, k - 1)
+          else
+            let
+              fun bsearch (bLo, bHi) =
+                if bLo + 1 >= bHi then bLo
+                else
+                  let
+                    val mid = bLo + (bHi - bLo) div 2
+                  in
+                    if Vector.sub (breaks, mid) <= v then bsearch (mid, bHi)
+                    else bsearch (bLo, mid)
+                  end
+            in
+              Vector.sub (colors, bsearch (0, k - 1))
+            end
+        end
 
   fun sampleSize (ss : size_scale, (dLo0 : real, dHi0 : real), (rLo0 : real, rHi0 : real)) (v : real) : real =
     let
@@ -688,4 +724,263 @@ struct
             end
         end
     end
+
+  (* ---- Classification break-point helpers ---- *)
+
+  fun filterFinite (xs : real vector) : real list =
+    let
+      val n = Vector.length xs
+      fun go (i, acc) =
+        if i >= n then List.rev acc
+        else
+          let val x = Vector.sub (xs, i)
+          in if Real.isFinite x then go (i + 1, x :: acc) else go (i + 1, acc) end
+    in
+      go (0, [])
+    end
+
+  fun emptyBreaks () : real vector = Vector.fromList [0.0, 0.0]
+
+  fun classifyEqual (xs : real vector, kArg : int) : real vector =
+    case filterFinite xs of
+      [] => emptyBreaks ()
+    | x0 :: rest =>
+        let
+          val k = Int.max (1, kArg)
+          val (minV, maxV) =
+            List.foldl (fn (x, (lo, hi)) => (Real.min (lo, x), Real.max (hi, x))) (x0, x0) rest
+          val span = maxV - minV
+        in
+          Vector.tabulate (k + 1, fn i =>
+            if i = 0 then minV
+            else if i = k then maxV
+            else minV + (Real.fromInt i / Real.fromInt k) * span)
+        end
+
+  fun classifyQuantile (xs : real vector, kArg : int) : real vector =
+    case filterFinite xs of
+      [] => emptyBreaks ()
+    | finite =>
+        let
+          val k = Int.max (1, kArg)
+          val sorted = Vector.fromList (ListSort.sort Real.compare finite)
+          val n = Vector.length sorted
+        in
+          Vector.tabulate (k + 1, fn i =>
+            if i = 0 then Vector.sub (sorted, 0)
+            else if i = k then Vector.sub (sorted, n - 1)
+            else
+              let
+                val pos = (Real.fromInt i / Real.fromInt k) * Real.fromInt (n - 1)
+                val j = Real.floor pos
+                val frac = pos - Real.fromInt j
+              in
+                if j >= n - 1 then Vector.sub (sorted, n - 1)
+                else
+                  let
+                    val a = Vector.sub (sorted, j)
+                    val b = Vector.sub (sorted, j + 1)
+                  in
+                    a + frac * (b - a)
+                  end
+              end)
+        end
+
+  fun classifyJenks (xs : real vector, kArg : int) : real vector =
+    case filterFinite xs of
+      [] => emptyBreaks ()
+    | finite =>
+        let
+          val k = Int.max (1, kArg)
+          val sorted = ListSort.sort Real.compare finite
+          fun group ([], acc) = List.rev acc
+            | group (x :: rest, []) = group (rest, [(x, 1)])
+            | group (x :: rest, (v, c) :: xsAcc) =
+                if Real.== (x, v) then group (rest, (v, c + 1) :: xsAcc)
+                else group (rest, (x, 1) :: (v, c) :: xsAcc)
+          val grouped = group (sorted, [])
+          val u = List.length grouped
+          val vals = Vector.fromList (List.map #1 grouped)
+          val wts = Vector.fromList (List.map #2 grouped)
+        in
+          if u = 1 orelse k = 1 then
+            let
+              val v0 = Vector.sub (vals, 0)
+              val vLast = Vector.sub (vals, u - 1)
+            in
+              Vector.tabulate (k + 1, fn i => if i = 0 then v0 else vLast)
+            end
+          else if u <= k then
+            let
+              val vLast = Vector.sub (vals, u - 1)
+            in
+              Vector.tabulate (k + 1, fn i =>
+                if i < u then Vector.sub (vals, i) else vLast)
+            end
+          else
+            let
+              val v0 = Vector.sub (vals, 0)
+              val prefW = Array.array (u + 1, 0)
+              val prefS1 = Array.array (u + 1, 0.0)
+              val prefS2 = Array.array (u + 1, 0.0)
+              fun buildPref i =
+                if i >= u then ()
+                else
+                  let
+                    val w = Vector.sub (wts, i)
+                    val rw = Real.fromInt w
+                    val d = Vector.sub (vals, i) - v0
+                  in
+                    Array.update (prefW, i + 1, Array.sub (prefW, i) + w);
+                    Array.update (prefS1, i + 1, Array.sub (prefS1, i) + rw * d);
+                    Array.update (prefS2, i + 1, Array.sub (prefS2, i) + rw * d * d);
+                    buildPref (i + 1)
+                  end
+              val () = buildPref 0
+              fun ssd (a : int, b : int) : real =
+                let
+                  val wt = Real.fromInt (Array.sub (prefW, b + 1) - Array.sub (prefW, a))
+                  val s1 = Array.sub (prefS1, b + 1) - Array.sub (prefS1, a)
+                  val s2 = Array.sub (prefS2, b + 1) - Array.sub (prefS2, a)
+                in
+                  Real.max (0.0, s2 - (s1 * s1) / wt)
+                end
+
+              val infCost = 1.0e300
+              val dpPrev = Array.array (u, infCost)
+              val dpCur = Array.array (u, infCost)
+              val back = Array.array (k * u, 0)
+              fun initLayer1 i =
+                if i >= u then ()
+                else (Array.update (dpPrev, i, ssd (0, i));
+                      Array.update (back, i, 0);
+                      initLayer1 (i + 1))
+              val () = initLayer1 0
+
+              fun runLayer (c : int) =
+                if c > k then ()
+                else
+                  let
+                    val rowOff = (c - 1) * u
+                    fun solve (iLo : int, iHi : int, aLo : int, aHi : int) : unit =
+                      if iLo > iHi then ()
+                      else
+                        let
+                          val iMid = iLo + (iHi - iLo) div 2
+                          val aStart = Int.max (c - 1, aLo)
+                          val aEnd = Int.min (iMid, aHi)
+                          fun findBest (a, bestCost, bestA) =
+                            if a > aEnd then (bestCost, bestA)
+                            else
+                              let
+                                val cost = Array.sub (dpPrev, a - 1) + ssd (a, iMid)
+                              in
+                                if cost < bestCost then findBest (a + 1, cost, a)
+                                else findBest (a + 1, bestCost, bestA)
+                              end
+                          val (bestCost, bestA) = findBest (aStart, infCost, aStart)
+                        in
+                          Array.update (dpCur, iMid, bestCost);
+                          Array.update (back, rowOff + iMid, bestA);
+                          solve (iLo, iMid - 1, aLo, bestA);
+                          solve (iMid + 1, iHi, bestA, aHi)
+                        end
+                    fun copyCur i =
+                      if i >= u then ()
+                      else (Array.update (dpPrev, i, Array.sub (dpCur, i)); copyCur (i + 1))
+                  in
+                    solve (c - 1, u - 1, c - 1, u - 1);
+                    copyCur (c - 1);
+                    runLayer (c + 1)
+                  end
+              val () = runLayer 2
+
+              val splits = Array.array (k + 1, 0)
+              val () = Array.update (splits, k, u)
+              fun backtrack c =
+                if c < 2 then ()
+                else
+                  let
+                    val prevEnd = Array.sub (splits, c) - 1
+                    val startIdx = Array.sub (back, (c - 1) * u + prevEnd)
+                  in
+                    Array.update (splits, c - 1, startIdx);
+                    backtrack (c - 1)
+                  end
+              val () = backtrack k
+            in
+              Vector.tabulate (k + 1, fn i =>
+                if i = 0 then v0
+                else if i = k then Vector.sub (vals, u - 1)
+                else Vector.sub (vals, Array.sub (splits, i)))
+            end
+        end
+
+  fun classifyStdDev (xs : real vector, kArg : int) : real vector =
+    case filterFinite xs of
+      [] => emptyBreaks ()
+    | x0 :: rest =>
+        let
+          val k = Int.max (1, kArg)
+          val finite = x0 :: rest
+          val n = Real.fromInt (List.length finite)
+          val (minV, maxV, sum) =
+            List.foldl (fn (x, (lo, hi, s)) => (Real.min (lo, x), Real.max (hi, x), s + x))
+              (x0, x0, 0.0) finite
+          val mu = sum / n
+          val varSum = List.foldl (fn (x, acc) => let val d = x - mu in acc + d * d end) 0.0 finite
+          val sigma = Math.sqrt (Real.max (0.0, varSum / n))
+        in
+          if k = 1 orelse sigma <= 1.0e~15 * Real.max (1.0, Real.abs mu) orelse minV >= maxV then
+            classifyEqual (xs, k)
+          else
+            Vector.tabulate (k + 1, fn i =>
+              if i = 0 then minV
+              else if i = k then maxV
+              else
+                let val b = mu + (Real.fromInt i - 0.5 * Real.fromInt k) * sigma
+                in Real.max (minV, Real.min (maxV, b)) end)
+        end
+
+  fun classifyHeadTail (xs : real vector, kArg : int) : real vector =
+    case filterFinite xs of
+      [] => emptyBreaks ()
+    | x0 :: rest =>
+        let
+          val maxK = Int.max (1, kArg)
+          val finite = x0 :: rest
+          val (minV, maxV) =
+            List.foldl (fn (x, (lo, hi)) => (Real.min (lo, x), Real.max (hi, x))) (x0, x0) rest
+        in
+          if maxK = 1 orelse minV >= maxV then
+            Vector.fromList [minV, maxV]
+          else
+            let
+              fun step (cur : real list, meansRev : real list) : real list =
+                let
+                  val n = List.length cur
+                  val sum = List.foldl (fn (x, a) => x + a) 0.0 cur
+                  val mean = sum / Real.fromInt n
+                  val head = List.filter (fn x => x > mean) cur
+                  val hn = List.length head
+                in
+                  if hn = 0 orelse hn = n then
+                    List.rev meansRev
+                  else
+                    let
+                      val means' = mean :: meansRev
+                    in
+                      if 1 + List.length means' >= maxK
+                         orelse Real.fromInt hn > 0.40 * Real.fromInt n
+                         orelse hn <= 1 then
+                        List.rev means'
+                      else
+                        step (head, means')
+                    end
+                end
+              val interior = step (finite, [])
+            in
+              Vector.fromList (minV :: (interior @ [maxV]))
+            end
+        end
 end

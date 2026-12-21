@@ -1,6 +1,6 @@
 # Index: Z
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pi](pa-pi.md) [pj-pz](pj-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-ss](sf-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) **z** [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) **z** [symbols](symbols.md)
 
 - `z_t` (type): [TENSOR](../tensor/sig/TENSOR.md#type-z_t) (`tensor`)
 - `zagrebM1` (val): [CHEM_DESCRIPTOR](../chem/sig/CHEM_DESCRIPTOR.md#val-zagrebm1) (`chem`)
@@ -38,6 +38,7 @@
 - `zeta` (val): [COMPLEX](../math/sig/COMPLEX.md#val-zeta) (`math`), [COMPLEX_INF](../realinf/sig/COMPLEX_INF.md#val-zeta) (`realinf`), [REAL_INF](../realinf/sig/REAL_INF.md#val-zeta) (`realinf`)
 - `zetaComplex` (val): [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-zetacomplex) (`realinf`)
 - `zetaReal` (val): [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-zetareal) (`realinf`)
+- `ZevenbergenThorne` (con): [RASTER_DEM](../gis-raster/sig/RASTER_DEM.md#con-zevenbergenthorne) (`gis/raster`)
 - `ZIP` (sig): [`zip`](../zip/sig/ZIP.md)
 - `Zip` (str): [`zip`](../zip/str/Zip.md)
 - `zip` (val): [LIST_PAIR](../basis/sig/LIST_PAIR.md#val-zip) (`basis`)
@@ -55,6 +56,7 @@
 - `ZipFs` (str): [`zip`](../zip/str/ZipFs.md)
 - `ZipStream` (str): [`zip`](../zip/str/ZipStream.md)
 - `ZLIB` (sig): [`compress`](../compress/sig/ZLIB.md)
+- `Zlib` (con): [OSM](../gis-io/sig/OSM.md#con-zlib) (`gis/io`)
 - `Zlib` (str): [`compress`](../compress/str/Zlib.md)
 - `zmatrix_row` (type): [CHEM_GEOM3D](../chem/sig/CHEM_GEOM3D.md#type-zmatrix_row) (`chem`)
 - `zModN` (val): [THEORIES](../logic/sig/THEORIES.md#val-zmodn) (`logic`)
@@ -62,6 +64,8 @@
 - `Zmtp` (str): [`zmtp`](../zmtp/str/Zmtp.md)
 - `ZMTP_WIRE` (sig): [`zmtp`](../zmtp/sig/ZMTP_WIRE.md)
 - `ZmtpWire` (str): [`zmtp`](../zmtp/str/ZmtpWire.md)
+- `zonal_stat` (type): [RASTER_OPS](../gis-raster/sig/RASTER_OPS.md#type-zonal_stat) (`gis/raster`)
+- `zonalStats` (val): [RASTER_OPS](../gis-raster/sig/RASTER_OPS.md#val-zonalstats) (`gis/raster`)
 - `zone` (type): [ASN1_TIME](../asn1/sig/ASN1_TIME.md#type-zone) (`asn1`)
 - `zoned` (type): [TIME_ZONE](../calendar/sig/TIME_ZONE.md#type-zoned) (`calendar`)
 - `zonedAddDuration` (val): [TIME_ZONE](../calendar/sig/TIME_ZONE.md#val-zonedaddduration) (`calendar`)
@@ -70,15 +74,17 @@
 - `zonedDateTime` (val): [YAML_BUILD](../yaml/sig/YAML_BUILD.md#val-zoneddatetime) (`yaml`)
 - `zonk` (val): [HS_TYPES](../language/haskell/sig/HS_TYPES.md#val-zonk) (`language/haskell`)
 - `zoom_level` (type): [BIO_BIGWIG](../bio/sig/BIO_BIGWIG.md#type-zoom_level) (`bio`)
+- `zoomLevels` (val): [MB_TILES](../gis-sqlite/sig/MB_TILES.md#val-zoomlevels) (`gis/sqlite`)
 - `ZPN` (con): [WCS](../astro/sig/WCS.md#con-zpn) (`astro`)
 - `zrel` (type): [REL_IVM](../relation/sig/REL_IVM.md#type-zrel) (`relation`)
 - `ZScale` (con): [ASTRO_IMAGE](../astro-plot/sig/ASTRO_IMAGE.md#con-zscale) (`astro/plot`)
 - `ZSemiring` (str): [REL_IVM](../relation/sig/REL_IVM.md#str-zsemiring) (`relation`)
 - `ZSTD` (sig): [`compress`](../compress/sig/ZSTD.md)
-- `Zstd` (con): [HTTP_BODY](../http/sig/HTTP_BODY.md#con-zstd) (`http`), [SEVEN_ZIP_FORMAT](../7z/sig/SEVEN_ZIP_FORMAT.md#con-zstd) (`7z`), [TAR_CODEC](../tar/sig/TAR_CODEC.md#con-zstd) (`tar`), [ZIP_FORMAT](../zip/sig/ZIP_FORMAT.md#con-zstd) (`zip`)
+- `Zstd` (con): [HTTP_BODY](../http/sig/HTTP_BODY.md#con-zstd) (`http`), [OSM](../gis-io/sig/OSM.md#con-zstd) (`gis/io`), [PM_TILES](../gis-io/sig/PM_TILES.md#con-zstd) (`gis/io`), [SEVEN_ZIP_FORMAT](../7z/sig/SEVEN_ZIP_FORMAT.md#con-zstd) (`7z`), [TAR_CODEC](../tar/sig/TAR_CODEC.md#con-zstd) (`tar`), [ZIP_FORMAT](../zip/sig/ZIP_FORMAT.md#con-zstd) (`zip`)
 - `Zstd` (str): [`compress`](../compress/str/Zstd.md)
 - `ZW` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-zw) (`unicode`)
 - `ZWJ` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-zwj) (`unicode`)
+- `zxyToTileId` (val): [PM_TILES](../gis-io/sig/PM_TILES.md#val-zxytotileid) (`gis/io`)
 
 ---
 

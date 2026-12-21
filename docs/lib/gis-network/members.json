@@ -1,0 +1,559 @@
+{
+ "signatures": {
+  "GEO_ISOCHRONE": {
+   "doc": "Travel-time and travel-distance reachability isochrone polygon extraction\nvia bounded Dijkstra, edge interpolation, and concave-hull buffering for\n`lib/gis/network`.\n\n**See also** `GEO_NETWORK`, `GEO_ROUTE`, `GEO_TOPO`, `GEO_BUFFER`\n\n",
+   "page": "sig/GEO_ISOCHRONE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  costMode : GeoRoute.cost_mode,\n  respectTurnRestrictions : bool,\n  concavity : real,\n  bufferMeters : real,\n  maxSnapDistMeters : real\n}",
+     "doc": "Configuration for bounded-Dijkstra reachability and polygon extraction.\n\n",
+     "page": "sig/GEO_ISOCHRONE.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default options (`TravelTime`, `respectTurnRestrictions = true`, `concavity = 0.35`, `bufferMeters = 25.0`).\n\n**Example** `Real.== (#bufferMeters defaultOptions, 25.0)`\n\n",
+     "page": "sig/GEO_ISOCHRONE.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "isochrone",
+     "spec": "val isochrone : GeoNetwork.t -> options -> GeoGeom.coord -> real list -> (real * GeoGeom.t) list",
+     "doc": "`isochrone net opts origin cutoffs` builds nested valid `GeoGeom.Polygon` reachability bands.\n\nCutoffs are sorted ascending; each `(cutoff, polygon)` strictly encloses all reachable\nnetwork nodes and interpolated edge frontiers within `cutoff`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on non-finite or non-positive cutoffs or options.\n\n**Example** `let val l = GeoGeom.lineString (Vector.fromList [GeoGeom.xy (0.0, 0.0), GeoGeom.xy (0.01, 0.0), GeoGeom.xy (0.01, 0.01)]) val net = GeoNetwork.fromGeoms [(l, GeoNetwork.defaultEdgeAttrs)] val bands = isochrone net defaultOptions (GeoGeom.xy (0.0, 0.0)) [30.0, 120.0] in length bands = 2 andalso GeoValid.isValid (#2 (hd bands)) end`\n\n",
+     "page": "sig/GEO_ISOCHRONE.md#val-isochrone"
+    },
+    {
+     "kind": "val",
+     "name": "isochroneNodes",
+     "spec": "val isochroneNodes : GeoNetwork.t -> options -> GeoNetwork.node_id -> real list -> (real * GeoGeom.t) list",
+     "doc": "`isochroneNodes net opts originNode cutoffs` builds nested valid `GeoGeom.Polygon` bands from `originNode`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on invalid node ID, cutoffs, or options.\n\n",
+     "page": "sig/GEO_ISOCHRONE.md#val-isochronenodes"
+    },
+    {
+     "kind": "val",
+     "name": "reachableNodes",
+     "spec": "val reachableNodes : GeoNetwork.t -> options -> GeoGeom.coord -> real -> (GeoNetwork.node_id * real) list",
+     "doc": "`reachableNodes net opts origin cutoff` returns all `(node, cost)` pairs reachable within `cutoff`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on invalid coordinate, cutoff, or options.\n\n**Example** `let val l = GeoGeom.lineString (Vector.fromList [GeoGeom.xy (0.0, 0.0), GeoGeom.xy (0.005, 0.0)]) val net = GeoNetwork.fromGeoms [(l, GeoNetwork.defaultEdgeAttrs)] in length (reachableNodes net defaultOptions (GeoGeom.xy (0.0, 0.0)) 120.0) = 2 end`\n\n",
+     "page": "sig/GEO_ISOCHRONE.md#val-reachablenodes"
+    }
+   ]
+  },
+  "GEO_MAP_MATCH": {
+   "doc": "Newson &amp; Krumm (2009) Hidden Markov Model (HMM) Viterbi GPS map-matching\nfor noisy GPX traces and coordinate sequences over `GeoNetwork` for\n`lib/gis/network`.\n\n**See also** `GEO_NETWORK`, `GEO_ROUTE`, `GPX`\n\n",
+   "page": "sig/GEO_MAP_MATCH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "match_options",
+     "spec": "type match_options = {\n  sigmaZMeters : real,\n  betaMeters : real,\n  candidateRadiusMeters : real,\n  maxCandidates : int,\n  breakOnUnreachable : bool,\n  respectTurnRestrictions : bool\n}",
+     "doc": "Configuration for HMM Viterbi map-matching.\n\n",
+     "page": "sig/GEO_MAP_MATCH.md#type-match_options"
+    },
+    {
+     "kind": "type",
+     "name": "matched_point",
+     "spec": "type matched_point = {\n  obsIndex : int,\n  rawCoord : GeoGeom.coord,\n  snappedCoord : GeoGeom.coord,\n  edge : GeoNetwork.edge_id,\n  fraction : real,\n  distMeters : real\n}",
+     "doc": "Single snapped GPS observation produced by map-matching.\n\n",
+     "page": "sig/GEO_MAP_MATCH.md#type-matched_point"
+    },
+    {
+     "kind": "type",
+     "name": "matched_segment",
+     "spec": "type matched_segment = {\n  startIndex : int,\n  endIndex : int,\n  points : matched_point list,\n  edges : GeoNetwork.edge_id list,\n  nodes : GeoNetwork.node_id list,\n  geom : GeoGeom.t,\n  distanceMeters : real,\n  logProbability : real\n}",
+     "doc": "Continuous matched road-network sub-trace between connectivity breaks.\n\n",
+     "page": "sig/GEO_MAP_MATCH.md#type-matched_segment"
+    },
+    {
+     "kind": "type",
+     "name": "match_result",
+     "spec": "type match_result = {\n  segments : matched_segment list,\n  unmatchedIndices : int list,\n  totalDistanceMeters : real,\n  logProbability : real\n}",
+     "doc": "Complete HMM map-matching result across all continuous matched segments.\n\n",
+     "page": "sig/GEO_MAP_MATCH.md#type-match_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : match_options",
+     "doc": "Default Newson &amp; Krumm (2009) parameters (`sigmaZ = 4.07` m, `beta = 6.0` m, radius `50.0` m).\n\n**Example** `Real.== (#sigmaZMeters defaultOptions, 4.07)`\n\n",
+     "page": "sig/GEO_MAP_MATCH.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "matchCoords",
+     "spec": "val matchCoords : GeoNetwork.t -> match_options -> GeoGeom.coord vector -> match_result",
+     "doc": "`matchCoords net opts coords` snaps noisy WGS 84 GPS coordinates onto `net` via HMM Viterbi.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on non-finite coordinates or invalid `opts`.\n\n**Example** `let val l = GeoGeom.lineString (Vector.fromList [GeoGeom.xy (0.0, 0.0), GeoGeom.xy (0.01, 0.0)]) val net = GeoNetwork.fromGeoms [(l, GeoNetwork.defaultEdgeAttrs)] val res = matchCoords net defaultOptions (Vector.fromList [GeoGeom.xy (0.002, 0.00005), GeoGeom.xy (0.008, 0.00005)]) in length (#segments res) = 1 end`\n\n",
+     "page": "sig/GEO_MAP_MATCH.md#val-matchcoords"
+    },
+    {
+     "kind": "val",
+     "name": "matchGpxTrack",
+     "spec": "val matchGpxTrack : GeoNetwork.t -> match_options -> Gpx.track -> match_result",
+     "doc": "`matchGpxTrack net opts track` map-matches all track points across segments of `track`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on invalid coordinates or options.\n\n",
+     "page": "sig/GEO_MAP_MATCH.md#val-matchgpxtrack"
+    },
+    {
+     "kind": "val",
+     "name": "matchGpxRoute",
+     "spec": "val matchGpxRoute : GeoNetwork.t -> match_options -> Gpx.route -> match_result",
+     "doc": "`matchGpxRoute net opts rte` map-matches the ordered waypoints of `rte`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on invalid coordinates or options.\n\n",
+     "page": "sig/GEO_MAP_MATCH.md#val-matchgpxroute"
+    },
+    {
+     "kind": "val",
+     "name": "matchGpx",
+     "spec": "val matchGpx : GeoNetwork.t -> match_options -> Gpx.t -> match_result list",
+     "doc": "`matchGpx net opts gpx` map-matches every track and route in `gpx`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on invalid coordinates or options.\n\n**Example** `List.null (matchGpx (GeoNetwork.fromOsm Osm.empty) defaultOptions (Gpx.empty \"test\"))`\n\n",
+     "page": "sig/GEO_MAP_MATCH.md#val-matchgpx"
+    }
+   ]
+  },
+  "GEO_NETWORK": {
+   "doc": "Topological road and waterway network builder backed by `GraphCsr`,\n`GeoIndex`, and OSM turn-restriction tables for `lib/gis/network`.\n\n**See also** `GEO_ROUTE`, `GEO_ISOCHRONE`, `GEO_MAP_MATCH`, `GRAPH_CSR`, `OSM`\n\n",
+   "page": "sig/GEO_NETWORK.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "node_id",
+     "spec": "type node_id = GraphCsr.node_id",
+     "doc": "Dense 0-based vertex identifier shared with `GraphCsr`.\n\n",
+     "page": "sig/GEO_NETWORK.md#type-node_id"
+    },
+    {
+     "kind": "type",
+     "name": "edge_id",
+     "spec": "type edge_id = GraphCsr.edge_id",
+     "doc": "Dense 0-based directed edge identifier shared with `GraphCsr`.\n\n",
+     "page": "sig/GEO_NETWORK.md#type-edge_id"
+    },
+    {
+     "kind": "datatype",
+     "name": "access_mode",
+     "spec": "datatype access_mode =\n    Drive\n  | Bike\n  | Foot\n  | Boat\n  | AllModes",
+     "doc": "Modal profile controlling way filtering, speed defaults, and oneway rules.\n\n",
+     "page": "sig/GEO_NETWORK.md#type-access_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "restriction_kind",
+     "spec": "datatype restriction_kind =\n    NoLeftTurn\n  | NoRightTurn\n  | NoUTurn\n  | NoStraightOn\n  | OnlyStraightOn\n  | OnlyLeftTurn\n  | OnlyRightTurn",
+     "doc": "OSM turn-restriction relation constraint types.\n\n",
+     "page": "sig/GEO_NETWORK.md#type-restriction_kind"
+    },
+    {
+     "kind": "type",
+     "name": "turn_restriction",
+     "spec": "type turn_restriction = {\n  fromEdge : edge_id,\n  viaNode : node_id,\n  toEdge : edge_id,\n  kind : restriction_kind\n}",
+     "doc": "Directed edge-to-edge turn restriction anchored at an intersection node.\n\n",
+     "page": "sig/GEO_NETWORK.md#type-turn_restriction"
+    },
+    {
+     "kind": "type",
+     "name": "edge_attrs",
+     "spec": "type edge_attrs = {\n  name : string option,\n  roadClass : string option,\n  oneway : bool,\n  maxSpeedKmh : real option,\n  access : bool,\n  tags : (string * string) list\n}",
+     "doc": "Attributes supplied when building a network from `GeoGeom.LineString` features.\n\n",
+     "page": "sig/GEO_NETWORK.md#type-edge_attrs"
+    },
+    {
+     "kind": "type",
+     "name": "edge_info",
+     "spec": "type edge_info = {\n  id : edge_id,\n  src : node_id,\n  dst : node_id,\n  lengthMeters : real,\n  travelTimeSec : real,\n  maxSpeedKmh : real,\n  roadClass : string option,\n  name : string option,\n  geom : GeoGeom.t,\n  reverseEdge : edge_id option,\n  tags : (string * string) list\n}",
+     "doc": "Metadata and geometry associated with a single directed network edge.\n\n",
+     "page": "sig/GEO_NETWORK.md#type-edge_info"
+    },
+    {
+     "kind": "type",
+     "name": "snap_result",
+     "spec": "type snap_result = {\n  edge : edge_id,\n  nearestNode : node_id,\n  coord : GeoGeom.coord,\n  fraction : real,\n  distMeters : real\n}",
+     "doc": "Result of projecting a WGS 84 coordinate onto a network edge.\n\n",
+     "page": "sig/GEO_NETWORK.md#type-snap_result"
+    },
+    {
+     "kind": "type",
+     "name": "build_options",
+     "spec": "type build_options = {\n  profile : access_mode,\n  defaultSpeedKmh : real,\n  splitAtIntersections : bool,\n  maxSpeedClampKmh : real\n}",
+     "doc": "Configuration for constructing a network from OSM or geometric linework.\n\n",
+     "page": "sig/GEO_NETWORK.md#type-build_options"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable geospatial network combining CSR adjacency, edge geometries, and spatial indexes.\n\n",
+     "page": "sig/GEO_NETWORK.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBuildOptions",
+     "spec": "val defaultBuildOptions : build_options",
+     "doc": "Default build options (`Drive`, `50.0` km/h fallback, `splitAtIntersections = true`).\n\n**Example** `#defaultSpeedKmh defaultBuildOptions > 0.0`\n\n",
+     "page": "sig/GEO_NETWORK.md#val-defaultbuildoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEdgeAttrs",
+     "spec": "val defaultEdgeAttrs : edge_attrs",
+     "doc": "Default attributes for generic `LineString` network edges (bidirectional, 50 km/h).\n\n**Example** `not (#oneway defaultEdgeAttrs) andalso #access defaultEdgeAttrs`\n\n",
+     "page": "sig/GEO_NETWORK.md#val-defaultedgeattrs"
+    },
+    {
+     "kind": "val",
+     "name": "fromOsm",
+     "spec": "val fromOsm : Osm.document -> t",
+     "doc": "`fromOsm doc` builds a driving network from an `Osm.document` using `defaultBuildOptions`.\n\n**Example** `nodeCount (fromOsm Osm.empty) = 0`\n\n",
+     "page": "sig/GEO_NETWORK.md#val-fromosm"
+    },
+    {
+     "kind": "val",
+     "name": "fromOsmWith",
+     "spec": "val fromOsmWith : build_options -> Osm.document -> t",
+     "doc": "`fromOsmWith opts doc` builds a network from `doc` using explicit `opts`.\n\n**Raises** `GisError.GisError` on invalid coordinates or build options.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-fromosmwith"
+    },
+    {
+     "kind": "val",
+     "name": "fromOsmPbf",
+     "spec": "val fromOsmPbf : Word8Vector.vector -> t",
+     "doc": "`fromOsmPbf bytes` decodes `.osm.pbf` bytes and builds a network using `defaultBuildOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-fromosmpbf"
+    },
+    {
+     "kind": "val",
+     "name": "fromOsmPbfWith",
+     "spec": "val fromOsmPbfWith : build_options -> Word8Vector.vector -> t",
+     "doc": "`fromOsmPbfWith opts bytes` decodes `.osm.pbf` bytes and builds a network under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-fromosmpbfwith"
+    },
+    {
+     "kind": "val",
+     "name": "fromOsmXml",
+     "spec": "val fromOsmXml : string -> t",
+     "doc": "`fromOsmXml xml` parses `.osm` XML text and builds a network using `defaultBuildOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n**Example** `edgeCount (fromOsmXml \"<osm version=\\\"0.6\\\"><node id=\\\"1\\\" lat=\\\"0.0\\\" lon=\\\"0.0\\\"/><node id=\\\"2\\\" lat=\\\"0.0\\\" lon=\\\"0.001\\\"/><way id=\\\"10\\\"><nd ref=\\\"1\\\"/><nd ref=\\\"2\\\"/><tag k=\\\"highway\\\" v=\\\"residential\\\"/></way></osm>\") = 2`\n\n",
+     "page": "sig/GEO_NETWORK.md#val-fromosmxml"
+    },
+    {
+     "kind": "val",
+     "name": "fromOsmXmlWith",
+     "spec": "val fromOsmXmlWith : build_options -> string -> t",
+     "doc": "`fromOsmXmlWith opts xml` parses `.osm` XML text and builds a network under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-fromosmxmlwith"
+    },
+    {
+     "kind": "val",
+     "name": "fromOsmFile",
+     "spec": "val fromOsmFile : Osm.format * string -> t",
+     "doc": "`fromOsmFile (fmt, path)` reads an `.osm.pbf` or `.osm` file and builds a network.\n\n**Raises** `GisError.GisError` or `IO.Io` on read or format failure.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-fromosmfile"
+    },
+    {
+     "kind": "val",
+     "name": "fromOsmFileWith",
+     "spec": "val fromOsmFileWith : build_options -> Osm.format * string -> t",
+     "doc": "`fromOsmFileWith opts (fmt, path)` reads an `.osm.pbf` or `.osm` file under `opts`.\n\n**Raises** `GisError.GisError` or `IO.Io` on read or format failure.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-fromosmfilewith"
+    },
+    {
+     "kind": "val",
+     "name": "fromGeoms",
+     "spec": "val fromGeoms : (GeoGeom.t * edge_attrs) list -> t",
+     "doc": "`fromGeoms lines` builds a network from `(LineString, edge_attrs)` pairs using `defaultBuildOptions`.\n\nSplits lines at shared intersection nodes and same-layer crossings.\n\n**Example** `let val l1 = GeoGeom.lineString (Vector.fromList [GeoGeom.xy (0.0, 0.0), GeoGeom.xy (0.02, 0.0)]) val l2 = GeoGeom.lineString (Vector.fromList [GeoGeom.xy (0.01, ~0.01), GeoGeom.xy (0.01, 0.01)]) in nodeCount (fromGeoms [(l1, defaultEdgeAttrs), (l2, defaultEdgeAttrs)]) = 5 end`\n\n",
+     "page": "sig/GEO_NETWORK.md#val-fromgeoms"
+    },
+    {
+     "kind": "val",
+     "name": "fromGeomsWith",
+     "spec": "val fromGeomsWith : build_options -> (GeoGeom.t * edge_attrs) list -> t",
+     "doc": "`fromGeomsWith opts lines` builds a network from `lines` under explicit `opts`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on non-finite coordinates or options.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-fromgeomswith"
+    },
+    {
+     "kind": "val",
+     "name": "addTurnRestriction",
+     "spec": "val addTurnRestriction : t * turn_restriction -> t",
+     "doc": "`addTurnRestriction (net, tr)` returns `net` with turn restriction `tr` added.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if node or edge identifiers are out of range.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-addturnrestriction"
+    },
+    {
+     "kind": "val",
+     "name": "addTurnRestrictions",
+     "spec": "val addTurnRestrictions : t * turn_restriction list -> t",
+     "doc": "`addTurnRestrictions (net, trs)` returns `net` with all turn restrictions in `trs` added.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if any identifier is out of range.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-addturnrestrictions"
+    },
+    {
+     "kind": "val",
+     "name": "graph",
+     "spec": "val graph : t -> GraphCsr.t",
+     "doc": "`graph net` returns the directed `GraphCsr.t` weighted by travel time in seconds.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-graph"
+    },
+    {
+     "kind": "val",
+     "name": "distanceGraph",
+     "spec": "val distanceGraph : t -> GraphCsr.t",
+     "doc": "`distanceGraph net` returns the directed `GraphCsr.t` weighted by edge length in meters.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-distancegraph"
+    },
+    {
+     "kind": "val",
+     "name": "nodeCount",
+     "spec": "val nodeCount : t -> int",
+     "doc": "`nodeCount net` returns the number of intersection/endpoint nodes in `net`.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-nodecount"
+    },
+    {
+     "kind": "val",
+     "name": "edgeCount",
+     "spec": "val edgeCount : t -> int",
+     "doc": "`edgeCount net` returns the number of directed edges in `net`.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-edgecount"
+    },
+    {
+     "kind": "val",
+     "name": "nodeCoord",
+     "spec": "val nodeCoord : t * node_id -> GeoGeom.coord",
+     "doc": "`nodeCoord (net, u)` returns the WGS 84 coordinate `(lon, lat)` of node `u`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `u` is out of range.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-nodecoord"
+    },
+    {
+     "kind": "val",
+     "name": "edgeInfo",
+     "spec": "val edgeInfo : t * edge_id -> edge_info",
+     "doc": "`edgeInfo (net, e)` returns the full `edge_info` record for directed edge `e`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `e` is out of range.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-edgeinfo"
+    },
+    {
+     "kind": "val",
+     "name": "edgeGeom",
+     "spec": "val edgeGeom : t * edge_id -> GeoGeom.t",
+     "doc": "`edgeGeom (net, e)` returns the `GeoGeom.LineString` geometry of directed edge `e`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `e` is out of range.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-edgegeom"
+    },
+    {
+     "kind": "val",
+     "name": "edgeLengthMeters",
+     "spec": "val edgeLengthMeters : t * edge_id -> real",
+     "doc": "`edgeLengthMeters (net, e)` returns the geodesic length of edge `e` in meters.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `e` is out of range.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-edgelengthmeters"
+    },
+    {
+     "kind": "val",
+     "name": "edgeTravelTimeSec",
+     "spec": "val edgeTravelTimeSec : t * edge_id -> real",
+     "doc": "`edgeTravelTimeSec (net, e)` returns the travel time of edge `e` in seconds.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `e` is out of range.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-edgetraveltimesec"
+    },
+    {
+     "kind": "val",
+     "name": "edgeReverse",
+     "spec": "val edgeReverse : t * edge_id -> edge_id option",
+     "doc": "`edgeReverse (net, e)` returns the opposite-direction edge ID if `e` is bidirectional.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `e` is out of range.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-edgereverse"
+    },
+    {
+     "kind": "val",
+     "name": "maxSpeedMps",
+     "spec": "val maxSpeedMps : t -> real",
+     "doc": "`maxSpeedMps net` returns the maximum edge speed across `net` in meters per second.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-maxspeedmps"
+    },
+    {
+     "kind": "val",
+     "name": "turnRestrictions",
+     "spec": "val turnRestrictions : t -> turn_restriction list",
+     "doc": "`turnRestrictions net` returns all turn restrictions registered on `net`.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-turnrestrictions"
+    },
+    {
+     "kind": "val",
+     "name": "restrictionsFrom",
+     "spec": "val restrictionsFrom : t * edge_id -> turn_restriction list",
+     "doc": "`restrictionsFrom (net, e)` returns all turn restrictions whose `fromEdge` is `e`.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-restrictionsfrom"
+    },
+    {
+     "kind": "val",
+     "name": "isTurnAllowed",
+     "spec": "val isTurnAllowed : t * edge_id * node_id * edge_id -> bool",
+     "doc": "`isTurnAllowed (net, fromE, viaU, toE)` returns `true` iff traversing `fromE -> viaU -> toE` is permitted.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-isturnallowed"
+    },
+    {
+     "kind": "val",
+     "name": "edgeIndex",
+     "spec": "val edgeIndex : t -> edge_id GeoIndex.t",
+     "doc": "`edgeIndex net` returns the `GeoIndex.t` spatial R-tree mapping bounding boxes to `edge_id`s.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-edgeindex"
+    },
+    {
+     "kind": "val",
+     "name": "nodeIndex",
+     "spec": "val nodeIndex : t -> node_id GeoIndex.t",
+     "doc": "`nodeIndex net` returns the `GeoIndex.t` spatial R-tree mapping coordinates to `node_id`s.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-nodeindex"
+    },
+    {
+     "kind": "val",
+     "name": "nearestNode",
+     "spec": "val nearestNode : t * GeoGeom.coord -> {node : node_id, coord : GeoGeom.coord, distMeters : real} option",
+     "doc": "`nearestNode (net, coord)` finds the closest network node to `coord` by geodesic distance.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-nearestnode"
+    },
+    {
+     "kind": "val",
+     "name": "nearestEdge",
+     "spec": "val nearestEdge : t * GeoGeom.coord -> snap_result option",
+     "doc": "`nearestEdge (net, coord)` projects `coord` onto the closest edge geometry in `net`.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-nearestedge"
+    },
+    {
+     "kind": "val",
+     "name": "nearestEdges",
+     "spec": "val nearestEdges : t * GeoGeom.coord * real -> snap_result list",
+     "doc": "`nearestEdges (net, coord, maxDistMeters)` returns all edges within `maxDistMeters` of `coord`, sorted nearest first.\n\n",
+     "page": "sig/GEO_NETWORK.md#val-nearestedges"
+    }
+   ]
+  },
+  "GEO_ROUTE": {
+   "doc": "Geodesic A\\*, Dijkstra, edge-expanded turn-restricted routing, turn-by-turn\nmaneuvers, and OD travel-time matrices for `lib/gis/network`.\n\n**See also** `GEO_NETWORK`, `GEO_ISOCHRONE`, `GEO_MAP_MATCH`, `GEODESY`\n\n",
+   "page": "sig/GEO_ROUTE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "cost_mode",
+     "spec": "datatype cost_mode =\n    TravelTime\n  | Distance",
+     "doc": "Optimization objective for shortest-path routing.\n\n",
+     "page": "sig/GEO_ROUTE.md#type-cost_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "algorithm",
+     "spec": "datatype algorithm =\n    AStar\n  | Dijkstra",
+     "doc": "Shortest-path search strategy.\n\n",
+     "page": "sig/GEO_ROUTE.md#type-algorithm"
+    },
+    {
+     "kind": "datatype",
+     "name": "turn_direction",
+     "spec": "datatype turn_direction =\n    Depart\n  | Straight\n  | SlightRight\n  | Right\n  | SharpRight\n  | UTurn\n  | SharpLeft\n  | Left\n  | SlightLeft\n  | Arrive",
+     "doc": "Turn maneuver classification for navigation instructions.\n\n",
+     "page": "sig/GEO_ROUTE.md#type-turn_direction"
+    },
+    {
+     "kind": "type",
+     "name": "maneuver",
+     "spec": "type maneuver = {\n  direction : turn_direction,\n  coord : GeoGeom.coord,\n  instruction : string,\n  roadName : string option,\n  distanceMeters : real,\n  durationSec : real,\n  bearingDeg : real\n}",
+     "doc": "A single turn-by-turn navigation instruction along a route.\n\n",
+     "page": "sig/GEO_ROUTE.md#type-maneuver"
+    },
+    {
+     "kind": "type",
+     "name": "turn_penalties",
+     "spec": "type turn_penalties = {\n  leftTurnSec : real,\n  rightTurnSec : real,\n  uTurnSec : real,\n  straightSec : real\n}",
+     "doc": "Configurable intersection turn penalties in seconds (applied in `TravelTime` mode).\n\n",
+     "page": "sig/GEO_ROUTE.md#type-turn_penalties"
+    },
+    {
+     "kind": "type",
+     "name": "route_options",
+     "spec": "type route_options = {\n  costMode : cost_mode,\n  algorithm : algorithm,\n  respectTurnRestrictions : bool,\n  turnPenalties : turn_penalties option,\n  maxSnapDistMeters : real\n}",
+     "doc": "Routing options controlling objective, solver, turn restrictions, and snapping.\n\n",
+     "page": "sig/GEO_ROUTE.md#type-route_options"
+    },
+    {
+     "kind": "type",
+     "name": "route_result",
+     "spec": "type route_result = {\n  nodes : GeoNetwork.node_id list,\n  edges : GeoNetwork.edge_id list,\n  cost : real,\n  distanceMeters : real,\n  durationSec : real,\n  geom : GeoGeom.t,\n  maneuvers : maneuver list,\n  exploredCount : int\n}",
+     "doc": "Complete shortest-path result with geometry, metrics, maneuvers, and search work count.\n\n",
+     "page": "sig/GEO_ROUTE.md#type-route_result"
+    },
+    {
+     "kind": "type",
+     "name": "od_matrix",
+     "spec": "type od_matrix = {\n  origins : int,\n  destinations : int,\n  costs : real vector\n}",
+     "doc": "Row-major origin-destination travel-cost matrix (`Real.posInf` when unreachable).\n\n",
+     "page": "sig/GEO_ROUTE.md#type-od_matrix"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : route_options",
+     "doc": "Default routing options (`TravelTime`, `AStar`, `respectTurnRestrictions = true`, `maxSnapDistMeters = 5000.0`).\n\n**Example** `#respectTurnRestrictions defaultOptions`\n\n",
+     "page": "sig/GEO_ROUTE.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultTurnPenalties",
+     "spec": "val defaultTurnPenalties : turn_penalties",
+     "doc": "Standard intersection turn penalties (`leftTurnSec = 10.0`, `rightTurnSec = 5.0`, `uTurnSec = 30.0`, `straightSec = 0.0`).\n\n**Example** `Real.== (#uTurnSec defaultTurnPenalties, 30.0)`\n\n",
+     "page": "sig/GEO_ROUTE.md#val-defaultturnpenalties"
+    },
+    {
+     "kind": "val",
+     "name": "snapCoord",
+     "spec": "val snapCoord : GeoNetwork.t -> real -> GeoGeom.coord -> GeoNetwork.snap_result option",
+     "doc": "`snapCoord net maxDistMeters coord` snaps `coord` to the nearest network edge within `maxDistMeters`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `coord` or `maxDistMeters` is invalid.\n\n**Example** `let val l = GeoGeom.lineString (Vector.fromList [GeoGeom.xy (0.0, 0.0), GeoGeom.xy (0.01, 0.0)]) val net = GeoNetwork.fromGeoms [(l, GeoNetwork.defaultEdgeAttrs)] in isSome (snapCoord net 500.0 (GeoGeom.xy (0.005, 0.001))) end`\n\n",
+     "page": "sig/GEO_ROUTE.md#val-snapcoord"
+    },
+    {
+     "kind": "val",
+     "name": "routeNodes",
+     "spec": "val routeNodes : GeoNetwork.t -> route_options -> GeoNetwork.node_id * GeoNetwork.node_id -> route_result option",
+     "doc": "`routeNodes net opts (src, dst)` computes a shortest path between network nodes `src` and `dst`.\n\nReturns `NONE` if no valid path exists.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `src` or `dst` is out of range.\n\n**Example** `let val l = GeoGeom.lineString (Vector.fromList [GeoGeom.xy (0.0, 0.0), GeoGeom.xy (0.01, 0.0)]) val net = GeoNetwork.fromGeoms [(l, GeoNetwork.defaultEdgeAttrs)] in isSome (routeNodes net defaultOptions (0, 1)) end`\n\n",
+     "page": "sig/GEO_ROUTE.md#val-routenodes"
+    },
+    {
+     "kind": "val",
+     "name": "route",
+     "spec": "val route : GeoNetwork.t -> route_options -> GeoGeom.coord * GeoGeom.coord -> route_result option",
+     "doc": "`route net opts (srcCoord, dstCoord)` snaps `srcCoord` and `dstCoord` onto `net` and routes between them.\n\nReturns `NONE` if either endpoint cannot be snapped within `maxSnapDistMeters` or no path exists.\n\n",
+     "page": "sig/GEO_ROUTE.md#val-route"
+    },
+    {
+     "kind": "val",
+     "name": "routeCoords",
+     "spec": "val routeCoords : GeoNetwork.t -> route_options -> GeoGeom.coord vector -> route_result option",
+     "doc": "`routeCoords net opts waypoints` computes a chained multi-stop route visiting `waypoints` in order.\n\nReturns `NONE` if fewer than 2 waypoints are supplied or any leg is unreachable.\n\n",
+     "page": "sig/GEO_ROUTE.md#val-routecoords"
+    },
+    {
+     "kind": "val",
+     "name": "odMatrixNodes",
+     "spec": "val odMatrixNodes : GeoNetwork.t -> route_options -> GeoNetwork.node_id vector * GeoNetwork.node_id vector -> od_matrix",
+     "doc": "`odMatrixNodes net opts (origins, dests)` computes all-pairs shortest costs from `origins` to `dests`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if any node ID is out of range.\n\n",
+     "page": "sig/GEO_ROUTE.md#val-odmatrixnodes"
+    },
+    {
+     "kind": "val",
+     "name": "odMatrix",
+     "spec": "val odMatrix : GeoNetwork.t -> route_options -> GeoGeom.coord vector * GeoGeom.coord vector -> od_matrix",
+     "doc": "`odMatrix net opts (originCoords, destCoords)` snaps coordinates and computes the OD cost matrix.\n\n",
+     "page": "sig/GEO_ROUTE.md#val-odmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "odCost",
+     "spec": "val odCost : od_matrix * int * int -> real",
+     "doc": "`odCost (mat, i, j)` returns the matrix cost from origin `i` to destination `j`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `i` or `j` is out of bounds.\n\n",
+     "page": "sig/GEO_ROUTE.md#val-odcost"
+    },
+    {
+     "kind": "val",
+     "name": "turnDirectionName",
+     "spec": "val turnDirectionName : turn_direction -> string",
+     "doc": "`turnDirectionName dir` returns a human-readable label for turn direction `dir`.\n\n**Example** `turnDirectionName Left = \"Left\"`\n\n",
+     "page": "sig/GEO_ROUTE.md#val-turndirectionname"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "GeoIsochrone": "GEO_ISOCHRONE",
+  "GeoMapMatch": "GEO_MAP_MATCH",
+  "GeoNetwork": "GEO_NETWORK",
+  "GeoRoute": "GEO_ROUTE"
+ }
+}

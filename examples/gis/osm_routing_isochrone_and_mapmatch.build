@@ -1,0 +1,2 @@
+libraries color font image png svg svg/draw draw viz gis gis/io gis/network gis/viz end
+files osm_routing_isochrone_and_mapmatch.sml end

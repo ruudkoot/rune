@@ -1,0 +1,6 @@
+# Spherical S^2 boolean test cases (antimeridian-crossing & polar caps).
+# name	polyA (lon,lat;...)	polyB (lon,lat;...)	checkPointLonLat
+fiji_antimeridian	177,-19;-178,-19;-178,-16;177,-16	179,-20;-179,-20;-179,-15;179,-15	180.0,-17.5
+chukotka_antimeridian	175,64;-175,64;-175,68;175,68	178,65;-178,65;-178,70;178,70	180.0,66.0
+arctic_polar_slice	0,75;90,75;180,75;-90,75	170,70;-170,70;-170,85;170,85	180.0,80.0
+antarctic_polar_cap	-120,-70;120,-70;0,-70	-20,-85;40,-85;40,-60;-20,-60	10.0,-80.0

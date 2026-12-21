@@ -180,6 +180,27 @@
      "page": "sig/EXIF.md#val-software"
     },
     {
+     "kind": "type",
+     "name": "gps_coord",
+     "spec": "type gps_coord = {\n  latDeg : real,\n  lonDeg : real,\n  altMeters : real option\n}",
+     "doc": "WGS84 geographic coordinates decoded from or encoded into `GpsIfd`.\n\n",
+     "page": "sig/EXIF.md#type-gps_coord"
+    },
+    {
+     "kind": "val",
+     "name": "gpsCoord",
+     "spec": "val gpsCoord : t -> gps_coord option",
+     "doc": "`gpsCoord exif` decodes WGS84 latitude, longitude, and optional altitude\nfrom `GpsIfd` tags `0x0001`..`0x0006`.\n\nReturns `NONE` if latitude or longitude tags are absent, malformed,\nhave zero denominators, or fall outside `[-90, 90]` / `[-180, 180]`. If\naltitude tags are absent or malformed, `altMeters` is `NONE`.\n\n**Example** `case gpsCoord (setGpsCoord (empty, {latDeg = 52.37, lonDeg = 4.89, altMeters = SOME 12.5})) of SOME c => Real.abs (#latDeg c - 52.37) < 1.0e~6 andalso Real.abs (#lonDeg c - 4.89) < 1.0e~6 | NONE => false`\n\n",
+     "page": "sig/EXIF.md#val-gpscoord"
+    },
+    {
+     "kind": "val",
+     "name": "setGpsCoord",
+     "spec": "val setGpsCoord : t * gps_coord -> t",
+     "doc": "`setGpsCoord (exif, coord)` writes WGS84 DMS latitude, longitude, and\noptional altitude into `GpsIfd` tags `0x0001`..`0x0006`.\n\nRemoves `0x0005` and `0x0006` when `altMeters` is `NONE`.\n\n**Raises** `ExifError` if `latDeg` is outside `[-90.0, 90.0]`, `lonDeg` is\noutside `[-180.0, 180.0]`, or any coordinate or altitude is non-finite.\n\n**Example** `lookup (setGpsCoord (empty, {latDeg = ~33.86, lonDeg = 151.21, altMeters = NONE}), GpsIfd, 0x0001) = SOME (Ascii \"S\")`\n\n",
+     "page": "sig/EXIF.md#val-setgpscoord"
+    },
+    {
      "kind": "val",
      "name": "fieldTypeSize",
      "spec": "val fieldTypeSize : int -> int option",

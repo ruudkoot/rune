@@ -88,4 +88,140 @@ sig
 
      Raises: `Tiff.TiffError` (`TruncatedData`) if fewer than `height` rows were written before closing. *)
   val closeWriter : writer -> unit
+
+  (* ---- Random-access multi-IFD tiled reader and writer ---- *)
+
+  (* Typed single-band sample storage re-exported from `Tiff.band_data`. *)
+  datatype band_data = datatype Tiff.band_data
+
+  (* Arbitrary N-band raw raster sample container re-exported from `Tiff.raw_bands`. *)
+  type raw_bands = Tiff.raw_bands
+
+  (* Random-access multi-IFD TIFF/BigTIFF reader supporting O(1) tile and window decoding. *)
+  type tiled_reader
+
+  (* Streaming multi-IFD tiled TIFF/BigTIFF writer supporting COG IFD-before-data layout. *)
+  type tiled_writer
+
+  (* Tile grid dimensions for a tiled TIFF page. *)
+  type tile_geom = {
+    tileWidth : int,   (* Width of each tile in pixels. *)
+    tileHeight : int,  (* Height of each tile in pixels. *)
+    tilesX : int,      (* Number of tiles across the image width. *)
+    tilesY : int       (* Number of tiles down the image height. *)
+  }
+
+  (* Page-level options for `openTiledWriter` and `openTiledWriterToSink`. *)
+  type tiled_write_options = {
+    byteOrder : Tiff.byte_order,
+    bigTiff : bool,
+    compression : Tiff.compression,
+    predictor : Tiff.predictor,
+    tileWidth : int,
+    tileHeight : int,
+    photometric : int,
+    planar : bool,
+    ifdsBeforeData : bool,
+    dpi : {x : real, y : real} option,
+    orientation : int option,
+    exif : Exif.t option,
+    icc : Icc.profile option,
+    extraTags : Tiff.raw_tag list
+  }
+
+  (* `openTiledReader lim path` opens `path` and parses all IFDs lazily without reading pixel payloads.
+
+     Raises: `Tiff.TiffError` on invalid headers, cyclic IFDs, truncated tables, or limit violations. *)
+  val openTiledReader : Tiff.limits -> string -> tiled_reader
+
+  (* `openTiledReaderFromSource lim src` parses all IFDs lazily from `src` without reading pixel payloads.
+
+     Raises: `Tiff.TiffError` on invalid headers, cyclic IFDs, truncated tables, or limit violations. *)
+  val openTiledReaderFromSource : Tiff.limits -> ByteSource.source -> tiled_reader
+
+  (* `tiledPageCount r` returns the number of IFD pages in `r`. *)
+  val tiledPageCount : tiled_reader -> int
+
+  (* `tiledPageInfo (r, pageIdx)` returns the `Tiff.page_info` for page `pageIdx`.
+
+     Raises: `Tiff.TiffError` if `pageIdx` is out of range. *)
+  val tiledPageInfo : tiled_reader * int -> Tiff.page_info
+
+  (* `tiledPageRawTags (r, pageIdx)` returns all non-structural raw tags (including GeoTIFF tags) of page `pageIdx`.
+
+     Raises: `Tiff.TiffError` if `pageIdx` is out of range. *)
+  val tiledPageRawTags : tiled_reader * int -> Tiff.raw_tag list
+
+  (* `tileGeometry (r, pageIdx)` returns `SOME` tile geometry for tiled IFDs, or `NONE` for strip IFDs.
+
+     Raises: `Tiff.TiffError` if `pageIdx` is out of range. *)
+  val tileGeometry : tiled_reader * int -> tile_geom option
+
+  (* `readTile (r, pageIdx, tx, ty)` decodes tile `(tx, ty)` of page `pageIdx` into an `Image.t`.
+
+     Reads only the byte range for tile `(tx, ty)`.
+
+     Raises: `Tiff.TiffError` if closed, out of range, non-tiled, or `samplesPerPixel > 4`. *)
+  val readTile : tiled_reader * int * int * int -> Image.t
+
+  (* `readTileBands (r, pageIdx, tx, ty)` decodes tile `(tx, ty)` of page `pageIdx` into N-band `raw_bands`.
+
+     Supports arbitrary `samplesPerPixel >= 1` and reads only the byte range for tile `(tx, ty)`.
+
+     Raises: `Tiff.TiffError` if closed, out of range, non-tiled, or decompression fails. *)
+  val readTileBands : tiled_reader * int * int * int -> raw_bands
+
+  (* `readWindow (r, pageIdx, rect)` decodes sub-region `rect` using only intersecting tiles or strips.
+
+     Reads O(tiles in window) byte ranges without decoding the full page.
+
+     Raises: `Tiff.TiffError` if closed, out of range, exceeds `maxPixels`, or `samplesPerPixel > 4`. *)
+  val readWindow : tiled_reader * int * Image.rect -> Image.t
+
+  (* `readWindowBands (r, pageIdx, rect)` decodes sub-region `rect` into N-band `raw_bands` via O(tiles in window) I/O.
+
+     Supports arbitrary `samplesPerPixel >= 1` across tiled and strip IFDs.
+
+     Raises: `Tiff.TiffError` if closed, out of range, exceeds `maxPixels`, or decompression fails. *)
+  val readWindowBands : tiled_reader * int * Image.rect -> raw_bands
+
+  (* `closeTiledReader r` closes the underlying `ByteSource.source` handle (idempotent). *)
+  val closeTiledReader : tiled_reader -> unit
+
+  (* `openTiledWriter spec` opens `path` via `ByteSink.toFile` for multi-IFD tiled TIFF or COG output.
+
+     Raises: `Tiff.TiffError` if `pages` is empty or any page specification or option is invalid. *)
+  val openTiledWriter : {
+    path : string,
+    pages : {width : int, height : int, samplesPerPixel : int,
+             bitsPerSample : int, sampleFormat : int,
+             options : tiled_write_options} list
+  } -> tiled_writer
+
+  (* `openTiledWriterToSink spec` initializes a multi-IFD tiled TIFF or COG writer over `sink`.
+
+     Pre-allocates IFD tables upfront when `ifdsBeforeData = true` (requiring `ByteSink.isSeekable sink`).
+
+     Raises: `Tiff.TiffError` if `pages` is empty, options are invalid, or `sink` is not seekable. *)
+  val openTiledWriterToSink : {
+    sink : ByteSink.sink,
+    pages : {width : int, height : int, samplesPerPixel : int,
+             bitsPerSample : int, sampleFormat : int,
+             options : tiled_write_options} list
+  } -> tiled_writer
+
+  (* `writeTile (w, pageIdx, tx, ty, img)` encodes and writes `img` as tile `(tx, ty)` of page `pageIdx`.
+
+     Raises: `Tiff.TiffError` if `w` is closed, coordinates are out of range, or `img` is incompatible. *)
+  val writeTile : tiled_writer * int * int * int * Image.t -> unit
+
+  (* `writeTileBands (w, pageIdx, tx, ty, bands)` encodes and writes raw `bands` as tile `(tx, ty)` of page `pageIdx`.
+
+     Raises: `Tiff.TiffError` if `w` is closed, coordinates are out of range, or `bands` mismatches the page. *)
+  val writeTileBands : tiled_writer * int * int * int * raw_bands -> unit
+
+  (* `closeTiledWriter w` finalizes IFD tables (leaving unwritten tiles as `(0, 0)`) and closes `w`.
+
+     Raises: `Tiff.TiffError` if a Classic TIFF exceeds 4 GiB or sink patching fails. *)
+  val closeTiledWriter : tiled_writer -> unit
 end

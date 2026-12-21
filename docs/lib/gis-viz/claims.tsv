@@ -1,0 +1,11 @@
+name	kind	signature	realisations	status	origin	source
+GEO_ANIM	signature			required	declared	lib/gis/viz/geo_anim_sig.sml
+GEO_LABEL	signature			required	declared	lib/gis/viz/geo_label_sig.sml
+GEO_MAP	signature			required	declared	lib/gis/viz/geo_map_sig.sml
+GEO_MAP_STAT	signature			required	declared	lib/gis/viz/geo_map_stat_sig.sml
+GEO_WORLD	signature			required	declared	lib/gis/viz/geo_world_sig.sml
+GeoAnim	structure	GEO_ANIM		required	claimed	lib/gis/viz/geo_anim.sml
+GeoLabel	structure	GEO_LABEL		required	claimed	lib/gis/viz/geo_label.sml
+GeoMap	structure	GEO_MAP		required	claimed	lib/gis/viz/geo_map.sml
+GeoMapStat	structure	GEO_MAP_STAT		required	claimed	lib/gis/viz/geo_map_stat.sml
+GeoWorld	structure	GEO_WORLD		required	claimed	lib/gis/viz/geo_world.sml

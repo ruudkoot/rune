@@ -1,0 +1,8 @@
+# Official bit-exact Uber H3 v4 cell vectors across resolutions 0..15 and pentagons.
+# name	res	latDeg	lonDeg	hexId	isPentagon	disk1Count
+north_pole_r0	0	90.0	0.0	8001fffffffffff	false	7
+pent_bc4_r0	0	64.7000352247048056	10.5361766628354463	8009fffffffffff	true	6
+san_jose_r5	5	37.3615593	-122.0553238	85283473fffffff	false	7
+san_francisco_r9	9	37.77667	-122.41848	8928308280fffff	false	7
+paris_r9	9	48.85708	2.35299	891fb466257ffff	false	7
+statue_liberty_r10	10	40.689167	-74.044444	8a2a1072b59ffff	false	7

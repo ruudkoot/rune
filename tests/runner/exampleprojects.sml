@@ -191,7 +191,14 @@ struct
      {build="examples/chem/conformer_etkdg_uff_mmff94.build",libraries=["color","geom2d","geom3d","image","png","font","draw","svg","chem","chem/draw"],sources=["examples/chem/conformer_etkdg_uff_mmff94.sml"],gate=RuneOnly},
      {build="examples/chem/protein_pdb_mmcif_and_ramachandran.build",libraries=["color","geom2d","geom3d","image","png","font","draw","svg","svg/draw","plot","chem","chem/draw"],sources=["examples/chem/protein_pdb_mmcif_and_ramachandran.sml"],gate=RuneOnly},
      {build="examples/chem/crystal_cif_niggli_and_xrd.build",libraries=["color","geom2d","geom3d","image","png","font","draw","svg","svg/draw","plot","chem","chem/draw"],sources=["examples/chem/crystal_cif_niggli_and_xrd.sml"],gate=RuneOnly},
-     {build="examples/chem/quantum_cube_molden_and_huckel.build",libraries=["color","geom2d","geom3d","image","png","font","draw","svg","chem","chem/draw"],sources=["examples/chem/quantum_cube_molden_and_huckel.sml"],gate=RuneOnly}]
+     {build="examples/chem/quantum_cube_molden_and_huckel.build",libraries=["color","geom2d","geom3d","image","png","font","draw","svg","chem","chem/draw"],sources=["examples/chem/quantum_cube_molden_and_huckel.sml"],gate=RuneOnly},
+     {build="examples/gis/geometry_s2_and_proj.build",libraries=["gis"],sources=["examples/gis/geometry_s2_and_proj.sml"],gate=RuneOnly},
+     {build="examples/gis/dggs_h3_s2_and_index.build",libraries=["gis"],sources=["examples/gis/dggs_h3_s2_and_index.sml"],gate=RuneOnly},
+     {build="examples/gis/formats_etl_and_geopackage.build",libraries=["binary","json","sqlite","gis","gis/io","gis/sqlite"],sources=["examples/gis/formats_etl_and_geopackage.sml"],gate=RuneOnly},
+     {build="examples/gis/cog_dem_terrain_and_hydrology.build",libraries=["gis","gis/raster","tiff","image"],sources=["examples/gis/cog_dem_terrain_and_hydrology.sml"],gate=RuneOnly},
+     {build="examples/gis/cartography_dashboard_and_globe.build",libraries=["color","font","image","png","svg","svg/draw","draw","viz","plot","graph","graphviz","gis","gis/raster","gis/viz"],sources=["examples/gis/cartography_dashboard_and_globe.sml"],gate=RuneOnly},
+     {build="examples/gis/geoip_mmdb_build_and_lookup.build",libraries=["net/addr","gis","gis/geoip"],sources=["examples/gis/geoip_mmdb_build_and_lookup.sml"],gate=RuneOnly},
+     {build="examples/gis/osm_routing_isochrone_and_mapmatch.build",libraries=["color","font","image","png","svg","svg/draw","draw","viz","gis","gis/io","gis/network","gis/viz"],sources=["examples/gis/osm_routing_isochrone_and_mapmatch.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

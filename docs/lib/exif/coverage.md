@@ -6,8 +6,8 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`EXIF`](sig/EXIF.md) | 28 | 28 | 100% | 20 | 20 |
-| **all** | 28 | 28 | 100% | 20 | 20 |
+| [`EXIF`](sig/EXIF.md) | 31 | 31 | 100% | 22 | 22 |
+| **all** | 31 | 31 | 100% | 22 | 22 |
 
 ## Members a signature describes
 
@@ -16,12 +16,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 28 members, of which 28 (100%) are described by a signature.
+1 structures have a page, with 31 members, of which 31 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 20 of them, in [`EXIF`](sig/EXIF.md) (20).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 22 of them, in [`EXIF`](sig/EXIF.md) (22).
 
 ---
 

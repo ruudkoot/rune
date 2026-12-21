@@ -7,7 +7,7 @@ Library is what every program starts with.
 
 [What depends on what](depends.md)
 
-Index: [a](index/a.md) [b](index/b.md) [ca-cl](index/ca-cl.md) [cm-co](index/cm-co.md) [cp-cz](index/cp-cz.md) [da-de](index/da-de.md) [df-dz](index/df-dz.md) [ea-en](index/ea-en.md) [eo-ez](index/eo-ez.md) [fa-fn](index/fa-fn.md) [fo-fz](index/fo-fz.md) [g](index/g.md) [h](index/h.md) [ia-in](index/ia-in.md) [io-iz](index/io-iz.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [pa-pi](index/pa-pi.md) [pj-pz](index/pj-pz.md) [q](index/q.md) [ra-rd](index/ra-rd.md) [re](index/re.md) [rf-rz](index/rf-rz.md) [sa-se](index/sa-se.md) [sf-ss](index/sf-ss.md) [st-sz](index/st-sz.md) [ta-tn](index/ta-tn.md) [to-tz](index/to-tz.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md) [y](index/y.md) [z](index/z.md) [symbols](index/symbols.md)
+Index: [aa-an](index/aa-an.md) [ao-az](index/ao-az.md) [b](index/b.md) [ca-cl](index/ca-cl.md) [cm-co](index/cm-co.md) [cp-cz](index/cp-cz.md) [da-de](index/da-de.md) [df-dz](index/df-dz.md) [ea-en](index/ea-en.md) [eo-ez](index/eo-ez.md) [fa-fn](index/fa-fn.md) [fo-fz](index/fo-fz.md) [g](index/g.md) [h](index/h.md) [ia-in](index/ia-in.md) [io-iz](index/io-iz.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [pa-pj](index/pa-pj.md) [pk-pz](index/pk-pz.md) [q](index/q.md) [ra-rd](index/ra-rd.md) [re](index/re.md) [rf-rz](index/rf-rz.md) [sa-se](index/sa-se.md) [sf-sr](index/sf-sr.md) [ss-sz](index/ss-sz.md) [ta-tn](index/ta-tn.md) [to-tz](index/to-tz.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md) [y](index/y.md) [z](index/z.md) [symbols](index/symbols.md)
 
 ## The Basis Library
 
@@ -171,6 +171,18 @@ Index: [a](index/a.md) [b](index/b.md) [ca-cl](index/ca-cl.md) [cm-co](index/cm-
 | [DOT Visualization](dot-viz/README.md) `dot/viz` | Visual bridge between Graphviz DOT, HTML-like `<TABLE>` labels, and `xdot` drawing streams (`lib/dot`) and pure-native `lib/graphviz` and `lib/draw`. |
 | [Graph Format Visualization](graphio-viz/README.md) `graphio/viz` | Bidirectional visual-geometry bridges between `lib/graphio` graph formats and `lib/graphviz` (`GraphIoViz`), plus standalone and embeddable TikZ/PGF `.tex` export. |
 | [Molecular Visualization](chem-draw/README.md) `chem/draw` | Pure Standard ML '97 2D skeletal chemical depiction (`ChemDepict`), 3D molecular, macromolecular, crystal, and orbital rendering (`ChemDraw3d`), and publication color/typography themes (`ChemDrawTheme`) built over `lib/chem`, `lib/draw`, `lib/svg/draw`, and `lib/viz`. |
+
+## Geospatial and GIS
+
+| Library |  |
+| --- | --- |
+| [Geospatial and GIS](gis/README.md) `gis` | Pure Standard ML '97 geospatial geometry, planar and spherical topology, ellipsoidal geodesy, coordinate reference systems, projections, spatial indexing, discrete global grid systems, and wire codecs. |
+| [Geospatial Format Codecs](gis-io/README.md) `gis/io` | Pure Standard ML '97 readers, writers, and bounded-memory streaming codecs for vector, tabular, XML, binary, vector-tile, and cloud-native geospatial formats built on `lib/gis`. |
+| [Geospatial SQLite Containers and PROJ Database](gis-sqlite/README.md) `gis/sqlite` | Pure Standard ML '97 geospatial SQLite containers and authority catalog readers built over `lib/gis` and `lib/sqlite` (`SqliteRtree`). |
+| [Geospatial Raster](gis-raster/README.md) `gis/raster` | Pure Standard ML '97 multi-band georeferenced rasters, OGC GeoTIFF 1.1 and Cloud-Optimized GeoTIFF (COG) readers and writers, ESRI ASCII Grid, World files, NASA SRTM `.hgt` elevation tiles, CRS warping, map algebra, and DEM terrain and hydrological modeling. |
+| [Geospatial Visualization and Cartography](gis-viz/README.md) `gis/viz` | Pure Standard ML '97 publication cartography, D3-geo adaptive spherical resampling and clipping, map furniture, and collision-free geographic labeling built over `lib/gis`, `lib/draw`, `lib/font`, and `lib/viz` with zero external file-format dependencies. |
+| [Geospatial GeoIP and MaxMind DB](gis-geoip/README.md) `gis/geoip` | Pure Standard ML '97 MaxMind DB (`.mmdb`) v2.0 binary search tree reader and pointer-deduplicating writer over `lib/net/addr`, paired with typed GeoIP2 and GeoLite2 record decoders and encoders. |
+| [Geospatial Network Routing and Map-Matching](gis-network/README.md) `gis/network` | Pure Standard ML '97 topological road and waterway network extraction, geodesic A\* and turn-restricted routing, reachability isochrone polygons, and Hidden Markov Model GPS map-matching over `lib/graph` and `lib/gis`. |
 
 ## Databases
 

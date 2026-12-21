@@ -1,0 +1,13 @@
+name	kind	signature	realisations	status	origin	source
+ASCII_GRID	signature			required	declared	lib/gis/raster/ascii_grid_sig.sml
+GEO_RASTER	signature			required	declared	lib/gis/raster/geo_raster_sig.sml
+GEO_TIFF	signature			required	declared	lib/gis/raster/geotiff_sig.sml
+RASTER_DEM	signature			required	declared	lib/gis/raster/raster_dem_sig.sml
+RASTER_OPS	signature			required	declared	lib/gis/raster/raster_ops_sig.sml
+RASTER_WARP	signature			required	declared	lib/gis/raster/raster_warp_sig.sml
+AsciiGrid	structure	ASCII_GRID		required	claimed	lib/gis/raster/ascii_grid.sml
+GeoRaster	structure	GEO_RASTER		required	claimed	lib/gis/raster/geo_raster.sml
+GeoTiff	structure	GEO_TIFF		required	claimed	lib/gis/raster/geotiff.sml
+RasterDem	structure	RASTER_DEM		required	claimed	lib/gis/raster/raster_dem.sml
+RasterOps	structure	RASTER_OPS		required	claimed	lib/gis/raster/raster_ops.sml
+RasterWarp	structure	RASTER_WARP		required	claimed	lib/gis/raster/raster_warp.sml

@@ -33,6 +33,20 @@
      "page": "sig/TIFF.md#type-storage"
     },
     {
+     "kind": "datatype",
+     "name": "band_data",
+     "spec": "datatype band_data =\n    BandU8 of Word8Vector.vector\n  | BandS8 of int vector\n  | BandU16 of int vector\n  | BandS16 of int vector\n  | BandU32 of Word32.word vector\n  | BandS32 of Int32.int vector\n  | BandF32 of real vector\n  | BandF64 of real vector",
+     "doc": "Typed single-band sample storage covering 1/2/4/8/16/32-bit integers and 32/64-bit floats.\n\n",
+     "page": "sig/TIFF.md#type-band_data"
+    },
+    {
+     "kind": "type",
+     "name": "raw_bands",
+     "spec": "type raw_bands = {\n  width : int,\n  height : int,\n  samplesPerPixel : int,\n  planar : bool,\n  bands : band_data vector\n}",
+     "doc": "Arbitrary N-band raw raster sample container decoupled from 4-channel `Image.pixel_layout`.\n\n",
+     "page": "sig/TIFF.md#type-raw_bands"
+    },
+    {
      "kind": "type",
      "name": "raw_tag",
      "spec": "type raw_tag = {\n  tag : int,\n  fieldType : int,\n  count : int,\n  bytes : Word8Vector.vector\n}",
@@ -394,6 +408,160 @@
      "spec": "val closeWriter : writer -> unit",
      "doc": "`closeWriter w` flushes any trailing partial strip, writes IFD0 (and optional Exif sub-IFDs), patches the header first-IFD offset, and closes `w`.\n\n**Raises** `Tiff.TiffError` (`TruncatedData`) if fewer than `height` rows were written before closing.\n\n",
      "page": "sig/TIFF_STREAM.md#val-closewriter"
+    },
+    {
+     "kind": "datatype",
+     "name": "band_data",
+     "spec": "datatype band_data = datatype Tiff.band_data",
+     "doc": "Typed single-band sample storage re-exported from `Tiff.band_data`.\n\n",
+     "page": "sig/TIFF_STREAM.md#type-band_data"
+    },
+    {
+     "kind": "type",
+     "name": "raw_bands",
+     "spec": "type raw_bands = Tiff.raw_bands",
+     "doc": "Arbitrary N-band raw raster sample container re-exported from `Tiff.raw_bands`.\n\n",
+     "page": "sig/TIFF_STREAM.md#type-raw_bands"
+    },
+    {
+     "kind": "type",
+     "name": "tiled_reader",
+     "spec": "type tiled_reader",
+     "doc": "Random-access multi-IFD TIFF/BigTIFF reader supporting O(1) tile and window decoding.\n\n",
+     "page": "sig/TIFF_STREAM.md#type-tiled_reader"
+    },
+    {
+     "kind": "type",
+     "name": "tiled_writer",
+     "spec": "type tiled_writer",
+     "doc": "Streaming multi-IFD tiled TIFF/BigTIFF writer supporting COG IFD-before-data layout.\n\n",
+     "page": "sig/TIFF_STREAM.md#type-tiled_writer"
+    },
+    {
+     "kind": "type",
+     "name": "tile_geom",
+     "spec": "type tile_geom = {\n  tileWidth : int,\n  tileHeight : int,\n  tilesX : int,\n  tilesY : int\n}",
+     "doc": "Tile grid dimensions for a tiled TIFF page.\n\n",
+     "page": "sig/TIFF_STREAM.md#type-tile_geom"
+    },
+    {
+     "kind": "type",
+     "name": "tiled_write_options",
+     "spec": "type tiled_write_options = {\n  byteOrder : Tiff.byte_order,\n  bigTiff : bool,\n  compression : Tiff.compression,\n  predictor : Tiff.predictor,\n  tileWidth : int,\n  tileHeight : int,\n  photometric : int,\n  planar : bool,\n  ifdsBeforeData : bool,\n  dpi : {x : real, y : real} option,\n  orientation : int option,\n  exif : Exif.t option,\n  icc : Icc.profile option,\n  extraTags : Tiff.raw_tag list\n}",
+     "doc": "Page-level options for `openTiledWriter` and `openTiledWriterToSink`.\n\n",
+     "page": "sig/TIFF_STREAM.md#type-tiled_write_options"
+    },
+    {
+     "kind": "val",
+     "name": "openTiledReader",
+     "spec": "val openTiledReader : Tiff.limits -> string -> tiled_reader",
+     "doc": "`openTiledReader lim path` opens `path` and parses all IFDs lazily without reading pixel payloads.\n\n**Raises** `Tiff.TiffError` on invalid headers, cyclic IFDs, truncated tables, or limit violations.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-opentiledreader"
+    },
+    {
+     "kind": "val",
+     "name": "openTiledReaderFromSource",
+     "spec": "val openTiledReaderFromSource : Tiff.limits -> ByteSource.source -> tiled_reader",
+     "doc": "`openTiledReaderFromSource lim src` parses all IFDs lazily from `src` without reading pixel payloads.\n\n**Raises** `Tiff.TiffError` on invalid headers, cyclic IFDs, truncated tables, or limit violations.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-opentiledreaderfromsource"
+    },
+    {
+     "kind": "val",
+     "name": "tiledPageCount",
+     "spec": "val tiledPageCount : tiled_reader -> int",
+     "doc": "`tiledPageCount r` returns the number of IFD pages in `r`.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-tiledpagecount"
+    },
+    {
+     "kind": "val",
+     "name": "tiledPageInfo",
+     "spec": "val tiledPageInfo : tiled_reader * int -> Tiff.page_info",
+     "doc": "`tiledPageInfo (r, pageIdx)` returns the `Tiff.page_info` for page `pageIdx`.\n\n**Raises** `Tiff.TiffError` if `pageIdx` is out of range.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-tiledpageinfo"
+    },
+    {
+     "kind": "val",
+     "name": "tiledPageRawTags",
+     "spec": "val tiledPageRawTags : tiled_reader * int -> Tiff.raw_tag list",
+     "doc": "`tiledPageRawTags (r, pageIdx)` returns all non-structural raw tags (including GeoTIFF tags) of page `pageIdx`.\n\n**Raises** `Tiff.TiffError` if `pageIdx` is out of range.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-tiledpagerawtags"
+    },
+    {
+     "kind": "val",
+     "name": "tileGeometry",
+     "spec": "val tileGeometry : tiled_reader * int -> tile_geom option",
+     "doc": "`tileGeometry (r, pageIdx)` returns `SOME` tile geometry for tiled IFDs, or `NONE` for strip IFDs.\n\n**Raises** `Tiff.TiffError` if `pageIdx` is out of range.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-tilegeometry"
+    },
+    {
+     "kind": "val",
+     "name": "readTile",
+     "spec": "val readTile : tiled_reader * int * int * int -> Image.t",
+     "doc": "`readTile (r, pageIdx, tx, ty)` decodes tile `(tx, ty)` of page `pageIdx` into an `Image.t`.\n\nReads only the byte range for tile `(tx, ty)`.\n\n**Raises** `Tiff.TiffError` if closed, out of range, non-tiled, or `samplesPerPixel > 4`.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-readtile"
+    },
+    {
+     "kind": "val",
+     "name": "readTileBands",
+     "spec": "val readTileBands : tiled_reader * int * int * int -> raw_bands",
+     "doc": "`readTileBands (r, pageIdx, tx, ty)` decodes tile `(tx, ty)` of page `pageIdx` into N-band `raw_bands`.\n\nSupports arbitrary `samplesPerPixel >= 1` and reads only the byte range for tile `(tx, ty)`.\n\n**Raises** `Tiff.TiffError` if closed, out of range, non-tiled, or decompression fails.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-readtilebands"
+    },
+    {
+     "kind": "val",
+     "name": "readWindow",
+     "spec": "val readWindow : tiled_reader * int * Image.rect -> Image.t",
+     "doc": "`readWindow (r, pageIdx, rect)` decodes sub-region `rect` using only intersecting tiles or strips.\n\nReads O(tiles in window) byte ranges without decoding the full page.\n\n**Raises** `Tiff.TiffError` if closed, out of range, exceeds `maxPixels`, or `samplesPerPixel > 4`.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-readwindow"
+    },
+    {
+     "kind": "val",
+     "name": "readWindowBands",
+     "spec": "val readWindowBands : tiled_reader * int * Image.rect -> raw_bands",
+     "doc": "`readWindowBands (r, pageIdx, rect)` decodes sub-region `rect` into N-band `raw_bands` via O(tiles in window) I/O.\n\nSupports arbitrary `samplesPerPixel >= 1` across tiled and strip IFDs.\n\n**Raises** `Tiff.TiffError` if closed, out of range, exceeds `maxPixels`, or decompression fails.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-readwindowbands"
+    },
+    {
+     "kind": "val",
+     "name": "closeTiledReader",
+     "spec": "val closeTiledReader : tiled_reader -> unit",
+     "doc": "`closeTiledReader r` closes the underlying `ByteSource.source` handle (idempotent).\n\n",
+     "page": "sig/TIFF_STREAM.md#val-closetiledreader"
+    },
+    {
+     "kind": "val",
+     "name": "openTiledWriter",
+     "spec": "val openTiledWriter : {\n  path : string,\n  pages : {width : int, height : int, samplesPerPixel : int,\n           bitsPerSample : int, sampleFormat : int,\n           options : tiled_write_options} list\n} -> tiled_writer",
+     "doc": "`openTiledWriter spec` opens `path` via `ByteSink.toFile` for multi-IFD tiled TIFF or COG output.\n\n**Raises** `Tiff.TiffError` if `pages` is empty or any page specification or option is invalid.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-opentiledwriter"
+    },
+    {
+     "kind": "val",
+     "name": "openTiledWriterToSink",
+     "spec": "val openTiledWriterToSink : {\n  sink : ByteSink.sink,\n  pages : {width : int, height : int, samplesPerPixel : int,\n           bitsPerSample : int, sampleFormat : int,\n           options : tiled_write_options} list\n} -> tiled_writer",
+     "doc": "`openTiledWriterToSink spec` initializes a multi-IFD tiled TIFF or COG writer over `sink`.\n\nPre-allocates IFD tables upfront when `ifdsBeforeData = true` (requiring `ByteSink.isSeekable sink`).\n\n**Raises** `Tiff.TiffError` if `pages` is empty, options are invalid, or `sink` is not seekable.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-opentiledwritertosink"
+    },
+    {
+     "kind": "val",
+     "name": "writeTile",
+     "spec": "val writeTile : tiled_writer * int * int * int * Image.t -> unit",
+     "doc": "`writeTile (w, pageIdx, tx, ty, img)` encodes and writes `img` as tile `(tx, ty)` of page `pageIdx`.\n\n**Raises** `Tiff.TiffError` if `w` is closed, coordinates are out of range, or `img` is incompatible.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-writetile"
+    },
+    {
+     "kind": "val",
+     "name": "writeTileBands",
+     "spec": "val writeTileBands : tiled_writer * int * int * int * raw_bands -> unit",
+     "doc": "`writeTileBands (w, pageIdx, tx, ty, bands)` encodes and writes raw `bands` as tile `(tx, ty)` of page `pageIdx`.\n\n**Raises** `Tiff.TiffError` if `w` is closed, coordinates are out of range, or `bands` mismatches the page.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-writetilebands"
+    },
+    {
+     "kind": "val",
+     "name": "closeTiledWriter",
+     "spec": "val closeTiledWriter : tiled_writer -> unit",
+     "doc": "`closeTiledWriter w` finalizes IFD tables (leaving unwritten tiles as `(0, 0)`) and closes `w`.\n\n**Raises** `Tiff.TiffError` if a Classic TIFF exceeds 4 GiB or sink patching fails.\n\n",
+     "page": "sig/TIFF_STREAM.md#val-closetiledwriter"
     }
    ]
   }

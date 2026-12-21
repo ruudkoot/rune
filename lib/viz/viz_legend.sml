@@ -53,6 +53,15 @@ struct
     strokeColor : Color.t
   }
 
+  type binned_legend_spec = {
+    breaks : real vector,
+    colors : Color.t vector,
+    title : string option,
+    noDataColor : Color.t option,
+    noDataLabel : string option,
+    precision : int option
+  }
+
   val maxLabelBytes : int = 512
 
   fun clampStr (s : string) : string =
@@ -508,6 +517,131 @@ struct
         in
           {
             node = Draw.Group (card :: titleN :: circleAndLeaderNodes),
+            widthPt = boxW,
+            heightPt = boxH
+          }
+        end
+    end
+
+  fun fmtBound (precOpt : int option, v : real) : string =
+    if not (Real.isFinite v) then "NaN"
+    else
+      let
+        val v0 = if Real.abs v < 1.0e~12 then 0.0 else v
+      in
+        case precOpt of
+          SOME p =>
+            let
+              val pc = Int.max (0, Int.min (10, p))
+              val s = String.translate (fn #"~" => "-" | c => String.str c)
+                        (Real.fmt (StringCvt.FIX (SOME pc)) v0)
+            in
+              if s = "-0" then "0" else s
+            end
+        | NONE => fmtValue v0
+      end
+
+  fun buildBinnedLegend {book : FontBook.t, theme : VizTheme.t, origin : G2.point,
+                         fontSizePt : real, spec : binned_legend_spec}
+                        : {node : Draw.node, widthPt : real, heightPt : real} =
+    let
+      val fsz = Real.max (4.0, Real.min (96.0, if Real.isFinite fontSizePt then fontSizePt else #smallSizePt theme))
+      val fg = #foreground theme
+      val bg = Color.withAlpha 0.90 (#surface theme)
+      val border = Color.withAlpha 0.30 fg
+      val breaks = #breaks spec
+      val colors = #colors spec
+      val nColors = Vector.length colors
+      val nBreaks = Vector.length breaks
+      val nBins =
+        if nColors > 0 andalso nBreaks >= 2 then Int.min (nColors, nBreaks - 1)
+        else 0
+      val binItems =
+        List.tabulate (nBins, fn i =>
+          let
+            val lo = Vector.sub (breaks, i)
+            val hi = Vector.sub (breaks, i + 1)
+            val col = Vector.sub (colors, i)
+            val closeChar = if i = nBins - 1 then "]" else ")"
+            val lbl = "[" ^ fmtBound (#precision spec, lo) ^ ", "
+                      ^ fmtBound (#precision spec, hi) ^ closeChar
+            val para = layoutText (book, theme, fsz, FontLayout.AlignLeft, lbl)
+          in
+            (col, para)
+          end)
+      val ndItems =
+        case #noDataColor spec of
+          NONE => []
+        | SOME ndCol =>
+            let
+              val ndLbl =
+                case #noDataLabel spec of
+                  SOME s => if String.size s = 0 then "No Data" else s
+                | NONE => "No Data"
+            in
+              [(ndCol, layoutText (book, theme, fsz, FontLayout.AlignLeft, ndLbl))]
+            end
+      val rows = binItems @ ndItems
+    in
+      if List.null rows then
+        {node = Draw.Empty, widthPt = 0.0, heightPt = 0.0}
+      else
+        let
+          val titleParaOpt =
+            case #title spec of
+              NONE => NONE
+            | SOME t => if String.size t = 0 then NONE
+                      else SOME (layoutText (book, theme, fsz * 1.05, FontLayout.AlignLeft, t))
+          val titleH = case titleParaOpt of NONE => 0.0 | SOME tp => #heightPt tp + 5.0
+          val titleW = case titleParaOpt of NONE => 0.0 | SOME tp => #widthPt tp
+          val swatchW = 16.0
+          val swatchH = Real.max (8.0, Real.min (12.0, fsz * 1.05))
+          val gapW = 6.0
+          val padX = 8.0
+          val padY = 7.0
+          val rowGap = 3.5
+          val (maxLblW, rowsH) =
+            List.foldl (fn ((_, p), (mw, th)) =>
+              (Real.max (mw, #widthPt p), th + Real.max (swatchH, #heightPt p) + rowGap))
+              (0.0, ~rowGap) rows
+          val contentW = Real.max (swatchW + gapW + maxLblW, titleW)
+          val boxW = padX * 2.0 + contentW
+          val boxH = padY * 2.0 + titleH + Real.max (swatchH, rowsH)
+          val ox = #x origin
+          val oy = #y origin
+
+          val card = Draw.FillAndStroke {
+            contours = P.roundedRect ({minX = ox, minY = oy, maxX = ox + boxW, maxY = oy + boxH}, 3.0, 3.0),
+            rule = Draw.NonZero,
+            fill = Draw.Solid bg,
+            style = strokeStyle (0.65, []),
+            stroke = Draw.Solid border
+          }
+          val titleN =
+            case titleParaOpt of
+              NONE => Draw.Empty
+            | SOME tp => textNode (G2.pt (ox + padX, oy + padY), tp, fg)
+
+          fun buildRows ([], _, acc) = List.rev acc
+            | buildRows ((col, para) :: rest, curY, acc) =
+                let
+                  val rowH = Real.max (swatchH, #heightPt para)
+                  val sy = curY + 0.5 * (rowH - swatchH)
+                  val sx = ox + padX
+                  val swatch = Draw.FillAndStroke {
+                    contours = P.rect {minX = sx, minY = sy, maxX = sx + swatchW, maxY = sy + swatchH},
+                    rule = Draw.NonZero,
+                    fill = Draw.Solid col,
+                    style = strokeStyle (0.6, []),
+                    stroke = Draw.Solid (Color.withAlpha 0.55 fg)
+                  }
+                  val lbl = textNode (G2.pt (sx + swatchW + gapW, curY + 0.5 * (rowH - #heightPt para)), para, fg)
+                in
+                  buildRows (rest, curY + rowH + rowGap, swatch :: lbl :: acc)
+                end
+        in
+          {
+            node = Draw.Group (card :: titleN :: buildRows (rows, oy + padY + titleH, [])),
             widthPt = boxW,
             heightPt = boxH
           }

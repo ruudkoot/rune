@@ -1,0 +1,384 @@
+{
+ "signatures": {
+  "GEO_IP": {
+   "doc": "Typed GeoIP2 and GeoLite2 record decoders and encoders over `Mmdb`.\n\nDecodes City, Country, ASN, ISP, and Enterprise schemas with localized\nplace-name selection (`\"en\"` fallback) and WGS84 `GeoGeom.t` coordinates.\n\n**See also** `MMDB`, `GEO_GEOM`, `IP_ADDR`\n\n",
+   "page": "sig/GEO_IP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "continent_info",
+     "spec": "type continent_info = {\n  code : string option,\n  geonameId : int option,\n  names : (string * string) list\n}",
+     "doc": "Continent metadata from a GeoIP2 City, Country, or Enterprise record.\n\n",
+     "page": "sig/GEO_IP.md#type-continent_info"
+    },
+    {
+     "kind": "type",
+     "name": "country_info",
+     "spec": "type country_info = {\n  isoCode : string option,\n  geonameId : int option,\n  isInEuropeanUnion : bool,\n  names : (string * string) list\n}",
+     "doc": "Country metadata from a GeoIP2 City, Country, or Enterprise record.\n\n",
+     "page": "sig/GEO_IP.md#type-country_info"
+    },
+    {
+     "kind": "type",
+     "name": "subdivision_info",
+     "spec": "type subdivision_info = {\n  isoCode : string option,\n  geonameId : int option,\n  names : (string * string) list\n}",
+     "doc": "Administrative subdivision (state, province, region) metadata.\n\n",
+     "page": "sig/GEO_IP.md#type-subdivision_info"
+    },
+    {
+     "kind": "type",
+     "name": "city_info",
+     "spec": "type city_info = {\n  geonameId : int option,\n  names : (string * string) list\n}",
+     "doc": "City metadata with GeoNames identifier and localized names.\n\n",
+     "page": "sig/GEO_IP.md#type-city_info"
+    },
+    {
+     "kind": "type",
+     "name": "postal_info",
+     "spec": "type postal_info = {\n  code : string option\n}",
+     "doc": "Postal code metadata.\n\n",
+     "page": "sig/GEO_IP.md#type-postal_info"
+    },
+    {
+     "kind": "type",
+     "name": "location_info",
+     "spec": "type location_info = {\n  coord : GeoGeom.t option,\n  accuracyRadiusKm : int option,\n  metroCode : int option,\n  timeZone : string option\n}",
+     "doc": "Geographic location metadata; `coord` is a WGS84 `GeoGeom.point` (`x = lon`, `y = lat`, `srid = SOME 4326`).\n\n",
+     "page": "sig/GEO_IP.md#type-location_info"
+    },
+    {
+     "kind": "type",
+     "name": "enterprise_traits",
+     "spec": "type enterprise_traits = {\n  autonomousSystemNumber : Word32.word option,\n  autonomousSystemOrganization : string option,\n  isp : string option,\n  organization : string option,\n  domain : string option,\n  connectionType : string option,\n  userType : string option,\n  isAnonymousProxy : bool,\n  isSatelliteProvider : bool,\n  isAnycast : bool\n}",
+     "doc": "Network and ISP traits from a GeoIP2 Enterprise `\"traits\"` map.\n\n",
+     "page": "sig/GEO_IP.md#type-enterprise_traits"
+    },
+    {
+     "kind": "type",
+     "name": "city_record",
+     "spec": "type city_record = {\n  continent : continent_info option,\n  country : country_info option,\n  registeredCountry : country_info option,\n  subdivisions : subdivision_info list,\n  city : city_info option,\n  postal : postal_info option,\n  location : location_info option\n}",
+     "doc": "Decoded GeoIP2 / GeoLite2 City record.\n\n",
+     "page": "sig/GEO_IP.md#type-city_record"
+    },
+    {
+     "kind": "type",
+     "name": "country_record",
+     "spec": "type country_record = {\n  continent : continent_info option,\n  country : country_info option,\n  registeredCountry : country_info option\n}",
+     "doc": "Decoded GeoIP2 / GeoLite2 Country record.\n\n",
+     "page": "sig/GEO_IP.md#type-country_record"
+    },
+    {
+     "kind": "type",
+     "name": "asn_record",
+     "spec": "type asn_record = {\n  autonomousSystemNumber : Word32.word option,\n  autonomousSystemOrganization : string option\n}",
+     "doc": "Decoded GeoIP2 / GeoLite2 ASN record.\n\n",
+     "page": "sig/GEO_IP.md#type-asn_record"
+    },
+    {
+     "kind": "type",
+     "name": "isp_record",
+     "spec": "type isp_record = {\n  autonomousSystemNumber : Word32.word option,\n  autonomousSystemOrganization : string option,\n  isp : string option,\n  organization : string option,\n  mobileCountryCode : string option,\n  mobileNetworkCode : string option\n}",
+     "doc": "Decoded GeoIP2 ISP record.\n\n",
+     "page": "sig/GEO_IP.md#type-isp_record"
+    },
+    {
+     "kind": "type",
+     "name": "enterprise_record",
+     "spec": "type enterprise_record = {\n  continent : continent_info option,\n  country : country_info option,\n  registeredCountry : country_info option,\n  subdivisions : subdivision_info list,\n  city : city_info option,\n  postal : postal_info option,\n  location : location_info option,\n  traits : enterprise_traits option\n}",
+     "doc": "Decoded GeoIP2 Enterprise record combining City fields and network traits.\n\n",
+     "page": "sig/GEO_IP.md#type-enterprise_record"
+    },
+    {
+     "kind": "val",
+     "name": "selectName",
+     "spec": "val selectName : string list -> (string * string) list -> string option",
+     "doc": "`selectName langs names` selects the best name for `langs`, falling back to `\"en\"` then the first entry.\n\n**Example** `GeoIp.selectName [\"fr\", \"de\"] [(\"en\", \"Munich\"), (\"de\", \"Muenchen\")] = SOME \"Muenchen\"`\n\n",
+     "page": "sig/GEO_IP.md#val-selectname"
+    },
+    {
+     "kind": "val",
+     "name": "continentName",
+     "spec": "val continentName : string list -> continent_info -> string option",
+     "doc": "`continentName langs c` returns the localized name for continent `c`.\n\n",
+     "page": "sig/GEO_IP.md#val-continentname"
+    },
+    {
+     "kind": "val",
+     "name": "countryName",
+     "spec": "val countryName : string list -> country_info -> string option",
+     "doc": "`countryName langs c` returns the localized name for country `c`.\n\n",
+     "page": "sig/GEO_IP.md#val-countryname"
+    },
+    {
+     "kind": "val",
+     "name": "subdivisionName",
+     "spec": "val subdivisionName : string list -> subdivision_info -> string option",
+     "doc": "`subdivisionName langs s` returns the localized name for subdivision `s`.\n\n",
+     "page": "sig/GEO_IP.md#val-subdivisionname"
+    },
+    {
+     "kind": "val",
+     "name": "cityName",
+     "spec": "val cityName : string list -> city_info -> string option",
+     "doc": "`cityName langs c` returns the localized name for city `c`.\n\n**Example** `GeoIp.cityName [\"ja\"] {geonameId = NONE, names = [(\"en\", \"Tokyo\")]} = SOME \"Tokyo\"`\n\n",
+     "page": "sig/GEO_IP.md#val-cityname"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCity",
+     "spec": "val decodeCity : Mmdb.value -> city_record option",
+     "doc": "`decodeCity v` decodes `v` as a GeoIP2 City record, or `NONE` if `v` is not a `Mmdb.Map`.\n\n",
+     "page": "sig/GEO_IP.md#val-decodecity"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCountry",
+     "spec": "val decodeCountry : Mmdb.value -> country_record option",
+     "doc": "`decodeCountry v` decodes `v` as a GeoIP2 Country record, or `NONE` if `v` is not a `Mmdb.Map`.\n\n",
+     "page": "sig/GEO_IP.md#val-decodecountry"
+    },
+    {
+     "kind": "val",
+     "name": "decodeAsn",
+     "spec": "val decodeAsn : Mmdb.value -> asn_record option",
+     "doc": "`decodeAsn v` decodes `v` as a GeoIP2 ASN record, or `NONE` if `v` is not a `Mmdb.Map`.\n\n**Example** `case GeoIp.decodeAsn (GeoIp.encodeAsn {autonomousSystemNumber = SOME 0w13335, autonomousSystemOrganization = SOME \"Cloudflare\"}) of SOME r => #autonomousSystemNumber r = SOME 0w13335 | NONE => false`\n\n",
+     "page": "sig/GEO_IP.md#val-decodeasn"
+    },
+    {
+     "kind": "val",
+     "name": "decodeIsp",
+     "spec": "val decodeIsp : Mmdb.value -> isp_record option",
+     "doc": "`decodeIsp v` decodes `v` as a GeoIP2 ISP record, or `NONE` if `v` is not a `Mmdb.Map`.\n\n",
+     "page": "sig/GEO_IP.md#val-decodeisp"
+    },
+    {
+     "kind": "val",
+     "name": "decodeEnterprise",
+     "spec": "val decodeEnterprise : Mmdb.value -> enterprise_record option",
+     "doc": "`decodeEnterprise v` decodes `v` as a GeoIP2 Enterprise record, or `NONE` if `v` is not a `Mmdb.Map`.\n\n",
+     "page": "sig/GEO_IP.md#val-decodeenterprise"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCity",
+     "spec": "val encodeCity : city_record -> Mmdb.value",
+     "doc": "`encodeCity r` encodes a `city_record` into an `Mmdb.Map` value.\n\n",
+     "page": "sig/GEO_IP.md#val-encodecity"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCountry",
+     "spec": "val encodeCountry : country_record -> Mmdb.value",
+     "doc": "`encodeCountry r` encodes a `country_record` into an `Mmdb.Map` value.\n\n",
+     "page": "sig/GEO_IP.md#val-encodecountry"
+    },
+    {
+     "kind": "val",
+     "name": "encodeAsn",
+     "spec": "val encodeAsn : asn_record -> Mmdb.value",
+     "doc": "`encodeAsn r` encodes an `asn_record` into an `Mmdb.Map` value.\n\n",
+     "page": "sig/GEO_IP.md#val-encodeasn"
+    },
+    {
+     "kind": "val",
+     "name": "encodeIsp",
+     "spec": "val encodeIsp : isp_record -> Mmdb.value",
+     "doc": "`encodeIsp r` encodes an `isp_record` into an `Mmdb.Map` value.\n\n",
+     "page": "sig/GEO_IP.md#val-encodeisp"
+    },
+    {
+     "kind": "val",
+     "name": "encodeEnterprise",
+     "spec": "val encodeEnterprise : enterprise_record -> Mmdb.value",
+     "doc": "`encodeEnterprise r` encodes an `enterprise_record` into an `Mmdb.Map` value.\n\n",
+     "page": "sig/GEO_IP.md#val-encodeenterprise"
+    },
+    {
+     "kind": "val",
+     "name": "lookupCity",
+     "spec": "val lookupCity : Mmdb.t * IpAddr.t -> city_record option",
+     "doc": "`lookupCity (db, addr)` looks up `addr` in `db` and decodes a `city_record`.\n\n**Raises** `GisError.GisError` if the underlying MMDB lookup encounters a corrupt record.\n\n**Example** `let val pfx = valOf (IpPrefix.fromString \"203.0.113.0/24\") val v = GeoIp.encodeCity {continent = NONE, country = NONE, registeredCountry = NONE, subdivisions = [], city = SOME {geonameId = SOME 1, names = [(\"en\", \"TestCity\")]}, postal = NONE, location = NONE} val db = Mmdb.build ({ipVersion = 4, recordSize = SOME 24, databaseType = \"GeoLite2-City\", languages = [\"en\"], description = [], buildEpoch = NONE}, [(pfx, v)]) in case GeoIp.lookupCity (db, IpAddr.v4 (0w203, 0w0, 0w113, 0w5)) of SOME r => Option.mapPartial (GeoIp.cityName [\"en\"]) (#city r) = SOME \"TestCity\" | NONE => false end`\n\n",
+     "page": "sig/GEO_IP.md#val-lookupcity"
+    },
+    {
+     "kind": "val",
+     "name": "lookupCountry",
+     "spec": "val lookupCountry : Mmdb.t * IpAddr.t -> country_record option",
+     "doc": "`lookupCountry (db, addr)` looks up `addr` in `db` and decodes a `country_record`.\n\n",
+     "page": "sig/GEO_IP.md#val-lookupcountry"
+    },
+    {
+     "kind": "val",
+     "name": "lookupAsn",
+     "spec": "val lookupAsn : Mmdb.t * IpAddr.t -> asn_record option",
+     "doc": "`lookupAsn (db, addr)` looks up `addr` in `db` and decodes an `asn_record`.\n\n",
+     "page": "sig/GEO_IP.md#val-lookupasn"
+    },
+    {
+     "kind": "val",
+     "name": "lookupIsp",
+     "spec": "val lookupIsp : Mmdb.t * IpAddr.t -> isp_record option",
+     "doc": "`lookupIsp (db, addr)` looks up `addr` in `db` and decodes an `isp_record`.\n\n",
+     "page": "sig/GEO_IP.md#val-lookupisp"
+    },
+    {
+     "kind": "val",
+     "name": "lookupEnterprise",
+     "spec": "val lookupEnterprise : Mmdb.t * IpAddr.t -> enterprise_record option",
+     "doc": "`lookupEnterprise (db, addr)` looks up `addr` in `db` and decodes an `enterprise_record`.\n\n",
+     "page": "sig/GEO_IP.md#val-lookupenterprise"
+    }
+   ]
+  },
+  "MMDB": {
+   "doc": "Pure Standard ML '97 MaxMind DB (MMDB) v2.0 reader and pointer-deduplicating\nwriter over `lib/net/addr` (`IpAddr`, `IpPrefix`, `IpTrie`).\n\nSupports 24-, 28-, and 32-bit search tree record sizes, IPv4 and IPv6 trees\n(with `::/96` and `::ffff:0:0/96` IPv4-in-IPv6 lookup semantics), all 15 MMDB\ndata types, cycle-safe pointer resolution, and bounded pre-allocation checks.\n\n**See also** `GEO_IP`, `IP_ADDR`, `IP_TRIE`\n\n",
+   "page": "sig/MMDB.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "An immutable MaxMind DB v2.0 database handle.\n\n",
+     "page": "sig/MMDB.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "value",
+     "spec": "datatype value =\n    Utf8String of string\n  | Double of real\n  | Bytes of Word8Vector.vector\n  | Uint16 of int\n  | Uint32 of Word32.word\n  | Map of (string * value) list\n  | Int32 of Int32.int\n  | Uint64 of Word64.word\n  | Uint128 of IntInf.int\n  | Array of value list\n  | DataCacheContainer\n  | EndMarker\n  | Boolean of bool\n  | Float of real",
+     "doc": "Decoded MMDB data value covering all 15 MMDB v2.0 types (`Pointer` values\nare resolved transparently during decoding and deduplicated on encoding).\n\n",
+     "page": "sig/MMDB.md#type-value"
+    },
+    {
+     "kind": "type",
+     "name": "metadata",
+     "spec": "type metadata = {\n  nodeCount : int,\n  recordSize : int,\n  ipVersion : int,\n  databaseType : string,\n  languages : string list,\n  binaryFormatMajorVersion : int,\n  binaryFormatMinorVersion : int,\n  buildEpoch : Word64.word,\n  description : (string * string) list\n}",
+     "doc": "Metadata header parsed from the MMDB `\\xab\\xcd\\xefMaxMind.com` footer.\n\n",
+     "page": "sig/MMDB.md#type-metadata"
+    },
+    {
+     "kind": "type",
+     "name": "metadata_spec",
+     "spec": "type metadata_spec = {\n  ipVersion : int,\n  recordSize : int option,\n  databaseType : string,\n  languages : string list,\n  description : (string * string) list,\n  buildEpoch : Word64.word option\n}",
+     "doc": "Input specification for building a new MMDB database.\n\n",
+     "page": "sig/MMDB.md#type-metadata_spec"
+    },
+    {
+     "kind": "val",
+     "name": "maxPointerDepth",
+     "spec": "val maxPointerDepth : int",
+     "doc": "Maximum pointer indirection depth enforced to prevent cyclic pointer loops (`32`).\n\n**Example** `Mmdb.maxPointerDepth = 32`\n\n",
+     "page": "sig/MMDB.md#val-maxpointerdepth"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : Word8Vector.vector -> t",
+     "doc": "`fromBytes bytes` parses an MMDB v2.0 database using `GisLimits.defaults`.\n\n**Raises** `GisError.GisError` on malformed headers, missing metadata, or limit violations.\n\n**Example** `not (isSome (Mmdb.lookup (Mmdb.fromBytes (Mmdb.toBytes (Mmdb.build ({ipVersion = 4, recordSize = SOME 24, databaseType = \"Test\", languages = [\"en\"], description = [], buildEpoch = NONE}, []))), IpAddr.loopbackV4)))`\n\n",
+     "page": "sig/MMDB.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytesWith",
+     "spec": "val fromBytesWith : GisLimits.limits -> Word8Vector.vector -> t",
+     "doc": "`fromBytesWith limits bytes` parses an MMDB v2.0 database enforcing explicit `limits`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded` on invalid input.\n\n",
+     "page": "sig/MMDB.md#val-frombyteswith"
+    },
+    {
+     "kind": "val",
+     "name": "fromFile",
+     "spec": "val fromFile : string -> t",
+     "doc": "`fromFile path` reads and parses an MMDB v2.0 file bounded by `GisLimits.defaults`.\n\n**Raises** `GisError.GisError` on format or size limit errors; `IO.Io` on file open failure.\n\n",
+     "page": "sig/MMDB.md#val-fromfile"
+    },
+    {
+     "kind": "val",
+     "name": "fromFileWith",
+     "spec": "val fromFileWith : GisLimits.limits -> string -> t",
+     "doc": "`fromFileWith limits path` reads and parses an MMDB file bounded by `limits`.\n\n**Raises** `GisError.GisError` on format or size limit errors; `IO.Io` on file open failure.\n\n",
+     "page": "sig/MMDB.md#val-fromfilewith"
+    },
+    {
+     "kind": "val",
+     "name": "toBytes",
+     "spec": "val toBytes : t -> Word8Vector.vector",
+     "doc": "`toBytes db` serializes `db` into canonical MMDB v2.0 bytes.\n\n**Example** `#ipVersion (Mmdb.metadata (Mmdb.fromBytes (Mmdb.toBytes (Mmdb.build ({ipVersion = 6, recordSize = NONE, databaseType = \"T\", languages = [], description = [], buildEpoch = NONE}, []))))) = 6`\n\n",
+     "page": "sig/MMDB.md#val-tobytes"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string * t -> unit",
+     "doc": "`writeFile (path, db)` atomically writes `db` in MMDB v2.0 format to `path`.\n\n",
+     "page": "sig/MMDB.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "metadata",
+     "spec": "val metadata : t -> metadata",
+     "doc": "`metadata db` returns the parsed MMDB metadata header of `db`.\n\n**Example** `#databaseType (Mmdb.metadata (Mmdb.build ({ipVersion = 4, recordSize = SOME 24, databaseType = \"GeoLite2-City\", languages = [\"en\"], description = [], buildEpoch = NONE}, []))) = \"GeoLite2-City\"`\n\n",
+     "page": "sig/MMDB.md#val-metadata"
+    },
+    {
+     "kind": "val",
+     "name": "lookup",
+     "spec": "val lookup : t * IpAddr.t -> value option",
+     "doc": "`lookup (db, addr)` finds the data value associated with `addr`, or `NONE` if unmapped.\n\nSupports IPv4-in-IPv6 (`::/96` and `::ffff:0:0/96`) lookup semantics.\n\n**Raises** `GisError.GisError` if the matched data record is corrupt or exceeds pointer depth.\n\n**Example** `let val pfx = valOf (IpPrefix.fromString \"192.0.2.0/24\") val db = Mmdb.build ({ipVersion = 6, recordSize = NONE, databaseType = \"T\", languages = [], description = [], buildEpoch = NONE}, [(pfx, Mmdb.Utf8String \"test\")]) in case Mmdb.lookup (db, IpAddr.v4 (0w192, 0w0, 0w2, 0w42)) of SOME (Mmdb.Utf8String \"test\") => true | _ => false end`\n\n",
+     "page": "sig/MMDB.md#val-lookup"
+    },
+    {
+     "kind": "val",
+     "name": "lookupPrefix",
+     "spec": "val lookupPrefix : t * IpAddr.t -> (IpPrefix.t * value) option",
+     "doc": "`lookupPrefix (db, addr)` returns the matching network prefix and value for `addr`, or `NONE`.\n\n**Raises** `GisError.GisError` if the matched data record is corrupt or exceeds pointer depth.\n\n**Example** `let val pfx = valOf (IpPrefix.fromString \"10.0.0.0/8\") val db = Mmdb.build ({ipVersion = 4, recordSize = SOME 24, databaseType = \"T\", languages = [], description = [], buildEpoch = NONE}, [(pfx, Mmdb.Boolean true)]) in Option.map #1 (Mmdb.lookupPrefix (db, IpAddr.v4 (0w10, 0w1, 0w2, 0w3))) = SOME pfx end`\n\n",
+     "page": "sig/MMDB.md#val-lookupprefix"
+    },
+    {
+     "kind": "val",
+     "name": "foldNetworks",
+     "spec": "val foldNetworks : (IpPrefix.t * value * 'a -> 'a) -> 'a -> t -> 'a",
+     "doc": "`foldNetworks f init db` folds `f (prefix, value, acc)` over all mapped networks in ascending trie order.\n\n**Raises** `GisError.GisError` on malformed search trees or corrupt data records.\n\n",
+     "page": "sig/MMDB.md#val-foldnetworks"
+    },
+    {
+     "kind": "val",
+     "name": "toIpTrie",
+     "spec": "val toIpTrie : t -> value IpTrie.t",
+     "doc": "`toIpTrie db` converts all mapped networks in `db` into an immutable `value IpTrie.t`.\n\n**Raises** `GisError.GisError` on malformed search trees or corrupt data records.\n\n",
+     "page": "sig/MMDB.md#val-toiptrie"
+    },
+    {
+     "kind": "val",
+     "name": "fromIpTrie",
+     "spec": "val fromIpTrie : metadata_spec * value IpTrie.t -> t",
+     "doc": "`fromIpTrie (spec, trie)` builds an MMDB database from `trie` with pointer deduplication.\n\n**Raises** `GisError.GisError` if `spec` is invalid or contains an IPv6 prefix when `ipVersion = 4`.\n\n",
+     "page": "sig/MMDB.md#val-fromiptrie"
+    },
+    {
+     "kind": "val",
+     "name": "build",
+     "spec": "val build : metadata_spec * (IpPrefix.t * value) list -> t",
+     "doc": "`build (spec, entries)` builds an MMDB database from `(prefix, value)` pairs with pointer deduplication.\n\nShorter prefixes are overridden by longer prefixes on overlapping sub-ranges.\n\n**Raises** `GisError.GisError` if `spec` is invalid, `recordSize` overflows, or prefixes mismatch `ipVersion`.\n\n**Example** `let val pfx = valOf (IpPrefix.fromString \"2001:db8::/32\") val db = Mmdb.build ({ipVersion = 6, recordSize = SOME 28, databaseType = \"T\", languages = [\"en\"], description = [], buildEpoch = NONE}, [(pfx, Mmdb.Uint16 42)]) in case Mmdb.lookup (db, valOf (IpAddr.fromString \"2001:db8::1\")) of SOME (Mmdb.Uint16 42) => true | _ => false end`\n\n",
+     "page": "sig/MMDB.md#val-build"
+    },
+    {
+     "kind": "val",
+     "name": "equalValue",
+     "spec": "val equalValue : value * value -> bool",
+     "doc": "`equalValue (a, b)` tests deep structural equality of two MMDB values (`Real.==` for floats/doubles).\n\n**Example** `Mmdb.equalValue (Mmdb.Double 1.5, Mmdb.Double 1.5)`\n\n",
+     "page": "sig/MMDB.md#val-equalvalue"
+    },
+    {
+     "kind": "val",
+     "name": "mapFind",
+     "spec": "val mapFind : string * value -> value option",
+     "doc": "`mapFind (key, v)` looks up `key` inside `Map` value `v`, returning `NONE` if absent or not a `Map`.\n\n**Example** `case Mmdb.mapFind (\"k\", Mmdb.Map [(\"k\", Mmdb.Boolean true)]) of SOME (Mmdb.Boolean true) => true | _ => false`\n\n",
+     "page": "sig/MMDB.md#val-mapfind"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "GeoIp": "GEO_IP",
+  "Mmdb": "MMDB"
+ }
+}
