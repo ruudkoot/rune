@@ -879,7 +879,8 @@ struct
     ("lib-flac-bomb-bound", "flac", false, ["binary", "collections", "unicode", "encoding", "digest", "compress", "random", "rational", "ogg", "audio", "flac"], "tests/runner/flac-bomb-bound.sml"),
     ("lib-binfmt-bomb-bound", "binfmt", false, ["binary", "unicode", "digest", "compress", "pretty", "json", "binfmt"], "tests/runner/binfmt-bomb-bound.sml"),
     ("lib-lisp-bomb-bound", "language/lisp", false, ["collections", "binary", "sexpr", "language/lisp"], "tests/runner/lisp-bomb-bound.sml"),
-    ("lib-simplex-bomb-bound", "simplex", false, ["collections", "rational", "simplex"], "tests/runner/simplex-bomb-bound.sml")
+    ("lib-simplex-bomb-bound", "simplex", false, ["collections", "rational", "simplex"], "tests/runner/simplex-bomb-bound.sml"),
+    ("lib-math-bomb-bound", "math", false, ["collections", "rational", "random", "color", "geom2d", "opentype", "image", "png", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "plot", "math/algebra", "math/float", "math/stats", "math/realinf", "math/nt", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot"], "tests/runner/math-bomb-bound.sml")
   ]
 
   fun runBound (key, lib, isStream, libs, src) =
@@ -2603,7 +2604,9 @@ struct
              @ [Components.tag ["compiler"] (job ("compiler/api", ["lib-suite", "compiler", "tests/lib/compiler/api.sml"], [], 500, 600)),
                 Components.tag ["compiler"] (job ("compiler/@check", ["lib-basis-check", "compiler"], [], 500, 600)),
                 Components.tag ["ffi"] (job ("ffi/win32/mock/contract", ["lib-win32-contract"], [], 500, 600)),
-                Components.tag ["compiler"] (job ("compiler/@examples", ["lib-examples", "compiler", "guarded"], [], 500, 600))]
+                Components.tag ["compiler"] (job ("compiler/@examples", ["lib-examples", "compiler", "guarded"], [], 500, 600)),
+                Components.tag ["compat/pari", "math/nt", "math/poly", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun"] (job ("math/@bomb-bound", ["lib-math-bomb-bound"], [], 300, 600)),
+                Components.tag ["compat/pari", "math/nt", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun"] (job ("math/bench", ["lib-check", "passes", "math-bench", "test/unit rational random math/algebra math/float math/stats math/realinf math/nt math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari", "tests/lib/math/bench.sml"], [], 500, 600))]
              @ List.concat (List.map (fn lib => let val t = String.translate (fn #"/" => "-" | c => str c) lib
                                                 in List.map (Components.tag [libComponent lib])
                                                      [job (t ^ "-check", ["lib-basis-check", lib], [], 300, 600),

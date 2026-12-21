@@ -334,6 +334,8 @@ lib/compat/pari/plot/*	compat/pari/plot
 tests/lib/compat/pari/pari_plot_suite.sml	compat/pari/plot
 lib/compat/pari/*	compat/pari
 tests/lib/compat/pari/*	compat/pari
+tests/lib/math/bench.sml	compat/pari
+tests/runner/math-bomb-bound.sml	compat/pari
 tests/runner/pariconf.sml	compat/pari
 lib/compress/*	compress
 tests/lib/compress/*	compress
@@ -430,6 +432,7 @@ lib/math/algebra/*	math/algebra
 tests/lib/math/algebra/*	math/algebra
 lib/math/nt/*	math/nt
 tests/lib/math/nt/*	math/nt
+examples/math/nt_factoring_and_ecpp*	math/nt
 lib/math/poly/*	math/poly
 tests/lib/math/poly/*	math/poly
 lib/math/padic/*	math/padic
@@ -438,14 +441,17 @@ lib/math/linalg/*	math/linalg
 tests/lib/math/linalg/*	math/linalg
 lib/math/nf/*	math/nf
 tests/lib/math/nf/*	math/nf
+examples/math/number_fields_and_class_groups*	math/nf
 lib/math/csa/*	math/csa
 tests/lib/math/csa/*	math/csa
 lib/math/curve/*	math/curve
 tests/lib/math/curve/*	math/curve
+examples/math/elliptic_curves_bsd_and_heegner*	math/curve
 lib/math/modform/*	math/modform
 tests/lib/math/modform/*	math/modform
 lib/math/lfun/*	math/lfun
 tests/lib/math/lfun/*	math/lfun
+examples/math/modular_forms_and_lfunctions*	math/lfun
 lib/math/float/*	math/float
 tests/lib/math/float/*	math/float
 lib/math/stats/*	math/stats

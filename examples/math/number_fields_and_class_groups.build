@@ -1,0 +1,2 @@
+libraries rational random math/algebra math/realinf math/nt math/poly math/linalg math/nf color geom2d opentype image png svg svg/draw pdf pdf/draw font draw plot end
+files number_fields_and_class_groups.sml end
