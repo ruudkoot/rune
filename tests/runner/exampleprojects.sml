@@ -179,7 +179,13 @@ struct
      {build="examples/astro/healpix_cmb_and_moc_survey.build",libraries=["random","astro","astro/plot","color","font","draw","svg","svg/draw","image","png","viz","plot"],sources=["examples/astro/healpix_cmb_and_moc_survey.sml"],gate=RuneOnly},
      {build="examples/astro/photometry_and_blind_plate_solve.build",libraries=["random","astro","astro/plot","astro/relation","relation","color","font","draw","svg","svg/draw","image","png","viz","plot"],sources=["examples/astro/photometry_and_blind_plate_solve.sml"],gate=RuneOnly},
      {build="examples/astro/cosmology_and_spectroscopy.build",libraries=["astro","astro/plot","color","font","draw","svg","svg/draw","pdf","pdf/draw","viz","plot"],sources=["examples/astro/cosmology_and_spectroscopy.sml"],gate=RuneOnly},
-     {build="examples/astro/streaming_catalog_crossmatch.build",libraries=["io","astro","astro/relation","relation"],sources=["examples/astro/streaming_catalog_crossmatch.sml"],gate=RuneOnly}]
+     {build="examples/astro/streaming_catalog_crossmatch.build",libraries=["io","astro","astro/relation","relation"],sources=["examples/astro/streaming_catalog_crossmatch.sml"],gate=RuneOnly},
+     {build="examples/bio/hts_sam_bam_cram_pipeline.build",libraries=["io","pretty","bio"],sources=["examples/bio/hts_sam_bam_cram_pipeline.sml"],gate=RuneOnly},
+     {build="examples/bio/genome_intervals_and_bigwig.build",libraries=["io","color","font","draw","svg","svg/draw","bio","bio/viz"],sources=["examples/bio/genome_intervals_and_bigwig.sml"],gate=RuneOnly},
+     {build="examples/bio/pangenome_gfa_and_debruijn.build",libraries=["graph","bio","bio/graph"],sources=["examples/bio/pangenome_gfa_and_debruijn.sml"],gate=RuneOnly},
+     {build="examples/bio/popgen_gwas_relational.build",libraries=["io","relation","font","draw","svg","svg/draw","plot","bio","bio/rel","bio/viz"],sources=["examples/bio/popgen_gwas_relational.sml"],gate=RuneOnly},
+     {build="examples/bio/phylo_msa_ml_and_viz.build",libraries=["pretty","color","font","svg","svg/draw","bio","bio/viz"],sources=["examples/bio/phylo_msa_ml_and_viz.sml"],gate=RuneOnly},
+     {build="examples/bio/motif_fmindex_dotplot.build",libraries=["font","svg","svg/draw","plot","bio","bio/viz"],sources=["examples/bio/motif_fmindex_dotplot.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

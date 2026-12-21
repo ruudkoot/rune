@@ -7,7 +7,7 @@ and a rounded node is a direct dependency in another area. A solid arrow points 
 in the same area, and a dashed arrow points to a dependency in another area.
 
 Every library other than `basis` implicitly depends on `basis`. An arrow that a path of other arrows already implies is left out, so that what
-is left is the shape of the libraries rather than a wall of lines: the 959 requirements between the 143 libraries become 336 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
+is left is the shape of the libraries rather than a wall of lines: the 990 requirements between the 147 libraries become 347 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
 
 ## The areas
 
@@ -32,7 +32,7 @@ flowchart LR
   a13["Logic and solvers<br>(4)"]
   a14["Compiler and languages<br>(8)"]
   a15["Foreign interfaces<br>(9)"]
-  a16["Science and engineering<br>(3)"]
+  a16["Science and engineering<br>(7)"]
   a9 -- 1 --> a7
   a9 -- 1 --> a4
   a9 -- 3 --> a1
@@ -103,12 +103,12 @@ flowchart LR
   a6 -- 1 --> a2
   a6 -- 1 --> a0
   a6 -- 1 --> a5
-  a16 -- 1 --> a8
-  a16 -- 1 --> a4
-  a16 -- 1 --> a11
-  a16 -- 1 --> a10
-  a16 -- 2 --> a12
-  a16 -- 1 --> a5
+  a16 -- 2 --> a8
+  a16 -- 2 --> a4
+  a16 -- 2 --> a11
+  a16 -- 3 --> a10
+  a16 -- 4 --> a12
+  a16 -- 2 --> a5
   a2 -- 1 --> a4
   a2 -- 1 --> a1
   a2 -- 1 --> a3
@@ -843,15 +843,24 @@ flowchart TD
   n140["astro"]
   n141["astro/plot"]
   n142["astro/relation"]
+  n143["bio"]
+  n144["bio/viz"]
+  n145["bio/graph"]
+  n146["bio/rel"]
   n18(["json"])
   n39(["xml"])
   n72(["compress"])
+  n88(["svg"])
   n103(["plot"])
   n109(["relation"])
   n111(["math"])
+  n112(["graph"])
   n117(["calendar"])
   n141 --> n140
   n142 --> n140
+  n144 --> n143
+  n145 --> n143
+  n146 --> n143
   n140 -.-> n72
   n140 -.-> n18
   n140 -.-> n39
@@ -859,6 +868,14 @@ flowchart TD
   n140 -.-> n111
   n141 -.-> n103
   n142 -.-> n109
+  n143 -.-> n72
+  n143 -.-> n111
+  n143 -.-> n18
+  n143 -.-> n39
+  n144 -.-> n88
+  n144 -.-> n103
+  n145 -.-> n112
+  n146 -.-> n109
 ```
 
 ---

@@ -1386,7 +1386,7 @@ struct
                 else fail (docPath ^ " has non-canonical area heading \"## " ^ h ^ "\"")) headings
               val () =
                 if length headings <> length canonicalAreas then
-                  fail (docPath ^ " has " ^ Int.toString (length headings) ^ " area headings (expected 17)")
+                  fail (docPath ^ " has " ^ Int.toString (length headings) ^ " area headings (expected " ^ Int.toString (length canonicalAreas) ^ ")")
                 else ()
             in () end
 
@@ -1402,7 +1402,7 @@ struct
                 else fail (path ^ " has non-canonical Area: \"" ^ area ^ "\"")) libSources
       in
         if !errors = 0 then
-          say ("hygiene-library-hygiene: OK (" ^ Int.toString (length builds) ^ " libraries, 17 canonical areas)\n")
+          say ("hygiene-library-hygiene: OK (" ^ Int.toString (length builds) ^ " libraries, " ^ Int.toString (length canonicalAreas) ^ " canonical areas)\n")
         else ()
       end
   end

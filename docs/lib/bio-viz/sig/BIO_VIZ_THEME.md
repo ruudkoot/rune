@@ -1,0 +1,155 @@
+# signature BIO_VIZ_THEME
+
+[Bio Visualization](../README.md) &rsaquo; Science and engineering &rsaquo; **BIO_VIZ_THEME**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 5 of 5 entries documented |
+| Tests | not listed |
+| Source | [lib/bio/viz/bio\_viz\_theme\_sig.sml](../../../../lib/bio/viz/bio_viz_theme_sig.sml) |
+
+## Synopsis
+
+```sml
+signature BIO_VIZ_THEME
+structure BioVizTheme :> BIO_VIZ_THEME
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`BioVizTheme`](../str/BioVizTheme.md) |  | [lib/bio/viz/bio\_viz\_theme.sml](../../../../lib/bio/viz/bio_viz_theme.sml) |
+
+Colorblind-safe bioinformatics color palettes and publication visual themes
+for nucleotides, amino acids (ClustalX / RasMol / hydrophobicity), Phred
+quality ramps, gene features, variant classes, and phylogenetic clades over
+`lib/color` and `lib/viz`.
+
+## Contents
+
+[Types](#types) &middot;
+[Presets](#presets)
+
+## Interface
+
+<pre>
+signature BIO_VIZ_THEME =
+sig
+  datatype <a href="#type-protein_palette">protein_palette</a> =
+      <a href="#con-clustalx">ClustalX</a>
+    | <a href="#con-rasmol">RasMol</a>
+    | <a href="#con-hydrophobicity">Hydrophobicity</a>
+    | <a href="#con-zappo">Zappo</a>
+  type <a href="#type-theme">theme</a> = {
+    <a href="#fld-theme.base">base</a> : VizTheme.t,
+    <a href="#fld-theme.nucleotidecolor">nucleotideColor</a> : char -&gt; Color.t,
+    <a href="#fld-theme.proteincolor">proteinColor</a> : protein_palette -&gt; char -&gt; Color.t,
+    <a href="#fld-theme.qualcolor">qualColor</a> : int -&gt; Color.t,
+    <a href="#fld-theme.exonfill">exonFill</a> : Color.t,
+    <a href="#fld-theme.cdsfill">cdsFill</a> : Color.t,
+    <a href="#fld-theme.utrfill">utrFill</a> : Color.t,
+    <a href="#fld-theme.intronstroke">intronStroke</a> : Color.t,
+    <a href="#fld-theme.plusstrandfill">plusStrandFill</a> : Color.t,
+    <a href="#fld-theme.minusstrandfill">minusStrandFill</a> : Color.t,
+    <a href="#fld-theme.mismatchfill">mismatchFill</a> : Color.t,
+    <a href="#fld-theme.indelstroke">indelStroke</a> : Color.t,
+    <a href="#fld-theme.branchstroke">branchStroke</a> : Color.t,
+    <a href="#fld-theme.cladepalette">cladePalette</a> : Color.t vector
+  }
+  val <a href="#val-publication">publication</a> : theme
+  val <a href="#val-dark">dark</a> : theme
+  val <a href="#val-grayscale">grayscale</a> : theme
+end
+</pre>
+
+## Types
+
+### <a name="type-protein_palette"></a>`protein_palette`
+
+```sml
+datatype protein_palette =
+    ClustalX
+  | RasMol
+  | Hydrophobicity
+  | Zappo
+```
+
+Standard amino-acid coloring schemes.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-clustalx"></a>`ClustalX` |  |  |
+| <a name="con-rasmol"></a>`RasMol` |  |  |
+| <a name="con-hydrophobicity"></a>`Hydrophobicity` |  |  |
+| <a name="con-zappo"></a>`Zappo` |  |  |
+
+### <a name="type-theme"></a>`theme`
+
+```sml
+type theme = {
+  base : VizTheme.t,
+  nucleotideColor : char -> Color.t,
+  proteinColor : protein_palette -> char -> Color.t,
+  qualColor : int -> Color.t,
+  exonFill : Color.t,
+  cdsFill : Color.t,
+  utrFill : Color.t,
+  intronStroke : Color.t,
+  plusStrandFill : Color.t,
+  minusStrandFill : Color.t,
+  mismatchFill : Color.t,
+  indelStroke : Color.t,
+  branchStroke : Color.t,
+  cladePalette : Color.t vector
+}
+```
+
+Complete bioinformatics visualization theme extending [`VizTheme.t`](../../viz/sig/VIZ_THEME.md#type-t).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-theme.base"></a>`base` | `VizTheme.t` |  |
+| <a name="fld-theme.nucleotidecolor"></a>`nucleotideColor` | `char -> Color.t` |  |
+| <a name="fld-theme.proteincolor"></a>`proteinColor` | `protein_palette -> char -> Color.t` |  |
+| <a name="fld-theme.qualcolor"></a>`qualColor` | `int -> Color.t` |  |
+| <a name="fld-theme.exonfill"></a>`exonFill` | `Color.t` |  |
+| <a name="fld-theme.cdsfill"></a>`cdsFill` | `Color.t` |  |
+| <a name="fld-theme.utrfill"></a>`utrFill` | `Color.t` |  |
+| <a name="fld-theme.intronstroke"></a>`intronStroke` | `Color.t` |  |
+| <a name="fld-theme.plusstrandfill"></a>`plusStrandFill` | `Color.t` |  |
+| <a name="fld-theme.minusstrandfill"></a>`minusStrandFill` | `Color.t` |  |
+| <a name="fld-theme.mismatchfill"></a>`mismatchFill` | `Color.t` |  |
+| <a name="fld-theme.indelstroke"></a>`indelStroke` | `Color.t` |  |
+| <a name="fld-theme.branchstroke"></a>`branchStroke` | `Color.t` |  |
+| <a name="fld-theme.cladepalette"></a>`cladePalette` | `Color.t vector` |  |
+
+## Presets
+
+### <a name="val-publication"></a>`publication`
+
+```sml
+val publication : theme
+```
+
+Clean light publication theme with Okabe-Ito colorblind-safe nucleotide and clade colors.
+
+### <a name="val-dark"></a>`dark`
+
+```sml
+val dark : theme
+```
+
+High-contrast dark-background theme for screens and slide decks.
+
+### <a name="val-grayscale"></a>`grayscale`
+
+```sml
+val grayscale : theme
+```
+
+Grayscale print-safe theme using luminance and stroke-pattern distinctions.
+
+---
+
+<sub>Generated by runedoc from lib/bio/viz/bio\_viz\_theme\_sig.sml; do not edit.</sub>

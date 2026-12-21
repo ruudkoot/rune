@@ -606,6 +606,16 @@ lib/binfmt/*	binfmt
 tests/lib/binfmt/*	binfmt
 examples/binfmt/*	binfmt
 tests/runner/binfmt*	binfmt
+lib/bio/viz/*	bio/viz
+tests/lib/bio/viz/*	bio/viz
+lib/bio/graph/*	bio/graph
+tests/lib/bio/graph/*	bio/graph
+lib/bio/rel/*	bio/rel
+tests/lib/bio/rel/*	bio/rel
+lib/bio/*	bio
+tests/lib/bio/*	bio
+examples/bio/*	bio
+tests/runner/bio*	bio
 lib/toml/*	toml
 tests/lib/toml/*	toml
 examples/toml/*	toml

@@ -1,0 +1,61 @@
+name	kind	signature	realisations	status	origin	source
+BIO_ALIGN	signature			required	declared	lib/bio/bio_align_sig.sml
+BIO_BAM	signature			required	declared	lib/bio/bio_bam_sig.sml
+BIO_BCF	signature			required	declared	lib/bio/bio_bcf_sig.sml
+BIO_BED	signature			required	declared	lib/bio/bio_bed_sig.sml
+BIO_BGZF	signature			required	declared	lib/bio/bio_bgzf_sig.sml
+BIO_BIGWIG	signature			required	declared	lib/bio/bio_bigwig_sig.sml
+BIO_COORD	signature			required	declared	lib/bio/bio_coord_sig.sml
+BIO_CRAM	signature			required	declared	lib/bio/bio_cram_sig.sml
+BIO_ERROR	signature			required	declared	lib/bio/bio_error_sig.sml
+BIO_FASTA	signature			required	declared	lib/bio/bio_fasta_sig.sml
+BIO_FASTQ	signature			required	declared	lib/bio/bio_fastq_sig.sml
+BIO_FM_INDEX	signature			required	declared	lib/bio/bio_fm_index_sig.sml
+BIO_GENBANK	signature			required	declared	lib/bio/bio_genbank_sig.sml
+BIO_GFA	signature			required	declared	lib/bio/bio_gfa_sig.sml
+BIO_GFF	signature			required	declared	lib/bio/bio_gff_sig.sml
+BIO_HMM	signature			required	declared	lib/bio/bio_hmm_sig.sml
+BIO_INDEX	signature			required	declared	lib/bio/bio_index_sig.sml
+BIO_INTERVAL	signature			required	declared	lib/bio/bio_interval_sig.sml
+BIO_LIMITS	signature			required	declared	lib/bio/bio_limits_sig.sml
+BIO_MSA	signature			required	declared	lib/bio/bio_msa_sig.sml
+BIO_PAF	signature			required	declared	lib/bio/bio_paf_sig.sml
+BIO_PHYLO	signature			required	declared	lib/bio/bio_phylo_sig.sml
+BIO_PHYLO_INFER	signature			required	declared	lib/bio/bio_phylo_infer_sig.sml
+BIO_PHYLO_XML	signature			required	declared	lib/bio/bio_phylo_xml_sig.sml
+BIO_PILEUP	signature			required	declared	lib/bio/bio_pileup_sig.sml
+BIO_POPGEN	signature			required	declared	lib/bio/bio_popgen_sig.sml
+BIO_PRETTY	signature			required	declared	lib/bio/bio_pretty_sig.sml
+BIO_SAM	signature			required	declared	lib/bio/bio_sam_sig.sml
+BIO_SEQ	signature			required	declared	lib/bio/bio_seq_sig.sml
+BIO_VCF	signature			required	declared	lib/bio/bio_vcf_sig.sml
+BioAlign	structure	BIO_ALIGN		required	claimed	lib/bio/bio_align.sml
+BioBam	structure	BIO_BAM		required	claimed	lib/bio/bio_bam.sml
+BioBcf	structure	BIO_BCF		required	claimed	lib/bio/bio_bcf.sml
+BioBed	structure	BIO_BED		required	claimed	lib/bio/bio_bed.sml
+BioBgzf	structure	BIO_BGZF		required	claimed	lib/bio/bio_bgzf.sml
+BioBigWig	structure	BIO_BIGWIG		required	claimed	lib/bio/bio_bigwig.sml
+BioCoord	structure	BIO_COORD		required	claimed	lib/bio/bio_coord.sml
+BioCram	structure	BIO_CRAM		required	claimed	lib/bio/bio_cram.sml
+BioError	structure	BIO_ERROR		required	claimed	lib/bio/bio_error.sml
+BioFasta	structure	BIO_FASTA		required	claimed	lib/bio/bio_fasta.sml
+BioFastq	structure	BIO_FASTQ		required	claimed	lib/bio/bio_fastq.sml
+BioFmIndex	structure	BIO_FM_INDEX		required	claimed	lib/bio/bio_fm_index.sml
+BioGenBank	structure	BIO_GENBANK		required	claimed	lib/bio/bio_genbank.sml
+BioGfa	structure	BIO_GFA		required	claimed	lib/bio/bio_gfa.sml
+BioGff	structure	BIO_GFF		required	claimed	lib/bio/bio_gff.sml
+BioHmm	structure	BIO_HMM		required	claimed	lib/bio/bio_hmm.sml
+BioIndex	structure	BIO_INDEX		required	claimed	lib/bio/bio_index.sml
+BioInterval	structure	BIO_INTERVAL		required	claimed	lib/bio/bio_interval.sml
+BioLimits	structure	BIO_LIMITS		required	claimed	lib/bio/bio_limits.sml
+BioMsa	structure	BIO_MSA		required	claimed	lib/bio/bio_msa.sml
+BioPaf	structure	BIO_PAF		required	claimed	lib/bio/bio_paf.sml
+BioPhylo	structure	BIO_PHYLO		required	claimed	lib/bio/bio_phylo.sml
+BioPhyloInfer	structure	BIO_PHYLO_INFER		required	claimed	lib/bio/bio_phylo_infer.sml
+BioPhyloXml	structure	BIO_PHYLO_XML		required	claimed	lib/bio/bio_phylo_xml.sml
+BioPileup	structure	BIO_PILEUP		required	claimed	lib/bio/bio_pileup.sml
+BioPopGen	structure	BIO_POPGEN		required	claimed	lib/bio/bio_popgen.sml
+BioPretty	structure	BIO_PRETTY		required	claimed	lib/bio/bio_pretty.sml
+BioSam	structure	BIO_SAM		required	claimed	lib/bio/bio_sam.sml
+BioSeq	structure	BIO_SEQ		required	claimed	lib/bio/bio_seq.sml
+BioVcf	structure	BIO_VCF		required	claimed	lib/bio/bio_vcf.sml

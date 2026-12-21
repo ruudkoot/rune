@@ -1,0 +1,160 @@
+{
+ "signatures": {
+  "BIO_GRAPH_DEBRUIJN": {
+   "doc": "Compacted canonical de Bruijn sequence assembly graph builder over `BioSeq`\nand `lib/graph`: k-mer abundance filtering, maximal non-branching unitig\ncompaction, dead-end tip &amp; simple bubble popping, `Graph.t` export, and\ndirect `BioGfa.graph` and `BioFasta.record` contig emission.\n\n",
+   "page": "sig/BIO_GRAPH_DEBRUIJN.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "build_config",
+     "spec": "type build_config = {\n  k : int,\n  minKmerCount : int,\n  pruneTipsLen : int option,\n  popBubbles : bool,\n  limits : BioLimits.limits\n}",
+     "doc": "Configuration for de Bruijn graph construction and cleaning.\n\n",
+     "page": "sig/BIO_GRAPH_DEBRUIJN.md#type-build_config"
+    },
+    {
+     "kind": "type",
+     "name": "unitig",
+     "spec": "type unitig = {\n  id : int,\n  seq : BioSeq.seq,\n  meanDepth : real\n}",
+     "doc": "Compacted unitig node with k-mer sequence and mean k-mer coverage depth.\n\n",
+     "page": "sig/BIO_GRAPH_DEBRUIJN.md#type-unitig"
+    },
+    {
+     "kind": "type",
+     "name": "dbg",
+     "spec": "type dbg",
+     "doc": "Immutable compacted canonical de Bruijn assembly graph.\n\n",
+     "page": "sig/BIO_GRAPH_DEBRUIJN.md#type-dbg"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : int -> build_config",
+     "doc": "`defaultConfig k` returns default de Bruijn build settings for odd `k` (`minKmerCount = 2`, tip pruning and bubble popping enabled).\n\n",
+     "page": "sig/BIO_GRAPH_DEBRUIJN.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "build",
+     "spec": "val build : build_config -> BioSeq.seq list -> dbg",
+     "doc": "`build cfg seqs` builds and compacts a canonical de Bruijn graph from `seqs`.\n\n**Raises** `BioError.BioError` with `InvalidArgument` if `k` is even or outside `3..31`, or `LimitExceeded`.\n\n",
+     "page": "sig/BIO_GRAPH_DEBRUIJN.md#val-build"
+    },
+    {
+     "kind": "val",
+     "name": "kOf",
+     "spec": "val kOf : dbg -> int",
+     "doc": "`kOf g` returns the k-mer length `k` of `g`.\n\n",
+     "page": "sig/BIO_GRAPH_DEBRUIJN.md#val-kof"
+    },
+    {
+     "kind": "val",
+     "name": "unitigs",
+     "spec": "val unitigs : dbg -> unitig vector",
+     "doc": "`unitigs g` returns all compacted maximal unitigs in `g`.\n\n",
+     "page": "sig/BIO_GRAPH_DEBRUIJN.md#val-unitigs"
+    },
+    {
+     "kind": "val",
+     "name": "toGraph",
+     "spec": "val toGraph : dbg -> (unitig, {overlapLen : int}) Graph.t",
+     "doc": "`toGraph g` exports `g` as a directed `(unitig, {overlapLen : int}) Graph.t` for `lib/graph` analysis.\n\n",
+     "page": "sig/BIO_GRAPH_DEBRUIJN.md#val-tograph"
+    },
+    {
+     "kind": "val",
+     "name": "toGfa",
+     "spec": "val toGfa : dbg -> BioGfa.graph",
+     "doc": "`toGfa g` exports `g` as a valid GFA 1.0 `BioGfa.graph` with `(k - 1)M` link overlaps and `KC:i` coverage tags.\n\n",
+     "page": "sig/BIO_GRAPH_DEBRUIJN.md#val-togfa"
+    },
+    {
+     "kind": "val",
+     "name": "toFasta",
+     "spec": "val toFasta : dbg -> BioFasta.record list",
+     "doc": "`toFasta g` exports all unitigs of `g` as `BioFasta.record` contigs.\n\n",
+     "page": "sig/BIO_GRAPH_DEBRUIJN.md#val-tofasta"
+    }
+   ]
+  },
+  "BIO_GRAPH_GFA": {
+   "doc": "Bidirectional bridge between GFA 1.0/1.1/2.0 sequence/pangenome graphs\n(`BioGfa.graph`) and Rune's general graph library (`lib/graph` `Graph.t` and\n`GraphCsr.t`), plus bidirected bubble/superbubble detection, tip pruning,\nand shortest-walk queries.\n\n",
+   "page": "sig/BIO_GRAPH_GFA.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "vertex_label",
+     "spec": "type vertex_label = {\n  segmentName : string,\n  orient : BioGfa.orient,\n  length : Int64.int\n}",
+     "doc": "Double-stranded vertex `(segmentName, orient)` in a bidirected sequence graph.\n\n",
+     "page": "sig/BIO_GRAPH_GFA.md#type-vertex_label"
+    },
+    {
+     "kind": "type",
+     "name": "edge_label",
+     "spec": "type edge_label = {\n  overlap : BioSam.cigar_op list,\n  overlapLen : Int64.int\n}",
+     "doc": "Directed overlap edge label carrying CIGAR overlap length.\n\n",
+     "page": "sig/BIO_GRAPH_GFA.md#type-edge_label"
+    },
+    {
+     "kind": "type",
+     "name": "superbubble",
+     "spec": "type superbubble = {\n  source : BioGfa.oriented_seg,\n  sink : BioGfa.oriented_seg,\n  interior : BioGfa.oriented_seg list\n}",
+     "doc": "Detected ultrabubble / superbubble bounded by entrance and exit oriented vertices.\n\n",
+     "page": "sig/BIO_GRAPH_GFA.md#type-superbubble"
+    },
+    {
+     "kind": "val",
+     "name": "toDirectedGraph",
+     "spec": "val toDirectedGraph : BioGfa.graph -> (vertex_label, edge_label) Graph.t",
+     "doc": "`toDirectedGraph g` converts bidirected `BioGfa.graph` `g` into a double-stranded directed `(vertex_label, edge_label) Graph.t`.\n\n",
+     "page": "sig/BIO_GRAPH_GFA.md#val-todirectedgraph"
+    },
+    {
+     "kind": "val",
+     "name": "toCsr",
+     "spec": "val toCsr : BioGfa.graph -> {csr : GraphCsr.t, vertices : vertex_label vector}",
+     "doc": "`toCsr g` converts `g` into a compact `GraphCsr.t` weighted by segment lengths for fast traversal and flow queries.\n\n",
+     "page": "sig/BIO_GRAPH_GFA.md#val-tocsr"
+    },
+    {
+     "kind": "val",
+     "name": "fromDirectedGraph",
+     "spec": "val fromDirectedGraph : {\n  version : BioGfa.version,\n  seqs : (string * BioSeq.seq) list\n} -> (vertex_label, edge_label) Graph.t -> BioGfa.graph",
+     "doc": "`fromDirectedGraph {version, seqs} gr` projects a directed assembly graph back into a valid `BioGfa.graph`.\n\n",
+     "page": "sig/BIO_GRAPH_GFA.md#val-fromdirectedgraph"
+    },
+    {
+     "kind": "val",
+     "name": "connectedComponents",
+     "spec": "val connectedComponents : BioGfa.graph -> string list list",
+     "doc": "`connectedComponents g` partitions segments of `g` into weakly connected subgraphs via `lib/graph`.\n\n",
+     "page": "sig/BIO_GRAPH_GFA.md#val-connectedcomponents"
+    },
+    {
+     "kind": "val",
+     "name": "findSuperbubbles",
+     "spec": "val findSuperbubbles : BioGfa.graph -> superbubble list",
+     "doc": "`findSuperbubbles g` detects all acyclic superbubbles / snarls in `g` in linear time.\n\n",
+     "page": "sig/BIO_GRAPH_GFA.md#val-findsuperbubbles"
+    },
+    {
+     "kind": "val",
+     "name": "pruneTips",
+     "spec": "val pruneTips : {maxTipLength : Int64.int} -> BioGfa.graph -> BioGfa.graph",
+     "doc": "`pruneTips {maxTipLength} g` removes dead-end tips shorter than `maxTipLength` bp and returns the cleaned GFA graph.\n\n",
+     "page": "sig/BIO_GRAPH_GFA.md#val-prunetips"
+    },
+    {
+     "kind": "val",
+     "name": "shortestWalk",
+     "spec": "val shortestWalk : BioGfa.graph * BioGfa.oriented_seg * BioGfa.oriented_seg -> BioGfa.oriented_seg list option",
+     "doc": "`shortestWalk (g, startSeg, endSeg)` finds the minimum-base-length oriented walk between `startSeg` and `endSeg`.\n\n",
+     "page": "sig/BIO_GRAPH_GFA.md#val-shortestwalk"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "BioGraphDebruijn": "BIO_GRAPH_DEBRUIJN",
+  "BioGraphGfa": "BIO_GRAPH_GFA"
+ }
+}
