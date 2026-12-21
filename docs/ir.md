@@ -216,9 +216,9 @@ The placement, by E4's measurements and the milestone's:
   | 24 | +15.9%, +21.0%, +6.5% | 1.052, 1.090, 0.975 | 0.961 | 0.875 | `lexgen` 18%, `simple` 11%, `fxp` 6.9%, `vliw` 6.3%, `knuth-bendix` 4.8% |
 
   The compiler's loss against `-O1`, about 6%, is inline-once's and
-  `results`' (above), at every size. 16 stays: of the 49 programs
+  `results`' (above), at every size. 16 stays: of the 48 programs
   (MLton's, `tests/perf`'s and `extra`'s, less the six of the JIT's
-  below) it loses on one by over 1% and gains on 23. 18 gains on 16 by
+  below) it loses on one by over 1% and gains on 22. 18 gains on 16 by
   0.2% of MLton's programs and 0.3% of the compiler's run, with `extra`
   the same, for 1.6% more of the compiler's compile and 3.2% of its
   code; it loses `vliw` by 2.7% (1.1% fewer instructions in the VM, 21%
@@ -318,6 +318,53 @@ The passes of ir-and-optimization M3 -- `mono`, `fspec`, `valfun` and
   of E8's pin), `zebra` runs 44.4% fewer instructions at `-O2` (E8:
   41.9%) and 39.0% at `-O1`, `life` 66.0% and 57.5% (E8: 53.6%) and
   `md5-s` 40.2% at both (E8: 20.5%; 23.6% of it at `-O1` M1's and M2's).
+
+With M3's passes in the levels, `-O1`'s set was judged again as one
+sweep (the owner's word of 2026-12-21, R47: a pass or a size is judged
+by what it adds to its level's set, which together should gain almost
+everywhere; the set of programs is the second reading): `resimplify` at
+`-O1` or not, crossed with the inline sizes nearest 12 (M2). Against
+`-O1` as it is (12, no `resimplify`), with the programs whose run is
+mostly the JIT's compile left out (above); the better and worse are of
+48 programs, MLton's, `tests/perf`'s and `extra`'s `zebra` and
+`matrix-multiply`:
+
+| `-O1`'s set | The compiler: compile, code, tier 2 | MLton's: compile, code, tier 2 | `tests/perf`: tier 2 | `extra`: tier 2 | Over 1% better, worse | Over 1% worse at tier 2 |
+|---|---|---|---|---|---|---|
+| 10 | -1.9%, -5.0%, +0.65% | 0.998, 0.993, 1.012 | 1.001 | 1.039 | 0, 3 | `vector32-concat` 24%, `life` 16.5%, `tensor` 7.6% |
+| 14 | +1.6%, +3.1%, +0.00% | 1.003, 1.020, 0.995 | 1.005 | 0.996 | 3, 2 | `knuth-bendix` 6.7%, `array_sieve` 1.2% |
+| 10 and `resimplify` | +3.7%, -4.2%, +0.64% | 1.013, 1.008, 1.004 | 0.990 | 1.014 | 13, 3 | `vector32-concat` 24%, `life` 13.3%, `tensor` 8.8% |
+| 12 and `resimplify` | +6.4%, +1.3%, +0.36% | 1.015, 1.020, 0.988 | 0.990 | 0.935 | 15, 1 | `knuth-bendix` 1.0% |
+| 14 and `resimplify` | +8.6%, +5.0%, +0.53% | 1.019, 1.040, 0.984 | 0.990 | 0.934 | 16, 2 | `knuth-bendix` 7.7%, `fxp` 1.0% |
+
+`-O1` stays as it is. 12 stays the size with `resimplify` or without:
+10 loses `life`, `tensor` and `vector32-concat` and the compiler's run
+either way, and 14 adds `knuth-bendix`'s loss (6.6% against 12 with
+`resimplify`) and 3% to 4% of the compiler's code for 0.4% of MLton's
+programs. `resimplify` passes R47's test: with it `-O1`'s set gains
+almost everywhere, on 15 programs by over 1% (`life` 18.0%, `peek`
+15.6%, `zebra` 4.5%) and loses on `knuth-bendix` alone (1.0%). It fails
+`-O1`'s own, cheap for a high gain (R38): the compiler, which Rune
+builds at `-O1`, compiles 6.4% dearer into 1.3% more code and runs 0.36%
+more instructions at tier 2, and MLton's programs buy 1.2% of their run
+for 1.5% of their compile and 2.0% of their code, where `mono` bought
+3.0% for 0.6% and `fspec` 0.8% for 0.1%. It is what E4 left out of
+`-O1` as a second `simplify` after `equality`, on the same ground.
+`pidigits`, of the six left out, is 4.5% worse with it, and `list_ops`
+2.9% better.
+
+`-O2`'s 16 holds with M3's passes in its set. Against `-O1` it gains on
+23 of the 48 by over 1% and loses on `tensor` (3.8%) and `knuth-bendix`
+(2.5%); the compiler compiles 19.1% dearer into 9.1% more code and runs
+7.1% more instructions at tier 2, MLton's programs 0.963, `tests/perf`
+0.959, `extra` 0.918. 14 and 18 are within 0.2% of it on every set: 14
+compiles the compiler 1.8% cheaper into 2.7% less code and loses `vliw`
+(2.9%), `peek` (2.6%) and `nucleic` (1.7%), gaining `knuth-bendix`
+(1.9%); 18 loses `hamlet` (6.8%) and `hash_mod` (2.0%) and 0.2% of the
+compiler's run, gaining `tensor` (9.1%). At 18 `hamlet`'s compile is 8.1
+times 16's (6.1 billion instructions; 37.6 s, of which `resimplify` 10.1
+s and the register target's allocation 23.0 s, against 0.3 s and 0.2 s),
+for 61% more code: a cliff for `-O3` to mind, which 16 stays clear of.
 
 Where a level gains in the VM's count and loses at tier 2, the
 collector is most of the difference: inlining leaves more of the heap
