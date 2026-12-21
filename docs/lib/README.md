@@ -7,7 +7,7 @@ Library is what every program starts with.
 
 [What depends on what](depends.md)
 
-Index: [a](index/a.md) [b](index/b.md) [ca-cn](index/ca-cn.md) [co-cz](index/co-cz.md) [da-de](index/da-de.md) [df-dz](index/df-dz.md) [ea-en](index/ea-en.md) [eo-ez](index/eo-ez.md) [fa-fn](index/fa-fn.md) [fo-fz](index/fo-fz.md) [g](index/g.md) [h](index/h.md) [ia-in](index/ia-in.md) [io-iz](index/io-iz.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [pa-pj](index/pa-pj.md) [pk-pz](index/pk-pz.md) [q](index/q.md) [ra-re](index/ra-re.md) [rf-rz](index/rf-rz.md) [sa-si](index/sa-si.md) [sj-sz](index/sj-sz.md) [ta-tn](index/ta-tn.md) [to-tz](index/to-tz.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md) [y](index/y.md) [z](index/z.md) [symbols](index/symbols.md)
+Index: [a](index/a.md) [b](index/b.md) [ca-cn](index/ca-cn.md) [co-cz](index/co-cz.md) [da-de](index/da-de.md) [df-dz](index/df-dz.md) [ea-en](index/ea-en.md) [eo-ez](index/eo-ez.md) [fa-fn](index/fa-fn.md) [fo-fz](index/fo-fz.md) [g](index/g.md) [h](index/h.md) [ia-in](index/ia-in.md) [io-iz](index/io-iz.md) [j](index/j.md) [k](index/k.md) [l](index/l.md) [m](index/m.md) [n](index/n.md) [o](index/o.md) [pa-pj](index/pa-pj.md) [pk-pz](index/pk-pz.md) [q](index/q.md) [ra-re](index/ra-re.md) [rf-rz](index/rf-rz.md) [sa-se](index/sa-se.md) [sf-sr](index/sf-sr.md) [ss-sz](index/ss-sz.md) [ta-tn](index/ta-tn.md) [to-tz](index/to-tz.md) [u](index/u.md) [v](index/v.md) [w](index/w.md) [x](index/x.md) [y](index/y.md) [z](index/z.md) [symbols](index/symbols.md)
 
 ## The Basis Library
 
@@ -234,6 +234,8 @@ Index: [a](index/a.md) [b](index/b.md) [ca-cn](index/ca-cn.md) [co-cz](index/co-
 | Library |  |
 | --- | --- |
 | [Astronomy and astrophysics](astro/README.md) `astro` | Pure Standard ML '97 astronomy, astrophysics, FITS 4.0, WCS, IAU time scales and reference frames, ephemerides, orbital mechanics, HEALPix/SHT, IVOA MOC 2.0, cosmology, photometry, and blind plate solving. |
+| [Astronomical image rendering and plotting](astro-plot/README.md) `astro/plot` | FITS-to-image intensity stretches (`ZScale`, percentile, `Asinh`, `Log`, `Sqrt`, `HistEq`), Lupton (2004) RGB composites, WCS-annotated finder charts, all-sky HEALPix/MOC projections, and astrophysical scientific charts built over `lib/astro`, `lib/image`, `lib/draw`, `lib/viz`, and `lib/plot`. |
+| [Relational bridges for astronomy](astro-relation/README.md) `astro/relation` | Bidirectional relational DataFrame conversions between `lib/astro` catalogs (`FitsTable.t`, `AstroVo.votable_table`, `AstroPhot.source`) and `lib/relation` (`Rel.t`), plus spherical spatial cross-match joins (`skyJoin`) powered by `AstroVo` 3D unit-sphere KD-trees. |
 
 ---
 

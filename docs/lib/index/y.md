@@ -1,6 +1,6 @@
 # Index: Y
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) **y** [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) **y** [z](z.md) [symbols](symbols.md)
 
 - `YamahaXgSystemOn` (con): [MIDI_SYSEX](../midi/sig/MIDI_SYSEX.md#con-yamahaxgsystemon) (`midi`)
 - `YAML` (sig): [`yaml`](../yaml/sig/YAML.md)
@@ -54,6 +54,7 @@
 - `YieldCurveId` (con): [MONEY](../finance/sig/MONEY.md#con-yieldcurveid) (`finance`)
 - `YifanHuSfdp` (con): [GRAPH_FORCE](../graphviz/sig/GRAPH_FORCE.md#con-yifanhusfdp) (`graphviz`)
 - `ymd` (type): [CIVIL_DATE](../calendar/sig/CIVIL_DATE.md#type-ymd) (`calendar`)
+- `Young1994` (con): [ASTRO_SPEC](../astro/sig/ASTRO_SPEC.md#con-young1994) (`astro`)
 - `ytd` (val): [CUBE_QUERY](../cube/sig/CUBE_QUERY.md#val-ytd) (`cube`)
 
 ---
