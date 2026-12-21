@@ -1,17 +1,16 @@
 (* IntN: integers of `precision` bits, kept in an int of the VM (63 bits).
    Every operation works on the int and raises Overflow when the result is
    outside the range of the precision. One file per instance (int8.sml,
-   int16.sml, int32.sml); Int64 is the VM's own 64-bit integer (int64.sml). *)
-functor RuneIntNFn (val precision : int) :> INTEGER =
+   int16.sml, int32.sml); Int64 is the VM's own 64-bit integer (int64.sml).
+   Each instance gives `largest`, 2^(precision - 1) - 1, as a literal, so
+   that where the functor is expanded the bounds are constants, which the
+   checks compare with (ir-and-optimization, M1), not globals made when the
+   program starts. *)
+functor RuneIntNFn (val precision : int val largest : int) :> INTEGER =
 struct
   type int = Int.int
 
-  local
-    fun pow2 k = if k = 0 then 1 else Int.* (2, pow2 (Int.- (k, 1)))
-  in
-    val largest = Int.- (pow2 (Int.- (precision, 1)), 1)
-    val smallest = Int.- (Int.~ largest, 1)
-  end
+  val smallest = Int.- (Int.~ largest, 1)
   fun check i = if Int.< (i, smallest) orelse Int.> (i, largest) then raise Overflow else i
 
   val precision = SOME precision

@@ -1,0 +1,19 @@
+(* after simplify *)
+(val g1 : word * word * word * word * word
+  (return (tuple 0w3120 0w16380 0w13260 0w9223372036854775807 0w9223372036854775807)))
+(val g2 : word * word * word * word
+  (return (tuple 0w48 0w12 0w0 0w0)))
+(val g3 : word * int * int * int
+  (let (v1 : int) (prim word_to_int 0w9223372036854775807 : word -> int)
+  (return (tuple 0w9223372036854775807 42 ~1 v1))))
+(val g4 : int * int * int
+  (let (v2 : int) (prim int_abs ~4611686018427387904 : int -> int)
+  (return (tuple ~5 7 v2))))
+(val g5 : int * char * char * bool * bool * bool * bool
+  (let (v3 : char) (prim int_to_char 256 : int -> char)
+  (return (tuple 65 #"a" v3 (con0 1 : bool) (con0 0 : bool) (con0 1 : bool) (con0 1 : bool)))))
+(val g6 : word
+  (return 0w65535))
+(funs
+  (fn g7 ((v4 : word)) : word "low"
+    (return (prim word_andb v4 0w65535 : (word * word) -> word))))

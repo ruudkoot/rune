@@ -13,8 +13,8 @@ ones still to come, is [plans/middle-end.md](plans/middle-end.md).
 | `mid` | `Lambda` | `Mid` (`lib/compiler/core/mid.sml`, by `ToMid`) | `MidLint` |
 | `midcanon` | `Mid` | `Mid` numbered canonically (`lib/compiler/core/midcanon.sml`), as one made of its units' `Mid` is; a whole program only | its renaming (`MidCanon.checkRenaming`); `MidLint` of the units' `Mid` it concatenates (`midconcat`) |
 | `expand` | `Mid` | `Mid`, functors' applications copied (`lib/compiler/core/expand.sml`; *Functors compiled once* below), from `-O1` | `MidLint` |
-| `shake` | `Mid` | `Mid`, what nothing reaches gone (`lib/compiler/core/shake.sml`), from `-O1` | `MidLint` |
-| `lift` | `Mid` | `Mid`, local functions that never escape made functions of the top level (`lib/compiler/core/lift.sml`), from `-O1` | `MidLint` |
+| `shake` | `Mid` | `Mid`, what nothing reaches gone (`lib/compiler/core/shake.sml`), from `-O0` on a whole program, and again after `uncurry` from `-O1` | `MidLint` |
+| `lift` | `Mid` | `Mid`, local functions called only in tail position of one body made join points, and those that never escape made functions of the top level (`lib/compiler/core/lift.sml`), from `-O1`, and again after `simplify` | `MidLint` |
 | `workers` | `Mid` | `Mid`, tupled and curried functions split into workers and wrappers (`lib/compiler/core/workers.sml`), from `-O1` | `MidLint` |
 | `simplify` | `Mid` | `Mid`, shrunk (`lib/compiler/core/simplify.sml`), from `-O1` | `MidLint` |
 | `refs` | `Mid` | `Mid`, a loop's local refs as values (`lib/compiler/core/refs.sml`), from `-O1` | `MidLint` |
@@ -24,7 +24,10 @@ ones still to come, is [plans/middle-end.md](plans/middle-end.md).
 | `registers` | `Low` | instruction lists of the register bytecode (`lib/compiler/backend/regs.sml`), the default target | `RegVerify` |
 | `emit` | instruction lists | the `.rbc` (`lib/compiler/backend/emit.sml`) | |
 
-`-O0` is the same stages with no optional pass; `-O0` and `-O2` must give
+`-O0` is the same stages with no optional pass but `shake` (what nothing
+reaches costs `Lower` and the target more than finding it costs `shake`:
+`tests/perf` compiled 24.4% dearer at `-O0` without it than at `-O1`,
+ir-and-optimization E4); `-O0` and `-O2` must give
 programs that print and exit the same, traces included (`make
 check-levels`). The first code generator, of `Lambda`, was `-O0` and the
 reference the new back end was compared with until M10 (decision D10 of
@@ -1306,7 +1309,24 @@ does.
   variables of the functions around them that they name free -- not those
   a scheme or a function inside them binds -- and those of a lifted
   function they call, and every call gives them as themselves. No closure
-  of them is made, and every call of them is a known call.
+  of them is made, and every call of them is a known call. First, GHC's
+  rule (ir-and-optimization M1, D15 A): a local function alone in its
+  group, abstracting over no type variables and made outside any
+  handler's region of a function's body, each use of which is a call with
+  an argument for each parameter in tail position of that body, outside
+  its handlers' regions, is a join point there instead, its calls jumps to
+  it. A call from a handler's region runs in that handler, which a jump
+  out of the region would leave, and one from a function made inside, or
+  from its own body, returns elsewhere. Its positions gain its frame, as
+  an inlined function's do at a tail call, from where its calls were,
+  which must be one place (`tests/ir/contify.sml`). A function that calls
+  itself stays one and is lifted: `workers`, `refs` and `specialise` take
+  the parameters of a function of the top level, not of a join point (a
+  `JoinRec` of `imp-for`'s loop kept its ref in the heap, ir-and-optimization
+  M1). `lift` runs again after `simplify`, for the local functions the
+  inliner exposes, made and called in one body, which would otherwise be
+  closures called through (`boyer`'s `get_rec`;
+  `tests/ir/lift-again.sml`).
 * **`workers`** (workers and wrappers, decision D9): a function of the top
   level with a parameter that is a tuple it only takes apart, or whose
   body only makes a function and returns it, n deep (curried), becomes a
@@ -1332,7 +1352,12 @@ does.
   in the same function, and an `If` on a known bool, are known; a primitive
   of int, word or char constants is folded at the target's precision
   (`Target.t`'s `intBits`), its divisions among them (functors-units M1),
-  unless it would raise -- a division by 0, an overflow; `=` of a type whose
+  its bit operations, shifts, conversions and `ord`, `chr` and the
+  comparisons of chars too (ir-and-optimization M1), unless it would raise
+  -- a division by 0, an overflow, `chr` of what is no char; a global of
+  the top level bound to such a constant, or to a nullary constructor, is
+  that constant where it is used after (`Int32`'s bounds and `Word32`'s
+  masks; `tests/ir/fold-prims.sml`); `=` of a type whose
   values are never in the heap -- int, word, char, and a datatype whose
   constructors are all nullary -- is `imm_eq`, which compares tags and
   bits (M11); `=` of a ref or an array, or where one side is a nullary
@@ -1412,16 +1437,23 @@ does.
   its body, copied at the types of the call, within a budget of growth of
   each definition of about its own size; a function of the top level
   named once, by a call, is put there whatever its size, and what is left
-  of it goes (`shake`, again). A call whose value goes on becomes a join
-  point for what follows, which the body's returns jump to. The body's
-  positions gain a frame of the function (see *Positions*): none where the
-  call was in tail position and not in a handler's region -- a tail call
-  -- and the place of the call elsewhere, where the calls in tail position
-  of the body are then marked as made from that place, since their frames
-  would have taken the place of the function's. Bodies are taken as they
-  are once simplified, where the definition came first; a function that is
-  small once simplified may be put where it is called too, whatever it was
-  before (M8: a worker's body shrinks by the copies of its parameters).
+  of it goes (`shake`, again). So is a member of a group named once, by a
+  call, of no more than 48 nodes, that does not name itself, where the
+  call is from outside the group or it names no other member
+  (ir-and-optimization M1, D12 B; `tests/ir/once-group.sml`), and so is a
+  copy `specialise` made, named so once, by a call from another copy made
+  with it: the lambda a function was copied for, called from the copy
+  (`psdes-random`'s round; `tests/ir/once-copy.sml`). A call whose value
+  goes on becomes a join point for what follows, which the body's returns
+  jump to. The body's positions gain a frame of the function (see
+  *Positions*): none where the call was in tail position and not in a
+  handler's region -- a tail call -- and the place of the call elsewhere,
+  where the calls in tail position of the body are then marked as made
+  from that place, since their frames would have taken the place of the
+  function's. Bodies are taken as they are once simplified, where the
+  definition came first; a function that is small once simplified may be
+  put where it is called too, whatever it was before (M8: a worker's body
+  shrinks by the copies of its parameters).
   A function that makes functions and returns them, alone or in a tuple
   -- a record of closures made at each call -- may be of 24 nodes (M8):
   put where it is called, the functions it makes are known there. A local

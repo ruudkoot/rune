@@ -16,7 +16,8 @@
      the outer one's arms (Mid.Case);
    * a primitive of int, word or char on constants is folded, at the
      target's precision (Target.t's intBits), unless it would raise, which
-     is left to run -- a division by 0, an overflow;
+     is left to run -- a division by 0, an overflow, chr of no char -- and
+     a global bound to such a constant is the constant where it is used;
    * a join point nothing jumps to goes, and one jumped to once is put
      where the jump is;
    * a join point that tests its one parameter, a bool, where a jump gives
@@ -25,9 +26,11 @@
    * a raise in a handler's region, in the region's own code, is a jump to
      the handler, which becomes a join point;
    * a function nothing uses goes, and one called once, where it is made,
-     is put where the call is; a function of the top level small enough,
-     where it is called, within a budget of growth (M10) -- its positions
-     then name it as a frame inlined where it was called (Mid.pos);
+     is put where the call is, as is a function of the top level called
+     once, alone in its group or not (groupOnce); a function of the top
+     level small enough, where it is called, within a budget of growth
+     (M10) -- its positions then name it as a frame inlined where it was
+     called (Mid.pos);
    * a function that only calls another with its parameter is the other
      (eta), where it abstracts over no type variables.
    Every rewrite asks Pass.spend first, so that --fuel can find one that
@@ -140,6 +143,10 @@ struct
   in
     fun fitsInt i = let val (_, half, _) = powers () in IntInf.>= (i, IntInf.~ half) andalso IntInf.< (i, half) end
     fun wrapWord w = IntInf.mod (w, #3 (powers ()))
+    (* the bits of a word, and its value read as an int, two's complement
+       (word_to_int_x) *)
+    fun wordBits () = #1 (powers ())
+    fun signedWord w = let val (_, half, two) = powers () in if IntInf.< (w, half) then w else IntInf.- (w, two) end
   end
 
   fun boolAtom b = Con0 (if b then 1 else 0, Ty.bool)
@@ -161,6 +168,23 @@ struct
       fun word f = case words () of SOME (a, b) => SOME (Const (Literal.CWord (wrapWord (f (a, b))), result)) | NONE => NONE
       fun wordDiv f = case words () of SOME (_, b) => if IntInf.sign b = 0 then NONE else word f | NONE => NONE
       fun wordCmp f = case words () of SOME (a, b) => SOME (boolAtom (f (a, b))) | NONE => NONE
+      (* of one argument: an int's raises Overflow where its result fits no
+         int, which is left to run *)
+      fun intOf r = if fitsInt r then SOME (Const (Literal.CInt r, result)) else NONE
+      fun int1 f = case xs of [Const (Literal.CInt a, _)] => intOf (f a) | _ => NONE
+      fun word1 f = case xs of [Const (Literal.CWord a, _)] => SOME (Const (Literal.CWord (wrapWord (f a)), result)) | _ => NONE
+      (* a word's value as an int: word_to_int raises Overflow where it fits
+         none, word_to_int_x reads it as two's complement *)
+      fun wordInt f = case xs of [Const (Literal.CWord a, _)] => intOf (f a) | _ => NONE
+      (* a shift by the word's bits or more gives 0, as the engines' does *)
+      fun shift f =
+        case words () of
+          SOME (a, b) =>
+            if IntInf.>= (b, IntInf.fromInt (wordBits ())) then SOME (Const (Literal.CWord (IntInf.fromInt 0), result))
+            else SOME (Const (Literal.CWord (wrapWord (f (a, IntInf.pow (IntInf.fromInt 2, IntInf.toInt b)))), result))
+        | NONE => NONE
+      fun chars () = case xs of [Const (Literal.CChar a, _), Const (Literal.CChar b, _)] => SOME (a, b) | _ => NONE
+      fun charCmp f = case chars () of SOME (a, b) => SOME (boolAtom (f (a, b))) | NONE => NONE
       fun eqs () =
         case xs of
           [Const (Literal.CInt a, _), Const (Literal.CInt b, _)] => SOME (boolAtom (a = b))
@@ -191,6 +215,30 @@ struct
       | "word_le" => wordCmp IntInf.<=
       | "word_gt" => wordCmp IntInf.>
       | "word_ge" => wordCmp IntInf.>=
+      | "int_neg" => int1 IntInf.~
+      | "int_abs" => int1 IntInf.abs
+      | "word_andb" => word IntInf.andb
+      | "word_orb" => word IntInf.orb
+      | "word_xorb" => word IntInf.xorb
+      | "word_notb" => word1 (fn a => IntInf.- (IntInf.- (IntInf.pow (IntInf.fromInt 2, wordBits ()), IntInf.fromInt 1), a))
+      | "word_neg" => word1 IntInf.~
+      | "word_lsl" => shift IntInf.*
+      | "word_lsr" => shift IntInf.div
+      | "word_from_int" => (case xs of [Const (Literal.CInt a, _)] => SOME (Const (Literal.CWord (wrapWord a), result)) | _ => NONE)
+      | "word_to_int" => wordInt (fn a => a)
+      | "word_to_int_x" => wordInt signedWord
+      | "char_ord" => (case xs of [Const (Literal.CChar c, _)] => SOME (Const (Literal.CInt (IntInf.fromInt c), result)) | _ => NONE)
+      (* int_to_char raises Chr outside 0 to 255 *)
+      | "int_to_char" =>
+          (case xs of
+             [Const (Literal.CInt a, _)] =>
+               if IntInf.>= (a, IntInf.fromInt 0) andalso IntInf.<= (a, IntInf.fromInt 255)
+               then SOME (Const (Literal.CChar (IntInf.toInt a), result)) else NONE
+           | _ => NONE)
+      | "char_lt" => charCmp Int.<
+      | "char_le" => charCmp Int.<=
+      | "char_gt" => charCmp Int.>
+      | "char_ge" => charCmp Int.>=
       | "poly_eq" => eqs ()
       | "imm_eq" => eqs ()
       | "ptr_eq" =>
@@ -258,11 +306,22 @@ struct
      where it is in scope, so neither need forget. *)
   type env = {subst : atom StampTable.table, known : known StampTable.table}
 
+  (* The globals of the top level bound to a constant -- an int, a word, a
+     char or a nullary constructor -- by a Val simplified before: each is
+     that constant where it is used after (ir-and-optimization, M1: Int32's
+     bounds and Word32's masks, made at start-up, then fold where they are
+     compared and masked). A Val's global is set by nothing else (MidLint:
+     it is defined once). *)
+  val constants : atom StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Simplify.constants", constants, StampTable.copy)
+
   (* a variable dropped is its atom, at the types it is used at where its
-     type is a forall (Mid.instAtom) *)
+     type is a forall (Mid.instAtom); a global bound to a constant, that
+     constant *)
   fun substAtom (env : env, a : atom) : atom =
     case a of
       Var (x, ts) => (case StampTable.find (#subst env, x) of SOME b => instAtom (b, ts) | NONE => a)
+    | Global (g, []) => (case StampTable.find (!constants, g) of SOME b => b | NONE => a)
     | _ => a
 
   fun substRhs (env, r : rhs) : rhs = mapRhs (fn a => substAtom (env, a)) r
@@ -1200,6 +1259,25 @@ struct
         | Case (a, arms, d) => no a andalso List.all exp (caseExps (arms, d))
     in exp e end
 
+  (* Whether e names the variable x. *)
+  fun namesVar (x : var, e : exp) : bool =
+    let
+      fun atom a = case a of Var (y, _) => y = x | _ => false
+      fun go e =
+        case e of
+          Let (_, _, r, b) => existsAtomOfRhs atom r orelse go b
+        | Fun (fs, b) => List.exists (fn f => go (#body f)) fs orelse go b
+        | Join (_, _, body, s) => go body orelse go s
+        | JoinRec (_, _, body, s) => go body orelse go s
+        | Jump (_, xs) => List.exists atom xs
+        | If (c, t, f) => atom c orelse go t orelse go f
+        | Handle (a, _, h) => go a orelse go h
+        | Raise a => atom a
+        | Return r => existsAtomOfRhs atom r
+        | Mark (_, a) => go a
+        | Case (a, arms, d) => atom a orelse List.exists go (caseExps (arms, d))
+    in go e end
+
   (* Whether every use of x in e takes a field of it. *)
   fun selectedOnly (x : var, e : exp) : bool =
     let
@@ -1324,13 +1402,15 @@ struct
         | Case (a, arms, d) => let val (arms, d) = mapCase exp (arms, d) in Case (a, arms, d) end
         | Jump _ => e
         | Raise _ => e
+      val body = exp body
       (* a local function given that the copy gives on, to a function
          that may be specialised on it in turn (onlyCalled): a local
          function again, which calls the function of the top level made of
-         the one given -- where nothing gives it on, it goes *)
+         the one given -- where nothing gives it on, none, so that the
+         copy's calls are those simplifying leaves (copiesOnce, below) *)
       val wrappers =
         List.mapPartial (fn (i, g, _, _) =>
-                           if g < 0 then NONE
+                           if g < 0 orelse not (namesVar (#1 (List.nth (params, i)), body)) then NONE
                            else
                              let val (p, t) = List.nth (params, i)
                              in
@@ -1348,7 +1428,7 @@ struct
       (* named as f, for traces *)
       {name = h', label = if null kept then NONE else SOME (nameOf f), tyvars = [],
        params = List.map (fn (_, y, t) => (y, t)) kept @ extraParams, result = Ty.subst inst result,
-       body = List.foldl (fn ((p, w), e) => Fun ([w], substVar (p, Var (#name w, [])) e)) (exp body) wrappers}
+       body = List.foldl (fn ((p, w), e) => Fun ([w], substVar (p, Var (#name w, [])) e)) body wrappers}
     end
 
   (* A call of a function that may be specialised, where it gives functions
@@ -2213,6 +2293,29 @@ struct
         | Case (a, arms, d) => atom a orelse List.exists go (caseExps (arms, d))
     in go e end
 
+  (* Each global e names, as names finds them, given to k. *)
+  fun appGlobals (k : var -> unit) (e : exp) : unit =
+    let
+      fun atom a = case a of Global (h, _) => k h | _ => ()
+      fun rhs r =
+        case r of
+          SetGlobal (h, a) => (k h; atom a)
+        | _ => appAtomsOfRhs atom r
+      fun go e =
+        case e of
+          Let (_, _, r, b) => (rhs r; go b)
+        | Fun (fs, b) => (List.app (fn f => go (#body f)) fs; go b)
+        | Join (_, _, body, s) => (go body; go s)
+        | JoinRec (_, _, body, s) => (go body; go s)
+        | Jump (_, xs) => List.app atom xs
+        | If (c, t, f) => (atom c; go t; go f)
+        | Handle (a, _, h) => (go a; go h)
+        | Raise a => atom a
+        | Return r => rhs r
+        | Mark (_, a) => go a
+        | Case (a, arms, d) => (atom a; List.app go (caseExps (arms, d)))
+    in go e end
+
   (* How many times each global is named in p, and how many of those are
      calls of it. *)
   fun globalUses (p : program) : (int * int) StampTable.table =
@@ -2333,6 +2436,44 @@ struct
   fun functorFun ({label, ...} : fundef) : bool =
     case label of SOME n => String.isPrefix "functor " n | NONE => false
 
+  (* The members of a group of functions, fs, that are put where they are
+     called as a function alone in its group is (inline-once over groups;
+     ir-and-optimization M1, D12 B): each called once, by calledOnce, not
+     naming itself, of no more than groupOnceSize nodes, and either called
+     from outside the group or naming no other member of it, so that its
+     body, put in the member that calls it, makes no member call another
+     that did not. Psdes-random's round function, specialisation's copy of
+     a lambda put in one group with the loop that calls it (withCopies),
+     returned its pair to the loop 1.125G times. The size: with none, the
+     compiler compiled itself 0.75% dearer, and the compiler so made ran
+     1.6% more instructions at tier 2, MLton's programs the same
+     (ir-and-optimization M1, variant b). One walk of the group's bodies,
+     which ToMid may make large. *)
+  val groupOnceSize = 4 * inlineSize
+  fun groupOnce (calledOnce : var -> bool) (fs : fundef list) : fundef list =
+    if not (List.exists (fn f => calledOnce (#name f)) fs) then []
+    else
+      let
+        val members : unit StampTable.table = StampTable.table 16
+        val () = List.app (fn f => StampTable.insert (members, #name f, ())) fs
+        (* named by itself, by another member, and naming another member *)
+        val itself : unit StampTable.table = StampTable.table 16
+        val namedBy : unit StampTable.table = StampTable.table 16
+        val namesOther : unit StampTable.table = StampTable.table 16
+        fun member t g = isSome (StampTable.find (t, g))
+        val () =
+          List.app (fn f =>
+                      appGlobals (fn g =>
+                                    if not (member members g) then ()
+                                    else if g = #name f then StampTable.insert (itself, g, ())
+                                    else (StampTable.insert (namedBy, g, ()); StampTable.insert (namesOther, #name f, ())))
+                                 (#body f)) fs
+      in
+        List.filter (fn f => calledOnce (#name f) andalso not (member itself (#name f)) andalso not (functorFun f)
+                             andalso (not (member namedBy (#name f)) orelse not (member namesOther (#name f)))
+                             andalso size (#body f) <= groupOnceSize) fs
+      end
+
   (* What simplify does besides shrinking, which its caller says
      (MidPipeline.simplifyOptions): each is woven into its rounds. loopify
      is rule A's mode (MidOptions, docs/ir.md): Off takes no loop, Auto
@@ -2354,6 +2495,7 @@ struct
       fun calledOnce g = StampTable.find (uses, g) = SOME (1, 1)
       val () = inlinable := StampTable.table 1024
       val () = once := StampTable.table 256
+      val () = constants := StampTable.table 64
       (* rule A's choice of f, by the uses of p and where its calls are: a
          loop called once from outside itself, put in once and loopFuns, or
          left a function by a guard (above): a ref parameter is left to
@@ -2430,6 +2572,7 @@ struct
                            then StampTable.insert (!once, #name f, SOME f)
                            else if loopifying andalso not (functorFun f) then ignore (loopCandidate (uses, sites) f)
                            else ()
+                       | Funs fs => List.app (fn f => StampTable.insert (!once, #name f, SOME f)) (groupOnce calledOnce fs)
                        | _ => ()) p
           end
       val () = equalities := equality
@@ -2495,6 +2638,20 @@ struct
         case context of
           SOME c => (Pass.checkAt ("simplify-def", 2) (MidLint.checkIn c) group; MidLint.extend c group)
         | NONE => ()
+      (* the copies made by one round of drain, called once there or in the
+         definition d they were made for (where a lambda's copy, liftedOf,
+         is called from the copy of the function it was given to, which
+         calls itself: psdes-random's round function): put in once as the
+         members of a group are, above. A copy of specialisation, which a
+         later definition may call too, keeps its definition, where shake
+         takes it if none does. *)
+      fun copiesOnce (d, fs) =
+        if not inline orelse not (!Pass.whole) then ()
+        else
+          let val uses = globalUses [d, Funs fs]
+          in List.app (fn f => StampTable.insert (!once, #name f, SOME f))
+                      (groupOnce (fn g => StampTable.find (uses, g) = SOME (1, 1)) fs)
+          end
       (* the copies a definition's calls made, simplified -- which may make
          more -- as one group before it *)
       fun withCopies d =
@@ -2502,16 +2659,37 @@ struct
           fun drain acc =
             case !pendingCopies @ !pendingEqs of
               [] => acc
-            | fs => (pendingCopies := []; pendingEqs := []; drain (List.map fundef (List.rev fs) @ acc))
+            | fs => (copiesOnce (d, List.rev (!pendingCopies));
+                     pendingCopies := []; pendingEqs := []; drain (List.map fundef (List.rev fs) @ acc))
           val group = case drain [] of
                         [] => [d]
                       | fs => [Funs fs, d]
         in
           check group; group
         end
+      (* the constant a definition's expression comes to, where it is one
+         that is no value of the heap (constants, above) *)
+      fun constantOf e =
+        case e of
+          Mark (_, e) => constantOf e
+        | Return (Atom (a as Const (c, _))) =>
+            (case c of
+               Literal.CInt _ => SOME a
+             | Literal.CWord _ => SOME a
+             | Literal.CChar _ => SOME a
+             | _ => NONE)
+        | Return (Atom (a as Con0 _)) => SOME a
+        | _ => NONE
       fun simplified d =
         withCopies (case d of
-                      Val (g, s, e) => Val (g, s, simplifyDef e)
+                      Val (g, s as (tvs, _), e) =>
+                        let val e' = simplifyDef e
+                        in
+                          case (tvs, constantOf e') of
+                            ([], SOME a) => if spend () then StampTable.insert (!constants, g, a) else ()
+                          | _ => ();
+                          Val (g, s, e')
+                        end
                     | Funs fs => Funs (List.map fundef fs)
                     | Do (gs, e) => Do (gs, simplifyDef e))
       val p' = List.concat (List.map simplified p)

@@ -155,10 +155,137 @@ struct
     | Funs fs => List.exists (fn f => hasFun (#body f)) fs
     | Do (_, e) => hasFun e
 
+  (* ---- GHC's rule (ir-and-optimization M1, D15 A) ---- *)
+
+  (* e's positions in the frame of a function, called from those frames in
+     tail position, as the inliner frames a function put at such a call
+     (Simplify.inlinedFrom) *)
+  fun framedAt (frame : frame, outer : frame list) (e : exp) : exp =
+    let
+      fun go e =
+        case e of
+          Let (x, s, r, b) => Let (x, s, r, go b)
+        | Fun (fs, b) => Fun (fs, go b)
+        | Join (j, ps, body, sc) => Join (j, ps, go body, go sc)
+        | JoinRec (j, ps, body, sc) => JoinRec (j, ps, go body, go sc)
+        | If (c, t, f) => If (c, go t, go f)
+        | Handle (a, x, h) => Handle (go a, x, go h)
+        | Mark ((sp, frames), a) => Mark ((sp, frames @ frame :: outer), go a)
+        | Case (a, arms, d) => let val (arms, d) = mapCase go (arms, d) in Case (a, arms, d) end
+        | Jump _ => e
+        | Raise _ => e
+        | Return _ => e
+    in go e end
+
+  (* A local function alone in its group, abstracting over no type
+     variables and made outside any handler's region of a function's body,
+     each use of which is a saturated call in tail position of that body,
+     outside its handlers' regions, becomes a join point there, its calls
+     jumps: GHC's rule, before Lift lifts it. Simplify's inline-once and its
+     rule A take a function called once, and a loop of the top level. A
+     call from a handler's region runs in that handler, which a jump out of
+     it would leave; one from another function, or from its own body,
+     returns to another continuation; a definition's value is no function's
+     result (Simplify.simplifyDef). Its positions are in its frame, called
+     in tail position from where its calls were, which must be one place.
+     A function that calls itself stays one: Lift lifts it, and Workers,
+     Refs and specialise then take its parameters, which they do not take
+     of a join point's (a loop over a ref, imp-for; one given a known
+     function, peek). *)
+  fun contify (p : program) : program =
+    let
+      (* by each local function that may become one, by its name: the
+         function whose body made it, and how many parameters it has; those
+         a use rules out; the frames around its calls *)
+      val made : (var * int) StampTable.table = StampTable.table 256
+      val bad : unit StampTable.table = StampTable.table 256
+      val outerOf : frame list StampTable.table = StampTable.table 256
+      val called = ref false
+      fun rule g = StampTable.insert (bad, g, ())
+      fun use a = case a of Var (x, _) => if isSome (StampTable.find (made, x)) then rule x else () | _ => ()
+      fun call (g, ts, args, cont, frames) =
+        case StampTable.find (made, g) of
+          NONE => ()
+        | SOME (home, n) =>
+            if not (null ts) orelse List.length args <> n orelse cont <> home then rule g
+            else
+              case StampTable.find (outerOf, g) of
+                NONE => (called := true; StampTable.insert (outerOf, g, frames))
+              | SOME fr => if fr = frames then () else rule g
+      (* e, of the body of the function cont (~1: a definition's), in a
+         handler's region or not, in frames *)
+      fun walk (e, cont, region, frames) =
+        case e of
+          Let (_, _, r, b) => (appAtomsOfRhs use r; walk (b, cont, region, frames))
+        | Fun (fs, b) =>
+            ((case fs of
+                [f] => if cont >= 0 andalso not region andalso null (#tyvars f)
+                       then StampTable.insert (made, #name f, (cont, List.length (#params f))) else ()
+              | _ => ());
+             List.app (fn f => walk (#body f, #name f, false, [])) fs;
+             walk (b, cont, region, frames))
+        | Join (_, _, body, s) => (walk (body, cont, region, frames); walk (s, cont, region, frames))
+        | JoinRec (_, _, body, s) => (walk (body, cont, region, frames); walk (s, cont, region, frames))
+        | Jump (_, xs) => List.app use xs
+        | If (c, t, f) => (use c; walk (t, cont, region, frames); walk (f, cont, region, frames))
+        | Handle (a, _, h) => (walk (a, cont, true, frames); walk (h, cont, region, frames))
+        | Raise a => use a
+        | Return (App (g as Var (f, ts), args)) =>
+            (List.app use args; if region then use g else call (f, ts, args, cont, frames))
+        | Return r => appAtomsOfRhs use r
+        | Mark ((_, fr), a) => walk (a, cont, region, fr)
+        | Case (a, arms, d) => (use a; List.app (fn e => walk (e, cont, region, frames)) (caseExps (arms, d)))
+      val withFun = List.map (fn d => (d, defHasFun d)) p
+      val () = List.app (fn (Val (_, _, e), true) => walk (e, ~1, false, [])
+                          | (Funs fs, true) => List.app (fn f => walk (#body f, #name f, false, [])) fs
+                          | (Do (_, e), true) => walk (e, ~1, false, [])
+                          | _ => ()) withFun
+      (* the label of each that becomes one, chosen where it is made *)
+      val labels : label StampTable.table = StampTable.table 64
+      fun chosen g =
+        isSome (StampTable.find (made, g)) andalso not (isSome (StampTable.find (bad, g)))
+        andalso isSome (StampTable.find (outerOf, g)) andalso Pass.spend ()
+      fun exp e =
+        case e of
+          Let (x, s, r, b) => Let (x, s, r, exp b)
+        | Fun ([f as {name, label, params, body, ...}], b) =>
+            if chosen name then
+              let
+                val l = freshStamp ()
+                val () = StampTable.insert (labels, name, l)
+                val body = framedAt ({name = getOpt (label, "fn"), site = NONE}, valOf (StampTable.find (outerOf, name)))
+                                    (exp body)
+              in Join (l, params, body, exp b) end
+            else Fun ([fundef f], exp b)
+        | Fun (fs, b) => Fun (List.map fundef fs, exp b)
+        | Join (j, ps, body, sc) => Join (j, ps, exp body, exp sc)
+        | JoinRec (j, ps, body, sc) => JoinRec (j, ps, exp body, exp sc)
+        | If (c, t, f) => If (c, exp t, exp f)
+        | Handle (a, x, h) => Handle (exp a, x, exp h)
+        | Return (App (Var (f, _), args)) =>
+            (case StampTable.find (labels, f) of SOME l => Jump (l, args) | NONE => e)
+        | Mark (sp, a) => Mark (sp, exp a)
+        | Case (a, arms, d) => let val (arms, d) = mapCase exp (arms, d) in Case (a, arms, d) end
+        | Jump _ => e
+        | Raise _ => e
+        | Return _ => e
+      and fundef ({name, label, tyvars, params, result, body} : fundef) : fundef =
+        {name = name, label = label, tyvars = tyvars, params = params, result = result, body = exp body}
+      fun def d =
+        case d of
+          Val (g, s, e) => Val (g, s, exp e)
+        | Funs fs => Funs (List.map fundef fs)
+        | Do (gs, e) => Do (gs, exp e)
+    in
+      if not (!called) then p
+      else List.map (fn (d, true) => def d | (d, false) => d) withFun
+    end
+
   (* ---- the program ---- *)
 
   fun program (target : Target.t) (p : program) : program =
     let
+      val p = contify p
       val () = (groupFree := StampTable.table 256; groupGens := StampTable.table 256)
       (* every binder's scheme, and how each variable is used: in all, and
          as the function of a call *)
