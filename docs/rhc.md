@@ -223,7 +223,7 @@ of them is a bug of rhc's.
 
 | Option | What it does |
 |---|---|
-| `-O0`, `-O1`, `-O2` | the level of Mid's optional passes (default 1); at `-O2` the Core simplifier's too (below) |
+| `-O0` to `-O4` | the level of the optional passes (default 1), Mid's as Rune's ([ir.md](ir.md), *The optimisation levels*) and the Core simplifier's (below): none at `-O0`, the level of conformance, the Report's translation; `core-simplify` and `core-specialise` from `-O1`; the rest from `-O2` |
 | `--passes=P,...` | run these optional passes, the Core simplifier's (`core-simplify`, `core-specialise`, ...) and Mid's, whatever the level, as rune's `--passes` does; the others' Core is made distinct first where `core-simplify`, which does that, is not among them; `--unfoldings` then writes none (ir-and-optimization M1) |
 | `--loopify=MODE` | where Mid's `simplify` puts a function that calls itself only in tail position, called once, at its call as a loop: `auto` (the default) where it pays, `on` wherever it may be, `off` nowhere; one of the settings of Mid's optional optimisations every front end takes ([ir.md](ir.md), *The optional optimisations' settings*), in the link's configuration in the store where it is not `auto` |
 | `--eta=E` | the Core simplifier's eta-expansion (D48): `pedantic`, the default, the Report's, or `ghc`, GHC's default, which departs from the Report (below) |
@@ -284,8 +284,9 @@ refused. `bin/rune-test` sets it to `haskell98` for its jobs,
 as do the wrappers of the runner's other entries ([testing.md](testing.md)),
 so that a test that names no language is of Haskell 98 whatever the default.
 
-**The Core simplifier.** At `-O0` and `-O1` the Core is the desugaring's,
-the Report's translation taken literally but in two things: a run of
+**The Core simplifier.** At `-O0`, the level of conformance, the Core is
+the desugaring's, the Report's translation taken literally but in two
+things: a run of
 clauses whose first patterns are each another constructor applied to
 variables is one case, which forces what the clauses would (the
 haskell2010 roadmap's D42); and a list comprehension is Wadler's
@@ -294,10 +295,13 @@ tail, each generator a local recursive function over its list (the
 ir-and-optimization roadmap's M11). At every level an enumeration's derived
 `Eq`, `Ord`, `Enum` and `Ix` go by its constructors' tags (Core's
 `con_tag` and `tag_con`), each method of one size whatever the number
-of constructors, as GHC derives them (D42 too). At `-O2`
-five passes rewrite it
-before Core to Mid (the haskell98 roadmap's M23; [ir.md](ir.md), *Above
-Mid*): `core-simplify`
+of constructors, as GHC derives them (D42 too). From `-O1`, the default,
+passes rewrite it before Core to Mid (the haskell98 roadmap's M23;
+[ir.md](ir.md), *Above Mid*): `core-simplify` and `core-specialise` from
+`-O1`, where they make nofib run 53.7% fewer instructions for 43.4% more
+of the compile (ir-and-optimization D7 and D23, E12), and the other three
+from `-O2`, each of which costs more of the compile than it saves of the
+run: `core-simplify`
 (inlining, at most 400 bodies into a declaration in a round, or one for
 every four nodes it had when the simplifier first met it where that is
 more, D42; case of a known constructor, case of case, let floating, and
@@ -311,7 +315,11 @@ arithmetic, never `Int` arithmetic, which may raise, nor a call; D51;
 stage: `--dump-after` names it, `--pass-stats` times it, and the lint checks
 what it makes. Each takes time about linear in a datatype's constructors
 and a match's clauses (the scaling guard,
-[testing.md](testing.md)). Eta-expansion follows the pedantic rule by default: a binding
+[testing.md](testing.md)), in the Report's order as in Sestoft's trees:
+the case a clause's failure is, put in the default of the clause before
+it, merges with that one by what it was found to hold when it was made
+(ir-and-optimization M2, which brought `core-simplify` to `-O1` and the
+Report's order). Eta-expansion follows the pedantic rule by default: a binding
 gains a lambda only where its expression is a value already, so that no
 `seq` can tell. `--eta=ghc` takes GHC's default instead, through a `case`
 and the I/O state, which departs from the Report: `seq` of a partial

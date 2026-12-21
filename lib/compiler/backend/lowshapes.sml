@@ -35,8 +35,10 @@
      with a constant by imm_eq, poly_eq or int_eq, then If), or it was made
      by that constructor, or it is a block's parameter every jump to which
      passes such a value; the ways into a handler's block are those to
-     where it was pushed. A datatype open to a functor's argument, whose
-     layout a descriptor says (Ty.isOpen, Ty.flatOf), is left out.
+     where it was pushed, and a way out of a test on which the value
+     tested has no tag left is a way no value takes, into no block. A
+     datatype open to a functor's argument, whose layout a descriptor says
+     (Ty.isOpen, Ty.flatOf), is left out.
    --pass-stats counts what was checked against a known shape and what was
    not ("shaped", "unshaped" on the line of `shapes`). RUNE_SHAPES=1 runs it
    at every level, 0 at none. A breach is a bug of the compiler, raised as
@@ -671,6 +673,18 @@ struct
               fun argTags xs = SOME (List.map (fn x => known (facts, x)) xs)
               fun goto (l, xs, facts') = case blockOf l of SOME j => arrive (i, j, facts', argTags xs) | NONE => ()
               fun edge (l, facts') = case blockOf l of SOME j => arrive (i, j, facts', NONE) | NONE => ()
+              (* a way out of a test of y's tag on which y has none left is a
+                 way no value takes, as a test of a value whose tag a test
+                 before fixed, or that was made with another, makes: the
+                 block it leads to is not reached by it, so that a Decon
+                 there of another value of that test is not asked (Simplify,
+                 which folds a ConTag of a value it made, drops such an arm
+                 where it also folds the test, a rewrite of its own;
+                 ir-and-optimization M2) *)
+              fun tested (l, y, facts' : facts) =
+                case IntMap.find (#tags facts', y) of
+                  SOME ts => if count ts = 0 then () else edge (l, facts')
+                | NONE => edge (l, facts')
               val () = List.app (fn Push h => edge (h, facts) | _ => ()) instrs
             in
               case transfer of
@@ -682,18 +696,18 @@ struct
                    | NONE => ())
               | If (c, a, b) =>
                   (case tagTest c of
-                     SOME (OfTag (y, t)) => (edge (a, narrow (facts, y, fn ts => just (ts, t)));
-                                             edge (b, narrow (facts, y, fn ts => but (ts, t))))
-                   | SOME (Same (y, z)) => (edge (a, equate (facts, y, z)); edge (b, facts))
+                     SOME (OfTag (y, t)) => (tested (a, y, narrow (facts, y, fn ts => just (ts, t)));
+                                             tested (b, y, narrow (facts, y, fn ts => but (ts, t))))
+                   | SOME (Same (y, z)) => (tested (a, y, equate (facts, y, z)); edge (b, facts))
                    | NONE => (edge (a, facts); edge (b, facts)))
               | IfTag (y, t, a, b) =>
                   (subject (here, fn () => "an IfTag", y, isData);
-                   edge (a, narrow (facts, y, fn ts => just (ts, t)));
-                   edge (b, narrow (facts, y, fn ts => but (ts, t))))
+                   tested (a, y, narrow (facts, y, fn ts => just (ts, t)));
+                   tested (b, y, narrow (facts, y, fn ts => but (ts, t))))
               | Switch (y, cases, d) =>
                   (subject (here, fn () => "a Switch", y, isData);
-                   List.app (fn (t, l) => edge (l, narrow (facts, y, fn ts => just (ts, t)))) cases;
-                   edge (d, narrow (facts, y, fn ts => without (ts, ofList (List.map #1 cases)))))
+                   List.app (fn (t, l) => tested (l, y, narrow (facts, y, fn ts => just (ts, t)))) cases;
+                   tested (d, y, narrow (facts, y, fn ts => without (ts, ofList (List.map #1 cases)))))
               | SwitchInt (y, cases, d) =>
                   (subject (here, fn () => "a SwitchInt", y, fn Imm => true | _ => false);
                    List.app (fn (_, l) => edge (l, facts)) cases; edge (d, facts))

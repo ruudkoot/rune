@@ -1,17 +1,24 @@
 (* rhc's Core simplifier (the haskell98 roadmap's M23): CoreSimplify's
-   passes, run at -O2 on the Core of a program, each through Pass.stage, so
-   that --dump-after names it, --pass-stats times it and --lint checks it:
-   CoreLint at level 2 and HsLint's target check after each pass (the
-   check at level 2, RhcLint.targetAfter), Core's text read back at level
-   3, and CoreLint again at level 1 on what the last pass leaves, before
-   Core to Mid. Each rewrite asks Pass.spend first, so --fuel stops them.
-   At -O0 and -O1 no pass runs, and the Core is desugaring's, the Report's
-   translation taken literally. *)
+   passes, run on the Core of a program, each from its level, through
+   Pass.stage, so that --dump-after names it, --pass-stats times it and
+   --lint checks it: CoreLint at level 2 and HsLint's target check after
+   each pass (the check at level 2, RhcLint.targetAfter), Core's text read
+   back at level 3, and CoreLint again at level 1 on what the last pass
+   leaves, before Core to Mid. Each rewrite asks Pass.spend first, so
+   --fuel stops them. At -O0 no pass runs, and the Core is desugaring's,
+   the Report's translation taken literally: the level of conformance. *)
 structure RhcSimplify =
 struct
-  (* the level the passes run from: -O2 (rhc's default is -O1, at which
-     conformance runs, so that -O0 and -O1 are the Report's translation) *)
-  val level = 2
+  (* the level each pass runs from (ir-and-optimization D7 and D23, the
+     owner's of 2026-12-20): core-simplify and core-specialise from -O1,
+     rhc's default, where nofib ran 53.7% fewer VM instructions with them
+     for 43.4% more compile (E12; with core-specialise, which pays for
+     itself in the compile, E4); the others from -O2, each costing more of
+     the compile than it saved of the run. -O0, which runs none, is the
+     Report's translation, the level of conformance (once -O1's, which ran
+     none of them: E4 found rhc's default giving up most of what it can
+     do, nofib 2.4 times -O2's run) *)
+  fun levelOf (name : string) : int = if name = "core-simplify" orelse name = "core-specialise" then 1 else 2
 
   fun names () = List.map #1 (CoreSimplify.passes ())
 
@@ -28,7 +35,7 @@ struct
       else ()
     end
 
-  fun enabled () = List.exists (fn (n, _) => Pass.enabled (n, level)) (CoreSimplify.passes ())
+  fun enabled () = List.exists (fn (n, _) => Pass.enabled (n, levelOf n)) (CoreSimplify.passes ())
 
   (* the unfoldings a unit gives its clients at -O2, HsIface's section (D44's
      C, M21): the unit's Core through the passes as a unit, not whole, and
@@ -65,7 +72,7 @@ struct
            RhcLint.targetAfter (name, p);
            Pass.checkAt (name, 3) roundTrip p)
         fun one ((name, pass), p) =
-          if not (Pass.enabled (name, level)) then p
+          if not (Pass.enabled (name, levelOf name)) then p
           else
             Pass.stage {name = name, showIn = NONE, show = CoreText.show, check = lint name, size = List.length}
                        (fn p => pass opts p handle Fail msg => raise Error.Bug ("rhc's " ^ name ^ " fails, a bug of rhc's: " ^ msg)) p
@@ -74,7 +81,7 @@ struct
            makes first and every other pass assumes, where --passes leaves
            core-simplify out (ir-and-optimization M1: E4 found every program
            failing without it) *)
-        val p = if Pass.enabled ("core-simplify", level) then p else CoreSimplifyBase.distinct p
+        val p = if Pass.enabled ("core-simplify", levelOf "core-simplify") then p else CoreSimplifyBase.distinct p
         val p' = List.foldl one p (CoreSimplify.passes ())
         (* the crossing into Mid: CoreLint on what the passes leave, at the
            boundary's level *)

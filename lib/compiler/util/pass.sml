@@ -8,7 +8,27 @@
    program (bin/rune-measure bisect-fuel). *)
 structure Pass =
 struct
-  (* The optimisation level, -O0 to -O2, and the options of the passes. *)
+  (* The optimisation level, -O0 to -O4, and the options of the passes.
+     The levels are the owner's (ir-and-optimization D23, R38; docs/ir.md,
+     The optimisation levels, whose first table this is): each a rule for
+     the passes it adds and a budget against -O1's compile of the same
+     input, its whole compile time and its code, its passes judged as a
+     set by what the set gains at tier 2.
+
+       level  what it is              a pass is there if          compile  code
+       0      the fastest compile     it makes the compile        less     -
+                                      faster than -O1's
+       1      the baseline, the       it is cheap for a high      1        1
+              default, which Rune     gain; never judged
+              builds itself with      against -O0
+       2      more for the run        it adds to -O2's gain       <= 4     <= 2
+       3      more still              it adds to -O3's gain       <= 16    <= 4
+       4      past -O3's budget, or   -                           -        -
+              experimental; today -O3
+
+     A pass or part says the level it runs from (Pipeline.parts,
+     MidPipeline.parts, standardPasses), and Simplify's limits are the
+     level's (MidOptions.atLevel). *)
   val level = ref 1
   val () = CompilerState.cellRoot ("Pass.level", level)
   val only : string list option ref = ref NONE     (* --passes: the optional passes to run *)

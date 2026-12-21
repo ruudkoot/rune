@@ -1,4 +1,4 @@
-(* dump: --dump-after=simplify *)
+(* dump: --rounds=3 --dump-after=simplify *)
 (* Known exceptions at a handler (ir-and-optimization M7, D6 A). A raise
    in a handler's region, in the region's own code, is a jump to the
    handler; where the exception is made in the function, its constructor

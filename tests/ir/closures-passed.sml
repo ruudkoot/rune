@@ -1,4 +1,4 @@
-(* dump: --passes=shake,workers,simplify,specialise,inline --dump-after=simplify *)
+(* dump: --passes=shake,workers,simplify,specialise,inline --rounds=3 --dump-after=simplify *)
 (* A loop given a local function that it gives on to a function that does
    not call itself (performance M8, as MLton's peek does): the loop's copy
    is a copy of that function too, which calls the local function's code,

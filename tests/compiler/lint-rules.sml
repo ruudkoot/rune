@@ -202,6 +202,18 @@ struct
            [block (0, [], IfTag (0, 0, 1, 2)), block (1, [], Goto (3, [])), block (2, [], Goto (3, [])),
             block (3, [Def (1, Field (0, 0, 0))], Return 1)],
            [], "whose tag may be any of 0, 1 here");
+     (* a way no value takes, past a test that leaves the value tested no
+        tag (ir-and-optimization M2): what is there is not asked, a value
+        made with another tag taken apart too; where a value takes the way,
+        it is *)
+     onSt ("a Field of a value made with another tag, on a way no value takes",
+           [block (0, [Def (1, Const (Literal.CInt (IntInf.fromInt 7))), Def (2, Con (1, [1]))], IfTag (0, 1, 1, 3)),
+            block (1, [], IfTag (0, 0, 2, 3)), block (2, [Def (3, Field (0, 0, 2))], Return 3), block (3, [], Return 0)],
+           [(2, sty)], "");
+     onSt ("a Field of a value made with another tag, on a way a value takes",
+           [block (0, [Def (1, Const (Literal.CInt (IntInf.fromInt 7))), Def (2, Con (1, [1]))], IfTag (0, 0, 1, 2)),
+            block (1, [Def (3, Field (0, 0, 2))], Return 3), block (2, [], Return 0)],
+           [(2, sty)], "a Field of constructor 0 of v2, whose tag is 1");
      shapes ("a Field of a datatype of one constructor, untested",
              [(funcP (0, [0], 0, [block (0, [Def (1, Field (0, 1, 0))], Return 1)]), [(0, oty)])], "");
      shapes ("a Field of a pair", [(funcP (0, [0], 0, [block (0, [Def (1, Field (0, 1, 0))], Return 1)]), [(0, pair)])],

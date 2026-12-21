@@ -1,4 +1,4 @@
-(* dump: --passes=shake,lift,workers,simplify,inline,specialise --dump-after=simplify *)
+(* dump: --passes=shake,lift,workers,simplify,inline,specialise,once --rounds=3 --dump-after=simplify *)
 (* Inline-once over the copies specialisation makes (Simplify;
    ir-and-optimization M1, D12 B), psdes-random's shape: fold is copied for
    the lambda round gives it, and the lambda is made a function of the top

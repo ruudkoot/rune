@@ -1,5 +1,7 @@
 # rhc's policy (D55; tests/runner/hsperf.sml): writing n characters to a file costs little more than counting them, the
 # runtime's loop of the string; 0.74 measured, and 2.19 through the library's loop of an IO action a character.
+# 1.40 at rhc's -O1 since core-simplify and core-specialise run there (ir-and-optimization M2): they make the counting
+# 41% cheaper and the writing 7% (0.88 without them).
 a: 1 20000
 b: 0 20000
-ratio: 1.0
+ratio: 1.5

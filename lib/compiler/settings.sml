@@ -44,37 +44,153 @@ struct
      parameter of function type, without which MLton's peek allocates
      1.28 GB, not 1,128 bytes (a measure's setting) *)
   datatype loopify = Off | Auto | On
-  type t = {loopify : loopify}
 
-  val default : t = {loopify = Auto}
+  (* Simplify's limits (docs/ir.md, The levels; ir-and-optimization D12
+     and D23): the most nodes of a function put where it is called
+     (inlineSize, twice that for one that makes functions and returns
+     them, four times for a member of a group called once), of a function
+     copied for its function arguments (specialiseSize), what a definition
+     may grow by inlining, in percent of its size (growth), the rounds over
+     a definition, and whether a join's tuple parameters are flattened
+     (flattenJoin). The level sets them (atLevel); a flag sets one in its
+     place, whatever the level. *)
+  type limits = {inlineSize : int, specialiseSize : int, growth : int, rounds : int, flattenJoin : bool}
+
+  (* each level's (the owner's rules of 2026-12-20, R38; docs/ir.md, The
+     optimisation levels): -O1, the baseline, two rounds and functions of
+     12 nodes, where the third round and a larger size cost a compile of
+     the compiler more than they save its run (E4, M2); -O2 the third
+     round and functions of 16 nodes, where 24 and 48 lost more of
+     MLton's programs at tier 2 than they gained (ir-and-optimization M2);
+     -O3 and above functions of 48 nodes, the one size above -O2's whose
+     set gained on MLton's programs taken together (by 0.6%, losing on
+     twelve of them), where a growth of 200% or a specialiseSize of 128
+     lost more (M2). -O0 runs no Simplify. *)
+  fun atLevel (level : int) : limits =
+    if level <= 1 then {inlineSize = 12, specialiseSize = 64, growth = 100, rounds = 2, flattenJoin = true}
+    else if level = 2 then {inlineSize = 16, specialiseSize = 64, growth = 100, rounds = 3, flattenJoin = true}
+    else {inlineSize = 48, specialiseSize = 64, growth = 100, rounds = 3, flattenJoin = true}
+
+  (* the settings: loopify, and each of Simplify's limits a flag set, NONE
+     where the level's holds *)
+  type t = {loopify : loopify, inlineSize : int option, specialiseSize : int option, growth : int option,
+            rounds : int option, flattenJoin : bool option}
+
+  val default : t = {loopify = Auto, inlineSize = NONE, specialiseSize = NONE, growth = NONE, rounds = NONE,
+                     flattenJoin = NONE}
   val current : t ref = ref default
   val () = CompilerState.cellRoot ("MidOptions.current", current)
+
+  (* Simplify's limits at the level, as the flags change them *)
+  fun limits (level : int) : limits =
+    let
+      val l = atLevel level
+      val {inlineSize, specialiseSize, growth, rounds, flattenJoin, ...} = !current
+    in
+      {inlineSize = getOpt (inlineSize, #inlineSize l), specialiseSize = getOpt (specialiseSize, #specialiseSize l),
+       growth = getOpt (growth, #growth l), rounds = getOpt (rounds, #rounds l),
+       flattenJoin = getOpt (flattenJoin, #flattenJoin l)}
+    end
 
   fun loopifyOf (s : string) : loopify option =
     case s of "off" => SOME Off | "auto" => SOME Auto | "on" => SOME On | _ => NONE
   fun loopifyName (m : loopify) : string =
     case m of Off => "off" | Auto => "auto" | On => "on"
+  fun onOff (s : string) : bool option = case s of "on" => SOME true | "off" => SOME false | _ => NONE
+  fun onOffName (b : bool) : string = if b then "on" else "off"
+  (* a count a flag gives: digits, from lo, at most a million, so that no
+     limit Simplify multiplies overflows a 31-bit int (R41) *)
+  fun countOf (lo : int) (s : string) : int option =
+    if size s = 0 orelse size s > 7 orelse not (CharVector.all Char.isDigit s) then NONE
+    else
+      case Int.fromString s of
+        SOME n => if n >= lo andalso n <= 1000000 then SOME n else NONE
+      | NONE => NONE
 
   (* What option made of an argument: one of this record's, set; one of
      this record's with a value it refuses, and the message; or another *)
   datatype taken = Set | Refused of string | Other
 
+  (* the record with one field set *)
+  fun setLoopify (m : loopify) : unit =
+    let val {inlineSize, specialiseSize, growth, rounds, flattenJoin, ...} = !current
+    in current := {loopify = m, inlineSize = inlineSize, specialiseSize = specialiseSize, growth = growth,
+                   rounds = rounds, flattenJoin = flattenJoin} end
+  fun setInlineSize (n : int) : unit =
+    let val {loopify, specialiseSize, growth, rounds, flattenJoin, ...} = !current
+    in current := {loopify = loopify, inlineSize = SOME n, specialiseSize = specialiseSize, growth = growth,
+                   rounds = rounds, flattenJoin = flattenJoin} end
+  fun setSpecialiseSize (n : int) : unit =
+    let val {loopify, inlineSize, growth, rounds, flattenJoin, ...} = !current
+    in current := {loopify = loopify, inlineSize = inlineSize, specialiseSize = SOME n, growth = growth,
+                   rounds = rounds, flattenJoin = flattenJoin} end
+  fun setGrowth (n : int) : unit =
+    let val {loopify, inlineSize, specialiseSize, rounds, flattenJoin, ...} = !current
+    in current := {loopify = loopify, inlineSize = inlineSize, specialiseSize = specialiseSize, growth = SOME n,
+                   rounds = rounds, flattenJoin = flattenJoin} end
+  fun setRounds (n : int) : unit =
+    let val {loopify, inlineSize, specialiseSize, growth, flattenJoin, ...} = !current
+    in current := {loopify = loopify, inlineSize = inlineSize, specialiseSize = specialiseSize, growth = growth,
+                   rounds = SOME n, flattenJoin = flattenJoin} end
+  fun setFlattenJoin (b : bool) : unit =
+    let val {loopify, inlineSize, specialiseSize, growth, rounds, ...} = !current
+    in current := {loopify = loopify, inlineSize = inlineSize, specialiseSize = specialiseSize, growth = growth,
+                   rounds = rounds, flattenJoin = SOME b} end
+
   fun option (arg : string) : taken =
-    if String.isPrefix "--loopify=" arg then
-      let val v = String.extract (arg, size "--loopify=", NONE)
-      in
-        case loopifyOf v of
-          SOME m => (current := {loopify = m}; Set)
-        | NONE => Refused ("--loopify requires off, auto or on, not " ^ v)
-      end
-    else Other
+    let
+      fun valueOf flag = if String.isPrefix (flag ^ "=") arg then SOME (String.extract (arg, size flag + 1, NONE)) else NONE
+      fun count (flag, lo, set) v =
+        case countOf lo v of
+          SOME n => (set n; Set)
+        | NONE => Refused (flag ^ " requires a number from " ^ Int.toString lo ^ " to 1000000, not " ^ v)
+    in
+      case valueOf "--loopify" of
+        SOME v => (case loopifyOf v of
+                     SOME m => (setLoopify m; Set)
+                   | NONE => Refused ("--loopify requires off, auto or on, not " ^ v))
+      | NONE =>
+      case valueOf "--inline-size" of
+        SOME v => count ("--inline-size", 0, setInlineSize) v
+      | NONE =>
+      case valueOf "--specialise-size" of
+        SOME v => count ("--specialise-size", 0, setSpecialiseSize) v
+      | NONE =>
+      case valueOf "--growth" of
+        SOME v => count ("--growth", 0, setGrowth) v
+      | NONE =>
+      case valueOf "--rounds" of
+        SOME v => count ("--rounds", 1, setRounds) v
+      | NONE =>
+      case valueOf "--flatten-join" of
+        SOME v => (case onOff v of
+                     SOME b => (setFlattenJoin b; Set)
+                   | NONE => Refused ("--flatten-join requires on or off, not " ^ v))
+      | NONE => Other
+    end
 
   (* each flag and what it does *)
   val flags : (string * string) list =
     [("--loopify=M",
       "a function that calls itself only in tail position, called once, put at \
       \its call as a loop, from -O1 on a whole program: auto, where it pays at \
-      \tier 2 (the default); on, wherever it may be; off, nowhere")]
+      \tier 2 (the default); on, wherever it may be; off, nowhere"),
+     ("--inline-size=N",
+      "put a function of at most N nodes where it is called (twice that for \
+      \one that returns functions); the level's by default: 12 at -O1, 16 at \
+      \-O2, 48 from -O3"),
+     ("--specialise-size=N",
+      "copy a function of at most N nodes for the functions given it; the \
+      \level's by default: 64"),
+     ("--growth=P",
+      "let inlining grow a definition by P percent of its size; the level's \
+      \by default: 100"),
+     ("--rounds=N",
+      "simplify each definition at most N times; the level's by default: 2 \
+      \at -O1, 3 from -O2"),
+     ("--flatten-join=on|off",
+      "pass the fields of a tuple given a join point instead of the tuple: on \
+      \at every level by default")]
 
   (* the lines of help, each flag at two spaces and what it does from
      column `column` on, in lines of at most 80 columns, as the front end's
@@ -101,6 +217,13 @@ struct
   (* what the store's keys hold of the record: each field that is not its
      default, so that a store made before this record keeps its entries *)
   fun settings () : (string * string) list =
-    let val {loopify} = !current
-    in if loopify = #loopify default then [] else [("loopify", loopifyName loopify)] end
+    let
+      val {loopify, inlineSize, specialiseSize, growth, rounds, flattenJoin} = !current
+      fun count (key, v) = case v of SOME n => [(key, Int.toString n)] | NONE => []
+    in
+      (if loopify = #loopify default then [] else [("loopify", loopifyName loopify)])
+      @ count ("inline-size", inlineSize) @ count ("specialise-size", specialiseSize) @ count ("growth", growth)
+      @ count ("rounds", rounds)
+      @ (case flattenJoin of SOME b => [("flatten-join", onOffName b)] | NONE => [])
+    end
 end

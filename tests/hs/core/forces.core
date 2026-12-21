@@ -1,4 +1,4 @@
-; forces: 5
+; forces: 5 -O0
 ; Each force of Core is one thunk_force node in Mid (the roadmap's M10):
 ; the dump of Core to Mid holds five, one for each force here, and no
 ; more, for a value a let binds, a field read and a suspension passed on

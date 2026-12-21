@@ -69,9 +69,14 @@ struct
 
   (* What a stage from Mid on does inside it, by the names --passes and the
      levels go by, with the level each runs from: no stages of their own
-     (docs/ir.md, The pipeline) *)
+     (docs/ir.md, The pipeline). The levels are the owner's of 2026-12-20
+     (ir-and-optimization D23, R38): `equality` from -O1, where tier 2 ran
+     life 34.8% and boyer 13.8% fewer instructions with it; `once`
+     (inline-once) and `results` from -O2, where each costs more than it
+     saves of a compile of the compiler, which -O1 builds (E4) *)
   val parts : (string * string * int) list =
-    [("simplify", "inline", 1), ("simplify", "specialise", 1), ("simplify", "equality", 2), ("lower", "results", 1)]
+    [("simplify", "inline", 1), ("simplify", "specialise", 1), ("simplify", "equality", 1), ("simplify", "once", 2),
+     ("lower", "results", 2)]
   fun partEnabled (name : string) : bool =
     case List.find (fn (_, n, _) => n = name) parts of
       SOME (_, _, from) => Pass.enabled (name, from)
@@ -82,7 +87,7 @@ struct
      that no pass reads a global of a front end's *)
   fun simplifyOptions () : Simplify.options =
     {inline = partEnabled "inline", specialise = partEnabled "specialise", equality = partEnabled "equality",
-     loopify = #loopify (!MidOptions.current)}
+     once = partEnabled "once", loopify = #loopify (!MidOptions.current), limits = MidOptions.limits (!Pass.level)}
   (* results' values go through the VM's return area on the register
      target (Results.areaOn; mid-proposals M6); a setting of MidOptions for
      Lower would come in here *)

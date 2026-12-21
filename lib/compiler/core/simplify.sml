@@ -383,11 +383,17 @@ struct
      met (keepFun) *)
   val inlining = ref false
   val () = CompilerState.cellRoot ("Simplify.inlining", inlining)
+  (* whether a join's tuple parameters are flattened (flattenJoin, below):
+     the level's (MidOptions.limits; --flatten-join), set by program *)
+  val flattening = ref true
+  val () = CompilerState.cellRoot ("Simplify.flattening", flattening)
 
   (* ---- equality functions (performance M5, D7 C) ---- *)
 
-  (* The optional pass `equality`, from -O2 (D7 C, an opt-in by the owner's
-     decision of 2026-10-12): `=` of a datatype at a type with no type
+  (* The optional pass `equality`, from -O1 (ir-and-optimization D23, the
+     owner's of 2026-12-20: -O2's before, by the owner's decision of
+     2026-10-12, D7 C; tier 2 ran life 34.8% and boyer 13.8% fewer
+     instructions with it, E4): `=` of a datatype at a type with no type
      variable, or of a tuple of such parts, is a call of a function made for
      that type, as MLton's poly-equal pass makes them: identity first, in a
      wrapper small enough to be put where it is called, then in a worker the
@@ -857,8 +863,10 @@ struct
      nothing: the budget grows by it, and the function goes from once, so
      that it is put in one place only (a copy of the call, made before,
      stays a call; what is left of the function Shake removes). The
-     position a call is at is here. *)
-  val inlineSize = 12
+     position a call is at is here. The size is the level's
+     (MidOptions.limits; --inline-size), set by program. *)
+  val inlineSize = ref 12
+  val () = CompilerState.cellRoot ("Simplify.inlineSize", inlineSize)
   (* A function that makes functions and returns them, alone or in a
      tuple -- a record of closures made at each call, as MLton's peek's
      addPeek makes them -- may be twice as big: put where it is called, the
@@ -868,8 +876,8 @@ struct
     let fun isFun t = case Ty.view t of Ty.Arrow _ => true | _ => false
     in
       case Ty.view (#result f) of
-        Ty.Tuple ts => if List.exists isFun ts then 2 * inlineSize else inlineSize
-      | _ => if isFun (#result f) then 2 * inlineSize else inlineSize
+        Ty.Tuple ts => if List.exists isFun ts then 2 * !inlineSize else !inlineSize
+      | _ => if isFun (#result f) then 2 * !inlineSize else !inlineSize
     end
   val knownConSize = 16
   (* Whether e always raises: a call of a function that does is on the way
@@ -1041,7 +1049,10 @@ struct
   val () = CompilerState.cellRoot ("Simplify.copies", copies)
   val pendingCopies : fundef list ref = ref []
   val () = CompilerState.cellRoot ("Simplify.pendingCopies", pendingCopies)
-  val specialiseSize = 64
+  (* the most nodes of a function copied, the level's (MidOptions.limits;
+     --specialise-size), set by program *)
+  val specialiseSize = ref 64
+  val () = CompilerState.cellRoot ("Simplify.specialiseSize", specialiseSize)
 
   (* The places of f's static parameters of function type: none where f
      does not call itself. *)
@@ -2085,7 +2096,7 @@ struct
          (M12) *)
       val () =
         if !inlining then
-          List.app (fn f => if sizeAtMost (#body f, inlineSize) andalso not (usesItself f) andalso not (raises (#body f))
+          List.app (fn f => if sizeAtMost (#body f, !inlineSize) andalso not (usesItself f) andalso not (raises (#body f))
                             then StampTable.insert (!inlinable, #name f, f) else ()) fs
         else ()
     in
@@ -2323,8 +2334,11 @@ struct
      fields are its parameters instead, a jump gives the tuple's parts, or
      the fields of what it gives, and the tuple, used no more, goes. One
      rewrite, since the body's fields and the jumps' arguments change
-     together. What this makes is added to the round's census. *)
+     together. What this makes is added to the round's census. Where the
+     level or --flatten-join=off says (flattening, set by program), none. *)
   and flattenJoin (c : census, j : label, ps : (var * Ty.ty) list, jbody : exp, scope : exp) : exp option =
+    if not (!flattening) then NONE
+    else
     let
       (* the tuples made in scope, by their variables *)
       val made : atom list StampTable.table = StampTable.table 16
@@ -2553,8 +2567,9 @@ struct
         | Return _ => NONE
     in go scope end
 
-  (* The rounds over an expression of the top level: three at most, and
-     none after one that rewrote nothing. *)
+  (* The rounds over an expression of the top level: as many as the level
+     says at most (MidOptions.limits; --rounds), and none after one that
+     rewrote nothing. *)
   fun rounds (n : int, e : exp) : exp =
     if n = 0 then e
     else
@@ -2745,7 +2760,7 @@ struct
      1.6% more instructions at tier 2, MLton's programs the same
      (ir-and-optimization M1, variant b). One walk of the group's bodies,
      which ToMid may make large. *)
-  val groupOnceSize = 4 * inlineSize
+  fun groupOnceSize () = 4 * !inlineSize
   fun groupOnce (calledOnce : var -> bool) (fs : fundef list) : fundef list =
     if not (List.exists (fn f => calledOnce (#name f)) fs) then []
     else
@@ -2767,18 +2782,29 @@ struct
       in
         List.filter (fn f => calledOnce (#name f) andalso not (member itself (#name f)) andalso not (functorFun f)
                              andalso (not (member namedBy (#name f)) orelse not (member namesOther (#name f)))
-                             andalso size (#body f) <= groupOnceSize) fs
+                             andalso size (#body f) <= groupOnceSize ()) fs
       end
 
   (* What simplify does besides shrinking, which its caller says
-     (MidPipeline.simplifyOptions): each is woven into its rounds. loopify
-     is rule A's mode (MidOptions, docs/ir.md): Off takes no loop, Auto
-     those its guards let by, On every one its shape allows. *)
-  type options = {inline : bool, specialise : bool, equality : bool, loopify : MidOptions.loopify}
+     (MidPipeline.simplifyOptions): each is woven into its rounds. once is
+     inline-once, a function called once put where it is called whatever
+     its size, on a whole program (the part `once`, from -O2: E4 found it
+     costing the compiler's compile 8.4 times what it saved its run).
+     loopify is rule A's mode (MidOptions, docs/ir.md): Off takes no loop,
+     Auto those its guards let by, On every one its shape allows. limits
+     are the level's sizes, growth, rounds and flattenJoin
+     (MidOptions.limits). *)
+  type options = {inline : bool, specialise : bool, equality : bool, once : bool, loopify : MidOptions.loopify,
+                  limits : MidOptions.limits}
 
-  fun program ({inline, specialise, equality, loopify} : options) (p : program) : program =
+  fun program ({inline, specialise, equality, once = onceOn, loopify, limits} : options) (p : program) : program =
     let
       val () = inlining := inline
+      val {inlineSize = size0, specialiseSize = size1, growth, rounds = roundsN, flattenJoin = flatten} = limits
+      val () = (inlineSize := size0; specialiseSize := size1; flattening := flatten)
+      (* what a definition of n nodes may grow by inlining: growth percent
+         of n, and 32 more, without a product a 31-bit int could not hold *)
+      fun budgetOf n = (n div 100) * growth + ((n mod 100) * growth) div 100 + 32
       (* loops (rule A, above), where the whole program is here (mid-proposals
          M5), unless --loopify=off *)
       val loopifying = inline andalso !Pass.whole andalso loopify <> MidOptions.Off
@@ -2864,11 +2890,12 @@ struct
           let val sites = if loopifying then callSites p else (StampTable.table 1, StampTable.table 1)
           in
             List.app (fn Funs [f] =>
-                           if calledOnce (#name f) andalso not (names (#name f, #body f)) andalso not (functorFun f)
+                           if onceOn andalso calledOnce (#name f) andalso not (names (#name f, #body f)) andalso not (functorFun f)
                            then StampTable.insert (!once, #name f, SOME f)
                            else if loopifying andalso not (functorFun f) then ignore (loopCandidate (uses, sites) f)
                            else ()
-                       | Funs fs => List.app (fn f => StampTable.insert (!once, #name f, SOME f)) (groupOnce calledOnce fs)
+                       | Funs fs => if onceOn then List.app (fn f => StampTable.insert (!once, #name f, SOME f)) (groupOnce calledOnce fs)
+                                    else ()
                        | _ => ()) p
           end
       val () = equalities := equality
@@ -2882,15 +2909,16 @@ struct
       val () = globalFuns := StampTable.table 1024
       val () = exnGlobals := exnGlobalsOf p
       val () = List.app (fn Funs fs => List.app (fn f => StampTable.insert (!globalFuns, #name f, ())) fs | _ => ()) p
-      (* each definition may grow by about its size by inlining: twice that
-         runs the compiler no faster, in more code *)
-      fun simplify e = (budget := size e + 32; here := (Source.noSpan, []); inHandler := 0; rounds (3, e))
+      (* each definition may grow by inlining by the level's part of its
+         size (growth): at -O1 about its size, since twice that ran the
+         compiler no faster, in more code *)
+      fun simplify e = (budget := budgetOf (size e); here := (Source.noSpan, []); inHandler := 0; rounds (roundsN, e))
       (* a definition's value is made with a continuation (Lower), not
          returned: a call in its tail is none, and a function put there keeps
          the frame of the code around it, as at -O0 (a copy's declarations
          are definitions; check-levels) *)
       fun simplifyDef e =
-        (roundParams := []; budget := size e + 32; here := (Source.noSpan, []); inHandler := 1; rounds (3, e))
+        (roundParams := []; budget := budgetOf (size e); here := (Source.noSpan, []); inHandler := 1; rounds (roundsN, e))
       (* a function is put where it is called as it is simplified, where it
          still may be, and specialised as it is, where it may be *)
       fun fundef ({name, label, tyvars, params, result, body} : fundef) =
@@ -2919,7 +2947,7 @@ struct
              andalso (isSome (StampTable.find (!inlinable, name)) orelse not (raises (#body f')))
              andalso not (functorFun f')
           then StampTable.insert (!inlinable, name, f') else ();
-          if specialise andalso size (#body f') <= specialiseSize then
+          if specialise andalso size (#body f') <= !specialiseSize then
             (case staticParams f' of
                [] => ()
              | is => StampTable.insert (!specialisable, name, (f', is, names (name, #body f'))))
@@ -2943,7 +2971,7 @@ struct
          later definition may call too, keeps its definition, where shake
          takes it if none does. *)
       fun copiesOnce (d, fs) =
-        if not inline orelse not (!Pass.whole) then ()
+        if not inline orelse not onceOn orelse not (!Pass.whole) then ()
         else
           let val uses = globalUses [d, Funs fs]
           in List.app (fn f => StampTable.insert (!once, #name f, SOME f))

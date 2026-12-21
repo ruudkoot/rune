@@ -149,6 +149,8 @@ struct
           "-O0" => (Pass.level := 0; Handled rest)
         | "-O1" => (Pass.level := 1; Handled rest)
         | "-O2" => (Pass.level := 2; Handled rest)
+        | "-O3" => (Pass.level := 3; Handled rest)
+        | "-O4" => (Pass.level := 4; Handled rest)
         | "--lint" => (Pass.lintGiven := SOME 2; Handled rest)
         | "--pass-stats" => (Pass.stats := true; Handled rest)
         | "--pass-stats=count" => (Pass.stats := true; Pass.counting := true; Handled rest)
@@ -336,7 +338,8 @@ sig
   (* `setTargetOpcodes target` configures `Code.opcodeNames` for `"registers"` or `"stack"`. *)
   val setTargetOpcodes : string -> unit
 
-  (* `isDefaultCodeSettings ()` reports whether `-O1`, unlimited fuel, all passes, and 63-bit ints are active. *)
+  (* `isDefaultCodeSettings ()` reports whether `-O1`, unlimited fuel, all passes, 63-bit ints and the
+     optional optimisations' default settings (`MidOptions`: no `--inline-size` or the like) are active. *)
   val isDefaultCodeSettings : unit -> bool
 
   (* `readBytes path` reads all binary bytes from `path`, closing the stream on exception. *)
@@ -518,6 +521,7 @@ struct
     andalso not (Option.isSome (!Pass.fuel))
     andalso not (Option.isSome (!Pass.only))
     andalso !Target.intBits = 63
+    andalso null (MidOptions.settings ())
 
   fun readBytes (path : string) : string =
     let val inp = BinIO.openIn path in

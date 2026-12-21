@@ -24,12 +24,15 @@ ones still to come, is [plans/middle-end.md](plans/middle-end.md).
 | `registers` | `Low` | instruction lists of the register bytecode (`lib/compiler/backend/regs.sml`), the default target | `RegVerify` |
 | `emit` | instruction lists | the `.rbc` (`lib/compiler/backend/emit.sml`) | |
 
-`-O0` is the same stages with no optional pass but `shake` (what nothing
-reaches costs `Lower` and the target more than finding it costs `shake`:
-`tests/perf` compiled 24.4% dearer at `-O0` without it than at `-O1`,
-ir-and-optimization E4); `-O0` and `-O2` must give
-programs that print and exit the same, traces included (`make
-check-levels`). The first code generator, of `Lambda`, was `-O0` and the
+`-O0` is the same stages with no optional pass but `trees` and `shake`,
+which make the compile cheaper as well as the code faster (what nothing
+reaches costs `Lower` and the target more than finding it costs `shake`,
+and a decision tree costs `translate` less than the rules tried in turn
+cost the passes after it: alone at `-O0` they cut the bootstrap's compile
+by 1.3% and 0.7%, and `tests/perf`'s by 21.4% and 4.3%,
+ir-and-optimization E4); every level must give
+programs that print and exit as `-O0`'s do, traces included (`make
+check-levels`; *The optimisation levels*, below). The first code generator, of `Lambda`, was `-O0` and the
 reference the new back end was compared with until M10 (decision D10 of
 the plan).
 
@@ -42,9 +45,11 @@ is how `translate` compiles a match (see *Matches*), then `expand` (under
 `workers`, `simplify` and `refs`, in that order, and `shake` again where `simplify`
 inlined (see *The optimisations of Mid*); `inline` and `specialise` are
 what `simplify` does besides shrinking, each of which may be left out, as
-is `equality`, which only `-O2` runs; and `results` is what `lower` does
-of results in globals (see *Low*). These five are the parts of stages
-(`MidPipeline.parts`, `Pipeline.parts`), which have no stage of their own.
+are `equality` and `once`, its inlining of a function called once
+whatever its size, which runs from `-O2`; and `results` is what `lower`
+does of results in globals (see *Low*), from `-O2`. These six are the
+parts of stages (`MidPipeline.parts`, `Pipeline.parts`), which have no
+stage of their own.
 
 The passes on Mid are a list, which is data: a pass is a record `{name,
 from, gate, run}` -- its name, the level it runs from, what else must hold
@@ -68,9 +73,10 @@ list in another order is a compiler no test has seen.
 
 | Option | What it does |
 |---|---|
-| `-O0`, `-O1`, `-O2` | the level; `-O1` when none is given; `-O2` adds `equality` (see *The optimisations of Mid*) |
+| `-O0` to `-O4` | the level (*The optimisation levels*, below); `-O1` when none is given |
 | `--passes=P,...` | run these optional passes, whatever the level (none, given none); a name that is not an optional pass's, of the pass list or a stage's part (`Pipeline.optionalNames`), is refused |
 | `--loopify=MODE` | where `simplify` puts a function that calls itself only in tail position, called once, at its call as a loop (rule A): `auto` (the default) where its guards say it pays, `on` wherever its shape allows, `off` nowhere; a setting of the optional optimisations, which every front end takes (*The optional optimisations' settings*, below) |
+| `--inline-size=N`, `--specialise-size=N`, `--growth=P`, `--rounds=N`, `--flatten-join=on\|off` | `simplify`'s limits, which the level sets (*The optimisation levels*, below), each set by its flag whatever the level: settings of the optional optimisations (*The optional optimisations' settings*, below) |
 | `--dump-before=P`, `--dump-after=P` | print what the pass `P` is given or makes (`all`: every pass); `--dump-lambda` and `--dump-code` are `--dump-after=translate` and `--dump-after=registers` (`stack` with `--target=stack`); a name that is no stage's is refused |
 | `--lint`, `--lint=LEVEL` | check what the passes make, at the level given (*Levels*, below; a bare `--lint` is 2, every pass), and stop with `Error.Bug`, which names the check, at the first breach; `RUNE_LINT=LEVEL` does the same where no flag reaches (the REPL, the compiler library), and every test sets `RUNE_LINT=2` ([testing.md](testing.md), *Running the tests*). A check changes nothing of what the compiler makes, the same bytes at every level, units and their bases too (`make check-levels`), and moves none of its counters of names -- stamps, type names, functions, labels -- which `Pass.checkAt` holds every check to, since one that took fresh names hid a bug it should have caught |
 | `--fuel=N` | make no more than `N` rewrites: a pass that rewrites asks `Pass.spend` before each |
@@ -84,6 +90,116 @@ list in another order is a compiler no test has seen.
 | `--read-mid FILE` | read a Mid program in the text a dump prints, and make and check it as the pass `mid` would; with `-o`, make its code too, as a whole program's: the passes on Mid, `Lower` and the target, as from `Lambda` |
 | `--mid-roundtrip` | check that Mid printed with its positions, read and printed again is the same, after `mid` (the check `mid-roundtrip`); what it reads is numbered by counters of its own, so that a unit's basis is what it is without it |
 | `--functor-budget=N` | the Mid nodes `expand` may copy for a top-level application and those in its copies (1000000 by default; 0 copies none) |
+
+### The optimisation levels
+
+A level is a rule for the passes it adds and a budget against `-O1`'s
+compile of the same input, its whole compile time and its code (the
+owner's rules, ir-and-optimization D23 and R38). The passes of a level are
+judged together, as a set, by what the set gains in tier 2's instructions
+(`runevm --jit=all --jit-tier=2` under `perf stat -e instructions:u`,
+which counts the collector's work, where the VM's count does not) on the
+compiler compiling itself, MLton's benchmarks and `tests/perf`, so that
+no one program's loss keeps a pass out; the programs that lose are named
+below. `Pass.level`'s comment (`lib/compiler/util/pass.sml`) says the
+same.
+
+| Level | What it is | A pass is there if | Compile time, against `-O1` | Code, against `-O1` |
+|---|---|---|---|---|
+| `-O0` | the fastest compile | it makes the compile faster than `-O1`'s | less | -- |
+| `-O1` | the baseline and the default, which Rune builds itself with | it is cheap for a high gain; never judged against `-O0` | 1 | 1 |
+| `-O2` | more for the run | it adds to the gain of `-O2`'s set | at most 4 times | at most 2 times |
+| `-O3` | more still | it adds to the gain of `-O3`'s set | at most 16 times | at most 4 times |
+| `-O4` | past `-O3`'s budget, or experimental; today `-O3` | -- | -- | -- |
+
+What each runs (`Pipeline.parts`, `MidPipeline.parts` and
+`standardPasses`, and `MidOptions.atLevel` for `simplify`'s limits);
+`--passes` and the flags of *The optional optimisations' settings* say
+otherwise:
+
+| Level | The optional passes and parts | `simplify`'s limits: `inlineSize`, `specialiseSize`, `growth`, `rounds`, `flattenJoin` |
+|---|---|---|
+| `-O0` | `trees`, `shake` (a whole program) | -- (no `simplify`) |
+| `-O1` | those, `expand`, `lift` (twice), `workers`, `simplify` with `inline`, `specialise` and `equality`, `refs`, `uncurry`, and `shake` again | 12, 64, 100%, 2, on |
+| `-O2` | those, `once` and `results` | 16, 64, 100%, 3, on |
+| `-O3`, `-O4` | those of `-O2` | 48, 64, 100%, 3, on |
+
+What they cost and gain, measured as the milestone landed
+(ir-and-optimization M2; the compiler built at each level compiling
+itself, whole; MLton's 37 benchmarks and `tests/perf`'s 15 programs, the
+geometric mean of each program against the level below; counted):
+
+| Level, against the level below | The compiler's compile of itself | Its code | It, compiling itself: tier 2 | MLton's: compile, code, tier 2 | `tests/perf`: compile, tier 2 |
+|---|---:|---:|---:|---|---|
+| `-O0` against `-O1` | 0.66 | 0.78 | 1.57 | 0.97, 2.13, 2.23 | 0.99, 2.01 |
+| `-O2` against `-O1` | 1.09 | 1.08 | 1.06 | 1.03, 0.96, 0.97 | 1.01, 0.96 |
+| `-O3` against `-O2` | 1.17 | 1.38 | 1.02 | 1.05, 1.23, 0.99 | 1.01, 1.03 |
+
+The placement, by E4's measurements and the milestone's:
+
+* `-O0` runs `trees` and `shake`, each of which makes the compile cheaper
+  as well as the code faster. It compiles faster than `-O1` on the
+  compiler (0.66), on MLton's benchmarks taken together (0.94 of the sum)
+  and on `tests/perf` (0.99), but not on every small program: where the
+  Basis is most of what is compiled, `Lower` and the target see twice the
+  code that `simplify` leaves at `-O1`, and ten of MLton's 37 programs
+  (`mandelbrot` the most, 1.7%) and `dispatch_wide` (0.3%) compile a
+  little dearer at `-O0`.
+* `-O1` leaves out what costs a compile of the compiler more than it
+  saves the compiler's run: Simplify's third round (1.7% of the compile;
+  the compiler so made ran 2.7% more instructions at tier 2 with it),
+  inline-once (3.0%; 6.4% more) and `results` (0.7%; 2.3% more); and it
+  takes `equality` from `-O2` (0.5% of the compile, and 1.1% of the code;
+  tier 2 ran `life` 37.5% and `boyer` 14.7% fewer instructions with it,
+  the compiler 0.2%). A second `simplify` after `equality` was measured
+  and left out: `life` 9.6% fewer instructions at tier 2, MLton's 0.9% in
+  the geometric mean, for 6.3% more of the compiler's compile and 2.8%
+  more of its run. Against `-O1` before it, the compiler compiles itself
+  in 4.0% fewer instructions and runs 5.8% fewer at tier 2; the programs
+  that lose most are those the parts now at `-O2` served: `peek` (1.28 GB
+  allocated without `once` and `results`; 30% more at tier 2),
+  `psdes-random` (44%), `zebra` (51%), the dispatch programs of
+  `tests/perf` (up to 17%).
+* `-O2` adds the third round, inline-once and `results` with no rule but
+  the whole program (the rule's variants were measured: on only for a
+  function whose results every call takes apart, the same on the
+  compiler, 0.4% better on `barnes-hut` and 4.6% worse on `raytrace`;
+  only on programs over a size, never better than everywhere, since no
+  program gained by over 0.1% without it), and functions of 16 nodes
+  inlined: 24 and
+  48 gave more of MLton's programs a larger run at tier 2 than a smaller
+  one (8 and 12 programs over 1% worse, 5 and 8 better), `tests/perf`
+  3.4% and 2.8%, the compiler 0.4% and 1.9%, for 14% and 23% more code.
+  It gains on 14 of MLton's programs by over 1% and 12 of `tests/perf`'s;
+  it loses on `knuth-bendix` (2.6%) and on the compiler compiling itself
+  (6.1%).
+* `-O3` inlines functions of 48 nodes. Of the limits above `-O2`'s
+  measured (sizes of 24 and 48, and with each a growth of 200% and a
+  `specialiseSize` of 128), none gains at tier 2 on almost every program:
+  48 is the one whose set gains on MLton's programs taken together (0.6%
+  in the geometric mean; `tsp` 27.7%, `matrix-multiply` 23.3%, `raytrace`
+  19.1%, `ray` 11.6%, `knuth-bendix` 10.9% and `tensor` 9.7% fewer
+  instructions), and it loses on twelve of them (`fxp` 27.3%, `pidigits`
+  19.9%, `lexgen` 18.4%, `simple` 15.4%, `vliw` 6.6%, `nucleic` 3.0%,
+  `barnes-hut` 2.0%, and five by 1% to 1.7%), on `zebra` (55%), on
+  `tests/perf` (2.8%: `dispatch_wide` 43.6%, `intinf_fact` 14.9%) and on
+  the compiler (1.9%), well within its budget: 1.28 times `-O1`'s compile
+  of the compiler and 1.49 times its code. A growth of 200% lost the
+  compiler 5.1% more and MLton's 0.2%. The passes of the milestones after
+  this one are to fill it (D23).
+
+Where a level gains in the VM's count and loses at tier 2, the
+collector is most of the difference: inlining leaves more of the heap
+live at a collection (the compiler with inline-once spent 8.3% of its run
+in `mark_obj` without and 11.1% with it; `lexgen` at an inline size of
+24 kept 2.05 MB live at most against 1.24 MB at 16, in the interpreter
+as at tier 2).
+
+rhc's levels are its own over the same table (*Above Mid: rhc's Core
+simplifier*, [rhc.md](rhc.md)): `-O0` runs no Core pass, the Report's
+translation, the level of conformance; `-O1`, its default, runs
+`core-simplify` and `core-specialise` and Mid's `-O1`; `-O2` the rest of
+the Core passes and Sestoft's trees.
 
 ### The optional optimisations' settings
 
@@ -108,11 +224,21 @@ A new optional optimisation's setting goes in this record: a field, its
 default, its parser and its printer, its flag in `option`, its lines in
 `flags`, and its key in `settings`. `flag-all`
 (`tests/runner/cacheflags.sml`) reads the flags out of `settings.sml` and
-wants a row for each.
+wants a row for each. `simplify`'s limits are fields of it too, each
+`NONE` by default, where the level's holds (`MidOptions.atLevel`, *The
+optimisation levels*): `MidOptions.limits LEVEL` is what `simplify` is
+given, the level's with what the flags set. A flag's number is from 0 (1
+for `--rounds`) to 1000000, so that no limit `simplify` multiplies
+overflows a 31-bit `int`.
 
 | Field | Flag | Where it takes effect |
 |---|---|---|
 | `loopify` | `--loopify=off\|auto\|on`, `auto` by default | `simplify`'s rule A (`inline`, *The optimisations of Mid*), where `inline` runs (from `-O1`) on a whole program. `off`: no loop is put at its call. `auto`: where all seven guards let it, rule A as it landed (mid-proposals M5). `on`: wherever its shape allows -- a function of the top level, called once from outside itself, each of whose uses of itself is a saturated call in tail position at no handler's depth -- keeping one guard, a static parameter of function type (`static-left`), which is no measure of what pays but leaves the loop to `specialise`: without it MLton's `peek` would allocate 1.28 GB, not 1,128 bytes. `on` drops `refs-left`, `small-left`, `top-left`, `sum-left`, `real-left` and `homes-left`; it is a setting to measure by. `--pass-stats=loopify` counts at `auto` and `on` as before (at `on` only `static-left` of the guards), and prints nothing at `off` |
+| `inlineSize` | `--inline-size=N`, the level's by default | the most nodes of a function of the top level that `inline` puts where it is called, twice that for one that makes functions and returns them, four times that for a member of a group called once (`inline`, *The optimisations of Mid*); 0 puts none there but those called once |
+| `specialiseSize` | `--specialise-size=N`, the level's by default | the most nodes of a function that `specialise` copies for the functions it is given |
+| `growth` | `--growth=P`, the level's by default | what inlining may add to a definition, in percent of its size, and 32 nodes more |
+| `rounds` | `--rounds=N`, the level's by default | the rounds of `simplify` over a definition at most, from 1 |
+| `flattenJoin` | `--flatten-join=on\|off`, the level's by default | whether `simplify` gives a join point the fields of a tuple it is given in place of the tuple (*The optimisations of Mid*) |
 
 A setting that acts on a whole program acts where a front end compiles
 one: Rune without `--units`, `rhc`'s link, and `rprolog --standalone`;
@@ -1229,11 +1355,11 @@ inlined function frames agree across optimization levels.
 
 `MatchComp` compiles a match two ways:
 
-* **Rule by rule** (at `-O0`, for a match of one rule, and where a tree
-  would grow too big): each rule's tests in turn, each rule the scope of a
+* **Rule by rule** (where `--passes` leaves `trees` out, for a match of
+  one rule, and where a tree would grow too big): each rule's tests in turn, each rule the scope of a
   join point without parameters that is the next rule, which a failing
   test jumps to.
-* **As a decision tree** (the optional pass `trees`, from `-O1`, after
+* **As a decision tree** (the optional pass `trees`, from `-O0`, after
   Maranget 2008): the rules are a matrix of patterns against the values in
   hand. The first row's first pattern that tests something picks the
   value to test; the rows are split by what the test finds -- by
@@ -1345,8 +1471,9 @@ does.
   bound to the parameter or to such a field is the same
   ([plans/performance.md](plans/performance.md), M8): a function of two
   vectors of three reals takes six reals.
-* **`simplify`** (shrinking, after Appel and Jim): three rounds over each
-  definition, each after a census of the uses of every variable and jumps
+* **`simplify`** (shrinking, after Appel and Jim): as many rounds over
+  each definition as the level says (`MidOptions.atLevel`: two at `-O1`,
+  three from `-O2`; `--rounds`), each after a census of the uses of every variable and jumps
   to every join point. A variable bound to an atom is the atom, unless it
   abstracts over type variables; a step nothing uses goes where it is
   removable; a field of a tuple, the argument or tag of a constructor made
@@ -1406,7 +1533,7 @@ does.
   is only keeps what could go. Stamps being unique, the census and what a
   round knows are tables (`IntTable`), which forget nothing, and a round
   that rewrites nothing is the last.
-* **`equality`** (in `simplify`, from `-O2`;
+* **`equality`** (in `simplify`, from `-O1`;
   [plans/performance.md](plans/performance.md), M5, D7 C): `=` of a
   datatype at a type with no type variable, or of a tuple of such parts, is
   a call of a function made for that type, as MLton's poly-equal pass makes
@@ -1446,17 +1573,20 @@ does.
   *Calls through a closure* of [bytecode.md](bytecode.md)
   (`tests/ir/uncurry.sml`, `tests/ir/uncurry-worker.mid`).
 * **`inline`** (in `simplify`, M10): a call of a function of the top level
-  of no more than 12 nodes that does not call itself, and does not always
-  raise -- a call on the way to an error costs nothing worth saving -- is
-  its body, copied at the types of the call, within a budget of growth of
-  each definition of about its own size; a function of the top level
-  named once, by a call, is put there whatever its size, and what is left
-  of it goes (`shake`, again). So is a member of a group named once, by a
-  call, of no more than 48 nodes, that does not name itself, where the
-  call is from outside the group or it names no other member
-  (ir-and-optimization M1, D12 B; `tests/ir/once-group.sml`), and so is a
-  copy `specialise` made, named so once, by a call from another copy made
-  with it: the lambda a function was copied for, called from the copy
+  of no more than the level's inline size (`inlineSize`: 12 nodes at
+  `-O1`, *The optimisation levels*) that does not call itself, and does
+  not always raise -- a call on the way to an error costs nothing worth
+  saving -- is its body, copied at the types of the call, within a budget
+  of growth of each definition of the level's part of its own size
+  (`growth`: about its own size at `-O1`). From `-O2`, inline-once (the
+  part `once`): a function of the top level named once, by a call, is put
+  there whatever its size, and what is left of it goes (`shake`, again).
+  So is a member of a group named once, by a call, of no more than four
+  times the inline size, that does not name itself, where the call is
+  from outside the group or it names no other member (ir-and-optimization
+  M1, D12 B; `tests/ir/once-group.sml`), and so is a copy `specialise`
+  made, named so once, by a call from another copy made with it: the
+  lambda a function was copied for, called from the copy
   (`psdes-random`'s round; `tests/ir/once-copy.sml`). A call whose value
   goes on becomes a join point for what follows, which the body's returns
   jump to. The body's positions gain a frame of the function (see
@@ -1469,7 +1599,7 @@ does.
   put where it is called too, whatever it was before (M8: a worker's body
   shrinks by the copies of its parameters).
   A function that makes functions and returns them, alone or in a tuple
-  -- a record of closures made at each call -- may be of 24 nodes (M8):
+  -- a record of closures made at each call -- may be of twice the inline size (M8):
   put where it is called, the functions it makes are known there. A local
   function
   small enough is put where it is called too, in the scope of its `Fun`,
@@ -1510,7 +1640,8 @@ does.
   keeps only that of a static parameter of function type, and `off` puts
   no loop anywhere (*The optional optimisations' settings*, above).
 * **`specialise`** (in `simplify`, M10): a function of the top level of no
-  more than 64 nodes that calls itself, each time passing some parameters
+  more than the level's nodes (`specialiseSize`: 64 at `-O1`, *The
+  optimisation levels*) that calls itself, each time passing some parameters
   of function type on unchanged, is copied for a call that gives those
   functions of the top level, at types with no type variable of a scheme:
   in the copy they are known, so their calls are known calls, or inlined
@@ -1615,7 +1746,7 @@ leaves implicit is explicit.
 * **Calls through a closure:** of one argument, `Call` (and `TailCall`); of
   several, `CallN` (and `TailCallN`), which test the closure's parameters
   (D15 C).
-* **Results in globals** (the optional pass `results`, from `-O1`, for the
+* **Results in globals** (the optional pass `results`, from `-O2`, for the
   whole program and not where the debugger reads it;
   [plans/performance.md](plans/performance.md), M8): a function of the top
   level never used as a value, each of whose returns is a tuple made there
@@ -1743,8 +1874,12 @@ makes it says:
   was pushed, and those into a loop's head that is no function's entry
   those from before it, where every jump back passes on the parameter as
   it is (a `JoinRec`'s; [plans/ir/mid-proposals.md](plans/ir/mid-proposals.md),
-  M4); a datatype whose layout a functor's argument gives is left
-  out.
+  M4), and a way out of a test on which the value tested has no tag
+  left being a way no value takes, into no block (what Simplify leaves
+  of an equality it inlines with a constructor, the constructor's
+  `ConTag` folded and the arms of the `Case` of the other value kept;
+  ir-and-optimization M2, `tests/ir/shapes-dead-way.mid`); a datatype
+  whose layout a functor's argument gives is left out.
 
 What it knows of the tags a value may have is a set -- of tags below 30,
 the bits of a word; else all of its datatype's but some, or some -- so
@@ -1884,7 +2019,13 @@ and a dataflow, one pass over each function:
   primitive's arguments and result are what its type says.
 * **Tags:** a register's constructor, where a constructor made or a tag
   tested says, and a `FIELD` or `DECON` of another tag is a breach; a tag
-  test whose answer is known leaves the other way untaken.
+  test whose answer is known leaves the other way untaken. A tag test is
+  `JUMPIFNOTTAG`, a `SWITCH`, or a `JUMPIF` or `JUMPIFNOT` of an `imm_eq`
+  of a register's tag (`CONTAG`) and a small int (`INT`) or a tag a fact
+  gives, the three made just before it: what an inlined function of `=`
+  (`simplify`'s `equality`) leaves where it is given a constructor, whose
+  arms of other tags take that constructor apart on a way no value takes
+  (ir-and-optimization M2, `tests/ir/shapes-dead-way.mid`).
 
 It checks `Regs` and `Link`, not that the code is safe for an untrusted
 `.rbc`: that is the VM's ([plans/correctness/vm-verifier.md](plans/correctness/vm-verifier.md)).
@@ -1905,7 +2046,7 @@ holds the link to refusing; a unit so made is not stored in the cache.
   the compiler must stop (`(* fail: MESSAGE *)`), for a program a lint must
   refuse, or that a program of Mid's text runs (`(* run: alone *)`, or
   `(* run: after FILE *)` read after another file of `tests/ir`): it is
-  compiled at `-O0`, `-O1` and `-O2` to both bytecodes and run, the register
+  compiled at `-O0`, `-O1`, `-O2` and `-O3` to both bytecodes and run, the register
   bytecode interpreted and at tier 2, each run printing what `NAME.expected`
   says and then `status N`, its exit status. The `hs-` programs are the
   haskell98 roadmap's E1: Haskell lowered to Mid by hand, over a runtime of
@@ -1914,7 +2055,8 @@ holds the link to refusing; a unit so made is not stored in the cache.
 * **`make check-levels`** (the oracle `levels` of `tests/runner/oracles.sml`): every program of
   `tests/lang` and `tests/perf` compiled to both bytecodes at `-O0` and at
   `-O2`, whole and whole of its units' Mid (`--units --whole`), and to the
-  register bytecode in units linked by `Link` (`--units`, its unit files
+  register bytecode at `-O3` (its larger limits, *The optimisation levels*)
+  and in units linked by `Link` (`--units`, its unit files
   kept), with the lint at level 2, and on the stack bytecode Mid's text
   checked against itself (`--mid-roundtrip`). The register bytecode's
   builds at `-O2` and in units are compiled again at level 0: the two must

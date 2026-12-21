@@ -36,8 +36,10 @@
    Read and Show; `rune-generate adt SHAPE N live --lang haskell`) are
    compiled by rhc, counted by its own --pass-stats=count, and held on
    every stage, its front end's from the first (startup: reading,
-   checking, deriving; desugar, CoreLint's check, at -O2 the Core passes
-   and their checks, coretomid) and those it shares with rune, from Mid
+   checking, deriving; desugar, CoreLint's check, the Core passes of the
+   level -- core-simplify and core-specialise from -O1, the rest at -O2
+   (ir-and-optimization M2) -- and their checks, coretomid) and those it
+   shares with rune, from Mid
    on. They are compiled at 500 and 2,000; fn and case at -O2 at 5,000
    and 20,000, past the cap rhc's Core simplifier had on inlining before
    D42 (sizes). *)
@@ -67,11 +69,13 @@ struct
   val paths =
     [("O0", Compile ["-O0"]), ("O1", Compile []), ("O2", Compile ["-O2"]),
      (* -O1's optional passes, but trees: MatchComp by backtracking *)
-     ("notrees", Compile ["--passes=expand,shake,lift,workers,simplify,inline,specialise,refs,uncurry,results"]),
+     ("notrees", Compile ["--passes=expand,shake,lift,workers,simplify,inline,specialise,equality,refs,uncurry"]),
      ("units", Compile ["--units"]), ("lint2", Compile ["--lint=2"]),
-     (* the lints at -O0, where no Simplify takes away the chains of tests
-        a match makes (big-adts M8: LowShapes, n^3 there) *)
-     ("O0lint2", Compile ["-O0", "--lint=2"]), ("repl", Repl), ("lsp", Lsp)]
+     (* the lints with no optional pass but shake, -O0 before trees came
+        down to it (ir-and-optimization M2), where no Simplify takes away
+        the chains of tests a match by backtracking makes (big-adts M8:
+        LowShapes, n^3 there) *)
+     ("O0lint2", Compile ["-O0", "--passes=shake", "--lint=2"]), ("repl", Repl), ("lsp", Lsp)]
   fun wayOf path = case List.find (fn (p, _) => p = path) paths of SOME (_, w) => w | NONE => raise Fail ("scale: no path " ^ path)
 
   val small = 2000
