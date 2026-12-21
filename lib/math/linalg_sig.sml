@@ -137,4 +137,16 @@ sig
 
      Raises: `SingularMatrix` if `m` is not symmetric or contains non-finite entries. *)
   val symEigen : mat -> {values : real vector, vectors : mat}
+
+  (* `toTensor m` returns the underlying rank-2 unboxed `Tensor.f64` view of `m` in O(1).
+
+     External equivalents: NumPy numpy.asarray, Julia `Matrix`. *)
+  val toTensor : mat -> Tensor.f64
+
+  (* `fromTensor t` validates that `t` has rank 2 and wraps it as a `mat` in O(1).
+
+     Raises: `DimensionMismatch` if `Tensor.rank t <> 2`.
+
+     External equivalents: NumPy numpy.atleast_2d / rank-2 assertion. *)
+  val fromTensor : Tensor.f64 -> mat
 end

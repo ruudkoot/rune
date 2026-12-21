@@ -1,0 +1,18 @@
+(* lib/tensor REPL session: :mark, :load tensor, idempotency, :reload!,
+   export boundary, and TensorRepl automatic pretty-printing across Tensor.t,
+   Tensor.Mut.t, DynTensor.t, Float16.t, and BFloat16.t *);
+:mark
+:load tensor
+:load tensor
+val t = Tensor.fromList TensorDtype.f64 ([2, 2], [1.0, ~2.5, 3.25, 4.0]);
+val m = Tensor.Mut.thaw (Tensor.fromList TensorDtype.i64 ([3], [Int64.fromInt 1, Int64.fromInt 2, Int64.fromInt 3]));
+DynTensor.pack t;
+TensorDtype.Float16.fromReal 1.5;
+TensorDtype.BFloat16.fromReal ~2.25;
+TensorRepl.setPrintOptions {precision = 2, threshold = 6, edgeItems = 2, lineWidth = 80, suppressSmall = true, showShape = true, showDtype = true, unicode = true};
+Tensor.arangeInt {start = 0, stop = 10, step = 1};
+TensorInternal.shape t;
+:reload!
+Tensor.zeros TensorDtype.f64 [2];
+:load tensor
+Tensor.ones TensorDtype.i64 [2];

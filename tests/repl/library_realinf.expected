@@ -31,7 +31,7 @@
 - loaded lib/rational, lib/collections, lib/realinf
 - val it = 3.1415926535897932385 : RealInf.t
 - marked: :reload! comes back here
-- loaded lib/math
+- loaded lib/binary, lib/random, lib/unicode, lib/pretty, lib/io, lib/tensor, lib/math
 - val it = {im = 0.0, re = 0.0} : {im : real, re : real}
 - stdIn:1:1: error: unbound variable or constructor: MathInternal.pi
 - back to the mark

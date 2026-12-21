@@ -9,8 +9,11 @@ Provides [`Complex`](str/Complex.md) for overflow-safe complex arithmetic, princ
 functions, Lanczos complex Gamma, and Borwein complex Riemann Zeta; [`Special`](str/Special.md)
 for Cody `erf`/`erfc`, `erfinv`, `gamma`/`lgamma`/`digamma`/`beta`/`lbeta`,
 regularized incomplete gamma and beta functions, Bessel `J0`/`J1`/`Jn`, `sinc`, and
-normalized `sincPi`; [`LinAlg`](str/LinAlg.md) for partial-pivot LU, SPD Cholesky, Householder QR
-least squares, exact 2x2 SVD, and Jacobi symmetric 3x3 eigendecomposition;
+normalized `sincPi`; [`LinAlg`](str/LinAlg.md) for dense real linear algebra backed by unboxed `Tensor.f64`
+(`lib/tensor`) with partial-pivot LU, SPD Cholesky, Householder QR least
+squares, exact 2x2 SVD, general symmetric eigendecomposition, PSD lower
+factorization, Thomas tridiagonal solving, and zero-copy `toTensor`/`fromTensor`
+interop;
 [`SparseLinAlg`](str/SparseLinAlg.md) for CSR sparse matrices, SpMV, RCM ordering, preconditioned
 Conjugate Gradient, sparse LDL^T solving, Lanczos eigensolvers, and power
 iteration;

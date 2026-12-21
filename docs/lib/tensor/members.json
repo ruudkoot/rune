@@ -1,0 +1,3702 @@
+{
+ "signatures": {
+  "BLAS": {
+   "doc": "Pure-SML BLAS Levels 1-3 across `F64`, `F32`, `C128`, `C64` (plus generic\nring BLAS for `IntInf`/`Rational`/boxed rings), batched 3D+ `matmul`/`bmm`,\nin-place `*Into` entry points, and pluggable `BLAS_BACKEND` hooks for future\nnative FFI accelerators (OpenBLAS/BLIS/Accelerate/MKL).\n\nExternal equivalents: Netlib/OpenBLAS/BLIS CBLAS (`dgemm`, `sgemm`, `zgemm`,\n`cgemm`, `dtrsm`, `dsyrk`, ...), NumPy `matmul`/`dot`, Julia LinearAlgebra.BLAS.\n\n",
+   "page": "sig/BLAS.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "trans",
+     "spec": "datatype trans =\n    NoTrans\n  | Trans\n  | ConjTrans",
+     "doc": "Matrix transpose or conjugate-transpose selector for BLAS Level 2 and 3.\n\n",
+     "page": "sig/BLAS.md#type-trans"
+    },
+    {
+     "kind": "datatype",
+     "name": "uplo",
+     "spec": "datatype uplo =\n    Upper\n  | Lower",
+     "doc": "Triangle selector for symmetric, Hermitian, and triangular matrices.\n\n",
+     "page": "sig/BLAS.md#type-uplo"
+    },
+    {
+     "kind": "datatype",
+     "name": "side",
+     "spec": "datatype side =\n    Left\n  | Right",
+     "doc": "Side selector for `symm`, `hemm`, `trmm`, and `trsm`.\n\n",
+     "page": "sig/BLAS.md#type-side"
+    },
+    {
+     "kind": "datatype",
+     "name": "diag",
+     "spec": "datatype diag =\n    NonUnit\n  | UnitDiag",
+     "doc": "Diagonal unit assumption for triangular matrices.\n\n",
+     "page": "sig/BLAS.md#type-diag"
+    },
+    {
+     "kind": "type",
+     "name": "f64_gemm_args",
+     "spec": "type f64_gemm_args = {\n  transA : trans, transB : trans,\n  m : int, n : int, k : int,\n  alpha : real, a : RealVector.vector, aOff : int, lda : int,\n  b : RealVector.vector, bOff : int, ldb : int,\n  beta : real, c : RealArray.array, cOff : int, ldc : int\n}",
+     "doc": "Row-major contiguous `F64` GEMM descriptor passed to pluggable native backends.\n\n",
+     "page": "sig/BLAS.md#type-f64_gemm_args"
+    },
+    {
+     "kind": "type",
+     "name": "c128_gemm_args",
+     "spec": "type c128_gemm_args = {\n  transA : trans, transB : trans,\n  m : int, n : int, k : int,\n  alpha : TensorDtype.complex128, a : RealVector.vector, aOff : int, lda : int,\n  b : RealVector.vector, bOff : int, ldb : int,\n  beta : TensorDtype.complex128, c : RealArray.array, cOff : int, ldc : int\n}",
+     "doc": "Row-major contiguous `C128` GEMM descriptor (offsets/strides in complex elements).\n\n",
+     "page": "sig/BLAS.md#type-c128_gemm_args"
+    },
+    {
+     "kind": "type",
+     "name": "f32_gemm_args",
+     "spec": "type f32_gemm_args = {\n  transA : trans, transB : trans,\n  m : int, n : int, k : int,\n  alpha : Real32.real, a : Word8Vector.vector, aOff : int, lda : int,\n  b : Word8Vector.vector, bOff : int, ldb : int,\n  beta : Real32.real, c : Word8Array.array, cOff : int, ldc : int\n}",
+     "doc": "Row-major contiguous `F32` GEMM descriptor (offsets/strides in `float32` elements).\n\n",
+     "page": "sig/BLAS.md#type-f32_gemm_args"
+    },
+    {
+     "kind": "type",
+     "name": "c64_gemm_args",
+     "spec": "type c64_gemm_args = {\n  transA : trans, transB : trans,\n  m : int, n : int, k : int,\n  alpha : TensorDtype.complex64, a : Word8Vector.vector, aOff : int, lda : int,\n  b : Word8Vector.vector, bOff : int, ldb : int,\n  beta : TensorDtype.complex64, c : Word8Array.array, cOff : int, ldc : int\n}",
+     "doc": "Row-major contiguous `C64` GEMM descriptor (offsets/strides in `complex64` elements).\n\n",
+     "page": "sig/BLAS.md#type-c64_gemm_args"
+    },
+    {
+     "kind": "type",
+     "name": "backend",
+     "spec": "type backend = {\n  name : string,\n  minFlops : IntInf.int,\n  dgemm : (f64_gemm_args -> unit) option,\n  sgemm : (f32_gemm_args -> unit) option,\n  zgemm : (c128_gemm_args -> unit) option,\n  cgemm : (c64_gemm_args -> unit) option\n}",
+     "doc": "Pluggable accelerator interface: `NONE` fields fall back to pure-SML kernels.\n\n",
+     "page": "sig/BLAS.md#type-backend"
+    },
+    {
+     "kind": "val",
+     "name": "pureBackend",
+     "spec": "val pureBackend : backend",
+     "doc": "Built-in pure-SML cache-blocked BLAS backend.\n\n",
+     "page": "sig/BLAS.md#val-purebackend"
+    },
+    {
+     "kind": "val",
+     "name": "currentBackend",
+     "spec": "val currentBackend : unit -> backend",
+     "doc": "`currentBackend ()` returns the currently active BLAS backend.\n\n",
+     "page": "sig/BLAS.md#val-currentbackend"
+    },
+    {
+     "kind": "val",
+     "name": "registerBackend",
+     "spec": "val registerBackend : backend -> unit",
+     "doc": "`registerBackend b` sets the global active BLAS backend to `b`.\n\n",
+     "page": "sig/BLAS.md#val-registerbackend"
+    },
+    {
+     "kind": "val",
+     "name": "withBackend",
+     "spec": "val withBackend : backend -> (unit -> 'a) -> 'a",
+     "doc": "`withBackend b f` runs `f ()` with backend `b` and restores the prior backend on return or raise.\n\n",
+     "page": "sig/BLAS.md#val-withbackend"
+    },
+    {
+     "kind": "val",
+     "name": "matmul",
+     "spec": "val matmul : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`matmul (a, b)` computes NumPy-style `@` matrix multiplication with batch broadcasting.\n\n",
+     "page": "sig/BLAS.md#val-matmul"
+    },
+    {
+     "kind": "val",
+     "name": "bmm",
+     "spec": "val bmm : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`bmm (a, b)` multiplies strict 3-D batches `[B, M, K]` and `[B, K, N]` into `[B, M, N]`.\n\n",
+     "page": "sig/BLAS.md#val-bmm"
+    },
+    {
+     "kind": "val",
+     "name": "mv",
+     "spec": "val mv : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`mv (a, x)` multiplies batch/2-D matrices `[..., M, K]` by vectors `[..., K]`.\n\n",
+     "page": "sig/BLAS.md#val-mv"
+    },
+    {
+     "kind": "val",
+     "name": "dot",
+     "spec": "val dot : 'a Tensor.t * 'a Tensor.t -> 'a",
+     "doc": "`dot (x, y)` computes the unconjugated 1-D inner product `sum_i x_i * y_i`.\n\n",
+     "page": "sig/BLAS.md#val-dot"
+    },
+    {
+     "kind": "val",
+     "name": "vdot",
+     "spec": "val vdot : 'a Tensor.t * 'a Tensor.t -> 'a",
+     "doc": "`vdot (x, y)` computes the conjugated inner product `sum_i conj(x_i) * y_i`.\n\n",
+     "page": "sig/BLAS.md#val-vdot"
+    },
+    {
+     "kind": "val",
+     "name": "axpy",
+     "spec": "val axpy : {alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`axpy {alpha, x, y}` returns `alpha * x + y`.\n\n",
+     "page": "sig/BLAS.md#val-axpy"
+    },
+    {
+     "kind": "val",
+     "name": "axpyInto",
+     "spec": "val axpyInto : {alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.Mut.t} -> unit",
+     "doc": "`axpyInto {alpha, x, y}` updates mutable `y` in place with `alpha * x + y`.\n\n",
+     "page": "sig/BLAS.md#val-axpyinto"
+    },
+    {
+     "kind": "val",
+     "name": "scal",
+     "spec": "val scal : 'a * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`scal (alpha, x)` returns `alpha * x`.\n\n",
+     "page": "sig/BLAS.md#val-scal"
+    },
+    {
+     "kind": "val",
+     "name": "nrm2",
+     "spec": "val nrm2 : 'a Tensor.t -> real",
+     "doc": "`nrm2 x` computes the overflow-safe Euclidean 2-norm `||x||_2`.\n\n",
+     "page": "sig/BLAS.md#val-nrm2"
+    },
+    {
+     "kind": "val",
+     "name": "asum",
+     "spec": "val asum : 'a Tensor.t -> real",
+     "doc": "`asum x` computes the BLAS 1-norm (`sum |x_i|`, or `sum (|re| + |im|)` for complex).\n\n",
+     "page": "sig/BLAS.md#val-asum"
+    },
+    {
+     "kind": "val",
+     "name": "iamax",
+     "spec": "val iamax : 'a Tensor.t -> int",
+     "doc": "`iamax x` returns the 0-based index of the element with maximum `|re| + |im|` magnitude.\n\n",
+     "page": "sig/BLAS.md#val-iamax"
+    },
+    {
+     "kind": "val",
+     "name": "rotg",
+     "spec": "val rotg : real * real -> {c : real, s : real, r : real, z : real}",
+     "doc": "`rotg (a, b)` constructs a Givens plane rotation `{c, s, r, z}` eliminating `b`.\n\n",
+     "page": "sig/BLAS.md#val-rotg"
+    },
+    {
+     "kind": "val",
+     "name": "rot",
+     "spec": "val rot : {c : real, s : real, x : Tensor.f64, y : Tensor.f64} -> Tensor.f64 * Tensor.f64",
+     "doc": "`rot {c, s, x, y}` applies Givens rotation `(c, s)` returning `(c*x + s*y, c*y - s*x)`.\n\n",
+     "page": "sig/BLAS.md#val-rot"
+    },
+    {
+     "kind": "val",
+     "name": "gemv",
+     "spec": "val gemv : {trans : trans, alpha : 'a, a : 'a Tensor.t, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`gemv {trans, alpha, a, x, beta, y}` computes `alpha * op(A) * x + beta * y`.\n\n",
+     "page": "sig/BLAS.md#val-gemv"
+    },
+    {
+     "kind": "val",
+     "name": "symv",
+     "spec": "val symv : {uplo : uplo, alpha : 'a, a : 'a Tensor.t, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`symv {uplo, alpha, a, x, beta, y}` computes `alpha * A * x + beta * y` for symmetric `A`.\n\n",
+     "page": "sig/BLAS.md#val-symv"
+    },
+    {
+     "kind": "val",
+     "name": "hemv",
+     "spec": "val hemv : {uplo : uplo, alpha : 'a, a : 'a Tensor.t, x : 'a Tensor.t, beta : 'a, y : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`hemv {uplo, alpha, a, x, beta, y}` computes `alpha * A * x + beta * y` for Hermitian `A`.\n\n",
+     "page": "sig/BLAS.md#val-hemv"
+    },
+    {
+     "kind": "val",
+     "name": "trmv",
+     "spec": "val trmv : {uplo : uplo, trans : trans, diag : diag} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`trmv {uplo, trans, diag} (a, x)` computes `op(A) * x` for triangular `A`.\n\n",
+     "page": "sig/BLAS.md#val-trmv"
+    },
+    {
+     "kind": "val",
+     "name": "trsv",
+     "spec": "val trsv : {uplo : uplo, trans : trans, diag : diag} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`trsv {uplo, trans, diag} (a, x)` solves `op(A) * y = x` for triangular `A`.\n\n",
+     "page": "sig/BLAS.md#val-trsv"
+    },
+    {
+     "kind": "val",
+     "name": "ger",
+     "spec": "val ger : {alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t, a : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`ger {alpha, x, y, a}` computes unconjugated rank-1 update `alpha * x * y^T + A`.\n\n",
+     "page": "sig/BLAS.md#val-ger"
+    },
+    {
+     "kind": "val",
+     "name": "gerc",
+     "spec": "val gerc : {alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t, a : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`gerc {alpha, x, y, a}` computes conjugated rank-1 update `alpha * x * y^H + A`.\n\n",
+     "page": "sig/BLAS.md#val-gerc"
+    },
+    {
+     "kind": "val",
+     "name": "syr",
+     "spec": "val syr : {uplo : uplo, alpha : 'a, x : 'a Tensor.t, a : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`syr {uplo, alpha, x, a}` updates triangle `uplo` of `a` with `alpha * x * x^T + A`.\n\n",
+     "page": "sig/BLAS.md#val-syr"
+    },
+    {
+     "kind": "val",
+     "name": "her",
+     "spec": "val her : {uplo : uplo, alpha : real, x : 'a Tensor.t, a : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`her {uplo, alpha, x, a}` updates triangle `uplo` of Hermitian `a` with `alpha * x * x^H + A`.\n\n",
+     "page": "sig/BLAS.md#val-her"
+    },
+    {
+     "kind": "val",
+     "name": "syr2",
+     "spec": "val syr2 : {uplo : uplo, alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t, a : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`syr2 {uplo, alpha, x, y, a}` updates triangle `uplo` with `alpha * (x * y^T + y * x^T) + A`.\n\n",
+     "page": "sig/BLAS.md#val-syr2"
+    },
+    {
+     "kind": "val",
+     "name": "her2",
+     "spec": "val her2 : {uplo : uplo, alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t, a : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`her2 {uplo, alpha, x, y, a}` updates triangle `uplo` with `alpha * x * y^H + conj(alpha) * y * x^H + A`.\n\n",
+     "page": "sig/BLAS.md#val-her2"
+    },
+    {
+     "kind": "val",
+     "name": "gemm",
+     "spec": "val gemm : {transA : trans, transB : trans, alpha : 'a, a : 'a Tensor.t, b : 'a Tensor.t, beta : 'a, c : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`gemm {transA, transB, alpha, a, b, beta, c}` computes `alpha * op(A) * op(B) + beta * C`.\n\n",
+     "page": "sig/BLAS.md#val-gemm"
+    },
+    {
+     "kind": "val",
+     "name": "gemmInto",
+     "spec": "val gemmInto : {transA : trans, transB : trans, alpha : 'a, a : 'a Tensor.t, b : 'a Tensor.t, beta : 'a, c : 'a Tensor.Mut.t} -> unit",
+     "doc": "`gemmInto {transA, transB, alpha, a, b, beta, c}` computes `alpha * op(A) * op(B) + beta * C` into `c`.\n\n",
+     "page": "sig/BLAS.md#val-gemminto"
+    },
+    {
+     "kind": "val",
+     "name": "symm",
+     "spec": "val symm : {side : side, uplo : uplo, alpha : 'a, a : 'a Tensor.t, b : 'a Tensor.t, beta : 'a, c : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`symm {side, uplo, alpha, a, b, beta, c}` multiplies symmetric `A` and general `B`.\n\n",
+     "page": "sig/BLAS.md#val-symm"
+    },
+    {
+     "kind": "val",
+     "name": "hemm",
+     "spec": "val hemm : {side : side, uplo : uplo, alpha : 'a, a : 'a Tensor.t, b : 'a Tensor.t, beta : 'a, c : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`hemm {side, uplo, alpha, a, b, beta, c}` multiplies Hermitian `A` and general `B`.\n\n",
+     "page": "sig/BLAS.md#val-hemm"
+    },
+    {
+     "kind": "val",
+     "name": "syrk",
+     "spec": "val syrk : {uplo : uplo, trans : trans, alpha : 'a, a : 'a Tensor.t, beta : 'a, c : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`syrk {uplo, trans, alpha, a, beta, c}` computes symmetric rank-k update on `uplo` triangle.\n\n",
+     "page": "sig/BLAS.md#val-syrk"
+    },
+    {
+     "kind": "val",
+     "name": "herk",
+     "spec": "val herk : {uplo : uplo, trans : trans, alpha : real, a : 'a Tensor.t, beta : real, c : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`herk {uplo, trans, alpha, a, beta, c}` computes Hermitian rank-k update on `uplo` triangle.\n\n",
+     "page": "sig/BLAS.md#val-herk"
+    },
+    {
+     "kind": "val",
+     "name": "syr2k",
+     "spec": "val syr2k : {uplo : uplo, trans : trans, alpha : 'a, a : 'a Tensor.t, b : 'a Tensor.t, beta : 'a, c : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`syr2k {uplo, trans, alpha, a, b, beta, c}` computes symmetric rank-2k update on `uplo` triangle.\n\n",
+     "page": "sig/BLAS.md#val-syr2k"
+    },
+    {
+     "kind": "val",
+     "name": "her2k",
+     "spec": "val her2k : {uplo : uplo, trans : trans, alpha : 'a, a : 'a Tensor.t, b : 'a Tensor.t, beta : real, c : 'a Tensor.t option} -> 'a Tensor.t",
+     "doc": "`her2k {uplo, trans, alpha, a, b, beta, c}` computes Hermitian rank-2k update on `uplo` triangle.\n\n",
+     "page": "sig/BLAS.md#val-her2k"
+    },
+    {
+     "kind": "val",
+     "name": "trmm",
+     "spec": "val trmm : {side : side, uplo : uplo, trans : trans, diag : diag, alpha : 'a} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`trmm {side, uplo, trans, diag, alpha} (a, b)` multiplies `B` by triangular `op(A)` scaled by `alpha`.\n\n",
+     "page": "sig/BLAS.md#val-trmm"
+    },
+    {
+     "kind": "val",
+     "name": "trsm",
+     "spec": "val trsm : {side : side, uplo : uplo, trans : trans, diag : diag, alpha : 'a} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`trsm {side, uplo, trans, diag, alpha} (a, b)` solves `op(A) * X = alpha * B` or `X * op(A) = alpha * B`.\n\n",
+     "page": "sig/BLAS.md#val-trsm"
+    }
+   ]
+  },
+  "DYN_TENSOR": {
+   "doc": "Dynamically-typed existential tensor wrapper with NEP-50 dtype promotion,\nfor `.npy`/`.npz`/`.safetensors` codecs and heterogeneous pipelines.\n\n",
+   "page": "sig/DYN_TENSOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "boxed_dyn",
+     "spec": "type boxed_dyn",
+     "doc": "Opaque existential payload for user-defined `TensorDtype.Boxed` tensors.\n\n",
+     "page": "sig/DYN_TENSOR.md#type-boxed_dyn"
+    },
+    {
+     "kind": "datatype",
+     "name": "t",
+     "spec": "datatype t =\n    F64 of Tensor.f64\n  | F32 of Tensor.f32\n  | F16 of Tensor.f16\n  | BF16 of Tensor.bf16\n  | C128 of Tensor.c128\n  | C64 of Tensor.c64\n  | I64 of Tensor.i64\n  | I32 of Tensor.i32\n  | I16 of Int16.int Tensor.t\n  | I8 of Int8.int Tensor.t\n  | U64 of Word64.word Tensor.t\n  | U32 of Word32.word Tensor.t\n  | U16 of Word16.word Tensor.t\n  | U8 of Tensor.u8\n  | Bool of Tensor.mask\n  | IntInf of Tensor.z_t\n  | Rational of Tensor.q_t\n  | Boxed of boxed_dyn",
+     "doc": "Existentially tagged tensor covering all 17 built-in dtypes and open boxed dtypes.\n\n",
+     "page": "sig/DYN_TENSOR.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "pack",
+     "spec": "val pack : 'a Tensor.t -> t",
+     "doc": "`pack x` wraps statically-typed tensor `x` into a `DynTensor.t`.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-pack"
+    },
+    {
+     "kind": "val",
+     "name": "unpack",
+     "spec": "val unpack : 'a TensorDtype.dtype -> t -> 'a Tensor.t option",
+     "doc": "`unpack dt x` extracts `SOME typed` when `x`'s dtype matches `dt`, else `NONE`.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-unpack"
+    },
+    {
+     "kind": "val",
+     "name": "unpackExn",
+     "spec": "val unpackExn : 'a TensorDtype.dtype -> t -> 'a Tensor.t",
+     "doc": "`unpackExn dt x` extracts the statically-typed tensor matching `dt`, raising `TensorError` on mismatch.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-unpackexn"
+    },
+    {
+     "kind": "val",
+     "name": "dtypeId",
+     "spec": "val dtypeId : t -> TensorDtype.dtype_id",
+     "doc": "`dtypeId x` returns the runtime `TensorDtype.dtype_id` of `x`.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-dtypeid"
+    },
+    {
+     "kind": "val",
+     "name": "shape",
+     "spec": "val shape : t -> int list",
+     "doc": "`shape x` returns the dimension sizes of `x`.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-shape"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : t -> int",
+     "doc": "`rank x` returns the number of dimensions of `x`.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : t -> int",
+     "doc": "`size x` returns the total element count of `x`.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "cast",
+     "spec": "val cast : TensorDtype.dtype_id -> t -> t",
+     "doc": "`cast dtId x` converts `x` to target runtime dtype `dtId`.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-cast"
+    },
+    {
+     "kind": "val",
+     "name": "promotePair",
+     "spec": "val promotePair : t * t -> t * t",
+     "doc": "`promotePair (a, b)` casts `a` and `b` to their NEP-50 common dtype.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-promotepair"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : t * t -> t",
+     "doc": "`add (a, b)` promotes `a` and `b` via NEP-50 and adds elementwise with broadcasting.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * t -> t",
+     "doc": "`sub (a, b)` promotes `a` and `b` via NEP-50 and subtracts elementwise with broadcasting.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : t * t -> t",
+     "doc": "`mul (a, b)` promotes `a` and `b` via NEP-50 and multiplies elementwise with broadcasting.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "div",
+     "spec": "val div : t * t -> t",
+     "doc": "`a div b` promotes `a` and `b` via NEP-50 and divides elementwise with broadcasting.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-div"
+    },
+    {
+     "kind": "val",
+     "name": "matmul",
+     "spec": "val matmul : t * t -> t",
+     "doc": "`matmul (a, b)` promotes `a` and `b` via NEP-50 and performs NumPy matrix multiplication.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-matmul"
+    },
+    {
+     "kind": "val",
+     "name": "reshape",
+     "spec": "val reshape : t * int list -> t",
+     "doc": "`reshape (x, shape)` reshapes `x`, zero-copy when layout permits.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-reshape"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : t -> t",
+     "doc": "`transpose x` reverses all axes of `x` in O(1) zero-copy.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "slice",
+     "spec": "val slice : t * Tensor.slice_item list -> t",
+     "doc": "`slice (x, items)` returns an O(1) zero-copy strided slice of `x`.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-slice"
+    },
+    {
+     "kind": "val",
+     "name": "contiguous",
+     "spec": "val contiguous : t -> t",
+     "doc": "`contiguous x` ensures `x` is compact C-contiguous.\n\n",
+     "page": "sig/DYN_TENSOR.md#val-contiguous"
+    }
+   ]
+  },
+  "EINSUM": {
+   "doc": "Einstein summation notation parser, typed contraction combinators,\n`Naive`/`Greedy`/`Optimal` contraction path planner lowering binary\ncontractions to `Blas.gemm`, plus `tensordot`/`kron`/`outer`/`inner`.\n\nExternal equivalents: NumPy `einsum`/`einsum_path`/`tensordot`/`kron`/`outer`/`inner`,\n`opt_einsum`, PyTorch torch.einsum, Julia OMEinsum.jl / Tullio.jl.\n\n",
+   "page": "sig/EINSUM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "strategy",
+     "spec": "datatype strategy =\n    Naive\n  | Greedy\n  | Optimal",
+     "doc": "Contraction path optimization strategy for multi-operand einsum.\n\n",
+     "page": "sig/EINSUM.md#type-strategy"
+    },
+    {
+     "kind": "type",
+     "name": "spec",
+     "spec": "type spec",
+     "doc": "Opaque parsed or constructed Einstein summation contraction specification.\n\n",
+     "page": "sig/EINSUM.md#type-spec"
+    },
+    {
+     "kind": "type",
+     "name": "step",
+     "spec": "type step = {\n  left : int,\n  right : int,\n  resultShape : int list,\n  flops : IntInf.int\n}",
+     "doc": "Single pairwise contraction step in SSA operand index order (`0..K-1` are inputs,\nstep `i` produces intermediate `K + i`).\n\n",
+     "page": "sig/EINSUM.md#type-step"
+    },
+    {
+     "kind": "type",
+     "name": "plan",
+     "spec": "type plan = {\n  steps : step list,\n  totalFlops : IntInf.int,\n  peakElements : IntInf.int\n}",
+     "doc": "Contraction execution plan with estimated FLOP count and peak element footprint.\n\n",
+     "page": "sig/EINSUM.md#type-plan"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> spec",
+     "doc": "`parse expr` parses an Einstein summation subscript string into a `spec`.\n\nSupports explicit (`\"bij,bjk->bik\"`), implicit (`\"ij,jk\"`), ellipsis (`\"...\"`),\nscalar (`\"ii->\"`), trace, diagonal (`\"ii->i\"`), and repeated single-operand\nsubscripts (`\"iij->ij\"`).\n\n**Raises** `TensorError` with `InvalidEinsum` on malformed subscript syntax.\n\n",
+     "page": "sig/EINSUM.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "makeSpec",
+     "spec": "val makeSpec : {inputs : int list list, output : int list} -> spec",
+     "doc": "`makeSpec {inputs, output}` constructs a `spec` from integer axis labels.\n\n**Raises** `TensorError` with `InvalidEinsum` if `inputs` is empty, `output`\nrepeats a label, or `output` names a label absent from `inputs`.\n\n",
+     "page": "sig/EINSUM.md#val-makespec"
+    },
+    {
+     "kind": "val",
+     "name": "plan",
+     "spec": "val plan : {strategy : strategy} -> spec * int list list -> plan",
+     "doc": "`plan {strategy} (spec, shapes)` computes a pairwise contraction plan for `shapes`.\n\n**Raises** `TensorError` with `InvalidEinsum`, `BroadcastError`, or `LimitExceeded`.\n\n",
+     "page": "sig/EINSUM.md#val-plan"
+    },
+    {
+     "kind": "val",
+     "name": "contract",
+     "spec": "val contract : {strategy : strategy} -> spec * 'a Tensor.t list -> 'a Tensor.t",
+     "doc": "`contract {strategy} (spec, tensors)` evaluates `spec` on `tensors` using `strategy`.\n\n**Raises** `TensorError` on mismatched shapes, dtypes, or limit violations.\n\n",
+     "page": "sig/EINSUM.md#val-contract"
+    },
+    {
+     "kind": "val",
+     "name": "einsum",
+     "spec": "val einsum : string * 'a Tensor.t list -> 'a Tensor.t",
+     "doc": "`einsum (expr, tensors)` parses `expr` and contracts `tensors` using `Greedy`.\n\n**Raises** `TensorError` on invalid subscripts, mismatched shapes, or dtypes.\n\n",
+     "page": "sig/EINSUM.md#val-einsum"
+    },
+    {
+     "kind": "val",
+     "name": "einsumWith",
+     "spec": "val einsumWith : {strategy : strategy} -> string * 'a Tensor.t list -> 'a Tensor.t",
+     "doc": "`einsumWith {strategy} (expr, tensors)` parses `expr` and contracts using `strategy`.\n\n**Raises** `TensorError` on invalid subscripts, mismatched shapes, or dtypes.\n\n",
+     "page": "sig/EINSUM.md#val-einsumwith"
+    },
+    {
+     "kind": "val",
+     "name": "tensordot",
+     "spec": "val tensordot : {axesA : int list, axesB : int list} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`tensordot {axesA, axesB} (a, b)` contracts `a` along `axesA` with `b` along `axesB`.\n\n**Raises** `TensorError` on dtype mismatch, invalid axes, or dimension mismatch.\n\n",
+     "page": "sig/EINSUM.md#val-tensordot"
+    },
+    {
+     "kind": "val",
+     "name": "kron",
+     "spec": "val kron : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`kron (a, b)` computes the Kronecker product of tensors `a` and `b`.\n\n**Raises** `TensorError` with `DtypeMismatch` or `LimitExceeded`.\n\n",
+     "page": "sig/EINSUM.md#val-kron"
+    },
+    {
+     "kind": "val",
+     "name": "outer",
+     "spec": "val outer : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`outer (a, b)` computes the outer product of flattened `a` and `b`.\n\n**Raises** `TensorError` with `DtypeMismatch` or `LimitExceeded`.\n\n",
+     "page": "sig/EINSUM.md#val-outer"
+    },
+    {
+     "kind": "val",
+     "name": "inner",
+     "spec": "val inner : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`inner (a, b)` contracts the last axes of `a` and `b` (or multiplies scalars).\n\n**Raises** `TensorError` with `DtypeMismatch` or `ShapeMismatch`.\n\n",
+     "page": "sig/EINSUM.md#val-inner"
+    }
+   ]
+  },
+  "EXACT_LIN_ALG": {
+   "doc": "Exact linear algebra over `Rational.t`, arbitrary boxed fields (`TensorDtype.field`),\nand exact `IntInf.int` matrices including fraction-free Bareiss elimination,\nHermite Normal Form (HNF), Smith Normal Form (SNF) with unimodular certificates,\nand integer lattice kernels.\n\nExternal equivalents: PARI/GP (`mathnf`, `matsnf`, `matdet`, `matker`,\n`matsolve`, `charpoly`), SymPy (Matrix.rref, `nullspace`, `hermite_normal_form`,\n`smith_normal_form`), SageMath (`hermite_form`, `smith_form`, `saturation`).\n\n",
+   "page": "sig/EXACT_LIN_ALG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "hnf_mode",
+     "spec": "datatype hnf_mode =\n    RowHnf\n  | ColHnf",
+     "doc": "Orientation of Hermite Normal Form.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#type-hnf_mode"
+    },
+    {
+     "kind": "val",
+     "name": "rref",
+     "spec": "val rref : 'a Tensor.t -> {rref : 'a Tensor.t, pivots : int list, rank : int}",
+     "doc": "`rref a` computes the reduced row-echelon form, pivot columns, and rank of `a`.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-rref"
+    },
+    {
+     "kind": "val",
+     "name": "rrefWithTransform",
+     "spec": "val rrefWithTransform : 'a Tensor.t -> {rref : 'a Tensor.t, transform : 'a Tensor.t, pivots : int list, rank : int}",
+     "doc": "`rrefWithTransform a` computes `{rref, transform, pivots, rank}` with `transform * a = rref`.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-rrefwithtransform"
+    },
+    {
+     "kind": "val",
+     "name": "lu",
+     "spec": "val lu : 'a Tensor.t -> {perm : int vector, l : 'a Tensor.t, u : 'a Tensor.t, sign : int}",
+     "doc": "`lu a` computes exact pivoted LU factorization `{perm, l, u, sign}` with `P * a = l * u`.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-lu"
+    },
+    {
+     "kind": "val",
+     "name": "det",
+     "spec": "val det : 'a Tensor.t -> 'a",
+     "doc": "`det a` computes the exact determinant of square matrix `a`.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-det"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`inv a` computes the exact multiplicative inverse of square matrix `a`.\n\n**Raises** `TensorError` with `SingularMatrix`, `UnsupportedDtype`, or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solve (a, b)` solves `a * x = b` exactly for invertible square `a` and vector/matrix `b`.\n\n**Raises** `TensorError` with `SingularMatrix`, `DtypeMismatch`, or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveAll",
+     "spec": "val solveAll : 'a Tensor.t * 'a Tensor.t -> {particular : 'a Tensor.t, nullBasis : 'a Tensor.t list} option",
+     "doc": "`solveAll (a, b)` returns `SOME {particular, nullBasis}` if `a * x = b` is consistent, else `NONE`.\n\n**Raises** `TensorError` with `DtypeMismatch`, `UnsupportedDtype`, or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-solveall"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : 'a Tensor.t -> int",
+     "doc": "`rank a` returns the exact matrix rank of `a`.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "nullspace",
+     "spec": "val nullspace : 'a Tensor.t -> 'a Tensor.t list",
+     "doc": "`nullspace a` returns an exact basis of `{x : a * x = 0}` as 1-D vectors.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-nullspace"
+    },
+    {
+     "kind": "val",
+     "name": "colspace",
+     "spec": "val colspace : 'a Tensor.t -> 'a Tensor.t list",
+     "doc": "`colspace a` returns an exact basis of the column space of `a` as 1-D vectors.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-colspace"
+    },
+    {
+     "kind": "val",
+     "name": "charPoly",
+     "spec": "val charPoly : 'a Tensor.t -> 'a vector",
+     "doc": "`charPoly a` computes `det(x * I - a) = sum_{k=0}^n c_k x^k` in ascending degree.\n\nUses the division-free Berkowitz algorithm over any exact commutative ring\n(`IntInf`, `Rational`, `TensorDtype.ring`, or `TensorDtype.field`).\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "bareissDet",
+     "spec": "val bareissDet : Tensor.z_t -> IntInf.int",
+     "doc": "`bareissDet a` computes the exact integer determinant of square `a` via Bareiss elimination.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-bareissdet"
+    },
+    {
+     "kind": "val",
+     "name": "bareissSolve",
+     "spec": "val bareissSolve : Tensor.z_t * Tensor.z_t -> {numer : Tensor.z_t, denom : IntInf.int}",
+     "doc": "`bareissSolve (a, b)` solves `a * x = b` over `IntInf` returning `{numer, denom}` with `denom > 0`.\n\nSatisfies `a * numer = denom * b` exactly without fractions.\n\n**Raises** `TensorError` with `SingularMatrix`, `DtypeMismatch`, or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-bareisssolve"
+    },
+    {
+     "kind": "val",
+     "name": "hnf",
+     "spec": "val hnf : hnf_mode -> Tensor.z_t -> Tensor.z_t",
+     "doc": "`hnf mode a` computes the canonical Hermite Normal Form of integer matrix `a`.\n\n- `RowHnf`: first `r` rows nonzero with strictly increasing pivots `H[i, j_i] > 0`\n  and `0 <= H[k, j_i] < H[i, j_i]` for `k < i`.\n- `ColHnf`: PARI/GP `mathnf` convention where the first `n - r` columns are zero\n  and the trailing `r` columns form the upper-echelon `mathnf` basis.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-hnf"
+    },
+    {
+     "kind": "val",
+     "name": "hnfWithTransform",
+     "spec": "val hnfWithTransform : hnf_mode -> Tensor.z_t -> {h : Tensor.z_t, u : Tensor.z_t, rank : int}",
+     "doc": "`hnfWithTransform mode a` computes `{h, u, rank}` with unimodular certificate `u`.\n\nSatisfies `u * a = h` (`RowHnf`) or `a * u = h` (`ColHnf`) with `|det u| = 1`.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-hnfwithtransform"
+    },
+    {
+     "kind": "val",
+     "name": "snf",
+     "spec": "val snf : Tensor.z_t -> {s : Tensor.z_t, invariantFactors : IntInf.int list}",
+     "doc": "`snf a` computes the Smith Normal Form `{s, invariantFactors}` of integer matrix `a`.\n\nDiagonal entries satisfy `d_1 | d_2 | ... | d_r` with `d_i > 0`.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-snf"
+    },
+    {
+     "kind": "val",
+     "name": "snfWithTransforms",
+     "spec": "val snfWithTransforms : Tensor.z_t -> {\n  s : Tensor.z_t,\n  u : Tensor.z_t,\n  v : Tensor.z_t,\n  invariantFactors : IntInf.int list\n}",
+     "doc": "`snfWithTransforms a` computes `{s, u, v, invariantFactors}` with `u * a * v = s`.\n\nGuarantees `|det u| = 1`, `|det v| = 1`, and `d_1 | d_2 | ... | d_r` (`d_i > 0`).\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-snfwithtransforms"
+    },
+    {
+     "kind": "val",
+     "name": "intKernel",
+     "spec": "val intKernel : Tensor.z_t -> Tensor.z_t list",
+     "doc": "`intKernel a` computes a Z-basis of `{x in Z^n : a * x = 0}` as 1-D integer tensors.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-intkernel"
+    },
+    {
+     "kind": "val",
+     "name": "saturate",
+     "spec": "val saturate : Tensor.z_t -> Tensor.z_t",
+     "doc": "`saturate b` computes the canonical Row HNF basis of `(Q * rowspace(b)) intersect Z^n`.\n\nReturns an `[rank, n]` matrix whose rows generate the saturated sublattice.\n\n**Raises** `TensorError` with `UnsupportedDtype` or `ShapeMismatch`.\n\n",
+     "page": "sig/EXACT_LIN_ALG.md#val-saturate"
+    }
+   ]
+  },
+  "LAPACK": {
+   "doc": "Pure-SML dense linear algebra across `F64`, `F32`, `C128`, `C64` with\nbatched 3D+ leading-dimension dispatch and pluggable `LAPACK_BACKEND` hooks.\n\nExternal equivalents: LAPACK (`dgetrf`/`dpotrf`/`dsytrf`/`dgeqrf`/`dgeqp3`/\n`dgtsv`/`dptsv`/`dgbtrf` \\+ `s`/`z`/`c`), NumPy numpy.linalg,\nSciPy scipy.linalg, Julia `LinearAlgebra`, Eigen.\n\n",
+   "page": "sig/LAPACK.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "uplo",
+     "spec": "datatype uplo =\n    Upper\n  | Lower",
+     "doc": "Triangle selector for Cholesky, Bunch-Kaufman, and triangular solvers.\n\n",
+     "page": "sig/LAPACK.md#type-uplo"
+    },
+    {
+     "kind": "datatype",
+     "name": "qr_mode",
+     "spec": "datatype qr_mode =\n    QrReduced\n  | QrComplete\n  | QrROnly",
+     "doc": "Output size mode for QR, pivoted QR, LQ, and RQ factorizations.\n\n",
+     "page": "sig/LAPACK.md#type-qr_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "svd_mode",
+     "spec": "datatype svd_mode =\n    SvdReduced\n  | SvdFull",
+     "doc": "Output size mode for singular value decomposition (`svd`).\n\n",
+     "page": "sig/LAPACK.md#type-svd_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "svd_algo",
+     "spec": "datatype svd_algo =\n    SvdBidiagQr\n  | SvdJacobi",
+     "doc": "Algorithm selector for singular value decomposition (`svd`).\n\n",
+     "page": "sig/LAPACK.md#type-svd_algo"
+    },
+    {
+     "kind": "datatype",
+     "name": "gen_eig_type",
+     "spec": "datatype gen_eig_type =\n    AxEqLambdaBx\n  | ABxEqLambdaX\n  | BAxEqLambdaX",
+     "doc": "Generalized symmetric/Hermitian eigenvalue problem formulation.\n\n",
+     "page": "sig/LAPACK.md#type-gen_eig_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "matrix_norm",
+     "spec": "datatype matrix_norm =\n    NormFro\n  | NormOne\n  | NormInf\n  | NormTwo\n  | NormNuclear",
+     "doc": "Matrix norm selector for `matrixNorm` and `cond`.\n\n",
+     "page": "sig/LAPACK.md#type-matrix_norm"
+    },
+    {
+     "kind": "type",
+     "name": "backend",
+     "spec": "type backend = {\n  name : string,\n  minDim : int,\n  dgetrf : (Tensor.f64 -> {p : Tensor.i64, l : Tensor.f64, u : Tensor.f64}) option,\n  dpotrf : (uplo * Tensor.f64 -> Tensor.f64) option,\n  dgeqrf : (qr_mode * Tensor.f64 -> {q : Tensor.f64, r : Tensor.f64}) option,\n  dgesvd : (svd_mode * Tensor.f64 -> {u : Tensor.f64, s : Tensor.f64, vh : Tensor.f64}) option,\n  dsyevd : (uplo * Tensor.f64 -> {values : Tensor.f64, vectors : Tensor.f64}) option,\n  dgees : (Tensor.f64 -> {t : Tensor.f64, z : Tensor.f64, values : Tensor.c128}) option,\n  dgeev : (Tensor.f64 -> {values : Tensor.c128, vectors : Tensor.c128}) option,\n  dgges : (Tensor.f64 * Tensor.f64 -> {aa : Tensor.f64, bb : Tensor.f64, q : Tensor.f64, z : Tensor.f64, alpha : Tensor.c128, beta : Tensor.f64}) option,\n  dggev : (Tensor.f64 * Tensor.f64 -> {alpha : Tensor.c128, beta : Tensor.f64, rightVectors : Tensor.c128, leftVectors : Tensor.c128 option}) option,\n  zgesvd : (svd_mode * Tensor.c128 -> {u : Tensor.c128, s : Tensor.f64, vh : Tensor.c128}) option,\n  zheevd : (uplo * Tensor.c128 -> {values : Tensor.f64, vectors : Tensor.c128}) option,\n  zgeev : (Tensor.c128 -> {values : Tensor.c128, vectors : Tensor.c128}) option\n}",
+     "doc": "Pluggable LAPACK backend hooks for future native FFI (`lib/tensor/blas`).\n\nEach optional callback operates on a single 2-D matrix; `NONE` falls back\nto the pure-SML implementation.\n\n",
+     "page": "sig/LAPACK.md#type-backend"
+    },
+    {
+     "kind": "val",
+     "name": "pureBackend",
+     "spec": "val pureBackend : backend",
+     "doc": "Built-in pure-SML LAPACK backend.\n\n",
+     "page": "sig/LAPACK.md#val-purebackend"
+    },
+    {
+     "kind": "val",
+     "name": "currentBackend",
+     "spec": "val currentBackend : unit -> backend",
+     "doc": "`currentBackend ()` returns the currently active LAPACK backend.\n\n",
+     "page": "sig/LAPACK.md#val-currentbackend"
+    },
+    {
+     "kind": "val",
+     "name": "registerBackend",
+     "spec": "val registerBackend : backend -> unit",
+     "doc": "`registerBackend b` sets the global active LAPACK backend to `b`.\n\n",
+     "page": "sig/LAPACK.md#val-registerbackend"
+    },
+    {
+     "kind": "val",
+     "name": "withBackend",
+     "spec": "val withBackend : backend -> (unit -> 'a) -> 'a",
+     "doc": "`withBackend b f` runs `f ()` with backend `b` and restores the prior backend on return or raise.\n\n",
+     "page": "sig/LAPACK.md#val-withbackend"
+    },
+    {
+     "kind": "val",
+     "name": "lu",
+     "spec": "val lu : 'a Tensor.t -> {p : Tensor.i64, l : 'a Tensor.t, u : 'a Tensor.t}",
+     "doc": "`lu a` computes partial-pivoted LU factorization `A[..., p, :] = L @ U`.\n\n",
+     "page": "sig/LAPACK.md#val-lu"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solve (a, b)` solves linear system `A @ X = B` via LU with partial pivoting.\n\n",
+     "page": "sig/LAPACK.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`inv a` computes the matrix inverse `A^-1` via LU factorization.\n\n",
+     "page": "sig/LAPACK.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "det",
+     "spec": "val det : 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`det a` computes the determinant of square or batched matrices `a`.\n\n",
+     "page": "sig/LAPACK.md#val-det"
+    },
+    {
+     "kind": "val",
+     "name": "slogdet",
+     "spec": "val slogdet : 'a Tensor.t -> {sign : 'a Tensor.t, logabsdet : Tensor.f64}",
+     "doc": "`slogdet a` returns overflow-safe `{sign, logabsdet}` of `det a`.\n\n",
+     "page": "sig/LAPACK.md#val-slogdet"
+    },
+    {
+     "kind": "val",
+     "name": "cholesky",
+     "spec": "val cholesky : {uplo : uplo} -> 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`cholesky {uplo} a` computes the Cholesky factor (`L` for `Lower`, `U` for `Upper`) of SPD/HPD `a`.\n\n",
+     "page": "sig/LAPACK.md#val-cholesky"
+    },
+    {
+     "kind": "val",
+     "name": "choleskySolve",
+     "spec": "val choleskySolve : {uplo : uplo} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`choleskySolve {uplo} (factor, b)` solves `A @ X = B` given Cholesky factor `factor`.\n\n",
+     "page": "sig/LAPACK.md#val-choleskysolve"
+    },
+    {
+     "kind": "val",
+     "name": "choleskyInv",
+     "spec": "val choleskyInv : {uplo : uplo} -> 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`choleskyInv {uplo} factor` computes `A^-1` given Cholesky factor `factor`.\n\n",
+     "page": "sig/LAPACK.md#val-choleskyinv"
+    },
+    {
+     "kind": "val",
+     "name": "ldlt",
+     "spec": "val ldlt : {uplo : uplo} -> 'a Tensor.t -> {l : 'a Tensor.t, d : 'a Tensor.t, perm : Tensor.i64}",
+     "doc": "`ldlt {uplo} a` computes Bunch-Kaufman factorization `A[..., perm, perm] = L @ D @ L^H`.\n\n",
+     "page": "sig/LAPACK.md#val-ldlt"
+    },
+    {
+     "kind": "val",
+     "name": "solveTriangular",
+     "spec": "val solveTriangular : {uplo : uplo, trans : Blas.trans, unitDiag : bool} -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solveTriangular {uplo, trans, unitDiag} (a, b)` solves triangular system `op(A) @ X = B`.\n\n",
+     "page": "sig/LAPACK.md#val-solvetriangular"
+    },
+    {
+     "kind": "val",
+     "name": "solveTridiagonal",
+     "spec": "val solveTridiagonal : {lower : 'a Tensor.t, diag : 'a Tensor.t, upper : 'a Tensor.t, rhs : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`solveTridiagonal {lower, diag, upper, rhs}` solves general tridiagonal systems in O(n).\n\n",
+     "page": "sig/LAPACK.md#val-solvetridiagonal"
+    },
+    {
+     "kind": "val",
+     "name": "solveSpdTridiagonal",
+     "spec": "val solveSpdTridiagonal : {diag : 'a Tensor.t, offDiag : 'a Tensor.t, rhs : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`solveSpdTridiagonal {diag, offDiag, rhs}` solves SPD/HPD tridiagonal systems via O(n) LDL^H.\n\n",
+     "page": "sig/LAPACK.md#val-solvespdtridiagonal"
+    },
+    {
+     "kind": "val",
+     "name": "solveBanded",
+     "spec": "val solveBanded : {kl : int, ku : int, ab : 'a Tensor.t, rhs : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`solveBanded {kl, ku, ab, rhs}` solves banded system stored in `[..., kl + ku + 1, n]` format.\n\n",
+     "page": "sig/LAPACK.md#val-solvebanded"
+    },
+    {
+     "kind": "val",
+     "name": "qr",
+     "spec": "val qr : {mode : qr_mode} -> 'a Tensor.t -> {q : 'a Tensor.t, r : 'a Tensor.t}",
+     "doc": "`qr {mode} a` computes blocked Householder WY QR factorization `A = Q @ R`.\n\n",
+     "page": "sig/LAPACK.md#val-qr"
+    },
+    {
+     "kind": "val",
+     "name": "qrPivoted",
+     "spec": "val qrPivoted : {mode : qr_mode} -> 'a Tensor.t -> {q : 'a Tensor.t, r : 'a Tensor.t, perm : Tensor.i64}",
+     "doc": "`qrPivoted {mode} a` computes column-pivoted QR factorization `A[..., :, perm] = Q @ R`.\n\n",
+     "page": "sig/LAPACK.md#val-qrpivoted"
+    },
+    {
+     "kind": "val",
+     "name": "lq",
+     "spec": "val lq : {mode : qr_mode} -> 'a Tensor.t -> {l : 'a Tensor.t, q : 'a Tensor.t}",
+     "doc": "`lq {mode} a` computes LQ factorization `A = L @ Q`.\n\n",
+     "page": "sig/LAPACK.md#val-lq"
+    },
+    {
+     "kind": "val",
+     "name": "rq",
+     "spec": "val rq : {mode : qr_mode} -> 'a Tensor.t -> {r : 'a Tensor.t, q : 'a Tensor.t}",
+     "doc": "`rq {mode} a` computes RQ factorization `A = R @ Q`.\n\n",
+     "page": "sig/LAPACK.md#val-rq"
+    },
+    {
+     "kind": "val",
+     "name": "svd2x2",
+     "spec": "val svd2x2 : (real * real * real * real) -> {\n  u : real * real * real * real,\n  s1 : real,\n  s2 : real,\n  vt : real * real * real * real\n}",
+     "doc": "`svd2x2 (a, b, c, d)` computes exact 2x2 real SVD `U * diag(s1, s2) * V^T` with `s1 >= s2 >= 0`.\n\n",
+     "page": "sig/LAPACK.md#val-svd2x2"
+    },
+    {
+     "kind": "val",
+     "name": "svd",
+     "spec": "val svd : {mode : svd_mode, algo : svd_algo} -> 'a Tensor.t -> {u : 'a Tensor.t, s : Tensor.f64, vh : 'a Tensor.t}",
+     "doc": "`svd {mode, algo} a` computes singular value decomposition `A = U @ diag(s) @ V^H`.\n\n",
+     "page": "sig/LAPACK.md#val-svd"
+    },
+    {
+     "kind": "val",
+     "name": "svdvals",
+     "spec": "val svdvals : 'a Tensor.t -> Tensor.f64",
+     "doc": "`svdvals a` computes descending non-negative singular values of `a` without vectors.\n\n",
+     "page": "sig/LAPACK.md#val-svdvals"
+    },
+    {
+     "kind": "val",
+     "name": "pinv",
+     "spec": "val pinv : {rcond : real option} -> 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`pinv {rcond} a` computes the Moore-Penrose pseudoinverse `A^+` via SVD truncation.\n\n",
+     "page": "sig/LAPACK.md#val-pinv"
+    },
+    {
+     "kind": "val",
+     "name": "matrixRank",
+     "spec": "val matrixRank : {tol : real option} -> 'a Tensor.t -> Tensor.i64",
+     "doc": "`matrixRank {tol} a` computes numerical matrix rank from singular values above `tol`.\n\n",
+     "page": "sig/LAPACK.md#val-matrixrank"
+    },
+    {
+     "kind": "val",
+     "name": "cond",
+     "spec": "val cond : {norm : matrix_norm} -> 'a Tensor.t -> Tensor.f64",
+     "doc": "`cond {norm} a` computes the matrix condition number with respect to `norm`.\n\n",
+     "page": "sig/LAPACK.md#val-cond"
+    },
+    {
+     "kind": "val",
+     "name": "matrixNorm",
+     "spec": "val matrixNorm : matrix_norm -> 'a Tensor.t -> Tensor.f64",
+     "doc": "`matrixNorm kind a` computes matrix norm `kind` across the last two axes of `a`.\n\n",
+     "page": "sig/LAPACK.md#val-matrixnorm"
+    },
+    {
+     "kind": "val",
+     "name": "lstsq",
+     "spec": "val lstsq : {rcond : real option} -> 'a Tensor.t * 'a Tensor.t -> {\n  solution : 'a Tensor.t,\n  residuals : Tensor.f64,\n  rank : Tensor.i64,\n  singularValues : Tensor.f64\n}",
+     "doc": "`lstsq {rcond} (a, b)` solves minimum-norm least squares `min ||A @ X - B||_2` via SVD.\n\n",
+     "page": "sig/LAPACK.md#val-lstsq"
+    },
+    {
+     "kind": "val",
+     "name": "eigh",
+     "spec": "val eigh : {uplo : uplo} -> 'a Tensor.t -> {values : Tensor.f64, vectors : 'a Tensor.t}",
+     "doc": "`eigh {uplo} a` computes ascending eigenvalues and orthonormal eigenvectors of symmetric/Hermitian `a`.\n\n",
+     "page": "sig/LAPACK.md#val-eigh"
+    },
+    {
+     "kind": "val",
+     "name": "eigvalsh",
+     "spec": "val eigvalsh : {uplo : uplo} -> 'a Tensor.t -> Tensor.f64",
+     "doc": "`eigvalsh {uplo} a` computes ascending eigenvalues of symmetric/Hermitian `a` without vectors.\n\n",
+     "page": "sig/LAPACK.md#val-eigvalsh"
+    },
+    {
+     "kind": "val",
+     "name": "eighGen",
+     "spec": "val eighGen : {uplo : uplo, itype : gen_eig_type} -> 'a Tensor.t * 'a Tensor.t -> {\n  values : Tensor.f64,\n  vectors : 'a Tensor.t\n}",
+     "doc": "`eighGen {uplo, itype} (a, b)` solves generalized symmetric/Hermitian EVD for SPD/HPD `b`.\n\n",
+     "page": "sig/LAPACK.md#val-eighgen"
+    },
+    {
+     "kind": "val",
+     "name": "schurReal",
+     "spec": "val schurReal : Tensor.f64 -> {t : Tensor.f64, z : Tensor.f64, values : Tensor.c128}",
+     "doc": "`schurReal a` computes real quasi-upper-triangular Schur form `A = Z @ T @ Z^T`.\n\n",
+     "page": "sig/LAPACK.md#val-schurreal"
+    },
+    {
+     "kind": "val",
+     "name": "schurComplex",
+     "spec": "val schurComplex : Tensor.c128 -> {t : Tensor.c128, z : Tensor.c128, values : Tensor.c128}",
+     "doc": "`schurComplex a` computes complex upper-triangular Schur form `A = Z @ T @ Z^H`.\n\n",
+     "page": "sig/LAPACK.md#val-schurcomplex"
+    },
+    {
+     "kind": "val",
+     "name": "schurF32",
+     "spec": "val schurF32 : Tensor.f32 -> {t : Tensor.f32, z : Tensor.f32, values : Tensor.c64}",
+     "doc": "`schurF32 a` computes single-precision real Schur form `A = Z @ T @ Z^T`.\n\n",
+     "page": "sig/LAPACK.md#val-schurf32"
+    },
+    {
+     "kind": "val",
+     "name": "schurC64",
+     "spec": "val schurC64 : Tensor.c64 -> {t : Tensor.c64, z : Tensor.c64, values : Tensor.c64}",
+     "doc": "`schurC64 a` computes single-precision complex Schur form `A = Z @ T @ Z^H`.\n\n",
+     "page": "sig/LAPACK.md#val-schurc64"
+    },
+    {
+     "kind": "val",
+     "name": "eig",
+     "spec": "val eig : Tensor.f64 -> {values : Tensor.c128, vectors : Tensor.c128}",
+     "doc": "`eig a` computes complex eigenvalues and unit right eigenvectors of real matrix `a`.\n\n",
+     "page": "sig/LAPACK.md#val-eig"
+    },
+    {
+     "kind": "val",
+     "name": "eigvals",
+     "spec": "val eigvals : Tensor.f64 -> Tensor.c128",
+     "doc": "`eigvals a` computes complex eigenvalues of real matrix `a` without vectors.\n\n",
+     "page": "sig/LAPACK.md#val-eigvals"
+    },
+    {
+     "kind": "val",
+     "name": "eigComplex",
+     "spec": "val eigComplex : Tensor.c128 -> {values : Tensor.c128, vectors : Tensor.c128}",
+     "doc": "`eigComplex a` computes complex eigenvalues and unit right eigenvectors of `c128` matrix `a`.\n\n",
+     "page": "sig/LAPACK.md#val-eigcomplex"
+    },
+    {
+     "kind": "val",
+     "name": "eigvalsComplex",
+     "spec": "val eigvalsComplex : Tensor.c128 -> Tensor.c128",
+     "doc": "`eigvalsComplex a` computes eigenvalues of `c128` matrix `a` without vectors.\n\n",
+     "page": "sig/LAPACK.md#val-eigvalscomplex"
+    },
+    {
+     "kind": "val",
+     "name": "eigF32",
+     "spec": "val eigF32 : Tensor.f32 -> {values : Tensor.c64, vectors : Tensor.c64}",
+     "doc": "`eigF32 a` computes single-precision complex eigenvalues and eigenvectors of `f32` matrix `a`.\n\n",
+     "page": "sig/LAPACK.md#val-eigf32"
+    },
+    {
+     "kind": "val",
+     "name": "eigC64",
+     "spec": "val eigC64 : Tensor.c64 -> {values : Tensor.c64, vectors : Tensor.c64}",
+     "doc": "`eigC64 a` computes single-precision complex eigenvalues and eigenvectors of `c64` matrix `a`.\n\n",
+     "page": "sig/LAPACK.md#val-eigc64"
+    },
+    {
+     "kind": "val",
+     "name": "qzReal",
+     "spec": "val qzReal : Tensor.f64 * Tensor.f64 -> {\n  aa : Tensor.f64, bb : Tensor.f64, q : Tensor.f64, z : Tensor.f64,\n  alpha : Tensor.c128, beta : Tensor.f64\n}",
+     "doc": "`qzReal (a, b)` computes generalized real Schur/QZ decomposition `A = Q @ AA @ Z^T`, `B = Q @ BB @ Z^T`.\n\n",
+     "page": "sig/LAPACK.md#val-qzreal"
+    },
+    {
+     "kind": "val",
+     "name": "qzComplex",
+     "spec": "val qzComplex : Tensor.c128 * Tensor.c128 -> {\n  aa : Tensor.c128, bb : Tensor.c128, q : Tensor.c128, z : Tensor.c128,\n  alpha : Tensor.c128, beta : Tensor.c128\n}",
+     "doc": "`qzComplex (a, b)` computes generalized complex Schur/QZ decomposition `A = Q @ AA @ Z^H`, `B = Q @ BB @ Z^H`.\n\n",
+     "page": "sig/LAPACK.md#val-qzcomplex"
+    },
+    {
+     "kind": "val",
+     "name": "eigGen",
+     "spec": "val eigGen : Tensor.f64 * Tensor.f64 -> {\n  alpha : Tensor.c128, beta : Tensor.f64,\n  rightVectors : Tensor.c128, leftVectors : Tensor.c128 option\n}",
+     "doc": "`eigGen (a, b)` solves generalized EVD `beta * A @ x = alpha * B @ x` for real pencil `(a, b)`.\n\n",
+     "page": "sig/LAPACK.md#val-eiggen"
+    },
+    {
+     "kind": "val",
+     "name": "eigGenComplex",
+     "spec": "val eigGenComplex : Tensor.c128 * Tensor.c128 -> {\n  alpha : Tensor.c128, beta : Tensor.c128,\n  rightVectors : Tensor.c128, leftVectors : Tensor.c128 option\n}",
+     "doc": "`eigGenComplex (a, b)` solves generalized EVD `beta * A @ x = alpha * B @ x` for complex pencil `(a, b)`.\n\n",
+     "page": "sig/LAPACK.md#val-eiggencomplex"
+    },
+    {
+     "kind": "val",
+     "name": "expm",
+     "spec": "val expm : 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`expm a` computes matrix exponential `e^A` via Higham scaling-and-squaring Pade approximants.\n\n",
+     "page": "sig/LAPACK.md#val-expm"
+    },
+    {
+     "kind": "val",
+     "name": "logm",
+     "spec": "val logm : Tensor.c128 -> Tensor.c128",
+     "doc": "`logm a` computes principal complex matrix logarithm `ln(A)` via inverse scaling-and-squaring.\n\n",
+     "page": "sig/LAPACK.md#val-logm"
+    },
+    {
+     "kind": "val",
+     "name": "logmReal",
+     "spec": "val logmReal : Tensor.f64 -> Tensor.c128",
+     "doc": "`logmReal a` computes principal matrix logarithm of real matrix `a` returning `c128`.\n\n",
+     "page": "sig/LAPACK.md#val-logmreal"
+    },
+    {
+     "kind": "val",
+     "name": "sqrtm",
+     "spec": "val sqrtm : Tensor.c128 -> Tensor.c128",
+     "doc": "`sqrtm a` computes principal complex matrix square root via Bjorck-Hammarling Schur method.\n\n",
+     "page": "sig/LAPACK.md#val-sqrtm"
+    },
+    {
+     "kind": "val",
+     "name": "sqrtmReal",
+     "spec": "val sqrtmReal : Tensor.f64 -> Tensor.c128",
+     "doc": "`sqrtmReal a` computes principal matrix square root of real matrix `a` returning `c128`.\n\n",
+     "page": "sig/LAPACK.md#val-sqrtmreal"
+    },
+    {
+     "kind": "val",
+     "name": "matrixPower",
+     "spec": "val matrixPower : 'a Tensor.t * int -> 'a Tensor.t",
+     "doc": "`matrixPower (a, k)` computes integer matrix power `A^k` (supporting negative `k` via inverse).\n\n",
+     "page": "sig/LAPACK.md#val-matrixpower"
+    },
+    {
+     "kind": "val",
+     "name": "polar",
+     "spec": "val polar : {side : Blas.side} -> 'a Tensor.t -> {u : 'a Tensor.t, p : 'a Tensor.t}",
+     "doc": "`polar {side} a` computes polar decomposition (`A = U @ P` for `Right`, `P @ U` for `Left`).\n\n",
+     "page": "sig/LAPACK.md#val-polar"
+    },
+    {
+     "kind": "val",
+     "name": "sylvester",
+     "spec": "val sylvester : 'a Tensor.t * 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`sylvester (a, b, c)` solves continuous Sylvester equation `A @ X + X @ B = C` via Bartels-Stewart.\n\n",
+     "page": "sig/LAPACK.md#val-sylvester"
+    },
+    {
+     "kind": "val",
+     "name": "lyapunovContinuous",
+     "spec": "val lyapunovContinuous : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`lyapunovContinuous (a, q)` solves continuous Lyapunov equation `A @ X + X @ A^H = Q`.\n\n",
+     "page": "sig/LAPACK.md#val-lyapunovcontinuous"
+    },
+    {
+     "kind": "val",
+     "name": "lyapunovDiscrete",
+     "spec": "val lyapunovDiscrete : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`lyapunovDiscrete (a, q)` solves discrete Lyapunov equation `A @ X @ A^H - X + Q = 0`.\n\n",
+     "page": "sig/LAPACK.md#val-lyapunovdiscrete"
+    }
+   ]
+  },
+  "TENSOR": {
+   "doc": "Immutable N-dimensional strided unboxed/boxed tensors (`'a t`), explicit\nmutable tensor buffers (`'a Mut.t`), NumPy Array API indexing/broadcasting,\nelementwise ufuncs, pairwise-compensated reductions, sorting, random\ninitializers, and shared numerical/ML helpers.\n\nExternal equivalents: NumPy `ndarray`, PyTorch torch.Tensor,\nJulia `AbstractArray`/`Array`, Rust `ndarray::ArrayBase`.\n\n",
+   "page": "sig/TENSOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "Immutable strided N-dimensional tensor of element type `'a`.\n\n",
+     "page": "sig/TENSOR.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "tensor",
+     "spec": "type 'a tensor = 'a t",
+     "doc": "Alias for `'a t` used inside nested signatures such as `Mut`.\n\n",
+     "page": "sig/TENSOR.md#type-tensor"
+    },
+    {
+     "kind": "type",
+     "name": "f64",
+     "spec": "type f64 = real t",
+     "doc": "64-bit IEEE binary64 tensor backed by unboxed `RealVector`/`RealArray`.\n\n",
+     "page": "sig/TENSOR.md#type-f64"
+    },
+    {
+     "kind": "type",
+     "name": "f32",
+     "spec": "type f32 = Real32.real t",
+     "doc": "32-bit IEEE binary32 tensor packed in little-endian bytes.\n\n",
+     "page": "sig/TENSOR.md#type-f32"
+    },
+    {
+     "kind": "type",
+     "name": "f16",
+     "spec": "type f16 = TensorDtype.Float16.t t",
+     "doc": "16-bit IEEE binary16 tensor packed in little-endian bytes.\n\n",
+     "page": "sig/TENSOR.md#type-f16"
+    },
+    {
+     "kind": "type",
+     "name": "bf16",
+     "spec": "type bf16 = TensorDtype.BFloat16.t t",
+     "doc": "16-bit bfloat16 tensor packed in little-endian bytes.\n\n",
+     "page": "sig/TENSOR.md#type-bf16"
+    },
+    {
+     "kind": "type",
+     "name": "c128",
+     "spec": "type c128 = TensorDtype.complex128 t",
+     "doc": "128-bit complex tensor stored as interleaved `RealVector`/`RealArray` pairs.\n\n",
+     "page": "sig/TENSOR.md#type-c128"
+    },
+    {
+     "kind": "type",
+     "name": "c64",
+     "spec": "type c64 = TensorDtype.complex64 t",
+     "doc": "64-bit single-precision complex tensor packed in little-endian bytes.\n\n",
+     "page": "sig/TENSOR.md#type-c64"
+    },
+    {
+     "kind": "type",
+     "name": "i64",
+     "spec": "type i64 = Int64.int t",
+     "doc": "64-bit signed integer tensor.\n\n",
+     "page": "sig/TENSOR.md#type-i64"
+    },
+    {
+     "kind": "type",
+     "name": "i32",
+     "spec": "type i32 = Int32.int t",
+     "doc": "32-bit signed integer tensor.\n\n",
+     "page": "sig/TENSOR.md#type-i32"
+    },
+    {
+     "kind": "type",
+     "name": "u8",
+     "spec": "type u8 = Word8.word t",
+     "doc": "8-bit unsigned byte tensor.\n\n",
+     "page": "sig/TENSOR.md#type-u8"
+    },
+    {
+     "kind": "type",
+     "name": "mask",
+     "spec": "type mask = bool t",
+     "doc": "Boolean mask tensor stored at one byte per element.\n\n",
+     "page": "sig/TENSOR.md#type-mask"
+    },
+    {
+     "kind": "type",
+     "name": "z_t",
+     "spec": "type z_t = IntInf.int t",
+     "doc": "Exact arbitrary-precision integer tensor.\n\n",
+     "page": "sig/TENSOR.md#type-z_t"
+    },
+    {
+     "kind": "type",
+     "name": "q_t",
+     "spec": "type q_t = Rational.t t",
+     "doc": "Canonical exact rational tensor.\n\n",
+     "page": "sig/TENSOR.md#type-q_t"
+    },
+    {
+     "kind": "datatype",
+     "name": "order",
+     "spec": "datatype order =\n    COrder\n  | FOrder",
+     "doc": "Memory layout order for contiguous tensor construction and conversion.\n\n",
+     "page": "sig/TENSOR.md#type-order"
+    },
+    {
+     "kind": "datatype",
+     "name": "slice_item",
+     "spec": "datatype slice_item =\n    All\n  | Idx of int\n  | Range of {start : int option, stop : int option, step : int option}\n  | NewAxis\n  | Ellipsis",
+     "doc": "Basic strided slice descriptor along one or more axes in O(1) zero-copy.\n\n",
+     "page": "sig/TENSOR.md#type-slice_item"
+    },
+    {
+     "kind": "datatype",
+     "name": "search_side",
+     "spec": "datatype search_side =\n    SearchLeft\n  | SearchRight",
+     "doc": "Tie-breaking side for `searchsorted` binary search on sorted 1-D sequences.\n\n",
+     "page": "sig/TENSOR.md#type-search_side"
+    },
+    {
+     "kind": "datatype",
+     "name": "norm_kind",
+     "spec": "datatype norm_kind =\n    NormL1\n  | NormL2\n  | NormInf\n  | NormNegInf\n  | NormFrobenius\n  | NormLp of real",
+     "doc": "Vector or matrix norm kind for `norm`.\n\n",
+     "page": "sig/TENSOR.md#type-norm_kind"
+    },
+    {
+     "kind": "type",
+     "name": "reduce_opts",
+     "spec": "type reduce_opts = {axes : int list option, keepdims : bool}",
+     "doc": "Axis reduction options controlling reduced axes and rank preservation.\n\n",
+     "page": "sig/TENSOR.md#type-reduce_opts"
+    },
+    {
+     "kind": "structure",
+     "name": "Mut",
+     "spec": "structure Mut : sig ... end",
+     "doc": "Mutable strided tensor buffers for in-place accumulation and workspaces.\n\n",
+     "page": "sig/TENSOR.md#str-mut"
+    },
+    {
+     "kind": "type",
+     "name": "Mut.t",
+     "spec": "type 'a t",
+     "doc": "Mutable strided N-dimensional tensor buffer of element type `'a`.\n\n",
+     "page": "sig/TENSOR.md#type-mut.t"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.zeros",
+     "spec": "val zeros : 'a TensorDtype.dtype -> int list -> 'a t",
+     "doc": "`zeros dt shape` allocates a mutable zero-filled tensor of dtype `dt` and shape `shape`.\n\n",
+     "page": "sig/TENSOR.md#val-mut.zeros"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.full",
+     "spec": "val full : 'a TensorDtype.dtype -> int list * 'a -> 'a t",
+     "doc": "`full dt (shape, value)` allocates a mutable tensor filled with `value`.\n\n",
+     "page": "sig/TENSOR.md#val-mut.full"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.empty",
+     "spec": "val empty : 'a TensorDtype.dtype -> int list -> 'a t",
+     "doc": "`empty dt shape` allocates an initialized mutable tensor buffer of shape `shape`.\n\n",
+     "page": "sig/TENSOR.md#val-mut.empty"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.thaw",
+     "spec": "val thaw : 'a tensor -> 'a t",
+     "doc": "`thaw x` copies immutable tensor `x` into a fresh contiguous mutable buffer.\n\n",
+     "page": "sig/TENSOR.md#val-mut.thaw"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.freeze",
+     "spec": "val freeze : 'a t -> 'a tensor",
+     "doc": "`freeze m` returns a safe immutable C-contiguous snapshot copy of `m`.\n\n",
+     "page": "sig/TENSOR.md#val-mut.freeze"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.withMut",
+     "spec": "val withMut : 'a TensorDtype.dtype -> int list -> ('a t -> unit) -> 'a tensor",
+     "doc": "`withMut dt shape f` allocates a mutable buffer, runs `f`, and freezes the result.\n\n",
+     "page": "sig/TENSOR.md#val-mut.withmut"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.shape",
+     "spec": "val shape : 'a t -> int list",
+     "doc": "`shape m` returns the dimension sizes of `m`.\n\n",
+     "page": "sig/TENSOR.md#val-mut.shape"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.strides",
+     "spec": "val strides : 'a t -> int list",
+     "doc": "`strides m` returns the element strides of `m`.\n\n",
+     "page": "sig/TENSOR.md#val-mut.strides"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.rank",
+     "spec": "val rank : 'a t -> int",
+     "doc": "`rank m` returns the number of axes of `m`.\n\n",
+     "page": "sig/TENSOR.md#val-mut.rank"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.size",
+     "spec": "val size : 'a t -> int",
+     "doc": "`size m` returns the total logical element count of `m`.\n\n",
+     "page": "sig/TENSOR.md#val-mut.size"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.dtype",
+     "spec": "val dtype : 'a t -> 'a TensorDtype.dtype",
+     "doc": "`dtype m` returns the element witness of `m`.\n\n",
+     "page": "sig/TENSOR.md#val-mut.dtype"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.get",
+     "spec": "val get : 'a t * int list -> 'a",
+     "doc": "`get (m, coords)` reads the element at multi-index `coords` (supports negative indices).\n\n",
+     "page": "sig/TENSOR.md#val-mut.get"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.set",
+     "spec": "val set : 'a t * int list * 'a -> unit",
+     "doc": "`set (m, coords, value)` writes `value` at multi-index `coords`.\n\n",
+     "page": "sig/TENSOR.md#val-mut.set"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.fill",
+     "spec": "val fill : 'a t * 'a -> unit",
+     "doc": "`fill (m, value)` sets every element reachable through `m`'s view to `value`.\n\n",
+     "page": "sig/TENSOR.md#val-mut.fill"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.sliceView",
+     "spec": "val sliceView : 'a t * slice_item list -> 'a t",
+     "doc": "`sliceView (m, items)` returns an aliasing mutable view sliced by `items`.\n\n",
+     "page": "sig/TENSOR.md#val-mut.sliceview"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.transposeView",
+     "spec": "val transposeView : 'a t * int list -> 'a t",
+     "doc": "`transposeView (m, axes)` returns an aliasing mutable view permuted by `axes`.\n\n",
+     "page": "sig/TENSOR.md#val-mut.transposeview"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.copyInto",
+     "spec": "val copyInto : {src : 'a tensor, dst : 'a t} -> unit",
+     "doc": "`copyInto {src, dst}` copies (broadcasting `src` if needed) into `dst`.\n\n",
+     "page": "sig/TENSOR.md#val-mut.copyinto"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.addInto",
+     "spec": "val addInto : {a : 'a tensor, b : 'a tensor, dst : 'a t} -> unit",
+     "doc": "`addInto {a, b, dst}` computes elementwise `a + b` into `dst` with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-mut.addinto"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.mulInto",
+     "spec": "val mulInto : {a : 'a tensor, b : 'a tensor, dst : 'a t} -> unit",
+     "doc": "`mulInto {a, b, dst}` computes elementwise `a * b` into `dst` with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-mut.mulinto"
+    },
+    {
+     "kind": "val",
+     "name": "Mut.scaleInto",
+     "spec": "val scaleInto : {alpha : 'a, x : 'a tensor, dst : 'a t} -> unit",
+     "doc": "`scaleInto {alpha, x, dst}` computes `alpha * x` into `dst`.\n\n",
+     "page": "sig/TENSOR.md#val-mut.scaleinto"
+    },
+    {
+     "kind": "val",
+     "name": "dtype",
+     "spec": "val dtype : 'a t -> 'a TensorDtype.dtype",
+     "doc": "`dtype x` returns the element dtype witness of `x`.\n\n",
+     "page": "sig/TENSOR.md#val-dtype"
+    },
+    {
+     "kind": "val",
+     "name": "dtypeId",
+     "spec": "val dtypeId : 'a t -> TensorDtype.dtype_id",
+     "doc": "`dtypeId x` returns the runtime `dtype_id` of `x`.\n\n",
+     "page": "sig/TENSOR.md#val-dtypeid"
+    },
+    {
+     "kind": "val",
+     "name": "shape",
+     "spec": "val shape : 'a t -> int list",
+     "doc": "`shape x` returns the dimension sizes of `x` (`[]` for 0-D scalars).\n\n",
+     "page": "sig/TENSOR.md#val-shape"
+    },
+    {
+     "kind": "val",
+     "name": "shapeVec",
+     "spec": "val shapeVec : 'a t -> int vector",
+     "doc": "`shapeVec x` returns the dimension sizes of `x` as an `int vector`.\n\n",
+     "page": "sig/TENSOR.md#val-shapevec"
+    },
+    {
+     "kind": "val",
+     "name": "strides",
+     "spec": "val strides : 'a t -> int list",
+     "doc": "`strides x` returns the element strides along each axis of `x`.\n\n",
+     "page": "sig/TENSOR.md#val-strides"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : 'a t -> int",
+     "doc": "`rank x` returns the number of dimensions of `x` (`ndim` in NumPy).\n\n",
+     "page": "sig/TENSOR.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "dim",
+     "spec": "val dim : 'a t * int -> int",
+     "doc": "`dim (x, axis)` returns the extent of `axis` (supports negative axis indexing).\n\n",
+     "page": "sig/TENSOR.md#val-dim"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : 'a t -> int",
+     "doc": "`size x` returns the total number of elements (`1` for 0-D scalars, `0` if empty).\n\n",
+     "page": "sig/TENSOR.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "offset",
+     "spec": "val offset : 'a t -> int",
+     "doc": "`offset x` returns the base element offset into `x`'s backing store.\n\n",
+     "page": "sig/TENSOR.md#val-offset"
+    },
+    {
+     "kind": "val",
+     "name": "isScalar",
+     "spec": "val isScalar : 'a t -> bool",
+     "doc": "`isScalar x` returns `true` iff `x` has rank `0`.\n\n",
+     "page": "sig/TENSOR.md#val-isscalar"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : 'a t -> bool",
+     "doc": "`isEmpty x` returns `true` iff `size x = 0`.\n\n",
+     "page": "sig/TENSOR.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "isCContiguous",
+     "spec": "val isCContiguous : 'a t -> bool",
+     "doc": "`isCContiguous x` returns `true` iff `x` is C-order (row-major) contiguous.\n\n",
+     "page": "sig/TENSOR.md#val-isccontiguous"
+    },
+    {
+     "kind": "val",
+     "name": "isFContiguous",
+     "spec": "val isFContiguous : 'a t -> bool",
+     "doc": "`isFContiguous x` returns `true` iff `x` is Fortran-order (column-major) contiguous.\n\n",
+     "page": "sig/TENSOR.md#val-isfcontiguous"
+    },
+    {
+     "kind": "val",
+     "name": "isContiguous",
+     "spec": "val isContiguous : 'a t -> bool",
+     "doc": "`isContiguous x` returns `true` iff `x` is C-order contiguous.\n\n",
+     "page": "sig/TENSOR.md#val-iscontiguous"
+    },
+    {
+     "kind": "val",
+     "name": "contiguous",
+     "spec": "val contiguous : 'a t -> 'a t",
+     "doc": "`contiguous x` returns `x` in O(1) if already compact C-contiguous, else copies.\n\n",
+     "page": "sig/TENSOR.md#val-contiguous"
+    },
+    {
+     "kind": "val",
+     "name": "asOrder",
+     "spec": "val asOrder : order -> 'a t -> 'a t",
+     "doc": "`asOrder ord x` returns `x` in memory layout `ord`, avoiding copy if already matching.\n\n",
+     "page": "sig/TENSOR.md#val-asorder"
+    },
+    {
+     "kind": "val",
+     "name": "copy",
+     "spec": "val copy : 'a t -> 'a t",
+     "doc": "`copy x` allocates a fresh owned C-contiguous copy of `x`.\n\n",
+     "page": "sig/TENSOR.md#val-copy"
+    },
+    {
+     "kind": "val",
+     "name": "scalar",
+     "spec": "val scalar : 'a TensorDtype.dtype -> 'a -> 'a t",
+     "doc": "`scalar dt v` constructs a 0-D scalar tensor (`shape = []`) holding `v`.\n\n",
+     "page": "sig/TENSOR.md#val-scalar"
+    },
+    {
+     "kind": "val",
+     "name": "zeros",
+     "spec": "val zeros : 'a TensorDtype.dtype -> int list -> 'a t",
+     "doc": "`zeros dt shape` constructs a C-contiguous tensor filled with zero.\n\n",
+     "page": "sig/TENSOR.md#val-zeros"
+    },
+    {
+     "kind": "val",
+     "name": "zerosLike",
+     "spec": "val zerosLike : 'a t -> 'a t",
+     "doc": "`zerosLike x` constructs a zero-filled tensor matching `x`'s dtype and shape.\n\n",
+     "page": "sig/TENSOR.md#val-zeroslike"
+    },
+    {
+     "kind": "val",
+     "name": "ones",
+     "spec": "val ones : 'a TensorDtype.dtype -> int list -> 'a t",
+     "doc": "`ones dt shape` constructs a C-contiguous tensor filled with multiplicative identity `1`.\n\n",
+     "page": "sig/TENSOR.md#val-ones"
+    },
+    {
+     "kind": "val",
+     "name": "onesLike",
+     "spec": "val onesLike : 'a t -> 'a t",
+     "doc": "`onesLike x` constructs a one-filled tensor matching `x`'s dtype and shape.\n\n",
+     "page": "sig/TENSOR.md#val-oneslike"
+    },
+    {
+     "kind": "val",
+     "name": "full",
+     "spec": "val full : 'a TensorDtype.dtype -> int list * 'a -> 'a t",
+     "doc": "`full dt (shape, v)` constructs a C-contiguous tensor filled with `v`.\n\n",
+     "page": "sig/TENSOR.md#val-full"
+    },
+    {
+     "kind": "val",
+     "name": "fullLike",
+     "spec": "val fullLike : 'a t * 'a -> 'a t",
+     "doc": "`fullLike (x, v)` constructs a tensor matching `x`'s dtype and shape filled with `v`.\n\n",
+     "page": "sig/TENSOR.md#val-fulllike"
+    },
+    {
+     "kind": "val",
+     "name": "fromList",
+     "spec": "val fromList : 'a TensorDtype.dtype -> int list * 'a list -> 'a t",
+     "doc": "`fromList dt (shape, xs)` constructs a C-contiguous tensor from flat row-major list `xs`.\n\n",
+     "page": "sig/TENSOR.md#val-fromlist"
+    },
+    {
+     "kind": "val",
+     "name": "fromVector",
+     "spec": "val fromVector : 'a TensorDtype.dtype -> int list * 'a vector -> 'a t",
+     "doc": "`fromVector dt (shape, v)` constructs a C-contiguous tensor from flat row-major vector `v`.\n\n",
+     "page": "sig/TENSOR.md#val-fromvector"
+    },
+    {
+     "kind": "val",
+     "name": "fromRealVector",
+     "spec": "val fromRealVector : int list * RealVector.vector -> f64",
+     "doc": "`fromRealVector (shape, v)` wraps unboxed `RealVector.vector` in O(1) zero-copy as `f64`.\n\n",
+     "page": "sig/TENSOR.md#val-fromrealvector"
+    },
+    {
+     "kind": "val",
+     "name": "toRealVector",
+     "spec": "val toRealVector : f64 -> RealVector.vector",
+     "doc": "`toRealVector x` returns `RealVector.vector` in O(1) if compact C-contiguous, else copies.\n\n",
+     "page": "sig/TENSOR.md#val-torealvector"
+    },
+    {
+     "kind": "val",
+     "name": "fromBytes",
+     "spec": "val fromBytes : 'a TensorDtype.dtype -> {shape : int list, order : order, bytes : Word8Vector.vector} -> 'a t",
+     "doc": "`fromBytes dt {shape, order, bytes}` constructs an unboxed tensor from little-endian bytes.\n\n",
+     "page": "sig/TENSOR.md#val-frombytes"
+    },
+    {
+     "kind": "val",
+     "name": "toCompactBytes",
+     "spec": "val toCompactBytes : 'a t -> Word8Vector.vector",
+     "doc": "`toCompactBytes x` returns packed C-order little-endian bytes for unboxed tensors.\n\n",
+     "page": "sig/TENSOR.md#val-tocompactbytes"
+    },
+    {
+     "kind": "val",
+     "name": "tabulate",
+     "spec": "val tabulate : 'a TensorDtype.dtype -> int list * (int list -> 'a) -> 'a t",
+     "doc": "`tabulate dt (shape, f)` builds a tensor where element at coordinate `idx` is `f idx`.\n\n",
+     "page": "sig/TENSOR.md#val-tabulate"
+    },
+    {
+     "kind": "val",
+     "name": "arange",
+     "spec": "val arange : {start : real, stop : real, step : real} -> f64",
+     "doc": "`arange {start, stop, step}` builds 1-D `f64` values in `[start, stop)` stepping by `step`.\n\n",
+     "page": "sig/TENSOR.md#val-arange"
+    },
+    {
+     "kind": "val",
+     "name": "arangeInt",
+     "spec": "val arangeInt : {start : int, stop : int, step : int} -> i64",
+     "doc": "`arangeInt {start, stop, step}` builds 1-D `i64` values in `[start, stop)` stepping by `step`.\n\n",
+     "page": "sig/TENSOR.md#val-arangeint"
+    },
+    {
+     "kind": "val",
+     "name": "linspace",
+     "spec": "val linspace : {start : real, stop : real, num : int, endpoint : bool} -> f64",
+     "doc": "`linspace {start, stop, num, endpoint}` builds `num` evenly spaced `f64` samples.\n\n",
+     "page": "sig/TENSOR.md#val-linspace"
+    },
+    {
+     "kind": "val",
+     "name": "logspace",
+     "spec": "val logspace : {start : real, stop : real, num : int, base : real, endpoint : bool} -> f64",
+     "doc": "`logspace {start, stop, num, base, endpoint}` builds `num` logarithmically spaced `f64` samples.\n\n",
+     "page": "sig/TENSOR.md#val-logspace"
+    },
+    {
+     "kind": "val",
+     "name": "eye",
+     "spec": "val eye : 'a TensorDtype.dtype -> {rows : int, cols : int, k : int} -> 'a t",
+     "doc": "`eye dt {rows, cols, k}` constructs a `rows x cols` matrix with ones on the `k`\\-th diagonal.\n\n",
+     "page": "sig/TENSOR.md#val-eye"
+    },
+    {
+     "kind": "val",
+     "name": "identity",
+     "spec": "val identity : 'a TensorDtype.dtype -> int -> 'a t",
+     "doc": "`identity dt n` constructs the `n x n` identity matrix of dtype `dt`.\n\n",
+     "page": "sig/TENSOR.md#val-identity"
+    },
+    {
+     "kind": "val",
+     "name": "diag",
+     "spec": "val diag : 'a t * int -> 'a t",
+     "doc": "`diag (x, k)` constructs a 2-D diagonal matrix from 1-D `x`, or views the `k`\\-th diagonal of 2-D `x`.\n\n",
+     "page": "sig/TENSOR.md#val-diag"
+    },
+    {
+     "kind": "val",
+     "name": "meshgrid",
+     "spec": "val meshgrid : {indexing : order} -> 'a t list -> 'a t list",
+     "doc": "`meshgrid {indexing}` broadcasts 1-D coordinate vectors into N-D grids (`COrder` \\= `\"ij\"`, `FOrder` \\= `\"xy\"`).\n\n",
+     "page": "sig/TENSOR.md#val-meshgrid"
+    },
+    {
+     "kind": "val",
+     "name": "randUniform",
+     "spec": "val randUniform : {low : real, high : real} -> int list -> Random.gen -> f64 * Random.gen",
+     "doc": "`randUniform {low, high} shape gen` draws uniform `f64` samples in `[low, high)`.\n\n",
+     "page": "sig/TENSOR.md#val-randuniform"
+    },
+    {
+     "kind": "val",
+     "name": "randNormal",
+     "spec": "val randNormal : {mean : real, std : real} -> int list -> Random.gen -> f64 * Random.gen",
+     "doc": "`randNormal {mean, std} shape gen` draws normal `f64` samples via Box-Muller over `Random.real`.\n\n",
+     "page": "sig/TENSOR.md#val-randnormal"
+    },
+    {
+     "kind": "val",
+     "name": "randInt",
+     "spec": "val randInt : {low : int, high : int} -> int list -> Random.gen -> i64 * Random.gen",
+     "doc": "`randInt {low, high} shape gen` draws uniform `i64` integers in `[low, high)`.\n\n",
+     "page": "sig/TENSOR.md#val-randint"
+    },
+    {
+     "kind": "val",
+     "name": "randPerm",
+     "spec": "val randPerm : int -> Random.gen -> i64 * Random.gen",
+     "doc": "`randPerm n gen` returns a uniformly random permutation of `0 .. n-1` as 1-D `i64`.\n\n",
+     "page": "sig/TENSOR.md#val-randperm"
+    },
+    {
+     "kind": "val",
+     "name": "xavierUniform",
+     "spec": "val xavierUniform : {fanIn : int, fanOut : int, gain : real} -> int list -> Random.gen -> f64 * Random.gen",
+     "doc": "`xavierUniform {fanIn, fanOut, gain} shape gen` draws Glorot uniform weights.\n\n",
+     "page": "sig/TENSOR.md#val-xavieruniform"
+    },
+    {
+     "kind": "val",
+     "name": "xavierNormal",
+     "spec": "val xavierNormal : {fanIn : int, fanOut : int, gain : real} -> int list -> Random.gen -> f64 * Random.gen",
+     "doc": "`xavierNormal {fanIn, fanOut, gain} shape gen` draws Glorot normal weights.\n\n",
+     "page": "sig/TENSOR.md#val-xaviernormal"
+    },
+    {
+     "kind": "val",
+     "name": "kaimingUniform",
+     "spec": "val kaimingUniform : {fanIn : int, negativeSlope : real} -> int list -> Random.gen -> f64 * Random.gen",
+     "doc": "`kaimingUniform {fanIn, negativeSlope} shape gen` draws He uniform weights for ReLU/LeakyReLU.\n\n",
+     "page": "sig/TENSOR.md#val-kaiminguniform"
+    },
+    {
+     "kind": "val",
+     "name": "kaimingNormal",
+     "spec": "val kaimingNormal : {fanIn : int, negativeSlope : real} -> int list -> Random.gen -> f64 * Random.gen",
+     "doc": "`kaimingNormal {fanIn, negativeSlope} shape gen` draws He normal weights for ReLU/LeakyReLU.\n\n",
+     "page": "sig/TENSOR.md#val-kaimingnormal"
+    },
+    {
+     "kind": "val",
+     "name": "item",
+     "spec": "val item : 'a t -> 'a",
+     "doc": "`item x` extracts the single scalar value from a size-1 tensor.\n\n",
+     "page": "sig/TENSOR.md#val-item"
+    },
+    {
+     "kind": "val",
+     "name": "get",
+     "spec": "val get : 'a t * int list -> 'a",
+     "doc": "`get (x, coords)` reads the element at multi-index `coords` (supports negative indices).\n\n",
+     "page": "sig/TENSOR.md#val-get"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : 'a t -> 'a list",
+     "doc": "`toList x` returns the elements of `x` as a flat row-major list.\n\n",
+     "page": "sig/TENSOR.md#val-tolist"
+    },
+    {
+     "kind": "val",
+     "name": "toVector",
+     "spec": "val toVector : 'a t -> 'a vector",
+     "doc": "`toVector x` returns the elements of `x` as a flat row-major vector.\n\n",
+     "page": "sig/TENSOR.md#val-tovector"
+    },
+    {
+     "kind": "val",
+     "name": "reshape",
+     "spec": "val reshape : 'a t * int list -> 'a t",
+     "doc": "`reshape (x, shape)` reshapes `x` (supporting one `~1` inferred axis), zero-copy when compatible.\n\n",
+     "page": "sig/TENSOR.md#val-reshape"
+    },
+    {
+     "kind": "val",
+     "name": "flatten",
+     "spec": "val flatten : 'a t -> 'a t",
+     "doc": "`flatten x` returns a fresh 1-D C-contiguous copy of `x`.\n\n",
+     "page": "sig/TENSOR.md#val-flatten"
+    },
+    {
+     "kind": "val",
+     "name": "ravel",
+     "spec": "val ravel : 'a t -> 'a t",
+     "doc": "`ravel x` returns a 1-D tensor view (zero-copy when possible) of `x`.\n\n",
+     "page": "sig/TENSOR.md#val-ravel"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : 'a t -> 'a t",
+     "doc": "`transpose x` reverses all axes of `x` in O(1) zero-copy.\n\n",
+     "page": "sig/TENSOR.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "transpose2d",
+     "spec": "val transpose2d : 'a t -> 'a t",
+     "doc": "`transpose2d x` swaps the last two axes (`...ij -> ...ji`) in O(1) zero-copy.\n\n",
+     "page": "sig/TENSOR.md#val-transpose2d"
+    },
+    {
+     "kind": "val",
+     "name": "permute",
+     "spec": "val permute : 'a t * int list -> 'a t",
+     "doc": "`permute (x, axes)` reorders the axes of `x` according to `axes` in O(1) zero-copy.\n\n",
+     "page": "sig/TENSOR.md#val-permute"
+    },
+    {
+     "kind": "val",
+     "name": "swapAxes",
+     "spec": "val swapAxes : 'a t * int * int -> 'a t",
+     "doc": "`swapAxes (x, a, b)` exchanges axes `a` and `b` in O(1) zero-copy.\n\n",
+     "page": "sig/TENSOR.md#val-swapaxes"
+    },
+    {
+     "kind": "val",
+     "name": "moveAxis",
+     "spec": "val moveAxis : 'a t * int * int -> 'a t",
+     "doc": "`moveAxis (x, src, dst)` moves axis `src` to position `dst` in O(1) zero-copy.\n\n",
+     "page": "sig/TENSOR.md#val-moveaxis"
+    },
+    {
+     "kind": "val",
+     "name": "squeeze",
+     "spec": "val squeeze : 'a t * int list option -> 'a t",
+     "doc": "`squeeze (x, axesOpt)` drops all size-1 axes (or specified `axesOpt`) in O(1) zero-copy.\n\n",
+     "page": "sig/TENSOR.md#val-squeeze"
+    },
+    {
+     "kind": "val",
+     "name": "unsqueeze",
+     "spec": "val unsqueeze : 'a t * int -> 'a t",
+     "doc": "`unsqueeze (x, axis)` inserts a size-1 dimension at `axis` in O(1) zero-copy.\n\n",
+     "page": "sig/TENSOR.md#val-unsqueeze"
+    },
+    {
+     "kind": "val",
+     "name": "broadcastShapes",
+     "spec": "val broadcastShapes : int list * int list -> int list",
+     "doc": "`broadcastShapes (s1, s2)` computes the NumPy-broadcast shape of `s1` and `s2`.\n\n",
+     "page": "sig/TENSOR.md#val-broadcastshapes"
+    },
+    {
+     "kind": "val",
+     "name": "broadcastTo",
+     "spec": "val broadcastTo : 'a t * int list -> 'a t",
+     "doc": "`broadcastTo (x, shape)` returns an O(1) zero-stride broadcast view of `x` with shape `shape`.\n\n",
+     "page": "sig/TENSOR.md#val-broadcastto"
+    },
+    {
+     "kind": "val",
+     "name": "broadcastArrays",
+     "spec": "val broadcastArrays : 'a t list -> 'a t list",
+     "doc": "`broadcastArrays xs` broadcasts all tensors in `xs` to their common shape in O(1) zero-copy.\n\n",
+     "page": "sig/TENSOR.md#val-broadcastarrays"
+    },
+    {
+     "kind": "val",
+     "name": "slice",
+     "spec": "val slice : 'a t * slice_item list -> 'a t",
+     "doc": "`slice (x, items)` returns an O(1) zero-copy strided slice of `x`.\n\n",
+     "page": "sig/TENSOR.md#val-slice"
+    },
+    {
+     "kind": "val",
+     "name": "flip",
+     "spec": "val flip : 'a t * int list -> 'a t",
+     "doc": "`flip (x, axes)` reverses elements along `axes` via O(1) negative-stride views.\n\n",
+     "page": "sig/TENSOR.md#val-flip"
+    },
+    {
+     "kind": "val",
+     "name": "diagonal",
+     "spec": "val diagonal : {offset : int, axis1 : int, axis2 : int} -> 'a t -> 'a t",
+     "doc": "`diagonal {offset, axis1, axis2} x` returns an O(1) view along the `offset` diagonal.\n\n",
+     "page": "sig/TENSOR.md#val-diagonal"
+    },
+    {
+     "kind": "val",
+     "name": "asStrided",
+     "spec": "val asStrided : {shape : int list, strides : int list, offset : int} -> 'a t -> 'a t",
+     "doc": "`asStrided {shape, strides, offset} x` creates an `IntInf`\\-bounds-checked strided view of `x`.\n\n",
+     "page": "sig/TENSOR.md#val-asstrided"
+    },
+    {
+     "kind": "val",
+     "name": "unfold",
+     "spec": "val unfold : {axis : int, size : int, step : int} -> 'a t -> 'a t",
+     "doc": "`unfold {axis, size, step} x` returns an O(1) sliding-window view along `axis`.\n\n",
+     "page": "sig/TENSOR.md#val-unfold"
+    },
+    {
+     "kind": "val",
+     "name": "concat",
+     "spec": "val concat : {axis : int} -> 'a t list -> 'a t",
+     "doc": "`concat {axis} xs` concatenates tensors `xs` along existing axis `axis`.\n\n",
+     "page": "sig/TENSOR.md#val-concat"
+    },
+    {
+     "kind": "val",
+     "name": "stack",
+     "spec": "val stack : {axis : int} -> 'a t list -> 'a t",
+     "doc": "`stack {axis} xs` joins equal-shape tensors `xs` along a newly inserted axis `axis`.\n\n",
+     "page": "sig/TENSOR.md#val-stack"
+    },
+    {
+     "kind": "val",
+     "name": "vstack",
+     "spec": "val vstack : 'a t list -> 'a t",
+     "doc": "`vstack xs` stacks tensors vertically along axis `0` (promoting 1-D `[n]` to `[1, n]`).\n\n",
+     "page": "sig/TENSOR.md#val-vstack"
+    },
+    {
+     "kind": "val",
+     "name": "hstack",
+     "spec": "val hstack : 'a t list -> 'a t",
+     "doc": "`hstack xs` stacks tensors horizontally along axis `1` (or axis `0` for 1-D tensors).\n\n",
+     "page": "sig/TENSOR.md#val-hstack"
+    },
+    {
+     "kind": "val",
+     "name": "split",
+     "spec": "val split : {axis : int, sizes : int list} -> 'a t -> 'a t list",
+     "doc": "`split {axis, sizes} x` splits `x` into O(1) zero-copy slices of lengths `sizes` along `axis`.\n\n",
+     "page": "sig/TENSOR.md#val-split"
+    },
+    {
+     "kind": "val",
+     "name": "chunk",
+     "spec": "val chunk : {axis : int, chunks : int} -> 'a t -> 'a t list",
+     "doc": "`chunk {axis, chunks} x` splits `x` into up to `chunks` O(1) zero-copy pieces along `axis`.\n\n",
+     "page": "sig/TENSOR.md#val-chunk"
+    },
+    {
+     "kind": "val",
+     "name": "tile",
+     "spec": "val tile : 'a t * int list -> 'a t",
+     "doc": "`tile (x, reps)` constructs a tensor by repeating `x` `reps` times along each axis.\n\n",
+     "page": "sig/TENSOR.md#val-tile"
+    },
+    {
+     "kind": "val",
+     "name": "repeat",
+     "spec": "val repeat : {axis : int option, repeats : int} -> 'a t -> 'a t",
+     "doc": "`repeat {axis, repeats} x` repeats each element or slice of `x` `repeats` times.\n\n",
+     "page": "sig/TENSOR.md#val-repeat"
+    },
+    {
+     "kind": "val",
+     "name": "roll",
+     "spec": "val roll : {shifts : int list, axes : int list} -> 'a t -> 'a t",
+     "doc": "`roll {shifts, axes} x` cyclically shifts elements of `x` along `axes` by `shifts`.\n\n",
+     "page": "sig/TENSOR.md#val-roll"
+    },
+    {
+     "kind": "val",
+     "name": "padConstant",
+     "spec": "val padConstant : {widths : (int * int) list, value : 'a} -> 'a t -> 'a t",
+     "doc": "`padConstant {widths, value} x` pads `x` with constant `value` according to `widths`.\n\n",
+     "page": "sig/TENSOR.md#val-padconstant"
+    },
+    {
+     "kind": "val",
+     "name": "padReflect",
+     "spec": "val padReflect : {widths : (int * int) list} -> 'a t -> 'a t",
+     "doc": "`padReflect {widths} x` pads `x` by reflecting across boundaries without repeating edge values.\n\n",
+     "page": "sig/TENSOR.md#val-padreflect"
+    },
+    {
+     "kind": "val",
+     "name": "padSymmetric",
+     "spec": "val padSymmetric : {widths : (int * int) list} -> 'a t -> 'a t",
+     "doc": "`padSymmetric {widths} x` pads `x` by mirroring across boundaries repeating edge values.\n\n",
+     "page": "sig/TENSOR.md#val-padsymmetric"
+    },
+    {
+     "kind": "val",
+     "name": "padEdge",
+     "spec": "val padEdge : {widths : (int * int) list} -> 'a t -> 'a t",
+     "doc": "`padEdge {widths} x` pads `x` by replicating boundary values along each axis.\n\n",
+     "page": "sig/TENSOR.md#val-padedge"
+    },
+    {
+     "kind": "val",
+     "name": "padWrap",
+     "spec": "val padWrap : {widths : (int * int) list} -> 'a t -> 'a t",
+     "doc": "`padWrap {widths} x` pads `x` periodically by wrapping around each axis.\n\n",
+     "page": "sig/TENSOR.md#val-padwrap"
+    },
+    {
+     "kind": "val",
+     "name": "triu",
+     "spec": "val triu : 'a t * int -> 'a t",
+     "doc": "`triu (x, k)` zeros elements below the `k`\\-th diagonal of the last two axes.\n\n",
+     "page": "sig/TENSOR.md#val-triu"
+    },
+    {
+     "kind": "val",
+     "name": "tril",
+     "spec": "val tril : 'a t * int -> 'a t",
+     "doc": "`tril (x, k)` zeros elements above the `k`\\-th diagonal of the last two axes.\n\n",
+     "page": "sig/TENSOR.md#val-tril"
+    },
+    {
+     "kind": "val",
+     "name": "take",
+     "spec": "val take : {axis : int option} -> 'a t * i64 -> 'a t",
+     "doc": "`take {axis} (x, indices)` gathers elements at `indices` along `axis` (or flattened if `NONE`).\n\n",
+     "page": "sig/TENSOR.md#val-take"
+    },
+    {
+     "kind": "val",
+     "name": "takeAlongAxis",
+     "spec": "val takeAlongAxis : {axis : int} -> 'a t * i64 -> 'a t",
+     "doc": "`takeAlongAxis {axis} (x, indices)` gathers values matching `indices` along `axis` with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-takealongaxis"
+    },
+    {
+     "kind": "val",
+     "name": "gather",
+     "spec": "val gather : {axis : int} -> 'a t * i64 -> 'a t",
+     "doc": "`gather {axis} (x, indices)` collects elements along `axis` at positions given by `indices`.\n\n",
+     "page": "sig/TENSOR.md#val-gather"
+    },
+    {
+     "kind": "val",
+     "name": "scatter",
+     "spec": "val scatter : {axis : int} -> {dst : 'a t, index : i64, src : 'a t} -> 'a t",
+     "doc": "`scatter {axis} {dst, index, src}` returns a copy of `dst` with `src` written at `index` along `axis`.\n\n",
+     "page": "sig/TENSOR.md#val-scatter"
+    },
+    {
+     "kind": "val",
+     "name": "scatterAdd",
+     "spec": "val scatterAdd : {axis : int} -> {dst : 'a t, index : i64, src : 'a t} -> 'a t",
+     "doc": "`scatterAdd {axis} {dst, index, src}` returns a copy of `dst` with `src` added at `index` along `axis`.\n\n",
+     "page": "sig/TENSOR.md#val-scatteradd"
+    },
+    {
+     "kind": "val",
+     "name": "indexSelect",
+     "spec": "val indexSelect : {axis : int} -> 'a t * int vector -> 'a t",
+     "doc": "`indexSelect {axis} (x, indices)` selects slices along `axis` at integer vector `indices`.\n\n",
+     "page": "sig/TENSOR.md#val-indexselect"
+    },
+    {
+     "kind": "val",
+     "name": "booleanMask",
+     "spec": "val booleanMask : 'a t * mask -> 'a t",
+     "doc": "`booleanMask (x, m)` packs elements or slices of `x` where boolean mask `m` is `true`.\n\n",
+     "page": "sig/TENSOR.md#val-booleanmask"
+    },
+    {
+     "kind": "val",
+     "name": "where'",
+     "spec": "val where' : mask * 'a t * 'a t -> 'a t",
+     "doc": "`where' (cond, x, y)` broadcasts and selects `x` where `cond` is `true`, else `y`.\n\n",
+     "page": "sig/TENSOR.md#val-where-prime"
+    },
+    {
+     "kind": "val",
+     "name": "nonzero",
+     "spec": "val nonzero : 'a t -> i64 list",
+     "doc": "`nonzero x` returns per-axis 1-D `i64` coordinate tensors of non-zero elements in `x`.\n\n",
+     "page": "sig/TENSOR.md#val-nonzero"
+    },
+    {
+     "kind": "val",
+     "name": "argwhere",
+     "spec": "val argwhere : 'a t -> i64",
+     "doc": "`argwhere x` returns an `[nnz, rank]` `i64` matrix of non-zero element coordinates.\n\n",
+     "page": "sig/TENSOR.md#val-argwhere"
+    },
+    {
+     "kind": "val",
+     "name": "im2col",
+     "spec": "val im2col : {kernel : int * int, stride : int * int, padding : int * int, dilation : int * int} -> 'a t -> 'a t",
+     "doc": "`im2col {kernel, stride, padding, dilation} x` unfolds 3-D/4-D image patches into columns for GEMM.\n\n",
+     "page": "sig/TENSOR.md#val-im2col"
+    },
+    {
+     "kind": "val",
+     "name": "col2im",
+     "spec": "val col2im : {outputSize : int * int, kernel : int * int, stride : int * int, padding : int * int, dilation : int * int} -> 'a t -> 'a t",
+     "doc": "`col2im {outputSize, kernel, stride, padding, dilation} col` folds columns back (exact `im2col` adjoint).\n\n",
+     "page": "sig/TENSOR.md#val-col2im"
+    },
+    {
+     "kind": "val",
+     "name": "cast",
+     "spec": "val cast : 'b TensorDtype.dtype -> 'a t -> 'b t",
+     "doc": "`cast dt x` converts elements of `x` to target dtype `dt`.\n\n",
+     "page": "sig/TENSOR.md#val-cast"
+    },
+    {
+     "kind": "val",
+     "name": "map",
+     "spec": "val map : 'b TensorDtype.dtype -> ('a -> 'b) -> 'a t -> 'b t",
+     "doc": "`map dt f x` applies scalar function `f` elementwise producing a tensor of dtype `dt`.\n\n",
+     "page": "sig/TENSOR.md#val-map"
+    },
+    {
+     "kind": "val",
+     "name": "map2",
+     "spec": "val map2 : 'c TensorDtype.dtype -> ('a * 'b -> 'c) -> 'a t * 'b t -> 'c t",
+     "doc": "`map2 dt f (a, b)` broadcasts `a` and `b` and applies `f` elementwise producing dtype `dt`.\n\n",
+     "page": "sig/TENSOR.md#val-map2"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a t * 'a t -> 'a t",
+     "doc": "`add (a, b)` computes elementwise `a + b` with NumPy broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a t * 'a t -> 'a t",
+     "doc": "`sub (a, b)` computes elementwise `a - b` with NumPy broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a t * 'a t -> 'a t",
+     "doc": "`mul (a, b)` computes elementwise `a * b` with NumPy broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "div",
+     "spec": "val div : 'a t * 'a t -> 'a t",
+     "doc": "`a div b` computes elementwise `a / b` with NumPy broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-div"
+    },
+    {
+     "kind": "val",
+     "name": "floorDiv",
+     "spec": "val floorDiv : 'a t * 'a t -> 'a t",
+     "doc": "`floorDiv (a, b)` computes elementwise floor division `floor(a / b)` with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-floordiv"
+    },
+    {
+     "kind": "val",
+     "name": "rem",
+     "spec": "val rem : 'a t * 'a t -> 'a t",
+     "doc": "`rem (a, b)` computes elementwise remainder `a - floor(a / b) * b` with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-rem"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : 'a t * 'a t -> 'a t",
+     "doc": "`pow (a, b)` computes elementwise `a^b` with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a t -> 'a t",
+     "doc": "`neg x` computes elementwise additive negation `-x`.\n\n",
+     "page": "sig/TENSOR.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "abs",
+     "spec": "val abs : 'a t -> 'a t",
+     "doc": "`abs x` computes elementwise absolute value `|x|`.\n\n",
+     "page": "sig/TENSOR.md#val-abs"
+    },
+    {
+     "kind": "val",
+     "name": "sign",
+     "spec": "val sign : 'a t -> 'a t",
+     "doc": "`sign x` computes elementwise sign (`-1`, `0`, `1`, propagating `NaN`).\n\n",
+     "page": "sig/TENSOR.md#val-sign"
+    },
+    {
+     "kind": "val",
+     "name": "clip",
+     "spec": "val clip : {min : 'a option, max : 'a option} -> 'a t -> 'a t",
+     "doc": "`clip {min, max} x` clamps elements of `x` to `[min, max]` while propagating `NaN`.\n\n",
+     "page": "sig/TENSOR.md#val-clip"
+    },
+    {
+     "kind": "val",
+     "name": "fma",
+     "spec": "val fma : 'a t * 'a t * 'a t -> 'a t",
+     "doc": "`fma (a, b, c)` broadcasts `(a, b, c)` and computes elementwise `a * b + c`.\n\n",
+     "page": "sig/TENSOR.md#val-fma"
+    },
+    {
+     "kind": "val",
+     "name": "maximum",
+     "spec": "val maximum : 'a t * 'a t -> 'a t",
+     "doc": "`maximum (a, b)` computes elementwise maximum with broadcasting, propagating `NaN`.\n\n",
+     "page": "sig/TENSOR.md#val-maximum"
+    },
+    {
+     "kind": "val",
+     "name": "minimum",
+     "spec": "val minimum : 'a t * 'a t -> 'a t",
+     "doc": "`minimum (a, b)` computes elementwise minimum with broadcasting, propagating `NaN`.\n\n",
+     "page": "sig/TENSOR.md#val-minimum"
+    },
+    {
+     "kind": "val",
+     "name": "eq",
+     "spec": "val eq : 'a t * 'a t -> mask",
+     "doc": "`eq (a, b)` computes elementwise equality mask with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-eq"
+    },
+    {
+     "kind": "val",
+     "name": "ne",
+     "spec": "val ne : 'a t * 'a t -> mask",
+     "doc": "`ne (a, b)` computes elementwise inequality mask with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-ne"
+    },
+    {
+     "kind": "val",
+     "name": "lt",
+     "spec": "val lt : 'a t * 'a t -> mask",
+     "doc": "`lt (a, b)` computes elementwise `<` comparison mask with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-lt"
+    },
+    {
+     "kind": "val",
+     "name": "le",
+     "spec": "val le : 'a t * 'a t -> mask",
+     "doc": "`le (a, b)` computes elementwise `<=` comparison mask with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-le"
+    },
+    {
+     "kind": "val",
+     "name": "gt",
+     "spec": "val gt : 'a t * 'a t -> mask",
+     "doc": "`gt (a, b)` computes elementwise `>` comparison mask with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-gt"
+    },
+    {
+     "kind": "val",
+     "name": "ge",
+     "spec": "val ge : 'a t * 'a t -> mask",
+     "doc": "`ge (a, b)` computes elementwise `>=` comparison mask with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-ge"
+    },
+    {
+     "kind": "val",
+     "name": "isClose",
+     "spec": "val isClose : {rtol : real, atol : real, equalNan : bool} -> 'a t * 'a t -> mask",
+     "doc": "`isClose {rtol, atol, equalNan} (a, b)` tests `|a - b| <= atol + rtol * |b|` elementwise.\n\n",
+     "page": "sig/TENSOR.md#val-isclose"
+    },
+    {
+     "kind": "val",
+     "name": "allClose",
+     "spec": "val allClose : {rtol : real, atol : real, equalNan : bool} -> 'a t * 'a t -> bool",
+     "doc": "`allClose {rtol, atol, equalNan} (a, b)` returns `true` iff all elements satisfy `isClose`.\n\n",
+     "page": "sig/TENSOR.md#val-allclose"
+    },
+    {
+     "kind": "val",
+     "name": "isNan",
+     "spec": "val isNan : 'a t -> mask",
+     "doc": "`isNan x` returns a boolean mask identifying IEEE `NaN` elements.\n\n",
+     "page": "sig/TENSOR.md#val-isnan"
+    },
+    {
+     "kind": "val",
+     "name": "isInf",
+     "spec": "val isInf : 'a t -> mask",
+     "doc": "`isInf x` returns a boolean mask identifying `+/-Inf` elements.\n\n",
+     "page": "sig/TENSOR.md#val-isinf"
+    },
+    {
+     "kind": "val",
+     "name": "isFinite",
+     "spec": "val isFinite : 'a t -> mask",
+     "doc": "`isFinite x` returns a boolean mask identifying finite elements.\n\n",
+     "page": "sig/TENSOR.md#val-isfinite"
+    },
+    {
+     "kind": "val",
+     "name": "logicalAnd",
+     "spec": "val logicalAnd : mask * mask -> mask",
+     "doc": "`logicalAnd (a, b)` computes elementwise logical conjunction with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-logicaland"
+    },
+    {
+     "kind": "val",
+     "name": "logicalOr",
+     "spec": "val logicalOr : mask * mask -> mask",
+     "doc": "`logicalOr (a, b)` computes elementwise logical disjunction with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-logicalor"
+    },
+    {
+     "kind": "val",
+     "name": "logicalXor",
+     "spec": "val logicalXor : mask * mask -> mask",
+     "doc": "`logicalXor (a, b)` computes elementwise logical exclusive-or with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-logicalxor"
+    },
+    {
+     "kind": "val",
+     "name": "logicalNot",
+     "spec": "val logicalNot : mask -> mask",
+     "doc": "`logicalNot x` computes elementwise logical negation.\n\n",
+     "page": "sig/TENSOR.md#val-logicalnot"
+    },
+    {
+     "kind": "val",
+     "name": "bitAnd",
+     "spec": "val bitAnd : 'a t * 'a t -> 'a t",
+     "doc": "`bitAnd (a, b)` computes elementwise bitwise AND on integer/word/bool tensors.\n\n",
+     "page": "sig/TENSOR.md#val-bitand"
+    },
+    {
+     "kind": "val",
+     "name": "bitOr",
+     "spec": "val bitOr : 'a t * 'a t -> 'a t",
+     "doc": "`bitOr (a, b)` computes elementwise bitwise OR on integer/word/bool tensors.\n\n",
+     "page": "sig/TENSOR.md#val-bitor"
+    },
+    {
+     "kind": "val",
+     "name": "bitXor",
+     "spec": "val bitXor : 'a t * 'a t -> 'a t",
+     "doc": "`bitXor (a, b)` computes elementwise bitwise XOR on integer/word/bool tensors.\n\n",
+     "page": "sig/TENSOR.md#val-bitxor"
+    },
+    {
+     "kind": "val",
+     "name": "bitNot",
+     "spec": "val bitNot : 'a t -> 'a t",
+     "doc": "`bitNot x` computes elementwise bitwise complement on integer/word/bool tensors.\n\n",
+     "page": "sig/TENSOR.md#val-bitnot"
+    },
+    {
+     "kind": "val",
+     "name": "shiftL",
+     "spec": "val shiftL : 'a t * 'a t -> 'a t",
+     "doc": "`shiftL (a, b)` computes elementwise bitwise left shift `a << b` with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-shiftl"
+    },
+    {
+     "kind": "val",
+     "name": "shiftR",
+     "spec": "val shiftR : 'a t * 'a t -> 'a t",
+     "doc": "`shiftR (a, b)` computes elementwise arithmetic/logical right shift `a >> b` with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-shiftr"
+    },
+    {
+     "kind": "val",
+     "name": "exp",
+     "spec": "val exp : 'a t -> 'a t",
+     "doc": "`exp x` computes elementwise `e^x` for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-exp"
+    },
+    {
+     "kind": "val",
+     "name": "exp2",
+     "spec": "val exp2 : 'a t -> 'a t",
+     "doc": "`exp2 x` computes elementwise `2^x` for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-exp2"
+    },
+    {
+     "kind": "val",
+     "name": "expm1",
+     "spec": "val expm1 : 'a t -> 'a t",
+     "doc": "`expm1 x` computes elementwise `e^x - 1` accurately near zero.\n\n",
+     "page": "sig/TENSOR.md#val-expm1"
+    },
+    {
+     "kind": "val",
+     "name": "ln",
+     "spec": "val ln : 'a t -> 'a t",
+     "doc": "`ln x` computes elementwise natural logarithm `ln x` for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-ln"
+    },
+    {
+     "kind": "val",
+     "name": "log2",
+     "spec": "val log2 : 'a t -> 'a t",
+     "doc": "`log2 x` computes elementwise base-2 logarithm for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-log2"
+    },
+    {
+     "kind": "val",
+     "name": "log10",
+     "spec": "val log10 : 'a t -> 'a t",
+     "doc": "`log10 x` computes elementwise base-10 logarithm for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-log10"
+    },
+    {
+     "kind": "val",
+     "name": "log1p",
+     "spec": "val log1p : 'a t -> 'a t",
+     "doc": "`log1p x` computes elementwise `ln(1 + x)` accurately near zero.\n\n",
+     "page": "sig/TENSOR.md#val-log1p"
+    },
+    {
+     "kind": "val",
+     "name": "sqrt",
+     "spec": "val sqrt : 'a t -> 'a t",
+     "doc": "`sqrt x` computes elementwise principal square root for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-sqrt"
+    },
+    {
+     "kind": "val",
+     "name": "cbrt",
+     "spec": "val cbrt : 'a t -> 'a t",
+     "doc": "`cbrt x` computes elementwise real cube root for float tensors.\n\n",
+     "page": "sig/TENSOR.md#val-cbrt"
+    },
+    {
+     "kind": "val",
+     "name": "sin",
+     "spec": "val sin : 'a t -> 'a t",
+     "doc": "`sin x` computes elementwise sine for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-sin"
+    },
+    {
+     "kind": "val",
+     "name": "cos",
+     "spec": "val cos : 'a t -> 'a t",
+     "doc": "`cos x` computes elementwise cosine for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-cos"
+    },
+    {
+     "kind": "val",
+     "name": "tan",
+     "spec": "val tan : 'a t -> 'a t",
+     "doc": "`tan x` computes elementwise tangent for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-tan"
+    },
+    {
+     "kind": "val",
+     "name": "asin",
+     "spec": "val asin : 'a t -> 'a t",
+     "doc": "`asin x` computes elementwise principal arc sine for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-asin"
+    },
+    {
+     "kind": "val",
+     "name": "acos",
+     "spec": "val acos : 'a t -> 'a t",
+     "doc": "`acos x` computes elementwise principal arc cosine for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-acos"
+    },
+    {
+     "kind": "val",
+     "name": "atan",
+     "spec": "val atan : 'a t -> 'a t",
+     "doc": "`atan x` computes elementwise principal arc tangent for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-atan"
+    },
+    {
+     "kind": "val",
+     "name": "atan2",
+     "spec": "val atan2 : f64 * f64 -> f64",
+     "doc": "`atan2 (y, x)` computes elementwise four-quadrant arc tangent `atan2(y, x)` with broadcasting.\n\n",
+     "page": "sig/TENSOR.md#val-atan2"
+    },
+    {
+     "kind": "val",
+     "name": "sinh",
+     "spec": "val sinh : 'a t -> 'a t",
+     "doc": "`sinh x` computes elementwise hyperbolic sine for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-sinh"
+    },
+    {
+     "kind": "val",
+     "name": "cosh",
+     "spec": "val cosh : 'a t -> 'a t",
+     "doc": "`cosh x` computes elementwise hyperbolic cosine for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-cosh"
+    },
+    {
+     "kind": "val",
+     "name": "tanh",
+     "spec": "val tanh : 'a t -> 'a t",
+     "doc": "`tanh x` computes elementwise hyperbolic tangent for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-tanh"
+    },
+    {
+     "kind": "val",
+     "name": "asinh",
+     "spec": "val asinh : 'a t -> 'a t",
+     "doc": "`asinh x` computes elementwise inverse hyperbolic sine for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-asinh"
+    },
+    {
+     "kind": "val",
+     "name": "acosh",
+     "spec": "val acosh : 'a t -> 'a t",
+     "doc": "`acosh x` computes elementwise inverse hyperbolic cosine for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-acosh"
+    },
+    {
+     "kind": "val",
+     "name": "atanh",
+     "spec": "val atanh : 'a t -> 'a t",
+     "doc": "`atanh x` computes elementwise inverse hyperbolic tangent for float and complex tensors.\n\n",
+     "page": "sig/TENSOR.md#val-atanh"
+    },
+    {
+     "kind": "val",
+     "name": "floor",
+     "spec": "val floor : 'a t -> 'a t",
+     "doc": "`floor x` computes elementwise floor `floor(x)` on float tensors.\n\n",
+     "page": "sig/TENSOR.md#val-floor"
+    },
+    {
+     "kind": "val",
+     "name": "ceil",
+     "spec": "val ceil : 'a t -> 'a t",
+     "doc": "`ceil x` computes elementwise ceiling `ceil(x)` on float tensors.\n\n",
+     "page": "sig/TENSOR.md#val-ceil"
+    },
+    {
+     "kind": "val",
+     "name": "round",
+     "spec": "val round : 'a t -> 'a t",
+     "doc": "`round x` computes elementwise round-to-nearest-even on float tensors.\n\n",
+     "page": "sig/TENSOR.md#val-round"
+    },
+    {
+     "kind": "val",
+     "name": "trunc",
+     "spec": "val trunc : 'a t -> 'a t",
+     "doc": "`trunc x` computes elementwise truncation toward zero on float tensors.\n\n",
+     "page": "sig/TENSOR.md#val-trunc"
+    },
+    {
+     "kind": "val",
+     "name": "conj",
+     "spec": "val conj : 'a t -> 'a t",
+     "doc": "`conj x` returns the complex conjugate (or copy for real/integer tensors).\n\n",
+     "page": "sig/TENSOR.md#val-conj"
+    },
+    {
+     "kind": "val",
+     "name": "realPartC128",
+     "spec": "val realPartC128 : c128 -> f64",
+     "doc": "`realPartC128 z` extracts the real part of `c128` as `f64`.\n\n",
+     "page": "sig/TENSOR.md#val-realpartc128"
+    },
+    {
+     "kind": "val",
+     "name": "imagPartC128",
+     "spec": "val imagPartC128 : c128 -> f64",
+     "doc": "`imagPartC128 z` extracts the imaginary part of `c128` as `f64`.\n\n",
+     "page": "sig/TENSOR.md#val-imagpartc128"
+    },
+    {
+     "kind": "val",
+     "name": "realPartC64",
+     "spec": "val realPartC64 : c64 -> f32",
+     "doc": "`realPartC64 z` extracts the real part of `c64` as `f32`.\n\n",
+     "page": "sig/TENSOR.md#val-realpartc64"
+    },
+    {
+     "kind": "val",
+     "name": "imagPartC64",
+     "spec": "val imagPartC64 : c64 -> f32",
+     "doc": "`imagPartC64 z` extracts the imaginary part of `c64` as `f32`.\n\n",
+     "page": "sig/TENSOR.md#val-imagpartc64"
+    },
+    {
+     "kind": "val",
+     "name": "makeComplex128",
+     "spec": "val makeComplex128 : f64 * f64 -> c128",
+     "doc": "`makeComplex128 (re, im)` combines broadcast `f64` real and imaginary tensors into `c128`.\n\n",
+     "page": "sig/TENSOR.md#val-makecomplex128"
+    },
+    {
+     "kind": "val",
+     "name": "makeComplex64",
+     "spec": "val makeComplex64 : f32 * f32 -> c64",
+     "doc": "`makeComplex64 (re, im)` combines broadcast `f32` real and imaginary tensors into `c64`.\n\n",
+     "page": "sig/TENSOR.md#val-makecomplex64"
+    },
+    {
+     "kind": "val",
+     "name": "angleC128",
+     "spec": "val angleC128 : c128 -> f64",
+     "doc": "`angleC128 z` computes the principal phase angle `atan2(im, re)` of `c128` as `f64`.\n\n",
+     "page": "sig/TENSOR.md#val-anglec128"
+    },
+    {
+     "kind": "val",
+     "name": "absC128",
+     "spec": "val absC128 : c128 -> f64",
+     "doc": "`absC128 z` computes overflow-safe complex modulus `|z|` of `c128` as `f64`.\n\n",
+     "page": "sig/TENSOR.md#val-absc128"
+    },
+    {
+     "kind": "val",
+     "name": "absC64",
+     "spec": "val absC64 : c64 -> f32",
+     "doc": "`absC64 z` computes overflow-safe complex modulus `|z|` of `c64` as `f32`.\n\n",
+     "page": "sig/TENSOR.md#val-absc64"
+    },
+    {
+     "kind": "val",
+     "name": "logsumexp",
+     "spec": "val logsumexp : {axes : int list option, keepdims : bool} -> 'a t -> 'a t",
+     "doc": "`logsumexp {axes, keepdims} x` computes overflow-safe `ln(sum(exp(x)))` along `axes`.\n\n",
+     "page": "sig/TENSOR.md#val-logsumexp"
+    },
+    {
+     "kind": "val",
+     "name": "softmax",
+     "spec": "val softmax : {axis : int} -> 'a t -> 'a t",
+     "doc": "`softmax {axis} x` computes `exp(x) / sum(exp(x))` shifted by max along `axis`.\n\n",
+     "page": "sig/TENSOR.md#val-softmax"
+    },
+    {
+     "kind": "val",
+     "name": "logSoftmax",
+     "spec": "val logSoftmax : {axis : int} -> 'a t -> 'a t",
+     "doc": "`logSoftmax {axis} x` computes `x - logsumexp(x)` along `axis` without cancellation.\n\n",
+     "page": "sig/TENSOR.md#val-logsoftmax"
+    },
+    {
+     "kind": "val",
+     "name": "sum",
+     "spec": "val sum : reduce_opts -> 'a t -> 'a t",
+     "doc": "`sum opts x` sums elements along `opts` using block-128 pairwise summation for floats.\n\n",
+     "page": "sig/TENSOR.md#val-sum"
+    },
+    {
+     "kind": "val",
+     "name": "prod",
+     "spec": "val prod : reduce_opts -> 'a t -> 'a t",
+     "doc": "`prod opts x` multiplies elements along `opts`.\n\n",
+     "page": "sig/TENSOR.md#val-prod"
+    },
+    {
+     "kind": "val",
+     "name": "mean",
+     "spec": "val mean : reduce_opts -> 'a t -> 'a t",
+     "doc": "`mean opts x` computes arithmetic mean along `opts` via pairwise summation.\n\n",
+     "page": "sig/TENSOR.md#val-mean"
+    },
+    {
+     "kind": "val",
+     "name": "variance",
+     "spec": "val variance : {axes : int list option, keepdims : bool, ddof : int} -> 'a t -> 'a t",
+     "doc": "`variance {axes, keepdims, ddof} x` computes two-pass pairwise variance with `ddof`.\n\n",
+     "page": "sig/TENSOR.md#val-variance"
+    },
+    {
+     "kind": "val",
+     "name": "std",
+     "spec": "val std : {axes : int list option, keepdims : bool, ddof : int} -> 'a t -> 'a t",
+     "doc": "`std {axes, keepdims, ddof} x` computes two-pass pairwise standard deviation with `ddof`.\n\n",
+     "page": "sig/TENSOR.md#val-std"
+    },
+    {
+     "kind": "val",
+     "name": "min",
+     "spec": "val min : reduce_opts -> 'a t -> 'a t",
+     "doc": "`min opts x` finds the minimum element along `opts`, propagating `NaN`.\n\n",
+     "page": "sig/TENSOR.md#val-min"
+    },
+    {
+     "kind": "val",
+     "name": "max",
+     "spec": "val max : reduce_opts -> 'a t -> 'a t",
+     "doc": "`max opts x` finds the maximum element along `opts`, propagating `NaN`.\n\n",
+     "page": "sig/TENSOR.md#val-max"
+    },
+    {
+     "kind": "val",
+     "name": "argmin",
+     "spec": "val argmin : {axis : int option, keepdims : bool} -> 'a t -> i64",
+     "doc": "`argmin {axis, keepdims} x` returns `i64` indices of minimum elements along `axis`.\n\n",
+     "page": "sig/TENSOR.md#val-argmin"
+    },
+    {
+     "kind": "val",
+     "name": "argmax",
+     "spec": "val argmax : {axis : int option, keepdims : bool} -> 'a t -> i64",
+     "doc": "`argmax {axis, keepdims} x` returns `i64` indices of maximum elements along `axis`.\n\n",
+     "page": "sig/TENSOR.md#val-argmax"
+    },
+    {
+     "kind": "val",
+     "name": "all",
+     "spec": "val all : reduce_opts -> mask -> mask",
+     "doc": "`all opts m` reduces boolean mask `m` by logical conjunction along `opts`.\n\n",
+     "page": "sig/TENSOR.md#val-all"
+    },
+    {
+     "kind": "val",
+     "name": "any",
+     "spec": "val any : reduce_opts -> mask -> mask",
+     "doc": "`any opts m` reduces boolean mask `m` by logical disjunction along `opts`.\n\n",
+     "page": "sig/TENSOR.md#val-any"
+    },
+    {
+     "kind": "val",
+     "name": "nanSum",
+     "spec": "val nanSum : reduce_opts -> 'a t -> 'a t",
+     "doc": "`nanSum opts x` sums elements along `opts` treating `NaN` as zero.\n\n",
+     "page": "sig/TENSOR.md#val-nansum"
+    },
+    {
+     "kind": "val",
+     "name": "nanMean",
+     "spec": "val nanMean : reduce_opts -> 'a t -> 'a t",
+     "doc": "`nanMean opts x` computes the mean along `opts` ignoring `NaN` elements.\n\n",
+     "page": "sig/TENSOR.md#val-nanmean"
+    },
+    {
+     "kind": "val",
+     "name": "nanMin",
+     "spec": "val nanMin : reduce_opts -> 'a t -> 'a t",
+     "doc": "`nanMin opts x` finds the minimum along `opts` ignoring `NaN` elements.\n\n",
+     "page": "sig/TENSOR.md#val-nanmin"
+    },
+    {
+     "kind": "val",
+     "name": "nanMax",
+     "spec": "val nanMax : reduce_opts -> 'a t -> 'a t",
+     "doc": "`nanMax opts x` finds the maximum along `opts` ignoring `NaN` elements.\n\n",
+     "page": "sig/TENSOR.md#val-nanmax"
+    },
+    {
+     "kind": "val",
+     "name": "nanVar",
+     "spec": "val nanVar : {axes : int list option, keepdims : bool, ddof : int} -> 'a t -> 'a t",
+     "doc": "`nanVar {axes, keepdims, ddof} x` computes variance along `opts` ignoring `NaN` elements.\n\n",
+     "page": "sig/TENSOR.md#val-nanvar"
+    },
+    {
+     "kind": "val",
+     "name": "nanStd",
+     "spec": "val nanStd : {axes : int list option, keepdims : bool, ddof : int} -> 'a t -> 'a t",
+     "doc": "`nanStd {axes, keepdims, ddof} x` computes standard deviation along `opts` ignoring `NaN`.\n\n",
+     "page": "sig/TENSOR.md#val-nanstd"
+    },
+    {
+     "kind": "val",
+     "name": "cumsum",
+     "spec": "val cumsum : {axis : int} -> 'a t -> 'a t",
+     "doc": "`cumsum {axis} x` computes Neumaier-compensated cumulative sums along `axis`.\n\n",
+     "page": "sig/TENSOR.md#val-cumsum"
+    },
+    {
+     "kind": "val",
+     "name": "cumprod",
+     "spec": "val cumprod : {axis : int} -> 'a t -> 'a t",
+     "doc": "`cumprod {axis} x` computes cumulative products along `axis`.\n\n",
+     "page": "sig/TENSOR.md#val-cumprod"
+    },
+    {
+     "kind": "val",
+     "name": "diff",
+     "spec": "val diff : {axis : int, n : int} -> 'a t -> 'a t",
+     "doc": "`diff {axis, n} x` computes the `n`\\-th discrete forward difference along `axis`.\n\n",
+     "page": "sig/TENSOR.md#val-diff"
+    },
+    {
+     "kind": "val",
+     "name": "norm",
+     "spec": "val norm : {kind : norm_kind, axes : int list option, keepdims : bool} -> 'a t -> f64",
+     "doc": "`norm {kind, axes, keepdims} x` computes overflow-safe `f64` vector/Frobenius norms.\n\n",
+     "page": "sig/TENSOR.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "quantile",
+     "spec": "val quantile : {q : real, axis : int option, keepdims : bool} -> 'a t -> f64",
+     "doc": "`quantile {q, axis, keepdims} x` computes the linear-interpolated `q`\\-quantile in `[0, 1]`.\n\n",
+     "page": "sig/TENSOR.md#val-quantile"
+    },
+    {
+     "kind": "val",
+     "name": "trace",
+     "spec": "val trace : {offset : int, axis1 : int, axis2 : int} -> 'a t -> 'a t",
+     "doc": "`trace {offset, axis1, axis2} x` sums elements along the `offset` diagonal of `(axis1, axis2)`.\n\n",
+     "page": "sig/TENSOR.md#val-trace"
+    },
+    {
+     "kind": "val",
+     "name": "sort",
+     "spec": "val sort : {axis : int, descending : bool} -> 'a t -> 'a t",
+     "doc": "`sort {axis, descending} x` sorts slices along `axis` (`NaN` placed at the end).\n\n",
+     "page": "sig/TENSOR.md#val-sort"
+    },
+    {
+     "kind": "val",
+     "name": "argsort",
+     "spec": "val argsort : {axis : int, descending : bool} -> 'a t -> i64",
+     "doc": "`argsort {axis, descending} x` returns `i64` sorting indices along `axis`.\n\n",
+     "page": "sig/TENSOR.md#val-argsort"
+    },
+    {
+     "kind": "val",
+     "name": "topk",
+     "spec": "val topk : {axis : int, k : int, largest : bool, sorted : bool} -> 'a t -> {values : 'a t, indices : i64}",
+     "doc": "`topk {axis, k, largest, sorted} x` returns the `k` largest/smallest values and `i64` indices.\n\n",
+     "page": "sig/TENSOR.md#val-topk"
+    },
+    {
+     "kind": "val",
+     "name": "partition",
+     "spec": "val partition : {axis : int, kth : int} -> 'a t -> 'a t",
+     "doc": "`partition {axis, kth} x` partitions slices along `axis` around element `kth`.\n\n",
+     "page": "sig/TENSOR.md#val-partition"
+    },
+    {
+     "kind": "val",
+     "name": "searchsorted",
+     "spec": "val searchsorted : {side : search_side} -> 'a t * 'a t -> i64",
+     "doc": "`searchsorted {side} (sorted, values)` finds insertion indices for `values` in 1-D `sorted`.\n\n",
+     "page": "sig/TENSOR.md#val-searchsorted"
+    },
+    {
+     "kind": "val",
+     "name": "unique",
+     "spec": "val unique : 'a t -> {values : 'a t, inverse : i64, counts : i64}",
+     "doc": "`unique x` returns sorted unique 1-D `values`, flat `inverse` indices, and `counts`.\n\n",
+     "page": "sig/TENSOR.md#val-unique"
+    },
+    {
+     "kind": "val",
+     "name": "bincount",
+     "spec": "val bincount : {minlength : int} -> i64 -> i64",
+     "doc": "`bincount {minlength} ids` counts occurrences of non-negative 1-D `i64` integer IDs.\n\n",
+     "page": "sig/TENSOR.md#val-bincount"
+    }
+   ]
+  },
+  "TENSOR_DTYPE": {
+   "doc": "Static dtype witnesses, IEEE binary16 (`Float16`) and bfloat16 (`BFloat16`)\nscalars, complex scalar aliases (`complex128` definitionally equal to\nComplex.t), open boxed algebraic traits, and NEP-50 promotion rules.\n\nExternal equivalents: NumPy numpy.dtype, PyTorch torch.dtype,\nJulia element types (`Float64`, `Float32`, `Float16`, `ComplexF64`, `BigInt`, `Rational`).\n\n",
+   "page": "sig/TENSOR_DTYPE.md",
+   "members": [
+    {
+     "kind": "structure",
+     "name": "Float16",
+     "spec": "structure Float16 : sig ... end",
+     "doc": "Exact IEEE 754-2008 binary16 (1 sign, 5 exp, 10 frac) with RNE rounding.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#str-float16"
+    },
+    {
+     "kind": "eqtype",
+     "name": "Float16.t",
+     "spec": "eqtype t",
+     "doc": "Opaque 16-bit IEEE-754 binary16 scalar admitting bit-pattern equality.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#type-float16.t"
+    },
+    {
+     "kind": "val",
+     "name": "Float16.zero",
+     "spec": "val zero : t",
+     "doc": "Positive zero (`0x0000`).\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-float16.zero"
+    },
+    {
+     "kind": "val",
+     "name": "Float16.one",
+     "spec": "val one : t",
+     "doc": "One (`1.0`, `0x3C00`).\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-float16.one"
+    },
+    {
+     "kind": "val",
+     "name": "Float16.fromBits",
+     "spec": "val fromBits : Word16.word -> t",
+     "doc": "`fromBits w` wraps raw IEEE-754 binary16 bits `w` as a `Float16.t`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-float16.frombits"
+    },
+    {
+     "kind": "val",
+     "name": "Float16.toBits",
+     "spec": "val toBits : t -> Word16.word",
+     "doc": "`toBits x` returns the raw 16-bit IEEE-754 binary16 representation of `x`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-float16.tobits"
+    },
+    {
+     "kind": "val",
+     "name": "Float16.fromReal",
+     "spec": "val fromReal : real -> t",
+     "doc": "`fromReal x` converts binary64 `x` directly to `Float16.t` in a single RNE step.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-float16.fromreal"
+    },
+    {
+     "kind": "val",
+     "name": "Float16.toReal",
+     "spec": "val toReal : t -> real",
+     "doc": "`toReal x` widens `Float16.t` `x` losslessly to binary64 `real`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-float16.toreal"
+    },
+    {
+     "kind": "val",
+     "name": "Float16.fromReal32",
+     "spec": "val fromReal32 : Real32.real -> t",
+     "doc": "`fromReal32 x` converts binary32 `x` directly to `Float16.t` in a single RNE step.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-float16.fromreal32"
+    },
+    {
+     "kind": "val",
+     "name": "Float16.toReal32",
+     "spec": "val toReal32 : t -> Real32.real",
+     "doc": "`toReal32 x` widens `Float16.t` `x` losslessly to `Real32.real`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-float16.toreal32"
+    },
+    {
+     "kind": "val",
+     "name": "Float16.isNan",
+     "spec": "val isNan : t -> bool",
+     "doc": "`isNan x` returns `true` iff `x` is an IEEE-754 binary16 NaN.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-float16.isnan"
+    },
+    {
+     "kind": "val",
+     "name": "Float16.isFinite",
+     "spec": "val isFinite : t -> bool",
+     "doc": "`isFinite x` returns `true` iff `x` is neither infinite nor NaN.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-float16.isfinite"
+    },
+    {
+     "kind": "val",
+     "name": "Float16.toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString x` formats `x` as a decimal or non-finite string.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-float16.tostring"
+    },
+    {
+     "kind": "structure",
+     "name": "BFloat16",
+     "spec": "structure BFloat16 : sig ... end",
+     "doc": "Brain floating point 16 (1 sign, 8 exp, 7 frac) with single-step RNE rounding.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#str-bfloat16"
+    },
+    {
+     "kind": "eqtype",
+     "name": "BFloat16.t",
+     "spec": "eqtype t",
+     "doc": "Opaque 16-bit bfloat16 scalar admitting bit-pattern equality.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#type-bfloat16.t"
+    },
+    {
+     "kind": "val",
+     "name": "BFloat16.zero",
+     "spec": "val zero : t",
+     "doc": "Positive zero (`0x0000`).\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-bfloat16.zero"
+    },
+    {
+     "kind": "val",
+     "name": "BFloat16.one",
+     "spec": "val one : t",
+     "doc": "One (`1.0`, `0x3F80`).\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-bfloat16.one"
+    },
+    {
+     "kind": "val",
+     "name": "BFloat16.fromBits",
+     "spec": "val fromBits : Word16.word -> t",
+     "doc": "`fromBits w` wraps raw 16-bit bfloat16 bits `w` as a `BFloat16.t`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-bfloat16.frombits"
+    },
+    {
+     "kind": "val",
+     "name": "BFloat16.toBits",
+     "spec": "val toBits : t -> Word16.word",
+     "doc": "`toBits x` returns the raw 16-bit bfloat16 representation of `x`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-bfloat16.tobits"
+    },
+    {
+     "kind": "val",
+     "name": "BFloat16.fromReal",
+     "spec": "val fromReal : real -> t",
+     "doc": "`fromReal x` converts binary64 `x` directly to `BFloat16.t` in a single RNE step.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-bfloat16.fromreal"
+    },
+    {
+     "kind": "val",
+     "name": "BFloat16.toReal",
+     "spec": "val toReal : t -> real",
+     "doc": "`toReal x` widens `BFloat16.t` `x` losslessly to binary64 `real`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-bfloat16.toreal"
+    },
+    {
+     "kind": "val",
+     "name": "BFloat16.fromReal32",
+     "spec": "val fromReal32 : Real32.real -> t",
+     "doc": "`fromReal32 x` converts binary32 `x` to `BFloat16.t` with RNE rounding.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-bfloat16.fromreal32"
+    },
+    {
+     "kind": "val",
+     "name": "BFloat16.toReal32",
+     "spec": "val toReal32 : t -> Real32.real",
+     "doc": "`toReal32 x` widens `BFloat16.t` `x` losslessly to `Real32.real`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-bfloat16.toreal32"
+    },
+    {
+     "kind": "val",
+     "name": "BFloat16.isNan",
+     "spec": "val isNan : t -> bool",
+     "doc": "`isNan x` returns `true` iff `x` is a bfloat16 NaN.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-bfloat16.isnan"
+    },
+    {
+     "kind": "val",
+     "name": "BFloat16.isFinite",
+     "spec": "val isFinite : t -> bool",
+     "doc": "`isFinite x` returns `true` iff `x` is neither infinite nor NaN.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-bfloat16.isfinite"
+    },
+    {
+     "kind": "val",
+     "name": "BFloat16.toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString x` formats `x` as a decimal or non-finite string.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-bfloat16.tostring"
+    },
+    {
+     "kind": "type",
+     "name": "complex128",
+     "spec": "type complex128 = {re : real, im : real}",
+     "doc": "Double-precision complex scalar, definitionally identical to Complex.t in `lib/math`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#type-complex128"
+    },
+    {
+     "kind": "type",
+     "name": "complex64",
+     "spec": "type complex64 = {re : Real32.real, im : Real32.real}",
+     "doc": "Single-precision complex scalar (`2 x Real32.real`, matching BLAS `c*`).\n\n",
+     "page": "sig/TENSOR_DTYPE.md#type-complex64"
+    },
+    {
+     "kind": "type",
+     "name": "ring_ops",
+     "spec": "type 'a ring_ops = {\n  zero : 'a,\n  one : 'a,\n  add : 'a * 'a -> 'a,\n  sub : 'a * 'a -> 'a,\n  mul : 'a * 'a -> 'a,\n  neg : 'a -> 'a,\n  eq : 'a * 'a -> bool,\n  toString : 'a -> string\n}",
+     "doc": "Commutative or non-commutative ring operations dictionary for open boxed dtypes.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#type-ring_ops"
+    },
+    {
+     "kind": "type",
+     "name": "field_ops",
+     "spec": "type 'a field_ops = {\n  ring : 'a ring_ops,\n  div : 'a * 'a -> 'a,\n  inv : 'a -> 'a,\n  isZero : 'a -> bool,\n  abs : ('a -> real) option\n}",
+     "doc": "Field operations dictionary extending `'a ring_ops` for exact/boxed division and norms.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#type-field_ops"
+    },
+    {
+     "kind": "type",
+     "name": "ord_ops",
+     "spec": "type 'a ord_ops = {\n  compare : 'a * 'a -> order,\n  eq : 'a * 'a -> bool,\n  toString : 'a -> string\n}",
+     "doc": "Total ordering operations dictionary for sorting, `min`, and `max` on boxed dtypes.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#type-ord_ops"
+    },
+    {
+     "kind": "type",
+     "name": "custom_ops",
+     "spec": "type 'a custom_ops = {\n  name : string,\n  zero : 'a,\n  ring : 'a ring_ops option,\n  field : 'a field_ops option,\n  ord : 'a ord_ops option,\n  toString : 'a -> string\n}",
+     "doc": "Descriptor record for constructing a custom boxed dtype witness via `boxed`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#type-custom_ops"
+    },
+    {
+     "kind": "datatype",
+     "name": "dtype_id",
+     "spec": "datatype dtype_id =\n    F64\n  | F32\n  | F16\n  | BF16\n  | C128\n  | C64\n  | I64\n  | I32\n  | I16\n  | I8\n  | U64\n  | U32\n  | U16\n  | U8\n  | Bool\n  | IntInf\n  | Rational\n  | Boxed of {id : int, name : string}",
+     "doc": "Canonical runtime dtype identifier; custom boxed dtypes carry generative prism IDs.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#type-dtype_id"
+    },
+    {
+     "kind": "type",
+     "name": "dtype",
+     "spec": "type 'a dtype",
+     "doc": "Typed element witness linking static SML type `'a` to unboxed or boxed storage.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#type-dtype"
+    },
+    {
+     "kind": "val",
+     "name": "f64",
+     "spec": "val f64 : real dtype",
+     "doc": "Witness for 64-bit IEEE binary64 `real` backed by `RealVector`/`RealArray`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-f64"
+    },
+    {
+     "kind": "val",
+     "name": "f32",
+     "spec": "val f32 : Real32.real dtype",
+     "doc": "Witness for 32-bit IEEE binary32 `Real32.real` packed in little-endian bytes.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-f32"
+    },
+    {
+     "kind": "val",
+     "name": "f16",
+     "spec": "val f16 : Float16.t dtype",
+     "doc": "Witness for 16-bit IEEE binary16 `Float16.t` packed in little-endian bytes.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-f16"
+    },
+    {
+     "kind": "val",
+     "name": "bf16",
+     "spec": "val bf16 : BFloat16.t dtype",
+     "doc": "Witness for 16-bit bfloat16 `BFloat16.t` packed in little-endian bytes.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-bf16"
+    },
+    {
+     "kind": "val",
+     "name": "c128",
+     "spec": "val c128 : complex128 dtype",
+     "doc": "Witness for 128-bit complex `complex128` stored as interleaved `RealVector`/`RealArray` pairs.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-c128"
+    },
+    {
+     "kind": "val",
+     "name": "c64",
+     "spec": "val c64 : complex64 dtype",
+     "doc": "Witness for 64-bit complex `complex64` stored as interleaved little-endian binary32 pairs.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-c64"
+    },
+    {
+     "kind": "val",
+     "name": "i64",
+     "spec": "val i64 : Int64.int dtype",
+     "doc": "Witness for 64-bit signed integer `Int64.int`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-i64"
+    },
+    {
+     "kind": "val",
+     "name": "i32",
+     "spec": "val i32 : Int32.int dtype",
+     "doc": "Witness for 32-bit signed integer `Int32.int`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-i32"
+    },
+    {
+     "kind": "val",
+     "name": "i16",
+     "spec": "val i16 : Int16.int dtype",
+     "doc": "Witness for 16-bit signed integer `Int16.int`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-i16"
+    },
+    {
+     "kind": "val",
+     "name": "i8",
+     "spec": "val i8 : Int8.int dtype",
+     "doc": "Witness for 8-bit signed integer `Int8.int`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-i8"
+    },
+    {
+     "kind": "val",
+     "name": "u64",
+     "spec": "val u64 : Word64.word dtype",
+     "doc": "Witness for 64-bit unsigned word `Word64.word`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-u64"
+    },
+    {
+     "kind": "val",
+     "name": "u32",
+     "spec": "val u32 : Word32.word dtype",
+     "doc": "Witness for 32-bit unsigned word `Word32.word`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-u32"
+    },
+    {
+     "kind": "val",
+     "name": "u16",
+     "spec": "val u16 : Word16.word dtype",
+     "doc": "Witness for 16-bit unsigned word `Word16.word`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-u16"
+    },
+    {
+     "kind": "val",
+     "name": "u8",
+     "spec": "val u8 : Word8.word dtype",
+     "doc": "Witness for 8-bit unsigned byte `Word8.word`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-u8"
+    },
+    {
+     "kind": "val",
+     "name": "bool",
+     "spec": "val bool : bool dtype",
+     "doc": "Witness for `bool` stored as 1 byte per element (`0w0`/`0w1`) for O(1) strided views.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-bool"
+    },
+    {
+     "kind": "val",
+     "name": "intInf",
+     "spec": "val intInf : IntInf.int dtype",
+     "doc": "Witness for exact arbitrary-precision `IntInf.int` stored in boxed vectors.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-intinf"
+    },
+    {
+     "kind": "val",
+     "name": "rational",
+     "spec": "val rational : Rational.t dtype",
+     "doc": "Witness for exact `Rational.t` stored in boxed vectors.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-rational"
+    },
+    {
+     "kind": "val",
+     "name": "boxed",
+     "spec": "val boxed : 'a custom_ops -> 'a dtype",
+     "doc": "`boxed ops` creates a generative open boxed witness with custom traits `ops`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-boxed"
+    },
+    {
+     "kind": "val",
+     "name": "ring",
+     "spec": "val ring : string * 'a ring_ops -> 'a dtype",
+     "doc": "`ring (name, ops)` creates a generative ring-equipped boxed witness named `name`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-ring"
+    },
+    {
+     "kind": "val",
+     "name": "field",
+     "spec": "val field : string * 'a field_ops -> 'a dtype",
+     "doc": "`field (name, ops)` creates a generative field-equipped boxed witness named `name`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-field"
+    },
+    {
+     "kind": "val",
+     "name": "id",
+     "spec": "val id : 'a dtype -> dtype_id",
+     "doc": "`id dt` returns the `dtype_id` of witness `dt`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-id"
+    },
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : 'a dtype -> string",
+     "doc": "`name dt` returns the human-readable dtype name of witness `dt`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "idName",
+     "spec": "val idName : dtype_id -> string",
+     "doc": "`idName d` returns the canonical string name of runtime identifier `d`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-idname"
+    },
+    {
+     "kind": "val",
+     "name": "itemSize",
+     "spec": "val itemSize : dtype_id -> int option",
+     "doc": "`itemSize d` returns `SOME bytes` for unboxed hardware dtypes or `NONE` for boxed dtypes.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-itemsize"
+    },
+    {
+     "kind": "val",
+     "name": "isFloat",
+     "spec": "val isFloat : dtype_id -> bool",
+     "doc": "`isFloat d` returns `true` iff `d` is a real floating-point dtype (`F64`, `F32`, `F16`, `BF16`).\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-isfloat"
+    },
+    {
+     "kind": "val",
+     "name": "isComplex",
+     "spec": "val isComplex : dtype_id -> bool",
+     "doc": "`isComplex d` returns `true` iff `d` is a complex floating-point dtype (`C128`, `C64`).\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-iscomplex"
+    },
+    {
+     "kind": "val",
+     "name": "isSignedInt",
+     "spec": "val isSignedInt : dtype_id -> bool",
+     "doc": "`isSignedInt d` returns `true` iff `d` is a signed integer dtype (`I8`..`I64` or `IntInf`).\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-issignedint"
+    },
+    {
+     "kind": "val",
+     "name": "isUnsignedInt",
+     "spec": "val isUnsignedInt : dtype_id -> bool",
+     "doc": "`isUnsignedInt d` returns `true` iff `d` is an unsigned integer dtype (`U8`..`U64`).\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-isunsignedint"
+    },
+    {
+     "kind": "val",
+     "name": "isInt",
+     "spec": "val isInt : dtype_id -> bool",
+     "doc": "`isInt d` returns `true` iff `d` is any signed or unsigned integer dtype.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-isint"
+    },
+    {
+     "kind": "val",
+     "name": "isBool",
+     "spec": "val isBool : dtype_id -> bool",
+     "doc": "`isBool d` returns `true` iff `d` is `Bool`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-isbool"
+    },
+    {
+     "kind": "val",
+     "name": "isExact",
+     "spec": "val isExact : dtype_id -> bool",
+     "doc": "`isExact d` returns `true` iff `d` is `IntInf`, `Rational`, or `Boxed`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-isexact"
+    },
+    {
+     "kind": "val",
+     "name": "isUnboxed",
+     "spec": "val isUnboxed : dtype_id -> bool",
+     "doc": "`isUnboxed d` returns `true` iff `d` uses unboxed `RealVector` or `Word8Vector` storage.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-isunboxed"
+    },
+    {
+     "kind": "val",
+     "name": "ringOps",
+     "spec": "val ringOps : 'a dtype -> 'a ring_ops option",
+     "doc": "`ringOps dt` returns `SOME ops` if `dt` supports ring arithmetic, else `NONE`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-ringops"
+    },
+    {
+     "kind": "val",
+     "name": "fieldOps",
+     "spec": "val fieldOps : 'a dtype -> 'a field_ops option",
+     "doc": "`fieldOps dt` returns `SOME ops` if `dt` supports field division, else `NONE`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-fieldops"
+    },
+    {
+     "kind": "val",
+     "name": "ordOps",
+     "spec": "val ordOps : 'a dtype -> 'a ord_ops option",
+     "doc": "`ordOps dt` returns `SOME ops` if `dt` supports total ordering, else `NONE`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-ordops"
+    },
+    {
+     "kind": "val",
+     "name": "zeroOf",
+     "spec": "val zeroOf : 'a dtype -> 'a",
+     "doc": "`zeroOf dt` returns the zero (or default) element value of `dt`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-zeroof"
+    },
+    {
+     "kind": "val",
+     "name": "formatElem",
+     "spec": "val formatElem : 'a dtype -> 'a -> string",
+     "doc": "`formatElem dt x` formats element `x` using `dt`'s formatter.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-formatelem"
+    },
+    {
+     "kind": "val",
+     "name": "promoteId",
+     "spec": "val promoteId : dtype_id * dtype_id -> dtype_id option",
+     "doc": "`promoteId (a, b)` computes the NEP-50 common dtype for `a` and `b`, or `NONE` if incompatible.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-promoteid"
+    },
+    {
+     "kind": "val",
+     "name": "canSafeCast",
+     "spec": "val canSafeCast : dtype_id * dtype_id -> bool",
+     "doc": "`canSafeCast (src, dst)` returns `true` iff values of `src` embed losslessly into `dst`.\n\n",
+     "page": "sig/TENSOR_DTYPE.md#val-cansafecast"
+    }
+   ]
+  },
+  "TENSOR_ERROR": {
+   "doc": "Structured diagnostic error codes, exception, and pre-allocation resource\nlimits shared across `lib/tensor` and `lib/tensor/io`.\n\n",
+   "page": "sig/TENSOR_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    InvalidShape\n  | InvalidStride\n  | InvalidAxis\n  | ShapeMismatch\n  | BroadcastError\n  | DtypeMismatch\n  | UnsupportedDtype\n  | OutOfBounds\n  | NonContiguous\n  | NonFiniteInput\n  | SingularMatrix\n  | NotPositiveDefinite\n  | NotSymmetric\n  | ConvergenceFailure\n  | InvalidEinsum\n  | InvalidFormat\n  | LimitExceeded\n  | BackendFailure",
+     "doc": "Diagnostic error classification for tensor operations and codecs.\n\n",
+     "page": "sig/TENSOR_ERROR.md#type-error_code"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {code : error_code, message : string}",
+     "doc": "Structured error payload carried by `TensorError`.\n\n",
+     "page": "sig/TENSOR_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "TensorError",
+     "spec": "exception TensorError of info",
+     "doc": "Exception raised on all tensor domain, shape, dtype, format, and limit errors.\n\n",
+     "page": "sig/TENSOR_ERROR.md#exn-tensorerror"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxRank : int,\n  maxElements : IntInf.int,\n  maxBytes : IntInf.int,\n  maxHeaderBytes : int,\n  maxEntries : int,\n  maxEinsumOperands : int,\n  maxLapackIter : int\n}",
+     "doc": "Pre-allocation resource bounds for untrusted `.npy`/`.npz`/`.safetensors`\nand `asStrided` / `einsum` operations.\n\n",
+     "page": "sig/TENSOR_ERROR.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default resource bounds rejecting shape-overflow bombs while allowing large arrays.\n\n",
+     "page": "sig/TENSOR_ERROR.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "codeToString",
+     "spec": "val codeToString : error_code -> string",
+     "doc": "`codeToString code` returns the canonical human-readable name of `code`.\n\n",
+     "page": "sig/TENSOR_ERROR.md#val-codetostring"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : info -> string",
+     "doc": "`format info` formats `info` as `\"[<codeToString>] <message>\"`.\n\n",
+     "page": "sig/TENSOR_ERROR.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : error_code * string -> 'a",
+     "doc": "`fail (code, msg)` raises `TensorError {code = code, message = msg}`.\n\n**Raises** `TensorError` unconditionally.\n\n",
+     "page": "sig/TENSOR_ERROR.md#val-fail"
+    }
+   ]
+  },
+  "TENSOR_NPY": {
+   "doc": "Pure-SML NumPy `.npy` v1.0/v2.0/v3.0 codec with pre-allocation resource\nbomb protection, big/little-endian byte swapping, and C/Fortran order\npreservation across all 15 unboxed dtypes.\n\nExternal equivalents: NumPy numpy.save / numpy.load / numpy.lib.format.\n\n",
+   "page": "sig/TENSOR_NPY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "header",
+     "spec": "type header = {\n  version : int * int,\n  dtype : TensorDtype.dtype_id,\n  fortranOrder : bool,\n  byteOrder : Binary.order,\n  shape : int list,\n  dataOffset : IntInf.int,\n  dataBytes : IntInf.int\n}",
+     "doc": "Parsed `.npy` header metadata without allocating payload data.\n\n",
+     "page": "sig/TENSOR_NPY.md#type-header"
+    },
+    {
+     "kind": "val",
+     "name": "inspectHeader",
+     "spec": "val inspectHeader : TensorError.limits -> Word8Vector.vector -> header",
+     "doc": "`inspectHeader lim bytes` parses and validates the `.npy` header of `bytes`.\n\nEnforces `lim` (`maxHeaderBytes`, `maxRank`, `maxElements`, `maxBytes`)\nand checks payload completeness without copying tensor data.\n\n**Raises** `TensorError` with `InvalidFormat`, `UnsupportedDtype`, or `LimitExceeded`.\n\n",
+     "page": "sig/TENSOR_NPY.md#val-inspectheader"
+    },
+    {
+     "kind": "val",
+     "name": "inspectSource",
+     "spec": "val inspectSource : TensorError.limits -> ByteSource.source -> header",
+     "doc": "`inspectSource lim src` inspects the `.npy` header from `src` in O(header) memory.\n\nReads only the preamble and header dictionary from `src` without loading\npayload bytes.\n\n**Raises** `TensorError` with `InvalidFormat`, `UnsupportedDtype`, or `LimitExceeded`.\n\n",
+     "page": "sig/TENSOR_NPY.md#val-inspectsource"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : TensorError.limits -> Word8Vector.vector -> DynTensor.t",
+     "doc": "`decode lim bytes` parses an `.npy` payload from `bytes` into a `DynTensor.t`.\n\n**Raises** `TensorError` with `InvalidFormat`, `UnsupportedDtype`, or `LimitExceeded`.\n\n",
+     "page": "sig/TENSOR_NPY.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeAs",
+     "spec": "val decodeAs : TensorError.limits -> 'a TensorDtype.dtype -> Word8Vector.vector -> 'a Tensor.t",
+     "doc": "`decodeAs lim dt bytes` decodes `bytes` and validates that its dtype matches `dt`.\n\n**Raises** `TensorError` with `DtypeMismatch`, `InvalidFormat`, `UnsupportedDtype`, or `LimitExceeded`.\n\n",
+     "page": "sig/TENSOR_NPY.md#val-decodeas"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : DynTensor.t -> Word8Vector.vector",
+     "doc": "`encode dyn` serializes unboxed `dyn` as a NumPy `.npy` byte vector.\n\n**Raises** `TensorError` with `UnsupportedDtype` for `IntInf`, `Rational`, or `Boxed`.\n\n",
+     "page": "sig/TENSOR_NPY.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeTyped",
+     "spec": "val encodeTyped : 'a Tensor.t -> Word8Vector.vector",
+     "doc": "`encodeTyped t` serializes statically-typed unboxed tensor `t` as `.npy` bytes.\n\n**Raises** `TensorError` with `UnsupportedDtype` for boxed dtypes.\n\n",
+     "page": "sig/TENSOR_NPY.md#val-encodetyped"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : TensorError.limits -> string -> DynTensor.t",
+     "doc": "`readFile lim path` reads and decodes an `.npy` file at `path` under limits `lim`.\n\n**Raises** `TensorError` or `IO.Io` if the file cannot be opened.\n\n",
+     "page": "sig/TENSOR_NPY.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string * DynTensor.t -> unit",
+     "doc": "`writeFile (path, dyn)` encodes and writes `dyn` to `.npy` file `path`.\n\n**Raises** `TensorError` or `IO.Io` if the file cannot be written.\n\n",
+     "page": "sig/TENSOR_NPY.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "readSource",
+     "spec": "val readSource : TensorError.limits -> ByteSource.source -> DynTensor.t",
+     "doc": "`readSource lim src` reads and decodes an `.npy` stream from `src` under `lim`.\n\n**Raises** `TensorError` with `InvalidFormat`, `UnsupportedDtype`, or `LimitExceeded`.\n\n",
+     "page": "sig/TENSOR_NPY.md#val-readsource"
+    },
+    {
+     "kind": "val",
+     "name": "writeSink",
+     "spec": "val writeSink : ByteSink.sink * DynTensor.t -> unit",
+     "doc": "`writeSink (sink, dyn)` encodes and writes `dyn` in `.npy` format into `sink`.\n\n**Raises** `TensorError` with `UnsupportedDtype` for boxed dtypes.\n\n",
+     "page": "sig/TENSOR_NPY.md#val-writesink"
+    }
+   ]
+  },
+  "TENSOR_PRETTY": {
+   "doc": "NumPy-style Pretty-printing for statically-typed `'a Tensor.t` and\ndynamically-typed `DynTensor.t` using `lib/pretty` layout documents.\n\nExternal equivalents: NumPy numpy.array2string / numpy.set\\_printoptions,\nPyTorch torch.set\\_printoptions.\n\n",
+   "page": "sig/TENSOR_PRETTY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  precision : int,\n  threshold : int,\n  edgeItems : int,\n  lineWidth : int,\n  suppressSmall : bool,\n  showShape : bool,\n  showDtype : bool,\n  unicode : bool\n}",
+     "doc": "Formatting options controlling numeric precision, summarization, and metadata display.\n\n",
+     "page": "sig/TENSOR_PRETTY.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default NumPy-inspired print options (`precision = 4`, `threshold = 1000`, `edgeItems = 3`).\n\n",
+     "page": "sig/TENSOR_PRETTY.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "doc",
+     "spec": "val doc : print_options -> 'a Tensor.t -> unit Pretty.doc",
+     "doc": "`doc opts t` builds a `unit Pretty.doc` rendering `t` according to `opts`.\n\n",
+     "page": "sig/TENSOR_PRETTY.md#val-doc"
+    },
+    {
+     "kind": "val",
+     "name": "docDyn",
+     "spec": "val docDyn : print_options -> DynTensor.t -> unit Pretty.doc",
+     "doc": "`docDyn opts dyn` builds a `unit Pretty.doc` rendering `dyn` according to `opts`.\n\n",
+     "page": "sig/TENSOR_PRETTY.md#val-docdyn"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : 'a Tensor.t -> string",
+     "doc": "`toString t` renders `t` to a string using `defaultOptions`.\n\n",
+     "page": "sig/TENSOR_PRETTY.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toStringWith",
+     "spec": "val toStringWith : print_options -> 'a Tensor.t -> string",
+     "doc": "`toStringWith opts t` renders `t` to a string using `opts`.\n\n",
+     "page": "sig/TENSOR_PRETTY.md#val-tostringwith"
+    },
+    {
+     "kind": "val",
+     "name": "dynToString",
+     "spec": "val dynToString : DynTensor.t -> string",
+     "doc": "`dynToString dyn` renders `dyn` to a string using `defaultOptions`.\n\n",
+     "page": "sig/TENSOR_PRETTY.md#val-dyntostring"
+    }
+   ]
+  },
+  "TENSOR_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`'a Tensor.t`, `'a Tensor.Mut.t`, `DynTensor.t`, `TensorDtype.Float16.t`,\nand `TensorDtype.BFloat16.t`.\n\nWhen `lib/tensor` is loaded in `rune-repl`, `TensorRepl` automatically\ninstalls custom pretty-printers. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\n",
+   "page": "sig/TENSOR_REPL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : TensorPretty.print_options ref",
+     "doc": "Global mutable reference holding the active REPL tensor print options.\n\n",
+     "page": "sig/TENSOR_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : TensorPretty.print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` to `opts`.\n\n",
+     "page": "sig/TENSOR_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> TensorPretty.print_options",
+     "doc": "`getPrintOptions ()` returns the current `!replOptions`.\n\n",
+     "page": "sig/TENSOR_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettyTensor",
+     "spec": "val prettyTensor : int -> ('a * int -> Compiler.pretty) -> 'a Tensor.t -> Compiler.pretty",
+     "doc": "`prettyTensor depth showElem t` formats `'a Tensor.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/TENSOR_REPL.md#val-prettytensor"
+    },
+    {
+     "kind": "val",
+     "name": "prettyMut",
+     "spec": "val prettyMut : int -> ('a * int -> Compiler.pretty) -> 'a Tensor.Mut.t -> Compiler.pretty",
+     "doc": "`prettyMut depth showElem m` formats `'a Tensor.Mut.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/TENSOR_REPL.md#val-prettymut"
+    },
+    {
+     "kind": "val",
+     "name": "prettyDyn",
+     "spec": "val prettyDyn : int -> unit -> DynTensor.t -> Compiler.pretty",
+     "doc": "`prettyDyn depth args dyn` formats `DynTensor.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/TENSOR_REPL.md#val-prettydyn"
+    },
+    {
+     "kind": "val",
+     "name": "prettyFloat16",
+     "spec": "val prettyFloat16 : int -> unit -> TensorDtype.Float16.t -> Compiler.pretty",
+     "doc": "`prettyFloat16 depth args x` formats `TensorDtype.Float16.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/TENSOR_REPL.md#val-prettyfloat16"
+    },
+    {
+     "kind": "val",
+     "name": "prettyBFloat16",
+     "spec": "val prettyBFloat16 : int -> unit -> TensorDtype.BFloat16.t -> Compiler.pretty",
+     "doc": "`prettyBFloat16 depth args x` formats `TensorDtype.BFloat16.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/TENSOR_REPL.md#val-prettybfloat16"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs all five `Compiler.addPrettyPrinter` hooks.\n\n",
+     "page": "sig/TENSOR_REPL.md#val-installprinters"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Blas": "BLAS",
+  "DynTensor": "DYN_TENSOR",
+  "Einsum": "EINSUM",
+  "ExactLinAlg": "EXACT_LIN_ALG",
+  "Lapack": "LAPACK",
+  "Tensor": "TENSOR",
+  "TensorDtype": "TENSOR_DTYPE",
+  "TensorError": "TENSOR_ERROR",
+  "TensorNpy": "TENSOR_NPY",
+  "TensorPretty": "TENSOR_PRETTY",
+  "TensorRepl": "TENSOR_REPL"
+ }
+}

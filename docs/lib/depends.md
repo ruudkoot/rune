@@ -7,7 +7,7 @@ and a rounded node is a direct dependency in another area. A solid arrow points 
 in the same area, and a dashed arrow points to a dependency in another area.
 
 Every library other than `basis` implicitly depends on `basis`. An arrow that a path of other arrows already implies is left out, so that what
-is left is the shape of the libraries rather than a wall of lines: the 913 requirements between the 138 libraries become 332 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
+is left is the shape of the libraries rather than a wall of lines: the 931 requirements between the 140 libraries become 327 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
 
 ## The areas
 
@@ -28,23 +28,21 @@ flowchart LR
   a9["Audio and MIDI<br>(6)"]
   a10["Graphics<br>(22)"]
   a11["Databases<br>(4)"]
-  a12["Mathematics, time, and finance<br>(6)"]
+  a12["Mathematics, time, and finance<br>(8)"]
   a13["Logic and solvers<br>(4)"]
   a14["Compiler and languages<br>(8)"]
   a15["Foreign interfaces<br>(9)"]
   a9 -- 1 --> a7
   a9 -- 1 --> a4
-  a9 -- 6 --> a1
-  a9 -- 3 --> a12
-  a9 -- 1 --> a2
+  a9 -- 3 --> a1
+  a9 -- 2 --> a12
   a9 -- 2 --> a3
   a9 -- 1 --> a5
   a14 -- 1 --> a8
   a14 -- 3 --> a4
-  a14 -- 8 --> a1
+  a14 -- 6 --> a1
   a14 -- 4 --> a13
-  a14 -- 5 --> a12
-  a14 -- 1 --> a2
+  a14 -- 3 --> a12
   a14 -- 2 --> a3
   a8 -- 3 --> a7
   a8 -- 3 --> a1
@@ -59,7 +57,7 @@ flowchart LR
   a4 -- 10 --> a1
   a4 -- 6 --> a10
   a4 -- 7 --> a12
-  a4 -- 8 --> a3
+  a4 -- 7 --> a3
   a4 -- 8 --> a5
   a1 -- 1 --> a3
   a1 -- 3 --> a0
@@ -79,19 +77,22 @@ flowchart LR
   a10 -- 2 --> a4
   a10 -- 10 --> a1
   a10 -- 3 --> a12
-  a10 -- 1 --> a2
   a10 -- 3 --> a3
   a10 -- 1 --> a0
   a10 -- 3 --> a5
   a13 -- 1 --> a7
   a13 -- 1 --> a4
-  a13 -- 4 --> a1
+  a13 -- 3 --> a1
   a13 -- 1 --> a12
+  a12 -- 1 --> a9
+  a12 -- 1 --> a8
   a12 -- 1 --> a7
-  a12 -- 5 --> a1
+  a12 -- 6 --> a1
+  a12 -- 1 --> a11
+  a12 -- 1 --> a10
   a12 -- 2 --> a13
-  a12 -- 2 --> a2
-  a12 -- 1 --> a3
+  a12 -- 1 --> a2
+  a12 -- 2 --> a3
   a12 -- 1 --> a0
   a6 -- 1 --> a9
   a6 -- 1 --> a8
@@ -240,7 +241,7 @@ flowchart TD
   n92(["image"])
   n111(["math"])
   n112(["graph"])
-  n115(["calendar"])
+  n117(["calendar"])
   n19 --> n18
   n20 --> n18
   n21 --> n18
@@ -260,8 +261,8 @@ flowchart TD
   n18 -.-> n5
   n19 -.-> n37
   n20 -.-> n12
-  n20 -.-> n115
-  n21 -.-> n115
+  n20 -.-> n117
+  n21 -.-> n117
   n22 -.-> n12
   n23 -.-> n1
   n23 -.-> n4
@@ -272,9 +273,9 @@ flowchart TD
   n25 -.-> n4
   n25 -.-> n12
   n25 -.-> n14
-  n25 -.-> n115
+  n25 -.-> n117
   n26 -.-> n39
-  n28 -.-> n115
+  n28 -.-> n117
   n28 -.-> n111
   n29 -.-> n74
   n29 -.-> n54
@@ -290,7 +291,6 @@ flowchart TD
   n32 -.-> n51
   n33 -.-> n13
   n33 -.-> n4
-  n33 -.-> n14
   n33 -.-> n85
   n33 -.-> n112
   n34 -.-> n39
@@ -341,7 +341,7 @@ flowchart TD
   n89(["svg/draw"])
   n111(["math"])
   n114(["realinf"])
-  n115(["calendar"])
+  n117(["calendar"])
   n36 --> n35
   n38 --> n39
   n39 --> n36
@@ -384,7 +384,7 @@ flowchart TD
   n53 -.-> n114
   n54 -.-> n71
   n55 -.-> n69
-  n55 -.-> n115
+  n55 -.-> n117
   n55 -.-> n24
   n56 -.-> n62
 ```
@@ -477,7 +477,7 @@ flowchart TD
   n14(["pretty"])
   n69(["digest"])
   n70(["crypto"])
-  n115(["calendar"])
+  n117(["calendar"])
   n74 --> n72
   n74 --> n73
   n75 --> n72
@@ -492,7 +492,7 @@ flowchart TD
   n72 -.-> n1
   n72 -.-> n69
   n72 -.-> n3
-  n73 -.-> n115
+  n73 -.-> n117
   n73 -.-> n14
   n74 -.-> n12
   n74 -.-> n6
@@ -516,8 +516,6 @@ flowchart TD
   n84["midi"]
   n2(["binary"])
   n3(["checksum"])
-  n5(["io"])
-  n6(["random"])
   n11(["unicode"])
   n12(["encoding"])
   n18(["json"])
@@ -535,12 +533,7 @@ flowchart TD
   n80 -.-> n2
   n80 -.-> n11
   n80 -.-> n3
-  n81 -.-> n2
-  n81 -.-> n6
-  n81 -.-> n113
   n81 -.-> n111
-  n82 -.-> n5
-  n83 -.-> n5
   n83 -.-> n69
   n84 -.-> n18
   n84 -.-> n39
@@ -578,7 +571,6 @@ flowchart TD
   n2(["binary"])
   n3(["checksum"])
   n5(["io"])
-  n6(["random"])
   n11(["unicode"])
   n12(["encoding"])
   n33(["dot"])
@@ -590,7 +582,7 @@ flowchart TD
   n72(["compress"])
   n111(["math"])
   n112(["graph"])
-  n115(["calendar"])
+  n117(["calendar"])
   n87 --> n86
   n88 --> n86
   n89 --> n93
@@ -639,9 +631,8 @@ flowchart TD
   n97 -.-> n5
   n99 -.-> n39
   n101 -.-> n55
-  n103 -.-> n6
   n103 -.-> n111
-  n103 -.-> n115
+  n103 -.-> n117
   n104 -.-> n112
   n105 -.-> n33
   n106 -.-> n34
@@ -665,13 +656,13 @@ flowchart TD
   n37(["regex"])
   n39(["xml"])
   n55(["rdf"])
-  n115(["calendar"])
+  n117(["calendar"])
   n108 --> n107
   n109 --> n107
   n110 --> n109
   n107 -.-> n12
   n107 -.-> n18
-  n107 -.-> n115
+  n107 -.-> n117
   n107 -.-> n6
   n107 -.-> n37
   n107 -.-> n36
@@ -690,145 +681,152 @@ flowchart TD
   n112["graph"]
   n113["rational"]
   n114["realinf"]
-  n115["calendar"]
-  n116["finance"]
+  n115["tensor"]
+  n116["tensor/io"]
+  n117["calendar"]
+  n118["finance"]
   n0(["basis"])
   n1(["collections"])
   n3(["checksum"])
   n5(["io"])
   n6(["random"])
   n11(["unicode"])
+  n14(["pretty"])
   n69(["digest"])
-  n119(["fd"])
-  n120(["simplex"])
+  n74(["zip"])
+  n81(["audio"])
+  n92(["image"])
+  n109(["relation"])
+  n121(["fd"])
+  n122(["simplex"])
+  n111 --> n115
   n112 --> n111
   n114 --> n113
   n115 --> n113
-  n116 --> n111
-  n116 --> n115
-  n111 -.-> n1
-  n112 -.-> n6
-  n112 -.-> n120
-  n112 -.-> n119
+  n116 --> n114
+  n117 --> n113
+  n118 --> n111
+  n118 --> n117
+  n112 -.-> n122
+  n112 -.-> n121
   n113 -.-> n0
   n114 -.-> n1
-  n115 -.-> n11
   n115 -.-> n1
+  n115 -.-> n6
+  n115 -.-> n14
   n115 -.-> n5
-  n116 -.-> n6
-  n116 -.-> n69
-  n116 -.-> n3
+  n116 -.-> n74
+  n116 -.-> n92
+  n116 -.-> n81
+  n116 -.-> n109
+  n117 -.-> n11
+  n117 -.-> n1
+  n117 -.-> n5
+  n118 -.-> n69
+  n118 -.-> n3
 ```
 
 ## Logic and solvers
 
 ```mermaid
 flowchart TD
-  n117["logic"]
-  n118["bdd"]
-  n119["fd"]
-  n120["simplex"]
+  n119["logic"]
+  n120["bdd"]
+  n121["fd"]
+  n122["simplex"]
   n1(["collections"])
-  n2(["binary"])
   n33(["dot"])
   n69(["digest"])
   n113(["rational"])
-  n117 --> n118
-  n117 -.-> n2
-  n117 -.-> n69
-  n117 -.-> n33
-  n118 -.-> n1
-  n119 -.-> n1
+  n119 --> n120
+  n119 -.-> n69
+  n119 -.-> n33
   n120 -.-> n1
-  n120 -.-> n113
+  n121 -.-> n1
+  n122 -.-> n1
+  n122 -.-> n113
 ```
 
 ## Compiler and languages
 
 ```mermaid
 flowchart TD
-  n121["compiler"]
-  n122["binfmt"]
-  n123["language/c"]
-  n124["language/cpp"]
-  n125["language/haskell"]
-  n126["language/prolog"]
-  n127["language/scheme"]
-  n128["language/lisp"]
+  n123["compiler"]
+  n124["binfmt"]
+  n125["language/c"]
+  n126["language/cpp"]
+  n127["language/haskell"]
+  n128["language/prolog"]
+  n129["language/scheme"]
+  n130["language/lisp"]
   n1(["collections"])
   n2(["binary"])
   n4(["source"])
   n5(["io"])
-  n6(["random"])
   n11(["unicode"])
   n18(["json"])
   n23(["sexpr"])
   n72(["compress"])
   n111(["math"])
   n113(["rational"])
-  n118(["bdd"])
-  n119(["fd"])
-  n120(["simplex"])
-  n124 --> n123
-  n125 --> n124
-  n121 -.-> n11
-  n121 -.-> n1
-  n122 -.-> n72
-  n122 -.-> n18
-  n123 -.-> n1
-  n123 -.-> n5
+  n120(["bdd"])
+  n121(["fd"])
+  n122(["simplex"])
+  n126 --> n125
+  n127 --> n126
   n123 -.-> n11
-  n125 -.-> n4
-  n125 -.-> n113
-  n126 -.-> n2
-  n126 -.-> n118
-  n126 -.-> n120
-  n126 -.-> n119
-  n126 -.-> n4
-  n127 -.-> n2
+  n123 -.-> n1
+  n124 -.-> n72
+  n124 -.-> n18
+  n125 -.-> n1
+  n125 -.-> n5
+  n125 -.-> n11
+  n127 -.-> n4
   n127 -.-> n113
-  n127 -.-> n111
-  n127 -.-> n23
-  n128 -.-> n113
-  n128 -.-> n111
-  n128 -.-> n118
-  n128 -.-> n6
-  n128 -.-> n5
-  n128 -.-> n23
+  n128 -.-> n2
+  n128 -.-> n120
+  n128 -.-> n122
+  n128 -.-> n121
+  n128 -.-> n4
+  n129 -.-> n111
+  n129 -.-> n23
+  n130 -.-> n111
+  n130 -.-> n120
+  n130 -.-> n23
 ```
 
 ## Foreign interfaces
 
 ```mermaid
 flowchart TD
-  n129["ffi/model"]
-  n130["ffi/marshal"]
-  n131["ffi/runtime"]
-  n132["ffi/win32/common"]
-  n133["ffi/win32/model"]
-  n134["ffi/win32/mock"]
-  n135["sdl"]
-  n136["ffi/win32/sdldriver"]
-  n137["ffi/win32/native"]
+  n131["ffi/model"]
+  n132["ffi/marshal"]
+  n133["ffi/runtime"]
+  n134["ffi/win32/common"]
+  n135["ffi/win32/model"]
+  n136["ffi/win32/mock"]
+  n137["sdl"]
+  n138["ffi/win32/sdldriver"]
+  n139["ffi/win32/native"]
   n0(["basis"])
   n2(["binary"])
   n11(["unicode"])
   n18(["json"])
-  n123(["language/c"])
-  n131 --> n130
+  n125(["language/c"])
   n133 --> n132
-  n134 --> n133
-  n135 --> n131
-  n136 --> n132
+  n135 --> n134
   n136 --> n135
-  n137 --> n131
-  n137 --> n132
-  n129 -.-> n18
-  n129 -.-> n123
-  n130 -.-> n11
-  n130 -.-> n2
-  n132 -.-> n0
-  n133 -.-> n11
+  n137 --> n133
+  n138 --> n134
+  n138 --> n137
+  n139 --> n133
+  n139 --> n134
+  n131 -.-> n18
+  n131 -.-> n125
+  n132 -.-> n11
+  n132 -.-> n2
+  n134 -.-> n0
+  n135 -.-> n11
 ```
 
 ---

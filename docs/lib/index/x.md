@@ -25,6 +25,8 @@
 - `X86` (con): [BCJ](../compress/sig/BCJ.md#con-x86) (`compress`), [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#con-x86) (`binfmt`)
 - `X86_64` (con): [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#con-x86_64) (`binfmt`)
 - `xades_info` (type): [XML_DSIG](../xmldsig/sig/XML_DSIG.md#type-xades_info) (`xmldsig`)
+- `xavierNormal` (val): [TENSOR](../tensor/sig/TENSOR.md#val-xaviernormal) (`tensor`)
+- `xavierUniform` (val): [TENSOR](../tensor/sig/TENSOR.md#val-xavieruniform) (`tensor`)
 - `xchacha20Crypt` (val): [CHACHA20](../crypto/sig/CHACHA20.md#val-xchacha20crypt) (`crypto`)
 - `xdev` (val): [POSIX_ERROR](../basis/sig/POSIX_ERROR.md#val-xdev) (`basis`)
 - `XDM` (sig): [`xdm`](../xdm/sig/XDM.md)
