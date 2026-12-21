@@ -224,12 +224,13 @@ of them is a bug of rhc's.
 | Option | What it does |
 |---|---|
 | `-O0`, `-O1`, `-O2` | the level of Mid's optional passes (default 1); at `-O2` the Core simplifier's too (below) |
+| `--passes=P,...` | run these optional passes, the Core simplifier's (`core-simplify`, `core-specialise`, ...) and Mid's, whatever the level, as rune's `--passes` does; the others' Core is made distinct first where `core-simplify`, which does that, is not among them; `--unfoldings` then writes none (ir-and-optimization M1) |
 | `--loopify=MODE` | where Mid's `simplify` puts a function that calls itself only in tail position, called once, at its call as a loop: `auto` (the default) where it pays, `on` wherever it may be, `off` nowhere; one of the settings of Mid's optional optimisations every front end takes ([ir.md](ir.md), *The optional optimisations' settings*), in the link's configuration in the store where it is not `auto` |
 | `--eta=E` | the Core simplifier's eta-expansion (D48): `pedantic`, the default, the Report's, or `ghc`, GHC's default, which departs from the Report (below) |
 | `--simplify-stats` | the Core simplifier's rewrites, by kind, on standard error |
 | `--no-cheap-eagerness` | at `-O2`, leave a let of a cheap and total expression a suspension, which the Core simplifier's `core-cheap` makes a case (D51) |
 | `--strictness=S` | at `-O2`, `on` (the default): workers and wrappers of the strict parameters (the haskell98 roadmap's M24); `off`, for E3's L2 step |
-| `--unfoldings` | at `-O2`, write each unit's unfoldings and its functions' strictness signatures into its interface (the haskell98 roadmap's M23, M24), which no client reads yet; off by default, an entry with them kept apart from one without in the store |
+| `--unfoldings` | at `-O2`, and not with `--passes`, write each unit's unfoldings and its functions' strictness signatures into its interface (the haskell98 roadmap's M23, M24), which no client reads yet; off by default, an entry with them kept apart from one without in the store |
 | `--fuel=N` | make no more than N rewrites of the passes, Core's and Mid's, to find the one that breaks a program |
 | `--target=T` | the bytecode: `registers` (the default) or `stack` |
 | `--thunks=c` | suspensions in Mid by form C's primitives, the one form there is |

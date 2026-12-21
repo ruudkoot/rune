@@ -475,6 +475,7 @@ struct
               orelse a = "--canonical-core"
               orelse String.isPrefix "--eta=" a orelse String.isPrefix "--strictness=" a orelse a = "--simplify-stats"
               orelse a = "--no-cheap-eagerness" orelse String.isPrefix "--fuel=" a orelse a = "--show-units"
+              orelse String.isPrefix "--passes=" a
               orelse a = "--unfoldings"
               orelse midOption a
               orelse option a
@@ -501,8 +502,11 @@ struct
             (* and whether the trees test pattern guards, the last --guards's *)
             val () = HsMatch.guardTests :=
                        List.foldl (fn ("--guards=tree", _) => true | ("--guards=opaque", _) => false | (_, g) => g) true args
-            (* --unfoldings at -O2, which the unit's configuration holds *)
-            val () = RhcOptions.unfoldings := (List.exists (fn a => a = "--unfoldings") args andalso level >= 2)
+            (* --unfoldings at -O2, which the unit's configuration holds;
+               not where --passes, which the configuration does not hold,
+               chooses the passes that make them *)
+            val () = RhcOptions.unfoldings := (List.exists (fn a => a = "--unfoldings") args andalso level >= 2
+                                               andalso not (List.exists (String.isPrefix "--passes=") args))
             (* what is the compile's: the options not of the syntax, names
                and the language *)
             fun own a =

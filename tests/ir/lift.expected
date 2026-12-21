@@ -12,49 +12,50 @@
         (return (app g1 v5 v6))))))))))
 (funs
   (fn g2 ((v7 : int list)) : int "sum"
-    (return (app g1 v7 0))))
+    (let (v8 : int) (app g1 v7 0)
+    (return (prim int_add 1 v8 : (int * int) -> int)))))
 (funs
-  (fn g3 ((v8 : int) (v9 : int list)) : int list "m"
-    (case v9
+  (fn g3 ((v9 : int) (v10 : int list)) : int list "m"
+    (case v10
       (0
         (return (con0 0 : int list)))
       (else
-        (let (v10 : int * int list) (decon 1 v9 : int list)
-        (let (v11 : int) (select 0 v10)
-        (let (v12 : int list) (select 1 v10)
-        (let (v13 : int) (prim int_mul v8 v11 : (int * int) -> int)
-        (let (v14 : int list) (app g3 v8 v12)
-        (let (v15 : int * int list) (tuple v13 v14)
-        (return (con 1 v15 : int list))))))))))))
+        (let (v11 : int * int list) (decon 1 v10 : int list)
+        (let (v12 : int) (select 0 v11)
+        (let (v13 : int list) (select 1 v11)
+        (let (v14 : int) (prim int_mul v9 v12 : (int * int) -> int)
+        (let (v15 : int list) (app g3 v9 v13)
+        (let (v16 : int * int list) (tuple v14 v15)
+        (return (con 1 v16 : int list))))))))))))
 (funs
-  (fn g4 ((v16 : int) (v17 : int list)) : int list "scale"
-    (return (app g3 v16 v17))))
+  (fn g4 ((v17 : int) (v18 : int list)) : int list "scale"
+    (return (app g3 v17 v18))))
 (funs
-  (fn g5 ((v18 : int)) : int -> int "scale2"
+  (fn g5 ((v19 : int)) : int -> int "scale2"
     (fun
-      (fn v19 ((v20 : int)) : int "keep"
-        (return (prim int_mul v18 v20 : (int * int) -> int)))
-    (return v19))))
+      (fn v20 ((v21 : int)) : int "keep"
+        (return (prim int_mul v19 v21 : (int * int) -> int)))
+    (return v20))))
 (funs
-  (fn g6 ((v21 : int -> int) (v22 : int)) : int "twice"
-    (let (v23 : int) (app v21 v22)
-    (return (app v21 v23)))))
+  (fn g6 ((v22 : int -> int) (v23 : int)) : int "twice"
+    (let (v24 : int) (app v22 v23)
+    (return (app v22 v24)))))
 (funs
-  (fn g7 ((v24 : int)) : int
-    (return (prim int_add v24 1 : (int * int) -> int))))
+  (fn g7 ((v25 : int)) : int
+    (return (prim int_add v25 1 : (int * int) -> int))))
 (funs
-  (fn g8 ((v25 : int)) : int "addTwo"
-    (return (app g6 g7 v25))))
+  (fn g8 ((v26 : int)) : int "addTwo"
+    (return (app g6 g7 v26))))
 (val g9 : int * int list * int * int
-  (let (v26 : int * int list) (tuple 2 (con0 0 : int list))
-  (let (v27 : int list) (con 1 v26 : int list)
-  (let (v28 : int * int list) (tuple 1 v27)
-  (let (v29 : int list) (con 1 v28 : int list)
-  (let (v30 : int) (app g2 v29)
-  (let (v31 : int * int list) (tuple 3 (con0 0 : int list))
-  (let (v32 : int list) (con 1 v31 : int list)
-  (let (v33 : int list) (app g4 2 v32)
-  (let (v34 : int -> int) (app g5 4)
-  (let (v35 : int) (app v34 5)
-  (let (v36 : int) (app g8 6)
-  (return (tuple v30 v33 v35 v36))))))))))))))
+  (let (v27 : int * int list) (tuple 2 (con0 0 : int list))
+  (let (v28 : int list) (con 1 v27 : int list)
+  (let (v29 : int * int list) (tuple 1 v28)
+  (let (v30 : int list) (con 1 v29 : int list)
+  (let (v31 : int) (app g2 v30)
+  (let (v32 : int * int list) (tuple 3 (con0 0 : int list))
+  (let (v33 : int list) (con 1 v32 : int list)
+  (let (v34 : int list) (app g4 2 v33)
+  (let (v35 : int -> int) (app g5 4)
+  (let (v36 : int) (app v35 5)
+  (let (v37 : int) (app g8 6)
+  (return (tuple v31 v34 v36 v37))))))))))))))

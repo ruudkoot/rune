@@ -94,10 +94,19 @@ struct
      the functions below; nothing else names a pass. Shake runs again for
      what the inliner left of the functions it put in place. *)
   val standardPasses : midPass list =
-    [wholeOnly ("shake", Shake.program),
+    (* from -O0: what nothing reaches costs Lower and the target more than
+       finding it (ir-and-optimization, E4: tests/perf's programs compiled
+       24.4% dearer at -O0 without it than at -O1) *)
+    [{name = "shake", from = 0, gate = fn () => !Pass.whole, run = Shake.program},
      pass ("lift", fn m => Lift.program (targetInfo ()) m),
      pass ("workers", fn m => Workers.program (targetInfo ()) m),
      pass ("simplify", fn m => Simplify.program (simplifyOptions ()) m),
+     (* again for the local functions the inliner exposed, made and called
+        in one body, which would otherwise be closures called through
+        (ir-and-optimization M1, D15 A: boyer's get_rec, 83.5% of its
+        unknown calls) *)
+     {name = "lift", from = 1, run = fn m => Lift.program (targetInfo ()) m,
+      gate = fn () => Pass.enabled ("simplify", 1) andalso partEnabled "inline"},
      pass ("refs", Refs.program),
      (* D15 C: calls of n arguments, which every engine tests the arity of (Uncurry) *)
      {name = "uncurry", from = 1, run = Uncurry.program, gate = fn () => true},

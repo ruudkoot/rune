@@ -70,6 +70,11 @@ struct
             Pass.stage {name = name, showIn = NONE, show = CoreText.show, check = lint name, size = List.length}
                        (fn p => pass opts p handle Fail msg => raise Error.Bug ("rhc's " ^ name ^ " fails, a bug of rhc's: " ^ msg)) p
         val () = CoreSimplify.resetCounts ()
+        (* every binder distinct from every other, which core-simplify
+           makes first and every other pass assumes, where --passes leaves
+           core-simplify out (ir-and-optimization M1: E4 found every program
+           failing without it) *)
+        val p = if Pass.enabled ("core-simplify", level) then p else CoreSimplifyBase.distinct p
         val p' = List.foldl one p (CoreSimplify.passes ())
         (* the crossing into Mid: CoreLint on what the passes leave, at the
            boundary's level *)
