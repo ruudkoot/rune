@@ -517,6 +517,466 @@
     }
    ]
   },
+  "ASTRO_COSMO": {
+   "doc": "Flat, open, and closed FLRW cosmological models (`FlatLambdaCDM`, `LambdaCDM`,\n`FlatwCDM`, `wCDM`, `Flatw0waCDM`, `w0waCDM`), relativistic radiation and\nneutrinos, standard Planck/WMAP presets, comoving/luminosity/angular-diameter\ndistances, lookback time, age, volume elements, and inverse `zAtValue`.\n\n",
+   "page": "sig/ASTRO_COSMO.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "dark_energy",
+     "spec": "datatype dark_energy =\n    Lambda\n  | ConstantW of real\n  | ChevallierPolarskiLinder of {w0 : real, wa : real}",
+     "doc": "Dark-energy equation-of-state parameterization `w(z)`.\n\n",
+     "page": "sig/ASTRO_COSMO.md#type-dark_energy"
+    },
+    {
+     "kind": "type",
+     "name": "params",
+     "spec": "type params = {\n  name : string,\n  h0 : real,\n  omegaM0 : real,\n  omegaDe0 : real,\n  omegaB0 : real option,\n  tCmb0K : real,\n  nEff : real,\n  mNuEv : real list,\n  darkEnergy : dark_energy\n}",
+     "doc": "Complete FLRW cosmological parameter specification.\n\n",
+     "page": "sig/ASTRO_COSMO.md#type-params"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Validated immutable FLRW cosmology instance.\n\n",
+     "page": "sig/ASTRO_COSMO.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : params -> t",
+     "doc": "`make p` validates parameters `p` and constructs an FLRW cosmology `t`.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "flatLambdaCdm",
+     "spec": "val flatLambdaCdm : {h0 : real, omegaM0 : real, tCmb0K : real} -> t",
+     "doc": "`flatLambdaCdm {h0, omegaM0, tCmb0K}` constructs a spatially flat `Omega_k = 0` LambdaCDM model.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-flatlambdacdm"
+    },
+    {
+     "kind": "val",
+     "name": "planck18",
+     "spec": "val planck18 : t",
+     "doc": "Planck 2018 TT,TE,EE+lowE+lensing+BAO flat LambdaCDM (`H0 = 67.66`, `Om0 = 0.30966`, `Ob0 = 0.04897`, `Tcmb0 = 2.7255 K`, `Neff = 3.046`, `m_nu = [0, 0, 0.06] eV`).\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-planck18"
+    },
+    {
+     "kind": "val",
+     "name": "planck15",
+     "spec": "val planck15 : t",
+     "doc": "Planck 2015 flat LambdaCDM (`H0 = 67.74`, `Om0 = 0.3075`).\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-planck15"
+    },
+    {
+     "kind": "val",
+     "name": "wmap9",
+     "spec": "val wmap9 : t",
+     "doc": "WMAP 9-year flat LambdaCDM (`H0 = 69.32`, `Om0 = 0.2865`).\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-wmap9"
+    },
+    {
+     "kind": "val",
+     "name": "wmap7",
+     "spec": "val wmap7 : t",
+     "doc": "WMAP 7-year flat LambdaCDM (`H0 = 70.4`, `Om0 = 0.272`).\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-wmap7"
+    },
+    {
+     "kind": "val",
+     "name": "paramsOf",
+     "spec": "val paramsOf : t -> params",
+     "doc": "`paramsOf c` returns the resolved `params` of `c`.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-paramsof"
+    },
+    {
+     "kind": "val",
+     "name": "omegaK0",
+     "spec": "val omegaK0 : t -> real",
+     "doc": "`omegaK0 c` returns present curvature density `1 - Omega_m0 - Omega_de0 - Omega_r0`.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-omegak0"
+    },
+    {
+     "kind": "val",
+     "name": "hubbleDistanceMpc",
+     "spec": "val hubbleDistanceMpc : t -> real",
+     "doc": "`hubbleDistanceMpc c` returns `c / H_0` in Mpc.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-hubbledistancempc"
+    },
+    {
+     "kind": "val",
+     "name": "hubbleTimeGyr",
+     "spec": "val hubbleTimeGyr : t -> real",
+     "doc": "`hubbleTimeGyr c` returns `1 / H_0` in Gyr.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-hubbletimegyr"
+    },
+    {
+     "kind": "val",
+     "name": "efunc",
+     "spec": "val efunc : t -> real -> real",
+     "doc": "`efunc c z` evaluates dimensionless expansion factor `E(z) = H(z) / H_0`.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-efunc"
+    },
+    {
+     "kind": "val",
+     "name": "invEfunc",
+     "spec": "val invEfunc : t -> real -> real",
+     "doc": "`invEfunc c z` evaluates `1 / E(z)`.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-invefunc"
+    },
+    {
+     "kind": "val",
+     "name": "hubbleZ",
+     "spec": "val hubbleZ : t -> real -> real",
+     "doc": "`hubbleZ c z` returns `H(z)` in km/s/Mpc.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-hubblez"
+    },
+    {
+     "kind": "val",
+     "name": "omegaM",
+     "spec": "val omegaM : t -> real -> real",
+     "doc": "`omegaM c z` returns matter density parameter `Omega_m(z)`.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-omegam"
+    },
+    {
+     "kind": "val",
+     "name": "omegaDe",
+     "spec": "val omegaDe : t -> real -> real",
+     "doc": "`omegaDe c z` returns dark-energy density parameter `Omega_de(z)`.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-omegade"
+    },
+    {
+     "kind": "val",
+     "name": "criticalDensityKgM3",
+     "spec": "val criticalDensityKgM3 : t -> real -> real",
+     "doc": "`criticalDensityKgM3 c z` returns critical density `rho_c(z) = 3 H(z)^2 / (8 pi G)` in kg/m^3.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-criticaldensitykgm3"
+    },
+    {
+     "kind": "val",
+     "name": "comovingDistanceMpc",
+     "spec": "val comovingDistanceMpc : t -> real -> real",
+     "doc": "`comovingDistanceMpc c z` returns line-of-sight comoving distance `D_C(z)` in Mpc.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-comovingdistancempc"
+    },
+    {
+     "kind": "val",
+     "name": "comovingTransverseDistanceMpc",
+     "spec": "val comovingTransverseDistanceMpc : t -> real -> real",
+     "doc": "`comovingTransverseDistanceMpc c z` returns transverse comoving distance `D_M(z)` in Mpc.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-comovingtransversedistancempc"
+    },
+    {
+     "kind": "val",
+     "name": "angularDiameterDistanceMpc",
+     "spec": "val angularDiameterDistanceMpc : t -> real -> real",
+     "doc": "`angularDiameterDistanceMpc c z` returns `D_A(z) = D_M(z) / (1 + z)` in Mpc.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-angulardiameterdistancempc"
+    },
+    {
+     "kind": "val",
+     "name": "angularDiameterDistanceZ1Z2Mpc",
+     "spec": "val angularDiameterDistanceZ1Z2Mpc : t -> real * real -> real",
+     "doc": "`angularDiameterDistanceZ1Z2Mpc c (z1, z2)` returns angular diameter distance between redshifts `z1` and `z2` in Mpc.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-angulardiameterdistancez1z2mpc"
+    },
+    {
+     "kind": "val",
+     "name": "luminosityDistanceMpc",
+     "spec": "val luminosityDistanceMpc : t -> real -> real",
+     "doc": "`luminosityDistanceMpc c z` returns `D_L(z) = (1 + z) * D_M(z)` in Mpc.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-luminositydistancempc"
+    },
+    {
+     "kind": "val",
+     "name": "distanceModulus",
+     "spec": "val distanceModulus : t -> real -> real",
+     "doc": "`distanceModulus c z` returns distance modulus `mu(z) = 5 log10(D_L / 10 pc)`.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-distancemodulus"
+    },
+    {
+     "kind": "val",
+     "name": "comovingVolumeMpc3",
+     "spec": "val comovingVolumeMpc3 : t -> real -> real",
+     "doc": "`comovingVolumeMpc3 c z` returns total comoving volume out to `z` in Mpc^3.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-comovingvolumempc3"
+    },
+    {
+     "kind": "val",
+     "name": "differentialComovingVolumeMpc3Sr",
+     "spec": "val differentialComovingVolumeMpc3Sr : t -> real -> real",
+     "doc": "`differentialComovingVolumeMpc3Sr c z` returns `dV_c / (dz dOmega)` in Mpc^3 / sr.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-differentialcomovingvolumempc3sr"
+    },
+    {
+     "kind": "val",
+     "name": "lookbackTimeGyr",
+     "spec": "val lookbackTimeGyr : t -> real -> real",
+     "doc": "`lookbackTimeGyr c z` returns lookback time `t_L(z)` in Gyr.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-lookbacktimegyr"
+    },
+    {
+     "kind": "val",
+     "name": "ageGyr",
+     "spec": "val ageGyr : t -> real -> real",
+     "doc": "`ageGyr c z` returns age of the universe at redshift `z` in Gyr.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-agegyr"
+    },
+    {
+     "kind": "val",
+     "name": "kpcProperPerArcmin",
+     "spec": "val kpcProperPerArcmin : t -> real -> real",
+     "doc": "`kpcProperPerArcmin c z` returns transverse proper scale in kpc/arcmin at `z`.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-kpcproperperarcmin"
+    },
+    {
+     "kind": "val",
+     "name": "arcsecPerKpcProper",
+     "spec": "val arcsecPerKpcProper : t -> real -> real",
+     "doc": "`arcsecPerKpcProper c z` returns apparent angular size in arcsec/kpc at `z`.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-arcsecperkpcproper"
+    },
+    {
+     "kind": "val",
+     "name": "zAtValue",
+     "spec": "val zAtValue : {\n  func : real -> real,\n  target : real,\n  zMin : real,\n  zMax : real,\n  tol : real\n} -> real",
+     "doc": "`zAtValue {func, target, zMin, zMax, tol}` inverts monotonic cosmological quantity `func` for redshift `z in [zMin, zMax]`.\n\n",
+     "page": "sig/ASTRO_COSMO.md#val-zatvalue"
+    }
+   ]
+  },
+  "ASTRO_EPHEM": {
+   "doc": "Multi-backend Solar System ephemeris engine: fast built-in ERFA Epv00,\nfull untruncated IMCCE VSOP87 + full untruncated ELP2000-82B, O(1)-memory\npure-SML JPL NAIF SPICE DAF/SPK &amp; JPL DE binary readers, PCK/LSK text\nkernels, physical ephemerides, and observational phenomena.\n\n",
+   "page": "sig/ASTRO_EPHEM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "body",
+     "spec": "datatype body =\n    SolarSystemBarycenter\n  | MercuryBarycenter\n  | VenusBarycenter\n  | EarthMoonBarycenter\n  | MarsBarycenter\n  | JupiterBarycenter\n  | SaturnBarycenter\n  | UranusBarycenter\n  | NeptuneBarycenter\n  | PlutoBarycenter\n  | Sun\n  | Mercury\n  | Venus\n  | Earth\n  | Moon\n  | Mars\n  | Jupiter\n  | Saturn\n  | Uranus\n  | Neptune\n  | Pluto\n  | NaifId of int",
+     "doc": "Standard Solar System bodies with NAIF SPICE integer ID mappings.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-body"
+    },
+    {
+     "kind": "type",
+     "name": "state_km",
+     "spec": "type state_km = {\n  posKm : AstroConst.vec3,\n  velKmS : AstroConst.vec3\n}",
+     "doc": "ICRF barycentric/relative Cartesian state `{posKm, velKmS}` in km and km/s.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-state_km"
+    },
+    {
+     "kind": "datatype",
+     "name": "light_time_mode",
+     "spec": "datatype light_time_mode =\n    Geometric\n  | LightTime\n  | Apparent",
+     "doc": "Aberration &amp; light-time mode matching NAIF SPICE `abcorr`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-light_time_mode"
+    },
+    {
+     "kind": "type",
+     "name": "spk_kernel",
+     "spec": "type spk_kernel",
+     "doc": "Open handle to an \\$O(1)\\$-memory random-access NAIF SPICE DAF/SPK binary file.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-spk_kernel"
+    },
+    {
+     "kind": "type",
+     "name": "jpl_de_kernel",
+     "spec": "type jpl_de_kernel",
+     "doc": "Open handle to an \\$O(1)\\$-memory random-access JPL DE binary ephemeris (DE405-DE440).\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-jpl_de_kernel"
+    },
+    {
+     "kind": "type",
+     "name": "spk_segment_info",
+     "spec": "type spk_segment_info = {\n  targetId : int,\n  centerId : int,\n  frameId : int,\n  dataType : int,\n  startEtSec : real,\n  stopEtSec : real,\n  descriptor : string\n}",
+     "doc": "Metadata summary of a single SPK segment inside a DAF file.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-spk_segment_info"
+    },
+    {
+     "kind": "type",
+     "name": "text_kernel",
+     "spec": "type text_kernel",
+     "doc": "Parsed NAIF text kernel (`PCK` planetary constants or `LSK` leapseconds).\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-text_kernel"
+    },
+    {
+     "kind": "datatype",
+     "name": "provider",
+     "spec": "datatype provider =\n    BuiltInEpv00\n  | BuiltInFull\n  | SpkStack of spk_kernel list\n  | JplDe of jpl_de_kernel",
+     "doc": "Unified ephemeris provider combining built-in analytical series and external binary kernels.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-provider"
+    },
+    {
+     "kind": "val",
+     "name": "bodyToNaifId",
+     "spec": "val bodyToNaifId : body -> int",
+     "doc": "`bodyToNaifId b` returns the canonical NAIF integer ID of `b`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-bodytonaifid"
+    },
+    {
+     "kind": "val",
+     "name": "openSpk",
+     "spec": "val openSpk : AstroError.limits -> ByteSource.source -> spk_kernel",
+     "doc": "`openSpk lim src` indexes DAF/SPK headers from `src` in \\$O(1)\\$ data memory without reading Chebyshev records.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-openspk"
+    },
+    {
+     "kind": "val",
+     "name": "spkSegments",
+     "spec": "val spkSegments : spk_kernel -> spk_segment_info list",
+     "doc": "`spkSegments k` lists metadata for every SPK segment indexed in `k`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-spksegments"
+    },
+    {
+     "kind": "val",
+     "name": "closeSpk",
+     "spec": "val closeSpk : spk_kernel -> unit",
+     "doc": "`closeSpk k` releases the underlying `ByteSource` of `k` (idempotent).\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-closespk"
+    },
+    {
+     "kind": "val",
+     "name": "openJplDe",
+     "spec": "val openJplDe : AstroError.limits -> ByteSource.source -> jpl_de_kernel",
+     "doc": "`openJplDe lim src` indexes a binary JPL DE file (auto-detecting endianness, DE number, and constants).\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-openjplde"
+    },
+    {
+     "kind": "val",
+     "name": "jplDeInfo",
+     "spec": "val jplDeInfo : jpl_de_kernel -> {\n  deNumber : int,\n  startJd : real,\n  stopJd : real,\n  stepDays : real,\n  auKm : real,\n  emrat : real\n}",
+     "doc": "`jplDeInfo k` returns metadata `{deNumber, startJd, stopJd, stepDays, auKm, emrat}` of `k`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-jpldeinfo"
+    },
+    {
+     "kind": "val",
+     "name": "closeJplDe",
+     "spec": "val closeJplDe : jpl_de_kernel -> unit",
+     "doc": "`closeJplDe k` releases the underlying `ByteSource` of `k`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-closejplde"
+    },
+    {
+     "kind": "val",
+     "name": "parseTextKernel",
+     "spec": "val parseTextKernel : AstroError.limits -> string -> text_kernel",
+     "doc": "`parseTextKernel lim text` parses a NAIF SPICE text kernel (`PCK` / `LSK` `KPL/...` `\\begindata` assignments).\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-parsetextkernel"
+    },
+    {
+     "kind": "val",
+     "name": "textKernelReals",
+     "spec": "val textKernelReals : text_kernel * string -> real vector option",
+     "doc": "`textKernelReals (k, name)` looks up a numeric array variable in `k`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-textkernelreals"
+    },
+    {
+     "kind": "val",
+     "name": "textKernelStrings",
+     "spec": "val textKernelStrings : text_kernel * string -> string vector option",
+     "doc": "`textKernelStrings (k, name)` looks up a string array variable in `k`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-textkernelstrings"
+    },
+    {
+     "kind": "val",
+     "name": "epv00",
+     "spec": "val epv00 : AstroTime.t -> {heliocentric : AstroConst.pv3, barycentric : AstroConst.pv3}",
+     "doc": "`epv00 tdb` evaluates ERFA `iauEpv00` returning `{heliocentric, barycentric}` Earth `pv3` in AU and AU/day.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-epv00"
+    },
+    {
+     "kind": "val",
+     "name": "stateRelative",
+     "spec": "val stateRelative : provider -> {\n  target : body,\n  observer : body,\n  time : AstroTime.t,\n  mode : light_time_mode\n} -> {state : state_km, lightTimeSec : real}",
+     "doc": "`stateRelative prov {target, observer, time, mode}` computes the ICRF state of `target` relative to `observer`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-staterelative"
+    },
+    {
+     "kind": "val",
+     "name": "skyPosition",
+     "spec": "val skyPosition : provider -> AstroFrame.obs_context -> light_time_mode -> body -> {\n  coord : AstroFrame.sky_coord,\n  distanceAu : real,\n  lightTimeSec : real\n}",
+     "doc": "`skyPosition prov obsCtx mode target` returns the sky coordinate (ICRS/GCRS or topocentric if `location` is set) and distance in AU.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-skyposition"
+    },
+    {
+     "kind": "type",
+     "name": "physical_ephem",
+     "spec": "type physical_ephem = {\n  elongation : AstroConst.angle,\n  phaseAngle : AstroConst.angle,\n  illuminatedFraction : real,\n  angularDiameter : AstroConst.angle,\n  apparentMag : real option\n}",
+     "doc": "Physical illumination and apparent-size data for a Solar System body.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-physical_ephem"
+    },
+    {
+     "kind": "val",
+     "name": "physicalEphem",
+     "spec": "val physicalEphem : provider -> AstroFrame.obs_context -> body -> physical_ephem",
+     "doc": "`physicalEphem prov obsCtx target` computes phase angle, elongation, illuminated fraction, angular diameter, and visual magnitude.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-physicalephem"
+    },
+    {
+     "kind": "datatype",
+     "name": "horizon",
+     "spec": "datatype horizon =\n    StandardRefracted\n  | CivilTwilight\n  | NauticalTwilight\n  | AstronomicalTwilight\n  | CustomAltitude of AstroConst.angle",
+     "doc": "Horizon altitude convention for rise/set/twilight calculations.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-horizon"
+    },
+    {
+     "kind": "datatype",
+     "name": "event_kind",
+     "spec": "datatype event_kind = Rise | UpperTransit | Set | LowerTransit",
+     "doc": "Rise, transit, or set event result on a searched time window.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-event_kind"
+    },
+    {
+     "kind": "type",
+     "name": "rise_set_event",
+     "spec": "type rise_set_event = {\n  kind : event_kind,\n  time : AstroTime.t,\n  azimuth : AstroConst.angle,\n  altitude : AstroConst.angle\n}",
+     "doc": "Single timestamped phenomenon event.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-rise_set_event"
+    },
+    {
+     "kind": "val",
+     "name": "findRiseSetTransit",
+     "spec": "val findRiseSetTransit : provider -> AstroFrame.obs_context -> {\n  body : body,\n  horizon : horizon,\n  start : AstroTime.t,\n  stop : AstroTime.t\n} -> rise_set_event list",
+     "doc": "`findRiseSetTransit prov obsCtx {body, horizon, start, stop}` finds all rise, set, and transit instants in `[start, stop]`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-findrisesettransit"
+    },
+    {
+     "kind": "datatype",
+     "name": "moon_phase",
+     "spec": "datatype moon_phase = NewMoon | FirstQuarter | FullMoon | LastQuarter",
+     "doc": "Principal lunar phase tag.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-moon_phase"
+    },
+    {
+     "kind": "val",
+     "name": "nextMoonPhase",
+     "spec": "val nextMoonPhase : provider -> AstroTime.context -> {phase : moon_phase, after : AstroTime.t} -> AstroTime.t",
+     "doc": "`nextMoonPhase prov timeCtx {phase, after}` finds the earliest instant \\>= `after` of `phase`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-nextmoonphase"
+    },
+    {
+     "kind": "datatype",
+     "name": "eclipse_kind",
+     "spec": "datatype eclipse_kind =\n    SolarTotal | SolarAnnular | SolarHybrid | SolarPartial\n  | LunarTotal | LunarPartial | LunarPenumbral",
+     "doc": "Solar/lunar eclipse classification.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-eclipse_kind"
+    },
+    {
+     "kind": "type",
+     "name": "eclipse_event",
+     "spec": "type eclipse_event = {\n  kind : eclipse_kind,\n  greatestTime : AstroTime.t,\n  magnitude : real,\n  gamma : real,\n  durationSec : real option\n}",
+     "doc": "Summary prediction for one solar or lunar eclipse.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#type-eclipse_event"
+    },
+    {
+     "kind": "val",
+     "name": "findEclipses",
+     "spec": "val findEclipses : provider -> AstroTime.context -> {start : AstroTime.t, stop : AstroTime.t} -> eclipse_event list",
+     "doc": "`findEclipses prov timeCtx {start, stop}` finds all solar and lunar eclipses in `[start, stop]`.\n\n",
+     "page": "sig/ASTRO_EPHEM.md#val-findeclipses"
+    }
+   ]
+  },
   "ASTRO_ERROR": {
    "doc": "Structured error diagnostics and unified pre-allocation DoS resource limits\nshared across `lib/astro`, `lib/astro/plot`, and `lib/astro/relation`.\n\n",
    "page": "sig/ASTRO_ERROR.md",
@@ -578,10 +1038,3211 @@
      "page": "sig/ASTRO_ERROR.md#val-validatelimits"
     }
    ]
+  },
+  "ASTRO_FRAME": {
+   "doc": "IAU 2006/2000A (full 1,365-term) and fast IAU 2000B (77-term) precession-\nnutation, CIO-based reference frames (ICRS, GCRS, CIRS, TIRS, ITRS, HADec,\nAltAz), Galactic/Supergalactic/Ecliptic/FK5/FK4 transforms, 6D space motion,\nrelativistic aberration &amp; light deflection, and SOFA atmospheric refraction.\n\n",
+   "page": "sig/ASTRO_FRAME.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "nutation_model",
+     "spec": "datatype nutation_model =\n    Iau2006_2000A\n  | Iau2006_2000B",
+     "doc": "Precession-nutation model selection.\n\n",
+     "page": "sig/ASTRO_FRAME.md#type-nutation_model"
+    },
+    {
+     "kind": "datatype",
+     "name": "ellipsoid",
+     "spec": "datatype ellipsoid =\n    Wgs84\n  | Grs80\n  | CustomEllipsoid of {equatorialRadiusM : real, flattening : real}",
+     "doc": "Reference ellipsoid for geodetic \\<-\\> ITRS ECEF conversions.\n\n",
+     "page": "sig/ASTRO_FRAME.md#type-ellipsoid"
+    },
+    {
+     "kind": "type",
+     "name": "earth_location",
+     "spec": "type earth_location = {\n  lon : AstroConst.angle,\n  lat : AstroConst.angle,\n  heightM : real,\n  ellipsoid : ellipsoid\n}",
+     "doc": "Topocentric observer location on or above Earth's surface.\n\n",
+     "page": "sig/ASTRO_FRAME.md#type-earth_location"
+    },
+    {
+     "kind": "type",
+     "name": "weather",
+     "spec": "type weather = {\n  pressureHpa : real,\n  tempC : real,\n  relHumidity : real,\n  wavelengthUm : real\n}",
+     "doc": "Atmospheric weather &amp; wavelength parameters for SOFA `iauRefco` refraction.\n\n",
+     "page": "sig/ASTRO_FRAME.md#type-weather"
+    },
+    {
+     "kind": "type",
+     "name": "obs_context",
+     "spec": "type obs_context = {\n  time : AstroTime.t,\n  timeCtx : AstroTime.context,\n  location : earth_location option,\n  weather : weather,\n  nutation : nutation_model\n}",
+     "doc": "Full astronomical observation context governing frame transformations.\n\n",
+     "page": "sig/ASTRO_FRAME.md#type-obs_context"
+    },
+    {
+     "kind": "datatype",
+     "name": "frame",
+     "spec": "datatype frame =\n    ICRS\n  | GCRS\n  | CIRS\n  | TIRS\n  | ITRS\n  | HADec\n  | AltAz\n  | Galactic\n  | Supergalactic\n  | GeocentricMeanEcliptic of AstroTime.t\n  | GeocentricTrueEcliptic of AstroTime.t\n  | HeliocentricMeanEcliptic of AstroTime.t\n  | BarycentricMeanEcliptic of AstroTime.t\n  | FK5 of AstroTime.t\n  | FK4 of AstroTime.t",
+     "doc": "Supported celestial, terrestrial, and horizontal reference frames.\n\n",
+     "page": "sig/ASTRO_FRAME.md#type-frame"
+    },
+    {
+     "kind": "type",
+     "name": "sky_coord",
+     "spec": "type sky_coord = {\n  frame : frame,\n  lon : AstroConst.angle,\n  lat : AstroConst.angle,\n  distancePc : real option\n}",
+     "doc": "Spherical sky position tagged with its reference `frame` and optional distance in parsecs.\n\n",
+     "page": "sig/ASTRO_FRAME.md#type-sky_coord"
+    },
+    {
+     "kind": "type",
+     "name": "catalog_star",
+     "spec": "type catalog_star = {\n  ra : AstroConst.angle,\n  dec : AstroConst.angle,\n  pmRaCosDecMasYr : real,\n  pmDecMasYr : real,\n  parallaxMas : real,\n  radialVelKmS : real,\n  epoch : AstroTime.t\n}",
+     "doc": "6D astrometric catalog star record matching Hipparcos / Gaia / SOFA `iauPmsafe`.\n\n",
+     "page": "sig/ASTRO_FRAME.md#type-catalog_star"
+    },
+    {
+     "kind": "type",
+     "name": "observed_place",
+     "spec": "type observed_place = {\n  azimuth : AstroConst.angle,\n  altitude : AstroConst.angle,\n  zenithDist : AstroConst.angle,\n  hourAngle : AstroConst.angle,\n  observedDec : AstroConst.angle,\n  observedRa : AstroConst.angle,\n  cirsRa : AstroConst.angle,\n  cirsDec : AstroConst.angle\n}",
+     "doc": "Complete astrometric reduction output from ICRS catalog star to observed AltAz/CIRS.\n\n",
+     "page": "sig/ASTRO_FRAME.md#type-observed_place"
+    },
+    {
+     "kind": "val",
+     "name": "vacuumWeather",
+     "spec": "val vacuumWeather : weather",
+     "doc": "Vacuum weather (`pressureHpa = 0.0`, disables atmospheric refraction).\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-vacuumweather"
+    },
+    {
+     "kind": "val",
+     "name": "standardWeather",
+     "spec": "val standardWeather : weather",
+     "doc": "Standard optical observing weather (`1013.25 hPa`, `10 C`, `50% RH`, `0.55 um`).\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-standardweather"
+    },
+    {
+     "kind": "val",
+     "name": "makeLocation",
+     "spec": "val makeLocation : {lonDeg : real, latDeg : real, heightM : real} -> earth_location",
+     "doc": "`makeLocation {lonDeg, latDeg, heightM}` builds a WGS84 `earth_location`.\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-makelocation"
+    },
+    {
+     "kind": "val",
+     "name": "defaultObsContext",
+     "spec": "val defaultObsContext : AstroTime.t -> obs_context",
+     "doc": "`defaultObsContext tm` constructs an observation context at `tm` with `Iau2006_2000A` and `standardWeather`.\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-defaultobscontext"
+    },
+    {
+     "kind": "val",
+     "name": "geodeticToItrs",
+     "spec": "val geodeticToItrs : earth_location -> AstroConst.vec3",
+     "doc": "`geodeticToItrs loc` converts geodetic `loc` to geocentric ITRS Cartesian meters (SOFA `iauGd2gc`).\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-geodetictoitrs"
+    },
+    {
+     "kind": "val",
+     "name": "itrsToGeodetic",
+     "spec": "val itrsToGeodetic : ellipsoid * AstroConst.vec3 -> earth_location",
+     "doc": "`itrsToGeodetic (ellip, xyzM)` converts geocentric ITRS Cartesian meters to geodetic `earth_location` (SOFA `iauGc2gd`).\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-itrstogeodetic"
+    },
+    {
+     "kind": "val",
+     "name": "nutation",
+     "spec": "val nutation : nutation_model * AstroTime.t -> {dPsi : AstroConst.angle, dEps : AstroConst.angle}",
+     "doc": "`nutation (model, tt)` computes nutation in longitude and obliquity `{dPsi, dEps}` (SOFA `iauNut00a`/`iauNut00b`).\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-nutation"
+    },
+    {
+     "kind": "val",
+     "name": "meanObliquity06",
+     "spec": "val meanObliquity06 : AstroTime.t -> AstroConst.angle",
+     "doc": "`meanObliquity06 tt` returns IAU 2006 mean obliquity of the ecliptic (SOFA `iauObl06`).\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-meanobliquity06"
+    },
+    {
+     "kind": "val",
+     "name": "cipXY",
+     "spec": "val cipXY : nutation_model * AstroTime.t -> {x : real, y : real, s : real}",
+     "doc": "`cipXY (model, tt)` returns Celestial Intermediate Pole coordinates `{x, y}` and CIO locator `s` (SOFA `iauXys06a`).\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-cipxy"
+    },
+    {
+     "kind": "val",
+     "name": "c2iMatrix",
+     "spec": "val c2iMatrix : obs_context -> AstroConst.mat3",
+     "doc": "`c2iMatrix ctx` computes the GCRS-to-CIRS matrix `C` including optional IERS `(dX, dY)` offsets (SOFA `iauC2i06a`).\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-c2imatrix"
+    },
+    {
+     "kind": "val",
+     "name": "c2tMatrix",
+     "spec": "val c2tMatrix : obs_context -> AstroConst.mat3",
+     "doc": "`c2tMatrix ctx` computes the full GCRS-to-ITRS celestial-to-terrestrial rotation matrix (SOFA `iauC2t06a`).\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-c2tmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "icrsToGalacticMatrix",
+     "spec": "val icrsToGalacticMatrix : AstroConst.mat3",
+     "doc": "`icrsToGalacticMatrix` is the exact IAU/Hipparcos/ERFA `ICRS -> Galactic` 3x3 rotation matrix.\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-icrstogalacticmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "galacticToSupergalacticMatrix",
+     "spec": "val galacticToSupergalacticMatrix : AstroConst.mat3",
+     "doc": "`galacticToSupergalacticMatrix` is the de Vaucouleurs `Galactic -> Supergalactic` 3x3 rotation matrix.\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-galactictosupergalacticmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "icrsDeg",
+     "spec": "val icrsDeg : real * real -> sky_coord",
+     "doc": "`icrsDeg (raDeg, decDeg)` builds an `ICRS` `sky_coord` from degrees.\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-icrsdeg"
+    },
+    {
+     "kind": "val",
+     "name": "transform",
+     "spec": "val transform : obs_context -> frame -> sky_coord -> sky_coord",
+     "doc": "`transform ctx targetFrame coord` transforms `coord` from its frame to `targetFrame`.\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-transform"
+    },
+    {
+     "kind": "val",
+     "name": "propagateSpaceMotion",
+     "spec": "val propagateSpaceMotion : catalog_star * AstroTime.t -> catalog_star",
+     "doc": "`propagateSpaceMotion (star, targetEpoch)` propagates a 6D catalog star to `targetEpoch` (SOFA `iauPmsafe`).\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-propagatespacemotion"
+    },
+    {
+     "kind": "val",
+     "name": "catalogToObserved",
+     "spec": "val catalogToObserved : obs_context -> catalog_star -> observed_place",
+     "doc": "`catalogToObserved ctx star` runs the full ERFA `iauAtco13` chain (space motion, parallax, light deflection, aberration, CIO, refraction).\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-catalogtoobserved"
+    },
+    {
+     "kind": "val",
+     "name": "observedToIcrs",
+     "spec": "val observedToIcrs : obs_context -> {azimuth : AstroConst.angle, altitude : AstroConst.angle} -> sky_coord",
+     "doc": "`observedToIcrs ctx {azimuth, altitude}` inverts observed AltAz back to astrometric ICRS (SOFA `iauAtoc13`).\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-observedtoicrs"
+    },
+    {
+     "kind": "val",
+     "name": "refractionConstants",
+     "spec": "val refractionConstants : weather -> {refa : real, refb : real}",
+     "doc": "`refractionConstants w` returns SOFA `iauRefco` constants `{refa, refb}` in radians.\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-refractionconstants"
+    },
+    {
+     "kind": "val",
+     "name": "applyRefraction",
+     "spec": "val applyRefraction : weather * AstroConst.angle -> AstroConst.angle",
+     "doc": "`applyRefraction (w, trueAlt)` computes apparent refracted altitude from unrefracted `trueAlt`.\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-applyrefraction"
+    },
+    {
+     "kind": "val",
+     "name": "removeRefraction",
+     "spec": "val removeRefraction : weather * AstroConst.angle -> AstroConst.angle",
+     "doc": "`removeRefraction (w, appAlt)` inverts atmospheric refraction to recover unrefracted altitude.\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-removerefraction"
+    },
+    {
+     "kind": "val",
+     "name": "separation",
+     "spec": "val separation : sky_coord * sky_coord -> AstroConst.angle",
+     "doc": "`separation (a, b)` computes exact great-circle angular separation via the numerically stable Vincenty formula (requires matching frames).\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-separation"
+    },
+    {
+     "kind": "val",
+     "name": "positionAngle",
+     "spec": "val positionAngle : sky_coord * sky_coord -> AstroConst.angle",
+     "doc": "`positionAngle (from, to)` returns the East-of-North position angle from `from` to `to` in `[0, 2*pi)`.\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-positionangle"
+    },
+    {
+     "kind": "val",
+     "name": "offsetBy",
+     "spec": "val offsetBy : {origin : sky_coord, posAngle : AstroConst.angle, separation : AstroConst.angle} -> sky_coord",
+     "doc": "`offsetBy {origin, posAngle, separation}` steps along the great circle from `origin` by `separation` at `posAngle`.\n\n",
+     "page": "sig/ASTRO_FRAME.md#val-offsetby"
+    }
+   ]
+  },
+  "ASTRO_MOC": {
+   "doc": "IVOA MOC 2.0 (Multi-Order Coverage) spatial (`SMOC`), temporal (`TMOC`), and\nspace-time (`STMOC`) sky/time coverage maps with O(n+m) set algebra and\nlossless ASCII, JSON (`lib/json`), and FITS `NUNIQ` (`Fits`) codecs.\n\n",
+   "page": "sig/ASTRO_MOC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "smoc",
+     "spec": "type smoc",
+     "doc": "Canonical Spatial MOC (`SMOC`) stored as sorted disjoint half-open order-29 HEALPix `NESTED` intervals `[lo, hi)`.\n\n",
+     "page": "sig/ASTRO_MOC.md#type-smoc"
+    },
+    {
+     "kind": "type",
+     "name": "tmoc",
+     "spec": "type tmoc",
+     "doc": "Canonical Temporal MOC (`TMOC`) stored as sorted disjoint half-open order-61 microsecond-JD intervals `[lo, hi)`.\n\n",
+     "page": "sig/ASTRO_MOC.md#type-tmoc"
+    },
+    {
+     "kind": "type",
+     "name": "stmoc",
+     "spec": "type stmoc",
+     "doc": "Canonical 2D Space-Time MOC (`STMOC`) pairing temporal coverage ranges with spatial `SMOC` footprints.\n\n",
+     "page": "sig/ASTRO_MOC.md#type-stmoc"
+    },
+    {
+     "kind": "val",
+     "name": "emptySmoc",
+     "spec": "val emptySmoc : smoc",
+     "doc": "Empty SMOC at order `0`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-emptysmoc"
+    },
+    {
+     "kind": "val",
+     "name": "fullSkySmoc",
+     "spec": "val fullSkySmoc : smoc",
+     "doc": "Full-sky SMOC covering `4*pi` steradians.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-fullskysmoc"
+    },
+    {
+     "kind": "val",
+     "name": "smocFromCells",
+     "spec": "val smocFromCells : {maxOrder : int, cells : (int * Healpix.pix) vector} -> smoc",
+     "doc": "`smocFromCells {maxOrder, cells}` builds a normalized SMOC from `(order, nestPix)` cell pairs.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smocfromcells"
+    },
+    {
+     "kind": "val",
+     "name": "smocFromUniqs",
+     "spec": "val smocFromUniqs : AstroError.limits -> Healpix.uniq vector -> smoc",
+     "doc": "`smocFromUniqs lim uniqs` builds a normalized SMOC from IVOA UNIQ cell identifiers.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smocfromuniqs"
+    },
+    {
+     "kind": "val",
+     "name": "smocFromCone",
+     "spec": "val smocFromCone : {order : int, lon : AstroConst.angle, lat : AstroConst.angle, radius : AstroConst.angle} -> smoc",
+     "doc": "`smocFromCone {order, lon, lat, radius}` covers the spherical disc around `(lon, lat)` at resolution `order`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smocfromcone"
+    },
+    {
+     "kind": "val",
+     "name": "smocFromPolygon",
+     "spec": "val smocFromPolygon : {order : int, vertices : AstroConst.vec3 vector} -> smoc",
+     "doc": "`smocFromPolygon {order, vertices}` covers the convex spherical polygon `vertices` at resolution `order`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smocfrompolygon"
+    },
+    {
+     "kind": "val",
+     "name": "smocMaxOrder",
+     "spec": "val smocMaxOrder : smoc -> int",
+     "doc": "`smocMaxOrder m` returns the deepest HEALPix order represented in `m`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smocmaxorder"
+    },
+    {
+     "kind": "val",
+     "name": "smocSkyFraction",
+     "spec": "val smocSkyFraction : smoc -> real",
+     "doc": "`smocSkyFraction m` returns the covered fraction of the full sphere in `[0.0, 1.0]`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smocskyfraction"
+    },
+    {
+     "kind": "val",
+     "name": "smocContains",
+     "spec": "val smocContains : smoc * {lon : AstroConst.angle, lat : AstroConst.angle} -> bool",
+     "doc": "`smocContains (m, {lon, lat})` tests point membership in `O(log n)` binary search.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smoccontains"
+    },
+    {
+     "kind": "val",
+     "name": "smocUnion",
+     "spec": "val smocUnion : smoc * smoc -> smoc",
+     "doc": "`smocUnion (a, b)` returns the exact set union `a U b` in `O(n + m)`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smocunion"
+    },
+    {
+     "kind": "val",
+     "name": "smocIntersection",
+     "spec": "val smocIntersection : smoc * smoc -> smoc",
+     "doc": "`smocIntersection (a, b)` returns the exact set intersection of `a` and `b` in `O(n + m)`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smocintersection"
+    },
+    {
+     "kind": "val",
+     "name": "smocDifference",
+     "spec": "val smocDifference : smoc * smoc -> smoc",
+     "doc": "`smocDifference (a, b)` returns the exact set difference `a \\ b` in `O(n + m)`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smocdifference"
+    },
+    {
+     "kind": "val",
+     "name": "smocSymmetricDiff",
+     "spec": "val smocSymmetricDiff : smoc * smoc -> smoc",
+     "doc": "`smocSymmetricDiff (a, b)` returns `(a \\ b) U (b \\ a)`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smocsymmetricdiff"
+    },
+    {
+     "kind": "val",
+     "name": "smocComplement",
+     "spec": "val smocComplement : smoc -> smoc",
+     "doc": "`smocComplement m` returns the full-sky complement of `m`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smoccomplement"
+    },
+    {
+     "kind": "val",
+     "name": "smocDegrade",
+     "spec": "val smocDegrade : int * smoc -> smoc",
+     "doc": "`smocDegrade (newOrder, m)` degrades `m` to coarser maximum order `newOrder` (superset coverage).\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smocdegrade"
+    },
+    {
+     "kind": "val",
+     "name": "smocToUniqs",
+     "spec": "val smocToUniqs : smoc -> Healpix.uniq vector",
+     "doc": "`smocToUniqs m` decomposes `m` into its minimal canonical sorted vector of IVOA UNIQ cells.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smoctouniqs"
+    },
+    {
+     "kind": "val",
+     "name": "emptyTmoc",
+     "spec": "val emptyTmoc : tmoc",
+     "doc": "Empty TMOC.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-emptytmoc"
+    },
+    {
+     "kind": "val",
+     "name": "tmocFromIntervals",
+     "spec": "val tmocFromIntervals : {order : int, intervals : (AstroTime.t * AstroTime.t) list} -> tmoc",
+     "doc": "`tmocFromIntervals {order, intervals}` constructs a TMOC from `(start, stop)` TCB/JD intervals at order `0..61`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-tmocfromintervals"
+    },
+    {
+     "kind": "val",
+     "name": "tmocContains",
+     "spec": "val tmocContains : tmoc * AstroTime.t -> bool",
+     "doc": "`tmocContains (m, tm)` tests whether instant `tm` lies in `m`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-tmoccontains"
+    },
+    {
+     "kind": "val",
+     "name": "tmocUnion",
+     "spec": "val tmocUnion : tmoc * tmoc -> tmoc",
+     "doc": "`tmocUnion (a, b)` returns `a U b`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-tmocunion"
+    },
+    {
+     "kind": "val",
+     "name": "tmocIntersection",
+     "spec": "val tmocIntersection : tmoc * tmoc -> tmoc",
+     "doc": "`tmocIntersection (a, b)` returns the set intersection of `a` and `b`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-tmocintersection"
+    },
+    {
+     "kind": "val",
+     "name": "tmocDifference",
+     "spec": "val tmocDifference : tmoc * tmoc -> tmoc",
+     "doc": "`tmocDifference (a, b)` returns `a \\ b`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-tmocdifference"
+    },
+    {
+     "kind": "val",
+     "name": "stmocFromPairs",
+     "spec": "val stmocFromPairs : (tmoc * smoc) list -> stmoc",
+     "doc": "`stmocFromPairs pairs` constructs an STMOC from `(tmoc, smoc)` space-time coverage pairs.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-stmocfrompairs"
+    },
+    {
+     "kind": "val",
+     "name": "stmocQuerySpace",
+     "spec": "val stmocQuerySpace : stmoc * AstroTime.t -> smoc",
+     "doc": "`stmocQuerySpace (st, tm)` returns the union of all spatial `smoc` footprints active at time `tm`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-stmocqueryspace"
+    },
+    {
+     "kind": "val",
+     "name": "stmocQueryTime",
+     "spec": "val stmocQueryTime : stmoc * {lon : AstroConst.angle, lat : AstroConst.angle} -> tmoc",
+     "doc": "`stmocQueryTime (st, pt)` returns the union of all temporal `tmoc` intervals covering sky point `pt`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-stmocquerytime"
+    },
+    {
+     "kind": "val",
+     "name": "stmocUnion",
+     "spec": "val stmocUnion : stmoc * stmoc -> stmoc",
+     "doc": "`stmocUnion (a, b)` returns the space-time union of `a` and `b`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-stmocunion"
+    },
+    {
+     "kind": "val",
+     "name": "stmocIntersection",
+     "spec": "val stmocIntersection : stmoc * stmoc -> stmoc",
+     "doc": "`stmocIntersection (a, b)` returns the space-time intersection of `a` and `b`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-stmocintersection"
+    },
+    {
+     "kind": "val",
+     "name": "smocFromAscii",
+     "spec": "val smocFromAscii : AstroError.limits -> string -> smoc",
+     "doc": "`smocFromAscii lim text` parses an IVOA MOC 2.0 ASCII SMOC string (e.g. `\"1/1-2 4 2/12-14\"`).\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smocfromascii"
+    },
+    {
+     "kind": "val",
+     "name": "smocToAscii",
+     "spec": "val smocToAscii : smoc -> string",
+     "doc": "`smocToAscii m` serializes `m` as canonical IVOA MOC 2.0 ASCII.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smoctoascii"
+    },
+    {
+     "kind": "val",
+     "name": "smocFromJson",
+     "spec": "val smocFromJson : AstroError.limits -> Json.value -> smoc",
+     "doc": "`smocFromJson lim v` parses an IVOA MOC 2.0 JSON object via `lib/json`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smocfromjson"
+    },
+    {
+     "kind": "val",
+     "name": "smocToJson",
+     "spec": "val smocToJson : smoc -> Json.value",
+     "doc": "`smocToJson m` serializes `m` as an IVOA MOC 2.0 `Json.value`.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smoctojson"
+    },
+    {
+     "kind": "val",
+     "name": "smocFromFits",
+     "spec": "val smocFromFits : Fits.hdu -> smoc",
+     "doc": "`smocFromFits hdu` decodes an IVOA MOC 2.0 FITS `BINTABLE` (`NUNIQ` column).\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smocfromfits"
+    },
+    {
+     "kind": "val",
+     "name": "smocToFits",
+     "spec": "val smocToFits : smoc -> Fits.hdu",
+     "doc": "`smocToFits m` encodes `m` as an IVOA MOC 2.0 FITS `BINTABLE` HDU.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-smoctofits"
+    },
+    {
+     "kind": "val",
+     "name": "tmocFromAscii",
+     "spec": "val tmocFromAscii : AstroError.limits -> string -> tmoc",
+     "doc": "`tmocFromAscii lim text` parses an IVOA MOC 2.0 ASCII TMOC (`\"t...\"`).\n\n",
+     "page": "sig/ASTRO_MOC.md#val-tmocfromascii"
+    },
+    {
+     "kind": "val",
+     "name": "tmocToAscii",
+     "spec": "val tmocToAscii : tmoc -> string",
+     "doc": "`tmocToAscii m` serializes `m` as IVOA MOC 2.0 ASCII TMOC.\n\n",
+     "page": "sig/ASTRO_MOC.md#val-tmoctoascii"
+    }
+   ]
+  },
+  "ASTRO_ORBIT": {
+   "doc": "Two-body Keplerian/equinoctial orbital mechanics, universal-variable\npropagation, Gooding/Izzo Lambert solver, Minor Planet Center (MPC) orbit\nparsers, NORAD TLE / CCSDS OMM codecs, and Vallado SGP4/SDP4 Earth satellite\npropagation.\n\n",
+   "page": "sig/ASTRO_ORBIT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "kepler_elements",
+     "spec": "type kepler_elements = {\n  muKm3S2 : real,\n  epoch : AstroTime.t,\n  periapsisKm : real,\n  eccentricity : real,\n  inclination : AstroConst.angle,\n  raan : AstroConst.angle,\n  argPeriapsis : AstroConst.angle,\n  trueAnomaly : AstroConst.angle\n}",
+     "doc": "Classical Keplerian orbital elements around a body with gravitational parameter `muKm3S2`.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#type-kepler_elements"
+    },
+    {
+     "kind": "type",
+     "name": "equinoctial_elements",
+     "spec": "type equinoctial_elements = {\n  muKm3S2 : real,\n  epoch : AstroTime.t,\n  semiLatusKm : real,\n  f : real,\n  g : real,\n  h : real,\n  k : real,\n  trueLongitude : AstroConst.angle\n}",
+     "doc": "Non-singular equinoctial orbital elements `(p, f, g, h, k, L)`.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#type-equinoctial_elements"
+    },
+    {
+     "kind": "type",
+     "name": "state",
+     "spec": "type state = {\n  posKm : AstroConst.vec3,\n  velKmS : AstroConst.vec3\n}",
+     "doc": "Cartesian orbital state `{posKm, velKmS}` in km and km/s.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#type-state"
+    },
+    {
+     "kind": "val",
+     "name": "solveKeplerElliptic",
+     "spec": "val solveKeplerElliptic : real * real -> real",
+     "doc": "`solveKeplerElliptic (meanAnomalyRad, ecc)` solves `M = E - e*sin(E)` to `< 1e-14 rad`.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-solvekeplerelliptic"
+    },
+    {
+     "kind": "val",
+     "name": "solveKeplerHyperbolic",
+     "spec": "val solveKeplerHyperbolic : real * real -> real",
+     "doc": "`solveKeplerHyperbolic (meanAnomalyRad, ecc)` solves `M = e*sinh(H) - H` to `< 1e-14 rad`.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-solvekeplerhyperbolic"
+    },
+    {
+     "kind": "val",
+     "name": "keplerToState",
+     "spec": "val keplerToState : kepler_elements -> state",
+     "doc": "`keplerToState el` converts classical Keplerian elements to Cartesian `(r, v)`.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-keplertostate"
+    },
+    {
+     "kind": "val",
+     "name": "stateToKepler",
+     "spec": "val stateToKepler : {muKm3S2 : real, epoch : AstroTime.t, state : state} -> kepler_elements",
+     "doc": "`stateToKepler {muKm3S2, epoch, state}` converts Cartesian `(r, v)` to classical Keplerian elements.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-statetokepler"
+    },
+    {
+     "kind": "val",
+     "name": "keplerToEquinoctial",
+     "spec": "val keplerToEquinoctial : kepler_elements -> equinoctial_elements",
+     "doc": "`keplerToEquinoctial el` converts classical elements to non-singular equinoctial elements.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-keplertoequinoctial"
+    },
+    {
+     "kind": "val",
+     "name": "equinoctialToKepler",
+     "spec": "val equinoctialToKepler : equinoctial_elements -> kepler_elements",
+     "doc": "`equinoctialToKepler eq` converts equinoctial elements back to classical elements.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-equinoctialtokepler"
+    },
+    {
+     "kind": "val",
+     "name": "propagateKepler",
+     "spec": "val propagateKepler : {muKm3S2 : real, state : state, dtSec : real} -> state",
+     "doc": "`propagateKepler {muKm3S2, state, dtSec}` propagates two-body `state` by `dtSec` via universal variables (Stumpff functions).\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-propagatekepler"
+    },
+    {
+     "kind": "val",
+     "name": "solveLambert",
+     "spec": "val solveLambert : {\n  muKm3S2 : real,\n  r1Km : AstroConst.vec3,\n  r2Km : AstroConst.vec3,\n  dtSec : real,\n  prograde : bool,\n  maxRevs : int\n} -> {v1KmS : AstroConst.vec3, v2KmS : AstroConst.vec3} list",
+     "doc": "`solveLambert {muKm3S2, r1Km, r2Km, dtSec, prograde, maxRevs}` solves Lambert's boundary-value problem returning `(v1, v2)` transfer solutions.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-solvelambert"
+    },
+    {
+     "kind": "type",
+     "name": "mpc_orbit",
+     "spec": "type mpc_orbit = {\n  designation : string,\n  elements : kepler_elements,\n  absMagH : real option,\n  slopeG : real option\n}",
+     "doc": "Parsed MPC asteroid or comet record.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#type-mpc_orbit"
+    },
+    {
+     "kind": "val",
+     "name": "parseMpcAsteroidLine",
+     "spec": "val parseMpcAsteroidLine : string -> mpc_orbit",
+     "doc": "`parseMpcAsteroidLine line` parses a fixed-width MPCORB 1-line minor-planet record.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-parsempcasteroidline"
+    },
+    {
+     "kind": "val",
+     "name": "parseMpcCometLine",
+     "spec": "val parseMpcCometLine : string -> mpc_orbit",
+     "doc": "`parseMpcCometLine line` parses a fixed-width MPC 1-line comet orbital-element record.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-parsempccometline"
+    },
+    {
+     "kind": "datatype",
+     "name": "sgp4_gravity",
+     "spec": "datatype sgp4_gravity = Sgp4Wgs72 | Sgp4Wgs84",
+     "doc": "Gravity constant model for SGP4/SDP4 propagation.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#type-sgp4_gravity"
+    },
+    {
+     "kind": "type",
+     "name": "gp_elements",
+     "spec": "type gp_elements = {\n  objectName : string option,\n  noradId : int,\n  classification : char,\n  intlDesignator : string,\n  epoch : AstroTime.t,\n  meanMotionDot : real,\n  meanMotionDdot : real,\n  bstar : real,\n  ephemerisType : int,\n  elementSetNo : int,\n  inclinationDeg : real,\n  raanDeg : real,\n  eccentricity : real,\n  argPeriapsisDeg : real,\n  meanAnomalyDeg : real,\n  meanMotionRevDay : real,\n  revAtEpoch : int\n}",
+     "doc": "General Perturbations orbital element set (from NORAD TLE or CCSDS OMM).\n\n",
+     "page": "sig/ASTRO_ORBIT.md#type-gp_elements"
+    },
+    {
+     "kind": "type",
+     "name": "sgp4_sat",
+     "spec": "type sgp4_sat",
+     "doc": "Compiled Vallado (2006) SGP4 / SDP4 propagator state.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#type-sgp4_sat"
+    },
+    {
+     "kind": "val",
+     "name": "parseTle",
+     "spec": "val parseTle : {line0 : string option, line1 : string, line2 : string} -> gp_elements",
+     "doc": "`parseTle {line0, line1, line2}` parses and checksum-validates a NORAD 2-line or 3-line element set.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-parsetle"
+    },
+    {
+     "kind": "val",
+     "name": "formatTle",
+     "spec": "val formatTle : gp_elements -> string * string",
+     "doc": "`formatTle gp` formats `gp` as canonical checksummed `(line1, line2)` NORAD TLE strings.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-formattle"
+    },
+    {
+     "kind": "val",
+     "name": "parseOmmXml",
+     "spec": "val parseOmmXml : Xml.document -> gp_elements list",
+     "doc": "`parseOmmXml doc` parses CCSDS OMM (Orbit Mean-Elements Message) XML elements via `lib/xml`.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-parseommxml"
+    },
+    {
+     "kind": "val",
+     "name": "parseOmmJson",
+     "spec": "val parseOmmJson : Json.value -> gp_elements list",
+     "doc": "`parseOmmJson v` parses CCSDS / Celestrak OMM JSON elements via `lib/json`.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-parseommjson"
+    },
+    {
+     "kind": "val",
+     "name": "initSgp4",
+     "spec": "val initSgp4 : sgp4_gravity * gp_elements -> sgp4_sat",
+     "doc": "`initSgp4 (grav, gp)` initializes a Vallado SGP4 (near-Earth) or SDP4 (deep-space, period \\>= 225 min) propagator.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-initsgp4"
+    },
+    {
+     "kind": "val",
+     "name": "isDeepSpace",
+     "spec": "val isDeepSpace : sgp4_sat -> bool",
+     "doc": "`isDeepSpace sat` returns `true` iff `sat` uses SDP4 deep-space lunar-solar resonance perturbations.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-isdeepspace"
+    },
+    {
+     "kind": "val",
+     "name": "propagateSgp4Minutes",
+     "spec": "val propagateSgp4Minutes : sgp4_sat * real -> state",
+     "doc": "`propagateSgp4Minutes (sat, tsinceMin)` propagates `sat` to `tsinceMin` minutes from epoch in the TEME frame.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-propagatesgp4minutes"
+    },
+    {
+     "kind": "val",
+     "name": "propagateSgp4Time",
+     "spec": "val propagateSgp4Time : AstroTime.context -> sgp4_sat * AstroTime.t -> {\n  teme : state,\n  itrsKm : AstroConst.vec3,\n  subSat : AstroFrame.earth_location\n}",
+     "doc": "`propagateSgp4Time ctx (sat, tm)` propagates `sat` to instant `tm`, returning TEME state, ITRS ECEF position, and sub-satellite geodetic location.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-propagatesgp4time"
+    },
+    {
+     "kind": "type",
+     "name": "sat_pass",
+     "spec": "type sat_pass = {\n  aosTime : AstroTime.t,\n  tcaTime : AstroTime.t,\n  losTime : AstroTime.t,\n  maxElevation : AstroConst.angle,\n  aosAzimuth : AstroConst.angle,\n  losAzimuth : AstroConst.angle\n}",
+     "doc": "Topocentric satellite visibility pass summary.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#type-sat_pass"
+    },
+    {
+     "kind": "val",
+     "name": "predictPasses",
+     "spec": "val predictPasses : AstroFrame.obs_context -> {\n  sat : sgp4_sat,\n  start : AstroTime.t,\n  stop : AstroTime.t,\n  minElevation : AstroConst.angle,\n  stepSec : real\n} -> sat_pass list",
+     "doc": "`predictPasses obsCtx {sat, start, stop, minElevation, stepSec}` finds satellite visibility passes above `minElevation`.\n\n",
+     "page": "sig/ASTRO_ORBIT.md#val-predictpasses"
+    }
+   ]
+  },
+  "ASTRO_PHOT": {
+   "doc": "2D astronomical image analysis: SEP/SExtractor bicubic mesh background &amp; RMS\nestimation, DAOStarFinder matched-filter &amp; deblended segmentation source\ndetection, exact analytical circular/elliptical aperture photometry, and\nGaussian/Moffat/empirical ePSF photometry via `lib/math` `Optimize`.\n\n",
+   "page": "sig/ASTRO_PHOT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "bg_config",
+     "spec": "type bg_config = {\n  boxWidth : int,\n  boxHeight : int,\n  filterWidth : int,\n  filterHeight : int,\n  sigmaClip : real,\n  maxIters : int\n}",
+     "doc": "Configuration for SEP/SExtractor-style 2D sigma-clipped mesh background modeling.\n\n",
+     "page": "sig/ASTRO_PHOT.md#type-bg_config"
+    },
+    {
+     "kind": "type",
+     "name": "background",
+     "spec": "type background = {\n  backMap : FitsArray.t,\n  rmsMap : FitsArray.t,\n  globalBack : real,\n  globalRms : real\n}",
+     "doc": "Estimated 2D smooth background and background-RMS maps alongside global scalars.\n\n",
+     "page": "sig/ASTRO_PHOT.md#type-background"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBgConfig",
+     "spec": "val defaultBgConfig : bg_config",
+     "doc": "Default SEP-like background config (`64x64` box, `3x3` median filter, `3.0 sigma`).\n\n",
+     "page": "sig/ASTRO_PHOT.md#val-defaultbgconfig"
+    },
+    {
+     "kind": "val",
+     "name": "estimateBackground",
+     "spec": "val estimateBackground : bg_config -> {\n  image : FitsArray.t,\n  maskOpt : FitsArray.t option\n} -> background",
+     "doc": "`estimateBackground cfg {image, maskOpt}` estimates smooth 2D sky background and RMS maps (`maskOpt`: non-zero pixels masked out).\n\n",
+     "page": "sig/ASTRO_PHOT.md#val-estimatebackground"
+    },
+    {
+     "kind": "val",
+     "name": "subtractBackground",
+     "spec": "val subtractBackground : FitsArray.t * background -> FitsArray.t",
+     "doc": "`subtractBackground (image, bg)` returns `image - #backMap bg` as a 2D `F64` `FitsArray.t`.\n\n",
+     "page": "sig/ASTRO_PHOT.md#val-subtractbackground"
+    },
+    {
+     "kind": "type",
+     "name": "source",
+     "spec": "type source = {\n  id : int,\n  x : real,\n  y : real,\n  flux : real,\n  peak : real,\n  fwhm : real,\n  semiMajor : real,\n  semiMinor : real,\n  thetaRad : real,\n  kronRadius : real,\n  sharpness : real,\n  roundness : real,\n  npix : int,\n  flags : Word32.word\n}",
+     "doc": "Detected 2D astronomical source with centroid, shape moments, flux, and quality diagnostics.\n\n",
+     "page": "sig/ASTRO_PHOT.md#type-source"
+    },
+    {
+     "kind": "type",
+     "name": "dao_config",
+     "spec": "type dao_config = {\n  fwhm : real,\n  threshold : real,\n  sharpLo : real,\n  sharpHi : real,\n  roundLo : real,\n  roundHi : real,\n  excludeBorder : bool,\n  limits : AstroError.limits\n}",
+     "doc": "Configuration for DAOStarFinder 2D Gaussian matched-filter point-source detection.\n\n",
+     "page": "sig/ASTRO_PHOT.md#type-dao_config"
+    },
+    {
+     "kind": "type",
+     "name": "seg_config",
+     "spec": "type seg_config = {\n  threshold : real,\n  minArea : int,\n  connectivity : int,\n  deblendLevels : int,\n  deblendContrast : real,\n  limits : AstroError.limits\n}",
+     "doc": "Configuration for SExtractor-style segmentation and multi-threshold saddle deblending.\n\n",
+     "page": "sig/ASTRO_PHOT.md#type-seg_config"
+    },
+    {
+     "kind": "val",
+     "name": "daoStarFind",
+     "spec": "val daoStarFind : dao_config -> {\n  image : FitsArray.t,\n  maskOpt : FitsArray.t option\n} -> source vector",
+     "doc": "`daoStarFind cfg {image, maskOpt}` detects point sources in background-subtracted 2D `image` via matched Gaussian convolution.\n\n",
+     "page": "sig/ASTRO_PHOT.md#val-daostarfind"
+    },
+    {
+     "kind": "val",
+     "name": "detectSources",
+     "spec": "val detectSources : seg_config -> {\n  image : FitsArray.t,\n  rmsOpt : FitsArray.t option,\n  maskOpt : FitsArray.t option\n} -> {sources : source vector, segMap : FitsArray.t}",
+     "doc": "`detectSources cfg {image, rmsOpt, maskOpt}` extracts and deblends extended and point sources, returning `(sources, segMapI32)`.\n\n",
+     "page": "sig/ASTRO_PHOT.md#val-detectsources"
+    },
+    {
+     "kind": "datatype",
+     "name": "overlap_mode",
+     "spec": "datatype overlap_mode =\n    Exact\n  | Subpixel of int\n  | Center",
+     "doc": "Pixel-aperture geometric overlap evaluation mode.\n\n",
+     "page": "sig/ASTRO_PHOT.md#type-overlap_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "aperture",
+     "spec": "datatype aperture =\n    CircleAp of {x : real, y : real, r : real}\n  | EllipseAp of {x : real, y : real, a : real, b : real, thetaRad : real}\n  | CircularAnnulus of {x : real, y : real, rIn : real, rOut : real}\n  | EllipticalAnnulus of {x : real, y : real, aIn : real, aOut : real, bOut : real, thetaRad : real}",
+     "doc": "Aperture shape centered at 0-based `(x, y)`.\n\n",
+     "page": "sig/ASTRO_PHOT.md#type-aperture"
+    },
+    {
+     "kind": "type",
+     "name": "aperture_result",
+     "spec": "type aperture_result = {\n  flux : real,\n  fluxErr : real option,\n  area : real,\n  localSkyPerPix : real option,\n  hasMasked : bool\n}",
+     "doc": "Single aperture photometry measurement with propagated uncertainty.\n\n",
+     "page": "sig/ASTRO_PHOT.md#type-aperture_result"
+    },
+    {
+     "kind": "val",
+     "name": "aperturePhotometry",
+     "spec": "val aperturePhotometry : {\n  mode : overlap_mode,\n  annulusOpt : aperture option vector option\n} -> {\n  image : FitsArray.t,\n  errorOpt : FitsArray.t option,\n  maskOpt : FitsArray.t option,\n  apertures : aperture vector\n} -> aperture_result vector",
+     "doc": "`aperturePhotometry cfg {image, errorOpt, maskOpt, apertures}` measures flux across `apertures` (with optional Poisson/read-noise `errorOpt`).\n\n",
+     "page": "sig/ASTRO_PHOT.md#val-aperturephotometry"
+    },
+    {
+     "kind": "datatype",
+     "name": "psf_model",
+     "spec": "datatype psf_model =\n    Gaussian2d of {sigmaX : real, sigmaY : real, thetaRad : real}\n  | Moffat2d of {alpha : real, beta : real, ellip : real, thetaRad : real}",
+     "doc": "Analytical 2D point-spread function profile family.\n\n",
+     "page": "sig/ASTRO_PHOT.md#type-psf_model"
+    },
+    {
+     "kind": "type",
+     "name": "epsf",
+     "spec": "type epsf",
+     "doc": "Empirical oversampled 2D PSF model constructed from isolated bright stars.\n\n",
+     "page": "sig/ASTRO_PHOT.md#type-epsf"
+    },
+    {
+     "kind": "type",
+     "name": "psf_fit",
+     "spec": "type psf_fit = {\n  x : real,\n  y : real,\n  flux : real,\n  fluxErr : real,\n  background : real,\n  chi2Reduced : real,\n  converged : bool\n}",
+     "doc": "Fitted PSF photometry output for one star (including crowded-field group fits).\n\n",
+     "page": "sig/ASTRO_PHOT.md#type-psf_fit"
+    },
+    {
+     "kind": "val",
+     "name": "fitPsfStar",
+     "spec": "val fitPsfStar : {\n  model : psf_model,\n  fitBoxSize : int,\n  gainOpt : real option\n} -> {\n  image : FitsArray.t,\n  errorOpt : FitsArray.t option,\n  initX : real,\n  initY : real\n} -> psf_fit",
+     "doc": "`fitPsfStar {model, fitBoxSize, gainOpt} {image, errorOpt, initX, initY}` fits an analytical 2D Gaussian or Moffat PSF via Levenberg-Marquardt.\n\n",
+     "page": "sig/ASTRO_PHOT.md#val-fitpsfstar"
+    },
+    {
+     "kind": "val",
+     "name": "buildEpsf",
+     "spec": "val buildEpsf : {\n  cutoutSize : int,\n  oversample : int,\n  maxIters : int\n} -> {\n  image : FitsArray.t,\n  stars : (real * real) vector\n} -> epsf",
+     "doc": "`buildEpsf {cutoutSize, oversample, maxIters} {image, stars}` constructs a normalized empirical ePSF from isolated stars.\n\n",
+     "page": "sig/ASTRO_PHOT.md#val-buildepsf"
+    },
+    {
+     "kind": "val",
+     "name": "evalEpsf",
+     "spec": "val evalEpsf : epsf * real * real -> real",
+     "doc": "`evalEpsf (e, dx, dy)` evaluates empirical PSF `e` at offset `(dx, dy)` pixels from star center.\n\n",
+     "page": "sig/ASTRO_PHOT.md#val-evalepsf"
+    },
+    {
+     "kind": "val",
+     "name": "fitEpsfGroup",
+     "spec": "val fitEpsfGroup : {\n  epsf : epsf,\n  fitRadius : real,\n  groupRadius : real\n} -> {\n  image : FitsArray.t,\n  errorOpt : FitsArray.t option,\n  stars : (real * real) vector\n} -> psf_fit vector",
+     "doc": "`fitEpsfGroup {epsf, fitRadius, groupRadius} {image, errorOpt, stars}` simultaneously fits overlapping stars in crowded fields.\n\n",
+     "page": "sig/ASTRO_PHOT.md#val-fitepsfgroup"
+    },
+    {
+     "kind": "val",
+     "name": "sourcesToFitsTable",
+     "spec": "val sourcesToFitsTable : source vector -> FitsTable.t",
+     "doc": "`sourcesToFitsTable srcs` converts detected `source vector` into a standard `FitsTable.t`.\n\n",
+     "page": "sig/ASTRO_PHOT.md#val-sourcestofitstable"
+    }
+   ]
+  },
+  "ASTRO_SOLVE": {
+   "doc": "Blind geometric-asterism astronomical plate solving: Lang et al. (2010)\n4-star quad hash index builder &amp; FITS-BINTABLE codec, Groth (1986) 3-star\ntriangle similarity fallback, read-only upstream astrometry.net FITS index\nloader (`index-41xx`/`index-52xx`), Bayesian log-odds verification, and\niterative `TAN` \\+ `SIP` WCS fitting.\n\n",
+   "page": "sig/ASTRO_SOLVE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "catalog_star",
+     "spec": "type catalog_star = {\n  id : Int64.int,\n  raDeg : real,\n  decDeg : real,\n  mag : real\n}",
+     "doc": "Reference star catalog entry used to build a quad/triangle asterism index.\n\n",
+     "page": "sig/ASTRO_SOLVE.md#type-catalog_star"
+    },
+    {
+     "kind": "type",
+     "name": "image_star",
+     "spec": "type image_star = {\n  x : real,\n  y : real,\n  flux : real\n}",
+     "doc": "Detected image star centroid and brightness used as plate-solve input.\n\n",
+     "page": "sig/ASTRO_SOLVE.md#type-image_star"
+    },
+    {
+     "kind": "type",
+     "name": "quad_index",
+     "spec": "type quad_index",
+     "doc": "Loaded multi-scale geometric-asterism star index (either Rune native FITS-BINTABLE quad index or upstream astrometry.net `index-*.fits`).\n\n",
+     "page": "sig/ASTRO_SOLVE.md#type-quad_index"
+    },
+    {
+     "kind": "type",
+     "name": "index_info",
+     "spec": "type index_info = {\n  name : string,\n  format : string,\n  healpixNside : int,\n  scaleLoArcmin : real,\n  scaleHiArcmin : real,\n  starCount : int,\n  quadCount : int\n}",
+     "doc": "Metadata summary of an indexed star-quad database.\n\n",
+     "page": "sig/ASTRO_SOLVE.md#type-index_info"
+    },
+    {
+     "kind": "type",
+     "name": "build_config",
+     "spec": "type build_config = {\n  name : string,\n  healpixNside : int,\n  scaleLoArcmin : real,\n  scaleHiArcmin : real,\n  maxStarsPerCell : int,\n  maxQuadsPerCell : int,\n  limits : AstroError.limits\n}",
+     "doc": "Configuration for building a Rune multi-scale HEALPix 4-star quad index from a star catalog.\n\n",
+     "page": "sig/ASTRO_SOLVE.md#type-build_config"
+    },
+    {
+     "kind": "type",
+     "name": "solve_config",
+     "spec": "type solve_config = {\n  imageWidth : int,\n  imageHeight : int,\n  scaleLoArcsecPix : real option,\n  scaleHiArcsecPix : real option,\n  centerHintOpt : {center : AstroFrame.sky_coord, radius : AstroConst.angle} option,\n  sipOrder : int option,\n  matchTolPix : real,\n  logOddsThreshold : real,\n  maxImageStars : int,\n  enableTriangleFallback : bool,\n  limits : AstroError.limits\n}",
+     "doc": "Configuration for blind plate solving (`solve`).\n\n",
+     "page": "sig/ASTRO_SOLVE.md#type-solve_config"
+    },
+    {
+     "kind": "type",
+     "name": "star_match",
+     "spec": "type star_match = {\n  imageIdx : int,\n  catalogStar : catalog_star,\n  predictedX : real,\n  predictedY : real,\n  residPix : real\n}",
+     "doc": "Matched pair of image star and reference catalog star from a verified plate solve.\n\n",
+     "page": "sig/ASTRO_SOLVE.md#type-star_match"
+    },
+    {
+     "kind": "type",
+     "name": "solve_result",
+     "spec": "type solve_result = {\n  wcs : Wcs.t,\n  logOdds : real,\n  pixelScaleArcsec : real,\n  parityFlipped : bool,\n  rmsArcsec : real,\n  matchedStars : star_match vector\n}",
+     "doc": "Verified blind plate-solve solution.\n\n",
+     "page": "sig/ASTRO_SOLVE.md#type-solve_result"
+    },
+    {
+     "kind": "val",
+     "name": "buildIndex",
+     "spec": "val buildIndex : build_config -> catalog_star vector -> quad_index",
+     "doc": "`buildIndex cfg stars` builds a HEALPix-tiled 4-star geometric-hash quad index from catalog `stars`.\n\n",
+     "page": "sig/ASTRO_SOLVE.md#val-buildindex"
+    },
+    {
+     "kind": "val",
+     "name": "writeIndex",
+     "spec": "val writeIndex : quad_index * ByteSink.sink -> unit",
+     "doc": "`writeIndex (idx, sink)` serializes a Rune quad index as a portable FITS `BINTABLE` file to `sink`.\n\n",
+     "page": "sig/ASTRO_SOLVE.md#val-writeindex"
+    },
+    {
+     "kind": "val",
+     "name": "readIndex",
+     "spec": "val readIndex : AstroError.limits -> ByteSource.source -> quad_index",
+     "doc": "`readIndex lim src` reads a Rune quad index from `src`.\n\n",
+     "page": "sig/ASTRO_SOLVE.md#val-readindex"
+    },
+    {
+     "kind": "val",
+     "name": "readAstrometryNetIndex",
+     "spec": "val readAstrometryNetIndex : AstroError.limits -> ByteSource.source -> quad_index",
+     "doc": "`readAstrometryNetIndex lim src` loads an upstream astrometry.net FITS index from `src`.\n\nSupports `index-41xx.fits`/`index-52xx.fits`, reading `STARS`/`QUADS`/`CODES` and `libkd` `KDTREE_*` extensions.\n\n",
+     "page": "sig/ASTRO_SOLVE.md#val-readastrometrynetindex"
+    },
+    {
+     "kind": "val",
+     "name": "indexInfo",
+     "spec": "val indexInfo : quad_index -> index_info",
+     "doc": "`indexInfo idx` returns scale range, HEALPix resolution, star count, and quad count of `idx`.\n\n",
+     "page": "sig/ASTRO_SOLVE.md#val-indexinfo"
+    },
+    {
+     "kind": "val",
+     "name": "catalogFromFitsTable",
+     "spec": "val catalogFromFitsTable : {\n  table : FitsTable.t,\n  raCol : string,\n  decCol : string,\n  magCol : string,\n  idColOpt : string option\n} -> catalog_star vector",
+     "doc": "`catalogFromFitsTable {table, raCol, decCol, magCol, idColOpt}` extracts a `catalog_star vector` from a `FitsTable.t`.\n\n",
+     "page": "sig/ASTRO_SOLVE.md#val-catalogfromfitstable"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSolveConfig",
+     "spec": "val defaultSolveConfig : {imageWidth : int, imageHeight : int} -> solve_config",
+     "doc": "`defaultSolveConfig {imageWidth, imageHeight}` returns the default blind plate-solve configuration for an image of size `(imageWidth, imageHeight)`.\n\n",
+     "page": "sig/ASTRO_SOLVE.md#val-defaultsolveconfig"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : solve_config -> {\n  indexes : quad_index list,\n  stars : image_star vector,\n  rng : Random.gen\n} -> solve_result option * Random.gen",
+     "doc": "`solve cfg {indexes, stars, rng}` solves image star centroids against one or more multi-scale `indexes`, returning `SOME result` on verified lock.\n\n",
+     "page": "sig/ASTRO_SOLVE.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveFromPhotSources",
+     "spec": "val solveFromPhotSources : solve_config -> {\n  indexes : quad_index list,\n  sources : AstroPhot.source vector,\n  rng : Random.gen\n} -> solve_result option * Random.gen",
+     "doc": "`solveFromPhotSources cfg {indexes, sources, rng}` solves directly from `AstroPhot.source vector` detections.\n\n",
+     "page": "sig/ASTRO_SOLVE.md#val-solvefromphotsources"
+    },
+    {
+     "kind": "val",
+     "name": "solveTriangleInMemory",
+     "spec": "val solveTriangleInMemory : solve_config -> {\n  catalog : catalog_star vector,\n  stars : image_star vector\n} -> solve_result option",
+     "doc": "`solveTriangleInMemory cfg {catalog, stars}` performs Groth (1986) 3-star triangle matching in memory.\n\nMatches `stars` directly against reference `catalog` without building a persistent quad index.\n\n",
+     "page": "sig/ASTRO_SOLVE.md#val-solvetriangleinmemory"
+    }
+   ]
+  },
+  "ASTRO_SPEC": {
+   "doc": "Observational photometry and spectroscopy: AB/ST/Vega/Jansky flux and\nPogson/Lupton magnitudes, Planck blackbody radiation, air-vacuum wavelength\nconversions, relativistic Doppler/redshift, cm/s barycentric and heliocentric\nradial velocity corrections, airmass, and Galactic dust extinction laws.\n\n",
+   "page": "sig/ASTRO_SPEC.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "abMagToJy",
+     "spec": "val abMagToJy : real -> real",
+     "doc": "`abMagToJy mag` converts AB magnitude to spectral flux density in Janskys (`3631 * 10^(-0.4 * mag)`).\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-abmagtojy"
+    },
+    {
+     "kind": "val",
+     "name": "jyToAbMag",
+     "spec": "val jyToAbMag : real -> real",
+     "doc": "`jyToAbMag jy` converts spectral flux density in Janskys to AB magnitude.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-jytoabmag"
+    },
+    {
+     "kind": "val",
+     "name": "stMagToFlam",
+     "spec": "val stMagToFlam : real -> real",
+     "doc": "`stMagToFlam mag` converts ST magnitude to `F_lambda` in `erg / (s * cm^2 * Angstrom)`.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-stmagtoflam"
+    },
+    {
+     "kind": "val",
+     "name": "flamToStMag",
+     "spec": "val flamToStMag : real -> real",
+     "doc": "`flamToStMag flam` converts `F_lambda` (`erg / (s * cm^2 * Angstrom)`) to ST magnitude.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-flamtostmag"
+    },
+    {
+     "kind": "val",
+     "name": "fnuToFlam",
+     "spec": "val fnuToFlam : {fnuCgs : real, wavelengthAngstrom : real} -> real",
+     "doc": "`fnuToFlam {fnuCgs, wavelengthAngstrom}` converts `F_nu` (`erg / (s * cm^2 * Hz)`) to `F_lambda` (`erg / (s * cm^2 * Angstrom)`).\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-fnutoflam"
+    },
+    {
+     "kind": "val",
+     "name": "flamToFnu",
+     "spec": "val flamToFnu : {flamCgs : real, wavelengthAngstrom : real} -> real",
+     "doc": "`flamToFnu {flamCgs, wavelengthAngstrom}` converts `F_lambda` to `F_nu`.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-flamtofnu"
+    },
+    {
+     "kind": "val",
+     "name": "luptonAsinhMag",
+     "spec": "val luptonAsinhMag : {flux : real, f0 : real, softeningB : real} -> real",
+     "doc": "`luptonAsinhMag {flux, f0, softeningB}` computes the SDSS/Lupton (1999) asinh magnitude `-2.5/ln(10) * (asinh(flux / (2*b*f0)) + ln(b))`.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-luptonasinhmag"
+    },
+    {
+     "kind": "val",
+     "name": "absoluteMag",
+     "spec": "val absoluteMag : {apparentMag : real, distancePc : real} -> real",
+     "doc": "`absoluteMag {apparentMag, distancePc}` returns `M = m - 5 * log10(d / 10 pc)`.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-absolutemag"
+    },
+    {
+     "kind": "val",
+     "name": "planckBnu",
+     "spec": "val planckBnu : {tempK : real, freqHz : real} -> real",
+     "doc": "`planckBnu {tempK, freqHz}` evaluates Planck spectral radiance `B_nu(T)` in `W / (m^2 * Hz * sr)`.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-planckbnu"
+    },
+    {
+     "kind": "val",
+     "name": "planckBlambda",
+     "spec": "val planckBlambda : {tempK : real, wavelengthM : real} -> real",
+     "doc": "`planckBlambda {tempK, wavelengthM}` evaluates Planck spectral radiance `B_lambda(T)` in `W / (m^3 * sr)`.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-planckblambda"
+    },
+    {
+     "kind": "val",
+     "name": "wienPeakWavelengthM",
+     "spec": "val wienPeakWavelengthM : real -> real",
+     "doc": "`wienPeakWavelengthM tempK` returns Wien's displacement peak wavelength in meters.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-wienpeakwavelengthm"
+    },
+    {
+     "kind": "val",
+     "name": "stefanBoltzmannFlux",
+     "spec": "val stefanBoltzmannFlux : real -> real",
+     "doc": "`stefanBoltzmannFlux tempK` returns bolometric surface flux `sigma * T^4` in `W / m^2`.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-stefanboltzmannflux"
+    },
+    {
+     "kind": "datatype",
+     "name": "air_vac_model",
+     "spec": "datatype air_vac_model =\n    Morton2000\n  | Ciddor1996",
+     "doc": "Air-to-vacuum index-of-refraction formula selection.\n\n",
+     "page": "sig/ASTRO_SPEC.md#type-air_vac_model"
+    },
+    {
+     "kind": "val",
+     "name": "vacToAir",
+     "spec": "val vacToAir : air_vac_model * real -> real",
+     "doc": "`vacToAir (model, lambdaVacAngstrom)` converts vacuum wavelength in Angstroms to standard-air wavelength.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-vactoair"
+    },
+    {
+     "kind": "val",
+     "name": "airToVac",
+     "spec": "val airToVac : air_vac_model * real -> real",
+     "doc": "`airToVac (model, lambdaAirAngstrom)` converts standard-air wavelength in Angstroms to vacuum wavelength.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-airtovac"
+    },
+    {
+     "kind": "datatype",
+     "name": "doppler_convention",
+     "spec": "datatype doppler_convention =\n    DopplerOptical\n  | DopplerRadio\n  | DopplerRelativistic",
+     "doc": "Doppler velocity convention.\n\n",
+     "page": "sig/ASTRO_SPEC.md#type-doppler_convention"
+    },
+    {
+     "kind": "val",
+     "name": "redshiftToVelocity",
+     "spec": "val redshiftToVelocity : doppler_convention * real -> real",
+     "doc": "`redshiftToVelocity (conv, z)` converts spectroscopic redshift `z` to radial velocity in m/s.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-redshifttovelocity"
+    },
+    {
+     "kind": "val",
+     "name": "velocityToRedshift",
+     "spec": "val velocityToRedshift : doppler_convention * real -> real",
+     "doc": "`velocityToRedshift (conv, velMS)` converts radial velocity in m/s to redshift `z`.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-velocitytoredshift"
+    },
+    {
+     "kind": "val",
+     "name": "barycentricVelCorr",
+     "spec": "val barycentricVelCorr : AstroEphem.provider -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real",
+     "doc": "`barycentricVelCorr prov obsCtx target` computes the observer's barycentric velocity correction (m/s) toward `target` (matching `astropy` cm/s precision).\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-barycentricvelcorr"
+    },
+    {
+     "kind": "val",
+     "name": "heliocentricVelCorr",
+     "spec": "val heliocentricVelCorr : AstroEphem.provider -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real",
+     "doc": "`heliocentricVelCorr prov obsCtx target` computes the observer's heliocentric velocity correction (m/s) toward `target`.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-heliocentricvelcorr"
+    },
+    {
+     "kind": "val",
+     "name": "barycentricTimeCorr",
+     "spec": "val barycentricTimeCorr : AstroEphem.provider -> AstroFrame.obs_context -> AstroFrame.sky_coord -> real",
+     "doc": "`barycentricTimeCorr prov obsCtx target` computes light-travel time offset `(BJD_TDB - JD_TDB)` in seconds toward `target`.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-barycentrictimecorr"
+    },
+    {
+     "kind": "datatype",
+     "name": "airmass_model",
+     "spec": "datatype airmass_model =\n    PlaneParallel\n  | KastenYoung1989\n  | Pickering2002\n  | Young1994",
+     "doc": "Airmass approximation model as a function of true/apparent altitude.\n\n",
+     "page": "sig/ASTRO_SPEC.md#type-airmass_model"
+    },
+    {
+     "kind": "val",
+     "name": "airmass",
+     "spec": "val airmass : airmass_model * AstroConst.angle -> real",
+     "doc": "`airmass (model, alt)` evaluates atmospheric airmass `X(alt)` (`>= 1.0`).\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-airmass"
+    },
+    {
+     "kind": "datatype",
+     "name": "extinction_law",
+     "spec": "datatype extinction_law =\n    Ccm89 of {rv : real}\n  | ODonnell94 of {rv : real}\n  | Fitzpatrick99 of {rv : real}\n  | Calzetti00 of {rv : real}",
+     "doc": "Galactic &amp; extragalactic dust extinction law.\n\n",
+     "page": "sig/ASTRO_SPEC.md#type-extinction_law"
+    },
+    {
+     "kind": "val",
+     "name": "extinctionAv",
+     "spec": "val extinctionAv : extinction_law * real * real -> real",
+     "doc": "`extinctionAv (law, av, wavelengthAngstrom)` returns extinction `A(lambda)` in magnitudes for visual extinction `A_V = av`.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-extinctionav"
+    },
+    {
+     "kind": "val",
+     "name": "dereddenFlux",
+     "spec": "val dereddenFlux : extinction_law * real * real * real -> real",
+     "doc": "`dereddenFlux (law, ebv, wavelengthAngstrom, flux)` removes dust reddening for color excess `E(B-V) = ebv`.\n\n",
+     "page": "sig/ASTRO_SPEC.md#val-dereddenflux"
+    }
+   ]
+  },
+  "ASTRO_TIME": {
+   "doc": "High-precision two-part Julian Date astronomical time scales (UTC, TAI, TT,\nUT1, TCG, TCB, TDB, GPS), IERS Earth Orientation Parameter tables, Earth\nRotation Angle / Sidereal Time, and lossless `lib/calendar` bridges.\n\n",
+   "page": "sig/ASTRO_TIME.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "scale",
+     "spec": "datatype scale =\n    UTC\n  | TAI\n  | TT\n  | UT1\n  | TCG\n  | TCB\n  | TDB\n  | GPS",
+     "doc": "All 8 IAU/SOFA astronomical time scales.\n\n",
+     "page": "sig/ASTRO_TIME.md#type-scale"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable astronomical instant represented as a SOFA two-part Julian Date `(jd1, jd2)` tagged with `scale`.\n\nMaintains \\~20 ps resolution across millennia without double-precision cancellation.\n\n",
+     "page": "sig/ASTRO_TIME.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "eop_entry",
+     "spec": "type eop_entry = {\n  mjdUtc : real,\n  dut1Sec : real,\n  xpArcsec : real,\n  ypArcsec : real,\n  dXMas : real,\n  dYMas : real\n}",
+     "doc": "Single IERS Earth Orientation Parameter (EOP) daily record at `mjdUtc`.\n\n",
+     "page": "sig/ASTRO_TIME.md#type-eop_entry"
+    },
+    {
+     "kind": "type",
+     "name": "eop_table",
+     "spec": "type eop_table",
+     "doc": "Immutable sorted table of IERS EOP records with fallback Delta-T policy.\n\n",
+     "page": "sig/ASTRO_TIME.md#type-eop_table"
+    },
+    {
+     "kind": "datatype",
+     "name": "eop_fallback",
+     "spec": "datatype eop_fallback =\n    FallbackEspenakMeeus\n  | FallbackZeroDut1\n  | FallbackReject",
+     "doc": "Policy when querying `eop_table` outside its tabulated MJD span.\n\n",
+     "page": "sig/ASTRO_TIME.md#type-eop_fallback"
+    },
+    {
+     "kind": "type",
+     "name": "context",
+     "spec": "type context = {\n  leapTable : DateTime.leap_table,\n  eopTable : eop_table,\n  eopFallback : eop_fallback\n}",
+     "doc": "Context supplying leap seconds and Earth orientation parameters for scale conversions.\n\n",
+     "page": "sig/ASTRO_TIME.md#type-context"
+    },
+    {
+     "kind": "type",
+     "name": "tdb_site",
+     "spec": "type tdb_site = {\n  eastLonRad : real,\n  uKm : real,\n  vKm : real\n}",
+     "doc": "Geocentric topocentric observer parameters for relativistic `TT <-> TDB` `dtdb`.\n\n",
+     "page": "sig/ASTRO_TIME.md#type-tdb_site"
+    },
+    {
+     "kind": "val",
+     "name": "emptyEop",
+     "spec": "val emptyEop : eop_table",
+     "doc": "Empty EOP table relying solely on `eopFallback`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-emptyeop"
+    },
+    {
+     "kind": "val",
+     "name": "defaultContext",
+     "spec": "val defaultContext : context",
+     "doc": "Default time context using `DateTime.defaultIersLeapTable`, `emptyEop`, and `FallbackEspenakMeeus`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-defaultcontext"
+    },
+    {
+     "kind": "val",
+     "name": "eopFromEntries",
+     "spec": "val eopFromEntries : eop_entry list -> eop_table",
+     "doc": "`eopFromEntries entries` validates and indexes `entries` sorted by `mjdUtc`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-eopfromentries"
+    },
+    {
+     "kind": "val",
+     "name": "parseIersFinals2000A",
+     "spec": "val parseIersFinals2000A : AstroError.limits -> ByteSource.source -> eop_table",
+     "doc": "`parseIersFinals2000A lim src` parses an IERS Bulletin A/B finals2000A.all or `.data` file.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-parseiersfinals2000a"
+    },
+    {
+     "kind": "val",
+     "name": "parseIersEopc04",
+     "spec": "val parseIersEopc04 : AstroError.limits -> ByteSource.source -> eop_table",
+     "doc": "`parseIersEopc04 lim src` parses an IERS `eopc04` 14/20 C04 daily EOP series file.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-parseierseopc04"
+    },
+    {
+     "kind": "val",
+     "name": "eopAt",
+     "spec": "val eopAt : context -> t -> eop_entry",
+     "doc": "`eopAt ctx tm` interpolates `{dut1Sec, xpArcsec, ypArcsec, dXMas, dYMas}` at instant `tm`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-eopat"
+    },
+    {
+     "kind": "val",
+     "name": "deltaTSeconds",
+     "spec": "val deltaTSeconds : real -> real",
+     "doc": "`deltaTSeconds year` evaluates the Espenak &amp; Meeus (2006) historical `Delta T = TT - UT1` polynomial in seconds.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-deltatseconds"
+    },
+    {
+     "kind": "val",
+     "name": "j2000TT",
+     "spec": "val j2000TT : t",
+     "doc": "The J2000.0 TT epoch (`JD 2451545.0 TT`).\n\n",
+     "page": "sig/ASTRO_TIME.md#val-j2000tt"
+    },
+    {
+     "kind": "val",
+     "name": "j2000TDB",
+     "spec": "val j2000TDB : t",
+     "doc": "The J2000.0 TDB epoch (`JD 2451545.0 TDB`).\n\n",
+     "page": "sig/ASTRO_TIME.md#val-j2000tdb"
+    },
+    {
+     "kind": "val",
+     "name": "fromJd2",
+     "spec": "val fromJd2 : scale * real * real -> t",
+     "doc": "`fromJd2 (sc, jd1, jd2)` constructs an instant in scale `sc` from two-part Julian Date `(jd1, jd2)`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-fromjd2"
+    },
+    {
+     "kind": "val",
+     "name": "fromJd",
+     "spec": "val fromJd : scale * real -> t",
+     "doc": "`fromJd (sc, jd)` constructs an instant in scale `sc` from a single-double Julian Date.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-fromjd"
+    },
+    {
+     "kind": "val",
+     "name": "fromMjd2",
+     "spec": "val fromMjd2 : scale * real * real -> t",
+     "doc": "`fromMjd2 (sc, mjd1, mjd2)` constructs an instant in scale `sc` from two-part Modified Julian Date.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-frommjd2"
+    },
+    {
+     "kind": "val",
+     "name": "fromMjd",
+     "spec": "val fromMjd : scale * real -> t",
+     "doc": "`fromMjd (sc, mjd)` constructs an instant in scale `sc` from a single-double Modified Julian Date.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-frommjd"
+    },
+    {
+     "kind": "val",
+     "name": "fromJulianEpoch",
+     "spec": "val fromJulianEpoch : scale * real -> t",
+     "doc": "`fromJulianEpoch (sc, epoch)` constructs an instant from Julian epoch (e.g. `2000.0` \\-\\> J2000.0).\n\n",
+     "page": "sig/ASTRO_TIME.md#val-fromjulianepoch"
+    },
+    {
+     "kind": "val",
+     "name": "fromBesselianEpoch",
+     "spec": "val fromBesselianEpoch : scale * real -> t",
+     "doc": "`fromBesselianEpoch (sc, epoch)` constructs an instant from Besselian epoch (e.g. `1950.0` \\-\\> B1950.0).\n\n",
+     "page": "sig/ASTRO_TIME.md#val-frombesselianepoch"
+    },
+    {
+     "kind": "val",
+     "name": "fromYmdHms",
+     "spec": "val fromYmdHms : scale * {year : int, month : int, day : int, hour : int, minute : int, second : real} -> t",
+     "doc": "`fromYmdHms (sc, {year, month, day, hour, minute, second})` builds an instant (allowing `second in [60, 61)` on UTC leap seconds).\n\n",
+     "page": "sig/ASTRO_TIME.md#val-fromymdhms"
+    },
+    {
+     "kind": "val",
+     "name": "fromIsoUtc",
+     "spec": "val fromIsoUtc : string -> t",
+     "doc": "`fromIsoUtc text` parses an ISO-8601 / FITS `YYYY-MM-DDThh:mm:ss.sss` UTC timestamp (including `:60`).\n\n",
+     "page": "sig/ASTRO_TIME.md#val-fromisoutc"
+    },
+    {
+     "kind": "val",
+     "name": "scaleOf",
+     "spec": "val scaleOf : t -> scale",
+     "doc": "`scaleOf tm` returns the time scale tag of `tm`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-scaleof"
+    },
+    {
+     "kind": "val",
+     "name": "toJd2",
+     "spec": "val toJd2 : t -> real * real",
+     "doc": "`toJd2 tm` returns normalized two-part Julian Date `(jd1, jd2)`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-tojd2"
+    },
+    {
+     "kind": "val",
+     "name": "toJd",
+     "spec": "val toJd : t -> real",
+     "doc": "`toJd tm` returns `jd1 + jd2`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-tojd"
+    },
+    {
+     "kind": "val",
+     "name": "toMjd2",
+     "spec": "val toMjd2 : t -> real * real",
+     "doc": "`toMjd2 tm` returns two-part Modified Julian Date `(mjd1, mjd2)`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-tomjd2"
+    },
+    {
+     "kind": "val",
+     "name": "toMjd",
+     "spec": "val toMjd : t -> real",
+     "doc": "`toMjd tm` returns `toJd tm - 2400000.5`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-tomjd"
+    },
+    {
+     "kind": "val",
+     "name": "toJulianEpoch",
+     "spec": "val toJulianEpoch : t -> real",
+     "doc": "`toJulianEpoch tm` returns the Julian epoch `2000.0 + ((jd1 - 2451545.0) + jd2) / 365.25`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-tojulianepoch"
+    },
+    {
+     "kind": "val",
+     "name": "toBesselianEpoch",
+     "spec": "val toBesselianEpoch : t -> real",
+     "doc": "`toBesselianEpoch tm` returns the Besselian epoch (SOFA `iauEpb`).\n\n",
+     "page": "sig/ASTRO_TIME.md#val-tobesselianepoch"
+    },
+    {
+     "kind": "val",
+     "name": "toIsoUtc",
+     "spec": "val toIsoUtc : int -> t -> string",
+     "doc": "`toIsoUtc prec tm` formats UTC instant `tm` as `\"YYYY-MM-DDThh:mm:ss.sss\"` with `prec` fractional digits.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-toisoutc"
+    },
+    {
+     "kind": "val",
+     "name": "fromCalendarInstant",
+     "spec": "val fromCalendarInstant : DateTime.instant -> t",
+     "doc": "`fromCalendarInstant inst` lifts a `DateTime.instant` into a two-part `UTC` `AstroTime.t`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-fromcalendarinstant"
+    },
+    {
+     "kind": "val",
+     "name": "toCalendarInstant",
+     "spec": "val toCalendarInstant : context -> t -> DateTime.instant",
+     "doc": "`toCalendarInstant ctx tm` converts `tm` (via UTC) to the nearest nanosecond `DateTime.instant`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-tocalendarinstant"
+    },
+    {
+     "kind": "val",
+     "name": "fromCivilDate",
+     "spec": "val fromCivilDate : scale * CivilDate.t -> t",
+     "doc": "`fromCivilDate (sc, d)` constructs midnight `00:00:00` of civil date `d` in scale `sc`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-fromcivildate"
+    },
+    {
+     "kind": "val",
+     "name": "convert",
+     "spec": "val convert : context -> scale -> t -> t",
+     "doc": "`convert ctx targetScale tm` converts `tm` accurately to `targetScale` across all 8 IAU scales.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-convert"
+    },
+    {
+     "kind": "val",
+     "name": "convertWithSite",
+     "spec": "val convertWithSite : context -> tdb_site -> scale -> t -> t",
+     "doc": "`convertWithSite ctx site targetScale tm` converts `tm` using topocentric observer `site` for `TT <-> TDB`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-convertwithsite"
+    },
+    {
+     "kind": "val",
+     "name": "dtdb",
+     "spec": "val dtdb : real * real * real * tdb_site -> real",
+     "doc": "`dtdb (tt1, tt2, utFrac, site)` evaluates the Fairhead &amp; Bretagnon (1990) / SOFA `iauDtdb` `TDB - TT` offset in seconds.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-dtdb"
+    },
+    {
+     "kind": "val",
+     "name": "addDays",
+     "spec": "val addDays : t * real -> t",
+     "doc": "`addDays (tm, days)` advances `tm` by `days` days in its own scale.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-adddays"
+    },
+    {
+     "kind": "val",
+     "name": "addSeconds",
+     "spec": "val addSeconds : t * real -> t",
+     "doc": "`addSeconds (tm, secs)` advances `tm` by `secs` seconds in its own scale.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-addseconds"
+    },
+    {
+     "kind": "val",
+     "name": "diffDays",
+     "spec": "val diffDays : context -> t * t -> real",
+     "doc": "`diffDays ctx (a, b)` returns exact `(a - b)` in days after aligning scales through TAI/TT.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-diffdays"
+    },
+    {
+     "kind": "val",
+     "name": "diffSeconds",
+     "spec": "val diffSeconds : context -> t * t -> real",
+     "doc": "`diffSeconds ctx (a, b)` returns exact `(a - b)` in seconds after aligning scales through TAI/TT.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-diffseconds"
+    },
+    {
+     "kind": "val",
+     "name": "compare",
+     "spec": "val compare : context -> t * t -> order",
+     "doc": "`compare ctx (a, b)` orders two astronomical instants chronologically.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-compare"
+    },
+    {
+     "kind": "val",
+     "name": "earthRotationAngle",
+     "spec": "val earthRotationAngle : context -> t -> AstroConst.angle",
+     "doc": "`earthRotationAngle ctx tm` returns the IAU 2000 Earth Rotation Angle `ERA` (SOFA `iauEra00`).\n\n",
+     "page": "sig/ASTRO_TIME.md#val-earthrotationangle"
+    },
+    {
+     "kind": "val",
+     "name": "gmst",
+     "spec": "val gmst : context -> t -> AstroConst.angle",
+     "doc": "`gmst ctx tm` returns IAU 2006 Greenwich Mean Sidereal Time (SOFA `iauGmst06`).\n\n",
+     "page": "sig/ASTRO_TIME.md#val-gmst"
+    },
+    {
+     "kind": "val",
+     "name": "gast",
+     "spec": "val gast : context -> t -> AstroConst.angle",
+     "doc": "`gast ctx tm` returns IAU 2006/2000A Greenwich Apparent Sidereal Time (SOFA `iauGst06a`).\n\n",
+     "page": "sig/ASTRO_TIME.md#val-gast"
+    },
+    {
+     "kind": "val",
+     "name": "lmst",
+     "spec": "val lmst : context -> AstroConst.angle -> t -> AstroConst.angle",
+     "doc": "`lmst ctx eastLon tm` returns Local Mean Sidereal Time at east longitude `eastLon`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-lmst"
+    },
+    {
+     "kind": "val",
+     "name": "last",
+     "spec": "val last : context -> AstroConst.angle -> t -> AstroConst.angle",
+     "doc": "`last ctx eastLon tm` returns Local Apparent Sidereal Time at east longitude `eastLon`.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-last"
+    },
+    {
+     "kind": "val",
+     "name": "scaleToString",
+     "spec": "val scaleToString : scale -> string",
+     "doc": "`scaleToString sc` returns the canonical FITS/IAU scale string (`\"UTC\"`, `\"TT\"`, `\"TDB\"`, etc.).\n\n",
+     "page": "sig/ASTRO_TIME.md#val-scaletostring"
+    },
+    {
+     "kind": "val",
+     "name": "scaleFromString",
+     "spec": "val scaleFromString : string -> scale option",
+     "doc": "`scaleFromString s` parses a case-insensitive IAU/FITS scale name.\n\n",
+     "page": "sig/ASTRO_TIME.md#val-scalefromstring"
+    }
+   ]
+  },
+  "ASTRO_VO": {
+   "doc": "IVOA Virtual Observatory interchange: VOTable 1.4/1.5 XML parser and writer\n(`TABLEDATA`, `BINARY`, `BINARY2` over `lib/xml`), DS9 and CRTF sky/pixel\nregion codecs &amp; point-in-region tests, and spherical KD-tree / HEALPix\ncatalog cone-search and cross-matching.\n\n",
+   "page": "sig/ASTRO_VO.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "votable_encoding",
+     "spec": "datatype votable_encoding =\n    VoTableData\n  | VoBinary\n  | VoBinary2",
+     "doc": "VOTable data serialization encoding.\n\n",
+     "page": "sig/ASTRO_VO.md#type-votable_encoding"
+    },
+    {
+     "kind": "type",
+     "name": "votable_field",
+     "spec": "type votable_field = {\n  id : string option,\n  name : string,\n  datatypeName : string,\n  arraysize : string option,\n  unit : string option,\n  ucd : string option,\n  utype : string option,\n  xtype : string option,\n  description : string option\n}",
+     "doc": "VOTable `<FIELD>` column metadata (`name`, `datatype`, `arraysize`, `ucd`, `utype`, `unit`, `xtype`).\n\n",
+     "page": "sig/ASTRO_VO.md#type-votable_field"
+    },
+    {
+     "kind": "type",
+     "name": "votable_coosys",
+     "spec": "type votable_coosys = {\n  id : string,\n  system : string,\n  equinox : string option,\n  epoch : string option\n}",
+     "doc": "VOTable `<COOSYS>` coordinate-system metadata element.\n\n",
+     "page": "sig/ASTRO_VO.md#type-votable_coosys"
+    },
+    {
+     "kind": "type",
+     "name": "votable_table",
+     "spec": "type votable_table = {\n  id : string option,\n  name : string option,\n  description : string option,\n  fields : votable_field list,\n  coosys : votable_coosys list,\n  data : FitsTable.t\n}",
+     "doc": "Single parsed VOTable `<TABLE>` combining VO metadata with a columnar `FitsTable.t` payload.\n\n",
+     "page": "sig/ASTRO_VO.md#type-votable_table"
+    },
+    {
+     "kind": "type",
+     "name": "votable_doc",
+     "spec": "type votable_doc = {\n  version : string,\n  description : string option,\n  tables : votable_table list\n}",
+     "doc": "Complete VOTable XML document containing one or more `<RESOURCE>` tables.\n\n",
+     "page": "sig/ASTRO_VO.md#type-votable_doc"
+    },
+    {
+     "kind": "val",
+     "name": "parseVotable",
+     "spec": "val parseVotable : AstroError.limits -> Xml.document -> votable_doc",
+     "doc": "`parseVotable lim doc` parses an IVOA VOTable 1.4/1.5 `Xml.document` (`TABLEDATA`, `BINARY`, or `BINARY2`).\n\n",
+     "page": "sig/ASTRO_VO.md#val-parsevotable"
+    },
+    {
+     "kind": "val",
+     "name": "parseVotableString",
+     "spec": "val parseVotableString : AstroError.limits -> string -> votable_doc",
+     "doc": "`parseVotableString lim xmlText` parses UTF-8 VOTable XML text via `lib/xml`.\n\n",
+     "page": "sig/ASTRO_VO.md#val-parsevotablestring"
+    },
+    {
+     "kind": "val",
+     "name": "toVotableXml",
+     "spec": "val toVotableXml : votable_encoding -> votable_doc -> Xml.document",
+     "doc": "`toVotableXml enc doc` serializes `doc` as a valid IVOA VOTable 1.4 `Xml.document` using encoding `enc`.\n\n",
+     "page": "sig/ASTRO_VO.md#val-tovotablexml"
+    },
+    {
+     "kind": "val",
+     "name": "fromFitsTable",
+     "spec": "val fromFitsTable : {name : string option, coosys : votable_coosys list, table : FitsTable.t} -> votable_table",
+     "doc": "`fromFitsTable {name, coosys, table}` wraps a `FitsTable.t` into a single-table `votable_table`.\n\n",
+     "page": "sig/ASTRO_VO.md#val-fromfitstable"
+    },
+    {
+     "kind": "datatype",
+     "name": "region_coord_sys",
+     "spec": "datatype region_coord_sys =\n    RegionPixel\n  | RegionSky of AstroFrame.frame",
+     "doc": "Region coordinate system tag.\n\n",
+     "page": "sig/ASTRO_VO.md#type-region_coord_sys"
+    },
+    {
+     "kind": "datatype",
+     "name": "region_shape",
+     "spec": "datatype region_shape =\n    RegCircle of {cx : real, cy : real, radius : real}\n  | RegEllipse of {cx : real, cy : real, semiMajor : real, semiMinor : real, angleDeg : real}\n  | RegBox of {cx : real, cy : real, width : real, height : real, angleDeg : real}\n  | RegPolygon of (real * real) list\n  | RegAnnulus of {cx : real, cy : real, innerRadius : real, outerRadius : real}\n  | RegPoint of {x : real, y : real}\n  | RegLine of {x1 : real, y1 : real, x2 : real, y2 : real}\n  | RegText of {x : real, y : real, label : string}",
+     "doc": "2D geometric shape in pixel or sky coordinates (angles in degrees for sky, pixels for pixel coords).\n\n",
+     "page": "sig/ASTRO_VO.md#type-region_shape"
+    },
+    {
+     "kind": "type",
+     "name": "region",
+     "spec": "type region = {\n  coordSys : region_coord_sys,\n  shape : region_shape,\n  includeRegion : bool,\n  color : string option,\n  label : string option,\n  tag : string option\n}",
+     "doc": "Single DS9 / CRTF region item with inclusion/exclusion flag and visual metadata.\n\n",
+     "page": "sig/ASTRO_VO.md#type-region"
+    },
+    {
+     "kind": "val",
+     "name": "parseDs9Regions",
+     "spec": "val parseDs9Regions : string -> region list",
+     "doc": "`parseDs9Regions text` parses a SAOImageDS9 `.reg` file into typed regions.\n\n",
+     "page": "sig/ASTRO_VO.md#val-parseds9regions"
+    },
+    {
+     "kind": "val",
+     "name": "formatDs9Regions",
+     "spec": "val formatDs9Regions : region list -> string",
+     "doc": "`formatDs9Regions regs` formats `regs` as a canonical DS9 `.reg` file string.\n\n",
+     "page": "sig/ASTRO_VO.md#val-formatds9regions"
+    },
+    {
+     "kind": "val",
+     "name": "parseCrtfRegions",
+     "spec": "val parseCrtfRegions : string -> region list",
+     "doc": "`parseCrtfRegions text` parses a CASA Region Text Format (`.crtf`) file into typed regions.\n\n",
+     "page": "sig/ASTRO_VO.md#val-parsecrtfregions"
+    },
+    {
+     "kind": "val",
+     "name": "formatCrtfRegions",
+     "spec": "val formatCrtfRegions : region list -> string",
+     "doc": "`formatCrtfRegions regs` formats `regs` as a canonical CRTF `.crtf` string.\n\n",
+     "page": "sig/ASTRO_VO.md#val-formatcrtfregions"
+    },
+    {
+     "kind": "val",
+     "name": "regionContainsPixel",
+     "spec": "val regionContainsPixel : Wcs.t option * region -> real * real -> bool",
+     "doc": "`regionContainsPixel (wcsOpt, reg) (x, y)` tests whether pixel `(x, y)` lies inside `reg` (projecting sky regions through `wcsOpt`).\n\n",
+     "page": "sig/ASTRO_VO.md#val-regioncontainspixel"
+    },
+    {
+     "kind": "val",
+     "name": "regionContainsSky",
+     "spec": "val regionContainsSky : AstroFrame.obs_context * region -> AstroFrame.sky_coord -> bool",
+     "doc": "`regionContainsSky (obsCtx, reg) coord` tests whether celestial `coord` lies inside sky region `reg`.\n\n",
+     "page": "sig/ASTRO_VO.md#val-regioncontainssky"
+    },
+    {
+     "kind": "type",
+     "name": "sky_index",
+     "spec": "type 'a sky_index",
+     "doc": "Immutable 3D unit-sphere KD-tree indexing an arbitrary payload catalog `'a`.\n\n",
+     "page": "sig/ASTRO_VO.md#type-sky_index"
+    },
+    {
+     "kind": "type",
+     "name": "cross_match",
+     "spec": "type cross_match = {\n  idxA : int,\n  idxB : int,\n  sepRad : real\n}",
+     "doc": "Single cross-match pair result between catalog A index `idxA` and catalog B index `idxB`.\n\n",
+     "page": "sig/ASTRO_VO.md#type-cross_match"
+    },
+    {
+     "kind": "val",
+     "name": "buildSkyIndex",
+     "spec": "val buildSkyIndex : (AstroFrame.sky_coord * 'a) vector -> 'a sky_index",
+     "doc": "`buildSkyIndex entries` builds a balanced 3D spherical KD-tree from `(icrsCoord, payload)` vector entries.\n\n",
+     "page": "sig/ASTRO_VO.md#val-buildskyindex"
+    },
+    {
+     "kind": "val",
+     "name": "coneSearch",
+     "spec": "val coneSearch : 'a sky_index -> {center : AstroFrame.sky_coord, radius : AstroConst.angle} -> (int * real * 'a) list",
+     "doc": "`coneSearch index {center, radius}` returns all `(idx, sepRad, payload)` within angular `radius` of `center`, sorted by ascending separation.\n\n",
+     "page": "sig/ASTRO_VO.md#val-conesearch"
+    },
+    {
+     "kind": "val",
+     "name": "nearestK",
+     "spec": "val nearestK : 'a sky_index -> {center : AstroFrame.sky_coord, k : int} -> (int * real * 'a) list",
+     "doc": "`nearestK index {center, k}` returns the `k` nearest catalog entries to `center`.\n\n",
+     "page": "sig/ASTRO_VO.md#val-nearestk"
+    },
+    {
+     "kind": "val",
+     "name": "crossMatch",
+     "spec": "val crossMatch : {\n  catA : AstroFrame.sky_coord vector,\n  catB : AstroFrame.sky_coord vector,\n  maxSep : AstroConst.angle\n} -> cross_match vector",
+     "doc": "`crossMatch {catA, catB, maxSep}` matches each source in `catA` to its nearest neighbor in `catB` within `maxSep`.\n\n",
+     "page": "sig/ASTRO_VO.md#val-crossmatch"
+    }
+   ]
+  },
+  "FITS": {
+   "doc": "Pure-SML FITS 4.0 container reader, validator, writer, tile-compression\nengine (`RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1`, `HCOMPRESS_1`), `.fits.gz`\nwrapper, `CHECKSUM`/`DATASUM` verifier, and lossless surgical HDU editor.\n\n",
+   "page": "sig/FITS.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "card_value",
+     "spec": "datatype card_value =\n    ValLogical of bool\n  | ValInt of IntInf.int\n  | ValReal of real\n  | ValComplex of Complex.t\n  | ValString of string\n  | ValEmpty",
+     "doc": "Typed FITS 4.0 header keyword value.\n\n",
+     "page": "sig/FITS.md#type-card_value"
+    },
+    {
+     "kind": "datatype",
+     "name": "card",
+     "spec": "datatype card =\n    KeyCard of {\n      keyword : string,\n      value : card_value,\n      comment : string option\n    }\n  | CommentCard of string\n  | HistoryCard of string\n  | BlankCard of string",
+     "doc": "Single logical FITS header record (preserving raw 80-byte cards for lossless surgical re-emission).\n\n",
+     "page": "sig/FITS.md#type-card"
+    },
+    {
+     "kind": "type",
+     "name": "header",
+     "spec": "type header",
+     "doc": "Ordered immutable FITS header preserving card order, comments, and `CONTINUE` continuations.\n\n",
+     "page": "sig/FITS.md#type-header"
+    },
+    {
+     "kind": "datatype",
+     "name": "tile_compression",
+     "spec": "datatype tile_compression =\n    TileNoCompress\n  | TileGzip1\n  | TileGzip2\n  | TileRice1 of {blockSize : int, bytePix : int}\n  | TilePlio1\n  | TileHcompress1 of {scale : real, smooth : bool}",
+     "doc": "All standard FITS 4.0 Tile-Compressed Image / Table compression algorithms (`ZCMPTYPE`).\n\n",
+     "page": "sig/FITS.md#type-tile_compression"
+    },
+    {
+     "kind": "datatype",
+     "name": "tile_quantize",
+     "spec": "datatype tile_quantize =\n    QuantNone\n  | QuantSubtractiveDither1 of {qLevel : real, seed : int}\n  | QuantSubtractiveDither2 of {qLevel : real, seed : int}",
+     "doc": "Quantization dither method (`ZQUANTIZ`) for floating-point tile compression.\n\n",
+     "page": "sig/FITS.md#type-tile_quantize"
+    },
+    {
+     "kind": "type",
+     "name": "tile_config",
+     "spec": "type tile_config = {\n  compression : tile_compression,\n  tileShape : int list option,\n  quantize : tile_quantize\n}",
+     "doc": "Full tile compression specification for writing `CompressedImageHdu`.\n\n",
+     "page": "sig/FITS.md#type-tile_config"
+    },
+    {
+     "kind": "datatype",
+     "name": "hdu_kind",
+     "spec": "datatype hdu_kind =\n    Primary\n  | ImageExt\n  | AsciiTableExt\n  | BinTableExt\n  | CompressedImageExt\n  | CompressedTableExt\n  | UnknownExt of string",
+     "doc": "Kind of FITS Header-Data Unit.\n\n",
+     "page": "sig/FITS.md#type-hdu_kind"
+    },
+    {
+     "kind": "type",
+     "name": "hdu_summary",
+     "spec": "type hdu_summary = {\n  index : int,\n  kind : hdu_kind,\n  extname : string option,\n  extver : int option,\n  header : header,\n  headerOffset : IntInf.int,\n  headerBytes : IntInf.int,\n  dataOffset : IntInf.int,\n  dataBytes : IntInf.int,\n  paddedDataBytes : IntInf.int\n}",
+     "doc": "Light-weight HDU directory entry produced by O(1) `inspectSource` without decoding payloads.\n\n",
+     "page": "sig/FITS.md#type-hdu_summary"
+    },
+    {
+     "kind": "datatype",
+     "name": "hdu_data",
+     "spec": "datatype hdu_data =\n    NoData\n  | ImageData of FitsArray.t\n  | TableData of FitsTable.t\n  | RawData of Word8Vector.vector",
+     "doc": "Materialized FITS HDU payload.\n\n",
+     "page": "sig/FITS.md#type-hdu_data"
+    },
+    {
+     "kind": "type",
+     "name": "hdu",
+     "spec": "type hdu = {\n  kind : hdu_kind,\n  header : header,\n  data : hdu_data\n}",
+     "doc": "Complete FITS HDU combining header metadata and payload.\n\n",
+     "page": "sig/FITS.md#type-hdu"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = hdu vector",
+     "doc": "Complete multi-HDU FITS document (`Primary` at index 0 followed by 0 or more extensions).\n\n",
+     "page": "sig/FITS.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "read_options",
+     "spec": "type read_options = {\n  limits : AstroError.limits,\n  strict : bool,\n  verifyChecksums : bool,\n  autoGunzip : bool,\n  decompressTiles : bool\n}",
+     "doc": "Decoding/validation options.\n\n",
+     "page": "sig/FITS.md#type-read_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  writeChecksums : bool,\n  gzipOutput : bool\n}",
+     "doc": "Writing options.\n\n",
+     "page": "sig/FITS.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "emptyHeader",
+     "spec": "val emptyHeader : header",
+     "doc": "Empty FITS header.\n\n",
+     "page": "sig/FITS.md#val-emptyheader"
+    },
+    {
+     "kind": "val",
+     "name": "headerFromCards",
+     "spec": "val headerFromCards : card list -> header",
+     "doc": "`headerFromCards cards` constructs an immutable FITS header from `cards`.\n\n",
+     "page": "sig/FITS.md#val-headerfromcards"
+    },
+    {
+     "kind": "val",
+     "name": "headerCards",
+     "spec": "val headerCards : header -> card list",
+     "doc": "`headerCards hdr` returns all logical cards of `hdr` in order.\n\n",
+     "page": "sig/FITS.md#val-headercards"
+    },
+    {
+     "kind": "val",
+     "name": "getCard",
+     "spec": "val getCard : header * string -> (card_value * string option) option",
+     "doc": "`getCard (hdr, key)` finds the first `KeyCard` matching uppercase/HIERARCH `key`.\n\n",
+     "page": "sig/FITS.md#val-getcard"
+    },
+    {
+     "kind": "val",
+     "name": "getString",
+     "spec": "val getString : header * string -> string option",
+     "doc": "`getString (hdr, key)` extracts a trimmed string value for `key`.\n\n",
+     "page": "sig/FITS.md#val-getstring"
+    },
+    {
+     "kind": "val",
+     "name": "getInt",
+     "spec": "val getInt : header * string -> int option",
+     "doc": "`getInt (hdr, key)` extracts an `int` value for `key`.\n\n",
+     "page": "sig/FITS.md#val-getint"
+    },
+    {
+     "kind": "val",
+     "name": "getInt64",
+     "spec": "val getInt64 : header * string -> Int64.int option",
+     "doc": "`getInt64 (hdr, key)` extracts an `Int64.int` value for `key`.\n\n",
+     "page": "sig/FITS.md#val-getint64"
+    },
+    {
+     "kind": "val",
+     "name": "getReal",
+     "spec": "val getReal : header * string -> real option",
+     "doc": "`getReal (hdr, key)` extracts a `real` (coercing integer values) for `key`.\n\n",
+     "page": "sig/FITS.md#val-getreal"
+    },
+    {
+     "kind": "val",
+     "name": "getBool",
+     "spec": "val getBool : header * string -> bool option",
+     "doc": "`getBool (hdr, key)` extracts a logical `bool` value for `key`.\n\n",
+     "page": "sig/FITS.md#val-getbool"
+    },
+    {
+     "kind": "val",
+     "name": "setCard",
+     "spec": "val setCard : header * string * card_value * string option -> header",
+     "doc": "`setCard (hdr, key, value, comment)` updates `key` in place if present, or appends it.\n\n",
+     "page": "sig/FITS.md#val-setcard"
+    },
+    {
+     "kind": "val",
+     "name": "addComment",
+     "spec": "val addComment : header * string -> header",
+     "doc": "`addComment (hdr, text)` appends a `COMMENT` card.\n\n",
+     "page": "sig/FITS.md#val-addcomment"
+    },
+    {
+     "kind": "val",
+     "name": "addHistory",
+     "spec": "val addHistory : header * string -> header",
+     "doc": "`addHistory (hdr, text)` appends a `HISTORY` card.\n\n",
+     "page": "sig/FITS.md#val-addhistory"
+    },
+    {
+     "kind": "val",
+     "name": "removeCard",
+     "spec": "val removeCard : header * string -> header",
+     "doc": "`removeCard (hdr, key)` deletes all cards matching `key`.\n\n",
+     "page": "sig/FITS.md#val-removecard"
+    },
+    {
+     "kind": "val",
+     "name": "primaryHdu",
+     "spec": "val primaryHdu : header * FitsArray.t option -> hdu",
+     "doc": "`primaryHdu (hdr, arrOpt)` constructs a Primary HDU with optional image array `arrOpt`.\n\n",
+     "page": "sig/FITS.md#val-primaryhdu"
+    },
+    {
+     "kind": "val",
+     "name": "imageHdu",
+     "spec": "val imageHdu : string option * header * FitsArray.t -> hdu",
+     "doc": "`imageHdu (extname, hdr, arr)` constructs an `IMAGE` extension HDU.\n\n",
+     "page": "sig/FITS.md#val-imagehdu"
+    },
+    {
+     "kind": "val",
+     "name": "compressedImageHdu",
+     "spec": "val compressedImageHdu : string option * header * tile_config * FitsArray.t -> hdu",
+     "doc": "`compressedImageHdu (extname, hdr, cfg, arr)` constructs a tile-compressed `ZIMAGE` extension HDU.\n\n",
+     "page": "sig/FITS.md#val-compressedimagehdu"
+    },
+    {
+     "kind": "val",
+     "name": "asciiTableHdu",
+     "spec": "val asciiTableHdu : string option * header * FitsTable.t -> hdu",
+     "doc": "`asciiTableHdu (extname, hdr, tbl)` constructs an ASCII `TABLE` extension HDU.\n\n",
+     "page": "sig/FITS.md#val-asciitablehdu"
+    },
+    {
+     "kind": "val",
+     "name": "binTableHdu",
+     "spec": "val binTableHdu : string option * header * FitsTable.t -> hdu",
+     "doc": "`binTableHdu (extname, hdr, tbl)` constructs a binary `BINTABLE` extension HDU.\n\n",
+     "page": "sig/FITS.md#val-bintablehdu"
+    },
+    {
+     "kind": "val",
+     "name": "findHdu",
+     "spec": "val findHdu : document * string -> (int * hdu) option",
+     "doc": "`findHdu (doc, extname)` returns the first HDU whose `EXTNAME` matches `extname` (case-insensitive).\n\n",
+     "page": "sig/FITS.md#val-findhdu"
+    },
+    {
+     "kind": "val",
+     "name": "findHduVersion",
+     "spec": "val findHduVersion : document * string * int -> (int * hdu) option",
+     "doc": "`findHduVersion (doc, extname, extver)` finds an HDU by `(EXTNAME, EXTVER)`.\n\n",
+     "page": "sig/FITS.md#val-findhduversion"
+    },
+    {
+     "kind": "val",
+     "name": "defaultReadOptions",
+     "spec": "val defaultReadOptions : read_options",
+     "doc": "Default lenient/observatory read options (`defaultLimits`, `autoGunzip = true`, `decompressTiles = true`).\n\n",
+     "page": "sig/FITS.md#val-defaultreadoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default write options (`writeChecksums = false`, `gzipOutput = false`).\n\n",
+     "page": "sig/FITS.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "inspectSource",
+     "spec": "val inspectSource : read_options -> ByteSource.source -> hdu_summary vector",
+     "doc": "`inspectSource opts src` scans all HDU headers and byte offsets of `src` in O(1) payload memory.\n\n",
+     "page": "sig/FITS.md#val-inspectsource"
+    },
+    {
+     "kind": "val",
+     "name": "readHduFromSource",
+     "spec": "val readHduFromSource : read_options -> ByteSource.source * hdu_summary -> hdu",
+     "doc": "`readHduFromSource opts (src, summary)` materializes a single HDU identified by `summary`.\n\n",
+     "page": "sig/FITS.md#val-readhdufromsource"
+    },
+    {
+     "kind": "val",
+     "name": "readSource",
+     "spec": "val readSource : read_options -> ByteSource.source -> document",
+     "doc": "`readSource opts src` parses a full FITS (or `.fits.gz`) document from `src`.\n\n",
+     "page": "sig/FITS.md#val-readsource"
+    },
+    {
+     "kind": "val",
+     "name": "readBytes",
+     "spec": "val readBytes : read_options -> Word8Vector.vector -> document",
+     "doc": "`readBytes opts bytes` parses a full FITS document from an in-memory byte vector.\n\n",
+     "page": "sig/FITS.md#val-readbytes"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : read_options -> string -> document",
+     "doc": "`readFile opts path` reads a FITS file from disk using `ByteSource.fromFile`.\n\n",
+     "page": "sig/FITS.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeSink",
+     "spec": "val writeSink : write_options -> document * ByteSink.sink -> unit",
+     "doc": "`writeSink opts (doc, sink)` encodes `doc` to 2,880-byte-aligned FITS blocks on `sink`.\n\n",
+     "page": "sig/FITS.md#val-writesink"
+    },
+    {
+     "kind": "val",
+     "name": "writeBytes",
+     "spec": "val writeBytes : write_options -> document -> Word8Vector.vector",
+     "doc": "`writeBytes opts doc` encodes `doc` into a `Word8Vector.vector`.\n\n",
+     "page": "sig/FITS.md#val-writebytes"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : write_options -> string * document -> unit",
+     "doc": "`writeFile opts (path, doc)` writes `doc` atomically to `path`.\n\n",
+     "page": "sig/FITS.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "updateHeaders",
+     "spec": "val updateHeaders : {\n  opts : read_options,\n  src : ByteSource.source,\n  dst : ByteSink.sink,\n  transforms : (int * (header -> header)) list\n} -> unit",
+     "doc": "`updateHeaders {opts, src, dst, transforms}` performs lossless surgical FITS header updates from `src` to `dst`.\n\nCopies untouched HDU payload bytes verbatim via `ByteSink.copyRange` without decoding or re-encoding pixel/table payloads.\n\n",
+     "page": "sig/FITS.md#val-updateheaders"
+    },
+    {
+     "kind": "val",
+     "name": "datasum",
+     "spec": "val datasum : Word8Vector.vector -> Word32.word",
+     "doc": "`datasum bytes` computes the FITS 32-bit 1's-complement data checksum (`DATASUM`).\n\n",
+     "page": "sig/FITS.md#val-datasum"
+    },
+    {
+     "kind": "val",
+     "name": "encodeChecksum",
+     "spec": "val encodeChecksum : Word32.word -> string",
+     "doc": "`encodeChecksum word` encodes a 32-bit complement checksum as the standard 16-char ASCII `CHECKSUM` string.\n\n",
+     "page": "sig/FITS.md#val-encodechecksum"
+    },
+    {
+     "kind": "val",
+     "name": "headerToPretty",
+     "spec": "val headerToPretty : header -> unit Pretty.doc",
+     "doc": "`headerToPretty hdr` formats `hdr` as a readable `Pretty.doc`.\n\n",
+     "page": "sig/FITS.md#val-headertopretty"
+    }
+   ]
+  },
+  "FITS_ARRAY": {
+   "doc": "Unboxed `Word8Vector`\\-backed strided N-dimensional FITS array container\n(`BITPIX` 8/16/32/64/-32/-64, `BZERO`/`BSCALE`/`BLANK`, unsigned conventions,\nO(1) slicing, scoped mutable buffer, robust image statistics, and zero-copy\nraw byte descriptor for future `lib/tensor` handoff).\n\n",
+   "page": "sig/FITS_ARRAY.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "bitpix",
+     "spec": "datatype bitpix =\n    U8\n  | I16\n  | I32\n  | I64\n  | F32\n  | F64",
+     "doc": "Standard FITS 4.0 `BITPIX` wire storage types (stored native-endian in memory, big-endian in FITS files).\n\n",
+     "page": "sig/FITS_ARRAY.md#type-bitpix"
+    },
+    {
+     "kind": "type",
+     "name": "scaling",
+     "spec": "type scaling = {\n  bscale : real,\n  bzero : real,\n  blank : Int64.int option\n}",
+     "doc": "Physical scaling metadata `physical = bzero + bscale * raw` and integer `BLANK` sentinel.\n\n",
+     "page": "sig/FITS_ARRAY.md#type-scaling"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable unboxed strided N-dimensional FITS array (`NAXIS` axes in Fortran/FITS fastest-first order `[NAXIS1, NAXIS2, ...]`).\n\n",
+     "page": "sig/FITS_ARRAY.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "stats",
+     "spec": "type stats = {\n  validCount : int,\n  nanOrBlankCount : int,\n  minVal : real,\n  maxVal : real,\n  mean : real,\n  stdDev : real,\n  median : real,\n  madStd : real\n}",
+     "doc": "Summary statistics computed over finite, non-BLANK physical samples.\n\n",
+     "page": "sig/FITS_ARRAY.md#type-stats"
+    },
+    {
+     "kind": "val",
+     "name": "unitScaling",
+     "spec": "val unitScaling : scaling",
+     "doc": "Identity scaling (`bscale = 1.0`, `bzero = 0.0`, `blank = NONE`).\n\n",
+     "page": "sig/FITS_ARRAY.md#val-unitscaling"
+    },
+    {
+     "kind": "val",
+     "name": "u16Scaling",
+     "spec": "val u16Scaling : scaling",
+     "doc": "Standard FITS unsigned-16 convention (`BITPIX = 16`, `bzero = 32768.0`, `bscale = 1.0`).\n\n",
+     "page": "sig/FITS_ARRAY.md#val-u16scaling"
+    },
+    {
+     "kind": "val",
+     "name": "u32Scaling",
+     "spec": "val u32Scaling : scaling",
+     "doc": "Standard FITS unsigned-32 convention (`BITPIX = 32`, `bzero = 2147483648.0`, `bscale = 1.0`).\n\n",
+     "page": "sig/FITS_ARRAY.md#val-u32scaling"
+    },
+    {
+     "kind": "val",
+     "name": "bitpixToInt",
+     "spec": "val bitpixToInt : bitpix -> int",
+     "doc": "`bitpixToInt bp` returns the FITS integer `BITPIX` code (`8`, `16`, `32`, `64`, `~32`, `~64`).\n\n",
+     "page": "sig/FITS_ARRAY.md#val-bitpixtoint"
+    },
+    {
+     "kind": "val",
+     "name": "bitpixFromInt",
+     "spec": "val bitpixFromInt : int -> bitpix option",
+     "doc": "`bitpixFromInt n` parses a FITS `BITPIX` integer, returning `NONE` if unrecognized.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-bitpixfromint"
+    },
+    {
+     "kind": "val",
+     "name": "bytesPerElement",
+     "spec": "val bytesPerElement : bitpix -> int",
+     "doc": "`bytesPerElement bp` returns the element width in bytes (`1`, `2`, `4`, or `8`).\n\n",
+     "page": "sig/FITS_ARRAY.md#val-bytesperelement"
+    },
+    {
+     "kind": "val",
+     "name": "bitpixOf",
+     "spec": "val bitpixOf : t -> bitpix",
+     "doc": "`bitpixOf a` returns the unboxed element storage type of `a`.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-bitpixof"
+    },
+    {
+     "kind": "val",
+     "name": "scalingOf",
+     "spec": "val scalingOf : t -> scaling",
+     "doc": "`scalingOf a` returns the physical scaling metadata `{bscale, bzero, blank}` of `a`.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-scalingof"
+    },
+    {
+     "kind": "val",
+     "name": "shape",
+     "spec": "val shape : t -> int list",
+     "doc": "`shape a` returns FITS axis dimensions `[NAXIS1, NAXIS2, ...]` (empty list for `NAXIS = 0`).\n\n",
+     "page": "sig/FITS_ARRAY.md#val-shape"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : t -> int",
+     "doc": "`rank a` returns `NAXIS` (`List.length (shape a)`).\n\n",
+     "page": "sig/FITS_ARRAY.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "length",
+     "spec": "val length : t -> int",
+     "doc": "`length a` returns the total element count `product (shape a)`.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "stridesBytes",
+     "spec": "val stridesBytes : t -> int list",
+     "doc": "`stridesBytes a` returns the per-axis byte strides corresponding to `shape a`.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-stridesbytes"
+    },
+    {
+     "kind": "val",
+     "name": "isCompact",
+     "spec": "val isCompact : t -> bool",
+     "doc": "`isCompact a` is `true` iff `a` is contiguous from byte offset 0 with minimal FITS-order strides.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-iscompact"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : bitpix -> t",
+     "doc": "`empty bp` constructs a rank-0 (`NAXIS = 0`) empty FITS array with `bitpix = bp`.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromNativeBytes",
+     "spec": "val fromNativeBytes : {\n  bitpix : bitpix,\n  shape : int list,\n  scaling : scaling,\n  bytes : Word8Vector.vector\n} -> t",
+     "doc": "`fromNativeBytes {bitpix, shape, scaling, bytes}` wraps compact native-endian `bytes` without copying.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-fromnativebytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromBigEndianBytes",
+     "spec": "val fromBigEndianBytes : AstroError.limits -> {\n  bitpix : bitpix,\n  shape : int list,\n  scaling : scaling,\n  bytes : Word8Vector.vector\n} -> t",
+     "doc": "`fromBigEndianBytes lim {bitpix, shape, scaling, bytes}` decodes wire big-endian FITS bytes into native-endian `t`.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-frombigendianbytes"
+    },
+    {
+     "kind": "val",
+     "name": "toBigEndianBytes",
+     "spec": "val toBigEndianBytes : t -> Word8Vector.vector",
+     "doc": "`toBigEndianBytes a` encodes `a` as compact big-endian FITS wire bytes.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-tobigendianbytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromReals2d",
+     "spec": "val fromReals2d : {width : int, height : int, bitpix : bitpix} -> (int * int -> real) -> t",
+     "doc": "`fromReals2d {width, height, bitpix} f` builds a 2D `[width, height]` FITS array evaluating `f (x, y)`.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-fromreals2d"
+    },
+    {
+     "kind": "val",
+     "name": "fromRealVector",
+     "spec": "val fromRealVector : {shape : int list, bitpix : bitpix} -> real vector -> t",
+     "doc": "`fromRealVector {shape, bitpix} v` constructs a compact FITS array from flat FITS-order `real vector` `v`.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-fromrealvector"
+    },
+    {
+     "kind": "val",
+     "name": "rawDescriptor",
+     "spec": "val rawDescriptor : t -> {\n  bitpix : bitpix,\n  shape : int list,\n  stridesBytes : int list,\n  offsetBytes : int,\n  bytes : Word8Vector.vector\n}",
+     "doc": "`rawDescriptor a` exposes the underlying native-endian byte buffer, byte offset, and byte strides in O(1) for future `lib/tensor` handoff.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-rawdescriptor"
+    },
+    {
+     "kind": "val",
+     "name": "getPhysical",
+     "spec": "val getPhysical : t * int list -> real option",
+     "doc": "`getPhysical (a, idx)` reads element at FITS-order coordinates `idx` (`[i1, i2, ...]`) with `BZERO`/`BSCALE` applied (`NONE` if `BLANK` or `NaN`).\n\n",
+     "page": "sig/FITS_ARRAY.md#val-getphysical"
+    },
+    {
+     "kind": "val",
+     "name": "getPhysical2d",
+     "spec": "val getPhysical2d : t * int * int -> real",
+     "doc": "`getPhysical2d (a, x, y)` fast-path reads 2D element `(x, y)` (returning `NaN` for `BLANK` or `NaN`).\n\n",
+     "page": "sig/FITS_ARRAY.md#val-getphysical2d"
+    },
+    {
+     "kind": "val",
+     "name": "getRawInt64",
+     "spec": "val getRawInt64 : t * int list -> Int64.int",
+     "doc": "`getRawInt64 (a, idx)` reads raw unscaled integer element at `idx` (for integer `bitpix`).\n\n",
+     "page": "sig/FITS_ARRAY.md#val-getrawint64"
+    },
+    {
+     "kind": "val",
+     "name": "slice",
+     "spec": "val slice : t * (int * int * int) list -> t",
+     "doc": "`slice (a, ranges)` returns an O(1) zero-copy strided N-D sub-array view over `(start, stop, step)` axis slices.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-slice"
+    },
+    {
+     "kind": "val",
+     "name": "extractPlane2d",
+     "spec": "val extractPlane2d : t * int list -> t",
+     "doc": "`extractPlane2d (a, higherIdx)` returns an O(1) zero-copy 2D `[NAXIS1, NAXIS2]` plane fixed at higher-axis indices `higherIdx`.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-extractplane2d"
+    },
+    {
+     "kind": "val",
+     "name": "toCompact",
+     "spec": "val toCompact : t -> t",
+     "doc": "`toCompact a` returns a tightly packed copy (or `a` directly in O(1) if `isCompact a`).\n\n",
+     "page": "sig/FITS_ARRAY.md#val-tocompact"
+    },
+    {
+     "kind": "val",
+     "name": "toPhysicalReals",
+     "spec": "val toPhysicalReals : t -> real vector",
+     "doc": "`toPhysicalReals a` materializes all elements of `a` into a flat FITS-order `real vector` (`NaN` for `BLANK`).\n\n",
+     "page": "sig/FITS_ARRAY.md#val-tophysicalreals"
+    },
+    {
+     "kind": "val",
+     "name": "withScaling",
+     "spec": "val withScaling : scaling * t -> t",
+     "doc": "`withScaling (sc, a)` returns an O(1) zero-copy view of `a` retagged with scaling `sc`.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-withscaling"
+    },
+    {
+     "kind": "val",
+     "name": "computeStats",
+     "spec": "val computeStats : t -> stats",
+     "doc": "`computeStats a` computes min, max, mean, stdDev, median, and `1.4826 * MAD` over finite non-BLANK elements.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-computestats"
+    },
+    {
+     "kind": "val",
+     "name": "sigmaClipStats",
+     "spec": "val sigmaClipStats : {sigmaLow : real, sigmaHigh : real, maxIters : int} -> t -> {\n  mean : real,\n  median : real,\n  stdDev : real,\n  count : int\n}",
+     "doc": "`sigmaClipStats {sigmaLow, sigmaHigh, maxIters} a` computes iterative sigma-clipped `{mean, median, stdDev, count}`.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-sigmaclipstats"
+    },
+    {
+     "kind": "val",
+     "name": "percentiles",
+     "spec": "val percentiles : real list * t -> real list",
+     "doc": "`percentiles (ps, a)` evaluates sorted percentiles `ps` (in `[0.0, 100.0]`) over finite non-BLANK samples.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-percentiles"
+    },
+    {
+     "kind": "structure",
+     "name": "Buffer",
+     "spec": "structure Buffer : sig ... end",
+     "doc": "Scoped mutable native-endian N-D array builder for codecs and in-place numerical fills.\n\n",
+     "page": "sig/FITS_ARRAY.md#str-buffer"
+    },
+    {
+     "kind": "type",
+     "name": "Buffer.buffer",
+     "spec": "type buffer",
+     "doc": "Mutable compact FITS array buffer.\n\n",
+     "page": "sig/FITS_ARRAY.md#type-buffer.buffer"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.create",
+     "spec": "val create : {bitpix : bitpix, shape : int list, scaling : scaling} -> buffer",
+     "doc": "`create {bitpix, shape, scaling}` allocates a zero-initialized mutable buffer.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-buffer.create"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.withBuffer",
+     "spec": "val withBuffer : {bitpix : bitpix, shape : int list, scaling : scaling} -> (buffer -> unit) -> t",
+     "doc": "`withBuffer spec f` creates a buffer, invokes `f`, and freezes it into an immutable `FitsArray.t`.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-buffer.withbuffer"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.setPhysical2d",
+     "spec": "val setPhysical2d : buffer * int * int * real -> unit",
+     "doc": "`setPhysical2d (b, x, y, v)` writes physical value `v` (applying inverse scaling) to 2D coordinate `(x, y)`.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-buffer.setphysical2d"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.setRawInt64",
+     "spec": "val setRawInt64 : buffer * int list * Int64.int -> unit",
+     "doc": "`setRawInt64 (b, idx, v)` writes raw unscaled integer `v` at N-D index `idx`.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-buffer.setrawint64"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.setRawReal",
+     "spec": "val setRawReal : buffer * int list * real -> unit",
+     "doc": "`setRawReal (b, idx, v)` writes raw float `v` at N-D index `idx`.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-buffer.setrawreal"
+    },
+    {
+     "kind": "val",
+     "name": "Buffer.snapshot",
+     "spec": "val snapshot : buffer -> t",
+     "doc": "`snapshot b` freezes a copy of `b` into an immutable `FitsArray.t`.\n\n",
+     "page": "sig/FITS_ARRAY.md#val-buffer.snapshot"
+    }
+   ]
+  },
+  "FITS_STREAM": {
+   "doc": "Constant-memory \\$O(1)\\$ streaming FITS 4.0 reader and writer over\n`ByteSource.source` and `ByteSink.sink`, supporting huge multi-GB images,\ntile-compressed `ZIMAGE` streams, and multi-million-row `BINTABLE` catalogs\nwithin a fixed heap budget.\n\n",
+   "page": "sig/FITS_STREAM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Open random-access streaming FITS reader holding only HDU header directory metadata.\n\n",
+     "page": "sig/FITS_STREAM.md#type-reader"
+    },
+    {
+     "kind": "val",
+     "name": "openReader",
+     "spec": "val openReader : Fits.read_options -> ByteSource.source -> reader",
+     "doc": "`openReader opts src` scans HDU directory metadata from `src` in \\$O(1)\\$ data memory.\n\n",
+     "page": "sig/FITS_STREAM.md#val-openreader"
+    },
+    {
+     "kind": "val",
+     "name": "hduCount",
+     "spec": "val hduCount : reader -> int",
+     "doc": "`hduCount r` returns the number of HDUs indexed in `r`.\n\n",
+     "page": "sig/FITS_STREAM.md#val-hducount"
+    },
+    {
+     "kind": "val",
+     "name": "hduSummary",
+     "spec": "val hduSummary : reader * int -> Fits.hdu_summary",
+     "doc": "`hduSummary (r, idx)` returns the `Fits.hdu_summary` for HDU `idx`.\n\n",
+     "page": "sig/FITS_STREAM.md#val-hdusummary"
+    },
+    {
+     "kind": "val",
+     "name": "streamImageRows",
+     "spec": "val streamImageRows : {\n  reader : reader,\n  hduIndex : int,\n  chunkRows : int\n} -> (int * FitsArray.t -> unit) -> unit",
+     "doc": "`streamImageRows {reader, hduIndex, chunkRows}` streams a 2D `IMAGE` or `ZIMAGE` HDU row-strip by row-strip.\n\nInvokes callback `(startRow, chunk)` in \\$O(\\\\text{width} \\\\times \\\\text{chunkRows})\\$ memory.\n\n",
+     "page": "sig/FITS_STREAM.md#val-streamimagerows"
+    },
+    {
+     "kind": "val",
+     "name": "streamTableRows",
+     "spec": "val streamTableRows : {\n  reader : reader,\n  hduIndex : int,\n  chunkRows : int\n} -> (int * FitsTable.t -> unit) -> unit",
+     "doc": "`streamTableRows {reader, hduIndex, chunkRows}` streams a `TABLE` or `BINTABLE` HDU row-chunk by row-chunk.\n\nInvokes callback `(startRow, chunk)` in \\$O(\\\\text{chunkRows})\\$ memory.\n\n",
+     "page": "sig/FITS_STREAM.md#val-streamtablerows"
+    },
+    {
+     "kind": "val",
+     "name": "closeReader",
+     "spec": "val closeReader : reader -> unit",
+     "doc": "`closeReader r` closes the underlying `ByteSource` of `r` (idempotent).\n\n",
+     "page": "sig/FITS_STREAM.md#val-closereader"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "Sequential/seekable streaming FITS multi-HDU writer with automatic 2,880-byte block padding and incremental `DATASUM`/`CHECKSUM` accumulation.\n\n",
+     "page": "sig/FITS_STREAM.md#type-writer"
+    },
+    {
+     "kind": "type",
+     "name": "image_stream",
+     "spec": "type image_stream",
+     "doc": "Active handle for streaming pixel rows into an open `IMAGE` HDU.\n\n",
+     "page": "sig/FITS_STREAM.md#type-image_stream"
+    },
+    {
+     "kind": "type",
+     "name": "table_stream",
+     "spec": "type table_stream",
+     "doc": "Active handle for streaming table chunks into an open `BINTABLE` HDU.\n\n",
+     "page": "sig/FITS_STREAM.md#type-table_stream"
+    },
+    {
+     "kind": "val",
+     "name": "openWriter",
+     "spec": "val openWriter : Fits.write_options -> ByteSink.sink -> writer",
+     "doc": "`openWriter opts sink` creates a streaming FITS writer over `sink`.\n\n",
+     "page": "sig/FITS_STREAM.md#val-openwriter"
+    },
+    {
+     "kind": "val",
+     "name": "writePrimaryEmpty",
+     "spec": "val writePrimaryEmpty : writer * Fits.header -> unit",
+     "doc": "`writePrimaryEmpty (w, hdr)` writes a header-only `NAXIS = 0` Primary HDU.\n\n",
+     "page": "sig/FITS_STREAM.md#val-writeprimaryempty"
+    },
+    {
+     "kind": "val",
+     "name": "beginImage",
+     "spec": "val beginImage : {\n  writer : writer,\n  isPrimary : bool,\n  extname : string option,\n  header : Fits.header,\n  bitpix : FitsArray.bitpix,\n  shape : int list,\n  scaling : FitsArray.scaling\n} -> image_stream",
+     "doc": "`beginImage {writer, isPrimary, extname, header, bitpix, shape, scaling}` opens an `IMAGE` HDU for streaming row/slab writes.\n\n",
+     "page": "sig/FITS_STREAM.md#val-beginimage"
+    },
+    {
+     "kind": "val",
+     "name": "writeImageChunk",
+     "spec": "val writeImageChunk : image_stream * FitsArray.t -> unit",
+     "doc": "`writeImageChunk (s, arr)` writes the next sequential slab `arr` (matching inner axes) into `s`.\n\n",
+     "page": "sig/FITS_STREAM.md#val-writeimagechunk"
+    },
+    {
+     "kind": "val",
+     "name": "finishImage",
+     "spec": "val finishImage : image_stream -> unit",
+     "doc": "`finishImage s` pads the final 2,880-byte FITS block and backpatches `DATASUM`/`CHECKSUM` if seekable.\n\n",
+     "page": "sig/FITS_STREAM.md#val-finishimage"
+    },
+    {
+     "kind": "val",
+     "name": "beginBinTable",
+     "spec": "val beginBinTable : {\n  writer : writer,\n  extname : string option,\n  header : Fits.header,\n  schema : FitsTable.column_spec list,\n  expectedRows : int option\n} -> table_stream",
+     "doc": "`beginBinTable {writer, extname, header, schema, expectedRows}` opens a `BINTABLE` HDU for streaming row chunks.\n\nBackpatches `NAXIS2` on `finishBinTable` if `expectedRows = NONE` and sink is seekable.\n\n",
+     "page": "sig/FITS_STREAM.md#val-beginbintable"
+    },
+    {
+     "kind": "val",
+     "name": "writeTableChunk",
+     "spec": "val writeTableChunk : table_stream * FitsTable.t -> unit",
+     "doc": "`writeTableChunk (s, tbl)` appends rows of `tbl` to `s`.\n\n",
+     "page": "sig/FITS_STREAM.md#val-writetablechunk"
+    },
+    {
+     "kind": "val",
+     "name": "finishBinTable",
+     "spec": "val finishBinTable : table_stream -> unit",
+     "doc": "`finishBinTable s` flushes VLA heap bytes, pads to 2,880 bytes, and backpatches `NAXIS2`/`PCOUNT`/`CHECKSUM`.\n\n",
+     "page": "sig/FITS_STREAM.md#val-finishbintable"
+    },
+    {
+     "kind": "val",
+     "name": "closeWriter",
+     "spec": "val closeWriter : writer -> unit",
+     "doc": "`closeWriter w` flushes and closes `w` (idempotent).\n\n",
+     "page": "sig/FITS_STREAM.md#val-closewriter"
+    }
+   ]
+  },
+  "FITS_TABLE": {
+   "doc": "Typed columnar FITS `TABLE` (ASCII) and `BINTABLE` (binary, including `P`/`Q`\n32-bit/64-bit variable-length heap arrays and `TDIMn` multidimensional cells)\ncontainer with `TSCALn`/`TZEROn`/`TNULLn` metadata and `Pretty` formatting.\n\n",
+   "page": "sig/FITS_TABLE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "col_type",
+     "spec": "datatype col_type =\n    ColLogical\n  | ColBit\n  | ColByte\n  | ColInt16\n  | ColInt32\n  | ColInt64\n  | ColAscii\n  | ColFloat32\n  | ColFloat64\n  | ColComplex32\n  | ColComplex64",
+     "doc": "FITS 4.0 scalar and array column element types (`TFORMn`).\n\n",
+     "page": "sig/FITS_TABLE.md#type-col_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "repeat",
+     "spec": "datatype repeat =\n    Fixed of int\n  | VarArray32 of int\n  | VarArray64 of int",
+     "doc": "Column multiplicity: fixed repeat count (`rT`) or 32-bit `P` / 64-bit `Q` variable-length heap array.\n\n",
+     "page": "sig/FITS_TABLE.md#type-repeat"
+    },
+    {
+     "kind": "type",
+     "name": "column_spec",
+     "spec": "type column_spec = {\n  name : string,\n  colType : col_type,\n  repeat : repeat,\n  tdim : int list option,\n  unit : string option,\n  tscale : real option,\n  tzero : real option,\n  tnull : Int64.int option,\n  tdisp : string option,\n  comment : string option\n}",
+     "doc": "Full FITS 4.0 column schema descriptor (`TTYPEn`, `TFORMn`, `TUNITn`, `TDIMn`, `TSCALn`, `TZEROn`, `TNULLn`, `TDISPn`).\n\n",
+     "page": "sig/FITS_TABLE.md#type-column_spec"
+    },
+    {
+     "kind": "datatype",
+     "name": "cell",
+     "spec": "datatype cell =\n    NullCell\n  | LogicalCell of bool vector\n  | BitCell of bool vector\n  | ByteCell of Word8Vector.vector\n  | Int16Cell of int vector\n  | Int32Cell of Int32.int vector\n  | Int64Cell of Int64.int vector\n  | AsciiCell of string\n  | Float32Cell of real vector\n  | Float64Cell of real vector\n  | Complex32Cell of Complex.t vector\n  | Complex64Cell of Complex.t vector",
+     "doc": "Typed dynamic FITS cell value for generic row inspection and construction.\n\n",
+     "page": "sig/FITS_TABLE.md#type-cell"
+    },
+    {
+     "kind": "type",
+     "name": "column",
+     "spec": "type column = {\n  spec : column_spec,\n  cells : cell vector\n}",
+     "doc": "Columnar payload paired with its `column_spec`.\n\n",
+     "page": "sig/FITS_TABLE.md#type-column"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable FITS table (`TABLE` or `BINTABLE`).\n\n",
+     "page": "sig/FITS_TABLE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : column_spec list -> t",
+     "doc": "`empty specs` builds a zero-row FITS table with schema `specs`.\n\n",
+     "page": "sig/FITS_TABLE.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromColumns",
+     "spec": "val fromColumns : column list -> t",
+     "doc": "`fromColumns cols` builds a FITS table from equal-row-count columns.\n\n",
+     "page": "sig/FITS_TABLE.md#val-fromcolumns"
+    },
+    {
+     "kind": "val",
+     "name": "nrows",
+     "spec": "val nrows : t -> int",
+     "doc": "`nrows tbl` returns the number of rows (`NAXIS2`).\n\n",
+     "page": "sig/FITS_TABLE.md#val-nrows"
+    },
+    {
+     "kind": "val",
+     "name": "ncols",
+     "spec": "val ncols : t -> int",
+     "doc": "`ncols tbl` returns the number of columns (`TFIELDS`).\n\n",
+     "page": "sig/FITS_TABLE.md#val-ncols"
+    },
+    {
+     "kind": "val",
+     "name": "schema",
+     "spec": "val schema : t -> column_spec list",
+     "doc": "`schema tbl` returns the ordered list of `column_spec` descriptors.\n\n",
+     "page": "sig/FITS_TABLE.md#val-schema"
+    },
+    {
+     "kind": "val",
+     "name": "columnIndex",
+     "spec": "val columnIndex : t * string -> int option",
+     "doc": "`columnIndex (tbl, name)` looks up the 0-based column index matching `name` (case-insensitive per FITS convention).\n\n",
+     "page": "sig/FITS_TABLE.md#val-columnindex"
+    },
+    {
+     "kind": "val",
+     "name": "columnSpec",
+     "spec": "val columnSpec : t * string -> column_spec option",
+     "doc": "`columnSpec (tbl, name)` returns the `column_spec` for column `name`.\n\n",
+     "page": "sig/FITS_TABLE.md#val-columnspec"
+    },
+    {
+     "kind": "val",
+     "name": "getCell",
+     "spec": "val getCell : t * int * string -> cell",
+     "doc": "`getCell (tbl, row, colName)` reads cell `(row, colName)`.\n\n",
+     "page": "sig/FITS_TABLE.md#val-getcell"
+    },
+    {
+     "kind": "val",
+     "name": "getColumn",
+     "spec": "val getColumn : t * string -> cell vector",
+     "doc": "`getColumn (tbl, colName)` returns the raw `cell vector` of column `colName`.\n\n",
+     "page": "sig/FITS_TABLE.md#val-getcolumn"
+    },
+    {
+     "kind": "val",
+     "name": "getReals",
+     "spec": "val getReals : t * string -> real option vector",
+     "doc": "`getReals (tbl, colName)` extracts a scalar numeric column as `real option vector` with `TSCALn`/`TZEROn` applied (`NONE` for `TNULLn`/`NaN`).\n\n",
+     "page": "sig/FITS_TABLE.md#val-getreals"
+    },
+    {
+     "kind": "val",
+     "name": "getInt64s",
+     "spec": "val getInt64s : t * string -> Int64.int option vector",
+     "doc": "`getInt64s (tbl, colName)` extracts a scalar integer column as `Int64.int option vector` (`NONE` for `TNULLn`).\n\n",
+     "page": "sig/FITS_TABLE.md#val-getint64s"
+    },
+    {
+     "kind": "val",
+     "name": "getStrings",
+     "spec": "val getStrings : t * string -> string vector",
+     "doc": "`getStrings (tbl, colName)` extracts an `A`\\-column as trimmed `string vector`.\n\n",
+     "page": "sig/FITS_TABLE.md#val-getstrings"
+    },
+    {
+     "kind": "val",
+     "name": "getBools",
+     "spec": "val getBools : t * string -> bool option vector",
+     "doc": "`getBools (tbl, colName)` extracts a scalar `L`\\-column as `bool option vector`.\n\n",
+     "page": "sig/FITS_TABLE.md#val-getbools"
+    },
+    {
+     "kind": "val",
+     "name": "sliceRows",
+     "spec": "val sliceRows : t * int * int -> t",
+     "doc": "`sliceRows (tbl, start, len)` extracts contiguous rows `[start .. start + len - 1]`.\n\n",
+     "page": "sig/FITS_TABLE.md#val-slicerows"
+    },
+    {
+     "kind": "val",
+     "name": "filterRows",
+     "spec": "val filterRows : (int -> bool) -> t -> t",
+     "doc": "`filterRows pred tbl` keeps only rows where `pred rowIdx` returns `true`.\n\n",
+     "page": "sig/FITS_TABLE.md#val-filterrows"
+    },
+    {
+     "kind": "val",
+     "name": "selectColumns",
+     "spec": "val selectColumns : t * string list -> t",
+     "doc": "`selectColumns (tbl, names)` projects `tbl` onto the named subset of columns in order.\n\n",
+     "page": "sig/FITS_TABLE.md#val-selectcolumns"
+    },
+    {
+     "kind": "val",
+     "name": "appendColumn",
+     "spec": "val appendColumn : t * column -> t",
+     "doc": "`appendColumn (tbl, col)` appends a new equal-length column to `tbl`.\n\n",
+     "page": "sig/FITS_TABLE.md#val-appendcolumn"
+    },
+    {
+     "kind": "val",
+     "name": "formatTform",
+     "spec": "val formatTform : col_type * repeat -> string",
+     "doc": "`formatTform (colType, repeat)` formats a canonical FITS `TFORMn` string (e.g. `\"1D\"`, `\"16A\"`, `\"1PJ(120)\"`).\n\n",
+     "page": "sig/FITS_TABLE.md#val-formattform"
+    },
+    {
+     "kind": "val",
+     "name": "parseTform",
+     "spec": "val parseTform : string -> col_type * repeat",
+     "doc": "`parseTform text` parses a FITS `BINTABLE` `TFORMn` string into `(colType, repeat)`.\n\n",
+     "page": "sig/FITS_TABLE.md#val-parsetform"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : {maxRows : int, maxColWidth : int} -> t -> unit Pretty.doc",
+     "doc": "`toPretty {maxRows, maxColWidth} tbl` formats `tbl` as an aligned `Pretty.doc`.\n\n",
+     "page": "sig/FITS_TABLE.md#val-topretty"
+    }
+   ]
+  },
+  "HEALPIX": {
+   "doc": "Complete Gorski et al. (2005) HEALPix spherical pixelization (`RING` and\n`NESTED` up to `Nside = 2^29` in exact 64-bit integer arithmetic), region\nqueries, bilinear interpolation, FITS HEALPix map I/O, and pure-SML\nSpherical Harmonic Transforms (`map2alm`, `alm2map`, `anafast`, `smoothMap`,\n`synfast`).\n\n",
+   "page": "sig/HEALPIX.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "ordering",
+     "spec": "datatype ordering = Ring | Nested",
+     "doc": "HEALPix pixel numbering scheme.\n\n",
+     "page": "sig/HEALPIX.md#type-ordering"
+    },
+    {
+     "kind": "type",
+     "name": "pix",
+     "spec": "type pix = Word64.word",
+     "doc": "Exact 64-bit HEALPix pixel index (`0 <= ipix < 12 * nside^2`, valid up to `order = 29`, `nside = 536870912`).\n\n",
+     "page": "sig/HEALPIX.md#type-pix"
+    },
+    {
+     "kind": "type",
+     "name": "uniq",
+     "spec": "type uniq = Word64.word",
+     "doc": "HEALPix UNIQ index encoding `(order, nestPix)` as `4 * 4^order + nestPix` (IVOA MOC standard).\n\n",
+     "page": "sig/HEALPIX.md#type-uniq"
+    },
+    {
+     "kind": "datatype",
+     "name": "grade_mode",
+     "spec": "datatype grade_mode =\n    GradeMean\n  | GradeSum",
+     "doc": "Resolution-combining rule for `udGrade`.\n\n",
+     "page": "sig/HEALPIX.md#type-grade_mode"
+    },
+    {
+     "kind": "val",
+     "name": "unseen",
+     "spec": "val unseen : real",
+     "doc": "Sentinel value for unseen pixels in HEALPix maps (`-1.6375e30`).\n\n",
+     "page": "sig/HEALPIX.md#val-unseen"
+    },
+    {
+     "kind": "val",
+     "name": "maxOrder",
+     "spec": "val maxOrder : int",
+     "doc": "Maximum supported HEALPix order (`29`, `nside = 2^29`).\n\n",
+     "page": "sig/HEALPIX.md#val-maxorder"
+    },
+    {
+     "kind": "val",
+     "name": "orderToNside",
+     "spec": "val orderToNside : int -> Int64.int",
+     "doc": "`orderToNside order` returns `2^order` for `0 <= order <= 29`.\n\n",
+     "page": "sig/HEALPIX.md#val-ordertonside"
+    },
+    {
+     "kind": "val",
+     "name": "nsideToOrder",
+     "spec": "val nsideToOrder : Int64.int -> int option",
+     "doc": "`nsideToOrder nside` returns `SOME order` iff `nside` is a power of two in `[1 .. 2^29]`.\n\n",
+     "page": "sig/HEALPIX.md#val-nsidetoorder"
+    },
+    {
+     "kind": "val",
+     "name": "nsideToNpix",
+     "spec": "val nsideToNpix : Int64.int -> Word64.word",
+     "doc": "`nsideToNpix nside` returns `12 * nside^2` as a `Word64.word`.\n\n",
+     "page": "sig/HEALPIX.md#val-nsidetonpix"
+    },
+    {
+     "kind": "val",
+     "name": "nsideToPixAreaSr",
+     "spec": "val nsideToPixAreaSr : Int64.int -> real",
+     "doc": "`nsideToPixAreaSr nside` returns the exact equal-area pixel solid angle `4*pi / (12 * nside^2)` in steradians.\n\n",
+     "page": "sig/HEALPIX.md#val-nsidetopixareasr"
+    },
+    {
+     "kind": "val",
+     "name": "nsideToResolutionRad",
+     "spec": "val nsideToResolutionRad : Int64.int -> real",
+     "doc": "`nsideToResolutionRad nside` returns the characteristic angular pixel width `sqrt(pixelArea)` in radians.\n\n",
+     "page": "sig/HEALPIX.md#val-nsidetoresolutionrad"
+    },
+    {
+     "kind": "val",
+     "name": "ang2pix",
+     "spec": "val ang2pix : ordering * Int64.int -> {theta : real, phi : real} -> pix",
+     "doc": "`ang2pix (ord, nside) {theta, phi}` maps colatitude `theta in [0, pi]` and longitude `phi` (radians) to pixel index.\n\n",
+     "page": "sig/HEALPIX.md#val-ang2pix"
+    },
+    {
+     "kind": "val",
+     "name": "pix2ang",
+     "spec": "val pix2ang : ordering * Int64.int -> pix -> {theta : real, phi : real}",
+     "doc": "`pix2ang (ord, nside) p` returns pixel center `{theta, phi}` in radians.\n\n",
+     "page": "sig/HEALPIX.md#val-pix2ang"
+    },
+    {
+     "kind": "val",
+     "name": "lonLat2pix",
+     "spec": "val lonLat2pix : ordering * Int64.int -> {lon : AstroConst.angle, lat : AstroConst.angle} -> pix",
+     "doc": "`lonLat2pix (ord, nside) {lon, lat}` maps astronomical `(lon, lat)` angles directly to pixel index.\n\n",
+     "page": "sig/HEALPIX.md#val-lonlat2pix"
+    },
+    {
+     "kind": "val",
+     "name": "pix2lonLat",
+     "spec": "val pix2lonLat : ordering * Int64.int -> pix -> {lon : AstroConst.angle, lat : AstroConst.angle}",
+     "doc": "`pix2lonLat (ord, nside) p` returns astronomical pixel center `{lon, lat}`.\n\n",
+     "page": "sig/HEALPIX.md#val-pix2lonlat"
+    },
+    {
+     "kind": "val",
+     "name": "vec2pix",
+     "spec": "val vec2pix : ordering * Int64.int -> AstroConst.vec3 -> pix",
+     "doc": "`vec2pix (ord, nside) v` maps 3D Cartesian direction `v` directly to pixel index.\n\n",
+     "page": "sig/HEALPIX.md#val-vec2pix"
+    },
+    {
+     "kind": "val",
+     "name": "pix2vec",
+     "spec": "val pix2vec : ordering * Int64.int -> pix -> AstroConst.vec3",
+     "doc": "`pix2vec (ord, nside) p` returns the unit 3D Cartesian vector at the center of pixel `p`.\n\n",
+     "page": "sig/HEALPIX.md#val-pix2vec"
+    },
+    {
+     "kind": "val",
+     "name": "nest2ring",
+     "spec": "val nest2ring : Int64.int -> pix -> pix",
+     "doc": "`nest2ring nside p` converts a `Nested` pixel index to `Ring` (requires power-of-two `nside`).\n\n",
+     "page": "sig/HEALPIX.md#val-nest2ring"
+    },
+    {
+     "kind": "val",
+     "name": "ring2nest",
+     "spec": "val ring2nest : Int64.int -> pix -> pix",
+     "doc": "`ring2nest nside p` converts a `Ring` pixel index to `Nested` (requires power-of-two `nside`).\n\n",
+     "page": "sig/HEALPIX.md#val-ring2nest"
+    },
+    {
+     "kind": "val",
+     "name": "toUniq",
+     "spec": "val toUniq : int * pix -> uniq",
+     "doc": "`toUniq (order, nestPix)` encodes `(order, nestPix)` as an IVOA UNIQ integer.\n\n",
+     "page": "sig/HEALPIX.md#val-touniq"
+    },
+    {
+     "kind": "val",
+     "name": "fromUniq",
+     "spec": "val fromUniq : uniq -> int * pix",
+     "doc": "`fromUniq u` decodes an IVOA UNIQ integer into `(order, nestPix)`.\n\n",
+     "page": "sig/HEALPIX.md#val-fromuniq"
+    },
+    {
+     "kind": "val",
+     "name": "neighbors",
+     "spec": "val neighbors : ordering * Int64.int -> pix -> pix option vector",
+     "doc": "`neighbors (ord, nside) p` returns the 8 compass neighbors `[SW, W, NW, N, NE, E, SE, S]` (`NONE` where only 7 exist at polar/equatorial corners).\n\n",
+     "page": "sig/HEALPIX.md#val-neighbors"
+    },
+    {
+     "kind": "val",
+     "name": "boundaries",
+     "spec": "val boundaries : ordering * Int64.int -> {pix : pix, step : int} -> AstroConst.vec3 vector",
+     "doc": "`boundaries (ord, nside) {pix, step}` returns `4 * step` unit vectors tracing the boundary of pixel `pix`.\n\n",
+     "page": "sig/HEALPIX.md#val-boundaries"
+    },
+    {
+     "kind": "val",
+     "name": "getInterpWeights",
+     "spec": "val getInterpWeights : ordering * Int64.int -> {theta : real, phi : real} -> (pix * real) vector",
+     "doc": "`getInterpWeights (ord, nside) {theta, phi}` returns the 4 surrounding pixel indices and bilinear interpolation weights summing to `1.0`.\n\n",
+     "page": "sig/HEALPIX.md#val-getinterpweights"
+    },
+    {
+     "kind": "val",
+     "name": "interpolate",
+     "spec": "val interpolate : ordering * Int64.int * real vector -> {theta : real, phi : real} -> real",
+     "doc": "`interpolate (ord, nside, map) {theta, phi}` evaluates bilinear interpolation of `map` at `(theta, phi)`.\n\n",
+     "page": "sig/HEALPIX.md#val-interpolate"
+    },
+    {
+     "kind": "val",
+     "name": "queryDisc",
+     "spec": "val queryDisc : ordering * Int64.int -> {center : AstroConst.vec3, radiusRad : real, inclusive : bool} -> pix vector",
+     "doc": "`queryDisc (ord, nside) {center, radiusRad, inclusive}` returns all pixels whose centers (or overlap if `inclusive`) lie within `radiusRad` of unit vector `center`.\n\n",
+     "page": "sig/HEALPIX.md#val-querydisc"
+    },
+    {
+     "kind": "val",
+     "name": "queryPolygon",
+     "spec": "val queryPolygon : ordering * Int64.int -> {vertices : AstroConst.vec3 vector, inclusive : bool} -> pix vector",
+     "doc": "`queryPolygon (ord, nside) {vertices, inclusive}` returns all pixels inside the convex spherical polygon `vertices`.\n\n",
+     "page": "sig/HEALPIX.md#val-querypolygon"
+    },
+    {
+     "kind": "val",
+     "name": "queryStrip",
+     "spec": "val queryStrip : ordering * Int64.int -> {theta1 : real, theta2 : real, inclusive : bool} -> pix vector",
+     "doc": "`queryStrip (ord, nside) {theta1, theta2, inclusive}` returns all pixels in colatitude band `[theta1, theta2]`.\n\n",
+     "page": "sig/HEALPIX.md#val-querystrip"
+    },
+    {
+     "kind": "val",
+     "name": "udGrade",
+     "spec": "val udGrade : {\n  fromOrd : ordering,\n  fromNside : Int64.int,\n  toOrd : ordering,\n  toNside : Int64.int,\n  mode : grade_mode\n} -> real vector -> real vector",
+     "doc": "`udGrade {fromOrd, fromNside, toOrd, toNside, mode} map` upgrades or downgrades resolution and ordering of `map`.\n\n",
+     "page": "sig/HEALPIX.md#val-udgrade"
+    },
+    {
+     "kind": "type",
+     "name": "fits_map",
+     "spec": "type fits_map = {\n  ordering : ordering,\n  nside : Int64.int,\n  coordsys : string option,\n  columns : (string * real vector) list\n}",
+     "doc": "Parsed FITS HEALPix map HDU containing one or more columns (e.g. intensity `I` or Stokes `I, Q, U`).\n\n",
+     "page": "sig/HEALPIX.md#type-fits_map"
+    },
+    {
+     "kind": "val",
+     "name": "readFitsMap",
+     "spec": "val readFitsMap : Fits.hdu -> fits_map",
+     "doc": "`readFitsMap hdu` decodes a standard FITS HEALPix `BINTABLE` HDU (`IMPLICIT` or `EXPLICIT` indexing).\n\n",
+     "page": "sig/HEALPIX.md#val-readfitsmap"
+    },
+    {
+     "kind": "val",
+     "name": "writeFitsMap",
+     "spec": "val writeFitsMap : fits_map -> Fits.hdu",
+     "doc": "`writeFitsMap m` encodes `m` as a standard FITS HEALPix `BINTABLE` HDU with `PIXTYPE=HEALPIX`, `ORDERING`, `NSIDE`, `COORDSYS`.\n\n",
+     "page": "sig/HEALPIX.md#val-writefitsmap"
+    },
+    {
+     "kind": "type",
+     "name": "alm",
+     "spec": "type alm",
+     "doc": "Spherical harmonic coefficients `a_{l,m}` (`0 <= m <= l <= lmax`, triangular packed for real-valued scalar maps).\n\n",
+     "page": "sig/HEALPIX.md#type-alm"
+    },
+    {
+     "kind": "val",
+     "name": "almLmax",
+     "spec": "val almLmax : alm -> int",
+     "doc": "`almLmax a` returns the band-limit `lmax` of `a`.\n\n",
+     "page": "sig/HEALPIX.md#val-almlmax"
+    },
+    {
+     "kind": "val",
+     "name": "almGet",
+     "spec": "val almGet : alm * int * int -> Complex.t",
+     "doc": "`almGet (a, l, m)` reads complex harmonic coefficient `a_{l,m}` (`0 <= m <= l <= lmax`).\n\n",
+     "page": "sig/HEALPIX.md#val-almget"
+    },
+    {
+     "kind": "val",
+     "name": "almFromFn",
+     "spec": "val almFromFn : {lmax : int} -> (int * int -> Complex.t) -> alm",
+     "doc": "`almFromFn {lmax} f` builds `alm` by evaluating `f (l, m)` for `0 <= m <= l <= lmax`.\n\n",
+     "page": "sig/HEALPIX.md#val-almfromfn"
+    },
+    {
+     "kind": "val",
+     "name": "map2alm",
+     "spec": "val map2alm : {nside : Int64.int, lmax : int, iter : int} -> real vector -> alm",
+     "doc": "`map2alm {nside, lmax, iter} ringMap` computes spherical harmonic coefficients `a_{l,m}` of a `Ring`\\-ordered scalar map.\n\nUses isolatitude 1D real FFT and associated Legendre recurrences (`iter` Jacobi refinement passes).\n\n",
+     "page": "sig/HEALPIX.md#val-map2alm"
+    },
+    {
+     "kind": "val",
+     "name": "alm2map",
+     "spec": "val alm2map : {nside : Int64.int} -> alm -> real vector",
+     "doc": "`alm2map {nside} a` synthesizes a `Ring`\\-ordered HEALPix scalar map from `a`.\n\n",
+     "page": "sig/HEALPIX.md#val-alm2map"
+    },
+    {
+     "kind": "val",
+     "name": "alm2cl",
+     "spec": "val alm2cl : alm -> real vector",
+     "doc": "`alm2cl a` computes the auto angular power spectrum `C_l = (1 / (2l+1)) * sum_{m=-l}^l |a_{l,m}|^2` for `l = 0..lmax`.\n\n",
+     "page": "sig/HEALPIX.md#val-alm2cl"
+    },
+    {
+     "kind": "val",
+     "name": "alm2clCross",
+     "spec": "val alm2clCross : alm * alm -> real vector",
+     "doc": "`alm2clCross (a, b)` computes the cross angular power spectrum `C_l^{AB}` between `a` and `b`.\n\n",
+     "page": "sig/HEALPIX.md#val-alm2clcross"
+    },
+    {
+     "kind": "val",
+     "name": "anafast",
+     "spec": "val anafast : {nside : Int64.int, lmax : int, iter : int} -> real vector -> real vector",
+     "doc": "`anafast {nside, lmax, iter} ringMap` computes `C_l` directly from a `Ring`\\-ordered map.\n\n",
+     "page": "sig/HEALPIX.md#val-anafast"
+    },
+    {
+     "kind": "val",
+     "name": "smoothAlm",
+     "spec": "val smoothAlm : {fwhmRad : real} -> alm -> alm",
+     "doc": "`smoothAlm {fwhmRad} a` multiplies each `a_{l,m}` by the Gaussian beam window `exp(-0.5 * l*(l+1) * sigma^2)`.\n\n",
+     "page": "sig/HEALPIX.md#val-smoothalm"
+    },
+    {
+     "kind": "val",
+     "name": "smoothMap",
+     "spec": "val smoothMap : {nside : Int64.int, lmax : int, fwhmRad : real, iter : int} -> real vector -> real vector",
+     "doc": "`smoothMap {nside, lmax, fwhmRad, iter} ringMap` applies Gaussian beam smoothing on the sphere.\n\n",
+     "page": "sig/HEALPIX.md#val-smoothmap"
+    },
+    {
+     "kind": "val",
+     "name": "synfast",
+     "spec": "val synfast : {nside : Int64.int, cl : real vector, fwhmRadOpt : real option} -> Random.gen -> real vector * Random.gen",
+     "doc": "`synfast {nside, cl, fwhmRadOpt} rng` synthesizes an isotropic Gaussian random sky realization from power spectrum `cl` using `lib/random`.\n\n",
+     "page": "sig/HEALPIX.md#val-synfast"
+    }
+   ]
+  },
+  "WCS": {
+   "doc": "Complete FITS World Coordinate System (WCS Papers I-IV): all 27 Calabretta &amp;\nGreisen spherical projections, Paper III spectral axes, Paper IV time axes,\nSpitzer SIP / TPV / -TAB spatial distortions, alternating WCSa headers, and\ntie-point tangent-plane WCS fitting.\n\n",
+   "page": "sig/WCS.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "projection",
+     "spec": "datatype projection =\n    AZP | SZP | TAN | STG | SIN | ARC | ZPN | ZEA | AIR\n  | CYP | CEA | CAR | MER\n  | SFL | PAR | MOL | AIT\n  | COP | COE | COD | COO\n  | BON | PCO\n  | TSC | CSC | QSC\n  | HPX | XPH",
+     "doc": "All 27 FITS WCS Paper II Calabretta &amp; Greisen (2002) spherical projections.\n\nIncludes zenithal (`AZP`, `SZP`, `TAN`, `STG`, `SIN`, `ARC`, `ZPN`, `ZEA`, `AIR`),\ncylindrical (`CYP`, `CEA`, `CAR`, `MER`), pseudo-cylindrical (`SFL`, `PAR`,\n`MOL`, `AIT`), conic (`COP`, `COE`, `COD`, `COO`), polyconic (`BON`, `PCO`),\nquad-cube (`TSC`, `CSC`, `QSC`), and HEALPix (`HPX`, `XPH`).\n\n",
+     "page": "sig/WCS.md#type-projection"
+    },
+    {
+     "kind": "datatype",
+     "name": "spectral_type",
+     "spec": "datatype spectral_type =\n    SpecFreq | SpecWave | SpecAwav | SpecVrad | SpecVopt | SpecZopt | SpecVelo | SpecBeta",
+     "doc": "FITS WCS Paper III spectral coordinate types and non-linear algorithm codes.\n\n",
+     "page": "sig/WCS.md#type-spectral_type"
+    },
+    {
+     "kind": "type",
+     "name": "sip_distortion",
+     "spec": "type sip_distortion = {\n  aOrder : int,\n  bOrder : int,\n  aCoeffs : (int * int * real) list,\n  bCoeffs : (int * int * real) list,\n  apOrder : int option,\n  bpOrder : int option,\n  apCoeffs : (int * int * real) list,\n  bpCoeffs : (int * int * real) list\n}",
+     "doc": "Spitzer SIP polynomial distortion coefficients (`A_p_q`, `B_p_q` and optional analytical inverse `AP_p_q`, `BP_p_q`).\n\n",
+     "page": "sig/WCS.md#type-sip_distortion"
+    },
+    {
+     "kind": "type",
+     "name": "tpv_distortion",
+     "spec": "type tpv_distortion = {\n  pv1 : (int * real) list,\n  pv2 : (int * real) list\n}",
+     "doc": "TPV / PV polynomial distortion coefficients (`PVi_m`).\n\n",
+     "page": "sig/WCS.md#type-tpv_distortion"
+    },
+    {
+     "kind": "datatype",
+     "name": "distortion",
+     "spec": "datatype distortion =\n    NoDistortion\n  | Sip of sip_distortion\n  | Tpv of tpv_distortion\n  | TabLookup of {\n      extName : string,\n      xGrid : real vector,\n      yGrid : real vector,\n      dxTable : real vector,\n      dyTable : real vector\n    }",
+     "doc": "Spatial non-linear distortion model attached to a celestial WCS pair.\n\n",
+     "page": "sig/WCS.md#type-distortion"
+    },
+    {
+     "kind": "datatype",
+     "name": "origin",
+     "spec": "datatype origin = ZeroBased | FitsOneBased",
+     "doc": "Pixel index origin convention (`FitsOneBased` matches FITS `CRPIX` starting at `1.0`; `ZeroBased` matches 0-indexed array coordinates).\n\n",
+     "page": "sig/WCS.md#type-origin"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Compiled immutable FITS WCS transformation object (supporting 1D..N-D mixed celestial, spectral, time, and linear axes).\n\n",
+     "page": "sig/WCS.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "fromFitsHeader",
+     "spec": "val fromFitsHeader : {\n  header : Fits.header,\n  alt : char option,\n  docOpt : Fits.document option\n} -> t",
+     "doc": "`fromFitsHeader {header, alt, docOpt}` parses a primary or alternating WCS from `header`.\n\nUses `alt = NONE` for primary or `SOME #\"A\"..#\"Z\"` for alternating WCS, and `docOpt` to resolve `-TAB` / `CPDIS` lookup BINTABLE extensions.\n\n",
+     "page": "sig/WCS.md#val-fromfitsheader"
+    },
+    {
+     "kind": "val",
+     "name": "toFitsHeader",
+     "spec": "val toFitsHeader : {wcs : t, alt : char option} -> Fits.header",
+     "doc": "`toFitsHeader {wcs, alt}` emits canonical FITS WCS keywords (`CTYPEi`, `CRPIXi`, `CRVALi`, `CDi_j`/`PCi_j`, `PVi_m`, `SIP`, `RADESYS`, `EQUINOX`).\n\n",
+     "page": "sig/WCS.md#val-tofitsheader"
+    },
+    {
+     "kind": "val",
+     "name": "makeCelestialTan",
+     "spec": "val makeCelestialTan : {\n  frame : AstroFrame.frame,\n  crpix : real * real,\n  crvalDeg : real * real,\n  cdMatrix : (real * real) * (real * real),\n  distortion : distortion\n} -> t",
+     "doc": "`makeCelestialTan spec` constructs a standard 2D tangent-plane (`TAN`) celestial WCS directly in SML.\n\n",
+     "page": "sig/WCS.md#val-makecelestialtan"
+    },
+    {
+     "kind": "val",
+     "name": "naxis",
+     "spec": "val naxis : t -> int",
+     "doc": "`naxis w` returns the number of pixel/world axes in `w`.\n\n",
+     "page": "sig/WCS.md#val-naxis"
+    },
+    {
+     "kind": "val",
+     "name": "celestialProjection",
+     "spec": "val celestialProjection : t -> projection option",
+     "doc": "`celestialProjection w` returns the spherical projection of the celestial axis pair, if present.\n\n",
+     "page": "sig/WCS.md#val-celestialprojection"
+    },
+    {
+     "kind": "val",
+     "name": "celestialFrame",
+     "spec": "val celestialFrame : t -> AstroFrame.frame option",
+     "doc": "`celestialFrame w` returns the `AstroFrame.frame` of the celestial axis pair (`ICRS`, `FK5`, `Galactic`, `Ecliptic`, etc.).\n\n",
+     "page": "sig/WCS.md#val-celestialframe"
+    },
+    {
+     "kind": "val",
+     "name": "spectralType",
+     "spec": "val spectralType : t -> spectral_type option",
+     "doc": "`spectralType w` returns the spectral axis type of `w`, if present.\n\n",
+     "page": "sig/WCS.md#val-spectraltype"
+    },
+    {
+     "kind": "val",
+     "name": "timeScale",
+     "spec": "val timeScale : t -> AstroTime.scale option",
+     "doc": "`timeScale w` returns the Paper IV time axis scale of `w`, if present.\n\n",
+     "page": "sig/WCS.md#val-timescale"
+    },
+    {
+     "kind": "val",
+     "name": "pixelScaleArcsec",
+     "spec": "val pixelScaleArcsec : t -> real * real",
+     "doc": "`pixelScaleArcsec w` computes local pixel scales `(scaleX, scaleY)` in arcseconds/pixel at `CRPIX`.\n\n",
+     "page": "sig/WCS.md#val-pixelscalearcsec"
+    },
+    {
+     "kind": "val",
+     "name": "cdMatrix2d",
+     "spec": "val cdMatrix2d : t -> (real * real) * (real * real)",
+     "doc": "`cdMatrix2d w` returns the effective 2x2 CD matrix `((cd1_1, cd1_2), (cd2_1, cd2_2))` in deg/pixel.\n\n",
+     "page": "sig/WCS.md#val-cdmatrix2d"
+    },
+    {
+     "kind": "val",
+     "name": "pixToWorld",
+     "spec": "val pixToWorld : origin -> t -> real vector -> real vector",
+     "doc": "`pixToWorld origin w pix` transforms N-D pixel coordinates `pix` to N-D world coordinates (degrees for celestial axes, SI for spectral, JD/s for time).\n\n",
+     "page": "sig/WCS.md#val-pixtoworld"
+    },
+    {
+     "kind": "val",
+     "name": "worldToPix",
+     "spec": "val worldToPix : origin -> t -> real vector -> real vector",
+     "doc": "`worldToPix origin w world` inverts N-D world coordinates back to N-D pixel coordinates.\n\n",
+     "page": "sig/WCS.md#val-worldtopix"
+    },
+    {
+     "kind": "val",
+     "name": "pixToSky",
+     "spec": "val pixToSky : origin -> t -> real * real -> AstroFrame.sky_coord",
+     "doc": "`pixToSky origin w (x, y)` maps 2D pixel `(x, y)` directly to a tagged `AstroFrame.sky_coord`.\n\n",
+     "page": "sig/WCS.md#val-pixtosky"
+    },
+    {
+     "kind": "val",
+     "name": "skyToPix",
+     "spec": "val skyToPix : origin -> AstroFrame.obs_context -> t -> AstroFrame.sky_coord -> real * real",
+     "doc": "`skyToPix origin obsCtx w coord` transforms `coord` into `w`'s celestial frame (if needed) and projects to 2D pixel `(x, y)`.\n\n",
+     "page": "sig/WCS.md#val-skytopix"
+    },
+    {
+     "kind": "val",
+     "name": "pixToTime",
+     "spec": "val pixToTime : origin -> t -> real -> AstroTime.t",
+     "doc": "`pixToTime origin w p` maps a 1D time-axis pixel coordinate directly to an `AstroTime.t`.\n\n",
+     "page": "sig/WCS.md#val-pixtotime"
+    },
+    {
+     "kind": "val",
+     "name": "calcFootprint",
+     "spec": "val calcFootprint : t -> {width : int, height : int} -> AstroFrame.sky_coord list",
+     "doc": "`calcFootprint w {width, height}` returns the 4 sky corner coordinates `[BL, TL, TR, BR]` of an image of size `(width, height)`.\n\n",
+     "page": "sig/WCS.md#val-calcfootprint"
+    },
+    {
+     "kind": "val",
+     "name": "projectNative",
+     "spec": "val projectNative : projection * (int * real) list -> real * real -> real * real",
+     "doc": "`projectNative (proj, pvParams) (phiRad, thetaRad)` evaluates Paper II native spherical `(phi, theta)` \\-\\> projection plane `(xDeg, yDeg)`.\n\n",
+     "page": "sig/WCS.md#val-projectnative"
+    },
+    {
+     "kind": "val",
+     "name": "deprojectNative",
+     "spec": "val deprojectNative : projection * (int * real) list -> real * real -> real * real",
+     "doc": "`deprojectNative (proj, pvParams) (xDeg, yDeg)` evaluates Paper II inverse `(xDeg, yDeg)` \\-\\> native spherical `(phiRad, thetaRad)`.\n\n",
+     "page": "sig/WCS.md#val-deprojectnative"
+    },
+    {
+     "kind": "val",
+     "name": "fitTanSip",
+     "spec": "val fitTanSip : {\n  frame : AstroFrame.frame,\n  pairs : ((real * real) * AstroFrame.sky_coord) vector,\n  sipOrder : int option,\n  crpixOpt : (real * real) option\n} -> {\n  wcs : t,\n  rmsArcsec : real,\n  maxResidArcsec : real\n}",
+     "doc": "`fitTanSip {frame, pairs, sipOrder, crpixOpt}` fits a `TAN` (and optional `SIP` polynomial of degree `sipOrder >= 2`) WCS to matched `(pixel, sky)` tie points.\n\n",
+     "page": "sig/WCS.md#val-fittansip"
+    }
+   ]
   }
  },
  "structures": {
   "AstroConst": "ASTRO_CONST",
-  "AstroError": "ASTRO_ERROR"
+  "AstroCosmo": "ASTRO_COSMO",
+  "AstroEphem": "ASTRO_EPHEM",
+  "AstroError": "ASTRO_ERROR",
+  "AstroFrame": "ASTRO_FRAME",
+  "AstroMoc": "ASTRO_MOC",
+  "AstroOrbit": "ASTRO_ORBIT",
+  "AstroPhot": "ASTRO_PHOT",
+  "AstroSolve": "ASTRO_SOLVE",
+  "AstroSpec": "ASTRO_SPEC",
+  "AstroTime": "ASTRO_TIME",
+  "AstroVo": "ASTRO_VO",
+  "Fits": "FITS",
+  "FitsArray": "FITS_ARRAY",
+  "FitsStream": "FITS_STREAM",
+  "FitsTable": "FITS_TABLE",
+  "Healpix": "HEALPIX",
+  "Wcs": "WCS"
  }
 }

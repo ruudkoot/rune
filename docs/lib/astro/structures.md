@@ -15,7 +15,24 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`AstroConst`](str/AstroConst.md) | :> | [`ASTRO_CONST`](sig/ASTRO_CONST.md) |  |  | [lib/astro/astro\_const.sml](../../../lib/astro/astro_const.sml) |
+| [`AstroCosmo`](str/AstroCosmo.md) | :> | [`ASTRO_COSMO`](sig/ASTRO_COSMO.md) |  |  | [lib/astro/astro\_cosmo.sml](../../../lib/astro/astro_cosmo.sml) |
+| [`AstroEphem`](str/AstroEphem.md) | :> | [`ASTRO_EPHEM`](sig/ASTRO_EPHEM.md) |  |  | [lib/astro/astro\_ephem.sml](../../../lib/astro/astro_ephem.sml) |
 | [`AstroError`](str/AstroError.md) | :> | [`ASTRO_ERROR`](sig/ASTRO_ERROR.md) |  |  | [lib/astro/astro\_error.sml](../../../lib/astro/astro_error.sml) |
+| [`AstroFrame`](str/AstroFrame.md) | :> | [`ASTRO_FRAME`](sig/ASTRO_FRAME.md) |  |  | [lib/astro/astro\_frame.sml](../../../lib/astro/astro_frame.sml) |
+| [`AstroMoc`](str/AstroMoc.md) | :> | [`ASTRO_MOC`](sig/ASTRO_MOC.md) |  |  | [lib/astro/astro\_moc.sml](../../../lib/astro/astro_moc.sml) |
+| [`AstroOrbit`](str/AstroOrbit.md) | :> | [`ASTRO_ORBIT`](sig/ASTRO_ORBIT.md) |  |  | [lib/astro/astro\_orbit.sml](../../../lib/astro/astro_orbit.sml) |
+| [`AstroPhot`](str/AstroPhot.md) | :> | [`ASTRO_PHOT`](sig/ASTRO_PHOT.md) |  |  | [lib/astro/astro\_phot.sml](../../../lib/astro/astro_phot.sml) |
+| [`AstroSolve`](str/AstroSolve.md) | :> | [`ASTRO_SOLVE`](sig/ASTRO_SOLVE.md) |  |  | [lib/astro/astro\_solve.sml](../../../lib/astro/astro_solve.sml) |
+| [`AstroSpec`](str/AstroSpec.md) | :> | [`ASTRO_SPEC`](sig/ASTRO_SPEC.md) |  |  | [lib/astro/astro\_spec.sml](../../../lib/astro/astro_spec.sml) |
+| [`AstroTime`](str/AstroTime.md) | :> | [`ASTRO_TIME`](sig/ASTRO_TIME.md) |  |  | [lib/astro/astro\_time.sml](../../../lib/astro/astro_time.sml) |
+| [`AstroVo`](str/AstroVo.md) | :> | [`ASTRO_VO`](sig/ASTRO_VO.md) |  |  | [lib/astro/astro\_vo.sml](../../../lib/astro/astro_vo.sml) |
+| [`Fits`](str/Fits.md) | :> | [`FITS`](sig/FITS.md) |  |  | [lib/astro/fits.sml](../../../lib/astro/fits.sml) |
+| [`FitsArray`](str/FitsArray.md) | :> | [`FITS_ARRAY`](sig/FITS_ARRAY.md) |  |  | [lib/astro/fits\_array.sml](../../../lib/astro/fits_array.sml) |
+| [`FitsArray.Buffer`](str/FitsArray.Buffer.md) | *in* | [`FITS_ARRAY`](sig/FITS_ARRAY.md) |  |  | [lib/astro/fits\_array.sml](../../../lib/astro/fits_array.sml) |
+| [`FitsStream`](str/FitsStream.md) | :> | [`FITS_STREAM`](sig/FITS_STREAM.md) |  |  | [lib/astro/fits\_stream.sml](../../../lib/astro/fits_stream.sml) |
+| [`FitsTable`](str/FitsTable.md) | :> | [`FITS_TABLE`](sig/FITS_TABLE.md) |  |  | [lib/astro/fits\_table.sml](../../../lib/astro/fits_table.sml) |
+| [`Healpix`](str/Healpix.md) | :> | [`HEALPIX`](sig/HEALPIX.md) |  |  | [lib/astro/healpix.sml](../../../lib/astro/healpix.sml) |
+| [`Wcs`](str/Wcs.md) | :> | [`WCS`](sig/WCS.md) |  |  | [lib/astro/wcs.sml](../../../lib/astro/wcs.sml) |
 
 ---
 

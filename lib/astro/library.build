@@ -1,11 +1,65 @@
 (* Pure Standard ML '97 astronomy, astrophysics, FITS 4.0, WCS, IAU time/frames,
    VSOP87/ELP2000/SPICE/DE ephemerides, SGP4 orbits, HEALPix/SHT/MOC, cosmology,
    VOTable, aperture/PSF photometry, and blind plate solving (docs/plans/lib/astro.md). *)
+requires binary collections unicode io compress checksum pretty json xml calendar math random end
 exports (signature ASTRO_ERROR, structure AstroError,
-         signature ASTRO_CONST, structure AstroConst)
+         signature ASTRO_CONST, structure AstroConst,
+         signature ASTRO_TIME, structure AstroTime,
+         signature ASTRO_FRAME, structure AstroFrame,
+         signature ASTRO_EPHEM, structure AstroEphem,
+         signature ASTRO_ORBIT, structure AstroOrbit,
+         signature FITS_ARRAY, structure FitsArray,
+         signature FITS_TABLE, structure FitsTable,
+         signature FITS, structure Fits,
+         signature FITS_STREAM, structure FitsStream,
+         signature WCS, structure Wcs,
+         signature HEALPIX, structure Healpix,
+         signature ASTRO_MOC, structure AstroMoc,
+         signature ASTRO_COSMO, structure AstroCosmo,
+         signature ASTRO_SPEC, structure AstroSpec,
+         signature ASTRO_VO, structure AstroVo,
+         signature ASTRO_PHOT, structure AstroPhot,
+         signature ASTRO_SOLVE, structure AstroSolve)
 annotate "demand" in
   astro_error_sig.sml
   astro_error.sml
   astro_const_sig.sml
   astro_const.sml
+  astro_time_sig.sml
+  astro_time.sml
+  astro_iau2000a_data.sml
+  astro_frame_sig.sml
+  astro_frame.sml
+  astro_vsop87_data.sml
+  astro_elp2000_data.sml
+  astro_ephem_sig.sml
+  astro_ephem.sml
+  astro_orbit_sig.sml
+  astro_orbit.sml
+  fits_array_sig.sml
+  fits_array.sml
+  fits_table_sig.sml
+  fits_table.sml
+  fits_sig.sml
+  fits_tile.sml
+  fits.sml
+  fits_stream_sig.sml
+  fits_stream.sml
+  wcs_sig.sml
+  wcs.sml
+  healpix_sig.sml
+  astro_fft.sml
+  healpix.sml
+  astro_moc_sig.sml
+  astro_moc.sml
+  astro_cosmo_sig.sml
+  astro_cosmo.sml
+  astro_spec_sig.sml
+  astro_spec.sml
+  astro_vo_sig.sml
+  astro_vo.sml
+  astro_phot_sig.sml
+  astro_phot.sml
+  astro_solve_sig.sml
+  astro_solve.sml
 end

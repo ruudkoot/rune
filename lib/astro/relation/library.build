@@ -1,0 +1,8 @@
+(* Relational DataFrame bridge between lib/astro catalogs and lib/relation
+   (docs/plans/lib/astro.md). *)
+requires collections calendar relation astro end
+exports (signature ASTRO_REL, structure AstroRel)
+annotate "demand" in
+  astro_rel_sig.sml
+  astro_rel.sml
+end

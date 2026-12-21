@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+ASTRO_IMAGE	signature			required	declared	lib/astro/plot/astro_image_sig.sml
+ASTRO_PLOT	signature			required	declared	lib/astro/plot/astro_plot_sig.sml
+AstroImage	structure	ASTRO_IMAGE		required	claimed	lib/astro/plot/astro_image.sml
+AstroPlot	structure	ASTRO_PLOT		required	claimed	lib/astro/plot/astro_plot.sml

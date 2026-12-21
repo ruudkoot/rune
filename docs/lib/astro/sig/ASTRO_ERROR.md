@@ -157,13 +157,13 @@ Bounded DoS limits enforced before bulk allocation across all parsers and solver
 | <a name="fld-limits.maxheadercards"></a>`maxHeaderCards` | `int` | Maximum 80-byte FITS header cards per HDU (`default: 65536`). |
 | <a name="fld-limits.maxhdus"></a>`maxHdus` | `int` | Maximum HDUs inspected or loaded per FITS file (`default: 4096`). |
 | <a name="fld-limits.maxaxes"></a>`maxAxes` | `int` | Maximum FITS array rank `NAXIS` (`default: 16`). |
-| <a name="fld-limits.maxelements"></a>`maxElements` | `IntInf.int` | Maximum array elements materialized in one `FitsArray.t` (`default: 67108864`). |
+| <a name="fld-limits.maxelements"></a>`maxElements` | `IntInf.int` | Maximum array elements materialized in one [`FitsArray.t`](../sig/FITS_ARRAY.md#type-t) (`default: 67108864`). |
 | <a name="fld-limits.maxheapbytes"></a>`maxHeapBytes` | `IntInf.int` | Maximum FITS `BINTABLE` VLA heap bytes (`default: 128 MiB`). |
 | <a name="fld-limits.maxtilebytes"></a>`maxTileBytes` | `int` | Maximum uncompressed single FITS tile byte size (`default: 32 MiB`). |
-| <a name="fld-limits.maxtablerows"></a>`maxTableRows` | `int` | Maximum rows materialized in one `FitsTable.t` or VOTable (`default: 2000000`). |
+| <a name="fld-limits.maxtablerows"></a>`maxTableRows` | `int` | Maximum rows materialized in one [`FitsTable.t`](../sig/FITS_TABLE.md#type-t) or VOTable (`default: 2000000`). |
 | <a name="fld-limits.maxtablecols"></a>`maxTableCols` | `int` | Maximum columns in one FITS or VOTable (`default: 2048`). |
 | <a name="fld-limits.maxspksegments"></a>`maxSpkSegments` | `int` | Maximum SPK/DAF segments indexed per kernel (`default: 16384`). |
-| <a name="fld-limits.maxmocranges"></a>`maxMocRanges` | `int` | Maximum disjoint intervals in one `AstroMoc` (`default: 2000000`). |
+| <a name="fld-limits.maxmocranges"></a>`maxMocRanges` | `int` | Maximum disjoint intervals in one [`AstroMoc`](../str/AstroMoc.md) (`default: 2000000`). |
 | <a name="fld-limits.maxsources"></a>`maxSources` | `int` | Maximum detected sources or plate-solve catalog stars (`default: 500000`). |
 | <a name="fld-limits.maxxmldepth"></a>`maxXmlDepth` | `int` | Maximum nesting depth for VOTable / OMM XML parsing (`default: 128`). |
 

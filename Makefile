@@ -365,8 +365,8 @@ all: vm boot runedoc runeopt runeffi basis-cache
 # file: every compile derives it from the library's build file and its
 # sources, and keeps it in its store (LibraryIndex; docs/build.md).
 # the libraries of docs/plans/repl.md (The libraries)
-REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt color geom2d geom3d math css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot graphviz finance logic rational realinf tensor tensor/io bdd simplex fd graph dot dot/viz graphio graphio/viz sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html astro
-DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval dot/viz graphio/viz tensor/io
+REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt color geom2d geom3d math css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot graphviz finance logic rational realinf tensor tensor/io bdd simplex fd graph dot dot/viz graphio graphio/viz sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html astro astro/plot astro/relation
+DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval dot/viz graphio/viz tensor/io astro/plot astro/relation
 DOC_LIBS := $(filter-out $(DOCS_DEDICATED_LIBS),$(REPL_LIBS)) compiler
 ARTIFACT_LIBS := viz plot graphviz
 
@@ -2002,6 +2002,8 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_DOT_VIZ) --check
 	$(RUNEDOC) $(DOCS_GRAPHIO_VIZ) --check
 	$(RUNEDOC) $(DOCS_TENSOR_IO) --check
+	$(RUNEDOC) $(DOCS_ASTRO_PLOT) --check
+	$(RUNEDOC) $(DOCS_ASTRO_RELATION) --check
 	$(foreach l,$(DOC_LIBS),$(RUNEDOC) $(call docs_lib,$(l)) $(if $(and $(filter $(l),$(ARTIFACT_LIBS)),$(wildcard docs/lib/$(l)/artifacts.tsv)),--artifacts-dir docs/lib/$(l),) --check &&) true
 	$(RUNEDOC) $(DOCS_OVERVIEW) --check
 	$(RUNEDOC) --palette docs/lib/palette --check
@@ -2091,6 +2093,12 @@ DOCS_GRAPHIO_VIZ := --lib lib --library graphio/viz --out docs/lib/graphio-viz -
 DOCS_TENSOR_IO := --lib lib --library tensor/io --out docs/lib/tensor-io --basis-docs ../basis \
                   --library-docs binary ../binary --library-docs io ../io --library-docs zip ../zip --library-docs json ../json --library-docs image ../image --library-docs audio ../audio --library-docs relation ../relation --library-docs realinf ../realinf --library-docs tensor ../tensor \
                   --conventions ../conventions.md
+DOCS_ASTRO_PLOT := --lib lib --library astro/plot --out docs/lib/astro-plot --basis-docs ../basis \
+                   --library-docs collections ../collections --library-docs color ../color --library-docs geom2d ../geom2d --library-docs image ../image --library-docs font ../font --library-docs draw ../draw --library-docs viz ../viz --library-docs plot ../plot --library-docs astro ../astro \
+                   --conventions ../conventions.md
+DOCS_ASTRO_RELATION := --lib lib --library astro/relation --out docs/lib/astro-relation --basis-docs ../basis \
+                       --library-docs collections ../collections --library-docs calendar ../calendar --library-docs relation ../relation --library-docs astro ../astro \
+                       --conventions ../conventions.md
 DOCS_WIN32_MODEL := --lib lib --library ffi/win32/model --out docs/lib/ffi/win32/model --basis-docs ../../../basis \
                     --library-docs ffi/win32/common ../common --library-docs unicode ../../../unicode \
                     --conventions ../../../conventions.md
@@ -2224,6 +2232,7 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter svg,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs uri ../uri --library-docs pretty ../pretty --library-docs compress ../compress --library-docs xml ../xml --library-docs xlink ../xlink --library-docs color ../color --library-docs geom2d ../geom2d --library-docs css ../css --library-docs io ../io) \
            $(if $(filter pdf,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs digest ../digest --library-docs compress ../compress --library-docs xml ../xml --library-docs color ../color --library-docs geom2d ../geom2d --library-docs icc ../icc --library-docs image ../image --library-docs jpeg ../jpeg --library-docs tiff ../tiff --library-docs opentype ../opentype --library-docs pretty ../pretty --library-docs io ../io) \
            $(if $(filter calendar,$(1)),--library-docs collections ../collections --library-docs binary ../binary --library-docs rational ../rational --library-docs unicode ../unicode --library-docs io ../io) \
+           $(if $(filter astro,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs io ../io --library-docs compress ../compress --library-docs checksum ../checksum --library-docs pretty ../pretty --library-docs json ../json --library-docs xml ../xml --library-docs calendar ../calendar --library-docs math ../math --library-docs random ../random) \
            $(if $(filter viz,$(1)),--library-docs collections ../collections --library-docs color ../color --library-docs geom2d ../geom2d --library-docs font ../font --library-docs image ../image --library-docs draw ../draw) \
            $(if $(filter plot,$(1)),--library-docs collections ../collections --library-docs random ../random --library-docs color ../color --library-docs geom2d ../geom2d --library-docs geom3d ../geom3d --library-docs math ../math --library-docs font ../font --library-docs image ../image --library-docs draw ../draw --library-docs viz ../viz --library-docs calendar ../calendar) \
            $(if $(filter graphviz,$(1)),--library-docs collections ../collections --library-docs random ../random --library-docs color ../color --library-docs geom2d ../geom2d --library-docs geom3d ../geom3d --library-docs math ../math --library-docs font ../font --library-docs image ../image --library-docs draw ../draw --library-docs viz ../viz --library-docs graph ../graph) \
@@ -2402,7 +2411,9 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page sdl \
 	--library-page ffi/win32/sdldriver \
 	--library-page ffi/win32/native \
-	--library-page astro
+	--library-page astro \
+	--library-page astro/plot astro-plot \
+	--library-page astro/relation astro-relation
 
 docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_BASIS)
@@ -2449,6 +2460,8 @@ docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_DOT_VIZ)
 	$(RUNEDOC) $(DOCS_GRAPHIO_VIZ)
 	$(RUNEDOC) $(DOCS_TENSOR_IO)
+	$(RUNEDOC) $(DOCS_ASTRO_PLOT)
+	$(RUNEDOC) $(DOCS_ASTRO_RELATION)
 	$(foreach l,$(filter-out $(ARTIFACT_LIBS),$(DOC_LIBS)),$(RUNEDOC) $(call docs_lib,$(l)) &&) true
 	$(foreach l,$(ARTIFACT_LIBS),$(call docs_with_artifacts,$(l)) &&) true
 	$(RUNEDOC) $(DOCS_OVERVIEW)
