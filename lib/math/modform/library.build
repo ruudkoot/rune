@@ -1,10 +1,12 @@
 (* Classical modular forms of integer and half-integral weight on Gamma_0(N)
-   and Gamma_1(N) with Nebentypus: dimensions, Sturm bounds, trace formula,
-   space bases, eigenform splitting, Hecke operators, Atkin-Lehner involutions,
-   cusps, and built-in constructors (docs/plans/math/pari.md, M26). *)
-requires rational math/algebra math/nt math/poly math/linalg math/realinf math/nf math/curve end
-exports (signature MOD_FORM, structure ModForm)
+   and Gamma_1(N) with Nebentypus, plus Manin/Farey modular symbols and
+   Pollack-Stevens overconvergent p-adic modular symbols (docs/plans/math/pari.md,
+   M26-M28). *)
+requires rational math/algebra math/nt math/poly math/padic math/linalg math/realinf math/nf math/curve end
+exports (signature MOD_FORM, structure ModForm, signature MOD_SYM, structure ModSym)
 annotate "demand" in
   mod_form_sig.sml
   mod_form.sml
+  mod_sym_sig.sml
+  mod_sym.sml
 end

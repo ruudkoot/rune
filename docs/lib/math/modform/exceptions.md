@@ -1,6 +1,6 @@
 # Exceptions and who raises them
 
-[Modular Forms](README.md)
+[Modular Forms and Modular Symbols](README.md)
 
 From the **Raises** paragraphs of the documented entries.
 

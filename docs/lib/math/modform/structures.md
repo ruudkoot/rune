@@ -1,6 +1,6 @@
 # Structures and what they implement
 
-[Modular Forms](README.md)
+[Modular Forms and Modular Symbols](README.md)
 
 Every public structure of the library, with the signature it says it implements. Each has a page of
 its own, which shows its members with the types it gives them; the signature's page says what they
@@ -15,6 +15,7 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`ModForm`](str/ModForm.md) | :> | [`MOD_FORM`](sig/MOD_FORM.md) |  |  | [lib/math/modform/mod\_form.sml](../../../../lib/math/modform/mod_form.sml) |
+| [`ModSym`](str/ModSym.md) | :> | [`MOD_SYM`](sig/MOD_SYM.md) |  |  | [lib/math/modform/mod\_sym.sml](../../../../lib/math/modform/mod_sym.sml) |
 
 ---
 

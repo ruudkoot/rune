@@ -1,12 +1,12 @@
 # signature MOD_FORM
 
-[Modular Forms](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MOD_FORM**
+[Modular Forms and Modular Symbols](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **MOD_FORM**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 53 of 53 entries documented |
+| Documentation | 74 of 74 entries documented |
 | Tests | not listed |
 | Source | [lib/math/modform/mod\_form\_sig.sml](../../../../../lib/math/modform/mod_form_sig.sml) |
 
@@ -24,18 +24,22 @@ structure ModForm :> MOD_FORM
 Classical modular forms of integer and half-integral weight on `Gamma_0(N)`
 and `Gamma_1(N)` with Nebentypus: trace formula, basis and newform
 eigenbasis decomposition, Hecke operators, Atkin-Lehner involutions, cusps,
-Fourier expansions, and built-in constructors.
+Petersson inner products, period polynomials, Rankin-Cohen brackets,
+Shimura/Kohnen lifts, and modular Galois representations.
 
 **Equivalents** PARI/GP `mfinit`, `mfspace`, `mfdim`, `mfbasis`,
-`mfeigenbasis`, `mfsplit`, `mfhecke`, `mfheckemat`, `mfcoef`, `mfcoefs`,
-`mfDelta`, `mfEk`, `mfEH`, `mfTheta`, `mfeisenstein`, `mffromell`,
-`mffrometaquo`, `mffromqf`, `mfatkininit`, `mfatkin`,
+`mfeigenbasis`, `mfeigensearch`, `mfsplit`, `mfhecke`, `mfheckemat`,
+`mfcoef`, `mfcoefs`, `mfDelta`, `mfEk`, `mfEH`, `mfTheta`, `mfeisenstein`,
+`mffromell`, `mffrometaquo`, `mffromqf`, `mfatkininit`, `mfatkin`,
 `mfatkineigenvalues`, `mfcusps`, `mfnumcusps`, `mfcuspval`, `mfcuspwidth`,
-`mfcuspisregular`, `mfcosets`, `mftocoset`, `mfconductor`, `mfderiv`,
-`mfmul`, `mfdiv`, `mfpow`, `mflinear`, `mfshift`, `mfbd`, `mftonew`,
-`mftwist`, `mftraceform`, `mfsturm`, `mftobasis`, `mfembed`, `mffields`,
-`mfparams`, `mfdescribe`, `mfisCM`, `mfisequal`, `mfisetaquo`;
-SageMath `ModularForms`.
+`mfcuspisregular`, `mfcosets`, `mftocoset`, `mfconductor`, `mfeval`,
+`mfperiodpol`, `mfperiodpolbasis`, `mfpetersson`, `mfderiv`, `mfderivE2`,
+`mfbracket`, `mfmul`, `mfdiv`, `mfpow`, `mflinear`, `mfshift`, `mfbd`,
+`mftonew`, `mftwist`, `mfshimura`, `mfkohnenbasis`, `mfkohnenbijection`,
+`mfkohneneigenbasis`, `mfgaloisprojrep`, `mfgaloistype`, `mftraceform`,
+`mfsturm`, `mfsymbol`, `mfsymboleval`, `mftaylor`, `mftobasis`, `mfembed`,
+`mffields`, `mfparams`, `mfdescribe`, `mfisCM`, `mfisequal`, `mfisetaquo`,
+`mfmanin`, `mfslashexpansion`, `mfsearch`, `lfunmf`; SageMath `ModularForms`.
 
 ## Contents
 
@@ -43,7 +47,7 @@ SageMath `ModularForms`.
 [Spaces, dimensions, bases, and eigenforms](#spaces-dimensions-bases-and-eigenforms) &middot;
 [Built-in modular forms and constructors](#built-in-modular-forms-and-constructors) &middot;
 [Fourier expansions, Hecke, Atkin-Lehner, cusps, and operations](#fourier-expansions-hecke-atkin-lehner-cusps-and-operations) &middot;
-[Predicates](#predicates)
+[Analytic evaluation, Petersson, Shimura/Kohnen, Galois reps, and search](#analytic-evaluation-petersson-shimurakohnen-galois-reps-and-search)
 
 ## Interface
 
@@ -60,6 +64,7 @@ sig
   type <a href="#type-space">space</a>
   type <a href="#type-form">form</a>
   type <a href="#type-atkin_data">atkin_data</a>
+  type <a href="#type-mf_symbol">mf_symbol</a>
   type <a href="#type-params">params</a> = {
     <a href="#fld-params.level">level</a> : int,
     <a href="#fld-params.weight">weight</a> : Rational.t,
@@ -108,11 +113,31 @@ sig
   val <a href="#val-shift">shift</a> : form * int -&gt; form
   val <a href="#val-bd">bd</a> : form * int -&gt; form
   val <a href="#val-deriv">deriv</a> : form * int -&gt; form
+  val <a href="#val-derive2">derivE2</a> : form * int -&gt; form
+  val <a href="#val-bracket">bracket</a> : form * form * int -&gt; form
   val <a href="#val-tonew">toNew</a> : space * form -&gt; (int * form) list
   val <a href="#val-twist">twist</a> : form * IntInf.int -&gt; form
+  val <a href="#val-eval">eval</a> : int -&gt; space * form * ComplexBall.t -&gt; ComplexBall.t
+  val <a href="#val-slashexpansion">slashExpansion</a> : space * form * Qfb.sl2 * int -&gt; ComplexBall.t vector
+  val <a href="#val-symbol">symbol</a> : space * form -&gt; mf_symbol
+  val <a href="#val-symboleval">symbolEval</a> : int -&gt; mf_symbol * Rational.t option * Rational.t option -&gt; ComplexBall.t
+  val <a href="#val-periodpol">periodPol</a> : int -&gt; mf_symbol * int option -&gt; ComplexBall.t PolyCtx.poly
+  val <a href="#val-periodpolbasis">periodPolBasis</a> : int * int option -&gt; RatPoly.t list
+  val <a href="#val-petersson">petersson</a> : int -&gt; mf_symbol * mf_symbol -&gt; ComplexBall.t
+  val <a href="#val-manin">manin</a> : int -&gt; mf_symbol -&gt; ComplexBall.t * ComplexBall.t
+  val <a href="#val-taylor">taylor</a> : int -&gt; form * ComplexBall.t * int -&gt; ComplexBall.t vector
+  val <a href="#val-shimura">shimura</a> : space * form * IntInf.int -&gt; space * form
+  val <a href="#val-kohnenbasis">kohnenBasis</a> : space -&gt; form list
+  val <a href="#val-kohneneigenbasis">kohnenEigenBasis</a> : space * form list -&gt; form list
+  val <a href="#val-kohnenbijection">kohnenBijection</a> : space -&gt; RatMat.t
+  val <a href="#val-galoistype">galoisType</a> : space * form -&gt; string
+  val <a href="#val-galoisprojrep">galoisProjRep</a> : space * form -&gt; IntPoly.t
   val <a href="#val-iscm">isCm</a> : form -&gt; IntInf.int option
   val <a href="#val-isequal">isEqual</a> : form * form -&gt; bool
   val <a href="#val-isetaquo">isEtaQuo</a> : form -&gt; (int * int) list option
+  val <a href="#val-search">search</a> : params * int -&gt; form list
+  val <a href="#val-eigensearch">eigenSearch</a> : params * (int * IntInf.int) list -&gt; form list
+  val <a href="#val-lseriesspec">lSeriesSpec</a> : space * form -&gt; LSeries.spec
 end
 </pre>
 
@@ -164,6 +189,14 @@ type atkin_data
 ```
 
 Precomputed Atkin-Lehner `W_Q` operator data (`mfatkininit`).
+
+### <a name="type-mf_symbol"></a>`mf_symbol`
+
+```sml
+type mf_symbol
+```
+
+Precomputed modular symbol attached to a modular form (`mfsymbol`).
 
 ### <a name="type-params"></a>`params`
 
@@ -624,6 +657,26 @@ val deriv : form * int -> form
 
 **Equivalents** PARI/GP `mfderiv`.
 
+### <a name="val-derive2"></a>`derivE2`
+
+```sml
+val derivE2 : form * int -> form
+```
+
+`derivE2 (f, order)` applies the Serre derivative `partial_k = q d/dq - (k/12)*E_2` `order` times.
+
+**Equivalents** PARI/GP `mfderivE2`.
+
+### <a name="val-bracket"></a>`bracket`
+
+```sml
+val bracket : form * form * int -> form
+```
+
+`bracket (f1, f2, m)` computes the `m`\-th Rankin-Cohen bracket `[f1, f2]_m`.
+
+**Equivalents** PARI/GP `mfbracket`.
+
 ### <a name="val-tonew"></a>`toNew`
 
 ```sml
@@ -644,7 +697,157 @@ val twist : form * IntInf.int -> form
 
 **Equivalents** PARI/GP `mftwist`.
 
-## Predicates
+## Analytic evaluation, Petersson, Shimura/Kohnen, Galois reps, and search
+
+### <a name="val-eval"></a>`eval`
+
+```sml
+val eval : int -> space * form * ComplexBall.t -> ComplexBall.t
+```
+
+`eval prec (s, f, tau)` numerically evaluates `f(tau)` at `tau` in the upper half-plane.
+
+**Equivalents** PARI/GP `mfeval`.
+
+### <a name="val-slashexpansion"></a>`slashExpansion`
+
+```sml
+val slashExpansion : space * form * Qfb.sl2 * int -> ComplexBall.t vector
+```
+
+`slashExpansion (s, f, m, nTerms)` computes the Fourier expansion of `(f |_k m)(tau)` at cusp `m(oo)`.
+
+**Equivalents** PARI/GP `mfslashexpansion`.
+
+### <a name="val-symbol"></a>`symbol`
+
+```sml
+val symbol : space * form -> mf_symbol
+```
+
+`symbol (s, f)` attaches a modular symbol evaluator to cusp form `f`.
+
+**Equivalents** PARI/GP `mfsymbol`.
+
+### <a name="val-symboleval"></a>`symbolEval`
+
+```sml
+val symbolEval : int -> mf_symbol * Rational.t option * Rational.t option -> ComplexBall.t
+```
+
+`symbolEval prec (sym, cusp1, cusp2)` integrates `f` between cusps `cusp1` and `cusp2`.
+
+**Equivalents** PARI/GP `mfsymboleval`.
+
+### <a name="val-periodpol"></a>`periodPol`
+
+```sml
+val periodPol : int -> mf_symbol * int option -> ComplexBall.t PolyCtx.poly
+```
+
+`periodPol prec (sym, parityOpt)` computes the period polynomial of cusp form `f`.
+
+**Equivalents** PARI/GP `mfperiodpol`.
+
+### <a name="val-periodpolbasis"></a>`periodPolBasis`
+
+```sml
+val periodPolBasis : int * int option -> RatPoly.t list
+```
+
+`periodPolBasis (weight, parityOpt)` computes a basis of period polynomials for weight `weight` on `SL_2(Z)`.
+
+**Equivalents** PARI/GP `mfperiodpolbasis`.
+
+### <a name="val-petersson"></a>`petersson`
+
+```sml
+val petersson : int -> mf_symbol * mf_symbol -> ComplexBall.t
+```
+
+`petersson prec (sym1, sym2)` computes the Petersson inner product `<f1, f2>`.
+
+**Equivalents** PARI/GP `mfpetersson`.
+
+### <a name="val-manin"></a>`manin`
+
+```sml
+val manin : int -> mf_symbol -> ComplexBall.t * ComplexBall.t
+```
+
+`manin sym` computes the Manin period constants `(omega^+, omega^-)`.
+
+**Equivalents** PARI/GP `mfmanin`.
+
+### <a name="val-taylor"></a>`taylor`
+
+```sml
+val taylor : int -> form * ComplexBall.t * int -> ComplexBall.t vector
+```
+
+`taylor prec (f, tau0, order)` computes the Taylor expansion of `f` around `tau0` in the upper half-plane.
+
+**Equivalents** PARI/GP `mftaylor`.
+
+### <a name="val-shimura"></a>`shimura`
+
+```sml
+val shimura : space * form * IntInf.int -> space * form
+```
+
+`shimura (s, f, disc)` computes the Shimura lift of half-integral weight form `f` at squarefree `disc`.
+
+**Equivalents** PARI/GP `mfshimura`.
+
+### <a name="val-kohnenbasis"></a>`kohnenBasis`
+
+```sml
+val kohnenBasis : space -> form list
+```
+
+`kohnenBasis s` computes a basis of the Kohnen plus-space `S_{k+1/2}^+(4N, chi)`.
+
+**Equivalents** PARI/GP `mfkohnenbasis`.
+
+### <a name="val-kohneneigenbasis"></a>`kohnenEigenBasis`
+
+```sml
+val kohnenEigenBasis : space * form list -> form list
+```
+
+`kohnenEigenBasis (s, plusBasis)` computes the Hecke eigenbasis of the Kohnen plus-space.
+
+**Equivalents** PARI/GP `mfkohneneigenbasis`.
+
+### <a name="val-kohnenbijection"></a>`kohnenBijection`
+
+```sml
+val kohnenBijection : space -> RatMat.t
+```
+
+`kohnenBijection s` computes the explicit Shimura-Shintani matrix isomorphism between Kohnen plus-space and `S_{2k}^{new}(N)`.
+
+**Equivalents** PARI/GP `mfkohnenbijection`.
+
+### <a name="val-galoistype"></a>`galoisType`
+
+```sml
+val galoisType : space * form -> string
+```
+
+`galoisType (s, f)` determines the projective image type (`D_n`, `A_4`, `S_4`, `A_5`) of a weight-1 eigenform `f`.
+
+**Equivalents** PARI/GP `mfgaloistype`.
+
+### <a name="val-galoisprojrep"></a>`galoisProjRep`
+
+```sml
+val galoisProjRep : space * form -> IntPoly.t
+```
+
+`galoisProjRep (s, f)` computes a defining polynomial of the projective Galois field of weight-1 form `f`.
+
+**Equivalents** PARI/GP `mfgaloisprojrep`.
 
 ### <a name="val-iscm"></a>`isCm`
 
@@ -675,6 +878,36 @@ val isEtaQuo : form -> (int * int) list option
 `isEtaQuo f` returns `SOME pairs` if `f` is an eta quotient, else `NONE`.
 
 **Equivalents** PARI/GP `mfisetaquo`.
+
+### <a name="val-search"></a>`search`
+
+```sml
+val search : params * int -> form list
+```
+
+`search (p, maxDim)` searches for newforms matching space parameters `p`.
+
+**Equivalents** PARI/GP `mfsearch`.
+
+### <a name="val-eigensearch"></a>`eigenSearch`
+
+```sml
+val eigenSearch : params * (int * IntInf.int) list -> form list
+```
+
+`eigenSearch (p, apConstraints)` searches for newforms matching prescribed Fourier coefficients `[(p_i, a_{p_i})]`.
+
+**Equivalents** PARI/GP `mfeigensearch`.
+
+### <a name="val-lseriesspec"></a>`lSeriesSpec`
+
+```sml
+val lSeriesSpec : space * form -> LSeries.spec
+```
+
+`lSeriesSpec (s, f)` builds the [`LSeries.spec`](../../realinf/sig/L_SERIES.md#type-spec) of `L(f, s)` for newform `f`.
+
+**Equivalents** PARI/GP `lfunmf`.
 
 ---
 

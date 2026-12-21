@@ -6,8 +6,9 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`MOD_FORM`](sig/MOD_FORM.md) | 53 | 53 | 100% | 48 | 48 |
-| **all** | 53 | 53 | 100% | 48 | 48 |
+| [`MOD_FORM`](sig/MOD_FORM.md) | 74 | 74 | 100% | 68 | 68 |
+| [`MOD_SYM`](sig/MOD_SYM.md) | 42 | 42 | 100% | 35 | 35 |
+| **all** | 116 | 116 | 100% | 103 | 103 |
 
 ## Members a signature describes
 
@@ -16,7 +17,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 53 members, of which 53 (100%) are described by a signature.
+2 structures have a page, with 116 members, of which 116 (100%) are described by a signature.
 
 ---
 

@@ -1,8 +1,10 @@
-# Modular Forms
+# Modular Forms and Modular Symbols
 
 Classical modular forms of integer and half-integral weight on `Gamma_0(N)`
-and `Gamma_1(N)` with Nebentypus in pure Standard ML '97 over Rune's GMP-backed
-`IntInf`, `lib/rational`, `lib/math/algebra`, `lib/math/nt`, `lib/math/poly`,
+and `Gamma_1(N)` with Nebentypus, Manin and Farey modular symbols on
+`Gamma_0(N)`, and Pollack-Stevens overconvergent `p`\-adic modular symbols in
+pure Standard ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`,
+`lib/math/algebra`, `lib/math/nt`, `lib/math/poly`, `lib/math/padic`,
 `lib/math/linalg`, `lib/math/realinf`, `lib/math/nf`, and `lib/math/curve`.
 
 \#\# Modules
@@ -16,14 +18,33 @@ and `Gamma_1(N)` with Nebentypus in pure Standard ML '97 over Rune's GMP-backed
   `fromQf`), Fourier `q`\-expansions (`coef`, `coefs`), Hecke operators
   (`hecke`, `heckeMat`), Atkin-Lehner involutions (`atkinInit`, `atkin`,
   `atkinEigenvalues`), cusps and cosets (`cusps`, `numCusps`, `cuspWidth`,
-  `cuspIsRegular`, `cuspVal`, `cosets`, `toCoset`), level and algebra
-  operations (`conductor`, `linear`, `mul`, `divF`, `pow`, `shift`, `bd`,
-  `deriv`, `toNew`, `twist`, `isCm`, `isEqual`, `isEtaQuo`).
+  `cuspIsRegular`, `cuspVal`, `cosets`, `toCoset`), analytic evaluation and
+  expansions (`eval`, `slashExpansion`, `taylor`), modular symbols, period
+  polynomials, Petersson inner products, and Manin periods (`symbol`,
+  `symbolEval`, `periodPol`, `periodPolBasis`, `petersson`, `manin`),
+  differential and Rankin-Cohen operators (`deriv`, `derivE2`, `bracket`),
+  Shimura lifts and Kohnen plus-spaces (`shimura`, `kohnenBasis`,
+  `kohnenEigenBasis`, `kohnenBijection`), weight-1 projective Galois
+  representations (`galoisType`, `galoisProjRep`), search and `L`\-functions
+  (`search`, `eigenSearch`, `lSeriesSpec`), and level and algebra operations
+  (`conductor`, `linear`, `mul`, `divF`, `pow`, `shift`, `bd`, `toNew`,
+  `twist`, `isCm`, `isEqual`, `isEtaQuo`).
+- [`ModSym`](str/ModSym.md) ([`MOD_SYM`](sig/MOD_SYM.md)): Modular symbol spaces and subspaces on `Gamma_0(N)`
+  (`init`, `getLevel`, `getWeight`, `getSign`, `dim`, `cuspidal`,
+  `eisenstein`, `newSpace`), Farey symbols and hyperbolic fundamental polygons
+  (`cosets`, `farey`, `polygon`, `pathGens`, `pathLog`), Hecke and
+  Atkin-Lehner operators, eigenform splitting, and integral lattices (`hecke`,
+  `atkinLehner`, `star`, `split`, `lattice`, `qExpansion`, `petersson`),
+  elliptic curve symbols and strong Weil curves (`fromEll`, `fromHecke`,
+  `fromCusp`, `eval`, `isSymbol`, `ellWeilCurve`), and Pollack-Stevens
+  overconvergent `p`\-adic modular symbols and `p`\-adic `L`\-functions
+  (`padicInit`, `toOms`, `omsEval`, `padicMoments`, `padicSeries`, `padicL`,
+  `ellPadicL`, `ellPadicLambdaMu`, `ellPadicBsd`).
 
 \#\# Quick start
 
 ```sml
-(* Load via `rune --library rational --library math/algebra --library math/nt --library math/poly --library math/linalg --library math/realinf --library math/nf --library math/curve --library math/modform` *)
+(* Load via `rune --library rational --library math/algebra --library math/nt --library math/poly --library math/padic --library math/linalg --library math/realinf --library math/nf --library math/curve --library math/modform` *)
 val g11 = ZnStar.init (IntInf.fromInt 11)
 val triv11 = ZnStar.conreyChar (g11, IntInf.fromInt 1)
 val p = {level = 11, weight = Rational.fromInt 2, nebentypus = (g11, triv11)}
@@ -31,6 +52,8 @@ val d = ModForm.dim (p, ModForm.NewCuspidal)  (* 1 *)
 val s = ModForm.init (p, ModForm.NewCuspidal)
 val eigs = ModForm.eigenBasis s
 val cs = ModForm.coefs (hd eigs, 7, NONE)     (* [0, 1, -2, -1, 2, 1, 2, -2] *)
+val ms = ModSym.init {level = 11, weight = 2, sign = 1}
+val dSym = ModSym.dim ms                      (* 2 *)
 ```
 
 [How to read these pages](../../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
@@ -39,7 +62,8 @@ val cs = ModForm.coefs (hd eigs, 7, NONE)     (* [0, 1, -2, -1, 2, 1, 2, -2] *)
 
 | Signature |  |
 | --- | --- |
-| [`MOD_FORM`](sig/MOD_FORM.md) | Classical modular forms of integer and half-integral weight on `Gamma_0(N)` and `Gamma_1(N)` with Nebentypus: trace formula, basis and newform eigenbasis decomposition, Hecke operators, Atkin-Lehner involutions, cusps, Fourier expansions, and built-in constructors. |
+| [`MOD_FORM`](sig/MOD_FORM.md) | Classical modular forms of integer and half-integral weight on `Gamma_0(N)` and `Gamma_1(N)` with Nebentypus: trace formula, basis and newform eigenbasis decomposition, Hecke operators, Atkin-Lehner involutions, cusps, Petersson inner products, period polynomials, Rankin-Cohen brackets, Shimura/Kohnen lifts, and modular Galois representations. |
+| [`MOD_SYM`](sig/MOD_SYM.md) | Modular symbols on `Gamma_0(N)` (Manin symbols, Farey symbols, Hecke and Atkin-Lehner operators, eigenform splitting, q-expansions, elliptic Weil curves) and Pollack-Stevens overconvergent p-adic modular symbols &amp; p-adic L-functions (`mspadic*`, `ellpadicL`, `ellpadicbsd`, `ellpadiclambdamu`). |
 
 ---
 

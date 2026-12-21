@@ -1,7 +1,7 @@
 {
  "signatures": {
   "MOD_FORM": {
-   "doc": "Classical modular forms of integer and half-integral weight on `Gamma_0(N)`\nand `Gamma_1(N)` with Nebentypus: trace formula, basis and newform\neigenbasis decomposition, Hecke operators, Atkin-Lehner involutions, cusps,\nFourier expansions, and built-in constructors.\n\n**Equivalents** PARI/GP `mfinit`, `mfspace`, `mfdim`, `mfbasis`,\n`mfeigenbasis`, `mfsplit`, `mfhecke`, `mfheckemat`, `mfcoef`, `mfcoefs`,\n`mfDelta`, `mfEk`, `mfEH`, `mfTheta`, `mfeisenstein`, `mffromell`,\n`mffrometaquo`, `mffromqf`, `mfatkininit`, `mfatkin`,\n`mfatkineigenvalues`, `mfcusps`, `mfnumcusps`, `mfcuspval`, `mfcuspwidth`,\n`mfcuspisregular`, `mfcosets`, `mftocoset`, `mfconductor`, `mfderiv`,\n`mfmul`, `mfdiv`, `mfpow`, `mflinear`, `mfshift`, `mfbd`, `mftonew`,\n`mftwist`, `mftraceform`, `mfsturm`, `mftobasis`, `mfembed`, `mffields`,\n`mfparams`, `mfdescribe`, `mfisCM`, `mfisequal`, `mfisetaquo`;\nSageMath `ModularForms`.\n\n",
+   "doc": "Classical modular forms of integer and half-integral weight on `Gamma_0(N)`\nand `Gamma_1(N)` with Nebentypus: trace formula, basis and newform\neigenbasis decomposition, Hecke operators, Atkin-Lehner involutions, cusps,\nPetersson inner products, period polynomials, Rankin-Cohen brackets,\nShimura/Kohnen lifts, and modular Galois representations.\n\n**Equivalents** PARI/GP `mfinit`, `mfspace`, `mfdim`, `mfbasis`,\n`mfeigenbasis`, `mfeigensearch`, `mfsplit`, `mfhecke`, `mfheckemat`,\n`mfcoef`, `mfcoefs`, `mfDelta`, `mfEk`, `mfEH`, `mfTheta`, `mfeisenstein`,\n`mffromell`, `mffrometaquo`, `mffromqf`, `mfatkininit`, `mfatkin`,\n`mfatkineigenvalues`, `mfcusps`, `mfnumcusps`, `mfcuspval`, `mfcuspwidth`,\n`mfcuspisregular`, `mfcosets`, `mftocoset`, `mfconductor`, `mfeval`,\n`mfperiodpol`, `mfperiodpolbasis`, `mfpetersson`, `mfderiv`, `mfderivE2`,\n`mfbracket`, `mfmul`, `mfdiv`, `mfpow`, `mflinear`, `mfshift`, `mfbd`,\n`mftonew`, `mftwist`, `mfshimura`, `mfkohnenbasis`, `mfkohnenbijection`,\n`mfkohneneigenbasis`, `mfgaloisprojrep`, `mfgaloistype`, `mftraceform`,\n`mfsturm`, `mfsymbol`, `mfsymboleval`, `mftaylor`, `mftobasis`, `mfembed`,\n`mffields`, `mfparams`, `mfdescribe`, `mfisCM`, `mfisequal`, `mfisetaquo`,\n`mfmanin`, `mfslashexpansion`, `mfsearch`, `lfunmf`; SageMath `ModularForms`.\n\n",
    "page": "sig/MOD_FORM.md",
    "members": [
     {
@@ -31,6 +31,13 @@
      "spec": "type atkin_data",
      "doc": "Precomputed Atkin-Lehner `W_Q` operator data (`mfatkininit`).\n\n",
      "page": "sig/MOD_FORM.md#type-atkin_data"
+    },
+    {
+     "kind": "type",
+     "name": "mf_symbol",
+     "spec": "type mf_symbol",
+     "doc": "Precomputed modular symbol attached to a modular form (`mfsymbol`).\n\n",
+     "page": "sig/MOD_FORM.md#type-mf_symbol"
     },
     {
      "kind": "type",
@@ -342,6 +349,20 @@
     },
     {
      "kind": "val",
+     "name": "derivE2",
+     "spec": "val derivE2 : form * int -> form",
+     "doc": "`derivE2 (f, order)` applies the Serre derivative `partial_k = q d/dq - (k/12)*E_2` `order` times.\n\n**Equivalents** PARI/GP `mfderivE2`.\n\n",
+     "page": "sig/MOD_FORM.md#val-derive2"
+    },
+    {
+     "kind": "val",
+     "name": "bracket",
+     "spec": "val bracket : form * form * int -> form",
+     "doc": "`bracket (f1, f2, m)` computes the `m`\\-th Rankin-Cohen bracket `[f1, f2]_m`.\n\n**Equivalents** PARI/GP `mfbracket`.\n\n",
+     "page": "sig/MOD_FORM.md#val-bracket"
+    },
+    {
+     "kind": "val",
      "name": "toNew",
      "spec": "val toNew : space * form -> (int * form) list",
      "doc": "`toNew (s, f)` expresses `f` as a sum of `B_d(g)` for newforms `g` of levels dividing `N`.\n\n**Equivalents** PARI/GP `mftonew`.\n\n",
@@ -353,6 +374,111 @@
      "spec": "val twist : form * IntInf.int -> form",
      "doc": "`twist (f, disc)` twists `f` by the Kronecker character `(disc / .)`.\n\n**Equivalents** PARI/GP `mftwist`.\n\n",
      "page": "sig/MOD_FORM.md#val-twist"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : int -> space * form * ComplexBall.t -> ComplexBall.t",
+     "doc": "`eval prec (s, f, tau)` numerically evaluates `f(tau)` at `tau` in the upper half-plane.\n\n**Equivalents** PARI/GP `mfeval`.\n\n",
+     "page": "sig/MOD_FORM.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "slashExpansion",
+     "spec": "val slashExpansion : space * form * Qfb.sl2 * int -> ComplexBall.t vector",
+     "doc": "`slashExpansion (s, f, m, nTerms)` computes the Fourier expansion of `(f |_k m)(tau)` at cusp `m(oo)`.\n\n**Equivalents** PARI/GP `mfslashexpansion`.\n\n",
+     "page": "sig/MOD_FORM.md#val-slashexpansion"
+    },
+    {
+     "kind": "val",
+     "name": "symbol",
+     "spec": "val symbol : space * form -> mf_symbol",
+     "doc": "`symbol (s, f)` attaches a modular symbol evaluator to cusp form `f`.\n\n**Equivalents** PARI/GP `mfsymbol`.\n\n",
+     "page": "sig/MOD_FORM.md#val-symbol"
+    },
+    {
+     "kind": "val",
+     "name": "symbolEval",
+     "spec": "val symbolEval : int -> mf_symbol * Rational.t option * Rational.t option -> ComplexBall.t",
+     "doc": "`symbolEval prec (sym, cusp1, cusp2)` integrates `f` between cusps `cusp1` and `cusp2`.\n\n**Equivalents** PARI/GP `mfsymboleval`.\n\n",
+     "page": "sig/MOD_FORM.md#val-symboleval"
+    },
+    {
+     "kind": "val",
+     "name": "periodPol",
+     "spec": "val periodPol : int -> mf_symbol * int option -> ComplexBall.t PolyCtx.poly",
+     "doc": "`periodPol prec (sym, parityOpt)` computes the period polynomial of cusp form `f`.\n\n**Equivalents** PARI/GP `mfperiodpol`.\n\n",
+     "page": "sig/MOD_FORM.md#val-periodpol"
+    },
+    {
+     "kind": "val",
+     "name": "periodPolBasis",
+     "spec": "val periodPolBasis : int * int option -> RatPoly.t list",
+     "doc": "`periodPolBasis (weight, parityOpt)` computes a basis of period polynomials for weight `weight` on `SL_2(Z)`.\n\n**Equivalents** PARI/GP `mfperiodpolbasis`.\n\n",
+     "page": "sig/MOD_FORM.md#val-periodpolbasis"
+    },
+    {
+     "kind": "val",
+     "name": "petersson",
+     "spec": "val petersson : int -> mf_symbol * mf_symbol -> ComplexBall.t",
+     "doc": "`petersson prec (sym1, sym2)` computes the Petersson inner product `<f1, f2>`.\n\n**Equivalents** PARI/GP `mfpetersson`.\n\n",
+     "page": "sig/MOD_FORM.md#val-petersson"
+    },
+    {
+     "kind": "val",
+     "name": "manin",
+     "spec": "val manin : int -> mf_symbol -> ComplexBall.t * ComplexBall.t",
+     "doc": "`manin sym` computes the Manin period constants `(omega^+, omega^-)`.\n\n**Equivalents** PARI/GP `mfmanin`.\n\n",
+     "page": "sig/MOD_FORM.md#val-manin"
+    },
+    {
+     "kind": "val",
+     "name": "taylor",
+     "spec": "val taylor : int -> form * ComplexBall.t * int -> ComplexBall.t vector",
+     "doc": "`taylor prec (f, tau0, order)` computes the Taylor expansion of `f` around `tau0` in the upper half-plane.\n\n**Equivalents** PARI/GP `mftaylor`.\n\n",
+     "page": "sig/MOD_FORM.md#val-taylor"
+    },
+    {
+     "kind": "val",
+     "name": "shimura",
+     "spec": "val shimura : space * form * IntInf.int -> space * form",
+     "doc": "`shimura (s, f, disc)` computes the Shimura lift of half-integral weight form `f` at squarefree `disc`.\n\n**Equivalents** PARI/GP `mfshimura`.\n\n",
+     "page": "sig/MOD_FORM.md#val-shimura"
+    },
+    {
+     "kind": "val",
+     "name": "kohnenBasis",
+     "spec": "val kohnenBasis : space -> form list",
+     "doc": "`kohnenBasis s` computes a basis of the Kohnen plus-space `S_{k+1/2}^+(4N, chi)`.\n\n**Equivalents** PARI/GP `mfkohnenbasis`.\n\n",
+     "page": "sig/MOD_FORM.md#val-kohnenbasis"
+    },
+    {
+     "kind": "val",
+     "name": "kohnenEigenBasis",
+     "spec": "val kohnenEigenBasis : space * form list -> form list",
+     "doc": "`kohnenEigenBasis (s, plusBasis)` computes the Hecke eigenbasis of the Kohnen plus-space.\n\n**Equivalents** PARI/GP `mfkohneneigenbasis`.\n\n",
+     "page": "sig/MOD_FORM.md#val-kohneneigenbasis"
+    },
+    {
+     "kind": "val",
+     "name": "kohnenBijection",
+     "spec": "val kohnenBijection : space -> RatMat.t",
+     "doc": "`kohnenBijection s` computes the explicit Shimura-Shintani matrix isomorphism between Kohnen plus-space and `S_{2k}^{new}(N)`.\n\n**Equivalents** PARI/GP `mfkohnenbijection`.\n\n",
+     "page": "sig/MOD_FORM.md#val-kohnenbijection"
+    },
+    {
+     "kind": "val",
+     "name": "galoisType",
+     "spec": "val galoisType : space * form -> string",
+     "doc": "`galoisType (s, f)` determines the projective image type (`D_n`, `A_4`, `S_4`, `A_5`) of a weight-1 eigenform `f`.\n\n**Equivalents** PARI/GP `mfgaloistype`.\n\n",
+     "page": "sig/MOD_FORM.md#val-galoistype"
+    },
+    {
+     "kind": "val",
+     "name": "galoisProjRep",
+     "spec": "val galoisProjRep : space * form -> IntPoly.t",
+     "doc": "`galoisProjRep (s, f)` computes a defining polynomial of the projective Galois field of weight-1 form `f`.\n\n**Equivalents** PARI/GP `mfgaloisprojrep`.\n\n",
+     "page": "sig/MOD_FORM.md#val-galoisprojrep"
     },
     {
      "kind": "val",
@@ -374,11 +500,333 @@
      "spec": "val isEtaQuo : form -> (int * int) list option",
      "doc": "`isEtaQuo f` returns `SOME pairs` if `f` is an eta quotient, else `NONE`.\n\n**Equivalents** PARI/GP `mfisetaquo`.\n\n",
      "page": "sig/MOD_FORM.md#val-isetaquo"
+    },
+    {
+     "kind": "val",
+     "name": "search",
+     "spec": "val search : params * int -> form list",
+     "doc": "`search (p, maxDim)` searches for newforms matching space parameters `p`.\n\n**Equivalents** PARI/GP `mfsearch`.\n\n",
+     "page": "sig/MOD_FORM.md#val-search"
+    },
+    {
+     "kind": "val",
+     "name": "eigenSearch",
+     "spec": "val eigenSearch : params * (int * IntInf.int) list -> form list",
+     "doc": "`eigenSearch (p, apConstraints)` searches for newforms matching prescribed Fourier coefficients `[(p_i, a_{p_i})]`.\n\n**Equivalents** PARI/GP `mfeigensearch`.\n\n",
+     "page": "sig/MOD_FORM.md#val-eigensearch"
+    },
+    {
+     "kind": "val",
+     "name": "lSeriesSpec",
+     "spec": "val lSeriesSpec : space * form -> LSeries.spec",
+     "doc": "`lSeriesSpec (s, f)` builds the `LSeries.spec` of `L(f, s)` for newform `f`.\n\n**Equivalents** PARI/GP `lfunmf`.\n\n",
+     "page": "sig/MOD_FORM.md#val-lseriesspec"
+    }
+   ]
+  },
+  "MOD_SYM": {
+   "doc": "Modular symbols on `Gamma_0(N)` (Manin symbols, Farey symbols, Hecke and\nAtkin-Lehner operators, eigenform splitting, q-expansions, elliptic Weil\ncurves) and Pollack-Stevens overconvergent p-adic modular symbols &amp; p-adic\nL-functions (`mspadic*`, `ellpadicL`, `ellpadicbsd`, `ellpadiclambdamu`).\n\n**Equivalents** PARI/GP `msinit`, `msdim`, `mscuspidal`, `mseisenstein`,\n`msnew`, `mshecke`, `msatkinlehner`, `msstar`, `mssplit`, `mslattice`,\n`msqexpansion`, `mspetersson`, `msfromell`, `msfromhecke`, `msfromcusp`,\n`mseval`, `msissymbol`, `msgetlevel`, `msgetsign`, `msgetweight`,\n`mscosets`, `msfarey`, `mspolygon`, `mspathgens`, `mspathlog`, `mstooms`,\n`msomseval`, `mspadicinit`, `mspadicL`, `mspadicmoments`, `mspadicseries`,\n`ellweilcurve`, `ellpadicL`, `ellpadiclambdamu`, `ellpadicbsd`; SageMath\n`ModularSymbols`.\n\n",
+   "page": "sig/MOD_SYM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "space",
+     "spec": "type space",
+     "doc": "Modular symbol space `M = Hom_{Gamma_0(N)}(Delta_0, V_{k-2})` with sign `0`, `+1`, or `~1`.\n\n",
+     "page": "sig/MOD_SYM.md#type-space"
+    },
+    {
+     "kind": "type",
+     "name": "subspace",
+     "spec": "type subspace",
+     "doc": "Subspace represented by a rational basis matrix in `space`.\n\n",
+     "page": "sig/MOD_SYM.md#type-subspace"
+    },
+    {
+     "kind": "type",
+     "name": "sym",
+     "spec": "type sym",
+     "doc": "Modular symbol element in `space`.\n\n",
+     "page": "sig/MOD_SYM.md#type-sym"
+    },
+    {
+     "kind": "type",
+     "name": "oms",
+     "spec": "type oms",
+     "doc": "Overconvergent p-adic modular symbol (`mstooms` / Pollack-Stevens).\n\n",
+     "page": "sig/MOD_SYM.md#type-oms"
+    },
+    {
+     "kind": "type",
+     "name": "padic_ctx",
+     "spec": "type padic_ctx",
+     "doc": "Precomputed p-adic L-function context (`mspadicinit`).\n\n",
+     "page": "sig/MOD_SYM.md#type-padic_ctx"
+    },
+    {
+     "kind": "type",
+     "name": "padic_moments",
+     "spec": "type padic_moments",
+     "doc": "Precomputed p-adic moments (`mspadicmoments`).\n\n",
+     "page": "sig/MOD_SYM.md#type-padic_moments"
+    },
+    {
+     "kind": "type",
+     "name": "farey_poly",
+     "spec": "type farey_poly = {\n  cusps : Rational.t option vector,\n  pairing : int vector,\n  gens : Qfb.sl2 vector\n}",
+     "doc": "Farey symbol / hyperbolic polygon of `Gamma_0(N)`.\n\n",
+     "page": "sig/MOD_SYM.md#type-farey_poly"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : {level : int, weight : int, sign : int} -> space",
+     "doc": "`init {level, weight, sign}` constructs the modular symbols space of level `level`, weight `weight >= 2`, and sign in `{~1, 0, 1}`.\n\n**Equivalents** PARI/GP `msinit`.\n\n",
+     "page": "sig/MOD_SYM.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "getLevel",
+     "spec": "val getLevel : space -> int",
+     "doc": "`getLevel m` returns the level `N`.\n\n**Equivalents** PARI/GP `msgetlevel`.\n\n",
+     "page": "sig/MOD_SYM.md#val-getlevel"
+    },
+    {
+     "kind": "val",
+     "name": "getWeight",
+     "spec": "val getWeight : space -> int",
+     "doc": "`getWeight m` returns the weight `k`.\n\n**Equivalents** PARI/GP `msgetweight`.\n\n",
+     "page": "sig/MOD_SYM.md#val-getweight"
+    },
+    {
+     "kind": "val",
+     "name": "getSign",
+     "spec": "val getSign : space -> int",
+     "doc": "`getSign m` returns the involution sign in `{~1, 0, 1}`.\n\n**Equivalents** PARI/GP `msgetsign`.\n\n",
+     "page": "sig/MOD_SYM.md#val-getsign"
+    },
+    {
+     "kind": "val",
+     "name": "dim",
+     "spec": "val dim : space -> int",
+     "doc": "`dim m` returns the total dimension of `m`.\n\n**Equivalents** PARI/GP `msdim`.\n\n",
+     "page": "sig/MOD_SYM.md#val-dim"
+    },
+    {
+     "kind": "val",
+     "name": "cuspidal",
+     "spec": "val cuspidal : space -> subspace",
+     "doc": "`cuspidal m` returns the cuspidal subspace `S` (and optionally Eisenstein complement).\n\n**Equivalents** PARI/GP `mscuspidal`.\n\n",
+     "page": "sig/MOD_SYM.md#val-cuspidal"
+    },
+    {
+     "kind": "val",
+     "name": "eisenstein",
+     "spec": "val eisenstein : space -> subspace",
+     "doc": "`eisenstein m` returns the Eisenstein subspace `E` of `m`.\n\n**Equivalents** PARI/GP `mseisenstein`.\n\n",
+     "page": "sig/MOD_SYM.md#val-eisenstein"
+    },
+    {
+     "kind": "val",
+     "name": "newSpace",
+     "spec": "val newSpace : space -> subspace",
+     "doc": "`newSpace m` returns the cuspidal new subspace `S^{new}` of `m`.\n\n**Equivalents** PARI/GP `msnew`.\n\n",
+     "page": "sig/MOD_SYM.md#val-newspace"
+    },
+    {
+     "kind": "val",
+     "name": "cosets",
+     "spec": "val cosets : space -> Qfb.sl2 vector",
+     "doc": "`cosets m` returns coset representatives of `Gamma_0(N)` in `SL_2(Z)`.\n\n**Equivalents** PARI/GP `mscosets`.\n\n",
+     "page": "sig/MOD_SYM.md#val-cosets"
+    },
+    {
+     "kind": "val",
+     "name": "farey",
+     "spec": "val farey : int -> farey_poly",
+     "doc": "`farey level` computes the Kulkarni Farey symbol of `Gamma_0(level)`.\n\n**Equivalents** PARI/GP `msfarey`.\n\n",
+     "page": "sig/MOD_SYM.md#val-farey"
+    },
+    {
+     "kind": "val",
+     "name": "polygon",
+     "spec": "val polygon : int -> farey_poly",
+     "doc": "`polygon level` computes the fundamental hyperbolic polygon of `Gamma_0(level)`.\n\n**Equivalents** PARI/GP `mspolygon`.\n\n",
+     "page": "sig/MOD_SYM.md#val-polygon"
+    },
+    {
+     "kind": "val",
+     "name": "pathGens",
+     "spec": "val pathGens : space -> Qfb.sl2 vector * IntMat.t",
+     "doc": "`pathGens m` returns generators of `H_1(X_0(N), cusps; Z)` and their relations.\n\n**Equivalents** PARI/GP `mspathgens`.\n\n",
+     "page": "sig/MOD_SYM.md#val-pathgens"
+    },
+    {
+     "kind": "val",
+     "name": "pathLog",
+     "spec": "val pathLog : space * Qfb.sl2 -> int list",
+     "doc": "`pathLog (m, gamma)` expresses `gamma in Gamma_0(N)` as a word in `pathGens m`.\n\n**Equivalents** PARI/GP `mspathlog`.\n\n",
+     "page": "sig/MOD_SYM.md#val-pathlog"
+    },
+    {
+     "kind": "val",
+     "name": "hecke",
+     "spec": "val hecke : space * int * subspace option -> RatMat.t",
+     "doc": "`hecke (m, p, subOpt)` computes the matrix of Hecke operator `T_p` on `m` (or `subOpt`).\n\n**Equivalents** PARI/GP `mshecke`.\n\n",
+     "page": "sig/MOD_SYM.md#val-hecke"
+    },
+    {
+     "kind": "val",
+     "name": "atkinLehner",
+     "spec": "val atkinLehner : space * int * subspace option -> RatMat.t",
+     "doc": "`atkinLehner (m, q, subOpt)` computes the matrix of Atkin-Lehner involution `W_q`.\n\n**Equivalents** PARI/GP `msatkinlehner`.\n\n",
+     "page": "sig/MOD_SYM.md#val-atkinlehner"
+    },
+    {
+     "kind": "val",
+     "name": "star",
+     "spec": "val star : space * subspace option -> RatMat.t",
+     "doc": "`star (m, subOpt)` computes the matrix of the complex-conjugation involution `*`.\n\n**Equivalents** PARI/GP `msstar`.\n\n",
+     "page": "sig/MOD_SYM.md#val-star"
+    },
+    {
+     "kind": "val",
+     "name": "split",
+     "spec": "val split : space * subspace option * int option -> subspace list",
+     "doc": "`split (m, subOpt, dimBoundOpt)` splits `m` into Hecke-irreducible eigenspaces.\n\n**Equivalents** PARI/GP `mssplit`.\n\n",
+     "page": "sig/MOD_SYM.md#val-split"
+    },
+    {
+     "kind": "val",
+     "name": "lattice",
+     "spec": "val lattice : space * subspace -> IntMat.t",
+     "doc": "`lattice (m, sub)` computes a canonical integral lattice basis of subspace `sub`.\n\n**Equivalents** PARI/GP `mslattice`.\n\n",
+     "page": "sig/MOD_SYM.md#val-lattice"
+    },
+    {
+     "kind": "val",
+     "name": "qExpansion",
+     "spec": "val qExpansion : space * subspace * int -> RatPoly.t vector",
+     "doc": "`qExpansion (m, sub, maxTerms)` extracts the normalized eigenform q-expansion `sum a_n q^n` from eigenspace `sub`.\n\n**Equivalents** PARI/GP `msqexpansion`.\n\n",
+     "page": "sig/MOD_SYM.md#val-qexpansion"
+    },
+    {
+     "kind": "val",
+     "name": "petersson",
+     "spec": "val petersson : space * sym * sym -> Rational.t",
+     "doc": "`petersson (m, s1, s2)` computes the algebraic intersection / Petersson pairing of modular symbols `s1, s2`.\n\n**Equivalents** PARI/GP `mspetersson`.\n\n",
+     "page": "sig/MOD_SYM.md#val-petersson"
+    },
+    {
+     "kind": "val",
+     "name": "fromEll",
+     "spec": "val fromEll : Ell.curve_q * int -> space * sym",
+     "doc": "`fromEll (e, sign)` constructs the modular symbol space and symbol attached to elliptic curve `e / Q`.\n\n**Equivalents** PARI/GP `msfromell`.\n\n",
+     "page": "sig/MOD_SYM.md#val-fromell"
+    },
+    {
+     "kind": "val",
+     "name": "fromHecke",
+     "spec": "val fromHecke : space * (int * IntPoly.t) list -> subspace",
+     "doc": "`fromHecke (m, constraints)` locates the eigenspace matching Hecke constraints `[(p_i, poly_i)]`.\n\n**Equivalents** PARI/GP `msfromhecke`.\n\n",
+     "page": "sig/MOD_SYM.md#val-fromhecke"
+    },
+    {
+     "kind": "val",
+     "name": "fromCusp",
+     "spec": "val fromCusp : space * Rational.t option -> sym",
+     "doc": "`fromCusp (m, cusp)` constructs the Eisenstein symbol associated with `cusp`.\n\n**Equivalents** PARI/GP `msfromcusp`.\n\n",
+     "page": "sig/MOD_SYM.md#val-fromcusp"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : space * sym * (Rational.t option * Rational.t option) option -> RatPoly.t",
+     "doc": "`eval (m, s, pathOpt)` evaluates modular symbol `s` on unimodular path `[a, b]` (default `[0, oo]`).\n\n**Equivalents** PARI/GP `mseval`.\n\n",
+     "page": "sig/MOD_SYM.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "isSymbol",
+     "spec": "val isSymbol : space * sym -> bool",
+     "doc": "`isSymbol (m, s)` verifies that `s` satisfies all Manin modular-symbol relations.\n\n**Equivalents** PARI/GP `msissymbol`.\n\n",
+     "page": "sig/MOD_SYM.md#val-issymbol"
+    },
+    {
+     "kind": "val",
+     "name": "ellWeilCurve",
+     "spec": "val ellWeilCurve : Ell.curve_q -> {strongWeil : Ell.curve_q, classCurves : Ell.curve_q list, periods : ComplexBall.t list}",
+     "doc": "`ellWeilCurve e` computes all curves in the isogeny class of `e / Q` together with the strong Weil curve via modular symbols.\n\n**Equivalents** PARI/GP `ellweilcurve`.\n\n",
+     "page": "sig/MOD_SYM.md#val-ellweilcurve"
+    },
+    {
+     "kind": "val",
+     "name": "padicInit",
+     "spec": "val padicInit : space * IntInf.int * int * int option -> padic_ctx",
+     "doc": "`padicInit (m, p, relPrec, slopeOpt)` initializes Pollack-Stevens p-adic modular symbols at prime `p` to `relPrec` digits.\n\n**Equivalents** PARI/GP `mspadicinit`.\n\n",
+     "page": "sig/MOD_SYM.md#val-padicinit"
+    },
+    {
+     "kind": "val",
+     "name": "toOms",
+     "spec": "val toOms : padic_ctx * sym -> oms",
+     "doc": "`toOms (ctx, eigSym)` lifts classical eigensymbol `eigSym` to an overconvergent modular symbol `oms`.\n\n**Equivalents** PARI/GP `mstooms`.\n\n",
+     "page": "sig/MOD_SYM.md#val-tooms"
+    },
+    {
+     "kind": "val",
+     "name": "omsEval",
+     "spec": "val omsEval : padic_ctx * oms * (Rational.t option * Rational.t option) -> Padic.t vector",
+     "doc": "`omsEval (ctx, phi, path)` evaluates overconvergent modular symbol `phi` on path `[a, b]`.\n\n**Equivalents** PARI/GP `msomseval`.\n\n",
+     "page": "sig/MOD_SYM.md#val-omseval"
+    },
+    {
+     "kind": "val",
+     "name": "padicMoments",
+     "spec": "val padicMoments : padic_ctx * sym * IntInf.int option -> padic_moments",
+     "doc": "`padicMoments (ctx, eigSym, twistDiscOpt)` precomputes p-adic distribution moments for `eigSym`.\n\n**Equivalents** PARI/GP `mspadicmoments`.\n\n",
+     "page": "sig/MOD_SYM.md#val-padicmoments"
+    },
+    {
+     "kind": "val",
+     "name": "padicSeries",
+     "spec": "val padicSeries : padic_moments * int -> Padic.t PowerSeries.ser",
+     "doc": "`padicSeries (moments, derivOrder)` returns the Amice/Iwasawa power series `L_p(f, T)` in `Z_p[[T]]`.\n\n**Equivalents** PARI/GP `mspadicseries`.\n\n",
+     "page": "sig/MOD_SYM.md#val-padicseries"
+    },
+    {
+     "kind": "val",
+     "name": "padicL",
+     "spec": "val padicL : padic_moments * int option * int -> Padic.t",
+     "doc": "`padicL (moments, charOpt, derivOrder)` evaluates `L_p^(derivOrder)(f, chi, s)` at character `charOpt`.\n\n**Equivalents** PARI/GP `mspadicL`.\n\n",
+     "page": "sig/MOD_SYM.md#val-padicl"
+    },
+    {
+     "kind": "val",
+     "name": "ellPadicL",
+     "spec": "val ellPadicL : Ell.curve_q * IntInf.int * int * int * IntInf.int option -> Padic.t",
+     "doc": "`ellPadicL (e, p, relPrec, derivOrder, twistDiscOpt)` computes the p-adic L-function derivative `L_p^(derivOrder)(E, D, 1)` for `e / Q`.\n\n**Equivalents** PARI/GP `ellpadicL`.\n\n",
+     "page": "sig/MOD_SYM.md#val-ellpadicl"
+    },
+    {
+     "kind": "val",
+     "name": "ellPadicLambdaMu",
+     "spec": "val ellPadicLambdaMu : Ell.curve_q * IntInf.int * IntInf.int option -> int * int",
+     "doc": "`ellPadicLambdaMu (e, p, twistDiscOpt)` computes the Iwasawa invariants `(lambda, mu)` of `L_p(E, D, T)`.\n\n**Equivalents** PARI/GP `ellpadiclambdamu`.\n\n",
+     "page": "sig/MOD_SYM.md#val-ellpadiclambdamu"
+    },
+    {
+     "kind": "val",
+     "name": "ellPadicBsd",
+     "spec": "val ellPadicBsd : Ell.curve_q * IntInf.int * int * IntInf.int option -> {rank : int, leadingTerm : Padic.t}",
+     "doc": "`ellPadicBsd (e, p, relPrec, twistDiscOpt)` computes the Mazur-Tate-Teitelbaum p-adic BSD analytic rank and leading term.\n\n**Equivalents** PARI/GP `ellpadicbsd`.\n\n",
+     "page": "sig/MOD_SYM.md#val-ellpadicbsd"
     }
    ]
   }
  },
  "structures": {
-  "ModForm": "MOD_FORM"
+  "ModForm": "MOD_FORM",
+  "ModSym": "MOD_SYM"
  }
 }
