@@ -227,9 +227,10 @@ struct
 
   (* the stage's dump: the functions made, by the bytecode's names, and the
      helpers their code calls, a primitive's (P<index>) by its name *)
+  (* the dump after the stage, its last line without its newline (Pass.stage adds one) *)
   fun show (program : Code.program) (i : NativeImage.image option) =
     case i of
-      NONE => "no image: the program is not one whole\n"
+      NONE => "no image: the program is not one whole"
     | SOME {funcs, code, helpers, reals, nprog, ...} =>
         let
           fun hex k = IntInf.fmt StringCvt.HEX k
@@ -241,19 +242,20 @@ struct
                                  | NONE => h)
             | _ => h
           fun landing ({offset, pc, mask} : NativeImage.landing) =
-            "  landing +" ^ Int.toString offset ^ ": pc " ^ Int.toString pc ^ ", live " ^ hex mask ^ "\n"
+            "  landing +" ^ Int.toString offset ^ ": pc " ^ Int.toString pc ^ ", live " ^ hex mask
           fun func ({id, start, size, regEntry, frame, need, landings} : NativeImage.func) =
-            "function " ^ Int.toString id ^ " (" ^ (case IntMap.find (names, id) of SOME n => n | NONE => "?") ^ "): "
-            ^ Int.toString size ^ " bytes at " ^ Int.toString start
-            ^ (if regEntry >= 0 then ", register entry +" ^ Int.toString regEntry else "")
-            ^ ", frame " ^ Int.toString frame ^ ", room " ^ Int.toString need ^ "\n"
-            ^ String.concat (List.map landing landings)
+            ("function " ^ Int.toString id ^ " (" ^ (case IntMap.find (names, id) of SOME n => n | NONE => "?") ^ "): "
+             ^ Int.toString size ^ " bytes at " ^ Int.toString start
+             ^ (if regEntry >= 0 then ", register entry +" ^ Int.toString regEntry else "")
+             ^ ", frame " ^ Int.toString frame ^ ", room " ^ Int.toString need)
+            :: List.map landing landings
         in
-          Int.toString (List.length funcs) ^ " of " ^ Int.toString nprog ^ " functions, "
-          ^ Int.toString (Word8Vector.length code) ^ " bytes; helpers "
-          ^ String.concatWith ", " (msort (fn (a, b) => a < b) (List.map (helperName o #2) helpers)) ^ "; "
-          ^ Int.toString (List.length reals) ^ " reals\n"
-          ^ String.concat (List.map func funcs)
+          String.concatWith "\n"
+            ((Int.toString (List.length funcs) ^ " of " ^ Int.toString nprog ^ " functions, "
+              ^ Int.toString (Word8Vector.length code) ^ " bytes; helpers "
+              ^ String.concatWith ", " (msort (fn (a, b) => a < b) (List.map (helperName o #2) helpers)) ^ "; "
+              ^ Int.toString (List.length reals) ^ " reals")
+             :: List.concat (List.map func funcs))
         end
 
   fun make (low : L.program, code : Code.program) : unit =
