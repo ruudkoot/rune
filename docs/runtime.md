@@ -1378,6 +1378,23 @@ What differs:
   an SML source, and names a function by its name and its number.
 
 
+## Native code made ahead of time
+
+`rune --native` writes beside a whole program's `.rbc` x86-64 code of its
+functions (`P.nat`, `lib/native`), and `runevm --native` runs it: an engine
+beside the interpreter and the JIT's two tiers, at tier 3, on the same
+runtime -- the heap, the collector, the value stack, the frames and their
+header, the handlers, the primitives -- so that everything on this page
+holds of it as it holds of tier 2, which it calls and is called by as tier
+2 calls itself. A function the image lacks stays with the JIT. What
+differs: native code keeps no count of instructions (`--count` and
+`Runtime.stats` count the interpreted ones alone; D31 B), so its counts are
+not the other engines'; an image of the run (`Runtime.save`, the emulated
+fork) is refused with `EBUSY`, since its frames are not the bytecode's; and
+the image belongs to one build of the VM and one program, and is refused
+for another (`runtime/register/README.md`, *Native code made ahead of
+time*, which says how it calls, returns, polls and is checked).
+
 ## Owned pseudo-terminals
 
 Pty (signature PTY, lib/basis/pty_sig.sml) starts a child on a fresh terminal

@@ -11,5 +11,6 @@ files
   select.sml
   alloc.sml
   emit.sml
+  verify.sml
   native.sml
 end

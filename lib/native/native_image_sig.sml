@@ -24,7 +24,10 @@ sig
      file it goes with (its hash, `hash`, and its size), the program's
      functions, the functions it has, the code, the slots of the helpers to
      fill (offset and name) and those of the real constants (offset and the
-     constant's index in the program's table), and flags. *)
+     constant's index in the program's table), and flags: 1 where some
+     function gives results past its first in registers to its callers'
+     native code, which the loader refuses where the program has begun in
+     the interpreter. *)
   type image = {layoutKey : int, programHash : int, programSize : int, nprog : int, funcs : func list,
                 code : Word8Vector.vector, helpers : (int * string) list, reals : (int * int) list, flags : int}
 
