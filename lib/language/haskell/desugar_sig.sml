@@ -12,7 +12,9 @@
      operand bound once outside it (3.5, R11's sharing); `if` a `case` on
      `True` and `False` (3.6); a list the constructors it abbreviates
      (3.7); an arithmetic sequence the method of `Enum` (3.10); a list
-     comprehension `concatMap` over a local `ok` (3.11); `let` a `let` or
+     comprehension Wadler's translation, built onto its tail with a local
+     recursive function for each generator, not the Report's `concatMap`
+     (3.11, the ir-and-optimization roadmap's M11); `let` a `let` or
      a `letrec` by dependency, a pattern binding each of its variables a
      lazy match of its own (3.12, rule (d)); `do` `>>=`, `>>` and `fail`
      (3.14); records by their constructors' fields (3.15); `e :: t` a
