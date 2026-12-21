@@ -4,7 +4,8 @@
    runs. What it does to the list:
      none      the list as it is
      remove    without refs and workers
-     insert    with a pass of its own after lift, which counts the functions
+     insert    with a pass of its own after the first lift, which counts the
+               functions
      replace   with simplify replaced by simplify run twice
    mid-client-main.sml runs it on the layer from Mid on (MidPipeline),
    pipeline-client.sml on Rune's list (Pipeline). Each prints the list,
