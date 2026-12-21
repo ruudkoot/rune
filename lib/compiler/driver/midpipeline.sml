@@ -73,10 +73,15 @@ struct
      (ir-and-optimization D23, R38): `equality` from -O1, where tier 2 ran
      life 34.8% and boyer 13.8% fewer instructions with it; `once`
      (inline-once) and `results` from -O2, where each costs more than it
-     saves of a compile of the compiler, which -O1 builds (E4) *)
+     saves of a compile of the compiler, which -O1 builds (E4); `fspec`
+     (specialisation for the functions of the top level given a function
+     that does not call itself) from -O1, where MLton's programs ran 0.8%
+     fewer instructions at tier 2 with it in the geometric mean (md5-s
+     21.2%, tensor 4.9%) for 0.1% more of their compile, and the compiler
+     compiled itself 1.1% dearer into 3.1% more code (M3) *)
   val parts : (string * string * int) list =
     [("simplify", "inline", 1), ("simplify", "specialise", 1), ("simplify", "equality", 1), ("simplify", "once", 2),
-     ("lower", "results", 2)]
+     ("simplify", "fspec", 1), ("lower", "results", 2)]
   fun partEnabled (name : string) : bool =
     case List.find (fn (_, n, _) => n = name) parts of
       SOME (_, _, from) => Pass.enabled (name, from)
@@ -87,7 +92,9 @@ struct
      that no pass reads a global of a front end's *)
   fun simplifyOptions () : Simplify.options =
     {inline = partEnabled "inline", specialise = partEnabled "specialise", equality = partEnabled "equality",
-     once = partEnabled "once", loopify = #loopify (!MidOptions.current), limits = MidOptions.limits (!Pass.level)}
+     once = partEnabled "once", fspec = partEnabled "fspec",
+     loopify = #loopify (!MidOptions.current), limits = MidOptions.limits (!Pass.level)}
+  fun monoOptions () : Mono.options = {budget = #copyBudget (MidOptions.limits (!Pass.level))}
   (* results' values go through the VM's return area on the register
      target (Results.areaOn; mid-proposals M6); a setting of MidOptions for
      Lower would come in here *)
@@ -104,6 +111,17 @@ struct
        24.4% dearer at -O0 without it than at -O1) *)
     [{name = "shake", from = 0, gate = fn () => !Pass.whole, run = Shake.program},
      pass ("lift", fn m => Lift.program (targetInfo ()) m),
+     (* copies of polymorphic functions at the closed types they test
+        equality at or are given functions at, for Simplify
+        (ir-and-optimization M3, D13 B): from -O1, where MLton's programs
+        ran 3.0% fewer instructions at tier 2 with them in the geometric
+        mean (life 50.8%, zebra 39.4%, model-elimination 11.7%) for 0.6%
+        more of their compile, and the compiler compiled itself 4.0%
+        dearer. E8's eqho: copies for equality alone gained 0.4% less of
+        MLton's for 3.0% less of the compiler's compile, copies of every
+        polymorphic function 0.2% less, losing count-graphs 13.3%, for
+        10.2% more *)
+     pass ("mono", fn m => Mono.program (monoOptions ()) m),
      pass ("workers", fn m => Workers.program (targetInfo ()) m),
      pass ("simplify", fn m => Simplify.program (simplifyOptions ()) m),
      (* again for the local functions the inliner exposed, made and called
@@ -112,6 +130,22 @@ struct
         unknown calls) *)
      {name = "lift", from = 1, run = fn m => Lift.program (targetInfo ()) m,
       gate = fn () => Pass.enabled ("simplify", 1) andalso partEnabled "inline"},
+     (* a global whose value the inliner and Lift made a function of the
+        top level is that function where it is used: its calls known, for
+        resimplify (M3, D2 A). From -O2: at -O1, where nothing simplifies
+        after it, MLton's programs ran 0.01% fewer instructions at tier 2
+        with it in the geometric mean, for 0.1% more of their compile; at
+        -O2 0.2% (tyan 7.8%) for 0.3% *)
+     {name = "valfun", from = 2, run = Mono.valfun, gate = fn () => true},
+     (* Simplify again, for what mono's copies, fspec's and valfun's known
+        calls left it, from -O2 (M3): at -O1 it ran MLton's programs 1.4%
+        fewer instructions at tier 2 in the geometric mean for 1.5% more of
+        their compile, and made the compiler's compile of itself 6.8%
+        dearer for none of its run. Once: to a fixpoint, the six programs
+        it serves most compiled 4.5% dearer for 0.1% fewer instructions,
+        and M3's passes made the compiler's compile of itself 24.2% dearer
+        where with one run they made it 12.1% *)
+     {name = "resimplify", from = 2, run = fn m => Simplify.program (simplifyOptions ()) m, gate = fn () => true},
      pass ("refs", Refs.program),
      (* D15 C: calls of n arguments, which every engine tests the arity of (Uncurry) *)
      {name = "uncurry", from = 1, run = Uncurry.program, gate = fn () => true},
