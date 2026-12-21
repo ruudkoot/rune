@@ -609,6 +609,66 @@ int main(void) {
         CHECK("and with no most it stays", av->gc.nursery_size == (size_t)1 << 20 && heap_check(av, NULL) == NULL);
     }
 
+    /* The throughput collector's heap holds twice the nursery's least beside
+       what lives (copy.c, grown_to; the ir-and-optimization roadmap's M10):
+       its 4 MiB nursery in the 4 MiB heap a run starts with fills into
+       minor collections after the first full one, not full ones; the
+       low-pause collector's heap is as it was */
+    {
+        VM *tv = new_vm(4 << 20);
+        tv->gc.old_kind = OLD_IMMIX;
+        tv->gc.nursery_max = 8 << 20;
+        heap_nursery(tv, 4 << 20);
+        vm_push(tv, tuple(tv, 2, 1));
+        vm_gc(tv, 0);
+        CHECK("a full collection leaves the heap room for twice the nursery's least",
+              tv->gc.size >= USED_STOCK(tv) + ((size_t)8 << 20) && heap_check(tv, NULL) == NULL);
+        uint64_t fulls = tv->gc.fulls, minors = tv->gc.minors;
+        for (int i = 0; i < 1 << 19; i++) (void)tuple(tv, 2, i);   /* 12 MiB of garbage */
+        CHECK("and the nursery filled with garbage is collected by minor collections",
+              tv->gc.minors >= minors + 2 && tv->gc.fulls == fulls && heap_check(tv, NULL) == NULL);
+        VM *pv = new_vm(4 << 20);
+        pv->gc.old_kind = OLD_SEGFIT;
+        heap_nursery(pv, 1 << 20);
+        vm_gc(pv, 0);
+        CHECK("the low-pause collector's heap stays twice what lives, at least its first size",
+              pv->gc.size == (size_t)4 << 20 && heap_check(pv, NULL) == NULL);
+    }
+
+    /* and its nursery filled is a full collection while the last minor one
+       promoted more than the last full one left live (heap.c, full_cheaper):
+       a list promoted, then dead, is found dead by full collections, until
+       one leaves more live than that again */
+    {
+        VM *fv = new_vm(4 << 20);
+        fv->gc.old_kind = OLD_IMMIX;
+        fv->gc.nursery_max = 1 << 20;
+        heap_nursery(fv, 1 << 20);
+        vm_gc(fv, 0);
+        vm_push(fv, mk_imm(0));
+        for (int i = 0; i < 50000; i++) {   /* a list of 1.2 MB, live while it is made */
+            Obj *t = vm_alloc_fields(fv, K_TUPLE, 0, 2);
+            obj_fill_field(t, 0, fv->stack[fv->sp - 1]);
+            obj_fill_field(t, 1, mk_imm(i));
+            fv->stack[fv->sp - 1] = mk_ptr(t);
+        }
+        CHECK("a minor collection promotes the list made so far",
+              fv->gc.minors == 1 && fv->gc.promoted_last > ((size_t)3 << 20) / 4 && fv->gc.promoted_last > fv->live_last);
+        fv->stack[fv->sp - 1] = mk_imm(0);
+        uint64_t fulls = fv->gc.fulls, minors = fv->gc.minors;
+        for (int i = 0; i < 1 << 17; i++) (void)tuple(fv, 2, i);   /* 3 MiB of garbage */
+        CHECK("then the nursery filled is a full collection, which finds the list dead, and again",
+              fv->gc.fulls >= fulls + 2 && fv->gc.minors == minors && fv->live_last < fv->gc.promoted_last && heap_check(fv, NULL) == NULL);
+        for (int i = 0; i < 125000; i++) {   /* a list of 3 MB */
+            Obj *t = vm_alloc_fields(fv, K_TUPLE, 0, 2);
+            obj_fill_field(t, 0, fv->stack[fv->sp - 1]);
+            obj_fill_field(t, 1, mk_imm(i));
+            fv->stack[fv->sp - 1] = mk_ptr(t);
+        }
+        CHECK("and a minor one again once a full one leaves more live than that",
+              fv->gc.minors > minors && heap_check(fv, NULL) == NULL);
+    }
+
     {
         /* the raw-address family's guard (heap_overlap; docs/ffi/addresses.md):
            an object of the old space, of the nursery, a large object, the

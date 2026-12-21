@@ -197,9 +197,12 @@ the program's code are not in the heap.
 * The heap's first size is 4 MiB, and `runevm --heap-size N` sets it (at
   least 4096 bytes).
 * `runevm --nursery N` sets the nursery's first size and its least (at
-  least 4096 bytes, 4 MiB by default: E3's, which ran nofib's programs in
-  0.88 of the cycles of 1 MiB, the default before, and the bootstrap in
-  0.90; the ir-and-optimization roadmap's M10, D40 B), and `--nursery-max
+  least 4096 bytes, 4 MiB by default: with the heap's room for it and
+  the full collections below, at tier 2 MLton's benchmarks ran in 0.969
+  of the instructions of 1 MiB, the default before, none of them more
+  than 1% slower, nofib's in 0.869, and the compiler compiling itself in
+  1.012, a full collection more where the heap's growth fell otherwise;
+  the ir-and-optimization roadmap's M10, D40 B), and `--nursery-max
   N` its most (8 MiB by default): after every full collection the nursery is half of the
   room the heap has left, within the two, so that a program whose
   short-lived data is large has a nursery large enough not to promote it
@@ -216,7 +219,15 @@ the program's code are not in the heap.
 * After a full collection the heap grows until the live data and the
   request are at most half of it. `runevm --heap-fill P` makes that *P*
   percent instead (1 to 100): a quarter makes about half the collections
-  for twice the memory. The two collectors, which collect the old space
+  for twice the memory. The throughput collector's heap also holds, beside
+  them, twice the nursery's least: room for the nursery, which its size
+  counts, and as much again for what the nursery promotes before the next
+  full collection. Without it, a heap twice the live data had no room for
+  the 4 MiB nursery while that was small, and every nursery filled was a
+  full collection: MLton's model-elimination at tier 2 made 9,316 full
+  collections and 513 minor ones, in 1.45 times the instructions of the
+  1 MiB nursery before (the ir-and-optimization roadmap's M10). The two
+  collectors, which collect the old space
   where it lies, grow it to that size by steps of 1 MiB; the copier
   (`--old-space copy`, `--nursery 0`), which copies the heap into a new
   one, grows it by doubling. A heap stops growing at three quarters of
@@ -301,6 +312,15 @@ Both have the same nursery, barrier and large-object space, and:
   nothing marked, and the large objects it did not reach (`mark.c`,
   `los.c`). The throughput collector also moves the objects of its
   sparsest blocks into free ones, as many as the nursery holds (below).
+  It makes one in place of a minor collection too, where the nursery is
+  full while the last minor collection promoted more than the last full
+  one left live, so that the full one marks less than the minor one would
+  copy (`heap.c`, `full_cheaper`). A lazy program's thunks, promoted and
+  then updated, make a minor collection promote what of the nursery they
+  point to, dead or not: nofib's imaginary_exp3_8 at tier 2 promoted
+  1.6 MB a minor collection where a full one left 88 KB live, in 2.1
+  times the instructions of full collections alone (the
+  ir-and-optimization roadmap's M10).
 
 The low-pause collector makes a full collection only where it must. Where
 the old space has filled half of the room the last collection left, a
