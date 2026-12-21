@@ -191,7 +191,7 @@ struct
      N.shlRI (a, t, 2);
      N.cmpRR (a, r, t);
      N.jcc (a, N.NotEqual, slow);
-     N.ld64 (a, r, N.vm, 6600);
+     N.ld64 (a, r, N.vm, 6608);
      N.bind (a, l_a))
     end
   fun decodeReal (a, f, r, t) =
