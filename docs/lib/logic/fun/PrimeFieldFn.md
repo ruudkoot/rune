@@ -15,7 +15,7 @@ functor PrimeFieldFn (val modulus : IntInf.int) :> COEFF_FIELD
 
 Its result implements [`COEFF_FIELD`](../sig/COEFF_FIELD.md).
 
-PrimeFieldFn: finite prime field GF(p) backed by `math/algebra` [`PrimeFieldFn`](PrimeFieldFn.md).
+PrimeFieldFn: finite prime field GF(p) backed by `math/algebra` [`MathPrimeFieldFn`](../../math/algebra/fun/MathPrimeFieldFn.md).
 
 ---
 

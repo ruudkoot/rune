@@ -1593,8 +1593,8 @@
   "MathBudget": "MATH_BUDGET",
   "MathData": "MATH_DATA",
   "MathError": "MATH_ERROR",
+  "MathPrimeFieldFn": "FINITE_FIELD",
   "Perm": "PERM",
-  "PrimeFieldFn": "FINITE_FIELD",
   "RingCtx": "RING_CTX",
   "Zn": "ZN"
  }

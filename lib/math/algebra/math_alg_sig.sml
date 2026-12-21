@@ -1,5 +1,5 @@
 (* Core SML '97 algebraic signature hierarchy and canonical static ring/field
-   instantiations (`IntRing`, `RatField`, `Gf2Field`, `PrimeFieldFn`).
+   instantiations (`IntRing`, `RatField`, `Gf2Field`, `MathPrimeFieldFn`).
 
    Area: Mathematics, time, and finance
 

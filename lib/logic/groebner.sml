@@ -59,12 +59,12 @@ struct
   val compare : t * t -> order = MathAlg.Gf2Field.compare
 end
 
-(* PrimeFieldFn: finite prime field GF(p) backed by `math/algebra` `PrimeFieldFn`.
+(* PrimeFieldFn: finite prime field GF(p) backed by `math/algebra` `MathPrimeFieldFn`.
 
    Implements: COEFF_FIELD *)
 functor PrimeFieldFn (val modulus : IntInf.int) :> COEFF_FIELD =
 struct
-  structure PF = PrimeFieldFn (val modulus = modulus)
+  structure PF = MathPrimeFieldFn (val modulus = modulus)
 
   type t = PF.t
 

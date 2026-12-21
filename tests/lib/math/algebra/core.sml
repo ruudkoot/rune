@@ -1,6 +1,6 @@
 (* libraries: test/unit rational collections io math/algebra *)
 (* M3 black-box acceptance tests for lib/math/algebra core modules:
-   MathError, MathBudget, MathAlg (IntRing, RatField, Gf2Field, PrimeFieldFn),
+   MathError, MathBudget, MathAlg (IntRing, RatField, Gf2Field, MathPrimeFieldFn),
    RingCtx (contexts, generic ops, polyQuotientRing), MathBits, and MathData. *)
 
 structure AlgebraCoreTest =
@@ -163,18 +163,18 @@ struct
     end
 
   (* ---- 3. MathAlg: IntRing, RatField, Gf2Field, PrimeFieldFn ---- *)
-  structure PF5 = PrimeFieldFn (val modulus = IntInf.fromInt 5)
-  structure PF7 = PrimeFieldFn (val modulus = IntInf.fromInt 7)
-  structure PF65537 = PrimeFieldFn (val modulus = IntInf.fromInt 65537)
-  structure PF2p64m59 = PrimeFieldFn (val modulus = Option.valOf (IntInf.fromString "18446744073709551557"))
-  structure PFGt2p64 = PrimeFieldFn (val modulus = Option.valOf (IntInf.fromString "18446744073709551629"))
+  structure PF5 = MathPrimeFieldFn (val modulus = IntInf.fromInt 5)
+  structure PF7 = MathPrimeFieldFn (val modulus = IntInf.fromInt 7)
+  structure PF65537 = MathPrimeFieldFn (val modulus = IntInf.fromInt 65537)
+  structure PF2p64m59 = MathPrimeFieldFn (val modulus = Option.valOf (IntInf.fromString "18446744073709551557"))
+  structure PFGt2p64 = MathPrimeFieldFn (val modulus = Option.valOf (IntInf.fromString "18446744073709551629"))
 
-  structure PFComp15 = PrimeFieldFn (val modulus = IntInf.fromInt 15)
-  structure PFComp561 = PrimeFieldFn (val modulus = IntInf.fromInt 561)
-  structure PFCompPseudo = PrimeFieldFn (val modulus = Option.valOf (IntInf.fromString "341550071728321"))
-  structure PFBad1 = PrimeFieldFn (val modulus = IntInf.fromInt 1)
-  structure PFBad0 = PrimeFieldFn (val modulus = IntInf.fromInt 0)
-  structure PFBadNeg = PrimeFieldFn (val modulus = IntInf.fromInt (~7))
+  structure PFComp15 = MathPrimeFieldFn (val modulus = IntInf.fromInt 15)
+  structure PFComp561 = MathPrimeFieldFn (val modulus = IntInf.fromInt 561)
+  structure PFCompPseudo = MathPrimeFieldFn (val modulus = Option.valOf (IntInf.fromString "341550071728321"))
+  structure PFBad1 = MathPrimeFieldFn (val modulus = IntInf.fromInt 1)
+  structure PFBad0 = MathPrimeFieldFn (val modulus = IntInf.fromInt 0)
+  structure PFBadNeg = MathPrimeFieldFn (val modulus = IntInf.fromInt (~7))
 
   structure Z = MathAlg.IntRing
   structure Q = MathAlg.RatField

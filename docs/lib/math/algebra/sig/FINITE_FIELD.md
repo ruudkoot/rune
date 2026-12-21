@@ -15,13 +15,13 @@
 ```sml
 signature FINITE_FIELD
 structure MathAlg.Gf2Field : FINITE_FIELD where type t = bool
-functor PrimeFieldFn (...) :> FINITE_FIELD where type t = IntInf.int
+functor MathPrimeFieldFn (...) :> FINITE_FIELD where type t = IntInf.int
 ```
 
 | Implementation |  | Source |
 | --- | --- | --- |
 | [`MathAlg.Gf2Field`](../str/MathAlg.Gf2Field.md) |  | [lib/math/algebra/math\_alg.sml](../../../../../lib/math/algebra/math_alg.sml) |
-| `PrimeFieldFn` | PrimeFieldFn: static finite prime field F\_p = Z/pZ. | [lib/math/algebra/math\_alg.sml](../../../../../lib/math/algebra/math_alg.sml) |
+| `MathPrimeFieldFn` | MathPrimeFieldFn: static finite prime field F\_p = Z/pZ. | [lib/math/algebra/math\_alg.sml](../../../../../lib/math/algebra/math_alg.sml) |
 
 Static finite field `F_q`.
 

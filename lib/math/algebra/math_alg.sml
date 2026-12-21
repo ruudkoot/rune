@@ -1,5 +1,5 @@
 (* Core SML '97 algebraic domain implementations (`IntRing`, `RatField`,
-   `Gf2Field`, and `PrimeFieldFn`). *)
+   `Gf2Field`, and `MathPrimeFieldFn`). *)
 
 structure MathAlg :> MATH_ALG =
 struct
@@ -274,10 +274,10 @@ struct
   end
 end
 
-(* PrimeFieldFn: static finite prime field F_p = Z/pZ.
+(* MathPrimeFieldFn: static finite prime field F_p = Z/pZ.
 
    Implements: FINITE_FIELD where type t = IntInf.int *)
-functor PrimeFieldFn (val modulus : IntInf.int) :> FINITE_FIELD where type t = IntInf.int =
+functor MathPrimeFieldFn (val modulus : IntInf.int) :> FINITE_FIELD where type t = IntInf.int =
 struct
   local
     val zeroI : IntInf.int = IntInf.fromInt 0
@@ -609,7 +609,7 @@ struct
       if validModulus then ()
       else
         MathError.raiseError
-          (invalidKind, "PrimeFieldFn." ^ oper,
+          (invalidKind, "MathPrimeFieldFn." ^ oper,
            "modulus " ^ MathAlg.IntRing.toString modulus ^ " is not a prime >= 2")
 
     type t = IntInf.int
@@ -659,20 +659,20 @@ struct
         val () = ensurePrime "pow"
       in
         if IntInf.< (n, zeroI) then
-          MathError.raiseError (MathError.Domain, "PrimeFieldFn.pow", "negative exponent")
+          MathError.raiseError (MathError.Domain, "MathPrimeFieldFn.pow", "negative exponent")
         else
           modPow (a, n, modulus)
       end
 
     fun invRaw (oper : string, a : t) : t =
       if a = zeroI then
-        MathError.raiseError (MathError.DivByZero, "PrimeFieldFn." ^ oper, "division by zero")
+        MathError.raiseError (MathError.DivByZero, "MathPrimeFieldFn." ^ oper, "division by zero")
       else
         let
           val {g, v, ...} = MathAlg.IntRing.gcdExt (modulus, a)
         in
           if g <> oneI then
-            MathError.raiseError (MathError.DivByZero, "PrimeFieldFn." ^ oper, "element is not invertible")
+            MathError.raiseError (MathError.DivByZero, "MathPrimeFieldFn." ^ oper, "element is not invertible")
           else
             IntInf.mod (v, modulus)
         end
@@ -714,7 +714,7 @@ struct
         val d = IntInf.mod (Rational.den r, modulus)
       in
         if d = zeroI then
-          MathError.raiseError (MathError.DivByZero, "PrimeFieldFn.fromRational", "denominator vanishes modulo p")
+          MathError.raiseError (MathError.DivByZero, "MathPrimeFieldFn.fromRational", "denominator vanishes modulo p")
         else
           IntInf.mod (IntInf.* (Rational.num r, invRaw ("fromRational", d)), modulus)
       end

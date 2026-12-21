@@ -35,7 +35,7 @@ flowchart TD
   n2(["MATH_BUDGET"])
   n3["MathBudget"]
   n4(["EQ_TYPE<br>MONOID<br>GROUP<br>SEMI_RING<br>RING<br>COMM_RING<br>INTEGRAL_DOMAIN<br>EUCLIDEAN_DOMAIN<br>FIELD<br>ORDERED_FIELD<br>FINITE_FIELD<br>VALUED_FIELD<br>MATH_ALG"])
-  n5["MathAlg<br>PrimeFieldFn"]
+  n5["MathAlg<br>MathPrimeFieldFn"]
   n6(["RING_CTX"])
   n7["RingCtx"]
   n8(["ZN"])

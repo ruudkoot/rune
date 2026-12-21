@@ -1,7 +1,7 @@
 # Core Algebra and Algebraic Domains
 
 Structured mathematical error taxonomy ([`MathError`](str/MathError.md)), resource budgets
-([`MathBudget`](str/MathBudget.md)), SML algebraic hierarchy ([`MathAlg`](str/MathAlg.md), [`PrimeFieldFn`](fun/PrimeFieldFn.md)), first-class
+([`MathBudget`](str/MathBudget.md)), SML algebraic hierarchy ([`MathAlg`](str/MathAlg.md), [`MathPrimeFieldFn`](fun/MathPrimeFieldFn.md)), first-class
 runtime ring and field dictionaries ([`RingCtx`](str/RingCtx.md)), arbitrary-precision bit and root
 helpers ([`MathBits`](str/MathBits.md)), and bounded PARI/GP data-file parsing ([`MathData`](str/MathData.md)).
 
@@ -12,7 +12,7 @@ Built purely in Standard ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`,
 
 - [`MathError`](str/MathError.md) ([`MATH_ERROR`](sig/MATH_ERROR.md)): Structured exception taxonomy (`Error`) and rigor/provenance types.
 - [`MathBudget`](str/MathBudget.md) ([`MATH_BUDGET`](sig/MATH_BUDGET.md)): Pre-allocation resource ceilings including `strict16MiB`.
-- [`MathAlg`](str/MathAlg.md) ([`MATH_ALG`](sig/MATH_ALG.md)), [`PrimeFieldFn`](fun/PrimeFieldFn.md): Static `IntRing`, `RatField`, `Gf2Field`, and prime fields `F_p`.
+- [`MathAlg`](str/MathAlg.md) ([`MATH_ALG`](sig/MATH_ALG.md)), [`MathPrimeFieldFn`](fun/MathPrimeFieldFn.md): Static `IntRing`, `RatField`, `Gf2Field`, and prime fields `F_p`.
 - [`RingCtx`](str/RingCtx.md) ([`RING_CTX`](sig/RING_CTX.md)): First-class runtime domain dictionaries (`ring_ctx`, `euclidean_ctx`, `field_ctx`, `finite_field_ctx`, `valued_field_ctx`).
 - [`MathBits`](str/MathBits.md) ([`MATH_BITS`](sig/MATH_BITS.md)): Exact integer digits, bitwise ops, valuations, `logInt`, `sqrtInt`, `sqrtnInt`, `isSquare`, `isPower`, `isPolygonal`.
 - [`MathData`](str/MathData.md) ([`MATH_DATA`](sig/MATH_DATA.md)): Budgeted pure-SML reader for PARI/GP data literals and optional external data packages.
@@ -57,7 +57,7 @@ val (s, r) = MathBits.sqrtInt (IntInf.fromInt 1000)
 
 | Functor |  |
 | --- | --- |
-| [`PrimeFieldFn`](fun/PrimeFieldFn.md) | PrimeFieldFn: static finite prime field F\_p = Z/pZ. |
+| [`MathPrimeFieldFn`](fun/MathPrimeFieldFn.md) | MathPrimeFieldFn: static finite prime field F\_p = Z/pZ. |
 
 ---
 

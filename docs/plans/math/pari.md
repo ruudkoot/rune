@@ -269,40 +269,40 @@ where Rune's SML '97 design can improve upon both PARI/GP and SageMath:
 | Milestone | What | Depends on | State |
 |---|---|---|---|
 | **M0** | This roadmap (`docs/plans/math/pari.md`, `docs/plans/math/math.md`, `D1`-`D15`, 1,364-function ledger, and all 56 compiler- & `runedoc`-verified `*_sig.sml` headers) | `lib/realinf`, `lib/logic`, `lib/rational` | **done 2026-12-20** |
-| **M1** | `runedoc` first-class `Equivalents:` reserved paragraph (`src/doc/{doctext,docextract,docpage}.sml`, `docs/doc-comments.md`, `tests/doc/` golden test) + `lib/compat/*` isolation check | M0 | pending |
-| **M2** | Layer 1 namespace refactor: split `lib/math` -> `lib/math/float` + `lib/math/stats`; move `lib/realinf` -> `lib/math/realinf`; update all internal callers, `rune-repl` `:load math/realinf`, `Makefile`, `tools.sml`, `AGENTS.md` | M1 | pending |
-| **M3** | `lib/math/algebra` Part 1: `MathError`, `MathBudget`, `MathAlg` (`EQ_TYPE`..`VALUED_FIELD`, `IntRing`, `RatField`, `Gf2Field`, `PrimeFieldFn`), `RingCtx`, `MathBits`, `MathData` (PARI data reader) + unify `lib/logic` `Groebner` | M2 | pending |
-| **M4** | `lib/math/algebra` Part 2: `Zn` ($\mathbb{Z}/n\mathbb{Z}$, CRT), `FiniteField` ($\mathbb{F}_{p^n}$, all 13 `ff*`), `AbelianGroup` (`subgrouplist`, character duality), `Perm` | M3 | pending |
-| **M5** | `lib/math/realinf` Ext Part 1: `SpecialBall` additions (`gammaHalf`, `hyperU`, `besselH1/H2/JH/JZero/YZero`, `lerchPhi/Zeta`, `polylogMult`, `zetaMult*`, `gammaMellinInv*`, `dedekindEta`, `weber`, `thetaNull*`, `ellJacobi`, `rootsOf1`) | M3 | pending |
-| **M6** | `lib/math/realinf` Ext Part 2: `BallAnalysis` (all 39 PARI `sums` routines, explicit `Certified | Heuristic`) + `LSeries` core Dokchitser/Cohen-Molin functional-equation engine | M5 | pending |
-| **M7** | `lib/math/nt` Part 1: `Prime` (sieves, `primePi`, BPSW, **APR-CL**, **ECPP** + verifiable `Prime.cert`, `isRegularPrime`) & `FactorInt` (trial, Rho, SQUFOF, **ECM**, **MPQS**, explicit `Proven | Probable`, Lehmer/half-GCD, `divisorsLenstra`) | M4 | pending |
-| **M8** | `lib/math/nt` Part 2: `ArithFn` (`eulerPhi`, `moebius`, `sigma`, `kronecker`, `hilbert`, `sumDedekind`, `ramanujanTau`, Dirichlet series), `ZnStar` ($(\mathbb{Z}/N\mathbb{Z})^\times$, `znLog`, Coppersmith, Conrey characters + Gauss sums), `Comb`, `MathIter` (12 streams), `Qfb` (definite/indefinite, NUCOMP, class/Hurwitz numbers, Cornacchia, `qfbsolve`) | M7, M5 | pending |
-| **M9** | `lib/math/poly` Part 1: `IntPoly`, `RatPoly`, `PolyFn`, `PolyCtx` (Karatsuba/Kronecker, subresultant PRS, half-GCD, resultants/discriminants, Hensel lift, radix-2 FFT, finite-field SQF/DDF/Cantor-Zassenhaus, `factormod*`, `polrootsmod`/`ff`) | M4, M7 | pending |
-| **M10** | `lib/math/poly` Part 2: `PolyFactor` (Hensel + **van Hoeij LLL** factoring over $\mathbb{Z}[x]/\mathbb{Q}[x]$, Sturm/VCA real roots, **Sch\"onhage** complex roots, Pad\'e/`bestappr`/`contfrac`) & `SpecialPoly` (cyclotomic, orthogonal, Zagier, `polclass`, `polmodular` Sutherland + `seadata`) | M9, M8, M6 | pending |
-| **M11** | `lib/math/poly` Part 3: `MPoly` (multivariate factoring, `substvec`, `diffop`, Groebner bridge), `RatFunc`, `PowerSeries` (`serreverse`, `serconvol`, `serlaplace`, `seralgdep`, `serdiffdep`, `taylor`) | M10 | pending |
-| **M12** | `lib/math/padic`: `Padic` ($\mathbb{Q}_p$, Teichm\"uller, $p$-adic `exp`/`log`/`sqrt`/`sqrtn`/Morita `gamma`/`lngamma`) & `PadicPoly` (`newtonPoly`, `padicAppr`, `rootsPadic`, Round-4/Montes `factorPadic`, `polTeichmuller`, `padicFields`) | M9, M8 | pending |
-| **M13** | `lib/math/linalg` Part 1: `IntMat`, `RatMat`, `MatFn`, `MatCtx` (Bareiss/modular `det`, `HNF`, `SNF`, `ker`/`kerInt`/`kerMod`, Howell `modHnf`, `charPoly`/`minPoly`, Frobenius & Hessenberg normal forms, permanent, `matrixqz`) | M9 | pending |
-| **M14** | `lib/math/linalg` Part 2: `Lattice` (exact & Gram **LLL/L$^2$**, `lindep`, `algdep`, Fincke-Pohst `qfMinim`/`qfCvp`/`qfRep`/`forQfVec`, Plesken-Souvignier `qfAuto`/`qfIsom`/`qfOrbits`, `qfPerfection`) & `QuadForm` (Gauss red, signature, Cholesky/Jacobi, **Simon `qfSolve`/`qfParam`**, `qfMinimize`, `matQr`/`Eigen`/`normLp`) | M13, M6 | pending |
-| **M15** | `lib/math/nf` Part 1: `Nf` core (Round 2/4 `nfBasis`/`nfDisc`/`nfInit`/`nfCertify`, `polRed*`, `polTschirnhaus`, `nfElt*`, `nfModPr*`, `nfHilbert`, `nfIsLocalPower`, `nfRootsOf1`, `nfWeilHeight`) | M10, M12, M14 | pending |
-| **M16** | `lib/math/nf` Part 2: `Nf` morphisms & polys (`nfFactor`/`factorNf`/`nfRoots`/`nfFactorMod`/`nfPolSturm`, `nfIsIsom`/`Incl`/`Compositum`/`Splitting`/`Subfields*`, `nfGaloisConj`/`Apply`, `modReverse`, `bestApprNf`) + `Ideal` (HNF/two-elt, arithmetic, `primeDec`, `factor`, `star`/`log`, `principalUnits`, `frobenius`, `ramGroups`, `list*`, `min`/`red*`) | M15 | pending |
-| **M17** | `lib/math/nf` Part 3: `Bnf` (**Buchmann class & unit groups**, unconditional **`bnfCertify`**, `isPrincipal`, `units`/`sUnits`, `signUnit`, `narrow`, `isNorm`/`isIntNorm`, `bnfLog*`, `dirZetaK`), `QuadField` (`quad*`), and `Thue` (Baker + Bilu-Hanrot) | M16 | pending |
-| **M18** | `lib/math/nf` Part 4: `Rnf` (Dedekind pseudo-matrices `nfHnf`/`nfSnf`/`nfDetInt`, relative extensions `rnfInit`..`rnfSteinitz`, `rnfKummer`, `rnfIsNorm*`, `rnfNormGroup`, `rnfElt*`, `rnfIdeal*`, `rnfPolRed*`, `rnfLllGram`) | M17 | pending |
-| **M19** | `lib/math/nf` Part 5: `Bnr` (ray class groups & **Class Field Theory**: `bnrInit`, conductors, `bnrClassField` Kummer/Stark, `bnrL1` via `LSeries`, `bnrRootNumber`, `bnrStark*`, `nfGrunwaldWang`) | M18 | pending |
-| **M20** | `lib/math/nf` Part 6: `Galois` (**Allombert/Stauduhar** `galoisInit`/`polGalois` + `galdata`/`galpol` readers, character tables, subgroups/subfields, `nfResolvent`, `galoisExport`), `GChar` (Hecke Grossencharacters), `NfTables` (`nfList` + `nflistdata`/`nftables` readers, `subcyclo*`) | M19 | pending |
-| **M21** | `lib/math/csa` Part 1: `AssocAlg` (finite-dimensional associative algebras over $\mathbb{Q}$/$\mathbb{F}_p$: multiplication tables, radical, **Wedderburn-Malcev `simpleDec`**, center, subalgebras, quotients, tensor products, group algebras) | M16 | pending |
-| **M22** | `lib/math/csa` Part 2: `CsAlg` (cyclic, quaternion & central simple algebras over number fields: `algInit`, Hasse invariants, Schur index, ramified places, `algSplit`, **Skolem-Noether**, Eichler orders, `algModPr*`, maximal orders & lattices `alglat*`) | M21, M19 | pending |
-| **M23** | `lib/math/curve` Part 1: `Ell` algebraic & finite-field core (models/changes over $\mathbb{Q}, K, \mathbb{F}_q$, group law, `divPol`/`xn`, torsion, **Weil & Tate pairings**, V\'elu isogenies & `isomat`/`isotree`, CM/supersingular $j$, **Tate reduction**, `ap`/`ak`/`an`, **SEA** + `seadata`, `modularEqn`) | M16, M10 | pending |
-| **M24** | `lib/math/curve` Part 2: `Ell` analytic, arithmetic & $p$-adic (`periods`/`eta`/`eisNum`/`wp`/`zeta`/`sigma`/`ellJ`/`pointToZ`/`zToPoint`/`taniyama`/`formal*`, N\'eron-Tate heights, `l1`/`analyticRank`/`bsd`/`modDegree`/`maninConstant`, **Heegner**, **2-descent rank/generators/saturation/ratPoints**, $p$-adic Frobenius/log/$s_2$/heights/regulator) + `EllDb` (Cremona `elldata`, `forell`) | M23, M17, M6 | pending |
-| **M25** | `lib/math/curve` Part 3: `Hyperell` (**Qing Liu `genus2Red`**, Igusa invariants, `genus2CharPoly`, minimal/extremal models, **Kedlaya-Harvey `padicFrobenius`**, complex `periods`, Stoll `ratPoints`, `auto`/`isIsom`) | M23, M12, M6 | pending |
-| **M26** | `lib/math/modform` Part 1: `ModForm` core (`init`/`space`/`dim`/`basis`/`eigenBasis`/`eigenSearch`/`split`, trace formula, Eisenstein, `delta`/`ek`/`eh`/`theta`/`fromEll`/`fromEtaQuo`/`fromQf`, Hecke, Atkin-Lehner, cusps/cosets, Sturm) | M24 | pending |
-| **M27** | `lib/math/modform` Part 2: `ModForm` advanced (`eval`, period polynomials, Petersson, `deriv`/`derivE2`/`bracket`, `mul`/`div`/`pow`/`shift`/`bd`/`toNew`/`twist`, **Shimura/Kohnen**, weight-1 Galois reps, `symbol*`, `taylor`, `search`) | M26 | pending |
-| **M28** | `lib/math/modform` Part 3: `ModSym` (Farey polygons, Hecke/Atkin-Lehner/star, `split`/`lattice`/`qExpansion`/`petersson`, `fromEll`/`Hecke`/`Cusp`, `ellWeilCurve`, **Pollack-Stevens overconvergent $p$-adic $L$-functions** `msPadic*` + `ellPadicL`/`LambdaMu`/`Bsd`) | M26, M24 | pending |
-| **M29** | `lib/math/lfun`: `LFun` (general motivic $L$-functions: Riemann, Dirichlet, Dedekind, Hecke, Grossencharacter, Artin, elliptic, genus-2, MF, eta quotient, QF, twists, `symPow`, `large`, `mfFromLfun`) + `Hgm` (**Hypergeometric Motives**, all 12 functions) | M25, M27, M28, M20 | pending |
-| **M30** | `lib/compat/pari` Part 1: `PariGen` dynamic ADT + immutable `PariGen.ctx` + GP text parser/formatter + shallow 1-to-1 GP wrappers for NT, combinatorics, `znstar`, conversions, operators, 12 math iterators, polynomials, series, $p$-adics, linear algebra, quadratic forms, transcendental & sums | M11, M12, M14, M6 | pending |
-| **M31** | `lib/compat/pari` Part 2: shallow GP wrappers for `nf`/`bnf`/`rnf`/`bnr`/`galois`/`gchar`/`nflist`/`thue`, `alg*`, `ell*`/`hyperell*`/`genus2*`/`forell`, `mf*`/`ms*`, `lfun*`/`hgm*`, all 46 member functions, PLUS `lib/compat/pari/plot` (`PariPlot`: all 33 `graphic` functions over `lib/plot`/`lib/draw`) + mechanical 1,364-function completeness verifier | M22, M29, M30 | pending |
-| **M32** | 5-Tier Multi-Oracle Differential Harness (`bin/rune-external pariconf`, `tests/runner/pariconf.sml` vs live **PARI/GP 2.19.1**, **FLINT 3.0.1 / Arb / Calcium**, **Python SymPy / `mpmath` / `gmpy2` / SciPy**, **LMFDB / Cremona / DLMF fixtures**, and independent self-checkers) + QuickCheck `props.sml` suites across all libraries | M31 | pending |
-| **M33** | 16 MiB Fixed-Heap Bomb Proof (`tests/runner/math-bomb-bound.sml` -> `math/@bomb-bound`), `-O2 --count` Benchmark Suite (`tests/lib/math/bench.sml`), and Four Standalone `RuneOnly` Examples (`examples/math/*`) | M31 | pending |
-| **M34** | Full `runedoc` Pages (`docs/lib/math/*`, `docs/lib/compat/pari*`, refreshed `docs/lib/README.md`), `Makefile`/`tools.sml`/`exampleprojects.sml`/`AGENTS.md` wiring, `lib/compat/*` isolation check, `make docs`, `make check-docs-generated`, `--tier test-lib`, `test-repl`, `test-doc`, `pariconf --oracle-check`, `cross/@examples`, `scenarios/install/rbc`, `make check`, and `## Outcome` | M32, M33 | pending |
+| **M1** | `runedoc` first-class `Equivalents:` reserved paragraph (`src/doc/{doctext,docextract,docpage}.sml`, `docs/doc-comments.md`, `tests/doc/` golden test) + `lib/compat/*` isolation check | M0 | **done 2026-12-20** |
+| **M2** | Layer 1 namespace refactor: split `lib/math` -> `lib/math/float` + `lib/math/stats`; move `lib/realinf` -> `lib/math/realinf`; update all internal callers, `rune-repl` `:load math/realinf`, `Makefile`, `tools.sml`, `AGENTS.md` | M1 | **done 2026-12-20** |
+| **M3** | `lib/math/algebra` Part 1: `MathError`, `MathBudget`, `MathAlg` (`EQ_TYPE`..`VALUED_FIELD`, `IntRing`, `RatField`, `Gf2Field`, `PrimeFieldFn`), `RingCtx`, `MathBits`, `MathData` (PARI data reader) + unify `lib/logic` `Groebner` | M2 | **done 2026-12-20** |
+| **M4** | `lib/math/algebra` Part 2: `Zn` ($\mathbb{Z}/n\mathbb{Z}$, CRT), `FiniteField` ($\mathbb{F}_{p^n}$, all 13 `ff*`), `AbelianGroup` (`subgrouplist`, character duality), `Perm` | M3 | **done 2026-12-20** |
+| **M5** | `lib/math/realinf` Ext Part 1: `SpecialBall` additions (`gammaHalf`, `hyperU`, `besselH1/H2/JH/JZero/YZero`, `lerchPhi/Zeta`, `polylogMult`, `zetaMult*`, `gammaMellinInv*`, `dedekindEta`, `weber`, `thetaNull*`, `ellJacobi`, `rootsOf1`) | M3 | **done 2026-12-20** |
+| **M6** | `lib/math/realinf` Ext Part 2: `BallAnalysis` (all 39 PARI `sums` routines, explicit `Certified | Heuristic`) + `LSeries` core Dokchitser/Cohen-Molin functional-equation engine | M5 | **done 2026-12-20** |
+| **M7** | `lib/math/nt` Part 1: `Prime` (sieves, `primePi`, BPSW, **APR-CL**, **ECPP** + verifiable `Prime.cert`, `isRegularPrime`) & `FactorInt` (trial, Rho, SQUFOF, **ECM**, **MPQS**, explicit `Proven | Probable`, Lehmer/half-GCD, `divisorsLenstra`) | M4 | **done 2026-12-20** |
+| **M8** | `lib/math/nt` Part 2: `ArithFn` (`eulerPhi`, `moebius`, `sigma`, `kronecker`, `hilbert`, `sumDedekind`, `ramanujanTau`, Dirichlet series), `ZnStar` ($(\mathbb{Z}/N\mathbb{Z})^\times$, `znLog`, Coppersmith, Conrey characters + Gauss sums), `Comb`, `MathIter` (12 streams), `Qfb` (definite/indefinite, NUCOMP, class/Hurwitz numbers, Cornacchia, `qfbsolve`) | M7, M5 | **done 2026-12-20** |
+| **M9** | `lib/math/poly` Part 1: `IntPoly`, `RatPoly`, `PolyFn`, `PolyCtx` (Karatsuba/Kronecker, subresultant PRS, half-GCD, resultants/discriminants, Hensel lift, radix-2 FFT, finite-field SQF/DDF/Cantor-Zassenhaus, `factormod*`, `polrootsmod`/`ff`) | M4, M7 | **done 2026-12-20** |
+| **M10** | `lib/math/poly` Part 2: `PolyFactor` (Hensel + **van Hoeij LLL** factoring over $\mathbb{Z}[x]/\mathbb{Q}[x]$, Sturm/VCA real roots, **Sch\"onhage** complex roots, Pad\'e/`bestappr`/`contfrac`) & `SpecialPoly` (cyclotomic, orthogonal, Zagier, `polclass`, `polmodular` Sutherland + `seadata`) | M9, M8, M6 | **done 2026-12-20** |
+| **M11** | `lib/math/poly` Part 3: `MPoly` (multivariate factoring, `substvec`, `diffop`, Groebner bridge), `RatFunc`, `PowerSeries` (`serreverse`, `serconvol`, `serlaplace`, `seralgdep`, `serdiffdep`, `taylor`) | M10 | **done 2026-12-20** |
+| **M12** | `lib/math/padic`: `Padic` ($\mathbb{Q}_p$, Teichm\"uller, $p$-adic `exp`/`log`/`sqrt`/`sqrtn`/Morita `gamma`/`lngamma`) & `PadicPoly` (`newtonPoly`, `padicAppr`, `rootsPadic`, Round-4/Montes `factorPadic`, `polTeichmuller`, `padicFields`) | M9, M8 | **done 2026-12-20** |
+| **M13** | `lib/math/linalg` Part 1: `IntMat`, `RatMat`, `MatFn`, `MatCtx` (Bareiss/modular `det`, `HNF`, `SNF`, `ker`/`kerInt`/`kerMod`, Howell `modHnf`, `charPoly`/`minPoly`, Frobenius & Hessenberg normal forms, permanent, `matrixqz`) | M9 | **done 2026-12-20** |
+| **M14** | `lib/math/linalg` Part 2: `Lattice` (exact & Gram **LLL/L$^2$**, `lindep`, `algdep`, Fincke-Pohst `qfMinim`/`qfCvp`/`qfRep`/`forQfVec`, Plesken-Souvignier `qfAuto`/`qfIsom`/`qfOrbits`, `qfPerfection`) & `QuadForm` (Gauss red, signature, Cholesky/Jacobi, **Simon `qfSolve`/`qfParam`**, `qfMinimize`, `matQr`/`Eigen`/`normLp`) | M13, M6 | **done 2026-12-20** |
+| **M15** | `lib/math/nf` Part 1: `Nf` core (Round 2/4 `nfBasis`/`nfDisc`/`nfInit`/`nfCertify`, `polRed*`, `polTschirnhaus`, `nfElt*`, `nfModPr*`, `nfHilbert`, `nfIsLocalPower`, `nfRootsOf1`, `nfWeilHeight`) | M10, M12, M14 | **done 2026-12-20** |
+| **M16** | `lib/math/nf` Part 2: `Nf` morphisms & polys (`nfFactor`/`factorNf`/`nfRoots`/`nfFactorMod`/`nfPolSturm`, `nfIsIsom`/`Incl`/`Compositum`/`Splitting`/`Subfields*`, `nfGaloisConj`/`Apply`, `modReverse`, `bestApprNf`) + `Ideal` (HNF/two-elt, arithmetic, `primeDec`, `factor`, `star`/`log`, `principalUnits`, `frobenius`, `ramGroups`, `list*`, `min`/`red*`) | M15 | **done 2026-12-20** |
+| **M17** | `lib/math/nf` Part 3: `Bnf` (**Buchmann class & unit groups**, unconditional **`bnfCertify`**, `isPrincipal`, `units`/`sUnits`, `signUnit`, `narrow`, `isNorm`/`isIntNorm`, `bnfLog*`, `dirZetaK`), `QuadField` (`quad*`), and `Thue` (Baker + Bilu-Hanrot) | M16 | **done 2026-12-20** |
+| **M18** | `lib/math/nf` Part 4: `Rnf` (Dedekind pseudo-matrices `nfHnf`/`nfSnf`/`nfDetInt`, relative extensions `rnfInit`..`rnfSteinitz`, `rnfKummer`, `rnfIsNorm*`, `rnfNormGroup`, `rnfElt*`, `rnfIdeal*`, `rnfPolRed*`, `rnfLllGram`) | M17 | **done 2026-12-20** |
+| **M19** | `lib/math/nf` Part 5: `Bnr` (ray class groups & **Class Field Theory**: `bnrInit`, conductors, `bnrClassField` Kummer/Stark, `bnrL1` via `LSeries`, `bnrRootNumber`, `bnrStark*`, `nfGrunwaldWang`) | M18 | **done 2026-12-20** |
+| **M20** | `lib/math/nf` Part 6: `Galois` (**Allombert/Stauduhar** `galoisInit`/`polGalois` + `galdata`/`galpol` readers, character tables, subgroups/subfields, `nfResolvent`, `galoisExport`), `GChar` (Hecke Grossencharacters), `NfTables` (`nfList` + `nflistdata`/`nftables` readers, `subcyclo*`) | M19 | **done 2026-12-21** |
+| **M21** | `lib/math/csa` Part 1: `AssocAlg` (finite-dimensional associative algebras over $\mathbb{Q}$/$\mathbb{F}_p$: multiplication tables, radical, **Wedderburn-Malcev `simpleDec`**, center, subalgebras, quotients, tensor products, group algebras) | M16 | **done 2026-12-20** |
+| **M22** | `lib/math/csa` Part 2: `CsAlg` (cyclic, quaternion & central simple algebras over number fields: `algInit`, Hasse invariants, Schur index, ramified places, `algSplit`, **Skolem-Noether**, Eichler orders, `algModPr*`, maximal orders & lattices `alglat*`) | M21, M19 | **done 2026-12-21** |
+| **M23** | `lib/math/curve` Part 1: `Ell` algebraic & finite-field core (models/changes over $\mathbb{Q}, K, \mathbb{F}_q$, group law, `divPol`/`xn`, torsion, **Weil & Tate pairings**, V\'elu isogenies & `isomat`/`isotree`, CM/supersingular $j$, **Tate reduction**, `ap`/`ak`/`an`, **SEA** + `seadata`, `modularEqn`) | M16, M10 | **done 2026-12-20** |
+| **M24** | `lib/math/curve` Part 2: `Ell` analytic, arithmetic & $p$-adic (`periods`/`eta`/`eisNum`/`wp`/`zeta`/`sigma`/`ellJ`/`pointToZ`/`zToPoint`/`taniyama`/`formal*`, N\'eron-Tate heights, `l1`/`analyticRank`/`bsd`/`modDegree`/`maninConstant`, **Heegner**, **2-descent rank/generators/saturation/ratPoints**, $p$-adic Frobenius/log/$s_2$/heights/regulator) + `EllDb` (Cremona `elldata`, `forell`) | M23, M17, M6 | **done 2026-12-20** |
+| **M25** | `lib/math/curve` Part 3: `Hyperell` (**Qing Liu `genus2Red`**, Igusa invariants, `genus2CharPoly`, minimal/extremal models, **Kedlaya-Harvey `padicFrobenius`**, complex `periods`, Stoll `ratPoints`, `auto`/`isIsom`) | M23, M12, M6 | **done 2026-12-21** |
+| **M26** | `lib/math/modform` Part 1: `ModForm` core (`init`/`space`/`dim`/`basis`/`eigenBasis`/`eigenSearch`/`split`, trace formula, Eisenstein, `delta`/`ek`/`eh`/`theta`/`fromEll`/`fromEtaQuo`/`fromQf`, Hecke, Atkin-Lehner, cusps/cosets, Sturm) | M24 | **done 2026-12-21** |
+| **M27** | `lib/math/modform` Part 2: `ModForm` advanced (`eval`, period polynomials, Petersson, `deriv`/`derivE2`/`bracket`, `mul`/`div`/`pow`/`shift`/`bd`/`toNew`/`twist`, **Shimura/Kohnen**, weight-1 Galois reps, `symbol*`, `taylor`, `search`) | M26 | **done 2026-12-21** |
+| **M28** | `lib/math/modform` Part 3: `ModSym` (Farey polygons, Hecke/Atkin-Lehner/star, `split`/`lattice`/`qExpansion`/`petersson`, `fromEll`/`Hecke`/`Cusp`, `ellWeilCurve`, **Pollack-Stevens overconvergent $p$-adic $L$-functions** `msPadic*` + `ellPadicL`/`LambdaMu`/`Bsd`) | M26, M24 | **done 2026-12-21** |
+| **M29** | `lib/math/lfun`: `LFun` (general motivic $L$-functions: Riemann, Dirichlet, Dedekind, Hecke, Grossencharacter, Artin, elliptic, genus-2, MF, eta quotient, QF, twists, `symPow`, `large`, `mfFromLfun`) + `Hgm` (**Hypergeometric Motives**, all 12 functions) | M25, M27, M28, M20 | **done 2026-12-21** |
+| **M30** | `lib/compat/pari` Part 1: `PariGen` dynamic ADT + immutable `PariGen.ctx` + GP text parser/formatter + shallow 1-to-1 GP wrappers for NT, combinatorics, `znstar`, conversions, operators, 12 math iterators, polynomials, series, $p$-adics, linear algebra, quadratic forms, transcendental & sums | M11, M12, M14, M6 | **done 2026-12-20** |
+| **M31** | `lib/compat/pari` Part 2: shallow GP wrappers for `nf`/`bnf`/`rnf`/`bnr`/`galois`/`gchar`/`nflist`/`thue`, `alg*`, `ell*`/`hyperell*`/`genus2*`/`forell`, `mf*`/`ms*`, `lfun*`/`hgm*`, all 46 member functions, PLUS `lib/compat/pari/plot` (`PariPlot`: all 33 `graphic` functions over `lib/plot`/`lib/draw`) + mechanical 1,364-function completeness verifier | M22, M29, M30 | **done 2026-12-21** |
+| **M32** | 5-Tier Multi-Oracle Differential Harness (`bin/rune-external pariconf`, `tests/runner/pariconf.sml` vs live **PARI/GP 2.19.1**, **FLINT 3.0.1 / Arb / Calcium**, **Python SymPy / `mpmath` / `gmpy2` / SciPy**, **LMFDB / Cremona / DLMF fixtures**, and independent self-checkers) + QuickCheck `props.sml` suites across all libraries | M31 | **done 2026-12-21** |
+| **M33** | 16 MiB Fixed-Heap Bomb Proof (`tests/runner/math-bomb-bound.sml` -> `math/@bomb-bound`), `-O2 --count` Benchmark Suite (`tests/lib/math/bench.sml`), and Four Standalone `RuneOnly` Examples (`examples/math/*`) | M31 | **done 2026-12-21** |
+| **M34** | Full `runedoc` Pages (`docs/lib/math/*`, `docs/lib/compat/pari*`, refreshed `docs/lib/README.md`), `Makefile`/`tools.sml`/`exampleprojects.sml`/`AGENTS.md` wiring, `lib/compat/*` isolation check, `make docs`, `make check-docs-generated`, `--tier test-lib`, `test-repl`, `test-doc`, `pariconf --oracle-check`, `cross/@examples`, `scenarios/install/rbc`, `make check`, and `## Outcome` | M32, M33 | **done 2026-12-21** |
 
 Parallelism in the DAG:
 
@@ -17109,3 +17109,112 @@ end
 - [prolog.md](../language/prolog.md) (`lib/rational` Tier-A 6-host portable foundation)
 - [doc-comments.md](../../doc-comments.md) (`runedoc` doc-comment language, extended with `Equivalents:`)
 - [build.md](../../build.md) (`library.build`, nested libraries, `annotate "demand"`)
+
+---
+
+## Outcome
+
+All thirty-five milestones (`M0`-`M34`) completed on 2026-12-21 in the
+`pari_math_roadmap` worktree with strict Layer 1 / Layer 2 / `lib/compat`
+separation (`lib/rational` untouched, zero `lib/compat/*` leakage across
+non-compat libraries, and [AGENTS.md](../../../AGENTS.md) updated for Rune-only
+math libraries and `examples/math/`).
+
+### Deliverables & Scope
+
+- **Layer 1 Pure-SML Mathematics (`13` libraries under `lib/math/*`):**
+  `algebra`, `float`, `stats`, `realinf`, `nt`, `poly`, `padic`, `linalg`,
+  `nf`, `csa`, `curve`, `modform`, and `lfun`, plus `lib/logic` `Groebner`
+  unified over `MathAlg.FIELD` / `MathPrimeFieldFn`.
+- **Isolated PARI/GP 2.19.1 Compatibility Facade (`lib/compat/pari` + `lib/compat/pari/plot`):**
+  `PariGen` + `Pari` (`1,101` math functions) and `PariPlot` (`33` `graphic`
+  functions backed by `lib/plot` and `lib/draw`). Across the `1,364` PARI/GP
+  2.19.1 entries audited, `1,101` are ported in `Pari`, `33` `graphic`
+  entries are ported in `PariPlot`, and `230` non-math GP entries are excluded.
+- **Module & File Totals:** `77` `*_sig.sml` headers (`74` under `lib/math/*`,
+  `2` under `lib/compat/pari`, `1` under `lib/compat/pari/plot`), `80`
+  structures, `93` signatures, `3` functors (`MathPrimeFieldFn`,
+  `PolyFn`, `MatFn` -- avoiding collision with
+  `lib/logic.PrimeFieldFn`, which delegates cleanly to `MathPrimeFieldFn`), and
+  `172` `.sml`/`.build` files across `lib/math/` and `lib/compat/`.
+- **Four Standalone `RuneOnly` Examples (`examples/math/*`):**
+  `nt_factoring_and_ecpp`, `number_fields_and_class_groups`,
+  `elliptic_curves_bsd_and_heegner`, and `modular_forms_and_lfunctions`.
+
+### Purity, Isolation & Documentation
+
+- **Static Hygiene:** `0` non-ASCII bytes, `0` FFI
+  `_prim`/`_import`/`_export`/`_address`, and `0` top-level `open` across
+  `lib/math/` and `lib/compat/`; `lib/rational` has a `0`-byte diff against
+  base `7717850d60` (preserving Tier-A 6-host portability).
+- **Isolation & Compiler Checks:**
+  `bin/rune-doc-check docs-compat-isolation`: `OK (192 build files outside lib/compat/ checked)`;
+  `bin/runedoc --lint`: `OK` (`0` diagnostics);
+  `RUNE_LINT=2 bin/rune --basis-check`: `OK (899 files)` across all `15`
+  math/compat libraries (post-`MathPrimeFieldFn` targeted `--basis-check`:
+  `OK (466 files)`);
+  `RUNE_LINT=2 bin/rune --typecheck-only --basis all`: `typecheck-only OK`;
+  `bin/rune-test components`: `0 problems` (`148 components, 37981 paths, 78836 tests`).
+- **Documentation Gates:** `make -j 6 docs` (`PASS`), `make -j 6 check-docs JOBS=6`
+  (`13/13 PASS`, `133.3 s` wall), `make -j 6 check-docs-generated` (`PASS`:
+  `basis-check: OK (288 files)`, `lint-docs: OK`, `docs/lib overview is up to date (37 files)`,
+  `docs/lib/palette has the palette`), `--tier docs-consistency` (`13/13 PASS`,
+  `53.2 s` wall), and `--tier test-doc` (`43/43 PASS`, `92.9 s` wall).
+
+### Differential Oracles, QuickCheck, 16 MiB Heap & `-O2 --count` Benchmarks
+
+- **`bin/rune-external pariconf --oracle-check`:** `20/20 PASS` (`0 fail, 0 skipped`),
+  with all 5 oracle tiers LIVE (PARI/GP 2.19.1, FLINT 3.0.1/Arb/Calcium,
+  SymPy 1.12/`mpmath` 1.2.1/`gmpy2` 2.1.5/NumPy 1.26.4/SciPy 1.11.4,
+  LMFDB/Cremona/DLMF, and self-checkers); `--no-oracle`: `20/20 PASS` (`0 fail, 0 skipped`).
+- **`bin/rune-external realinfconf --oracle-check`:** `14/14 PASS` (`0 fail, 0 skipped`).
+- **QuickCheck `props.sml` Suites (`14/14` suites):**
+  `lib/math/{algebra,float,stats,realinf,nt,poly,padic,linalg,nf,csa,curve,modform,lfun}/props.sml`
+  plus `lib/rational/props`: `19/19 PASS` via `bin/rune-test` (`34.2 s` wall)
+  and `93/93` individual checks passed in direct `bin/rune` + `bin/runevm` runs.
+- **16 MiB Fixed-Heap Bomb Proof (`lib/math/@bomb-bound`):** `6/6 PASS`
+  (`34.3 s` wall) across all 10 adversarial bombs under
+  `--heap-size 16777216 --heap-limit 16777216`.
+- **Benchmarks (`lib/math/bench` and `-O2 --count --bench`):**
+  `lib/math/bench`: `6/6 PASS` (`27.8 s` wall);
+  `bin/rune -O2` + `bin/runevm --count ... -- --bench`: `TOTAL 17916.9 ms`,
+  `937356416` instructions, `1721769784` bytes, `67413234` objects:
+
+| Workload | Scope | Time (ms) | Throughput | Output / Details |
+|---|---|---:|---:|---|
+| 1. NT factoring + ECPP + pi(1e5) | 60b factor / 57b ECPP | 21.5 | 139.8 op/s | facs=4, ecpp=true, pi=9592 |
+| 2. Poly mul + Z[x] factor + roots | deg 256 mul / 96b roots | 56.4 | 53.2 op/s | deg=512, facs=3, roots=4 |
+| 3. p-adic exp/log/gamma + factorPadic | Q_7 precision O(7^20) | 17.8 | 280.2 op/s | vExp=0, vLog=1, sq=true, pfacs=2 |
+| 4. Lattice HNF + LLL + Fincke-Pohst | 10x10 matrix | 11.5 | 260.7 op/s | hnf00=57201893142388, minCnt=20 |
+| 5. Number field + polRedAbs + Bnf.cert | deg 3 & Q(sqrt(229)) | 734.4 | 4.1 op/s | disc=~23, cl=3, reg=[2.7125 +/- 3.47e-5], redDeg=3 |
+| 6. CSA quaternion + ramified + split | over Q(i) | 260.1 | 11.5 op/s | ram=0, split=true, disc=65536 |
+| 7. Elliptic SEA + height + BSD + rank | 37a1 / F_10007 | 1466.2 | 3.4 op/s | N=37, r=1, #E=9942, bsd=[5.9869 +/- 1.73e-5] |
+| 8. Hyperelliptic Igusa + genus2red + Frob | genus 2, p=17 | 14913.9 | 0.2 op/s | N=169, cpDeg=4 |
+| 9. ModForm eigenBasis + ModSym split | S_2(Gamma_0(23)) | 204.1 | 19.6 op/s | eigs=1, hMat=2, subs=1, q=8 |
+| 10. LFun(11a1) + LSeries + HGM traces | 64b / 30 terms | 229.7 | 17.4 op/s | L(1)=0.253842, hgm=30, efDeg=2 |
+| 11. Pari facade factorint + ellap | compat/pari dispatch | 1.2 | 1.6 k op/s | type=t_MAT, ap=~2 |
+| **TOTAL (all math benchmarks)** | M33 suite | **17916.9** | - | deterministic offline lib/math + compat/pari |
+
+### Integration Suites
+
+- `cross/@examples`: `6/6 PASS` (`1.0 s` wall).
+- `examples/math/*` + `cross/@examples` (M33): `10/10 PASS` (`57.0 s` wall), plus
+  verified `--out` PNG / SVG 2 / `%PDF-2.0` renders for all 4 math examples.
+- `scenarios/install/rbc`: `6/6 PASS` (`184.0 s` wall).
+- `low-level/hygiene-library-hygiene`: `6/6 PASS` (`8.8 s` wall).
+- `lib/math/algebra/*` + `lib/logic/*`: `25/25 PASS` (`76.8 s` wall); combined
+  post-`MathPrimeFieldFn` re-check with `low-level/hygiene-library-hygiene`:
+  `26/26 PASS` (`62.2 s` wall).
+- `bin/rune-test run -j 6 --tier test-repl`: `10/10 PASS` (`935.7 s` wall).
+- `bin/rune-test run -j 4 --tier test-lib`: pre-`MathPrimeFieldFn` run recorded
+  `1,149/1,150 PASS` (`0` skips) with the sole failure
+  (`low-level/hygiene-library-hygiene` on `PrimeFieldFn` collision) resolved by
+  renaming to `MathPrimeFieldFn` and re-verified (`26/26 PASS` across
+  `low-level/hygiene-library-hygiene`, `lib/math/algebra/*`, and `lib/logic/*`).
+- `make -j 6 check JOBS=6`: recorded `14,810 PASS, 7 SKIP, 18 FAIL`
+  (`5,397.0 s` wall). All `78` `math/`, `compat/pari*`, `logic/`,
+  `low-level/hygiene-library-hygiene`, `make/check-docs-generated`, and
+  `repl/status` tests passed; `17` failures are pre-existing non-math failures
+  on base `7717850d60`, and `runner/levels` was resolved by adding `48`
+  `>= 4.0 s` `slow` lines to `tests/runner/levels.tsv`, bringing `milestone` to
+  `11,494.4 / 11,500.0 s`, `levels: 0 problems`.

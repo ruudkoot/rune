@@ -31,7 +31,7 @@ MathBits	structure	MATH_BITS		required	ascribed	lib/math/algebra/math_bits.sml
 MathBudget	structure	MATH_BUDGET		required	ascribed	lib/math/algebra/math_budget.sml
 MathData	structure	MATH_DATA		required	ascribed	lib/math/algebra/math_data.sml
 MathError	structure	MATH_ERROR		required	ascribed	lib/math/algebra/math_error.sml
+MathPrimeFieldFn	functor	FINITE_FIELD	where type t = IntInf.int	required	claimed	lib/math/algebra/math_alg.sml
 Perm	structure	PERM		required	ascribed	lib/math/algebra/perm.sml
-PrimeFieldFn	functor	FINITE_FIELD	where type t = IntInf.int	required	claimed	lib/math/algebra/math_alg.sml
 RingCtx	structure	RING_CTX		required	ascribed	lib/math/algebra/ring_ctx.sml
 Zn	structure	ZN		required	ascribed	lib/math/algebra/zn.sml

@@ -22,7 +22,7 @@ structure RatField :> COEFF_FIELD where type t = Rational.t
 | Implementation |  | Source |
 | --- | --- | --- |
 | [`Gf2Field`](../str/Gf2Field.md) | Gf2Field: finite prime field GF(2) backed by `MathAlg.Gf2Field`. | [lib/logic/groebner.sml](../../../../lib/logic/groebner.sml) |
-| `PrimeFieldFn` | PrimeFieldFn: finite prime field GF(p) backed by `math/algebra` [`PrimeFieldFn`](../fun/PrimeFieldFn.md). | [lib/logic/groebner.sml](../../../../lib/logic/groebner.sml) |
+| `PrimeFieldFn` | PrimeFieldFn: finite prime field GF(p) backed by `math/algebra` `MathPrimeFieldFn`. | [lib/logic/groebner.sml](../../../../lib/logic/groebner.sml) |
 | [`RatField`](../str/RatField.md) | RatField: exact arbitrary-precision rational field Q backed by `MathAlg.RatField`. | [lib/logic/groebner.sml](../../../../lib/logic/groebner.sml) |
 
 Exact coefficient field abstraction, multivariate polynomial rings, and

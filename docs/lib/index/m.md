@@ -440,6 +440,7 @@
 - `matHouseholder` (val): [QUAD_FORM](../math/linalg/sig/QUAD_FORM.md#val-mathouseholder) (`math/linalg`)
 - `mathouseholder` (val): [PARI](../compat/pari/sig/PARI-p1.md#val-mathouseholder) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1.md#val-mathouseholder) (`compat/pari`)
 - `MathParseError` (exn): [FONT_MATH](../font/sig/FONT_MATH.md#exn-mathparseerror) (`font`)
+- `MathPrimeFieldFn` (fun): [`math/algebra`](../math/algebra/fun/MathPrimeFieldFn.md)
 - `mathQuery` (val): [FONT_BOOK](../font/sig/FONT_BOOK.md#val-mathquery) (`font`)
 - `MathRole` (con): [MD](../markdown/sig/MD.md#con-mathrole) (`markdown`)
 - `MathRoman` (con): [FONT_MATH](../font/sig/FONT_MATH.md#con-mathroman) (`font`)

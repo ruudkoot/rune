@@ -576,7 +576,7 @@
 - `primecertexport` (val): [PARI](../compat/pari/sig/PARI-p2.md#val-primecertexport) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1.md#val-primecertexport) (`compat/pari`)
 - `primecertisvalid` (val): [PARI](../compat/pari/sig/PARI-p2.md#val-primecertisvalid) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1.md#val-primecertisvalid) (`compat/pari`)
 - `primeDec` (val): [IDEAL](../math/nf/sig/IDEAL.md#val-primedec) (`math/nf`)
-- `PrimeFieldFn` (fun): [`logic`](../logic/fun/PrimeFieldFn.md), [`math/algebra`](../math/algebra/fun/PrimeFieldFn.md)
+- `PrimeFieldFn` (fun): [`logic`](../logic/fun/PrimeFieldFn.md)
 - `primeForm` (val): [QFB](../math/nt/sig/QFB.md#val-primeform) (`math/nt`)
 - `primeisregular` (val): [PARI](../compat/pari/sig/PARI-p2.md#val-primeisregular) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1.md#val-primeisregular) (`compat/pari`)
 - `primePi` (val): [PRIME](../math/nt/sig/PRIME.md#val-primepi) (`math/nt`)

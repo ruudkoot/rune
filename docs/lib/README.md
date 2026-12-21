@@ -176,7 +176,7 @@ Index: [a](index/a.md) [b](index/b.md) [ca-cn](index/ca-cn.md) [co-cz](index/co-
 
 | Library |  |
 | --- | --- |
-| [Core Algebra and Algebraic Domains](math/algebra/README.md) `math/algebra` | Structured mathematical error taxonomy (`MathError`), resource budgets (`MathBudget`), SML algebraic hierarchy (`MathAlg`, `PrimeFieldFn`), first-class runtime ring and field dictionaries (`RingCtx`), arbitrary-precision bit and root helpers (`MathBits`), and bounded PARI/GP data-file parsing (`MathData`). |
+| [Core Algebra and Algebraic Domains](math/algebra/README.md) `math/algebra` | Structured mathematical error taxonomy (`MathError`), resource budgets (`MathBudget`), SML algebraic hierarchy (`MathAlg`, `MathPrimeFieldFn`), first-class runtime ring and field dictionaries (`RingCtx`), arbitrary-precision bit and root helpers (`MathBits`), and bounded PARI/GP data-file parsing (`MathData`). |
 | [Number Theory](math/nt/README.md) `math/nt` | Elementary and computational number theory in pure Standard ML '97 over Rune's GMP-backed `IntInf`, `lib/rational`, `lib/random`, `lib/math/algebra`, and `lib/math/realinf`. |
 | [Floating-point numerical mathematics](math/float/README.md) `math/float` | Pure Standard ML floating-point numerical analysis, special mathematical functions, dense linear algebra, nonlinear optimization, piecewise cubic and monotone splines, and adaptive stiff and non-stiff ODE solvers. |
 | [Probability distributions and statistics](math/stats/README.md) `math/stats` | Pure Standard ML continuous probability distributions and R-compatible statistical computing built over `lib/collections` and `lib/math/float`. |

@@ -1,6 +1,6 @@
-# functor PrimeFieldFn
+# functor MathPrimeFieldFn
 
-[Core Algebra and Algebraic Domains](../README.md) &rsaquo; **PrimeFieldFn**
+[Core Algebra and Algebraic Domains](../README.md) &rsaquo; **MathPrimeFieldFn**
 
 |  |  |
 | --- | --- |
@@ -10,12 +10,12 @@
 ## Synopsis
 
 ```sml
-functor PrimeFieldFn (val modulus : IntInf.int) :> FINITE_FIELD where type t = IntInf.int
+functor MathPrimeFieldFn (val modulus : IntInf.int) :> FINITE_FIELD where type t = IntInf.int
 ```
 
 Its result implements [`FINITE_FIELD`](../sig/FINITE_FIELD.md).
 
-PrimeFieldFn: static finite prime field F\_p = Z/pZ.
+MathPrimeFieldFn: static finite prime field F\_p = Z/pZ.
 
 ---
 

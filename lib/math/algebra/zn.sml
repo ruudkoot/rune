@@ -281,7 +281,7 @@ struct
       }
     end
 
-  (* Deterministic < 2^64 + BPSW >= 2^64 matching MathAlg.PrimeFieldFn *)
+  (* Deterministic < 2^64 + BPSW >= 2^64 matching MathAlg.MathPrimeFieldFn *)
   local
     fun modPow (base : IntInf.int, exp : IntInf.int, m : IntInf.int) : IntInf.int =
       let
