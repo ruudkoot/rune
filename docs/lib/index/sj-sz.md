@@ -1048,8 +1048,6 @@
 - `SurvivalObs` (con): [CONTRACT](../finance/sig/CONTRACT.md#con-survivalobs) (`finance`)
 - `V.susp` (val): [POSIX_TTY](../basis/sig/POSIX_TTY.md#val-v.susp) (`basis`)
 - `Suspend` (con): [LINE_EDIT](../terminal/sig/LINE_EDIT.md#con-suspend) (`terminal`)
-- `Suspension` (con): [CORE_TO_MID](../language/haskell/sig/CORE_TO_MID.md#con-suspension) (`language/haskell`)
-- `SuspTypeArg` (con): [CORE_TO_MID](../language/haskell/sig/CORE_TO_MID.md#con-susptypearg) (`language/haskell`)
 - `SVacuum` (con): [SQLITE_SQL](../sqlite/sig/SQLITE_SQL.md#con-svacuum) (`sqlite`)
 - `svd2x2` (val): [LIN_ALG](../math/sig/LIN_ALG.md#val-svd2x2) (`math`)
 - `SVec` (con): [CL_READER](../language/lisp/sig/CL_READER.md#con-svec) (`language/lisp`), [SCM_DATUM](../language/scheme/sig/SCM_DATUM.md#con-svec) (`language/scheme`)

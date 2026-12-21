@@ -89,7 +89,6 @@
 - `fat_slice` (type): [BINFMT_MACHO](../binfmt/sig/BINFMT_MACHO.md#type-fat_slice) (`binfmt`)
 - `Fatal` (con): [TLS_ERROR](../tls/sig/TLS_ERROR.md#con-fatal) (`tls`)
 - `FAtom` (con): [FOL](../logic/sig/FOL.md#con-fatom) (`logic`)
-- `fault` (type): [CORE_TO_MID](../language/haskell/sig/CORE_TO_MID.md#type-fault) (`language/haskell`)
 - `fault` (val): [POSIX_ERROR](../basis/sig/POSIX_ERROR.md#val-fault) (`basis`)
 - `FaultResp` (con): [CUBE_XMLA](../cube/sig/CUBE_XMLA.md#con-faultresp) (`cube`)
 - `fbig` (val): [POSIX_ERROR](../basis/sig/POSIX_ERROR.md#val-fbig) (`basis`)

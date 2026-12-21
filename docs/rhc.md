@@ -284,10 +284,13 @@ as do the wrappers of the runner's other entries ([testing.md](testing.md)),
 so that a test that names no language is of Haskell 98 whatever the default.
 
 **The Core simplifier.** At `-O0` and `-O1` the Core is the desugaring's,
-the Report's translation taken literally but in one thing: a run of
+the Report's translation taken literally but in two things: a run of
 clauses whose first patterns are each another constructor applied to
 variables is one case, which forces what the clauses would (the
-haskell2010 roadmap's D42). At every level an enumeration's derived
+haskell2010 roadmap's D42); and a list comprehension is Wadler's
+translation, as GHC's, not 3.11's `concatMap`: the list built onto its
+tail, each generator a local recursive function over its list (the
+ir-and-optimization roadmap's M11). At every level an enumeration's derived
 `Eq`, `Ord`, `Enum` and `Ix` go by its constructors' tags (Core's
 `con_tag` and `tag_con`), each method of one size whatever the number
 of constructors, as GHC derives them (D42 too). At `-O2`

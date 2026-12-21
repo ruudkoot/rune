@@ -895,6 +895,16 @@ struct
                 in Case (s, b', [AltDefault (wrap (exp (setKnown (env'', b', fact b')) r))]) end
         end
       fun gen () = general (env, s, b, alts, req)
+      (* a known scrutinee whose one alternative is a default, its binder
+         used and held by no variable, is left the case it was, its binder
+         told what it is: that is no rewrite, so that a round that makes
+         only it is the last (the ir-and-optimization roadmap's M11;
+         counted, it ran every simplification it was in to its last round,
+         which doubled core-specialise on spectral_awards) *)
+      fun stays (alt, holder) =
+        (case (alt, alts) of (AltDefault _, [_]) => true | _ => false)
+        andalso used b andalso (case holder of NONE => true | SOME h => h = "_")
+      fun known (alt, holder) = stays (alt, holder) orelse B.tick "case-known"
     in
       (* M25: no known constructor is taken apart where an alternative binds
          hidden types, which would need their types substituted *)
@@ -902,7 +912,7 @@ struct
       case s of
         Con (c, tys, xs) =>
           (case pickCon (c, alts) of
-             SOME alt => if B.tick "case-known" then chosen (alt, xs, NONE, fn _ => KCon (c, tys, xs), B.fieldTys (!dt) (c, tys))
+             SOME alt => if known (alt, NONE) then chosen (alt, xs, NONE, fn _ => KCon (c, tys, xs), B.fieldTys (!dt) (c, tys))
                          else gen ()
            | NONE => gen ())
       | Atom (Lit l) =>
@@ -913,12 +923,12 @@ struct
           (case knownOf (env, x) of
              SOME (KCon (c, tys, xs)) =>
                (case pickCon (c, alts) of
-                  SOME alt => if B.tick "case-known" then chosen (alt, xs, NONE, fn _ => KCon (c, tys, xs), B.fieldTys (!dt) (c, tys))
+                  SOME alt => if known (alt, NONE) then chosen (alt, xs, NONE, fn _ => KCon (c, tys, xs), B.fieldTys (!dt) (c, tys))
                               else gen ()
                 | NONE => gen ())
            | SOME (KIs (c, xs, h)) =>
                (case pickCon (c, alts) of
-                  SOME alt => if B.tick "case-known" then chosen (alt, xs, SOME h, fn _ => KIs (c, xs, h), NONE) else gen ()
+                  SOME alt => if known (alt, SOME h) then chosen (alt, xs, SOME h, fn _ => KIs (c, xs, h), NONE) else gen ()
                 | NONE => gen ())
            | SOME (KEval h) =>
                (case alts of
