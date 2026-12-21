@@ -15,20 +15,26 @@ struct
   structure NL = NativeLayout
   open NativeItems
 
+  (* what the code tells the collector at each place it may collect, for
+     the verifier (NativeVerify): the item of the allocation's items that
+     makes it, and the frame's slots it says are live -- at a landing, after
+     the item's call; at a sync, before the item; at the entry's (Entry),
+     the parameters that the frame's grow keeps in their slots *)
+  datatype told = Landing | Sync | Entry
   type fnOut = {fid : int, code : Word8Vector.vector, fixups : B.fixup list, regEntry : int, frame : int, need : int,
-                lands : NativeImage.landing list}
+                lands : NativeImage.landing list, told : (int * told * IntInf.int) list}
 
   (* the stubs every function's syncs and reloads call (eax the function
-     and the top's slot, fid << 8 | sp; r11 the live mask; the pc written
+     and the top's slot, fid << 12 | sp; r11 the live mask; the pc written
      before the call); they clobber rax and r11 alone *)
   fun stubCode () : (string * ((X.instr -> unit) -> unit)) list =
     let val vmf = T.vmf val rax = T.rax val r11 = T.r11 val BASE = T.base val HP = T.heap
     in
       [("Ssync", fn ins =>
           (ins (X.Mov (X.Q, X.R r11, vmf NL.VM_TOP_LIVE));
-           ins (X.Mov (X.L, X.R rax, X.R r11)); ins (X.Shift (X.SHR, X.L, X.Count 8, X.R r11));
+           ins (X.Mov (X.L, X.R rax, X.R r11)); ins (X.Shift (X.SHR, X.L, X.Count T.syncTopBits, X.R r11));
            ins (X.Mov (X.L, X.R r11, vmf NL.VM_FUNC));
-           ins (X.Movzx (X.B, X.L, X.R rax, rax));
+           ins (X.Alu (X.AND, X.L, T.imm (IntInf.toInt (IntInf.pow (2, T.syncTopBits)) - 1), X.R rax));
            ins (X.Mov (X.Q, X.R BASE, X.R r11)); ins (X.Alu (X.SUB, X.Q, vmf NL.VM_STACK, X.R r11));
            ins (X.Shift (X.SAR, X.Q, X.Count 3, X.R r11));
            ins (X.Mov (X.Q, X.R r11, vmf NL.VM_FP));
@@ -51,6 +57,8 @@ struct
   val reals : int list ref = ref []
   fun note (r, x) = if List.exists (fn y => y = x) (!r) then () else r := x :: !r
 
+  val syncTop = IntInf.pow (2, T.syncTopBits)
+  val syncTopInt = IntInf.toInt syncTop
   fun emitFunc (info : progInfo, fid : int, nblocks : int, isNative : int -> bool, positions : Low.pos option vector,
                 {regOf, slotOf = _, nslots, items = its, start, stop, maskAt, liveAcross} : NativeAlloc.alloc) : fnOut =
     let
@@ -58,11 +66,14 @@ struct
       (* the blocks' labels are their numbers, and the body's nblocks *)
       val () = List.app (fn _ => ignore (B.newLabel b)) (List.tabulate (nblocks + 1, fn i => i))
       val frame = Int.max (Int.max (nslots, #bcLocals info fid), 1)
-      val () = if frame > T.maxFrame then unsup "a frame of more than 200 slots" else ()
+      val () = if frame > T.maxFrame then unsup ("a frame of more than " ^ Int.toString T.maxFrame ^ " slots") else ()
       val need = frame + 32
       val regEntry = ref NONE
       val lands = ref []
+      val told = ref []
       val slows = ref []
+      (* the blocks the slow paths share, by their keys *)
+      val shares : (string * int) list ref = ref []
       (* the pcs the frame has where it waits or runs: within the
          bytecode's code of the item's position, so that a trace names its
          line; a landing's its own, which the collector's table of the
@@ -102,10 +113,13 @@ struct
       fun helperOp name = (note (helpers, name); T.rip ("H" ^ name))
       fun funcRef g = T.sym ("F" ^ Int.toString g)
       fun real (ix, d) = (note (reals, ix); ins (X.MovSd (T.rip ("R" ^ Int.toString ix), X.X d)))
+      (* the function's part of the sync's word, in an IntInf: past a 31-bit int (R41) *)
+      val fidWord = IntInf.* (IntInf.fromInt fid, syncTop)
       fun syncCode (sp, mask : IntInf.int, pc) =
-        (if sp > 255 then unsup "a sync's top past 255" else ();
+        (if sp >= syncTopInt then unsup "a sync's top past its bits" else ();
+         if fid >= T.maxFunctions then unsup "a function past the sync's bits" else ();
          ins (X.Mov (X.L, T.imm pc, T.vmf NL.VM_PC));
-         ins (X.Mov (X.L, T.imm (fid * 256 + sp), X.R T.rax));
+         ins (X.Mov (X.L, X.I (X.Int (IntInf.+ (fidWord, IntInf.fromInt sp))), X.R T.rax));
          loadImm (ins, mask, T.r11);
          ins (X.Call (X.Near (T.sym "Ssync"))))
       fun reloadCode () = ins (X.Call (X.Near (T.sym "Sreload")))
@@ -138,10 +152,9 @@ struct
           fun d v = let val w = mapSub (dsub, v) in if w < 0 then ~1 else regOf w end
           fun across also =
             let
-              val out = List.filter (fn v => Array.sub (stop, v) >= 2 * i + 1 andalso
-                                             not (List.exists (fn w => w = v) defs) andalso
-                                             not (List.exists (fn w => w = v) temps) andalso
-                                             liveAcross (orig, v)) act
+              val out = liveAcross (orig, List.filter (fn v => Array.sub (stop, v) >= 2 * i + 1 andalso
+                                                              not (List.exists (fn w => w = v) defs) andalso
+                                                              not (List.exists (fn w => w = v) temps)) act)
               val also' = List.filter (fn w => w >= 0) (List.map (fn v => mapSub (usub, v)) also)
             in out @ List.filter (fn v => not (List.exists (fn w => w = v) out)) also' end
           fun uniq [] = [] | uniq (x :: xs) = x :: uniq (List.filter (fn y => y <> x) xs)
@@ -160,7 +173,10 @@ struct
                  ignore (List.foldl (fn (x, j) => (ins (X.MovSd (X.X x, T.mb (T.rsp, 8 * j))); j + 1)) 0 fl))
               else ();
               pre k;
-              if sync then syncCode (frame + k + pushed, maskAt (orig, false), pcAt orig) else ();
+              if sync then
+                let val mask = maskAt (orig, false)
+                in told := (i, Sync, mask) :: !told; syncCode (frame + k + pushed, mask, pcAt orig) end
+              else ();
               ins (X.Mov (X.Q, X.R T.vm, X.R T.rdi));
               ins (X.Call (X.Ind (helperOp helper)));
               if sync then reloadCode () else ();
@@ -175,13 +191,19 @@ struct
             (flush ();
              B.align (b, 2, B.Nops); B.emit (b, X.Nop);
              B.bind (b, l);
-             lands := (l, landPc orig, maskAt (orig, true)) :: !lands)
+             let val mask = maskAt (orig, true)
+             in lands := (l, landPc orig, mask) :: !lands; told := (i, Landing, mask) :: !told end)
           fun slow th = let val l = B.newLabel b in slows := (l, fn () => at (i, orig, th)) :: !slows; l end
+          fun shared (key, th) =
+            case List.find (fn (k, _) => k = key) (!shares) of
+              SOME (_, l) => l
+            | NONE => let val l = B.newLabel b in shares := (key, l) :: !shares; slows := (l, th) :: !slows; l end
           fun sync nargs =
-            syncCode (frame, IntInf.- (IntInf.<< (1, Word.fromInt (Int.min (nargs, 64))), 1), pcAt orig)
+            let val mask = IntInf.- (IntInf.<< (1, Word.fromInt (Int.min (nargs, 64))), 1)
+            in told := (i, Entry, mask) :: !told; syncCode (frame, mask, pcAt orig) end
         in
           Env {seq = seq, r = r, d = d, opnd = opnd, ins = ins, jcc = jcc, jmp = jmp, bind = bind, lab = lab,
-               landing = landing, need = need, frame = frame, fid = fid, slow = slow, safe = safe, real = real,
+               landing = landing, need = need, frame = frame, fid = fid, slow = slow, shared = shared, safe = safe, real = real,
                helperOp = helperOp, funcRef = funcRef, native = isNative, sync = sync, reload = reloadCode}
         end
       val n = Vector.length its
@@ -211,7 +233,7 @@ struct
                                            end) (!lands))
     in
       {fid = fid, code = code, fixups = fixups, regEntry = case !regEntry of SOME l => offsetOf l | NONE => 0,
-       frame = frame, need = need, lands = landings}
+       frame = frame, need = need, lands = landings, told = List.rev (!told)}
     end
 
   (* the image's code: each function at a multiple of 16, the stubs, the

@@ -11,6 +11,15 @@ How fast it is, and what would make it faster, is
 under *A native program* in [runtime.md](runtime.md), and the modules are
 listed in [architecture.md](architecture.md).
 
+The compiler has a native back end of its own, which this page is not
+about: `rune --native` makes x86-64 code of a whole program of the register
+bytecode ahead of time (`lib/native`, from Low, with its own selection,
+register allocation and verifier), and `runevm --native` runs it as an
+engine beside the interpreter and the JIT, on the register VM's runtime and
+frames ([runtime.md](runtime.md), *Native code made ahead of time*;
+`runtime/register/README.md`). It shares with `runeopt` the layout, which
+both take from the JIT's macro-assembler.
+
 The runtime directory's `foreign-libs` metadata supplies the archive's foreign
 link dependencies. A flag beginning `@RUNTIME@/` resolves inside that directory
 before shell quoting, so an installed static `libffi.a` follows a relocated
@@ -413,7 +422,10 @@ Its limits:
   `x64.sml` is written over those templates as the JIT's emitters are
   over the macro-assembler. So the three engines have one layout, in
   `masm.c` and the runtime; `make templates` after a change there, and
-  `make check-templates` refuses a stale file (heap-layout D11, M3).
+  `make check-templates` refuses a stale file (heap-layout D11, M3). The
+  compiler's back end takes its sequences and the VM's layout from the
+  same C (`lib/native/native_sequences.sml`, `native_layout.sml`), which
+  `make templates` writes and `make check-templates` compares too.
 * **A primitive done inline** changes with its C code, and `prims.sml` has
   its edge cases.
 * **Frames:** the templates of CALL, TAILCALL, CALLK, TAILCALLK, RET and

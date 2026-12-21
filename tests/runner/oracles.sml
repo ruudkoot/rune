@@ -88,14 +88,29 @@ struct
      the register bytecode's, the default, are built at -O3 (its larger
      limits, ir-and-optimization M2) and in units linked by Link as well,
      and at -O2 and in units compared with the compile at level 0 (what
-     more costs: linting roadmap, M1 and M3). The compiler by
-     its absolute path, as bin/rune-stack runs bin/rune: the library's
-     files are named so in positions, which traces print *)
+     more costs: linting roadmap, M1 and M3). The register bytecode's
+     builds but the one linked from units (whose code is no whole
+     program's) come with native code (`--native`, lib/native: the
+     ir-and-optimization roadmap's M14), which the way native runs, but
+     for a program that writes an image, which a run with native code
+     refuses (aotOne), or that prints what it reads of the count of
+     instructions, which native code does not keep (D31 B: Runtime.stats's
+     instructions are the interpreted ones). The compiler by its absolute
+     path, as bin/rune-stack runs bin/rune: the library's files are named
+     so in positions, which traces print *)
+  fun imageless src =
+    let val b = base src
+    in not (exists (b ^ ".restore")) andalso not (List.exists (fn w => w = "--emulate-fork") (sib (b, ".vmargs"))) end
+  val countReaders = ["basis.runtime"]
+  fun nativeRuns src = imageless src andalso not (List.exists (fn n => n = name src) countReaders)
   val levelTargets =
     [("stack", "bin/rune-stack", ["--lint", "--mid-roundtrip"], ["O0", "O2", "U0", "U2"], [], "bin/runevm-stack",
       [("run", ["--checked"])]),
      ("registers", fromRoot "bin/rune", ["--lint"], ["O0", "O2", "O3", "U0", "U2", "UL"], ["O2", "UL"], "bin/runevm",
-      [("run", ["--checked"]), ("tier2", ["--jit=all", "--jit-tier=2", "--checked"])])]
+      [("run", ["--checked"]), ("tier2", ["--jit=all", "--jit-tier=2", "--checked"]), ("native", ["--native", "--checked"])])]
+  (* the builds with native code, and the ways that run it *)
+  fun nativeBuild (t, k) = t = "registers" andalso k <> "UL"
+  fun nativeWay w = w = "native"
   (* with withRuns false, the compiles and their comparisons alone, under
      a label of their own (NAME@compiles), so that the two run at once *)
   fun levelsOne (src, withRuns) =
@@ -120,6 +135,7 @@ struct
                 "--emit-units", file (t, k, if lint then ".units" else ".plain.units")]
       fun clear (t, k) =
         List.app (fn ext => rmTree (file (t, k, ext))) [".cache", ".plain.cache", ".units", ".plain.units"]
+      fun native (t, k) = if nativeBuild (t, k) then ["--native"] else []
       (* the unit files a build in units wrote, but the list of their paths *)
       fun unitFiles d = sort (List.filter (fn f => f <> "units") (if isDir d then entries d else []))
       fun sameUnits (a, c) =
@@ -134,27 +150,32 @@ struct
               val compared = List.exists (fn c => c = k) compares
               val () = clear (t, k)
               val linted =
-                exec {cmd = [rune] @ flags (t, k, true) @ cargs @ checks @ [src, "-o", file (t, k, ".rbc")],
+                exec {cmd = [rune] @ flags (t, k, true) @ native (t, k) @ cargs @ checks @ [src, "-o", file (t, k, ".rbc")],
                       dir = NONE, stdin = "", stdout = "", stderr = file (t, k, ".cerr"), timeout = 0} = 0
               val plain =
                 linted andalso
                 (not compared orelse
                  execEnv (setEnv ("RUNE_LINT", "") o setEnv ("RUNEVM_INTINF", "sml"))
-                         {cmd = [rune] @ flags (t, k, false) @ cargs @ [src, "-o", file (t, k, ".plain.rbc")],
+                         {cmd = [rune] @ flags (t, k, false) @ native (t, k) @ cargs @ [src, "-o", file (t, k, ".plain.rbc")],
                           dir = NONE, stdin = "", stdout = "", stderr = file (t, k, ".plain.cerr"), timeout = 0} = 0)
-              val what = t ^ " " ^ String.concatWith " " (List.filter (fn w => not (String.isPrefix out w)) (flags (t, k, true) @ cargs))
+              val what = t ^ " " ^ String.concatWith " " (List.filter (fn w => not (String.isPrefix out w))
+                                                                      (flags (t, k, true) @ native (t, k) @ cargs))
               val ok =
                 if not linted then (say ("FAIL levels." ^ n ^ ": " ^ what ^ ": " ^ firstLine (file (t, k, ".cerr")) ^ "\n"); false)
                 else if not plain then
                   (say ("FAIL levels." ^ n ^ ": " ^ what ^ ", without the lint: " ^ firstLine (file (t, k, ".plain.cerr")) ^ "\n"); false)
                 else if compared andalso not (same (file (t, k, ".rbc"), file (t, k, ".plain.rbc"))) then
                   (say ("FAIL levels." ^ n ^ ": " ^ what ^ ": the lint changes the bytes\n"); false)
+                else if nativeBuild (t, k) andalso not (exists (file (t, k, ".nat"))) then
+                  (say ("FAIL levels." ^ n ^ ": " ^ what ^ ": no native code\n"); false)
+                else if compared andalso nativeBuild (t, k) andalso not (same (file (t, k, ".nat"), file (t, k, ".plain.nat"))) then
+                  (say ("FAIL levels." ^ n ^ ": " ^ what ^ ": the lint changes the native code\n"); false)
                 else if compared andalso k = "UL" andalso not (sameUnits (file (t, k, ".units"), file (t, k, ".plain.units"))) then
                   (say ("FAIL levels." ^ n ^ ": " ^ what ^ ": the lint changes a unit's file or its basis\n"); false)
                 else true
             in
               clear (t, k);
-              (OS.FileSys.remove (file (t, k, ".plain.rbc")) handle OS.SysErr _ => ());
+              List.app (fn ext => OS.FileSys.remove (file (t, k, ext)) handle OS.SysErr _ => ()) [".plain.rbc", ".plain.nat"];
               ok andalso compile (t, rune, checks, compares) rest
             end
     in
@@ -172,11 +193,18 @@ struct
           fun earlier (k, x :: xs) = if x = k then [] else x :: earlier (k, xs)
             | earlier (_, []) = []
           fun distinct (t, builds, k) =
-            not (List.exists (fn k' => same (file (t, k', ".rbc"), file (t, k, ".rbc"))) (earlier (k, builds)))
+            not (List.exists (fn k' => same (file (t, k', ".rbc"), file (t, k, ".rbc"))
+                                       andalso (nativeBuild (t, k') = nativeBuild (t, k))
+                                       andalso (not (nativeBuild (t, k)) orelse same (file (t, k', ".nat"), file (t, k, ".nat"))))
+                             (earlier (k, builds)))
+          (* the way native, where the build has native code and the program writes no image *)
+          fun runsIn (t, k, w) = not (nativeWay w) orelse (nativeBuild (t, k) andalso nativeRuns src)
           val runs =
             List.concat (List.map (fn (t, _, _, builds, _, vm, ways) =>
                                      List.concat (List.map (fn k => if distinct (t, builds, k)
-                                                                    then List.map (fn (w, vmflags) => (t, k, w, vm, vmflags)) ways
+                                                                    then List.mapPartial (fn (w, vmflags) =>
+                                                                                            if runsIn (t, k, w) then SOME (t, k, w, vm, vmflags)
+                                                                                            else NONE) ways
                                                                     else [])
                                                            builds))
                                   levelTargets)
@@ -497,45 +525,52 @@ struct
      found wanting and those the milestone asks for: a million tail calls
      through the general path of a call in constant stack (tail.vmargs), an
      interrupt raised at a poll of native code, handlers past the array's
-     first room. Not a program that writes an image (a .restore beside it,
-     or the emulated fork), which a run with native code refuses (EBUSY:
-     runtime/image.c) *)
+     first room, the primitives native code does in line (M14). Not a
+     program that writes an image (a .restore beside it, or the emulated
+     fork), which a run with native code refuses (EBUSY: runtime/image.c),
+     nor one that prints the count of instructions (nativeRuns).
+     tests/aot's at every level and in units (whole of their Mid), each
+     build's runs compared; the others at the default level, whose other
+     levels the oracle levels runs natively *)
   val aotSrcs = glob ("tests/aot", ".sml")
-  fun imageless src =
-    let val b = base src
-    in not (exists (b ^ ".restore")) andalso not (List.exists (fn w => w = "--emulate-fork") (sib (b, ".vmargs"))) end
-  fun aotOne src =
+  val aotLevels = [("O1", []), ("O0", ["-O0"]), ("O2", ["-O2"]), ("O3", ["-O3"]), ("U1", ["--units", "--whole", "--no-cache"])]
+  fun aotOne (src, levels) =
     let
-      val b = base src and n = name src
-      val dir = run ^ "/aot/" ^ n
+      val b = base src and n0 = name src
+      val dir = run ^ "/aot/" ^ n0
       val () = scratch dir
       fun f x = dir ^ "/" ^ x
-    in
-      if exec {cmd = ["bin/rune", "--native"] @ sib (b, ".cargs") @ [src, "-o", f "prog.rbc"], dir = NONE, stdin = "",
-               stdout = "", stderr = f "cerr", timeout = 0} <> 0
-      then say ("FAIL aot." ^ n ^ ": rune --native: " ^ firstNonEmpty (f "cerr") ^ "\n")
-      else if not (exists (f "prog.nat")) then say ("FAIL aot." ^ n ^ ": rune --native wrote no prog.nat\n")
-      else
+      fun level (k, flags) =
         let
-          fun go (way, opts) =
-            exec {cmd = ["bin/runevm"] @ opts @ sib (b, ".vmargs") @ ["prog.rbc"] @ sib (b, ".args"), dir = SOME dir,
-                  stdin = stdinOf b, stdout = f ("stdout." ^ way), stderr = f ("stderr." ^ way), timeout = 600}
-          val vm = go ("vm", [])
-          val nat = go ("native", ["--native"])
+          val n = if k = "O1" then n0 else n0 ^ "@" ^ k
+          val () = OS.FileSys.remove (f "prog.nat") handle OS.SysErr _ => ()
         in
-          if nat = 126 orelse nat = 127 then say ("FAIL aot." ^ n ^ ": runevm --native did not run\n")
-          else if exists (b ^ ".expected") andalso read (b ^ ".expected") <> read (f "stdout.native") then
-            say ("FAIL aot." ^ n ^ ": prints other than " ^ b ^ ".expected: " ^ difference (b ^ ".expected", f "stdout.native") ^ "\n")
-          else if not (same (f "stdout.vm", f "stdout.native")) then
-            say ("FAIL aot." ^ n ^ ": prints differently: " ^ difference (f "stdout.vm", f "stdout.native") ^ "\n")
-          else if vm <> nat then
-            say ("FAIL aot." ^ n ^ ": exits " ^ Int.toString nat ^ ", not " ^ Int.toString vm ^ ": "
-                 ^ firstNonEmpty (f "stderr.native") ^ "\n")
-          else if not (same (f "stderr.vm", f "stderr.native")) then
-            say ("FAIL aot." ^ n ^ ": standard error differs: " ^ difference (f "stderr.vm", f "stderr.native") ^ "\n")
-          else ()
+          if exec {cmd = ["bin/rune", "--native"] @ flags @ sib (b, ".cargs") @ [src, "-o", f "prog.rbc"], dir = NONE, stdin = "",
+                   stdout = "", stderr = f "cerr", timeout = 0} <> 0
+          then say ("FAIL aot." ^ n ^ ": rune --native: " ^ firstNonEmpty (f "cerr") ^ "\n")
+          else if not (exists (f "prog.nat")) then say ("FAIL aot." ^ n ^ ": rune --native wrote no prog.nat\n")
+          else
+            let
+              fun go (way, opts) =
+                exec {cmd = ["bin/runevm"] @ opts @ sib (b, ".vmargs") @ ["prog.rbc"] @ sib (b, ".args"), dir = SOME dir,
+                      stdin = stdinOf b, stdout = f ("stdout." ^ way), stderr = f ("stderr." ^ way), timeout = 600}
+              val vm = go ("vm", [])
+              val nat = go ("native", ["--native"])
+            in
+              if nat = 126 orelse nat = 127 then say ("FAIL aot." ^ n ^ ": runevm --native did not run\n")
+              else if exists (b ^ ".expected") andalso read (b ^ ".expected") <> read (f "stdout.native") then
+                say ("FAIL aot." ^ n ^ ": prints other than " ^ b ^ ".expected: " ^ difference (b ^ ".expected", f "stdout.native") ^ "\n")
+              else if not (same (f "stdout.vm", f "stdout.native")) then
+                say ("FAIL aot." ^ n ^ ": prints differently: " ^ difference (f "stdout.vm", f "stdout.native") ^ "\n")
+              else if vm <> nat then
+                say ("FAIL aot." ^ n ^ ": exits " ^ Int.toString nat ^ ", not " ^ Int.toString vm ^ ": "
+                     ^ firstNonEmpty (f "stderr.native") ^ "\n")
+              else if not (same (f "stderr.vm", f "stderr.native")) then
+                say ("FAIL aot." ^ n ^ ": standard error differs: " ^ difference (f "stderr.vm", f "stderr.native") ^ "\n")
+              else ()
+            end
         end
-    end
+    in List.app level levels end
 
   (* the probe: one program, run as each of the others is, interpreted and
      at tier 2, prints what it is expected to, and the VM is one that can be
@@ -1232,7 +1267,7 @@ struct
     in
       List.app (fn p => (mkdirs (OS.Path.dir (copy ^ "/" ^ p)); write (copy ^ "/" ^ p, read p)))
         (["rune.build", "rune.workspace", "lib/compiler/internal.build", "lib/compiler/frontend.build", "lib/compiler/mid.build",
-          "lib/compiler/util.build"] @ lines (read list))
+          "lib/compiler/util.build", "lib/native/backend/backend.build"] @ lines (read list))
     end
 
   fun reproBuild nm =
@@ -1395,7 +1430,8 @@ struct
     | ["jit-one-with", compiler, b, src] => SOME (fn () => jitOneWith (compiler, b, src))
     | ["jit-one-output", compiler, b, src] => SOME (fn () => jitOneOf false (compiler, b, src))
     | ["jit-probe"] => SOME jitProbe
-    | ["aot-one", src] => SOME (fn () => aotOne src)
+    | ["aot-one", src] => SOME (fn () => aotOne (src, [("O1", [])]))
+    | ["aot-one", "--levels", src] => SOME (fn () => aotOne (src, aotLevels))
     | ["jit-every-opcode"] => SOME jitEveryOpcode
     | ["jit-fatal", which] => SOME (fn () => jitFatal which)
     | ["jit-every-instruction"] => SOME jitEveryInstruction
@@ -1539,16 +1575,18 @@ struct
                         ("clean" :: List.map #1 regverifyKinds))),
        tagged ["test-register-jit", "component:runtime/jit"]
          (jitTreeOf ("bin/runevm", "jit", SOME ["all", "baseline", "opt"])),
-       (* native code made ahead of time: tests/aot and tests/perf at every level, tests/lang in the campaign *)
+       (* native code made ahead of time: tests/aot at every level, tests/perf at the default one (the oracle levels
+          runs it natively at the others), tests/lang in the campaign *)
        tagged ["test-register", "test-register-native", "component:runtime/register", "component:runtime/jit", "component:compiler"]
          (let
             (* in the time zone the language's tests are run in (Lang.tz), for those whose .expected reads it *)
-            fun aot (srcs, name) = List.map (fn src => jobIn (Lang.tz, name src, ["aot-one", src], [], 1, 600, 3600)) srcs
+            fun aot (srcs, name, levels) =
+              List.map (fn src => jobIn (Lang.tz, name src, ["aot-one"] @ levels @ [src], [], 1, 600, 3600)) srcs
           in
             Test.describe "aot"
-              (List.map (Test.tag "check") (aot (aotSrcs @ glob ("tests/perf", ".sml"), name))
+              (List.map (Test.tag "check") (aot (aotSrcs, name, ["--levels"]) @ aot (glob ("tests/perf", ".sml"), name, []))
                @ List.map (Test.tag "campaign-only" o Test.tag "nightly")
-                          (aot (List.filter imageless (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src)))
+                          (aot (List.filter nativeRuns (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src, [])))
           end),
        tagged ["check", "test-opt", "component:opt-native", "component:compiler"]
          (Test.describe "stack"
