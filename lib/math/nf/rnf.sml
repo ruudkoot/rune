@@ -1344,10 +1344,8 @@ struct
             IntInf.* (acc, powInf (p, e div 2))) oneI fNum
           val sqDen = List.foldl (fn ((p, e), acc) =>
             IntInf.* (acc, powInf (p, (e + 1) div 2))) oneI fDen
-          val sqScale = Rational.make (sqDen, sqNum)
+          val sqScale = Rational.make (IntInf.* (sqDen, sqDen), IntInf.* (sqNum, sqNum))
           val cand = Nf.eltMul (baseNf, discRelPoly, fromRationalElt (baseNf, sqScale))
-          val candSq = Nf.eltMul (baseNf, cand, cand)
-          val _ = candSq
         in
           cand
         end

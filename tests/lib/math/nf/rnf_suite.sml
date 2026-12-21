@@ -440,6 +440,7 @@ struct
       val bnf2 = Bnf.certify (Bnf.init {poly = pQ2, prec = 128, tech = NONE})
       val k2 = Bnf.nf bnf2
       val k3 = Nf.init {poly = pQm3, prec = 128, partialMaxOrder = false}
+      val kI = Nf.init {poly = pQi, prec = 128, partialMaxOrder = false}
 
       fun checkTowerDisc (label : string, r : Rnf.t, relPoly : Nf.elt PolyCtx.poly) =
         let
@@ -528,6 +529,11 @@ struct
       val dedX2M8_P2 = Rnf.dedekind (k5, pX2M8, pr2_5)
       val pX2M18 = relPolyInts (k5, [~18, 0, 1])
       val dedX2M18_P3 = Rnf.dedekind (k5, pX2M18, pr3_5)
+
+      (* 2j. Q(i) / (x^2 - 2): relDiscElem square-class regression (8 -> 2, not 4) *)
+      val pQiX2M2 = relPolyInts (kI, [~2, 0, 1])
+      val rQiX2M2 = Rnf.init (kI, pQiX2M2)
+      val (discQiX2M2Idl, discQiX2M2Elem) = Rnf.disc (kI, pQiX2M2)
     in
       Expect.that ("baseNf-disc", Nf.fieldDisc (Rnf.baseNf rH2) = z ~20);
       checkTowerDisc ("k5-hcf", rH2, pH2);
@@ -581,7 +587,15 @@ struct
       Expect.that ("ded-x2m8-P2-notmax", not (#isMaximal dedX2M8_P2));
       Expect.that ("ded-x2m8-P2-val4", #valDisc dedX2M8_P2 = 4);
       Expect.that ("ded-x2m18-P3-notmax", not (#isMaximal dedX2M18_P3));
-      Expect.that ("ded-x2m18-P3-val0", #valDisc dedX2M18_P3 = 0)
+      Expect.that ("ded-x2m18-P3-val0", #valDisc dedX2M18_P3 = 0);
+
+      checkTowerDisc ("qi-x2m2", rQiX2M2, pQiX2M2);
+      Expect.that ("qi-x2m2-disc-norm16", Ideal.norm (kI, discQiX2M2Idl) = R.fromInt 16);
+      Expect.that ("qi-x2m2-disc-elem-2", discQiX2M2Elem = constNf (kI, 2));
+      Expect.that ("qi-x2m2-disc-elem-alg-2",
+        Nf.basisToAlg (kI, discQiX2M2Elem) = ratPolyInt [2]);
+      Expect.that ("qi-x2m2-disc-elem-coords-2",
+        vecToList (Nf.toCoords discQiX2M2Elem) = [R.fromInt 2, R.fromInt 0])
     end
 
   (* ---- 3. Relative elements and ideals: conversions, norms, primeDec, factor ---- *)
@@ -754,6 +768,7 @@ struct
       val k2 = Nf.init {poly = pQ2, prec = 128, partialMaxOrder = false}
       val ki = Nf.init {poly = pQi, prec = 128, partialMaxOrder = false}
       val k3 = Nf.init {poly = pQm3, prec = 128, partialMaxOrder = false}
+      val kI = Nf.init {poly = pQi, prec = 128, partialMaxOrder = false}
 
       (* Abelianity tests *)
       val pH2 = relPolyInts (k5, [1, 0, 1])
