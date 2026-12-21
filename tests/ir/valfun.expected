@@ -1,0 +1,62 @@
+(* after valfun *)
+(funs
+  (fn g1 ((v1 : (int * int) -> int) (v2 : int * int * int)) : int "step"
+    (let (v3 : int) (select 0 v2)
+    (let (v4 : int) (select 1 v2)
+    (let (v5 : int) (select 2 v2)
+    (let (v6 : int * int) (tuple v3 v4)
+    (let (v7 : int) (app v1 v6)
+    (let (v8 : int) (prim int_mul v5 3 : (int * int) -> int)
+    (let (v9 : int) (prim int_add v7 v8 : (int * int) -> int)
+    (let (v10 : int) (prim int_mul v9 v9 : (int * int) -> int)
+    (let (v11 : int) (prim int_sub v10 v3 : (int * int) -> int)
+    (let (v12 : int) (prim int_mul v9 v4 : (int * int) -> int)
+    (let (v13 : int) (prim int_sub v11 v12 : (int * int) -> int)
+    (return (prim int_mod v13 1000 : (int * int) -> int))))))))))))))
+  (fn g2 ((v14 : (int * int) -> int)) : (int * int * int) -> int "step"
+    (fun
+      (fn v15 ((v16 : int * int * int)) : int "step"
+        (let (v17 : int) (select 0 v16)
+        (let (v18 : int) (select 1 v16)
+        (let (v19 : int) (select 2 v16)
+        (let (v20 : int * int) (tuple v17 v18)
+        (let (v21 : int) (app v14 v20)
+        (let (v22 : int) (prim int_mul v19 3 : (int * int) -> int)
+        (let (v23 : int) (prim int_add v21 v22 : (int * int) -> int)
+        (let (v24 : int) (prim int_mul v23 v23 : (int * int) -> int)
+        (let (v25 : int) (prim int_sub v24 v17 : (int * int) -> int)
+        (let (v26 : int) (prim int_mul v23 v18 : (int * int) -> int)
+        (let (v27 : int) (prim int_sub v25 v26 : (int * int) -> int)
+        (return (prim int_mod v27 1000 : (int * int) -> int))))))))))))))
+    (return v15))))
+(funs
+  (fn g3 ((v28 : int) (v29 : int)) : int "mix"
+    (let (v30 : int) (prim int_mul v28 5 : (int * int) -> int)
+    (return (prim int_add v30 v29 : (int * int) -> int))))
+  (fn g4 ((v31 : int * int)) : int "mix"
+    (let (v32 : int) (select 0 v31)
+    (let (v33 : int) (select 1 v31)
+    (let (v34 : int) (prim int_mul v32 5 : (int * int) -> int)
+    (return (prim int_add v34 v33 : (int * int) -> int)))))))
+(funs
+  (fn g5 ((v35 : int * int * int)) : int "step"
+    (let (v36 : int) (select 0 v35)
+    (let (v37 : int) (select 1 v35)
+    (let (v38 : int) (select 2 v35)
+    (let (v39 : int) (prim int_mul v36 5 : (int * int) -> int)
+    (let (v40 : int) (prim int_add v39 v37 : (int * int) -> int)
+    (let (v41 : int) (prim int_mul v38 3 : (int * int) -> int)
+    (let (v42 : int) (prim int_add v40 v41 : (int * int) -> int)
+    (let (v43 : int) (prim int_mul v42 v42 : (int * int) -> int)
+    (let (v44 : int) (prim int_sub v43 v36 : (int * int) -> int)
+    (let (v45 : int) (prim int_mul v42 v37 : (int * int) -> int)
+    (let (v46 : int) (prim int_sub v44 v45 : (int * int) -> int)
+    (return (prim int_mod v46 1000 : (int * int) -> int)))))))))))))))
+(val g6 : (int * int * int) -> int
+  (return g5))
+(val g7 : int
+  (let (v47 : int * int * int) (tuple 1 2 3)
+  (let (v48 : int) (app g5 v47)
+  (let (v49 : int * int * int) (tuple 4 5 6)
+  (let (v50 : int) (app g5 v49)
+  (return (prim int_add v48 v50 : (int * int) -> int)))))))

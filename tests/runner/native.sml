@@ -88,10 +88,13 @@ struct
        Test.describe "basis" (List.map (fn name =>
           job (name, ["native-disasm", "tests/out/matrix/rune/" ^ name ^ ".dir/prog.rbc"], ["basis-compile/stack/" ^ name])) Basis.tests),
        Test.requires ["native-host"] (LibHosts.job ("extra-programs", ["native-extra-disassembly"], producers, 300))]
-  val nativePrograms = List.filter (fn name => not (isSome (Expectations.skipped
-                        (Lang.optSkip, {way = "native", path = name})))) Lang.langPrograms
+  fun nativeOf way = List.filter (fn name => not (isSome (Expectations.skipped
+                        (Lang.optSkip, {way = way, path = name})))) Lang.langPrograms
+  (* the counts' own way, native-counts: a program whose counts are not
+     the VM's where its output is (an interrupt that the VM's poll raises
+     and native code's walk of = does) is left out of them alone *)
   val counts = List.map (fn name => job (name, ["native-counts", "tests/out/" ^ name ^ ".rbc"],
-                                                      ["compile/stack/" ^ name])) nativePrograms
+                                                      ["compile/stack/" ^ name])) (nativeOf "native-counts")
   fun debug dwarf =
     let val command = if dwarf then "native-dwarf" else "native-debug"
         fun needed tree = Test.requires (if dwarf then ["llvm-dwarfdump"] else ["readelf", "nm", "addr2line"]) tree

@@ -909,7 +909,9 @@ fails with status 2 (`equality work limit exceeded`); a worklist or table that
 cannot grow fails so too. The worklist and the table live outside
 `--heap-limit`. Native programs accept the same option, and the JIT
 synchronizes the VM before calling the comparison helper so its error trace
-is current.
+is current. From `-O1` `=` of a datatype is mostly compiled code, which
+gives a comparison to this walk after at most 2^20 steps of its own
+([ir.md](ir.md), `equality`).
 
 Image version 7 records both limits. Emulated fork inherits them; restore uses
 the stricter of saved and explicitly requested process limits. A restore that

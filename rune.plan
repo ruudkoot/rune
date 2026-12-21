@@ -331,6 +331,7 @@ program
         unit compiler:core/shake.sml lib/compiler/core/shake.sml ascii
         unit compiler:core/lift.sml lib/compiler/core/lift.sml ascii
         unit compiler:core/simplify.sml lib/compiler/core/simplify.sml ascii
+        unit compiler:core/mono.sml lib/compiler/core/mono.sml ascii
         unit compiler:core/workers.sml lib/compiler/core/workers.sml ascii
         unit compiler:core/refs.sml lib/compiler/core/refs.sml ascii
         unit compiler:backend/code.sml lib/compiler/backend/code.sml ascii
@@ -416,7 +417,7 @@ provenance
   input rune.build 14959cb7cc72f90e3f8ac9a197285dffda6e6fe74a11f32049040ea2f7db1050
   input lib/compiler/internal.build e210e1580040535ecf4ed5a26bccc7affe2794db4cf64b4ca5d1744e2a8e48c1
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
-  input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
+  input lib/compiler/mid.build 1b9933094072ff8c207d3942b13999423054a532d3408321dccf886b7cac860b
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
   input lib/native/backend/backend.build 3c2c1e73a14e036541ede83b1a5a7e71a7fbafdd1f359ec7557203e286678c16
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959

@@ -56,9 +56,12 @@ struct
      copied for its function arguments (specialiseSize), what a definition
      may grow by inlining, in percent of its size (growth), the rounds over
      a definition, and whether a join's tuple parameters are flattened
-     (flattenJoin). The level sets them (atLevel); a flag sets one in its
-     place, whatever the level. *)
-  type limits = {inlineSize : int, specialiseSize : int, growth : int, rounds : int, flattenJoin : bool}
+     (flattenJoin); and mono's (ir-and-optimization M3): the copies of a
+     polymorphic definition at most, in percent of its uses (copyBudget).
+     The level sets them (atLevel); a flag sets one in its place, whatever
+     the level. *)
+  type limits = {inlineSize : int, specialiseSize : int, growth : int, rounds : int, flattenJoin : bool,
+                 copyBudget : int}
 
   (* each level's (the owner's rules of 2026-12-20, R38; docs/ir.md, The
      optimisation levels): -O1, the baseline, two rounds and functions of
@@ -66,22 +69,27 @@ struct
      the compiler more than they save its run (E4, M2); -O2 the third
      round and functions of 16 nodes, where 24 and 48 lost more of
      MLton's programs at tier 2 than they gained (ir-and-optimization M2);
-     -O3 and above functions of 48 nodes, the one size above -O2's whose
-     set gained on MLton's programs taken together (by 0.6%, losing on
-     twelve of them), where a growth of 200% or a specialiseSize of 128
-     lost more (M2). -O0 runs no Simplify. *)
+     -O3 and above, for now, -O2's: no size from 18 to 48 gained at tier 2
+     over -O2 on MLton's programs, tests/perf and the compiler at once
+     (the owner's word of 2026-12-21: the size at which -O3 gains, or
+     -O2's), a size to be tuned again as M3-M9 give -O3 passes of its own.
+     -O0 runs no Simplify. mono copies a definition at most 150% of the
+     times it is used, at every level: of the budgets measured (none, 200%
+     and 150%) the one whose copies' code was the smallest; it binds on
+     zebra (6.1% less code than at 200%, and 2.0% more instructions at
+     tier 2) and model-elimination, and leaves the compiler's code the
+     same size (ir-and-optimization M3). *)
   fun atLevel (level : int) : limits =
-    if level <= 1 then {inlineSize = 12, specialiseSize = 64, growth = 100, rounds = 2, flattenJoin = true}
-    else if level = 2 then {inlineSize = 16, specialiseSize = 64, growth = 100, rounds = 3, flattenJoin = true}
-    else {inlineSize = 48, specialiseSize = 64, growth = 100, rounds = 3, flattenJoin = true}
+    if level <= 1 then {inlineSize = 12, specialiseSize = 64, growth = 100, rounds = 2, flattenJoin = true, copyBudget = 150}
+    else {inlineSize = 16, specialiseSize = 64, growth = 100, rounds = 3, flattenJoin = true, copyBudget = 150}
 
   (* the settings: loopify, and each of Simplify's limits a flag set, NONE
      where the level's holds *)
   type t = {loopify : loopify, inlineSize : int option, specialiseSize : int option, growth : int option,
-            rounds : int option, flattenJoin : bool option}
+            rounds : int option, flattenJoin : bool option, copyBudget : int option}
 
   val default : t = {loopify = Auto, inlineSize = NONE, specialiseSize = NONE, growth = NONE, rounds = NONE,
-                     flattenJoin = NONE}
+                     flattenJoin = NONE, copyBudget = NONE}
   val current : t ref = ref default
   val () = CompilerState.cellRoot ("MidOptions.current", current)
 
@@ -89,11 +97,11 @@ struct
   fun limits (level : int) : limits =
     let
       val l = atLevel level
-      val {inlineSize, specialiseSize, growth, rounds, flattenJoin, ...} = !current
+      val {inlineSize, specialiseSize, growth, rounds, flattenJoin, copyBudget, ...} = !current
     in
       {inlineSize = getOpt (inlineSize, #inlineSize l), specialiseSize = getOpt (specialiseSize, #specialiseSize l),
        growth = getOpt (growth, #growth l), rounds = getOpt (rounds, #rounds l),
-       flattenJoin = getOpt (flattenJoin, #flattenJoin l)}
+       flattenJoin = getOpt (flattenJoin, #flattenJoin l), copyBudget = getOpt (copyBudget, #copyBudget l)}
     end
 
   fun loopifyOf (s : string) : loopify option =
@@ -117,29 +125,33 @@ struct
 
   (* the record with one field set *)
   fun setLoopify (m : loopify) : unit =
-    let val {inlineSize, specialiseSize, growth, rounds, flattenJoin, ...} = !current
+    let val {inlineSize, specialiseSize, growth, rounds, flattenJoin, copyBudget, ...} = !current
     in current := {loopify = m, inlineSize = inlineSize, specialiseSize = specialiseSize, growth = growth,
-                   rounds = rounds, flattenJoin = flattenJoin} end
+                   rounds = rounds, flattenJoin = flattenJoin, copyBudget = copyBudget} end
   fun setInlineSize (n : int) : unit =
-    let val {loopify, specialiseSize, growth, rounds, flattenJoin, ...} = !current
+    let val {loopify, specialiseSize, growth, rounds, flattenJoin, copyBudget, ...} = !current
     in current := {loopify = loopify, inlineSize = SOME n, specialiseSize = specialiseSize, growth = growth,
-                   rounds = rounds, flattenJoin = flattenJoin} end
+                   rounds = rounds, flattenJoin = flattenJoin, copyBudget = copyBudget} end
   fun setSpecialiseSize (n : int) : unit =
-    let val {loopify, inlineSize, growth, rounds, flattenJoin, ...} = !current
+    let val {loopify, inlineSize, growth, rounds, flattenJoin, copyBudget, ...} = !current
     in current := {loopify = loopify, inlineSize = inlineSize, specialiseSize = SOME n, growth = growth,
-                   rounds = rounds, flattenJoin = flattenJoin} end
+                   rounds = rounds, flattenJoin = flattenJoin, copyBudget = copyBudget} end
   fun setGrowth (n : int) : unit =
-    let val {loopify, inlineSize, specialiseSize, rounds, flattenJoin, ...} = !current
+    let val {loopify, inlineSize, specialiseSize, rounds, flattenJoin, copyBudget, ...} = !current
     in current := {loopify = loopify, inlineSize = inlineSize, specialiseSize = specialiseSize, growth = SOME n,
-                   rounds = rounds, flattenJoin = flattenJoin} end
+                   rounds = rounds, flattenJoin = flattenJoin, copyBudget = copyBudget} end
   fun setRounds (n : int) : unit =
-    let val {loopify, inlineSize, specialiseSize, growth, flattenJoin, ...} = !current
+    let val {loopify, inlineSize, specialiseSize, growth, flattenJoin, copyBudget, ...} = !current
     in current := {loopify = loopify, inlineSize = inlineSize, specialiseSize = specialiseSize, growth = growth,
-                   rounds = SOME n, flattenJoin = flattenJoin} end
+                   rounds = SOME n, flattenJoin = flattenJoin, copyBudget = copyBudget} end
   fun setFlattenJoin (b : bool) : unit =
-    let val {loopify, inlineSize, specialiseSize, growth, rounds, ...} = !current
+    let val {loopify, inlineSize, specialiseSize, growth, rounds, copyBudget, ...} = !current
     in current := {loopify = loopify, inlineSize = inlineSize, specialiseSize = specialiseSize, growth = growth,
-                   rounds = rounds, flattenJoin = SOME b} end
+                   rounds = rounds, flattenJoin = SOME b, copyBudget = copyBudget} end
+  fun setCopyBudget (n : int) : unit =
+    let val {loopify, inlineSize, specialiseSize, growth, rounds, flattenJoin, ...} = !current
+    in current := {loopify = loopify, inlineSize = inlineSize, specialiseSize = specialiseSize, growth = growth,
+                   rounds = rounds, flattenJoin = flattenJoin, copyBudget = SOME n} end
 
   fun option (arg : string) : taken =
     let
@@ -170,6 +182,9 @@ struct
         SOME v => (case onOff v of
                      SOME b => (setFlattenJoin b; Set)
                    | NONE => Refused ("--flatten-join requires on or off, not " ^ v))
+      | NONE =>
+      case valueOf "--copy-budget" of
+        SOME v => count ("--copy-budget", 0, setCopyBudget) v
       | NONE => Other
     end
 
@@ -181,8 +196,8 @@ struct
       \tier 2 (the default); on, wherever it may be; off, nowhere"),
      ("--inline-size=N",
       "put a function of at most N nodes where it is called (twice that for \
-      \one that returns functions); the level's by default: 12 at -O1, 16 at \
-      \-O2, 48 from -O3"),
+      \one that returns functions); the level's by default: 12 at -O1, 16 \
+      \from -O2"),
      ("--specialise-size=N",
       "copy a function of at most N nodes for the functions given it; the \
       \level's by default: 64"),
@@ -194,7 +209,10 @@ struct
       \at -O1, 3 from -O2"),
      ("--flatten-join=on|off",
       "pass the fields of a tuple given a join point instead of the tuple: on \
-      \at every level by default")]
+      \at every level by default"),
+     ("--copy-budget=P",
+      "copy a polymorphic function for the closed types it is used at at most \
+      \P percent of the times it is used: 150 at every level by default")]
 
   (* the lines of help, each flag at two spaces and what it does from
      column `column` on, in lines of at most 80 columns, as the front end's
@@ -222,12 +240,13 @@ struct
      default, so that a store made before this record keeps its entries *)
   fun settings () : (string * string) list =
     let
-      val {loopify, inlineSize, specialiseSize, growth, rounds, flattenJoin} = !current
+      val {loopify, inlineSize, specialiseSize, growth, rounds, flattenJoin, copyBudget} = !current
       fun count (key, v) = case v of SOME n => [(key, Int.toString n)] | NONE => []
     in
       (if loopify = #loopify default then [] else [("loopify", loopifyName loopify)])
       @ count ("inline-size", inlineSize) @ count ("specialise-size", specialiseSize) @ count ("growth", growth)
       @ count ("rounds", rounds)
       @ (case flattenJoin of SOME b => [("flatten-join", onOffName b)] | NONE => [])
+      @ count ("copy-budget", copyBudget)
     end
 end

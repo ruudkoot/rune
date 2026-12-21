@@ -71,7 +71,12 @@ struct
   (* the compiler's own primitives, whose rules are their own *)
   val casts = ["functor_cast", "dynamic_cast", "open_cast"]
   fun own (name : string) =
-    List.exists (fn p => p = name) ("functor_marker" :: "open_boxed" :: "open_layout" :: "unreachable" :: casts)
+    List.exists (fn p => p = name) ("functor_marker" :: "open_boxed" :: "open_layout" :: "unreachable" :: "eq_walk" :: casts)
+  (* the primitive whose rules one of the compiler's own keeps: eq_walk,
+     the runtime's walk that Simplify's equality gives a comparison to,
+     is poly_eq (Lower makes it one), which Simplify does not make a call
+     of an equality function again *)
+  fun described (name : string) : string = if name = "eq_walk" then "poly_eq" else name
 
   (* the built-in type a description's name is, by its stamp: NONE for one
      that stands for any type *)
@@ -81,7 +86,8 @@ struct
 
   (* a primitive's use at type t, against its description: what is wrong *)
   fun prim (name : string, t : Ty.ty) : string option =
-    if own name then NONE
+    if described name <> name then prim (described name, t)
+    else if own name then NONE
     else
           case PrimTys.find name of
             NONE => SOME ("primitive " ^ name ^ " has no description")
@@ -175,7 +181,8 @@ struct
      the erased type: what is wrong (the header's rule). A cast and
      unreachable may; another, as its description says *)
   fun anyUse (name : string, t : Ty.ty) : string option =
-    if name = "unsafe_cast" orelse name = "unreachable" orelse List.exists (fn c => c = name) casts then NONE
+    if described name <> name then anyUse (described name, t)
+    else if name = "unsafe_cast" orelse name = "unreachable" orelse List.exists (fn c => c = name) casts then NONE
     else
       case Ty.view t of
         Ty.Arrow (d, c) =>

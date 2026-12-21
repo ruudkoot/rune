@@ -19,10 +19,17 @@ struct
   (* What f allocated, together with what measuring it costs -- one `stats`
      record, since the counters are read before the record that carries them
      is built. Every check below subtracts one measurement from another, so
-     that constant cancels and what is left is f's own. *)
+     that constant cancels and what is left is f's own. The first record is
+     kept, so that it is built wherever `stats` is put where it is called:
+     one copy of `allocated` that reads two of its fields and drops it
+     would cost no record, where another, which calls `stats`, costs one
+     (ir-and-optimization M2: at -O1, where no function returns its record
+     in globals). *)
+  val measured = ref (Runtime.stats ())
   fun allocated f =
     let
       val a = Runtime.stats ()
+      val () = measured := a
       val () = f ()
       val b = Runtime.stats ()
     in

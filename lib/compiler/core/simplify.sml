@@ -401,17 +401,43 @@ struct
      function of its type, or poly_eq where the type is not known. One
      function for each type (by tyKey), made where `=` is first used at it
      and put before the definition with the copies of specialisation
-     (withCopies). Such a comparison is compiled code, which
-     --equality-work's limit on the runtime's walk does not stop. Measured
-     against B: HOL's kernel work 0.49% and boyer 2.2% fewer machine
-     instructions, the compiler compiling itself 0.44% more, in 1% more
-     code (docs/plans/performance.md, M5). *)
+     (withCopies). Measured against B: HOL's kernel work 0.49% and boyer
+     2.2% fewer machine instructions, the compiler compiling itself 0.44%
+     more, in 1% more code (docs/plans/performance.md, M5).
+
+     A type whose functions call one another without end (a list, a tree:
+     eqLoops) has a budget of steps (ir-and-optimization M2, the owner's
+     word of 2026-12-21): its worker takes the steps left and gives back
+     what is left where the values are equal, eqUnequal where they are
+     not, and eqSpent where the budget ran out, which takes it out of
+     every caller; the function `=` calls then gives the whole comparison
+     to the runtime's walk (eq_walk, poly_eq to Lower). So compiled code
+     takes at most eqBudget steps of a comparison, and past them the walk
+     keeps what it promises: --equality-work's limit, pairs of shared
+     values compared once, and the user's interrupt read as it goes, in
+     every engine. A type whose functions end by its shape alone has none
+     and gives a bool. *)
   val equalities = ref false
   val () = CompilerState.cellRoot ("Simplify.equalities", equalities)
-  val eqFuns : var StringMap.map ref = ref StringMap.empty
+  (* each type's functions: the one `=` calls (top), and, for a type with a
+     budget, the one its callers call with the steps left (inner) *)
+  type eqFuns = {top : var, inner : var option}
+  val eqFuns : eqFuns StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("Simplify.eqFuns", eqFuns)
   val pendingEqs : fundef list ref = ref []
   val () = CompilerState.cellRoot ("Simplify.pendingEqs", pendingEqs)
+
+  (* the steps a comparison takes in compiled code, at most: a step is a
+     call of a worker, a pair of constructors or tuples compared; as many
+     as the walk takes before it remembers the pairs it compares
+     (runtime/runtime.c, EQ_PLAIN) *)
+  val eqBudget = 1048576
+  (* what a worker with a budget gives where the values differ, and where
+     its budget ran out; the steps left are never below 0 *)
+  val eqUnequal = ~1
+  val eqSpent = ~2
+
+  fun intAtom (n : int) : atom = Const (Literal.CInt (IntInf.fromInt n), Ty.int)
 
   fun groundTy (t : Ty.ty) : bool =
     case Ty.view t of
@@ -468,42 +494,89 @@ struct
          | _ => if groundTy t andalso Ty.size t <= eqBound andalso hasConsAt t andalso not (openLayout t) then EqFun
                 else EqPrim "poly_eq")
 
-  fun eqTy t = Ty.arrow (Ty.tuple [t, t], Ty.bool)
+  (* the datatypes whose functions t's worker calls: those of its fields,
+     through tuples *)
+  fun eqCallees (t : Ty.ty) : Ty.ty list =
+    let
+      fun parts (u, acc) =
+        case eqKindOf u of
+          EqFun => u :: acc
+        | EqTuple us => List.foldl parts acc us
+        | _ => acc
+    in
+      case Ty.view t of
+        Ty.Tuple ts => List.foldl parts [] ts
+      | _ => List.foldl (fn ((_, SOME a), acc) => parts (a, acc) | (_, acc) => acc) [] (getOpt (consAt t, []))
+    end
 
-  (* the function of `=` at t, made where there is none yet *)
-  fun eqFunOf (t : Ty.ty) : var =
+  (* whether the functions of t may call one another without end: whether
+     a cycle is reached from t among the datatypes their workers call;
+     only such a type's has a budget *)
+  fun eqLoops (t : Ty.ty) : bool =
+    let
+      (* 1 on the path from t, 2 done *)
+      val seen : int StringMap.map ref = ref StringMap.empty
+      fun go u =
+        let val k = tyKey u
+        in
+          case StringMap.find (!seen, k) of
+            SOME 1 => true
+          | SOME _ => false
+          | NONE =>
+              (seen := StringMap.insert (!seen, k, 1);
+               List.exists go (eqCallees u) before seen := StringMap.insert (!seen, k, 2))
+        end
+    in
+      go t
+    end
+
+  fun eqTy t = Ty.arrow (Ty.tuple [t, t], Ty.bool)
+  val intCmpTy = Ty.arrow (Ty.tuple [Ty.int, Ty.int], Ty.bool)
+
+  (* what a worker gives where the values are equal, and where they are
+     not: true and false, or, with a budget, the steps left and eqUnequal *)
+  fun eqYes (fuel : atom option) : atom = getOpt (fuel, boolAtom true)
+  fun eqNo (fuel : atom option) : atom = case fuel of NONE => boolAtom false | SOME _ => intAtom eqUnequal
+
+  (* the functions of `=` at t, made where there are none yet *)
+  fun eqFunsOf (t : Ty.ty) : eqFuns =
     let val key = tyKey t
     in
       case StringMap.find (!eqFuns, key) of
-        SOME h => h
+        SOME fs => fs
       | NONE =>
           let
+            val loops = eqLoops t
             val h = freshStamp ()
-            val () = eqFuns := StringMap.insert (!eqFuns, key, h)
+            val hi = if loops then SOME (freshStamp ()) else NONE
+            val fs = {top = h, inner = hi}
+            val () = eqFuns := StringMap.insert (!eqFuns, key, fs)
             val x = freshStamp ()
             val y = freshStamp ()
+            (* the steps given, and those left after this one *)
+            val f = freshStamp ()
+            val f1 = freshStamp ()
+            val fuel = if loops then SOME (Var (f1, [])) else NONE
             val cons = case consAt t of SOME cs => cs | NONE => []
             val withArg = List.filter (fn (_, a) => isSome a) cons
             fun arm (tag, arg) =
               let val a = freshStamp () val b = freshStamp () val at = valOf arg
               in
                 Let (a, ([], at), Decon (tag, t, Var (x, [])),
-                     Let (b, ([], at), Decon (tag, t, Var (y, [])), eqReturn (at, Var (a, []), Var (b, []))))
+                     Let (b, ([], at), Decon (tag, t, Var (y, [])), eqReturn (at, Var (a, []), Var (b, []), fuel)))
               end
-            (* x's constructor, tested against each of those with an
-               argument; the last needs no test where every constructor has
-               one, and a nullary one, the same in both, would have been
-               the same immediate *)
-            (* x's tag tested (Case): each constructor's arm, and false where
-               it is none of theirs -- or, where every constructor has an
-               argument, the last one's, which needs no test; the arms made
-               from the last, as the tests that stood for them were *)
+            (* x's tag tested (Case): each constructor's arm, and unequal
+               where it is none of theirs -- or, where every constructor
+               has an argument, the last one's, which needs no test; the
+               arms made from the last, as the tests that stood for them
+               were. A nullary one, the same in both, would have been the
+               same immediate *)
             fun dispatch cs =
               let
                 val (tested, d) =
                   if List.length withArg = List.length cons andalso not (null cs)
                   then let val last = List.last cs in (List.take (cs, List.length cs - 1), arm last) end
-                  else (cs, Return (Atom (boolAtom false)))
+                  else (cs, Return (Atom (eqNo fuel)))
                 val arms = List.foldr (fn (c as (tag, _), arms) => (tag, arm c) :: arms) [] tested
               in if null arms then d else Case (Var (x, []), arms, SOME d) end
             val same = freshStamp ()
@@ -514,56 +587,120 @@ struct
                argument of the constructor *)
             val rest =
               case Ty.view t of
-                Ty.Tuple ts => fields (ts, 0, Var (x, []), Var (y, []), NONE)
+                Ty.Tuple ts => fields (ts, 0, Var (x, []), Var (y, []), NONE, fuel)
               | _ =>
                   Let (tx, ([], Ty.int), ConTag (Var (x, [])),
                        Let (ty, ([], Ty.int), ConTag (Var (y, [])),
                             Let (tags, ([], Ty.bool), Prim ("imm_eq", eqTy Ty.int, [Var (tx, []), Var (ty, [])]),
-                                 If (Var (tags, []), dispatch withArg, Return (Atom (boolAtom false))))))
-            (* identity first, in a wrapper small enough to be put where
-               it is called; the rest in a worker *)
+                                 If (Var (tags, []), dispatch withArg, Return (Atom (eqNo fuel))))))
+            (* with a budget: none left, spent; else one step taken *)
+            val spent = freshStamp ()
+            val body =
+              if not loops then rest
+              else
+                Let (spent, ([], Ty.bool), Prim ("imm_eq", eqTy Ty.int, [Var (f, []), intAtom 0]),
+                     If (Var (spent, []), Return (Atom (intAtom eqSpent)),
+                         Let (f1, ([], Ty.int), Prim ("int_sub_wrap", Ty.arrow (Ty.tuple [Ty.int, Ty.int], Ty.int),
+                                                     [Var (f, []), intAtom 1]),
+                              rest)))
             val w = freshStamp ()
+            val worker =
+              {name = w, label = SOME "=", tyvars = [], params = (x, t) :: (y, t) :: (if loops then [(f, Ty.int)] else []),
+               result = if loops then Ty.int else Ty.bool, body = body}
+            (* identity first, in a wrapper small enough to be put where it
+               is called; the rest in the worker, which, with a budget, is
+               given eqBudget steps, and where they run out the whole
+               comparison goes to the runtime's walk, from the wrapper: put
+               where `=` is, a failure of the walk is traced there, as at
+               -O0 *)
             val a = freshStamp ()
             val b = freshStamp ()
+            val args = [Var (a, []), Var (b, [])]
+            val r = freshStamp ()
+            val out = freshStamp ()
+            (* the answer one test, not a constant in each of two returns,
+               where the wrapper is put: what follows is copied for a
+               constant returned *)
+            val compare =
+              if not loops then Return (App (Global (w, []), args))
+              else
+                Let (r, ([], Ty.int), App (Global (w, []), args @ [intAtom eqBudget]),
+                     Let (out, ([], Ty.bool), Prim ("imm_eq", eqTy Ty.int, [Var (r, []), intAtom eqSpent]),
+                          If (Var (out, []), Return (Prim ("eq_walk", eqTy t, args)),
+                              Return (Prim ("int_ge", intCmpTy, [Var (r, []), intAtom 0])))))
             val wrapper =
               {name = h, label = SOME "=", tyvars = [], params = [(a, t), (b, t)], result = Ty.bool,
-               body = Let (same, ([], Ty.bool), Prim ("ptr_eq", eqTy t, [Var (a, []), Var (b, [])]),
-                           If (Var (same, []), Return (Atom (boolAtom true)),
-                               Return (App (Global (w, []), [Var (a, []), Var (b, [])]))))}
-            val worker = {name = w, label = SOME "=", tyvars = [], params = [(x, t), (y, t)], result = Ty.bool, body = rest}
+               body = Let (same, ([], Ty.bool), Prim ("ptr_eq", eqTy t, args),
+                           If (Var (same, []), Return (Atom (boolAtom true)), compare))}
+            (* with a budget, what the callers call: identity first, the
+               steps left given back *)
+            val inner =
+              case hi of
+                NONE => []
+              | SOME hi =>
+                  let
+                    val a = freshStamp () val b = freshStamp () val g = freshStamp () val s = freshStamp ()
+                  in
+                    [{name = hi, label = SOME "=", tyvars = [], params = [(a, t), (b, t), (g, Ty.int)], result = Ty.int,
+                      body = Let (s, ([], Ty.bool), Prim ("ptr_eq", eqTy t, [Var (a, []), Var (b, [])]),
+                                  If (Var (s, []), Return (Atom (Var (g, []))),
+                                      Return (App (Global (w, []), [Var (a, []), Var (b, []), Var (g, [])]))))}]
+                  end
           in
-            if !inlining then StampTable.insert (!inlinable, h, wrapper) else ();
-            pendingEqs := wrapper :: worker :: !pendingEqs;
-            h
+            if !inlining then List.app (fn d => StampTable.insert (!inlinable, #name d, d)) (wrapper :: inner) else ();
+            pendingEqs := wrapper :: inner @ worker :: !pendingEqs;
+            fs
           end
     end
 
-  (* whether a and b, of type t, are equal, as what is returned *)
-  and eqReturn (t : Ty.ty, a : atom, b : atom) : exp =
-    case eqKindOf t of
-      EqPrim p => Return (Prim (p, eqTy t, [a, b]))
-    | EqTrue => Return (Atom (boolAtom true))
-    | EqFun => Return (App (Global (eqFunOf t, []), [a, b]))
-    | EqTuple ts => fields (ts, 0, a, b, NONE)
+  and eqFunOf (t : Ty.ty) : var = #top (eqFunsOf t)
 
-  (* whether a and b, of type t, are equal: yes () where they are, else false
-     returned *)
-  and eqTest (t : Ty.ty, a : atom, b : atom, yes : unit -> exp) : exp =
+  (* whether a and b, of type t, are equal, as what is returned: with fuel,
+     the steps left after this field, eqUnequal, or eqSpent *)
+  and eqReturn (t : Ty.ty, a : atom, b : atom, fuel : atom option) : exp =
     let
-      fun test r = let val c = freshStamp () in Let (c, ([], Ty.bool), r, If (Var (c, []), yes (), Return (Atom (boolAtom false)))) end
+      fun test r = let val c = freshStamp () in Let (c, ([], Ty.bool), r, If (Var (c, []), Return (Atom (eqYes fuel)), Return (Atom (eqNo fuel)))) end
+    in
+      case (eqKindOf t, fuel) of
+        (EqPrim p, NONE) => Return (Prim (p, eqTy t, [a, b]))
+      | (EqPrim p, SOME _) => test (Prim (p, eqTy t, [a, b]))
+      | (EqTrue, _) => Return (Atom (eqYes fuel))
+      | (EqFun, NONE) => Return (App (Global (eqFunOf t, []), [a, b]))
+      | (EqFun, SOME f) =>
+          (case eqFunsOf t of
+             {inner = SOME hi, ...} => Return (App (Global (hi, []), [a, b, f]))
+           | {top, ...} => test (App (Global (top, []), [a, b])))
+      | (EqTuple ts, _) => fields (ts, 0, a, b, NONE, fuel)
+    end
+
+  (* whether a and b, of type t, are equal: yes, given the steps left, where
+     they are, else the worker's answer returned *)
+  and eqTest (t : Ty.ty, a : atom, b : atom, yes : atom option -> exp, fuel : atom option) : exp =
+    let
+      fun test r = let val c = freshStamp () in Let (c, ([], Ty.bool), r, If (Var (c, []), yes fuel, Return (Atom (eqNo fuel)))) end
     in
       case eqKindOf t of
         EqPrim p => test (Prim (p, eqTy t, [a, b]))
-      | EqTrue => yes ()
-      | EqFun => test (App (Global (eqFunOf t, []), [a, b]))
-      | EqTuple ts => fields (ts, 0, a, b, SOME yes)
+      | EqTrue => yes fuel
+      | EqFun =>
+          (case (fuel, eqFunsOf t) of
+             (SOME f, {inner = SOME hi, ...}) =>
+               let val r = freshStamp () val n = freshStamp ()
+               in
+                 Let (r, ([], Ty.int), App (Global (hi, []), [a, b, f]),
+                      Let (n, ([], Ty.bool), Prim ("int_lt", intCmpTy, [Var (r, []), intAtom 0]),
+                           If (Var (n, []), Return (Atom (Var (r, []))), yes (SOME (Var (r, []))))))
+               end
+           | (_, {top, ...}) => test (App (Global (top, []), [a, b])))
+      | EqTuple ts => fields (ts, 0, a, b, SOME yes, fuel)
     end
 
-  (* the fields of two tuples from i, each tested in turn: then yes (),
-     or, where there is none, the last one's equality returned *)
-  and fields (ts : Ty.ty list, i : int, a : atom, b : atom, yes : (unit -> exp) option) : exp =
+  (* the fields of two tuples from i, each tested in turn: then yes, given
+     the steps left, or, where there is none, the last one's equality
+     returned *)
+  and fields (ts : Ty.ty list, i : int, a : atom, b : atom, yes : (atom option -> exp) option, fuel : atom option) : exp =
     case ts of
-      [] => (case yes of SOME k => k () | NONE => Return (Atom (boolAtom true)))
+      [] => (case yes of SOME k => k fuel | NONE => Return (Atom (eqYes fuel)))
     | t :: rest =>
         let
           val fa = freshStamp ()
@@ -573,9 +710,9 @@ struct
           Let (fa, ([], t), Select (i, a),
                Let (fb, ([], t), Select (i, b),
                     case (rest, yes) of
-                      ([], NONE) => eqReturn (t, va, vb)
-                    | ([], SOME k) => eqTest (t, va, vb, k)
-                    | _ => eqTest (t, va, vb, fn () => fields (rest, i + 1, a, b, yes))))
+                      ([], NONE) => eqReturn (t, va, vb, fuel)
+                    | ([], SOME k) => eqTest (t, va, vb, k, fuel)
+                    | _ => eqTest (t, va, vb, fn fuel' => fields (rest, i + 1, a, b, yes, fuel'), fuel)))
         end
 
   (* `=` at t, where its type says no more (eqByType): a call of t's
@@ -1035,12 +1172,13 @@ struct
      variable of a scheme, so that the copy is of none; one copy for each
      function, types and functions given, which a call made later uses too.
      The copies are simplified after the definition whose calls made them,
-     and put before it. A function that does not call itself is copied too,
-     but only from a copy, given the local functions the copy was given
-     (performance M8: the loop of MLton's peek calls a function with the
-     closures it is given, whose results that function takes apart); from
-     elsewhere, copies of every small function of functions grew the
-     compiler by 4% and made it slower. *)
+     and put before it. A function that does not call itself is copied too:
+     from a copy, given the local functions the copy was given (performance
+     M8: the loop of MLton's peek calls a function with the closures it is
+     given, whose results that function takes apart); from elsewhere, given
+     functions of the top level only (the part fspec, fspecOn below), since
+     copies of every small function for the local functions it is given
+     grew the compiler by 4% and made it slower. *)
   val specialisable : (fundef * int list * bool) StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Simplify.specialisable", specialisable, StampTable.copy)
   val globalFuns : unit StampTable.table ref = ref (StampTable.table 16)
@@ -1202,6 +1340,28 @@ struct
   val currentDepth = ref 0
   val () = CompilerState.cellRoot ("Simplify.currentDepth", currentDepth)
   val maxClosureDepth = 2
+  (* The part `fspec` (ir-and-optimization M3, D13 B): a function that does
+     not call itself is copied for the functions of the top level a call
+     gives it, outside a copy too -- md5's XX, given F to H, whose call of
+     its parameter is then a known call of each, put in place (E8: md5
+     20.5% fewer instructions, the compiler 0.5%, in 3.4% more code). For
+     the functions of the top level only: the local functions a call gives
+     are left to the copies above, where the comment's cost was measured. *)
+  val fspecOn = ref false
+  val () = CompilerState.cellRoot ("Simplify.fspecOn", fspecOn)
+  (* The functions that fspec copied, with the types, for the copy that a
+     copy is made in, and for that copy, and so on, by the copy's name, and
+     those of the function being simplified (a copy of specialisation made
+     in a copy keeps the copy's): fspec makes no copy of a function among
+     them at other types, since functions that call each other at growing
+     types (polymorphic recursion, tests/ir/hs-nest2.mid) give each copy a
+     call at types no copy was made for, for ever. At the same types the
+     functions given are of the top level, which are finitely many. A call
+     of a copy made already is one at any depth. *)
+  val fspecChain : (var * string) list StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Simplify.fspecChain", fspecChain, StampTable.copy)
+  val currentChain : (var * string) list ref = ref []
+  val () = CompilerState.cellRoot ("Simplify.currentChain", currentChain)
   (* The variables free in f, by stamp: f's own name among them where it
      calls itself. *)
   fun freeVars (f : fundef) : var list =
@@ -1454,10 +1614,12 @@ struct
       App (Global (h, ts), args) =>
         (case StampTable.find (!specialisable, h) of
            NONE => r
-         | SOME (_, _, false) => if !currentDepth = 0 then r else specialisedOn r
-         | SOME _ => specialisedOn r)
+         | SOME (_, _, false) =>
+             if !currentDepth > 0 then specialisedOn true r else if !fspecOn then specialisedOn false r else r
+         | SOME _ => specialisedOn true r)
     | _ => r
-  and specialisedOn (r : rhs) : rhs =
+  (* where closures, the local functions given too *)
+  and specialisedOn (closures : bool) (r : rhs) : rhs =
     case r of
       App (Global (h, ts), args) =>
         (case StampTable.find (!specialisable, h) of
@@ -1468,7 +1630,7 @@ struct
                   closed types, which captures only variables of closed
                   types, where the copy only calls it *)
                fun closure (i, g) =
-                 case (if !currentDepth < maxClosureDepth then StampTable.find (!localFuns, g) else NONE) of
+                 case (if closures andalso !currentDepth < maxClosureDepth then StampTable.find (!localFuns, g) else NONE) of
                    NONE => NONE
                  | SOME lf =>
                      let
@@ -1502,6 +1664,7 @@ struct
                          Int.toString i ^ ":" ^ Int.toString g ^ "[" ^ String.concatWith "," (List.map tyKey ts') ^ "]"
                      | given (i, Var (g, _), _) = Int.toString i ^ ":L" ^ Int.toString g
                      | given _ = ""
+                   val tysKey = String.concatWith ";" (List.map tyKey ts)
                    val key = String.concatWith ";" (Int.toString h :: List.map tyKey ts @ List.map given fixed)
                    fun fixes () =
                      List.map (fn (i, a, NONE) => (i, FixAtom a)
@@ -1521,12 +1684,16 @@ struct
                             andalso not (List.all (fn (_, _, SOME (lf, _)) => isSome (StampTable.find (!wrapperFuns, #name lf))
                                                     | _ => true) fixed)
                          then NONE
+                         else if not closures andalso List.exists (fn (g, k) => g = h andalso k <> tysKey) (!currentChain) then NONE
                          else
                            let val h' = freshStamp ()
                            in
                              if closures
                              then (StampTable.insert (!closureDepth, h', !currentDepth + 1); budget := !budget - size (#body f))
                              else ();
+                             (case if closures then !currentChain else (h, tysKey) :: !currentChain of
+                                [] => ()
+                              | c => StampTable.insert (!fspecChain, h', c));
                              copies := StringMap.insert (!copies, key, h');
                              pendingCopies := makeCopy (f, h', ts, fixes ()) :: !pendingCopies;
                              SOME h'
@@ -2791,16 +2958,19 @@ struct
      its size, on a whole program (the part `once`, from -O2: E4 found it
      costing the compiler's compile 8.4 times what it saved its run).
      loopify is rule A's mode (MidOptions, docs/ir.md): Off takes no loop,
-     Auto those its guards let by, On every one its shape allows. limits
+     Auto those its guards let by, On every one its shape allows. fspec
+     is specialisation's copy of a function that does not call itself for
+     the functions of the top level a call gives it (fspecOn). limits
      are the level's sizes, growth, rounds and flattenJoin
      (MidOptions.limits). *)
-  type options = {inline : bool, specialise : bool, equality : bool, once : bool, loopify : MidOptions.loopify,
-                  limits : MidOptions.limits}
+  type options = {inline : bool, specialise : bool, equality : bool, once : bool, fspec : bool,
+                  loopify : MidOptions.loopify, limits : MidOptions.limits}
 
-  fun program ({inline, specialise, equality, once = onceOn, loopify, limits} : options) (p : program) : program =
+  fun program ({inline, specialise, equality, once = onceOn, fspec, loopify, limits} : options) (p : program) : program =
     let
       val () = inlining := inline
-      val {inlineSize = size0, specialiseSize = size1, growth, rounds = roundsN, flattenJoin = flatten} = limits
+      val () = fspecOn := (specialise andalso fspec)
+      val {inlineSize = size0, specialiseSize = size1, growth, rounds = roundsN, flattenJoin = flatten, ...} = limits
       val () = (inlineSize := size0; specialiseSize := size1; flattening := flatten)
       (* what a definition of n nodes may grow by inlining: growth percent
          of n, and 32 more, without a product a 31-bit int could not hold *)
@@ -2905,7 +3075,8 @@ struct
       val () = copies := StringMap.empty
       val () = pendingCopies := []
       val () = (localFuns := StampTable.table 256; liftedFuns := StampTable.table 64;
-                closureDepth := StampTable.table 64; currentDepth := 0; wrapperFuns := StampTable.table 16)
+                closureDepth := StampTable.table 64; currentDepth := 0; wrapperFuns := StampTable.table 16;
+                fspecChain := StampTable.table 16; currentChain := [])
       val () = globalFuns := StampTable.table 1024
       val () = exnGlobals := exnGlobalsOf p
       val () = List.app (fn Funs fs => List.app (fn f => StampTable.insert (!globalFuns, #name f, ())) fs | _ => ()) p
@@ -2925,10 +3096,12 @@ struct
         let
           val () = roundParams := params
           val () = currentDepth := (case StampTable.find (!closureDepth, name) of SOME d => d | NONE => 0)
+          val () = currentChain := getOpt (StampTable.find (!fspecChain, name), [])
           val () = currentFun := name
           val f' = {name = name, label = label, tyvars = tyvars, params = params, result = result, body = simplify body}
           val () = currentFun := ~1
           val () = currentDepth := 0
+          val () = currentChain := []
         in
           (* a static parameter of function type that simplifying shows
              (its call of itself gives it on through a tuple, say): the
