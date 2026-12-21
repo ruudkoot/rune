@@ -1,111 +1,163 @@
 (* after simplify *)
 (datatype t () (0 "A") (1 "B" : int) (2 "C" : string * t list))
 (funs
-  (fn g1 ((v1 : t list) (v2 : t list)) : bool "="
-    (let (v3 : int) (tag v1)
-    (let (v4 : int) (tag v2)
-    (let (v5 : bool) (prim imm_eq v3 v4 : (int * int) -> bool)
-    (if v5
-      (case v1
-        (1
-          (let (v6 : t * t list) (decon 1 v1 : t list)
-          (let (v7 : t * t list) (decon 1 v2 : t list)
-          (let (v8 : t) (select 0 v6)
-          (let (v9 : t) (select 0 v7)
-          (let (v10 : bool) (prim ptr_eq v8 v9 : (t * t) -> bool)
-          (if v10
-            (let (v11 : t list) (select 1 v6)
-            (let (v12 : t list) (select 1 v7)
-            (let (v13 : bool) (prim ptr_eq v11 v12 : (t list * t list) -> bool)
-            (if v13
-              (return (con0 1 : bool))
-              (return (app g1 v11 v12))))))
-            (let (v14 : bool) (app g2 v8 v9)
-            (if v14
-              (let (v15 : t list) (select 1 v6)
-              (let (v16 : t list) (select 1 v7)
-              (let (v17 : bool) (prim ptr_eq v15 v16 : (t list * t list) -> bool)
-              (if v17
-                (return (con0 1 : bool))
-                (return (app g1 v15 v16))))))
-              (return (con0 0 : bool)))))))))))
-        (else
-          (return (con0 0 : bool))))
-      (return (con0 0 : bool)))))))
-  (fn g3 ((v18 : t list) (v19 : t list)) : bool "="
-    (let (v20 : bool) (prim ptr_eq v18 v19 : (t list * t list) -> bool)
-    (if v20
+  (fn g1 ((v1 : t list) (v2 : t list) (v3 : int)) : int "="
+    (let (v4 : bool) (prim imm_eq v3 0 : (int * int) -> bool)
+    (if v4
+      (return ~2)
+      (let (v5 : int) (prim int_sub_wrap v3 1 : (int * int) -> int)
+      (let (v6 : int) (tag v1)
+      (let (v7 : int) (tag v2)
+      (let (v8 : bool) (prim imm_eq v6 v7 : (int * int) -> bool)
+      (if v8
+        (case v1
+          (1
+            (let (v9 : t * t list) (decon 1 v1 : t list)
+            (let (v10 : t * t list) (decon 1 v2 : t list)
+            (let (v11 : t) (select 0 v9)
+            (let (v12 : t) (select 0 v10)
+            (join j1 ((v13 : int))
+              (let (v14 : bool) (prim int_lt v13 0 : (int * int) -> bool)
+              (if v14
+                (return v13)
+                (let (v15 : t list) (select 1 v9)
+                (let (v16 : t list) (select 1 v10)
+                (let (v17 : bool) (prim ptr_eq v15 v16 : (t list * t list) -> bool)
+                (if v17
+                  (return v13)
+                  (return (app g1 v15 v16 v13))))))))
+            (let (v18 : bool) (prim ptr_eq v11 v12 : (t * t) -> bool)
+            (if v18
+              (jump j1 v5)
+              (let (v19 : int) (app g2 v11 v12 v5)
+              (jump j1 v19))))))))))
+          (else
+            (return ~1)))
+        (return ~1)))))))))
+  (fn g3 ((v20 : t list) (v21 : t list) (v22 : int)) : int "="
+    (let (v23 : bool) (prim ptr_eq v20 v21 : (t list * t list) -> bool)
+    (if v23
+      (return v22)
+      (return (app g1 v20 v21 v22)))))
+  (fn g4 ((v24 : t list) (v25 : t list)) : bool "="
+    (let (v26 : bool) (prim ptr_eq v24 v25 : (t list * t list) -> bool)
+    (if v26
       (return (con0 1 : bool))
-      (return (app g1 v18 v19)))))
-  (fn g2 ((v21 : t) (v22 : t)) : bool "="
-    (let (v23 : int) (tag v21)
-    (let (v24 : int) (tag v22)
-    (let (v25 : bool) (prim imm_eq v23 v24 : (int * int) -> bool)
-    (if v25
-      (case v21
-        (1
-          (let (v26 : int) (decon 1 v21 : t)
-          (let (v27 : int) (decon 1 v22 : t)
-          (return (prim imm_eq v26 v27 : (int * int) -> bool)))))
-        (2
-          (let (v28 : string * t list) (decon 2 v21 : t)
-          (let (v29 : string * t list) (decon 2 v22 : t)
-          (let (v30 : string) (select 0 v28)
-          (let (v31 : string) (select 0 v29)
-          (let (v32 : bool) (prim string_eq v30 v31 : (string * string) -> bool)
-          (if v32
-            (let (v33 : t list) (select 1 v28)
-            (let (v34 : t list) (select 1 v29)
-            (let (v35 : bool) (prim ptr_eq v33 v34 : (t list * t list) -> bool)
-            (if v35
-              (return (con0 1 : bool))
-              (return (app g1 v33 v34))))))
-            (return (con0 0 : bool)))))))))
-        (else
-          (return (con0 0 : bool))))
-      (return (con0 0 : bool)))))))
-  (fn g4 ((v36 : t) (v37 : t)) : bool "="
-    (let (v38 : bool) (prim ptr_eq v36 v37 : (t * t) -> bool)
-    (if v38
-      (return (con0 1 : bool))
-      (return (app g2 v36 v37))))))
-(funs
-  (fn g5 ((v39 : t) (v40 : t)) : bool "same"
-    (let (v41 : bool) (prim ptr_eq v39 v40 : (t * t) -> bool)
-    (if v41
-      (return (con0 1 : bool))
-      (return (app g2 v39 v40))))))
-(val g6 : bool * bool
-  (let (v42 : t) (con 1 1 : t)
-  (let (v43 : t) (con 1 1 : t)
-  (let (v44 : bool) (prim ptr_eq v42 v43 : (t * t) -> bool)
-  (if v44
-    (let (v45 : t * t list) (tuple (con0 0 : t) (con0 0 : t list))
-    (let (v46 : t list) (con 1 v45 : t list)
-    (let (v47 : string * t list) (tuple "a" v46)
-    (let (v48 : t) (con 2 v47 : t)
-    (let (v49 : t) (con 1 2 : t)
-    (let (v50 : t * t list) (tuple v49 (con0 0 : t list))
-    (let (v51 : t list) (con 1 v50 : t list)
-    (let (v52 : string * t list) (tuple "a" v51)
-    (let (v53 : t) (con 2 v52 : t)
-    (let (v54 : bool) (prim ptr_eq v48 v53 : (t * t) -> bool)
+      (let (v27 : int) (app g1 v24 v25 1048576)
+      (let (v28 : bool) (prim imm_eq v27 ~2 : (int * int) -> bool)
+      (if v28
+        (return (prim eq_walk v24 v25 : (t list * t list) -> bool))
+        (return (prim int_ge v27 0 : (int * int) -> bool))))))))
+  (fn g2 ((v29 : t) (v30 : t) (v31 : int)) : int "="
+    (let (v32 : bool) (prim imm_eq v31 0 : (int * int) -> bool)
+    (if v32
+      (return ~2)
+      (let (v33 : int) (prim int_sub_wrap v31 1 : (int * int) -> int)
+      (let (v34 : int) (tag v29)
+      (let (v35 : int) (tag v30)
+      (let (v36 : bool) (prim imm_eq v34 v35 : (int * int) -> bool)
+      (if v36
+        (case v29
+          (1
+            (let (v37 : int) (decon 1 v29 : t)
+            (let (v38 : int) (decon 1 v30 : t)
+            (let (v39 : bool) (prim imm_eq v37 v38 : (int * int) -> bool)
+            (if v39
+              (return v33)
+              (return ~1))))))
+          (2
+            (let (v40 : string * t list) (decon 2 v29 : t)
+            (let (v41 : string * t list) (decon 2 v30 : t)
+            (let (v42 : string) (select 0 v40)
+            (let (v43 : string) (select 0 v41)
+            (let (v44 : bool) (prim string_eq v42 v43 : (string * string) -> bool)
+            (if v44
+              (let (v45 : t list) (select 1 v40)
+              (let (v46 : t list) (select 1 v41)
+              (let (v47 : bool) (prim ptr_eq v45 v46 : (t list * t list) -> bool)
+              (if v47
+                (return v33)
+                (return (app g1 v45 v46 v33))))))
+              (return ~1))))))))
+          (else
+            (return ~1)))
+        (return ~1)))))))))
+  (fn g5 ((v48 : t) (v49 : t) (v50 : int)) : int "="
+    (let (v51 : bool) (prim ptr_eq v48 v49 : (t * t) -> bool)
+    (if v51
+      (return v50)
+      (return (app g2 v48 v49 v50)))))
+  (fn g6 ((v52 : t) (v53 : t)) : bool "="
+    (let (v54 : bool) (prim ptr_eq v52 v53 : (t * t) -> bool)
     (if v54
+      (return (con0 1 : bool))
+      (let (v55 : int) (app g2 v52 v53 1048576)
+      (let (v56 : bool) (prim imm_eq v55 ~2 : (int * int) -> bool)
+      (if v56
+        (return (prim eq_walk v52 v53 : (t * t) -> bool))
+        (return (prim int_ge v55 0 : (int * int) -> bool)))))))))
+(funs
+  (fn g7 ((v57 : t) (v58 : t)) : bool "same"
+    (let (v59 : bool) (prim ptr_eq v57 v58 : (t * t) -> bool)
+    (if v59
+      (return (con0 1 : bool))
+      (let (v60 : int) (app g2 v57 v58 1048576)
+      (let (v61 : bool) (prim imm_eq v60 ~2 : (int * int) -> bool)
+      (if v61
+        (return (prim eq_walk v57 v58 : (t * t) -> bool))
+        (return (prim int_ge v60 0 : (int * int) -> bool)))))))))
+(val g8 : bool * bool
+  (let (v62 : t) (con 1 1 : t)
+  (let (v63 : t) (con 1 1 : t)
+  (join j2 ((v64 : bool))
+    (let (v65 : t * t list) (tuple (con0 0 : t) (con0 0 : t list))
+    (let (v66 : t list) (con 1 v65 : t list)
+    (let (v67 : string * t list) (tuple "a" v66)
+    (let (v68 : t) (con 2 v67 : t)
+    (let (v69 : t) (con 1 2 : t)
+    (let (v70 : t * t list) (tuple v69 (con0 0 : t list))
+    (let (v71 : t list) (con 1 v70 : t list)
+    (let (v72 : string * t list) (tuple "a" v71)
+    (let (v73 : t) (con 2 v72 : t)
+    (join j3 ((v74 : bool))
+      (return (tuple v64 v74))
+    (let (v75 : bool) (prim ptr_eq v68 v73 : (t * t) -> bool)
+    (if v75
+      (return (tuple v64 (con0 1 : bool)))
+      (let (v76 : int) (app g2 v68 v73 1048576)
+      (let (v77 : bool) (prim imm_eq v76 ~2 : (int * int) -> bool)
+      (if v77
+        (let (v78 : bool) (prim eq_walk v68 v73 : (t * t) -> bool)
+        (jump j3 v78))
+        (let (v79 : bool) (prim int_ge v76 0 : (int * int) -> bool)
+        (jump j3 v79)))))))))))))))))
+  (let (v80 : bool) (prim ptr_eq v62 v63 : (t * t) -> bool)
+  (if v80
+    (let (v81 : t * t list) (tuple (con0 0 : t) (con0 0 : t list))
+    (let (v82 : t list) (con 1 v81 : t list)
+    (let (v83 : string * t list) (tuple "a" v82)
+    (let (v84 : t) (con 2 v83 : t)
+    (let (v85 : t) (con 1 2 : t)
+    (let (v86 : t * t list) (tuple v85 (con0 0 : t list))
+    (let (v87 : t list) (con 1 v86 : t list)
+    (let (v88 : string * t list) (tuple "a" v87)
+    (let (v89 : t) (con 2 v88 : t)
+    (join j4 ((v90 : bool))
+      (return (tuple (con0 1 : bool) v90))
+    (let (v91 : bool) (prim ptr_eq v84 v89 : (t * t) -> bool)
+    (if v91
       (return (tuple (con0 1 : bool) (con0 1 : bool)))
-      (let (v55 : bool) (app g2 v48 v53)
-      (return (tuple (con0 1 : bool) v55))))))))))))))
-    (let (v56 : bool) (app g2 v42 v43)
-    (let (v57 : t * t list) (tuple (con0 0 : t) (con0 0 : t list))
-    (let (v58 : t list) (con 1 v57 : t list)
-    (let (v59 : string * t list) (tuple "a" v58)
-    (let (v60 : t) (con 2 v59 : t)
-    (let (v61 : t) (con 1 2 : t)
-    (let (v62 : t * t list) (tuple v61 (con0 0 : t list))
-    (let (v63 : t list) (con 1 v62 : t list)
-    (let (v64 : string * t list) (tuple "a" v63)
-    (let (v65 : t) (con 2 v64 : t)
-    (let (v66 : bool) (prim ptr_eq v60 v65 : (t * t) -> bool)
-    (if v66
-      (return (tuple v56 (con0 1 : bool)))
-      (let (v67 : bool) (app g2 v60 v65)
-      (return (tuple v56 v67))))))))))))))))))))
+      (let (v92 : int) (app g2 v84 v89 1048576)
+      (let (v93 : bool) (prim imm_eq v92 ~2 : (int * int) -> bool)
+      (if v93
+        (let (v94 : bool) (prim eq_walk v84 v89 : (t * t) -> bool)
+        (jump j4 v94))
+        (let (v95 : bool) (prim int_ge v92 0 : (int * int) -> bool)
+        (jump j4 v95)))))))))))))))))
+    (let (v96 : int) (app g2 v62 v63 1048576)
+    (let (v97 : bool) (prim imm_eq v96 ~2 : (int * int) -> bool)
+    (if v97
+      (let (v98 : bool) (prim eq_walk v62 v63 : (t * t) -> bool)
+      (jump j2 v98))
+      (let (v99 : bool) (prim int_ge v96 0 : (int * int) -> bool)
+      (jump j2 v99)))))))))))

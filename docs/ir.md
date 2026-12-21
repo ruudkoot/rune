@@ -1314,7 +1314,7 @@ checker, and what they do not see is said here.
 | Recursion | only functions are recursive | `MidLint`, and the datatype's shape |
 | Strictness | `Let` is strict and in order, and a variable of a datatype's type is evaluated: `ConTag` and `Decon` read it as it is, a step nothing uses may go (`Prims.removable`), and tier 2 trusts its representation | nothing: the types alone, by `Lower.repOfTy`, so a value not yet evaluated must have a type that is no datatype |
 | `Decon` | under a test of its tag, of the only constructor, or of the rest | `LowShapes`, after `Lower` |
-| Primitives | a name of `src/isa/prims.sml` at an instance of its type; not the casts and markers of Rune's functors (`functor_cast`, `dynamic_cast`, `open_cast`, `functor_marker`, `open_boxed`, `open_layout`); `unreachable` (`PrimIsa.compilerOwn`), of no argument and of any result, for a branch the front end knows cannot happen, which Lower makes the raise of `Match` a failed match is, and no pass drops (`PrimIsa.compilerOwnRaises`) | `IrRules` |
+| Primitives | a name of `src/isa/prims.sml` at an instance of its type; not the casts and markers of Rune's functors (`functor_cast`, `dynamic_cast`, `open_cast`, `functor_marker`, `open_boxed`, `open_layout`); `unreachable` (`PrimIsa.compilerOwn`), of no argument and of any result, for a branch the front end knows cannot happen, which Lower makes the raise of `Match` a failed match is, and no pass drops (`PrimIsa.compilerOwnRaises`); `eq_walk`, the runtime's walk where an equality function of `simplify` gives it a comparison whose budget ran out, checked as `poly_eq` is (`IrRules.described`) and made `poly_eq` by Lower | `IrRules` |
 | The erased type | a value whose type is not known where it is is cast to `any` and back (*The erased type*, above), never to `unit` | `IrRules.anyUse` |
 | Constants | a `Literal.const` (`lib/compiler/util/literal.sml`, which Lambda, Mid and Low share) of its type's kind, as `Ty.constAt` makes it for the 64-bit kinds, and in range | `IrRules.const` |
 | Labels | `fundef`'s `label`, the name the function table and a trace show; none is `fn`. A label that begins `functor ` is a functor's function to `Simplify` and `Expand`, which treat it so | none |
@@ -1549,10 +1549,42 @@ does.
   them: identity first, in a wrapper small enough to be put where it is
   called, then in a worker the tags, then each field by its own type --
   `imm_eq`, `ptr_eq`, `string_eq`, the function of its type, or `poly_eq`
-  where the type is not known. Such a comparison is compiled code: the cap
-  of `--equality-work` on the runtime's walk does not stop it, and it walks
-  every path of a value whose parts are shared, which the runtime's walk does
-  not (docs/bytecode.md). A type
+  where the type is not known. A type whose functions may call one another
+  without end (a list, a tree: `Simplify.eqLoops`, a cycle reached among
+  the datatypes its workers call) has a budget of steps
+  (ir-and-optimization M2, the owner's word of 2026-12-21): its worker
+  takes the steps left, an `int`, and gives back those left after it
+  where the values are equal, `~1` where they are not, and `~2` where
+  none was left, which every caller returns as it is; a step is a call of
+  a worker, a pair of constructors or tuples compared. The wrapper gives
+  the worker 2^20 steps (`Simplify.eqBudget`, as many as the runtime's
+  walk takes before it remembers pairs), and where they run out it gives
+  the whole comparison to the runtime's walk, `eq_walk` (a primitive of
+  the compiler's own, `poly_eq` to Lower, which `simplify` does not make a
+  call of an equality function again). So compiled code takes at most
+  2^20 steps of a comparison, and past them the walk keeps what it
+  promises (docs/bytecode.md): the cap of `--equality-work`, counted from
+  the walk's start (a comparison that ends within its budget is not
+  counted); a pair of shared values compared once, not every path of
+  them; the user's interrupt read every 2^16 steps, in runeopt's native
+  code too, which polls nowhere else (docs/native.md, *Interrupts*); and,
+  the wrapper being put where `=` is, a failure of the walk traced there,
+  as at `-O0` (`tests/lang/rt.equality_work-limit-budget`,
+  `rt.equality_shared-dag-budget`, `rt.equality_interrupt-budget`;
+  `tests/ir/equality-budget.sml`). The answer is the worker's
+  `r >= 0` where it ended, one test, so that what follows the wrapper
+  where it is put is copied once, for its identity, as before the budget.
+  A type whose functions end by its shape alone has no budget, and its
+  worker gives a `bool`. Its cost, at `-O1` against the functions without
+  it (2026-12-21): tier 2 ran `boyer` 0.30% more instructions, `life`,
+  `zebra` and `matrix-multiply` the same, MLton's 37 0.02% more in the
+  geometric mean (`vliw` 0.21%) and `tests/perf` the same; the compiler so
+  compiled ran 0.04% more compiling itself, whose compile took 0.23% more,
+  for 0.16% more code. What the budget leaves: a field compared by
+  `poly_eq` inside a worker is a walk of its own, with a cap of its own;
+  the VMs raise an interrupt at a call's poll inside a worker, and a
+  trace of it, or of a field's walk that fails, has the functions'
+  frames. A type
   of more than 256 nodes as a tree (`Simplify.eqBound`) has no function,
   and its `=` is `poly_eq`: a datatype whose constructor takes it at a
   bigger type, a non-uniform one, has a new type at each level, and

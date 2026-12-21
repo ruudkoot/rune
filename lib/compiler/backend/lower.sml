@@ -561,6 +561,9 @@ struct
       | M.Prim ("open_cast", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
       | M.Prim ("functor_marker", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
       | M.Prim ("open_boxed", _, xs) => L.Prim ("imm_eq", List.map at xs)
+      (* the runtime's walk, which an equality function of Simplify gives a
+         comparison whose budget ran out *)
+      | M.Prim ("eq_walk", _, xs) => L.Prim ("poly_eq", List.map at xs)
       | M.Prim ("open_layout", t, [M.Const (Literal.CInt tag, _)]) => L.Const (Literal.CInt (IntInf.fromInt (openLayout (t, IntInf.toInt tag))))
       (* BLACKHOLE takes no operand: the unit is not made *)
       | M.Prim ("thunk_blackhole", _, _) => L.Prim ("thunk_blackhole", [])

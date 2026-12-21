@@ -1128,7 +1128,12 @@ struct
      unreachable, of no argument and of any result, is a branch a front end
      knows cannot happen, which Lower makes the raise of Match a failed
      match is (D12 of the mid-proposals roadmap): it raises, so it is not
-     removable (compilerOwnRaises) *)
-  val compilerOwn = ["functor_cast", "functor_marker", "open_boxed", "open_layout", "dynamic_cast", "open_cast", "unreachable"]
+     removable (compilerOwnRaises). eq_walk is poly_eq, the runtime's
+     walk, where Simplify's equality function of a type gives it a
+     comparison whose budget of steps ran out (docs/ir.md, equality;
+     ir-and-optimization M2): Simplify makes a call of that function of
+     every poly_eq at the type, and of no eq_walk *)
+  val compilerOwn = ["functor_cast", "functor_marker", "open_boxed", "open_layout", "dynamic_cast", "open_cast", "unreachable",
+                     "eq_walk"]
   val compilerOwnRaises = ["unreachable"]
 end

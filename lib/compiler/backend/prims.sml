@@ -689,7 +689,8 @@ struct
     "open_boxed",
     "open_layout",
     "dynamic_cast",
-    "open_cast"
+    "open_cast",
+    "eq_walk"
   ])
   fun removable name = StringMap.member (removables, name)
   (* the raw-address family (PrimIsa.addressGroup; docs/ffi/addresses.md),
