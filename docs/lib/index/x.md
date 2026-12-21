@@ -132,6 +132,7 @@
 - `xorb` (val): [INT_INF](../basis/sig/INT_INF.md#val-xorb) (`basis`), [WORD](../basis/sig/WORD.md#val-xorb) (`basis`)
 - `XORPD` (con): [X64](../x64/sig/X64.md#con-xorpd) (`x64`)
 - `XORPS` (con): [X64](../x64/sig/X64.md#con-xorps) (`x64`)
+- `xorRR` (val): [NATIVE_ASM](../native/sig/NATIVE_ASM.md#val-xorrr) (`native`)
 - `XPATH` (sig): [`xpath`](../xpath/sig/XPATH.md)
 - `XPath` (str): [`xpath`](../xpath/str/XPath.md)
 - `XPath3_1` (con): [REGEX](../regex/sig/REGEX.md#con-xpath3_1) (`regex`)

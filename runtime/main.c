@@ -93,6 +93,8 @@ static void usage(void) {
         "  --jit-profile   register VM: count what compiled code calls, branches and loops on (--jit-stats shows them)\n"
         "  --jit-check     register VM: run a few bytes of code from executable memory and exit\n"
         "  --jit-returns=R register VM: jmp or call, how compiled code returns (docs/plans/native-frames.md, M7)\n"
+        "  --native[=FILE] register VM: run the native code `rune --native` made of the program (FILE, else\n"
+        "                  the program's name with .nat for .rbc), the JIT the functions it lacks\n"
         "  --intinf=MODE   auto (default), gmp or sml; explicit GMP requires a supported library\n"
         "  --intinf-max-bits N  magnitude budget, 64..1073741822 (default 134217728)\n"
         "  --intinf-gmp-memory N  tracked GMP allocation budget in bytes (default 268435456)\n"
@@ -222,7 +224,8 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--heap-fill") == 0 && i + 1 < argc) {
             if (!size_arg(argv[++i], &heap_fill) || heap_fill < 1 || heap_fill > 100) { usage(); return 2; }
         }
-        else if (strncmp(argv[i], "--jit", 5) == 0 || strncmp(argv[i], "--deopt-stress=", 15) == 0) {
+        else if (strncmp(argv[i], "--jit", 5) == 0 || strncmp(argv[i], "--deopt-stress=", 15) == 0
+                 || strcmp(argv[i], "--native") == 0 || strncmp(argv[i], "--native=", 9) == 0) {
             if (!vm_jit_arg(argv[i], &jit, &jit_check)) { usage(); return 2; }
             if (strncmp(argv[i], "--jit=", 6) == 0) jit_given = 1;
         }
@@ -360,6 +363,7 @@ int main(int argc, char **argv) {
     vm->emulate_fork = emulate_fork;
     vm->checked = checked;
     vm->jit = jit;
+    vm->jit.native_rbc = argv[i];
     vm->progname = name ? name : argv[i];
     vm->argc = argc - i - 1;
     vm->argv = argv + i + 1;

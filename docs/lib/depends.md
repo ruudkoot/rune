@@ -7,7 +7,7 @@ and a rounded node is a direct dependency in another area. A solid arrow points 
 in the same area, and a dashed arrow points to a dependency in another area.
 
 Every library other than `basis` implicitly depends on `basis`. An arrow that a path of other arrows already implies is left out, so that what
-is left is the shape of the libraries rather than a wall of lines: the 926 requirements between the 142 libraries become 342 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
+is left is the shape of the libraries rather than a wall of lines: the 929 requirements between the 143 libraries become 343 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
 
 ## The areas
 
@@ -30,7 +30,7 @@ flowchart LR
   a11["Databases<br>(4)"]
   a12["Mathematics, time, and finance<br>(6)"]
   a13["Logic and solvers<br>(4)"]
-  a14["Compiler and languages<br>(12)"]
+  a14["Compiler and languages<br>(13)"]
   a15["Foreign interfaces<br>(9)"]
   a9 -- 1 --> a7
   a9 -- 1 --> a4
@@ -752,14 +752,15 @@ flowchart TD
   n122["binfmt"]
   n123["binfmt/obj"]
   n124["x64"]
-  n125["link"]
-  n126["gas"]
-  n127["language/c"]
-  n128["language/cpp"]
-  n129["language/haskell"]
-  n130["language/prolog"]
-  n131["language/scheme"]
-  n132["language/lisp"]
+  n125["native"]
+  n126["link"]
+  n127["gas"]
+  n128["language/c"]
+  n129["language/cpp"]
+  n130["language/haskell"]
+  n131["language/prolog"]
+  n132["language/scheme"]
+  n133["language/lisp"]
   n1(["collections"])
   n2(["binary"])
   n4(["source"])
@@ -776,11 +777,12 @@ flowchart TD
   n119(["fd"])
   n120(["simplex"])
   n123 --> n122
-  n125 --> n122
-  n126 --> n124
+  n125 --> n124
   n126 --> n122
-  n128 --> n127
+  n127 --> n124
+  n127 --> n122
   n129 --> n128
+  n130 --> n129
   n121 -.-> n11
   n121 -.-> n1
   n122 -.-> n2
@@ -789,62 +791,62 @@ flowchart TD
   n123 -.-> n72
   n123 -.-> n18
   n124 -.-> n2
-  n125 -.-> n1
   n126 -.-> n1
   n127 -.-> n1
-  n127 -.-> n5
-  n127 -.-> n11
-  n129 -.-> n4
-  n129 -.-> n113
-  n130 -.-> n2
-  n130 -.-> n118
-  n130 -.-> n120
-  n130 -.-> n119
+  n128 -.-> n1
+  n128 -.-> n5
+  n128 -.-> n11
   n130 -.-> n4
+  n130 -.-> n113
   n131 -.-> n2
-  n131 -.-> n113
-  n131 -.-> n111
-  n131 -.-> n23
+  n131 -.-> n118
+  n131 -.-> n120
+  n131 -.-> n119
+  n131 -.-> n4
+  n132 -.-> n2
   n132 -.-> n113
   n132 -.-> n111
-  n132 -.-> n118
-  n132 -.-> n6
-  n132 -.-> n5
   n132 -.-> n23
+  n133 -.-> n113
+  n133 -.-> n111
+  n133 -.-> n118
+  n133 -.-> n6
+  n133 -.-> n5
+  n133 -.-> n23
 ```
 
 ## Foreign interfaces
 
 ```mermaid
 flowchart TD
-  n133["ffi/model"]
-  n134["ffi/marshal"]
-  n135["ffi/runtime"]
-  n136["ffi/win32/common"]
-  n137["ffi/win32/model"]
-  n138["ffi/win32/mock"]
-  n139["sdl"]
-  n140["ffi/win32/sdldriver"]
-  n141["ffi/win32/native"]
+  n134["ffi/model"]
+  n135["ffi/marshal"]
+  n136["ffi/runtime"]
+  n137["ffi/win32/common"]
+  n138["ffi/win32/model"]
+  n139["ffi/win32/mock"]
+  n140["sdl"]
+  n141["ffi/win32/sdldriver"]
+  n142["ffi/win32/native"]
   n0(["basis"])
   n2(["binary"])
   n11(["unicode"])
   n18(["json"])
-  n127(["language/c"])
-  n135 --> n134
-  n137 --> n136
+  n128(["language/c"])
+  n136 --> n135
   n138 --> n137
-  n139 --> n135
+  n139 --> n138
   n140 --> n136
-  n140 --> n139
-  n141 --> n135
-  n141 --> n136
-  n133 -.-> n18
-  n133 -.-> n127
-  n134 -.-> n11
-  n134 -.-> n2
-  n136 -.-> n0
-  n137 -.-> n11
+  n141 --> n137
+  n141 --> n140
+  n142 --> n136
+  n142 --> n137
+  n134 -.-> n18
+  n134 -.-> n128
+  n135 -.-> n11
+  n135 -.-> n2
+  n137 -.-> n0
+  n138 -.-> n11
 ```
 
 ---

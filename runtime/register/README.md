@@ -761,7 +761,8 @@ arrive from elsewhere (`jit_fill_from`, from the generator's
 `rop_dest`, the operand an instruction writes); every other frame is
 made in the stack's clean part and needs none (M6). And
 `--jit-stats` counts the calls of each primitive from code, most called
-first, and `--jit-perf-map` writes `/tmp/perf-PID.map` for `perf record`.
+first, and `--jit-perf-map` writes `/tmp/perf-PID.map` for `perf record`
+(with `--native`, the native code's functions too, as `jit3`).
 
 Correctness is `--count`: the code counts every instruction the loop
 would, allocates every object it would, and prints what it prints, which
@@ -1016,6 +1017,72 @@ compiling itself with `N = 7`, and holds both to the interpreter's
 output and counts. `--jit-stats` counts the exits (`left mid-way`).
 Speculation without a fallback, which would need a deoptimisation with
 a reason, was not built: M10 found no site where it would pay.
+
+## Native code made ahead of time (ir-and-optimization M13)
+
+`rune --native` (a whole program of the register bytecode; off by
+default) has the compiler's native back end, `lib/native`, make x86-64
+code of the program's Low after `Regs.program`, and writes it beside the
+`.rbc` (`P.nat` for `P.rbc`; its format `lib/native/native_image.sml`).
+`runevm --native` (or `--native=FILE`) loads it when the driver first
+makes the program's tables (`jit_program`; `runtime/register/jit/aot.c`,
+included by `jit.c` on x86-64 alone): into the JIT's region, the slots of
+its helpers and its real constants filled, every function it has given
+its code as a code object of tier 3, which the interpreter and tier 2
+enter as they enter tier 2's. A function the back end refused stays with
+the JIT. The loader refuses an image made for another build of the VM
+(the key of `runtime/register/jit/native_layout.h`, which the back end's
+`NativeLayout` repeats) or of another program (the `.rbc`'s bytes,
+hashed), and `--native` with `--jit=off` or `--jit-stress` (native code
+is never taken back: its frames are not the bytecode's).
+
+The code keeps tier 2's frames and protocols: the frame in `r14`, the
+allocation pointer in `rbp`, the header of return word, closure and info
+word below the base; a call's landings at odd addresses, each with the
+slots live there (`reg_frame_live_set`, `runtime/register/live.c`, makes a
+native function's table of them, which the collector reads as it reads
+one worked out from the bytecode); the VM made exact before a call into C
+(a stub that writes `fp`, `func`, `sp`, `top_live`, `top_frame` and the
+allocation pointer, the site the `pc`); the handlers' `native` addresses.
+A frame's pc, where it waits and where it runs, is one of the bytecode's
+code of the position its Low came from, a landing's its own, so that a
+trace names the lines the bytecode's would. What it does not keep: the
+count (`--count` counts the interpreter's instructions alone, D31), and
+the bytecode's frames: an image of the run (`Runtime.save`, the emulated
+fork) is refused, `EBUSY` (`runtime/image.c`).
+
+* **Calls** to a function the image has pass the arguments in registers
+  (D29 B: `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`; more, in the callee's
+  slots) and jump to its register entry; any other call goes as tier 2's
+  do, the arguments in the callee's first slots and the function's word in
+  `r11`, through the table of calls. A call through a closure whose check
+  fails (a partial application, a closure of another arity) takes the
+  general path, `nat_h_apply`, which sorts the arguments out as
+  `reg_apply` does and gives the function's word; in a tail call it moves
+  the callee's frame down onto the caller's once it has allocated, the
+  return word kept, so that a loop through it runs in constant stack
+  (`tests/aot/tail.sml`).
+* **Polls** (D30 A): at a jump back and a self tail call a test of
+  `VM.interrupt`; at a call's entry the room check, whose limit an
+  interrupt sets to 0. A poll that finds the flag set calls `nat_h_poll`,
+  which raises the interrupt as `vm_interrupt` does (a limit the program
+  catches first, at an entry), into the handler's native code or the
+  interpreter (`tests/aot/interrupt.sml`).
+* **Raises** are tier 2's in line where the handler has native code,
+  `jit_h_raise` where it has not; a handler is pushed in line, with its
+  block's address, or by `jit_h_push_handler` where the array is full,
+  its top then put back to the frame's (`tests/aot/handlers.sml`).
+
+`RUNE_NATIVE_STATS=1` makes `rune` say how much of the program the back
+end made and why it left the rest (`=2`: each function it left), and
+`runevm` the image it loaded; `RUNE_NATIVE_ONLY=LO-HI` (or `odd`, `even`)
+has the back end make those functions alone, as `--jit-only` does the
+JIT's, for finding a function whose code is wrong. The oracle `aot` of
+`tests/runner/oracles.sml` (the tag `test-register-native`, in `make
+test-register`) holds every program of `tests/aot` and `tests/perf`, and
+in the level campaign of `tests/lang`, to the output, exit status and
+messages, traces included, under `runevm --native` that it has under
+`runevm`.
 
 ## The targets: what a machine must provide (M12)
 

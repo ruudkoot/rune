@@ -1,0 +1,309 @@
+/* aot.c: native code the compiler made ahead of time (lib/native,
+   `rune --native`; docs/plans/performance/ir-and-optimization.md, M13),
+   loaded into the JIT's region when the program's tables are first made
+   (jit_program), so that it runs with the runtime, the frames, the
+   collector and the helpers that tier 2 has (D35 A).
+
+   `runevm --native` names the image beside the program (P.nat for P.rbc),
+   `--native=FILE` another: its code, with the slots of the helpers it
+   calls and the bits of the real constants it loads still to fill, and per
+   function its entries, frame, room and landings with what is live at
+   each. The image is refused where it was made for another build of the
+   VM (its layout's key, native_layout.h) or another program (the bytes of
+   the .rbc, hashed). Every function the image has is its code from then
+   on, at tier 3: the interpreter and tier 2 call it as they call tier 2's
+   code (its arguments in the frame's first slots, at the code's start);
+   its own calls to its own functions pass them in registers (D29 B). A
+   function the image lacks -- one the back end refused -- stays with the
+   JIT. Included by jit.c on x86-64 alone. */
+#include "register/jit/compile.h"
+#include "register/jit/native_layout.h"
+#include "register/live.h"
+#include "sys/sys.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* the helpers: what the code's slots hold */
+static void nat_h_fatal(VM *vm, int64_t code) {
+    static const char *what[] = { "?", "a call of no function", "a global not yet set", "?", "?",
+                                  "a primitive's result neither value nor raise" };
+    fprintf(stderr, "runevm: native code (function %u, %s): %s\n", vm->func,
+            vm->func < vm->prog.nfuncs ? vm->prog.funcs[vm->func].name : "?",
+            code >= 0 && code < 6 ? what[code] : "?");
+    exit(70);
+}
+static Value nat_h_mkreal(VM *vm, uint64_t bits) { return mk_real(vm, real_of_bits(bits)); }
+/* a store the code's barrier left to C: while the low-pause collector marks */
+static void nat_h_store(VM *vm, Value objv, int64_t index, Value v) { obj_set_field(vm, val_ptr(objv), (uint64_t)index, v); }
+
+/* the general path of a call through a closure (reg_apply's cases,
+   isa_regs.c), for native code whose check of the closure failed: the
+   closure at the callee's base cbo (from the frame's) less 2, its n
+   arguments from cbo on. A partial application's own arguments go in
+   front; a call of fewer than its arity makes a partial application, put
+   at the callee's base, and gives 0; one of more goes to <apply K R>, the
+   closure its first register. Else the frame is made ready (room claimed,
+   the rest of its registers unit) and the function's word (2f + 1) given,
+   which the code puts in r11 (the interpreter's entry reads it) and jumps
+   to the function's entry by. With tail the closure and the arguments are
+   above the caller's frame as well, which they are moved down onto once
+   nothing more is allocated -- its return word kept, so that a tail call
+   through the general path runs in constant stack -- and a partial
+   application is left where the first argument was. */
+static uint64_t nat_h_apply(VM *vm, int64_t cbo, int64_t nt) {
+    size_t cb = vm->fp + (size_t)cbo, old_sp = vm->sp;
+    uint32_t n = (uint32_t)(nt >> 1), target;
+    int tail = (int)(nt & 1);
+    const CallInfo *calls = (const CallInfo *)vm->jit_calls;
+    /* a new frame's header words Values while C runs (the code writes the return word after), the arguments roots */
+    vm->stack[cb - 1] = mk_unit(); vm->stack[cb - 3] = mk_unit();
+    vm->sp = cb + n;
+    for (;;) {
+        Value fv = vm->stack[cb - 2];
+        if (!val_is(fv, T_PTR) || obj_kind(val_ptr(fv)) != K_CLOSURE) vm_fatal(vm, "expected closure in call");
+        Obj *c = val_ptr(fv);
+        int64_t fidx = val_imm(obj_field(c, 0));
+        if (fidx == REG_PAP) {
+            uint32_t s = obj_len(c) - 2;
+            if (cb + n + s + 1 > vm->stack_cap) { vm_grow_stack(vm, cb + n + s + 1); c = val_ptr(vm->stack[cb - 2]); }
+            memmove(vm->stack + cb + s, vm->stack + cb, (size_t)n * sizeof(Value));
+            for (uint32_t i = 0; i < s; i++) vm->stack[cb + i] = obj_field(c, 2 + i);
+            vm->stack[cb - 2] = obj_field(c, 1);
+            n += s;
+            vm->sp = cb + n;
+            continue;
+        }
+        if (fidx <= CLOSURE_NARY(0)) fidx = CLOSURE_NARY(fidx);
+        if (fidx < 0 || (uint64_t)fidx >= vm->prog.nfuncs) vm_fatal(vm, "bad function index");
+        uint32_t arity = obj_contag(c) ? obj_contag(c) : 1;
+        if (n == arity) { target = (uint32_t)fidx; break; }
+        if (n < arity) {
+            Obj *pap = vm_alloc_fields(vm, K_CLOSURE, (uint16_t)(arity - n), n + 2);
+            obj_fill_field(pap, 0, mk_int(REG_PAP));
+            for (uint32_t i = 0; i <= n; i++) obj_fill_field(pap, 1 + i, vm->stack[cb - 2 + (i ? 1 + i : 0)]);
+            vm->stack[cb] = mk_ptr(pap);
+            vm->sp = old_sp;
+            return 0;
+        }
+        uint32_t k = arity, r = n - arity;
+        uint32_t stub = k <= vm->apply_kmax && r <= vm->apply_rmax && vm->apply_stubs ? vm->apply_stubs[(size_t)(k - 1) * vm->apply_rmax + (r - 1)] : UINT32_MAX;
+        if (stub == UINT32_MAX) vm_fatal(vm, "a closure of %u parameters given %u arguments, and no <apply %u %u>", k, n, k, r);
+        if (cb + n + 2 > vm->stack_cap) vm_grow_stack(vm, cb + n + 2);
+        memmove(vm->stack + cb + 1, vm->stack + cb, (size_t)n * sizeof(Value));
+        vm->stack[cb] = vm->stack[cb - 2];
+        vm->stack[cb - 2] = mk_unit();
+        n += 1;
+        vm->sp = cb + n;
+        target = stub;
+        break;
+    }
+    Value *at = vm->stack + cb + calls[target].need - ROOM_SLACK;
+    if ((uintptr_t)at > vm->stack_room) jit_h_grow(vm, at);
+    size_t to = cb;
+    if (tail) {
+        /* the callee's frame moved down onto the caller's, its return word
+           kept, now that nothing more is allocated */
+        to = vm->fp;
+        memmove(vm->stack + to, vm->stack + cb, (size_t)n * sizeof(Value));
+        vm->stack[to - 2] = vm->stack[cb - 2];
+    }
+    for (uint32_t i = n; i < vm->prog.funcs[target].nlocals; i++) vm->stack[to + i] = mk_unit();
+    vm->sp = old_sp;
+    return 2 * (uint64_t)target + 1;
+}
+
+/* a poll that found the flag set (D30 A): back where the code goes on
+   (the debugger's flag, or the mask), else the interrupt raised as the VM
+   raises it (vm_interrupt; docs/runtime.md): the handler's native code to
+   go on at, or 1 for the interpreter. At an entry, a limit the program
+   catches is raised first, as a call's poll does (jit_h_call_interrupt). */
+static const void *nat_h_poll(VM *vm, int64_t entry) {
+    const void *r = entry ? jit_h_call_interrupt(vm) : jit_h_interrupt(vm);
+    if (r == JIT_LEAVE || r == JIT_BACK) return JIT_BACK;
+    return r ? r : JIT_LEAVE;
+}
+
+static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+static uint64_t rd64(const uint8_t *p) { return (uint64_t)rd32(p) | (uint64_t)rd32(p + 4) << 32; }
+static void wr64(uint8_t *p, uint64_t v) { for (int i = 0; i < 8; i++) p[i] = (uint8_t)(v >> (8 * i)); }
+
+#define FN(f) do { memcpy(&at, &f, 8); return at; } while (0)
+static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
+    uint64_t at;
+    (void)vm;
+    if (strcmp(name, "grow") == 0) { void (*f)(VM *, const Value *) = jit_h_grow; FN(f); }
+    if (strcmp(name, "alloc") == 0) { Obj *(*f)(VM *, int, int, uint32_t) = jit_h_alloc; FN(f); }
+    if (strcmp(name, "pushh") == 0) { void (*f)(VM *, int32_t, const void *) = jit_h_push_handler; FN(f); }
+    if (strcmp(name, "raise") == 0) { const void *(*f)(VM *, int32_t) = jit_h_raise; FN(f); }
+    if (strcmp(name, "fatal") == 0) { void (*f)(VM *, int64_t) = nat_h_fatal; FN(f); }
+    if (strcmp(name, "store") == 0) { void (*f)(VM *, Value, int64_t, Value) = nat_h_store; FN(f); }
+    if (strcmp(name, "apply") == 0) { uint64_t (*f)(VM *, int64_t, int64_t) = nat_h_apply; FN(f); }
+    if (strcmp(name, "mkreal") == 0) { Value (*f)(VM *, uint64_t) = nat_h_mkreal; FN(f); }
+    if (strcmp(name, "poll") == 0) { const void *(*f)(VM *, int64_t) = nat_h_poll; FN(f); }
+    if (strcmp(name, "leave") == 0) return (uint64_t)(uintptr_t)jit->leave_at;
+    if (strcmp(name, "fillfrom") == 0) return (uint64_t)(uintptr_t)&jit->fill_from;
+    if (name[0] == 'P') {
+        char *end;
+        long k = strtol(name + 1, &end, 10);
+        if (*end || k < 0 || k >= PRIM__COUNT) return 0;
+        memcpy(&at, &prim_table[k], 8);
+        return at;
+    }
+    return 0;
+}
+
+/* the bytes of a file, whole; NULL where it cannot be read */
+static uint8_t *nat_read(const char *path, size_t *len) {
+    FILE *fp = fopen(path, "rb");
+    if (!fp) return NULL;
+    if (fseek(fp, 0, SEEK_END) != 0) { fclose(fp); return NULL; }
+    long n = ftell(fp);
+    if (n < 0 || fseek(fp, 0, SEEK_SET) != 0) { fclose(fp); return NULL; }
+    uint8_t *b = malloc(n ? (size_t)n : 1);
+    if (!b || fread(b, 1, (size_t)n, fp) != (size_t)n) { free(b); fclose(fp); return NULL; }
+    fclose(fp);
+    *len = (size_t)n;
+    return b;
+}
+/* the program an image is of: FNV-1a over its .rbc's bytes, its low 30
+   bits, as lib/native's driver works it out (NativeImage.hash, which a
+   31-bit int holds) */
+static uint32_t nat_hash(const uint8_t *b, size_t n) {
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i++) h = (h ^ b[i]) * 16777619u;
+    return h & 0x3fffffffu;
+}
+
+static void nat_refuse(const char *path, const char *why) {
+    fprintf(stderr, "runevm: --native: %s: %s\n", path, why);
+    exit(2);
+}
+
+/* the image's layout (lib/native/native_image.sml): a header of eleven
+   words -- "RNAT", the version, the layout's key, the program's hash and
+   size, its functions, the image's functions, the code's bytes, the
+   helpers, the reals and a flag word -- then the helpers (the offset of
+   each one's slot, its name's length and name), the reals (the offset of
+   each one's bits and its constant), the functions (id, start, size,
+   register entry, frame, room, landings and each landing's offset, pc and
+   mask) and the code */
+enum { NAT_VERSION = 2, NAT_HEADER = 44 };
+
+void nat_load(VM *vm, JitProgram *jit) {
+    const char *path = vm->jit.native;
+    if (!path) return;
+    char derived[4096];
+    if (!*path) {
+        /* beside the program: P.nat for P.rbc, else the program's name and .nat */
+        const char *rbc = vm->jit.native_rbc ? vm->jit.native_rbc : "";
+        size_t n = strlen(rbc);
+        if (n >= 4 && strcmp(rbc + n - 4, ".rbc") == 0) n -= 4;
+        if (n + 5 > sizeof derived) nat_refuse(rbc, "a name too long");
+        memcpy(derived, rbc, n);
+        memcpy(derived + n, ".nat", 5);
+        path = derived;
+    }
+    size_t len = 0, rlen = 0;
+    uint8_t *f = nat_read(path, &len);
+    if (!f) nat_refuse(path, "cannot read it");
+    if (len < NAT_HEADER || memcmp(f, "RNAT", 4) || rd32(f + 4) != NAT_VERSION) nat_refuse(path, "not an image of native code of this version");
+    if (rd32(f + 8) != native_layout_key()) nat_refuse(path, "made for another build of the VM (its layout's key)");
+    uint8_t *rbc = vm->jit.native_rbc ? nat_read(vm->jit.native_rbc, &rlen) : NULL;
+    if (!rbc || rd32(f + 16) != (uint32_t)rlen || rd32(f + 12) != nat_hash(rbc, rlen)) nat_refuse(path, "made of another program");
+    free(rbc);
+    uint32_t nprog = rd32(f + 20), nnat = rd32(f + 24), ncode = rd32(f + 28), nhelp = rd32(f + 32), nreal = rd32(f + 36);
+    /* the loader appends its apply functions after the program's own */
+    if (nprog > vm->prog.nfuncs) nat_refuse(path, "of a program of more functions");
+    if (JIT_CALLS_RET(vm)) nat_refuse(path, "not under --jit-returns=call");
+    if (!jit->code_mem && !jit_region_init(vm, jit)) nat_refuse(path, "no code region");
+    const uint8_t *p = f + NAT_HEADER, *end = f + len;
+    const uint8_t *helpers = p;
+    for (uint32_t i = 0; i < nhelp; i++) { if (p + 8 > end) nat_refuse(path, "cut short"); p += 8 + rd32(p + 4); }
+    const uint8_t *reals = p;
+    p += 8 * (size_t)nreal;
+    const uint8_t *funcs = p;
+    for (uint32_t i = 0; i < nnat; i++) { if (p + 28 > end) nat_refuse(path, "cut short"); p += 28 + 16 * (size_t)rd32(p + 24); }
+    const uint8_t *code = p;
+    if (code > end || (size_t)(end - code) != ncode) nat_refuse(path, "its sizes do not add up");
+    size_t size = ((size_t)ncode + 15) & ~(size_t)15;
+    if (jit->code_used + size + ((size_t)1 << 20) > jit->code_top) nat_refuse(path, "no room in the code region");
+    uint8_t *at = jit->code_mem + jit->code_used;
+    size_t page = sys_code_page();
+    size_t lo = jit->code_used & ~(page - 1), hi = (jit->code_used + size + page - 1) & ~(page - 1);
+    if (!sys_code_protect(jit->code_mem + lo, hi - lo, 0)) nat_refuse(path, "cannot write the code region");
+    memcpy(at, code, ncode);
+    p = helpers;
+    for (uint32_t i = 0; i < nhelp; i++) {
+        uint32_t off = rd32(p), n = rd32(p + 4);
+        char name[64];
+        if (n >= sizeof name || off + 8 > ncode) nat_refuse(path, "a helper out of range");
+        memcpy(name, p + 8, n); name[n] = 0;
+        uint64_t v = helper_of(vm, jit, name);
+        if (!v) { fprintf(stderr, "runevm: --native: %s: no helper %s\n", path, name); exit(2); }
+        wr64(at + off, v);
+        p += 8 + n;
+    }
+    for (uint32_t i = 0; i < nreal; i++) {
+        uint32_t off = rd32(reals + 8 * i), ix = rd32(reals + 8 * i + 4);
+        if (ix >= vm->prog.nconsts || off + 8 > ncode) nat_refuse(path, "a real constant out of range");
+        double d = val_real(vm->prog.consts[ix]);
+        uint64_t bits; memcpy(&bits, &d, 8);
+        wr64(at + off, bits);
+    }
+    sys_code_protect(jit->code_mem + lo, hi - lo, 1);
+    sys_code_flush(at, ncode);
+    jit->code_used += size;
+    p = funcs;
+    uint32_t fn0_locals = vm->prog.funcs[0].nlocals, skipped = 0;
+    for (uint32_t i = 0; i < nnat; i++) {
+        uint32_t fid = rd32(p), start = rd32(p + 4), fsize = rd32(p + 8), frame = rd32(p + 16);
+        uint32_t need = rd32(p + 20), nlands = rd32(p + 24);
+        const uint8_t *lp = p + 28;
+        p += 28 + 16 * (size_t)nlands;
+        if (fid >= nprog || start > ncode || fsize > ncode - start) nat_refuse(path, "a function out of range");
+        /* the top level (function 0): the interpreter runs it from the start (vm_frame_top_level), never through
+           its entry, with the bytecode's frame; a larger native frame would break the walk of its callees' frames */
+        if (fid == 0 && frame > fn0_locals) { skipped++; continue; }
+        CodeObject *co = &jit->codes[fid];
+        Function *fn = &vm->prog.funcs[fid];
+        free(co->land_offs); free(co->land_pcs);
+        co->land_offs = malloc((nlands ? nlands : 1) * sizeof *co->land_offs);
+        co->land_pcs = malloc((nlands ? nlands : 1) * sizeof *co->land_pcs);
+        uint32_t *pcs = malloc((nlands ? nlands : 1) * sizeof *pcs);
+        uint64_t *masks = malloc((nlands ? nlands : 1) * sizeof *masks);
+        if (!co->land_offs || !co->land_pcs || !pcs || !masks) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
+        for (uint32_t k = 0; k < nlands; k++) {
+            co->land_offs[k] = rd32(lp + 16 * k);
+            co->land_pcs[k] = pcs[k] = rd32(lp + 16 * k + 4);
+            masks[k] = rd64(lp + 16 * k + 8);
+        }
+        co->nlands = nlands;
+        co->nosr = 0;
+        co->reg_entry = -1;
+        co->nparams = 0;
+        co->tier = 3;
+        co->size = fsize;
+        co->code = at + start;
+        jit_code_placed(jit, fid, co->code, fsize);
+        co->entry = co->code;
+        jit->calls[fid].entry = co->code;
+        jit->calls[fid].need = need;
+        /* a frame of the native code's size: the frames' walk (jit_landing_info) and the collector read it */
+        if (frame > fn->nlocals) {
+            if (fn->reps) {
+                uint8_t *r = calloc(frame, 1);
+                if (!r) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
+                memcpy(r, fn->reps, fn->nlocals); free(fn->reps); fn->reps = r;
+            }
+            fn->nlocals = frame;
+        }
+        reg_frame_live_set(vm, fid, nlands, pcs, masks);
+        free(pcs); free(masks);
+        if (vm->jit.perf_map) jit_perf_map(vm, jit, fid);
+    }
+    if (getenv("RUNE_NATIVE_STATS"))
+        fprintf(stderr, "runevm: %s: %u functions, %u bytes of code%s\n", path, nnat - skipped, ncode,
+                skipped ? " (not the top level: its frame)" : "");
+    free(f);
+}

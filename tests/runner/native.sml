@@ -5,7 +5,7 @@ struct
   open Sh
   fun tagged tags tree = List.foldl (fn (tag, tree) => Test.tag tag tree) tree tags
   (* what bin/rune-native-check runs, besides itself *)
-  val made = ["bin/rune-native-check", "bin/rune-stack", "bin/runevm-stack", "bin/rune.stack.rbc", "bin/runedoc.stack.rbc", "bin/runeopt", "bin/runeopt-templates", "bin/runevm-native", "build/librune.a"]
+  val made = ["bin/rune-native-check", "bin/rune-stack", "bin/runevm-stack", "bin/rune.stack.rbc", "bin/runedoc.stack.rbc", "bin/runeopt", "bin/runeopt-templates", "bin/runenative-templates", "bin/runevm-native", "build/librune.a"]
   fun job (name, args, after) =
     (Test.requires ["native-host"] o Test.needs made) (Test.it name {program = "/bin/sh",
       args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-native-check " ^ String.concatWith " " (List.map quote args)],

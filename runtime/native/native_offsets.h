@@ -37,6 +37,28 @@
     X("VM_OBJECTS_ALLOCATED", offsetof(VM, objects_allocated)) \
     X("VM_GC_STRESS", offsetof(VM, gc_stress)) \
     X("VM_REAL_ZERO", offsetof(VM, real_boxes)) \
+    X("VM_ALLOC_LIMIT", offsetof(VM, alloc_limit)) \
+    X("VM_STACK_ROOM", offsetof(VM, stack_room)) \
+    X("VM_INTERRUPT", offsetof(VM, interrupt)) \
+    X("VM_TOP_LIVE", offsetof(VM, top_live)) \
+    X("VM_TOP_FRAME", offsetof(VM, top_frame)) \
+    X("VM_FUNC", offsetof(VM, func)) \
+    X("VM_JIT_CALLS", offsetof(VM, jit_calls)) \
+    X("VM_HANDLERS", offsetof(VM, handlers)) \
+    X("VM_HANDLERS_CAP", offsetof(VM, handlers_cap)) \
+    X("VM_DBG", offsetof(VM, dbg)) \
+    X("VM_RAISE_MARK", offsetof(VM, raise_mark)) \
+    X("VM_RETS", offsetof(VM, rets)) \
+    X("VM_NFUNCS", offsetof(VM, prog.nfuncs)) \
+    X("VM_FUNCS", offsetof(VM, prog.funcs)) \
+    X("HANDLER_SIZE", sizeof(Handler)) \
+    X("HANDLER_PC", offsetof(Handler, pc)) \
+    X("HANDLER_FUNC", offsetof(Handler, func)) \
+    X("HANDLER_SP", offsetof(Handler, sp)) \
+    X("HANDLER_FP", offsetof(Handler, fp)) \
+    X("HANDLER_NATIVE", offsetof(Handler, native)) \
+    X("FUNCTION_SIZE", sizeof(Function)) \
+    X("FUNCTION_NLOCALS", offsetof(Function, nlocals)) \
     X("FRAME_SIZE", sizeof(Frame)) \
     X("FRAME_FUNC", offsetof(Frame, func)) \
     X("FRAME_RET_PC", offsetof(Frame, ret_pc)) \

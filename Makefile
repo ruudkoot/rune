@@ -365,7 +365,7 @@ all: vm boot runedoc runeopt runeffi basis-cache
 # file: every compile derives it from the library's build file and its
 # sources, and keeps it in its store (LibraryIndex; docs/build.md).
 # the libraries of docs/plans/repl.md (The libraries)
-REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt binfmt/obj x64 link gas color geom2d geom3d math css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot graphviz finance logic rational realinf bdd simplex fd graph dot dot/viz graphio graphio/viz sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html
+REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt binfmt/obj x64 native link gas color geom2d geom3d math css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot graphviz finance logic rational realinf bdd simplex fd graph dot dot/viz graphio graphio/viz sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html
 DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval dot/viz graphio/viz binfmt/obj
 DOC_LIBS := $(filter-out $(DOCS_DEDICATED_LIBS),$(REPL_LIBS)) compiler
 ARTIFACT_LIBS := viz plot graphviz
@@ -1274,6 +1274,8 @@ JIT_SRCS_A64 := runtime/register/jit.c runtime/register/jit/a64.c runtime/regist
 HOST_AARCH64 := $(shell [ "$$(uname -s) $$(uname -m)" = "Linux aarch64" ] && echo yes)
 JIT_SRCS := $(if $(filter yes,$(HOST_AARCH64)),$(JIT_SRCS_A64),$(JIT_SRCS_X64))
 JIT_HDRS := runtime/register/jit.h runtime/register/jit/x64.h runtime/register/jit/asm.h runtime/register/jit/masm.h runtime/register/jit/compile.h runtime/register/jit_emit.h runtime/register/jit_cases.h
+# the loader of lib/native's images, which jit.c includes (M13 of the ir-and-optimization roadmap)
+JIT_HDRS += runtime/register/jit/aot.c runtime/register/jit/native_layout.h
 JIT_HDRS += $(if $(filter yes,$(HOST_AARCH64)),runtime/register/jit/a64.h)
 NEW_LOOP := runtime/main.c runtime/register/interp.c runtime/register/debug_loop.c runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS)
 bin/runevm: $(NEW_LOOP) $(GMP_DIR)/intinf.o build/gmp/selected build/librune.a $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) bin/rune-build | build/.doctor-vm
@@ -1434,9 +1436,19 @@ TEMPLATES_SRCS := runtime/register/jit/templates.c runtime/register/jit/masm.c r
 bin/runeopt-templates: $(TEMPLATES_SRCS) runtime/register/jit/masm.h runtime/register/jit/asm.h runtime/register/jit/asm_text.h runtime/native/native_offsets.h $(RT_HDRS) | build/.doctor-vm
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DRUNE_ASM_TEXT -DRUNE_JIT=1 $(RT_INC) -o $@ $(TEMPLATES_SRCS)
-templates: bin/runeopt-templates
+# The same generator built against the SML backend (asm_sml.c) is the
+# SML-item backend of the native back end (M13 of the ir-and-optimization
+# roadmap, R32): lib/native's sequences, their signature and its layout.
+NATIVE_TEMPLATES_SRCS := runtime/register/jit/templates.c runtime/register/jit/masm.c runtime/register/jit/asm_sml.c
+bin/runenative-templates: $(NATIVE_TEMPLATES_SRCS) runtime/register/jit/masm.h runtime/register/jit/asm.h runtime/register/jit/asm_sml.h runtime/register/jit/native_layout.h runtime/native/native_offsets.h $(RT_HDRS) $(NEW_HDRS) | build/.doctor-vm
+	@mkdir -p bin
+	$(CC) $(CFLAGS) -DRUNE_ASM_SML -DRUNE_JIT=1 $(RT_INC) -o $@ $(NATIVE_TEMPLATES_SRCS)
+templates: bin/runeopt-templates bin/runenative-templates
 	bin/runeopt-templates > src/opt/x64_layout.sml
-check-templates: bin/runeopt-templates bin/rune-test bin/rune-native-check
+	bin/runenative-templates > lib/native/native_sequences.sml
+	bin/runenative-templates --signature > lib/native/native_sequences_sig.sml
+	bin/runenative-templates --layout > lib/native/native_layout.sml
+check-templates: bin/runeopt-templates bin/runenative-templates bin/rune-test bin/rune-native-check
 	$(RUNE_TEST) --tier check-templates
 
 # ---------------------------------------------------------- Windows (apart)
@@ -1957,7 +1969,7 @@ check-docs: check-docs-generated bin/rune-test bin/rune-doc-check
 
 check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNE_STACK) --basis-check
-	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/cpp/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/language/lisp/*/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml lib/rdf/http/*.sml lib/rdf/sqlite/*.sml lib/midi/net/*.sml lib/json/path/*.sml lib/asn1/xer/*.sml lib/asn1/jer/*.sml lib/markdown/frontmatter/*.sml lib/odf/package/*.sml lib/svg/draw/*.sml lib/pdf/draw/*.sml lib/pdf/xmp/*.sml lib/mathml/draw/*.sml lib/mathml/eval/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
+	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/cpp/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/language/lisp/*/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml lib/rdf/http/*.sml lib/rdf/sqlite/*.sml lib/midi/net/*.sml lib/json/path/*.sml lib/asn1/xer/*.sml lib/asn1/jer/*.sml lib/markdown/frontmatter/*.sml lib/odf/package/*.sml lib/svg/draw/*.sml lib/pdf/draw/*.sml lib/pdf/xmp/*.sml lib/mathml/draw/*.sml lib/mathml/eval/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml lib/native/backend/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
 	$(RUNEDOC) $(DOCS_BASIS) --check
 	$(RUNEDOC) $(DOCS_RANDOM) --check
 	$(RUNEDOC) $(DOCS_RATIONAL) --check
@@ -2198,6 +2210,7 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter flac,$(1)),--library-docs binary ../binary --library-docs io ../io --library-docs unicode ../unicode --library-docs digest ../digest --library-docs checksum ../checksum --library-docs ogg ../ogg --library-docs audio ../audio) \
            $(if $(filter binfmt,$(1)),--library-docs binary ../binary --library-docs unicode ../unicode --library-docs digest ../digest) \
            $(if $(filter x64,$(1)),--library-docs binary ../binary) \
+           $(if $(filter native,$(1)),--library-docs binary ../binary --library-docs x64 ../x64) \
            $(if $(filter link,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs binfmt ../binfmt) \
            $(if $(filter gas,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs x64 ../x64 --library-docs binfmt ../binfmt) \
            $(if $(filter exif,$(1)),--library-docs binary ../binary --library-docs collections ../collections) \
@@ -2389,6 +2402,7 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page binfmt \
 	--library-page binfmt/obj binfmt-obj \
 	--library-page x64 \
+	--library-page native \
 	--library-page link \
 	--library-page gas \
 	--library-page language/c \

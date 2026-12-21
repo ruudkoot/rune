@@ -460,7 +460,7 @@
 - `Concur` (con): [SGML_PATH](../sgml/sig/SGML_PATH.md#con-concur) (`sgml`), [SGML_POS](../sgml/sig/SGML_POS.md#con-concur) (`sgml`)
 - `concurOf` (val): [SGML](../sgml/sig/SGML.md#val-concurof) (`sgml`)
 - `Cond` (con): [CONTRACT](../finance/sig/CONTRACT.md#con-cond) (`finance`), [SCM_VAL](../language/scheme/sig/SCM_VAL.md#con-cond) (`language/scheme`)
-- `cond` (type): [CONTRACT](../finance/sig/CONTRACT.md#type-cond) (`finance`), [X64](../x64/sig/X64.md#type-cond) (`x64`)
+- `cond` (type): [CONTRACT](../finance/sig/CONTRACT.md#type-cond) (`finance`), [NATIVE_ASM](../native/sig/NATIVE_ASM.md#type-cond) (`native`), [X64](../x64/sig/X64.md#type-cond) (`x64`)
 - `cond_subtype_hook` (type): [CL_CONTROL](../language/lisp/sig/CL_CONTROL.md#type-cond_subtype_hook) (`language/lisp`)
 - `condCode` (val): [X64](../x64/sig/X64.md#val-condcode) (`x64`)
 - `Condensed` (con): [FONT_BOOK](../font/sig/FONT_BOOK.md#con-condensed) (`font`)

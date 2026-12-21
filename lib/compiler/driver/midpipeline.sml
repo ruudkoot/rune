@@ -196,15 +196,32 @@ struct
     | SOME _ => Pass.checkAt ("rbccheck", Pass.off) (!stackCheck) p
     | NONE => Pass.checkAt ("rbccheck", 2) (!stackCheck) p
 
+  (* The native back end (lib/native/backend, the ir-and-optimization
+     roadmap's M13): where --native asks (CompilerSettings.native), the
+     Low and the register code of a whole program made into an image of
+     native code, which nativeWrite writes beside the program's file once
+     that is written. They are the back end's, built with the driver
+     (rune.build, lib/native/backend/native.sml, which sets them) and not
+     with the compiler library; elsewhere they do nothing. *)
+  val nativeHook : (Low.program * Code.program -> unit) ref = ref (fn _ => ())
+  val () = CompilerState.cellRoot ("MidPipeline.nativeHook", nativeHook)
+  val nativeWrite : (string -> unit) ref = ref (fn _ => ())
+  val () = CompilerState.cellRoot ("MidPipeline.nativeWrite", nativeWrite)
+
   (* Low to the code of the target --target names *)
   fun targetStage (low : Low.program) : Code.program =
     if !CompilerSettings.target = "registers" then
       (* the code checked (RegVerify) as the stage's check, from level 1 or
          where RUNE_REGVERIFY says; corrupted first where
          RUNE_REGVERIFY_INJECT says, for the check's tests *)
-      Pass.stage {name = "registers", showIn = SOME Low.show, show = Code.dump, check = RegVerify.stage,
-                  size = Code.size}
-                 (RegVerify.inject o Regs.program) low
+      let
+        val code = Pass.stage {name = "registers", showIn = SOME Low.show, show = Code.dump, check = RegVerify.stage,
+                               size = Code.size}
+                              (RegVerify.inject o Regs.program) low
+      in
+        if !CompilerSettings.native then !nativeHook (low, code) else ();
+        code
+      end
     else
       (* a whole program's, as the stage's check; a unit's is checked in
          the program it is linked into (Main.linkUnits) *)

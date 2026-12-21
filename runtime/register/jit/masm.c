@@ -986,6 +986,8 @@ void ms_set_payload(Masm *m, int32_t d, int tag, int r, AsmLabel *slow) {
 #endif
 
 /* ---- reals: an immediate by the rotation, or a box (value.h) ---- */
+void ms_encode_real(Masm *m, int xmm, AsmLabel *fail) { encode_real(m, xmm, fail); }
+void ms_decode_real(Masm *m, int xmm, AsmLabel *unless) { decode_real(m, xmm, unless); }
 void ms_load_real(Masm *m, int xmm, int32_t s, AsmLabel *unless) {
     const Home *h = ms_home(m, s);
     if (is_xmm(h)) { as_fmov(&m->a, xmm, h->reg); return; }
@@ -1466,6 +1468,20 @@ static int rep_of(const Masm *m, int32_t s) {
 
 /* a nullary constructor's tag is its immediate; one with an argument's is
    in the object's header */
+/* the same of the word in register r, a constructor's whatever it holds
+   (the native back end's, M13): r := the tag */
+void ms_tag_of_con_reg(Masm *m, int r) {
+    AsmLabel ptr, done;
+    as_label_init(&ptr); as_label_init(&done);
+    as_test_ri(&m->a, r, 1);
+    as_jcc(&m->a, CC_E, &ptr);
+    as_sar_ri(&m->a, r, 1);
+    as_jmp(&m->a, &done);
+    as_bind(&m->a, &ptr);
+    as_ld16(&m->a, r, r, (int32_t)offsetof(Obj, contag));
+    as_bind(&m->a, &done);
+    as_label_free(&ptr); as_label_free(&done);
+}
 void ms_load_tag_of_con(Masm *m, int r, int32_t s, AsmLabel *unless) {
     const Home *h = ms_home(m, s);
     if (h && !is_any_word(h)) { as_mov_rr(&m->a, r, h->reg); as_sar_ri(&m->a, r, 1); return; }   /* a nullary constructor */
@@ -1823,8 +1839,10 @@ void ms_need_len(Masm *m, int obj, uint32_t n, AsmLabel *unless) {
    (64 bits each: a huge chunk's tables follow its object, at any size).
    Under RUNE_BARRIER_CARDS the measuring
    table's card is marked too. R_S2, R_S3 and R_S6 are clobbered. runeopt's
-   `:=` is its template (setField). */
-static void barrier(Masm *m, int obj, int at, int32_t off) {
+   `:=` is its template (setField). The value stored is read back from the
+   field, or, where val is a register (the native back end's stores, M13 of
+   the ir-and-optimization roadmap), tested there, which spares the load. */
+static void barrier_of(Masm *m, int obj, int at, int32_t off, int val) {
     enum { S = R_S2, T = R_S3, U = R_S6 };
     AsmLabel done; as_label_init(&done);
 #ifdef RUNE_BARRIER_CARDS
@@ -1834,9 +1852,15 @@ static void barrier(Masm *m, int obj, int at, int32_t off) {
     as_add_rm(&m->a, S, VMR, OFF(jit_cards));
     as_st8i(&m->a, S, 0, 1);
 #endif
-    as_ld64(&m->a, S, at, off);
-    as_test_ri(&m->a, S, 1);
-    as_jcc(&m->a, CC_NE, &done);                 /* an immediate */
+    if (val < 0) {
+        as_ld64(&m->a, S, at, off);
+        as_test_ri(&m->a, S, 1);
+        as_jcc(&m->a, CC_NE, &done);             /* an immediate */
+    } else {
+        as_test_ri(&m->a, val, 1);
+        as_jcc(&m->a, CC_NE, &done);             /* an immediate */
+        as_mov_rr(&m->a, S, val);
+    }
     as_ld64(&m->a, U, VMR, OFF(alloc.from));
     as_sub_rr(&m->a, S, U);
     as_cmp_rm(&m->a, S, VMR, OFF(alloc.size));
@@ -1873,6 +1897,7 @@ static void barrier(Masm *m, int obj, int at, int32_t off) {
     as_bind(&m->a, &done);
     as_label_free(&done);
 }
+static void barrier(Masm *m, int obj, int at, int32_t off) { barrier_of(m, obj, at, off, -1); }
 /* THE BARRIER's flag (vm.h, gc_barrier): to slow, where the store is the
    primitive's in C, through the barrier, while the low-pause collector's
    cycle marks -- before the store, the value it overwrites being what the
@@ -1901,6 +1926,13 @@ void ms_set_field(Masm *m, int obj, uint32_t i, int32_t s) {
     ms_store_field(m, obj, i, s);
     if (!word_immediate(m, s)) barrier(m, obj, obj, FIELD_OFF(i));
 }
+/* the same with the value in register r (the native back end's, M13 of
+   the ir-and-optimization roadmap): imm, a value that is an immediate
+   whatever it holds, which leaves the barrier out */
+void ms_set_field_reg(Masm *m, int obj, uint32_t i, int r, int imm) {
+    as_st64(&m->a, obj, FIELD_OFF(i), r);
+    if (!imm) barrier_of(m, obj, obj, FIELD_OFF(i), r);
+}
 /* The same for an element of an array: its address, from the index and the
    array, in index's register, the array kept in obj, since the barrier finds
    what it marks from the object and not from the field (an element of a
@@ -1911,6 +1943,13 @@ void ms_set_element(Masm *m, int obj, int index, int32_t s) {
     as_add_rr(&m->a, index, obj);
     ms_store_value(m, index, FIELD_OFF(0), s);
     if (!word_immediate(m, s)) barrier(m, obj, index, FIELD_OFF(0));
+}
+/* the same with the value in register r (the native back end's): the
+   element's address in one lea, the value tested in r */
+void ms_set_element_reg(Masm *m, int obj, int index, int r, int imm) {
+    as_lea(&m->a, index, obj, index, VALUE_SIZE, 0);
+    as_st64(&m->a, index, FIELD_OFF(0), r);
+    if (!imm) barrier_of(m, obj, index, FIELD_OFF(0), r);
 }
 void ms_store_field_imm(Masm *m, int obj, uint32_t i, int tag, int32_t payload) {
     as_st64i(&m->a, obj, FIELD_OFF(i), (int32_t)word_of(tag, payload));
@@ -1927,6 +1966,16 @@ void ms_element(Masm *m, int obj, int index) {
 void ms_string_byte(Masm *m, int r, int obj, int index) {
     as_add_rr(&m->a, obj, index);
     as_ld8(&m->a, r, obj, (int32_t)sizeof(Obj));
+}
+/* the native back end's (M13 of the ir-and-optimization roadmap): r :=
+   element index (a payload) of the vector or array in obj, in one load, and
+   a check of such an index against the length (t clobbered), unsigned, so
+   that a negative index is out too */
+void ms_load_element(Masm *m, int r, int obj, int index) { as_ld64x(&m->a, r, obj, index, VALUE_SIZE, FIELD_OFF(0)); }
+void ms_check_index(Masm *m, int obj, int index, int t, AsmLabel *unless) {
+    as_ld32(&m->a, t, obj, (int32_t)offsetof(Obj, len));
+    as_cmp_rr(&m->a, index, t);
+    as_jcc(&m->a, CC_AE, unless);
 }
 void ms_load_nth(Masm *m, int32_t d, int base, uint32_t i) { ms_load_value(m, d, base, (int32_t)(VALUE_SIZE * i)); }
 /* R(d) := a real known as the code is made (a constant), where d's home
