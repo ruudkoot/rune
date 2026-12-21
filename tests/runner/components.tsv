@@ -334,6 +334,7 @@ lib/compat/pari/plot/*	compat/pari/plot
 tests/lib/compat/pari/pari_plot_suite.sml	compat/pari/plot
 lib/compat/pari/*	compat/pari
 tests/lib/compat/pari/*	compat/pari
+tests/runner/pariconf.sml	compat/pari
 lib/compress/*	compress
 tests/lib/compress/*	compress
 lib/crypto/*	crypto
