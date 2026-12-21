@@ -25,7 +25,7 @@ Shallow dynamic GP value model ([`PariGen.gen`](#type-gen)) and immutable GP con
 
 Every [`PariGen`](../str/PariGen.md) value is a thin wrapper around Rune's strongly typed Layer 1
 `lib/math/*` values. No Rune library under `lib/` may ever depend on
-`lib/compat/*`. Wave-C domain constructors (`Nf`, `Ell`, `ModForm`, ...)
+`lib/compat/*`. Wave-C domain constructors ([`Nf`](../../../math/nf/str/Nf.md), [`Ell`](../../../math/curve/str/Ell.md), [`ModForm`](../../../math/modform/str/ModForm.md), ...)
 are wired when those upper-domain libraries are integrated.
 
 **Equivalents** PARI/GP `GEN`, `t_INT`..`t_MAP`, `type`, `default`.

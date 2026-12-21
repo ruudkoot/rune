@@ -1350,7 +1350,7 @@ val polcompositum : PariGen.ctx -> args -> PariGen.gen
 val polgalois : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`polgalois ctx args` invokes PARI/GP [`polgalois`](#val-polgalois) via `lib/math/nf` `Galois` (`polGalois`).
+`polgalois ctx args` invokes PARI/GP [`polgalois`](#val-polgalois) via `lib/math/nf` [`Galois`](../../../math/nf/str/Galois.md) (`polGalois`).
 
 **Equivalents** PARI/GP [`polgalois`](#val-polgalois).
 
@@ -3118,7 +3118,7 @@ val bestapprPade : PariGen.ctx -> args -> PariGen.gen
 val bestapprnf : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`bestapprnf ctx args` invokes PARI/GP [`bestapprnf`](#val-bestapprnf) via `lib/math/nf` `Nf` (`bestApprNf`).
+`bestapprnf ctx args` invokes PARI/GP [`bestapprnf`](#val-bestapprnf) via `lib/math/nf` [`Nf`](../../../math/nf/str/Nf.md) (`bestApprNf`).
 
 **Equivalents** PARI/GP [`bestapprnf`](#val-bestapprnf).
 
@@ -4002,7 +4002,7 @@ val fordivfactored : PariGen.ctx -> args -> (PariGen.gen -> unit) -> unit
 val forell : PariGen.ctx -> args -> (PariGen.gen -> unit) -> unit
 ```
 
-`forell ctx args body` runs PARI/GP [`forell`](#val-forell) iterator via `lib/math/curve` `EllDb` (`forEll`).
+`forell ctx args body` runs PARI/GP [`forell`](#val-forell) iterator via `lib/math/curve` [`EllDb`](../../../math/curve/str/EllDb.md) (`forEll`).
 
 **Equivalents** PARI/GP [`forell`](#val-forell).
 

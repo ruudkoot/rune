@@ -490,7 +490,7 @@ val conj : PariGen.ctx -> args -> PariGen.gen
 val conjvec : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`conjvec ctx args` invokes PARI/GP [`conjvec`](#val-conjvec) via `lib/math/nf` `Nf` (`eltEmbed`).
+`conjvec ctx args` invokes PARI/GP [`conjvec`](#val-conjvec) via `lib/math/nf` [`Nf`](../../../math/nf/str/Nf.md) (`eltEmbed`).
 
 **Equivalents** PARI/GP [`conjvec`](#val-conjvec).
 
@@ -4084,7 +4084,7 @@ val mffrometaquo : PariGen.ctx -> args -> PariGen.gen
 val mffromlfun : PariGen.ctx -> args -> PariGen.gen
 ```
 
-`mffromlfun ctx args` invokes PARI/GP [`mffromlfun`](#val-mffromlfun) via `lib/math/lfun` `LFun` (`mfFromLfun`).
+`mffromlfun ctx args` invokes PARI/GP [`mffromlfun`](#val-mffromlfun) via `lib/math/lfun` [`LFun`](../../../math/lfun/str/LFun.md) (`mfFromLfun`).
 
 **Equivalents** PARI/GP [`mffromlfun`](#val-mffromlfun).
 

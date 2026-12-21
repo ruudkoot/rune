@@ -1,6 +1,6 @@
 # Index: U
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-eo](ea-eo.md) [ep-ez](ep-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) **u** [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-sk](sa-sk.md) [sl-sz](sl-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) **u** [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `u16Ref` (val): [SCM_BYTEVEC](../language/scheme/sig/SCM_BYTEVEC.md#val-u16ref) (`language/scheme`)
 - `u16Set` (val): [SCM_BYTEVEC](../language/scheme/sig/SCM_BYTEVEC.md#val-u16set) (`language/scheme`)
@@ -98,6 +98,7 @@
 - `Unconditional` (con): [MATH_ERROR](../math/algebra/sig/MATH_ERROR.md#con-unconditional) (`math/algebra`)
 - `unconditionalAnswers` (val): [PL_TABLING](../language/prolog/sig/PL_TABLING.md#val-unconditionalanswers) (`language/prolog`)
 - `uncons` (val): [XDM](../xdm/sig/XDM.md#val-uncons) (`xdm`)
+- `unconstrainedPart` (val): [COMB](../math/nt/sig/COMB.md#val-unconstrainedpart) (`math/nt`)
 - `UndecidableInstances` (con): [HS_LANGUAGE](../language/haskell/sig/HS_LANGUAGE.md#con-undecidableinstances) (`language/haskell`)
 - `undefGlobalMacro` (val): [CL_EXPAND](../language/lisp/sig/CL_EXPAND.md#val-undefglobalmacro) (`language/lisp`)
 - `Undefined` (con): [EXIF](../exif/sig/EXIF.md#con-undefined) (`exif`)
@@ -165,7 +166,7 @@
 - `UniqueRoot` (con): [BALL_CALC](../math/realinf/sig/BALL_CALC.md#con-uniqueroot) (`math/realinf`)
 - `Unit` (con): [CORE_PRIM_FAMILY](../language/haskell/sig/CORE_PRIM_FAMILY.md#con-unit) (`language/haskell`), [FOREIGN_POLICY](../ffi/model/sig/FOREIGN_POLICY.md#con-unit) (`ffi/model`)
 - `unit` (type): [GENERAL](../basis/sig/GENERAL.md#type-unit) (`basis`)
-- `unit` (val): [ARB](../test/property/sig/ARB.md#val-unit) (`test/property`), [CO](../test/property/sig/CO.md#val-unit) (`test/property`), [CORE_TO_MID](../language/haskell/sig/CORE_TO_MID.md#val-unit) (`language/haskell`), [GEN](../test/property/sig/GEN.md#val-unit) (`test/property`), [HS_DESUGAR](../language/haskell/sig/HS_DESUGAR.md#val-unit) (`language/haskell`), [HS_TYPES](../language/haskell/sig/HS_TYPES.md#val-unit) (`language/haskell`), [ORD_HASH](../relation/sig/ORD_HASH.md#val-unit) (`relation`), [SHOW](../test/property/sig/SHOW.md#val-unit) (`test/property`)
+- `unit` (val): [ARB](../test/property/sig/ARB.md#val-unit) (`test/property`), [CO](../test/property/sig/CO.md#val-unit) (`test/property`), [CORE_TO_MID](../language/haskell/sig/CORE_TO_MID.md#val-unit) (`language/haskell`), [GEN](../test/property/sig/GEN.md#val-unit) (`test/property`), [HS_DESUGAR](../language/haskell/sig/HS_DESUGAR.md#val-unit) (`language/haskell`), [HS_TYPES](../language/haskell/sig/HS_TYPES.md#val-unit) (`language/haskell`), [ORD_HASH](../relation/sig/ORD_HASH.md#val-unit) (`relation`), [QUAD_FIELD](../math/nf/sig/QUAD_FIELD.md#val-unit) (`math/nf`), [SHOW](../test/property/sig/SHOW.md#val-unit) (`test/property`)
 - `unit_` (type): [HS_MODULES](../language/haskell/sig/HS_MODULES.md#type-unit_) (`language/haskell`)
 - `unit_desc` (type): [CL_LIBRARY](../language/lisp/sig/CL_LIBRARY.md#type-unit_desc) (`language/lisp`)
 - `unit_grain` (type): [TIME_OF_DAY](../calendar/sig/TIME_OF_DAY.md#type-unit_grain) (`calendar`)
@@ -175,7 +176,9 @@
 - `unitCore` (type): [CORE_UNITS](../language/haskell/sig/CORE_UNITS.md#type-unitcore) (`language/haskell`)
 - `unitDocToPretty` (val): [REL_REPL](../relation/sig/REL_REPL.md#val-unitdoctopretty) (`relation`)
 - `unitFrom` (val): [HS_DESUGAR](../language/haskell/sig/HS_DESUGAR.md#val-unitfrom) (`language/haskell`)
+- `unitIndex` (val): [QUAD_FIELD](../math/nf/sig/QUAD_FIELD.md#val-unitindex) (`math/nf`)
 - `Unitless` (con): [MATHML_TYPES](../mathml/sig/MATHML_TYPES.md#con-unitless) (`mathml`)
+- `unitNorm` (val): [QUAD_FIELD](../math/nf/sig/QUAD_FIELD.md#val-unitnorm) (`math/nf`)
 - `unitNormal` (val): [INTEGRAL_DOMAIN](../math/algebra/sig/INTEGRAL_DOMAIN.md#val-unitnormal) (`math/algebra`)
 - `unitTy` (val): [HS_DS_CORE](../language/haskell/sig/HS_DS_CORE.md#val-unitty) (`language/haskell`)
 - `unitVal` (val): [HS_DS_CORE](../language/haskell/sig/HS_DS_CORE.md#val-unitval) (`language/haskell`)

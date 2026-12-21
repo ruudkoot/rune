@@ -1,6 +1,6 @@
 # Index: K
 
-[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-eo](ea-eo.md) [ep-ez](ep-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) **k** [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [t](t.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) **k** [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-sk](sa-sk.md) [sl-sz](sl-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `K` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-k) (`language/haskell`)
 - `K_GROUP` (con): [POSIX_PROCESS](../basis/sig/POSIX_PROCESS.md#con-k_group) (`basis`)
@@ -45,6 +45,10 @@
 - `KeepRaw` (con): [ARJ_EDITOR](../arj/sig/ARJ_EDITOR.md#con-keepraw) (`arj`), [LHA_EDITOR](../lha/sig/LHA_EDITOR.md#con-keepraw) (`lha`), [SEVEN_ZIP_EDITOR](../7z/sig/SEVEN_ZIP_EDITOR.md#con-keepraw) (`7z`), [TAR_EDITOR](../tar/sig/TAR_EDITOR.md#con-keepraw) (`tar`), [ZIP_EDITOR](../zip/sig/ZIP_EDITOR.md#con-keepraw) (`zip`)
 - `keepRaw` (val): [LINE_EDIT](../terminal/sig/LINE_EDIT.md#val-keepraw) (`terminal`)
 - `Kept` (con): [HS_LITERATE](../language/haskell/sig/HS_LITERATE.md#con-kept) (`language/haskell`)
+- `ker` (val): [MAT_CTX](../math/linalg/sig/MAT_CTX.md#val-ker) (`math/linalg`), [RAT_MAT](../math/linalg/sig/RAT_MAT.md#val-ker) (`math/linalg`)
+- `kerInt` (val): [INT_MAT](../math/linalg/sig/INT_MAT.md#val-kerint) (`math/linalg`)
+- `kerMod` (val): [MAT_CTX](../math/linalg/sig/MAT_CTX.md#val-kermod) (`math/linalg`)
+- `kerModPr` (val): [NF](../math/nf/sig/NF.md#val-kermodpr) (`math/nf`)
 - `kern` (val): [OPENTYPE_MATH](../opentype/sig/OPENTYPE_MATH.md#val-kern) (`opentype`)
 - `KernBottomLeft` (con): [OPENTYPE_MATH](../opentype/sig/OPENTYPE_MATH.md#con-kernbottomleft) (`opentype`)
 - `KernBottomRight` (con): [OPENTYPE_MATH](../opentype/sig/OPENTYPE_MATH.md#con-kernbottomright) (`opentype`)
@@ -146,6 +150,9 @@
 - `known` (type): [HS_DS_ENV](../language/haskell/sig/HS_DS_ENV.md#type-known) (`language/haskell`)
 - `known` (val): [HS_DS_ENV](../language/haskell/sig/HS_DS_ENV.md#val-known) (`language/haskell`)
 - `KnuthPlassOptimal` (con): [FONT_LAYOUT](../font/sig/FONT_LAYOUT.md#con-knuthplassoptimal) (`font`)
+- `kohnenBasis` (val): [MOD_FORM](../math/modform/sig/MOD_FORM.md#val-kohnenbasis) (`math/modform`)
+- `kohnenBijection` (val): [MOD_FORM](../math/modform/sig/MOD_FORM.md#val-kohnenbijection) (`math/modform`)
+- `kohnenEigenBasis` (val): [MOD_FORM](../math/modform/sig/MOD_FORM.md#val-kohneneigenbasis) (`math/modform`)
 - `Koi8R` (con): [ENCODING](../encoding/sig/ENCODING.md#con-koi8r) (`encoding`)
 - `Koi8U` (con): [ENCODING](../encoding/sig/ENCODING.md#con-koi8u) (`encoding`)
 - `KParen` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-kparen) (`language/haskell`)
@@ -155,8 +162,10 @@
 - `KRelFn` (fun): [`relation`](../relation/fun/KRelFn.md)
 - `kripke_model` (type): [MODAL](../logic/sig/MODAL.md#type-kripke_model) (`logic`)
 - `kripkeModelToDot` (val): [PROOF_EXPORT](../logic/sig/PROOF_EXPORT.md#val-kripkemodeltodot) (`logic`)
+- `kronecker` (val): [ARITH_FN](../math/nt/sig/ARITH_FN.md#val-kronecker) (`math/nt`), [PARI](../compat/pari/sig/PARI-p3.md#val-kronecker) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1-p1.md#val-kronecker) (`compat/pari`)
 - `KStar` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-kstar) (`language/haskell`), [HS_TYPES](../language/haskell/sig/HS_TYPES.md#con-kstar) (`language/haskell`)
 - `KString` (con): [CUBE_DIM](../cube/sig/CUBE_DIM.md#con-kstring) (`cube`), [REL_COL](../relation/sig/REL_COL.md#con-kstring) (`relation`)
+- `kummer` (val): [RNF](../math/nf/sig/RNF.md#val-kummer) (`math/nf`)
 - `KVar` (con): [HS_TYPES](../language/haskell/sig/HS_TYPES.md#con-kvar) (`language/haskell`)
 - `kvar` (type): [HS_TYPES](../language/haskell/sig/HS_TYPES.md#type-kvar) (`language/haskell`)
 

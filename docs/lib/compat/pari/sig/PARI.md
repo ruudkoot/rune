@@ -5,7 +5,7 @@
 |  |  |
 | --- | --- |
 | Status | required |
-| Implementations | none |
+| Implementations | 1 |
 | Documentation | 1102 of 1102 entries documented |
 | Tests | not listed |
 | Source | [lib/compat/pari/pari\_sig.sml](../../../../../lib/compat/pari/pari_sig.sml) |
@@ -16,7 +16,12 @@ Parts: **1** &middot; [2](PARI-p1.md) &middot; [3](PARI-p2.md) &middot; [4](PARI
 
 ```sml
 signature PARI
+structure Pari :> PARI
 ```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`Pari`](../str/Pari.md) |  | [lib/compat/pari/pari.sml](../../../../../lib/compat/pari/pari.sml) |
 
 Complete shallow PARI/GP 2.19.1 mathematical compatibility facade over
 [`PariGen.ctx`](../sig/PARI_GEN.md#type-ctx) and [`PariGen.gen`](../sig/PARI_GEN.md#type-gen).

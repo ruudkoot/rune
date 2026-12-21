@@ -18,7 +18,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 537 members, of which 537 (100%) are described by a signature.
+3 structures have a page, with 1639 members, of which 1639 (100%) are described by a signature.
 
 ---
 

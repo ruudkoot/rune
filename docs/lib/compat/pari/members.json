@@ -11493,6 +11493,7 @@
   }
  },
  "structures": {
+  "Pari": "PARI",
   "PariGen": "PARI_GEN",
   "PariPart1": "PARI_PART1"
  }

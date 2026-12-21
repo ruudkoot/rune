@@ -330,6 +330,8 @@ lib/collections/*	collections
 tests/lib/collections/*	collections
 lib/color/*	color
 tests/lib/color/*	color
+lib/compat/pari/plot/*	compat/pari/plot
+tests/lib/compat/pari/pari_plot_suite.sml	compat/pari/plot
 lib/compat/pari/*	compat/pari
 tests/lib/compat/pari/*	compat/pari
 lib/compress/*	compress

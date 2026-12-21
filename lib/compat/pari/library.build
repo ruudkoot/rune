@@ -1,12 +1,14 @@
 (* Isolated shallow PARI/GP 2.19.1 compatibility facade (`PariGen`, `PARI`,
-   `PariPart1`) built strictly on top of Rune's Layer 1 `lib/math/*`
-   libraries (docs/plans/math/pari.md, M30). *)
-requires rational random math/algebra math/realinf math/nt math/poly math/padic math/linalg end
+   `PariPart1`, `Pari`) built strictly on top of Rune's Layer 1 `lib/math/*`
+   libraries (docs/plans/math/pari.md, M30-M31). *)
+requires rational random math/algebra math/realinf math/nt math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun end
 exports (signature PARI_GEN, structure PariGen,
-         signature PARI, signature PARI_PART1, structure PariPart1)
+         signature PARI, signature PARI_PART1, structure PariPart1,
+         structure Pari)
 annotate "demand" in
   pari_gen_sig.sml
   pari_gen.sml
   pari_sig.sml
   pari_part1.sml
+  pari.sml
 end
