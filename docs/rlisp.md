@@ -359,7 +359,8 @@ Common Lisp standard and opt-in extension sources live under `share/rlisp/`:
 | `-O0`, `-O1`, `-O2` | middle-end optimization level (`-O1` default; `-O0` disables optional `ClOpt` and `Mid` passes) |
 | `--loopify=MODE` | where Mid's `simplify` puts a self-tail-recursive function called once at its call as a loop: `auto` (default) where it pays, `on` wherever it may be, `off` nowhere; a setting of Mid's optional optimisations shared by every front end ([ir.md](ir.md), *The optional optimisations' settings*), in the code configuration where it is not `auto`. It acts on a whole program only, and rlisp compiles a program a unit at a time, so today it changes no code |
 | `--target=registers\|stack` | target VM bytecode (`registers` default, or `stack` for `runevm-stack`) |
-| `--native` | with `-o`, make x86-64 code of the program too, in `P.nat` beside `P.rbc`, for `runevm --native`, or, where the file is not `P.rbc`, an executable ([native.md](native.md), *The other front ends*) |
+| `--native` | with `-o`, make this machine's code of the program too, in `P.nat` beside `P.rbc`, for `runevm --native`, or, where the file is not `P.rbc`, an executable ([native.md](native.md), *The other front ends*) |
+| `--native=TARGET` | the same for another machine: `x86_64-linux`, `x86_64-windows` or `aarch64-linux` ([native.md](native.md), *The targets*) |
 | `--runtime DIR` | what an executable is linked with (`librunevm.a`, `native-link.txt`), which `bin/rlisp` names |
 
 **Libraries, support layers, store, and identity.**

@@ -523,6 +523,8 @@ enum Prim {
   PRIM_string_sub_word = 517,
   PRIM_bytes_update_word = 518,
   PRIM_array_freeze = 519,
+  PRIM_string_concat3 = 520,
+  PRIM_string_concat4 = 521,
   PRIM__COUNT
 };
 
@@ -1047,6 +1049,8 @@ static const char *const prim_names[] = {
   "string_sub_word",
   "bytes_update_word",
   "array_freeze",
+  "string_concat3",
+  "string_concat4",
 };
 
 static const unsigned char prim_arity[] = {
@@ -1570,6 +1574,8 @@ static const unsigned char prim_arity[] = {
   3,
   4,
   1,
+  3,
+  4,
 };
 
 /* what each primitive's result is (the representations of
@@ -2096,6 +2102,8 @@ static const unsigned char prim_result[] = {
   10,
   8,
   6,
+  6,
+  6,
 };
 
 #define RUNE_PRIM_LIST(X) \
@@ -2618,6 +2626,8 @@ static const unsigned char prim_result[] = {
   X(bytes_sub_word) \
   X(string_sub_word) \
   X(bytes_update_word) \
-  X(array_freeze)
+  X(array_freeze) \
+  X(string_concat3) \
+  X(string_concat4)
 
 #endif

@@ -22,6 +22,11 @@ struct
   fun marked (name, first, second, client, want, marks) : fact =
     {name = name, first = first, second = second, client = client, flags = ["--build", "p.build"], want = want, marks = marks}
   val two = "files a.sml b.sml end"
+  (* what a client prints of a function given one, and one of as many steps
+     as n and more, past the size of a body a basis keeps from 64 *)
+  fun twiceOf name = "val () = print (Int.toString (" ^ name ^ " (fn x => x + 1) 1) ^ \"\\n\")"
+  val boxed = "fun box x = T x fun open' b = case b of T x => x | _ => raise Match fun twice f x = f (open' (box (f x)))"
+  fun large n = "fun twice f x = let " ^ String.concat (List.tabulate (n, fn _ => "val x = f x ")) ^ "in f x end"
   fun structA body = "structure A = struct " ^ body ^ " end"
 
   val facts : fact list =
@@ -77,11 +82,45 @@ struct
            "structure C = A val () = print (Int.toString (C.g 1) ^ \"\\n\")", ["--allow-prim"], Compiles "a.sml b.sml"),
      (* a function that is a primitive (Expand.primGlobals), which a call
         of it in another unit becomes, reached by a structure's other name,
-        where the usage is the structure and no inlv says what it is *)
+        where the usage is the structure *)
      fact ("primfunction", structA "fun g (x : int) = Int.abs x", structA "fun g (x : int) = ~ x",
            "structure C = A val () = print (Int.toString (C.g 1) ^ \"\\n\")", [], Compiles "a.sml b.sml"),
+     (* the body of a small polymorphic function that takes a function, or
+        tests equality, which a client copies to specialise
+        (Expand.keepValues; ir-and-optimization M9): an edit of it is one of
+        the client, whether it names it by its name, after an open or as
+        another structure's, and one of a function it calls that goes with it
+        too; an edit beside it is not; a body too large to be kept has none *)
+     fact ("body", structA "fun twice f x = f (f x)", structA "fun twice f x = f (f (f x))", twiceOf "A.twice", [],
+           Compiles "a.sml b.sml"),
+     fact ("bodyopen", structA "fun twice f x = f (f x)", structA "fun twice f x = f (f (f x))",
+           "local open A in " ^ twiceOf "twice" ^ " end", [], Compiles "a.sml b.sml"),
+     fact ("bodyalias", structA "fun twice f x = f (f x)", structA "fun twice f x = f (f (f x))",
+           "structure C = A " ^ twiceOf "C.twice", [], Compiles "a.sml b.sml"),
+     fact ("bodyequality", structA "fun is x y = if x = y then 1 else 0", structA "fun is x y = if x = y then 2 else 0",
+           "val () = print (Int.toString (A.is \"a\" \"a\") ^ \"\\n\")", [], Compiles "a.sml b.sml"),
+     fact ("bodycalls", structA "fun same x = hd [x] fun twice f x = f (same (f x))",
+           structA "fun same x = hd [x, x] fun twice f x = f (same (f x))", twiceOf "A.twice", [], Compiles "a.sml b.sml"),
+     (* one of the types it is made of, where nothing else of it says so *)
+     fact ("bodytype", structA ("datatype 'a t = T of 'a " ^ boxed), structA ("datatype 'a t = T of 'a | U of 'a " ^ boxed),
+           twiceOf "A.twice", [], Compiles "a.sml b.sml"),
+     (* beside it, and before it on its line, which moves its offsets and the
+        numbers of the unit's names, and not the hash of the body *)
+     fact ("bodybeside", structA "fun note x = x fun twice f x = f (note (f x)) val n = 1",
+           structA "fun note x = x fun twice f x = f (note (f x)) val a = 0 val n = 2", twiceOf "A.twice", [], Compiles "a.sml"),
+     fact ("bodyafter", structA "val n = 1\nfun note x = (n; x)\nfun twice f x = f (note (f x))",
+           structA "val a = 0 val n = 100\nfun note x = (n; x)\nfun twice f x = f (note (f x))", twiceOf "A.twice", [], Compiles "a.sml"),
+     (* where it is in the source, but for its lines, which is no part of its
+        unit's identity: a client that is a structure of the same type
+        variables, which no path reaches, is not loaded against another unit *)
+     fact ("bodyoffsets", structA "val n = 1\nfun twice f x = f (f x)", structA "val n = 1 (* and more *)\nfun twice f x = f (f x)",
+           "structure P = A " ^ twiceOf "P.twice", [], Compiles "a.sml"),
+     fact ("bodylarge", structA (large 80), structA (large 81), twiceOf "A.twice", [], Compiles "a.sml"),
+     fact ("bodyfits", structA (large 80), structA (large 2), twiceOf "A.twice", [], Compiles "a.sml b.sml"),
+     fact ("bodylevel", structA "fun twice f x = f (f x)", structA "fun twice f x = f (f (f x))", twiceOf "A.twice", ["-O0"],
+           Compiles "a.sml"),
      (* a marked function's or functor's body, which a client copies: an
-        edit of its body is an edit of the client (the usages inl, inlv) *)
+        edit of its body is an edit of the client *)
      marked ("inlfunctor", "functor F (X : sig val n : int end) = struct fun f y = y + X.n end",
              "functor F (X : sig val n : int end) = struct fun f y = y + X.n + 1 end",
              "structure B = F (struct val n = 2 end) val () = print (Int.toString (B.f 1) ^ \"\\n\")",

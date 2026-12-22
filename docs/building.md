@@ -78,6 +78,13 @@ are linked with (`rune --native -o PROG`; `make native-runtime`, part of
 `build/native-link.txt`, the table of its imports, names the GMP library with
 the others the executables need, and a GMP that is an archive
 (`GMP_PREFIX`), as a libffi that is one, goes into `librunevm.a`.
+`make native-runtime-windows` makes the two for executables of Windows
+(`rune --native=x86_64-windows`) in `build/x86_64-windows` with
+mingw-w64, GMP and libffi as `bin/runevm.exe` has them (*Windows*, below),
+and `make native-runtime-aarch64` those of Linux on AArch64
+(`--native=aarch64-linux`) in `build/aarch64-linux`: on such a machine with
+its compiler and what `bin/runevm` has there, elsewhere as
+`bin/runevm-aarch64` is built, with its GMP and without libffi.
 
 CI and release builds use the pinned recipe rather than the system package:
 
@@ -347,6 +354,16 @@ large-address-aware, which gives it 4 GiB of address space under 64-bit
 Windows. The link is refused if an `.exe` imports a DLL of the toolchain
 rather than of Windows.
 
+`make native-runtime-windows` builds the 64-bit register VM once more, as
+`build/x86_64-windows/librunevm.a`, which `rune --native=x86_64-windows -o
+PROG.exe` links a program's native code with, on Linux as on Windows, and
+beside it `native-link.txt`, the table of what it imports of Windows' DLLs
+(`runtime/register/README.md`, *Native executables*). Such a program needs
+nothing of mingw-w64 to be made nor to run, and no VM. `make test-windows`
+runs `tests/aot` and `tests/perf` made so, and the compiler, which compiles
+itself there to the bytes of `bin/rune.rbc`
+(`bin/rune-test run 'windows/exe/*'`).
+
 The runner starts the VMs in a directory on the Windows side
 (`$RUNE_WINDOWS_DIR`, or one for each tree under `rune-test-windows` in the
 `TEMP` directory of Windows, so that two worktrees can run the tests at
@@ -446,9 +463,9 @@ What is different there:
 * The compiler of a MinGW environment makes programs of Windows, so the VMs
   are built with `SYS=win`, with mingw-w64's `printf` and the libraries of
   Windows that `runtime/sys/sys_win.c` calls, as `make windows` builds them; they
-  are `bin/runevm.exe` and `bin/runevm-stack.exe`. `rune --native -o PROG`
-  finds no runtime to link there: `make` builds `build/librunevm.a` on Linux
-  on x86-64 alone.
+  are `bin/runevm.exe` and `bin/runevm-stack.exe`. `rune --native -o PROG.exe`
+  links with what `make native-runtime-windows` makes, which `make` does not
+  make by itself.
 * Git for Windows sets `core.autocrlf`, which would check every file out with
   a CR before each LF; `.gitattributes` keeps them as they are stored. A file
   Git wrote before `.gitattributes` said so, in a checkout or a rebase from a
@@ -502,7 +519,9 @@ That ARM VM is a cross build from another machine. On aarch64 Linux,
 encoder stays on the host when the host is not aarch64, and on the 32-bit,
 PowerPC and Windows VMs, where it also supplies `as_*` for a machine the
 JIT does not target. GitHub Actions runs the host build on
-`ubuntu-24.04-arm` (`.github/workflows/aarch64.yml`).
+`ubuntu-24.04-arm` (`.github/workflows/aarch64.yml`), and in a second job
+the compiler with it, whose native code for that machine and executables
+(`make native-runtime-aarch64`) it holds to the VM.
 
 `make test-portability` runs `tests/lang` and `tests/runtime` on each, once with
 the stack bytecode on `bin/runevm-stack32` and `bin/runevm-stack-ppc64` and once with
@@ -572,7 +591,8 @@ $PREFIX/lib/rune/runedoc.rbc         the documentation generator
 $PREFIX/lib/rune/rune-repl.img        the REPL, saved once started (docs/repl.md)
 $PREFIX/lib/rune/runtime/            librunevm.a and native-link.txt, what
                                      `rune --native -o PROG` links a program
-                                     with
+                                     with, and in x86_64-windows/ what it does
+                                     for Windows, in aarch64-linux/ for AArch64
 $PREFIX/lib/rune/basis/              library.build and the basis library sources,
                                      README.md, the overview runedoc reads
 $PREFIX/share/man/man1/              rune.1, runevm.1, runevm-stack.1, runedoc.1
@@ -588,9 +608,12 @@ on top of the installed Basis Library (`man runedoc`), and `runedoc --library
 basis --out DIR` writes the pages of the Basis Library, without the test
 inventory, which needs the suite of the sources. `rune --native -o PROG`
 links a program with the two files of `runtime/` alone, needs no C compiler
-where it runs, and is there where they are built, on Linux on x86-64; an
-install over an older one removes what that installed of `runeopt`, which it
-replaced ([native.md](native.md)). Installed in the same way is the REPL, `rune-repl`, which `rune -i`
+where it runs, and is there where they are built, on Linux on x86-64;
+`--native=x86_64-windows` and `--native=aarch64-linux` where `make
+native-runtime-windows` or `make native-runtime-aarch64` was run before the
+install. An install over an older one removes what that installed of
+`runeopt`, which `rune --native` replaced ([native.md](native.md)). Installed
+in the same way is the REPL, `rune-repl`, which `rune -i`
 starts ([repl.md](repl.md)).
 
 * As a normal user `make install` builds whatever is missing first.

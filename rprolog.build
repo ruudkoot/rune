@@ -10,7 +10,7 @@
    `scripts/gen-version.sh --config rprolog.plan src/rprolog/config.sml` so
    edits to rprolog change its store identity independently of rune's.
    Rune alone builds it (D17). *)
-libraries language/prolog collections unicode io terminal pretty binary digest x64 binfmt native link end
+libraries language/prolog collections unicode io terminal pretty binary digest x64 aarch64 binfmt native link end
 src/rprolog/config.sml
 use lib/compiler/mid_lang.build
 use lib/native/backend/backend.build

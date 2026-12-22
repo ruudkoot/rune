@@ -1,6 +1,6 @@
 (* The native back end (docs/plans/performance/ir-and-optimization.md,
-   M13): Low after Regs to x86-64 code, through lib/native's sequences and
-   lib/x64's buffer, written into an image that `runevm --native` loads.
+   M13): Low after Regs to the code of x86-64 or AArch64 (M21), through
+   lib/native's sequences and lib/x64's or lib/aarch64's buffer, written into an image that `runevm --native` loads.
    It is the compiler's, not the library's: it is written on lib/compiler's
    Low, Code, Pass and MidPipeline, which lib/native does not require, and
    rune.build uses it after `lib/compiler/internal.build`, rhc.build,
@@ -8,9 +8,12 @@
    `lib/compiler/mid_lang.build`. *)
 files
   target.sml
+  machine_sig.sml
+  x64_machine.sml
+  a64_machine.sml
   items.sml
-  select.sml
   alloc.sml
+  select.sml
   emit.sml
   verify.sml
   native.sml

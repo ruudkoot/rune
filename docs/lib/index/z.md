@@ -57,6 +57,7 @@
 - `ZonedDateTime` (con): [YAML](../yaml/sig/YAML.md#con-zoneddatetime) (`yaml`)
 - `zonedDateTime` (val): [YAML_BUILD](../yaml/sig/YAML_BUILD.md#val-zoneddatetime) (`yaml`)
 - `zonk` (val): [HS_TYPES](../language/haskell/sig/HS_TYPES.md#val-zonk) (`language/haskell`)
+- `zr` (val): [A64](../aarch64/sig/A64.md#val-zr) (`aarch64`)
 - `zrel` (type): [REL_IVM](../relation/sig/REL_IVM.md#type-zrel) (`relation`)
 - `ZSemiring` (str): [REL_IVM](../relation/sig/REL_IVM.md#str-zsemiring) (`relation`)
 - `ZSTD` (sig): [`compress`](../compress/sig/ZSTD.md)

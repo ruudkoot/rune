@@ -1,0 +1,83 @@
+(* What the two linkers have in common (ELF_LINK, PE_LINK): their inputs,
+   the members an archive gives, growable vectors and little-endian fields.
+   Offsets in a file are ints, it being one array; addresses, values and
+   addends are IntInf.int where they may not fit a 31-bit int (R41).
+   Neither the structure nor its exception leaves the library: a linker
+   makes its own `Error` of `Refused`. *)
+structure LinkBase =
+struct
+  exception Refused of string
+  fun err s = raise Refused s
+
+  val zero = IntInf.fromInt 0
+  fun I n = IntInf.fromInt n
+
+  fun alignUp (n, a) = if a <= 1 then n else ((n + a - 1) div a) * a
+  (* a size, an alignment or an offset of an input, which must fit an int *)
+  fun toInt (what, n) =
+    if IntInf.>= (n, zero) andalso IntInf.< (n, I 1073741824) then IntInf.toInt n
+    else err (what ^ " out of range: " ^ IntInf.toString n)
+
+  (* ---- a growable vector ---- *)
+  fun dyn () = (ref (Array.fromList []), ref 0)
+  fun dynPush ((arr, n), x) =
+    (if !n >= Array.length (!arr) then
+       let val a = Array.array (Int.max (8, 2 * !n), x)
+       in Array.copy {src = !arr, dst = a, di = 0}; arr := a end
+     else ();
+     Array.update (!arr, !n, x); n := !n + 1; !n - 1)
+  fun dynSub ((arr, _), i) = Array.sub (!arr, i)
+  fun dynLen (_, n) = !n
+  fun dynApp f d = let fun go i = if i < dynLen d then (f (i, dynSub (d, i)); go (i + 1)) else () in go 0 end
+
+  (* ---- numbers into bytes, little-endian ---- *)
+  fun putInt (a, off, n : int, count) =
+    let fun go (i, n) = if i < count then (Word8Array.update (a, off + i, Word8.fromInt n); go (i + 1, n div 256))
+                        else ()
+    in go (0, n) end
+  fun put (a, off, n : IntInf.int, count) =
+    if IntInf.>= (n, I ~1073741824) andalso IntInf.< (n, I 1073741824) then putInt (a, off, IntInf.toInt n, count)
+    else
+      let
+        fun go (i, n) =
+          if i < count then
+            (Word8Array.update (a, off + i, Word8.fromInt (IntInf.toInt (IntInf.mod (n, I 256))));
+             go (i + 1, IntInf.div (n, I 256)))
+          else ()
+      in go (0, n) end
+  fun putVec (a, off, v) = Word8Array.copyVec {src = v, dst = a, di = off}
+
+  (* ---- archives ---- *)
+  type archive = {path : string, members : BinfmtAr.member vector, index : (string * int) list, loaded : bool array}
+
+  fun archive (path, v) : archive =
+    let
+      val a = BinfmtAr.parse BinfmtLimits.defaults v handle BinfmtError.Error d => err (path ^ ": " ^ BinfmtError.toString d)
+      val members = Vector.fromList (#members a)
+    in
+      {path = path, members = members,
+       index = List.map (fn {symbolName, memberIndex} => (symbolName, memberIndex)) (#symbols a),
+       loaded = Array.array (Vector.length members, false)}
+    end
+
+  (* `pull (archives, wanted, add)` adds a member for each symbol that is
+     wanted and that an archive's index has, archive by archive, until none
+     is added: a member may want others. It returns how many there were. *)
+  fun pull (archives : archive list, wanted : string -> bool, add : string * Word8Vector.vector -> unit) : int =
+    let
+      fun round () =
+        List.foldl
+          (fn ({path, members, index, loaded}, n) =>
+             List.foldl
+               (fn ((name, mi), n) =>
+                  if not (wanted name) then n
+                  else if mi < 0 orelse mi >= Vector.length members then err (path ^ ": bad index")
+                  else if Array.sub (loaded, mi) then n
+                  else
+                    let val m = Vector.sub (members, mi)
+                    in Array.update (loaded, mi, true); add (path ^ "(" ^ #name m ^ ")", #data m); n + 1 end)
+               n index)
+          0 archives
+      fun rounds n = case round () of 0 => n | k => rounds (n + k)
+    in rounds 0 end
+end

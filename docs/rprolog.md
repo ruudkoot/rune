@@ -46,7 +46,7 @@ bin/rprolog prog.pl -g "member(X,[1,2])" --all-solutions
 bin/rprolog prog.pl -g "main" -o prog.rbc    # compile to register bytecode
 bin/runevm prog.rbc                          # run compiled bytecode (Tier 2 JIT)
 bin/rprolog --target=stack prog.pl -g "main" -o prog.rbc && bin/runevm-stack prog.rbc
-bin/rprolog --native prog.pl -g "main" -o prog   # an x86-64 Linux executable (its own clauses in native code)
+bin/rprolog --native prog.pl -g "main" -o prog   # an executable (its own clauses in native code)
 bin/rprolog --standalone --native kernel.pl -g "run(R)" -o kernel   # and of a pure WAM kernel, all of it
 bin/rprolog --extensions=swi solve.pl -g "go" -o solve.rbc
 bin/rprolog --check-only prog.pl             # resolve, expand, compile to WAM-lite & WamLint
@@ -504,7 +504,8 @@ Prolog source libraries live under `share/rprolog/` (never under `lib/` or
 | `-O0`, `-O1`, `-O2` | Mid optimization level (default `-O1`) |
 | `--loopify=MODE` | where Mid's `simplify` puts a self-tail-recursive function called once at its call as a loop: `auto` (default) where it pays, `on` wherever it may be, `off` nowhere; a setting of Mid's optional optimisations shared by every front end ([ir.md](ir.md), *The optional optimisations' settings*), in the code configuration where it is not `auto`. It acts on a whole program only: with `--standalone`, which compiles one; a program linked with the support layer is compiled a unit at a time |
 | `--target=registers\|stack` | target bytecode (`registers` default, or `stack` for `runevm-stack`) |
-| `--native` | with `-o`, make x86-64 code of the program too, in `P.nat` beside `P.rbc`, for `runevm --native`, or, where the file is not `P.rbc`, an executable ([native.md](native.md), *The other front ends*) |
+| `--native` | with `-o`, make this machine's code of the program too, in `P.nat` beside `P.rbc`, for `runevm --native`, or, where the file is not `P.rbc`, an executable ([native.md](native.md), *The other front ends*) |
+| `--native=TARGET` | the same for another machine: `x86_64-linux`, `x86_64-windows` or `aarch64-linux` ([native.md](native.md), *The targets*) |
 | `--runtime DIR` | what an executable is linked with (`librunevm.a`, `native-link.txt`), which `bin/rprolog` names |
 
 **Libraries, support layer, store, and identity.**

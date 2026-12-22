@@ -1,11 +1,16 @@
-(* The linker of the native back end: x86-64 ELF objects and archives, with
-   a table of what they import, into a dynamically linked executable
-   (docs/plans/performance/ir-and-optimization.md, M12, M16, D32 C). The
-   compiler links it: it builds with MLton and Poly/ML and assumes no more
-   than a 31-bit int (R40, R41). *)
-requires binary collections binfmt end
-exports (signature ELF_LINK, structure ElfLink)
+(* The linkers of the native back end: objects and archives, with
+   a table of what they import, into an executable: ELF_LINK a
+   dynamically linked one for Linux on x86-64 or AArch64
+   (docs/plans/performance/ir-and-optimization.md, M12, M16, M21, D32 C),
+   PE_LINK one for Windows on x86-64 (M20). What the two share is
+   LinkBase, the library's own. The compiler links it: it builds with
+   MLton and Poly/ML and assumes no more than a 31-bit int (R40, R41). *)
+requires binary collections aarch64 binfmt end
+exports (signature ELF_LINK, structure ElfLink, signature PE_LINK, structure PeLink)
 annotate "demand" in
+  link_base.sml
   elf_link_sig.sml
   elf_link.sml
+  pe_link_sig.sml
+  pe_link.sml
 end

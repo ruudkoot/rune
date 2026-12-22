@@ -558,7 +558,10 @@ cross-config unit entries into `bin/rlisp.layer`
    a new Lambda construct is required.
 2. If the VM needs a new instruction or primitive: `src/isa/stack.sml` /
    `src/isa/prims.sml` and `make isa`, implement in `runtime/`, document in
-   `docs/bytecode.md`.
+   `docs/bytecode.md`. `make isa` runs the compiler there is, which does not
+   know a new primitive yet: a pass that makes one comes after it. A primitive
+   also changes the key of the layout that native code is made for, so `make
+   templates` follows, or the VM refuses every program of `--native`.
 3. Add `tests/lang/<id>_<name>.sml` + `.expected` (verify the expected output
    by hand, not just by running Rune) and the row `<id>` in `docs/language.md`.
 4. `make check` must pass (all three compiler builds, identical bytecode,

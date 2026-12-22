@@ -6,8 +6,9 @@
 # its debug adapter (rune-dap, `rune-repl --dap`) and its Jupyter kernel
 # (rune-kernel) where they are built; runedoc, the documentation generator,
 # when it is built (bin/runedoc.rbc); and, where it is built (make
-# native-runtime: Linux on x86-64), what rune --native links an executable
-# with (lib/rune/runtime).
+# native-runtime: Linux on x86-64; make native-runtime-windows and
+# native-runtime-aarch64 for the other targets), what rune --native links an
+# executable with (lib/rune/runtime).
 #
 # Usage: scripts/install.sh [--prefix DIR] [--destdir DIR] [--host NAME] [--uninstall]
 #
@@ -181,6 +182,15 @@ if [ -e "$root/build/librunevm.a" ] && [ -e "$root/build/native-link.txt" ]; the
   copy "$root/build/native-link.txt" "$libdir/runtime/native-link.txt" 644
   native='--runtime "$d/../lib/rune/runtime" '
 fi
+# and for the other targets (rune --native=TARGET), each in a directory of its name
+for t in x86_64-windows aarch64-linux; do
+  if [ -e "$root/build/$t/librunevm.a" ] && [ -e "$root/build/$t/native-link.txt" ]; then
+    mkdir -p "$libdir/runtime/$t"
+    copy "$root/build/$t/librunevm.a" "$libdir/runtime/$t/librunevm.a" 644
+    copy "$root/build/$t/native-link.txt" "$libdir/runtime/$t/native-link.txt" 644
+    native='--runtime "$d/../lib/rune/runtime" '
+  fi
+done
 
 # The wrapper finds the library beside itself, so the tree can be moved.
 if [ -z "$host" ]; then

@@ -11,7 +11,7 @@
    rhc.plan is read by no host. src/rhc/address.sml, the interpreter's
    door to C, is the one unit of the tree annotated `allowAddress`
    (docs/ffi/addresses.md, The interpreter's door). *)
-libraries language/haskell collections unicode io binary digest x64 binfmt native link end
+libraries language/haskell collections unicode io binary digest x64 aarch64 binfmt native link end
 src/rhc/config.sml
 use lib/compiler/mid_lang.build
 use lib/native/backend/backend.build

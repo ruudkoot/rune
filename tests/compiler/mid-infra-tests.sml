@@ -475,7 +475,12 @@ struct
          assert (runB ["--target=registers"] = [], "BackendCli --target=registers");
          assertEqStr (valOf (BackendCli.nativeUsage NONE), "--native compiles: give -o FILE", "BackendCli.nativeUsage without -o");
          assert (BackendCli.nativeUsage (SOME "p") = NONE, "BackendCli.nativeUsage -o p");
+         assert (!CompilerSettings.nativeTarget = NONE, "BackendCli --native names no target");
+         assert (runB ["--native=aarch64-linux", "a"] = ["a"], "BackendCli --native=TARGET");
+         assert (!CompilerSettings.nativeTarget = SOME "aarch64-linux", "BackendCli --native=TARGET sets the target");
+         refused ("--native=vax", "--native=TARGET requires " ^ String.concatWith " or " CompilerSettings.nativeTargets ^ ", not vax");
          CompilerSettings.native := false;
+         CompilerSettings.nativeTarget := NONE;
          CompilerSettings.runtimeDir := NONE;
          CompilerSettings.target := "stack";
          assert (runB ["-O3"] = [], "BackendCli -O3");

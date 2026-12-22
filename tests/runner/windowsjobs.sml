@@ -15,6 +15,11 @@ struct
     | command ["windows-count",family,vm,name]=SOME (protect (WindowsChecks.count family vm name))
     | command ["windows-image",family,vm]=SOME (protect (WindowsChecks.image family vm))
     | command ["windows-refusals",family,vm]=SOME (protect (WindowsChecks.refusals family vm))
+    | command ["windows-exe",source]=SOME (protect (WindowsChecks.exeOne false source))
+    | command ["windows-exe","--mixed",source]=SOME (protect (WindowsChecks.exeOne true source))
+    | command ["windows-exe-headers"]=SOME (protect WindowsChecks.exeHeaders)
+    | command ["windows-exe-unwind"]=SOME (protect WindowsChecks.exeUnwind)
+    | command ["windows-exe-bootstrap"]=SOME (protect WindowsChecks.exeBootstrap)
     | command ["windows-text-prepare"]=SOME (protect WindowsChecks.textPrepare)
     | command ["windows-text-oracle",bits]=SOME (protect (WindowsChecks.textOracle bits))
     | command ["windows-text-vm",vm]=SOME (protect (WindowsChecks.textVM vm))
@@ -64,8 +69,17 @@ struct
            :: List.map (fn bits => job ("native-" ^ bits) ["windows-text-oracle",bits] ["windows/text/prepare"]) ["64","32"]
            @ List.map (fn vm => job vm ["windows-text-vm",vm] ["windows/text/prepare"])
              ["runevm-stack.exe","runevm-stack32.exe","runevm.exe","runevm32.exe"]))
+        (* native executables for Windows (rune --native=x86_64-windows, ir-and-optimization M20) *)
+        fun exeJob name args = Test.needs ["build/x86_64-windows/librunevm.a","build/x86_64-windows/native-link.txt"] (job name args ["windows/prepare"])
+        fun sources directory = List.map (fn f => directory ^ "/" ^ OS.Path.file f) (glob (fromRoot directory,".sml"))
+        val executables=Test.describe "exe"
+          (List.map (fn source => exeJob (basename source) ["windows-exe","--mixed",source]) ("examples/hello.sml" :: sources "tests/aot")
+           @ List.map (fn source => exeJob (basename source) ["windows-exe",source]) (List.filter (fn f => exists (String.substring (fromRoot f,0,size (fromRoot f)-4) ^ ".expected")) (sources "tests/perf"))
+           @ List.map (fn name => exeJob ("lang." ^ name) ["windows-exe","tests/lang/" ^ name ^ ".sml"]) (List.filter WindowsChecks.exeRuns names)
+           @ [Test.requires ["llvm-readobj"] (exeJob "@headers" ["windows-exe-headers"]),
+              exeJob "@unwind" ["windows-exe-unwind"],exeJob "@bootstrap" ["windows-exe-bootstrap"]])
         val tree=Test.describe "windows" (job "prepare" ["windows-prepare"] [] :: compile :: List.map one families
-                   @ (if selected then [] else [text]))
+                   @ (if selected then [] else [text,executables]))
     in Test.requires ["windows"] (tags ((if selected then ["windows-selected"] else ["test-windows","nightly","windows","vm"])
                    @ ["component:windows"]) tree) end
 end

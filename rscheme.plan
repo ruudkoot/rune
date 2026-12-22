@@ -540,6 +540,17 @@ library x64 lib/x64
   unit x64:x64_buffer_sig.sml lib/x64/x64_buffer_sig.sml ascii demand
   unit x64:x64_buffer.sml lib/x64/x64_buffer.sml ascii demand
 end
+library aarch64 lib/aarch64
+  form header
+  export signature A64
+  export signature A64_BUFFER
+  export structure A64
+  export structure A64Buffer
+  unit aarch64:a64_sig.sml lib/aarch64/a64_sig.sml ascii demand
+  unit aarch64:a64.sml lib/aarch64/a64.sml ascii demand
+  unit aarch64:a64_buffer_sig.sml lib/aarch64/a64_buffer_sig.sml ascii demand
+  unit aarch64:a64_buffer.sml lib/aarch64/a64_buffer.sml ascii demand
+end
 library binfmt lib/binfmt
   form header
   requires binary
@@ -582,6 +593,7 @@ library native lib/native
   form header
   requires binary
   requires x64
+  requires aarch64
   requires binfmt
   export signature NATIVE_ASM
   export signature NATIVE_IMAGE
@@ -589,10 +601,12 @@ library native lib/native
   export signature NATIVE_OBJECT
   export signature NATIVE_SEQUENCES
   export structure NativeAsm
+  export structure NativeAsmA64
   export structure NativeImage
   export structure NativeLayout
   export structure NativeObject
   export structure NativeSequences
+  export structure NativeSequencesA64
   friend ../../rhc.build
   friend ../../rlisp.build
   friend ../../rprolog.build
@@ -603,8 +617,10 @@ library native lib/native
   friend ../../tests/scm/abi/support_abi.build
   unit native:native_asm_sig.sml lib/native/native_asm_sig.sml ascii demand
   unit native:native_asm.sml lib/native/native_asm.sml ascii demand
+  unit native:native_asm_a64.sml lib/native/native_asm_a64.sml ascii demand
   unit native:native_sequences_sig.sml lib/native/native_sequences_sig.sml ascii demand
   unit native:native_sequences.sml lib/native/native_sequences.sml ascii demand
+  unit native:native_sequences_a64.sml lib/native/native_sequences_a64.sml ascii demand
   unit native:native_layout.sml lib/native/native_layout.sml ascii demand
   unit native:native_image_sig.sml lib/native/native_image_sig.sml ascii demand
   unit native:native_image.sml lib/native/native_image.sml ascii demand
@@ -615,11 +631,17 @@ library link lib/link
   form header
   requires binary
   requires collections
+  requires aarch64
   requires binfmt
   export signature ELF_LINK
+  export signature PE_LINK
   export structure ElfLink
+  export structure PeLink
+  unit link:link_base.sml lib/link/link_base.sml ascii demand
   unit link:elf_link_sig.sml lib/link/elf_link_sig.sml ascii demand
   unit link:elf_link.sml lib/link/elf_link.sml ascii demand
+  unit link:pe_link_sig.sml lib/link/pe_link_sig.sml ascii demand
+  unit link:pe_link.sml lib/link/pe_link.sml ascii demand
 end
 program
   requires language/scheme
@@ -632,6 +654,7 @@ program
   requires binary
   requires digest
   requires x64
+  requires aarch64
   requires binfmt
   requires native
   requires link
@@ -706,9 +729,12 @@ program
   end
   use lib/native/backend/backend.build
     unit native:backend/target.sml lib/native/backend/target.sml ascii
+    unit native:backend/machine_sig.sml lib/native/backend/machine_sig.sml ascii
+    unit native:backend/x64_machine.sml lib/native/backend/x64_machine.sml ascii
+    unit native:backend/a64_machine.sml lib/native/backend/a64_machine.sml ascii
     unit native:backend/items.sml lib/native/backend/items.sml ascii
-    unit native:backend/select.sml lib/native/backend/select.sml ascii
     unit native:backend/alloc.sml lib/native/backend/alloc.sml ascii
+    unit native:backend/select.sml lib/native/backend/select.sml ascii
     unit native:backend/emit.sml lib/native/backend/emit.sml ascii
     unit native:backend/verify.sml lib/native/backend/verify.sml ascii
     unit native:backend/native.sml lib/native/backend/native.sml ascii
@@ -745,11 +771,11 @@ program
   unit src/main/rscheme-main.sml src/main/rscheme-main.sml ascii
 end
 provenance
-  input rscheme.build 695867e8c77fd04b3f263b085d9eb20b26a10cc4942213bdefcf5b0e45930707
+  input rscheme.build 43add303c5bec9689f8385dccf660194c92c4852d837c974119d117028498318
   input lib/compiler/mid_lang.build c327b451bc1f5e14b7b0653bc4fb1d5f76921a1d3b21c59ebeb6c41c0b135532
   input lib/compiler/mid.build fcded93532eefef4fd7a4f39bc00d2ad26a10aff8faa210e2c869756745533b9
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
-  input lib/native/backend/backend.build 4508e9ad82c74d7f5cf1dea5d48b094369fc0491cd448395f7f6cf964bf6e563
+  input lib/native/backend/backend.build 4829dd8264172781119419dc161487b433845ec6b004586391c267f53299a975
   input lib/language/scheme/lower/lower.build 3936f0fd8c82907817cd0aef85c9f83ab774c1dcf9444969e8d9844fa42b30a0
   input src/repl/common/repl_common.build 37ea2f4be74fd0a714f07892d951994abc51710280a7b8845036dcd9e8705742
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
@@ -769,7 +795,8 @@ provenance
   input lib/terminal/library.build ba32a83c33f71ae073bb23fdd1ec72af59a0a8e615c7585b184f2e49ae305a90
   input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11
   input lib/x64/library.build 5b45fa30408d832dfce80eef4319f9ac48f5cbc833c36a250128e98d3b051cbb
+  input lib/aarch64/library.build 04d2e6c61dd04f5d96356c467b4cfdffa4780802af4eed088a5484c63c706c61
   input lib/binfmt/library.build 082b392c31a8f8e7b97de1b6149173e25568d22d2dd51170354fa2297a727dd4
-  input lib/native/library.build 1139d52d20a86a72dbab4c63592be96bba81e2871549229549cfa14b61b46df1
-  input lib/link/library.build 291900cf3fce4095435c37d7c78739fb0cee98d7c86c59c8a9a87732b7675e14
+  input lib/native/library.build d12b250018398bc9e4011d1a96042510ad31a347bb89dd0a6387c4cf562a02a6
+  input lib/link/library.build 7ca9897294bb6befe27bb0fb705d50959382cd04022df517498f261d7125e1bc
 end

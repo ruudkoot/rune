@@ -27,13 +27,23 @@
      register the head has set; the handlers pushed are as many on every
      way in, and none where the frame is left;
    * a fact of a register's value: its constructor's tag (a constructor
-     made, a tag tested), another tag than one, or a closure of a function.
-     A tag test a fact answers leaves the other way untaken -- JUMPIFNOTTAG,
+     made, a tag tested), the tags it may have (made on the ways into a
+     label), another tag than one, or a closure of a function. A tag test a
+     fact answers leaves the other way untaken -- JUMPIFNOTTAG,
      a SWITCH, or a JUMPIF or JUMPIFNOT of an imm_eq of a tag and a small
-     int or a tag a fact gives, made just before (tagTest: an inlined
-     function of `=` with a constructor, ir-and-optimization M2); FIELD and
-     DECON of another tag than a fact says are breaches; where two tags
-     no fact gives are equal, neither keeps a negated fact (twins);
+     int or a tag a fact gives (tagTest: an inlined function of `=` with a
+     constructor, ir-and-optimization M2). So a value that is one of two
+     constant constructors is not taken apart where the program matches it
+     against a third, with an argument: LowShapes knows such a way on Low by
+     the same sets. FIELD and DECON of another tag than a fact says are
+     breaches, and of one of the two or more it says;
+   * which value each register holds, by a number, and of a value that is
+     a tag, a small int or an imm_eq what it was made of (def): so such a
+     test is known wherever its parts were made, since gvn takes a tag, and
+     what a test of it said, from the first place that made it
+     (ir-and-optimization M4); and which values have the same tag, on the
+     way where two tags compared were equal: a test of one's tests the
+     other's (same);
    * a known call passes the callee's parameters, a closure is of a
      function of one parameter and captures what each of its closures
      captures, ENV and SELF are only in a function closures are made of and
@@ -81,14 +91,23 @@ struct
 
   (* A register's cell: its representation, or UNSET, and a fact of its
      value, in one int: (rep + 1) + 16 * fact. A fact is 0, none; 1 + t, a
-     constructor of tag t; notBase + t, one of another tag than t; closBase
-     + i, a closure of the function of index i. *)
+     constructor of tag t; ~1 - i, one of a tag of the i-th set of the
+     function's (sets), of two tags or more; notBase + t, one of another tag
+     than t; closBase + i, a closure of the function of index i. *)
   val notBase = 65537
   val closBase = 131074
   fun cRep x = x mod 16 - 1
   fun cFact x = x div 16
   fun cell (r, fact) = r + 1 + 16 * fact
   val cUnset = 0
+
+  (* What a value is that a test of a tag may be made of: the tag of the
+     value v (CONTAG), a small int (INT), or whether the values a and b are
+     the same (imm_eq). *)
+  datatype def = TagOf of int | Small of int | Equal of int * int
+  (* What an imm_eq of tags says: whether the tag of the value x is k, or
+     that of the value y. *)
+  datatype tagTest = TagIs of int * int | TagsEqual of int * int
 
   (* ---- the switch ---- *)
 
@@ -201,6 +220,16 @@ struct
 
   (* ---- the check of a program ---- *)
 
+  (* What holds on the ways into a label that comes after them: the cells of
+     the registers, the numbers of the values they hold, the pairs of values
+     of the same tag, and the handlers pushed. *)
+  type state = int array * int array * (int * int) list * int
+
+  (* A set of tags, as the shapes' lint has it; that of a bool's two, which
+     most ways that meet make. *)
+  structure S = LowShapes
+  val boolTags : S.set = S.ofList [0, 1]
+
   (* mode: "whole", a program whose every function and global is there;
      "unit", a unit's code, whose functions past its own are imports and
      whose globals another unit sets hold anything; "linked" *)
@@ -244,7 +273,7 @@ struct
       val nlabels = Int.max (#nlabels p, 0)
       val labelFn = Array.array (nlabels, ~1)
       val handlerOf = Array.array (nlabels, ~1)
-      val pending : (int array * int) option array = Array.array (nlabels, NONE)
+      val pending : state option array = Array.array (nlabels, NONE)
       val heads : (int array * int) option array = Array.array (nlabels, NONE)
       val loopOf = Array.array (nlabels, ~1)
 
@@ -288,8 +317,9 @@ struct
           val () = List.app (fn l => if l >= 0 andalso l < nlabels then Array.update (loopOf, l, fi)
                                      else breach ("the loop head L" ^ i2s l ^ " is no label")) loops
 
-          (* the state: the cells, shared with a label's pending state until
-             one is written (copied then), and the handlers pushed *)
+          (* the state: the cells and the values' numbers, each shared with
+             a label's pending state until one is written (copied then), the
+             pairs of the same tag, and the handlers pushed *)
           val c : int array ref =
             ref (let val a = Array.array (nl1, cUnset)
                      fun go r = if r < arity andalso r < nl1 then (Array.update (a, r, cell (decl r, 0)); go (r + 1)) else ()
@@ -297,6 +327,50 @@ struct
           val shared = ref false
           fun mine () = (if !shared then (c := copyCells (!c); shared := false) else (); !c)
           fun setCell (r, x) = if r < 0 orelse r >= nl1 then () else Array.update (mine (), r, x)
+          (* a value's number: where it is in defs, which says what it was
+             made of, or one below 0, of which nothing is said (fresh). The
+             same number is the same value, on whatever way: a register is
+             given a new one where it is written, but by a MOVE, and where
+             the ways into a label hold two values or the code comes back.
+             Kept only in a function that takes a tag, since no other
+             compares two *)
+          val numbering = List.exists (fn C.Op (opc, _) => opc = R.CONTAG | _ => false) (#code f)
+          val nfresh = ref 0
+          fun fresh () = (nfresh := !nfresh - 1; !nfresh)
+          val defs : def array ref = ref (Array.array (8, Small 0))
+          val ndefs = ref 0
+          fun define (d : def) : int =
+            let val n = !ndefs val old = !defs
+            in
+              if n < Array.length old then ()
+              else defs := Array.tabulate (2 * n, fn i => if i < n then Array.sub (old, i) else d);
+              Array.update (!defs, n, d);
+              ndefs := n + 1;
+              n
+            end
+          fun defOf v = if v < 0 then NONE else SOME (Array.sub (!defs, v))
+          fun freshAll () = Array.tabulate (nl1, fn _ => fresh ())
+          val vals : int array ref = ref (freshAll ())
+          val sharedVals = ref false
+          fun setVal (r, v) =
+            if not numbering orelse r < 0 orelse r >= nl1 then ()
+            else
+              (if !sharedVals then (vals := copyCells (!vals); sharedVals := false) else ();
+               Array.update (!vals, r, v))
+          fun valueIn r = if r < 0 orelse r >= nl1 then fresh () else Array.sub (!vals, r)
+          (* the value of each captured one (ENV) and global (GLOBAL) read so
+             far, which Lower reads again at each use: a captured one's for
+             good, a global's until a call or a SETGLOBAL may give it another
+             (that of a result: Lower.sumGlobals) *)
+          val captured : int IntMap.map ref = ref IntMap.empty
+          val globals : int IntMap.map ref = ref IntMap.empty
+          fun again (known : int IntMap.map ref, i) =
+            if not numbering then fresh ()
+            else
+              case IntMap.find (!known, i) of
+                SOME v => v
+              | NONE => let val v = fresh () in known := IntMap.insert (!known, i, v); v end
+          val same : (int * int) list ref = ref []
           val depth = ref 0
           val reach = ref true
           (* what must come next: the opcode the instruction before wants
@@ -307,25 +381,65 @@ struct
           (* what a handler's block begins with, where it is due *)
           val begins = ref ~1
           (* the JUMPs of a SWITCH's table still due, its subject, the tag
-             of the next, and the tag a fact gave the subject *)
+             of the next, and the subject's fact *)
           val table = ref 0
           val tableSubject = ref ~1
           val tableTag = ref 0
-          val tableKnown = ref ~1
+          val tableFact = ref 0
           val forwards : int list ref = ref []
-          (* the instructions since the last label, the last first, three
-             at most: what a test of a tag that is a comparison is made of
-             (tagTest) *)
-          val recent : (int * int list) list ref = ref []
 
+          (* the sets of tags facts name, the first a bool's *)
+          val sets : S.set array ref = ref (Array.array (4, boolTags))
+          val nsets = ref 1
+          fun setOf fact = Array.sub (!sets, ~1 - fact)
+          (* the fact of one of the tags of a set of one or more *)
+          fun oneOf (s : S.set) : int =
+            if #1 s = 1 then 1 + hd (S.keys s)
+            else
+              let val n = !nsets val old = !sets
+              in
+                if n < Array.length old then () else sets := Array.tabulate (2 * n, fn i => if i < n then Array.sub (old, i) else s);
+                Array.update (!sets, n, s);
+                nsets := n + 1;
+                ~1 - n
+              end
+          fun saysTags fact = fact < 0 orelse fact >= 1 andalso fact < notBase
+          fun saysNot fact = fact >= notBase andalso fact < closBase
+          (* what is known of a value of the one fact or the other, each a
+             tag or a set *)
+          fun either (fx, fy) =
+            if fx > 0 andalso fy > 0 then
+              (if fx + fy = 3 then ~1 else oneOf (S.ofList [fx - 1, fy - 1]))
+            else if fx > 0 then either (fy, fx)
+            else
+              let val sx = setOf fx
+              in
+                if fy > 0 then (if S.member (sx, fy - 1) then fx else oneOf (S.add (sx, fy - 1)))
+                else
+                  let val sy = setOf fy
+                  in if S.subset (sy, sx) then fx else if S.subset (sx, sy) then fy else oneOf (S.setUnion (sx, sy)) end
+              end
           (* a negated tag fact (notBase + t) joined with a positive tag fact
              keeps the negation: if any reaching path proved s <> t, an
              unguarded DECON/FIELD of tag t at the join is unsound *)
           fun meetFact (fx, fy) =
             if fx = fy then fx
-            else if fx >= notBase andalso fx < closBase andalso fy >= 1 andalso fy < notBase then fx
-            else if fy >= notBase andalso fy < closBase andalso fx >= 1 andalso fx < notBase then fy
+            else if saysTags fx andalso saysTags fy then either (fx, fy)
+            else if saysNot fx andalso saysTags fy then fx
+            else if saysNot fy andalso saysTags fx then fy
             else 0
+          (* the fact of a value of this one on the way where a test says its
+             tag is t, and on that where it says another: NONE, where no
+             value takes the way *)
+          fun withTag (fact, t) =
+            if fact < 0 then (if S.member (setOf fact, t) then SOME (1 + t) else NONE)
+            else if saysTags fact andalso fact <> 1 + t then NONE
+            else SOME (1 + t)
+          fun without (fact, t) =
+            if fact < 0 then
+              let val s = setOf fact in SOME (if S.member (s, t) then oneOf (S.drop (s, t)) else fact) end
+            else if saysTags fact then (if fact = 1 + t then NONE else SOME fact)
+            else SOME (notBase + t)
           fun meetCell (x, y) =
             if x = y then x
             else if cRep x = UNSET orelse cRep y = UNSET then cUnset
@@ -337,13 +451,23 @@ struct
                                         in if x = y then () else Array.update (a, i, meetCell (x, y)) end; go (i + 1))
                          else ()
             in go 0 end
+          fun mergeVals (a, b) =
+            let
+              val n = Int.min (Array.length a, Array.length b)
+              fun go i = if i < n then (if Array.sub (a, i) = Array.sub (b, i) then () else Array.update (a, i, fresh ()); go (i + 1))
+                         else ()
+            in go 0 end
+          (* the pairs both ways have *)
+          fun mergeSame ([], _) = []
+            | mergeSame (_, []) = []
+            | mergeSame (e, e') = List.filter (fn p => List.exists (fn p' => p' = p) e') e
 
           fun okLabel l = l >= 0 andalso l < nlabels
           fun what k = case k of 0 => "branch" | 1 => "jump" | 2 => "handler" | _ => "SWITCH's jump"
 
-          (* an edge to l of kind k (what), with a fact of register s on it
-             (s ~1: none) *)
-          fun arrive (l, k, s, fact) =
+          (* an edge to l of kind k (what), with a fact of the registers rs
+             on it *)
+          fun arrive (l, k, rs, fact) =
             if not (okLabel l) then breach ("a " ^ what k ^ " to L" ^ i2s l ^ ", which is no label")
             else if Array.sub (labelFn, l) = fi then
               (* back: to a loop head, setting what it set *)
@@ -368,19 +492,26 @@ struct
             else
               let
                 val out =
-                  if s < 0 orelse s >= nl1 then !c
-                  else let val a = copyCells (!c) in Array.update (a, s, cell (cRep (Array.sub (a, s)), fact)); a end
+                  case List.filter (fn r => r >= 0 andalso r < nl1 andalso cFact (Array.sub (!c, r)) <> fact) rs of
+                    [] => !c
+                  | rs =>
+                      let val a = copyCells (!c)
+                      in List.app (fn r => Array.update (a, r, cell (cRep (Array.sub (a, r)), fact))) rs; a end
               in
                 case Array.sub (pending, l) of
                   NONE =>
-                    (forwards := l :: !forwards;
-                     if out = !c then
-                       (if !shared then Array.update (pending, l, SOME (copyCells out, !depth))
-                        else (Array.update (pending, l, SOME (out, !depth)); shared := true))
-                     else Array.update (pending, l, SOME (out, !depth)))
-                | SOME (a, d) =>
+                    let
+                      val out = if out <> !c then out else if !shared then copyCells out else (shared := true; out)
+                      val v = if numbering andalso !sharedVals then copyCells (!vals) else (sharedVals := true; !vals)
+                    in
+                      forwards := l :: !forwards;
+                      Array.update (pending, l, SOME (out, v, !same, !depth))
+                    end
+                | SOME (a, v, e, d) =>
                     (if d <> !depth then breach ("L" ^ i2s l ^ " is reached with " ^ i2s d ^ " and with " ^ i2s (!depth) ^ " handlers") else ();
-                     if a = out then () else merge (a, out))
+                     if a = out then () else merge (a, out);
+                     if v = !vals then () else mergeVals (v, !vals);
+                     if null e then () else Array.update (pending, l, SOME (a, v, mergeSame (e, !same), d)))
               end
 
           fun widen a =
@@ -409,17 +540,21 @@ struct
                 (case (fall, Array.sub (pending, l)) of
                    (false, NONE) => reach := false
                  | (true, NONE) => ()
-                 | (false, SOME (a, d)) => (c := a; shared := false; depth := d; reach := true)
-                 | (true, SOME (a, d)) =>
+                 | (false, SOME (a, v, e, d)) =>
+                     (c := a; shared := false; vals := v; sharedVals := false; same := e; depth := d; reach := true)
+                 | (true, SOME (a, v, e, d)) =>
                      (if d <> !depth then breach ("L" ^ i2s l ^ " is reached with " ^ i2s d ^ " and with " ^ i2s (!depth) ^ " handlers") else ();
                       if a = !c then () else merge (a, !c);
-                      c := a; shared := false));
+                      if v = !vals then () else mergeVals (v, !vals);
+                      c := a; shared := false; vals := v; sharedVals := false; same := mergeSame (e, !same)));
                 Array.update (pending, l, NONE);
-                recent := [];
                 if !reach then
                   ((* the scratch holds nothing at a label *)
                    if scratch >= 0 andalso Array.sub (!c, scratch) <> cUnset then setCell (scratch, cUnset) else ();
-                   if loop orelse handler >= 0 then widen (mine ()) else ();
+                   if loop orelse handler >= 0
+                   then (widen (mine ());
+                         if numbering then (vals := freshAll (); sharedVals := false; same := []; globals := IntMap.empty) else ())
+                   else ();
                    if loop then (Array.update (heads, l, SOME (!c, !depth)); shared := true) else ();
                    if handler >= 0 then begins := handler else ())
                 else ()
@@ -462,20 +597,19 @@ struct
                 else if le (q, x) then down opc
                 else breach (operandName (opc, k) ^ ": register " ^ i2s r ^ " holds " ^ repName x ^ " where " ^ repName q ^ " is wanted")
               end
-          (* register d := the value of cell x *)
-          fun write (opc, d, x) =
+          (* register d := the value of cell x and number v *)
+          fun write (opc, d, x, v) =
             if not (okReg d) then ()
             else
               let val q = decl d val m = cRep x
               in
+                setVal (d, v);
                 if m = q orelse q = ANY orelse le (m, q) then setCell (d, x)
                 else if le (q, m) then (down opc; setCell (d, cell (q, cFact x)))
                 else (breach (opName opc ^ " writes " ^ repName m ^ " into register " ^ i2s d ^ ", which holds " ^ repName q);
                       setCell (d, cell (q, cFact x)))
               end
           fun factOf r = if r < 0 orelse r >= nl1 then 0 else cFact (Array.sub (!c, r))
-          fun tagOf r = let val f = factOf r in if f >= 1 andalso f < notBase then f - 1 else ~1 end
-          fun notTagOf r = let val f = factOf r in if f >= notBase andalso f < closBase then f - notBase else ~1 end
           fun closOf r = let val f = factOf r in if f >= closBase then f - closBase else ~1 end
           fun setFact (r, fact) = if r < 0 orelse r >= nl1 then () else setCell (r, cell (cRep (Array.sub (!c, r)), fact))
           fun stop () = reach := false
@@ -535,6 +669,18 @@ struct
             case rd of
               [] => ()
             | (k, v) :: rd => (need (opc, nth (ops, k), want (ops, v), k); reads (opc, ops, rd))
+          (* the number of what an instruction writes, v as made's: what is
+             said of it where a test of a tag may be made of it *)
+          fun numbered (opc, ops, v) : int =
+            case v of
+              R.Like k => valueIn (nth (ops, k))
+            | _ =>
+                if opc = R.CONTAG then define (TagOf (valueIn (nth (ops, 1))))
+                else if opc = R.INT then
+                  let val k = nth (ops, 1) in if k >= 0 andalso k < notBase - 1 then define (Small k) else fresh () end
+                else if opc = R.ENV then again (captured, nth (ops, 1))
+                else if opc = R.GLOBAL then again (globals, nth (ops, 1))
+                else fresh ()
           (* the writes, with a fact of a constructor made or a closure *)
           fun writes (opc, ops, info : opinfo, wr) =
             case wr of
@@ -545,7 +691,7 @@ struct
                   val y = if #tag info >= 0 then cell (cRep y, 1 + nth (ops, #tag info))
                           else if #closes info >= 0 then (case idx (nth (ops, #closes info)) of ~1 => y | i => cell (cRep y, closBase + i))
                           else y
-                in write (opc, nth (ops, k), y); writes (opc, ops, info, wr) end
+                in write (opc, nth (ops, k), y, numbered (opc, ops, v)); writes (opc, ops, info, wr) end
           (* the reads of the list, each holding the same, or what the
              callee's parameter of its place does *)
           fun readsSame (opc, q, rs, j) =
@@ -568,74 +714,97 @@ struct
             let
               val r = nth (ops, 1)
               val want = nth (ops, 2)
-              val t = tagOf r
-              val nt = notTagOf r
+              val fact = factOf r
             in
-              if t >= 0 andalso t <> want then
-                breach (opName opc ^ " of tag " ^ i2s want ^ " where a test says " ^ i2s t)
-              else if nt = want then
-                breach (opName opc ^ " of tag " ^ i2s want ^ " where a test says not " ^ i2s nt)
+              if fact < 0 then
+                breach (opName opc ^ " of tag " ^ i2s want ^ " where the ways here say "
+                        ^ String.concatWith " or " (List.map i2s (S.keys (setOf fact))))
+              else if saysTags fact andalso fact <> 1 + want then
+                breach (opName opc ^ " of tag " ^ i2s want ^ " where a test says " ^ i2s (fact - 1))
+              else if fact = notBase + want then
+                breach (opName opc ^ " of tag " ^ i2s want ^ " where a test says not " ^ i2s want)
               else ()
             end
 
-          (* What register d, which JUMPIF or JUMPIFNOT tests, compares,
-             where it is imm_eq of a and b, which the two instructions
-             before it made: of each, SOME (true, x), the tag of x
-             (CONTAG), where none of the three wrote x, or SOME (false,
-             k), the int k (INT) *)
-          fun compared d =
-            case !recent of
-              [(p, [pn, d', a, b]), i1 as (_, w1 :: _), i2 as (_, w2 :: _)] =>
-                if p <> R.PRIM orelse pn <> immEq orelse d' <> d orelse a = b
-                   orelse not ((w1 = a andalso w2 = b) orelse (w1 = b andalso w2 = a)) then NONE
-                else
-                  let
-                    val written = [a, b, d]
-                    fun untouched x = not (List.exists (fn w => w = x) written)
-                    fun by r =
-                      case if w1 = r then i1 else i2 of
-                        (opc, [_, y]) =>
-                          if opc = R.CONTAG andalso untouched y then SOME (true, y)
-                          else if opc = R.INT then SOME (false, y)
-                          else NONE
-                      | _ => NONE
-                  in SOME (by a, by b) end
-            | _ => NONE
+          (* the registers that hold the value v, or one of its tag *)
+          fun holding (v : int) : int list =
+            let
+              fun closed vs =
+                let
+                  fun new (a, b, acc) = if List.exists (fn w => w = a) acc andalso not (List.exists (fn w => w = b) acc) then b :: acc else acc
+                  val vs' = List.foldl (fn ((a, b), acc) => new (b, a, new (a, b, acc))) vs (!same)
+                in if List.length vs' = List.length vs then vs else closed vs' end
+              val vs = if null (!same) then [v] else closed [v]
+              val a = !vals
+              fun go r = if r < 0 then [] else if List.exists (fn w => w = Array.sub (a, r)) vs then r :: go (r - 1) else go (r - 1)
+            in go (nl1 - 1) end
+          (* those of the value in register s, or s alone where no other has
+             its tag *)
+          fun alike s = if null (!same) then [s] else holding (valueIn s)
+          (* what the facts of the registers rs, of values of one tag, say of
+             it: a tag, else a set, else nothing, or another than one of a
+             single register's *)
+          fun known [r] = factOf r
+            | known rs =
+                List.foldl (fn (r, f) =>
+                              let val g = factOf r
+                              in
+                                if g < 0 then (if f > 0 orelse f < 0 andalso #1 (setOf f) <= #1 (setOf g) then f else g)
+                                else if saysTags g then g else f
+                              end) 0 rs
+          fun learn (rs, fact) = List.app (fn r => if factOf r = fact then () else setFact (r, fact)) rs
+          (* a test of whether the tag of what the registers rs hold is t,
+             which goes to l where it is (jumps), or where it is not: a test a
+             fact answers leaves one way untaken *)
+          fun test (l, rs, t, jumps) =
+            let
+              val fact = known rs
+              val (there, here) = if jumps then (withTag (fact, t), without (fact, t)) else (without (fact, t), withTag (fact, t))
+            in
+              case there of SOME fact => arrive (l, 0, rs, fact) | NONE => ();
+              case here of SOME fact => learn (rs, fact) | NONE => stop ()
+            end
+          (* a test of whether the values x and y have one tag, likewise: the
+             tag of the one a fact says of the other; else what the facts say
+             of either holds of both where they are equal, and what a test
+             then says of one *)
+          fun testSame (l, x, y, jumps) =
+            let
+              val xs = holding x
+              val ys = holding y
+              val fx = known xs
+              val fy = known ys
+              fun equal () = same := (x, y) :: !same
+              val both =
+                if fx < 0 andalso fy < 0 then
+                  let val s = S.setInter (setOf fx, setOf fy) in if #1 s = 0 then NONE else SOME (oneOf s) end
+                else SOME (if fx < 0 then fx else if fy < 0 then fy else 0)
+              val changed = case both of SOME 0 => [] | _ => xs @ ys
+            in
+              if saysTags fy andalso fy > 0 then test (l, xs, fy - 1, jumps)
+              else if saysTags fx andalso fx > 0 then test (l, ys, fx - 1, jumps)
+              else
+                case (both, jumps) of
+                  (SOME fact, true) => let val e = !same in equal (); arrive (l, 0, changed, fact); same := e end
+                | (NONE, true) => ()
+                | (SOME fact, false) => (arrive (l, 0, [], 0); equal (); learn (changed, fact))
+                | (NONE, false) => (arrive (l, 0, [], 0); stop ())
+            end
 
           (* A test of a tag that is a comparison, as Lower makes of the
              `=` of tags that Simplify's functions of `=` begin with
-             (docs/ir.md, Equality), where one of its values is known --
-             a constructor such a function is inlined with: d compares
-             the tag of x with a small int k, or with the tag of one a
-             fact gives tag k. Then (x, k): d says whether x has tag k. *)
-          fun tagTest d =
-            let fun small k = k >= 0 andalso k < notBase - 1
-            in
-              case compared d of
-                SOME (SOME (true, x), SOME (false, k)) => if small k then SOME (x, k) else NONE
-              | SOME (SOME (false, k), SOME (true, x)) => if small k then SOME (x, k) else NONE
-              | SOME (SOME (true, x), SOME (true, y)) =>
-                  if x = y then NONE
-                  else if tagOf y >= 0 then SOME (x, tagOf y)
-                  else if tagOf x >= 0 then SOME (y, tagOf x)
-                  else NONE
-              | _ => NONE
-            end
-
-          (* The tags of x and y compared where no fact gives either: on
-             the way where they are equal, what a test then says of one's
-             tag holds of the other's, which the facts do not follow (a
-             function of `=` inlined takes the second value apart at the
-             tag it tested the first for). A negated fact of either -- one
-             that a meet kept from one way into a label (meetFact) -- is
-             dropped on that way, since it would call a FIELD of the second
-             that the test of the first guards a breach (tests/ir's
-             hs-nest-eq at -O3 since ir-and-optimization M3). *)
-          fun twins d =
-            case compared d of
-              SOME (SOME (true, x), SOME (true, y)) => if x = y then NONE else SOME (x, y)
+             (docs/ir.md, Equality): register d, which JUMPIF or JUMPIFNOT
+             tests, compares the tag of a value with a small int, or with
+             the tag of another *)
+          fun tagTest d : tagTest option =
+            case defOf (valueIn d) of
+              SOME (Equal (a, b)) =>
+                (case (defOf a, defOf b) of
+                   (SOME (TagOf x), SOME (Small k)) => SOME (TagIs (x, k))
+                 | (SOME (Small k), SOME (TagOf x)) => SOME (TagIs (x, k))
+                 | (SOME (TagOf x), SOME (TagOf y)) => if x = y then NONE else SOME (TagsEqual (x, y))
+                 | _ => NONE)
             | _ => NONE
-          fun forgetNot r = if notTagOf r >= 0 then setFact (r, 0) else ()
 
           (* ---- one instruction, by RegCodes' tables ---- *)
           fun instr (opc, ops) =
@@ -643,7 +812,7 @@ struct
             in
               if !dueOp = opc andalso opc = R.RESULT andalso !begins < 0 then
                 (ninstr := !ninstr + 1; dueOp := ~1;
-                 case ops of [d] => write (opc, d, cell (!dueRep, 0)) | _ => breach ("the operands of " ^ opName opc))
+                 case ops of [d] => write (opc, d, cell (!dueRep, 0), fresh ()) | _ => breach ("the operands of " ^ opName opc))
               else if !dueOp >= 0 orelse !begins >= 0 then instr' (opc, ops)
               else if #simple info then
                 (ninstr := !ninstr + 1;
@@ -652,10 +821,11 @@ struct
                  if #readsClosure info andalso not (isSome (Array.sub (readsClosure, fi)))
                  then Array.update (readsClosure, fi, SOME (opName opc)) else ();
                  writes (opc, ops, info, #wr info);
-                 if opc = R.DECON orelse opc = R.FIELD then untag (opc, ops) else ())
+                 if opc = R.DECON orelse opc = R.FIELD then untag (opc, ops)
+                 else if opc = R.SETGLOBAL then globals := IntMap.empty else ())
               (* the commonest of the others, by hand, as their tables say *)
               else if opc = R.JUMP then
-                (case ops of [l] => (ninstr := !ninstr + 1; arrive (l, 1, ~1, 0); stop ()) | _ => instr' (opc, ops))
+                (case ops of [l] => (ninstr := !ninstr + 1; arrive (l, 1, [], 0); stop ()) | _ => instr' (opc, ops))
               else if opc = R.RET then
                 (case ops of [s] => (ninstr := !ninstr + 1; need (opc, s, declaredResult, 0); leaving opc; stop ())
                            | _ => instr' (opc, ops))
@@ -665,29 +835,9 @@ struct
                      (ninstr := !ninstr + 1;
                       need (opc, s, RCON0, 0);
                       case tagTest s of
-                        NONE =>
-                          (case twins s of
-                             NONE => arrive (l, 0, ~1, 0)
-                           | SOME (x, y) =>
-                               (* the way where the tags are equal: on past
-                                  JUMPIFNOT, to l from JUMPIF *)
-                               if opc = R.JUMPIFNOT then (arrive (l, 0, ~1, 0); forgetNot x; forgetNot y)
-                               else
-                                 let val fx = factOf x val fy = factOf y
-                                 in forgetNot x; forgetNot y; arrive (l, 0, ~1, 0); setFact (x, fx); setFact (y, fy) end)
-                      | SOME (x, k) =>
-                          (* a test a fact answers: one way untaken, as of
-                             JUMPIFNOTTAG; the way where x has tag k, and
-                             the other, where it has another *)
-                          let val t' = tagOf x
-                          in
-                            if opc = R.JUMPIFNOT then
-                              (if t' >= 0 then (if t' = k then () else (arrive (l, 0, ~1, 0); stop ()))
-                               else (arrive (l, 0, x, notBase + k); setFact (x, 1 + k)))
-                            else
-                              (if t' >= 0 then (if t' = k then (arrive (l, 0, ~1, 0); stop ()) else ())
-                               else (arrive (l, 0, x, 1 + k); setFact (x, notBase + k)))
-                          end)
+                        NONE => arrive (l, 0, [], 0)
+                      | SOME (TagIs (x, k)) => test (l, holding x, k, opc = R.JUMPIF)
+                      | SOME (TagsEqual (x, y)) => testSame (l, x, y, opc = R.JUMPIF))
                  | _ => instr' (opc, ops))
               else if opc = R.PRIM then
                 (case ops of
@@ -696,7 +846,10 @@ struct
                         orelse Vector.sub (primImage, pn) then instr' (opc, ops)
                      else (ninstr := !ninstr + 1;
                            readsEach (opc, Vector.sub (primArgs, pn), rs, 0);
-                           write (opc, d, cell (Vector.sub (primRes, pn), 0)))
+                           write (opc, d, cell (Vector.sub (primRes, pn), 0),
+                                  case rs of
+                                    [a, b] => if pn = immEq then define (Equal (valueIn a, valueIn b)) else fresh ()
+                                  | _ => fresh ()))
                  | _ => instr' (opc, ops))
               else instr' (opc, ops)
             end
@@ -783,8 +936,9 @@ struct
                              if arityOf i <> (if opc = R.CLOSUREN then nth (ops, 2) else 1)
                              then breach ("a closure of f" ^ i2s (nth (ops, #closes info)) ^ ", of arity " ^ i2s (arityOf i)) else ())
               val () = if #known info < 0 then () else case idx (nth (ops, #known info)) of ~1 => () | i => Array.update (calledKnown, i, true)
-              (* the writes *)
+              (* the writes, a global's among them wherever code runs *)
               val () = writes (opc, ops, info, #wr info)
+              val () = if #flow info = R.Call orelse opc = R.SETGLOBAL orelse opc = R.PRIMPUSH then globals := IntMap.empty else ()
               val () = if #leavesFor info >= 0 then (dueOp := #leavesFor info; dueRep := want (ops, #leaves info); dueFrom := opc) else ()
               val () = if opc = R.DECON orelse opc = R.FIELD then untag (opc, ops) else ()
               val l = if #label info < 0 then ~1 else nth (ops, #label info)
@@ -796,7 +950,7 @@ struct
                       (if Array.sub (labelFn, l) >= 0 then breach ("a handler at L" ^ i2s l ^ ", before its PUSHHANDLER") else ();
                        Array.update (handlerOf, l, #begins info))
                     else ();
-                    arrive (l, 2, ~1, 0);
+                    arrive (l, 2, [], 0);
                     depth := !depth + 1)
                | R.Removes => if !depth = 0 then breach (opName opc ^ " with no handler") else depth := !depth - 1
                | R.Keeps => ());
@@ -805,12 +959,8 @@ struct
               | R.Call => ()
               | R.Branch =>
                   if opc = R.JUMPIFNOTTAG then
-                    (* a test a fact answers: one way untaken (by hand) *)
-                    let val s = nth (ops, 0) val t = nth (ops, 2) val t' = tagOf s
-                    in
-                      if t' >= 0 then (if t' = t then () else (arrive (l, 0, ~1, 0); stop ()))
-                      else (arrive (l, 0, s, notBase + t); setFact (s, 1 + t))
-                    end
+                    (* by hand *)
+                    test (l, alike (nth (ops, 0)), nth (ops, 2), false)
                   else if opc = R.FORCE then
                     (* FORCE goes on only where its value is a suspension,
                        a pointer, which ENTER then reads: where it holds an
@@ -818,9 +968,9 @@ struct
                        of the closure's slot -- it jumps (by hand; docs/ir.md,
                        Suspensions) *)
                     let val s = nth (ops, 1)
-                    in arrive (l, 0, ~1, 0); setCell (s, cell (RPTR, 0)) end
-                  else arrive (l, 0, ~1, 0)
-              | R.Jump => (arrive (l, 1, ~1, 0); stop ())
+                    in arrive (l, 0, [], 0); setCell (s, cell (RPTR, 0)) end
+                  else arrive (l, 0, [], 0)
+              | R.Jump => (arrive (l, 1, [], 0); stop ())
               | R.Return => (leaving opc; stop ())
               | R.TailCall =>
                   (leaving opc;
@@ -843,9 +993,9 @@ struct
                   if #table info < 0 then ()
                   else if opc = R.SWITCHINT orelse opc = R.SWITCHWORD then
                     (* a value's table (big-adts M9, F3): no tag is known of it *)
-                    (table := nth (ops, #table info); tableSubject := ~1; tableTag := 0; tableKnown := ~1)
+                    (table := nth (ops, #table info); tableSubject := ~1; tableTag := 0; tableFact := 0)
                   else (table := nth (ops, #table info); tableSubject := nth (ops, 0); tableTag := 0;
-                        tableKnown := tagOf (nth (ops, 0)))
+                        tableFact := known (alike (nth (ops, 0))))
             end
 
           (* code no way reaches still says which closures and known calls
@@ -869,23 +1019,26 @@ struct
                  (ninstr := !ninstr + 1;
                   if opc = R.JUMP then
                     (case ops of
-                       [l] => if !tableKnown < 0 orelse !tableKnown = !tableTag
-                              then arrive (l, 3, !tableSubject, 1 + !tableTag) else ()
+                       [l] => if !tableSubject < 0 then arrive (l, 3, [], 0)
+                              else if isSome (withTag (!tableFact, !tableTag)) then arrive (l, 3, alike (!tableSubject), 1 + !tableTag)
+                              else ()
                      | _ => breach "the operands of a SWITCH's JUMP")
                   else breach ("a SWITCH's table that has " ^ opName opc);
                   table := !table - 1;
                   tableTag := !tableTag + 1;
-                  (* a known tag within the table: past it is untaken;
-                     otherwise clear a negated tag fact on the default path,
-                     since an exhaustive SWITCH may route its fallback to an
-                     arm already ruled out by an outer test *)
-                  if !table = 0 then
-                    (if !tableKnown >= 0 andalso !tableKnown < !tableTag then stop ()
-                     else if !tableSubject >= 0 andalso notTagOf (!tableSubject) >= 0 then setFact (!tableSubject, 0)
-                     else ())
-                  else ())
-               else instr (opc, ops);
-               recent := (case !recent of i1 :: i2 :: _ => [(opc, ops), i1, i2] | r => (opc, ops) :: r))
+                  (* past the table is a tag past it: untaken, where the
+                     facts have none; otherwise clear a negated tag fact on
+                     the default path, since an exhaustive SWITCH may route
+                     its fallback to an arm already ruled out by an outer
+                     test *)
+                  if !table > 0 orelse !tableSubject < 0 then ()
+                  else if saysTags (!tableFact) then
+                    let
+                      val s = if !tableFact < 0 then setOf (!tableFact) else S.ofList [!tableFact - 1]
+                      val past = S.foldSet (fn (t, s) => if t < !tableTag then S.drop (s, t) else s) s s
+                    in if #1 past = 0 then stop () else learn (alike (!tableSubject), oneOf past) end
+                  else List.app (fn r => if saysNot (factOf r) then setFact (r, 0) else ()) (alike (!tableSubject)))
+               else instr (opc, ops))
 
           fun items ([], _) = ()
             | items (it :: rest, k) =
@@ -983,6 +1136,8 @@ struct
                   what the unit expects of the import says so too)
        catch      a handler's CATCH dropped
        switch     the first JUMP of a SWITCH's table dropped
+       branch     a JUMPIFNOTTAG made to jump to the block it goes on to,
+                  which takes the value apart
        env        ENV d e made ENV d (e + 7)
        pop        a POPHANDLER dropped
        image      a PRIMPUSH made a PRIM
@@ -1025,6 +1180,9 @@ struct
                     let fun go i = if i >= Vector.length rv - 1 then NONE else if Vector.sub (rv, i) = RPTR then SOME i else go (i + 1)
                     in go 0 end
                   val scratch = #nlocals f - 1
+                  fun takesApart (C.Op (opc, _) :: _) = opc = R.DECON orelse opc = R.FIELD
+                    | takesApart (C.Pos _ :: rest) = takesApart rest
+                    | takesApart _ = false
                   fun note what = did := what ^ " in " ^ #name f ^ " (f" ^ i2s (#id f) ^ ")"
                   fun go (prev, items) =
                     case items of
@@ -1068,6 +1226,14 @@ struct
                                              C.Ops (j, _) :: rest' => if j = R.JUMP then go (SOME it, rest') else go (SOME it, rest)
                                            | _ => go (SOME it, rest)))
                               else keep ()
+                          | ("branch", SOME (opc, [v, _, t])) =>
+                              (case rest of
+                                 C.Lab l :: block =>
+                                   if opc = R.JUMPIFNOTTAG andalso takesApart block andalso free andalso hit ()
+                                   then (note "a JUMPIFNOTTAG that jumps to where it goes on";
+                                         C.Ops (opc, [C.I v, C.L l, C.I t]) :: go (SOME it, rest))
+                                   else keep ()
+                               | _ => keep ())
                           | ("env", SOME (opc, [d, e])) =>
                               if opc = R.ENV andalso free andalso hit ()
                               then (note "ENV out of range"; C.Op (R.ENV, [d, e + 7]) :: go (SOME it, rest)) else keep ()

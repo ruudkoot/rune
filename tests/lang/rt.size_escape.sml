@@ -17,10 +17,13 @@ fun strings n =
   let val a = CharVector.tabulate (n, fn i => Char.chr (97 + i mod 26))
       val b = a ^ "!"
       val c = String.concat [a, "x", a]
+      val j = a ^ "x" ^ a            (* a chain, joined at once *)
+      val k = "<" ^ a ^ "x" ^ a
       val d = String.substring (c, n + 1, n)
       val g = CharVector.tabulate (n, fn i => if i = n - 1 then #"!" else Char.chr (97 + i mod 26))
   in say ("string " ^ i2s n ^ " sizes " ^ i2s (size a) ^ " " ^ i2s (size b) ^ " " ^ i2s (size c) ^ " " ^ i2s (size d)
           ^ " last " ^ str (String.sub (b, n)) ^ " tail " ^ String.extract (a, n - 3, NONE)
+          ^ " chain " ^ b2s (j = c) ^ " " ^ i2s (size k) ^ " " ^ b2s (String.extract (k, 1, NONE) = c)
           ^ " eq " ^ b2s (a = d) ^ " " ^ b2s (a = g) ^ " " ^ b2s (a = b)
           ^ " cmp " ^ (case String.compare (a, g) of LESS => "<" | EQUAL => "=" | GREATER => ">")
           ^ " " ^ b2s (a < b) ^ " " ^ b2s (g > a)

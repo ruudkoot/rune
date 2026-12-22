@@ -280,8 +280,11 @@ source      varint len, bytes   the hash of its source, by which the
                                 given (CompilerApi.readUnit, readMid)
 mode        varint len, bytes   how the source was read: ascii, unicode or
                                 unicode=latin1 (units.md, Source modes)
+offsets     varint n, n × varint   where in its source, and in the others
+                                their positions name, the functions copied
+                                into the units that name them begin
 magic       3 bytes   "RBI"
-version     varint    26 (UnitBasis.version)
+version     varint    30 (UnitBasis.version)
 probe       varint len, bytes   the probe of the compiler's hash
                                 (Pickle.probe): a basis made by a
                                 compiler whose hash gives other values
@@ -307,12 +310,25 @@ size        varint    the bytes of the static layer
                 flags, each functor's global and each overloading's
                 targets; then each functor's function's Mid and hash where
                 it is marked to be inlined, its functions copied into the
-                units that name them (each its global, its Mid and its
-                hash), the schemes of the globals those name that nothing
+                units that name them (each its global and its Mid) and the
+                hash of each, the schemes of the globals those name that nothing
                 else types, and the tables of its own names and type names.
                 A name of a kind is written as built in, the unit's own (a
                 number), or another unit's (its place in imports) ...
 ```
+
+Version 30 (ir-and-optimization M9) keeps the hashes of the functions copied
+into the units that name them after all of those functions, and the offsets of
+a function's positions from the first of them in each source, that first offset
+going before the basis with the hash of the source, in no identity: text put
+before such a function moves none of the basis's bytes, and where it moves
+lines, the function's hash alone. And there are more of them:
+the functions copied into the units that name them are those a library marks,
+those that only apply a primitive, and the small polymorphic ones that take a
+function or test equality (*A unit's basis* of [units.md](units.md), *The
+export basis*), and a body names an earlier unit's function where it has a
+copy of it. Version 29 (its M4) writes, beside a function's being known by
+name, what a call of it does.
 
 Version 23 (the build-system roadmap's M4) writes a reference's stamps that
 an earlier reference of the unit has as a byte 2 and that one's place among
@@ -350,7 +366,8 @@ written, and no reader needs it, so the header holds the hash.
 
 Version 17 (the build-system roadmap's M4) keeps of a body a later unit
 copies its Mid, a marked functor's parameter's open datatypes and one hash,
-the one the usages `inl` and `inlv` compare: what the copies take of the
+the one the usages `inl` and `inlv` compared (since version 30 a value's
+fingerprint in place of `inlv`): what the copies take of the
 globals the body names, and its lines, went only into that hash, and no
 reader kept them. So a basis written again from what loading it left is the
 same bytes (`UnitBasis.exportAgain`), which every unit compiled at lint level
@@ -810,6 +827,7 @@ raised as noted.
 | A character written (`TextIO.output1`, `BinIO.output1`; the ir-and-optimization roadmap's M10) | `file_write_char (h, c)` is `file_write` of one character, with no string made: into the same C buffer, `false` where the handle is invalid or the write fails (`file_error` and `file_errno` saying why), and stdout flushed first where `h` is 2. Appended last, it moved both fingerprints (stack `0x00c71456` to `0x00caa17d`, register `0x0068a47d` to `0x0047b3ca`) |
 | Words packed in bytes (`PackWord<N>Big` and `PackWord<N>Little`, and `PackReal` through them; ir-and-optimization M10) | `bytes_sub_word string_sub_word bytes_update_word` — `bytes_sub_word (a, i, form)` is element `i` of an array of bytes as a `Word64.word`, and `string_sub_word` the same of a string (a `Word8Vector`'s bytes): a form is the element's width `w` in bytes, 1 to 8, plus 16 where its most significant byte comes first, and the element is the bytes `w * i` to `w * i + w - 1`; `bytes_update_word (a, i, form, word)` stores the low `w` bytes of the word there; the three raise `Subscript` where `i` is negative or the array is shorter than `w * (i + 1)`, and another form is a bytecode error. Appended last, together, they moved both fingerprints once (stack `0x00caa17d` to `0x00e15a16`, register `0x0047b3ca` to `0x0078232c`) |
 | Vectors made in place (`Vector.tabulate`; ir-and-optimization M10) | `array_freeze` makes an array the vector of its elements where it lies, with no copy: the kind in its header rewritten beside the collector's bits, the two laid out alike. It is what `Vector.tabulate` makes of the array it has filled, which nothing else holds; the array is never used as an array again. Appended last, it moved both fingerprints (stack `0x00e15a16` to `0x00ecd2c0`, register `0x0078232c` to `0x00940a6b`) |
+| Strings joined at once (a chain of `^`; ir-and-optimization M6) | `string_concat3 string_concat4` are `string_concat` of three strings and of four, which Simplify makes of a chain of `^` ([ir.md](ir.md), `concat`): one string, where the chain made one for each `^`; `Size` as it raises it, for the whole. Appended last, they moved both fingerprints (stack `0x00ecd2c0` to `0x00de2469`, register `0x00940a6b` to `0x0030014c`) |
 | I/O and system | `print print_err flush_out input_line input_all exit command_args command_name` — `input_line` returns `string option`; `exit` terminates the process |
 | Files | `file_open file_close file_write file_flush file_read_line file_read_all file_error` — handles are ints: 0 stdin, 1 stdout, 2 stderr, others from `file_open (path, mode)` (mode 0 read, 1 write/truncate, 2 append, 3 read and write -- the file made where it is not there and kept where it is, a stream that a read after a write, or a write after a read, turns with a seek to where it is; returns `int option`). `file_write` returns `false` when the handle is invalid or the write fails, and flushes stdout before writing to handle 2; `file_flush` and `file_close` return `false` when the system's flush or close fails (the last of a buffer not written, as on a full device), `true` otherwise, a closed handle or none included; `file_read_line`/`file_read_all` behave like `input_line`/`input_all` (`NONE`/`""` for an invalid handle); `file_read_vec (h, n)` reads at most `n` bytes (`""` at end of file, `Size` for a negative `n`); `file_avail` is what a seekable file has left, `~1` for anything else; `file_error` and `file_errno` are the text and the number of the last failure, of these four and of `file_open`; `file_tell` and `file_seek` are `ftell` and `fseek` from the start (`~1` for a file without positions, a pipe or a terminal); `file_descriptor` is the descriptor of the system under a handle, which is what an `OS.IO.iodesc` holds and what `os_poll`, `os_desc_kind`, `posix_isatty` and `posix_ttyname` take |
 

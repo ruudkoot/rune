@@ -579,17 +579,17 @@ expects:
   the program ends.
 * **What a handler needs is kept at every call in its scope,** whether the
   callee raises or not. On the register VM it is kept there alone: a call
-  outside every handler of its function keeps what its return needs, and
-  one inside several what the innermost needs, with what the outer ones
-  need as far as the innermost may raise again (`runtime/register/live.c`,
-  `inner_handlers`). Until the ir-and-optimization roadmap's M8 every call
-  of a function kept what any handler of the function needed: at `-O2`,
-  which inlines the basis library's functions with their handlers into
-  their callers, a program that read a file in pieces held all it had
-  read, by a register that a handler popped long before had used for
-  another value; and the compiler as `-O2` compiles it held 468 MB live at
-  its most where it holds 387, and ran 4% more instructions, marking them.
-  Code that `lib/native` made keeps it so still (`NativeAlloc.liveness`).
+  outside every handler of its function keeps what its return needs, and one
+  inside several what the innermost needs, with what the outer ones need as
+  far as the innermost may raise again (`runtime/register/live.c`,
+  `inner_handlers`; of code that `lib/native` made, `NativeAlloc.innermost`).
+  Until the ir-and-optimization roadmap's M8 every call of a function kept
+  what any handler of the function needed: at `-O2`, which inlines the basis
+  library's functions with their handlers into their callers, a program that
+  read a file in pieces held all it had read, by a register that a handler
+  popped long before had used for another value; and the compiler as `-O2`
+  compiles it held 468 MB live at its most where it holds 387, and ran 4% more
+  instructions, marking them.
 * **A global is a root for the whole run** in a program without
   suspensions (all of SML's but lazy ML's). What is bound at the top level
   and used by a function is a global, whether or not anything will use it
@@ -1400,8 +1400,8 @@ The whole command line -- `--disasm`, `--trace`, `--stats`, `--count`,
 
 ## Native code made ahead of time
 
-`rune --native` writes beside a whole program's `.rbc` x86-64 code of its
-functions (`P.nat`, `lib/native`; [native.md](native.md)), and `runevm --native` runs it: an engine
+`rune --native` writes beside a whole program's `.rbc` machine code of its
+functions, x86-64's or AArch64's (`P.nat`, `lib/native`; [native.md](native.md)), and `runevm --native` runs it: an engine
 beside the interpreter and the JIT's two tiers, at tier 3, on the same
 runtime -- the heap, the collector, the value stack, the frames and their
 header, the handlers, the primitives -- so that everything on this page
@@ -1416,9 +1416,11 @@ for another (`runtime/register/README.md`, *Native code made ahead of
 time*, which says how it calls, returns, polls and is checked).
 
 `rune --native -o PROG`, where `PROG` is not a `P.rbc`, makes of the two an
-executable for Linux on x86-64 instead, the register VM linked into it with
+executable instead, the register VM linked into it with
 the program and its native code (`runtime/register/README.md`, *Native
-executables*). It runs as `runevm --native PROG.rbc` would, but for its
+executables*): for the machine and the system the compiler runs on, or for
+`--native=TARGET`, one of `x86_64-linux`, `x86_64-windows` and
+`aarch64-linux`. It runs as `runevm --native PROG.rbc` would, but for its
 command line: every argument is the program's, the VM's options come from
 the environment variable `RUNEVM_OPTIONS` and `CommandLine.name ()` from
 `RUNEVM_NAME` (else the command's name), and both are taken out of the environment the program sees.
@@ -1431,6 +1433,10 @@ source (`break queens.sml:5`) or at a function by its name and its number
 and show the runtime's C below it; `perf`, `addr2line` and `nm` name SML
 functions so too. A backtrace shows
 the innermost SML function alone, whose callers are in the VM's value stack.
+An executable for Windows has the same symbols and DWARF, which gdb and lldb
+read there too, and the unwind entries by which Windows itself, and a
+debugger of its own, walks from the runtime's C through SML code to `main`;
+it has no CodeView, so that Visual Studio names nothing in it.
 
 ## Owned pseudo-terminals
 

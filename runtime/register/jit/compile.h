@@ -11,6 +11,13 @@
 #include "masm.h"
 #include "register/regvm.h"
 
+/* the convention of the calls into C that code makes: Windows's or not */
+#if defined(_WIN32)
+#define JIT_WIN 1
+#else
+#define JIT_WIN 0
+#endif
+
 /* The context of a function being compiled. */
 typedef struct Jit {
     Masm m;

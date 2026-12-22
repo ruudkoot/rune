@@ -1,7 +1,8 @@
 # Native code
 
-`rune --native` makes x86-64 code of a whole program ahead of time, for
-Linux. With `-o P.rbc` the code goes into an image beside the program,
+`rune --native` makes machine code of a whole program ahead of time, for the
+machine it runs on or for the one that `--native=TARGET` names (*The
+targets*). With `-o P.rbc` the code goes into an image beside the program,
 `P.nat`, which `runevm --native P.rbc` runs; with `-o PROG`, any other name,
 the program, its code and the register VM go into an executable:
 
@@ -10,6 +11,7 @@ rune --native fib.sml -o fib          # an executable
 ./fib
 rune --native fib.sml -o fib.rbc      # fib.rbc and fib.nat
 runevm --native fib.rbc
+rune --native=x86_64-windows fib.sml -o fib.exe
 ```
 
 No assembler, linker or C compiler is run for either, and no file of one is
@@ -26,6 +28,23 @@ instruction at a time into the text of an assembler, and needed `as` and `cc`
 where it ran ([plans/codegen.md](plans/codegen.md)). The stack bytecode and
 `runevm-stack`, the portable interpreter, stay.
 
+## The targets
+
+| `TARGET` | What it makes | The runtime it links | Run by the tests |
+|---|---|---|---|
+| `x86_64-linux` | an ELF executable for Linux on x86-64 | `make native-runtime`, part of `make` there | here (`native/*`, `aot/*`, `exe/*`, `lang/native*`) |
+| `x86_64-windows` | a PE32+ executable for Windows on x86-64 | `make native-runtime-windows`, by mingw-w64 | on Windows (`windows/exe/*`, `make test-windows`) |
+| `aarch64-linux` | an ELF executable for Linux on AArch64 | `make native-runtime-aarch64`, by the machine's compiler or a cross one | under qemu or on such a machine (`aot-aarch64/*`, `exe-aarch64/*`, `make test-portability`) |
+
+Every target is to be had on every machine that runs `rune`: the code is the
+same whichever makes it. `--native` alone is the target of the machine the
+compiler runs on. An image (`P.nat`) is for the VM of its target, which
+refuses another's. What each target has of its own -- the calls into C, the
+object, the link, what a debugger and an unwinder are told -- is in
+`runtime/register/README.md`: *Native code made ahead of time*, *For AArch64*,
+and *Native executables*, *For Windows* and *For AArch64*. What follows holds
+of all three but where it names one.
+
 ## Another engine
 
 Native code is an engine of the register VM, beside its interpreter and its
@@ -40,10 +59,11 @@ it does under `runevm`.
   and a trace walk them as they walk any other. A value that lives across a
   call is in its slot there; no heap pointer is in a machine register across
   a call into C that may collect.
-* **Registers:** `r13` holds the VM, `r14` the frame, `rbp` the allocation
-  pointer. The rest are allocated in each function.
-* **Calls** between native functions pass up to six arguments in registers,
-  and results past the first too where every caller is native. Any other call
+* **Registers:** on x86-64 `r13` holds the VM, `r14` the frame, `rbp` the
+  allocation pointer; AArch64 has registers of its own for them. The rest are
+  allocated in each function.
+* **Calls** between native functions pass up to six arguments in registers
+  (eight on AArch64), and results past the first too where every caller is native. Any other call
   goes by the VM's protocol, through its table of calls. Calls and returns
   are jumps: SML code leaves nothing on the machine stack from one call to
   the next.
@@ -94,15 +114,17 @@ does it at the interpreter's speed.
 ## Executables
 
 An executable is position-independent, dynamically linked against the system's
-libc, libm, libgmp and libffi (those of them that are shared), hardened as the
-distributions' compilers harden theirs, and needs no file beside it.
+libraries -- on Linux libc, libm, libgmp and libffi, those of them that are
+shared; on Windows its own DLLs -- hardened as the distributions' compilers
+harden theirs, and needs no file beside it.
 
-* **The runtime it is linked with** is two files that `make native-runtime`
-  makes (part of `make` on Linux on x86-64) and `make install` installs:
+* **The runtime it is linked with** is two files that its target's make target
+  makes (*The targets*) and `make install` installs where they are built:
   `librunevm.a`, the register VM as an archive, and `native-link.txt`, the
   libraries it needs and what it imports of each. `rune` looks for them in
-  `build` beside its library; `--runtime DIR` names another directory, which
-  the wrapper of an installed `rune` does.
+  `build` beside its library, for a target other than `x86_64-linux` in the
+  directory of its name there; `--runtime DIR` names another directory than
+  `build`, which the wrapper of an installed `rune` does.
 * **The VM's options** come from the environment variable `RUNEVM_OPTIONS`,
   as `runevm` takes them on its command line (`--heap-size`, `--heap-limit`,
   `--stack-size`, `--gc`, `--stats`, `--gc-stress`, `--gc-log` and the rest),
@@ -117,8 +139,9 @@ distributions' compilers harden theirs, and needs no file beside it.
 ## Debug information
 
 An executable has a symbol for each function, `NAME#INDEX` (`List.go#13`: a
-name may repeat, an index does not), an entry of `.eh_frame` for each, and
-DWARF's line table and function names. So gdb and lldb stop at a line of an
+name may repeat, an index does not), what an unwinder wants (an entry of
+`.eh_frame` for each; on Windows one of `.pdata` for them all), and DWARF's
+line table and function names. So gdb and lldb stop at a line of an
 `.sml` and at a function's name, `perf` and `nm` name SML functions,
 `addr2line` gives lines, and a debugger, `perf --call-graph=dwarf` and
 libgcc's unwinder get from an SML function to the C below it. `strip -g` takes
@@ -132,11 +155,13 @@ Its limits:
 * **No variables** are described.
 * **Paths are relative** where the compiler was given relative ones, to the
   directory it ran in, which the DWARF names.
+* **On Windows** a debugger that reads CodeView alone (Visual Studio) sees the
+  unwind data and no names.
 
 ## The other front ends
 
-`rhc`, `rprolog`, `rscheme` and `rlisp` take `--native` and `--runtime` as
-`rune` does, with `-o`:
+`rhc`, `rprolog`, `rscheme` and `rlisp` take `--native`, `--native=TARGET` and
+`--runtime` as `rune` does, with `-o`:
 
 ```sh
 rhc --native Main.hs -o main
@@ -167,16 +192,17 @@ the compile that it would leave out.
 |---|---|---|
 | The hook | `lib/compiler/driver/midpipeline.sml` (`nativeHook`, `nativeWrite`) | gives the back end the `Low` and the register code of a whole program, and has it write once the program's file is written |
 | A program linked of units | `lib/compiler/driver/midnative.sml` | keeps the `Low` of the units compiled in the process, and gives it to the hook numbered as the link numbered their code: the front ends' above |
-| The back end | `lib/native/backend/` | `Low` to code: selection, a linear-scan register allocation and its checker, emission, the verifier, and the driver (`native.sml`) |
-| Its target level | `lib/native/` | the operations the code is made of (`NativeAsm`), the generated sequences and layout, the image (`NativeImage`) and the object an executable is linked of (`NativeObject`) |
-| The toolchain | `lib/x64`, `lib/binfmt`, `lib/link` | the encoder, ELF and DWARF, the linker |
+| The back end | `lib/native/backend/` | `Low` to code: selection, a linear-scan register allocation and its checker, emission, the verifier, and the driver (`native.sml`), one text for both machines over what each gives it (`machine_sig.sml`; `x64_machine.sml`, `a64_machine.sml`) |
+| Its target level | `lib/native/` | the operations the code is made of (`NativeAsm`, `NativeAsmA64`), the generated sequences and layout, the image (`NativeImage`) and the object an executable is linked of (`NativeObject`) |
+| The toolchain | `lib/x64`, `lib/aarch64`, `lib/binfmt`, `lib/link` | the encoders, ELF, PE and DWARF, the linkers (`ElfLink`, `PeLink`) |
 | The loader and the helpers | `runtime/register/jit/aot.c` | reads the image or finds the code linked in, fills its slots, and is what native code calls in C |
-| The executable's start | `runtime/main.c` (`RUNE_EMBEDDED`), `runtime/native/start.c`, `scripts/native-link.sh` | its `main`, its entry point, and the table of the runtime's imports |
+| The executable's start | `runtime/main.c` (`RUNE_EMBEDDED`), `runtime/native/start.c`, `scripts/native-link.sh`, `scripts/native-link-windows.sh` | its `main`, its entry point, and the table of the runtime's imports |
 
 ## Tests
 
-`make test-register-native` runs all but the nightly ones (the level campaign
-has every one, `make check` a part):
+`make test-register-native` runs all but the nightly ones and those of the
+other two targets (the level campaign has every one but Windows', `make check`
+a part):
 
 * **`tests/lang` against its expectations:** the ways `native`, of the native
   code that the suite's register compile makes beside each program's
@@ -209,6 +235,11 @@ has every one, `make check` a part):
 * **The other front ends:** the way `native` of the Haskell suites (`hs`,
   `hs2010`, `hs/ext`), and a native run beside the other engines' in the
   suites of `rprolog`, `rscheme` and `rlisp`.
+* **The other targets:** `windows/exe/*` (`make test-windows`) and
+  `aot-aarch64/*`, `exe-aarch64/*` and `native/exe/debug-aarch64/*` (`make
+  test-portability`) hold `tests/aot`, `tests/perf`, `tests/lang` and the
+  compiler to the same; `aot/@windows` makes and checks the code for Windows
+  without its runtime.
 * **The hosts:** the builds of the compiler by MLton and Poly/ML make the same
   images and executables as `bin/rune` (`cross/@native`).
 
@@ -221,12 +252,14 @@ allocation and the code made ([ir.md](ir.md)).
   field of the VM that native code reads (`runtime/native/native_offsets.h`,
   `runtime/register/jit/native_layout.h`) or to the macro-assembler
   (`runtime/register/jit/masm.c`), run `make templates`, which writes
-  `lib/native/native_sequences.sml`, its signature and
-  `lib/native/native_layout.sml` with `bin/runenative-templates`
+  `lib/native/native_sequences.sml`, `native_sequences_a64.sml`, their
+  signature and `native_layout.sml` with `bin/runenative-templates`
   (`runtime/register/jit/templates.c`: each operation of the macro-assembler
   run once against an assembler that prints SML). `make check-templates`
   refuses a stale file, and an image names the layout it was made for, which
   the loader compares.
+* **A machine** gives all that `lib/native/backend/machine_sig.sml` asks: an
+  operation one of them lacks is added there with both.
 * **A primitive done in line** (`lib/native/backend/select.sml`) gives what its
   C in `runtime/prims.c` gives, or goes to it; `tests/opt/prims.sml` has its
   edge cases, `tests/aot/fastpaths.sml` more.

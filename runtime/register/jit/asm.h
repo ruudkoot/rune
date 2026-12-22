@@ -132,6 +132,19 @@ static inline int as_keeps_f(int win, int f) { return win && f >= XMM6; }
    and no slow path of it is still to come (emit.c's calls, after the
    argument is stored). */
 
+/* The registers the results of a function past its first are given in
+   between functions of native code (lib/native, D29 B; NATIVE_MACHINE's
+   resultRegs), which the return barrier's stub keeps. */
+#define AS_NRESULTS 4
+static inline int as_result(int k) {
+#if JIT_TARGET == 2
+    return X1 + k;
+#else
+    static const uint8_t results[AS_NRESULTS] = { RDX, RCX, R8, R9 };
+    return results[k];
+#endif
+}
+
 void as_init(Asm *a);
 void as_free(Asm *a);
 void as_label_init(AsmLabel *l);
@@ -260,6 +273,11 @@ void as_count(Asm *a, uint64_t *counter);   /* *counter += 1; every register and
 #endif
 void as_push(Asm *a, int r);
 void as_pop(Asm *a, int r);
+/* The room Windows's convention gives a callee above its return address,
+   made (1) and given back (0) around a call of C between as_push and
+   as_pop; elsewhere the enter stub's frame has it. Nothing by the other
+   conventions. */
+void as_call_room(Asm *a, int win, int make);
 
 void as_fld(Asm *a, int f, int base, int32_t disp);         /* a double */
 void as_fst(Asm *a, int base, int32_t disp, int f);

@@ -590,6 +590,8 @@ examples/binfmt/*	binfmt
 tests/runner/binfmt*	binfmt
 lib/x64/*	x64
 tests/lib/x64/*	x64
+lib/aarch64/*	aarch64
+tests/lib/aarch64/*	aarch64
 lib/native/*	native
 tests/lib/native/*	native
 lib/link/*	link

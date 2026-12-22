@@ -54,9 +54,12 @@ struct
   (* the native back end's files and the libraries it reads that a front
      end's do not, for a test program of a front end's library that makes
      native code as rprolog, rscheme and rlisp do (MidNative) *)
-  val backendLibraries = List.concat (List.map (fn l => ["--library", l]) ["x64", "binfmt", "native", "link"])
-  val backendSources = List.map (fn f => "lib/native/backend/" ^ f ^ ".sml")
-                                ["target", "items", "select", "alloc", "emit", "verify", "native"]
+  val backendLibraries = List.concat (List.map (fn l => ["--library", l]) ["x64", "aarch64", "binfmt", "native", "link"])
+  val backendSources =
+    List.mapPartial (fn l => case String.tokens Char.isSpace l of
+                               [f] => if String.isSuffix ".sml" f then SOME ("lib/native/backend/" ^ f) else NONE
+                             | _ => NONE)
+                    (lines (read (fromRoot "lib/native/backend/backend.build")))
   (* a native executable (--native -o PROG) run with the heap's limit *)
   fun limited (heapLimit, exe) = ["env", "RUNEVM_OPTIONS=--heap-limit " ^ heapLimit, exe]
   (* the debug information of native executables (rune
@@ -71,6 +74,14 @@ struct
       judge = failLines}) : Run.command Test.tree
   fun exeDebug (name, src, memory) = Test.requires ["readelf", "nm", "addr2line", "llvm-dwarfdump"]
                                                    (exeJob (name, ["native-exe-debug", src], memory))
+  (* and of those for AArch64 (M21), read here by its binutils *)
+  fun exeDebugA64 (name, src, memory) =
+    (Test.requires ["readelf", "aarch64-binutils", "llvm-dwarfdump"]
+     o Test.needs ["bin/rune-native-check", "bin/rune", "bin/runevm", "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"])
+      (Test.it name {program = "/bin/sh",
+         args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-native-check native-exe-debug --aarch64 " ^ quote src],
+         env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 1800,
+         cap = 0, cpus = 1, memory = memory, pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)
   val exe =
     let
       fun named prefix src = (prefix ^ OS.Path.base (OS.Path.file src), src, 1000)
@@ -86,7 +97,11 @@ struct
             @ List.map (exeDebug o named "aot.") (glob ("tests/aot", ".sml"))
             @ List.map (exeDebug o named "lang.") faulted)),
          (Test.tag "campaign-only" o Test.tag "nightly") (Test.describe "debug"
-           (exeDebug ("@compiler", "rune.build", 3000) :: List.map (exeDebug o named "lang.") others)),
+            (exeDebug ("@compiler", "rune.build", 3000) :: List.map (exeDebug o named "lang.") others)),
+          (Test.tag "campaign-only" o Test.tag "nightly" o Test.tag "test-portability" o Test.tag "portability") (Test.describe "debug-aarch64"
+            (exeDebugA64 ("@compiler", "rune.build", 3000)
+             :: List.map (exeDebugA64 o named "example.") ["examples/hello.sml", "examples/nqueens.sml", "tests/opt/prims.sml"]
+             @ List.map (exeDebugA64 o named "aot.") (glob ("tests/aot", ".sml")))),
          Test.tag "check" (Test.describe "debuggers"
            (List.map (fn name => Test.requires [name] (exeJob (name, ["native-exe-debugger", name], 1000))) ["gdb", "lldb"])),
          (Test.tag "check" o Test.requires ["native-host", "readelf", "nm", "addr2line", "llvm-dwarfdump", "gdb"] o Test.needs exeMade)
@@ -94,11 +109,13 @@ struct
     end
   val capabilities =
     [{name = "native-host", probe = "test \"$(uname -s) $(uname -m)\" = 'Linux x86_64'",
-      hint = "rune --native makes code for Linux on x86-64"},
+      hint = "these tests run native code here: Linux on x86-64 (windows/exe and aot-aarch64 are the other targets)"},
      {name = "llvm-dwarfdump", probe = "command -v llvm-dwarfdump || { for d in /usr/bin/llvm-dwarfdump-*; do test ! -x \"$d\" || exit 0; done; exit 1; }",
       hint = "install LLVM tools for DWARF file, line and column checks"}]
     @ List.map (fn name => {name = name, probe = "command -v " ^ name,
                            hint = "install " ^ name ^ " for native debug checks"}) ["readelf", "nm", "addr2line", "gdb", "lldb"]
+    @ [{name = "aarch64-binutils", probe = "command -v aarch64-linux-gnu-nm && command -v aarch64-linux-gnu-addr2line",
+        hint = "install binutils-aarch64-linux-gnu to read AArch64's native executables"}]
     @ [{name = "llvm-readobj", probe = "command -v llvm-readobj",
         hint = "install LLVM tools to read a native executable's headers (rune --native -o PROG)"}]
   val tree = Test.describe "native"

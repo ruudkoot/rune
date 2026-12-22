@@ -52,6 +52,7 @@ struct
   val midRoundTrip = CompilerSettings.midRoundTrip (* --mid-roundtrip: check MidText against itself *)
   val target = CompilerSettings.target         (* --target=T: the bytecode made (Target) *)
   val native = CompilerSettings.native         (* --native: native code beside the program (lib/native) *)
+  val nativeTarget = CompilerSettings.nativeTarget (* --native=TARGET: for which machine *)
   val runtimeDir = CompilerSettings.runtimeDir (* --runtime: what a native executable is linked with *)
 
   val usage =
@@ -178,7 +179,10 @@ struct
     \                    optimisation levels): -O0 the fastest compile; -O1 the\n\
     \                    passes cheap for their gain; -O2 within 4 times -O1's\n\
     \                    compile time and 2 times its code; -O3 within 16 and 4\n\
-    \                    times; -O4 past -O3's budget, or experimental\n\
+    \                    times; -O4 past -O3's budget, or experimental\n" ^
+    "                    With --units -O1 goes without " ^ String.concatWith ", " (MidPipeline.droppedInUnits 1) ^ ", and -O2 and up\n" ^
+    "                    without " ^ String.concatWith ", " (List.filter (fn n => not (List.exists (fn m => m = n) (MidPipeline.droppedInUnits 1)))
+                                                                         (MidPipeline.droppedInUnits 2)) ^ " too (docs/units.md)\n\
     \  --passes=P,...    run these optional passes, whatever the level\n" ^
     MidOptions.help 20 ^
     "\
@@ -212,13 +216,17 @@ struct
     \                    Suspensions); the code is what it is without it elsewhere\n\
     \  --target=T        the bytecode to make: registers (runevm's, the default,\n\
     \                    from -O1) or stack (runevm-stack's)\n\
-    \  --native          also make x86-64 code of the program's functions, in a\n\
+    \  --native          also make native code of the program's functions, in a\n\
     \                    file beside it (P.nat for P.rbc), which runevm --native\n\
     \                    runs; of a whole program's register bytecode alone;\n\
-    \                    with -o PROG, not P.rbc, an executable for Linux on\n\
-    \                    x86-64 of both, linked with the register VM\n\
+    \                    with -o PROG, not P.rbc, an executable of both,\n\
+    \                    linked with the register VM\n\
+    \  --native=TARGET   the same for another machine than this one: TARGET is\n\
+    \                    x86_64-linux, x86_64-windows or aarch64-linux\n\
     \  --runtime DIR     the runtime such an executable is linked with\n\
-    \                    (librunevm.a, native-link.txt: make native-runtime);\n\
+    \                    (librunevm.a, native-link.txt: make native-runtime),\n\
+    \                    for another TARGET than x86_64-linux in DIR/TARGET\n\
+    \                    (make native-runtime-windows, native-runtime-aarch64);\n\
     \                    LIB/../build by default\n\
     \  --version         print the version and exit\n\
     \  --help            print this message\n"
@@ -402,6 +410,9 @@ struct
          | SOME ("--target", v) =>
              if v = "stack" orelse v = "registers" then (target := v; parse rest)
              else raise Usage "--target requires stack or registers"
+         | SOME ("--native", v) =>
+             if List.exists (fn t => t = v) CompilerSettings.nativeTargets then (native := true; nativeTarget := SOME v; parse rest)
+             else raise Usage ("--native=TARGET requires " ^ String.concatWith " or " CompilerSettings.nativeTargets ^ ", not " ^ v)
          | SOME ("--unicode", v) =>
              (case Source.modeNamed ("unicode=" ^ v) of
                 SOME m => (sourceMode := m; parse rest)

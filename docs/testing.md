@@ -113,7 +113,7 @@ compiler library then check what every pass makes as `--lint` does, and
 stop at the first breach, which is a bug of the compiler. That includes
 the check of the register code (`RegVerify`, at level 1; [ir.md](ir.md),
 *The register target*), whose own negative tests are
-`register/@regverify-*`: the eleven corruptions its switch
+`register/@regverify-*`: the twelve corruptions its switch
 `RUNE_REGVERIFY_INJECT` makes, each refused with its own message;
 `register/@call-index` holds tier 2 to testing `CALL`'s function index in a
 register it trusts; the link's check of the units' interfaces is held to its refusals by S80 of
@@ -633,10 +633,21 @@ The checks of native code are individual `native/*` cases
 (`tests/runner/nativechecks.sml`, `native.sml` and `nativefaults.sml`), with
 producer edges for the programs they inspect: the debug information of the
 executables of `rune --native -o PROG` is held by `native/exe/*`, whose
-DWARF, binutils, gdb and lldb requirements are recorded separately. What the
-reader of the stack bytecode refuses (`stack/@rbc-refusals`) and the program
-that runs every instruction of the stack set (`stack/@every-opcode`) are
-checks of the oracle `stack`. Stack, register, JIT and native stress
+DWARF, binutils, gdb and lldb requirements are recorded separately. Those for
+Windows (`--native=x86_64-windows`) are `windows/exe/*`
+(`tests/runner/windowschecks.sml`, in the tier `test-windows`): `tests/aot`,
+`tests/perf` and `tests/lang` against the VM here, the headers, Windows' own
+walk of the stack (`tests/windows/unwind.c`) and the compiler compiling
+itself. AArch64's code (`--native=aarch64-linux`) is `aot-aarch64/*` and
+`exe-aarch64/*` (`tests/runner/oracles.sml`, in the tier `test-portability`):
+images of `tests/aot`, `tests/perf` and `tests/lang` and executables, the
+compiler one of them, run under qemu, or by the machine where it is such a
+one (`.github/workflows/aarch64.yml`), against the VM; and
+`native/exe/debug-aarch64/*` reads their debug information by AArch64's
+binutils. What the reader of the stack bytecode refuses
+(`stack/@rbc-refusals`) and the program that runs every instruction of the
+stack set (`stack/@every-opcode`) are checks of the oracle `stack`. Stack,
+register, JIT and native stress
 and sanitizer runs use the language suite's way model; select them with
 `--tier test-stress`, `test-register-asan` or `test-register-native`. The Basis stress selections use the SML matrix controller.
 
@@ -4225,12 +4236,14 @@ E15's plan memo did, not by the fixity before it: S131 sees the program take
 the Basis Library's file a parse that failed before named, and `warm-plan` a
 fixity edit read one file where it should read those after it; random edits
 of `tests/incremental/fixity` with `--verify` see it too, 9 builds of 50.
-The 13 that survived E18:
+F15 and F16 take out of a value's fingerprint what a call of it does and the
+body a client copies (ir-and-optimization M4 and M9: `fact-effects`,
+`fact-body`, `fp-oracle`). The 13 that survived E18:
 
 | Mutant | What it drops | Issue | What became of it |
 |---|---|---:|---|
-| F1 | `valFacts`: `Translate.primAliases` | | Harmless to a compile: a value bound to a primitive is a function that applies it, so `Expand.primGlobals`, which the fingerprint also hashes, says the same. `F14` drops both, and `fact-primfunction` and `fact-primdirect` catch it; since M5, `fp-oracle`, which changes the fact alone |
-| F4 | `valFacts`: `Expand.primGlobals` | | `fact-primfunction`: the client reaches the function by a structure's other name, so that its usage is the structure, and no `inlv` says what the function is |
+| F1 | `valFacts`: `Translate.primAliases` | | Harmless to a compile: a value bound to a primitive is a function that applies it, so `Expand.primGlobals`, which the fingerprint also hashes, says the same. `F14` drops both, with the body of the function that applies the primitive, which a client copies (since ir-and-optimization M9), and `fact-primfunction` and `fact-primdirect` catch it; since M5, `fp-oracle`, which changes the fact alone |
+| F4 | `valFacts`: `Expand.primGlobals` | | `fact-primfunction`: the client reaches the function by a structure's other name, so that its usage is the structure; since ir-and-optimization M9 the hash of the function's body, which a client copies, says what it is too, and `fp-oracle` alone catches it |
 | F5 | `fpAnchored`: which value, the anchor | 8 | `fact-anchor`: a structure's other name made to reach another value of the type, which a remap by the old path would find wrongly |
 | F6 | `fpConinfo`: a constructor's tag | | Harmless to a compile: a constructor's scheme names its type, and the definition holds the constructors in order, which is what a tag is; since M5, `fp-oracle`, which changes the tag alone |
 | F9 | a definition: a type name's equality | 16 | `fact-eqname`: an abstract type, whose definition is nothing else |

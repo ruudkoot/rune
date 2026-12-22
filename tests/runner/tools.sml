@@ -1536,7 +1536,7 @@ struct
         exec {cmd = ["bin/rune", "--no-prelude"] @ flags @ ["-o", f (n ^ ".rbc"), "tests/ir/mid.sml"], dir = NONE, stdin = "",
               stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 300}
       val optional = "expand, shake, lift, mono, workers, simplify, reworkers, valfun, resimplify, refs, uncurry, trees, inline, "
-                     ^ "specialise, equality, once, fspec, noreturn, cse, results, gvn"
+                     ^ "specialise, equality, once, fspec, noreturn, cse, concat, results, gvn"
       val stages = "lex, select, parse, elaborate, translate, mid, midcanon, expand, shake, lift, mono, workers, simplify, "
                    ^ "reworkers, valfun, resimplify, refs, uncurry, lower, gvn, stack, registers, native, emit, all"
       val refused =
@@ -1715,6 +1715,7 @@ struct
            ("nojump", "a jump to no block b999999937"), ("pop", "a pop with no handler"),
            ("push", "a return with a handler pushed"), ("callk", "parameters given"), ("closure", "values, given"),
            ("env", "env 7 of a function that captures"), ("rep", "is ptr where what makes it is int"),
+           ("loop", "is no parameter of its head"),
            ("select", "which is a tuple of")]
     end
   (* the check that refuses a fault where it is not the stage's own: a
@@ -2612,8 +2613,9 @@ struct
     | "binfmt" => ["binary", "unicode", "digest"]
     | "binfmt/obj" => ["binary", "unicode", "digest", "compress", "pretty", "json", "binfmt"]
     | "x64" => ["binary"]
-    | "native" => ["binary", "unicode", "digest", "x64", "binfmt"]
-    | "link" => ["binary", "collections", "unicode", "digest", "binfmt"]
+    | "aarch64" => []
+    | "native" => ["binary", "unicode", "digest", "x64", "aarch64", "binfmt"]
+    | "link" => ["binary", "collections", "unicode", "digest", "aarch64", "binfmt"]
     | "gas" => ["binary", "collections", "unicode", "digest", "x64", "binfmt"]
     | "net" => ["net/addr", "collections"]
     | "net/sim" => ["net/addr", "net", "random"]
@@ -2651,7 +2653,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "binfmt/obj", "x64", "native", "link", "gas", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "graphviz", "finance", "logic", "graph", "dot", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html"]
+  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "binfmt/obj", "x64", "aarch64", "native", "link", "gas", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "graphviz", "finance", "logic", "graph", "dot", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which

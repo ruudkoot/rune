@@ -1,27 +1,30 @@
 (* The native back end's target level and its images
    (docs/plans/performance/ir-and-optimization.md, M13, D24 A, R32): the
-   neutral level over lib/x64 (NativeAsm), the runtime's sequences and the
+   neutral level over lib/x64 (NativeAsm) and over lib/aarch64
+   (NativeAsmA64, M21), the runtime's sequences over each and the
    register VM's layout generated from the JIT's macro-assembler
-   (NativeSequences, NativeLayout; `make templates`), the image the
-   register VM loads (NativeImage) and the object a native executable is
+   (NativeSequences, NativeSequencesA64, NativeLayout; `make templates`),
+   the image the register VM loads (NativeImage) and the object a native executable is
    linked of (NativeObject, M15, on lib/binfmt). The back end from Low is
    backend/backend.build, which rune.build and the builds of the other
    languages' compilers, friends, use after the compiler's files.
    The compiler links it: it builds with MLton and Poly/ML and assumes no
    more than a 31-bit int (R40, R41). *)
-requires binary x64 binfmt end
+requires binary x64 aarch64 binfmt end
 friends ../../rune.build ../../rhc.build ../../rprolog.build ../../rscheme.build ../../rlisp.build
         ../../tests/pl/abi/support_abi.build ../../tests/scm/abi/support_abi.build ../../tests/cl/abi/support_abi.build end
-exports (signature NATIVE_ASM, structure NativeAsm,
-         signature NATIVE_SEQUENCES, structure NativeSequences,
+exports (signature NATIVE_ASM, structure NativeAsm, structure NativeAsmA64,
+         signature NATIVE_SEQUENCES, structure NativeSequences, structure NativeSequencesA64,
          signature NATIVE_LAYOUT, structure NativeLayout,
          signature NATIVE_IMAGE, structure NativeImage,
          signature NATIVE_OBJECT, structure NativeObject)
 annotate "demand" in
   native_asm_sig.sml
   native_asm.sml
+  native_asm_a64.sml
   native_sequences_sig.sml
   native_sequences.sml
+  native_sequences_a64.sml
   native_layout.sml
   native_image_sig.sml
   native_image.sml

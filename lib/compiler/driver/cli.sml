@@ -258,6 +258,12 @@ struct
                        | Refused msg => Refused msg
                        | Other => Other))
              | NONE =>
+             case after ("--native=", arg) of
+               SOME t =>
+                 if List.exists (fn t' => t' = t) CompilerSettings.nativeTargets
+                 then (CompilerSettings.native := true; CompilerSettings.nativeTarget := SOME t; Handled rest)
+                 else Refused ("--native=TARGET requires " ^ String.concatWith " or " CompilerSettings.nativeTargets ^ ", not " ^ t)
+             | NONE =>
              case after ("--int-bits=", arg) of
                SOME s =>
                  if not (#allowIntBits cfg) then Other
@@ -280,9 +286,11 @@ struct
 
   fun nativeHelp (column : int) : string =
     MidOptions.helpOf (column,
-      [("--native", "with -o, make x86-64 code of the program too (docs/native.md): in P.nat beside P.rbc, for \
+      [("--native", "with -o, make this machine's code of the program too (docs/native.md): in P.nat beside P.rbc, for \
                     \runevm --native, or, where FILE is not P.rbc, an executable"),
-       ("--runtime DIR", "link an executable with the runtime in DIR (librunevm.a, native-link.txt)")])
+       ("--native=TARGET", "the same for the machine TARGET names: " ^ String.concatWith ", " CompilerSettings.nativeTargets),
+       ("--runtime DIR", "link an executable with the runtime in DIR (librunevm.a, native-link.txt), or, for another \
+                         \target than x86_64-linux, in its directory of the target's name")])
 end
 
 signature STORE_CLI =
