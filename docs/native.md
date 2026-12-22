@@ -26,6 +26,37 @@ options from the environment as a program of `runeopt` does
 (`runtime/register/README.md`, *Native executables*, which says what debug
 information it carries too).
 
+## The other front ends
+
+`rhc`, `rprolog`, `rscheme` and `rlisp` take `--native` and `--runtime` as
+`rune` does, with `-o`:
+
+```sh
+rhc --native Main.hs -o main
+rprolog --native prog.pl -g main -o prog
+rscheme --native prog.scm -o prog
+rlisp --native prog.lisp -o prog
+```
+
+A function the back end does not take is the JIT's, as in a program of
+`rune`'s; which those are differs:
+
+* **`rhc`** compiles a program with what it uses of the libraries whole, so
+  every function goes to the back end, which leaves the ones that make, force
+  or update a suspension: it has no code for those.
+* **`rprolog`, `rscheme` and `rlisp`** compile a program to a unit, which is
+  linked with units kept as bytecode, so the unit's functions are native code
+  and the others' are the JIT's: their runtime in SML, and the Common Lisp
+  library. The Prolog and the Scheme libraries a program uses are of its unit.
+  A Prolog program compiled with `--standalone`, which has no runtime of SML,
+  is native code whole.
+
+The link memo of their stores is not used with `--native`: the code is made of
+the compile that it would leave out (`MidNative`,
+`lib/compiler/driver/midnative.sml`).
+
+## The stack VM's translator
+
 The runtime directory's `foreign-libs` metadata supplies the archive's foreign
 link dependencies. A flag beginning `@RUNTIME@/` resolves inside that directory
 before shell quoting, so an installed static `libffi.a` follows a relocated

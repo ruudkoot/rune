@@ -19,7 +19,7 @@ struct
 
   (* Valid stage names for `--dump-after=STAGE`. *)
   val stages : string list =
-    ["wam", "wamtmid"] @ MidPipeline.stageNames MidPipeline.standardPasses
+    ["wam", "wamtmid"] @ MidPipeline.stageNames MidPipeline.standardPasses @ ["native"]
 
   type options = {
     files : string list,
@@ -123,7 +123,9 @@ struct
     \  -O0 to -O4               Mid optimization level (default: -O1; docs/ir.md)\n" ^
     MidOptions.help 27 ^
     "\
-    \  --target=registers|stack target VM bytecode (default: registers)\n\
+    \  --target=registers|stack target VM bytecode (default: registers)\n" ^
+    BackendCli.nativeHelp 27 ^
+    "\
     \\n\
     \Libraries, support layer & separate compilation store:\n\
     \  --share DIR              directory containing Prolog stdlib (iso/, ext/)\n\
@@ -501,6 +503,7 @@ struct
                      if String.isPrefix "-" arg then raise Usage ("unknown option: " ^ arg)
                      else (files := !files @ [arg]; go rest))
       val () = go args
+      val () = Option.app (fn why => raise Usage why) (BackendCli.nativeUsage (!output))
       val stSnap = StoreCli.snapshotOpts storeOpts
     in
       {files = !files,

@@ -1,8 +1,9 @@
 (* End-to-end ABI, Mid lowering, and frozen SML support-layer tests for
    `WamToMid` and `SupportAbi` (docs/plans/language/prolog.md, M8, M9b, M18). *)
-libraries collections unicode digest io test/unit end
+libraries collections unicode digest io binary x64 binfmt native link test/unit end
 ../../../lib/compiler/config.sml
 use ../../../lib/compiler/mid_lang.build
+use ../../../lib/native/backend/backend.build
 use ../../../lib/language/prolog/wam/wam.build
 use ../../../lib/language/prolog/lower/lower.build
 files

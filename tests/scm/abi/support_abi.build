@@ -1,9 +1,10 @@
 (* End-to-end ABI, Mid lowering, and frozen SML support-layer tests for
    `ScmVal` (`D20`), `Proc0..4/ProcN/CaseLam` (`D22`), `errFlag` (`D19`), CPS
    `call/cc`/`dynamic-wind`, and `ScmSupportAbi` (docs/plans/language/scheme.md, M7). *)
-libraries collections binary unicode digest rational math random test/unit end
+libraries collections binary unicode digest rational math random x64 binfmt native link test/unit end
 ../../../lib/compiler/config.sml
 use ../../../lib/compiler/mid_lang.build
+use ../../../lib/native/backend/backend.build
 use ../../../lib/language/scheme/runtime/runtime.build
 ../../../lib/language/scheme/lower/support_abi_sig.sml
 ../../../lib/language/scheme/lower/support_abi.sml

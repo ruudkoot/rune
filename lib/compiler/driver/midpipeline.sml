@@ -265,7 +265,9 @@ struct
      native code, which nativeWrite writes beside the program's file once
      that is written. They are the back end's, built with the driver
      (rune.build, lib/native/backend/native.sml, which sets them) and not
-     with the compiler library; elsewhere they do nothing. *)
+     with the compiler library; elsewhere they do nothing. A program linked
+     of units comes to the hook from MidNative, with the Low of the units
+     compiled in this process alone. *)
   val nativeHook : (Low.program * Code.program -> unit) ref = ref (fn _ => ())
   val () = CompilerState.cellRoot ("MidPipeline.nativeHook", nativeHook)
   val nativeWrite : (string -> unit) ref = ref (fn _ => ())

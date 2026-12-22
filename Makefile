@@ -949,7 +949,7 @@ bin/rhc.layer: bin/rhc.rbc bin/runevm $(RHC_SHARE)
 	bin/runevm bin/rhc.rbc --prune-store $@
 	touch $@
 bin/rhc: bin/rhc.rbc bin/rhc.layer bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nif [ -d "$$d/rhc.layer" ]; then exec "$$d/runevm" "$$d/rhc.rbc" --share "$$d/../share/rhc" --snapshot "$$d/rhc.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rhc.rbc" --share "$$d/../share/rhc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nif [ -d "$$d/rhc.layer" ]; then exec "$$d/runevm" "$$d/rhc.rbc" --share "$$d/../share/rhc" --runtime "$$d/../build" --snapshot "$$d/rhc.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rhc.rbc" --share "$$d/../share/rhc" --runtime "$$d/../build" "$$@"\n' > $@
 	chmod +x $@
 check-tools: bin/rhc
 
@@ -984,7 +984,7 @@ bin/rprolog.layer: bin/rprolog.rbc bin/rprolog.support.layer/.done bin/runevm $(
 	bin/runevm --heap-limit 536870912 bin/rprolog.rbc --prune-store $@
 	touch $@
 bin/rprolog: bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.layer bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nif [ -d "$$d/rprolog.layer" ] && [ -d "$$d/rprolog.support.layer" ]; then exec "$$d/runevm" "$$d/rprolog.rbc" --share "$$d/../share/rprolog" --support "$$d/rprolog.support.layer" --snapshot "$$d/rprolog.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rprolog.rbc" --share "$$d/../share/rprolog" --support "$$d/rprolog.support.layer" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nif [ -d "$$d/rprolog.layer" ] && [ -d "$$d/rprolog.support.layer" ]; then exec "$$d/runevm" "$$d/rprolog.rbc" --share "$$d/../share/rprolog" --runtime "$$d/../build" --support "$$d/rprolog.support.layer" --snapshot "$$d/rprolog.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rprolog.rbc" --share "$$d/../share/rprolog" --runtime "$$d/../build" --support "$$d/rprolog.support.layer" "$$@"\n' > $@
 	chmod +x $@
 check-tools: bin/rprolog
 
@@ -1034,7 +1034,7 @@ bin/rscheme.layer/.done: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rsc
 	bin/runevm --heap-limit 536870912 bin/rscheme.rbc --prune-store bin/rscheme.layer
 	touch $@
 bin/rscheme: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.layer/.done bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rscheme" --support "$$d/rscheme.support.layer" --eval-support "$$d/rscheme.eval.layer" "$$@"\nif [ -d "$$d/rscheme.layer" ]; then set -- --snapshot "$$d/rscheme.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rscheme.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rscheme" --runtime "$$d/../build" --support "$$d/rscheme.support.layer" --eval-support "$$d/rscheme.eval.layer" "$$@"\nif [ -d "$$d/rscheme.layer" ]; then set -- --snapshot "$$d/rscheme.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rscheme.rbc" "$$@"\n' > $@
 	chmod +x $@
 check-tools: bin/rscheme
 
@@ -1089,7 +1089,7 @@ bin/rlisp.layer/.done: bin/rlisp.rbc bin/rlisp.support.layer/.done bin/rlisp.eva
 	bin/runevm --heap-limit 536870912 bin/rlisp.rbc --prune-store bin/rlisp.layer
 	touch $@
 bin/rlisp: bin/rlisp.rbc bin/rlisp.support.layer/.done bin/rlisp.eval.layer/.done bin/rlisp.stdlib.layer/.done bin/rlisp.layer/.done bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rlisp" --support "$$d/rlisp.support.layer" "$$@"\nif [ -d "$$d/rlisp.eval.layer" ]; then set -- --eval-support "$$d/rlisp.eval.layer" "$$@"; fi\nif [ -d "$$d/rlisp.stdlib.layer" ]; then set -- --stdlib "$$d/rlisp.stdlib.layer" "$$@"; fi\nif [ -d "$$d/rlisp.layer" ]; then set -- --snapshot "$$d/rlisp.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rlisp.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rlisp" --runtime "$$d/../build" --support "$$d/rlisp.support.layer" "$$@"\nif [ -d "$$d/rlisp.eval.layer" ]; then set -- --eval-support "$$d/rlisp.eval.layer" "$$@"; fi\nif [ -d "$$d/rlisp.stdlib.layer" ]; then set -- --stdlib "$$d/rlisp.stdlib.layer" "$$@"; fi\nif [ -d "$$d/rlisp.layer" ]; then set -- --snapshot "$$d/rlisp.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rlisp.rbc" "$$@"\n' > $@
 	chmod +x $@
 check-tools: bin/rlisp
 

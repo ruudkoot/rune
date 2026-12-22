@@ -46,6 +46,16 @@ sig
 
   (* `step cfg args` tries to consume a shared back-end option from the head of `args`. *)
   val step : config -> string list -> step_result
+
+  (* `nativeUsage output` is what is wrong with `--native`, where it was
+     given, on a command line whose `-o` names `output`: it makes code of a
+     program's register bytecode, so it wants one to write. `NONE` where
+     nothing is wrong. *)
+  val nativeUsage : string option -> string option
+
+  (* `nativeHelp column` is the usage text of `--native` and `--runtime`,
+     each option's text from `column` on (`MidOptions.help`). *)
+  val nativeHelp : int -> string
 end
 
 (* Implements: BACKEND_CLI *)
@@ -154,6 +164,11 @@ struct
         | "--lint" => (Pass.lintGiven := SOME 2; Handled rest)
         | "--pass-stats" => (Pass.stats := true; Handled rest)
         | "--pass-stats=count" => (Pass.stats := true; Pass.counting := true; Handled rest)
+        | "--native" => (CompilerSettings.native := true; Handled rest)
+        | "--runtime" =>
+            (case rest of
+               d :: rest' => (CompilerSettings.runtimeDir := SOME d; Handled rest')
+             | [] => Refused "--runtime takes a directory")
         | "--check-casts" =>
             if #allowCheckCasts cfg then (Lower.checkCasts := true; Handled rest)
             else Other
@@ -255,6 +270,19 @@ struct
                MidOptions.Set => Handled rest
              | MidOptions.Refused why => Refused why
              | MidOptions.Other => Other)
+
+  fun nativeUsage (output : string option) : string option =
+    if not (!CompilerSettings.native) then NONE
+    else if !CompilerSettings.target <> "registers" then
+      SOME "--native makes native code of register bytecode: not with --target=stack"
+    else if not (Option.isSome output) then SOME "--native compiles: give -o FILE"
+    else NONE
+
+  fun nativeHelp (column : int) : string =
+    MidOptions.helpOf (column,
+      [("--native", "with -o, make x86-64 code of the program too (docs/native.md): in P.nat beside P.rbc, for \
+                    \runevm --native, or, where FILE is not P.rbc, an executable"),
+       ("--runtime DIR", "link an executable with the runtime in DIR (librunevm.a, native-link.txt)")])
 end
 
 signature STORE_CLI =
@@ -323,7 +351,8 @@ sig
   (* `filterDeltaEvalUnits (supportUnits, rawEvalUnits)` filters out eval units already present in `supportUnits`. *)
   val filterDeltaEvalUnits : Link.unitCode list * Link.unitCode list -> Link.unitCode list
 
-  (* `memoFits {whole}` reports whether whole-program link memoization is valid under current compiler flags. *)
+  (* `memoFits {whole}` reports whether whole-program link memoization is valid under current compiler flags:
+     not with `--native`, whose code is made of the compile a memo leaves out. *)
   val memoFits : {whole : bool} -> bool
 
   (* `isUnexpectedMiss why` reports whether store miss reason `why` indicates corruption rather than absence. *)
@@ -497,6 +526,7 @@ struct
 
   fun memoFits {whole : bool} : bool =
     not whole
+    andalso not (!CompilerSettings.native)
     andalso null (!Pass.dumpAfter)
     andalso not (!Pass.stats)
     andalso not (Option.isSome (!Pass.fuel))

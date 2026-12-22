@@ -3887,6 +3887,7 @@ struct
         produce = produce,
         onMismatch = fn () => Error "--verify-store: linked bytecode differs from store entry",
         say = sayLink
-      }
+      };
+      MidNative.write (out, Error)
     end
 end

@@ -79,6 +79,14 @@ struct
     | command ["native-basis-stress", "stack"] = SOME (NativeChecks.protect "basis-stress" (fn () => stressBasis false))
     | command ["native-basis-stress", "native"] = SOME (NativeChecks.protect "basis-native-stress" (fn () => stressBasis true))
     | command args = NativeChecks.command args
+  (* the native back end's files and the libraries it reads that a front
+     end's do not, for a test program of a front end's library that makes
+     native code as rprolog, rscheme and rlisp do (MidNative) *)
+  val backendLibraries = List.concat (List.map (fn l => ["--library", l]) ["x64", "binfmt", "native", "link"])
+  val backendSources = List.map (fn f => "lib/native/backend/" ^ f ^ ".sml")
+                                ["target", "items", "select", "alloc", "emit", "verify", "native"]
+  (* a native executable (--native -o PROG) run with the heap's limit *)
+  fun limited (heapLimit, exe) = ["env", "RUNEVM_OPTIONS=--heap-limit " ^ heapLimit, exe]
   val components = ["component:opt-native"]
   val producers = ["compile/stack-done", "basis-compile/stack-done"]
   val disassembly =

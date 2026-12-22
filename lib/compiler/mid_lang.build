@@ -3,6 +3,7 @@
 use mid.build
 files
   backend/rlb1.sml
+  driver/midnative.sml
   driver/midsupport.sml
   driver/midbuilder.sml
   driver/sectionedstore.sml

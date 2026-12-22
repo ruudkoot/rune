@@ -464,6 +464,163 @@ library terminal lib/terminal
   unit terminal:line_edit.sml lib/terminal/line_edit.sml ascii demand host=no
   unit terminal:session.sml lib/terminal/session.sml ascii demand host=no
 end
+library digest lib/digest
+  form header
+  export functor HkdfFn
+  export functor HmacFn
+  export functor Pbkdf2Fn
+  export signature BLAKE2
+  export signature CONSTANT_TIME
+  export signature DIGEST
+  export signature HKDF
+  export signature HMAC
+  export signature PBKDF2
+  export signature XOF
+  export structure Blake2b
+  export structure Blake2b256
+  export structure Blake2b512
+  export structure Blake2s
+  export structure Blake2s256
+  export structure ConstantTime
+  export structure HkdfSha256
+  export structure HkdfSha384
+  export structure HkdfSha512
+  export structure HmacMd5
+  export structure HmacSha1
+  export structure HmacSha224
+  export structure HmacSha256
+  export structure HmacSha384
+  export structure HmacSha3_256
+  export structure HmacSha3_512
+  export structure HmacSha512
+  export structure Md5
+  export structure Pbkdf2Sha1
+  export structure Pbkdf2Sha256
+  export structure Pbkdf2Sha384
+  export structure Pbkdf2Sha512
+  export structure Sha1
+  export structure Sha224
+  export structure Sha256
+  export structure Sha384
+  export structure Sha3_224
+  export structure Sha3_256
+  export structure Sha3_384
+  export structure Sha3_512
+  export structure Sha512
+  export structure Shake128
+  export structure Shake256
+  unit digest:digest_util.sml lib/digest/digest_util.sml ascii demand
+  unit digest:digest_sig.sml lib/digest/digest_sig.sml ascii demand
+  unit digest:xof_sig.sml lib/digest/xof_sig.sml ascii demand
+  unit digest:blake2_sig.sml lib/digest/blake2_sig.sml ascii demand
+  unit digest:constant_time_sig.sml lib/digest/constant_time_sig.sml ascii demand
+  unit digest:constant_time.sml lib/digest/constant_time.sml ascii demand
+  unit digest:sha1.sml lib/digest/sha1.sml ascii demand
+  unit digest:sha256.sml lib/digest/sha256.sml ascii demand
+  unit digest:sha512.sml lib/digest/sha512.sml ascii demand
+  unit digest:sha3.sml lib/digest/sha3.sml ascii demand
+  unit digest:blake2.sml lib/digest/blake2.sml ascii demand
+  unit digest:md5.sml lib/digest/md5.sml ascii demand
+  unit digest:hmac_sig.sml lib/digest/hmac_sig.sml ascii demand
+  unit digest:hmac_fn.sml lib/digest/hmac_fn.sml ascii demand
+  unit digest:pbkdf2_sig.sml lib/digest/pbkdf2_sig.sml ascii demand
+  unit digest:pbkdf2_fn.sml lib/digest/pbkdf2_fn.sml ascii demand
+  unit digest:hkdf_sig.sml lib/digest/hkdf_sig.sml ascii demand
+  unit digest:hkdf_fn.sml lib/digest/hkdf_fn.sml ascii demand
+end
+library x64 lib/x64
+  form header
+  requires binary
+  export signature X64
+  export signature X64_BUFFER
+  export structure X64
+  export structure X64Buffer
+  unit x64:x64_sig.sml lib/x64/x64_sig.sml ascii demand
+  unit x64:x64.sml lib/x64/x64.sml ascii demand
+  unit x64:x64_buffer_sig.sml lib/x64/x64_buffer_sig.sml ascii demand
+  unit x64:x64_buffer.sml lib/x64/x64_buffer.sml ascii demand
+end
+library binfmt lib/binfmt
+  form header
+  requires binary
+  requires unicode
+  requires digest
+  export signature BINFMT_AR
+  export signature BINFMT_ARCH
+  export signature BINFMT_DWARF
+  export signature BINFMT_ELF
+  export signature BINFMT_ERROR
+  export signature BINFMT_LIMITS
+  export signature BINFMT_MACHO
+  export signature BINFMT_PE
+  export structure BinfmtAr
+  export structure BinfmtArch
+  export structure BinfmtDwarf
+  export structure BinfmtElf
+  export structure BinfmtError
+  export structure BinfmtLimits
+  export structure BinfmtMacho
+  export structure BinfmtPe
+  unit binfmt:binfmt_error_sig.sml lib/binfmt/binfmt_error_sig.sml ascii demand
+  unit binfmt:binfmt_error.sml lib/binfmt/binfmt_error.sml ascii demand
+  unit binfmt:binfmt_limits_sig.sml lib/binfmt/binfmt_limits_sig.sml ascii demand
+  unit binfmt:binfmt_limits.sml lib/binfmt/binfmt_limits.sml ascii demand
+  unit binfmt:binfmt_arch_sig.sml lib/binfmt/binfmt_arch_sig.sml ascii demand
+  unit binfmt:binfmt_arch.sml lib/binfmt/binfmt_arch.sml ascii demand
+  unit binfmt:binfmt_elf_sig.sml lib/binfmt/binfmt_elf_sig.sml ascii demand
+  unit binfmt:binfmt_elf.sml lib/binfmt/binfmt_elf.sml ascii demand
+  unit binfmt:binfmt_pe_sig.sml lib/binfmt/binfmt_pe_sig.sml ascii demand
+  unit binfmt:binfmt_pe.sml lib/binfmt/binfmt_pe.sml ascii demand
+  unit binfmt:binfmt_macho_sig.sml lib/binfmt/binfmt_macho_sig.sml ascii demand
+  unit binfmt:binfmt_macho.sml lib/binfmt/binfmt_macho.sml ascii demand
+  unit binfmt:binfmt_ar_sig.sml lib/binfmt/binfmt_ar_sig.sml ascii demand
+  unit binfmt:binfmt_ar.sml lib/binfmt/binfmt_ar.sml ascii demand
+  unit binfmt:binfmt_dwarf_sig.sml lib/binfmt/binfmt_dwarf_sig.sml ascii demand
+  unit binfmt:binfmt_dwarf.sml lib/binfmt/binfmt_dwarf.sml ascii demand
+end
+library native lib/native
+  form header
+  requires binary
+  requires x64
+  requires binfmt
+  export signature NATIVE_ASM
+  export signature NATIVE_IMAGE
+  export signature NATIVE_LAYOUT
+  export signature NATIVE_OBJECT
+  export signature NATIVE_SEQUENCES
+  export structure NativeAsm
+  export structure NativeImage
+  export structure NativeLayout
+  export structure NativeObject
+  export structure NativeSequences
+  friend ../../rhc.build
+  friend ../../rlisp.build
+  friend ../../rprolog.build
+  friend ../../rscheme.build
+  friend ../../rune.build
+  friend ../../tests/cl/abi/support_abi.build
+  friend ../../tests/pl/abi/support_abi.build
+  friend ../../tests/scm/abi/support_abi.build
+  unit native:native_asm_sig.sml lib/native/native_asm_sig.sml ascii demand
+  unit native:native_asm.sml lib/native/native_asm.sml ascii demand
+  unit native:native_sequences_sig.sml lib/native/native_sequences_sig.sml ascii demand
+  unit native:native_sequences.sml lib/native/native_sequences.sml ascii demand
+  unit native:native_layout.sml lib/native/native_layout.sml ascii demand
+  unit native:native_image_sig.sml lib/native/native_image_sig.sml ascii demand
+  unit native:native_image.sml lib/native/native_image.sml ascii demand
+  unit native:native_object_sig.sml lib/native/native_object_sig.sml ascii demand
+  unit native:native_object.sml lib/native/native_object.sml ascii demand
+end
+library link lib/link
+  form header
+  requires binary
+  requires collections
+  requires binfmt
+  export signature ELF_LINK
+  export structure ElfLink
+  unit link:elf_link_sig.sml lib/link/elf_link_sig.sml ascii demand
+  unit link:elf_link.sml lib/link/elf_link.sml ascii demand
+end
 program
   requires language/scheme
   requires unicode
@@ -472,6 +629,12 @@ program
   requires terminal
   requires pretty
   requires io
+  requires binary
+  requires digest
+  requires x64
+  requires binfmt
+  requires native
+  requires link
   unit src/rscheme/config.sml src/rscheme/config.sml ascii
   use lib/compiler/mid_lang.build
     use lib/compiler/mid.build
@@ -535,10 +698,20 @@ program
       unit compiler:driver/midpipeline.sml lib/compiler/driver/midpipeline.sml ascii
     end
     unit compiler:backend/rlb1.sml lib/compiler/backend/rlb1.sml ascii
+    unit compiler:driver/midnative.sml lib/compiler/driver/midnative.sml ascii
     unit compiler:driver/midsupport.sml lib/compiler/driver/midsupport.sml ascii
     unit compiler:driver/midbuilder.sml lib/compiler/driver/midbuilder.sml ascii
     unit compiler:driver/sectionedstore.sml lib/compiler/driver/sectionedstore.sml ascii
     unit compiler:driver/cli.sml lib/compiler/driver/cli.sml ascii
+  end
+  use lib/native/backend/backend.build
+    unit native:backend/target.sml lib/native/backend/target.sml ascii
+    unit native:backend/items.sml lib/native/backend/items.sml ascii
+    unit native:backend/select.sml lib/native/backend/select.sml ascii
+    unit native:backend/alloc.sml lib/native/backend/alloc.sml ascii
+    unit native:backend/emit.sml lib/native/backend/emit.sml ascii
+    unit native:backend/verify.sml lib/native/backend/verify.sml ascii
+    unit native:backend/native.sml lib/native/backend/native.sml ascii
   end
   use lib/language/scheme/lower/lower.build
     unit language/scheme:lower/support_abi_sig.sml lib/language/scheme/lower/support_abi_sig.sml ascii
@@ -572,10 +745,11 @@ program
   unit src/main/rscheme-main.sml src/main/rscheme-main.sml ascii
 end
 provenance
-  input rscheme.build f809dd5374cea9e9b8127af92a723c9e6d5828ea989292afd52113bf2bbbadf0
-  input lib/compiler/mid_lang.build a370ce15529f6cffe246ebc21fd056ecdea714b4e9d50bd9a44c9aa411235f26
+  input rscheme.build 695867e8c77fd04b3f263b085d9eb20b26a10cc4942213bdefcf5b0e45930707
+  input lib/compiler/mid_lang.build c327b451bc1f5e14b7b0653bc4fb1d5f76921a1d3b21c59ebeb6c41c0b135532
   input lib/compiler/mid.build fcded93532eefef4fd7a4f39bc00d2ad26a10aff8faa210e2c869756745533b9
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
+  input lib/native/backend/backend.build 4508e9ad82c74d7f5cf1dea5d48b094369fc0491cd448395f7f6cf964bf6e563
   input lib/language/scheme/lower/lower.build 3936f0fd8c82907817cd0aef85c9f83ab774c1dcf9444969e8d9844fa42b30a0
   input src/repl/common/repl_common.build 37ea2f4be74fd0a714f07892d951994abc51710280a7b8845036dcd9e8705742
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
@@ -593,4 +767,9 @@ provenance
   input lib/language/scheme/runtime/runtime.build a27319ad59cb505e8029a561585842dc50b2543cf45c927f730b44a80d20046f
   input lib/io/library.build b8cb8f28168d68142cbc2a14feef88f7e1ff160eb369e6f105f488fc2a6d3cef
   input lib/terminal/library.build ba32a83c33f71ae073bb23fdd1ec72af59a0a8e615c7585b184f2e49ae305a90
+  input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11
+  input lib/x64/library.build 5b45fa30408d832dfce80eef4319f9ac48f5cbc833c36a250128e98d3b051cbb
+  input lib/binfmt/library.build 082b392c31a8f8e7b97de1b6149173e25568d22d2dd51170354fa2297a727dd4
+  input lib/native/library.build 1139d52d20a86a72dbab4c63592be96bba81e2871549229549cfa14b61b46df1
+  input lib/link/library.build 291900cf3fce4095435c37d7c78739fb0cee98d7c86c59c8a9a87732b7675e14
 end

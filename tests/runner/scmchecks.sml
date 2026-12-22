@@ -20,6 +20,7 @@ struct
   structure S = Sh
 
   val heapLimit = "536870912"
+  fun nativeRun exe = Native.limited (heapLimit, exe)
 
   val capabilities =
     [{name = "chezscheme", probe = "command -v chezscheme",
@@ -428,6 +429,7 @@ struct
      "lib/compiler/backend/unitfile.sml",
      "lib/compiler/driver/midpipeline.sml",
      "lib/compiler/backend/rlb1.sml",
+     "lib/compiler/driver/midnative.sml",
      "lib/compiler/driver/midsupport.sml",
      "lib/compiler/driver/midbuilder.sml",
      "lib/compiler/driver/sectionedstore.sml",
@@ -631,8 +633,9 @@ struct
                       "--library", "rational",
                       "--library", "math",
                       "--library", "random",
-                      "--library", "test/unit",
-                      "lib/compiler/config.sml",
+                      "--library", "test/unit"]
+                     @ Native.backendLibraries
+                     @ ["lib/compiler/config.sml",
                       "lib/compiler/util/scon.sml",
                       "lib/compiler/util/stamp_table.sml",
                       "lib/compiler/state_sig.sml",
@@ -690,6 +693,7 @@ struct
                       "lib/compiler/backend/unitfile.sml",
                       "lib/compiler/driver/midpipeline.sml",
                       "lib/compiler/backend/rlb1.sml",
+                      "lib/compiler/driver/midnative.sml",
                       "lib/compiler/driver/midsupport.sml",
                       "lib/compiler/driver/midbuilder.sml",
                       "lib/compiler/driver/sectionedstore.sml",
@@ -699,8 +703,8 @@ struct
                       "lib/language/scheme/lower/scm_opt_sig.sml",
                       "lib/language/scheme/lower/scm_opt.sml",
                       "lib/language/scheme/lower/scm_to_mid_sig.sml",
-                      "lib/language/scheme/lower/scm_to_mid.sml",
-                      "tests/scm/unit/lower.sml"],
+                      "lib/language/scheme/lower/scm_to_mid.sml"]
+                     @ Native.backendSources @ ["tests/scm/unit/lower.sml"],
                      480)
     | "driver" =>
         runRbcSuite ("scm/unit/driver",
@@ -841,7 +845,6 @@ struct
           val rschemeExe = S.fromRoot "bin/rscheme"
           val runevmExe = S.fromRoot "bin/runevm"
           val runevmStkExe = S.fromRoot "bin/runevm-stack"
-          val runeoptExe = S.fromRoot "bin/runeopt"
 
           val needsRootCwd = (name = "control_eval_r5rs")
           val interpDir = outDir ^ "/run_interp"
@@ -891,6 +894,7 @@ struct
 
               val okCompile =
                 compile ("reg_o2", ["-O2"], regO2)
+                andalso compile ("native", ["--native", "-O2"], nativeExe)
                 andalso compile ("stk_o2", ["--target=stack", "-O2"], stkO2)
                 andalso (not checkO0 orelse compile ("reg_o0", ["-O0"], regO0))
                 andalso (not checkO0 orelse compile ("stk_o0", ["--target=stack", "-O0"], stkO0))
@@ -898,64 +902,49 @@ struct
               if not okCompile then ()
               else
                 let
-                  val optLog = outDir ^ "/runeopt.log"
-                  val optCode = S.execEnv compileEnv {
-                    cmd = [runeoptExe, stkO2, "-o", nativeExe],
-                    dir = NONE,
-                    stdin = "",
-                    stdout = optLog,
-                    stderr = optLog,
-                    timeout = 300
-                  }
-                in
-                  if optCode <> 0 then
-                    fail (label ^ " [runeopt]: status " ^ Int.toString optCode ^ ": " ^ S.firstNonEmpty optLog)
-                  else
+                  val engines =
+                    [("runevm-jit-off", [runevmExe, "--heap-limit", heapLimit, "--jit=off", regO2]),
+                     ("runevm-jit-baseline", [runevmExe, "--heap-limit", heapLimit, "--jit=baseline", "--jit-calls=1", regO2]),
+                     ("runevm-jit-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", regO2]),
+                     ("runevm-jit-opt", [runevmExe, "--heap-limit", heapLimit, regO2]),
+                     ("runevm-jit-stress", [runevmExe, "--heap-limit", heapLimit, "--jit-stress=1", regO2]),
+                     ("runevm-deopt-stress", [runevmExe, "--heap-limit", heapLimit, "--deopt-stress=1", regO2]),
+                     ("runevm-stack-o2", [runevmStkExe, "--heap-limit", heapLimit, stkO2]),
+                     ("native", nativeRun nativeExe)]
+                    @ (if checkO0 then
+                         [("runevm-o0-jit-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", regO0]),
+                          ("runevm-stack-o0", [runevmStkExe, "--heap-limit", heapLimit, stkO0])]
+                       else [])
+
+                  fun runEng (engName, cmd) =
                     let
-                      val engines =
-                        [("runevm-jit-off", [runevmExe, "--heap-limit", heapLimit, "--jit=off", regO2]),
-                         ("runevm-jit-baseline", [runevmExe, "--heap-limit", heapLimit, "--jit=baseline", "--jit-calls=1", regO2]),
-                         ("runevm-jit-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", regO2]),
-                         ("runevm-jit-opt", [runevmExe, "--heap-limit", heapLimit, regO2]),
-                         ("runevm-jit-stress", [runevmExe, "--heap-limit", heapLimit, "--jit-stress=1", regO2]),
-                         ("runevm-deopt-stress", [runevmExe, "--heap-limit", heapLimit, "--deopt-stress=1", regO2]),
-                         ("runevm-stack-o2", [runevmStkExe, "--heap-limit", heapLimit, stkO2]),
-                         ("runeopt-native", [nativeExe])]
-                        @ (if checkO0 then
-                             [("runevm-o0-jit-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", regO0]),
-                              ("runevm-stack-o0", [runevmStkExe, "--heap-limit", heapLimit, stkO0])]
-                           else [])
-
-                      fun runEng (engName, cmd) =
-                        let
-                          val engDir = outDir ^ "/run_" ^ engName
-                          val () = S.mkdirs engDir
-                          val out = outDir ^ "/" ^ engName ^ ".out"
-                          val err = outDir ^ "/" ^ engName ^ ".err"
-                          val code = S.execEnv cleanEnv {
-                            cmd = cmd,
-                            dir = if needsRootCwd then NONE else SOME engDir,
-                            stdin = "",
-                            stdout = out,
-                            stderr = err,
-                            timeout = 120
-                          }
-                          val got = S.read out
-                        in
-                          if code <> 0 then
-                            SOME (engName ^ " exited " ^ Int.toString code ^ ": " ^ S.firstNonEmpty err)
-                          else if got <> interpText then
-                            SOME (engName ^ " output mismatch vs ScmInterp (got: " ^ S.firstNonEmpty out ^ ")")
-                          else
-                            NONE
-                        end
-
-                      val errs = List.mapPartial runEng engines
+                      val engDir = outDir ^ "/run_" ^ engName
+                      val () = S.mkdirs engDir
+                      val out = outDir ^ "/" ^ engName ^ ".out"
+                      val err = outDir ^ "/" ^ engName ^ ".err"
+                      val code = S.execEnv cleanEnv {
+                        cmd = cmd,
+                        dir = if needsRootCwd then NONE else SOME engDir,
+                        stdin = "",
+                        stdout = out,
+                        stderr = err,
+                        timeout = 120
+                      }
+                      val got = S.read out
                     in
-                      case errs of
-                        [] => (S.rmTree outDir; S.say ("PASS " ^ label ^ " (" ^ Int.toString (List.length engines + 1) ^ " engines)\n"))
-                      | _ => List.app (fn e => fail (label ^ ": " ^ e)) errs
+                      if code <> 0 then
+                        SOME (engName ^ " exited " ^ Int.toString code ^ ": " ^ S.firstNonEmpty err)
+                      else if got <> interpText then
+                        SOME (engName ^ " output mismatch vs ScmInterp (got: " ^ S.firstNonEmpty out ^ ")")
+                      else
+                        NONE
                     end
+
+                  val errs = List.mapPartial runEng engines
+                in
+                  case errs of
+                    [] => (S.rmTree outDir; S.say ("PASS " ^ label ^ " (" ^ Int.toString (List.length engines + 1) ^ " engines)\n"))
+                  | _ => List.app (fn e => fail (label ^ ": " ^ e)) errs
                 end
             end
         end
@@ -1070,7 +1059,6 @@ struct
       val rschemeExe = S.fromRoot "bin/rscheme"
       val runevmExe = S.fromRoot "bin/runevm"
       val runevmStkExe = S.fromRoot "bin/runevm-stack"
-      val runeoptExe = S.fromRoot "bin/runeopt"
       val src =
         "(define f \"_io_redirection.dat\")\n\
         \(define tf \"_io_transcript.log\")\n\
@@ -1140,6 +1128,7 @@ struct
 
           val okCompile =
             compile ("reg_o2", ["-O2"], regO2)
+            andalso compile ("native", ["--native", "-O2"], nativeExe)
             andalso compile ("stk_o2", ["--target=stack", "-O2"], stkO2)
             andalso compile ("reg_o0", ["-O0"], regO0)
             andalso compile ("stk_o0", ["--target=stack", "-O0"], stkO0)
@@ -1147,61 +1136,46 @@ struct
           if not okCompile then ()
           else
             let
-              val optLog = outDir ^ "/runeopt.log"
-              val optCode = S.execEnv compileEnv {
-                cmd = [runeoptExe, stkO2, "-o", nativeExe],
-                dir = NONE,
-                stdin = "",
-                stdout = optLog,
-                stderr = optLog,
-                timeout = 300
-              }
-            in
-              if optCode <> 0 then
-                fail (label ^ " [runeopt]: status " ^ Int.toString optCode ^ ": " ^ S.firstNonEmpty optLog)
-              else
+              val engines =
+                [("runevm-jit-off", [runevmExe, "--heap-limit", heapLimit, "--jit=off", regO2]),
+                 ("runevm-jit-baseline", [runevmExe, "--heap-limit", heapLimit, "--jit=baseline", "--jit-calls=1", regO2]),
+                 ("runevm-jit-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", regO2]),
+                 ("runevm-jit-opt", [runevmExe, "--heap-limit", heapLimit, regO2]),
+                 ("runevm-jit-stress", [runevmExe, "--heap-limit", heapLimit, "--jit-stress=1", regO2]),
+                 ("runevm-deopt-stress", [runevmExe, "--heap-limit", heapLimit, "--deopt-stress=1", regO2]),
+                 ("runevm-stack-o2", [runevmStkExe, "--heap-limit", heapLimit, stkO2]),
+                 ("native", nativeRun nativeExe),
+                 ("runevm-o0-jit-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", regO0]),
+                 ("runevm-stack-o0", [runevmStkExe, "--heap-limit", heapLimit, stkO0])]
+
+              fun runEng (engName, cmd) =
                 let
-                  val engines =
-                    [("runevm-jit-off", [runevmExe, "--heap-limit", heapLimit, "--jit=off", regO2]),
-                     ("runevm-jit-baseline", [runevmExe, "--heap-limit", heapLimit, "--jit=baseline", "--jit-calls=1", regO2]),
-                     ("runevm-jit-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", regO2]),
-                     ("runevm-jit-opt", [runevmExe, "--heap-limit", heapLimit, regO2]),
-                     ("runevm-jit-stress", [runevmExe, "--heap-limit", heapLimit, "--jit-stress=1", regO2]),
-                     ("runevm-deopt-stress", [runevmExe, "--heap-limit", heapLimit, "--deopt-stress=1", regO2]),
-                     ("runevm-stack-o2", [runevmStkExe, "--heap-limit", heapLimit, stkO2]),
-                     ("runeopt-native", [nativeExe]),
-                     ("runevm-o0-jit-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", regO0]),
-                     ("runevm-stack-o0", [runevmStkExe, "--heap-limit", heapLimit, stkO0])]
-
-                  fun runEng (engName, cmd) =
-                    let
-                      val engDir = outDir ^ "/run_" ^ engName
-                      val () = S.mkdirs engDir
-                      val out = outDir ^ "/" ^ engName ^ ".out"
-                      val err = outDir ^ "/" ^ engName ^ ".err"
-                      val code = S.execEnv cleanEnv {
-                        cmd = cmd,
-                        dir = SOME engDir,
-                        stdin = "",
-                        stdout = out,
-                        stderr = err,
-                        timeout = 120
-                      }
-                      val got = S.read out
-                    in
-                      if code <> 0 then
-                        SOME (engName ^ " exited " ^ Int.toString code ^ ": " ^ S.firstNonEmpty err)
-                      else if got <> interpText then
-                        SOME (engName ^ " output differs from ScmInterp (see " ^ out ^ " vs " ^ interpOut ^ ")")
-                      else NONE
-                    end
-
-                  val errs = List.mapPartial runEng engines
+                  val engDir = outDir ^ "/run_" ^ engName
+                  val () = S.mkdirs engDir
+                  val out = outDir ^ "/" ^ engName ^ ".out"
+                  val err = outDir ^ "/" ^ engName ^ ".err"
+                  val code = S.execEnv cleanEnv {
+                    cmd = cmd,
+                    dir = SOME engDir,
+                    stdin = "",
+                    stdout = out,
+                    stderr = err,
+                    timeout = 120
+                  }
+                  val got = S.read out
                 in
-                  case errs of
-                    [] => (S.rmTree outDir; S.say ("PASS " ^ label ^ " (11 engines match)\n"))
-                  | _ => List.app (fn e => fail (label ^ ": " ^ e)) errs
+                  if code <> 0 then
+                    SOME (engName ^ " exited " ^ Int.toString code ^ ": " ^ S.firstNonEmpty err)
+                  else if got <> interpText then
+                    SOME (engName ^ " output differs from ScmInterp (see " ^ out ^ " vs " ^ interpOut ^ ")")
+                  else NONE
                 end
+
+              val errs = List.mapPartial runEng engines
+            in
+              case errs of
+                [] => (S.rmTree outDir; S.say ("PASS " ^ label ^ " (11 engines match)\n"))
+              | _ => List.app (fn e => fail (label ^ ": " ^ e)) errs
             end
         end
     end
@@ -1347,7 +1321,6 @@ struct
       val rschemeExe = S.fromRoot "bin/rscheme"
       val runevmExe = S.fromRoot "bin/runevm"
       val runevmStkExe = S.fromRoot "bin/runevm-stack"
-      val runeoptExe = S.fromRoot "bin/runeopt"
 
       val interpDir = outDir ^ "/run_interp"
       val () = S.mkdirs interpDir
@@ -1399,6 +1372,7 @@ struct
 
           val okCompile =
             compile ("reg_o2", ["-O2"], regO2)
+            andalso compile ("native", ["--native", "-O2"], nativeExe)
             andalso compile ("stk_o2", ["--target=stack", "-O2"], stkO2)
             andalso (not checkO0 orelse compile ("reg_o0", ["-O0"], regO0))
             andalso (not checkO0 orelse compile ("stk_o0", ["--target=stack", "-O0"], stkO0))
@@ -1406,67 +1380,51 @@ struct
           if not okCompile then NONE
           else
             let
-              val optLog = outDir ^ "/runeopt.log"
-              val optCode = S.execEnv compileEnv {
-                cmd = [runeoptExe, stkO2, "-o", nativeExe],
-                dir = NONE,
-                stdin = "",
-                stdout = optLog,
-                stderr = optLog,
-                timeout = 300
-              }
-            in
-              if optCode <> 0 then
-                (fail (label ^ " [runeopt]: status " ^ Int.toString optCode ^ ": " ^ S.firstNonEmpty optLog);
-                 NONE)
-              else
+              val engines =
+                [("runevm-jit-off", [runevmExe, "--heap-limit", heapLimit, "--jit=off", regO2]),
+                 ("runevm-jit-baseline", [runevmExe, "--heap-limit", heapLimit, "--jit=baseline", "--jit-calls=1", regO2]),
+                 ("runevm-jit-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", regO2]),
+                 ("runevm-jit-opt", [runevmExe, "--heap-limit", heapLimit, regO2]),
+                 ("runevm-jit-stress", [runevmExe, "--heap-limit", heapLimit, "--jit-stress=1", regO2]),
+                 ("runevm-deopt-stress", [runevmExe, "--heap-limit", heapLimit, "--deopt-stress=1", regO2]),
+                 ("runevm-stack-o2", [runevmStkExe, "--heap-limit", heapLimit, stkO2]),
+                 ("native", nativeRun nativeExe)]
+                @ (if checkO0 then
+                     [("runevm-o0-jit-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", regO0]),
+                      ("runevm-stack-o0", [runevmStkExe, "--heap-limit", heapLimit, stkO0])]
+                   else [])
+
+              fun runEng (engName, cmd) =
                 let
-                  val engines =
-                    [("runevm-jit-off", [runevmExe, "--heap-limit", heapLimit, "--jit=off", regO2]),
-                     ("runevm-jit-baseline", [runevmExe, "--heap-limit", heapLimit, "--jit=baseline", "--jit-calls=1", regO2]),
-                     ("runevm-jit-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", regO2]),
-                     ("runevm-jit-opt", [runevmExe, "--heap-limit", heapLimit, regO2]),
-                     ("runevm-jit-stress", [runevmExe, "--heap-limit", heapLimit, "--jit-stress=1", regO2]),
-                     ("runevm-deopt-stress", [runevmExe, "--heap-limit", heapLimit, "--deopt-stress=1", regO2]),
-                     ("runevm-stack-o2", [runevmStkExe, "--heap-limit", heapLimit, stkO2]),
-                     ("runeopt-native", [nativeExe])]
-                    @ (if checkO0 then
-                         [("runevm-o0-jit-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", regO0]),
-                          ("runevm-stack-o0", [runevmStkExe, "--heap-limit", heapLimit, stkO0])]
-                       else [])
-
-                  fun runEng (engName, cmd) =
-                    let
-                      val engDir = outDir ^ "/run_" ^ engName
-                      val () = S.mkdirs engDir
-                      val out = outDir ^ "/" ^ engName ^ ".out"
-                      val err = outDir ^ "/" ^ engName ^ ".err"
-                      val code = S.execEnv cleanEnv {
-                        cmd = cmd,
-                        dir = SOME engDir,
-                        stdin = "",
-                        stdout = out,
-                        stderr = err,
-                        timeout = 120
-                      }
-                      val got = S.read out
-                    in
-                      if code <> 0 then
-                        SOME (engName ^ " exited " ^ Int.toString code ^ ": " ^ S.firstNonEmpty err)
-                      else if got <> interpText then
-                        SOME (engName ^ " output mismatch vs ScmInterp (got: " ^ S.firstNonEmpty out ^ ")")
-                      else
-                        NONE
-                    end
-
-                  val errs = List.mapPartial runEng engines
+                  val engDir = outDir ^ "/run_" ^ engName
+                  val () = S.mkdirs engDir
+                  val out = outDir ^ "/" ^ engName ^ ".out"
+                  val err = outDir ^ "/" ^ engName ^ ".err"
+                  val code = S.execEnv cleanEnv {
+                    cmd = cmd,
+                    dir = SOME engDir,
+                    stdin = "",
+                    stdout = out,
+                    stderr = err,
+                    timeout = 120
+                  }
+                  val got = S.read out
                 in
-                  case errs of
-                    [] => (S.rmTree outDir;
-                           S.say ("PASS " ^ label ^ " (" ^ Int.toString (List.length engines + 1) ^ " engines)\n");
-                           SOME interpText)
-                  | _ => (List.app (fn e => fail (label ^ ": " ^ e)) errs; NONE)
+                  if code <> 0 then
+                    SOME (engName ^ " exited " ^ Int.toString code ^ ": " ^ S.firstNonEmpty err)
+                  else if got <> interpText then
+                    SOME (engName ^ " output mismatch vs ScmInterp (got: " ^ S.firstNonEmpty out ^ ")")
+                  else
+                    NONE
                 end
+
+              val errs = List.mapPartial runEng engines
+            in
+              case errs of
+                [] => (S.rmTree outDir;
+                       S.say ("PASS " ^ label ^ " (" ^ Int.toString (List.length engines + 1) ^ " engines)\n");
+                       SOME interpText)
+              | _ => (List.app (fn e => fail (label ^ ": " ^ e)) errs; NONE)
             end
         end
     end
@@ -1857,7 +1815,6 @@ struct
       val rschemeExe = S.fromRoot "bin/rscheme"
       val runevmExe = S.fromRoot "bin/runevm"
       val runevmStkExe = S.fromRoot "bin/runevm-stack"
-      val runeoptExe = S.fromRoot "bin/runeopt"
 
       val interpDir = outDir ^ "/run_interp"
       val () = S.mkdirs interpDir
@@ -1909,6 +1866,7 @@ struct
 
           val okCompile =
             compile ("reg_o2", ["-O2"], regO2)
+            andalso compile ("native", ["--native", "-O2"], nativeExe)
             andalso compile ("stk_o2", ["--target=stack", "-O2"], stkO2)
             andalso (not checkO0 orelse compile ("reg_o0", ["-O0"], regO0))
             andalso (not checkO0 orelse compile ("stk_o0", ["--target=stack", "-O0"], stkO0))
@@ -1916,67 +1874,51 @@ struct
           if not okCompile then NONE
           else
             let
-              val optLog = outDir ^ "/runeopt.log"
-              val optCode = S.execEnv compileEnv {
-                cmd = [runeoptExe, stkO2, "-o", nativeExe],
-                dir = NONE,
-                stdin = "",
-                stdout = optLog,
-                stderr = optLog,
-                timeout = 300
-              }
-            in
-              if optCode <> 0 then
-                (fail (label ^ " [runeopt]: status " ^ Int.toString optCode ^ ": " ^ S.firstNonEmpty optLog);
-                 NONE)
-              else
+              val engines =
+                [("runevm-jit-off", [runevmExe, "--heap-limit", heapLimit, "--jit=off", regO2]),
+                 ("runevm-jit-baseline", [runevmExe, "--heap-limit", heapLimit, "--jit=baseline", "--jit-calls=1", regO2]),
+                 ("runevm-jit-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", regO2]),
+                 ("runevm-jit-opt", [runevmExe, "--heap-limit", heapLimit, regO2]),
+                 ("runevm-jit-stress", [runevmExe, "--heap-limit", heapLimit, "--jit-stress=1", regO2]),
+                 ("runevm-deopt-stress", [runevmExe, "--heap-limit", heapLimit, "--deopt-stress=1", regO2]),
+                 ("runevm-stack-o2", [runevmStkExe, "--heap-limit", heapLimit, stkO2]),
+                 ("native", nativeRun nativeExe)]
+                @ (if checkO0 then
+                     [("runevm-o0-jit-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", regO0]),
+                      ("runevm-stack-o0", [runevmStkExe, "--heap-limit", heapLimit, stkO0])]
+                   else [])
+
+              fun runEng (engName, cmd) =
                 let
-                  val engines =
-                    [("runevm-jit-off", [runevmExe, "--heap-limit", heapLimit, "--jit=off", regO2]),
-                     ("runevm-jit-baseline", [runevmExe, "--heap-limit", heapLimit, "--jit=baseline", "--jit-calls=1", regO2]),
-                     ("runevm-jit-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", regO2]),
-                     ("runevm-jit-opt", [runevmExe, "--heap-limit", heapLimit, regO2]),
-                     ("runevm-jit-stress", [runevmExe, "--heap-limit", heapLimit, "--jit-stress=1", regO2]),
-                     ("runevm-deopt-stress", [runevmExe, "--heap-limit", heapLimit, "--deopt-stress=1", regO2]),
-                     ("runevm-stack-o2", [runevmStkExe, "--heap-limit", heapLimit, stkO2]),
-                     ("runeopt-native", [nativeExe])]
-                    @ (if checkO0 then
-                         [("runevm-o0-jit-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", regO0]),
-                          ("runevm-stack-o0", [runevmStkExe, "--heap-limit", heapLimit, stkO0])]
-                       else [])
-
-                  fun runEng (engName, cmd) =
-                    let
-                      val engDir = outDir ^ "/run_" ^ engName
-                      val () = S.mkdirs engDir
-                      val out = outDir ^ "/" ^ engName ^ ".out"
-                      val err = outDir ^ "/" ^ engName ^ ".err"
-                      val code = S.execEnv cleanEnv {
-                        cmd = cmd,
-                        dir = SOME engDir,
-                        stdin = "",
-                        stdout = out,
-                        stderr = err,
-                        timeout = 120
-                      }
-                      val got = S.read out
-                    in
-                      if code <> 0 then
-                        SOME (engName ^ " exited " ^ Int.toString code ^ ": " ^ S.firstNonEmpty err)
-                      else if got <> interpText then
-                        SOME (engName ^ " output mismatch vs ScmInterp (got: " ^ S.firstNonEmpty out ^ ")")
-                      else
-                        NONE
-                    end
-
-                  val errs = List.mapPartial runEng engines
+                  val engDir = outDir ^ "/run_" ^ engName
+                  val () = S.mkdirs engDir
+                  val out = outDir ^ "/" ^ engName ^ ".out"
+                  val err = outDir ^ "/" ^ engName ^ ".err"
+                  val code = S.execEnv cleanEnv {
+                    cmd = cmd,
+                    dir = SOME engDir,
+                    stdin = "",
+                    stdout = out,
+                    stderr = err,
+                    timeout = 120
+                  }
+                  val got = S.read out
                 in
-                  case errs of
-                    [] => (S.rmTree outDir;
-                           S.say ("PASS " ^ label ^ " (" ^ Int.toString (List.length engines + 1) ^ " engines)\n");
-                           SOME interpText)
-                  | _ => (List.app (fn e => fail (label ^ ": " ^ e)) errs; NONE)
+                  if code <> 0 then
+                    SOME (engName ^ " exited " ^ Int.toString code ^ ": " ^ S.firstNonEmpty err)
+                  else if got <> interpText then
+                    SOME (engName ^ " output mismatch vs ScmInterp (got: " ^ S.firstNonEmpty out ^ ")")
+                  else
+                    NONE
                 end
+
+              val errs = List.mapPartial runEng engines
+            in
+              case errs of
+                [] => (S.rmTree outDir;
+                       S.say ("PASS " ^ label ^ " (" ^ Int.toString (List.length engines + 1) ^ " engines)\n");
+                       SOME interpText)
+              | _ => (List.app (fn e => fail (label ^ ": " ^ e)) errs; NONE)
             end
         end
     end
@@ -2289,7 +2231,6 @@ struct
       val rschemeExe = S.fromRoot "bin/rscheme"
       val runevmExe = S.fromRoot "bin/runevm"
       val runevmStkExe = S.fromRoot "bin/runevm-stack"
-      val runeoptExe = S.fromRoot "bin/runeopt"
 
       val interpDir = outDir ^ "/run_interp"
       val () = S.mkdirs interpDir
@@ -2325,53 +2266,43 @@ struct
           val regO2 = outDir ^ "/reg_o2.rbc"
           val stkO2 = outDir ^ "/stk_o2.rbc"
           val nativeExe = outDir ^ "/native"
-          val okCompile = compile ("reg_o2", ["-O2"], regO2) andalso compile ("stk_o2", ["--target=stack", "-O2"], stkO2)
+          val okCompile = compile ("reg_o2", ["-O2"], regO2)
+                          andalso compile ("native", ["--native", "-O2"], nativeExe)
+                          andalso compile ("stk_o2", ["--target=stack", "-O2"], stkO2)
         in
           if not okCompile then NONE
           else
             let
-              val optLog = outDir ^ "/runeopt.log"
-              val optCode = S.execEnv compileEnv {
-                cmd = [runeoptExe, stkO2, "-o", nativeExe],
-                dir = NONE, stdin = "", stdout = optLog, stderr = optLog, timeout = 600
-              }
-            in
-              if optCode <> 0 then
-                (fail (label ^ " [runeopt]: status " ^ Int.toString optCode ^ ": " ^ S.firstNonEmpty optLog);
-                 NONE)
-              else
+              val engines =
+                [("runevm-jit-off", [runevmExe, "--heap-limit", heapLimit, "--jit=off", regO2]),
+                 ("runevm-jit-opt", [runevmExe, "--heap-limit", heapLimit, regO2]),
+                 ("runevm-tier2-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", "--jit-tier=2", regO2]),
+                 ("runevm-stack", [runevmStkExe, "--heap-limit", heapLimit, stkO2]),
+                 ("native", nativeRun nativeExe)]
+              fun runEng (engName, cmd) =
                 let
-                  val engines =
-                    [("runevm-jit-off", [runevmExe, "--heap-limit", heapLimit, "--jit=off", regO2]),
-                     ("runevm-jit-opt", [runevmExe, "--heap-limit", heapLimit, regO2]),
-                     ("runevm-tier2-all", [runevmExe, "--heap-limit", heapLimit, "--jit=all", "--jit-tier=2", regO2]),
-                     ("runevm-stack", [runevmStkExe, "--heap-limit", heapLimit, stkO2]),
-                     ("runeopt-native", [nativeExe])]
-                  fun runEng (engName, cmd) =
-                    let
-                      val engDir = outDir ^ "/run_" ^ engName
-                      val () = S.mkdirs engDir
-                      val out = outDir ^ "/" ^ engName ^ ".out"
-                      val err = outDir ^ "/" ^ engName ^ ".err"
-                      val code = S.execEnv cleanEnv {
-                        cmd = cmd, dir = SOME engDir, stdin = "", stdout = out, stderr = err, timeout = 120
-                      }
-                      val got = S.read out
-                    in
-                      if code <> 0 then
-                        SOME (engName ^ " exited " ^ Int.toString code ^ ": " ^ S.firstNonEmpty err)
-                      else if got <> interpText then
-                        SOME (engName ^ " output mismatch vs ScmInterp (got: " ^ S.firstNonEmpty out ^ ")")
-                      else NONE
-                    end
-                  val errs = List.mapPartial runEng engines
+                  val engDir = outDir ^ "/run_" ^ engName
+                  val () = S.mkdirs engDir
+                  val out = outDir ^ "/" ^ engName ^ ".out"
+                  val err = outDir ^ "/" ^ engName ^ ".err"
+                  val code = S.execEnv cleanEnv {
+                    cmd = cmd, dir = SOME engDir, stdin = "", stdout = out, stderr = err, timeout = 120
+                  }
+                  val got = S.read out
                 in
-                  case errs of
-                    [] => (S.rmTree outDir;
-                           S.say ("PASS " ^ label ^ " (" ^ Int.toString (List.length engines + 1) ^ " engines)\n");
-                           SOME interpText)
-                  | _ => (List.app (fn e => fail (label ^ ": " ^ e)) errs; NONE)
+                  if code <> 0 then
+                    SOME (engName ^ " exited " ^ Int.toString code ^ ": " ^ S.firstNonEmpty err)
+                  else if got <> interpText then
+                    SOME (engName ^ " output mismatch vs ScmInterp (got: " ^ S.firstNonEmpty out ^ ")")
+                  else NONE
                 end
+              val errs = List.mapPartial runEng engines
+            in
+              case errs of
+                [] => (S.rmTree outDir;
+                       S.say ("PASS " ^ label ^ " (" ^ Int.toString (List.length engines + 1) ^ " engines)\n");
+                       SOME interpText)
+              | _ => (List.app (fn e => fail (label ^ ": " ^ e)) errs; NONE)
             end
         end
     end
@@ -2552,7 +2483,7 @@ struct
     List.foldl (fn (tag, acc) => Test.tag tag acc) t tags
 
   fun job (path : string, args : string list, memory : int, timeout : int) : Run.command Test.tree =
-    Test.needs ["bin/rscheme", "bin/rune", "bin/runevm", "bin/runevm-stack", "bin/runeopt"] (Test.it path
+    Test.needs ["bin/rscheme", "bin/rune", "bin/runevm", "bin/runevm-stack", "build/librunevm.a", "build/native-link.txt"] (Test.it path
       {program = "/bin/sh",
        args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map S.quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds (LargeInt.fromInt timeout), cap = 0, cpus = 1,
@@ -2578,7 +2509,7 @@ struct
   val storeCases = ["store-lifecycle", "isolation-and-invalidation", "r7rs-whole-vs-separate",
                     "r6rs-whole-vs-separate", "r6rs-challenger-regressions"]
 
-  (* the suites of IEEE, R4RS and R5RS whose four compiles, runeopt and ten
+  (* the suites of IEEE, R4RS and R5RS whose five compiles and ten
      engines' runs took a minute of CPU or more under make check's load (60
      to 155 s, 2026-12-12; D10): the interpreter's run in check
      (STD/NAME@interp), the whole nightly. The others took 43 to 60 s, the

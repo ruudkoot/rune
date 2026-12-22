@@ -272,6 +272,7 @@ struct
       val savedLint = !Pass.lintGiven
       fun restore () =
         (CompilerSettings.target := savedTarget;
+         CompilerSettings.native := false;
          Pass.level := savedLevel;
          Pass.lintGiven := savedLint)
 
@@ -281,9 +282,10 @@ struct
           val () = Pass.level := level
           val () = Pass.lintGiven := SOME lintLvl
           val code = WamToMid.compileWhole (opts, prog)
-          val outPath = dir ^ "/" ^ name ^ "_" ^ tag ^ ".rbc"
+          val outPath = dir ^ "/" ^ name ^ "_" ^ tag ^ (if !CompilerSettings.native then "" else ".rbc")
           val fp = if target = "registers" then RegCodes.fingerprint else Opcodes.fingerprint
           val () = Emit.writeFileAs (fp, outPath, code)
+          val () = MidNative.write (outPath, Fail)
         in
           outPath
         end
@@ -294,6 +296,8 @@ struct
          val regO0 = compileOne ("registers", 0, 2, "reg_O0")
          val stkO2 = compileOne ("stack", 2, 2, "stk_O2")
          val stkO0 = compileOne ("stack", 0, 2, "stk_O0")
+         val () = CompilerSettings.native := true
+         val nativeBin = compileOne ("registers", 2, 2, "native")
          val () = restore ()
 
          val outRegT0 = needCmd (name ^ " reg-O2 tier0", runevmCmd ("--jit=off", regO2))
@@ -303,8 +307,6 @@ struct
          val outStkO2 = needCmd (name ^ " stk-O2", runevmStackCmd stkO2)
          val outStkO0 = needCmd (name ^ " stk-O0", runevmStackCmd stkO0)
 
-         val nativeBin = dir ^ "/" ^ name ^ "_native"
-         val _ = needCmd (name ^ " runeopt", "timeout 60 bin/runeopt -o " ^ shellQuote nativeBin ^ " " ^ shellQuote stkO2)
          val outNative = needCmd (name ^ " native run", "timeout 60 " ^ shellQuote nativeBin)
        in
          Expect.eq (fn s => s) (name ^ " reg-O2 tier0", expected, fn () => outRegT0);
@@ -313,7 +315,7 @@ struct
          Expect.eq (fn s => s) (name ^ " reg-O0 tier2", expected, fn () => outRegO0);
          Expect.eq (fn s => s) (name ^ " stk-O2", expected, fn () => outStkO2);
          Expect.eq (fn s => s) (name ^ " stk-O0", expected, fn () => outStkO0);
-         Expect.eq (fn s => s) (name ^ " runeopt native", expected, fn () => outNative)
+         Expect.eq (fn s => s) (name ^ " native code", expected, fn () => outNative)
        end)
       handle e => (restore (); raise e)
     end

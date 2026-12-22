@@ -233,7 +233,9 @@ struct
   (* the lines of help, each flag at two spaces and what it does from
      column `column` on, in lines of at most 80 columns, as the front end's
      help sets out its own *)
-  fun help (column : int) : string =
+  fun help (column : int) : string = helpOf (column, flags)
+  (* the usage text of flags, each with what it does, laid out so *)
+  and helpOf (column : int, flags : (string * string) list) : string =
     let
       val indent = CharVector.tabulate (column, fn _ => #" ")
       fun fill (done, line, []) = List.rev (if line = "" then done else line :: done)

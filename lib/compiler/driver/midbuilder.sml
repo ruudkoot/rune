@@ -486,6 +486,7 @@ struct
          val mid1 = MidPipeline.midStage NONE (fn m => m) mid
          val low = MidPipeline.lowOfMid passes mid1
          val code = MidPipeline.targetStage low
+         val () = MidNative.keep {identity = identity, low = low}
          val sc : Link.sessionCode = {
            code = code,
            globals = IntMap.toList (!Code.globals),

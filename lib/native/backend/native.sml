@@ -29,10 +29,7 @@ struct
               NONE => NONE
             | SOME parent =>
                 let
-                  fun row (f, line, col) =
-                    StringMap.find (!Code.inlineIndex,
-                                    String.concatWith ":" [name, Int.toString f, Int.toString line, Int.toString col,
-                                                           Int.toString parent])
+                  fun row (f, line, col) = StringMap.find (!Code.inlineIndex, Code.inlineKey (name, f, line, col, parent))
                 in
                   case site of
                     NONE => row (0, 0, 0)
@@ -128,9 +125,14 @@ struct
       val arities = List.foldl (fn (f : L.func, m) => IntMap.insert (m, #id f, List.length (#params f))) IntMap.empty low
       val locals = List.foldl (fn (f : Code.func, m) => IntMap.insert (m, #id f, #nlocals f)) IntMap.empty (#funcs code)
       (* the code laid out as Emit lays it out: the functions in order, each
-         item its size; each position's runs, by function *)
+         item its size; each position's runs, by function, of those there is
+         Low of (a program linked of units has it of some alone: MidNative) *)
       fun layout ([], _, ranges, regions) = (ranges, regions)
         | layout ((f : Code.func) :: fs, off, ranges, regions) =
+            if not (IntMap.member (arities, #id f)) then
+              let val stop = List.foldl (fn (Code.Pos _, at) => at | (it, at) => at + Code.itemSize it) off (#code f)
+              in layout (fs, stop, IntMap.insert (ranges, #id f, (off, stop)), regions) end
+            else
             let
               fun walk ([], at, cur, acc) = (at, close (cur, at, acc))
                 | walk (it :: rest, at, cur, acc) =
