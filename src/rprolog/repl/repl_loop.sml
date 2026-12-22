@@ -605,9 +605,7 @@ struct
     | _ => NONE
 
   fun expectIntInfArg (t : PlTerm.term) : IntInf.int option =
-    case PlTerm.deref t of
-      PlTerm.Int z => SOME z
-    | _ => NONE
+    PlTerm.toIntInf (PlTerm.deref t)
 
   fun unifyOk (st : PlTerm.state, a : PlTerm.term, b : PlTerm.term) : bool =
     PlTerm.unify st (a, b) = PlTerm.UnifyOk
@@ -745,9 +743,9 @@ struct
                 val cpuMs = Time.toMilliseconds (Time.+ (usr, sys))
                 val wallMs = Time.toMilliseconds (Timer.checkRealTimer (#startReal env))
               in
-                if unifyOk (st, infsOut, PlTerm.Int infs)
-                   andalso unifyOk (st, cpuMsOut, PlTerm.Int cpuMs)
-                   andalso unifyOk (st, wallMsOut, PlTerm.Int wallMs)
+                if unifyOk (st, infsOut, PlTerm.fromIntInf infs)
+                   andalso unifyOk (st, cpuMsOut, PlTerm.fromIntInf cpuMs)
+                   andalso unifyOk (st, wallMsOut, PlTerm.fromIntInf wallMs)
                 then WI.BuiltinOk NONE
                 else WI.BuiltinFail
               end
@@ -802,7 +800,7 @@ struct
                      val status = ReplFront.shellLike (fn () => OS.Process.system cmd)
                      val code = if OS.Process.isSuccess status then 0 else 1
                    in
-                     if unifyOk (st, statusOut, PlTerm.Int (IntInf.fromInt code)) then WI.BuiltinOk NONE
+                     if unifyOk (st, statusOut, PlTerm.fromInt code) then WI.BuiltinOk NONE
                      else WI.BuiltinFail
                    end
                | NONE =>

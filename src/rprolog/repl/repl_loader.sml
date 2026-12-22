@@ -1202,6 +1202,8 @@ struct
       fun expectArity (arT : PlTerm.term) : int =
         case PlTerm.deref arT of
           PlTerm.Var _ => errInst (st, ctx)
+        | PlTerm.Fix n =>
+            if n >= 0 then n else errDomain (st, "not_less_than_zero", arT, ctx)
         | PlTerm.Int z =>
             let val n = IntInf.toInt z handle Overflow => ~1 in
               if n >= 0 then n else errDomain (st, "not_less_than_zero", arT, ctx)
@@ -1608,13 +1610,13 @@ struct
       fun parsePiItem (it : PlTerm.term) : (string * int) option =
         case compoundParts (st, it) of
           SOME ("/", 2, [nT, aT]) =>
-            (case (PlTerm.deref nT, PlTerm.deref aT) of
-               (PlTerm.Atom aid, PlTerm.Int z) =>
+            (case (PlTerm.deref nT, PlTerm.toIntInf (PlTerm.deref aT)) of
+               (PlTerm.Atom aid, SOME z) =>
                  (SOME (atomNameOf (st, aid), IntInf.toInt z) handle Overflow => NONE)
              | _ => NONE)
         | SOME ("//", 2, [nT, aT]) =>
-            (case (PlTerm.deref nT, PlTerm.deref aT) of
-               (PlTerm.Atom aid, PlTerm.Int z) =>
+            (case (PlTerm.deref nT, PlTerm.toIntInf (PlTerm.deref aT)) of
+               (PlTerm.Atom aid, SOME z) =>
                  (SOME (atomNameOf (st, aid), IntInf.toInt (IntInf.+ (z, IntInf.fromInt 2)))
                   handle Overflow => NONE)
              | _ => NONE)
@@ -1861,7 +1863,7 @@ struct
                  (cid, _) :: _ => cid
                | [] => 0
            in
-             SOME (unifyRes (st, outT, PlTerm.Int (IntInf.fromInt topId)))
+             SOME (unifyRes (st, outT, PlTerm.fromInt topId))
            end
        | _ => NONE)
       handle LoaderError (ball, _) => SOME (WI.BuiltinThrow ball)

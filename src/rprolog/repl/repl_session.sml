@@ -690,8 +690,9 @@ struct
     end
 
   fun varSizeLimit (sess : session) : int =
-    case getFlag (sess, "toplevel_var_size") of
-      SOME (PlTerm.Int z) => (IntInf.toInt z handle Overflow => 1000)
+    case Option.map PlTerm.deref (getFlag (sess, "toplevel_var_size")) of
+      SOME (PlTerm.Fix n) => n
+    | SOME (PlTerm.Int z) => (IntInf.toInt z handle Overflow => 1000)
     | _ => 1000
 
   fun setVarBinding (sess : session, name : string, value : PlTerm.term) : unit =

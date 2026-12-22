@@ -132,11 +132,16 @@ struct
         let
           val atoms = PlTerm.atoms pst
           val functors = PlTerm.functors pst
+          fun fmtSign s =
+            if String.size s > 0 andalso String.sub (s, 0) = #"~" then
+              "-" ^ String.extract (s, 1, NONE)
+            else s
           fun go tm =
             case PlTerm.deref tm of
               PlTerm.Atom aid => PlTerm.atomName (atoms, aid)
-            | PlTerm.Int z => IntInf.toString z
-            | PlTerm.Float r => Real.toString r
+            | PlTerm.Fix n => fmtSign (Int.toString n)
+            | PlTerm.Int z => fmtSign (IntInf.toString z)
+            | PlTerm.Float r => String.translate (fn #"~" => "-" | c => String.str c) (Real.toString r)
             | PlTerm.String s => s
             | PlTerm.Var r =>
                 (case !r of
@@ -314,6 +319,7 @@ struct
             (U.compileToBytecode {
                opts = opts,
                progName = progName,
+               entryModule = "user",
                prog = prog,
                storeDir = NONE,
                readLayers = [],
@@ -329,6 +335,16 @@ struct
     if #dumpTokens opts then runDumpTokens opts
     else if #parseOnly opts orelse #printSrc opts orelse #printCanonical opts orelse #dumpAst opts then
       runParseAndPrint opts
+    else if not (#standalone opts) andalso Option.isSome (#output opts)
+            andalso not (#dumpIface opts orelse #dumpUsages opts orelse #dumpWam opts orelse #checkOnly opts)
+            andalso not (Pass.asked (Pass.dumpAfter, "wam")) then
+      (U.compileInputToBytecode {
+         opts = opts,
+         progName = progName,
+         files = #files opts,
+         out = valOf (#output opts)
+       };
+       0)
     else
       let
         val built = U.buildProgram (opts, progName, #files opts)
@@ -348,6 +364,7 @@ struct
               (U.compileToBytecode {
                  opts = opts,
                  progName = progName,
+                 entryModule = #entryModule built,
                  prog = prog,
                  storeDir = #storeDir built,
                  readLayers = #readLayers built,
@@ -359,12 +376,15 @@ struct
       end
 
   fun run (opts : O.options, progName : string) : int =
-    if not (null (#readWam opts)) then runReadWam (opts, progName)
-    else if null (#files opts) andalso Option.isSome (#goal opts) then
-      (* Allow running a standalone `-g GOAL` without an explicit `.pl` file! *)
-      runProlog (opts, progName)
-    else if null (#files opts) then
-      raise O.Usage "nothing to do: specify FILE.pl, -g GOAL, or --read-wam FILE"
-    else
-      runProlog (opts, progName)
+    case #emitStdlib opts of
+      SOME dir => (U.emitStdlib (opts, progName, dir); 0)
+    | NONE =>
+        if not (null (#readWam opts)) then runReadWam (opts, progName)
+        else if null (#files opts) andalso Option.isSome (#goal opts) then
+          (* Allow running a standalone `-g GOAL` without an explicit `.pl` file! *)
+          runProlog (opts, progName)
+        else if null (#files opts) then
+          raise O.Usage "nothing to do: specify FILE.pl, -g GOAL, or --read-wam FILE"
+        else
+          runProlog (opts, progName)
 end

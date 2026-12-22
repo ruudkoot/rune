@@ -69,7 +69,8 @@ struct
 
   fun termToInt (t : PlTerm.term) : int option =
     case PlTerm.deref t of
-      PlTerm.Int k => SOME (IntInf.toInt k)
+      PlTerm.Fix k => SOME k
+    | PlTerm.Int k => SOME (IntInf.toInt k)
     | _ => NONE
 
   fun isInterDone WamInterp.InterDone = true | isInterDone _ = false
@@ -737,19 +738,19 @@ struct
       val () = check ("statistics(runtime, [T, D])",
                       case statVal "runtime" of SOME (PlTerm.List _) => true | _ => false)
       val () = check ("statistics(heapused, N)",
-                      case statVal "heapused" of SOME (PlTerm.Int k) => IntInf.>= (k, z 0) | _ => false)
+                      case Option.mapPartial termToInt (statVal "heapused") of SOME k => k >= 0 | NONE => false)
       val () = check ("statistics(globalused, N)",
-                      case statVal "globalused" of SOME (PlTerm.Int k) => IntInf.>= (k, z 0) | _ => false)
+                      case Option.mapPartial termToInt (statVal "globalused") of SOME k => k >= 0 | NONE => false)
       val () = check ("statistics(trailused, N)",
-                      case statVal "trailused" of SOME (PlTerm.Int k) => IntInf.>= (k, z 0) | _ => false)
+                      case Option.mapPartial termToInt (statVal "trailused") of SOME k => k >= 0 | NONE => false)
       val () = check ("statistics(clauses, N)",
-                      case statVal "clauses" of SOME (PlTerm.Int k) => IntInf.>= (k, z 0) | _ => false)
+                      case Option.mapPartial termToInt (statVal "clauses") of SOME k => k >= 0 | NONE => false)
       val () = check ("statistics(atoms, N > 0)",
-                      case statVal "atoms" of SOME (PlTerm.Int k) => IntInf.> (k, z 0) | _ => false)
+                      case Option.mapPartial termToInt (statVal "atoms") of SOME k => k > 0 | NONE => false)
       val () = check ("statistics(functors, N)",
-                      case statVal "functors" of SOME (PlTerm.Int k) => IntInf.>= (k, z 0) | _ => false)
+                      case Option.mapPartial termToInt (statVal "functors") of SOME k => k >= 0 | NONE => false)
       val () = check ("statistics(tables, N)",
-                      case statVal "tables" of SOME (PlTerm.Int k) => IntInf.>= (k, z 0) | _ => false)
+                      case Option.mapPartial termToInt (statVal "tables") of SOME k => k >= 0 | NONE => false)
       val () = check ("statistics(gc, [C, R, M])",
                       case statVal "gc" of SOME (PlTerm.List _) => true | _ => false)
       val () = check ("statistics(unknown_key, _) fails",

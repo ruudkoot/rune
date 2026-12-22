@@ -1,7 +1,7 @@
 (* rprolog's separate-compilation store over `SectionedStoreFn`
    (docs/plans/language/prolog.md, M15).
 
-   Mirrors `RhcStore` using magic `"RPL"` and version `2`.
+   Mirrors `RhcStore` using magic `"RPL"` and version `3`.
    Stores per-unit `{iface, wam, meta, unitCode}` entries keyed by compiler
    identity, language/module/extension flags, unit name, and source hashes,
    validated by dependency usages (`holdsBy`) and rolling preceding-unit
@@ -12,7 +12,7 @@
 structure RprologStoreBase = SectionedStoreFn (
   struct
     val magic = "RPL"
-    val version = 2
+    val version = 3
     val tool = "rprolog"
     val storeDirName = ".rprolog"
     val envVar = "RPROLOG_STORE"
@@ -91,4 +91,16 @@ struct
 
   fun codeConfiguration (opts : RprologOptions.options, supportDigest : string) : string =
     configuration (codeSettings (opts, supportDigest))
+
+  fun codeSettingsWithStdlib
+      (opts : RprologOptions.options, supportDigest : string, stdlibDigest : string) : (string * string) list =
+    B.codeSettings
+      (unitSettings opts
+       @ [("occurs", RprologOptions.occursCheckString (#occursCheck opts)),
+          ("support", supportDigest),
+          ("stdlib", stdlibDigest)])
+
+  fun codeConfigurationWithStdlib
+      (opts : RprologOptions.options, supportDigest : string, stdlibDigest : string) : string =
+    configuration (codeSettingsWithStdlib (opts, supportDigest, stdlibDigest))
 end

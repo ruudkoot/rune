@@ -3,6 +3,8 @@
    Basis Library, syntax.build, modules.build, expand.build, and wam.build,
    and is used by lib/language/prolog/library.build. *)
 files
+  wam_opt_sig.sml
+  wam_opt.sml
   compile_sig.sml
   compile.sml
 end

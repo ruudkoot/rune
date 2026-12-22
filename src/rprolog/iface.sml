@@ -574,7 +574,7 @@ struct
 
   fun encodeWam ({atoms, functors, procs, init} : Wam.program) : string =
     let val w = P.writer () in
-      P.string (w, "PLW1");
+      P.string (w, "PLW2");
       wVector P.string (w, atoms);
       wVector (fn (w, (a, ar)) => (P.int (w, a); P.int (w, ar))) (w, functors);
       P.list wProc (w, procs);
@@ -586,7 +586,7 @@ struct
     let
       val r = P.reader bytes
       val tag = P.rstring r
-      val () = if tag = "PLW1" then () else raise Bad ("bad binary WAM header: " ^ tag)
+      val () = if tag = "PLW2" then () else raise Bad ("bad binary WAM header: " ^ tag)
       val atoms = rVector P.rstring r
       val functors = rVector (fn r => let val a = P.rint r in (a, P.rint r) end) r
       val procs = P.rlist rProc r
@@ -598,4 +598,80 @@ struct
     handle P.Bad msg => raise Bad msg
          | Subscript => raise Bad "truncated binary WAM"
          | Overflow => raise Bad "corrupt integer in binary WAM"
+
+  type stdlib_meta = {
+    unitId : string,
+    iface : M.iface,
+    defPis : Wam.pi list,
+    exportedProcs : WamToMid.exported_proc list,
+    target : string,
+    optTag : string,
+    enableDirect : bool,
+    codeHash : string
+  }
+
+  fun encodeStdlibMeta (sm : stdlib_meta) : string =
+    let val w = P.writer () in
+      P.string (w, "PLB2");
+      P.string (w, #unitId sm);
+      P.string (w, encode (#iface sm));
+      P.string (w, encodePiList (#defPis sm));
+      P.string (w, encodeExportedProcs (#exportedProcs sm));
+      P.string (w, #target sm);
+      P.string (w, #optTag sm);
+      P.bool (w, #enableDirect sm);
+      P.string (w, #codeHash sm);
+      P.contents w
+    end
+
+  fun decodeStdlibMeta (bytes : string) : stdlib_meta =
+    let
+      val r = P.reader bytes
+      val tag = P.rstring r
+      val () = if tag = "PLB2" then () else raise Bad ("bad stdlib meta header: " ^ tag)
+      val unitId = P.rstring r
+      val iface = decode (P.rstring r)
+      val defPis = decodePiList (P.rstring r)
+      val exportedProcs = decodeExportedProcs (P.rstring r)
+      val target = P.rstring r
+      val optTag = P.rstring r
+      val enableDirect = P.rbool r
+      val codeHash = P.rstring r
+      val () = if P.atEnd r then () else raise Bad "trailing bytes in stdlib meta"
+    in
+      {unitId = unitId,
+       iface = iface,
+       defPis = defPis,
+       exportedProcs = exportedProcs,
+       target = target,
+       optTag = optTag,
+       enableDirect = enableDirect,
+       codeHash = codeHash}
+    end
+    handle P.Bad msg => raise Bad msg
+         | Subscript => raise Bad "truncated stdlib meta"
+         | Overflow => raise Bad "corrupt integer in stdlib meta"
+
+  fun encodeRbuBundle (rbuBytes : string, exps : WamToMid.exported_proc list) : string =
+    let val w = P.writer () in
+      P.string (w, "PLRB2");
+      P.string (w, rbuBytes);
+      P.string (w, encodeExportedProcs exps);
+      P.contents w
+    end
+
+  fun decodeRbuBundle (bytes : string) : string * WamToMid.exported_proc list =
+    let
+      val r = P.reader bytes
+      val tag = P.rstring r
+      val () = if tag = "PLRB2" then () else raise Bad ("bad rbu bundle header: " ^ tag)
+      val rbu = P.rstring r
+      val exps = decodeExportedProcs (P.rstring r)
+      val () = if P.atEnd r then () else raise Bad "trailing bytes in rbu bundle"
+    in
+      (rbu, exps)
+    end
+    handle P.Bad msg => raise Bad msg
+         | Subscript => raise Bad "truncated rbu bundle"
+         | Overflow => raise Bad "corrupt integer in rbu bundle"
 end

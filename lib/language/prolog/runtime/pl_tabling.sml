@@ -165,6 +165,7 @@ struct
                    cell := old
                  end)
         | PlTerm.Atom aid => emit ("A" ^ Int.toString aid ^ ";")
+        | PlTerm.Fix n => emit ("I" ^ Int.toString n ^ ";")
         | PlTerm.Int z => emit ("I" ^ IntInf.toString z ^ ";")
         | PlTerm.Float r =>
             let val signTag = if Real.signBit r then "-" else "+" in
@@ -555,7 +556,8 @@ struct
 
   fun termToArithOpt (t : PlTerm.term) : PlArith.arith_val option =
     case PlTerm.deref t of
-      PlTerm.Int z => SOME (PlArith.AInt z)
+      PlTerm.Fix n => SOME (PlArith.AInt (IntInf.fromInt n))
+    | PlTerm.Int z => SOME (PlArith.AInt z)
     | PlTerm.Float r => SOME (PlArith.AFloat r)
     | PlTerm.Rat (p, q) => SOME (PlArith.ARat (Rational.make (p, q)))
     | _ => NONE
@@ -567,7 +569,7 @@ struct
 
   fun addAgg (a : PlTerm.term, b : PlTerm.term) : PlTerm.term option =
     case (termToArithOpt a, termToArithOpt b) of
-      (SOME (PlArith.AInt x), SOME (PlArith.AInt y)) => SOME (PlTerm.Int (IntInf.+ (x, y)))
+      (SOME (PlArith.AInt x), SOME (PlArith.AInt y)) => SOME (PlTerm.fromIntInf (IntInf.+ (x, y)))
     | (SOME (PlArith.ARat x), SOME (PlArith.ARat y)) => SOME (PlArith.toTerm (PlArith.ARat (Rational.+ (x, y))))
     | (SOME (PlArith.AInt x), SOME (PlArith.ARat y)) =>
         SOME (PlArith.toTerm (PlArith.ARat (Rational.+ (Rational.fromIntInf x, y))))

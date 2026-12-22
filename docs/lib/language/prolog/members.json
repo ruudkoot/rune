@@ -575,6 +575,20 @@
      "page": "sig/PL_COMPILE.md#type-query_program"
     },
     {
+     "kind": "datatype",
+     "name": "arg_mode",
+     "spec": "datatype arg_mode =\n    ModeIn\n  | ModeOut\n  | ModeAny",
+     "doc": "Inferred per-parameter usage mode for a compiled procedure.\n\n",
+     "page": "sig/PL_COMPILE.md#type-arg_mode"
+    },
+    {
+     "kind": "type",
+     "name": "proc_modes",
+     "spec": "type proc_modes = {\n  pi : Wam.pi,\n  det : Wam.det,\n  args : arg_mode list\n}",
+     "doc": "Inferred determinism and per-argument mode summary for one procedure.\n\n",
+     "page": "sig/PL_COMPILE.md#type-proc_modes"
+    },
+    {
      "kind": "val",
      "name": "compile",
      "spec": "val compile : config * PlModule.resolved_program -> Wam.program",
@@ -643,6 +657,20 @@
      "spec": "val formatError : {span : PlSource.span, kind : string, message : string} -> string",
      "doc": "`formatError {span, kind, message}` formats a compilation error diagnostic\nline.\n\n",
      "page": "sig/PL_COMPILE.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "inferModes",
+     "spec": "val inferModes : Wam.program -> proc_modes list",
+     "doc": "`inferModes prog` infers per-parameter modes across all procedures in\n`prog` using whole-program fixpoint analysis.\n\n",
+     "page": "sig/PL_COMPILE.md#val-infermodes"
+    },
+    {
+     "kind": "val",
+     "name": "optimizeProgram",
+     "spec": "val optimizeProgram : Wam.pi list * Wam.program -> Wam.program",
+     "doc": "`optimizeProgram (extraRoots, prog)` optimizes all procedures in `prog`\nand prunes procedures unreachable from `#init prog` and `extraRoots`.\n\n",
+     "page": "sig/PL_COMPILE.md#val-optimizeprogram"
     }
    ]
   },
@@ -2851,6 +2879,461 @@
      "spec": "val rt_env : unit -> PlBuiltins.runtime_env",
      "doc": "`rt_env ()` returns the active global `PlBuiltins.runtime_env` for SML host code and tests.\n\n",
      "page": "sig/PL_SUPPORT.md#val-rt_env"
+    },
+    {
+     "kind": "val",
+     "name": "rt_configure",
+     "spec": "val rt_configure : PlTerm.term -> unit",
+     "doc": "`rt_configure spec` applies runtime mode flags and extensions without resetting tables.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_configure"
+    },
+    {
+     "kind": "val",
+     "name": "rt_mode_flags",
+     "spec": "val rt_mode_flags : unit -> int",
+     "doc": "`rt_mode_flags ()` returns bitmask `1=swi`, `2=quintus`, `4=unknown_fail`, `8=delimited`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_mode_flags"
+    },
+    {
+     "kind": "val",
+     "name": "rt_entry_module",
+     "spec": "val rt_entry_module : unit -> string",
+     "doc": "`rt_entry_module ()` returns the configured default entry module name.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_entry_module"
+    },
+    {
+     "kind": "val",
+     "name": "rt_unknown_is_fail",
+     "spec": "val rt_unknown_is_fail : unit -> bool",
+     "doc": "`rt_unknown_is_fail ()` is `true` when unknown-predicate flag is `fail` or `warning`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_unknown_is_fail"
+    },
+    {
+     "kind": "val",
+     "name": "rt_functor_atom",
+     "spec": "val rt_functor_atom : int -> int",
+     "doc": "`rt_functor_atom fid` returns the atom id of global functor `fid`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_functor_atom"
+    },
+    {
+     "kind": "val",
+     "name": "rt_functor_arity",
+     "spec": "val rt_functor_arity : int -> int",
+     "doc": "`rt_functor_arity fid` returns the arity of global functor `fid`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_functor_arity"
+    },
+    {
+     "kind": "val",
+     "name": "rt_raise_uncaught",
+     "spec": "val rt_raise_uncaught : PlTerm.term -> unit",
+     "doc": "`rt_raise_uncaught ball` raises the shared uncaught Prolog exception with `ball`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_raise_uncaught"
+    },
+    {
+     "kind": "val",
+     "name": "rt_raise_direct_fail",
+     "spec": "val rt_raise_direct_fail : unit -> unit",
+     "doc": "`rt_raise_direct_fail ()` raises the shared direct-call failure escape exception.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_raise_direct_fail"
+    },
+    {
+     "kind": "val",
+     "name": "rt_raise_direct_succeeded",
+     "spec": "val rt_raise_direct_succeeded : unit -> unit",
+     "doc": "`rt_raise_direct_succeeded ()` raises the shared direct-call early-success exception.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_raise_direct_succeeded"
+    },
+    {
+     "kind": "val",
+     "name": "rt_exn_kind",
+     "spec": "val rt_exn_kind : exn -> int",
+     "doc": "`rt_exn_kind ex` classifies `ex`: `1=uncaught`, `2=fail`, `3=succeeded`, `4=escape`, `0=other`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_exn_kind"
+    },
+    {
+     "kind": "val",
+     "name": "rt_uncaught_ball",
+     "spec": "val rt_uncaught_ball : exn -> PlTerm.term",
+     "doc": "`rt_uncaught_ball ex` extracts the Prolog ball term from an uncaught exception.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_uncaught_ball"
+    },
+    {
+     "kind": "val",
+     "name": "rt_escape_cdd",
+     "spec": "val rt_escape_cdd : exn -> int",
+     "doc": "`rt_escape_cdd ex` returns the catcher direct-call depth recorded in escape `ex`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_escape_cdd"
+    },
+    {
+     "kind": "val",
+     "name": "rt_escape_invoke",
+     "spec": "val rt_escape_invoke : exn -> (PlTerm.term -> unit)",
+     "doc": "`rt_escape_invoke ex` returns the handler continuation saved inside escape `ex`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_escape_invoke"
+    },
+    {
+     "kind": "val",
+     "name": "rt_escape_ball",
+     "spec": "val rt_escape_ball : exn -> PlTerm.term",
+     "doc": "`rt_escape_ball ex` extracts the copied Prolog exception ball from escape `ex`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_escape_ball"
+    },
+    {
+     "kind": "val",
+     "name": "rt_save_ctrl",
+     "spec": "val rt_save_ctrl : unit -> (unit -> unit)",
+     "doc": "`rt_save_ctrl ()` snapshots active prompt, delim, and catcher stacks as a restore closure.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_save_ctrl"
+    },
+    {
+     "kind": "val",
+     "name": "rt_direct_depth",
+     "spec": "val rt_direct_depth : unit -> int",
+     "doc": "`rt_direct_depth ()` returns the active nesting depth of direct-style calls.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_direct_depth"
+    },
+    {
+     "kind": "val",
+     "name": "rt_set_direct_depth",
+     "spec": "val rt_set_direct_depth : int -> unit",
+     "doc": "`rt_set_direct_depth d` sets the active direct-call nesting depth to `d`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_set_direct_depth"
+    },
+    {
+     "kind": "val",
+     "name": "rt_alloc_cut",
+     "spec": "val rt_alloc_cut : (unit -> unit) -> int",
+     "doc": "`rt_alloc_cut fk` allocates a cut barrier id storing failure continuation `fk`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_alloc_cut"
+    },
+    {
+     "kind": "val",
+     "name": "rt_set_cut_meta",
+     "spec": "val rt_set_cut_meta : PlTerm.term -> unit",
+     "doc": "`rt_set_cut_meta spec` sets `trailMark` and `cpGen` for `List (cid, List (mark, gen))`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_set_cut_meta"
+    },
+    {
+     "kind": "val",
+     "name": "rt_cut_count",
+     "spec": "val rt_cut_count : unit -> int",
+     "doc": "`rt_cut_count ()` returns the number of allocated cut barrier ids.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_cut_count"
+    },
+    {
+     "kind": "val",
+     "name": "rt_cut_fk",
+     "spec": "val rt_cut_fk : int -> (unit -> unit)",
+     "doc": "`rt_cut_fk cid` returns the saved failure continuation for cut id `cid`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_cut_fk"
+    },
+    {
+     "kind": "val",
+     "name": "rt_cut_mark",
+     "spec": "val rt_cut_mark : int -> int",
+     "doc": "`rt_cut_mark cid` returns the saved trail mark for cut id `cid`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_cut_mark"
+    },
+    {
+     "kind": "val",
+     "name": "rt_cut_gen",
+     "spec": "val rt_cut_gen : int -> int",
+     "doc": "`rt_cut_gen cid` returns the saved choicepoint generation for cut id `cid`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_cut_gen"
+    },
+    {
+     "kind": "val",
+     "name": "rt_catch_cps_push",
+     "spec": "val rt_catch_cps_push : (unit -> unit) -> int",
+     "doc": "`rt_catch_cps_push fk` pushes a CPS catcher with failure continuation `fk`, returning its id.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_catch_cps_push"
+    },
+    {
+     "kind": "val",
+     "name": "rt_catch_set_invoke",
+     "spec": "val rt_catch_set_invoke : (PlTerm.term -> unit) -> unit",
+     "doc": "`rt_catch_set_invoke handler` binds the ball handler function on the active CPS catcher.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_catch_set_invoke"
+    },
+    {
+     "kind": "val",
+     "name": "rt_catch_remove",
+     "spec": "val rt_catch_remove : int -> unit",
+     "doc": "`rt_catch_remove cid` removes CPS catcher `cid` from the active catcher stack.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_catch_remove"
+    },
+    {
+     "kind": "val",
+     "name": "rt_catch_save_and_remove",
+     "spec": "val rt_catch_save_and_remove : int -> (unit -> unit)",
+     "doc": "`rt_catch_save_and_remove cid` removes catcher `cid` and returns a restore closure.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_catch_save_and_remove"
+    },
+    {
+     "kind": "val",
+     "name": "rt_catch_hfk",
+     "spec": "val rt_catch_hfk : unit -> (unit -> unit)",
+     "doc": "`rt_catch_hfk ()` returns the failure continuation for the currently invoked catcher.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_catch_hfk"
+    },
+    {
+     "kind": "val",
+     "name": "rt_catch_reanc",
+     "spec": "val rt_catch_reanc : unit -> bool",
+     "doc": "`rt_catch_reanc ()` reports whether the currently invoked catcher was reanchored by `shift`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_catch_reanc"
+    },
+    {
+     "kind": "val",
+     "name": "rt_throw",
+     "spec": "val rt_throw : PlTerm.term -> unit",
+     "doc": "`rt_throw ball` unwinds state to the innermost catcher or raises a shared uncaught error.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_throw"
+    },
+    {
+     "kind": "val",
+     "name": "rt_reset_begin",
+     "spec": "val rt_reset_begin : ((unit -> unit) -> unit) -> int",
+     "doc": "`rt_reset_begin onNormal` pushes a delimited prompt and returns its prompt id.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_reset_begin"
+    },
+    {
+     "kind": "val",
+     "name": "rt_reset_set_shift",
+     "spec": "val rt_reset_set_shift : (PlTerm.term -> unit) -> unit",
+     "doc": "`rt_reset_set_shift onShift` binds the shift handler function on the active prompt.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_reset_set_shift"
+    },
+    {
+     "kind": "val",
+     "name": "rt_reset_end",
+     "spec": "val rt_reset_end : int -> ((unit -> unit) -> unit)",
+     "doc": "`rt_reset_end pid` pops prompt `pid` normally and returns its outer continuation.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_reset_end"
+    },
+    {
+     "kind": "val",
+     "name": "rt_reset_restore_fn",
+     "spec": "val rt_reset_restore_fn : unit -> (unit -> unit)",
+     "doc": "`rt_reset_restore_fn ()` returns the stack-restore closure captured by `rt_reset_end`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_reset_restore_fn"
+    },
+    {
+     "kind": "val",
+     "name": "rt_reset_fail",
+     "spec": "val rt_reset_fail : int -> unit",
+     "doc": "`rt_reset_fail pid` drops prompt `pid` and its delim marker upon failure.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_reset_fail"
+    },
+    {
+     "kind": "val",
+     "name": "rt_shift_begin",
+     "spec": "val rt_shift_begin : unit -> bool",
+     "doc": "`rt_shift_begin ()` captures the active prompt up to `shift`, returning `false` if none.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_shift_begin"
+    },
+    {
+     "kind": "val",
+     "name": "rt_shift_commit",
+     "spec": "val rt_shift_commit : ((unit -> unit) -> unit) -> int",
+     "doc": "`rt_shift_commit runCont` stores continuation `runCont` and returns its blob id.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_shift_commit"
+    },
+    {
+     "kind": "val",
+     "name": "rt_shift_finish",
+     "spec": "val rt_shift_finish : (unit -> unit) -> (PlTerm.term -> unit)",
+     "doc": "`rt_shift_finish fk` unwinds stacks past the prompt and returns its `onShift` handler.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_shift_finish"
+    },
+    {
+     "kind": "val",
+     "name": "rt_shift_cont",
+     "spec": "val rt_shift_cont : unit -> PlTerm.term",
+     "doc": "`rt_shift_cont ()` returns the continuation blob allocated by `rt_shift_commit`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_shift_cont"
+    },
+    {
+     "kind": "val",
+     "name": "rt_shift_fk",
+     "spec": "val rt_shift_fk : unit -> (unit -> unit)",
+     "doc": "`rt_shift_fk ()` returns the backtracking failure continuation saved at `shift`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_shift_fk"
+    },
+    {
+     "kind": "val",
+     "name": "rt_cont_valid",
+     "spec": "val rt_cont_valid : int -> bool",
+     "doc": "`rt_cont_valid cid` is `true` if `cid` names a valid captured delimited continuation.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_cont_valid"
+    },
+    {
+     "kind": "val",
+     "name": "rt_cont_slice",
+     "spec": "val rt_cont_slice : int -> int",
+     "doc": "`rt_cont_slice cid` returns the trail slice handle id stored in continuation `cid`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_cont_slice"
+    },
+    {
+     "kind": "val",
+     "name": "rt_cont_begin",
+     "spec": "val rt_cont_begin : PlTerm.term -> unit",
+     "doc": "`rt_cont_begin spec` saves current stacks and unwind hook for `List (cid, List (mark, smark))`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_cont_begin"
+    },
+    {
+     "kind": "val",
+     "name": "rt_cont_restore_fn",
+     "spec": "val rt_cont_restore_fn : unit -> (unit -> unit)",
+     "doc": "`rt_cont_restore_fn ()` returns the unwind closure prepared by `rt_cont_begin`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_cont_restore_fn"
+    },
+    {
+     "kind": "val",
+     "name": "rt_cont_set_sk",
+     "spec": "val rt_cont_set_sk : ((unit -> unit) -> unit) -> unit",
+     "doc": "`rt_cont_set_sk sk` stages the outer resumption continuation before `rt_cont_commit`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_cont_set_sk"
+    },
+    {
+     "kind": "val",
+     "name": "rt_cont_commit",
+     "spec": "val rt_cont_commit : (unit -> unit) -> ((unit -> unit) -> unit)",
+     "doc": "`rt_cont_commit resumeFk` installs saved delims/reanchored catchers and returns `runCont`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_cont_commit"
+    },
+    {
+     "kind": "val",
+     "name": "rt_register_pred_meta",
+     "spec": "val rt_register_pred_meta : PlTerm.term -> unit",
+     "doc": "`rt_register_pred_meta spec` prepares registration for `List (mod, List (name, List (arity, flags)))`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_register_pred_meta"
+    },
+    {
+     "kind": "val",
+     "name": "rt_register_pred_fn",
+     "spec": "val rt_register_pred_fn : (PlTerm.term -> unit) -> unit",
+     "doc": "`rt_register_pred_fn f` registers CPS wrapper `f` for the predicate named by `rt_register_pred_meta`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_register_pred_fn"
+    },
+    {
+     "kind": "val",
+     "name": "rt_register_alias",
+     "spec": "val rt_register_alias : PlTerm.term -> unit",
+     "doc": "`rt_register_alias spec` registers an imported alias `List (aMod, aName, arity, tMod, tName, exp)`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_register_alias"
+    },
+    {
+     "kind": "val",
+     "name": "rt_find_pred",
+     "spec": "val rt_find_pred : PlTerm.term -> int",
+     "doc": "`rt_find_pred req` resolves `List (modAtom, List (goal, expOnly))`: `0=none`, `1=ok`, `2=private`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_find_pred"
+    },
+    {
+     "kind": "val",
+     "name": "rt_found_pred",
+     "spec": "val rt_found_pred : unit -> (PlTerm.term -> unit)",
+     "doc": "`rt_found_pred ()` returns the CPS wrapper closure resolved by `rt_find_pred`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_found_pred"
+    },
+    {
+     "kind": "val",
+     "name": "rt_meta_set_sk",
+     "spec": "val rt_meta_set_sk : ((unit -> unit) -> unit) -> unit",
+     "doc": "`rt_meta_set_sk sk` stages success continuation `sk` for the resolved meta-call wrapper.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_meta_set_sk"
+    },
+    {
+     "kind": "val",
+     "name": "rt_meta_get_sk",
+     "spec": "val rt_meta_get_sk : unit -> ((unit -> unit) -> unit)",
+     "doc": "`rt_meta_get_sk ()` retrieves the staged success continuation inside a meta-call wrapper.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_meta_get_sk"
+    },
+    {
+     "kind": "val",
+     "name": "rt_meta_set_fk",
+     "spec": "val rt_meta_set_fk : (unit -> unit) -> unit",
+     "doc": "`rt_meta_set_fk fk` stages failure continuation `fk` for the resolved meta-call wrapper.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_meta_set_fk"
+    },
+    {
+     "kind": "val",
+     "name": "rt_meta_get_fk",
+     "spec": "val rt_meta_get_fk : unit -> (unit -> unit)",
+     "doc": "`rt_meta_get_fk ()` retrieves the staged failure continuation inside a meta-call wrapper.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_meta_get_fk"
+    },
+    {
+     "kind": "val",
+     "name": "rt_builtin_meta",
+     "spec": "val rt_builtin_meta : PlTerm.term -> int",
+     "doc": "`rt_builtin_meta goal` dispatches a meta-called built-in: `0=none`, `1=ok`, `2=throw`, `3=fail`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_builtin_meta"
+    },
+    {
+     "kind": "val",
+     "name": "rt_is_dynamic_pred",
+     "spec": "val rt_is_dynamic_pred : PlTerm.term -> bool",
+     "doc": "`rt_is_dynamic_pred req` is `true` if `List (modAtom, goal)` names a dynamic predicate.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_is_dynamic_pred"
+    },
+    {
+     "kind": "val",
+     "name": "rt_find_call_dynamic",
+     "spec": "val rt_find_call_dynamic : unit -> bool",
+     "doc": "`rt_find_call_dynamic ()` stages `user:'$call_dynamic'/2` if registered and returns `true`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_find_call_dynamic"
+    },
+    {
+     "kind": "val",
+     "name": "rt_set_wakeup_hook",
+     "spec": "val rt_set_wakeup_hook : (PlTerm.term -> unit) -> unit",
+     "doc": "`rt_set_wakeup_hook f` installs the cross-unit attributed-variable wakeup hook wrapper `f`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_set_wakeup_hook"
+    },
+    {
+     "kind": "val",
+     "name": "rt_has_wakeup_hook",
+     "spec": "val rt_has_wakeup_hook : unit -> bool",
+     "doc": "`rt_has_wakeup_hook ()` is `true` when an attributed-variable wakeup hook is registered.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_has_wakeup_hook"
+    },
+    {
+     "kind": "val",
+     "name": "rt_wakeup_set_sk",
+     "spec": "val rt_wakeup_set_sk : ((unit -> unit) -> unit) -> unit",
+     "doc": "`rt_wakeup_set_sk sk` stages success continuation `sk` for `rt_wakeup_call`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_wakeup_set_sk"
+    },
+    {
+     "kind": "val",
+     "name": "rt_wakeup_get_sk",
+     "spec": "val rt_wakeup_get_sk : unit -> ((unit -> unit) -> unit)",
+     "doc": "`rt_wakeup_get_sk ()` retrieves the staged success continuation inside a wakeup hook.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_wakeup_get_sk"
+    },
+    {
+     "kind": "val",
+     "name": "rt_wakeup_set_fk",
+     "spec": "val rt_wakeup_set_fk : (unit -> unit) -> unit",
+     "doc": "`rt_wakeup_set_fk fk` stages failure continuation `fk` for `rt_wakeup_call`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_wakeup_set_fk"
+    },
+    {
+     "kind": "val",
+     "name": "rt_wakeup_get_fk",
+     "spec": "val rt_wakeup_get_fk : unit -> (unit -> unit)",
+     "doc": "`rt_wakeup_get_fk ()` retrieves the staged failure continuation inside a wakeup hook.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_wakeup_get_fk"
+    },
+    {
+     "kind": "val",
+     "name": "rt_wakeup_call",
+     "spec": "val rt_wakeup_call : PlTerm.term -> unit",
+     "doc": "`rt_wakeup_call item` invokes the registered wakeup hook on `$wakeup(V, Mod, Attr, Val)`.\n\n",
+     "page": "sig/PL_SUPPORT.md#val-rt_wakeup_call"
     }
    ]
   },
@@ -3314,9 +3797,51 @@
     {
      "kind": "datatype",
      "name": "term",
-     "spec": "datatype term =\n    Atom of int\n  | Blob of int * int\n  | Dict of term * (int * term) vector ref\n  | Float of real\n  | Int of IntInf.int\n  | List of term * term\n  | Rat of IntInf.int * IntInf.int\n  | Str of int * term vector\n  | Str1 of int * term\n  | Str2 of int * term * term\n  | Str3 of int * term * term * term\n  | String of string\n  | Var of binding ref",
+     "spec": "datatype term =\n    Atom of int\n  | Blob of int * int\n  | Dict of term * (int * term) vector ref\n  | Fix of int\n  | Float of real\n  | Int of IntInf.int\n  | List of term * term\n  | Rat of IntInf.int * IntInf.int\n  | Str of int * term vector\n  | Str1 of int * term\n  | Str2 of int * term * term\n  | Str3 of int * term * term * term\n  | String of string\n  | Var of binding ref",
      "doc": "A Prolog runtime term; constructors are ordered deterministically for\ncross-unit ABI compatibility.\n\n",
      "page": "sig/PL_TERM.md#type-term"
+    },
+    {
+     "kind": "val",
+     "name": "fixMin",
+     "spec": "val fixMin : IntInf.int",
+     "doc": "Minimum integer representable as an immediate `Fix` term.\n\n",
+     "page": "sig/PL_TERM.md#val-fixmin"
+    },
+    {
+     "kind": "val",
+     "name": "fixMax",
+     "spec": "val fixMax : IntInf.int",
+     "doc": "Maximum integer representable as an immediate `Fix` term.\n\n",
+     "page": "sig/PL_TERM.md#val-fixmax"
+    },
+    {
+     "kind": "val",
+     "name": "fitsFixnum",
+     "spec": "val fitsFixnum : IntInf.int -> bool",
+     "doc": "`fitsFixnum z` returns `true` iff `z` lies in `[fixMin, fixMax]`.\n\n",
+     "page": "sig/PL_TERM.md#val-fitsfixnum"
+    },
+    {
+     "kind": "val",
+     "name": "fromInt",
+     "spec": "val fromInt : int -> term",
+     "doc": "`fromInt n` constructs a canonical `Fix n` integer term.\n\n",
+     "page": "sig/PL_TERM.md#val-fromint"
+    },
+    {
+     "kind": "val",
+     "name": "fromIntInf",
+     "spec": "val fromIntInf : IntInf.int -> term",
+     "doc": "`fromIntInf z` constructs `Fix (IntInf.toInt z)` when `fitsFixnum z`, or `Int z` otherwise.\n\n",
+     "page": "sig/PL_TERM.md#val-fromintinf"
+    },
+    {
+     "kind": "val",
+     "name": "toIntInf",
+     "spec": "val toIntInf : term -> IntInf.int option",
+     "doc": "`toIntInf t` returns `SOME z` when `deref t` is `Fix` or `Int`, or `NONE` otherwise.\n\n",
+     "page": "sig/PL_TERM.md#val-tointinf"
     },
     {
      "kind": "val",
