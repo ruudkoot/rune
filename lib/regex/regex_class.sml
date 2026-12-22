@@ -98,6 +98,13 @@ struct
       let val m = CodePoint.major (CodePoint.category cp)
       in m <> CodePoint.Punctuation andalso m <> CodePoint.Separator andalso m <> CodePoint.Other end
 
+  fun isPcreWordChar (cp : int) : bool =
+    if cp < 0 orelse cp > 0x10FFFF then false
+    else if cp = 0x5F then true
+    else
+      let val m = CodePoint.major (CodePoint.category cp)
+      in m = CodePoint.Letter orelse m = CodePoint.Number end
+
   (* ---- Predicate ADT and O(1)-ASCII compiled class ---- *)
 
   datatype pred =
@@ -108,6 +115,8 @@ struct
     | Category of CodePoint.category
     | Major of CodePoint.major
     | WordChar
+    | PcreWordChar
+    | PcreSpace
     | NameStart
     | NameChar
     | Union of pred vector
@@ -175,6 +184,8 @@ struct
     | Category cat => CodePoint.category cp = cat
     | Major m => CodePoint.major (CodePoint.category cp) = m
     | WordChar => isWordChar cp
+    | PcreWordChar => isPcreWordChar cp
+    | PcreSpace => CodePoint.isWhiteSpace cp
     | NameStart => isNameStartChar cp
     | NameChar => isNameChar cp
     | Union v =>
