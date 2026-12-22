@@ -4041,17 +4041,34 @@ struct
      miss (rname). *)
   type remap = (string * loaded * int IntMap.map vector) list   (* the old identity, the new unit, its names *)
 
+  (* What a pickle keeps before its basis and in no identity (write), for
+     whoever reads one, the compiler library among them: what its compile
+     used of each kind, the hash of its source, the mode that was read in,
+     and where in the sources the functions a later unit copies are. *)
+  fun preamble (r : P.reader) : {used : int vector, source : string, mode : string, offsets : int list} =
+    let
+      val used = Vector.tabulate (3, fn _ => P.rnat r)
+      val source = P.rstring r
+      val mode = P.rstring r
+      val offsets = P.rlist P.rnat r
+    in {used = used, source = source, mode = mode, offsets = offsets} end
+
+  (* how the basis after it begins: with this format, written by a compiler
+     whose hash gives this one's values, without which its identities and
+     fingerprints are not this one's (Pickle.probe) *)
+  fun begins (r : P.reader) : unit =
+    let
+      val () = if P.rbytes (r, 3) = magic then () else raise P.Bad "not a unit's basis"
+      val () = if P.rnat r = version then () else raise P.Bad "a basis of another version"
+      val () = if P.rstring r = P.probe () then () else raise P.Bad "a basis made by a compiler whose hash differs"
+    in () end
+
   (* the identities of the units a pickle names, from its header *)
   fun namedBy (pickle : string) : string list =
     let
       val r = P.reader pickle
-      val _ = Vector.tabulate (3, fn _ => P.rnat r)
-      val _ = P.rstring r   (* the hash of its source *)
-      val _ = P.rstring r   (* its mode *)
-      val _ = P.rlist P.rnat r   (* where its functions are *)
-      val () = if P.rbytes (r, 3) = magic then () else raise P.Bad "not a unit's basis"
-      val () = if P.rnat r = version then () else raise P.Bad "a basis of another version"
-      val () = if P.rstring r = P.probe () then () else raise P.Bad "a basis made by a compiler whose hash differs"
+      val _ = preamble r
+      val () = begins r
       val _ = P.rstring r   (* its name *)
       val _ = P.rstring r   (* its identity's hash *)
       val _ = P.rstring r   (* its static layer's *)
@@ -4342,16 +4359,9 @@ struct
       val r = P.reader pickle
       val side = if sidecar = "" then NONE else SOME (P.reader sidecar)
       val () = readingFile := file
-      val used = Vector.tabulate (3, fn _ => P.rnat r)
-      val _ = P.rstring r   (* the hash of its source, for the compiler library *)
-      val _ = P.rstring r   (* its mode *)
-      (* where in the sources the functions a later unit copies are *)
-      val offsets = ref (P.rlist P.rnat r)
-      val () = if P.rbytes (r, 3) = magic then () else raise P.Bad "not a unit's basis"
-      val () = if P.rnat r = version then () else raise P.Bad "a basis of another version"
-      (* made by a compiler whose hash gives other values: its identities and
-         fingerprints are not this one's (Pickle.probe) *)
-      val () = if P.rstring r = P.probe () then () else raise P.Bad "a basis made by a compiler whose hash differs"
+      val {used, offsets = places, ...} = preamble r
+      val offsets = ref places
+      val () = begins r
       val uname = P.rstring r
       val digest = P.rstring r
       val staticDigest = P.rstring r
@@ -4667,13 +4677,8 @@ struct
   fun header (pickle : string) =
     let
       val r = P.reader pickle
-      val used = Vector.tabulate (3, fn _ => P.rnat r)
-      val _ = P.rstring r
-      val _ = P.rstring r
-      val _ = P.rlist P.rnat r
-      val () = if P.rbytes (r, 3) = magic then () else raise P.Bad "not a unit's basis"
-      val () = if P.rnat r = version then () else raise P.Bad "a basis of another version"
-      val () = if P.rstring r = P.probe () then () else raise P.Bad "a basis made by a compiler whose hash differs"
+      val {used, ...} = preamble r
+      val () = begins r
       val uname = P.rstring r
       val digest = P.rstring r
       val static = P.rstring r
@@ -5054,10 +5059,7 @@ struct
   fun basisOf (pickle : string) : string =
     let
       val r = P.reader pickle
-      val _ = Vector.tabulate (3, fn _ => P.rnat r)
-      val _ = P.rstring r
-      val _ = P.rstring r
-      val _ = P.rlist P.rnat r
+      val _ = preamble r
     in String.extract (pickle, !(#pos r), NONE) end
 
   (* a level 2 check: a unit's basis is what writing what it loads as gives *)
