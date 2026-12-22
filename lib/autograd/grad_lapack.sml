@@ -1,0 +1,750 @@
+(* Differentiable dense linear algebra primitives over `Lapack` with exact
+   first- and higher-order reverse-mode adjoints and degeneracy broadening.
+
+   Implements: GRAD_LAPACK *)
+structure GradLapack :> GRAD_LAPACK =
+struct
+  structure A = Autograd
+
+  fun checkLapackFloat (opName : string, x : 'a Tensor.t) : unit =
+    case Tensor.dtypeId x of
+      TensorDtype.F64 => ()
+    | TensorDtype.F32 => ()
+    | _ =>
+        AutogradError.fail (AutogradError.UnsupportedDtype,
+          opName ^ ": requires float64 or float32 tensor, got "
+          ^ TensorDtype.name (Tensor.dtype x))
+
+  fun checkSameDtype (opName : string, a : 'a Tensor.t, b : 'b Tensor.t) : unit =
+    if Tensor.dtypeId a = Tensor.dtypeId b then ()
+    else
+      AutogradError.fail (AutogradError.DtypeMismatch,
+        opName ^ ": dtype mismatch (" ^ TensorDtype.name (Tensor.dtype a)
+        ^ " vs " ^ TensorDtype.name (Tensor.dtype b) ^ ")")
+
+  fun mapTensorError (opName : string, ex : exn) : 'a =
+    case ex of
+      TensorError.TensorError {code, message} =>
+        let
+          val ac =
+            case code of
+              TensorError.ShapeMismatch => AutogradError.ShapeMismatch
+            | TensorError.BroadcastError => AutogradError.ShapeMismatch
+            | TensorError.InvalidShape => AutogradError.ShapeMismatch
+            | TensorError.DtypeMismatch => AutogradError.DtypeMismatch
+            | TensorError.UnsupportedDtype => AutogradError.UnsupportedDtype
+            | TensorError.NonFiniteInput => AutogradError.NonFiniteGradient
+            | TensorError.ConvergenceFailure => AutogradError.DegenerateSpectrum
+            | _ => AutogradError.InvalidArgument
+        in
+          AutogradError.fail (ac, opName ^ ": " ^ message)
+        end
+    | _ => raise ex
+
+  fun wrapLapack (opName : string) (f : unit -> 'a) : 'a =
+    f () handle ex as TensorError.TensorError _ => mapTensorError (opName, ex)
+
+  fun scalarOf (dt : 'a TensorDtype.dtype, r : real) : 'a =
+    Tensor.item (Tensor.cast dt (Tensor.scalar TensorDtype.f64 r))
+
+  fun realScalarLike (like : 'a Tensor.t, r : real) : 'a Tensor.t =
+    Tensor.scalar (Tensor.dtype like) (scalarOf (Tensor.dtype like, r))
+
+  fun unbroadcastTensor (g : 'a Tensor.t, targetShape : int list) : 'a Tensor.t =
+    let
+      val gShape = Tensor.shape g
+    in
+      if gShape = targetShape then g
+      else if null targetShape then Tensor.sum {axes = NONE, keepdims = false} g
+      else
+        let
+          val rg = List.length gShape
+          val rt = List.length targetShape
+          val lead = rg - rt
+          val g1 =
+            if lead = 0 then g
+            else Tensor.sum {axes = SOME (List.tabulate (lead, fn i => i)), keepdims = false} g
+          val g1Shape = Tensor.shape g1
+          fun collect (_, [], [], acc) = List.rev acc
+            | collect (i, dt :: dts, dg :: dgs, acc) =
+                collect (i + 1, dts, dgs, if dt = 1 andalso dg <> 1 then i :: acc else acc)
+            | collect _ = []
+          val unitAxes = collect (0, targetShape, g1Shape, [])
+          val g2 =
+            if null unitAxes then g1
+            else Tensor.sum {axes = SOME unitAxes, keepdims = true} g1
+        in
+          if Tensor.shape g2 = targetShape then g2
+          else Tensor.reshape (g2, targetShape)
+        end
+    end
+
+  fun unbroadcastVar (g : 'a A.var, targetShape : int list) : 'a A.var =
+    let
+      val gShape = A.shape g
+    in
+      if gShape = targetShape then g
+      else if null targetShape then A.sum {axes = NONE, keepdims = false} g
+      else
+        let
+          val rg = List.length gShape
+          val rt = List.length targetShape
+          val lead = rg - rt
+          val g1 =
+            if lead = 0 then g
+            else A.sum {axes = SOME (List.tabulate (lead, fn i => i)), keepdims = false} g
+          val g1Shape = A.shape g1
+          fun collect (_, [], [], acc) = List.rev acc
+            | collect (i, dt :: dts, dg :: dgs, acc) =
+                collect (i + 1, dts, dgs, if dt = 1 andalso dg <> 1 then i :: acc else acc)
+            | collect _ = []
+          val unitAxes = collect (0, targetShape, g1Shape, [])
+          val g2 =
+            if null unitAxes then g1
+            else A.sum {axes = SOME unitAxes, keepdims = true} g1
+        in
+          if A.shape g2 = targetShape then g2
+          else A.reshape (g2, targetShape)
+        end
+    end
+
+  fun isVecRhs (sa : int list, sb : int list) : bool =
+    let
+      val ra = List.length sa
+      val rb = List.length sb
+      val n = if ra >= 2 then List.nth (sa, ra - 1) else 0
+    in
+      if rb = 1 then true
+      else if rb = ra - 1 andalso List.nth (sb, rb - 1) = n
+              andalso (rb < 2 orelse List.nth (sb, rb - 2) <> n) then true
+      else false
+    end
+
+  fun safeRecipFactorTensor (diff : 'a Tensor.t, broadening : real option) : 'a Tensor.t =
+    let
+      val dt = Tensor.dtype diff
+      val diff64 = Tensor.cast TensorDtype.f64 diff
+      val v = Tensor.toRealVector diff64
+      val n = RealVector.length v
+      val res =
+        case broadening of
+          SOME eps =>
+            let val eps2 = eps * eps
+            in
+              RealVector.tabulate (n, fn i =>
+                let val d = RealVector.sub (v, i)
+                in d / (d * d + eps2) end)
+            end
+        | NONE =>
+            RealVector.tabulate (n, fn i =>
+              let val d = RealVector.sub (v, i)
+              in
+                if Real.== (d, 0.0) then 0.0
+                else if Real.abs d < 1.0e~12 then d / (d * d + 1.0e~24)
+                else 1.0 / d
+              end)
+    in
+      Tensor.cast dt (Tensor.fromRealVector (Tensor.shape diff, res))
+    end
+
+  fun offDiagMask (dt : 'a TensorDtype.dtype, n : int) : 'a Tensor.t =
+    Tensor.sub (Tensor.ones dt [n, n], Tensor.identity dt n)
+
+  fun diagFromVecTensor (v : 'a Tensor.t) : 'a Tensor.t =
+    let
+      val dt = Tensor.dtype v
+      val rk = Tensor.rank v
+      val n = Tensor.dim (v, rk - 1)
+      val eyeN = Tensor.identity dt n
+    in
+      Tensor.mul (Tensor.unsqueeze (v, rk), eyeN)
+    end
+
+  fun diagFromVecVar (v : 'a A.var) : 'a A.var =
+    let
+      val dt = A.dtype v
+      val rk = A.rank v
+      val n = List.nth (A.shape v, rk - 1)
+      val eyeN = A.const (Tensor.identity dt n)
+    in
+      A.mul (A.unsqueeze (v, rk), eyeN)
+    end
+
+  (* ---- solve ---- *)
+
+  fun solve (a : 'a A.var, b : 'a A.var) : 'a A.var =
+    let
+      val pa = A.primal a
+      val pb = A.primal b
+      val () = checkLapackFloat ("solve", pa)
+      val () = checkSameDtype ("solve", pa, pb)
+      val sa = Tensor.shape pa
+      val sb = Tensor.shape pb
+      val vecMode = isVecRhs (sa, sb)
+    in
+      A.customVjpHigherOrder {
+        forward = (fn [xa, xb] =>
+          let
+            val x = wrapLapack "solve" (fn () => Lapack.solve (xa, xb))
+          in
+            (x,
+             fn gX =>
+               if Tensor.size gX = 0 then [Tensor.zerosLike xa, Tensor.zerosLike xb]
+               else
+                 let
+                   val x2 = if vecMode then Tensor.unsqueeze (x, Tensor.rank x) else x
+                   val gx2 = if vecMode then Tensor.unsqueeze (gX, Tensor.rank gX) else gX
+                   val gb2 = wrapLapack "solve.bwd" (fn () => Lapack.solve (Tensor.transpose2d xa, gx2))
+                   val gaRaw = Tensor.neg (Blas.matmul (gb2, Tensor.transpose2d x2))
+                   val gbRaw = if vecMode then Tensor.squeeze (gb2, SOME [Tensor.rank gb2 - 1]) else gb2
+                 in
+                   [unbroadcastTensor (gaRaw, sa), unbroadcastTensor (gbRaw, sb)]
+                 end)
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "solve: internal arity")),
+        forwardVar = SOME (fn [va, vb] =>
+          let
+            val vx = solve (va, vb)
+          in
+            (vx,
+             fn gX =>
+               if A.size gX = 0 then [A.const (Tensor.zerosLike (A.primal va)), A.const (Tensor.zerosLike (A.primal vb))]
+               else
+                 let
+                   val x2 = if vecMode then A.unsqueeze (vx, A.rank vx) else vx
+                   val gx2 = if vecMode then A.unsqueeze (gX, A.rank gX) else gX
+                   val gb2 = solve (A.transpose2d va, gx2)
+                   val gaRaw = A.neg (A.matmul (gb2, A.transpose2d x2))
+                   val gbRaw = if vecMode then A.squeeze (gb2, SOME [A.rank gb2 - 1]) else gb2
+                 in
+                   [unbroadcastVar (gaRaw, sa), unbroadcastVar (gbRaw, sb)]
+                 end)
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "solve: internal arity"))
+      } [a, b]
+    end
+
+  (* ---- inv ---- *)
+
+  fun inv (a : 'a A.var) : 'a A.var =
+    let
+      val pa = A.primal a
+      val () = checkLapackFloat ("inv", pa)
+    in
+      A.customVjpHigherOrder {
+        forward = (fn [xa] =>
+          let val y = wrapLapack "inv" (fn () => Lapack.inv xa)
+          in
+            (y,
+             fn gY =>
+               if Tensor.size gY = 0 then [Tensor.zerosLike xa]
+               else
+                 let val yt = Tensor.transpose2d y
+                 in [Tensor.neg (Blas.matmul (yt, Blas.matmul (gY, yt)))] end)
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "inv: internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let val vy = inv va
+          in
+            (vy,
+             fn gY =>
+               if A.size gY = 0 then [A.const (Tensor.zerosLike (A.primal va))]
+               else
+                 let val yt = A.transpose2d vy
+                 in [A.neg (A.matmul (yt, A.matmul (gY, yt)))] end)
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "inv: internal arity"))
+      } [a]
+    end
+
+  (* ---- slogdet & det ---- *)
+
+  fun slogdet (a : 'a A.var) : {sign : 'a Tensor.t, logabsdet : 'a A.var} =
+    let
+      val pa = A.primal a
+      val () = checkLapackFloat ("slogdet", pa)
+      val dt = Tensor.dtype pa
+      val {sign = sgn, logabsdet = _} = wrapLapack "slogdet" (fn () => Lapack.slogdet pa)
+      val ladVar =
+        A.customVjpHigherOrder {
+          forward = (fn [xa] =>
+            let
+              val {logabsdet = l64, ...} = wrapLapack "slogdet" (fn () => Lapack.slogdet xa)
+              val l = Tensor.cast dt l64
+            in
+              (l,
+               fn gL =>
+                 if Tensor.size xa = 0 orelse Tensor.size gL = 0 then [Tensor.zerosLike xa]
+                 else
+                   let
+                     val invAT = Tensor.transpose2d (wrapLapack "slogdet.bwd" (fn () => Lapack.inv xa))
+                     val rk = Tensor.rank gL
+                     val gL2 = Tensor.unsqueeze (Tensor.unsqueeze (gL, rk), rk + 1)
+                   in
+                     [Tensor.mul (gL2, invAT)]
+                   end)
+            end
+            | _ => AutogradError.fail (AutogradError.InvalidArgument, "slogdet: internal arity")),
+          forwardVar = SOME (fn [va] =>
+            let
+              val {logabsdet = vLad, ...} = slogdet va
+            in
+              (vLad,
+               fn gL =>
+                 if A.size va = 0 orelse A.size gL = 0 then [A.const (Tensor.zerosLike (A.primal va))]
+                 else
+                   let
+                     val invAT = A.transpose2d (inv va)
+                     val rk = A.rank gL
+                     val gL2 = A.unsqueeze (A.unsqueeze (gL, rk), rk + 1)
+                   in
+                     [A.mul (gL2, invAT)]
+                   end)
+            end
+            | _ => AutogradError.fail (AutogradError.InvalidArgument, "slogdet: internal arity"))
+        } [a]
+    in
+      {sign = sgn, logabsdet = ladVar}
+    end
+
+  fun detSingularAdj2D (aSlice : 'a Tensor.t) : 'a Tensor.t =
+    let
+      val dt = Tensor.dtype aSlice
+      val n = Tensor.dim (aSlice, 0)
+      val {u, s = s64, vh} = Lapack.svd {mode = Lapack.SvdFull, algo = Lapack.SvdBidiagQr} aSlice
+      val sgnU = Tensor.item (Tensor.cast TensorDtype.f64 (#sign (Lapack.slogdet u)))
+      val sgnV = Tensor.item (Tensor.cast TensorDtype.f64 (#sign (Lapack.slogdet vh)))
+      val sVec = Tensor.toRealVector s64
+      val signUV = sgnU * sgnV
+      val cofs = RealVector.tabulate (n, fn i =>
+        let
+          fun prod (j, acc) =
+            if j >= n then acc
+            else if j = i then prod (j + 1, acc)
+            else prod (j + 1, acc * RealVector.sub (sVec, j))
+        in
+          signUV * prod (0, 1.0)
+        end)
+      val diagT = Tensor.cast dt (diagFromVecTensor (Tensor.fromRealVector ([n], cofs)))
+    in
+      Blas.matmul (u, Blas.matmul (diagT, vh))
+    end
+
+  fun det (a : 'a A.var) : 'a A.var =
+    let
+      val pa = A.primal a
+      val () = checkLapackFloat ("det", pa)
+    in
+      A.customVjpHigherOrder {
+        forward = (fn [xa] =>
+          let
+            val dt = Tensor.dtype xa
+            val shp = Tensor.shape xa
+            val rk = List.length shp
+            val n = List.nth (shp, rk - 1)
+            val bShp = List.take (shp, rk - 2)
+            val bCount = List.foldl op * 1 bShp
+            val d = wrapLapack "det" (fn () => Lapack.det xa)
+          in
+            (d,
+             fn gD =>
+               if bCount = 0 then [Tensor.zerosLike xa]
+               else if n = 0 then [Tensor.zerosLike xa]
+               else
+                 let
+                   val x3 = Tensor.reshape (xa, [bCount, n, n])
+                   val d1 = Tensor.reshape (d, [bCount])
+                   val g1 = Tensor.reshape (gD, [bCount])
+                   fun oneBatch idx =
+                     let
+                       val aSl = Tensor.slice (x3, [Tensor.Idx idx])
+                       val dSl = Tensor.slice (d1, [Tensor.Idx idx])
+                       val gSl = Tensor.slice (g1, [Tensor.Idx idx])
+                       val dVal = Tensor.item (Tensor.cast TensorDtype.f64 dSl)
+                       val adjT =
+                         if Real.abs dVal > 0.0 then
+                           (let val invAT = Tensor.transpose2d (Lapack.inv aSl)
+                            in Tensor.mul (Tensor.mul (gSl, dSl), invAT) end
+                            handle TensorError.TensorError _ =>
+                              Tensor.mul (gSl, detSingularAdj2D aSl))
+                         else
+                           Tensor.mul (gSl, detSingularAdj2D aSl)
+                     in
+                       adjT
+                     end
+                   val res3 = Tensor.stack {axis = 0} (List.tabulate (bCount, oneBatch))
+                   val _ = dt
+                 in
+                   [Tensor.reshape (res3, shp)]
+                 end)
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "det: internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let
+            val vd = det va
+          in
+            (vd,
+             fn gD =>
+               if A.size va = 0 orelse A.size gD = 0 then [A.const (Tensor.zerosLike (A.primal va))]
+               else
+                 let
+                   val invAT = A.transpose2d (inv va)
+                   val rk = A.rank gD
+                   val scale = A.unsqueeze (A.unsqueeze (A.mul (gD, vd), rk), rk + 1)
+                 in
+                   [A.mul (scale, invAT)]
+                 end)
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "det: internal arity"))
+      } [a]
+    end
+
+  (* ---- cholesky ---- *)
+
+  fun cholesky (a : 'a A.var) : 'a A.var =
+    let
+      val pa = A.primal a
+      val () = checkLapackFloat ("cholesky", pa)
+    in
+      A.customVjpHigherOrder {
+        forward = (fn [xa] =>
+          let
+            val half = realScalarLike (xa, 0.5)
+            val xaSym = Tensor.mul (half, Tensor.add (xa, Tensor.transpose2d xa))
+            val l = wrapLapack "cholesky" (fn () => Lapack.cholesky {uplo = Lapack.Lower} xaSym)
+          in
+            (l,
+             fn gL =>
+               if Tensor.size gL = 0 then [Tensor.zerosLike xa]
+               else
+                 let
+                   val gLTril = Tensor.tril (gL, 0)
+                   val m = Blas.matmul (Tensor.transpose2d l, gLTril)
+                   val phi = Tensor.mul (half, Tensor.add (Tensor.tril (m, 0), Tensor.tril (m, ~1)))
+                   val y = wrapLapack "cholesky.bwd1" (fn () =>
+                     Lapack.solveTriangular {uplo = Lapack.Lower, trans = Blas.Trans, unitDiag = false} (l, phi))
+                   val sT = wrapLapack "cholesky.bwd2" (fn () =>
+                     Lapack.solveTriangular {uplo = Lapack.Lower, trans = Blas.Trans, unitDiag = false}
+                       (l, Tensor.transpose2d y))
+                 in
+                   [Tensor.mul (half, Tensor.add (sT, Tensor.transpose2d sT))]
+                 end)
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "cholesky: internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let
+            val vl = cholesky va
+            val half = A.const (realScalarLike (A.primal va, 0.5))
+          in
+            (vl,
+             fn gL =>
+               if A.size gL = 0 then [A.const (Tensor.zerosLike (A.primal va))]
+               else
+                 let
+                   val gLTril = A.tril (gL, 0)
+                   val m = A.matmul (A.transpose2d vl, gLTril)
+                   val phi = A.mul (half, A.add (A.tril (m, 0), A.tril (m, ~1)))
+                   val y = solveTriangular {upper = false, trans = true, unitDiag = false} (vl, phi)
+                   val sT = solveTriangular {upper = false, trans = true, unitDiag = false} (vl, A.transpose2d y)
+                 in
+                   [A.mul (half, A.add (sT, A.transpose2d sT))]
+                 end)
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "cholesky: internal arity"))
+      } [a]
+    end
+
+  (* ---- solveTriangular ---- *)
+
+  and solveTriangular {upper : bool, trans : bool, unitDiag : bool}
+                      (a : 'a A.var, b : 'a A.var) : 'a A.var =
+    let
+      val pa = A.primal a
+      val pb = A.primal b
+      val () = checkLapackFloat ("solveTriangular", pa)
+      val () = checkSameDtype ("solveTriangular", pa, pb)
+      val sa = Tensor.shape pa
+      val sb = Tensor.shape pb
+      val vecMode = isVecRhs (sa, sb)
+      val uplo = if upper then Lapack.Upper else Lapack.Lower
+      val blasTr = if trans then Blas.Trans else Blas.NoTrans
+      val oppTr = if trans then Blas.NoTrans else Blas.Trans
+      val triDiagOff = if unitDiag then (if upper then 1 else ~1) else 0
+    in
+      A.customVjpHigherOrder {
+        forward = (fn [xa, xb] =>
+          let
+            val x = wrapLapack "solveTriangular" (fn () =>
+              Lapack.solveTriangular {uplo = uplo, trans = blasTr, unitDiag = unitDiag} (xa, xb))
+          in
+            (x,
+             fn gX =>
+               if Tensor.size gX = 0 then [Tensor.zerosLike xa, Tensor.zerosLike xb]
+               else
+                 let
+                   val x2 = if vecMode then Tensor.unsqueeze (x, Tensor.rank x) else x
+                   val gx2 = if vecMode then Tensor.unsqueeze (gX, Tensor.rank gX) else gX
+                   val gb2 = wrapLapack "solveTriangular.bwd" (fn () =>
+                     Lapack.solveTriangular {uplo = uplo, trans = oppTr, unitDiag = unitDiag} (xa, gx2))
+                   val gaUnmasked =
+                     Tensor.neg (if trans then Blas.matmul (x2, Tensor.transpose2d gb2)
+                                 else Blas.matmul (gb2, Tensor.transpose2d x2))
+                   val gaTri =
+                     if upper then Tensor.triu (gaUnmasked, triDiagOff)
+                     else Tensor.tril (gaUnmasked, triDiagOff)
+                   val gbRaw = if vecMode then Tensor.squeeze (gb2, SOME [Tensor.rank gb2 - 1]) else gb2
+                 in
+                   [unbroadcastTensor (gaTri, sa), unbroadcastTensor (gbRaw, sb)]
+                 end)
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "solveTriangular: internal arity")),
+        forwardVar = SOME (fn [va, vb] =>
+          let
+            val vx = solveTriangular {upper = upper, trans = trans, unitDiag = unitDiag} (va, vb)
+          in
+            (vx,
+             fn gX =>
+               if A.size gX = 0 then
+                 [A.const (Tensor.zerosLike (A.primal va)), A.const (Tensor.zerosLike (A.primal vb))]
+               else
+                 let
+                   val x2 = if vecMode then A.unsqueeze (vx, A.rank vx) else vx
+                   val gx2 = if vecMode then A.unsqueeze (gX, A.rank gX) else gX
+                   val gb2 = solveTriangular {upper = upper, trans = not trans, unitDiag = unitDiag} (va, gx2)
+                   val gaUnmasked =
+                     A.neg (if trans then A.matmul (x2, A.transpose2d gb2)
+                            else A.matmul (gb2, A.transpose2d x2))
+                   val gaTri =
+                     if upper then A.triu (gaUnmasked, triDiagOff)
+                     else A.tril (gaUnmasked, triDiagOff)
+                   val gbRaw = if vecMode then A.squeeze (gb2, SOME [A.rank gb2 - 1]) else gb2
+                 in
+                   [unbroadcastVar (gaTri, sa), unbroadcastVar (gbRaw, sb)]
+                 end)
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "solveTriangular: internal arity"))
+      } [a, b]
+    end
+
+  (* ---- eigh ---- *)
+
+  fun eigh {broadening : real option} (a : 'a A.var) : 'a A.var * 'a A.var =
+    let
+      val pa = A.primal a
+      val () = checkLapackFloat ("eigh", pa)
+      val dt = Tensor.dtype pa
+      fun buildF (w : 'a Tensor.t) : 'a Tensor.t =
+        let
+          val rk = Tensor.rank w
+          val n = Tensor.dim (w, rk - 1)
+          val diff = Tensor.sub (Tensor.unsqueeze (w, rk - 1), Tensor.unsqueeze (w, rk))
+          val offMask = offDiagMask (dt, n)
+        in
+          Tensor.mul (offMask, safeRecipFactorTensor (diff, broadening))
+        end
+    in
+      case A.customVjpMultiHigherOrder {
+        forward = (fn [xa] =>
+          let
+            val half = realScalarLike (xa, 0.5)
+            val xaSym = Tensor.mul (half, Tensor.add (xa, Tensor.transpose2d xa))
+            val {values = w64, vectors = q} = wrapLapack "eigh" (fn () =>
+              Lapack.eigh {uplo = Lapack.Lower} xaSym)
+            val w = Tensor.cast dt w64
+          in
+            ([w, q],
+             fn [gW, gQ] =>
+               if Tensor.size xa = 0 then [Tensor.zerosLike xa]
+               else
+                 let
+                   val diagGW = diagFromVecTensor gW
+                   val fMat = buildF w
+                   val qtGQ = Blas.matmul (Tensor.transpose2d q, gQ)
+                   val m = Tensor.mul (fMat, qtGQ)
+                   val symM = Tensor.mul (half, Tensor.add (m, Tensor.transpose2d m))
+                   val core = Tensor.add (diagGW, symM)
+                 in
+                   [Blas.matmul (q, Blas.matmul (core, Tensor.transpose2d q))]
+                 end
+             | _ => AutogradError.fail (AutogradError.InvalidArgument, "eigh: internal arity"))
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "eigh: internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let
+            val (vw, vq) = eigh {broadening = broadening} va
+            val half = A.const (realScalarLike (A.primal va, 0.5))
+          in
+            ([vw, vq],
+             fn [gW, gQ] =>
+               if A.size va = 0 then [A.const (Tensor.zerosLike (A.primal va))]
+               else
+                 let
+                   val diagGW = diagFromVecVar gW
+                   val fMat = A.const (buildF (A.primal vw))
+                   val qtGQ = A.matmul (A.transpose2d vq, gQ)
+                   val m = A.mul (fMat, qtGQ)
+                   val symM = A.mul (half, A.add (m, A.transpose2d m))
+                   val core = A.add (diagGW, symM)
+                 in
+                   [A.matmul (vq, A.matmul (core, A.transpose2d vq))]
+                 end
+             | _ => AutogradError.fail (AutogradError.InvalidArgument, "eigh: internal arity"))
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "eigh: internal arity"))
+      } [a] of
+        [w, q] => (w, q)
+      | _ => AutogradError.fail (AutogradError.InvalidArgument, "eigh: internal output count")
+    end
+
+  (* ---- svd ---- *)
+
+  fun svd {fullMatrices : bool, broadening : real option} (a : 'a A.var)
+    : 'a A.var * 'a A.var * 'a A.var =
+    let
+      val pa = A.primal a
+      val () = checkLapackFloat ("svd", pa)
+      val dt = Tensor.dtype pa
+      val mode = if fullMatrices then Lapack.SvdFull else Lapack.SvdReduced
+      fun safeSInvTensor (s : 'a Tensor.t) : 'a Tensor.t =
+        let
+          val s64 = Tensor.cast TensorDtype.f64 s
+          val v = Tensor.toRealVector s64
+          val n = RealVector.length v
+          val res =
+            case broadening of
+              SOME eps =>
+                let val eps2 = eps * eps
+                in RealVector.tabulate (n, fn i => let val x = RealVector.sub (v, i) in x / (x * x + eps2) end) end
+            | NONE =>
+                RealVector.tabulate (n, fn i =>
+                  let val x = RealVector.sub (v, i)
+                  in if Real.abs x <= 1.0e~15 then 0.0 else 1.0 / x end)
+        in
+          Tensor.cast dt (Tensor.fromRealVector (Tensor.shape s, res))
+        end
+      fun buildFSvd (s : 'a Tensor.t) : 'a Tensor.t =
+        let
+          val rk = Tensor.rank s
+          val k = Tensor.dim (s, rk - 1)
+          val s2 = Tensor.mul (s, s)
+          val diff = Tensor.sub (Tensor.unsqueeze (s2, rk - 1), Tensor.unsqueeze (s2, rk))
+          val offMask = offDiagMask (dt, k)
+        in
+          Tensor.mul (offMask, safeRecipFactorTensor (diff, broadening))
+        end
+    in
+      case A.customVjpMultiHigherOrder {
+        forward = (fn [xa] =>
+          let
+            val shp = Tensor.shape xa
+            val rk = List.length shp
+            val m = List.nth (shp, rk - 2)
+            val n = List.nth (shp, rk - 1)
+            val k = Int.min (m, n)
+            val {u, s = s64, vh} = wrapLapack "svd" (fn () =>
+              Lapack.svd {mode = mode, algo = Lapack.SvdBidiagQr} xa)
+            val s = Tensor.cast dt s64
+          in
+            ([u, s, vh],
+             fn [gU, gS, gVh] =>
+               if Tensor.size xa = 0 orelse k = 0 then [Tensor.zerosLike xa]
+               else
+                 let
+                   val kRange = Tensor.Range {start = SOME 0, stop = SOME k, step = NONE}
+                   val uk = if fullMatrices andalso m > k then Tensor.slice (u, [Tensor.Ellipsis, Tensor.All, kRange]) else u
+                   val gUk = if fullMatrices andalso m > k then Tensor.slice (gU, [Tensor.Ellipsis, Tensor.All, kRange]) else gU
+                   val vhk = if fullMatrices andalso n > k then Tensor.slice (vh, [Tensor.Ellipsis, kRange, Tensor.All]) else vh
+                   val gVhk = if fullMatrices andalso n > k then Tensor.slice (gVh, [Tensor.Ellipsis, kRange, Tensor.All]) else gVh
+                   val vk = Tensor.transpose2d vhk
+                   val gVk = Tensor.transpose2d gVhk
+                   val ukT = Tensor.transpose2d uk
+                   val vkT = vhk
+                   val uTGu = Blas.matmul (ukT, gUk)
+                   val vTGv = Blas.matmul (vkT, gVk)
+                   val fMat = buildFSvd s
+                   val jU = Tensor.mul (fMat, Tensor.sub (uTGu, Tensor.transpose2d uTGu))
+                   val jV = Tensor.mul (fMat, Tensor.sub (vTGv, Tensor.transpose2d vTGv))
+                   val diagGS = diagFromVecTensor gS
+                   val sigmaDiag = diagFromVecTensor s
+                   val coreMid = Tensor.add (diagGS,
+                     Tensor.add (Blas.matmul (jU, sigmaDiag), Blas.matmul (sigmaDiag, jV)))
+                   val gACore = Blas.matmul (uk, Blas.matmul (coreMid, vhk))
+                   val sInvDiag = diagFromVecTensor (safeSInvTensor s)
+                   val gA1 =
+                     if m > k then
+                       let
+                         val uPerp = Tensor.sub (gUk, Blas.matmul (uk, uTGu))
+                         val termU = Blas.matmul (uPerp, Blas.matmul (sInvDiag, vhk))
+                       in Tensor.add (gACore, termU) end
+                     else gACore
+                   val gA2 =
+                     if n > k then
+                       let
+                         val vPerpT = Tensor.sub (gVhk, Blas.matmul (Blas.matmul (gVhk, vk), vhk))
+                         val termV = Blas.matmul (uk, Blas.matmul (sInvDiag, vPerpT))
+                       in Tensor.add (gA1, termV) end
+                     else gA1
+                 in
+                   [gA2]
+                 end
+             | _ => AutogradError.fail (AutogradError.InvalidArgument, "svd: internal arity"))
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "svd: internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let
+            val shp = A.shape va
+            val rk = List.length shp
+            val m = List.nth (shp, rk - 2)
+            val n = List.nth (shp, rk - 1)
+            val k = Int.min (m, n)
+            val (vu, vs, vvh) = svd {fullMatrices = fullMatrices, broadening = broadening} va
+          in
+            ([vu, vs, vvh],
+             fn [gU, gS, gVh] =>
+               if A.size va = 0 orelse k = 0 then [A.const (Tensor.zerosLike (A.primal va))]
+               else
+                 let
+                   val kRange = Tensor.Range {start = SOME 0, stop = SOME k, step = NONE}
+                   val uk = if fullMatrices andalso m > k then A.slice (vu, [Tensor.Ellipsis, Tensor.All, kRange]) else vu
+                   val gUk = if fullMatrices andalso m > k then A.slice (gU, [Tensor.Ellipsis, Tensor.All, kRange]) else gU
+                   val vhk = if fullMatrices andalso n > k then A.slice (vvh, [Tensor.Ellipsis, kRange, Tensor.All]) else vvh
+                   val gVhk = if fullMatrices andalso n > k then A.slice (gVh, [Tensor.Ellipsis, kRange, Tensor.All]) else gVh
+                   val vk = A.transpose2d vhk
+                   val gVk = A.transpose2d gVhk
+                   val ukT = A.transpose2d uk
+                   val uTGu = A.matmul (ukT, gUk)
+                   val vTGv = A.matmul (vhk, gVk)
+                   val fMat = A.const (buildFSvd (A.primal vs))
+                   val jU = A.mul (fMat, A.sub (uTGu, A.transpose2d uTGu))
+                   val jV = A.mul (fMat, A.sub (vTGv, A.transpose2d vTGv))
+                   val diagGS = diagFromVecVar gS
+                   val sigmaDiag = diagFromVecVar vs
+                   val coreMid = A.add (diagGS,
+                     A.add (A.matmul (jU, sigmaDiag), A.matmul (sigmaDiag, jV)))
+                   val gACore = A.matmul (uk, A.matmul (coreMid, vhk))
+                   val sInvDiag = A.const (diagFromVecTensor (safeSInvTensor (A.primal vs)))
+                   val gA1 =
+                     if m > k then
+                       let
+                         val uPerp = A.sub (gUk, A.matmul (uk, uTGu))
+                         val termU = A.matmul (uPerp, A.matmul (sInvDiag, vhk))
+                       in A.add (gACore, termU) end
+                     else gACore
+                   val gA2 =
+                     if n > k then
+                       let
+                         val vPerpT = A.sub (gVhk, A.matmul (A.matmul (gVhk, vk), vhk))
+                         val termV = A.matmul (uk, A.matmul (sInvDiag, vPerpT))
+                       in A.add (gA1, termV) end
+                     else gA1
+                 in
+                   [gA2]
+                 end
+             | _ => AutogradError.fail (AutogradError.InvalidArgument, "svd: internal arity"))
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "svd: internal arity"))
+      } [a] of
+        [u, s, vh] => (u, s, vh)
+      | _ => AutogradError.fail (AutogradError.InvalidArgument, "svd: internal output count")
+    end
+end

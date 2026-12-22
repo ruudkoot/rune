@@ -1,0 +1,28 @@
+(* Pure Standard ML forward-mode duals and witness-typed dynamic reverse-mode
+   automatic differentiation over `lib/tensor` and `lib/math`, including
+   higher-order AD, activation checkpointing, differentiable LAPACK, and
+   gradient checking. This library is Rune-only (docs/plans/lib/nn.md). *)
+requires collections random pretty math tensor end
+exports (signature AUTOGRAD_ERROR, structure AutogradError,
+         signature DUAL, structure Dual,
+         signature TENSOR_DUAL, structure TensorDual,
+         signature AUTOGRAD, structure Autograd,
+         signature GRAD_LAPACK, structure GradLapack,
+         signature GRAD_CHECK, structure GradCheck,
+         signature AUTOGRAD_REPL, structure AutogradRepl)
+annotate "demand" in
+  autograd_error_sig.sml
+  autograd_error.sml
+  dual_sig.sml
+  dual.sml
+  tensor_dual_sig.sml
+  tensor_dual.sml
+  autograd_sig.sml
+  autograd.sml
+  grad_lapack_sig.sml
+  grad_lapack.sml
+  grad_check_sig.sml
+  grad_check.sml
+  autograd_repl_sig.sml
+  autograd_repl.sml
+end
