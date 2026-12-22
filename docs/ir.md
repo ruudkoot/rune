@@ -2438,7 +2438,10 @@ makes it says:
   left being a way no value takes, into no block (what Simplify leaves
   of an equality it inlines with a constructor, the constructor's
   `ConTag` folded and the arms of the `Case` of the other value kept;
-  ir-and-optimization M2, `tests/ir/shapes-dead-way.mid`); a datatype
+  ir-and-optimization M2, `tests/ir/shapes-dead-way.mid`); a captured
+  value, or one of the top level, which `Lower` reads again at each use,
+  is one value whichever of its reads is tested, as the `=` of one with
+  another value, inlined, has it (`tests/ir/read-again.mid`); a datatype
   whose layout a functor's argument gives is left out.
 
 What it knows of the tags a value may have is a set -- of tags below 30,
@@ -2595,7 +2598,9 @@ and a dataflow, one pass over each function:
   registers hold, a `MOVE` keeping a value's number, so that the parts of
   such a test may be made anywhere before it: `gvn` takes a tag from the
   first place that took it, blocks before the test that compares it again
-  (`tests/ir/regverify-same-tag.mid`). Where two tags no fact gives are
+  (`tests/ir/regverify-same-tag.mid`). A captured value read again is the
+  same (`ENV`), and a global until a call or a `SETGLOBAL`
+  (`tests/ir/read-again.mid`). Where two tags no fact gives are
   compared, the two values have one tag on the way where they are equal,
   and what a test then says of one's holds of the other's, which a
   function of `=` inlined takes apart at the tag it tested the first for

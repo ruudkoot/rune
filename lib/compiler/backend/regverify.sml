@@ -331,7 +331,10 @@ struct
              made of, or one below 0, of which nothing is said (fresh). The
              same number is the same value, on whatever way: a register is
              given a new one where it is written, but by a MOVE, and where
-             the ways into a label hold two values or the code comes back *)
+             the ways into a label hold two values or the code comes back.
+             Kept only in a function that takes a tag, since no other
+             compares two *)
+          val numbering = List.exists (fn C.Op (opc, _) => opc = R.CONTAG | _ => false) (#code f)
           val nfresh = ref 0
           fun fresh () = (nfresh := !nfresh - 1; !nfresh)
           val defs : def array ref = ref (Array.array (8, Small 0))
@@ -350,11 +353,23 @@ struct
           val vals : int array ref = ref (freshAll ())
           val sharedVals = ref false
           fun setVal (r, v) =
-            if r < 0 orelse r >= nl1 then ()
+            if not numbering orelse r < 0 orelse r >= nl1 then ()
             else
               (if !sharedVals then (vals := copyCells (!vals); sharedVals := false) else ();
                Array.update (!vals, r, v))
           fun valueIn r = if r < 0 orelse r >= nl1 then fresh () else Array.sub (!vals, r)
+          (* the value of each captured one (ENV) and global (GLOBAL) read so
+             far, which Lower reads again at each use: a captured one's for
+             good, a global's until a call or a SETGLOBAL may give it another
+             (that of a result: Lower.sumGlobals) *)
+          val captured : int IntMap.map ref = ref IntMap.empty
+          val globals : int IntMap.map ref = ref IntMap.empty
+          fun again (known : int IntMap.map ref, i) =
+            if not numbering then fresh ()
+            else
+              case IntMap.find (!known, i) of
+                SOME v => v
+              | NONE => let val v = fresh () in known := IntMap.insert (!known, i, v); v end
           val same : (int * int) list ref = ref []
           val depth = ref 0
           val reach = ref true
@@ -487,7 +502,7 @@ struct
                   NONE =>
                     let
                       val out = if out <> !c then out else if !shared then copyCells out else (shared := true; out)
-                      val v = if !sharedVals then copyCells (!vals) else (sharedVals := true; !vals)
+                      val v = if numbering andalso !sharedVals then copyCells (!vals) else (sharedVals := true; !vals)
                     in
                       forwards := l :: !forwards;
                       Array.update (pending, l, SOME (out, v, !same, !depth))
@@ -537,7 +552,9 @@ struct
                   ((* the scratch holds nothing at a label *)
                    if scratch >= 0 andalso Array.sub (!c, scratch) <> cUnset then setCell (scratch, cUnset) else ();
                    if loop orelse handler >= 0
-                   then (widen (mine ()); vals := freshAll (); sharedVals := false; same := []) else ();
+                   then (widen (mine ());
+                         if numbering then (vals := freshAll (); sharedVals := false; same := []; globals := IntMap.empty) else ())
+                   else ();
                    if loop then (Array.update (heads, l, SOME (!c, !depth)); shared := true) else ();
                    if handler >= 0 then begins := handler else ())
                 else ()
@@ -661,6 +678,8 @@ struct
                 if opc = R.CONTAG then define (TagOf (valueIn (nth (ops, 1))))
                 else if opc = R.INT then
                   let val k = nth (ops, 1) in if k >= 0 andalso k < notBase - 1 then define (Small k) else fresh () end
+                else if opc = R.ENV then again (captured, nth (ops, 1))
+                else if opc = R.GLOBAL then again (globals, nth (ops, 1))
                 else fresh ()
           (* the writes, with a fact of a constructor made or a closure *)
           fun writes (opc, ops, info : opinfo, wr) =
@@ -802,7 +821,8 @@ struct
                  if #readsClosure info andalso not (isSome (Array.sub (readsClosure, fi)))
                  then Array.update (readsClosure, fi, SOME (opName opc)) else ();
                  writes (opc, ops, info, #wr info);
-                 if opc = R.DECON orelse opc = R.FIELD then untag (opc, ops) else ())
+                 if opc = R.DECON orelse opc = R.FIELD then untag (opc, ops)
+                 else if opc = R.SETGLOBAL then globals := IntMap.empty else ())
               (* the commonest of the others, by hand, as their tables say *)
               else if opc = R.JUMP then
                 (case ops of [l] => (ninstr := !ninstr + 1; arrive (l, 1, [], 0); stop ()) | _ => instr' (opc, ops))
@@ -916,8 +936,9 @@ struct
                              if arityOf i <> (if opc = R.CLOSUREN then nth (ops, 2) else 1)
                              then breach ("a closure of f" ^ i2s (nth (ops, #closes info)) ^ ", of arity " ^ i2s (arityOf i)) else ())
               val () = if #known info < 0 then () else case idx (nth (ops, #known info)) of ~1 => () | i => Array.update (calledKnown, i, true)
-              (* the writes *)
+              (* the writes, a global's among them wherever code runs *)
               val () = writes (opc, ops, info, #wr info)
+              val () = if #flow info = R.Call orelse opc = R.SETGLOBAL orelse opc = R.PRIMPUSH then globals := IntMap.empty else ()
               val () = if #leavesFor info >= 0 then (dueOp := #leavesFor info; dueRep := want (ops, #leaves info); dueFrom := opc) else ()
               val () = if opc = R.DECON orelse opc = R.FIELD then untag (opc, ops) else ()
               val l = if #label info < 0 then ~1 else nth (ops, #label info)
