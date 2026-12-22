@@ -416,15 +416,21 @@ struct
     let
       val files = ref ([] : (string * string) list)
       val index = ref ""
+      (* a file's name by its number, the last asked for kept: rows of one come in runs *)
+      val last = ref ("", "?")
+      fun fileOf k =
+        if k = #1 (!last) then #2 (!last)
+        else let val name = case List.find (fn (n, _) => n = k) (!files) of SOME (_, name) => name | NONE => "?"
+             in last := (k, name); name end
       fun line s =
         if String.isPrefix "file_names[" s then
           (index := trim (Substring.string (#1 (Substring.position "]" (Substring.full (after "[" s))))); NONE)
-        else if String.isPrefix "name: \"" (trim s) then (files := (!index, quoted s) :: !files; NONE)
+        else if String.isPrefix "name: \"" (trim s) then (files := (!index, quoted s) :: !files; last := ("", "?"); NONE)
         else if String.isPrefix "0x" s then
           (case String.tokens Char.isSpace s of
              address :: line :: col :: file :: _ =>
                if String.isSubstring "end_sequence" s then NONE
-               else SOME (hexAt address, (case List.find (fn (k, _) => k = file) (!files) of SOME (_, n) => n | NONE => "?", line, col))
+               else SOME (hexAt address, (fileOf file, line, col))
            | _ => NONE)
         else NONE
     in List.mapPartial line (lines text) end
@@ -490,18 +496,19 @@ struct
       val () = require (List.map (fn (a, (_, l, _)) => (a, l)) rows = ours (decodedRows (read (dir ^ "/readelf.out"))),
                         "readelf and llvm-dwarfdump read different lines")
       fun placeOf (file, line, col) = String.concatWith ":" [file, line, col]
-      val known = Vector.fromList (List.map (fn p => (p, ())) (sort (Vector.foldr (fn ((_, p), ps) => p :: ps) [] places)))
+      val known = Vector.fromList (List.map (fn p => (p, ())) (sort (collapse (Vector.foldr (fn ((_, p), ps) => p :: ps) [] places))))
       fun isKnown p = case floorOf (known, p, op <) of SOME (q, ()) => p = q | NONE => false
       val foreign = List.filter (fn (_, p as (_, l, _)) => l <> "0" andalso not (isKnown (placeOf p))) rows
       val () = require (100 * List.length foreign <= List.length rows,
                         Int.toString (List.length foreign) ^ " of " ^ Int.toString (List.length rows) ^ " lines are none of the bytecode's: "
                         ^ (case foreign of (_, p) :: _ => placeOf p | [] => ""))
 
-      (* each landing, which a frame waits at, has the place its trace names; code of no position has none *)
+      (* each landing, which a frame waits at, has the place its trace names,
+         the instruction's before its pc; code of no position has none *)
       val byAddress = Vector.fromList rows
       fun placeAt address = case floorOf (byAddress, address, IntInf.<) of SOME (_, p as (_, l, _)) => if l = "0" then NONE else SOME p | NONE => NONE
       val () = List.app (fn (id, offset, pc) =>
-                 case (placeAt (addressOf (id, offset)), floorOf (places, pc, op <)) of
+                 case (placeAt (addressOf (id, offset)), floorOf (places, pc - 1, op <)) of
                    (SOME p, SOME (_, want)) =>
                      require (placeOf p = want, "function " ^ Int.toString id ^ " +" ^ Int.toString offset ^ " (pc " ^ Int.toString pc
                                                 ^ ") is of " ^ placeOf p ^ ", the bytecode's of " ^ want)
