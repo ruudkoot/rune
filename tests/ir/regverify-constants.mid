@@ -1,0 +1,70 @@
+(* run: alone *)
+(* A value that is one of two constant constructors, matched against one that has an argument: maskLay of lib/pdf's
+   PdfImage.extractImage, Gray8 or Gray16, compared by = with a layout that may be Indexed8. The program says so
+   itself, at every level: no value takes the arm of tag 2, which takes the value apart. In g5 a test comes before it;
+   in g6 it is the last arm of a match with no default, where every other tag is excluded; in g7, extractImage's, the
+   value's tag is compared with another's, which is then tested. RegVerify, from level 1 of the lint, knew that v3 is
+   no pointer and refused the decon. It keeps the tags the ways into a label give a value, as LowShapes does on Low,
+   and finds the way untaken. *)
+(datatype s () (0 "A") (1 "B") (2 "C" : int))
+(funs
+  (fn g5 ((v1 : bool) (v2 : s)) : int
+    (join j1 ((v3 : s))
+      (case v3
+        (2
+          (let (v4 : int) (decon 2 v3 : s)
+          (return v4)))
+        (else (return 10)))
+    (if v1
+      (jump j1 (con0 0 : s))
+      (jump j1 (con0 1 : s))))))
+(funs
+  (fn g6 ((v11 : bool) (v12 : s)) : int
+    (join j2 ((v13 : s))
+      (case v13
+        (0 (return 20))
+        (1 (return 21))
+        (2
+          (let (v14 : int) (decon 2 v13 : s)
+          (return v14))))
+    (if v11
+      (jump j2 (con0 0 : s))
+      (jump j2 (con0 1 : s))))))
+(funs
+  (fn g7 ((v21 : bool) (v22 : s)) : int
+    (join j3 ((v23 : s))
+      (let (v24 : int) (tag v22)
+      (let (v25 : int) (tag v23)
+      (let (v26 : bool) (prim imm_eq v24 v25 : (int * int) -> bool)
+      (if v26
+        (case v22
+          (2
+            (let (v27 : int) (decon 2 v22 : s)
+            (let (v28 : int) (decon 2 v23 : s)
+            (return (prim int_add v27 v28 : (int * int) -> int)))))
+          (else (return 30)))
+        (return 31)))))
+    (if v21
+      (jump j3 (con0 0 : s))
+      (jump j3 (con0 1 : s))))))
+(funs
+  (fn g8 ((v31 : bool) (v32 : s)) : unit
+    (let (v33 : int) (app g5 v31 v32)
+    (let (v34 : int) (app g6 v31 v32)
+    (let (v35 : int) (app g7 v31 v32)
+    (let (v36 : string) (prim int_to_string v33 : int -> string)
+    (let (v37 : string) (prim int_to_string v34 : int -> string)
+    (let (v38 : string) (prim int_to_string v35 : int -> string)
+    (let (v39 : unit) (prim print v36 : string -> unit)
+    (let (v40 : unit) (prim print " " : string -> unit)
+    (let (v41 : unit) (prim print v37 : string -> unit)
+    (let (v42 : unit) (prim print " " : string -> unit)
+    (let (v43 : unit) (prim print v38 : string -> unit)
+    (return (prim print "\n" : string -> unit)))))))))))))))
+(val g1 : unit
+  (let (v50 : unit) (app g8 (con0 1 : bool) (con0 0 : s))
+  (let (v51 : unit) (app g8 (con0 1 : bool) (con0 1 : s))
+  (let (v52 : unit) (app g8 (con0 0 : bool) (con0 1 : s))
+  (let (v53 : s) (con 2 7 : s)
+  (let (v54 : unit) (app g8 (con0 0 : bool) v53)
+  (return (app g8 (con0 1 : bool) v53))))))))

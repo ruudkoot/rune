@@ -2578,8 +2578,14 @@ and a dataflow, one pass over each function:
   only in a function closures are made of and no known call calls; a
   primitive's arguments and result are what its type says.
 * **Tags:** a register's constructor, where a constructor made or a tag
-  tested says, and a `FIELD` or `DECON` of another tag is a breach; a tag
-  test whose answer is known leaves the other way untaken. A tag test is
+  tested says, or the constructors it may have, where the ways into a
+  label make it with one or another: a `FIELD` or `DECON` of another tag,
+  or of one of several, is a breach, and a tag test whose answer is known
+  leaves the other way untaken. So a value that is one of two constant
+  constructors, which the program matches against one with an argument, is
+  not taken apart (`tests/ir/regverify-constants.mid`): no value takes
+  that way, whichever level made the code, and `LowShapes` knows it on
+  `Low` by the same sets of tags. A tag test is
   `JUMPIFNOTTAG`, a `SWITCH`, or a `JUMPIF` or `JUMPIFNOT` of an `imm_eq`
   of a value's tag (`CONTAG`) and a small int (`INT`) or a tag a fact
   gives: what an inlined function of `=` (`simplify`'s `equality`) leaves
