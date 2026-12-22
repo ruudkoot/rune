@@ -622,8 +622,8 @@ void ms_set_num64(Masm *m, int32_t d, int tag, int r, AsmLabel *slow) {
     if (h && !is_any_word(h)) bug("an int or a word into a home of words", d, tag);
     /* into a slot: its word, or where it has none its box, which a helper
        makes from the bits (the primitive need not be done again in C);
-       where there is no such helper (runeopt's templates) the slow path is
-       the primitive's. A home of any word takes it from there (M7). */
+       where there is no such helper (templates.c) the slow path is the
+       primitive's. A home of any word takes it from there (M7). */
     if (!m->box_num) {
         encode_num(m, r, tag, slow);
         as_st64(&m->a, BASER, SLOT(d), R_S2);
@@ -1838,8 +1838,8 @@ void ms_need_len(Masm *m, int obj, uint32_t n, AsmLabel *unless) {
    header's cards_at holds, its dirty bytes at the one its first word holds
    (64 bits each: a huge chunk's tables follow its object, at any size).
    Under RUNE_BARRIER_CARDS the measuring
-   table's card is marked too. R_S2, R_S3 and R_S6 are clobbered. runeopt's
-   `:=` is its template (setField). The value stored is read back from the
+   table's card is marked too. R_S2, R_S3 and R_S6 are clobbered. The
+   value stored is read back from the
    field, or, where val is a register (the native back end's stores, M13 of
    the ir-and-optimization roadmap), tested there, which spares the load. */
 static void barrier_of(Masm *m, int obj, int at, int32_t off, int val) {
@@ -1873,9 +1873,6 @@ static void barrier_of(Masm *m, int obj, int at, int32_t off, int val) {
     as_jcc(&m->a, CC_E, &done);                  /* no nursery: alloc is the heap's last chunk */
     as_mov_rr(&m->a, T, obj);
     as_and_ri(&m->a, T, -(int32_t)CHUNK_SIZE);
-#ifdef RUNE_ASM_TEXT
-    tx_chunk(&m->a, T);                          /* runeopt's template names the chunk's fields (asm_text.h) */
-#endif
     as_lea(&m->a, S, at, -1, 1, off);
     as_sub_rr(&m->a, S, T);                      /* the field's offset in the chunk */
     as_mov_rr(&m->a, U, S);
@@ -1891,9 +1888,6 @@ static void barrier_of(Masm *m, int obj, int at, int32_t off, int val) {
     as_add_rr(&m->a, U, S);
     as_st8i(&m->a, U, 0, 1);
     as_st8i(&m->a, T, (int32_t)offsetof(Chunk, dirty_any), 1);   /* the chunk's summary */
-#ifdef RUNE_ASM_TEXT
-    tx_chunk(&m->a, -1);
-#endif
     as_bind(&m->a, &done);
     as_label_free(&done);
 }
@@ -1902,7 +1896,7 @@ static void barrier(Masm *m, int obj, int at, int32_t off) { barrier_of(m, obj, 
    primitive's in C, through the barrier, while the low-pause collector's
    cycle marks -- before the store, the value it overwrites being what the
    snapshot's barrier marks (runtime/gc/cycle.c). Nothing allocates between
-   the test and the store, so no cycle begins between them. runeopt's
+   the test and the store, so no cycle begins between them. Native code's
    `:=` and `Array.update` test it too (needUnmarked). */
 void ms_need_unmarked(Masm *m, AsmLabel *slow) {
     as_cmp_mi(&m->a, VMR, OFF(gc.marking), 0);
@@ -1936,8 +1930,7 @@ void ms_set_field_reg(Masm *m, int obj, uint32_t i, int r, int imm) {
 /* The same for an element of an array: its address, from the index and the
    array, in index's register, the array kept in obj, since the barrier finds
    what it marks from the object and not from the field (an element of a
-   large array may lie past the first chunk of its run). runeopt's
-   `Array.update` is its template (setElement). */
+   large array may lie past the first chunk of its run). */
 void ms_set_element(Masm *m, int obj, int index, int32_t s) {
     ms_scale_index(m, index);
     as_add_rr(&m->a, index, obj);
