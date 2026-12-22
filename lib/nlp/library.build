@@ -16,6 +16,8 @@ exports (
   signature TOKENIZER,      structure Tokenizer,
   signature SENTENCE_PIECE, structure SentencePiece,
   signature TIKTOKEN,       structure Tiktoken,
+  signature STEMMER,        structure Stemmer,
+  signature LEMMATIZER,     structure Lemmatizer,
   signature LANG_DETECT,    structure LangDetect,
   signature NLP_SIMILARITY, structure NlpSimilarity,
   signature HUNSPELL,       structure Hunspell,
@@ -36,6 +38,12 @@ annotate "demand" in
   tokenizer_sig.sml      tokenizer.sml
   sentence_piece_sig.sml sentence_piece.sml
   tiktoken_sig.sml       tiktoken.sml
+  stemmer_sig.sml        stemmer_snowball_env.sml
+  stemmer_snowball_germanic.sml stemmer_snowball_romance.sml
+  stemmer_snowball_slavic.sml   stemmer_snowball_world.sml
+  stemmer.sml
+  nlp_lemma_data.sml
+  lemmatizer_sig.sml     lemmatizer.sml
   nlp_lang_data.sml
   lang_detect_sig.sml    lang_detect.sml
   nlp_similarity_sig.sml nlp_similarity.sml
