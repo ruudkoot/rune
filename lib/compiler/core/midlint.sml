@@ -966,10 +966,13 @@ struct
     end
 
   (* A whole program, or a unit's, whose globals of units before it are
-     ToMid's to say (importedScheme) *)
+     ToMid's to say (importedScheme); and at level 2 the summaries of its
+     functions that a pass made (Effects, ir-and-optimization M4), worked
+     out again, none of them purer than its body *)
   fun check (p : program) : unit =
-    checkWith {global = fn g => if !Pass.whole then NONE else !importedScheme g, nary = fn _ => NONE, sets = false,
-               setter = fn _ => false} p
+    (checkWith {global = fn g => if !Pass.whole then NONE else !importedScheme g, nary = fn _ => NONE, sets = false,
+                setter = fn _ => false} p;
+     if Pass.linting' 2 then Option.app Error.bug (Effects.check p) else ())
 
   (* What a front end hands over, after the stage that makes Mid and after
      the expansion (MidPipeline): checked, and held to the value

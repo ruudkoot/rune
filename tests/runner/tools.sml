@@ -1389,7 +1389,9 @@ struct
                       andalso same (f "plain.rbc", f "roundtrip.rbc"))
       (* --pass-stats counts each check at every depth, a line `check KEY: N
          runs, T s` (and its instructions on Rune's own build), the stages of
-         a unit, and their checks, running inside unit-passes *)
+         a unit, and their checks, running inside unit-passes: of two units
+         here, each checked once, and what results in globals keep after
+         lower and again after gvn *)
       fun checkLine l =
         case String.tokens (fn c => c = #" " orelse c = #":" orelse c = #",") l of
           "check" :: key :: runs :: _ => Option.map (fn n => (key, n)) (Int.fromString runs)
@@ -1399,8 +1401,8 @@ struct
                           "a.sml", "b.sml"], NONE) = 0
                       andalso
                       let val checked = List.mapPartial checkLine (lines (read (f "err")))
-                      in List.all (fn k => List.exists (fn (k', n) => k' = k andalso n = 2) checked)
-                                  ["translate", "mid", "mid-roundtrip", "lower", "results"]
+                      in List.all (fn (k, runs) => List.exists (fn (k', n) => k' = k andalso n = runs) checked)
+                                  [("translate", 2), ("mid", 2), ("mid-roundtrip", 2), ("lower", 2), ("gvn", 2), ("results", 4)]
                       end)
       (* --pass-stats accounts for the whole compile (docs/plans/performance.md, M1):
          a line `pass NAME: N nodes, T s` per stage, then
@@ -1534,9 +1536,9 @@ struct
         exec {cmd = ["bin/rune", "--no-prelude"] @ flags @ ["-o", f (n ^ ".rbc"), "tests/ir/mid.sml"], dir = NONE, stdin = "",
               stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 300}
       val optional = "expand, shake, lift, mono, workers, simplify, valfun, resimplify, refs, uncurry, trees, inline, specialise, "
-                     ^ "equality, once, fspec, results"
+                     ^ "equality, once, fspec, noreturn, cse, results, gvn"
       val stages = "lex, select, parse, elaborate, translate, mid, midcanon, expand, shake, lift, mono, workers, simplify, "
-                   ^ "valfun, resimplify, refs, uncurry, lower, stack, registers, native, emit, all"
+                   ^ "valfun, resimplify, refs, uncurry, lower, gvn, stack, registers, native, emit, all"
       val refused =
         [("passes", ["--passes=shake,nosuchpass"], "rune: --passes=P,... requires an optional pass of " ^ optional ^ ", not nosuchpass"),
          ("passes-stage", ["--passes=lower"], "rune: --passes=P,... requires an optional pass of " ^ optional ^ ", not lower"),
