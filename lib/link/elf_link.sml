@@ -15,8 +15,9 @@ struct
   structure E = BinfmtElf
   structure A = BinfmtArch
 
+  open LinkBase
+
   exception Error of string
-  fun err s = raise Error s
 
   type input = {name : string, bytes : Word8Vector.vector, digest : string option}
   type import = {name : string, function : bool, version : (string * string) option}
@@ -28,47 +29,10 @@ struct
                 textBytes : int, symbols : int, debugBytes : int, relocationTypes : (string * int) list}
 
   val lim = BinfmtLimits.defaults
-  val zero = IntInf.fromInt 0
-  fun I n = IntInf.fromInt n
   val width = A.Bits64
   val order = Binary.LittleEndian
 
-  fun alignUp (n, a) = if a <= 1 then n else ((n + a - 1) div a) * a
   fun has (flags : IntInf.int, bit : int) = IntInf.mod (IntInf.div (flags, I bit), I 2) = I 1
-  (* a size, an alignment or an offset of an input, which must fit an int *)
-  fun toInt (what, n) =
-    if IntInf.>= (n, zero) andalso IntInf.< (n, I 1073741824) then IntInf.toInt n
-    else err (what ^ " out of range: " ^ IntInf.toString n)
-
-  (* a growable vector *)
-  fun dyn () = (ref (Array.fromList []), ref 0)
-  fun dynPush ((arr, n), x) =
-    (if !n >= Array.length (!arr) then
-       let val a = Array.array (Int.max (8, 2 * !n), x)
-       in Array.copy {src = !arr, dst = a, di = 0}; arr := a end
-     else ();
-     Array.update (!arr, !n, x); n := !n + 1; !n - 1)
-  fun dynSub ((arr, _), i) = Array.sub (!arr, i)
-  fun dynLen (_, n) = !n
-  fun dynApp f d = let fun go i = if i < dynLen d then (f (i, dynSub (d, i)); go (i + 1)) else () in go 0 end
-
-  (* ---- numbers into bytes, little-endian ---- *)
-  fun putInt (a, off, n : int, count) =
-    let fun go (i, n) = if i < count then (Word8Array.update (a, off + i, Word8.fromInt n); go (i + 1, n div 256))
-                        else ()
-    in go (0, n) end
-  fun put (a, off, n : IntInf.int, count) =
-    if IntInf.>= (n, I ~1073741824) andalso IntInf.< (n, I 1073741824) then putInt (a, off, IntInf.toInt n, count)
-    else
-      let
-        fun go (i, n) =
-          if i < count then
-            (Word8Array.update (a, off + i, Word8.fromInt (IntInf.toInt (IntInf.mod (n, I 256))));
-             go (i + 1, IntInf.div (n, I 256)))
-          else ()
-      in go (0, n) end
-  fun putVec (a, off, v) = Word8Array.copyVec {src = v, dst = a, di = off}
-
   type rel = {si : int, offset : int, typ : int, sym : int, addend : IntInf.int}
   type obj = {name : string, secs : E.section vector, syms : E.symbol vector, rels : E.relocation list}
 
@@ -210,7 +174,7 @@ struct
           end
     in List.rev (go (0, [])) end
 
-  fun table text : table =
+  fun table' text : table =
     let
       fun bad l = err ("a line not understood: " ^ l)
       fun line (l, r as {interp, needed, imports, digest}) =
@@ -241,16 +205,16 @@ struct
       | SOME i => {interp = i, needed = List.rev needed, imports = List.rev imports, digest = digest}
     end
 
-  fun link {inputs, table = {interp, needed, imports, ...} : table, entry, debug} : Word8Vector.vector * stats =
+  fun table text = table' text handle Refused m => raise Error m
+
+  fun link' {inputs, table = {interp, needed, imports, ...} : table, entry, debug} : Word8Vector.vector * stats =
     let
       fun parseElf (name, v) = E.parse lim v handle BinfmtError.Error d => err (name ^ ": " ^ BinfmtError.toString d)
 
       (* ------------------------------------------------------------ inputs *)
       val objs = dyn ()
-      val archives : (string * BinfmtAr.member vector * (string * int) list * bool array) list ref = ref []
       val gt : gsym StringTable.table = StringTable.new 8192
       val names = dyn ()
-      val nmembers = ref 0
       fun obj i : obj = dynSub (objs, i)
       fun symOf (i, j) = Vector.sub (#syms (obj i), j)
       fun setG (name, g) =
@@ -290,45 +254,13 @@ struct
         end
 
       val () = setG (entry, GUndef false)
-      val () =
-        List.app
-          (fn {name = path, bytes = v, ...} : input =>
-             if BinfmtAr.isArchive v then
-               let
-                 val a = BinfmtAr.parse lim v
-                         handle BinfmtError.Error d => err (path ^ ": " ^ BinfmtError.toString d)
-                 val members = Vector.fromList (#members a)
-               in
-                 archives := !archives @ [(path, members,
-                                           List.map (fn {symbolName, memberIndex} => (symbolName, memberIndex))
-                                                    (#symbols a),
-                                           Array.array (Vector.length members, false))]
-               end
-             else addObject (path, parseElf (path, v)))
-          inputs
-
-      (* archives: pull a member for each strong undefined symbol it defines, until none is pulled *)
-      fun pull () =
-        List.foldl
-          (fn ((path, members, index, loaded), changed) =>
-             List.foldl
-               (fn ((nm, mi), changed) =>
-                  case StringTable.find (gt, nm) of
-                    SOME (GUndef false) =>
-                      if mi < 0 orelse mi >= Vector.length members then err (path ^ ": bad index")
-                      else if Array.sub (loaded, mi) then changed
-                      else
-                        let val m = Vector.sub (members, mi)
-                            val name = path ^ "(" ^ #name m ^ ")"
-                        in
-                          Array.update (loaded, mi, true); nmembers := !nmembers + 1;
-                          addObject (name, parseElf (name, #data m)); true
-                        end
-                  | _ => changed)
-               changed index)
-          false (!archives)
-      fun pullAll () = if pull () then pullAll () else ()
-      val () = pullAll ()
+      val archives =
+        List.rev (List.foldl (fn ({name, bytes, ...} : input, acc) =>
+                                if BinfmtAr.isArchive bytes then archive (name, bytes) :: acc
+                                else (addObject (name, parseElf (name, bytes)); acc)) [] inputs)
+      (* a member for each strong undefined symbol it defines, until none is pulled *)
+      val members = pull (archives, fn nm => case StringTable.find (gt, nm) of SOME (GUndef false) => true | _ => false,
+                          fn (name, bytes) => addObject (name, parseElf (name, bytes)))
 
       (* the imports: a name that is left undefined is one of them, NAME@VERSION
          (an assembler's .symver) one of that version *)
@@ -386,7 +318,7 @@ struct
         Vector.tabulate (nobjs, fn oi =>
           Vector.map
             (fn {name, shType, flags, size, addrAlign, index, data, ...} : E.section =>
-               case outName (name, flags, shType) handle Error m => err (#name (obj oi) ^ ": " ^ m) of
+               case outName (name, flags, shType) handle Refused m => err (#name (obj oi) ^ ": " ^ m) of
                  NONE => NONE
                | SOME on =>
                    let
@@ -1093,9 +1025,11 @@ struct
         end
     in
       (Word8Array.vector image,
-       {objects = nobjs, members = !nmembers, relocations = !nrel, relaxed = !nrelaxed, imports = ndyn - 1,
+       {objects = nobjs, members = members, relocations = !nrel, relaxed = !nrelaxed, imports = ndyn - 1,
         pltEntries = nplt, gotSlots = ngot, dynamicRelocations = nrela, relativeRelocations = nrelative,
         frames = nframes, outputBytes = total, textBytes = sz ".text", symbols = ByteBuf.length symtab div 24 - 1,
         debugBytes = debugEnd - fileEnd, relocationTypes = Array.foldri (fn (t, n, l) => if n = 0 then l else (relocName t, n) :: l) [] typeCounts})
     end
+
+  fun link args = link' args handle Refused m => raise Error m
 end

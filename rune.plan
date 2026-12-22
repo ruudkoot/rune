@@ -334,9 +334,14 @@ library link lib/link
   requires collections
   requires binfmt
   export signature ELF_LINK
+  export signature PE_LINK
   export structure ElfLink
+  export structure PeLink
+  unit link:link_base.sml lib/link/link_base.sml ascii demand
   unit link:elf_link_sig.sml lib/link/elf_link_sig.sml ascii demand
   unit link:elf_link.sml lib/link/elf_link.sml ascii demand
+  unit link:pe_link_sig.sml lib/link/pe_link_sig.sml ascii demand
+  unit link:pe_link.sml lib/link/pe_link.sml ascii demand
 end
 program
   requires collections
@@ -485,5 +490,5 @@ provenance
   input lib/x64/library.build 5b45fa30408d832dfce80eef4319f9ac48f5cbc833c36a250128e98d3b051cbb
   input lib/binfmt/library.build 082b392c31a8f8e7b97de1b6149173e25568d22d2dd51170354fa2297a727dd4
   input lib/native/library.build fe4db039a2024fb4998e7e5444f0b2322672c8d91a68017ce8c0a8ab3fe213c3
-  input lib/link/library.build 291900cf3fce4095435c37d7c78739fb0cee98d7c86c59c8a9a87732b7675e14
+  input lib/link/library.build 22d106b03c393d7a794f5fbd23993a5956b5102eb7d19c7b68b3a859c41cf53a
 end
