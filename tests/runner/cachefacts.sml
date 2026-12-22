@@ -66,11 +66,13 @@ struct
      fact ("tag", structA "datatype t = X | Y fun g _ = 1", structA "datatype t = Y | X fun g _ = 1",
            "val () = print (case A.X of A.X => \"x\\n\" | A.Y => \"y\\n\")", [], Compiles "a.sml b.sml"),
      (* what an abstract type is (Ty.realizations) *)
-     fact ("realised", "structure A :> sig type t val v : t val g : t -> int end = struct type t = int val v = 1 fun g x = x end",
-           "structure A :> sig type t val v : t val g : t -> int end = struct type t = string val v = \"1\" fun g x = 1 end",
+     fact ("realised", "structure A :> sig type t val v : t val g : t -> int end = struct type t = int val v = hd (rev [1]) fun g x = "
+                       ^ Incremental.past64 "if x > 1 then 2 else 1" ^ " end",
+           "structure A :> sig type t val v : t val g : t -> int end = struct type t = string val v = hd (rev [\"1\"]) fun g x = "
+           ^ Incremental.past64 "if size x > 1 then 2 else 1" ^ " end",
            "val () = print (Int.toString (A.g A.v) ^ \"\\n\")", [], Compiles "a.sml b.sml"),
      (* a type variable's equality *)
-     fact ("eqvar", structA "fun g (x : 'a) = 0", structA "fun g x = if x = x then 0 else 1",
+     fact ("eqvar", structA ("fun g (x : 'a) = " ^ Incremental.past64 "0"), structA ("fun g x = " ^ Incremental.past64 "if x = x then 0 else 1"),
            "val () = print (Int.toString (A.g 1.5) ^ \"\\n\")", [], Refused),
      (* a type name's equality: an abstract type, whose definition is
         nothing else *)
@@ -96,9 +98,9 @@ struct
      (* which value a name is (the anchor): the same global as another of
         the type, reached by a structure's other name, so that a remap by
         the old path would find the old value (build-cache issue 8) *)
-     fact ("anchor", "structure A = struct val x = 1 end structure B = A",
-           "structure A = struct val x = 1 end structure C = struct val x = 2 end structure B = C",
-           "val () = print (Int.toString B.x ^ \"\\n\")", [], Compiles "a.sml b.sml"),
+     fact ("anchor", "structure A = struct val x = ref 1 end structure B = A",
+           "structure A = struct val x = ref 1 end structure C = struct val x = ref 2 end structure B = C",
+           "val () = print (Int.toString (!B.x) ^ \"\\n\")", [], Compiles "a.sml b.sml"),
      (* a primitive by its own declaration, a usage of its structure *)
      fact ("primdirect", structA "val g = _prim \"int_abs\" : int -> int", structA "val g = _prim \"int_neg\" : int -> int",
            "structure C = A val () = print (Int.toString (C.g 1) ^ \"\\n\")", ["--allow-prim"], Compiles "a.sml b.sml"),

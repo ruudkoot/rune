@@ -25,6 +25,10 @@ struct
      keeps the Mid (Expand.keepValues), so that a client calls it by its
      global *)
   val calledFun = "val f = fn y => if y > 90 then y - 90 else if y > 50 then y - 50 else y + 1"
+  (* e, in a body past the 64 nodes of the largest that a basis keeps, so
+     that no hash of it says what else the function's fingerprint must *)
+  fun past64 e = "let val n = " ^ e ^ " in " ^ String.concat (List.tabulate (40, fn k => let val k = Int.toString (k + 2)
+                                                                                          in "if n > " ^ k ^ " then " ^ k ^ " else " end)) ^ "n end"
   fun fresh s = (reset s; List.app (fn file => copy (fromRoot ("tests/incremental/project/" ^ file)) (path s file))
                                               (String.tokens Char.isSpace all @ ["files"]))
   fun own s files = (reset s; put s "files" files)
@@ -175,9 +179,9 @@ struct
                  check s "no entry to plant" (List.exists (fn x => x) (List.map (fn file => CachePlant.basisVersion file "c.sml" 5) (cache s)));
                  b ["--explain-rebuild"] "c.sml"; prints s "5"; check s "basis version was not diagnosed"
                    (String.isSubstring "c.sml" (#errors (!(#result s))) andalso String.isSubstring "of another version" (#errors (!(#result s)))))
-    | "S68" => (fresh s; e "a.sml" "  val unused = 0" "  val unused = 0\n  fun same (x : 'a) = 0";
+    | "S68" => (fresh s; e "a.sml" "  val unused = 0" ("  val unused = 0\n  fun same (x : 'a) = " ^ past64 "0");
                  e "b.sml" "fun area s = A.area s + 1" "fun area s = A.area s + 1 + A.same 1.5"; b [] all;
-                 e "a.sml" "fun same (x : 'a) = 0" "fun same x = if x = x then 0 else 1"; build s []; fails s)
+                 e "a.sml" "fun same (x : 'a) = let val n = 0" "fun same x = let val n = if x = x then 0 else 1"; build s []; fails s)
     | "S69" => (fresh s; e "a.sml" "  val unused = 0\nend" "  val unused = 0\nend\nsignature HAS = sig type u end";
                  put s "e.sml" "structure E : HAS = struct type u = real end";
                  put s "files" "a.sml b.sml e.sml c.sml d.sml main.sml"; b [] "a.sml b.sml e.sml c.sml d.sml main.sml";
