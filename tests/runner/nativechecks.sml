@@ -376,10 +376,10 @@ struct
 
   (* ---- the native executables of the compiler's own back end (rune
      --native -o PROG; docs/plans/performance/ir-and-optimization.md, M17):
-     the checks above of what runeopt makes, of what they are to say of
-     their source, read by the same tools *)
+     what they say of their source and of their frames, as the checks above
+     hold what runeopt makes to it, read by the same tools *)
 
-  (* a number at the head of s, and what follows it *)
+  (* the number at the head of s, in decimal or in hexadecimal *)
   fun numberAt s = case StringCvt.scanString (Int.scan StringCvt.DEC) s of SOME n => n | NONE => raise Check ("no number in " ^ s)
   fun hexAt s = case StringCvt.scanString (IntInf.scan StringCvt.HEX) s of SOME n => n | NONE => raise Check ("no address in " ^ s)
   (* the back end's own account of the code (--dump-after=native): its
@@ -393,7 +393,6 @@ struct
           let
             val id = numberAt (after "function " l)
             (* "function 12 (go): 752 bytes at 15344, ...": the last "): ", a name may have one *)
-            val (head, tail) = Substring.splitr (fn _ => true) (Substring.full l)
             fun find k = if k < 0 then raise Check ("a function of the dump not understood: " ^ l)
                          else if String.isPrefix "): " (String.extract (l, k, NONE)) then k else find (k - 1)
             val stop = find (size l - 3)
@@ -439,14 +438,11 @@ struct
     let
       val dir = directory ("exe-debug-" ^ src)
       val exe = dir ^ "/program" and rbc = dir ^ "/program.rbc"
-      val cargs = words (OS.Path.base src ^ ".cargs")
-      val (exeArgs, rbcArgs) =
-        if src = "rune.build" then
-          let val args = ["--lib", "bin/../lib", "--build", "rune.build", "--whole", "--no-cache"] in (args, args) end
-        else (cargs @ [src], cargs @ [src])
+      (* the compiler itself, by its build file, or a program *)
+      val args = if src = "rune.build" then ["--build", src, "--whole", "--no-cache"] else words (OS.Path.base src ^ ".cargs") @ [src]
       fun tool (name, command) = require (call dir name command = 0, name ^ " failed: " ^ firstNonEmpty (dir ^ "/" ^ name ^ ".err"))
-      val () = tool ("native", ["bin/rune", "--native", "--dump-after=native"] @ exeArgs @ ["-o", exe])
-      val () = tool ("bytecode", ["bin/rune"] @ rbcArgs @ ["-o", rbc])
+      val () = tool ("native", ["bin/rune", "--native", "--dump-after=native"] @ args @ ["-o", exe])
+      val () = tool ("bytecode", ["bin/rune"] @ args @ ["-o", rbc])
       val () = tool ("disasm", ["bin/runevm", "--disasm", rbc])
       val (functions, landings) = nativeDump (read (dir ^ "/native.out"))
       val () = require (not (null functions), "the dump of the native code has no function")
