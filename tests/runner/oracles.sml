@@ -640,7 +640,11 @@ struct
     execEnv (setEnv ("RUNEVM_INTINF", "sml") o envf)
             {cmd = cmd, dir = SOME dir, stdin = stdinOf b, stdout = dir ^ "/stdout." ^ way, stderr = dir ^ "/stderr." ^ way,
              timeout = 600}
-  fun exeOne ({suite, option, by, ...} : nativeFor, src, mixed) =
+  (* what prints the sign of a NaN that an operation makes, which is the
+     machine's (0.0 / 0.0 is negative on x86-64, not on AArch64), held to the VM of the
+     executable's machine *)
+  val ofItsMachine = ["prims"]
+  fun exeOne ({suite, option, vm = itsVm, by} : nativeFor, src, mixed) =
     let
       val b = base src and n = name src
       val dir = run ^ "/exe" ^ suite ^ "/" ^ n
@@ -653,7 +657,7 @@ struct
       then fail ("rune: " ^ firstNonEmpty (f "cerr"))
       else
         let
-          val vm = exeRun (b, dir, "vm", ["bin/runevm"] @ sib (b, ".vmargs") @ ["prog.rbc"] @ sib (b, ".args"), fn e => e)
+          val vm = exeRun (b, dir, "vm", [if List.exists (fn m => m = n) ofItsMachine then itsVm else "bin/runevm"] @ sib (b, ".vmargs") @ ["prog.rbc"] @ sib (b, ".args"), fn e => e)
           fun way (w, envf, options) =
             case exeBuildFor option (src, dir, envf) of
               SOME why => fail (w ^ ": " ^ why)
@@ -1825,7 +1829,7 @@ struct
         | ["exe-bootstrap"] => ["bin/rune.rbc", "build/librunevm.a", "build/native-link.txt"]
         | ["exe-bootstrap", _] => ["bin/rune.rbc", "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]
         | "aot-one" :: "--aarch64" :: _ => [#vm forA64]
-        | "exe-one" :: "--aarch64" :: _ => ["build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]
+        | "exe-one" :: "--aarch64" :: _ => [#vm forA64, "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]
         | c :: _ => if starts ["exe"] c then ["build/librunevm.a", "build/native-link.txt"]
                     else if starts ["positions", "register", "jit", "rbccheck", "regverify", "units", "call-index"] c then stack
                     else if starts ["bootstrap", "units-bootstrap", "repro", "compiler-stress"] c
