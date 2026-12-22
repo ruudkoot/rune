@@ -561,6 +561,20 @@ static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed) {
         size_t fill = vm->heap_fill ? vm->heap_fill : 50, total = used + needed;
         if (total < used) total = SIZE_MAX;
         size_t need = total / fill > HEAP_MOST / 100 ? HEAP_MOST : total / fill * 100 + total % fill * 100 / fill;
+        /* and the throughput collector's, which counts its nursery (D10),
+           at least what lives and is asked and twice the nursery's least:
+           room for the nursery and as much again for what it promotes
+           before the next full collection. A heap of twice the live data
+           alone had none while that was small -- the 4 MiB nursery in the
+           4 MiB heap a run starts with -- and every nursery filled was a
+           full collection: MLton's model-elimination made 9,316 of them
+           and 513 minor ones, in 1.45 times the instructions of a 1 MiB
+           nursery (the ir-and-optimization roadmap's M10). The low-pause
+           collector's heap is as it was. */
+        if (vm->gc.old_kind != OLD_SEGFIT && vm->gc.nursery_min <= HEAP_MOST / 4) {
+            size_t nurseries = 2 * vm->gc.nursery_min;
+            if (total < HEAP_MOST - nurseries && need < total + nurseries) need = total + nurseries;
+        }
         need = need > HEAP_MOST - ((size_t)1 << 20) ? HEAP_MOST : (need + ((size_t)1 << 20) - 1) & ~(((size_t)1 << 20) - 1);
         if (need > want) want = need;
         if (vm->heap_limit && want > vm->heap_limit) want = vm->heap_limit;
