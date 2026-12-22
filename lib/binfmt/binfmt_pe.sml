@@ -54,7 +54,8 @@ struct
     value : Word32.word,
     sectionNumber : int,
     symType : int,
-    storageClass : int
+    storageClass : int,
+    aux : Word8Vector.vector
   }
 
   type relocation = {
@@ -95,7 +96,13 @@ struct
   val scnMemExecute : Word32.word = 0wx20000000
   val scnMemRead : Word32.word = 0wx40000000
   val scnMemWrite : Word32.word = 0wx80000000
+  val scnLnkComdat : Word32.word = 0wx00001000
+  val scnLnkInfo : Word32.word = 0wx00000200
+  val scnLnkRemove : Word32.word = 0wx00000800
+  val scnMemDiscardable : Word32.word = 0wx02000000
+  val scnLnkNrelocOvfl : Word32.word = 0wx01000000
 
+  val noBytes = Word8Vector.fromList []
   fun subVec (v, s, len) =
     if len <= 0 orelse s < 0 orelse s >= Word8Vector.length v then Word8Vector.fromList []
     else Word8VectorSlice.vector (Word8VectorSlice.slice (v, s, SOME (Int.min (len, Word8Vector.length v - s))))
@@ -305,8 +312,13 @@ struct
             val rsz = Option.getOpt (Binary.u32ToInt (Binary.getU32LE (v, o1 + 16)), 0)
             val rptr = Option.getOpt (Binary.u32ToInt (Binary.getU32LE (v, o1 + 20)), 0)
             val relPtr = Option.getOpt (Binary.u32ToInt (Binary.getU32LE (v, o1 + 24)), 0)
-            val nRel = Binary.getU16LE (v, o1 + 32)
             val sc = Binary.getU32LE (v, o1 + 36)
+            (* a count past 16 bits is the first relocation's address, itself counted *)
+            val nRel =
+              case Binary.getU16LE (v, o1 + 32) of
+                65535 => if Word32.andb (sc, scnLnkNrelocOvfl) <> 0w0 andalso relPtr > 0 andalso relPtr + 10 <= n
+                         then Option.getOpt (Binary.u32ToInt (Binary.getU32LE (v, relPtr)), 0) else 65535
+              | k => k
             val sData = if rptr > 0 andalso rsz > 0 andalso rptr < n then subVec (v, rptr, rsz) else Word8Vector.fromList []
           in {
             index = i + 1, name = nm, virtualSize = vsz, virtualAddress = va,
@@ -330,11 +342,13 @@ struct
                   val tp = Binary.getU16LE (v, o1 + 14)
                   val cls = Binary.getU8 (v, o1 + 16)
                   val nAux = Binary.getU8 (v, o1 + 17)
-                in lp (i + 1 + nAux, {index = i, name = nm, value = vl, sectionNumber = sn, symType = tp, storageClass = cls} :: acc) end
+                  val aux = if nAux = 0 then noBytes else subVec (v, o1 + 18, 18 * nAux)
+                in lp (i + 1 + nAux, {index = i, name = nm, value = vl, sectionNumber = sn, symType = tp, storageClass = cls, aux = aux} :: acc) end
           in lp (0, []) end
 
-      fun symNameByIdx idx =
-        case List.find (fn s => #index s = idx) symbols of SOME s => #name s | NONE => ""
+      val nameByIdx = Array.array (if List.null symbols then 0 else nSyms, "")
+      val () = List.app (fn s => Array.update (nameByIdx, #index s, #name s)) symbols
+      fun symNameByIdx idx = if idx >= 0 andalso idx < Array.length nameByIdx then Array.sub (nameByIdx, idx) else ""
 
       val relocations =
         List.concat (List.map (fn s =>
@@ -342,11 +356,14 @@ struct
             val rp = #pointerToRelocations s
             val nr = #numberOfRelocations s
           in
-            if rp <= 0 orelse nr <= 0 orelse rp + nr * 10 > n then []
+            if rp <= 0 orelse nr <= 0 orelse nr > (n - rp) div 10 then []
             else
-              List.tabulate (Int.min (#maxRelocations lim, nr), fn i =>
+              (* (where the first says how many there are, it is no relocation) *)
+              let val first = if Word32.andb (#characteristics s, scnLnkNrelocOvfl) <> 0w0 andalso nr >= 65535 then 1 else 0
+              in
+              List.tabulate (Int.min (#maxRelocations lim, nr - first), fn i =>
                 let
-                  val o1 = rp + i * 10
+                  val o1 = rp + (i + first) * 10
                   val va = Binary.getU32LE (v, o1)
                   val si = Option.getOpt (Binary.u32ToInt (Binary.getU32LE (v, o1 + 4)), 0)
                   val rt = Binary.getU16LE (v, o1 + 8)
@@ -354,6 +371,7 @@ struct
                   sectionIndex = #index s, virtualAddress = va, symbolIndex = si,
                   symbolName = symNameByIdx si, rawType = rt, kind = relocKindFromCoff (arch, rt)
                 } end)
+              end
           end) sections)
 
       (* Parse PE Data Directories: Exports (0), Imports (1), Exceptions (3), BaseReloc (5), Debug (6) *)
@@ -632,90 +650,311 @@ struct
         in cp 0 end
     in ByteBuf.toVector buf end
 
-  (* ---- PE32+ (.exe) Image Writer ---- *)
+  (* ---- What a linker reads of an object ---- *)
+
+  fun flagSet (characteristics, bit : Word32.word) = Word32.andb (characteristics, bit) <> 0w0
+  (* bits 20 to 23: one more than the alignment's logarithm *)
+  fun sectionAlign characteristics =
+    case Word32.toInt (Word32.andb (Word32.>> (characteristics, 0w20), 0wxF)) of
+      0 => 16
+    | k => Word.toInt (Word.<< (0w1, Word.fromInt (k - 1)))
+
+  datatype selection = NoDuplicates | Any | SameSize | ExactMatch | Associative of int | Largest
+
+  (* (a section's auxiliary record: its size, its relocations' and lines'
+     counts, a checksum, the section it goes with and the selection) *)
+  fun comdat ({storageClass, value, aux, sectionNumber, ...} : symbol) =
+    if storageClass <> 3 orelse value <> 0w0 orelse sectionNumber < 1 orelse Word8Vector.length aux < 18 then NONE
+    else
+      case Word8Vector.sub (aux, 14) of
+        0w1 => SOME NoDuplicates
+      | 0w2 => SOME Any
+      | 0w3 => SOME SameSize
+      | 0w4 => SOME ExactMatch
+      | 0w5 => SOME (Associative (Binary.getU16LE (aux, 12)))
+      | 0w6 => SOME Largest
+      | _ => NONE
+
+  fun weakDefault ({storageClass, aux, ...} : symbol) =
+    if storageClass <> 105 orelse Word8Vector.length aux < 18 then NONE else Binary.u32ToInt (Binary.getU32LE (aux, 0))
+
+  (* ---- The records of PE32+ and COFF ---- *)
+
+  fun word n = Word32.fromInt n
+  datatype symbol_name = Short of string | Long of int
+
+  fun pushName8 (buf, name) =
+    if size name > 8 then E.fail (E.InvalidHeader, "PE-NAME", "a name of more than eight characters: " ^ name)
+    else (ByteBuf.pushString (buf, name); ByteBuf.pushZeros (buf, 8 - size name))
+
+  fun pushSymbol (buf, {name, value, section, function, storageClass, naux}) =
+    ((case name of
+        Short s => pushName8 (buf, s)
+      | Long off => (ByteBuf.pushU32LE (buf, 0w0); ByteBuf.pushU32LE (buf, word off)));
+     ByteBuf.pushU32LE (buf, value);
+     ByteBuf.pushU16LE (buf, if section < 0 then section + 65536 else section);
+     ByteBuf.pushU16LE (buf, if function then 0x20 else 0);
+     ByteBuf.pushIntByte (buf, storageClass);
+     ByteBuf.pushIntByte (buf, naux))
+
+  fun encodeSymbol {name, value, section, function, storageClass} =
+    let val buf = ByteBuf.new 18
+    in pushSymbol (buf, {name = name, value = value, section = section, function = function, storageClass = storageClass, naux = 0});
+       ByteBuf.toVector buf
+    end
+
+  (* the file header *)
+  fun pushFileHeader (buf, {arch, sections, symbols = (symOff, nsyms), optional, characteristics}) =
+    (ByteBuf.pushU16LE (buf, archToMachine arch);
+     ByteBuf.pushU16LE (buf, sections);
+     ByteBuf.pushU32LE (buf, 0w0);
+     ByteBuf.pushU32LE (buf, word symOff);
+     ByteBuf.pushU32LE (buf, word nsyms);
+     ByteBuf.pushU16LE (buf, optional);
+     ByteBuf.pushU16LE (buf, characteristics))
+
+  (* ---- Relocatable objects by index ---- *)
+
+  datatype contents = Bytes of Word8Vector.vector | NoBits of int
+  type object_section = {name : string, characteristics : Word32.word, align : int, contents : contents}
+  datatype sym_place = Undefined | Absolute | InSection of int
+  type object_symbol = {name : string, place : sym_place, value : int, function : bool, external : bool}
+  datatype reloc_target = ToSymbol of int | ToSection of int
+  type object_reloc = {offset : int, rawType : int, target : reloc_target, addend : IntInf.int}
+
+  fun encodeObject {arch, file, sections, symbols, relocations} : Word8Vector.vector =
+    let
+      val strs = ByteBuf.new 4096
+      val () = ByteBuf.pushU32LE (strs, 0w0)
+      fun long s = let val off = ByteBuf.length strs in ByteBuf.pushString (strs, s); ByteBuf.pushByte (strs, 0w0); off end
+      fun named s = if size s <= 8 then Short s else Long (long s)
+      val nsecs = List.length sections
+      val relocsOf = Array.array (nsecs, [] : object_reloc list)
+      val () = List.app (fn (i, rs) => Array.update (relocsOf, i, Array.sub (relocsOf, i) @ rs)) relocations
+      val nfile = if file = "" then 0 else 1 + (size file + 17) div 18
+      fun symbolIndex (ToSection i) = nfile + 2 * i
+        | symbolIndex (ToSymbol j) = nfile + 2 * nsecs + j
+      val buf = ByteBuf.new 65536
+      val () = ByteBuf.pushZeros (buf, 20 + 40 * nsecs)
+      fun alignFlag n =
+        let fun lg (k, m) = if m = n then k else if m >= 8192 then E.fail (E.InvalidHeader, "COFF-ALIGN", "no such alignment") else lg (k + 1, 2 * m)
+        in Word32.<< (word (lg (1, 1)), 0w20) end
+      (* each section's bytes, its fields given their addends, and its relocations *)
+      fun place (i, {name, characteristics, align, contents} : object_section) =
+        let
+          val rs = Array.sub (relocsOf, i)
+          val nr = List.length rs
+          val (dataOff, dataSize) =
+            case contents of
+              NoBits n => (0, n)
+            | Bytes v =>
+                if Word8Vector.length v = 0 then (0, 0)
+                else
+                  let
+                    val () = ByteBuf.padAlign (buf, 16)
+                    val at = ByteBuf.length buf
+                  in
+                    ByteBuf.pushBytes (buf, v);
+                    List.app (fn {offset, rawType, addend, ...} =>
+                                let
+                                  val n = if arch <> A.X86_64 then 4 else if rawType = 1 then 8 else if rawType = 10 then 2 else 4
+                                  fun go (k, a) =
+                                    if k = n then ()
+                                    else (ByteBuf.update (buf, at + offset + k, Word8.fromInt (IntInf.toInt (IntInf.mod (a, IntInf.fromInt 256))));
+                                          go (k + 1, IntInf.div (a, IntInf.fromInt 256)))
+                                in go (0, addend) end) rs;
+                    (at, Word8Vector.length v)
+                  end
+          val many = nr >= 65535
+          val relOff = if nr = 0 then 0 else ByteBuf.length buf
+          fun reloc (offset, sym, typ) =
+            (ByteBuf.pushU32LE (buf, word offset); ByteBuf.pushU32LE (buf, word sym); ByteBuf.pushU16LE (buf, typ))
+        in
+          if many then reloc (nr + 1, 0, 0) else ();
+          List.app (fn {offset, rawType, target, ...} => reloc (offset, symbolIndex target, rawType)) rs;
+          {name = name, flags = Word32.orb (Word32.orb (characteristics, alignFlag align), if many then scnLnkNrelocOvfl else 0w0),
+           dataOff = dataOff, dataSize = dataSize, relOff = relOff, relocs = Int.min (nr, 65535)}
+        end
+      val placed = List.rev (#2 (List.foldl (fn (s, (i, acc)) => (i + 1, place (i, s) :: acc)) (0, []) sections))
+      val symOff = ByteBuf.length buf
+      val () =
+        if nfile = 0 then ()
+        else
+          (pushSymbol (buf, {name = Short ".file", value = 0w0, section = ~2, function = false, storageClass = 103, naux = nfile - 1});
+           ByteBuf.pushString (buf, file); ByteBuf.pushZeros (buf, 18 * (nfile - 1) - size file))
+      val _ =
+        List.foldl (fn ({name, dataSize, relocs, ...}, i) =>
+                      (pushSymbol (buf, {name = named name, value = 0w0, section = i, function = false, storageClass = 3, naux = 1});
+                       ByteBuf.pushU32LE (buf, word dataSize); ByteBuf.pushU16LE (buf, relocs); ByteBuf.pushZeros (buf, 12);
+                       i + 1)) 1 placed
+      val () =
+        List.app (fn {name, place, value, function, external} =>
+                    pushSymbol (buf, {name = named name, value = word value,
+                                      section = case place of Undefined => 0 | Absolute => ~1 | InSection i => i + 1,
+                                      function = function, storageClass = if external then 2 else 3, naux = 0})) symbols
+      val nsyms = nfile + 2 * nsecs + List.length symbols
+      val head = ByteBuf.new (20 + 40 * nsecs)
+      val () = pushFileHeader (head, {arch = arch, sections = nsecs, symbols = (symOff, nsyms), optional = 0, characteristics = 0})
+      val () =
+        List.app (fn {name, flags, dataOff, dataSize, relOff, relocs} =>
+                    (pushName8 (head, if size name <= 8 then name else "/" ^ Int.toString (long name));
+                     ByteBuf.pushZeros (head, 8);
+                     List.app (fn n => ByteBuf.pushU32LE (head, word n)) [dataSize, dataOff, relOff, 0];
+                     ByteBuf.pushU16LE (head, relocs); ByteBuf.pushU16LE (head, 0);
+                     ByteBuf.pushU32LE (head, flags))) placed
+      val () = Word8Vector.appi (fn (k, b) => ByteBuf.update (buf, k, b)) (ByteBuf.toVector head)
+    in
+      ByteBuf.setU32LE (strs, 0, word (ByteBuf.length strs));
+      ByteBuf.pushBytes (buf, ByteBuf.toVector strs);
+      ByteBuf.toVector buf
+    end
+
+  (* ---- PE32+ images ---- *)
 
   fun alignUp (v, a) = ((v + a - 1) div a) * a
 
+  type image_section = {name : string, virtualSize : int, rva : int, rawSize : int, rawOffset : int, characteristics : Word32.word}
+  type image = {arch : A.arch, characteristics : int, dllCharacteristics : int, imageBase : IntInf.int, entryRva : int,
+                subsystem : int, stack : int * int, heap : int * int, directories : (int * int * int) list, symbols : int * int,
+                sections : image_section list}
+
+  val fileAlignment = 512
+  val sectionAlignment = 4096
+  val lfanew = 128
+  val optionalSize = 240
+  fun imageHeadersSize nsecs = alignUp (lfanew + 4 + 20 + optionalSize + 40 * nsecs, fileAlignment)
+
+  (* The DOS header as linkers write it and its program, which says that it
+     is not one: push cs; pop ds; mov dx, 14; mov ah, 9; int 0x21; mov ax,
+     0x4C01; int 0x21; and the text. *)
+  val dosStub =
+    let
+      val b = ByteBuf.new lfanew
+    in
+      List.app (fn n => ByteBuf.pushU16LE (b, n)) [0x5A4D, 0x90, 3, 0, 4, 0, 0xFFFF, 0, 0xB8, 0, 0, 0, 0x40, 0];
+      ByteBuf.pushZeros (b, 60 - ByteBuf.length b);
+      ByteBuf.pushU32LE (b, word lfanew);
+      List.app (fn n => ByteBuf.pushIntByte (b, n)) [0x0E, 0x1F, 0xBA, 0x0E, 0, 0xB4, 0x09, 0xCD, 0x21, 0xB8, 0x01, 0x4C, 0xCD, 0x21];
+      ByteBuf.pushString (b, "This program cannot be run in DOS mode.\r\r\n$");
+      ByteBuf.pushZeros (b, lfanew - ByteBuf.length b);
+      ByteBuf.toVector b
+    end
+
+  fun encodeImageHeaders ({arch, characteristics, dllCharacteristics, imageBase, entryRva, subsystem, stack, heap, directories,
+                           symbols, sections} : image) : Word8Vector.vector =
+    let
+      val nsecs = List.length sections
+      val headers = imageHeadersSize nsecs
+      val buf = ByteBuf.new headers
+      fun u16 n = ByteBuf.pushU16LE (buf, n)
+      fun u32 n = ByteBuf.pushU32LE (buf, word n)
+      fun u64 n = ByteBuf.pushU64LE (buf, IntInf.fromInt n)
+      (* the bytes of the sections of one kind, in units of the file *)
+      fun total bit =
+        List.foldl (fn (s : image_section, n) =>
+                      if flagSet (#characteristics s, bit)
+                      then n + alignUp (if bit = scnCntUninitializedData then #virtualSize s else #rawSize s, fileAlignment) else n) 0 sections
+      val codeAt = case List.find (fn s : image_section => flagSet (#characteristics s, scnCntCode)) sections of SOME s => #rva s | NONE => 0
+      val imageEnd = List.foldl (fn (s : image_section, n) => Int.max (n, #rva s + alignUp (#virtualSize s, sectionAlignment)))
+                                (alignUp (headers, sectionAlignment)) sections
+    in
+      ByteBuf.pushBytes (buf, dosStub);
+      ByteBuf.pushString (buf, "PE\000\000");
+      pushFileHeader (buf, {arch = arch, sections = nsecs, symbols = symbols, optional = optionalSize, characteristics = characteristics});
+      u16 0x20B; u16 0;                                             (* PE32+; no linker's version *)
+      u32 (total scnCntCode); u32 (total scnCntInitializedData); u32 (total scnCntUninitializedData);
+      u32 entryRva; u32 codeAt;
+      ByteBuf.pushU64LE (buf, imageBase);
+      u32 sectionAlignment; u32 fileAlignment;
+      u16 6; u16 0; u16 0; u16 0; u16 6; u16 0; u32 0;             (* of Windows Vista and later *)
+      u32 imageEnd; u32 headers; u32 0;
+      u16 subsystem; u16 dllCharacteristics;
+      List.app (fn (reserve, commit) => (u64 reserve; u64 commit)) [stack, heap];
+      u32 0; u32 16;
+      List.app (fn k => case List.find (fn (d, _, _) => d = k) directories of
+                          SOME (_, rva, size) => (u32 rva; u32 size)
+                        | NONE => (u32 0; u32 0)) (List.tabulate (16, fn k => k));
+      List.app (fn {name, virtualSize, rva, rawSize, rawOffset, characteristics} =>
+                  (pushName8 (buf, name); u32 virtualSize; u32 rva; u32 rawSize; u32 rawOffset; u32 0; u32 0; u32 0;
+                   ByteBuf.pushU32LE (buf, characteristics))) sections;
+      ByteBuf.padAlign (buf, fileAlignment);
+      ByteBuf.toVector buf
+    end
+
+  (* a block for each page: its address, the block's size, and for each word
+     its kind (10, 64 bits) and place in the page; a block is a multiple of
+     four bytes *)
+  fun encodeBaseRelocations rvas =
+    let
+      val buf = ByteBuf.new 4096
+      fun blocks [] = ()
+        | blocks (rvas as r :: _) =
+            let
+              val page = r div 4096
+              fun split (r :: rs, acc) = if r div 4096 = page then split (rs, r :: acc) else (List.rev acc, r :: rs)
+                | split ([], acc) = (List.rev acc, [])
+              val (here, rest) = split (rvas, [])
+              val n = List.length here
+              val padded = n + n mod 2
+            in
+              ByteBuf.pushU32LE (buf, word (4096 * page)); ByteBuf.pushU32LE (buf, word (8 + 2 * padded));
+              List.app (fn r => ByteBuf.pushU16LE (buf, 0xA000 + r mod 4096)) here;
+              if padded > n then ByteBuf.pushU16LE (buf, 0) else ();
+              blocks rest
+            end
+    in blocks rvas; ByteBuf.toVector buf end
+
+  datatype unwind_op = Push of int | Allocate of int | SaveXmm of int * int
+
+  (* the codes, the last step of the prologue first, each two bytes (the
+     step's end in the prologue, 0 here; the operation and its register or
+     size) and what follows of its number *)
+  fun encodeUnwindInfo ops =
+    let
+      fun code (operation, info, more) = 256 * (operation + 16 * info) :: more
+      fun codes (Push r) = code (0, r, [])
+        | codes (Allocate n) = if n <= 128 then code (2, (n - 8) div 8, []) else code (1, 0, [n div 8])
+        | codes (SaveXmm (r, k)) = code (8, r, [k div 16])
+      val all = List.concat (List.map codes (List.rev ops))
+      val n = List.length all
+      val buf = ByteBuf.new (4 + 2 * n + 2)
+    in
+      List.app (fn k => ByteBuf.pushIntByte (buf, k)) [1, 0, n, 0];
+      List.app (fn k => ByteBuf.pushU16LE (buf, k)) all;
+      if n mod 2 = 1 then ByteBuf.pushU16LE (buf, 0) else ();
+      ByteBuf.toVector buf
+    end
+
+  (* ---- PE32+ (.exe) Image Writer ---- *)
+
   fun encodePe64 {arch, imageBase, entryOffset, subsystem, code, rdata, data} : Word8Vector.vector =
     let
-      val fileAl = 512
-      val secAl = 4096
       val secsIn =
         [(".text", Word32.orb (scnCntCode, Word32.orb (scnMemExecute, scnMemRead)), code)]
         @ (if Word8Vector.length rdata > 0 then [(".rdata", Word32.orb (scnCntInitializedData, scnMemRead), rdata)] else [])
         @ (if Word8Vector.length data > 0 then [(".data", Word32.orb (scnCntInitializedData, Word32.orb (scnMemRead, scnMemWrite)), data)] else [])
-      val nSecs = length secsIn
-      val lfanew = 128
-      val optSz = 240
-      val rawHdrEnd = lfanew + 4 + 20 + optSz + nSecs * 40
-      val szHeaders = alignUp (rawHdrEnd, fileAl)
-
       fun layout ([], _, _, acc) = List.rev acc
-        | layout ((nm, ch, dat) :: rest, curRva, curRaw, acc) =
+        | layout ((name, flags, bytes) :: rest, rva, raw, acc) =
             let
-              val vsz = Int.max (1, Word8Vector.length dat)
-              val rsz = alignUp (Word8Vector.length dat, fileAl)
-            in layout (rest, curRva + alignUp (vsz, secAl), curRaw + rsz, (nm, ch, dat, curRva, vsz, curRaw, rsz) :: acc) end
-      val laid = layout (secsIn, secAl, szHeaders, [])
-      val szImage =
-        case List.rev laid of
-          (_, _, _, rva, vsz, _, _) :: _ => rva + alignUp (vsz, secAl)
-        | [] => secAl
-
-      val buf = ByteBuf.new (szHeaders + 1024)
-      (* DOS MZ header *)
-      val () = (ByteBuf.pushString (buf, "MZ"); ByteBuf.pushZeros (buf, 58); ByteBuf.pushU32LE (buf, Word32.fromInt lfanew); ByteBuf.pushZeros (buf, lfanew - 64))
-      (* PE signature + COFF header *)
-      val () = (
-        ByteBuf.pushString (buf, "PE\000\000");
-        ByteBuf.pushU16LE (buf, archToMachine arch);
-        ByteBuf.pushU16LE (buf, nSecs);
-        ByteBuf.pushU32LE (buf, 0w0); ByteBuf.pushU32LE (buf, 0w0); ByteBuf.pushU32LE (buf, 0w0);
-        ByteBuf.pushU16LE (buf, optSz);
-        ByteBuf.pushU16LE (buf, 0x0022) (* EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE *)
-      )
-      val optStart = ByteBuf.length buf
-      val () = (
-        ByteBuf.pushU16LE (buf, 0x20B); (* PE32+ *)
-        ByteBuf.pushIntByte (buf, 1); ByteBuf.pushIntByte (buf, 0);
-        ByteBuf.pushU32LE (buf, Word32.fromInt (alignUp (Word8Vector.length code, fileAl)));
-        ByteBuf.pushU32LE (buf, 0w0); ByteBuf.pushU32LE (buf, 0w0);
-        ByteBuf.pushU32LE (buf, Word32.+ (Word32.fromInt secAl, entryOffset));
-        ByteBuf.pushU32LE (buf, Word32.fromInt secAl);
-        ByteBuf.pushU64LE (buf, imageBase);
-        ByteBuf.pushU32LE (buf, Word32.fromInt secAl);
-        ByteBuf.pushU32LE (buf, Word32.fromInt fileAl);
-        ByteBuf.pushU16LE (buf, 6); ByteBuf.pushU16LE (buf, 0); (* OS 6.0 *)
-        ByteBuf.pushU16LE (buf, 0); ByteBuf.pushU16LE (buf, 0);
-        ByteBuf.pushU16LE (buf, 6); ByteBuf.pushU16LE (buf, 0); (* Subsys 6.0 *)
-        ByteBuf.pushU32LE (buf, 0w0);
-        ByteBuf.pushU32LE (buf, Word32.fromInt szImage);
-        ByteBuf.pushU32LE (buf, Word32.fromInt szHeaders);
-        ByteBuf.pushU32LE (buf, 0w0); (* checksum placeholder *)
-        ByteBuf.pushU16LE (buf, subsystem);
-        ByteBuf.pushU16LE (buf, 0x8140); (* DYNAMIC_BASE | NX_COMPAT | TERMINAL_SERVER_AWARE *)
-        ByteBuf.pushU64LE (buf, IntInf.fromInt 1048576); ByteBuf.pushU64LE (buf, IntInf.fromInt 4096);
-        ByteBuf.pushU64LE (buf, IntInf.fromInt 1048576); ByteBuf.pushU64LE (buf, IntInf.fromInt 4096);
-        ByteBuf.pushU32LE (buf, 0w0);
-        ByteBuf.pushU32LE (buf, 0w16);
-        ByteBuf.pushZeros (buf, 16 * 8)
-      )
-      val () = List.app (fn (nm, ch, _, rva, vsz, rptr, rsz) =>
-        let val raw = Byte.stringToBytes nm val take = Int.min (8, Word8Vector.length raw)
-        in
-          ByteBuf.pushSlice (buf, Word8VectorSlice.slice (raw, 0, SOME take));
-          ByteBuf.pushZeros (buf, 8 - take);
-          ByteBuf.pushU32LE (buf, Word32.fromInt vsz);
-          ByteBuf.pushU32LE (buf, Word32.fromInt rva);
-          ByteBuf.pushU32LE (buf, Word32.fromInt rsz);
-          ByteBuf.pushU32LE (buf, Word32.fromInt rptr);
-          ByteBuf.pushZeros (buf, 12);
-          ByteBuf.pushU32LE (buf, ch)
-        end) laid
-      val () = ByteBuf.padAlign (buf, fileAl)
-      val () = List.app (fn (_, _, dat, _, _, _, rsz) =>
-        (ByteBuf.pushBytes (buf, dat); ByteBuf.pushZeros (buf, rsz - Word8Vector.length dat))) laid
-      val cksum = computePeChecksum (ByteBuf.toVector buf)
-      val () = ByteBuf.setU32LE (buf, optStart + 64, cksum)
-    in ByteBuf.toVector buf end
+              val size = Word8Vector.length bytes
+              val virtualSize = Int.max (1, size)
+              val rawSize = alignUp (size, fileAlignment)
+            in
+              layout (rest, rva + alignUp (virtualSize, sectionAlignment), raw + rawSize,
+                      ({name = name, virtualSize = virtualSize, rva = rva, rawSize = rawSize, rawOffset = raw,
+                        characteristics = flags}, bytes) :: acc)
+            end
+      val laid = layout (secsIn, sectionAlignment, imageHeadersSize (List.length secsIn), [])
+      val buf = ByteBuf.new 4096
+    in
+      ByteBuf.pushBytes (buf, encodeImageHeaders
+        {arch = arch, characteristics = 0x0022 (* EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE *),
+         dllCharacteristics = 0x8140 (* DYNAMIC_BASE | NX_COMPAT | TERMINAL_SERVER_AWARE *), imageBase = imageBase,
+         entryRva = sectionAlignment + Word32.toInt entryOffset, subsystem = subsystem, stack = (1048576, 4096), heap = (1048576, 4096),
+         directories = [], symbols = (0, 0), sections = List.map #1 laid});
+      List.app (fn ({rawSize, ...} : image_section, bytes) =>
+                  (ByteBuf.pushBytes (buf, bytes); ByteBuf.pushZeros (buf, rawSize - Word8Vector.length bytes))) laid;
+      ByteBuf.setU32LE (buf, lfanew + 24 + 64, computePeChecksum (ByteBuf.toVector buf));
+      ByteBuf.toVector buf
+    end
 end
