@@ -88,8 +88,8 @@ struct
       each [CSEL, CSINC, CSINV, CSNEG] (fn t => each sizes (fn s => each conds (fn c =>
         each few (fn d => each few (fn n => add (Select (t, s, d, n, 5, c)))))));
       each [CCMP, CCMN] (fn t => each sizes (fn s => each [EQ, LT, AL] (fn c => each few (fn n =>
-        (each few (fn m => each [0, 5, 15] (fn f => add (Ccmp (t, s, n, Reg m, f, c))));
-         each [0, 17, 31] (fn k => add (Ccmp (t, s, n, Imm k, 8, c))))))));
+        (each few (fn m => each [0, 5, 15] (fn f => add (CondCompare (t, s, n, Reg m, f, c))));
+         each [0, 17, 31] (fn k => add (CondCompare (t, s, n, Imm k, 8, c))))))));
       each loads (fn a =>
         let val w = width a
         in

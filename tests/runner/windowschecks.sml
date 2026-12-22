@@ -226,7 +226,8 @@ struct
     in "rune.build" :: "build/config.sml" :: "lib/basis" :: List.filter (fn p => not (String.isPrefix "lib/basis/" p)) listed end
   (* the compiler as an executable for Windows compiles itself there, from
      a copy of its sources and the library on Windows' disk, to the bytes of
-     bin/rune.rbc *)
+     bin/rune.rbc; and makes there, with the runtime and no tool, an
+     executable of Windows, which is what --native alone makes on it *)
   fun exeBootstrap () =
     let val built=exeLogs "@bootstrap"
         val ()=(rmTree built;mkdirs built)
@@ -236,7 +237,15 @@ struct
         val ()=(mkdirs (stage ^ "/bin");MatrixLoad.copy (built ^ "/rune.exe",stage ^ "/bin/rune.exe");runs (stage ^ "/bin/rune.exe"))
         val ()=wanted' (executeIn (setEnv ("RUNEVM_OPTIONS","--heap-size 67108864")) "exe/@bootstrap/run" stage ""
               [stage ^ "/bin/rune.exe","--lib","bin/../lib","--build","rune.build","--whole","--no-cache","-o","rune.rbc"])
-    in need (same (fromRoot "bin/rune.rbc",stage ^ "/rune.rbc"),"the compiler on Windows makes other bytes than bin/rune.rbc");
+        val ()=need (same (fromRoot "bin/rune.rbc",stage ^ "/rune.rbc"),"the compiler on Windows makes other bytes than bin/rune.rbc")
+        val ()=wanted' (execute "exe/@bootstrap/runtime" root ""
+              ["cp","--parents","build/x86_64-windows/librunevm.a","build/x86_64-windows/native-link.txt","examples/hello.sml",stage])
+        val ()=wanted' (execute "exe/@bootstrap/native" stage ""
+              [stage ^ "/bin/rune.exe","--lib","bin/../lib","--native","examples/hello.sml","-o","hello.exe"])
+        val ()=runs (stage ^ "/hello.exe")
+        val (status,dir)=execute "exe/@bootstrap/hello" stage "" [stage ^ "/hello.exe"]
+    in wanted' (status,dir);
+       need (read (dir ^ "/stdout")="Hello, world!\n","an executable made on Windows prints " ^ firstNonEmpty (dir ^ "/stdout"));
        rmTree stage end
 
   (* The wide-API C helper remains an independent oracle. SML owns its

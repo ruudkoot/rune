@@ -193,7 +193,7 @@ struct
     (e (a, A.Two (A.SDIV, A.X, own, s0, s1)); e (a, A.Mul (A.MSUB, A.X, far, own, s1, s0));
      e (a, A.Logic (A.EOR, A.X, s0, far, A.Reg s1));
      e (a, A.Arith (A.SUBS, A.X, A.zr, far, A.Imm 0));
-     e (a, A.Ccmp (A.CCMP, A.X, s0, A.Imm 0, 0, A.NE));
+     e (a, A.CondCompare (A.CCMP, A.X, s0, A.Imm 0, 0, A.NE));
      if quotient then (e (a, A.Select (A.CSINC, A.X, s0, A.zr, A.zr, A.PL)); e (a, A.Arith (A.SUB, A.X, s0, own, A.Reg s0)))
      else (e (a, A.Select (A.CSEL, A.X, s0, s1, A.zr, A.MI)); e (a, A.Arith (A.ADD, A.X, s0, far, A.Reg s0))))
   fun divide (a, oper, quotient) =

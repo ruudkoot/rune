@@ -119,6 +119,7 @@ struct
        ("sexpr.sexpr", ["collections", "unicode", "source", "pretty", "sexpr"], "sexpr/sexpr"),
        ("sexpr.props", ["collections", "unicode", "source", "pretty", "sexpr"], "sexpr/props"),
        ("binfmt.elf_core", ["binary", "unicode", "digest", "binfmt"], "binfmt/elf_core"),
+       ("binfmt.pe_core", ["binary", "unicode", "digest", "binfmt"], "binfmt/pe_core"),
        ("binfmt.formats", ["binary", "unicode", "digest", "binfmt"], "binfmt/formats"),
        ("binfmt.dwarf", ["binary", "unicode", "digest", "binfmt"], "binfmt/dwarf"),
        ("x64.forms", ["binary", "digest", "x64"], "x64/forms"),
@@ -128,7 +129,8 @@ struct
        ("native.image", ["binary", "unicode", "digest", "x64", "aarch64", "binfmt", "native"], "native/image"),
        ("native.asm_a64", ["binary", "unicode", "digest", "x64", "aarch64", "binfmt", "native"], "native/asm_a64"),
        ("native.object", ["binary", "unicode", "digest", "x64", "aarch64", "binfmt", "native"], "native/object"),
-       ("link.link", ["binary", "unicode", "digest", "aarch64", "binfmt", "link"], "link/link")]
+       ("link.link", ["binary", "unicode", "digest", "aarch64", "binfmt", "link"], "link/link"),
+       ("link.pe_link", ["binary", "unicode", "digest", "aarch64", "binfmt", "link"], "link/pe_link")]
   fun files libraries =
     let
       fun one "unit" = unit ()

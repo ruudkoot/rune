@@ -39,7 +39,7 @@ sig
   (* A label of a code buffer, by the number `A64Buffer.newLabel` gives it. *)
   type label = int
 
-  (* Which part of a symbol's address an instruction takes: all of it by a distance, its low 12 bits, the same of its slot in the offset table, or of its offset into the thread's block. *)
+  (* What of a symbol an instruction names: its address, its slot in the offset table, or the high or the low 12 bits of its offset in the thread's block. *)
   datatype modifier = Plain | AtGot | AtTprelHi | AtTprelLo
 
   (* A distance or an offset: a number of bytes, or a symbol or a label plus a number, which are left to a fixup. *)
@@ -78,7 +78,10 @@ sig
   (* The conditional comparisons, with a second operand and with its negation. *)
   datatype ccmp = CCMP | CCMN
 
-  (* What a load or a store moves: a byte, a halfword, a word, a doubleword of a general register, its sign extended where the name has an `S` before the width, or 4, 8 or 16 bytes of a vector register. *)
+  (* What a load or a store moves: 1, 2, 4 or 8 bytes of a general register, or 4, 8 or 16 of a vector one.
+
+     A load of less than 8 bytes into a general register extends it with
+     zeros, or with its sign where the name has an `S` before the width. *)
   datatype access = LDRB | LDRH | LDRW | LDRX | LDRSBX | LDRSHX | LDRSW | STRB | STRH | STRW | STRX
                   | LDRS | LDRD | LDRQ | STRS | STRD | STRQ
   (* What a load or a store of a pair moves. *)
@@ -117,7 +120,7 @@ sig
     | Mul of mul * size * reg * reg * reg * reg              (* rd, rn, rm, ra *)
     | High of high * reg * reg * reg
     | Select of select * size * reg * reg * reg * cond
-    | Ccmp of ccmp * size * reg * operand * int * cond       (* a register, or 0 to 31; the flags otherwise, NZCV *)
+    | CondCompare of ccmp * size * reg * operand * int * cond       (* a register, or 0 to 31; the flags otherwise, NZCV *)
     | Mem of access * reg * address
     | Pair of pair * reg * reg * address
     | Literal of access * reg * value                        (* LDRW, LDRX, LDRSW, LDRS, LDRD or LDRQ *)
@@ -158,7 +161,7 @@ sig
   (* What a fixup names: a symbol, or a label of a code buffer. *)
   datatype referent = ToSymbol of string | ToLabel of label
 
-  (* A field of the instruction or datum `offset` bytes into the buffer, which is to hold a part of `referent + addend` or of its distance from there, as ELF's RELA wants. *)
+  (* A field, of the instruction or datum `offset` bytes into the buffer, that is to hold a part of `referent + addend` or of its distance from there. *)
   type fixup = {offset : int, kind : fixkind, referent : referent, addend : int}
 
   (* Raised for an instruction the machine has no form of, or an operand out of its range. *)
@@ -192,13 +195,13 @@ sig
   (* `ofBitmask (size, k)` is the number that `Mask k` means, which `bitmask` gave `k` for. *)
   val ofBitmask : size * int -> LargeWord.word
 
-  (* `relocate (kind, w, place, value)` is the instruction or the datum of 32 bits `w` with the field that `kind` names holding what `value`, an address with its addend added, comes to at the address `place`.
+  (* `relocate (kind, w, place, value)` is the 32 bits `w`, which lie at the address `place`, with the field that `kind` names filled for `value`.
 
-     Raises `Encode` where it does not reach or is not a multiple of what
-     the field counts in. `value` is, for `ADR_GOT_PAGE` and
-     `LD64_GOT_LO12_NC`, the slot's address, and for the two `TLSLE` kinds
-     the offset from the thread's pointer. The kinds of 64 bits, `ABS64`
-     and `PREL64`, are the caller's: it raises `Encode` for them. *)
+     `value` is an address with its addend added; for `ADR_GOT_PAGE` and
+     `LD64_GOT_LO12_NC` it is the slot's address, and for the two `TLSLE`
+     kinds the offset from the thread's pointer. Raises `Encode` where it does
+     not reach, or is not a multiple of what the field counts in, and for the
+     kinds of 64 bits, `ABS64` and `PREL64`, which are the caller's. *)
   val relocate : fixkind * Word32.word * IntInf.int * IntInf.int -> Word32.word
 
   (* `toString i` returns the text of `i`, as GNU `as` and LLVM read it; a label is written `.L` and its number.

@@ -168,8 +168,10 @@ sig
   val fdiv : t * freg * freg -> unit
   (* `fsqrt (a, d, s)` sets `d` to the square root of `s`. *)
   val fsqrt : t * freg * freg -> unit
-  (* `fcmp (a, x, y)` sets the flags of `x` against `y`, which are the target's own to read: on a NaN x86-64's say `Parity` with
-     `Below` and `Equal`, and AArch64's no condition of these alone. *)
+  (* `fcmp (a, x, y)` sets the flags of `x` against `y`, which are the target's own to read.
+
+     On a NaN x86-64's say `Parity` with `Below` and `Equal`, and AArch64's
+     no condition of these alone. *)
   val fcmp : t * freg * freg -> unit
   (* `fzero (a, f)` sets `f` to +0.0. *)
   val fzero : t * freg -> unit

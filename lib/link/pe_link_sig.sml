@@ -43,7 +43,7 @@ sig
   (* What the executable takes from a DLL: the name the objects have for it, whether it is a function, the DLL and the DLL's own name for it.
 
      The two names differ where the C library's import library renames one
-     (`strdup` is `_strdup` of `msvcrt.dll`). Data has its slot alone,
+     (strdup is msvcrt.dll's _strdup). Data has its slot alone,
      `__imp_NAME`. *)
   type import = {name : string, function : bool, dll : string, export : string}
 

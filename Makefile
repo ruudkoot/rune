@@ -2322,8 +2322,8 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter flac,$(1)),--library-docs binary ../binary --library-docs io ../io --library-docs unicode ../unicode --library-docs digest ../digest --library-docs checksum ../checksum --library-docs ogg ../ogg --library-docs audio ../audio) \
            $(if $(filter binfmt,$(1)),--library-docs binary ../binary --library-docs unicode ../unicode --library-docs digest ../digest) \
            $(if $(filter x64,$(1)),--library-docs binary ../binary) \
-           $(if $(filter native,$(1)),--library-docs binary ../binary --library-docs x64 ../x64) \
-           $(if $(filter link,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs binfmt ../binfmt) \
+           $(if $(filter native,$(1)),--library-docs binary ../binary --library-docs x64 ../x64 --library-docs aarch64 ../aarch64) \
+           $(if $(filter link,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs aarch64 ../aarch64 --library-docs binfmt ../binfmt) \
            $(if $(filter gas,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs x64 ../x64 --library-docs binfmt ../binfmt) \
            $(if $(filter exif,$(1)),--library-docs binary ../binary --library-docs collections ../collections) \
            $(if $(filter xml,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs uri ../uri --library-docs entities ../entities --library-docs pretty ../pretty --library-docs source ../source --library-docs io ../io --library-docs css ../css) \
@@ -2514,6 +2514,7 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page binfmt \
 	--library-page binfmt/obj binfmt-obj \
 	--library-page x64 \
+	--library-page aarch64 \
 	--library-page native \
 	--library-page link \
 	--library-page gas \

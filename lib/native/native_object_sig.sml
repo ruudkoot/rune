@@ -3,8 +3,9 @@
    its table and the program's bytecode, as a relocatable object, ELF for
    Linux on x86-64 or AArch64 (M21) and COFF for Windows on x86-64, that
    lib/link links against the register VM built for executables
-   (`librunevm.a`; `rune --native -o PROG`, runtime/register/README.md,
-   Native executables).
+   (`build/librunevm.a`, `build/aarch64-linux`, `build/x86_64-windows`;
+   `rune --native -o PROG`, runtime/register/README.md, Native
+   executables).
 
    The object holds `.text`, the image's code but its slots; `.bss`, the
    slots of the helpers and the real constants, which the loader fills at

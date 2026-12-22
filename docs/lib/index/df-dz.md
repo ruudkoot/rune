@@ -469,7 +469,7 @@
 - `DrillthroughStmt` (con): [MDX_AST](../cube/sig/MDX_AST.md#con-drillthroughstmt) (`cube`)
 - `DrivePrefix` (con): [ARCHIVE_PATH](../archive/sig/ARCHIVE_PATH.md#con-driveprefix) (`archive`)
 - `driver` (val): [SIM_NET](../net-sim/sig/SIM_NET.md#val-driver) (`net/sim`)
-- `drop` (val): [LIST](../basis/sig/LIST.md#val-drop) (`basis`), [PULL_BUF](../io/sig/PULL_BUF.md#val-drop) (`io`)
+- `drop` (val): [A64_BUFFER](../aarch64/sig/A64_BUFFER.md#val-drop) (`aarch64`), [LIST](../basis/sig/LIST.md#val-drop) (`basis`), [PULL_BUF](../io/sig/PULL_BUF.md#val-drop) (`io`)
 - `dropCols` (val): [REL](../relation/sig/REL.md#val-dropcols) (`relation`)
 - `dropCuboid` (val): [CUBE_STORE](../cube/sig/CUBE_STORE.md#val-dropcuboid) (`cube`)
 - `dropElements` (val): [HTML_SANITIZE](../html/sig/HTML_SANITIZE.md#val-dropelements) (`html`)

@@ -2,12 +2,16 @@
 
 <!-- Area: Compiler and languages -->
 
-A linker of ELF relocatable objects for x86-64 or AArch64 and `ar` archives into a
-dynamically linked, position-independent executable: the linker of Rune's
-native back end (docs/plans/performance/ir-and-optimization.md, D32 C, M12,
-M16, M21). It is built on `lib/binfmt`'s ELF and `ar` codecs and builds with Rune,
-MLton and Poly/ML, assuming no more than a 31-bit `int`; addresses and addends
-are `IntInf.int`.
+Linkers of relocatable objects and `ar` archives into an executable, those of
+Rune's native back end
+(docs/plans/performance/ir-and-optimization.md, D32 C, M12, M16, M20, M21): of
+ELF into a dynamically linked, position-independent one for Linux on x86-64 or
+AArch64 (`ElfLink`), and of COFF into a PE32+ console program for Windows on
+x86-64 (`PeLink`). They are built on `lib/binfmt`'s codecs and build with Rune,
+MLton and Poly/ML, assuming no more than a 31-bit `int`. What they share is how
+an archive is searched.
+
+## For Linux
 
 `ElfLink.link` takes its inputs in order, pulls archive members for the
 symbols still undefined, and takes what is left from a table of imports, which
@@ -39,3 +43,23 @@ caller reads the inputs and writes the file.
 
 It does not merge `SHF_MERGE` sections or link statically, and an object that reaches a shared library's data directly
 (compiled without `-fPIC`) is refused: there are no `COPY` relocations.
+
+## For Windows
+
+`PeLink.link` does the same with objects and archives as mingw-w64's compiler
+makes them, and a table that names the DLL of each function the runtime
+imports and the DLL's name for it (`make native-runtime-windows`:
+`build/x86_64-windows/librunevm.a` and `native-link.txt`); it reads no import
+library, linker script or start file. It does what such objects leave to a
+linker: sections ordered by what follows a `$` in their names, one COMDAT
+section kept of each name, weak externals, the lists of constructors and
+destructors, the thread-local storage directory and the names a linker
+defines.
+
+The program may be loaded anywhere, with a base relocation for each address it
+holds; no section of it is writable and executable; its import slots are
+read-only once it is loaded; its unwind entries (`.pdata`) are sorted as
+Windows searches them; and it has COFF's symbols and, where asked, the debug
+sections. There is no time, checksum, resource or export in it, and the same
+inputs give the same bytes. A DLL's data reached without its slot
+(`__imp_NAME`) is refused.

@@ -54,7 +54,7 @@ struct
     | Mul of mul * size * reg * reg * reg * reg
     | High of high * reg * reg * reg
     | Select of select * size * reg * reg * reg * cond
-    | Ccmp of ccmp * size * reg * operand * int * cond
+    | CondCompare of ccmp * size * reg * operand * int * cond
     | Mem of access * reg * address
     | Pair of pair * reg * reg * address
     | Literal of access * reg * value
@@ -368,7 +368,7 @@ struct
     | Select (t, size, d, n, m, c) =>
         (sf size orb (case t of CSEL => 0wx1A800000 | CSINC => 0wx1A800400 | CSINV => 0wx5A800000 | CSNEG => 0wx5A800400)
          orb cond c orb regs (d, n, m), NONE)
-    | Ccmp (t, size, n, s, flags, c) =>
+    | CondCompare (t, size, n, s, flags, c) =>
         (sf size orb (case t of CCMN => 0wx3A400000 | CCMP => 0wx7A400000) orb cond c orb rn n orb num ("flags", flags, 16, 0w0)
          orb (case s of Reg m => rm m | Imm k => 0wx0800 orb num ("an immediate", k, 32, 0w16) | _ => bad "a comparison's operand of another form"),
          NONE)
@@ -595,7 +595,7 @@ struct
     | Select (t, size, d, n, m, c) =>
         line (case t of CSEL => "csel" | CSINC => "csinc" | CSINV => "csinv" | CSNEG => "csneg",
               [z (size, d), z (size, n), z (size, m), condName c])
-    | Ccmp (t, size, n, s, flags, c) =>
+    | CondCompare (t, size, n, s, flags, c) =>
         line (case t of CCMP => "ccmp" | CCMN => "ccmn", z (size, n) :: operand (size, s) @ [hash flags, condName c])
     | Mem (a, t, at) =>
         let val (name, r) = accessText (a, t)

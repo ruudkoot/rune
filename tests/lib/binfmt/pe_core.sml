@@ -1,4 +1,4 @@
-(* libraries: test/unit binary collections unicode digest binfmt *)
+(* libraries: test/unit binary unicode digest binfmt *)
 (* Unit tests of what lib/link and lib/native write PE/COFF by
    (docs/plans/performance/ir-and-optimization.md, M20): objects by index,
    the records of an image, and what a linker reads of an object. *)
