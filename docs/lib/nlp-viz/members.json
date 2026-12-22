@@ -1,0 +1,342 @@
+{
+ "signatures": {
+  "NLP_VIZ_PARSE": {
+   "doc": "Dependency parse arc diagrams (displaCy-style), hierarchical constituency\ntree layouts, and Draw/Svg/Image/VizFigure export bridges.\n\n**See also** `NLP_VIZ_THEME`, `NLP_DOC`, `NLP_PARSE`, `NLP_CORPUS`\n\n",
+   "page": "sig/NLP_VIZ_PARSE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "dep_config",
+     "spec": "type dep_config = {\n  book : FontBook.t,\n  theme : NlpVizTheme.theme,\n  widthPt : real option,\n  showPos : bool,\n  showMorph : bool,\n  showLemma : bool,\n  compact : bool,\n  title : string option,\n  sentenceIndex : int\n}",
+     "doc": "Configuration for `displaCy`\\-style curved dependency parse arc diagrams.\n\n",
+     "page": "sig/NLP_VIZ_PARSE.md#type-dep_config"
+    },
+    {
+     "kind": "type",
+     "name": "tree_config",
+     "spec": "type tree_config = {\n  book : FontBook.t,\n  theme : NlpVizTheme.theme,\n  widthPt : real option,\n  levelGapPt : real,\n  siblingGapPt : real,\n  title : string option,\n  showPosBadge : bool\n}",
+     "doc": "Configuration for hierarchical constituency parse tree layouts.\n\n",
+     "page": "sig/NLP_VIZ_PARSE.md#type-tree_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDepConfig",
+     "spec": "val defaultDepConfig : FontBook.t -> dep_config",
+     "doc": "`defaultDepConfig book` returns a clean dependency-arc configuration using `book` and `NlpVizTheme.light`.\n\n**Example** `#showPos (NlpVizParse.defaultDepConfig (FontBook.default ()))`\n\n",
+     "page": "sig/NLP_VIZ_PARSE.md#val-defaultdepconfig"
+    },
+    {
+     "kind": "val",
+     "name": "defaultTreeConfig",
+     "spec": "val defaultTreeConfig : FontBook.t -> tree_config",
+     "doc": "`defaultTreeConfig book` returns a clean constituency-tree configuration using `book` and `NlpVizTheme.light`.\n\n**Example** `#showPosBadge (NlpVizParse.defaultTreeConfig (FontBook.default ()))`\n\n",
+     "page": "sig/NLP_VIZ_PARSE.md#val-defaulttreeconfig"
+    },
+    {
+     "kind": "val",
+     "name": "depArcsToDraw",
+     "spec": "val depArcsToDraw : dep_config -> NlpDoc.t -> Draw.scene",
+     "doc": "`depArcsToDraw cfg doc` renders a `displaCy`\\-style curved dependency arc diagram for `doc`.\n\n**Raises** `NlpError.Error` with `Format` if `sentenceIndex` is out of range for `doc`.\n\n**Example** `let val book = FontBook.default () val tok = {id = 1, form = \"run\", span = {startByte = 0, endByte = 3}, lemma = SOME \"run\", upos = SOME \"VERB\", xpos = NONE, feats = [], head = SOME 0, deprel = SOME \"root\", spaceAfter = false} val doc = NlpDoc.fromTokens {text = \"run\", tokens = Vector.fromList [tok], sentences = Vector.fromList []} val sc = NlpVizParse.depArcsToDraw (NlpVizParse.defaultDepConfig book) doc in #widthPt sc > 0.0 andalso Option.isSome (#background sc) end`\n\n",
+     "page": "sig/NLP_VIZ_PARSE.md#val-deparcstodraw"
+    },
+    {
+     "kind": "val",
+     "name": "conlluDepToDraw",
+     "spec": "val conlluDepToDraw : dep_config -> NlpCorpus.conllu_sentence -> Draw.scene",
+     "doc": "`conlluDepToDraw cfg sent` renders a `displaCy`\\-style dependency arc diagram directly from a CoNLL-U sentence.\n\n**Example** `let val book = FontBook.default () val sent = List.hd (NlpCorpus.parseConlluString NlpLimits.defaults \"1\\tcat\\tcat\\tNOUN\\t_\\t_\\t0\\troot\\t_\\t_\\n\") val sc = NlpVizParse.conlluDepToDraw (NlpVizParse.defaultDepConfig book) sent in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/NLP_VIZ_PARSE.md#val-conlludeptodraw"
+    },
+    {
+     "kind": "val",
+     "name": "constituencyToDraw",
+     "spec": "val constituencyToDraw : tree_config -> NlpParse.tree -> Draw.scene",
+     "doc": "`constituencyToDraw cfg tree` renders a hierarchical constituency parse tree diagram for `tree`.\n\n**Example** `let val book = FontBook.default () val t = NlpParse.treeFromSexpr NlpLimits.defaults \"(NP (DT a) (NN dog))\" val sc = NlpVizParse.constituencyToDraw (NlpVizParse.defaultTreeConfig book) t in #widthPt sc > 0.0 andalso Option.isSome (#background sc) end`\n\n",
+     "page": "sig/NLP_VIZ_PARSE.md#val-constituencytodraw"
+    },
+    {
+     "kind": "val",
+     "name": "toSvg",
+     "spec": "val toSvg : Draw.scene -> Svg.document",
+     "doc": "`toSvg sc` converts native `Draw.scene` `sc` into a typed `Svg.document`.\n\n**Example** `let val book = FontBook.default () val t = NlpParse.Leaf (\"NN\", \"dog\") val doc = NlpVizParse.toSvg (NlpVizParse.constituencyToDraw (NlpVizParse.defaultTreeConfig book) t) in Option.isSome (#viewBox (#root doc)) end`\n\n",
+     "page": "sig/NLP_VIZ_PARSE.md#val-tosvg"
+    },
+    {
+     "kind": "val",
+     "name": "toImage",
+     "spec": "val toImage : {dpi : real} -> Draw.scene -> Image.t",
+     "doc": "`toImage opts sc` rasterizes `sc` at `#dpi opts` into a pure native `Image.t`.\n\n**Raises** `DrawRaster.RasterLimitError` if `#dpi opts` or scene bounds are invalid or exceed limits.\n\n**Example** `let val book = FontBook.default () val t = NlpParse.Leaf (\"NN\", \"dog\") val img = NlpVizParse.toImage {dpi = 72.0} (NlpVizParse.constituencyToDraw (NlpVizParse.defaultTreeConfig book) t) in Image.width img > 0 andalso Image.height img > 0 end`\n\n",
+     "page": "sig/NLP_VIZ_PARSE.md#val-toimage"
+    },
+    {
+     "kind": "val",
+     "name": "toPanel",
+     "spec": "val toPanel : Draw.scene -> VizFigure.panel",
+     "doc": "`toPanel sc` lifts static `Draw.scene` `sc` into a composable `VizFigure.panel`.\n\n**Example** `let val book = FontBook.default () val t = NlpParse.Leaf (\"NN\", \"dog\") val p = NlpVizParse.toPanel (NlpVizParse.constituencyToDraw (NlpVizParse.defaultTreeConfig book) t) val comp = VizFigure.compile book (VizFigure.single p) in Vector.length (#panels comp) = 1 end`\n\n",
+     "page": "sig/NLP_VIZ_PARSE.md#val-topanel"
+    }
+   ]
+  },
+  "NLP_VIZ_SPEECH": {
+   "doc": "Synchronized multi-tier speech visualization combining time-domain waveform,\nadaptive VAD spans, dB log-Mel spectrogram heatmap, overlaid YIN F0 contour,\nand Praat-style word and phoneme time-alignment tiers.\n\n**See also** `NLP_VIZ_THEME`, `NLP_VIZ_PARSE`, `SPEECH_FEATURE`, `SPEECH_VAD`, `SPEECH_TRANSCRIPT`\n\n",
+   "page": "sig/NLP_VIZ_SPEECH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "phoneme_span",
+     "spec": "type phoneme_span = {\n  label : string,\n  startSec : real,\n  endSec : real\n}",
+     "doc": "Time-aligned phoneme interval for Praat-style alignment tier rendering.\n\n",
+     "page": "sig/NLP_VIZ_SPEECH.md#type-phoneme_span"
+    },
+    {
+     "kind": "type",
+     "name": "speech_config",
+     "spec": "type speech_config = {\n  book : FontBook.t,\n  theme : NlpVizTheme.theme,\n  widthPt : real,\n  title : string option,\n  showWaveform : bool,\n  showSpectrogram : bool,\n  showF0 : bool,\n  showVad : bool,\n  nFft : int,\n  hopLength : int,\n  nMels : int,\n  fminHz : real,\n  fmaxHz : real,\n  melScale : SpeechFeature.mel_scale,\n  pitchRangeHz : real * real,\n  vadOptions : SpeechVad.options\n}",
+     "doc": "Configuration for synchronized multi-tier speech figures.\n\n",
+     "page": "sig/NLP_VIZ_SPEECH.md#type-speech_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSpeechConfig",
+     "spec": "val defaultSpeechConfig : FontBook.t -> speech_config",
+     "doc": "`defaultSpeechConfig book` returns a `520 pt` wide multi-tier speech configuration using `NlpVizTheme.light`.\n\n**Example** `#showSpectrogram (NlpVizSpeech.defaultSpeechConfig (FontBook.default ()))`\n\n",
+     "page": "sig/NLP_VIZ_SPEECH.md#val-defaultspeechconfig"
+    },
+    {
+     "kind": "val",
+     "name": "logMelSpectrogram",
+     "spec": "val logMelSpectrogram : {\n  nFft : int,\n  hopLength : int,\n  nMels : int,\n  fminHz : real,\n  fmaxHz : real,\n  scale : SpeechFeature.mel_scale\n} -> Audio.t -> {\n  frames : real vector vector,\n  durationSec : real,\n  minDb : real,\n  maxDb : real\n}",
+     "doc": "`logMelSpectrogram cfg audio` computes `[nFrames][nMels]` dB log-Mel frames for `audio`.\n\n**Raises** `SpeechError.Error` with `AudioFormat` if `nFft`, `hopLength`, `nMels`, or frequency bounds are invalid.\n\n**Example** `let val a = Audio.silence {frames = 1600, sampleRate = 16000, format = Audio.F32, layout = Audio.Mono, packing = Audio.Interleaved} val r = NlpVizSpeech.logMelSpectrogram {nFft = 256, hopLength = 128, nMels = 32, fminHz = 0.0, fmaxHz = 8000.0, scale = SpeechFeature.Slaney} a in Vector.length (#frames r) > 0 end`\n\n",
+     "page": "sig/NLP_VIZ_SPEECH.md#val-logmelspectrogram"
+    },
+    {
+     "kind": "val",
+     "name": "speechToDraw",
+     "spec": "val speechToDraw : speech_config -> {\n  audio : Audio.t,\n  transcript : SpeechTranscript.t option,\n  phonemes : phoneme_span list\n} -> Draw.scene",
+     "doc": "`speechToDraw cfg input` renders a synchronized multi-tier speech `Draw.scene` for `input`.\n\nCombines waveform with VAD intervals, dB log-Mel spectrogram with overlaid\nYIN F0 contour, and Praat-style word and phoneme alignment tiers over a\nshared time axis.\n\n**Raises** `SpeechError.Error` with `AudioFormat` if `widthPt <= 0.0` or spectrogram parameters are invalid.\n\n**Example** `let val book = FontBook.default () val a = Audio.silence {frames = 3200, sampleRate = 16000, format = Audio.F32, layout = Audio.Mono, packing = Audio.Interleaved} val sc = NlpVizSpeech.speechToDraw (NlpVizSpeech.defaultSpeechConfig book) {audio = a, transcript = NONE, phonemes = []} in #widthPt sc > 0.0 andalso Option.isSome (#background sc) end`\n\n",
+     "page": "sig/NLP_VIZ_SPEECH.md#val-speechtodraw"
+    },
+    {
+     "kind": "val",
+     "name": "speechToPanel",
+     "spec": "val speechToPanel : speech_config -> {\n  audio : Audio.t,\n  transcript : SpeechTranscript.t option,\n  phonemes : phoneme_span list\n} -> VizFigure.panel",
+     "doc": "`speechToPanel cfg input` lifts the synchronized multi-tier speech figure into a composable `VizFigure.panel`.\n\n**Example** `let val book = FontBook.default () val a = Audio.silence {frames = 1600, sampleRate = 16000, format = Audio.F32, layout = Audio.Mono, packing = Audio.Interleaved} val p = NlpVizSpeech.speechToPanel (NlpVizSpeech.defaultSpeechConfig book) {audio = a, transcript = NONE, phonemes = []} val comp = VizFigure.compile book (VizFigure.single p) in Vector.length (#panels comp) = 1 end`\n\n",
+     "page": "sig/NLP_VIZ_SPEECH.md#val-speechtopanel"
+    },
+    {
+     "kind": "val",
+     "name": "speechToSvg",
+     "spec": "val speechToSvg : speech_config -> {\n  audio : Audio.t,\n  transcript : SpeechTranscript.t option,\n  phonemes : phoneme_span list\n} -> Svg.document",
+     "doc": "`speechToSvg cfg input` renders the synchronized multi-tier speech figure directly into an `Svg.document`.\n\n**Example** `let val book = FontBook.default () val a = Audio.silence {frames = 1600, sampleRate = 16000, format = Audio.F32, layout = Audio.Mono, packing = Audio.Interleaved} val doc = NlpVizSpeech.speechToSvg (NlpVizSpeech.defaultSpeechConfig book) {audio = a, transcript = NONE, phonemes = []} in Option.isSome (#viewBox (#root doc)) end`\n\n",
+     "page": "sig/NLP_VIZ_SPEECH.md#val-speechtosvg"
+    }
+   ]
+  },
+  "NLP_VIZ_TEXT": {
+   "doc": "Text-level linguistic visualizations: multi-line NER/POS entity highlight\nstrips, subword token boundary and ID strips, BPE merge dendrograms, and\nclassification confusion matrix heatmaps.\n\n**See also** `NLP_VIZ_THEME`, `NLP_VIZ_PARSE`, `NLP_DOC`, `TOKENIZER`, `BPE_TOKENIZER`, `NLP_EVAL`\n\n",
+   "page": "sig/NLP_VIZ_TEXT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "highlight_config",
+     "spec": "type highlight_config = {\n  book : FontBook.t,\n  theme : NlpVizTheme.theme,\n  maxWidthPt : real,\n  fontSizePt : real,\n  showPos : bool,\n  showEntityLabels : bool,\n  title : string option\n}",
+     "doc": "Configuration for multi-line color-coded NER and POS highlight strips.\n\n",
+     "page": "sig/NLP_VIZ_TEXT.md#type-highlight_config"
+    },
+    {
+     "kind": "type",
+     "name": "subword_config",
+     "spec": "type subword_config = {\n  book : FontBook.t,\n  theme : NlpVizTheme.theme,\n  maxWidthPt : real,\n  fontSizePt : real,\n  showIds : bool,\n  showOffsets : bool,\n  title : string option\n}",
+     "doc": "Configuration for subword token boundary, ID, and offset strips.\n\n",
+     "page": "sig/NLP_VIZ_TEXT.md#type-subword_config"
+    },
+    {
+     "kind": "type",
+     "name": "bpe_merge_step",
+     "spec": "type bpe_merge_step = {\n  left : string,\n  right : string,\n  merged : string,\n  rank : int\n}",
+     "doc": "Single BPE merge event merging adjacent symbols `(left, right)` into `merged` at `rank`.\n\n",
+     "page": "sig/NLP_VIZ_TEXT.md#type-bpe_merge_step"
+    },
+    {
+     "kind": "type",
+     "name": "bpe_tree_config",
+     "spec": "type bpe_tree_config = {\n  book : FontBook.t,\n  theme : NlpVizTheme.theme,\n  widthPt : real option,\n  title : string option\n}",
+     "doc": "Configuration for BPE merge dendrograms.\n\n",
+     "page": "sig/NLP_VIZ_TEXT.md#type-bpe_tree_config"
+    },
+    {
+     "kind": "type",
+     "name": "confusion_config",
+     "spec": "type confusion_config = {\n  book : FontBook.t,\n  theme : NlpVizTheme.theme,\n  sizePt : real,\n  normalize : bool,\n  annotate : bool,\n  title : string option\n}",
+     "doc": "Configuration for classification confusion matrix heatmaps.\n\n",
+     "page": "sig/NLP_VIZ_TEXT.md#type-confusion_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultHighlightConfig",
+     "spec": "val defaultHighlightConfig : FontBook.t -> highlight_config",
+     "doc": "`defaultHighlightConfig book` returns a `480 pt` wide light NER/POS highlight configuration.\n\n**Example** `#showEntityLabels (NlpVizText.defaultHighlightConfig (FontBook.default ()))`\n\n",
+     "page": "sig/NLP_VIZ_TEXT.md#val-defaulthighlightconfig"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSubwordConfig",
+     "spec": "val defaultSubwordConfig : FontBook.t -> subword_config",
+     "doc": "`defaultSubwordConfig book` returns a `480 pt` wide subword boundary and ID strip configuration.\n\n**Example** `#showIds (NlpVizText.defaultSubwordConfig (FontBook.default ()))`\n\n",
+     "page": "sig/NLP_VIZ_TEXT.md#val-defaultsubwordconfig"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBpeTreeConfig",
+     "spec": "val defaultBpeTreeConfig : FontBook.t -> bpe_tree_config",
+     "doc": "`defaultBpeTreeConfig book` returns a clean BPE merge dendrogram configuration.\n\n**Example** `not (Option.isSome (#title (NlpVizText.defaultBpeTreeConfig (FontBook.default ()))))`\n\n",
+     "page": "sig/NLP_VIZ_TEXT.md#val-defaultbpetreeconfig"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfusionConfig",
+     "spec": "val defaultConfusionConfig : FontBook.t -> confusion_config",
+     "doc": "`defaultConfusionConfig book` returns a `280 pt` annotated confusion matrix configuration.\n\n**Example** `#annotate (NlpVizText.defaultConfusionConfig (FontBook.default ()))`\n\n",
+     "page": "sig/NLP_VIZ_TEXT.md#val-defaultconfusionconfig"
+    },
+    {
+     "kind": "val",
+     "name": "entitiesToDraw",
+     "spec": "val entitiesToDraw : highlight_config -> NlpDoc.t -> Draw.scene",
+     "doc": "`entitiesToDraw cfg doc` renders a multi-line color-coded NER and POS highlight strip for `doc`.\n\n**Example** `let val book = FontBook.default () val doc = NlpDoc.empty \"Hello\" val sc = NlpVizText.entitiesToDraw (NlpVizText.defaultHighlightConfig book) doc in #widthPt sc > 0.0 andalso Option.isSome (#background sc) end`\n\n",
+     "page": "sig/NLP_VIZ_TEXT.md#val-entitiestodraw"
+    },
+    {
+     "kind": "val",
+     "name": "subwordsToDraw",
+     "spec": "val subwordsToDraw : subword_config -> Tokenizer.encoding -> Draw.scene",
+     "doc": "`subwordsToDraw cfg enc` renders a multi-line color-coded subword token boundary and ID strip from `enc`.\n\n**Example** `let val book = FontBook.default () val wp = BpeTokenizer.fromBertVocabString NlpLimits.defaults \"[UNK]\\nhi\\n\" val tok = Tokenizer.fromParts NlpLimits.defaults {normalizer = NONE, preTokenizer = NONE, model = Tokenizer.ModelWordPiece wp, postProcessor = NONE, decoder = NONE, addedTokens = [], truncation = NONE, padding = NONE} val enc = Tokenizer.encode (tok, Tokenizer.defaultEncodeOptions) \"hi\" val sc = NlpVizText.subwordsToDraw (NlpVizText.defaultSubwordConfig book) enc in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/NLP_VIZ_TEXT.md#val-subwordstodraw"
+    },
+    {
+     "kind": "val",
+     "name": "bpeSpansToDraw",
+     "spec": "val bpeSpansToDraw : subword_config -> BpeTokenizer.token_span list -> Draw.scene",
+     "doc": "`bpeSpansToDraw cfg spans` renders a subword boundary and ID strip from `BpeTokenizer.token_span` entries.\n\n**Example** `let val book = FontBook.default () val sc = NlpVizText.bpeSpansToDraw (NlpVizText.defaultSubwordConfig book) [{id = 1, token = \"play\", startByte = 0, endByte = 4}, {id = 2, token = \"##ing\", startByte = 4, endByte = 7}] in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/NLP_VIZ_TEXT.md#val-bpespanstodraw"
+    },
+    {
+     "kind": "val",
+     "name": "bpeMergeTreeToDraw",
+     "spec": "val bpeMergeTreeToDraw : bpe_tree_config -> {tokens : string list, merges : bpe_merge_step list} -> Draw.scene",
+     "doc": "`bpeMergeTreeToDraw cfg spec` renders a hierarchical BPE merge dendrogram from initial symbols and merge steps.\n\n**Example** `let val book = FontBook.default () val sc = NlpVizText.bpeMergeTreeToDraw (NlpVizText.defaultBpeTreeConfig book) {tokens = [\"a\", \"b\", \"c\"], merges = [{left = \"a\", right = \"b\", merged = \"ab\", rank = 0}]} in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/NLP_VIZ_TEXT.md#val-bpemergetreetodraw"
+    },
+    {
+     "kind": "val",
+     "name": "bpeWordMergeTreeToDraw",
+     "spec": "val bpeWordMergeTreeToDraw : bpe_tree_config -> BpeTokenizer.bpe_model -> string -> Draw.scene",
+     "doc": "`bpeWordMergeTreeToDraw cfg model word` replays `model`'s BPE merge rules on `word` and renders its dendrogram.\n\n**Example** `let val book = FontBook.default () val m = BpeTokenizer.newBpe NlpLimits.defaults {vocab = [(\"a\", 0), (\"b\", 1), (\"ab\", 2), (\"<unk>\", 3)], merges = [(\"a\", \"b\")], unkToken = SOME \"<unk>\", continuingSubwordPrefix = NONE, endOfWordSuffix = NONE, fuseUnk = false, byteFallback = false, dropout = NONE, ignoreMerges = false} val sc = NlpVizText.bpeWordMergeTreeToDraw (NlpVizText.defaultBpeTreeConfig book) m \"ab\" in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/NLP_VIZ_TEXT.md#val-bpewordmergetreetodraw"
+    },
+    {
+     "kind": "val",
+     "name": "confusionMatrixToDraw",
+     "spec": "val confusionMatrixToDraw : confusion_config -> NlpEval.classification_report -> Draw.scene",
+     "doc": "`confusionMatrixToDraw cfg report` renders a labeled confusion matrix heatmap and metric summary from `report`.\n\n**Example** `let val book = FontBook.default () val rep = NlpEval.classificationMetrics {gold = [\"A\", \"B\", \"A\"], pred = [\"A\", \"A\", \"A\"]} val sc = NlpVizText.confusionMatrixToDraw (NlpVizText.defaultConfusionConfig book) rep in #widthPt sc > 0.0 andalso Option.isSome (#background sc) end`\n\n",
+     "page": "sig/NLP_VIZ_TEXT.md#val-confusionmatrixtodraw"
+    }
+   ]
+  },
+  "NLP_VIZ_THEME": {
+   "doc": "Curated NLP and speech visualization themes for UPOS tags, NER labels,\nsubword bands, dependency arcs, and acoustic spectrogram colormaps.\n\n**See also** `VIZ_THEME`, `COLOR_PALETTE`\n\n",
+   "page": "sig/NLP_VIZ_THEME.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "theme",
+     "spec": "type theme = {\n  name : string,\n  base : VizTheme.t,\n  uposPalette : (string * Color.t) list,\n  nerPalette : (string * Color.t) list,\n  subwordPalette : Color.t vector,\n  defaultTagColor : Color.t,\n  arcStroke : Color.t,\n  rootStroke : Color.t,\n  arcLabelFill : Color.t,\n  arcLabelText : Color.t,\n  tokenFill : Color.t,\n  tokenBorder : Color.t,\n  spectrogramCmap : (real * Color.t) list,\n  waveformColor : Color.t,\n  f0Color : Color.t,\n  f0HaloColor : Color.t,\n  vadFill : Color.t,\n  vadBorder : Color.t,\n  tierBg : Color.t,\n  tierBorder : Color.t\n}",
+     "doc": "Visual theme extending `VizTheme.t` with NLP and speech color palettes.\n\n",
+     "page": "sig/NLP_VIZ_THEME.md#type-theme"
+    },
+    {
+     "kind": "val",
+     "name": "light",
+     "spec": "val light : theme",
+     "doc": "Clean light publication theme using `VizTheme.publication` and Magma spectrograms.\n\n**Example** `#name NlpVizTheme.light = \"light\" andalso Color.luminance (#background (#base NlpVizTheme.light)) > 0.9`\n\n",
+     "page": "sig/NLP_VIZ_THEME.md#val-light"
+    },
+    {
+     "kind": "val",
+     "name": "dark",
+     "spec": "val dark : theme",
+     "doc": "High-contrast dark-mode theme using `VizTheme.dark` and Plasma spectrograms.\n\n**Example** `#name NlpVizTheme.dark = \"dark\" andalso Color.luminance (#background (#base NlpVizTheme.dark)) < 0.1`\n\n",
+     "page": "sig/NLP_VIZ_THEME.md#val-dark"
+    },
+    {
+     "kind": "val",
+     "name": "monochrome",
+     "spec": "val monochrome : theme",
+     "doc": "Print-safe grayscale theme relying on luminance steps and crisp borders.\n\n**Example** `#name NlpVizTheme.monochrome = \"monochrome\" andalso Vector.length (#subwordPalette NlpVizTheme.monochrome) >= 4`\n\n",
+     "page": "sig/NLP_VIZ_THEME.md#val-monochrome"
+    },
+    {
+     "kind": "val",
+     "name": "colorblindSafe",
+     "spec": "val colorblindSafe : theme",
+     "doc": "Strictly colorblind-safe Okabe-Ito and Cividis theme for accessible publishing.\n\n**Example** `#name NlpVizTheme.colorblindSafe = \"colorblindSafe\" andalso List.length (#spectrogramCmap NlpVizTheme.colorblindSafe) = 11`\n\n",
+     "page": "sig/NLP_VIZ_THEME.md#val-colorblindsafe"
+    },
+    {
+     "kind": "val",
+     "name": "allPresets",
+     "spec": "val allPresets : theme list",
+     "doc": "List of all four curated `NlpVizTheme` presets in canonical order.\n\n**Example** `List.length NlpVizTheme.allPresets = 4`\n\n",
+     "page": "sig/NLP_VIZ_THEME.md#val-allpresets"
+    },
+    {
+     "kind": "val",
+     "name": "uposColor",
+     "spec": "val uposColor : theme -> string -> Color.t",
+     "doc": "`uposColor theme tag` resolves a badge color for Universal POS tag `tag` in `theme`.\n\nNormalizes ASCII case and falls back deterministically for custom tags.\n\n**Example** `Color.alpha (NlpVizTheme.uposColor NlpVizTheme.light \"NOUN\") > 0.9`\n\n",
+     "page": "sig/NLP_VIZ_THEME.md#val-uposcolor"
+    },
+    {
+     "kind": "val",
+     "name": "nerColor",
+     "spec": "val nerColor : theme -> string -> Color.t",
+     "doc": "`nerColor theme label` resolves a highlight color for entity label `label` in `theme`.\n\nStrips leading BIO/BILOU/IOBES prefixes (`B-`, `I-`, `L-`, `U-`, `E-`, `S-`) before lookup.\n\n**Example** `Color.approxEqual 1e~6 (NlpVizTheme.nerColor NlpVizTheme.light \"B-PER\", NlpVizTheme.nerColor NlpVizTheme.light \"PER\")`\n\n",
+     "page": "sig/NLP_VIZ_THEME.md#val-nercolor"
+    },
+    {
+     "kind": "val",
+     "name": "subwordBandColor",
+     "spec": "val subwordBandColor : theme -> int -> Color.t",
+     "doc": "`subwordBandColor theme idx` returns the cyclic subword highlight color at 0-based index `idx`.\n\n**Example** `Color.alpha (NlpVizTheme.subwordBandColor NlpVizTheme.colorblindSafe 0) > 0.5`\n\n",
+     "page": "sig/NLP_VIZ_THEME.md#val-subwordbandcolor"
+    },
+    {
+     "kind": "val",
+     "name": "sampleSpectrogram",
+     "spec": "val sampleSpectrogram : theme -> real -> Color.t",
+     "doc": "`sampleSpectrogram theme t` samples the perceptual spectrogram colormap of `theme` at `t` in `[0.0, 1.0]`.\n\n**Example** `Color.alpha (NlpVizTheme.sampleSpectrogram NlpVizTheme.light 0.5) > 0.9`\n\n",
+     "page": "sig/NLP_VIZ_THEME.md#val-samplespectrogram"
+    },
+    {
+     "kind": "val",
+     "name": "withSpectrogramCmap",
+     "spec": "val withSpectrogramCmap : (real * Color.t) list -> theme -> theme",
+     "doc": "`withSpectrogramCmap cmap theme` returns a copy of `theme` using colormap stops `cmap`.\n\n**Example** `List.length (#spectrogramCmap (NlpVizTheme.withSpectrogramCmap ColorPalette.viridis NlpVizTheme.light)) = 11`\n\n",
+     "page": "sig/NLP_VIZ_THEME.md#val-withspectrogramcmap"
+    },
+    {
+     "kind": "val",
+     "name": "contrastTextColor",
+     "spec": "val contrastTextColor : Color.t -> Color.t",
+     "doc": "`contrastTextColor bg` returns high-contrast foreground text color (`Color.black` or `Color.white`) for `bg`.\n\n**Example** `Color.contrastRatio (Color.black, NlpVizTheme.contrastTextColor Color.black) >= 7.0`\n\n",
+     "page": "sig/NLP_VIZ_THEME.md#val-contrasttextcolor"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "NlpVizParse": "NLP_VIZ_PARSE",
+  "NlpVizSpeech": "NLP_VIZ_SPEECH",
+  "NlpVizText": "NLP_VIZ_TEXT",
+  "NlpVizTheme": "NLP_VIZ_THEME"
+ }
+}

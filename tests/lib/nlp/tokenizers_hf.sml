@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode regex json nlp *)
+(* libraries: test/unit collections unicode regex json io nlp *)
 (* Unit tests for BpeTokenizer and Tokenizer (M5). *)
 structure TokenizersHfTests =
 struct

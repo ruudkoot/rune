@@ -30,7 +30,7 @@ struct
     maxInputCharsPerWord : int
   }
 
-  structure PairKey : HASH_KEY =
+  structure PairKey =
   struct
     type hash_key = int * int
     val hash = Hash.pair (Hash.int, Hash.int)

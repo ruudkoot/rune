@@ -267,7 +267,16 @@ struct
         if not (exists path) then []
         else
           let
-            val toks = SmlScan.code (read path)
+            fun merge [] = []
+              | merge [t : SmlScan.token] = [#text t]
+              | merge (t1 :: t2 :: rest) =
+                  if #finish t1 = #start t2 then
+                    merge ({text = #text t1 ^ #text t2, kind = #kind t2,
+                            start = #start t1, finish = #finish t2,
+                            line = #line t1, column = #column t1} :: rest)
+                  else #text t1 :: merge (t2 :: rest)
+            val toks = merge (List.filter (fn {kind, ...} : SmlScan.token => kind <> SmlScan.Literal)
+                                          (SmlScan.tokens (read path)))
             fun afterReq ("requires" :: rest) = takeEnd rest
               | afterReq (_ :: rest) = afterReq rest
               | afterReq [] = []
@@ -312,6 +321,7 @@ struct
       val libName =
         case committedRel of
           "gis-viz" => "gis/viz"
+        | "nlp-viz" => "nlp/viz"
         | s => s
       fun docDirOf dep = String.translate (fn #"/" => "-" | c => str c) dep
       val progDir = workDir ^ "/prog"
@@ -450,6 +460,6 @@ struct
       ["check", "docs", "docs-consistency", "component:doc", "component:basis"]
   val figuresTree = List.foldl (fn (tag, tree) => Test.tag tag tree)
       (Test.describe "docs" [job ("figures", ["docs-figures"], [])])
-      ["check", "docs", "docs-consistency", "component:doc", "component:viz", "component:plot", "component:graphviz", "component:draw", "component:svg", "component:font", "component:gis", "component:gis/viz"]
+      ["check", "docs", "docs-consistency", "component:doc", "component:viz", "component:plot", "component:graphviz", "component:draw", "component:svg", "component:font", "component:gis", "component:gis/viz", "component:nlp", "component:nlp/speech", "component:nlp/viz"]
   val tree = Test.describe "" [documentationTree, figuresTree]
 end

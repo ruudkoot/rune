@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+NLP_VIZ_PARSE	signature			required	declared	lib/nlp/viz/nlp_viz_parse_sig.sml
+NLP_VIZ_SPEECH	signature			required	declared	lib/nlp/viz/nlp_viz_speech_sig.sml
+NLP_VIZ_TEXT	signature			required	declared	lib/nlp/viz/nlp_viz_text_sig.sml
+NLP_VIZ_THEME	signature			required	declared	lib/nlp/viz/nlp_viz_theme_sig.sml
+NlpVizParse	structure	NLP_VIZ_PARSE		required	claimed	lib/nlp/viz/nlp_viz_parse.sml
+NlpVizSpeech	structure	NLP_VIZ_SPEECH		required	claimed	lib/nlp/viz/nlp_viz_speech.sml
+NlpVizText	structure	NLP_VIZ_TEXT		required	claimed	lib/nlp/viz/nlp_viz_text.sml
+NlpVizTheme	structure	NLP_VIZ_THEME		required	claimed	lib/nlp/viz/nlp_viz_theme.sml

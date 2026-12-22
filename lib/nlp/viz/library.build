@@ -2,7 +2,7 @@
    lib/viz, lib/plot, lib/svg, lib/nlp, and lib/nlp/speech (docs/plans/lib/nlp.md).
    Rune-only (AGENTS.md). *)
 requires
-  collections unicode color geom2d font image draw svg viz plot
+  unicode color geom2d font image draw svg viz
   audio nlp nlp/speech
 end
 exports (

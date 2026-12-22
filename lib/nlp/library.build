@@ -1,7 +1,7 @@
 (* Pure Standard ML '97 Natural Language Processing library (docs/plans/lib/nlp.md).
    Rune-only (AGENTS.md). *)
 requires
-  collections unicode encoding binary checksum random
+  collections unicode encoding binary random
   regex json pretty source io compress
 end
 exports (

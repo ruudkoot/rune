@@ -1,6 +1,6 @@
 # Index: Y
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) **y** [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) **y** [z](z.md) [symbols](symbols.md)
 
 - `YamahaXgSystemOn` (con): [MIDI_SYSEX](../midi/sig/MIDI_SYSEX.md#con-yamahaxgsystemon) (`midi`)
 - `YAML` (sig): [`yaml`](../yaml/sig/YAML.md)
@@ -48,6 +48,7 @@
 - `yfilesToDiagram` (val): [GRAPH_IO_VIZ](../graphio-viz/sig/GRAPH_IO_VIZ.md#val-yfilestodiagram) (`graphio/viz`)
 - `yFromLParam` (val): [WIN32_VALUES](../ffi/win32/common/sig/WIN32_VALUES.md#val-yfromlparam) (`ffi/win32/common`)
 - `YFX` (con): [PL_OP](../language/prolog/sig/PL_OP.md#con-yfx) (`language/prolog`)
+- `Yiddish` (con): [STEMMER](../nlp/sig/STEMMER.md#con-yiddish) (`nlp`)
 - `YIELD_CURVE` (sig): [`finance`](../finance/sig/YIELD_CURVE.md)
 - `YieldCurve` (str): [`finance`](../finance/str/YieldCurve.md)
 - `yieldCurve` (val): [MARKET](../finance/sig/MARKET.md#val-yieldcurve) (`finance`)

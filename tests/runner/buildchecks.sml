@@ -1015,7 +1015,8 @@ struct
       "Logic and solvers",
       "Compiler and languages",
       "Foreign interfaces",
-      "Science and engineering"
+      "Science and engineering",
+      "Machine learning, NLP, and vision"
     ]
 
     fun extractAreaComment (text : string) : string option =

@@ -489,6 +489,17 @@ lib/net/addr/*	net/addr
 tests/lib/net/addr/*	net/addr
 lib/net/sim/*	net/sim
 tests/lib/net/sim/*	net/sim
+lib/nlp/speech/*	nlp/speech
+tests/lib/nlp/speech/*	nlp/speech
+lib/nlp/viz/*	nlp/viz
+tests/lib/nlp/viz/*	nlp/viz
+lib/nlp/rel/*	nlp/rel
+tests/lib/nlp/rel/*	nlp/rel
+lib/nlp/*	nlp
+tests/lib/nlp/*	nlp
+examples/nlp/*	nlp
+tests/runner/nlp*	nlp
+tests/repl/library_nlp*	nlp
 lib/odf/package/*	odf/package
 lib/odf/*	odf
 tests/lib/odf/*	odf

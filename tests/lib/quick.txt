@@ -10,7 +10,8 @@
 # pdf, realinf, sqlite, uri, zmtp (5.0 to 6.7 s the second time); and for no test under 5 s the first time: asn1,
 # compiler, dap, dot/viz, draw, fd, finance, graphio/viz, ini, jpeg, markdown, plot, png, sgml, terminal, test/runner, tiff, toy, xinclude,
 # xlink, xml, xpath, xproc, xquery, xsd, xslt, yaml; and later libraries with >= 5 s CPU (no test under 5 s):
-# chem (7.1 s CPU, chem/core_smiles_smarts), chem/draw (32.4 s CPU, chem/draw/depict_draw3d).
+# chem (7.1 s CPU, chem/core_smiles_smarts), chem/draw (32.4 s CPU, chem/draw/depict_draw3d),
+# nlp/speech (14.7 s CPU, nlp/speech/features_vad), nlp/viz (30.1 s CPU, nlp/viz/viz), nlp/rel (15.8 s CPU, nlp/rel/rel).
 #
 # TEST  (CPU s: first, second)
 binary/bench  (3.8, 4.0)
@@ -40,6 +41,7 @@ language/c/frontend  (3.0, 3.8)
 logic/signature_term_test  (4.7, 5.0)
 lsp/uri  (3.3, 4.7)
 math/optimize  (3.3, 4.4)
+nlp/foundation  (4.8)
 pretty/pretty  (4.5, 4.1)
 random-kat  (2.9, 2.7)
 rational/rational  (3.2, 4.9)

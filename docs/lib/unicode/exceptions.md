@@ -4,8 +4,8 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `Chr`: [`nfdList`](sig/NORMALIZE.md#val-nfdlist) of NORMALIZE, [`nfcList`](sig/NORMALIZE.md#val-nfclist) of NORMALIZE, [`quickCheckList`](sig/NORMALIZE.md#val-quickchecklist) of NORMALIZE, [`isNFCList`](sig/NORMALIZE.md#val-isnfclist) of NORMALIZE, [`foldCodes`](sig/UNICODE_CASE_FOLD.md#val-foldcodes) of UNICODE_CASE_FOLD, [`toUpperCodes`](sig/UNICODE_CASE_FOLD.md#val-touppercodes) of UNICODE_CASE_FOLD, [`toLowerCodes`](sig/UNICODE_CASE_FOLD.md#val-tolowercodes) of UNICODE_CASE_FOLD, [`toTitleCodes`](sig/UNICODE_CASE_FOLD.md#val-totitlecodes) of UNICODE_CASE_FOLD, [`encode`](sig/UTF8.md#val-encode) of UTF8, [`implode`](sig/UTF8.md#val-implode) of UTF8
-- `Subscript`: [`next`](sig/GRAPHEME.md#val-next) of GRAPHEME, [`decode`](sig/UTF8.md#val-decode) of UTF8, [`next`](sig/UTF8.md#val-next) of UTF8
+- `Chr`: [`nfdList`](sig/NORMALIZE.md#val-nfdlist) of NORMALIZE, [`nfcList`](sig/NORMALIZE.md#val-nfclist) of NORMALIZE, [`quickCheckList`](sig/NORMALIZE.md#val-quickchecklist) of NORMALIZE, [`isNFCList`](sig/NORMALIZE.md#val-isnfclist) of NORMALIZE, [`nfkdList`](sig/NORMALIZE.md#val-nfkdlist) of NORMALIZE, [`nfkcList`](sig/NORMALIZE.md#val-nfkclist) of NORMALIZE, [`quickCheckNFKCList`](sig/NORMALIZE.md#val-quickchecknfkclist) of NORMALIZE, [`isNFKCList`](sig/NORMALIZE.md#val-isnfkclist) of NORMALIZE, [`foldCodes`](sig/UNICODE_CASE_FOLD.md#val-foldcodes) of UNICODE_CASE_FOLD, [`toUpperCodes`](sig/UNICODE_CASE_FOLD.md#val-touppercodes) of UNICODE_CASE_FOLD, [`toLowerCodes`](sig/UNICODE_CASE_FOLD.md#val-tolowercodes) of UNICODE_CASE_FOLD, [`toTitleCodes`](sig/UNICODE_CASE_FOLD.md#val-totitlecodes) of UNICODE_CASE_FOLD, [`encode`](sig/UTF8.md#val-encode) of UTF8, [`implode`](sig/UTF8.md#val-implode) of UTF8
+- `Subscript`: [`next`](sig/GRAPHEME.md#val-next) of GRAPHEME, [`next`](sig/SENTENCE_BREAK.md#val-next) of SENTENCE_BREAK, [`decode`](sig/UTF8.md#val-decode) of UTF8, [`next`](sig/UTF8.md#val-next) of UTF8, [`next`](sig/WORD_BREAK.md#val-next) of WORD_BREAK
 
 ---
 

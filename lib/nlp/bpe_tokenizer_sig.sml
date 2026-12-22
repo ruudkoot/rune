@@ -78,7 +78,7 @@ sig
      or `Vocab` on duplicate/negative IDs or missing `unkToken`. *)
   val newBpe : NlpLimits.t -> bpe_config -> bpe_model
 
-  (* `fromGpt2Strings limits {vocabJson, mergesTxt}` parses legacy GPT-2 `vocab.json` and `merges.txt`.
+  (* `fromGpt2Strings limits {vocabJson, mergesTxt}` parses legacy GPT-2 vocab.json and merges.txt.
 
      Raises: `NlpError.Error` with `LimitExceeded`, `Format`, or `Vocab` on invalid inputs. *)
   val fromGpt2Strings : NlpLimits.t -> {vocabJson : string, mergesTxt : string} -> bpe_model
@@ -132,7 +132,7 @@ sig
      Raises: `NlpError.Error` with `LimitExceeded` or `Vocab` on invalid vocab or `unkToken`. *)
   val newWordPiece : NlpLimits.t -> wordpiece_config -> wordpiece_model
 
-  (* `fromBertVocabString limits vocabTxt` parses a newline-delimited BERT `vocab.txt` string.
+  (* `fromBertVocabString limits vocabTxt` parses a newline-delimited BERT vocab.txt string.
 
      Raises: `NlpError.Error` with `LimitExceeded` or `Vocab` if `vocabTxt` exceeds `limits` or lacks `[UNK]`. *)
   val fromBertVocabString : NlpLimits.t -> string -> wordpiece_model

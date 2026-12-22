@@ -447,7 +447,7 @@ struct
       val p1 = newResState ()
 
       val phase = ref 0.0
-      val rng = ref 0wx517CC1B727220A95
+      val rng : Word64.word ref = ref (0wx517CC1B727220A95 : Word64.word)
       val oq = 0.60
       val tp = 0.42
 

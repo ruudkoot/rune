@@ -1,6 +1,6 @@
 # Index: R (ra-rd)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) **ra-rd** [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) **ra-rd** [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `R` (con): [BIDI](../unicode/sig/BIDI.md#con-r) (`unicode`)
 - `R1` (con): [STATS](../math/sig/STATS.md#con-r1) (`math`)
@@ -9,6 +9,7 @@
 - `R4` (con): [STATS](../math/sig/STATS.md#con-r4) (`math`)
 - `R4rs` (con): [SCM_DIALECT](../language/scheme/sig/SCM_DIALECT.md#con-r4rs) (`language/scheme`)
 - `R5` (con): [STATS](../math/sig/STATS.md#con-r5) (`math`)
+- `R50kBase` (con): [TIKTOKEN](../nlp/sig/TIKTOKEN.md#con-r50kbase) (`nlp`)
 - `R5rs` (con): [SCM_DIALECT](../language/scheme/sig/SCM_DIALECT.md#con-r5rs) (`language/scheme`)
 - `R6` (con): [STATS](../math/sig/STATS.md#con-r6) (`math`)
 - `R6rs` (con): [SCM_DIALECT](../language/scheme/sig/SCM_DIALECT.md#con-r6rs) (`language/scheme`)
@@ -46,6 +47,8 @@
 - `raiseNonContinuable` (val): [SCM_CONTROL](../language/scheme/sig/SCM_CONTROL.md#val-raisenoncontinuable) (`language/scheme`)
 - `raisers` (val): [HS_DS_CORE](../language/haskell/sig/HS_DS_CORE.md#val-raisers) (`language/haskell`)
 - `raises` (val): [EXPECT](../test/unit/sig/EXPECT.md#val-raises) (`test/unit`)
+- `rake` (val): [NLP_TEXT](../nlp/sig/NLP_TEXT.md#val-rake) (`nlp`)
+- `rake_options` (type): [NLP_TEXT](../nlp/sig/NLP_TEXT.md#type-rake_options) (`nlp`)
 - `ramachandran` (val): [CHEM_BIO](../chem/sig/CHEM_BIO.md#val-ramachandran) (`chem`)
 - `ramp` (val): [COLOR_PALETTE](../color/sig/COLOR_PALETTE.md#val-ramp) (`color`)
 - `randInt` (val): [TENSOR](../tensor/sig/TENSOR.md#val-randint) (`tensor`)
@@ -82,6 +85,7 @@
 - `RankBT` (con): [DOT_ATTR](../dot/sig/DOT_ATTR.md#con-rankbt) (`dot`), [GRAPH_LAYERED](../graphviz/sig/GRAPH_LAYERED.md#con-rankbt) (`graphviz`)
 - `RankCoffmanGraham` (con): [GRAPH_LAYERED](../graphviz/sig/GRAPH_LAYERED.md#con-rankcoffmangraham) (`graphviz`)
 - `rankdir` (type): [DOT_ATTR](../dot/sig/DOT_ATTR.md#type-rankdir) (`dot`), [GRAPH_LAYERED](../graphviz/sig/GRAPH_LAYERED.md#type-rankdir) (`graphviz`)
+- `ranked_sentence` (type): [NLP_TEXT](../nlp/sig/NLP_TEXT.md#type-ranked_sentence) (`nlp`)
 - `RankLongestPath` (con): [GRAPH_LAYERED](../graphviz/sig/GRAPH_LAYERED.md#con-ranklongestpath) (`graphviz`)
 - `RankLR` (con): [DOT_ATTR](../dot/sig/DOT_ATTR.md#con-ranklr) (`dot`), [GRAPH_LAYERED](../graphviz/sig/GRAPH_LAYERED.md#con-ranklr) (`graphviz`)
 - `RankMax` (con): [GRAPH_LAYERED](../graphviz/sig/GRAPH_LAYERED.md#con-rankmax) (`graphviz`)

@@ -1,4 +1,4 @@
-(* Full HuggingFace `tokenizer.json` pipeline codec, normalizers, pre-tokenizers,
+(* Full HuggingFace tokenizer.json pipeline codec, normalizers, pre-tokenizers,
    models, post-processors, decoders, offset alignment, truncation, and padding.
 
    Area: Machine learning, NLP, and vision
@@ -173,17 +173,17 @@ sig
     padding : padding_options option
   } -> t
 
-  (* `fromJsonString limits jsonStr` parses a HuggingFace `tokenizer.json` string under `limits`.
+  (* `fromJsonString limits jsonStr` parses a HuggingFace tokenizer.json string under `limits`.
 
      Raises: `NlpError.Error` with `LimitExceeded`, `Format`, `Regex`, or `Vocab` on invalid JSON. *)
   val fromJsonString : NlpLimits.t -> string -> t
 
-  (* `fromJsonFile limits path` reads and parses a HuggingFace `tokenizer.json` file under `limits`.
+  (* `fromJsonFile limits path` reads and parses a HuggingFace tokenizer.json file under `limits`.
 
      Raises: `NlpError.Error` on I/O limits, malformed JSON, or invalid pipeline components. *)
   val fromJsonFile : NlpLimits.t -> string -> t
 
-  (* `toJsonString tok` serializes `tok` as canonical HuggingFace `tokenizer.json` text. *)
+  (* `toJsonString tok` serializes `tok` as canonical HuggingFace tokenizer.json text. *)
   val toJsonString : t -> string
 
   (* `vocabSize tok` returns the total number of distinct token IDs in `tok` including added tokens. *)

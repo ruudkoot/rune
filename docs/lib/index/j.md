@@ -1,6 +1,6 @@
 # Index: J
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) **j** [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) **j** [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `j2000Jd` (val): [ASTRO_CONST](../astro/sig/ASTRO_CONST.md#val-j2000jd) (`astro`)
 - `j2000TDB` (val): [ASTRO_TIME](../astro/sig/ASTRO_TIME.md#val-j2000tdb) (`astro`)
@@ -16,6 +16,9 @@
 - `japanese_era` (type): [CALENDAR_SYSTEM](../calendar/sig/CALENDAR_SYSTEM.md#type-japanese_era) (`calendar`)
 - `japaneseEraOf` (val): [CALENDAR_SYSTEM](../calendar/sig/CALENDAR_SYSTEM.md#val-japaneseeraof) (`calendar`)
 - `jar` (type): [HTTP_COOKIE](../http/sig/HTTP_COOKIE.md#type-jar) (`http`)
+- `jaro` (val): [NLP_SIMILARITY](../nlp/sig/NLP_SIMILARITY.md#val-jaro) (`nlp`)
+- `jaroWinkler` (val): [NLP_SIMILARITY](../nlp/sig/NLP_SIMILARITY.md#val-jarowinkler) (`nlp`)
+- `jaroWinklerWith` (val): [NLP_SIMILARITY](../nlp/sig/NLP_SIMILARITY.md#val-jarowinklerwith) (`nlp`)
 - `Java` (con): [LHA_FORMAT](../lha/sig/LHA_FORMAT.md#con-java) (`lha`)
 - `Jc69` (con): [BIO_PHYLO_INFER](../bio/sig/BIO_PHYLO_INFER.md#con-jc69) (`bio`)
 - `JDemodulate` (con): [FOL](../logic/sig/FOL.md#con-jdemodulate) (`logic`)

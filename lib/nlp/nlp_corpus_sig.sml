@@ -187,15 +187,15 @@ sig
   val streamTsvFile :
     NlpLimits.t -> {hasHeader : bool} -> string -> (string list -> unit) -> unit
 
-  (* `loadWordNetDir limits dir` loads Princeton WordNet `data.*`, `index.*`,
-     and `*.exc` files from directory `dir` under `limits`.
+  (* `loadWordNetDir limits dir` loads Princeton WordNet data.*, index.*,
+     and *.exc files from directory `dir` under `limits`.
 
      Raises: `NlpError.Error` with `Format` or `LimitExceeded` if `dir` lacks
      WordNet files or exceeds `limits`. *)
   val loadWordNetDir : NlpLimits.t -> string -> wordnet
 
   (* `loadWordNetStrings limits files` loads a WordNet database from in-memory
-     `index.*`, `data.*`, and `*.exc` strings under `limits`.
+     index.*, data.*, and *.exc strings under `limits`.
 
      Raises: `NlpError.Error` with `Format` or `LimitExceeded` on malformed input.
 

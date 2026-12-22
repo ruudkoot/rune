@@ -1,6 +1,6 @@
 # Index: X
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) **x** [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) **x** [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `X25519` (con): [TLS_TYPES](../tls/sig/TLS_TYPES.md#con-x25519) (`tls`)
 - `x25519` (val): [EC](../crypto/sig/EC.md#val-x25519) (`crypto`)
@@ -142,6 +142,9 @@
 - `XQueryError` (exn): [XQUERY](../xquery/sig/XQUERY.md#exn-xqueryerror) (`xquery`)
 - `xref_mode` (type): [PDF](../pdf/sig/PDF.md#type-xref_mode) (`pdf`)
 - `XrefStream` (con): [PDF](../pdf/sig/PDF.md#con-xrefstream) (`pdf`)
+- `XSampaAlphabet` (con): [SPEECH_SSML](../nlp-speech/sig/SPEECH_SSML.md#con-xsampaalphabet) (`nlp/speech`)
+- `xsampaToArpa` (val): [SPEECH_PHONEME](../nlp-speech/sig/SPEECH_PHONEME.md#val-xsampatoarpa) (`nlp/speech`)
+- `xsampaToIpa` (val): [SPEECH_PHONEME](../nlp-speech/sig/SPEECH_PHONEME.md#val-xsampatoipa) (`nlp/speech`)
 - `XSD` (sig): [`xsd`](../xsd/sig/XSD.md)
 - `Xsd` (str): [`xsd`](../xsd/str/Xsd.md)
 - `xsd` (val): [RDF_VOCAB](../rdf/sig/RDF_VOCAB.md#val-xsd) (`rdf`)
@@ -168,6 +171,7 @@
 - `Xslt` (str): [`xslt`](../xslt/str/Xslt.md)
 - `XsltError` (exn): [XSLT](../xslt/sig/XSLT.md#exn-xslterror) (`xslt`)
 - `xsNamespace` (val): [XDM_ATOMIC](../xdm/sig/XDM_ATOMIC.md#val-xsnamespace) (`xdm`)
+- `XStrong` (con): [SPEECH_SSML](../nlp-speech/sig/SPEECH_SSML.md#con-xstrong) (`nlp/speech`)
 - `xToBusinessDate` (val): [PLOT_CALENDAR](../plot/sig/PLOT_CALENDAR.md#val-xtobusinessdate) (`plot`)
 - `xToDate` (val): [PLOT_CALENDAR](../plot/sig/PLOT_CALENDAR.md#val-xtodate) (`plot`)
 - `xToInstant` (val): [PLOT_CALENDAR](../plot/sig/PLOT_CALENDAR.md#val-xtoinstant) (`plot`)
@@ -177,6 +181,7 @@
 - `xva_amounts` (type): [XVA](../finance/sig/XVA.md#type-xva_amounts) (`finance`)
 - `xva_mode` (type): [XVA](../finance/sig/XVA.md#type-xva_mode) (`finance`)
 - `xvaSensitivities` (val): [RISK](../finance/sig/RISK.md#val-xvasensitivities) (`finance`)
+- `XWeak` (con): [SPEECH_SSML](../nlp-speech/sig/SPEECH_SSML.md#con-xweak) (`nlp/speech`)
 - `XX` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-xx) (`unicode`)
 - `Xxh32` (str): [`checksum`](../checksum/str/Xxh32.md)
 - `Xxh64` (str): [`checksum`](../checksum/str/Xxh64.md)

@@ -2,7 +2,7 @@
    Klatt & TD-PSOLA TTS, Classical ASR, Pure-SML Whisper Inference & Subtitles
    (docs/plans/lib/nlp.md). Rune-only (AGENTS.md). *)
 requires
-  collections unicode binary random pretty source io xml json
+  collections unicode binary io xml json
   audio math tensor tensor/io nlp
 end
 exports (

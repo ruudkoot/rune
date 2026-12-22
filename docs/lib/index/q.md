@@ -1,6 +1,6 @@
 # Index: Q
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) **q** [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) **q** [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `Q` (con): [CSS_VALUE](../css/sig/CSS_VALUE.md#con-q) (`css`)
 - `q_t` (type): [TENSOR](../tensor/sig/TENSOR.md#type-q_t) (`tensor`)
@@ -73,6 +73,7 @@
 - `quantity` (type): [SGML_DECL](../sgml/sig/SGML_DECL.md#type-quantity) (`sgml`)
 - `QuantityNone` (con): [SGML_DECL](../sgml/sig/SGML_DECL.md#con-quantitynone) (`sgml`)
 - `QuantityTable` (con): [SGML_DECL](../sgml/sig/SGML_DECL.md#con-quantitytable) (`sgml`)
+- `Quantization` (con): [SPEECH_ERROR](../nlp-speech/sig/SPEECH_ERROR.md#con-quantization) (`nlp/speech`)
 - `quantize` (val): [MIDI_EDIT](../midi/sig/MIDI_EDIT.md#val-quantize) (`midi`)
 - `quantizeToIndexed8` (val): [IMAGE_CONVERT](../image/sig/IMAGE_CONVERT.md#val-quantizetoindexed8) (`image`)
 - `QuantNone` (con): [FITS](../astro/sig/FITS.md#con-quantnone) (`astro`)
@@ -160,6 +161,8 @@
 - `Quick` (con): [COSTS](../test/runner/sig/COSTS.md#con-quick) (`test/runner`)
 - `quickCheck` (val): [NORMALIZE](../unicode/sig/NORMALIZE.md#val-quickcheck) (`unicode`), [SQLITE_BTREE](../sqlite/sig/SQLITE_BTREE.md#val-quickcheck) (`sqlite`)
 - `quickCheckList` (val): [NORMALIZE](../unicode/sig/NORMALIZE.md#val-quickchecklist) (`unicode`)
+- `quickCheckNFKC` (val): [NORMALIZE](../unicode/sig/NORMALIZE.md#val-quickchecknfkc) (`unicode`)
+- `quickCheckNFKCList` (val): [NORMALIZE](../unicode/sig/NORMALIZE.md#val-quickchecknfkclist) (`unicode`)
 - `QuicPacket` (str): [`quic`](../quic/str/QuicPacket.md)
 - `QuicRecovery` (str): [`quic`](../quic/str/QuicRecovery.md)
 - `QuicTypes` (str): [`quic`](../quic/str/QuicTypes.md)
@@ -199,6 +202,7 @@
 - `quotTrunc` (val): [FD_DOMAIN](../fd/sig/FD_DOMAIN.md#val-quottrunc) (`fd`)
 - `QVARID` (con): [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-qvarid) (`language/haskell`)
 - `QVARSYM` (con): [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-qvarsym) (`language/haskell`)
+- `Qwen2` (con): [TIKTOKEN](../nlp/sig/TIKTOKEN.md#con-qwen2) (`nlp`)
 - `qzComplex` (val): [LAPACK](../tensor/sig/LAPACK.md#val-qzcomplex) (`tensor`)
 - `qzReal` (val): [LAPACK](../tensor/sig/LAPACK.md#val-qzreal) (`tensor`)
 

@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode encoding nlp *)
+(* libraries: test/unit collections unicode encoding io compress nlp *)
 (* Unit tests for NlpSimilarity, Hunspell, and Spellcheck (M9). *)
 structure NlpHunspellSpellcheckTests =
 struct

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NORMALIZE`](../sig/NORMALIZE.md) |
 | Status | required |
-| Members | 11 |
+| Members | 19 |
 | Tests | not listed |
 | Source | [lib/unicode/normalize.sml](../../../../lib/unicode/normalize.sml) |
 
@@ -26,12 +26,20 @@ What each means is on [`NORMALIZE`](../sig/NORMALIZE.md); the types are this str
 | val | [`combiningClass`](../sig/NORMALIZE.md#val-combiningclass) | `int -> int` |
 | val | [`isNFC`](../sig/NORMALIZE.md#val-isnfc) | `string -> bool` |
 | val | [`isNFCList`](../sig/NORMALIZE.md#val-isnfclist) | `int list -> bool` |
+| val | [`isNFKC`](../sig/NORMALIZE.md#val-isnfkc) | `string -> bool` |
+| val | [`isNFKCList`](../sig/NORMALIZE.md#val-isnfkclist) | `int list -> bool` |
 | val | [`nfc`](../sig/NORMALIZE.md#val-nfc) | `string -> string` |
 | val | [`nfcList`](../sig/NORMALIZE.md#val-nfclist) | `int list -> int list` |
 | val | [`nfd`](../sig/NORMALIZE.md#val-nfd) | `string -> string` |
 | val | [`nfdList`](../sig/NORMALIZE.md#val-nfdlist) | `int list -> int list` |
+| val | [`nfkc`](../sig/NORMALIZE.md#val-nfkc) | `string -> string` |
+| val | [`nfkcList`](../sig/NORMALIZE.md#val-nfkclist) | `int list -> int list` |
+| val | [`nfkd`](../sig/NORMALIZE.md#val-nfkd) | `string -> string` |
+| val | [`nfkdList`](../sig/NORMALIZE.md#val-nfkdlist) | `int list -> int list` |
 | val | [`quickCheck`](../sig/NORMALIZE.md#val-quickcheck) | `string -> answer` |
 | val | [`quickCheckList`](../sig/NORMALIZE.md#val-quickchecklist) | `int list -> answer` |
+| val | [`quickCheckNFKC`](../sig/NORMALIZE.md#val-quickchecknfkc) | `string -> answer` |
+| val | [`quickCheckNFKCList`](../sig/NORMALIZE.md#val-quickchecknfkclist) | `int list -> answer` |
 | val | [`version`](../sig/NORMALIZE.md#val-version) | `string` |
 
 ---
