@@ -1,0 +1,202 @@
+{
+ "signatures": {
+  "ML_PLOT": {
+   "doc": "Publication-ready machine learning diagnostic visualizations over `lib/ml`,\n`lib/plot`, and `lib/viz`: ROC and precision-recall curves, confusion\nmatrices, calibration diagrams, learning and validation curves, decision\nboundaries, dendrograms, PCA scree plots and biplots, embeddings, feature\nimportances, 1-D/2-D PDP and ICE plots, and SHAP waterfall and summary plots.\n\n",
+   "page": "sig/ML_PLOT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "plot_opts",
+     "spec": "type plot_opts = {\n  title : string option,\n  xLabel : string option,\n  yLabel : string option,\n  widthPt : real,\n  heightPt : real,\n  theme : MlPlotTheme.t\n}",
+     "doc": "Shared figure layout, label overrides, and theme options for all `MlPlot` charts.\n\n",
+     "page": "sig/ML_PLOT.md#type-plot_opts"
+    },
+    {
+     "kind": "datatype",
+     "name": "color_by",
+     "spec": "datatype color_by =\n    ColorNone\n  | ColorDiscrete of {labels : Tensor.i64, classNames : string vector option}\n  | ColorContinuous of {values : Tensor.f64, label : string option, cmap : (real * Color.t) list option}",
+     "doc": "Coloring mode for `embeddingPlot` 2-D scatter projections.\n\n",
+     "page": "sig/ML_PLOT.md#type-color_by"
+    },
+    {
+     "kind": "datatype",
+     "name": "shap_summary_kind",
+     "spec": "datatype shap_summary_kind =\n    ShapBar\n  | ShapBeeswarm",
+     "doc": "Summary aggregation mode for `shapSummaryPlot`.\n\n",
+     "page": "sig/ML_PLOT.md#type-shap_summary_kind"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOpts",
+     "spec": "val defaultOpts : plot_opts",
+     "doc": "Default `plot_opts` (`432 x 288 pt`, `MlPlotTheme.publication`, automatic labels).\n\n",
+     "page": "sig/ML_PLOT.md#val-defaultopts"
+    },
+    {
+     "kind": "val",
+     "name": "rocCurvePlot",
+     "spec": "val rocCurvePlot : plot_opts -> {\n  yTrue : Tensor.i64,\n  yScore : Tensor.f64,\n  label : string option\n} -> Plot.figure",
+     "doc": "`rocCurvePlot opts spec` plots a binary ROC curve with chance diagonal and AUC legend entry.\n\n**Raises** `MlError.MlError` on invalid dimensions, non-finite scores, or non-binary labels.\n\n",
+     "page": "sig/ML_PLOT.md#val-roccurveplot"
+    },
+    {
+     "kind": "val",
+     "name": "prCurvePlot",
+     "spec": "val prCurvePlot : plot_opts -> {\n  yTrue : Tensor.i64,\n  yScore : Tensor.f64,\n  label : string option\n} -> Plot.figure",
+     "doc": "`prCurvePlot opts spec` plots a binary precision-recall curve with positive-rate baseline and AP label.\n\n**Raises** `MlError.MlError` on invalid dimensions, non-finite scores, or non-binary labels.\n\n",
+     "page": "sig/ML_PLOT.md#val-prcurveplot"
+    },
+    {
+     "kind": "val",
+     "name": "confusionMatrixPlot",
+     "spec": "val confusionMatrixPlot : plot_opts -> {\n  yTrue : Tensor.i64,\n  yPred : Tensor.i64,\n  labels : Tensor.i64 option,\n  classNames : string vector option,\n  normalize : bool\n} -> Plot.figure",
+     "doc": "`confusionMatrixPlot opts spec` plots an annotated confusion matrix heatmap over `MlMetrics.confusionMatrix`.\n\n**Raises** `MlError.MlError` on invalid labels, duplicate labels, or `classNames` length mismatch.\n\n",
+     "page": "sig/ML_PLOT.md#val-confusionmatrixplot"
+    },
+    {
+     "kind": "val",
+     "name": "calibrationPlot",
+     "spec": "val calibrationPlot : plot_opts -> {\n  yTrue : Tensor.i64,\n  yProb : Tensor.f64,\n  nBins : int,\n  strategy : string,\n  label : string option\n} -> Plot.figure",
+     "doc": "`calibrationPlot opts spec` plots a reliability curve over diagonal calibration above a probability histogram.\n\n**Raises** `MlError.MlError` on invalid `nBins`, unknown `strategy`, shape mismatch, or out-of-range probabilities.\n\n",
+     "page": "sig/ML_PLOT.md#val-calibrationplot"
+    },
+    {
+     "kind": "val",
+     "name": "learningCurvePlot",
+     "spec": "val learningCurvePlot : plot_opts -> {\n  trainSizes : Tensor.i64,\n  trainScores : Tensor.f64,\n  testScores : Tensor.f64\n} -> Plot.figure",
+     "doc": "`learningCurvePlot opts spec` plots training and CV score curves with mean +/- std uncertainty bands.\n\n**Raises** `MlError.MlError` on shape mismatch, empty data, or non-finite values.\n\n",
+     "page": "sig/ML_PLOT.md#val-learningcurveplot"
+    },
+    {
+     "kind": "val",
+     "name": "validationCurvePlot",
+     "spec": "val validationCurvePlot : plot_opts -> {\n  paramValues : Tensor.f64,\n  trainScores : Tensor.f64,\n  testScores : Tensor.f64,\n  logX : bool\n} -> Plot.figure",
+     "doc": "`validationCurvePlot opts spec` plots hyperparameter sweep train and CV curves with mean +/- std bands.\n\n**Raises** `MlError.MlError` on shape mismatch, non-positive values under `logX`, or non-finite inputs.\n\n",
+     "page": "sig/ML_PLOT.md#val-validationcurveplot"
+    },
+    {
+     "kind": "val",
+     "name": "decisionBoundaryPlot",
+     "spec": "val decisionBoundaryPlot : plot_opts -> {\n  x : Tensor.f64,\n  y : Tensor.i64,\n  predictFn : Tensor.f64 -> Tensor.f64,\n  resolution : int,\n  padding : real\n} -> Plot.figure",
+     "doc": "`decisionBoundaryPlot opts spec` plots filled 2-D `predictFn` decision contours with scattered sample points.\n\n**Raises** `MlError.MlError` on non-2-D features with `nFeatures <> 2`, invalid `resolution`, or prediction errors.\n\n",
+     "page": "sig/ML_PLOT.md#val-decisionboundaryplot"
+    },
+    {
+     "kind": "val",
+     "name": "dendrogramPlot",
+     "spec": "val dendrogramPlot : plot_opts -> {\n  linkage : Tensor.f64,\n  labels : string vector option,\n  colorThreshold : real option,\n  leafRotationDeg : real\n} -> Plot.figure",
+     "doc": "`dendrogramPlot opts spec` renders a hierarchical dendrogram from a SciPy-format `[n - 1, 4]` linkage matrix.\n\n**Raises** `MlError.MlError` on malformed linkage matrix, invalid cluster indices, or label length mismatch.\n\n",
+     "page": "sig/ML_PLOT.md#val-dendrogramplot"
+    },
+    {
+     "kind": "val",
+     "name": "screePlot",
+     "spec": "val screePlot : plot_opts -> {\n  explainedVarianceRatio : Tensor.f64,\n  showCumulative : bool\n} -> Plot.figure",
+     "doc": "`screePlot opts spec` plots per-component explained variance ratio bars with an optional cumulative line.\n\n**Raises** `MlError.MlError` on empty, non-1-D, negative, or non-finite explained variance ratios.\n\n",
+     "page": "sig/ML_PLOT.md#val-screeplot"
+    },
+    {
+     "kind": "val",
+     "name": "biplot",
+     "spec": "val biplot : plot_opts -> {\n  scores : Tensor.f64,\n  loadings : Tensor.f64,\n  featureNames : string vector option,\n  labels : Tensor.i64 option,\n  pcIndices : int * int,\n  scaleArrows : real\n} -> Plot.figure",
+     "doc": "`biplot opts spec` plots 2-D PCA sample scores overlaid with scaled feature loading vectors.\n\n**Raises** `MlError.MlError` on shape mismatch, invalid `pcIndices`, non-positive `scaleArrows`, or non-finite input.\n\n",
+     "page": "sig/ML_PLOT.md#val-biplot"
+    },
+    {
+     "kind": "val",
+     "name": "embeddingPlot",
+     "spec": "val embeddingPlot : plot_opts -> {\n  embedding : Tensor.f64,\n  colorBy : color_by,\n  dims : int * int\n} -> Plot.figure",
+     "doc": "`embeddingPlot opts spec` plots a 2-D manifold or latent embedding colored discretely or continuously.\n\n**Raises** `MlError.MlError` on invalid embedding dimensions, bad `dims`, or color length mismatch.\n\n",
+     "page": "sig/ML_PLOT.md#val-embeddingplot"
+    },
+    {
+     "kind": "val",
+     "name": "featureImportancePlot",
+     "spec": "val featureImportancePlot : plot_opts -> {\n  importances : Tensor.f64,\n  std : Tensor.f64 option,\n  featureNames : string vector option,\n  maxDisplay : int option\n} -> Plot.figure",
+     "doc": "`featureImportancePlot opts spec` plots sorted horizontal importance bars with optional error bars.\n\n**Raises** `MlError.MlError` on shape mismatch, negative `std`, invalid `maxDisplay`, or non-finite input.\n\n",
+     "page": "sig/ML_PLOT.md#val-featureimportanceplot"
+    },
+    {
+     "kind": "val",
+     "name": "pdpPlot1d",
+     "spec": "val pdpPlot1d : plot_opts -> {\n  grid : Tensor.f64,\n  average : Tensor.f64,\n  individual : Tensor.f64 option,\n  targetIndex : int option,\n  maxIceLines : int\n} -> Plot.figure",
+     "doc": "`pdpPlot1d opts spec` plots the 1-D partial dependence average line overlaid on optional ICE sample curves.\n\n**Raises** `MlError.MlError` on shape mismatch, out-of-range `targetIndex`, or non-finite inputs.\n\n",
+     "page": "sig/ML_PLOT.md#val-pdpplot1d"
+    },
+    {
+     "kind": "val",
+     "name": "pdpPlot2d",
+     "spec": "val pdpPlot2d : plot_opts -> {\n  gridX : Tensor.f64,\n  gridY : Tensor.f64,\n  average : Tensor.f64,\n  targetIndex : int option,\n  levels : int\n} -> Plot.figure",
+     "doc": "`pdpPlot2d opts spec` plots a 2-D partial dependence filled contour heatmap over `(gridX, gridY)`.\n\n**Raises** `MlError.MlError` on shape mismatch, out-of-range `targetIndex`, `levels < 2`, or non-finite inputs.\n\n",
+     "page": "sig/ML_PLOT.md#val-pdpplot2d"
+    },
+    {
+     "kind": "val",
+     "name": "shapWaterfallPlot",
+     "spec": "val shapWaterfallPlot : plot_opts -> {\n  baseValue : real,\n  shapValues : Tensor.f64,\n  featureValues : Tensor.f64 option,\n  featureNames : string vector option,\n  maxDisplay : int\n} -> Plot.figure",
+     "doc": "`shapWaterfallPlot opts spec` plots single-sample additive SHAP attributions from `baseValue` to `f(x)`.\n\n**Raises** `MlError.MlError` on shape mismatch, invalid `maxDisplay`, or non-finite inputs.\n\n",
+     "page": "sig/ML_PLOT.md#val-shapwaterfallplot"
+    },
+    {
+     "kind": "val",
+     "name": "shapSummaryPlot",
+     "spec": "val shapSummaryPlot : plot_opts -> {\n  shapValues : Tensor.f64,\n  features : Tensor.f64 option,\n  featureNames : string vector option,\n  maxDisplay : int,\n  kind : shap_summary_kind\n} -> Plot.figure",
+     "doc": "`shapSummaryPlot opts spec` plots global mean-\\|SHAP\\| bars or a colored beeswarm attribution summary.\n\n**Raises** `MlError.MlError` on shape mismatch, invalid `maxDisplay`, or non-finite inputs.\n\n",
+     "page": "sig/ML_PLOT.md#val-shapsummaryplot"
+    }
+   ]
+  },
+  "ML_PLOT_THEME": {
+   "doc": "Visual themes, colorblind-safe series palettes, confusion-matrix ramps,\nand SHAP diverging attribution palettes for machine learning diagnostic\nfigures (`lib/ml/plot`).\n\n",
+   "page": "sig/ML_PLOT_THEME.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  plotTheme : PlotTheme.t,\n  palette : Color.t vector,\n  confusionCmap : (real * Color.t) list,\n  shapDivergingCmap : (real * Color.t) list,\n  shapPosColor : Color.t,\n  shapNegColor : Color.t,\n  baselineColor : Color.t,\n  bandAlpha : real,\n  highlightColor : Color.t\n}",
+     "doc": "Visual theme record extending `PlotTheme.t` with ML-specific palettes and colormaps.\n\n",
+     "page": "sig/ML_PLOT_THEME.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "publication",
+     "spec": "val publication : t",
+     "doc": "Clean light journal-ready theme built over `PlotTheme.publication` and Okabe-Ito.\n\n",
+     "page": "sig/ML_PLOT_THEME.md#val-publication"
+    },
+    {
+     "kind": "val",
+     "name": "dark",
+     "spec": "val dark : t",
+     "doc": "High-contrast dark theme built over `PlotTheme.dark` and Plasma colormaps.\n\n",
+     "page": "sig/ML_PLOT_THEME.md#val-dark"
+    },
+    {
+     "kind": "val",
+     "name": "shapTheme",
+     "spec": "val shapTheme : t",
+     "doc": "SHAP-inspired theme with crimson-to-cobalt diverging colors and clean gridlines.\n\n",
+     "page": "sig/ML_PLOT_THEME.md#val-shaptheme"
+    },
+    {
+     "kind": "val",
+     "name": "withPlotTheme",
+     "spec": "val withPlotTheme : PlotTheme.t -> t -> t",
+     "doc": "`withPlotTheme pt theme` returns `theme` with its underlying `PlotTheme.t` replaced by `pt`.\n\n",
+     "page": "sig/ML_PLOT_THEME.md#val-withplottheme"
+    },
+    {
+     "kind": "val",
+     "name": "withSizePt",
+     "spec": "val withSizePt : real * real -> t -> t",
+     "doc": "`withSizePt (w, h) theme` returns `theme` with canvas dimensions updated to `(w, h)` points.\n\n",
+     "page": "sig/ML_PLOT_THEME.md#val-withsizept"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MlPlot": "ML_PLOT",
+  "MlPlotTheme": "ML_PLOT_THEME"
+ }
+}

@@ -10,7 +10,7 @@ struct
     ncols : int,
     rowPtr : int vector,
     colIdx : int vector,
-    values : real vector
+    values : RealVector.vector
   }
 
   datatype precond =
@@ -119,7 +119,7 @@ struct
             val mid = lo + (hi - lo) div 2
             val c = Vector.sub (ci, mid)
           in
-            if c = target then SOME (Vector.sub (vs, mid))
+            if c = target then SOME (RealVector.sub (vs, mid))
             else if c < target then bsearch (mid + 1, hi)
             else bsearch (lo, mid - 1)
           end
@@ -163,12 +163,12 @@ struct
         val nnzCount = List.length merged
         val rp = Array.array (rows + 1, 0)
         val ci = Array.array (nnzCount, 0)
-        val vs = Array.array (nnzCount, 0.0)
+        val vs = RealArray.array (nnzCount, 0.0)
         fun fill ([], _) = ()
           | fill ((r, c, v) :: rest, k) =
               (Array.update (rp, r + 1, Array.sub (rp, r + 1) + 1);
                Array.update (ci, k, c);
-               Array.update (vs, k, v);
+               RealArray.update (vs, k, v);
                fill (rest, k + 1))
         val () = fill (merged, 0)
         fun prefixSum i =
@@ -182,16 +182,16 @@ struct
          ncols = cols,
          rowPtr = Array.vector rp,
          colIdx = Array.vector ci,
-         values = Array.vector vs}
+         values = RealArray.vector vs}
       end
 
-  fun fromCsr {rows, cols, rowPtr, colIdx, values} : csr_mat =
+  fun checkCsrMeta (whereName : string, rows : int, cols : int, rowPtr : int vector, colIdx : int vector, valLen : int) : int =
     if rows < 0 orelse cols < 0 then
-      raise LinAlg.DimensionMismatch "fromCsr: negative matrix dimension"
+      raise LinAlg.DimensionMismatch (whereName ^ ": negative matrix dimension")
     else if Vector.length rowPtr <> rows + 1 then
-      raise LinAlg.DimensionMismatch "fromCsr: invalid rowPtr length"
+      raise LinAlg.DimensionMismatch (whereName ^ ": invalid rowPtr length")
     else if Vector.sub (rowPtr, 0) <> 0 then
-      raise LinAlg.DimensionMismatch "fromCsr: rowPtr[0] must be 0"
+      raise LinAlg.DimensionMismatch (whereName ^ ": rowPtr[0] must be 0")
     else
       let
         fun checkPtr i =
@@ -202,72 +202,295 @@ struct
               val b = Vector.sub (rowPtr, i + 1)
             in
               if a < 0 orelse b < a then
-                raise LinAlg.DimensionMismatch "fromCsr: non-monotonic rowPtr"
+                raise LinAlg.DimensionMismatch (whereName ^ ": non-monotonic rowPtr")
               else
                 checkPtr (i + 1)
             end
         val () = checkPtr 0
         val total = Vector.sub (rowPtr, rows)
-        val () =
-          if Vector.length colIdx <> total orelse Vector.length values <> total then
-            raise LinAlg.DimensionMismatch "fromCsr: colIdx/values length mismatch"
-          else ()
-        fun checkEntries i =
-          if i >= total then ()
-          else
-            let
-              val c = Vector.sub (colIdx, i)
-              val v = Vector.sub (values, i)
-            in
-              if c < 0 orelse c >= cols then
-                raise LinAlg.DimensionMismatch "fromCsr: column index out of bounds"
-              else if not (Real.isFinite v) then
-                raise Domain
-              else
-                checkEntries (i + 1)
-            end
-        val () = checkEntries 0
-
-        (* Check if each row already has strictly increasing column indices *)
-        fun isCanonical r =
-          if r >= rows then true
-          else
-            let
-              val s = Vector.sub (rowPtr, r)
-              val e = Vector.sub (rowPtr, r + 1)
-              fun chk (k, prev) =
-                if k >= e then true
-                else
-                  let val c = Vector.sub (colIdx, k)
-                  in if c <= prev then false else chk (k + 1, c) end
-            in
-              chk (s, ~1) andalso isCanonical (r + 1)
-            end
       in
-        if isCanonical 0 then
-          {nrows = rows, ncols = cols, rowPtr = rowPtr, colIdx = colIdx, values = values}
+        if Vector.length colIdx <> total orelse valLen <> total then
+          raise LinAlg.DimensionMismatch (whereName ^ ": colIdx/values length mismatch")
+        else
+          total
+      end
+
+  fun isCanonicalCsr (rows : int, rowPtr : int vector, colIdx : int vector) : bool =
+    let
+      fun chkRow r =
+        if r >= rows then true
         else
           let
-            fun collectRows (r, acc) =
-              if r >= rows then List.rev acc
+            val s = Vector.sub (rowPtr, r)
+            val e = Vector.sub (rowPtr, r + 1)
+            fun chk (k, prev) =
+              if k >= e then true
               else
-                let
-                  val s = Vector.sub (rowPtr, r)
-                  val e = Vector.sub (rowPtr, r + 1)
-                  fun loop (k, a) =
-                    if k >= e then a
-                    else loop (k + 1, (r, Vector.sub (colIdx, k), Vector.sub (values, k)) :: a)
-                in
-                  collectRows (r + 1, loop (s, acc))
-                end
+                let val c = Vector.sub (colIdx, k)
+                in if c <= prev then false else chk (k + 1, c) end
           in
-            fromTriplets {rows = rows, cols = cols, entries = collectRows (0, [])}
+            chk (s, ~1) andalso chkRow (r + 1)
           end
-      end
+    in
+      chkRow 0
+    end
+
+  fun fromCsrReal {rows, cols, rowPtr, colIdx, values} : csr_mat =
+    let
+      val total = checkCsrMeta ("fromCsrReal", rows, cols, rowPtr, colIdx, RealVector.length values)
+      fun checkEntries i =
+        if i >= total then ()
+        else
+          let
+            val c = Vector.sub (colIdx, i)
+            val v = RealVector.sub (values, i)
+          in
+            if c < 0 orelse c >= cols then
+              raise LinAlg.DimensionMismatch "fromCsrReal: column index out of bounds"
+            else if not (Real.isFinite v) then
+              raise Domain
+            else
+              checkEntries (i + 1)
+          end
+      val () = checkEntries 0
+    in
+      if isCanonicalCsr (rows, rowPtr, colIdx) then
+        {nrows = rows, ncols = cols, rowPtr = rowPtr, colIdx = colIdx, values = values}
+      else
+        let
+          fun collectRows (r, acc) =
+            if r >= rows then List.rev acc
+            else
+              let
+                val s = Vector.sub (rowPtr, r)
+                val e = Vector.sub (rowPtr, r + 1)
+                fun loop (k, a) =
+                  if k >= e then a
+                  else loop (k + 1, (r, Vector.sub (colIdx, k), RealVector.sub (values, k)) :: a)
+              in
+                collectRows (r + 1, loop (s, acc))
+              end
+        in
+          fromTriplets {rows = rows, cols = cols, entries = collectRows (0, [])}
+        end
+    end
+
+  fun fromCsr {rows, cols, rowPtr, colIdx, values} : csr_mat =
+    let
+      val total = checkCsrMeta ("fromCsr", rows, cols, rowPtr, colIdx, Vector.length values)
+      fun checkEntries i =
+        if i >= total then ()
+        else
+          let
+            val c = Vector.sub (colIdx, i)
+            val v = Vector.sub (values, i)
+          in
+            if c < 0 orelse c >= cols then
+              raise LinAlg.DimensionMismatch "fromCsr: column index out of bounds"
+            else if not (Real.isFinite v) then
+              raise Domain
+            else
+              checkEntries (i + 1)
+          end
+      val () = checkEntries 0
+    in
+      if isCanonicalCsr (rows, rowPtr, colIdx) then
+        {nrows = rows,
+         ncols = cols,
+         rowPtr = rowPtr,
+         colIdx = colIdx,
+         values = RealVector.tabulate (total, fn i => Vector.sub (values, i))}
+      else
+        let
+          fun collectRows (r, acc) =
+            if r >= rows then List.rev acc
+            else
+              let
+                val s = Vector.sub (rowPtr, r)
+                val e = Vector.sub (rowPtr, r + 1)
+                fun loop (k, a) =
+                  if k >= e then a
+                  else loop (k + 1, (r, Vector.sub (colIdx, k), Vector.sub (values, k)) :: a)
+              in
+                collectRows (r + 1, loop (s, acc))
+              end
+        in
+          fromTriplets {rows = rows, cols = cols, entries = collectRows (0, [])}
+        end
+    end
 
   fun rows (a : csr_mat) = #nrows a
   fun cols (a : csr_mat) = #ncols a
-  fun nnz (a : csr_mat) = Vector.length (#values a)
+  fun nnz (a : csr_mat) = RealVector.length (#values a)
+  fun rowPtr (a : csr_mat) = #rowPtr a
+  fun colIdx (a : csr_mat) = #colIdx a
+  fun valuesReal (a : csr_mat) = #values a
+
+  fun rowEntries (a : csr_mat, r : int) : (int * real) list =
+    if r < 0 orelse r >= #nrows a then
+      raise Subscript
+    else
+      let
+        val rp = #rowPtr a
+        val ci = #colIdx a
+        val vs = #values a
+        val s = Vector.sub (rp, r)
+        val e = Vector.sub (rp, r + 1)
+        fun loop (k, acc) =
+          if k < s then acc
+          else loop (k - 1, (Vector.sub (ci, k), RealVector.sub (vs, k)) :: acc)
+      in
+        loop (e - 1, [])
+      end
+
+  fun sliceRows (a : csr_mat, idxs : int vector) : csr_mat =
+    let
+      val nr = #nrows a
+      val nc = #ncols a
+      val rp = #rowPtr a
+      val ci = #colIdx a
+      val vs = #values a
+      val m = Vector.length idxs
+      val outRp = Array.array (m + 1, 0)
+      fun countLoop i =
+        if i >= m then ()
+        else
+          let val r = Vector.sub (idxs, i)
+          in
+            if r < 0 orelse r >= nr then raise Subscript
+            else
+              let val rowLen = Vector.sub (rp, r + 1) - Vector.sub (rp, r)
+              in
+                Array.update (outRp, i + 1, Array.sub (outRp, i) + rowLen);
+                countLoop (i + 1)
+              end
+          end
+      val () = countLoop 0
+      val total = Array.sub (outRp, m)
+      val outCi = Array.array (total, 0)
+      val outVs = RealArray.array (total, 0.0)
+      fun fillLoop (i, dst) =
+        if i >= m then ()
+        else
+          let
+            val r = Vector.sub (idxs, i)
+            val s = Vector.sub (rp, r)
+            val e = Vector.sub (rp, r + 1)
+            fun copyRow (k, d) =
+              if k >= e then d
+              else
+                (Array.update (outCi, d, Vector.sub (ci, k));
+                 RealArray.update (outVs, d, RealVector.sub (vs, k));
+                 copyRow (k + 1, d + 1))
+          in
+            fillLoop (i + 1, copyRow (s, dst))
+          end
+      val () = fillLoop (0, 0)
+    in
+      {nrows = m,
+       ncols = nc,
+       rowPtr = Array.vector outRp,
+       colIdx = Array.vector outCi,
+       values = RealArray.vector outVs}
+    end
+
+  fun checkFiniteRealVec (rv : RealVector.vector) : unit =
+    if RealVector.all Real.isFinite rv then ()
+    else raise Domain
+
+  fun scaleRows (a : csr_mat, w : Tensor.f64) : csr_mat =
+    if Tensor.rank w <> 1 orelse Tensor.dim (w, 0) <> #nrows a then
+      raise LinAlg.DimensionMismatch "scaleRows: expected 1-D tensor of length rows a"
+    else
+      let
+        val wv = Tensor.toRealVector w
+        val () = checkFiniteRealVec wv
+        val nr = #nrows a
+        val rp = #rowPtr a
+        val vs = #values a
+        val total = RealVector.length vs
+        val outVs = RealArray.array (total, 0.0)
+        fun rowLoop r =
+          if r >= nr then ()
+          else
+            let
+              val wr = RealVector.sub (wv, r)
+              val s = Vector.sub (rp, r)
+              val e = Vector.sub (rp, r + 1)
+              fun colLoop k =
+                if k >= e then ()
+                else
+                  let val v = RealVector.sub (vs, k) * wr
+                  in
+                    if Real.isFinite v then
+                      (RealArray.update (outVs, k, v); colLoop (k + 1))
+                    else raise Domain
+                  end
+            in
+              colLoop s;
+              rowLoop (r + 1)
+            end
+        val () = rowLoop 0
+      in
+        {nrows = #nrows a,
+         ncols = #ncols a,
+         rowPtr = #rowPtr a,
+         colIdx = #colIdx a,
+         values = RealArray.vector outVs}
+      end
+
+  fun scaleCols (a : csr_mat, w : Tensor.f64) : csr_mat =
+    if Tensor.rank w <> 1 orelse Tensor.dim (w, 0) <> #ncols a then
+      raise LinAlg.DimensionMismatch "scaleCols: expected 1-D tensor of length cols a"
+    else
+      let
+        val wv = Tensor.toRealVector w
+        val () = checkFiniteRealVec wv
+        val ci = #colIdx a
+        val vs = #values a
+        val total = RealVector.length vs
+        val outVs = RealArray.array (total, 0.0)
+        fun loop k =
+          if k >= total then ()
+          else
+            let
+              val c = Vector.sub (ci, k)
+              val v = RealVector.sub (vs, k) * RealVector.sub (wv, c)
+            in
+              if Real.isFinite v then
+                (RealArray.update (outVs, k, v); loop (k + 1))
+              else raise Domain
+            end
+        val () = loop 0
+      in
+        {nrows = #nrows a,
+         ncols = #ncols a,
+         rowPtr = #rowPtr a,
+         colIdx = #colIdx a,
+         values = RealArray.vector outVs}
+      end
+
+  fun colNormsSq (a : csr_mat) : Tensor.f64 =
+    let
+      val nc = #ncols a
+      val ci = #colIdx a
+      val vs = #values a
+      val total = RealVector.length vs
+      val acc = RealArray.array (nc, 0.0)
+      fun loop k =
+        if k >= total then ()
+        else
+          let
+            val c = Vector.sub (ci, k)
+            val v = RealVector.sub (vs, k)
+          in
+            RealArray.update (acc, c, RealArray.sub (acc, c) + v * v);
+            loop (k + 1)
+          end
+      val () = loop 0
+    in
+      Tensor.fromRealVector ([nc], RealArray.vector acc)
+    end
 
   fun transpose (a : csr_mat) : csr_mat =
     let
@@ -276,7 +499,7 @@ struct
       val rp = #rowPtr a
       val ci = #colIdx a
       val vs = #values a
-      val total = Vector.length vs
+      val total = RealVector.length vs
       val counts = Array.array (nc, 0)
       fun countLoop k =
         if k >= total then ()
@@ -293,7 +516,7 @@ struct
       val () = prefix 0
       val next = Array.tabulate (nc, fn i => Array.sub (outRp, i))
       val outCi = Array.array (total, 0)
-      val outVs = Array.array (total, 0.0)
+      val outVs = RealArray.array (total, 0.0)
       fun fillRow r =
         if r >= nr then ()
         else
@@ -309,7 +532,7 @@ struct
                 in
                   Array.update (next, c, pos + 1);
                   Array.update (outCi, pos, r);
-                  Array.update (outVs, pos, Vector.sub (vs, k));
+                  RealArray.update (outVs, pos, RealVector.sub (vs, k));
                   step (k + 1)
                 end
           in
@@ -322,7 +545,7 @@ struct
        ncols = nr,
        rowPtr = Array.vector outRp,
        colIdx = Array.vector outCi,
-       values = Array.vector outVs}
+       values = RealArray.vector outVs}
     end
 
   fun matVecInto (a : csr_mat, x : real array, y : real array) : unit =
@@ -339,7 +562,7 @@ struct
             val e = Vector.sub (rp, r + 1)
             fun colLoop (k, acc) =
               if k >= e then acc
-              else colLoop (k + 1, acc + Vector.sub (vs, k) * Array.sub (x, Vector.sub (ci, k)))
+              else colLoop (k + 1, acc + RealVector.sub (vs, k) * Array.sub (x, Vector.sub (ci, k)))
           in
             Array.update (y, r, colLoop (s, 0.0));
             rowLoop (r + 1)
@@ -364,7 +587,7 @@ struct
             val e = Vector.sub (rp, r + 1)
             fun colLoop (k, acc) =
               if k >= e then acc
-              else colLoop (k + 1, acc + Vector.sub (vs, k) * Vector.sub (x, Vector.sub (ci, k)))
+              else colLoop (k + 1, acc + RealVector.sub (vs, k) * Vector.sub (x, Vector.sub (ci, k)))
           in
             colLoop (s, 0.0)
           end)
@@ -380,7 +603,7 @@ struct
         val rp = #rowPtr a
         val ci = #colIdx a
         val vs = #values a
-        val out = Array.array (nc, 0.0)
+        val out = RealArray.array (nc, 0.0)
         fun rowLoop r =
           if r >= nr then ()
           else
@@ -393,7 +616,7 @@ struct
                 else
                   let val c = Vector.sub (ci, k)
                   in
-                    Array.update (out, c, Array.sub (out, c) + Vector.sub (vs, k) * yr);
+                    RealArray.update (out, c, RealArray.sub (out, c) + RealVector.sub (vs, k) * yr);
                     colLoop (k + 1)
                   end
             in
@@ -402,7 +625,206 @@ struct
             end
         val () = rowLoop 0
       in
-        Array.vector out
+        Vector.tabulate (nc, fn i => RealArray.sub (out, i))
+      end
+
+  fun matMulDense (a : csr_mat, x : Tensor.f64) : Tensor.f64 =
+    if Tensor.rank x <> 2 orelse Tensor.dim (x, 0) <> #ncols a then
+      raise LinAlg.DimensionMismatch "matMulDense: expected rank-2 tensor with cols a rows"
+    else
+      let
+        val nr = #nrows a
+        val kCols = Tensor.dim (x, 1)
+        val xv = Tensor.toRealVector x
+        val () = checkFiniteRealVec xv
+      in
+        if nr = 0 orelse kCols = 0 then
+          Tensor.zeros TensorDtype.f64 [nr, kCols]
+          handle TensorError.TensorError {message, ...} => raise LinAlg.DimensionMismatch message
+        else
+          let
+            val rp = #rowPtr a
+            val ci = #colIdx a
+            val vs = #values a
+            val out = RealArray.array (nr * kCols, 0.0)
+            fun rowLoop r =
+              if r >= nr then ()
+              else
+                let
+                  val s = Vector.sub (rp, r)
+                  val e = Vector.sub (rp, r + 1)
+                  val outOff = r * kCols
+                  fun nnzLoop p =
+                    if p >= e then ()
+                    else
+                      let
+                        val v = RealVector.sub (vs, p)
+                        val xOff = Vector.sub (ci, p) * kCols
+                        fun jLoop j =
+                          if j >= kCols then ()
+                          else
+                            (RealArray.update (out, outOff + j,
+                               RealArray.sub (out, outOff + j) + v * RealVector.sub (xv, xOff + j));
+                             jLoop (j + 1))
+                      in
+                        jLoop 0;
+                        nnzLoop (p + 1)
+                      end
+                in
+                  nnzLoop s;
+                  rowLoop (r + 1)
+                end
+            val () = rowLoop 0
+          in
+            Tensor.fromRealVector ([nr, kCols], RealArray.vector out)
+            handle TensorError.TensorError {message, ...} => raise LinAlg.DimensionMismatch message
+          end
+      end
+
+  fun matMulDenseT (a : csr_mat, x : Tensor.f64) : Tensor.f64 =
+    if Tensor.rank x <> 2 orelse Tensor.dim (x, 0) <> #nrows a then
+      raise LinAlg.DimensionMismatch "matMulDenseT: expected rank-2 tensor with rows a rows"
+    else
+      let
+        val nr = #nrows a
+        val nc = #ncols a
+        val kCols = Tensor.dim (x, 1)
+        val xv = Tensor.toRealVector x
+        val () = checkFiniteRealVec xv
+      in
+        if nc = 0 orelse kCols = 0 then
+          Tensor.zeros TensorDtype.f64 [nc, kCols]
+          handle TensorError.TensorError {message, ...} => raise LinAlg.DimensionMismatch message
+        else
+          let
+            val rp = #rowPtr a
+            val ci = #colIdx a
+            val vs = #values a
+            val out = RealArray.array (nc * kCols, 0.0)
+            fun rowLoop r =
+              if r >= nr then ()
+              else
+                let
+                  val s = Vector.sub (rp, r)
+                  val e = Vector.sub (rp, r + 1)
+                  val xOff = r * kCols
+                  fun nnzLoop p =
+                    if p >= e then ()
+                    else
+                      let
+                        val v = RealVector.sub (vs, p)
+                        val outOff = Vector.sub (ci, p) * kCols
+                        fun jLoop j =
+                          if j >= kCols then ()
+                          else
+                            (RealArray.update (out, outOff + j,
+                               RealArray.sub (out, outOff + j) + v * RealVector.sub (xv, xOff + j));
+                             jLoop (j + 1))
+                      in
+                        jLoop 0;
+                        nnzLoop (p + 1)
+                      end
+                in
+                  nnzLoop s;
+                  rowLoop (r + 1)
+                end
+            val () = rowLoop 0
+          in
+            Tensor.fromRealVector ([nc, kCols], RealArray.vector out)
+            handle TensorError.TensorError {message, ...} => raise LinAlg.DimensionMismatch message
+          end
+      end
+
+  fun toTensor (a : csr_mat) : Tensor.f64 =
+    let
+      val nr = #nrows a
+      val nc = #ncols a
+    in
+      if nr = 0 orelse nc = 0 then
+        Tensor.zeros TensorDtype.f64 [nr, nc]
+        handle TensorError.TensorError {message, ...} => raise LinAlg.DimensionMismatch message
+      else
+        let
+          val rp = #rowPtr a
+          val ci = #colIdx a
+          val vs = #values a
+          val out = RealArray.array (nr * nc, 0.0)
+          fun rowLoop r =
+            if r >= nr then ()
+            else
+              let
+                val s = Vector.sub (rp, r)
+                val e = Vector.sub (rp, r + 1)
+                val rowOff = r * nc
+                fun colLoop p =
+                  if p >= e then ()
+                  else
+                    (RealArray.update (out, rowOff + Vector.sub (ci, p), RealVector.sub (vs, p));
+                     colLoop (p + 1))
+              in
+                colLoop s;
+                rowLoop (r + 1)
+              end
+          val () = rowLoop 0
+        in
+          Tensor.fromRealVector ([nr, nc], RealArray.vector out)
+          handle TensorError.TensorError {message, ...} => raise LinAlg.DimensionMismatch message
+        end
+    end
+
+  fun fromTensor {tol : real} (t : Tensor.f64) : csr_mat =
+    if not (Real.isFinite tol) orelse tol < 0.0 then
+      raise Domain
+    else if Tensor.rank t <> 2 then
+      raise LinAlg.DimensionMismatch "fromTensor: expected rank-2 tensor"
+    else
+      let
+        val nr = Tensor.dim (t, 0)
+        val nc = Tensor.dim (t, 1)
+        val tv = Tensor.toRealVector t
+        val total = nr * nc
+        fun countNnz (i, acc) =
+          if i >= total then acc
+          else
+            let val v = RealVector.sub (tv, i)
+            in
+              if not (Real.isFinite v) then raise Domain
+              else if Real.abs v > tol then countNnz (i + 1, acc + 1)
+              else countNnz (i + 1, acc)
+            end
+        val nnzCount = countNnz (0, 0)
+        val rp = Array.array (nr + 1, 0)
+        val ci = Array.array (nnzCount, 0)
+        val vs = RealArray.array (nnzCount, 0.0)
+        fun fillRow (r, dst) =
+          if r >= nr then ()
+          else
+            let
+              val rowOff = r * nc
+              fun fillCol (c, d) =
+                if c >= nc then d
+                else
+                  let val v = RealVector.sub (tv, rowOff + c)
+                  in
+                    if Real.abs v > tol then
+                      (Array.update (ci, d, c);
+                       RealArray.update (vs, d, v);
+                       fillCol (c + 1, d + 1))
+                    else
+                      fillCol (c + 1, d)
+                  end
+              val dstNext = fillCol (0, dst)
+            in
+              Array.update (rp, r + 1, dstNext);
+              fillRow (r + 1, dstNext)
+            end
+        val () = fillRow (0, 0)
+      in
+        {nrows = nr,
+         ncols = nc,
+         rowPtr = Array.vector rp,
+         colIdx = Array.vector ci,
+         values = RealArray.vector vs}
       end
 
   fun diag (a : csr_mat) : real vector =
@@ -437,7 +859,7 @@ struct
                 else
                   let
                     val j = Vector.sub (ci, k)
-                    val v = Vector.sub (vs, k)
+                    val v = RealVector.sub (vs, k)
                   in
                     if i = j then checkCol (k + 1)
                     else
@@ -666,7 +1088,7 @@ struct
                   else
                     let val j = Vector.sub (ci, k)
                     in
-                      if j < i then sumL (k + 1, acc + Vector.sub (vs, k) * Array.sub (tmp, j))
+                      if j < i then sumL (k + 1, acc + RealVector.sub (vs, k) * Array.sub (tmp, j))
                       else acc
                     end
                 val rhs = Array.sub (r, i) - omega * sumL (s, 0.0)
@@ -688,7 +1110,7 @@ struct
                   else
                     let val j = Vector.sub (ci, k)
                     in
-                      if j > i then sumU (k + 1, acc + Vector.sub (vs, k) * Array.sub (z, j))
+                      if j > i then sumU (k + 1, acc + RealVector.sub (vs, k) * Array.sub (z, j))
                       else sumU (k + 1, acc)
                     end
                 val di = Array.sub (dArr, i)
@@ -729,7 +1151,7 @@ struct
                   if j <= i then
                     (if j = i then sawDiag := true else ();
                      colList := j :: !colList;
-                     valList := Vector.sub (vs, k) :: !valList;
+                     valList := RealVector.sub (vs, k) :: !valList;
                      cnt := !cnt + 1;
                      loop (k + 1))
                   else ()
@@ -1056,7 +1478,7 @@ struct
                     let
                       val jOld = Vector.sub (ci, p)
                       val jNew = Array.sub (invPerm, jOld)
-                      val v = Vector.sub (vs, p)
+                      val v = RealVector.sub (vs, p)
                     in
                       if iNew = jNew then
                         Array.update (diagA, iNew, v)

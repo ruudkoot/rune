@@ -1,6 +1,6 @@
 # Index: Q
 
-[Overview](../README.md) &middot; [aa-am](aa-am.md) [an-az](an-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [ma-md](ma-md.md) [me-mz](me-mz.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) **q** [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-ss](sf-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [ma-md](ma-md.md) [me-mz](me-mz.md) [n](n.md) [o](o.md) [pa-pl](pa-pl.md) [pm-pz](pm-pz.md) **q** [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sf](sa-sf.md) [sg-ss](sg-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `Q` (con): [CSS_VALUE](../css/sig/CSS_VALUE.md#con-q) (`css`)
 - `Q2_K` (con): [GGUF_QUANT](../nn-llm/sig/GGUF_QUANT.md#con-q2_k) (`nn/llm`)
@@ -21,6 +21,7 @@
 - `QCONID` (con): [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-qconid) (`language/haskell`)
 - `QCONSYM` (con): [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-qconsym) (`language/haskell`)
 - `qcToDoc` (val): [CHEM_FORMAT](../chem/sig/CHEM_FORMAT.md#val-qctodoc) (`chem`)
+- `qda_model` (type): [ML_LINEAR](../ml/sig/ML_LINEAR.md#type-qda_model) (`ml`)
 - `qdtype` (type): [NN_QUANT](../nn/sig/NN_QUANT.md#type-qdtype) (`nn`)
 - `qed` (val): [CHEM_DESCRIPTOR](../chem/sig/CHEM_DESCRIPTOR.md#val-qed) (`chem`)
 - `qExpansion` (val): [MOD_SYM](../math/modform/sig/MOD_SYM.md#val-qexpansion) (`math/modform`)
@@ -146,10 +147,16 @@
 - `qualToPhred` (val): [BIO_SEQ](../bio/sig/BIO_SEQ.md#val-qualtophred) (`bio`)
 - `qualToString` (val): [BIO_SEQ](../bio/sig/BIO_SEQ.md#val-qualtostring) (`bio`)
 - `QualUplimit` (con): [MATHML_TYPES](../mathml/sig/MATHML_TYPES.md#con-qualuplimit) (`mathml`)
+- `Quantile` (con): [ML_GBDT](../ml/sig/ML_GBDT.md#con-quantile) (`ml`), [ML_PERSIST](../ml-io/sig/ML_PERSIST.md#con-quantile) (`ml/io`)
 - `Agg.quantile` (val): [REL_EXPR](../relation/sig/REL_EXPR.md#val-agg.quantile) (`relation`)
 - `quantile` (val): [DIST](../math/stats/sig/DIST.md#val-quantile) (`math/stats`), [STATS](../math/stats/sig/STATS.md#val-quantile) (`math/stats`), [TENSOR](../tensor/sig/TENSOR.md#val-quantile) (`tensor`)
+- `quantile_model` (type): [ML_LINEAR](../ml/sig/ML_LINEAR.md#type-quantile_model) (`ml`)
+- `quantile_transformer` (type): [ML_PREPROC](../ml/sig/ML_PREPROC.md#type-quantile_transformer) (`ml`)
 - `quantile_type` (type): [STATS](../math/stats/sig/STATS.md#type-quantile_type) (`math/stats`)
+- `quantileParams` (val): [ML_PREPROC](../ml/sig/ML_PREPROC.md#val-quantileparams) (`ml`)
+- `quantileRegParams` (val): [ML_LINEAR](../ml/sig/ML_LINEAR.md#val-quantileregparams) (`ml`)
 - `quantiles` (val): [STATS](../math/stats/sig/STATS.md#val-quantiles) (`math/stats`)
+- `QuantileTransformer` (con): [ML_PERSIST](../ml-io/sig/ML_PERSIST.md#con-quantiletransformer) (`ml/io`)
 - `quantity` (type): [SGML_DECL](../sgml/sig/SGML_DECL.md#type-quantity) (`sgml`)
 - `QuantityNone` (con): [SGML_DECL](../sgml/sig/SGML_DECL.md#con-quantitynone) (`sgml`)
 - `QuantityTable` (con): [SGML_DECL](../sgml/sig/SGML_DECL.md#con-quantitytable) (`sgml`)

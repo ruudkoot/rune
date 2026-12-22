@@ -208,7 +208,15 @@ struct
      {build="examples/nn/ctc_sequence_rnn.build",libraries=["random","tensor","autograd","nn"],sources=["examples/nn/ctc_sequence_rnn.sml"],gate=RuneOnly},
      {build="examples/nn/llm_gguf_safetensors.build",libraries=["random","json","tensor","tensor/io","nn","nn/llm"],sources=["examples/nn/llm_gguf_safetensors.sml"],gate=RuneOnly},
      {build="examples/nn/quantization_ptq_qat.build",libraries=["random","tensor","autograd","nn","nn/llm"],sources=["examples/nn/quantization_ptq_qat.sml"],gate=RuneOnly},
-     {build="examples/nn/transformer_lora_muon.build",libraries=["random","json","tensor","autograd","nn","nn/llm"],sources=["examples/nn/transformer_lora_muon.sml"],gate=RuneOnly}]
+     {build="examples/nn/transformer_lora_muon.build",libraries=["random","json","tensor","autograd","nn","nn/llm"],sources=["examples/nn/transformer_lora_muon.sml"],gate=RuneOnly},
+     {build="examples/ml/iris_pipeline_cv.build",libraries=["random","pretty","tensor","math/float","math/stats","ml"],sources=["examples/ml/iris_pipeline_cv.sml"],gate=RuneOnly},
+     {build="examples/ml/gbdt_tabular_treeshap.build",libraries=["random","json","xml","tensor","tensor/io","math/float","math/stats","relation","color","geom2d","font","image","draw","svg","svg/draw","viz","plot","ml","ml/io","ml/relation","ml/plot"],sources=["examples/ml/gbdt_tabular_treeshap.sml"],gate=RuneOnly},
+     {build="examples/ml/svm_libsvm_sparse.build",libraries=["collections","io","json","xml","tensor","tensor/io","math/float","math/stats","ml","ml/io"],sources=["examples/ml/svm_libsvm_sparse.sml"],gate=RuneOnly},
+     {build="examples/ml/gp_bayes_hpo.build",libraries=["random","tensor","math/float","math/stats","ml"],sources=["examples/ml/gp_bayes_hpo.sml"],gate=RuneOnly},
+     {build="examples/ml/clustering_hdbscan_dendrogram.build",libraries=["random","tensor","math/float","math/stats","ml","color","geom2d","font","image","png","draw","svg","svg/draw","viz","plot","ml/plot"],sources=["examples/ml/clustering_hdbscan_dendrogram.sml"],gate=RuneOnly},
+     {build="examples/ml/manifold_tsne_umap_pca.build",libraries=["random","tensor","math/float","math/stats","ml","color","geom2d","font","image","png","draw","svg","svg/draw","viz","plot","ml/plot"],sources=["examples/ml/manifold_tsne_umap_pca.sml"],gate=RuneOnly},
+     {build="examples/ml/conformal_prediction_intervals.build",libraries=["random","tensor","math/float","math/stats","ml"],sources=["examples/ml/conformal_prediction_intervals.sml"],gate=RuneOnly},
+     {build="examples/ml/anomaly_detection_pmml.build",libraries=["random","io","json","xml","tensor","tensor/io","math/float","math/stats","ml","ml/io"],sources=["examples/ml/anomaly_detection_pmml.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

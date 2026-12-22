@@ -1,0 +1,2 @@
+libraries random tensor math/float math/stats ml color geom2d font image png draw svg svg/draw viz plot ml/plot end
+files manifold_tsne_umap_pca.sml end

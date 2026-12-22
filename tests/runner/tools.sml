@@ -987,7 +987,8 @@ struct
     ("lib-gis-io-bomb-bound", "gis/io", false, ["binary", "compress", "zip", "xml", "json", "gis", "gis/io"], "tests/runner/gis-io-bomb-bound.sml"),
     ("lib-gis-raster-bomb-bound", "gis/raster", false, ["binary", "tiff", "gis", "gis/raster"], "tests/runner/gis-raster-bomb-bound.sml"),
     ("lib-gis-sqlite-bomb-bound", "gis/sqlite", false, ["sqlite", "gis", "gis/sqlite"], "tests/runner/gis-sqlite-bomb-bound.sml"),
-    ("lib-gis-geoip-bomb-bound", "gis/geoip", false, ["binary", "net/addr", "gis", "gis/geoip"], "tests/runner/gis-geoip-bomb-bound.sml")
+    ("lib-gis-geoip-bomb-bound", "gis/geoip", false, ["binary", "net/addr", "gis", "gis/geoip"], "tests/runner/gis-geoip-bomb-bound.sml"),
+    ("lib-ml-bomb-bound", "ml", false, ["collections", "random", "unicode", "pretty", "io", "json", "xml", "tensor", "tensor/io", "math/float", "math/stats", "ml", "ml/io"], "tests/runner/ml-bomb-bound.sml")
   ]
 
   fun runBound (key, lib, isStream, libs, src) =
@@ -2642,6 +2643,10 @@ struct
     | "astro" => ["binary", "collections", "unicode", "io", "compress", "checksum", "pretty", "json", "xml", "calendar", "math/float", "random"]
     | "astro/plot" => ["collections", "color", "geom2d", "image", "font", "draw", "viz", "plot", "astro"]
     | "astro/relation" => ["collections", "calendar", "relation", "astro"]
+    | "ml" => ["collections", "random", "unicode", "pretty", "io", "tensor", "math"]
+    | "ml/io" => ["collections", "binary", "unicode", "io", "json", "xml", "tensor", "tensor/io", "math", "ml"]
+    | "ml/relation" => ["collections", "unicode", "tensor", "math", "relation", "ml"]
+    | "ml/plot" => ["collections", "color", "geom2d", "font", "image", "draw", "viz", "plot", "tensor", "math", "ml"]
     | _ => []
   (* the libraries' tests that took over a minute of CPU under make check's
      load (2026-12-12) and are not in parts: nightly, and the campaign's
@@ -2671,7 +2676,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "color", "geom2d", "geom3d", "math/float", "math/stats", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "graphviz", "finance", "logic", "graph", "dot", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "math/algebra", "math/nt", "math/realinf", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot", "tensor", "tensor/io", "autograd", "nn", "nn/onnx", "nn/llm", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html", "astro", "astro/plot", "astro/relation", "bio", "bio/viz", "bio/graph", "bio/rel", "chem", "chem/draw", "gis", "gis/io", "gis/sqlite", "gis/raster", "gis/viz", "gis/geoip", "gis/network"]
+  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "color", "geom2d", "geom3d", "math/float", "math/stats", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "graphviz", "finance", "logic", "graph", "dot", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "math/algebra", "math/nt", "math/realinf", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot", "tensor", "tensor/io", "autograd", "nn", "nn/onnx", "nn/llm", "ml", "ml/io", "ml/relation", "ml/plot", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html", "astro", "astro/plot", "astro/relation", "bio", "bio/viz", "bio/graph", "bio/rel", "chem", "chem/draw", "gis", "gis/io", "gis/sqlite", "gis/raster", "gis/viz", "gis/geoip", "gis/network"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which

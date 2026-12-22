@@ -1,0 +1,25 @@
+(* lib/ml REPL session: :mark, :load ml, idempotent :load ml, automatic
+   MlRepl pretty-printing on opaque model types, explicit MlPretty.render,
+   private symbol invisibility, and :reload! *);
+:mark
+:load ml
+:load ml
+val {x = xIris, y = yIris, featureNames, ...} = MlDataset.loadIris ();
+val {x = xReg, y = yReg, ...} = MlDataset.makeRegression {nSamples = 20, nFeatures = 3, nInformative = 2, nTargets = 1, bias = 0.5, noise = 0.1, seed = 0w42};
+val dt = MlTree.fitDtClassifier {criterion = MlTree.Gini, config = {maxDepth = SOME 2, minSamplesSplit = 2, minSamplesLeaf = 1, minWeightFractionLeaf = 0.0, maxFeatures = MlTree.AllFeatures, minImpurityDecrease = 0.0, ccpAlpha = 0.0, seed = 0w1}} {x = xIris, y = yIris, sampleWeight = NONE};
+val gb = MlGbdt.fitClassifier {nEstimators = 3, learningRate = 0.1, maxDepth = 2, growth = MlGbdt.DepthWise, splitMethod = MlGbdt.Exact, minChildWeight = 1.0, minSamplesLeaf = 1, regLambda = 1.0, regAlpha = 0.0, minSplitGain = 0.0, subsample = 1.0, colsampleByTree = 1.0, colsampleByLevel = 1.0, categoricalFeatures = [], monotonicConstraints = NONE, interactionConstraints = NONE, earlyStoppingRounds = NONE, valFraction = 0.1, seed = 0w2} (xIris, yIris);
+val svc = MlSvm.fitSvc MlSvm.defaultSvcConfig (xIris, yIris);
+val logReg = MlLinear.fitLogistic MlLinear.defaultLogisticConfig (MlMatrix.Dense xIris, yIris);
+val km = MlCluster.fitKMeans {nClusters = 3, init = MlCluster.KMeansPlusPlus, algo = MlCluster.Elkan, nInit = 2, maxIter = 50, tol = 1.0e~4, seed = 0w3} xIris;
+val pca = MlDimReduce.fitPca {nComponents = SOME 2, svdSolver = MlDimReduce.FullSvd, whiten = false, iteratedPower = 4, seed = 0w4} xIris;
+val yPred = MlLinear.predictLogistic logReg (MlMatrix.Dense xIris);
+val rep = MlMetrics.classificationReport {yTrue = yIris, yPred = yPred};
+MlPretty.render 80 (MlPretty.docClassReport MlPretty.defaultOptions rep);
+val gbReg = MlGbdt.fitRegressor {config = {nEstimators = 3, learningRate = 0.1, maxDepth = 2, growth = MlGbdt.DepthWise, splitMethod = MlGbdt.Exact, minChildWeight = 1.0, minSamplesLeaf = 1, regLambda = 1.0, regAlpha = 0.0, minSplitGain = 0.0, subsample = 1.0, colsampleByTree = 1.0, colsampleByLevel = 1.0, categoricalFeatures = [], monotonicConstraints = NONE, interactionConstraints = NONE, earlyStoppingRounds = NONE, valFraction = 0.1, seed = 0w5}, loss = MlGbdt.SquaredError} (xReg, yReg);
+val shap = MlExplain.treeShapGbdtRegressor MlExplain.TreePathDependent gbReg (Tensor.indexSelect {axis = 0} (xReg, Vector.fromList [0, 1]));
+MlPretty.render 80 (MlPretty.docShap MlPretty.defaultOptions {names = NONE, sampleIdx = 0, explanation = shap});
+MlRepl.setPrintOptions {precision = 2, maxRows = 10, maxDepth = 2, lineWidth = 80, unicode = false};
+pca;
+MlSplit.kFold;
+:reload!
+MlDataset.loadIris;

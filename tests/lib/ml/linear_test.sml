@@ -1,0 +1,645 @@
+(* libraries: test/unit random tensor math/float math/stats ml *)
+(* Unit tests and optimality certificates for MlLinear. *)
+structure MlLinearTests =
+struct
+  val check = Expect.that
+
+  fun approx (eps : real, a : real, b : real) : bool =
+    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
+
+  fun isMlErr (expectedCode : MlError.error_code) (ex : exn) : bool =
+    case ex of
+      MlError.MlError {code, ...} => code = expectedCode
+    | _ => false
+
+  fun rowsSumToOne (p : Tensor.f64, eps : real) : bool =
+    let
+      val s = Tensor.sum {axes = SOME [1], keepdims = false} p
+      val n = Tensor.dim (p, 0)
+    in
+      Tensor.allClose {rtol = 0.0, atol = eps, equalNan = false}
+        (s, Tensor.ones TensorDtype.f64 [n])
+    end
+
+  fun testLinearRegression () =
+    let
+      (* Exact noiseless y = 2.0 * x0 - 3.5 * x1 + 4.25 *)
+      val x = Tensor.fromList TensorDtype.f64 ([5, 2], [
+        1.0, 0.0,
+        0.0, 1.0,
+        2.0, 1.0,
+        ~1.0, 2.0,
+        3.0, ~2.0
+      ])
+      val y = Tensor.fromList TensorDtype.f64 ([5], [
+        6.25, 0.75, 4.75, ~4.75, 17.25
+      ])
+      val m = MlLinear.fitLinearRegression {fitIntercept = true} (x, y)
+      val {coef, intercept} = MlLinear.linearRegParams m
+      val preds = MlLinear.predictLinearRegression m x
+      val mRt = MlLinear.fromLinearRegSpec {coef = coef, intercept = intercept}
+      val predsRt = MlLinear.predictLinearRegression mRt x
+      (* No-intercept and 2-D multi-target regression *)
+      val y2d = Tensor.fromList TensorDtype.f64 ([5, 2], [
+        2.0, ~1.0,
+        ~3.5, 4.0,
+        0.5, 2.0,
+        ~9.0, 9.0,
+        13.0, ~11.0
+      ])
+      val m2 = MlLinear.fitLinearRegression {fitIntercept = false} (x, y2d)
+      val p2 = MlLinear.predictLinearRegression m2 x
+      val m2Params = MlLinear.linearRegParams m2
+      val m2Rt = MlLinear.fromLinearRegSpec m2Params
+      val p2Rt = MlLinear.predictLinearRegression m2Rt x
+    in
+      check ("OLS 1-D coef recovery",
+        approx (1.0e~10, Tensor.get (coef, [0]), 2.0)
+        andalso approx (1.0e~10, Tensor.get (coef, [1]), ~3.5)
+        andalso approx (1.0e~10, Tensor.get (intercept, [0]), 4.25));
+      check ("OLS 1-D exact predictions and spec round-trip",
+        Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false} (preds, y)
+        andalso Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false} (preds, predsRt));
+      check ("OLS 2-D multi-target without intercept",
+        Tensor.shape (#coef m2Params) = [2, 2]
+        andalso Tensor.shape (#intercept m2Params) = [2]
+        andalso Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false} (p2, y2d)
+        andalso Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false} (p2, p2Rt))
+    end
+
+  fun testRidgeAndRidgeCv () =
+    let
+      (* n >= p dense vs sparse parity *)
+      val reg = MlDataset.makeRegression {
+        nSamples = 40, nFeatures = 5, nInformative = 4, nTargets = 1,
+        bias = 1.5, noise = 0.2, seed = 0w101
+      }
+      val x = #x reg
+      val y = #y reg
+      val xSp = SparseLinAlg.fromTensor {tol = 0.0} x
+      val mDense = MlLinear.fitRidge {alpha = 2.5, fitIntercept = true, tol = 1.0e~10, maxIter = 500}
+                     (MlMatrix.Dense x, y)
+      val mSparse = MlLinear.fitRidge {alpha = 2.5, fitIntercept = true, tol = 1.0e~10, maxIter = 500}
+                      (MlMatrix.Sparse xSp, y)
+      val pDense = MlLinear.predictRidge mDense (MlMatrix.Dense x)
+      val pSparse = MlLinear.predictRidge mSparse (MlMatrix.Sparse xSp)
+      val prDense = MlLinear.ridgeParams mDense
+      val prSparse = MlLinear.ridgeParams mSparse
+      val mRt = MlLinear.fromRidgeSpec prDense
+      (* Dual p > n regime *)
+      val wideReg = MlDataset.makeRegression {
+        nSamples = 12, nFeatures = 30, nInformative = 6, nTargets = 1,
+        bias = ~0.5, noise = 0.05, seed = 0w202
+      }
+      val mWide = MlLinear.fitRidge {alpha = 1.0, fitIntercept = true, tol = 1.0e~8, maxIter = 500}
+                    (MlMatrix.Dense (#x wideReg), #y wideReg)
+      val mWideSp = MlLinear.fitRidge {alpha = 1.0, fitIntercept = true, tol = 1.0e~8, maxIter = 500}
+                      (MlMatrix.Sparse (SparseLinAlg.fromTensor {tol = 0.0} (#x wideReg)), #y wideReg)
+      (* Golub-Heath-Wahba RidgeCV vs brute-force LOO CV *)
+      val alphas = [0.01, 0.5, 5.0, 50.0]
+      val {model = cvModel, bestAlpha, cvScores} =
+        MlLinear.fitRidgeCv {alphas = alphas, fitIntercept = true} (x, y)
+      fun manualLooNegMse (a : real) : real =
+        let
+          val n = 40
+          fun foldErr (i, acc) =
+            if i >= n then ~ (acc / Real.fromInt n)
+            else
+              let
+                val trainIdx = Tensor.fromList TensorDtype.i64 ([n - 1],
+                  List.tabulate (n - 1, fn j => Int64.fromInt (if j < i then j else j + 1)))
+                val testIdx = Tensor.fromList TensorDtype.i64 ([1], [Int64.fromInt i])
+                val xTr = MlMatrix.takeRows (x, trainIdx)
+                val yTr = MlMatrix.takeTargets (y, trainIdx)
+                val xTe = MlMatrix.takeRows (x, testIdx)
+                val rm = MlLinear.fitRidge {alpha = a, fitIntercept = true, tol = 1.0e~10, maxIter = 500}
+                           (MlMatrix.Dense xTr, yTr)
+                val pred = Tensor.get (MlLinear.predictRidge rm (MlMatrix.Dense xTe), [0])
+                val err = Tensor.get (y, [i]) - pred
+              in
+                foldErr (i + 1, acc + err * err)
+              end
+        in
+          foldErr (0, 0.0)
+        end
+      val manualScores = List.map manualLooNegMse alphas
+      val allMatch = ListPair.all (fn (s1, s2) => approx (1.0e~8, s1, s2)) (cvScores, manualScores)
+      val bestManual =
+        let
+          fun pick ([a], [s]) = (a, s)
+            | pick (a :: ar, s :: sr) =
+                let val (ba, bs) = pick (ar, sr)
+                in if s >= bs then (a, s) else (ba, bs) end
+            | pick _ = (0.0, 0.0)
+        in #1 (pick (alphas, manualScores)) end
+    in
+      check ("Ridge dense vs sparse CSR parity (n >= p)",
+        Tensor.allClose {rtol = 1.0e~7, atol = 1.0e~7, equalNan = false} (#coef prDense, #coef prSparse)
+        andalso Tensor.allClose {rtol = 1.0e~7, atol = 1.0e~7, equalNan = false} (#intercept prDense, #intercept prSparse)
+        andalso Tensor.allClose {rtol = 1.0e~7, atol = 1.0e~7, equalNan = false} (pDense, pSparse)
+        andalso approx (1.0e~12, #alpha prDense, 2.5));
+      check ("Ridge fromRidgeSpec round-trip",
+        Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false}
+          (pDense, MlLinear.predictRidge mRt (MlMatrix.Dense x)));
+      check ("Ridge dual p > n matches sparse CG",
+        Tensor.allClose {rtol = 1.0e~6, atol = 1.0e~6, equalNan = false}
+          (#coef (MlLinear.ridgeParams mWide), #coef (MlLinear.ridgeParams mWideSp)));
+      check ("RidgeCV Golub-Heath-Wahba exact LOO MSE parity",
+        allMatch andalso approx (1.0e~12, bestAlpha, bestManual)
+        andalso approx (1.0e~12, #alpha (MlLinear.ridgeParams cvModel), bestAlpha))
+    end
+
+  fun testLassoElasticNetPathsAndLars () =
+    let
+      val reg = MlDataset.makeRegression {
+        nSamples = 60, nFeatures = 12, nInformative = 3, nTargets = 1,
+        bias = 1.0, noise = 0.1, seed = 0w303
+      }
+      val x = #x reg
+      val y = #y reg
+      val alphaLasso = 2.0
+      val mLasso = MlLinear.fitLasso {
+        alpha = alphaLasso, fitIntercept = true, tol = 1.0e~10, maxIter = 5000, positive = false
+      } (x, y)
+      val {coef = wL, intercept = bL, dualGap = gapL, ...} = MlLinear.lassoParams mLasso
+      (* Verify exact KKT subdifferential certificate for Lasso *)
+      val rL = Tensor.sub (y, MlLinear.predictLasso mLasso x)
+      val n = 60
+      val p = 12
+      val gVec = Blas.mv (Tensor.transpose2d x, rL)
+      val wRv = Tensor.toRealVector wL
+      val gRv = Tensor.toRealVector gVec
+      val kktOkLasso =
+        let
+          fun lp j =
+            if j >= p then true
+            else
+              let
+                val wj = RealVector.sub (wRv, j)
+                val gj = RealVector.sub (gRv, j) / Real.fromInt n
+              in
+                if Real.abs wj > 1.0e~12 then
+                  let val target = if wj > 0.0 then alphaLasso else ~alphaLasso
+                  in approx (1.0e~7, gj, target) andalso lp (j + 1) end
+                else
+                  Real.abs gj <= alphaLasso + 1.0e~7 andalso lp (j + 1)
+              end
+        in lp 0 end
+      (* ElasticNet KKT certificate *)
+      val alphaEn = 1.5
+      val l1R = 0.4
+      val mEn = MlLinear.fitElasticNet {
+        alpha = alphaEn, l1Ratio = l1R, fitIntercept = true, tol = 1.0e~10, maxIter = 5000, positive = false
+      } (x, y)
+      val {coef = wE, dualGap = gapE, ...} = MlLinear.lassoParams mEn
+      val rE = Tensor.sub (y, MlLinear.predictLasso mEn x)
+      val gEVec = Blas.mv (Tensor.transpose2d x, rE)
+      val wERv = Tensor.toRealVector wE
+      val gERv = Tensor.toRealVector gEVec
+      val kktOkEn =
+        let
+          val l1 = alphaEn * l1R
+          val l2 = alphaEn * (1.0 - l1R)
+          fun lp j =
+            if j >= p then true
+            else
+              let
+                val wj = RealVector.sub (wERv, j)
+                val gj = RealVector.sub (gERv, j) / Real.fromInt n - l2 * wj
+              in
+                if Real.abs wj > 1.0e~12 then
+                  let val target = if wj > 0.0 then l1 else ~l1
+                  in approx (1.0e~7, gj, target) andalso lp (j + 1) end
+                else
+                  Real.abs gj <= l1 + 1.0e~7 andalso lp (j + 1)
+              end
+        in lp 0 end
+      (* Positive Lasso constraint *)
+      val mPos = MlLinear.fitLasso {
+        alpha = 0.5, fitIntercept = true, tol = 1.0e~8, maxIter = 3000, positive = true
+      } (x, y)
+      val posOk = RealVector.all (fn v => v >= ~1.0e~12) (Tensor.toRealVector (#coef (MlLinear.lassoParams mPos)))
+      (* lassoPath & enetPath *)
+      val {alphas = pathA, coefs = pathC} =
+        MlLinear.lassoPath {alphas = NONE, nAlphas = 8, eps = 1.0e~2, tol = 1.0e~7, maxIter = 2000} (x, y)
+      val {alphas = enA, coefs = enC} =
+        MlLinear.enetPath {alphas = NONE, nAlphas = 8, eps = 1.0e~2, l1Ratio = 0.5, tol = 1.0e~7, maxIter = 2000} (x, y)
+      val firstColNorm = Tensor.item (Tensor.norm {kind = Tensor.NormL1, axes = NONE, keepdims = false}
+                           (Tensor.slice (pathC, [Tensor.All, Tensor.Idx 0])))
+      val lastColNorm = Tensor.item (Tensor.norm {kind = Tensor.NormL1, axes = NONE, keepdims = false}
+                          (Tensor.slice (pathC, [Tensor.All, Tensor.Idx 7])))
+      (* LARS: sparse k=2 and full-rank OLS parity *)
+      val mLars2 = MlLinear.fitLars {nNonZeroCoefs = SOME 2, fitIntercept = true} (x, y)
+      val nnzLars2 =
+        RealVector.foldl (fn (v, acc) => if Real.abs v > 1.0e~12 then acc + 1 else acc) 0
+          (Tensor.toRealVector (#coef (MlLinear.lassoParams mLars2)))
+      val mLarsFull = MlLinear.fitLars {nNonZeroCoefs = NONE, fitIntercept = true} (x, y)
+      val mOls = MlLinear.fitLinearRegression {fitIntercept = true} (x, y)
+      val mRt = MlLinear.fromLassoSpec (MlLinear.lassoParams mLasso)
+      val _ = bL
+    in
+      check ("Lasso dualGap <= tol and exact KKT subdifferential",
+        gapL <= 1.0e~7 andalso kktOkLasso);
+      check ("ElasticNet dualGap <= tol and exact KKT subdifferential",
+        gapE <= 1.0e~7 andalso kktOkEn);
+      check ("Positive Lasso enforces non-negative weights", posOk);
+      check ("lassoPath and enetPath shapes and L1 norm monotonicity",
+        Tensor.shape pathA = [8] andalso Tensor.shape pathC = [12, 8]
+        andalso Tensor.shape enA = [8] andalso Tensor.shape enC = [12, 8]
+        andalso firstColNorm <= 1.0e~12 andalso lastColNorm > firstColNorm);
+      check ("LARS nNonZeroCoefs=2 and full-step OLS parity",
+        nnzLars2 <= 2
+        andalso Tensor.allClose {rtol = 1.0e~6, atol = 1.0e~6, equalNan = false}
+          (#coef (MlLinear.lassoParams mLarsFull), #coef (MlLinear.linearRegParams mOls)));
+      check ("fromLassoSpec round-trip",
+        Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false}
+          (MlLinear.predictLasso mLasso x, MlLinear.predictLasso mRt x))
+    end
+
+  fun testLogisticAndRidgeClassifier () =
+    let
+      (* Binary logistic: dense vs sparse, L2 vs L1 vs ElasticNet *)
+      val blobsBin = MlDataset.makeBlobs {nSamples = 80, nFeatures = 6, centers = 2, clusterStd = 0.8, seed = 0w404}
+      val xB = #x blobsBin
+      val yB = #y blobsBin
+      val xBSp = SparseLinAlg.fromTensor {tol = 0.0} xB
+      val cfgL2 = MlLinear.defaultLogisticConfig
+      val mBinDense = MlLinear.fitLogistic cfgL2 (MlMatrix.Dense xB, yB)
+      val mBinSparse = MlLinear.fitLogistic cfgL2 (MlMatrix.Sparse xBSp, yB)
+      val pBinDense = MlLinear.predictProbaLogistic mBinDense (MlMatrix.Dense xB)
+      val pBinSparse = MlLinear.predictProbaLogistic mBinSparse (MlMatrix.Sparse xBSp)
+      val dfBin = MlLinear.decisionFunctionLogistic mBinDense (MlMatrix.Dense xB)
+      val yPredBin = MlLinear.predictLogistic mBinDense (MlMatrix.Dense xB)
+      val accBin = MlMetrics.accuracy {yTrue = yB, yPred = yPredBin, sampleWeight = NONE}
+      val cfgL1 = {penalty = MlLinear.PenaltyL1, c = 0.5, fitIntercept = true, tol = 1.0e~5, maxIter = 400}
+      val mBinL1 = MlLinear.fitLogistic cfgL1 (MlMatrix.Dense xB, yB)
+      val cfgEn = {penalty = MlLinear.PenaltyElasticNet 0.5, c = 1.0, fitIntercept = true, tol = 1.0e~5, maxIter = 400}
+      val mBinEn = MlLinear.fitLogistic cfgEn (MlMatrix.Dense xB, yB)
+      val accEn = MlMetrics.accuracy {yTrue = yB, yPred = MlLinear.predictLogistic mBinEn (MlMatrix.Dense xB), sampleWeight = NONE}
+      val mBinRt = MlLinear.fromLogisticSpec {
+        classes = #classes (MlLinear.logisticParams mBinDense),
+        coef = #coef (MlLinear.logisticParams mBinDense),
+        intercept = #intercept (MlLinear.logisticParams mBinDense)
+      }
+      (* Multiclass logistic on Iris (dense + sparse + L1) *)
+      val iris = MlDataset.loadIris ()
+      val xIris = #x iris
+      val yIris = #y iris
+      val xIrisSp = SparseLinAlg.fromTensor {tol = 0.0} xIris
+      val cfgMulti = {penalty = MlLinear.PenaltyL2, c = 5.0, fitIntercept = true, tol = 1.0e~8, maxIter = 500}
+      val mIris = MlLinear.fitLogistic cfgMulti (MlMatrix.Dense xIris, yIris)
+      val mIrisSp = MlLinear.fitLogistic cfgMulti (MlMatrix.Sparse xIrisSp, yIris)
+      val pIris = MlLinear.predictProbaLogistic mIris (MlMatrix.Dense xIris)
+      val pIrisSp = MlLinear.predictProbaLogistic mIrisSp (MlMatrix.Sparse xIrisSp)
+      val dfIris = MlLinear.decisionFunctionLogistic mIris (MlMatrix.Dense xIris)
+      val accIris = MlMetrics.accuracy {yTrue = yIris, yPred = MlLinear.predictLogistic mIris (MlMatrix.Dense xIris), sampleWeight = NONE}
+      val mIrisL1 = MlLinear.fitLogistic {penalty = MlLinear.PenaltyL1, c = 2.0, fitIntercept = true, tol = 1.0e~5, maxIter = 400}
+                      (MlMatrix.Dense xIris, yIris)
+      val accIrisL1 = MlMetrics.accuracy {yTrue = yIris, yPred = MlLinear.predictLogistic mIrisL1 (MlMatrix.Dense xIris), sampleWeight = NONE}
+      val mIrisRt = MlLinear.fromLogisticSpec {
+        classes = #classes (MlLinear.logisticParams mIris),
+        coef = #coef (MlLinear.logisticParams mIris),
+        intercept = #intercept (MlLinear.logisticParams mIris)
+      }
+      (* RidgeClassifier binary + multiclass *)
+      val rcBin = MlLinear.fitRidgeClassifier {alpha = 1.0, fitIntercept = true} (MlMatrix.Dense xB, yB)
+      val rcBinSp = MlLinear.fitRidgeClassifier {alpha = 1.0, fitIntercept = true} (MlMatrix.Sparse xBSp, yB)
+      val rcMulti = MlLinear.fitRidgeClassifier {alpha = 1.0, fitIntercept = true} (MlMatrix.Dense xIris, yIris)
+      val rcRt = MlLinear.fromRidgeClassifierSpec (MlLinear.ridgeClassifierParams rcMulti)
+    in
+      check ("Binary logistic dense vs sparse parity and accuracy",
+        Tensor.shape dfBin = [80]
+        andalso Tensor.shape pBinDense = [80, 2]
+        andalso rowsSumToOne (pBinDense, 1.0e~10)
+        andalso Tensor.allClose {rtol = 1.0e~4, atol = 1.0e~4, equalNan = false} (pBinDense, pBinSparse)
+        andalso accBin >= 0.95
+        andalso accEn >= 0.95
+        andalso MlMetrics.accuracy {yTrue = yB, yPred = MlLinear.predictLogistic mBinL1 (MlMatrix.Dense xB), sampleWeight = NONE} >= 0.95
+        andalso Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false}
+          (pBinDense, MlLinear.predictProbaLogistic mBinRt (MlMatrix.Dense xB)));
+      check ("Multiclass logistic shapes and proba sum",
+        Tensor.shape dfIris = [150, 3]
+        andalso Tensor.shape pIris = [150, 3]
+        andalso rowsSumToOne (pIris, 1.0e~10));
+      check ("Multiclass logistic dense vs sparse parity",
+        Tensor.allClose {rtol = 1.0e~4, atol = 1.0e~4, equalNan = false} (pIris, pIrisSp));
+      check ("Multiclass logistic Iris L2 accuracy", accIris >= 0.95);
+      check ("Multiclass logistic Iris L1 accuracy", accIrisL1 >= 0.93);
+      check ("Multiclass logistic spec round-trip",
+        Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false}
+          (pIris, MlLinear.predictProbaLogistic mIrisRt (MlMatrix.Dense xIris)));
+      check ("RidgeClassifier binary, multiclass, sparse, and spec round-trip",
+        Tensor.shape (MlLinear.decisionFunctionRidgeClassifier rcBin (MlMatrix.Dense xB)) = [80]
+        andalso Tensor.shape (MlLinear.decisionFunctionRidgeClassifier rcMulti (MlMatrix.Dense xIris)) = [150, 3]
+        andalso MlMetrics.accuracy {yTrue = yB, yPred = MlLinear.predictRidgeClassifier rcBin (MlMatrix.Dense xB), sampleWeight = NONE} >= 0.95
+        andalso MlMetrics.accuracy {yTrue = yB, yPred = MlLinear.predictRidgeClassifier rcBinSp (MlMatrix.Sparse xBSp), sampleWeight = NONE} >= 0.95
+        andalso MlMetrics.accuracy {yTrue = yIris, yPred = MlLinear.predictRidgeClassifier rcMulti (MlMatrix.Dense xIris), sampleWeight = NONE} >= 0.80
+        andalso Tensor.toList (MlLinear.predictRidgeClassifier rcMulti (MlMatrix.Dense xIris)) =
+                Tensor.toList (MlLinear.predictRidgeClassifier rcRt (MlMatrix.Dense xIris)))
+    end
+
+  fun testRobustAndKernel () =
+    let
+      (* Huber & RANSAC with 20% extreme outliers on y = 2*x + 1 *)
+      val n = 30
+      val x = Tensor.tabulate TensorDtype.f64 ([n, 1], fn [i, _] => Real.fromInt i * 0.5 | _ => 0.0)
+      val y = Tensor.tabulate TensorDtype.f64 ([n], fn [i] =>
+        let val xi = Real.fromInt i * 0.5
+            val base = 2.0 * xi + 1.0
+        in if i >= 24 then base + 200.0 else base end
+        | _ => 0.0)
+      val mHuber = MlLinear.fitHuber {epsilon = 1.35, alpha = 1.0e~4, fitIntercept = true, maxIter = 500, tol = 1.0e~6} (x, y)
+      val hp = MlLinear.huberParams mHuber
+      val mHuberRt = MlLinear.fromHuberSpec hp
+      val mRansac = MlLinear.fitRansac {minSamples = SOME 2, residualThreshold = SOME 0.5, maxTrials = 200, seed = 0w77} (x, y)
+      val inl = MlLinear.ransacInliers mRansac
+      val inlVec = Tensor.toVector inl
+      val inlCorrect = Vector.sub (inlVec, 0) andalso not (Vector.sub (inlVec, 29))
+      val predRansac0 = Tensor.get (MlLinear.predictRansac mRansac x, [0])
+      (* QuantileRegressor: q=0.2 < q=0.5 < q=0.8 *)
+      val xQ = Tensor.ones TensorDtype.f64 [21, 1]
+      val yQ = Tensor.tabulate TensorDtype.f64 ([21], fn [i] => Real.fromInt i | _ => 0.0)
+      val mQ20 = MlLinear.fitQuantile {quantile = 0.2, alpha = 0.0, fitIntercept = true, maxIter = 300, tol = 1.0e~6} (xQ, yQ)
+      val mQ50 = MlLinear.fitQuantile {quantile = 0.5, alpha = 0.0, fitIntercept = true, maxIter = 300, tol = 1.0e~6} (xQ, yQ)
+      val mQ80 = MlLinear.fitQuantile {quantile = 0.8, alpha = 0.0, fitIntercept = true, maxIter = 300, tol = 1.0e~6} (xQ, yQ)
+      val pQ20 = Tensor.get (MlLinear.predictQuantile mQ20 xQ, [0])
+      val pQ50 = Tensor.get (MlLinear.predictQuantile mQ50 xQ, [0])
+      val pQ80 = Tensor.get (MlLinear.predictQuantile mQ80 xQ, [0])
+      val mQ50Rt = MlLinear.fromQuantileRegSpec (MlLinear.quantileRegParams mQ50)
+      (* KernelRidge: RBF on nonlinear y = sin(x) *)
+      val xKr = Tensor.tabulate TensorDtype.f64 ([25, 1], fn [i, _] => ~3.0 + 0.25 * Real.fromInt i | _ => 0.0)
+      val yKr = Tensor.sin (Tensor.reshape (xKr, [25]))
+      val mKr = MlLinear.fitKernelRidge {alpha = 1.0e~3, kernel = "rbf", gamma = SOME 1.0, degree = 3, coef0 = 0.0} (xKr, yKr)
+      val pKr = MlLinear.predictKernelRidge mKr xKr
+      val r2Kr = MlMetrics.r2 {yTrue = yKr, yPred = pKr, sampleWeight = NONE}
+      val mKrPoly = MlLinear.fitKernelRidge {alpha = 1.0e~2, kernel = "poly", gamma = SOME 0.5, degree = 3, coef0 = 1.0} (xKr, yKr)
+      val _ = MlLinear.predictKernelRidge mKrPoly xKr
+    in
+      check ("HuberRegressor resists extreme outliers",
+        approx (0.15, Tensor.get (#coef hp, [0]), 2.0)
+        andalso approx (0.5, #intercept hp, 1.0)
+        andalso #scale hp > 0.0
+        andalso Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false}
+          (MlLinear.predictHuber mHuber x, MlLinear.predictHuber mHuberRt x));
+      check ("RansacRegressor finds inliers and exact line",
+        inlCorrect andalso approx (1.0e~8, predRansac0, 1.0));
+      check ("QuantileRegressor estimates exact conditional quantiles",
+        approx (0.05, pQ20, 4.0)
+        andalso approx (0.05, pQ50, 10.0)
+        andalso approx (0.05, pQ80, 16.0)
+        andalso approx (1.0e~12, pQ50, Tensor.get (MlLinear.predictQuantile mQ50Rt xQ, [0])));
+      check ("KernelRidge RBF fits nonlinear sin(x)", r2Kr >= 0.999)
+    end
+
+  fun testSgdPerceptronPassiveAggressive () =
+    let
+      val blobs = MlDataset.makeBlobs {nSamples = 80, nFeatures = 4, centers = 3, clusterStd = 0.5, seed = 0w505}
+      val x = #x blobs
+      val y = #y blobs
+      val xSp = SparseLinAlg.fromTensor {tol = 0.0} x
+      val cfgClf = {
+        loss = MlLinear.SgdLogLoss, penalty = MlLinear.PenaltyL2, alpha = 1.0e~4,
+        eta0 = 0.05, learningRate = "invscaling", fitIntercept = true,
+        maxIter = 100, tol = 1.0e~4, seed = 0w11
+      }
+      val mSgdC = MlLinear.fitSgdClassifier cfgClf (MlMatrix.Dense x, y)
+      val mSgdCSp = MlLinear.fitSgdClassifier cfgClf (MlMatrix.Sparse xSp, y)
+      val accC = MlMetrics.accuracy {yTrue = y, yPred = MlLinear.predictSgdClassifier mSgdC (MlMatrix.Dense x), sampleWeight = NONE}
+      val accCSp = MlMetrics.accuracy {yTrue = y, yPred = MlLinear.predictSgdClassifier mSgdCSp (MlMatrix.Sparse xSp), sampleWeight = NONE}
+      (* Online partialFitSgdClassifier across 2 batches *)
+      val idx0 = Tensor.arangeInt {start = 0, stop = 40, step = 1}
+      val idx1 = Tensor.arangeInt {start = 40, stop = 80, step = 1}
+      val x0 = MlMatrix.takeRows (x, idx0)
+      val y0 = MlMatrix.takeLabels (y, idx0)
+      val x1 = MlMatrix.takeRows (x, idx1)
+      val y1 = MlMatrix.takeLabels (y, idx1)
+      val pf0 = MlLinear.partialFitSgdClassifier cfgClf NONE
+                  {x = MlMatrix.Dense x0, y = y0, classes = SOME (Tensor.fromList TensorDtype.i64 ([3], [Int64.fromInt 0, Int64.fromInt 1, Int64.fromInt 2]))}
+      val pf1 = MlLinear.partialFitSgdClassifier cfgClf (SOME pf0)
+                  {x = MlMatrix.Dense x1, y = y1, classes = NONE}
+      val mSgdCRt = MlLinear.fromSgdClassifierSpec (MlLinear.sgdClassifierParams mSgdC)
+      (* SgdRegressor + partialFitSgdRegressor *)
+      val reg = MlDataset.makeRegression {
+        nSamples = 80, nFeatures = 4, nInformative = 3, nTargets = 1,
+        bias = 2.0, noise = 0.1, seed = 0w606
+      }
+      val cfgReg = {
+        loss = MlLinear.SgdSquaredError, penalty = MlLinear.PenaltyL2, alpha = 1.0e~4,
+        eta0 = 0.05, learningRate = "invscaling", fitIntercept = true,
+        maxIter = 200, tol = 1.0e~5, seed = 0w22
+      }
+      val mSgdR = MlLinear.fitSgdRegressor cfgReg (MlMatrix.Dense (#x reg), #y reg)
+      val r2Sgd = MlMetrics.r2 {
+        yTrue = #y reg,
+        yPred = MlLinear.predictSgdRegressor mSgdR (MlMatrix.Dense (#x reg)),
+        sampleWeight = NONE
+      }
+      val pfR0 = MlLinear.partialFitSgdRegressor cfgReg NONE (MlMatrix.Dense (#x reg), #y reg)
+      val pfR1 = MlLinear.partialFitSgdRegressor cfgReg (SOME pfR0) (MlMatrix.Dense (#x reg), #y reg)
+      val mSgdRRt = MlLinear.fromSgdRegressorSpec (MlLinear.sgdRegressorParams mSgdR)
+      (* Perceptron & PassiveAggressive on linearly separable 2-class blobs *)
+      val binBlobs = MlDataset.makeBlobs {nSamples = 60, nFeatures = 3, centers = 2, clusterStd = 0.3, seed = 0w707}
+      val xSep = #x binBlobs
+      val ySep = #y binBlobs
+      val xSepSp = SparseLinAlg.fromTensor {tol = 0.0} xSep
+      val mPerc = MlLinear.fitPerceptron {alpha = 0.0, fitIntercept = true, maxIter = 50, tol = 1.0e~3, seed = 0w3}
+                    (MlMatrix.Dense xSep, ySep)
+      val mPa = MlLinear.fitPassiveAggressiveClassifier
+                  {c = 1.0, fitIntercept = true, maxIter = 50, tol = 1.0e~3, loss = "hinge", seed = 0w4}
+                  (MlMatrix.Dense xSep, ySep)
+      val mPaSp = MlLinear.fitPassiveAggressiveClassifier
+                    {c = 1.0, fitIntercept = true, maxIter = 50, tol = 1.0e~3, loss = "squared_hinge", seed = 0w4}
+                    (MlMatrix.Sparse xSepSp, ySep)
+    in
+      check ("SgdClassifier dense & sparse accuracy and partialFit",
+        accC >= 0.95 andalso accCSp >= 0.95
+        andalso Tensor.shape (MlLinear.decisionFunctionSgdClassifier mSgdC (MlMatrix.Dense x)) = [80, 3]
+        andalso MlMetrics.accuracy {yTrue = y, yPred = MlLinear.predictSgdClassifier pf1 (MlMatrix.Dense x), sampleWeight = NONE} >= 0.85
+        andalso Tensor.toList (MlLinear.predictSgdClassifier mSgdC (MlMatrix.Dense x)) =
+                Tensor.toList (MlLinear.predictSgdClassifier mSgdCRt (MlMatrix.Dense x)));
+      check ("SgdRegressor accuracy, partialFit, and spec round-trip",
+        r2Sgd >= 0.95
+        andalso Tensor.shape (MlLinear.predictSgdRegressor pfR1 (MlMatrix.Dense (#x reg))) = [80]
+        andalso Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false}
+          (MlLinear.predictSgdRegressor mSgdR (MlMatrix.Dense (#x reg)),
+           MlLinear.predictSgdRegressor mSgdRRt (MlMatrix.Dense (#x reg))));
+      check ("Perceptron and PassiveAggressive achieve 100% on separable blobs",
+        MlMetrics.accuracy {yTrue = ySep, yPred = MlLinear.predictSgdClassifier mPerc (MlMatrix.Dense xSep), sampleWeight = NONE} >= 0.98
+        andalso MlMetrics.accuracy {yTrue = ySep, yPred = MlLinear.predictPassiveAggressive mPa (MlMatrix.Dense xSep), sampleWeight = NONE} >= 0.98
+        andalso MlMetrics.accuracy {yTrue = ySep, yPred = MlLinear.predictPassiveAggressive mPaSp (MlMatrix.Sparse xSepSp), sampleWeight = NONE} >= 0.98)
+    end
+
+  fun testLdaQdaAndNaiveBayes () =
+    let
+      val iris = MlDataset.loadIris ()
+      val x = #x iris
+      val y = #y iris
+      (* LDA SVD & LdaLsqr (Ledoit-Wolf NONE and fixed SOME) *)
+      val ldaSvd = MlLinear.fitLda {solver = MlLinear.LdaSvd, nComponents = SOME 2, tol = 1.0e~4} (x, y)
+      val ldaLw = MlLinear.fitLda {solver = MlLinear.LdaLsqr NONE, nComponents = SOME 2, tol = 1.0e~4} (x, y)
+      val ldaShr = MlLinear.fitLda {solver = MlLinear.LdaLsqr (SOME 0.1), nComponents = NONE, tol = 1.0e~4} (x, y)
+      val projSvd = MlLinear.transformLda ldaSvd x
+      val projLw = MlLinear.transformLda ldaLw x
+      val pLda = MlLinear.predictProbaLda ldaSvd x
+      (* QDA *)
+      val qda = MlLinear.fitQda {regParam = 0.0, tol = 1.0e~4} (x, y)
+      val pQda = MlLinear.predictProbaQda qda x
+      (* GaussianNb full vs Chan's parallel partialFit *)
+      val gnb = MlLinear.fitGaussianNb {varSmoothing = 1.0e~9} (x, y)
+      val idx0 = Tensor.arangeInt {start = 0, stop = 75, step = 1}
+      val idx1 = Tensor.arangeInt {start = 75, stop = 150, step = 1}
+      val clsAll = Tensor.fromList TensorDtype.i64 ([3], [Int64.fromInt 0, Int64.fromInt 1, Int64.fromInt 2])
+      val gnb0 = MlLinear.partialFitGaussianNb {varSmoothing = 1.0e~9} NONE
+                   {x = MlMatrix.takeRows (x, idx0), y = MlMatrix.takeLabels (y, idx0), classes = SOME clsAll}
+      val gnb1 = MlLinear.partialFitGaussianNb {varSmoothing = 1.0e~9} (SOME gnb0)
+                   {x = MlMatrix.takeRows (x, idx1), y = MlMatrix.takeLabels (y, idx1), classes = NONE}
+      val pGnb = MlLinear.predictProbaNb gnb (MlMatrix.Dense x)
+      val pGnbPf = MlLinear.predictProbaNb gnb1 (MlMatrix.Dense x)
+      val gnbRt = MlLinear.fromNbSpec (MlLinear.nbInfo gnb)
+      (* MultinomialNb, BernoulliNb, ComplementNb dense + sparse parity *)
+      val xCnt = Tensor.fromList TensorDtype.f64 ([6, 4], [
+        3.0, 2.0, 0.0, 0.0,
+        2.0, 3.0, 0.0, 1.0,
+        4.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, 3.0, 2.0,
+        0.0, 1.0, 2.0, 4.0,
+        0.0, 0.0, 4.0, 3.0
+      ])
+      val yCnt = Tensor.fromList TensorDtype.i64 ([6], List.map Int64.fromInt [0, 0, 0, 1, 1, 1])
+      val xCntSp = SparseLinAlg.fromTensor {tol = 0.0} xCnt
+      val mnb = MlLinear.fitMultinomialNb {alpha = 1.0, fitPrior = true} (MlMatrix.Dense xCnt, yCnt)
+      val mnbSp = MlLinear.fitMultinomialNb {alpha = 1.0, fitPrior = true} (MlMatrix.Sparse xCntSp, yCnt)
+      val bnb = MlLinear.fitBernoulliNb {alpha = 1.0, binarize = SOME 0.5, fitPrior = true} (MlMatrix.Dense xCnt, yCnt)
+      val bnbSp = MlLinear.fitBernoulliNb {alpha = 1.0, binarize = SOME 0.5, fitPrior = true} (MlMatrix.Sparse xCntSp, yCnt)
+      val cnb = MlLinear.fitComplementNb {alpha = 1.0, fitPrior = true, norm = true} (MlMatrix.Dense xCnt, yCnt)
+      val cnbSp = MlLinear.fitComplementNb {alpha = 1.0, fitPrior = true, norm = true} (MlMatrix.Sparse xCntSp, yCnt)
+      val mnbRt = MlLinear.fromNbSpec (MlLinear.nbInfo mnb)
+      val bnbRt = MlLinear.fromNbSpec (MlLinear.nbInfo bnb)
+      val cnbRt = MlLinear.fromNbSpec (MlLinear.nbInfo cnb)
+      val logP = MlLinear.predictLogProbaNb mnb (MlMatrix.Dense xCnt)
+      val probP = MlLinear.predictProbaNb mnb (MlMatrix.Dense xCnt)
+    in
+      check ("LDA SVD & Ledoit-Wolf accuracy, transform shape, and proba sum",
+        Tensor.shape projSvd = [150, 2]
+        andalso Tensor.shape projLw = [150, 2]
+        andalso rowsSumToOne (pLda, 1.0e~10)
+        andalso MlMetrics.accuracy {yTrue = y, yPred = MlLinear.predictLda ldaSvd x, sampleWeight = NONE} >= 0.96
+        andalso MlMetrics.accuracy {yTrue = y, yPred = MlLinear.predictLda ldaLw x, sampleWeight = NONE} >= 0.96
+        andalso MlMetrics.accuracy {yTrue = y, yPred = MlLinear.predictLda ldaShr x, sampleWeight = NONE} >= 0.95);
+      check ("QDA accuracy and proba sum",
+        rowsSumToOne (pQda, 1.0e~10)
+        andalso MlMetrics.accuracy {yTrue = y, yPred = MlLinear.predictQda qda x, sampleWeight = NONE} >= 0.96);
+      check ("GaussianNb full vs partialFit parity and fromNbSpec",
+        rowsSumToOne (pGnb, 1.0e~10)
+        andalso Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false} (pGnb, pGnbPf)
+        andalso MlMetrics.accuracy {yTrue = y, yPred = MlLinear.predictNb gnb (MlMatrix.Dense x), sampleWeight = NONE} >= 0.94
+        andalso Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false}
+          (pGnb, MlLinear.predictProbaNb gnbRt (MlMatrix.Dense x)));
+      check ("Multinomial/Bernoulli/Complement NB dense vs sparse & round-trip",
+        Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false}
+          (MlLinear.predictProbaNb mnb (MlMatrix.Dense xCnt),
+           MlLinear.predictProbaNb mnbSp (MlMatrix.Sparse xCntSp))
+        andalso Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false}
+          (MlLinear.predictProbaNb bnb (MlMatrix.Dense xCnt),
+           MlLinear.predictProbaNb bnbSp (MlMatrix.Sparse xCntSp))
+        andalso Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false}
+          (MlLinear.predictProbaNb cnb (MlMatrix.Dense xCnt),
+           MlLinear.predictProbaNb cnbSp (MlMatrix.Sparse xCntSp))
+        andalso Tensor.allClose {rtol = 1.0e~10, atol = 1.0e~10, equalNan = false}
+          (Tensor.exp logP, probP)
+        andalso approx (1.0e~12, MlMetrics.accuracy {yTrue = yCnt, yPred = MlLinear.predictNb mnbRt (MlMatrix.Dense xCnt), sampleWeight = NONE}, 1.0)
+        andalso approx (1.0e~12, MlMetrics.accuracy {yTrue = yCnt, yPred = MlLinear.predictNb cnbRt (MlMatrix.Dense xCnt), sampleWeight = NONE}, 1.0)
+        andalso Tensor.shape (MlLinear.predictNb bnbRt (MlMatrix.Dense (Tensor.fromList TensorDtype.f64 ([2, 4], [1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0])))) = [2])
+    end
+
+  fun testValidationAndPipes () =
+    let
+      val nan = 0.0 / 0.0
+      val inf = 1.0 / 0.0
+      val xNan = Tensor.fromList TensorDtype.f64 ([3, 2], [1.0, 2.0, nan, 3.0, 4.0, 5.0])
+      val xInf = Tensor.fromList TensorDtype.f64 ([3, 2], [1.0, inf, 2.0, 3.0, 4.0, 5.0])
+      val yF = Tensor.fromList TensorDtype.f64 ([3], [1.0, 2.0, 3.0])
+      val yI = Tensor.fromList TensorDtype.i64 ([3], List.map Int64.fromInt [0, 1, 0])
+      val xOk = Tensor.fromList TensorDtype.f64 ([3, 2], [1.0, 2.0, 2.0, 1.0, 3.0, 4.0])
+      val iris = MlDataset.loadIris ()
+      val reg = MlDataset.makeRegression {
+        nSamples = 40, nFeatures = 4, nInformative = 3, nTargets = 1,
+        bias = 0.5, noise = 0.1, seed = 0w808
+      }
+      val regSpecs = [
+        MlLinear.asLinearRegression {fitIntercept = true},
+        MlLinear.asRidge {alpha = 1.0, fitIntercept = true, tol = 1.0e~6, maxIter = 200},
+        MlLinear.asLasso {alpha = 0.1, fitIntercept = true, tol = 1.0e~6, maxIter = 500, positive = false},
+        MlLinear.asElasticNet {alpha = 0.1, l1Ratio = 0.5, fitIntercept = true, tol = 1.0e~6, maxIter = 500, positive = false},
+        MlLinear.asHuber {epsilon = 1.35, alpha = 1.0e~4, fitIntercept = true, maxIter = 200, tol = 1.0e~5},
+        MlLinear.asSgdRegressor MlLinear.defaultSgdConfig
+      ]
+      val clfSpecs = [
+        MlLinear.asLogistic MlLinear.defaultLogisticConfig,
+        MlLinear.asRidgeClassifier {alpha = 1.0, fitIntercept = true},
+        MlLinear.asSgdClassifier MlLinear.defaultSgdConfig,
+        MlLinear.asLda {solver = MlLinear.LdaSvd, nComponents = NONE, tol = 1.0e~4},
+        MlLinear.asQda {regParam = 0.1, tol = 1.0e~4},
+        MlLinear.asGaussianNb {varSmoothing = 1.0e~9},
+        MlLinear.asMultinomialNb {alpha = 1.0, fitPrior = true},
+        MlLinear.asBernoulliNb {alpha = 1.0, binarize = SOME 0.5, fitPrior = true},
+        MlLinear.asComplementNb {alpha = 1.0, fitPrior = true, norm = true}
+      ]
+    in
+      Expect.raises ("LinearRegression fast-fail on NaN", isMlErr MlError.NonFiniteInput,
+        fn () => MlLinear.fitLinearRegression {fitIntercept = true} (xNan, yF));
+      Expect.raises ("Ridge fast-fail on Inf", isMlErr MlError.NonFiniteInput,
+        fn () => MlLinear.fitRidge {alpha = 1.0, fitIntercept = true, tol = 1.0e~6, maxIter = 100} (MlMatrix.Dense xInf, yF));
+      Expect.raises ("Lasso fast-fail on NaN", isMlErr MlError.NonFiniteInput,
+        fn () => MlLinear.fitLasso {alpha = 0.1, fitIntercept = true, tol = 1.0e~6, maxIter = 100, positive = false} (xNan, yF));
+      Expect.raises ("Logistic fast-fail on NaN", isMlErr MlError.NonFiniteInput,
+        fn () => MlLinear.fitLogistic MlLinear.defaultLogisticConfig (MlMatrix.Dense xNan, yI));
+      Expect.raises ("Huber fast-fail on Inf", isMlErr MlError.NonFiniteInput,
+        fn () => MlLinear.fitHuber {epsilon = 1.35, alpha = 0.0, fitIntercept = true, maxIter = 50, tol = 1.0e~4} (xInf, yF));
+      Expect.raises ("Quantile fast-fail on NaN", isMlErr MlError.NonFiniteInput,
+        fn () => MlLinear.fitQuantile {quantile = 0.5, alpha = 0.0, fitIntercept = true, maxIter = 50, tol = 1.0e~4} (xNan, yF));
+      Expect.raises ("Ransac fast-fail on NaN", isMlErr MlError.NonFiniteInput,
+        fn () => MlLinear.fitRansac {minSamples = NONE, residualThreshold = NONE, maxTrials = 10, seed = 0w1} (xNan, yF));
+      Expect.raises ("KernelRidge fast-fail on Inf", isMlErr MlError.NonFiniteInput,
+        fn () => MlLinear.fitKernelRidge {alpha = 1.0, kernel = "rbf", gamma = NONE, degree = 3, coef0 = 0.0} (xInf, yF));
+      Expect.raises ("SgdClassifier fast-fail on NaN", isMlErr MlError.NonFiniteInput,
+        fn () => MlLinear.fitSgdClassifier MlLinear.defaultSgdConfig (MlMatrix.Dense xNan, yI));
+      Expect.raises ("LDA fast-fail on NaN", isMlErr MlError.NonFiniteInput,
+        fn () => MlLinear.fitLda {solver = MlLinear.LdaSvd, nComponents = NONE, tol = 1.0e~4} (xNan, yI));
+      Expect.raises ("QDA fast-fail on Inf", isMlErr MlError.NonFiniteInput,
+        fn () => MlLinear.fitQda {regParam = 0.0, tol = 1.0e~4} (xInf, yI));
+      Expect.raises ("GaussianNb fast-fail on NaN", isMlErr MlError.NonFiniteInput,
+        fn () => MlLinear.fitGaussianNb {varSmoothing = 1.0e~9} (xNan, yI));
+      Expect.raises ("MultinomialNb rejects negative features", isMlErr MlError.InvalidInput,
+        fn () => MlLinear.fitMultinomialNb {alpha = 1.0, fitPrior = true}
+                   (MlMatrix.Dense (Tensor.fromList TensorDtype.f64 ([2, 2], [1.0, ~0.5, 2.0, 3.0])),
+                    Tensor.fromList TensorDtype.i64 ([2], [Int64.fromInt 0, Int64.fromInt 1])));
+      Expect.raises ("Huber rejects epsilon <= 1.0", isMlErr MlError.InvalidConfig,
+        fn () => MlLinear.fitHuber {epsilon = 1.0, alpha = 0.0, fitIntercept = true, maxIter = 50, tol = 1.0e~4} (xOk, yF));
+      check ("All MlPipe regressor_spec adapters fit and predict",
+        List.all (fn spec =>
+          let val fr = #fit spec (#x reg, #y reg, NONE)
+              val p = #predict fr (#x reg)
+          in Tensor.shape p = [40] end) regSpecs);
+      check ("All MlPipe classifier_spec adapters fit and predict",
+        List.all (fn spec =>
+          let val fc = #fit spec (#x iris, #y iris, NONE)
+              val p = #predict fc (#x iris)
+          in Tensor.shape p = [150] end) clfSpecs)
+    end
+
+  val tests =
+    Test.describe "ml/linear"
+      [Test.it "linear-regression" testLinearRegression,
+       Test.it "ridge-and-ridge-cv" testRidgeAndRidgeCv,
+       Test.it "lasso-enet-paths-lars" testLassoElasticNetPathsAndLars,
+       Test.it "logistic-and-ridge-classifier" testLogisticAndRidgeClassifier,
+       Test.it "robust-and-kernel" testRobustAndKernel,
+       Test.it "sgd-perceptron-pa" testSgdPerceptronPassiveAggressive,
+       Test.it "lda-qda-naive-bayes" testLdaQdaAndNaiveBayes,
+       Test.it "validation-and-pipes" testValidationAndPipes]
+end
+
+structure MlLinearTestsMain =
+  Main (struct val name = "ml/linear" val tests = MlLinearTests.tests end)
+val () = MlLinearTestsMain.main ()

@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+ML_LIBSVM	signature			required	declared	lib/ml/io/ml_libsvm_sig.sml
+ML_PERSIST	signature			required	declared	lib/ml/io/ml_persist_sig.sml
+ML_PMML	signature			required	declared	lib/ml/io/ml_pmml_sig.sml
+ML_XGBOOST_JSON	signature			required	declared	lib/ml/io/ml_xgboost_json_sig.sml
+MlLibsvm	structure	ML_LIBSVM		required	claimed	lib/ml/io/ml_libsvm.sml
+MlPersist	structure	ML_PERSIST		required	claimed	lib/ml/io/ml_persist.sml
+MlPmml	structure	ML_PMML		required	claimed	lib/ml/io/ml_pmml.sml
+MlXgboostJson	structure	ML_XGBOOST_JSON		required	claimed	lib/ml/io/ml_xgboost_json.sml

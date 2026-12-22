@@ -1,5 +1,5 @@
-(* 1D root-finding and unconstrained nonlinear optimization: Brent, Levenberg-Marquardt,
-   Nelder-Mead, L-BFGS, and Polak-Ribiere+ conjugate gradient.
+(* 1D root-finding and nonlinear optimization: Brent, Levenberg-Marquardt,
+   Nelder-Mead, L-BFGS, L-BFGS-B, OWL-QN, conjugate gradient, and Tensor.f64 solvers.
 
    Area: Mathematics, time, and finance *)
 signature OPTIMIZE =
@@ -18,6 +18,14 @@ sig
   (* Result of a multivariate optimization solve. *)
   type opt_result = {
     params : real vector,
+    objective : real,
+    iterations : int,
+    converged : bool
+  }
+
+  (* Result of a `Tensor.f64` optimization solve. *)
+  type tensor_opt_result = {
+    params : Tensor.f64,
     objective : real,
     iterations : int,
     converged : bool
@@ -88,4 +96,92 @@ sig
     gradTol : real,
     maxIter : int
   } -> opt_result
+
+  (* `lbfgsB spec` minimizes `objective` subject to box bounds `lower[i] <= x[i] <= upper[i]`.
+
+     Uses Byrd-Lu-Nocedal-Zhu generalized Cauchy point and compact L-BFGS subspace minimization over the free variables.
+
+     Raises: `OptimizationError` on invalid bounds, empty initial vector, or non-finite values. *)
+  val lbfgsB : {
+    objective : real vector -> real,
+    grad : real vector -> real vector,
+    initial : real vector,
+    lower : real option vector,
+    upper : real option vector,
+    historySize : int,
+    gradTol : real,
+    stepTol : real,
+    maxIter : int
+  } -> opt_result
+
+  (* `owlqn spec` minimizes `objective x + sum_i l1Weights[i] * |x[i]|` via Orthant-Wise L-BFGS.
+
+     Uses Andrew-Gao (2007) pseudo-gradients and orthant-projected backtracking line search.
+
+     Raises: `OptimizationError` on negative or mismatched `l1Weights`, invalid parameters, or non-finite values. *)
+  val owlqn : {
+    objective : real vector -> real,
+    grad : real vector -> real vector,
+    initial : real vector,
+    l1Weights : real vector,
+    historySize : int,
+    gradTol : real,
+    stepTol : real,
+    maxIter : int
+  } -> opt_result
+
+  (* `lbfgsTensor spec` minimizes `objective` over unboxed `Tensor.f64` without boxing copies.
+
+     Raises: `OptimizationError` on empty initial tensor, invalid parameters, or non-finite values. *)
+  val lbfgsTensor : {
+    objective : Tensor.f64 -> real,
+    grad : Tensor.f64 -> Tensor.f64,
+    initial : Tensor.f64,
+    historySize : int,
+    gradTol : real,
+    stepTol : real,
+    maxIter : int
+  } -> tensor_opt_result
+
+  (* `lbfgsBTensor spec` minimizes `objective` over `Tensor.f64` with optional box bounds.
+
+     Negative infinity in `lower` and positive infinity in `upper` denote unbounded coordinates.
+
+     Raises: `OptimizationError` on invalid bounds, shape mismatch, or non-finite values. *)
+  val lbfgsBTensor : {
+    objective : Tensor.f64 -> real,
+    grad : Tensor.f64 -> Tensor.f64,
+    initial : Tensor.f64,
+    lower : Tensor.f64 option,
+    upper : Tensor.f64 option,
+    historySize : int,
+    gradTol : real,
+    stepTol : real,
+    maxIter : int
+  } -> tensor_opt_result
+
+  (* `owlqnTensor spec` minimizes `objective x + sum_i l1Weights[i] * |x[i]|` over unboxed `Tensor.f64`.
+
+     Raises: `OptimizationError` on negative or mismatched `l1Weights`, invalid parameters, or non-finite values. *)
+  val owlqnTensor : {
+    objective : Tensor.f64 -> real,
+    grad : Tensor.f64 -> Tensor.f64,
+    initial : Tensor.f64,
+    l1Weights : Tensor.f64,
+    historySize : int,
+    gradTol : real,
+    stepTol : real,
+    maxIter : int
+  } -> tensor_opt_result
+
+  (* `conjugateGradientTensor spec` minimizes `objective` via Polak-Ribiere+ CG over unboxed `Tensor.f64`.
+
+     Raises: `OptimizationError` on empty initial tensor, invalid parameters, or non-finite values. *)
+  val conjugateGradientTensor : {
+    objective : Tensor.f64 -> real,
+    grad : Tensor.f64 -> Tensor.f64,
+    initial : Tensor.f64,
+    gradTol : real,
+    maxIter : int
+  } -> tensor_opt_result
 end

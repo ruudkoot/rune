@@ -1309,6 +1309,13 @@
      "page": "sig/TENSOR.md#type-norm_kind"
     },
     {
+     "kind": "datatype",
+     "name": "dist_metric",
+     "spec": "datatype dist_metric =\n    DistEuclidean\n  | DistSqEuclidean\n  | DistManhattan\n  | DistChebyshev\n  | DistCosine\n  | DistMinkowski of real",
+     "doc": "Distance metric selector for pairwise distance matrices (`cdist`, `pdist`).\n\n",
+     "page": "sig/TENSOR.md#type-dist_metric"
+    },
+    {
      "kind": "type",
      "name": "reduce_opts",
      "spec": "type reduce_opts = {axes : int list option, keepdims : bool}",
@@ -1769,6 +1776,13 @@
      "spec": "val randPerm : int -> Random.gen -> i64 * Random.gen",
      "doc": "`randPerm n gen` returns a uniformly random permutation of `0 .. n-1` as 1-D `i64`.\n\n",
      "page": "sig/TENSOR.md#val-randperm"
+    },
+    {
+     "kind": "val",
+     "name": "randChoice",
+     "spec": "val randChoice : {n : int, k : int, replace : bool, weights : f64 option} -> Random.gen -> i64 * Random.gen",
+     "doc": "`randChoice spec gen` draws `k` indices in `[0, n)` with or without replacement as 1-D `i64`.\n\nSupports unweighted and weighted sampling (`replace = true` or `false`), using Floyd's sparse algorithm for large unweighted draws without replacement and Efraimidis-Spirakis exponential keys for weighted draws without replacement.\n\n**Raises** `TensorError.TensorError` (`TensorError.InvalidShape`, `TensorError.ShapeMismatch`, or `TensorError.NonFiniteInput`).\n\n",
+     "page": "sig/TENSOR.md#val-randchoice"
     },
     {
      "kind": "val",
@@ -2924,6 +2938,20 @@
      "spec": "val bincount : {minlength : int} -> i64 -> i64",
      "doc": "`bincount {minlength} ids` counts occurrences of non-negative 1-D `i64` integer IDs.\n\n",
      "page": "sig/TENSOR.md#val-bincount"
+    },
+    {
+     "kind": "val",
+     "name": "cdist",
+     "spec": "val cdist : dist_metric -> f64 * f64 -> f64",
+     "doc": "`cdist metric (x, y)` computes the `[m, n]` pairwise distance matrix between rows of `x` (`[m, d]`) and `y` (`[n, d]`).\n\nUses the BLAS `dgemm` Gram trick with a direct-difference relative cancellation guard for Euclidean/SquaredEuclidean and L2 row normalization plus `dgemm` for Cosine.\n\n**Raises** `TensorError.TensorError` (`TensorError.ShapeMismatch`, `TensorError.InvalidShape`, or `TensorError.NonFiniteInput`).\n\n",
+     "page": "sig/TENSOR.md#val-cdist"
+    },
+    {
+     "kind": "val",
+     "name": "pdist",
+     "spec": "val pdist : dist_metric -> f64 -> f64",
+     "doc": "`pdist metric x` computes the symmetric `[n, n]` pairwise distance matrix among rows of `x` (`[n, d]`) with exact `0.0` diagonal.\n\n**Raises** `TensorError.TensorError` (`TensorError.ShapeMismatch`, `TensorError.InvalidShape`, or `TensorError.NonFiniteInput`).\n\n",
+     "page": "sig/TENSOR.md#val-pdist"
     }
    ]
   },

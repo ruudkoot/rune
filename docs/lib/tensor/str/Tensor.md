@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`TENSOR`](../sig/TENSOR.md) |
 | Status | required |
-| Members | 228 |
+| Members | 232 |
 | Tests | not listed |
 | Source | [lib/tensor/tensor.sml](../../../../lib/tensor/tensor.sml) |
 
@@ -30,6 +30,7 @@ What each means is on [`TENSOR`](../sig/TENSOR.md); the types are this structure
 | type | [`bf16`](../sig/TENSOR.md#type-bf16) | `TensorDtype.BFloat16.t t` |
 | type | [`c128`](../sig/TENSOR.md#type-c128) | `{im : real, re : real} t` |
 | type | [`c64`](../sig/TENSOR.md#type-c64) | `{im : Real32.real, re : Real32.real} t` |
+| datatype | [`dist_metric`](../sig/TENSOR.md#type-dist_metric) | `DistEuclidean` &#124; `DistSqEuclidean` &#124; `DistManhattan` &#124; `DistChebyshev` &#124; `DistCosine` &#124; `DistMinkowski` |
 | type | [`f16`](../sig/TENSOR.md#type-f16) | `TensorDtype.Float16.t t` |
 | type | [`f32`](../sig/TENSOR.md#type-f32) | `Real32.real t` |
 | type | [`f64`](../sig/TENSOR.md#type-f64) | `real t` |
@@ -80,6 +81,7 @@ What each means is on [`TENSOR`](../sig/TENSOR.md); the types are this structure
 | val | [`broadcastTo`](../sig/TENSOR.md#val-broadcastto) | `'a t * int list -> 'a t` |
 | val | [`cast`](../sig/TENSOR.md#val-cast) | `'a TensorDtype.dtype -> 'b t -> 'a t` |
 | val | [`cbrt`](../sig/TENSOR.md#val-cbrt) | `'a t -> 'a t` |
+| val | [`cdist`](../sig/TENSOR.md#val-cdist) | `dist_metric -> f64 * f64 -> f64` |
 | val | [`ceil`](../sig/TENSOR.md#val-ceil) | `'a t -> 'a t` |
 | val | [`chunk`](../sig/TENSOR.md#val-chunk) | `{axis : int, chunks : int} -> 'a t -> 'a t list` |
 | val | [`clip`](../sig/TENSOR.md#val-clip) | `{max : 'a option, min : 'a option} -> 'a t -> 'a t` |
@@ -186,10 +188,12 @@ What each means is on [`TENSOR`](../sig/TENSOR.md); the types are this structure
 | val | [`padSymmetric`](../sig/TENSOR.md#val-padsymmetric) | `{widths : (int * int) list} -> 'a t -> 'a t` |
 | val | [`padWrap`](../sig/TENSOR.md#val-padwrap) | `{widths : (int * int) list} -> 'a t -> 'a t` |
 | val | [`partition`](../sig/TENSOR.md#val-partition) | `{axis : int, kth : int} -> 'a t -> 'a t` |
+| val | [`pdist`](../sig/TENSOR.md#val-pdist) | `dist_metric -> f64 -> f64` |
 | val | [`permute`](../sig/TENSOR.md#val-permute) | `'a t * int list -> 'a t` |
 | val | [`pow`](../sig/TENSOR.md#val-pow) | `'a t * 'a t -> 'a t` |
 | val | [`prod`](../sig/TENSOR.md#val-prod) | `reduce_opts -> 'a t -> 'a t` |
 | val | [`quantile`](../sig/TENSOR.md#val-quantile) | `{axis : int option, keepdims : bool, q : real} -> 'a t -> f64` |
+| val | [`randChoice`](../sig/TENSOR.md#val-randchoice) | `{k : int, n : int, replace : bool, weights : f64 option} -> Random.gen -> i64 * Random.gen` |
 | val | [`randInt`](../sig/TENSOR.md#val-randint) | `{high : int, low : int} -> int list -> Random.gen -> i64 * Random.gen` |
 | val | [`randNormal`](../sig/TENSOR.md#val-randnormal) | `{mean : real, std : real} -> int list -> Random.gen -> f64 * Random.gen` |
 | val | [`randPerm`](../sig/TENSOR.md#val-randperm) | `int -> Random.gen -> i64 * Random.gen` |
