@@ -642,7 +642,9 @@ AArch64's code (`--native=aarch64-linux`) is `aot-aarch64/*` and
 `exe-aarch64/*` (`tests/runner/oracles.sml`, in the tier `test-portability`):
 images of `tests/aot`, `tests/perf` and `tests/lang` and executables, the
 compiler one of them, run under qemu, or by the machine where it is such a
-one (`.github/workflows/aarch64.yml`), against the VM. Stack, register, JIT and native stress
+one (`.github/workflows/aarch64.yml`), against the VM; and
+`native/exe/debug-aarch64/*` reads their debug information by AArch64's
+binutils. Stack, register, JIT and native stress
 and sanitizer runs use the language suite's way model; select them with
 `--tier test-stress`, `test-register-asan`, `test-native-stress` or
 `test-native-asan`. The Basis stress selections use the SML matrix controller.
