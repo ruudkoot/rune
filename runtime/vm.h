@@ -347,6 +347,7 @@ typedef struct GcState {
        slot (HEAP_STACK_ALL) -- so that a run whose full collections each
        take a deep stack makes fewer of them, for a larger heap */
     int heap_stack;
+    uint32_t fulls_chosen;   /* the full collections made in place of a minor one since the last minor one (heap.c, full_cheaper) */
     size_t stack_root_bytes;
     HeapSeg *segs;       /* an image read back, until heap_relocate */
     size_t nsegs, segs_cap;
@@ -751,9 +752,8 @@ void heap_nursery(VM *vm, size_t bytes);   /* --nursery: a nursery of bytes befo
    (main.c, native/native.c): 4 MiB (the ir-and-optimization roadmap's
    M10, D40 B), in a heap with room for it (copy.c, grown_to) and with
    full collections where they are the cheaper (heap.c, full_cheaper):
-   at tier 2, MLton's benchmarks ran in 0.969 of the instructions of
-   1 MiB and nofib's in 0.869, the compiler compiling itself in 1.012;
-   the low-pause collector's 1 MiB, its minor collections' pauses in
+   docs/runtime.md, The heap, says what that gains over 1 MiB; the
+   low-pause collector's 1 MiB, its minor collections' pauses in
    proportion to it */
 #define NURSERY_DEFAULT ((size_t)4 << 20)
 #define NURSERY_LOW_PAUSE ((size_t)1 << 20)

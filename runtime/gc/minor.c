@@ -450,6 +450,7 @@ static void minor_into(VM *vm) {
     vm->gc.minors++;
     vm->gc.promoted += vm->gc_counts.promoted;
     vm->gc.promoted_last = vm->gc_counts.promoted;
+    vm->gc.fulls_chosen = 0;
     vm->copied += vm->gc_counts.promoted;
     if (heap_used(vm) > vm->max_live) vm->max_live = heap_used(vm);
 }

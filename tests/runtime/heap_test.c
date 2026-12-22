@@ -35,6 +35,17 @@ static Value tuple(VM *vm, uint32_t n, int64_t first) {
     return mk_ptr(t);
 }
 
+/* a list of n more cells (the rest, a number), of 24 bytes each, onto the
+   stack's top */
+static void list_onto(VM *vm, int n) {
+    for (int i = 0; i < n; i++) {
+        Obj *t = vm_alloc_fields(vm, K_TUPLE, 0, 2);
+        obj_fill_field(t, 0, vm->stack[vm->sp - 1]);
+        obj_fill_field(t, 1, mk_imm(i));
+        vm->stack[vm->sp - 1] = mk_ptr(t);
+    }
+}
+
 int main(void) {
     VM *vm = new_vm(1 << 16);
 
@@ -646,12 +657,7 @@ int main(void) {
         heap_nursery(fv, 1 << 20);
         vm_gc(fv, 0);
         vm_push(fv, mk_imm(0));
-        for (int i = 0; i < 50000; i++) {   /* a list of 1.2 MB, live while it is made */
-            Obj *t = vm_alloc_fields(fv, K_TUPLE, 0, 2);
-            obj_fill_field(t, 0, fv->stack[fv->sp - 1]);
-            obj_fill_field(t, 1, mk_imm(i));
-            fv->stack[fv->sp - 1] = mk_ptr(t);
-        }
+        list_onto(fv, 50000);   /* 1.2 MB, live while it is made */
         CHECK("a minor collection promotes the list made so far",
               fv->gc.minors == 1 && fv->gc.promoted_last > ((size_t)3 << 20) / 4 && fv->gc.promoted_last > fv->live_last);
         fv->stack[fv->sp - 1] = mk_imm(0);
@@ -659,14 +665,54 @@ int main(void) {
         for (int i = 0; i < 1 << 17; i++) (void)tuple(fv, 2, i);   /* 3 MiB of garbage */
         CHECK("then the nursery filled is a full collection, which finds the list dead, and again",
               fv->gc.fulls >= fulls + 2 && fv->gc.minors == minors && fv->live_last < fv->gc.promoted_last && heap_check(fv, NULL) == NULL);
-        for (int i = 0; i < 125000; i++) {   /* a list of 3 MB */
-            Obj *t = vm_alloc_fields(fv, K_TUPLE, 0, 2);
-            obj_fill_field(t, 0, fv->stack[fv->sp - 1]);
-            obj_fill_field(t, 1, mk_imm(i));
-            fv->stack[fv->sp - 1] = mk_ptr(t);
-        }
+        list_onto(fv, 125000);   /* 3 MB */
         CHECK("and a minor one again once a full one leaves more live than that",
               fv->gc.minors > minors && heap_check(fv, NULL) == NULL);
+    }
+
+    /* The stack's roots count on the full one's side, a word each: the same
+       list, promoted, then dead, over a stack of 200,000 roots, is not
+       looked for by full collections, each of which would take them all */
+    {
+        VM *sv = new_vm(4 << 20);
+        sv->gc.old_kind = OLD_IMMIX;
+        sv->gc.nursery_max = 1 << 20;
+        heap_nursery(sv, 1 << 20);
+        vm_grow_stack(sv, 200064);
+        for (int i = 0; i < 200000; i++) vm_push(sv, mk_imm(i));
+        vm_gc(sv, 0);
+        CHECK("a full collection counts the stack's roots, a word each",
+              sv->gc.stack_root_bytes == 200000 * sizeof(Value) && sv->live_last < ((size_t)1 << 16));
+        list_onto(sv, 50000);
+        CHECK("a minor collection promotes less than the stack's roots", sv->gc.minors == 1
+              && sv->gc.promoted_last > ((size_t)3 << 20) / 4 && sv->gc.promoted_last < sv->gc.stack_root_bytes);
+        sv->stack[sv->sp - 1] = mk_imm(0);
+        uint64_t fulls = sv->gc.fulls, minors = sv->gc.minors;
+        for (int i = 0; i < 1 << 17; i++) (void)tuple(sv, 2, i);   /* 3 MiB of garbage */
+        CHECK("then the nursery filled is a minor collection, the full one having the whole stack to take",
+              sv->gc.minors >= minors + 2 && sv->gc.fulls == fulls && heap_check(sv, NULL) == NULL);
+    }
+
+    /* and a minor one is tried again once the full ones chosen since the
+       last have cost eight nurseries: of a list a minor collection promoted,
+       most lives, and the program makes garbage alone after, which a full
+       collection would mark the list for at every nursery, for ever; the
+       minor one tried promotes nothing, and the next are minor ones too */
+    {
+        VM *kv = new_vm(4 << 20);
+        kv->gc.old_kind = OLD_IMMIX;
+        kv->gc.nursery_max = 1 << 20;
+        heap_nursery(kv, 1 << 20);
+        vm_gc(kv, 0);
+        vm_push(kv, mk_imm(0));
+        list_onto(kv, 45000);
+        CHECK("a minor collection promotes the list, more than lived", kv->gc.minors == 1 && kv->gc.promoted_last > kv->live_last);
+        for (int i = 0; i < 15000; i++) kv->stack[kv->sp - 1] = obj_field(val_ptr(kv->stack[kv->sp - 1]), 0);
+        uint64_t fulls = kv->gc.fulls, minors = kv->gc.minors;
+        for (int i = 0; i < 1 << 21; i++) (void)tuple(kv, 2, i);   /* 48 MiB of garbage */
+        CHECK("a full collection is chosen, whose cost is what lives", kv->gc.fulls > fulls && kv->live_last > (size_t)700000);
+        CHECK("and not for ever: they cost eight nurseries, and then minor ones promote nothing",
+              kv->gc.fulls <= fulls + 13 && kv->gc.minors >= minors + 30 && kv->gc.promoted_last == 0 && heap_check(kv, NULL) == NULL);
     }
 
     {
