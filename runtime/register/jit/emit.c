@@ -1031,18 +1031,19 @@ void emit_PRIM(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uint
     for (uint32_t i = 0; i < n; i++) ms_copy(M, (int32_t)(j->m.nlocals + i), read_i32(L + 4 * i));
     ms_sync(M, j->next, (int)n);
     ms_call(M, (MsHelper)prim_table[a]);
+    as_cmp_ri(A, R_S0, 1);
+    as_jcc(A, CC_E, &raised);
     ms_reload(M);
     if (a == PRIM_foreign || a == PRIM_address_call) {   /* a callback's instructions */
         as_ld64(A, COUNTR, VMR, OFF(instructions));
         if (M->ahead) as_add_ri(A, COUNTR, (int32_t)M->ahead);
     }
-    as_cmp_ri(A, R_S0, 1);
-    as_jcc(A, CC_E, &raised);
     as_test_rr(A, R_S0, R_S0);
     as_jcc(A, CC_NE, jit_fatal(j, FATAL_NEW_WORLD, 0, 0, 0));
     ms_copy(M, b, (int32_t)j->m.nlocals);
     as_jmp(A, &done);
     as_bind(A, &raised);
+    ms_reload_frame(M);   /* the handler's */
     as_ld64(A, R_S1, VMR, OFF(hp));
     as_mov_ri(A, R_S0, (int64_t)sizeof(Handler));
     as_mul_rr(A, R_S1, R_S0);
@@ -2497,11 +2498,11 @@ void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n)
     as_mov_ri(A, ms_arg(M, 1), a);
     as_mov_ri(A, ms_arg(M, 2), (int64_t)(L - j->vm->prog.code));
     ms_call(M, (MsHelper)jit_h_primpush);
-    ms_reload(M);
     as_test_rr(A, R_S0, R_S0);
     as_jcc(A, CC_E, &done);
-    ms_handback_rax(M);
+    ms_handback_rax(M);   /* the frame a handler's, or another world's (Runtime.restore) */
     as_bind(A, &done);
+    ms_reload(M);
     as_label_free(&done);
 }
 /* PUSHHANDLER in line where the table has room (M5): the handler written
@@ -2611,7 +2612,7 @@ void emit_RAISE(Jit *j, uint32_t pc, int32_t a) {
     ms_sync(M, j->next, 0);
     as_mov_ri(A, ms_arg(M, 1), a);
     ms_call(M, (MsHelper)jit_h_raise);
-    ms_reload(M);
+    ms_reload_frame(M);
     as_test_rr(A, R_S0, R_S0);
     as_jcc(A, CC_E, &hand);
     as_ld64(A, COUNTR, VMR, OFF(instructions));   /* the count the sync gave (D9 B) */
