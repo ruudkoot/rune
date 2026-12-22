@@ -346,6 +346,12 @@ static inline const Home *ms_home(const Masm *m, int32_t s) {
 /* the VM */
 void ms_sync(Masm *m, uint32_t pc, int pushed);
 void ms_reload(Masm *m);
+/* the same of the frame's own registers alone, r14 and the allocation
+   pointer, and no home: after a helper that has left the function's frame
+   -- a raise, for the handler's code --, whose slots are not this
+   function's homes. A path on which the code is left to the driver
+   (ms_handback) wants not even these. */
+void ms_reload_frame(Masm *m);
 /* a helper the code calls into: any function, cast to this type */
 typedef void (*MsHelper)(void);
 /* where a helper's address is looked for first in a table of trampolines of mask + 1 entries */

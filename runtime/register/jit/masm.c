@@ -1570,15 +1570,24 @@ void ms_sync(Masm *m, uint32_t pc, int pushed) {
     }
     ms_role(m, role);
 }
-/* the frame's registers from the VM: after a call into C, which may have
-   moved the stack, or raised */
-void ms_reload(Masm *m) {
+/* the frame's registers from the VM, and no home (masm.h) */
+void ms_reload_frame(Masm *m) {
     int role = ms_role(m, MR_SYNC);
     m->nfields = UINT32_MAX;
     as_ld64(&m->a, BASER, VMR, OFF(fp));
     as_shl_ri(&m->a, BASER, VALUE_SHIFT);
     as_add_rm(&m->a, BASER, VMR, OFF(stack));   /* the stack itself has no register: only this wants it */
     reload_alloc(m);
+    ms_role(m, role);
+}
+/* those and the homes: after a call into C, which may have moved the
+   stack, and only where the function's frame is the VM's still: a home is
+   loaded from its slot, and a real's or a number's read through what it
+   finds there. After a helper that may have raised, or entered a function,
+   the answer is tested first. */
+void ms_reload(Masm *m) {
+    int role = ms_role(m, MR_SYNC);
+    ms_reload_frame(m);
     /* the homes live at the instruction's entry (the call clobbered them)
        and at its end (the helper may have written the slot of the one it
        defines) */

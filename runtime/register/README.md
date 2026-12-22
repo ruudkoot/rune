@@ -834,7 +834,13 @@ which of them live in a machine register:
   home C kept and that is live at the instruction's entry -- but the one
   it defines -- agrees with its slot, a pointer's before it is loaded
   again: one that does not is a fatal error naming the register
-  (`ms_reload`). And `--gc-verify` fills the nursery with garbage after
+  (`ms_reload`). A helper that may have left the frame -- a raise, the
+  general path of a call, `Runtime.restore` -- has its answer tested
+  before any home is loaded: the frame is then another function's, whose
+  slots are not these homes, and a real's home is read through what its
+  slot holds. Code that goes on in a handler takes the frame's registers
+  alone (`ms_reload_frame`), and code that is left to the driver
+  nothing. And `--gc-verify` fills the nursery with garbage after
   a minor collection, so that a home not loaded again holds a pointer to
   no object at once (`runtime/gc/minor.c`). A string's comparison in C
   takes its arguments from scratch registers, never from homes, which
