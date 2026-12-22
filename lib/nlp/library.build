@@ -1,0 +1,20 @@
+(* Pure Standard ML '97 Natural Language Processing library (docs/plans/lib/nlp.md).
+   Rune-only (AGENTS.md). *)
+requires
+  collections unicode encoding binary checksum random
+  regex json pretty source io compress
+end
+exports (
+  signature NLP_ERROR,  structure NlpError,
+  signature NLP_LIMITS, structure NlpLimits,
+  signature NLP_SPAN,   structure NlpSpan,
+  signature NLP_DOC,    structure NlpDoc,
+  signature NLP_TRIE,   structure NlpTrie
+)
+annotate "demand" in
+  nlp_error_sig.sml   nlp_error.sml
+  nlp_limits_sig.sml  nlp_limits.sml
+  nlp_span_sig.sml    nlp_span.sml
+  nlp_doc_sig.sml     nlp_doc.sml
+  nlp_trie_sig.sml    nlp_trie.sml
+end
