@@ -163,6 +163,26 @@ struct
     | TailCallK (_, vs) => vs
     | Raise v => [v]
 
+  (* Whether what an operation reads of an object never changes once the
+     operation can run (ir-and-optimization M4, D3 A): Lower makes no
+     object whose fields change but a closure, whose fields of its group
+     not made yet (Closure's NONE) its group's SetEnv gives, before any
+     function of the group runs -- so a field of a tuple, a constructor or
+     an exception, a tag, and what the running closure captured (Env) are
+     the same wherever they are read. A ref, an array, a bytearray, a
+     realarray and a suspension change by primitives alone, whose
+     effects say so (Isa.effect). The value numbering (Gvn) reads this. *)
+  fun fixedRead (oper : operation) : bool =
+    case oper of
+      Select _ => true
+    | Field _ => true
+    | Decon _ => true
+    | ConTag _ => true
+    | ExnCon _ => true
+    | ExnArg _ => true
+    | Env _ => true
+    | _ => false
+
   (* An operation and a transfer with each variable they read given by f. *)
   fun mapOperation (f : var -> var) (oper : operation) : operation =
     case oper of

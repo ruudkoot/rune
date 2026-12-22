@@ -374,6 +374,8 @@ program
         unit compiler:core/lambda.sml lib/compiler/core/lambda.sml ascii
         unit compiler:core/irrules.sml lib/compiler/core/irrules.sml ascii
         unit compiler:core/mid.sml lib/compiler/core/mid.sml ascii
+        unit compiler:core/effects.sml lib/compiler/core/effects.sml ascii
+        unit compiler:core/cse.sml lib/compiler/core/cse.sml ascii
         unit compiler:core/midlint.sml lib/compiler/core/midlint.sml ascii
         unit compiler:core/midtext.sml lib/compiler/core/midtext.sml ascii
         unit compiler:core/midcodec.sml lib/compiler/core/midcodec.sml ascii
@@ -393,6 +395,7 @@ program
         unit compiler:backend/results.sml lib/compiler/backend/results.sml ascii
         unit compiler:backend/lower.sml lib/compiler/backend/lower.sml ascii
         unit compiler:backend/lowshapes.sml lib/compiler/backend/lowshapes.sml ascii
+        unit compiler:backend/gvn.sml lib/compiler/backend/gvn.sml ascii
         unit compiler:backend/fault.sml lib/compiler/backend/fault.sml ascii
         unit compiler:backend/stack.sml lib/compiler/backend/stack.sml ascii
         unit compiler:backend/regcodes.sml lib/compiler/backend/regcodes.sml ascii
@@ -468,7 +471,7 @@ provenance
   input rune.build c84e0b9bf9abc51cbbaf0c6d364fe597db933da5b943d442919ba3a912e39dbf
   input lib/compiler/internal.build e210e1580040535ecf4ed5a26bccc7affe2794db4cf64b4ca5d1744e2a8e48c1
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
-  input lib/compiler/mid.build 1b9933094072ff8c207d3942b13999423054a532d3408321dccf886b7cac860b
+  input lib/compiler/mid.build fcded93532eefef4fd7a4f39bc00d2ad26a10aff8faa210e2c869756745533b9
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
   input lib/native/backend/backend.build 3c2c1e73a14e036541ede83b1a5a7e71a7fbafdd1f359ec7557203e286678c16
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959

@@ -279,7 +279,7 @@ struct
      "Env.Exn.info.hasArg", "Env.Exn.info.stamp", "Env.Exn.info.isGlobal", "Env.ConAsVal.scheme", "Env.ConAsVal.info.tag",
      "Env.ExnAsVal.ty", "Env.ExnAsVal.info.stamp", "Env.TyStr.fcn.T.TName.c", "Env.TyStr.fcn.T.TAbbrev.ids",
      "Env.TyStr.fcn.T.TAbbrev.t", "Env.TyStr.cons", "Env.Env.vals", "Env.Env.tys", "Env.Env.strs",
-     "facts.primAliases", "facts.knownBefore", "facts.globalAliases", "facts.primGlobals",
+     "facts.primAliases", "facts.knownBefore", "facts.effects", "facts.globalAliases", "facts.primGlobals",
      "definition.eq", "definition.realisation", "definition.constructors"]
 
   fun fpOracle (s : state) =
