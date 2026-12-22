@@ -522,7 +522,9 @@ struct
     ("bytes_sub_word", 516, 3),
     ("string_sub_word", 517, 3),
     ("bytes_update_word", 518, 4),
-    ("array_freeze", 519, 1)
+    ("array_freeze", 519, 1),
+    ("string_concat3", 520, 3),
+    ("string_concat4", 521, 4)
   ]
   val byName =
     List.foldl (fn ((n, i, a), m) => StringMap.insert (m, n, (i, a))) StringMap.empty table
@@ -1240,7 +1242,9 @@ struct
             (* bytes_sub_word *) ([6, 1, 1], 10),
             (* string_sub_word *) ([6, 1, 1], 10),
             (* bytes_update_word *) ([6, 1, 1, 10], 8),
-            (* array_freeze *) ([6], 6)]);
+            (* array_freeze *) ([6], 6),
+            (* string_concat3 *) ([6, 6, 6], 6),
+            (* string_concat4 *) ([6, 6, 6, 6], 6)]);
          repsAt i)
   fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE
   (* what each primitive may do, by its number (effectsAt) or its
@@ -1776,7 +1780,9 @@ struct
             (* bytes_sub_word *) (3, 4, 0),
             (* string_sub_word *) (1, 0, 0),
             (* bytes_update_word *) (5, 0, 4),
-            (* array_freeze *) (4, 0, 2)]);
+            (* array_freeze *) (4, 0, 2),
+            (* string_concat3 *) (9, 0, 0),
+            (* string_concat4 *) (9, 0, 0)]);
          effectsAt i)
   fun effectsOf name = case find name of SOME (i, _) => effectsAt i | NONE => NONE
 end
@@ -2320,7 +2326,9 @@ struct
              (* bytes_sub_word *) ([Con ("bytearray", []), Con ("int", []), Con ("int", [])], Con ("Word64.word", [])),
              (* string_sub_word *) ([Con ("string", []), Con ("int", []), Con ("int", [])], Con ("Word64.word", [])),
              (* bytes_update_word *) ([Con ("bytearray", []), Con ("int", []), Con ("int", []), Con ("Word64.word", [])], Con ("unit", [])),
-             (* array_freeze *) ([Con ("array", [Var 0])], Con ("vector", [Var 0]))]
+             (* array_freeze *) ([Con ("array", [Var 0])], Con ("vector", [Var 0])),
+             (* string_concat3 *) ([Con ("string", []), Con ("string", []), Con ("string", [])], Con ("string", [])),
+             (* string_concat4 *) ([Con ("string", []), Con ("string", []), Con ("string", []), Con ("string", [])], Con ("string", []))]
         in types := SOME v; v end
   (* find name = SOME (parameters, result) *)
   fun find name = case Prims.find name of SOME (i, _) => SOME (Vector.sub (all (), i)) | NONE => NONE

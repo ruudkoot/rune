@@ -168,6 +168,11 @@ val () = show "ref string" (fn () => (sref := !sref ^ "b"; !sref))
 
 (* ---- string: string_size string_sub *)
 val s = "h\000\255llo"
+(* a chain of ^, which the compiler joins at once (ir-and-optimization M6):
+   string_concat3 and string_concat4, of strings of no length and more *)
+val () = List.app (fn (a, d) => show ("chain " ^ Int.toString (String.size a) ^ " " ^ Int.toString (String.size d))
+                                     (fn () => (a ^ s ^ d) ^ " " ^ (a ^ "" ^ s ^ d) ^ " " ^ (d ^ a ^ d ^ s ^ a)))
+                  [("", ""), ("a", ""), ("", "bc"), ("abcdefgh", "ijklmnopq")]
 val () = show "size" (fn () => Int.toString (String.size s) ^ " " ^ Int.toString (String.size ""))
 val () = List.app (fn i => show ("sub " ^ Int.toString i) (fn () => Int.toString (ord (String.sub (s, i)))))
                   [0, 1, 2, 5, 6, ~1, maxInt, minInt]

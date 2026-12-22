@@ -55,9 +55,10 @@ are `equality`, `fspec`, its specialisation for functions given a
 function that does not call itself, and `once`, its inlining of a
 function called once whatever its size, which runs from `-O2`, and
 `noreturn`, its cut after a call that never returns, and `cse`, its
-sharing of what a step before made, both from `-O1` (*Effects*, below);
+sharing of what a step before made, both from `-O1` (*Effects*, below),
+and `concat`, its joining of a chain of `^`, from `-O1`;
 `results` is what `lower` does of results
-in globals (see *Low*), from `-O2`. These nine are the parts of stages
+in globals (see *Low*), from `-O2`. These ten are the parts of stages
 (`MidPipeline.parts`, `Pipeline.parts`), which have no stage of their
 own. `gvn`, the value numbering on Low, from `-O1`, is a stage after
 `lower`, which `--passes` names as a part of `lower`.
@@ -132,7 +133,7 @@ otherwise:
 | Level | The optional passes and parts | `simplify`'s limits: `inlineSize`, `specialiseSize`, `growth`, `rounds`, `flattenJoin`; `mono`'s `copyBudget` |
 |---|---|---|
 | `-O0` | `trees`, `shake` (a whole program) | -- (no `simplify`, no `mono`) |
-| `-O1` | those, `expand`, `lift` (twice), `mono`, `workers`, `simplify` with `inline`, `specialise`, `equality`, `fspec`, `noreturn` and `cse`, `refs`, `uncurry`, `shake` again, and `gvn` | 12, 64, 100%, 2, on; 150% |
+| `-O1` | those, `expand`, `lift` (twice), `mono`, `workers`, `simplify` with `inline`, `specialise`, `equality`, `fspec`, `noreturn`, `cse` and `concat`, `refs`, `uncurry`, `shake` again, and `gvn` | 12, 64, 100%, 2, on; 150% |
 | `-O2` | those, `once`, `reworkers`, `valfun`, `resimplify` and `results` | 16, 64, 100%, 3, on; 150% |
 | `-O3`, `-O4` | those of `-O2` | those of `-O2`, for now (below) |
 
@@ -421,6 +422,32 @@ counted):
   bytes; and a sparse conditional constant propagation over `Low` (D21,
   B), which gained MLton's programs nothing for 0.7% of their compile and
   the compiler 0.02% for 5.8%.
+
+The part `concat` of ir-and-optimization M6, measured so against each
+level without it, the compiler's run at tier 2 in a heap of 3 GB from the
+start (`--heap-size`), where no collection is a full one: its usual run
+has fourteen, a sixth of its instructions, and a compiler that allocates
+0.2% less has them where more or less of the heap lives, which moved that
+run by up to 1.5% either way.
+
+* `-O1` takes it, since it costs nothing: the compiler compiles itself for
+  the same instructions (1.0000 of them) into 0.27% less code, which runs
+  0.50% fewer at tier 2, for 0.7 million strings not made; at `-O2` 0.24%
+  fewer for 0.06% of the compile. MLton's programs run 0.06% fewer
+  (`mlyacc` 2.4%) and `tests/perf` 0.08%, for no more of their compile, and
+  none of them over 0.3% more.
+* Measured and left out: a `String.concat` of a list in the chain's place,
+  which needs no primitive, 0.24% off the compiler's run for 1.2% of its
+  compile, and `mlyacc` 1.7% worse; chains across steps with no effect and
+  whose `^` are at different places of the source, 40% more strings not
+  made for 0.01% more off the compiler's run; and the rules
+  for lists that D19 named. `map` after `map` as one, where the first
+  function cannot raise, write or loop, found some twenty in the compiler
+  and none in MLton's programs or `tests/perf`, and changed the
+  compiler's run by nothing for 0.7% of its compile. `List.app` after
+  `map`, on the same condition, found no place in any of them; and `length`
+  of a `List.filter`, which where the function raises would show another
+  trace, one place, in the compiler, where it surely does not.
 
 Where a level gains in the VM's count and loses at tier 2, the
 collector is most of the difference: inlining leaves more of the heap
@@ -1928,6 +1955,18 @@ says that it returns and changes nothing (*Effects*, above).
   since it was made, by the time of each kind's last write (`Cse.fresh`).
   A primitive's facts are found once a name (`Effects.primFacts`)
   (`tests/ir/cse.sml`, and what it refuses, `tests/ir/cse-refused.sml`).
+* **`concat`** (in `simplify`, from `-O1`; ir-and-optimization M6, D19 A):
+  a chain of `^` makes its string at once, by the primitives
+  `string_concat3` and `string_concat4` (more than four strings four at a
+  time, from the left), not a string for each `^`: a `string_concat` whose
+  string the step after it uses and nothing else does, that step a
+  `string_concat` too, and at the same place of the source
+  (`Simplify.chain`). So the program sees what it saw: a call or a
+  primitive that stands between two `^` stays between them, whatever it
+  does, and a `Size`, of a string the heap cannot hold, has the trace it
+  had -- but for a program so near its heap's limit that a string not made
+  leaves room for one more (`tests/ir/concat.sml`, and what it leaves,
+  `tests/ir/concat-refused.sml`).
 * **`refs`** ([plans/performance.md](plans/performance.md), M8): a
   parameter of a function of the top level that is a ref the function only
   reads and sets, and gives on as it is to its own calls of itself in tail

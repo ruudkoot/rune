@@ -1,0 +1,97 @@
+(* after simplify *)
+(funs
+  (fn g1 ((v1 : string * string * (unit -> string))) : string "unknown"
+    (let (v2 : string) (select 0 v1)
+    (let (v3 : string) (select 1 v1)
+    (let (v4 : unit -> string) (select 2 v1)
+    (let (v5 : string) (prim string_concat v2 v3 : (string * string) -> string)
+    (let (v6 : string) (app v4 ())
+    (return (prim string_concat v5 v6 : (string * string) -> string)))))))))
+(funs
+  (fn g2 ((v7 : string * string * int)) : string "raises"
+    (let (v8 : string) (select 0 v7)
+    (let (v9 : string) (select 1 v7)
+    (let (v10 : int) (select 2 v7)
+    (let (v11 : string) (prim string_concat v8 v9 : (string * string) -> string)
+    (let (v12 : char) (prim int_to_char v10 : int -> char)
+    (let (v13 : string) (prim string_from_char v12 : char -> string)
+    (return (prim string_concat v11 v13 : (string * string) -> string))))))))))
+(funs
+  (fn g3 ((v14 : string * string * string ref)) : string "writes"
+    (let (v15 : string) (select 0 v14)
+    (let (v16 : string) (select 1 v14)
+    (let (v17 : string ref) (select 2 v14)
+    (let (v18 : string) (prim string_concat v15 v16 : (string * string) -> string)
+    (let (v19 : unit) (prim ref_set v17 v15 : (string ref * string) -> unit)
+    (return (prim string_concat v18 "!" : (string * string) -> string)))))))))
+(funs
+  (fn g4 ((v20 : string * string * int)) : string "between"
+    (let (v21 : string) (select 0 v20)
+    (let (v22 : string) (select 1 v20)
+    (let (v23 : int) (select 2 v20)
+    (let (v24 : string) (prim string_concat3 v21 v22 ":" : (string * string * string) -> string)
+    (let (v25 : string) (prim int_to_string v23 : int -> string)
+    (return (prim string_concat4 v24 v25 v22 "." : (string * string * string * string) -> string)))))))))
+(funs
+  (fn g5 ((v26 : string * string)) : string "twice"
+    (let (v27 : string) (select 0 v26)
+    (let (v28 : string) (select 1 v26)
+    (let (v29 : string) (prim string_concat v27 v28 : (string * string) -> string)
+    (return (prim string_concat v29 v29 : (string * string) -> string)))))))
+(funs
+  (fn g6 ((v30 : string * string * string)) : string "named"
+    (let (v31 : string) (select 0 v30)
+    (let (v32 : string) (select 1 v30)
+    (let (v33 : string) (select 2 v30)
+    (let (v34 : string) (prim string_concat v31 v32 : (string * string) -> string)
+    (return (prim string_concat v34 v33 : (string * string) -> string))))))))
+(funs
+  (fn g7 ((v35 : string * string * string)) : string "mine"
+    (let (v36 : string) (select 0 v35)
+    (let (v37 : string) (select 1 v35)
+    (let (v38 : string) (select 2 v35)
+    (fun
+      (fn v39 ((v40 : string * string)) : string "^"
+        (let (v41 : string) (select 0 v40)
+        (let (v42 : string) (select 1 v40)
+        (let (v43 : bool) (prim string_eq v41 "" : (string * string) -> bool)
+        (if v43
+          (return v42)
+          (return v41))))))
+    (let (v44 : string * string) (tuple v36 v37)
+    (let (v45 : string) (app v39 v44)
+    (let (v46 : string * string) (tuple v45 v38)
+    (return (app v39 v46)))))))))))
+(val g8 : string list
+  (fun
+    (fn v47 ((v48 : unit)) : string
+      (return "z"))
+  (let (v49 : string * string * (unit -> string)) (tuple "x" "y" v47)
+  (let (v50 : string) (app g1 v49)
+  (let (v51 : string * string * int) (tuple "x" "y" 65)
+  (let (v52 : string) (app g2 v51)
+  (let (v53 : string ref) (prim ref_new "" : string -> string ref)
+  (let (v54 : string * string * string ref) (tuple "x" "y" v53)
+  (let (v55 : string) (app g3 v54)
+  (let (v56 : string * string * int) (tuple "x" "y" 1)
+  (let (v57 : string) (app g4 v56)
+  (let (v58 : string * string) (tuple "x" "y")
+  (let (v59 : string) (app g5 v58)
+  (let (v60 : string * string * string) (tuple "x" "y" "z")
+  (let (v61 : string) (app g6 v60)
+  (let (v62 : string * string * string) (tuple "x" "y" "z")
+  (let (v63 : string) (app g7 v62)
+  (let (v64 : string * string list) (tuple v63 (con0 0 : string list))
+  (let (v65 : string list) (con 1 v64 : string list)
+  (let (v66 : string * string list) (tuple v61 v65)
+  (let (v67 : string list) (con 1 v66 : string list)
+  (let (v68 : string * string list) (tuple v59 v67)
+  (let (v69 : string list) (con 1 v68 : string list)
+  (let (v70 : string * string list) (tuple v57 v69)
+  (let (v71 : string list) (con 1 v70 : string list)
+  (let (v72 : string * string list) (tuple v55 v71)
+  (let (v73 : string list) (con 1 v72 : string list)
+  (let (v74 : string * string list) (tuple v52 v73)
+  (let (v75 : string list) (con 1 v74 : string list)
+  (let (v76 : string * string list) (tuple v50 v75)
+  (return (con 1 v76 : string list))))))))))))))))))))))))))))))))
