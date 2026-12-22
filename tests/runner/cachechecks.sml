@@ -182,8 +182,8 @@ struct
   fun absentUnit (s : state) =
     let
       val () = own s "a.sml b.sml main.sml"
-      val () = put s "a.sml" "structure A = struct val x = 40 end"
-      val () = put s "b.sml" "functor F () = struct val y = A.x + 2 end"
+      val () = put s "a.sml" "structure A = struct val x = ref 40 end"
+      val () = put s "b.sml" "functor F () = struct val y = !A.x + 2 end"
       val () = put s "main.sml" "structure B = F ()\nval () = print (Int.toString B.y ^ \" \" ^ Int.toString (length (Runtime.linkedUnits ()) div 1000000) ^ \"\\n\")"
       val () = build s []
       val () = check s "the project does not build" (#status (!(#result s)) = 0)
@@ -191,7 +191,7 @@ struct
                                                andalso not (String.isSubstring "main.sml" (CachePlant.binary file))) (cache s)
       val first = entries ()
       val () = copy (only first) (path s "old-entry")
-      val () = put s "a.sml" "structure A = struct val x = 40 val z = 3 end"
+      val () = put s "a.sml" "structure A = struct val x = ref 40 val z = 3 end"
       val () = build s []
       val new = only (List.filter (fn file => not (List.exists (fn old => old = file) first)) (entries ()))
       val () = CachePlant.stale (path s "old-entry") new
@@ -280,7 +280,7 @@ struct
      "Env.ExnAsVal.ty", "Env.ExnAsVal.info.stamp", "Env.TyStr.fcn.T.TName.c", "Env.TyStr.fcn.T.TAbbrev.ids",
      "Env.TyStr.fcn.T.TAbbrev.t", "Env.TyStr.cons", "Env.Env.vals", "Env.Env.tys", "Env.Env.strs",
      "facts.primAliases", "facts.knownBefore", "facts.effects", "facts.globalAliases", "facts.primGlobals",
-     "facts.inlineHashes",
+     "facts.inlineHashes", "facts.across", "facts.constantsBefore",
      "definition.eq", "definition.realisation", "definition.constructors"]
 
   fun fpOracle (s : state) =

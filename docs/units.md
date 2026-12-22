@@ -48,13 +48,14 @@ compiles whole and not with `--units`.
 
 The unit's declarations alone are then translated, and the passes run on
 them with `Pass.whole` false: every top-level binding of a unit may be named
-by a unit after it, so `Workers` keeps every wrapper and `Simplify` does not
-put in place a function that is called once, since it is called once here
+by a unit after it, so `Workers` keeps its wrapper and `Simplify` does not
+put it in place where it is called once, since it is called once here
 only. Inlining within the unit, specialisation and the rest are as in a whole
 program. What no unit after it can name -- a copy of an earlier unit's
 function, a function `Lift` or `Workers` made, a copy of `Mono`'s or of
-`Simplify`'s (`Pass.laterNames`, which `Expand` says) -- goes where nothing
-uses it any more: `Shake`'s second run takes those alone in a unit. By
+`Simplify`'s (`Pass.laterNames`, which `Expand` says) -- is as in a whole
+program: put where it is called once, or as a loop, and gone where nothing
+uses it any more; `Shake`'s second run takes those alone in a unit. By
 itself that made the compiler built in units 19% smaller, compiled 5%
 cheaper (ir-and-optimization M9; counted).
 
@@ -67,14 +68,17 @@ from 0 in each unit, in the order the unit first names them.
 
 What the units after a unit see of it is its basis (below), which holds no
 code but the Mid of some of its functions: those the library or the program
-marks, those that only apply a primitive, and every small polymorphic
-function that takes a function or tests equality at a type variable
-(`Expand.keepValues`; [ir.md](ir.md), *Functors compiled once*). A unit that
-names one has a copy of it, which the unit's passes specialise for the types
-it is used at and the function it is given, and inline where it is small, as
-in a whole program: `List.map` of a known function is a loop that calls it
-directly, whichever unit `List` is in. Every other function of another unit
-is called.
+marks, those that only apply a primitive, those of a few nodes, and every
+function of no more than 64 that takes a function or tests equality at a type
+variable (`Expand.keepValues`; [ir.md](ir.md), *Functors compiled once*). A
+unit that names one has a copy of it, which the unit's passes specialise for
+the types it is used at and the function it is given, and inline where it is
+small, as in a whole program: `List.map` of a known function is a loop that
+calls it directly, whichever unit `List` is in. Every other function of another
+unit is called, by its worker (`Workers.across`): one that takes a tuple apart
+is given the fields, and a curried one every argument its worker takes, with no
+tuple and no closure made for the call. A global of an earlier unit that is an
+int, word, char or nullary constructor is that constant.
 
 ### What a build in units goes without
 
@@ -87,16 +91,14 @@ know of the units after it:
 | From | What a build in units goes without | What it does for a whole program |
 |---|---|---|
 | `-O0` | `shake`, but of what the unit made for itself, from `-O1` | what nothing reaches is not compiled |
-| `-O1` | `loopify` | a loop called from one place is put there |
-| `-O2` | `once` | a function called once is put where it is called, whatever its size |
 | `-O2` | `reworkers` | a tuple a loop carries is taken apart |
 | `-O2` | `results` | a tuple a function returns goes in globals |
 
-And of another unit it copies no function but those above, where a whole
-program inlines any small one, and it calls a function whose argument is a
-tuple, or that takes its arguments one at a time, by the function itself and
-not its worker. `--units --whole` makes the whole program of the units' Mid,
-with every pass of its level.
+`loopify`, and `once` from `-O2`, put a function where it is called only
+where no unit after the unit can name it, a function local to another in the
+source among them; and of another unit a unit copies no function but those
+above. `--units --whole` makes the whole program of the units' Mid, with every
+pass of its level.
 
 What that costs a program's run, in instructions at tier 2 against the same
 program compiled whole at the same level (ir-and-optimization M9; the VM as it
@@ -105,19 +107,16 @@ M9 in brackets):
 
 | Level | MLton's 49 benchmarks | `tests/perf`'s 16, each run 20 to 40 times over | The compiler, compiling itself |
 |---|---:|---:|---:|
-| `-O1` | 1.084 (1.191) | 1.067 (1.121) | 1.074 (1.141) |
-| `-O2` | 1.133 (1.249) | 1.117 (1.176) | -- |
+| `-O1` | 1.037 (1.191) | 1.057 (1.121) | 1.046 (1.141) |
+| `-O2` | 1.072 (1.249) | 1.058 (1.176) | -- |
 
-The furthest at `-O1` are `vector32-concat` (1.89), `net_echo` (1.53),
-`psdes-random` (1.45) and `md5-s` (1.42), whose loops call small first-order
-functions of other units (`Int32.+`, `Word32`'s); `mandelbrot` (1.57), for
-`loopify`; and `tensor` (1.30) and `matrix-multiply` (1.29), which give a
-function to one that is not polymorphic. `string-concat`, the furthest before,
-ran 3.95 times the instructions, and now 1.00. A program in units also holds
-every function of the units it takes, which the VM reads and checks: one that
-prints a line with `TextIO` runs in 19.2 million instructions where the same
-compiled whole runs in 2.2, which is most of what `pidigits` (1.70) and
-`intinf_fact` (1.33), runs of 25 and 15 million, lose.
+The furthest at `-O1` are `tensor` (1.27), `net_echo` (1.24) and `fxp` (1.13);
+at `-O2` `peek` (1.58), `tensor` (1.49), `knuth-bendix` (1.41) and
+`count-graphs` (1.36). A program in units also holds every function of the
+units it takes, which the VM reads and checks: one that prints a line with
+`TextIO` runs in 21.6 million instructions where the same compiled whole runs
+in 2.2, which is most of what `pidigits` (1.85) and `intinf_fact` (1.38), runs
+of 25 and 15 million, lose.
 
 ## Source modes
 
@@ -196,12 +195,13 @@ functors-units' M10):
 * one marked to be inlined ([build.md](build.md), *Inline functions*), with
   the functions of the unit it calls while the group is under 400 Mid nodes;
 * every function that only applies a primitive to its parameter;
-* every polymorphic function of no more than 64 Mid nodes (Simplify's
-  `specialiseSize` at the level) that takes a function -- its parameter, a
-  field of it, or a later argument of a curried one -- or that tests equality
-  at one of its type variables, with those of the unit's functions it calls
-  that are such themselves or of no more than 12 nodes (`inlineSize`)
-  (ir-and-optimization's M9, D8 A).
+* every function of no more than 64 Mid nodes (Simplify's `specialiseSize`
+  at the level) that takes a function -- its parameter, a field of it, or a
+  later argument of a curried one -- or that tests equality at one of its type
+  variables, with those of the unit's functions it calls that are such
+  themselves or of no more than 12 nodes (`inlineSize`) (ir-and-optimization's
+  M9, D8 A);
+* every other function of no more than 6 nodes, half of `inlineSize`.
 
 With them go the schemes of the unit's globals they name that nothing else
 types (a copy's own), and their positions in another unit's source by that
@@ -260,7 +260,7 @@ own bytes, read side by side:
 | Layer | Holds | Read by |
 |---|---|---|
 | static | fixity, names, schemes, type names, constructors and how they lie, a primitive's name, signatures, a functor's parameter and summary, an overloading's operators | a compile, an analysis |
-| ABI | a value's and an exception's stamp and flags, a reference's stamps and flags, a functor's global, bodies to copy and their hashes, an overloading's targets, and by name the type a value has in the IRs, primitives, globals that are others, functions known by name and what a call of each does (`Effects.imported`, ir-and-optimization M4), a datatype's table, a realisation, a layout a body fixed | a compile |
+| ABI | a value's and an exception's stamp and flags, a reference's stamps and flags, a functor's global, bodies to copy and their hashes, an overloading's targets, and by name the type a value has in the IRs, primitives, globals that are others, functions known by name, what a call of each does (`Effects.imported`, ir-and-optimization M4), its worker and how that takes its arguments (`Workers.across`) and the constant a global is (`Simplify.constantsBefore`; M9), a datatype's table, a realisation, a layout a body fixed | a compile |
 
 The static layer is written whole before the rest of the ABI layer, and
 nothing in it depends on the other: an own name is numbered as the static
@@ -356,8 +356,9 @@ in the layers the description marks the field in and no other, and the
 sameness say another where the description has it compare the field and the
 same where it leaves it out. Each fact a fingerprint reads of the tables by
 hand is changed alone too -- a value's primitive, its being known by name,
-what a call of it does, the global it is, its primitive function, the body a
-client copies -- which must
+what a call of it does, the global it is, its primitive function, how its
+worker takes its arguments, the constant it is, the body a client copies --
+which must
 move the full fingerprint
 and not the static one, and of a type name the unit declares its equality,
 its constructors and its realisation. `FILE` gets a line for each check, and

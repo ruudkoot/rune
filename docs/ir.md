@@ -130,10 +130,10 @@ What each runs (`Pipeline.parts`, `MidPipeline.parts` and
 `--passes` and the flags of *The optional optimisations' settings* say
 otherwise. A build in units (`--units`) goes without those that ask what the
 whole program does with a function of the top level
-(`MidPipeline.wholePasses`): `loopify` from `-O1`, and `once`, `reworkers`
-and `results` from `-O2`; `shake` takes there only what the unit made for
-itself, and not at `-O0` ([units.md](units.md), *What a build in units goes
-without*):
+(`MidPipeline.wholePasses`): `reworkers` and `results` from `-O2`; `loopify`
+and `once` put in place there, and `shake` takes, only what no unit after the
+unit can name, and `shake` not at `-O0` ([units.md](units.md), *What a build
+in units goes without*):
 
 | Level | The optional passes and parts | `simplify`'s limits: `inlineSize`, `specialiseSize`, `growth`, `rounds`, `flattenJoin`; `mono`'s `copyBudget` |
 |---|---|---|
@@ -1064,14 +1064,15 @@ gives one is refused as for any option it does not know.
     - every function that only applies a primitive to its parameter
       (`Expand.primOfFunction`, which sees through a variable that only
       copies another, as a pattern with types leaves);
-    - every polymorphic function that takes a function -- its parameter, a
+    - every function that takes a function -- its parameter, a
       field of it, or the parameter of a function it gives back
       (`Expand.takesFunction`) -- or that tests equality at one of its type
       variables, itself or by a function it calls at such a type
       (`Mono.testEquality`, which `mono` copies by), of no more nodes than
       `simplify` specialises (`specialiseSize`, 64), with those of the
       unit's functions it calls that are such themselves or that
-      `simplify` would put in place (`inlineSize`).
+      `simplify` would put in place (`inlineSize`);
+    - every other function of no more than half as many nodes as those.
 
     In a build in units, a unit's expansion first gives the unit a copy of
     each such function that it names, through the globals that are it
@@ -1085,6 +1086,9 @@ gives one is refused as for any option it does not know.
     body the unit's own basis keeps names the original and not the copy. A
     whole compile and `--units --whole` have no copies. The unit's usage of
     the name holds while the Mid is the same (docs/units.md, *The cache*).
+    A call of a function that is not copied is its worker's, as the
+    function's unit's basis says it (`Workers.across`), and a global that is
+    a constant is that (`Simplify.constantsBefore`).
   - **What a later unit calls.** A unit's basis says which of its globals
     are another global at the same types (`val andb = Word.andb` in a
     copy: `Expand.globalAliases`), and which are functions that apply a

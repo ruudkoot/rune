@@ -92,8 +92,12 @@ struct
      (valueHashes), those functions being now
      its small polymorphic ones that take a function or test equality too
      (Expand.keepValues), whose Mid names an earlier unit's function where the
-     unit has a copy of it (ir-and-optimization M9) *)
-  val version = 30
+     unit has a copy of it (ir-and-optimization M9); 31: a function's worker
+     and how that takes its arguments (Workers.across), and the constant a
+     global is (Simplify.constantsBefore), the functions kept being also those
+     of a few nodes and those that take a function and are not polymorphic
+     (M9 again) *)
+  val version = 31
   val magic = "RBI"
 
   (* ---- the kinds of names ---- *)
@@ -267,7 +271,8 @@ struct
      oracleFile := OS.Process.getEnv "RUNE_FP_ORACLE";
      staticLoad := isSome (OS.Process.getEnv "RUNE_STATIC_LOAD");
      sigLocals := StringMap.empty; targetOrders := StringMap.empty; templates := StringMap.empty;
-     MidLint.importedScheme := (fn g => SOME (ToMid.globalScheme g) handle Error.Bug _ => NONE))
+     MidLint.importedScheme := (fn g => SOME (ToMid.globalScheme g) handle Error.Bug _ => NONE);
+     MidLint.importedWorker := Workers.schemeOf)
 
   fun binderOf (key : string) : string = case StringMap.find (!binders, key) of SOME i => i | NONE => ""
 
@@ -389,7 +394,11 @@ struct
            if hasPath (k, s) then ()
            else (StampTable.insert (Vector.sub (paths, k), s, p);
                  if k <> kStamp then ()
-                 else Option.app (fn f => copied := (f, p) :: !copied) (StampTable.find (!Expand.importedValues, s))))
+                 else
+                   (Option.app (fn f => copied := (f, p) :: !copied) (StampTable.find (!Expand.importedValues, s));
+                    (* its worker, which a call of it in a later unit calls
+                       (Workers.across), and which nothing else names there *)
+                    Option.app (fn (w, _) => put (kStamp, w, p ^ " worker")) (StampTable.find (!Workers.across, s)))))
       (* What no path reaches and a copy of one of those names, which the code
          of a unit that has the copy names too, or its basis: by its place in
          every one of them that names it (no path holds a space). So where the
@@ -646,6 +655,29 @@ struct
          | NONE => P.byte (w, 0));
         P.option P.string (w, StampTable.find (!Expand.primGlobals, stamp)))
      else ())
+  (* how its worker takes its arguments, and the constant it is *)
+  fun workerFact (w : P.writer, stamp : int) : unit =
+    let
+      fun part Workers.Whole = P.byte (w, 0)
+        | part (Workers.Apart ps) = (P.byte (w, 1); parts ps)
+      and parts ps = (P.nat (w, List.length ps); List.app part ps)
+    in
+      case StampTable.find (!Workers.across, stamp) of
+        NONE => P.byte (w, 0)
+      | SOME (_, Workers.Fields ps) => (P.byte (w, 1); parts ps)
+      | SOME (_, Workers.Levels n) => (P.byte (w, 2); P.nat (w, n))
+    end
+  (* the constant a global is: of a unit before, as its basis gave it, and of
+     the unit's own as Simplify found it *)
+  fun constantOf (v : int) : Mid.atom option =
+    case StampTable.find (!Simplify.constantsBefore, v) of
+      SOME a => SOME a
+    | NONE => StampTable.find (!Simplify.constants, v)
+  fun constantFact (w : P.writer, stamp : int) : unit =
+    case constantOf stamp of
+      SOME (Mid.Const (c, _)) => (P.byte (w, 1); P.string (w, Literal.toString c))
+    | SOME (Mid.Con0 (tag, _)) => (P.byte (w, 2); P.nat (w, tag))
+    | _ => P.byte (w, 0)
   (* and what a call of it does, and of the global it is (ir-and-optimization
      M4), and the hash of the body a unit that names it copies, which is then
      held however the unit names it: by its name, after an `open`, or as
@@ -656,6 +688,8 @@ struct
      P.option P.nat (w, effectsOf stamp);
      if !anchorValues then
        (P.option P.nat (w, Option.mapPartial effectsOf (StampTable.find (!Expand.globalAliases, stamp)));
+        workerFact (w, stamp); constantFact (w, stamp);
+        P.option (fn (_, h) => (workerFact (w, h); constantFact (w, h))) (w, StampTable.find (!Expand.globalAliases, stamp));
         P.option P.string (w, Option.mapPartial inlineHash (Expand.inlinedValue stamp)))
      else ())
 
@@ -1902,6 +1936,9 @@ struct
       StampTable.removeRange (!Expand.primGlobals, s0, s1);
       StampTable.removeRange (!Expand.importedValues, s0, s1);
       StampTable.removeRange (!Effects.imported, s0, s1);
+      StampTable.removeRange (!Workers.across, s0, s1);
+      StampTable.removeRange (!Workers.functionOf, s0, s1);
+      StampTable.removeRange (!Simplify.constantsBefore, s0, s1);
       StampTable.removeRange (!ToMid.importedSchemes, s0, s1);
       StampTable.removeRange (!inlineHashes, s0, s1);
       StampTable.removeRange (Env.stampOrigins, s0, s1);
@@ -1930,6 +1967,9 @@ struct
       StampTable.removeRange (!Expand.primGlobals, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Expand.importedValues, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Effects.imported, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (!Workers.across, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (!Workers.functionOf, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (!Simplify.constantsBefore, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!ToMid.importedSchemes, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!inlineHashes, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (Ty.realizations, Vector.sub (at, kTycon), Vector.sub (now, kTycon));
@@ -2870,7 +2910,7 @@ struct
                          P.option (fn (_, h) => (P.string (t, text (kStamp, h)); prim h; P.option P.nat (t, effectsOf h)))
                                   (t, StampTable.find (!Expand.globalAliases, g));
                          P.bool (t, IntMap.member (!Lower.knownBefore, g));
-                         P.option P.nat (t, effectsOf g);
+                         P.option P.nat (t, effectsOf g); workerFact (t, g); constantFact (t, g);
                          P.option P.string (t, Option.mapPartial inlineHash (Expand.inlinedValue g));
                          (* the type of one that no path reaches, which no
                             usage holds (of one kept too, its hash) *)
@@ -2994,6 +3034,19 @@ struct
         end
     in drain (); P.byte (w, 0) end
 
+  (* how a function's worker takes its arguments (Workers.taking) *)
+  fun workerPart (w, Workers.Whole) = P.byte (w, 0)
+    | workerPart (w, Workers.Apart ps) = (P.byte (w, 1); P.list workerPart (w, ps))
+  fun workerTaking (w, Workers.Fields ps) = (P.byte (w, 0); P.list workerPart (w, ps))
+    | workerTaking (w, Workers.Levels n) = (P.byte (w, 1); P.nat (w, n))
+  fun rworkerPart r =
+    case P.rbyte r of 0 => Workers.Whole | 1 => Workers.Apart (P.rlist rworkerPart r) | _ => raise P.Bad "not a field of a worker's"
+  fun rworkerTaking r =
+    case P.rbyte r of
+      0 => Workers.Fields (P.rlist rworkerPart r)
+    | 1 => Workers.Levels (P.rnat r)
+    | _ => raise P.Bad "not what a worker takes"
+
   (* the ABI layer's: what it says of the type names the static layer entered,
      and then of each name as the writing met it, a type name no static layer
      names with what the static layer would have said of it *)
@@ -3014,7 +3067,14 @@ struct
            P.option P.nat (w, effectsOf v);
            (* the global it is (Expand.globalAliases) *)
            P.option (fn (_, h) => name (e, kStamp, h)) (w, StampTable.find (!Expand.globalAliases, v));
-           P.option P.string (w, StampTable.find (!Expand.primGlobals, v)))
+           P.option P.string (w, StampTable.find (!Expand.primGlobals, v));
+           (* its worker, and how that takes its arguments (Workers.across) *)
+           P.option (fn (w, (g, t)) => (name (e, kStamp, g); workerTaking (w, t))) (w, StampTable.find (!Workers.across, v));
+           (* the constant it is *)
+           P.option (fn (w, a) => MidCodec.writeAtom (w, {stamp = fn g => name (e, kStamp, g), tycon = fn c => name (e, kTycon, c),
+                                                          tvar = fn i => name (e, kTvar, i), file = fn _ => (), offset = fn _ => (),
+                                                          position = fn _ => ()}) a)
+                    (w, constantOf v))
         else if k = kTycon then
           (P.byte (w, 3); P.nat (w, ownNumber (e, k, v)); staticTycon (e, v); abiTycon (e, v))
         else ()
@@ -3968,6 +4028,8 @@ struct
                   one ("effects", intTable (!Effects.imported, stamp, Effects.top));
                   one ("globalAliases", intTable (!Expand.globalAliases, stamp, stamp + 1));
                   one ("primGlobals", intTable (!Expand.primGlobals, stamp, "oracle"));
+                  one ("across", intTable (!Workers.across, stamp, (stamp, Workers.Levels 2)));
+                  one ("constantsBefore", intTable (!Simplify.constantsBefore, stamp, Mid.Con0 (0, Ty.bool)));
                   (* the body of a function the units after it copy *)
                   if isSome (StampTable.find (!Expand.importedValues, stamp))
                   then one ("inlineHashes", intTable (!inlineHashes, stamp, "oracle")) else ()
@@ -4603,11 +4665,18 @@ struct
               val effects = P.roption P.rnat a
               val same = P.roption (fn _ => rname (da, kStamp)) a
               val prim = P.roption P.rstring a
+              val worker = P.roption (fn a => let val g = rname (da, kStamp) in (g, rworkerTaking a) end) a
+              val constant = P.roption (fn a => MidCodec.readAtom (a, {stamp = fn () => rname (da, kStamp), tycon = fn () => rname (da, kTycon),
+                                                                       tvar = fn () => rname (da, kTvar), file = fn () => "", offset = fn () => 0,
+                                                                       local' = fn i => i})
+                                                handle MidCodec.Bad m => raise P.Bad m) a
             in
               if blank then ()
               else
                 (Option.app (fn h => StampTable.insert (!Expand.globalAliases, v, h)) same;
                  Option.app (fn p => StampTable.insert (!Expand.primGlobals, v, p)) prim;
+                 Option.app (fn x => Workers.tell (v, x)) worker;
+                 Option.app (fn c => StampTable.insert (!Simplify.constantsBefore, v, c)) constant;
                  Option.app (fn t => Ty.bindVar (v, t)) binder;
                  Option.app (fn e => Ty.bindExn (v, e)) exnArg;
                  Option.app (fn p => Translate.primAliases := IntMap.insert (!Translate.primAliases, v, p)) alias;

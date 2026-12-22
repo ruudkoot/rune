@@ -77,7 +77,7 @@ struct
      unit after it. A program made of its units' Mid (--units --whole) is a
      whole one. shake is not among them: in a unit it takes what the unit
      made for itself (Pass.laterNames). *)
-  val wholePasses : (string * int) list = [("loopify", 1), ("once", 2), ("reworkers", 2), ("results", 2)]
+  val wholePasses : (string * int) list = [("reworkers", 2), ("results", 2)]
   (* whether one of that name may run on what is being compiled *)
   fun here (name : string) : bool = !Pass.whole orelse not (List.exists (fn (n, _) => n = name) wholePasses)
   fun droppedInUnits (level : int) : string list =

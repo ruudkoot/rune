@@ -892,11 +892,11 @@ function that only applies a primitive to its parameter (`fun sub (s, i)
 = RuneReals.sub (s, i)`) needs no mark: its unit's basis keeps every such
 function, and a later unit's copy is the primitive's application, which
 keeps the function's frame in a trace, as a whole program does. Nor does a
-small polymorphic function that takes a function or tests equality at a type
-variable (`List.map`, `Option.app`, a `member`): every basis keeps those of up
-to 64 Mid nodes, for the units after to specialise (ir-and-optimization's M9;
-[units.md](units.md), *The export basis*). A mark is for a first-order
-function, for one of a larger size, or for one that is not polymorphic.
+function of up to 64 Mid nodes that takes a function or tests equality at a type
+variable (`List.map`, `Option.app`, a `member`), nor any of up to 6: every basis
+keeps those, for the units after to specialise and to inline
+(ir-and-optimization's M9; [units.md](units.md), *The export basis*). A mark is
+for a larger one.
 
 The Basis Library marks the functions that a profile of MLton's
 benchmarks built in units found called across units on their hot paths:

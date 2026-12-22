@@ -284,7 +284,7 @@ offsets     varint n, n × varint   where in its source, and in the others
                                 their positions name, the functions copied
                                 into the units that name them begin
 magic       3 bytes   "RBI"
-version     varint    30 (UnitBasis.version)
+version     varint    31 (UnitBasis.version)
 probe       varint len, bytes   the probe of the compiler's hash
                                 (Pickle.probe): a basis made by a
                                 compiler whose hash gives other values
@@ -316,6 +316,14 @@ size        varint    the bytes of the static layer
                 A name of a kind is written as built in, the unit's own (a
                 number), or another unit's (its place in imports) ...
 ```
+
+Version 31 (ir-and-optimization M9 again) writes, after the primitive function
+a value is, its worker and how that takes its arguments -- the fields of a
+tuple, each whole or its own fields, or how many of a curried function's --
+and the constant it is, where it is one (*A unit's basis* of
+[units.md](units.md), *The export basis*); and the functions copied into the
+units that name them are also those of no more than 6 nodes and those that take
+a function and are not polymorphic.
 
 Version 30 (ir-and-optimization M9) keeps the hashes of the functions copied
 into the units that name them after all of those functions, and the offsets of

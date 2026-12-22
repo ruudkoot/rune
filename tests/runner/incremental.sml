@@ -21,6 +21,10 @@ struct
   fun copy old new = (mkdirs (OS.Path.dir new); CachePlant.writeBinary new (CachePlant.binary old))
   fun copyTree old new = if isDir old then
        (mkdirs new; List.app (fn name => copyTree (old ^ "/" ^ name) (new ^ "/" ^ name)) (entries old)) else copy old new
+  (* the function of S87 to S90, past the size of those of which every basis
+     keeps the Mid (Expand.keepValues), so that a client calls it by its
+     global *)
+  val calledFun = "val f = fn y => if y > 90 then y - 90 else if y > 50 then y - 50 else y + 1"
   fun fresh s = (reset s; List.app (fn file => copy (fromRoot ("tests/incremental/project/" ^ file)) (path s file))
                                               (String.tokens Char.isSpace all @ ["files"]))
   fun own s files = (reset s; put s "files" files)
@@ -271,8 +275,8 @@ struct
         in check s "a warning from the cache is not in the JSON" (String.isSubstring "match is not exhaustive" (read (path s "d.json"))) end
     | "S86" =>
         let val () = own s "a.sml b.sml"
-            val () = put s "a.sml" "structure A = struct val x = 1 end"
-            val () = put s "b.sml" "val () = print (Int.toString A.x ^ \"\\n\")"
+            val () = put s "a.sml" "structure A = struct val x = ref 1 end"
+            val () = put s "b.sml" "val () = print (Int.toString (!A.x) ^ \"\\n\")"
             val () = b [] "a.sml b.sml"
             val entry = only (selectedEntry s "b.sml")
             val units = OS.Path.dir (OS.Path.dir entry) ^ "/units"
@@ -283,14 +287,14 @@ struct
             val () = (List.app old left; List.app plant fresh')
         in
           (* an entry looked for sweeps its key, a unit compiled the units *)
-          edit s "a.sml" "val x = 1" "val x = 2";
+          edit s "a.sml" "val x = ref 1" "val x = ref 2";
           b [] "a.sml";
           check s "a file an old compile left stays" (not (List.exists exists left));
           check s "a file a compile may be writing is gone" (List.all exists fresh')
         end
     | "S87" =>
         let val () = own s "a.sml b.sml other.sml"
-            val () = put s "a.sml" "structure A = struct val x = 1 val f = fn y => y + 1 end"
+            val () = put s "a.sml" ("structure A = struct val x = 1 " ^ calledFun ^ " end")
             val () = put s "b.sml" "val () = print (Int.toString (A.f 2) ^ \"\\n\")"
             val () = put s "other.sml" "structure Runtime = struct val mine = 3 end"
             val () = b [] "a.sml b.sml other.sml"
@@ -302,7 +306,7 @@ struct
         end
     | "S88" =>
         let val () = own s "a.sml b.sml other.sml"
-            val () = put s "a.sml" "structure A = struct val x = 1 val f = fn y => y + 1 end"
+            val () = put s "a.sml" ("structure A = struct val x = 1 " ^ calledFun ^ " end")
             val () = put s "b.sml" "val () = print (Int.toString (A.f 2) ^ \"\\n\")"
             (* a string that spells a primitive is a string *)
             val () = put s "other.sml" ("structure R = Runtime\nval () = R.collect ()\nval table = [\"rt_link\"]\n"
@@ -316,7 +320,7 @@ struct
         end
     | "S89" =>
         let val () = own s "a.sml b.sml other.sml"
-            val () = put s "a.sml" "structure A = struct val x = 1 val f = fn y => y + 1 fun g (SOME z) = z end"
+            val () = put s "a.sml" ("structure A = struct val x = 1 " ^ calledFun ^ " fun g (SOME z) = z end")
             val () = put s "b.sml" "val () = print (Int.toString (A.f 2) ^ \"\\n\")"
             val () = put s "other.sml" ("structure R = Runtime\nval () = print (if List.null (R.linkedUnits ()) "
                                         ^ "then \"no units\\n\" else \"units\\n\")")
@@ -351,7 +355,7 @@ struct
         end
     | "S90" =>
         let val () = own s "a.sml b.sml other.sml"
-            val () = put s "a.sml" "structure A = struct val x = 1 val f = fn y => y + 1 end"
+            val () = put s "a.sml" ("structure A = struct val x = 1 " ^ calledFun ^ " end")
             val () = put s "b.sml" "val () = print (Int.toString (A.f 2) ^ \"\\n\")"
             val () = put s "other.sml" "val load = Runtime.load"
             val () = b [] "a.sml b.sml other.sml"

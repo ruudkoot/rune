@@ -26,6 +26,10 @@ struct
      as n and more, past the size of a body a basis keeps from 64 *)
   fun twiceOf name = "val () = print (Int.toString (" ^ name ^ " (fn x => x + 1) 1) ^ \"\\n\")"
   val boxed = "fun box x = T x fun open' b = case b of T x => x | _ => raise Match fun twice f x = f (open' (box (f x)))"
+  (* a function of a pair, past the size of a first-order body a basis keeps,
+     and an expression as long *)
+  fun pairs e = "fun g (p : int * int) = if #1 p > 100 then g (#1 p - 1, #2 p) else if #2 p > 100 then g (#1 p, #2 p - 1) else " ^ e
+  val long = "if x > 100 then 1 else if x > 90 then 2 else if y > 100 then 3 else if y > 90 then 4 else x + y"
   fun large n = "fun twice f x = let " ^ String.concat (List.tabulate (n, fn _ => "val x = f x ")) ^ "in f x end"
   fun structA body = "structure A = struct " ^ body ^ " end"
 
@@ -68,9 +72,19 @@ struct
      fact ("eqname", "structure A :> sig eqtype t val v : t end = struct type t = int val v = 1 end",
            "structure A :> sig type t val v : t end = struct type t = int val v = 1 end",
            "val () = print (if A.v = A.v then \"same\\n\" else \"other\\n\")", [], Refused),
-     (* a new global of its own, of another value: its unit alone *)
-     fact ("which", structA "val u = 1 val w = 2 val g = u", structA "val u = 1 val w = 2 val g = w",
-           "val () = print (Int.toString A.g ^ \"\\n\")", [], Compiles "a.sml"),
+     (* a new global of its own, of another value: its unit alone, where the
+        value is no constant of the program's (Simplify.constantsBefore), which
+        a client has in the global's place *)
+     fact ("which", structA "val u = [1] val w = [2] val g = rev u", structA "val u = [1] val w = [2] val g = rev w",
+           "val () = print (Int.toString (hd A.g) ^ \"\\n\")", [], Compiles "a.sml"),
+     fact ("constant", structA "val g = 1", structA "val g = 2", "val () = print (Int.toString A.g ^ \"\\n\")", [], Compiles "a.sml b.sml"),
+     (* how a function's worker takes its arguments (Workers.across): the
+        fields of a tuple, then the tuple, which another use of it keeps
+        whole; two arguments at once, then one and then the other *)
+     fact ("worker", structA (pairs "#1 p + #2 p"), structA (pairs "(if p = (1, 1) then #1 p else #2 p)"),
+           "val () = print (Int.toString (A.g (1, 2)) ^ \"\\n\")", [], Compiles "a.sml b.sml"),
+     fact ("workerlevels", structA ("fun g x y = " ^ long), structA ("fun g x = let val r = ref x in fn y => (r := !r + y; " ^ long ^ ") end"),
+           "val () = print (Int.toString (A.g 1 2) ^ \"\\n\")", [], Compiles "a.sml b.sml"),
      (* which value a name is (the anchor): the same global as another of
         the type, reached by a structure's other name, so that a remap by
         the old path would find the old value (build-cache issue 8) *)
@@ -108,13 +122,17 @@ struct
         numbers of the unit's names, and not the hash of the body *)
      fact ("bodybeside", structA "fun note x = x fun twice f x = f (note (f x)) val n = 1",
            structA "fun note x = x fun twice f x = f (note (f x)) val a = 0 val n = 2", twiceOf "A.twice", [], Compiles "a.sml"),
-     fact ("bodyafter", structA "val n = 1\nfun note x = (n; x)\nfun twice f x = f (note (f x))",
-           structA "val a = 0 val n = 100\nfun note x = (n; x)\nfun twice f x = f (note (f x))", twiceOf "A.twice", [], Compiles "a.sml"),
+     fact ("bodyafter", structA "val n = [1]\nfun note x = (n; x)\nfun twice f x = f (note (f x))",
+           structA "val a = 0 val n = [100]\nfun note x = (n; x)\nfun twice f x = f (note (f x))", twiceOf "A.twice", [], Compiles "a.sml"),
      (* where it is in the source, but for its lines, which is no part of its
         unit's identity: a client that is a structure of the same type
         variables, which no path reaches, is not loaded against another unit *)
      fact ("bodyoffsets", structA "val n = 1\nfun twice f x = f (f x)", structA "val n = 1 (* and more *)\nfun twice f x = f (f x)",
            "structure P = A " ^ twiceOf "P.twice", [], Compiles "a.sml"),
+     (* a small function of no function, and one that is not polymorphic *)
+     fact ("bodysmall", structA "fun g x = x + 1", structA "fun g x = x + 2", print', [], Compiles "a.sml b.sml"),
+     fact ("bodymono", structA "fun twice f x : int = f (f x)", structA "fun twice f x : int = f (f (f x))", twiceOf "A.twice", [],
+           Compiles "a.sml b.sml"),
      fact ("bodylarge", structA (large 80), structA (large 81), twiceOf "A.twice", [], Compiles "a.sml"),
      fact ("bodyfits", structA (large 80), structA (large 2), twiceOf "A.twice", [], Compiles "a.sml b.sml"),
      fact ("bodylevel", structA "fun twice f x = f (f x)", structA "fun twice f x = f (f (f x))", twiceOf "A.twice", ["-O0"],

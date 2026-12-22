@@ -326,6 +326,9 @@ struct
      it is defined once). *)
   val constants : atom StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Simplify.constants", constants, StampTable.copy)
+  (* and those of the units before this one, as their bases gave them *)
+  val constantsBefore : atom StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Simplify.constantsBefore", constantsBefore, StampTable.copy)
 
   (* a variable dropped is its atom, at the types it is used at where its
      type is a forall (Mid.instAtom); a global bound to a constant, that
@@ -333,7 +336,9 @@ struct
   fun substAtom (env : env, a : atom) : atom =
     case a of
       Var (x, ts) => (case StampTable.find (#subst env, x) of SOME b => instAtom (b, ts) | NONE => a)
-    | Global (g, []) => (case StampTable.find (!constants, g) of SOME b => b | NONE => a)
+    | Global (g, []) => (case StampTable.find (!constants, g) of
+                           SOME b => b
+                         | NONE => if !Pass.whole then a else getOpt (StampTable.find (!constantsBefore, g), a))
     | _ => a
 
   fun substRhs (env, r : rhs) : rhs = mapRhs (fn a => substAtom (env, a)) r
@@ -3164,9 +3169,14 @@ struct
       (* what a definition of n nodes may grow by inlining: growth percent
          of n, and 32 more, without a product a 31-bit int could not hold *)
       fun budgetOf n = (n div 100) * growth + ((n mod 100) * growth) div 100 + 32
-      (* loops (rule A, above), where the whole program is here (mid-proposals
-         M5), unless --loopify=off *)
-      val loopifying = inline andalso !Pass.whole andalso loopify <> MidOptions.Off
+      (* whether every use of a function of the top level is in the program: a
+         unit's may be used by a unit after it, but for those Expand says are
+         not (Pass.laterNames), as every copy made here is *)
+      val some = !Pass.whole orelse isSome (!Pass.laterNames)
+      fun usedHere g = !Pass.whole orelse (case !Pass.laterNames of SOME later => not (later g) | NONE => false)
+      (* loops (rule A, above), of functions whose every use is in the program
+         (mid-proposals M5; ir-and-optimization M9), unless --loopify=off *)
+      val loopifying = inline andalso some andalso loopify <> MidOptions.Off
       (* the guards of what pays, below: all of them at auto; at on only
          static-left, which is no measure of what pays but keeps
          specialisation's copy (MLton's peek, 1.28 GB without it) *)
@@ -3241,19 +3251,18 @@ struct
                                         andalso not (raises (#body f)) andalso not (functorFun f)
                                      then StampTable.insert (!inlinable, #name f, f) else ()) fs
                      | _ => ()) p
-      (* called once in the program; in a unit, a unit after it may call it
-         too (Pass.whole) *)
+      (* called once in the program, where every use is in it (usedHere) *)
       val () =
-        if not inline orelse not (!Pass.whole) then ()
+        if not inline orelse not some then ()
         else
           let val sites = if loopifying then callSites p else (StampTable.table 1, StampTable.table 1)
           in
             List.app (fn Funs [f] =>
-                           if onceOn andalso calledOnce (#name f) andalso not (names (#name f, #body f)) andalso not (functorFun f)
+                           if onceOn andalso usedHere (#name f) andalso calledOnce (#name f) andalso not (names (#name f, #body f)) andalso not (functorFun f)
                            then StampTable.insert (!once, #name f, SOME f)
-                           else if loopifying andalso not (functorFun f) then ignore (loopCandidate (uses, sites) f)
+                           else if loopifying andalso usedHere (#name f) andalso not (functorFun f) then ignore (loopCandidate (uses, sites) f)
                            else ()
-                       | Funs fs => if onceOn then List.app (fn f => StampTable.insert (!once, #name f, SOME f)) (groupOnce calledOnce fs)
+                       | Funs fs => if onceOn then List.app (fn f => StampTable.insert (!once, #name f, SOME f)) (groupOnce (fn g => usedHere g andalso calledOnce g) fs)
                                     else ()
                        | _ => ()) p
           end
@@ -3334,7 +3343,7 @@ struct
          later definition may call too, keeps its definition, where shake
          takes it if none does. *)
       fun copiesOnce (d, fs) =
-        if not inline orelse not onceOn orelse not (!Pass.whole) then ()
+        if not inline orelse not onceOn orelse not some then ()
         else
           let val uses = globalUses [d, Funs fs]
           in List.app (fn f => StampTable.insert (!once, #name f, SOME f))
