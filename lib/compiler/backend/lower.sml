@@ -1430,7 +1430,15 @@ struct
     end
 
   (* The ids of the functions known calls call, now that each has one; and
-     the tags f names held to the loaders' (checkTags) *)
+     the tags f names held to the loaders' (checkTags). An operation that
+     makes nothing (Low.idle) and whose value nothing reads -- a part of a
+     tuple not made, the unit a definition ends in -- is left out, and so is
+     a parameter of a block that nothing reads, with what the jumps to it
+     give it (a payload no handler takes): the stack target gives an idle
+     operation where its value is used, so never one nothing reads, where
+     the register target made each, and so a string nothing reads a constant
+     of the program, an object of its heap (ir-and-optimization M7). But -g
+     keeps them, for the debugger to find each variable (Regs). *)
   fun resolve (f : L.func) : L.func =
     let
       val past = ref false
@@ -1447,16 +1455,28 @@ struct
               | NONE =>
                   let val i = !nextFuncId + IntMap.size (!imported)
                   in imported := IntMap.insert (!imported, g, i); i end
-      fun instr (L.Def (x, L.CallK (g, vs))) = L.Def (x, L.CallK (fid g, vs))
-        | instr (i as L.Def (_, L.Con0 t)) = (tag t; i)
-        | instr (i as L.Def (_, L.Con (t, _))) = (boxed t; i)
-        | instr (i as L.Def (_, L.Decon (t, _))) = (boxed t; i)
-        | instr (i as L.Def (_, L.Field (t, _, _))) = (boxed t; i)
-        | instr i = i
+      val {read, params = paramsOf} = L.reads f
+      fun isRead x = Array.sub (read, x) orelse !debugInfo
+      fun instrsOf [] = []
+        | instrsOf (i :: rest) =
+            case i of
+              L.Def (x, L.CallK (g, vs)) => let val i = L.Def (x, L.CallK (fid g, vs)) in i :: instrsOf rest end
+            | L.Def (x, oper) =>
+                (case oper of
+                   L.Con0 t => tag t
+                 | L.Con (t, _) => boxed t
+                 | L.Decon (t, _) => boxed t
+                 | L.Field (t, _, _) => boxed t
+                 | _ => ();
+                 if L.idle oper andalso not (isRead x) then instrsOf rest else i :: instrsOf rest)
+            | _ => i :: instrsOf rest
+      fun given (p :: ps, x :: xs) = if isRead p then x :: given (ps, xs) else given (ps, xs)
+        | given (_, xs) = xs
       fun block ({label, params, instrs, transfer} : L.block) : L.block =
-        {label = label, params = params, instrs = List.map instr instrs,
+        {label = label, params = List.filter isRead params, instrs = instrsOf instrs,
          transfer = case transfer of
-                      L.TailCallK (g, vs) => L.TailCallK (fid g, vs)
+                      L.Goto (l, xs as _ :: _) => L.Goto (l, given (Array.sub (paramsOf, l), xs))
+                    | L.TailCallK (g, vs) => L.TailCallK (fid g, vs)
                     | t as L.IfTag (_, k, _, _) => (tag k; t)
                     | t as L.Switch (_, cases, _) => (List.app (fn (k, _) => if k >= maxSwitch then past := true else ()) cases; t)
                     | t => t}

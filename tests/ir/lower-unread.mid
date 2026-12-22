@@ -1,0 +1,44 @@
+(* dump: --passes= --dump-after=lower *)
+(* What makes nothing in the heap and nothing reads is not in Low, whatever the target (docs/ir.md, Low, What nothing
+   reads): in payload, v3 and v4, the parameters of a join point, with the strings its jumps give v3, but not the tuple
+   they give v4, which is made; in parts, the 7 and "" of a tuple used once, by one that nothing uses, so that neither
+   is made; in count, v12, which only the call of itself reads, a parameter of the function and not of the loop's head;
+   in the top level, the unit each definition ends in, but the one it returns. In kept, what a jump gives v21 stays,
+   since the join point returns it. A string left in was a constant of the program, an object of its heap, on the
+   register target alone, since the stack target gives a constant where it is used: 16 bytes more there in
+   tests/lang/ty.exhaustive_warnings (ir-and-optimization M7) and mod.functor.functions_capture (M2). *)
+(funs
+  (fn g1 ((v1 : bool) (v2 : int)) : int "payload"
+    (join j1 ((v3 : string) (v4 : int * int))
+      (return (prim int_add v2 1 : (int * int) -> int))
+    (let (v5 : int * int) (tuple 1 v2)
+    (if v1
+      (jump j1 "then" v5)
+      (jump j1 "else" v5))))))
+(funs
+  (fn g2 ((v6 : int)) : int "parts"
+    (let (v7 : int * string) (tuple 7 "")
+    (let (v8 : (int * string) * int) (tuple v7 v6)
+    (return v6)))))
+(funs
+  (fn g3 ((v10 : int) (v11 : int) (v12 : string)) : int "count"
+    (let (v13 : bool) (prim imm_eq v10 0 : (int * int) -> bool)
+    (if v13
+      (return v11)
+      (let (v14 : int) (prim int_sub v10 1 : (int * int) -> int)
+      (let (v15 : int) (prim int_add v11 2 : (int * int) -> int)
+      (return (app g3 v14 v15 v12))))))))
+(funs
+  (fn g4 ((v20 : bool)) : string "kept"
+    (join j2 ((v21 : string) (v22 : string))
+      (return v21)
+    (if v20
+      (jump j2 "yes" "a")
+      (jump j2 "no" "b")))))
+(do ()
+  (let (v30 : int) (app g3 5 0 "s")
+  (let (v31 : string) (prim int_to_string v30 : int -> string)
+  (let (v32 : unit) (prim print v31 : string -> unit)
+  (return ())))))
+(do ()
+  (return ()))
