@@ -2222,7 +2222,7 @@ leaves implicit is explicit.
   made (*Constructors*, above; *Results in globals*, below): a tuple's
   parts, the constructed value whose fields are taken, a call's tag and
   globals read -- each of the representation of what it carries, so that
-  only the head's parameters live across a jump back; a jump to it,
+  nothing else the loop reads lives across a jump back; a jump to it,
   forward or back, passes those too. A captured value, a global and the
   function itself are read again where they are used.
 * **Handlers:** a `Handle` is a `Push` of the handler's block, the blocks of
@@ -2374,6 +2374,16 @@ plans/correctness/linting.md, M2):
   each parameter, and forward -- but a jump back to the head of a loop,
   where everything that reaches the head is defined, so that only its
   parameters change on the way round; a handler's block has one parameter.
+* **Loops** (at level 2, for 0.1% of a compile there): what was made before
+  a loop and is read in it, the loop's head takes as a parameter and every
+  jump back passes on; or else it is read at the last jump back too, or
+  after it, in the order of the blocks. Both targets keep a variable's
+  register or local from where it is made to its last use in that order, so
+  that one read last in the middle of a loop would find another's value
+  there the next time round (`Regs`, whose head states it). `Lower` makes
+  loops so; a pass on Low that moves a step out of a loop has to carry its
+  value round, and round each loop inside that one
+  (`faults/lower:loop`; ir-and-optimization M5).
 * **Handlers:** every way into a block has the same handlers pushed, and a
   function returns, or calls in tail position, with none.
 * **Calls:** a known call is of a function of the program, with as many
@@ -2474,8 +2484,9 @@ middle end may ask of it):
   between them that has an effect. Constants, globals, captured values and
   the running closure are pushed where they are used.
 * **Locals:** every other value has one, shared by linear scan: since every
-  edge goes forward -- but the jump back to a loop's head, across which only
-  the head's parameters live -- a value lives from where it is made to its
+  edge goes forward -- but the jump back to a loop's head, past which
+  nothing lives that is read last in the loop but the head's parameters
+  (*Loops*, above) -- a value lives from where it is made to its
   last use in the order of the blocks. An argument of a jump already in
   its parameter's local is not moved. The parameters are locals 0 to n-1;
   a known call is its arguments pushed and `CALLK`; a `Switch` is `SWITCH`
