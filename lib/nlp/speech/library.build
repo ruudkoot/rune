@@ -1,0 +1,17 @@
+(* Pure Standard ML '97 Speech DSP, Whisper Log-Mel, Phonetics/G2P/SSML,
+   Klatt & TD-PSOLA TTS, Classical ASR, Pure-SML Whisper Inference & Subtitles
+   (docs/plans/lib/nlp.md). Rune-only (AGENTS.md). *)
+requires
+  collections unicode binary random pretty source io xml
+  audio math tensor tensor/io nlp
+end
+exports (
+  signature SPEECH_ERROR,   structure SpeechError,
+  signature SPEECH_FEATURE, structure SpeechFeature,
+  signature SPEECH_VAD,     structure SpeechVad
+)
+annotate "demand" in
+  speech_error_sig.sml   speech_error.sml
+  speech_feature_sig.sml speech_feature.sml
+  speech_vad_sig.sml     speech_vad.sml
+end
