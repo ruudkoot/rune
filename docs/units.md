@@ -98,6 +98,27 @@ tuple, or that takes its arguments one at a time, by the function itself and
 not its worker. `--units --whole` makes the whole program of the units' Mid,
 with every pass of its level.
 
+What that costs a program's run, in instructions at tier 2 against the same
+program compiled whole at the same level (ir-and-optimization M9; the VM as it
+runs by default, under `perf stat -e instructions:u`; geometric means; before
+M9 in brackets):
+
+| Level | MLton's 49 benchmarks | `tests/perf`'s 16, each run 20 to 40 times over | The compiler, compiling itself |
+|---|---:|---:|---:|
+| `-O1` | 1.084 (1.191) | 1.067 (1.121) | 1.074 (1.141) |
+| `-O2` | 1.133 (1.249) | 1.117 (1.176) | -- |
+
+The furthest at `-O1` are `vector32-concat` (1.89), `net_echo` (1.53),
+`psdes-random` (1.45) and `md5-s` (1.42), whose loops call small first-order
+functions of other units (`Int32.+`, `Word32`'s); `mandelbrot` (1.57), for
+`loopify`; and `tensor` (1.30) and `matrix-multiply` (1.29), which give a
+function to one that is not polymorphic. `string-concat`, the furthest before,
+ran 3.95 times the instructions, and now 1.00. A program in units also holds
+every function of the units it takes, which the VM reads and checks: one that
+prints a line with `TextIO` runs in 19.2 million instructions where the same
+compiled whole runs in 2.2, which is most of what `pidigits` (1.70) and
+`intinf_fact` (1.33), runs of 25 and 15 million, lose.
+
 ## Source modes
 
 A source is read in a *mode* (`Source.mode`; the utf8 roadmap's D1): the
@@ -640,8 +661,9 @@ than compiling it again where nothing it depends on changed (`UnitCache`,
   S132, `fact-body`). A unit that opens a structure, or makes another of it,
   uses all of it, its kept bodies among the rest. A global that a kept body
   names and no path reaches (what a signature hides) has its place in the
-  functions that name it for a path, by which the code of a unit with a copy
-  is loaded against the declaring unit as it is now (S133). Until
+  functions that name it for a path, as has a type name so hidden, by which
+  the code and the basis of a unit with a copy are loaded against the declaring
+  unit as it is now (S133). Until
   ir-and-optimization's M9 the hash was a usage's of its own, `inlv NAME`, which a unit that named
   the function after an `open`, or by another structure's name, did not make:
   such a unit kept the old copy. Which functions the libraries mark is in the

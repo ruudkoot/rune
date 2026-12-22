@@ -83,12 +83,16 @@ struct
        "      P.nat (w, #arity c); P.bool (w, #eq c);\n      definitionBody (w, local', s)",
        "      P.nat (w, #arity c);\n      definitionBody (w, local', s)"),
     also (ub, "        P.option P.string (w, StampTable.find (!Expand.primGlobals, stamp)))\n     else ())", "        P.option P.string (w, NONE))\n     else ())") (
-    m ("F14", "valFacts: both primitives dropped", "", false, "",
+    (* and the body of the function that applies the primitive, which says it
+       too *)
+    also (ub, "        P.option P.string (w, Option.mapPartial inlineHash (Expand.inlinedValue stamp)))\n     else ())",
+          "        P.option P.string (w, NONE))\n     else ())")
+    (m ("F14", "valFacts: both primitives and the body dropped", "", false, "",
        [("fact-primfunction", "compiled [a.sml], wanted [a.sml b.sml]"), ("fact-primdirect", "compiled [a.sml], wanted [a.sml b.sml]"),
         ("fp-oracle", "the oracle found fingerprints")],
        ub,
        "    ((case IntMap.find (!Translate.primAliases, stamp) of\n        SOME p => (P.byte (w, 1); P.string (w, p))\n      | NONE => P.byte (w, 0));\n     P.bool (w, IntMap.member (!Lower.knownBefore, stamp));",
-       "    (P.byte (w, 0);\n     P.bool (w, IntMap.member (!Lower.knownBefore, stamp));")),
+       "    (P.byte (w, 0);\n     P.bool (w, IntMap.member (!Lower.knownBefore, stamp));"))),
     m ("F15", "valFacts: what a call does dropped", "", false, "",
        [("fact-effects", "compiled [a.sml], wanted [a.sml b.sml]"), ("fp-oracle", "the oracle found fingerprints")],
        ub,

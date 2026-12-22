@@ -161,7 +161,8 @@ struct
     |> noFp |> noSame
 
   (* a place in a source: its file as its family names files, its offsets by
-     a hook of Mid's writer, which a hash of a function leaves out, and that
+     a hook of Mid's (of a function a later unit copies, from where it
+     begins; of its hash, not at all), and one
      told of each (MidCodec's line table of a copied body) *)
   val span =
     recordType ("span", "Source.span",
@@ -362,7 +363,7 @@ struct
      fpparam = "", fparg = "", static = "", side = "", once = "", ronce = "", onceBy = "",
      bad = "Bad", binder = SOME "binder",
      leaves = [("stamp", hook "stamp"), ("binder", hook "stamp"), ("global", hook "global"), ("tyname", hook "tycon"),
-               ("tvar", hook "tvar"), ("file", hook "file"), ("offset", leaf ("#offset {e} {x}", "P.rnat ({r})", "", "", "", any)),
+               ("tvar", hook "tvar"), ("file", hook "file"), ("offset", hook "offset"),
                ("string", pickled ("string", "rstring", "")), ("nat", pickled ("nat", "rnat", "")),
                ("int", pickled ("int", "rint", "")),
                ("bigint", leaf ("P.string ({w}, IntInf.toString {x})", "bigint {d}", "", "", "", any))],

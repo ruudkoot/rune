@@ -19,7 +19,8 @@ struct
      each offset of one, or, for a hash, nothing *)
   type namer = {stamp : int -> unit, tycon : int -> unit, tvar : int -> unit, file : string -> unit,
                 offset : int -> unit, position : Source.span -> unit}
-  type unnamer = {stamp : unit -> int, tycon : unit -> int, tvar : unit -> int, file : unit -> string, local' : int -> int}
+  type unnamer = {stamp : unit -> int, tycon : unit -> int, tvar : unit -> int, file : unit -> string, offset : unit -> int,
+                  local' : int -> int}
 
   exception Bad of string
 
@@ -33,7 +34,7 @@ struct
                nwritten : int ref}
   (* and read with: the types read, in the order written *)
   type rctx = {r : P.reader, stamp : unit -> int, global : unit -> int, tycon : unit -> int, tvar : unit -> int,
-               file : unit -> string, read' : Ty.ty StampTable.table, nread : int ref}
+               file : unit -> string, offset : unit -> int, read' : Ty.ty StampTable.table, nread : int ref}
 
   (* a constant's number, in its digits *)
   fun bigint (c : rctx) : IntInf.int =
@@ -225,8 +226,8 @@ struct
   and rspan (c : rctx) : Source.span =
     let
       val file' = #file c ()
-      val start' = P.rnat (#r c)
-      val stop' = P.rnat (#r c)
+      val start' = #offset c ()
+      val stop' = #offset c ()
     in {file = file', start = start', stop = stop'} end
 
   and rframe (c : rctx) : Mid.frame =
@@ -413,10 +414,10 @@ struct
     end
 
   (* the function, its own names given by local' (from their numbers) *)
-  fun read (r : P.reader, {stamp = global, tycon, tvar, file, local'} : unnamer) : fundef =
+  fun read (r : P.reader, {stamp = global, tycon, tvar, file, offset, local'} : unnamer) : fundef =
     let
       fun stamp () = case P.rbyte r of 0 => local' (P.rnat r) | 1 => global () | _ => raise Bad "not a name"
-      val c : rctx = {r = r, stamp = stamp, global = global, tycon = tycon, tvar = tvar, file = file,
+      val c : rctx = {r = r, stamp = stamp, global = global, tycon = tycon, tvar = tvar, file = file, offset = offset,
                       read' = StampTable.table 256, nread = ref 0}
     in rtopfun c end
 end

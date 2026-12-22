@@ -720,7 +720,7 @@ struct
           val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), offset = fn n => Pickle.nat (w, n), position = fn _ => ()}) f
           val r = Pickle.reader (Pickle.contents w)
           fun rn () = Pickle.rnat r
-        in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", local' = fn i => 1000 + i}) end
+        in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", offset = rn, local' = fn i => 1000 + i}) end
       fun sameThrough (what, f) =
         report ("forms: " ^ what ^ " through the codec", MidText.show [M.Funs [codec f]] = MidText.show [M.Funs [f]],
                 MidText.show [M.Funs [codec f]])
@@ -903,7 +903,7 @@ struct
           val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), offset = fn n => Pickle.nat (w, n), position = fn _ => ()}) f
           val r = Pickle.reader (Pickle.contents w)
           fun rn () = Pickle.rnat r
-        in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", local' = fn i => 1000 + i}) end
+        in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", offset = rn, local' = fn i => 1000 + i}) end
       val both = byTag ([(nilTag, zero), (consTag, oneRet)], NONE)
       val withDefault = byTag ([(consTag, oneRet)], SOME zero)
     in
@@ -1257,7 +1257,7 @@ struct
           val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), offset = fn n => Pickle.nat (w, n), position = fn _ => ()}) f
           val r = Pickle.reader (Pickle.contents w)
           fun rn () = Pickle.rnat r
-        in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", local' = fn i => 1000 + i}) end
+        in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", offset = rn, local' = fn i => 1000 + i}) end
       fun sameThrough (what, f) =
         report ("loops: " ^ what ^ " through the codec", MidText.show [M.Funs [codec f]] = MidText.show [M.Funs [f]],
                 MidText.show [M.Funs [codec f]])

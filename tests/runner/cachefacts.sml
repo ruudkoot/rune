@@ -110,6 +110,11 @@ struct
            structA "fun note x = x fun twice f x = f (note (f x)) val a = 0 val n = 2", twiceOf "A.twice", [], Compiles "a.sml"),
      fact ("bodyafter", structA "val n = 1\nfun note x = (n; x)\nfun twice f x = f (note (f x))",
            structA "val a = 0 val n = 100\nfun note x = (n; x)\nfun twice f x = f (note (f x))", twiceOf "A.twice", [], Compiles "a.sml"),
+     (* where it is in the source, but for its lines, which is no part of its
+        unit's identity: a client that is a structure of the same type
+        variables, which no path reaches, is not loaded against another unit *)
+     fact ("bodyoffsets", structA "val n = 1\nfun twice f x = f (f x)", structA "val n = 1 (* and more *)\nfun twice f x = f (f x)",
+           "structure P = A " ^ twiceOf "P.twice", [], Compiles "a.sml"),
      fact ("bodylarge", structA (large 80), structA (large 81), twiceOf "A.twice", [], Compiles "a.sml"),
      fact ("bodyfits", structA (large 80), structA (large 2), twiceOf "A.twice", [], Compiles "a.sml b.sml"),
      fact ("bodylevel", structA "fun twice f x = f (f x)", structA "fun twice f x = f (f (f x))", twiceOf "A.twice", ["-O0"],

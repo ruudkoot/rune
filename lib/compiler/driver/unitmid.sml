@@ -178,7 +178,7 @@ struct
         in if i >= Vector.length files then raise Bad "a file out of range" else Vector.sub (files, i) end
       val c : MidCodec.rctx =
         {r = r, stamp = name B.kStamp, global = name B.kStamp, tycon = name B.kTycon, tvar = name B.kTvar, file = fileAt,
-         read' = StampTable.table 256, nread = ref 0}
+         offset = fn () => P.rnat r, read' = StampTable.table 256, nread = ref 0}
       val um = runitMid c handle MidCodec.Bad m => raise Bad m
     in
       if P.atEnd r then () else raise Bad "bytes after a unit's Mid";
