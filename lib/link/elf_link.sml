@@ -25,7 +25,7 @@ struct
 
   type stats = {objects : int, members : int, relocations : int, relaxed : int, imports : int, pltEntries : int,
                 gotSlots : int, dynamicRelocations : int, relativeRelocations : int, frames : int, outputBytes : int,
-                textBytes : int, relocationTypes : (string * int) list}
+                textBytes : int, symbols : int, debugBytes : int, relocationTypes : (string * int) list}
 
   val lim = BinfmtLimits.defaults
   val zero = IntInf.fromInt 0
@@ -88,7 +88,7 @@ struct
      (".got", 3),
      (".data", 4), (".bss", 4)]
 
-  val shfWrite = 0x1 val shfAlloc = 0x2 val shfExec = 0x4
+  val shfWrite = 0x1 val shfAlloc = 0x2 val shfExec = 0x4 val shfCompressed = 0x800
 
   fun outName (name, flags, shType) =
     let fun of' p = String.isPrefix p name
@@ -114,6 +114,7 @@ struct
   (* x86-64 relocation types *)
   val R_64 = 1 val R_PC32 = 2 val R_PLT32 = 4 val R_GLOB_DAT = 6 val R_RELATIVE = 8 val R_GOTPCREL = 9
   val R_TPOFF32 = 23 val R_PC64 = 24 val R_GOTPCRELX = 41 val R_REX_GOTPCRELX = 42
+  val R_32 = 10 val R_DTPOFF64 = 17 val R_DTPOFF32 = 21   (* in debug sections alone: an offset, a thread-local variable's *)
   fun isGot t = t = R_GOTPCREL orelse t = R_GOTPCRELX orelse t = R_REX_GOTPCRELX
   fun relocName t = E.relocTypeName (A.X86_64, t)
 
@@ -240,7 +241,7 @@ struct
       | SOME i => {interp = i, needed = List.rev needed, imports = List.rev imports, digest = digest}
     end
 
-  fun link {inputs, table = {interp, needed, imports, ...} : table, entry} : Word8Vector.vector * stats =
+  fun link {inputs, table = {interp, needed, imports, ...} : table, entry, debug} : Word8Vector.vector * stats =
     let
       fun parseElf (name, v) = E.parse lim v handle BinfmtError.Error d => err (name ^ ": " ^ BinfmtError.toString d)
 
@@ -409,6 +410,45 @@ struct
         if si <= 0 orelse si >= 0xff00 orelse si >= Vector.length (Vector.sub (places, oi)) then NONE
         else Vector.sub (Vector.sub (places, oi), si)
 
+      (* the debug sections, which are not loaded: each of the output's, by
+         its name, is the inputs' of that name in order, its addresses from
+         0; each input section's place in them, as places. An object that
+         has them compressed goes without: joined, they would be read as one. *)
+      val debugNames = dyn ()
+      val debugSize = Array.array (64, 0)
+      val debugAlign = Array.array (64, 1)
+      val debugParts : (int * int * int) list array = Array.array (64, [])
+      fun debugIndex nm =
+        case List.find (fn k => dynSub (debugNames, k) = nm) (List.tabulate (dynLen debugNames, fn k => k)) of
+          SOME k => k
+        | NONE => if dynLen debugNames < Array.length debugSize then dynPush (debugNames, nm)
+                  else err "more kinds of debug section than an executable has room for"
+      fun isDebug (s : E.section) = String.isPrefix ".debug_" (#name s) andalso not (has (#flags s, shfAlloc))
+      val debugPlaces =
+        Vector.tabulate (nobjs, fn oi =>
+          let val secs = #secs (obj oi)
+          in
+            if not debug orelse Vector.exists (fn s => isDebug s andalso has (#flags s, shfCompressed)) secs then Vector.fromList []
+            else
+              Vector.map (fn s as {name, size, addrAlign, index, ...} : E.section =>
+                            if not (isDebug s) then NONE
+                            else
+                              let
+                                val k = debugIndex name
+                                val al = Int.max (toInt ("an alignment", addrAlign), 1)
+                                val off = alignUp (Array.sub (debugSize, k), al)
+                              in
+                                Array.update (debugSize, k, off + toInt ("a section size", size));
+                                Array.update (debugAlign, k, Int.max (Array.sub (debugAlign, k), al));
+                                Array.update (debugParts, k, (oi, index, off) :: Array.sub (debugParts, k));
+                                SOME (k, off)
+                              end) secs
+          end)
+      val ndebug = dynLen debugNames
+      fun debugPlaceOf (oi, si) =
+        let val ps = Vector.sub (debugPlaces, oi)
+        in if si <= 0 orelse si >= Vector.length ps then NONE else Vector.sub (ps, si) end
+
       (* .eh_frame ends with a zero terminator; its search table: a header of
          twelve bytes, then each description's beginning and place *)
       val () = if Array.sub (osize, ehIx) > 0 then Array.update (osize, ehIx, Array.sub (osize, ehIx) + 4) else ()
@@ -425,6 +465,16 @@ struct
                                     sym = symIndex, addend = addend})
                (#rels (obj oi))))
       fun appRelas f = Vector.appi (fn (oi, rv) => Vector.app (fn r => f (oi, r)) rv) relas
+      (* and of its debug sections *)
+      fun appDebugRelas f =
+        if ndebug = 0 then ()
+        else
+          Vector.appi (fn (oi, _) =>
+            List.app (fn {targetSectionIndex = si, offset, symIndex, rawType, addend, ...} : E.relocation =>
+                        case debugPlaceOf (oi, si) of
+                          NONE => ()
+                        | SOME place => f (oi, place, {si = si, offset = toInt ("a relocation's offset", offset), typ = rawType,
+                                                       sym = symIndex, addend = addend} : rel)) (#rels (obj oi))) debugPlaces
 
       (* ---------------------------------------- what the relocations need *)
       datatype tgt = TDef of int * int | TImport of int | TZero | TGot
@@ -693,10 +743,56 @@ struct
       val () = ByteBuf.pushByte (shstr, 0w0)
       fun shname s = let val i = ByteBuf.length shstr in ByteBuf.pushString (shstr, s); ByteBuf.pushByte (shstr, 0w0); i end
       val presentIx = List.filter (fn k => Vector.sub (present, k)) (List.tabulate (nout, fn k => k))
-      val nsh = 2 + List.length presentIx
+      val nsh = 4 + List.length presentIx + ndebug   (* the null one, and .symtab, .strtab and .shstrtab *)
       val shNames = List.map (fn k => shname (Vector.sub (outs, k))) presentIx
+      val debugIx = List.tabulate (ndebug, fn k => k)
+      val debugNamesAt = List.map (fn k => shname (dynSub (debugNames, k))) debugIx
+      val symtabName = shname ".symtab"
+      val strtabName = shname ".strtab"
       val shstrName = shname ".shstrtab"
-      val shstrOff = fileEnd
+
+      (* ---- after the segments, what is not loaded: the debug sections, the symbols, the names ---- *)
+      val debugOff = Array.array (Array.length debugSize, 0)
+      val debugEnd = List.foldl (fn (k, o') =>
+                                   let val a = alignUp (o', Array.sub (debugAlign, k))
+                                   in Array.update (debugOff, k, a); a + Array.sub (debugSize, k) end) fileEnd debugIx
+      (* .symtab: every symbol the inputs define in the sections linked but
+         the sections' own, each object's locals, then the others, each once *)
+      val symtab = ByteBuf.new 65536
+      val strtab = ByteBuf.new 65536
+      val () = (ByteBuf.pushZeros (symtab, 24); ByteBuf.pushByte (strtab, 0w0))
+      fun pushSym (oi, j, s : E.symbol) =
+        let
+          fun push (shndx, value) =
+            let val at = ByteBuf.length strtab
+            in
+              ByteBuf.pushString (strtab, #name s); ByteBuf.pushByte (strtab, 0w0);
+              ByteBuf.pushBytes (symtab, E.encodeSymbol (width, order)
+                {nameOff = at, bind = #bind s, symType = #symType s, visibility = #visibility s, shndx = shndx, value = value,
+                 size = #size s})
+            end
+        in
+          if #name s = "" orelse #symType s = E.SttSection then ()
+          else if #shndx s = E.shnAbs then push (E.shnAbs, #value s)
+          else
+            case placeOf (oi, #shndx s) of
+              NONE => ()
+            | SOME (k, _) =>
+                push (Vector.sub (shIndex, k),
+                      if #symType s = E.SttTls then IntInf.- (defValue (oi, j), addrAt (!tlsStart)) else defValue (oi, j))
+        end
+      fun appSyms f = Vector.app (fn oi => Vector.appi (fn (j, s : E.symbol) => f (oi, j, s)) (#syms (obj oi)))
+                                 (Vector.tabulate (nobjs, fn oi => oi))
+      val () = appSyms (fn (oi, j, s) => if #bind s = E.StbLocal then pushSym (oi, j, s) else ())
+      val nlocal = ByteBuf.length symtab div 24
+      val () = appSyms (fn (oi, j, s) =>
+                          if #bind s = E.StbLocal then ()
+                          else case StringTable.find (gt, #name s) of
+                                 SOME (GObj (oi', j')) => if oi' = oi andalso j' = j then pushSym (oi, j, s) else ()
+                               | _ => ())
+      val symtabOff = alignUp (debugEnd, 8)
+      val strtabOff = symtabOff + ByteBuf.length symtab
+      val shstrOff = strtabOff + ByteBuf.length strtab
       val shoff = alignUp (shstrOff + ByteBuf.length shstr, 8)
       val total = shoff + 64 * nsh
 
@@ -715,6 +811,15 @@ struct
                              else putVec (image, Array.sub (ooff, k) + o', #data s)
                            end) ps)
           parts
+
+      val () =
+        List.app (fn k =>
+                    List.app (fn (oi, si, o') =>
+                                let val s = Vector.sub (#secs (obj oi), si)
+                                in if #shType s = E.shtNobits then () else putVec (image, Array.sub (debugOff, k) + o', #data s) end)
+                             (Array.sub (debugParts, k))) debugIx
+      val () = putVec (image, symtabOff, ByteBuf.toVector symtab)
+      val () = putVec (image, strtabOff, ByteBuf.toVector strtab)
 
       (* what the loader adds the base to (address, value), and what it looks
          up (address, type, dynamic symbol, addend), newest first *)
@@ -776,6 +881,36 @@ struct
             w32 (at, IntInf.+ (IntInf.- (IntInf.- (valueOf t, addrAt (!tlsStart)), I tlsSize), addend))
         end
       val () = appRelas apply
+      (* those of the debug sections: an address, a place in a debug section
+         or a thread-local variable's place in its block; 0 for what is not
+         in the executable (a dropped section's, a shared library's) *)
+      val maxU32 = IntInf.- (IntInf.pow (I 2, 32), I 1)
+      val () =
+        appDebugRelas
+          (fn (oi, (k, o'), {offset, typ, sym = j, addend, ...} : rel) =>
+             let
+               val at = Array.sub (debugOff, k) + o' + offset
+               fun definedAt (o'', j') =
+                 let val s = symOf (o'', j')
+                 in
+                   if #shndx s = E.shnAbs then SOME (#value s)
+                   else
+                     case debugPlaceOf (o'', #shndx s) of
+                       SOME (_, d) => SOME (IntInf.+ (I d, if #symType s = E.SttSection then zero else #value s))
+                     | NONE => (case placeOf (o'', #shndx s) of SOME _ => SOME (defValue (o'', j')) | NONE => NONE)
+                 end
+               val value = case targetOf (oi, j) of TDef d => definedAt d | _ => NONE
+               val v = case value of SOME s => IntInf.+ (s, addend) | NONE => zero
+             in
+               Array.update (typeCounts, typ, Array.sub (typeCounts, typ) + 1); nrel := !nrel + 1;
+               if typ = R_64 then put (image, at, v, 8)
+               else if typ = R_32 then
+                 if IntInf.< (v, zero) orelse IntInf.> (v, maxU32) then err (#name (obj oi) ^ ": R_X86_64_32 out of range in a debug section")
+                 else put (image, at, v, 4)
+               else if typ = R_DTPOFF64 orelse typ = R_DTPOFF32 then
+                 put (image, at, if isSome value then IntInf.- (v, addrAt (!tlsStart)) else zero, if typ = R_DTPOFF64 then 8 else 4)
+               else err (#name (obj oi) ^ ": relocation " ^ relocName typ ^ " in a debug section is not supported")
+             end)
 
       (* .interp *)
       val () = putVec (image, out ".interp", Byte.stringToBytes interp)
@@ -923,6 +1058,16 @@ struct
                     entSize = I ent})
              end)
           (presentIx, shNames)
+      val () =
+        ListPair.app (fn (k, nm) =>
+                        sh (nsh - 3 - ndebug + k,
+                            {nameOff = nm, shType = E.shtProgbits, flags = zero, addr = zero, offset = I (Array.sub (debugOff, k)),
+                             size = I (Array.sub (debugSize, k)), link = 0, info = 0, addrAlign = I (Array.sub (debugAlign, k)),
+                             entSize = zero})) (debugIx, debugNamesAt)
+      val () = sh (nsh - 3, {nameOff = symtabName, shType = E.shtSymtab, flags = zero, addr = zero, offset = I symtabOff,
+                             size = I (ByteBuf.length symtab), link = nsh - 2, info = nlocal, addrAlign = I 8, entSize = I 24})
+      val () = sh (nsh - 2, {nameOff = strtabName, shType = E.shtStrtab, flags = zero, addr = zero, offset = I strtabOff,
+                             size = I (ByteBuf.length strtab), link = 0, info = 0, addrAlign = I 1, entSize = zero})
       val () = sh (nsh - 1, {nameOff = shstrName, shType = E.shtStrtab, flags = zero, addr = zero, offset = I shstrOff,
                              size = I (ByteBuf.length shstr), link = 0, info = 0, addrAlign = I 1, entSize = zero})
       (* the ELF header *)
@@ -950,6 +1095,7 @@ struct
       (Word8Array.vector image,
        {objects = nobjs, members = !nmembers, relocations = !nrel, relaxed = !nrelaxed, imports = ndyn - 1,
         pltEntries = nplt, gotSlots = ngot, dynamicRelocations = nrela, relativeRelocations = nrelative,
-        frames = nframes, outputBytes = total, textBytes = sz ".text", relocationTypes = Array.foldri (fn (t, n, l) => if n = 0 then l else (relocName t, n) :: l) [] typeCounts})
+        frames = nframes, outputBytes = total, textBytes = sz ".text", symbols = ByteBuf.length symtab div 24 - 1,
+        debugBytes = debugEnd - fileEnd, relocationTypes = Array.foldri (fn (t, n, l) => if n = 0 then l else (relocName t, n) :: l) [] typeCounts})
     end
 end

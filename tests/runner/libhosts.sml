@@ -120,6 +120,7 @@ struct
        ("sexpr.props", ["collections", "unicode", "source", "pretty", "sexpr"], "sexpr/props"),
        ("binfmt.elf_core", ["binary", "unicode", "digest", "binfmt"], "binfmt/elf_core"),
        ("binfmt.formats", ["binary", "unicode", "digest", "binfmt"], "binfmt/formats"),
+       ("binfmt.dwarf", ["binary", "unicode", "digest", "binfmt"], "binfmt/dwarf"),
        ("x64.forms", ["binary", "digest", "x64"], "x64/forms"),
        ("x64.buffer", ["binary", "x64"], "x64/buffer"),
        ("native.image", ["binary", "unicode", "digest", "x64", "binfmt", "native"], "native/image"),

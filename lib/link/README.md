@@ -25,9 +25,10 @@ The executable is what the distributions' compilers make by default: its
 imports bound when it is loaded, all that the loader writes read-only after
 that (full RELRO), no segment both writable and executable, the features of
 CET that every input keeps to, the search table of the frame descriptions
-(`.eh_frame_hdr`) and a build-id, which is the same for the same inputs. The
-library is pure: the caller reads the inputs and writes the file.
+(`.eh_frame_hdr`) and a build-id, which is the same for the same inputs. After
+its segments come the inputs' symbols (`.symtab`) and, where asked, their
+debug sections, joined by name and relocated (M17). The library is pure: the
+caller reads the inputs and writes the file.
 
-It does not make a symbol table, merge `SHF_MERGE` sections or link
-statically, and an object that reaches a shared library's data directly
+It does not merge `SHF_MERGE` sections or link statically, and an object that reaches a shared library's data directly
 (compiled without `-fPIC`) is refused: there are no `COPY` relocations.

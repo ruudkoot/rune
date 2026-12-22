@@ -1,17 +1,15 @@
 # \`lib/binfmt/obj\`
 
-The Rune-only part of `lib/binfmt`: DWARF v2–v5 (`.debug_line`, `.debug_info`,
-`.eh_frame`/CFI unwind), WebAssembly modules and objects, the decompression of
-`SHF_COMPRESSED` ELF sections, the unified auto-detecting reader with its
-cross-platform object builder and mini static linker, and the
+The Rune-only part of `lib/binfmt`: WebAssembly modules and objects, the
+decompression of `SHF_COMPRESSED` ELF sections, the unified auto-detecting
+reader with its cross-platform object builder and mini static linker, and the
 `readelf`/`objdump`\-style `Pretty` and JSON formatters. Split out of
-`lib/binfmt` so the ELF, PE, Mach-O and `ar` codecs the native back end links
-build with MLton and Poly/ML without `lib/compress`, `lib/pretty` or `lib/json`
-(docs/plans/performance/ir-and-optimization.md, M12).
+`lib/binfmt` so the ELF, PE, Mach-O, `ar` and DWARF codecs the native back end
+links build with MLton and Poly/ML without `lib/compress`, `lib/pretty` or
+`lib/json` (docs/plans/performance/ir-and-optimization.md, M12 and M17).
 
 \#\# Modules
 
-- [`BinfmtDwarf`](str/BinfmtDwarf.md) ([`BINFMT_DWARF`](sig/BINFMT_DWARF.md)) — DWARF v2–v5 `.debug_line`, `.debug_info`, and `.eh_frame` CFI unwind codec &amp; evaluator.
 - [`BinfmtWasm`](str/BinfmtWasm.md) ([`BINFMT_WASM`](sig/BINFMT_WASM.md)) — WebAssembly binary module and relocatable object codec.
 - [`BinfmtElfCompressed`](str/BinfmtElfCompressed.md) ([`BINFMT_ELF_COMPRESSED`](sig/BINFMT_ELF_COMPRESSED.md)) — Section data of `SHF_COMPRESSED` ELF sections, inflated (zlib, zstd).
 - [`BinfmtObj`](str/BinfmtObj.md) ([`BINFMT_OBJ`](sig/BINFMT_OBJ.md)) — Unified auto-detecting reader, address/source lookup, cross-platform object builder, and mini static linker.
@@ -23,7 +21,6 @@ build with MLton and Poly/ML without `lib/compress`, `lib/pretty` or `lib/json`
 
 | Signature |  |
 | --- | --- |
-| [`BINFMT_DWARF`](sig/BINFMT_DWARF.md) | DWARF v2-v5 Debug Information (`.debug_line`, `.debug_info`/`.debug_abbrev`) and `.eh_frame` / `.debug_frame` Call Frame Information (CFI) unwind codec and evaluator (docs/plans/lib/binfmt.md, M7). |
 | [`BINFMT_ELF_COMPRESSED`](sig/BINFMT_ELF_COMPRESSED.md) | The payload of an ELF `SHF_COMPRESSED` section, decompressed by `lib/compress` (zlib or zstd), within the limits' `maxDecompressedBytes` (docs/plans/lib/binfmt.md, M3). |
 | [`BINFMT_OBJ`](sig/BINFMT_OBJ.md) | Unified cross-platform binary reader, debugger symbol/source lookup, cross-platform relocatable object builder (ELF, COFF, Mach-O), and mini static linker/relocator (docs/plans/lib/binfmt.md, M8). |
 | [`BINFMT_PRETTY`](sig/BINFMT_PRETTY.md) | `readelf`/`objdump`/`nm`\-style pretty printing (`lib/pretty`) and structured JSON export (`lib/json`) for `lib/binfmt` (docs/plans/lib/binfmt.md, M8). |

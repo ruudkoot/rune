@@ -1223,7 +1223,8 @@ assembly of a GMP linked as an archive does. It carries the
 search table of the frame descriptions (`.eh_frame_hdr`), by which a
 debugger or an unwinder finds a function's, and a build-id of eight bytes, a
 hash of the program's object, the archive's digest and the file's headers,
-so that the same program linked with the same runtime has the same.
+so that the same program, compiled in the same directory (which its debug
+information names) and linked with the same runtime, has the same.
 
 Its `main` takes the VM's options from `RUNEVM_OPTIONS` and the program's
 name from `RUNEVM_NAME` (`runevm --name`), as a program of `runeopt` does
@@ -1253,6 +1254,50 @@ under `runevm`, the executable's headers to `readelf` and `llvm-readobj`
 and to the hardening above, and the link to running with no `as`, `ld` or
 `cc` on the path; `tests/lib/link` the linker by itself; and `make
 test-install` an installed `rune` to making one.
+
+**What a debugger, a profiler and an unwinder read** (M17, D33 A), which
+the back end makes of what it knows of its code (`NativeEmit`'s rows and
+depths, `NativeObject` by `BinfmtDwarf`) and `lib/link` puts together with
+the runtime's own:
+
+* **`.symtab`**: a local symbol for each function, its name (white space
+  made `_`) and its index, `List.go#13`, of all its code; the shared
+  stubs `rune_native_sync` and `rune_native_reload`; and every symbol of
+  the C it is linked with. `perf`, `nm` and `objdump` name SML functions by
+  them.
+* **`.eh_frame`**: an entry for each function, from where `.debug_info` has
+  it begin (lldb counts from there), which says that its code runs in the
+  frame of the enter stub, where C's registers are kept and whose caller's
+  frame begins 64 bytes above `rsp` (`as_stub_enter`, `asm_x64.c`; the same
+  as `runeopt`'s), and from where to where it has more on the machine stack:
+  the reals kept across a slow path's call into C, the register a division
+  pushes. The two stubs are called and have entries of their own. So a
+  debugger, `perf --call-graph=dwarf` and libgcc's unwinder get from any
+  instruction of a function, and from the C it calls, to `jit_run` and
+  `main`. What they do not get is the SML functions between: their frames
+  are in the value stack, and `bt` shows the innermost alone. The JIT's
+  region has one entry, the same for all of it: right for tier 2's code and
+  for the stub that returns to C, not within the stubs that enter and leave
+  the region nor in the C the return barrier's calls, which keeps registers
+  on the stack.
+* **DWARF 4**: `.debug_line`, a row where the code's position changes, file,
+  line and column as the bytecode's line table has them (an inlined
+  function's code is of its own source; code of no position, and what a
+  function does before the place every call of it passes, is of line 0);
+  and `.debug_info`, one compilation unit, named after the program's last
+  file and with the directory the compiler ran in, which its files' names
+  are relative to, and in it each function, by its symbol's name, from the
+  place every call passes, so that a breakpoint on a name or a line is
+  reached however the function is called. There are no variables (F9).
+
+`strip` takes away all but `.eh_frame`; `strip -g` DWARF alone.
+`tests/runner/nativechecks.sml` (`native/exe`) holds the lines at every
+landing to the bytecode's at the pc a trace would read there, the reading of
+the line table by `llvm-dwarfdump` to `readelf`'s and `addr2line`'s, the
+frames' ranges to the functions', all of it to `llvm-dwarfdump --verify`,
+and gdb and lldb to stopping at a line, at a function's name and in the
+runtime's C with `main` below, gdb at each instruction of a function that
+moves the machine stack's pointer.
 
 ## The targets: what a machine must provide (M12)
 

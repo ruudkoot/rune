@@ -8,12 +8,13 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`BINFMT_AR`](sig/BINFMT_AR.md) | 9 | 9 | 100% | 5 | 5 |
 | [`BINFMT_ARCH`](sig/BINFMT_ARCH.md) | 23 | 23 | 100% | 6 | 6 |
+| [`BINFMT_DWARF`](sig/BINFMT_DWARF.md) | 21 | 21 | 100% | 11 | 11 |
 | [`BINFMT_ELF`](sig/BINFMT_ELF.md) | 127 | 127 | 100% | 29 | 29 |
 | [`BINFMT_ERROR`](sig/BINFMT_ERROR.md) | 6 | 6 | 100% | 3 | 3 |
 | [`BINFMT_LIMITS`](sig/BINFMT_LIMITS.md) | 4 | 4 | 100% | 0 | 0 |
 | [`BINFMT_MACHO`](sig/BINFMT_MACHO.md) | 19 | 19 | 100% | 8 | 8 |
 | [`BINFMT_PE`](sig/BINFMT_PE.md) | 30 | 30 | 100% | 9 | 9 |
-| **all** | 218 | 218 | 100% | 60 | 60 |
+| **all** | 239 | 239 | 100% | 71 | 71 |
 
 ## Members a signature describes
 
@@ -22,7 +23,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-7 structures have a page, with 218 members, of which 218 (100%) are described by a signature.
+8 structures have a page, with 239 members, of which 239 (100%) are described by a signature.
 
 ## Examples that are run
 

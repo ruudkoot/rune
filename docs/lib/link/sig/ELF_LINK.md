@@ -37,9 +37,9 @@ loaded and read-only after that but for `.data` and `.bss` (full RELRO),
 with symbol versions, local-exec TLS, the search table of its frame
 descriptions (`.eh_frame_hdr`), the control-flow properties that all of
 its objects keep to (`.note.gnu.property`) and a build-id, a hash of the
-inputs and of the file's headers. It does not
-make a symbol table or a static executable, or merge `SHF_MERGE`
-sections.
+inputs and of the file's headers; and after its segments the inputs'
+symbols (`.symtab`) and, where asked, their debug sections. It does not
+make a static executable or merge `SHF_MERGE` sections.
 
 It is pure: the caller reads the inputs and writes the result, and the
 same inputs give the same bytes. It builds with MLton and Poly/ML and
@@ -58,8 +58,8 @@ sig
   val <a href="#val-table">table</a> : string -&gt; table
   type <a href="#type-stats">stats</a> = {<a href="#fld-stats.objects">objects</a> : int, <a href="#fld-stats.members">members</a> : int, <a href="#fld-stats.relocations">relocations</a> : int, <a href="#fld-stats.relaxed">relaxed</a> : int, <a href="#fld-stats.imports">imports</a> : int, <a href="#fld-stats.pltentries">pltEntries</a> : int,
                 <a href="#fld-stats.gotslots">gotSlots</a> : int, <a href="#fld-stats.dynamicrelocations">dynamicRelocations</a> : int, <a href="#fld-stats.relativerelocations">relativeRelocations</a> : int, <a href="#fld-stats.frames">frames</a> : int, <a href="#fld-stats.outputbytes">outputBytes</a> : int,
-                <a href="#fld-stats.textbytes">textBytes</a> : int, <a href="#fld-stats.relocationtypes">relocationTypes</a> : (string * int) list}
-  val <a href="#val-link">link</a> : {<a href="#fld-link.inputs">inputs</a> : input list, <a href="#fld-link.table">table</a> : table, <a href="#fld-link.entry">entry</a> : string} -&gt; Word8Vector.vector * stats
+                <a href="#fld-stats.textbytes">textBytes</a> : int, <a href="#fld-stats.symbols">symbols</a> : int, <a href="#fld-stats.debugbytes">debugBytes</a> : int, <a href="#fld-stats.relocationtypes">relocationTypes</a> : (string * int) list}
+  val <a href="#val-link">link</a> : {<a href="#fld-link.inputs">inputs</a> : input list, <a href="#fld-link.table">table</a> : table, <a href="#fld-link.entry">entry</a> : string, <a href="#fld-link.debug">debug</a> : bool} -&gt; Word8Vector.vector * stats
 end
 </pre>
 
@@ -143,7 +143,7 @@ val table : string -> table
 ```sml
 type stats = {objects : int, members : int, relocations : int, relaxed : int, imports : int, pltEntries : int,
               gotSlots : int, dynamicRelocations : int, relativeRelocations : int, frames : int, outputBytes : int,
-              textBytes : int, relocationTypes : (string * int) list}
+              textBytes : int, symbols : int, debugBytes : int, relocationTypes : (string * int) list}
 ```
 
 What one link made, counted.
@@ -152,7 +152,8 @@ The objects linked and of them the archive members; the relocations
 applied and of them those relaxed; the imports used, the PLT stubs and
 GOT slots made; the relocations left to the loader and of them the
 relative ones; the frame descriptions; the size of the file and of
-`.text`; and the count of each relocation type.
+`.text`; the symbols of `.symtab` and the size of the debug sections;
+and the count of each relocation type.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -168,21 +169,28 @@ relative ones; the frame descriptions; the size of the file and of
 | <a name="fld-stats.frames"></a>`frames` | `int` |  |
 | <a name="fld-stats.outputbytes"></a>`outputBytes` | `int` |  |
 | <a name="fld-stats.textbytes"></a>`textBytes` | `int` |  |
+| <a name="fld-stats.symbols"></a>`symbols` | `int` |  |
+| <a name="fld-stats.debugbytes"></a>`debugBytes` | `int` |  |
 | <a name="fld-stats.relocationtypes"></a>`relocationTypes` | `(string * int) list` |  |
 
 ### <a name="val-link"></a>`link`
 
 ```sml
-val link : {inputs : input list, table : table, entry : string} -> Word8Vector.vector * stats
+val link : {inputs : input list, table : table, entry : string, debug : bool} -> Word8Vector.vector * stats
 ```
 
-`link {inputs, table, entry}` links the inputs in order, with what the table says they import, and returns the executable's bytes; it starts at the symbol `entry`.
+`link {inputs, table, entry, debug}` links the inputs in order, with what the table says they import, and returns the executable's bytes.
+
+It starts at the symbol `entry`. With `debug`, it has the inputs' debug
+sections (`.debug_*`), each those of its name in the inputs' order,
+relocated; an object that has them compressed goes without.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-link.inputs"></a>`inputs` | `input list` |  |
 | <a name="fld-link.table"></a>`table` | `table` |  |
 | <a name="fld-link.entry"></a>`entry` | `string` |  |
+| <a name="fld-link.debug"></a>`debug` | `bool` |  |
 
 ## See also
 

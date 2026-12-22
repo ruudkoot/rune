@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 2 of 2 entries documented |
+| Documentation | 5 of 5 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_object\_sig.sml](../../../../lib/native/native_object_sig.sml) |
 
@@ -19,7 +19,7 @@ structure NativeObject :> NATIVE_OBJECT
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`NativeObject`](../str/NativeObject.md) | A native executable's object (NATIVE\_OBJECT), written by BinfmtElf.encodeRelocatable; its description of the program is runtime/vm.h's LinkedProgram, word for word. | [lib/native/native\_object.sml](../../../../lib/native/native_object.sml) |
+| [`NativeObject`](../str/NativeObject.md) | A native executable's object (NATIVE\_OBJECT), written by BinfmtElf.encodeRelocatable, its debug sections by BinfmtDwarf; its description of the program is runtime/vm.h's LinkedProgram, word for word. | [lib/native/native\_object.sml](../../../../lib/native/native_object.sml) |
 
 A native executable's object (docs/plans/performance/
 ir-and-optimization.md, M15, R42): the code of an image (NATIVE\_IMAGE),
@@ -37,13 +37,25 @@ symbol [`symbol`](#val-symbol), which the runtime's main reads (`LinkedProgram`,
 runtime/vm.h). Its `.note.gnu.property` says that the code keeps to the
 shadow stack.
 
+For debuggers and profilers (M17, D33 A) it has a local symbol for each
+function of the code; `.eh_frame`, which says how a debugger gets from
+any place in the code, or in the JIT's, to the C that entered it; and,
+where asked, DWARF 4: `.debug_line`, the source line and column of the
+code, and `.debug_info` with `.debug_abbrev`, one compilation unit that
+names the functions.
+
 ## Interface
 
 <pre>
 signature NATIVE_OBJECT =
 sig
   val <a href="#val-symbol">symbol</a> : string
-  val <a href="#val-object">object</a> : {<a href="#fld-object.image">image</a> : NativeImage.image, <a href="#fld-object.slotbase">slotBase</a> : int, <a href="#fld-object.slotrefs">slotRefs</a> : (int * int) list, <a href="#fld-object.program">program</a> : Word8Vector.vector}
+  datatype <a href="#type-stack">stack</a> = <a href="#con-entered">Entered</a> of (int * int) list | <a href="#con-called">Called</a>
+  type <a href="#type-piece">piece</a> = {<a href="#fld-piece.name">name</a> : string, <a href="#fld-piece.start">start</a> : int, <a href="#fld-piece.entry">entry</a> : int, <a href="#fld-piece.size">size</a> : int, <a href="#fld-piece.stack">stack</a> : stack}
+  type <a href="#type-source">source</a> = {<a href="#fld-source.unit">unit</a> : string, <a href="#fld-source.directory">directory</a> : string, <a href="#fld-source.files">files</a> : string list,
+                 <a href="#fld-source.lines">lines</a> : {at : int, file : int, line : int, column : int} list}
+  val <a href="#val-object">object</a> : {<a href="#fld-object.image">image</a> : NativeImage.image, <a href="#fld-object.slotbase">slotBase</a> : int, <a href="#fld-object.slotrefs">slotRefs</a> : (int * int) list, <a href="#fld-object.program">program</a> : Word8Vector.vector,
+                <a href="#fld-object.pieces">pieces</a> : piece list, <a href="#fld-object.source">source</a> : source option}
                -&gt; Word8Vector.vector
 end
 </pre>
@@ -64,14 +76,78 @@ image's code of its first slot and the region's size.
 
 **Example** `NativeObject.symbol = "rune_program"`
 
+### <a name="type-stack"></a>`stack`
+
+```sml
+datatype stack = Entered of (int * int) list | Called
+```
+
+What the machine stack holds where a piece of the code runs.
+
+The code of a program's function runs in the frame of the C that
+entered it ([`Entered`](#con-entered)), below which it puts and takes off bytes of its
+own: from each offset in the function, by offset, how many are there
+(none at its start). A stub that the functions call ([`Called`](#con-called)) has its
+return address there alone.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-entered"></a>`Entered` | `(int * int) list` |  |
+| <a name="con-called"></a>`Called` |  |  |
+
+### <a name="type-piece"></a>`piece`
+
+```sml
+type piece = {name : string, start : int, entry : int, size : int, stack : stack}
+```
+
+A piece of the code: its name, where it starts in the code, its size and its stack.
+
+The name is its symbol and a debugger's name for it, one: perf takes a
+function whose two names differ for one inlined in the other. `entry` is how far from its start every call of it passes: a function
+that the VM's protocol enters at its start takes its arguments there
+and goes on where native code enters it. A debugger is told of the
+function from there on, so that a breakpoint on its name or its line
+is reached however it is called; the symbol is of the whole.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-piece.name"></a>`name` | `string` |  |
+| <a name="fld-piece.start"></a>`start` | `int` |  |
+| <a name="fld-piece.entry"></a>`entry` | `int` |  |
+| <a name="fld-piece.size"></a>`size` | `int` |  |
+| <a name="fld-piece.stack"></a>`stack` | `stack` |  |
+
+### <a name="type-source"></a>`source`
+
+```sml
+type source = {unit : string, directory : string, files : string list,
+               lines : {at : int, file : int, line : int, column : int} list}
+```
+
+What the debug sections say of the source.
+
+The compilation unit's name and the directory its files' names are
+relative to; the files; and the lines: from the offset `at` in the
+code, by offset, what `file` (counted from 1), `line` and `column` it
+is of, line 0 where it is of none.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-source.unit"></a>`unit` | `string` |  |
+| <a name="fld-source.directory"></a>`directory` | `string` |  |
+| <a name="fld-source.files"></a>`files` | `string list` |  |
+| <a name="fld-source.lines"></a>`lines` | `{at : int, file : int, line : int, column : int} list` |  |
+
 ### <a name="val-object"></a>`object`
 
 ```sml
-val object : {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector}
+val object : {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector,
+              pieces : piece list, source : source option}
              -> Word8Vector.vector
 ```
 
-`object {image, slotBase, slotRefs, program}` is the object of the image `image`, made of the bytecode `program`.
+`object {image, slotBase, slotRefs, program, pieces, source}` is the object of the image `image`, made of the bytecode `program`.
 
 Its code's slots begin at `slotBase`, the offset in the image's
 code of the first; each reference to one is `(site, slot)`, the
@@ -79,9 +155,11 @@ offset of a 32-bit field that holds the distance from itself (as
 `R_X86_64_PC32` does), and the offset in the image's code of what it
 names, its addend added (the back end's layout). The image's hash and
 size of its program are not checked where it is linked with it.
+`pieces` is the code's functions and stubs, by their starts, and the
+debug sections are there where there is a `source`.
 
-Raises [`Fail`](../../basis/sig/GENERAL.md#exn-fail) where a slot's reference or `slotBase` is outside the
-code.
+Raises [`Fail`](../../basis/sig/GENERAL.md#exn-fail) where a slot's reference, `slotBase` or a piece is
+outside the code.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -89,6 +167,8 @@ code.
 | <a name="fld-object.slotbase"></a>`slotBase` | `int` |  |
 | <a name="fld-object.slotrefs"></a>`slotRefs` | `(int * int) list` |  |
 | <a name="fld-object.program"></a>`program` | `Word8Vector.vector` |  |
+| <a name="fld-object.pieces"></a>`pieces` | `piece list` |  |
+| <a name="fld-object.source"></a>`source` | `source option` |  |
 
 ---
 

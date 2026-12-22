@@ -257,7 +257,7 @@
 - `compile_hook` (type): [CL_CONTROL](../language/lisp/sig/CL_CONTROL.md#type-compile_hook) (`language/lisp`), [CL_SUPPORT](../language/lisp/sig/CL_SUPPORT.md#type-compile_hook) (`language/lisp`)
 - `compile_hooks` (type): [CL_LAMBDA_LIST](../language/lisp/sig/CL_LAMBDA_LIST.md#type-compile_hooks) (`language/lisp`)
 - `compile_result` (type): [XML_DTD](../xml/sig/XML_DTD.md#type-compile_result) (`xml`)
-- `compile_unit` (type): [BINFMT_DWARF](../binfmt-obj/sig/BINFMT_DWARF.md#type-compile_unit) (`binfmt/obj`)
+- `compile_unit` (type): [BINFMT_DWARF](../binfmt/sig/BINFMT_DWARF.md#type-compile_unit) (`binfmt`)
 - `compileAst` (val): [RELAX_NG](../relaxng/sig/RELAX_NG.md#val-compileast) (`relaxng`)
 - `compileCldr` (val): [CALENDAR_FORMAT](../calendar/sig/CALENDAR_FORMAT.md#val-compilecldr) (`calendar`)
 - `compileCompactString` (val): [RELAX_NG](../relaxng/sig/RELAX_NG.md#val-compilecompactstring) (`relaxng`)

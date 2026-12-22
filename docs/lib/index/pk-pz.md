@@ -59,6 +59,7 @@
 - `PL_TABLING` (sig): [`language/prolog`](../language/prolog/sig/PL_TABLING.md)
 - `PL_TERM` (sig): [`language/prolog`](../language/prolog/sig/PL_TERM.md)
 - `PL_TOKEN` (sig): [`language/prolog`](../language/prolog/sig/PL_TOKEN.md)
+- `place` (type): [BINFMT_DWARF](../binfmt/sig/BINFMT_DWARF.md#type-place) (`binfmt`)
 - `placeArrow` (val): [DRAW_ARROW](../draw/sig/DRAW_ARROW.md#val-placearrow) (`draw`)
 - `placeGlyphsAlongPath` (val): [DRAW_TEXT_PATH](../draw/sig/DRAW_TEXT_PATH.md#val-placeglyphsalongpath) (`draw`)
 - `placeholder` (val): [HTML_BUILD](../html/sig/HTML_BUILD.md#val-placeholder) (`html`)

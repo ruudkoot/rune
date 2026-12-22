@@ -1,6 +1,6 @@
 (* libraries: test/unit binary collections unicode digest binfmt link *)
 (* Unit tests of ElfLink on every host (docs/plans/performance/ir-and-optimization.md,
-   M12, M16, R40-R42): objects made by BinfmtElf.encodeRelocatable, an archive by
+   M12, M16, M17, R40-R42): objects made by BinfmtElf.encodeRelocatable, an archive by
    BinfmtAr.encode, linked in memory and read back by BinfmtElf.parse. *)
 structure LinkTests =
 struct
@@ -50,7 +50,8 @@ struct
               ^ "func exit libc.so.6 GLIBC_2.2.5\nfunc fmod libm.so.6 GLIBC_2.2.5\ndata stderr libc.so.6 GLIBC_2.2.5\n"
               ^ "func plain\ndigest 12-34\n"
   fun input (name, v) = {name = name, bytes = v, digest = NONE}
-  fun linkOf inputs = ElfLink.link {inputs = List.map input inputs, table = ElfLink.table table, entry = "_start"}
+  fun linkWith debug inputs = ElfLink.link {inputs = List.map input inputs, table = ElfLink.table table, entry = "_start", debug = debug}
+  val linkOf = linkWith true
   fun linked inputs =
     let val (exe, st) = linkOf inputs handle ElfLink.Error m => raise Fail ("ElfLink.Error " ^ m)
     in (exe, E.parse BinfmtLimits.strict exe, st) end
@@ -222,7 +223,7 @@ struct
   fun testBuildId () =
     let
       fun id inputs = E.buildId (E.parse BinfmtLimits.strict
-                                         (#1 (ElfLink.link {inputs = inputs, table = ElfLink.table table, entry = "_start"})))
+                                         (#1 (ElfLink.link {inputs = inputs, table = ElfLink.table table, entry = "_start", debug = true})))
       val m = input ("main.o", main) and h = input ("helper.o", helper)
       val h' = object ([sec (".text", exec, 16, bytes [0xCC]), property 2, gccFrame],
                        [sym ("helper", E.StbGlobal, E.SttFunc, E.InSection 0, 0)], [framed 2])
@@ -281,11 +282,73 @@ struct
       val (_, _, st) = linked [("main.o", main), ("libh.a", archiveOf [("other.o", other), ("helper.o", helper)])]
     in Expect.that ("one member of two", #members st = 1 andalso #objects st = 2) end
 
+  (* two objects with debug sections: .debug_str the names .debug_info has
+     the offsets of, .debug_info an address of .text too *)
+  fun debugObject (syms, code, name) =
+    object ([sec (".text", exec, 16, code),
+             sec (".debug_info", I 0, 1, bytes [0xAA, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+             sec (".debug_str", I 0, 1, Byte.stringToBytes (name ^ "\000")),
+             sec (".comment", I 0, 1, bytes [1])],
+            syms, [(1, [{offset = I 1, rawType = R_32, target = E.ToSection 2, addend = I 1},
+                        {offset = I 5, rawType = R_64, target = E.ToSection 0, addend = I 2}])])
+  val debug1 = debugObject ([sym ("one.c", E.StbLocal, E.SttFile, E.Absolute, 0), sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0),
+                             sym ("here", E.StbLocal, E.SttFunc, E.InSection 0, 1), sym ("weak", E.StbWeak, E.SttFunc, E.InSection 0, 2)],
+                            bytes [0x90, 0x90, 0xC3], "first")
+  val debug2 = debugObject ([sym ("weak", E.StbGlobal, E.SttFunc, E.InSection 0, 0), sym ("here", E.StbLocal, E.SttFunc, E.InSection 0, 0)],
+                            bytes [0xC3], "second")
+  val debugged = [("debug1.o", debug1), ("debug2.o", debug2)]
+  val eqStr = Expect.equal (op =, fn s => s)
+
+  (* the debug sections joined and relocated, those of .debug_* alone and only where asked *)
+  fun testDebug () =
+    let
+      val (exe, p, st) = linked debugged
+      fun data name = case E.findSection (name, p) of SOME s => #data s | NONE => raise Fail ("no section " ^ name)
+      val textAt = #addr (section (".text", p))
+      val info = data ".debug_info"
+      fun at k = IntInf.toInt (IntInf.- (Binary.getU64LE (info, k), textAt))
+    in
+      eqStr ("the names, one object's after the other's", "first\000second\000", fn () => Byte.bytesToString (data ".debug_str"));
+      Expect.that ("each object's part names its own string", le32 (info, 1) = I 1 andalso le32 (info, 14) = I 7);
+      Expect.that ("and its own code", at 5 = 2 andalso at 18 = 18);
+      Expect.that ("the bytes that are not relocated", Word8Vector.sub (info, 0) = 0wxAA andalso Word8Vector.sub (info, 13) = 0wxAA);
+      Expect.that ("no work for the loader", #dynamicRelocations st = 0);
+      Expect.that ("they are not loaded: at address 0",
+                   List.all (fn n => let val s = section (n, p) in #addr s = I 0 andalso #flags s = I 0 end)
+                            [".debug_info", ".debug_str", ".symtab", ".strtab"]);
+      Expect.that (".comment is left out", not (isSome (E.findSection (".comment", p))));
+      Expect.that ("the debug sections' bytes counted", #debugBytes st = 26 + 13);
+      (* compressed ones (SHF_COMPRESSED) are no part of the whole: their object goes without *)
+      let val packed = object ([sec (".debug_str", I 0x800, 1, bytes [1, 0, 0, 0]), sec (".debug_line", I 0, 1, bytes [7])], [], [])
+          val (_, p, st) = linked (debugged @ [("packed.o", packed)])
+      in Expect.that ("an object with compressed sections goes without its own",
+                      #data (section (".debug_str", p)) = data ".debug_str" andalso not (isSome (E.findSection (".debug_line", p)))
+                      andalso #debugBytes st = 26 + 13) end;
+      let val (exe, st) = linkWith false debugged
+          val p = E.parse BinfmtLimits.strict exe
+      in Expect.that ("none where none is asked for, the symbols still",
+                      not (isSome (E.findSection (".debug_info", p))) andalso #debugBytes st = 0 andalso #symbols st = 5) end
+    end
+
+  (* .symtab: the objects' symbols, the local ones first, a weak one where nothing overrides it *)
+  fun testSymbols () =
+    let
+      val (_, p, _) = linked debugged
+      val textAt = #addr (section (".text", p))
+      fun one (s : E.symbol) =
+        #name s ^ (case #bind s of E.StbLocal => " l " | E.StbGlobal => " g " | _ => " ? ")
+        ^ (if #symType s = E.SttFile then "file" else IntInf.toString (IntInf.- (#value s, textAt)))
+    in
+      eqStr ("each object's locals, then the others, each once", "one.c l file; here l 1; here l 16; _start g 0; weak g 16",
+             fn () => String.concatWith "; " (List.mapPartial (fn s => if #name s = "" then NONE else SOME (one s)) (#symbols p)))
+    end
+
   val tests =
     Test.describe "link/link"
       [Test.it "link" testLink, Test.it "hardening" testHardening, Test.it "features" testFeatures,
        Test.it "relax" testRelax, Test.it "imports" testImports, Test.it "weak" testWeak, Test.it "build-id" testBuildId,
-       Test.it "refused" testRefused, Test.it "table" testTable, Test.it "archive" testArchive]
+       Test.it "refused" testRefused, Test.it "table" testTable, Test.it "archive" testArchive,
+       Test.it "debug" testDebug, Test.it "symbols" testSymbols]
 end
 
 structure LinkMain = Main (struct val name = "link/link" val tests = LinkTests.tests end)

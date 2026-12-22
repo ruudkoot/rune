@@ -1,14 +1,14 @@
 # signature BINFMT_DWARF
 
-[\`lib/binfmt/obj\`](../README.md) &rsaquo; Compiler and languages &rsaquo; **BINFMT_DWARF**
+[Executable, Object, Static Archive, and Debug/Unwind Binary Formats](../README.md) &rsaquo; Compiler and languages &rsaquo; **BINFMT_DWARF**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 16 of 16 entries documented |
+| Documentation | 21 of 21 entries documented |
 | Tests | not listed |
-| Source | [lib/binfmt/obj/binfmt\_dwarf\_sig.sml](../../../../lib/binfmt/obj/binfmt_dwarf_sig.sml) |
+| Source | [lib/binfmt/binfmt\_dwarf\_sig.sml](../../../../lib/binfmt/binfmt_dwarf_sig.sml) |
 
 ## Synopsis
 
@@ -19,7 +19,7 @@ structure BinfmtDwarf :> BINFMT_DWARF
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`BinfmtDwarf`](../str/BinfmtDwarf.md) | DWARF v2-v5 .debug\_line, .debug\_info/.debug\_abbrev, and .eh\_frame CFI decoder, evaluator, and encoder (docs/plans/lib/binfmt.md, M7). | [lib/binfmt/obj/binfmt\_dwarf.sml](../../../../lib/binfmt/obj/binfmt_dwarf.sml) |
+| [`BinfmtDwarf`](../str/BinfmtDwarf.md) | DWARF v2-v5 .debug\_line, .debug\_info/.debug\_abbrev, and .eh\_frame CFI decoder, evaluator, and encoder (docs/plans/lib/binfmt.md, M7), the last of v4, for addresses known or left to a linker (docs/plans/performance/ ir-and-optimization.md, M17). | [lib/binfmt/binfmt\_dwarf.sml](../../../../lib/binfmt/binfmt_dwarf.sml) |
 
 DWARF v2-v5 Debug Information (`.debug_line`, `.debug_info`/`.debug_abbrev`)
 and `.eh_frame` / `.debug_frame` Call Frame Information (CFI) unwind codec
@@ -29,7 +29,8 @@ and evaluator (docs/plans/lib/binfmt.md, M7).
 
 [\`.debug\_line\` Line Number Program](#debugline-line-number-program) &middot;
 [\`.debug\_info\` &amp; \`.debug\_abbrev\` Compilation Unit &amp; Subprogram DIEs](#debuginfo--debugabbrev-compilation-unit--subprogram-dies) &middot;
-[\`.eh\_frame\` / CFI Call Frame Unwind](#ehframe--cfi-call-frame-unwind)
+[\`.eh\_frame\` / CFI Call Frame Unwind](#ehframe--cfi-call-frame-unwind) &middot;
+[Sections of a Relocatable Object](#sections-of-a-relocatable-object)
 
 ## Interface
 
@@ -124,6 +125,29 @@ sig
     <a href="#fld-encodeehframex64.sectionvaddr">sectionVaddr</a> : IntInf.int,
     <a href="#fld-encodeehframex64.fdes">fdes</a> : {pcBegin : IntInf.int, pcRange : IntInf.int, ops : cfi_op list} list
   } -&gt; Word8Vector.vector
+  datatype <a href="#type-place">place</a> = <a href="#con-incode">InCode</a> of int | <a href="#con-inlines">InLines</a> | <a href="#con-inabbrevs">InAbbrevs</a>
+  type <a href="#type-object_section">object_section</a> = {<a href="#fld-object_section.bytes">bytes</a> : Word8Vector.vector, <a href="#fld-object_section.places">places</a> : (int * place) list}
+  val <a href="#val-objectlines">objectLines</a> : {
+    <a href="#fld-objectlines.order">order</a> : Binary.order,
+    <a href="#fld-objectlines.addresssize">addressSize</a> : int,
+    <a href="#fld-objectlines.directories">directories</a> : string list,
+    <a href="#fld-objectlines.files">files</a> : (string * int) list,
+    <a href="#fld-objectlines.rows">rows</a> : {at : int, file : int, line : int, column : int} list,
+    <a href="#fld-objectlines.size">size</a> : int
+  } -&gt; object_section
+  val <a href="#val-objectunit">objectUnit</a> : {
+    <a href="#fld-objectunit.order">order</a> : Binary.order,
+    <a href="#fld-objectunit.addresssize">addressSize</a> : int,
+    <a href="#fld-objectunit.producer">producer</a> : string,
+    <a href="#fld-objectunit.name">name</a> : string,
+    <a href="#fld-objectunit.compdir">compDir</a> : string,
+    <a href="#fld-objectunit.size">size</a> : int,
+    <a href="#fld-objectunit.functions">functions</a> : {name : string, start : int, size : int} list
+  } -&gt; {debugInfo : object_section, debugAbbrev : Word8Vector.vector}
+  val <a href="#val-objectframesx64">objectFramesX64</a> : {
+    <a href="#fld-objectframesx64.rules">rules</a> : cfi_op list list,
+    <a href="#fld-objectframesx64.functions">functions</a> : {rule : int, start : int, size : int, ops : cfi_op list} list
+  } -&gt; object_section
 end
 </pre>
 
@@ -441,10 +465,129 @@ val encodeEhFrameX64 : {
 | <a name="fld-encodeehframex64.sectionvaddr"></a>`sectionVaddr` | `IntInf.int` |  |
 | <a name="fld-encodeehframex64.fdes"></a>`fdes` | `{pcBegin : IntInf.int, pcRange : IntInf.int, ops : cfi_op list} list` |  |
 
+## Sections of a Relocatable Object
+
+### <a name="type-place"></a>`place`
+
+```sml
+datatype place = InCode of int | InLines | InAbbrevs
+```
+
+What a field of an object's debug section names, which a linker puts there.
+
+A place in the code's section, by its offset in it; the start of the
+object's `.debug_line`; or of its `.debug_abbrev`.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-incode"></a>`InCode` | `int` |  |
+| <a name="con-inlines"></a>`InLines` |  |  |
+| <a name="con-inabbrevs"></a>`InAbbrevs` |  |  |
+
+### <a name="type-object_section"></a>`object_section`
+
+```sml
+type object_section = {bytes : Word8Vector.vector, places : (int * place) list}
+```
+
+A section of a relocatable object: its bytes, and the fields that name a place, by their offsets, which hold zeros.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-object_section.bytes"></a>`bytes` | `Word8Vector.vector` |  |
+| <a name="fld-object_section.places"></a>`places` | `(int * place) list` |  |
+
+### <a name="val-objectlines"></a>`objectLines`
+
+```sml
+val objectLines : {
+  order : Binary.order,
+  addressSize : int,
+  directories : string list,
+  files : (string * int) list,
+  rows : {at : int, file : int, line : int, column : int} list,
+  size : int
+} -> object_section
+```
+
+`objectLines {order, addressSize, directories, files, rows, size}` is the DWARF v4 `.debug_line` of an object's code of `size` bytes, one sequence.
+
+Each row holds from the offset `at` in the code to the next row's, so
+the rows go by `at`; `file` counts from 1 in `files`, whose elements
+are as [`encodeLineProgramV4`](#val-encodelineprogramv4)'s, and a line of 0 says that the code is
+of no line. Its one place is an address, of `addressSize` bytes.
+
+Raises [`BinfmtError.Error`](../sig/BINFMT_ERROR.md#exn-error) where the rows are not by `at` or pass `size`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-objectlines.order"></a>`order` | `Binary.order` |  |
+| <a name="fld-objectlines.addresssize"></a>`addressSize` | `int` |  |
+| <a name="fld-objectlines.directories"></a>`directories` | `string list` |  |
+| <a name="fld-objectlines.files"></a>`files` | `(string * int) list` |  |
+| <a name="fld-objectlines.rows"></a>`rows` | `{at : int, file : int, line : int, column : int} list` |  |
+| <a name="fld-objectlines.size"></a>`size` | `int` |  |
+
+### <a name="val-objectunit"></a>`objectUnit`
+
+```sml
+val objectUnit : {
+  order : Binary.order,
+  addressSize : int,
+  producer : string,
+  name : string,
+  compDir : string,
+  size : int,
+  functions : {name : string, start : int, size : int} list
+} -> {debugInfo : object_section, debugAbbrev : Word8Vector.vector}
+```
+
+`objectUnit {order, addressSize, producer, name, compDir, size, functions}` is the DWARF v4 compilation unit of an object's code, and its abbreviations.
+
+The code has `size` bytes; the unit has a `DW_TAG_subprogram` for each
+function, whose `start` is its offset in the code. The places are the
+addresses, of `addressSize` bytes, and the offsets of the
+abbreviations and of the line program, of 4.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-objectunit.order"></a>`order` | `Binary.order` |  |
+| <a name="fld-objectunit.addresssize"></a>`addressSize` | `int` |  |
+| <a name="fld-objectunit.producer"></a>`producer` | `string` |  |
+| <a name="fld-objectunit.name"></a>`name` | `string` |  |
+| <a name="fld-objectunit.compdir"></a>`compDir` | `string` |  |
+| <a name="fld-objectunit.size"></a>`size` | `int` |  |
+| <a name="fld-objectunit.functions"></a>`functions` | `{name : string, start : int, size : int} list` |  |
+
+### <a name="val-objectframesx64"></a>`objectFramesX64`
+
+```sml
+val objectFramesX64 : {
+  rules : cfi_op list list,
+  functions : {rule : int, start : int, size : int, ops : cfi_op list} list
+} -> object_section
+```
+
+`objectFramesX64 {rules, functions}` is the x86-64 `.eh_frame` of an object's code, but for the zeros that end the section.
+
+A linker puts those after every object's. It has a CIE for each
+element of `rules`, its instructions that element, and an FDE for each
+function, of the CIE that `rule` counts to from 0, its own instructions
+`ops`. The places are the functions' starts, each
+in 32 bits the distance from its own field. Every record is a multiple
+of 8 bytes.
+
+Raises [`BinfmtError.Error`](../sig/BINFMT_ERROR.md#exn-error) where a `rule` is of no CIE.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-objectframesx64.rules"></a>`rules` | `cfi_op list list` |  |
+| <a name="fld-objectframesx64.functions"></a>`functions` | `{rule : int, start : int, size : int, ops : cfi_op list} list` |  |
+
 ## See also
 
-`BINFMT_ELF`, [`BINFMT_OBJ`](../sig/BINFMT_OBJ.md), `BINARY`
+[`BINFMT_ELF`](../sig/BINFMT_ELF.md), `BINFMT_OBJ`, `BINARY`
 
 ---
 
-<sub>Generated by runedoc from lib/binfmt/obj/binfmt\_dwarf\_sig.sml; do not edit.</sub>
+<sub>Generated by runedoc from lib/binfmt/binfmt\_dwarf\_sig.sml; do not edit.</sub>

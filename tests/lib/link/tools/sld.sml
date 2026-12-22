@@ -29,9 +29,9 @@ struct
         (SOME t, entry, SOME o', ins) =>
           let
             val (exe, {objects, members, relocations, relaxed, imports, pltEntries, gotSlots, dynamicRelocations,
-                       relativeRelocations, frames, outputBytes, textBytes, relocationTypes}) =
+                       relativeRelocations, frames, outputBytes, textBytes, relocationTypes, ...}) =
               ElfLink.link {inputs = List.map (fn p => {name = p, bytes = readFile p, digest = NONE}) ins,
-                            table = ElfLink.table (Byte.bytesToString (readFile t)), entry = entry}
+                            table = ElfLink.table (Byte.bytesToString (readFile t)), entry = entry, debug = true}
               handle ElfLink.Error msg => fail msg
             val f = BinIO.openOut o'
           in

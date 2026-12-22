@@ -1,16 +1,13 @@
-(* lib/binfmt's Rune-only part (docs/plans/lib/binfmt.md, D4): DWARF v2-v5
-   & .eh_frame CFI, WebAssembly, SHF_COMPRESSED payloads decompressed, the
-   unified BinfmtObj reader, builder & mini linker, and readelf-style pretty
-   and JSON dumps, over lib/binfmt's formats. *)
+(* lib/binfmt's Rune-only part (docs/plans/lib/binfmt.md, D4): WebAssembly,
+   SHF_COMPRESSED payloads decompressed, the unified BinfmtObj reader,
+   builder & mini linker, and readelf-style pretty and JSON dumps, over
+   lib/binfmt's formats. *)
 requires binary compress pretty json binfmt end
-exports (signature BINFMT_DWARF, structure BinfmtDwarf,
-         signature BINFMT_WASM, structure BinfmtWasm,
+exports (signature BINFMT_WASM, structure BinfmtWasm,
          signature BINFMT_ELF_COMPRESSED, structure BinfmtElfCompressed,
          signature BINFMT_OBJ, structure BinfmtObj,
          signature BINFMT_PRETTY, structure BinfmtPretty)
 annotate "demand" in
-  binfmt_dwarf_sig.sml
-  binfmt_dwarf.sml
   binfmt_wasm_sig.sml
   binfmt_wasm.sml
   binfmt_elf_compressed_sig.sml

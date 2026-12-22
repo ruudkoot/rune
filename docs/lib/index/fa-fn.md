@@ -109,7 +109,7 @@
 - `FdAnd` (con): [PL_SOLVERS](../language/prolog/sig/PL_SOLVERS.md#con-fdand) (`language/prolog`)
 - `FDataTable` (con): [OOXML_XLSX](../ooxml/sig/OOXML_XLSX.md#con-fdatatable) (`ooxml`)
 - `FdDomain` (str): [`fd`](../fd/str/FdDomain.md)
-- `fde` (type): [BINFMT_DWARF](../binfmt-obj/sig/BINFMT_DWARF.md#type-fde) (`binfmt/obj`)
+- `fde` (type): [BINFMT_DWARF](../binfmt/sig/BINFMT_DWARF.md#type-fde) (`binfmt`)
 - `fdeb_options` (type): [GRAPH_ROUTE](../graphviz/sig/GRAPH_ROUTE.md#type-fdeb_options) (`graphviz`)
 - `FdEquiv` (con): [PL_SOLVERS](../language/prolog/sig/PL_SOLVERS.md#con-fdequiv) (`language/prolog`)
 - `FdImp` (con): [PL_SOLVERS](../language/prolog/sig/PL_SOLVERS.md#con-fdimp) (`language/prolog`)

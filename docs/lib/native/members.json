@@ -1314,7 +1314,7 @@
    ]
   },
   "NATIVE_OBJECT": {
-   "doc": "A native executable's object (docs/plans/performance/\nir-and-optimization.md, M15, R42): the code of an image (NATIVE\\_IMAGE),\nits table and the program's bytecode, as an ELF relocatable object of\nx86-64 that lib/link links against the register VM built for\nexecutables (`build/librunevm.a`; `rune --native -o PROG`,\nruntime/register/README.md, Native executables).\n\nThe object holds `.text`, the image's code but its slots; `.bss`, the\nslots of the helpers and the real constants, which the loader fills at\nstart-up (runtime/register/jit/aot.c); `.bss.rune.jit`, the JIT's\nregion, which is so within a jump's reach of the code; and `.rodata`,\nthe program's bytecode, the image's table without its code, and the\nsymbol `symbol`, which the runtime's main reads (`LinkedProgram`,\nruntime/vm.h). Its `.note.gnu.property` says that the code keeps to the\nshadow stack.\n\n",
+   "doc": "A native executable's object (docs/plans/performance/\nir-and-optimization.md, M15, R42): the code of an image (NATIVE\\_IMAGE),\nits table and the program's bytecode, as an ELF relocatable object of\nx86-64 that lib/link links against the register VM built for\nexecutables (`build/librunevm.a`; `rune --native -o PROG`,\nruntime/register/README.md, Native executables).\n\nThe object holds `.text`, the image's code but its slots; `.bss`, the\nslots of the helpers and the real constants, which the loader fills at\nstart-up (runtime/register/jit/aot.c); `.bss.rune.jit`, the JIT's\nregion, which is so within a jump's reach of the code; and `.rodata`,\nthe program's bytecode, the image's table without its code, and the\nsymbol `symbol`, which the runtime's main reads (`LinkedProgram`,\nruntime/vm.h). Its `.note.gnu.property` says that the code keeps to the\nshadow stack.\n\nFor debuggers and profilers (M17, D33 A) it has a local symbol for each\nfunction of the code; `.eh_frame`, which says how a debugger gets from\nany place in the code, or in the JIT's, to the C that entered it; and,\nwhere asked, DWARF 4: `.debug_line`, the source line and column of the\ncode, and `.debug_info` with `.debug_abbrev`, one compilation unit that\nnames the functions.\n\n",
    "page": "sig/NATIVE_OBJECT.md",
    "members": [
     {
@@ -1325,10 +1325,31 @@
      "page": "sig/NATIVE_OBJECT.md#val-symbol"
     },
     {
+     "kind": "datatype",
+     "name": "stack",
+     "spec": "datatype stack = Entered of (int * int) list | Called",
+     "doc": "What the machine stack holds where a piece of the code runs.\n\nThe code of a program's function runs in the frame of the C that\nentered it (`Entered`), below which it puts and takes off bytes of its\nown: from each offset in the function, by offset, how many are there\n(none at its start). A stub that the functions call (`Called`) has its\nreturn address there alone.\n\n",
+     "page": "sig/NATIVE_OBJECT.md#type-stack"
+    },
+    {
+     "kind": "type",
+     "name": "piece",
+     "spec": "type piece = {name : string, start : int, entry : int, size : int, stack : stack}",
+     "doc": "A piece of the code: its name, where it starts in the code, its size and its stack.\n\nThe name is its symbol and a debugger's name for it, one: perf takes a\nfunction whose two names differ for one inlined in the other. `entry` is how far from its start every call of it passes: a function\nthat the VM's protocol enters at its start takes its arguments there\nand goes on where native code enters it. A debugger is told of the\nfunction from there on, so that a breakpoint on its name or its line\nis reached however it is called; the symbol is of the whole.\n\n",
+     "page": "sig/NATIVE_OBJECT.md#type-piece"
+    },
+    {
+     "kind": "type",
+     "name": "source",
+     "spec": "type source = {unit : string, directory : string, files : string list,\n               lines : {at : int, file : int, line : int, column : int} list}",
+     "doc": "What the debug sections say of the source.\n\nThe compilation unit's name and the directory its files' names are\nrelative to; the files; and the lines: from the offset `at` in the\ncode, by offset, what `file` (counted from 1), `line` and `column` it\nis of, line 0 where it is of none.\n\n",
+     "page": "sig/NATIVE_OBJECT.md#type-source"
+    },
+    {
      "kind": "val",
      "name": "object",
-     "spec": "val object : {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector}\n             -> Word8Vector.vector",
-     "doc": "`object {image, slotBase, slotRefs, program}` is the object of the image `image`, made of the bytecode `program`.\n\nIts code's slots begin at `slotBase`, the offset in the image's\ncode of the first; each reference to one is `(site, slot)`, the\noffset of a 32-bit field that holds the distance from itself (as\n`R_X86_64_PC32` does), and the offset in the image's code of what it\nnames, its addend added (the back end's layout). The image's hash and\nsize of its program are not checked where it is linked with it.\n\nRaises `Fail` where a slot's reference or `slotBase` is outside the\ncode.\n\n",
+     "spec": "val object : {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector,\n              pieces : piece list, source : source option}\n             -> Word8Vector.vector",
+     "doc": "`object {image, slotBase, slotRefs, program, pieces, source}` is the object of the image `image`, made of the bytecode `program`.\n\nIts code's slots begin at `slotBase`, the offset in the image's\ncode of the first; each reference to one is `(site, slot)`, the\noffset of a 32-bit field that holds the distance from itself (as\n`R_X86_64_PC32` does), and the offset in the image's code of what it\nnames, its addend added (the back end's layout). The image's hash and\nsize of its program are not checked where it is linked with it.\n`pieces` is the code's functions and stubs, by their starts, and the\ndebug sections are there where there is a `source`.\n\nRaises `Fail` where a slot's reference, `slotBase` or a piece is\noutside the code.\n\n",
      "page": "sig/NATIVE_OBJECT.md#val-object"
     }
    ]

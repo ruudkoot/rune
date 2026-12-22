@@ -1834,7 +1834,7 @@ val setBuildId : Word8Vector.vector * Word8Vector.vector -> Word8Vector.vector
 
 ## See also
 
-[`BINFMT_ARCH`](../sig/BINFMT_ARCH.md), `BINFMT_OBJ`, `BINFMT_DWARF`
+[`BINFMT_ARCH`](../sig/BINFMT_ARCH.md), `BINFMT_OBJ`, [`BINFMT_DWARF`](../sig/BINFMT_DWARF.md)
 
 ---
 

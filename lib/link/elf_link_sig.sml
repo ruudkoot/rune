@@ -14,9 +14,9 @@
    with symbol versions, local-exec TLS, the search table of its frame
    descriptions (`.eh_frame_hdr`), the control-flow properties that all of
    its objects keep to (`.note.gnu.property`) and a build-id, a hash of the
-   inputs and of the file's headers. It does not
-   make a symbol table or a static executable, or merge `SHF_MERGE`
-   sections.
+   inputs and of the file's headers; and after its segments the inputs'
+   symbols (`.symtab`) and, where asked, their debug sections. It does not
+   make a static executable or merge `SHF_MERGE` sections.
 
    It is pure: the caller reads the inputs and writes the result, and the
    same inputs give the same bytes. It builds with MLton and Poly/ML and
@@ -65,11 +65,16 @@ sig
      applied and of them those relaxed; the imports used, the PLT stubs and
      GOT slots made; the relocations left to the loader and of them the
      relative ones; the frame descriptions; the size of the file and of
-     `.text`; and the count of each relocation type. *)
+     `.text`; the symbols of `.symtab` and the size of the debug sections;
+     and the count of each relocation type. *)
   type stats = {objects : int, members : int, relocations : int, relaxed : int, imports : int, pltEntries : int,
                 gotSlots : int, dynamicRelocations : int, relativeRelocations : int, frames : int, outputBytes : int,
-                textBytes : int, relocationTypes : (string * int) list}
+                textBytes : int, symbols : int, debugBytes : int, relocationTypes : (string * int) list}
 
-  (* `link {inputs, table, entry}` links the inputs in order, with what the table says they import, and returns the executable's bytes; it starts at the symbol `entry`. *)
-  val link : {inputs : input list, table : table, entry : string} -> Word8Vector.vector * stats
+  (* `link {inputs, table, entry, debug}` links the inputs in order, with what the table says they import, and returns the executable's bytes.
+
+     It starts at the symbol `entry`. With `debug`, it has the inputs' debug
+     sections (`.debug_*`), each those of its name in the inputs' order,
+     relocated; an object that has them compressed goes without. *)
+  val link : {inputs : input list, table : table, entry : string, debug : bool} -> Word8Vector.vector * stats
 end

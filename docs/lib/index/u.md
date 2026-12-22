@@ -326,7 +326,7 @@
 - `Unused` (con): [SGML_DECL](../sgml/sig/SGML_DECL.md#con-unused) (`sgml`)
 - `UnusedLinkDef` (con): [MD_POS](../markdown/sig/MD_POS.md#con-unusedlinkdef) (`markdown`)
 - `unusePackage` (val): [CL_PACKAGE](../language/lisp/sig/CL_PACKAGE.md#val-unusepackage) (`language/lisp`)
-- `unwind_row` (type): [BINFMT_DWARF](../binfmt-obj/sig/BINFMT_DWARF.md#type-unwind_row) (`binfmt/obj`)
+- `unwind_row` (type): [BINFMT_DWARF](../binfmt/sig/BINFMT_DWARF.md#type-unwind_row) (`binfmt`)
 - `UnwindProtect` (con): [CL_CORE](../language/lisp/sig/CL_CORE.md#con-unwindprotect) (`language/lisp`)
 - `unwindTo` (val): [CL_SPECIAL](../language/lisp/sig/CL_SPECIAL.md#val-unwindto) (`language/lisp`)
 - `unwrapDebugValue` (val): [SCM_INTERP](../language/scheme/sig/SCM_INTERP.md#val-unwrapdebugvalue) (`language/scheme`)

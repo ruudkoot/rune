@@ -23,7 +23,8 @@ a program, its native code and the register VM into an executable with
 `lib/link`, with no assembler, linker or C compiler and no file of one's
 (the runtime is built for that linker: `make native-runtime`), which takes its
 options from the environment as a program of `runeopt` does
-(`runtime/register/README.md`, *Native executables*).
+(`runtime/register/README.md`, *Native executables*, which says what debug
+information it carries too).
 
 The runtime directory's `foreign-libs` metadata supplies the archive's foreign
 link dependencies. A flag beginning `@RUNTIME@/` resolves inside that directory
