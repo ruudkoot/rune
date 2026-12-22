@@ -1,8 +1,8 @@
 (* A native executable's object (docs/plans/performance/
-   ir-and-optimization.md, M15, R42): the code of an image (NATIVE_IMAGE),
-   its table and the program's bytecode, as an ELF relocatable object of
-   x86-64 that lib/link links against the register VM built for
-   executables (`build/librunevm.a`; `rune --native -o PROG`,
+   ir-and-optimization.md, M15, M20, R42): the code of an image (NATIVE_IMAGE),
+   its table and the program's bytecode, as a relocatable object of x86-64,
+   ELF for Linux and COFF for Windows, that lib/link links against the
+   register VM built for executables (`librunevm.a`; `rune --native -o PROG`,
    runtime/register/README.md, Native executables).
 
    The object holds `.text`, the image's code but its slots; `.bss`, the
@@ -12,19 +12,28 @@
    the program's bytecode, the image's table without its code, and the
    symbol `symbol`, which the runtime's main reads (`LinkedProgram`,
    runtime/vm.h). Its `.note.gnu.property` says that the code keeps to the
-   shadow stack.
+   shadow stack. In COFF the JIT's region is the section `.jit` and the
+   read-only bytes `.rdata`, and there is no such note.
 
    For debuggers and profilers (M17, D33 A) it has a local symbol for each
    function of the code; `.eh_frame`, which says how a debugger gets from
    any place in the code, or in the JIT's, to the C that entered it; and,
    where asked, DWARF 4: `.debug_line`, the source line and column of the
    code, and `.debug_info` with `.debug_abbrev`, one compilation unit that
-   names the functions. *)
+   names the functions. For Windows `.pdata` and `.xdata` stand in
+   `.eh_frame`'s place: one `RUNTIME_FUNCTION` for all of the functions'
+   code and one for the JIT's region, each running in the frame that the
+   stub it is entered by made, since no code of either moves the stack's
+   pointer. A stub the functions call has none, which says that its caller is
+   where the stack's pointer points. *)
 signature NATIVE_OBJECT =
 sig
+  (* The system an object is for: Linux (ELF) or Windows (COFF). *)
+  datatype system = Linux | Windows
+
   (* `symbol` is the name of the object's description of its program.
 
-     Nine 64-bit words: where the bytecode, the table, the code, the slots
+     Nine 64-bit words, of the first five the lower half what counts (COFF relocates no more): where the bytecode, the table, the code, the slots
      and the JIT's region are, each as its distance from the word that
      holds it, so that nothing of it is relocated where the executable is
      loaded; then the bytecode's size, the table's, the offset in the
@@ -61,7 +70,7 @@ sig
   type source = {unit : string, directory : string, files : string list,
                  lines : {at : int, file : int, line : int, column : int} list}
 
-  (* `object {image, slotBase, slotRefs, program, pieces, source}` is the object of the image `image`, made of the bytecode `program`.
+  (* `object {system, image, slotBase, slotRefs, program, pieces, source}` is the object for `system` of the image `image`, made of the bytecode `program`.
 
      Its code's slots begin at `slotBase`, the offset in the image's
      code of the first; each reference to one is `(site, slot)`, the
@@ -73,8 +82,9 @@ sig
      debug sections are there where there is a `source`.
 
      Raises `Fail` where a slot's reference, `slotBase` or a piece is
-     outside the code. *)
-  val object : {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector,
+     outside the code, and for Windows where a function's code moves the
+     stack's pointer (`Entered` of a list that is not empty). *)
+  val object : {system : system, image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector,
                 pieces : piece list, source : source option}
                -> Word8Vector.vector
 end

@@ -28,7 +28,7 @@ struct
   (* --native=TARGET: the machine and the system native code is made for,
      one of nativeTargets; NONE where --native names none, for those the
      compiler runs on (NativeBackend.target) *)
-  val nativeTargets = ["x86_64-linux"]
+  val nativeTargets = ["x86_64-linux", "x86_64-windows"]
   val nativeTarget : string option ref = ref NONE
   val () = CompilerState.cellRoot ("CompilerSettings.nativeTarget", nativeTarget)
   (* --runtime: where the runtime a native executable is linked with is

@@ -208,29 +208,26 @@ struct
             let
               val all = across also
               val gl = uniq (List.map regOf (List.filter (fn v => clsOf v = G) all))
-              val gl = if sync then gl else List.filter (fn r => List.exists (fn c => c = r) T.callerSaved) gl
-              val fl = uniq (List.map regOf (List.filter (fn v => clsOf v = F) all))
+              val gl = if sync then gl else List.filter T.callerSaved gl
+              val fl = List.filter T.callerSavedF (uniq (List.map regOf (List.filter (fn v => clsOf v = F) all)))
               val k = List.length gl
-              val fsz = 16 * ((List.length fl + 1) div 2)
+              (* the xmm registers' room: below rsp, or on Windows the frame's own (NativeTarget.keptAt) *)
+              val (fsz, fat) = if !T.windows then (0, T.keptAt) else (16 * ((List.length fl + 1) div 2), 0)
             in
               ignore (List.foldl (fn (g, j) => (ins (X.Mov (X.Q, X.R g, T.slotOp (frame + j))); j + 1)) 0 gl);
-              if fsz > 0 then
-                (ins (X.Alu (X.SUB, X.Q, T.imm fsz, X.R T.rsp));
-                 ignore (List.foldl (fn (x, j) => (ins (X.MovSd (X.X x, T.mb (T.rsp, 8 * j))); j + 1)) 0 fl))
-              else ();
+              if fsz > 0 then ins (X.Alu (X.SUB, X.Q, T.imm fsz, X.R T.rsp)) else ();
+              ignore (List.foldl (fn (x, j) => (ins (X.MovSd (X.X x, T.mb (T.rsp, fat + 8 * j))); j + 1)) 0 fl);
               pre k;
               if sync then
                 let val mask = maskAt (orig, false)
                 in told := (i, Sync, mask) :: !told; syncCode (frame + k + pushed, mask, pcAt orig) end
               else ();
-              ins (X.Mov (X.Q, X.R T.vm, X.R T.rdi));
+              ins (X.Mov (X.Q, X.R T.vm, X.R (T.cArg 0)));
               ins (X.Call (X.Ind (helperOp helper)));
               if sync then reloadCode () else ();
               post fsz;
-              if fsz > 0 then
-                (ignore (List.foldl (fn (x, j) => (ins (X.MovSd (T.mb (T.rsp, 8 * j), X.X x)); j + 1)) 0 fl);
-                 ins (X.Alu (X.ADD, X.Q, T.imm fsz, X.R T.rsp)))
-              else ();
+              ignore (List.foldl (fn (x, j) => (ins (X.MovSd (T.mb (T.rsp, fat + 8 * j), X.X x)); j + 1)) 0 fl);
+              if fsz > 0 then ins (X.Alu (X.ADD, X.Q, T.imm fsz, X.R T.rsp)) else ();
               ignore (List.foldl (fn (g, j) => (ins (X.Mov (X.Q, T.slotOp (frame + j), X.R g)); j + 1)) 0 gl)
             end
           fun landing l =

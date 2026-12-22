@@ -216,13 +216,14 @@ struct
     \  --native          also make x86-64 code of the program's functions, in a\n\
     \                    file beside it (P.nat for P.rbc), which runevm --native\n\
     \                    runs; of a whole program's register bytecode alone;\n\
-    \                    with -o PROG, not P.rbc, an executable for Linux on\n\
-    \                    x86-64 of both, linked with the register VM\n\
-    \  --native=TARGET   the same for the machine TARGET: x86_64-linux\n\
+    \                    with -o PROG, not P.rbc, an executable of both,\n\
+    \                    linked with the register VM\n\
+    \  --native=TARGET   the same for another machine than this one: TARGET is\n\
+    \                    x86_64-linux or x86_64-windows\n\
     \  --runtime DIR     the runtime such an executable is linked with\n\
     \                    (librunevm.a, native-link.txt: make native-runtime),\n\
-    \                    for another TARGET than x86_64-linux in DIR/TARGET;\n\
-    \                    LIB/../build by default\n\
+    \                    for another TARGET than x86_64-linux in DIR/TARGET\n\
+    \                    (make native-runtime-windows); LIB/../build by default\n\
     \  --version         print the version and exit\n\
     \  --help            print this message\n"
 
