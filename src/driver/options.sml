@@ -52,6 +52,7 @@ struct
   val midRoundTrip = CompilerSettings.midRoundTrip (* --mid-roundtrip: check MidText against itself *)
   val target = CompilerSettings.target         (* --target=T: the bytecode made (Target) *)
   val native = CompilerSettings.native         (* --native: native code beside the program (lib/native) *)
+  val nativeTarget = CompilerSettings.nativeTarget (* --native=TARGET: for which machine *)
   val runtimeDir = CompilerSettings.runtimeDir (* --runtime: what a native executable is linked with *)
 
   val usage =
@@ -217,8 +218,10 @@ struct
     \                    runs; of a whole program's register bytecode alone;\n\
     \                    with -o PROG, not P.rbc, an executable for Linux on\n\
     \                    x86-64 of both, linked with the register VM\n\
+    \  --native=TARGET   the same for the machine TARGET: x86_64-linux\n\
     \  --runtime DIR     the runtime such an executable is linked with\n\
-    \                    (librunevm.a, native-link.txt: make native-runtime);\n\
+    \                    (librunevm.a, native-link.txt: make native-runtime),\n\
+    \                    for another TARGET than x86_64-linux in DIR/TARGET;\n\
     \                    LIB/../build by default\n\
     \  --version         print the version and exit\n\
     \  --help            print this message\n"
@@ -402,6 +405,9 @@ struct
          | SOME ("--target", v) =>
              if v = "stack" orelse v = "registers" then (target := v; parse rest)
              else raise Usage "--target requires stack or registers"
+         | SOME ("--native", v) =>
+             if List.exists (fn t => t = v) CompilerSettings.nativeTargets then (native := true; nativeTarget := SOME v; parse rest)
+             else raise Usage ("--native=TARGET requires " ^ String.concatWith " or " CompilerSettings.nativeTargets ^ ", not " ^ v)
          | SOME ("--unicode", v) =>
              (case Source.modeNamed ("unicode=" ^ v) of
                 SOME m => (sourceMode := m; parse rest)
