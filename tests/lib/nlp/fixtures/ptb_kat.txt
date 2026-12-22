@@ -1,0 +1,3 @@
+(S (NP (DT the) (NN dog)) (VP (VBZ barks)))
+(S (NP (DT a) (NN cat)) (VP (VBZ sleeps)))
+(S (NP (NN cats)) (VP (VBP run)))

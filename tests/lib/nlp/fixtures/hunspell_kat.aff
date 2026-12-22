@@ -1,0 +1,38 @@
+SET UTF-8
+CIRCUMFIX X
+NEEDAFFIX N
+FORBIDDENWORD F
+KEEPCASE K
+ONLYINCOMPOUND C
+NOSUGGEST !
+COMPOUNDMIN 2
+COMPOUNDRULE 1
+COMPOUNDRULE (A)*(B)
+ICONV 1
+ICONV ’ '
+OCONV 1
+OCONV ' ’
+TRY etaoinsrhdlucmfwypvbgkjqxz'
+KEY qwertyuiop|asdfghjkl|zxcvbnm
+REP 2
+REP ph f
+REP ^teh$ the
+MAP 1
+MAP aàá
+PHONE 2
+PHONE PH F
+PHONE F F
+PFX U Y 1
+PFX U 0 un .
+PFX G Y 1
+PFX G 0 ge/X .
+SFX T Y 1
+SFX T 0 t/X .
+SFX S Y 1
+SFX S 0 s .
+SFX E Y 1
+SFX E 0 es .
+SFX P Y 1
+SFX P y iness [^aeiou]y
+SFX N Y 1
+SFX N 0 ness/E .
