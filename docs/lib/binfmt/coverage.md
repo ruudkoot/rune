@@ -13,8 +13,8 @@ documented when a comment describes it, alone or together with the entry before 
 | [`BINFMT_ERROR`](sig/BINFMT_ERROR.md) | 6 | 6 | 100% | 3 | 3 |
 | [`BINFMT_LIMITS`](sig/BINFMT_LIMITS.md) | 4 | 4 | 100% | 0 | 0 |
 | [`BINFMT_MACHO`](sig/BINFMT_MACHO.md) | 19 | 19 | 100% | 8 | 8 |
-| [`BINFMT_PE`](sig/BINFMT_PE.md) | 30 | 30 | 100% | 9 | 9 |
-| **all** | 239 | 239 | 100% | 71 | 71 |
+| [`BINFMT_PE`](sig/BINFMT_PE.md) | 56 | 56 | 100% | 18 | 18 |
+| **all** | 265 | 265 | 100% | 80 | 80 |
 
 ## Members a signature describes
 
@@ -23,12 +23,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-8 structures have a page, with 239 members, of which 239 (100%) are described by a signature.
+8 structures have a page, with 265 members, of which 265 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 8 of them, in [`BINFMT_AR`](sig/BINFMT_AR.md) (1), [`BINFMT_ARCH`](sig/BINFMT_ARCH.md) (2), [`BINFMT_ELF`](sig/BINFMT_ELF.md) (2), [`BINFMT_ERROR`](sig/BINFMT_ERROR.md) (1), [`BINFMT_LIMITS`](sig/BINFMT_LIMITS.md) (2).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 10 of them, in [`BINFMT_AR`](sig/BINFMT_AR.md) (1), [`BINFMT_ARCH`](sig/BINFMT_ARCH.md) (2), [`BINFMT_ELF`](sig/BINFMT_ELF.md) (2), [`BINFMT_ERROR`](sig/BINFMT_ERROR.md) (1), [`BINFMT_LIMITS`](sig/BINFMT_LIMITS.md) (2), [`BINFMT_PE`](sig/BINFMT_PE.md) (2).
 
 ---
 

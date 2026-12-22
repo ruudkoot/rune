@@ -1,0 +1,69 @@
+(* run: alone *)
+(* The = of a value with one of the top level (g2, in g5) and with a captured one (v11, in the closure g6 makes), as
+   Simplify's functions of = leave it inlined: the tags compared, then one of the two tested for its constructor and
+   both taken apart. Lower reads a global and a captured value again at each use, so that the tag compared is of one
+   read and the one tested of another; LowShapes, from level 1 of the lint, took them for two values, and refused the
+   decon of v1: whose tag may be any of 0, 1 here. So RegVerify, where v1 was tested before (the then of g5's first if),
+   for a global, which gvn shares only within a block: a test says not 1. Each holds the reads for one value. *)
+(datatype t () (0 "N") (1 "S" : int))
+(val g2 : t
+  (let (v40 : int) (prim string_size "four" : string -> int)
+  (return (con 1 v40 : t))))
+(funs
+  (fn g5 ((v1 : t)) : int
+    (let (v2 : int) (tag v1)
+    (let (v3 : bool) (prim imm_eq v2 1 : (int * int) -> bool)
+    (join j1 ((v4 : bool))
+      (if v4
+        (return 1000)
+        (let (v5 : int) (tag g2)
+        (let (v6 : int) (tag v1)
+        (let (v7 : bool) (prim imm_eq v5 v6 : (int * int) -> bool)
+        (if v7
+          (case g2
+            (1
+              (let (v8 : int) (decon 1 g2 : t)
+              (let (v9 : int) (decon 1 v1 : t)
+              (return (prim int_sub v8 v9 : (int * int) -> int)))))
+            (else (return 2000)))
+          (return 3000))))))
+    (if v3
+      (let (v10 : int) (decon 1 v1 : t)
+      (let (v19 : bool) (prim imm_eq v10 124 : (int * int) -> bool)
+      (jump j1 v19)))
+      (jump j1 (con0 0 : bool))))))))
+(funs
+  (fn g6 ((v11 : t)) : t -> int
+    (fun
+      (fn v12 ((v13 : t)) : int
+        (let (v14 : int) (tag v11)
+        (let (v15 : int) (tag v13)
+        (let (v16 : bool) (prim imm_eq v14 v15 : (int * int) -> bool)
+        (if v16
+          (case v11
+            (1
+              (let (v17 : int) (decon 1 v11 : t)
+              (let (v18 : int) (decon 1 v13 : t)
+              (return (prim int_sub v17 v18 : (int * int) -> int)))))
+            (else (return 20)))
+          (return 30))))))
+    (return v12))))
+(funs
+  (fn g7 ((v20 : t) (v21 : t)) : unit
+    (let (v22 : int) (app g5 v21)
+    (let (v23 : string) (prim int_to_string v22 : int -> string)
+    (let (v24 : unit) (prim print v23 : string -> unit)
+    (let (v25 : unit) (prim print " " : string -> unit)
+    (let (v26 : t -> int) (app g6 v20)
+    (let (v27 : int) (app v26 v21)
+    (let (v28 : string) (prim int_to_string v27 : int -> string)
+    (let (v29 : unit) (prim print v28 : string -> unit)
+    (return (prim print "\n" : string -> unit))))))))))))
+(val g1 : unit
+  (let (v30 : t) (con 1 1 : t)
+  (let (v31 : t) (con 1 124 : t)
+  (let (v32 : unit) (app g7 v30 v30)
+  (let (v33 : unit) (app g7 v30 (con0 0 : t))
+  (let (v34 : unit) (app g7 (con0 0 : t) (con0 0 : t))
+  (let (v35 : unit) (app g7 (con0 0 : t) v30)
+  (return (app g7 v31 v31)))))))))

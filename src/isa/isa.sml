@@ -71,9 +71,8 @@ struct
      `code`, `fr` (the frame), `op`, `a` and `b` (the operands) are in scope;
      runeisa ends the case with break, and the body may leave the loop with
      return. A shared body is instead a function of runtime/stack/ops.h,
-     `op_<NAME> (vm, a, b)`, which the case calls and so does the code of
-     runeopt (runtime/native/native.c): it has only `vm`, `p`, `a` and `b`, and ends
-     with return. *)
+     `op_<NAME> (vm, a, b)`, which the case calls: it has only `vm`, `p`, `a`
+     and `b`, and ends with return. *)
   type instruction =
     {name : string,
      operands : (string * kind) list,    (* each operand's letter and kind *)

@@ -5,8 +5,8 @@
 |  |  |
 | --- | --- |
 | Status | required |
-| Implementations | 1 |
-| Documentation | 78 of 78 entries documented |
+| Implementations | 2 |
+| Documentation | 79 of 79 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_asm\_sig.sml](../../../../lib/native/native_asm_sig.sml) |
 
@@ -14,12 +14,14 @@
 
 ```sml
 signature NATIVE_ASM
-structure NativeAsm :> NATIVE_ASM where type t = X64Buffer.t
+structure NativeAsm :> NATIVE_ASM where type t = X64Buffer.t where type instr = X64.instr
+structure NativeAsmA64 :> NATIVE_ASM where type t = A64Buffer.t where type instr = A64.instr
 ```
 
 | Implementation |  | Source |
 | --- | --- | --- |
 | [`NativeAsm`](../str/NativeAsm.md) | The neutral level on x86-64 (NATIVE\_ASM): each operation one or two instructions of lib/x64, as runtime/register/jit/asm\_x64.c makes them, into an X64Buffer, whose jumps to labels it relaxes. | [lib/native/native\_asm.sml](../../../../lib/native/native_asm.sml) |
+| [`NativeAsmA64`](../str/NativeAsmA64.md) | The neutral level on AArch64 (NATIVE\_ASM): each operation the instructions runtime/register/jit/asm\_a64.c makes for it, or fewer where the machine has an immediate the JIT does not look for, into an A64Buffer; and two instructions made one where x86-64's need two (source, jcc). x17 is this level's own, and x16 holds what an instruction has no field for -- a large immediate, a far offset: what is written over this level keeps nothing in either across an operation. | [lib/native/native\_asm\_a64.sml](../../../../lib/native/native_asm_a64.sml) |
 
 The neutral level of the native back end: the operations of the JIT's
 portable assembler (runtime/register/jit/asm.h), in SML, over a code
@@ -38,6 +40,7 @@ Area: Compiler and languages
 signature NATIVE_ASM =
 sig
   type <a href="#type-t">t</a>
+  type <a href="#type-instr">instr</a>
   type <a href="#type-reg">reg</a> = int
   type <a href="#type-freg">freg</a> = int
   type <a href="#type-label">label</a> = int
@@ -47,8 +50,7 @@ sig
   val <a href="#val-heap">heap</a> : reg
   val <a href="#val-base">base</a> : reg
   val <a href="#val-new">new</a> : unit -&gt; t
-  val <a href="#val-buffer">buffer</a> : t -&gt; X64Buffer.t
-  val <a href="#val-emit">emit</a> : t * X64.instr -&gt; unit
+  val <a href="#val-emit">emit</a> : t * instr -&gt; unit
   val <a href="#val-label">label</a> : t -&gt; label
   val <a href="#val-bind">bind</a> : t * label -&gt; unit
   val <a href="#val-movrr">movRR</a> : t * reg * reg -&gt; unit
@@ -76,6 +78,7 @@ sig
   val <a href="#val-cmprr">cmpRR</a> : t * reg * reg -&gt; unit
   val <a href="#val-testrr">testRR</a> : t * reg * reg -&gt; unit
   val <a href="#val-mulrr">mulRR</a> : t * reg * reg -&gt; unit
+  val <a href="#val-muljo">mulJo</a> : t * reg * reg * label -&gt; unit
   val <a href="#val-addri">addRI</a> : t * reg * int -&gt; unit
   val <a href="#val-subri">subRI</a> : t * reg * int -&gt; unit
   val <a href="#val-cmpri">cmpRI</a> : t * reg * int -&gt; unit
@@ -125,7 +128,15 @@ end
 type t
 ```
 
-A code buffer: [`X64Buffer`](../../x64/str/X64Buffer.md)'s, on x86-64.
+A code buffer: [`X64Buffer`](../../x64/str/X64Buffer.md)'s on x86-64, [`A64Buffer`](../../aarch64/str/A64Buffer.md)'s on AArch64.
+
+### <a name="type-instr"></a>`instr`
+
+```sml
+type instr
+```
+
+The target's instructions.
 
 ### <a name="type-reg"></a>`reg`
 
@@ -211,18 +222,10 @@ val new : unit -> t
 
 `new ()` returns an empty buffer.
 
-### <a name="val-buffer"></a>`buffer`
-
-```sml
-val buffer : t -> X64Buffer.t
-```
-
-`buffer a` returns the code buffer under `a`, for what the neutral level does not say.
-
 ### <a name="val-emit"></a>`emit`
 
 ```sml
-val emit : t * X64.instr -> unit
+val emit : t * instr -> unit
 ```
 
 `emit (a, i)` appends the target's instruction `i`; a jump to a label is better made by [`jmp`](#val-jmp) and [`jcc`](#val-jcc).
@@ -441,7 +444,15 @@ val testRR : t * reg * reg -> unit
 val mulRR : t * reg * reg -> unit
 ```
 
-`mulRR (a, d, s)` multiplies `d` by `s`; the flags say an overflow ([`Ov`](#con-ov)).
+`mulRR (a, d, s)` multiplies `d` by `s`; the flags are undefined.
+
+### <a name="val-muljo"></a>`mulJo`
+
+```sml
+val mulJo : t * reg * reg * label -> unit
+```
+
+`mulJo (a, d, s, l)` multiplies `d` by `s`, signed, and jumps to `l` where the product is past 64 bits.
 
 ### <a name="val-addri"></a>`addRI`
 
@@ -737,7 +748,10 @@ val fsqrt : t * freg * freg -> unit
 val fcmp : t * freg * freg -> unit
 ```
 
-`fcmp (a, x, y)` sets the flags of `x` against `y`: [`Above`](#con-above), [`AboveEq`](#con-aboveeq) and [`Equal`](#con-equal) are false on a NaN only with [`NoParity`](#con-noparity).
+`fcmp (a, x, y)` sets the flags of `x` against `y`, which are the target's own to read.
+
+On a NaN x86-64's say [`Parity`](#con-parity) with [`Below`](#con-below) and [`Equal`](#con-equal), and AArch64's
+no condition of these alone.
 
 ### <a name="val-fzero"></a>`fzero`
 

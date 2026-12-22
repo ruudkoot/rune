@@ -8,9 +8,10 @@
    `scripts/gen-version.sh --config rscheme.plan src/rscheme/config.sml` so
    edits to rscheme change its store identity independently of rune's.
    Rune alone builds it (D17). *)
-libraries language/scheme unicode rational collections terminal pretty io end
+libraries language/scheme unicode rational collections terminal pretty io binary digest x64 aarch64 binfmt native link end
 src/rscheme/config.sml
 use lib/compiler/mid_lang.build
+use lib/native/backend/backend.build
 use lib/language/scheme/lower/lower.build
 use src/repl/common/repl_common.build
 files

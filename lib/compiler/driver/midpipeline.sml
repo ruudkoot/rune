@@ -272,8 +272,8 @@ struct
     end
 
   (* The check of a program's stack code (the linting roadmap's D11 and
-     M10): the loader's checks and runeopt's RbcCheck, on the code as its
-     file has it. They are runeopt's, built with the driver (rune.build,
+     M10): the loader's checks and RbcCheck, on the code as its file has
+     it. They are src/isa's, built with the driver (rune.build,
      src/driver/stackcheck.sml, which sets this) and not with the compiler
      library, whose files are its own; elsewhere it checks nothing. A
      refusal is Error.Bug. *)
@@ -295,7 +295,9 @@ struct
      native code, which nativeWrite writes beside the program's file once
      that is written. They are the back end's, built with the driver
      (rune.build, lib/native/backend/native.sml, which sets them) and not
-     with the compiler library; elsewhere they do nothing. *)
+     with the compiler library; elsewhere they do nothing. A program linked
+     of units comes to the hook from MidNative, with the Low of the units
+     compiled in this process alone. *)
   val nativeHook : (Low.program * Code.program -> unit) ref = ref (fn _ => ())
   val () = CompilerState.cellRoot ("MidPipeline.nativeHook", nativeHook)
   val nativeWrite : (string -> unit) ref = ref (fn _ => ())

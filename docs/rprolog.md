@@ -46,8 +46,8 @@ bin/rprolog prog.pl -g "member(X,[1,2])" --all-solutions
 bin/rprolog prog.pl -g "main" -o prog.rbc    # compile to register bytecode
 bin/runevm prog.rbc                          # run compiled bytecode (Tier 2 JIT)
 bin/rprolog --target=stack prog.pl -g "main" -o prog.rbc && bin/runevm-stack prog.rbc
-bin/rprolog --standalone --target=stack kernel.pl -g "run(R)" -o kernel.rbc
-bin/runeopt kernel.rbc -o kernel.native      # native x86-64 AOT on pure WAM kernels
+bin/rprolog --native prog.pl -g "main" -o prog   # an executable (its own clauses in native code)
+bin/rprolog --standalone --native kernel.pl -g "run(R)" -o kernel   # and of a pure WAM kernel, all of it
 bin/rprolog --extensions=swi solve.pl -g "go" -o solve.rbc
 bin/rprolog --check-only prog.pl             # resolve, expand, compile to WAM-lite & WamLint
 bin/rprolog --parse-only prog.pl             # lex and parse only
@@ -368,8 +368,8 @@ Compiled Prolog programs combine two prebuilt layers:
    takes that path from the working directory when a file is there, and
    otherwise the file of that name in the layer's directory, so `bin/rprolog`
    compiles from any directory. Passing `--standalone` omits the support
-   layer for self-contained pure structural WAM kernels (which also compile
-   quickly to native x86-64 via `bin/runeopt`).
+   layer for self-contained pure structural WAM kernels (whose native code,
+   with `--native`, is of the whole program).
 2. **Precompiled Prolog library snapshot (`bin/rprolog.layer`):** Built once by
    `make rprolog` into a read-only `RprologStore` (over Rune's `UnitStore`,
    magic `"RPL"` version 1) containing target-independent `RprologIface` and
@@ -503,7 +503,10 @@ Prolog source libraries live under `share/rprolog/` (never under `lib/` or
 | `--fuel=N` | bound middle-end optimization rewrites to `N` |
 | `-O0`, `-O1`, `-O2` | Mid optimization level (default `-O1`) |
 | `--loopify=MODE` | where Mid's `simplify` puts a self-tail-recursive function called once at its call as a loop: `auto` (default) where it pays, `on` wherever it may be, `off` nowhere; a setting of Mid's optional optimisations shared by every front end ([ir.md](ir.md), *The optional optimisations' settings*), in the code configuration where it is not `auto`. It acts on a whole program only: with `--standalone`, which compiles one; a program linked with the support layer is compiled a unit at a time |
-| `--target=registers\|stack` | target bytecode (`registers` default, or `stack` for `runevm-stack` / `runeopt`) |
+| `--target=registers\|stack` | target bytecode (`registers` default, or `stack` for `runevm-stack`) |
+| `--native` | with `-o`, make this machine's code of the program too, in `P.nat` beside `P.rbc`, for `runevm --native`, or, where the file is not `P.rbc`, an executable ([native.md](native.md), *The other front ends*) |
+| `--native=TARGET` | the same for another machine: `x86_64-linux`, `x86_64-windows` or `aarch64-linux` ([native.md](native.md), *The targets*) |
+| `--runtime DIR` | what an executable is linked with (`librunevm.a`, `native-link.txt`), which `bin/rprolog` names |
 
 **Libraries, support layer, store, and identity.**
 

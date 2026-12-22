@@ -98,6 +98,10 @@ struct
   val lastInline : ({name : string, site : Source.span option} list * int) ref = ref ([], 0)
   val () = CompilerState.cellRoot ("Code.lastInline", lastInline)
 
+  (* what inlineIndex knows a frame by *)
+  fun inlineKey (name, f, line, col, parent) : string =
+    String.concatWith ":" [name, Int.toString f, Int.toString line, Int.toString col, Int.toString parent]
+
   fun reset () =
     (consts := []; nconsts := 0; constIndex := StringMap.empty;
      globals := IntMap.empty; nglobals := 0; nextLabel := 0;
@@ -138,7 +142,7 @@ struct
         let
           val parent = inlineIdx' rest
           fun row (f, line, col) =
-            let val key = String.concatWith ":" [name, Int.toString f, Int.toString line, Int.toString col, Int.toString parent]
+            let val key = inlineKey (name, f, line, col, parent)
             in
               case StringMap.find (!inlineIndex, key) of
                 SOME i => i

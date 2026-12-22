@@ -516,11 +516,12 @@ struct
           of the compiler, of a virtual functor's and a dynamic one's
           programs (examples/virtual/table) and of a functor's parameter
           that shares a structure with a view of it (tests/layers/sharing,
-          MLton's codegen in small); RUNE_LAYER_TREES adds builds that are
+          MLton's codegen in small), and of a type that only a copied
+          function reaches (tests/layers/hidden); RUNE_LAYER_TREES adds builds that are
           not in the tree, MLton's and HOL4's, each a test of its own *)
        tagged ["check", "test-layers", "component:compiler"]
          (Test.describe "layers"
-            (driver ("static", "exec bin/rune-incremental layers rune.build examples/virtual/table/list.build examples/virtual/table/dynamic.build tests/layers/sharing/sharing.build")
+            (driver ("static", "exec bin/rune-incremental layers rune.build examples/virtual/table/list.build examples/virtual/table/dynamic.build tests/layers/sharing/sharing.build tests/layers/hidden/hidden.build")
              :: List.map layerTree (String.tokens Char.isSpace (getOpt (OS.Process.getEnv "RUNE_LAYER_TREES", ""))))),
        tagged ["test-incremental", "component:compiler"]
          (Test.describe "incremental"

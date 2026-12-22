@@ -147,6 +147,10 @@ void as_count(Asm *a, uint64_t *counter) {
 #endif
 void as_push(Asm *a, int r) { x64_push_r(a, r); x64_sub_ri(a, RSP, 8); }
 void as_pop(Asm *a, int r) { x64_add_ri(a, RSP, 8); x64_pop_r(a, r); }
+void as_call_room(Asm *a, int win, int make) {
+    if (!win) return;
+    if (make) x64_sub_ri(a, RSP, 32); else x64_add_ri(a, RSP, 32);
+}
 
 void as_fld(Asm *a, int f, int base, int32_t disp) { x64_movsd_xm(a, f, base, disp); }
 void as_fst(Asm *a, int base, int32_t disp, int f) { x64_movsd_mx(a, base, disp, f); }
@@ -163,27 +167,34 @@ void as_cvt_f2i(Asm *a, int r, int f, AsmLabel *unless) { (void)unless; x64_cvtt
 void as_fmov_rf(Asm *a, int r, int f) { x64_movq_rx(a, r, f); }
 void as_fmov_fr(Asm *a, int f, int r) { x64_movq_xr(a, f, r); }
 
-/* the Windows convention has C keep xmm6 to xmm15, which the homes use:
-   saved by the enter stub below its pushes (160 bytes) */
-#define WIN_XMM_SAVE 160
-/* (the frame it leaves on Linux, 64 bytes from C's to rsp, is told
-   to debuggers for the code a native executable runs in it: lib/native,
-   native_object.sml, whose .eh_frame a change here changes too) */
+/* The enter stub's frame, which the code runs in: C's registers and, to
+   align the stack, eight bytes, 64 bytes from C's frame to rsp, on Linux.
+   On Windows C keeps xmm6 to xmm15 too, which the homes use, and wants 32
+   bytes above its return address to write in. The stub makes room for both,
+   once, so that no code moves rsp to call C and one description of the
+   frame holds for all of it: from rsp the 32 bytes C may write in, 32 where
+   native code made ahead of time keeps xmm2 to xmm5 across a slow path's
+   call (lib/native/backend, NativeTarget.keptAt), the ten registers, eight
+   bytes, and the eight registers pushed. The frame is told to debuggers and
+   to Windows' unwinder for the code of a native executable (lib/native,
+   native_object.sml: .eh_frame, .xdata), which a change here changes too. */
+#define WIN_XMM_AT 64
+#define WIN_FRAME (WIN_XMM_AT + 160 + 8)
 void as_stub_enter(Asm *a, int win) {
     x64_push_r(a, RBP); x64_push_r(a, RBX); x64_push_r(a, R12);
     x64_push_r(a, R13); x64_push_r(a, R14); x64_push_r(a, R15);
     if (win) {
         x64_push_r(a, RDI); x64_push_r(a, RSI);
-        x64_sub_ri(a, RSP, 8 + WIN_XMM_SAVE);
-        for (int i = 6; i < 16; i++) x64_movups_mx(a, RSP, 16 * (i - 6), XMM0 + i);
+        x64_sub_ri(a, RSP, WIN_FRAME);
+        for (int i = 6; i < 16; i++) x64_movups_mx(a, RSP, WIN_XMM_AT + 16 * (i - 6), XMM0 + i);
     } else x64_sub_ri(a, RSP, 8);
     x64_mov_rr(a, R_GO, win ? RDX : RSI);     /* where to go */
     x64_mov_rr(a, R_VM, win ? RCX : RDI);
 }
 void as_stub_leave(Asm *a, int win) {
     if (win) {
-        for (int i = 6; i < 16; i++) x64_movups_xm(a, XMM0 + i, RSP, 16 * (i - 6));
-        x64_add_ri(a, RSP, 8 + WIN_XMM_SAVE);
+        for (int i = 6; i < 16; i++) x64_movups_xm(a, XMM0 + i, RSP, WIN_XMM_AT + 16 * (i - 6));
+        x64_add_ri(a, RSP, WIN_FRAME);
         x64_pop_r(a, RSI); x64_pop_r(a, RDI);
     } else x64_add_ri(a, RSP, 8);
     x64_pop_r(a, R15); x64_pop_r(a, R14); x64_pop_r(a, R13);
@@ -197,33 +208,22 @@ int as_arg(int win, int i) {
 }
 /* A trampoline: the code's region is far from C's, out of reach of a
    rel32, so a call of C there is the VM moved to the first argument, a
-   64-bit address in a register and an indirect call, fifteen bytes, and
-   on Windows eight more for the space its convention gives the callee.
-   A call of the trampoline is five: it moves the VM, and on Linux jumps
-   on through the address beside it, C returning to the caller; on
-   Windows it makes the space and the call itself. */
+   64-bit address in a register and an indirect call, fifteen bytes. A call
+   of the trampoline is five: it moves the VM and jumps on through the
+   address beside it, C returning to the caller, whose frame has the room
+   that Windows's convention gives the callee. */
 size_t as_trampoline(Asm *a, int win, uint64_t addr) {
     while (!a->failed && a->n % 16) x64_byte(a, 0xCC);
     size_t at = a->n;
     x64_mov_rr(a, as_arg(win, 0), R_VM);                        /* 3 bytes */
-    if (!win) {
-        x64_byte(a, 0xFF); x64_byte(a, 0x25); x64_u32(a, 0);   /* jmp [rip + 0]: the address that follows, at 9 */
-        x64_u64(a, addr);
-    } else {
-        x64_sub_ri(a, RSP, 40);                                 /* 32 for the callee, 8 to align: a call pushed 8 */
-        x64_byte(a, 0xFF); x64_byte(a, 0x15); x64_u32(a, 11);  /* call [rip + 11]: from 13, the address at 24 */
-        x64_add_ri(a, RSP, 40);
-        x64_ret(a);
-        while (!a->failed && a->n - at < 24) x64_byte(a, 0xCC);
-        x64_u64(a, addr);
-    }
+    x64_byte(a, 0xFF); x64_byte(a, 0x25); x64_u32(a, 0);       /* jmp [rip + 0]: the address that follows, at 9 */
+    x64_u64(a, addr);
     return at;
 }
 void as_call_c(Asm *a, int win, uint64_t addr) {
+    (void)win;   /* (the callee's room: the enter stub's) */
     x64_mov_ri(a, RAX, (int64_t)addr);
-    if (win) x64_sub_ri(a, RSP, 32);
     x64_call_r(a, RAX);
-    if (win) x64_add_ri(a, RSP, 32);
 }
 
 #endif

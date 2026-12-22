@@ -49,6 +49,7 @@ int sys_date_format(const char *format, const int32_t parts[9], int local, char 
 
 int sys_system(const char *command) { (void)command; return fail(); }
 const char *sys_getenv(const char *name) { (void)name; last = 0; return NULL; }
+void sys_unsetenv(const char *name) { (void)name; }
 
 int sys_mkdir(const char *path) { (void)path; return fail(); }
 int sys_rmdir(const char *path) { (void)path; return fail(); }

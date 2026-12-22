@@ -9,12 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(_WIN32)
-#define JIT_WIN 1
-#else
-#define JIT_WIN 0
-#endif
-
 /* ---- the helpers ---- */
 
 static const char *const fatal_text[] = {
@@ -896,7 +890,7 @@ static void emit_poll(Masm *m, const Slow *s, uint32_t uncounted, MsHelper helpe
     as_bind(&m->a, &other);
     as_cmp_ri(&m->a, R_S0, (int32_t)(intptr_t)JIT_LEAVE);
     as_jcc(&m->a, CC_E, &leave);
-    ms_reload(m);
+    ms_reload_frame(m);   /* raised: the frame is the handler's */
     as_test_rr(&m->a, R_S0, R_S0);
     as_jcc(&m->a, CC_E, &hand);
     as_ld64(&m->a, COUNTR, VMR, (int32_t)offsetof(VM, instructions));   /* the count the sync gave (D9 B) */
@@ -1006,7 +1000,7 @@ static void emit_slow(Masm *m, Slow *sp) {
            in the handler's code where it has some, else in the interpreter */
         ms_sync(m, s.pc, 0);
         ms_call(m, (MsHelper)jit_h_loop);
-        ms_reload(m);
+        ms_reload_frame(m);   /* raised: the frame is the handler's */
         AsmLabel hand;
         as_label_init(&hand);
         as_test_rr(&m->a, R_S0, R_S0);
@@ -1021,7 +1015,8 @@ static void emit_slow(Masm *m, Slow *sp) {
            interpreter, at the callee or at the RESULT */
         ms_sync(m, (uint32_t)s.a, 0);
         ms_call(m, (MsHelper)jit_h_apply);
-        ms_reload(m);
+        /* no reload: the VM may be in the callee's frame, whose slots are
+           not this function's homes, and the code is left */
         ms_handback_rax(m);
     } else if (s.kind == SLOW_CALL_TABLE) {
         /* a known call to function s.a, which had no code when this was
@@ -1051,10 +1046,10 @@ static void emit_slow(Masm *m, Slow *sp) {
         as_mov_ri(&m->a, ms_arg(m, 2), s.b);
         as_mov_ri(&m->a, ms_arg(m, 3), (int64_t)((const uint8_t *)s.L - j->vm->prog.code));
         ms_call(m, (MsHelper)jit_h_prim);
-        ms_reload(m);
         as_test_rr(&m->a, R_S0, R_S0);
         AsmLabel hand; as_label_init(&hand);
         as_jcc(&m->a, CC_NE, &hand);
+        ms_reload(m);   /* (a raise has left the frame) */
         /* a comparison's bool back into the flags, as the fast path leaves
            it, for the branch fused onto it (s.c) */
         if (s.c) ms_test_false(m, s.b);

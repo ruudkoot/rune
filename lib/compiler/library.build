@@ -1,7 +1,7 @@
 (* The reusable compiler's public boundary. Its friends see all it declares:
    the tests of its internals and the tools on them, through `libraries
-   compiler`, and the programs the other SML systems build -- rune, runedoc,
-   runeisa and runeopt -- which list its files or use internal.build and
+   compiler`, and the programs the other SML systems build -- rune, runedoc
+   and runeisa -- which list its files or use internal.build and
    frontend.build, as a friend may (docs/build.md, A library's header); and
    a front end of another language, which uses the layer from Mid on alone
    (mid.build), as its tests do and rhc, the haskell98 roadmap's compiler,
@@ -9,7 +9,7 @@
 requires unicode collections end
 exports (structure CompilerApi, signature COMPILER_API, signature STAMP_TABLE, structure StampTable)
 friends
-  ../../rune.build ../../rune-repl.build ../../runedoc.build ../../runeisa.build ../../runeopt.build ../../rhc.build ../../rprolog.build
+  ../../rune.build ../../rune-repl.build ../../runedoc.build ../../runeisa.build ../../rhc.build ../../rprolog.build
   ../../tests/compiler/lint-tests.build ../../tests/compiler/state-tests.build
   ../../tests/compiler/mid-client.build ../../tests/compiler/mid-client-elab.build ../../tests/compiler/pipeline-client.build
   ../../tests/compiler/witness-tests.build ../../tests/lsp/syntax-tests.build

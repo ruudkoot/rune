@@ -1,8 +1,7 @@
 /* Compiling a function of the register bytecode to machine code, tier 1
    of runtime/register's JIT (docs/plans/jit.md, M4): one instruction at a time, in
    the order of the bytecode, each doing what its case in the interpreter
-   does, in the same frame, with every value in its slot -- runeopt's
-   contract (docs/native.md) for the register bytecode, at run time. The
+   does, in the same frame, with every value in its slot. The
    emitters (emit.c) are written over the macro-assembler (masm.h); this is
    what runs them: the scan of a function, its labels and its runs, the
    slow paths, the helpers the code calls into, and where the code goes. */
@@ -11,6 +10,13 @@
 
 #include "masm.h"
 #include "register/regvm.h"
+
+/* the convention of the calls into C that code makes: Windows's or not */
+#if defined(_WIN32)
+#define JIT_WIN 1
+#else
+#define JIT_WIN 0
+#endif
 
 /* The context of a function being compiled. */
 typedef struct Jit {

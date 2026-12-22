@@ -1,7 +1,7 @@
 ;;; R5RS Legacy Differential Equivalence Program (`--language=r5rs`)
 ;;; Deterministic, self-contained, portable R5RS test executed identically on:
 ;;;   rscheme (ScmInterp, runevm Tiers 0/1/2 + --jit-stress + --deopt-stress,
-;;;            runevm-stack, runeopt, -O0 and -O2)
+;;;            native code, runevm-stack, -O0 and -O2)
 ;;;   AND external reference oracles: plt-r5rs, guile, chezscheme.
 
 (DEFINE DiffCaseVar 17)

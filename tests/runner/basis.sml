@@ -1,15 +1,15 @@
 (* The Basis Library suite on the runner (docs/plans/unit-testing.md, M7;
    tests/basis/README.md) in Rune's four configurations, rune, rune:new,
-   rune:jit and rune:opt (what the retired tests/basis/run-matrix.sh did in
+   rune:jit and rune:native (what the retired tests/basis/run-matrix.sh did in
    them; bin/rune-matrix runs every configuration), and the examples of the
    documentation that are equations (the retired
    tests/basis/run-examples.sh).
 
    A test of tests/basis is a program: harness.sml, the files its `uses`
    header names, the test and finish.sml, compiled once by each compiler
-   (`basis-compile/COMPILER/TEST`; the stack compiler serves rune and
-   rune:opt, and writes where test-opt reads, tests/out/matrix/rune; bin/rune
-   serves rune:new and rune:jit) and run in each configuration
+   (`basis-compile/COMPILER/TEST`; the stack compiler serves rune,
+   and writes in tests/out/matrix/rune; bin/rune serves rune:new, rune:jit
+   and rune:native) and run in each configuration
    (`basis/CONFIG/TEST`), in a directory of its own as prog.rbc, for at most
    RUNE_MATRIX_TIMEOUT seconds (120). It prints a line PASS, FAIL or SKIP
    for each check and a SUMMARY. Every failed check must be explained by a
@@ -65,24 +65,17 @@ struct
      directory's name, its compiler, its VM and the make target's tag. The
      register bytecode's compile makes native code beside it (`--native`,
      lib/native: the ir-and-optimization roadmap's M14), which rune:native
-     runs: all but the tests that write an image (Runtime.save, and
-     Posix.Process.fork, which hands the child its world as one), which a
-     run with native code refuses (EBUSY: runtime/image.c), as the oracles
-     leave out such a program of tests/lang *)
+     runs: all but the tests that write an image (MatrixModel.testsOf) *)
   val compilers = [("stack", "bin/rune-stack"), ("register", "bin/rune --native")]
   val configs =
     [("rune", "rune", "stack", env ("RUNEVM", "bin/runevm-stack"), "test-basis"),
      ("rune:new", "rune-new", "register", "bin/runevm", "test-register"),
      ("rune:jit", "rune-jit", "register", "bin/runevm --jit=all --jit-tier=2", "test-register-jit"),
      ("rune:native", "rune-native", "register", "bin/runevm --native", "test-register-native")]
-    @ (if native then [("rune:opt", "rune-opt", "stack", "bin/runevm-native", "test-native")] else [])
-  val writesImage = ["posix_process", "runtime", "unix"]
-  fun testsOf id = if id = "rune:native" then List.filter (fn t => not (List.exists (fn w => w = t) writesImage)) tests
-                   else tests
+  fun testsOf id = MatrixModel.testsOf (id, tests)
 
   val tz = "TZ='NST3:30NDT,M3.2.0,M11.1.0'; export TZ; "
-  (* the stack compiler's bytecode where test-opt reads it, as run-matrix.sh
-     left it; the other's in the run's directory *)
+  (* the stack compiler's bytecode where run-matrix.sh left it; the other's in the run's directory *)
   fun rbcDir (compiler, t) =
     if compiler = "stack" then "\"$RUNE_TEST_ROOT\"/tests/out/matrix/rune/" ^ t ^ ".dir" else "\"$RUNE_TEST_RUN\"/b/" ^ compiler
   fun rbc (compiler, t) = rbcDir (compiler, t) ^ (if compiler = "stack" then "/prog.rbc" else "/" ^ t ^ ".rbc")
@@ -249,10 +242,7 @@ struct
     Test.describe ""
       [Test.describe "basis-compile"
          (List.map (fn (c, command) => tagged ("check" :: components) (Test.describe c (List.map (compile (c, command)) tests)))
-                   compilers
-          @ [tagged ("check" :: components)
-               (Test.it "stack-done"
-                  (shell ("true", SOME ".", 60, 10, List.map (fn t => "basis-compile/stack/" ^ t) tests, Run.exitZero)))]),
+                   compilers),
        Test.describe "basis"
          (List.map (fn cfg as (_, dir, _, _, tag) =>
                       tagged (["check", tag] @ components) (Test.describe dir (List.map (run cfg) (testsOf (#1 cfg)) @ [stale cfg])))

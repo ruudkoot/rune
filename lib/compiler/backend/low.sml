@@ -227,6 +227,28 @@ struct
     | TailCallK (k, vs) => TailCallK (k, List.map f vs)
     | Raise v => Raise (f v)
 
+  (* A unit's Low with its functions and its globals renumbered, as Link
+     renumbers the code made of it. *)
+  fun renumber {func : int -> int, global : int -> int} (p : program) : program =
+    let
+      fun operation oper =
+        case oper of
+          Global g => Global (global g)
+        | Slot g => Slot (global g)
+        | SetGlobal (g, v) => SetGlobal (global g, v)
+        | CallK (k, vs) => CallK (func k, vs)
+        | Closure (k, vs) => Closure (func k, vs)
+        | _ => oper
+      fun instr i = case i of Def (x, oper) => Def (x, operation oper) | _ => i
+      fun transfer t = case t of TailCallK (k, vs) => TailCallK (func k, vs) | _ => t
+      fun block ({label, params, instrs, transfer = t} : block) : block =
+        {label = label, params = params, instrs = List.map instr instrs, transfer = transfer t}
+    in
+      List.map (fn ({id, name, params, ncaptured, nvars, blocks, pos, reps, result, captures} : func) =>
+                  {id = func id, name = name, params = params, ncaptured = ncaptured, nvars = nvars,
+                   blocks = List.map block blocks, pos = pos, reps = reps, result = result, captures = captures}) p
+    end
+
   (* Whether a function is a suspension's code (docs/ir.md, Suspensions):
      one that says thunk_blackhole in its entry block, where it goes under
      evaluation. *)

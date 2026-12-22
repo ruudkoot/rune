@@ -121,7 +121,7 @@ Under `--strict-iso` (the default), `rprolog` follows the strict normative text 
 
 **Oracles:** **SWI-Prolog 9.0.4** and **GNU Prolog 1.4.5** preserve variable order across stack shifts and GC via address-preserving compaction.
 
-**`rprolog` reading:** Because Rune uses a copying generational garbage collector (`runtime/gc/`) that relocates heap objects, comparing heap addresses would violate §7.2.1. Each `Unbound` variable cell carries an immutable monotonic creation ID (`var_id : int`), and `@<`/`compare/3` compare `var_id` values directly—guaranteeing identical variable order across GC cycles, 64-bit/32-bit VMs, and `runevm`/`runevm-stack`/`runeopt`.
+**`rprolog` reading:** Because Rune uses a copying generational garbage collector (`runtime/gc/`) that relocates heap objects, comparing heap addresses would violate §7.2.1. Each `Unbound` variable cell carries an immutable monotonic creation ID (`var_id : int`), and `@<`/`compare/3` compare `var_id` values directly—guaranteeing identical variable order across GC cycles, 64-bit/32-bit VMs, and `runevm`/`runevm-stack`/native code.
 **Rows:** `iso1.exec.sot.vars`.
 
 ---

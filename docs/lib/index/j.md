@@ -134,6 +134,7 @@
 - `JulianGregorian` (con): [CALENDAR_SYSTEM](../calendar/sig/CALENDAR_SYSTEM.md#con-juliangregorian) (`calendar`)
 - `Jump` (con): [WAM](../language/prolog/sig/WAM.md#con-jump) (`language/prolog`)
 - `jump` (val): [X64_BUFFER](../x64/sig/X64_BUFFER.md#val-jump) (`x64`)
+- `JUMP26` (con): [A64](../aarch64/sig/A64.md#con-jump26) (`aarch64`)
 - `Jun` (con): [DATE](../basis/sig/DATE.md#con-jun) (`basis`)
 - `JUPYTER` (sig): [`jupyter`](../jupyter/sig/JUPYTER.md)
 - `Jupyter` (str): [`jupyter`](../jupyter/str/Jupyter.md)

@@ -6,14 +6,14 @@
 | --- | --- |
 | Signature | [`NATIVE_ASM`](../sig/NATIVE_ASM.md) |
 | Status | required |
-| Members | 78 |
+| Members | 79 |
 | Tests | not listed |
 | Source | [lib/native/native\_asm.sml](../../../../lib/native/native_asm.sml) |
 
 ## Synopsis
 
 ```sml
-structure NativeAsm :> NATIVE_ASM where type t = X64Buffer.t
+structure NativeAsm :> NATIVE_ASM where type t = X64Buffer.t where type instr = X64.instr
 ```
 
 The neutral level on x86-64 (NATIVE\_ASM): each operation one or two
@@ -28,6 +28,7 @@ What each means is on [`NATIVE_ASM`](../sig/NATIVE_ASM.md); the types are this s
 | --- | --- | --- |
 | datatype | [`cond`](../sig/NATIVE_ASM.md#type-cond) | `Ov` &#124; `NoOv` &#124; `Below` &#124; `AboveEq` &#124; `Equal` &#124; `NotEqual` &#124; `BelowEq` &#124; `Above` &#124; `Sign` &#124; `NoSign` &#124; `Parity` &#124; `NoParity` &#124; `Less` &#124; `GreaterEq` &#124; `LessEq` &#124; `Greater` |
 | type | [`freg`](../sig/NATIVE_ASM.md#type-freg) | `int` |
+| type | [`instr`](../sig/NATIVE_ASM.md#type-instr) | `X64.instr` |
 | type | [`label`](../sig/NATIVE_ASM.md#type-label) | `int` |
 | type | [`reg`](../sig/NATIVE_ASM.md#type-reg) | `int` |
 | type | [`t`](../sig/NATIVE_ASM.md#type-t) | `X64Buffer.t` |
@@ -40,7 +41,6 @@ What each means is on [`NATIVE_ASM`](../sig/NATIVE_ASM.md); the types are this s
 | val | [`andRR`](../sig/NATIVE_ASM.md#val-andrr) | `X64Buffer.t * int * int -> unit` |
 | val | [`base`](../sig/NATIVE_ASM.md#val-base) | `int` |
 | val | [`bind`](../sig/NATIVE_ASM.md#val-bind) | `X64Buffer.t * int -> unit` |
-| val | [`buffer`](../sig/NATIVE_ASM.md#val-buffer) | `X64Buffer.t -> X64Buffer.t` |
 | val | [`cmp32MI`](../sig/NATIVE_ASM.md#val-cmp32mi) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`cmp8MI`](../sig/NATIVE_ASM.md#val-cmp8mi) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`cmpMI`](../sig/NATIVE_ASM.md#val-cmpmi) | `X64Buffer.t * int * int * int -> unit` |
@@ -77,6 +77,7 @@ What each means is on [`NATIVE_ASM`](../sig/NATIVE_ASM.md); the types are this s
 | val | [`leax`](../sig/NATIVE_ASM.md#val-leax) | `X64Buffer.t * int * int * int * int * int -> unit` |
 | val | [`movRI`](../sig/NATIVE_ASM.md#val-movri) | `X64Buffer.t * int * IntInf.int -> unit` |
 | val | [`movRR`](../sig/NATIVE_ASM.md#val-movrr) | `X64Buffer.t * int * int -> unit` |
+| val | [`mulJo`](../sig/NATIVE_ASM.md#val-muljo) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`mulRI`](../sig/NATIVE_ASM.md#val-mulri) | `X64Buffer.t * int * int * int -> unit` |
 | val | [`mulRR`](../sig/NATIVE_ASM.md#val-mulrr) | `X64Buffer.t * int * int -> unit` |
 | val | [`neg`](../sig/NATIVE_ASM.md#val-neg) | `X64Buffer.t * int -> unit` |

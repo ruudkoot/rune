@@ -663,7 +663,9 @@ than compiling it again where nothing it depends on changed (`UnitCache`,
   names and no path reaches (what a signature hides) has its place in the
   functions that name it for a path, as has a type name so hidden, by which
   the code and the basis of a unit with a copy are loaded against the declaring
-  unit as it is now (S133). Until
+  unit as it is now (S133); the static layer, which an analysis writes without
+  the bodies, has for such a type its number in its unit, as for any that no
+  path reaches (tests/layers/hidden). Until
   ir-and-optimization's M9 the hash was a usage's of its own, `inlv NAME`, which a unit that named
   the function after an `open`, or by another structure's name, did not make:
   such a unit kept the old copy. Which functions the libraries mark is in the

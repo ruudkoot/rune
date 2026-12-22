@@ -268,6 +268,7 @@ int sys_system(const char *command) {
 }
 
 const char *sys_getenv(const char *name) { errno = 0; return getenv(name); }
+void sys_unsetenv(const char *name) { unsetenv(name); }
 
 /* ---------------------------------------------------------------- files */
 int sys_mkdir(const char *path) { return mkdir(path, 0777); }

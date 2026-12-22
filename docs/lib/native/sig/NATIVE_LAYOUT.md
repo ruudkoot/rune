@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 100 of 100 entries documented |
+| Documentation | 99 of 99 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_layout.sml](../../../../lib/native/native_layout.sml) |
 
@@ -88,7 +88,6 @@ sig
   val <a href="#val-frame_ret_pc">FRAME_RET_PC</a> : int
   val <a href="#val-frame_base">FRAME_BASE</a> : int
   val <a href="#val-frame_closure">FRAME_CLOSURE</a> : int
-  val <a href="#val-frame_native_ret">FRAME_NATIVE_RET</a> : int
   val <a href="#val-obj_kind">OBJ_KIND</a> : int
   val <a href="#val-obj_contag">OBJ_CONTAG</a> : int
   val <a href="#val-obj_len">OBJ_LEN</a> : int
@@ -556,14 +555,6 @@ val FRAME_CLOSURE : int
 ```
 
 [`FRAME_CLOSURE`](#val-frame_closure) is `offsetof(Frame, closure)`.
-
-### <a name="val-frame_native_ret"></a>`FRAME_NATIVE_RET`
-
-```sml
-val FRAME_NATIVE_RET : int
-```
-
-[`FRAME_NATIVE_RET`](#val-frame_native_ret) is `offsetof(Frame, native_ret)`.
 
 ### <a name="val-obj_kind"></a>`OBJ_KIND`
 

@@ -47,9 +47,9 @@ every case S seconds, and `RUNBIG_WRAP="cmd args"` puts a command before every c
 | B13 | the kit's compiler compiles `src/big.sml`, and the program it makes gives B01's line (bytecode is compared by what it does: it holds the library's paths) | | i |
 
 Engines: `i` the register VM's interpreter (`runevm --jit=off`), `j` its JIT's first tier (`--jit=all`), `o` its
-second (`--jit=all --jit-tier=2`), `s` the stack VM (`runevm-stack`), `n` runeopt's native program.
+second (`--jit=all --jit-tier=2`), `s` the stack VM (`runevm-stack`), `n` the native executable (`rune --native`).
 
-Each case's program is `progs/big.rbc` (`progs/big-stack.rbc` for the stack VM, `progs/big-native` for runeopt),
+Each case's program is `progs/big.rbc` (`progs/big-stack.rbc` for the stack VM, `progs/big-native`, an executable of its own),
 compiled from `src/big.sml` when the kit was made; the case and its sizes are its arguments. Each case has a
 heap limit of what it needs, an eighth more and a GiB; a case whose heap limit exceeds free memory
 (`MemAvailable`) is skipped. Every run has that `--heap-limit`, `ulimit -v` (the heap limit and 4 GiB more) and a

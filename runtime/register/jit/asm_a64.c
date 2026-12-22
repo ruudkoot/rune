@@ -151,6 +151,7 @@ void as_trap(Asm *a) { a64_brk(a); }
 void as_setcc(Asm *a, int rd, int cc) { a64_cset(a, rd, cond(cc)); }
 void as_push(Asm *a, int r) { a64_push(a, r); }
 void as_pop(Asm *a, int r) { a64_pop(a, r); }
+void as_call_room(Asm *a, int win, int make) { (void)a; (void)win; (void)make; }
 
 void as_fld(Asm *a, int f, int base, int32_t disp) { a64_ldrd(a, f, base, disp); }
 void as_fst(Asm *a, int base, int32_t disp, int f) { a64_strd(a, f, base, disp); }

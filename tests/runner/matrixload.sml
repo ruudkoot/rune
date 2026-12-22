@@ -122,8 +122,10 @@ struct
           let val extra = case #library config of MatrixModel.HostOnRune _ =>
                        ["--lib", #directory ctx ^ "/xc2/lib", "--allow-prim"] @ words (#directory ctx ^ "/xc2/flags")
                      | _ => []
-              val flags = if #standalone ctx andalso kind config = "rune" then
-                              String.tokens Char.isSpace (env ("RUNE_BENCH_COMPILE_OPTIONS", "")) else []
+              (* rune:native: native code made beside the bytecode, which the VM is told to run *)
+              val native = case #target config of MatrixModel.Native => ["--native"] | _ => []
+              val flags = native @ (if #standalone ctx andalso kind config = "rune" then
+                              String.tokens Char.isSpace (env ("RUNE_BENCH_COMPILE_OPTIONS", "")) else [])
               val output = work ^ "/prog.rbc"
               (* The prepared external library is a compilation input. Rune's
                  library is also guarded by the source/library mtimes below;
@@ -132,7 +134,7 @@ struct
               val key = if check then "" else "matrix-key-v2\n" ^ hash sources ^ "\n" ^ command ^ "\n"
                         ^ String.concatWith "\n" (extra @ flags) ^ "\n"
                         ^ (if size libkey >= 64 then String.substring (libkey, 0, 64) else libkey) ^ "\n"
-              val reuse = env ("RUNE_MATRIX_BYTECODE", "")
+              val reuse = if null native then env ("RUNE_MATRIX_BYTECODE", "") else ""
               val candidate = if reuse = "" then "" else fromRoot reuse ^ "/" ^ OS.Path.file work ^ "/prog.rbc"
               fun tree path = path :: (if isDir path andalso not (OS.FileSys.isLink path) then
                        List.concat (List.map (fn name => tree (path ^ "/" ^ name)) (entries path)) else [])
@@ -161,7 +163,7 @@ struct
                      in (dir, WindowsDir.program windows (#vm config), WindowsDir.reached (OS.Path.file work) (stdout, log)) end
                    | _ => (work, #vm config, fn start => start ())
                    val prior = read log
-                   val status = start (fn () => execute ctx runDirectory {args = [vm, "prog.rbc"], input = #input ctx,
+                   val status = start (fn () => execute ctx runDirectory {args = [vm] @ native @ ["prog.rbc"], input = #input ctx,
                                             output = stdout, errors = log, timeout = limit})
                    val () = write (log, prior ^ read log)
                in result status end
