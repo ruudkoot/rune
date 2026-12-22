@@ -467,7 +467,8 @@ struct
         (Pass.whole := savedWhole;
          MidLint.importedScheme := savedImp;
          Lower.knownBefore := savedKnown;
-         Effects.imported := savedEffects)
+         Effects.imported := savedEffects;
+         Effects.clear ())
     in
       (let
          val impSchemes =

@@ -403,6 +403,9 @@ struct
                          | Do (_, e) => find e;
                          (d, !found > was)
                        end) withFun
+      (* nothing after asks what a group captures (docs/ir.md, What a
+         compile keeps) *)
+      val () = (groupFree := StampTable.table 1; groupGens := StampTable.table 1)
 
       (* ---- the rewriting ---- *)
 

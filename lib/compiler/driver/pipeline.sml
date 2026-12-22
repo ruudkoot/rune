@@ -163,6 +163,7 @@ struct
       (* and what a call of each does, where Simplify worked it out *)
       IntMap.appi (fn (s, _) => Option.app (fn e => StampTable.insert (!Effects.imported, s, e)) (StampTable.find (!Effects.table, s)))
                   (!Lower.globalFids);
+      Effects.clear ();
       u
     end
 

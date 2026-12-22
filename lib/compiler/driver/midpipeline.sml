@@ -257,14 +257,18 @@ struct
       (* the value numbering on Low (Gvn), a stage of its own, from -O1:
          what it removes and renames keeps what results in globals keep,
          which is checked again from level 1 *)
-      if partEnabled "gvn" then
-        Pass.stage {name = "gvn", showIn = SOME Low.show, show = Low.show,
-                    check = fn p => (Pass.checkAt ("gvn", 1) LowLint.check p;
-                                     Pass.checkAt ("results", 1) (fn q => LowLint.results (resultsFacts ()) q) p;
-                                     LowShapes.stage p),
-                    size = Low.size}
-                   (fn l => Fault.low ("gvn", Gvn.program l)) low
-      else low
+      (if partEnabled "gvn" then
+         Pass.stage {name = "gvn", showIn = SOME Low.show, show = Low.show,
+                     check = fn p => (Pass.checkAt ("gvn", 1) LowLint.check p;
+                                      Pass.checkAt ("results", 1) (fn q => LowLint.results (resultsFacts ()) q) p;
+                                      LowShapes.stage p),
+                     size = Low.size}
+                    (fn l => Fault.low ("gvn", Gvn.program l)) low
+       else low)
+      (* what the stages after do not read goes (docs/ir.md, What a compile
+         keeps); a unit's summaries stay until those of its exports are
+         taken (Pipeline.unitOf) *)
+      before (LowShapes.forget (); if !Pass.whole then Effects.clear () else ())
     end
 
   (* The check of a program's stack code (the linting roadmap's D11 and
