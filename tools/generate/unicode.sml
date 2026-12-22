@@ -17,7 +17,9 @@ struct
         val (bidiData,bidiSummary)=GenerateUnicodeRender.bidi cfg directory
         val (lineBreakData,lineBreakSummary)=GenerateUnicodeRender.lineBreak cfg directory
         val (scriptData,scriptSummary)=GenerateUnicodeRender.script cfg directory
-        val outputs=[("width_data.sml",width),("grapheme_data.sml",graph),("normalize_data.sml",normal),("identifier_data.sml",ident),("security_data.sml",security),("code_point_data.sml",codePoint),("case_fold_data.sml",caseFold),("bidi_data.sml",bidiData),("line_break_data.sml",lineBreakData),("script_data.sml",scriptData)]
+        val (wordBreakData,wordBreakSummary)=GenerateUnicodeRender.wordBreak cfg directory
+        val (sentenceBreakData,sentenceBreakSummary)=GenerateUnicodeRender.sentenceBreak cfg directory
+        val outputs=[("width_data.sml",width),("grapheme_data.sml",graph),("normalize_data.sml",normal),("identifier_data.sml",ident),("security_data.sml",security),("code_point_data.sml",codePoint),("case_fold_data.sml",caseFold),("bidi_data.sml",bidiData),("line_break_data.sml",lineBreakData),("script_data.sml",scriptData),("word_break_data.sml",wordBreakData),("sentence_break_data.sml",sentenceBreakData)]
         val ()=List.app (fn (name,data) => T.atomic (output ^ "/lib/unicode/" ^ name) data) outputs
         val ()=List.app (fn name => copy (directory ^ "/" ^ text name) (output ^ "/tests/lib/unicode/" ^ text name)) (array (field "TEST_DATA" cfg))
         val labels=["zero ","control ","wide ","break ","pictographic ","conjunct "]
@@ -25,5 +27,5 @@ struct
         val summary=String.concatWith ", " (ListPair.map (fn (label,n) => label ^ Int.toString n ^ (if label="zero " orelse label="control " orelse label="wide " then " ranges" else "")) (labels,counts))
         (* Keep the original compact summary: only the width counts say ranges. *)
         val summary="zero " ^ Int.toString (List.nth (counts,0)) ^ ", control " ^ Int.toString (List.nth (counts,1)) ^ ", wide " ^ Int.toString (List.nth (counts,2)) ^ " ranges; break " ^ Int.toString (List.nth (counts,3)) ^ ", pictographic " ^ Int.toString (List.nth (counts,4)) ^ ", conjunct " ^ Int.toString (List.nth (counts,5))
-    in say (summary ^ "\n" ^ normalSummary ^ "\n" ^ identSummary ^ "\n" ^ securitySummary ^ "\n" ^ codePointSummary ^ "\n" ^ caseFoldSummary ^ "\n" ^ bidiSummary ^ "\n" ^ lineBreakSummary ^ "\n" ^ scriptSummary ^ "\n");0 end
+    in say (summary ^ "\n" ^ normalSummary ^ "\n" ^ identSummary ^ "\n" ^ securitySummary ^ "\n" ^ codePointSummary ^ "\n" ^ caseFoldSummary ^ "\n" ^ bidiSummary ^ "\n" ^ lineBreakSummary ^ "\n" ^ scriptSummary ^ "\n" ^ wordBreakSummary ^ "\n" ^ sentenceBreakSummary ^ "\n");0 end
 end
