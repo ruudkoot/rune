@@ -326,7 +326,7 @@ struct
 
   (* the check of the register code (RegVerify; docs/plans/correctness/linting.md,
      M8) on tests/register/regverify.sml: clean as it is, and each of the
-     eleven corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
+     twelve corruptions its switch makes (RUNE_REGVERIFY_INJECT) refused
      with a message of its own, which the VM's loader lets through all but
      the first of (docs/plans/correctness/vm-verifier.md) *)
   val regverifyKinds =
@@ -337,6 +337,7 @@ struct
      ("arity", "arguments, whose arity is"),
      ("catch", "a handler's block that does not begin with CATCH"),
      ("switch", "where a test says"),
+     ("branch", "where a test says not"),
      ("env", "of a function whose closures capture"),
      ("pop", "is reached with"),
      ("image", "the image primitive posix_fork in PRIM"),

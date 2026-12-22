@@ -1115,6 +1115,8 @@ struct
                   what the unit expects of the import says so too)
        catch      a handler's CATCH dropped
        switch     the first JUMP of a SWITCH's table dropped
+       branch     a JUMPIFNOTTAG made to jump to the block it goes on to,
+                  which takes the value apart
        env        ENV d e made ENV d (e + 7)
        pop        a POPHANDLER dropped
        image      a PRIMPUSH made a PRIM
@@ -1157,6 +1159,9 @@ struct
                     let fun go i = if i >= Vector.length rv - 1 then NONE else if Vector.sub (rv, i) = RPTR then SOME i else go (i + 1)
                     in go 0 end
                   val scratch = #nlocals f - 1
+                  fun takesApart (C.Op (opc, _) :: _) = opc = R.DECON orelse opc = R.FIELD
+                    | takesApart (C.Pos _ :: rest) = takesApart rest
+                    | takesApart _ = false
                   fun note what = did := what ^ " in " ^ #name f ^ " (f" ^ i2s (#id f) ^ ")"
                   fun go (prev, items) =
                     case items of
@@ -1200,6 +1205,14 @@ struct
                                              C.Ops (j, _) :: rest' => if j = R.JUMP then go (SOME it, rest') else go (SOME it, rest)
                                            | _ => go (SOME it, rest)))
                               else keep ()
+                          | ("branch", SOME (opc, [v, _, t])) =>
+                              (case rest of
+                                 C.Lab l :: block =>
+                                   if opc = R.JUMPIFNOTTAG andalso takesApart block andalso free andalso hit ()
+                                   then (note "a JUMPIFNOTTAG that jumps to where it goes on";
+                                         C.Ops (opc, [C.I v, C.L l, C.I t]) :: go (SOME it, rest))
+                                   else keep ()
+                               | _ => keep ())
                           | ("env", SOME (opc, [d, e])) =>
                               if opc = R.ENV andalso free andalso hit ()
                               then (note "ENV out of range"; C.Op (R.ENV, [d, e + 7]) :: go (SOME it, rest)) else keep ()

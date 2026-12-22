@@ -2606,7 +2606,7 @@ It checks `Regs` and `Link`, not that the code is safe for an untrusted
 `.rbc`: that is the VM's ([plans/correctness/vm-verifier.md](plans/correctness/vm-verifier.md)).
 `RUNE_REGVERIFY=1` runs it at every level, `off` too, `0` not at all, and `census`
 prints what it counted; `RUNE_REGVERIFY_INJECT=KIND` corrupts the code
-`Regs` made, before the check, in one of eleven ways, which its tests
+`Regs` made, before the check, in one of twelve ways, which its tests
 (`register/@regverify-*`) hold it to refusing, or in three more what the
 unit expects of its imports, which S80 of `tests/incremental/SCENARIOS.md`
 holds the link to refusing; a unit so made is not stored in the cache.
