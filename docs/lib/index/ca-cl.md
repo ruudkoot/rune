@@ -1286,6 +1286,7 @@
 - `ClSupport` (str): [`language/lisp`](../language/lisp/str/ClSupport.md)
 - `ClSupport.A` (str): [`language/lisp`](../language/lisp/str/ClArray.md)
 - `ClSupport.C` (str): [`language/lisp`](../language/lisp/str/ClControl.md)
+- `ClSupport.ClosRt` (str): [`language/lisp`](../language/lisp/str/ClClosRt.md)
 - `ClSupport.E` (str): [`language/lisp`](../language/lisp/str/ClEqual.md)
 - `ClSupport.N` (str): [`language/lisp`](../language/lisp/str/ClNum.md)
 - `ClSupport.Pr` (str): [`language/lisp`](../language/lisp/str/ClPrims.md)

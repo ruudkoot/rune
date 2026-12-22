@@ -172,7 +172,7 @@
 - `toInt` (val): [ASN1](../asn1/sig/ASN1.md#val-toint) (`asn1`), [INTEGER](../basis/sig/INTEGER.md#val-toint) (`basis`), [JSON](../json/sig/JSON.md#val-toint) (`json`), [REAL](../basis/sig/REAL.md#val-toint) (`basis`), [TOML](../toml/sig/TOML.md#val-toint) (`toml`), [WORD](../basis/sig/WORD.md#val-toint) (`basis`), [YAML](../yaml/sig/YAML.md#val-toint) (`yaml`)
 - `toInt64` (val): [SQLITE_VALUE](../sqlite/sig/SQLITE_VALUE.md#val-toint64) (`sqlite`)
 - `toIntervalString` (val): [REAL_BALL](../math/realinf/sig/REAL_BALL.md#val-tointervalstring) (`math/realinf`)
-- `toIntInf` (val): [ASN1](../asn1/sig/ASN1.md#val-tointinf) (`asn1`), [JSON](../json/sig/JSON.md#val-tointinf) (`json`), [TOML](../toml/sig/TOML.md#val-tointinf) (`toml`), [YAML](../yaml/sig/YAML.md#val-tointinf) (`yaml`)
+- `toIntInf` (val): [ASN1](../asn1/sig/ASN1.md#val-tointinf) (`asn1`), [JSON](../json/sig/JSON.md#val-tointinf) (`json`), [PL_TERM](../language/prolog/sig/PL_TERM.md#val-tointinf) (`language/prolog`), [TOML](../toml/sig/TOML.md#val-tointinf) (`toml`), [YAML](../yaml/sig/YAML.md#val-tointinf) (`yaml`)
 - `toIntInfTrunc` (val): [XDM_DECIMAL](../xdm/sig/XDM_DECIMAL.md#val-tointinftrunc) (`xdm`)
 - `toIntOpt` (val): [CUBE_VAL](../cube/sig/CUBE_VAL.md#val-tointopt) (`cube`), [PARI_GEN](../compat/pari/sig/PARI_GEN.md#val-tointopt) (`compat/pari`)
 - `toIntX` (val): [WORD](../basis/sig/WORD.md#val-tointx) (`basis`)

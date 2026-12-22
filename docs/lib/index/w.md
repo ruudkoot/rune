@@ -890,6 +890,7 @@
 - `writeNode` (val): [HTML](../html/sig/HTML.md#val-writenode) (`html`)
 - `writeNQuads` (val): [RDF_NTRIPLES](../rdf/sig/RDF_NTRIPLES.md#val-writenquads) (`rdf`)
 - `writeNTriples` (val): [RDF_NTRIPLES](../rdf/sig/RDF_NTRIPLES.md#val-writentriples) (`rdf`)
+- `writeObjectFast` (val): [CL_STREAM](../language/lisp/sig/CL_STREAM.md#val-writeobjectfast) (`language/lisp`)
 - `writePage` (val): [SQLITE_PAGER](../sqlite/sig/SQLITE_PAGER.md#val-writepage) (`sqlite`)
 - `writePajek` (val): [GRAPH_STREAM_IO](../graphio/sig/GRAPH_STREAM_IO.md#val-writepajek) (`graphio`)
 - `writePbfFile` (val): [OSM](../gis-io/sig/OSM.md#val-writepbffile) (`gis/io`)

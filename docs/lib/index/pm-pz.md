@@ -712,6 +712,7 @@
 - `Proc2` (con): [SCM_VAL](../language/scheme/sig/SCM_VAL.md#con-proc2) (`language/scheme`)
 - `Proc3` (con): [SCM_VAL](../language/scheme/sig/SCM_VAL.md#con-proc3) (`language/scheme`)
 - `Proc4` (con): [SCM_VAL](../language/scheme/sig/SCM_VAL.md#con-proc4) (`language/scheme`)
+- `proc_modes` (type): [PL_COMPILE](../language/prolog/sig/PL_COMPILE.md#type-proc_modes) (`language/prolog`)
 - `proc_rep` (type): [SCM_INTERP](../language/scheme/sig/SCM_INTERP.md#type-proc_rep) (`language/scheme`)
 - `proc_val` (type): [SCM_VAL](../language/scheme/sig/SCM_VAL.md#type-proc_val) (`language/scheme`)
 - `Proceed` (con): [ARCHIVE_FS](../archive/sig/ARCHIVE_FS.md#con-proceed) (`archive`), [HTTP_BODY](../http/sig/HTTP_BODY.md#con-proceed) (`http`), [WAM](../language/prolog/sig/WAM.md#con-proceed) (`language/prolog`)

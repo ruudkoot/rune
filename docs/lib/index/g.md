@@ -624,7 +624,7 @@
 - `getuid` (val): [POSIX_PROC_ENV](../basis/sig/POSIX_PROC_ENV.md#val-getuid) (`basis`)
 - `Config.getUserName` (val): [WINDOWS](../basis/sig/WINDOWS.md#val-config.getusername) (`basis`)
 - `GetVal` (con): [WAM](../language/prolog/sig/WAM.md#con-getval) (`language/prolog`)
-- `getValuesList` (val): [CL_CONTROL](../language/lisp/sig/CL_CONTROL.md#val-getvalueslist) (`language/lisp`)
+- `getValuesList` (val): [CL_CONTROL](../language/lisp/sig/CL_CONTROL.md#val-getvalueslist) (`language/lisp`), [SCM_CONTROL](../language/scheme/sig/SCM_CONTROL.md#val-getvalueslist) (`language/scheme`)
 - `GetVar` (con): [WAM](../language/prolog/sig/WAM.md#con-getvar) (`language/prolog`)
 - `Config.getVersionEx` (val): [WINDOWS](../basis/sig/WINDOWS.md#val-config.getversionex) (`basis`)
 - `getVlqBE` (val): [BINARY](../binary/sig/BINARY.md#val-getvlqbe) (`binary`)
