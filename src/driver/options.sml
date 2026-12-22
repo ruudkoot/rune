@@ -218,7 +218,8 @@ struct
     \                    runs; of a whole program's register bytecode alone;\n\
     \                    with -o PROG, not P.rbc, an executable for Linux on\n\
     \                    x86-64 of both, linked with the register VM\n\
-    \  --native=TARGET   the same for the machine TARGET: x86_64-linux\n\
+    \  --native=TARGET   the same for the machine TARGET, x86_64-linux or\n\
+    \                    aarch64-linux; without it for this one\n\
     \  --runtime DIR     the runtime such an executable is linked with\n\
     \                    (librunevm.a, native-link.txt: make native-runtime),\n\
     \                    for another TARGET than x86_64-linux in DIR/TARGET;\n\

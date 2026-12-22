@@ -23,7 +23,6 @@
    back end (Error.Bug), never a function left to the JIT. *)
 structure NativeVerify =
 struct
-  structure T = NativeTarget
   structure A = NativeAlloc
   open NativeItems
 
@@ -50,9 +49,11 @@ struct
 
   (* one function: its name for the messages, the allocation's items and
      slots, its handlers' labels, its parameters, the bytecode's range of
-     pcs, and what the emission made of it *)
-  fun func {name : string, items = its : item vector, nslots : int, handlers : int list, nparams : int,
-            codeRange = (cstart : int, _ : int), out : NativeEmit.fnOut} : unit =
+     pcs, the most slots the target's frames have, whether its return words
+     are the landings' addresses (x86-64), which are odd then, and what the
+     emission made of it *)
+  fun func {name : string, items = its : 'env item vector, nslots : int, handlers : int list, nparams : int,
+            codeRange = (cstart : int, _ : int), maxFrame : int, oddLandings : bool, out : 'fixup fnOut} : unit =
     let
       val {frame, need, code, regEntry, lands, told, ...} = out
       val size = Word8Vector.length code
@@ -60,7 +61,7 @@ struct
       fun bad m = fail (name, m)
 
       (* ---- the frame ---- *)
-      val () = if frame < 1 orelse frame > T.maxFrame then bad ("a frame of " ^ Int.toString frame ^ " slots") else ()
+      val () = if frame < 1 orelse frame > maxFrame then bad ("a frame of " ^ Int.toString frame ^ " slots") else ()
       val () = if nslots > frame then bad ("spill slots to " ^ Int.toString nslots ^ " past the frame's " ^ Int.toString frame) else ()
       val () = if need < frame then bad "less room than the frame" else ()
       val () = if regEntry < 0 orelse regEntry >= size then bad "an entry outside the code" else ()
@@ -77,7 +78,7 @@ struct
       (* ---- the landings ---- *)
       fun landings ([], _, _) = ()
         | landings ({offset, pc, mask} :: rest, offs, pcs) =
-            (if offset mod 2 <> 1 orelse offset <= 0 orelse offset >= size
+            (if (offset mod 2 = 1) <> oddLandings orelse offset <= 0 orelse offset >= size
              then bad ("a landing at offset " ^ Int.toString offset ^ " of " ^ Int.toString size) else ();
              if List.exists (fn o' => o' = offset) offs then bad ("two landings at offset " ^ Int.toString offset) else ();
              if pc <= cstart then bad ("a landing's pc " ^ Int.toString pc ^ " before the function's code") else ();
@@ -145,9 +146,9 @@ struct
                         let
                           val (what, live) =
                             case k of
-                              NativeEmit.Landing => ("a landing", out)
-                            | NativeEmit.Sync => ("a sync", inn)
-                            | NativeEmit.Entry => ("the entry's sync", inn)
+                              Landing => ("a landing", out)
+                            | Sync => ("a sync", inn)
+                            | Entry => ("the entry's sync", inn)
                           val missing = List.filter (fn s => not (inMask (m, s))) live
                         in
                           if List.null missing then ()

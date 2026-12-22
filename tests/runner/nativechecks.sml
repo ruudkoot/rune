@@ -637,6 +637,7 @@ struct
           (require (call dir name ("bin/runenative-templates" :: args) = 0, "cannot generate " ^ file);
            sameFiles ("native back end's " ^ name, file, dir ^ "/" ^ name ^ ".out"))
     in one ("sequences", [], "lib/native/native_sequences.sml");
+       one ("sequences-a64", ["--aarch64"], "lib/native/native_sequences_a64.sml");
        one ("signature", ["--signature"], "lib/native/native_sequences_sig.sml");
        one ("layout", ["--layout"], "lib/native/native_layout.sml")
     end

@@ -2603,7 +2603,7 @@ struct
     | "binfmt/obj" => ["binary", "unicode", "digest", "compress", "pretty", "json", "binfmt"]
     | "x64" => ["binary"]
     | "aarch64" => []
-    | "native" => ["binary", "unicode", "digest", "x64", "binfmt"]
+    | "native" => ["binary", "unicode", "digest", "x64", "aarch64", "binfmt"]
     | "link" => ["binary", "collections", "unicode", "digest", "aarch64", "binfmt"]
     | "gas" => ["binary", "collections", "unicode", "digest", "x64", "binfmt"]
     | "net" => ["net/addr", "collections"]

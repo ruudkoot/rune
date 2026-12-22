@@ -144,6 +144,19 @@ static inline int as_keeps_f(int win, int f) { return win && f >= XMM6; }
    and no slow path of it is still to come (emit.c's calls, after the
    argument is stored). */
 
+/* The registers the results of a function past its first are given in
+   between functions of native code (lib/native, D29 B; NATIVE_MACHINE's
+   resultRegs), which the return barrier's stub keeps. */
+#define AS_NRESULTS 4
+static inline int as_result(int k) {
+#if JIT_TARGET == 2
+    return X1 + k;
+#else
+    static const uint8_t results[AS_NRESULTS] = { RDX, RCX, R8, R9 };
+    return results[k];
+#endif
+}
+
 void as_init(Asm *a);
 void as_free(Asm *a);
 void as_label_init(AsmLabel *l);

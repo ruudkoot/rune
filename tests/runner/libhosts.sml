@@ -125,8 +125,9 @@ struct
        ("x64.buffer", ["binary", "x64"], "x64/buffer"),
        ("aarch64.forms", ["binary", "digest", "aarch64"], "aarch64/forms"),
        ("aarch64.buffer", ["binary", "aarch64"], "aarch64/buffer"),
-       ("native.image", ["binary", "unicode", "digest", "x64", "binfmt", "native"], "native/image"),
-       ("native.object", ["binary", "unicode", "digest", "x64", "binfmt", "native"], "native/object"),
+       ("native.image", ["binary", "unicode", "digest", "x64", "aarch64", "binfmt", "native"], "native/image"),
+       ("native.asm_a64", ["binary", "unicode", "digest", "x64", "aarch64", "binfmt", "native"], "native/asm_a64"),
+       ("native.object", ["binary", "unicode", "digest", "x64", "aarch64", "binfmt", "native"], "native/object"),
        ("link.link", ["binary", "unicode", "digest", "aarch64", "binfmt", "link"], "link/link")]
   fun files libraries =
     let

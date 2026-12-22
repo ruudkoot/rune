@@ -118,10 +118,11 @@ RI(add_ri, "addRI") RI(sub_ri, "subRI") RI(cmp_ri, "cmpRI") RI(and_ri, "andRI") 
 #undef RI
 void as_test8_mi(Asm *a, int base, int32_t disp, int v) { emit(a, "N.test8MI (a, %s, %d, %d)", reg(a, base), (int)disp, v); }
 void as_ror_ri(Asm *a, int r, int n) { emit(a, "N.rorRI (a, %s, %d)", reg(a, r), n); }
-void as_add_jc(Asm *a, int rd, int rs, AsmLabel *carry) { as_add_rr(a, rd, rs); as_jcc(a, CC_B, carry); }
+/* (the condition that says a carry is another of an addition on aarch64) */
+void as_add_jc(Asm *a, int rd, int rs, AsmLabel *carry) { (void)rd; (void)rs; (void)carry; NO("a carry"); }
 void as_sub_jb(Asm *a, int rd, int rs, AsmLabel *borrow) { as_sub_rr(a, rd, rs); as_jcc(a, CC_B, borrow); }
 void as_mul_ri(Asm *a, int rd, int rs, int32_t v) { emit(a, "N.mulRI (a, %s, %s, %d)", reg(a, rd), reg(a, rs), (int)v); }
-void as_mul_jo(Asm *a, int rd, int rs, AsmLabel *overflow) { as_mul_rr(a, rd, rs); as_jcc(a, CC_O, overflow); }
+void as_mul_jo(Asm *a, int rd, int rs, AsmLabel *overflow) { emit(a, "N.mulJo (a, %s, %s, %s)", reg(a, rd), reg(a, rs), label(a, overflow)); }
 void as_neg(Asm *a, int r) { emit(a, "N.neg (a, %s)", reg(a, r)); }
 void as_not(Asm *a, int r) { emit(a, "N.notR (a, %s)", reg(a, r)); }
 void as_bswap(Asm *a, int r) { (void)r; NO("bswap"); }

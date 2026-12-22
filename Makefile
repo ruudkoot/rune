@@ -1486,6 +1486,7 @@ bin/runenative-templates: $(NATIVE_TEMPLATES_SRCS) runtime/register/jit/masm.h r
 templates: bin/runeopt-templates bin/runenative-templates
 	bin/runeopt-templates > src/opt/x64_layout.sml
 	bin/runenative-templates > lib/native/native_sequences.sml
+	bin/runenative-templates --aarch64 > lib/native/native_sequences_a64.sml
 	bin/runenative-templates --signature > lib/native/native_sequences_sig.sml
 	bin/runenative-templates --layout > lib/native/native_layout.sml
 check-templates: bin/runeopt-templates bin/runenative-templates bin/rune-test bin/rune-native-check

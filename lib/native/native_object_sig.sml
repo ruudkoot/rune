@@ -61,20 +61,28 @@ sig
   type source = {unit : string, directory : string, files : string list,
                  lines : {at : int, file : int, line : int, column : int} list}
 
-  (* `object {image, slotBase, slotRefs, program, pieces, source}` is the object of the image `image`, made of the bytecode `program`.
+  (* A reference of the code to a slot: the offset of the field that holds it, the slot's with what is added to it, and the ELF relocation that fills the field. *)
+  type slot_reference = {site : int, slot : int, relocation : int}
+
+  (* What an object says of the machine it is for: its relocations, its note, and how a debugger finds the caller of its code. *)
+  type machine
+  (* x86-64 under Linux. *)
+  val x86_64 : machine
+  (* AArch64 under Linux. *)
+  val aarch64 : machine
+
+  (* `object {machine, image, slotBase, slotRefs, program, pieces, source}` is the object of the image `image`, made of the bytecode `program`.
 
      Its code's slots begin at `slotBase`, the offset in the image's
-     code of the first; each reference to one is `(site, slot)`, the
-     offset of a 32-bit field that holds the distance from itself (as
-     `R_X86_64_PC32` does), and the offset in the image's code of what it
-     names, its addend added (the back end's layout). The image's hash and
+     code of the first, and `slotRefs` are the references of the code to
+     them (the back end's layout). The image's hash and
      size of its program are not checked where it is linked with it.
      `pieces` is the code's functions and stubs, by their starts, and the
      debug sections are there where there is a `source`.
 
      Raises `Fail` where a slot's reference, `slotBase` or a piece is
      outside the code. *)
-  val object : {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector,
+  val object : {machine : machine, image : NativeImage.image, slotBase : int, slotRefs : slot_reference list, program : Word8Vector.vector,
                 pieces : piece list, source : source option}
                -> Word8Vector.vector
 end

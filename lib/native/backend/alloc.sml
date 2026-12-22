@@ -11,9 +11,16 @@
    slot holds it wherever it lives. *)
 structure NativeAlloc =
 struct
-  structure X = X64
-  structure T = NativeTarget
   open NativeItems
+
+  (* What the allocation knows of its target: the registers of each class
+     it gives out, in the order the scan prefers, each below 32; the most
+     slots a frame may have; and the code of a spill: a slot loaded into the
+     register of a vreg, one stored from it (a real decoded, or encoded and
+     boxed: D27 A), a slot copied into another. *)
+  type 'env target = {gPool : int list, fPool : int list, maxFrame : int,
+                      load : {slot : int, into : int} -> 'env -> unit, store : {from : int, slot : int} -> 'env -> unit,
+                      copy : {from : int, slot : int} -> 'env -> unit}
 
   (* ---- sets of vregs as rising lists ---- *)
   fun sunion (a as x :: xs, b as y :: ys) =
@@ -32,7 +39,7 @@ struct
   (* ---- blocks: from item 0, a label or the item after an exit, to an exit
      or the item before the next block ---- *)
   type blocks = {first : int array, last : int array, blockOf : int array, nb : int}
-  fun blocksOf (its : item vector) : blocks =
+  fun blocksOf (its : 'env item vector) : blocks =
     let
       val n = Vector.length its
       val blockOf = Array.array (n, 0)
@@ -49,10 +56,10 @@ struct
           in if ends then (lasts := i :: !lasts; go (i + 1, b, true)) else go (i + 1, b, false) end
       val nb = go (0, 0, true)
     in {first = Array.fromList (List.rev (!firsts)), last = Array.fromList (List.rev (!lasts)), blockOf = blockOf, nb = nb} end
-  fun labelIndex (its : item vector) =
+  fun labelIndex (its : 'env item vector) =
     let val m = ref IntMap.empty
     in Vector.appi (fn (i, Lab l) => m := IntMap.insert (!m, l, i) | _ => ()) its; !m end
-  fun succsOf (its : item vector, {last, blockOf, nb, ...} : blocks, labIx) =
+  fun succsOf (its : 'env item vector, {last, blockOf, nb, ...} : blocks, labIx) =
     let
       val n = Vector.length its
       fun labBlock l = case IntMap.find (labIx, l) of SOME i => Array.sub (blockOf, i) | NONE => unsup ("label " ^ Int.toString l)
@@ -72,7 +79,7 @@ struct
      which is what is left at the handler's own label and after its pop, as
      runtime/register/live.c has it of the bytecode (inner_handlers). NONE
      for a function that installs none. *)
-  fun innermost (its : item vector, handlerLabs : int list, {first, last, nb, ...} : blocks, succA : int list array,
+  fun innermost (its : 'env item vector, handlerLabs : int list, {first, last, nb, ...} : blocks, succA : int list array,
                  labBlock : int -> int) : int array option =
     if List.null handlerLabs then NONE
     else
@@ -113,7 +120,7 @@ struct
      through its block, and what its handler needs. ---- *)
   type live = {outOf : int -> int list, needsAt : int -> int list, liveIn : int list array, liveOut : int list array,
                blocks : blocks}
-  fun liveness (its : item vector, handlerLabs : int list) : live =
+  fun liveness (its : 'env item vector, handlerLabs : int list) : live =
     let
       val nvr = !nv
       val bl as {first, last, blockOf, nb} = blocksOf its
@@ -228,46 +235,24 @@ struct
      keeps -- the selection's vreg if o reads it or it is live out of o,
      which a range alone does not say where it spans a hole, a temporary
      always *)
-  type alloc = {regOf : int -> int, slotOf : int -> int option, nslots : int, items : item vector,
+  type 'env alloc = {regOf : int -> int, slotOf : int -> int option, nslots : int, items : 'env item vector,
                 start : int array, stop : int array, maskAt : int * bool -> IntInf.int,
                 liveAcross : int * int list -> int list}
 
   fun mapSub (sub, v) = case List.find (fn (a, _) => a = v) sub of SOME (_, b) => b | NONE => v
 
-  (* ---- the spills' loads and stores (D27 A: a value in the slot, a real
-     encoded, or boxed) ---- *)
-  fun mkLoad (orig, t, slot) =
+  (* ---- the spills' loads and stores ---- *)
+  fun mkLoad ({load, ...} : 'env target, orig, t, slot) =
     Op {name = "reload", uses = [], defs = [t], temps = [], early = false, clobAll = false, suse = [], pairs = [],
-        targets = [], exit = false, usub = [], dsub = [], kind = Load slot, orig = orig, emit = fn Env e =>
-      let val ins = #ins e val d = #d e t
-      in
-        if clsOf t = G then ins (X.Mov (X.Q, T.slotOp slot, X.R d))
-        else (ins (X.Mov (X.Q, T.slotOp slot, X.R T.rax)); NativeSequences.decodeReal (#seq e (), d, T.rax, T.r11))
-      end}
-  fun mkStore (orig, src, dv, slot) =
+        targets = [], exit = false, usub = [], dsub = [], kind = Load slot, orig = orig, emit = load {slot = slot, into = t}}
+  fun mkStore ({store, ...} : 'env target, orig, src, dv, slot) =
     Op {name = "spill", uses = [src], defs = [], temps = [], early = false, clobAll = false, suse = [], pairs = [],
-        targets = [], exit = false, usub = [], dsub = [], kind = Store (slot, dv), orig = orig, emit = fn Env e =>
-      let val ins = #ins e val s = #r e src
-      in
-        if clsOf src = G then ins (X.Mov (X.Q, X.R s, T.slotOp slot))
-        else
-          let
-            val back = #lab e ()
-            val sl = #slow e (fn () =>
-                       (#safe e {pre = fn _ => ins (X.MovQ (X.X s, X.R T.rsi)), pushed = 0, helper = "mkreal",
-                                 sync = true, also = [], post = fn _ => ()};
-                        ins (X.Mov (X.Q, X.R T.rax, T.slotOp slot)); #jmp e back))
-          in
-            NativeSequences.encodeReal (#seq e (), T.rax, s, T.r11, sl);
-            ins (X.Mov (X.Q, X.R T.rax, T.slotOp slot));
-            #bind e back
-          end
-      end}
+        targets = [], exit = false, usub = [], dsub = [], kind = Store (slot, dv), orig = orig, emit = store {from = src, slot = slot}}
   (* a slot copied into another: a move's spilled destination from a spilled source read in memory *)
-  fun mkCopy (orig, from, dv, slot) =
+  fun mkCopy ({copy, ...} : 'env target, orig, from, dv, slot) =
     Op {name = "spillcopy", uses = [], defs = [], temps = [], early = false, clobAll = false, suse = [], pairs = [],
-        targets = [], exit = false, usub = [], dsub = [], kind = Copy (from, slot, dv), orig = orig, emit = fn Env e =>
-      (#ins e (X.Mov (X.Q, T.slotOp from, X.R T.rax)); #ins e (X.Mov (X.Q, X.R T.rax, T.slotOp slot)))}
+        targets = [], exit = false, usub = [], dsub = [], kind = Copy (from, slot, dv), orig = orig,
+        emit = copy {from = from, slot = slot}}
 
   (* the items again with the spilled vregs through temporaries: a load
      before a use, a store after each definition; a move at a block's end
@@ -279,7 +264,7 @@ struct
      Each item keeps the index of the selection's item it serves (orig);
      rpos the index of that item in the result, rfirst and rlast the first
      and last item made for it. *)
-  fun rewrite (its : item vector, spilled : int -> int option, reuse : bool) =
+  fun rewrite (target : 'env target, its : 'env item vector, spilled : int -> int option, reuse : bool) =
     let
       val out = ref [] val count = ref 0
       fun emit it = (out := it :: !out; count := !count + 1)
@@ -341,7 +326,7 @@ struct
                                     then (usub' := (u, ~2 - s) :: !usub'; NONE)   (* read from its slot *)
                                     else
                                       let val t = newV' (clsOf u, originOf u, true)
-                                      in emit (mkLoad (i, t, s)); usub' := (u, t) :: !usub';
+                                      in emit (mkLoad (target, i, t, s)); usub' := (u, t) :: !usub';
                                          if reuse then avail := (u, t) :: !avail else (); SOME t end) uses
               (* a block's end: its moves' spilled destinations stored first, from their sources *)
               val defs' =
@@ -354,7 +339,7 @@ struct
                           val (u, src) = case List.find (fn (dd, _) => dd = d) pairs of
                                            SOME (_, u) => (u, mapSub (!usub', u))
                                          | NONE => unsup "a spilled definition at a block's end"
-                        in emit (if src <= ~2 then mkCopy (i, ~2 - src, d, s) else mkStore (i, src, d, s));
+                        in emit (if src <= ~2 then mkCopy (target, i, ~2 - src, d, s) else mkStore (target, i, src, d, s));
                            ignore u; dsub' := (d, ~1) :: !dsub'; false end) defs
                 else defs
               val () =
@@ -382,7 +367,7 @@ struct
               emit (Op {name = name, uses = uses', defs = defs', temps = temps, early = early, clobAll = clobAll,
                         suse = suse, pairs = pairs, targets = targets, exit = exit, usub = !usub', dsub = !dsub',
                         kind = kind, orig = i, emit = em});
-              List.app (fn (t, d, s) => emit (mkStore (i, t, d, s))) (List.rev (!after));
+              List.app (fn (t, d, s) => emit (mkStore (target, i, t, d, s))) (List.rev (!after));
               Array.update (rlast, i, !count - 1)
             end
     in
@@ -390,7 +375,8 @@ struct
       {items = Vector.fromList (List.rev (!out)), rpos = rpos, rfirst = rfirst, rlast = rlast}
     end
 
-  fun allocate (its0 : item vector, handlerLabs : int list, slotBase : int) : alloc =
+  fun allocate (target as {gPool, fPool, maxFrame, ...} : 'env target, its0 : 'env item vector, handlerLabs : int list, slotBase : int)
+      : 'env alloc =
     let
       val lo = liveness (its0, handlerLabs)
       val nv0 = !nv
@@ -420,7 +406,7 @@ struct
       (* the variant of the -O0 allocator (D25 C, measured in M14 and not
          taken): every value live into a block spilled, the scan left with
          the blocks' own *)
-      val () = if !nslots > T.maxFrame then unsup ("a frame of more than " ^ Int.toString T.maxFrame ^ " slots") else ()
+      val () = if !nslots > maxFrame then unsup ("a frame of more than " ^ Int.toString maxFrame ^ " slots") else ()
       (* what a scan that gives up starts again from, without reloads kept
          for later uses *)
       val slot0 = Array.tabulate (nv0, fn v => Array.sub (slotA, v))
@@ -451,7 +437,7 @@ struct
         let
           val () = if k > 20 then unsup "allocation does not converge" else ()
           val () = nv := nv0
-          val {items = its, rpos, rfirst, rlast} = rewrite (its0, spilledOrig, reuse)
+          val {items = its, rpos, rfirst, rlast} = rewrite (target, its0, spilledOrig, reuse)
           val nvr = !nv
           val n = Vector.length its
           val start = Array.array (nvr, ~1) val stop = Array.array (nvr, ~1)
@@ -552,12 +538,12 @@ struct
                                active := List.filter (fn w => w <> victim) (!active); insert v)
                        end)
             in List.app one order end
-          val () = scan (G, T.gPool)
-          val () = scan (F, T.fPool)
+          val () = scan (G, gPool)
+          val () = scan (F, fPool)
         in
           if not (List.null (!more)) then
             (List.app spill (!more);
-             if !nslots > T.maxFrame then unsup ("a frame of more than " ^ Int.toString T.maxFrame ^ " slots") else ();
+             if !nslots > maxFrame then unsup ("a frame of more than " ^ Int.toString maxFrame ^ " slots") else ();
              round (k + 1, reuse))
           else
             let
@@ -617,11 +603,13 @@ struct
      register and slot holds -- the origin vreg of its value -- met at
      labels; each use must find its value where the allocation says ---- *)
   exception CheckFailed of string
-  fun check ({regOf, slotOf, nslots, items = its, ...} : alloc, handlerLabs : int list) =
+  fun check ({regOf, slotOf, nslots, items = its, ...} : 'env alloc, handlerLabs : int list) =
     let
       val n = Vector.length its
-      val nloc = 32 + nslots
-      fun locOfReg v = if clsOf v = G then regOf v else 16 + regOf v
+      (* the places: the general registers, the floating-point ones, the slots *)
+      val slots = 64
+      val nloc = slots + nslots
+      fun locOfReg v = if clsOf v = G then regOf v else 32 + regOf v
       val none = ~1
       val bl as {first, last, blockOf, nb} = blocksOf its
       val labIx = labelIndex its
@@ -640,7 +628,7 @@ struct
       (* a handler's block: entered from any raise, its registers none, each
          slot its vreg's (the spill's discipline trusted there) *)
       val trusted = Array.array (nloc, none)
-      val () = List.app (fn v => case slotOf v of SOME s => Array.update (trusted, 32 + s, v) | NONE => ())
+      val () = List.app (fn v => case slotOf v of SOME s => Array.update (trusted, slots + s, v) | NONE => ())
                         (List.tabulate (!nv, fn v => v))
       val () = List.app (fn h => let val j = labBlock h
                                  in Array.update (state, j, SOME (Array.tabulate (nloc, fn k => Array.sub (trusted, k))));
@@ -655,15 +643,15 @@ struct
           Lab _ => ()
         | Op {uses, defs, temps, clobAll, kind, usub, ...} =>
             (case kind of
-               Load slot => List.app (fn t => (holds (s, i, 32 + slot, t); Array.update (s, locOfReg t, originOf t))) defs
-             | Store (slot, d) => (List.app (fn src => holds (s, i, locOfReg src, src)) uses; Array.update (s, 32 + slot, d))
-             | Copy (from, slot, d) => (if Array.sub (s, 32 + from) = none then fail (i, "a copy of an empty slot") else ();
-                                        Array.update (s, 32 + slot, d))
+               Load slot => List.app (fn t => (holds (s, i, slots + slot, t); Array.update (s, locOfReg t, originOf t))) defs
+             | Store (slot, d) => (List.app (fn src => holds (s, i, locOfReg src, src)) uses; Array.update (s, slots + slot, d))
+             | Copy (from, slot, d) => (if Array.sub (s, slots + from) = none then fail (i, "a copy of an empty slot") else ();
+                                        Array.update (s, slots + slot, d))
              | _ =>
                  (List.app (fn u => holds (s, i, locOfReg u, u)) uses;
-                  List.app (fn (v, w) => if w <= ~2 then holds (s, i, 32 + (~2 - w), v) else ()) usub;
+                  List.app (fn (v, w) => if w <= ~2 then holds (s, i, slots + (~2 - w), v) else ()) usub;
                   List.app (fn t => Array.update (s, locOfReg t, none)) temps;
-                  if clobAll then Array.modifyi (fn (k, x) => if k < 32 then none else x) s else ();
+                  if clobAll then Array.modifyi (fn (k, x) => if k < slots then none else x) s else ();
                   List.app (fn d => Array.update (s, locOfReg d, originOf d)) defs))
       fun go () =
         case !work of

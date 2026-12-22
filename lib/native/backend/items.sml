@@ -4,17 +4,15 @@
    runtime's sequences (NativeSequences) expanded in it; what the
    allocation and the emission know of an item is its uses, definitions,
    temporaries and jumps, and its code is a function of the registers it
-   was given (env). *)
+   was given (env). Nothing here is one machine's: an item is of the type
+   of what its code is given, which each target's selection fills in (M21). *)
 structure NativeItems =
 struct
-  structure X = X64
-  structure T = NativeTarget
-
   exception Unsupported of string
   fun unsup s = raise Unsupported s
 
   (* ---- virtual registers: G (a general register: a value, tagged) or F
-     (an xmm: a real's bits) ---- *)
+     (a floating-point one: a real's bits) ---- *)
   datatype cls = G | F
   val clsA : cls array ref = ref (Array.array (0, G))
   val originA : int array ref = ref (Array.array (0, 0))
@@ -64,14 +62,19 @@ struct
      emitter's services: slow, a slow path's label, its code after the
      function's items; shared, the label of a block of code the function's
      slow paths share, by its key, made once. Block labels are the blocks'
-     numbers, the others lab's. *)
-  datatype env = Env of {
-      seq : unit -> NativeAsm.t,
+     numbers, the others lab's. The types are the target's: its code buffer,
+     its instructions, a place the layout fills (that of a helper's address),
+     a symbol of the code and a condition. A used vreg's value is in a
+     register or, where the item takes it so (memOk), in a slot of the
+     frame. *)
+  datatype operand = InReg of int | InSlot of int
+  datatype ('buffer, 'instr, 'place, 'symbol, 'cond) env = Env of {
+      seq : unit -> 'buffer,
       r : int -> int,
       d : int -> int,
-      opnd : int -> X.operand,
-      ins : X.instr -> unit,
-      jcc : X.cond * int -> unit,
+      opnd : int -> operand,
+      ins : 'instr -> unit,
+      jcc : 'cond * int -> unit,
       jmp : int -> unit,
       bind : int -> unit,
       lab : unit -> int,
@@ -84,8 +87,8 @@ struct
       safe : {pre : int -> unit, pushed : int, helper : string, sync : bool, also : int list,
               post : int -> unit} -> unit,
       real : int * int -> unit,
-      helperOp : string -> X.operand,
-      funcRef : int -> X.value,
+      helperOp : string -> 'place,
+      funcRef : int -> 'symbol,
       native : int -> bool,
       sync : int -> unit,
       reload : unit -> unit
@@ -95,11 +98,11 @@ struct
      another; and what the selection made one that installs a handler of the
      function, the block of that label, or takes the last installed away *)
   datatype kind = Plain | Load of int | Store of int * int | Copy of int * int * int | Push of int | Pop
-  datatype item =
+  datatype 'env item =
       Lab of int
     | Op of {name : string, uses : int list, defs : int list, temps : int list, early : bool, clobAll : bool,
              suse : int list, pairs : (int * int) list, targets : int list, exit : bool,
-             usub : (int * int) list, dsub : (int * int) list, kind : kind, orig : int, emit : env -> unit}
+             usub : (int * int) list, dsub : (int * int) list, kind : kind, orig : int, emit : 'env -> unit}
 
   (* an item some of whose uses (suse) may be read from their slots where spilled (env's opnd) *)
   fun memOk (Op {name, uses, defs, temps, early, clobAll, pairs, targets, exit, usub, dsub, kind, orig, emit, ...}, mu) =
@@ -125,18 +128,8 @@ struct
   fun itemUses (Op r) = #uses r | itemUses (Lab _) = []
   fun itemDefs (Op r) = #defs r @ #temps r | itemDefs (Lab _) = []
 
-  (* ---- small sequences ---- *)
-  fun int n = X.Int (IntInf.fromInt n)
-  fun movRR (ins, s, d) = if s = d then () else ins (X.Mov (X.Q, X.R s, X.R d))
-  fun movFF (ins, s, d) = if s = d then () else ins (X.Sse (X.MOVAPD, X.X s, d))
-  fun fits32 (n : IntInf.int) = IntInf.>= (n, ~2147483648) andalso IntInf.<= (n, 2147483647)
-  fun loadImm (ins, n : IntInf.int, d) =
-    if IntInf.>= (n, 0) andalso IntInf.<= (n, 4294967295) then ins (X.Mov (X.L, X.I (X.Int n), X.R d))
-    else if fits32 n then ins (X.Mov (X.Q, X.I (X.Int n), X.R d))
-    else ins (X.MovAbs (if IntInf.< (n, 0) then IntInf.+ (n, IntInf.pow (2, 64)) else n, d))
+  (* an int's word: its payload tagged *)
   fun tagged (i : IntInf.int) = IntInf.+ (IntInf.* (i, 2), 1)
-  (* rd := 2 rs + 1: a payload tagged *)
-  fun retag (ins, s, d) = ins (X.Lea (X.Q, X.Base {base = SOME s, index = SOME (s, 1), disp = int 1}, d))
 
   (* a sequential order for moves in parallel (dst, src): none reads what an
      earlier wrote; a cycle through the scratch *)
@@ -167,10 +160,25 @@ struct
      whose pcs native code gives its frames, so that a trace names the lines
      the bytecode's would; and how many of the places of the return area a
      function's results fill go in registers (resultRegs, 0 to
-     NativeTarget.maxResultRegs: those of calls between native code only,
+     NATIVE_MACHINE.maxResultRegs: those of calls between native code only,
      D29 B) *)
   type progInfo = {arity : int -> int option, globalIx : int -> int, constIx : Literal.const -> int option,
                    primIx : string -> int, bcLocals : int -> int,
                    codeRange : int -> int * int, pcRegions : int * Low.pos option -> (int * int) list,
                    resultRegs : int -> int}
+
+  (* ---- what the emission makes of a function (NativeEmitFn) ---- *)
+  (* what the code tells the collector at each place it may collect, for
+     the verifier (NativeVerify): the item of the allocation's items that
+     makes it, and the frame's slots it says are live -- at a landing, after
+     the item's call; at a sync, before the item; at the entry's (Entry),
+     the parameters that the frame's grow keeps in their slots *)
+  datatype told = Landing | Sync | Entry
+  (* fixups: the places the code leaves for the layout to fill, the
+     target's; rows: from where in the code it is of which position, by
+     offset; depths: from where the code has how many bytes on the machine
+     stack below what it was entered with (none at its start) *)
+  type 'fixup fnOut = {fid : int, code : Word8Vector.vector, fixups : 'fixup list, regEntry : int, frame : int, need : int,
+                       lands : NativeImage.landing list, told : (int * told * IntInf.int) list,
+                       rows : (int * Low.pos option) list, depths : (int * int) list}
 end

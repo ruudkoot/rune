@@ -10,8 +10,10 @@
    Area: Compiler and languages *)
 signature NATIVE_ASM =
 sig
-  (* A code buffer: `X64Buffer`'s, on x86-64. *)
+  (* A code buffer: `X64Buffer`'s on x86-64, `A64Buffer`'s on AArch64. *)
   type t
+  (* The target's instructions. *)
+  type instr
   (* A general register, by the target's number. *)
   type reg = int
   (* A floating-point register, by the target's number. *)
@@ -32,10 +34,8 @@ sig
 
   (* `new ()` returns an empty buffer. *)
   val new : unit -> t
-  (* `buffer a` returns the code buffer under `a`, for what the neutral level does not say. *)
-  val buffer : t -> X64Buffer.t
   (* `emit (a, i)` appends the target's instruction `i`; a jump to a label is better made by `jmp` and `jcc`. *)
-  val emit : t * X64.instr -> unit
+  val emit : t * instr -> unit
   (* `label a` returns a new label of `a`, not yet bound. *)
   val label : t -> label
   (* `bind (a, l)` binds `l` to where the code is now. *)
@@ -90,8 +90,10 @@ sig
   val cmpRR : t * reg * reg -> unit
   (* `testRR (a, x, y)` sets the flags of the bits of `x` and `y`. *)
   val testRR : t * reg * reg -> unit
-  (* `mulRR (a, d, s)` multiplies `d` by `s`; the flags say an overflow (`Ov`). *)
+  (* `mulRR (a, d, s)` multiplies `d` by `s`; the flags are undefined. *)
   val mulRR : t * reg * reg -> unit
+  (* `mulJo (a, d, s, l)` multiplies `d` by `s`, signed, and jumps to `l` where the product is past 64 bits. *)
+  val mulJo : t * reg * reg * label -> unit
   (* `addRI (a, d, n)` adds `n` to `d`. *)
   val addRI : t * reg * int -> unit
   (* `subRI (a, d, n)` subtracts `n` from `d`. *)
@@ -166,7 +168,8 @@ sig
   val fdiv : t * freg * freg -> unit
   (* `fsqrt (a, d, s)` sets `d` to the square root of `s`. *)
   val fsqrt : t * freg * freg -> unit
-  (* `fcmp (a, x, y)` sets the flags of `x` against `y`: `Above`, `AboveEq` and `Equal` are false on a NaN only with `NoParity`. *)
+  (* `fcmp (a, x, y)` sets the flags of `x` against `y`, which are the target's own to read: on a NaN x86-64's say `Parity` with
+     `Below` and `Equal`, and AArch64's no condition of these alone. *)
   val fcmp : t * freg * freg -> unit
   (* `fzero (a, f)` sets `f` to +0.0. *)
   val fzero : t * freg -> unit
