@@ -23,7 +23,10 @@ exports (
   signature HUNSPELL,       structure Hunspell,
   signature SPELLCHECK,     structure Spellcheck,
   signature NLP_TAG,        structure NlpTag,
-  signature NLP_PARSE,      structure NlpParse
+  signature NLP_PARSE,      structure NlpParse,
+  signature NLP_CORPUS,     structure NlpCorpus,
+  signature NLP_EVAL,       structure NlpEval,
+  signature NLP_TEXT,       structure NlpText
 )
 annotate "demand" in
   nlp_error_sig.sml      nlp_error.sml
@@ -51,4 +54,7 @@ annotate "demand" in
   spellcheck_sig.sml     spellcheck.sml
   nlp_tag_sig.sml        nlp_tag.sml
   nlp_parse_sig.sml      nlp_parse.sml
+  nlp_corpus_sig.sml     nlp_corpus.sml
+  nlp_eval_sig.sml       nlp_eval.sml
+  nlp_text_sig.sml       nlp_text.sml
 end
