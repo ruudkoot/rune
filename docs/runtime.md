@@ -171,7 +171,7 @@ and the length itself is in the huge chunk's header (`runtime/value.h`,
 `LEN_ESCAPE`, `obj_length`; the lifting-limits roadmap's D3 B). What uses a
 length as a size reads the escape: the primitives, the collector where a huge
 chunk's object can be met, structural equality, the inline lengths of the JIT
-and of runeopt, which go to the primitive at 0xFFFFFFFF, and the JIT's inline
+and of native code, which go to the primitive at 0xFFFFFFFF, and the JIT's inline
 string equality, which leaves lengths of 2^31 or more to C (one test of the
 sign, the empty strings' test as it was). `bin/runevm-escape`
 and `bin/runevm-stack-escape` take the escape at 2^21 instead, and run
@@ -595,9 +595,8 @@ expects:
   and used by a function is a global, whether or not anything will use it
   again; a program with suspensions keeps one only while live code may
   read it (*CAF tables*, above).
-* **The stack bytecode and native programs keep every slot.** On
-  `runevm-stack` and in a program `runeopt` made every slot of the stack
-  is a root. A slot there is reused by the next value of any kind, which
+* **The stack bytecode keeps every slot.** On `runevm-stack` every slot of
+  the stack is a root. A slot there is reused by the next value of any kind, which
   drops some of what is dead by accident and none by design.
 * **A value in an object is live while the object is.** A closure keeps
   what it captured and a record its fields, used again or not.
@@ -726,7 +725,7 @@ is a change to the collector and not to everything that touches the heap.
   uses them would turn on. An image does not hold them.
 * **A store into an object that exists goes through one operation,**
   `obj_set_field` in C and `ms_set_field` (`ms_set_element` for an
-  array's element) in compiled code (and `runeopt`'s `setField` and
+  array's element) in compiled code (and native code's `setField` and
   `setElement`, made from them), whose barrier is the nursery's (`gc_barrier`
   in `runtime/vm.h`, `barrier` in `runtime/register/jit/masm.c`). It sees the
   VM, the object, the field's address and the value. The stores are `:=`,
@@ -761,7 +760,7 @@ is a change to the collector and not to everything that touches the heap.
   that is a suspension or an indirection. The low-pause collector's cycle
   reduces none. `FORCE` applies the same rule where the program meets a
   selector (`vm_selected`, `runtime/heap.c`; every engine: the two loops,
-  the JIT's tiers and runeopt's code): one whose tuple is evaluated is
+  the JIT's tiers): one whose tuple is evaluated is
   given its field before it would be entered, so that a selector's code
   runs only where its tuple is not evaluated, which no collection can have
   reduced either. A program's `--count` is then the same wherever its
@@ -953,9 +952,7 @@ D11):
 Uncaught, it ends the program as any exception does:
 `runevm: uncaught exception Interrupt`, status 1. A process started with
 the interrupt ignored, as a shell without job control starts one in the
-background, catches it all the same, since the program asked. The code of
-`runeopt` does not poll, and an interrupt comes to it only where the runtime
-raises it in a primitive ([native.md](native.md), *Interrupts*).
+background, catches it all the same, since the program asked.
 
 The REPL catches it ([repl.md](repl.md), *Interrupts*). `tests/lang`'s
 `rt.interrupt_self` and `rt.save_interrupt` interrupt themselves with
@@ -1026,9 +1023,7 @@ Each is true where the limit is caught, and:
   (format 17), and the world started from it catches what its program
   caught.
 
-The code of `runeopt` does not poll, so both calls are false in a program
-it made and the limits end its run as before ([native.md](native.md),
-*Interrupts*). Without the call nothing changes: a stack past its limit
+Without the call nothing changes: a stack past its limit
 ends the run with `stack overflow`, a heap past `--heap-limit` with
 `heap limit exceeded`, status 2 both. `tests/lang`'s `rt.limit_stack`
 catches the stack's limit ten times, the last through a handler of `Div`
@@ -1092,7 +1087,7 @@ debug loop is a loop of its own.
   its closure, at any type, which the REPL reads at the type the compiler
   gave the variable. `rt_debug_exn` is the exception of a stop at a raise.
 * **Not with native code.** A run with native code made ahead of time
-  (`runevm --native`, a native executable, a program of `runeopt`) has no
+  (`runevm --native`, a native executable) has no
   debugger: debug mode has every frame return into the interpreter, which
   cannot take up that code's.
 * **Not in an image.** The debugger is a process's: an image keeps none of
@@ -1334,7 +1329,7 @@ floor ensures expired callback arguments or aliases left in the SML heap
 cannot become live again when a fresh process allocates foreign resources.
 The floor only advances after successful validation; identity exhaustion
 rejects allocation without wrapping. Version 14 images must be recreated;
-the bytecode format is unchanged. `runeopt --from-image` reads the same field.
+the bytecode format is unchanged.
 
 ## Asking from inside
 
@@ -1395,7 +1390,7 @@ than their address, so the tables and the code may move. A program that
 became another (`Runtime.restore`) has its view made again, every function
 compiled for the one before invalidated first. An image carries the units loaded -- they are part of
 the program -- and the table of their exports, so that a session saved after
-loading goes on loading. A program of native code (`runeopt`) loads no units.
+loading goes on loading. A native executable loads units as `runevm` does, and runs them without native code.
 
 The whole command line -- `--disasm`, `--trace`, `--stats`, `--count`,
 `--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--gc-verify`, `--checked`, `--heap-size`, `--heap-limit`,
@@ -1403,45 +1398,10 @@ The whole command line -- `--disasm`, `--trace`, `--stats`, `--count`,
 `--emulate-fork`, `--restore`, `--name`, `--version` -- is described in
 [bytecode.md](bytecode.md).
 
-## A native program
-
-`runeopt` ([native.md](native.md)) translates a `.rbc` into a
-program for Linux on x86-64 that runs on the same runtime, linked into it:
-the heap, the collector, the primitives and the system layer of this page are
-the ones `runevm` has, and so are the value stack, the frames and the
-handlers, which the translated code keeps where the interpreter keeps them.
-So everything above holds for it: the layout of a value, when the collector
-moves it, the limits, the counters of *The same run twice* -- the same numbers
-for the same run, which `make test-native` checks for every program of the
-suite -- the trace of a failure, the messages, which still begin `runevm:`,
-and the images, which name the places of the code by their bytecode, so
-that the one writes what the other reads.
-
-What differs:
-
-* The options of `runevm` (`--count`, `--stats`, `--heap-size`,
-  `--heap-limit`, `--stack-size`, `--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--equality-work`, `--gc-stress`, `--gc-stress-cycles`,
-  `--gc-stress-full`, `--caf-tables`, `--gc-verify`, `--gc-log`, `--checked`) come from the environment
-  variable `RUNEVM_OPTIONS`, after
-  those the program was made with (`runeopt --options`), and the program takes
-  the variable out of its environment.
-* `CommandLine.name ()` is the name the program was started by.
-* A native program carries on an image of its own program, whoever wrote it:
-  `RUNEVM_OPTIONS="--restore FILE"`, `Runtime.restore`, and the child of a
-  fork emulated by `--emulate-fork`. `runeopt --from-image FILE` makes the
-  program of an image, and images cross between native programs and every
-  VM, of every width and byte order. An image of another program is refused:
-  `Runtime.restore` raises `OS.SysErr` with `ENOEXEC`, where `runevm` would
-  become the other world, since the native code is the translation of its
-  own program alone.
-* The program carries its line table as DWARF: a debugger stops at a line of
-  an SML source, and names a function by its name and its number.
-
-
 ## Native code made ahead of time
 
 `rune --native` writes beside a whole program's `.rbc` x86-64 code of its
-functions (`P.nat`, `lib/native`), and `runevm --native` runs it: an engine
+functions (`P.nat`, `lib/native`; [native.md](native.md)), and `runevm --native` runs it: an engine
 beside the interpreter and the JIT's two tiers, at tier 3, on the same
 runtime -- the heap, the collector, the value stack, the frames and their
 header, the handlers, the primitives -- so that everything on this page
@@ -1461,8 +1421,7 @@ the program and its native code (`runtime/register/README.md`, *Native
 executables*). It runs as `runevm --native PROG.rbc` would, but for its
 command line: every argument is the program's, the VM's options come from
 the environment variable `RUNEVM_OPTIONS` and `CommandLine.name ()` from
-`RUNEVM_NAME` (else the command's name), as for a program of `runeopt`, and
-both are taken out of the environment the program sees.
+`RUNEVM_NAME` (else the command's name), and both are taken out of the environment the program sees.
 
 Such an executable carries its symbols, its line table as DWARF and call
 frame information (`runtime/register/README.md`, *What a debugger, a

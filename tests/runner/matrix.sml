@@ -16,6 +16,7 @@ struct
           else List.map basename (List.filter (fn path => not (List.exists (fn name => OS.Path.file path = name) ["harness.sml", "finish.sml"]))
                                     (glob (fromRoot "tests/basis", ".sml")))
     in List.filter (fn name => if env ("RUNE_MATRIX_ONE", "") <> "" then name = env ("RUNE_MATRIX_ONE", "") else String.isSubstring filter name) names end
+  fun testsFor spec = MatrixModel.testsOf (spec, selectedTests ())
   (* the host of a configuration of a host, native:HOST and xc1:HOST, whose
      tests are of the host's suite (and so flaky: docs/testing.md, Flaky
      tests) *)
@@ -127,7 +128,7 @@ struct
     let val c = config spec
         val configs = if spec = "rune" orelse not (List.exists (fn s => s = "rune") (selectedSpecs ())) then [c] else [config "rune", c]
         val stale = MatrixSuite.stale (Expectations.read (fromRoot "tests/basis/deviations.txt")) configs
-                           (selectedTests ()) directory (env ("RUNE_MATRIX_FILTER", "") <> "")
+                           (testsFor spec) directory (env ("RUNE_MATRIX_FILTER", "") <> "")
     in List.app (fn line => if String.isPrefix (#id c ^ " ") line then say ("FAIL matrix stale deviation: " ^ line ^ "\n") else ()) stale end
   fun program spec () =
     let val c = config spec
@@ -203,6 +204,7 @@ struct
         val explained = ref [] : string list ref
         val unexplained = ref [] : string list ref
         fun one (c : MatrixModel.config) test =
+          if not (List.exists (fn t => t = test) (testsFor (#spec c))) then () else
           let val id = #id c
               val file = directory c ^ "/" ^ test ^ ".result"
               val () = need (exists file, "missing matrix result " ^ file)
@@ -287,6 +289,7 @@ struct
            its release ships) *)
         fun group spec =
           let val name = MatrixSuite.path spec
+              val tests = testsFor spec
               val after = ["matrix/" ^ name ^ "/prepare"]
               val nodes = if programMode then [job ("program", ["matrix-program", spec], after, memory, [], 7200, failLines)] else
                 List.concat (List.map (fn test =>

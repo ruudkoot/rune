@@ -22,7 +22,8 @@ structure Gas :> GAS
 | [`Gas`](../str/Gas.md) | The assembler (gas\_sig.sml), from E14's prototype. A line is tokenised, its labels defined, and its directive or instruction applied to the current section, an `X64Buffer`. A symbol named in a section is a label of that section's buffer, bound where the symbol is defined there; a jump to one the buffer relaxes, and its references it resolves when GNU as would (a PC-relative reference to a local symbol of the same section). What is left, and the data that name symbols, become relocations by GNU as's rules, and `BinfmtElf.encodeRelocatable` writes the object. | [lib/gas/gas.sml](../../../../lib/gas/gas.sml) |
 
 An assembler for the subset of GNU as's x86-64 AT&amp;T syntax that runeopt
-writes, to ELF64 relocatable objects: the test oracle of the native back
+wrote, Rune's translator of the stack bytecode before `rune --native`, to
+ELF64 relocatable objects: the test oracle of the native back
 end (docs/plans/performance/ir-and-optimization.md, M12, from E14's
 prototype). It reads labels, the instructions of [`X64`](../../x64/sig/X64.md), expressions of
 numbers and symbols with `+` and `-`, and the directives `.include` `.set`

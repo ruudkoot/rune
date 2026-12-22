@@ -159,13 +159,6 @@ typedef struct Frame {
     uint32_t ret_pc;
     size_t base;     /* stack index of local 0 */
     Obj *closure;    /* NULL for the toplevel */
-    /* In a program runeopt made (runtime/native/native.c), the native code at ret_pc.
-       In runtime/register, where compiled code's RET goes (performance M6):
-       the landing of a caller's compiled call, which takes the value in a
-       register, or VM.ret_tramp, which hands the return to the
-       interpreter. An image does not carry it: it is an address of one
-       process. */
-    const void *native_ret;
     /* In runtime/register, the register of the caller's RESULT, which the return
        writes into, or UINT32_MAX where the caller takes the value from the
        stack (docs/plans/jit.md, M7) -- or where the loop's RET is to read it
@@ -237,7 +230,7 @@ typedef struct LinkedProgram {
 /* Where the next object goes: the state of the thread that allocates. There
    is one thread, and one of these, in the VM; a nursery of a thread's own or
    a buffer it bumps in is this struct and the fast path of vm_alloc, of the
-   JIT's ms_alloc and of runeopt's template, changed together
+   JIT's ms_alloc, changed together
    (docs/plans/heap-layout.md, M7; D6, D8). It is the room the fast paths
    bump into, from..from+size, of which used is taken: the chunk of the heap
    being filled (runtime/gc/), as far as the heap's size allows, so that an
@@ -309,8 +302,8 @@ typedef struct GcState {
     char *sf_bump, *sf_bump_limit;   /* the block of no class an image's objects are read into */
     int sf_in_full;
     /* The low-pause collector's cycle (runtime/gc/cycle.c; D7): marking, the
-       flag the barrier tests in every engine, compiled code too (masm.c,
-       runeopt's templates), 1 from the cycle's start to its end; the
+       flag the barrier tests in every engine, compiled code too (masm.c),
+       1 from the cycle's start to its end; the
        objects marked whose fields are still to be marked; the bytes it has
        marked, the most it may mark (the heap's at its start), and of what
        it marked the boxes (box_bytes_live) */
@@ -372,7 +365,7 @@ typedef struct GcState {
 
 typedef struct VM {
     /* First what compiled code reads and writes most, in 128 bytes:
-       runtime/register's JIT (and runeopt's code) names a field by its
+       runtime/register's JIT (and native code) names a field by its
        offset from the VM, and on x86-64 an offset below 128 makes every
        instruction that names it three bytes shorter -- a tenth of the
        code the compiler compiles to was those bytes. The order of the
@@ -382,7 +375,7 @@ typedef struct VM {
     int checked;             /* --checked: DECON tests its tag (decision D14), for the test suites */
     Frame *frames;
     /* the running frame's id (vm_frame_id): the index of its record in
-       frames (runevm-stack, runeopt's code), the first slot of its registers
+       frames (runevm-stack), the first slot of its registers
        (runtime/register, whose frames are in the value stack:
        native-frames.md, M4) */
     size_t fp;
@@ -416,7 +409,7 @@ typedef struct VM {
     Program prog;
 
     size_t stack_limit;      /* the most bytes the value stack, the frames or the handlers may take (--stack-size): a runaway recursion stops here, not at the machine's memory */
-    size_t frames_cap;       /* the frames' capacity (runevm-stack's, runeopt's code) */
+    size_t frames_cap;       /* the frames' capacity (runevm-stack's) */
     /* The stack's clean part (docs/plans/performance.md, M6): the slots
        from sp up to here hold unit, or a value written since the last
        collection -- never what a collection left behind -- so that a
@@ -553,7 +546,6 @@ typedef struct VM {
     int stats;
     int count;               /* --count: report the deterministic counters at exit */
     int emulate_fork;        /* --emulate-fork: fork as Windows must, by a second VM (runtime/image.c) */
-    int native;              /* a program runeopt made, whose code is not bytecode (runtime/native/native.c) */
     JitOptions jit;          /* the --jit options, runtime/register's (runtime/register/jit.h); all 0 in runevm-stack */
     uint64_t jit_fspill[32]; /* tier 2's reals in their homes, raw, across the helper that boxes one: a cell for each of the machine's registers, by its number (jit/masm.c) */
     uint64_t jit_gspill[32]; /* and its general homes, an int's or a word's 64 bits among them, and the number being boxed where it is in no home */
@@ -577,7 +569,7 @@ typedef struct VM {
        for the call that returns to RET_PC (bit r for register r; those past
        the 64th are live), for the collector's roots (heap.c). NULL where
        the engine does not say, and every slot of the stack is a root: the
-       stack bytecode, a program runeopt made. */
+       stack bytecode. */
     uint64_t (*frame_live)(struct VM *vm, uint32_t func, uint32_t ret_pc);
     /* The values that C holds across a collection (docs/plans/heap-layout.md,
        D9 and M8): a handle is an index here, the table is a root, and what a
@@ -770,7 +762,7 @@ static inline void vm_blackhole(VM *vm, Obj *o) {
 void heap_init(VM *vm, size_t size);   /* a heap of that size (runtime/gc/) */
 void heap_nursery(VM *vm, size_t bytes);   /* --nursery: a nursery of bytes before the heap (0: none) */
 /* The nursery's first size and its least where --nursery is not given
-   (main.c, native/native.c): 4 MiB (the ir-and-optimization roadmap's
+   (main.c): 4 MiB (the ir-and-optimization roadmap's
    M10, D40 B), in a heap with room for it (copy.c, grown_to) and with
    full collections where they are the cheaper (heap.c, full_cheaper):
    docs/runtime.md, The heap, says what that gains over 1 MiB; the
@@ -927,7 +919,6 @@ static inline void vm_push_frame(VM *vm, uint32_t func, Obj *closure, uint32_t r
     vm->frames[idx].closure = closure;
     vm->frames[idx].ret_pc = ret_pc;
     vm->frames[idx].base = base;
-    vm->frames[idx].native_ret = vm->ret_tramp;   /* native code sets its own (runtime/native/native.c, runtime/register) */
     vm->frames[idx].result = UINT32_MAX; /* runtime/register's loop and code set it */
     vm->fp = idx;
     vm->frames_active = 1;
@@ -1152,10 +1143,6 @@ int vm_jit_check(void);
    that is none. */
 int vm_jit_env(const char *mode, int *out);
 
-/* In a program runeopt made (runtime/native/native.c), whether a world read from an
-   image runs the program it carries; NULL in runevm-stack, which runs any. */
-extern int (*vm_same_program)(const VM *world);
-
 /* image.c: fork as a second VM that is handed this one's state */
 int64_t vm_fork(VM *vm);                     /* the child's pid in the parent, or -1 */
 int vm_resume(VM *vm, const char *token, char *err, size_t errlen);   /* in the child */
@@ -1206,14 +1193,13 @@ uint32_t return_function_code(uint8_t *out, uint32_t *nlocals);
    and after each unit (load_unit_mem). 1, or 0 and why. */
 int vm_isa_after_load(VM *vm, char *err, size_t errlen);
 /* The stack bytecode's general path of a call through a closure (D15 C;
-   runtime/stack/isa_stack.c), for its loop and runeopt's glue: the closure
-   and n arguments on the stack's top; a frame made (pushed at the
-   closure, returning to ret_pc and from native code to back; for a tail
-   call in the running one's place) and vm->pc its function's code, or a
+   runtime/stack/isa_stack.c), for its loop: the closure and n arguments
+   on the stack's top; a frame made (pushed at the closure, returning to
+   ret_pc; for a tail call in the running one's place) and vm->pc its function's code, or a
    partial application left on the stack for the instruction at ret_pc,
    vm->pc. */
 enum { STACK_APPLY_ENTERED = 0, STACK_APPLY_VALUE = 1 };
-int stack_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc, const void *back);
+int stack_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc);
 
 /* What each VM's instruction set gives (runtime/stack/isa_stack.c, runtime/register/isa_regs.c):
    the fingerprint an .rbc must carry, and the first bytes of an image. */

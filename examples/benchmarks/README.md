@@ -556,7 +556,7 @@ make bench-check BENCH_PROFILE=large
 Configuration names are the existing Basis matrix names. For example:
 
 ```sh
-make bench-check BENCH_CONFIGS=rune,rune:new,rune:jit,rune:opt
+make bench-check BENCH_CONFIGS=rune,rune:new,rune:jit,rune:native
 make bench-check BENCH_CONFIGS=native:mlton,native:smlnj-legacy,native:polyml
 make bench-check BENCH_FILTER=primes
 ```
@@ -612,13 +612,13 @@ For validating other Rune changes, the bounded routine set is `make bench-smoke`
 Use the complete imported smoke and normal coverage explicitly:
 
 ```sh
-make bench-check-all BENCH_CONFIGS=rune,rune:new,rune:jit,rune:opt RUNE_BENCH_COMPILE_OPTIONS=-O0
-make bench-check-all BENCH_CONFIGS=rune,rune:new,rune:jit,rune:opt RUNE_BENCH_COMPILE_OPTIONS=-O2
+make bench-check-all BENCH_CONFIGS=rune,rune:new,rune:jit,rune:native RUNE_BENCH_COMPILE_OPTIONS=-O0
+make bench-check-all BENCH_CONFIGS=rune,rune:new,rune:jit,rune:native RUNE_BENCH_COMPILE_OPTIONS=-O2
 ```
 
 `BENCH_FILTER` selects benchmark names by substring. Prefix `=` for an exact
 name, for example `BENCH_FILTER='=S'`. For example,
-`make bench-check BENCH_PROFILE=normal BENCH_CONFIGS=rune,rune:new,rune:jit,rune:opt BENCH_FILTER=aobench`
+`make bench-check BENCH_PROFILE=normal BENCH_CONFIGS=rune,rune:new,rune:jit,rune:native BENCH_FILTER=aobench`
 checks the captured-record workload on all four engines. The default reference
 host set has recorded failures; see [reference-host caveats](validation/reference-hosts.md)
 before using host agreement as an acceptance condition. The initial roadmap is complete; recorded host exceptions remain explicit in

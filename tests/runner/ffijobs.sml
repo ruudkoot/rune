@@ -8,7 +8,8 @@ struct
       val tags = if nativeCalls andalso not (RuneForeign.available ())
                  then List.filter (fn tag => tag <> "check") tags else tags
       val execution =
-        Test.needs (["bin/" ^ program, "bin/rune", "bin/runevm", "bin/runevm-stack", "bin/runeopt"]
+        Test.needs (["bin/" ^ program, "bin/rune", "bin/runevm", "bin/runevm-stack"]
+                    @ (if Lang.native then ["build/librunevm.a", "build/native-link.txt"] else [])
                     @ (if String.isPrefix "windows" args orelse String.isPrefix "runtime windows" args
                        then ["bin/runevm.exe", "bin/runevm32.exe", "bin/runevm-stack.exe", "bin/runevm-stack32.exe"] else []))
         (Test.it name {program = "/bin/sh", args = ["sh", "-c", "exec bin/" ^ program ^ " " ^ args],

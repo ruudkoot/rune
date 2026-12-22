@@ -391,7 +391,7 @@ struct
   val expected =
     Test.describe "expectations"
       [gcNightly, levelsNightly, libQuick,
-       expectations ("opt-skip", "tests/opt-skip.txt", ["lang"], SOME Lang.langPrograms),
+       expectations ("native-skip", "tests/native-skip.txt", ["lang"], SOME Lang.langPrograms),
        expectations ("basis-deviations", "tests/basis/deviations.txt", ["basis"], NONE),
        expectations ("windows-skip", "tests/windows-skip.txt", ["windows", "lang"], SOME Lang.langPrograms),
        expectations ("portability-skip", "tests/portability-skip.txt", ["lang"], SOME Lang.langPrograms),
@@ -425,8 +425,7 @@ struct
      has half a line out, as MLKit writes "[reading source file: F" and "]"
      apart, is made all the same; and one make could not make is said with
      the error of its recipe, not the end of make's output, the other's 30
-     lines after it (nightly 49151800718: bin/runeffi beside MLKit's build,
-     bin/runeopt-smlnj-legacy). The test of that tree then fails, which is
+     lines after it (nightly 49151800718: bin/runeffi beside MLKit's build). The test of that tree then fails, which is
      not looked at. *)
   val makeReport =
     Test.tag "check" (Components.tag ["runner"] (Test.describe "runner"
@@ -472,8 +471,8 @@ struct
   val shardsCheck = Test.tag "check" (Components.tag ["build", "runner"]
     (Test.describe "runner" [Test.needs inventoryMade (LibHosts.job ("shards", ["shards", "--level", "campaign", "--count", "8"], [], 1500))]))
   (* the levels' rule (docs/testing.md, Levels; Levels.kind): to the level
-     milestone, the compiles of tests/lang and tests/errors and its default
-     way are always in the base, the differential checks and the stack's
+     milestone, the compiles of tests/lang and tests/errors, its default way
+     and native code's are always in the base, the differential checks and the stack's
      way (`test`) go with their program (a check's cheap part, P@compiles,
      too), tests/lang's other ways are named or out, and every other test
      is small *)
@@ -481,7 +480,7 @@ struct
   fun levelKind path =
     case String.fields (fn c => c = #"/") path of
       "lang" :: way :: program :: _ =>
-        if way = "register" orelse way = "typecheck" then Levels.Always
+        if way = "register" orelse way = "native" orelse way = "typecheck" then Levels.Always
         else if way = "test" then Levels.Way program
         else Levels.Other
     | [suite, name] =>
@@ -503,7 +502,7 @@ struct
   (* built when asked, not when the runner starts: a command of a job
      (bin/rune-test hs-roundtrip-one ...) needs none of it *)
   fun tests () =
-    Test.describe "" [make, built, lspOracle, expected, Lang.tests (), Components.tag ["basis"] (Basis.tree ()), Laws.tree (), LibHosts.tree, HostChecks.tree, BuildChecks.tree, Migration.tree, Components.tag ["opt-native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, dryRunNeeds, makeReport, cliCheck, componentsCheck, levelsCheck, shardsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), ClChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsOracles2010.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsRhcCorpus2010.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), HsStanding.tree (), HsLanguageJobs.tree (), HsGuards.tree (), HsFfiJobs.tree (), Scale.tree ()]
+    Test.describe "" [make, built, lspOracle, expected, Lang.tests (), Components.tag ["basis"] (Basis.tree ()), Laws.tree (), LibHosts.tree, HostChecks.tree, BuildChecks.tree, Migration.tree, Components.tag ["native"] Native.tree, Heap.tree, HostLaws.tree (), matrixFaults, checkRequirements, dryRunNeeds, makeReport, cliCheck, componentsCheck, levelsCheck, shardsCheck, DocChecks.tree, Mutants.tree (), Matrix.tree (), Matrix.faults, Components.tag ["perf"] (Benchmarks.tree ()), Components.tag ["build"] (ScenarioJobs.tree ()), Components.tag ["basis"] IntInfJobs.tree, Components.tag ["perf"] MeasurementJobs.tree, Components.tag ["basis"] GMPJobs.tree, WindowsJobs.tree (), WindowsJobs.faults, Oracles.tree, Tools.tree, PlChecks.tree (), ScmChecks.tree (), ClChecks.tree (), HsCore.tree (), TerminalJobs.tree, Protocols.tree, Components.tag ["runtime"] Portability.tree, Components.tag ["ffi"] ForeignModelJobs.tree, Components.tag ["ffi"] FfiJobs.tree, Components.tag ["runner"] Canary.tests, CompilerMutants.tree (), HsLang.tree (), HsRoundTrip.tree (), HsConformance.tree (), HsSyntax.tree (), HsNames.tree (), HsMutants.tree (), HsMeta.tree (), HsGen.tree (), HsReduce.tree (), HsInterpVm.tree (), HsOracles.tree (), HsOracles2010.tree (), HsLibrary.tree (), HsPerf.tree (), HsLintJobs.tree (), HsRhcCorpus.tree (), HsRhcCorpus2010.tree (), HsLazyPorts.tree (), HsCorpusRun.tree (), HsUnits.tree (), Thunks.tree, HsSnapshotJobs.tree (), HsIfaceJobs.tree (), HsDesugarJobs.tree (), HsSimplifyJobs.tree (), HsSimplifyFigures.tree (), HsStanding.tree (), HsLanguageJobs.tree (), HsGuards.tree (), HsFfiJobs.tree (), Scale.tree ()]
 
   fun requirements () =
     let val rows = Test.leaves (tests ())
@@ -530,7 +529,7 @@ struct
         fun hostBuild target =
           target = "host-builds"
           orelse List.exists (fn h => target = h orelse List.exists (fn p => String.isPrefix (p ^ h) target)
-                                                       ["bin/rune-", "bin/runeopt-", "bin/runeisa-", "bin/runeffi-", "bin/runedoc-"])
+                                                       ["bin/rune-", "bin/runeisa-", "bin/runeffi-", "bin/runedoc-"])
                    Lang.hosts
         fun inSuite (m : Test.meta) = levelHost {tags = #tags m, requires = #requires m}
         fun some rows = Int.toString (length rows) ^ ", as "

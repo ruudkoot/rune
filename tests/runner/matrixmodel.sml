@@ -11,6 +11,14 @@ struct
   type config = {spec : string, id : string, library : library, target : target,
                  compiler : compiler, command : string, vm : string, extra : string, version : string}
   fun need (ok, message) = if ok then () else raise Invalid message
+  (* The tests of a configuration. Those that write an image (Runtime.save,
+     and Posix.Process.fork, which hands the child its world as one) are not
+     native code's: a run with native code refuses them (EBUSY:
+     runtime/image.c), as the oracles leave out such a program of
+     tests/lang. *)
+  val writesImage = ["posix_process", "runtime", "unix"]
+  fun testsOf (spec, tests) =
+    if spec = "rune:native" then List.filter (fn t => not (List.exists (fn w => w = t) writesImage)) tests else tests
   fun executable path = OS.FileSys.access (path, [OS.FileSys.A_EXEC]) andalso not (isDir path) handle OS.SysErr _ => false
   fun find program =
     if String.isSubstring "/" program then fromRoot program else
@@ -31,7 +39,7 @@ struct
     | [kind, name] => if kind = "native" orelse kind = "xc1" then List.exists (fn h => h = name) nativeHosts
         else if kind = "xc2" then name <> "smlnj32" andalso List.exists (fn h => h = name) nativeHosts
         else kind = "rune" andalso List.exists (fn target => name = target)
-          ["stack", "new", "jit", "opt", "windows", "windows32", "windows-new", "windows32-new",
+          ["stack", "new", "jit", "native", "windows", "windows32", "windows-new", "windows32-new",
            "linux32", "linux32-new", "ppc64", "ppc64-new", "aarch64-new"]
     | _ => false
   fun expand text =
@@ -80,7 +88,7 @@ struct
         | ("rune", "stack") => stack Stack (path ("RUNEVM", "bin/runevm-stack"))
         | ("rune", "new") => register Registers (path ("RUNEVM_NEW", "bin/runevm"))
         | ("rune", "jit") => register Jit (path ("RUNEVM_NEW_JIT", "bin/runevm-opt"))
-        | ("rune", "opt") => stack Native (path ("RUNEVM_OPT", "bin/runevm-native"))
+        | ("rune", "native") => register Native (path ("RUNEVM_NATIVE", "bin/runevm"))
         | ("rune", "windows") => stack (Windows (64, false)) (path ("RUNEVM_WINDOWS", "bin/runevm-stack.exe"))
         | ("rune", "windows32") => stack (Windows (32, false)) (path ("RUNEVM_WINDOWS32", "bin/runevm-stack32.exe"))
         | ("rune", "windows-new") => register (Windows (64, true)) (path ("RUNEVM_NEW_WINDOWS", "bin/runevm.exe"))
@@ -142,7 +150,7 @@ struct
           val compiler = if native then Host {name = name, program = command, library = vm} else Rune command
           val target = if native then Native else if kind = "xc2" then Registers else
             case name of "" => if timing then Registers else Stack
-              | "stack" => Stack | "new" => Registers | "jit" => Jit | "opt" => Native
+              | "stack" => Stack | "new" => Registers | "jit" => Jit | "native" => Native
               | "windows" => Windows (64, false) | "windows32" => Windows (32, false)
               | "windows-new" => Windows (64, true) | "windows32-new" => Windows (32, true)
               | "linux32" => Linux32 false | "linux32-new" => Linux32 true

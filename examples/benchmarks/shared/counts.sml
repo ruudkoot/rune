@@ -1,5 +1,6 @@
 (* Deterministic counter comparisons and reviewed budgets. Instruction counts
-   agree within an execution model; allocation agrees across Rune engines. *)
+   agree within an execution model (native code counts none, 0);
+   allocation agrees across Rune engines. *)
 structure BenchCounts =
 struct
   type row = {name:string, profile:string, config:string, level:string,
@@ -18,7 +19,8 @@ struct
       | _ => raise Fail "invalid counter sample row") (List.tl (BenchCatalog.lines path))
   fun key (r:row) = (#name r,#profile r,#config r,#level r)
   fun model config =
-    if List.exists (fn c => c = config) ["rune:stack","rune:opt"] then "stack"
+    if config = "rune:stack" then "stack"
+    else if config = "rune:native" then "native"
     else if List.exists (fn c => c = config) ["rune","rune:new","rune:jit"] then "register"
     else raise Fail "unknown counter execution model"
   fun compare rows =

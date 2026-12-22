@@ -8,7 +8,7 @@ labels. It is the encoder of Rune's native back end
 (docs/plans/performance/ir-and-optimization.md, D32 B) and builds with Rune,
 MLton and Poly/ML, assuming no more than a 31-bit `int`.
 
-`X64` holds the instructions the back end and runeopt's assembly use: the ALU
+`X64` holds the instructions the back end uses: the ALU
 group, moves and extensions, shifts, bit tests, multiplication and division,
 `call`/`jmp`/`jcc`, `setcc`, `cmovcc` and the SSE scalar operations, with every
 addressing mode. `X64.encode` appends one instruction's bytes to a `ByteBuf`

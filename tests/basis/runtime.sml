@@ -328,8 +328,7 @@ struct
 
   (* ---- the limits a program catches
 
-     Only what holds on every engine, runeopt's among them, where neither is
-     caught: tests/lang/rt.limit_stack and rt.limit_heap pass the limits. *)
+     Only what a run within its limits shows: tests/lang/rt.limit_stack and rt.limit_heap pass the limits. *)
 
   val () = T.check ("Runtime.catchStackLimit/a-stack-within-the-limit-raises-nothing",
                     fn () =>

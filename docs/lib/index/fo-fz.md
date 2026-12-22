@@ -339,7 +339,6 @@
 - `FRAME_FUNC` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-frame_func) (`native`)
 - `frame_header` (type): [ZSTD](../compress/sig/ZSTD.md#type-frame_header) (`compress`)
 - `frame_info` (type): [CL_INTERP](../language/lisp/sig/CL_INTERP.md#type-frame_info) (`language/lisp`), [SCM_INTERP](../language/scheme/sig/SCM_INTERP.md#type-frame_info) (`language/scheme`)
-- `FRAME_NATIVE_RET` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-frame_native_ret) (`native`)
 - `frame_range` (type): [AUDIO](../audio/sig/AUDIO.md#type-frame_range) (`audio`)
 - `FRAME_RET_PC` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-frame_ret_pc) (`native`)
 - `FRAME_SIZE` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-frame_size) (`native`)

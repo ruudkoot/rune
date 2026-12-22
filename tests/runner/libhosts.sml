@@ -517,7 +517,7 @@ struct
     | ["runner-cli"] => ["bin/rune", "bin/runevm"]
     | c :: _ => if String.isPrefix "native-prepare" c then []
                 else if String.isPrefix "native-" c then
-                  ["bin/rune-native-check", "bin/rune-stack", "bin/runevm-stack", "bin/rune.stack.rbc", "bin/runedoc.stack.rbc", "bin/runeopt", "bin/runeopt-templates", "bin/runevm-native", "build/librune.a"]
+                  ["bin/rune-native-check"]
                 else []
     | [] => []
   fun jobIn pools (name, args, after, memory) =

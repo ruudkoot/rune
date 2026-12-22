@@ -270,8 +270,7 @@ struct
   type native = {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list,
                  pieces : NativeObject.piece list, source : unit -> NativeObject.source}
 
-  (* The functions' names for the tools that read symbols, as runeopt's
-     (X64.symbol): the name with no white space, which those tools end a
+  (* The functions' names for the tools that read symbols: the name with no white space, which those tools end a
      symbol at (a functor's function is named "functor F"), and the
      function's index, since names repeat. *)
   fun plainName name = String.translate (fn c => if Char.isSpace c then "_" else String.str c) name

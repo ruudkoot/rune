@@ -7,7 +7,7 @@
 #                   bits, SML/NJ 2026.2, Poly/ML, MLKit), HOSTS=mlton one of
 #                   them: only make check-hosts needs them
 #   make            build bin/rune (the self-hosted compiler), bin/runevm, bin/runevm-stack, and
-#                   bin/runedoc and bin/runeopt, which the compiler compiles
+#                   bin/runedoc, which the compiler compiles
 #   make mlton|smlnj-legacy|smlnj32|smlnj-dev|polyml|mlkit   build the compiler with one of them
 #                   (make hosts HOSTS=NAME installs it)
 #   make host-builds  build the compiler with all six (make hosts HOSTS=all)
@@ -21,7 +21,7 @@
 #   make check-campaign  the level campaign: what a campaign's close and a
 #                   pull request run, every test of the tags check and
 #                   nightly but the hosts' and measure
-#   make install    install rune, runevm, runevm-stack, runedoc, runeopt and the basis library under PREFIX
+#   make install    install rune, runevm, runevm-stack, runedoc and the basis library under PREFIX
 #                   (/usr/local as root, ~/.local otherwise); as root nothing
 #                   is built, so run `make` as yourself first
 #   make uninstall  remove them again
@@ -63,8 +63,8 @@
 #                   one is read by the others
 #   make perf       the wall-clock times of tests/perf in the configurations of
 #                   the matrix
-#   make test-native  the suites with every program translated to native code
-#                   by runeopt (docs/native.md); of the tag check: in the
+#   make test-register-native  the native code `rune --native` makes, beside the
+#                   program and in executables (docs/native.md); of the tag check: in the
 #                   level campaign, and a part in make check
 #   make test-register   the suites through runtime/register's first loop and the register
 #                   bytecode (docs/bytecode.md); of the tag check: in the
@@ -133,7 +133,6 @@ RUNEVM  ?= bin/runevm-stack
 # script with RUNE=bin/rune-stack RUNEVM=bin/runevm-stack.
 RUNEVM_REGISTER ?= bin/runevm
 RUNEDOC ?= bin/runedoc
-RUNEOPT ?= bin/runeopt
 
 # The files of the programs the other SML systems build, from the plans
 # committed beside their build files (docs/building.md, How a host gets its
@@ -141,7 +140,7 @@ RUNEOPT ?= bin/runeopt
 # prints them again after an edit of a build file, which scripts/gen-version.sh
 # refuses to build past. Each list is without build/config.sml, which each
 # program loads first, and the program's entry point, which is each system's own.
-PLANS    := rune.plan runeopt.plan runeisa.plan runeffi.plan
+PLANS    := rune.plan runeisa.plan runeffi.plan
 # the plans of the programs Rune alone builds, which no host reads: runedoc,
 # rune-repl, rhc, rprolog, rscheme and rlisp (over which
 # scripts/gen-version.sh --config works out their identities)
@@ -152,14 +151,13 @@ GEN_SML  := lib/compiler/backend/opcodes.sml lib/compiler/backend/prims.sml lib/
 GEN_C    := runtime/isa.h runtime/stack/opcodes.h runtime/prims_table.h runtime/stack/interp_cases.h runtime/stack/interp_labels.h runtime/stack/ops.h runtime/register/regops.h runtime/register/reg_cases.h
 SOURCES_DOC := $(call plan-sources,runedoc.plan)
 SOURCES_REPL := $(call plan-sources,rune-repl.plan)
-SOURCES_OPT := $(call plan-sources,runeopt.plan)
 SOURCES_ISA := $(call plan-sources,runeisa.plan)
 SOURCES_FFI := $(call plan-sources,runeffi.plan)
 SOURCES_RHC := $(call plan-sources,rhc.plan)
 SOURCES_RPROLOG := $(call plan-sources,rprolog.plan)
 SOURCES_RSCHEME := $(call plan-sources,rscheme.plan)
 SOURCES_RLISP := $(call plan-sources,rlisp.plan)
-BUILDFILES := build/rune.mlb build/rune.cm build/polyml-build.sml build/rune-mlkit.mlb build/runeopt.mlb build/runeopt.cm build/runeopt-polyml-build.sml build/runeopt-mlkit.mlb build/runeisa.mlb build/runeisa.cm build/runeisa-polyml-build.sml build/runeisa-mlkit.mlb build/runeffi.mlb build/runeffi.cm build/runeffi-polyml-build.sml build/runeffi-mlkit.mlb
+BUILDFILES := build/rune.mlb build/rune.cm build/polyml-build.sml build/rune-mlkit.mlb build/runeisa.mlb build/runeisa.cm build/runeisa-polyml-build.sml build/runeisa-mlkit.mlb build/runeffi.mlb build/runeffi.cm build/runeffi-polyml-build.sml build/runeffi-mlkit.mlb
 VERSIONGEN := build/config.sml runtime/version.h lib/compiler/config.sml
 BUILDGEN := $(BUILDFILES) $(VERSIONGEN)
 
@@ -169,8 +167,8 @@ BUILDGEN := $(BUILDFILES) $(VERSIONGEN)
 #
 # A VM is the runtime, RT_SRCS and a system layer, with the dispatch loop and
 # the command line on top (runtime/stack/interp.c, runtime/main.c). The runtime is also
-# build/librune.a, which bin/runevm-stack links, and so will a program runeopt
-# makes (docs/native.md); the other VMs compile the same list.
+# build/librune.a, which bin/runevm-stack and bin/runevm link; the other VMs
+# compile the same list.
 #
 # Under MSYS2 the compiler of a MinGW environment (UCRT64, MINGW64,
 # CLANG64) makes programs of Windows, so the VMs are built there as `make
@@ -357,9 +355,9 @@ RUNE_HEAP ?= 67108864
 # bin/rune-repl (docs/repl.md), with ARGS
 RUNE_I = [ "$$1" = -i ] && shift && exec "$$d/rune-repl" "$$@"\n
 
-.PHONY: check-docs-generated test-mutants test-compiler-mutants guard guard-vms guard-weekly test-cache-mutants test-rhc-mutants test-cache-random isa check-isa codecs check-codecs test-ir check-levels check-units test-incremental test-layers test-deps test-dynamic test-build test-install test-dist check-reproducible test-serve basis-cache repl test-repl test-terminal test-diagnostics test-repl-protocol kernel test-kernel dap test-dap test-register test-register-jit test-register-asan vm-census test-census test-gc heapsim check-heapsim check-gcsim check-layouts gcbench check-gcbench templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check check-tools quick check-units-steps test-steps test-heap-steps test-native-steps test-register-jit-steps clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall dist test-int64 test-laws-hosts check-hs98 hs-manifest
+.PHONY: check-docs-generated test-mutants test-compiler-mutants guard guard-vms guard-weekly test-cache-mutants test-rhc-mutants test-cache-random isa check-isa codecs check-codecs test-ir check-levels check-units test-incremental test-layers test-deps test-dynamic test-build test-install test-dist check-reproducible test-serve basis-cache repl test-repl test-terminal test-diagnostics test-repl-protocol kernel test-kernel dap test-dap test-register test-register-jit test-register-asan vm-census test-census test-gc heapsim check-heapsim check-gcsim check-layouts gcbench check-gcbench templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check check-tools quick check-units-steps test-steps test-heap-steps test-register-jit-steps clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall dist test-int64 test-laws-hosts check-hs98 hs-manifest
 
-all: vm boot runedoc runeopt runeffi basis-cache
+all: vm boot runedoc runeffi basis-cache
 
 # A library's index, what each of its files provides and requires, is no
 # file: every compile derives it from the library's build file and its
@@ -819,7 +817,7 @@ polyml: bin/rune-polyml
 
 mlkit: bin/rune-mlkit
 
-host-builds: mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit runeopt-host-builds
+host-builds: mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit
 
 bin/rune-mlton.bin: $(BUILDGEN) $(SOURCES) $(GEN_SML) src/main/mlton-main.sml | build/.doctor-mlton
 	@mkdir -p bin
@@ -836,10 +834,9 @@ bin/rune-smlnj-legacy: $(BUILDGEN) $(SOURCES) $(GEN_SML) Makefile | build/.docto
 	chmod +x $@
 
 # The 32-bit SML/NJ (31-bit int and word) catches code that depends on the
-# width of int. SML/NJ 110.99.9's four builds take turns, since CM keeps the
-# 64-bit's and the 32-bit's in the same .cm directories: rune-smlnj-legacy,
-# rune-smlnj32, runeopt-smlnj-legacy, runeopt-smlnj32, each after the one
-# before it whose SML/NJ is installed, so that where one width alone is
+# width of int. SML/NJ 110.99.9's two builds take turns, since CM keeps the
+# 64-bit's and the 32-bit's in the same .cm directories: rune-smlnj32 after
+# rune-smlnj-legacy where its SML/NJ is installed, so that where one width alone is
 # (make hosts HOSTS=smlnj32, the nightly's job of that host) its builds do
 # not wait for the other's, which could not be made.
 SMLNJ_LEGACY_HERE := $(wildcard $(MLBUILD))
@@ -853,7 +850,6 @@ bin/rune-smlnj32: $(BUILDGEN) $(SOURCES) $(GEN_SML) Makefile | build/.doctor-sml
 # 2026.2 writes CM metadata in .cm, as 110.99.9 does, and that name is fixed
 # in its heap. The group it compiles is a copy under build/smlnj-dev-root
 # whose sources are symlinks, so the binfiles are not the legacy compilers'.
-# The three dev artifacts share that tree and so come one after another.
 bin/rune-smlnj-dev: $(BUILDGEN) $(SOURCES) $(GEN_SML) Makefile | build/.doctor-smlnj-dev
 	@mkdir -p bin
 	cm=$$(sh scripts/smlnj-dev-root.sh build/rune.cm); \
@@ -879,7 +875,7 @@ bin/rune-polyml: bin/rune-polyml.bin Makefile
 
 # MLKit finds its library through SML_LIB and keeps its object files in MLB/
 # beside every source and in the directory it runs from, so its builds of the
-# compiler, runedoc and runeopt come one after another, as SML/NJ's do.
+# compiler and of the other programs come one after another, as SML/NJ's do.
 MLKIT_BUILD = SML_LIB=$(MLKIT_LIB) $(MLKIT) -j $(JOBS)
 
 bin/rune-mlkit.bin: $(BUILDGEN) $(SOURCES) $(GEN_SML) src/main/mlkit-main.sml scripts/mlkit-build-root.sh | build/.doctor-mlkit
@@ -1133,7 +1129,7 @@ bin/rune-ffi-generator-check: bin/rune-ffi-generator-check.rbc bin/runevm Makefi
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-ffi-generator-check.rbc" "$$@"\n' > $@
 	chmod +x $@
 .PHONY: test-ffi-generator test-ffi-generator-hosts test-ffi-generator-windows
-test-ffi-generator: $(RUNE) vm $(RUNEOPT) bin/runeffi bin/rune-ffi-generator-check bin/rune-test
+test-ffi-generator: $(RUNE) vm bin/runeffi bin/rune-ffi-generator-check bin/rune-test
 	$(RUNE_TEST) --tier test-ffi-generator
 test-ffi-generator-windows: $(RUNE) windows bin/runeffi bin/rune-ffi-generator-check bin/rune-windows bin/rune-test
 	$(RUNE_TEST) --tier test-ffi-generator-windows
@@ -1160,62 +1156,6 @@ test-ffi-performance-model: $(RUNE) vm FORCE
 	$(RUNE) --library json --library test/unit tests/ffi/performance-model.sml tests/ffi/performance-model-tests.sml -o build/ffi-performance-model.rbc
 	$(RUNEVM_REGISTER) build/ffi-performance-model.rbc
 
-# ---------------------------------------------------------------- runeopt
-# The native code generator (docs/native.md): the sources of
-# runeopt.build, built like the compiler by every host and by the compiler
-# itself (bin/runeopt, on runevm). It reads no library; its wrappers pass
-# instead the directory of the runtime a program is linked with
-# (build/librune.a and build/rune-offsets.s). The SML/NJ builds come after
-# the compiler's: CM keeps them all in the same .cm directories.
-runeopt-host-builds: bin/runeopt-mlton bin/runeopt-smlnj-legacy bin/runeopt-smlnj32 bin/runeopt-smlnj-dev bin/runeopt-polyml bin/runeopt-mlkit
-
-# The translations bin/runevm-native keeps are by the checksum of the bytecode
-# alone: a new runeopt or runtime empties them, or the suites would run the
-# programs the old ones made.
-bin/runeopt-mlton.bin: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) src/main/runeopt-mlton-main.sml | build/.doctor-mlton build/librune.a
-	@mkdir -p bin
-	$(MLTON) -output $@ build/runeopt.mlb
-	rm -rf tests/out/opt-cache tests/out/opt-cache-asan
-
-bin/runeopt-mlton: bin/runeopt-mlton.bin Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runeopt-mlton.bin" --runtime "$$d/../build" "$$@"\n' > $@
-	chmod +x $@
-
-bin/runeopt-smlnj-legacy: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj-legacy $(if $(SMLNJ32_HERE),bin/rune-smlnj32,bin/rune-smlnj-legacy)
-	@mkdir -p bin
-	$(MLBUILD) build/runeopt.cm OptMain.main bin/runeopt-smlnj-legacy.heap
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runeopt-smlnj-legacy.heap" --runtime "$$d/../build" "$$@"\n' "$(SMLNJ)" > $@
-	chmod +x $@
-
-bin/runeopt-smlnj32: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj32 $(if $(SMLNJ_LEGACY_HERE),bin/runeopt-smlnj-legacy,bin/rune-smlnj32)
-	@mkdir -p bin
-	$(MLBUILD32) build/runeopt.cm OptMain.main bin/runeopt-smlnj32.heap
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runeopt-smlnj32.heap" --runtime "$$d/../build" "$$@"\n' "$(SMLNJ32)" > $@
-	chmod +x $@
-
-bin/runeopt-smlnj-dev: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj-dev bin/rune-smlnj-dev
-	@mkdir -p bin
-	cm=$$(sh scripts/smlnj-dev-root.sh build/runeopt.cm); \
-	  $(MLBUILD_DEV) "$$cm" OptMain.main bin/runeopt-smlnj-dev.heap
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runeopt-smlnj-dev.heap" --runtime "$$d/../build" "$$@"\n' "$(SMLNJ_DEV)" > $@
-	chmod +x $@
-
-bin/runeopt-polyml.bin: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) src/main/runeopt-polyml-main.sml | build/.doctor-polyml
-	@mkdir -p bin
-	$(POLYC) -o $@ build/runeopt-polyml-build.sml
-
-bin/runeopt-polyml: bin/runeopt-polyml.bin Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runeopt-polyml.bin" -H $(POLYML_HEAP) --runtime "$$d/../build" "$$@"\n' > $@
-	chmod +x $@
-
-bin/runeopt-mlkit.bin: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) src/main/runeopt-mlkit-main.sml scripts/mlkit-build-root.sh | build/.doctor-mlkit bin/rune-mlkit.bin
-	@mkdir -p bin
-	mlb=$$(sh scripts/mlkit-build-root.sh build/runeopt-mlkit.mlb); $(MLKIT_BUILD) -o $@ "$$mlb"
-
-bin/runeopt-mlkit: bin/runeopt-mlkit.bin Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runeopt-mlkit.bin" --runtime "$$d/../build" "$$@"\n' > $@
-	chmod +x $@
-
 # ---------------------------------------------------------------- VM
 vm: bin/runevm-stack bin/runevm
 
@@ -1224,7 +1164,7 @@ build/librune/%.o: runtime/%.c $(RT_HDRS) build/foreign-selected | build/.doctor
 	$(CC) $(CFLAGS) $(RT_INC) $(FFI_FLAGS) -c -o $@ $<
 build/librune/prims.o: runtime/version.h
 
-# Publish metadata atomically: a nested test build can overlap runeopt's read.
+# Publish metadata atomically: a nested test build can overlap a read.
 define foreign_metadata
 	@set -e; rune_ffi_meta=$$(mktemp $(1).XXXXXX); \
 	printf '%s\n' '$(2)' > "$$rune_ffi_meta"; \
@@ -1234,25 +1174,12 @@ endef
 foreign-select:
 	@mkdir -p build
 	$(call foreign_metadata,build/foreign-selected,$(CC) $(CFLAGS) $(FFI_FLAGS) $(FFI_LIBS))
-	$(call foreign_metadata,build/foreign-libs,$(FFI_LIBS))
 build/foreign-selected: foreign-select
 	@:
 
-# native.o is the main of a program runeopt makes and what its code calls
-# (runtime/native/native.c): it is in the library, but nothing of runevm-stack refers to it,
-# so no VM links it. rune-offsets.s is the layout of the VM for the code.
-# Under MinGW the library goes without it: a program of runeopt is for Linux
-# on x86-64, and native.c is written against POSIX.
-NATIVE_OBJ := $(if $(MINGW),,build/librune/native/native.o)
-build/librune.a: $(RT_OBJS) $(NATIVE_OBJ) build/rune-offsets.s
+build/librune.a: $(RT_OBJS)
 	rm -f $@
-	$(AR) rcs $@ $(RT_OBJS) $(NATIVE_OBJ)
-	rm -rf tests/out/opt-cache
-
-build/rune-offsets.s: runtime/native/native_offsets.c runtime/native/native_offsets.h $(RT_HDRS) | build/.doctor-vm
-	@mkdir -p build/librune
-	$(CC) $(CFLAGS) $(RT_INC) -o build/librune/native-offsets runtime/native/native_offsets.c
-	build/librune/native-offsets > $@
+	$(AR) rcs $@ $(RT_OBJS)
 
 bin/runevm-stack: runtime/main.c runtime/stack/interp.c build/librune.a $(VM_HDRS) | build/.doctor-vm
 	@mkdir -p bin
@@ -1467,28 +1394,21 @@ gcbench:
 check-gcbench: bin/rune-test bin/rune-heap-check
 	$(RUNE_TEST) --tier check-gcbench
 
-# runeopt's templates for the layout of values and objects, generated from
-# the JIT's macro-assembler run against the text backend of its assembler
-# (runtime/register/jit/templates.c, asm_text.c; docs/plans/heap-layout.md D11, M3):
-# `make templates` remakes src/opt/x64_layout.sml after a change to masm.c;
-# check-templates (part of test-native) refuses a stale file.
-TEMPLATES_SRCS := runtime/register/jit/templates.c runtime/register/jit/masm.c runtime/register/jit/asm_text.c
-bin/runeopt-templates: $(TEMPLATES_SRCS) runtime/register/jit/masm.h runtime/register/jit/asm.h runtime/register/jit/asm_text.h runtime/native/native_offsets.h $(RT_HDRS) | build/.doctor-vm
-	@mkdir -p bin
-	$(CC) $(CFLAGS) -DRUNE_ASM_TEXT -DRUNE_JIT=1 $(RT_INC) -o $@ $(TEMPLATES_SRCS)
-# The same generator built against the SML backend (asm_sml.c) is the
-# SML-item backend of the native back end (M13 of the ir-and-optimization
-# roadmap, R32): lib/native's sequences, their signature and its layout.
+# The runtime's sequences as the native back end makes them, their
+# signature and the register VM's layout, generated from the JIT's
+# macro-assembler run against the SML backend of its assembler
+# (runtime/register/jit/templates.c, asm_sml.c; M13 of the
+# ir-and-optimization roadmap, R32): `make templates` remakes them after a
+# change to masm.c or to a layout; check-templates refuses a stale file.
 NATIVE_TEMPLATES_SRCS := runtime/register/jit/templates.c runtime/register/jit/masm.c runtime/register/jit/asm_sml.c
 bin/runenative-templates: $(NATIVE_TEMPLATES_SRCS) runtime/register/jit/masm.h runtime/register/jit/asm.h runtime/register/jit/asm_sml.h runtime/register/jit/native_layout.h runtime/native/native_offsets.h $(RT_HDRS) $(NEW_HDRS) | build/.doctor-vm
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -DRUNE_ASM_SML -DRUNE_JIT=1 $(RT_INC) -o $@ $(NATIVE_TEMPLATES_SRCS)
-templates: bin/runeopt-templates bin/runenative-templates
-	bin/runeopt-templates > src/opt/x64_layout.sml
+templates: bin/runenative-templates
 	bin/runenative-templates > lib/native/native_sequences.sml
 	bin/runenative-templates --signature > lib/native/native_sequences_sig.sml
 	bin/runenative-templates --layout > lib/native/native_layout.sml
-check-templates: bin/runeopt-templates bin/runenative-templates bin/rune-test bin/rune-native-check
+check-templates: bin/runenative-templates bin/rune-test bin/rune-native-check
 	$(RUNE_TEST) --tier check-templates
 
 # ---------------------------------------------------------- Windows (apart)
@@ -1856,14 +1776,14 @@ test-gc: $(RUNE) vm bin/rune-test | build/.doctor-check
 	$(RUNE_TEST) --tier test-gc
 
 # tests/lang with bin/rune and with each of the six host builds, and the
-# bytecode of every program, the compiler, runedoc and runeopt from all
+# bytecode of every program, the compiler and runedoc from all
 # seven builds compared (cross/*). They need the six hosts (make hosts
 # HOSTS=all): the host builds' tests are of the hosts' suites (make
 # check-hosts; cross/* is HOSTS=cross), never part of make check.
 test-all: host-builds vm bin/rune-test | build/.doctor-check
 	$(RUNE_TEST) --tier test-all
 
-check-cross: host-builds bin/rune-boot bin/runedoc-boot bin/runeopt-boot bin/rune.stack.rbc bin/runedoc.stack.rbc bin/runeopt.stack.rbc bin/runevm-stack bin/rune-test | build/.doctor-check
+check-cross: host-builds bin/rune-boot bin/runedoc-boot bin/rune.stack.rbc bin/runedoc.stack.rbc bin/runevm-stack bin/rune-test | build/.doctor-check
 	$(RUNE_TEST) --tier check-cross
 
 # Every instruction says where it came from, and the line is one the file has.
@@ -2569,11 +2489,6 @@ test-lib-hosts: FORCE bin/rune-test
 test-laws-hosts: $(RUNEDOC) FORCE bin/rune-test bin/rune-laws-hosts
 	RUNEDOC=$(RUNEDOC) bin/rune-laws-hosts
 
-# The native code generator's own tests (tests/opt): after the suites, whose
-# programs it checks and disassembles.
-test-opt: $(RUNEOPT) $(RUNE) vm build/librune.a bin/rune.stack.rbc bin/runedoc.stack.rbc bin/rune-native-check bin/rune-test
-	RUNEOPT=$(RUNEOPT) $(RUNE_TEST) --tier test-opt
-
 # The scaling guard (tests/runner/scale.sml; docs/testing.md, The scaling
 # guard): each shape of big datatype and match compiled at 2,000 and 8,000
 # on each path, each stage's instructions and bytes held to growing less
@@ -2609,62 +2524,31 @@ test-stress: $(RUNE) vm bin/rune-matrix bin/rune-test | build/.doctor-check
 	GC_STRESS_BASIS=$(GC_STRESS_BASIS) $(RUNE_TEST) --tier test-stress
 
 # ------------------------------------------------------------- native code
-# The suites with every program translated by runeopt and run as native
-# code (docs/native.md, Tests). bin/runevm-native takes what runevm-stack takes and
-# does so (tests/runner/nativevm.sml), keeping each translation by the checksum
-# of its bytecode, so every runner takes it as --vm. test-native runs
-# tests/lang (tests/opt-skip.txt lists what native code does not do yet, and
-# why) and the Basis Library suite (the rune:opt configuration) that way,
-# checks that every program of tests/lang counts what runevm-stack counts, that
-# the compiler, translated, compiles itself to bin/rune.stack.rbc, and that the
-# debug information of those programs and the compiler is their line table
-# (tests/runner/nativechecks.sml), and gdb and lldb stop where it says. Programs of
-# runeopt are for Linux on x86-64: elsewhere it says so and does nothing.
+# Native code is made for Linux on x86-64 (docs/native.md). Its tests, of the
+# tag test-register-native, are beside the register VM's.
 NATIVE_HOST := $(shell [ "$$(uname -s) $$(uname -m)" = "Linux x86_64" ] && echo yes)
-
-NATIVE_VM_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/nativevm.sml tests/runner/nativevm-main.sml
-bin/runevm-native.rbc: $(RUNE) $(NATIVE_VM_SRCS) FORCE
-	$(RUNE) --library test/runner --library binary --library digest $(NATIVE_VM_SRCS) -o $@
-bin/runevm-native: bin/runevm-native.rbc bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/runevm-native.rbc" "$$d/.." "$$@"\n' > $@
-	chmod +x $@
 
 ifeq ($(NATIVE_HOST),yes)
 # what `rune --native -o PROG` links an executable with (docs/native.md,
 # Native executables)
 all: native-runtime
 
-# test-native-steps reads the stack compiler's bytecode of every program of
-# tests/lang in tests/out, which the runner's tier makes first.
-test-native: bin/runevm-native bin/runeopt bin/runeopt-templates bin/rune-native-check build/librune.a $(RUNE) vm bin/rune.stack.rbc bin/rune-test | build/.doctor-native
-	$(RUNE_TEST) --tier test-native
-# Compatibility entry point for the native generator's count/debug/bootstrap checks.
-test-native-steps: bin/runevm-native bin/runeopt bin/runeopt-templates bin/rune-native-check build/librune.a $(RUNE) vm bin/rune.stack.rbc bin/rune-test | build/.doctor-native
-	$(RUNE_TEST) 'native/code/*'
-
-# Extra stress ways use the same cases and limits as the normal native way.
-test-native-stress: bin/runevm-native bin/runeopt build/librune.a $(RUNE) vm bin/rune-matrix bin/rune-test | build/.doctor-native
-	GC_STRESS_BASIS=$(GC_STRESS_BASIS) $(RUNE_TEST) --tier test-native-stress
-
-ASAN_CFLAGS := -std=c17 -g -O1 -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer
-
-build/asan/librune.a: build/foreign-selected $(RT_SRCS) runtime/sys/sys_$(SYS).c runtime/native/native.c build/rune-offsets.s $(VM_HDRS) | build/.doctor-asan
-	@mkdir -p build/asan/obj
-	for f in $(RT_SRCS) runtime/sys/sys_$(SYS).c runtime/native/native.c; do \
-	  $(CC) $(ASAN_CFLAGS) $(RT_INC) $(FFI_FLAGS) -c -o build/asan/obj/$$(basename $$f .c).o $$f || exit 1; done
-	cp build/rune-offsets.s build/asan/rune-offsets.s
-	cp build/foreign-libs build/asan/foreign-libs
-	rm -f $@
-	$(AR) rcs $@ build/asan/obj/*.o
-	rm -rf tests/out/opt-cache-asan
-
-test-native-asan: bin/runevm-native bin/runeopt build/asan/librune.a $(RUNE) vm bin/rune-test | build/.doctor-native
-	$(RUNE_TEST) --tier test-native-asan
-
-else
-test-native test-native-steps test-native-stress test-native-asan:
-	@echo "$@: runeopt makes programs for Linux on x86-64, and this is not one: nothing to test"
+# rune's native code (rune --native), as an image beside the program and in
+# executables: every program of tests/lang, tests/perf and the Basis Library
+# suite against runevm, their debug information, and the compiler as an
+# executable compiling itself to bin/rune.rbc's bytes. Of the tag check: in
+# the level campaign, and a part of it in make check.
+.PHONY: test-register-native
+test-register-native: $(RUNE) vm native-runtime bin/rune-test bin/rune-native-check | build/.doctor-native
+	$(RUNE_TEST) --tier test-register-native
 endif
+
+# runeopt, the translator of the stack bytecode to native code through as and
+# cc, is gone (ir-and-optimization M19): what still asks for it is told what
+# took its place.
+.PHONY: runeopt test-opt test-native
+runeopt bin/runeopt bin/runevm-native test-opt test-native:
+	@echo "$@: runeopt is gone; rune --native makes native code, and --native of rhc, rprolog, rscheme and rlisp (docs/native.md); make test-register-native tests it" >&2; exit 1
 
 # HOSTS names what `make hosts` installs: the Rune release by default, `all`
 # for it and the six SML hosts, or some of rune mlton smlnj-legacy smlnj32
@@ -2795,7 +2679,7 @@ bin/rune.rbc: $(BOOTSTRAP_RUNE) $(BOOT_SRCS) rune.plan $(wildcard lib/basis/*.sm
 	@mkdir -p build/bootstrap && cat $(ISA_OUT) | cksum > build/bootstrap/previous.isa
 
 # The same compiler in the stack bytecode, which runevm-stack runs: what the
-# suites of the stack VM, runeopt's translations and its budgets are made of.
+# suites of the stack VM and its budgets are made of.
 bin/rune.stack.rbc: $(BOOTSTRAP_RUNE) $(BOOT_SRCS) rune.plan $(wildcard lib/basis/*.sml lib/basis/library.build)
 	$(BOOTSTRAP_RUNE) --target=stack --lint --mid-roundtrip --build rune.build --whole --no-cache -o $@
 
@@ -2869,7 +2753,7 @@ bin/runedoc.rbc: bin/rune bin/rune.rbc $(DOC_SRCS)
 	bin/rune -o $@ $(DOC_SRCS)
 
 # runedoc in the stack bytecode, which the budgets of runevm-stack measure
-# (bin/rune-budget --stack) and runeopt translates (tests/opt).
+# (bin/rune-budget --stack).
 bin/runedoc.stack.rbc: bin/rune bin/rune.rbc $(DOC_SRCS)
 	bin/rune --target=stack -o $@ $(DOC_SRCS)
 
@@ -2882,39 +2766,18 @@ bin/runedoc: bin/runedoc-boot
 
 runedoc: bin/runedoc
 
-# runeopt compiled by the self-hosted compiler.
-OPT_SRCS := build/config.sml $(SOURCES_OPT) src/main/runeopt-rune-main.sml
-
-bin/runeopt.rbc: bin/rune bin/rune.rbc $(OPT_SRCS)
-	bin/rune -o $@ $(OPT_SRCS)
-
-# runeopt in the stack bytecode, which runeopt itself translates in the
-# cross-check of its builds (tests/runner/oracles.sml (cross)).
-bin/runeopt.stack.rbc: bin/rune bin/rune.rbc $(OPT_SRCS)
-	bin/rune --target=stack -o $@ $(OPT_SRCS)
-
-bin/runeopt-boot: bin/runeopt.rbc Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" --heap-size $(RUNE_HEAP) "$$d/runeopt.rbc" --runtime "$$d/../build" "$$@"\n' > $@
-	chmod +x $@
-	rm -rf tests/out/opt-cache tests/out/opt-cache-asan
-
-bin/runeopt: bin/runeopt-boot
-	ln -sf runeopt-boot $@
-
-runeopt: bin/runeopt
-
 bootstrap: bin/rune-boot bin/rune.stack.rbc bin/rune-test
 	$(RUNE_TEST) --tier bootstrap
 
-check test test-all test-opt test-native test-register test-register-jit test-stress test-heap test-windows test-portability perf-check: export RUNEVM_INTINF = sml
+check test test-all test-register test-register-jit test-stress test-heap test-windows test-portability perf-check: export RUNEVM_INTINF = sml
 # The test runner (docs/plans/unit-testing.md, M3; docs/testing.md, Running
 # the tests): the inventory of tests/runner over lib/test/runner, compiled
 # by $(RUNE) and run on the register VM with its JIT.
-RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchecks.sml tests/runner/lang.sml tests/runner/basis.sml tests/runner/laws.sml \
-               tests/runner/hosts.sml tests/runner/hostsuites.sml tests/runner/hostoutputs.sml tests/runner/libhosts.sml tests/runner/hostchecks.sml \
+RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchecks.sml tests/runner/lang.sml tests/runner/hosts.sml tests/runner/children.sml tests/runner/matrixmodel.sml tests/runner/basis.sml tests/runner/laws.sml \
+               tests/runner/hostsuites.sml tests/runner/hostoutputs.sml tests/runner/libhosts.sml tests/runner/hostchecks.sml \
                tests/runner/migration.sml \
-               tests/runner/children.sml tests/runner/librarymodel.sml tests/runner/buildchecks.sml tests/runner/bytecode.sml tests/runner/windowsdir.sml tests/runner/nativevm.sml tests/runner/nativechecks.sml tests/runner/nativefaults.sml tests/runner/native.sml \
-               tests/runner/matrixmodel.sml tests/runner/matrixprobe.sml tests/runner/matrixhost.sml tests/runner/smlscan.sml tests/runner/programselect.sml tests/runner/hostlaws.sml tests/runner/matrixfaults.sml \
+               tests/runner/librarymodel.sml tests/runner/buildchecks.sml tests/runner/bytecode.sml tests/runner/windowsdir.sml tests/runner/nativechecks.sml tests/runner/nativefaults.sml tests/runner/native.sml \
+               tests/runner/matrixprobe.sml tests/runner/matrixhost.sml tests/runner/smlscan.sml tests/runner/programselect.sml tests/runner/hostlaws.sml tests/runner/matrixfaults.sml \
                tests/runner/docchecks.sml tests/runner/mutants.sml tests/runner/docfaults.sml \
                tests/runner/matrixload.sml tests/runner/matrixprepare.sml tests/runner/matrixsuite.sml tests/runner/matrixprogram.sml tests/runner/matrixperf.sml tests/runner/matrixexecutionfaults.sml tests/runner/matrixcachefaults.sml tests/runner/matrix.sml \
                tests/runner/tracecheck.sml tests/runner/heapchecks.sml tests/runner/censustrace.sml tests/runner/heapfaults.sml tests/runner/jitdumpcheck.sml tests/runner/heap.sml \
@@ -2971,7 +2834,7 @@ test-hs-syntax: $(RUNE) vm bin/rune-hs-syntax bin/rune-test
 # Individual SML native checks avoid rebuilding the complete test inventory
 # in every worker process. Scheduling and requirements remain in rune-test.
 NATIVE_CHECK_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/bytecode.sml \
-                     tests/runner/nativevm.sml tests/runner/nativechecks.sml tests/runner/nativechecks-main.sml
+                     tests/runner/nativechecks.sml tests/runner/nativechecks-main.sml
 bin/rune-native-check.rbc: $(RUNE) $(NATIVE_CHECK_SRCS) FORCE
 	$(RUNE) --library test/runner --library binary --library digest $(NATIVE_CHECK_SRCS) -o $@
 bin/rune-native-check: bin/rune-native-check.rbc bin/runevm Makefile
@@ -3117,7 +2980,7 @@ bin/rune-matrix: $(RUNE) $(MATRIX_DEPS) bin/runevm Makefile bin/rune-generate bi
 # the runner makes now, each test naming the targets it needs (Test.needs;
 # docs/testing.md, What a test needs made). The check-tools: lines beside the
 # tools add theirs. No host's build: those are the hosts' suites'.
-CHECK_TOOLS := vm boot runedoc runeopt basis-cache all repl dap kernel \
+CHECK_TOOLS := vm boot runedoc basis-cache all repl dap kernel \
                bin/runelsp bin/rune-lsp-tests.rbc bin/rune-lsp-wire-tests.rbc bin/rune-lsp-documents-tests.rbc \
                bin/rune-lsp-workspace-tests.rbc bin/rune-lsp-controller-tests.rbc bin/rune-lsp-bench bin/rune-lsp-bench-tests.rbc \
                bin/rune-compiler-syntax-tests.rbc bin/rune-lsp-syntax-tests.rbc \
@@ -3126,11 +2989,11 @@ CHECK_TOOLS := vm boot runedoc runeopt basis-cache all repl dap kernel \
                bin/rune-lsp-worker-analysis-tests.rbc bin/rune-lsp-analysis-worker.rbc bin/rune-lsp-jobs-tests.rbc bin/rune-lsp-semantic-tests.rbc \
                bin/rune-compiler-state-audit bin/rune-compiler-state-model.rbc bin/rune-compiler-state-duplicate.rbc bin/rune-compiler-state-tests.rbc \
                bin/rune-compiler-witness-tests.rbc bin/rune-compiler-store-tests.rbc bin/rune-migrate \
-               bin/rune-boot bin/rune.rbc bin/rune.stack.rbc bin/runedoc.rbc bin/runedoc.stack.rbc bin/runeopt.stack.rbc \
+               bin/rune-boot bin/rune.rbc bin/rune.stack.rbc bin/runedoc.rbc bin/runedoc.stack.rbc \
                build/librune.a bin/runevm-gcbits bin/runevm-cards bin/runevm-escape bin/runevm-stack-escape \
                bin/runevm-census heapsim bin/runeisa.rbc build/bench-catalog.rbc \
                build/.doctor-check bin/rune-test build/basis-examples/.done build/laws/.done \
-               $(if $(filter yes,$(NATIVE_HOST)),bin/runevm-native bin/runeopt-templates build/.doctor-native)
+               $(if $(filter yes,$(NATIVE_HOST)),native-runtime build/.doctor-native)
 check-tools: $(LOW_LEVEL_BINS) bin/runevm-jit bin/runevm-opt bin/rune-build bin/rune-build.rbc bin/rune-generate bin/rune-inventory bin/rune-measure $(CHECK_TOOLS) bin/runevm-sml build/intinf-alloc-test bin/rune-native-check bin/rune-heap-check bin/rune-laws-hosts bin/rune-doc-check bin/rune-matrix bin/rune-budget bin/rune-bench-check bin/rune-scenarios bin/rune-incremental bin/rune-functor-gen bin/rune-external bin/rune-intinf bin/rune-windows bin/rune-suite bin/rune-protocol-check bin/rune-terminal bin/rune-ffi-check build/bench-counts.rbc
 
 # The tier quick: tests/lang in its first way, the libraries, tests/doc and
@@ -3182,7 +3045,7 @@ install:
 	@if [ "$$(id -u)" -eq 0 ]; then \
 	  echo "install: running as root, installing what is in bin/ as it stands"; \
 	else \
-	  $(MAKE) --no-print-directory $(if $(HOST),vm $(HOST) boot bin/runedoc bin/runedoc.rbc $(if $(filter smlnj-legacy,$(HOST)),bin/runeopt-smlnj-legacy,bin/runeopt-$(HOST)) build/librune.a $(if $(filter yes,$(NATIVE_HOST)),native-runtime),all repl bin/rune-build bin/rune-build.rbc); \
+	  $(MAKE) --no-print-directory $(if $(HOST),vm $(HOST) boot bin/runedoc bin/runedoc.rbc $(if $(filter yes,$(NATIVE_HOST)),native-runtime),all repl bin/rune-build bin/rune-build.rbc); \
 	fi
 	RUNE_HEAP=$(RUNE_HEAP) SMLNJ=$(SMLNJ) sh scripts/install.sh $(INSTALL_FLAGS)
 
@@ -3211,7 +3074,7 @@ dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.im
 
 # The air-gap kit (docs/testing.md, The air-gap kit): the Linux x86-64 part of
 # the archive above, with the stack VM and the case program compiled for both
-# bytecodes and by runeopt, as dist/rune-big-VERSION.tar.gz. It needs only the
+# bytecodes and to a native executable, as dist/rune-big-VERSION.tar.gz. It needs only the
 # x86-64 VMs, not dist's cross-builds; AIRGAP_VM=bin/dist/runevm takes dist's
 # VM, with GMP linked in. The kit's tool (tools/airgap/kit.sml) refuses a binary
 # that needs a glibc newer than AIRGAP_GLIBC_MAX (RHEL 9's; runtime/sys/glibc_floor.h).
@@ -3229,8 +3092,8 @@ build/airgap/big.rbc: tools/airgap/big.sml $(RUNE)
 build/airgap/big-stack.rbc: tools/airgap/big.sml $(RUNE)
 	@mkdir -p build/airgap
 	$(RUNE) --target=stack tools/airgap/big.sml -o $@
-build/airgap/big-native: build/airgap/big-stack.rbc $(RUNEOPT) build/librune.a
-	$(RUNEOPT) build/airgap/big-stack.rbc -o $@
+build/airgap/big-native: tools/airgap/big.sml $(RUNE) build/librunevm.a build/native-link.txt
+	$(RUNE) --native tools/airgap/big.sml -o $@
 airgap-kit: $(AIRGAP_VM) $(AIRGAP_VMSTACK) bin/runevm bin/rune.rbc runtime/version.h build/airgap/kit.rbc build/airgap/big.rbc \
             build/airgap/big-stack.rbc build/airgap/big-native tools/airgap/run.sh tools/airgap/README.md
 	bin/runevm build/airgap/kit.rbc make --out dist --version "$(AIRGAP_VERSION)" \
@@ -3291,7 +3154,7 @@ BENCH_PROFILE ?= $(if $(filter bench bench-count bench-stats,$(MAKECMDGOALS)),no
 # timed: `rune` is Rune as shipped (bin/rune-measure benchmarks); the stack
 # VM is rune:stack
 BENCH_TIMING_CONFIGS = rune,native:mlton,native:smlnj-legacy,native:polyml
-BENCH_COUNT_CONFIGS = rune,rune:jit,rune:stack,rune:opt
+BENCH_COUNT_CONFIGS = rune,rune:jit,rune:stack,rune:native
 BENCH_CHECK_CONFIGS = rune,hosts
 BENCH_CONFIGS ?= $(if $(filter bench-count bench-stats,$(MAKECMDGOALS)),$(BENCH_COUNT_CONFIGS),$(if $(filter bench,$(MAKECMDGOALS)),$(BENCH_TIMING_CONFIGS),$(BENCH_CHECK_CONFIGS)))
 BENCH_FILTER ?=
@@ -3340,7 +3203,7 @@ build/intinf-alloc-test: tests/intinf/alloc-failure.c runtime/intinf.c build/lib
 	$(CC) $(CFLAGS) $(RT_INC) $(GMP_FLAGS) -o $@ tests/intinf/alloc-failure.c build/librune.a $(GMP_LDLIBS) $(VM_LIBS)
 
 .PHONY: test-intinf-hardening
-test-intinf-hardening: $(RUNE) $(RUNEOPT) vm bin/runevm-sml build/intinf-alloc-test bin/rune-intinf bin/rune-test
+test-intinf-hardening: $(RUNE) vm bin/runevm-sml build/intinf-alloc-test bin/rune-intinf bin/rune-test
 	INTINF_RUNE=$(abspath $(RUNE)) NATIVE_HOST=$(NATIVE_HOST) $(RUNE_TEST) --tier test-intinf-hardening
 
 
@@ -3451,7 +3314,7 @@ bin/rune-ffi-shim-check: bin/rune-ffi-shim-check.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-ffi-shim-check.rbc" "$$@"\n' > $@
 	chmod +x $@
 .PHONY: test-ffi-shims test-ffi-shims-hosts
-test-ffi-shims: $(RUNE) $(RUNEOPT) vm windows bin/rune-ffi-shim-check bin/rune-test bin/rune-windows
+test-ffi-shims: $(RUNE) vm windows bin/rune-ffi-shim-check bin/rune-test bin/rune-windows
 	$(RUNE_TEST) --tier test-ffi-shims
 test-ffi-shims-hosts: $(RUNE) vm bin/rune-ffi-shim-check bin/rune-test
 	$(RUNE_TEST) --tier test-ffi-shims-hosts
@@ -3505,7 +3368,7 @@ test-ffi-libffi: $(RUNE) vm bin/rune-ffi-check bin/rune-test
 	$(RUNE_TEST) --tier test-ffi-libffi
 
 .PHONY: test-ffi-runtime test-ffi-runtime-asan test-ffi-runtime-windows
-test-ffi-runtime: $(RUNE) $(RUNEOPT) vm bin/rune-ffi-check bin/rune-test
+test-ffi-runtime: $(RUNE) vm bin/rune-ffi-check bin/rune-test
 	$(RUNE_TEST) --tier test-ffi-runtime
 test-ffi-runtime-asan: $(RUNE) vm vm-asan bin/rune-ffi-check bin/rune-test
 	$(RUNE_TEST) --tier test-ffi-runtime-asan

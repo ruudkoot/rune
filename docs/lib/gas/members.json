@@ -1,7 +1,7 @@
 {
  "signatures": {
   "GAS": {
-   "doc": "An assembler for the subset of GNU as's x86-64 AT&amp;T syntax that runeopt\nwrites, to ELF64 relocatable objects: the test oracle of the native back\nend (docs/plans/performance/ir-and-optimization.md, M12, from E14's\nprototype). It reads labels, the instructions of `X64`, expressions of\nnumbers and symbols with `+` and `-`, and the directives `.include` `.set`\n`.text` `.data` `.bss` `.section` `.globl` `.weak` `.type` `.size`\n`.p2align` `.balign` `.incbin` `.long` `.quad` `.short` `.byte` `.ascii`\n`.asciz` `.string` `.zero`. It relaxes jumps and pads code as GNU as does,\nso the sections it writes are GNU as's byte for byte; `.file`, `.loc` and\n`.cfi_*` are read and dropped, so the object has no debug information.\n\n**See also** `X64_BUFFER`, `BINFMT_ELF`\n\n",
+   "doc": "An assembler for the subset of GNU as's x86-64 AT&amp;T syntax that runeopt\nwrote, Rune's translator of the stack bytecode before `rune --native`, to\nELF64 relocatable objects: the test oracle of the native back\nend (docs/plans/performance/ir-and-optimization.md, M12, from E14's\nprototype). It reads labels, the instructions of `X64`, expressions of\nnumbers and symbols with `+` and `-`, and the directives `.include` `.set`\n`.text` `.data` `.bss` `.section` `.globl` `.weak` `.type` `.size`\n`.p2align` `.balign` `.incbin` `.long` `.quad` `.short` `.byte` `.ascii`\n`.asciz` `.string` `.zero`. It relaxes jumps and pads code as GNU as does,\nso the sections it writes are GNU as's byte for byte; `.file`, `.loc` and\n`.cfi_*` are read and dropped, so the object has no debug information.\n\n**See also** `X64_BUFFER`, `BINFMT_ELF`\n\n",
    "page": "sig/GAS.md",
    "members": [
     {

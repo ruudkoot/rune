@@ -40,8 +40,9 @@ This is the narrowly defined exception to the former prohibition on any
 bytecode execution from a native helper. It does not permit unrestricted
 driver reentry. The register callback interpreter cannot tier up, perform
 OSR, invalidate code, rebuild a JIT program, or change executable pages.
-`runeopt` retains a stack-bytecode callback interpreter; it never reenters
-`rune_enter`. Unit loading and changes to debugger mode are rejected before
+A callback of a native program (`rune --native`) runs in that interpreter
+too, on the bytecode the image or the executable carries beside its code; it
+never enters native code. Unit loading and changes to debugger mode are rejected before
 state changes while a callback scope is active. Save, restore and fork
 already reject live foreign resources before changing state. User interrupts
 are deferred until native control returns.

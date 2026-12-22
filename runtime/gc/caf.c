@@ -13,7 +13,7 @@
    test of them on SML's).
 
    What each function's code reaches is worked out from the bytecode,
-   which every engine keeps (the JIT compiles from it, runeopt's programs
+   which every engine keeps (the JIT compiles from it, native executables
    carry it), at the first full collection that takes the tables: the
    globals its code reads (GLOBAL) and, through every function it calls by
    name or makes a closure of (the operands of kind function: CALLK,

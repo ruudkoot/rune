@@ -106,7 +106,7 @@ void heap_init(VM *vm, size_t size) {
 }
 
 /* The slow path of every allocation (the fast paths of the JIT and of
-   runeopt's code bump alloc in line, and come here where it has no room):
+   native code bump alloc in line, and come here where it has no room):
    a collection where the heap's size would be passed, as when the heap was
    one semispace of that size, or where --gc-stress or the census asks;
    then the object in the room of the last chunk, or, where the chunk is

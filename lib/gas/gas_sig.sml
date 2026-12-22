@@ -1,5 +1,6 @@
 (* An assembler for the subset of GNU as's x86-64 AT&T syntax that runeopt
-   writes, to ELF64 relocatable objects: the test oracle of the native back
+   wrote, Rune's translator of the stack bytecode before `rune --native`, to
+   ELF64 relocatable objects: the test oracle of the native back
    end (docs/plans/performance/ir-and-optimization.md, M12, from E14's
    prototype). It reads labels, the instructions of `X64`, expressions of
    numbers and symbols with `+` and `-`, and the directives `.include` `.set`

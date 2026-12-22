@@ -243,12 +243,13 @@ p.build: error: this build reaches into the library lib/thing (1 path), which ha
 
 A build file that the library names a friend may reach in either way, by
 naming files or by using a sub-build (*A library's header*, below): the
-programs the other SML systems build, `rune.build`, `runedoc.build`,
-`runeisa.build` and `runeopt.build`, list files of the compiler's library or
+programs the other SML systems build, `rune.build`, `runedoc.build` and
+`runeisa.build`, list files of the compiler's library or
 use its `internal.build` and `frontend.build`, which the other systems'
 lists keep to what each needs, and the library names them; `rune.build`
 uses `lib/native`'s `backend/backend.build` too, the native back end
-(`--native`), of which `lib/native`'s header names it the one friend.
+(`--native`), of which `lib/native`'s header names it a friend, as it does the build
+files of rhc, rprolog, rscheme and rlisp, which use it the same way.
 
 Reaching into a library with no header, which keeps the meaning it had (*A
 library with no header*, below), is a warning until the win32 work's

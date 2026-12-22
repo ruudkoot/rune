@@ -128,10 +128,14 @@ struct
         val compilerRune = env ("RUNE", "bin/rune")
         val library = directory ^ "/subject.so"
         val bytecode = directory ^ "/calls"
-        fun compile target source output = ignore(command ("compile-" ^ target ^ "-" ^ OS.Path.file source)
-          ([compilerRune,"--target=" ^ target] @ (if (source="tests/ffi/memory.sml" orelse source="tests/ffi/owner.sml") then ["--library","ffi/marshal","--library","ffi/runtime"] else []) @
+        fun compileAs label options source output = ignore(command ("compile-" ^ label ^ "-" ^ OS.Path.file source)
+          ([compilerRune] @ options @ (if (source="tests/ffi/memory.sml" orelse source="tests/ffi/owner.sml") then ["--library","ffi/marshal","--library","ffi/runtime"] else []) @
            (if source="tests/ffi/escape.sml" then ["--allow-prim"] else []) @
            (if String.isSuffix ".mid" source then ["--read-mid"] else []) @ [source,"-o",output]))
+        fun compile target = compileAs target ["--target=" ^ target]
+        (* an executable of the same (rune --native), run with collections as the VMs' runs are *)
+        fun native label source output = compileAs ("native-" ^ label) ["--native"] source output
+        fun nativeRun executable arguments = ["env","RUNEVM_OPTIONS=--gc-stress 7 --gc-verify",executable] @ arguments
         fun calls vm options output subject =
           need(String.isSubstring "PASS foreign calls:" (command (OS.Path.file vm ^ "-calls")
             (vm :: options @ [output,subject])),"foreign call fixture did not finish")
@@ -152,10 +156,8 @@ struct
           in need(String.isSubstring "saved closed state" (command "save-closed" [vm,output,library,image]),"save fixture");
              need(String.isSubstring "restored closed state" (command "restore-closed" [vm,"--restore",image]),"restore fixture") end
         fun staleImage vm output subject image =
-          (need(String.isSubstring "PASS stale foreign image: saved" (command "save-stale"
-             (if output="" then [vm,subject,image] else [vm,output,subject,image])),"stale image producer");
-           need(String.isSubstring "PASS stale foreign image: restored" (command "restore-stale"
-             (if output="" then ["env","RUNEVM_OPTIONS=--restore " ^ image,vm] else [vm,"--restore",image])),"stale image consumer"))
+          (need(String.isSubstring "PASS stale foreign image: saved" (command "save-stale" [vm,output,subject,image]),"stale image producer");
+           need(String.isSubstring "PASS stale foreign image: restored" (command "restore-stale" [vm,"--restore",image]),"stale image consumer"))
         val disabled = directory ^ "/disabled-c"
         val () = ignore(command "compile-disabled-c" (compiler "CC" @ flags @ ["-Iruntime",
           "tests/runtime/foreign_disabled.c","runtime/foreign.c","-o",disabled]))
@@ -281,25 +283,29 @@ struct
                     (bytecode ^ "registers-address.rbc") library) [["--jit=all"],["--jit=all","--jit-tier=2"]];
                   List.app(fn options=>nullPage "address-null-jit" (["bin/runevm"] @ options @ [bytecode ^ "registers-address-null.rbc"]))
                     [["--jit=all"],["--jit=all","--jit-tier=2"]];
-                  ignore(command "compile-native-address" ["bin/runeopt",bytecode ^ "stack-address.rbc","-o",bytecode ^ "-native-address"]);
-                  need(String.isSubstring "PASS raw addresses:" (command "native-address" [bytecode ^ "-native-address",library]),"native raw address fixture");
-                  ignore(command "compile-native-address-null" ["bin/runeopt",bytecode ^ "stack-address-null.rbc","-o",bytecode ^ "-native-address-null"]);
-                  nullPage "native-address-null" [bytecode ^ "-native-address-null"];
                   ignore(command "shutdown-exit-jit" ["bin/runevm","--jit=all","--jit-tier=2",bytecode ^ "registers-shutdown.rbc",shutdownLibrary]);
-                  ignore(command "compile-native-shutdown" ["bin/runeopt",bytecode ^ "stack-shutdown.rbc","-o",bytecode ^ "-native-shutdown"]);
+                  if not (exists (fromRoot "build/librunevm.a")) then ()   (* native code is for Linux on x86-64 *)
+                  else (
+                  native "address" "tests/ffi/address.mid" (bytecode ^ "-native-address");
+                  need(String.isSubstring "PASS raw addresses:" (command "native-address" (nativeRun (bytecode ^ "-native-address") [library])),"native raw address fixture");
+                  native "address-null" "tests/ffi/address-null.mid" (bytecode ^ "-native-address-null");
+                  nullPage "native-address-null" [bytecode ^ "-native-address-null"];
+                  native "shutdown" "tests/ffi/shutdown-exit.sml" (bytecode ^ "-native-shutdown");
                   ignore(command "native-shutdown" [bytecode ^ "-native-shutdown",shutdownLibrary]);
-                  ignore(command "compile-native-stale" ["bin/runeopt",bytecode ^ "stack-stale.rbc","-o",bytecode ^ "-native-stale"]);
-                  staleImage (bytecode ^ "-native-stale") "" library (bytecode ^ "-native-stale.image");
-                  ignore(command "compile-native-escape" ["bin/runeopt",bytecode ^ "stack-escape.rbc","-o",bytecode ^ "-native-escape"]);
+                  native "stale" "tests/ffi/stale-image.sml" (bytecode ^ "-native-stale");
+                  (* native code writes no image: the VM's, carried on by the executable of its program *)
+                  need(String.isSubstring "PASS stale foreign image: restored" (command "native-stale"
+                    ["env","RUNEVM_OPTIONS=--restore " ^ bytecode ^ "registers-stale.image",bytecode ^ "-native-stale"]),"native stale image consumer");
+                  native "escape" "tests/ffi/escape.sml" (bytecode ^ "-native-escape");
                   escapes "native-escape" [bytecode ^ "-native-escape",library];
-                  ignore(command "compile-native-callbacks" ["bin/runeopt",bytecode ^ "stack-callbacks.rbc","-o",bytecode ^ "-native-callbacks"]);
-                  need(String.isSubstring "PASS foreign callbacks:" (command "native-callbacks" [bytecode ^ "-native-callbacks",library]),"native callback fixture");
-                  ignore(command "compile-native-calls" ["bin/runeopt",bytecode ^ "stack.rbc","-o",bytecode ^ "-native"]);
-                  need(String.isSubstring "PASS foreign calls:" (command "native-calls" [bytecode ^ "-native",library]),"native fixture");
-                  ignore(command "compile-native-memory" ["bin/runeopt",bytecode ^ "stack-memory.rbc","-o",bytecode ^ "-native-memory"]);
-                  need(String.isSubstring "PASS native memory marshalling:" (command "native-memory" [bytecode ^ "-native-memory",library]),"native memory fixture");
-                  ignore(command "compile-native-owner" ["bin/runeopt",bytecode ^ "stack-owner.rbc","-o",bytecode ^ "-native-owner"]);
-                  need(String.isSubstring "PASS explicit native owners:" (command "native-owner" [bytecode ^ "-native-owner",library]),"native owner fixture"))
+                  native "callbacks" "tests/ffi/callbacks.sml" (bytecode ^ "-native-callbacks");
+                  need(String.isSubstring "PASS foreign callbacks:" (command "native-callbacks" (nativeRun (bytecode ^ "-native-callbacks") [library])),"native callback fixture");
+                  native "calls" "tests/ffi/calls.sml" (bytecode ^ "-native");
+                  need(String.isSubstring "PASS foreign calls:" (command "native-calls" (nativeRun (bytecode ^ "-native") [library])),"native fixture");
+                  native "memory" "tests/ffi/memory.sml" (bytecode ^ "-native-memory");
+                  need(String.isSubstring "PASS native memory marshalling:" (command "native-memory" (nativeRun (bytecode ^ "-native-memory") [library])),"native memory fixture");
+                  native "owner" "tests/ffi/owner.sml" (bytecode ^ "-native-owner");
+                  need(String.isSubstring "PASS explicit native owners:" (command "native-owner" (nativeRun (bytecode ^ "-native-owner") [library])),"native owner fixture")))
          end
     end
   fun main ["sources"] = (source (fromRoot "ffi/sdl/upstream") (json "ffi/sdl/source.json"); inventories ())

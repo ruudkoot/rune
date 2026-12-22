@@ -28,9 +28,9 @@
      compiled with the program's .cargs after the level (check-units.sh);
    - positions: every instruction's position names a line that exists
      (check-positions.sh);
-   - cross: every program, the compiler, runedoc and runeopt compiled by
-     every host's build to the same bytes; runeopt's builds printing the
-     same (check-cross.sh, check-opt-cross.sh): the host suite cross,
+   - cross: every program, the compiler and runedoc compiled by every
+     host's build to the same bytes, and native code and executables by
+     those that must build Rune (check-cross.sh): the host suite cross,
      nightly;
    - reproducible: the compiler built in units and whole, without the
      cache, through it cold and warm, by one process and with -j, and from
@@ -394,7 +394,7 @@ struct
     end
 
   (* the check of the stack code (StackCheck: the loader's checks and
-     runeopt's RbcCheck, at level 2; docs/plans/correctness/linting.md,
+     RbcCheck, at level 2; docs/plans/correctness/linting.md,
      M10) on tests/opt/rbccheck.sml with the lint, whole and linked from
      units: clean as it is, and each corruption its switch makes
      (RUNE_RBCCHECK_INJECT) refused with a message of its own *)
@@ -429,6 +429,114 @@ struct
           else if status = 0 then say ("FAIL rbccheck." ^ kind ^ ": not refused\n")
           else if String.isSubstring "lint after rbccheck" text andalso String.isSubstring why text then ()
           else say ("FAIL rbccheck." ^ kind ^ ": refused for another reason: " ^ firstNonEmpty err ^ "\n")
+    end
+
+  (* what the compiler's reader of the stack bytecode (Rbc) and its check
+     (RbcCheck) refuse of a file, each with its message, and the VM's loader
+     with the reader's where it is the loader that refuses: files written by
+     hand here, read by tests/opt/rbcread.sml, which is built of the two *)
+  fun rbcRefusals () =
+    let
+      val zero = BytecodeFixture.u32 0
+      val one = BytecodeFixture.u32 1
+      val two = BytecodeFixture.u32 2
+      val huge = BytecodeFixture.le 4 4294967295
+      (* no files, lines, inlined frames nor representations *)
+      val nodebug = String.concat (List.tabulate (7, fn _ => zero))
+      fun bytes ns = String.implode (List.map Char.chr ns)
+      fun header () = BytecodeFixture.header "runtime/stack/opcodes.def"
+      fun single code = header () ^ zero ^ zero ^ one
+                        ^ zero ^ one ^ BytecodeFixture.text "f" ^ BytecodeFixture.u32 (size code) ^ code ^ nodebug
+      fun loader (name, why, data) = (name, true, why, data)
+      fun check (name, why, data) = (name, false, why, data)
+    in
+      [loader ("empty", "not a Rune bytecode file", ""),
+       loader ("version1", "unsupported bytecode version", "RUNE" ^ one),
+       loader ("string", "bad string constant", header () ^ one ^ bytes [3, 240, 255, 255, 255]),
+       loader ("name", "bad function name", header () ^ zero ^ zero ^ one ^ zero ^ one ^ huge),
+       loader ("code", "truncated code", header () ^ zero ^ zero ^ one ^ zero ^ one ^ zero ^ huge),
+       loader ("opcode", "invalid opcode 200 at 0", header () ^ zero ^ zero ^ one ^ zero ^ one ^ zero ^ one ^ bytes [200] ^ nodebug),
+       loader ("local", "bad operand for LOCAL at 0", header () ^ zero ^ zero ^ one ^ zero ^ one ^ zero ^ BytecodeFixture.u32 5
+              ^ bytes [5] ^ one ^ nodebug),
+       loader ("linepc", "line table out of range", header () ^ zero ^ zero ^ one ^ zero ^ one ^ zero ^ one ^ bytes [0]
+              ^ one ^ BytecodeFixture.text "a" ^ one ^ BytecodeFixture.u32 5 ^ bytes [9, 0, 2, 2, 0]),
+       check ("runs-off", "the code runs off the end of f", single (bytes [8])),
+       check ("underflow", "the stack underflows at 0 in f", single (bytes [11, 21])),
+       check ("join", "the stack or the handlers differ on the paths into 11", single (bytes [4] ^ one ^ bytes [23]
+              ^ BytecodeFixture.u32 11 ^ bytes [3, 3, 21])),
+       check ("handler-ret", "a handler of the function is still installed at 6 in f", single (bytes [25]
+              ^ BytecodeFixture.u32 7 ^ bytes [3, 21, 21])),
+       check ("pophandler", "POPHANDLER without a handler of the function at 0 in f", single (bytes [26, 3, 21])),
+       check ("arity", "ARITY not after a CLOSURE (at 1)", single (bytes [3, 45] ^ BytecodeFixture.le 4 2 ^ bytes [21])),
+       check ("immediate", "an operand at 0 is out of range", single (bytes [2] ^ BytecodeFixture.le 4 1073741824 ^ bytes [21])),
+       check ("leave", "a jump leaves its function at 0 in f", header () ^ zero ^ zero ^ two ^ zero ^ one ^ BytecodeFixture.text "f"
+              ^ BytecodeFixture.u32 5 ^ one ^ BytecodeFixture.text "g" ^ BytecodeFixture.u32 7
+              ^ bytes [22] ^ BytecodeFixture.u32 5 ^ bytes [3, 21] ^ nodebug),
+       check ("empty-function", "function f has no code", header () ^ zero ^ zero ^ two ^ zero ^ one ^ BytecodeFixture.text "f"
+              ^ zero ^ one ^ BytecodeFixture.text "g" ^ two ^ bytes [3, 21] ^ nodebug)]
+    end
+  fun rbcRefusalsAll () =
+    let
+      val out = run ^ "/rbc-refusals"
+      val () = (rmTree out; mkdirs out)
+      fun f x = out ^ "/" ^ x
+      val sources = ["build/config.sml", "lib/compiler/util/scon.sml", "lib/compiler/util/stamp_table.sml", "lib/compiler/state_sig.sml",
+                     "lib/compiler/state.sml", "src/isa/isa.sml", "src/isa/stack.sml", "src/isa/prims.sml",
+                     "lib/compiler/backend/opcodes.sml", "lib/compiler/backend/prims.sml", "src/isa/rbc.sml", "src/isa/rbccheck.sml",
+                     "tests/opt/rbcread.sml"]
+      fun go (way, cmd) = exec {cmd = cmd, dir = NONE, stdin = "", stdout = f (way ^ ".out"), stderr = f (way ^ ".err"), timeout = 60}
+      fun one (name, isLoaders, why, data) =
+        let
+          val file = f (name ^ ".rbc")
+          val () = write (file, data)
+          val status = go (name ^ ".read", ["bin/runevm", f "rbcread.rbc", file])
+        in
+          if status = 1 andalso String.isPrefix why (read (f (name ^ ".read.out"))) then ()
+          else say ("FAIL rbc-refusals " ^ name ^ ": the reader exits " ^ Int.toString status ^ ": " ^ firstNonEmpty (f (name ^ ".read.out")) ^ "\n");
+          if not isLoaders then ()
+          else if go (name ^ ".vm", ["bin/runevm-stack", file]) <> 0
+                  andalso String.isSubstring why (read (f (name ^ ".vm.err"))) then ()
+          else say ("FAIL rbc-refusals " ^ name ^ ": runevm-stack says otherwise: " ^ firstNonEmpty (f (name ^ ".vm.err")) ^ "\n")
+        end
+    in
+      if go ("compile", ["bin/rune", "--library", "collections"] @ sources @ ["-o", f "rbcread.rbc"]) <> 0
+      then say ("FAIL rbc-refusals: tests/opt/rbcread.sml does not compile: " ^ firstNonEmpty (f "compile.err") ^ "\n")
+      else
+        (List.app one (rbcRefusals ());
+         (* and one it accepts, which runs every instruction *)
+         write (f "every-opcode.rbc", BytecodeFixture.assemble {opdefs = "runtime/stack/opcodes.def", primdefs = "runtime/prims.def",
+                                                                listing = "tests/opt/every-opcode.rasm"});
+         if go ("every-opcode", ["bin/runevm", f "rbcread.rbc", f "every-opcode.rbc"]) = 0 then ()
+         else say ("FAIL rbc-refusals every-opcode: refused: " ^ firstNonEmpty (f "every-opcode.out") ^ "\n"))
+    end
+
+  (* every instruction of the stack bytecode, HALT and JUMPIF among them,
+     which the compiler never writes: tests/opt/every-opcode.rasm, which
+     must name each, assembled and run by runevm-stack, prints what
+     every-opcode.expected says *)
+  fun stackEveryOpcode () =
+    let
+      val out = run ^ "/stack-every-opcode"
+      val () = mkdirs out
+      fun f x = out ^ "/" ^ x
+      val listing = "tests/opt/every-opcode.rasm"
+      val used = List.mapPartial (fn line => case String.tokens Char.isSpace (BytecodeFixture.withoutComment line) of
+                                               op' :: _ => SOME op' | [] => NONE) (lines (read listing))
+      val missing = List.filter (fn op' => not (List.exists (fn name => name = op') used))
+                      (List.map hd (BytecodeFixture.definitions "runtime/stack/opcodes.def"))
+      val () = write (f "every-opcode.rbc", BytecodeFixture.assemble {opdefs = "runtime/stack/opcodes.def",
+                                                                      primdefs = "runtime/prims.def", listing = listing})
+      fun run' (way, flags) =
+        let val status = exec {cmd = ["bin/runevm-stack"] @ flags @ [f "every-opcode.rbc"], dir = NONE, stdin = "",
+                               stdout = f (way ^ ".out"), stderr = f (way ^ ".err"), timeout = 60}
+        in
+          if status = 0 andalso same ("tests/opt/every-opcode.expected", f (way ^ ".out")) then ()
+          else say ("FAIL stack-every-opcode " ^ way ^ ": exits " ^ Int.toString status ^ ": "
+                    ^ difference ("tests/opt/every-opcode.expected", f (way ^ ".out")) ^ " " ^ firstLine (f (way ^ ".err")) ^ "\n")
+        end
+    in
+      if null missing then () else say ("FAIL stack-every-opcode: the listing does not name " ^ String.concatWith " " missing ^ "\n");
+      List.app run' [("plain", []), ("checked", ["--checked"]), ("stress", ["--nursery", "0", "--gc-stress", "1"])]
     end
 
   (* ---- jit *)
@@ -521,7 +629,9 @@ struct
      register bytecode alone prints on runevm, exits as it does, and errs
      as it does, traces included: a native frame's pc is one of the
      bytecode's at the same position (lib/native/backend/emit.sml); a
-     program with an .expected prints that. tests/aot has the paths E13
+     program with an .expected prints that. It allocates what the bytecode
+     does too, the same bytes and objects (--count, whose instructions
+     native code does not count). tests/aot has the paths E13
      found wanting and those the milestone asks for: a million tail calls
      through the general path of a call in constant stack (tail.vmargs), an
      interrupt raised at a poll of native code, handlers past the array's
@@ -540,6 +650,16 @@ struct
       val dir = run ^ "/aot/" ^ n0
       val () = scratch dir
       fun f x = dir ^ "/" ^ x
+      (* standard error with --count's line less its instructions, which has
+         what the program allocated; of a program whose interrupt native
+         code raises at an allocation's limit, so before the object that
+         the bytecode makes before its next poll, no more than that there
+         is a line *)
+      fun allocated file =
+        List.map (fn l => if not (String.isPrefix "runevm: count: " l) then l
+                          else if n0 = "interrupt" then ""
+                          else Substring.string (#2 (Substring.position " instructions" (Substring.full l))))
+                 (lines (read (f file)))
       fun level (k, flags) =
         let
           val n = if k = "O1" then n0 else n0 ^ "@" ^ k
@@ -554,8 +674,8 @@ struct
               fun go (way, opts) =
                 exec {cmd = ["bin/runevm"] @ opts @ sib (b, ".vmargs") @ ["prog.rbc"] @ sib (b, ".args"), dir = SOME dir,
                       stdin = stdinOf b, stdout = f ("stdout." ^ way), stderr = f ("stderr." ^ way), timeout = 600}
-              val vm = go ("vm", [])
-              val nat = go ("native", ["--native"])
+              val vm = go ("vm", ["--count"])
+              val nat = go ("native", ["--native", "--count"])
             in
               if nat = 126 orelse nat = 127 then say ("FAIL aot." ^ n ^ ": runevm --native did not run\n")
               else if exists (b ^ ".expected") andalso read (b ^ ".expected") <> read (f "stdout.native") then
@@ -565,8 +685,8 @@ struct
               else if vm <> nat then
                 say ("FAIL aot." ^ n ^ ": exits " ^ Int.toString nat ^ ", not " ^ Int.toString vm ^ ": "
                      ^ firstNonEmpty (f "stderr.native") ^ "\n")
-              else if not (same (f "stderr.vm", f "stderr.native")) then
-                say ("FAIL aot." ^ n ^ ": standard error differs: " ^ difference (f "stderr.vm", f "stderr.native") ^ "\n")
+              else if allocated "stderr.vm" <> allocated "stderr.native" then
+                say ("FAIL aot." ^ n ^ ": standard error, or what is allocated, differs: " ^ difference (f "stderr.vm", f "stderr.native") ^ "\n")
               else ()
             end
         end
@@ -639,8 +759,7 @@ struct
         end
     end
 
-  (* images and an executable (runeopt's test of them, NativeChecks.images,
-     as far as native code of the register VM goes): one the VM wrote is
+  (* images and an executable: one the VM wrote is
      carried on by the executable of its program, in native code where the
      program's allows it, and by that of another program, which has no code
      for it, as the VM carries it on; one of its own run is refused, EBUSY
@@ -1243,7 +1362,7 @@ struct
      build or no check, or are of another category: what is wrong with the
      file, which fails `expectations/cross-deviations` *)
   fun crossCheckNames () =
-    ["rune", "rune-stack", "rune-units", "runedoc", "runedoc-stack", "runeopt", "runeopt-stack", "basis-all",
+    ["rune", "rune-stack", "rune-units", "runedoc", "runedoc-stack", "basis-all",
      "virtual-table-list", "virtual-table-tree", "virtual-table-dynamic", "virtual-table-plugin", "virtual-libraries"]
     @ List.map name (glob ("tests/lang", ".sml") @ ExampleProjects.programs ())
     @ List.map (fn t => "basis-" ^ t) (List.filter (fn t => t <> "harness" andalso t <> "finish") (List.map basename (glob ("tests/basis", ".sml"))))
@@ -1262,10 +1381,8 @@ struct
     case x of
       "rune" => crossCheck ("rune", [], toolSrcs "rune", false)
     | "runedoc" => crossCheck ("runedoc", [], toolSrcs "runedoc", false)
-    | "runeopt" => crossCheck ("runeopt", [], toolSrcs "runeopt", false)
     | "rune-stack" => crossCheck ("rune-stack", ["--target=stack"], toolSrcs "rune", false)
     | "runedoc-stack" => crossCheck ("runedoc-stack", ["--target=stack"], toolSrcs "runedoc", false)
-    | "runeopt-stack" => crossCheck ("runeopt-stack", ["--target=stack"], toolSrcs "runeopt", false)
     | "basis-all" => crossCheck ("basis-all", [], ["--basis", "all", "examples/hello.sml"], false)
     (* a virtual functor's program and a dynamic one's, built in units, and
        the module the second loads: each keeps its units' identities and the
@@ -1387,65 +1504,35 @@ struct
           end
         else crossCheck (name x, [], sourceArguments x, false)
 
-  (* runeopt's builds print and translate the same *)
-  fun optCross () =
+  (* the native code and the executables of rune --native are the same
+     bytes from the builds that must build Rune (MLton's and Poly/ML's;
+     docs/building.md) as from bin/rune: programs, tests/aot's among them,
+     and the compiler *)
+  val nativeBuilds = ["mlton", "polyml"]
+  fun nativeCross () =
     let
-      val out = run ^ "/opt-cross"
-      val () = mkdirs out
+      val out = run ^ "/native-cross"
+      val () = (rmTree out; mkdirs out)
       fun f (n, c, ext) = out ^ "/" ^ n ^ "." ^ c ^ ext
-      fun runAll (n, args) =
-        (List.app (fn c => append (f (n, c, ".err"),
-                                   "exit status " ^ Int.toString (exec {cmd = ["bin/runeopt-" ^ c] @ args, dir = NONE, stdin = "",
-                                                                         stdout = f (n, c, ".out"), stderr = f (n, c, ".err"),
-                                                                         timeout = 0}) ^ "\n"))
-                  (builds "runeopt");
-         List.app (fn c => if same (f (n, "mlton", ".out"), f (n, c, ".out")) andalso same (f (n, "mlton", ".err"), f (n, c, ".err"))
-                           then ()
-                           else say ("FAIL opt-cross " ^ n ^ ": runeopt-" ^ c ^ " differs from runeopt-mlton\n"))
-                  (builds "runeopt"))
-      val () = runAll ("facts", ["--facts", "bin/rune.stack.rbc", "bin/runedoc.stack.rbc"])
-      val () = runAll ("disasm-rune", ["--disasm", "bin/rune.stack.rbc"])
-      val () = write (out ^ "/bad.rbc", BytecodeFixture.header "runtime/stack/opcodes.def"
-                         ^ BytecodeFixture.u32 1 ^ String.implode (List.map Char.chr [3, 240, 255, 255, 255]))
-      val () = runAll ("refused", ["--check", out ^ "/bad.rbc"])
-      val () = write (out ^ "/every-opcode.rbc", BytecodeFixture.assemble
-                     {opdefs = "runtime/stack/opcodes.def", primdefs = "runtime/prims.def", listing = "tests/opt/every-opcode.rasm"})
-      fun translate (n, prog) =
-        (List.app (fn c => if exec {cmd = ["bin/runeopt-" ^ c, "-S", prog, "-o", f (n, c, ".s")], dir = NONE, stdin = "",
-                                    stdout = f (n, c, ".log"), stderr = f (n, c, ".log"), timeout = 0} <> 0
-                           then say ("FAIL opt-cross " ^ n ^ ": runeopt-" ^ c ^ " failed: " ^ firstLine (f (n, c, ".log")) ^ "\n")
-                           else ())
-                  (builds "runeopt");
-         List.app (fn c => if same (f (n, "mlton", ".s"), f (n, c, ".s")) then ()
-                           else say ("FAIL opt-cross " ^ n ^ ": runeopt-" ^ c ^ " translates differently\n"))
-                  (builds "runeopt"))
-      val () = translate ("runeopt", "bin/runeopt.stack.rbc")
-      val () = translate ("every-opcode", out ^ "/every-opcode.rbc")
-      (* an image, in a directory of its own, carried on by every build *)
-      val dir = out ^ "/image"
-      val () = scratch dir
+      fun make (n, args, c, ext) =
+        exec {cmd = [if c = "rune" then "bin/rune" else "bin/rune-" ^ c, "--native"] @ args @ ["-o", f (n, c, ext)], dir = NONE,
+              stdin = "", stdout = f (n, c, ".log"), stderr = f (n, c, ".log"), timeout = 0} = 0
+      fun one (n, args) =
+        if not (make (n, args, "rune", ".rbc") andalso make (n, args, "rune", ".exe"))
+        then say ("FAIL native-cross " ^ n ^ ": bin/rune failed: " ^ firstLine (f (n, "rune", ".log")) ^ "\n")
+        else
+          List.app (fn c =>
+            if not (make (n, args, c, ".rbc") andalso make (n, args, c, ".exe"))
+            then say ("FAIL native-cross " ^ n ^ ": bin/rune-" ^ c ^ " failed: " ^ firstLine (f (n, c, ".log")) ^ "\n")
+            else
+              List.app (fn (what, ext) =>
+                          if same (f (n, "rune", ext), f (n, c, ext)) then ()
+                          else say ("FAIL native-cross " ^ n ^ ": bin/rune-" ^ c ^ " makes another " ^ what ^ "\n"))
+                       [("bytecode", ".rbc"), ("image", ".nat"), ("executable", ".exe")]) nativeBuilds
     in
-      if exec {cmd = ["bin/rune", "--target=stack", "tests/lang/rt.save_first.sml", "-o", out ^ "/first.rbc"], dir = NONE,
-               stdin = "", stdout = "", stderr = "", timeout = 0} <> 0
-         orelse exec {cmd = ["bin/runevm-stack", out ^ "/first.rbc"], dir = SOME dir, stdin = "", stdout = "", stderr = "",
-                      timeout = 0} <> 0
-      then say "FAIL opt-cross image: no image of tests/lang/rt.save_first\n"
-      else
-        let
-          val img = dir ^ "/tests/out/rt.save_first.img"
-          fun one c =
-            if exec {cmd = ["bin/runeopt-" ^ c, "--from-image", img, "-S", "-o", out ^ "/image.s"], dir = NONE, stdin = "",
-                     stdout = f ("image", c, ".err"), stderr = f ("image", c, ".err"), timeout = 0} <> 0
-            then say ("FAIL opt-cross image: runeopt-" ^ c ^ " failed: " ^ firstLine (f ("image", c, ".err")) ^ "\n")
-            else (OS.FileSys.rename {old = out ^ "/image.s", new = f ("image", c, ".s")};
-                  (OS.FileSys.rename {old = out ^ "/image.rbc", new = f ("image", c, ".rbc")} handle OS.SysErr _ => ()))
-        in
-          List.app one (builds "runeopt");
-          List.app (fn c => if same (f ("image", "mlton", ".s"), f ("image", c, ".s")) andalso same (f ("image", "mlton", ".rbc"), f ("image", c, ".rbc"))
-                            then ()
-                            else say ("FAIL opt-cross image: runeopt-" ^ c ^ " carries the image on differently\n"))
-                   (builds "runeopt")
-        end
+      List.app (fn src => one (basename src, [src]))
+               (["examples/hello.sml", "examples/nqueens.sml", "tests/opt/prims.sml"] @ aotSrcs);
+      one ("compiler", ["--build", "rune.build", "--whole", "--no-cache"])
     end
 
   (* ---- reproducible: the compiler's builds, the same bytes *)
@@ -1752,7 +1839,9 @@ struct
     | ["cross-deviation-checks"] => SOME crossDeviationChecks
     | ["cross-deviations"] => SOME crossDeviations
     | ["example-project-inventory"] => SOME ExampleProjects.audit
-    | ["opt-cross"] => SOME optCross
+    | ["native-cross"] => SOME nativeCross
+    | ["rbc-refusals"] => SOME rbcRefusalsAll
+    | ["stack-every-opcode"] => SOME stackEveryOpcode
     | ["repro-copy"] => SOME reproCopy
     | ["repro-counts"] => SOME reproCounts
     | ["compiler-stress", "--seed", seed, "--runs", runs] => SOME (fn () => compilerStress (seed, runs))
@@ -1771,10 +1860,10 @@ struct
       val code =
         case args of
           ["cross-one", _] => List.map (fn h => "bin/rune-" ^ h) hostBuilds
-        | ["opt-cross"] => List.map (fn h => "bin/runeopt-" ^ h) hostBuilds
-                           @ ["bin/rune.stack.rbc", "bin/runedoc.stack.rbc", "bin/runeopt.stack.rbc"] @ stack
+        | ["native-cross"] => List.map (fn h => "bin/rune-" ^ h) nativeBuilds @ ["build/librunevm.a", "build/native-link.txt"]
+        | ["rbc-refusals"] => ["bin/runevm-stack"]
+        | ["stack-every-opcode"] => ["bin/runevm-stack"]
         | ["thunks-one", _] => ["bin/runevm-gcbits", "bin/runevm-census"] @ stack
-                               @ (if Lang.native then ["bin/runevm-native"] else [])
         | ["exe-bootstrap"] => ["bin/rune.rbc", "build/librunevm.a", "build/native-link.txt"]
         | c :: _ => if starts ["exe"] c then ["build/librunevm.a", "build/native-link.txt"]
                     else if starts ["positions", "register", "jit", "rbccheck", "regverify", "units", "call-index"] c then stack
@@ -1883,7 +1972,7 @@ struct
        tagged ["test-register-jit", "component:runtime/jit"]
          (jitTreeOf ("bin/runevm", "jit", SOME ["all", "baseline", "opt"])),
        (* native code made ahead of time: tests/aot at every level, tests/perf at the default one (the oracle levels
-          runs it natively at the others), tests/lang in the campaign *)
+          runs it natively at the others), tests/lang in the campaign (the way native of tests/lang runs it in the milestone) *)
        tagged ["test-register", "test-register-native", "component:runtime/register", "component:runtime/jit", "component:compiler"]
          (let
             (* in the time zone the language's tests are run in (Lang.tz), for those whose .expected reads it *)
@@ -1891,14 +1980,15 @@ struct
               List.map (fn src => jobIn (Lang.tz, name src, ["aot-one"] @ levels @ [src], [], 1, 600, 3600)) srcs
           in
             Test.describe "aot"
-              (List.map (Test.tag "check") (aot (aotSrcs, name, ["--levels"]) @ aot (glob ("tests/perf", ".sml"), name, []))
+              (List.map (Test.tag "check")
+                 (aot (aotSrcs, name, ["--levels"]) @ aot (glob ("tests/perf", ".sml"), name, []))
                @ List.map (Test.tag "campaign-only" o Test.tag "nightly")
                           (aot (List.filter nativeRuns (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src, [])))
           end),
        (* native executables (M15): for Linux on x86-64, tests/aot (mixed with tier 2 too), tests/perf, the
-          examples runeopt's tests run and the primitives' program; the executable alone, made with no toolchain
-          on the path, given images and units; and in the campaign tests/lang and the compiler as one compiling
-          itself *)
+          examples and the primitives' program; the executable alone, made with no toolchain
+          on the path, given images and units, and the compiler as one compiling itself; and in the campaign
+          tests/lang *)
        tagged ["test-register", "test-register-native", "component:runtime/register", "component:runtime/jit", "component:compiler"]
          (Test.requires ["native-host"]
            (let
@@ -1914,14 +2004,17 @@ struct
                            fn src => "example." ^ basename src)
                     @ [Test.requires ["readelf", "llvm-readobj"] (job ("@alone", ["exe-alone"], [], 1, 1000, 600)),
                        job ("@toolless", ["exe-toolless"], [], 1, 1000, 600), job ("@images", ["exe-images"], [], 1, 1000, 600),
-                       job ("@load", ["exe-load"], [], 1, 1000, 600), job ("@runtime", ["exe-runtime"], [], 1, 1000, 600)])
+                       job ("@load", ["exe-load"], [], 1, 1000, 600), job ("@runtime", ["exe-runtime"], [], 1, 1000, 600),
+                       job ("@bootstrap", ["exe-bootstrap"], [], 1, 3000, 3600)])
                  @ List.map (Test.tag "campaign-only" o Test.tag "nightly")
-                            (exe (List.filter nativeRuns (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src)
-                             @ [job ("@bootstrap", ["exe-bootstrap"], [], 1, 3000, 3600)]))
+                            (exe (List.filter nativeRuns (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src)))
             end)),
-       tagged ["check", "test-opt", "component:opt-native", "component:compiler"]
+       (* the stack bytecode's own checks: the compiler's of the code it makes, and the VM's of every instruction *)
+       tagged ["check", "component:runtime/stack", "component:compiler"]
          (Test.describe "stack"
-            (List.map (fn k => job ("@rbccheck-" ^ k, ["rbccheck-one", k], [], 1, 500, 600))
+            ([job ("@rbc-refusals", ["rbc-refusals"], [], 1, 500, 600),
+              job ("@every-opcode", ["stack-every-opcode"], [], 1, 500, 600)]
+             @ List.map (fn k => job ("@rbccheck-" ^ k, ["rbccheck-one", k], [], 1, 500, 600))
                       (["clean", "clean-units"] @ List.map #1 rbccheckKinds))),
        tagged ["check-units", "component:compiler"]
          (Test.describe ""
@@ -1945,12 +2038,12 @@ struct
          (Test.describe "cross"
             (job ("@examples", ["example-project-inventory"], [], 1, 100, 60) ::
              List.map (fn x => job (x, ["cross-one", x], [], 1, 1500, 3600))
-                      ["rune", "rune-stack", "rune-units", "runedoc", "runedoc-stack", "runeopt", "runeopt-stack", "basis-all",
+                      ["rune", "rune-stack", "rune-units", "runedoc", "runedoc-stack", "basis-all",
                        "virtual-table", "virtual-libraries"]
              @ List.map (fn x => job (if String.isPrefix "basis:" x then "basis-" ^ String.extract (x, 6, NONE) else name x,
                                        ["cross-one", x], [], 1, 1000, 3600))
                         crossSrcs
-             @ [job ("@opt", ["opt-cross"], [], 1, 2000, 3600)]))),
+             @ (if Lang.native then [job ("@native", ["native-cross"], [], 1, 2000, 3600)] else [])))),
        tagged ["check", "quick", "component:hosts"]
          (Test.describe "runner" [job ("cross-deviations", ["cross-deviation-checks"], [], 1, 256, 120)]),
        tagged ["check", "component:hosts", "component:lang"]

@@ -213,5 +213,5 @@ carry over.
   allocation time, not the program's reads.
 * Liveness between a trace's samples (H1 `band`, H5 collects at samples).
 * The cost of a barrier inside compiled code (H6's are C, inlined by gcc,
-  not the JIT's or runeopt's code), and incremental marking itself (SATB's
+  not the JIT's or native code's), and incremental marking itself (SATB's
   buffers are filled and dropped, never marked from).

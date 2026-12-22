@@ -38,12 +38,11 @@ lives next to it as `bin/rune-mlton.bin`, `bin/rune-polyml.bin`,
 baked into `bin/rune.rbc`, so it does not depend on where the checkout is.
 
 The compiler makes the register bytecode of `bin/runevm` unless told
-`--target=stack`, the stack bytecode of `bin/runevm-stack`. `bin/rune.rbc`,
-`runedoc.rbc` and `runeopt.rbc` are register bytecode, which their wrappers
-(`bin/rune-boot`, `runedoc-boot`, `runeopt-boot`) run on `runevm`. The
-same programs in stack bytecode, `bin/rune.stack.rbc`, `runedoc.stack.rbc`
-and `runeopt.stack.rbc`, are for what needs it: the budgets of `runevm-stack`,
-and what `runeopt` translates. The suites that run `runevm-stack` compile with
+`--target=stack`, the stack bytecode of `bin/runevm-stack`. `bin/rune.rbc`
+and `runedoc.rbc` are register bytecode, which their wrappers
+(`bin/rune-boot`, `runedoc-boot`) run on `runevm`. The
+same programs in stack bytecode, `bin/rune.stack.rbc` and
+`runedoc.stack.rbc`, are for the budgets of `runevm-stack`. The suites that run `runevm-stack` compile with
 `bin/rune-stack`, the compiler under test (`RUNE=`, `bin/rune` by default)
 with `--target=stack`; that wrapper is written whenever make reads its
 Makefile, and is where the scripts of `tests/` look when they are run by
@@ -235,18 +234,17 @@ name the tools to check.
 | Command | Result |
 |---|---|
 | `make hosts` | install the Rune 0.3 release under `${RUNE_HOSTS:-~/.local/rune-hosts}` (`make` does too, where it is missing); `make hosts HOSTS=all` adds MLton 20241230, SML/NJ 110.99.9 (64- and 32-bit), SML/NJ 2026.2, Poly/ML 5.9.2 and MLKit 4.7.25, which only the hosts' suites need, and `HOSTS=mlton` (or several names) installs some |
-| `make` | `bin/rune` (the self-hosted compiler), `bin/runevm`, `bin/runevm-stack`, `bin/runedoc` and `bin/runeopt` |
+| `make` | `bin/rune` (the self-hosted compiler), `bin/runevm`, `bin/runevm-stack` and `bin/runedoc` |
 | `make mlton` / `make smlnj-legacy` / `make smlnj32` / `make smlnj-dev` / `make polyml` / `make mlkit` | `bin/rune-mlton`, `bin/rune-smlnj-legacy`, `bin/rune-smlnj32`, `bin/rune-smlnj-dev`, `bin/rune-polyml`, `bin/rune-mlkit`; none of them is `bin/rune` |
-| `make host-builds` | all six host builds, of the compiler and of `runeopt` (`make check-hosts` makes what its tests need itself) |
+| `make host-builds` | all six host builds of the compiler (`make check-hosts` makes what its tests need itself) |
 | `make runedoc` | `bin/runedoc`, the documentation generator ([docs/plans/docgen.md](plans/docgen.md)) compiled by `bin/rune` (Rune-only): `bin/runedoc.rbc` and the wrapper `bin/runedoc-boot` (`bin/runedoc.stack.rbc` is the stack-bytecode build) |
 | `make rhc` | `bin/rhc`, the Haskell compiler of the haskell98 roadmap ([docs/plans/language/haskell98.md](plans/language/haskell98.md)) and the haskell2010 roadmap, of Haskell 2010 by default and of Haskell 98 by `--language=haskell98` ([rhc.md](rhc.md), *A module's language*), compiled by `bin/rune` from `rhc.build` with its own identity (*The compiler's identity*, below): `bin/rhc.rbc` and its wrapper. Rune alone builds it (D42). The runner makes it for the tests that need it. `make test-rhc` runs its tests (`tests/hs/core`; [testing.md](testing.md), *rhc's Core*), which the level campaign runs (the tag `check`, most of them in `make check`, and `nightly`) |
-| `make runeopt` | `bin/runeopt`, the native code generator ([docs/native.md](native.md)) compiled by `bin/rune`: `bin/runeopt.rbc` and the wrapper `bin/runeopt-boot`. `make runeopt-host-builds` makes `bin/runeopt-mlton`, `-smlnj-legacy`, `-smlnj32`, `-smlnj-dev`, `-polyml` and `-mlkit`. `runeopt prog.rbc -o prog` makes an executable of a program compiled with `--target=stack`; `bin/rune-measure opt prog.sml` does both steps |
 | `make vm` | `bin/runevm-stack`, and `bin/runevm`, `runtime/register`'s loop for the register bytecode |
 | `make vm-asan` | `bin/runevm-stack-asan` and `bin/runevm-asan` with AddressSanitizer/UBSan; `make test-register-asan` runs `tests/lang` on the latter |
 | `make test-register-jit` | `runtime/register` with every function compiled (`--jit=all`): `tests/lang` (at tier 2 too, and returning by `ret`, `--jit-returns=call`: [plans/native-frames.md](plans/native-frames.md), M7) and the Basis Library suite (`rune:jit`), every program of `tests/lang` and `tests/perf`, `tests/opt/prims.sml` and the compiler compiling itself printing and counting the same interpreted, compiled, with every other function compiled (`--jit-only=odd`, so that calls, returns and raises cross between the tiers both ways) and under `--jit-stress` (tiered up at the lowest thresholds and invalidated every fifth call) and every instruction occurring in them (the oracle `jit` of `tests/runner/oracles.sml`), `runevm --jit-check`, and a recursion 200,000 deep under a machine stack of 1 MB, which holds the driver to never nesting ([plans/jit.md](plans/jit.md), M3-M5); and the kernels of `tests/thunks`, SML programs over the primitives of suspensions in Haskell's reading ([ir.md](ir.md), *Suspensions*), compiled to both bytecodes at each level and run on every engine, tier and collector, as native code, on the census VM and through an image, which must print their `.expected` and count the same (`tests/runner/thunks.sml`); of the tag `check` (the level campaign), a part of it in `make check`. `make RUNE_JIT=0` builds `runtime/register` without the JIT. `RUNEVM_JIT=MODE` in the environment is the mode where no `--jit=` is given |
-| `make plans` | print the committed plans again (`rune.plan`, `runeopt.plan`, `runeisa.plan`, `runeffi.plan`, and the Rune-only plans `runedoc.plan`, `rhc.plan`, `rprolog.plan`, which no host reads) with the compiler there is, after an edit of a build file they were made from (*How a host gets its list*, below) |
+| `make plans` | print the committed plans again (`rune.plan`, `runeisa.plan`, `runeffi.plan`, and the Rune-only plans `runedoc.plan`, `rhc.plan`, `rprolog.plan`, which no host reads) with the compiler there is, after an edit of a build file they were made from (*How a host gets its list*, below) |
 | `make boot` | `bin/rune.rbc` (the compiler compiled by the stage-0 image on `runevm`), the `bin/rune-boot` wrapper that runs it on `runevm`, and `bin/rune` → `rune-boot`; `bin/rune.stack.rbc` is the same compiler in the stack bytecode |
-| `make test` | the programs of `tests/lang` and `tests/errors` compiled by `bin/rune-stack` (`bin/rune --target=stack`, written by every `make`, for `RUNE=` if you give one) and run on `bin/runevm-stack`, on the runner (`bin/rune-test run --tier test`; `tests/runner/lang.sml`), and `make test-steps`: the compiler's own tests, the runtime's limits and collector log, `bin/rune-windows vm` (bytecode files and options the VM must refuse with a message) and the C test of the heap. `make test-heap`, `test-gc`, `test-all`, `test-native`, `test-register` and `test-register-jit` run `tests/lang` in their ways the same way, each by its tag, and the rest of what they run as `make TARGET-steps` |
+| `make test` | the programs of `tests/lang` and `tests/errors` compiled by `bin/rune-stack` (`bin/rune --target=stack`, written by every `make`, for `RUNE=` if you give one) and run on `bin/runevm-stack`, on the runner (`bin/rune-test run --tier test`; `tests/runner/lang.sml`), and `make test-steps`: the compiler's own tests, the runtime's limits and collector log, `bin/rune-windows vm` (bytecode files and options the VM must refuse with a message) and the C test of the heap. `make test-heap`, `test-gc`, `test-all`, `test-register`, `test-register-jit` and `test-register-native` run `tests/lang` in their ways the same way, each by its tag, and the rest of what they run as `make TARGET-steps` |
 | `make test-all` | run the suite with `bin/rune` and with each of the six host builds, which need the hosts (`make hosts HOSTS=all`): the host builds' tests (`compile/HOST/*`, `lang/host-HOST/*`) are of the hosts' suites (`make check-hosts`), never part of `make check` |
 | `make isa` | write the tables of the instruction sets and the primitives again from their descriptions in `src/isa`, with `runeisa` built by the self-hosted compiler (`bin/runeisa.rbc` on `bin/runevm-stack`): `runtime/stack/opcodes.def`, `runtime/prims.def`, `runtime/isa.h`, `runtime/stack/opcodes.h`, `runtime/prims_table.h`, `lib/compiler/backend/opcodes.sml`, `lib/compiler/backend/prims.sml`, and the register bytecode's `runtime/register/regs.def`, `regops.h`, `reg_cases.h`, `reg_labels.h`, `jit_emit.h`, `jit_cases.h` and `lib/compiler/backend/regcodes.sml`; they are committed |
 | `make check-isa` | fail when one of those files is not what `src/isa` gives, with `runeisa` built by the self-hosted compiler and by MLton, or when a check of the descriptions does not refuse a description made wrong (`runeisa --test`, `src/isa/isatest.sml`): the runner's tests `isa/rune`, part of `make check`, and `isa/mlton`, of MLton's suite (`host:mlton`, `make check-hosts`), which `make check-isa` runs both of (an alias for one release, `bin/rune-test run --tier check-isa`; `isa/mlton` needs `make hosts HOSTS=mlton`) |
@@ -260,7 +258,7 @@ name the tools to check.
 | `make test-serve` | the compiler as a service, a prototype: `rune --serve` driven over its standard streams -- the diagnostics of a buffer with errors and without, the type of a function and of a variable at an offset, an unknown method, shutdown -- and what a request takes (`serve/*` of `tests/runner/protocols.sml`; the incremental roadmap's M12) |
 | `make check-reproducible` | the compiler built from `rune.build` the same bytes in units and whole, without the cache, through a cold cache and warm, by one process and with `-j`, and from a copy of its sources elsewhere; the whole builds `bin/rune.rbc` (the oracle `reproducible` of `tests/runner/oracles.sml`; [units.md](units.md), *Parallel builds*) |
 | `make test-build` | build files: a list, a library's exports, the words the language no longer has refused, a build file used twice and elaborated once, the plan of every build file read back as it is printed, the committed plans as the compiler prints them and as a host reads them, the compiler's identity over its closure, an edit of `lib/unicode` through `libraries` giving another and compiler B taking none of A's entries, one per compiler (a second, on a toy, with its own), a stale plan refused, an annotation, a path variable, a virtual module with either implementation and the other's units from the cache, a library's index after six edits that a stale `MANIFEST` once hid, whole, in units and with `--no-cache` through the store that held it, and a damaged record of it, and the errors (`bin/rune-scenarios buildfile`; [build.md](build.md), *A library's index*) |
-| `make test-install` | `make install` staged with `DESTDIR` under another prefix, for the bytecode compiler and for the MLton and SML/NJ host builds: every build file and source of each library is installed, and a Basis Library is or the install refuses, the man pages carry the version, the installed `rune`, `runevm`, `runevm-stack`, `runeopt`, `runedoc`, `rune-repl` (with `--dap`) and `rune-kernel --install` work from where they landed without naming the tree, `rune --native` makes an executable from the runtime installed with it, and `make uninstall` with the same options leaves no file (`bin/rune-scenarios install`) |
+| `make test-install` | `make install` staged with `DESTDIR` under another prefix, for the bytecode compiler and for the MLton and SML/NJ host builds: every build file and source of each library is installed, and a Basis Library is or the install refuses, the man pages carry the version, the installed `rune`, `runevm`, `runevm-stack`, `runedoc`, `rune-repl` (with `--dap`) and `rune-kernel --install` work from where they landed without naming the tree, `rune --native` makes an executable from the runtime installed with it, and `make uninstall` with the same options leaves no file (`bin/rune-scenarios install`) |
 | `make test-layers` | a compile and an analysis of `rune.build`, of `examples/virtual/table`'s programs and of `tests/layers/sharing` (a functor's parameter whose datatype two specifications give, MLton's codegen in small) the same static layer, by its hash and each export's, with and without the ABI layer loaded, and five edits that keep the static layer and move the ABI layer each rebuilding the client (`bin/rune-incremental layers`; [units.md](units.md), *The export basis*). `RUNE_LAYER_TREES` adds builds that are not in the tree, MLton's and HOL4's, each a test of its own, run alone (`bin/rune-incremental layers-tree BUILD`) |
 | `make test-incremental` | the cache's scenarios: a project edited, reverted, broken, built at two levels, its cache damaged or shared by two compiles, each build holding to what it must compile again (`tests/incremental/SCENARIOS.md`), and a project edited mechanically, each warm build the bytes of compiling everything (`bin/rune-incremental mutate`), and the independent checks of the cache ([testing.md](testing.md), *The checks of the cache*) |
 | `make test-cache-random` | the random edits at length, every warm build verified: what a change to a key runs |
@@ -273,14 +271,13 @@ name the tools to check.
 | `make test-diagnostics` | diagnostics rendered with colour and excerpts (`tests/diagnostics`), and the contrast of the palette (`tests/color`) ([diagnostics.md](diagnostics.md)) |
 | `make docs` | write the documentation of the libraries, `docs/lib`, with `bin/runedoc`, including `docs/lib/README.md`, the overview of them; it is committed, and `make check-docs` fails when it is not what the sources give (`runedoc --check`) |
 | `make test-doc` | run the tests of the documentation generator with `bin/runedoc`, a test each on the runner (`doc/*`, `tests/runner/tools.sml`); `bin/rune-test run --accept 'doc/NAME'` rewrites what one expects |
-| `make test-native` | the suites with every program translated to native code by `runeopt` ([docs/native.md](native.md)): `tests/lang` through `bin/runevm-native` (a VM for the runners that translates and runs; `tests/opt-skip.txt` lists what native code does not do yet), the check that every program of `tests/lang` counts what `runevm-stack` counts (`tests/runner/nativechecks.sml`), the Basis Library suite in the `rune:opt` configuration, and the compiler as native code compiling itself (`tests/runner/nativechecks.sml`); and `tests/lang` again under the low-pause collector with a cycle of incremental marking always under way (`--gc-stress-cycles`), for the barrier's flag in native code. Linux on x86-64 only; elsewhere it does nothing. `make test-native-stress` runs it with a collection before every `GC_STRESS`-th allocation and `make test-native-asan` with a runtime built with the sanitizers; neither is part of `make check` |
+| `make test-register-native` | `tests/lang` with every program made native code by `bin/rune --native` and run by `bin/runevm --native` ([native.md](native.md); `tests/native-skip.txt` lists what it leaves out and why), as it comes and under the low-pause collector with a cycle of incremental marking always under way (`--gc-stress-cycles`), for the barrier in native code, and the oracle `aot`, which holds the native code to what the VM prints and allocates; the executables, their debug information and the faults of the format are `native/exe/*` and `exe/*` (`bin/rune-test run 'native/* | exe/*'`). Linux on x86-64 only; elsewhere the tests are skipped. The ways under a collection before every `GC_STRESS`-th allocation and on a VM built with the sanitizers are in `make test-stress` and `make test-register-asan` |
 | `make test-heap` | the collector and its hooks ([runtime.md](runtime.md), What is in place for the collector; [plans/heap-layout.md](plans/heap-layout.md), M7; [plans/garbage-collector-v2.md](plans/garbage-collector-v2.md), M2 and M3): the C test of them (`tests/runtime/heap_test.c`) on the runtime as built, with `-DRUNE_GC_BITS` and with `-DRUNE_BARRIER_CARDS`; `tests/lang` on `bin/runevm-gcbits`, whose collector sets the header's four bits on every object it copies, as it comes and with every function compiled and a collection at every 101st allocation; `tests/lang` on `bin/runevm-cards`, whose barrier also marks a card of the process's table; and `tests/lang` with the heap checked before and after every collection (`--gc-verify`), in a heap of 64 KiB with a nursery of 8 KiB. The C tests are in `make check`, the runs of `tests/lang` of the tag `check` (the level campaign), a part of them in `make check`; the C test on the runtime as built is part of `make test` too |
 | `make test-gc` | the two collectors ([runtime.md](runtime.md), *The garbage collector*): `tests/lang` under `--gc throughput` and `--gc low-pause` on both VMs with the heap checked before and after every collection of a heap of 64 KiB and a nursery of 8 KiB (`--gc-verify`), under the low-pause collector with every function compiled and a collection at every 101st allocation, under each with the old space compacted at every full collection (`--gc-compact`), and on both VMs under the low-pause collector with a cycle of incremental marking always under way and the heap checked at every minor collection (`--gc-stress-cycles`). Of the tag `check` (the level campaign), a part of it in `make check` |
 | `make test-register` | the suites through `runtime/register`'s first loop ([bytecode.md](bytecode.md), The register bytecode; [plans/middle-end.md](plans/middle-end.md), M5): `tests/lang` compiled by `bin/rune` (`bin/rune --target=registers`) and run by `bin/runevm`, the check that every program of `tests/lang` and `tests/perf` allocates on `runtime/register` what it allocates on `runevm-stack` and that the compiler on `runtime/register` makes the bytecode it makes on `runevm-stack`, with the check that the collector drops a waiting frame's dead registers and keeps its live ones at every tier (the oracle `register` of `tests/runner/oracles.sml`; `tests/register/dead-roots.sml`), and the Basis Library suite in the `rune:new` configuration; of the tag `check` (the level campaign), most of it in `make check`. `make perf-check` holds `runtime/register` to the budgets of `tests/perf` and `runevm-stack` to those of `tests/perf/stack` (`bin/rune-budget --stack`) |
 | `make vm-census` / `make test-census` | `bin/runevm-census`, the census VM ([census.md](census.md)): `runtime/register`'s loop with the hooks of `runtime/census/census.h`, which writes a trace of every allocation, field, store into an object and death, and at every sample the stack and the instruction count; `test-census` runs it beside `bin/runevm --jit=off` on a program of `tests/perf` and checks the same `--count` line and output, that the trace accounts for every byte and object the count reports, the trace's consistency with the SML reader, summary mode and static census (`tests/runner/heapchecks.sml`); part of `make check` |
 | `make heapsim` / `make check-heapsim` / `make check-gcsim` | `bin/heapsim`, `bin/heapsim-gen` and `bin/gcsim`, the simulators that replay a census trace under models of collectors ([tools/heapsim/README.md](../tools/heapsim/README.md)); `check-heapsim` holds heapsim's copier to an exact one on synthetic traces and to `bin/runevm --stats` at five heap settings on compile-sigs and intinf_fact, whose traces it makes (`tests/runner/heapchecks.sml` and `censustrace.sml`), and `check-gcsim` holds gcsim's models to traces whose answers are known in closed form and to heapsim's models (`tests/runner/heapchecks.sml`); both part of `make check` |
-| `make test-opt` | run the tests of the native code generator (`tests/runner/nativechecks.sml`) with `bin/runeopt`: the files it refuses, `--check` and `--disasm` over the programs the other suites compiled (so it runs after them), and a few programs translated, among them `tests/opt/every-opcode.rasm`, which runs every instruction; `RUNEOPT=bin/runeopt-mlton` runs them with MLton's build, where MLton is installed (`make hosts HOSTS=mlton`) |
-| `make check-cross` | compile every test, example and Basis Library suite program, the compiler, `runedoc` and `runeopt` with all six builds and compare the bytecode (but `smlnj32`'s where the compile is in units: its broken `Word64` gives its hash, `Pickle.hash`, other values, which a program that keeps its units' identities carries; [plans/functors-units.md](plans/functors-units.md), D11), where a build of a host whose compiler fails a check now and then may fail it as `tests/cross/deviations.txt` says (a `HOST-FLAKY` line, told and not a failure; its bytes compared where it compiles: [testing.md](testing.md), *Expectations*), and run the six builds of `runeopt` on the same input and compare what they print and translate (the oracle `cross` of `tests/runner/oracles.sml`); the tests `cross/*`, the hosts' suite `host:cross`, which needs all six hosts (`make hosts HOSTS=all`; `make check-hosts HOSTS=cross`), never part of `make check` |
+| `make check-cross` | compile every test, example and Basis Library suite program, the compiler and `runedoc` with all six builds and compare the bytecode (but `smlnj32`'s where the compile is in units: its broken `Word64` gives its hash, `Pickle.hash`, other values, which a program that keeps its units' identities carries; [plans/functors-units.md](plans/functors-units.md), D11), where a build of a host whose compiler fails a check now and then may fail it as `tests/cross/deviations.txt` says (a `HOST-FLAKY` line, told and not a failure; its bytes compared where it compiles: [testing.md](testing.md), *Expectations*), and the native code each build makes of the same programs with `--native` (`cross/@native`) (the oracle `cross` of `tests/runner/oracles.sml`); the tests `cross/*`, the hosts' suite `host:cross`, which needs all six hosts (`make hosts HOSTS=all`; `make check-hosts HOSTS=cross`), never part of `make check` |
 | `make check-docs` | verify docs, tests and `.def` files are in sync, that the library's signatures have the tokens of their transcriptions, that the comments of `lib/basis` and `src` are in the language of doc comments (`runedoc --lint`, [doc-comments.md](doc-comments.md)), that `docs/lib` is up to date (which includes `docs/lib/README.md`, and that the Basis Library suite has a check for every specified member of every structure: `runedoc` reads the suite's labels), and that the structures the library says implement a signature are the ones the suite matches against it (`bin/rune-doc-check docs-claims`), and that the notes of the documentation and `tests/basis/deviations.txt` agree (`bin/rune-doc-check docs-notes`) |
 | `make test-basis` | run the Basis Library suite (`tests/basis`) with `bin/rune` |
 | `make perf-check` | verify the performance budgets of `tests/perf`: instructions executed and bytes and objects allocated (`runevm --count`, Rune as shipped) by benchmark programs, by the compiler compiling `examples/hello.sml`, the bootstrap and programs that scale the module language, and by `runedoc`, each with `RUNE_CACHE` empty so that a library's index is read from the frozen layer alone, as a first compile reads it, each at most 10 % above the recorded value, and the growth of the instruction count from n to 4n (`scale N EXPONENT`; for a compile of a generated program, `scale KIND ARGS... EXPONENT` names a bigger one, and the growth is by the applications of functors static interpretation would elaborate in each, which the generator writes on the program's first line: the expansion's copies held to linear, `compile-funnest*` and `compile-funapp*`); then the same on `runevm-stack` against `tests/perf/stack`. The numbers are the same on every machine. `sh bin/rune-budget --update` (and `--stack --update`) records new values after a deliberate change |
@@ -292,7 +289,7 @@ name the tools to check.
 | `make matrix-quick` | the Basis Library suite on Rune and on Rune's library compiled by each host (the `xc1` configurations), which needs the hosts (`make hosts HOSTS=all`); the hosts' (`make check-hosts`), not part of `make check` |
 | `make matrix` | `matrix-quick` and the suite on each host's own library |
 | `make perf` | the wall-clock times of the programs of `tests/perf` in the configurations of the matrix (`PERF_CONFIGS` selects others), one at a time, in `tests/out/perf/wall.md`; `rune` is Rune as shipped (`bin/rune` on `bin/runevm`), the stack VM `rune:stack` ([performance.md](performance.md)); not part of `make check` |
-| `make install` | install `rune`, `runevm`, `runevm-stack`, `runedoc`, `runeopt`, `rune-repl` with `rune-dap` and `rune-kernel` where they are built, the basis library, the man pages and the shell completions under `PREFIX` |
+| `make install` | install `rune`, `runevm`, `runevm-stack`, `runedoc`, `rune-repl` with `rune-dap` and `rune-kernel` where they are built, the basis library, the man pages and the shell completions under `PREFIX` |
 | `make uninstall` | remove them again |
 | `make dist` | write the Linux archive, Windows archive and VS Code VSIX ([Distribution](#distribution)) |
 | `make test-dist` | check those archives with stand-in binaries; in the level campaign, most of it in `make check` |
@@ -433,7 +430,7 @@ environment, which is the only SML host there (`HOSTS=all` is the same):
 SML/NJ, Poly/ML and MLKit are not fetched under MSYS2.
 Their links in the hosts directory are links of Windows, which need the
 Developer Mode of Windows or an administrator. Then `make` builds
-`bin/rune-mlton`, the VMs, the self-hosted compiler, `runedoc` and `runeopt`.
+`bin/rune-mlton`, the VMs, the self-hosted compiler and `runedoc`.
 The runner does not run there (below), so the self-hosted compiler is held to
 reproducing itself by hand, as the oracle `bootstrap` of
 `tests/runner/oracles.sml` holds it:
@@ -449,9 +446,9 @@ What is different there:
 * The compiler of a MinGW environment makes programs of Windows, so the VMs
   are built with `SYS=win`, with mingw-w64's `printf` and the libraries of
   Windows that `runtime/sys/sys_win.c` calls, as `make windows` builds them; they
-  are `bin/runevm.exe` and `bin/runevm-stack.exe`. `build/librune.a` goes
-  without `runtime/native/native.c`, which is written for POSIX, so `runeopt`
-  compiles but a program it makes does not link.
+  are `bin/runevm.exe` and `bin/runevm-stack.exe`. `rune --native -o PROG`
+  finds no runtime to link there: `make` builds `build/librunevm.a` on Linux
+  on x86-64 alone.
 * Git for Windows sets `core.autocrlf`, which would check every file out with
   a CR before each LF; `.gitattributes` keeps them as they are stored. A file
   Git wrote before `.gitattributes` said so, in a checkout or a rebase from a
@@ -560,9 +557,8 @@ this system in the same way.
 
 ```
 $PREFIX/bin/rune                     wrapper: runevm + rune.rbc + --lib + --runtime
-$PREFIX/bin/rhc                      wrapper: runevm + rhc.rbc + --share + --snapshot (when built)
+$PREFIX/bin/rhc                      wrapper: runevm + rhc.rbc + --share + --snapshot + --runtime (when built)
 $PREFIX/bin/runedoc                  wrapper: runevm + runedoc.rbc + --lib
-$PREFIX/bin/runeopt                  wrapper: runevm + runeopt.rbc + --runtime
 $PREFIX/bin/rune-repl                wrapper: runevm --restore rune-repl.img; `rune -i` too
 $PREFIX/bin/runevm                   the VM: the register bytecode, with its JIT
 $PREFIX/bin/runevm-stack             the VM of the stack bytecode
@@ -573,17 +569,15 @@ $PREFIX/lib/rhc/haskell2010/         rhc's Haskell 2010 Prelude and libraries (w
 $PREFIX/lib/rhc/runtime/             the runtime layer both libraries take (when built)
 $PREFIX/lib/rhc/rhc.layer/           rhc's precompiled snapshot of both libraries (when built)
 $PREFIX/lib/rune/runedoc.rbc         the documentation generator
-$PREFIX/lib/rune/runeopt.rbc         the native code generator
 $PREFIX/lib/rune/rune-repl.img        the REPL, saved once started (docs/repl.md)
-$PREFIX/lib/rune/runtime/            librune.a and rune-offsets.s, what
-                                     runeopt links a program with; and
-                                     librunevm.a and native-link.txt, what
-                                     `rune --native -o PROG` does
+$PREFIX/lib/rune/runtime/            librunevm.a and native-link.txt, what
+                                     `rune --native -o PROG` links a program
+                                     with
 $PREFIX/lib/rune/basis/              library.build and the basis library sources,
                                      README.md, the overview runedoc reads
-$PREFIX/share/man/man1/              rune.1, runevm.1, runevm-stack.1, runedoc.1, runeopt.1
-$PREFIX/share/bash-completion/completions/rune, runedoc, runeopt
-$PREFIX/share/zsh/site-functions/    _rune, _runevm, _runedoc, _runeopt
+$PREFIX/share/man/man1/              rune.1, runevm.1, runevm-stack.1, runedoc.1
+$PREFIX/share/bash-completion/completions/rune, runedoc
+$PREFIX/share/zsh/site-functions/    _rune, _runevm, _runedoc
 ```
 
 The installed `rune` and `runedoc` derive the library path from their own
@@ -592,11 +586,11 @@ location (`$(dirname $0)/../lib/rune`), so the tree can be moved or staged.
 `runedoc --library ./mylib --out docs/mylib` documents a library of your own
 on top of the installed Basis Library (`man runedoc`), and `runedoc --library
 basis --out DIR` writes the pages of the Basis Library, without the test
-inventory, which needs the suite of the sources. `runeopt` is installed the
-same way, with the runtime it links a program with; it needs a C compiler
-where it runs (`man runeopt`), which `rune --native -o PROG` does not: that
-links with the two files beside it alone, and is there where they are built,
-on Linux on x86-64. So is the REPL, `rune-repl`, which `rune -i`
+inventory, which needs the suite of the sources. `rune --native -o PROG`
+links a program with the two files of `runtime/` alone, needs no C compiler
+where it runs, and is there where they are built, on Linux on x86-64; an
+install over an older one removes what that installed of `runeopt`, which it
+replaced ([native.md](native.md)). Installed in the same way is the REPL, `rune-repl`, which `rune -i`
 starts ([repl.md](repl.md)).
 
 * As a normal user `make install` builds whatever is missing first.
@@ -733,11 +727,10 @@ Remote WSL, checkout library configuration and publishing.
   `RUNE_ONLY_PLANS`, read by no host); `bin/rune` compiles it to
   `bin/runedoc.rbc` (and `bin/runedoc.stack.rbc` for stack-bytecode budgets
   and tests).
-* `runeopt.build` is the same for `runeopt`, with `src/opt`; the entry
-  points are `src/main/runeopt-*-main.sml`, and the rules below hold for
-  `src/opt` too. `runeisa.build` and `runeffi.build` are the same for
-  `runeisa` and `runeffi`, and each of the four host-built programs (`rune`,
-  `runeopt`, `runeisa`, `runeffi`) has its plan beside it. The SML/NJ builds
+* `runeisa.build` and `runeffi.build` are the same for `runeisa` and
+  `runeffi`; the entry points are `src/main/runeisa-*-main.sml` and
+  `runeffi-*-main.sml`, and each of the three host-built programs (`rune`,
+  `runeisa`, `runeffi`) has its plan beside it. The SML/NJ builds
   run one after another, because CM keeps its results for all of them in the
   same `.cm` directories, and so do the MLKit builds, for their `MLB`
   directories. Each of SML/NJ 110.99.9's waits only for those of a width
@@ -795,8 +788,8 @@ Remote WSL, checkout library configuration and publishing.
 
 MLton, Poly/ML, SML/NJ and MLKit build the compiler from a flat list of
 files, and they build it before there is a `rune` to read a build file with,
-so they do not read one. Each of the four programs they build, `rune`,
-`runeopt`, `runeisa` and `runeffi`, has its plan committed beside
+so they do not read one. Each of the three programs they build, `rune`,
+`runeisa` and `runeffi`, has its plan committed beside
 its build file: `rune.plan` is what `rune --plan rune.build` prints
 ([build.md](build.md), *The plan*). A plan is lines of words, and
 `scripts/plan-files.sh rune.plan`, a few lines of `awk`, prints its files in
@@ -979,8 +972,8 @@ bin/runevm [options] file.rbc [args] # runs it, compiling the code that gets hot
 bin/rune --target=stack file.sml -o file.rbc  # stack bytecode instead
 bin/runevm-stack [options] file.rbc [args] # runs that
 bin/rune-mlton [options] file.sml ... # the same compiler, built by MLton
-bin/runeopt file.rbc -o prog          # an executable of a stack .rbc (Linux, x86-64)
-RUNEVM_OPTIONS=--count ./prog [args]  # runs it, with the options of runevm-stack
+bin/rune --native file.sml -o prog    # an executable (Linux, x86-64)
+RUNEVM_OPTIONS=--stats ./prog [args]  # runs it, with the options of runevm
 ```
 
 The two targets make files of different instruction sets, which only their own VM

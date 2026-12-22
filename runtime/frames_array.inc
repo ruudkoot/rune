@@ -106,7 +106,6 @@ int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **
         vm->frames[i].ret_pc = frames[i].ret_pc;
         vm->frames[i].base = frames[i].base;
         vm->frames[i].closure = frames[i].closure;
-        vm->frames[i].native_ret = NULL;          /* not in an image: the VM's return trampoline (vm_become, make_room) */
         vm->frames[i].result = UINT32_MAX;        /* the loop reads it from the code at ret_pc */
     }
     return 1;
@@ -114,7 +113,6 @@ int vm_frames_install(VM *vm, const FrameRecord *frames, size_t n, const char **
 
 void vm_frames_to_interpreter(VM *vm) {
     for (size_t i = 0; vm->frames_active && i <= vm->fp; i++) {
-        vm->frames[i].native_ret = vm->ret_tramp;
         vm->frames[i].result = UINT32_MAX;   /* the loop's RET reads it from the code (vm.h, Frame) */
     }
 }

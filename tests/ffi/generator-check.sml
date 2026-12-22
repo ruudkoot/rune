@@ -248,13 +248,14 @@ struct
     in if mode="asan" then
          (ignore(one "stack" (env("RUNEVM_STACK_ASAN","bin/runevm-stack-asan")) []);
           ignore(one "registers" (env("RUNEVM_ASAN","bin/runevm-asan")) ["--jit=all","--jit-tier=2"]))
-       else let val stack=one "stack" (env("RUNEVM_STACK","bin/runevm-stack")) []
+       else let val _=one "stack" (env("RUNEVM_STACK","bin/runevm-stack")) []
                 val _=one "registers" (env("RUNEVM","bin/runevm")) []
                 val _=one "registers" (env("RUNEVM","bin/runevm")) ["--jit=off"]
                 val _=one "registers" (env("RUNEVM","bin/runevm")) ["--jit=all","--jit-tier=2"]
                 val native=directory ^ "/safe-native"
-                val ()=ignore(command true[env("RUNEOPT","bin/runeopt"),stack,"-o",native])
-            in say(command true[native,subject]) end
+            in if not (exists(fromRoot "build/librunevm.a")) then () else
+                 (ignore(command true([env("RUNE","bin/rune"),"--native","--library","binary","--library","ffi/marshal","--library","ffi/runtime"] @ sources @ ["-o",native]));
+                  say(command true[native,subject])) end
     end
   (* rehash (src/ffi/main.sml; the build-system roadmap's D16, E28): a set's
      name is the hash of its files, its build files among them. Every set

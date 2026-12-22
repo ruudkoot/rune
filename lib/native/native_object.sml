@@ -46,9 +46,8 @@ struct
      6, rsp 7, r12 to r15 their own, the return address 16). The code of a
      function runs in the frame of the stub that C entered it by
      (runtime/register/jit/asm_x64.c, as_stub_enter: rbp, rbx, r12, r13,
-     r14 and r15 pushed below the return address, and eight bytes more), as
-     runeopt's does (src/opt/x64.sml, cfiFrame), so that the frame of its C
-     caller begins 64 bytes above rsp; the frames of the SML functions are
+     r14 and r15 pushed below the return address, and eight bytes more), so
+     that the frame of its C caller begins 64 bytes above rsp; the frames of the SML functions are
      the VM's, in its value stack, and not told of here (docs/native.md,
      Debug information). A stub the code calls has the call's return
      address on the stack, and its caller is the function. The JIT's

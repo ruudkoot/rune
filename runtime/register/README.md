@@ -271,8 +271,8 @@ labels and `NEXT` a computed goto through the table of `reg_labels.h`;
 elsewhere, and with `-DRUNE_SWITCH`, a `switch`.
 
 `PRIM p d a...` first asks `prim_fast` (`runtime/register/fastprim.h`) to do the
-primitive from the registers: the common case of the primitives `runeopt`
-does in line -- the arithmetic and comparisons of ints, words, reals and
+primitive from the registers: the common case of the primitives compiled
+code does in line -- the arithmetic and comparisons of ints, words, reals and
 chars (an int's arithmetic modulo its bits and its bit operations, Haskell's
 `Int`, among them), `=` on values not in the heap, `!` and `:=`, the length and elements
 of strings, vectors and arrays. It gives the result `runtime/prims.c` gives or
@@ -397,8 +397,7 @@ they cannot give options.
 `runtime/register/jit/` compiles a function of the register bytecode to x86-64
 machine code (docs/plans/jit.md, D3 and M4): one instruction at a time,
 in the order of the bytecode, each doing what its case in the loop does,
-in the same frame, with every value in its slot. It is `runeopt`'s
-contract (docs/native.md) for the register bytecode, at run time, in C.
+in the same frame, with every value in its slot.
 
 * **`x64.h`, `x64.c`**: the encoder. A buffer of bytes, labels bound and
   patched (a rel32 to a label, or a table entry relative to a table's
@@ -1227,8 +1226,7 @@ so that the same program, compiled in the same directory (which its debug
 information names) and linked with the same runtime, has the same.
 
 Its `main` takes the VM's options from `RUNEVM_OPTIONS` and the program's
-name from `RUNEVM_NAME` (`runevm --name`), as a program of `runeopt` does
-(`docs/native.md`, *The command line and the environment*), and takes both
+name from `RUNEVM_NAME` (`runevm --name`; `docs/native.md`, *Executables*), and takes both
 out of the environment the program sees; every argument is the program's,
 and `RUNEVM_JIT` and `RUNEVM_JIT_TIER` are not read. It loads the bytecode
 it carries (`load_program_mem`), and where the driver first makes the
@@ -1243,7 +1241,7 @@ address space -- so that tier 2's code calls native code as it does under
 with `--jit=off` or `--jit-stress`, an image of the run refused
 (`EBUSY`), `--count` the interpreter's alone. A world it is started with
 (`RUNEVM_OPTIONS=--restore`) keeps the native code where it is of the same
-program (`linked_same`, as `runeopt`'s `same_program`) and that code gives
+program (`linked_same`) and that code gives
 no results in registers (the table's flag 1, which `runevm --native`
 refuses there). Otherwise it runs without the native code, as does a world
 that `Runtime.restore` brings into the process, of whatever program, which
@@ -1268,8 +1266,7 @@ the runtime's own:
 * **`.eh_frame`**: an entry for each function, from where `.debug_info` has
   it begin (lldb counts from there), which says that its code runs in the
   frame of the enter stub, where C's registers are kept and whose caller's
-  frame begins 64 bytes above `rsp` (`as_stub_enter`, `asm_x64.c`; the same
-  as `runeopt`'s), and from where to where it has more on the machine stack:
+  frame begins 64 bytes above `rsp` (`as_stub_enter`, `asm_x64.c`), and from where to where it has more on the machine stack:
   the reals kept across a slow path's call into C, the register a division
   pushes. The two stubs are called and have entries of their own. So a
   debugger, `perf --call-graph=dwarf` and libgcc's unwinder get from any

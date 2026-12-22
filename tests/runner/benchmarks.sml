@@ -28,7 +28,7 @@ struct
           env = environment, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 3600, cap = 0,
           cpus = 1, memory = memory, pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree))) end
   fun nativeRequirements spec = case String.fields (fn c => c = #":") spec of
-          ["native", host] => ["host:" ^ host] | ["rune", "opt"] => ["native-host"] | _ => []
+          ["native", host] => ["host:" ^ host] | ["rune", "native"] => ["native-host"] | _ => []
   fun catalogueTree () =
     let val active = env ("BENCH_CATALOG_ACTIVE", "0") = "1"
         val routine = not active orelse env ("BENCH_ROUTINE", "0") = "1"

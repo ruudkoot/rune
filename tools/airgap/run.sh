@@ -9,7 +9,7 @@
 #   PASS|FAIL|SKIP Bnn<engine> name secs [code]
 #   RUNE-BIG <commit> s<scale> m<GiB> <passed>/<run> F:<fails> S:<skips> #<check>
 # Engines: i interpreter (runevm --jit=off), j JIT baseline (--jit=all), o JIT opt (--jit=all --jit-tier=2),
-# s the stack VM (runevm-stack), n runeopt's native program. Codes: README.md, *Reading the summary*.
+# s the stack VM (runevm-stack), n the native executable (rune --native). Codes: README.md, *Reading the summary*.
 # --scale N divides every object's size by N (sizes stay above 4096); --mem-gb G believes no more than G GiB
 # available; --ignore-caps checks no maxLen against the full sizes (for trying the cases
 # themselves on a build with today's caps); the full log is WORK/run.log.

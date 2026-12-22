@@ -977,13 +977,6 @@
     },
     {
      "kind": "val",
-     "name": "FRAME_NATIVE_RET",
-     "spec": "val FRAME_NATIVE_RET : int",
-     "doc": "`FRAME_NATIVE_RET` is `offsetof(Frame, native_ret)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-frame_native_ret"
-    },
-    {
-     "kind": "val",
      "name": "OBJ_KIND",
      "spec": "val OBJ_KIND : int",
      "doc": "`OBJ_KIND` is `offsetof(Obj, kind)`.\n\n",
