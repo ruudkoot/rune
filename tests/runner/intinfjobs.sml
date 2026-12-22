@@ -5,7 +5,8 @@ struct
   open Sh
   fun tagged tags tree=List.foldl (fn (tag,tree) => Test.tag tag tree) tree tags
   (* what bin/rune-intinf runs, besides itself *)
-  val made = ["bin/rune-intinf", "bin/rune", "bin/runevm", "bin/runevm-stack", "bin/runevm-sml", "bin/rune-build", "bin/runeopt", "build/intinf-alloc-test"]
+  val made = ["bin/rune-intinf", "bin/rune", "bin/runevm", "bin/runevm-stack", "bin/runevm-sml", "bin/rune-build", "build/intinf-alloc-test"]
+             @ (if env ("NATIVE_HOST","no")="yes" then ["build/librunevm.a", "build/native-link.txt"] else [])
   fun job name args exclusive = Test.needs made (Test.it name {program="/bin/sh",
        args=["sh","-c","exec \"$RUNE_TEST_ROOT\"/bin/rune-intinf " ^ String.concatWith " " (List.map quote args)
                 ^ " --out \"$RUNE_TEST_RUN/intinf/" ^ name ^ "\""],env=NONE,dir=SOME ".",stdin=NONE,

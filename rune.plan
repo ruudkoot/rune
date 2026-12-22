@@ -331,7 +331,14 @@ library native lib/native
   export structure NativeObject
   export structure NativeSequences
   export structure NativeSequencesA64
+  friend ../../rhc.build
+  friend ../../rlisp.build
+  friend ../../rprolog.build
+  friend ../../rscheme.build
   friend ../../rune.build
+  friend ../../tests/cl/abi/support_abi.build
+  friend ../../tests/pl/abi/support_abi.build
+  friend ../../tests/scm/abi/support_abi.build
   unit native:native_asm_sig.sml lib/native/native_asm_sig.sml ascii demand
   unit native:native_asm.sml lib/native/native_asm.sml ascii demand
   unit native:native_asm_a64.sml lib/native/native_asm_a64.sml ascii demand
@@ -485,8 +492,8 @@ program
   end
   unit src/isa/isa.sml src/isa/isa.sml ascii
   unit src/isa/stack.sml src/isa/stack.sml ascii
-  unit src/opt/rbc.sml src/opt/rbc.sml ascii
-  unit src/opt/rbccheck.sml src/opt/rbccheck.sml ascii
+  unit src/isa/rbc.sml src/isa/rbc.sml ascii
+  unit src/isa/rbccheck.sml src/isa/rbccheck.sml ascii
   unit src/driver/stackcheck.sml src/driver/stackcheck.sml ascii
   unit src/driver/options.sml src/driver/options.sml ascii
   unit src/driver/parallel.sml src/driver/parallel.sml ascii
@@ -498,12 +505,12 @@ program
   unit src/main/rune-main.sml src/main/rune-main.sml ascii
 end
 provenance
-  input rune.build 549c31c7a16c1a0adb7a3eb087596ab731835896b0857245719ae8b7b1f1399b
+  input rune.build f637fb68abc23730e920077ed121db2bee1e34e275ff4835cae25343ac9074b0
   input lib/compiler/internal.build e210e1580040535ecf4ed5a26bccc7affe2794db4cf64b4ca5d1744e2a8e48c1
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
   input lib/compiler/mid.build fcded93532eefef4fd7a4f39bc00d2ad26a10aff8faa210e2c869756745533b9
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
-  input lib/native/backend/backend.build 22b709a63b92b56e8685dd16a6fd5d50ad98138feb8fec3d61b5907858f4759d
+  input lib/native/backend/backend.build 4829dd8264172781119419dc161487b433845ec6b004586391c267f53299a975
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
   input lib/unicode/library.build cf085ad28da3535d51ac3196342e9b5b8d7828e5fee6021e392619e660af7ff5
   input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11
@@ -511,6 +518,6 @@ provenance
   input lib/x64/library.build 5b45fa30408d832dfce80eef4319f9ac48f5cbc833c36a250128e98d3b051cbb
   input lib/aarch64/library.build 04d2e6c61dd04f5d96356c467b4cfdffa4780802af4eed088a5484c63c706c61
   input lib/binfmt/library.build 082b392c31a8f8e7b97de1b6149173e25568d22d2dd51170354fa2297a727dd4
-  input lib/native/library.build 89d09e9f81fd454236a8dbf63662c379f37bfdd7df3f28544b2263f3871e293d
+  input lib/native/library.build d12b250018398bc9e4011d1a96042510ad31a347bb89dd0a6387c4cf562a02a6
   input lib/link/library.build 7ca9897294bb6befe27bb0fb705d50959382cd04022df517498f261d7125e1bc
 end

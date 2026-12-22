@@ -1,16 +1,17 @@
 # Gas
 
-An assembler of the GNU as syntax runeopt writes (`-S`) into x86-64 ELF
+An assembler of the GNU as syntax that runeopt wrote (`-S`), Rune's
+translator of the stack bytecode before `rune --native`, into x86-64 ELF
 relocatable objects: the test oracle of Rune's native back end
 (docs/plans/performance/ir-and-optimization.md, M12). It reads `.s` text,
 encodes it through `lib/x64` (`X64Buffer` relaxes the jumps as GNU as does),
 and writes the object with `BinfmtElf.encodeRelocatable`; its `.text`,
-`.rodata` and relocations match GNU as 2.42 byte for byte on runeopt's output.
+`.rodata` and relocations match GNU as 2.42 byte for byte on its output.
 
 [`Gas.assemble`](sig/GAS.md#val-assemble) returns the object's bytes and what it counted (lines,
 instructions, short and long jumps, relaxation passes, relocations);
 [`Gas.instructions`](sig/GAS.md#val-instructions) returns the instructions alone, to measure the encoder.
-It handles the directives runeopt writes (sections, data, alignment,
+It handles the directives runeopt wrote (sections, data, alignment,
 `.include`, `.set`, symbol binding and types), not the whole of GNU as. It is
 Rune-only.
 
@@ -20,7 +21,7 @@ Rune-only.
 
 | Signature |  |
 | --- | --- |
-| [`GAS`](sig/GAS.md) | An assembler for the subset of GNU as's x86-64 AT&amp;T syntax that runeopt writes, to ELF64 relocatable objects: the test oracle of the native back end (docs/plans/performance/ir-and-optimization.md, M12, from E14's prototype). It reads labels, the instructions of `X64`, expressions of numbers and symbols with `+` and `-`, and the directives `.include` `.set` `.text` `.data` `.bss` `.section` `.globl` `.weak` `.type` `.size` `.p2align` `.balign` `.incbin` `.long` `.quad` `.short` `.byte` `.ascii` `.asciz` `.string` `.zero`. It relaxes jumps and pads code as GNU as does, so the sections it writes are GNU as's byte for byte; `.file`, `.loc` and `.cfi_*` are read and dropped, so the object has no debug information. |
+| [`GAS`](sig/GAS.md) | An assembler for the subset of GNU as's x86-64 AT&amp;T syntax that runeopt wrote, Rune's translator of the stack bytecode before `rune --native`, to ELF64 relocatable objects: the test oracle of the native back end (docs/plans/performance/ir-and-optimization.md, M12, from E14's prototype). It reads labels, the instructions of `X64`, expressions of numbers and symbols with `+` and `-`, and the directives `.include` `.set` `.text` `.data` `.bss` `.section` `.globl` `.weak` `.type` `.size` `.p2align` `.balign` `.incbin` `.long` `.quad` `.short` `.byte` `.ascii` `.asciz` `.string` `.zero`. It relaxes jumps and pads code as GNU as does, so the sections it writes are GNU as's byte for byte; `.file`, `.loc` and `.cfi_*` are read and dropped, so the object has no debug information. |
 
 ---
 

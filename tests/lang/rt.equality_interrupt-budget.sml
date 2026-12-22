@@ -1,10 +1,9 @@
 (* = and the user's interrupt at the default level, where = of a datatype
    is a function of its own (docs/ir.md, equality): compiled code, which
-   the VMs interrupt at a call's poll inside it, and which runeopt's
-   native code, which does not poll, runs for its budget of 2^20 steps
-   -- pairs of nodes -- before it gives the comparison to the runtime's
-   walk, which reads the interrupt as it goes. Values of 2^22 - 1 pairs
-   as a tree, more than the budget: on every engine SML90.Interrupt is
+   every engine interrupts at a call's poll inside it, and which after
+   its budget of 2^20 steps -- pairs of nodes -- gives the comparison to
+   the runtime's walk, which reads the interrupt as it goes. Values of
+   2^22 - 1 pairs as a tree, more than the budget: on every engine SML90.Interrupt is
    raised inside the handler around =. Masked, the comparison runs to its
    end, and the mask going raises it. rt.equality_interrupt is the walk
    alone (ir-and-optimization M2). *)

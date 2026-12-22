@@ -1,4 +1,4 @@
-% Standalone Pure ISO Prolog Kernel Benchmark & Native x86-64 (runeopt) Verification.
+% Standalone Pure ISO Prolog Kernel Benchmark & Native x86-64 (--native) Verification.
 % Exercises naive reverse, mergesort on Peano numbers, cut scoping, backtracking,
 % and deep unification with zero runtime dependencies (--standalone --target=stack).
 

@@ -79,7 +79,7 @@ struct Chunk {
     uint64_t dirty_at;   /* the dirty bytes' offset from the chunk: first, for compiled code's barrier (masm.c) */
     uint64_t cards_at;   /* the cards': GC_CARDS, or after a huge chunk's object; the barrier's too */
     uint64_t len64;      /* a huge chunk's object's length, where its header's saturates (LEN_ESCAPE, value.h):
-                            at CHUNK_LEN64_AT, which value.h, the JIT and runeopt read */
+                            at CHUNK_LEN64_AT, which value.h, the JIT and native code read */
     Chunk *next;     /* in the heap's list, the large-object space's, or the pool */
     size_t size;     /* the bytes of the mapping: CHUNK_SIZE, or a huge chunk's, a multiple of 64 KiB */
     size_t used;     /* the bytes of objects in it (the last chunk's is alloc.used while alloc fills it) */
@@ -581,7 +581,7 @@ int isa_caf_walk(const Program *p, uint32_t fi, uint32_t pc, void (*global)(void
    watermark, as OTHER_ROOTS_FROM; and of the globals only those written
    since the last minor collection, and of the constants only those made
    since. A global SETGLOBAL wrote is marked 1 in global_set, in every
-   engine (the interpreters, the JIT, runeopt's code); this takes it and
+   engine (the interpreters, the JIT, native code); this takes it and
    marks it 2, its value being old once the collection is over, as long as
    nothing writes it again; and a constant is never written. So a program
    of many globals -- a session of the REPL -- does not pay for all of them

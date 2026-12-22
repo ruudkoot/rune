@@ -2,8 +2,7 @@
    the main of a native executable instead (rune --native -o PROG;
    runtime/register/README.md, Native executables): its program is the one
    linked into it (LinkedProgram, vm.h), every argument is the program's,
-   and the runtime's options come from RUNEVM_OPTIONS, as a program of
-   runeopt takes them (runtime/native/native.c). */
+    and the runtime's options come from RUNEVM_OPTIONS. */
 #include "version.h"
 #include "vm.h"
 #include "intinf.h"
@@ -135,8 +134,7 @@ static int size_arg(const char *text, size_t *out) {
 #ifdef RUNE_EMBEDDED
 /* Whether a world read from an image runs the program a native executable
    carries: the same code, functions, globals and constants, which its
-   native code is made of (as runtime/native/native.c's same_program), and
-   code that gives no results in registers (its table's flag 1, jit/aot.c),
+   native code is made of, and code that gives no results in registers (its table's flag 1, jit/aot.c),
    which the frames of a world begun in the interpreter would not read. An
    image of another program, or of this one where its code does, is carried
    on without the native code. */
@@ -493,7 +491,7 @@ static char *option_text(const char *name) {
 }
 
 /* A native executable: the options of RUNEVM_OPTIONS, and RUNEVM_NAME's
-   name (runevm --name), as a program of runeopt takes them, both taken out
+   name (runevm --name), both taken out
    of the environment that the program and its children see; every argument
    the program's, but for the child of a fork by a second VM (sys_fork_start),
    which is started as `runevm --resume TOKEN`. */

@@ -95,7 +95,7 @@ Private causal probes stay separate from runnable ports and accepted timings.
 
 ## Compiler overrides
 
-When selecting RUNE, RUNEVM or RUNEOPT from another worktree, keep the
+When selecting RUNE or RUNEVM from another worktree, keep the
 selected tool repository, revision, dirty state, actual payload hashes and
 compiler Basis identities with the run. The suite checkout remains a separate
 subject. For installed/custom launchers outside Git, repository identity is

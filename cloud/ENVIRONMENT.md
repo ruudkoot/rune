@@ -116,8 +116,9 @@ campaign).
   counts software events only (task-clock, context switches, page faults);
   cycles, instructions and cache misses are `<not supported>`. `perf
   record`, `report` and `annotate` work, sampling on a timer (cpu-clock)
-  with call graphs, and name the SML functions and lines of a program of
-  `runeopt` (`fib#230`, `q.sml:1`). No IPC, no cache-miss counts, no
+  with call graphs, and name the SML functions and lines of a native
+  executable (`fib#230`, `q.sml:1`; measured with `runeopt`'s, which
+  `rune --native` replaced). No IPC, no cache-miss counts, no
   sampling on hardware events; a profile counts time the host took away too.
 * **Network:** outbound HTTPS through an agent proxy (CA bundle
   `/root/.ccr/ca-bundle.crt`); GitHub through the session's own tools.

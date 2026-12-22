@@ -11,8 +11,8 @@ use lib/native/backend/backend.build
 files
   src/isa/isa.sml
   src/isa/stack.sml
-  src/opt/rbc.sml
-  src/opt/rbccheck.sml
+  src/isa/rbc.sml
+  src/isa/rbccheck.sml
   src/driver/stackcheck.sml
   src/driver/options.sml
   src/driver/parallel.sml

@@ -21,6 +21,7 @@ struct
 
   (* the stages there are, for --dump-after: rhc's, then those from Mid on *)
   val stages = ["read", "desugar"] @ RhcSimplify.names () @ ["coretomid"] @ MidPipeline.stageNames MidPipeline.standardPasses
+               @ ["native"]
 
   fun version () = print ("rhc " ^ Config.version ^ " (identity " ^ Config.identity ^ ")\n")
 
@@ -124,6 +125,9 @@ struct
     end
     handle CoreInterp.Stuck msg => (flush (); eprint ("rhc: the Core interpreter is stuck: " ^ msg ^ "\n"); 1)
 
+  (* no native code to be made of the program, or no executable (--native) *)
+  exception NoNative of string
+
   (* the bytecode of p, written to out: Core to Mid's Mid, the passes any
      front end may run (MidPipeline.standardPasses: Rune's, with no
      expand, which is SML's), Lower and the target *)
@@ -139,8 +143,13 @@ struct
          driver sets them; the stack machine's are Code's own *)
       val () = if !CompilerSettings.target = "registers" then Code.opcodeNames := RegCodes.names else ()
       val code = MidPipeline.targetStage low
-    in Emit.writeFileAs (MidPipeline.fingerprint (), out, code); 0 end
-    handle CoreToMid.Unsupported msg =>
+    in
+      Emit.writeFileAs (MidPipeline.fingerprint (), out, code);
+      MidNative.write (out, NoNative);
+      0
+    end
+    handle NoNative msg => (eprint ("rhc: error: " ^ msg ^ "\n"); 1)
+         | CoreToMid.Unsupported msg =>
              (eprint (String.concatWith ", " files ^ ": error: rhc cannot compile this yet: " ^ msg ^ "\n"); 1)
          | CoreToMid.Breach msg => (eprint ("rhc: lint after coretomid: internal compiler error: " ^ msg ^ "\n"); 1)
 
@@ -328,13 +337,17 @@ struct
           fun bytesOf f = Byte.bytesToString (FileIo.readBytes f)
           fun write (f, b) = FileIo.writeBytes (f, Byte.stringToBytes b)
           fun said what = if #showUnits opts then eprint ("rhc: link: " ^ what ^ "\n") else ()
+          (* with --native the program is compiled, for its native code, and
+             what is in out may be its executable *)
+          val memo = not (!CompilerSettings.native)
         in
-          case lookup key (RhcStore.holds {level = RhcStoreConfig.codeLevel (), current = fn _ => "?"}) of
+          case if memo then lookup key (RhcStore.holds {level = RhcStoreConfig.codeLevel (), current = fn _ => "?"}) else NONE of
             SOME (UnitStore.Found ({sections, ...}, _)) => (said "taken"; write (out, #parts sections 0); 0)
           | _ =>
               let val status = compile (opts, #readCore opts, RhcSimplify.run (#readCore opts, true, reached), out)
               in
-                if status = 0 then (keep (key, [], RhcStoreConfig.codeLevel (), {iface = "", parts = fn _ => bytesOf out, count = 1}); said "compiled") else ();
+                if status = 0 then (if memo then keep (key, [], RhcStoreConfig.codeLevel (), {iface = "", parts = fn _ => bytesOf out, count = 1}) else ();
+                                     said "compiled") else ();
                 status
               end
         end
@@ -457,14 +470,16 @@ struct
      and compile, after those --layer names in units *)
   val snapshot : string option ref = ref NONE
 
-  (* --share DIR, where rhc's libraries are, and --snapshot DIR, which the
-     wrapper bin/rhc gives; and --language=EDITION, which selects the
+  (* --share DIR, where rhc's libraries are, --snapshot DIR and --runtime
+     DIR, what --native links an executable with, which the wrapper bin/rhc
+     gives; and --language=EDITION, which selects the
      library DIR/EDITION (the haskell2010 roadmap's D1), the last one given,
      and which RhcSyntax reads as the edition every module starts from *)
   fun share args =
     case args of
       "--share" :: d :: rest => (RhcLibrary.share := SOME d; share rest)
     | "--snapshot" :: d :: rest => (snapshot := SOME d; share rest)
+    | "--runtime" :: d :: rest => (CompilerSettings.runtimeDir := SOME d; share rest)
     | ["--share"] => raise RhcOptions.Usage "--share takes a directory"
     | "--language=haskell98" :: rest => (RhcLibrary.select HsLanguage.Haskell98; "--language=haskell98" :: share rest)
     | "--language=haskell2010" :: rest => (RhcLibrary.select HsLanguage.Haskell2010; "--language=haskell2010" :: share rest)

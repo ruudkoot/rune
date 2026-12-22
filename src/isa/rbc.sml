@@ -1,7 +1,8 @@
-(* The .rbc format read back, as the loader of runevm-stack reads it (runtime/loader.c):
-   a file that the loader refuses is refused here, at the same point and with
-   the same message. docs/bytecode.md is the format; docs/native.md is
-   how runeopt translates, which this is the first part of.
+(* The .rbc format of the stack bytecode read back, as the loader of
+   runevm-stack reads it (runtime/loader.c): code that the loader refuses is
+   refused here, at the same point and with the same message.
+   docs/bytecode.md is the format. The compiler reads the stack code it makes
+   so, from level 2 of the lint (src/driver/stackcheck.sml), before RbcCheck.
 
    A number of the file is a u32 or an i32, and an int has 31 bits on one of
    the hosts, so no number is read into an int that could not hold it. A
@@ -391,7 +392,7 @@ struct
       val lines = lineTable (data, !(#pos r), tableLen, nlines, codeLen, nfiles)
       val () = #pos r := !(#pos r) + tableLen
       (* the functions inlined on the way to the positions, as the loader
-         checks them: runeopt's code needs none of them, the VM's traces do *)
+         checks them: the VM's traces read them *)
       val nnames = rdU32 r
       val () = if !(#error r) orelse nnames > 100000000 then fail "bad table of inlined functions" else ()
       fun names i =
@@ -436,155 +437,5 @@ struct
       val _ = validate p
     in
       p
-    end
-
-  (* The bytes of a file, as load_program reads them. *)
-  fun readBytes (path : string) : string =
-    let
-      val ins = BinIO.openIn path handle IO.Io _ => fail "cannot open file"
-      val data = Byte.bytesToString (BinIO.inputAll ins) handle IO.Io _ => (BinIO.closeIn ins; fail "cannot read file")
-    in
-      BinIO.closeIn ins;
-      data
-    end
-
-  fun readFile (path : string) : program = read (readBytes path)
-
-  (* ---- writing ---- *)
-
-  (* n as `bytes` bytes, little-endian, two's complement below zero *)
-  fun leInf (n : IntInf.int, bytes : int) : string =
-    let
-      val b256 = IntInf.fromInt 256
-      fun go (0, _) = []
-        | go (k, v) = Char.chr (IntInf.toInt (IntInf.mod (v, b256))) :: go (k - 1, IntInf.div (v, b256))
-    in
-      String.implode (go (bytes, IntInf.mod (n, IntInf.pow (IntInf.fromInt 2, 8 * bytes))))
-    end
-
-  fun le32 (n : int) = leInf (IntInf.fromInt n, 4)
-
-  (* D15 C: the general path's functions, as the stack bytecode's loader
-     adds them to a program that has an ARITY, CALLN or TAILCALLN
-     (vm_isa_after_load, runtime/stack/isa_stack.c): <apply return>, then
-     <apply K R> for K from 1 to the most parameters a closure has and R
-     from 1 to one less than the most arguments a call gives, K the outer;
-     the same code at the same places, so that each has its native code
-     where the program the runtime loads has the function. *)
-  fun withApply (p : program) : program =
-    let
-      val code = #code p
-      val codeLen = String.size code
-      fun operand pc = case i32At (code, pc + 1) of In n => n | _ => 0
-      fun scan (pc, amax, nmax) =
-        if pc >= codeLen then (amax, nmax)
-        else
-          let
-            val opc = byte (code, pc)
-            val len = instrLength opc
-          in
-            if len = 0 then (amax, nmax)
-            else if opc = Opcodes.ARITY then scan (pc + len, Int.max (amax, operand pc), nmax)
-            else if opc = Opcodes.CALLN orelse opc = Opcodes.TAILCALLN then scan (pc + len, amax, Int.max (nmax, operand pc - 1))
-            else scan (pc + len, amax, nmax)
-          end
-      val (amax, nmax) = scan (0, 0, 0)
-      fun op0 opc = String.str (Char.chr opc)
-      fun op1 (opc, n) = op0 opc ^ le32 n
-      fun locals (from, k) = String.concat (List.tabulate (k, fn i => op1 (Opcodes.LOCAL, from + i)))
-      fun stub (k, r) =
-        (locals (0, k + 1) ^ (if k = 1 then op0 Opcodes.CALL else op1 (Opcodes.CALLN, k + 1))
-         ^ locals (k + 1, r) ^ (if r = 1 then op0 Opcodes.TAILCALL else op1 (Opcodes.TAILCALLN, r + 1)),
-         k + r + 1, "<apply " ^ Int.toString k ^ " " ^ Int.toString r ^ ">")
-    in
-      if amax = 0 andalso nmax = 0 then p
-      else if Vector.exists (fn {name, ...} : func => String.isPrefix "<apply " name) (#funcs p) then p
-      else
-        let
-          val added =
-            (op1 (Opcodes.LOCAL, 0) ^ op0 Opcodes.RET, 1, "<apply return>")
-            :: List.concat (List.tabulate (Int.max (amax, 1), fn i => List.tabulate (Int.max (nmax, 1) - 1, fn j => stub (i + 1, j + 1))))
-          fun place ([], _, acc) = List.rev acc
-            | place ((body, nlocals, name) :: rest, at, acc) =
-                place (rest, at + String.size body,
-                       {offset = at, nlocals = nlocals, name = name, stop = at + String.size body} :: acc)
-          val funcs = place (added, codeLen, [])
-        in
-          {consts = #consts p, nglobals = #nglobals p, funcs = Vector.concat [#funcs p, Vector.fromList funcs],
-           code = String.concat (code :: List.map #1 added), files = #files p, lines = #lines p}
-        end
-    end
-
-  (* the numbers of the line table, as load_program reads them *)
-  fun uvarText (v : IntInf.int) : string =
-    let val b128 = IntInf.fromInt 128
-    in
-      if IntInf.< (v, b128) then String.str (Char.chr (IntInf.toInt v))
-      else String.str (Char.chr (128 + IntInf.toInt (IntInf.mod (v, b128)))) ^ uvarText (IntInf.div (v, b128))
-    end
-
-  fun svarText (n : int) : string =
-    let val v = IntInf.fromInt n
-    in uvarText (if n >= 0 then IntInf.* (v, IntInf.fromInt 2)
-                 else IntInf.- (IntInf.* (IntInf.~ v, IntInf.fromInt 2), IntInf.fromInt 1))
-    end
-
-  (* An .rbc of a program given as its parts: what load_program reads back
-     as that program (runeopt --from-image). *)
-  fun write {consts : const list, nglobals : int, funcs : (int * int * string) list, code : string,
-             files : string list, lines : (int * int * int * int * int) list,
-             inlines : (string * int * int * int * int) list} : string =
-    let
-      fun const c =
-        case c of
-          CInt i => "\000" ^ leInf (i, 8)
-        | CWord w => "\001" ^ leInf (w, 8)
-        | CReal t => "\002" ^ le32 (String.size t) ^ t
-        | CString t => "\003" ^ le32 (String.size t) ^ t
-        | CChar c => "\004" ^ String.str (Char.chr c)
-        | CInt64 i => "\005" ^ leInf (i, 8)
-        | CWord64 w => "\006" ^ leInf (w, 8)
-      fun func (offset, nlocals, name) = le32 offset ^ le32 nlocals ^ le32 (String.size name) ^ name
-      fun table ([], _) = []
-        | table ((pc, file, line, col, inl) :: rest, (pc0, file0, line0, col0, inl0)) =
-            uvarText (IntInf.fromInt (pc - pc0)) :: svarText (file - file0) :: svarText (line - line0)
-            :: svarText (col - col0) :: svarText (inl - inl0) :: table (rest, (pc, file, line, col, inl))
-      val tableText = String.concat (table (lines, (0, 0, 0, 0, 0)))
-      (* the names of the functions inlined, each once, and the frames *)
-      fun names ([], ns, _) = List.rev ns
-        | names ((name, _, _, _, _) :: rest, ns, n) =
-            if List.exists (fn m => m = name) ns then names (rest, ns, n) else names (rest, name :: ns, n + 1)
-      val ns = names (inlines, [], 0)
-      fun nameIdx (name, i, m :: rest) = if m = name then i else nameIdx (name, i + 1, rest)
-        | nameIdx (_, i, []) = i
-      fun u n = uvarText (IntInf.fromInt n)
-      val framesText =
-        String.concat (List.map (fn (name, f, l, c, parent) => u (nameIdx (name, 0, ns)) ^ u f ^ u l ^ u c ^ u parent)
-                                inlines)
-    in
-      String.concat
-        (["RUNE", le32 Opcodes.rbcVersion, le32 Opcodes.fingerprint, le32 (List.length consts)] @ List.map const consts
-         @ [le32 nglobals, le32 (List.length funcs)] @ List.map func funcs
-         @ [le32 (String.size code), code, le32 (List.length files)]
-         @ List.map (fn f => le32 (String.size f) ^ f) files
-         @ [le32 (List.length lines), le32 (String.size tableText), tableText, le32 (List.length ns)]
-         @ List.map (fn n => le32 (String.size n) ^ n) ns
-         @ [le32 (List.length inlines), le32 (String.size framesText), framesText]
-         (* no representations section: that is the register bytecode's (docs/bytecode.md) *)
-         @ [le32 0])
-    end
-
-  (* line_at: the entry that covers pc, the last that begins at or before it. *)
-  fun lineAt (lines : line vector, pc : int) : line option =
-    let
-      val n = Vector.length lines
-      fun search (lo, hi) =
-        if hi - lo <= 1 then lo
-        else
-          let val mid = lo + (hi - lo) div 2
-          in if #pc (Vector.sub (lines, mid)) <= pc then search (mid, hi) else search (lo, mid) end
-    in
-      if n = 0 orelse #pc (Vector.sub (lines, 0)) > pc then NONE
-      else SOME (Vector.sub (lines, search (0, n)))
     end
 end

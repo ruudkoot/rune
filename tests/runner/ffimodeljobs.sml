@@ -18,7 +18,8 @@ struct
        (job name ("goldens " ^ name) ["test-ffi-model-hosts","library","nightly"] ["ffi/model/prepare-goldens"])) Hosts.names)]
   fun generatorJob name arguments tags=
     List.foldl(fn(tag,tree)=>Test.tag tag tree)
-      (Test.needs ["bin/rune-ffi-generator-check","bin/runeffi","bin/rune","bin/runevm","bin/runevm-stack","bin/runeopt"]
+      (Test.needs (["bin/rune-ffi-generator-check","bin/runeffi","bin/rune","bin/runevm","bin/runevm-stack"]
+                   @ (if Lang.native then ["build/librunevm.a","build/native-link.txt"] else []))
        (Test.it name {program="/bin/sh",args=["sh","-c","exec bin/rune-ffi-generator-check " ^ arguments],
         env=NONE,dir=SOME ".",stdin=NONE,timeout=Time.fromSeconds 1800,cap=0,cpus=1,memory=3000,
         pools=["matrix"],exclusive=false,after=[],judge=Sh.failLines}:Run.command Test.tree))

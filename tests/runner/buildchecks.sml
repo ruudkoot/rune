@@ -319,7 +319,7 @@ struct
         in (status, read output, read errors) end
       val committed = sort (List.filter (String.isSuffix ".plan") (entries root))
       val () = List.app (fn p => if List.exists (fn c => c = p) committed then () else say ("FAIL plans: no " ^ p ^ "\n"))
-                 ["rune.plan", "runedoc.plan", "runeopt.plan", "runeisa.plan", "runeffi.plan"]
+                 ["rune.plan", "runedoc.plan", "runeisa.plan", "runeffi.plan"]
       (* what is wrong with TEXT as the plan of BUILD *)
       fun wrong (label, build, text) =
         let val (status, printed, errors) = invoke label [rune, "--plan", build]

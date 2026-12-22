@@ -90,7 +90,7 @@ tests/runner/thunks.sml	compiler
 # ---- the programs of tests/lang and tests/errors, which every way and every compiler runs
 tests/lang/*	lang
 tests/errors/*	lang
-tests/opt-skip.txt	lang
+tests/native-skip.txt	lang
 tests/escape-skip.txt	lang
 tests/portability-skip.txt	lang
 tests/runner/lang.sml	lang
@@ -134,14 +134,9 @@ tests/runner/jitdumpcheck.sml	runtime/jit
 runtime/stack/*	runtime/stack
 
 # ---- the native back end and the ISA
-runeopt.build	opt-native
-runeopt.plan	opt-native
-src/opt/*	opt-native
-runtime/native/*	opt-native
-runtime/native/start.c	runtime/jit
-src/main/runeopt-*	opt-native
-tests/opt/*	opt-native
-tests/runner/native*	opt-native
+runtime/native/*	native
+tests/opt/*	runtime/stack
+tests/runner/native*	native
 runeisa.build	isa
 runeisa.plan	isa
 src/isa/*	isa

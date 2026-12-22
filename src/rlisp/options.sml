@@ -9,7 +9,7 @@ struct
 
   (* Valid stage names for `--dump-after=STAGE`. *)
   val stages : string list =
-    ["core", "clopt", "cltomid"] @ MidPipeline.stageNames MidPipeline.standardPasses
+    ["core", "clopt", "cltomid"] @ MidPipeline.stageNames MidPipeline.standardPasses @ ["native"]
 
   type options = {
     files : string list,
@@ -110,7 +110,9 @@ struct
     \  -O0 to -O4                Mid optimization level (default: -O1; docs/ir.md)\n" ^
     MidOptions.help 28 ^
     "\
-    \  --target=registers|stack  target VM bytecode (default: registers)\n\
+    \  --target=registers|stack  target VM bytecode (default: registers)\n" ^
+    BackendCli.nativeHelp 28 ^
+    "\
     \\n\
     \Libraries, support layers & separate compilation store:\n\
     \  --share DIR               directory containing Common Lisp stdlib\n\
@@ -362,6 +364,9 @@ struct
                else
                  (files := !files @ [arg]; go rest))
       val () = go args
+      val () = Option.app (fn why => raise Usage why) (BackendCli.nativeUsage (!output))
+      val () = if !CompilerSettings.native andalso (!compileFile orelse Option.isSome (!emitStdlib))
+               then raise Usage "--native makes native code of a program: not with --compile-file or --emit-stdlib" else ()
       val storeSnap = StoreCli.snapshotOpts storeOpts
     in
       {files = !files,

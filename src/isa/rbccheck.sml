@@ -1,17 +1,17 @@
-(* What runeopt relies on and the loader does not promise (docs/native.md,
-   The contract): in every function, the height of the stack above
-   the locals, and the number of handlers the function has installed, are
-   the same on every path into an instruction; no path pops below the
-   locals, leaves the function by a jump, or falls off its end; no TAILCALL
-   or RET happens with a handler of the function still installed, and no
-   POPHANDLER without one; every operand fits an int; and every function is
-   given one number of arguments -- as many as every known call of it
-   (CALLK, TAILCALLK) passes, one where it is made a closure (or the k
-   of the ARITY k that follows that CLOSURE), one where it is the top
-   level, and all its locals for one of the general path's (<apply ..>)
-   -- since its code sets the rest of its locals to unit. The compiler's
-   stack target keeps all of it (lib/compiler/backend/stack.sml); a file
-   that does not is refused, and runevm-stack remains the place where it runs. *)
+(* What the stack target promises of its code and the loader does not check
+   (docs/bytecode.md, What the stack target promises): in every function, the
+   height of the stack above the locals, and the number of handlers the
+   function has installed, are the same on every path into an instruction; no
+   path pops below the locals, leaves the function by a jump, or falls off
+   its end; no TAILCALL or RET happens with a handler of the function still
+   installed, and no POPHANDLER without one; every operand fits a 31-bit int;
+   and every function is given one number of arguments -- as many as every
+   known call of it (CALLK, TAILCALLK) passes, one where it is made a closure
+   (or the k of the ARITY k that follows that CLOSURE), one where it is the
+   top level, and all its locals for one of the general path's (<apply ..>).
+   runevm-stack runs code that breaks some of it (tests/opt/every-opcode.rasm,
+   written by hand, keeps it); the compiler checks what it makes
+   (src/driver/stackcheck.sml). *)
 structure RbcCheck =
 struct
   exception Refused of string
@@ -19,18 +19,6 @@ struct
   (* An instruction of the code: where it is, its opcode, and its operands
      (0 where it has fewer). *)
   type instr = {pc : int, opc : int, a : int, b : int}
-
-  (* What a translation needs to know: every instruction, the function of
-     each, the height and handler depth before each (~1 where no path reaches
-     it), the highest the stack goes above the locals in each function, and
-     the number of arguments each is given. *)
-  type facts =
-    {instrs : instr vector,
-     func : int vector,
-     height : int vector,
-     depth : int vector,
-     maxHeight : int vector,
-     params : int vector}
 
   val arity : int vector =
     Vector.fromList (List.map (fn (_, _, a) => a) Prims.table)
@@ -46,7 +34,7 @@ struct
       fun operand (pc, k) =
         case Rbc.i32At (code, pc + 1 + 4 * k) of
           Rbc.In v => v
-        | _ => refuse ("an operand at " ^ Int.toString pc ^ " is out of range (runeopt takes -2^30 .. 2^30 - 1)")
+        | _ => refuse ("an operand at " ^ Int.toString pc ^ " is out of range (-2^30 .. 2^30 - 1)")
       fun go (pc, acc) =
         if pc >= codeLen then Vector.fromList (List.rev acc)
         else
@@ -94,7 +82,7 @@ struct
   fun installs opc = #handlers (Vector.sub (info, opc)) = Isa.Installs
   fun removes opc = #handlers (Vector.sub (info, opc)) = Isa.Removes
 
-  fun check (p : Rbc.program) : facts =
+  fun check (p : Rbc.program) : unit =
     let
       val instrs = decode p
       val n = Vector.length instrs
@@ -103,24 +91,9 @@ struct
       (* the instruction that begins at a pc *)
       val index = Array.array (codeLen + 1, ~1)
       val () = Vector.appi (fn (i, {pc, ...} : instr) => Array.update (index, pc, i)) instrs
-      (* the function of each instruction: both are in order of pc *)
       val nfuncs = Vector.length funcs
-      val func = Array.array (n, 0)
-      fun owner (i, f) =
-        if i >= n then ()
-        else
-          let
-            val pc = #pc (Vector.sub (instrs, i))
-            fun advance f = if f + 1 < nfuncs andalso pc >= #offset (Vector.sub (funcs, f + 1)) then advance (f + 1) else f
-            val f = advance f
-          in
-            Array.update (func, i, f);
-            owner (i + 1, f)
-          end
-      val () = owner (0, 0)
       val height = Array.array (n, ~1)
       val depth = Array.array (n, ~1)
-      val maxHeight = Array.array (Vector.length funcs, 0)
 
       fun name f = #name (Vector.sub (funcs, f))
       fun at (pc, f) = " at " ^ Int.toString pc ^ " in " ^ name f
@@ -149,7 +122,6 @@ struct
               val (pops, pushes) = effect ins
               val () = if pops > h then refuse ("the stack underflows" ^ at (pc, f)) else ()
               val h' = h - pops + pushes
-              val () = if h' > Array.sub (maxHeight, f) then Array.update (maxHeight, f, h') else ()
               val () = if leaves opc andalso d > 0
                        then refuse ("a handler of the function is still installed" ^ at (pc, f)) else ()
               val () = if removes opc andalso d = 0
@@ -195,7 +167,7 @@ struct
         else refuse ("function " ^ name f ^ " is given " ^ Int.toString (Array.sub (params, f)) ^ " and "
                      ^ Int.toString k ^ " arguments (at " ^ Int.toString pc ^ ")")
       val () = if nfuncs > 0 then give (0, 1, 0) else ()
-      (* the general path's functions (Rbc.withApply, as the loader adds
+      (* the general path's functions (as the loader adds
          them) are given every local they have *)
       val () = Vector.appi (fn (f, {name, nlocals, offset, ...} : Rbc.func) =>
                               if String.isPrefix "<apply " name then give (f, nlocals, offset) else ())
@@ -215,11 +187,6 @@ struct
                        else ())
                     instrs
     in
-      {instrs = instrs,
-       func = Array.vector func,
-       height = Array.vector height,
-       depth = Array.vector depth,
-       maxHeight = Array.vector maxHeight,
-       params = Vector.map (fn k => Int.max (k, 1)) (Array.vector params)}
+      ()
     end
 end

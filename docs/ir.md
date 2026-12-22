@@ -1920,8 +1920,7 @@ says that it returns and changes nothing (*Effects*, above).
   promises (docs/bytecode.md): the cap of `--equality-work`, counted from
   the walk's start (a comparison that ends within its budget is not
   counted); a pair of shared values compared once, not every path of
-  them; the user's interrupt read every 2^16 steps, in runeopt's native
-  code too, which polls nowhere else (docs/native.md, *Interrupts*); and,
+  them; the user's interrupt read every 2^16 steps; and,
   the wrapper being put where `=` is, a failure of the walk traced there,
   as at `-O0` (`tests/lang/rt.equality_work-limit-budget`,
   `rt.equality_shared-dag-budget`, `rt.equality_interrupt-budget`;
@@ -2535,12 +2534,12 @@ runs from level 2 of the lint (*Levels*), after `stack` on a whole program
 and on the program `Link` makes of units of stack code, or at every level
 where `RUNE_RBCCHECK=1` says (`0`: at none): the code as its file has it (`Emit.serialize`), read back
 as `runevm-stack`'s loader reads it, which refuses what the loader refuses
-with its message (`Rbc.read`), and held to what `runeopt` relies on
-(`RbcCheck`; [native.md](native.md), *What the translation relies on*):
+with its message (`Rbc.read`), and held to what the stack target promises
+and the loader does not check (`RbcCheck`, `src/isa`):
 the stack's height and the handlers' depth agree on every path into an
 instruction, no path underflows, leaves its function or runs off its end,
 no `RET` or `TAILCALL` has a handler of its function installed, and every
-function is given one arity. `Rbc` and `RbcCheck` are `runeopt`'s, built
+function is given one arity. `Rbc` and `RbcCheck` are built
 with the driver (`rune.build`) and not with the compiler library, which
 runs no check of the stack code. A refusal is a bug of the compiler, "lint
 after rbccheck: ..."; `--pass-stats` counts it as `rbccheck`.

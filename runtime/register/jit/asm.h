@@ -78,14 +78,7 @@ enum AsmCond {
     CC_FA = 16, CC_FAE = 17, CC_FE = 18   /* after as_fcmp: above, above or equal, equal; false on a NaN */
 };
 #else
-#ifdef RUNE_ASM_TEXT
-/* the text backend (asm_text.h): x86-64's names and conditions, the code
-   as lines of assembler for runeopt's templates */
-#include "x64.h"
-#include "asm_text.h"
-typedef AsmText Asm;
-typedef AsmTextLabel AsmLabel;
-#elif defined(RUNE_ASM_SML)
+#ifdef RUNE_ASM_SML
 /* the SML backend (asm_sml.h): x86-64's numbers, the code as calls of
    lib/native's neutral level for its generated sequences */
 #include "x64.h"
@@ -100,14 +93,9 @@ typedef X64Label AsmLabel;
 /* The VM is in r13 and not in r12: a memory operand whose base is r12
    (or rsp) is a byte longer, and nearly everything the code reads of the
    VM is one; r13 as a base costs a displacement, which a field of the VM
-   has anyway. (runeopt's code keeps its VM in r12 and its stack in r13,
-   src/opt/x64.sml, and the text backend writes its templates so.) */
+   has anyway. */
 enum AsmReg {
-#ifdef RUNE_ASM_TEXT
-    R_VM = R12,
-#else
     R_VM = R13,
-#endif
     R_BASEI = RBP, R_BASER = R14, R_COUNT = R15,
     R_H1 = RSI, R_H2 = RDI,   /* two homes that emit.c's calls name as scratch, once no home is live */
     R_S0 = RAX, R_S1 = RCX, R_S2 = RDX, R_S3 = R8, R_S4 = R9, R_S5 = R10, R_S6 = R11,   /* R_S4 and R_S5 are homes too */

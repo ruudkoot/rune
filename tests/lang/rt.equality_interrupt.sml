@@ -7,11 +7,8 @@
    from a ref after the interrupt, so that no compile moves the comparison
    before it. Compiled at -O1 without `equality` (its .cargs), where = is
    the runtime's walk: with it, = of a datatype is a function of its own
-   (docs/ir.md, equality), compiled code, which the VMs interrupt at their
-   next poll inside it and runeopt's native code did not interrupt at all
-   (`not interrupted: true`). Not at -O0, as the other tests of = are: there
-   runeopt's native code counts 14 instructions more than runevm-stack
-   (ir-and-optimization M2). *)
+   (docs/ir.md, equality), compiled code, which is interrupted at its next
+   poll. *)
 fun interrupt () = Posix.Process.kill (Posix.Process.K_PROC (Posix.ProcEnv.getpid ()), Posix.Signal.int)
 datatype tree = Leaf | Node of tree * tree
 fun make 0 = Leaf | make n = let val t = make (n - 1) in Node (t, t) end

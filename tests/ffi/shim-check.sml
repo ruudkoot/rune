@@ -61,9 +61,9 @@ struct
                 val stack=if target="windows32" then "bin/runevm-stack32.exe" else if windows then "bin/runevm-stack.exe" else if target="asan" then "bin/runevm-stack-asan" else "bin/runevm-stack"
                 val regs=if target="windows32" then "bin/runevm32.exe" else if windows then "bin/runevm.exe" else if target="asan" then "bin/runevm-asan" else "bin/runevm"
                 val ()=(one("stack",stack);one("registers",regs))
-            in if windows orelse target="asan" then () else
+            in if windows orelse target="asan" orelse not (exists(fromRoot "build/librunevm.a")) then () else
               let val executable=directory ^ "/native-calls"
-                  val ()=ignore(command "compile-native"["bin/runeopt",directory ^ "/stack.rbc","-o",executable])
+                  val ()=ignore(command "compile-native"[env("RUNE","bin/rune"),"--native","--library","ffi/marshal","--library","ffi/runtime","tests/ffi/shims.sml","-o",executable])
               in need(String.isSubstring "PASS generated C adapters:" (command "native-calls"(executable::library::facts)),"native SML adapter fixture did not finish") end
             end
     end

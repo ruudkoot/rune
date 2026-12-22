@@ -50,7 +50,7 @@ arguments, including wide integers, object/function pointers and 12 callbacks
 that collect while a C `va_list` is suspended. Callback diagnostics observe
 and atomically reset the exact count from 256 concurrent rejected foreign-thread
 entries. All SML executions enable collection stress and heap verification. Both interpreters run on each target;
-AArch64 also runs both JIT tiers. There is no native `runeopt` or GUI acceptance
+AArch64 also runs both JIT tiers. There is no native-code or GUI acceptance
 claim for these targets.
 
 The x86-64-only alternate-calling-convention function in the shared public

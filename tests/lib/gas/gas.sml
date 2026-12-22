@@ -2,7 +2,7 @@
 (* Unit tests of Gas (docs/plans/performance/ir-and-optimization.md, M12): a
    small file assembled to the bytes and relocations GNU as 2.42 makes of it
    (objdump -dr, readelf -rW), and a line it refuses. The whole of runeopt's
-   output is checked against GNU as outside the suite (sas, M12's report). *)
+   output was checked against GNU as outside the suite (sas, M12's report). *)
 structure GasTests =
 struct
   structure E = BinfmtElf

@@ -32,7 +32,7 @@ commands, failures, and executable hashes are in
 |---|---|
 | `rune` | Rune as shipped: `bin/rune`'s register bytecode on `bin/runevm`, tiering up to tier 2 |
 | `rune:stack` (`stack` in `perf-cycles`) | the stack bytecode on `runevm-stack` ([bytecode.md](bytecode.md)) |
-| `rune:opt` (`opt`) | the stack bytecode translated into x86-64 code by `runeopt` ([native.md](native.md)) |
+| `rune:opt` (`opt`) | the stack bytecode translated into x86-64 code by `runeopt`, which `rune --native` has replaced ([native.md](native.md)): its figures below are of the commit they were measured at, and no later tree measures them again. The configuration of the matrix is `rune:native` now |
 | `native:HOST` (`mlton`, `polyml`, ...) | the program on the host's own Basis Library, compiled by the host |
 | `xc1:HOST` | the program on Rune's Basis Library (`lib/basis`), compiled by the host ([basis-compat.md](basis-compat.md)) |
 
@@ -594,15 +594,15 @@ their five runs.
 ## Measuring
 
 Run from the repository root after a fresh `make boot vm runedoc repl`.
-Build `bin/rune.stack.rbc`, `bin/runedoc.stack.rbc`, `bin/rune-measure`,
-`runeopt` and `bin/runevm-native` for the engine comparisons. Use
+Build `bin/rune.stack.rbc`, `bin/runedoc.stack.rbc`, `bin/rune-measure`
+and `build/librunevm.a` for the engine comparisons. Use
 `make hosts host-builds HOSTS=all` to prepare the pinned host toolchains and builds.
 
 | Table | Command |
 |---|---|
-| `tests/perf` wall-clock time | `make perf PERF_CONFIGS=rune,rune:stack,rune:opt,hosts,xc1`, three passes |
+| `tests/perf` wall-clock time | `make perf PERF_CONFIGS=rune,rune:stack,rune:native,hosts,xc1`, three passes (with `rune:opt` in place of `rune:native` when the table was made) |
 | `tests/perf` hardware counters | `bin/rune-measure perf-cycles --runs 5 --configs rune,mlton,polyml` |
-| Rune’s engines | `bin/rune-measure perf-cycles --runs 3 --configs rune,jit-baseline,jit-off,stack,opt` |
+| Rune’s engines | `bin/rune-measure perf-cycles --runs 3 --configs rune,jit-baseline,jit-off,stack,native` (with `opt` in place of `native` when the table was made) |
 | Compiler profile | `bin/rune-measure perf-cycles --runs 1 --configs rune --profile rune:bootstrap bootstrap` |
 | MLton’s benchmark set | `bin/rune-measure perf-cycles --mlton-bench DIR NFILE --runs 3`, with MLton’s `benchmark/tests` as DIR and the published rows from `tests/perf/mlton-bench.txt` as NFILE. Use one sample for the separate `smith-normal-form` fixture. |
 | Rune’s benchmark suite | `bin/rune-measure benchmarks time --profile normal --samples 3 --configs rune,native:mlton,native:smlnj-legacy,native:polyml --filter =NAME`, for each of the first 258 normal-profile workloads |

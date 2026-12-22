@@ -45,7 +45,10 @@ struct
   val rhcWays =
     [way ("test", "stack", "bin/runevm-stack"),
      way ("register", "register", "bin/runevm"),
-     way ("register-opt", "register", "bin/runevm --jit=all --jit-tier=2")]
+     way ("register-opt", "register", "bin/runevm --jit=all --jit-tier=2"),
+     (* the native code of rhc --native, P.nat beside P.rbc, of every
+        function that makes and forces no suspension; the rest are the JIT's *)
+     way ("native", "native", "bin/runevm --native")]
 
   (* gc-stress (the haskell2010 roadmap's G2: every tier and gc-stress), as
      hs/core's E1 ways run Core's programs: a collection before every third
@@ -113,6 +116,9 @@ struct
   fun sampledIn n name = not (late name) andalso Word32.mod (fnv1a name, Word32.fromInt n) = 0w0
   fun stackSampled name = sampledIn stackOneIn name orelse (not (late name) andalso List.exists (fn n => n = name) namedStack)
   fun stackKind kind = kind = "compile/stack" orelse kind = "lang/test"
+  (* native code, in the level milestone one program in sampleOneIn, and
+     the rest nightly and the level campaign's *)
+  fun nativeKind kind = kind = "compile/native" orelse kind = "lang/native"
   fun tiers kind (p : Lang.program) =
     if gcKind kind then ["nightly"] else
     case kind of
@@ -122,6 +128,7 @@ struct
         if String.isPrefix "errors/" kind then ["check"] @ (if sampled (#name p) then ["quick"] else [])
         else if late (#name p) then ["nightly"]
         else if stackKind kind andalso not (stackSampled (#name p)) then ["nightly", "campaign-only"]
+        else if nativeKind kind andalso not (sampled (#name p)) then ["nightly", "campaign-only"]
         else ["check"] @ (if kind = "lang/register" andalso sampled (#name p) then ["quick"] else [])
 
   (* A program's .vmargs, its words (Lang's header): the options of each
@@ -164,11 +171,13 @@ struct
   fun unprivileged kind (p : Lang.program) =
     if String.isPrefix "lang/" kind andalso kind <> "lang/typecheck" andalso String.isSubstring ".err.perm" (#name p)
     then ["unprivileged"] else []
+  fun requires kind p = unprivileged kind p @ (if nativeKind kind then ["native-host"] else [])
 
   val rhc : Lang.suite =
     {group = "hs", lang = "tests/hs/lang", errors = "tests/hs/errors", accept = SOME "tests/hs/accept",
      suffixes = suffixes, mains = mains,
-     compilers = [("stack", "bin/rhc" ^ rhcFlags ^ " --target=stack", "hs"), ("register", "bin/rhc" ^ rhcFlags, "hs")],
+     compilers = [("stack", "bin/rhc" ^ rhcFlags ^ " --target=stack", "hs"), ("register", "bin/rhc" ^ rhcFlags, "hs"),
+                  ("native", "bin/rhc" ^ rhcFlags ^ " --native", "hs")],
      (* a program is refused before any code is made, so one compiler
         judges it *)
      errorCompilers = [("register", "bin/rhc", "hs")],
@@ -178,11 +187,11 @@ struct
         getProgName, the file's base name (the lead's ruling 33), is prog *)
      binary = fn name => name ^ "/prog.rbc", scratch = "hs/",
      writer = "register", writerWay = "register",
-     typecheck = SOME "bin/rhc --typecheck-only", stackDone = false, components = fn _ => ["rhc"],
+     typecheck = SOME "bin/rhc --typecheck-only", components = fn _ => ["rhc"],
      compileTags = fn _ => ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
      wayTags = fn (w : Lang.way) => ["hs"],
      needs = fn (_ : string) => Test.needs ["bin/rhc"],
-     wayNeeds = fn _ => fn t => t, requires = unprivileged,
+     wayNeeds = fn _ => fn t => t, requires = requires,
      selected = fn _ => fn _ => true, pending = HsConformance.pending, programTags = tiers}
 
   (* ---- the 2010 suites (the haskell2010 roadmap's M1, D38 and D41): the
@@ -219,17 +228,18 @@ struct
   fun suite2010 (group, base, selected, programTags) : Lang.suite =
     {group = group, lang = base ^ "/lang", errors = base ^ "/errors", accept = SOME (base ^ "/accept"),
      suffixes = suffixes, mains = mains,
-     compilers = [("stack", rhc2010 ^ rhcFlags ^ " --target=stack", "hs"), ("register", rhc2010 ^ rhcFlags, "hs")],
+     compilers = [("stack", rhc2010 ^ rhcFlags ^ " --target=stack", "hs"), ("register", rhc2010 ^ rhcFlags, "hs"),
+                  ("native", rhc2010 ^ rhcFlags ^ " --native", "hs")],
      errorCompilers = [("register", rhc2010, "hs")],
      ways = rhcWays @ gcWays,
      out = fn compiler => "\"$RUNE_TEST_RUN\"/" ^ group ^ "/c/" ^ compiler,
      binary = fn name => name ^ "/prog.rbc", scratch = group ^ "/",
      writer = "register", writerWay = "register",
-     typecheck = SOME (rhc2010 ^ " --typecheck-only"), stackDone = false, components = fn _ => ["rhc"],
+     typecheck = SOME (rhc2010 ^ " --typecheck-only"), components = fn _ => ["rhc"],
      compileTags = fn _ => ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
      wayTags = fn (w : Lang.way) => ["hs"],
      needs = fn (_ : string) => Test.needs ["bin/rhc"],
-     wayNeeds = fn _ => fn t => t, requires = unprivileged,
+     wayNeeds = fn _ => fn t => t, requires = requires,
      selected = selected, pending = HsConformance.pending2010, programTags = programTags}
   val rhcOwn2010 = suite2010 ("hs2010", "tests/hs2010", fn _ => fn _ => true, tiers)
   val rhcShared2010 =
@@ -248,17 +258,18 @@ struct
   val rhcExt : Lang.suite =
     {group = "hs/ext", lang = "tests/hs/ext/lang", errors = "tests/hs/ext/errors", accept = SOME "tests/hs/ext/accept",
      suffixes = suffixes, mains = mains,
-     compilers = [("stack", "bin/rhc" ^ rhcFlags ^ " --target=stack", "hs"), ("register", "bin/rhc" ^ rhcFlags, "hs")],
+     compilers = [("stack", "bin/rhc" ^ rhcFlags ^ " --target=stack", "hs"), ("register", "bin/rhc" ^ rhcFlags, "hs"),
+                  ("native", "bin/rhc" ^ rhcFlags ^ " --native", "hs")],
      errorCompilers = [("register", "bin/rhc", "hs")],
      ways = rhcWays,
      out = fn compiler => "\"$RUNE_TEST_RUN\"/hs-ext/c/" ^ compiler,
      binary = fn name => name ^ "/prog.rbc", scratch = "hs-ext/",
      writer = "register", writerWay = "register",
-     typecheck = SOME "bin/rhc --typecheck-only", stackDone = false, components = fn _ => ["rhc"],
+     typecheck = SOME "bin/rhc --typecheck-only", components = fn _ => ["rhc"],
      compileTags = fn _ => ["hs"], errorTags = fn _ => ["hs"], typecheckTags = ["hs"],
      wayTags = fn (w : Lang.way) => ["hs"],
      needs = fn (_ : string) => Test.needs ["bin/rhc"],
-     wayNeeds = fn _ => fn t => t, requires = unprivileged,
+     wayNeeds = fn _ => fn t => t, requires = requires,
      selected = fn _ => fn _ => true, pending = fn _ => NONE, programTags = tiers}
 
   val capabilities =
@@ -280,7 +291,7 @@ struct
      scratch = "hs-runner/",
      (* --accept writes none of the fixtures *)
      writer = "", writerWay = "",
-     typecheck = SOME (stubCompile ^ " --typecheck-only"), stackDone = false, components = fn _ => ["rhc"],
+     typecheck = SOME (stubCompile ^ " --typecheck-only"), components = fn _ => ["rhc"],
      compileTags = fn _ => runnerTags, errorTags = fn _ => runnerTags, typecheckTags = runnerTags,
      wayTags = fn _ => runnerTags, needs = fn _ => fn t => t, wayNeeds = fn _ => fn t => t,
      selected = fn _ => fn _ => true, pending = fn _ => NONE, requires = fn _ => fn _ => [],

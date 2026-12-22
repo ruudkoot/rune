@@ -535,7 +535,7 @@ int jit_check(void) {
 
 /* the native code made ahead of time (lib/native; ir-and-optimization
    M13): x86-64 alone */
-#if (defined(__x86_64__) || (defined(__aarch64__) && !defined(_WIN32))) && !defined(RUNE_ASM_TEXT)
+#if defined(__x86_64__) || (defined(__aarch64__) && !defined(_WIN32))
 #include "jit/aot.c"
 #else
 void nat_load(VM *vm, JitProgram *jit) {
