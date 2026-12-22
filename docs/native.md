@@ -20,7 +20,8 @@ frames ([runtime.md](runtime.md), *Native code made ahead of time*;
 `runtime/register/README.md`). It shares with `runeopt` the layout, which
 both take from the JIT's macro-assembler; and `rune --native -o PROG` links
 a program, its native code and the register VM into an executable with
-`lib/link`, with no assembler, linker or C compiler, which takes its
+`lib/link`, with no assembler, linker or C compiler and no file of one's
+(the runtime is built for that linker: `make native-runtime`), which takes its
 options from the environment as a program of `runeopt` does
 (`runtime/register/README.md`, *Native executables*, which says what debug
 information it carries too).

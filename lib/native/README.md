@@ -24,9 +24,10 @@ program's bytecode as an ELF relocatable object (on `lib/binfmt`), which the
 compiler links with `lib/link` into an executable for Linux on x86-64
 (`rune --native -o PROG`, M15; `runtime/register/README.md` says how one
 starts and runs): the code in `.text`, the slots in `.bss`, the bytecode and
-the image's table in `.rodata`, and the symbol `rune_program` that tells the
-runtime where they are; and for debuggers and profilers a symbol for each
-function, `.eh_frame` and DWARF's line table and function names (M17).
+the image's table in `.rodata`, the symbol `rune_program` that tells the
+runtime where they are, and the note that the code keeps to the shadow stack;
+and for debuggers and profilers a symbol for each function, `.eh_frame` and
+DWARF's line table and function names (M17).
 
 The back end itself, from Low to the image, is the compiler's
 (`backend/backend.build`, which `rune.build` uses, M14): selection over virtual

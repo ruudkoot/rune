@@ -300,7 +300,7 @@ build/gmp/selected: gmp-force
 	@mkdir -p build/gmp
 	@t=$@.tmp.$$$$; printf '%s\n' '$(GMP_KEY)' > $$t && { cmp -s $$t $@ && rm -f $$t || mv -f $$t $@; }
 gmp-dep: bin/rune-build
-	bin/rune-build build-gmp $(if $(filter x86_64 i686 i386,$(shell uname -m)),--enable-fat) --jobs $(JOBS)
+	bin/rune-build build-gmp $(if $(filter x86_64 i686 i386,$(shell uname -m)),--enable-fat) --with-pic --jobs $(JOBS)
 $(GMP_DIR)/intinf.o: runtime/intinf.c $(RT_HDRS) $(GMP_DIR)/config.mk
 	$(CC) $(CFLAGS) $(RT_INC) $(GMP_FLAGS) -c -o $@ runtime/intinf.c
 
@@ -1288,28 +1288,41 @@ bin/runevm-sml: $(NEW_LOOP) build/librune.a $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) |
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(RT_INC) -o $@ $(NEW_LOOP) build/librune.a $(VM_LIBS)
 
 # What a native executable is linked with (rune --native -o PROG; lib/native,
-# docs/native.md, Native executables; ir-and-optimization M15): bin/runevm as
-# an archive, build/librunevm.a -- runtime/main.c built as the main of a
-# program linked in (RUNE_EMBEDDED), the register VM's loop and JIT, GMP's
-# arithmetic, and the runtime of build/librune.a but the stack's instruction
-# set and the arithmetic without GMP -- and build/native-link.txt, the start
-# files, libraries and directories the C compiler would link it with
+# docs/native.md, Native executables; ir-and-optimization M15, M16):
+# bin/runevm as an archive, build/librunevm.a -- runtime/main.c built as the
+# main of a program linked in (RUNE_EMBEDDED), the register VM's loop and
+# JIT, GMP's arithmetic, the runtime of build/librune.a but the stack's
+# instruction set and the arithmetic without GMP, the entry point
+# (runtime/native/start.c) and what the VM links statically -- and
+# build/native-link.txt, the libraries it needs and what it imports of each
 # (scripts/native-link.sh), so that the compiler links an executable with
-# lib/link and runs no C compiler, assembler or linker. For Linux on x86-64.
-EXE_SRCS := runtime/register/interp.c runtime/register/debug_loop.c runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS)
-EXE_OBJS := build/librunevm/main.o $(patsubst runtime/%.c,build/librunevm/%.o,$(EXE_SRCS)) \
-            $(filter-out build/librune/stack/isa_stack.o build/librune/intinf.o,$(RT_OBJS)) $(GMP_DIR)/intinf.o
-build/librunevm/main.o: runtime/main.c $(VM_HDRS) | build/.doctor-vm
+# lib/link from the two alone: no C compiler, assembler or linker is run and
+# no C development file read. For Linux on x86-64. Its objects are compiled
+# apart from the VMs': position-independent and reaching what is not theirs
+# through the global offset table alone (-fPIC -fno-plt), which lib/link
+# undoes for what the archive defines; the VM's own names hidden, so that the
+# compiler may inline and call them directly; the one thread-local variable
+# at its place in the executable; and marked for the shadow stack, which the
+# native code and the JIT's keep to (docs/native.md), not for tracked indirect
+# branches, which they do not.
+EXE_FLAGS := -fPIC -fno-plt -fvisibility=hidden -ftls-model=local-exec -fcf-protection=return
+EXE_SRCS := runtime/main.c runtime/native/start.c runtime/register/interp.c runtime/register/debug_loop.c \
+            runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS) \
+            $(filter-out runtime/stack/isa_stack.c,$(RT_SRCS)) runtime/sys/sys_$(SYS).c
+EXE_OBJS := $(patsubst runtime/%.c,build/librunevm/%.o,$(EXE_SRCS))
+build/librunevm/main.o: EXE_FLAGS += -DRUNE_EMBEDDED=1
+build/librunevm/%.o: runtime/%.c $(RT_HDRS) $(NEW_HDRS) $(JIT_HDRS) build/foreign-selected build/gmp/selected $(GMP_DIR)/config.mk | build/.doctor-vm
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) -DRUNE_EMBEDDED=1 $(RT_INC) -c -o $@ $<
-build/librunevm/%.o: runtime/%.c $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) | build/.doctor-vm
-	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(RT_INC) -c -o $@ $<
-build/librunevm.a: $(EXE_OBJS)
+	$(CC) $(CFLAGS) $(EXE_FLAGS) -DRUNE_JIT=$(RUNE_JIT) $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -c -o $@ $<
+build/librunevm/main.o build/librunevm/prims.o: runtime/version.h
+build/librunevm/foreign.o: $(FFI_INPUTS)
+build/librunevm.a: $(EXE_OBJS) scripts/native-link.sh
 	rm -f $@
 	$(AR) rcs $@ $(EXE_OBJS)
-build/native-link.txt: scripts/native-link.sh build/foreign-selected build/gmp/selected $(GMP_DIR)/config.mk Makefile
-	sh scripts/native-link.sh '$(CC)' $(GMP_LDLIBS) $(VM_LIBS) > $@.tmp
+	sh scripts/native-link.sh --static '$(CC)' $(GMP_LDLIBS) $(VM_LIBS) | while read -r a; do \
+	  printf 'open %s\naddlib %s\nsave\nend\n' $@ "$$a" | $(AR) -M || exit 1; done
+build/native-link.txt: build/librunevm.a scripts/native-link.sh
+	sh scripts/native-link.sh '$(CC)' $< $(GMP_LDLIBS) $(VM_LIBS) > $@.tmp
 	mv $@.tmp $@
 .PHONY: native-runtime
 native-runtime: build/librunevm.a build/native-link.txt
@@ -3169,7 +3182,7 @@ install:
 	@if [ "$$(id -u)" -eq 0 ]; then \
 	  echo "install: running as root, installing what is in bin/ as it stands"; \
 	else \
-	  $(MAKE) --no-print-directory $(if $(HOST),vm $(HOST) boot bin/runedoc bin/runedoc.rbc $(if $(filter smlnj-legacy,$(HOST)),bin/runeopt-smlnj-legacy,bin/runeopt-$(HOST)) build/librune.a,all repl bin/rune-build bin/rune-build.rbc); \
+	  $(MAKE) --no-print-directory $(if $(HOST),vm $(HOST) boot bin/runedoc bin/runedoc.rbc $(if $(filter smlnj-legacy,$(HOST)),bin/runeopt-smlnj-legacy,bin/runeopt-$(HOST)) build/librune.a $(if $(filter yes,$(NATIVE_HOST)),native-runtime),all repl bin/rune-build bin/rune-build.rbc); \
 	fi
 	RUNE_HEAP=$(RUNE_HEAP) SMLNJ=$(SMLNJ) sh scripts/install.sh $(INSTALL_FLAGS)
 

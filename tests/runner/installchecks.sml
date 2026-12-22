@@ -93,6 +93,23 @@ struct
         val () = Scenarios.success (command "translate-native" "" [bin ^ "/runeopt", "stack.rbc", "-o", "hello-native"])
         val () = Scenarios.bytecode (work ^ "/hello-native")
         val () = Scenarios.output (command "native" "" [work ^ "/hello-native"]) "hello\n"
+        (* an executable by the compiler alone, from the runtime installed
+           with it, where one is built (make native-runtime: Linux on x86-64):
+           a path with no C compiler, assembler or linker on it *)
+        val () =
+          if not (exists (fromRoot "build/librunevm.a")) then ()
+          else
+            let
+              val tools = work ^ "/tools"
+              val () = mkdirs tools
+              val () = List.app (fn t => case List.find (fn d => exists (d ^ "/" ^ t)) ["/bin", "/usr/bin"] of
+                                           SOME d => Posix.FileSys.symlink {old = d ^ "/" ^ t, new = tools ^ "/" ^ t}
+                                         | NONE => ()) ["sh", "dirname"]
+              fun alone label args = command label "" (["env", "PATH=" ^ tools] @ args)
+            in
+              Scenarios.success (alone "compile-executable" [bin ^ "/rune", "--native", "hello.sml", "-o", "hello-executable"]);
+              Scenarios.output (alone "executable" [work ^ "/hello-executable"]) "hello\n"
+            end
         (* json is written on collections, unicode, pretty, source and io: as `make docs`, name where their pages are *)
         val () = Scenarios.success (command "runedoc" "" ([bin ^ "/runedoc", "--library", "json"]
                    @ List.concat (List.map (fn l => ["--library-docs", l, "../" ^ l]) ["collections", "unicode", "pretty", "source", "io"])

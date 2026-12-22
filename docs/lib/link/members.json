@@ -1,7 +1,7 @@
 {
  "signatures": {
   "ELF_LINK": {
-   "doc": "A linker of x86-64 ELF objects into a dynamically linked, non-PIE\nexecutable (`ET_EXEC` at 0x400000): the native back end's linker\n(docs/plans/performance/ir-and-optimization.md, M12, D32 B, from E14's\nprototype), on `BinfmtElf` and `BinfmtAr`. It reads relocatable objects,\n`ar` archives (a member is pulled for each strong symbol still undefined,\nuntil none is), shared objects and GNU ld scripts; makes GOT slots, PLT\nstubs (`jmp *slot(%rip)`, bound at load: no lazy binding), `COPY`\nrelocations for the data a program reaches PC-relatively in a shared\nobject, symbol versions and local-exec TLS; and lays the sections out in\nfour segments (R, RX, R, RW). It does not make PIE, RELRO, `.eh_frame_hdr`\nor a symbol table, merge `SHF_MERGE` sections, or relax GOT loads.\n\nIt is pure: the caller reads the inputs and writes the result. It builds\nwith MLton and Poly/ML and assumes no more than a 31-bit int (R40, R41):\naddresses, values and addends are `IntInf.int`.\n\n**See also** `BINFMT_ELF`, `BINFMT_AR`\n\n",
+   "doc": "A linker of x86-64 ELF objects into a dynamically linked executable, the\nnative back end's (docs/plans/performance/ir-and-optimization.md, M12,\nM16, D32 C, from E14's prototype), on `BinfmtElf` and `BinfmtAr`. It reads\nrelocatable objects and `ar` archives (a member is pulled for each strong\nsymbol still undefined, until none is) and a table of what they import:\nno shared object, linker script or start file. The objects are\nposition-independent and reach what is imported through the global offset\ntable (`gcc -fPIC -fno-plt`), which the linker takes away again where the\nthing turns out to be the objects' own (the psABI's relaxation of\n`GOTPCRELX`).\n\nWhat it makes is a position-independent executable, bound when it is\nloaded and read-only after that but for `.data` and `.bss` (full RELRO),\nwith symbol versions, local-exec TLS, the search table of its frame\ndescriptions (`.eh_frame_hdr`), the control-flow properties that all of\nits objects keep to (`.note.gnu.property`) and a build-id, a hash of the\ninputs and of the file's headers. It does not\nmake a symbol table or a static executable, or merge `SHF_MERGE`\nsections.\n\nIt is pure: the caller reads the inputs and writes the result, and the\nsame inputs give the same bytes. It builds with MLton and Poly/ML and\nassumes no more than a 31-bit int (R40, R41): addresses, values and\naddends are `IntInf.int`.\n\n**See also** `BINFMT_ELF`, `BINFMT_AR`\n\n",
    "page": "sig/ELF_LINK.md",
    "members": [
     {
@@ -13,16 +13,44 @@
     },
     {
      "kind": "type",
+     "name": "input",
+     "spec": "type input = {name : string, bytes : Word8Vector.vector, digest : string option}",
+     "doc": "An object or an archive: its name, for messages, and its bytes.\n\n`digest` is one of the bytes where the caller has it, by which the\nbuild-id then knows the input.\n\n",
+     "page": "sig/ELF_LINK.md#type-input"
+    },
+    {
+     "kind": "type",
+     "name": "import",
+     "spec": "type import = {name : string, function : bool, version : (string * string) option}",
+     "doc": "A symbol the executable takes from a shared library, and whether it is a function.\n\n`version` is the library (its soname) and the version it is bound to,\nwhere the library has versions.\n\n",
+     "page": "sig/ELF_LINK.md#type-import"
+    },
+    {
+     "kind": "type",
+     "name": "table",
+     "spec": "type table = {interp : string, needed : string list, imports : import list, digest : string option}",
+     "doc": "What a runtime built for this linker needs beside its archive.\n\nThe dynamic loader's path, the sonames of the shared libraries in the\norder the loader is to look in, what is taken from them, and the\narchive's digest: `build/native-link.txt`, whose lines\nscripts/native-link.sh describes.\n\n",
+     "page": "sig/ELF_LINK.md#type-table"
+    },
+    {
+     "kind": "val",
+     "name": "table",
+     "spec": "val table : string -> table",
+     "doc": "`table text` reads a table from its text.\n\n**Raises** `Error` if a line is not one of a table, or no loader is named.\n\n**Example** `#needed (ElfLink.table \"interp /ld.so\\nneeded libc.so.6\\nfunc exit libc.so.6 GLIBC_2.2.5\\n\") = [\"libc.so.6\"]`\n\n",
+     "page": "sig/ELF_LINK.md#val-table"
+    },
+    {
+     "kind": "type",
      "name": "stats",
-     "spec": "type stats = {objects : int, members : int, sharedObjects : int, relocations : int, pltEntries : int,\n              gotSlots : int, copies : int, dynamicRelocations : int, outputBytes : int,\n              textBytes : int, relocationTypes : (string * int) list}",
-     "doc": "What one link made, counted.\n\nThe objects linked and of them the archive members, the shared objects\nneeded, the relocations applied, the PLT stubs, GOT slots, copies and\ndynamic relocations made, the size of the file and of `.text`, and the\ncount of each relocation type.\n\n",
+     "spec": "type stats = {objects : int, members : int, relocations : int, relaxed : int, imports : int, pltEntries : int,\n              gotSlots : int, dynamicRelocations : int, relativeRelocations : int, frames : int, outputBytes : int,\n              textBytes : int, relocationTypes : (string * int) list}",
+     "doc": "What one link made, counted.\n\nThe objects linked and of them the archive members; the relocations\napplied and of them those relaxed; the imports used, the PLT stubs and\nGOT slots made; the relocations left to the loader and of them the\nrelative ones; the frame descriptions; the size of the file and of\n`.text`; and the count of each relocation type.\n\n",
      "page": "sig/ELF_LINK.md#type-stats"
     },
     {
      "kind": "val",
      "name": "link",
-     "spec": "val link : {inputs : string list, libDirs : string list, interp : string, entry : string,\n            read : string -> Word8Vector.vector, exists : string -> bool} -> Word8Vector.vector * stats",
-     "doc": "`link {inputs, libDirs, interp, entry, read, exists}` links the inputs in order and returns the executable's bytes.\n\nAn input is a path or\n`-lNAME` (the file libNAME.so, else libNAME.a, in the first of `libDirs` that\nhas one); `read` gives a path's bytes and `exists` tells whether it can\nbe read. `interp` is the dynamic loader's path and `entry` the symbol\nthe program starts at.\n\n",
+     "spec": "val link : {inputs : input list, table : table, entry : string} -> Word8Vector.vector * stats",
+     "doc": "`link {inputs, table, entry}` links the inputs in order, with what the table says they import, and returns the executable's bytes; it starts at the symbol `entry`.\n\n",
      "page": "sig/ELF_LINK.md#val-link"
     }
    ]

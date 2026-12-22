@@ -138,6 +138,7 @@ runeopt.build	opt-native
 runeopt.plan	opt-native
 src/opt/*	opt-native
 runtime/native/*	opt-native
+runtime/native/start.c	runtime/jit
 src/main/runeopt-*	opt-native
 tests/opt/*	opt-native
 tests/runner/native*	opt-native

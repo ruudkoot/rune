@@ -23,8 +23,22 @@ struct
   val R_X86_64_32 = 10
   val R_X86_64_PC64 = 24
 
+  (* What the code keeps to (.note.gnu.property, the psABI's
+     GNU_PROPERTY_X86_FEATURE_1_AND): the shadow stack (2), since its calls
+     and returns are paired -- of helpers and of its own two stubs; SML's
+     are jumps, whose return words lie in the VM's stack -- and not tracked
+     indirect branches (1), since a landing does not begin with endbr64. *)
+  val property =
+    let val b = ByteBuf.new 32
+    in
+      List.app (fn w => ByteBuf.pushU32LE (b, w)) [0w4, 0w16, 0w5];
+      ByteBuf.pushString (b, "GNU\000");
+      List.app (fn w => ByteBuf.pushU32LE (b, w)) [0wxC0000002, 0w4, 0w2, 0w0];
+      ByteBuf.toVector b
+    end
+
   datatype stack = Entered of (int * int) list | Called
-  type piece = {symbol : string, name : string, start : int, entry : int, size : int, stack : stack}
+  type piece = {name : string, start : int, entry : int, size : int, stack : stack}
   type source = {unit : string, directory : string, files : string list,
                  lines : {at : int, file : int, line : int, column : int} list}
 
@@ -143,12 +157,13 @@ struct
                      section (".bss.rune.jit", E.shtNobits, IntInf.orb (E.shfAlloc, E.shfWrite), page,
                               E.NoBits (IntInf.fromInt regionSize)),
                      section (".eh_frame", E.shtX86_64Unwind, E.shfAlloc, 8, E.Bytes (#bytes frames)),
-                     section (".eh_frame", E.shtX86_64Unwind, E.shfAlloc, 8, E.Bytes (#bytes regionFrames))] @ debugSections,
+                     section (".eh_frame", E.shtX86_64Unwind, E.shfAlloc, 8, E.Bytes (#bytes regionFrames))] @ debugSections
+                    @ [section (".note.gnu.property", E.shtNote, E.shfAlloc, 8, E.Bytes property)],
          symbols = symbolOf (symbol, E.StbGlobal, E.SttObject, E.InSection rodataIx, 0, descSize)
                    (* the file the local symbols after it are of, then theirs *)
                    :: symbolOf (case source of SOME {unit, ...} => unit | NONE => "rune", E.StbLocal, E.SttFile, E.Absolute, 0, 0)
-                   :: List.map (fn {symbol, start, size, ...} : piece =>
-                                  symbolOf (symbol, E.StbLocal, E.SttFunc, E.InSection textIx, start, size)) pieces,
+                   :: List.map (fn {name, start, size, ...} : piece =>
+                                  symbolOf (name, E.StbLocal, E.SttFunc, E.InSection textIx, start, size)) pieces,
          relocations =
            [(textIx, List.map (fn (site, slot) => {offset = IntInf.fromInt site, rawType = R_X86_64_PC32,
                                                    target = E.ToSection bssIx, addend = IntInf.fromInt (slot - slotBase)})

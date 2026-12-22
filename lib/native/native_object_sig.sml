@@ -11,15 +11,15 @@
    region, which is so within a jump's reach of the code; and `.rodata`,
    the program's bytecode, the image's table without its code, and the
    symbol `symbol`, which the runtime's main reads (`LinkedProgram`,
-   runtime/vm.h).
+   runtime/vm.h). Its `.note.gnu.property` says that the code keeps to the
+   shadow stack.
 
    For debuggers and profilers (M17, D33 A) it has a local symbol for each
    function of the code; `.eh_frame`, which says how a debugger gets from
    any place in the code, or in the JIT's, to the C that entered it; and,
-   where asked,
-   DWARF 4: `.debug_line`, the source line and column of the code, and
-   `.debug_info` with `.debug_abbrev`, one compilation unit that names the
-   functions. *)
+   where asked, DWARF 4: `.debug_line`, the source line and column of the
+   code, and `.debug_info` with `.debug_abbrev`, one compilation unit that
+   names the functions. *)
 signature NATIVE_OBJECT =
 sig
   (* `symbol` is the name of the object's description of its program.
@@ -42,14 +42,15 @@ sig
      return address there alone. *)
   datatype stack = Entered of (int * int) list | Called
 
-  (* A piece of the code: its symbol, its name for a debugger, where it starts in the code, its size and its stack.
+  (* A piece of the code: its name, where it starts in the code, its size and its stack.
 
-     `entry` is how far from its start every call of it passes: a function
+     The name is its symbol and a debugger's name for it, one: perf takes a
+     function whose two names differ for one inlined in the other. `entry` is how far from its start every call of it passes: a function
      that the VM's protocol enters at its start takes its arguments there
      and goes on where native code enters it. A debugger is told of the
      function from there on, so that a breakpoint on its name or its line
      is reached however it is called; the symbol is of the whole. *)
-  type piece = {symbol : string, name : string, start : int, entry : int, size : int, stack : stack}
+  type piece = {name : string, start : int, entry : int, size : int, stack : stack}
 
   (* What the debug sections say of the source.
 

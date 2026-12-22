@@ -222,7 +222,8 @@ the payload beside it. The bytecode therefore contains no path, and
 The folders say what depends on what. The runtime both VMs link is directly
 under `runtime/`, with the system layer in `runtime/sys/`; `runtime/stack/`
 and `runtime/register/` are the two VMs' loops and instruction sets;
-`runtime/native/` is what a program of `runeopt` links, and
+`runtime/native/` is what a program of `runeopt` links, and the entry point
+of a native executable of `rune --native` (`start.c`), and
 `runtime/census/` the instrumented build ([census.md](census.md)). A file
 names a header of another folder by its path from `runtime/`
 (`sys/sys.h`, `register/jit.h`), so a dependency across folders shows in

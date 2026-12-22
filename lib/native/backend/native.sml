@@ -271,7 +271,7 @@ struct
   (* The functions' names for the tools that read symbols, as runeopt's
      (X64.symbol): the name with no white space, which those tools end a
      symbol at (a functor's function is named "functor F"), and the
-     function's index, since names repeat; for a debugger the name alone. *)
+     function's index, since names repeat. *)
   fun plainName name = String.translate (fn c => if Char.isSpace c then "_" else String.str c) name
   fun piecesOf (code : Code.program, placed : (int * NativeEmit.fnOut) list, stubs) : NativeObject.piece list =
     let
@@ -280,9 +280,9 @@ struct
     in
       List.map (fn (start, {fid, code = c, regEntry, depths, ...} : NativeEmit.fnOut) =>
                   let val name = case IntMap.find (names, fid) of SOME n => n | NONE => "?"
-                  in {symbol = name ^ "#" ^ Int.toString fid, name = name, start = start, entry = regEntry, size = Word8Vector.length c,
+                  in {name = name ^ "#" ^ Int.toString fid, start = start, entry = regEntry, size = Word8Vector.length c,
                       stack = NativeObject.Entered depths} end) placed
-      @ List.map (fn (name, start, size) => {symbol = stub name, name = stub name, start = start, entry = 0, size = size,
+      @ List.map (fn (name, start, size) => {name = stub name, start = start, entry = 0, size = size,
                                              stack = NativeObject.Called}) stubs
     end
 
@@ -481,10 +481,10 @@ struct
 
   (* The runtime an executable is linked with (Makefile, native-runtime):
      --runtime's directory, else the build directory beside the library's
-     (LIB/../build, as in the tree), whose native-link.txt says what to link
-     (scripts/native-link.sh): the dynamic loader, the directories -lNAME
-     is looked for in and the inputs in order, @PROGRAM@ the program's
-     object and @RUNTIME@ the directory. *)
+     (LIB/../build, as in the tree). It holds the register VM as an archive,
+     librunevm.a, and native-link.txt (scripts/native-link.sh): the dynamic
+     loader, the shared libraries the archive needs and what it imports of
+     them. *)
   fun runtimeDir () : string =
     case !CompilerSettings.runtimeDir of
       SOME d => d
@@ -493,29 +493,18 @@ struct
           SOME lib => OS.Path.mkCanonical (OS.Path.concat (lib, OS.Path.concat (OS.Path.parentArc, "build")))
         | NONE => "build"
 
-  val programInput = "@PROGRAM@"
-
-  fun linkPlan (dir : string) =
+  fun runtime (dir : string) : ElfLink.input * ElfLink.table =
     let
-      val file = OS.Path.concat (dir, "native-link.txt")
-      val text = Byte.bytesToString (readFile file)
-                 handle IO.Io _ => raise Fail ("no runtime for native executables in " ^ dir
-                                               ^ " (make native-runtime, or name one with --runtime)")
-      fun subst w = if String.isPrefix "@RUNTIME@" w then dir ^ String.extract (w, 9, NONE) else w
-      fun line (l, (interp, dirs, inputs)) =
-        case String.tokens Char.isSpace l of
-          ["interp", p] => (SOME p, dirs, inputs)
-        | ["dir", d] => (interp, d :: dirs, inputs)
-        | ["input", i] => (interp, dirs, subst i :: inputs)
-        | [] => (interp, dirs, inputs)
-        | w :: _ => if String.isPrefix "#" w then (interp, dirs, inputs)
-                    else raise Fail (file ^ ": a line not understood: " ^ l)
-      val (interp, dirs, inputs) = List.foldl line (NONE, [], []) (String.fields (fn c => c = #"\n") text)
-    in
-      case interp of
-        NONE => raise Fail (file ^ ": no dynamic loader (interp)")
-      | SOME i => {interp = i, libDirs = List.rev dirs, inputs = List.rev inputs}
-    end
+      fun read name =
+        let val file = OS.Path.concat (dir, name)
+        in (file, readFile file)
+           handle IO.Io _ => raise Fail ("no runtime for native executables in " ^ dir
+                                         ^ " (make native-runtime, or name one with --runtime)")
+        end
+      val (file, text) = read "native-link.txt"
+      val table = ElfLink.table (Byte.bytesToString text) handle ElfLink.Error why => raise Fail (file ^ ": " ^ why)
+      val (archive, bytes) = read "librunevm.a"
+    in ({name = archive, bytes = bytes, digest = #digest table}, table) end
 
   (* The file may be run by whom it may be read by, as a linker makes one:
      it was made as any other, less what the umask takes away. *)
@@ -561,12 +550,10 @@ struct
       val obj = step ("object", fn () =>
                   NativeObject.object {image = #image n, slotBase = #slotBase n, slotRefs = #slotRefs n, program = program,
                                        pieces = #pieces n, source = source})
-      val {interp, libDirs, inputs} = linkPlan (runtimeDir ())
-      fun read p = if p = programInput then obj else readFile p
-      fun exists p = p = programInput orelse OS.FileSys.access (p, [OS.FileSys.A_READ])
       val (exe, ls) = step ("link", fn () =>
-                        ElfLink.link {inputs = inputs, libDirs = libDirs, interp = interp, entry = "_start", debug = debug,
-                                      read = read, exists = exists}
+                        let val (archive, table) = runtime (runtimeDir ())
+                        in ElfLink.link {inputs = [{name = "the program", bytes = obj, digest = NONE}, archive],
+                                         table = table, entry = "_start", debug = debug} end
                         handle ElfLink.Error why => raise Fail ("linking the executable: " ^ why))
       val () = step ("write", fn () =>
                  let val os = BinIO.openOut out
@@ -575,9 +562,14 @@ struct
                  TextIO.output (TextIO.stdErr, "native: executable: " ^ Int.toString (Word8Vector.length obj) ^ " bytes of object, "
                                                ^ Int.toString (#outputBytes ls) ^ " bytes, " ^ Int.toString (#objects ls)
                                                ^ " objects (" ^ Int.toString (#members ls) ^ " members), "
-                                               ^ Int.toString (#sharedObjects ls) ^ " shared objects, "
-                                               ^ Int.toString (#copies ls) ^ " copies, " ^ Int.toString (#symbols ls)
-                                               ^ " symbols, " ^ Int.toString (#debugBytes ls) ^ " bytes of debug sections\n")
+                                               ^ Int.toString (#relocations ls) ^ " relocations (" ^ Int.toString (#relaxed ls)
+                                               ^ " relaxed), " ^ Int.toString (#imports ls) ^ " imports, "
+                                               ^ Int.toString (#gotSlots ls) ^ " slots, " ^ Int.toString (#pltEntries ls)
+                                               ^ " stubs, " ^ Int.toString (#dynamicRelocations ls) ^ " dynamic relocations ("
+                                               ^ Int.toString (#relativeRelocations ls) ^ " relative), "
+                                               ^ Int.toString (#frames ls) ^ " frame descriptions, "
+                                               ^ Int.toString (#symbols ls) ^ " symbols, "
+                                               ^ Int.toString (#debugBytes ls) ^ " bytes of debug sections\n")
                else ()
     in
       runnable out

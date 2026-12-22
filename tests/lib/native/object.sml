@@ -28,8 +28,8 @@ struct
      second or passes there, and which has 16 bytes on the stack from its
      third byte to its fifth, and a stub *)
   val pieces : NativeObject.piece list =
-    [{symbol = "f#0", name = "f", start = 0, entry = 1, size = 8, stack = NativeObject.Entered [(2, 16), (5, 0)]},
-     {symbol = "stub", name = "stub", start = 8, entry = 0, size = 7, stack = NativeObject.Called}]
+    [{name = "f#0", start = 0, entry = 1, size = 8, stack = NativeObject.Entered [(2, 16), (5, 0)]},
+     {name = "stub", start = 8, entry = 0, size = 7, stack = NativeObject.Called}]
   val source : NativeObject.source =
     {unit = "m.sml", directory = "/work", files = ["m.sml", "lib/list.sml"],
      lines = [{at = 0, file = 1, line = 3, column = 5}, {at = 4, file = 2, line = 40, column = 1}, {at = 8, file = 1, line = 0, column = 0}]}
@@ -172,7 +172,7 @@ struct
                            IntInf.toString (#address r) ^ (if #endSequence r then " end" else " " ^ #file r ^ " " ^ Int.toString (#line r)
                                                                                               ^ " " ^ Int.toString (#column r))) (#rows p))
                (BinfmtDwarf.decodeLineProgram {order = order, addressSize = 8} (linked ".debug_line")))));
-      eqStr ("the unit and its functions", "Rune m.sml /work 4096 4112: f 4097 4104, stub 4104 4111", fn () =>
+      eqStr ("the unit and its functions", "Rune m.sml /work 4096 4112: f#0 4097 4104, stub 4104 4111", fn () =>
              String.concatWith "; " (List.map (fn (u : BinfmtDwarf.compile_unit) =>
                String.concatWith " " [#producer u, #name u, #compDir u, IntInf.toString (#lowPc u), IntInf.toString (#highPc u)] ^ ": "
                ^ String.concatWith ", " (List.map (fn {name, lowPc, highPc} => name ^ " " ^ IntInf.toString lowPc ^ " " ^ IntInf.toString highPc)
@@ -190,7 +190,7 @@ struct
       refused ("slots past the code", fn () => makeOf (33, [], [], NONE));
       refused ("a reference in the slots", fn () => makeOf (16, [(14, 16)], [], NONE));
       refused ("a reference past the code", fn () => makeOf (16, [(3, 40)], [], NONE));
-      refused ("a function in the slots", fn () => makeOf (16, [], [{symbol = "g", name = "g", start = 8, entry = 0, size = 9, stack = NativeObject.Called}], NONE))
+      refused ("a function in the slots", fn () => makeOf (16, [], [{name = "g", start = 8, entry = 0, size = 9, stack = NativeObject.Called}], NONE))
     end
 
   val tests =

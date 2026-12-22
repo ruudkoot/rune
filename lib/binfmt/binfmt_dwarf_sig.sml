@@ -161,9 +161,10 @@ sig
     size : int
   } -> object_section
 
-  (* `objectUnit {order, addressSize, producer, name, compDir, size, functions}` is the DWARF v4 compilation unit of an object's code of `size` bytes, with a `DW_TAG_subprogram` for each function, and its abbreviations.
+  (* `objectUnit {order, addressSize, producer, name, compDir, size, functions}` is the DWARF v4 compilation unit of an object's code, and its abbreviations.
 
-     A function's `start` is its offset in the code. The places are the
+     The code has `size` bytes; the unit has a `DW_TAG_subprogram` for each
+     function, whose `start` is its offset in the code. The places are the
      addresses, of `addressSize` bytes, and the offsets of the
      abbreviations and of the line program, of 4. *)
   val objectUnit : {
@@ -176,11 +177,12 @@ sig
     functions : {name : string, start : int, size : int} list
   } -> {debugInfo : object_section, debugAbbrev : Word8Vector.vector}
 
-  (* `objectFramesX64 {rules, functions}` is the x86-64 `.eh_frame` of an object's code, without the zeros that end the section, which a linker puts after every object's.
+  (* `objectFramesX64 {rules, functions}` is the x86-64 `.eh_frame` of an object's code, but for the zeros that end the section.
 
-     It has a CIE for each element of `rules`, its instructions that element,
-     and an FDE for each function, of the CIE that `rule` counts to from 0,
-     its own instructions `ops`. The places are the functions' starts, each
+     A linker puts those after every object's. It has a CIE for each
+     element of `rules`, its instructions that element, and an FDE for each
+     function, of the CIE that `rule` counts to from 0, its own instructions
+     `ops`. The places are the functions' starts, each
      in 32 bits the distance from its own field. Every record is a multiple
      of 8 bytes.
 

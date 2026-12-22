@@ -512,8 +512,7 @@ struct
                  | (SOME p, NONE) => raise Check ("a landing of " ^ placeOf p ^ " where the bytecode has no line")
                  | (NONE, _) => ()) landings
 
-      (* addr2line names the function -- as .debug_info does, or by its
-         symbol where that begins there -- and the line of the place in each
+      (* addr2line names the function and the line of the place in each
          function that every call passes, where its first line begins, and
          of each landing *)
       val asked = List.map (fn (id, _, _, _) => (id, entryOf id)) functions @ List.map (fn (id, offset, _) => (id, offset)) landings
@@ -528,7 +527,7 @@ struct
                    val location = Substring.string (#1 (Substring.position " (discriminator" (Substring.full location)))
                    val want = case floorOf (names, id, op <) of SOME (_, n) => n | NONE => "?"
                  in
-                   require (name = want orelse name ^ "#" ^ Int.toString id = want, "addr2line names " ^ name ^ " where " ^ want ^ " is");
+                   require (name = want, "addr2line names " ^ name ^ " where " ^ want ^ " is");
                    case placeAt (addressOf (id, offset)) of
                      SOME (file, line, _) =>
                        require (location = file ^ ":" ^ line orelse location = root ^ "/" ^ file ^ ":" ^ line,
@@ -577,14 +576,20 @@ struct
           val () = require (call dir "gdb" [path, "-nx", "-batch", "-ex", "break nqueens.sml:5", "-ex", "run", "-ex", "info line *$pc",
                                             "-ex", "bt", "-ex", "delete", "-ex", "break p_print", "-ex", "continue", "-ex", "bt", exe] = 0, "gdb failed")
           (* a breakpoint on a function's name, and on its first line, reached by a call from native code *)
-          val () = require (call dir "names" [path, "-nx", "-batch", "-ex", "break foldl", "-ex", "run", "-ex", "delete",
+          fun named (exe, name) =
+            let val () = require (call dir "nm" ["nm", exe] = 0, "nm failed")
+            in case List.find (String.isPrefix (name ^ "#")) (List.map (List.last o String.tokens Char.isSpace) (lines (read (dir ^ "/nm.out")))) of
+                 SOME s => s
+               | NONE => raise Check ("no function " ^ name)
+            end
+          val () = require (call dir "names" [path, "-nx", "-batch", "-ex", "break " ^ named (exe, "foldl"), "-ex", "run", "-ex", "delete",
                                               "-ex", "break nqueens.sml:4", "-ex", "continue", exe] = 0, "gdb failed on the names")
-          val () = inOrder (read (dir ^ "/names.out"), ["Breakpoint 1, foldl () at ", "Breakpoint 2, go () at examples/nqueens.sml:4"],
+          val () = inOrder (read (dir ^ "/names.out"), ["Breakpoint 1, foldl#", "Breakpoint 2, go#", " () at examples/nqueens.sml:4"],
                             "at a function's name and first line")
           val out = read (dir ^ "/gdb.out")
-          val () = inOrder (out, ["Line 5 of \"examples/nqueens.sml\"", "#0", "go () at examples/nqueens.sml:5", "in jit_run ", "in vm_loop ", "in main "],
+          val () = inOrder (out, ["Line 5 of \"examples/nqueens.sml\"", "#0", "go#", " () at examples/nqueens.sml:5", "in jit_run ", "in vm_loop ", "in main "],
                             "where SML code stops")
-          val () = inOrder (out, ["Breakpoint 2", "#0", "p_print ", "#1", "in <toplevel> () at examples/nqueens.sml:19", "in jit_run ", "in main "],
+          val () = inOrder (out, ["Breakpoint 2", "#0", "p_print ", "#1", "in <toplevel>#0 () at examples/nqueens.sml:19", "in jit_run ", "in main "],
                             "where the runtime's C stops")
           (* and from the C that the JIT's region calls, the top level's return *)
           val () = require (call dir "region" [path, "-nx", "-batch", "-ex", "break jit_h_return", "-ex", "run", "-ex", "bt", exe] = 0,
@@ -593,14 +598,14 @@ struct
           val () = make ("tests/aot/unwind.sml", stack)
           val steps = 600
           val () = write (dir ^ "/steps.gdb", String.concatWith "\n"
-            (["set pagination off", "set confirm off", "break loop", "run", "delete", "set $n = 0", "while $n < " ^ Int.toString steps, "nexti", "bt -1",
+            (["set pagination off", "set confirm off", "break " ^ named (stack, "loop"), "run", "delete", "set $n = 0", "while $n < " ^ Int.toString steps, "nexti", "bt -1",
               "set $n = $n + 1", "end", "break rune_native_sync", "continue", "set $n = 0", "while $n < 5", "stepi", "bt", "set $n = $n + 1", "end"]) ^ "\n")
           val () = require (execute (setEnv ("RUNEVM_OPTIONS", "--gc-stress 1")) dir "steps" [path, "-nx", "-batch", "-x", dir ^ "/steps.gdb", stack] "" = 0,
                             "gdb failed on the steps")
           val frames = List.filter (String.isPrefix "#") (lines (read (dir ^ "/steps.out")))
           val outer = List.filter (String.isSubstring " in main ") frames
           val stubs = List.filter (fn l => String.isPrefix "#0" l andalso String.isSubstring "rune_native_sync" l) frames
-          val callers = List.filter (fn l => String.isPrefix "#1" l andalso String.isSubstring " in loop " l) frames
+          val callers = List.filter (fn l => String.isPrefix "#1" l andalso String.isSubstring " in loop#" l) frames
         in
           require (List.length outer = steps + 5, "gdb finds main from " ^ Int.toString (List.length outer) ^ " of " ^ Int.toString (steps + 5) ^ " places");
           require (List.length stubs = 5 andalso List.length callers = 5, "gdb does not find the caller of the stub")
@@ -611,8 +616,8 @@ struct
                                              "-o", "breakpoint set -n p_print", "-o", "continue", "-o", "bt", exe] = 0, "lldb failed")
           val out = read (dir ^ "/lldb.out")
         in
-          inOrder (out, ["stop reason = breakpoint 1", "(lldb) bt", "frame #0", "`go at nqueens.sml:5", "`jit_run", "`vm_loop", "`main"], "where SML code stops");
-          inOrder (out, ["stop reason = breakpoint 2", "(lldb) bt", "frame #0", "`p_print", "frame #1", "`<toplevel> at nqueens.sml:19", "`jit_run", "`main"],
+          inOrder (out, ["stop reason = breakpoint 1", "(lldb) bt", "frame #0", "`go#", " at nqueens.sml:5", "`jit_run", "`vm_loop", "`main"], "where SML code stops");
+          inOrder (out, ["stop reason = breakpoint 2", "(lldb) bt", "frame #0", "`p_print", "frame #1", "`<toplevel>#0 at nqueens.sml:19", "`jit_run", "`main"],
                    "where the runtime's C stops")
         end
     end

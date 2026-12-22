@@ -2,22 +2,33 @@
 
 <!-- Area: Compiler and languages -->
 
-A linker of x86-64 ELF relocatable objects, `ar` archives and shared objects
-into a dynamically linked, non-PIE executable: the linker of Rune's native back
-end (docs/plans/performance/ir-and-optimization.md, D32 B, M12). It is built on
-`lib/binfmt`'s ELF and `ar` codecs and builds with Rune, MLton and Poly/ML,
-assuming no more than a 31-bit `int`; addresses and addends are `IntInf.int`.
+A linker of x86-64 ELF relocatable objects and `ar` archives into a
+dynamically linked, position-independent executable: the linker of Rune's
+native back end (docs/plans/performance/ir-and-optimization.md, D32 C, M12,
+M16). It is built on `lib/binfmt`'s ELF and `ar` codecs and builds with Rune,
+MLton and Poly/ML, assuming no more than a 31-bit `int`; addresses and addends
+are `IntInf.int`.
 
-`ElfLink.link` takes its inputs in order (paths and `-lNAME`), pulls archive
-members for the strong symbols still undefined, binds what is left to the
-shared objects named (following GNU ld scripts and symbol versions), and lays
-out four segments (R, RX, R, RW) at 0x400000 with `.interp`, `.dynamic`,
-`.hash`, `.dynsym`, versions, a GOT bound at load and PLT stubs, `COPY`
-relocations and local-exec TLS. After the segments come the inputs' symbols
-(`.symtab`) and, where asked, their debug sections, joined by name and
-relocated (M17); the inputs' `.eh_frame` are joined without a gap or an end
-between them. It is pure: the caller reads the inputs and writes the file. It links glibc's C runtime, `build/librune.a` and the
-objects `lib/gas` makes from runeopt's assembly into programs that run.
+`ElfLink.link` takes its inputs in order, pulls archive members for the
+symbols still undefined, and takes what is left from a table of imports, which
+says of each symbol whether it is a function and which version of which shared
+library it is; it reads no shared object, linker script or start file of a C
+compiler's. The runtime it links a program with is built for it (`make
+native-runtime`): `build/librunevm.a`, compiled `-fPIC -fno-plt` with an entry
+point of its own, and the table `build/native-link.txt`, which
+`ElfLink.table` reads. What those objects reach through the global offset
+table and is their own, they are made to reach directly (the relaxations of
+`GOTPCRELX`); a call that another compiler's object makes of a shared
+library's function without the table gets a stub.
 
-It does not make PIE, RELRO, CET notes or `.eh_frame_hdr`, merge `SHF_MERGE`
-sections, relax GOT loads or link statically.
+The executable is what the distributions' compilers make by default: its
+imports bound when it is loaded, all that the loader writes read-only after
+that (full RELRO), no segment both writable and executable, the features of
+CET that every input keeps to, the search table of the frame descriptions
+(`.eh_frame_hdr`) and a build-id, which is the same for the same inputs. After
+its segments come the inputs' symbols (`.symtab`) and, where asked, their
+debug sections, joined by name and relocated (M17). The library is pure: the
+caller reads the inputs and writes the file.
+
+It does not merge `SHF_MERGE` sections or link statically, and an object that reaches a shared library's data directly
+(compiled without `-fPIC`) is refused: there are no `COPY` relocations.

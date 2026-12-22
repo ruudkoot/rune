@@ -1411,9 +1411,10 @@ both are taken out of the environment the program sees.
 Such an executable carries its symbols, its line table as DWARF and call
 frame information (`runtime/register/README.md`, *What a debugger, a
 profiler and an unwinder read*): gdb and lldb stop at a line of an SML
-source (`break queens.sml:5`) or at a function by its name, name the SML
-function that runs and show the runtime's C below it; `perf` names SML
-functions, `List.go#13`, as `addr2line` and `nm` do. A backtrace shows
+source (`break queens.sml:5`) or at a function by its name and its number
+(`break List.go#13`, which gdb completes), name the SML function that runs
+and show the runtime's C below it; `perf`, `addr2line` and `nm` name SML
+functions so too. A backtrace shows
 the innermost SML function alone, whose callers are in the VM's value stack.
 
 ## Owned pseudo-terminals
