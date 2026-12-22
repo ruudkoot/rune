@@ -2191,6 +2191,19 @@ leaves implicit is explicit.
 * **Copies:** a variable Mid binds to another is the other, and one bound
   to a constant, a global or a captured value is read again where it is
   used.
+* **What nothing reads:** a constant, unit, a nullary constructor, a
+  global or the running closure whose variable nothing reads -- a part of
+  a tuple that is not made, the unit a definition of the top level ends
+  in -- is left out (`Low.reads`, `Lower.resolve`), and so is a parameter
+  of a block that nothing reads, with what the jumps to it give it: a
+  payload no handler takes, or a loop's parameter that only its own jump
+  back reads. A handler's block keeps its one parameter, a function each
+  captured value it takes from its closure (*What a `Low` keeps*), and
+  with `-g` every variable stays, for the debugger. So the targets agree:
+  the stack target gives a constant where it is used and so never made one
+  nothing reads, which the register target did, a string an object of the
+  program's constants ([plans/performance/ir-and-optimization.md](plans/performance/ir-and-optimization.md),
+  M7; `tests/ir/lower-unread.mid`).
 * **Known calls:** a call of a function of the top level is `CallK` (and
   `TailCallK`), by the function's id, with an argument for each of its
   parameters and no closure: such a function captures nothing and names

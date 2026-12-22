@@ -1752,19 +1752,25 @@ struct
      default): an image keeps the cap it was saved with, a restore takes the
      smaller of that and its own, and an image saved with none has none, so
      that = of a shared value of 2^22 - 1 pairs as a tree, four times the
-     million that was once the default, answers. An image of format 16,
-     which wrote a million where no cap was given, is refused with a message
-     saying so. --stack-size is kept the same way, 0 for the default.
-     --count is not kept: a restore prints the counts where it is given it. *)
+     million that was once the default, answers. The programs of = are
+     compiled at -O0, where = is the runtime's walk, whose steps the cap
+     counts: from -O1 it is a function of its own for its first 2^20 steps,
+     which no cap counts (docs/ir.md, equality; ir-and-optimization M2). An
+     image of format 16, which wrote a million where no cap was given, is
+     refused with a message saying so. --stack-size is kept the same way, 0
+     for the default. --count is not kept: a restore prints the counts where
+     it is given it. *)
   fun limits (rune, vm) =
     let
       val dir = run ^ "/limits/" ^ String.translate (fn #"/" => "_" | c => str c) vm
       val () = (rmTree dir; mkdirs dir)
       fun f x = dir ^ "/" ^ x
       fun vmRun args = exec {cmd = [vm] @ args, dir = SOME dir, stdin = "", stdout = f "out", stderr = f "err", timeout = 60}
-      fun compile src = (write (f "limits.sml", src);
-                         exec {cmd = [fromRoot rune, "-o", f "limits.rbc", f "limits.sml"], dir = SOME dir, stdin = "",
-                               stdout = f "cerr", stderr = f "cerr", timeout = 60} = 0)
+      fun compileAt flags src =
+        (write (f "limits.sml", src);
+         exec {cmd = [fromRoot rune] @ flags @ ["-o", f "limits.rbc", f "limits.sml"], dir = SOME dir, stdin = "",
+               stdout = f "cerr", stderr = f "cerr", timeout = 60} = 0)
+      val compile = compileAt []
       fun check (what, ok) = if ok then () else fail ("limits." ^ what ^ ": " ^ firstLine (f "err"))
       val img = f "limits.img"
       (* a value shared n deep, Node (t, t): 2^(n+1) - 1 steps for = *)
@@ -1779,7 +1785,7 @@ struct
       fun stopped () = String.isPrefix "runevm: equality work limit exceeded\n" (read (f "err"))
       fun saved args = vmRun (args @ [f "limits.rbc"]) = 0 andalso read (f "out") = "saved\n"
     in
-      if not (compile (shared 4)) then fail ("limits: does not compile: " ^ firstLine (f "cerr"))
+      if not (compileAt ["-O0"] (shared 4)) then fail ("limits: does not compile: " ^ firstLine (f "cerr"))
       else
         List.app (fn (budget, status) =>
                     (check ("save at " ^ Int.toString budget, saved ["--equality-work", Int.toString budget]);
@@ -1790,7 +1796,7 @@ struct
                              check ("restore, stricter", vmRun ["--equality-work", "1", "--restore", img] = 2 andalso stopped ()))
                      end))
                  [(10, 2), (1000, 0)];
-      if not (compile (shared 21)) then fail ("limits: the shared value of 2^22 steps does not compile: " ^ firstLine (f "cerr"))
+      if not (compileAt ["-O0"] (shared 21)) then fail ("limits: the shared value of 2^22 steps does not compile: " ^ firstLine (f "cerr"))
       else
         (check ("save with no cap", saved []);
          check ("restore with no cap", vmRun ["--restore", img] = 0 andalso read (f "out") = "true\n");
@@ -1858,7 +1864,9 @@ struct
      collection make, on which union-find ends. Each is run by vm in each of
      the modes: the register VM's are the JIT oracle's (Oracles.jitModes),
      every one of which must print what it should and count as the others
-     do. *)
+     do. Compiled at -O0: from -O1 = of a datatype is a function of its own
+     for its first 2^20 steps (docs/ir.md, equality; ir-and-optimization
+     M2), which end the first of them before the walk begins. *)
   fun equality (rune, vm, modes) =
     let
       val dir = run ^ "/equality/" ^ String.translate (fn #"/" => "_" | c => str c) vm
@@ -1907,7 +1915,7 @@ struct
       fun one (name, flags, expected, src) =
         let
           val () = write (f (name ^ ".sml"), String.concatWith "\n" src ^ "\n")
-          val compiled = exec {cmd = [fromRoot rune, "-O1"] @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir,
+          val compiled = exec {cmd = [fromRoot rune, "-O0"] @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir,
                                stdin = "", stdout = f "cerr", stderr = f "cerr", timeout = 120} = 0
           fun runIn (mode, args) =
             let
