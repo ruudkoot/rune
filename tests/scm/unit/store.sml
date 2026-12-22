@@ -673,6 +673,176 @@ struct
     in
       ()
     end
+
+  (* ---- 6. M2: Per-unit .rbu, --emit-stdlib, --stdlib, RLB1 bases, $boot ownership, -O0/-O1 byte-identity ---- *)
+
+  fun testStdlibPerUnitAndByteIdentity () : unit =
+    let
+      val dir = mkTempDir "scm_stdlib_m2"
+      val stdDir = dir ^ "/stdlib.layer"
+      val libDir = dir ^ "/libs"
+      val storeDir = dir ^ "/store"
+      val () = ensureDir libDir
+      val () = ensureDir (libDir ^ "/m2")
+
+      (* 6a. --emit-stdlib emits ifaces, per-target (-O1 and -O2) .rbu/.meta units, and RLB1 prelinked bases *)
+      val _ = needCmd ("--emit-stdlib",
+        "timeout 300 " ^ directRscheme ^ " --emit-stdlib " ^ shellQuote stdDir)
+      val () = check ("stdlib manifest exists", OS.FileSys.access (stdDir ^ "/stdlib.manifest", []))
+      val () = check ("stdlib ifaces dir exists", OS.FileSys.isDir (stdDir ^ "/ifaces"))
+      val () = check ("registers base_support.rbl exists", OS.FileSys.access (stdDir ^ "/registers/base_support.rbl", []))
+      val () = check ("registers base_r7rs.rbl exists", OS.FileSys.access (stdDir ^ "/registers/base_r7rs.rbl", []))
+      val () = check ("registers base_r6rs_exp.rbl exists", OS.FileSys.access (stdDir ^ "/registers/base_r6rs_exp.rbl", []))
+      val () = check ("registers base_r6rs_io_exp.rbl exists", OS.FileSys.access (stdDir ^ "/registers/base_r6rs_io_exp.rbl", []))
+      val () = check ("registers base_r6rs_imp.rbl exists", OS.FileSys.access (stdDir ^ "/registers/base_r6rs_imp.rbl", []))
+      val () = check ("registers base_r7rs_eval.rbl exists", OS.FileSys.access (stdDir ^ "/registers/base_r7rs_eval.rbl", []))
+      val () = check ("registers-O2 base_r7rs.rbl exists", OS.FileSys.access (stdDir ^ "/registers-O2/base_r7rs.rbl", []))
+      val () = check ("registers-O2 base_r6rs_exp.rbl exists", OS.FileSys.access (stdDir ^ "/registers-O2/base_r6rs_exp.rbl", []))
+      val () = check ("registers-O2 base_r6rs_io_exp.rbl exists", OS.FileSys.access (stdDir ^ "/registers-O2/base_r6rs_io_exp.rbl", []))
+      val () = check ("stack base_support.rbl exists", OS.FileSys.access (stdDir ^ "/stack/base_support.rbl", []))
+      val () = check ("stack-O2 base_support.rbl exists", OS.FileSys.access (stdDir ^ "/stack-O2/base_support.rbl", []))
+
+      (* 6b. Multi-unit R7RS program with EntryLibrary proc + mutable state: -O1 and -O0 byte-identity *)
+      val () = writeFile (libDir ^ "/m2/helper.sld",
+        "(define-library (m2 helper)\n"
+        ^ "  (import (scheme base))\n"
+        ^ "  (export bump-and-add! get-total)\n"
+        ^ "  (begin\n"
+        ^ "    (define total 10)\n"
+        ^ "    (define (bump-and-add! n)\n"
+        ^ "      (set! total (+ total n))\n"
+        ^ "      total)\n"
+        ^ "    (define (get-total) total)))\n")
+      val r7Main = dir ^ "/m2_r7.scm"
+      val () = writeFile (r7Main,
+        "(import (scheme base) (scheme write) (m2 helper))\n"
+        ^ "(display (list (bump-and-add! 5) (bump-and-add! 27) (get-total)))\n")
+
+      fun checkLevelsR7 (optFlag : string, tag : string) =
+        let
+          val wholeOut = dir ^ "/r7_whole_" ^ tag ^ ".rbc"
+          val coldOut = dir ^ "/r7_cold_" ^ tag ^ ".rbc"
+          val stdOut = dir ^ "/r7_std_" ^ tag ^ ".rbc"
+          val warmOut = dir ^ "/r7_warm_" ^ tag ^ ".rbc"
+          val _ = needCmd ("r7 whole " ^ tag,
+            "timeout 120 " ^ directRscheme ^ " " ^ optFlag ^ " --whole --no-store --no-stdlib -I "
+            ^ shellQuote libDir ^ " -o " ^ shellQuote wholeOut ^ " " ^ shellQuote r7Main)
+          val _ = needCmd ("r7 cold " ^ tag,
+            "timeout 120 " ^ directRscheme ^ " " ^ optFlag ^ " --no-store --no-stdlib -I "
+            ^ shellQuote libDir ^ " -o " ^ shellQuote coldOut ^ " " ^ shellQuote r7Main)
+          val _ = needCmd ("r7 stdlib " ^ tag,
+            "timeout 120 " ^ directRscheme ^ " " ^ optFlag ^ " --no-store --stdlib " ^ shellQuote stdDir
+            ^ " -I " ^ shellQuote libDir ^ " -o " ^ shellQuote stdOut ^ " " ^ shellQuote r7Main)
+          val _ = needCmd ("r7 warm1 " ^ tag,
+            "timeout 120 " ^ directRscheme ^ " " ^ optFlag ^ " --store " ^ shellQuote storeDir
+            ^ " --stdlib " ^ shellQuote stdDir ^ " -I " ^ shellQuote libDir
+            ^ " -o " ^ shellQuote (dir ^ "/r7_w1_" ^ tag ^ ".rbc") ^ " " ^ shellQuote r7Main)
+          val _ = needCmd ("r7 warm2 " ^ tag,
+            "timeout 120 " ^ directRscheme ^ " " ^ optFlag ^ " --verify-store --store " ^ shellQuote storeDir
+            ^ " --stdlib " ^ shellQuote stdDir ^ " -I " ^ shellQuote libDir
+            ^ " -o " ^ shellQuote warmOut ^ " " ^ shellQuote r7Main)
+          val () = assertBytesEq ("r7 " ^ tag ^ " whole==cold", wholeOut, coldOut)
+          val () = assertBytesEq ("r7 " ^ tag ^ " whole==stdlib", wholeOut, stdOut)
+          val () = assertBytesEq ("r7 " ^ tag ^ " whole==warm", wholeOut, warmOut)
+          val vmOut = trimTrailingNl (needCmd ("r7 vm " ^ tag,
+            "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " " ^ shellQuote stdOut))
+          val () = Expect.eq (fn s => s) ("r7 vm " ^ tag, "(15 42 42)", fn () => vmOut)
+        in
+          wholeOut
+        end
+
+      val r7O1Whole = checkLevelsR7 ("-O1", "o1")
+      val _ = checkLevelsR7 ("-O0", "o0")
+
+      (* Check -O2 stdlib + --verify-store on multi-unit transitive deps including (scheme char) *)
+      val charMain = dir ^ "/m2_char.scm"
+      val () = writeFile (charMain,
+        "(import (scheme base) (scheme char) (scheme write))\n"
+        ^ "(display (char-upcase #\\a))\n")
+      val charO2Out = dir ^ "/m2_char_o2.rbc"
+      val charStore = dir ^ "/char_store"
+      val _ = needCmd ("r7 char -O2 warm",
+        "timeout 120 " ^ directRscheme ^ " -O2 --store " ^ shellQuote charStore
+        ^ " --stdlib " ^ shellQuote stdDir ^ " -o " ^ shellQuote (dir ^ "/m2_char_w.rbc") ^ " " ^ shellQuote charMain)
+      val _ = needCmd ("r7 char -O2 verify-store",
+        "timeout 120 " ^ directRscheme ^ " -O2 --verify-store --store " ^ shellQuote charStore
+        ^ " --stdlib " ^ shellQuote stdDir ^ " -o " ^ shellQuote charO2Out ^ " " ^ shellQuote charMain)
+      val charVm = trimTrailingNl (needCmd ("r7 char -O2 vm",
+        "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " " ^ shellQuote charO2Out))
+      val () = Expect.eq (fn s => s) ("r7 char -O2 vm", "A", fn () => charVm)
+
+      (* 6c. Corrupt RLB1 header fallback & --verify-store failure *)
+      val badStdDir = dir ^ "/bad_stdlib"
+      val _ = needCmd ("copy stdlib for corrupt base check",
+        "cp -R " ^ shellQuote stdDir ^ " " ^ shellQuote badStdDir)
+      val () = writeFile (badStdDir ^ "/registers/base_r7rs.rbl", "CORRUPT_RLB1_HEADER")
+      val fallbackOut = dir ^ "/r7_fallback.rbc"
+      val _ = needCmd ("corrupt base fallback",
+        "timeout 120 " ^ directRscheme ^ " -O1 --no-store --stdlib " ^ shellQuote badStdDir
+        ^ " -I " ^ shellQuote libDir ^ " -o " ^ shellQuote fallbackOut ^ " " ^ shellQuote r7Main)
+      val () = assertBytesEq ("corrupt base fallback == whole", r7O1Whole, fallbackOut)
+      val (verOk, verOut) = runCmd
+        ("timeout 120 " ^ directRscheme ^ " -O1 --verify-store --store " ^ shellQuote storeDir
+         ^ " --stdlib " ^ shellQuote badStdDir ^ " -I " ^ shellQuote libDir
+         ^ " -o " ^ shellQuote (dir ^ "/r7_bad_verify.rbc") ^ " " ^ shellQuote r7Main)
+      val () = check ("--verify-store rejects corrupt base_r7rs.rbl",
+        not verOk andalso (contains ("--verify-store", verOut) orelse contains ("mismatch", verOut)))
+
+      (* 6d. Single-owner $boot globals across sibling units importing (scheme eval)/(scheme repl)/(scheme r5rs) *)
+      val () = writeFile (libDir ^ "/m2/ev1.sld",
+        "(define-library (m2 ev1)\n"
+        ^ "  (import (scheme base) (scheme eval) (scheme r5rs))\n"
+        ^ "  (export run-ev1)\n"
+        ^ "  (begin (define (run-ev1) (eval '(+ 10 20) (scheme-report-environment 5)))))\n")
+      val () = writeFile (libDir ^ "/m2/ev2.sld",
+        "(define-library (m2 ev2)\n"
+        ^ "  (import (scheme base) (scheme eval) (scheme load) (scheme repl))\n"
+        ^ "  (export run-ev2)\n"
+        ^ "  (begin (define (run-ev2) (+ (eval '(* 2 6) (interaction-environment)) 0))))\n")
+      val bootMain = dir ^ "/m2_boot.scm"
+      val () = writeFile (bootMain,
+        "(import (scheme base) (scheme write) (scheme eval) (scheme repl) (m2 ev1) (m2 ev2))\n"
+        ^ "(display (list (run-ev1) (run-ev2) (eval '(+ 1 2) (interaction-environment))))\n")
+      val bootWhole = dir ^ "/boot_whole.rbc"
+      val bootStd = dir ^ "/boot_std.rbc"
+      val _ = needCmd ("boot multi-unit whole",
+        "timeout 120 " ^ directRscheme ^ " -O1 --whole --no-store --no-stdlib -I "
+        ^ shellQuote libDir ^ " -o " ^ shellQuote bootWhole ^ " " ^ shellQuote bootMain)
+      val _ = needCmd ("boot multi-unit stdlib",
+        "timeout 120 " ^ directRscheme ^ " -O1 --no-store --stdlib " ^ shellQuote stdDir
+        ^ " -I " ^ shellQuote libDir ^ " -o " ^ shellQuote bootStd ^ " " ^ shellQuote bootMain)
+      val () = assertBytesEq ("boot multi-unit whole==stdlib", bootWhole, bootStd)
+      val bootVm = trimTrailingNl (needCmd ("boot multi-unit vm",
+        "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " " ^ shellQuote bootStd))
+      val () = Expect.eq (fn s => s) ("boot multi-unit vm", "(30 12 3)", fn () => bootVm)
+
+      (* 6e. R6RS explicit & implicit phasing with --stdlib vs --whole byte identity *)
+      val () = writeFile (libDir ^ "/m2/r6lib.sls",
+        "#!r6rs\n"
+        ^ "(library (m2 r6lib)\n"
+        ^ "  (export add-k)\n"
+        ^ "  (import (rnrs base (6)))\n"
+        ^ "  (define (add-k x) (+ x 40)))\n")
+      val r6Main = dir ^ "/m2_r6.scm"
+      val () = writeFile (r6Main,
+        "#!r6rs\n"
+        ^ "(import (rnrs base (6)) (rnrs io simple (6)) (m2 r6lib))\n"
+        ^ "(display (add-k 2))\n")
+      val r6Whole = dir ^ "/r6_m2_whole.rbc"
+      val r6Std = dir ^ "/r6_m2_std.rbc"
+      val _ = needCmd ("r6 m2 whole",
+        "timeout 120 " ^ directRscheme ^ " -O1 --language=r6rs --phasing=explicit --whole --no-store --no-stdlib -I "
+        ^ shellQuote libDir ^ " -o " ^ shellQuote r6Whole ^ " " ^ shellQuote r6Main)
+      val _ = needCmd ("r6 m2 stdlib",
+        "timeout 120 " ^ directRscheme ^ " -O1 --language=r6rs --phasing=explicit --no-store --stdlib " ^ shellQuote stdDir
+        ^ " -I " ^ shellQuote libDir ^ " -o " ^ shellQuote r6Std ^ " " ^ shellQuote r6Main)
+      val () = assertBytesEq ("r6 m2 whole==stdlib", r6Whole, r6Std)
+      val r6Vm = trimTrailingNl (needCmd ("r6 m2 vm",
+        "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " " ^ shellQuote r6Std))
+      val () = Expect.eq (fn s => s) ("r6 m2 vm", "42", fn () => r6Vm)
+    in
+      ()
+    end
 end
 
 structure ScmStoreTestMain = Main (struct
@@ -692,6 +862,9 @@ structure ScmStoreTestMain = Main (struct
       handle e => (ScmStoreTest.cleanupTempDirs (); raise e)),
     Test.it "r6rs-challenger-regressions" (fn () =>
       (ScmStoreTest.testR6rsChallengerRegressions (); ScmStoreTest.cleanupTempDirs ())
+      handle e => (ScmStoreTest.cleanupTempDirs (); raise e)),
+    Test.it "stdlib-per-unit-and-byte-identity" (fn () =>
+      (ScmStoreTest.testStdlibPerUnitAndByteIdentity (); ScmStoreTest.cleanupTempDirs ())
       handle e => (ScmStoreTest.cleanupTempDirs (); raise e))
   ]
 end)

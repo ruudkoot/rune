@@ -236,25 +236,34 @@ struct
             end)
       }
       val cfRes = O.optimize (O.defaultOptions, cfProg)
-      (* Find lams by name in #lamInfo cfRes *)
-      fun findLamByName nm =
-        List.find (fn (inf : O.lam_info) => #name inf = SOME nm) (IntMap.values (#lamInfo cfRes))
+      val cfNoBeta = O.optimize ({fixLetrec = true, assignConv = true, foldConstants = false,
+                                   fuseCallWithValues = false, specializePrims = false,
+                                   betaReduce = false, analyzeContFree = true, knownGlobals = []}, cfProg)
+      (* Find lams by name in #lamInfo *)
+      fun findLamByName (res : O.opt_result, nm : string) =
+        List.find (fn (inf : O.lam_info) => #name inf = SOME nm) (IntMap.values (#lamInfo res))
+      val () = check ("one-site leaf inlined when betaReduce=true",
+        not (Option.isSome (findLamByName (cfRes, "leaf"))))
+      val () = check ("unused fallible pruned when betaReduce=true",
+        not (Option.isSome (findLamByName (cfRes, "fallible"))))
+      val () = check ("cfRes remains non-contFree after call/cc inlining",
+        not (#progContFree cfRes))
       val () =
-        case findLamByName "leaf" of
+        case findLamByName (cfNoBeta, "leaf") of
           SOME inf => check ("leaf contFree & total & canDirect", #contFree inf andalso #total inf andalso #canDirect inf)
         | NONE => Expect.fail "missing leaf lamInfo"
       val () =
-        case findLamByName "fallible" of
+        case findLamByName (cfNoBeta, "fallible") of
           SOME inf => check ("fallible contFree & non-total & canDirect",
                              #contFree inf andalso not (#total inf) andalso #canDirect inf)
         | NONE => Expect.fail "missing fallible lamInfo"
       val () =
-        case findLamByName "uses_cc" of
+        case findLamByName (cfNoBeta, "uses_cc") of
           SOME inf => check ("uses_cc not contFree & not canDirect",
                              not (#contFree inf) andalso not (#canDirect inf))
         | NONE => Expect.fail "missing uses_cc lamInfo"
       val () =
-        case findLamByName "calls_cc" of
+        case findLamByName (cfNoBeta, "calls_cc") of
           SOME inf => check ("calls_cc transitively not contFree",
                              not (#contFree inf) andalso not (#canDirect inf))
         | NONE => Expect.fail "missing calls_cc lamInfo"
@@ -1142,6 +1151,267 @@ struct
     handle Error.Bug msg => raise Fail ("sep Error.Bug: " ^ msg)
          | M2M.LowerError msg => raise Fail ("sep LowerError: " ^ msg)
 
+  fun testM7OptAndMid () : unit =
+    let
+      (* 1. ScmOpt small-function + one-site inlining + recursion guard *)
+      val fSmall = nv () val x1 = nv () val fRec = nv () val n = nv () val y1 = nv ()
+      val inlProg : C.program = {
+        globals = [],
+        init =
+          C.Let ([
+            (fSmall, namedLam ("inc1", [x1], prim ("+", [C.Var x1, litInt 1])))
+          ],
+            C.LetrecStar ([
+              (fRec, namedLam ("cnt", [n],
+                C.If (prim ("=", [C.Var n, litInt 0]),
+                  litInt 0,
+                  app (C.Var fRec, [prim ("-", [C.Var n, litInt 1])]))))
+            ],
+              C.Let ([(y1, app (C.Var fSmall, [litInt 10]))],
+                prim ("+", [app (C.Var fSmall, [C.Var y1]), app (C.Var fRec, [litInt 5])]))))
+      }
+      val inlRes = O.optimize (O.defaultOptions, inlProg)
+      val () = L.check (#program inlRes)
+      val () = check ("ScmOpt inlProg = 12",
+        case I.runProgram (#program inlRes, I.defaultConfig) of
+          I.Done (I.VInt k) => k = zi 12
+        | _ => false)
+      (* Small helper inc1 was inlined; recursive cnt was preserved cleanly *)
+      val () = check ("ScmOpt small helper inlined away",
+        not (List.exists (fn (inf : O.lam_info) => #name inf = SOME "inc1") (IntMap.values (#lamInfo inlRes))))
+
+      (* 2. ScmOpt intra-procedural tag/type-flow + R7RS top-level $uninit + SetVar unboxing & CWV fusion *)
+      val p = nv () val cns = nv ()
+      val tagFlowProg : C.program = {
+        globals = [],
+        init =
+          C.Let ([(p, prim ("cons", [litInt 42, litInt 99]))],
+            C.If (prim ("pair?", [C.Var p]),
+              prim ("car", [C.Var p]),
+              litInt 0))
+      }
+      val tagRes = O.optimize (O.defaultOptions, tagFlowProg)
+      val () = L.check (#program tagRes)
+      val () = check ("ScmOpt tag flow eliminated pair? branch = 42",
+        not (String.isSubstring "pair?" (ScmCoreText.show (#program tagRes)))
+        andalso
+        (case I.runProgram (#program tagRes, I.defaultConfig) of
+           I.Done (I.VInt k) => k = zi 42
+         | _ => false))
+
+      val vBoxedTop = nv () val a1 = nv () val a2 = nv ()
+      val r7rsBoxedCwv : C.program = {
+        globals = [],
+        init =
+          C.LetrecStar ([
+            (vBoxedTop, prim ("$uninit", []))
+          ],
+            C.Begin [
+              C.SetVar (vBoxedTop, namedLam ("top_prod", [], C.Values [litInt 3, litInt 4])),
+              C.CallWithValues (C.Var vBoxedTop, lam ([a1, a2], prim ("+", [C.Var a1, C.Var a2])), sp)
+            ])
+      }
+      val r7rsRes = O.optimize (O.defaultOptions, r7rsBoxedCwv)
+      val () = L.check (#program r7rsRes)
+      val r7rsTxt = ScmCoreText.show (#program r7rsRes)
+      val () = check ("R7RS top-level SetVar unboxed (no $box)",
+        not (String.isSubstring "$box" r7rsTxt))
+      val () = check ("R7RS top-level CWV fused contFree", #progContFree r7rsRes)
+      val () = check ("R7RS top-level CWV result = 7",
+        case I.runProgram (#program r7rsRes, I.defaultConfig) of
+          I.Done (I.VInt k) => k = zi 7
+        | _ => false)
+
+      (* 3. Mid IR inspections: errFlag elision, predicate-in-if fusion, tag-flow in ScmToMid, JoinRec *)
+      val savedTgt = !CompilerSettings.target
+      val () = CompilerSettings.target := "registers"
+      fun lowerDirectMid (prog : C.program) =
+        M2M.lower ({
+          support = NONE,
+          evalSupport = NONE,
+          optOptions = O.defaultOptions,
+          importedProcs = [],
+          importedGlobals = [],
+          entry = M2M.EntryPrint,
+          initRuntime = true
+        }, prog)
+
+      fun walkMidExp (onExp : Mid.exp -> unit) (e : Mid.exp) : unit =
+        (onExp e;
+         case e of
+           Mid.Let (_, _, _, body) => walkMidExp onExp body
+         | Mid.Fun (defs, body) =>
+             (List.app (fn d => walkMidExp onExp (#body d)) defs; walkMidExp onExp body)
+         | Mid.Join (_, _, jb, body) => (walkMidExp onExp jb; walkMidExp onExp body)
+         | Mid.JoinRec (_, _, jb, body) => (walkMidExp onExp jb; walkMidExp onExp body)
+         | Mid.If (_, t, f) => (walkMidExp onExp t; walkMidExp onExp f)
+         | Mid.Handle (b, _, h) => (walkMidExp onExp b; walkMidExp onExp h)
+         | Mid.Mark (_, body) => walkMidExp onExp body
+         | Mid.Case (_, arms, def) =>
+             (List.app (fn (_, ae) => walkMidExp onExp ae) arms;
+              Option.app (walkMidExp onExp) def)
+         | Mid.Jump _ => ()
+         | Mid.Raise _ => ()
+         | Mid.Return _ => ())
+
+      fun walkMidProg (onExp : Mid.exp -> unit) (defs : Mid.program) : unit =
+        List.app (fn d =>
+          case d of
+            Mid.Val (_, _, e) => walkMidExp onExp e
+          | Mid.Funs fs => List.app (fn f => walkMidExp onExp (#body f)) fs
+          | Mid.Do (_, e) => walkMidExp onExp e) defs
+
+      fun tySame (a : Ty.ty, b : Ty.ty) : bool =
+        case (Ty.view a, Ty.view b) of
+          (Ty.Con (s1, _, args1), Ty.Con (s2, _, args2)) =>
+            s1 = s2 andalso List.length args1 = List.length args2
+            andalso ListPair.all tySame (args1, args2)
+        | _ => false
+
+      (* Total leaf call program should have ZERO rt_err_flag_ref Val cell *)
+      val fTot = nv () val pTot = nv ()
+      val totalProg : C.program = {
+        globals = [],
+        init =
+          C.Let ([
+            (fTot, namedLam ("tot_pair", [pTot],
+              C.If (prim ("pair?", [C.Var pTot]),
+                litBool true,
+                prim ("eq?", [C.Var pTot, litInt 1]))))
+          ],
+            app (C.Var fTot, [prim ("cons", [litInt 1, litInt 2])]))
+      }
+      val lowTot = lowerDirectMid totalProg
+      val hasErrFlagCell =
+        List.exists (fn d =>
+          case d of
+            Mid.Val (_, (_, ty), _) => tySame (ty, Ty.refTy Ty.bool)
+          | _ => false) (#mid lowTot)
+      val () = check ("M7 errFlag elided on total calls & prims", not hasErrFlagCell)
+
+      (* Nested predicate-in-if fusion + tag propagation in ScmToMid:
+         unknown x tested with pair?; inside true branch second pair? / car elides tag check *)
+      val unk = nv () val fPred = nv ()
+      val predProg : C.program = {
+        globals = [],
+        init =
+          C.Let ([
+            (fPred, namedLam ("pred_fn", [unk],
+              C.If (prim ("pair?", [C.Var unk]),
+                C.If (prim ("pair?", [C.Var unk]),
+                  litInt 1,
+                  litInt 2),
+                litInt 3)))
+          ],
+            app (C.Var fPred, [prim ("cons", [litInt 5, litInt 6])]))
+      }
+      val lowPred = lowerDirectMid predProg
+      val predCaseCount = ref 0
+      val () = walkMidProg (fn e => case e of Mid.Case _ => predCaseCount := !predCaseCount + 1 | _ => ()) (#mid lowPred)
+      (* Only EntryPrint res check + at most 1 pair? Case on unk; never 2! *)
+      val () = check ("M7 intra-proc tag flow + predicate fusion <= 2 Case nodes", !predCaseCount <= 2)
+
+      (* Variant 7A JoinRec unboxed int + real accumulators *)
+      val lpInt = nv () val ii = nv () val accI = nv ()
+      val lpReal = nv () val ir = nv () val accR = nv ()
+      val joinRecProg : C.program = {
+        globals = [],
+        init =
+          C.LetrecStar ([
+            (lpInt, namedLam ("sum_int", [ii, accI],
+              C.If (prim ("=", [C.Var ii, litInt 0]),
+                C.Var accI,
+                app (C.Var lpInt, [prim ("-", [C.Var ii, litInt 1]),
+                                   prim ("+", [C.Var accI, C.Var ii])])))),
+            (lpReal, namedLam ("sum_real", [ir, accR],
+              C.If (prim ("=", [C.Var ir, litInt 0]),
+                C.Var accR,
+                app (C.Var lpReal, [prim ("-", [C.Var ir, litInt 1]),
+                                    prim ("*", [C.Var accR, C.Lit (C.CFlo 1.5)])]))))
+          ],
+            prim ("+", [
+              app (C.Var lpInt, [litInt 10, litInt 0]),
+              app (C.Var lpReal, [litInt 3, C.Lit (C.CFlo 2.0)])
+            ]))
+      }
+      val savedJR = !M2M.joinRecLoops
+      val () = M2M.joinRecLoops := true
+      val lowJR = lowerDirectMid joinRecProg
+      val jrIntCount = ref 0
+      val jrRealCount = ref 0
+      val () = walkMidProg (fn e =>
+        case e of
+          Mid.JoinRec (_, ps, _, _) =>
+            (if List.exists (fn (_, t) => tySame (t, Ty.int)) ps then jrIntCount := !jrIntCount + 1 else ();
+             if List.exists (fn (_, t) => tySame (t, MidBuilder.realTy)) ps then jrRealCount := !jrRealCount + 1 else ())
+        | _ => ()) (#mid lowJR)
+      val () = check ("M7 JoinRec emitted with unboxed Ty.int accumulators", !jrIntCount >= 1)
+      val () = check ("M7 JoinRec emitted with unboxed Ty.real accumulator", !jrRealCount >= 1)
+      val () = M2M.joinRecLoops := false
+      val lowNoJR = lowerDirectMid joinRecProg
+      val jrOffCount = ref 0
+      val () = walkMidProg (fn e => case e of Mid.JoinRec _ => jrOffCount := !jrOffCount + 1 | _ => ()) (#mid lowNoJR)
+      val () = check ("M7 joinRecLoops=false disables JoinRec", !jrOffCount = 0)
+      val () = M2M.joinRecLoops := savedJR
+      val () = CompilerSettings.target := savedTgt
+    in
+      ()
+    end
+
+  fun progM7JoinRecAndMv () : C.program =
+    let
+      val lpSum = nv () val i = nv () val acc = nv ()
+      val lpFlo = nv () val n = nv () val x = nv ()
+      val k = nv () val c1 = nv () val c2 = nv () val c3 = nv ()
+      val topV = nv () val t1 = nv () val t2 = nv ()
+      val vPred = nv () val vRes = nv ()
+    in
+      {
+        globals = [],
+        init =
+          C.Let ([(topV, litVoid)],
+            C.LetrecStar ([
+              (lpSum, namedLam ("jr_sum", [i, acc],
+                C.If (prim ("=", [C.Var i, litInt 0]),
+                  C.Var acc,
+                  app (C.Var lpSum, [prim ("-", [C.Var i, litInt 1]),
+                                     prim ("+", [C.Var acc, C.Var i])])))),
+              (lpFlo, namedLam ("jr_flo", [n, x],
+                C.If (prim ("fx<=?", [C.Var n, litInt 0]),
+                  C.Var x,
+                  app (C.Var lpFlo, [prim ("fx-", [C.Var n, litInt 1]),
+                                     prim ("+", [C.Var x, C.Lit (C.CFlo 0.5)])]))))
+            ],
+              C.Begin [
+                C.SetVar (topV, namedLam ("top_mv", [], C.Values [litInt 10, litInt 20])),
+                C.Let ([
+                  (vPred,
+                   C.Let ([(vRes, prim ("cons", [litInt 7, litInt 8]))],
+                     C.If (prim ("not", [prim ("pair?", [C.Var vRes])]),
+                       litInt 0,
+                       C.If (prim ("positive?", [prim ("car", [C.Var vRes])]),
+                         litInt 1,
+                         litInt 2))))
+                ],
+                  prim ("list", [
+                    app (C.Var lpSum, [litInt 100, litInt 0]),
+                    app (C.Var lpFlo, [litInt 4, C.Lit (C.CFlo 1.0)]),
+                    C.CallWithValues (C.Var topV, lam ([t1, t2], prim ("+", [C.Var t1, C.Var t2])), sp),
+                    C.CallWithValues (
+                      lam ([], C.CallCC (lam ([k],
+                        C.DynamicWind (
+                          lam ([], litVoid),
+                          lam ([], app (C.Var k, [litInt 3, litInt 4, litInt 5])),
+                          lam ([], C.Values [litInt 99, litInt 100]),
+                          sp)), sp)),
+                      lam ([c1, c2, c3], prim ("+", [C.Var c1, C.Var c2, C.Var c3])),
+                      sp),
+                    C.Var vPred
+                  ]))
+              ]))
+      }
+    end
+
   fun testFixnumTargetBounds () : unit =
     let
       val savedBits = !Target.intBits
@@ -1218,6 +1488,12 @@ structure ScmLowerTestMain = Main (struct
       handle e => (ScmLowerTest.cleanupTempDirs (); raise e)),
     Test.it "separate-units" (fn () =>
       (ScmLowerTest.testSeparateUnits ();
+       ScmLowerTest.cleanupTempDirs ())
+      handle e => (ScmLowerTest.cleanupTempDirs (); raise e)),
+    Test.it "m7-opt-and-mid" ScmLowerTest.testM7OptAndMid,
+    Test.it "m7-joinrec-and-mv" (fn () =>
+      (ScmLowerTest.verifyAcrossAllBackends ("m7_joinrec_mv", ScmLowerTest.progM7JoinRecAndMv (),
+         SOME "(5050 3.0 30 12 1)");
        ScmLowerTest.cleanupTempDirs ())
       handle e => (ScmLowerTest.cleanupTempDirs (); raise e)),
     Test.it "fixnum-target-bounds" ScmLowerTest.testFixnumTargetBounds

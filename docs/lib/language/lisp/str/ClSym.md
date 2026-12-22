@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CL_SYM`](../sig/CL_SYM.md) |
 | Status | required |
-| Members | 64 |
+| Members | 66 |
 | Tests | not listed |
 | Source | [lib/language/lisp/pkg/cl\_sym.sml](../../../../../lib/language/lisp/pkg/cl_sym.sml) |
 
@@ -71,9 +71,11 @@ What each means is on [`CL_SYM`](../sig/CL_SYM.md); the types are this structure
 | val | [`nilSym`](../sig/CL_SYM.md#val-nilsym) | `sym` |
 | val | [`putProp`](../sig/CL_SYM.md#val-putprop) | `'a registry * sym * sym * 'a -> 'a` |
 | val | [`remProp`](../sig/CL_SYM.md#val-remprop) | `'a registry * sym * sym -> bool` |
+| val | [`resetLazyFuns`](../sig/CL_SYM.md#val-resetlazyfuns) | `'a registry -> unit` |
 | val | [`setConstant`](../sig/CL_SYM.md#val-setconstant) | `sym * bool -> unit` |
 | val | [`setGensymCounter`](../sig/CL_SYM.md#val-setgensymcounter) | `gensym_state * IntInf.int -> unit` |
 | val | [`setHomePkgId`](../sig/CL_SYM.md#val-sethomepkgid) | `sym * int option -> unit` |
+| val | [`setLazyFunHooks`](../sig/CL_SYM.md#val-setlazyfunhooks) | `'a registry * {beforeUnbind : sym -> unit, check : sym -> bool, lookup : sym -> 'a option} -> unit` |
 | val | [`setMacro`](../sig/CL_SYM.md#val-setmacro) | `sym * bool -> unit` |
 | val | [`setSpecial`](../sig/CL_SYM.md#val-setspecial) | `sym * bool -> unit` |
 | val | [`setSpecialOp`](../sig/CL_SYM.md#val-setspecialop) | `sym * bool -> unit` |

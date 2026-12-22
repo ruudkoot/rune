@@ -98,6 +98,29 @@ sig
   (* Imperative UTF-8 character/datum reader stream. *)
   type stream
 
+  (* Direct buffer-backed character source descriptor for fast reading. *)
+  datatype input_source =
+    SrcBytes of {
+      buf : Word8Vector.vector ref,
+      pos : int ref,
+      unread : int list ref,
+      latin1 : bool,
+      refill : unit -> bool,
+      readSlow : unit -> int option,
+      unreadSlow : int -> unit
+    }
+  | SrcCodeArray of {
+      codes : int array,
+      cursor : int ref,
+      endIdx : int,
+      unread : int list ref
+    }
+  | SrcCallbacks of {
+      readChar : unit -> int option,
+      unreadChar : int -> unit,
+      peekChar : unit -> int option
+    }
+
   (* ---- Canonical backquote marker symbols ---- *)
 
   (* Canonical marker symbol emitted for backquote syntax. *)
@@ -126,6 +149,10 @@ sig
 
   (* `openInStream (cfg, file, ins)` opens a reader stream over `ins`. *)
   val openInStream : config * string * TextIO.instream -> stream
+
+  (* `openInputSource (cfg, file, src, trackSpans)` opens a reader stream backed
+     by `src`, optionally skipping span tracking when `trackSpans` is `false`. *)
+  val openInputSource : config * string * input_source * bool -> stream
 
   (* `streamPos strm` returns the current 1-based line, 1-based column, and
      0-based byte offset of `strm`. *)

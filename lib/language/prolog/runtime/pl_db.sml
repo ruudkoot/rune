@@ -89,7 +89,7 @@ struct
 
   fun piTerm (st : PlTerm.state, pi : Wam.pi) : PlTerm.term =
     let
-      val base = str2 (st, "/", atomT (st, #name pi), PlTerm.Int (IntInf.fromInt (#arity pi)))
+      val base = str2 (st, "/", atomT (st, #name pi), PlTerm.fromInt (#arity pi))
     in
       if #module pi = "user" orelse #module pi = "" then base
       else str2 (st, ":", atomT (st, #module pi), base)
@@ -126,6 +126,7 @@ struct
     case PlTerm.deref t of
       PlTerm.Var _ => KeyVar
     | PlTerm.Atom aid => KeyAtom aid
+    | PlTerm.Fix n => KeyInt (IntInf.fromInt n)
     | PlTerm.Int z => KeyInt z
     | PlTerm.List _ => KeyList
     | PlTerm.Str1 (fid, _) => KeyStr fid

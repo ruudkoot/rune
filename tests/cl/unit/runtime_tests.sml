@@ -563,6 +563,200 @@ struct
     in
       ()
     end
+
+  fun testLazyStartup () =
+    let
+      val () = Sup.rt_init ()
+      val clPkg = ClPackage.clPackage V.pkgRegistry
+      val (carSym, _) = ClPackage.intern (V.pkgRegistry, "CAR", clPkg)
+      val (plusSym, _) = ClPackage.intern (V.pkgRegistry, "+", clPkg)
+      val (mlfSym, _) = ClPackage.intern (V.pkgRegistry, "MAKE-LOAD-FORM", clPkg)
+      val (bogusSym, _) = ClPackage.intern (V.pkgRegistry, "%BOGUS-UNBOUND-FOR-M4-TEST", ClPackage.clUserPackage V.pkgRegistry)
+
+      (* Lazy primitive fboundp & cached EQ symbol-function identity *)
+      val () = check ("lazy fboundp CAR", ClSym.fboundp (V.symRegistry, carSym))
+      val () = check ("lazy fboundp +", ClSym.fboundp (V.symRegistry, plusSym))
+      val () = check ("unbound bogus symbol is not fboundp", not (ClSym.fboundp (V.symRegistry, bogusSym)))
+      val f1 = ClSym.symbolFunction (V.symRegistry, plusSym)
+      val f2 = Sup.rt_sym_fun (V.internCl "+")
+      val () = check ("symbol-function + is EQ across calls", E.eq (f1, f2))
+      val sumRes = C.callVal (f1, Vector.fromList [V.Fixnum 19, V.Fixnum 23])
+      val () = check ("lazy + closure computes 42", E.eql (sumRes, V.Fixnum 42))
+
+      (* fmakunbound / setSymbolFunction / rt_init tombstone reset *)
+      val _ = ClSym.fmakunbound (V.symRegistry, carSym)
+      val () = check ("fmakunbound CAR clears fboundp", not (ClSym.fboundp (V.symRegistry, carSym)))
+      val undefRaised =
+        (ignore (ClSym.symbolFunction (V.symRegistry, carSym)); false)
+        handle ClSym.UndefinedFunction _ => true
+      val () = check ("fmakunbound CAR raises UndefinedFunction", undefRaised)
+      val customFn = V.Fun (V.FunN (fn _ => V.Fixnum 99))
+      val () = ClSym.setSymbolFunction (V.symRegistry, carSym, customFn)
+      val () = check ("setSymbolFunction overrides lazy CAR", E.eq (ClSym.symbolFunction (V.symRegistry, carSym), customFn))
+      val () = Sup.rt_init ()
+      val () = check ("rt_init resets lazy tombstone for CAR", ClSym.fboundp (V.symRegistry, carSym))
+
+      (* Selective & transitive subsystem initialization + symbol-triggered lazy init *)
+      val logRef : int list ref = ref []
+      fun mkInit (id : int, extra : unit -> unit) : V.cl_val =
+        V.Fun (V.Fun0 (fn () => (logRef := id :: !logRef; extra (); V.Nil)))
+      val () = ignore (Sup.rt_register_subsys (Vector.fromList [V.Fixnum Pr.subsysSetf, mkInit (Pr.subsysSetf, fn () => ())]))
+      val () = ignore (Sup.rt_register_subsys (Vector.fromList [V.Fixnum Pr.subsysFormat, mkInit (Pr.subsysFormat, fn () => ())]))
+      val () = ignore (Sup.rt_register_subsys (Vector.fromList [V.Fixnum Pr.subsysClos, mkInit (Pr.subsysClos, fn () =>
+        ClSym.setSymbolFunction (V.symRegistry, mlfSym, V.Fun (V.Fun1 (fn x => x))))]))
+      val () = ignore (Sup.rt_register_subsys (Vector.fromList [V.Fixnum Pr.subsysConditions, mkInit (Pr.subsysConditions, fn () => ())]))
+
+      (* Requesting only Format bit triggers only Format, not Setf/Clos/Conditions *)
+      val () = Sup.rt_ensure_subsystems (Word.toInt (Word.<< (0w1, Word.fromInt Pr.subsysFormat)))
+      val () = check ("selective subsys Format ran only Format", !logRef = [Pr.subsysFormat])
+      (* Requesting Format again is idempotent *)
+      val () = Sup.rt_ensure_subsystems (Word.toInt (Word.<< (0w1, Word.fromInt Pr.subsysFormat)))
+      val () = check ("subsys Format is idempotent", !logRef = [Pr.subsysFormat])
+
+      (* Symbol lookup on MAKE-LOAD-FORM triggers Clos lazily *)
+      val () = check ("fboundp MAKE-LOAD-FORM triggers subsysClos", ClSym.fboundp (V.symRegistry, mlfSym))
+      val () = check ("subsysClos ran once on MAKE-LOAD-FORM", !logRef = [Pr.subsysClos, Pr.subsysFormat])
+
+      (* Requesting all remaining subsystems initializes Setf then Conditions in canonical order *)
+      val () = Sup.rt_ensure_all_subsystems ()
+      val () = check ("ensureAllSubsystems initializes remaining subsystems in order",
+        !logRef = [Pr.subsysConditions, Pr.subsysSetf, Pr.subsysClos, Pr.subsysFormat])
+
+      val () = Sup.rt_init ()
+    in
+      ()
+    end
+
+  fun testM5ArrayAndEqualSemantics () =
+    let
+      val () = Sup.rt_init ()
+      (* Typed 2D DFloat, Bit, U8, Char arrays + eql -0.0d0 vs 0.0d0 *)
+      val df2d = A.makeArray {
+        dims = [2, 3],
+        elemType = V.ElemDFloat,
+        initialElement = SOME (V.DFloat 1.5),
+        initialContents = NONE,
+        fillPtr = NONE,
+        adjustable = false,
+        displacedTo = NONE,
+        displacedOffset = 0
+      }
+      val _ = A.aset (df2d, [1, 2], V.DFloat 9.25)
+      val () = check ("2D DFloat aset/aref", E.eql (A.aref (df2d, [1, 2]), V.DFloat 9.25))
+      val () = check ("2D DFloat row-major-aref", E.eql (A.rowMajorAref (df2d, 5), V.DFloat 9.25))
+
+      val bv2d = A.makeArray {
+        dims = [2, 8],
+        elemType = V.ElemBit,
+        initialElement = SOME (V.Fixnum 0),
+        initialContents = NONE,
+        fillPtr = NONE,
+        adjustable = false,
+        displacedTo = NONE,
+        displacedOffset = 0
+      }
+      val _ = A.aset (bv2d, [1, 5], V.Fixnum 1)
+      val () = check ("2D Bit aset/aref", E.eql (A.aref (bv2d, [1, 5]), V.Fixnum 1))
+
+      val () = check ("EQL -0.0d0 vs +0.0d0 is false", not (E.eql (V.DFloat ~0.0, V.DFloat 0.0)))
+      val () = check ("EQ -0.0d0 vs +0.0d0 is false", not (E.eq (V.DFloat ~0.0, V.DFloat 0.0)))
+    in
+      ()
+    end
+
+  fun testM6StreamPrintAndClosSupport () =
+    let
+      val () = Sup.rt_init ()
+
+      (* 1. Buffered FILE-STREAM write + flush + RawBytes readback *)
+      val tmpPath = OS.FileSys.tmpName ()
+      val outSt = Strm.openFileStream (tmpPath, V.StreamOut, false, "SUPERSEDE", "CREATE")
+      val () = Strm.writeString ("(hello ", outSt)
+      val () = Strm.writeString ("world 42)", outSt)
+      val () = check ("streamColumn tracks buffered writeString", Strm.streamColumn outSt = 16)
+      val () = check ("filePositionGet includes buffered output",
+        Strm.filePositionGet outSt = SOME (IntInf.fromInt 16))
+      val () = ignore (Strm.closeStream (outSt, false))
+
+      val inSt = Strm.openFileStream (tmpPath, V.StreamIn, false, "ERROR", "ERROR")
+      val () =
+        case Strm.openRawCharSource inSt of
+          Strm.RawBytes {buf, pos, refill, ...} =>
+            let
+              val ok = refill ()
+              val len = Word8Vector.length (!buf)
+            in
+              check ("openRawCharSource FILE-STREAM refills 16 bytes", ok andalso !pos = 0 andalso len = 16)
+            end
+        | _ => check ("openRawCharSource FILE-STREAM should return RawBytes", false)
+      val () = ignore (Strm.closeStream (inSt, false))
+      val () = (OS.FileSys.remove tmpPath handle _ => ())
+
+      (* 2. Non-pretty fast object & format int prims *)
+      val sampleList = V.smlToList [V.internCl "CAR", V.Fixnum ~7, V.makeString "hi\"x"]
+      val fastStr = Pr.callPrim ("$fast-write-to-string", [sampleList, V.tVal])
+      val () = check ("$fast-write-to-string prints list",
+        case fastStr of V.Arr a => A.stringToUtf8 a = "(CAR -7 \"hi\\\"x\")" | _ => false)
+
+      val strOut = Strm.makeStringOutputStream ()
+      val wroteInt = Pr.callPrim ("$fmt-write-int", [V.Fixnum 42, V.Fixnum 10, V.Fixnum 4, V.Char (Char.ord #"0"), V.Stream strOut])
+      val () = check ("$fmt-write-int formats ~4,'0D",
+        V.isTruthy wroteInt andalso Strm.getOutputStreamString strOut = "0042")
+      val nonInt = Pr.callPrim ("$fmt-write-int", [V.makeString "abc", V.Fixnum 10, V.Fixnum 0, V.Nil, V.Stream strOut])
+      val () = check ("$fmt-write-int returns Nil on non-integer", E.eq (nonInt, V.Nil))
+
+      (* 3. ClClosRt & ClSupport M6 CLOS ABI entrypoints *)
+      val gs = ClSym.newGensymState ()
+      val sSlot = ClSym.gensym (gs, ClSym.GensymPrefix "X")
+      val clsVal = V.internCl "STANDARD-OBJECT"
+      val w = Clos.makeWrapper {classObj = clsVal, className = sSlot, slotNames = [sSlot], updateFn = NONE}
+      val inst1 = Clos.makeInstance (w, Array.fromList [V.Fixnum 11], NONE)
+      val inst2 = Clos.makeInstance (w, Array.fromList [V.Fixnum 22], NONE)
+      val instUnb = Clos.makeUnboundInstance (w, 1, NONE)
+
+      val () = check ("rt_clos_ensure_current returns wrapperId",
+        Sup.rt_clos_ensure_current (V.Clos inst1) = Clos.wrapperId w)
+      val () = check ("rt_clos_instance_class returns classObj",
+        E.eq (Sup.rt_clos_instance_class (V.Clos inst1), clsVal))
+
+      val () = Sup.rt_clos_slot_idx_ref () := 0
+      val () = Sup.rt_clos_slot_val_ref () := V.Fixnum 999
+      val () = check ("rt_clos_slot_ref reads bound slot",
+        E.eql (Sup.rt_clos_slot_ref (V.Clos inst1), V.Fixnum 11))
+      val () = Sup.rt_clos_slot_val_ref () := V.Fixnum 777
+      val () = check ("rt_clos_slot_ref returns staged fallback on unbound",
+        E.eql (Sup.rt_clos_slot_ref (V.Clos instUnb), V.Fixnum 777))
+      val () = Sup.rt_clos_slot_idx_ref () := 0
+      val () = Sup.rt_clos_slot_val_ref () := V.Fixnum 55
+      val () = check ("rt_clos_slot_set mutates slot",
+        E.eql (Sup.rt_clos_slot_set (V.Clos inst1), V.Fixnum 55) andalso
+        E.eql (Array.sub (Sup.rt_clos_slots (V.Clos inst1), 0), V.Fixnum 55))
+
+      (* Reentrant 2-arg PIC4 dispatch via rt_clos_pic4_2 *)
+      val pid2 = Clos.makePic4Id (2, fn _ =>
+        V.Fun2 (fn (a, b) =>
+          let
+            val va = Array.sub (Sup.rt_clos_slots a, 0)
+            val vb = Array.sub (Sup.rt_clos_slots b, 0)
+          in
+            case (va, vb) of
+              (V.Fixnum x, V.Fixnum y) => V.Fixnum (x + y)
+            | _ => V.Fixnum 0
+          end))
+      val () = Sup.rt_clos_pic_id_ref () := pid2
+      val () = Sup.rt_clos_arg1_ref () := V.Clos inst1
+      val sumRes = Sup.rt_clos_pic4_2 (V.Clos inst2)
+      val () = check ("rt_clos_pic4_2 dispatches 2-arg GF and clears arg1Ref",
+        E.eql (sumRes, V.Fixnum 77) andalso E.eq (!(Sup.rt_clos_arg1_ref ()), V.Nil))
+
+      val fnInst = Clos.makeInstance (w, Array.fromList [], SOME (V.Fun1 (fn x => x)))
+      val () = check ("rt_clos_funcallable_fn extracts Fun",
+        case Sup.rt_clos_funcallable_fn (V.Clos fnInst) of
+          V.Fun _ => true
+        | _ => false)
+    in
+      ()
+    end
 end
 
 structure ClRuntimeTestMain = Main (struct
@@ -575,7 +769,10 @@ structure ClRuntimeTestMain = Main (struct
     Test.it "cl-control" ClRuntimeTest.testControl,
     Test.it "cl-array-and-hashtab" ClRuntimeTest.testArrayAndHashtab,
     Test.it "cl-subtype-and-clos-rt" ClRuntimeTest.testSubtypeAndClosRt,
-    Test.it "cl-path-stream-prims-hooks" ClRuntimeTest.testPathStreamPrimsAndHooks
+    Test.it "cl-path-stream-prims-hooks" ClRuntimeTest.testPathStreamPrimsAndHooks,
+    Test.it "cl-lazy-startup" ClRuntimeTest.testLazyStartup,
+    Test.it "cl-m5-array-equal" ClRuntimeTest.testM5ArrayAndEqualSemantics,
+    Test.it "cl-m6-stream-print-clos-support" ClRuntimeTest.testM6StreamPrintAndClosSupport
   ]
 end)
 val () = ClRuntimeTestMain.main ()

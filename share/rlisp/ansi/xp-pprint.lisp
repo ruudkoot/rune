@@ -36,8 +36,10 @@
 (defvar *%xp-prev-force-output* (fdefinition 'force-output))
 (defvar *%xp-prev-clear-output* (fdefinition 'clear-output))
 (defvar *%xp-prev-print-not-readable-object*
-  (when (fboundp 'print-not-readable-object)
-    (fdefinition 'print-not-readable-object)))
+  (if (cl::%ctrl-compiled-runtime-p)
+      nil
+      (when (fboundp 'print-not-readable-object)
+        (fdefinition 'print-not-readable-object))))
 
 (declaim (notinline
            streamp output-stream-p open-stream-p stream-element-type
@@ -71,6 +73,12 @@
 (defvar *print-level* nil)
 (defvar *print-lines* nil)
 (defvar *print-miser-width* nil)
+(defvar *%xp-initialized* t)
+
+(defun %xp-ensure-init ()
+  (unless *%xp-initialized*
+    (cl::%ensure-subsys 4)))
+
 (defvar *print-pprint-dispatch* nil)
 (defvar *print-pretty* t)
 (defvar *print-radix* nil)
@@ -117,16 +125,24 @@
      (funcall *%print-not-readable-obj-hook* condition))
     (*%xp-prev-print-not-readable-object*
      (funcall *%xp-prev-print-not-readable-object* condition))
+    ((and (cl::%ctrl-compiled-runtime-p) (not cl::*%cond-initialized*))
+     (cl::%cond-ensure-init)
+     (print-not-readable-object condition))
     (t *%last-pnr-object*)))
 
 ;;; ---- Stream Column Tracking (for non-XP underlying streams) ----
 
-(defvar *%xp-stream-cols* (make-hash-table :test 'eq))
+(defvar *%xp-stream-cols* nil)
 
 (defun %xp-get-stream-col (stream)
-  (or (gethash stream *%xp-stream-cols*) 0))
+  (or (cl::$stream-col stream)
+      (if *%xp-stream-cols*
+          (or (gethash stream *%xp-stream-cols*) 0)
+          0)))
 
 (defun %xp-set-stream-col (stream col)
+  (unless *%xp-stream-cols*
+    (setq *%xp-stream-cols* (make-hash-table :test 'eq)))
   (setf (gethash stream *%xp-stream-cols*) col)
   col)
 
@@ -269,6 +285,8 @@
       ((%xp-stream-p s)
        (%xp-push-char s ch)
        ch)
+      ((cl::$stream-col s)
+       (cl::$stream-write-char ch s))
       (t
        (funcall *%xp-prev-write-char* ch s)
        (%xp-update-col-char s ch)
@@ -282,6 +300,9 @@
       ((%xp-scan-stream-p s) str)
       ((%xp-stream-p s)
        (%xp-push-string s str start fin)
+       str)
+      ((cl::$stream-col s)
+       (cl::$stream-write-string str s start end)
        str)
       (t
        (if (and (%compiled-runtime-p) (null (nth-value 0 (array-displacement str))))
@@ -306,6 +327,8 @@
                                   :unconditional (%xp-current-block-idx s)))
            (%xp-push-char s character))
        character)
+      ((cl::$stream-col s)
+       (cl::$stream-write-char character s))
       (t
        (funcall *%xp-prev-write-char* character s)
        (%xp-update-col-char s character)
@@ -330,6 +353,9 @@
               (setq i (1+ i))
               (go lp))))
        string)
+      ((cl::$stream-col s)
+       (cl::$stream-write-string string s start end)
+       string)
       (t
        (funcall *%xp-prev-write-string* string s :start start :end fin)
        (%xp-update-col-string s string start fin)
@@ -349,6 +375,8 @@
        (%xp-push-op s (vector :newline (length (%xp-char-buf s))
                               :unconditional (%xp-current-block-idx s)))
        nil)
+      ((cl::$stream-col s)
+       (cl::$stream-terpri s))
       (t
        (funcall *%xp-prev-terpri* s)
        (%xp-set-stream-col s 0)
@@ -362,6 +390,8 @@
        (%xp-push-op s (vector :fresh-line (length (%xp-char-buf s))
                               (%xp-current-block-idx s)))
        t)
+      ((cl::$stream-col s)
+       (cl::$stream-fresh-line s))
       (t
        (let ((did (funcall *%xp-prev-fresh-line* s)))
          (when did (%xp-set-stream-col s 0))
@@ -2046,24 +2076,31 @@
 (defstruct (%pprint-dispatch-table (:conc-name %ppd-) (:predicate %pprint-dispatch-table-p))
   (entries nil)
   (cons-eql-ht nil)
-  (other-entries nil))
+  (other-entries nil)
+  (has-custom-other nil))
 
 (defvar *%xp-std-vector-type* '(and vector (not string) (not bit-vector)))
 
-(defvar *%standard-pprint-dispatch* (make-%pprint-dispatch-table :entries nil))
+(defvar *%standard-pprint-dispatch*
+  (if (cl::%ctrl-compiled-runtime-p)
+      nil
+      (make-%pprint-dispatch-table :entries nil)))
 
 (defun %xp-resolve-dispatch-table (table)
+  (unless *%xp-initialized* (%xp-ensure-init))
   (cond
     ((null table) *%standard-pprint-dispatch*)
     ((%pprint-dispatch-table-p table) table)
     (t (%xp-type-error table '(or null %pprint-dispatch-table)))))
 
-(defun copy-pprint-dispatch (&optional (table *print-pprint-dispatch*))
-  (let ((src (%xp-resolve-dispatch-table table)))
+(defun copy-pprint-dispatch (&optional (table nil table-p))
+  (unless *%xp-initialized* (%xp-ensure-init))
+  (let ((src (%xp-resolve-dispatch-table (if table-p table *print-pprint-dispatch*))))
     (make-%pprint-dispatch-table
      :entries (%ppd-entries src)
      :cons-eql-ht (%ppd-cons-eql-ht src)
-     :other-entries (%ppd-other-entries src))))
+     :other-entries (%ppd-other-entries src)
+     :has-custom-other (%ppd-has-custom-other src))))
 
 (defun %xp-cons-eql-type-p (type-spec)
   (and (consp type-spec)
@@ -2077,30 +2114,37 @@
 
 (defun %xp-rebuild-ppd-index (table)
   (let ((ht (make-hash-table :test #'eql))
-        (others nil))
+        (others nil)
+        (custom nil))
     (dolist (e (%ppd-entries table))
       (let ((ts (car e)))
         (if (%xp-cons-eql-type-p ts)
             (setf (gethash (cadadr ts) ht) e)
-            (push e others))))
+            (progn
+              (unless (or (eq ts 'cons) (equal ts *%xp-std-vector-type*))
+                (setq custom t))
+              (push e others)))))
     (setf (%ppd-cons-eql-ht table) ht)
-    (setf (%ppd-other-entries table) (nreverse others))))
+    (setf (%ppd-other-entries table) (nreverse others))
+    (setf (%ppd-has-custom-other table) custom)))
 
 (defun set-pprint-dispatch (type-specifier function &optional (priority 0)
-                                                              (table *print-pprint-dispatch*))
-  (unless (realp priority)
-    (%xp-type-error priority 'real))
-  (unless (%pprint-dispatch-table-p table)
-    (%xp-type-error table '%pprint-dispatch-table))
-  (when (and function (not (functionp function)) (not (symbolp function)))
-    (%xp-type-error function '(or null function symbol)))
-  (let ((entries (remove-if (lambda (e) (equal (car e) type-specifier))
-                            (%ppd-entries table))))
-    (when function
-      (let ((fn (if (symbolp function) (fdefinition function) function)))
-        (setq entries (cons (list type-specifier fn priority) entries))))
-    (setf (%ppd-entries table) entries)
-    (%xp-rebuild-ppd-index table))
+                                                              (table nil table-p))
+  (%xp-ensure-init)
+  (let ((table (if table-p table *print-pprint-dispatch*)))
+    (unless (realp priority)
+      (%xp-type-error priority 'real))
+    (unless (%pprint-dispatch-table-p table)
+      (%xp-type-error table '%pprint-dispatch-table))
+    (when (and function (not (functionp function)) (not (symbolp function)))
+      (%xp-type-error function '(or null function symbol)))
+    (let ((entries (remove-if (lambda (e) (equal (car e) type-specifier))
+                              (%ppd-entries table))))
+      (when function
+        (let ((fn (if (symbolp function) (fdefinition function) function)))
+          (setq entries (cons (list type-specifier fn priority) entries))))
+      (setf (%ppd-entries table) entries)
+      (%xp-rebuild-ppd-index table)))
   nil)
 
 (defun %xp-dispatch-typep (object type-spec)
@@ -2183,8 +2227,9 @@
         (values best-fn t)
         (values #'%xp-default-nonpretty-printer nil))))
 
-(defun pprint-dispatch (object &optional (table *print-pprint-dispatch*))
-  (%xp-lookup-pprint-dispatch object table))
+(defun pprint-dispatch (object &optional (table nil table-p))
+  (%xp-ensure-init)
+  (%xp-lookup-pprint-dispatch object (if table-p table *print-pprint-dispatch*)))
 
 ;;; ---- Standard Pretty-Printer Dispatch Functions ----
 
@@ -2357,34 +2402,48 @@
        (go lp))))
 
 (defun %xp-init-standard-dispatch ()
-  (let ((tbl *%standard-pprint-dispatch*))
-    (set-pprint-dispatch 'cons #'%xp-std-pprint-cons 0 tbl)
-    (set-pprint-dispatch *%xp-std-vector-type*
-                         #'%xp-std-pprint-vector 0 tbl)
-    (set-pprint-dispatch '(cons (eql quote)) #'%xp-std-pprint-quote 0 tbl)
-    (set-pprint-dispatch '(cons (eql function)) #'%xp-std-pprint-function 0 tbl)
-    (dolist (sym '(defun defmacro defmethod defgeneric defclass defstruct deftype))
-      (set-pprint-dispatch `(cons (eql ,sym))
-                           (lambda (s l) (%xp-std-pprint-body-form s l 2)) 0 tbl))
-    (dolist (sym '(lambda when unless block catch defvar defparameter defconstant
-                   case ecase ccase typecase etypecase ctypecase
-                   dolist dotimes unwind-protect locally the eval-when))
-      (set-pprint-dispatch `(cons (eql ,sym))
-                           (lambda (s l) (%xp-std-pprint-body-form s l 1)) 0 tbl))
-    (dolist (sym '(multiple-value-bind destructuring-bind))
-      (set-pprint-dispatch `(cons (eql ,sym))
-                           (lambda (s l) (%xp-std-pprint-body-form s l 2)) 0 tbl))
-    (dolist (sym '(let let* flet labels macrolet symbol-macrolet))
-      (set-pprint-dispatch `(cons (eql ,sym)) #'%xp-std-pprint-let 0 tbl))
-    (set-pprint-dispatch '(cons (eql cond)) #'%xp-std-pprint-cond 0 tbl)
-    (set-pprint-dispatch '(cons (eql if)) #'%xp-std-pprint-if 0 tbl)
-    (dolist (sym '(progn and or))
-      (set-pprint-dispatch `(cons (eql ,sym)) #'%xp-std-pprint-progn 0 tbl))
-    (dolist (sym '(setq setf psetq psetf))
-      (set-pprint-dispatch `(cons (eql ,sym)) #'%xp-std-pprint-setq 0 tbl))))
+  (let ((tbl *%standard-pprint-dispatch*)
+        (entries nil))
+    (flet ((add-entry (ts fn)
+             (push (list ts fn 0) entries)))
+      (add-entry 'cons #'%xp-std-pprint-cons)
+      (add-entry *%xp-std-vector-type* #'%xp-std-pprint-vector)
+      (add-entry '(cons (eql quote)) #'%xp-std-pprint-quote)
+      (add-entry '(cons (eql function)) #'%xp-std-pprint-function)
+      (dolist (sym '(defun defmacro defmethod defgeneric defclass defstruct deftype))
+        (add-entry `(cons (eql ,sym))
+                   (lambda (s l) (%xp-std-pprint-body-form s l 2))))
+      (dolist (sym '(lambda when unless block catch defvar defparameter defconstant
+                     case ecase ccase typecase etypecase ctypecase
+                     dolist dotimes unwind-protect locally the eval-when))
+        (add-entry `(cons (eql ,sym))
+                   (lambda (s l) (%xp-std-pprint-body-form s l 1))))
+      (dolist (sym '(multiple-value-bind destructuring-bind))
+        (add-entry `(cons (eql ,sym))
+                   (lambda (s l) (%xp-std-pprint-body-form s l 2))))
+      (dolist (sym '(let let* flet labels macrolet symbol-macrolet))
+        (add-entry `(cons (eql ,sym)) #'%xp-std-pprint-let))
+      (add-entry '(cons (eql cond)) #'%xp-std-pprint-cond)
+      (add-entry '(cons (eql if)) #'%xp-std-pprint-if)
+      (dolist (sym '(progn and or))
+        (add-entry `(cons (eql ,sym)) #'%xp-std-pprint-progn))
+      (dolist (sym '(setq setf psetq psetf))
+        (add-entry `(cons (eql ,sym)) #'%xp-std-pprint-setq)))
+    (setf (%ppd-entries tbl) entries)
+    (%xp-rebuild-ppd-index tbl)))
 
-(%xp-init-standard-dispatch)
-(setq *print-pprint-dispatch* (copy-pprint-dispatch nil))
+(defun %xp-init ()
+  (unless *%standard-pprint-dispatch*
+    (setq *%standard-pprint-dispatch* (make-%pprint-dispatch-table :entries nil)))
+  (setq *%xp-initialized* t)
+  (%xp-init-standard-dispatch)
+  (setq *print-pprint-dispatch* (copy-pprint-dispatch nil)))
+
+(if (cl::%ctrl-compiled-runtime-p)
+    (progn
+      (setq *%xp-initialized* nil)
+      (cl::%register-subsys 4 #'%xp-init))
+    (%xp-init))
 
 ;;; ---- Unified Core Printer Dispatch (%xp-write-object) ----
 
@@ -2413,17 +2472,36 @@
   (when (%xp-scan-stream-p stream)
     (%xp-circle-scan object depth)
     (return-from %xp-write-object object))
-  (let ((*%xp-depth* depth))
-    (unless (%xp-emit-circle-prefix-if-needed object stream)
-      (let ((*%circle-just-started* object))
-        (if (and *print-pretty*
-                 (not (null *print-pprint-dispatch*)))
-            (multiple-value-bind (fn found-p)
-                (%xp-lookup-pprint-dispatch object *print-pprint-dispatch*)
-              (if found-p
-                  (funcall fn stream object)
-                  (%xp-write-default object stream depth)))
-            (%xp-write-default object stream depth)))))
+  (when (and *print-pretty* (not *%xp-initialized*))
+    (%xp-ensure-init))
+  (if (and (not *print-circle*) (not *%circle-active*))
+      (if *print-pretty*
+          (let ((tbl (%xp-resolve-dispatch-table *print-pprint-dispatch*)))
+            (if (and (not (%ppd-has-custom-other tbl))
+                     (not (consp object))
+                     (or (not (vectorp object)) (stringp object) (bit-vector-p object)))
+                (unless (cl::$fast-write-object object stream 0)
+                  (%xp-write-default object stream depth))
+                (multiple-value-bind (fn found-p)
+                    (%xp-lookup-pprint-dispatch object tbl)
+                  (if found-p
+                      (let ((*%xp-depth* depth))
+                        (funcall fn stream object))
+                      (%xp-write-default object stream depth)))))
+          (unless (and (= depth 0)
+                       (cl::$fast-write-object object stream 0))
+            (%xp-write-default object stream depth)))
+      (let ((*%xp-depth* depth))
+        (unless (%xp-emit-circle-prefix-if-needed object stream)
+          (let ((*%circle-just-started* object))
+            (if *print-pretty*
+                (let ((tbl (or *print-pprint-dispatch* *%standard-pprint-dispatch*)))
+                  (multiple-value-bind (fn found-p)
+                      (%xp-lookup-pprint-dispatch object tbl)
+                    (if found-p
+                        (funcall fn stream object)
+                        (%xp-write-default object stream depth))))
+                (%xp-write-default object stream depth))))))
   object)
 
 (defun %xp-write-top (object stream)
@@ -2437,6 +2515,9 @@
              (*%circle-table* (%xp-build-circle-table object))
              (*%circle-counter* 0))
          (%xp-write-object object s 0)))
+      ((and (not *print-pretty*) (not *%circle-active*) (= *%xp-depth* 0)
+            (cl::$fast-write-object object s 0))
+       object)
       (t
        (%xp-write-object object s *%xp-depth*)))))
 
@@ -2478,24 +2559,39 @@
   object)
 
 (defun prin1 (object &optional output-stream)
-  (let ((*print-escape* t))
-    (%xp-write-top object output-stream))
-  object)
+  (if (and (not *print-pretty*) (not *print-circle*) (not *%circle-active*)
+           (= *%xp-depth* 0)
+           (cl::$fast-write-object object output-stream t))
+      object
+      (progn
+        (let ((*print-escape* t))
+          (%xp-write-top object output-stream))
+        object)))
 
 (defun princ (object &optional output-stream)
-  (let ((*print-escape* nil)
-        (*print-readably* nil))
-    (%xp-write-top object output-stream))
-  object)
+  (if (and (not *print-pretty*) (not *print-circle*) (not *%circle-active*)
+           (= *%xp-depth* 0)
+           (cl::$fast-write-object object output-stream nil))
+      object
+      (progn
+        (let ((*print-escape* nil)
+              (*print-readably* nil))
+          (%xp-write-top object output-stream))
+        object)))
 
 (defun print (object &optional output-stream)
   (let ((s (%xp-resolve-dest output-stream)))
     (terpri s)
-    (prin1 object s)
+    (if (and (not *print-pretty*) (not *print-circle*) (not *%circle-active*)
+             (= *%xp-depth* 0)
+             (cl::$fast-write-object object s t))
+        nil
+        (prin1 object s))
     (write-char #\Space s)
     object))
 
 (defun pprint (object &optional output-stream)
+  (%xp-ensure-init)
   (let ((s (%xp-resolve-dest output-stream)))
     (terpri s)
     (let ((*print-escape* t)
@@ -2529,12 +2625,20 @@
            :stream s)))
 
 (defun prin1-to-string (object)
-  (with-output-to-string (s)
-    (prin1 object s)))
+  (if (and (not *print-pretty*) (not *print-circle*) (not *%circle-active*))
+      (or (cl::$fast-write-to-string object t)
+          (with-output-to-string (s)
+            (prin1 object s)))
+      (with-output-to-string (s)
+        (prin1 object s))))
 
 (defun princ-to-string (object)
-  (with-output-to-string (s)
-    (princ object s)))
+  (if (and (not *print-pretty*) (not *print-circle*) (not *%circle-active*))
+      (or (cl::$fast-write-to-string object nil)
+          (with-output-to-string (s)
+            (princ object s)))
+      (with-output-to-string (s)
+        (princ object s))))
 
 ;;; ---- WITH-STANDARD-IO-SYNTAX (CLHS §22.4.29) ----
 
@@ -2591,38 +2695,39 @@
 
 ;;; ---- Register Chapter 22 Functions in *%fdef-alist* ----
 
-(setq *%fdef-alist*
-      (list* (cons 'streamp #'streamp)
-             (cons 'output-stream-p #'output-stream-p)
-             (cons 'open-stream-p #'open-stream-p)
-             (cons 'stream-element-type #'stream-element-type)
-             (cons 'get-output-stream-string #'get-output-stream-string)
-             (cons 'write-char #'write-char)
-             (cons 'write-string #'write-string)
-             (cons 'write-line #'write-line)
-             (cons 'terpri #'terpri)
-             (cons 'fresh-line #'fresh-line)
-             (cons 'finish-output #'finish-output)
-             (cons 'force-output #'force-output)
-             (cons 'clear-output #'clear-output)
-             (cons 'write #'write)
-             (cons 'prin1 #'prin1)
-             (cons 'princ #'princ)
-             (cons 'print #'print)
-             (cons 'pprint #'pprint)
-             (cons 'write-to-string #'write-to-string)
-             (cons 'prin1-to-string #'prin1-to-string)
-             (cons 'princ-to-string #'princ-to-string)
-             (cons 'print-not-readable-object #'print-not-readable-object)
-             (cons 'pprint-newline #'pprint-newline)
-             (cons 'pprint-indent #'pprint-indent)
-             (cons 'pprint-tab #'pprint-tab)
-             (cons 'pprint-fill #'pprint-fill)
-             (cons 'pprint-linear #'pprint-linear)
-             (cons 'pprint-tabular #'pprint-tabular)
-             (cons 'copy-pprint-dispatch #'copy-pprint-dispatch)
-             (cons 'pprint-dispatch #'pprint-dispatch)
-             (cons 'set-pprint-dispatch #'set-pprint-dispatch)
-             *%fdef-alist*))
+(unless (cl::%ctrl-compiled-runtime-p)
+  (setq *%fdef-alist*
+        (list* (cons 'streamp #'streamp)
+               (cons 'output-stream-p #'output-stream-p)
+               (cons 'open-stream-p #'open-stream-p)
+               (cons 'stream-element-type #'stream-element-type)
+               (cons 'get-output-stream-string #'get-output-stream-string)
+               (cons 'write-char #'write-char)
+               (cons 'write-string #'write-string)
+               (cons 'write-line #'write-line)
+               (cons 'terpri #'terpri)
+               (cons 'fresh-line #'fresh-line)
+               (cons 'finish-output #'finish-output)
+               (cons 'force-output #'force-output)
+               (cons 'clear-output #'clear-output)
+               (cons 'write #'write)
+               (cons 'prin1 #'prin1)
+               (cons 'princ #'princ)
+               (cons 'print #'print)
+               (cons 'pprint #'pprint)
+               (cons 'write-to-string #'write-to-string)
+               (cons 'prin1-to-string #'prin1-to-string)
+               (cons 'princ-to-string #'princ-to-string)
+               (cons 'print-not-readable-object #'print-not-readable-object)
+               (cons 'pprint-newline #'pprint-newline)
+               (cons 'pprint-indent #'pprint-indent)
+               (cons 'pprint-tab #'pprint-tab)
+               (cons 'pprint-fill #'pprint-fill)
+               (cons 'pprint-linear #'pprint-linear)
+               (cons 'pprint-tabular #'pprint-tabular)
+               (cons 'copy-pprint-dispatch #'copy-pprint-dispatch)
+               (cons 'pprint-dispatch #'pprint-dispatch)
+               (cons 'set-pprint-dispatch #'set-pprint-dispatch)
+               *%fdef-alist*)))
 
 (in-package "COMMON-LISP-USER")

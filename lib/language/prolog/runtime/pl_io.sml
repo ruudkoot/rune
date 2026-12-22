@@ -730,10 +730,10 @@ struct
       val fid = PlTerm.internFunctor (PlTerm.functors plSt, aid, 4)
     in
       PlTerm.Str (fid, Vector.fromList [
-        PlTerm.Int (IntInf.fromInt (#charCount pos)),
-        PlTerm.Int (IntInf.fromInt (#lineCount pos)),
-        PlTerm.Int (IntInf.fromInt (#linePos pos)),
-        PlTerm.Int (IntInf.fromInt (#byteOffset pos))
+        PlTerm.fromInt (#charCount pos),
+        PlTerm.fromInt (#lineCount pos),
+        PlTerm.fromInt (#linePos pos),
+        PlTerm.fromInt (#byteOffset pos)
       ])
     end
 
@@ -746,11 +746,11 @@ struct
           val name = PlTerm.atomName (PlTerm.atoms plSt, aid)
         in
           if name = "$stream_position" andalso ar = 4 andalso Vector.length args = 4 then
-            case (PlTerm.deref (Vector.sub (args, 0)),
-                  PlTerm.deref (Vector.sub (args, 1)),
-                  PlTerm.deref (Vector.sub (args, 2)),
-                  PlTerm.deref (Vector.sub (args, 3))) of
-              (PlTerm.Int cc, PlTerm.Int lc, PlTerm.Int lp, PlTerm.Int bo) =>
+            case (PlTerm.toIntInf (PlTerm.deref (Vector.sub (args, 0))),
+                  PlTerm.toIntInf (PlTerm.deref (Vector.sub (args, 1))),
+                  PlTerm.toIntInf (PlTerm.deref (Vector.sub (args, 2))),
+                  PlTerm.toIntInf (PlTerm.deref (Vector.sub (args, 3)))) of
+              (SOME cc, SOME lc, SOME lp, SOME bo) =>
                 {charCount = IntInf.toInt cc,
                  lineCount = IntInf.toInt lc,
                  linePos = IntInf.toInt lp,
@@ -877,7 +877,7 @@ struct
       val e = checkOutputStream (plSt, io, id, TypeBinary, "put_byte/2")
     in
       if b < 0 orelse b > 255 then
-        errType (plSt, "byte", PlTerm.Int (IntInf.fromInt b), "put_byte/2")
+        errType (plSt, "byte", PlTerm.fromInt b, "put_byte/2")
       else
         (writeRawBytes (plSt, e, String.str (Char.chr b), "put_byte/2");
          #byteOffset e := !(#byteOffset e) + 1;
@@ -1051,11 +1051,11 @@ struct
                  end)
         | PlAst.Atom (name, _) =>
             PlTerm.Atom (PlTerm.internAtom (PlTerm.atoms plSt, name))
-        | PlAst.Int (z, _) => PlTerm.Int z
+        | PlAst.Int (z, _) => PlTerm.fromIntInf z
         | PlAst.Float (r, _) => PlTerm.Float r
         | PlAst.Rat ((p, q), _) =>
             let val r = Rational.make (p, q) in
-              if Rational.isInt r then PlTerm.Int (Rational.num r)
+              if Rational.isInt r then PlTerm.fromIntInf (Rational.num r)
               else PlTerm.Rat (Rational.num r, Rational.den r)
             end
         | PlAst.String (s, _) => PlTerm.String s
@@ -1153,12 +1153,12 @@ struct
         if #numbervars opts andalso name = "$VAR" then
           case args of
             [a] =>
-              (case PlTerm.deref a of
-                 PlTerm.Int z =>
+              (case PlTerm.toIntInf (PlTerm.deref a) of
+                 SOME z =>
                    if IntInf.>= (z, IntInf.fromInt 0) then
                      SOME (PlAst.Var (numbervarName z, ns))
                    else NONE
-               | _ => NONE)
+               | NONE => NONE)
           | _ => NONE
         else NONE
 
@@ -1183,6 +1183,7 @@ struct
                    res
                  end)
         | PlTerm.Atom aid => PlAst.Atom (atomStr aid, ns)
+        | PlTerm.Fix n => PlAst.Int (IntInf.fromInt n, ns)
         | PlTerm.Int z => PlAst.Int (z, ns)
         | PlTerm.Float r => PlAst.Float (r, ns)
         | PlTerm.Rat (p, q) => PlAst.Rat ((p, q), ns)

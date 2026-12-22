@@ -174,7 +174,7 @@ struct
 
       fun scan (stack : IntSet.set, v : I.value) : unit =
         case v of
-          I.VCons {id = objId, car, cdr} =>
+          I.VCons {id = objId, car, cdr, ...} =>
             visitObj (consSeen, objId, stack, fn st' => (scan (st', !car); scan (st', !cdr)))
         | I.VVec {id = objId, elems} =>
             visitObj (vecSeen, objId, stack, fn st' => Array.app (fn x => scan (st', x)) elems)
@@ -257,7 +257,7 @@ struct
             end
         | I.VPath s =>
             ann "syn.string" (P.writeToString pCfg (R.DPath s))
-        | I.VCons {id = objId, car, cdr} =>
+        | I.VCons {id = objId, car, cdr, ...} =>
             let val id = IntTable.lookup (consSeen, objId) in
               if isLabeled id then
                 case IntMap.find (!emitted, id) of
@@ -320,7 +320,7 @@ struct
                 let val carDoc = docOf (depth + 1, curCar) in
                   case curCdr of
                     I.VNil => (List.rev (carDoc :: acc), NONE)
-                  | I.VCons {id = objId2, car = ca2, cdr = cd2} =>
+                  | I.VCons {id = objId2, car = ca2, cdr = cd2, ...} =>
                       let val id2 = IntTable.lookup (consSeen, objId2) in
                         if isLabeled id2 then
                           (List.rev (carDoc :: acc), SOME (docOf (depth + 1, curCdr)))

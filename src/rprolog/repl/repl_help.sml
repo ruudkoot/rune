@@ -407,9 +407,9 @@ struct
       | PlTerm.Str2 (fid, a1, a2) =>
           let val fnm = funName fid in
             if fnm = "/" orelse fnm = "//" then
-              (case (PlTerm.deref a1, PlTerm.deref a2) of
-                 (PlTerm.Atom aid, PlTerm.Int z) => SOME (atomName aid ^ fnm ^ IntInf.toString z)
-               | (PlTerm.Atom aid, _) => SOME (atomName aid)
+              (case (PlTerm.deref a1, PlTerm.toIntInf (PlTerm.deref a2)) of
+                 (PlTerm.Atom aid, SOME z) => SOME (atomName aid ^ fnm ^ IntInf.toString z)
+               | (PlTerm.Atom aid, NONE) => SOME (atomName aid)
                | _ => NONE)
             else if fnm = ":" then
               extractTopicString (st, a2)

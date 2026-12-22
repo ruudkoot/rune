@@ -390,6 +390,85 @@ struct
       val () = check ("parameterize outside restored 10",
         case C.paramRef param of V.Fix 10 => true | _ => false)
 
+      (* M7: Multiple-value side-buffer + snapshot/restore across winders/call-cc/exceptions *)
+      val () = C.reset ()
+      val r0 = C.setValuesVec (Vector.fromList [])
+      val () = check ("mv 0 values count=0", !(C.mvCount) = 0 andalso null (C.getValuesList r0))
+      val r3 = C.setValuesVec (Vector.fromList [V.Fix 10, V.Fix 20, V.Fix 30])
+      val () = check ("mv 3 values count=3",
+        !(C.mvCount) = 3 andalso
+        (case C.getValuesList r3 of
+           [V.Fix 10, V.Fix 20, V.Fix 30] => true
+         | _ => false))
+      (* getValuesList resets mvCount to 1, so re-establish 3 active values before rt_mv_save *)
+      val r3b = C.setValuesVec (Vector.fromList [V.Fix 10, V.Fix 20, V.Fix 30])
+      val mvSnap = S.rt_mv_save r3b
+      val _ = C.setValuesVec (Vector.fromList [V.Fix 999, V.Fix 888, V.Fix 777])
+      val r3Restored = S.rt_mv_restore mvSnap
+      val () = check ("rt_mv_save/restore recovers mvCount=3 & mvBuf",
+        !(C.mvCount) = 3 andalso
+        (case C.getValuesList r3Restored of
+           [V.Fix 10, V.Fix 20, V.Fix 30] => true
+         | _ => false))
+
+      (* dynamic-wind: after thunk returning MV must not clobber body MV *)
+      val dwGot = ref ([] : V.scm_val list)
+      val () = C.reset ()
+      val () =
+        C.dynamicWind (
+          V.Proc0 (fn k => (ignore (C.setValuesVec (Vector.fromList [V.Fix 1, V.Fix 2])); k V.Void)),
+          V.Proc0 (fn k => k (C.setValuesVec (Vector.fromList [V.Fix 11, V.Fix 22, V.Fix 33]))),
+          V.Proc0 (fn k => (ignore (C.setValuesVec (Vector.fromList [V.Fix 7, V.Fix 8, V.Fix 9, V.Fix 10])); k V.Void)),
+          fn r => dwGot := C.getValuesList r
+        )
+      val () = check ("dynamic-wind preserves body multiple values across after thunk",
+        case !dwGot of
+          [V.Fix 11, V.Fix 22, V.Fix 33] => true
+        | _ => false)
+
+      (* call/cc: invoking continuation with multiple values unwinds winder without clobbering MV *)
+      val ccGot = ref ([] : V.scm_val list)
+      val () = C.reset ()
+      val () =
+        let
+          fun kTop r = ccGot := C.getValuesList r
+          val contObj = C.reifyCont kTop
+        in
+          C.dynamicWind (
+            V.Proc0 (fn kb => kb V.Void),
+            V.Proc0 (fn _ =>
+              C.callVal (contObj, kTop, Vector.fromList [V.Fix 100, V.Fix 200, V.Fix 300])),
+            V.Proc0 (fn ka => (ignore (C.setValuesVec (Vector.fromList [V.Fix 5, V.Fix 6])); ka V.Void)),
+            kTop)
+        end
+      val () = check ("call/cc multi-value return survives unwinding winder",
+        case !ccGot of
+          [V.Fix 100, V.Fix 200, V.Fix 300] => true
+        | _ => false)
+
+      (* with-exception-handler / raise-continuable: handler MV does not leak after raise returns *)
+      val exnAfterMv = ref ([] : V.scm_val list)
+      val () = C.reset ()
+      val () =
+        C.withExnHandler (
+          V.Proc1 (fn (k, v) =>
+            (ignore (C.setValuesVec (Vector.fromList [V.Fix 55, V.Fix 66]));
+             k (case v of V.Fix n => V.Fix (n + 1) | _ => v))),
+          V.Proc0 (fn k =>
+            let
+              val _ = C.setValuesVec (Vector.fromList [V.Fix 1, V.Fix 2])
+            in
+              C.raiseContinuable (V.Fix 41, fn res =>
+                (exnAfterMv := C.getValuesList (C.setValuesVec (Vector.fromList [res, V.Fix 43]));
+                 k res))
+            end),
+          fn _ => ()
+        )
+      val () = check ("with-exception-handler + raise-continuable preserves MV",
+        case !exnAfterMv of
+          [V.Fix 42, V.Fix 43] => true
+        | _ => false)
+
       (* Iterative delay-force across 20,000 chained promises *)
       fun mkChain 0 = V.Promise (ref (V.PromiseDone (V.Fix 777)))
         | mkChain k =

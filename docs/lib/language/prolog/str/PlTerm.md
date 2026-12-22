@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`PL_TERM`](../sig/PL_TERM.md) |
 | Status | required |
-| Members | 89 |
+| Members | 95 |
 | Tests | not listed |
 | Source | [lib/language/prolog/wam/pl\_term.sml](../../../../../lib/language/prolog/wam/pl_term.sml) |
 
@@ -32,7 +32,7 @@ What each means is on [`PL_TERM`](../sig/PL_TERM.md); the types are this structu
 | type | [`functor_table`](../sig/PL_TERM.md#type-functor_table) | `table` |
 | datatype | [`occurs_check`](../sig/PL_TERM.md#type-occurs_check) | `OccursFalse` &#124; `OccursTrue` &#124; `OccursError` |
 | type | [`state`](../sig/PL_TERM.md#type-state) | `{atoms : StringIntern.table, cp_gen : int ref, functors : table, next_var_id : int ref, occurs_check : occurs_check ref, prompt_depth : int ref, trail : (binding ref * binding) option DynArray.t, wakeups : wakeup list ref}` |
-| datatype | [`term`](../sig/PL_TERM.md#type-term) | `Atom` &#124; `Blob` &#124; `Dict` &#124; `Float` &#124; `Int` &#124; `List` &#124; `Rat` &#124; `Str` &#124; `Str1` &#124; `Str2` &#124; `Str3` &#124; `String` &#124; `Var` |
+| datatype | [`term`](../sig/PL_TERM.md#type-term) | `Atom` &#124; `Blob` &#124; `Dict` &#124; `Fix` &#124; `Float` &#124; `Int` &#124; `List` &#124; `Rat` &#124; `Str` &#124; `Str1` &#124; `Str2` &#124; `Str3` &#124; `String` &#124; `Var` |
 | datatype | [`unify_result`](../sig/PL_TERM.md#type-unify_result) | `UnifyOk` &#124; `UnifyFail` &#124; `UnifyOccursError` |
 | type | [`wakeup`](../sig/PL_TERM.md#type-wakeup) | `binding ref * attr_entry * term` |
 | val | [`acyclicTerm`](../sig/PL_TERM.md#val-acyclicterm) | `term -> bool` |
@@ -72,7 +72,12 @@ What each means is on [`PL_TERM`](../sig/PL_TERM.md); the types are this structu
 | val | [`delAttr`](../sig/PL_TERM.md#val-delattr) | `state -> term * int -> unit` |
 | val | [`deref`](../sig/PL_TERM.md#val-deref) | `term -> term` |
 | val | [`enterPrompt`](../sig/PL_TERM.md#val-enterprompt) | `state -> unit` |
+| val | [`fitsFixnum`](../sig/PL_TERM.md#val-fitsfixnum) | `IntInf.int -> bool` |
+| val | [`fixMax`](../sig/PL_TERM.md#val-fixmax) | `IntInf.int` |
+| val | [`fixMin`](../sig/PL_TERM.md#val-fixmin) | `IntInf.int` |
 | val | [`freshVar`](../sig/PL_TERM.md#val-freshvar) | `state -> term` |
+| val | [`fromInt`](../sig/PL_TERM.md#val-fromint) | `int -> term` |
+| val | [`fromIntInf`](../sig/PL_TERM.md#val-fromintinf) | `IntInf.int -> term` |
 | val | [`functorCount`](../sig/PL_TERM.md#val-functorcount) | `table -> int` |
 | val | [`functorInfo`](../sig/PL_TERM.md#val-functorinfo) | `table * int -> int * int` |
 | val | [`functorTableFromVector`](../sig/PL_TERM.md#val-functortablefromvector) | `(int * int) vector -> table` |
@@ -107,6 +112,7 @@ What each means is on [`PL_TERM`](../sig/PL_TERM.md); the types are this structu
 | val | [`termEq`](../sig/PL_TERM.md#val-termeq) | `term * term -> bool` |
 | val | [`termVariables`](../sig/PL_TERM.md#val-termvariables) | `term -> term list` |
 | val | [`tidyTrail`](../sig/PL_TERM.md#val-tidytrail) | `state * int * int -> unit` |
+| val | [`toIntInf`](../sig/PL_TERM.md#val-tointinf) | `term -> IntInf.int option` |
 | val | [`toString`](../sig/PL_TERM.md#val-tostring) | `state -> term -> string` |
 | val | [`trailMark`](../sig/PL_TERM.md#val-trailmark) | `state -> int` |
 | val | [`trailReplay`](../sig/PL_TERM.md#val-trailreplay) | `state -> forward_trail -> unit` |

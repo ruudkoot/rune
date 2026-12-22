@@ -50,24 +50,12 @@ struct
     lastVhd : V.cl_val ref,
     lastVtl : V.cl_val ref
   }
-  val bridgeConsGenCap : int = 100000
-  val bridgeConsCurCount : int ref = ref 0
-  val bridgeConsCurGen : bridge_cons_entry IntMap.map ref = ref IntMap.empty
-  val bridgeConsPrevGen : bridge_cons_entry IntMap.map ref = ref IntMap.empty
+  exception BridgeConsHost of bridge_cons_entry
 
-  fun bridgeConsInsert (nid : int, entry : bridge_cons_entry) : unit =
-    (if !bridgeConsCurCount >= bridgeConsGenCap then
-       (bridgeConsPrevGen := !bridgeConsCurGen;
-        bridgeConsCurGen := IntMap.empty;
-        bridgeConsCurCount := 0)
-     else ();
-     bridgeConsCurGen := IntMap.insert (!bridgeConsCurGen, nid, entry);
-     bridgeConsCurCount := !bridgeConsCurCount + 1)
-
-  fun bridgeConsFind (nid : int) : bridge_cons_entry option =
-    case IntMap.find (!bridgeConsCurGen, nid) of
-      SOME r => SOME r
-    | NONE => IntMap.find (!bridgeConsPrevGen, nid)
+  fun getBridgeCons (host : exn option ref) : bridge_cons_entry option =
+    case !host of
+      SOME (BridgeConsHost r) => SOME r
+    | _ => NONE
 
   val bridgeUninternedIdNext : int ref = ref ~500000000
   val bridgeUninternedGenCap : int = 40000
@@ -718,7 +706,7 @@ struct
              | NONE =>
                  let
                    fun findActiveRev [] = NONE
-                     | findActiveRev ((vhd, vtl, oh, ot, iv as I.VCons {id, car = icar, cdr = icdr}) :: rest) =
+                     | findActiveRev ((vhd, vtl, oh, ot, iv as I.VCons {id, car = icar, cdr = icdr, ...}) :: rest) =
                          if hdRef = vhd andalso E.eq (!hdRef, oh) andalso E.eq (!tlRef, ot) then
                            (revMemo := IntMap.insert (!revMemo, id, cur);
                             consLog := {vhd = vhd, vtl = vtl, icar = icar, icdr = icdr,
@@ -736,9 +724,16 @@ struct
                        val nid = freshBridgeConsId ()
                        val outHd = ref I.VNil
                        val outTl = ref I.VNil
-                       val iv = I.VCons {id = nid, car = outHd, cdr = outTl}
                        val lhd = ref (!hdRef)
                        val ltl = ref (!tlRef)
+                       val hostRef : exn option ref = ref (SOME (BridgeConsHost {
+                         vhd = hdRef,
+                         vtl = tlRef,
+                         cv = cur,
+                         lastVhd = lhd,
+                         lastVtl = ltl
+                       }))
+                       val iv = I.VCons {id = nid, car = outHd, cdr = outTl, host = hostRef}
                        val nextBrent =
                          case brent of
                            NONE => SOME (hdRef, iv, 0, 1)
@@ -761,13 +756,6 @@ struct
                        outHd := runChild (0, !hdRef);
                        outTl := runChild (tlDepth + 1, !tlRef);
                        revMemo := IntMap.insert (!revMemo, nid, cur);
-                       bridgeConsInsert (nid, {
-                         vhd = hdRef,
-                         vtl = tlRef,
-                         cv = cur,
-                         lastVhd = lhd,
-                         lastVtl = ltl
-                       });
                        lhd := !hdRef;
                        ltl := !tlRef;
                        consLog := {
@@ -1022,11 +1010,11 @@ struct
                      | _ => ());
                     cv
                   end))
-    | I.VCons {id, car, cdr} =>
+    | I.VCons {id, car, cdr, host} =>
         (case IntMap.find (!memo, id) of
            SOME cv => cv
          | NONE =>
-             (case bridgeConsFind id of
+             (case getBridgeCons host of
                 SOME {vhd, vtl, cv, ...} =>
                   (memo := IntMap.insert (!memo, id, cv);
                    insertV2IMemo (revMemo, vhd, iv);
@@ -1049,7 +1037,7 @@ struct
                   in
                     memo := IntMap.insert (!memo, id, cv);
                     insertV2IMemo (revMemo, outHd, iv);
-                    bridgeConsInsert (id, {
+                    host := SOME (BridgeConsHost {
                       vhd = outHd,
                       vtl = outTl,
                       cv = cv,
@@ -1540,10 +1528,26 @@ struct
           V.makeComplex (nlToR re, nlToR im)
         end
 
-  fun spannedToVal (sp : R.spanned) : V.cl_val =
+  fun spannedToValMode (fastSymP : bool, sp : R.spanned) : V.cl_val =
     let
       val labels : V.cl_val IntMap.map ref = ref IntMap.empty
       val uninternedMap : Sym.sym IntMap.map ref = ref IntMap.empty
+
+      fun convSym (s : Sym.sym) : V.cl_val =
+        if fastSymP then
+          case Sym.homePkgId s of
+            SOME _ => if Sym.isNil s then V.Nil else V.symToVal s
+          | NONE =>
+              (case parseOpaqueMarkerName (Sym.name s) of
+                 SOME id => lookupOpaqueMarker id
+               | NONE => V.symToVal s)
+        else
+          case parseOpaqueMarkerName (Sym.name s) of
+            SOME id =>
+              (case Sym.homePkgId s of
+                 NONE => lookupOpaqueMarker id
+               | SOME _ => V.symToVal (clSymFromInterpSym (uninternedMap, s)))
+          | NONE => V.symToVal (clSymFromInterpSym (uninternedMap, s))
 
       fun conv (R.Spanned (node, _)) : V.cl_val =
         case node of
@@ -1551,13 +1555,7 @@ struct
             (case a of
                R.ANil => V.Nil
              | R.AT => V.tVal
-             | R.ASym s =>
-                 (case parseOpaqueMarkerName (Sym.name s) of
-                    SOME id =>
-                      (case Sym.homePkgId s of
-                         NONE => lookupOpaqueMarker id
-                       | SOME _ => V.symToVal (clSymFromInterpSym (uninternedMap, s)))
-                  | NONE => V.symToVal (clSymFromInterpSym (uninternedMap, s)))
+             | R.ASym s => convSym s
              | R.AChar c => V.Char c
              | R.ANum nl => numLitToVal nl)
         | R.SStr s => V.makeString s
@@ -1663,6 +1661,12 @@ struct
     in
       conv sp
     end
+
+  fun spannedToVal (sp : R.spanned) : V.cl_val =
+    spannedToValMode (false, sp)
+
+  fun spannedToValFast (sp : R.spanned) : V.cl_val =
+    spannedToValMode (true, sp)
 
   (* ---- Bridge Core AST rewriting ---- *)
 
@@ -1971,6 +1975,7 @@ struct
     case V.resolveSym nameVal of
       SOME s =>
         (ClPrims.unregisterRuntimeMacro s;
+         ClPrims.noteFunMutated (false, s);
          Sym.setSymbolFunction (V.symRegistry, s, fnVal))
     | NONE =>
         (case V.listToSml nameVal of
@@ -1978,7 +1983,8 @@ struct
              (case (V.resolveSym hdV, V.resolveSym symV) of
                 (SOME h, SOME s) =>
                   if Sym.homePkgId h = SOME Sym.clPkgId andalso Sym.name h = "SETF" then
-                    Sym.setSymbolSetfFunction (V.symRegistry, s, fnVal)
+                    (ClPrims.noteFunMutated (true, s);
+                     Sym.setSymbolSetfFunction (V.symRegistry, s, fnVal))
                   else
                     sigType ("invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))")
               | _ => sigType ("invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))"))
@@ -2126,7 +2132,10 @@ struct
                 List.app (fn (sid, prevOpt) =>
                   case prevOpt of
                     SOME e => specIvCache := IntMap.insert (!specIvCache, sid, e)
-                  | NONE => ()) (!savedCache)
+                  | NONE =>
+                      (case IntMap.find (!specIvCache, sid) of
+                         SOME _ => specIvCache := IntMap.remove (!specIvCache, sid)
+                       | NONE => ())) (!savedCache)
               fun bind ([], []) = ()
                 | bind (sIv :: sr, vIv :: vr) =
                     let
@@ -2482,7 +2491,8 @@ struct
             in
               (case V.resolveSym nameVal of
                  SOME s =>
-                   (ignore (Sym.fmakunbound (V.symRegistry, s));
+                   (ClPrims.noteFunMutated (false, s);
+                    ignore (Sym.fmakunbound (V.symRegistry, s));
                     ClPrims.unregisterRuntimeMacro s)
                | NONE =>
                    (case V.listToSml nameVal of
@@ -2490,7 +2500,8 @@ struct
                         (case (V.resolveSym hdV, V.resolveSym symV) of
                            (SOME h, SOME s) =>
                              if Sym.homePkgId h = SOME Sym.clPkgId andalso Sym.name h = "SETF" then
-                               ignore (Sym.fmakunboundSetf (V.symRegistry, s))
+                               (ClPrims.noteFunMutated (true, s);
+                                ignore (Sym.fmakunboundSetf (V.symRegistry, s)))
                              else
                                sigType ("FMAKUNBOUND: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))")
                          | _ => sigType ("FMAKUNBOUND: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))"))
@@ -2804,8 +2815,8 @@ struct
             end
         | pInvokeRestart [] = sigProg "INVOKE-RESTART expects at least 1 argument"
 
-      fun pRplaca [cellIv as I.VCons {id, car, ...}, newValIv] =
-            (case bridgeConsFind id of
+      fun pRplaca [cellIv as I.VCons {car, host, ...}, newValIv] =
+            (case getBridgeCons host of
                SOME {vhd, lastVhd, ...} =>
                  let val nv = interpToVal newValIv in
                    vhd := nv;
@@ -2819,8 +2830,8 @@ struct
         | pRplaca [x, _] = sigType ("RPLACA: expected cons", interpToVal x, "CONS")
         | pRplaca _ = sigProg "RPLACA expects 2 arguments"
 
-      fun pRplacd [cellIv as I.VCons {id, cdr, ...}, newValIv] =
-            (case bridgeConsFind id of
+      fun pRplacd [cellIv as I.VCons {cdr, host, ...}, newValIv] =
+            (case getBridgeCons host of
                SOME {vtl, lastVtl, ...} =>
                  let val nv = interpToVal newValIv in
                    vtl := nv;
@@ -2834,8 +2845,8 @@ struct
         | pRplacd [x, _] = sigType ("RPLACD: expected cons", interpToVal x, "CONS")
         | pRplacd _ = sigProg "RPLACD expects 2 arguments"
 
-      fun bridgeCarOf (I.VCons {id, car, ...}) =
-            (case bridgeConsFind id of
+      fun bridgeCarOf (I.VCons {car, host, ...}) =
+            (case getBridgeCons host of
                SOME {vhd, lastVhd, ...} =>
                  let val cur = !vhd in
                    if E.eq (cur, !lastVhd) then !car
@@ -2849,8 +2860,8 @@ struct
              | NONE => !car)
         | bridgeCarOf _ = I.VNil
 
-      fun bridgeCdrOf (I.VCons {id, cdr, ...}) =
-            (case bridgeConsFind id of
+      fun bridgeCdrOf (I.VCons {cdr, host, ...}) =
+            (case getBridgeCons host of
                SOME {vtl, lastVtl, ...} =>
                  let val cur = !vtl in
                    if E.eq (cur, !lastVtl) then !cdr
@@ -2953,7 +2964,7 @@ struct
                       val hd = bridgeCarOf cur
                       val tl = copy (bridgeCdrOf cur)
                     in
-                      I.VCons {id = freshBridgeConsId (), car = ref hd, cdr = ref tl}
+                      I.VCons {id = freshBridgeConsId (), car = ref hd, cdr = ref tl, host = ref NONE}
                     end
                 | copy tail = tail
             in
@@ -2973,16 +2984,16 @@ struct
               val revMemo = newV2IMemo ()
               val cLog : cons_i2v list ref = ref []
               val uMap : Sym.sym IntMap.map ref = ref IntMap.empty
-              fun setLink (I.VCons {id, cdr, ...}, prevIv) =
+              fun setLink (I.VCons {cdr, host, ...}, prevIv) =
                     (cdr := prevIv;
-                     case bridgeConsFind id of
+                     case getBridgeCons host of
                        SOME {vtl, lastVtl, ...} =>
                          let
                            val nv =
                              case prevIv of
                                I.VNil => V.Nil
-                             | I.VCons {id = nid, ...} =>
-                                 (case bridgeConsFind nid of
+                             | I.VCons {host = nhost, ...} =>
+                                 (case getBridgeCons nhost of
                                     SOME {cv, ...} => cv
                                   | NONE => interpToValTracked (memo, revMemo, cLog, uMap, prevIv))
                              | _ => interpToValTracked (memo, revMemo, cLog, uMap, prevIv)
@@ -3043,10 +3054,10 @@ struct
         | pNreverse [bad] = sigType ("NREVERSE: expected sequence", interpToVal bad, "SEQUENCE")
         | pNreverse _ = sigProg "NREVERSE expects 1 argument"
 
-      fun fastConsEq (I.VCons {id = id1, car = c1, ...}, I.VCons {id = id2, car = c2, ...}) =
+      fun fastConsEq (I.VCons {car = c1, host = h1, ...}, I.VCons {car = c2, host = h2, ...}) =
             c1 = c2 orelse
-            (case (bridgeConsFind id1, bridgeConsFind id2) of
-               (SOME r1, SOME r2) => #vhd r1 = #vhd r2
+            (case (!h1, !h2) of
+               (SOME (BridgeConsHost {vhd = v1, ...}), SOME (BridgeConsHost {vhd = v2, ...})) => v1 = v2
              | _ => false)
         | fastConsEq _ = false
 
@@ -3555,6 +3566,7 @@ struct
         "%os-kill", "%os-run-program",
         "$register-macro", "$register-compiler-macro", "$set-doc",
         "$proclaim-inline", "$proclaim-notinline", "$proclaim-constant",
+        "$fast-write-object", "$fast-write-to-string", "$fmt-write-int", "$stream-col",
         "float", "rationalize"
       ]
 
@@ -4560,6 +4572,12 @@ struct
         else
           sigType ("expected input stream", v, "STREAM")
 
+  fun toReaderSource (raw : Strm.raw_char_source) : R.input_source =
+    case raw of
+      Strm.RawBytes r => R.SrcBytes r
+    | Strm.RawCodeArray r => R.SrcCodeArray r
+    | Strm.RawCallbacks r => R.SrcCallbacks r
+
   fun readWithStream (preserving : bool, args : V.cl_val vector) : V.cl_val =
     let
       val argc = Vector.length args
@@ -4571,67 +4589,20 @@ struct
       fun defaultRead () =
         let
           val cfg = bridgeReaderConfig ()
-
-          fun isDelimOrWs (cp : int) : bool =
-            cp = 32 orelse cp = 9 orelse cp = 10 orelse cp = 13 orelse cp = 12
-            orelse cp = 40 orelse cp = 41 orelse cp = 34 orelse cp = 59
-            orelse cp = 39 orelse cp = 96 orelse cp = 44
-
-          fun pushBackBytes (src : string, fromIdx : int) : unit =
-            let
-              val revCps = Utf8.explode (String.extract (src, fromIdx, NONE))
-              fun pushRev [] = ()
-                | pushRev (c :: rest) = (pushRev rest; Strm.unreadChar (c, strm))
-            in
-              pushRev revCps
-            end
-
-          fun readLoop (revCps : int list) : V.cl_val =
-            case Strm.readChar strm of
-              NONE =>
-                let
-                  val txt = Utf8.implode (List.rev revCps)
-                in
-                  case R.readFromStringRange (cfg, txt, 0, NONE, preserving) of
-                    (SOME sp, nextByte) =>
-                      (if nextByte < String.size txt then pushBackBytes (txt, nextByte) else ();
-                       spannedToVal sp)
-                  | (NONE, _) =>
-                      if eofErrorP then
-                        C.error (C.makeSimpleCondition ("END-OF-FILE", "end of file during READ", [("STREAM", V.Stream strm)]))
-                      else
-                        eofVal
-                end
-            | SOME cp =>
-                let
-                  val revCps' = cp :: revCps
-                in
-                  if not (isDelimOrWs cp) then
-                    readLoop revCps'
-                  else
-                    let
-                      val txt = Utf8.implode (List.rev revCps')
-                    in
-                      case R.completeness (cfg, txt) of
-                        R.Incomplete => readLoop revCps'
-                      | R.Complete =>
-                          (case R.readFromStringRange (cfg, txt, 0, NONE, preserving) of
-                             (SOME sp, nextByte) =>
-                               (if nextByte < String.size txt then pushBackBytes (txt, nextByte) else ();
-                                spannedToVal sp)
-                           | (NONE, _) => readLoop revCps')
-                      | R.Invalid _ =>
-                          (case R.readFromStringRange (cfg, txt, 0, NONE, preserving) of
-                             (SOME sp, nextByte) =>
-                               (if nextByte < String.size txt then pushBackBytes (txt, nextByte) else ();
-                                spannedToVal sp)
-                           | (NONE, _) => readLoop revCps')
-                    end
-                end
+          val rSrc = toReaderSource (Strm.openRawCharSource strm)
+          val rSt = R.openInputSource (cfg, "<stream>", rSrc, false)
+          val resOpt =
+            (if preserving then R.readPreservingWhitespace rSt else R.read rSt)
+            handle R.ReadError (err as {kind = R.ErrEof, ...}) => sigEofStream (R.formatError err, strm)
+                 | R.ReadError err => sigReaderStream (R.formatError err, strm)
         in
-          readLoop []
-          handle R.ReadError (err as {kind = R.ErrEof, ...}) => sigEofStream (R.formatError err, strm)
-               | R.ReadError err => sigReaderStream (R.formatError err, strm)
+          case resOpt of
+            SOME sp => spannedToValFast sp
+          | NONE =>
+              if eofErrorP then
+                C.error (C.makeSimpleCondition ("END-OF-FILE", "end of file during READ", [("STREAM", V.Stream strm)]))
+              else
+                eofVal
         end
     in
       case #backing stRec of
@@ -4641,7 +4612,7 @@ struct
                (let
                   val sp = if preserving then #readPreservingWhitespace ops () else #read ops ()
                 in
-                  spannedToVal sp
+                  spannedToValFast sp
                 end
                 handle R.ReadError (err as {kind = R.ErrEof, ...}) => sigEofStream (R.formatError err, strm)
                      | R.ReadError err => sigReaderStream (R.formatError err, strm))
@@ -4663,28 +4634,20 @@ struct
       fun defaultDelim () =
         let
           val cfg = bridgeReaderConfig ()
-          fun readChars acc =
-            case Strm.readChar strm of
-              NONE => List.rev acc
-            | SOME cp => readChars (cp :: acc)
-          val txt = Utf8.implode (readChars [])
-          val rSt = R.openString (cfg, "<stream>", txt)
+          val rSrc = toReaderSource (Strm.openRawCharSource strm)
+          val rSt = R.openInputSource (cfg, "<stream>", rSrc, false)
           val items = R.readDelimitedList (rSt, delimCp, recP)
             handle R.ReadError (err as {kind = R.ErrEof, ...}) => sigEofStream (R.formatError err, strm)
                  | R.ReadError err => sigReaderStream (R.formatError err, strm)
-          val {offset, ...} = R.streamPos rSt
-          val rem = if offset < String.size txt then Utf8.explode (String.extract (txt, offset, NONE)) else []
-          fun pushRev [] = () | pushRev (c :: rest) = (pushRev rest; Strm.unreadChar (c, strm))
-          val () = pushRev rem
         in
-          V.smlToList (List.map spannedToVal items)
+          V.smlToList (List.map spannedToValFast items)
         end
     in
       case #backing stRec of
         V.StreamGray ex =>
           (case ex of
              BridgeStreamOps ops =>
-               (V.smlToList (List.map spannedToVal (#readDelimitedList ops (delimCp, recP)))
+               (V.smlToList (List.map spannedToValFast (#readDelimitedList ops (delimCp, recP)))
                 handle R.ReadError (err as {kind = R.ErrEof, ...}) => sigEofStream (R.formatError err, strm)
                      | R.ReadError err => sigReaderStream (R.formatError err, strm))
            | _ => defaultDelim ())
@@ -5130,6 +5093,7 @@ struct
     let
       val sym = internClSym name
     in
+      ClPrims.noteFunMutated (false, sym);
       Sym.setSymbolFunction (V.symRegistry, sym, V.Fun f)
     end
 
@@ -5143,9 +5107,10 @@ struct
         in
           if Sym.fboundp (V.symRegistry, sym) then ()
           else
-            Sym.setSymbolFunction (V.symRegistry, sym,
-              V.Fun (V.FunN (fn args =>
-                ClPrims.callPrim (nm, Vector.foldr op:: [] args))))
+            (ClPrims.noteFunMutated (false, sym);
+             Sym.setSymbolFunction (V.symRegistry, sym,
+               V.Fun (V.FunN (fn args =>
+                 ClPrims.callPrim (nm, Vector.foldr op:: [] args)))))
         end) (ClPrims.primNames ())
 
   fun install () : unit =
@@ -5326,9 +5291,11 @@ struct
           | _ => sigProg "DEFPACKAGE: expected package name")
       end);
      (let val sym = internClSym "MACRO-FUNCTION" in
+        ClPrims.noteFunMutated (true, sym);
         Sym.setSymbolSetfFunction (V.symRegistry, sym, V.Fun (V.FunN setMacroFunctionFn))
       end);
      (let val sym = internClSym "READTABLE-CASE" in
+        ClPrims.noteFunMutated (true, sym);
         Sym.setSymbolSetfFunction (V.symRegistry, sym, V.Fun (V.FunN (fn args => setReadtableCaseFn (Vector.foldr op:: [] args))))
       end);
      (let

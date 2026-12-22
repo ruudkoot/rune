@@ -975,16 +975,20 @@ bin/rprolog.support.layer/.done: $(RUNE) $(RPROLOG_SUPPORT_SRCS) lib/language/pr
 	$(RUNE) --units --target=stack --cache-dir lib/cache --emit-units bin/rprolog.support.layer/stack --library language/prolog lib/language/prolog/runtime/support_entry.sml -o build/rprolog-support/support.stack.rbc
 	touch $@
 RPROLOG_SHARE := $(shell find share/rprolog \( -name '.*' -o -name __pycache__ \) -prune -o -type f -print 2>/dev/null)
-bin/rprolog.layer: bin/rprolog.rbc bin/rprolog.support.layer/.done bin/runevm $(RPROLOG_SHARE)
+bin/rprolog.stdlib.layer/.done: bin/rprolog.rbc bin/rprolog.support.layer/.done bin/runevm $(RPROLOG_SHARE)
+	@rm -rf bin/rprolog.stdlib.layer
+	bin/runevm bin/rprolog.rbc --share "$(CURDIR)/share/rprolog" --support "$(CURDIR)/bin/rprolog.support.layer" --emit-stdlib bin/rprolog.stdlib.layer
+	touch $@
+bin/rprolog.layer: bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.stdlib.layer/.done bin/runevm $(RPROLOG_SHARE)
 	@mkdir -p build/rprolog-layer
 	printf ':- initialization(true).\n' > build/rprolog-layer/iso_warm.pl
 	printf ':- use_module(library(lists)).\n:- use_module(library(coroutining)).\n:- use_module(library(chr)).\n:- use_module(library(clpb)).\n:- use_module(library(clpfd)).\n:- use_module(library(tabling)).\n:- initialization(true).\n' > build/rprolog-layer/swi_warm.pl
-	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rprolog.rbc --share "$(CURDIR)/bin/../share/rprolog" --support "$(CURDIR)/bin/rprolog.support.layer" --store $@ --strict-iso --check-only build/rprolog-layer/iso_warm.pl < /dev/null
-	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rprolog.rbc --share "$(CURDIR)/bin/../share/rprolog" --support "$(CURDIR)/bin/rprolog.support.layer" --store $@ --extensions=swi --check-only build/rprolog-layer/swi_warm.pl < /dev/null
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rprolog.rbc --share "$(CURDIR)/bin/../share/rprolog" --support "$(CURDIR)/bin/rprolog.support.layer" --stdlib "$(CURDIR)/bin/rprolog.stdlib.layer" --store $@ --strict-iso --check-only build/rprolog-layer/iso_warm.pl < /dev/null
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rprolog.rbc --share "$(CURDIR)/bin/../share/rprolog" --support "$(CURDIR)/bin/rprolog.support.layer" --stdlib "$(CURDIR)/bin/rprolog.stdlib.layer" --store $@ --extensions=swi --check-only build/rprolog-layer/swi_warm.pl < /dev/null
 	bin/runevm --heap-limit 536870912 bin/rprolog.rbc --prune-store $@
 	touch $@
-bin/rprolog: bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.layer bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nif [ -d "$$d/rprolog.layer" ] && [ -d "$$d/rprolog.support.layer" ]; then exec "$$d/runevm" "$$d/rprolog.rbc" --share "$$d/../share/rprolog" --support "$$d/rprolog.support.layer" --snapshot "$$d/rprolog.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rprolog.rbc" --share "$$d/../share/rprolog" --support "$$d/rprolog.support.layer" "$$@"\n' > $@
+bin/rprolog: bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.stdlib.layer/.done bin/rprolog.layer bin/runevm Makefile
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rprolog" --support "$$d/rprolog.support.layer" "$$@"\nif [ -d "$$d/rprolog.stdlib.layer" ]; then set -- --stdlib "$$d/rprolog.stdlib.layer" "$$@"; fi\nif [ -d "$$d/rprolog.layer" ]; then set -- --snapshot "$$d/rprolog.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rprolog.rbc" "$$@"\n' > $@
 	chmod +x $@
 check-tools: bin/rprolog
 
@@ -1019,22 +1023,26 @@ bin/rscheme.eval.layer/.done: $(RUNE) bin/rune-build bin/rscheme.support.layer/.
 	done
 	touch $@
 RSCHEME_SHARE := $(shell find share/rscheme \( -name '.*' -o -name __pycache__ \) -prune -o -type f -print 2>/dev/null)
-bin/rscheme.layer/.done: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/runevm $(RSCHEME_SHARE)
+bin/rscheme.stdlib.layer/.done: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/runevm $(RSCHEME_SHARE)
+	@rm -rf bin/rscheme.stdlib.layer
+	bin/runevm bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --emit-stdlib bin/rscheme.stdlib.layer
+	touch $@
+bin/rscheme.layer/.done: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.stdlib.layer/.done bin/runevm $(RSCHEME_SHARE)
 	@mkdir -p bin/rscheme.layer build/rscheme-layer
 	printf '(import (scheme base) (scheme case-lambda) (scheme char) (scheme complex) (scheme cxr) (scheme eval) (scheme file) (scheme inexact) (scheme lazy) (scheme load) (scheme process-context) (scheme r5rs) (scheme read) (scheme repl) (scheme time) (scheme write))\n0\n' > build/rscheme-layer/r7rs_warm.scm
 	printf '#!r6rs\n(import (rnrs (6)) (rnrs eval (6)) (rnrs mutable-pairs (6)) (rnrs mutable-strings (6)) (rnrs r5rs (6)) (rnrs syntax-case (6)))\n0\n' > build/rscheme-layer/r6rs_warm.scm
 	printf '(import (scheme base) (srfi 1) (srfi 2) (srfi 6) (srfi 8) (srfi 9) (srfi 11) (prefix (srfi 13) s13:) (prefix (srfi 14) s14:) (srfi 16) (srfi 26) (srfi 27) (prefix (srfi 28) s28:) (srfi 39) (prefix (srfi 48) s48:) (srfi 69) (srfi 95) (srfi 111) (srfi 151))\n0\n' > build/rscheme-layer/srfi_r7rs_warm.scm
 	printf '#!r6rs\n(import (rnrs base (6)) (prefix (srfi 1) s1:) (srfi 2) (srfi 6) (srfi 8) (srfi 9) (srfi 11) (prefix (srfi 13) s13:) (prefix (srfi 14) s14:) (srfi 16) (srfi 26) (srfi 27) (prefix (srfi 28) s28:) (srfi 39) (prefix (srfi 48) s48:) (srfi 69) (srfi 95) (srfi 111) (srfi 151))\n0\n' > build/rscheme-layer/srfi_r6rs_warm.scm
-	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r7rs-small --check-only build/rscheme-layer/r7rs_warm.scm
-	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r6rs --phasing=explicit --check-only build/rscheme-layer/r6rs_warm.scm
-	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r6rs --phasing=implicit --check-only build/rscheme-layer/r6rs_warm.scm
-	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r7rs-small --ext=srfi --check-only build/rscheme-layer/srfi_r7rs_warm.scm
-	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r6rs --phasing=explicit --ext=srfi --check-only build/rscheme-layer/srfi_r6rs_warm.scm
-	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r6rs --phasing=implicit --ext=srfi --check-only build/rscheme-layer/srfi_r6rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --stdlib "$(CURDIR)/bin/rscheme.stdlib.layer" --store bin/rscheme.layer --language=r7rs-small --check-only build/rscheme-layer/r7rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --stdlib "$(CURDIR)/bin/rscheme.stdlib.layer" --store bin/rscheme.layer --language=r6rs --phasing=explicit --check-only build/rscheme-layer/r6rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --stdlib "$(CURDIR)/bin/rscheme.stdlib.layer" --store bin/rscheme.layer --language=r6rs --phasing=implicit --check-only build/rscheme-layer/r6rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --stdlib "$(CURDIR)/bin/rscheme.stdlib.layer" --store bin/rscheme.layer --language=r7rs-small --ext=srfi --check-only build/rscheme-layer/srfi_r7rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --stdlib "$(CURDIR)/bin/rscheme.stdlib.layer" --store bin/rscheme.layer --language=r6rs --phasing=explicit --ext=srfi --check-only build/rscheme-layer/srfi_r6rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --stdlib "$(CURDIR)/bin/rscheme.stdlib.layer" --store bin/rscheme.layer --language=r6rs --phasing=implicit --ext=srfi --check-only build/rscheme-layer/srfi_r6rs_warm.scm
 	bin/runevm --heap-limit 536870912 bin/rscheme.rbc --prune-store bin/rscheme.layer
 	touch $@
-bin/rscheme: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.layer/.done bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rscheme" --support "$$d/rscheme.support.layer" --eval-support "$$d/rscheme.eval.layer" "$$@"\nif [ -d "$$d/rscheme.layer" ]; then set -- --snapshot "$$d/rscheme.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rscheme.rbc" "$$@"\n' > $@
+bin/rscheme: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.stdlib.layer/.done bin/rscheme.layer/.done bin/runevm Makefile
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rscheme" --support "$$d/rscheme.support.layer" --eval-support "$$d/rscheme.eval.layer" "$$@"\nif [ -d "$$d/rscheme.stdlib.layer" ]; then set -- --stdlib "$$d/rscheme.stdlib.layer" "$$@"; fi\nif [ -d "$$d/rscheme.layer" ]; then set -- --snapshot "$$d/rscheme.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rscheme.rbc" "$$@"\n' > $@
 	chmod +x $@
 check-tools: bin/rscheme
 
@@ -3310,7 +3318,7 @@ uninstall:
 # Distribution archives (docs/building.md, Distribution). The version is
 # git's, the one runtime/version.h already carries. Phony: the archives
 # land in the dist/ directory, whose stamp is not the archives'.
-dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.img bin/runeffi.rbc bin/rhc.rbc bin/rhc.layer bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.layer bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.layer/.done bin/rlisp.rbc bin/rlisp.support.layer/.done bin/rlisp.eval.layer/.done bin/rlisp.stdlib.layer/.done bin/rlisp.layer/.done basis-cache \
+dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.img bin/runeffi.rbc bin/rhc.rbc bin/rhc.layer bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.stdlib.layer/.done bin/rprolog.layer bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.stdlib.layer/.done bin/rscheme.layer/.done bin/rlisp.rbc bin/rlisp.support.layer/.done bin/rlisp.eval.layer/.done bin/rlisp.stdlib.layer/.done bin/rlisp.layer/.done basis-cache \
       bin/dist/runevm bin/dist/runevm32 bin/dist/runevm-aarch64 bin/dist/runevm-ppc64 \
       bin/dist/runevm.exe bin/dist/runevm32.exe
 	@mkdir -p dist
@@ -3319,8 +3327,8 @@ dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.im
 	  --lib lib --compiler bin/rune.rbc --repl bin/rune-repl.img \
 	  --ffi bin/runeffi.rbc --ffi-assets ffi \
 	  --rhc bin/rhc.rbc --rhc-share share/rhc --rhc-snapshot bin/rhc.layer \
-	  --rprolog bin/rprolog.rbc --rprolog-share share/rprolog --rprolog-support bin/rprolog.support.layer --rprolog-snapshot bin/rprolog.layer \
-	  --rscheme bin/rscheme.rbc --rscheme-share share/rscheme --rscheme-support bin/rscheme.support.layer --rscheme-eval-support bin/rscheme.eval.layer --rscheme-snapshot bin/rscheme.layer \
+	  --rprolog bin/rprolog.rbc --rprolog-share share/rprolog --rprolog-support bin/rprolog.support.layer --rprolog-stdlib bin/rprolog.stdlib.layer --rprolog-snapshot bin/rprolog.layer \
+	  --rscheme bin/rscheme.rbc --rscheme-share share/rscheme --rscheme-support bin/rscheme.support.layer --rscheme-eval-support bin/rscheme.eval.layer --rscheme-stdlib bin/rscheme.stdlib.layer --rscheme-snapshot bin/rscheme.layer \
 	  --rlisp bin/rlisp.rbc --rlisp-share share/rlisp --rlisp-support bin/rlisp.support.layer --rlisp-eval-support bin/rlisp.eval.layer --rlisp-stdlib bin/rlisp.stdlib.layer --rlisp-snapshot bin/rlisp.layer \
 	  --cache lib/cache \
 	  --linux x86_64=bin/dist/runevm --linux i686=bin/dist/runevm32 \

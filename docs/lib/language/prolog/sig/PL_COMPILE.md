@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 19 of 19 entries documented |
+| Documentation | 23 of 23 entries documented |
 | Tests | not listed |
 | Source | [lib/language/prolog/compile/compile\_sig.sml](../../../../../lib/language/prolog/compile/compile_sig.sml) |
 
@@ -74,6 +74,15 @@ sig
     <a href="#fld-query_program.querypi">queryPi</a> : Wam.pi,
     <a href="#fld-query_program.vars">vars</a> : string list
   }
+  datatype <a href="#type-arg_mode">arg_mode</a> =
+      <a href="#con-modein">ModeIn</a>
+    | <a href="#con-modeout">ModeOut</a>
+    | <a href="#con-modeany">ModeAny</a>
+  type <a href="#type-proc_modes">proc_modes</a> = {
+    <a href="#fld-proc_modes.pi">pi</a> : Wam.pi,
+    <a href="#fld-proc_modes.det">det</a> : Wam.det,
+    <a href="#fld-proc_modes.args">args</a> : arg_mode list
+  }
   val <a href="#val-compile">compile</a> : config * PlModule.resolved_program -&gt; Wam.program
   val <a href="#val-compilewithext">compileWithExt</a> : config * ext_flags * PlModule.resolved_program -&gt; Wam.program
   val <a href="#val-compilesource">compileSource</a> : config * string * string -&gt; Wam.program
@@ -84,6 +93,8 @@ sig
   val <a href="#val-compilewithqueryreport">compileWithQueryReport</a> : config * PlModule.resolved_program * string -&gt; query_program
   val <a href="#val-compilewithqueryreportext">compileWithQueryReportExt</a> : config * ext_flags * PlModule.resolved_program * string -&gt; query_program
   val <a href="#val-formaterror">formatError</a> : {<a href="#fld-formaterror.span">span</a> : PlSource.span, <a href="#fld-formaterror.kind">kind</a> : string, <a href="#fld-formaterror.message">message</a> : string} -&gt; string
+  val <a href="#val-infermodes">inferModes</a> : Wam.program -&gt; proc_modes list
+  val <a href="#val-optimizeprogram">optimizeProgram</a> : Wam.pi list * Wam.program -&gt; Wam.program
 end
 </pre>
 
@@ -227,6 +238,41 @@ variable names in left-to-right order.
 | <a name="fld-query_program.querypi"></a>`queryPi` | `Wam.pi` | compiled entry procedure for the query goal |
 | <a name="fld-query_program.vars"></a>`vars` | `string list` | distinct named free variables of the query |
 
+### <a name="type-arg_mode"></a>`arg_mode`
+
+```sml
+datatype arg_mode =
+    ModeIn
+  | ModeOut
+  | ModeAny
+```
+
+Inferred per-parameter usage mode for a compiled procedure.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-modein"></a>`ModeIn` |  | argument is inspected or matched as an input |
+| <a name="con-modeout"></a>`ModeOut` |  | argument receives deterministic/semidet output construction only |
+| <a name="con-modeany"></a>`ModeAny` |  | bidirectional, polymorphic, or unknown dataflow |
+
+### <a name="type-proc_modes"></a>`proc_modes`
+
+```sml
+type proc_modes = {
+  pi : Wam.pi,
+  det : Wam.det,
+  args : arg_mode list
+}
+```
+
+Inferred determinism and per-argument mode summary for one procedure.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-proc_modes.pi"></a>`pi` | `Wam.pi` | procedure indicator |
+| <a name="fld-proc_modes.det"></a>`det` | `Wam.det` | inferred determinism (`Det`, `Semidet`, `Nondet`) |
+| <a name="fld-proc_modes.args"></a>`args` | `arg_mode list` | inferred mode per parameter `0..arity-1` |
+
 ## Entry points
 
 ### <a name="val-compile"></a>`compile`
@@ -366,6 +412,24 @@ line.
 | <a name="fld-formaterror.span"></a>`span` | `PlSource.span` |  |
 | <a name="fld-formaterror.kind"></a>`kind` | `string` |  |
 | <a name="fld-formaterror.message"></a>`message` | `string` |  |
+
+### <a name="val-infermodes"></a>`inferModes`
+
+```sml
+val inferModes : Wam.program -> proc_modes list
+```
+
+`inferModes prog` infers per-parameter modes across all procedures in
+`prog` using whole-program fixpoint analysis.
+
+### <a name="val-optimizeprogram"></a>`optimizeProgram`
+
+```sml
+val optimizeProgram : Wam.pi list * Wam.program -> Wam.program
+```
+
+`optimizeProgram (extraRoots, prog)` optimizes all procedures in `prog`
+and prunes procedures unreachable from `#init prog` and `extraRoots`.
 
 ---
 

@@ -182,7 +182,7 @@
 - `areNeighborCells` (val): [H3](../gis/sig/H3.md#val-areneighborcells) (`gis`)
 - `arg` (type): [CORE](../language/haskell/sig/CORE.md#type-arg) (`language/haskell`)
 - `arg` (val): [COMPLEX](../math/float/sig/COMPLEX.md#val-arg) (`math/float`), [COMPLEX_BALL](../math/realinf/sig/COMPLEX_BALL.md#val-arg) (`math/realinf`), [COMPLEX_INF](../math/realinf/sig/COMPLEX_INF.md#val-arg) (`math/realinf`), [PARI](../compat/pari/sig/PARI-p3.md#val-arg) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1-p1.md#val-arg) (`compat/pari`)
-- `arg_mode` (type): [PL_TABLE_EXPAND](../language/prolog/sig/PL_TABLE_EXPAND.md#type-arg_mode) (`language/prolog`)
+- `arg_mode` (type): [PL_COMPILE](../language/prolog/sig/PL_COMPILE.md#type-arg_mode) (`language/prolog`), [PL_TABLE_EXPAND](../language/prolog/sig/PL_TABLE_EXPAND.md#type-arg_mode) (`language/prolog`)
 - `argError` (val): [NN_ERROR](../nn/sig/NN_ERROR.md#val-argerror) (`nn`)
 - `argmax` (val): [TENSOR](../tensor/sig/TENSOR.md#val-argmax) (`tensor`)
 - `argmin` (val): [TENSOR](../tensor/sig/TENSOR.md#val-argmin) (`tensor`)

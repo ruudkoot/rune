@@ -261,6 +261,8 @@
 - `dispatchPic41` (val): [CL_CLOS_RT](../language/lisp/sig/CL_CLOS_RT.md#val-dispatchpic41) (`language/lisp`)
 - `dispatchPic42` (val): [CL_CLOS_RT](../language/lisp/sig/CL_CLOS_RT.md#val-dispatchpic42) (`language/lisp`)
 - `dispatchPic4Id` (val): [CL_CLOS_RT](../language/lisp/sig/CL_CLOS_RT.md#val-dispatchpic4id) (`language/lisp`)
+- `dispatchPic4Id1` (val): [CL_CLOS_RT](../language/lisp/sig/CL_CLOS_RT.md#val-dispatchpic4id1) (`language/lisp`)
+- `dispatchPic4Id2` (val): [CL_CLOS_RT](../language/lisp/sig/CL_CLOS_RT.md#val-dispatchpic4id2) (`language/lisp`)
 - `dispatchPic4N` (val): [CL_CLOS_RT](../language/lisp/sig/CL_CLOS_RT.md#val-dispatchpic4n) (`language/lisp`)
 - `dispatchSoap` (val): [CUBE_XMLA](../cube/sig/CUBE_XMLA.md#val-dispatchsoap) (`cube`)
 - `DispBlockComment` (con): [CL_READTABLE](../language/lisp/sig/CL_READTABLE.md#con-dispblockcomment) (`language/lisp`)

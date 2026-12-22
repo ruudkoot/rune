@@ -14,6 +14,7 @@ struct
       Atom of int
     | Blob of int * int
     | Dict of term * (int * term) vector ref
+    | Fix of int
     | Float of real
     | Int of IntInf.int
     | List of term * term
@@ -24,6 +25,26 @@ struct
     | Str3 of int * term * term * term
     | String of string
     | Var of binding ref
+
+  (* ---- Immediate fixnum integer helpers ---- *)
+
+  val fixMin : IntInf.int =
+    case Int.minInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.~ (IntInf.pow (IntInf.fromInt 2, 62))
+
+  val fixMax : IntInf.int =
+    case Int.maxInt of
+      SOME m => IntInf.fromInt m
+    | NONE => IntInf.- (IntInf.pow (IntInf.fromInt 2, 62), IntInf.fromInt 1)
+
+  fun fitsFixnum (z : IntInf.int) : bool =
+    IntInf.>= (z, fixMin) andalso IntInf.<= (z, fixMax)
+
+  fun fromInt (n : int) : term = Fix n
+
+  fun fromIntInf (z : IntInf.int) : term =
+    if fitsFixnum z then Fix (IntInf.toInt z) else Int z
 
   (* ---- Well-known atom and blob identifiers ---- *)
 
@@ -179,6 +200,12 @@ struct
 
   fun deref (Var (ref (Bound t))) = deref t
     | deref t = t
+
+  fun toIntInf (t : term) : IntInf.int option =
+    case deref t of
+      Fix n => SOME (IntInf.fromInt n)
+    | Int z => SOME z
+    | _ => NONE
 
   fun hasAttrs AttrNil = false
     | hasAttrs (AttrEntry _) = true
@@ -505,6 +532,7 @@ struct
       GVar of binding ref * int * int * attr_entry
     | GAtom of int
     | GBlob of int * int
+    | GFix of int
     | GFloat of real
     | GInt of IntInf.int
     | GRat of IntInf.int * IntInf.int
@@ -531,6 +559,7 @@ struct
         case t of
           Atom a => GAtom a
         | Blob (k, h) => GBlob (k, h)
+        | Fix n => GFix n
         | Float f => GFloat f
         | Int z => GInt z
         | Rat (p, q) => GRat (p, q)
@@ -644,6 +673,12 @@ struct
                     if k1 = k2 andalso h1 = h2 then (mergeInto (ra, rb); solve rest) else false
                 | (GFloat x, GFloat y) =>
                     if floatEq (x, y) then (mergeInto (ra, rb); solve rest) else false
+                | (GFix x, GFix y) =>
+                    if x = y then (mergeInto (ra, rb); solve rest) else false
+                | (GFix x, GInt y) =>
+                    if IntInf.fromInt x = y then (mergeInto (ra, rb); solve rest) else false
+                | (GInt x, GFix y) =>
+                    if x = IntInf.fromInt y then (mergeInto (ra, rb); solve rest) else false
                 | (GInt x, GInt y) =>
                     if x = y then (mergeInto (ra, rb); solve rest) else false
                 | (GRat (p1, q1), GRat (p2, q2)) =>
@@ -782,8 +817,15 @@ struct
                                Array.update (built, r, SOME t);
                                t
                              end
+                         | GFix n =>
+                             let val t = Fix n
+                             in
+                               List.app (fn (cell, _, _, _) => bind st (cell, t)) vs;
+                               Array.update (built, r, SOME t);
+                               t
+                             end
                          | GInt z =>
-                             let val t = Int z
+                             let val t = fromIntInf z
                              in
                                List.app (fn (cell, _, _, _) => bind st (cell, t)) vs;
                                Array.update (built, r, SOME t);
@@ -907,6 +949,12 @@ struct
                    | res => res)
               | (Atom x, Atom y) =>
                   if x = y then loop (budget - 1, rest) else FastFail
+              | (Fix x, Fix y) =>
+                  if x = y then loop (budget - 1, rest) else FastFail
+              | (Fix x, Int y) =>
+                  if IntInf.fromInt x = y then loop (budget - 1, rest) else FastFail
+              | (Int x, Fix y) =>
+                  if x = IntInf.fromInt y then loop (budget - 1, rest) else FastFail
               | (Int x, Int y) =>
                   if x = y then loop (budget - 1, rest) else FastFail
               | (Float x, Float y) =>
@@ -1045,6 +1093,9 @@ struct
           | (GAtom x, GAtom y) => x = y
           | (GBlob (k1, h1), GBlob (k2, h2)) => k1 = k2 andalso h1 = h2
           | (GFloat x, GFloat y) => floatEq (x, y)
+          | (GFix x, GFix y) => x = y
+          | (GFix x, GInt y) => IntInf.fromInt x = y
+          | (GInt x, GFix y) => x = IntInf.fromInt y
           | (GInt x, GInt y) => x = y
           | (GRat (p1, q1), GRat (p2, q2)) => p1 = p2 andalso q1 = q2
           | (GString x, GString y) => x = y
@@ -1086,6 +1137,9 @@ struct
           case (deref a, deref b) of
             (Var c1, Var c2) => c1 = c2
           | (Atom x, Atom y) => x = y
+          | (Fix x, Fix y) => x = y
+          | (Fix x, Int y) => IntInf.fromInt x = y
+          | (Int x, Fix y) => x = IntInf.fromInt y
           | (Int x, Int y) => x = y
           | (Float x, Float y) => floatEq (x, y)
           | (Rat (p1, q1), Rat (p2, q2)) => p1 = p2 andalso q1 = q2
@@ -1162,6 +1216,7 @@ struct
     case t of
       Var _ => 0
     | Float _ => 1
+    | Fix _ => 2
     | Int _ => 2
     | Rat _ => 3
     | Atom _ => 4
@@ -1178,6 +1233,7 @@ struct
     case gn of
       GVar _ => 0
     | GFloat _ => 1
+    | GFix _ => 2
     | GInt _ => 2
     | GRat _ => 3
     | GAtom _ => 4
@@ -1231,6 +1287,9 @@ struct
                 (case (gu, gv) of
                    (GVar (_, vid1, _, _), GVar (_, vid2, _, _)) => Int.compare (vid1, vid2)
                  | (GFloat x, GFloat y) => floatCompare (x, y)
+                 | (GFix x, GFix y) => Int.compare (x, y)
+                 | (GFix x, GInt y) => IntInf.compare (IntInf.fromInt x, y)
+                 | (GInt x, GFix y) => IntInf.compare (x, IntInf.fromInt y)
                  | (GInt x, GInt y) => IntInf.compare (x, y)
                  | (GRat x, GRat y) => cmpRats (x, y)
                  | (GAtom x, GAtom y) => cmpAtoms (st, x, y)
@@ -1336,6 +1395,9 @@ struct
                    (Var (ref (Unbound (vid1, _, _))), Var (ref (Unbound (vid2, _, _)))) =>
                      Int.compare (vid1, vid2)
                  | (Float x, Float y) => floatCompare (x, y)
+                 | (Fix x, Fix y) => Int.compare (x, y)
+                 | (Fix x, Int y) => IntInf.compare (IntInf.fromInt x, y)
+                 | (Int x, Fix y) => IntInf.compare (x, IntInf.fromInt y)
                  | (Int x, Int y) => IntInf.compare (x, y)
                  | (Rat x, Rat y) => cmpRats (x, y)
                  | (Atom x, Atom y) => cmpAtoms (st, x, y)
@@ -1677,6 +1739,7 @@ struct
         | Atom a =>
             (atomName (#atoms st, a) handle Subscript => "<atom#" ^ Int.toString a ^ ">")
         | Blob (k, h) => "<blob:" ^ Int.toString k ^ ":" ^ Int.toString h ^ ">"
+        | Fix n => fmtIntInf (IntInf.fromInt n)
         | Float f => Real.toString f
         | Int z => fmtIntInf z
         | Rat (p, q) => fmtIntInf p ^ "r" ^ fmtIntInf q

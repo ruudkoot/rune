@@ -72,7 +72,8 @@ struct
     caseMode : readtable_case ref,
     traits : syntax_trait IntMap.map ref,
     macros : 'd macro_handler IntMap.map ref,
-    dispatch : 'd dispatch_handler IntMap.map IntMap.map ref
+    dispatch : 'd dispatch_handler IntMap.map IntMap.map ref,
+    isStd : bool ref
   }
 
   exception ReadtableError of string
@@ -164,7 +165,8 @@ struct
       caseMode = ref Upcase,
       traits = ref baseTraits,
       macros = ref (makeStdMacros ()),
-      dispatch = ref (IntMap.insert (IntMap.empty, 35, makeStdSharpSubtable ()))
+      dispatch = ref (IntMap.insert (IntMap.empty, 35, makeStdSharpSubtable ())),
+      isStd = ref true
     }
 
   fun copyReadtable (rtOpt : 'd readtable option) : 'd readtable =
@@ -175,7 +177,8 @@ struct
           caseMode = ref (!(#caseMode rt)),
           traits = ref (!(#traits rt)),
           macros = ref (!(#macros rt)),
-          dispatch = ref (!(#dispatch rt))
+          dispatch = ref (!(#dispatch rt)),
+          isStd = ref (!(#isStd rt))
         }
 
   fun copyReadtableInto (fromOpt : 'd readtable option, toRt : 'd readtable) : 'd readtable =
@@ -188,19 +191,25 @@ struct
       val tr = !(#traits src)
       val mc = !(#macros src)
       val dp = !(#dispatch src)
+      val std = !(#isStd src)
     in
       #caseMode toRt := cm;
       #traits toRt := tr;
       #macros toRt := mc;
       #dispatch toRt := dp;
+      #isStd toRt := std;
       toRt
     end
+
+  fun isStandard (rt : 'd readtable) : bool =
+    !(#isStd rt)
 
   fun readtableCase (rt : 'd readtable) : readtable_case =
     !(#caseMode rt)
 
   fun setReadtableCase (rt : 'd readtable, mode : readtable_case) : unit =
-    #caseMode rt := mode
+    (#caseMode rt := mode;
+     if mode <> Upcase then #isStd rt := false else ())
 
   fun isAsciiDigit (cp : int) : bool =
     cp >= 48 andalso cp <= 57
@@ -278,6 +287,7 @@ struct
     let
       val tr = if nonTerm then NonTerminatingMacro else TerminatingMacro
     in
+      #isStd rt := false;
       #traits rt := IntMap.insert (!(#traits rt), cp, tr);
       #macros rt := IntMap.insert (!(#macros rt), cp, handler);
       case handler of
@@ -287,6 +297,7 @@ struct
 
   fun clearMacroCharacter (rt : 'd readtable, cp : int) : unit =
     (
+      #isStd rt := false;
       #traits rt := IntMap.insert (!(#traits rt), cp, Constituent);
       #macros rt := IntMap.remove (!(#macros rt), cp);
       #dispatch rt := IntMap.remove (!(#dispatch rt), cp)
@@ -296,6 +307,7 @@ struct
     let
       val tr = if nonTerm then NonTerminatingMacro else TerminatingMacro
     in
+      #isStd rt := false;
       #traits rt := IntMap.insert (!(#traits rt), cp, tr);
       #macros rt := IntMap.insert (!(#macros rt), cp, BuiltinMacro StdDispatch);
       if IntMap.member (!(#dispatch rt), cp) then ()
@@ -328,6 +340,7 @@ struct
           NONE => IntMap.remove (subTable, key)
         | SOME h => IntMap.insert (subTable, key, h)
     in
+      #isStd rt := false;
       #dispatch rt := IntMap.insert (!(#dispatch rt), dispCp, nextSub)
     end
 
@@ -335,6 +348,7 @@ struct
     let
       val tr = syntaxTrait (fromRt, fromCp)
     in
+      #isStd toRt := false;
       #traits toRt := IntMap.insert (!(#traits toRt), toCp, tr);
       (case IntMap.find (!(#macros fromRt), fromCp) of
          SOME h => #macros toRt := IntMap.insert (!(#macros toRt), toCp, h)

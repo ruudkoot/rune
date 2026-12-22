@@ -341,6 +341,20 @@
     },
     {
      "kind": "val",
+     "name": "ensureCurrentId",
+     "spec": "val ensureCurrentId : ClVal.cl_clos_instance -> int",
+     "doc": "`ensureCurrentId inst` ensures `inst` is current and returns its wrapper integer id.\n\n",
+     "page": "sig/CL_CLOS_RT.md#val-ensurecurrentid"
+    },
+    {
+     "kind": "val",
+     "name": "instanceSlotArray",
+     "spec": "val instanceSlotArray : ClVal.cl_clos_instance -> ClVal.cl_val array",
+     "doc": "`instanceSlotArray inst` returns the mutable backing slot array of `inst`.\n\n",
+     "page": "sig/CL_CLOS_RT.md#val-instanceslotarray"
+    },
+    {
+     "kind": "val",
      "name": "instanceWrapper",
      "spec": "val instanceWrapper : ClVal.cl_clos_instance -> ClVal.class_wrapper",
      "doc": "`instanceWrapper inst` returns `inst`'s stored wrapper without triggering migration.\n\n",
@@ -534,6 +548,20 @@
      "spec": "val dispatchPic4Id : int * ClVal.cl_val vector -> ClVal.cl_val",
      "doc": "`dispatchPic4Id (id, args)` dispatches `args` through the `pic4` registered under `id`.\n\n",
      "page": "sig/CL_CLOS_RT.md#val-dispatchpic4id"
+    },
+    {
+     "kind": "val",
+     "name": "dispatchPic4Id1",
+     "spec": "val dispatchPic4Id1 : int * ClVal.cl_val -> ClVal.cl_val",
+     "doc": "`dispatchPic4Id1 (id, a0)` dispatches 1-argument call through `pic4` registered under `id`.\n\n",
+     "page": "sig/CL_CLOS_RT.md#val-dispatchpic4id1"
+    },
+    {
+     "kind": "val",
+     "name": "dispatchPic4Id2",
+     "spec": "val dispatchPic4Id2 : int * ClVal.cl_val * ClVal.cl_val -> ClVal.cl_val",
+     "doc": "`dispatchPic4Id2 (id, a0, a1)` dispatches 2-argument call through `pic4` registered under `id`.\n\n",
+     "page": "sig/CL_CLOS_RT.md#val-dispatchpic4id2"
     }
    ]
   },
@@ -1812,6 +1840,27 @@
     },
     {
      "kind": "val",
+     "name": "setInlineStatus",
+     "spec": "val setInlineStatus : env * ClCore.fun_name * bool -> unit",
+     "doc": "`setInlineStatus (e, fnName, isInline)` sets the global inline status of\n`fnName` in `e` to `InlineYes` when `isInline` is `true`, or `InlineNo`\nwhen `isInline` is `false`.\n\n",
+     "page": "sig/CL_EXPAND.md#val-setinlinestatus"
+    },
+    {
+     "kind": "val",
+     "name": "installLazyMacro",
+     "spec": "val installLazyMacro : env * ClSym.sym * (unit -> ClInterp.value) -> unit",
+     "doc": "`installLazyMacro (e, sym, thunk)` registers a lazy macro expander `thunk`\nfor `sym` in `e`.\n\nMarks `sym` as a macro; `thunk ()` is forced at most once on first lookup\nand its resulting `ClInterp.value` is cached.\n\n",
+     "page": "sig/CL_EXPAND.md#val-installlazymacro"
+    },
+    {
+     "kind": "val",
+     "name": "setBeforeVmHook",
+     "spec": "val setBeforeVmHook : env * (unit -> unit) -> unit",
+     "doc": "`setBeforeVmHook (e, hook)` installs `hook` on `e` to run before entering\nthe compile-time `ClInterp` VM for arbitrary user evaluation.\n\n",
+     "page": "sig/CL_EXPAND.md#val-setbeforevmhook"
+    },
+    {
+     "kind": "val",
      "name": "setExternalEvalHooks",
      "spec": "val setExternalEvalHooks : {\n  evalExp : ClCore.cl_exp -> ClInterp.outcome,\n  apply : ClInterp.value * ClInterp.value list -> ClInterp.outcome,\n  getMacroexpandHook : unit -> ClInterp.value option,\n  getFun : ClCore.fun_name -> ClInterp.value option,\n  opaqueToSpanned : exn * ClSource.span -> ClReader.spanned option,\n  resolveUninternedSym : int -> ClSym.sym option\n} option -> unit",
      "doc": "`setExternalEvalHooks hooksOpt` installs runtime eval, apply, and symbol\nlookup callbacks for compile-time evaluation in a booted Lisp runtime.\n\n",
@@ -2117,7 +2166,7 @@
     {
      "kind": "datatype",
      "name": "value",
-     "spec": "datatype value =\n    VNil\n  | VT\n  | VChar of int\n  | VFix of IntInf.int\n  | VRat of Rational.t\n  | VSFloat of real\n  | VDFloat of real\n  | VComp of real_val * real_val\n  | VSym of {id : int, pkg : string option, name : string, uninterned : bool}\n  | VStr of int array * bool\n  | VCons of {id : int, car : value ref, cdr : value ref}\n  | VVec of {id : int, elems : value array}\n  | VBitVec of {id : int, bits : bool array}\n  | VArray of {id : int, dims : int list, data : value array, fillPtr : int option ref}\n  | VHashTab of {id : int, test : string, entries : (value * value) list ref}\n  | VFun of fun_rep\n  | VCondition of {condType : ClCore.sym_ref, message : string, slots : (string * value) list}\n  | VPath of string\n  | VOpaque of exn",
+     "spec": "datatype value =\n    VNil\n  | VT\n  | VChar of int\n  | VFix of IntInf.int\n  | VRat of Rational.t\n  | VSFloat of real\n  | VDFloat of real\n  | VComp of real_val * real_val\n  | VSym of {id : int, pkg : string option, name : string, uninterned : bool}\n  | VStr of int array * bool\n  | VCons of {id : int, car : value ref, cdr : value ref, host : exn option ref}\n  | VVec of {id : int, elems : value array}\n  | VBitVec of {id : int, bits : bool array}\n  | VArray of {id : int, dims : int list, data : value array, fillPtr : int option ref}\n  | VHashTab of {id : int, test : string, entries : (value * value) list ref}\n  | VFun of fun_rep\n  | VCondition of {condType : ClCore.sym_ref, message : string, slots : (string * value) list}\n  | VPath of string\n  | VOpaque of exn",
      "doc": "Interpreter runtime value.\n\n",
      "page": "sig/CL_INTERP.md#type-value"
     },
@@ -2375,6 +2424,13 @@
     },
     {
      "kind": "val",
+     "name": "setMissingSymbolHook",
+     "spec": "val setMissingSymbolHook : vm * (unit -> unit) option -> unit",
+     "doc": "`setMissingSymbolHook (vm, hookOpt)` installs or clears a callback invoked\nbefore failing on an unbound function or variable lookup in `vm`.\n\n",
+     "page": "sig/CL_INTERP.md#val-setmissingsymbolhook"
+    },
+    {
+     "kind": "val",
      "name": "traceFun",
      "spec": "val traceFun : vm * ClCore.fun_name -> unit",
      "doc": "`traceFun (vm, fnName)` enables indented call/return tracing for `fnName`.\n\n",
@@ -2435,6 +2491,20 @@
      "spec": "val stepsUsed : vm -> int",
      "doc": "`stepsUsed vm` returns the step count recorded by the most recent evaluation.\n\n",
      "page": "sig/CL_INTERP.md#val-stepsused"
+    },
+    {
+     "kind": "val",
+     "name": "getGensymCounter",
+     "spec": "val getGensymCounter : vm -> int",
+     "doc": "`getGensymCounter vm` returns the current `GENSYM` counter of `vm`.\n\n",
+     "page": "sig/CL_INTERP.md#val-getgensymcounter"
+    },
+    {
+     "kind": "val",
+     "name": "setGensymCounter",
+     "spec": "val setGensymCounter : vm * int -> unit",
+     "doc": "`setGensymCounter (vm, n)` sets the `GENSYM` counter of `vm` to `n`.\n\n",
+     "page": "sig/CL_INTERP.md#val-setgensymcounter"
     },
     {
      "kind": "val",
@@ -4347,6 +4417,146 @@
      "spec": "val parseTypeSpec : string -> ClVal.cl_val",
      "doc": "`parseTypeSpec spec` converts a CL type specifier string (atom or parenthesized\ncompound specifier) into its runtime `ClVal.cl_val` representation.\n\n",
      "page": "sig/CL_PRIMS.md#val-parsetypespec"
+    },
+    {
+     "kind": "val",
+     "name": "subsysSetf",
+     "spec": "val subsysSetf : int",
+     "doc": "Subsystem ID for lazy `setf` expander registration.\n\n",
+     "page": "sig/CL_PRIMS.md#val-subsyssetf"
+    },
+    {
+     "kind": "val",
+     "name": "subsysPathnames",
+     "spec": "val subsysPathnames : int",
+     "doc": "Subsystem ID for lazy native pathname probing and defaults.\n\n",
+     "page": "sig/CL_PRIMS.md#val-subsyspathnames"
+    },
+    {
+     "kind": "val",
+     "name": "subsysClos",
+     "spec": "val subsysClos : int",
+     "doc": "Subsystem ID for lazy CLOS bootstrap and protocol generic functions.\n\n",
+     "page": "sig/CL_PRIMS.md#val-subsysclos"
+    },
+    {
+     "kind": "val",
+     "name": "subsysConditions",
+     "spec": "val subsysConditions : int",
+     "doc": "Subsystem ID for lazy ANSI condition hierarchy and handlers.\n\n",
+     "page": "sig/CL_PRIMS.md#val-subsysconditions"
+    },
+    {
+     "kind": "val",
+     "name": "subsysXpPprint",
+     "spec": "val subsysXpPprint : int",
+     "doc": "Subsystem ID for lazy XP pretty-printer dispatch tables.\n\n",
+     "page": "sig/CL_PRIMS.md#val-subsysxppprint"
+    },
+    {
+     "kind": "val",
+     "name": "subsysFormat",
+     "spec": "val subsysFormat : int",
+     "doc": "Subsystem ID for lazy `FORMAT` directive and parse caches.\n\n",
+     "page": "sig/CL_PRIMS.md#val-subsysformat"
+    },
+    {
+     "kind": "val",
+     "name": "subsysMop",
+     "spec": "val subsysMop : int",
+     "doc": "Subsystem ID for lazy CLOS MOP extension tables and GFs.\n\n",
+     "page": "sig/CL_PRIMS.md#val-subsysmop"
+    },
+    {
+     "kind": "val",
+     "name": "subsysGray",
+     "spec": "val subsysGray : int",
+     "doc": "Subsystem ID for lazy Gray streams classes and GFs.\n\n",
+     "page": "sig/CL_PRIMS.md#val-subsysgray"
+    },
+    {
+     "kind": "val",
+     "name": "subsysExtSeq",
+     "spec": "val subsysExtSeq : int",
+     "doc": "Subsystem ID for lazy extensible sequences.\n\n",
+     "page": "sig/CL_PRIMS.md#val-subsysextseq"
+    },
+    {
+     "kind": "val",
+     "name": "subsysCount",
+     "spec": "val subsysCount : int",
+     "doc": "Total number of lazy subsystem slots (`9`).\n\n",
+     "page": "sig/CL_PRIMS.md#val-subsyscount"
+    },
+    {
+     "kind": "val",
+     "name": "registerSubsys",
+     "spec": "val registerSubsys : int * ClVal.cl_val -> unit",
+     "doc": "`registerSubsys (id, fnVal)` records lazy initializer closure `fnVal` for\nsubsystem `id` (`0 <= id < subsysCount`).\n\n",
+     "page": "sig/CL_PRIMS.md#val-registersubsys"
+    },
+    {
+     "kind": "val",
+     "name": "resetSubsystems",
+     "spec": "val resetSubsystems : unit -> unit",
+     "doc": "`resetSubsystems ()` clears registered subsystem thunks, initialization\nstates, and lazy symbol tombstones on runtime reset.\n\n",
+     "page": "sig/CL_PRIMS.md#val-resetsubsystems"
+    },
+    {
+     "kind": "val",
+     "name": "ensureSubsys",
+     "spec": "val ensureSubsys : int -> unit",
+     "doc": "`ensureSubsys id` runs subsystem `id` and its dependencies once if\nregistered and still uninitialized.\n\n",
+     "page": "sig/CL_PRIMS.md#val-ensuresubsys"
+    },
+    {
+     "kind": "val",
+     "name": "ensureSubsystems",
+     "spec": "val ensureSubsystems : int -> unit",
+     "doc": "`ensureSubsystems mask` initializes all registered subsystems selected by\n`mask` bits (plus dependencies) in canonical ID order.\n\n",
+     "page": "sig/CL_PRIMS.md#val-ensuresubsystems"
+    },
+    {
+     "kind": "val",
+     "name": "ensureAllSubsystems",
+     "spec": "val ensureAllSubsystems : unit -> unit",
+     "doc": "`ensureAllSubsystems ()` initializes all registered subsystems in canonical\nID order.\n\n",
+     "page": "sig/CL_PRIMS.md#val-ensureallsubsystems"
+    },
+    {
+     "kind": "val",
+     "name": "ensureSubsysForSym",
+     "spec": "val ensureSubsysForSym : ClSym.sym -> bool",
+     "doc": "`ensureSubsysForSym s` initializes any registered subsystem owning `s`,\nreturning `true` iff an initialization ran.\n\n",
+     "page": "sig/CL_PRIMS.md#val-ensuresubsysforsym"
+    },
+    {
+     "kind": "val",
+     "name": "funGuardRef",
+     "spec": "val funGuardRef : ClSym.sym -> bool ref",
+     "doc": "`funGuardRef s` returns the shared validity ref guarding direct calls to\nnon-redefined `defun` target `s`.\n\n",
+     "page": "sig/CL_PRIMS.md#val-funguardref"
+    },
+    {
+     "kind": "val",
+     "name": "setfFunGuardRef",
+     "spec": "val setfFunGuardRef : ClSym.sym -> bool ref",
+     "doc": "`setfFunGuardRef s` returns the shared validity ref guarding direct calls to\nnon-redefined `(setf s)` target `s`.\n\n",
+     "page": "sig/CL_PRIMS.md#val-setffunguardref"
+    },
+    {
+     "kind": "val",
+     "name": "noteFunDefun",
+     "spec": "val noteFunDefun : bool * ClSym.sym -> unit",
+     "doc": "`noteFunDefun (isSetf, s)` advances `s`'s `defun` guard state (`true` on\nfirst `defun`, `false` once redefined).\n\n",
+     "page": "sig/CL_PRIMS.md#val-notefundefun"
+    },
+    {
+     "kind": "val",
+     "name": "noteFunMutated",
+     "spec": "val noteFunMutated : bool * ClSym.sym -> unit",
+     "doc": "`noteFunMutated (isSetf, s)` marks `s`'s direct-call guard invalid (`false`)\nafter `(setf fdefinition)`, `fmakunbound`, macro, or eval rebinding.\n\n",
+     "page": "sig/CL_PRIMS.md#val-notefunmutated"
     }
    ]
   },
@@ -4522,6 +4732,13 @@
      "page": "sig/CL_READER.md#type-stream"
     },
     {
+     "kind": "datatype",
+     "name": "input_source",
+     "spec": "datatype input_source =\n  SrcBytes of {\n    buf : Word8Vector.vector ref,\n    pos : int ref,\n    unread : int list ref,\n    latin1 : bool,\n    refill : unit -> bool,\n    readSlow : unit -> int option,\n    unreadSlow : int -> unit\n  }\n| SrcCodeArray of {\n    codes : int array,\n    cursor : int ref,\n    endIdx : int,\n    unread : int list ref\n  }\n| SrcCallbacks of {\n    readChar : unit -> int option,\n    unreadChar : int -> unit,\n    peekChar : unit -> int option\n  }",
+     "doc": "Direct buffer-backed character source descriptor for fast reading.\n\n",
+     "page": "sig/CL_READER.md#type-input_source"
+    },
+    {
      "kind": "val",
      "name": "quasiquoteSym",
      "spec": "val quasiquoteSym : ClSym.sym",
@@ -4569,6 +4786,13 @@
      "spec": "val openInStream : config * string * TextIO.instream -> stream",
      "doc": "`openInStream (cfg, file, ins)` opens a reader stream over `ins`.\n\n",
      "page": "sig/CL_READER.md#val-openinstream"
+    },
+    {
+     "kind": "val",
+     "name": "openInputSource",
+     "spec": "val openInputSource : config * string * input_source * bool -> stream",
+     "doc": "`openInputSource (cfg, file, src, trackSpans)` opens a reader stream backed\nby `src`, optionally skipping span tracking when `trackSpans` is `false`.\n\n",
+     "page": "sig/CL_READER.md#val-openinputsource"
     },
     {
      "kind": "val",
@@ -4799,6 +5023,13 @@
      "spec": "val copyReadtableInto : 'd readtable option * 'd readtable -> 'd readtable",
      "doc": "`copyReadtableInto (fromOpt, toRt)` copies `fromOpt` (or the standard\nreadtable when `NONE`) destructively into `toRt` and returns `toRt`.\n\n",
      "page": "sig/CL_READTABLE.md#val-copyreadtableinto"
+    },
+    {
+     "kind": "val",
+     "name": "isStandard",
+     "spec": "val isStandard : 'd readtable -> bool",
+     "doc": "`isStandard rt` returns `true` iff `rt` has unmodified standard readtable\ntraits, macros, and `:upcase` case sensitivity.\n\n",
+     "page": "sig/CL_READTABLE.md#val-isstandard"
     },
     {
      "kind": "val",
@@ -5510,6 +5741,34 @@
      "spec": "val readtableWhitespaceHook : readtable_whitespace_hook ref",
      "doc": "Hook allowing `ClEvalBridge` to query whitespace syntax in `*READTABLE*` for `PEEK-CHAR`.\n\n",
      "page": "sig/CL_STREAM.md#val-readtablewhitespacehook"
+    },
+    {
+     "kind": "datatype",
+     "name": "raw_char_source",
+     "spec": "datatype raw_char_source =\n  RawBytes of {\n    buf : Word8Vector.vector ref,\n    pos : int ref,\n    unread : int list ref,\n    latin1 : bool,\n    refill : unit -> bool,\n    readSlow : unit -> int option,\n    unreadSlow : int -> unit\n  }\n| RawCodeArray of {\n    codes : int array,\n    cursor : int ref,\n    endIdx : int,\n    unread : int list ref\n  }\n| RawCallbacks of {\n    readChar : unit -> int option,\n    unreadChar : int -> unit,\n    peekChar : unit -> int option\n  }",
+     "doc": "Raw character input carrier exposing internal stream buffers for fast scanning.\n\n",
+     "page": "sig/CL_STREAM.md#type-raw_char_source"
+    },
+    {
+     "kind": "val",
+     "name": "openRawCharSource",
+     "spec": "val openRawCharSource : ClVal.cl_stream -> raw_char_source",
+     "doc": "`openRawCharSource strm` validates open input stream `strm` and returns a\ndirect buffer-backed `raw_char_source` for fast character scanning.\n\n",
+     "page": "sig/CL_STREAM.md#val-openrawcharsource"
+    },
+    {
+     "kind": "val",
+     "name": "streamColumn",
+     "spec": "val streamColumn : ClVal.cl_stream -> int",
+     "doc": "`streamColumn strm` returns the tracked 0-based output column of `strm`.\n\n",
+     "page": "sig/CL_STREAM.md#val-streamcolumn"
+    },
+    {
+     "kind": "val",
+     "name": "writeObjectFast",
+     "spec": "val writeObjectFast : {\n  obj : ClVal.cl_val,\n  escape : bool,\n  readably : bool,\n  base : int,\n  radix : bool,\n  caseMode : string,\n  level : int option,\n  length : int option,\n  array : bool,\n  gensym : bool,\n  defaultFloat : string,\n  readBase : int,\n  curPkg : ClPackage.package option\n} -> string option",
+     "doc": "`writeObjectFast opts` serializes `obj` directly without pretty-printing or\ncircularity tracking, returning `NONE` when Lisp fallback is required.\n\n",
+     "page": "sig/CL_STREAM.md#val-writeobjectfast"
     }
    ]
   },
@@ -5931,6 +6190,20 @@
     },
     {
      "kind": "val",
+     "name": "rt_fun_guard_ref",
+     "spec": "val rt_fun_guard_ref : ClVal.cl_val -> bool ref",
+     "doc": "`rt_fun_guard_ref symVal` returns the direct-call validity ref for `symVal`.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_fun_guard_ref"
+    },
+    {
+     "kind": "val",
+     "name": "rt_setf_fun_guard_ref",
+     "spec": "val rt_setf_fun_guard_ref : ClVal.cl_val -> bool ref",
+     "doc": "`rt_setf_fun_guard_ref symVal` returns the direct-call validity ref for `(SETF symVal)`.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_setf_fun_guard_ref"
+    },
+    {
+     "kind": "val",
      "name": "rt_spec_mark",
      "spec": "val rt_spec_mark : unit -> int",
      "doc": "`rt_spec_mark ()` returns the current dynamic unwind trail depth mark.\n\n",
@@ -6327,6 +6600,111 @@
      "spec": "val rt_read_eval : ClVal.cl_val -> ClVal.cl_val",
      "doc": "`rt_read_eval form` invokes `!readEvalHook form`.\n\n",
      "page": "sig/CL_SUPPORT.md#val-rt_read_eval"
+    },
+    {
+     "kind": "val",
+     "name": "rt_register_subsys",
+     "spec": "val rt_register_subsys : ClVal.cl_val vector -> ClVal.cl_val",
+     "doc": "`rt_register_subsys vec` registers lazy initializer closure in `vec`\n(`#[id, fnVal]`) for subsystem `id`.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_register_subsys"
+    },
+    {
+     "kind": "val",
+     "name": "rt_ensure_subsystems",
+     "spec": "val rt_ensure_subsystems : int -> unit",
+     "doc": "`rt_ensure_subsystems mask` initializes subsystems selected by `mask` bits\nand their dependencies in canonical order.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_ensure_subsystems"
+    },
+    {
+     "kind": "val",
+     "name": "rt_ensure_all_subsystems",
+     "spec": "val rt_ensure_all_subsystems : unit -> unit",
+     "doc": "`rt_ensure_all_subsystems ()` initializes all registered subsystems in\ncanonical order.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_ensure_all_subsystems"
+    },
+    {
+     "kind": "val",
+     "name": "rt_clos_pic_id_ref",
+     "spec": "val rt_clos_pic_id_ref : unit -> int ref",
+     "doc": "`rt_clos_pic_id_ref ()` returns the staged PIC4 cache id ref for `rt_clos_pic4_1`/`2`.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_clos_pic_id_ref"
+    },
+    {
+     "kind": "val",
+     "name": "rt_clos_arg1_ref",
+     "spec": "val rt_clos_arg1_ref : unit -> ClVal.cl_val ref",
+     "doc": "`rt_clos_arg1_ref ()` returns the staged first-argument ref for `rt_clos_pic4_2`.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_clos_arg1_ref"
+    },
+    {
+     "kind": "val",
+     "name": "rt_clos_pic4_1",
+     "spec": "val rt_clos_pic4_1 : ClVal.cl_val -> ClVal.cl_val",
+     "doc": "`rt_clos_pic4_1 a0` dispatches a 1-arg generic function using `rt_clos_pic_id_ref`.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_clos_pic4_1"
+    },
+    {
+     "kind": "val",
+     "name": "rt_clos_pic4_2",
+     "spec": "val rt_clos_pic4_2 : ClVal.cl_val -> ClVal.cl_val",
+     "doc": "`rt_clos_pic4_2 a1` dispatches a 2-arg generic function using `rt_clos_pic_id_ref` and `rt_clos_arg1_ref`.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_clos_pic4_2"
+    },
+    {
+     "kind": "val",
+     "name": "rt_clos_slots",
+     "spec": "val rt_clos_slots : ClVal.cl_val -> ClVal.cl_val array",
+     "doc": "`rt_clos_slots inst` returns the backing slot array of CLOS instance `inst`.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_clos_slots"
+    },
+    {
+     "kind": "val",
+     "name": "rt_clos_slot_idx_ref",
+     "spec": "val rt_clos_slot_idx_ref : unit -> int ref",
+     "doc": "`rt_clos_slot_idx_ref ()` returns the staged slot index ref for `rt_clos_slot_ref`/`set`.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_clos_slot_idx_ref"
+    },
+    {
+     "kind": "val",
+     "name": "rt_clos_slot_val_ref",
+     "spec": "val rt_clos_slot_val_ref : unit -> ClVal.cl_val ref",
+     "doc": "`rt_clos_slot_val_ref ()` returns the staged value/fallback ref for `rt_clos_slot_ref`/`set`.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_clos_slot_val_ref"
+    },
+    {
+     "kind": "val",
+     "name": "rt_clos_slot_ref",
+     "spec": "val rt_clos_slot_ref : ClVal.cl_val -> ClVal.cl_val",
+     "doc": "`rt_clos_slot_ref inst` reads staged slot index or returns staged fallback if unbound.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_clos_slot_ref"
+    },
+    {
+     "kind": "val",
+     "name": "rt_clos_slot_set",
+     "spec": "val rt_clos_slot_set : ClVal.cl_val -> ClVal.cl_val",
+     "doc": "`rt_clos_slot_set inst` writes staged value to staged slot index of `inst`.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_clos_slot_set"
+    },
+    {
+     "kind": "val",
+     "name": "rt_clos_ensure_current",
+     "spec": "val rt_clos_ensure_current : ClVal.cl_val -> int",
+     "doc": "`rt_clos_ensure_current inst` migrates `inst` if obsolete and returns its wrapper id.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_clos_ensure_current"
+    },
+    {
+     "kind": "val",
+     "name": "rt_clos_instance_class",
+     "spec": "val rt_clos_instance_class : ClVal.cl_val -> ClVal.cl_val",
+     "doc": "`rt_clos_instance_class inst` ensures `inst` is current and returns its class metaobject.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_clos_instance_class"
+    },
+    {
+     "kind": "val",
+     "name": "rt_clos_funcallable_fn",
+     "spec": "val rt_clos_funcallable_fn : ClVal.cl_val -> ClVal.cl_val",
+     "doc": "`rt_clos_funcallable_fn clos` returns the installed `cl_fun` value of `clos`.\n\n",
+     "page": "sig/CL_SUPPORT.md#val-rt_clos_funcallable_fn"
     }
    ]
   },
@@ -6781,6 +7159,20 @@
      "spec": "val copySymbolCell : 'v registry * sym * bool -> sym",
      "doc": "`copySymbolCell (reg, s, copyProps)` creates an uninterned symbol like `s`.\n\nWhen `copyProps` is `true`, copies value, function, `setf` function, and\nproperty list entries in `reg`.\n\n",
      "page": "sig/CL_SYM.md#val-copysymbolcell"
+    },
+    {
+     "kind": "val",
+     "name": "setLazyFunHooks",
+     "spec": "val setLazyFunHooks :\n  'v registry * {\n    check : sym -> bool,\n    lookup : sym -> 'v option,\n    beforeUnbind : sym -> unit\n  } -> unit",
+     "doc": "`setLazyFunHooks (reg, hooks)` registers callbacks used when a symbol has\nno materialized function cell yet, preserving lazy built-in primitives.\n\n",
+     "page": "sig/CL_SYM.md#val-setlazyfunhooks"
+    },
+    {
+     "kind": "val",
+     "name": "resetLazyFuns",
+     "spec": "val resetLazyFuns : 'v registry -> unit",
+     "doc": "`resetLazyFuns reg` clears `fmakunbound` tombstones recorded in `reg`.\n\n",
+     "page": "sig/CL_SYM.md#val-resetlazyfuns"
     }
    ]
   },

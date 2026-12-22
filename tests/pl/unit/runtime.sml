@@ -366,7 +366,8 @@ struct
       fun clauseArgs snap =
         List.map (fn c =>
           case #head c of
-            PlTerm.Str1 (_, PlTerm.Int k) => IntInf.toInt k
+            PlTerm.Str1 (_, PlTerm.Fix k) => k
+          | PlTerm.Str1 (_, PlTerm.Int k) => IntInf.toInt k
           | _ => ~99) (#clauses snap)
       val () = check ("LUV: S1 unchanged [1,2,3]", clauseArgs s1 = [1, 2, 3])
       val () = check ("LUV: S2 sees [0,1,3,4]", clauseArgs s2 = [0, 1, 3, 4])
@@ -590,7 +591,10 @@ struct
       val (idLat, _, _) = PlTabling.lookupOrCreate (tbl, st, piAgg, Vector.fromList [PlTerm.freshVar st], PlTabling.SubLattice {module = "user", name = "join", arity = 3}, false)
       val _ = PlTabling.addAnswerWithJoin (tbl, st, idLat, Vector.fromList [PlTerm.Int (z 5)], [], fn (_, _) => NONE)
       val _ = PlTabling.addAnswerWithJoin (tbl, st, idLat, Vector.fromList [PlTerm.Int (z 3)], [],
-                fn (PlTerm.Int a, PlTerm.Int b) => SOME (PlTerm.Int (IntInf.orb (a, b))) | _ => NONE)
+                fn (a, b) =>
+                  case (PlTerm.toIntInf a, PlTerm.toIntInf b) of
+                    (SOME ia, SOME ib) => SOME (PlTerm.fromIntInf (IntInf.orb (ia, ib)))
+                  | _ => NONE)
       val () = check ("SubLattice bitwise-or join 5|3 = 7",
                       PlTerm.termEq (Vector.sub (#skel (hd (PlTabling.answers (tbl, idLat))), 0), PlTerm.Int (z 7)))
 
@@ -1079,7 +1083,8 @@ struct
       fun checkOrder ([], i) = i = nClauses
         | checkOrder (c :: cs, i) =
             (case #head c of
-               PlTerm.Str1 (_, PlTerm.Int k) => IntInf.toInt k = i andalso checkOrder (cs, i + 1)
+               PlTerm.Str1 (_, PlTerm.Fix k) => k = i andalso checkOrder (cs, i + 1)
+             | PlTerm.Str1 (_, PlTerm.Int k) => IntInf.toInt k = i andalso checkOrder (cs, i + 1)
              | _ => false)
       val () = check ("B52 assertz preserves FIFO order across " ^ Int.toString nClauses ^ " clauses",
                       checkOrder (#clauses snap, 0))
@@ -1139,6 +1144,39 @@ struct
       ()
     end
 
+  fun testFix63Runtime () =
+    let
+      val env = PlBuiltins.createSwiEnv ()
+      val st = #term env
+      val iso = PlArith.strictIsoConfig
+      val overMax = IntInf.+ (PlTerm.fixMax, z 1)
+      val underMin = IntInf.- (PlTerm.fixMin, z 1)
+      val tMax = PlTerm.fromIntInf PlTerm.fixMax
+      val tMin = PlTerm.fromIntInf PlTerm.fixMin
+      val v1 = PlArith.evalToTerm (st, iso, str2 (st, "+", tMax, PlTerm.Fix 1))
+      val v2 = PlArith.evalToTerm (st, iso, str2 (st, "-", tMin, PlTerm.Fix 1))
+      val v3 = PlArith.evalToTerm (st, iso, str2 (st, "//", tMin, PlTerm.Fix ~1))
+      val () = check ("PlArith fixMax + 1 overflows to Int",
+                      case v1 of PlTerm.Int k => k = overMax | _ => false)
+      val () = check ("PlArith fixMin - 1 overflows to Int",
+                      case v2 of PlTerm.Int k => k = underMin | _ => false)
+      val () = check ("PlArith fixMin // ~1 overflows to Int",
+                      case v3 of PlTerm.Int k => k = IntInf.~ PlTerm.fixMin | _ => false)
+      val () = check ("PlArith Fix == Int eq",
+                      PlArith.eq (st, iso, PlTerm.Fix 123, PlTerm.Int (z 123)))
+      val () = check ("PlArith Fix < overMax",
+                      PlArith.lt (st, iso, tMax, v1))
+      val sFix = PlIo.formatTerm (st, PlTerm.Fix ~42, PlIo.defaultWriteOpts)
+      val () = check ("PlIo formats Fix ~42 as -42", sFix = "-42")
+      fun call nm args = PlBuiltins.dispatch (env, nm, args)
+      val () = check ("integer(Fix 7) succeeds",
+                      case call "integer" [PlTerm.Fix 7] of WamInterp.BuiltinOk _ => true | _ => false)
+      val () = check ("number(Fix 7) succeeds",
+                      case call "number" [PlTerm.Fix 7] of WamInterp.BuiltinOk _ => true | _ => false)
+    in
+      ()
+    end
+
   val tests =
     Test.describe "prolog/runtime" [
       Test.it "pl-arith-iso-core" testArithIsoCore,
@@ -1151,7 +1189,8 @@ struct
       Test.it "pl-library-glue-additions" testLibraryGlueAdditions,
       Test.it "pl-builtins-and-support-abi" testBuiltinsAndSupportAbi,
       Test.it "wam-interp-integration" testWamInterpIntegration,
-      Test.it "b52-db-and-tabling-scaling" testDbAndTablingScaling
+      Test.it "b52-db-and-tabling-scaling" testDbAndTablingScaling,
+      Test.it "m8-fix63-runtime" testFix63Runtime
     ]
 end
 

@@ -493,6 +493,69 @@
      "page": "sig/SCM_CONTROL.md#val-unpackvalues"
     },
     {
+     "kind": "type",
+     "name": "mv_snapshot",
+     "spec": "type mv_snapshot = {\n  count : int,\n  primary : ScmVal.scm_val,\n  extra : ScmVal.scm_val list\n}",
+     "doc": "Saved snapshot of an active multiple-value return across winders/continuations.\n\n",
+     "page": "sig/SCM_CONTROL.md#type-mv_snapshot"
+    },
+    {
+     "kind": "val",
+     "name": "multipleValuesLimit",
+     "spec": "val multipleValuesLimit : int",
+     "doc": "Maximum number of values stored in `mvBuf` before falling back to `MultiVal`.\n\n",
+     "page": "sig/SCM_CONTROL.md#val-multiplevalueslimit"
+    },
+    {
+     "kind": "val",
+     "name": "mvCount",
+     "spec": "val mvCount : int ref",
+     "doc": "Mutable multiple-value count cell (`1` for a single value, `0` or `>= 2` for multi-values).\n\n",
+     "page": "sig/SCM_CONTROL.md#val-mvcount"
+    },
+    {
+     "kind": "val",
+     "name": "mvBuf",
+     "spec": "val mvBuf : ScmVal.scm_val array",
+     "doc": "Global side-buffer array holding extra return values at indices `1..mvCount - 1`.\n\n",
+     "page": "sig/SCM_CONTROL.md#val-mvbuf"
+    },
+    {
+     "kind": "val",
+     "name": "setValuesVec",
+     "spec": "val setValuesVec : ScmVal.scm_val vector -> ScmVal.scm_val",
+     "doc": "`setValuesVec vec` stores `vec` into the multiple-value side-buffer and returns primary.\n\n",
+     "page": "sig/SCM_CONTROL.md#val-setvaluesvec"
+    },
+    {
+     "kind": "val",
+     "name": "setValuesList",
+     "spec": "val setValuesList : ScmVal.scm_val list -> ScmVal.scm_val",
+     "doc": "`setValuesList xs` stores `xs` into the multiple-value side-buffer and returns primary.\n\n",
+     "page": "sig/SCM_CONTROL.md#val-setvalueslist"
+    },
+    {
+     "kind": "val",
+     "name": "getValuesList",
+     "spec": "val getValuesList : ScmVal.scm_val -> ScmVal.scm_val list",
+     "doc": "`getValuesList primary` reads active multiple values from `(mvCount, mvBuf)` or `MultiVal` and resets `mvCount`.\n\n",
+     "page": "sig/SCM_CONTROL.md#val-getvalueslist"
+    },
+    {
+     "kind": "val",
+     "name": "saveMV",
+     "spec": "val saveMV : ScmVal.scm_val -> mv_snapshot",
+     "doc": "`saveMV primary` snapshots `(mvCount, mvBuf, primary)` and resets `mvCount` to `1`.\n\n",
+     "page": "sig/SCM_CONTROL.md#val-savemv"
+    },
+    {
+     "kind": "val",
+     "name": "restoreMV",
+     "spec": "val restoreMV : mv_snapshot -> ScmVal.scm_val",
+     "doc": "`restoreMV snap` restores `(mvCount, mvBuf)` from `snap` and returns its primary value.\n\n",
+     "page": "sig/SCM_CONTROL.md#val-restoremv"
+    },
+    {
      "kind": "val",
      "name": "reifyCont",
      "spec": "val reifyCont : (ScmVal.scm_val -> unit) -> ScmVal.scm_val",
@@ -4814,6 +4877,41 @@
      "spec": "val rt_raise_err : string -> unit",
      "doc": "`rt_raise_err msg` sets a generic runtime error condition from `msg`.\n\n",
      "page": "sig/SCM_SUPPORT.md#val-rt_raise_err"
+    },
+    {
+     "kind": "val",
+     "name": "rt_mv_count_ref",
+     "spec": "val rt_mv_count_ref : unit -> int ref",
+     "doc": "`rt_mv_count_ref ()` returns the mutable `mvCount` reference cell.\n\n",
+     "page": "sig/SCM_SUPPORT.md#val-rt_mv_count_ref"
+    },
+    {
+     "kind": "val",
+     "name": "rt_mv_buf",
+     "spec": "val rt_mv_buf : unit -> ScmVal.scm_val array",
+     "doc": "`rt_mv_buf ()` returns the global `mvBuf` array.\n\n",
+     "page": "sig/SCM_SUPPORT.md#val-rt_mv_buf"
+    },
+    {
+     "kind": "val",
+     "name": "rt_values_vec",
+     "spec": "val rt_values_vec : ScmVal.scm_val vector -> ScmVal.scm_val",
+     "doc": "`rt_values_vec vec` stores `vec` into `(mvCount, mvBuf)` and returns primary.\n\n",
+     "page": "sig/SCM_SUPPORT.md#val-rt_values_vec"
+    },
+    {
+     "kind": "val",
+     "name": "rt_mv_save",
+     "spec": "val rt_mv_save : ScmVal.scm_val -> ScmVal.scm_val",
+     "doc": "`rt_mv_save primary` snapshots active return values into an opaque carrier.\n\n",
+     "page": "sig/SCM_SUPPORT.md#val-rt_mv_save"
+    },
+    {
+     "kind": "val",
+     "name": "rt_mv_restore",
+     "spec": "val rt_mv_restore : ScmVal.scm_val -> ScmVal.scm_val",
+     "doc": "`rt_mv_restore carrier` restores return values from `carrier` and returns primary.\n\n",
+     "page": "sig/SCM_SUPPORT.md#val-rt_mv_restore"
     },
     {
      "kind": "val",

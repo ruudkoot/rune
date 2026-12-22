@@ -61,72 +61,80 @@
 
 ;;; ---- Allow STANDARD-CLASS / FUNCALLABLE-STANDARD-CLASS to inherit CL:STREAM ----
 
-(let* ((stream-cls (find-class 'cl:stream))
-       (std-cls (find-class 'standard-class))
-       (fsc-cls (find-class 'rlisp-clos:funcallable-standard-class))
-       (gf-cls (find-class 'generic-function))
-       (vs-fn (fdefinition 'rlisp-clos:validate-superclass)))
-  (if (rlisp-clos:subclassp (class-of vs-fn) gf-cls)
-      (let ((m-cls (rlisp-clos:generic-function-method-class vs-fn))
-            (spec-stream (rlisp-clos:intern-eql-specializer stream-cls)))
-        (dolist (meta-cls (list std-cls fsc-cls))
-          (cl:add-method
-           vs-fn
-           (make-instance
-            m-cls
-            :qualifiers nil
-            :lambda-list '(class superclass)
-            :specializers (list meta-cls spec-stream)
-            :function (lambda (%a %nm)
-                        (declare (ignore %a %nm))
-                        t)))))
-      (let ((prev-vs vs-fn))
-        (defun rlisp-clos:validate-superclass (class superclass)
-          (if (and (eq superclass stream-cls)
-                   (let ((mc (class-of class)))
-                     (or (eq mc std-cls) (eq mc fsc-cls))))
-              t
-              (funcall prev-vs class superclass))))))
+(defvar *%gray-initialized* t)
+(defvar *%gray-stream-cls* nil)
+(defvar *%fundamental-stream-class* nil)
 
-;;; ---- Fundamental Stream Class Hierarchy ----
+(defun %gray-ensure-init ()
+  (unless *%gray-initialized*
+    (cl::%ensure-subsys 7)))
 
-(defclass fundamental-stream (standard-object stream)
-  ((%open-p :initform t :accessor %gray-open-p))
-  (:documentation "Base class for user-defined Gray streams."))
+(defun %gray-init-classes ()
+  (let* ((stream-cls (find-class 'cl:stream))
+         (std-cls (find-class 'standard-class))
+         (fsc-cls (find-class 'rlisp-clos:funcallable-standard-class))
+         (gf-cls (find-class 'generic-function))
+         (vs-fn (fdefinition 'rlisp-clos:validate-superclass)))
+    (if (rlisp-clos:subclassp (class-of vs-fn) gf-cls)
+        (let ((m-cls (rlisp-clos:generic-function-method-class vs-fn))
+              (spec-stream (rlisp-clos:intern-eql-specializer stream-cls)))
+          (dolist (meta-cls (list std-cls fsc-cls))
+            (cl:add-method
+             vs-fn
+             (make-instance
+              m-cls
+              :qualifiers nil
+              :lambda-list '(class superclass)
+              :specializers (list meta-cls spec-stream)
+              :function (lambda (%a %nm)
+                          (declare (ignore %a %nm))
+                          t)))))
+        (let ((prev-vs vs-fn))
+          (defun rlisp-clos:validate-superclass (class superclass)
+            (if (and (eq superclass stream-cls)
+                     (let ((mc (class-of class)))
+                       (or (eq mc std-cls) (eq mc fsc-cls))))
+                t
+                (funcall prev-vs class superclass))))))
 
-(defclass fundamental-input-stream (fundamental-stream) ()
-  (:documentation "Base class for Gray input streams."))
+  (defclass fundamental-stream (standard-object stream)
+    ((%open-p :initform t :accessor %gray-open-p))
+    (:documentation "Base class for user-defined Gray streams."))
 
-(defclass fundamental-output-stream (fundamental-stream) ()
-  (:documentation "Base class for Gray output streams."))
+  (defclass fundamental-input-stream (fundamental-stream) ()
+    (:documentation "Base class for Gray input streams."))
 
-(defclass fundamental-character-stream (fundamental-stream) ()
-  (:documentation "Base class for Gray character streams."))
+  (defclass fundamental-output-stream (fundamental-stream) ()
+    (:documentation "Base class for Gray output streams."))
 
-(defclass fundamental-binary-stream (fundamental-stream) ()
-  (:documentation "Base class for Gray binary streams."))
+  (defclass fundamental-character-stream (fundamental-stream) ()
+    (:documentation "Base class for Gray character streams."))
 
-(defclass fundamental-character-input-stream
-    (fundamental-input-stream fundamental-character-stream) ()
-  (:documentation "Base class for Gray character input streams."))
+  (defclass fundamental-binary-stream (fundamental-stream) ()
+    (:documentation "Base class for Gray binary streams."))
 
-(defclass fundamental-character-output-stream
-    (fundamental-output-stream fundamental-character-stream) ()
-  (:documentation "Base class for Gray character output streams."))
+  (defclass fundamental-character-input-stream
+      (fundamental-input-stream fundamental-character-stream) ()
+    (:documentation "Base class for Gray character input streams."))
 
-(defclass fundamental-binary-input-stream
-    (fundamental-input-stream fundamental-binary-stream) ()
-  (:documentation "Base class for Gray binary input streams."))
+  (defclass fundamental-character-output-stream
+      (fundamental-output-stream fundamental-character-stream) ()
+    (:documentation "Base class for Gray character output streams."))
 
-(defclass fundamental-binary-output-stream
-    (fundamental-output-stream fundamental-binary-stream) ()
-  (:documentation "Base class for Gray binary output streams."))
+  (defclass fundamental-binary-input-stream
+      (fundamental-input-stream fundamental-binary-stream) ()
+    (:documentation "Base class for Gray binary input streams."))
+
+  (defclass fundamental-binary-output-stream
+      (fundamental-output-stream fundamental-binary-stream) ()
+    (:documentation "Base class for Gray binary output streams."))
+
+  (setq *%gray-stream-cls* (find-class 'cl:stream))
+  (setq *%fundamental-stream-class* (find-class 'fundamental-stream)))
 
 ;;; ---- SUBTYPEP Integration for FUNDAMENTAL-STREAM < STREAM ----
 
-(let ((prev-sub cl::*%subtypep-ext-hook*)
-      (stream-cls (find-class 'cl:stream))
-      (fund-cls (find-class 'fundamental-stream)))
+(let ((prev-sub cl::*%subtypep-ext-hook*))
   (labels ((as-class (spec)
              (cond
                ((rlisp-clos:class-p spec) spec)
@@ -134,26 +142,34 @@
                (t nil))))
     (setq cl::*%subtypep-ext-hook*
           (lambda (t1 t2 env)
-            (let ((c1 (as-class t1))
-                  (c2 (as-class t2)))
-              (cond
-                ((and c1 c2
-                      (rlisp-clos:subclassp c1 fund-cls)
-                      (or (eq c2 stream-cls)
-                          (rlisp-clos:subclassp c2 fund-cls)))
-                 (cons (if (rlisp-clos:subclassp c1 c2) t nil) t))
-                ((and c1 (eq t2 t) (rlisp-clos:subclassp c1 fund-cls))
-                 (cons t t))
-                (prev-sub
-                 (funcall prev-sub t1 t2 env))
-                (t nil)))))))
+            (let ((handled nil)
+                  (result nil))
+              (when *%gray-initialized*
+                (let ((c1 (as-class t1))
+                      (c2 (as-class t2))
+                      (stream-cls *%gray-stream-cls*)
+                      (fund-cls *%fundamental-stream-class*))
+                  (cond
+                    ((and c1 c2 fund-cls stream-cls
+                          (rlisp-clos:subclassp c1 fund-cls)
+                          (or (eq c2 stream-cls)
+                              (rlisp-clos:subclassp c2 fund-cls)))
+                     (setq result (cons (if (rlisp-clos:subclassp c1 c2) t nil) t)
+                           handled t))
+                    ((and c1 fund-cls (eq t2 t) (rlisp-clos:subclassp c1 fund-cls))
+                     (setq result (cons t t)
+                           handled t)))))
+              (if handled
+                  result
+                  (if prev-sub
+                      (funcall prev-sub t1 t2 env)
+                      nil)))))))
 
 ;;; ---- Internal Predicates & Stream Designator Resolution ----
 
-(defvar *%fundamental-stream-class* (find-class 'fundamental-stream))
-
 (defun %gray-stream-p (x)
-  (and (rlisp-clos::%rt-instance-p x)
+  (and *%gray-initialized*
+       (rlisp-clos::%rt-instance-p x)
        (rlisp-clos:subclassp (class-of x) *%fundamental-stream-class*)
        t))
 
@@ -215,8 +231,9 @@
 
 ;;; ---- Standard CL Stream Predicates / Properties Upgraded to GFs ----
 
-(fmakunbound 'cl:open-stream-p)
-(defgeneric cl:open-stream-p (stream))
+(defun %gray-init-gfs ()
+  (fmakunbound 'cl:open-stream-p)
+  (defgeneric cl:open-stream-p (stream))
 (defmethod cl:open-stream-p ((stream fundamental-stream))
   (if (%gray-open-p stream) t nil))
 (defmethod cl:open-stream-p ((stream t))
@@ -451,7 +468,7 @@
 (defmethod stream-file-position ((stream fundamental-stream)
                                  &optional (position-spec nil supplied-p))
   (declare (ignore position-spec supplied-p))
-  nil)
+  nil))
 
 ;;; ---- Gray Dispatch Helpers for CL Stream Functions ----
 
@@ -846,7 +863,18 @@
 
 ;;; ---- Register Updated CL Stream Entries in *%fdef-alist* ----
 
-(progn
+(defun %gray-init ()
+  (setq *%gray-initialized* t)
+  (%gray-init-classes)
+  (%gray-init-gfs))
+
+(if (cl::%ctrl-compiled-runtime-p)
+    (progn
+      (setq *%gray-initialized* nil)
+      (cl::%register-subsys 7 #'%gray-init))
+    (%gray-init))
+
+(unless (cl::%ctrl-compiled-runtime-p)
   (dolist (pair
            (list (cons 'cl:open-stream-p #'cl:open-stream-p)
                  (cons 'cl:input-stream-p #'cl:input-stream-p)

@@ -15,6 +15,179 @@ struct
   structure Strm = ClStream
   structure Pn = ClPathname
 
+  val subsysSetf : int = 0
+  val subsysPathnames : int = 1
+  val subsysClos : int = 2
+  val subsysConditions : int = 3
+  val subsysXpPprint : int = 4
+  val subsysFormat : int = 5
+  val subsysMop : int = 6
+  val subsysGray : int = 7
+  val subsysExtSeq : int = 8
+  val subsysCount : int = 9
+
+  val subsysInits : V.cl_val option array = Array.array (subsysCount, NONE)
+  (* 0 = pending, 1 = running, 2 = done *)
+  val subsysStates : int array = Array.array (subsysCount, 0)
+
+  datatype fun_guard_state = GuardUnseen | GuardSingle | GuardOverridden
+  val funGuardMap : (bool ref * fun_guard_state ref) IntMap.map ref = ref IntMap.empty
+  val setfGuardMap : (bool ref * fun_guard_state ref) IntMap.map ref = ref IntMap.empty
+
+  fun getOrCreateGuard (isSetf : bool, s : ClSym.sym) : bool ref * fun_guard_state ref =
+    let
+      val tbl = if isSetf then setfGuardMap else funGuardMap
+      val sid = ClSym.id s
+    in
+      case IntMap.find (!tbl, sid) of
+        SOME entry => entry
+      | NONE =>
+          let val entry = (ref false, ref GuardUnseen) in
+            tbl := IntMap.insert (!tbl, sid, entry);
+            entry
+          end
+    end
+
+  fun funGuardRef (s : ClSym.sym) : bool ref = #1 (getOrCreateGuard (false, s))
+  fun setfFunGuardRef (s : ClSym.sym) : bool ref = #1 (getOrCreateGuard (true, s))
+
+  fun noteFunDefun (isSetf : bool, s : ClSym.sym) : unit =
+    let val (validRef, stRef) = getOrCreateGuard (isSetf, s) in
+      case !stRef of
+        GuardUnseen => (stRef := GuardSingle; validRef := true)
+      | GuardSingle => (stRef := GuardOverridden; validRef := false)
+      | GuardOverridden => validRef := false
+    end
+
+  fun noteFunMutated (isSetf : bool, s : ClSym.sym) : unit =
+    let val (validRef, stRef) = getOrCreateGuard (isSetf, s) in
+      stRef := GuardOverridden;
+      validRef := false
+    end
+
+  fun subsysDeps (id : int) : int list =
+    case id of
+      3 => [subsysClos]
+    | 6 => [subsysClos, subsysConditions]
+    | 7 => [subsysClos, subsysConditions, subsysXpPprint, subsysMop]
+    | 8 => [subsysClos, subsysConditions, subsysMop]
+    | _ => []
+
+  fun registerSubsys (id : int, fnVal : V.cl_val) : unit =
+    if id >= 0 andalso id < subsysCount then (
+      Array.update (subsysInits, id, SOME fnVal);
+      Array.update (subsysStates, id, 0)
+    ) else ()
+
+  fun resetSubsystems () : unit =
+    let
+      fun lp i =
+        if i >= subsysCount then ()
+        else (
+          Array.update (subsysInits, i, NONE);
+          Array.update (subsysStates, i, 0);
+          lp (i + 1)
+        )
+    in
+      lp 0;
+      IntMap.app (fn (validRef, stRef) => (validRef := false; stRef := GuardUnseen)) (!funGuardMap);
+      IntMap.app (fn (validRef, stRef) => (validRef := false; stRef := GuardUnseen)) (!setfGuardMap);
+      ClSym.resetLazyFuns V.symRegistry
+    end
+
+  fun ensureSubsysBool (id : int) : bool =
+    if id < 0 orelse id >= subsysCount then false
+    else if Array.sub (subsysStates, id) <> 0 then false
+    else
+      case Array.sub (subsysInits, id) of
+        NONE => false
+      | SOME fnVal =>
+          let
+            val _ = List.app (fn dep => ignore (ensureSubsysBool dep)) (subsysDeps id)
+          in
+            if Array.sub (subsysStates, id) <> 0 then false
+            else (
+              Array.update (subsysStates, id, 1);
+              (ignore (C.callVal (fnVal, Vector.fromList [])))
+              handle ex => (Array.update (subsysStates, id, 0); raise ex);
+              Array.update (subsysStates, id, 2);
+              true
+            )
+          end
+
+  fun ensureSubsys (id : int) : unit =
+    ignore (ensureSubsysBool id)
+
+  fun ensureSubsystems (mask : int) : unit =
+    let
+      val w = Word.fromInt mask
+      fun lp i =
+        if i >= subsysCount then ()
+        else (
+          if Word.andb (w, Word.<< (0w1, Word.fromInt i)) <> 0w0 then
+            ensureSubsys i
+          else ();
+          lp (i + 1)
+        )
+    in
+      lp 0
+    end
+
+  fun ensureAllSubsystems () : unit =
+    let
+      fun lp i =
+        if i >= subsysCount then ()
+        else (ensureSubsys i; lp (i + 1))
+    in
+      lp 0
+    end
+
+  fun pkgIdMatches (pid : int, names : string list) : bool =
+    List.exists (fn nm =>
+      case ClPackage.findPackage (V.pkgRegistry, nm) of
+        SOME p => ClPackage.packageId p = pid
+      | NONE => false) names
+
+  fun ensureSubsysForSym (s : ClSym.sym) : bool =
+    case ClSym.homePkgId s of
+      NONE => false
+    | SOME pid =>
+        if pid = ClSym.clPkgId then
+          case ClSym.name s of
+            "MAKE-LOAD-FORM" => ensureSubsysBool subsysClos
+          | "MAKE-LOAD-FORM-SAVING-SLOTS" => ensureSubsysBool subsysClos
+          | "SIMPLE-CONDITION-FORMAT-CONTROL" => ensureSubsysBool subsysConditions
+          | "SIMPLE-CONDITION-FORMAT-ARGUMENTS" => ensureSubsysBool subsysConditions
+          | "TYPE-ERROR-DATUM" => ensureSubsysBool subsysConditions
+          | "TYPE-ERROR-EXPECTED-TYPE" => ensureSubsysBool subsysConditions
+          | "CELL-ERROR-NAME" => ensureSubsysBool subsysConditions
+          | "PACKAGE-ERROR-PACKAGE" => ensureSubsysBool subsysConditions
+          | "STREAM-ERROR-STREAM" => ensureSubsysBool subsysConditions
+          | "FILE-ERROR-PATHNAME" => ensureSubsysBool subsysConditions
+          | "ARITHMETIC-ERROR-OPERATION" => ensureSubsysBool subsysConditions
+          | "ARITHMETIC-ERROR-OPERANDS" => ensureSubsysBool subsysConditions
+          | "PRINT-NOT-READABLE-OBJECT" => ensureSubsysBool subsysConditions
+          | "UNBOUND-SLOT-INSTANCE" => ensureSubsysBool subsysConditions
+          | _ => false
+        else if pid <= ClSym.keywordPkgId then
+          false
+        else if Array.sub (subsysStates, subsysMop) = 0
+             andalso pkgIdMatches (pid, ["RLISP-MOP", "MOP", "CLOSER-MOP", "SB-MOP"]) then
+          ensureSubsysBool subsysMop
+        else if Array.sub (subsysStates, subsysGray) = 0
+             andalso pkgIdMatches (pid, ["RLISP-GRAY", "GRAY-STREAMS", "GRAY", "TRIVIAL-GRAY-STREAMS"]) then
+          ensureSubsysBool subsysGray
+        else if Array.sub (subsysStates, subsysExtSeq) = 0
+             andalso pkgIdMatches (pid, ["RLISP-SEQUENCE", "RLISP-SEQUENCE-IMPL", "SEQUENCE", "TRIVIAL-EXTENSIBLE-SEQUENCES", "ORG.SHIRAKUMO.TRIVIAL-EXTENSIBLE-SEQUENCES"]) then
+          ensureSubsysBool subsysExtSeq
+        else if Array.sub (subsysStates, subsysClos) = 0
+             andalso pkgIdMatches (pid, ["RLISP-CLOS"]) then
+          ensureSubsysBool subsysClos
+        else if Array.sub (subsysStates, subsysConditions) = 0
+             andalso pkgIdMatches (pid, ["RLISP-CONDITIONS"]) then
+          ensureSubsysBool subsysConditions
+        else false
+
   val gensymState : ClSym.gensym_state = ClSym.newGensymState ()
   val osEnvOverlay : (string * string option) list ref = ref []
   val runtimeMacroMap : V.cl_val IntMap.map ref = ref IntMap.empty
@@ -546,22 +719,186 @@ struct
         end
     | NONE => false
 
-  fun extractSubstrBounds (who : string, a : V.cl_array, startVal : V.cl_val, endVal : V.cl_val) : string =
-    let
-      val len = A.length a
-      val st = needInt (who, startVal)
-      val en = case endVal of V.Nil => len | _ => needInt (who, endVal)
-    in
-      if st < 0 orelse en < st orelse en > len then
-        sigProg (who ^ ": invalid :start/:end bounds")
-      else
-        let
-          val cps = List.tabulate (en - st, fn i =>
-            case A.rowMajorAref (a, st + i) of V.Char cp => cp | _ => 0)
-        in
-          String.concat (List.map Utf8.encode cps)
+  local
+    fun clCell nm =
+      let val (s, _) = ClPackage.intern (V.pkgRegistry, nm, ClPackage.clPackage V.pkgRegistry) in
+        ClSym.cellOf (V.symRegistry, s)
+      end
+    val printEscapeCell = clCell "*PRINT-ESCAPE*"
+    val printReadablyCell = clCell "*PRINT-READABLY*"
+    val printBaseCell = clCell "*PRINT-BASE*"
+    val printRadixCell = clCell "*PRINT-RADIX*"
+    val printCaseCell = clCell "*PRINT-CASE*"
+    val printLevelCell = clCell "*PRINT-LEVEL*"
+    val printLengthCell = clCell "*PRINT-LENGTH*"
+    val printArrayCell = clCell "*PRINT-ARRAY*"
+    val printGensymCell = clCell "*PRINT-GENSYM*"
+    val readBaseCell = clCell "*READ-BASE*"
+    val pkgCell = clCell "*PACKAGE*"
+    val readtableCell = clCell "*READTABLE*"
+
+    fun boolSpec (cell, def) =
+      case Sp.getSpecialVal cell of
+        SOME v => V.isTruthy v
+      | NONE => def
+
+    fun optIntSpec cell =
+      case Sp.getSpecialVal cell of
+        NONE => NONE
+      | SOME V.Nil => NONE
+      | SOME (V.Fixnum n) => SOME n
+      | SOME (V.Bignum z) => SOME (IntInf.toInt z handle Overflow => 1000000)
+      | SOME _ => NONE
+
+    fun baseSpec (cell, def) =
+      case Sp.getSpecialVal cell of
+        SOME (V.Fixnum n) => n
+      | SOME (V.Bignum z) => (IntInf.toInt z handle Overflow => def)
+      | _ => def
+  in
+    fun readPrintOpts (escapeOpt : bool option) =
+      let
+        val esc = case escapeOpt of SOME b => b | NONE => boolSpec (printEscapeCell, true)
+        val rdb = case escapeOpt of SOME false => false | _ => boolSpec (printReadablyCell, false)
+        val rtUpcaseP =
+          case Sp.getSpecialVal readtableCell of
+            SOME (V.Readtable (V.ClReadtable {caseMode, ...})) => !caseMode = 0
+          | _ => true
+        val caseNm =
+          if not rtUpcaseP then "OTHER"
+          else
+            case Sp.getSpecialVal printCaseCell of
+              SOME v => (case V.resolveSym v of SOME s => ClSym.name s | NONE => "OTHER")
+            | NONE => "UPCASE"
+        val curPkg =
+          case Sp.getSpecialVal pkgCell of
+            SOME (V.Pkg p) => SOME p
+          | _ => SOME (ClPackage.clUserPackage V.pkgRegistry)
+      in
+        {
+          escape = esc,
+          readably = rdb,
+          base = baseSpec (printBaseCell, 10),
+          radix = boolSpec (printRadixCell, false),
+          caseMode = caseNm,
+          level = optIntSpec printLevelCell,
+          length = optIntSpec printLengthCell,
+          array = boolSpec (printArrayCell, true),
+          gensym = boolSpec (printGensymCell, true),
+          defaultFloat = "SINGLE-FLOAT",
+          readBase = baseSpec (readBaseCell, 10),
+          curPkg = curPkg
+        }
+      end
+  end
+
+  fun resolveNativeOutOpt (sv : V.cl_val) : V.cl_stream option =
+    case sv of
+      V.Stream s =>
+        if Strm.openStreamP s andalso Strm.outputStreamP s then SOME s else NONE
+    | V.Nil =>
+        let val s = Strm.currentStandardOutput () in
+          if Strm.openStreamP s andalso Strm.outputStreamP s then SOME s else NONE
         end
-    end
+    | _ =>
+        (case V.resolveSym sv of
+           SOME sym =>
+             if ClSym.isT sym then
+               let val s = Strm.currentTerminalIo () in
+                 if Strm.openStreamP s andalso Strm.outputStreamP s then SOME s else NONE
+               end
+             else NONE
+         | NONE => NONE)
+
+  fun formatIntPadded (v : V.cl_val, base : int, mincol : int, padCp : int) : string option =
+    if base < 2 orelse base > 36 orelse padCp < 0 orelse padCp >= 128 then NONE
+    else
+      let
+        fun digitCh d = if d < 10 then Char.chr (48 + d) else Char.chr (55 + d)
+        val rawOpt =
+          case v of
+            V.Fixnum n =>
+              let
+                fun lpPos (q, acc) =
+                  let val d = digitCh (q mod base)
+                      val q' = q div base
+                  in
+                    if q' = 0 then String.implode (d :: acc)
+                    else lpPos (q', d :: acc)
+                  end
+                fun lpNeg (q, acc) =
+                  let val d = digitCh (~(Int.rem (q, base)))
+                      val q' = Int.quot (q, base)
+                  in
+                    if q' = 0 then String.implode (#"-" :: d :: acc)
+                    else lpNeg (q', d :: acc)
+                  end
+              in
+                if n = 0 then SOME "0"
+                else if n > 0 then SOME (lpPos (n, []))
+                else SOME (lpNeg (n, []))
+              end
+          | V.Bignum z =>
+              let
+                val zero = IntInf.fromInt 0
+                val b = IntInf.fromInt base
+                fun lp (q, acc) =
+                  let
+                    val (q', rem) = IntInf.quotRem (q, b)
+                    val d = digitCh (IntInf.toInt (IntInf.abs rem))
+                  in
+                    if q' = zero then d :: acc
+                    else lp (q', d :: acc)
+                  end
+                fun lp0 q =
+                  let
+                    val (q', rem) = IntInf.quotRem (q, b)
+                    val d = digitCh (IntInf.toInt (IntInf.abs rem))
+                  in
+                    if q' = zero then [d] else lp (q', [d])
+                  end
+              in
+                if z = zero then SOME "0"
+                else if IntInf.< (z, zero) then SOME (String.implode (#"-" :: lp0 z))
+                else SOME (String.implode (lp0 z))
+              end
+          | _ => NONE
+      in
+        case rawOpt of
+          NONE => NONE
+        | SOME s =>
+            let val slen = String.size s in
+              if mincol <= slen then SOME s
+              else
+                let
+                  val padN = mincol - slen
+                  val padCh = Char.chr padCp
+                  val pad = CharVector.tabulate (padN, fn _ => padCh)
+                in
+                  SOME (pad ^ s)
+                end
+            end
+      end
+
+  fun extractSubstrBounds (who : string, a : V.cl_array, startVal : V.cl_val, endVal : V.cl_val) : string =
+    case (startVal, endVal) of
+      (V.Fixnum 0, V.Nil) => A.stringToUtf8 a
+    | _ =>
+        let
+          val len = A.length a
+          val st = needInt (who, startVal)
+          val en = case endVal of V.Nil => len | _ => needInt (who, endVal)
+        in
+          if st < 0 orelse en < st orelse en > len then
+            sigProg (who ^ ": invalid :start/:end bounds")
+          else
+            let
+              val cps = List.tabulate (en - st, fn i =>
+                case A.rowMajorAref (a, st + i) of V.Char cp => cp | _ => 0)
+            in
+              String.concat (List.map Utf8.encode cps)
+            end
+        end
 
   fun primReadSequence (seq : V.cl_val, strm : V.cl_stream, startVal : V.cl_val, endVal : V.cl_val) : V.cl_val =
     let
@@ -910,14 +1247,15 @@ struct
       Sp.getSpecialVal cell
     end
 
-  val primMapRef : (V.cl_val list -> V.cl_val) StringMap.map ref = ref StringMap.empty
+  val primMapRef : (V.cl_val list -> V.cl_val) StringMap.map option ref = ref NONE
+  val upperPrimMapRef : (string * (V.cl_val list -> V.cl_val)) StringMap.map option ref = ref NONE
+  val callPrimRef : (string * V.cl_val list -> V.cl_val) ref =
+    ref (fn (name, _) => sigProg ("Uninitialized runtime primitive table: " ^ name))
 
   fun callPrim (name : string, args : V.cl_val list) : V.cl_val =
-    case StringMap.find (!primMapRef, name) of
-      SOME f => f args
-    | NONE => sigProg ("Unknown runtime primitive: " ^ name)
+    !callPrimRef (name, args)
 
-  val primList : (string * (V.cl_val list -> V.cl_val)) list = [
+  fun buildPrimList () : (string * (V.cl_val list -> V.cl_val)) list = [
     ("$apply", fn (f :: rest) => C.callVal (f, gatherApplyArgs ("apply", rest))
                 | _ => sigProg "$apply: requires at least 2 arguments"),
     ("$funcall", fn (f :: rest) => C.callVal (f, Vector.fromList rest)
@@ -936,6 +1274,7 @@ struct
                  (case V.resolveSym nameVal of
                     SOME s =>
                       (unregisterRuntimeMacro s;
+                       noteFunDefun (false, s);
                        ClSym.setSymbolFunction (V.symRegistry, s, fnVal);
                        nameVal)
                   | NONE =>
@@ -944,7 +1283,8 @@ struct
                            (case (V.resolveSym hdV, V.resolveSym symV) of
                               (SOME h, SOME s) =>
                                 if ClSym.homePkgId h = SOME ClSym.clPkgId andalso ClSym.name h = "SETF" then
-                                  (ClSym.setSymbolSetfFunction (V.symRegistry, s, fnVal);
+                                  (noteFunDefun (true, s);
+                                   ClSym.setSymbolSetfFunction (V.symRegistry, s, fnVal);
                                    nameVal)
                                 else
                                   sigType ("$defun: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))")
@@ -963,6 +1303,7 @@ struct
                              case V.resolveSym nameVal of
                                SOME s =>
                                  (unregisterRuntimeMacro s;
+                                  noteFunMutated (false, s);
                                   ClSym.setSymbolFunction (V.symRegistry, s, fnVal);
                                   fnVal)
                              | NONE =>
@@ -971,7 +1312,8 @@ struct
                                       (case (V.resolveSym hdV, V.resolveSym symV) of
                                          (SOME h, SOME s) =>
                                            if ClSym.homePkgId h = SOME ClSym.clPkgId andalso ClSym.name h = "SETF" then
-                                             (ClSym.setSymbolSetfFunction (V.symRegistry, s, fnVal);
+                                             (noteFunMutated (true, s);
+                                              ClSym.setSymbolSetfFunction (V.symRegistry, s, fnVal);
                                               fnVal)
                                            else
                                              sigType ("(setf fdefinition): invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))")
@@ -995,8 +1337,9 @@ struct
                                  (case (V.resolveSym hdV, V.resolveSym symV) of
                                     (SOME h, SOME s) =>
                                       if ClSym.homePkgId h = SOME ClSym.clPkgId andalso ClSym.name h = "SETF" then
-                                        (ClSym.symbolSetfFunction (V.symRegistry, s)
-                                         handle ClSym.UndefinedFunction _ => sigUndefFun nameVal)
+                                        (ignore (ensureSubsysForSym s);
+                                         (ClSym.symbolSetfFunction (V.symRegistry, s)
+                                          handle ClSym.UndefinedFunction _ => sigUndefFun nameVal))
                                       else
                                         sigType ("fdefinition: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))")
                                   | _ => sigType ("fdefinition: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))"))
@@ -1014,7 +1357,9 @@ struct
                              (case (V.resolveSym hdV, V.resolveSym symV) of
                                 (SOME h, SOME s) =>
                                   if ClSym.homePkgId h = SOME ClSym.clPkgId andalso ClSym.name h = "SETF" then
-                                    V.boolVal (ClSym.setfBoundp (V.symRegistry, s))
+                                    (if ClSym.setfBoundp (V.symRegistry, s) then V.tVal
+                                     else (ignore (ensureSubsysForSym s);
+                                           V.boolVal (ClSym.setfBoundp (V.symRegistry, s))))
                                   else
                                     sigType ("fboundp: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))")
                               | _ => sigType ("fboundp: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))"))
@@ -1023,7 +1368,8 @@ struct
     ("$fmakunbound", fn [nameVal] =>
                        (case V.resolveSym nameVal of
                           SOME s =>
-                            (ignore (ClSym.fmakunbound (V.symRegistry, s));
+                            (noteFunMutated (false, s);
+                             ignore (ClSym.fmakunbound (V.symRegistry, s));
                              unregisterRuntimeMacro s;
                              nameVal)
                         | NONE =>
@@ -1032,7 +1378,9 @@ struct
                                  (case (V.resolveSym hdV, V.resolveSym symV) of
                                     (SOME h, SOME s) =>
                                       if ClSym.homePkgId h = SOME ClSym.clPkgId andalso ClSym.name h = "SETF" then
-                                        (ignore (ClSym.fmakunboundSetf (V.symRegistry, s));
+                                        (ignore (ensureSubsysForSym s);
+                                         noteFunMutated (true, s);
+                                         ignore (ClSym.fmakunboundSetf (V.symRegistry, s));
                                          nameVal)
                                       else
                                         sigType ("fmakunbound: invalid function name", nameVal, "(OR SYMBOL (CONS (EQL SETF) (CONS SYMBOL NULL)))")
@@ -1057,6 +1405,8 @@ struct
                             val sym = ClSym.cellSym cell
                           in
                             ClSym.setMacro (sym, true);
+                            noteFunMutated (false, sym);
+                            ignore (ClSym.fmakunbound (V.symRegistry, sym));
                             registerRuntimeMacro (sym, fnVal);
                             symVal
                           end
@@ -1153,6 +1503,7 @@ struct
 
     ("$handler-bind", fn [hList, thunk] =>
                         let
+                          val () = ensureSubsys subsysConditions
                           val cluster = parseHandlerPairs (hList, [])
                           val f = C.toFun thunk
                         in
@@ -1161,6 +1512,7 @@ struct
                        | _ => sigProg "$handler-bind: expected 2 arguments"),
     ("$restart-bind", fn [rList, thunk] =>
                         let
+                          val () = ensureSubsys subsysConditions
                           val cluster = parseRestartSpecs (rList, [])
                           val f = C.toFun thunk
                         in
@@ -1169,6 +1521,7 @@ struct
                        | _ => sigProg "$restart-bind: expected 2 arguments"),
     ("$with-condition-restarts", fn [condVal, rList, thunk] =>
                                    let
+                                     val () = ensureSubsys subsysConditions
                                      val items = needList ("$with-condition-restarts", rList)
                                      val all = C.computeRestarts NONE
                                      val matched = List.filter (fn (V.ClRestart r) =>
@@ -1183,21 +1536,23 @@ struct
                                   | _ => sigProg "$with-condition-restarts: expected 3 arguments"),
     ("$compute-restarts", fn opt =>
                             let
+                              val () = ensureSubsys subsysConditions
                               val condOpt = case opt of [] => NONE | [V.Nil] => NONE | [c] => SOME c | _ => sigProg "$compute-restarts: too many arguments"
                             in
                               V.smlToList (List.map V.Restart (C.computeRestarts condOpt))
                             end),
     ("$find-restart", fn (d :: opt) =>
                         let
+                          val () = ensureSubsys subsysConditions
                           val condOpt = case opt of [] => NONE | [V.Nil] => NONE | [c] => SOME c | _ => sigProg "$find-restart: too many arguments"
                         in
                           case C.findRestart (d, condOpt) of SOME r => V.Restart r | NONE => V.Nil
                         end
                        | _ => sigProg "$find-restart: expected at least 1 argument"),
-    ("$invoke-restart", fn (d :: args) => C.invokeRestart (d, args)
+    ("$invoke-restart", fn (d :: args) => (ensureSubsys subsysConditions; C.invokeRestart (d, args))
                          | _ => sigProg "$invoke-restart: expected at least 1 argument"),
-    ("$invoke-debugger", fn [c] => C.error c | _ => sigProg "$invoke-debugger: expected 1 argument"),
-    ("$make-condition", fn (ty :: args) => (!C.makeConditionHook) (ty, args)
+    ("$invoke-debugger", fn [c] => (ensureSubsys subsysConditions; C.error c) | _ => sigProg "$invoke-debugger: expected 1 argument"),
+    ("$make-condition", fn (ty :: args) => (ensureSubsys subsysConditions; (!C.makeConditionHook) (ty, args))
                          | _ => sigProg "$make-condition: expected at least 1 argument"),
     ("$signal", fn (datum :: rest) =>
                   let
@@ -2769,6 +3124,78 @@ struct
         v
       end
       | _ => sigProg "$stream-print: expected 2 arguments"),
+    ("$stream-col", fn [sv] =>
+      (case resolveNativeOutOpt sv of
+         SOME s => V.Fixnum (Strm.streamColumn s)
+       | NONE => V.Nil)
+      | _ => sigProg "$stream-col: expected 1 argument"),
+    ("$fast-write-to-string", fn [obj, escModeV] =>
+      let
+        val escOpt =
+          case escModeV of
+            V.Nil => SOME false
+          | V.Fixnum 0 => NONE
+          | _ => SOME true
+        val {escape, readably, base, radix, caseMode, level, length, array, gensym, defaultFloat, readBase, curPkg} =
+          readPrintOpts escOpt
+      in
+        case Strm.writeObjectFast {
+               obj = obj, escape = escape, readably = readably, base = base,
+               radix = radix, caseMode = caseMode, level = level, length = length,
+               array = array, gensym = gensym, defaultFloat = defaultFloat,
+               readBase = readBase, curPkg = curPkg
+             } of
+          SOME str => V.makeString str
+        | NONE => V.Nil
+      end
+      | _ => sigProg "$fast-write-to-string: expected 2 arguments"),
+    ("$fast-write-object", fn [obj, sv, escModeV] =>
+      (case resolveNativeOutOpt sv of
+         NONE => V.Nil
+       | SOME s =>
+           let
+             val escOpt =
+               case escModeV of
+                 V.Nil => SOME false
+               | V.Fixnum 0 => NONE
+               | _ => SOME true
+             val {escape, readably, base, radix, caseMode, level, length, array, gensym, defaultFloat, readBase, curPkg} =
+               readPrintOpts escOpt
+           in
+             case Strm.writeObjectFast {
+                    obj = obj, escape = escape, readably = readably, base = base,
+                    radix = radix, caseMode = caseMode, level = level, length = length,
+                    array = array, gensym = gensym, defaultFloat = defaultFloat,
+                    readBase = readBase, curPkg = curPkg
+                  } of
+               SOME str => (Strm.writeString (str, s); V.tVal)
+             | NONE => V.Nil
+           end)
+      | _ => sigProg "$fast-write-object: expected 3 arguments"),
+    ("$fmt-write-int", fn [valV, baseV, mincolV, padV, sv] =>
+      (case (resolveNativeOutOpt sv, baseV) of
+         (SOME s, V.Fixnum b) =>
+           let
+             val mcOpt =
+               case mincolV of
+                 V.Nil => SOME 0
+               | V.Fixnum m => SOME m
+               | _ => NONE
+             val padOpt =
+               case padV of
+                 V.Nil => SOME 32
+               | V.Char cp => SOME cp
+               | _ => NONE
+           in
+             case (mcOpt, padOpt) of
+               (SOME mc, SOME padCp) =>
+                 (case formatIntPadded (valV, b, mc, padCp) of
+                    SOME text => (Strm.writeString (text, s); V.tVal)
+                  | NONE => V.Nil)
+             | _ => V.Nil
+           end
+       | _ => V.Nil)
+      | _ => sigProg "$fmt-write-int: expected 5 arguments"),
     ("logical-pathname-p", fn [V.Pathname p] => V.boolVal (Pn.isLogical p)
                             | [_] => V.Nil
                             | _ => sigProg "logical-pathname-p: expected 1 argument"),
@@ -4542,20 +4969,93 @@ struct
            V.smlToList [V.Fixnum pid])
       end
       handle OS.SysErr (msg, _) => sigProg ("%os-run-program: " ^ msg))
-      | _ => sigProg "%os-run-program: expected 9 arguments")
+      | _ => sigProg "%os-run-program: expected 9 arguments"),
+    ("%register-subsys", fn [V.Fixnum id, fnVal] => (registerSubsys (id, fnVal); V.Nil)
+                          | _ => sigProg "%register-subsys: expected fixnum id and function"),
+    ("%ensure-subsys", fn [V.Fixnum id] => (ensureSubsys id; V.Nil)
+                        | _ => sigProg "%ensure-subsys: expected fixnum id")
   ]
 
-  val primMap : (V.cl_val list -> V.cl_val) StringMap.map =
+  fun ensurePrimMaps () : (V.cl_val list -> V.cl_val) StringMap.map * (string * (V.cl_val list -> V.cl_val)) StringMap.map =
+    case (!primMapRef, !upperPrimMapRef) of
+      (SOME pm, SOME um) => (pm, um)
+    | _ =>
+        let
+          val plist = buildPrimList ()
+          val (pm, um) =
+            List.foldl (fn ((k, f), (pm, um)) =>
+              let
+                val pm' = StringMap.insert (pm, k, f)
+                val um' =
+                  if String.isPrefix "$" k then um
+                  else StringMap.insert (um, String.map Char.toUpper k, (k, f))
+              in
+                (pm', um')
+              end) (StringMap.empty, StringMap.empty) plist
+        in
+          primMapRef := SOME pm;
+          upperPrimMapRef := SOME um;
+          (pm, um)
+        end
+
+  fun callPrimImpl (name : string, args : V.cl_val list) : V.cl_val =
     let
-      val m = List.foldl (fn ((k, f), m) => StringMap.insert (m, k, f)) StringMap.empty primList
+      val (pm, _) = ensurePrimMaps ()
     in
-      primMapRef := m;
-      m
+      case StringMap.find (pm, name) of
+        SOME f => f args
+      | NONE => sigProg ("Unknown runtime primitive: " ^ name)
     end
 
+  val () = callPrimRef := callPrimImpl
+
   fun hasPrim (name : string) : bool =
-    Option.isSome (StringMap.find (primMap, name))
+    let
+      val (pm, _) = ensurePrimMaps ()
+    in
+      Option.isSome (StringMap.find (pm, name))
+    end
 
   fun primNames () : string list =
-    List.map #1 (StringMap.toList primMap)
+    let
+      val (pm, _) = ensurePrimMaps ()
+    in
+      List.map #1 (StringMap.toList pm)
+    end
+
+  fun lazyFunCheck (s : ClSym.sym) : bool =
+    if ensureSubsysForSym s then
+      ClSym.fboundp (V.symRegistry, s)
+    else if ClSym.homePkgId s = SOME ClSym.clPkgId then
+      let
+        val (_, um) = ensurePrimMaps ()
+      in
+        Option.isSome (StringMap.find (um, ClSym.name s))
+      end
+    else false
+
+  fun lazyFunLookup (s : ClSym.sym) : V.cl_val option =
+    let
+      val didInit = ensureSubsysForSym s
+    in
+      if didInit andalso ClSym.fboundp (V.symRegistry, s) then
+        SOME (ClSym.symbolFunction (V.symRegistry, s))
+      else if ClSym.homePkgId s = SOME ClSym.clPkgId then
+        let
+          val (_, um) = ensurePrimMaps ()
+        in
+          case StringMap.find (um, ClSym.name s) of
+            SOME (_, f) =>
+              SOME (V.Fun (V.FunN (fn args => f (Vector.foldr op:: [] args))))
+          | NONE => NONE
+        end
+      else NONE
+    end
+
+  val () =
+    ClSym.setLazyFunHooks (V.symRegistry, {
+      check = lazyFunCheck,
+      lookup = lazyFunLookup,
+      beforeUnbind = fn s => ignore (ensureSubsysForSym s)
+    })
 end

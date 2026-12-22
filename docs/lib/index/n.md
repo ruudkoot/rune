@@ -739,6 +739,8 @@
 - `note` (type): [BINFMT_ELF](../binfmt/sig/BINFMT_ELF.md#type-note) (`binfmt`), [ODF_ODT](../odf/sig/ODF_ODT.md#type-note) (`odf`), [OOXML_DOCX](../ooxml/sig/OOXML_DOCX.md#type-note) (`ooxml`)
 - `note` (val): [MIDI_BUILD](../midi/sig/MIDI_BUILD.md#val-note) (`midi`)
 - `note_event` (type): [MIDI_EDIT](../midi/sig/MIDI_EDIT.md#type-note_event) (`midi`)
+- `noteFunDefun` (val): [CL_PRIMS](../language/lisp/sig/CL_PRIMS.md#val-notefundefun) (`language/lisp`)
+- `noteFunMutated` (val): [CL_PRIMS](../language/lisp/sig/CL_PRIMS.md#val-notefunmutated) (`language/lisp`)
 - `noteHolding` (val): [TERMINAL_SESSION](../terminal/sig/TERMINAL_SESSION.md#val-noteholding) (`terminal`)
 - `notempty` (val): [POSIX_ERROR](../basis/sig/POSIX_ERROR.md#val-notempty) (`basis`)
 - `noteName` (val): [MIDI_MSG](../midi/sig/MIDI_MSG.md#val-notename) (`midi`)

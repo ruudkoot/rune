@@ -541,6 +541,7 @@
 - `issquare` (val): [PARI](../compat/pari/sig/PARI-p2.md#val-issquare) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1.md#val-issquare) (`compat/pari`)
 - `isSquareFree` (val): [ARITH_FN](../math/nt/sig/ARITH_FN.md#val-issquarefree) (`math/nt`)
 - `issquarefree` (val): [PARI](../compat/pari/sig/PARI-p2.md#val-issquarefree) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1.md#val-issquarefree) (`compat/pari`)
+- `isStandard` (val): [CL_READTABLE](../language/lisp/sig/CL_READTABLE.md#val-isstandard) (`language/lisp`)
 - `isStart` (val): [IDENTIFIER](../unicode/sig/IDENTIFIER.md#val-isstart) (`unicode`)
 - `isStatic` (val): [PL_DB](../language/prolog/sig/PL_DB.md#val-isstatic) (`language/prolog`)
 - `isStrictlyOctilinear` (val): [GRAPH_ORTHO](../graphviz/sig/GRAPH_ORTHO.md#val-isstrictlyoctilinear) (`graphviz`)

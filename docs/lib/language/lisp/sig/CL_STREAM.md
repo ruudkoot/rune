@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 65 of 65 entries documented |
+| Documentation | 69 of 69 entries documented |
 | Tests | not listed |
 | Source | [lib/language/lisp/runtime/cl\_stream\_sig.sml](../../../../../lib/language/lisp/runtime/cl_stream_sig.sml) |
 
@@ -33,7 +33,8 @@ operations (docs/plans/language/lisp.md, M7, M22).
 [Composite stream accessors](#composite-stream-accessors) &middot;
 [Predicates and stream properties](#predicates-and-stream-properties) &middot;
 [Character and binary I/O](#character-and-binary-io) &middot;
-[Simple runtime diagnostic value formatter](#simple-runtime-diagnostic-value-formatter)
+[Simple runtime diagnostic value formatter](#simple-runtime-diagnostic-value-formatter) &middot;
+[Fast M6 reader/printer interfaces](#fast-m6-readerprinter-interfaces)
 
 ## Interface
 
@@ -118,6 +119,44 @@ sig
   val <a href="#val-grayreadopshook">grayReadOpsHook</a> : gray_read_ops_hook ref
   type <a href="#type-readtable_whitespace_hook">readtable_whitespace_hook</a> = int -&gt; bool
   val <a href="#val-readtablewhitespacehook">readtableWhitespaceHook</a> : readtable_whitespace_hook ref
+  datatype <a href="#type-raw_char_source">raw_char_source</a> =
+    <a href="#con-rawbytes">RawBytes</a> of {
+      <a href="#fld-rawbytes.buf">buf</a> : Word8Vector.vector ref,
+      <a href="#fld-rawbytes.pos">pos</a> : int ref,
+      <a href="#fld-rawbytes.unread">unread</a> : int list ref,
+      <a href="#fld-rawbytes.latin1">latin1</a> : bool,
+      <a href="#fld-rawbytes.refill">refill</a> : unit -&gt; bool,
+      <a href="#fld-rawbytes.readslow">readSlow</a> : unit -&gt; int option,
+      <a href="#fld-rawbytes.unreadslow">unreadSlow</a> : int -&gt; unit
+    }
+  | <a href="#con-rawcodearray">RawCodeArray</a> of {
+      <a href="#fld-rawcodearray.codes">codes</a> : int array,
+      <a href="#fld-rawcodearray.cursor">cursor</a> : int ref,
+      <a href="#fld-rawcodearray.endidx">endIdx</a> : int,
+      <a href="#fld-rawcodearray.unread">unread</a> : int list ref
+    }
+  | <a href="#con-rawcallbacks">RawCallbacks</a> of {
+      <a href="#fld-rawcallbacks.readchar">readChar</a> : unit -&gt; int option,
+      <a href="#fld-rawcallbacks.unreadchar">unreadChar</a> : int -&gt; unit,
+      <a href="#fld-rawcallbacks.peekchar">peekChar</a> : unit -&gt; int option
+    }
+  val <a href="#val-openrawcharsource">openRawCharSource</a> : ClVal.cl_stream -&gt; raw_char_source
+  val <a href="#val-streamcolumn">streamColumn</a> : ClVal.cl_stream -&gt; int
+  val <a href="#val-writeobjectfast">writeObjectFast</a> : {
+    <a href="#fld-writeobjectfast.obj">obj</a> : ClVal.cl_val,
+    <a href="#fld-writeobjectfast.escape">escape</a> : bool,
+    <a href="#fld-writeobjectfast.readably">readably</a> : bool,
+    <a href="#fld-writeobjectfast.base">base</a> : int,
+    <a href="#fld-writeobjectfast.radix">radix</a> : bool,
+    <a href="#fld-writeobjectfast.casemode">caseMode</a> : string,
+    <a href="#fld-writeobjectfast.level">level</a> : int option,
+    <a href="#fld-writeobjectfast.length">length</a> : int option,
+    <a href="#fld-writeobjectfast.array">array</a> : bool,
+    <a href="#fld-writeobjectfast.gensym">gensym</a> : bool,
+    <a href="#fld-writeobjectfast.defaultfloat">defaultFloat</a> : string,
+    <a href="#fld-writeobjectfast.readbase">readBase</a> : int,
+    <a href="#fld-writeobjectfast.curpkg">curPkg</a> : ClPackage.package option
+  } -&gt; string option
 end
 </pre>
 
@@ -688,6 +727,112 @@ val readtableWhitespaceHook : readtable_whitespace_hook ref
 ```
 
 Hook allowing `ClEvalBridge` to query whitespace syntax in `*READTABLE*` for `PEEK-CHAR`.
+
+## Fast M6 reader/printer interfaces
+
+### <a name="type-raw_char_source"></a>`raw_char_source`
+
+```sml
+datatype raw_char_source =
+  RawBytes of {
+    buf : Word8Vector.vector ref,
+    pos : int ref,
+    unread : int list ref,
+    latin1 : bool,
+    refill : unit -> bool,
+    readSlow : unit -> int option,
+    unreadSlow : int -> unit
+  }
+| RawCodeArray of {
+    codes : int array,
+    cursor : int ref,
+    endIdx : int,
+    unread : int list ref
+  }
+| RawCallbacks of {
+    readChar : unit -> int option,
+    unreadChar : int -> unit,
+    peekChar : unit -> int option
+  }
+```
+
+Raw character input carrier exposing internal stream buffers for fast scanning.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-rawbytes"></a>`RawBytes` | `{ buf : Word8Vector.vector ref, pos : int ref, unread : int list ref, latin1 : bool, refill : unit -> bool, readSlow : unit -> int option, unreadSlow : int -> unit }` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rawbytes.buf"></a>`buf` | `Word8Vector.vector ref` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rawbytes.pos"></a>`pos` | `int ref` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rawbytes.unread"></a>`unread` | `int list ref` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rawbytes.latin1"></a>`latin1` | `bool` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rawbytes.refill"></a>`refill` | `unit -> bool` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rawbytes.readslow"></a>`readSlow` | `unit -> int option` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rawbytes.unreadslow"></a>`unreadSlow` | `int -> unit` |  |
+| <a name="con-rawcodearray"></a>`RawCodeArray` | `{ codes : int array, cursor : int ref, endIdx : int, unread : int list ref }` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rawcodearray.codes"></a>`codes` | `int array` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rawcodearray.cursor"></a>`cursor` | `int ref` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rawcodearray.endidx"></a>`endIdx` | `int` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rawcodearray.unread"></a>`unread` | `int list ref` |  |
+| <a name="con-rawcallbacks"></a>`RawCallbacks` | `{ readChar : unit -> int option, unreadChar : int -> unit, peekChar : unit -> int option }` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rawcallbacks.readchar"></a>`readChar` | `unit -> int option` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rawcallbacks.unreadchar"></a>`unreadChar` | `int -> unit` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-rawcallbacks.peekchar"></a>`peekChar` | `unit -> int option` |  |
+
+### <a name="val-openrawcharsource"></a>`openRawCharSource`
+
+```sml
+val openRawCharSource : ClVal.cl_stream -> raw_char_source
+```
+
+`openRawCharSource strm` validates open input stream `strm` and returns a
+direct buffer-backed [`raw_char_source`](#type-raw_char_source) for fast character scanning.
+
+### <a name="val-streamcolumn"></a>`streamColumn`
+
+```sml
+val streamColumn : ClVal.cl_stream -> int
+```
+
+`streamColumn strm` returns the tracked 0-based output column of `strm`.
+
+### <a name="val-writeobjectfast"></a>`writeObjectFast`
+
+```sml
+val writeObjectFast : {
+  obj : ClVal.cl_val,
+  escape : bool,
+  readably : bool,
+  base : int,
+  radix : bool,
+  caseMode : string,
+  level : int option,
+  length : int option,
+  array : bool,
+  gensym : bool,
+  defaultFloat : string,
+  readBase : int,
+  curPkg : ClPackage.package option
+} -> string option
+```
+
+`writeObjectFast opts` serializes `obj` directly without pretty-printing or
+circularity tracking, returning `NONE` when Lisp fallback is required.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-writeobjectfast.obj"></a>`obj` | `ClVal.cl_val` |  |
+| <a name="fld-writeobjectfast.escape"></a>`escape` | `bool` |  |
+| <a name="fld-writeobjectfast.readably"></a>`readably` | `bool` |  |
+| <a name="fld-writeobjectfast.base"></a>`base` | `int` |  |
+| <a name="fld-writeobjectfast.radix"></a>`radix` | `bool` |  |
+| <a name="fld-writeobjectfast.casemode"></a>`caseMode` | `string` |  |
+| <a name="fld-writeobjectfast.level"></a>`level` | `int option` |  |
+| <a name="fld-writeobjectfast.length"></a>`length` | `int option` |  |
+| <a name="fld-writeobjectfast.array"></a>`array` | `bool` |  |
+| <a name="fld-writeobjectfast.gensym"></a>`gensym` | `bool` |  |
+| <a name="fld-writeobjectfast.defaultfloat"></a>`defaultFloat` | `string` |  |
+| <a name="fld-writeobjectfast.readbase"></a>`readBase` | `int` |  |
+| <a name="fld-writeobjectfast.curpkg"></a>`curPkg` | `ClPackage.package option` |  |
 
 ---
 

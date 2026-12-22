@@ -343,6 +343,8 @@ library language/prolog lib/language/prolog
     unit language/prolog:wam/wam_interp.sml lib/language/prolog/wam/wam_interp.sml ascii demand
   end
   use lib/language/prolog/compile/compile.build
+    unit language/prolog:compile/wam_opt_sig.sml lib/language/prolog/compile/wam_opt_sig.sml ascii demand
+    unit language/prolog:compile/wam_opt.sml lib/language/prolog/compile/wam_opt.sml ascii demand
     unit language/prolog:compile/compile_sig.sml lib/language/prolog/compile/compile_sig.sml ascii demand
     unit language/prolog:compile/compile.sml lib/language/prolog/compile/compile.sml ascii demand
   end
@@ -553,7 +555,7 @@ provenance
   input lib/language/prolog/modules/modules.build fd0b04e9cc4c08b5092934a98b8e5d9afffdc2afc79f41fdbb1bf01c06afd4b2
   input lib/language/prolog/expand/expand.build 7be97f28fba53636235ea9f450885e04afb2230bd23aceacb9ef34c7488a2862
   input lib/language/prolog/wam/wam.build cd98b01d6b89d2c65ebf14e2fb8cdcaa534c48be237b5ab26cf09c1a84030f77
-  input lib/language/prolog/compile/compile.build e838b9b698fe861c4dabd83649f71ca3c8dc78eba5a6f99d9726fa6f8b85bbdb
+  input lib/language/prolog/compile/compile.build e7c70c0ec10cc09701db9b347594c2cf93caac6369909a27e705cd189bc270db
   input lib/language/prolog/runtime/runtime.build 8a580835fcab1d5103d88efd361ea4d999e429a3410e2a7b5d83a047594c7b57
   input lib/io/library.build b8cb8f28168d68142cbc2a14feef88f7e1ff160eb369e6f105f488fc2a6d3cef
   input lib/terminal/library.build ba32a83c33f71ae073bb23fdd1ec72af59a0a8e615c7585b184f2e49ae305a90

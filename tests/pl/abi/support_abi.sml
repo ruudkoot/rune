@@ -159,6 +159,11 @@ struct
       fun go t =
         case PT.deref t of
           PT.Atom aid => PT.atomName (atoms, aid)
+        | PT.Fix n =>
+            let val z = IntInf.fromInt n in
+              if IntInf.< (z, IntInf.fromInt 0) then "-" ^ IntInf.toString (IntInf.~ z)
+              else IntInf.toString z
+            end
         | PT.Int z =>
             if IntInf.< (z, IntInf.fromInt 0) then "-" ^ IntInf.toString (IntInf.~ z)
             else IntInf.toString z
@@ -863,19 +868,19 @@ struct
     "  val bigDen : IntInf.int = valOf (IntInf.fromString \"98765432109876543210987654321\")\n",
     "  fun make_atom () = T.Atom 7\n",
     "  fun make_blob () = T.Blob (3, 99)\n",
-    "  fun make_dict () = T.Dict (T.Atom 5, ref (Vector.fromList [(2, T.Int (IntInf.fromInt 20)), (4, T.Atom 6)]))\n",
+    "  fun make_dict () = T.Dict (T.Atom 5, ref (Vector.fromList [(2, T.Fix 20), (4, T.Atom 6)]))\n",
     "  fun make_float () = T.Float 3.5\n",
-    "  fun make_int_small () = T.Int (IntInf.fromInt ~42)\n",
+    "  fun make_int_small () = T.Fix ~42\n",
     "  fun make_int_big () = T.Int bigNum\n",
     "  fun make_list () = T.List (T.Atom 7, T.Atom 0)\n",
     "  fun make_rat () = T.Rat (bigNum, bigDen)\n",
     "  fun make_str0 () = T.Str (0, Vector.fromList [])\n",
-    "  fun make_str4 () = T.Str (4, Vector.fromList [T.Int (IntInf.fromInt 1), T.Int (IntInf.fromInt 2), T.Int (IntInf.fromInt 3), T.Int (IntInf.fromInt 4)])\n",
+    "  fun make_str4 () = T.Str (4, Vector.fromList [T.Fix 1, T.Fix 2, T.Fix 3, T.Fix 4])\n",
     "  fun make_str1 () = T.Str1 (1, T.Atom 7)\n",
-    "  fun make_str2 () = T.Str2 (2, T.Atom 7, T.Int (IntInf.fromInt 8))\n",
-    "  fun make_str3 () = T.Str3 (3, T.Atom 7, T.Int (IntInf.fromInt 8), T.String \"ok\")\n",
+    "  fun make_str2 () = T.Str2 (2, T.Atom 7, T.Fix 8)\n",
+    "  fun make_str3 () = T.Str3 (3, T.Atom 7, T.Fix 8, T.String \"ok\")\n",
     "  fun make_string () = T.String \"hello-abi\"\n",
-    "  fun make_var_attr () = T.Var (ref (T.Unbound (55, 0, T.AttrEntry (9, T.Int (IntInf.fromInt 77), T.AttrNil))))\n",
+    "  fun make_var_attr () = T.Var (ref (T.Unbound (55, 0, T.AttrEntry (9, T.Fix 77, T.AttrNil))))\n",
     "  fun make_var_bound () = T.Var (ref (T.Bound (T.Atom 7)))\n",
     "  fun check_atom t = case t of T.Atom 7 => true | _ => false\n",
     "  fun check_blob t = case t of T.Blob (3, 99) => true | _ => false\n",
@@ -885,12 +890,12 @@ struct
     "        let val v = !vr in\n",
     "        Vector.length v = 2 andalso\n",
     "        (case (Vector.sub (v, 0), Vector.sub (v, 1)) of\n",
-    "           ((2, T.Int z), (4, T.Atom 6)) => z = IntInf.fromInt 20\n",
+    "           ((2, T.Fix 20), (4, T.Atom 6)) => true\n",
     "         | _ => false)\n",
     "        end\n",
     "    | _ => false\n",
     "  fun check_float t = case t of T.Float r => Real.== (r, 3.5) | _ => false\n",
-    "  fun check_int_small t = case t of T.Int z => z = IntInf.fromInt ~42 | _ => false\n",
+    "  fun check_int_small t = case t of T.Fix ~42 => true | _ => false\n",
     "  fun check_int_big t = case t of T.Int z => z = bigNum | _ => false\n",
     "  fun check_list t = case t of T.List (T.Atom 7, T.Atom 0) => true | _ => false\n",
     "  fun check_rat t = case t of T.Rat (p, q) => p = bigNum andalso q = bigDen | _ => false\n",
@@ -900,18 +905,18 @@ struct
     "      T.Str (4, v) =>\n",
     "        Vector.length v = 4 andalso\n",
     "        (case (Vector.sub (v, 0), Vector.sub (v, 3)) of\n",
-    "           (T.Int a, T.Int d) => a = IntInf.fromInt 1 andalso d = IntInf.fromInt 4\n",
+    "           (T.Fix 1, T.Fix 4) => true\n",
     "         | _ => false)\n",
     "    | _ => false\n",
     "  fun check_str1 t = case t of T.Str1 (1, T.Atom 7) => true | _ => false\n",
-    "  fun check_str2 t = case t of T.Str2 (2, T.Atom 7, T.Int z) => z = IntInf.fromInt 8 | _ => false\n",
-    "  fun check_str3 t = case t of T.Str3 (3, T.Atom 7, T.Int z, T.String \"ok\") => z = IntInf.fromInt 8 | _ => false\n",
+    "  fun check_str2 t = case t of T.Str2 (2, T.Atom 7, T.Fix 8) => true | _ => false\n",
+    "  fun check_str3 t = case t of T.Str3 (3, T.Atom 7, T.Fix 8, T.String \"ok\") => true | _ => false\n",
     "  fun check_string t = case t of T.String \"hello-abi\" => true | _ => false\n",
     "  fun check_var_attr t =\n",
     "    case t of\n",
     "      T.Var r =>\n",
     "        (case !r of\n",
-    "           T.Unbound (_, _, T.AttrEntry (9, T.Int z, T.AttrNil)) => z = IntInf.fromInt 77\n",
+    "           T.Unbound (_, _, T.AttrEntry (9, T.Fix 77, T.AttrNil)) => true\n",
     "         | _ => false)\n",
     "    | _ => false\n",
     "  fun check_var_bound t =\n",

@@ -260,6 +260,22 @@ sig
      declaration table of `e` for canonical function key `fnKey`. *)
   val setGlobalInlineKey : env * string * inline_status -> unit
 
+  (* `setInlineStatus (e, fnName, isInline)` sets the global inline status of
+     `fnName` in `e` to `InlineYes` when `isInline` is `true`, or `InlineNo`
+     when `isInline` is `false`. *)
+  val setInlineStatus : env * ClCore.fun_name * bool -> unit
+
+  (* `installLazyMacro (e, sym, thunk)` registers a lazy macro expander `thunk`
+     for `sym` in `e`.
+
+     Marks `sym` as a macro; `thunk ()` is forced at most once on first lookup
+     and its resulting `ClInterp.value` is cached. *)
+  val installLazyMacro : env * ClSym.sym * (unit -> ClInterp.value) -> unit
+
+  (* `setBeforeVmHook (e, hook)` installs `hook` on `e` to run before entering
+     the compile-time `ClInterp` VM for arbitrary user evaluation. *)
+  val setBeforeVmHook : env * (unit -> unit) -> unit
+
   (* `setExternalEvalHooks hooksOpt` installs runtime eval, apply, and symbol
      lookup callbacks for compile-time evaluation in a booted Lisp runtime. *)
   val setExternalEvalHooks : {

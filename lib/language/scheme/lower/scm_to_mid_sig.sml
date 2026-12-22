@@ -88,6 +88,10 @@ sig
   (* Default lowering options (`EntryRun`, `initRuntime = true`, `ScmOpt.defaultOptions`). *)
   val defaultOptions : options
 
+  (* Feature toggle enabling `Mid.JoinRec` loop lowering with unboxed `Ty.int`/`Ty.real`
+     accumulators (default `true`; overridden by `RSCHEME_NO_JOINREC=1`). *)
+  val joinRecLoops : bool ref
+
   (* Result of lowering a `ScmCore.program` directly to `Mid.program`. *)
   type lowered = {
     mid : Mid.program,
