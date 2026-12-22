@@ -363,7 +363,7 @@ struct
     let
       val dir = run ^ "/identity"
       val tree = dir ^ "/tree"
-      val () = (rmTree dir; List.app (fn d => mkdirs (tree ^ "/" ^ d)) ["lib/unicode", "lib/compiler", "runtime", "toy"])
+      val () = (rmTree dir; List.app (fn d => mkdirs (tree ^ "/" ^ d)) ["lib/unicode", "lib/compiler", "lib/native", "runtime", "toy"])
       fun need (true, _) = () | need (false, message) = raise Fail ("identity: " ^ message)
       (* what the test is about: said, and the test goes on *)
       val failed = ref 0
@@ -373,12 +373,13 @@ struct
          edits, lib/compiler/config.sml, which gen-version.sh writes, and
          lib/compiler/library.build, whose header names the toy a friend too,
          since a second compiler's build reaches into the compiler's library
-         as rune.build does (docs/build.md, Reaching in); the rest is the
-         checkout's, its scripts among them *)
+         as rune.build does (docs/build.md, Reaching in), and lib/native's
+         for the same reason; the rest is the checkout's, its scripts among
+         them *)
       val () = List.app link ["scripts", "src", "lib/basis", "lib/collections", "lib/json", "lib/digest", "lib/binary"]
       val () = List.app (fn (d, own) => List.app (fn f => if List.exists (fn o' => o' = f) own then () else link (d ^ "/" ^ f))
                                                  (entries (fromRoot d)))
-                 [("lib/unicode", ["utf8.sml"]), ("lib/compiler", ["config.sml", "library.build"])]
+                 [("lib/unicode", ["utf8.sml"]), ("lib/compiler", ["config.sml", "library.build"]), ("lib/native", ["library.build"])]
       val utf8 = read (fromRoot "lib/unicode/utf8.sml")
       val () = write (tree ^ "/lib/unicode/utf8.sml", utf8)
       val compilerBuild = read (fromRoot "lib/compiler/library.build")
@@ -387,6 +388,13 @@ struct
       val () = write (tree ^ "/lib/compiler/library.build",
                       Substring.string before' ^ "\nfriends\n  ../../toy.build\n"
                       ^ Substring.string (Substring.triml (size "\nfriends\n") after'))
+      val nativeBuild = read (fromRoot "lib/native/library.build")
+      val friend = "friends ../../rune.build end"
+      val (before', after') = Substring.position friend (Substring.full nativeBuild)
+      val () = need (Substring.size after' > 0, "lib/native/library.build names its friends otherwise than " ^ friend)
+      val () = write (tree ^ "/lib/native/library.build",
+                      Substring.string before' ^ "friends ../../rune.build ../../toy.build end"
+                      ^ Substring.string (Substring.triml (size friend) after'))
       val written = String.fields (fn c => c = #"\n") (read (fromRoot "rune.build"))
       val through =
         if List.exists (String.isPrefix "libraries ") written then written
