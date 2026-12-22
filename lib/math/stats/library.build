@@ -1,0 +1,11 @@
+(* Continuous probability distributions and R-compatible statistical computing
+   (docs/plans/lib/plot.md, M2-M3). *)
+requires collections math/float end
+exports (structure Dist, signature DIST,
+         structure Stats, signature STATS)
+annotate "demand" in
+  dist_sig.sml
+  dist.sml
+  stats_sig.sml
+  stats.sml
+end

@@ -1,6 +1,6 @@
 # Index: J
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) **j** [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-am](aa-am.md) [an-az](an-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) **j** [k](k.md) [l](l.md) [ma-md](ma-md.md) [me-mz](me-mz.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-ss](sf-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `j2000Jd` (val): [ASTRO_CONST](../astro/sig/ASTRO_CONST.md#val-j2000jd) (`astro`)
 - `j2000TDB` (val): [ASTRO_TIME](../astro/sig/ASTRO_TIME.md#val-j2000tdb) (`astro`)
@@ -8,8 +8,9 @@
 - `Jaccard` (con): [GRAPH_COMMUNITY](../graph/sig/GRAPH_COMMUNITY.md#con-jaccard) (`graph`)
 - `jaccard` (val): [BIO_INTERVAL](../bio/sig/BIO_INTERVAL.md#val-jaccard) (`bio`)
 - `jaccard_stats` (type): [BIO_INTERVAL](../bio/sig/BIO_INTERVAL.md#type-jaccard_stats) (`bio`)
-- `jacobiP` (val): [REAL_INF](../realinf/sig/REAL_INF.md#val-jacobip) (`realinf`), [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-jacobip) (`realinf`)
-- `jacobiTheta` (val): [COMPLEX_INF](../realinf/sig/COMPLEX_INF.md#val-jacobitheta) (`realinf`), [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-jacobitheta) (`realinf`)
+- `jacobi` (val): [QUAD_FORM](../math/linalg/sig/QUAD_FORM.md#val-jacobi) (`math/linalg`)
+- `jacobiP` (val): [REAL_INF](../math/realinf/sig/REAL_INF.md#val-jacobip) (`math/realinf`), [SPECIAL_BALL](../math/realinf/sig/SPECIAL_BALL.md#val-jacobip) (`math/realinf`)
+- `jacobiTheta` (val): [COMPLEX_INF](../math/realinf/sig/COMPLEX_INF.md#val-jacobitheta) (`math/realinf`), [SPECIAL_BALL](../math/realinf/sig/SPECIAL_BALL.md#val-jacobitheta) (`math/realinf`)
 - `JamesClarkXmlTest` (con): [XML](../xml/sig/XML.md#con-jamesclarkxmltest) (`xml`)
 - `Jan` (con): [DATE](../basis/sig/DATE.md#con-jan) (`basis`)
 - `Japanese` (con): [CALENDAR_SYSTEM](../calendar/sig/CALENDAR_SYSTEM.md#con-japanese) (`calendar`)

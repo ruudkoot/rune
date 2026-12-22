@@ -22,8 +22,8 @@ structure TensorBridge :> TENSOR_BRIDGE
 | [`TensorBridge`](../str/TensorBridge.md) | Lossless cross-library tensor bridges between `lib/tensor` and `Image.t`, `Audio.t`, zero-copy `RelCol.col_data`, and certified `RealBall.t` / `ComplexBall.t` matrices (`BallLinAlg`). | [lib/tensor/io/tensor\_bridge.sml](../../../../lib/tensor/io/tensor_bridge.sml) |
 
 Lossless cross-library tensor bridges between `lib/tensor` and [`Image.t`](../../image/sig/IMAGE.md#type-t),
-[`Audio.t`](../../audio/sig/AUDIO.md#type-t), zero-copy [`RelCol.col_data`](../../relation/sig/REL_COL.md#type-col_data), and certified [`RealBall.t`](../../realinf/sig/REAL_BALL.md#type-t) /
-[`ComplexBall.t`](../../realinf/sig/COMPLEX_BALL.md#type-t) matrices ([`BallLinAlg`](../../realinf/str/BallLinAlg.md)).
+[`Audio.t`](../../audio/sig/AUDIO.md#type-t), zero-copy [`RelCol.col_data`](../../relation/sig/REL_COL.md#type-col_data), and certified [`RealBall.t`](../../math/realinf/sig/REAL_BALL.md#type-t) /
+[`ComplexBall.t`](../../math/realinf/sig/COMPLEX_BALL.md#type-t) matrices ([`BallLinAlg`](../../math/realinf/str/BallLinAlg.md)).
 
 External equivalents: PIL/Pillow numpy.asarray(img), torchaudio / scipy.io.wavfile,
 Pandas/Polars `to_numpy`, Arb/Flint matrix wrappers.
@@ -202,7 +202,7 @@ val toRelColF64 : real RelCol.col * Tensor.f64 -> RelCol.col_data
 val realBallDtype : int -> RealBall.t TensorDtype.dtype
 ```
 
-`realBallDtype prec` constructs a [`RealBall.t`](../../realinf/sig/REAL_BALL.md#type-t) field witness operating at `prec` bits.
+`realBallDtype prec` constructs a [`RealBall.t`](../../math/realinf/sig/REAL_BALL.md#type-t) field witness operating at `prec` bits.
 
 **Raises** [`TensorError`](../../tensor/str/TensorError.md) with `InvalidShape` if `prec <= 0`.
 
@@ -212,7 +212,7 @@ val realBallDtype : int -> RealBall.t TensorDtype.dtype
 val complexBallDtype : int -> ComplexBall.t TensorDtype.dtype
 ```
 
-`complexBallDtype prec` constructs a [`ComplexBall.t`](../../realinf/sig/COMPLEX_BALL.md#type-t) field witness operating at `prec` bits.
+`complexBallDtype prec` constructs a [`ComplexBall.t`](../../math/realinf/sig/COMPLEX_BALL.md#type-t) field witness operating at `prec` bits.
 
 **Raises** [`TensorError`](../../tensor/str/TensorError.md) with `InvalidShape` if `prec <= 0`.
 
@@ -222,7 +222,7 @@ val complexBallDtype : int -> ComplexBall.t TensorDtype.dtype
 val toBallMat : RealBall.t Tensor.t -> BallLinAlg.real_mat
 ```
 
-`toBallMat t` converts a non-empty 2-D [`RealBall.t`](../../realinf/sig/REAL_BALL.md#type-t) tensor to [`BallLinAlg.real_mat`](../../realinf/sig/BALL_LINALG.md#type-real_mat).
+`toBallMat t` converts a non-empty 2-D [`RealBall.t`](../../math/realinf/sig/REAL_BALL.md#type-t) tensor to [`BallLinAlg.real_mat`](../../math/realinf/sig/BALL_LINALG.md#type-real_mat).
 
 **Raises** [`TensorError`](../../tensor/str/TensorError.md) with `ShapeMismatch` or `LimitExceeded`.
 
@@ -232,7 +232,7 @@ val toBallMat : RealBall.t Tensor.t -> BallLinAlg.real_mat
 val fromBallMat : int -> BallLinAlg.real_mat -> RealBall.t Tensor.t
 ```
 
-`fromBallMat prec m` converts [`BallLinAlg.real_mat`](../../realinf/sig/BALL_LINALG.md#type-real_mat) `m` into a 2-D tensor at precision `prec`.
+`fromBallMat prec m` converts [`BallLinAlg.real_mat`](../../math/realinf/sig/BALL_LINALG.md#type-real_mat) `m` into a 2-D tensor at precision `prec`.
 
 ### <a name="val-tocomplexballmat"></a>`toComplexBallMat`
 
@@ -240,7 +240,7 @@ val fromBallMat : int -> BallLinAlg.real_mat -> RealBall.t Tensor.t
 val toComplexBallMat : ComplexBall.t Tensor.t -> BallLinAlg.complex_mat
 ```
 
-`toComplexBallMat t` converts a non-empty 2-D [`ComplexBall.t`](../../realinf/sig/COMPLEX_BALL.md#type-t) tensor to [`BallLinAlg.complex_mat`](../../realinf/sig/BALL_LINALG.md#type-complex_mat).
+`toComplexBallMat t` converts a non-empty 2-D [`ComplexBall.t`](../../math/realinf/sig/COMPLEX_BALL.md#type-t) tensor to [`BallLinAlg.complex_mat`](../../math/realinf/sig/BALL_LINALG.md#type-complex_mat).
 
 **Raises** [`TensorError`](../../tensor/str/TensorError.md) with `ShapeMismatch` or `LimitExceeded`.
 
@@ -250,7 +250,7 @@ val toComplexBallMat : ComplexBall.t Tensor.t -> BallLinAlg.complex_mat
 val fromComplexBallMat : int -> BallLinAlg.complex_mat -> ComplexBall.t Tensor.t
 ```
 
-`fromComplexBallMat prec m` converts [`BallLinAlg.complex_mat`](../../realinf/sig/BALL_LINALG.md#type-complex_mat) `m` into a 2-D tensor at precision `prec`.
+`fromComplexBallMat prec m` converts [`BallLinAlg.complex_mat`](../../math/realinf/sig/BALL_LINALG.md#type-complex_mat) `m` into a 2-D tensor at precision `prec`.
 
 ---
 

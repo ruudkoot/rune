@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for GraphForce stress, MDS, and spectral engines: Kamada-Kawai,
    Gansner-Koren-North Stress Majorization (CG and SparseSym), Brandes-Pich
    PivotMDS (including large-scale grids), Spectral/Hall, steppable bit-identity,

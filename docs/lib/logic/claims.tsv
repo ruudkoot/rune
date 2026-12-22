@@ -17,7 +17,7 @@ UNIFY	signature			required	declared	lib/logic/unify_sig.sml
 UNIVERSAL_ALGEBRA	signature			required	declared	lib/logic/universal_algebra_sig.sml
 Completion	structure	COMPLETION		required	claimed	lib/logic/completion.sml
 Fol	structure	FOL		required	claimed	lib/logic/fol.sml
-Gf2Field	structure	COEFF_FIELD		required	claimed	lib/logic/groebner.sml
+Gf2Field	structure	COEFF_FIELD	where type t = bool	required	claimed	lib/logic/groebner.sml
 Gf2Groebner	structure	GROEBNER	where type coeff = Gf2Field.t	required	claimed	lib/logic/groebner.sml
 GroebnerFn	functor	GROEBNER		required	claimed	lib/logic/groebner.sml
 HoTerm	structure	HO_TERM		required	claimed	lib/logic/ho_term.sml

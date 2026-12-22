@@ -36,6 +36,8 @@ struct
     | "Area" => place = SignatureDoc orelse place = StructureDoc orelse place = FunctorDoc
     | "Status" => place = SignatureDoc orelse place = StructureDoc orelse place = FunctorDoc
     | "Implements" => place = StructureDoc orelse place = FunctorDoc
+    | "Equivalents" => place = SignatureDoc orelse place = StructureDoc orelse place = FunctorDoc
+                       orelse place = Entry orelse place = Value orelse place = DeclarationDoc
     | "Figure" => place = SignatureDoc orelse place = ProseDoc orelse place = Value
                   orelse place = Entry orelse place = StructureDoc
     | _ => true

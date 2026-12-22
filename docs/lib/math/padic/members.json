@@ -1,0 +1,265 @@
+{
+ "signatures": {
+  "PADIC": {
+   "doc": "Arbitrary-precision p-adic numbers `Q_p`, Teichmuller lifts, and p-adic\nelementary and Morita Gamma functions.\n\n**Equivalents** PARI/GP `O(p^e)`, `padicprec`, `valuation`, `lift`, `liftint`,\n`teichmuller`, `exp`, `log`, `sqrt`, `sqrtn`, `gamma`, `lngamma`; FLINT\n`padic.h`; SageMath `Qp`.\n\n",
+   "page": "sig/PADIC.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "field",
+     "spec": "type field",
+     "doc": "Handle for the p-adic field `Q_p` at prime `p`.\n\n",
+     "page": "sig/PADIC.md#type-field"
+    },
+    {
+     "kind": "eqtype",
+     "name": "t",
+     "spec": "eqtype t",
+     "doc": "Truncated p-adic number `p^v * (u + O(p^e))` (`u in [1, p^e)` coprime to `p`) or zero `O(p^v)`.\n\n",
+     "page": "sig/PADIC.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "makeField",
+     "spec": "val makeField : IntInf.int -> field",
+     "doc": "`makeField p` constructs the p-adic field handle `Q_p` for prime `p`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime.\n\n",
+     "page": "sig/PADIC.md#val-makefield"
+    },
+    {
+     "kind": "val",
+     "name": "prime",
+     "spec": "val prime : field -> IntInf.int",
+     "doc": "`prime f` returns the prime `p` of `f`.\n\n",
+     "page": "sig/PADIC.md#val-prime"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : field * int -> t",
+     "doc": "`zero (f, valn)` constructs p-adic zero `O(p^valn)`.\n\n**Equivalents** PARI/GP `O(p^valn)`.\n\n",
+     "page": "sig/PADIC.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "fromInt",
+     "spec": "val fromInt : field * IntInf.int * int -> t",
+     "doc": "`fromInt (f, n, relPrec)` embeds integer `n` into `Q_p` with `relPrec >= 1` significant p-adic digits.\n\n**Raises** `MathError.Error` with `Precision` if `relPrec < 1`.\n\n",
+     "page": "sig/PADIC.md#val-fromint"
+    },
+    {
+     "kind": "val",
+     "name": "fromRat",
+     "spec": "val fromRat : field * Rational.t * int -> t",
+     "doc": "`fromRat (f, r, relPrec)` embeds exact rational `r` into `Q_p` with `relPrec >= 1` significant digits.\n\n**Raises** `MathError.Error` with `Precision` if `relPrec < 1`.\n\n",
+     "page": "sig/PADIC.md#val-fromrat"
+    },
+    {
+     "kind": "val",
+     "name": "valuation",
+     "spec": "val valuation : t -> int",
+     "doc": "`valuation x` returns `v_p(x)` (the exponent of `O(p^v)` for zero).\n\n**Equivalents** PARI/GP `valuation`.\n\n",
+     "page": "sig/PADIC.md#val-valuation"
+    },
+    {
+     "kind": "val",
+     "name": "relPrec",
+     "spec": "val relPrec : t -> int",
+     "doc": "`relPrec x` returns the number of significant p-adic digits (`0` for `O(p^v)`).\n\n**Equivalents** PARI/GP `padicprec`.\n\n",
+     "page": "sig/PADIC.md#val-relprec"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : t -> bool",
+     "doc": "`isZero x` returns `true` iff `x` represents `O(p^v)`.\n\n",
+     "page": "sig/PADIC.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "lift",
+     "spec": "val lift : field * t -> Rational.t",
+     "doc": "`lift (f, x)` returns a rational approximation `r` agreeing with `x` to its precision.\n\n**Equivalents** PARI/GP `lift`, `liftint`.\n\n",
+     "page": "sig/PADIC.md#val-lift"
+    },
+    {
+     "kind": "val",
+     "name": "changePrec",
+     "spec": "val changePrec : field * t * int -> t",
+     "doc": "`changePrec (f, x, newRelPrec)` truncates or extends `x` to `newRelPrec` digits.\n\n**Raises** `MathError.Error` with `Precision` if `newRelPrec < 0`.\n\n",
+     "page": "sig/PADIC.md#val-changeprec"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : field * t * t -> t",
+     "doc": "`add (f, a, b)` computes `a + b` in `Q_p`.\n\n",
+     "page": "sig/PADIC.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : field * t * t -> t",
+     "doc": "`sub (f, a, b)` computes `a - b` in `Q_p`.\n\n",
+     "page": "sig/PADIC.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : field * t -> t",
+     "doc": "`neg (f, a)` computes `-a` in `Q_p`.\n\n",
+     "page": "sig/PADIC.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : field * t * t -> t",
+     "doc": "`mul (f, a, b)` computes `a * b` in `Q_p`.\n\n",
+     "page": "sig/PADIC.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : field * t -> t",
+     "doc": "`inv (f, a)` computes `a^-1` in `Q_p`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero a`.\n\n",
+     "page": "sig/PADIC.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "divF",
+     "spec": "val divF : field * t * t -> t",
+     "doc": "`divF (f, a, b)` computes `a / b` in `Q_p`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero b`.\n\n",
+     "page": "sig/PADIC.md#val-divf"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : field * t * IntInf.int -> t",
+     "doc": "`pow (f, a, n)` computes `a^n` for signed integer `n`.\n\n**Raises** `MathError.Error` with `DivByZero` if `isZero a` and `n < 0`.\n\n",
+     "page": "sig/PADIC.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "sqrtOpt",
+     "spec": "val sqrtOpt : field * t -> t option",
+     "doc": "`sqrtOpt (f, a)` returns `SOME s` with `s^2 = a` in `Q_p`, or `NONE` if `a` is not a square in `Q_p`.\n\n**Equivalents** PARI/GP `sqrt`; FLINT `padic_sqrt`.\n\n",
+     "page": "sig/PADIC.md#val-sqrtopt"
+    },
+    {
+     "kind": "val",
+     "name": "sqrtnOpt",
+     "spec": "val sqrtnOpt : field * t * int -> t option",
+     "doc": "`sqrtnOpt (f, a, n)` returns `SOME r` with `r^n = a` in `Q_p`, or `NONE` if no `n`\\-th root exists.\n\n**Raises** `MathError.Error` with `Domain` if `n = 0`.\n\n**Equivalents** PARI/GP `sqrtn`.\n\n",
+     "page": "sig/PADIC.md#val-sqrtnopt"
+    },
+    {
+     "kind": "val",
+     "name": "teichmuller",
+     "spec": "val teichmuller : field * t -> t",
+     "doc": "`teichmuller (f, a)` computes the `(p-1)`\\-st root of unity in `Z_p` congruent to unit `a` mod `p` (or `+/- 1` for `p = 2`).\n\n**Equivalents** PARI/GP `teichmuller`; FLINT `padic_teichmuller`.\n\n",
+     "page": "sig/PADIC.md#val-teichmuller"
+    },
+    {
+     "kind": "val",
+     "name": "exp",
+     "spec": "val exp : field * t -> t",
+     "doc": "`exp (f, a)` computes the p-adic exponential `exp_p(a)` on its convergence disk (`v_p(a) > 1/(p-1)`).\n\n**Raises** `MathError.Error` with `Domain` if outside the convergence disk.\n\n**Equivalents** PARI/GP `exp`; FLINT `padic_exp`.\n\n",
+     "page": "sig/PADIC.md#val-exp"
+    },
+    {
+     "kind": "val",
+     "name": "log",
+     "spec": "val log : field * t -> t",
+     "doc": "`log (f, a)` computes the Iwasawa p-adic logarithm `log_p(a)` (with `log_p(p) = 0`).\n\n**Raises** `MathError.Error` with `Domain` if `isZero a`.\n\n**Equivalents** PARI/GP `log`; FLINT `padic_log`.\n\n",
+     "page": "sig/PADIC.md#val-log"
+    },
+    {
+     "kind": "val",
+     "name": "gamma",
+     "spec": "val gamma : field * t -> t",
+     "doc": "`gamma (f, a)` computes Morita's p-adic Gamma function `Gamma_p(a)` for `a in Z_p`.\n\n**Raises** `MathError.Error` with `Domain` if `valuation a < 0`.\n\n**Equivalents** PARI/GP `gamma`.\n\n",
+     "page": "sig/PADIC.md#val-gamma"
+    },
+    {
+     "kind": "val",
+     "name": "lnGamma",
+     "spec": "val lnGamma : field * t -> t",
+     "doc": "`lnGamma (f, a)` computes `log_p(Gamma_p(a))` / Diamond's p-adic log-gamma function.\n\n**Equivalents** PARI/GP `lngamma`.\n\n",
+     "page": "sig/PADIC.md#val-lngamma"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : field * t -> string",
+     "doc": "`toString (f, x)` formats `x` as `c_0 + c_1*p + ... + O(p^N)`.\n\n",
+     "page": "sig/PADIC.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "valuedFieldCtx",
+     "spec": "val valuedFieldCtx : field * int -> t RingCtx.valued_field_ctx",
+     "doc": "`valuedFieldCtx (f, defaultPrec)` exposes `Q_p` as a `RingCtx.valued_field_ctx`.\n\n**Raises** `MathError.Error` with `Precision` if `defaultPrec < 1`.\n\n",
+     "page": "sig/PADIC.md#val-valuedfieldctx"
+    }
+   ]
+  },
+  "PADIC_POLY": {
+   "doc": "p-adic polynomial operations: Newton polygons, Hensel root lifting,\np-adic root finding, and Round-4 / Montes factorization over `Q_p[x]`.\n\nAlso provides Teichmuller polynomials and local field enumeration\n(`padicfields`).\n\n**Equivalents** PARI/GP `newtonpoly`, `padicappr`, `polrootspadic`,\n`factorpadic`, `polteichmuller`, `padicfields`.\n\n",
+   "page": "sig/PADIC_POLY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "local_ext",
+     "spec": "type local_ext = {\n  definingPoly : IntPoly.t,\n  ramIndex : int,\n  inertiaDeg : int,\n  discVal : int,\n  numAuto : int\n}",
+     "doc": "Local field extension descriptor returned by `padicFields`.\n\n",
+     "page": "sig/PADIC_POLY.md#type-local_ext"
+    },
+    {
+     "kind": "val",
+     "name": "newtonPoly",
+     "spec": "val newtonPoly : IntPoly.t * IntInf.int -> Rational.t list",
+     "doc": "`newtonPoly (poly, p)` computes the lower convex hull slopes `[s_1, ..., s_d]` of the `p`\\-adic Newton polygon of `poly`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime.\n\n**Equivalents** PARI/GP `newtonpoly`.\n\n",
+     "page": "sig/PADIC_POLY.md#val-newtonpoly"
+    },
+    {
+     "kind": "val",
+     "name": "rootsPadic",
+     "spec": "val rootsPadic : Padic.field * IntPoly.t * int -> Padic.t list",
+     "doc": "`rootsPadic (f, poly, relPrec)` computes all roots of `poly` in `Q_p` to `relPrec` digits.\n\n**Raises** `MathError.Error` with `Domain` if `poly` is zero, or `Precision` if `relPrec < 1`.\n\n**Equivalents** PARI/GP `polrootspadic`.\n\n",
+     "page": "sig/PADIC_POLY.md#val-rootspadic"
+    },
+    {
+     "kind": "val",
+     "name": "padicAppr",
+     "spec": "val padicAppr : Padic.field * IntPoly.t * Padic.t * int -> Padic.t list",
+     "doc": "`padicAppr (f, poly, approxRoot, relPrec)` refines an approximate root `approxRoot` of `poly` in `Q_p` to `relPrec` digits via Hensel lifting.\n\n**Raises** `MathError.Error` with `Domain` if `poly` is zero, or `Precision` if `relPrec < 1`.\n\n**Equivalents** PARI/GP `padicappr`.\n\n",
+     "page": "sig/PADIC_POLY.md#val-padicappr"
+    },
+    {
+     "kind": "val",
+     "name": "factorPadic",
+     "spec": "val factorPadic : Padic.field * IntPoly.t * int -> (Padic.t PolyCtx.poly * int) list",
+     "doc": "`factorPadic (f, poly, relPrec)` factors `poly` over `Q_p[x]` to `relPrec` p-adic digits via Round-4 / Montes algorithm.\n\n**Raises** `MathError.Error` with `Domain` if `poly` is zero, or `Precision` if `relPrec < 1`.\n\n**Equivalents** PARI/GP `factorpadic`.\n\n",
+     "page": "sig/PADIC_POLY.md#val-factorpadic"
+    },
+    {
+     "kind": "val",
+     "name": "polTeichmuller",
+     "spec": "val polTeichmuller : IntInf.int * int * int -> IntPoly.t",
+     "doc": "`polTeichmuller (p, deg, relPrec)` computes the monic Teichmuller polynomial of degree `deg` over `Q_p`.\n\nThe roots of the returned polynomial are `(p^deg - 1)`\\-st roots of unity\nlifted modulo `p^relPrec`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime, `Domain` if `deg < 1`, or `Precision` if `relPrec < 1`.\n\n**Equivalents** PARI/GP `polteichmuller`.\n\n",
+     "page": "sig/PADIC_POLY.md#val-polteichmuller"
+    },
+    {
+     "kind": "val",
+     "name": "padicFields",
+     "spec": "val padicFields : IntInf.int * int * bool -> local_ext list",
+     "doc": "`padicFields (p, deg, onlyPols)` enumerates defining polynomials (and invariants) of all isomorphism classes of degree-`deg` extensions of `Q_p`.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime or `Domain` if `deg < 1`.\n\n**Equivalents** PARI/GP `padicfields`.\n\n",
+     "page": "sig/PADIC_POLY.md#val-padicfields"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Padic": "PADIC",
+  "PadicPoly": "PADIC_POLY"
+ }
+}

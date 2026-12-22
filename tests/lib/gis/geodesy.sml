@@ -1,4 +1,4 @@
-(* libraries: test/unit math geom2d gis *)
+(* libraries: test/unit math/float geom2d gis *)
 (* Unit tests for Geodesy: ellipsoids, Karney 2013 geodesics, rhumb lines,
    Haversine, Vincenty, and ECEF/ENU/NED reference frames (docs/plans/lib/gis.md, M6). *)
 structure GisGeodesyTests =

@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+MOD_FORM	signature			required	declared	lib/math/modform/mod_form_sig.sml
+MOD_SYM	signature			required	declared	lib/math/modform/mod_sym_sig.sml
+ModForm	structure	MOD_FORM		required	ascribed	lib/math/modform/mod_form.sml
+ModSym	structure	MOD_SYM		required	ascribed	lib/math/modform/mod_sym.sml

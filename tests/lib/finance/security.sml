@@ -1,4 +1,4 @@
-(* libraries: test/unit random digest calendar math finance *)
+(* libraries: test/unit random digest calendar math/float math/stats finance *)
 (* Security, DoS hardening, and resource-bound negative tests across all six
    adversarial bomb classes of lib/finance (docs/plans/lib/finance.md, D10 & M12),
    designed to pass cleanly inside a 16 MiB fixed heap

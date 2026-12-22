@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for GraphTree: iterative O(n) Buchheim-Juenger-Leipert tidy
    trees with variable node sizes, orientations, dendrograms, radial twopi/tidy,
    phylograms, balloon, cactus, forests, cycles, and 10^5-deep stack safety. *)

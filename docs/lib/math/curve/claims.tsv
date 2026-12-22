@@ -1,0 +1,7 @@
+name	kind	signature	realisations	status	origin	source
+ELL	signature			required	declared	lib/math/curve/ell_sig.sml
+ELL_DB	signature			required	declared	lib/math/curve/ell_db_sig.sml
+HYPERELL	signature			required	declared	lib/math/curve/hyperell_sig.sml
+Ell	structure	ELL		required	ascribed	lib/math/curve/ell.sml
+EllDb	structure	ELL_DB		required	ascribed	lib/math/curve/ell_db.sml
+Hyperell	structure	HYPERELL		required	ascribed	lib/math/curve/hyperell.sml

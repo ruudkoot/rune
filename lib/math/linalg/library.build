@@ -1,0 +1,23 @@
+(* Exact linear algebra over Z, Q, static RING functors, runtime
+   RingCtx/FieldCtx dictionaries, lattices (LLL, Fincke-Pohst, Plesken-Souvignier),
+   and quadratic forms (Gauss reduction, Simon's qfsolve/qfparam, Jacobi,
+   and arbitrary-precision QR/eigen/norms) (docs/plans/math/pari.md, M13-M14). *)
+requires rational math/algebra math/nt math/poly math/realinf end
+exports (signature INT_MAT, structure IntMat,
+         signature RAT_MAT, structure RatMat,
+         signature MATRIX, signature MAT_CTX,
+         structure MatCtx, functor MatFn,
+         signature LATTICE, structure Lattice,
+         signature QUAD_FORM, structure QuadForm)
+annotate "demand" in
+  int_mat_sig.sml
+  int_mat.sml
+  rat_mat_sig.sml
+  rat_mat.sml
+  mat_sig.sml
+  mat.sml
+  lattice_sig.sml
+  lattice.sml
+  quad_form_sig.sml
+  quad_form.sml
+end

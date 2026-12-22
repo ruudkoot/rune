@@ -1,4 +1,4 @@
-(* libraries: test/unit binary collections math geom2d image tiff gis gis/raster *)
+(* libraries: test/unit binary collections math/float geom2d image tiff gis gis/raster *)
 (* Unit tests for GeoRaster: all 8 band types, arbitrary N-band storage,
    6-parameter affine geotransforms, NoData/scale/offset, overviews,
    lossless Image.t bridges, and pre-allocation limits (docs/plans/lib/gis.md, M13). *)

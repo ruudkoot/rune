@@ -1,6 +1,6 @@
 - = - marked: :reload! comes back here
-- loaded lib/rational, lib/collections, lib/realinf
-- already loaded realinf
+- loaded lib/rational, lib/collections, lib/binary, lib/io, lib/math/algebra, lib/math/realinf
+- already loaded math/realinf
 - val it = 42 : BigFloat.t
 - val it = 1 : RealBall.t
 - val it = 1.4142135623730950488 ± 9.043e-20 : RealBall.t
@@ -28,10 +28,10 @@
 - val it = () : unit
 - back to the mark
 - stdIn:1:1: error: unbound variable or constructor: RealInf.pi
-- loaded lib/rational, lib/collections, lib/realinf
+- loaded lib/rational, lib/collections, lib/binary, lib/io, lib/math/algebra, lib/math/realinf
 - val it = 3.1415926535897932385 : RealInf.t
 - marked: :reload! comes back here
-- loaded lib/binary, lib/random, lib/unicode, lib/pretty, lib/io, lib/tensor, lib/math
+- loaded lib/random, lib/unicode, lib/pretty, lib/tensor, lib/math/float
 - val it = {im = 0.0, re = 0.0} : {im : real, re : real}
 - stdIn:1:1: error: unbound variable or constructor: MathInternal.pi
 - back to the mark

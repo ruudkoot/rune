@@ -1,0 +1,265 @@
+{
+ "signatures": {
+  "PARI_PLOT": {
+   "doc": "Thin plotting compatibility bridge in `lib/compat/pari/plot` implementing\nall 33 PARI/GP 2.19.1 `graphic` functions over Rune's `lib/plot` and\n`lib/draw` (SVG, PNG, PDF, and PostScript/ASCII export).\n\nNo Rune library under `lib/` may ever depend on `lib/compat/*`.\n\n**Equivalents** PARI/GP `plot`, `ploth`, `plothraw`, `plotexport`,\n`plothexport`, `plothrawexport`, `plotinit`, `plotkill`, `plotmove`,\n`plotrmove`, `plotlines`, `plotrline`, `plotpoints`, `plotrpoint`,\n`plotbox`, `plotrbox`, `plotarc`, `plotstring`, `plotcolor`, `plotlinetype`,\n`plotpointsize`, `plotpointtype`, `plotclip`, `plotcopy`, `plotcursor`,\n`plotdraw`, `plotscale`, `plotrecth`, `plotrecthraw`, `plothsizes`,\n`psdraw`, `psploth`, `psplothraw`.\n\n",
+   "page": "sig/PARI_PLOT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "canvas",
+     "spec": "type canvas",
+     "doc": "Immutable collection of PARI rectwindow buffers backed by `Draw.scene` primitives.\n\n",
+     "page": "sig/PARI_PLOT.md#type-canvas"
+    },
+    {
+     "kind": "datatype",
+     "name": "format",
+     "spec": "datatype format = FmtSvg | FmtPs | FmtPng | FmtPdf",
+     "doc": "Supported export formats (`\"svg\"`, `\"ps\"`, `\"png\"`, `\"pdf\"`).\n\n",
+     "page": "sig/PARI_PLOT.md#type-format"
+    },
+    {
+     "kind": "val",
+     "name": "emptyCanvas",
+     "spec": "val emptyCanvas : canvas",
+     "doc": "Empty rectwindow collection.\n\n",
+     "page": "sig/PARI_PLOT.md#val-emptycanvas"
+    },
+    {
+     "kind": "val",
+     "name": "plot",
+     "spec": "val plot : PariGen.ctx -> (PariGen.gen -> PariGen.gen) * PariGen.gen * PariGen.gen * {ymin : RealBall.t option, ymax : RealBall.t option, width : int, height : int} -> string",
+     "doc": "`plot ctx (f, a, b, opts)` renders an ASCII-art terminal plot of `f` on `[a, b]`.\n\n**Equivalents** PARI/GP `plot`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plot"
+    },
+    {
+     "kind": "val",
+     "name": "ploth",
+     "spec": "val ploth : PariGen.ctx -> (PariGen.gen -> PariGen.gen) * PariGen.gen * PariGen.gen * int * int -> Draw.scene * {xmin : real, xmax : real, ymin : real, ymax : real}",
+     "doc": "`ploth ctx (f, a, b, flags, nPts)` builds a `Draw.scene` plotting real/parametric/recursive curve `f` on `[a, b]` over `lib/plot`.\n\n**Equivalents** PARI/GP `ploth`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-ploth"
+    },
+    {
+     "kind": "val",
+     "name": "plothexport",
+     "spec": "val plothexport : PariGen.ctx -> format * (PariGen.gen -> PariGen.gen) * PariGen.gen * PariGen.gen * int * int -> Word8Vector.vector",
+     "doc": "`plothexport ctx (fmt, f, a, b, flags, nPts)` exports `ploth` directly to SVG/PS/PNG/PDF bytes.\n\n**Equivalents** PARI/GP `plothexport`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plothexport"
+    },
+    {
+     "kind": "val",
+     "name": "plothraw",
+     "spec": "val plothraw : PariGen.ctx -> PariGen.gen * PariGen.gen * int -> Draw.scene",
+     "doc": "`plothraw ctx (xs, ys, flags)` builds a `Draw.scene` from coordinate vectors `(xs, ys)`.\n\n**Equivalents** PARI/GP `plothraw`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plothraw"
+    },
+    {
+     "kind": "val",
+     "name": "plothrawexport",
+     "spec": "val plothrawexport : PariGen.ctx -> format * PariGen.gen * PariGen.gen * int -> Word8Vector.vector",
+     "doc": "`plothrawexport ctx (fmt, xs, ys, flags)` exports `plothraw` directly to SVG/PS/PNG/PDF bytes.\n\n**Equivalents** PARI/GP `plothrawexport`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plothrawexport"
+    },
+    {
+     "kind": "val",
+     "name": "plothsizes",
+     "spec": "val plothsizes : unit -> {width : int, height : int, hunit : int, vunit : int, fwidth : int, fheight : int, dpi : int}",
+     "doc": "`plothsizes ()` returns the default plot dimensions `(width, height, hunit, vunit, fwidth, fheight, dpi)`.\n\n**Equivalents** PARI/GP `plothsizes`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plothsizes"
+    },
+    {
+     "kind": "val",
+     "name": "psploth",
+     "spec": "val psploth : PariGen.ctx -> (PariGen.gen -> PariGen.gen) * PariGen.gen * PariGen.gen * int * int -> string",
+     "doc": "`psploth ctx (f, a, b, flags, nPts)` renders `ploth` in PostScript/EPS format.\n\n**Equivalents** PARI/GP `psploth`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-psploth"
+    },
+    {
+     "kind": "val",
+     "name": "psplothraw",
+     "spec": "val psplothraw : PariGen.ctx -> PariGen.gen * PariGen.gen * int -> string",
+     "doc": "`psplothraw ctx (xs, ys, flags)` renders `plothraw` in PostScript/EPS format.\n\n**Equivalents** PARI/GP `psplothraw`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-psplothraw"
+    },
+    {
+     "kind": "val",
+     "name": "plotinit",
+     "spec": "val plotinit : canvas * int * int option * int option * int -> canvas",
+     "doc": "`plotinit (cv, w, xOpt, yOpt, flags)` allocates rectwindow `w` of size `(x, y)` in `cv`.\n\n**Equivalents** PARI/GP `plotinit`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotinit"
+    },
+    {
+     "kind": "val",
+     "name": "plotkill",
+     "spec": "val plotkill : canvas * int -> canvas",
+     "doc": "`plotkill (cv, w)` frees rectwindow `w`.\n\n**Equivalents** PARI/GP `plotkill`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotkill"
+    },
+    {
+     "kind": "val",
+     "name": "plotscale",
+     "spec": "val plotscale : canvas * int * real * real * real * real -> canvas",
+     "doc": "`plotscale (cv, w, x1, x2, y1, y2)` sets the world coordinate bounding box of rectwindow `w`.\n\n**Equivalents** PARI/GP `plotscale`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotscale"
+    },
+    {
+     "kind": "val",
+     "name": "plotmove",
+     "spec": "val plotmove : canvas * int * real * real -> canvas",
+     "doc": "`plotmove (cv, w, x, y)` moves the cursor of rectwindow `w` to `(x, y)`.\n\n**Equivalents** PARI/GP `plotmove`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotmove"
+    },
+    {
+     "kind": "val",
+     "name": "plotrmove",
+     "spec": "val plotrmove : canvas * int * real * real -> canvas",
+     "doc": "`plotrmove (cv, w, dx, dy)` moves the cursor of rectwindow `w` by `(dx, dy)`.\n\n**Equivalents** PARI/GP `plotrmove`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotrmove"
+    },
+    {
+     "kind": "val",
+     "name": "plotcursor",
+     "spec": "val plotcursor : canvas * int -> real * real",
+     "doc": "`plotcursor (cv, w)` returns the current cursor coordinates `(x, y)` of rectwindow `w`.\n\n**Equivalents** PARI/GP `plotcursor`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotcursor"
+    },
+    {
+     "kind": "val",
+     "name": "plotlines",
+     "spec": "val plotlines : canvas * int * real vector * real vector * bool -> canvas",
+     "doc": "`plotlines (cv, w, xs, ys, closeFlag)` draws a polyline or polygon through `(xs, ys)`.\n\n**Equivalents** PARI/GP `plotlines`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotlines"
+    },
+    {
+     "kind": "val",
+     "name": "plotrline",
+     "spec": "val plotrline : canvas * int * real * real -> canvas",
+     "doc": "`plotrline (cv, w, dx, dy)` draws a line segment from cursor by `(dx, dy)`.\n\n**Equivalents** PARI/GP `plotrline`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotrline"
+    },
+    {
+     "kind": "val",
+     "name": "plotpoints",
+     "spec": "val plotpoints : canvas * int * real vector * real vector -> canvas",
+     "doc": "`plotpoints (cv, w, xs, ys)` plots point markers at `(xs, ys)`.\n\n**Equivalents** PARI/GP `plotpoints`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotpoints"
+    },
+    {
+     "kind": "val",
+     "name": "plotrpoint",
+     "spec": "val plotrpoint : canvas * int * real * real -> canvas",
+     "doc": "`plotrpoint (cv, w, dx, dy)` plots a single point relative to cursor by `(dx, dy)`.\n\n**Equivalents** PARI/GP `plotrpoint`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotrpoint"
+    },
+    {
+     "kind": "val",
+     "name": "plotbox",
+     "spec": "val plotbox : canvas * int * real * real * bool -> canvas",
+     "doc": "`plotbox (cv, w, x2, y2, fillFlag)` draws a rectangle from cursor to `(x2, y2)`.\n\n**Equivalents** PARI/GP `plotbox`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotbox"
+    },
+    {
+     "kind": "val",
+     "name": "plotrbox",
+     "spec": "val plotrbox : canvas * int * real * real * bool -> canvas",
+     "doc": "`plotrbox (cv, w, dx, dy, fillFlag)` draws a rectangle relative to cursor by `(dx, dy)`.\n\n**Equivalents** PARI/GP `plotrbox`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotrbox"
+    },
+    {
+     "kind": "val",
+     "name": "plotarc",
+     "spec": "val plotarc : canvas * int * real * real * real * real * bool -> canvas",
+     "doc": "`plotarc (cv, w, rx, ry, startAngle, endAngle, fillFlag)` draws an elliptic arc around cursor.\n\n**Equivalents** PARI/GP `plotarc`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotarc"
+    },
+    {
+     "kind": "val",
+     "name": "plotstring",
+     "spec": "val plotstring : canvas * int * string * int -> canvas",
+     "doc": "`plotstring (cv, w, text, flags)` draws string `text` at the cursor of rectwindow `w`.\n\n**Equivalents** PARI/GP `plotstring`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotstring"
+    },
+    {
+     "kind": "val",
+     "name": "plotcolor",
+     "spec": "val plotcolor : canvas * int * int -> canvas",
+     "doc": "`plotcolor (cv, w, colorIdx)` sets the active palette color of rectwindow `w`.\n\n**Equivalents** PARI/GP `plotcolor`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotcolor"
+    },
+    {
+     "kind": "val",
+     "name": "plotlinetype",
+     "spec": "val plotlinetype : canvas * int * int -> canvas",
+     "doc": "`plotlinetype (cv, w, lineType)` sets the stroke style of rectwindow `w`.\n\n**Equivalents** PARI/GP `plotlinetype`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotlinetype"
+    },
+    {
+     "kind": "val",
+     "name": "plotpointsize",
+     "spec": "val plotpointsize : canvas * int * real -> canvas",
+     "doc": "`plotpointsize (cv, w, size)` sets the marker radius scale of rectwindow `w`.\n\n**Equivalents** PARI/GP `plotpointsize`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotpointsize"
+    },
+    {
+     "kind": "val",
+     "name": "plotpointtype",
+     "spec": "val plotpointtype : canvas * int * int -> canvas",
+     "doc": "`plotpointtype (cv, w, ptType)` sets the marker glyph shape of rectwindow `w`.\n\n**Equivalents** PARI/GP `plotpointtype`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotpointtype"
+    },
+    {
+     "kind": "val",
+     "name": "plotclip",
+     "spec": "val plotclip : canvas * int -> canvas",
+     "doc": "`plotclip (cv, w)` clips all primitives of rectwindow `w` to its viewport.\n\n**Equivalents** PARI/GP `plotclip`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotclip"
+    },
+    {
+     "kind": "val",
+     "name": "plotcopy",
+     "spec": "val plotcopy : canvas * int * int * real * real * int -> canvas",
+     "doc": "`plotcopy (cv, srcW, dstW, dx, dy, flags)` copies primitives from `srcW` into `dstW` shifted by `(dx, dy)`.\n\n**Equivalents** PARI/GP `plotcopy`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotcopy"
+    },
+    {
+     "kind": "val",
+     "name": "plotrecth",
+     "spec": "val plotrecth : PariGen.ctx -> canvas * int * (PariGen.gen -> PariGen.gen) * PariGen.gen * PariGen.gen * int * int -> canvas * {xmin : real, xmax : real, ymin : real, ymax : real}",
+     "doc": "`plotrecth ctx (cv, w, f, a, b, flags, nPts)` draws function curve `f` into rectwindow `w`.\n\n**Equivalents** PARI/GP `plotrecth`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotrecth"
+    },
+    {
+     "kind": "val",
+     "name": "plotrecthraw",
+     "spec": "val plotrecthraw : PariGen.ctx -> canvas * int * PariGen.gen * int -> canvas",
+     "doc": "`plotrecthraw ctx (cv, w, data, flags)` draws raw coordinate vectors into rectwindow `w`.\n\n**Equivalents** PARI/GP `plotrecthraw`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotrecthraw"
+    },
+    {
+     "kind": "val",
+     "name": "plotdraw",
+     "spec": "val plotdraw : canvas * (int * real * real) list * int -> Draw.scene",
+     "doc": "`plotdraw (cv, placements, flags)` composites rectwindows `[(w, xOff, yOff)]` into a single `Draw.scene`.\n\n**Equivalents** PARI/GP `plotdraw`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotdraw"
+    },
+    {
+     "kind": "val",
+     "name": "plotexport",
+     "spec": "val plotexport : format * canvas * (int * real * real) list * int -> Word8Vector.vector",
+     "doc": "`plotexport (fmt, cv, placements, flags)` composites rectwindows and exports to SVG/PS/PNG/PDF bytes.\n\n**Equivalents** PARI/GP `plotexport`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-plotexport"
+    },
+    {
+     "kind": "val",
+     "name": "psdraw",
+     "spec": "val psdraw : canvas * (int * real * real) list * int -> string",
+     "doc": "`psdraw (cv, placements, flags)` composites rectwindows into PostScript/EPS text.\n\n**Equivalents** PARI/GP `psdraw`.\n\n",
+     "page": "sig/PARI_PLOT.md#val-psdraw"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "PariPlot": "PARI_PLOT"
+ }
+}

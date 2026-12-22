@@ -3,7 +3,7 @@
 <!-- Area: XML and Web -->
 
 Symbolic and certified multi-domain Content MathML evaluator (`MathmlEval`)
-built over `lib/mathml`, `lib/rational`, `lib/math`, and `lib/realinf`.
+built over `lib/mathml`, `lib/rational`, `lib/math/float`, and `lib/math/realinf`.
 
 ## Modules
 

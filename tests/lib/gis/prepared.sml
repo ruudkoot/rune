@@ -1,4 +1,4 @@
-(* libraries: test/unit geom2d math gis *)
+(* libraries: test/unit geom2d math/float gis *)
 (* Unit tests for GeoPrepared indexed predicates and distance matching GeoTopo (docs/plans/lib/gis.md, M4). *)
 structure GisPreparedTests =
 struct

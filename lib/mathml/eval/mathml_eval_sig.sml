@@ -1,5 +1,5 @@
 (* Symbolic and certified multi-domain Content MathML evaluator bridging
-   `lib/rational` (`Rational`), `lib/math` (`Complex`), `lib/realinf`
+   `lib/rational` (`Rational`), `lib/math/float` (`Complex`), `lib/math/realinf`
    (`RealBall` arbitrary-precision ball arithmetic), and boolean logic, plus
    symbolic differentiation and algebraic simplification.
 

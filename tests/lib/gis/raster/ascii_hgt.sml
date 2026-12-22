@@ -1,4 +1,4 @@
-(* libraries: test/unit binary collections math geom2d image tiff io gis gis/raster *)
+(* libraries: test/unit binary collections math/float geom2d image tiff io gis gis/raster *)
 (* Unit tests for AsciiGrid: ESRI ASCII Grid (.asc), ESRI World files
    (.tfw/.pgw/.jgw/.wld), and NASA SRTM .hgt tiles (docs/plans/lib/gis.md, M13). *)
 structure GisRasterAsciiHgtTests =

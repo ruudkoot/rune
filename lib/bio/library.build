@@ -1,6 +1,6 @@
 (* Pure Standard ML '97 bioinformatics, genomics, alignment, and phylogenetics
    library (docs/plans/lib/bio.md). Rune-only (AGENTS.md). *)
-requires binary collections unicode checksum digest compress io math random pretty json xml end
+requires binary collections unicode checksum digest compress io math/float math/stats random pretty json xml end
 exports (signature BIO_ERROR, structure BioError,
          signature BIO_LIMITS, structure BioLimits,
          signature BIO_COORD, structure BioCoord,

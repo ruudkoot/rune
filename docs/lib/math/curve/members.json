@@ -1,0 +1,1021 @@
+{
+ "signatures": {
+  "ELL": {
+   "doc": "Elliptic curves over `Q`, number fields `K`, finite fields `F_q`, and generic\n`FieldCtx` domains: Weierstrass models, group law, torsion, pairings, Velu\nisogenies, Tate local/global reduction, and SEA point counting.\n\n**Equivalents** PARI/GP `ellinit`, `ellfromj`, `ellfromeqn`, `ellchangecurve`,\n`ellchangepoint`, `ellchangepointinv`, `ellchangecompose`,\n`ellchangeinvert`, `ellisoncurve`, `ellordinate`, `elladd`, `ellsub`,\n`ellneg`, `ellmul`, `ellpow`, `elldivpol`, `ellxn`, `ellisdivisible`,\n`ellnonsingularmultiple`, `elltors`, `ellorder`, `elllog`, `ellweilpairing`,\n`elltatepairing`, `ellisogeny`, `ellisogenyapply`, `ellisomat`, `ellisotree`,\n`ellisisom`, `elliscm`, `ellissupersingular`, `ellsupersingularj`,\n`elllocalred`, `ellglobalred`, `ellminimalmodel`, `ellminimaldisc`,\n`ellintegralmodel`, `ellminimaltwist`, `elltamagawa`, `ellrootno`,\n`elltwist`, `ellap`, `ellak`, `ellan`, `ellcard`, `ellsea`, `ellgroup`,\n`ellcharpoly`, `elltrace`, `ellmodulareqn`; SageMath `EllipticCurve`.\n\n",
+   "page": "sig/ELL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "weierstrass",
+     "spec": "type 'a weierstrass = {a1 : 'a, a2 : 'a, a3 : 'a, a4 : 'a, a6 : 'a}",
+     "doc": "General Weierstrass coefficients `[a1, a2, a3, a4, a6]` over coefficient type `'a`.\n\n",
+     "page": "sig/ELL.md#type-weierstrass"
+    },
+    {
+     "kind": "datatype",
+     "name": "point",
+     "spec": "datatype 'a point =\n    Inf\n  | Affine of 'a * 'a",
+     "doc": "Affine or projective point on an elliptic curve over `'a`.\n\n",
+     "page": "sig/ELL.md#type-point"
+    },
+    {
+     "kind": "type",
+     "name": "change",
+     "spec": "type 'a change = {u : 'a, r : 'a, s : 'a, t : 'a}",
+     "doc": "Admissible Weierstrass coordinate change `[u, r, s, t]`.\n\n",
+     "page": "sig/ELL.md#type-change"
+    },
+    {
+     "kind": "type",
+     "name": "curve_q",
+     "spec": "type curve_q",
+     "doc": "Precomputed elliptic curve over `Q` (with invariants `b2..b8`, `c4`, `c6`, `disc`, `j`).\n\n",
+     "page": "sig/ELL.md#type-curve_q"
+    },
+    {
+     "kind": "type",
+     "name": "curve_nf",
+     "spec": "type curve_nf",
+     "doc": "Precomputed elliptic curve over a number field `K`.\n\n",
+     "page": "sig/ELL.md#type-curve_nf"
+    },
+    {
+     "kind": "type",
+     "name": "curve_ff",
+     "spec": "type curve_ff",
+     "doc": "Precomputed elliptic curve over a finite field `F_q`.\n\n",
+     "page": "sig/ELL.md#type-curve_ff"
+    },
+    {
+     "kind": "type",
+     "name": "curve_c",
+     "spec": "type curve_c",
+     "doc": "Precomputed elliptic curve over `C`.\n\n",
+     "page": "sig/ELL.md#type-curve_c"
+    },
+    {
+     "kind": "type",
+     "name": "curve_padic",
+     "spec": "type curve_padic",
+     "doc": "Precomputed elliptic curve over `Q_p`.\n\n",
+     "page": "sig/ELL.md#type-curve_padic"
+    },
+    {
+     "kind": "type",
+     "name": "rank_ctx",
+     "spec": "type rank_ctx",
+     "doc": "Precomputed 2-descent context for `rank`.\n\n",
+     "page": "sig/ELL.md#type-rank_ctx"
+    },
+    {
+     "kind": "type",
+     "name": "rank_result",
+     "spec": "type rank_result = {\n  lower : int,\n  upper : int,\n  sha2Rank : int,\n  generators : Rational.t point list,\n  proven : bool\n}",
+     "doc": "Result of 2-descent Mordell-Weil rank computation.\n\n",
+     "page": "sig/ELL.md#type-rank_result"
+    },
+    {
+     "kind": "type",
+     "name": "local_red",
+     "spec": "type local_red = {\n  condExp : int,\n  kodairaCode : string,\n  change : Rational.t change,\n  tamagawa : int\n}",
+     "doc": "Tate local reduction data at a prime `p` (`elllocalred`).\n\n",
+     "page": "sig/ELL.md#type-local_red"
+    },
+    {
+     "kind": "type",
+     "name": "global_red",
+     "spec": "type global_red = {\n  conductor : IntInf.int,\n  change : Rational.t change,\n  tamagawaProd : IntInf.int,\n  localReds : (IntInf.int * local_red) list\n}",
+     "doc": "Global minimal reduction data over `Q` (`ellglobalred`).\n\n",
+     "page": "sig/ELL.md#type-global_red"
+    },
+    {
+     "kind": "type",
+     "name": "isogeny_map",
+     "spec": "type 'a isogeny_map = {\n  degree : int,\n  target : 'a weierstrass,\n  mapX : 'a RatFunc.rfrac,\n  mapY : 'a PolyCtx.poly * 'a PolyCtx.poly * 'a PolyCtx.poly * 'a PolyCtx.poly\n}",
+     "doc": "Isogeny map `(numX, denX, numY, denY)` of degree `d`.\n\n",
+     "page": "sig/ELL.md#type-isogeny_map"
+    },
+    {
+     "kind": "val",
+     "name": "invariantsCtx",
+     "spec": "val invariantsCtx : 'a RingCtx.field_ctx -> 'a weierstrass -> {\n  b2 : 'a, b4 : 'a, b6 : 'a, b8 : 'a, c4 : 'a, c6 : 'a, disc : 'a, j : 'a\n}",
+     "doc": "`invariantsCtx ctx w` computes `(b2, b4, b6, b8, c4, c6, disc, j)` for Weierstrass model `w`.\n\n**Equivalents** PARI/GP `.b2`, `.b4`, `.b6`, `.b8`, `.c4`, `.c6`, `.disc`, `.j`.\n\n",
+     "page": "sig/ELL.md#val-invariantsctx"
+    },
+    {
+     "kind": "val",
+     "name": "fromJCtx",
+     "spec": "val fromJCtx : 'a RingCtx.field_ctx -> 'a -> 'a weierstrass",
+     "doc": "`fromJCtx ctx j` constructs a Weierstrass model over `ctx` with j-invariant `j`.\n\n**Equivalents** PARI/GP `ellfromj`.\n\n",
+     "page": "sig/ELL.md#val-fromjctx"
+    },
+    {
+     "kind": "val",
+     "name": "isOnCurveCtx",
+     "spec": "val isOnCurveCtx : 'a RingCtx.field_ctx -> 'a weierstrass * 'a point -> bool",
+     "doc": "`isOnCurveCtx ctx (w, p)` tests whether point `p` lies on `w`.\n\n**Equivalents** PARI/GP `ellisoncurve`.\n\n",
+     "page": "sig/ELL.md#val-isoncurvectx"
+    },
+    {
+     "kind": "val",
+     "name": "addCtx",
+     "spec": "val addCtx : 'a RingCtx.field_ctx -> 'a weierstrass * 'a point * 'a point -> 'a point",
+     "doc": "`addCtx ctx (w, p, q)` computes `p + q` in the chord-and-tangent group law.\n\n**Equivalents** PARI/GP `elladd`.\n\n",
+     "page": "sig/ELL.md#val-addctx"
+    },
+    {
+     "kind": "val",
+     "name": "negCtx",
+     "spec": "val negCtx : 'a RingCtx.field_ctx -> 'a weierstrass * 'a point -> 'a point",
+     "doc": "`negCtx ctx (w, p)` computes `-p`.\n\n**Equivalents** PARI/GP `ellneg`.\n\n",
+     "page": "sig/ELL.md#val-negctx"
+    },
+    {
+     "kind": "val",
+     "name": "subCtx",
+     "spec": "val subCtx : 'a RingCtx.field_ctx -> 'a weierstrass * 'a point * 'a point -> 'a point",
+     "doc": "`subCtx ctx (w, p, q)` computes `p - q`.\n\n**Equivalents** PARI/GP `ellsub`.\n\n",
+     "page": "sig/ELL.md#val-subctx"
+    },
+    {
+     "kind": "val",
+     "name": "mulCtx",
+     "spec": "val mulCtx : 'a RingCtx.field_ctx -> 'a weierstrass * 'a point * IntInf.int -> 'a point",
+     "doc": "`mulCtx ctx (w, p, n)` computes `[n]p` by double-and-add (`n in Z`).\n\n**Equivalents** PARI/GP `ellmul`, `ellpow`.\n\n",
+     "page": "sig/ELL.md#val-mulctx"
+    },
+    {
+     "kind": "val",
+     "name": "changeCurveCtx",
+     "spec": "val changeCurveCtx : 'a RingCtx.field_ctx -> 'a weierstrass * 'a change -> 'a weierstrass",
+     "doc": "`changeCurveCtx ctx (w, ch)` transforms Weierstrass model `w` by `ch = [u, r, s, t]`.\n\n**Equivalents** PARI/GP `ellchangecurve`.\n\n",
+     "page": "sig/ELL.md#val-changecurvectx"
+    },
+    {
+     "kind": "val",
+     "name": "changePointCtx",
+     "spec": "val changePointCtx : 'a RingCtx.field_ctx -> 'a point * 'a change -> 'a point",
+     "doc": "`changePointCtx ctx (p, ch)` transforms point `p` under `ch`.\n\n**Equivalents** PARI/GP `ellchangepoint`.\n\n",
+     "page": "sig/ELL.md#val-changepointctx"
+    },
+    {
+     "kind": "val",
+     "name": "changePointInvCtx",
+     "spec": "val changePointInvCtx : 'a RingCtx.field_ctx -> 'a point * 'a change -> 'a point",
+     "doc": "`changePointInvCtx ctx (p, ch)` applies the inverse coordinate change to `p`.\n\n**Equivalents** PARI/GP `ellchangepointinv`.\n\n",
+     "page": "sig/ELL.md#val-changepointinvctx"
+    },
+    {
+     "kind": "val",
+     "name": "changeComposeCtx",
+     "spec": "val changeComposeCtx : 'a RingCtx.field_ctx -> 'a change * 'a change -> 'a change",
+     "doc": "`changeComposeCtx ctx (c1, c2)` composes two coordinate changes.\n\n**Equivalents** PARI/GP `ellchangecompose`.\n\n",
+     "page": "sig/ELL.md#val-changecomposectx"
+    },
+    {
+     "kind": "val",
+     "name": "changeInvertCtx",
+     "spec": "val changeInvertCtx : 'a RingCtx.field_ctx -> 'a change -> 'a change",
+     "doc": "`changeInvertCtx ctx c` inverts coordinate change `c`.\n\n**Equivalents** PARI/GP `ellchangeinvert`.\n\n",
+     "page": "sig/ELL.md#val-changeinvertctx"
+    },
+    {
+     "kind": "val",
+     "name": "divPolCtx",
+     "spec": "val divPolCtx : 'a RingCtx.field_ctx -> 'a weierstrass * int -> 'a PolyCtx.poly",
+     "doc": "`divPolCtx ctx (w, n)` computes the `n`\\-th division polynomial `psi_n(x)` over `ctx`.\n\n**Equivalents** PARI/GP `elldivpol`.\n\n",
+     "page": "sig/ELL.md#val-divpolctx"
+    },
+    {
+     "kind": "val",
+     "name": "xnCtx",
+     "spec": "val xnCtx : 'a RingCtx.field_ctx -> 'a weierstrass * int -> 'a PolyCtx.poly * 'a PolyCtx.poly",
+     "doc": "`xnCtx ctx (w, n)` returns `(phi_n(x), psi_n^2(x))` giving the x-coordinate of `[n]P`.\n\n**Equivalents** PARI/GP `ellxn`.\n\n",
+     "page": "sig/ELL.md#val-xnctx"
+    },
+    {
+     "kind": "val",
+     "name": "isogenyCtx",
+     "spec": "val isogenyCtx : 'a RingCtx.field_ctx -> 'a weierstrass * 'a PolyCtx.poly -> 'a isogeny_map",
+     "doc": "`isogenyCtx ctx (w, kernelPoly)` computes the Velu isogeny with kernel polynomial `kernelPoly`.\n\n**Equivalents** PARI/GP `ellisogeny`.\n\n",
+     "page": "sig/ELL.md#val-isogenyctx"
+    },
+    {
+     "kind": "val",
+     "name": "isogenyApplyCtx",
+     "spec": "val isogenyApplyCtx : 'a RingCtx.field_ctx -> 'a isogeny_map * 'a point -> 'a point",
+     "doc": "`isogenyApplyCtx ctx (iso, p)` evaluates isogeny `iso` at point `p`.\n\n**Equivalents** PARI/GP `ellisogenyapply`.\n\n",
+     "page": "sig/ELL.md#val-isogenyapplyctx"
+    },
+    {
+     "kind": "val",
+     "name": "weilPairingCtx",
+     "spec": "val weilPairingCtx : 'a RingCtx.field_ctx -> 'a weierstrass * 'a point * 'a point * IntInf.int -> 'a",
+     "doc": "`weilPairingCtx ctx (w, p, q, m)` computes the Weil pairing `e_m(p, q)` for `m`\\-torsion points `p, q`.\n\n**Equivalents** PARI/GP `ellweilpairing`.\n\n",
+     "page": "sig/ELL.md#val-weilpairingctx"
+    },
+    {
+     "kind": "val",
+     "name": "initQ",
+     "spec": "val initQ : {model : Rational.t weierstrass, prec : int} -> curve_q",
+     "doc": "`initQ {model, prec}` initializes an elliptic curve over `Q` (with real/complex periods to `prec` bits).\n\n**Raises** `MathError.Error` with `Singular` if discriminant is zero.\n\n**Equivalents** PARI/GP `ellinit`.\n\n",
+     "page": "sig/ELL.md#val-initq"
+    },
+    {
+     "kind": "val",
+     "name": "fromEqn",
+     "spec": "val fromEqn : Rational.t vector * (Rational.t * Rational.t) option -> Rational.t weierstrass",
+     "doc": "`fromEqn (cubicCoeffs, basePointOpt)` converts a genus-1 cubic or quartic plane equation to a Weierstrass model.\n\n**Equivalents** PARI/GP `ellfromeqn`.\n\n",
+     "page": "sig/ELL.md#val-fromeqn"
+    },
+    {
+     "kind": "val",
+     "name": "modelQ",
+     "spec": "val modelQ : curve_q -> Rational.t weierstrass",
+     "doc": "`modelQ e` returns the Weierstrass coefficients `[a1, a2, a3, a4, a6]`.\n\n**Equivalents** PARI/GP `.a1`, `.a2`, `.a3`, `.a4`, `.a6`.\n\n",
+     "page": "sig/ELL.md#val-modelq"
+    },
+    {
+     "kind": "val",
+     "name": "ordinateQ",
+     "spec": "val ordinateQ : curve_q * Rational.t -> Rational.t list",
+     "doc": "`ordinateQ (e, x)` returns all rational `y` with `(x, y)` on `e`.\n\n**Equivalents** PARI/GP `ellordinate`.\n\n",
+     "page": "sig/ELL.md#val-ordinateq"
+    },
+    {
+     "kind": "val",
+     "name": "localRed",
+     "spec": "val localRed : curve_q * IntInf.int -> local_red",
+     "doc": "`localRed (e, p)` runs Tate's algorithm at rational prime `p`.\n\n**Equivalents** PARI/GP `elllocalred`.\n\n",
+     "page": "sig/ELL.md#val-localred"
+    },
+    {
+     "kind": "val",
+     "name": "globalRed",
+     "spec": "val globalRed : curve_q -> global_red",
+     "doc": "`globalRed e` computes the conductor, minimal-model transform, and Tamagawa numbers of `e / Q`.\n\n**Equivalents** PARI/GP `ellglobalred`.\n\n",
+     "page": "sig/ELL.md#val-globalred"
+    },
+    {
+     "kind": "val",
+     "name": "minimalModel",
+     "spec": "val minimalModel : curve_q -> curve_q * Rational.t change",
+     "doc": "`minimalModel e` returns `(minCurve, change)` for the global minimal Weierstrass model of `e`.\n\n**Equivalents** PARI/GP `ellminimalmodel`.\n\n",
+     "page": "sig/ELL.md#val-minimalmodel"
+    },
+    {
+     "kind": "val",
+     "name": "minimalDisc",
+     "spec": "val minimalDisc : curve_q -> IntInf.int",
+     "doc": "`minimalDisc e` returns the minimal discriminant `Delta_min` of `e / Q`.\n\n**Equivalents** PARI/GP `ellminimaldisc`.\n\n",
+     "page": "sig/ELL.md#val-minimaldisc"
+    },
+    {
+     "kind": "val",
+     "name": "integralModel",
+     "spec": "val integralModel : curve_q -> curve_q * Rational.t change",
+     "doc": "`integralModel e` returns `(intCurve, change)` with integer Weierstrass coefficients.\n\n**Equivalents** PARI/GP `ellintegralmodel`.\n\n",
+     "page": "sig/ELL.md#val-integralmodel"
+    },
+    {
+     "kind": "val",
+     "name": "minimalTwist",
+     "spec": "val minimalTwist : curve_q -> IntInf.int",
+     "doc": "`minimalTwist e` returns the fundamental discriminant `D` of the quadratic twist of minimal conductor.\n\n**Equivalents** PARI/GP `ellminimaltwist`.\n\n",
+     "page": "sig/ELL.md#val-minimaltwist"
+    },
+    {
+     "kind": "val",
+     "name": "tamagawa",
+     "spec": "val tamagawa : curve_q * IntInf.int option -> IntInf.int",
+     "doc": "`tamagawa (e, pOpt)` returns local Tamagawa number `c_p` (`SOME p`) or global product (`NONE`).\n\n**Equivalents** PARI/GP `elltamagawa`.\n\n",
+     "page": "sig/ELL.md#val-tamagawa"
+    },
+    {
+     "kind": "val",
+     "name": "rootNo",
+     "spec": "val rootNo : curve_q * IntInf.int option -> int",
+     "doc": "`rootNo (e, pOpt)` returns the local (`SOME p`) or global (`NONE`) root number in `{~1, 1}`.\n\n**Equivalents** PARI/GP `ellrootno`.\n\n",
+     "page": "sig/ELL.md#val-rootno"
+    },
+    {
+     "kind": "val",
+     "name": "twist",
+     "spec": "val twist : curve_q * IntInf.int -> curve_q",
+     "doc": "`twist (e, disc)` returns the quadratic twist of `e` by discriminant `disc`.\n\n**Equivalents** PARI/GP `elltwist`.\n\n",
+     "page": "sig/ELL.md#val-twist"
+    },
+    {
+     "kind": "val",
+     "name": "torsQ",
+     "spec": "val torsQ : curve_q -> {group : AbelianGroup.t, gens : Rational.t point list}",
+     "doc": "`torsQ e` computes the rational torsion subgroup `E(Q)_tors` (Mazur's theorem).\n\n**Equivalents** PARI/GP `elltors`.\n\n",
+     "page": "sig/ELL.md#val-torsq"
+    },
+    {
+     "kind": "val",
+     "name": "orderQ",
+     "spec": "val orderQ : curve_q * Rational.t point -> int option",
+     "doc": "`orderQ (e, p)` returns `SOME m` if `p` is a torsion point of order `m`, or `NONE` if infinite order.\n\n**Equivalents** PARI/GP `ellorder`.\n\n",
+     "page": "sig/ELL.md#val-orderq"
+    },
+    {
+     "kind": "val",
+     "name": "isDivisible",
+     "spec": "val isDivisible : curve_q * Rational.t point * int -> Rational.t point option",
+     "doc": "`isDivisible (e, p, n)` returns `SOME q` with `[n]q = p` over `Q`, or `NONE`.\n\n**Equivalents** PARI/GP `ellisdivisible`.\n\n",
+     "page": "sig/ELL.md#val-isdivisible"
+    },
+    {
+     "kind": "val",
+     "name": "nonSingularMultiple",
+     "spec": "val nonSingularMultiple : curve_q * Rational.t point * IntInf.int -> int",
+     "doc": "`nonSingularMultiple (e, p, pPrime)` returns the smallest `m >= 1` such that `[m]p` reduces to a nonsingular point mod `pPrime`.\n\n**Equivalents** PARI/GP `ellnonsingularmultiple`.\n\n",
+     "page": "sig/ELL.md#val-nonsingularmultiple"
+    },
+    {
+     "kind": "val",
+     "name": "isIsomQ",
+     "spec": "val isIsomQ : curve_q * curve_q -> Rational.t change option",
+     "doc": "`isIsomQ (e1, e2)` returns `SOME ch` if `e1 ~= e2` over `Q`, else `NONE`.\n\n**Equivalents** PARI/GP `ellisisom`.\n\n",
+     "page": "sig/ELL.md#val-isisomq"
+    },
+    {
+     "kind": "val",
+     "name": "isCmQ",
+     "spec": "val isCmQ : curve_q -> IntInf.int option",
+     "doc": "`isCmQ e` returns `SOME D` (CM order discriminant `< 0`) if `e` has complex multiplication, else `NONE`.\n\n**Equivalents** PARI/GP `elliscm`.\n\n",
+     "page": "sig/ELL.md#val-iscmq"
+    },
+    {
+     "kind": "val",
+     "name": "isomatQ",
+     "spec": "val isomatQ : curve_q -> {curves : curve_q list, degrees : IntMat.t}",
+     "doc": "`isomatQ e` computes the complete `Q`\\-isogeny class of `e`, isogeny degree matrix, and maps.\n\n**Equivalents** PARI/GP `ellisomat`.\n\n",
+     "page": "sig/ELL.md#val-isomatq"
+    },
+    {
+     "kind": "val",
+     "name": "isotreeQ",
+     "spec": "val isotreeQ : curve_q -> {curves : curve_q list, edges : (int * int * int) list}",
+     "doc": "`isotreeQ e` returns the isogeny graph/tree of `e`.\n\n**Equivalents** PARI/GP `ellisotree`.\n\n",
+     "page": "sig/ELL.md#val-isotreeq"
+    },
+    {
+     "kind": "val",
+     "name": "initFf",
+     "spec": "val initFf : FiniteField.field * FiniteField.elt weierstrass -> curve_ff",
+     "doc": "`initFf (f, w)` initializes an elliptic curve over finite field `f`.\n\n**Equivalents** PARI/GP `ellinit(E, ffgen)`.\n\n",
+     "page": "sig/ELL.md#val-initff"
+    },
+    {
+     "kind": "val",
+     "name": "cardFf",
+     "spec": "val cardFf : MathData.config * curve_ff -> IntInf.int",
+     "doc": "`cardFf (dataCfg, e)` computes `#E(F_q)` via Baby-Step Giant-Step / Schoof-Elkies-Atkin (`seadata`).\n\n**Equivalents** PARI/GP `ellcard`, `ellsea`.\n\n",
+     "page": "sig/ELL.md#val-cardff"
+    },
+    {
+     "kind": "val",
+     "name": "traceFf",
+     "spec": "val traceFf : MathData.config * curve_ff -> IntInf.int",
+     "doc": "`traceFf (dataCfg, e)` returns the Frobenius trace `a_q = q + 1 - #E(F_q)`.\n\n**Equivalents** PARI/GP `elltrace`.\n\n",
+     "page": "sig/ELL.md#val-traceff"
+    },
+    {
+     "kind": "val",
+     "name": "charPolyFf",
+     "spec": "val charPolyFf : MathData.config * curve_ff -> IntPoly.t",
+     "doc": "`charPolyFf (dataCfg, e)` returns the Frobenius characteristic polynomial `x^2 - a_q * x + q`.\n\n**Equivalents** PARI/GP `ellcharpoly`.\n\n",
+     "page": "sig/ELL.md#val-charpolyff"
+    },
+    {
+     "kind": "val",
+     "name": "groupFf",
+     "spec": "val groupFf : MathData.config * curve_ff -> {group : AbelianGroup.t, gens : FiniteField.elt point list}",
+     "doc": "`groupFf (dataCfg, e)` computes the finite abelian group structure and generators of `E(F_q)`.\n\n**Equivalents** PARI/GP `ellgroup`.\n\n",
+     "page": "sig/ELL.md#val-groupff"
+    },
+    {
+     "kind": "val",
+     "name": "logFf",
+     "spec": "val logFf : MathData.config * curve_ff * FiniteField.elt point * FiniteField.elt point * IntInf.int option -> IntInf.int option",
+     "doc": "`logFf (dataCfg, e, p, base, orderOpt)` computes the discrete logarithm `k` with `[k]base = p` in `E(F_q)`.\n\n**Equivalents** PARI/GP `elllog`.\n\n",
+     "page": "sig/ELL.md#val-logff"
+    },
+    {
+     "kind": "val",
+     "name": "tatePairingFf",
+     "spec": "val tatePairingFf : curve_ff * FiniteField.elt point * FiniteField.elt point * IntInf.int -> FiniteField.elt",
+     "doc": "`tatePairingFf (e, p, q, m)` computes the reduced Tate pairing `t_m(p, q)` in `F_q^*`.\n\n**Equivalents** PARI/GP `elltatepairing`.\n\n",
+     "page": "sig/ELL.md#val-tatepairingff"
+    },
+    {
+     "kind": "val",
+     "name": "isSupersingularFf",
+     "spec": "val isSupersingularFf : curve_ff -> bool",
+     "doc": "`isSupersingularFf e` tests whether `e / F_q` is supersingular.\n\n**Equivalents** PARI/GP `ellissupersingular`.\n\n",
+     "page": "sig/ELL.md#val-issupersingularff"
+    },
+    {
+     "kind": "val",
+     "name": "supersingularJ",
+     "spec": "val supersingularJ : IntInf.int -> FiniteField.field * FiniteField.elt",
+     "doc": "`supersingularJ p` returns a supersingular j-invariant in `F_{p^2}` for prime `p`.\n\n**Equivalents** PARI/GP `ellsupersingularj`.\n\n",
+     "page": "sig/ELL.md#val-supersingularj"
+    },
+    {
+     "kind": "val",
+     "name": "ap",
+     "spec": "val ap : curve_q * IntInf.int -> IntInf.int",
+     "doc": "`ap (e, p)` computes the Frobenius trace `a_p` of `e / Q` at prime `p`.\n\n**Equivalents** PARI/GP `ellap`.\n\n",
+     "page": "sig/ELL.md#val-ap"
+    },
+    {
+     "kind": "val",
+     "name": "ak",
+     "spec": "val ak : curve_q * IntInf.int -> IntInf.int",
+     "doc": "`ak (e, n)` computes the `n`\\-th L-series coefficient `a_n` of `e / Q`.\n\n**Equivalents** PARI/GP `ellak`.\n\n",
+     "page": "sig/ELL.md#val-ak"
+    },
+    {
+     "kind": "val",
+     "name": "an",
+     "spec": "val an : curve_q * int -> IntInf.int vector",
+     "doc": "`an (e, maxN)` returns `[a_1, ..., a_maxN]` for `e / Q`.\n\n**Equivalents** PARI/GP `ellan`.\n\n",
+     "page": "sig/ELL.md#val-an"
+    },
+    {
+     "kind": "val",
+     "name": "modularEqn",
+     "spec": "val modularEqn : MathData.config * int -> IntPoly.t vector",
+     "doc": "`modularEqn (dataCfg, level)` returns the classical modular polynomial `Phi_level(x, y)` for SEA.\n\n**Equivalents** PARI/GP `ellmodulareqn`.\n\n",
+     "page": "sig/ELL.md#val-modulareqn"
+    },
+    {
+     "kind": "val",
+     "name": "initNf",
+     "spec": "val initNf : Nf.t * Nf.elt weierstrass -> curve_nf",
+     "doc": "`initNf (k, w)` initializes an elliptic curve over number field `k`.\n\n",
+     "page": "sig/ELL.md#val-initnf"
+    },
+    {
+     "kind": "val",
+     "name": "torsNf",
+     "spec": "val torsNf : curve_nf -> {group : AbelianGroup.t, gens : Nf.elt point list}",
+     "doc": "`torsNf e` computes the torsion subgroup `E(K)_tors` over number field `K`.\n\n",
+     "page": "sig/ELL.md#val-torsnf"
+    },
+    {
+     "kind": "val",
+     "name": "localRedNf",
+     "spec": "val localRedNf : curve_nf * Nf.prime_ideal -> {condExp : int, kodairaCode : string, tamagawa : int}",
+     "doc": "`localRedNf (e, pr)` runs Tate's algorithm at prime ideal `pr` of `O_K`.\n\n",
+     "page": "sig/ELL.md#val-localrednf"
+    },
+    {
+     "kind": "val",
+     "name": "globalRedNf",
+     "spec": "val globalRedNf : Bnf.t * curve_nf -> {conductor : Ideal.t, tamagawaProd : IntInf.int}",
+     "doc": "`globalRedNf (b, e)` computes conductor ideal and global reduction over `Bnf.t`.\n\n",
+     "page": "sig/ELL.md#val-globalrednf"
+    },
+    {
+     "kind": "val",
+     "name": "initC",
+     "spec": "val initC : int -> ComplexBall.t weierstrass -> curve_c",
+     "doc": "`initC prec w` initializes a complex elliptic curve at `prec` bits of precision.\n\n**Equivalents** PARI/GP `ellinit`.\n\n",
+     "page": "sig/ELL.md#val-initc"
+    },
+    {
+     "kind": "val",
+     "name": "periods",
+     "spec": "val periods : int -> curve_c -> {omega1 : ComplexBall.t, omega2 : ComplexBall.t, area : RealBall.t}",
+     "doc": "`periods prec e` computes complex lattice periods `{omega1, omega2, area}` with `Im(omega1/omega2) > 0`.\n\n**Equivalents** PARI/GP `ellperiods`.\n\n",
+     "page": "sig/ELL.md#val-periods"
+    },
+    {
+     "kind": "val",
+     "name": "eta",
+     "spec": "val eta : int -> curve_c -> ComplexBall.t * ComplexBall.t",
+     "doc": "`eta prec e` computes the quasi-periods `(eta1, eta2)` satisfying Legendre's relation `omega1 * eta2 - omega2 * eta1 = 2 * pi * i`.\n\n**Equivalents** PARI/GP `elleta`.\n\n",
+     "page": "sig/ELL.md#val-eta"
+    },
+    {
+     "kind": "val",
+     "name": "eisNum",
+     "spec": "val eisNum : int -> curve_c * int * bool -> ComplexBall.t",
+     "doc": "`eisNum prec (e, weight, normalized)` computes the lattice Eisenstein number of even `weight >= 2`; when `normalized` is true, returns `(g2, g3)` for weights `4` and `6`.\n\n**Equivalents** PARI/GP `elleisnum`.\n\n",
+     "page": "sig/ELL.md#val-eisnum"
+    },
+    {
+     "kind": "val",
+     "name": "wp",
+     "spec": "val wp : int -> curve_c * ComplexBall.t -> ComplexBall.t * ComplexBall.t",
+     "doc": "`wp prec (e, z)` computes the Weierstrass elliptic functions `(wp(z), wp'(z))`.\n\n**Equivalents** PARI/GP `ellwp`.\n\n",
+     "page": "sig/ELL.md#val-wp"
+    },
+    {
+     "kind": "val",
+     "name": "zeta",
+     "spec": "val zeta : int -> curve_c * ComplexBall.t -> ComplexBall.t",
+     "doc": "`zeta prec (e, z)` computes the Weierstrass zeta function `zeta(z)`.\n\n**Equivalents** PARI/GP `ellzeta`.\n\n",
+     "page": "sig/ELL.md#val-zeta"
+    },
+    {
+     "kind": "val",
+     "name": "sigma",
+     "spec": "val sigma : int -> curve_c * ComplexBall.t -> ComplexBall.t",
+     "doc": "`sigma prec (e, z)` computes the Weierstrass sigma function `sigma(z)`.\n\n**Equivalents** PARI/GP `ellsigma`.\n\n",
+     "page": "sig/ELL.md#val-sigma"
+    },
+    {
+     "kind": "val",
+     "name": "ellJ",
+     "spec": "val ellJ : int -> ComplexBall.t -> ComplexBall.t",
+     "doc": "`ellJ prec tau` computes the modular `j`\\-invariant `j(tau)` for `Im(tau) > 0`.\n\n**Equivalents** PARI/GP `ellj`.\n\n",
+     "page": "sig/ELL.md#val-ellj"
+    },
+    {
+     "kind": "val",
+     "name": "pointToZ",
+     "spec": "val pointToZ : int -> curve_c * ComplexBall.t point -> ComplexBall.t",
+     "doc": "`pointToZ prec (e, pt)` maps a point on `e` into the complex torus `C / (Z * omega1 + Z * omega2)`.\n\n**Equivalents** PARI/GP `ellpointtoz`.\n\n",
+     "page": "sig/ELL.md#val-pointtoz"
+    },
+    {
+     "kind": "val",
+     "name": "zToPoint",
+     "spec": "val zToPoint : int -> curve_c * ComplexBall.t -> ComplexBall.t point",
+     "doc": "`zToPoint prec (e, z)` maps a complex torus parameter `z` back to an affine or infinity point on `e`.\n\n**Equivalents** PARI/GP `ellztopoint`.\n\n",
+     "page": "sig/ELL.md#val-ztopoint"
+    },
+    {
+     "kind": "val",
+     "name": "taniyama",
+     "spec": "val taniyama : curve_q * int -> Rational.t PowerSeries.ser * Rational.t PowerSeries.ser",
+     "doc": "`taniyama (e, n)` computes the modular parametrization power series `(X(q), Y(q))` of `e / Q` to precision `n`.\n\n**Equivalents** PARI/GP `elltaniyama`.\n\n",
+     "page": "sig/ELL.md#val-taniyama"
+    },
+    {
+     "kind": "val",
+     "name": "formalDiff",
+     "spec": "val formalDiff : curve_q * int -> Rational.t PowerSeries.ser",
+     "doc": "`formalDiff (e, n)` computes the invariant differential expansion `omega / dt` at `t = -x/y` to precision `n`.\n\n**Equivalents** PARI/GP `ellformaldifferential`.\n\n",
+     "page": "sig/ELL.md#val-formaldiff"
+    },
+    {
+     "kind": "val",
+     "name": "formalLog",
+     "spec": "val formalLog : curve_q * int -> Rational.t PowerSeries.ser",
+     "doc": "`formalLog (e, n)` computes the formal group logarithm series `log_E(t)` to precision `n`.\n\n**Equivalents** PARI/GP `ellformallog`.\n\n",
+     "page": "sig/ELL.md#val-formallog"
+    },
+    {
+     "kind": "val",
+     "name": "formalExp",
+     "spec": "val formalExp : curve_q * int -> Rational.t PowerSeries.ser",
+     "doc": "`formalExp (e, n)` computes the formal group exponential series `exp_E(z)` to precision `n`.\n\n**Equivalents** PARI/GP `ellformalexp`.\n\n",
+     "page": "sig/ELL.md#val-formalexp"
+    },
+    {
+     "kind": "val",
+     "name": "formalW",
+     "spec": "val formalW : curve_q * int -> Rational.t PowerSeries.ser",
+     "doc": "`formalW (e, n)` computes the formal group series `w(t) = -1/y` to order `n`.\n\n**Equivalents** PARI/GP `ellformalw`.\n\n",
+     "page": "sig/ELL.md#val-formalw"
+    },
+    {
+     "kind": "val",
+     "name": "formalPoint",
+     "spec": "val formalPoint : curve_q * int -> Rational.t PowerSeries.ser * Rational.t PowerSeries.ser",
+     "doc": "`formalPoint (e, n)` computes `(x(t), y(t))` in the formal group parameter `t = -x/y` to order `n`.\n\n**Equivalents** PARI/GP `ellformalpoint`.\n\n",
+     "page": "sig/ELL.md#val-formalpoint"
+    },
+    {
+     "kind": "val",
+     "name": "height",
+     "spec": "val height : int -> curve_q * Rational.t point -> RealBall.t",
+     "doc": "`height prec (e, pt)` computes the canonical Neron-Tate height `h^(pt)` of `pt` in `E(Q)`.\n\n**Equivalents** PARI/GP `ellheight`.\n\n",
+     "page": "sig/ELL.md#val-height"
+    },
+    {
+     "kind": "val",
+     "name": "bil",
+     "spec": "val bil : int -> curve_q * Rational.t point * Rational.t point -> RealBall.t",
+     "doc": "`bil prec (e, p, q)` computes the Neron-Tate bilinear height pairing `<p, q>`.\n\n**Equivalents** PARI/GP `ellbil`.\n\n",
+     "page": "sig/ELL.md#val-bil"
+    },
+    {
+     "kind": "val",
+     "name": "heightMatrix",
+     "spec": "val heightMatrix : int -> curve_q * Rational.t point list -> BallLinAlg.real_mat",
+     "doc": "`heightMatrix prec (e, pts)` computes the Neron-Tate regulator height matrix of `pts`.\n\n**Equivalents** PARI/GP `ellheightmatrix`.\n\n",
+     "page": "sig/ELL.md#val-heightmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "lSeriesSpec",
+     "spec": "val lSeriesSpec : curve_q -> LSeries.spec",
+     "doc": "`lSeriesSpec e` constructs the `LSeries.spec` of `L(E, s)` for `e / Q`.\n\n**Equivalents** PARI/GP `elllseries`.\n\n",
+     "page": "sig/ELL.md#val-lseriesspec"
+    },
+    {
+     "kind": "val",
+     "name": "l1",
+     "spec": "val l1 : int -> curve_q * int -> RealBall.t BallAnalysis.approx",
+     "doc": "`l1 prec (e, derivOrder)` evaluates `L^(derivOrder)(E, 1)`.\n\n**Equivalents** PARI/GP `ellL1`.\n\n",
+     "page": "sig/ELL.md#val-l1"
+    },
+    {
+     "kind": "val",
+     "name": "analyticRank",
+     "spec": "val analyticRank : int -> curve_q * RealBall.t option -> {rank : int, leadingDeriv : RealBall.t} BallAnalysis.approx",
+     "doc": "`analyticRank prec (e, epsOpt)` computes the analytic rank `r` and leading derivative `L^(r)(E, 1)`.\n\n**Equivalents** PARI/GP `ellanalyticrank`.\n\n",
+     "page": "sig/ELL.md#val-analyticrank"
+    },
+    {
+     "kind": "val",
+     "name": "bsd",
+     "spec": "val bsd : int -> curve_q -> RealBall.t",
+     "doc": "`bsd prec e` computes the BSD constant `Omega * prod c_p / |E(Q)_tors|^2` (predicting `|Sha| * R` when paired with `L^(r)(E, 1) / r!`).\n\n**Equivalents** PARI/GP `ellbsd`.\n\n",
+     "page": "sig/ELL.md#val-bsd"
+    },
+    {
+     "kind": "val",
+     "name": "modDegree",
+     "spec": "val modDegree : int -> curve_q -> IntInf.int * RealBall.t",
+     "doc": "`modDegree prec e` computes the modular degree `deg(phi_E)` of `e / Q` and its real error indicator.\n\n**Equivalents** PARI/GP `ellmoddegree`.\n\n",
+     "page": "sig/ELL.md#val-moddegree"
+    },
+    {
+     "kind": "val",
+     "name": "maninConstant",
+     "spec": "val maninConstant : curve_q -> IntInf.int",
+     "doc": "`maninConstant e` computes the Manin constant `c_E` of `e / Q`.\n\n**Equivalents** PARI/GP `ellmaninconstant`.\n\n",
+     "page": "sig/ELL.md#val-maninconstant"
+    },
+    {
+     "kind": "val",
+     "name": "heegner",
+     "spec": "val heegner : int -> curve_q -> Rational.t point",
+     "doc": "`heegner prec e` computes a non-torsion rational point of analytic-rank-1 curve `e / Q` via Heegner points.\n\n**Equivalents** PARI/GP `ellheegner`.\n\n",
+     "page": "sig/ELL.md#val-heegner"
+    },
+    {
+     "kind": "val",
+     "name": "heegnerTwist",
+     "spec": "val heegnerTwist : curve_q * IntInf.int option -> IntInf.int",
+     "doc": "`heegnerTwist (e, discBound)` finds a suitable Heegner fundamental discriminant `D < 0` for `e`.\n\n**Equivalents** PARI/GP `ellheegnertwist`.\n\n",
+     "page": "sig/ELL.md#val-heegnertwist"
+    },
+    {
+     "kind": "val",
+     "name": "rankInit",
+     "spec": "val rankInit : curve_q -> rank_ctx",
+     "doc": "`rankInit e` initializes 2-descent data for `e / Q`.\n\n**Equivalents** PARI/GP `ellrankinit`.\n\n",
+     "page": "sig/ELL.md#val-rankinit"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : rank_ctx * int * Rational.t point list -> rank_result",
+     "doc": "`rank (ctx, effort, knownPts)` performs 2-descent to bound/prove the Mordell-Weil rank and find independent points.\n\n**Equivalents** PARI/GP `ellrank`.\n\n",
+     "page": "sig/ELL.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "twoCover",
+     "spec": "val twoCover : curve_q * IntPoly.t -> Rational.t point option",
+     "doc": "`twoCover (e, quartic)` computes a rational point on a 2-cover quartic `y^2 = g(x)` if found within effort bound.\n\n**Equivalents** PARI/GP `ell2cover`.\n\n",
+     "page": "sig/ELL.md#val-twocover"
+    },
+    {
+     "kind": "val",
+     "name": "generators",
+     "spec": "val generators : MathData.config * curve_q -> Rational.t point list * RealBall.t",
+     "doc": "`generators (dataCfg, e)` computes Mordell-Weil generators of `e / Q` using `elldata` or 2-descent + Heegner + saturation.\n\n**Equivalents** PARI/GP `ellgenerators`.\n\n",
+     "page": "sig/ELL.md#val-generators"
+    },
+    {
+     "kind": "val",
+     "name": "saturation",
+     "spec": "val saturation : curve_q * Rational.t point list * int -> Rational.t point list * IntInf.int",
+     "doc": "`saturation (e, pts, maxPrime)` saturates independent points `pts` in `E(Q)` at all primes `<= maxPrime`, returning `(gens, index)`.\n\n**Equivalents** PARI/GP `ellsaturation`.\n\n",
+     "page": "sig/ELL.md#val-saturation"
+    },
+    {
+     "kind": "val",
+     "name": "ratPoints",
+     "spec": "val ratPoints : curve_q * IntInf.int -> Rational.t point list",
+     "doc": "`ratPoints (e, heightBound)` searches for all rational points on `e` of naive `x`\\-height `<= heightBound`.\n\n**Equivalents** PARI/GP `ellratpoints`.\n\n",
+     "page": "sig/ELL.md#val-ratpoints"
+    },
+    {
+     "kind": "val",
+     "name": "initPadic",
+     "spec": "val initPadic : Padic.field * Padic.t weierstrass * int -> curve_padic",
+     "doc": "`initPadic (f, w, relPrec)` initializes a `p`\\-adic elliptic curve over `Q_p` with precision `relPrec`.\n\n**Equivalents** PARI/GP `ellinit`.\n\n",
+     "page": "sig/ELL.md#val-initpadic"
+    },
+    {
+     "kind": "val",
+     "name": "padicFrobenius",
+     "spec": "val padicFrobenius : curve_q * IntInf.int * int -> Padic.t vector vector",
+     "doc": "`padicFrobenius (e, p, prec)` computes the Monsky-Washnitzer Frobenius matrix on `H^1_dR(E / Q_p)`.\n\n**Equivalents** PARI/GP `ellpadicfrobenius`.\n\n",
+     "page": "sig/ELL.md#val-padicfrobenius"
+    },
+    {
+     "kind": "val",
+     "name": "padicS2",
+     "spec": "val padicS2 : curve_q * IntInf.int * int -> Padic.t",
+     "doc": "`padicS2 (e, p, prec)` computes the `p`\\-adic slope parameter `s_2` for the canonical `p`\\-adic height.\n\n**Equivalents** PARI/GP `ellpadics2`.\n\n",
+     "page": "sig/ELL.md#val-padics2"
+    },
+    {
+     "kind": "val",
+     "name": "padicLog",
+     "spec": "val padicLog : curve_q * IntInf.int * int * Rational.t point -> Padic.t",
+     "doc": "`padicLog (e, p, prec, pt)` computes the `p`\\-adic formal group logarithm of `pt` in `E(Q)`.\n\n**Equivalents** PARI/GP `ellpadiclog`.\n\n",
+     "page": "sig/ELL.md#val-padiclog"
+    },
+    {
+     "kind": "val",
+     "name": "padicHeight",
+     "spec": "val padicHeight : curve_q * IntInf.int * int * Rational.t point -> Padic.t",
+     "doc": "`padicHeight (e, p, prec, pt)` computes the cyclotomic Mazur-Tate `p`\\-adic canonical height `h_p(pt)`.\n\n**Equivalents** PARI/GP `ellpadicheight`.\n\n",
+     "page": "sig/ELL.md#val-padicheight"
+    },
+    {
+     "kind": "val",
+     "name": "padicHeightMatrix",
+     "spec": "val padicHeightMatrix : curve_q * IntInf.int * int * Rational.t point list -> Padic.t vector vector",
+     "doc": "`padicHeightMatrix (e, p, prec, pts)` computes the `p`\\-adic height pairing matrix of `pts`.\n\n**Equivalents** PARI/GP `ellpadicheightmatrix`.\n\n",
+     "page": "sig/ELL.md#val-padicheightmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "padicRegulator",
+     "spec": "val padicRegulator : curve_q * IntInf.int * int * Rational.t point list -> Padic.t",
+     "doc": "`padicRegulator (e, p, prec, pts)` computes the `p`\\-adic regulator determinant of `pts`.\n\n**Equivalents** PARI/GP `ellpadicregulator`.\n\n",
+     "page": "sig/ELL.md#val-padicregulator"
+    }
+   ]
+  },
+  "ELL_DB": {
+   "doc": "Cremona elliptic curve database: name conversion, lookup by label or\nconductor, curve identification, and streaming iteration.\n\n**Equivalents** PARI/GP `ellconvertname`, `ellidentify`, `ellsearch`, `forell`.\n\n",
+   "page": "sig/ELL_DB.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "entry",
+     "spec": "type entry = {\n  name : string,\n  conductor : int,\n  isoClass : string,\n  curveNum : int,\n  model : Rational.t Ell.weierstrass,\n  generators : Rational.t Ell.point list\n}",
+     "doc": "Cremona database entry for an elliptic curve over `Q`.\n\n",
+     "page": "sig/ELL_DB.md#type-entry"
+    },
+    {
+     "kind": "val",
+     "name": "convertName",
+     "spec": "val convertName : string -> {conductor : int, isoClass : int, curveNum : int}",
+     "doc": "`convertName label` parses a Cremona label (e.g. `\"11a1\"`) into `{conductor, isoClass, curveNum}` where `isoClass` is zero-based (`\"a\" -> 0`).\n\n**Equivalents** PARI/GP `ellconvertname`.\n\n",
+     "page": "sig/ELL_DB.md#val-convertname"
+    },
+    {
+     "kind": "val",
+     "name": "formatName",
+     "spec": "val formatName : {conductor : int, isoClass : int, curveNum : int} -> string",
+     "doc": "`formatName parts` formats `{conductor, isoClass, curveNum}` back into a Cremona label string.\n\n**Equivalents** PARI/GP `ellconvertname`.\n\n",
+     "page": "sig/ELL_DB.md#val-formatname"
+    },
+    {
+     "kind": "val",
+     "name": "identify",
+     "spec": "val identify : MathData.config * Ell.curve_q -> (entry * Rational.t Ell.change) option",
+     "doc": "`identify (cfg, e)` identifies the minimal model of `e / Q` in the Cremona database, returning `(entry, change)` mapping `e` to the model of `entry`.\n\n**Equivalents** PARI/GP `ellidentify`.\n\n",
+     "page": "sig/ELL_DB.md#val-identify"
+    },
+    {
+     "kind": "val",
+     "name": "searchByName",
+     "spec": "val searchByName : MathData.config * string -> entry list",
+     "doc": "`searchByName (cfg, pattern)` finds database entries matching a Cremona label, isogeny class prefix (e.g. `\"11a\"`), or conductor string.\n\n**Equivalents** PARI/GP `ellsearch`.\n\n",
+     "page": "sig/ELL_DB.md#val-searchbyname"
+    },
+    {
+     "kind": "val",
+     "name": "searchByConductor",
+     "spec": "val searchByConductor : MathData.config * int -> entry list",
+     "doc": "`searchByConductor (cfg, conductor)` returns all Cremona database entries with conductor `conductor`.\n\n**Equivalents** PARI/GP `ellsearch`.\n\n",
+     "page": "sig/ELL_DB.md#val-searchbyconductor"
+    },
+    {
+     "kind": "val",
+     "name": "forEll",
+     "spec": "val forEll : MathData.config * int * int * bool -> entry MathIter.stream",
+     "doc": "`forEll (cfg, lo, hi, optimalOnly)` streams Cremona entries with conductors in `[lo, hi]`; when `optimalOnly` is true, yields only curve `\"1\"` per isogeny class.\n\n**Equivalents** PARI/GP `forell`.\n\n",
+     "page": "sig/ELL_DB.md#val-forell"
+    }
+   ]
+  },
+  "HYPERELL": {
+   "doc": "Hyperelliptic and genus-2 curves `y^2 + Q(x)*y = P(x)` over `Q`, `C`, and\ngeneric `FieldCtx` domains.\n\nSupports Liu's genus-2 local/global reduction, Igusa invariants, minimal and\nextremal integral models, Stoll-Cremona reduction, Kedlaya-Harvey p-adic\nFrobenius and zeta characteristic polynomials, Molin-Neurohr complex period\nmatrices, Stoll's rational-point sieve, automorphisms, and isomorphisms.\n\n**Equivalents** PARI/GP `genus2red`, `genus2igusa`, `genus2charpoly`,\n`hyperellred`, `hyperellminimalmodel`, `hyperellminimaldisc`,\n`hyperellextremalmodels`, `hyperellcharpoly`, `hyperelldisc`,\n`hyperellisoncurve`, `hyperellordinate`, `hyperellchangecurve`,\n`hyperellchangepoint`, `hyperellchangepointinv`, `hyperellchangecompose`,\n`hyperellchangeinvert`, `hyperellpadicfrobenius`, `hyperellperiods`,\n`hyperellratpoints`, `hyperellauto`, `hyperellisisom`; SageMath\n`HyperellipticCurve`.\n\n",
+   "page": "sig/HYPERELL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "curve",
+     "spec": "type 'a curve = {p : 'a PolyCtx.poly, q : 'a PolyCtx.poly}",
+     "doc": "Hyperelliptic curve model `y^2 + q(x)*y = p(x)` over coefficient type `'a`.\n\n",
+     "page": "sig/HYPERELL.md#type-curve"
+    },
+    {
+     "kind": "datatype",
+     "name": "point",
+     "spec": "datatype 'a point =\n    InfPlus\n  | InfMinus\n  | Affine of 'a * 'a",
+     "doc": "Affine or infinity point on a hyperelliptic curve.\n\n",
+     "page": "sig/HYPERELL.md#type-point"
+    },
+    {
+     "kind": "type",
+     "name": "change",
+     "spec": "type 'a change = {\n  m00 : 'a, m01 : 'a, m10 : 'a, m11 : 'a,\n  e : 'a,\n  h : 'a PolyCtx.poly\n}",
+     "doc": "Projective coordinate change `(M in GL_2, e in K^*, H(x))` on `y^2 + Q*y = P`.\n\n",
+     "page": "sig/HYPERELL.md#type-change"
+    },
+    {
+     "kind": "type",
+     "name": "igusa_invs",
+     "spec": "type igusa_invs = {\n  j2 : Rational.t,\n  j4 : Rational.t,\n  j6 : Rational.t,\n  j8 : Rational.t,\n  j10 : Rational.t\n}",
+     "doc": "Igusa-Clebsch / Igusa invariants `[J2, J4, J6, J8, J10]` of a genus-2 curve.\n\n",
+     "page": "sig/HYPERELL.md#type-igusa_invs"
+    },
+    {
+     "kind": "type",
+     "name": "genus2_red",
+     "spec": "type genus2_red = {\n  conductor : IntInf.int,\n  conductorFactor : FactorInt.factorization,\n  minimalModel : Rational.t curve,\n  localTypes : (IntInf.int * string * string) list\n}",
+     "doc": "Liu's genus-2 reduction report (`genus2red`).\n\n",
+     "page": "sig/HYPERELL.md#type-genus2_red"
+    },
+    {
+     "kind": "val",
+     "name": "discQ",
+     "spec": "val discQ : Rational.t curve -> Rational.t",
+     "doc": "`discQ c` computes the exact discriminant of hyperelliptic curve `c / Q`.\n\n**Equivalents** PARI/GP `hyperelldisc`.\n\n",
+     "page": "sig/HYPERELL.md#val-discq"
+    },
+    {
+     "kind": "val",
+     "name": "genus",
+     "spec": "val genus : 'a curve -> int",
+     "doc": "`genus c` returns the arithmetic genus `g = floor((max(deg p, 2*deg q) - 1)/2)`.\n\n",
+     "page": "sig/HYPERELL.md#val-genus"
+    },
+    {
+     "kind": "val",
+     "name": "isOnCurveCtx",
+     "spec": "val isOnCurveCtx : 'a RingCtx.field_ctx -> 'a curve * 'a point -> bool",
+     "doc": "`isOnCurveCtx ctx (c, pt)` tests whether `pt` lies on `c`.\n\n**Equivalents** PARI/GP `hyperellisoncurve`.\n\n",
+     "page": "sig/HYPERELL.md#val-isoncurvectx"
+    },
+    {
+     "kind": "val",
+     "name": "ordinateQ",
+     "spec": "val ordinateQ : Rational.t curve * Rational.t -> Rational.t list",
+     "doc": "`ordinateQ (c, x)` computes all rational `y` with `(x, y)` on `c / Q`.\n\n**Equivalents** PARI/GP `hyperellordinate`.\n\n",
+     "page": "sig/HYPERELL.md#val-ordinateq"
+    },
+    {
+     "kind": "val",
+     "name": "changeCurveCtx",
+     "spec": "val changeCurveCtx : 'a RingCtx.field_ctx -> 'a curve * 'a change -> 'a curve",
+     "doc": "`changeCurveCtx ctx (c, ch)` transforms `c` under coordinate change `ch`.\n\n**Equivalents** PARI/GP `hyperellchangecurve`.\n\n",
+     "page": "sig/HYPERELL.md#val-changecurvectx"
+    },
+    {
+     "kind": "val",
+     "name": "changePointCtx",
+     "spec": "val changePointCtx : 'a RingCtx.field_ctx -> 'a point * 'a change -> 'a point",
+     "doc": "`changePointCtx ctx (pt, ch)` transforms point `pt` under `ch`.\n\n**Equivalents** PARI/GP `hyperellchangepoint`.\n\n",
+     "page": "sig/HYPERELL.md#val-changepointctx"
+    },
+    {
+     "kind": "val",
+     "name": "changePointInvCtx",
+     "spec": "val changePointInvCtx : 'a RingCtx.field_ctx -> 'a point * 'a change -> 'a point",
+     "doc": "`changePointInvCtx ctx (pt, ch)` applies inverse transform of `ch` to `pt`.\n\n**Equivalents** PARI/GP `hyperellchangepointinv`.\n\n",
+     "page": "sig/HYPERELL.md#val-changepointinvctx"
+    },
+    {
+     "kind": "val",
+     "name": "changeComposeCtx",
+     "spec": "val changeComposeCtx : 'a RingCtx.field_ctx -> 'a change * 'a change -> 'a change",
+     "doc": "`changeComposeCtx ctx (c1, c2)` composes two hyperelliptic coordinate changes.\n\n**Equivalents** PARI/GP `hyperellchangecompose`.\n\n",
+     "page": "sig/HYPERELL.md#val-changecomposectx"
+    },
+    {
+     "kind": "val",
+     "name": "changeInvertCtx",
+     "spec": "val changeInvertCtx : 'a RingCtx.field_ctx -> 'a change -> 'a change",
+     "doc": "`changeInvertCtx ctx ch` inverts coordinate change `ch`.\n\n**Equivalents** PARI/GP `hyperellchangeinvert`.\n\n",
+     "page": "sig/HYPERELL.md#val-changeinvertctx"
+    },
+    {
+     "kind": "val",
+     "name": "genus2Igusa",
+     "spec": "val genus2Igusa : Rational.t curve -> igusa_invs",
+     "doc": "`genus2Igusa c` computes Igusa invariants `[J2, J4, J6, J8, J10]` of genus-2 curve `c`.\n\n**Equivalents** PARI/GP `genus2igusa`.\n\n",
+     "page": "sig/HYPERELL.md#val-genus2igusa"
+    },
+    {
+     "kind": "val",
+     "name": "genus2Red",
+     "spec": "val genus2Red : Rational.t curve * IntInf.int option -> genus2_red",
+     "doc": "`genus2Red (c, primeOpt)` runs Qing Liu's genus-2 reduction algorithm globally (`NONE`) or at `primeOpt`.\n\n**Equivalents** PARI/GP `genus2red`.\n\n",
+     "page": "sig/HYPERELL.md#val-genus2red"
+    },
+    {
+     "kind": "val",
+     "name": "red",
+     "spec": "val red : Rational.t curve -> Rational.t curve * Rational.t change",
+     "doc": "`red c` reduces the binary form and coefficients of `c / Q` via Stoll-Cremona reduction.\n\n**Equivalents** PARI/GP `hyperellred`.\n\n",
+     "page": "sig/HYPERELL.md#val-red"
+    },
+    {
+     "kind": "val",
+     "name": "minimalModel",
+     "spec": "val minimalModel : Rational.t curve -> Rational.t curve * Rational.t change",
+     "doc": "`minimalModel c` computes a global minimal integral model of `c / Q` and coordinate transform.\n\n**Equivalents** PARI/GP `hyperellminimalmodel`.\n\n",
+     "page": "sig/HYPERELL.md#val-minimalmodel"
+    },
+    {
+     "kind": "val",
+     "name": "minimalDisc",
+     "spec": "val minimalDisc : Rational.t curve -> IntInf.int",
+     "doc": "`minimalDisc c` returns the minimal integral discriminant of `c / Q`.\n\n**Equivalents** PARI/GP `hyperellminimaldisc`.\n\n",
+     "page": "sig/HYPERELL.md#val-minimaldisc"
+    },
+    {
+     "kind": "val",
+     "name": "extremalModels",
+     "spec": "val extremalModels : Rational.t curve * IntInf.int -> (Rational.t curve * Rational.t change) list",
+     "doc": "`extremalModels (c, prime)` computes all extremal integral models of `c` at `prime`.\n\n**Equivalents** PARI/GP `hyperellextremalmodels`.\n\n",
+     "page": "sig/HYPERELL.md#val-extremalmodels"
+    },
+    {
+     "kind": "val",
+     "name": "padicFrobenius",
+     "spec": "val padicFrobenius : Rational.t curve * IntInf.int * int -> Padic.t vector vector",
+     "doc": "`padicFrobenius (c, p, relPrec)` computes the `2g`\\-by-`2g` Frobenius matrix on Monsky-Washnitzer cohomology via Kedlaya-Harvey.\n\n**Equivalents** PARI/GP `hyperellpadicfrobenius`.\n\n",
+     "page": "sig/HYPERELL.md#val-padicfrobenius"
+    },
+    {
+     "kind": "val",
+     "name": "charPoly",
+     "spec": "val charPoly : Rational.t curve * IntInf.int -> IntPoly.t",
+     "doc": "`charPoly (c, p)` computes the Frobenius characteristic polynomial `L_p(T)` of `c` at good odd prime `p`.\n\n**Equivalents** PARI/GP `hyperellcharpoly`.\n\n",
+     "page": "sig/HYPERELL.md#val-charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "genus2CharPoly",
+     "spec": "val genus2CharPoly : Rational.t curve * IntInf.int -> IntPoly.t",
+     "doc": "`genus2CharPoly (c, p)` computes the Frobenius characteristic polynomial of genus-2 curve `c` mod `p`.\n\n**Equivalents** PARI/GP `genus2charpoly`.\n\n",
+     "page": "sig/HYPERELL.md#val-genus2charpoly"
+    },
+    {
+     "kind": "val",
+     "name": "periods",
+     "spec": "val periods : int -> ComplexBall.t curve -> BallLinAlg.complex_mat",
+     "doc": "`periods prec c` computes the `g`\\-by-`2g` big period matrix `(Omega_1 | Omega_2)` of `c / C` at `prec` bits.\n\n**Equivalents** PARI/GP `hyperellperiods`.\n\n",
+     "page": "sig/HYPERELL.md#val-periods"
+    },
+    {
+     "kind": "val",
+     "name": "ratPoints",
+     "spec": "val ratPoints : Rational.t curve * IntInf.int -> Rational.t point list",
+     "doc": "`ratPoints (c, heightBound)` finds all rational points on `c / Q` of naive x-height `<= heightBound`.\n\n**Equivalents** PARI/GP `hyperellratpoints`.\n\n",
+     "page": "sig/HYPERELL.md#val-ratpoints"
+    },
+    {
+     "kind": "val",
+     "name": "auto",
+     "spec": "val auto : Rational.t curve -> Rational.t change list",
+     "doc": "`auto c` computes the rational automorphism group of `c`.\n\n**Equivalents** PARI/GP `hyperellauto`.\n\n",
+     "page": "sig/HYPERELL.md#val-auto"
+    },
+    {
+     "kind": "val",
+     "name": "isIsom",
+     "spec": "val isIsom : Rational.t curve * Rational.t curve -> Rational.t change list",
+     "doc": "`isIsom (c1, c2)` tests isomorphism between `c1` and `c2`, returning all isomorphisms `c1 -> c2`.\n\n**Equivalents** PARI/GP `hyperellisisom`.\n\n",
+     "page": "sig/HYPERELL.md#val-isisom"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Ell": "ELL",
+  "EllDb": "ELL_DB",
+  "Hyperell": "HYPERELL"
+ }
+}

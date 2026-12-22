@@ -5,7 +5,7 @@
    `ScmNum`, `ScmEqual`, `ScmControl`, `ScmRecords`, `ScmPorts`, `ScmBytevec`,
    `ScmHashtab`, `ScmEnums`, `ScmPrims`, `ScmSupport`) together with
    `lib/collections`, `lib/binary`, `lib/unicode`, `lib/digest`, `lib/rational`,
-   `lib/math`, and `lib/random` into the emitted `.rbu`/`.rbi` unit layer
+   `lib/math/float`, and `lib/random` into the emitted `.rbu`/`.rbi` unit layer
    deterministically. *)
 structure ScmSupportEntry =
 struct

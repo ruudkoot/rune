@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode rational math random *)
+(* libraries: test/unit collections unicode rational math/float random *)
 (* Unit tests for Milestone M14:
    Unified ScmLibrary IR, R7RS-small (define-library ...), export/rename,
    import (only/except/prefix/rename), include/include-ci/

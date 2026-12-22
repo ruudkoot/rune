@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+HGM	signature			required	declared	lib/math/lfun/hgm_sig.sml
+LFUN	signature			required	declared	lib/math/lfun/lfun_sig.sml
+Hgm	structure	HGM		required	ascribed	lib/math/lfun/hgm.sml
+LFun	structure	LFUN		required	ascribed	lib/math/lfun/lfun.sml

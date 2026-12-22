@@ -1,4 +1,4 @@
-(* libraries: test/unit geom2d math gis *)
+(* libraries: test/unit geom2d math/float gis *)
 (* Unit tests for GeoValid validity checks, makeValid, simplification, and segmentize (docs/plans/lib/gis.md, M4). *)
 structure GisValidTests =
 struct

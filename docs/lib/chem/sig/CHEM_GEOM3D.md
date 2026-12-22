@@ -191,7 +191,7 @@ val embedConformer : {seed : Word64.word, enforceChirality : bool, useTorsions :
 `embedConformer opts mol` generates a 3D conformer for all atoms in `mol` using ETKDG-style distance geometry.
 
 Auto-sanitizes `Unsanitized` molecules, builds and triangle-smooths distance bounds, samples metric distances via [`Random.gen`](../../random/sig/RANDOM.md#type-gen),
-embeds top 4 eigenmodes via [`LinAlg.symEigen`](../../math/sig/LIN_ALG.md#val-symeigen), refines 4D bounds/chirality/planarity/torsions via [`Optimize.lbfgs`](../../math/sig/OPTIMIZE.md#val-lbfgs), and projects to 3D.
+embeds top 4 eigenmodes via [`LinAlg.symEigen`](../../math/float/sig/LIN_ALG.md#val-symeigen), refines 4D bounds/chirality/planarity/torsions via [`Optimize.lbfgs`](../../math/float/sig/OPTIMIZE.md#val-lbfgs), and projects to 3D.
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Convergence` on inconsistent distance bounds or sanitization failures.
 

@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for GraphRoute Holten hierarchical edge bundling and FDEB
    force-directed edge bundling. *)
 structure GraphRouteBundlingTests =

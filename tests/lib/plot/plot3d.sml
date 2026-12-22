@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d geom3d math image font draw plot *)
+(* libraries: test/unit color geom2d geom3d math/float math/stats image font draw plot *)
 (* Unit tests for 3D mathematical plotting: surface3d (with wireframe and floor
    contours), parametricSurface3d, complexSurface3d, curve3d, scatter3d,
    quiver3d, odeTrajectory3d (Lorenz attractor), BspExactVector & DepthSortPainter

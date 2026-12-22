@@ -1,4 +1,4 @@
-(* libraries: test/unit collections binary unicode digest rational math random json *)
+(* libraries: test/unit collections binary unicode digest rational math/float random json *)
 (* Cross-VM equivalence test for Milestone M22 R6RS Data Libraries & Composite (rnrs (6)):
    Compiles R6RS programs importing all 9 M22 libraries + composite (rnrs (6)) through
    ScmLibrary -> ScmLetrec -> ScmAssignConv -> ScmOpt -> ScmToMid

@@ -3,8 +3,8 @@
 <!-- Area: Graphics -->
 
 Pure native Standard ML 2D and 3D mathematical function plotting, statistical
-graphics, and typed Grammar-of-Graphics faceting over `lib/math`, `lib/font`,
-`lib/draw`, and `lib/viz`.
+graphics, and typed Grammar-of-Graphics faceting over `lib/math/float`, `lib/math/stats`,
+`lib/font`, `lib/draw`, and `lib/viz`.
 
 Uses `VizScale` from `lib/viz` for continuous, logarithmic, symlog, square-root,
 and perceptual colormap scales with Talbot-Lin-Hanrahan (2010) Extended Wilkinson

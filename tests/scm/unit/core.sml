@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode rational math random *)
+(* libraries: test/unit collections unicode rational math/float random *)
 (* Unit tests for Milestone M6: ScmCore, ScmLetrec, ScmAssignConv,
    ScmCoreText, ScmCoreLint, and ScmInterp (docs/plans/language/scheme.md). *)
 structure ScmCoreTest =

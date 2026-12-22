@@ -1,4 +1,4 @@
-(* libraries: test/unit binary collections math geom2d image tiff io gis gis/raster *)
+(* libraries: test/unit binary collections math/float geom2d image tiff io gis gis/raster *)
 (* Unit tests for GeoTiff: OGC GeoTIFF 1.1 GeoKeys <-> Crs.t, all GeoTIFF/GDAL/RPC
    tags, COG validator and pyramid writer, O(1) spatial-bbox tile reader verified
    with a counting ByteSource, and PROJ shift-grid loader (docs/plans/lib/gis.md, M13). *)

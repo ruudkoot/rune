@@ -1,4 +1,4 @@
-(* libraries: test/unit binary collections math geom2d image tiff io gis gis/raster *)
+(* libraries: test/unit binary collections math/float geom2d image tiff io gis gis/raster *)
 (* Unit tests for RasterOps: analytical rasterize with holes and allTouched,
    4/8-connected polygonize preserving validity and area, zonalStats,
    point/profile sampling, mapBands/NDVI/NDWI, focal kernels, and IDW fillNoData

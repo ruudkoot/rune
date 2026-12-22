@@ -1,7 +1,7 @@
 (* Shared spreadsheet formula AST, parser, serializer, relative address
    shifter, and pure-SML evaluator parameterized over ECMA-376 Excel A1/R1C1
    and OASIS OpenFormula dialects (docs/plans/lib/lib-refactor2.md). *)
-requires collections unicode calendar math end
+requires collections unicode calendar math/stats end
 exports (signature FORMULA, structure Formula,
          signature FORMULA_NUM_FMT, structure FormulaNumFmt)
 annotate "demand" in

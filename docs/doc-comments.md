@@ -99,6 +99,7 @@ set is closed and case-sensitive.
 | `Counterexample:` | anything an example may document | a claim, in backquotes, that does not hold (*Counterexamples*) |
 | `Figure:` `Figure (slug):` | signature overview, prose, signature entry (not `include`/`sharing`), structure | caption/alt text + indented code block (or one inline code span) of type `Draw.scene` (*Figures*) |
 | `See also:` | anything | references in backquotes |
+| `Equivalents:` | a signature, structure, functor, declaration, or signature entry (not `include`/`sharing`, constructor, field, or prose) | external counterparts in backquotes |
 | `Area:` | a signature, a functor, a structure that no signature describes | the area of the library's overview page that lists it |
 | `Status:` | a signature, structure or functor | `required`, `optional` or `extension`; a signature without one is required, a structure without one has the status of its signature |
 | `Implements:` | a structure, a functor | the signature it implements, with its `where type`s |

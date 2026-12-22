@@ -3,7 +3,7 @@ libraries
   binary
   unicode
   rational
-  math
+  math/float
   bdd
   random
   io

@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for GraphViz Tier-1 fluent API: all layout engines, routing,
    overlap, labels, themes, titles, ports, clusters, swimlanes, constraints,
    DrawTable record shapes, arrowheads, legends, TikZ combinators, and

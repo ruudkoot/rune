@@ -1,0 +1,41 @@
+(* Core algebraic hierarchy, runtime ring/field dictionaries, error taxonomy,
+   resource budgets, bit/root helpers, bounded GP data-file reader, and
+   Z/nZ, F_{p^n}, finite abelian groups, and permutations
+   (docs/plans/math/pari.md, M3-M4). *)
+requires rational io end
+exports (signature MATH_ERROR, structure MathError,
+         signature MATH_BUDGET, structure MathBudget,
+         signature EQ_TYPE, signature MONOID, signature GROUP,
+         signature SEMI_RING, signature RING, signature COMM_RING,
+         signature INTEGRAL_DOMAIN, signature EUCLIDEAN_DOMAIN,
+         signature FIELD, signature ORDERED_FIELD,
+         signature FINITE_FIELD, signature VALUED_FIELD,
+         signature MATH_ALG, structure MathAlg, functor MathPrimeFieldFn,
+         signature RING_CTX, structure RingCtx,
+         signature ZN, structure Zn,
+         signature FINITE_FIELD_MOD, structure FiniteField,
+         signature ABELIAN_GROUP, structure AbelianGroup,
+         signature PERM, structure Perm,
+         signature MATH_BITS, structure MathBits,
+         signature MATH_DATA, structure MathData)
+annotate "demand" in
+  math_error_sig.sml
+  math_error.sml
+  math_budget_sig.sml
+  math_budget.sml
+  math_alg_sig.sml
+  math_alg.sml
+  ring_ctx_sig.sml
+  ring_ctx.sml
+  zn_sig.sml
+  zn.sml
+  finite_field_sig.sml
+  finite_field.sml
+  abelian_group_sig.sml
+  abelian_group.sml
+  perm.sml
+  math_bits_sig.sml
+  math_bits.sml
+  math_data_sig.sml
+  math_data.sml
+end

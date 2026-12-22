@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property collections unicode rational math *)
+(* libraries: test/unit test/property collections unicode rational math/float *)
 (* Unit and QuickCheck property tests for Milestone M4:
    ScmSource, ScmDialect, ScmDatum, ScmLexer, ScmReader, and ScmPrint
    (docs/plans/language/scheme.md). *)

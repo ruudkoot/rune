@@ -1,4 +1,4 @@
-(* libraries: test/unit collections binary unicode digest rational math random bdd *)
+(* libraries: test/unit collections binary unicode digest rational math/float random bdd *)
 (* Unit tests for Milestone M7: ClVal, ClNum, ClEqual, ClSpecial, ClControl,
    ClArray, ClHashtab, ClSubtype, ClClosRt, ClPathname, ClStream, ClPrims,
    and ClSupport (docs/plans/language/lisp.md). *)

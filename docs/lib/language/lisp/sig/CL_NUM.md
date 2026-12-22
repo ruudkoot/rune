@@ -23,7 +23,7 @@ structure ClNum :> CL_NUM
 
 Full ANSI Common Lisp Chapter 12 numeric tower: 63-bit fixnums with bignum
 promotion, canonical ratios, 2-format IEEE floats (`SINGLE-FLOAT` binary32 and
-`DOUBLE-FLOAT` binary64), [`Complex`](../../../math/str/Complex.md) with CLHS section 12.1.5.3 branch cuts, rounding,
+`DOUBLE-FLOAT` binary64), [`Complex`](../../../math/float/str/Complex.md) with CLHS section 12.1.5.3 branch cuts, rounding,
 bitwise/byte ops, float inspection, and [`random`](#val-random)
 (docs/plans/language/lisp.md, D9, D20, M7).
 
@@ -285,7 +285,7 @@ val isDoubleFloat : ClVal.cl_val -> bool
 val isComplex : ClVal.cl_val -> bool
 ```
 
-`isComplex v` returns `true` iff `v` is [`Complex`](../../../math/str/Complex.md).
+`isComplex v` returns `true` iff `v` is [`Complex`](../../../math/float/str/Complex.md).
 
 ### <a name="val-zerop"></a>`zerop`
 

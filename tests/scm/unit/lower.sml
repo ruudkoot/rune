@@ -1,4 +1,4 @@
-(* libraries: collections binary unicode digest rational math random json test/unit *)
+(* libraries: collections binary unicode digest rational math/float random json test/unit *)
 (* Unit and multi-backend verification tests for Milestone M8:
    `ScmOpt` and `ScmToMid` (docs/plans/language/scheme.md, D19-D22, M8). *)
 structure ScmLowerTest =

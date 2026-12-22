@@ -17,8 +17,8 @@ structure TensorBridge :> TENSOR_BRIDGE
 ```
 
 Lossless cross-library tensor bridges between `lib/tensor` and [`Image.t`](../../image/sig/IMAGE.md#type-t),
-[`Audio.t`](../../audio/sig/AUDIO.md#type-t), zero-copy [`RelCol.col_data`](../../relation/sig/REL_COL.md#type-col_data), and certified [`RealBall.t`](../../realinf/sig/REAL_BALL.md#type-t) /
-[`ComplexBall.t`](../../realinf/sig/COMPLEX_BALL.md#type-t) matrices ([`BallLinAlg`](../../realinf/str/BallLinAlg.md)).
+[`Audio.t`](../../audio/sig/AUDIO.md#type-t), zero-copy [`RelCol.col_data`](../../relation/sig/REL_COL.md#type-col_data), and certified [`RealBall.t`](../../math/realinf/sig/REAL_BALL.md#type-t) /
+[`ComplexBall.t`](../../math/realinf/sig/COMPLEX_BALL.md#type-t) matrices ([`BallLinAlg`](../../math/realinf/str/BallLinAlg.md)).
 
 ## Members
 

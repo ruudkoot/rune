@@ -16,7 +16,7 @@
 structure RatField :> COEFF_FIELD where type t = Rational.t
 ```
 
-RatField: exact arbitrary-precision rational field Q backed by [`Rational.t`](../../rational/sig/RATIONAL.md#type-t).
+RatField: exact arbitrary-precision rational field Q backed by [`MathAlg.RatField`](../../math/algebra/str/MathAlg.RatField.md).
 
 ## Members
 

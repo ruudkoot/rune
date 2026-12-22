@@ -1,5 +1,5 @@
 (* Standalone Rune-only example: Mathematical publication gallery combining
-   lib/math (Complex, Special, Spline, Ode.Rosenbrock23Stiff) and pure-native
+   lib/math/float (Complex, Special, Spline, Ode.Rosenbrock23Stiff) and pure-native
    lib/plot (PlotTheme.publication with FontBook.latinModernPair, VizScale,
    Plot.grid):
      - Panel 0: Adaptive 1D pole splitting (tan x, 1/x) + Special.besselJ0 +

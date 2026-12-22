@@ -1,6 +1,6 @@
 (* Flatt sets-of-scopes hygienic macro expander for rscheme
    (docs/plans/language/scheme.md, D5, D6, and M5).
-   Depends only on syntax and core (plus collections, unicode, rational, math,
+   Depends only on syntax and core (plus collections, unicode, rational, math/float,
    and random), with zero dependency on runtime or ScmLibrary. *)
 use ../syntax/syntax.build
 use ../core/core.build

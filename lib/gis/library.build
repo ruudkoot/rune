@@ -1,6 +1,6 @@
 (* Pure Standard ML '97 Geospatial and GIS library (docs/plans/lib/gis.md).
    Rune-only (AGENTS.md). *)
-requires binary collections unicode pretty geom2d math end
+requires binary collections unicode pretty geom2d math/float end
 exports (signature GIS_ERROR, structure GisError,
          signature GIS_LIMITS, structure GisLimits,
          signature GEO_GEOM, structure GeoGeom,

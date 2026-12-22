@@ -260,21 +260,72 @@ struct
         val () = require (same (output, fromRoot "tests/basis/annotations.txt"), "stale documentation annotations")
     in say "gen-annotations: annotations.txt is up to date\n" end
 
+  local
+    datatype buildTok = BWord of string | BQuoted of string | BPunct of string
+
+    fun buildTokens (relPath : string, text : string) : buildTok list =
+      let
+        val n = String.size text
+        fun at i = String.sub (text, i)
+        fun pair (i, a, b) = i + 1 < n andalso at i = a andalso at (i + 1) = b
+        fun isDelim c = Char.isSpace c orelse Char.contains "(),=" c
+        fun comment (i, depth) =
+          if i >= n then raise Failed ("unterminated SML comment in " ^ relPath)
+          else if pair (i, #"(", #"*") then comment (i + 2, depth + 1)
+          else if pair (i, #"*", #")") then if depth = 1 then i + 2 else comment (i + 2, depth - 1)
+          else comment (i + 1, depth)
+        fun quoted i =
+          if i >= n then raise Failed ("unterminated string in " ^ relPath)
+          else if at i = #"\"" then i + 1
+          else quoted (i + 1)
+        fun scanWord i =
+          if i < n andalso not (isDelim (at i)) andalso at i <> #"\"" andalso not (pair (i, #"(", #"*")) then
+            scanWord (i + 1)
+          else i
+        fun go (i, acc) =
+          if i >= n then List.rev acc
+          else if Char.isSpace (at i) then go (i + 1, acc)
+          else if pair (i, #"(", #"*") then go (comment (i + 2, 1), acc)
+          else if at i = #"\"" then
+            let val j = quoted (i + 1)
+            in go (j, BQuoted (String.substring (text, i + 1, j - i - 2)) :: acc) end
+          else if Char.contains "(),=" (at i) then
+            go (i + 1, BPunct (String.str (at i)) :: acc)
+          else
+            let val j = scanWord i
+            in go (j, BWord (String.substring (text, i, j - i)) :: acc) end
+      in
+        go (0, [])
+      end
+  in
+    fun buildDeps (relPath : string, text : string) : (string * string) list =
+      let
+        fun stripPrefix (p, s) = if String.isPrefix p s then stripPrefix (p, String.extract (s, String.size p, NONE)) else s
+        fun normLib s =
+          let val base = hd (String.fields (fn c => c = #"#") s)
+          in stripPrefix ("./", base) end
+        fun go ([], _, _, acc) = List.rev acc
+          | go (tok :: rest, inBlock, parenDepth, acc) =
+              case (tok, inBlock, parenDepth) of
+                (BPunct "(", _, _) => go (rest, inBlock, parenDepth + 1, acc)
+              | (BPunct ")", _, _) => go (rest, inBlock, Int.max (0, parenDepth - 1), acc)
+              | (BWord "requires", NONE, 0) => go (rest, SOME "requires", 0, acc)
+              | (BWord "libraries", NONE, 0) => go (rest, SOME "libraries", 0, acc)
+              | (BWord "end", SOME _, 0) => go (rest, NONE, 0, acc)
+              | (BWord w, SOME kind, 0) => go (rest, inBlock, 0, (kind, normLib w) :: acc)
+              | (BQuoted s, SOME kind, 0) => go (rest, inBlock, 0, (kind, normLib s) :: acc)
+              | _ => go (rest, inBlock, parenDepth, acc)
+      in
+        go (buildTokens (relPath, text), NONE, 0, [])
+      end
+  end
+
   (* Read direct + transitive `requires ... end` dependencies from `lib/<name>/library.build`. *)
   fun libraryRequires (libName : string) : string list =
     let
       fun direct path =
         if not (exists path) then []
-        else
-          let
-            val toks = SmlScan.code (read path)
-            fun afterReq ("requires" :: rest) = takeEnd rest
-              | afterReq (_ :: rest) = afterReq rest
-              | afterReq [] = []
-            and takeEnd ("end" :: _) = []
-              | takeEnd (w :: rest) = w :: takeEnd rest
-              | takeEnd [] = []
-          in afterReq toks end
+        else List.mapPartial (fn ("requires", d) => SOME d | _ => NONE) (buildDeps (path, read path))
       fun closure ([], seen) = List.rev seen
         | closure (d :: rest, seen) =
             if member (d, seen) then closure (rest, seen)
@@ -313,7 +364,9 @@ struct
         case committedRel of
           "gis-viz" => "gis/viz"
         | s => s
-      fun docDirOf dep = String.translate (fn #"/" => "-" | c => str c) dep
+      fun docDirOf dep =
+        if isDir (fromRoot ("docs/lib/" ^ dep)) then dep
+        else String.translate (fn #"/" => "-" | c => str c) dep
       val progDir = workDir ^ "/prog"
       val outDir = workDir ^ "/out"
       val siteDir = workDir ^ "/site"
@@ -425,6 +478,44 @@ struct
            ^ Int.toString fixtureCount ^ " SVGs deterministic)\n")
     end
 
+  local
+    fun buildFilesUnder (dir : string, rel : string) : string list =
+      List.concat
+        (List.map
+           (fn entry =>
+              let
+                val full = dir ^ "/" ^ entry
+                val rel' = if rel = "" then entry else rel ^ "/" ^ entry
+              in
+                if isDir full then buildFilesUnder (full, rel')
+                else if String.isSuffix ".build" entry then [rel']
+                else []
+              end)
+           (sort (entries dir)))
+  in
+    fun compatIsolation () =
+      let
+        val files = buildFilesUnder (fromRoot "lib", "lib")
+        val nonCompat = List.filter (fn relPath => not (String.isPrefix "lib/compat/" relPath)) files
+        val errors = ref [] : string list ref
+        fun isCompatDep libName = libName = "compat" orelse String.isPrefix "compat/" libName
+        val () = List.app (fn relPath =>
+          let val deps = buildDeps (relPath, read (fromRoot relPath))
+          in
+            List.app (fn (kind, dep) =>
+              if isCompatDep dep then
+                errors := (relPath ^ " (" ^ kind ^ " `" ^ dep ^ "`)") :: !errors
+              else ()) deps
+          end) nonCompat
+      in
+        List.app (fn msg => say ("FAIL documentation compat-isolation: library outside lib/compat/ depends on " ^ msg ^ "\n"))
+                 (List.rev (!errors));
+        if null (!errors) then
+          say ("check-compat-isolation: OK (" ^ Int.toString (length nonCompat) ^ " build files outside lib/compat/ checked)\n")
+        else raise Failed "compat isolation violation"
+      end
+  end
+
   fun protect name f () = f () handle Failed message =>
       (say ("FAIL documentation " ^ name ^ ": " ^ message ^ "\n"); Posix.Process.exit 0w1)
     | SmlScan.Bad message => (say ("FAIL documentation " ^ name ^ ": " ^ message ^ "\n"); Posix.Process.exit 0w1)
@@ -432,6 +523,7 @@ struct
     | command ["docs-signatures"] = SOME (protect "signatures" signatures)
     | command ["docs-annotations"] = SOME (protect "annotations" annotations)
     | command ["docs-figures"] = SOME (protect "figures" figures)
+    | command ["docs-compat-isolation"] = SOME (protect "compat-isolation" compatIsolation)
     | command ["docs-claims"] = SOME (protect "claims" (fn () => claims (fromRoot "docs/lib/basis/claims.tsv")))
     | command ["docs-claims", file] = SOME (protect "claims" (fn () => claims file))
     | command ["docs-notes"] = SOME (protect "notes" (fn () => notes (fromRoot "docs/lib/basis/notes.tsv") (fromRoot "docs/lib/basis/claims.tsv")))
@@ -445,7 +537,7 @@ struct
        memory = 1000, pools = [], exclusive = false, after = after, judge = failLines} : Run.command Test.tree)
   val documentationTree = List.foldl (fn (tag, tree) => Test.tag tag tree)
       (Test.describe "documentation" (List.map (fn name => job (name, ["docs-" ^ name], []))
-                      ["features", "signatures", "claims", "notes", "annotations"]
+                      ["features", "signatures", "claims", "notes", "annotations", "compat-isolation"]
                      @ [job ("faults", ["docs-faults"], [])]))
       ["check", "docs", "docs-consistency", "component:doc", "component:basis"]
   val figuresTree = List.foldl (fn (tag, tree) => Test.tag tag tree)

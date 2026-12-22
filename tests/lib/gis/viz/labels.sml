@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d math font draw viz gis gis/viz *)
+(* libraries: test/unit color geom2d math/float font draw viz gis gis/viz *)
 (* Unit tests for GeoLabel: polylabel anchors, collision-free greedy + simulated
    annealing layout, soft text halos, and curved DrawTextPath river/road labels
    (docs/plans/lib/gis.md, M17). *)

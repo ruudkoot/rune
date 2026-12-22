@@ -1,0 +1,2 @@
+libraries rational math/algebra math/realinf math/nt math/poly math/padic math/linalg math/nf math/curve math/modform math/lfun color geom2d opentype image png svg svg/draw pdf pdf/draw font draw viz plot end
+files modular_forms_and_lfunctions.sml end
