@@ -10,4 +10,3 @@
 # date, never as a new HOST-FLAKY line.
 
 rune-test | lib-hosts/smlnj-legacy/csv.props | QUARANTINE | until 2027-03-20: SML/NJ 110.99.9 64-bit GC bogus overflow fault (docs/bugreport/smlnj/GC/bogus-overflow-fault), Ruud Koot
-rune-test | dap/pipe | QUARANTINE | until 2027-01-21: fails under heavy load (the adapter ends before the expected message, or no stopped event within 60 s); a race older than ir-and-optimization, which fails so on fbf7bc4c03 too; the campaign's agent on branch ioi-dap, Ruud Koot
