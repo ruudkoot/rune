@@ -304,14 +304,19 @@ struct
          where RUNE_REGVERIFY says; corrupted first where
          RUNE_REGVERIFY_INJECT says, for the check's tests *)
       let
-        val code = Pass.stage {name = "registers", showIn = SOME Low.show, show = Code.dump, check = RegVerify.stage,
-                               size = Code.size}
-                              (RegVerify.inject o Regs.program) low
+        fun registers low =
+          Pass.stage {name = "registers", showIn = SOME Low.show, show = Code.dump, check = RegVerify.stage,
+                      size = Code.size}
+                     (RegVerify.inject o Regs.program) low
       in
         (* a unit's code is never native: only a whole program's, which
-           --units --whole makes of the units' Mid at the end *)
-        if !CompilerSettings.native andalso !Pass.whole then !nativeHook (low, code) else ();
-        code
+           --units --whole makes of the units' Mid at the end. Low is kept
+           through the stage for the back end alone: elsewhere nothing
+           reads it after, and Regs lets go of each function's once it has
+           made its code *)
+        if !CompilerSettings.native andalso !Pass.whole then
+          let val code = registers low in !nativeHook (low, code); code end
+        else registers low
       end
     else
       (* a whole program's, as the stage's check; a unit's is checked in
@@ -319,6 +324,19 @@ struct
       Pass.stage {name = "stack", showIn = SOME Low.show, show = Code.dump,
                   check = fn p => if !Pass.whole then checkStack p else (), size = Code.size}
                  Stack.program low
+
+  (* A unit's Low made into its code, with what the linker needs of it.
+     What it defines is read of its Low before the target's stage, so that
+     nothing keeps its Low through that stage (targetStage) *)
+  fun sessionCode (low : Low.program) : Link.sessionCode =
+    let
+      val defines = Link.defines low
+      val code = targetStage low
+    in
+      {code = code, globals = IntMap.toList (!Code.globals), defines = defines,
+       imports = List.map (fn (s, i) => (i, s)) (IntMap.toList (!Lower.imported)),
+       exports = IntMap.toList (!Lower.globalFids)}
+    end
 
   (* the fingerprint of the bytecode --target names *)
   fun fingerprint () : int = if !CompilerSettings.target = "registers" then RegCodes.fingerprint else Opcodes.fingerprint

@@ -485,14 +485,7 @@ struct
          val () = Effects.imported := StampTable.table 16
          val mid1 = MidPipeline.midStage NONE (fn m => m) mid
          val low = MidPipeline.lowOfMid passes mid1
-         val code = MidPipeline.targetStage low
-         val sc : Link.sessionCode = {
-           code = code,
-           globals = IntMap.toList (!Code.globals),
-           defines = Link.defines low,
-           imports = List.map (fn (s, i) => (i, s)) (IntMap.toList (!Lower.imported)),
-           exports = IntMap.toList (!Lower.globalFids)
-         }
+         val sc = MidPipeline.sessionCode low
          val privates : int IntMap.map ref = ref IntMap.empty
          fun keyOf (s : int) : Link.key =
            if s = Link.next then Link.nextKey

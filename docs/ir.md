@@ -614,6 +614,17 @@ it (`UnitBasis.labelled`):
 fingerprint by its binder and key is worked out once a session. Nothing
 else changes: the bytes and the program are the same with the counters on.
 
+### What a compile keeps
+
+A stage is given its program and nothing keeps it after: each takes the
+program's definitions one by one, so that what it has made its own of may
+go, and the one that calls it reads what it needs before it calls it
+(`MidPipeline.sessionCode`: what a unit's Low defines). Only a program for
+the native back end keeps its Low through the target's stage, since the
+back end is given both (`MidPipeline.targetStage`). Code that names a
+stage's input after the stage holds the whole of it: of a program of
+37,000 functions Low is two thirds of the code made of it.
+
 ### The elaborator's counters
 
 `--pass-stats=elab` (`lib/compiler/elab/elabstats.sml`) prints, for each top-level
