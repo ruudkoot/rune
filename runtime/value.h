@@ -8,8 +8,8 @@
    runtime/image.c, runtime/loader.c, the loops (src/isa/stack.sml and regs.sml, whose
    bodies are C) and runtime/register/fastprim.h are written over these names. The
    JIT's macro-assembler (runtime/register/jit/masm.c) is the same operations as
-   machine code, and runeopt's templates are generated from it
-   (src/opt/x64_layout.sml). A change of layout is a change here and in
+   machine code, and the native back end's sequences are generated from it
+   (lib/native/native_sequences.sml). A change of layout is a change here and in
    masm.c, and nowhere else; runtime/native/native_offsets.h names what the generated
    code needs of it.
 
@@ -138,7 +138,7 @@ static inline Value mk_con0(int64_t t) { return mk_imm(t); }
 /* The largest tag of a constructor: of one with an argument, which its
    object's header holds (contag, 16 bits), and of a nullary one, an
    immediate, which a test compares as the word 2t+1 in a 32-bit immediate
-   (the JIT's, runeopt's): below 2^30. A bytecode's tag operands are held
+   (the JIT's, native code's): below 2^30. A bytecode's tag operands are held
    to the first, but CON0's and JUMPIFNOTTAG's, which may name a nullary
    constructor, to the second: a datatype of more than 65,536 constructors
    numbers those with an argument first (docs/ir.md, Tags by name) */
@@ -371,7 +371,7 @@ static inline void obj_fill_field(Obj *o, uint64_t i, Value v) { OBJ_FIELDS(o)[i
 /* THE BARRIER: what a store into an object that exists does beside the
    store. Nothing today: the copier needs none. It is one operation, here
    for C and ms_set_field and ms_set_element for compiled code
-   (runtime/register/jit/masm.c, and runeopt's templates made from them),
+   (runtime/register/jit/masm.c, and native code's sequences made from them),
    so that a collector that needs one writes its body in two places and
    finds every store already going through it. It sees what any barrier
    needs (docs/plans/garbage-collector-v2.md, D6): the VM whose heap it is
@@ -461,8 +461,7 @@ static inline void obj_become_ind(struct VM *vm, Obj *o, Value v) {
 /* the payload of an object, rounded to what the heap allocates: PAYLOAD_MIN
    bytes at least, so that a forwarding pointer fits, and a multiple of
    PAYLOAD_ALIGN: a word each under this layout, so that an object is its
-   header and its fields, 8-aligned, and the least one 16 bytes (runeopt's
-   image reader has the same numbers through src/opt/x64_layout.sml) */
+   header and its fields, 8-aligned, and the least one 16 bytes */
 #define PAYLOAD_ALIGN 8
 #define PAYLOAD_MIN 8
 /* What the layout keeps open (heap-layout M5). An object is its header and

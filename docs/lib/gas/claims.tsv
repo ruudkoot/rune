@@ -1,3 +1,0 @@
-name	kind	signature	realisations	status	origin	source
-GAS	signature			required	declared	lib/gas/gas_sig.sml
-Gas	structure	GAS		required	claimed	lib/gas/gas.sml

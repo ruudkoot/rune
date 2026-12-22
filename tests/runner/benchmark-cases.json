@@ -27,13 +27,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -65,13 +65,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -106,13 +106,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         }
@@ -159,13 +159,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -198,13 +198,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -240,13 +240,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 8388608
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 8388608
         }
@@ -282,13 +282,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -333,13 +333,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -373,13 +373,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         }
@@ -413,13 +413,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         }
@@ -501,13 +501,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -543,13 +543,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -586,13 +586,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -668,13 +668,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -723,13 +723,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -1345,13 +1345,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -1383,13 +1383,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -1425,13 +1425,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -1464,13 +1464,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         }
@@ -1506,13 +1506,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -1545,13 +1545,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -1581,13 +1581,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,native:mlton,native:smlnj-legacy,native:polyml,native:smlnj-dev",
+          "configs": "rune,rune:new,rune:jit,rune:native,native:mlton,native:smlnj-legacy,native:polyml,native:smlnj-dev",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,native:mlton,native:smlnj-legacy,native:polyml,native:smlnj-dev",
+          "configs": "rune,rune:new,rune:jit,rune:native,native:mlton,native:smlnj-legacy,native:polyml,native:smlnj-dev",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -1627,13 +1627,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -1667,13 +1667,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -1705,13 +1705,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -1751,13 +1751,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -1801,13 +1801,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -1840,13 +1840,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -1881,13 +1881,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -1923,13 +1923,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -1961,13 +1961,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,native:mlton,native:smlnj-legacy,native:polyml,native:smlnj-dev",
+          "configs": "rune,rune:new,rune:jit,rune:native,native:mlton,native:smlnj-legacy,native:polyml,native:smlnj-dev",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,native:mlton,native:smlnj-legacy,native:polyml,native:smlnj-dev",
+          "configs": "rune,rune:new,rune:jit,rune:native,native:mlton,native:smlnj-legacy,native:polyml,native:smlnj-dev",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -2000,13 +2000,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         }
@@ -2044,13 +2044,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -2085,13 +2085,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -2125,13 +2125,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -2162,13 +2162,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -2206,13 +2206,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 4194304
         }
@@ -2245,13 +2245,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         }
@@ -2284,13 +2284,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         }
@@ -2325,13 +2325,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -2368,13 +2368,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -2409,13 +2409,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         }
@@ -2449,13 +2449,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -2488,13 +2488,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -2527,13 +2527,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -2563,13 +2563,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -2602,13 +2602,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -2642,13 +2642,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         }
@@ -2690,13 +2690,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -2731,13 +2731,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -2773,13 +2773,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -2809,13 +2809,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -2848,13 +2848,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -2890,13 +2890,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         }
@@ -2929,13 +2929,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         }
@@ -2980,13 +2980,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -3019,13 +3019,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         }
@@ -3059,13 +3059,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -3100,13 +3100,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -3133,13 +3133,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt",
+          "configs": "rune,rune:new,rune:jit,rune:native",
           "timeout": 600,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 4194304
         }
@@ -3166,13 +3166,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt",
+          "configs": "rune,rune:new,rune:jit,rune:native",
           "timeout": 600,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 4194304
         }
@@ -3199,13 +3199,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt",
+          "configs": "rune,rune:new,rune:jit,rune:native",
           "timeout": 600,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 4194304
         }
@@ -3232,13 +3232,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt",
+          "configs": "rune,rune:new,rune:jit,rune:native",
           "timeout": 600,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 4194304
         }
@@ -3265,13 +3265,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt",
+          "configs": "rune,rune:new,rune:jit,rune:native",
           "timeout": 600,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 4194304
         }
@@ -3298,13 +3298,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt",
+          "configs": "rune,rune:new,rune:jit,rune:native",
           "timeout": 600,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 4194304
         }
@@ -3336,13 +3336,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -3374,13 +3374,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -3412,13 +3412,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -3450,13 +3450,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -3494,13 +3494,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt",
+          "configs": "rune,rune:new,rune:jit,rune:native",
           "timeout": 600,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 4194304
         }
@@ -3544,13 +3544,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,native:mlton,native:smlnj-legacy,native:polyml,native:smlnj-dev",
+          "configs": "rune,rune:new,rune:jit,rune:native,native:mlton,native:smlnj-legacy,native:polyml,native:smlnj-dev",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,native:mlton,native:smlnj-legacy,native:polyml,native:smlnj-dev",
+          "configs": "rune,rune:new,rune:jit,rune:native,native:mlton,native:smlnj-legacy,native:polyml,native:smlnj-dev",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -3595,13 +3595,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -3632,13 +3632,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -3667,13 +3667,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -3703,13 +3703,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -3744,13 +3744,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -3783,13 +3783,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -3825,13 +3825,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -3866,13 +3866,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -3905,13 +3905,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -3945,13 +3945,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -3986,13 +3986,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -4028,13 +4028,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -4094,13 +4094,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -4135,13 +4135,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -4172,13 +4172,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -4213,13 +4213,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -4252,13 +4252,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -4291,13 +4291,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -4334,13 +4334,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -4369,13 +4369,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -4411,13 +4411,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -4449,13 +4449,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -4494,13 +4494,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -4531,13 +4531,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -4575,13 +4575,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -4615,13 +4615,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -4663,13 +4663,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         }
@@ -4703,13 +4703,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -4739,13 +4739,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -4778,13 +4778,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -4818,13 +4818,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -4855,13 +4855,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 1048576
         }
@@ -4896,13 +4896,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -4934,13 +4934,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -4974,13 +4974,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5013,13 +5013,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5049,13 +5049,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5089,13 +5089,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5128,13 +5128,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5167,13 +5167,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5203,13 +5203,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -5252,13 +5252,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5294,13 +5294,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -5336,13 +5336,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5375,13 +5375,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -5416,13 +5416,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         }
@@ -5456,13 +5456,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 180,
           "memoryKiB": 1048576
         }
@@ -5499,13 +5499,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5548,13 +5548,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 120,
           "memoryKiB": 4194304
         }
@@ -5592,13 +5592,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5634,13 +5634,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5675,13 +5675,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5716,13 +5716,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5757,13 +5757,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5797,13 +5797,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5836,13 +5836,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5876,13 +5876,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }
@@ -5912,13 +5912,13 @@
       "modes": [
         {
           "level": 0,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         },
         {
           "level": 2,
-          "configs": "rune,rune:new,rune:jit,rune:opt,hosts",
+          "configs": "rune,rune:new,rune:jit,rune:native,hosts",
           "timeout": 600,
           "memoryKiB": 1048576
         }

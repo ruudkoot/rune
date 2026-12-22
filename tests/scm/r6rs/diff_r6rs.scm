@@ -3,7 +3,7 @@
 ;;; Exercises Report + all 19 standard libraries + composite `(rnrs (6))`
 ;;; and executes byte-for-byte identically across:
 ;;;   - rscheme (ScmInterp, runevm Tiers 0/1/2 + --jit-stress + --deopt-stress,
-;;;              runevm-stack, runeopt, -O0 and -O2)
+;;;              native code, runevm-stack, -O0 and -O2)
 ;;;   - Chez Scheme (`chezscheme --program`)
 ;;;   - Racket PLT R6RS (`plt-r6rs`)
 ;;;   - GNU Guile (`guile --no-auto-compile -q --r6rs`)

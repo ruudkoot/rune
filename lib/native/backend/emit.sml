@@ -1,8 +1,9 @@
 (* The emission of the native back end (docs/plans/performance/
-   ir-and-optimization.md, M13, D27 A): a function's items in order into a
-   buffer of lib/x64 (X64Buffer: its jumps relaxed, its labels resolved),
-   their slow paths after; the landings at odd offsets with the slots live
-   there (the frames' walk and the collector read them); the syncs and
+   ir-and-optimization.md, M13, D27 A), for the machine it is given (M21):
+   a function's items in order into the machine's buffer (X64Buffer,
+   A64Buffer: its jumps relaxed or lengthened, its labels resolved),
+   their slow paths after; the landings, whose words are odd, with the slots
+   live there (the frames' walk and the collector read them); the syncs and
    reloads through two stubs every function shares. A jump to the next
    item's label is left out only where it is the last instruction an item
    emits. Then the image: the functions, the stubs, the helpers' slots and
@@ -10,70 +11,30 @@
    the code, for an executable's debug information (NativeObject, M17):
    where the source's position changes and where the machine stack's
    pointer moves, both told by the labels put there as the code is made. *)
-structure NativeEmit =
+functor NativeEmitFn (M : NATIVE_MACHINE) =
 struct
-  structure X = X64
-  structure B = X64Buffer
-  structure T = NativeTarget
-  structure NL = NativeLayout
+  structure N = M.N
   open NativeItems
 
-  (* what the code tells the collector at each place it may collect, for
-     the verifier (NativeVerify): the item of the allocation's items that
-     makes it, and the frame's slots it says are live -- at a landing, after
-     the item's call; at a sync, before the item; at the entry's (Entry),
-     the parameters that the frame's grow keeps in their slots *)
-  datatype told = Landing | Sync | Entry
-  (* rows: from where in the code it is of which position, by offset;
-     depths: from where the code has how many bytes on the machine stack
-     below what it was entered with (none at its start) *)
-  type fnOut = {fid : int, code : Word8Vector.vector, fixups : B.fixup list, regEntry : int, frame : int, need : int,
-                lands : NativeImage.landing list, told : (int * told * IntInf.int) list,
-                rows : (int * Low.pos option) list, depths : (int * int) list}
-
-  (* the stubs every function's syncs and reloads call (eax the function
-     and the top's slot, fid << 12 | sp; r11 the live mask; the pc written
-     before the call); they clobber rax and r11 alone *)
-  fun stubCode () : (string * ((X.instr -> unit) -> unit)) list =
-    let val vmf = T.vmf val rax = T.rax val r11 = T.r11 val BASE = T.base val HP = T.heap
-    in
-      [("Ssync", fn ins =>
-          (ins (X.Mov (X.Q, X.R r11, vmf NL.VM_TOP_LIVE));
-           ins (X.Mov (X.L, X.R rax, X.R r11)); ins (X.Shift (X.SHR, X.L, X.Count T.syncTopBits, X.R r11));
-           ins (X.Mov (X.L, X.R r11, vmf NL.VM_FUNC));
-           ins (X.Alu (X.AND, X.L, T.imm (IntInf.toInt (IntInf.pow (2, T.syncTopBits)) - 1), X.R rax));
-           ins (X.Mov (X.Q, X.R BASE, X.R r11)); ins (X.Alu (X.SUB, X.Q, vmf NL.VM_STACK, X.R r11));
-           ins (X.Shift (X.SAR, X.Q, X.Count 3, X.R r11));
-           ins (X.Mov (X.Q, X.R r11, vmf NL.VM_FP));
-           ins (X.Alu (X.ADD, X.Q, X.R r11, X.R rax)); ins (X.Mov (X.Q, X.R rax, vmf NL.VM_SP));
-           ins (X.Mov (X.Q, X.R BASE, vmf NL.VM_TOP_FRAME));
-           (* the allocation pointer written back (native-frames.md, M8) *)
-           ins (X.Mov (X.Q, X.R HP, X.R rax)); ins (X.Alu (X.SUB, X.Q, vmf NL.VM_HEAP_FROM, X.R rax));
-           ins (X.Alu (X.SUB, X.Q, vmf NL.VM_HEAP_USED, X.R rax));
-           ins (X.Alu (X.ADD, X.Q, X.R rax, vmf NL.VM_BYTES_ALLOCATED)); ins (X.Alu (X.ADD, X.Q, X.R rax, vmf NL.VM_HEAP_USED));
-           ins X.Ret)),
-       ("Sreload", fn ins =>
-          (ins (X.Mov (X.Q, vmf NL.VM_FP, X.R BASE)); ins (X.Shift (X.SHL, X.Q, X.Count 3, X.R BASE));
-           ins (X.Alu (X.ADD, X.Q, vmf NL.VM_STACK, X.R BASE));
-           ins (X.Mov (X.Q, vmf NL.VM_HEAP_FROM, X.R HP)); ins (X.Alu (X.ADD, X.Q, vmf NL.VM_HEAP_USED, X.R HP));
-           ins X.Ret))]
-    end
+  type env = (N.t, N.instr, M.place, M.symbol, N.cond) NativeItems.env
 
   (* the helpers and the real constants the functions name, for the image *)
   val helpers : string list ref = ref []
   val reals : int list ref = ref []
   fun note (r, x) = if List.exists (fn y => y = x) (!r) then () else r := x :: !r
 
-  val syncTop = IntInf.pow (2, T.syncTopBits)
+  val slotSize = NativeLayout.VALUE_SIZE
+  val syncTop = IntInf.pow (2, M.syncTopBits)
   val syncTopInt = IntInf.toInt syncTop
   fun emitFunc (info : progInfo, fid : int, nblocks : int, isNative : int -> bool, positions : Low.pos option vector,
-                {regOf, slotOf = _, nslots, items = its, start, stop, maskAt, liveAcross} : NativeAlloc.alloc) : fnOut =
+                {regOf, slotOf = _, nslots, items = its, start, stop, maskAt, liveAcross} : env NativeAlloc.alloc) : M.fixup fnOut =
     let
-      val b = B.new ()
+      val b = N.new ()
+      fun here () = let val l = N.label b in N.bind (b, l); l end
       (* the blocks' labels are their numbers, and the body's nblocks *)
-      val () = List.app (fn _ => ignore (B.newLabel b)) (List.tabulate (nblocks + 1, fn i => i))
+      val () = List.app (fn _ => ignore (N.label b)) (List.tabulate (nblocks + 1, fn i => i))
       val frame = Int.max (Int.max (nslots, #bcLocals info fid), 1)
-      val () = if frame > T.maxFrame then unsup ("a frame of more than " ^ Int.toString T.maxFrame ^ " slots") else ()
+      val () = if frame > M.maxFrame then unsup ("a frame of more than " ^ Int.toString M.maxFrame ^ " slots") else ()
       val need = frame + 32
       val regEntry = ref NONE
       val lands = ref []
@@ -110,8 +71,8 @@ struct
         | samePlace _ = false
       fun position p =
         case !rows of
-          (_, q) :: _ => if samePlace (p, q) then () else rows := (B.here b, p) :: !rows
-        | [] => rows := [(B.here b, p)]
+          (_, q) :: _ => if samePlace (p, q) then () else rows := (here (), p) :: !rows
+        | [] => rows := [(here (), p)]
       (* The bytes the code has on the machine stack: what is pushed or
          taken off by the instructions emitted, told at a label a jump goes
          to by the jump, and nothing known (and nothing told) between a jump
@@ -122,7 +83,7 @@ struct
       val dead = ref false
       val depthAt : int IntMap.map ref = ref IntMap.empty
       val depths : (int * int) list ref = ref []
-      fun setDepth d = if d = !depth then () else (depth := d; depths := (B.here b, d) :: !depths)
+      fun setDepth d = if d = !depth then () else (depth := d; depths := (here (), d) :: !depths)
       fun jumped l = if !depth = 0 orelse !dead then () else depthAt := IntMap.insert (!depthAt, l, !depth)
       (* at a label just bound *)
       fun reached l =
@@ -132,42 +93,33 @@ struct
       (* a jump not yet emitted: left out where the next item is its label *)
       val pending : int option ref = ref NONE
       fun flush () = case !pending of
-                       SOME l => (pending := NONE; B.jump (b, NONE, X.Lab {label = l, add = 0}))
+                       SOME l => (pending := NONE; N.jmp (b, l))
                      | NONE => ()
       (* an instruction; what it pushes or takes off told after it *)
       fun moved k = if !dead then () else setDepth (!depth + k)
-      fun ins (X.Mov (X.Q, X.I (X.Int k), X.R d)) =
-            (flush ();
-             if IntInf.>= (k, 0) andalso IntInf.<= (k, 2147483647) then B.emit (b, X.Mov (X.L, X.I (X.Int k), X.R d))
-             else B.emit (b, X.Mov (X.Q, X.I (X.Int k), X.R d)))
-        | ins (i as X.Alu (oper, _, X.I (X.Int k), X.R 4 (* rsp *))) =
-            (flush (); B.emit (b, i);
-             case oper of X.SUB => moved (IntInf.toInt k) | X.ADD => moved (~ (IntInf.toInt k)) | _ => unsup "the stack's pointer changed otherwise")
-        | ins (i as X.Push _) = (flush (); B.emit (b, i); moved 8)
-        | ins (i as X.Pop _) = (flush (); B.emit (b, i); moved ~8)
-        | ins (i as X.Jmp _) =
-            (flush (); B.emit (b, i);
+      fun ins i =
+        (flush ();
+         N.emit (b, i);
+         case M.effect i of
+           M.Nothing => ()
+         | M.Takes k => moved k
+         | M.Leaves =>
              if !dead orelse !depth = 0 then dead := true
              else raise Error.Bug ("native: function " ^ Int.toString fid ^ " leaves " ^ Int.toString (!depth) ^ " bytes on the machine stack"))
-        | ins i = (flush (); B.emit (b, i))
-      fun jcc (c, l) = (flush (); jumped l; B.jump (b, SOME c, X.Lab {label = l, add = 0}))
+      fun jcc (c, l) = (flush (); jumped l; N.jcc (b, c, l))
       fun jmp l = (flush (); jumped l; dead := true; pending := SOME l)
-      fun bind l = (flush (); if l = ~2 then regEntry := SOME (B.here b) else (B.bind (b, l); reached l))
-      fun lab () = B.newLabel b
+      fun bind l = (flush (); if l = ~2 then regEntry := SOME (here ()) else (N.bind (b, l); reached l))
+      fun lab () = N.label b
       fun seq () = (flush (); b)
-      fun helperOp name = (note (helpers, name); T.rip ("H" ^ name))
-      fun funcRef g = T.sym ("F" ^ Int.toString g)
-      fun real (ix, d) = (note (reals, ix); ins (X.MovSd (T.rip ("R" ^ Int.toString ix), X.X d)))
+      fun helperOp name = (note (helpers, name); M.place ("H" ^ name))
+      fun real (ix, d) = (note (reals, ix); M.loadReal (ins, M.place ("R" ^ Int.toString ix), d))
       (* the function's part of the sync's word, in an IntInf: past a 31-bit int (R41) *)
       val fidWord = IntInf.* (IntInf.fromInt fid, syncTop)
       fun syncCode (sp, mask : IntInf.int, pc) =
         (if sp >= syncTopInt then unsup "a sync's top past its bits" else ();
-         if fid >= T.maxFunctions then unsup "a function past the sync's bits" else ();
-         ins (X.Mov (X.L, T.imm pc, T.vmf NL.VM_PC));
-         ins (X.Mov (X.L, X.I (X.Int (IntInf.+ (fidWord, IntInf.fromInt sp))), X.R T.rax));
-         loadImm (ins, mask, T.r11);
-         ins (X.Call (X.Near (T.sym "Ssync"))))
-      fun reloadCode () = ins (X.Call (X.Near (T.sym "Sreload")))
+         if fid >= M.maxFunctions then unsup "a function past the sync's bits" else ();
+         M.sync (ins, {pc = pc, word = IntInf.+ (fidWord, IntInf.fromInt sp), live = mask}))
+      fun reloadCode () = M.reload ins
       (* the registers live across item i: the vregs whose ranges cover it,
          from a sweep over them by their starts *)
       val byStart = msort (fn (u, v) => Array.sub (start, u) < Array.sub (start, v))
@@ -194,7 +146,7 @@ struct
           val act = if none then [] else !active
           fun r v = regOf (mapSub (usub, v))
           and mapSub (sub, v) = case List.find (fn (a, _) => a = v) sub of SOME (_, w) => w | NONE => v
-          fun opnd v = let val w = mapSub (usub, v) in if w <= ~2 then T.slotOp (~2 - w) else X.R (regOf w) end
+          fun opnd v = let val w = mapSub (usub, v) in if w <= ~2 then InSlot (~2 - w) else InReg (regOf w) end
           fun d v = let val w = mapSub (dsub, v) in if w < 0 then ~1 else regOf w end
           fun across also =
             let
@@ -208,42 +160,34 @@ struct
             let
               val all = across also
               val gl = uniq (List.map regOf (List.filter (fn v => clsOf v = G) all))
-              val gl = if sync then gl else List.filter (fn r => List.exists (fn c => c = r) T.callerSaved) gl
-              val fl = uniq (List.map regOf (List.filter (fn v => clsOf v = F) all))
+              val gl = if sync then gl else List.filter M.callerSaved gl
+              val fl = List.filter M.callerSavedReal (uniq (List.map regOf (List.filter (fn v => clsOf v = F) all)))
               val k = List.length gl
-              val fsz = 16 * ((List.length fl + 1) div 2)
+              val () = ignore (List.foldl (fn (g, j) => (N.st64 (seq (), N.base, slotSize * (frame + j), g); j + 1)) 0 gl)
+              val fsz = M.keepReals (ins, fl)
             in
-              ignore (List.foldl (fn (g, j) => (ins (X.Mov (X.Q, X.R g, T.slotOp (frame + j))); j + 1)) 0 gl);
-              if fsz > 0 then
-                (ins (X.Alu (X.SUB, X.Q, T.imm fsz, X.R T.rsp));
-                 ignore (List.foldl (fn (x, j) => (ins (X.MovSd (X.X x, T.mb (T.rsp, 8 * j))); j + 1)) 0 fl))
-              else ();
               pre k;
               if sync then
                 let val mask = maskAt (orig, false)
                 in told := (i, Sync, mask) :: !told; syncCode (frame + k + pushed, mask, pcAt orig) end
               else ();
-              ins (X.Mov (X.Q, X.R T.vm, X.R T.rdi));
-              ins (X.Call (X.Ind (helperOp helper)));
+              M.callC (ins, helperOp helper);
               if sync then reloadCode () else ();
               post fsz;
-              if fsz > 0 then
-                (ignore (List.foldl (fn (x, j) => (ins (X.MovSd (T.mb (T.rsp, 8 * j), X.X x)); j + 1)) 0 fl);
-                 ins (X.Alu (X.ADD, X.Q, T.imm fsz, X.R T.rsp)))
-              else ();
-              ignore (List.foldl (fn (g, j) => (ins (X.Mov (X.Q, T.slotOp (frame + j), X.R g)); j + 1)) 0 gl)
+              M.takeReals (ins, fl, fsz);
+              ignore (List.foldl (fn (g, j) => (N.ld64 (seq (), g, N.base, slotSize * (frame + j)); j + 1)) 0 gl)
             end
           fun landing l =
             (flush ();
-             B.align (b, 2, B.Nops); B.emit (b, X.Nop);
-             B.bind (b, l); dead := false; setDepth 0;
+             M.landing b;
+             N.bind (b, l); dead := false; setDepth 0;
              let val mask = maskAt (orig, true)
              in lands := (l, landPc orig, mask) :: !lands; told := (i, Landing, mask) :: !told end)
-          fun slow th = let val l = B.newLabel b in slows := (l, fn () => at (i, orig, th)) :: !slows; l end
+          fun slow th = let val l = N.label b in slows := (l, fn () => at (i, orig, th)) :: !slows; l end
           fun shared (key, th) =
             case List.find (fn (k, _) => k = key) (!shares) of
               SOME (_, l) => l
-            | NONE => let val l = B.newLabel b
+            | NONE => let val l = N.label b
                       in shares := (key, l) :: !shares; slows := (l, fn () => (position NONE; th ())) :: !slows; l end
           fun sync nargs =
             let val mask = IntInf.- (IntInf.<< (1, Word.fromInt (Int.min (nargs, 64))), 1)
@@ -251,7 +195,7 @@ struct
         in
           Env {seq = seq, r = r, d = d, opnd = opnd, ins = ins, jcc = jcc, jmp = jmp, bind = bind, lab = lab,
                landing = landing, need = need, frame = frame, fid = fid, slow = slow, shared = shared, safe = safe, real = real,
-               helperOp = helperOp, funcRef = funcRef, native = isNative, sync = sync, reload = reloadCode}
+               helperOp = helperOp, funcRef = M.function, native = isNative, sync = sync, reload = reloadCode}
         end
       val n = Vector.length its
       fun one (i, it) =
@@ -268,15 +212,15 @@ struct
       fun drain () =
         case !slows of
           [] => ()
-        | ss => (slows := []; List.app (fn (l, th) => (dead := true; B.bind (b, l); reached l; th (); flush ())) (List.rev ss); drain ())
+        | ss => (slows := []; List.app (fn (l, th) => (dead := true; N.bind (b, l); reached l; th (); flush ())) (List.rev ss); drain ())
       val () = drain ()
-      val {code, fixups, labelOffset, ...} = B.finish (b, fn _ => true)
-      val () = List.app (fn {referent = X.ToLabel _, ...} => unsup "a jump to a label never bound" | _ => ()) fixups
+      val {code, fixups, labelOffset} = M.finish b
+      val () = List.app (fn f => if isSome (M.named f) then () else unsup "a jump to a label never bound") fixups
       fun offsetOf l = case labelOffset l of SOME k => k | NONE => unsup "a landing never bound"
       val landings = List.rev (List.map (fn (l, pc, mask) =>
                                            let val off = offsetOf l
-                                           in if off mod 2 = 1 then {offset = off, pc = pc, mask = mask}
-                                              else unsup "a landing at an even offset"
+                                           in if (off mod 2 = 1) = M.oddLandings then {offset = off, pc = pc, mask = mask}
+                                              else unsup "a landing at an offset that is not a landing's"
                                            end) (!lands))
       (* by offset, the last of those at one place alone: the others are of
          no code *)
@@ -288,21 +232,23 @@ struct
        frame = frame, need = need, lands = landings, told = List.rev (!told), rows = placed (!rows), depths = placed (!depths)}
     end
 
+    handle M.Encode s => raise Unsupported ("encode: " ^ s)
+
   (* the image's code: each function at a multiple of 16, the stubs, the
      helpers' slots and the reals', the references patched; and where the
-     slots begin and each reference to one (its offset and the slot's, its
-     addend added), which an executable's object relocates, its slots
-     being apart from its code (NativeObject), and where each stub is and
-     its size *)
-  fun layout (outs : fnOut list) =
+     slots begin and each reference to one (its offset, the slot's with its
+     addend added, and the relocation of the machine's that fills it), which
+     an executable's object relocates, its slots being apart from its code
+     (NativeObject), and where each stub is and its size *)
+  fun layout (outs : M.fixup fnOut list) =
     let
       fun align16 k = (k + 15) div 16 * 16
-      val starts = List.foldl (fn (f : fnOut, (at, acc)) => (align16 at + Word8Vector.length (#code f), (align16 at, f) :: acc))
+      val starts = List.foldl (fn (f : M.fixup fnOut, (at, acc)) => (align16 at + Word8Vector.length (#code f), (align16 at, f) :: acc))
                               (0, []) outs
       val (fend, placed) = (#1 starts, List.rev (#2 starts))
       val stubs = List.map (fn (name, code) =>
-                              let val sb = B.new ()
-                              in code (fn i => B.emit (sb, i)); (name, #code (B.finish (sb, fn _ => true))) end) (stubCode ())
+                              let val sb = N.new ()
+                              in code (fn i => N.emit (sb, i)); (name, #code (M.finish sb)) end) M.stubs
       val (stubEnd, stubAt) =
         List.foldl (fn ((name, c), (at, acc)) => (align16 at + Word8Vector.length c, (name, align16 at, c) :: acc)) (fend, []) stubs
       val slotBase = (stubEnd + 7) div 8 * 8
@@ -314,41 +260,39 @@ struct
       val total = realBase + 8 * List.length rs
       val out = Word8Array.array (total, 0w0)
       fun put (at, v) = Word8Array.copyVec {src = v, dst = out, di = at}
-      val funcAt = List.foldl (fn ((at, f : fnOut), m) => IntMap.insert (m, #fid f, at + #regEntry f)) IntMap.empty placed
+      val funcAt = List.foldl (fn ((at, f : M.fixup fnOut), m) => IntMap.insert (m, #fid f, at + #regEntry f)) IntMap.empty placed
       (* F<g>, a function's entry for a known call; H<name>, a helper's
          slot; R<ix>, a real constant's; and the stubs *)
       fun symAt s =
-        let val tail = String.extract (s, 1, NONE)
+        let
+          fun tail () = String.extract (s, 1, NONE)
+          fun number () = valOf (Int.fromString (tail ()))
         in
-          case (String.sub (s, 0), Int.fromString tail) of
-            (#"F", SOME g) => IntMap.find (funcAt, g)
-          | (#"H", _) => Option.map #2 (List.find (fn (h, _) => h = tail) helperAt)
-          | (#"R", SOME ix) => Option.map #2 (List.find (fn (r, _) => r = ix) realAt)
-          | _ => (case List.find (fn (n, _, _) => n = s) stubAt of SOME (_, a, _) => SOME a | NONE => NONE)
+          case String.sub (s, 0) of
+            #"F" => IntMap.find (funcAt, number ())
+          | #"H" => let val name = tail () in Option.map #2 (List.find (fn (h, _) => h = name) helperAt) end
+          | #"R" => let val ix = number () in Option.map #2 (List.find (fn (r, _) => r = ix) realAt) end
+          | _ => Option.map #2 (List.find (fn (n, _, _) => n = s) stubAt)
         end
-      fun target s = case symAt s of SOME a => a | NONE => unsup ("an unbound symbol " ^ s)
-      fun put32 (at, v) =
-        let val w = Word32.fromInt v
-        in List.app (fn k => Word8Array.update (out, at + k, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, Word.fromInt (8 * k)), 0wxFF)))))
-                    [0, 1, 2, 3]
-        end
+      (* (a place is often named by two fixups, one after the other) *)
+      val before' = ref ("", 0)
+      fun target s =
+        if s = #1 (!before') then #2 (!before')
+        else case symAt s of SOME a => (before' := (s, a); a) | NONE => unsup ("an unbound symbol " ^ s)
       val slotRefs = ref []
-      fun patch (site, s, addend) =
-        let val t = target s + IntInf.toInt addend
-        in
-          (* a helper's slot (H) or a real's (R) *)
-          if String.sub (s, 0) = #"H" orelse String.sub (s, 0) = #"R" then slotRefs := (site, t) :: !slotRefs else ();
-          put32 (site, t - site)
-        end
+      fun patch (start, fixup) =
+        case M.named fixup of
+          NONE => unsup "a place of a label"
+        | SOME {offset, symbol = s, add} =>
+            let val t = target s + add val site = start + offset
+            in
+              (* a helper's slot (H) or a real's (R) *)
+              if String.sub (s, 0) = #"H" orelse String.sub (s, 0) = #"R"
+              then slotRefs := {site = site, slot = t, relocation = M.relocation fixup} :: !slotRefs else ();
+              M.fill (out, site, fixup, t)
+            end
       val () =
-        List.app (fn (at, f : fnOut) =>
-                    (put (at, #code f);
-                     List.app (fn {offset, kind, referent, addend, ...} =>
-                                 case (kind, referent) of
-                                   (X.PC32, X.ToSymbol s) => patch (at + offset, s, addend)
-                                 | (X.PLT32, X.ToSymbol s) => patch (at + offset, s, addend)
-                                 | _ => unsup "a fixup not PC-relative to a symbol") (#fixups f)))
-                 placed
+        List.app (fn (at, f : M.fixup fnOut) => (put (at, #code f); List.app (fn x => patch (at, x)) (#fixups f))) placed
       val () = List.app (fn (_, a, c) => put (a, c)) stubAt
     in
       {code = Word8Array.vector out, placed = placed, stubs = List.map (fn (name, a, c) => (name, a, Word8Vector.length c)) (List.rev stubAt),

@@ -12,8 +12,8 @@
 # -lNAME, a file or a -LDIR) and the C library, and nothing else of the C
 # compiler's: no start files, no libc_nonshared.a, no libgcc. What that link
 # bound is the table, a line each (ELF_LINK's table, lib/link):
-#   interp PATH                    the dynamic loader of x86-64 Linux with
-#                                  glibc (the psABI's path)
+#   interp PATH                    the dynamic loader of the machine's Linux
+#                                  with glibc (its psABI's path)
 #   needed SONAME                  a library the executable needs, in order
 #   func NAME [SONAME VERSION]     a function the runtime imports, and data
 #   data NAME [SONAME VERSION]     likewise, with the version of it that was
@@ -26,6 +26,10 @@
 # native-link.sh --static CC LIBS...: the libraries among LIBS that are
 # archives, or of which there is an archive alone, a line each: the runtime's
 # archive takes their members in (Makefile).
+#
+# CC is a command with its options, as in the Makefile: a cross compiler is
+# clang with its target and where its files are.
+# shellcheck disable=SC2086
 set -eu
 LC_ALL=C; export LC_ALL
 
@@ -45,8 +49,8 @@ archive_of() {
     [ ! -e "${d#-L}/lib$n.a" ] || { echo "${d#-L}/lib$n.a"; return 0; }
   done
   # (what the compiler does not find it gives back as it was asked for)
-  case "$("$cc" "-print-file-name=lib$n.so")" in */*) return 0 ;; esac
-  f=$("$cc" "-print-file-name=lib$n.a")
+  case "$($cc "-print-file-name=lib$n.so")" in */*) return 0 ;; esac
+  f=$($cc "-print-file-name=lib$n.a")
   case "$f" in
     */*) echo "$f" ;;
     *) echo "native-link.sh: no library $1" >&2; exit 1 ;;
@@ -67,17 +71,17 @@ for l in "$@"; do
 done
 if [ "$static" = 1 ]; then exit 0; fi
 
-libc=$("$cc" -print-file-name=libc.so.6)
+libc=$($cc -print-file-name=libc.so.6)
 case "$libc" in */*) ;; *) echo "native-link.sh: no libc.so.6: native executables are for glibc" >&2; exit 1 ;; esac
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 echo 'const char rune_program[16] = { 0 };' > "$t/program.c"
-"$cc" -c -o "$t/program.o" "$t/program.c"
+$cc -c -o "$t/program.o" "$t/program.c"
 # as lib/link does it: nothing of a shared library's copied into the
 # executable, no word of its code left to the loader. (What the libraries
 # lack of each other is no concern of this link's.)
 # shellcheck disable=SC2086
-"$cc" -nostdlib -Wl,-e,_start -Wl,--as-needed -Wl,--allow-shlib-undefined -Wl,-z,nocopyreloc -Wl,-z,text \
+$cc -nostdlib -Wl,-e,_start -Wl,--as-needed -Wl,--allow-shlib-undefined -Wl,-z,nocopyreloc -Wl,-z,text \
   -o "$t/probe" "$t/program.o" "$archive" $dirs $shared "$libc" || {
     echo "native-link.sh: the runtime does not link by itself (a library that is an archive has to be" \
          "position-independent: GMP is with --with-pic)" >&2
@@ -87,7 +91,12 @@ readelf -W -V "$t/probe" > "$t/versions"
 readelf -W --dyn-syms "$t/probe" > "$t/symbols"
 
 echo "# what lib/link links a native executable with (scripts/native-link.sh; docs/native.md)"
-echo "interp /lib64/ld-linux-x86-64.so.2"
+machine=$(readelf -W -h "$t/probe" | sed -n 's/^ *Machine: *//p')
+case "$machine" in
+  *X86-64) echo "interp /lib64/ld-linux-x86-64.so.2" ;;
+  AArch64) echo "interp /lib/ld-linux-aarch64.so.1" ;;
+  *) echo "native-link.sh: native executables are not made for $machine" >&2; exit 1 ;;
+esac
 sed -n 's/.*(NEEDED).*\[\(.*\)\].*/needed \1/p' "$t/dynamic"
 # .gnu.version_r: "Version: 1  File: libc.so.6  Cnt: 9", and of each version
 # "Name: GLIBC_2.4  Flags: none  Version: 5", whose number a symbol gives

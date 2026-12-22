@@ -61,13 +61,16 @@ struct
                     [NONE,SOME (if mode="sml" then "gmp" else "sml"),SOME "invalid"]) [false,true]) modes
         fun rest ()=
           let val ()=if not native then () else
-                let val stack=compileAs ("fork-stack", "fork", "stack")
-                    val exe=path c "fork-native"
-                    val result=invoke "native-compile" [] [fromRoot "bin/runeopt",stack,"-o",exe]
-                    val ()=success result
-                    fun run emulated inherited=output (invoke "native-fork" [("RUNEVM_INTINF",inherited),
-                         ("RUNEVM_OPTIONS","--intinf=sml" ^ (if emulated then " --emulate-fork" else ""))] [exe]) "child policy preserved\nparent pass\n"
-                in List.app (fn emulated => List.app (run emulated) ["gmp","invalid"]) [false,true] end
+                (* an executable, whose fork is the system's: the emulated
+                   one hands the child an image, which native code writes none of *)
+                let val exe=path c "fork-native"
+                    val file=path c "fork-native.sml"
+                    val ()=write (file,source c "hardening" "fork")
+                    val ()=success (invoke "native-compile" [("RUNE_LINT","")]
+                             [fromRoot "bin/rune","--native","--allow-prim",file,"-o",exe])
+                    fun run inherited=output (invoke "native-fork" [("RUNEVM_INTINF",inherited),
+                         ("RUNEVM_OPTIONS","--intinf=sml")] [exe]) "child policy preserved\nparent pass\n"
+                in List.app run ["gmp","invalid"] end
               val mode=if gmp then "gmp" else "sml"
               val cases=object (field "primitive_messages" (fixture "hardening"))
               fun primitive (name,message)=

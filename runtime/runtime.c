@@ -1,8 +1,7 @@
 /* The runtime: what a VM does besides dispatching instructions. The frames
    and handlers, raising, the trace of a failure, structural equality, how a
    program begins and how a run ends. runevm-stack is interp.c and main.c on top
-   of it, heap.c, loader.c, prims.c, image.c and a system layer, and so is a
-   program that runeopt made (docs/native.md). */
+   of it, heap.c, loader.c, prims.c, image.c and a system layer. */
 #include "gc/gc.h"
 #include "sys/sys.h"
 #include "intinf.h"
@@ -65,8 +64,8 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
 /* A stack that would exceed --stack-size: a recursion without end, most
    likely, which is stopped here rather than at the machine's memory. The
    limit bounds the bytes of the stack's three arrays together -- its
-   values, and the frames and handlers beside them (runevm-stack's and
-   runeopt's frames; runevm's are in the values) -- not each. A VM made
+   values, and the frames and handlers beside them (runevm-stack's
+   frames; runevm's are in the values) -- not each. A VM made
    without vm_init (one an image is read into) has the default. */
 #define STACK_LIMIT_DEFAULT ((size_t)1 << 30)   /* 1 GiB: 134 million values, the frames and handlers among them */
 static size_t stack_limit(const VM *vm) { return vm->stack_limit ? vm->stack_limit : STACK_LIMIT_DEFAULT; }
@@ -846,7 +845,7 @@ int vm_interrupt(VM *vm) {
 
 /* A program begins: the builtin exception constructors, then a frame for
    function 0 applied to unit, at its first instruction. What vm_run does
-   before its loop, and what a program runeopt made does before its code. */
+   before its loop. */
 void vm_start(VM *vm) {
     Program *p = &vm->prog;
 
@@ -866,10 +865,6 @@ void vm_start(VM *vm) {
     vm_frame_top_level(vm);
     vm->pc = p->funcs[0].code_offset;
 }
-
-/* Set by a program runeopt made (runtime/native/native.c): whether the world of an image
-   runs the program it carries, which Runtime.restore asks (vm_become). */
-int (*vm_same_program)(const VM *world) = NULL;
 
 /* A VM about to load a program: the three standard files, and a heap whose
    semispace is `heap` bytes. */

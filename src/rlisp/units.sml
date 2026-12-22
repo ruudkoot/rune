@@ -2376,7 +2376,8 @@ struct
         lispUnits = [unit],
         target = target,
         out = out
-      }
+      };
+      MidNative.write (out, Error)
     end
 
   fun compileInputToBytecode
@@ -2720,7 +2721,8 @@ struct
                   else St.codeSettings (opts, supportDigest, evalArgDigest, stdlibDigest)
                 val baseDig = Pickle.hash (supportDigest ^ "\n" ^ evalArgDigest ^ "\n" ^ ansiDigest)
                 val baseFileOpt =
-                  if useWhole orelse not defaultCode orelse ansiCount <> 20 orelse List.length extLocs + ansiCount <> List.length stdlibLocs then NONE
+                  (* (--native makes its code of the program linked of units: MidNative) *)
+                  if useWhole orelse not defaultCode orelse !CompilerSettings.native orelse ansiCount <> 20 orelse List.length extLocs + ansiCount <> List.length stdlibLocs then NONE
                   else
                     case findStdlibDir (opts, progName) of
                       NONE => NONE
@@ -2764,7 +2766,7 @@ struct
 
       val plan = compilePlanPhase ()
     in
-      case plan of
+      (case plan of
         PlanCached b => (writeBytes (out, b); sayLink "cached")
       | PlanUseBase {basePath, userUnit, codeConfig, codeSettings, linkKey, verifyFullOpt} =>
           let
@@ -2847,6 +2849,7 @@ struct
               else storeLinkWith (codeConfig, codeSettings, linkKey, outBytes)
           in
             sayLink (if verify then "compiled (verified)" else "compiled")
-          end
+          end);
+      MidNative.write (out, Error)
     end
 end

@@ -307,6 +307,7 @@ struct
          val mid = MidPipeline.midStage NONE (fn m => m) prog
          val low = MidPipeline.lowOfMid MidPipeline.standardPasses mid
          val code = MidPipeline.targetStage low
+         val () = MidNative.keep {identity = identity, low = low}
          val sc : Link.sessionCode = {
            code = code,
            globals = IntMap.toList (!Code.globals),
@@ -687,23 +688,30 @@ struct
         (CompilerSettings.target := savedTarget;
          Pass.level := savedLevel;
          Pass.lintGiven := savedLint)
-      fun compileAndLink (tgt : string, level : int, rbcPath : string) =
+      (* way: a target's bytecode, or native code, an executable *)
+      fun compileAndLink (way : string, level : int, path : string) =
         let
+          val native = way = "native"
+          val tgt = if native then "registers" else way
           val layerDir = "bin/rscheme.support.layer/" ^ tgt
           val layer = ScmSupportAbi.loadDir layerDir
           val () = CompilerSettings.target := tgt
+          val () = CompilerSettings.native := native
           val () = Pass.level := level
           val () = Pass.lintGiven := SOME level
           val unit = buildAbiTestUnit layer
           val () = restore ()
         in
-          ScmSupportAbi.linkWithSupport {
-            supportUnits = ScmSupportAbi.units layer,
-            evalUnits = [],
-            schemeUnits = [unit],
-            target = tgt,
-            out = rbcPath
-          }
+          (ScmSupportAbi.linkWithSupport {
+             supportUnits = ScmSupportAbi.units layer,
+             evalUnits = [],
+             schemeUnits = [unit],
+             target = tgt,
+             out = path
+           };
+           MidNative.write (path, Fail);
+           CompilerSettings.native := false)
+          handle e => (CompilerSettings.native := false; raise e)
         end
       val regO2 = dir ^ "/abi_reg_o2.rbc"
       val regO0 = dir ^ "/abi_reg_o0.rbc"
@@ -733,9 +741,8 @@ struct
        Expect.eq (fn s => s) ("stack -O0", expectedAbiOutput, fn () =>
          needCmd ("runevm-stack -O0",
            "timeout 60 bin/runevm-stack " ^ vmHeapLimitFlag ^ " " ^ shellQuote stkO0));
-      ignore (needCmd ("runeopt",
-        "timeout 60 bin/runeopt " ^ shellQuote stkO2 ^ " -o " ^ shellQuote nativeExe));
-       Expect.eq (fn s => s) ("native runeopt", expectedAbiOutput, fn () =>
+       compileAndLink ("native", 2, nativeExe) handle e => (restore (); raise e);
+       Expect.eq (fn s => s) ("native code", expectedAbiOutput, fn () =>
          needCmd ("native run", "timeout 60 " ^ shellQuote nativeExe)))
       handle Error.Bug msg => raise Fail ("Error.Bug: " ^ msg)
     end

@@ -97,7 +97,8 @@ sig
   val linkProgram : {units : Link.unitCode list, target : string} -> Code.program
 
   (* `linkWithSupport {units, target, out}` links `units` for `target` and
-     writes the linked `.rbc` file to `out`. *)
+     writes the linked `.rbc` file to `out`; with `--native`, native code is
+     made of the units compiled in this process (`MidNative.linked`). *)
   val linkWithSupport : {units : Link.unitCode list, target : string, out : string} -> unit
 end
 
@@ -372,6 +373,7 @@ struct
       val fp = fingerprintOfTarget tgt
       val prog = linkProgram {units = units, target = tgt}
     in
-      Emit.writeFileAs (fp, out, prog)
+      Emit.writeFileAs (fp, out, prog);
+      MidNative.linked prog
     end
 end

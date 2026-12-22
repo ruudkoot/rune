@@ -167,7 +167,7 @@ struct
     \                        by Sestoft's trees (--match=sestoft, D34)\n\
     \  --passes=P,...        run these optional passes, Core's and Mid's, whatever the\n\
     \                        level (none, given none), as rune's --passes\n" ^
-    MidOptions.help 24 ^
+    MidOptions.help 24 ^ BackendCli.nativeHelp 24 ^
     "\
     \  --eta=E               the Core simplifier's eta-expansion (D48): pedantic, the default,\n\
     \                        the Report's, only where the expression is a value already; or\n\
@@ -294,6 +294,9 @@ struct
                  | BackendCli.Other => raise Usage ("unknown option or argument: " ^ arg))
     in
       go args;
+      Option.app (fn why => raise Usage why) (BackendCli.nativeUsage (!output));
+      if !CompilerSettings.native andalso !units andalso not (!linkWhole)
+      then raise Usage "--native makes native code of a whole program: with --units, give --link=whole" else ();
       {readCore = !readCore, typecheckOnly = !typecheckOnly, steps = !steps, depth = !depth,
        lintRules = !lintRules, generate = !generate, output = !output, units = !units,
        store = if !noStore then NONE else (case !store of SOME "" => NONE | s => s),

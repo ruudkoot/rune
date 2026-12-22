@@ -10,7 +10,7 @@
      - Part 2:   ISO/IEC 13211-2:2000 Modules (--modules=iso default)
      - Part 3:   ISO/IEC TS 13211-3:2025 Definite Clause Grammars (DCGs)
      - Multi-Engine Equivalence: WamInterp, runevm (Tiers 0/1/2), runevm-stack,
-       -O0 vs -O1 vs -O2, runeopt native x86-64
+       -O0 vs -O1 vs -O2, native x86-64 (`--native`)
      - Differential Oracles: /usr/bin/swipl (double_quotes=codes) & /usr/bin/gprolog
 
    All VM runs enforce --heap-limit 536870912 and strict timeouts, with full
@@ -172,16 +172,9 @@ struct
       runCmd (cmd, dir, 30)
     end
 
-  fun runRuneopt (dir : string, inRbc : string, outBin : string) : run_result =
-    let
-      val all = ["bin/runevm", "--heap-limit", heapLimit, "bin/runeopt.rbc",
-                 "--runtime", "build",
-                 "--options", "--heap-limit " ^ heapLimit,
-                 "-o", outBin, inRbc]
-      val cmd = String.concatWith " " (List.map shellQuote all)
-    in
-      runCmd (cmd, dir, 30)
-    end
+  (* a native executable that rprolog made (`--native -o PROG`) *)
+  fun runNative (dir : string, exe : string) : run_result =
+    runCmd ("env RUNEVM_OPTIONS=" ^ shellQuote ("--heap-limit " ^ heapLimit) ^ " " ^ shellQuote exe, dir, 30)
 
   (* Parse PASS/FAIL lines emitted by thematic ISO .pl test files and record
      an Expect.that check for every individual ISO test case. *)
@@ -412,6 +405,18 @@ struct
              end
            else ()
 
+         (* the program's own unit in native code, the support layer's the JIT's *)
+         val natExe = OS.Path.joinDirFile {dir = dir, file = "diff_core_native"}
+         val cNat = runRprolog (dir, ["--native", diffPl, "-g", "diff_main", "-o", natExe])
+         val () = check ("diff_core:--native compiles (" ^ trim (#stderr cNat) ^ ")", #ok cNat)
+         val () =
+           if #ok cNat then
+             let val r = runNative (dir, natExe) in
+               check ("diff_core:native code exits 0", #ok r);
+               check ("diff_core:native code == WamInterp", #stdout r = #stdout rWam)
+             end
+           else ()
+
          (* Live external oracle 1: /usr/bin/swipl (double_quotes = codes) *)
          val () =
            if fileExists "/usr/bin/swipl" then
@@ -475,7 +480,7 @@ struct
              end
            else ()
 
-         (* C. Standalone ISO kernel + runeopt native x86-64 verification *)
+         (* C. Standalone ISO kernel, whose native code is of the whole program *)
          val bnWam = runRprologStandalone (dir, [benchPl, "-g", "bench_go(R, S, C)"])
          val () = check ("bench_native:WamInterp exits 0", #ok bnWam)
          val bnStkRbc = OS.Path.joinDirFile {dir = dir, file = "bench_stk.rbc"}
@@ -489,18 +494,19 @@ struct
                val () = check ("bench_native:runevm-stack exits 0", #ok bnStkRun)
                val () = check ("bench_native:runevm-stack == WamInterp",
                                #stdout bnStkRun = #stdout bnWam)
-               val bnNative = OS.Path.joinDirFile {dir = dir, file = "bench_native_bin"}
-               val bnOpt = runRuneopt (dir, bnStkRbc, bnNative)
-               val () = check ("bench_native:runeopt native x86-64 compiles (" ^ trim (#stderr bnOpt) ^ ")",
-                               #ok bnOpt)
              in
-               if #ok bnOpt then
-                 let val bnNatRun = runCmd (shellQuote bnNative, dir, 30) in
-                   check ("bench_native:native x86-64 exits 0", #ok bnNatRun);
-                   check ("bench_native:native x86-64 == WamInterp",
-                          #stdout bnNatRun = #stdout bnWam)
-                 end
-               else ()
+               ()
+             end
+           else ()
+         val bnNative = OS.Path.joinDirFile {dir = dir, file = "bench_native_bin"}
+         val bnNatComp = runRprologStandalone (dir, ["--native", benchPl, "-g", "bench_go(R, S, C)", "-o", bnNative])
+         val () = check ("bench_native:--standalone --native compiles (" ^ trim (#stderr bnNatComp) ^ ")", #ok bnNatComp)
+         val () =
+           if #ok bnNatComp then
+             let val bnNatRun = runNative (dir, bnNative) in
+               check ("bench_native:native x86-64 exits 0", #ok bnNatRun);
+               check ("bench_native:native x86-64 == WamInterp",
+                      #stdout bnNatRun = #stdout bnWam)
              end
            else ()
        in

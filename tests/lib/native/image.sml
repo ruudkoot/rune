@@ -1,4 +1,4 @@
-(* libraries: test/unit binary x64 native *)
+(* libraries: test/unit binary x64 aarch64 native *)
 (* Unit tests of lib/native (docs/plans/performance/ir-and-optimization.md,
    M13): the image the register VM loads (NativeImage), written and read
    back, its hash and its refusals, and the forms of NativeAsm's moves of
@@ -74,7 +74,7 @@ struct
   fun testMovRI () =
     let
       fun code n =
-        let val a = NativeAsm.new () in NativeAsm.movRI (a, 0, n); #code (X64Buffer.finish (NativeAsm.buffer a, fn _ => true)) end
+        let val a = NativeAsm.new () in NativeAsm.movRI (a, 0, n); #code (X64Buffer.finish (a, fn _ => true)) end
     in
       eqBytes ("5: mov $5, %eax", bytes [0xB8, 5, 0, 0, 0], fn () => code (IntInf.fromInt 5));
       eqBytes ("2^32 - 1: still mov to %eax", bytes [0xB8, 0xFF, 0xFF, 0xFF, 0xFF], fn () => code (IntInf.- (IntInf.pow (2, 32), 1)));

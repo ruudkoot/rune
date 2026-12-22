@@ -35,6 +35,7 @@ scripts/make-dist.py	python	P2.16	retired	f8606fa790caf68c02f0744d81ef4d0fd7e3e7
 scripts/measure-benchmarks.sh	shell	P2.14	retired	f79574567fa02872e8252b240663b736a208b194	tools/measure/benchmarks.sml	P2.14-shadow-live-faults-and-reports; CLI=bin/rune-measure benchmarks
 scripts/mlkit-build-root.sh	shell	Retain: bootstrap/setup	retained	36a900a30ed8e161a15edb6cf05d669e02b5348d	-	native MLKit bootstrap source-cache isolation; compiler-layout checks config invalidation and original-cache preservation
 scripts/native-link.sh	shell	Retain: bootstrap/setup	retained	343c12d463c5a3aa1055db5418e72f71148ab710	-	bootstrap/setup
+scripts/native-link-windows.sh	shell	Retain: bootstrap/setup	retained	8685bb785578d7858cdad3e9d3e5add9be20d644	-	bootstrap/setup
 scripts/ncpus.sh	shell	Retain: bootstrap/setup	retained	bf17a4157092e825df8513890d9af3852bf34517	-	bootstrap/setup
 scripts/plan-files.sh	shell	Retain: bootstrap/setup	retained	df49d314a17ab86b1e9a1390e28aed1b6d3b109f	-	bootstrap/setup
 scripts/opt.sh	shell	P2.14	retired	37fcb0eb343e8fd2c51d27193f5f23a5e00151da	tools/measure/basics.sml	P2.14-shadow-live-faults-and-reports; CLI=bin/rune-measure opt
@@ -45,7 +46,7 @@ scripts/perf-repl.sh	shell	P2.14	retired	a343ba5b3dfcddba4d598f321fa976860212ed6
 scripts/perf-units.sh	shell	P2.14	retired	e95807fa1a9bdd05ee1b8f077501eb9f070d8e23	tools/measure/perf-units.sml	P2.14-shadow-live-faults-and-reports; CLI=bin/rune-measure perf-units
 scripts/record-vm-build.py	python	P2.16	retired	3c0bf10b05101ebfd15e951c8b4d4b6c49cd8b43	tools/builder/runtime-record.sml	clean-bootstrap-configs-and-package-members
 scripts/run-benchmarks.sh	shell	P2.3	retired	7d58f16b0efb6dfb02fe129cdce63c3f5ab27e84	tests/runner/benchmarks.sml	p2.3/semantic-shadow.json+inventory-runner.log+smoke-new.log+extras-runner.log
-scripts/runevm-native.sh	shell	P2.1	retired	a6e57a7ba108a2408c1c1467cabb1055a3958d7c	tests/runner/nativevm.sml	p2.1/way-shadow.json+launcher-shadow.json+assembler-shadow+native-suites
+scripts/runevm-native.sh	shell	P2.1	retired	a6e57a7ba108a2408c1c1467cabb1055a3958d7c	tests/runner/lang.sml	p2.1/way-shadow.json+launcher-shadow.json+assembler-shadow+native-suites
 scripts/runtime_inputs.py	python	P2.16	retired	cd7e27c4e1228916a9b14b96bf6a42424f045c70	tools/builder/runtime-inputs.sml	clean-bootstrap-configs-and-package-members
 scripts/setup-mlton.sh	shell	P2.16	retired	cb9b96789797186182ddff8c391beb939f5e6523	tools/builder/setup-mlton.sml	clean-bootstrap-configs-and-package-members
 scripts/smlnj-dev-root.sh	shell	Retain: bootstrap/setup	retained	b2e448f48ad14282f1c65077e21192c04c3337ff	-	bootstrap/setup

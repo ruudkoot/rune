@@ -465,6 +465,24 @@ struct
          refused ("--growth=1000001", "--growth requires a number from 0 to 1000000, not 1000001");
          refused ("--flatten-join=yes", "--flatten-join requires on or off, not yes");
          refused ("--copy-budget=-1", "--copy-budget requires a number from 0 to 1000000, not -1");
+         (* --native: an output of register bytecode, or a word why not *)
+         assert (BackendCli.nativeUsage NONE = NONE, "BackendCli.nativeUsage without --native");
+         assert (runB ["--native", "--runtime", "DIR", "a"] = ["a"], "BackendCli --native --runtime");
+         assert (!CompilerSettings.runtimeDir = SOME "DIR", "BackendCli --runtime");
+         assert (not (StoreCli.memoFits {whole = false}), "StoreCli.memoFits --native");
+         assertEqStr (valOf (BackendCli.nativeUsage (SOME "p")), "--native makes native code of register bytecode: not with --target=stack",
+                      "BackendCli.nativeUsage --target=stack");
+         assert (runB ["--target=registers"] = [], "BackendCli --target=registers");
+         assertEqStr (valOf (BackendCli.nativeUsage NONE), "--native compiles: give -o FILE", "BackendCli.nativeUsage without -o");
+         assert (BackendCli.nativeUsage (SOME "p") = NONE, "BackendCli.nativeUsage -o p");
+         assert (!CompilerSettings.nativeTarget = NONE, "BackendCli --native names no target");
+         assert (runB ["--native=aarch64-linux", "a"] = ["a"], "BackendCli --native=TARGET");
+         assert (!CompilerSettings.nativeTarget = SOME "aarch64-linux", "BackendCli --native=TARGET sets the target");
+         refused ("--native=vax", "--native=TARGET requires " ^ String.concatWith " or " CompilerSettings.nativeTargets ^ ", not vax");
+         CompilerSettings.native := false;
+         CompilerSettings.nativeTarget := NONE;
+         CompilerSettings.runtimeDir := NONE;
+         CompilerSettings.target := "stack";
          assert (runB ["-O3"] = [], "BackendCli -O3");
          assertEqInt (!Pass.level, 3, "BackendCli -O3 sets the level")
        end;

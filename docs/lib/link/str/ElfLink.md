@@ -17,7 +17,7 @@ structure ElfLink :> ELF_LINK
 ```
 
 The linker (elf\_link\_sig.sml), from E14's prototype, on BinfmtElf and
-BinfmtAr: inputs read, symbols resolved (objects first, archives until
+BinfmtAr, for the machine its inputs are for (machine, below): inputs read, symbols resolved (objects first, archives until
 nothing more is pulled, then the imports), relocations scanned for what
 they need (GOT slots, PLT stubs, dynamic relocations, TLS), the sections
 laid out in segments (R: headers, notes and dynamic tables; RX: .plt

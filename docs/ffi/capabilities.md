@@ -9,7 +9,7 @@ An implemented component and a validated target are separate claims.
 
 | Target | Native ABI/layout oracles | Dynamic calls and callbacks | GUI providers |
 | --- | --- | --- | --- |
-| Linux x86-64, LP64 | Native C and original SDL headers | Stack/register interpretation, both JIT tiers and existing `runeopt` execution tested | Core SDL3, Win32 over SDL3 and deterministic mock |
+| Linux x86-64, LP64 | Native C and original SDL headers | Stack/register interpretation, both JIT tiers and native executables (`rune --native`) tested | Core SDL3, Win32 over SDL3 and deterministic mock |
 | Windows x86, ILP32 | Original Microsoft SDK and SDL headers; native 32-bit probes | Stack/register interpretation and x86 stdcall tested | Core SDL3 and native Win32; common mock also available |
 | Windows x86-64, LLP64 | Original Microsoft SDK and SDL headers; native 64-bit probes | Stack/register interpretation and forced baseline/optimizing JIT tested | Core SDL3 and native Win32; common mock also available |
 | Linux x86, ILP32 | Native C layout, adapter and binary32 probes | Dedicated pinned-libffi VMs: both interpreters, raw variadics, callbacks/status, marshalling and generated contracts tested | No GUI acceptance claim |
@@ -22,7 +22,7 @@ VMs described in [Linux portability](portability.md), with
 portability/distribution build configuration is independent. Physical
 AArch64/PowerPC64 hardware and GUI execution are not claimed.
 
-No native Windows `runeopt` backend is introduced. Future direct native
+There is no native code for Windows ([native.md](../native.md)). Direct native
 linking is independent of the present dynamic library/libffi path. Optional
 `FFI=no` builds retain ABI queries and portable SML libraries while rejecting
 dynamic native operations. Existing GMP primitives retain their role.

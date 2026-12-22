@@ -1,7 +1,7 @@
 (* M10 integration tests: `bin/rlisp.eval.layer` delta emit, omission on non-eval
    programs, `ClSupport` stub errors when unlinked, and full end-to-end eval/load/
    compile/compile-file/macroexpand/read-eval + cross-boundary control tests across
-   `runevm` Tiers 0/1/2, `runevm-stack`, and `runeopt` at `-O0` and `-O2`. *)
+   `runevm` Tiers 0/1/2, native code (`--native`) and `runevm-stack` at `-O0` and `-O2`. *)
 structure EvalLayerTests =
 struct
   val failures : string list ref = ref []
@@ -213,6 +213,20 @@ struct
     analyzeMV = true
   }
 
+  (* a program's bytecode, and beside it, of the register bytecode, its
+     native code, the executable `native`, which runAcrossVms runs *)
+  fun compileAndLink (opts, program, target, outDir, rbcPath) : unit =
+    let val exe = OS.Path.concat (outDir, "native") in
+      ClToMid.compileAndLinkWhole (opts, program, rbcPath);
+      if target <> "registers" then ()
+      else
+        (CompilerSettings.native := true;
+         ClToMid.compileAndLinkWhole (opts, program, exe);
+         MidNative.write (exe, Fail);
+         CompilerSettings.native := false)
+        handle e => (CompilerSettings.native := false; raise e)
+    end
+
   fun compileClSrc
       (workDir : string,
        tag : string,
@@ -249,7 +263,7 @@ struct
       val outDir = OS.Path.concat (workDir, tag ^ "_" ^ tgtStr ^ "_O" ^ Int.toString optLevel)
       val _ = ensureDir outDir
       val rbcPath = OS.Path.concat (outDir, "prog.rbc")
-      val _ = ClToMid.compileAndLinkWhole (opts, #program expRes, rbcPath)
+      val _ = compileAndLink (opts, #program expRes, tgtStr, outDir, rbcPath)
     in
       if not expectEval then
         let
@@ -308,7 +322,9 @@ struct
           ("tier0", "bin/runevm --heap-limit 536870912 --jit=off " ^ shellQuote rbcPath),
           ("tier1", "bin/runevm --heap-limit 536870912 --jit=baseline --jit-calls=1 " ^ shellQuote rbcPath),
           ("tier2", "bin/runevm --heap-limit 536870912 --jit=all --jit-tier=2 " ^ shellQuote rbcPath),
-          ("default", "bin/runevm --heap-limit 536870912 " ^ shellQuote rbcPath)
+          ("default", "bin/runevm --heap-limit 536870912 " ^ shellQuote rbcPath),
+          ("native", "env RUNEVM_OPTIONS='--heap-limit 536870912' "
+                     ^ shellQuote (OS.Path.joinDirFile {dir = OS.Path.dir rbcPath, file = "native"}))
         ]
       in
         app (fn (mode, cmd) =>
@@ -322,12 +338,6 @@ struct
         val (ok, out) = runCmdCapture ("bin/runevm-stack --heap-limit 536870912 " ^ shellQuote rbcPath)
         val _ = assert (name ^ " [runevm-stack] exit 0: " ^ out, ok)
         val _ = assertEq (name ^ " [runevm-stack] output", trim out, trim expectedOut)
-        val exePath = OS.Path.concat (workDir, "native_" ^ OS.Path.file (OS.Path.dir rbcPath))
-        val (okOpt, outOpt) = runCmdCapture ("bin/runeopt " ^ shellQuote rbcPath ^ " -o " ^ shellQuote exePath)
-        val _ = assert (name ^ " [runeopt] compile: " ^ outOpt, okOpt)
-        val (okExe, outExe) = runCmdCapture (shellQuote exePath)
-        val _ = assert (name ^ " [runeopt] run: " ^ outExe, okExe)
-        val _ = assertEq (name ^ " [runeopt] output", trim outExe, trim expectedOut)
       in
         ()
       end
@@ -682,7 +692,7 @@ struct
                 val outDir = OS.Path.concat (tmpRoot, "eval_handlers_" ^ tgt ^ "_O" ^ Int.toString optLvl)
                 val _ = ensureDir outDir
                 val rbcPath = OS.Path.concat (outDir, "prog.rbc")
-                val _ = ClToMid.compileAndLinkWhole (opts, progCore, rbcPath)
+                val _ = compileAndLink (opts, progCore, tgt, outDir, rbcPath)
                 val tgtName = if tgt = "registers" then "reg" else "stk"
               in
                 runAcrossVms (tmpRoot, "eval_handlers-" ^ tgtName ^ "-O" ^ Int.toString optLvl, rbcPath, tgt, "42")

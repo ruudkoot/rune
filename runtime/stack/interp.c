@@ -1,8 +1,7 @@
 /* The interpreter loop: an instruction at a time, from vm->pc. What each
    instruction does is its body in src/isa/stack.sml, from which runeisa
    writes the cases of the loop (interp_cases.h, and the labels of
-   interp_labels.h) and the functions of those it shares with the code of
-   runeopt (ops.h).
+   interp_labels.h) and the functions some of them call (ops.h).
 
    The loop keeps the stack pointer, the frame, its base, the pc and the
    count of instructions in its own variables (performance.md, item 15), and
@@ -54,7 +53,7 @@
    closure and n arguments on the stack's top: on in the function it
    enters, or after the call with the partial application it made. Not a
    do-while: NEXT is `continue` in the switch's loop. */
-#define APPLY(n, tail) { SYNC(); stack_apply(vm, (uint32_t)(n), (tail), PC, NULL); RELOAD(); NEXT; }
+#define APPLY(n, tail) { SYNC(); stack_apply(vm, (uint32_t)(n), (tail), PC); RELOAD(); NEXT; }
 
 /* The object v points to, which must be of that kind; the program stops
    with "expected <what>" where it is not, the VM told where it is. */

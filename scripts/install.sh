@@ -4,12 +4,11 @@
 # basis library, the man pages and the shell completions; rune-repl, the
 # REPL, when it is built (bin/rune-repl.img), which `rune -i` starts, with
 # its debug adapter (rune-dap, `rune-repl --dap`) and its Jupyter kernel
-# (rune-kernel) where they are built; and runedoc, the
-# documentation generator, and runeopt, the native code generator, when they
-# are built (bin/runedoc.rbc, and for runeopt, bin/runeopt.rbc or
-# bin/runeopt-NAME with --host), runeopt with the runtime it links a program
-# with (lib/rune/runtime); and beside that, where it is built (make
-# native-runtime: Linux on x86-64), what rune links a native executable with.
+# (rune-kernel) where they are built; runedoc, the documentation generator,
+# when it is built (bin/runedoc.rbc); and, where it is built (make
+# native-runtime: Linux on x86-64; make native-runtime-windows and
+# native-runtime-aarch64 for the other targets), what rune --native links an
+# executable with (lib/rune/runtime).
 #
 # Usage: scripts/install.sh [--prefix DIR] [--destdir DIR] [--host NAME] [--uninstall]
 #
@@ -78,14 +77,23 @@ mandir=$destdir$prefix/share/man/man1
 bashdir=$destdir$prefix/share/bash-completion/completions
 zshdir=$destdir$prefix/share/zsh/site-functions
 
+# runeopt, the native code generator of older versions, which `rune --native`
+# took the place of (docs/native.md): what an older version installed of it
+# is taken away, at an install too, whose runtime it would no longer fit
+no_runeopt() {
+  rm -f "$bindir/runeopt" "$bindir/runeopt-mlton" "$bindir/runeopt-smlnj-legacy" "$bindir/runeopt-smlnj-dev" \
+        "$bindir/runeopt-polyml" "$bindir/runeopt-mlkit" "$libdir/runeopt.rbc" "$libdir"/runeopt-*.bin "$libdir"/runeopt-*.heap.* \
+        "$libdir/runtime/librune.a" "$libdir/runtime/rune-offsets.s" "$libdir/runtime/foreign-libs" "$libdir/runtime/libffi.a" \
+        "$mandir/runeopt.1" "$bashdir/runeopt" "$zshdir/_runeopt"
+}
+
 # ------------------------------------------------------------------ uninstall
 if [ "$uninstall" = 1 ]; then
+  no_runeopt
   rm -f "$bindir/rune" "$bindir/runevm-stack" "$bindir/runevm" \
         "$bindir/rune-mlton" "$bindir/rune-smlnj-legacy" "$bindir/rune-smlnj-dev" \
         "$bindir/rune-polyml" "$bindir/rune-mlkit" \
         "$bindir/runedoc" \
-        "$bindir/runeopt" "$bindir/runeopt-mlton" "$bindir/runeopt-smlnj-legacy" \
-        "$bindir/runeopt-smlnj-dev" "$bindir/runeopt-polyml" "$bindir/runeopt-mlkit" \
         "$bindir/runeffi" "$bindir/runeffi-mlton" "$bindir/runeffi-polyml" \
         "$bindir/rhc" "$bindir/rprolog" "$bindir/rscheme" "$bindir/rlisp" \
         "$bindir/rune-repl" "$bindir/rune-dap" "$bindir/rune-kernel"
@@ -99,9 +107,9 @@ if [ "$uninstall" = 1 ]; then
   rm -rf "$rschemelibdir"
   [ -d "$rlisplibdir" ] && chmod -R u+w "$rlisplibdir"
   rm -rf "$rlisplibdir"
-  rm -f "$mandir/rune.1" "$mandir/runevm-stack.1" "$mandir/runevm.1" "$mandir/runedoc.1" "$mandir/runeopt.1"
-  rm -f "$bashdir/rune" "$bashdir/runedoc" "$bashdir/runeopt"
-  rm -f "$zshdir/_rune" "$zshdir/_runevm" "$zshdir/_runedoc" "$zshdir/_runeopt"
+  rm -f "$mandir/rune.1" "$mandir/runevm-stack.1" "$mandir/runevm.1" "$mandir/runedoc.1"
+  rm -f "$bashdir/rune" "$bashdir/runedoc"
+  rm -f "$zshdir/_rune" "$zshdir/_runevm" "$zshdir/_runedoc"
   echo "uninstalled rune from $prefix"
   exit 0
 fi
@@ -152,6 +160,7 @@ manpage() { # args PROG
 }
 
 mkdir -p "$bindir" "$libdir/basis" "$mandir" "$bashdir" "$zshdir"
+no_runeopt
 
 if [ -e "$root/bin/rune-build.rbc" ]; then
   RUNE_BUILD_ROOT="$root" "$root/bin/runevm" "$root/bin/rune-build.rbc" package-runtime --out "$libdir/rebuild"
@@ -173,6 +182,15 @@ if [ -e "$root/build/librunevm.a" ] && [ -e "$root/build/native-link.txt" ]; the
   copy "$root/build/native-link.txt" "$libdir/runtime/native-link.txt" 644
   native='--runtime "$d/../lib/rune/runtime" '
 fi
+# and for the other targets (rune --native=TARGET), each in a directory of its name
+for t in x86_64-windows aarch64-linux; do
+  if [ -e "$root/build/$t/librunevm.a" ] && [ -e "$root/build/$t/native-link.txt" ]; then
+    mkdir -p "$libdir/runtime/$t"
+    copy "$root/build/$t/librunevm.a" "$libdir/runtime/$t/librunevm.a" 644
+    copy "$root/build/$t/native-link.txt" "$libdir/runtime/$t/native-link.txt" 644
+    native='--runtime "$d/../lib/rune/runtime" '
+  fi
+done
 
 # The wrapper finds the library beside itself, so the tree can be moved.
 if [ -z "$host" ]; then
@@ -279,9 +297,9 @@ if [ -e "$root/bin/rhc.rbc" ] && [ -e "$root/share/rhc/haskell98/Prelude.hs" ]; 
   fi
   printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
     'if [ -d "$d/../lib/rhc/rhc.layer" ]; then' \
-    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rhc/rhc.rbc\" --share \"\$d/../lib/rhc\" --snapshot \"\$d/../lib/rhc/rhc.layer\" \"\$@\"" \
+    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rhc/rhc.rbc\" --share \"\$d/../lib/rhc\" $native--snapshot \"\$d/../lib/rhc/rhc.layer\" \"\$@\"" \
     'fi' \
-    "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rhc/rhc.rbc\" --share \"\$d/../lib/rhc\" \"\$@\"" \
+    "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rhc/rhc.rbc\" --share \"\$d/../lib/rhc\" $native\"\$@\"" \
     > "$bindir/rhc"
   chmod 755 "$bindir/rhc"
   rhc=rhc
@@ -323,12 +341,12 @@ if [ -e "$root/bin/rprolog.rbc" ] && [ -e "$root/share/rprolog/iso/boot.pl" ]; t
   fi
   printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
     'if [ -d "$d/../lib/rprolog/rprolog.layer" ] && [ -d "$d/../lib/rprolog/rprolog.support.layer" ]; then' \
-    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" --support \"\$d/../lib/rprolog/rprolog.support.layer\" --snapshot \"\$d/../lib/rprolog/rprolog.layer\" \"\$@\"" \
+    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" $native--support \"\$d/../lib/rprolog/rprolog.support.layer\" --snapshot \"\$d/../lib/rprolog/rprolog.layer\" \"\$@\"" \
     'fi' \
     'if [ -d "$d/../lib/rprolog/rprolog.support.layer" ]; then' \
-    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" --support \"\$d/../lib/rprolog/rprolog.support.layer\" \"\$@\"" \
+    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" $native--support \"\$d/../lib/rprolog/rprolog.support.layer\" \"\$@\"" \
     'fi' \
-    "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" \"\$@\"" \
+    "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" $native\"\$@\"" \
     > "$bindir/rprolog"
   chmod 755 "$bindir/rprolog"
   rprolog=rprolog
@@ -384,7 +402,7 @@ if [ -e "$root/bin/rscheme.rbc" ] && [ -e "$root/share/rscheme/r7rs/scheme/base.
   fi
   printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
     'run_rscheme() {' \
-    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rscheme/rscheme.rbc\" --share \"\$d/../lib/rscheme\" \"\$@\"" \
+    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rscheme/rscheme.rbc\" --share \"\$d/../lib/rscheme\" $native\"\$@\"" \
     '}' \
     'if [ -d "$d/../lib/rscheme/rscheme.support.layer" ] && [ -d "$d/../lib/rscheme/rscheme.eval.layer" ] && [ -d "$d/../lib/rscheme/rscheme.layer" ]; then' \
     '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" --eval-support "$d/../lib/rscheme/rscheme.eval.layer" --snapshot "$d/../lib/rscheme/rscheme.layer" "$@"' \
@@ -474,7 +492,7 @@ if [ -e "$root/bin/rlisp.rbc" ] && [ -e "$root/share/rlisp/ansi/boot.lisp" ]; th
     '[ -d "$l/rlisp.stdlib.layer" ] && set -- --stdlib "$l/rlisp.stdlib.layer" "$@"' \
     '[ -d "$l/rlisp.eval.layer" ] && set -- --eval-support "$l/rlisp.eval.layer" "$@"' \
     '[ -d "$l/rlisp.support.layer" ] && set -- --support "$l/rlisp.support.layer" "$@"' \
-    "exec \"\$d/runevm\" --heap-size $heap \"\$l/rlisp.rbc\" --share \"\$l\" \"\$@\"" \
+    "exec \"\$d/runevm\" --heap-size $heap \"\$l/rlisp.rbc\" --share \"\$l\" $native\"\$@\"" \
     > "$bindir/rlisp"
   chmod 755 "$bindir/rlisp"
   rlisp=rlisp
@@ -488,51 +506,6 @@ if [ -e "$root/bin/runedoc.rbc" ]; then
     "$heap" > "$bindir/runedoc"
   chmod 755 "$bindir/runedoc"
   doc=runedoc
-fi
-
-# runeopt, when it is built and so is its runtime: the same kind of build as
-# rune, told where the runtime is installed.
-opt=""
-if [ -e "$root/build/librune.a" ] && [ -e "$root/build/rune-offsets.s" ]; then
-  if [ -z "$host" ]; then
-    if [ -e "$root/bin/runeopt.rbc" ]; then
-      copy "$root/bin/runeopt.rbc" "$libdir/runeopt.rbc" 644
-      printf '#!/bin/sh\nd=$(dirname "$0")\nexec "$d/runevm" --heap-size %s "$d/../lib/rune/runeopt.rbc" --runtime "$d/../lib/rune/runtime" "$@"\n' \
-        "$heap" > "$bindir/runeopt"
-      chmod 755 "$bindir/runeopt"
-      opt=runeopt
-    fi
-  elif sml_for_host "$host" > /dev/null; then
-    found=0
-    for h in "$root"/bin/runeopt-"$host".heap.*; do
-      if [ -e "$h" ]; then copy "$h" "$libdir/${h##*/}" 644; found=1; fi
-    done
-    if [ "$found" = 1 ]; then
-      printf '#!/bin/sh\nd=$(dirname "$0")\nexec "%s" @SMLload="$d/../lib/rune/runeopt-%s.heap" --runtime "$d/../lib/rune/runtime" "$@"\n' \
-        "$(sml_for_host "$host")" "$host" > "$bindir/runeopt-$host"
-      opt=runeopt-$host
-    fi
-  elif [ -e "$root/bin/runeopt-$host.bin" ]; then
-    copy "$root/bin/runeopt-$host.bin" "$libdir/runeopt-$host.bin" 755
-    printf '#!/bin/sh\nd=$(dirname "$0")\nexec "$d/../lib/rune/runeopt-%s.bin" --runtime "$d/../lib/rune/runtime" "$@"\n' \
-      "$host" > "$bindir/runeopt-$host"
-    opt=runeopt-$host
-  fi
-  if [ -n "$host" ] && [ -n "$opt" ]; then
-    chmod 755 "$bindir/$opt"
-    ln -sfn "$opt" "$bindir/runeopt"
-  fi
-  if [ -n "$opt" ]; then
-    mkdir -p "$libdir/runtime"
-    copy "$root/build/librune.a" "$libdir/runtime/librune.a" 644
-    copy "$root/build/rune-offsets.s" "$libdir/runtime/rune-offsets.s" 644
-    if [ -f "$libdir/rebuild/native-foreign-libs" ]; then
-      copy "$libdir/rebuild/libffi/lib/libffi.a" "$libdir/runtime/libffi.a" 644
-      copy "$libdir/rebuild/native-foreign-libs" "$libdir/runtime/foreign-libs" 644
-    elif [ -e "$root/build/foreign-libs" ]; then
-      copy "$root/build/foreign-libs" "$libdir/runtime/foreign-libs" 644
-    fi
-  fi
 fi
 
 # every library: lib/basis and each directory of lib with a library.build, such
@@ -592,13 +565,8 @@ if [ -n "$doc" ]; then
   copy "$root/share/completions/runedoc.bash" "$bashdir/runedoc" 644
   copy "$root/share/completions/_runedoc" "$zshdir/_runedoc" 644
 fi
-if [ -n "$opt" ]; then
-  manpage runeopt
-  copy "$root/share/completions/runeopt.bash" "$bashdir/runeopt" 644
-  copy "$root/share/completions/_runeopt" "$zshdir/_runeopt" 644
-fi
 
-echo "installed $installed${doc:+, runedoc}${opt:+, runeopt}${rhc:+, rhc}${rprolog:+, rprolog}${rscheme:+, rscheme}${rlisp:+, rlisp}${repl:+, $repl}, runevm and runevm-stack in $prefix/bin, the basis library in $prefix/lib/rune"
+echo "installed $installed${doc:+, runedoc}${rhc:+, rhc}${rprolog:+, rprolog}${rscheme:+, rscheme}${rlisp:+, rlisp}${repl:+, $repl}, runevm and runevm-stack in $prefix/bin, the basis library in $prefix/lib/rune"
 if sml=$(sml_for_host "$host"); then
   echo "note: rune-$host runs with $sml"
 fi

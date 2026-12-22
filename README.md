@@ -112,7 +112,7 @@ Hello, world!
 
 | Path | Contents |
 |---|---|
-| `src/` | the programs built on it: `rune`, the REPL, `rhc`, `rprolog`, `rscheme` and `rlisp`'s drivers (and the built-in REPLs of `rprolog`, `rscheme` and `rlisp`), `runedoc`, `runeopt`, `runeffi`, the language server, the Jupyter kernel and the debug adapter; `src/isa/` describes the instruction sets and the primitives |
+| `src/` | the programs built on it: `rune`, the REPL, `rhc`, `rprolog`, `rscheme` and `rlisp`'s drivers (and the built-in REPLs of `rprolog`, `rscheme` and `rlisp`), `runedoc`, `runeffi`, the language server, the Jupyter kernel and the debug adapter; `src/isa/` describes the instruction sets and the primitives |
 | `lib/` | the Basis Library (`lib/basis/`) and the other libraries, among them the language front ends (`lib/language/haskell/`, `prolog/`, `scheme/`, `lisp/`) |
 | `lib/compiler/` | the compiler as a library: front end, elaboration, the intermediate representations and their passes, the back ends, units and builds |
 | `runtime/` | the VM in C: the shared runtime and its collector (`gc/`), the register VM and its JIT (`register/`), the stack VM (`stack/`), and what native programs link (`native/`) |
@@ -139,7 +139,7 @@ Hello, world!
 * [Compiling in units, the cache and incremental builds](docs/units.md)
 * [Error messages and colours](docs/diagnostics.md)
 * [The runtime: what a running program can count on](docs/runtime.md)
-* [Native executables with runeopt](docs/native.md)
+* [Native executables with `rune --native`](docs/native.md)
 * [Calling C: generating foreign bindings](docs/ffi/generation.md), and [installing Runeffi](docs/ffi/release.md)
 * [Performance against the other SML systems](docs/performance.md)
 * [rhc, the Haskell 2010 and Haskell 98 compiler](docs/rhc.md)

@@ -8,7 +8,7 @@ labels. It is the encoder of Rune's native back end
 (docs/plans/performance/ir-and-optimization.md, D32 B) and builds with Rune,
 MLton and Poly/ML, assuming no more than a 31-bit `int`.
 
-`X64` holds the instructions the back end and runeopt's assembly use: the ALU
+`X64` holds the instructions the back end uses: the ALU
 group, moves and extensions, shifts, bit tests, multiplication and division,
 `call`/`jmp`/`jcc`, `setcc`, `cmovcc` and the SSE scalar operations, with every
 addressing mode. `X64.encode` appends one instruction's bytes to a `ByteBuf`
@@ -20,5 +20,4 @@ it in AT&T syntax. Each form matches GNU as 2.42 byte for byte
 `X64Buffer` collects instructions, data and alignments with labels and, at
 `finish`, lays them out: jumps to labels as short as reaches (GNU as's
 relaxation order), NOP or zero fills, label references patched, and the
-remaining fixups returned by offset for an object writer or linker. `lib/gas`
-assembles text through it.
+remaining fixups returned by offset for an object writer or linker.

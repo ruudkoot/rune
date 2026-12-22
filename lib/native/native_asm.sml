@@ -1,11 +1,12 @@
 (* The neutral level on x86-64 (NATIVE_ASM): each operation one or two
    instructions of lib/x64, as runtime/register/jit/asm_x64.c makes them,
    into an X64Buffer, whose jumps to labels it relaxes. *)
-structure NativeAsm :> NATIVE_ASM where type t = X64Buffer.t =
+structure NativeAsm :> NATIVE_ASM where type t = X64Buffer.t where type instr = X64.instr =
 struct
   structure X = X64
   structure B = X64Buffer
   type t = B.t
+  type instr = X.instr
   type reg = int
   type freg = int
   type label = int
@@ -23,7 +24,6 @@ struct
   val base = 14
 
   fun new () = B.new ()
-  fun buffer a = a
   fun emit (a, i) = B.emit (a, i)
   fun label a = B.newLabel a
   fun bind (a, l) = B.bind (a, l)
@@ -95,6 +95,7 @@ struct
 
   fun jmp (a, l) = B.jump (a, NONE, X.Lab {label = l, add = 0})
   fun jcc (a, c, l) = B.jump (a, SOME (cc c), X.Lab {label = l, add = 0})
+  fun mulJo (a, d, s, l) = (mulRR (a, d, s); jcc (a, Ov, l))
   fun jmpR (a, r) = emit (a, X.Jmp (X.Ind (R r)))
   fun jmpM (a, b, k) = emit (a, X.Jmp (X.Ind (m (b, k))))
   fun trap a = emit (a, X.Ud2)

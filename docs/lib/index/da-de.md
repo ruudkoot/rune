@@ -2,7 +2,7 @@
 
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) **da-de** [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
-- `D` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-d) (`language/haskell`)
+- `D` (con): [A64](../aarch64/sig/A64.md#con-d) (`aarch64`), [HS_AST](../language/haskell/sig/HS_AST.md#con-d) (`language/haskell`)
 - `d50Css` (val): [COLOR_SPACE](../color/sig/COLOR_SPACE.md#val-d50css) (`color`)
 - `d50Icc` (val): [COLOR_SPACE](../color/sig/COLOR_SPACE.md#val-d50icc) (`color`)
 - `d65` (val): [COLOR_SPACE](../color/sig/COLOR_SPACE.md#val-d65) (`color`)
@@ -27,7 +27,7 @@
 - `DashPunctuation` (con): [CODE_POINT](../unicode/sig/CODE_POINT.md#con-dashpunctuation) (`unicode`)
 - `DATA` (con): [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-data) (`language/haskell`)
 - `Data` (con): [BINFMT_OBJ](../binfmt-obj/sig/BINFMT_OBJ.md#con-data) (`binfmt/obj`), [CORE](../language/haskell/sig/CORE.md#con-data) (`language/haskell`), [ZMTP_WIRE](../zmtp/sig/ZMTP_WIRE.md#con-data) (`zmtp`)
-- `data` (val): [SVG_BUILD](../svg/sig/SVG_BUILD.md#val-data) (`svg`), [X64_BUFFER](../x64/sig/X64_BUFFER.md#val-data) (`x64`)
+- `data` (val): [A64_BUFFER](../aarch64/sig/A64_BUFFER.md#val-data) (`aarch64`), [SVG_BUILD](../svg/sig/SVG_BUILD.md#val-data) (`svg`), [X64_BUFFER](../x64/sig/X64_BUFFER.md#val-data) (`x64`)
 - `data_entry` (type): [GRAPH_ML](../graphio/sig/GRAPH_ML.md#type-data_entry) (`graphio`)
 - `data_style` (type): [ODF_DATA_STYLE](../odf/sig/ODF_DATA_STYLE.md#type-data_style) (`odf`)
 - `data_value` (type): [GRAPH_ML](../graphio/sig/GRAPH_ML.md#type-data_value) (`graphio`)

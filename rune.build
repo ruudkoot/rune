@@ -4,15 +4,15 @@
 (* build/config.sml, the version and the compiler's identity, is what make
    writes with scripts/gen-version.sh (docs/building.md, The compiler's
    identity) *)
-libraries collections unicode digest binary x64 binfmt native link end
+libraries collections unicode digest binary x64 aarch64 binfmt native link end
 build/config.sml
 use lib/compiler/internal.build
 use lib/native/backend/backend.build
 files
   src/isa/isa.sml
   src/isa/stack.sml
-  src/opt/rbc.sml
-  src/opt/rbccheck.sml
+  src/isa/rbc.sml
+  src/isa/rbccheck.sml
   src/driver/stackcheck.sml
   src/driver/options.sml
   src/driver/parallel.sml

@@ -144,9 +144,10 @@ sig
     <a href="#fld-objectunit.size">size</a> : int,
     <a href="#fld-objectunit.functions">functions</a> : {name : string, start : int, size : int} list
   } -&gt; {debugInfo : object_section, debugAbbrev : Word8Vector.vector}
-  val <a href="#val-objectframesx64">objectFramesX64</a> : {
-    <a href="#fld-objectframesx64.rules">rules</a> : cfi_op list list,
-    <a href="#fld-objectframesx64.functions">functions</a> : {rule : int, start : int, size : int, ops : cfi_op list} list
+  val <a href="#val-objectframes">objectFrames</a> : {
+    <a href="#fld-objectframes.returnaddress">returnAddress</a> : int,
+    <a href="#fld-objectframes.rules">rules</a> : cfi_op list list,
+    <a href="#fld-objectframes.functions">functions</a> : {rule : int, start : int, size : int, ops : cfi_op list} list
   } -&gt; object_section
 end
 </pre>
@@ -559,18 +560,21 @@ abbreviations and of the line program, of 4.
 | <a name="fld-objectunit.size"></a>`size` | `int` |  |
 | <a name="fld-objectunit.functions"></a>`functions` | `{name : string, start : int, size : int} list` |  |
 
-### <a name="val-objectframesx64"></a>`objectFramesX64`
+### <a name="val-objectframes"></a>`objectFrames`
 
 ```sml
-val objectFramesX64 : {
+val objectFrames : {
+  returnAddress : int,
   rules : cfi_op list list,
   functions : {rule : int, start : int, size : int, ops : cfi_op list} list
 } -> object_section
 ```
 
-`objectFramesX64 {rules, functions}` is the x86-64 `.eh_frame` of an object's code, but for the zeros that end the section.
+`objectFrames {returnAddress, rules, functions}` is the `.eh_frame` of an object's code, but for the zeros that end the section.
 
-A linker puts those after every object's. It has a CIE for each
+A linker puts those after every object's. The return address is in
+the register the ABI numbers `returnAddress`: 16 (`rip`) on x86-64, 30
+(`x30`) on AArch64. It has a CIE for each
 element of `rules`, its instructions that element, and an FDE for each
 function, of the CIE that `rule` counts to from 0, its own instructions
 `ops`. The places are the functions' starts, each
@@ -581,8 +585,9 @@ Raises [`BinfmtError.Error`](../sig/BINFMT_ERROR.md#exn-error) where a `rule` is
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-objectframesx64.rules"></a>`rules` | `cfi_op list list` |  |
-| <a name="fld-objectframesx64.functions"></a>`functions` | `{rule : int, start : int, size : int, ops : cfi_op list} list` |  |
+| <a name="fld-objectframes.returnaddress"></a>`returnAddress` | `int` |  |
+| <a name="fld-objectframes.rules"></a>`rules` | `cfi_op list list` |  |
+| <a name="fld-objectframes.functions"></a>`functions` | `{rule : int, start : int, size : int, ops : cfi_op list} list` |  |
 
 ## See also
 

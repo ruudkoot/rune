@@ -382,10 +382,10 @@
     },
     {
      "kind": "val",
-     "name": "objectFramesX64",
-     "spec": "val objectFramesX64 : {\n  rules : cfi_op list list,\n  functions : {rule : int, start : int, size : int, ops : cfi_op list} list\n} -> object_section",
-     "doc": "`objectFramesX64 {rules, functions}` is the x86-64 `.eh_frame` of an object's code, but for the zeros that end the section.\n\nA linker puts those after every object's. It has a CIE for each\nelement of `rules`, its instructions that element, and an FDE for each\nfunction, of the CIE that `rule` counts to from 0, its own instructions\n`ops`. The places are the functions' starts, each\nin 32 bits the distance from its own field. Every record is a multiple\nof 8 bytes.\n\nRaises `BinfmtError.Error` where a `rule` is of no CIE.\n\n",
-     "page": "sig/BINFMT_DWARF.md#val-objectframesx64"
+     "name": "objectFrames",
+     "spec": "val objectFrames : {\n  returnAddress : int,\n  rules : cfi_op list list,\n  functions : {rule : int, start : int, size : int, ops : cfi_op list} list\n} -> object_section",
+     "doc": "`objectFrames {returnAddress, rules, functions}` is the `.eh_frame` of an object's code, but for the zeros that end the section.\n\nA linker puts those after every object's. The return address is in\nthe register the ABI numbers `returnAddress`: 16 (`rip`) on x86-64, 30\n(`x30`) on AArch64. It has a CIE for each\nelement of `rules`, its instructions that element, and an FDE for each\nfunction, of the CIE that `rule` counts to from 0, its own instructions\n`ops`. The places are the functions' starts, each\nin 32 bits the distance from its own field. Every record is a multiple\nof 8 bytes.\n\nRaises `BinfmtError.Error` where a `rule` is of no CIE.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-objectframes"
     }
    ]
   },
@@ -1540,7 +1540,7 @@
     {
      "kind": "type",
      "name": "symbol",
-     "spec": "type symbol = {\n  index : int,\n  name : string,\n  value : Word32.word,\n  sectionNumber : int,\n  symType : int,\n  storageClass : int\n}",
+     "spec": "type symbol = {\n  index : int,\n  name : string,\n  value : Word32.word,\n  sectionNumber : int,\n  symType : int,\n  storageClass : int,\n  aux : Word8Vector.vector\n}",
      "doc": "Parsed COFF symbol (`IMAGE_SYMBOL`).\n\n",
      "page": "sig/BINFMT_PE.md#type-symbol"
     },
@@ -1637,6 +1637,34 @@
     },
     {
      "kind": "val",
+     "name": "scnLnkComdat",
+     "spec": "val scnLnkComdat : Word32.word",
+     "doc": "`IMAGE_SCN_LNK_COMDAT`, a section of which a link keeps one (`0x1000`).\n\n",
+     "page": "sig/BINFMT_PE.md#val-scnlnkcomdat"
+    },
+    {
+     "kind": "val",
+     "name": "scnLnkInfo",
+     "spec": "val scnLnkInfo : Word32.word",
+     "doc": "`IMAGE_SCN_LNK_INFO`, a section for the linker, such as `.drectve` (`0x200`).\n\n",
+     "page": "sig/BINFMT_PE.md#val-scnlnkinfo"
+    },
+    {
+     "kind": "val",
+     "name": "scnLnkRemove",
+     "spec": "val scnLnkRemove : Word32.word",
+     "doc": "`IMAGE_SCN_LNK_REMOVE`, a section no image has (`0x800`).\n\n",
+     "page": "sig/BINFMT_PE.md#val-scnlnkremove"
+    },
+    {
+     "kind": "val",
+     "name": "scnMemDiscardable",
+     "spec": "val scnMemDiscardable : Word32.word",
+     "doc": "`IMAGE_SCN_MEM_DISCARDABLE`, a section needed at load alone (`0x2000000`).\n\n",
+     "page": "sig/BINFMT_PE.md#val-scnmemdiscardable"
+    },
+    {
+     "kind": "val",
      "name": "isPe",
      "spec": "val isPe : Word8Vector.vector -> bool",
      "doc": "`isPe bytes` returns `true` iff `bytes` is a DOS MZ + `PE\\0\\0` image.\n\n",
@@ -1718,6 +1746,160 @@
      "spec": "val encodePe64 : {\n  arch : BinfmtArch.arch,\n  imageBase : IntInf.int,\n  entryOffset : Word32.word,\n  subsystem : int,\n  code : Word8Vector.vector,\n  rdata : Word8Vector.vector,\n  data : Word8Vector.vector\n} -> Word8Vector.vector",
      "doc": "`encodePe64 spec` emits a valid Windows PE32+ (`.exe`) image with DOS MZ stub, Optional Header, section alignment, and computed PE checksum.\n\n",
      "page": "sig/BINFMT_PE.md#val-encodepe64"
+    },
+    {
+     "kind": "val",
+     "name": "sectionAlign",
+     "spec": "val sectionAlign : Word32.word -> int",
+     "doc": "`sectionAlign flags` returns the alignment the characteristics `flags` of an object's section ask for, 16 where they ask for none.\n\n**Example** `BinfmtPe.sectionAlign 0wx00700000 = 64`\n\n",
+     "page": "sig/BINFMT_PE.md#val-sectionalign"
+    },
+    {
+     "kind": "datatype",
+     "name": "selection",
+     "spec": "datatype selection = NoDuplicates | Any | SameSize | ExactMatch | Associative of int | Largest",
+     "doc": "How a linker picks among the COMDAT sections of one name (`IMAGE_COMDAT_SELECT_*`): the first, or `Associative` with the section of that index.\n\n",
+     "page": "sig/BINFMT_PE.md#type-selection"
+    },
+    {
+     "kind": "val",
+     "name": "comdat",
+     "spec": "val comdat : symbol -> selection option",
+     "doc": "`comdat sym` returns the selection of the COMDAT section whose own symbol (static, value 0, with an auxiliary record) is `sym`.\n\n",
+     "page": "sig/BINFMT_PE.md#val-comdat"
+    },
+    {
+     "kind": "val",
+     "name": "weakDefault",
+     "spec": "val weakDefault : symbol -> int option",
+     "doc": "`weakDefault sym` returns the index of the symbol that stands in for the weak external `sym` where nothing else defines it.\n\n",
+     "page": "sig/BINFMT_PE.md#val-weakdefault"
+    },
+    {
+     "kind": "datatype",
+     "name": "contents",
+     "spec": "datatype contents = Bytes of Word8Vector.vector | NoBits of int",
+     "doc": "A section's bytes for `encodeObject`: given, or uninitialized data of a size.\n\n",
+     "page": "sig/BINFMT_PE.md#type-contents"
+    },
+    {
+     "kind": "type",
+     "name": "object_section",
+     "spec": "type object_section = {name : string, characteristics : Word32.word, align : int, contents : contents}",
+     "doc": "Section specification for `encodeObject`: `align` is a power of two up to 8192, which its characteristics are given.\n\n",
+     "page": "sig/BINFMT_PE.md#type-object_section"
+    },
+    {
+     "kind": "datatype",
+     "name": "sym_place",
+     "spec": "datatype sym_place = Undefined | Absolute | InSection of int",
+     "doc": "Where a symbol of `encodeObject` is defined: in a section by its index in the list given, or nowhere (`IMAGE_SYM_UNDEFINED`), or a number.\n\n",
+     "page": "sig/BINFMT_PE.md#type-sym_place"
+    },
+    {
+     "kind": "type",
+     "name": "object_symbol",
+     "spec": "type object_symbol = {name : string, place : sym_place, value : int, function : bool, external : bool}",
+     "doc": "Symbol specification for `encodeObject`.\n\n",
+     "page": "sig/BINFMT_PE.md#type-object_symbol"
+    },
+    {
+     "kind": "datatype",
+     "name": "reloc_target",
+     "spec": "datatype reloc_target = ToSymbol of int | ToSection of int",
+     "doc": "What a relocation of `encodeObject` names: a symbol by its index in the list given, or a section's own symbol by the section's index.\n\n",
+     "page": "sig/BINFMT_PE.md#type-reloc_target"
+    },
+    {
+     "kind": "type",
+     "name": "object_reloc",
+     "spec": "type object_reloc = {offset : int, rawType : int, target : reloc_target, addend : IntInf.int}",
+     "doc": "Relocation specification for `encodeObject`: `rawType` is the machine's `IMAGE_REL_*` number.\n\nThe addend is written over the field, of eight bytes for\n`IMAGE_REL_AMD64_ADDR64`, two for `IMAGE_REL_AMD64_SECTION` and four for\nthe others.\n\n",
+     "page": "sig/BINFMT_PE.md#type-object_reloc"
+    },
+    {
+     "kind": "val",
+     "name": "encodeObject",
+     "spec": "val encodeObject : {\n  arch : BinfmtArch.arch,\n  file : string,\n  sections : object_section list,\n  symbols : object_symbol list,\n  relocations : (int * object_reloc list) list\n} -> Word8Vector.vector",
+     "doc": "`encodeObject {arch, file, sections, symbols, relocations}` builds a COFF object whose symbols and relocations name each other by index.\n\nIt takes time linear in the object's size. Its symbol table is the\nsource `file`'s name (none where it is empty), a symbol for each section\nwith its auxiliary record, then `symbols` in the order given; a section of more than\n65,534 relocations has their count as COFF has it\n(`IMAGE_SCN_LNK_NRELOC_OVFL`).\n\n",
+     "page": "sig/BINFMT_PE.md#val-encodeobject"
+    },
+    {
+     "kind": "type",
+     "name": "image_section",
+     "spec": "type image_section = {\n  name : string,\n  virtualSize : int,\n  rva : int,\n  rawSize : int,\n  rawOffset : int,\n  characteristics : Word32.word\n}",
+     "doc": "A section header as written: `name` has at most eight characters (`/N`, an offset in the string table, for a longer one).\n\n",
+     "page": "sig/BINFMT_PE.md#type-image_section"
+    },
+    {
+     "kind": "type",
+     "name": "image",
+     "spec": "type image = {\n  arch : BinfmtArch.arch,\n  characteristics : int,\n  dllCharacteristics : int,\n  imageBase : IntInf.int,\n  entryRva : int,\n  subsystem : int,\n  stack : int * int,\n  heap : int * int,\n  directories : (int * int * int) list,\n  symbols : int * int,\n  sections : image_section list\n}",
+     "doc": "What `encodeImageHeaders` writes of an image.\n\n`characteristics` and `dllCharacteristics` are the file header's and\nthe optional header's flags; a stack or heap of\n`(reserve, commit)` bytes; `directories` the data directories there\nare, each its number, its address and its size; `symbols` where the file's\nsymbol table is and how many records it has, `(0, 0)` for none.\n\n",
+     "page": "sig/BINFMT_PE.md#type-image"
+    },
+    {
+     "kind": "val",
+     "name": "imageHeadersSize",
+     "spec": "val imageHeadersSize : int -> int",
+     "doc": "`imageHeadersSize n` returns the bytes of the headers of an image of `n` sections, in whole units of `fileAlignment`.\n\n",
+     "page": "sig/BINFMT_PE.md#val-imageheaderssize"
+    },
+    {
+     "kind": "val",
+     "name": "fileAlignment",
+     "spec": "val fileAlignment : int",
+     "doc": "`fileAlignment` is the unit of an image's file `encodeImageHeaders` writes, 512,\n\n",
+     "page": "sig/BINFMT_PE.md#val-filealignment"
+    },
+    {
+     "kind": "val",
+     "name": "sectionAlignment",
+     "spec": "val sectionAlignment : int",
+     "doc": "and `sectionAlignment` that of its memory, 4096.\n\n",
+     "page": "sig/BINFMT_PE.md#val-sectionalignment"
+    },
+    {
+     "kind": "val",
+     "name": "encodeImageHeaders",
+     "spec": "val encodeImageHeaders : image -> Word8Vector.vector",
+     "doc": "`encodeImageHeaders image` returns the DOS header and stub, the PE signature, the file header, the PE32+ optional header and the section headers of `image`.\n\nThe sections are in the order of their addresses, the first at the\nfirst unit of memory after the headers. No time and no checksum is\nwritten, so that the same image has the same bytes.\n\n",
+     "page": "sig/BINFMT_PE.md#val-encodeimageheaders"
+    },
+    {
+     "kind": "datatype",
+     "name": "symbol_name",
+     "spec": "datatype symbol_name = Short of string | Long of int",
+     "doc": "A symbol's name as a record has it: itself, or its offset in the string table.\n\n",
+     "page": "sig/BINFMT_PE.md#type-symbol_name"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSymbol",
+     "spec": "val encodeSymbol : {name : symbol_name, value : Word32.word, section : int, function : bool, storageClass : int} -> Word8Vector.vector",
+     "doc": "`encodeSymbol {name, value, section, function, storageClass}` returns the 18-byte symbol record.\n\nA name of more than eight characters is given by its offset in the\nstring table.\n\n",
+     "page": "sig/BINFMT_PE.md#val-encodesymbol"
+    },
+    {
+     "kind": "val",
+     "name": "encodeBaseRelocations",
+     "spec": "val encodeBaseRelocations : int list -> Word8Vector.vector",
+     "doc": "`encodeBaseRelocations rvas` returns the `.reloc` section of the 64-bit words at `rvas`, which rise.\n\n",
+     "page": "sig/BINFMT_PE.md#val-encodebaserelocations"
+    },
+    {
+     "kind": "datatype",
+     "name": "unwind_op",
+     "spec": "datatype unwind_op = Push of int | Allocate of int | SaveXmm of int * int",
+     "doc": "One step of a prologue that an unwinder takes back (`UNWIND_CODE`), registers by their numbers.\n\n`Push r` a register pushed; `Allocate n` room of `n` bytes made on the\nstack; `SaveXmm (r, k)` the 128 bits of an xmm register kept `k` bytes\nabove the stack's pointer as it is after the prologue.\n\n",
+     "page": "sig/BINFMT_PE.md#type-unwind_op"
+    },
+    {
+     "kind": "val",
+     "name": "encodeUnwindInfo",
+     "spec": "val encodeUnwindInfo : unwind_op list -> Word8Vector.vector",
+     "doc": "`encodeUnwindInfo ops` returns the `UNWIND_INFO` of code that runs, from its first byte, after the prologue `ops`, given in the order it was run.\n\nSo has code that is entered with its frame made: the size of its\nown prologue is 0.\n\n**Example** `BinfmtPe.encodeUnwindInfo [BinfmtPe.Push 3, BinfmtPe.Allocate 32] = Word8Vector.fromList [0w1, 0w0, 0w2, 0w0, 0w0, 0wx32, 0w0, 0wx30]`\n\n",
+     "page": "sig/BINFMT_PE.md#val-encodeunwindinfo"
     }
    ]
   }

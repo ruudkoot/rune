@@ -252,8 +252,8 @@ int load_program(VM *vm, const char *path, char *err, size_t errlen) {
 }
 
 /* A program from the bytes of a .rbc, which stay the caller's: what
-   load_program does with a file, and a program of runeopt's with the .rbc
-   it carries (docs/native.md). */
+   load_program does with a file, and a native executable with the .rbc it
+   carries (docs/native.md). */
 static int unit_export(VM *vm, uint32_t session, int32_t stamp, uint32_t kind, uint32_t index);
 static int unit_session(VM *vm, const uint8_t *s, uint32_t n, uint32_t *out);
 
@@ -586,7 +586,6 @@ static int unit_return_function(VM *vm, char *err, size_t errlen) {
 
 int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_t errlen) {
     if (vm->callback_depth) { snprintf(err, errlen, "cannot load a unit inside a foreign callback"); return -1; }
-    if (vm->native) { fail(err, errlen, "a program of native code loads no units"); return -1; }
     Reader r = { data, size, 0, 0 };
     Program *p = &vm->prog;
     if (!need(&r, 8) || memcmp(data, "RUNU", 4) != 0) { fail(err, errlen, "not a unit of Rune bytecode"); return -1; }

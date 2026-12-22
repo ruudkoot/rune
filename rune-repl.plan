@@ -567,8 +567,8 @@ program
   end
   unit src/isa/isa.sml src/isa/isa.sml ascii
   unit src/isa/stack.sml src/isa/stack.sml ascii
-  unit src/opt/rbc.sml src/opt/rbc.sml ascii
-  unit src/opt/rbccheck.sml src/opt/rbccheck.sml ascii
+  unit src/isa/rbc.sml src/isa/rbc.sml ascii
+  unit src/isa/rbccheck.sml src/isa/rbccheck.sml ascii
   unit src/driver/stackcheck.sml src/driver/stackcheck.sml ascii
   unit src/driver/options.sml src/driver/options.sml ascii
   unit src/driver/parallel.sml src/driver/parallel.sml ascii
@@ -598,7 +598,7 @@ program
   unit src/main/repl-main.sml src/main/repl-main.sml ascii
 end
 provenance
-  input rune-repl.build abbffc4fc70cd6a104ef6d4bf88a82c4829552107387f2cb8546ecf311cf6baa
+  input rune-repl.build ffc3ec4e91406d0d5799340fed9de927dc4c5c89cd97c88c574444d0379d1bee
   input lib/compiler/internal.build e210e1580040535ecf4ed5a26bccc7affe2794db4cf64b4ca5d1744e2a8e48c1
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
   input lib/compiler/mid.build fcded93532eefef4fd7a4f39bc00d2ad26a10aff8faa210e2c869756745533b9

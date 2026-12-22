@@ -27,7 +27,7 @@ static int fail(char *err, size_t errlen, const char *msg) {
    whichever way the instruction is reached, and never below what the
    instruction pops. The loop's pushes and pops do not check (runtime/stack/interp.c),
    which this is what makes safe; the compiler's code always keeps it, as
-   runeopt's check says too (src/opt/rbccheck.sml). A handler's code begins
+   its check says too (src/isa/rbccheck.sml). A handler's code begins
    with the exception on the stack where PUSHHANDLER found it. Called once
    the instructions' starts and operands are known to be sound. */
 static int stack_heights(Program *p, uint32_t first, char *err, size_t errlen) {
@@ -328,8 +328,7 @@ void disassemble(const Program *p, FILE *out) {
 /* ---- Eval/apply proper (the haskell98 roadmap's D15 C) ----
    A call through a closure that has not as many parameters as the call
    gives arguments, or through a partial application, is this general
-   path's (src/isa/stack.sml: CALL, TAILCALL, CALLN, TAILCALLN; and
-   runtime/native/native.c's glue, for runeopt's code). The closure and its
+   path's (src/isa/stack.sml: CALL, TAILCALL, CALLN, TAILCALLN). The closure and its
    n arguments are on the stack's top, the last at vm->sp - 1. A partial
    application is a K_CLOSURE whose field 0 is mk_int(-1), its contag what
    it still wants, field 1 the closure it applies and the rest what it was
@@ -338,8 +337,7 @@ void disassemble(const Program *p, FILE *out) {
    its K and what that gives with the rest, by a tail call; a partial
    application made by a tail call returns through <apply return>. Those
    functions are added to a program that has an ARITY, CALLN or TAILCALLN
-   (vm_isa_after_load), the same ones, in the same order, that runeopt
-   adds to the program it translates (src/opt/rbc.sml, Rbc.withApply). */
+   (vm_isa_after_load). */
 
 /* <apply K R>: local 0 the closure, 1 to K its arguments, K + 1 to K + R
    the rest */
@@ -431,10 +429,9 @@ int vm_isa_after_load(VM *vm, char *err, size_t errlen) {
 }
 
 /* the frame of function f with the count values at stack[from] as its
-   first locals, its closure c: pushed at t, returning to ret_pc (and, from
-   native code, to back), or for a tail call in the running frame's place */
-static void apply_enter(VM *vm, uint32_t f, Obj *c, size_t t, size_t from, uint32_t count, int tail, uint32_t ret_pc,
-                        const void *back) {
+   first locals, its closure c: pushed at t, returning to ret_pc, or for a
+   tail call in the running frame's place */
+static void apply_enter(VM *vm, uint32_t f, Obj *c, size_t t, size_t from, uint32_t count, int tail, uint32_t ret_pc) {
     const Function *fn = &vm->prog.funcs[f];
     size_t at;
     if (tail) {
@@ -445,7 +442,6 @@ static void apply_enter(VM *vm, uint32_t f, Obj *c, size_t t, size_t from, uint3
     } else {
         at = t;
         vm_push_frame(vm, f, c, ret_pc, at);
-        if (back) vm->frames[vm->fp].native_ret = (void *)back;
     }
     size_t need = at + fn->nlocals + fn->maxstack;
     if (need < from + count) need = from + count;
@@ -456,7 +452,7 @@ static void apply_enter(VM *vm, uint32_t f, Obj *c, size_t t, size_t from, uint3
     vm->pc = fn->code_offset;
 }
 
-int stack_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc, const void *back) {
+int stack_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc) {
     Program *p = &vm->prog;
     size_t t = vm->sp - (n + 1);   /* the closure; the arguments after it */
     for (;;) {
@@ -478,7 +474,7 @@ int stack_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc, const void *back)
         if (fidx < 0 || (uint64_t)fidx >= p->nfuncs) vm_fatal(vm, "bad function index");
         uint32_t arity = obj_contag(c) ? obj_contag(c) : 1;
         if (n == arity) {
-            apply_enter(vm, (uint32_t)fidx, c, t, t + 1, n, tail, ret_pc, back);
+            apply_enter(vm, (uint32_t)fidx, c, t, t + 1, n, tail, ret_pc);
             return STACK_APPLY_ENTERED;
         }
         if (n < arity) {
@@ -493,7 +489,7 @@ int stack_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc, const void *back)
             if (!tail) { vm->pc = ret_pc; return STACK_APPLY_VALUE; }
             apply_table(vm);
             if (vm->apply_return == UINT32_MAX) vm_fatal(vm, "a partial application in tail position, in a program without <apply return>");
-            apply_enter(vm, vm->apply_return, NULL, t, t, 1, 1, ret_pc, back);
+            apply_enter(vm, vm->apply_return, NULL, t, t, 1, 1, ret_pc);
             return STACK_APPLY_ENTERED;
         }
         /* over-applied: <apply K R> given the closure and every argument */
@@ -502,7 +498,7 @@ int stack_apply(VM *vm, uint32_t n, int tail, uint32_t ret_pc, const void *back)
         uint32_t stub = k <= vm->apply_kmax && r <= vm->apply_rmax && vm->apply_stubs
                             ? vm->apply_stubs[(size_t)(k - 1) * vm->apply_rmax + (r - 1)] : UINT32_MAX;
         if (stub == UINT32_MAX) vm_fatal(vm, "a closure of %u parameters given %u arguments, and no <apply %u %u>", k, n, k, r);
-        apply_enter(vm, stub, NULL, t, t, n + 1, tail, ret_pc, back);
+        apply_enter(vm, stub, NULL, t, t, n + 1, tail, ret_pc);
         return STACK_APPLY_ENTERED;
     }
 }

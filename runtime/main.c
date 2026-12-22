@@ -2,11 +2,7 @@
    the main of a native executable instead (rune --native -o PROG;
    runtime/register/README.md, Native executables): its program is the one
    linked into it (LinkedProgram, vm.h), every argument is the program's,
-   and the runtime's options come from RUNEVM_OPTIONS, as a program of
-   runeopt takes them (runtime/native/native.c). */
-#ifdef RUNE_EMBEDDED
-#define _POSIX_C_SOURCE 200809L     /* unsetenv, strdup: an executable for Linux */
-#endif
+    and the runtime's options come from RUNEVM_OPTIONS. */
 #include "version.h"
 #include "vm.h"
 #include "intinf.h"
@@ -138,8 +134,7 @@ static int size_arg(const char *text, size_t *out) {
 #ifdef RUNE_EMBEDDED
 /* Whether a world read from an image runs the program a native executable
    carries: the same code, functions, globals and constants, which its
-   native code is made of (as runtime/native/native.c's same_program), and
-   code that gives no results in registers (its table's flag 1, jit/aot.c),
+   native code is made of, and code that gives no results in registers (its table's flag 1, jit/aot.c),
    which the frames of a world begun in the interpreter would not read. An
    image of another program, or of this one where its code does, is carried
    on without the native code. */
@@ -486,10 +481,19 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
 #ifdef RUNE_EMBEDDED
 extern const LinkedProgram rune_program;   /* the executable's program (lib/native's NativeObject) */
 
+/* a variable of the environment, a copy: NULL where there is none */
+static char *option_text(const char *name) {
+    const char *s = sys_getenv(name);
+    if (!s) return NULL;
+    char *text = malloc(strlen(s) + 1);
+    if (!text) { fprintf(stderr, "runevm: out of memory\n"); exit(2); }
+    return strcpy(text, s);
+}
+
 /* A native executable: the options of RUNEVM_OPTIONS, and RUNEVM_NAME's
-   name (runevm --name), as a program of runeopt takes them, both taken out
+   name (runevm --name), both taken out
    of the environment that the program and its children see; every argument
-   the program's, but for the child of a fork by a second VM (sys_posix.c),
+   the program's, but for the child of a fork by a second VM (sys_fork_start),
    which is started as `runevm --resume TOKEN`. */
 int main(int argc, char **argv) {
     if (sys_init_args(&argc, &argv) < 0) {
@@ -498,16 +502,15 @@ int main(int argc, char **argv) {
     }
     if (argc == 3 && strcmp(argv[0], "runevm") == 0 && strcmp(argv[1], "--resume") == 0)
         return vm_main(argc, argv, &rune_program, 0, NULL);
-    const char *env = getenv("RUNEVM_OPTIONS"), *name = getenv("RUNEVM_NAME");
-    char *text = strdup(env ? env : ""), *named = name ? strdup(name) : NULL;
-    char **opts = calloc(strlen(text) / 2 + 4, sizeof *opts);   /* (kept for the run: the options point into text) */
-    if (!text || (name && !named) || !opts) { fprintf(stderr, "runevm: out of memory\n"); return 2; }
+    char *text = option_text("RUNEVM_OPTIONS"), *named = option_text("RUNEVM_NAME");
+    char **opts = calloc((text ? strlen(text) : 0) / 2 + 4, sizeof *opts);   /* (kept for the run: the options point into text) */
+    if (!opts) { fprintf(stderr, "runevm: out of memory\n"); return 2; }
     int n = 0;
     opts[n++] = argv[0];
-    for (char *t = strtok(text, " \t\n"); t; t = strtok(NULL, " \t\n")) opts[n++] = t;
+    for (char *t = text ? strtok(text, " \t\n") : NULL; t; t = strtok(NULL, " \t\n")) opts[n++] = t;
     if (named) { opts[n++] = "--name"; opts[n++] = named; }
-    unsetenv("RUNEVM_OPTIONS");
-    unsetenv("RUNEVM_NAME");
+    sys_unsetenv("RUNEVM_OPTIONS");
+    sys_unsetenv("RUNEVM_NAME");
     return vm_main(n, opts, &rune_program, argc - 1, argv + 1);
 }
 #else

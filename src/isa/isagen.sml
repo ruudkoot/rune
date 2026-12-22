@@ -356,9 +356,8 @@ struct
      text =
        lines
          (["/* " ^ generated,
-           "   The instructions whose body is shared (src/isa/isa.sml): the",
-           "   interpreter's case of each calls it, and so does the code of runeopt,",
-           "   through runtime/native/native.c. */",
+           "   The instructions whose body is a function (src/isa/isa.sml), which",
+           "   the interpreter's case of each calls. */",
            "#ifndef RUNE_OPS_H",
            "#define RUNE_OPS_H",
            ""]
@@ -371,7 +370,7 @@ struct
                         (List.filter #shared instrs))
           @ ["#endif"])}
 
-  (* ---- the tables of the compiler and of runeopt ---- *)
+  (* ---- the tables of the compiler ---- *)
 
   (* The operands of an instruction that name an entry of a table of the
      program, by position: 0 a function, 1 a global, 2 a constant (a string
@@ -412,17 +411,6 @@ struct
                ^ commaList (List.map (fn i : instruction =>
                                         "[" ^ commaList (List.map (fn (_, k) => Int.toString (#1 (valOf (List.find (fn (_, k') => k' = k) (numbered Isa.kinds))))) (#operands i)) ^ "]") instrs)
                ^ "]",
-               "end",
-               "",
-               "(* The opcodes as a datatype, for code that says what it does with each",
-               "   one: MLton's build of runeopt treats a match that leaves one out as an",
-               "   error, so a new opcode cannot go without its template. *)",
-               "structure Opcode =",
-               "struct",
-               "  datatype t =",
-               "      " ^ String.concatWith "\n    | " (List.map #name instrs),
-               "  val all : t vector = Vector.fromList [" ^ commaList (List.map #name instrs) ^ "]",
-               "  fun fromInt (n : int) : t = Vector.sub (all, n)",
                "end"])}
     end
 

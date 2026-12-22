@@ -8,7 +8,7 @@
 
    `make` lays out what `make dist` puts in the Linux archive for x86-64 (runtime/x86_64/runevm,
    lib/rune/rune.rbc, the Basis Library's sources; docs/building.md, Distribution), with what the cases need
-   beside it: the stack VM, the case program for each bytecode and as runeopt's native program, its source,
+   beside it: the stack VM, the case program for each bytecode and as a native executable (rune --native), its source,
    run.sh and README.md from --source (tools/airgap), and the manifest KIT; it writes DIR/rune-big-V.tar.gz. It
    refuses a binary that asks for a GLIBC_ symbol version above --glibc-max (RHEL 9's 2.34, where the kit runs;
    runtime/sys/glibc_floor.h keeps the VMs there) and names the symbols.
