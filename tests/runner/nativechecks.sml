@@ -440,14 +440,16 @@ struct
                                        then SOME (hexAt address, number) else NONE
       | _ => NONE) (lines text)
 
-  fun exeDebug src =
+  datatype machine = Here | AArch64   (* the executable's: AArch64's read by its binutils *)
+  fun exeDebug (machine, src) =
     let
-      val dir = directory ("exe-debug-" ^ src)
+      val dir = directory ((case machine of Here => "exe-debug-" | AArch64 => "exe-debug-aarch64-") ^ src)
+      val (native, binutils) = case machine of Here => ("--native", "") | AArch64 => ("--native=aarch64-linux", "aarch64-linux-gnu-")
       val exe = dir ^ "/program" and rbc = dir ^ "/program.rbc"
       (* the compiler itself, by its build file, or a program *)
       val args = if src = "rune.build" then ["--build", src, "--whole", "--no-cache"] else words (OS.Path.base src ^ ".cargs") @ [src]
       fun tool (name, command) = require (call dir name command = 0, name ^ " failed: " ^ firstNonEmpty (dir ^ "/" ^ name ^ ".err"))
-      val () = tool ("native", ["bin/rune", "--native", "--dump-after=native"] @ args @ ["-o", exe])
+      val () = tool ("native", ["bin/rune", native, "--dump-after=native"] @ args @ ["-o", exe])
       val () = tool ("bytecode", ["bin/rune"] @ args @ ["-o", rbc])
       val () = tool ("disasm", ["bin/runevm", "--disasm", rbc])
       val (functions, landings) = nativeDump (read (dir ^ "/native.out"))
@@ -459,7 +461,7 @@ struct
         else NONE) (lines (read (dir ^ "/disasm.out"))))
 
       (* .symtab: a symbol for each function, its name and index, at its place and of its size *)
-      val () = tool ("nm", ["nm", "--numeric-sort", "--print-size", exe])
+      val () = tool ("nm", [binutils ^ "nm", "--numeric-sort", "--print-size", exe])
       val symbols = Vector.fromList (List.mapPartial (fn l => case String.tokens Char.isSpace l of
           address :: size :: kind :: rest => if kind = "t" then SOME (String.concatWith " " rest, (hexAt address, hexAt size)) else NONE
         | _ => NONE) (lines (read (dir ^ "/nm.out"))))
@@ -520,7 +522,7 @@ struct
          of each landing *)
       val asked = List.map (fn (id, _, _, _) => (id, entryOf id)) functions @ List.map (fn (id, offset, _) => (id, offset)) landings
       val () = write (dir ^ "/addresses", String.concat (List.map (fn a => "0x" ^ IntInf.fmt StringCvt.HEX (addressOf a) ^ "\n") asked))
-      val () = require (execute (fn e => e) dir "addr2line" ["addr2line", "-f", "-e", exe] (dir ^ "/addresses") = 0, "addr2line failed")
+      val () = require (execute (fn e => e) dir "addr2line" [binutils ^ "addr2line", "-f", "-e", exe] (dir ^ "/addresses") = 0, "addr2line failed")
       fun pairs (a :: b :: rest) = (a, b) :: pairs rest | pairs _ = []
       val answers = pairs (lines (read (dir ^ "/addr2line.out")))
       val names = Vector.fromList (List.map (fn (id, name, _, _) => (id, symbolName (id, name))) functions)
@@ -637,6 +639,7 @@ struct
           (require (call dir name ("bin/runenative-templates" :: args) = 0, "cannot generate " ^ file);
            sameFiles ("native back end's " ^ name, file, dir ^ "/" ^ name ^ ".out"))
     in one ("sequences", [], "lib/native/native_sequences.sml");
+       one ("sequences-a64", ["--aarch64"], "lib/native/native_sequences_a64.sml");
        one ("signature", ["--signature"], "lib/native/native_sequences_sig.sml");
        one ("layout", ["--layout"], "lib/native/native_layout.sml")
     end
@@ -657,7 +660,8 @@ struct
     | command ["native-images"] = SOME (protect "images" images)
     | command ["native-debugger", debugger, rbc] = SOME (protect rbc (fn () => debuggers debugger rbc))
     | command ["native-debugger", debugger] = SOME (protect debugger (debuggerExample debugger))
-    | command ["native-exe-debug", src] = SOME (protect src (fn () => exeDebug src))
+    | command ["native-exe-debug", src] = SOME (protect src (fn () => exeDebug (Here, src)))
+    | command ["native-exe-debug", "--aarch64", src] = SOME (protect src (fn () => exeDebug (AArch64, src)))
     | command ["native-exe-debugger", debugger] = SOME (protect debugger (exeDebugger debugger))
     | command ["native-templates"] = SOME (protect "templates" templates)
     | command ["native-assemble", opdefs, primdefs, listing, out] =

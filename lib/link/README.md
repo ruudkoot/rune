@@ -2,13 +2,14 @@
 
 <!-- Area: Compiler and languages -->
 
-Linkers of x86-64 relocatable objects and `ar` archives into an executable,
-those of Rune's native back end
-(docs/plans/performance/ir-and-optimization.md, D32 C, M12, M16, M20): of ELF
-into a dynamically linked, position-independent one for Linux (`ElfLink`), and
-of COFF into a PE32+ console program for Windows (`PeLink`). They are built on
-`lib/binfmt`'s codecs and build with Rune, MLton and Poly/ML, assuming no more
-than a 31-bit `int`. What they share is how an archive is searched.
+Linkers of relocatable objects and `ar` archives into an executable, those of
+Rune's native back end
+(docs/plans/performance/ir-and-optimization.md, D32 C, M12, M16, M20, M21): of
+ELF into a dynamically linked, position-independent one for Linux on x86-64 or
+AArch64 (`ElfLink`), and of COFF into a PE32+ console program for Windows on
+x86-64 (`PeLink`). They are built on `lib/binfmt`'s codecs and build with Rune,
+MLton and Poly/ML, assuming no more than a 31-bit `int`. What they share is how
+an archive is searched.
 
 ## For Linux
 
@@ -23,6 +24,13 @@ point of its own, and the table `build/native-link.txt`, which
 table and is their own, they are made to reach directly (the relaxations of
 `GOTPCRELX`); a call that another compiler's object makes of a shared
 library's function without the table gets a stub.
+
+The machine is the one the objects are for. What the linker knows of each is a
+record beside its code: what a relocation type asks for, the pages its segments
+begin on (64 KB on AArch64), its stub. AArch64's fields are filled by
+`A64.relocate` (`lib/aarch64`), and nothing of its global offset table is taken
+away. An AArch64 call reaches 128 MB either way: a program past that is
+refused, since the linker makes no veneers.
 
 The executable is what the distributions' compilers make by default: its
 imports bound when it is loaded, all that the loader writes read-only after

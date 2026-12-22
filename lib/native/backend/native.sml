@@ -17,6 +17,34 @@ struct
   structure L = Low
   open NativeItems
 
+  (* What the driver asks of a machine's back end: its selection, its
+     registers and spills, its emission and layout, how many places of the
+     return area its convention has registers for, and how its landings lie
+     (NATIVE_MACHINE), and the flag its images carry (aot.c). *)
+  type ('env, 'fixup) machine =
+    {select : progInfo * L.func -> {items : 'env item vector, positions : L.pos option vector, handlers : int list, nblocks : int},
+     spills : 'env NativeAlloc.target,
+     fresh : unit -> unit,
+     emit : progInfo * int * int * (int -> bool) * L.pos option vector * 'env NativeAlloc.alloc -> 'fixup fnOut,
+     layout : 'fixup fnOut list -> {code : Word8Vector.vector, placed : (int * 'fixup fnOut) list, stubs : (string * int * int) list,
+                                    helpers : (int * string) list, reals : (int * int) list, slotBase : int,
+                                    slotRefs : NativeObject.slot_reference list},
+     maxResultRegs : int, maxFrame : int, oddLandings : bool, flag : int}
+  structure SelectX64 = NativeSelectFn (NativeX64)
+  structure EmitX64 = NativeEmitFn (NativeX64)
+  val x86_64 : (SelectX64.env, NativeX64.fixup) machine =
+    {select = SelectX64.selectFunc, spills = SelectX64.spills,
+     fresh = fn () => (EmitX64.helpers := []; EmitX64.reals := []),
+     emit = EmitX64.emitFunc, layout = EmitX64.layout, maxResultRegs = NativeX64.maxResultRegs,
+     maxFrame = NativeX64.maxFrame, oddLandings = NativeX64.oddLandings, flag = 0}
+  structure SelectA64 = NativeSelectFn (NativeA64)
+  structure EmitA64 = NativeEmitFn (NativeA64)
+  val aarch64 : (SelectA64.env, NativeA64.fixup) machine =
+    {select = SelectA64.selectFunc, spills = SelectA64.spills,
+     fresh = fn () => (EmitA64.helpers := []; EmitA64.reals := []),
+     emit = EmitA64.emitFunc, layout = EmitA64.layout, maxResultRegs = NativeA64.maxResultRegs,
+     maxFrame = NativeA64.maxFrame, oddLandings = NativeA64.oddLandings, flag = 4}
+
   (* a position as Regs puts it into the code (Code.Pos: the file's index,
      line, column, the inlined frames' index), looked up and never added:
      NONE where the tables have it not *)
@@ -52,7 +80,7 @@ struct
 
   (* Results in registers (D29 B): a function whose callers read places
      of the return area past its first result (Extra) gives the first four
-     in registers (NativeTarget.resultRegs) where every function that its
+     in registers (NATIVE_MACHINE.resultRegs) where every function that its
      return can reach is native code -- its callers' code reads them --
      and the area otherwise, as tier 2 and the interpreter read it. A
      return reaches the callers of a function through its tail calls, and
@@ -111,7 +139,7 @@ struct
                                       else ()) (!calls)
     in {calls = !calls, rootOf = find, width = gw, closureTail = gct, members = mem, callers = cal} end
   (* each function's places in registers, where isNative says which are native code *)
-  fun resultRegsOf ({rootOf, width, closureTail, members, callers, ...} : groups, isNative : int -> bool) : int array =
+  fun resultRegsOf (most, {rootOf, width, closureTail, members, callers, ...} : groups, isNative : int -> bool) : int array =
     let
       val nf = Array.length width
       val ok = Array.tabulate (nf, fn r =>
@@ -119,7 +147,7 @@ struct
                  andalso List.all isNative (Array.sub (members, r)) andalso List.all isNative (Array.sub (callers, r)))
     in
       Array.tabulate (nf, fn g => let val r = rootOf g
-                                  in if Array.sub (ok, r) then Int.min (Array.sub (width, r), NativeTarget.maxResultRegs) else 0 end)
+                                  in if Array.sub (ok, r) then Int.min (Array.sub (width, r), most) else 0 end)
     end
   val resultRegsA : int array ref = ref (Array.array (0, 0))
 
@@ -205,49 +233,47 @@ struct
     in Array.update (phases, k, Array.sub (phases, k) + (!Pass.instructions () - i0)); r end
 
   (* a function selected and allocated, with the vregs' state its emission reads *)
-  type made = {fid : int, alloc : NativeAlloc.alloc, nblocks : int, lowOps : int, positions : L.pos option vector,
+  type 'env made = {fid : int, alloc : 'env NativeAlloc.alloc, nblocks : int, lowOps : int, positions : L.pos option vector,
                vstate : cls array * int array * bool array * int, handlers : int list, nparams : int}
 
-  fun compileFunc (level, info, f : L.func) : made option =
+  fun compileFunc ({select, spills, maxFrame, ...} : ('env, 'fixup) machine, level, info, f : L.func) : 'env made option =
     (resetV ();
      let
-       val {items, positions, handlers, nblocks} = phase (0, fn () => NativeSelect.selectFunc (info, f))
-       val a = phase (1, fn () => NativeAlloc.allocate (items, handlers, List.length (#params f)))
+       val {items, positions, handlers, nblocks} = phase (0, fn () => select (info, f))
+       val a = phase (1, fn () => NativeAlloc.allocate (spills, items, handlers, List.length (#params f)))
        (* the frame emitFunc makes: refused here, before the check and the emission *)
-       val () = if Int.max (Int.max (#nslots a, #bcLocals info (#id f)), 1) > NativeTarget.maxFrame
-                then unsup ("a frame of more than " ^ Int.toString NativeTarget.maxFrame ^ " slots") else ()
+       val () = if Int.max (Int.max (#nslots a, #bcLocals info (#id f)), 1) > maxFrame
+                then unsup ("a frame of more than " ^ Int.toString maxFrame ^ " slots") else ()
        val () = phase (2, fn () => Pass.checkAt ("native", 2)
                   (fn a => NativeAlloc.check (a, handlers)
                            handle NativeAlloc.CheckFailed m => raise Error.Bug ("the allocation of " ^ #name f ^ ": " ^ m)) a)
      in SOME {fid = #id f, alloc = a, nblocks = nblocks, lowOps = lowOpsOf f, positions = positions,
               vstate = (!clsA, !originA, !tempA, !nv), handlers = handlers, nparams = List.length (#params f)} end)
     handle Unsupported s => (note (level, f, s); NONE)
-         | X64.Encode s => (note (level, f, "encode: " ^ s); NONE)
 
   (* the functions made, emitted, in their order; where one's emission
      fails, those whose code took it for native (a known call jumps into
      its code) are emitted again without it, until none fails *)
-  fun emitAll (level, info, mades : made list, byId : L.func IntMap.map) =
+  fun emitAll ({fresh, emit, ...} : ('env, 'fixup) machine, level, info, mades : 'env made list, byId : L.func IntMap.map) =
     let
-      val () = (NativeEmit.helpers := []; NativeEmit.reals := [])
-      fun one isNative (m as {fid, alloc, nblocks, positions, vstate = (c, og, t, n), ...} : made) =
+      val () = fresh ()
+      fun one isNative (m as {fid, alloc, nblocks, positions, vstate = (c, og, t, n), ...} : 'env made) =
         let
           val took = ref []
           fun isNative' g = isNative g andalso (took := g :: !took; true)
         in
           (clsA := c; originA := og; tempA := t; nv := n;
-           SOME (m, NativeEmit.emitFunc (info, fid, nblocks, isNative', positions, alloc), !took))
+           SOME (m, emit (info, fid, nblocks, isNative', positions, alloc), !took))
           handle Unsupported s => (note (level, valOf (IntMap.find (byId, fid)), s); NONE)
-               | X64.Encode s => (note (level, valOf (IntMap.find (byId, fid)), "encode: " ^ s); NONE)
         end
       (* outs: the functions emitted, with those they took for native;
          todo: those to emit, with outs taken for native *)
-      fun attempt (outs, todo : made list) =
+      fun attempt (outs, todo : 'env made list) =
         let
-          val set = List.foldl (fn (m : made, s) => IntMap.insert (s, #fid m, ()))
-                               (List.foldl (fn ((m : made, _, _), s) => IntMap.insert (s, #fid m, ())) IntMap.empty outs) todo
+          val set = List.foldl (fn (m : 'env made, s) => IntMap.insert (s, #fid m, ()))
+                               (List.foldl (fn ((m : 'env made, _, _), s) => IntMap.insert (s, #fid m, ())) IntMap.empty outs) todo
           val results = List.map (fn m => (m, one (fn g => isSome (IntMap.find (set, g))) m)) todo
-          val failed = List.foldl (fn ((m : made, NONE), s) => IntMap.insert (s, #fid m, ()) | (_, s) => s) IntMap.empty results
+          val failed = List.foldl (fn ((m : 'env made, NONE), s) => IntMap.insert (s, #fid m, ()) | (_, s) => s) IntMap.empty results
           val all = outs @ List.mapPartial #2 results
         in
           if IntMap.isEmpty failed then all
@@ -255,8 +281,8 @@ struct
             let val (stale, keep) = List.partition (fn (_, _, took) => List.exists (fn g => isSome (IntMap.find (failed, g))) took) all
             in attempt (keep, List.map #1 stale) end
         end
-      val order = List.foldl (fn ((m : made), (k, s)) => (k + 1, IntMap.insert (s, #fid m, k))) (0, IntMap.empty) mades
-      fun rank (m : made) = valOf (IntMap.find (#2 order, #fid m))
+      val order = List.foldl (fn ((m : 'env made), (k, s)) => (k + 1, IntMap.insert (s, #fid m, k))) (0, IntMap.empty) mades
+      fun rank (m : 'env made) = valOf (IntMap.find (#2 order, #fid m))
     in
       List.map (fn (m, out, _) => (m, out)) (msort (fn ((a, _, _), (b, _, _)) => rank a < rank b) (attempt ([], mades)))
     end
@@ -265,7 +291,7 @@ struct
      reference to one, which an executable's object relocates
      (NativeObject), its functions and stubs with their names, and the
      lines of its code, worked out where they are asked for *)
-  type native = {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list,
+  type native = {image : NativeImage.image, slotBase : int, slotRefs : NativeObject.slot_reference list,
                  pieces : NativeObject.piece list, source : unit -> NativeObject.source}
 
   (* The functions' names for the tools that read symbols, as runeopt's
@@ -273,12 +299,12 @@ struct
      symbol at (a functor's function is named "functor F"), and the
      function's index, since names repeat. *)
   fun plainName name = String.translate (fn c => if Char.isSpace c then "_" else String.str c) name
-  fun piecesOf (code : Code.program, placed : (int * NativeEmit.fnOut) list, stubs) : NativeObject.piece list =
+  fun piecesOf (code : Code.program, placed : (int * 'fixup fnOut) list, stubs) : NativeObject.piece list =
     let
       val names = List.foldl (fn (f : Code.func, m) => IntMap.insert (m, #id f, plainName (#name f))) IntMap.empty (#funcs code)
       fun stub name = "rune_native_" ^ String.extract (name, 1, NONE)   (* Ssync, Sreload *)
     in
-      List.map (fn (start, {fid, code = c, regEntry, depths, ...} : NativeEmit.fnOut) =>
+      List.map (fn (start, {fid, code = c, regEntry, depths, ...} : 'fixup fnOut) =>
                   let val name = case IntMap.find (names, fid) of SOME n => n | NONE => "?"
                   in {name = name ^ "#" ^ Int.toString fid, start = start, entry = regEntry, size = Word8Vector.length c,
                       stack = NativeObject.Entered depths} end) placed
@@ -294,7 +320,7 @@ struct
      compiler was given them, relative to the directory it runs in, and the
      unit named after the last of them that is no library's: the program's
      files run in their order in its top level, function 0 *)
-  fun sourceOf (placed : (int * NativeEmit.fnOut) list, stubs : (string * int * int) list) () : NativeObject.source =
+  fun sourceOf (placed : (int * 'fixup fnOut) list, stubs : (string * int * int) list) () : NativeObject.source =
     let
       val files : string list ref = ref []
       val index = ref StringMap.empty
@@ -313,7 +339,7 @@ struct
           {file, line, column, ...} :: _ => if (file, line, column) = p then acc
                                             else {at = at, file = #1 p, line = #2 p, column = #3 p} :: acc
         | [] => [{at = at, file = #1 p, line = #2 p, column = #3 p}]
-      val rows = List.foldl (fn ((start, {rows, regEntry, ...} : NativeEmit.fnOut), acc) =>
+      val rows = List.foldl (fn ((start, {rows, regEntry, ...} : 'fixup fnOut), acc) =>
                                List.foldl (fn ((at, p), acc) => row (start + Int.max (at, regEntry), place p, acc))
                                           (if regEntry > 0 then row (start, (1, 0, 0), acc) else acc) rows) [] placed
       val rows = List.foldl (fn ((_, start, _), acc) => row (start, (1, 0, 0), acc)) rows stubs
@@ -328,7 +354,8 @@ struct
     end
 
   (* the image of a program, all but the hash and size of its file *)
-  fun image (low : L.program, code : Code.program) : native option =
+  fun imageOf (machine as {layout, maxResultRegs, maxFrame, oddLandings, flag, ...} : ('env, 'fixup) machine)
+              (low : L.program, code : Code.program) : native option =
     let
       val level = statsLevel ()
       val funcs = #funcs code
@@ -344,15 +371,15 @@ struct
           val byId = List.foldl (fn (f : L.func, m) => IntMap.insert (m, #id f, f)) IntMap.empty low
           val only = onlyOf ()
           val groups = resultGroups low
-          val () = resultRegsA := resultRegsOf (groups, only)
-          val mades = List.mapPartial (fn f => if only (#id f) then compileFunc (level, info, f)
+          val () = resultRegsA := resultRegsOf (maxResultRegs, groups, only)
+          val mades = List.mapPartial (fn f => if only (#id f) then compileFunc (machine, level, info, f)
                                                else (note (level, f, "left out by RUNE_NATIVE_ONLY"); NONE)) low
           (* the results in registers as the functions made say: where a
              function of a group was not made, the group's functions and
              their callers made again with the area, until none changes --
              before the emission, then after it as the functions emitted say *)
           val order = List.foldl (fn (f : L.func, (k, s)) => (k + 1, IntMap.insert (s, #id f, k))) (0, IntMap.empty) low
-          fun rank (m : made) = valOf (IntMap.find (#2 order, #fid m))
+          fun rank (m : 'env made) = valOf (IntMap.find (#2 order, #fid m))
           fun setOf fids = List.foldl (fn (g, s) => IntMap.insert (s, g, ())) IntMap.empty fids
           fun inSet s g = isSome (IntMap.find (s, g))
           fun changedOf rr' =
@@ -360,20 +387,20 @@ struct
           (* the functions of the groups that changed, and their callers *)
           fun againOf changed =
             List.foldl (fn ((c, g), s) => if inSet changed g then IntMap.insert (s, c, ()) else s) changed (#calls groups)
-          fun redo (ms : made list, again) =
+          fun redo (ms : 'env made list, again) =
             msort (fn (a, b) => rank a < rank b)
                   (List.filter (fn m => not (inSet again (#fid m))) ms
                    @ List.mapPartial (fn m => if inSet again (#fid m)
-                                              then compileFunc (level, info, valOf (IntMap.find (byId, #fid m))) else NONE) ms)
-          fun settleMade (ms : made list) =
-            let val rr' = resultRegsOf (groups, inSet (setOf (List.map #fid ms)))
+                                              then compileFunc (machine, level, info, valOf (IntMap.find (byId, #fid m))) else NONE) ms)
+          fun settleMade (ms : 'env made list) =
+            let val rr' = resultRegsOf (maxResultRegs, groups, inSet (setOf (List.map #fid ms)))
                 val changed = changedOf rr'
             in if IntMap.isEmpty changed then ms else (resultRegsA := rr'; settleMade (redo (ms, againOf changed))) end
-          fun settle (ms : made list) =
+          fun settle (ms : 'env made list) =
             let
-              val outs = phase (3, fn () => emitAll (level, info, ms, byId))
-              val emitted = setOf (List.map (fn (m : made, _) => #fid m) outs)
-              val rr' = resultRegsOf (groups, inSet emitted)
+              val outs = phase (3, fn () => emitAll (machine, level, info, ms, byId))
+              val emitted = setOf (List.map (fn (m : 'env made, _) => #fid m) outs)
+              val rr' = resultRegsOf (maxResultRegs, groups, inSet emitted)
               val changed = changedOf rr'
             in
               if IntMap.isEmpty changed then outs
@@ -388,19 +415,20 @@ struct
           val outs = settle (settleMade mades)
           (* the verifier (D9), from level 2 of the lint *)
           val () = phase (4, fn () => Pass.checkAt ("nativeverify", 2)
-                     (List.app (fn (m : made, out) =>
+                     (List.app (fn (m : 'env made, out) =>
                                   NativeVerify.func {name = #name (valOf (IntMap.find (byId, #fid m))), items = #items (#alloc m),
                                                      nslots = #nslots (#alloc m), handlers = #handlers m, nparams = #nparams m,
-                                                     codeRange = #codeRange info (#fid m), out = out})) outs)
+                                                     codeRange = #codeRange info (#fid m), maxFrame = maxFrame,
+                                                     oddLandings = oddLandings, out = out})) outs)
           val {code = bytes, placed, stubs, helpers, reals, slotBase, slotRefs} =
-            phase (5, fn () => NativeEmit.layout (List.map #2 outs))
-          val fs = List.map (fn (start, {fid, code = c, regEntry, frame, need, lands, ...} : NativeEmit.fnOut) =>
+            phase (5, fn () => layout (List.map #2 outs))
+          val fs = List.map (fn (start, {fid, code = c, regEntry, frame, need, lands, ...} : 'fixup fnOut) =>
                                {id = fid, start = start, size = Word8Vector.length c, regEntry = regEntry, frame = frame,
                                 need = need, landings = lands}) placed
           val () =
             if level >= 1 then
               let
-                val ops = List.foldl (fn ((m : made, _), n) => n + #lowOps m) 0 outs
+                val ops = List.foldl (fn ((m : 'env made, _), n) => n + #lowOps m) 0 outs
                 val all = List.foldl (fn (f, n) => n + lowOpsOf f) 0 low
               in
                 TextIO.output (TextIO.stdErr,
@@ -419,11 +447,12 @@ struct
               end
             else ()
           (* flag 1: results in registers, which no frame begun in the
-             interpreter reads; flag 2: C called by Windows's convention *)
-          val inRegs = List.exists (fn (m : made, _) => #resultRegs info (#fid m) > 0) outs
+             interpreter reads; flag 2: C called by Windows's convention; and
+             the machine's *)
+          val inRegs = List.exists (fn (m : 'env made, _) => #resultRegs info (#fid m) > 0) outs
           val image = {layoutKey = NativeLayout.layoutKey, programHash = 0, programSize = 0, nprog = nprog, funcs = fs,
                        code = bytes, helpers = helpers, reals = reals,
-                       flags = (if inRegs then 1 else 0) + (if !NativeTarget.windows then 2 else 0)}
+                       flags = flag + (if inRegs then 1 else 0) + (if !NativeTarget.windows then 2 else 0)}
         in
           Pass.checkAt ("nativeverify", 2) NativeVerify.image image;
           SOME {image = image, slotBase = slotBase, slotRefs = slotRefs, pieces = piecesOf (code, placed, stubs),
@@ -469,16 +498,24 @@ struct
         end
 
   (* the machine the code is for: --native=TARGET's, else this one *)
-  fun target () = case !CompilerSettings.nativeTarget of
-                    SOME t => t
-                  | NONE => if Color.onWindows () then "x86_64-windows" else "x86_64-linux"
+  fun target () : string =
+    case !CompilerSettings.nativeTarget of
+      SOME t => t
+    | NONE =>
+        if Color.onWindows () then "x86_64-windows"
+        else case List.find (fn (k, _) => k = "machine") (Posix.ProcEnv.uname ()) of
+               SOME (_, "aarch64") => "aarch64-linux"
+             | _ => "x86_64-linux"
+
+  fun image "aarch64-linux" = imageOf aarch64
+    | image _ = imageOf x86_64
 
   fun make (low : L.program, code : Code.program) : unit =
     (NativeTarget.windows := (target () = "x86_64-windows");
     pending :=
       Pass.stage {name = "native", showIn = NONE, show = show code, check = fn _ => (),
                   size = fn i => case i of SOME (n : native) => List.length (#funcs (#image n)) | NONE => 0}
-                 image (low, code))
+                 (image (target ())) (low, code))
 
   (* P.nat beside P.rbc *)
   fun nativePath (out : string) : string = String.substring (out, 0, size out - 4) ^ ".nat"
@@ -487,13 +524,14 @@ struct
     let val ins = BinIO.openIn path
     in BinIO.inputAll ins before BinIO.closeIn ins end
 
-  (* The runtime an executable is linked with (Makefile, native-runtime and
-     native-runtime-windows): in --runtime's directory, else the build
-     directory beside the library's (LIB/../build, as in the tree); for
-     another target than Linux on x86-64, in the directory of its name there.
-     It is the register VM as an archive, librunevm.a, and native-link.txt
-     (scripts/native-link.sh, native-link-windows.sh): what the archive
-     imports of the system's libraries. *)
+  (* The runtime an executable is linked with (Makefile, native-runtime,
+     native-runtime-windows and native-runtime-aarch64): in --runtime's
+     directory, else the build directory beside the library's
+     (LIB/../build, as in the tree); for another target than Linux on
+     x86-64, in the directory of its name there. It is the register VM as an
+     archive, librunevm.a, and native-link.txt (scripts/native-link.sh,
+     native-link-windows.sh): what the archive imports of the system's
+     libraries. *)
   fun runtimeDir () : string =
     let
       val dir = case (!CompilerSettings.runtimeDir, !CompilerSettings.libDir) of
@@ -509,7 +547,8 @@ struct
         let val file = OS.Path.concat (dir, name)
         in (file, readFile file)
            handle IO.Io _ => raise Fail ("no runtime for native executables in " ^ dir
-                                         ^ (if !NativeTarget.windows then " (make native-runtime-windows" else " (make native-runtime")
+                                         ^ " (make native-runtime"
+                                         ^ (case target () of "x86_64-linux" => "" | "aarch64-linux" => "-aarch64" | _ => "-windows")
                                          ^ ", or name one with --runtime)")
         end
       val (file, text) = read "native-link.txt"
@@ -575,7 +614,10 @@ struct
       val debug = !CompilerSettings.nativeDebug
       val source = if debug then SOME (step ("source lines", #source n)) else NONE
       val obj = step ("object", fn () =>
-                  NativeObject.object {system = if !NativeTarget.windows then NativeObject.Windows else NativeObject.Linux,
+                  NativeObject.object {target = case target () of
+                                                  "aarch64-linux" => NativeObject.linuxAArch64
+                                                | "x86_64-windows" => NativeObject.windowsX86_64
+                                                | _ => NativeObject.linuxX86_64,
                                        image = #image n, slotBase = #slotBase n, slotRefs = #slotRefs n, program = program,
                                        pieces = #pieces n, source = source})
       val (exe, linked) = step ("link", fn () =>

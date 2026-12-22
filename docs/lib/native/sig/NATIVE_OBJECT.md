@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 6 of 6 entries documented |
+| Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_object\_sig.sml](../../../../lib/native/native_object_sig.sml) |
 
@@ -23,10 +23,12 @@ structure NativeObject :> NATIVE_OBJECT
 
 A native executable's object (docs/plans/performance/
 ir-and-optimization.md, M15, M20, R42): the code of an image (NATIVE\_IMAGE),
-its table and the program's bytecode, as a relocatable object of x86-64,
-ELF for Linux and COFF for Windows, that lib/link links against the
-register VM built for executables (`build/librunevm.a`; `rune --native -o PROG`,
-runtime/register/README.md, Native executables).
+its table and the program's bytecode, as a relocatable object, ELF for
+Linux on x86-64 or AArch64 (M21) and COFF for Windows on x86-64, that
+lib/link links against the register VM built for executables
+(`build/librunevm.a`, `build/aarch64-linux`, `build/x86_64-windows`;
+`rune --native -o PROG`, runtime/register/README.md, Native
+executables).
 
 The object holds `.text`, the image's code but its slots; `.bss`, the
 slots of the helpers and the real constants, which the loader fills at
@@ -34,8 +36,8 @@ start-up (runtime/register/jit/aot.c); `.bss.rune.jit`, the JIT's
 region, which is so within a jump's reach of the code; and `.rodata`,
 the program's bytecode, the image's table without its code, and the
 symbol [`symbol`](#val-symbol), which the runtime's main reads (`LinkedProgram`,
-runtime/vm.h). Its `.note.gnu.property` says that the code keeps to the
-shadow stack. In COFF the JIT's region is the section `.jit` and the
+runtime/vm.h). Its `.note.gnu.property` says that x86-64's code keeps
+to the shadow stack. In COFF the JIT's region is the section `.jit` and the
 read-only bytes `.rdata`, and there is no such note.
 
 For debuggers and profilers (M17, D33 A) it has a local symbol for each
@@ -55,30 +57,21 @@ where the stack's pointer points.
 <pre>
 signature NATIVE_OBJECT =
 sig
-  datatype <a href="#type-system">system</a> = <a href="#con-linux">Linux</a> | <a href="#con-windows">Windows</a>
   val <a href="#val-symbol">symbol</a> : string
   datatype <a href="#type-stack">stack</a> = <a href="#con-entered">Entered</a> of (int * int) list | <a href="#con-called">Called</a>
   type <a href="#type-piece">piece</a> = {<a href="#fld-piece.name">name</a> : string, <a href="#fld-piece.start">start</a> : int, <a href="#fld-piece.entry">entry</a> : int, <a href="#fld-piece.size">size</a> : int, <a href="#fld-piece.stack">stack</a> : stack}
   type <a href="#type-source">source</a> = {<a href="#fld-source.unit">unit</a> : string, <a href="#fld-source.directory">directory</a> : string, <a href="#fld-source.files">files</a> : string list,
                  <a href="#fld-source.lines">lines</a> : {at : int, file : int, line : int, column : int} list}
-  val <a href="#val-object">object</a> : {<a href="#fld-object.system">system</a> : system, <a href="#fld-object.image">image</a> : NativeImage.image, <a href="#fld-object.slotbase">slotBase</a> : int, <a href="#fld-object.slotrefs">slotRefs</a> : (int * int) list, <a href="#fld-object.program">program</a> : Word8Vector.vector,
+  type <a href="#type-slot_reference">slot_reference</a> = {<a href="#fld-slot_reference.site">site</a> : int, <a href="#fld-slot_reference.slot">slot</a> : int, <a href="#fld-slot_reference.relocation">relocation</a> : int}
+  type <a href="#type-target">target</a>
+  val <a href="#val-linuxx86_64">linuxX86_64</a> : target
+  val <a href="#val-linuxaarch64">linuxAArch64</a> : target
+  val <a href="#val-windowsx86_64">windowsX86_64</a> : target
+  val <a href="#val-object">object</a> : {<a href="#fld-object.target">target</a> : target, <a href="#fld-object.image">image</a> : NativeImage.image, <a href="#fld-object.slotbase">slotBase</a> : int, <a href="#fld-object.slotrefs">slotRefs</a> : slot_reference list, <a href="#fld-object.program">program</a> : Word8Vector.vector,
                 <a href="#fld-object.pieces">pieces</a> : piece list, <a href="#fld-object.source">source</a> : source option}
                -&gt; Word8Vector.vector
 end
 </pre>
-
-### <a name="type-system"></a>`system`
-
-```sml
-datatype system = Linux | Windows
-```
-
-The system an object is for: Linux (ELF) or Windows (COFF).
-
-| Constructor | Argument | Description |
-| --- | --- | --- |
-| <a name="con-linux"></a>`Linux` |  |  |
-| <a name="con-windows"></a>`Windows` |  |  |
 
 ### <a name="val-symbol"></a>`symbol`
 
@@ -159,21 +152,65 @@ is of, line 0 where it is of none.
 | <a name="fld-source.files"></a>`files` | `string list` |  |
 | <a name="fld-source.lines"></a>`lines` | `{at : int, file : int, line : int, column : int} list` |  |
 
+### <a name="type-slot_reference"></a>`slot_reference`
+
+```sml
+type slot_reference = {site : int, slot : int, relocation : int}
+```
+
+A reference of the code to a slot: the offset of the field that holds it, the slot's with what is added to it, and the ELF relocation that fills the field.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-slot_reference.site"></a>`site` | `int` |  |
+| <a name="fld-slot_reference.slot"></a>`slot` | `int` |  |
+| <a name="fld-slot_reference.relocation"></a>`relocation` | `int` |  |
+
+### <a name="type-target"></a>`target`
+
+```sml
+type target
+```
+
+What an object is for: its format and, of an ELF one, the machine's relocations, its note, and how a debugger finds the caller of its code.
+
+### <a name="val-linuxx86_64"></a>`linuxX86_64`
+
+```sml
+val linuxX86_64 : target
+```
+
+Linux on x86-64 (ELF).
+
+### <a name="val-linuxaarch64"></a>`linuxAArch64`
+
+```sml
+val linuxAArch64 : target
+```
+
+Linux on AArch64 (ELF).
+
+### <a name="val-windowsx86_64"></a>`windowsX86_64`
+
+```sml
+val windowsX86_64 : target
+```
+
+Windows on x86-64 (COFF).
+
 ### <a name="val-object"></a>`object`
 
 ```sml
-val object : {system : system, image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector,
+val object : {target : target, image : NativeImage.image, slotBase : int, slotRefs : slot_reference list, program : Word8Vector.vector,
               pieces : piece list, source : source option}
              -> Word8Vector.vector
 ```
 
-`object {system, image, slotBase, slotRefs, program, pieces, source}` is the object for `system` of the image `image`, made of the bytecode `program`.
+`object {target, image, slotBase, slotRefs, program, pieces, source}` is the object for `target` of the image `image`, made of the bytecode `program`.
 
 Its code's slots begin at `slotBase`, the offset in the image's
-code of the first; each reference to one is `(site, slot)`, the
-offset of a 32-bit field that holds the distance from itself (as
-`R_X86_64_PC32` does), and the offset in the image's code of what it
-names, its addend added (the back end's layout). The image's hash and
+code of the first, and `slotRefs` are the references of the code to
+them (the back end's layout). The image's hash and
 size of its program are not checked where it is linked with it.
 `pieces` is the code's functions and stubs, by their starts, and the
 debug sections are there where there is a `source`.
@@ -184,10 +221,10 @@ stack's pointer ([`Entered`](#con-entered) of a list that is not empty).
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-object.system"></a>`system` | `system` |  |
+| <a name="fld-object.target"></a>`target` | `target` |  |
 | <a name="fld-object.image"></a>`image` | `NativeImage.image` |  |
 | <a name="fld-object.slotbase"></a>`slotBase` | `int` |  |
-| <a name="fld-object.slotrefs"></a>`slotRefs` | `(int * int) list` |  |
+| <a name="fld-object.slotrefs"></a>`slotRefs` | `slot_reference list` |  |
 | <a name="fld-object.program"></a>`program` | `Word8Vector.vector` |  |
 | <a name="fld-object.pieces"></a>`pieces` | `piece list` |  |
 | <a name="fld-object.source"></a>`source` | `source option` |  |

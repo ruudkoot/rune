@@ -1056,15 +1056,16 @@ a reason, was not built: M10 found no site where it would pay.
 ## Native code made ahead of time (ir-and-optimization M13, M14)
 
 `rune --native` (a whole program of the register bytecode; off by
-default) has the compiler's native back end, `lib/native`, make x86-64
-code of the program's Low after `Regs.program` -- of every function, the
+default) has the compiler's native back end, `lib/native`, make code of
+this machine's (x86-64 or AArch64, *For AArch64* below; or
+`--native=TARGET`'s) of the program's Low after `Regs.program` -- of every function, the
 top level too (the compiler's 10,243 of 10,243) -- and writes it beside the
 `.rbc` (`P.nat` for `P.rbc`; its format `lib/native/native_image.sml`).
 A compile in units (`rune --units`) makes none: its code is no whole
 program's.
 `runevm --native` (or `--native=FILE`) loads it when the driver first
 makes the program's tables (`jit_make`; `runtime/register/jit/aot.c`,
-included by `jit.c` on x86-64 alone), before the JIT compiles a function,
+included by `jit.c` on those two), before the JIT compiles a function,
 whose code jumps straight into its callees' (`--jit=all` compiles the
 rest there): into the JIT's region, the slots of
 its helpers and its real constants filled, every function it has given
@@ -1072,15 +1073,16 @@ its code as a code object of tier 3, which the interpreter and tier 2
 enter as they enter tier 2's. A function the back end refused stays with
 the JIT. The loader refuses an image made for another build of the VM
 (the key of `runtime/register/jit/native_layout.h`, which the back end's
-`NativeLayout` repeats) or of another program (the `.rbc`'s bytes,
-hashed), and `--native` with `--jit=off` or `--jit-stress` (native code
+`NativeLayout` repeats) or for another machine or system (its flags 4 and
+2), or of another program (the `.rbc`'s bytes, hashed), and `--native` with `--jit=off` or `--jit-stress` (native code
 is never taken back: its frames are not the bytecode's). The top level's
 code is entered where the image is loaded at the program's start (the
 driver's first look at it), its frame grown to the code's; anywhere else
 the top level stays the interpreter's, and an image whose functions give
 results in registers (its flag 1, below) is refused.
 
-The code keeps tier 2's frames and protocols: the frame in `r14`, the
+The code keeps tier 2's frames and protocols (the registers named here are
+x86-64's; the paragraph on AArch64 has its own): the frame in `r14`, the
 allocation pointer in `rbp`, the header of return word, closure and info
 word below the base; a call's landings at odd addresses, each with the
 slots live there (`reg_frame_live_set`, `runtime/register/live.c`, makes a
@@ -1172,10 +1174,45 @@ has the configuration `rune:native`. A program that writes an image, or
 reads the count of instructions (native code keeps none, D31 B), is left
 out.
 
+**For AArch64** (M21): `--native=aarch64-linux`, what `--native` alone makes
+on such a machine. The back end is one, written over what a machine gives it
+(`NATIVE_MACHINE`, `lib/native/backend/machine_sig.sml`): the selection
+(`select.sml`), the emission, the allocation, the verifier and the driver
+are the same text for both machines, over the neutral level (`NativeAsm`,
+`NativeAsmA64`) and the runtime's sequences, which `make templates` writes
+for each from its side of the macro-assembler (`NativeSequences`,
+`NativeSequencesA64`); `x64_machine.sml` and `a64_machine.sml` hold the rest,
+the calls into C, the syncs, the divisions, the orders and the conversions of
+reals. The VM's layout is one on both.
+
+* **The registers** are the JIT's (`asm.h`): the VM in `x19`, the allocation
+  pointer in `x21`, the frame in `x22`, the count in `x23`, the function's
+  word of a call by the VM's protocol in `x14`; `x0`, `x9`, `x16`, `x17`,
+  `v0`, `v1` and `v31` any item's scratch. The scan gives out nineteen
+  others, those C keeps first (`x20`, `x24` to `x28`), and twenty-nine for
+  reals. A known call's arguments go in `x1` to `x8`, its results in `x0` and
+  `x1` to `x4`, which the return barrier keeps (`as_result`).
+* **A landing** is at an instruction's address, which is even, so that a
+  frame's return word is that and one (`JIT_RET_BIAS`), and a return takes
+  the one off before it jumps.
+* **The image** is loaded at the beginning of a page of 4 KB, since the code
+  names its slots by their page (`adrp`) and their place in it.
+* **The code** sets few flags: a comparison with 0 and the jump on it are one
+  `cbz` or `tbz`, a copy and an operation in place on it one instruction of
+  three registers (`NativeAsmA64`). A jump that does not reach is
+  lengthened by the buffer (`A64Buffer`).
+
+The oracle `aot-aarch64` holds `tests/aot` at every level, `tests/perf` and
+`tests/lang`, their images run by `bin/runevm-aarch64` under qemu or on such
+a machine by its own VM, to what `runevm` prints here
+(`tests/runner/oracles.sml`; the tag `test-portability`, in the level
+campaign, and `.github/workflows/aarch64.yml`).
+
 ## Native executables (ir-and-optimization M15, M16)
 
 `rune --native -o PROG`, where `PROG` is not a `P.rbc`, writes an
-executable for Linux on x86-64 in place of the image, and runs no
+executable in place of the image, for Linux on x86-64 as this section has
+it, or for Windows or AArch64 (*For Windows* and *For AArch64* below), and runs no
 assembler, linker or C compiler to do so. `NativeObject` (`lib/native`)
 writes the image's code, its table and the program's `.rbc` as an ELF
 relocatable object -- `.text` the code; `.bss` the slots of its helpers
@@ -1363,6 +1400,35 @@ native-runtime-windows`, by mingw-w64).
 what the VM prints here, the headers to `llvm-readobj`, the walk to Windows' own
 (`tests/windows/unwind.c`), and the compiler made so to compiling itself to
 the bytes of `bin/rune.rbc`.
+
+**For AArch64** (M21): `rune --native=aarch64-linux -o PROG` makes the same of
+a program for Linux on AArch64, on x86-64 as on such a machine, where it is
+what `--native` alone makes. The runtime it is linked with is in the
+directory `aarch64-linux` of `--runtime`'s (`build/aarch64-linux`; `make
+native-runtime-aarch64`, by the machine's own compiler or, elsewhere, by the
+cross toolchain of `bin/runevm-aarch64`).
+
+* **The object** is ELF, its relocations AArch64's, and it has no
+  `.note.gnu.property`: the code marks no landing for branch target
+  identification. Its JIT's region is on a page of 64 KB, the largest such a
+  machine may have.
+* **`lib/link`'s `ElfLink`** links it, told by the first object's header
+  which machine it is for: AArch64's relocations (`A64.relocate`), a call
+  into a shared library through a stub of four instructions, thread-local
+  storage by the local-exec model alone, no relocation that copies a shared
+  library's datum, the segments on pages of 64 KB. The global offset table
+  is left as the objects ask for it, and a program whose calls do not reach
+  (128 MB either way) is refused.
+* **The archive** calls the shared libraries through those stubs (there is no
+  `-fno-plt`), and asks libgcc for nothing: its atomics are in line
+  (`-mno-outline-atomics`), and `start.c` has the `__clear_cache` that the JIT
+  calls.
+* **`.eh_frame`** says that the caller's frame begins 160 bytes above `sp`
+  (`as_stub_enter`, `asm_a64.c`) and where C's registers are kept below it;
+  a stub that the functions call has its return address in `x30`.
+
+The oracle `exe-aarch64` holds `tests/aot`, `tests/perf`, the examples and the
+compiler compiling itself, made so, to what the VM prints and makes here.
 
 ## The targets: what a machine must provide (M12)
 

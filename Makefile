@@ -365,7 +365,7 @@ all: vm boot runedoc runeopt runeffi basis-cache
 # file: every compile derives it from the library's build file and its
 # sources, and keeps it in its store (LibraryIndex; docs/build.md).
 # the libraries of docs/plans/repl.md (The libraries)
-REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt binfmt/obj x64 native link gas color geom2d geom3d math css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot graphviz finance logic rational realinf bdd simplex fd graph dot dot/viz graphio graphio/viz sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html
+REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt binfmt/obj x64 aarch64 native link gas color geom2d geom3d math css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot graphviz finance logic rational realinf bdd simplex fd graph dot dot/viz graphio graphio/viz sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html
 DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval dot/viz graphio/viz binfmt/obj
 DOC_LIBS := $(filter-out $(DOCS_DEDICATED_LIBS),$(REPL_LIBS)) compiler
 ARTIFACT_LIBS := viz plot graphviz
@@ -1486,6 +1486,7 @@ bin/runenative-templates: $(NATIVE_TEMPLATES_SRCS) runtime/register/jit/masm.h r
 templates: bin/runeopt-templates bin/runenative-templates
 	bin/runeopt-templates > src/opt/x64_layout.sml
 	bin/runenative-templates > lib/native/native_sequences.sml
+	bin/runenative-templates --aarch64 > lib/native/native_sequences_a64.sml
 	bin/runenative-templates --signature > lib/native/native_sequences_sig.sml
 	bin/runenative-templates --layout > lib/native/native_layout.sml
 check-templates: bin/runeopt-templates bin/runenative-templates bin/rune-test bin/rune-native-check
@@ -1739,6 +1740,49 @@ bin/runevm-aarch64.bin: $(NEW_SRCS_A64) $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) runti
 bin/runevm-aarch64: bin/runevm-aarch64.bin Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec %s "$$d/runevm-aarch64.bin" "$$@"\n' '$(QEMUA64) -L $(A64ROOT)' > $@
 	chmod +x $@
+
+# What a native executable for AArch64 is linked with (rune
+# --native=aarch64-linux -o PROG; ir-and-optimization M21), as
+# build/librunevm.a and build/native-link.txt are for x86-64, in
+# build/aarch64-linux: on such a machine by its own compiler, elsewhere with
+# the cross toolchain and the GMP of bin/runevm-aarch64 (and as it, without
+# libffi). Its calls of the shared libraries go through lib/link's stubs, not
+# the global offset table (no -fno-plt), and it asks libgcc for nothing
+# (-mno-outline-atomics; runtime/native/start.c has __clear_cache).
+A64EXE := build/aarch64-linux
+A64EXE_FLAGS := -fPIC -fvisibility=hidden -ftls-model=local-exec -mno-outline-atomics
+A64EXE_SRCS := runtime/native/start.c $(NEW_SRCS_A64)
+A64EXE_OBJS := $(patsubst runtime/%.c,$(A64EXE)/librunevm/%.o,$(A64EXE_SRCS))
+ifeq ($(HOST_AARCH64),yes)
+A64EXE_CC = $(CC)
+A64EXE_GMP := $(GMP_DIR)
+A64EXE_DEFS = -DRUNE_JIT=$(RUNE_JIT) $(FFI_FLAGS)
+A64EXE_LIBS = $(VM_LIBS)
+A64EXE_NEEDS := $(GMP_DIR)/config.mk build/gmp/selected build/foreign-selected | build/.doctor-vm
+else
+A64EXE_CC = $(A64CC) -Qunused-arguments $(A64FLAGS)
+A64EXE_GMP := build/gmp/aarch64
+A64EXE_DEFS = -DRUNE_JIT=1
+A64EXE_LIBS = -lm
+A64EXE_NEEDS := | bin/runevm-aarch64.bin
+endif
+# (GMP's configuration is made with the VM: read when a recipe runs)
+a64exe-gmp = $$(sed -n 's/^GMP_$(1) := //p' $(A64EXE_GMP)/config.mk)
+$(A64EXE)/librunevm/main.o: A64EXE_FLAGS += -DRUNE_EMBEDDED=1
+$(A64EXE)/librunevm/main.o $(A64EXE)/librunevm/prims.o: runtime/version.h
+$(A64EXE)/librunevm/%.o: runtime/%.c $(RT_HDRS) $(NEW_HDRS) $(JIT_HDRS) runtime/register/jit/a64.h Makefile $(A64EXE_NEEDS)
+	@mkdir -p $(dir $@)
+	$(A64EXE_CC) $(CFLAGS) $(A64EXE_FLAGS) $(A64EXE_DEFS) $(RT_INC) $(call a64exe-gmp,CPPFLAGS) -include $(A64EXE_GMP)/config.h -c -o $@ $<
+$(A64EXE)/librunevm.a: $(A64EXE_OBJS) scripts/native-link.sh
+	rm -f $@
+	$(AR) rcs $@ $(A64EXE_OBJS)
+	sh scripts/native-link.sh --static '$(A64EXE_CC)' $(call a64exe-gmp,LDLIBS) $(A64EXE_LIBS) | while read -r a; do \
+	  printf 'open %s\naddlib %s\nsave\nend\n' $@ "$$a" | $(AR) -M || exit 1; done
+$(A64EXE)/native-link.txt: $(A64EXE)/librunevm.a scripts/native-link.sh
+	sh scripts/native-link.sh '$(A64EXE_CC)' $< $(call a64exe-gmp,LDLIBS) $(A64EXE_LIBS) > $@.tmp
+	mv $@.tmp $@
+.PHONY: native-runtime-aarch64
+native-runtime-aarch64: $(A64EXE)/librunevm.a $(A64EXE)/native-link.txt
 
 # Explicit FFI acceptance VMs have independent configurations. They always use
 # the pinned target library; ordinary portability and FFI=no builds stay usable
@@ -2278,8 +2322,8 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter flac,$(1)),--library-docs binary ../binary --library-docs io ../io --library-docs unicode ../unicode --library-docs digest ../digest --library-docs checksum ../checksum --library-docs ogg ../ogg --library-docs audio ../audio) \
            $(if $(filter binfmt,$(1)),--library-docs binary ../binary --library-docs unicode ../unicode --library-docs digest ../digest) \
            $(if $(filter x64,$(1)),--library-docs binary ../binary) \
-           $(if $(filter native,$(1)),--library-docs binary ../binary --library-docs x64 ../x64) \
-           $(if $(filter link,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs binfmt ../binfmt) \
+           $(if $(filter native,$(1)),--library-docs binary ../binary --library-docs x64 ../x64 --library-docs aarch64 ../aarch64) \
+           $(if $(filter link,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs aarch64 ../aarch64 --library-docs binfmt ../binfmt) \
            $(if $(filter gas,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs x64 ../x64 --library-docs binfmt ../binfmt) \
            $(if $(filter exif,$(1)),--library-docs binary ../binary --library-docs collections ../collections) \
            $(if $(filter xml,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs uri ../uri --library-docs entities ../entities --library-docs pretty ../pretty --library-docs source ../source --library-docs io ../io --library-docs css ../css) \
@@ -2470,6 +2514,7 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page binfmt \
 	--library-page binfmt/obj binfmt-obj \
 	--library-page x64 \
+	--library-page aarch64 \
 	--library-page native \
 	--library-page link \
 	--library-page gas \

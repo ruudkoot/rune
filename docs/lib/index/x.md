@@ -2,7 +2,7 @@
 
 [Overview](../README.md) &middot; [a](a.md) [b](b.md) [ca-cn](ca-cn.md) [co-cz](co-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pj](pa-pj.md) [pk-pz](pk-pz.md) [q](q.md) [ra-re](ra-re.md) [rf-rz](rf-rz.md) [sa-si](sa-si.md) [sj-sz](sj-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) **x** [y](y.md) [z](z.md) [symbols](symbols.md)
 
-- `X` (con): [X64](../x64/sig/X64.md#con-x) (`x64`)
+- `X` (con): [A64](../aarch64/sig/A64.md#con-x) (`aarch64`), [X64](../x64/sig/X64.md#con-x) (`x64`)
 - `X25519` (con): [TLS_TYPES](../tls/sig/TLS_TYPES.md#con-x25519) (`tls`)
 - `x25519` (val): [EC](../crypto/sig/EC.md#val-x25519) (`crypto`)
 - `x25519Base` (val): [EC](../crypto/sig/EC.md#val-x25519base) (`crypto`)

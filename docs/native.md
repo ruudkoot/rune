@@ -12,7 +12,7 @@ under *A native program* in [runtime.md](runtime.md), and the modules are
 listed in [architecture.md](architecture.md).
 
 The compiler has a native back end of its own, which this page is not
-about: `rune --native` makes x86-64 code of a whole program of the register
+about: `rune --native` makes x86-64 or AArch64 code of a whole program of the register
 bytecode ahead of time (`lib/native`, from Low, with its own selection,
 register allocation and verifier), and `runevm --native` runs it as an
 engine beside the interpreter and the JIT, on the register VM's runtime and

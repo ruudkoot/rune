@@ -685,14 +685,14 @@ struct
     | CfaRestore r => ByteBuf.pushIntByte (b, 0xC0 + (r mod 64))
     | CfaNop => ByteBuf.pushByte (b, 0wx00)
 
-  (* .eh_frame's records for x86-64: a CIE for each of rules, of version 1,
-     "zR", code and data alignment 1 and -8, the return address in 16
-     (rip) and its FDEs' addresses 32 bits from where they stand
+  (* .eh_frame's records: a CIE for each of rules, of version 1,
+     "zR", code and data alignment 1 and -8, the return address in the
+     column ra and its FDEs' addresses 32 bits from where they stand
      (DW_EH_PE_pcrel | DW_EH_PE_sdata4), its rules those given; then the
      FDEs, each of the CIE of its number, its first address what start says
      of the field's place. A record is a multiple of 8 bytes, so that what a
      linker puts after them is no gap, which would read as the end. *)
-  fun ehFrameX64 (rules : cfi_op list list, fdes : (int * (int -> Word32.word) * Word32.word * cfi_op list) list) : ByteBuf.t =
+  fun ehFrame (ra, rules : cfi_op list list, fdes : (int * (int -> Word32.word) * Word32.word * cfi_op list) list) : ByteBuf.t =
     let
       val out = ByteBuf.new 256
       fun record body =
@@ -703,7 +703,7 @@ struct
         let val b = ByteBuf.new 32
         in
           ByteBuf.pushU32LE (b, 0w0); ByteBuf.pushByte (b, 0w1); ByteBuf.pushString (b, "zR\000");
-          uleb (b, 1); sleb (b, ~8); uleb (b, 16); uleb (b, 1); ByteBuf.pushByte (b, 0wx1B);
+          uleb (b, 1); sleb (b, ~8); uleb (b, ra); uleb (b, 1); ByteBuf.pushByte (b, 0wx1B);
           List.app (fn op1 => pushCfiOp (b, ~8, op1)) ops;
           record b
         end
@@ -722,17 +722,17 @@ struct
     let
       fun from pcBegin at =
         Word32.fromLargeInt (IntInf.mod (IntInf.- (pcBegin, IntInf.+ (sectionVaddr, IntInf.fromInt at)), IntInf.pow (IntInf.fromInt 2, 32)))
-      val out = ehFrameX64 ([[CfaDefCfa (7, 8), CfaOffset (16, ~8)]],
-                            List.map (fn {pcBegin, pcRange, ops} => (0, from pcBegin, Word32.fromLargeInt pcRange, ops)) fdes)
+      val out = ehFrame (16, [[CfaDefCfa (7, 8), CfaOffset (16, ~8)]],
+                         List.map (fn {pcBegin, pcRange, ops} => (0, from pcBegin, Word32.fromLargeInt pcRange, ops)) fdes)
     in ByteBuf.pushU32LE (out, 0w0); ByteBuf.toVector out end
 
-  fun objectFramesX64 {rules, functions : {rule : int, start : int, size : int, ops : cfi_op list} list} : object_section =
+  fun objectFrames {returnAddress, rules, functions : {rule : int, start : int, size : int, ops : cfi_op list} list} : object_section =
     let
       val places = ref ([] : (int * place) list)
       val () = if List.exists (fn {rule, ...} => rule < 0 orelse rule >= length rules) functions
                then E.fail (E.InvalidDwarf, "DWARF-CFI", "an FDE of no CIE") else ()
-      val out = ehFrameX64 (rules, List.map (fn {rule, start, size, ops} =>
-                                               (rule, fn at => (places := (at, InCode start) :: !places; 0w0), Word32.fromInt size, ops))
-                                            functions)
+      val out = ehFrame (returnAddress, rules,
+                         List.map (fn {rule, start, size, ops} =>
+                                     (rule, fn at => (places := (at, InCode start) :: !places; 0w0), Word32.fromInt size, ops)) functions)
     in {bytes = ByteBuf.toVector out, places = List.rev (!places)} end
 end

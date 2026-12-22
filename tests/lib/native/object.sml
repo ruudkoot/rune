@@ -1,4 +1,4 @@
-(* libraries: test/unit binary unicode digest x64 binfmt native *)
+(* libraries: test/unit binary unicode digest x64 aarch64 binfmt native *)
 (* Unit tests of lib/native's NativeObject (docs/plans/performance/
    ir-and-optimization.md, M15 and M17): the object an image and its
    program make, read back by BinfmtElf -- its sections, the symbol the
@@ -35,8 +35,13 @@ struct
   val source : NativeObject.source =
     {unit = "m.sml", directory = "/work", files = ["m.sml", "lib/list.sml"],
      lines = [{at = 0, file = 1, line = 3, column = 5}, {at = 4, file = 2, line = 40, column = 1}, {at = 8, file = 1, line = 0, column = 0}]}
+  fun makeFor target (slotBase, slotRefs, pieces, source) =
+    NativeObject.object {target = target, image = image, slotBase = slotBase,
+                         slotRefs = List.map (fn (site, slot, relocation) => {site = site, slot = slot, relocation = relocation}) slotRefs,
+                         program = program, pieces = pieces, source = source}
+  (* (each reference by R_X86_64_PC32) *)
   fun makeOf (slotBase, slotRefs, pieces, source) =
-    NativeObject.object {system = NativeObject.Linux, image = image, slotBase = slotBase, slotRefs = slotRefs, program = program, pieces = pieces, source = source}
+    makeFor NativeObject.linuxX86_64 (slotBase, List.map (fn (site, slot) => (site, slot, 2)) slotRefs, pieces, source)
   fun make () = makeOf (16, [(3, 12), (9, 24)], pieces, SOME source)
   fun elf () = E.parse BinfmtLimits.defaults (make ())
   fun sectionOf (elf, name) = case E.findSection (name, elf) of SOME s => s | NONE => raise Fail ("no section " ^ name)
@@ -99,7 +104,8 @@ struct
   (* a section with its relocations applied as a linker applies them, .text
      at 0x1000 and what is not loaded at 0: what a place is given is its
      type's number and what it is of *)
-  fun linked name = let val e = elf () in linkedOf (e, sectionOf (e, name)) end
+  fun linked name = linkedIn (elf (), name)
+  and linkedIn (e, name) = linkedOf (e, sectionOf (e, name))
   and linkedOf (e, s : E.section) =
     let
       val a = Word8Array.array (int (#size s), 0w0)
@@ -121,6 +127,7 @@ struct
                       case #rawType r of
                         1 => put (at, 8, v)
                       | 2 => put (at, 4, IntInf.- (v, IntInf.fromInt (vaddr + at)))
+                      | 261 => put (at, 4, IntInf.- (v, IntInf.fromInt (vaddr + at)))   (* R_AARCH64_PREL32 *)
                       | 10 => put (at, 4, v)
                       | k => raise Fail ("relocation " ^ Int.toString k ^ " in " ^ #name s)
                     end) (#relocations e);
@@ -138,10 +145,10 @@ struct
                                                          ^ Int.toString (int (#value s)) ^ " " ^ Int.toString (int (#size s)))
                       | _ => NONE) (#symbols (elf ()))))
 
-  (* the frames: 64 bytes and what the code has on the stack; a stub's own *)
-  fun testFrames () =
+  (* where the frames of an object say a caller's is, at a place of the code *)
+  fun rowsOf e =
     let
-      val {cies, fdes} = BinfmtDwarf.decodeEhFrame {order = order, addressSize = 8, sectionVaddr = 0x2000} (linked ".eh_frame")
+      val {cies, fdes} = BinfmtDwarf.decodeEhFrame {order = order, addressSize = 8, sectionVaddr = 0x2000} (linkedIn (e, ".eh_frame"))
       fun row pc =
         case List.find (fn (f : BinfmtDwarf.fde) => IntInf.<= (#pcBegin f, pc) andalso IntInf.< (pc, IntInf.+ (#pcBegin f, #pcRange f))) fdes of
           NONE => "none"
@@ -149,6 +156,10 @@ struct
             let val cie = valOf (List.find (fn (c : BinfmtDwarf.cie) => #offset c = #cieOffset f) cies)
                 val {cfaReg, cfaOffset, savedRegs, ...} = BinfmtDwarf.evaluateUnwind (cie, f, pc)
             in Int.toString cfaReg ^ "+" ^ Int.toString cfaOffset ^ " " ^ Int.toString (List.length savedRegs) end
+    in (fdes, row) end
+  (* the frames: 64 bytes and what the code has on the stack; a stub's own *)
+  fun testFrames () =
+    let val (fdes, row) = rowsOf (elf ())
     in
       eqStr ("where the caller's frame is, from rsp, and how many registers are kept there",
              "7+64 7; 7+64 7; 7+80 7; 7+80 7; 7+64 7; 7+8 1; 7+8 1; none",
@@ -188,6 +199,28 @@ struct
                    andalso isSome (E.findSection (".eh_frame", none)))
     end
 
+  (* AArch64's (M21): each reference of the code by the relocations it is
+     given, the description's places R_AARCH64_PREL64, the frames 160 bytes
+     and the caller of a stub its x30's, no note, the region on 64 KB *)
+  fun testAArch64 () =
+    let
+      val e = E.parse BinfmtLimits.defaults (makeFor NativeObject.linuxAArch64 (16, [(0, 16, 275), (4, 24, 286)], pieces, SOME source))
+      fun of' name =
+        String.concatWith " " (List.mapPartial (fn (r : E.relocation) =>
+            if #targetSectionIndex r = #index (sectionOf (e, name)) then SOME (Int.toString (#rawType r)) else NONE) (#relocations e))
+      val (_, row) = rowsOf e
+    in
+      Expect.that ("for AArch64", #arch (#header e) = BinfmtArch.AArch64);
+      eqStr ("the code's relocations", "275 286", fn () => of' ".text");
+      eqStr ("the description's", "260 260 260", fn () => of' ".rodata");
+      eqStr ("the lines' address and the unit's", "257", fn () => of' ".debug_line");
+      eqStr ("the frames", "31+160 20; 31+176 20; 31+160 20; 31+0 0",
+             fn () => String.concatWith "; " (List.map (fn k => row (IntInf.fromInt (0x1000 + k))) [0, 2, 5, 8]));
+      eqInt ("the JIT's region on pages of 64 KB", 65536, fn () => int (#addrAlign (sectionOf (e, ".bss.rune.jit"))));
+      Expect.that ("no note, and .eh_frame no type of its own",
+                   not (isSome (E.findSection (".note.gnu.property", e))) andalso #shType (sectionOf (e, ".eh_frame")) = E.shtProgbits)
+    end
+
   fun testRefusals () =
     let fun refused (what, f) = Expect.raises (what, fn Fail _ => true | _ => false, f)
     in
@@ -204,8 +237,7 @@ struct
       val still = List.map (fn {name, start, entry, size, stack} : NativeObject.piece =>
                               {name = name, start = start, entry = entry, size = size,
                                stack = case stack of NativeObject.Entered _ => NativeObject.Entered [] | s => s}) pieces
-      fun makeOf pieces = NativeObject.object {system = NativeObject.Windows, image = image, slotBase = 16, slotRefs = [(3, 12), (9, 24)],
-                                               program = program, pieces = pieces, source = SOME source}
+      fun makeOf pieces = makeFor NativeObject.windowsX86_64 (16, [(3, 12, 2), (9, 24, 2)], pieces, SOME source)
       val v = makeOf still
       val p = P.parse BinfmtLimits.strict v
       fun section name = case List.find (fn s : P.section => #name s = name) (#sections p) of SOME s => s | NONE => raise Fail ("no section " ^ name)
@@ -244,8 +276,8 @@ struct
   val tests =
     Test.describe "native/object"
       [Test.it "sections" testSections, Test.it "description" testDescription, Test.it "relocations" testRelocations,
-       Test.it "symbols" testSymbols, Test.it "frames" testFrames, Test.it "debug" testDebug, Test.it "windows" testWindows,
-       Test.it "refusals" testRefusals]
+       Test.it "symbols" testSymbols, Test.it "frames" testFrames, Test.it "debug" testDebug,
+       Test.it "aarch64" testAArch64, Test.it "windows" testWindows, Test.it "refusals" testRefusals]
 end
 
 structure NativeObjectMain = Main (struct val name = "native/object" val tests = NativeObjectTests.tests end)

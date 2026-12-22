@@ -382,10 +382,10 @@
     },
     {
      "kind": "val",
-     "name": "objectFramesX64",
-     "spec": "val objectFramesX64 : {\n  rules : cfi_op list list,\n  functions : {rule : int, start : int, size : int, ops : cfi_op list} list\n} -> object_section",
-     "doc": "`objectFramesX64 {rules, functions}` is the x86-64 `.eh_frame` of an object's code, but for the zeros that end the section.\n\nA linker puts those after every object's. It has a CIE for each\nelement of `rules`, its instructions that element, and an FDE for each\nfunction, of the CIE that `rule` counts to from 0, its own instructions\n`ops`. The places are the functions' starts, each\nin 32 bits the distance from its own field. Every record is a multiple\nof 8 bytes.\n\nRaises `BinfmtError.Error` where a `rule` is of no CIE.\n\n",
-     "page": "sig/BINFMT_DWARF.md#val-objectframesx64"
+     "name": "objectFrames",
+     "spec": "val objectFrames : {\n  returnAddress : int,\n  rules : cfi_op list list,\n  functions : {rule : int, start : int, size : int, ops : cfi_op list} list\n} -> object_section",
+     "doc": "`objectFrames {returnAddress, rules, functions}` is the `.eh_frame` of an object's code, but for the zeros that end the section.\n\nA linker puts those after every object's. The return address is in\nthe register the ABI numbers `returnAddress`: 16 (`rip`) on x86-64, 30\n(`x30`) on AArch64. It has a CIE for each\nelement of `rules`, its instructions that element, and an FDE for each\nfunction, of the CIE that `rule` counts to from 0, its own instructions\n`ops`. The places are the functions' starts, each\nin 32 bits the distance from its own field. Every record is a multiple\nof 8 bytes.\n\nRaises `BinfmtError.Error` where a `rule` is of no CIE.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-objectframes"
     }
    ]
   },

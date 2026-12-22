@@ -14,11 +14,13 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
-| [`NativeAsm`](str/NativeAsm.md) | :> | [`NATIVE_ASM`](sig/NATIVE_ASM.md) | `where type t = X64Buffer.t` |  | [lib/native/native\_asm.sml](../../../lib/native/native_asm.sml) |
+| [`NativeAsm`](str/NativeAsm.md) | :> | [`NATIVE_ASM`](sig/NATIVE_ASM.md) | `where type t = X64Buffer.t where type instr = X64.instr` |  | [lib/native/native\_asm.sml](../../../lib/native/native_asm.sml) |
+| [`NativeAsmA64`](str/NativeAsmA64.md) | :> | [`NATIVE_ASM`](sig/NATIVE_ASM.md) | `where type t = A64Buffer.t where type instr = A64.instr` |  | [lib/native/native\_asm\_a64.sml](../../../lib/native/native_asm_a64.sml) |
 | [`NativeImage`](str/NativeImage.md) | :> | [`NATIVE_IMAGE`](sig/NATIVE_IMAGE.md) |  |  | [lib/native/native\_image.sml](../../../lib/native/native_image.sml) |
 | [`NativeLayout`](str/NativeLayout.md) | : | [`NATIVE_LAYOUT`](sig/NATIVE_LAYOUT.md) |  |  | [lib/native/native\_layout.sml](../../../lib/native/native_layout.sml) |
 | [`NativeObject`](str/NativeObject.md) | :> | [`NATIVE_OBJECT`](sig/NATIVE_OBJECT.md) |  |  | [lib/native/native\_object.sml](../../../lib/native/native_object.sml) |
-| [`NativeSequences`](str/NativeSequences.md) | : | [`NATIVE_SEQUENCES`](sig/NATIVE_SEQUENCES.md) |  |  | [lib/native/native\_sequences.sml](../../../lib/native/native_sequences.sml) |
+| [`NativeSequences`](str/NativeSequences.md) | : | [`NATIVE_SEQUENCES`](sig/NATIVE_SEQUENCES.md) | `where type t = NativeAsm.t` |  | [lib/native/native\_sequences.sml](../../../lib/native/native_sequences.sml) |
+| [`NativeSequencesA64`](str/NativeSequencesA64.md) | : | [`NATIVE_SEQUENCES`](sig/NATIVE_SEQUENCES.md) | `where type t = NativeAsmA64.t` |  | [lib/native/native\_sequences\_a64.sml](../../../lib/native/native_sequences_a64.sml) |
 
 ---
 

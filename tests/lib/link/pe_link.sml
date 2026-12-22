@@ -1,4 +1,4 @@
-(* libraries: test/unit binary collections unicode digest binfmt link *)
+(* libraries: test/unit binary collections unicode digest aarch64 binfmt link *)
 (* Unit tests of PeLink on every host (docs/plans/performance/ir-and-optimization.md,
    M20, R40-R42): objects made by BinfmtPe.encodeObject, an archive by
    BinfmtAr.encode, linked in memory and read back by BinfmtPe.parse. That

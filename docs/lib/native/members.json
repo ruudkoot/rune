@@ -8,8 +8,15 @@
      "kind": "type",
      "name": "t",
      "spec": "type t",
-     "doc": "A code buffer: `X64Buffer`'s, on x86-64.\n\n",
+     "doc": "A code buffer: `X64Buffer`'s on x86-64, `A64Buffer`'s on AArch64.\n\n",
      "page": "sig/NATIVE_ASM.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "instr",
+     "spec": "type instr",
+     "doc": "The target's instructions.\n\n",
+     "page": "sig/NATIVE_ASM.md#type-instr"
     },
     {
      "kind": "type",
@@ -69,15 +76,8 @@
     },
     {
      "kind": "val",
-     "name": "buffer",
-     "spec": "val buffer : t -> X64Buffer.t",
-     "doc": "`buffer a` returns the code buffer under `a`, for what the neutral level does not say.\n\n",
-     "page": "sig/NATIVE_ASM.md#val-buffer"
-    },
-    {
-     "kind": "val",
      "name": "emit",
-     "spec": "val emit : t * X64.instr -> unit",
+     "spec": "val emit : t * instr -> unit",
      "doc": "`emit (a, i)` appends the target's instruction `i`; a jump to a label is better made by `jmp` and `jcc`.\n\n",
      "page": "sig/NATIVE_ASM.md#val-emit"
     },
@@ -267,8 +267,15 @@
      "kind": "val",
      "name": "mulRR",
      "spec": "val mulRR : t * reg * reg -> unit",
-     "doc": "`mulRR (a, d, s)` multiplies `d` by `s`; the flags say an overflow (`Ov`).\n\n",
+     "doc": "`mulRR (a, d, s)` multiplies `d` by `s`; the flags are undefined.\n\n",
      "page": "sig/NATIVE_ASM.md#val-mulrr"
+    },
+    {
+     "kind": "val",
+     "name": "mulJo",
+     "spec": "val mulJo : t * reg * reg * label -> unit",
+     "doc": "`mulJo (a, d, s, l)` multiplies `d` by `s`, signed, and jumps to `l` where the product is past 64 bits.\n\n",
+     "page": "sig/NATIVE_ASM.md#val-muljo"
     },
     {
      "kind": "val",
@@ -526,7 +533,7 @@
      "kind": "val",
      "name": "fcmp",
      "spec": "val fcmp : t * freg * freg -> unit",
-     "doc": "`fcmp (a, x, y)` sets the flags of `x` against `y`: `Above`, `AboveEq` and `Equal` are false on a NaN only with `NoParity`.\n\n",
+     "doc": "`fcmp (a, x, y)` sets the flags of `x` against `y`, which are the target's own to read.\n\nOn a NaN x86-64's say `Parity` with `Below` and `Equal`, and AArch64's\nno condition of these alone.\n\n",
      "page": "sig/NATIVE_ASM.md#val-fcmp"
     },
     {
@@ -1314,16 +1321,9 @@
    ]
   },
   "NATIVE_OBJECT": {
-   "doc": "A native executable's object (docs/plans/performance/\nir-and-optimization.md, M15, M20, R42): the code of an image (NATIVE\\_IMAGE),\nits table and the program's bytecode, as a relocatable object of x86-64,\nELF for Linux and COFF for Windows, that lib/link links against the\nregister VM built for executables (`build/librunevm.a`; `rune --native -o PROG`,\nruntime/register/README.md, Native executables).\n\nThe object holds `.text`, the image's code but its slots; `.bss`, the\nslots of the helpers and the real constants, which the loader fills at\nstart-up (runtime/register/jit/aot.c); `.bss.rune.jit`, the JIT's\nregion, which is so within a jump's reach of the code; and `.rodata`,\nthe program's bytecode, the image's table without its code, and the\nsymbol `symbol`, which the runtime's main reads (`LinkedProgram`,\nruntime/vm.h). Its `.note.gnu.property` says that the code keeps to the\nshadow stack. In COFF the JIT's region is the section `.jit` and the\nread-only bytes `.rdata`, and there is no such note.\n\nFor debuggers and profilers (M17, D33 A) it has a local symbol for each\nfunction of the code; `.eh_frame`, which says how a debugger gets from\nany place in the code, or in the JIT's, to the C that entered it; and,\nwhere asked, DWARF 4: `.debug_line`, the source line and column of the\ncode, and `.debug_info` with `.debug_abbrev`, one compilation unit that\nnames the functions. For Windows `.pdata` and `.xdata` stand in\n`.eh_frame`'s place: one `RUNTIME_FUNCTION` for all of the functions'\ncode and one for the JIT's region, each running in the frame that the\nstub it is entered by made, since no code of either moves the stack's\npointer. A stub the functions call has none, which says that its caller is\nwhere the stack's pointer points.\n\n",
+   "doc": "A native executable's object (docs/plans/performance/\nir-and-optimization.md, M15, M20, R42): the code of an image (NATIVE\\_IMAGE),\nits table and the program's bytecode, as a relocatable object, ELF for\nLinux on x86-64 or AArch64 (M21) and COFF for Windows on x86-64, that\nlib/link links against the register VM built for executables\n(`build/librunevm.a`, `build/aarch64-linux`, `build/x86_64-windows`;\n`rune --native -o PROG`, runtime/register/README.md, Native\nexecutables).\n\nThe object holds `.text`, the image's code but its slots; `.bss`, the\nslots of the helpers and the real constants, which the loader fills at\nstart-up (runtime/register/jit/aot.c); `.bss.rune.jit`, the JIT's\nregion, which is so within a jump's reach of the code; and `.rodata`,\nthe program's bytecode, the image's table without its code, and the\nsymbol `symbol`, which the runtime's main reads (`LinkedProgram`,\nruntime/vm.h). Its `.note.gnu.property` says that x86-64's code keeps\nto the shadow stack. In COFF the JIT's region is the section `.jit` and the\nread-only bytes `.rdata`, and there is no such note.\n\nFor debuggers and profilers (M17, D33 A) it has a local symbol for each\nfunction of the code; `.eh_frame`, which says how a debugger gets from\nany place in the code, or in the JIT's, to the C that entered it; and,\nwhere asked, DWARF 4: `.debug_line`, the source line and column of the\ncode, and `.debug_info` with `.debug_abbrev`, one compilation unit that\nnames the functions. For Windows `.pdata` and `.xdata` stand in\n`.eh_frame`'s place: one `RUNTIME_FUNCTION` for all of the functions'\ncode and one for the JIT's region, each running in the frame that the\nstub it is entered by made, since no code of either moves the stack's\npointer. A stub the functions call has none, which says that its caller is\nwhere the stack's pointer points.\n\n",
    "page": "sig/NATIVE_OBJECT.md",
    "members": [
-    {
-     "kind": "datatype",
-     "name": "system",
-     "spec": "datatype system = Linux | Windows",
-     "doc": "The system an object is for: Linux (ELF) or Windows (COFF).\n\n",
-     "page": "sig/NATIVE_OBJECT.md#type-system"
-    },
     {
      "kind": "val",
      "name": "symbol",
@@ -1353,10 +1353,45 @@
      "page": "sig/NATIVE_OBJECT.md#type-source"
     },
     {
+     "kind": "type",
+     "name": "slot_reference",
+     "spec": "type slot_reference = {site : int, slot : int, relocation : int}",
+     "doc": "A reference of the code to a slot: the offset of the field that holds it, the slot's with what is added to it, and the ELF relocation that fills the field.\n\n",
+     "page": "sig/NATIVE_OBJECT.md#type-slot_reference"
+    },
+    {
+     "kind": "type",
+     "name": "target",
+     "spec": "type target",
+     "doc": "What an object is for: its format and, of an ELF one, the machine's relocations, its note, and how a debugger finds the caller of its code.\n\n",
+     "page": "sig/NATIVE_OBJECT.md#type-target"
+    },
+    {
+     "kind": "val",
+     "name": "linuxX86_64",
+     "spec": "val linuxX86_64 : target",
+     "doc": "Linux on x86-64 (ELF).\n\n",
+     "page": "sig/NATIVE_OBJECT.md#val-linuxx86_64"
+    },
+    {
+     "kind": "val",
+     "name": "linuxAArch64",
+     "spec": "val linuxAArch64 : target",
+     "doc": "Linux on AArch64 (ELF).\n\n",
+     "page": "sig/NATIVE_OBJECT.md#val-linuxaarch64"
+    },
+    {
+     "kind": "val",
+     "name": "windowsX86_64",
+     "spec": "val windowsX86_64 : target",
+     "doc": "Windows on x86-64 (COFF).\n\n",
+     "page": "sig/NATIVE_OBJECT.md#val-windowsx86_64"
+    },
+    {
      "kind": "val",
      "name": "object",
-     "spec": "val object : {system : system, image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector,\n              pieces : piece list, source : source option}\n             -> Word8Vector.vector",
-     "doc": "`object {system, image, slotBase, slotRefs, program, pieces, source}` is the object for `system` of the image `image`, made of the bytecode `program`.\n\nIts code's slots begin at `slotBase`, the offset in the image's\ncode of the first; each reference to one is `(site, slot)`, the\noffset of a 32-bit field that holds the distance from itself (as\n`R_X86_64_PC32` does), and the offset in the image's code of what it\nnames, its addend added (the back end's layout). The image's hash and\nsize of its program are not checked where it is linked with it.\n`pieces` is the code's functions and stubs, by their starts, and the\ndebug sections are there where there is a `source`.\n\nRaises `Fail` where a slot's reference, `slotBase` or a piece is\noutside the code, and for Windows where a function's code moves the\nstack's pointer (`Entered` of a list that is not empty).\n\n",
+     "spec": "val object : {target : target, image : NativeImage.image, slotBase : int, slotRefs : slot_reference list, program : Word8Vector.vector,\n              pieces : piece list, source : source option}\n             -> Word8Vector.vector",
+     "doc": "`object {target, image, slotBase, slotRefs, program, pieces, source}` is the object for `target` of the image `image`, made of the bytecode `program`.\n\nIts code's slots begin at `slotBase`, the offset in the image's\ncode of the first, and `slotRefs` are the references of the code to\nthem (the back end's layout). The image's hash and\nsize of its program are not checked where it is linked with it.\n`pieces` is the code's functions and stubs, by their starts, and the\ndebug sections are there where there is a `source`.\n\nRaises `Fail` where a slot's reference, `slotBase` or a piece is\noutside the code, and for Windows where a function's code moves the\nstack's pointer (`Entered` of a list that is not empty).\n\n",
      "page": "sig/NATIVE_OBJECT.md#val-object"
     }
    ]
@@ -1366,233 +1401,240 @@
    "page": "sig/NATIVE_SEQUENCES.md",
    "members": [
     {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "A code buffer: `NativeAsm.t` on x86-64, `NativeAsmA64.t` on AArch64.\n\n",
+     "page": "sig/NATIVE_SEQUENCES.md#type-t"
+    },
+    {
      "kind": "val",
      "name": "alloc",
-     "spec": "val alloc : NativeAsm.t * int * int * int * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val alloc : t * int * int * int * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`alloc (a, kind, contag, n, x, slow)` allocates an object of `n` fields into `x`, its header written.\n\nTo `slow` where the nursery has no room, the allocation pointer moved on: the slow path takes it back. `n` is one or more.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-alloc"
     },
     {
      "kind": "val",
      "name": "allocUndo",
-     "spec": "val allocUndo : NativeAsm.t * int * int -> unit",
+     "spec": "val allocUndo : t * int * int -> unit",
      "doc": "`allocUndo (a, kind, n)` takes back the room of an object of `n` fields that `alloc` went to its slow path with.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-allocundo"
     },
     {
      "kind": "val",
      "name": "storeField",
-     "spec": "val storeField : NativeAsm.t * NativeAsm.reg * int * NativeAsm.reg -> unit",
+     "spec": "val storeField : t * NativeAsm.reg * int * NativeAsm.reg -> unit",
      "doc": "`storeField (a, b, i, r)` fills field `i` of the fresh object in `b` with `r`.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-storefield"
     },
     {
      "kind": "val",
      "name": "setField",
-     "spec": "val setField : NativeAsm.t * NativeAsm.reg * int * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "spec": "val setField : t * NativeAsm.reg * int * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
      "doc": "`setField (a, b, i, r, s, t, u)` stores `r` into field `i` of the object in `b`, through the barrier.\n\n`s`, `t` and `u` are clobbered.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-setfield"
     },
     {
      "kind": "val",
      "name": "setElement",
-     "spec": "val setElement : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "spec": "val setElement : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
      "doc": "`setElement (a, b, ix, r, s, t, u)` stores `r` into element `ix` of the array in `b`, through the barrier.\n\n`ix` is the index's payload; it, `s`, `t` and `u` are clobbered.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-setelement"
     },
     {
      "kind": "val",
      "name": "setElementImm",
-     "spec": "val setElementImm : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "spec": "val setElementImm : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
      "doc": "`setElementImm (a, b, ix, r)` stores the immediate `r` into element `ix` of the array in `b`.\n\n`ix` is the index's payload, and clobbered; an immediate needs no barrier.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-setelementimm"
     },
     {
      "kind": "val",
      "name": "needUnmarked",
-     "spec": "val needUnmarked : NativeAsm.t * NativeAsm.label -> unit",
+     "spec": "val needUnmarked : t * NativeAsm.label -> unit",
      "doc": "`needUnmarked (a, slow)` goes to `slow` while the low-pause collector marks.\n\nA store is then the primitive's, in C.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-needunmarked"
     },
     {
      "kind": "val",
      "name": "loadField",
-     "spec": "val loadField : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * int -> unit",
+     "spec": "val loadField : t * NativeAsm.reg * NativeAsm.reg * int -> unit",
      "doc": "`loadField (a, r, b, i)` loads field `i` of the object in `b` into `r`.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-loadfield"
     },
     {
      "kind": "val",
      "name": "loadLen",
-     "spec": "val loadLen : NativeAsm.t * NativeAsm.reg * NativeAsm.reg -> unit",
+     "spec": "val loadLen : t * NativeAsm.reg * NativeAsm.reg -> unit",
      "doc": "`loadLen (a, r, b)` loads the length of the object in `b` into `r`: its fields, or a string's bytes.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-loadlen"
     },
     {
      "kind": "val",
      "name": "loadContag",
-     "spec": "val loadContag : NativeAsm.t * NativeAsm.reg * NativeAsm.reg -> unit",
+     "spec": "val loadContag : t * NativeAsm.reg * NativeAsm.reg -> unit",
      "doc": "`loadContag (a, r, b)` loads the constructor tag of the object in `b` into `r`.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-loadcontag"
     },
     {
      "kind": "val",
      "name": "element",
-     "spec": "val element : NativeAsm.t * NativeAsm.reg * NativeAsm.reg -> unit",
+     "spec": "val element : t * NativeAsm.reg * NativeAsm.reg -> unit",
      "doc": "`element (a, b, ix)` moves `b` on to element `ix` of the vector or array in `b`.\n\nThe element is then field 0 of `b`; `ix` is the index's payload, and clobbered.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-element"
     },
     {
      "kind": "val",
      "name": "loadElement",
-     "spec": "val loadElement : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "spec": "val loadElement : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
      "doc": "`loadElement (a, r, b, ix)` loads element `ix` of the vector or array in `b` into `r`.\n\n`ix` is the index's payload.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-loadelement"
     },
     {
      "kind": "val",
      "name": "checkIndex",
-     "spec": "val checkIndex : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val checkIndex : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`checkIndex (a, b, ix, t, slow)` goes to `slow` where `ix` is no index of the object in `b`.\n\n`ix` is the index's payload, compared unsigned with the length; `t` is clobbered.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-checkindex"
     },
     {
      "kind": "val",
      "name": "stringByte",
-     "spec": "val stringByte : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "spec": "val stringByte : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.reg -> unit",
      "doc": "`stringByte (a, r, b, ix)` loads byte `ix` of the string in `b` into `r`.\n\n`ix` is the index's payload; `b` is clobbered.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-stringbyte"
     },
     {
      "kind": "val",
      "name": "tagOfCon",
-     "spec": "val tagOfCon : NativeAsm.t * NativeAsm.reg -> unit",
+     "spec": "val tagOfCon : t * NativeAsm.reg -> unit",
      "doc": "`tagOfCon (a, r)` makes `r` the tag of the constructor value in `r`.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-tagofcon"
     },
     {
      "kind": "val",
      "name": "intAdd",
-     "spec": "val intAdd : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val intAdd : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`intAdd (a, x, y, slow)` adds the int in `y` to the int in `x`.\n\nTo `slow` on overflow, `x` changed.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-intadd"
     },
     {
      "kind": "val",
      "name": "intSub",
-     "spec": "val intSub : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val intSub : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`intSub (a, x, y, slow)` subtracts the int in `y` from the int in `x`.\n\nTo `slow` on overflow, `x` changed.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-intsub"
     },
     {
      "kind": "val",
      "name": "intMul",
-     "spec": "val intMul : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val intMul : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`intMul (a, x, y, slow)` multiplies the int in `x` by the int in `y`.\n\nTo `slow` on overflow, `x` changed; `y` is clobbered.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-intmul"
     },
     {
      "kind": "val",
      "name": "intNeg",
-     "spec": "val intNeg : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val intNeg : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`intNeg (a, x, y, slow)` negates the int in `x`.\n\nTo `slow` on overflow; `y` is clobbered.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-intneg"
     },
     {
      "kind": "val",
      "name": "intToChar",
-     "spec": "val intToChar : NativeAsm.t * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val intToChar : t * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`intToChar (a, x, slow)` goes to `slow` where the int in `x` is no char's code.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-inttochar"
     },
     {
      "kind": "val",
      "name": "wordAdd",
-     "spec": "val wordAdd : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val wordAdd : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`wordAdd (a, x, y, slow)` adds the word in `y` to the word in `x`.\n\nModulo the word's size; to `slow` where the sum has no immediate, in a VM whose words have 64 bits.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-wordadd"
     },
     {
      "kind": "val",
      "name": "wordSub",
-     "spec": "val wordSub : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val wordSub : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`wordSub (a, x, y, slow)` subtracts the word in `y` from the word in `x`, modulo its size.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-wordsub"
     },
     {
      "kind": "val",
      "name": "wordMul",
-     "spec": "val wordMul : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val wordMul : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`wordMul (a, x, y, slow)` multiplies the word in `x` by the word in `y`, modulo its size.\n\n`y` is clobbered.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-wordmul"
     },
     {
      "kind": "val",
      "name": "wordAnd",
-     "spec": "val wordAnd : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val wordAnd : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`wordAnd (a, x, y, slow)` makes `x` the bits both words in `x` and `y` have.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-wordand"
     },
     {
      "kind": "val",
      "name": "wordOr",
-     "spec": "val wordOr : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val wordOr : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`wordOr (a, x, y, slow)` makes `x` the bits either word in `x` or `y` has.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-wordor"
     },
     {
      "kind": "val",
      "name": "wordXor",
-     "spec": "val wordXor : NativeAsm.t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val wordXor : t * NativeAsm.reg * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`wordXor (a, x, y, slow)` makes `x` the bits in which the words in `x` and `y` differ.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-wordxor"
     },
     {
      "kind": "val",
      "name": "wordNot",
-     "spec": "val wordNot : NativeAsm.t * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val wordNot : t * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`wordNot (a, x, slow)` complements the word in `x`.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-wordnot"
     },
     {
      "kind": "val",
      "name": "wordToInt",
-     "spec": "val wordToInt : NativeAsm.t * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val wordToInt : t * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`wordToInt (a, x, slow)` goes to `slow` where the word in `x` is past the largest int.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-wordtoint"
     },
     {
      "kind": "val",
      "name": "intToWord",
-     "spec": "val intToWord : NativeAsm.t * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val intToWord : t * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`intToWord (a, x, slow)` goes to `slow` where the int in `x` has no word of its bits.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-inttoword"
     },
     {
      "kind": "val",
      "name": "untagInt",
-     "spec": "val untagInt : NativeAsm.t * NativeAsm.reg -> unit",
+     "spec": "val untagInt : t * NativeAsm.reg -> unit",
      "doc": "`untagInt (a, r)` makes `r` the payload of the int whose word is in `r`.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-untagint"
     },
     {
      "kind": "val",
      "name": "untagWord",
-     "spec": "val untagWord : NativeAsm.t * NativeAsm.reg -> unit",
+     "spec": "val untagWord : t * NativeAsm.reg -> unit",
      "doc": "`untagWord (a, r)` makes `r` the payload of the word whose word is in `r`.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-untagword"
     },
     {
      "kind": "val",
      "name": "encodeReal",
-     "spec": "val encodeReal : NativeAsm.t * NativeAsm.reg * NativeAsm.freg * NativeAsm.reg * NativeAsm.label -> unit",
+     "spec": "val encodeReal : t * NativeAsm.reg * NativeAsm.freg * NativeAsm.reg * NativeAsm.label -> unit",
      "doc": "`encodeReal (a, r, f, t, slow)` makes `r` the word of the real in `f`: an immediate, or zero's box.\n\nTo `slow` where it needs a box made; `t` is clobbered.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-encodereal"
     },
     {
      "kind": "val",
      "name": "decodeReal",
-     "spec": "val decodeReal : NativeAsm.t * NativeAsm.freg * NativeAsm.reg * NativeAsm.reg -> unit",
+     "spec": "val decodeReal : t * NativeAsm.freg * NativeAsm.reg * NativeAsm.reg -> unit",
      "doc": "`decodeReal (a, f, r, t)` makes `f` the real whose word is in `r`, an immediate or a box.\n\n`r` and `t` are clobbered.\n\n",
      "page": "sig/NATIVE_SEQUENCES.md#val-decodereal"
     }
@@ -1601,9 +1643,11 @@
  },
  "structures": {
   "NativeAsm": "NATIVE_ASM",
+  "NativeAsmA64": "NATIVE_ASM",
   "NativeImage": "NATIVE_IMAGE",
   "NativeLayout": "NATIVE_LAYOUT",
   "NativeObject": "NATIVE_OBJECT",
-  "NativeSequences": "NATIVE_SEQUENCES"
+  "NativeSequences": "NATIVE_SEQUENCES",
+  "NativeSequencesA64": "NATIVE_SEQUENCES"
  }
 }

@@ -7,9 +7,12 @@
    uses lib/language/haskell/coretomid.build. *)
 files
   target.sml
+  machine_sig.sml
+  x64_machine.sml
+  a64_machine.sml
   items.sml
-  select.sml
   alloc.sml
+  select.sml
   emit.sml
   verify.sml
   native.sml

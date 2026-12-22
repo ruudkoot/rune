@@ -45,7 +45,7 @@ What each means is on [`BINFMT_DWARF`](../sig/BINFMT_DWARF.md); the types are th
 | val | [`encodeLineProgramV4`](../sig/BINFMT_DWARF.md#val-encodelineprogramv4) | `{addressSize : int, directories : string list, endAddress : IntInf.int, files : (string * int) list, order : Binary.order, rows : {address : IntInf.int, column : int, fileIndex : int, isStmt : bool, line : int} list} -> Word8Vector.vector` |
 | val | [`evaluateUnwind`](../sig/BINFMT_DWARF.md#val-evaluateunwind) | `cie * fde * IntInf.int -> unwind_row` |
 | val | [`lookupAddress`](../sig/BINFMT_DWARF.md#val-lookupaddress) | `line_program list * IntInf.int -> line_row option` |
-| val | [`objectFramesX64`](../sig/BINFMT_DWARF.md#val-objectframesx64) | `{functions : {ops : cfi_op list, rule : int, size : int, start : int} list, rules : cfi_op list list} -> object_section` |
+| val | [`objectFrames`](../sig/BINFMT_DWARF.md#val-objectframes) | `{functions : {ops : cfi_op list, rule : int, size : int, start : int} list, returnAddress : int, rules : cfi_op list list} -> object_section` |
 | val | [`objectLines`](../sig/BINFMT_DWARF.md#val-objectlines) | `{addressSize : int, directories : string list, files : (string * int) list, order : Binary.order, rows : {at : int, column : int, file : int, line : int} list, size : int} -> object_section` |
 | val | [`objectUnit`](../sig/BINFMT_DWARF.md#val-objectunit) | `{addressSize : int, compDir : string, functions : {name : string, size : int, start : int} list, name : string, order : Binary.order, producer : string, size : int} -> {debugAbbrev : Word8Vector.vector, debugInfo : object_section}` |
 

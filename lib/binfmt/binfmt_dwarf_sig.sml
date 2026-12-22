@@ -177,9 +177,11 @@ sig
     functions : {name : string, start : int, size : int} list
   } -> {debugInfo : object_section, debugAbbrev : Word8Vector.vector}
 
-  (* `objectFramesX64 {rules, functions}` is the x86-64 `.eh_frame` of an object's code, but for the zeros that end the section.
+  (* `objectFrames {returnAddress, rules, functions}` is the `.eh_frame` of an object's code, but for the zeros that end the section.
 
-     A linker puts those after every object's. It has a CIE for each
+     A linker puts those after every object's. The return address is in
+     the register the ABI numbers `returnAddress`: 16 (`rip`) on x86-64, 30
+     (`x30`) on AArch64. It has a CIE for each
      element of `rules`, its instructions that element, and an FDE for each
      function, of the CIE that `rule` counts to from 0, its own instructions
      `ops`. The places are the functions' starts, each
@@ -187,7 +189,8 @@ sig
      of 8 bytes.
 
      Raises `BinfmtError.Error` where a `rule` is of no CIE. *)
-  val objectFramesX64 : {
+  val objectFrames : {
+    returnAddress : int,
     rules : cfi_op list list,
     functions : {rule : int, start : int, size : int, ops : cfi_op list} list
   } -> object_section

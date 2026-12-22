@@ -4,9 +4,10 @@
    (asm_sml.c): DO NOT EDIT; `make templates` after a change to masm.c, and
    `make check-templates` refuses a stale file. Its numbers are the layout's
    whose key is NativeLayout.layoutKey. *)
-structure NativeSequences : NATIVE_SEQUENCES =
+structure NativeSequences : NATIVE_SEQUENCES where type t = NativeAsm.t =
 struct
   structure N = NativeAsm
+  type t = N.t
   fun alloc (a, kind, contag, n, x, slow) =
     (N.movRR (a, x, N.heap);
      N.addRI (a, N.heap, (8 + 8 * n));
@@ -138,8 +139,7 @@ struct
   fun intMul (a, x, y, slow) =
     (N.sarRI (a, y, 1);
      N.lea (a, x, x, ~1);
-     N.mulRR (a, x, y);
-     N.jcc (a, N.Ov, slow);
+     N.mulJo (a, x, y, slow);
      N.lea (a, x, x, 1))
   fun intNeg (a, x, y, slow) =
     (N.movRI (a, y, 2);

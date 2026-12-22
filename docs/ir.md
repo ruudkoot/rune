@@ -27,7 +27,7 @@ ones still to come, is [plans/middle-end.md](plans/middle-end.md).
 | `gvn` | `Low` | `Low`, a value made again where another block made it already the other's (`lib/compiler/backend/gvn.sml`; *Low* below), from `-O1` | `LowLint`, `LowShapes` |
 | `stack` | `Low` | instruction lists (`lib/compiler/backend/stack.sml`), with `--target=stack` | the loader's checks and `RbcCheck` (`StackCheck`) |
 | `registers` | `Low` | instruction lists of the register bytecode (`lib/compiler/backend/regs.sml`), the default target | `RegVerify` |
-| `native` | `Low` and the register bytecode's tables | an image of x86-64 code beside the `.rbc` (`lib/native/backend`), with `--native` | the allocation's check, from level 2 |
+| `native` | `Low` and the register bytecode's tables | an image of x86-64 or AArch64 code beside the `.rbc` (`lib/native/backend`), with `--native` | the allocation's check, from level 2 |
 | `emit` | instruction lists | the `.rbc` (`lib/compiler/backend/emit.sml`) | |
 
 `-O0` is the same stages with no optional pass but `trees` and `shake`,
@@ -2654,37 +2654,45 @@ holds the link to refusing; a unit so made is not stored in the cache.
 ### The native back end
 
 `--native` (a whole program to the register bytecode; off by default:
-ir-and-optimization, M13) has `lib/native/backend` make x86-64 code of
+ir-and-optimization, M13) has `lib/native/backend` make machine code of
 the program's `Low`, after `Regs.program` (`MidPipeline.nativeHook`), and
 write it beside the `.rbc` once that is written (`MidPipeline.nativeWrite`;
 `runtime/register/README.md`, *Native code made ahead of time*, for how
 `runevm --native` runs it; with `-o PROG`, not a `P.rbc`, it links both
 into an executable instead, `NativeObject` and `lib/link`, *Native
-executables* there; `--native=TARGET` for Linux or for Windows, whose code
-differs in the calls into C, `NativeTarget`). Of the register bytecode it reads the tables
+executables* there; `--native=TARGET` for x86-64 under Linux or under
+Windows, whose code differs in the calls into C, `NativeTarget`, or for
+AArch64 under Linux). Of the register bytecode it reads the tables
 alone -- the constants', the globals', each function's frame and the line
 table, whose pcs it gives its frames -- never its code, and numbers its
-own slots. A function, in turn:
+own slots. It is written once for the machines it has: what one gives it, a
+`NATIVE_MACHINE` (`machine_sig.sml`; `x64_machine.sml`, `a64_machine.sml`),
+is its registers' roles, the instructions that the neutral level (`NativeAsm`,
+`NativeAsmA64`) has no operation for, its calls into C and its buffer, and
+the selection and the emission are functors over it, compiled for each. A
+function, in turn:
 
-* **Selection** (`select.sml`) makes items, each an x86-64 instruction
-  sequence over virtual registers (`items.sml`: what it reads, writes and
+* **Selection** (`select.sml`) makes items, each a sequence of
+  instructions over virtual registers (`items.sml`: what it reads, writes and
   clobbers, its jumps), of a class each, G for values and F for unboxed
   reals; the runtime's sequences and fast paths are `NativeSequences`,
-  generated from the JIT's macro-assembler (`make templates`), the rest
-  written here.
+  (`NativeSequencesA64`) generated from the JIT's macro-assembler (`make
+  templates`), the rest written here.
 * **Allocation** (`alloc.sml`): liveness once, from which come what is
   spilled -- whatever lives across a call or into a handler, to its slot
   of the frame, a real encoded -- the masks of the collector at each
-  landing and sync, and the check; a linear scan without splitting, with
+  landing and sync, and the check; what a handler needs is live at the
+  items it is the innermost installed at alone; a linear scan without splitting, with
   hints, run again with what found no register spilled.
 * **The check** (`NativeAlloc.check`, from level 2 of the lint): forward
   over the items, each use must find its value where the allocation put
   it; a breach is a bug of the compiler.
-* **Emission** (`emit.sml`) through `lib/x64`'s buffer, the slow paths
-  after the items, the landings at odd offsets, then the image
+* **Emission** (`emit.sml`) through the machine's buffer (`lib/x64`'s or
+  `lib/aarch64`'s), the slow paths after the items, the landings at odd
+  offsets (on AArch64 at even ones, the word made odd), then the image
   (`lib/native/native_image.sml`).
 
-A function it cannot make (a frame of more than 200 slots, an item whose
+A function it cannot make (a frame of more than 4,000 slots, an item whose
 reloads want more registers than are free) is left to the JIT, which
 `RUNE_NATIVE_STATS=2` says of each; `RUNE_NATIVE_ONLY` leaves functions
 out on purpose, to find one whose code is wrong. `tests/ir/native.sml`
