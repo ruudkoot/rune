@@ -1,0 +1,7 @@
+(* the layers tier (tests/runner/layerchecks.sml): a unit that has another
+   name for a structure whose signature hides the datatype behind one of
+   its own, which a function that the unit's copies name (each, that a
+   later unit specialises) names too, writes the same static layer in a
+   compile, which knows the copied functions, as in an analysis, which
+   does not (ir-and-optimization M9) *)
+a.sml b.sml main.sml

@@ -453,17 +453,31 @@ struct
                                    (List.tabulate (Vector.sub (#count u, k), fn i => i)))
                 [kStamp, kTycon])
 
+  (* A fingerprint of the static layer alone (docs/units.md, Layers): what
+     elaboration reads of a name, without what a client's code is built on:
+     no value's anchor or facts, no realisation of an opaque type. A compile's
+     key is the whole of it, a compile being a reader of both layers; a
+     compile that makes no code reads this one, and analysis and batch
+     give the same. *)
+  val staticLayer = ref false
+  val () = CompilerState.cellRoot ("UnitBasis.staticLayer", staticLayer)
+
   (* A name, the same from session to session: built in, or its unit's name
      and the path to it there -- its place among the unit's own where no
-     path reaches it, which may move as the unit changes *)
+     path reaches it, which may move as the unit changes. The static layer's
+     is that place where only the copied bodies reach it too (notePaths),
+     which an analysis has not: a compile and an analysis say the same. *)
   fun anchor (k : int, s : int) : string =
     if s < Vector.sub (!builtin, k) then "b" ^ Int.toString s
     else
       case rangeOf (k, s) of
         SOME (b, u) =>
-          #name u ^ ":" ^ (case StampTable.find (Vector.sub (paths, k), s) of
-                             SOME p => p
-                           | NONE => "#" ^ Int.toString (s - b))
+          let val place = "#" ^ Int.toString (s - b)
+          in
+            #name u ^ ":" ^ (case StampTable.find (Vector.sub (paths, k), s) of
+                               SOME p => if !staticLayer andalso CharVector.exists (fn c => c = #" ") p then place else p
+                             | NONE => place)
+          end
       | NONE => "?" ^ Int.toString s
   (* a type name's anchor, where it is built in or a loaded unit's *)
   fun typeAnchor (s : int) : string option =
@@ -545,15 +559,6 @@ struct
   (* the group of type names whose definitions are being written, by stamp *)
   val members : unit IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("UnitBasis.members", members)
-
-  (* A fingerprint of the static layer alone (docs/units.md, Layers): what
-     elaboration reads of a name, without what a client's code is built on:
-     no value's anchor or facts, no realisation of an opaque type. A compile's
-     key is the whole of it, a compile being a reader of both layers; a
-     compile that makes no code reads this one, and analysis and batch
-     give the same. *)
-  val staticLayer = ref false
-  val () = CompilerState.cellRoot ("UnitBasis.staticLayer", staticLayer)
 
   (* f under the static layer, or as it is *)
   fun inStatic (f : unit -> 'a) : 'a =
