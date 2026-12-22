@@ -1396,8 +1396,8 @@ native-runtime-windows`, by mingw-w64).
   CodeView (F9): Visual Studio sees the unwind data and no names.
 
 `tests/runner/windowschecks.sml` (`windows/exe`, in the tier
-`test-windows`) holds `tests/aot` and `tests/perf` made so to what the VM
-prints here, the headers to `llvm-readobj`, the walk to Windows' own
+`test-windows`) holds `tests/aot`, `tests/perf` and `tests/lang` made so to
+what the VM prints here, the headers to `llvm-readobj`, the walk to Windows' own
 (`tests/windows/unwind.c`), and the compiler made so to compiling itself to
 the bytes of `bin/rune.rbc`.
 

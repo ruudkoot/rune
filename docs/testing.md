@@ -636,7 +636,7 @@ requirements are recorded separately. The debug information of the compiler's
 own native executables (`rune --native -o PROG`) is held by `native/exe/*`,
 in the same file. Those for Windows (`--native=x86_64-windows`) are
 `windows/exe/*` (`tests/runner/windowschecks.sml`, in the tier `test-windows`):
-`tests/aot` and `tests/perf` against the VM here, the headers, Windows' own
+`tests/aot`, `tests/perf` and `tests/lang` against the VM here, the headers, Windows' own
 walk of the stack (`tests/windows/unwind.c`) and the compiler compiling itself.
 AArch64's code (`--native=aarch64-linux`) is `aot-aarch64/*` and
 `exe-aarch64/*` (`tests/runner/oracles.sml`, in the tier `test-portability`):
