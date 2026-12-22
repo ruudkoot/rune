@@ -35,8 +35,8 @@ struct
   val f2 = 31
   val count = 23
   val callee = 14
-  (* (eight, where x86-64 has six: 1% fewer instructions than with six over
-     the programs of MLton's set that have such a function) *)
+  (* (eight, where x86-64 has six: 0.7% fewer of qemu's instructions, in the
+     geometric mean, over the 18 programs of MLton's set whose code it changes) *)
   val argRegs = [1, 2, 3, 4, 5, 6, 7, 8]
   val resultRegs = [0, 1, 2, 3, 4]
   val maxResultRegs = 4
