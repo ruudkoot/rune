@@ -14,6 +14,8 @@ exports (
   signature NLP_STATS,      structure NlpStats,
   signature BPE_TOKENIZER,  structure BpeTokenizer,
   signature TOKENIZER,      structure Tokenizer,
+  signature SENTENCE_PIECE, structure SentencePiece,
+  signature TIKTOKEN,       structure Tiktoken,
   signature NLP_SIMILARITY, structure NlpSimilarity,
   signature HUNSPELL,       structure Hunspell,
   signature SPELLCHECK,     structure Spellcheck,
@@ -30,6 +32,8 @@ annotate "demand" in
   nlp_stats_sig.sml      nlp_stats.sml
   bpe_tokenizer_sig.sml  bpe_tokenizer.sml
   tokenizer_sig.sml      tokenizer.sml
+  sentence_piece_sig.sml sentence_piece.sml
+  tiktoken_sig.sml       tiktoken.sml
   nlp_similarity_sig.sml nlp_similarity.sml
   hunspell_sig.sml       hunspell.sml
   spellcheck_sig.sml     spellcheck.sml
