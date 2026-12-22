@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+ONNX	signature			required	declared	lib/nn/onnx/onnx_sig.sml
+ONNX_EXPORT	signature			required	declared	lib/nn/onnx/onnx_export_sig.sml
+ONNX_OPT	signature			required	declared	lib/nn/onnx/onnx_opt_sig.sml
+ONNX_RUNTIME	signature			required	declared	lib/nn/onnx/onnx_runtime_sig.sml
+Onnx	structure	ONNX		required	claimed	lib/nn/onnx/onnx.sml
+OnnxExport	structure	ONNX_EXPORT		required	claimed	lib/nn/onnx/onnx_export.sml
+OnnxOpt	structure	ONNX_OPT		required	claimed	lib/nn/onnx/onnx_opt.sml
+OnnxRuntime	structure	ONNX_RUNTIME		required	claimed	lib/nn/onnx/onnx_runtime.sml

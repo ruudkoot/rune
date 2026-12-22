@@ -1,0 +1,43 @@
+name	kind	signature	realisations	status	origin	source
+NN_ACTIVATION	signature			required	declared	lib/nn/nn_activation_sig.sml
+NN_ATTENTION	signature			required	declared	lib/nn/nn_attention_sig.sml
+NN_BACKEND	signature			required	declared	lib/nn/nn_backend_sig.sml
+NN_CONTEXT	signature			required	declared	lib/nn/nn_context_sig.sml
+NN_CONV	signature			required	declared	lib/nn/nn_conv_sig.sml
+NN_DATA	signature			required	declared	lib/nn/nn_data_sig.sml
+NN_ERROR	signature			required	declared	lib/nn/nn_error_sig.sml
+NN_INIT	signature			required	declared	lib/nn/nn_init_sig.sml
+NN_LAYER	signature			required	declared	lib/nn/nn_layer_sig.sml
+NN_LIMITS	signature			required	declared	lib/nn/nn_limits_sig.sml
+NN_LORA	signature			required	declared	lib/nn/nn_lora_sig.sml
+NN_LOSS	signature			required	declared	lib/nn/nn_loss_sig.sml
+NN_NORM	signature			required	declared	lib/nn/nn_norm_sig.sml
+NN_OPTIM	signature			required	declared	lib/nn/nn_optim_sig.sml
+NN_QUANT	signature			required	declared	lib/nn/nn_quant_sig.sml
+NN_REPL	signature			required	declared	lib/nn/nn_repl_sig.sml
+NN_RNN	signature			required	declared	lib/nn/nn_rnn_sig.sml
+NN_SCHED	signature			required	declared	lib/nn/nn_sched_sig.sml
+NN_TRAIN	signature			required	declared	lib/nn/nn_train_sig.sml
+NN_TRANSFORMER	signature			required	declared	lib/nn/nn_transformer_sig.sml
+PARAM_TREE	signature			required	declared	lib/nn/param_tree_sig.sml
+NnActivation	structure	NN_ACTIVATION		required	claimed	lib/nn/nn_activation.sml
+NnAttention	structure	NN_ATTENTION		required	claimed	lib/nn/nn_attention.sml
+NnBackend	structure	NN_BACKEND		required	claimed	lib/nn/nn_backend.sml
+NnContext	structure	NN_CONTEXT		required	claimed	lib/nn/nn_context.sml
+NnConv	structure	NN_CONV		required	claimed	lib/nn/nn_conv.sml
+NnData	structure	NN_DATA		required	claimed	lib/nn/nn_data.sml
+NnError	structure	NN_ERROR		required	claimed	lib/nn/nn_error.sml
+NnInit	structure	NN_INIT		required	claimed	lib/nn/nn_init.sml
+NnLayer	structure	NN_LAYER		required	claimed	lib/nn/nn_layer.sml
+NnLimits	structure	NN_LIMITS		required	claimed	lib/nn/nn_limits.sml
+NnLora	structure	NN_LORA		required	claimed	lib/nn/nn_lora.sml
+NnLoss	structure	NN_LOSS		required	claimed	lib/nn/nn_loss.sml
+NnNorm	structure	NN_NORM		required	claimed	lib/nn/nn_norm.sml
+NnOptim	structure	NN_OPTIM		required	claimed	lib/nn/nn_optim.sml
+NnQuant	structure	NN_QUANT		required	claimed	lib/nn/nn_quant.sml
+NnRepl	structure	NN_REPL		required	claimed	lib/nn/nn_repl.sml
+NnRnn	structure	NN_RNN		required	claimed	lib/nn/nn_rnn.sml
+NnSched	structure	NN_SCHED		required	claimed	lib/nn/nn_sched.sml
+NnTrain	structure	NN_TRAIN		required	claimed	lib/nn/nn_train.sml
+NnTransformer	structure	NN_TRANSFORMER		required	claimed	lib/nn/nn_transformer.sml
+ParamTree	structure	PARAM_TREE		required	claimed	lib/nn/param_tree.sml

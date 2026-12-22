@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 245 of 245 entries documented |
+| Documentation | 249 of 249 entries documented |
 | Tests | not listed |
 | Source | [lib/tensor/tensor\_sig.sml](../../../../lib/tensor/tensor_sig.sml) |
 
@@ -202,8 +202,12 @@ sig
   val <a href="#val-where-prime">where'</a> : mask * 'a t * 'a t -&gt; 'a t
   val <a href="#val-nonzero">nonzero</a> : 'a t -&gt; i64 list
   val <a href="#val-argwhere">argwhere</a> : 'a t -&gt; i64
+  val <a href="#val-im2col1d">im2col1d</a> : {<a href="#fld-im2col1d.kernel">kernel</a> : int, <a href="#fld-im2col1d.stride">stride</a> : int, <a href="#fld-im2col1d.padding">padding</a> : int, <a href="#fld-im2col1d.dilation">dilation</a> : int} -&gt; 'a t -&gt; 'a t
+  val <a href="#val-col2im1d">col2im1d</a> : {<a href="#fld-col2im1d.outputlen">outputLen</a> : int, <a href="#fld-col2im1d.kernel">kernel</a> : int, <a href="#fld-col2im1d.stride">stride</a> : int, <a href="#fld-col2im1d.padding">padding</a> : int, <a href="#fld-col2im1d.dilation">dilation</a> : int} -&gt; 'a t -&gt; 'a t
   val <a href="#val-im2col">im2col</a> : {<a href="#fld-im2col.kernel">kernel</a> : int * int, <a href="#fld-im2col.stride">stride</a> : int * int, <a href="#fld-im2col.padding">padding</a> : int * int, <a href="#fld-im2col.dilation">dilation</a> : int * int} -&gt; 'a t -&gt; 'a t
   val <a href="#val-col2im">col2im</a> : {<a href="#fld-col2im.outputsize">outputSize</a> : int * int, <a href="#fld-col2im.kernel">kernel</a> : int * int, <a href="#fld-col2im.stride">stride</a> : int * int, <a href="#fld-col2im.padding">padding</a> : int * int, <a href="#fld-col2im.dilation">dilation</a> : int * int} -&gt; 'a t -&gt; 'a t
+  val <a href="#val-im2col3d">im2col3d</a> : {<a href="#fld-im2col3d.kernel">kernel</a> : int * int * int, <a href="#fld-im2col3d.stride">stride</a> : int * int * int, <a href="#fld-im2col3d.padding">padding</a> : int * int * int, <a href="#fld-im2col3d.dilation">dilation</a> : int * int * int} -&gt; 'a t -&gt; 'a t
+  val <a href="#val-col2im3d">col2im3d</a> : {<a href="#fld-col2im3d.outputsize">outputSize</a> : int * int * int, <a href="#fld-col2im3d.kernel">kernel</a> : int * int * int, <a href="#fld-col2im3d.stride">stride</a> : int * int * int, <a href="#fld-col2im3d.padding">padding</a> : int * int * int, <a href="#fld-col2im3d.dilation">dilation</a> : int * int * int} -&gt; 'a t -&gt; 'a t
   val <a href="#val-cast">cast</a> : 'b TensorDtype.dtype -&gt; 'a t -&gt; 'b t
   val <a href="#val-map">map</a> : 'b TensorDtype.dtype -&gt; ('a -&gt; 'b) -&gt; 'a t -&gt; 'b t
   val <a href="#val-map2">map2</a> : 'c TensorDtype.dtype -&gt; ('a * 'b -&gt; 'c) -&gt; 'a t * 'b t -&gt; 'c t
@@ -1656,6 +1660,37 @@ val argwhere : 'a t -> i64
 
 `argwhere x` returns an `[nnz, rank]` [`i64`](#type-i64) matrix of non-zero element coordinates.
 
+### <a name="val-im2col1d"></a>`im2col1d`
+
+```sml
+val im2col1d : {kernel : int, stride : int, padding : int, dilation : int} -> 'a t -> 'a t
+```
+
+`im2col1d params x` unfolds 2-D `[C, L]` or 3-D `[N, C, L]` input into `[C*kernel, L_out]` or `[N, C*kernel, L_out]`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-im2col1d.kernel"></a>`kernel` | `int` |  |
+| <a name="fld-im2col1d.stride"></a>`stride` | `int` |  |
+| <a name="fld-im2col1d.padding"></a>`padding` | `int` |  |
+| <a name="fld-im2col1d.dilation"></a>`dilation` | `int` |  |
+
+### <a name="val-col2im1d"></a>`col2im1d`
+
+```sml
+val col2im1d : {outputLen : int, kernel : int, stride : int, padding : int, dilation : int} -> 'a t -> 'a t
+```
+
+`col2im1d params col` folds 1-D patch columns back into `[C, outputLen]` or `[N, C, outputLen]` (exact [`im2col1d`](#val-im2col1d) adjoint).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-col2im1d.outputlen"></a>`outputLen` | `int` |  |
+| <a name="fld-col2im1d.kernel"></a>`kernel` | `int` |  |
+| <a name="fld-col2im1d.stride"></a>`stride` | `int` |  |
+| <a name="fld-col2im1d.padding"></a>`padding` | `int` |  |
+| <a name="fld-col2im1d.dilation"></a>`dilation` | `int` |  |
+
 ### <a name="val-im2col"></a>`im2col`
 
 ```sml
@@ -1686,6 +1721,37 @@ val col2im : {outputSize : int * int, kernel : int * int, stride : int * int, pa
 | <a name="fld-col2im.stride"></a>`stride` | `int * int` |  |
 | <a name="fld-col2im.padding"></a>`padding` | `int * int` |  |
 | <a name="fld-col2im.dilation"></a>`dilation` | `int * int` |  |
+
+### <a name="val-im2col3d"></a>`im2col3d`
+
+```sml
+val im2col3d : {kernel : int * int * int, stride : int * int * int, padding : int * int * int, dilation : int * int * int} -> 'a t -> 'a t
+```
+
+`im2col3d params x` unfolds 4-D `[C, D, H, W]` or 5-D `[N, C, D, H, W]` input into `[C*kD*kH*kW, L_out]` or `[N, C*kD*kH*kW, L_out]`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-im2col3d.kernel"></a>`kernel` | `int * int * int` |  |
+| <a name="fld-im2col3d.stride"></a>`stride` | `int * int * int` |  |
+| <a name="fld-im2col3d.padding"></a>`padding` | `int * int * int` |  |
+| <a name="fld-im2col3d.dilation"></a>`dilation` | `int * int * int` |  |
+
+### <a name="val-col2im3d"></a>`col2im3d`
+
+```sml
+val col2im3d : {outputSize : int * int * int, kernel : int * int * int, stride : int * int * int, padding : int * int * int, dilation : int * int * int} -> 'a t -> 'a t
+```
+
+`col2im3d params col` folds 3-D patch columns back into `[C, oD, oH, oW]` or `[N, C, oD, oH, oW]` (exact [`im2col3d`](#val-im2col3d) adjoint).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-col2im3d.outputsize"></a>`outputSize` | `int * int * int` |  |
+| <a name="fld-col2im3d.kernel"></a>`kernel` | `int * int * int` |  |
+| <a name="fld-col2im3d.stride"></a>`stride` | `int * int * int` |  |
+| <a name="fld-col2im3d.padding"></a>`padding` | `int * int * int` |  |
+| <a name="fld-col2im3d.dilation"></a>`dilation` | `int * int * int` |  |
 
 ## Casting &amp; Higher-Order Maps
 
