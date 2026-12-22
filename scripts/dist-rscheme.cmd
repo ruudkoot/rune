@@ -1,22 +1,18 @@
 @echo off
-if exist "%~dp0..\lib\rscheme\rscheme.layer\" if exist "%~dp0..\lib\rscheme\rscheme.support.layer\" if exist "%~dp0..\lib\rscheme\rscheme.eval.layer\" goto with_all
-if exist "%~dp0..\lib\rscheme\rscheme.layer\" if exist "%~dp0..\lib\rscheme\rscheme.support.layer\" goto with_snap_sup
-if exist "%~dp0..\lib\rscheme\rscheme.support.layer\" if exist "%~dp0..\lib\rscheme\rscheme.eval.layer\" goto with_sup_eval
-if exist "%~dp0..\lib\rscheme\rscheme.support.layer\" goto with_sup
-if exist "%~dp0..\lib\rscheme\rscheme.layer\" goto with_snap
-"%~dp0runevm.exe" --heap-size 67108864 "%~dp0..\lib\rscheme\rscheme.rbc" --share "%~dp0..\lib\rscheme" %*
+setlocal EnableDelayedExpansion
+set "D=%~dp0"
+set "SUPPORT_ARGS="
+if exist "%D%..\lib\rscheme\rscheme.support.layer\" set "SUPPORT_ARGS=--support "%D%..\lib\rscheme\rscheme.support.layer""
+set "EVAL_SUPPORT_ARGS="
+if exist "%D%..\lib\rscheme\rscheme.eval.layer\" set "EVAL_SUPPORT_ARGS=--eval-support "%D%..\lib\rscheme\rscheme.eval.layer""
+set "STDLIB_ARGS="
+if exist "%D%..\lib\rscheme\rscheme.stdlib.layer\" set "STDLIB_ARGS=--stdlib "%D%..\lib\rscheme\rscheme.stdlib.layer""
+set "SNAPSHOT_ARGS="
+if exist "%D%..\lib\rscheme\rscheme.layer\" set "SNAPSHOT_ARGS=--snapshot "%D%..\lib\rscheme\rscheme.layer""
+set "RUNEVM_ARGS=--heap-size 67108864 "%D%..\lib\rscheme\rscheme.rbc" --share "%D%..\lib\rscheme""
+if defined SUPPORT_ARGS set "RUNEVM_ARGS=!RUNEVM_ARGS! !SUPPORT_ARGS!"
+if defined EVAL_SUPPORT_ARGS set "RUNEVM_ARGS=!RUNEVM_ARGS! !EVAL_SUPPORT_ARGS!"
+if defined STDLIB_ARGS set "RUNEVM_ARGS=!RUNEVM_ARGS! !STDLIB_ARGS!"
+if defined SNAPSHOT_ARGS set "RUNEVM_ARGS=!RUNEVM_ARGS! !SNAPSHOT_ARGS!"
+"%D%runevm.exe" !RUNEVM_ARGS! %*
 exit /b %ERRORLEVEL%
-:with_snap
-"%~dp0runevm.exe" --heap-size 67108864 "%~dp0..\lib\rscheme\rscheme.rbc" --share "%~dp0..\lib\rscheme" --snapshot "%~dp0..\lib\rscheme\rscheme.layer" %*
-exit /b %ERRORLEVEL%
-:with_sup
-"%~dp0runevm.exe" --heap-size 67108864 "%~dp0..\lib\rscheme\rscheme.rbc" --share "%~dp0..\lib\rscheme" --support "%~dp0..\lib\rscheme\rscheme.support.layer" %*
-exit /b %ERRORLEVEL%
-:with_sup_eval
-"%~dp0runevm.exe" --heap-size 67108864 "%~dp0..\lib\rscheme\rscheme.rbc" --share "%~dp0..\lib\rscheme" --support "%~dp0..\lib\rscheme\rscheme.support.layer" --eval-support "%~dp0..\lib\rscheme\rscheme.eval.layer" %*
-exit /b %ERRORLEVEL%
-:with_snap_sup
-"%~dp0runevm.exe" --heap-size 67108864 "%~dp0..\lib\rscheme\rscheme.rbc" --share "%~dp0..\lib\rscheme" --support "%~dp0..\lib\rscheme\rscheme.support.layer" --snapshot "%~dp0..\lib\rscheme\rscheme.layer" %*
-exit /b %ERRORLEVEL%
-:with_all
-"%~dp0runevm.exe" --heap-size 67108864 "%~dp0..\lib\rscheme\rscheme.rbc" --share "%~dp0..\lib\rscheme" --support "%~dp0..\lib\rscheme\rscheme.support.layer" --eval-support "%~dp0..\lib\rscheme\rscheme.eval.layer" --snapshot "%~dp0..\lib\rscheme\rscheme.layer" %*

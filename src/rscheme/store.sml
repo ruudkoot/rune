@@ -122,6 +122,14 @@ struct
        @ [("support", supportDigest),
           ("evalsupport", evalDigest)])
 
+  fun codeSettingsWithStdlib (opts : O.options, supportDigest : string, evalDigest : string, stdlibDigest : string)
+      : (string * string) list =
+    Base.codeSettings
+      (unitSettings opts
+       @ [("support", supportDigest),
+          ("evalsupport", evalDigest),
+          ("stdlib", stdlibDigest)])
+
   fun unitConfiguration (opts : O.options) : string =
     Base.configuration (unitSettings opts)
 
@@ -130,4 +138,7 @@ struct
 
   fun codeConfiguration (opts : O.options, supportDigest : string, evalDigest : string) : string =
     Base.configuration (codeSettings (opts, supportDigest, evalDigest))
+
+  fun codeConfigurationWithStdlib (opts : O.options, supportDigest : string, evalDigest : string, stdlibDigest : string) : string =
+    Base.configuration (codeSettingsWithStdlib (opts, supportDigest, evalDigest, stdlibDigest))
 end

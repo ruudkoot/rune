@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 34 of 34 entries documented |
+| Documentation | 43 of 43 entries documented |
 | Tests | not listed |
 | Source | [lib/language/scheme/runtime/scm\_control\_sig.sml](../../../../../lib/language/scheme/runtime/scm_control_sig.sml) |
 
@@ -32,6 +32,7 @@ dispatch (`D22`) (docs/plans/language/scheme.md, D19-D22, M7).
 [Direct-style error-flag bailout (\`D19\`)](#direct-style-error-flag-bailout-d19) &middot;
 [Dynamic extent state](#dynamic-extent-state) &middot;
 [Procedure &amp; continuation invocation (\`D21\`, \`D22\`)](#procedure--continuation-invocation-d21-d22) &middot;
+[Multiple-value side-buffer](#multiple-value-side-buffer) &middot;
 [Control primitives (\`call/cc\`, \`dynamic-wind\`, exceptions, promises, parameters)](#control-primitives-callcc-dynamic-wind-exceptions-promises-parameters)
 
 ## Interface
@@ -61,6 +62,19 @@ sig
   val <a href="#val-callval">callVal</a> : ScmVal.scm_val * (ScmVal.scm_val -&gt; unit) * ScmVal.scm_val vector -&gt; unit
   val <a href="#val-packvalues">packValues</a> : ScmVal.scm_val list -&gt; ScmVal.scm_val
   val <a href="#val-unpackvalues">unpackValues</a> : ScmVal.scm_val -&gt; ScmVal.scm_val list
+  type <a href="#type-mv_snapshot">mv_snapshot</a> = {
+    <a href="#fld-mv_snapshot.count">count</a> : int,
+    <a href="#fld-mv_snapshot.primary">primary</a> : ScmVal.scm_val,
+    <a href="#fld-mv_snapshot.extra">extra</a> : ScmVal.scm_val list
+  }
+  val <a href="#val-multiplevalueslimit">multipleValuesLimit</a> : int
+  val <a href="#val-mvcount">mvCount</a> : int ref
+  val <a href="#val-mvbuf">mvBuf</a> : ScmVal.scm_val array
+  val <a href="#val-setvaluesvec">setValuesVec</a> : ScmVal.scm_val vector -&gt; ScmVal.scm_val
+  val <a href="#val-setvalueslist">setValuesList</a> : ScmVal.scm_val list -&gt; ScmVal.scm_val
+  val <a href="#val-getvalueslist">getValuesList</a> : ScmVal.scm_val -&gt; ScmVal.scm_val list
+  val <a href="#val-savemv">saveMV</a> : ScmVal.scm_val -&gt; mv_snapshot
+  val <a href="#val-restoremv">restoreMV</a> : mv_snapshot -&gt; ScmVal.scm_val
   val <a href="#val-reifycont">reifyCont</a> : (ScmVal.scm_val -&gt; unit) -&gt; ScmVal.scm_val
   val <a href="#val-invokecont">invokeCont</a> : ScmVal.cont_val * ScmVal.scm_val -&gt; unit
   val <a href="#val-dowind">doWind</a> : ScmVal.winder list * (unit -&gt; unit) -&gt; unit
@@ -257,6 +271,90 @@ val unpackValues : ScmVal.scm_val -> ScmVal.scm_val list
 ```
 
 `unpackValues v` unpacks `MultiVal` into its elements or `[v]`.
+
+## Multiple-value side-buffer
+
+### <a name="type-mv_snapshot"></a>`mv_snapshot`
+
+```sml
+type mv_snapshot = {
+  count : int,
+  primary : ScmVal.scm_val,
+  extra : ScmVal.scm_val list
+}
+```
+
+Saved snapshot of an active multiple-value return across winders/continuations.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-mv_snapshot.count"></a>`count` | `int` |  |
+| <a name="fld-mv_snapshot.primary"></a>`primary` | `ScmVal.scm_val` |  |
+| <a name="fld-mv_snapshot.extra"></a>`extra` | `ScmVal.scm_val list` |  |
+
+### <a name="val-multiplevalueslimit"></a>`multipleValuesLimit`
+
+```sml
+val multipleValuesLimit : int
+```
+
+Maximum number of values stored in [`mvBuf`](#val-mvbuf) before falling back to `MultiVal`.
+
+### <a name="val-mvcount"></a>`mvCount`
+
+```sml
+val mvCount : int ref
+```
+
+Mutable multiple-value count cell (`1` for a single value, `0` or `>= 2` for multi-values).
+
+### <a name="val-mvbuf"></a>`mvBuf`
+
+```sml
+val mvBuf : ScmVal.scm_val array
+```
+
+Global side-buffer array holding extra return values at indices `1..mvCount - 1`.
+
+### <a name="val-setvaluesvec"></a>`setValuesVec`
+
+```sml
+val setValuesVec : ScmVal.scm_val vector -> ScmVal.scm_val
+```
+
+`setValuesVec vec` stores `vec` into the multiple-value side-buffer and returns primary.
+
+### <a name="val-setvalueslist"></a>`setValuesList`
+
+```sml
+val setValuesList : ScmVal.scm_val list -> ScmVal.scm_val
+```
+
+`setValuesList xs` stores `xs` into the multiple-value side-buffer and returns primary.
+
+### <a name="val-getvalueslist"></a>`getValuesList`
+
+```sml
+val getValuesList : ScmVal.scm_val -> ScmVal.scm_val list
+```
+
+`getValuesList primary` reads active multiple values from `(mvCount, mvBuf)` or `MultiVal` and resets [`mvCount`](#val-mvcount).
+
+### <a name="val-savemv"></a>`saveMV`
+
+```sml
+val saveMV : ScmVal.scm_val -> mv_snapshot
+```
+
+`saveMV primary` snapshots `(mvCount, mvBuf, primary)` and resets [`mvCount`](#val-mvcount) to `1`.
+
+### <a name="val-restoremv"></a>`restoreMV`
+
+```sml
+val restoreMV : mv_snapshot -> ScmVal.scm_val
+```
+
+`restoreMV snap` restores `(mvCount, mvBuf)` from `snap` and returns its primary value.
 
 ## Control primitives (\`call/cc\`, \`dynamic-wind\`, exceptions, promises, parameters)
 

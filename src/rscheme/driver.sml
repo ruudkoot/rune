@@ -209,29 +209,39 @@ struct
       runDumpExpanded (opts, progName)
     else
       let
-        val built = U.expandInputs (opts, progName)
-        val coreProg = #coreProg built
         val isExprOnly = not (null (#evalExprs opts)) andalso null (#files opts)
       in
-        if #expandOnly opts then 0
-        else if #dumpCore opts then (print (CT.show coreProg ^ "\n"); 0)
-        else if #checkOnly opts then 0
+        if #expandOnly opts orelse #dumpCore opts orelse #checkOnly opts then
+          let
+            val built = U.expandInputs (opts, progName)
+            val coreProg = #coreProg built
+          in
+            if #expandOnly opts then 0
+            else if #dumpCore opts then (print (CT.show coreProg ^ "\n"); 0)
+            else 0
+          end
         else
           case #output opts of
             SOME out =>
-              (U.compileToBytecode {
+              (U.compileInputToBytecode {
                  opts = opts,
                  progName = progName,
-                 prog = coreProg,
                  isExprEntry = isExprOnly,
                  out = out
                };
                0)
-          | NONE => interpretCore (opts, progName, coreProg, isExprOnly)
+          | NONE =>
+              let
+                val built = U.expandInputs (opts, progName)
+                val coreProg = #coreProg built
+              in
+                interpretCore (opts, progName, coreProg, isExprOnly)
+              end
       end
 
   fun hasBatchOnlyFlag (opts : O.options) : bool =
     Option.isSome (#output opts)
+    orelse Option.isSome (#emitStdlib opts)
     orelse #checkOnly opts
     orelse #parseOnly opts
     orelse #expandOnly opts
@@ -244,13 +254,16 @@ struct
     orelse not (null (#readCore opts))
 
   fun run (opts : O.options, progName : string) : int =
-    if not (null (#readCore opts)) then runReadCore (opts, progName)
-    else if #repl opts andalso not (hasBatchOnlyFlag opts) then ReplLoop.run (opts, progName)
-    else if null (#files opts) andalso null (#evalExprs opts) then
-      if hasBatchOnlyFlag opts then
-        raise O.Usage "nothing to do: specify FILE.scm, -e EXPR, or --read-core FILE"
-      else
-        ReplLoop.run (opts, progName)
-    else
-      runScheme (opts, progName)
+    case #emitStdlib opts of
+      SOME dir => (U.emitStdlib (opts, progName, dir); 0)
+    | NONE =>
+        if not (null (#readCore opts)) then runReadCore (opts, progName)
+        else if #repl opts andalso not (hasBatchOnlyFlag opts) then ReplLoop.run (opts, progName)
+        else if null (#files opts) andalso null (#evalExprs opts) then
+          if hasBatchOnlyFlag opts then
+            raise O.Usage "nothing to do: specify FILE.scm, -e EXPR, or --read-core FILE"
+          else
+            ReplLoop.run (opts, progName)
+        else
+          runScheme (opts, progName)
 end

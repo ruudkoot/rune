@@ -8,7 +8,7 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`SCM_ASSIGN_CONV`](sig/SCM_ASSIGN_CONV.md) | 3 | 3 | 100% | 3 | 3 |
 | [`SCM_BYTEVEC`](sig/SCM_BYTEVEC.md) | 43 | 43 | 100% | 41 | 41 |
-| [`SCM_CONTROL`](sig/SCM_CONTROL.md) | 34 | 34 | 100% | 26 | 26 |
+| [`SCM_CONTROL`](sig/SCM_CONTROL.md) | 43 | 43 | 100% | 31 | 31 |
 | [`SCM_CORE`](sig/SCM_CORE.md) | 27 | 27 | 100% | 18 | 18 |
 | [`SCM_CORE_LINT`](sig/SCM_CORE_LINT.md) | 6 | 6 | 100% | 4 | 4 |
 | [`SCM_CORE_TEXT`](sig/SCM_CORE_TEXT.md) | 7 | 7 | 100% | 6 | 6 |
@@ -32,10 +32,10 @@ documented when a comment describes it, alone or together with the entry before 
 | [`SCM_RECORDS`](sig/SCM_RECORDS.md) | 61 | 61 | 100% | 32 | 32 |
 | [`SCM_SCOPES`](sig/SCM_SCOPES.md) | 29 | 29 | 100% | 25 | 25 |
 | [`SCM_SOURCE`](sig/SCM_SOURCE.md) | 10 | 10 | 100% | 6 | 6 |
-| [`SCM_SUPPORT`](sig/SCM_SUPPORT.md) | 62 | 62 | 100% | 54 | 54 |
+| [`SCM_SUPPORT`](sig/SCM_SUPPORT.md) | 67 | 67 | 100% | 59 | 59 |
 | [`SCM_SYNTAX_OBJ`](sig/SCM_SYNTAX_OBJ.md) | 30 | 30 | 100% | 28 | 28 |
 | [`SCM_VAL`](sig/SCM_VAL.md) | 52 | 52 | 100% | 29 | 29 |
-| **all** | 794 | 794 | 100% | 621 | 621 |
+| **all** | 808 | 808 | 100% | 631 | 631 |
 
 ## Members a signature describes
 
@@ -44,7 +44,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-29 structures have a page, with 794 members, of which 794 (100%) are described by a signature.
+29 structures have a page, with 808 members, of which 808 (100%) are described by a signature.
 
 ---
 

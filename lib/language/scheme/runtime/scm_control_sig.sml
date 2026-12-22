@@ -79,6 +79,39 @@ sig
   (* `unpackValues v` unpacks `MultiVal` into its elements or `[v]`. *)
   val unpackValues : ScmVal.scm_val -> ScmVal.scm_val list
 
+  (* ---- Multiple-value side-buffer ---- *)
+
+  (* Saved snapshot of an active multiple-value return across winders/continuations. *)
+  type mv_snapshot = {
+    count : int,
+    primary : ScmVal.scm_val,
+    extra : ScmVal.scm_val list
+  }
+
+  (* Maximum number of values stored in `mvBuf` before falling back to `MultiVal`. *)
+  val multipleValuesLimit : int
+
+  (* Mutable multiple-value count cell (`1` for a single value, `0` or `>= 2` for multi-values). *)
+  val mvCount : int ref
+
+  (* Global side-buffer array holding extra return values at indices `1..mvCount - 1`. *)
+  val mvBuf : ScmVal.scm_val array
+
+  (* `setValuesVec vec` stores `vec` into the multiple-value side-buffer and returns primary. *)
+  val setValuesVec : ScmVal.scm_val vector -> ScmVal.scm_val
+
+  (* `setValuesList xs` stores `xs` into the multiple-value side-buffer and returns primary. *)
+  val setValuesList : ScmVal.scm_val list -> ScmVal.scm_val
+
+  (* `getValuesList primary` reads active multiple values from `(mvCount, mvBuf)` or `MultiVal` and resets `mvCount`. *)
+  val getValuesList : ScmVal.scm_val -> ScmVal.scm_val list
+
+  (* `saveMV primary` snapshots `(mvCount, mvBuf, primary)` and resets `mvCount` to `1`. *)
+  val saveMV : ScmVal.scm_val -> mv_snapshot
+
+  (* `restoreMV snap` restores `(mvCount, mvBuf)` from `snap` and returns its primary value. *)
+  val restoreMV : mv_snapshot -> ScmVal.scm_val
+
   (* ---- Control primitives (`call/cc`, `dynamic-wind`, exceptions, promises, parameters) ---- *)
 
   (* `reifyCont k` captures the current dynamic extent `(winders, handlers, params)` into `Cont`. *)

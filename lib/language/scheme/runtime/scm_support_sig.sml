@@ -64,6 +64,23 @@ sig
   (* `rt_raise_err msg` sets a generic runtime error condition from `msg`. *)
   val rt_raise_err : string -> unit
 
+  (* ---- Multiple-value side-buffer ---- *)
+
+  (* `rt_mv_count_ref ()` returns the mutable `mvCount` reference cell. *)
+  val rt_mv_count_ref : unit -> int ref
+
+  (* `rt_mv_buf ()` returns the global `mvBuf` array. *)
+  val rt_mv_buf : unit -> ScmVal.scm_val array
+
+  (* `rt_values_vec vec` stores `vec` into `(mvCount, mvBuf)` and returns primary. *)
+  val rt_values_vec : ScmVal.scm_val vector -> ScmVal.scm_val
+
+  (* `rt_mv_save primary` snapshots active return values into an opaque carrier. *)
+  val rt_mv_save : ScmVal.scm_val -> ScmVal.scm_val
+
+  (* `rt_mv_restore carrier` restores return values from `carrier` and returns primary. *)
+  val rt_mv_restore : ScmVal.scm_val -> ScmVal.scm_val
+
   (* ---- Value & literal construction helpers ---- *)
 
   (* `rt_intern_sym s` interns symbol name `s` and returns its canonical `Sym`. *)

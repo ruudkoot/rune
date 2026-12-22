@@ -30,6 +30,31 @@ struct
     exportedGlobals : ScmToMid.exported_global list
   }
 
+  type stdlib_unit = {
+    iface : t,
+    usages : (string * string) list,
+    core : C.program
+  }
+
+  type stdlib_meta = {
+    iface : t,
+    usages : (string * string) list,
+    coreHash : string
+  }
+
+  type stdlib_header = {
+    iface : t,
+    usages : (string * string) list,
+    coreHash : string,
+    coreBytes : string
+  }
+
+  type code_meta = {
+    procs : ScmToMid.exported_proc list,
+    globals : ScmToMid.exported_global list,
+    evalReachable : bool
+  }
+
   (* ---- Span stripping for path-independent ScmCore & ScmIface ---- *)
 
   fun stripCoreSpansExp (e : C.core_exp) : C.core_exp =
@@ -576,7 +601,14 @@ struct
          | Overflow => raise Bad "corrupt integer in interface list"
 
   fun fingerprint (iface : t) : string =
-    P.hash (encode iface)
+    P.hash (encode {
+      lib = #lib iface,
+      evalReachable = #evalReachable iface,
+      depFingerprints = #depFingerprints iface,
+      origins = #origins iface,
+      exportedProcs = [],
+      exportedGlobals = []
+    })
 
   (* ---- Standalone codecs for link symbols & exported procs/globals ---- *)
 
@@ -621,6 +653,110 @@ struct
     handle P.Bad msg => raise Bad msg
          | Subscript => raise Bad "truncated exported_global list"
          | Overflow => raise Bad "corrupt integer in exported_global list"
+
+  fun encodeCodeMeta ({procs, globals, evalReachable} : code_meta) : string =
+    let val w = P.writer () in
+      P.string (w, "SCM1");
+      P.list wExportedProc (w, procs);
+      P.list wExportedGlobal (w, globals);
+      P.bool (w, evalReachable);
+      P.contents w
+    end
+
+  fun decodeCodeMeta (bytes : string) : code_meta =
+    let
+      val r = P.reader bytes
+      val tag = P.rstring r
+      val () = if tag = "SCM1" then () else raise Bad ("bad code_meta header: " ^ tag)
+      val procs = P.rlist rExportedProc r
+      val globals = P.rlist rExportedGlobal r
+      val evalReachable = P.rbool r
+      val () = if P.atEnd r then () else raise Bad "trailing bytes in code_meta"
+    in
+      {procs = procs, globals = globals, evalReachable = evalReachable}
+    end
+    handle P.Bad msg => raise Bad msg
+         | Subscript => raise Bad "truncated code_meta"
+         | Overflow => raise Bad "corrupt integer in code_meta"
+
+  fun encodeStdlibUnitBytes ({iface, usages, coreBytes} : {iface : t, usages : (string * string) list, coreBytes : string}) : string =
+    let
+      val w = P.writer ()
+      val coreHash = P.hash coreBytes
+    in
+      P.string (w, "SCB2");
+      wIface (w, iface);
+      P.list (fn (w, (k, v)) => (P.string (w, k); P.string (w, v))) (w, usages);
+      P.string (w, coreHash);
+      P.string (w, coreBytes);
+      P.contents w
+    end
+
+  fun encodeStdlibUnit ({iface, usages, core} : stdlib_unit) : string =
+    encodeStdlibUnitBytes {iface = iface, usages = usages, coreBytes = encodeCore core}
+
+  fun decodeStdlibMeta (bytes : string) : stdlib_meta =
+    let
+      val r = P.reader bytes
+      val tag = P.rstring r
+    in
+      if tag = "SCB2" then
+        let
+          val iface = rIface r
+          val usages = P.rlist (fn r => let val k = P.rstring r in (k, P.rstring r) end) r
+          val coreHash = P.rstring r
+        in
+          {iface = iface, usages = usages, coreHash = coreHash}
+        end
+      else if tag = "SCB1" then
+        let
+          val iface = rIface r
+          val usages = P.rlist (fn r => let val k = P.rstring r in (k, P.rstring r) end) r
+          val coreBytes = P.rstring r
+          val () = if P.atEnd r then () else raise Bad "trailing bytes in stdlib unit"
+        in
+          {iface = iface, usages = usages, coreHash = P.hash coreBytes}
+        end
+      else raise Bad ("bad stdlib unit header: " ^ tag)
+    end
+    handle P.Bad msg => raise Bad msg
+         | Subscript => raise Bad "truncated stdlib unit"
+         | Overflow => raise Bad "corrupt integer in stdlib unit"
+
+  fun decodeStdlibHeader (bytes : string) : stdlib_header =
+    let
+      val r = P.reader bytes
+      val tag = P.rstring r
+    in
+      if tag = "SCB2" then
+        let
+          val iface = rIface r
+          val usages = P.rlist (fn r => let val k = P.rstring r in (k, P.rstring r) end) r
+          val coreHash = P.rstring r
+          val coreBytes = P.rstring r
+          val () = if P.atEnd r then () else raise Bad "trailing bytes in stdlib unit"
+        in
+          {iface = iface, usages = usages, coreHash = coreHash, coreBytes = coreBytes}
+        end
+      else if tag = "SCB1" then
+        let
+          val iface = rIface r
+          val usages = P.rlist (fn r => let val k = P.rstring r in (k, P.rstring r) end) r
+          val coreBytes = P.rstring r
+          val () = if P.atEnd r then () else raise Bad "trailing bytes in stdlib unit"
+        in
+          {iface = iface, usages = usages, coreHash = P.hash coreBytes, coreBytes = coreBytes}
+        end
+      else raise Bad ("bad stdlib unit header: " ^ tag)
+    end
+    handle P.Bad msg => raise Bad msg
+         | Subscript => raise Bad "truncated stdlib unit"
+         | Overflow => raise Bad "corrupt integer in stdlib unit"
+
+  fun decodeStdlibUnit (bytes : string) : stdlib_unit =
+    let val {iface, usages, coreHash = _, coreBytes} = decodeStdlibHeader bytes in
+      {iface = iface, usages = usages, core = decodeCore coreBytes}
+    end
 
   (* ---- Diagnostic formatting ---- *)
 

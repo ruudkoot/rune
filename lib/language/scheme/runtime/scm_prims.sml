@@ -275,7 +275,7 @@ struct
          | N.NumErr (t, m) => fromNumRes ("mod", N.NumErr (t, m), args))
     | ("div-and-mod", [a, b]) =>
         (case N.divAndMod (a, b) of
-           N.NumOk (q, r) => V.MultiVal (Vector.fromList [q, r])
+           N.NumOk (q, r) => C.setValuesVec (Vector.fromList [q, r])
          | N.NumErr (t, m) => fromNumRes ("div-and-mod", N.NumErr (t, m), args))
     | ("div0", [a, b]) =>
         (case N.div0AndMod0 (a, b) of
@@ -287,11 +287,11 @@ struct
          | N.NumErr (t, m) => fromNumRes ("mod0", N.NumErr (t, m), args))
     | ("div0-and-mod0", [a, b]) =>
         (case N.div0AndMod0 (a, b) of
-           N.NumOk (q, r) => V.MultiVal (Vector.fromList [q, r])
+           N.NumOk (q, r) => C.setValuesVec (Vector.fromList [q, r])
          | N.NumErr (t, m) => fromNumRes ("div0-and-mod0", N.NumErr (t, m), args))
     | ("floor/", [a, b]) =>
         (case N.floorDiv (a, b) of
-           N.NumOk (q, r) => V.MultiVal (Vector.fromList [q, r])
+           N.NumOk (q, r) => C.setValuesVec (Vector.fromList [q, r])
          | N.NumErr (t, m) => fromNumRes ("floor/", N.NumErr (t, m), args))
     | ("floor-quotient", [a, b]) =>
         (case N.floorDiv (a, b) of
@@ -303,7 +303,7 @@ struct
          | N.NumErr (t, m) => fromNumRes ("floor-remainder", N.NumErr (t, m), args))
     | ("truncate/", [a, b]) =>
         (case N.truncateDiv (a, b) of
-           N.NumOk (q, r) => V.MultiVal (Vector.fromList [q, r])
+           N.NumOk (q, r) => C.setValuesVec (Vector.fromList [q, r])
          | N.NumErr (t, m) => fromNumRes ("truncate/", N.NumErr (t, m), args))
     | ("truncate-quotient", [a, b]) =>
         (case N.truncateDiv (a, b) of
@@ -315,7 +315,7 @@ struct
          | N.NumErr (t, m) => fromNumRes ("truncate-remainder", N.NumErr (t, m), args))
     | ("exact-integer-sqrt", [v]) =>
         (case N.exactIntegerSqrt v of
-           N.NumOk (s, r) => V.MultiVal (Vector.fromList [s, r])
+           N.NumOk (s, r) => C.setValuesVec (Vector.fromList [s, r])
          | N.NumErr (t, m) => fromNumRes ("exact-integer-sqrt", N.NumErr (t, m), args))
     | ("numerator", [v]) => fromNumRes ("numerator", N.numerator v, args)
     | ("denominator", [v]) => fromNumRes ("denominator", N.denominator v, args)
@@ -654,7 +654,7 @@ struct
         (case H.hashtableKeys ht of H.HtOk v => v | H.HtErr m => failAssert ("hashtable-keys", m, args))
     | ("hashtable-entries", [ht]) =>
         (case H.hashtableEntries ht of
-           H.HtOk (ks, vs) => V.MultiVal (Vector.fromList [ks, vs])
+           H.HtOk (ks, vs) => C.setValuesVec (Vector.fromList [ks, vs])
          | H.HtErr m => failAssert ("hashtable-entries", m, args))
 
     (* Ports & I/O *)
@@ -857,8 +857,9 @@ struct
         end
     | ("$apply", fnVal :: argHead :: argRest) => callPrimCps ("apply", fnVal :: argHead :: argRest, k)
     | ("call-with-values", [V.Proc producer, V.Proc consumer]) =>
-        C.callProc0 (producer, fn res =>
-          C.callProcN (consumer, k, Vector.fromList (C.unpackValues res)))
+        (C.mvCount := 1;
+         C.callProc0 (producer, fn res =>
+           C.callProcN (consumer, k, Vector.fromList (C.getValuesList res))))
     | ("dynamic-wind", [V.Proc b, V.Proc t, V.Proc a]) => C.dynamicWind (b, t, a, k)
     | ("with-exception-handler", [V.Proc h, V.Proc t]) => C.withExnHandler (h, t, k)
     | ("raise", [obj]) => C.raiseNonContinuable (obj, k)
@@ -874,10 +875,11 @@ struct
     | _ =>
         let
           val () = C.clearError ()
+          val () = C.mvCount := 1
           val v = callPrimDirect (name, args)
         in
           case C.takeError () of
-            SOME exn => C.raiseNonContinuable (exn, k)
+            SOME exn => (C.mvCount := 1; C.raiseNonContinuable (exn, k))
           | NONE => k v
         end
 end

@@ -79,6 +79,17 @@ sig
      `Lam` metadata and `eval` reachability. *)
   val optimize : options * ScmCore.program -> opt_result
 
+  (* `shakeDeadGlobals prog` prunes unreachable pure top-level `SetGlobal`
+     definitions across a merged whole `ScmCore.program` when `eval` is not
+     reachable, rebuilding `globals` to keep only referenced slots. *)
+  val shakeDeadGlobals : ScmCore.program -> ScmCore.program
+
+  (* `optimizeWhole (opts, prog)` runs whole-program optimization on a merged
+     `ScmCore.program`: pre-shakes unreachable top-level definitions when
+     `eval` is not reachable, runs `optimize` with an expanded cross-module
+     inlining budget, and post-shakes globals eliminated by inlining. *)
+  val optimizeWhole : options * ScmCore.program -> opt_result
+
   (* `optimizeExp (opts, exp)` optimizes a standalone closed expression `exp`. *)
   val optimizeExp : options * ScmCore.core_exp -> opt_result
 
