@@ -1010,7 +1010,8 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
    and given back to the system where it did not */
 static void interrupt_again(VM *vm) {
     vm->interrupt = vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0;   /* a limit pending at the save (vm_limit_passed) */
-    sys_interrupt_limit(vm->interrupt_exn ? &vm->stack_room : NULL);   /* the calls' poll (vm.h, M6) */
+    /* the calls' poll (vm.h, M6), and native code's allocations' (D30 B) */
+    sys_interrupt_limit(vm->interrupt_exn ? &vm->stack_room : NULL, vm->interrupt_exn ? &vm->alloc_limit : NULL);
     sys_interrupt_catch(vm->interrupt_exn ? &vm->interrupt : NULL);
 }
 

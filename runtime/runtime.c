@@ -839,6 +839,7 @@ int vm_raise_loop(VM *vm) {
 int vm_interrupt(VM *vm) {
     /* the debugger's bit stays, and a pending limit's (vm_limit_passed) */
     vm->interrupt = (vm->dbg && vm->dbg->on ? 2 : 0) | (vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0);
+    vm_alloc_limit(vm);   /* the allocations' limit, which the interrupt made 0 (D30 B) */
     if (!vm->interrupt_exn) vm_fatal(vm, "an interrupt with no exception to raise");
     return vm_raise(vm, mk_ptr(vm->interrupt_exn));
 }

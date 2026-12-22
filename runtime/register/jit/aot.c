@@ -156,6 +156,18 @@ static uint64_t nat_h_applyp(VM *vm, int64_t cbo, int64_t nt) {
     return nat_h_apply(vm, cbo, nt);
 }
 
+/* an allocation's slow path, its limit a poll (D30 B): the interrupt that
+   made the limit 0 taken first, as nat_h_poll takes it, then the object
+   made: its address, or twice where the poll goes and one, which no
+   object's address is */
+static uint64_t nat_h_allocp(VM *vm, int kind, int contag, uint32_t n) {
+    if (vm->interrupt) {
+        const void *go = nat_h_poll(vm, 0);
+        if (go != JIT_BACK) return 2 * (uint64_t)(uintptr_t)go + 1;
+    }
+    return (uint64_t)(uintptr_t)jit_h_alloc(vm, kind, contag, n);
+}
+
 static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint64_t rd64(const uint8_t *p) { return (uint64_t)rd32(p) | (uint64_t)rd32(p + 4) << 32; }
 static void wr64(uint8_t *p, uint64_t v) { for (int i = 0; i < 8; i++) p[i] = (uint8_t)(v >> (8 * i)); }
@@ -172,7 +184,7 @@ static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
     if (strcmp(name, "applyp") == 0) { uint64_t (*f)(VM *, int64_t, int64_t) = nat_h_applyp; FN(f); }
     if (strcmp(name, "mkreal") == 0) { Value (*f)(VM *, uint64_t) = nat_h_mkreal; FN(f); }
     if (strcmp(name, "poll") == 0) { const void *(*f)(VM *, int64_t) = nat_h_poll; FN(f); }
-    if (strcmp(name, "alloc") == 0) { Obj *(*f)(VM *, int, int, uint32_t) = jit_h_alloc; FN(f); }
+    if (strcmp(name, "allocp") == 0) { uint64_t (*f)(VM *, int, int, uint32_t) = nat_h_allocp; FN(f); }
     /* a function of the C library on reals, called with its arguments in
        xmm0 and xmm1 and nothing of the VM (the VM in rdi, which it does not
        read): all the primitive does (prims.c, p_real_sin and the others) */

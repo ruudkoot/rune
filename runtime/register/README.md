@@ -180,7 +180,11 @@ pointer `unit` and keeps claimed no more than `CLEAN_AHEAD` of them
 clean part is the calls' poll too: the user's interrupt and the
 debugger's make `VM.stack_room` 0 (`sys_interrupt_limit`,
 `vm_poll_soon`), so that the next room check goes to its slow path,
-which claims and then looks at `VM.interrupt`.
+which claims and then looks at `VM.interrupt`. The user's makes
+`VM.alloc_limit` 0 too, for the code made ahead of time (*Native code made
+ahead of time*, Polls); in the JIT's an allocation then goes to C, which
+makes the limit again once the interrupt is taken or the mask holds it
+(`jit_h_alloc`).
 
 Calls: `CALL f x` and `CALLK f n a...` push a frame whose header begins
 at the caller's stack pointer, make the callee's registers above it (the
@@ -439,7 +443,7 @@ contract (docs/native.md) for the register bytecode, at run time, in C.
   and the header -- `VM.alloc_limit` the end of `alloc`'s room, which C
   makes again wherever it changes (`vm_alloc_limit`; `--gc-verify` checks
   it), and 0 under `--gc-stress`, so that every allocation goes to C, which
-  stresses as the loop does. The bytes are counted from the pointer's
+  stresses as the loop does, and while the user's interrupt waits. The bytes are counted from the pointer's
   progress: `SYNC` writes `alloc.used` back and adds what the pointer moved
   since to `bytes_allocated`, and `RELOAD` takes the pointer again, as do
   the stubs that leave for the interpreter and the enter stub; the slow
@@ -1080,16 +1084,23 @@ fork) is refused, `EBUSY` (`runtime/image.c`).
   the callee's frame down onto the caller's once it has allocated, the
   return word kept, so that a loop through it runs in constant stack
   (`tests/aot/tail.sml`).
-* **Polls** (D30 A): at a jump back -- a branch's to an earlier block
-  too -- and a self tail call a test of `VM.interrupt`; at a call's entry
-  the room check, whose limit an interrupt sets to 0, or the check before
-  the call where the VM's protocol makes the callee's frame. Its slow path
-  claims the room and polls (`nat_h_growp`; `nat_h_applyp` before the
-  general path of a call), and the code goes on past the check: the room's
-  limit stays 0 while an interrupt waits that the poll leaves. A poll that
-  finds the flag set calls `nat_h_poll`, which raises the interrupt as
-  `vm_interrupt` does (a limit the program catches first, at a call), into
-  the handler's native code or the interpreter (`tests/aot/interrupt.sml`).
+* **Polls** (D30 B): a call's is its room check, whose limit an interrupt
+  sets to 0 -- at a native function's entry, or before the call where the
+  VM's protocol makes the callee's frame -- and an allocation's is its
+  compare with `VM.alloc_limit`, which an interrupt sets to 0 as well. The
+  slow path claims the room or makes the object once it has polled
+  (`nat_h_growp`, `nat_h_allocp`; `nat_h_applyp` before the general path
+  of a call), and the code goes on past the check it came from: the
+  room's limit stays 0 while an interrupt waits that the poll leaves. A
+  jump back -- a branch's to an earlier block too -- and a self tail call
+  test `VM.interrupt` only where the loop could go round without either:
+  where the block that jumps does neither and some way from the block it
+  jumps to reaches it through blocks that do neither, a block that does
+  one counted as left for a handler before it does (`pollsAt`,
+  `lib/native/backend/select.sml`). A poll that finds the flag set calls
+  `nat_h_poll`, which raises the interrupt as `vm_interrupt` does (a limit
+  the program catches first, at a call), into the handler's native code or
+  the interpreter (`tests/aot/interrupt.sml`).
 * **Raises** are tier 2's in line where the handler has native code,
   `jit_h_raise` where it has not; a handler is pushed in line, with its
   block's address, or by `jit_h_push_handler` where the array is full,

@@ -854,11 +854,23 @@ static inline uintptr_t vm_room(const VM *vm, size_t clean) {
     return clean > ROOM_SLACK ? (uintptr_t)(vm->stack + (clean - ROOM_SLACK)) : 1;
 }
 void vm_claim_stack(VM *vm, size_t need);
+/* whether a poll raises the interrupt: one waits, and the mask lets it */
+static inline int vm_interrupted(const VM *vm) { return (vm->interrupt & 1) && !vm->interrupt_mask; }
 /* VM.alloc_limit made again where alloc's room or --gc-stress has changed
    (native-frames.md, M8): every change of alloc.from or alloc.size ends
-   with this */
+   with this. 0 too while the user's interrupt waits and the mask lets it
+   (vm_interrupted), since native code's loops that allocate take the
+   allocation's limit for their poll (ir-and-optimization D30 B): the
+   system's handler makes it 0 as it sets the flag, and the flag is read
+   again once the limit is written. (The debugger's bit and a limit's do
+   not: a jump back takes neither in native code, and so no allocation
+   does.) */
 static inline void vm_alloc_limit(VM *vm) {
-    vm->alloc_limit = vm->gc_stress || !vm->alloc.from ? 0 : (uintptr_t)(vm->alloc.from + vm->alloc.size);
+    vm->alloc_limit = vm->gc_stress || !vm->alloc.from || vm_interrupted(vm) ? 0 : (uintptr_t)(vm->alloc.from + vm->alloc.size);
+#if defined(__GNUC__)
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+#endif
+    if (vm_interrupted(vm)) vm->alloc_limit = 0;
 }
 void vm_clean_stack(VM *vm);
 /* an interrupt waits that the program is to take (VM.interrupt, not held
@@ -996,8 +1008,6 @@ int vm_raise_builtin(VM *vm, int k);        /* k's packet raised: allocates noth
 void vm_builtin_packets(VM *vm);            /* the built-in exceptions' packets made, where they are not (VM.builtin_packets) */
 int vm_raise_loop(VM *vm);
 int vm_interrupt(VM *vm);                   /* the interrupt waiting raised, the VM exact (VM.interrupt) */
-/* whether a poll raises the interrupt: one waits, and the mask lets it */
-static inline int vm_interrupted(const VM *vm) { return (vm->interrupt & 1) && !vm->interrupt_mask; }
 /* The limits a program catches (VM.limit_exn): bit 4 of VM.interrupt says
    that one is pending and not masked, so that the polls go to their slow
    paths; VM.limit_pending says which. Only a call's poll raises one

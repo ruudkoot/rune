@@ -108,7 +108,7 @@ struct
     let val gone = pollGone (env, fsz)
     in #ins e (X.Alu (X.CMP, X.Q, imm 2, X.R rax)); #jcc e (X.NotEqual, gone) end
   (* the same of twice what it said, with the word's lowest bit besides,
-     which nat_h_applyp gives in place of its answer *)
+     which nat_h_allocp and nat_h_applyp give in place of their answer *)
   fun pollGoneTwice (env as Env e, fsz) =
     #shared e ("poll twice " ^ Int.toString fsz, fn () =>
       let val gone = pollGone (env, fsz)
@@ -145,6 +145,15 @@ struct
                                    | (_, a) => a) acc instrs) [] blocks
       val paramsOf = List.foldl (fn (({label, params, ...} : L.block), m) => IntMap.insert (m, label, params))
                                 IntMap.empty blocks
+      (* D30 B: the blocks that poll where they run to their end -- they
+         allocate in line, whose limit an interrupt makes 0, or call, whose
+         room it makes 0 (at the callee's entry, or before the call where the
+         VM's protocol makes its frame) -- found as the blocks are selected,
+         read by the jumps back once they all are *)
+      val nbk = Int.max (List.length blocks, 1)
+      val pollsIn = Array.array (nbk, false)
+      val selBlock = ref 0
+      fun polled () = Array.update (pollsIn, !selBlock, true)
       (* A real's class: F (its bits in an xmm) where it is made by an
          operation on reals, or used by them often enough to be worth
          decoding once; else G, the value as it came (a box or an
@@ -320,16 +329,24 @@ struct
           val n = List.length fields
           val fvs = fvs fields
           val d = newG ()
+          val () = polled ()
         in
-          emitI (memOk (plain ("alloc", fvs, [d], true, fn Env e =>
+          emitI (memOk (plain ("alloc", fvs, [d], true, fn env as Env e =>
             let
               val ins = #ins e val dr = #d e d
               val back = #lab e ()
               val sl = #slow e (fn () =>
                          (NS.allocUndo (#seq e (), kind, n);
+                          (* the allocation's limit is a poll (D30 B):
+                             nat_h_allocp takes an interrupt that made it 0
+                             before it makes the object, as a jump back
+                             takes it, and then says where to go on, an odd
+                             word, in the object's place *)
                           #safe e {pre = fn _ => (ins (X.Mov (X.L, imm kind, X.R rsi)); ins (X.Mov (X.L, imm contag, X.R rdx));
                                                   ins (X.Mov (X.L, imm n, X.R rcx))),
-                                   pushed = 0, helper = "alloc", sync = true, also = fvs, post = fn _ => ()};
+                                   pushed = 0, helper = "allocp", sync = true, also = fvs,
+                                   post = fn fsz => let val gone = pollGoneTwice (env, fsz)
+                                                    in ins (X.Test (X.B, imm 1, X.R rax)); #jcc e (X.NotEqual, gone) end};
                           movRR (ins, rax, dr);
                           (* the header written as the fast path writes it *)
                           #jmp e back))
@@ -1244,6 +1261,7 @@ struct
           val d = newG ()
           val extras = List.tabulate (#resultRegs info g, fn _ => newG ())
           val n = List.length args
+          val () = polled ()
           val () = if n <= maxRegArgs
                    then ListPair.app (fn (FV v, r) => if clsOf v = G then hintReg (v, r) else () | _ => ()) (args, argRegs)
                    else ()
@@ -1302,6 +1320,7 @@ struct
           val args = List.map fieldOf vs
           val n = List.length vs
           val d = newG () val t = newG ()
+          val () = polled ()
         in
           emitI (memOk (op' {name = if tail then "tail" else "call", uses = fv :: fvs args, defs = if tail then [] else [d],
                       temps = [t], early = false, clobAll = not tail, targets = [], exit = tail, emit = fn env as Env e =>
@@ -1511,9 +1530,33 @@ struct
                                also = [], post = fn fsz => afterPoll (env, fsz)};
                       #jmp e back))
         in #ins e (X.Alu (X.CMP, X.L, imm 0, vmf NL.VM_INTERRUPT)); #jcc e (X.NotEqual, sl); #bind e back end
+      (* each block's successors, the handlers' blocks among them *)
+      val succsA = Array.array (nbk, [] : int list)
+      val _ = List.foldl (fn ({transfer, ...} : L.block, k) =>
+                            (Array.update (succsA, k, List.map bix (L.succs transfer) @ handlerBlocks); k + 1)) 0 blocks
+      (* whether a jump from block i to the targets polls: one back to block
+         j that a run may take again and again without a poll (D30 B) -- one
+         from a block that does not poll itself, which some way from j
+         reaches through blocks that do not. A block that polls may raise
+         before it does, and so be left for a handler; any may, and the
+         handlers' blocks are among every block's successors *)
+      fun pollsAt (i, targets) =
+        let
+          fun polls k = Array.sub (pollsIn, k)
+          fun covered j =
+            let
+              val seen = Array.array (nbk, false)
+              fun go [] = true
+                | go (k :: rest) =
+                    if k = i then false
+                    else if Array.sub (seen, k) then go rest
+                    else (Array.update (seen, k, true);
+                          go ((if polls k then handlerBlocks else Array.sub (succsA, k)) @ rest))
+            in go [j] end
+        in List.exists (fn j => j <= i andalso not (polls i orelse covered j)) targets end
       (* moves in parallel into dsts from srcs (a dst the spill dropped: ~1),
          then to the label; a jump back polls *)
-      fun moveItem (name, srcs, dsts, target, poll) =
+      fun moveItem (name, srcs, dsts, target, poll : unit -> bool) =
         emitI (withPairs (memOk (op' {name = name, uses = srcs, defs = dsts, temps = [], early = false, clobAll = false,
                     targets = [target], exit = true, emit = fn env as Env e =>
           let
@@ -1525,7 +1568,7 @@ struct
                                        | _ => NONE) all
             val fp = List.mapPartial (fn (F, d, s) => if d >= 0 then SOME (d, #r e s) else NONE | _ => NONE) all
           in
-            if poll then pollCode env else ();
+            if poll () then pollCode env else ();
             parMoves (gp, fn (s, d) => movRR (ins, s, d), rax);
             List.app (fn (d, m) => ins (X.Mov (X.Q, m, X.R d))) gm;
             parMoves (fp, fn (s, d) => movFF (ins, s, d), 15);
@@ -1540,14 +1583,14 @@ struct
         let
           val j = bix l
           val (dsts, srcs) = moves (case IntMap.find (paramsOf, l) of SOME ps => ps | NONE => [], vs)
-        in moveItem ("goto", srcs, dsts, j, j <= i) end
+        in moveItem ("goto", srcs, dsts, j, fn () => pollsAt (i, [j])) end
       (* the block whose transfer is selected: a branch back to it or
          before it polls first, as a jump back does (D30 A) *)
       val curBlock = ref 0
       fun branchOp (name, uses, targets, code) =
-        let val back = List.exists (fn j => j <= !curBlock) targets
+        let val i = !curBlock
         in op' {name = name, uses = uses, defs = [], temps = [], early = false, clobAll = false,
-                targets = targets, exit = true, emit = if back then (fn env => (pollCode env; code env)) else code}
+                targets = targets, exit = true, emit = fn env => (if pollsAt (i, targets) then pollCode env else (); code env)}
         end
       fun branch (name, uses, targets, code) = emitI (branchOp (name, uses, targets, code))
       (* one whose uses may be read where they were spilled (the arguments
@@ -1697,7 +1740,7 @@ struct
         | L.TailCallK (g, vs) =>
             if g = #id f then
               let val (dsts, srcs) = moves (#params f, vs)
-              in moveItem ("selftail", srcs, dsts, bodyLab, true) end
+              in moveItem ("selftail", srcs, dsts, bodyLab, fn () => pollsAt (i, [0])) end
             else tailK (g, vs)
         | L.TailCall (f0, a0) => closureCall (NONE, f0, [a0], true)
         | L.TailCallN (f0, vs) => closureCall (NONE, f0, vs, true)
@@ -1813,7 +1856,7 @@ struct
         | _ => NONE
       fun block (i, b as {instrs, transfer = t, ...} : L.block) =
         let
-          val () = (lastExtras := []; lastCall := NONE)
+          val () = (lastExtras := []; lastCall := NONE; selBlock := i)
           val fused =
             case (t, lastDef instrs) of
               (L.If (v, _, _), SOME (x, L.Prim (p, [a, b]))) =>

@@ -5163,14 +5163,15 @@ int sys_code_marker(const char *path) { (void)path; last = ENOSYS; return -1; }
    Ctrl-C and Ctrl-Break at the console, by a handler that Windows runs on a
    thread of its own; the flag is all it touches. NULL takes the handler
    away, and the console ends the process again. */
-static volatile uintptr_t *interrupt_limit;
-void sys_interrupt_limit(volatile uintptr_t *limit) { interrupt_limit = limit; }
+static volatile uintptr_t *interrupt_limit, *interrupt_alloc;
+void sys_interrupt_limit(volatile uintptr_t *limit, volatile uintptr_t *alloc) { interrupt_limit = limit; interrupt_alloc = alloc; }
 /* the user's interrupt: the flag, then the limit, each seen by the
    program's thread in that order (the handlers' threads are others) */
 static void interrupt_now(void) {
     *interrupt_flag = 1;
     MemoryBarrier();
     if (interrupt_limit) *interrupt_limit = 0;
+    if (interrupt_alloc) *interrupt_alloc = 0;
 }
 static BOOL WINAPI on_interrupt(DWORD event) {
     if ((event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT) && interrupt_flag) { interrupt_now(); return TRUE; }
