@@ -26,7 +26,9 @@ exports (
   signature NLP_PARSE,      structure NlpParse,
   signature NLP_CORPUS,     structure NlpCorpus,
   signature NLP_EVAL,       structure NlpEval,
-  signature NLP_TEXT,       structure NlpText
+  signature NLP_TEXT,       structure NlpText,
+  signature NLP_PIPELINE,   structure NlpPipeline,
+  signature NLP_REPL,       structure NlpRepl
 )
 annotate "demand" in
   nlp_error_sig.sml      nlp_error.sml
@@ -57,4 +59,6 @@ annotate "demand" in
   nlp_corpus_sig.sml     nlp_corpus.sml
   nlp_eval_sig.sml       nlp_eval.sml
   nlp_text_sig.sml       nlp_text.sml
+  nlp_pipeline_sig.sml   nlp_pipeline.sml
+  nlp_repl_sig.sml       nlp_repl.sml
 end

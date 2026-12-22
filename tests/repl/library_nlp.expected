@@ -1,0 +1,108 @@
+- = = - marked: :reload! comes back here
+- loaded lib/collections, lib/unicode, lib/encoding, lib/binary, lib/checksum, lib/random, lib/regex, lib/pretty, lib/source, lib/io, lib/json, lib/digest, lib/compress, lib/nlp
+- already loaded nlp
+- already loaded pretty
+- val seg = Doc: 6 tokens · 1 sentences · 0 entities
+          Text: "Dr. Smith visited Paris."
+          ├─ 1   "Dr" [0..2)
+          ├─ 2   "." [2..3)
+          ├─ 3   "Smith" [4..9)
+          ├─ 4   "visited" [10..17)
+          ├─ 5   "Paris" [18..23)
+          └─ 6   "." [23..24) : NlpDoc.t
+- val it = Doc: 6 tokens · 1 sentences · 0 entities
+         Text: "Dr. Smith visited Paris."
+         ├─ 1   "Dr" [0..2)
+         ├─ 2   "." [2..3)
+         ├─ 3   "Smith" [4..9)
+         ├─ 4   "visited" [10..17)
+         ├─ 5   "Paris" [18..23)
+         └─ 6   "." [23..24) : NlpDoc.t
+- val pipe = ? : NlpPipeline.t
+- val doc = Doc: lang=en · 8 tokens · 1 sentences · 1 entities
+          Text: "The quick brown fox jumped in 2026."
+          ├─ 1   "The" [0..3) lemma=the
+          ├─ 2   "quick" [4..9) lemma=quick
+          ├─ 3   "brown" [10..15) lemma=brown
+          ├─ 4   "fox" [16..19) lemma=fox
+          ├─ 5   "jumped" [20..26) lemma=jumped
+          ├─ 6   "in" [27..29) lemma=in
+          ├─ 7   "2026" [30..34) lemma=2026
+          └─ 8   "." [34..35) lemma=.
+          Entities: YEAR[6..7) [30..34) : NlpDoc.t
+- val it = Doc: lang=en · 8 tokens · 1 sentences · 1 entities
+         Text: "The quick brown fox jumped in 2026."
+         ├─ 1   "The" [0..3) lemma=the
+         ├─ 2   "quick" [4..9) lemma=quick
+         ├─ 3   "brown" [10..15) lemma=brown
+         ├─ 4   "fox" [16..19) lemma=fox
+         ├─ 5   "jumped" [20..26) lemma=jumped
+         ├─ 6   "in" [27..29) lemma=in
+         ├─ 7   "2026" [30..34) lemma=2026
+         └─ 8   "." [34..35) lemma=.
+         Entities: YEAR[6..7) [30..34) : NlpDoc.t
+- val it = "generous" : string
+- val tok = ? : Tokenizer.t
+- val enc = Encoding: 2 tokens
+          ├─ 0   id=0      "the" [0..3) type=0 mask=1
+          └─ 1   id=1      "fox" [4..7) type=0 mask=1 : Tokenizer.encoding
+- val it = Encoding: 2 tokens
+         ├─ 0   id=0      "the" [0..3) type=0 mask=1
+         └─ 1   id=1      "fox" [4..7) type=0 mask=1 : Tokenizer.encoding
+- val tree = S
+           ├─ NP
+           │  ├─ DT "The"
+           │  └─ NN "fox"
+           └─ VP
+              └─ VBD "jumped" : NlpParse.tree
+- val it = S
+         ├─ NP
+         │  ├─ DT "The"
+         │  └─ NN "fox"
+         └─ VP
+            └─ VBD "jumped" : NlpParse.tree
+- val rep = {accuracy = 0.75,
+           confusion = #[#[1, 1], #[0, 2]],
+           kappa = 0.5,
+           labels = #["A", "B"],
+           macroF1 = 0.733333333333,
+           microF1 = 0.75,
+           perClass =
+             [{f1 = 0.666666666667,
+               label = "A",
+               precision = 1.0,
+               recall = 0.5,
+               support = 2},
+              {f1 = 0.8,
+               label = "B",
+               precision = 0.666666666667,
+               recall = 1.0,
+               support = 2}],
+           weightedF1 = 0.733333333333}
+  : {accuracy : real, confusion : int vector vector, kappa : real, labels : string vector, macroF1 : real, microF1 : real, perClass : {f1 : real, label : string, precision : real, recall : real, support : int} list, weightedF1 : real}
+- val it = "Eval: acc=0.7500 \194\183 macroF1=0.7333 \194\183 microF1=0.7500 \194\183 weightedF1=0.7333 \194\183 kappa=0.5000\n\226\148\156\226\148\128 A            P=1.0000 R=0.5000 F1=0.6667 (n=2)\n\226\148\148\226\148\128 B            P=0.6667 R=1.0000 F1=0.8000 (n=2)\nConfusion (2x2):\n  A          [1, 1]\n  B          [0, 2]"
+  : string
+- val it = () : unit
+- val it = () : unit
+- val it = () : unit
+- val it = Doc: lang=en | 8 tokens | 1 sentences | 1 entities
+         Text: "The quick brown fox jumped in 2026."
+         * 1   "The" lemma=the
+         * 2   "quick" lemma=quick
+         ` ... (6 more tokens)
+         Entities: YEAR[6..7) : NlpDoc.t
+- val it = S
+         |- NP
+         |  |- DT "The"
+         |  `- NN "fox"
+         `- VP
+            `- VBD "jumped" : NlpParse.tree
+- val it = "Eval: acc=0.7500 | macroF1=0.7333 | microF1=0.7500 | weightedF1=0.7333 | kappa=0.5000\n* A            P=1.0000 R=0.5000 F1=0.6667 (n=2)\n` B            P=0.6667 R=1.0000 F1=0.8000 (n=2)\nConfusion (2x2):\n  A          [1, 1]\n  B          [0, 2]"
+  : string
+- val it = () : unit
+- val it = () : unit
+- val it = () : unit
+- stdIn:1:1: error: unbound variable or constructor: NlpStopwordsData.supportedLanguages
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: NlpDoc.empty
+- 
