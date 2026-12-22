@@ -92,8 +92,9 @@ struct
     }
   (* what the spill's rewrite made an item: a reload of a slot into its
      temporary, a store into a slot of the vreg it holds, a slot copied into
-     another *)
-  datatype kind = Plain | Load of int | Store of int * int | Copy of int * int * int
+     another; and what the selection made one that installs a handler of the
+     function, the block of that label, or takes the last installed away *)
+  datatype kind = Plain | Load of int | Store of int * int | Copy of int * int * int | Push of int | Pop
   datatype item =
       Lab of int
     | Op of {name : string, uses : int list, defs : int list, temps : int list, early : bool, clobAll : bool,
@@ -110,6 +111,10 @@ struct
         Op {name = name, uses = uses, defs = defs, temps = temps, early = early, clobAll = clobAll, suse = suse,
             pairs = ps, targets = targets, exit = exit, usub = usub, dsub = dsub, kind = kind, orig = orig, emit = emit}
     | withPairs (it, _) = it
+  fun withKind (Op {name, uses, defs, temps, early, clobAll, suse, pairs, targets, exit, usub, dsub, orig, emit, ...}, k) =
+        Op {name = name, uses = uses, defs = defs, temps = temps, early = early, clobAll = clobAll, suse = suse,
+            pairs = pairs, targets = targets, exit = exit, usub = usub, dsub = dsub, kind = k, orig = orig, emit = emit}
+    | withKind (it, _) = it
   fun op' {name, uses, defs, temps, early, clobAll, targets, exit, emit} =
     Op {name = name, uses = uses, defs = defs, temps = temps, early = early, clobAll = clobAll, suse = [], pairs = [],
         targets = targets, exit = exit, usub = [], dsub = [], kind = Plain, orig = ~1, emit = emit}

@@ -1905,7 +1905,7 @@ struct
             else emitI (Lab i)
           fun push l =
             let val h = bix l
-            in emitI (plain ("push", [], [], false, fn Env e =>
+            in emitI (withKind (plain ("push", [], [], false, fn Env e =>
                  let
                    val ins = #ins e val back = #lab e ()
                    fun hlab r = ins (X.Lea (X.Q, X.Rip (X.Lab {label = h, add = 0}), r))
@@ -1939,12 +1939,12 @@ struct
                    ins (X.Alu (X.ADD, X.Q, imm (#frame e), X.R rax)); ins (X.Mov (X.Q, X.R rax, mb (r11, NL.HANDLER_SP)));
                    hlab rax; ins (X.Mov (X.Q, X.R rax, mb (r11, NL.HANDLER_NATIVE)));
                    #bind e back
-                 end))
+                 end), Push h))
             end
         in
           List.app (fn L.Def (x, oper) => if x = skip then () else operation (x, oper)
                      | L.Push l => push l
-                     | L.Pop => emitI (plain ("pop", [], [], false, fn Env e => #ins e (X.Alu (X.SUB, X.Q, imm 1, vmf NL.VM_HP))))
+                     | L.Pop => emitI (withKind (plain ("pop", [], [], false, fn Env e => #ins e (X.Alu (X.SUB, X.Q, imm 1, vmf NL.VM_HP))), Pop))
                      | L.At p => here := SOME p) instrs;
           transfer (i, t, fused)
         end

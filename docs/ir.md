@@ -2584,7 +2584,8 @@ own slots. A function, in turn:
 * **Allocation** (`alloc.sml`): liveness once, from which come what is
   spilled -- whatever lives across a call or into a handler, to its slot
   of the frame, a real encoded -- the masks of the collector at each
-  landing and sync, and the check; a linear scan without splitting, with
+  landing and sync, and the check; what a handler needs is live at the
+  items it is the innermost installed at alone; a linear scan without splitting, with
   hints, run again with what found no register spilled.
 * **The check** (`NativeAlloc.check`, from level 2 of the lint): forward
   over the items, each use must find its value where the allocation put

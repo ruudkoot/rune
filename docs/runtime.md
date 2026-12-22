@@ -579,17 +579,17 @@ expects:
   the program ends.
 * **What a handler needs is kept at every call in its scope,** whether the
   callee raises or not. On the register VM it is kept there alone: a call
-  outside every handler of its function keeps what its return needs, and
-  one inside several what the innermost needs, with what the outer ones
-  need as far as the innermost may raise again (`runtime/register/live.c`,
-  `inner_handlers`). Until the ir-and-optimization roadmap's M8 every call
-  of a function kept what any handler of the function needed: at `-O2`,
-  which inlines the basis library's functions with their handlers into
-  their callers, a program that read a file in pieces held all it had
-  read, by a register that a handler popped long before had used for
-  another value; and the compiler as `-O2` compiles it held 468 MB live at
-  its most where it holds 387, and ran 4% more instructions, marking them.
-  Code that `lib/native` made keeps it so still (`NativeAlloc.liveness`).
+  outside every handler of its function keeps what its return needs, and one
+  inside several what the innermost needs, with what the outer ones need as
+  far as the innermost may raise again (`runtime/register/live.c`,
+  `inner_handlers`; of code that `lib/native` made, `NativeAlloc.innermost`).
+  Until the ir-and-optimization roadmap's M8 every call of a function kept
+  what any handler of the function needed: at `-O2`, which inlines the basis
+  library's functions with their handlers into their callers, a program that
+  read a file in pieces held all it had read, by a register that a handler
+  popped long before had used for another value; and the compiler as `-O2`
+  compiles it held 468 MB live at its most where it holds 387, and ran 4% more
+  instructions, marking them.
 * **A global is a root for the whole run** in a program without
   suspensions (all of SML's but lazy ML's). What is bound at the top level
   and used by a function is a global, whether or not anything will use it

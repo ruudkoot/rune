@@ -9,12 +9,13 @@
    is worked out again, on the allocation's items and from the slots they
    read and write alone (a reload reads its slot, a spill writes it, a copy
    both, an operand read in memory reads it), not from the vregs whose
-   liveness made the masks; every operation may raise into a handler of
-   the function, so what is live into the handlers is live after each, as
-   the allocation has it. Every slot live where the code tells the
-   collector (a landing, after the item's call; a sync, before the item) is
-   in the mask it tells, and none is read before it is written (live at the
-   entry but into a handler). Every label an item jumps to and every
+   liveness made the masks; every operation may raise into the innermost
+   handler of the function installed there, so what is live into that
+   handler is live into each, as the allocation has it. Every slot live
+   where the code tells the collector (a landing, after the item's call or
+   where that raises; a sync, before the item) is in the mask it tells, and
+   none is read before it is written (live at the entry). Every label an
+   item jumps to and every
    handler's is bound. The frame: the spill slots within it, the masks of
    its slots, within the most the sync's word has; the landings at odd
    offsets within the code, each pc once; the functions in the image in
@@ -44,7 +45,7 @@ struct
                          Load s => ([s], [])
                        | Store (s, _) => ([], [s])
                        | Copy (from, s, _) => ([from], [s])
-                       | Plain => ([], [])
+                       | _ => ([], [])
         in (A.sortU (r @ mem), A.sortU w) end
 
   (* one function: its name for the messages, the allocation's items and
@@ -95,21 +96,26 @@ struct
       (* ---- the slots' liveness ---- *)
       val bl as {first, last, blockOf, nb} = A.blocksOf its
       val succs = A.succsOf (its, bl, labIx)
-      val hands = List.map (fn l => Array.sub (blockOf, valOf (IntMap.find (labIx, l)))) handlers
+      fun labBlock l = Array.sub (blockOf, valOf (IntMap.find (labIx, l)))
+      val inner = if n = 0 then NONE else A.innermost (its, handlers, bl, succs, labBlock)
       val liveIn = Array.array (nb, [] : int list)
-      val hs = ref ([] : int list)
+      (* what the handler of a raise in item i needs *)
+      fun needs i =
+        case (inner, Vector.sub (its, i)) of
+          (SOME inner, Op _) => let val h = Array.sub (inner, i) in if h < 0 then [] else Array.sub (liveIn, labBlock h) end
+        | _ => []
       (* back through block b from what is live out of it; f told each
-         item's live out and live in *)
+         item's live out, with what its handler needs, and live in *)
       fun through (b, out, f) =
         let
           fun back (i, live) =
             if i < Array.sub (first, b) then live
             else
               let
-                val out = case Vector.sub (its, i) of Op _ => A.sunion (live, !hs) | Lab _ => live
                 val (r, w) = Vector.sub (effs, i)
-                val inn = A.sunion (r, A.sdiff (out, w))
-              in f (i, out, inn); back (i - 1, inn) end
+                val needs = needs i
+                val inn = A.sunion (needs, A.sunion (r, A.sdiff (live, w)))
+              in f (i, A.sunion (live, needs), inn); back (i - 1, inn) end
         in back (Array.sub (last, b), out) end
       fun outOf b = List.foldl (fn (s, a) => A.sunion (Array.sub (liveIn, s), a)) [] (Array.sub (succs, b))
       fun pass () =
@@ -123,8 +129,6 @@ struct
                  step (b - 1)
               end
           val () = step (nb - 1)
-          val h' = List.foldl (fn (b, a) => A.sunion (Array.sub (liveIn, b), a)) [] hands
-          val () = if A.same (h', !hs) then () else (hs := h'; ch := true)
         in !ch end
       fun loop () = if pass () then loop () else ()
       val () = if n = 0 then () else loop ()
@@ -143,7 +147,7 @@ struct
                             case k of
                               NativeEmit.Landing => ("a landing", out)
                             | NativeEmit.Sync => ("a sync", inn)
-                            | NativeEmit.Entry => ("the entry's sync", A.sdiff (inn, !hs))
+                            | NativeEmit.Entry => ("the entry's sync", inn)
                           val missing = List.filter (fn s => not (inMask (m, s))) live
                         in
                           if List.null missing then ()
@@ -153,7 +157,7 @@ struct
       val () = Array.appi (fn (b, _) => ignore (through (b, outOf b, checkItem))) first
       val () =
         if n = 0 then ()
-        else case A.sdiff (Array.sub (liveIn, 0), !hs) of
+        else case Array.sub (liveIn, 0) of
                [] => ()
              | ss => bad ("read before written: " ^ showSlots ss)
     in () end

@@ -1891,7 +1891,8 @@ struct
               List.map (fn src => jobIn (Lang.tz, name src, ["aot-one"] @ levels @ [src], [], 1, 600, 3600)) srcs
           in
             Test.describe "aot"
-              (List.map (Test.tag "check") (aot (aotSrcs, name, ["--levels"]) @ aot (glob ("tests/perf", ".sml"), name, []))
+              (List.map (Test.tag "check") (aot (aotSrcs @ ["tests/register/dead-roots.sml"], name, ["--levels"])
+                                            @ aot (glob ("tests/perf", ".sml"), name, []))
                @ List.map (Test.tag "campaign-only" o Test.tag "nightly")
                           (aot (List.filter nativeRuns (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src, [])))
           end),
