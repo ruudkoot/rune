@@ -164,8 +164,11 @@ sig
      the comparison is of the values themselves, so `same (1, 1)` is true and
      `same (0.0, ~0.0)` is false because the two are different reals. Of the
      rest, whether two equal values are one object is whatever the compiler
-     shared: two equal string constants are one, and two lists written
-     separately are two, until `share` makes them one.
+     shared, and an optimisation may share more or less, at any level: two
+     equal string constants are one, two equal tuples or lists made by the
+     same steps may be one object or two, and a value may be made again
+     where it was one. `share` makes the equal ones one. A `ref` or an
+     `array` is never shared so: each made is one of its own.
 
      Example: `let val r = ref 0 in same (r, r) end = true` *)
   val same : 'a * 'a -> bool
