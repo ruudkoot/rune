@@ -198,7 +198,14 @@ struct
      {build="examples/gis/cog_dem_terrain_and_hydrology.build",libraries=["gis","gis/raster","tiff","image"],sources=["examples/gis/cog_dem_terrain_and_hydrology.sml"],gate=RuneOnly},
      {build="examples/gis/cartography_dashboard_and_globe.build",libraries=["color","font","image","png","svg","svg/draw","draw","viz","plot","graph","graphviz","gis","gis/raster","gis/viz"],sources=["examples/gis/cartography_dashboard_and_globe.sml"],gate=RuneOnly},
      {build="examples/gis/geoip_mmdb_build_and_lookup.build",libraries=["net/addr","gis","gis/geoip"],sources=["examples/gis/geoip_mmdb_build_and_lookup.sml"],gate=RuneOnly},
-     {build="examples/gis/osm_routing_isochrone_and_mapmatch.build",libraries=["color","font","image","png","svg","svg/draw","draw","viz","gis","gis/io","gis/network","gis/viz"],sources=["examples/gis/osm_routing_isochrone_and_mapmatch.sml"],gate=RuneOnly}]
+     {build="examples/gis/osm_routing_isochrone_and_mapmatch.build",libraries=["color","font","image","png","svg","svg/draw","draw","viz","gis","gis/io","gis/network","gis/viz"],sources=["examples/gis/osm_routing_isochrone_and_mapmatch.sml"],gate=RuneOnly},
+     {build="examples/nlp/llm_tokenizers.build",libraries=["binary","nlp"],sources=["examples/nlp/llm_tokenizers.sml"],gate=RuneOnly},
+     {build="examples/nlp/multilingual_stem_lang_spell.build",libraries=["nlp"],sources=["examples/nlp/multilingual_stem_lang_spell.sml"],gate=RuneOnly},
+     {build="examples/nlp/spacy_pipeline_conllu.build",libraries=["relation","nlp","nlp/rel"],sources=["examples/nlp/spacy_pipeline_conllu.sml"],gate=RuneOnly},
+     {build="examples/nlp/text_mining_summarizer.build",libraries=["nlp"],sources=["examples/nlp/text_mining_summarizer.sml"],gate=RuneOnly},
+     {build="examples/nlp/speech_tts_ssml_wav.build",libraries=["audio","wav","nlp/speech"],sources=["examples/nlp/speech_tts_ssml_wav.sml"],gate=RuneOnly},
+     {build="examples/nlp/speech_features_asr_whisper.build",libraries=["binary","audio","tensor","nlp/speech"],sources=["examples/nlp/speech_features_asr_whisper.sml"],gate=RuneOnly},
+     {build="examples/nlp/nlp_viz_gallery.build",libraries=["font","image","png","svg","viz","audio","nlp","nlp/speech","nlp/viz"],sources=["examples/nlp/nlp_viz_gallery.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=
