@@ -16,6 +16,7 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`BinfmtAr`](str/BinfmtAr.md) | :> | [`BINFMT_AR`](sig/BINFMT_AR.md) |  |  | [lib/binfmt/binfmt\_ar.sml](../../../lib/binfmt/binfmt_ar.sml) |
 | [`BinfmtArch`](str/BinfmtArch.md) | :> | [`BINFMT_ARCH`](sig/BINFMT_ARCH.md) |  |  | [lib/binfmt/binfmt\_arch.sml](../../../lib/binfmt/binfmt_arch.sml) |
+| [`BinfmtDwarf`](str/BinfmtDwarf.md) | :> | [`BINFMT_DWARF`](sig/BINFMT_DWARF.md) |  |  | [lib/binfmt/binfmt\_dwarf.sml](../../../lib/binfmt/binfmt_dwarf.sml) |
 | [`BinfmtElf`](str/BinfmtElf.md) | :> | [`BINFMT_ELF`](sig/BINFMT_ELF.md) |  |  | [lib/binfmt/binfmt\_elf.sml](../../../lib/binfmt/binfmt_elf.sml) |
 | [`BinfmtError`](str/BinfmtError.md) | :> | [`BINFMT_ERROR`](sig/BINFMT_ERROR.md) |  |  | [lib/binfmt/binfmt\_error.sml](../../../lib/binfmt/binfmt_error.sml) |
 | [`BinfmtLimits`](str/BinfmtLimits.md) | :> | [`BINFMT_LIMITS`](sig/BINFMT_LIMITS.md) |  |  | [lib/binfmt/binfmt\_limits.sml](../../../lib/binfmt/binfmt_limits.sml) |

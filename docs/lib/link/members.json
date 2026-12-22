@@ -1,7 +1,7 @@
 {
  "signatures": {
   "ELF_LINK": {
-   "doc": "A linker of x86-64 ELF objects into a dynamically linked executable, the\nnative back end's (docs/plans/performance/ir-and-optimization.md, M12,\nM16, D32 C, from E14's prototype), on `BinfmtElf` and `BinfmtAr`. It reads\nrelocatable objects and `ar` archives (a member is pulled for each strong\nsymbol still undefined, until none is) and a table of what they import:\nno shared object, linker script or start file. The objects are\nposition-independent and reach what is imported through the global offset\ntable (`gcc -fPIC -fno-plt`), which the linker takes away again where the\nthing turns out to be the objects' own (the psABI's relaxation of\n`GOTPCRELX`).\n\nWhat it makes is a position-independent executable, bound when it is\nloaded and read-only after that but for `.data` and `.bss` (full RELRO),\nwith symbol versions, local-exec TLS, the search table of its frame\ndescriptions (`.eh_frame_hdr`), the control-flow properties that all of\nits objects keep to (`.note.gnu.property`) and a build-id, a hash of the\ninputs and of the file's headers. It does not\nmake a symbol table or a static executable, or merge `SHF_MERGE`\nsections.\n\nIt is pure: the caller reads the inputs and writes the result, and the\nsame inputs give the same bytes. It builds with MLton and Poly/ML and\nassumes no more than a 31-bit int (R40, R41): addresses, values and\naddends are `IntInf.int`.\n\n**See also** `BINFMT_ELF`, `BINFMT_AR`\n\n",
+   "doc": "A linker of x86-64 ELF objects into a dynamically linked executable, the\nnative back end's (docs/plans/performance/ir-and-optimization.md, M12,\nM16, D32 C, from E14's prototype), on `BinfmtElf` and `BinfmtAr`. It reads\nrelocatable objects and `ar` archives (a member is pulled for each strong\nsymbol still undefined, until none is) and a table of what they import:\nno shared object, linker script or start file. The objects are\nposition-independent and reach what is imported through the global offset\ntable (`gcc -fPIC -fno-plt`), which the linker takes away again where the\nthing turns out to be the objects' own (the psABI's relaxation of\n`GOTPCRELX`).\n\nWhat it makes is a position-independent executable, bound when it is\nloaded and read-only after that but for `.data` and `.bss` (full RELRO),\nwith symbol versions, local-exec TLS, the search table of its frame\ndescriptions (`.eh_frame_hdr`), the control-flow properties that all of\nits objects keep to (`.note.gnu.property`) and a build-id, a hash of the\ninputs and of the file's headers; and after its segments the inputs'\nsymbols (`.symtab`) and, where asked, their debug sections. It does not\nmake a static executable or merge `SHF_MERGE` sections.\n\nIt is pure: the caller reads the inputs and writes the result, and the\nsame inputs give the same bytes. It builds with MLton and Poly/ML and\nassumes no more than a 31-bit int (R40, R41): addresses, values and\naddends are `IntInf.int`.\n\n**See also** `BINFMT_ELF`, `BINFMT_AR`\n\n",
    "page": "sig/ELF_LINK.md",
    "members": [
     {
@@ -42,15 +42,15 @@
     {
      "kind": "type",
      "name": "stats",
-     "spec": "type stats = {objects : int, members : int, relocations : int, relaxed : int, imports : int, pltEntries : int,\n              gotSlots : int, dynamicRelocations : int, relativeRelocations : int, frames : int, outputBytes : int,\n              textBytes : int, relocationTypes : (string * int) list}",
-     "doc": "What one link made, counted.\n\nThe objects linked and of them the archive members; the relocations\napplied and of them those relaxed; the imports used, the PLT stubs and\nGOT slots made; the relocations left to the loader and of them the\nrelative ones; the frame descriptions; the size of the file and of\n`.text`; and the count of each relocation type.\n\n",
+     "spec": "type stats = {objects : int, members : int, relocations : int, relaxed : int, imports : int, pltEntries : int,\n              gotSlots : int, dynamicRelocations : int, relativeRelocations : int, frames : int, outputBytes : int,\n              textBytes : int, symbols : int, debugBytes : int, relocationTypes : (string * int) list}",
+     "doc": "What one link made, counted.\n\nThe objects linked and of them the archive members; the relocations\napplied and of them those relaxed; the imports used, the PLT stubs and\nGOT slots made; the relocations left to the loader and of them the\nrelative ones; the frame descriptions; the size of the file and of\n`.text`; the symbols of `.symtab` and the size of the debug sections;\nand the count of each relocation type.\n\n",
      "page": "sig/ELF_LINK.md#type-stats"
     },
     {
      "kind": "val",
      "name": "link",
-     "spec": "val link : {inputs : input list, table : table, entry : string} -> Word8Vector.vector * stats",
-     "doc": "`link {inputs, table, entry}` links the inputs in order, with what the table says they import, and returns the executable's bytes; it starts at the symbol `entry`.\n\n",
+     "spec": "val link : {inputs : input list, table : table, entry : string, debug : bool} -> Word8Vector.vector * stats",
+     "doc": "`link {inputs, table, entry, debug}` links the inputs in order, with what the table says they import, and returns the executable's bytes.\n\nIt starts at the symbol `entry`. With `debug`, it has the inputs' debug\nsections (`.debug_*`), each those of its name in the inputs' order,\nrelocated; an object that has them compressed goes without.\n\n",
      "page": "sig/ELF_LINK.md#val-link"
     }
    ]

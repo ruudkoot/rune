@@ -1,6 +1,7 @@
 name	kind	signature	realisations	status	origin	source
 BINFMT_AR	signature			required	declared	lib/binfmt/binfmt_ar_sig.sml
 BINFMT_ARCH	signature			required	declared	lib/binfmt/binfmt_arch_sig.sml
+BINFMT_DWARF	signature			required	declared	lib/binfmt/binfmt_dwarf_sig.sml
 BINFMT_ELF	signature			required	declared	lib/binfmt/binfmt_elf_sig.sml
 BINFMT_ERROR	signature			required	declared	lib/binfmt/binfmt_error_sig.sml
 BINFMT_LIMITS	signature			required	declared	lib/binfmt/binfmt_limits_sig.sml
@@ -8,6 +9,7 @@ BINFMT_MACHO	signature			required	declared	lib/binfmt/binfmt_macho_sig.sml
 BINFMT_PE	signature			required	declared	lib/binfmt/binfmt_pe_sig.sml
 BinfmtAr	structure	BINFMT_AR		required	claimed	lib/binfmt/binfmt_ar.sml
 BinfmtArch	structure	BINFMT_ARCH		required	claimed	lib/binfmt/binfmt_arch.sml
+BinfmtDwarf	structure	BINFMT_DWARF		required	claimed	lib/binfmt/binfmt_dwarf.sml
 BinfmtElf	structure	BINFMT_ELF		required	claimed	lib/binfmt/binfmt_elf.sml
 BinfmtError	structure	BINFMT_ERROR		required	claimed	lib/binfmt/binfmt_error.sml
 BinfmtLimits	structure	BINFMT_LIMITS		required	claimed	lib/binfmt/binfmt_limits.sml

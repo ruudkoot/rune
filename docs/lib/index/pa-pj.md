@@ -717,7 +717,7 @@
 - `pid` (val): [SYSTEM_ARB](../test/property-basis/sig/SYSTEM_ARB.md#val-pid) (`test/property/basis`)
 - `pidToWord` (val): [POSIX_PROCESS](../basis/sig/POSIX_PROCESS.md#val-pidtoword) (`basis`)
 - `Pie3dChart` (con): [OOXML_CHART](../ooxml/sig/OOXML_CHART.md#con-pie3dchart) (`ooxml`)
-- `piece` (type): [CPP](../language/cpp/sig/CPP.md#type-piece) (`language/cpp`), [PRETTY](../pretty/sig/PRETTY.md#type-piece) (`pretty`)
+- `piece` (type): [CPP](../language/cpp/sig/CPP.md#type-piece) (`language/cpp`), [NATIVE_OBJECT](../native/sig/NATIVE_OBJECT.md#type-piece) (`native`), [PRETTY](../pretty/sig/PRETTY.md#type-piece) (`pretty`)
 - `Syntax.piece` (type): [COMPILER_API](../compiler/sig/COMPILER_API.md#type-syntax.piece) (`compiler`)
 - `piece_info` (type): [OPC_URI](../opc/sig/OPC_URI.md#type-piece_info) (`opc`)
 - `Syntax.pieces` (val): [COMPILER_API](../compiler/sig/COMPILER_API.md#val-syntax.pieces) (`compiler`)

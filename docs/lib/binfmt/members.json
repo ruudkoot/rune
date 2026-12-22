@@ -236,6 +236,159 @@
     }
    ]
   },
+  "BINFMT_DWARF": {
+   "doc": "DWARF v2-v5 Debug Information (`.debug_line`, `.debug_info`/`.debug_abbrev`)\nand `.eh_frame` / `.debug_frame` Call Frame Information (CFI) unwind codec\nand evaluator (docs/plans/lib/binfmt.md, M7).\n\n**See also** `BINFMT_ELF`, `BINFMT_OBJ`, `BINARY`\n\n",
+   "page": "sig/BINFMT_DWARF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "line_row",
+     "spec": "type line_row = {\n  address : IntInf.int,\n  file : string,\n  line : int,\n  column : int,\n  isStmt : bool,\n  endSequence : bool\n}",
+     "doc": "One decoded source-location row emitted by a DWARF `.debug_line` state machine.\n\n",
+     "page": "sig/BINFMT_DWARF.md#type-line_row"
+    },
+    {
+     "kind": "type",
+     "name": "line_program",
+     "spec": "type line_program = {\n  version : int,\n  directories : string list,\n  files : string list,\n  rows : line_row list\n}",
+     "doc": "Decoded DWARF line program unit (directories, files, and sorted PC rows).\n\n",
+     "page": "sig/BINFMT_DWARF.md#type-line_program"
+    },
+    {
+     "kind": "val",
+     "name": "decodeLineProgram",
+     "spec": "val decodeLineProgram : {order : Binary.order, addressSize : int} -> Word8Vector.vector -> line_program list",
+     "doc": "`decodeLineProgram {order, addressSize} bytes` decodes all DWARF v2-v5 `.debug_line` compilation units in `bytes`.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-decodelineprogram"
+    },
+    {
+     "kind": "val",
+     "name": "lookupAddress",
+     "spec": "val lookupAddress : line_program list * IntInf.int -> line_row option",
+     "doc": "`lookupAddress (programs, pc)` resolves machine PC `pc` to its closest preceding `line_row`.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-lookupaddress"
+    },
+    {
+     "kind": "val",
+     "name": "encodeLineProgramV4",
+     "spec": "val encodeLineProgramV4 : {\n  order : Binary.order,\n  addressSize : int,\n  directories : string list,\n  files : (string * int) list,\n  rows : {address : IntInf.int, fileIndex : int, line : int, column : int, isStmt : bool} list,\n  endAddress : IntInf.int\n} -> Word8Vector.vector",
+     "doc": "`encodeLineProgramV4 spec` encodes a compliant DWARF v4 `.debug_line` section from directory, files, and rows.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-encodelineprogramv4"
+    },
+    {
+     "kind": "type",
+     "name": "subprogram_die",
+     "spec": "type subprogram_die = {\n  name : string,\n  lowPc : IntInf.int,\n  highPc : IntInf.int\n}",
+     "doc": "Decoded `DW_TAG_subprogram` DIE describing a function's PC range.\n\n",
+     "page": "sig/BINFMT_DWARF.md#type-subprogram_die"
+    },
+    {
+     "kind": "type",
+     "name": "compile_unit",
+     "spec": "type compile_unit = {\n  version : int,\n  producer : string,\n  name : string,\n  compDir : string,\n  lowPc : IntInf.int,\n  highPc : IntInf.int,\n  stmtListOffset : IntInf.int option,\n  subprograms : subprogram_die list\n}",
+     "doc": "Decoded `DW_TAG_compile_unit` DIE with metadata and child subprograms.\n\n",
+     "page": "sig/BINFMT_DWARF.md#type-compile_unit"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCompileUnits",
+     "spec": "val decodeCompileUnits : {\n  order : Binary.order,\n  debugInfo : Word8Vector.vector,\n  debugAbbrev : Word8Vector.vector,\n  debugStr : Word8Vector.vector\n} -> compile_unit list",
+     "doc": "`decodeCompileUnits {order, debugInfo, debugAbbrev, debugStr}` parses DWARF v4/v5 compilation units and subprograms.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-decodecompileunits"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCompileUnitV4",
+     "spec": "val encodeCompileUnitV4 : {\n  order : Binary.order,\n  addressSize : int,\n  cu : compile_unit\n} -> {debugInfo : Word8Vector.vector, debugAbbrev : Word8Vector.vector}",
+     "doc": "`encodeCompileUnitV4 {order, addressSize, cu}` emits `(debugInfoBytes, debugAbbrevBytes)` verified by `llvm-dwarfdump --verify`.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-encodecompileunitv4"
+    },
+    {
+     "kind": "datatype",
+     "name": "cfi_op",
+     "spec": "datatype cfi_op =\n    CfaAdvanceLoc of int\n  | CfaDefCfa of int * int\n  | CfaDefCfaRegister of int\n  | CfaDefCfaOffset of int\n  | CfaOffset of int * int\n  | CfaSameValue of int\n  | CfaRestore of int\n  | CfaNop",
+     "doc": "Call Frame Information (`DW_CFA_*`) unwind bytecode operation.\n\n",
+     "page": "sig/BINFMT_DWARF.md#type-cfi_op"
+    },
+    {
+     "kind": "type",
+     "name": "cie",
+     "spec": "type cie = {\n  offset : int,\n  version : int,\n  augmentation : string,\n  codeAlign : int,\n  dataAlign : int,\n  retAddrReg : int,\n  fdeEncoding : int,\n  initialOps : cfi_op list\n}",
+     "doc": "Decoded `.eh_frame` Common Information Entry (CIE).\n\n",
+     "page": "sig/BINFMT_DWARF.md#type-cie"
+    },
+    {
+     "kind": "type",
+     "name": "fde",
+     "spec": "type fde = {\n  offset : int,\n  cieOffset : int,\n  pcBegin : IntInf.int,\n  pcRange : IntInf.int,\n  ops : cfi_op list\n}",
+     "doc": "Decoded `.eh_frame` Frame Description Entry (FDE) covering one function's PC range.\n\n",
+     "page": "sig/BINFMT_DWARF.md#type-fde"
+    },
+    {
+     "kind": "type",
+     "name": "unwind_row",
+     "spec": "type unwind_row = {\n  pc : IntInf.int,\n  cfaReg : int,\n  cfaOffset : int,\n  savedRegs : (int * int) list\n}",
+     "doc": "Evaluated unwind rule at a specific PC address.\n\n",
+     "page": "sig/BINFMT_DWARF.md#type-unwind_row"
+    },
+    {
+     "kind": "val",
+     "name": "decodeEhFrame",
+     "spec": "val decodeEhFrame : {order : Binary.order, addressSize : int, sectionVaddr : IntInf.int} -> Word8Vector.vector -> {cies : cie list, fdes : fde list}",
+     "doc": "`decodeEhFrame {order, addressSize, sectionVaddr} bytes` parses all CIEs and FDEs in an `.eh_frame` section.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-decodeehframe"
+    },
+    {
+     "kind": "val",
+     "name": "evaluateUnwind",
+     "spec": "val evaluateUnwind : cie * fde * IntInf.int -> unwind_row",
+     "doc": "`evaluateUnwind (cie, fde, targetPc)` evaluates CFI instructions up to `targetPc` to recover the CFA and saved register offsets.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-evaluateunwind"
+    },
+    {
+     "kind": "val",
+     "name": "encodeEhFrameX64",
+     "spec": "val encodeEhFrameX64 : {\n  sectionVaddr : IntInf.int,\n  fdes : {pcBegin : IntInf.int, pcRange : IntInf.int, ops : cfi_op list} list\n} -> Word8Vector.vector",
+     "doc": "`encodeEhFrameX64 {sectionVaddr, fdes}` encodes a standard x86-64 `.eh_frame` section (`CIE` \\+ `FDE`s + zero terminator).\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-encodeehframex64"
+    },
+    {
+     "kind": "datatype",
+     "name": "place",
+     "spec": "datatype place = InCode of int | InLines | InAbbrevs",
+     "doc": "What a field of an object's debug section names, which a linker puts there.\n\nA place in the code's section, by its offset in it; the start of the\nobject's `.debug_line`; or of its `.debug_abbrev`.\n\n",
+     "page": "sig/BINFMT_DWARF.md#type-place"
+    },
+    {
+     "kind": "type",
+     "name": "object_section",
+     "spec": "type object_section = {bytes : Word8Vector.vector, places : (int * place) list}",
+     "doc": "A section of a relocatable object: its bytes, and the fields that name a place, by their offsets, which hold zeros.\n\n",
+     "page": "sig/BINFMT_DWARF.md#type-object_section"
+    },
+    {
+     "kind": "val",
+     "name": "objectLines",
+     "spec": "val objectLines : {\n  order : Binary.order,\n  addressSize : int,\n  directories : string list,\n  files : (string * int) list,\n  rows : {at : int, file : int, line : int, column : int} list,\n  size : int\n} -> object_section",
+     "doc": "`objectLines {order, addressSize, directories, files, rows, size}` is the DWARF v4 `.debug_line` of an object's code of `size` bytes, one sequence.\n\nEach row holds from the offset `at` in the code to the next row's, so\nthe rows go by `at`; `file` counts from 1 in `files`, whose elements\nare as `encodeLineProgramV4`'s, and a line of 0 says that the code is\nof no line. Its one place is an address, of `addressSize` bytes.\n\nRaises `BinfmtError.Error` where the rows are not by `at` or pass `size`.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-objectlines"
+    },
+    {
+     "kind": "val",
+     "name": "objectUnit",
+     "spec": "val objectUnit : {\n  order : Binary.order,\n  addressSize : int,\n  producer : string,\n  name : string,\n  compDir : string,\n  size : int,\n  functions : {name : string, start : int, size : int} list\n} -> {debugInfo : object_section, debugAbbrev : Word8Vector.vector}",
+     "doc": "`objectUnit {order, addressSize, producer, name, compDir, size, functions}` is the DWARF v4 compilation unit of an object's code, and its abbreviations.\n\nThe code has `size` bytes; the unit has a `DW_TAG_subprogram` for each\nfunction, whose `start` is its offset in the code. The places are the\naddresses, of `addressSize` bytes, and the offsets of the\nabbreviations and of the line program, of 4.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-objectunit"
+    },
+    {
+     "kind": "val",
+     "name": "objectFramesX64",
+     "spec": "val objectFramesX64 : {\n  rules : cfi_op list list,\n  functions : {rule : int, start : int, size : int, ops : cfi_op list} list\n} -> object_section",
+     "doc": "`objectFramesX64 {rules, functions}` is the x86-64 `.eh_frame` of an object's code, but for the zeros that end the section.\n\nA linker puts those after every object's. It has a CIE for each\nelement of `rules`, its instructions that element, and an FDE for each\nfunction, of the CIE that `rule` counts to from 0, its own instructions\n`ops`. The places are the functions' starts, each\nin 32 bits the distance from its own field. Every record is a multiple\nof 8 bytes.\n\nRaises `BinfmtError.Error` where a `rule` is of no CIE.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-objectframesx64"
+    }
+   ]
+  },
   "BINFMT_ELF": {
    "doc": "Complete ELF32 and ELF64 (little- and big-endian) reader, `SHF_COMPRESSED`\nheader reader, linkable `ET_REL` and standalone `ET_EXEC` writer, and surgical\nsection/note/symbol updater (docs/plans/lib/binfmt.md, M3).\n\n**See also** `BINFMT_ARCH`, `BINFMT_OBJ`, `BINFMT_DWARF`\n\n",
    "page": "sig/BINFMT_ELF.md",
@@ -1572,6 +1725,7 @@
  "structures": {
   "BinfmtAr": "BINFMT_AR",
   "BinfmtArch": "BINFMT_ARCH",
+  "BinfmtDwarf": "BINFMT_DWARF",
   "BinfmtElf": "BINFMT_ELF",
   "BinfmtError": "BINFMT_ERROR",
   "BinfmtLimits": "BINFMT_LIMITS",

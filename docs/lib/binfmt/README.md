@@ -7,13 +7,16 @@ Binaries\*\*, and \*\*Unix GNU/BSD &amp; Windows COFF `ar` static archives\*\*
 (`.a`/`.lib`). Its ELF codec also writes relocatable objects by index and the
 records a linker lays out (headers, symbols, `RELA`, `.dynamic`, `.hash`,
 symbol versions), and reads shared objects' versions and `DT_SONAME`: what
-`lib/gas` and `lib/link`, Rune's native back end, need. This part builds with
-MLton and Poly/ML and assumes no more than a 31-bit `int`
-(docs/plans/performance/ir-and-optimization.md, M12).
+`lib/gas` and `lib/link`, Rune's native back end, need. Its DWARF codec reads
+v2–v5 and writes v4, for an image by address or for a relocatable object with
+the places an address goes named, which is how the back end makes a native
+executable's debug information. This part builds with MLton and Poly/ML and
+assumes no more than a 31-bit `int`
+(docs/plans/performance/ir-and-optimization.md, M12 and M17).
 
-DWARF, WebAssembly, compressed ELF sections, the unified reader and mini
-static linker, and the `readelf`/`objdump`\-style `Pretty` and JSON formatters
-are in \[`lib/binfmt/obj`\](obj/README.md), which is Rune-only.
+WebAssembly, compressed ELF sections, the unified reader and mini static
+linker, and the `readelf`/`objdump`\-style `Pretty` and JSON formatters are in
+\[`lib/binfmt/obj`\](obj/README.md), which is Rune-only.
 
 \#\# Modules
 
@@ -24,6 +27,7 @@ are in \[`lib/binfmt/obj`\](obj/README.md), which is Rune-only.
 - [`BinfmtPe`](str/BinfmtPe.md) ([`BINFMT_PE`](sig/BINFMT_PE.md)) — Windows COFF `.obj` and PE32/PE32+ `.exe`/`.dll` reader and writer.
 - [`BinfmtMacho`](str/BinfmtMacho.md) ([`BINFMT_MACHO`](sig/BINFMT_MACHO.md)) — Mach-O 32/64 (LE &amp; BE) and Universal Fat binary reader and writer.
 - [`BinfmtAr`](str/BinfmtAr.md) ([`BINFMT_AR`](sig/BINFMT_AR.md)) — GNU/SysV, BSD/macOS, and Windows COFF static archive (`.a`/`.lib`) reader and writer.
+- [`BinfmtDwarf`](str/BinfmtDwarf.md) ([`BINFMT_DWARF`](sig/BINFMT_DWARF.md)) — DWARF v2–v5 `.debug_line`, `.debug_info`, and `.eh_frame` CFI unwind codec &amp; evaluator.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -33,6 +37,7 @@ are in \[`lib/binfmt/obj`\](obj/README.md), which is Rune-only.
 | --- | --- |
 | [`BINFMT_AR`](sig/BINFMT_AR.md) | Unix GNU/SysV, BSD/macOS, and Windows COFF static library archive (`.a` / `.lib`, `!<arch>\n`) reader and writer with automatic symbol-index generation (docs/plans/lib/binfmt.md, M6). |
 | [`BINFMT_ARCH`](sig/BINFMT_ARCH.md) | Cross-platform target architectures, triples, binary format kinds, unified relocation kinds, and in-buffer relocation patcher for `lib/binfmt`. |
+| [`BINFMT_DWARF`](sig/BINFMT_DWARF.md) | DWARF v2-v5 Debug Information (`.debug_line`, `.debug_info`/`.debug_abbrev`) and `.eh_frame` / `.debug_frame` Call Frame Information (CFI) unwind codec and evaluator (docs/plans/lib/binfmt.md, M7). |
 | [`BINFMT_ELF`](sig/BINFMT_ELF.md) | Complete ELF32 and ELF64 (little- and big-endian) reader, `SHF_COMPRESSED` header reader, linkable `ET_REL` and standalone `ET_EXEC` writer, and surgical section/note/symbol updater (docs/plans/lib/binfmt.md, M3). |
 | [`BINFMT_ERROR`](sig/BINFMT_ERROR.md) | Structured error diagnostics for `lib/binfmt`. |
 | [`BINFMT_LIMITS`](sig/BINFMT_LIMITS.md) | Pre-allocation resource bounds and strict/lenient parsing policy for `lib/binfmt`. |

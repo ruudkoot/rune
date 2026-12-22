@@ -6,12 +6,11 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`BINFMT_DWARF`](sig/BINFMT_DWARF.md) | 16 | 16 | 100% | 8 | 8 |
 | [`BINFMT_ELF_COMPRESSED`](sig/BINFMT_ELF_COMPRESSED.md) | 1 | 1 | 100% | 1 | 1 |
 | [`BINFMT_OBJ`](sig/BINFMT_OBJ.md) | 18 | 18 | 100% | 8 | 8 |
 | [`BINFMT_PRETTY`](sig/BINFMT_PRETTY.md) | 2 | 2 | 100% | 2 | 2 |
 | [`BINFMT_WASM`](sig/BINFMT_WASM.md) | 8 | 8 | 100% | 3 | 3 |
-| **all** | 45 | 45 | 100% | 22 | 22 |
+| **all** | 29 | 29 | 100% | 14 | 14 |
 
 ## Members a signature describes
 
@@ -20,7 +19,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-5 structures have a page, with 45 members, of which 45 (100%) are described by a signature.
+4 structures have a page, with 29 members, of which 29 (100%) are described by a signature.
 
 ## Examples that are run
 

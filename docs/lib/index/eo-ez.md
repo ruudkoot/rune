@@ -312,7 +312,7 @@
 - `evaluateAxis` (val): [XPATH_EVAL](../xpath/sig/XPATH_EVAL.md#val-evaluateaxis) (`xpath`)
 - `evaluateCell` (val): [ODF_ODS](../odf/sig/ODF_ODS.md#val-evaluatecell) (`odf`), [OOXML_XLSX](../ooxml/sig/OOXML_XLSX.md#val-evaluatecell) (`ooxml`)
 - `evaluateLayout` (val): [LAYOUT_METRICS](../graphviz/sig/LAYOUT_METRICS.md#val-evaluatelayout) (`graphviz`)
-- `evaluateUnwind` (val): [BINFMT_DWARF](../binfmt-obj/sig/BINFMT_DWARF.md#val-evaluateunwind) (`binfmt/obj`)
+- `evaluateUnwind` (val): [BINFMT_DWARF](../binfmt/sig/BINFMT_DWARF.md#val-evaluateunwind) (`binfmt`)
 - `evaluateXPointer` (val): [XINCLUDE](../xinclude/sig/XINCLUDE.md#val-evaluatexpointer) (`xinclude`)
 - `evalUnary` (val): [XPATH_EVAL](../xpath/sig/XPATH_EVAL.md#val-evalunary) (`xpath`)
 - `evalUpdate` (val): [RDF_SPARQL](../rdf/sig/RDF_SPARQL.md#val-evalupdate) (`rdf`)

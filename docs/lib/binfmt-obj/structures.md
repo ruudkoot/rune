@@ -14,7 +14,6 @@ the signature names and no others.
 
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
-| [`BinfmtDwarf`](str/BinfmtDwarf.md) | :> | [`BINFMT_DWARF`](sig/BINFMT_DWARF.md) |  |  | [lib/binfmt/obj/binfmt\_dwarf.sml](../../../lib/binfmt/obj/binfmt_dwarf.sml) |
 | [`BinfmtElfCompressed`](str/BinfmtElfCompressed.md) | :> | [`BINFMT_ELF_COMPRESSED`](sig/BINFMT_ELF_COMPRESSED.md) |  |  | [lib/binfmt/obj/binfmt\_elf\_compressed.sml](../../../lib/binfmt/obj/binfmt_elf_compressed.sml) |
 | [`BinfmtObj`](str/BinfmtObj.md) | :> | [`BINFMT_OBJ`](sig/BINFMT_OBJ.md) |  |  | [lib/binfmt/obj/binfmt\_obj.sml](../../../lib/binfmt/obj/binfmt_obj.sml) |
 | [`BinfmtPretty`](str/BinfmtPretty.md) | :> | [`BINFMT_PRETTY`](sig/BINFMT_PRETTY.md) |  |  | [lib/binfmt/obj/binfmt\_pretty.sml](../../../lib/binfmt/obj/binfmt_pretty.sml) |

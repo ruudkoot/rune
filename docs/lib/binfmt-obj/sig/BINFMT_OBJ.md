@@ -438,7 +438,7 @@ relocations using [`BinfmtArch.applyRelocation`](../../binfmt/sig/BINFMT_ARCH.md
 
 ## See also
 
-`BINFMT_ARCH`, `BINFMT_ELF`, `BINFMT_PE`, `BINFMT_MACHO`, `BINFMT_AR`, [`BINFMT_DWARF`](../sig/BINFMT_DWARF.md)
+`BINFMT_ARCH`, `BINFMT_ELF`, `BINFMT_PE`, `BINFMT_MACHO`, `BINFMT_AR`, `BINFMT_DWARF`
 
 ---
 
