@@ -78,14 +78,7 @@ enum AsmCond {
     CC_FA = 16, CC_FAE = 17, CC_FE = 18   /* after as_fcmp: above, above or equal, equal; false on a NaN */
 };
 #else
-#ifdef RUNE_ASM_TEXT
-/* the text backend (asm_text.h): x86-64's names and conditions, the code
-   as lines of assembler for runeopt's templates */
-#include "x64.h"
-#include "asm_text.h"
-typedef AsmText Asm;
-typedef AsmTextLabel AsmLabel;
-#elif defined(RUNE_ASM_SML)
+#ifdef RUNE_ASM_SML
 /* the SML backend (asm_sml.h): x86-64's numbers, the code as calls of
    lib/native's neutral level for its generated sequences */
 #include "x64.h"
@@ -100,14 +93,9 @@ typedef X64Label AsmLabel;
 /* The VM is in r13 and not in r12: a memory operand whose base is r12
    (or rsp) is a byte longer, and nearly everything the code reads of the
    VM is one; r13 as a base costs a displacement, which a field of the VM
-   has anyway. (runeopt's code keeps its VM in r12 and its stack in r13,
-   src/opt/x64.sml, and the text backend writes its templates so.) */
+   has anyway. */
 enum AsmReg {
-#ifdef RUNE_ASM_TEXT
-    R_VM = R12,
-#else
     R_VM = R13,
-#endif
     R_BASEI = RBP, R_BASER = R14, R_COUNT = R15,
     R_H1 = RSI, R_H2 = RDI,   /* two homes that emit.c's calls name as scratch, once no home is live */
     R_S0 = RAX, R_S1 = RCX, R_S2 = RDX, R_S3 = R8, R_S4 = R9, R_S5 = R10, R_S6 = R11,   /* R_S4 and R_S5 are homes too */
@@ -143,6 +131,19 @@ static inline int as_keeps_f(int win, int f) { return win && f >= XMM6; }
    R_S5, R_H1 and R_H2 only where an instruction has read its last home
    and no slow path of it is still to come (emit.c's calls, after the
    argument is stored). */
+
+/* The registers the results of a function past its first are given in
+   between functions of native code (lib/native, D29 B; NATIVE_MACHINE's
+   resultRegs), which the return barrier's stub keeps. */
+#define AS_NRESULTS 4
+static inline int as_result(int k) {
+#if JIT_TARGET == 2
+    return X1 + k;
+#else
+    static const uint8_t results[AS_NRESULTS] = { RDX, RCX, R8, R9 };
+    return results[k];
+#endif
+}
 
 void as_init(Asm *a);
 void as_free(Asm *a);
@@ -272,6 +273,11 @@ void as_count(Asm *a, uint64_t *counter);   /* *counter += 1; every register and
 #endif
 void as_push(Asm *a, int r);
 void as_pop(Asm *a, int r);
+/* The room Windows's convention gives a callee above its return address,
+   made (1) and given back (0) around a call of C between as_push and
+   as_pop; elsewhere the enter stub's frame has it. Nothing by the other
+   conventions. */
+void as_call_room(Asm *a, int win, int make);
 
 void as_fld(Asm *a, int f, int base, int32_t disp);         /* a double */
 void as_fst(Asm *a, int base, int32_t disp, int f);

@@ -112,10 +112,22 @@ struct
   (* Whether the passes see the whole program (docs/plans/incremental-
      compilation.md, M2). With --units they see one unit at a time, after
      the units before it, and every top-level binding may be named by a unit
-     after it: Shake does not run, and neither Workers nor Simplify drops a
+     after it (but laterNames): neither Workers nor Simplify drops a
      function of the top level it no longer names. *)
   val whole = ref true
   val () = CompilerState.cellRoot ("Pass.whole", whole)
+
+  (* In a unit, whether a unit after it may name a global of its top level:
+     NONE where nothing has said, as at the start of every program's passes
+     (MidPipeline.lowOfMid), and then each may be. Expand says it, once what
+     the unit's basis names is settled: one the unit defines then, but not
+     its own copies of earlier units' functions, nor any that a pass after it
+     makes a global -- a function Lift or Workers made, a copy of Mono's or of
+     Simplify's. Those go
+     where nothing uses them, in a unit too (Shake, and Workers of the
+     wrappers; ir-and-optimization M9). *)
+  val laterNames : (int -> bool) option ref = ref NONE
+  val () = CompilerState.cellRoot ("Pass.laterNames", laterNames)
 
   (* Whether an optional pass runs at the level given: --passes names the
      ones to run, whatever the level; otherwise a pass runs from its level

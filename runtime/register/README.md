@@ -182,7 +182,11 @@ pointer `unit` and keeps claimed no more than `CLEAN_AHEAD` of them
 clean part is the calls' poll too: the user's interrupt and the
 debugger's make `VM.stack_room` 0 (`sys_interrupt_limit`,
 `vm_poll_soon`), so that the next room check goes to its slow path,
-which claims and then looks at `VM.interrupt`.
+which claims and then looks at `VM.interrupt`. The user's makes
+`VM.alloc_limit` 0 too, for the code made ahead of time (*Native code made
+ahead of time*, Polls); in the JIT's an allocation then goes to C, which
+makes the limit again once the interrupt is taken or the mask holds it
+(`jit_h_alloc`).
 
 Calls: `CALL f x` and `CALLK f n a...` push a frame whose header begins
 at the caller's stack pointer, make the callee's registers above it (the
@@ -267,8 +271,8 @@ labels and `NEXT` a computed goto through the table of `reg_labels.h`;
 elsewhere, and with `-DRUNE_SWITCH`, a `switch`.
 
 `PRIM p d a...` first asks `prim_fast` (`runtime/register/fastprim.h`) to do the
-primitive from the registers: the common case of the primitives `runeopt`
-does in line -- the arithmetic and comparisons of ints, words, reals and
+primitive from the registers: the common case of the primitives compiled
+code does in line -- the arithmetic and comparisons of ints, words, reals and
 chars (an int's arithmetic modulo its bits and its bit operations, Haskell's
 `Int`, among them), `=` on values not in the heap, `!` and `:=`, the length and elements
 of strings, vectors and arrays. It gives the result `runtime/prims.c` gives or
@@ -393,8 +397,7 @@ they cannot give options.
 `runtime/register/jit/` compiles a function of the register bytecode to x86-64
 machine code (docs/plans/jit.md, D3 and M4): one instruction at a time,
 in the order of the bytecode, each doing what its case in the loop does,
-in the same frame, with every value in its slot. It is `runeopt`'s
-contract (docs/native.md) for the register bytecode, at run time, in C.
+in the same frame, with every value in its slot.
 
 * **`x64.h`, `x64.c`**: the encoder. A buffer of bytes, labels bound and
   patched (a rel32 to a label, or a table entry relative to a table's
@@ -441,7 +444,7 @@ contract (docs/native.md) for the register bytecode, at run time, in C.
   and the header -- `VM.alloc_limit` the end of `alloc`'s room, which C
   makes again wherever it changes (`vm_alloc_limit`; `--gc-verify` checks
   it), and 0 under `--gc-stress`, so that every allocation goes to C, which
-  stresses as the loop does. The bytes are counted from the pointer's
+  stresses as the loop does, and while the user's interrupt waits. The bytes are counted from the pointer's
   progress: `SYNC` writes `alloc.used` back and adds what the pointer moved
   since to `bytes_allocated`, and `RELOAD` takes the pointer again, as do
   the stubs that leave for the interpreter and the enter stub; the slow
@@ -854,7 +857,13 @@ which of them live in a machine register:
   home C kept and that is live at the instruction's entry -- but the one
   it defines -- agrees with its slot, a pointer's before it is loaded
   again: one that does not is a fatal error naming the register
-  (`ms_reload`). And `--gc-verify` fills the nursery with garbage after
+  (`ms_reload`). A helper that may have left the frame -- a raise, the
+  general path of a call, `Runtime.restore` -- has its answer tested
+  before any home is loaded: the frame is then another function's, whose
+  slots are not these homes, and a real's home is read through what its
+  slot holds. Code that goes on in a handler takes the frame's registers
+  alone (`ms_reload_frame`), and code that is left to the driver
+  nothing. And `--gc-verify` fills the nursery with garbage after
   a minor collection, so that a home not loaded again holds a pointer to
   no object at once (`runtime/gc/minor.c`). A string's comparison in C
   takes its arguments from scratch registers, never from homes, which
@@ -964,7 +973,13 @@ which of them live in a machine register:
   the call's own, which loads the homes needed after the call in line.
 * **Windows.** The convention there has C keep `xmm6` to `xmm15`, which
   the homes use, so the enter stub saves them and the leave stub restores
-  them (160 bytes below its pushes).
+  them; and it gives C 32 bytes above its return address to write in,
+  which the enter stub's frame has at its bottom, so that no code moves
+  the stack's pointer to call C. From `rsp`: those 32 bytes, 32 where
+  native code keeps `xmm2` to `xmm5` across a slow path's call, the ten
+  registers, 8 to align and the eight registers pushed. Only the return
+  barrier and `--jit-profile`'s count of a call keep registers on the
+  stack across a call, and make its room themselves (`as_call_room`).
 
 Tier 2 also **trusts the section for the shape of a value** (M10): a
 register the section says holds a pointer holds a pointer to an object
@@ -1046,15 +1061,16 @@ a reason, was not built: M10 found no site where it would pay.
 ## Native code made ahead of time (ir-and-optimization M13, M14)
 
 `rune --native` (a whole program of the register bytecode; off by
-default) has the compiler's native back end, `lib/native`, make x86-64
-code of the program's Low after `Regs.program` -- of every function, the
+default) has the compiler's native back end, `lib/native`, make code of
+this machine's (x86-64 or AArch64, *For AArch64* below; or
+`--native=TARGET`'s) of the program's Low after `Regs.program` -- of every function, the
 top level too (the compiler's 10,243 of 10,243) -- and writes it beside the
 `.rbc` (`P.nat` for `P.rbc`; its format `lib/native/native_image.sml`).
 A compile in units (`rune --units`) makes none: its code is no whole
 program's.
 `runevm --native` (or `--native=FILE`) loads it when the driver first
 makes the program's tables (`jit_make`; `runtime/register/jit/aot.c`,
-included by `jit.c` on x86-64 alone), before the JIT compiles a function,
+included by `jit.c` on those two), before the JIT compiles a function,
 whose code jumps straight into its callees' (`--jit=all` compiles the
 rest there): into the JIT's region, the slots of
 its helpers and its real constants filled, every function it has given
@@ -1062,15 +1078,16 @@ its code as a code object of tier 3, which the interpreter and tier 2
 enter as they enter tier 2's. A function the back end refused stays with
 the JIT. The loader refuses an image made for another build of the VM
 (the key of `runtime/register/jit/native_layout.h`, which the back end's
-`NativeLayout` repeats) or of another program (the `.rbc`'s bytes,
-hashed), and `--native` with `--jit=off` or `--jit-stress` (native code
+`NativeLayout` repeats) or for another machine or system (its flags 4 and
+2), or of another program (the `.rbc`'s bytes, hashed), and `--native` with `--jit=off` or `--jit-stress` (native code
 is never taken back: its frames are not the bytecode's). The top level's
 code is entered where the image is loaded at the program's start (the
 driver's first look at it), its frame grown to the code's; anywhere else
 the top level stays the interpreter's, and an image whose functions give
 results in registers (its flag 1, below) is refused.
 
-The code keeps tier 2's frames and protocols: the frame in `r14`, the
+The code keeps tier 2's frames and protocols (the registers named here are
+x86-64's; the paragraph on AArch64 has its own): the frame in `r14`, the
 allocation pointer in `rbp`, the header of return word, closure and info
 word below the base; a call's landings at odd addresses, each with the
 slots live there (`reg_frame_live_set`, `runtime/register/live.c`, makes a
@@ -1111,12 +1128,23 @@ JIT's tables grow and goes on (`nat_h_link`).
   the callee's frame down onto the caller's once it has allocated, the
   return word kept, so that a loop through it runs in constant stack
   (`tests/aot/tail.sml`).
-* **Polls** (D30 A): at a jump back -- a branch's to an earlier block
-  too -- and a self tail call a test of `VM.interrupt`; at a call's entry
-  the room check, whose limit an interrupt sets to 0. A poll that finds the flag set calls `nat_h_poll`,
-  which raises the interrupt as `vm_interrupt` does (a limit the program
-  catches first, at an entry), into the handler's native code or the
-  interpreter (`tests/aot/interrupt.sml`).
+* **Polls** (D30 B): a call's is its room check, whose limit an interrupt
+  sets to 0 -- at a native function's entry, or before the call where the
+  VM's protocol makes the callee's frame -- and an allocation's is its
+  compare with `VM.alloc_limit`, which an interrupt sets to 0 as well. The
+  slow path claims the room or makes the object once it has polled
+  (`nat_h_growp`, `nat_h_allocp`; `nat_h_applyp` before the general path
+  of a call), and the code goes on past the check it came from: the
+  room's limit stays 0 while an interrupt waits that the poll leaves. A
+  jump back -- a branch's to an earlier block too -- and a self tail call
+  test `VM.interrupt` only where the loop could go round without either:
+  where the block that jumps does neither and some way from the block it
+  jumps to reaches it through blocks that do neither, a block that does
+  one counted as left for a handler before it does (`pollsAt`,
+  `lib/native/backend/select.sml`). A poll that finds the flag set calls
+  `nat_h_poll`, which raises the interrupt as `vm_interrupt` does (a limit
+  the program catches first, at a call), into the handler's native code or
+  the interpreter (`tests/aot/interrupt.sml`).
 * **Raises** are tier 2's in line where the handler has native code,
   `jit_h_raise` where it has not; a handler is pushed in line, with its
   block's address, or by `jit_h_push_handler` where the array is full,
@@ -1151,10 +1179,45 @@ has the configuration `rune:native`. A program that writes an image, or
 reads the count of instructions (native code keeps none, D31 B), is left
 out.
 
+**For AArch64** (M21): `--native=aarch64-linux`, what `--native` alone makes
+on such a machine. The back end is one, written over what a machine gives it
+(`NATIVE_MACHINE`, `lib/native/backend/machine_sig.sml`): the selection
+(`select.sml`), the emission, the allocation, the verifier and the driver
+are the same text for both machines, over the neutral level (`NativeAsm`,
+`NativeAsmA64`) and the runtime's sequences, which `make templates` writes
+for each from its side of the macro-assembler (`NativeSequences`,
+`NativeSequencesA64`); `x64_machine.sml` and `a64_machine.sml` hold the rest,
+the calls into C, the syncs, the divisions, the orders and the conversions of
+reals. The VM's layout is one on both.
+
+* **The registers** are the JIT's (`asm.h`): the VM in `x19`, the allocation
+  pointer in `x21`, the frame in `x22`, the count in `x23`, the function's
+  word of a call by the VM's protocol in `x14`; `x0`, `x9`, `x16`, `x17`,
+  `v0`, `v1` and `v31` any item's scratch. The scan gives out nineteen
+  others, those C keeps first (`x20`, `x24` to `x28`), and twenty-nine for
+  reals. A known call's arguments go in `x1` to `x8`, its results in `x0` and
+  `x1` to `x4`, which the return barrier keeps (`as_result`).
+* **A landing** is at an instruction's address, which is even, so that a
+  frame's return word is that and one (`JIT_RET_BIAS`), and a return takes
+  the one off before it jumps.
+* **The image** is loaded at the beginning of a page of 4 KB, since the code
+  names its slots by their page (`adrp`) and their place in it.
+* **The code** sets few flags: a comparison with 0 and the jump on it are one
+  `cbz` or `tbz`, a copy and an operation in place on it one instruction of
+  three registers (`NativeAsmA64`). A jump that does not reach is
+  lengthened by the buffer (`A64Buffer`).
+
+The oracle `aot-aarch64` holds `tests/aot` at every level, `tests/perf` and
+`tests/lang`, their images run by `bin/runevm-aarch64` under qemu or on such
+a machine by its own VM, to what `runevm` prints here
+(`tests/runner/oracles.sml`; the tag `test-portability`, in the level
+campaign, and `.github/workflows/aarch64.yml`).
+
 ## Native executables (ir-and-optimization M15, M16)
 
 `rune --native -o PROG`, where `PROG` is not a `P.rbc`, writes an
-executable for Linux on x86-64 in place of the image, and runs no
+executable in place of the image, for Linux on x86-64 as this section has
+it, or for Windows or AArch64 (*For Windows* and *For AArch64* below), and runs no
 assembler, linker or C compiler to do so. `NativeObject` (`lib/native`)
 writes the image's code, its table and the program's `.rbc` as an ELF
 relocatable object -- `.text` the code; `.bss` the slots of its helpers
@@ -1212,8 +1275,7 @@ so that the same program, compiled in the same directory (which its debug
 information names) and linked with the same runtime, has the same.
 
 Its `main` takes the VM's options from `RUNEVM_OPTIONS` and the program's
-name from `RUNEVM_NAME` (`runevm --name`), as a program of `runeopt` does
-(`docs/native.md`, *The command line and the environment*), and takes both
+name from `RUNEVM_NAME` (`runevm --name`; `docs/native.md`, *Executables*), and takes both
 out of the environment the program sees; every argument is the program's,
 and `RUNEVM_JIT` and `RUNEVM_JIT_TIER` are not read. It loads the bytecode
 it carries (`load_program_mem`), and where the driver first makes the
@@ -1228,7 +1290,7 @@ address space -- so that tier 2's code calls native code as it does under
 with `--jit=off` or `--jit-stress`, an image of the run refused
 (`EBUSY`), `--count` the interpreter's alone. A world it is started with
 (`RUNEVM_OPTIONS=--restore`) keeps the native code where it is of the same
-program (`linked_same`, as `runeopt`'s `same_program`) and that code gives
+program (`linked_same`) and that code gives
 no results in registers (the table's flag 1, which `runevm --native`
 refuses there). Otherwise it runs without the native code, as does a world
 that `Runtime.restore` brings into the process, of whatever program, which
@@ -1253,8 +1315,7 @@ the runtime's own:
 * **`.eh_frame`**: an entry for each function, from where `.debug_info` has
   it begin (lldb counts from there), which says that its code runs in the
   frame of the enter stub, where C's registers are kept and whose caller's
-  frame begins 64 bytes above `rsp` (`as_stub_enter`, `asm_x64.c`; the same
-  as `runeopt`'s), and from where to where it has more on the machine stack:
+  frame begins 64 bytes above `rsp` (`as_stub_enter`, `asm_x64.c`), and from where to where it has more on the machine stack:
   the reals kept across a slow path's call into C, the register a division
   pushes. The two stubs are called and have entries of their own. So a
   debugger, `perf --call-graph=dwarf` and libgcc's unwinder get from any
@@ -1283,6 +1344,94 @@ frames' ranges to the functions', all of it to `llvm-dwarfdump --verify`,
 and gdb and lldb to stopping at a line, at a function's name and in the
 runtime's C with `main` below, gdb at each instruction of a function that
 moves the machine stack's pointer.
+
+**For Windows** (M20): `rune --native=x86_64-windows -o PROG.exe` makes the
+same of a program for Windows on x86-64, on Linux as on Windows, where it is
+what `--native` alone makes. The runtime it is linked with is in the
+directory `x86_64-windows` of `--runtime`'s (`build/x86_64-windows`; `make
+native-runtime-windows`, by mingw-w64).
+
+* **The code** differs in its calls into C alone (`NativeTarget.windows`):
+  the convention's registers for the arguments, `rsi`, `rdi` and `xmm6` to
+  `xmm15` not kept across a slow path's call, since C keeps them, and the
+  machine stack's pointer never moved: the enter stub's frame has the room
+  a callee is given and that of the registers kept (*Tier 2*, Windows). An
+  image (`P.nat`) says by its flag 2 which convention it follows, and
+  `runevm --native` refuses the other's. The VM's layout is one on both.
+* **The object** is COFF: `.text`; `.rdata`, `.rodata`'s bytes; `.bss` the
+  slots; `.jit` the JIT's region; and the unwind data below.
+* **`lib/link`'s `PeLink`** links it, as `ElfLink` does for Linux, from two
+  files. `librunevm.a` is `bin/runevm.exe`'s runtime with the main of a
+  program linked in, and what mingw-w64's compiler adds to a program: the
+  start file and the members of `libmingw32`, `libmingwex`, `libmsvcrt` and
+  `libgcc` that the runtime needs, without their debug information.
+  `native-link.txt` is the table of its imports, each function with its DLL
+  and the DLL's name for it, as mingw's linker bound them when the runtime
+  was built (`scripts/native-link-windows.sh`): a link reads no import
+  library and no linker script.
+* **The result** is a PE32+ console program that imports from Windows' own
+  DLLs alone. It may be loaded anywhere (`DYNAMIC_BASE`,
+  `HIGH_ENTROPY_VA`), no section is writable and executable, its import
+  slots are read-only once it is loaded, and it has no time or checksum, so
+  that the same program makes the same bytes. The JIT makes its region
+  executable as it does under `bin/runevm.exe`.
+* **Unwinding.** `.pdata` has one `RUNTIME_FUNCTION` for the code of all
+  the functions, and one for the JIT's region, both with the enter stub's
+  frame as their `UNWIND_INFO` (`.xdata`): eight registers pushed, 232
+  bytes, `xmm6` to `xmm15` from 64 bytes up. No prologue is described, for
+  the code is entered with the frame made. The two stubs that syncs and
+  reloads call have no entry, which is how Windows is told that a
+  function's caller is where `rsp` points. So Windows' unwinder, and a
+  debugger that uses it, walks from the runtime's C through the SML code it
+  was called from to `jit_run`, `main` and the start code; as on Linux it
+  shows the innermost SML function alone. An exception raised in C inside
+  such a call (an access violation, `RaiseException`) is dispatched by the
+  same walk: it finds no handler in SML code, whose entries name none, and
+  goes on to the C runtime's in the start code, which ends the process as
+  it ends `runevm.exe`'s. SML's own exceptions never take that way. It is
+  wrong at three places: within the enter and leave stubs; in the C that
+  the return barrier calls, with registers on the stack; and, if the
+  program is stopped at just that instruction, at a jump through a slot (`jmp
+  *slot`), which the unwinder takes for the end of a function that has
+  taken its frame down.
+* **DWARF** is in the executable's `.debug_*` sections, as gdb and lldb
+  read it in mingw's programs, and the symbols in COFF's table. There is no
+  CodeView (F9): Visual Studio sees the unwind data and no names.
+
+`tests/runner/windowschecks.sml` (`windows/exe`, in the tier
+`test-windows`) holds `tests/aot`, `tests/perf` and `tests/lang` made so to
+what the VM prints here, the headers to `llvm-readobj`, the walk to Windows' own
+(`tests/windows/unwind.c`), and the compiler made so to compiling itself to
+the bytes of `bin/rune.rbc`.
+
+**For AArch64** (M21): `rune --native=aarch64-linux -o PROG` makes the same of
+a program for Linux on AArch64, on x86-64 as on such a machine, where it is
+what `--native` alone makes. The runtime it is linked with is in the
+directory `aarch64-linux` of `--runtime`'s (`build/aarch64-linux`; `make
+native-runtime-aarch64`, by the machine's own compiler or, elsewhere, by the
+cross toolchain of `bin/runevm-aarch64`).
+
+* **The object** is ELF, its relocations AArch64's, and it has no
+  `.note.gnu.property`: the code marks no landing for branch target
+  identification. Its JIT's region is on a page of 64 KB, the largest such a
+  machine may have.
+* **`lib/link`'s `ElfLink`** links it, told by the first object's header
+  which machine it is for: AArch64's relocations (`A64.relocate`), a call
+  into a shared library through a stub of four instructions, thread-local
+  storage by the local-exec model alone, no relocation that copies a shared
+  library's datum, the segments on pages of 64 KB. The global offset table
+  is left as the objects ask for it, and a program whose calls do not reach
+  (128 MB either way) is refused.
+* **The archive** calls the shared libraries through those stubs (there is no
+  `-fno-plt`), and asks libgcc for nothing: its atomics are in line
+  (`-mno-outline-atomics`), and `start.c` has the `__clear_cache` that the JIT
+  calls.
+* **`.eh_frame`** says that the caller's frame begins 160 bytes above `sp`
+  (`as_stub_enter`, `asm_a64.c`) and where C's registers are kept below it;
+  a stub that the functions call has its return address in `x30`.
+
+The oracle `exe-aarch64` holds `tests/aot`, `tests/perf`, the examples and the
+compiler compiling itself, made so, to what the VM prints and makes here.
 
 ## The targets: what a machine must provide (M12)
 
@@ -1347,13 +1496,12 @@ What the implementation gives:
 * **The conventions**: the enter stub's saving of what C keeps and its
   taking of the VM and the address to go to (`as_stub_enter`), the
   leave stub (`as_stub_leave`), the register of the i-th argument of
-  a call into C (`as_arg`) and the call (`as_call_c`: through `rax`
-  with the Windows shadow space, or `blr x16`); the trampoline
+  a call into C (`as_arg`) and the call (`as_call_c`: through `rax`,
+  or `blr x16`); the trampoline
   (`as_trampoline`: the VM moved into argument 0, then a jump through
-  the helper's address beside it, or on Windows the shadow space made
-  and the call), which compiled code calls directly (`as_call_to`: a
-  `call rel32`, five bytes, or a `bl`), where the long way was fifteen
-  bytes, twenty-three on Windows, and five or six instructions on
+  the helper's address beside it), which compiled code calls directly
+  (`as_call_to`: a `call rel32`, five bytes, or a `bl`), where the long
+  way is fifteen bytes, and five or six instructions on
   aarch64. On aarch64 every general home is a callee-saved register,
   so a call into C keeps it: the code writes it back where a sync
   wants the slot exact, and does not load it again (`as_keeps_g`).
@@ -1390,10 +1538,10 @@ FFI):
 3. **The call:** a direct call of the helper's trampoline at the start
    of the region, which puts the VM in argument 0 and goes on through
    the helper's absolute address (the code and the runtime may be
-   anywhere in the address space; Windows puts them far apart), the
-   shadow space of the Windows convention reserved around the call; a
+   anywhere in the address space; Windows puts them far apart); a
    helper without one, the same in line (`as_call_c`). The machine
-   stack is aligned by the enter stub and holds nothing else.
+   stack is aligned by the enter stub, whose frame has the room that
+   Windows's convention gives a callee, and holds nothing else.
 4. **What C may do:** allocate and so collect (every register of the
    frame that runs is a root, since every value is in its slot), grow the value stack (which moves
    it), push and pop frames, raise (which pops frames and handlers and

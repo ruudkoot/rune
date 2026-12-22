@@ -16,9 +16,9 @@
 #   sys     POSIX headers of the VM's system layer (runtime/sys/sys_posix.c)
 #   matrix  fetching and building the host compilers (scripts/fetch-hosts.sh)
 #   perf    optional profiling tools
-#   native  what a program of runeopt needs (make test-native): cc that
-#           assembles and links x86-64 code with its line table; the
-#           debuggers and DWARF readers are optional.
+#   native  the debuggers and the readers of ELF and DWARF that the tests of
+#           rune's native code use (make test-register-native), all of them
+#           optional: making native code needs no tool.
 #           Only on Linux for x86-64: elsewhere there is nothing to check
 #   windows mingw-w64 for both Windows VMs (make windows), and whether an
 #           .exe runs here (make test-windows); not part of all, since
@@ -433,17 +433,12 @@ fi
 
 # ---------------------------------------------------------------- native
 if in_scope native; then
-  section "native code (runeopt, make test-native)"
+  section "native code (rune --native, make test-register-native)"
   if [ "$(uname -s) $(uname -m)" != "Linux x86_64" ]; then
-    note native "runeopt makes programs for Linux on x86-64, and this is $(uname -s) $(uname -m): make test-native skips them"
+    note native "rune --native makes code for Linux on x86-64, and this is $(uname -s) $(uname -m): its tests are skipped"
   else
-    # what the code of runeopt is: x86-64, with a line table, assembled and
-    # linked by cc into a position-independent executable
-    printf '\t.file 1 "native.sml"\n\t.text\n\t.globl main\n\t.type main, @function\nmain:\n\t.loc 1 1 1\n\txor %%eax, %%eax\n\tret\n\t.section .note.GNU-stack,"",@progbits\n' > "$tmp/native.s"
-    if "$CC" -o "$tmp/native" "$tmp/native.s" > "$tmp/native.log" 2>&1 && "$tmp/native"; then
-      ok native "$CC assembles and links x86-64 code"
-    else bad native "$CC cannot assemble and link x86-64 code: $(head -1 "$tmp/native.log")" cc
-    fi
+    # making it needs no tool (lib/link links an executable); its tests read
+    # what it says of itself with these
     for t in gdb lldb readelf addr2line dwarfdump perf; do
       if ! path=$(command -v $t 2> /dev/null); then
         warn $t "not found (optional: the checks of debug information; package: $(pkg $t))"

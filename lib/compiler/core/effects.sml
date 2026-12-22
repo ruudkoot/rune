@@ -121,8 +121,8 @@ struct
   (* the summaries of the functions of the units before this one, by their
      stamps, as their bases gave them (UnitBasis): what a call of one of
      them does. Empty where the program is whole. *)
-  val imported : summary IntMap.map ref = ref IntMap.empty
-  val () = CompilerState.cellRoot ("Effects.imported", imported)
+  val imported : summary StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Effects.imported", imported, StampTable.copy)
 
   (* a summary as one number, for a unit's basis: the effects, then the
      kinds read and those written, then term and nret, in 25 bits *)
@@ -137,7 +137,7 @@ struct
   fun find (x : var) : summary option =
     case StampTable.find (!table, x) of
       SOME s => SOME s
-    | NONE => IntMap.find (!imported, x)
+    | NONE => StampTable.find (!imported, x)
 
   (* the summary of the function an application calls: its own where it is
      known, else the top *)
@@ -244,7 +244,7 @@ struct
                                         case StampTable.find (index, x) of
                                           SOME j => j :: cs
                                         | NONE =>
-                                            (case IntMap.find (!imported, x) of
+                                            (case StampTable.find (!imported, x) of
                                                SOME (s : summary) =>
                                                  (fx := orb (!fx, #fx s); r := orb (!r, #reads s); w := orb (!w, #writes s);
                                                   if #term s then () else t := false)
@@ -268,7 +268,7 @@ struct
           fun stampNret (x : var) : bool =
             case StampTable.find (index, x) of
               SOME j => Array.sub (nretA, j)
-            | NONE => (case IntMap.find (!imported, x) of SOME s => #nret s | NONE => false)
+            | NONE => (case StampTable.find (!imported, x) of SOME s => #nret s | NONE => false)
           fun callNret (f : atom) : bool =
             case f of
               Var (x, _) => stampNret x

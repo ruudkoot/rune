@@ -218,6 +218,25 @@ exactly the units X and nothing else.
   memo was, the second build takes `vector.sml` still (the mutant of the
   cache P1). `warm-plan` holds what each build reads for its plan.
 
+* **S132, bodies through a unit between.** `A.twice`, a small polymorphic
+  function of a function, has its Mid kept in `a.sml`'s basis; `B.four` calls
+  it, and `c.sml` names `B.four` alone and copies both. An edit of `c.sml`
+  compiles it alone, though its compile copies `A.twice` out of a basis that no
+  build has loaded since; one of `A.twice`'s body compiles `a.sml`, `b.sml`
+  and `c.sml`, whose usage of `B.four` holds the hash of what its body calls;
+  one of a function beside it, `a.sml` alone; and a line more above it, the
+  three again, whose line tables hold its lines (ir-and-optimization M9).
+  Every build is the bytes of one without the cache.
+* **S133, what a copied body names and a signature hides.** `A.twice` adds to
+  a counter that `A`'s signature hides, so the code of `b.sml`, which has a
+  copy of it, names a global of `a.sml` that no path reaches. It is known by
+  its place in every copied function that names it (`UnitBasis.notePaths`). An
+  edit that moves `a.sml`'s identity and not the function compiles `a.sml`
+  alone; so does one that has both functions name the other counter at the
+  same places, whose Mid is the same, and `b.sml`'s code then names that one;
+  one that changes the places compiles both. Every build is the bytes of one
+  without the cache.
+
 ## Failure and concurrency
 
 * **S31, a compile error.** Break `b.sml`. The build fails, writes no entry
@@ -428,7 +447,7 @@ when the scenarios above were all green
 * **S78, a function marked to be inlined.** A build file marks `A.inc`
   (`inline val A.inc end`); `b.sml` names it, `c.sml` names `A.other`.
   An edit of `inc`'s body compiles `a.sml` and `b.sml`, which copied it
-  (its usage `inlv A.inc` holds by the body's Mid), and not `c.sml` nor
+  (its usage of `A.inc` holds by the body's Mid too), and not `c.sml` nor
   `main.sml`; an edit of `other`'s body compiles `a.sml` alone; and every
   build is the bytes of one without the cache (functors-units M10).
 * **S79, a signature's structure by reference in its own unit.** `s.sml`
@@ -440,7 +459,7 @@ when the scenarios above were all green
   `u.sml` is compiled again and fails, as a build without the cache does.
 * **S80, a unit linked against an import that changed.** `b.sml` calls
   `a.sml`'s `A.add`, which does more than apply a primitive so that it is
-  not copied into `b.sml` (*The cache*, `inlv`), and reads its `A.r`. Built, then `b.sml` edited and
+  not copied into `b.sml` (*The cache*), and reads its `A.r`. Built, then `b.sml` edited and
   compiled again as against another `a.sml`, by `RUNE_REGVERIFY_INJECT`:
   `arity` has its code call `A.add` with one argument more, and what the
   unit expects of its imports say so; `import-arg`, `import-result` and
@@ -471,7 +490,7 @@ when the scenarios above were all green
   it a newline: every offset stays, so its Mid and its signature are the
   same, and the line a trace names of it is another. The copy's line table
   comes from `a.sml`'s source, so `a.sml`'s basis holds the hash of the body's
-  lines and columns, its identity moves, the usage `inlv` does not hold, and
+  lines and columns, its identity moves, the usage of the function does not hold, and
   `b.sml` is compiled again (the build-system roadmap's M1). Before, `b.sml`
   kept the old line, and the program was not the bytes of a build without
   the cache.

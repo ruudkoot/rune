@@ -209,19 +209,19 @@ jobs:
             select: --component compiler '!tag:component:rhc'
           - group: lang
             select: >-
-              --component lang,runtime,runtime/gc,runtime/jit,runtime/register,runtime/stack,opt-native
+              --component lang,runtime,runtime/gc,runtime/jit,runtime/register,runtime/stack,native
               '!tag:component:rhc & !tag:component:compiler'
           - group: tools
             select: >-
               --component rscheme,rprolog,lsp,repl,dap,jupyter,zmtp,jsonrpc,terminal
               '!tag:component:rhc & !tag:component:compiler & !tag:component:lang & !tag:component:runtime
               & !tag:component:runtime/gc & !tag:component:runtime/jit & !tag:component:runtime/register
-              & !tag:component:runtime/stack & !tag:component:opt-native'
+              & !tag:component:runtime/stack & !tag:component:native'
           - group: rest
             select: >-
               '!tag:component:rhc & !tag:component:compiler & !tag:component:lang & !tag:component:runtime
               & !tag:component:runtime/gc & !tag:component:runtime/jit & !tag:component:runtime/register
-              & !tag:component:runtime/stack & !tag:component:opt-native & !tag:component:rscheme
+              & !tag:component:runtime/stack & !tag:component:native & !tag:component:rscheme
               & !tag:component:rprolog & !tag:component:lsp & !tag:component:repl & !tag:component:dap
               & !tag:component:jupyter & !tag:component:zmtp & !tag:component:jsonrpc & !tag:component:terminal'
     steps:
@@ -551,7 +551,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # cross/*, the seven builds of the compiler, runedoc and runeopt making
+  # cross/*, the seven builds of the compiler and runedoc making
   # the same bytes (host:cross): beside the jobs hosts, not after them as
   # the testing-time roadmap's D6 has it, since it installs every host
   # from a cache of its own and makes their builds itself, and nothing

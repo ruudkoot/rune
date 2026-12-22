@@ -37,20 +37,20 @@ struct
           if config="rune" orelse config="new" orelse String.isPrefix "jit" config then
             [!vm] @ (if String.isPrefix "jit" config then jit config else []) @ ["--heap-size","67108864"] @ !options @ [fromRoot ("bin/" ^ program ^ ".rbc")]
           else if config="stack" then [fromRoot "bin/runevm-stack","--heap-size","67108864"] @ !options @ [fromRoot ("bin/" ^ program ^ ".stack.rbc")]
-          else if config="opt" then
+          else if config="native" then
             let val native=output ^ "/" ^ program ^ ".native"
-                val ()=built (program ^ ".native") [fromRoot "bin/runeopt-mlton","--options","--heap-size 67108864",fromRoot ("bin/" ^ program ^ ".stack.rbc"),"-o",native]
-            in [native] end
+                val ()=built (program ^ ".native") (rune @ ["--native","--whole","--no-cache","--build",program ^ ".build","-o",native])
+            in ["env","RUNEVM_OPTIONS=" ^ String.concatWith " " (["--heap-size","67108864"] @ !options),native] end
           else if List.exists (fn x => x=config) ["mlton","polyml","mlkit","smlnj-legacy","smlnj32","smlnj-dev"] then
             let val binary=fromRoot ("bin/" ^ program ^ "-" ^ config) in need (exists binary,"missing host compiler " ^ config);[binary] end
           else raise Failed ("unknown configuration " ^ config)
         fun build config name source =
           let val register=config="rune" orelse config="new" orelse String.isPrefix "jit" config
               val target=output ^ "/" ^ name ^ (if register then ".new.rbc" else ".rbc")
-          in if register orelse config="stack" orelse config="opt" then
+          in if config="native" then let val native=output ^ "/" ^ name ^ ".native" val ()=built (name ^ ".native.compile") (rune @ ["--native",source,"-o",native]) in [native] end
+             else if register orelse config="stack" then
                (built (name ^ "." ^ config ^ ".compile") (rune @ [if register then "--target=registers" else "--target=stack",source,"-o",target]);
-                if config="opt" then let val native=output ^ "/" ^ name ^ ".native" val ()=built (name ^ ".opt") [fromRoot "bin/runeopt-mlton",target,"-o",native] in [native] end
-                else (if register then [!vm] @ (if String.isPrefix "jit" config then jit config else []) else [fromRoot "bin/runevm-stack"]) @ !options @ [target])
+                (if register then [!vm] @ (if String.isPrefix "jit" config then jit config else []) else [fromRoot "bin/runevm-stack"]) @ !options @ [target])
              else if config="mlton" then let val native=output ^ "/" ^ name ^ ".mlton" val ()=built (name ^ ".mlton") [mlton,"-output",native,source] in [native] end
              else if config="polyml" then let val native=output ^ "/" ^ name ^ ".poly" val ()=built (name ^ ".poly") [polyc,"-o",native,source] in [native] end
              else raise Failed ("program configuration unavailable: " ^ config) end

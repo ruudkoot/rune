@@ -42,7 +42,9 @@
      noreturn, from -O1; ir-and-optimization M4, D5 A);
    * a step whose value a step before it made is that step's variable, and
      a call nothing uses of a function that changes nothing goes (Cse; the
-     part cse, from -O1; M4, D10 B).
+     part cse, from -O1; M4, D10 B);
+   * a chain of ^ makes its string at once, not a string for each ^ (the
+     part concat, from -O1; M6, D19 A).
    Every rewrite asks Pass.spend first, so that --fuel can find one that
    breaks a program. The types are kept: what is put in a variable's place
    has its type, and a function put in place is at the types it is called
@@ -2016,32 +2018,127 @@ struct
           end
     | _ => NONE
 
+  (* ---- chains of ^ (ir-and-optimization M6, D19 A) ---- *)
+
+  (* whether they are joined: the part concat *)
+  val joining = ref false
+  val () = CompilerState.cellRoot ("Simplify.joining", joining)
+
+  (* where a raise shows in a trace: the place, and the frames it was
+     inlined from *)
+  fun samePlace (((a, fs), (b, gs)) : pos * pos) : bool =
+    #start a = #start b andalso #file a = #file b andalso
+    ListPair.allEq (fn (f : frame, g : frame) =>
+                      #name f = #name g andalso
+                      (case (#site f, #site g) of
+                         (SOME a, SOME b) => #start a = #start b andalso #file a = #file b
+                       | (NONE, NONE) => true
+                       | _ => false)) (fs, gs)
+
+  (* The code e after x, the concatenation at p of the strings xs, which
+     one step uses and nothing else: where that is the step after it, and a
+     concatenation too, and at the same place -- `a ^ b` begins where
+     `a ^ b ^ c` does -- the strings of both joined by it, and so on up the
+     chain, three by string_concat3, four by string_concat4 and more four
+     at a time; NONE where it is not. The concatenations before the last
+     are not made, and where one would have raised Size, for want of room
+     for a part of the string, the last does, for want of room for all of
+     it, with the same trace. A call or a primitive that stands between two
+     ^ stands between them still, and the ^ after it is at its place, not
+     at theirs. (Chains joined at any place, past steps with no effect,
+     saved the compiler's run no more; and a String.concat of a list in a
+     chain's place half as much, for 1.2% of its compile, the cells'
+     steps.) *)
+  fun chain (c : census, env : env, x : var, xs : atom list, p : pos, e : exp) : exp option =
+    let
+      val string2 = Ty.arrow (Ty.tuple [Ty.string, Ty.string], Ty.string)
+      val string3 = Ty.arrow (Ty.tuple [Ty.string, Ty.string, Ty.string], Ty.string)
+      val string4 = Ty.arrow (Ty.tuple [Ty.string, Ty.string, Ty.string, Ty.string], Ty.string)
+      (* the last of the chain: the strings joined four at a time, from the
+         left *)
+      fun joined (xs, k : rhs -> exp) : exp =
+        case xs of
+          [a, b] => k (Prim ("string_concat", string2, xs))
+        | [a, b, d] => k (Prim ("string_concat3", string3, xs))
+        | [a, b, d, f] => k (Prim ("string_concat4", string4, xs))
+        | a :: b :: d :: f :: rest =>
+            let val y = freshStamp ()
+            in
+              StampTable.insert (#vars c, y, 1);
+              Let (y, ([], Ty.string), Prim ("string_concat4", string4, [a, b, d, f]), joined (Var (y, []) :: rest, k))
+            end
+        | _ => bug "a chain of one string"
+      (* x is the variable of the concatenation so far, xs its strings, and
+         here the place of e *)
+      fun after (x, xs, here, e) : exp option =
+        case e of
+          Mark (p', e) => Option.map (fn e => Mark (p', e)) (after (x, xs, p', e))
+        | Let (y, s as (tvs, _), r, rest) =>
+            (case (substRhs (env, r), tvs) of
+               (Atom a, _) =>
+                 (* another name of x, or of something else *)
+                 if not (among (x, [a])) then Option.map (fn e => Let (y, s, r, e)) (after (x, xs, here, rest))
+                 else if null tvs andalso uses (c, y) = 1 then after (y, xs, here, rest)
+                 else NONE
+             | (Prim ("string_concat", _, ys), []) =>
+                 if not (among (x, ys)) orelse not (samePlace (p, here)) then NONE
+                 else
+                   let val xs = together (x, xs, ys)
+                   in
+                     case (if uses (c, y) = 1 then after (y, xs, here, rest) else NONE) of
+                       SOME e => SOME e
+                     | NONE => if spend () then SOME (joined (xs, fn r => Let (y, s, r, rest))) else NONE
+                   end
+             | _ => NONE)
+        | Return r =>
+            (case substRhs (env, r) of
+               Prim ("string_concat", _, ys) =>
+                 if among (x, ys) andalso samePlace (p, here) andalso spend () then SOME (joined (together (x, xs, ys), Return))
+                 else NONE
+             | _ => NONE)
+        | _ => NONE
+      and among (x, ys) = List.exists (fn Var (z, _) => z = x | _ => false) ys
+      and together (x, xs, ys) = List.concat (List.map (fn a as Var (z, _) => if z = x then xs else [a] | a => [a]) ys)
+    in after (x, xs, p, e) end
+
+  (* chain, for a step of x that is a concatenation, at the place here *)
+  fun chained (c : census, env : env, x : var, tvs : int list, r : rhs, body : exp) : exp option =
+    case (r, tvs) of
+      (Prim ("string_concat", _, xs), []) => if !joining andalso uses (c, x) = 1 then chain (c, env, x, xs, !here, body) else NONE
+    | _ => NONE
+
   (* A round: e simplified in env, with the census taken before. *)
   fun simp (c : census, env : env, e : exp) : exp =
     case e of
       Let (x, s as (tvs, t), r, body) =>
-        let val r = specialised (known (env, substRhs (env, r)))
+        let val r = known (env, substRhs (env, r))
         in
-          case (r, tvs) of
-            (App (f, args), []) =>
-              (case calleeOf f of
-                 SOME (g, ts) =>
-                   (* a call of a small function: its body, whose results go
-                      to a join point for what follows, which is where the
-                      call was *)
-                   let
-                     val j = freshStamp ()
-                     val site = !here
-                     fun give (Atom a) = Jump (j, [a])
-                       | give r = let val v = freshStamp () in Let (v, ([], t), r, Jump (j, [Var (v, [])])) end
-                   in
-                     case inlined (g, ts, args, SOME give) of
-                       SOME b => (uncount (c, f :: args); censusInto (c, b);
-                                  simp (c, env, Join (j, [(x, t)], Mark (site, body), b)))
-                     | NONE => letStep (c, env, x, s, r, body)
-                   end
-               | NONE => letStep (c, env, x, s, r, body))
-          | _ => letStep (c, env, x, s, r, body)
+          case chained (c, env, x, tvs, r, body) of
+            SOME e => simp (c, env, e)
+          | NONE =>
+              let val r = specialised r
+              in
+                case (r, tvs) of
+                  (App (f, args), []) =>
+                    (case calleeOf f of
+                       SOME (g, ts) =>
+                         (* a call of a small function: its body, whose results go
+                            to a join point for what follows, which is where the
+                            call was *)
+                         let
+                           val j = freshStamp ()
+                           val site = !here
+                           fun give (Atom a) = Jump (j, [a])
+                             | give r = let val v = freshStamp () in Let (v, ([], t), r, Jump (j, [Var (v, [])])) end
+                         in
+                           case inlined (g, ts, args, SOME give) of
+                             SOME b => (uncount (c, f :: args); censusInto (c, b);
+                                        simp (c, env, Join (j, [(x, t)], Mark (site, body), b)))
+                           | NONE => letStep (c, env, x, s, r, body)
+                         end
+                     | NONE => letStep (c, env, x, s, r, body))
+                | _ => letStep (c, env, x, s, r, body)
+              end
         end
     | Fun (fs, body) =>
         if List.all (fn f => uses (c, #name f) = 0) fs andalso spend () then simp (c, env, body)
@@ -3049,9 +3146,9 @@ struct
      are the level's sizes, growth, rounds and flattenJoin
      (MidOptions.limits). *)
   type options = {inline : bool, specialise : bool, equality : bool, once : bool, fspec : bool,
-                  noreturn : bool, cse : bool, loopify : MidOptions.loopify, limits : MidOptions.limits}
+                  noreturn : bool, cse : bool, concat : bool, loopify : MidOptions.loopify, limits : MidOptions.limits}
 
-  fun program ({inline, specialise, equality, once = onceOn, fspec, noreturn, cse, loopify, limits} : options)
+  fun program ({inline, specialise, equality, once = onceOn, fspec, noreturn, cse, concat, loopify, limits} : options)
               (p : program) : program =
     let
       (* the summaries of p's functions, for the cut and the CSE; what
@@ -3059,6 +3156,7 @@ struct
          they hold through its rounds (MidLint checks, at level 2) *)
       val () = if noreturn orelse cse then Effects.make p else Effects.clear ()
       val () = (cutting := noreturn; Cse.reset (); Cse.on := cse; cseOn := cse)
+      val () = joining := concat
       val () = inlining := inline
       val () = fspecOn := (specialise andalso fspec)
       val {inlineSize = size0, specialiseSize = size1, growth, rounds = roundsN, flattenJoin = flatten, ...} = limits

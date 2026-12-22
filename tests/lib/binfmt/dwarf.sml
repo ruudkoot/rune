@@ -81,11 +81,12 @@ struct
   fun testFrames () =
     let
       val section =
-        D.objectFramesX64 {rules = [[D.CfaDefCfa (7, 64), D.CfaOffset (16, ~8), D.CfaOffset (6, ~16)], [D.CfaDefCfa (7, 8), D.CfaOffset (16, ~8)]],
-                           functions = [{rule = 1, start = 0, size = 16, ops = []},
-                                        {rule = 0, start = 16, size = 100000,
-                                         ops = [D.CfaAdvanceLoc 63, D.CfaDefCfaOffset 80, D.CfaAdvanceLoc 200, D.CfaDefCfaOffset 64,
-                                                D.CfaAdvanceLoc 300, D.CfaDefCfaOffset 72, D.CfaAdvanceLoc 70000, D.CfaDefCfaOffset 64]}]}
+        D.objectFrames {returnAddress = 16,
+                        rules = [[D.CfaDefCfa (7, 64), D.CfaOffset (16, ~8), D.CfaOffset (6, ~16)], [D.CfaDefCfa (7, 8), D.CfaOffset (16, ~8)]],
+                        functions = [{rule = 1, start = 0, size = 16, ops = []},
+                                     {rule = 0, start = 16, size = 100000,
+                                      ops = [D.CfaAdvanceLoc 63, D.CfaDefCfaOffset 80, D.CfaAdvanceLoc 200, D.CfaDefCfaOffset 64,
+                                             D.CfaAdvanceLoc 300, D.CfaDefCfaOffset 72, D.CfaAdvanceLoc 70000, D.CfaDefCfaOffset 64]}]}
       val bytes = filled (section, fn _ => 4, fn (at, D.InCode k) => I (base + k - (vaddr + at)) | _ => I 0)
       val {cies, fdes} = D.decodeEhFrame {order = order, addressSize = 8, sectionVaddr = I vaddr} bytes
       fun cfa (k, pc) =
@@ -106,8 +107,8 @@ struct
     in
       refused ("rows not by address", fn () => lines [{at = 5, file = 1, line = 1, column = 1}, {at = 4, file = 1, line = 1, column = 1}]);
       refused ("a row past the code", fn () => lines [{at = 20006, file = 1, line = 1, column = 1}]);
-      refused ("frames of no rule", fn () => D.objectFramesX64 {rules = [[]], functions = [{rule = 1, start = 0, size = 1, ops = []}]});
-      refused ("an advance backwards", fn () => D.objectFramesX64 {rules = [[]], functions = [{rule = 0, start = 0, size = 9, ops = [D.CfaAdvanceLoc ~1]}]})
+      refused ("frames of no rule", fn () => D.objectFrames {returnAddress = 16, rules = [[]], functions = [{rule = 1, start = 0, size = 1, ops = []}]});
+      refused ("an advance backwards", fn () => D.objectFrames {returnAddress = 16, rules = [[]], functions = [{rule = 0, start = 0, size = 9, ops = [D.CfaAdvanceLoc ~1]}]})
     end
 
   val tests =

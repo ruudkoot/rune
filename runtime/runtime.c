@@ -1,8 +1,7 @@
 /* The runtime: what a VM does besides dispatching instructions. The frames
    and handlers, raising, the trace of a failure, structural equality, how a
    program begins and how a run ends. runevm-stack is interp.c and main.c on top
-   of it, heap.c, loader.c, prims.c, image.c and a system layer, and so is a
-   program that runeopt made (docs/native.md). */
+   of it, heap.c, loader.c, prims.c, image.c and a system layer. */
 #include "gc/gc.h"
 #include "sys/sys.h"
 #include "intinf.h"
@@ -65,8 +64,8 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
 /* A stack that would exceed --stack-size: a recursion without end, most
    likely, which is stopped here rather than at the machine's memory. The
    limit bounds the bytes of the stack's three arrays together -- its
-   values, and the frames and handlers beside them (runevm-stack's and
-   runeopt's frames; runevm's are in the values) -- not each. A VM made
+   values, and the frames and handlers beside them (runevm-stack's
+   frames; runevm's are in the values) -- not each. A VM made
    without vm_init (one an image is read into) has the default. */
 #define STACK_LIMIT_DEFAULT ((size_t)1 << 30)   /* 1 GiB: 134 million values, the frames and handlers among them */
 static size_t stack_limit(const VM *vm) { return vm->stack_limit ? vm->stack_limit : STACK_LIMIT_DEFAULT; }
@@ -124,6 +123,7 @@ static size_t stack_capacity(VM *vm, size_t cap, size_t first, size_t need, size
     return ncap;
 }
 
+static void clean_written(VM *vm);
 void vm_grow_stack(VM *vm, size_t need) {
     if (need <= vm->stack_cap) return;
     size_t ncap = stack_capacity(vm, vm->stack_cap, 1024, need, sizeof(Value));
@@ -131,7 +131,7 @@ void vm_grow_stack(VM *vm, size_t need) {
     if (!ns) { fprintf(stderr, "runevm: out of memory (stack)\n"); exit(2); }
     vm->stack = ns;
     vm->stack_cap = ncap;
-    if (vm->stack_room) vm->stack_room = vm_room(vm, vm->stack_clean);   /* where the clean part ends now */
+    if (vm->stack_room) { vm->stack_room = vm_room(vm, vm->stack_clean); clean_written(vm); }   /* where the clean part ends now */
 }
 
 void vm_grow_frames(VM *vm) {
@@ -235,7 +235,7 @@ static void stack_give_back(VM *vm) {
         || values * sizeof(Value) + frames * sizeof(Frame) + handlers * sizeof(Handler) > limit) return;
     vm->stack = stack_shrunk(vm->stack, &vm->stack_cap, values, 1024, sizeof(Value));
     if (vm->stack_clean > vm->stack_cap) vm->stack_clean = vm->stack_cap;
-    if (vm->stack_room) vm->stack_room = vm_room(vm, vm->stack_clean);   /* the stack may have moved */
+    if (vm->stack_room) { vm->stack_room = vm_room(vm, vm->stack_clean); clean_written(vm); }   /* the stack may have moved */
     if (vm->frames_cap) vm->frames = stack_shrunk(vm->frames, &vm->frames_cap, frames, 256, sizeof(Frame));
     if (vm->handlers_cap) vm->handlers = stack_shrunk(vm->handlers, &vm->handlers_cap, handlers, 64, sizeof(Handler));
     vm->stack_lent = stack_bytes(vm) > limit;   /* (an array realloc would not shrink) */
@@ -838,13 +838,14 @@ int vm_raise_loop(VM *vm) {
 int vm_interrupt(VM *vm) {
     /* the debugger's bit stays, and a pending limit's (vm_limit_passed) */
     vm->interrupt = (vm->dbg && vm->dbg->on ? 2 : 0) | (vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0);
+    vm_alloc_limit(vm);   /* the allocations' limit, which the interrupt made 0 (D30 B) */
     if (!vm->interrupt_exn) vm_fatal(vm, "an interrupt with no exception to raise");
     return vm_raise(vm, mk_ptr(vm->interrupt_exn));
 }
 
 /* A program begins: the builtin exception constructors, then a frame for
    function 0 applied to unit, at its first instruction. What vm_run does
-   before its loop, and what a program runeopt made does before its code. */
+   before its loop. */
 void vm_start(VM *vm) {
     Program *p = &vm->prog;
 
@@ -864,10 +865,6 @@ void vm_start(VM *vm) {
     vm_frame_top_level(vm);
     vm->pc = p->funcs[0].code_offset;
 }
-
-/* Set by a program runeopt made (runtime/native/native.c): whether the world of an image
-   runs the program it carries, which Runtime.restore asks (vm_become). */
-int (*vm_same_program)(const VM *world) = NULL;
 
 /* A VM about to load a program: the three standard files, and a heap whose
    semispace is `heap` bytes. */

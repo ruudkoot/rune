@@ -4,8 +4,10 @@ NATIVE_IMAGE	signature			required	declared	lib/native/native_image_sig.sml
 NATIVE_LAYOUT	signature			required	declared	lib/native/native_layout.sml
 NATIVE_OBJECT	signature			required	declared	lib/native/native_object_sig.sml
 NATIVE_SEQUENCES	signature			required	declared	lib/native/native_sequences_sig.sml
-NativeAsm	structure	NATIVE_ASM	where type t = X64Buffer.t	required	ascribed	lib/native/native_asm.sml
+NativeAsm	structure	NATIVE_ASM	where type t = X64Buffer.t where type instr = X64.instr	required	ascribed	lib/native/native_asm.sml
+NativeAsmA64	structure	NATIVE_ASM	where type t = A64Buffer.t where type instr = A64.instr	required	ascribed	lib/native/native_asm_a64.sml
 NativeImage	structure	NATIVE_IMAGE		required	ascribed	lib/native/native_image.sml
 NativeLayout	structure	NATIVE_LAYOUT		required	ascribed	lib/native/native_layout.sml
 NativeObject	structure	NATIVE_OBJECT		required	ascribed	lib/native/native_object.sml
-NativeSequences	structure	NATIVE_SEQUENCES		required	ascribed	lib/native/native_sequences.sml
+NativeSequences	structure	NATIVE_SEQUENCES	where type t = NativeAsm.t	required	ascribed	lib/native/native_sequences.sml
+NativeSequencesA64	structure	NATIVE_SEQUENCES	where type t = NativeAsmA64.t	required	ascribed	lib/native/native_sequences_a64.sml

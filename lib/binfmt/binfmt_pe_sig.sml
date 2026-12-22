@@ -61,7 +61,8 @@ sig
     value : Word32.word,
     sectionNumber : int, (* `0` = undefined, `~1` = absolute, `~2` = debug, `>= 1` = 1-based section. *)
     symType : int,
-    storageClass : int   (* `2` = `IMAGE_SYM_CLASS_EXTERNAL`, `3` = `IMAGE_SYM_CLASS_STATIC`. *)
+    storageClass : int,  (* `2` = `IMAGE_SYM_CLASS_EXTERNAL`, `3` = `IMAGE_SYM_CLASS_STATIC`, `105` = `IMAGE_SYM_CLASS_WEAK_EXTERNAL`. *)
+    aux : Word8Vector.vector (* Its auxiliary records, 18 bytes each; `#index` counts them as the file does. *)
   }
 
   (* Parsed COFF relocation (`IMAGE_RELOCATION`). *)
@@ -135,6 +136,14 @@ sig
   val scnMemRead : Word32.word
   (* `IMAGE_SCN_MEM_WRITE` writable memory section flag (`0x80000000`). *)
   val scnMemWrite : Word32.word
+  (* `IMAGE_SCN_LNK_COMDAT`, a section of which a link keeps one (`0x1000`). *)
+  val scnLnkComdat : Word32.word
+  (* `IMAGE_SCN_LNK_INFO`, a section for the linker, such as `.drectve` (`0x200`). *)
+  val scnLnkInfo : Word32.word
+  (* `IMAGE_SCN_LNK_REMOVE`, a section no image has (`0x800`). *)
+  val scnLnkRemove : Word32.word
+  (* `IMAGE_SCN_MEM_DISCARDABLE`, a section needed at load alone (`0x2000000`). *)
+  val scnMemDiscardable : Word32.word
 
   (* ---- Detection, Parsing & Utilities ---- *)
 
@@ -201,4 +210,133 @@ sig
     rdata : Word8Vector.vector,
     data : Word8Vector.vector
   } -> Word8Vector.vector
+
+  (* ---- What a Linker Reads of an Object ---- *)
+
+  (* `sectionAlign flags` returns the alignment the characteristics `flags` of an object's section ask for, 16 where they ask for none.
+
+     Example: `BinfmtPe.sectionAlign 0wx00700000 = 64` *)
+  val sectionAlign : Word32.word -> int
+
+  (* How a linker picks among the COMDAT sections of one name (`IMAGE_COMDAT_SELECT_*`): the first, or `Associative` with the section of that index. *)
+  datatype selection = NoDuplicates | Any | SameSize | ExactMatch | Associative of int | Largest
+
+  (* `comdat sym` returns the selection of the COMDAT section whose own symbol (static, value 0, with an auxiliary record) is `sym`. *)
+  val comdat : symbol -> selection option
+
+  (* `weakDefault sym` returns the index of the symbol that stands in for the weak external `sym` where nothing else defines it. *)
+  val weakDefault : symbol -> int option
+
+  (* ---- Relocatable Objects by Index (compilers) ---- *)
+
+  (* A section's bytes for `encodeObject`: given, or uninitialized data of a size. *)
+  datatype contents = Bytes of Word8Vector.vector | NoBits of int
+
+  (* Section specification for `encodeObject`: `align` is a power of two up to 8192, which its characteristics are given. *)
+  type object_section = {name : string, characteristics : Word32.word, align : int, contents : contents}
+
+  (* Where a symbol of `encodeObject` is defined: in a section by its index in the list given, or nowhere (`IMAGE_SYM_UNDEFINED`), or a number. *)
+  datatype sym_place = Undefined | Absolute | InSection of int
+
+  (* Symbol specification for `encodeObject`. *)
+  type object_symbol = {name : string, place : sym_place, value : int, function : bool, external : bool}
+
+  (* What a relocation of `encodeObject` names: a symbol by its index in the list given, or a section's own symbol by the section's index. *)
+  datatype reloc_target = ToSymbol of int | ToSection of int
+
+  (* Relocation specification for `encodeObject`: `rawType` is the machine's `IMAGE_REL_*` number.
+
+     The addend is written over the field, of eight bytes for
+     `IMAGE_REL_AMD64_ADDR64`, two for `IMAGE_REL_AMD64_SECTION` and four for
+     the others. *)
+  type object_reloc = {offset : int, rawType : int, target : reloc_target, addend : IntInf.int}
+
+  (* `encodeObject {arch, file, sections, symbols, relocations}` builds a COFF object whose symbols and relocations name each other by index.
+
+     It takes time linear in the object's size. Its symbol table is the
+     source `file`'s name (none where it is empty), a symbol for each section
+     with its auxiliary record, then `symbols` in the order given; a section of more than
+     65,534 relocations has their count as COFF has it
+     (`IMAGE_SCN_LNK_NRELOC_OVFL`). *)
+  val encodeObject : {
+    arch : BinfmtArch.arch,
+    file : string,
+    sections : object_section list,
+    symbols : object_symbol list,
+    relocations : (int * object_reloc list) list
+  } -> Word8Vector.vector
+
+  (* ---- Encoding PE32+ Records (linkers) ---- *)
+
+  (* A section header as written: `name` has at most eight characters (`/N`, an offset in the string table, for a longer one). *)
+  type image_section = {
+    name : string,
+    virtualSize : int,
+    rva : int,
+    rawSize : int,
+    rawOffset : int,
+    characteristics : Word32.word
+  }
+
+  (* What `encodeImageHeaders` writes of an image.
+
+     `characteristics` and `dllCharacteristics` are the file header's and
+     the optional header's flags; a stack or heap of
+     `(reserve, commit)` bytes; `directories` the data directories there
+     are, each its number, its address and its size; `symbols` where the file's
+     symbol table is and how many records it has, `(0, 0)` for none. *)
+  type image = {
+    arch : BinfmtArch.arch,
+    characteristics : int,
+    dllCharacteristics : int,
+    imageBase : IntInf.int,
+    entryRva : int,
+    subsystem : int,
+    stack : int * int,
+    heap : int * int,
+    directories : (int * int * int) list,
+    symbols : int * int,
+    sections : image_section list
+  }
+
+  (* `imageHeadersSize n` returns the bytes of the headers of an image of `n` sections, in whole units of `fileAlignment`. *)
+  val imageHeadersSize : int -> int
+  (* `fileAlignment` is the unit of an image's file `encodeImageHeaders` writes, 512, *)
+  val fileAlignment : int
+  (* and `sectionAlignment` that of its memory, 4096. *)
+  val sectionAlignment : int
+
+  (* `encodeImageHeaders image` returns the DOS header and stub, the PE signature, the file header, the PE32+ optional header and the section headers of `image`.
+
+     The sections are in the order of their addresses, the first at the
+     first unit of memory after the headers. No time and no checksum is
+     written, so that the same image has the same bytes. *)
+  val encodeImageHeaders : image -> Word8Vector.vector
+
+  (* A symbol's name as a record has it: itself, or its offset in the string table. *)
+  datatype symbol_name = Short of string | Long of int
+
+  (* `encodeSymbol {name, value, section, function, storageClass}` returns the 18-byte symbol record.
+
+     A name of more than eight characters is given by its offset in the
+     string table. *)
+  val encodeSymbol : {name : symbol_name, value : Word32.word, section : int, function : bool, storageClass : int} -> Word8Vector.vector
+
+  (* `encodeBaseRelocations rvas` returns the `.reloc` section of the 64-bit words at `rvas`, which rise. *)
+  val encodeBaseRelocations : int list -> Word8Vector.vector
+
+  (* One step of a prologue that an unwinder takes back (`UNWIND_CODE`), registers by their numbers.
+
+     `Push r` a register pushed; `Allocate n` room of `n` bytes made on the
+     stack; `SaveXmm (r, k)` the 128 bits of an xmm register kept `k` bytes
+     above the stack's pointer as it is after the prologue. *)
+  datatype unwind_op = Push of int | Allocate of int | SaveXmm of int * int
+
+  (* `encodeUnwindInfo ops` returns the `UNWIND_INFO` of code that runs, from its first byte, after the prologue `ops`, given in the order it was run.
+
+     So has code that is entered with its frame made: the size of its
+     own prologue is 0.
+
+     Example: `BinfmtPe.encodeUnwindInfo [BinfmtPe.Push 3, BinfmtPe.Allocate 32] = Word8Vector.fromList [0w1, 0w0, 0w2, 0w0, 0w0, 0wx32, 0w0, 0wx30]` *)
+  val encodeUnwindInfo : unwind_op list -> Word8Vector.vector
 end

@@ -21,7 +21,11 @@
    linked into it (VM.linked, LinkedProgram): its code is where it was
    linked, in the executable's text, and the slots its code reads are
    in its bss, filled here; nothing is copied. Included by jit.c on x86-64
-   alone. */
+   and AArch64 (M21): the VM's layout is the same on both, so that the key
+   does not tell their images apart, and the image's flag 4 does; and on
+   x86-64 for Linux and for Windows (M20), whose code calls C by another
+   convention: flag 2. An image for another target than this VM's is
+   refused. */
 #include "register/jit/compile.h"
 #include "register/jit/native_layout.h"
 #include "register/live.h"
@@ -106,7 +110,12 @@ static uint64_t nat_h_apply(VM *vm, int64_t cbo, int64_t nt) {
         break;
     }
     Value *at = vm->stack + cb + calls[target].need - ROOM_SLACK;
-    if ((uintptr_t)at > vm->stack_room) jit_h_grow(vm, at);
+    if ((uintptr_t)at > vm->stack_room) {
+        /* a limit passed just now, by this call's own arguments: raised at
+           the callee's poll, and the frame has room for its unit below */
+        if (vm_limit_due(vm)) vm_grow_stack(vm, cb + calls[target].need);
+        else jit_h_grow(vm, at);
+    }
     size_t to = cb;
     if (tail) {
         /* the callee's frame moved down onto the caller's, its return word
@@ -131,6 +140,42 @@ static const void *nat_h_poll(VM *vm, int64_t entry) {
     return r ? r : JIT_LEAVE;
 }
 
+/* the room of a call claimed as jit_h_grow claims it, at a function's
+   entry and where a frame is made for the VM's protocol, then the call's
+   poll, as tier 2's room check takes it (compile.c, SLOW_GROW): the
+   answer nat_h_poll's. The code goes on past its check, never back to it:
+   the room's limit stays 0 while an interrupt waits that the poll leaves
+   (vm_poll_soon). */
+static const void *nat_h_growp(VM *vm, const Value *at) {
+    jit_h_grow(vm, at);
+    return vm->interrupt ? nat_h_poll(vm, 1) : JIT_BACK;
+}
+
+/* nat_h_apply after the call's poll: a call through the general path may
+   enter no function (a partial application), and a limit that waits is
+   raised before the room is claimed, which jit_h_grow leaves to the poll.
+   nat_h_apply's answer, a function's word (odd) or 0, or twice where the
+   poll goes (nat_h_poll). */
+static uint64_t nat_h_applyp(VM *vm, int64_t cbo, int64_t nt) {
+    if (vm->interrupt) {
+        const void *go = nat_h_poll(vm, 1);
+        if (go != JIT_BACK) return 2 * (uint64_t)(uintptr_t)go;
+    }
+    return nat_h_apply(vm, cbo, nt);
+}
+
+/* an allocation's slow path, its limit a poll (D30 B): the interrupt that
+   made the limit 0 taken first, as nat_h_poll takes it, then the object
+   made: its address, or twice where the poll goes and one, which no
+   object's address is */
+static uint64_t nat_h_allocp(VM *vm, int kind, int contag, uint32_t n) {
+    if (vm->interrupt) {
+        const void *go = nat_h_poll(vm, 0);
+        if (go != JIT_BACK) return 2 * (uint64_t)(uintptr_t)go + 1;
+    }
+    return (uint64_t)(uintptr_t)jit_h_alloc(vm, kind, contag, n);
+}
+
 /* Runtime.link's primitive: where the program grew (PRIM_NEW_WORLD, the
    result pushed) the JIT's tables are made to hold the new functions, as
    the loop has them made (NEW_PROGRAM), and the code goes on with the
@@ -150,18 +195,18 @@ static void wr64(uint8_t *p, uint64_t v) { for (int i = 0; i < 8; i++) p[i] = (u
 static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
     uint64_t at;
     (void)vm;
-    if (strcmp(name, "grow") == 0) { void (*f)(VM *, const Value *) = jit_h_grow; FN(f); }
-    if (strcmp(name, "alloc") == 0) { Obj *(*f)(VM *, int, int, uint32_t) = jit_h_alloc; FN(f); }
+    if (strcmp(name, "growp") == 0) { const void *(*f)(VM *, const Value *) = nat_h_growp; FN(f); }
     if (strcmp(name, "pushh") == 0) { void (*f)(VM *, int32_t, const void *) = jit_h_push_handler; FN(f); }
     if (strcmp(name, "raise") == 0) { const void *(*f)(VM *, int32_t) = jit_h_raise; FN(f); }
     if (strcmp(name, "fatal") == 0) { void (*f)(VM *, int64_t) = nat_h_fatal; FN(f); }
     if (strcmp(name, "store") == 0) { void (*f)(VM *, Value, int64_t, Value) = nat_h_store; FN(f); }
-    if (strcmp(name, "apply") == 0) { uint64_t (*f)(VM *, int64_t, int64_t) = nat_h_apply; FN(f); }
+    if (strcmp(name, "applyp") == 0) { uint64_t (*f)(VM *, int64_t, int64_t) = nat_h_applyp; FN(f); }
     if (strcmp(name, "mkreal") == 0) { Value (*f)(VM *, uint64_t) = nat_h_mkreal; FN(f); }
     if (strcmp(name, "poll") == 0) { const void *(*f)(VM *, int64_t) = nat_h_poll; FN(f); }
+    if (strcmp(name, "allocp") == 0) { uint64_t (*f)(VM *, int, int, uint32_t) = nat_h_allocp; FN(f); }
     /* a function of the C library on reals, called with its arguments in
-       xmm0 and xmm1 and nothing of the VM (the VM in rdi, which it does not
-       read): all the primitive does (prims.c, p_real_sin and the others) */
+       xmm0 and xmm1 and nothing of the VM (which is in the first integer
+       argument's register, which it does not read): all the primitive does (prims.c, p_real_sin and the others) */
     static const struct { const char *name; double (*f1)(double); double (*f2)(double, double); } libm[] = {
         { "exp", exp, NULL }, { "log", log, NULL }, { "sin", sin, NULL }, { "cos", cos, NULL }, { "tan", tan, NULL },
         { "atan", atan, NULL }, { "sinh", sinh, NULL }, { "cosh", cosh, NULL }, { "tanh", tanh, NULL },
@@ -187,7 +232,7 @@ static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
 
 /* the bytes of a file, whole; NULL where it cannot be read */
 static uint8_t *nat_read(const char *path, size_t *len) {
-    FILE *fp = fopen(path, "rb");
+    FILE *fp = sys_fopen(path, "rb");
     if (!fp) return NULL;
     if (fseek(fp, 0, SEEK_END) != 0) { fclose(fp); return NULL; }
     long n = ftell(fp);
@@ -220,7 +265,7 @@ static void nat_refuse(const char *path, const char *why) {
    each one's bits and its constant), the functions (id, start, size,
    register entry, frame, room, landings and each landing's offset, pc and
    mask) and the code */
-enum { NAT_VERSION = 2, NAT_HEADER = 44 };
+enum { NAT_VERSION = 2, NAT_HEADER = 44, NAT_AARCH64 = 4, NAT_ALIGN = JIT_TARGET == 2 ? 4096 : 16 };
 
 void nat_load(VM *vm, JitProgram *jit) {
     const LinkedProgram *lp = vm->linked;
@@ -244,6 +289,7 @@ void nat_load(VM *vm, JitProgram *jit) {
     if (!f) nat_refuse(path, "cannot read it");
     if (len < NAT_HEADER || memcmp(f, "RNAT", 4) || rd32(f + 4) != NAT_VERSION) nat_refuse(path, "not an image of native code of this version");
     if (rd32(f + 8) != native_layout_key()) nat_refuse(path, "made for another build of the VM (its layout's key)");
+    if (((rd32(f + 40) & 2) != 0) != JIT_WIN) nat_refuse(path, JIT_WIN ? "made for Linux" : "made for Windows");
     if (!lp) {
         uint8_t *rbc = vm->jit.native_rbc ? nat_read(vm->jit.native_rbc, &rlen) : NULL;
         if (!rbc || rd32(f + 16) != (uint32_t)rlen || rd32(f + 12) != nat_hash(rbc, rlen)) nat_refuse(path, "made of another program");
@@ -251,6 +297,7 @@ void nat_load(VM *vm, JitProgram *jit) {
     }
     uint32_t nprog = rd32(f + 20), nnat = rd32(f + 24), ncode = rd32(f + 28), nhelp = rd32(f + 32), nreal = rd32(f + 36);
     uint32_t flags = rd32(f + 40);
+    if (!!(flags & NAT_AARCH64) != (JIT_TARGET == 2)) nat_refuse(path, "made for another machine");
     /* the loader appends its apply functions after the program's own */
     if (nprog > vm->prog.nfuncs) nat_refuse(path, "of a program of more functions");
     if (JIT_CALLS_RET(vm)) nat_refuse(path, "not under --jit-returns=call");
@@ -266,6 +313,9 @@ void nat_load(VM *vm, JitProgram *jit) {
     /* the code after the table in an image; in an executable, linked */
     if (code > end || (size_t)(end - code) != (lp ? 0 : ncode)) nat_refuse(path, "its sizes do not add up");
     size_t size = ((size_t)ncode + 15) & ~(size_t)15;
+    /* AArch64's code names a slot by the page it is in, told from the
+       code's beginning, which is therefore a page's */
+    if (!lp && NAT_ALIGN > 16) jit->code_used = (jit->code_used + NAT_ALIGN - 1) & ~(size_t)(NAT_ALIGN - 1);
     if (!lp && jit->code_used + size + ((size_t)1 << 20) > jit->code_top) nat_refuse(path, "no room in the code region");
     uint8_t *at = lp ? (uint8_t *)(uintptr_t)LINKED_AT(lp, code) : jit->code_mem + jit->code_used;
     /* a slot of the code: in the image's code, or the executable's bss */

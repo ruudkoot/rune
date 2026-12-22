@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md) |
 | Status | required |
-| Members | 100 |
+| Members | 99 |
 | Tests | not listed |
 | Source | [lib/native/native\_layout.sml](../../../../lib/native/native_layout.sml) |
 
@@ -31,7 +31,6 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`FRAME_BASE`](../sig/NATIVE_LAYOUT.md#val-frame_base) | `int` |
 | val | [`FRAME_CLOSURE`](../sig/NATIVE_LAYOUT.md#val-frame_closure) | `int` |
 | val | [`FRAME_FUNC`](../sig/NATIVE_LAYOUT.md#val-frame_func) | `int` |
-| val | [`FRAME_NATIVE_RET`](../sig/NATIVE_LAYOUT.md#val-frame_native_ret) | `int` |
 | val | [`FRAME_RET_PC`](../sig/NATIVE_LAYOUT.md#val-frame_ret_pc) | `int` |
 | val | [`FRAME_SIZE`](../sig/NATIVE_LAYOUT.md#val-frame_size) | `int` |
 | val | [`FUNCTION_NLOCALS`](../sig/NATIVE_LAYOUT.md#val-function_nlocals) | `int` |

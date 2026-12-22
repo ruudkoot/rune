@@ -1,11 +1,11 @@
 (* after native *)
-5 of 5 functions, 4096 bytes; helpers alloc, apply, fatal, fillfrom, grow, leave, poll, prim int_add, prim int_mul, prim int_sub, prim poly_eq, pushh, raise; 0 reals
-function 0 (<toplevel>): 996 bytes at 0, register entry +3, frame 6, room 38
+5 of 5 functions, 3976 bytes; helpers allocp, applyp, fatal, fillfrom, growp, leave, prim int_add, prim int_mul, prim int_sub, prim poly_eq, pushh, raise; 0 reals
+function 0 (<toplevel>): 1012 bytes at 0, register entry +3, frame 6, room 38
   landing +351: pc 98, live 2
   landing +427: pc 99, live 0
-function 1 (sum): 765 bytes at 1008, register entry +3, frame 8, room 40
-function 2 (apply): 653 bytes at 1776, register entry +3, frame 6, room 38
+function 1 (sum): 677 bytes at 1024, register entry +3, frame 8, room 40
+function 2 (apply): 647 bytes at 1712, register entry +3, frame 6, room 38
   landing +185: pc 345, live 2
-function 3 (safe): 1130 bytes at 2432, register entry +3, frame 8, room 40
+function 3 (safe): 1118 bytes at 2368, register entry +3, frame 8, room 40
   landing +457: pc 453, live 0
-function 4 (fn): 305 bytes at 3568, register entry +3, frame 4, room 36
+function 4 (fn): 276 bytes at 3488, register entry +3, frame 4, room 36

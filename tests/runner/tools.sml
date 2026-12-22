@@ -1536,7 +1536,7 @@ struct
         exec {cmd = ["bin/rune", "--no-prelude"] @ flags @ ["-o", f (n ^ ".rbc"), "tests/ir/mid.sml"], dir = NONE, stdin = "",
               stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 300}
       val optional = "expand, shake, lift, mono, workers, simplify, reworkers, valfun, resimplify, refs, uncurry, trees, inline, "
-                     ^ "specialise, equality, once, fspec, noreturn, cse, results, gvn"
+                     ^ "specialise, equality, once, fspec, noreturn, cse, concat, results, gvn"
       val stages = "lex, select, parse, elaborate, translate, mid, midcanon, expand, shake, lift, mono, workers, simplify, "
                    ^ "reworkers, valfun, resimplify, refs, uncurry, lower, gvn, stack, registers, native, emit, all"
       val refused =
@@ -1715,6 +1715,7 @@ struct
            ("nojump", "a jump to no block b999999937"), ("pop", "a pop with no handler"),
            ("push", "a return with a handler pushed"), ("callk", "parameters given"), ("closure", "values, given"),
            ("env", "env 7 of a function that captures"), ("rep", "is ptr where what makes it is int"),
+           ("loop", "is no parameter of its head"),
            ("select", "which is a tuple of")]
     end
   (* the check that refuses a fault where it is not the stage's own: a
@@ -1830,7 +1831,7 @@ struct
          check ("saved with a count", vmRun ["--count", "--heap-limit", "65536", "--heap-fill", "1", f "limits.rbc"] = 0);
          check ("no count on restore unasked", vmRun ["--restore", img] = 0 andalso not (contains (f "err", "runevm: count: "))));
       (* --stack-size as the heap limit (format 17): a recursion 100,000 deep, which 1 MiB of stack does not hold and
-         64 MiB does, after a restore; native programs take --stack-size as runevm does (M3) *)
+         64 MiB does, after a restore *)
       if not (compile (String.concatWith "\n"
                               ["fun deep 0 = 0 | deep n = 1 + deep (n - 1)",
                                "val phase = Runtime.save \"" ^ img ^ "\"",
@@ -1942,6 +1943,12 @@ struct
       List.app one programs
     end
 
+  (* rune and vm, here and below, are commands: a program, named from the
+     root, and its first options, as native code's are (nativePair) *)
+  fun compilerOf command = case String.tokens Char.isSpace command of c :: rest => fromRoot c :: rest | [] => []
+  val vmOf = String.tokens Char.isSpace
+  val nativePair = ("bin/rune --native", "bin/runevm --native")
+
   (* ---- tests/runtime: constructor tags past 65,535 (docs/ir.md, Tags by
      name; docs/plans/performance/big-adts.md, D10). A datatype of 65,600
      constructors, ten of them with an argument, numbers those first, by
@@ -1958,6 +1965,8 @@ struct
      the same, so that no use of one errs again. *)
   fun tags (rune, vm, modes) =
     let
+      (* a run with native code writes no image *)
+      val saves = not (List.exists (fn (_, args, _) => List.exists (fn a => a = "--native") args) modes)
       val dir = run ^ "/tags/" ^ String.translate (fn #"/" => "_" | c => str c) vm
       val () = (rmTree dir; mkdirs dir)
       fun f x = dir ^ "/" ^ x
@@ -1973,13 +1982,15 @@ struct
          "val y = if live then Z3 7 else C00001",
          "fun line () = name x ^ \" \" ^ name y ^ \" \" ^ name C65530 ^ \" \" ^ Bool.toString (x = C65589) ^ \" \"",
          "              ^ Bool.toString (y = Z3 7) ^ \"\\n\"",
-         "val () = print (line ())",
-         "val phase = Runtime.save \"" ^ img ^ "\"",
-         "val () = case phase of Runtime.Saved => () | Runtime.Restored => print (\"restored \" ^ line ())"]
+         "val () = print (line ())"]
+        @ (if saves then
+             ["val phase = Runtime.save \"" ^ img ^ "\"",
+              "val () = case phase of Runtime.Saved => () | Runtime.Restored => print (\"restored \" ^ line ())"]
+           else [])
       val expected = "C65589 Z3 7 C65530 true true\n"
       fun compile (name, flags, src) =
         (write (f (name ^ ".sml"), String.concatWith "\n" src ^ "\n");
-         exec {cmd = [fromRoot rune, "-O1"] @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir,
+         exec {cmd = compilerOf rune @ ["-O1"] @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir,
                stdin = "", stdout = f (name ^ ".cerr"), stderr = f (name ^ ".cerr"), timeout = 300})
       fun runIn (mode, args) =
         let
@@ -2025,7 +2036,7 @@ struct
               else fail ("tags: Mid's text (" ^ mode ^ ") printed " ^ firstLine (out ^ ".out") ^ ": " ^ firstLine (out ^ ".err"))
             end
         in
-          if exec {cmd = [fromRoot rune, "--lint=3", "--read-mid", f "tags.mid", "-o", f "mid.rbc"], dir = SOME dir, stdin = "",
+          if exec {cmd = compilerOf rune @ ["--lint=3", "--read-mid", f "tags.mid", "-o", f "mid.rbc"], dir = SOME dir, stdin = "",
                    stdout = f "mid.cerr", stderr = f "mid.cerr", timeout = 300} <> 0
           then fail ("tags: Mid's text does not compile: " ^ firstLine (f "mid.cerr"))
           else List.app (fn (mode, args, _) => runIn (mode, args)) modes
@@ -2038,7 +2049,7 @@ struct
              List.app (fn (mode, c') => if c' = c then () else fail ("tags: counts " ^ c' ^ " (" ^ mode ^ ") against " ^ c ^ " (" ^ first ^ ")"))
                       rest
          | [] => ();
-         restored ());
+         if saves then restored () else ());
       (case (compile ("refused", ["--typecheck-only"],
                       ["datatype t = " ^ String.concatWith " | " (List.tabulate (65537, fn i => "A" ^ padded i ^ " of int")),
                        "val v = A00001 5",
@@ -2058,10 +2069,10 @@ struct
      and fewer still counting all of it, the output the same *)
   fun heapStack (rune, vm) =
     let
-      val dir = run ^ "/heap-stack/" ^ String.translate (fn #"/" => "_" | c => str c) vm
+      val dir = run ^ "/heap-stack/" ^ String.translate (fn #"/" => "_" | #" " => "_" | c => str c) vm
       val () = (rmTree dir; mkdirs dir)
       fun f x = dir ^ "/" ^ x
-      fun vmRun (args, n) = exec {cmd = [vm] @ args, dir = SOME dir, stdin = "", stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 120}
+      fun vmRun (args, n) = exec {cmd = vmOf vm @ args, dir = SOME dir, stdin = "", stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 120}
       fun fulls n =
         case List.find (String.isSubstring " full collections") (lines (read (f (n ^ ".err")))) of
           SOME l => (case String.tokens (fn c => c = #" ") (Substring.string (#1 (Substring.position " full collections" (Substring.full l)))) of
@@ -2080,7 +2091,7 @@ struct
       val () = write (f "deep.sml", src)
       fun check (what, ok) = if ok then () else fail ("heap-stack " ^ vm ^ ": " ^ what)
     in
-      if exec {cmd = [fromRoot rune, "-o", f "deep.rbc", f "deep.sml"], dir = SOME dir, stdin = "",
+      if exec {cmd = compilerOf rune @ ["-o", f "deep.rbc", f "deep.sml"], dir = SOME dir, stdin = "",
                stdout = f "cerr", stderr = f "cerr", timeout = 120} <> 0
       then fail ("heap-stack: does not compile: " ^ firstLine (f "cerr"))
       else
@@ -2106,19 +2117,18 @@ struct
      whole under a heap limit of 4 MiB raises Size before a byte of it is
      read (a string of it is no longer past String.maxSize, M6, but past
      what the heap may hold), where the read's length once wrapped to 32
-     bits and gave 10 bytes. A native program is run once
-     unlimited first, so that its translation is not made under the limit. *)
+     bits and gave 10 bytes. *)
   fun sizes (rune, vm) =
     let
-      val dir = run ^ "/sizes/" ^ String.translate (fn #"/" => "_" | c => str c) vm
+      val dir = run ^ "/sizes/" ^ String.translate (fn #"/" => "_" | #" " => "_" | c => str c) vm
       val () = (rmTree dir; mkdirs dir)
       fun f x = dir ^ "/" ^ x
       fun compile (name, flags, src) =
         (write (f (name ^ ".sml"), src);
-         exec {cmd = [fromRoot rune] @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir, stdin = "",
+         exec {cmd = compilerOf rune @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir, stdin = "",
                stdout = f "cerr", stderr = f "cerr", timeout = 120} = 0)
       fun vmRun (limits, args) =
-        execLimited limits (fn e => e) {cmd = [vm] @ args, dir = NONE, stdin = "", stdout = f "out", stderr = f "err", timeout = 120}
+        execLimited limits (fn e => e) {cmd = vmOf vm @ args, dir = NONE, stdin = "", stdout = f "out", stderr = f "err", timeout = 120}
       val limited = {addressSpace = SOME (900 * 1024 * 1024), cpuTime = SOME 120, fileSize = NONE, core = SOME 0}
       fun check (what, ok) = if ok then () else fail ("sizes " ^ vm ^ ": " ^ what ^ ": " ^ firstLine (f "err"))
       val mapping = String.concatWith "\n"
@@ -2167,10 +2177,10 @@ struct
 
   fun gcLog (rune, vm) =
     let
-      val dir = run ^ "/gc-log/" ^ String.translate (fn #"/" => "_" | c => str c) vm
+      val dir = run ^ "/gc-log/" ^ String.translate (fn #"/" => "_" | #" " => "_" | c => str c) vm
       val () = (rmTree dir; mkdirs dir)
       fun f x = dir ^ "/" ^ x
-      fun vmRun (args, n) = exec {cmd = [vm] @ args, dir = NONE, stdin = "", stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 120}
+      fun vmRun (args, n) = exec {cmd = vmOf vm @ args, dir = NONE, stdin = "", stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 120}
       exception Bad of string
       fun need (ok, what) = if ok then () else raise Bad what
       fun ints s = List.mapPartial Int.fromString (String.tokens (fn c => not (Char.isDigit c)) s)
@@ -2217,7 +2227,7 @@ struct
       val () = write (f "gclog.sml", src)
       fun check () =
         let
-          val () = need (exec {cmd = [rune, "-o", f "gclog.rbc", f "gclog.sml"], dir = NONE, stdin = "", stdout = f "cerr",
+          val () = need (exec {cmd = compilerOf rune @ ["-o", f "gclog.rbc", f "gclog.sml"], dir = NONE, stdin = "", stdout = f "cerr",
                                stderr = f "cerr", timeout = 60} = 0, "does not compile: " ^ firstLine (f "cerr"))
           val () = need (vmRun (["--count", "--nursery", "0", "--heap-size", "65536", f "gclog.rbc"], "plain") = 0
                          andalso vmRun (["--count", "--stats", "--nursery", "0", "--heap-size", "65536", "--gc-log", f "gclog.log",
@@ -2318,7 +2328,7 @@ struct
       val dir = run ^ "/generators"
       val () = (rmTree dir; mkdirs (dir ^ "/scripts"))
       val programs = [("rune", "polyml-build.sml"),
-                      ("runeopt", "runeopt-polyml-build.sml"), ("runeisa", "runeisa-polyml-build.sml"),
+                      ("runeisa", "runeisa-polyml-build.sml"),
                       ("runeffi", "runeffi-polyml-build.sml")]
       val () = List.app (fn n => write (dir ^ "/" ^ n, read (fromRoot n))) (List.map (fn (name, _) => name ^ ".plan") programs)
       val () = write (dir ^ "/scripts/plan-files.sh", read (fromRoot "scripts/plan-files.sh"))
@@ -2363,10 +2373,11 @@ struct
 
   (* ---- the tree *)
   (* the targets of make that a subcommand runs (Test.needs): those its
-     arguments name, and those its code names *)
+     arguments name, each perhaps with its first options (nativePair), and
+     those its code names *)
   fun made args =
     let
-      val named = List.filter (String.isPrefix "bin/") args
+      val named = List.map (fn a => hd (String.tokens Char.isSpace a)) (List.filter (String.isPrefix "bin/") args)
       val code =
         case args of
           ["ir-one", src] => if String.isSuffix ".mid" src then ["bin/rune-stack", "bin/rune", "bin/runevm", "bin/runevm-stack"]
@@ -2383,7 +2394,7 @@ struct
         | ["overloading-repl", _, _, _] => ["bin/rune-repl"]
         | ["equality", "stack"] => ["bin/rune-stack", "bin/runevm-stack"]
         | ["tags", "stack"] => ["bin/rune-stack", "bin/runevm-stack"]
-        | ["tags", "native"] => ["bin/rune-stack", "bin/runevm-native"]
+        | ["tags", "native"] => ["bin/rune", "bin/runevm"]
         | ["compiler", _] => ["bin/runevm"]
         | ["lib-net-sim-determinism"] => ["bin/rune", "bin/runevm", "bin/runevm-stack"]
         | ["build-generators"] => []
@@ -2452,7 +2463,7 @@ struct
     | ["equality", "register"] => SOME (fn () => equality ("bin/rune", "bin/runevm", Oracles.jitModes))
     | ["tags", "stack"] => SOME (fn () => tags ("bin/rune-stack", "bin/runevm-stack", [("stack", [], "")]))
     | ["tags", "register"] => SOME (fn () => tags ("bin/rune", "bin/runevm", Oracles.jitModes))
-    | ["tags", "native"] => SOME (fn () => tags ("bin/rune-stack", "bin/runevm-native", [("native", [], "")]))
+    | ["tags", "native"] => SOME (fn () => tags ("bin/rune --native", "bin/runevm", [("native", ["--native"], "")]))
     | ["gc-log", rune, vm] => SOME (fn () => gcLog (rune, vm))
     | ["heap-stack", rune, vm] => SOME (fn () => heapStack (rune, vm))
     | ["sizes", rune, vm] => SOME (fn () => sizes (rune, vm))
@@ -2602,9 +2613,9 @@ struct
     | "binfmt" => ["binary", "unicode", "digest"]
     | "binfmt/obj" => ["binary", "unicode", "digest", "compress", "pretty", "json", "binfmt"]
     | "x64" => ["binary"]
-    | "native" => ["binary", "unicode", "digest", "x64", "binfmt"]
-    | "link" => ["binary", "collections", "unicode", "digest", "binfmt"]
-    | "gas" => ["binary", "collections", "unicode", "digest", "x64", "binfmt"]
+    | "aarch64" => []
+    | "native" => ["binary", "unicode", "digest", "x64", "aarch64", "binfmt"]
+    | "link" => ["binary", "collections", "unicode", "digest", "aarch64", "binfmt"]
     | "net" => ["net/addr", "collections"]
     | "net/sim" => ["net/addr", "net", "random"]
     | "html" => ["collections", "unicode", "encoding", "entities", "pretty", "xml", "uri", "css", "source", "io"]
@@ -2641,7 +2652,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "binfmt/obj", "x64", "native", "link", "gas", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "graphviz", "finance", "logic", "graph", "dot", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html"]
+  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "binfmt/obj", "x64", "aarch64", "native", "link", "color", "geom2d", "geom3d", "math", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "graphviz", "finance", "logic", "graph", "dot", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "realinf", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which
@@ -2799,10 +2810,8 @@ struct
                       Lang.hosts)),
        tagged ["check", "component:runtime"]
          (Test.describe "limits"
-            ([tagged ["test"] (job ("stack", ["limits", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
-              tagged ["test-register"] (job ("register", ["limits", "bin/rune", "bin/runevm"], [], 300, 600))]
-             @ (if native then [tagged ["test-native"] (job ("native", ["limits", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
-                else []))),
+            [tagged ["test"] (job ("stack", ["limits", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
+              tagged ["test-register"] (job ("register", ["limits", "bin/rune", "bin/runevm"], [], 300, 600))]),
        tagged ["check", "component:compiler", "component:runtime"]
          (Test.describe "equality"
             [tagged ["test"] (job ("stack", ["equality", "stack"], [], 1200, 900)),
@@ -2811,23 +2820,23 @@ struct
          (Test.describe "tags"
             ([tagged ["test"] (job ("stack", ["tags", "stack"], [], 1200, 900)),
               tagged ["test-register-jit"] (job ("register", ["tags", "register"], [], 1200, 1800))]
-             @ (if native then [tagged ["test-native"] (job ("native", ["tags", "native"], [], 1200, 900))] else []))),
+             @ (if native then [tagged ["test-register-native"] (job ("native", ["tags", "native"], [], 1200, 900))] else []))),
        tagged ["check", "component:runtime/stack"]
          (Test.describe "heap-stack"
             ([tagged ["test"] (job ("stack", ["heap-stack", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["heap-stack", "bin/rune", "bin/runevm"], [], 300, 600))]
-             @ (if native then [tagged ["test-native"] (job ("native", ["heap-stack", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
+             @ (if native then [tagged ["test-register-native"] (job ("native", ["heap-stack", #1 nativePair, #2 nativePair], [], 500, 600))]
                 else []))),
        tagged ["check", "component:runtime"]
          (Test.describe "sizes"
             ([tagged ["test"] (job ("stack", ["sizes", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["sizes", "bin/rune", "bin/runevm"], [], 300, 600))]
-             @ (if native then [tagged ["test-native"] (job ("native", ["sizes", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
+             @ (if native then [tagged ["test-register-native"] (job ("native", ["sizes", #1 nativePair, #2 nativePair], [], 500, 600))]
                 else []))),
        tagged ["check", "component:runtime/gc"]
          (Test.describe "gc-log"
             ([tagged ["test"] (job ("stack", ["gc-log", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["gc-log", "bin/rune", "bin/runevm"], [], 300, 600))]
-             @ (if native then [tagged ["test-native"] (job ("native", ["gc-log", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
+             @ (if native then [tagged ["test-register-native"] (job ("native", ["gc-log", #1 nativePair, #2 nativePair], [], 500, 600))]
                 else [])))]
 end

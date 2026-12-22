@@ -268,6 +268,7 @@ int sys_system(const char *command) {
 }
 
 const char *sys_getenv(const char *name) { errno = 0; return getenv(name); }
+void sys_unsetenv(const char *name) { unsetenv(name); }
 
 /* ---------------------------------------------------------------- files */
 int sys_mkdir(const char *path) { return mkdir(path, 0777); }
@@ -3096,12 +3097,16 @@ int sys_code_marker(const char *path) {
    before. */
 static struct sigaction interrupt_before;
 static int interrupt_caught;
-static volatile uintptr_t *interrupt_limit;
+static volatile uintptr_t *interrupt_limit, *interrupt_alloc;
 static void on_interrupt(int sig) {
     (void)sig;
-    if (interrupt_flag) { *interrupt_flag = 1; if (interrupt_limit) *interrupt_limit = 0; }
+    if (interrupt_flag) {
+        *interrupt_flag = 1;
+        if (interrupt_limit) *interrupt_limit = 0;
+        if (interrupt_alloc) *interrupt_alloc = 0;
+    }
 }
-void sys_interrupt_limit(volatile uintptr_t *limit) { interrupt_limit = limit; }
+void sys_interrupt_limit(volatile uintptr_t *limit, volatile uintptr_t *alloc) { interrupt_limit = limit; interrupt_alloc = alloc; }
 int64_t sys_event_new(void) { errno = ENOSYS; return -1; }
 int sys_event_set(int64_t handle) { (void)handle; errno = ENOSYS; return -1; }
 

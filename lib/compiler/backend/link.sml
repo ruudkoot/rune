@@ -118,6 +118,13 @@ struct
      later to name (docs/units.md, Dynamic modules) *)
   val lastExports : (string * (int * int * int) list) list ref = ref []
   val () = CompilerState.cellRoot ("Link.lastExports", lastExports)
+
+  (* Where the last program linked has each unit's functions and globals,
+     by their index in the unit, for native code made of a unit's Low once
+     its program is linked (MidNative); kept where --native asks alone,
+     since it holds a table of each unit. *)
+  val placed : (string * {func : int -> int, global : int -> int}) list ref = ref []
+  val () = CompilerState.cellRoot ("Link.placed", placed)
   (* Interface identities deliberately survive implementation-only changes.
      Provenance travels with each immutable unit, including through files. *)
   fun provenance (target,mode,sourceHash) =
@@ -203,6 +210,7 @@ struct
       val calls : (string * key * int * int * int list * int) list ref = ref []
       val reads : (string * key * int * int) list ref = ref []
       val nlabels = ref 0
+      val () = placed := []
       fun linkUnit (i, u : unitCode) : Code.func list =
         let
           val code = #code u
@@ -254,6 +262,7 @@ struct
                            | NONE => bug ("a function is exported by no unit before (" ^ Int.toString s ^ ")"))
                  | NONE => bug ("function " ^ Int.toString f ^ " of a unit is neither its own nor imported")
           fun global g = Array.sub (globalMap, g)
+          val () = if !CompilerSettings.native then placed := (#identity u, {func = func, global = global}) :: !placed else ()
           val () =
             if not (checking ()) then ()
             else

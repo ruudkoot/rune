@@ -13,7 +13,9 @@
    * a part of a program checked in its context (MidLint.checkIn, inside
      simplify) and a unit's code read back (Pipeline.codeRoundTrip; M3);
    * LowLint's rule of what is defined on every way to a use, by dominance,
-     and midcanon's renaming (MidCanon.checkRenaming; linting roadmap, M2);
+     its rule of how long what was made before a loop lives, which Regs and
+     Stack go by (ir-and-optimization M5), and midcanon's renaming
+     (MidCanon.checkRenaming; linting roadmap, M2);
    * every rule of LowShapes (M6), the review's second finding among them;
    * a unit basis's sharing of a constructor's list of siblings by its
      datatype's stamp (UnitBasis.onceBy; big-adts D6 C): one list under one
@@ -72,9 +74,10 @@ struct
 
   (* ---- LowLint's ways: what is defined on every way to a use, by
      dominance (M2); one function, its blocks as given *)
-  fun low (what, blocks, wanted) = checked ("low: " ^ what, fn () => LowLint.check [func (0, blocks)], wanted)
+  fun low (what, blocks, wanted) = checked ("low: " ^ what, fn () => LowLint.checkWith true [func (0, blocks)], wanted)
   fun blockP (label, params, instrs, transfer) : block = {label = label, params = params, instrs = instrs, transfer = transfer}
   val notOnEvery = "is used where it is not defined on every way"
+  val noParameter = "is no parameter of its head"
   fun lowWays () =
     (low ("a diamond, what its head defines used after it",
           [block (0, [Def (1, Unit)], If (1, 1, 2)), block (1, [Def (2, Unit)], Goto (3, [])), block (2, [], Goto (3, [])),
@@ -102,6 +105,18 @@ struct
            block (3, [], Goto (2, []))], "which the jump has not");
      low ("a jump back to a block nothing reached",
           [block (0, [], Goto (2, [])), block (1, [], Return 0), block (2, [], Goto (1, []))], "which nothing reached before");
+     low ("a loop, what was made before it carried round",
+          [block (0, [Def (1, Unit)], Goto (1, [1])), blockP (1, [2], [Def (3, Select (0, 2))], If (3, 2, 3)), block (2, [], Goto (1, [2])),
+           block (3, [], Return 3)], "");
+     low ("a loop, what was made before it read in it and after it",
+          [block (0, [Def (1, Unit)], Goto (1, [])), block (1, [Def (3, Select (0, 1))], If (3, 2, 3)), block (2, [], Goto (1, [])),
+           block (3, [], Return 1)], "");
+     low ("a loop, what was made before it read last before the jump back",
+          [block (0, [Def (1, Unit)], Goto (1, [])), block (1, [Def (3, Select (0, 1))], If (3, 2, 3)), block (2, [], Goto (1, [])),
+           block (3, [], Return 3)], noParameter);
+     low ("a loop in a loop, a parameter of the outer read where the inner is left, before the inner's jump back",
+          [block (0, [Def (1, Unit)], Goto (1, [1])), blockP (1, [2], [Def (3, Unit)], Goto (2, [3])), blockP (2, [4], [], If (4, 3, 4)),
+           block (3, [], Goto (1, [2])), block (4, [], Goto (2, [4]))], noParameter);
      low ("dead code, unchecked", [block (0, [], Return 0), block (1, [], Return 9)], ""))
 
   (* ---- LowShapes (M6): each rule taken where it holds and refused where
@@ -717,10 +732,10 @@ struct
         let
           val w = Pickle.writer ()
           fun n x = Pickle.nat (w, x)
-          val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), position = fn _ => ()}) f
+          val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), offset = fn n => Pickle.nat (w, n), position = fn _ => ()}) f
           val r = Pickle.reader (Pickle.contents w)
           fun rn () = Pickle.rnat r
-        in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", local' = fn i => 1000 + i}) end
+        in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", offset = rn, local' = fn i => 1000 + i}) end
       fun sameThrough (what, f) =
         report ("forms: " ^ what ^ " through the codec", MidText.show [M.Funs [codec f]] = MidText.show [M.Funs [f]],
                 MidText.show [M.Funs [codec f]])
@@ -900,10 +915,10 @@ struct
         let
           val w = Pickle.writer ()
           fun n x = Pickle.nat (w, x)
-          val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), position = fn _ => ()}) f
+          val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), offset = fn n => Pickle.nat (w, n), position = fn _ => ()}) f
           val r = Pickle.reader (Pickle.contents w)
           fun rn () = Pickle.rnat r
-        in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", local' = fn i => 1000 + i}) end
+        in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", offset = rn, local' = fn i => 1000 + i}) end
       val both = byTag ([(nilTag, zero), (consTag, oneRet)], NONE)
       val withDefault = byTag ([(consTag, oneRet)], SOME zero)
     in
@@ -1254,10 +1269,10 @@ struct
         let
           val w = Pickle.writer ()
           fun n x = Pickle.nat (w, x)
-          val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), position = fn _ => ()}) f
+          val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), offset = fn n => Pickle.nat (w, n), position = fn _ => ()}) f
           val r = Pickle.reader (Pickle.contents w)
           fun rn () = Pickle.rnat r
-        in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", local' = fn i => 1000 + i}) end
+        in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", offset = rn, local' = fn i => 1000 + i}) end
       fun sameThrough (what, f) =
         report ("loops: " ^ what ^ " through the codec", MidText.show [M.Funs [codec f]] = MidText.show [M.Funs [f]],
                 MidText.show [M.Funs [codec f]])

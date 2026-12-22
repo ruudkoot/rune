@@ -1,6 +1,5 @@
-/* The common case of the primitives runeopt does inline (docs/native.md,
-   Primitives done inline; runeopt --inlined lists them), done in runtime/register's
-   loop from the registers, with nothing pushed: PRIM asks prim_fast first
+/* The common case of the primitives done inline, in runtime/register's loop
+   from the registers, with nothing pushed: PRIM asks prim_fast first
    (src/isa/regs.sml). It gives the result runtime/prims.c would give, or 0 to
    say the primitive is to give it -- an overflow, a divisor of zero or of
    ~1, an index out of bounds, a real or a pointer for `=`, an argument of

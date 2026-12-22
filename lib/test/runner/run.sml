@@ -136,7 +136,7 @@ struct
      scripts it writes from these (bin/rune-stack from RUNE) do not run
      what the test was given. A variable on make's command line stays, in
      MAKEFLAGS. *)
-  val testPrograms = ["RUNE", "RUNEVM", "RUNEVM_REGISTER", "RUNEDOC", "RUNEOPT", "RUNE_HEAP"]
+  val testPrograms = ["RUNE", "RUNEVM", "RUNEVM_REGISTER", "RUNEDOC", "RUNE_HEAP"]
   fun makeEnv () =
     List.filter (fn kv => not (List.exists (fn v => String.isPrefix (v ^ "=") kv) testPrograms)) (defaultEnv ())
 

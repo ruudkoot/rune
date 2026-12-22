@@ -108,7 +108,7 @@ struct
                   in P.byte (w, 3); P.nat (w, i) end
       val c : MidCodec.wctx =
         {w = w, stamp = name B.kStamp, global = name B.kStamp, tycon = name B.kTycon, tvar = name B.kTvar,
-         file = fn f => P.nat (w, fileRef f), position = fn _ => (), written = StampTable.table 256, nwritten = ref 0}
+         file = fn f => P.nat (w, fileRef f), offset = fn n => P.nat (w, n), position = fn _ => (), written = StampTable.table 256, nwritten = ref 0}
       val () = unitMid (c, um)
       val body = P.contents w
       val h = P.writer ()
@@ -178,7 +178,7 @@ struct
         in if i >= Vector.length files then raise Bad "a file out of range" else Vector.sub (files, i) end
       val c : MidCodec.rctx =
         {r = r, stamp = name B.kStamp, global = name B.kStamp, tycon = name B.kTycon, tvar = name B.kTvar, file = fileAt,
-         read' = StampTable.table 256, nread = ref 0}
+         offset = fn () => P.rnat r, read' = StampTable.table 256, nread = ref 0}
       val um = runitMid c handle MidCodec.Bad m => raise Bad m
     in
       if P.atEnd r then () else raise Bad "bytes after a unit's Mid";

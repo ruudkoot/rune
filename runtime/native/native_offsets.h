@@ -1,10 +1,9 @@
-/* runtime/native/native_offsets.h -- what code outside the VM's C needs to know of its
-   layout, by name: the offsets of the fields runeopt's code and the JIT's
-   templates read and write, the sizes, and the numbers of the tags and
-   kinds. One list (an X-macro), so that runtime/native/native_offsets.c, which prints
-   it as assembler directives for runeopt's programs, and the text backend
-   of the JIT's assembler (runtime/register/jit/asm_text.c), which prints the names
-   in the templates it renders, cannot disagree. NATIVE_OFFSETS(X) applies
+/* runtime/native/native_offsets.h -- what native code needs to know of the
+   VM's layout, by name: the offsets of the fields it reads and writes, the
+   sizes, and the numbers of the tags and kinds. One list (an X-macro), from
+   which bin/runenative-templates (runtime/register/jit/templates.c) writes
+   lib/native/native_layout.sml, with the register VM's own
+   (runtime/register/jit/native_layout.h). NATIVE_OFFSETS(X) applies
    X(name, value) to every entry. */
 #ifndef RUNE_NATIVE_OFFSETS_H
 #define RUNE_NATIVE_OFFSETS_H
@@ -64,7 +63,6 @@
     X("FRAME_RET_PC", offsetof(Frame, ret_pc)) \
     X("FRAME_BASE", offsetof(Frame, base)) \
     X("FRAME_CLOSURE", offsetof(Frame, closure)) \
-    X("FRAME_NATIVE_RET", offsetof(Frame, native_ret)) \
     X("OBJ_KIND", offsetof(Obj, kind)) \
     X("OBJ_CONTAG", offsetof(Obj, contag)) \
     X("OBJ_LEN", offsetof(Obj, len)) \

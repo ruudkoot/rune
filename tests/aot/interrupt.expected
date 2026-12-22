@@ -1,3 +1,9 @@
 caught: true
 interrupted
 interrupted in the loop
+interrupted in the loop that allocates
+interrupted in the loop that allocates on some passes
+interrupted in the loop that calls
+interrupted in the loop that raises
+interrupted in the loop that calls a closure
+interrupted in the loop of tail calls

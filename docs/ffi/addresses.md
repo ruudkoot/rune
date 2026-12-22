@@ -299,8 +299,8 @@ owner took to the five questions below (2026-12-06).
   `vm_become`, `vm_fork` and `posix_fork` refuse with `EBUSY` from then on.
 - **Callbacks.** `address_call` can run a callback, so each engine reloads
   its instruction count after it as after `foreign`: the stack and register
-  templates (`src/isa/stack.sml`, `src/isa/regs.sml`), the JIT
-  (`runtime/register/jit/emit.c`) and `runeopt` (`src/opt/x64.sml`).
+  templates (`src/isa/stack.sml`, `src/isa/regs.sml`), and the
+  JIT (`runtime/register/jit/emit.c`); native code keeps no count.
 - **Tests.** `tests/ffi/address.mid`, Mid text as rhc writes it with the
   SML it was printed from in its header, peeks and pokes an allocation's
   address at each type code, calls by address (a callback by its thunk's
@@ -309,7 +309,7 @@ owner took to the five questions below (2026-12-06).
   resource is released; `tests/ffi/address-null.mid` stops at a peek in the
   null page with status 2 and nothing printed. `tests/ffi/check.sml` runs
   both on the stack and register VMs under `--gc-stress 7 --gc-verify`,
-  both JIT tiers, `runeopt`, the sanitiser VMs and the Windows builds, and
+  both JIT tiers, native executables, the sanitiser VMs and the Windows builds, and
   `tests/ffi/cross-check.sml` on Linux x86, AArch64 and big-endian
   PowerPC64. `tests/runtime/foreign_test.c` checks `foreign_address`,
   `foreign_adopt` and a call by address directly, and

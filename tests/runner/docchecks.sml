@@ -76,7 +76,7 @@ struct
                          andalso String.isPrefix " " suffix | _ => false)
                 | _ => false
         in check (correct, "manual title must name the program alone: " ^ path) end
-      val () = List.app man ["rune", "runedoc", "runeopt", "runevm"]
+      val () = List.app man ["rune", "runedoc", "runevm"]
       val host = SmlScan.code (read (fromRoot "tests/basis/host/rune-prim.sml"))
       fun defines name =
         let fun scan (kind :: identifier :: rest) =

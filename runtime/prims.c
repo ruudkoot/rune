@@ -798,6 +798,29 @@ static int p_string_concat(VM *vm) {
     memcpy(obj_bytes(r) + la, obj_bytes(b), lb);
     return ret(vm, 2, mk_ptr(r));
 }
+/* A chain of ^ of k strings, made at once (Simplify's part concat). */
+static int concat_all(VM *vm, int k, const char *name) {
+    uint64_t n = 0;
+    for (int i = k - 1; i >= 0; i--) n += obj_len(check_obj(vm, ARG(i), K_STRING, name));
+    /* by the headers' lengths, as p_string_concat */
+    int escaped = n >= LEN_ESCAPE;
+    if (escaped) {
+        n = 0;
+        for (int i = k - 1; i >= 0; i--) n += obj_length(val_ptr(ARG(i)));
+    }
+    Obj *r = n > MAX_STRING ? NULL : vm_try_alloc(vm, K_STRING, 0, n);
+    if (!r) return raise_with(vm, k, EXN_SIZE);
+    char *to = obj_bytes(r);
+    for (int i = k - 1; i >= 0; i--) {
+        Obj *s = val_ptr(ARG(i));   /* may have moved */
+        uint64_t len = escaped ? obj_length(s) : obj_len(s);
+        memcpy(to, obj_bytes(s), len);
+        to += len;
+    }
+    return ret(vm, k, mk_ptr(r));
+}
+static int p_string_concat3(VM *vm) { return concat_all(vm, 3, "string_concat3"); }
+static int p_string_concat4(VM *vm) { return concat_all(vm, 4, "string_concat4"); }
 static int p_string_extract(VM *vm) {
     Obj *s = check_obj(vm, ARG(2), K_STRING, "string_extract");
     check_tag(vm, ARG(1), T_INT, "string_extract");
@@ -2801,10 +2824,10 @@ static int p_rt_raise_trace(VM *vm) {
 /* rt_debug_hook f: f the hook, and <debug>, which calls it, made the first
    time -- a function more in the program, which PRIM_NEW_WORLD, after the
    result is pushed, makes the loop and the JIT take again, as rt_link's
-   does; false where the VM has none (runevm-stack, a program of native
-   code: runeopt's, and dbg_get's) */
+   does; false where the VM has none (runevm-stack, and a run with native
+   code: dbg_get) */
 static int p_rt_debug_hook(VM *vm) {
-    Debugger *d = vm->native ? NULL : dbg_get(vm);
+    Debugger *d = dbg_get(vm);
     if (!d) return ret(vm, 1, mk_bool(0));
     int grew = 0;
     if (d->func == UINT32_MAX) {
@@ -3193,7 +3216,7 @@ static int p_rt_linked_units(VM *vm) {
 static int p_rt_interrupt_catch(VM *vm) {
     Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_interrupt_catch");
     vm->interrupt_exn = e;
-    sys_interrupt_limit(&vm->stack_room);   /* the calls' poll (vm.h, M6) */
+    sys_interrupt_limit(&vm->stack_room, &vm->alloc_limit);   /* the calls' poll (vm.h, M6), and native code's allocations' (D30 B) */
     return ret(vm, 1, mk_bool(sys_interrupt_catch(&vm->interrupt) == 0));
 }
 
@@ -3221,25 +3244,21 @@ static int p_rt_interrupt_is(VM *vm) {
 /* The limits a program catches (docs/runtime.md, Limits a program catches;
    the lifting-limits roadmap's M7, D6 C). rt_limit_stack e: the next time
    the stack passes --stack-size, e is raised at the next call rather than
-   the run ending, once; false in a program runeopt made, whose code has no
-   poll to raise it at (docs/native.md), where the limit ends the run as
-   before. */
+   the run ending, once. */
 static int p_rt_limit_stack(VM *vm) {
     Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_limit_stack");
-    if (vm->native) return ret(vm, 1, mk_bool(0));
     vm_limit_rearm(vm, LIMIT_STACK, e);
     return ret(vm, 1, mk_bool(1));
 }
 /* rt_limit_heap (n, e): the next time a full collection leaves more than n
    bytes live, e is raised at the next call, once; the heap may then grow
    past n, to --heap-limit where one is given. false, and nothing armed,
-   where n is not positive or not below --heap-limit, and in a program
-   runeopt made. */
+   where n is not positive or not below --heap-limit. */
 static int p_rt_limit_heap(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "rt_limit_heap");
     Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_limit_heap");
     int64_t n = val_imm(ARG(1));
-    if (vm->native || n <= 0 || (uint64_t)n > SIZE_MAX || (vm->heap_limit && (size_t)n >= vm->heap_limit))
+    if (n <= 0 || (uint64_t)n > SIZE_MAX || (vm->heap_limit && (size_t)n >= vm->heap_limit))
         return ret(vm, 2, mk_bool(0));
     vm->heap_soft = (size_t)n;
     vm_limit_rearm(vm, LIMIT_HEAP, e);

@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `Error`: [`table`](sig/ELF_LINK.md#val-table) of ELF_LINK
+- `Error`: [`table`](sig/ELF_LINK.md#val-table) of ELF_LINK, [`table`](sig/PE_LINK.md#val-table) of PE_LINK, [`link`](sig/PE_LINK.md#val-link) of PE_LINK
 
 ---
 

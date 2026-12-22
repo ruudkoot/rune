@@ -933,9 +933,9 @@ struct
           doc = "Wadler's rule (the haskell98 roadmap's D17, C): the first, the suspension of a selector a pattern binding of a lazy front end made, of field i, the third, of the tuple the second holds, marked a selector (THUNK_SELECTOR + i, runtime/value.h), which a collection gives that field of the tuple once the tuple is evaluated; nothing where the suspension is not unevaluated or its first capture is not the tuple. SML makes none; last, so that no other primitive's number moves."}],
        group "the limits a program catches (the lifting-limits roadmap's M7, D6 C; docs/runtime.md, Limits a program catches)"
         [{name = "rt_limit_stack", arity = 1, ty = "exn -> bool", effects = anything,
-          doc = "The next time the stack passes --stack-size, the exception given is raised at the next call, once its frame's room is claimed, rather than the run ending; once, the program arming it again; masked as the interrupt is. false in a program runeopt made, whose code does not poll."},
+          doc = "The next time the stack passes --stack-size, the exception given is raised at the next call, once its frame's room is claimed, rather than the run ending; once, the program arming it again; masked as the interrupt is."},
          {name = "rt_limit_heap", arity = 2, ty = "int * exn -> bool", effects = anything,
-          doc = "The next time a full collection leaves more than n bytes live, the exception given is raised at the next call, once; the heap may grow past n, to --heap-limit. false, nothing armed, where n is not positive or not below --heap-limit, and in a program runeopt made."}],
+          doc = "The next time a full collection leaves more than n bytes live, the exception given is raised at the next call, once; the heap may grow past n, to --heap-limit. false, nothing armed, where n is not positive or not below --heap-limit."}],
        group "the longest objects (the lifting-limits roadmap's M5, D5 B; docs/runtime.md, What a program may have)"
         [{name = "rt_max_length", arity = 1, ty = "int -> int", effects = anything,
           doc = "The longest length the heap makes of an object whose elements take n bytes each: n = 1 for a string or a byte array, 8 for an array, a vector or an array of reals; 0 for an n below 1. 70,368,744,177,656 bytes and 8,796,093,022,207 elements of 8 bytes on a 64-bit machine (what 2^46 bytes hold with the header; a length past 2^32 - 2 takes the escape, runtime/value.h); on a 32-bit one what the largest huge chunk holds with the header, 2,147,418,104 bytes and 268,427,263 elements of 8 bytes. The Basis's maxLen and maxSize are these, read at load, and the primitives check them, so that the two agree. A shorter object may still be refused: Size under --heap-limit, or where the system refuses the mapping."}],
@@ -1116,7 +1116,13 @@ struct
           filled (M10) *)
        group "vectors made in place (Vector.tabulate; ir-and-optimization M10)"
         [{name = "array_freeze", arity = 1, ty = "'a array -> 'a vector", effects = [WritesHeap],
-          doc = "The array made the vector of its elements in place, without a copy: what Vector.tabulate makes of the array it has filled, which nothing else holds. The array is the vector from here on and is never used as an array again."}]]
+          doc = "The array made the vector of its elements in place, without a copy: what Vector.tabulate makes of the array it has filled, which nothing else holds. The array is the vector from here on and is never used as an array again."}],
+       (* a chain of ^, which Simplify joins at once (its part concat) *)
+       group "strings joined at once (a chain of ^; ir-and-optimization M6)"
+        [{name = "string_concat3", arity = 3, ty = "string * string * string -> string", effects = [Raises, Allocates],
+          doc = "Concatenation of three; raises Size as string_concat does."},
+         {name = "string_concat4", arity = 4, ty = "string * string * string * string -> string", effects = [Raises, Allocates],
+          doc = "Concatenation of four; raises Size as string_concat does."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and

@@ -34,11 +34,9 @@ struct
         val ()=if mode<>"sml" then () else
           let val result=run "unavailable-gmp" (#directory c) 2 [bin ^ "/runevm","--intinf=gmp",program]
           in need (String.isSubstring "requested GMP backend is unavailable" (#errors result),"disabled installation accepted GMP") end
-        val ()=if not (exists (bin ^ "/runeopt")) then () else
-          let val stack=path c "arithmetic-stack.rbc"
-              val native=path c "arithmetic-native"
-              val _=run "compile-stack" (#directory c) 0 [bin ^ "/rune","--target=stack","-o",stack,source]
-              val _=run "native-compile" (#directory c) 0 [bin ^ "/runeopt",stack,"-o",native]
+        val ()=if not (exists (installed ^ "/lib/rune/runtime/librunevm.a")) then () else
+          let val native=path c "arithmetic-native"
+              val _=run "native-compile" (#directory c) 0 [bin ^ "/rune","--native","-o",native,source]
           in output (run "native-run" (#directory c) 0 [native]) expected end
         val relinked=path c "runevm-relinked"
         val relinker=case OS.Process.getEnv "GMP_RELINKER" of

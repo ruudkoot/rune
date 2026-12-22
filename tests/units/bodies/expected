@@ -1,0 +1,22 @@
+compile: 0
+10
+0,1,4,9,16
+7
+true
+false
+3
+10,30,50
+1,2,3
+2ef,1d,3abc
+2
+5
+15
+3,2,1
+19
+runevm: uncaught exception Empty "first"
+  in Seq.first at tests/units/bodies/a.sml:16:41
+  in deep at tests/units/bodies/c.sml:23:58
+  in deep at tests/units/bodies/c.sml:23:83
+  in deep at tests/units/bodies/c.sml:23:83
+  in <toplevel> at tests/units/bodies/c.sml:24:9
+run: 1

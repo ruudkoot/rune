@@ -119,13 +119,18 @@ struct
        ("sexpr.sexpr", ["collections", "unicode", "source", "pretty", "sexpr"], "sexpr/sexpr"),
        ("sexpr.props", ["collections", "unicode", "source", "pretty", "sexpr"], "sexpr/props"),
        ("binfmt.elf_core", ["binary", "unicode", "digest", "binfmt"], "binfmt/elf_core"),
+       ("binfmt.pe_core", ["binary", "unicode", "digest", "binfmt"], "binfmt/pe_core"),
        ("binfmt.formats", ["binary", "unicode", "digest", "binfmt"], "binfmt/formats"),
        ("binfmt.dwarf", ["binary", "unicode", "digest", "binfmt"], "binfmt/dwarf"),
        ("x64.forms", ["binary", "digest", "x64"], "x64/forms"),
        ("x64.buffer", ["binary", "x64"], "x64/buffer"),
-       ("native.image", ["binary", "unicode", "digest", "x64", "binfmt", "native"], "native/image"),
-       ("native.object", ["binary", "unicode", "digest", "x64", "binfmt", "native"], "native/object"),
-       ("link.link", ["binary", "unicode", "digest", "binfmt", "link"], "link/link")]
+       ("aarch64.forms", ["binary", "digest", "aarch64"], "aarch64/forms"),
+       ("aarch64.buffer", ["binary", "aarch64"], "aarch64/buffer"),
+       ("native.image", ["binary", "unicode", "digest", "x64", "aarch64", "binfmt", "native"], "native/image"),
+       ("native.asm_a64", ["binary", "unicode", "digest", "x64", "aarch64", "binfmt", "native"], "native/asm_a64"),
+       ("native.object", ["binary", "unicode", "digest", "x64", "aarch64", "binfmt", "native"], "native/object"),
+       ("link.link", ["binary", "unicode", "digest", "aarch64", "binfmt", "link"], "link/link"),
+       ("link.pe_link", ["binary", "unicode", "digest", "aarch64", "binfmt", "link"], "link/pe_link")]
   fun files libraries =
     let
       fun one "unit" = unit ()
@@ -517,7 +522,7 @@ struct
     | ["runner-cli"] => ["bin/rune", "bin/runevm"]
     | c :: _ => if String.isPrefix "native-prepare" c then []
                 else if String.isPrefix "native-" c then
-                  ["bin/rune-native-check", "bin/rune-stack", "bin/runevm-stack", "bin/rune.stack.rbc", "bin/runedoc.stack.rbc", "bin/runeopt", "bin/runeopt-templates", "bin/runevm-native", "build/librune.a"]
+                  ["bin/rune-native-check"]
                 else []
     | [] => []
   fun jobIn pools (name, args, after, memory) =

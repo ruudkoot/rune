@@ -4,7 +4,8 @@
    registers (a known call's), its frame in the value stack, the room its
    entry claims -- the helpers the code calls, and at each call's landing
    the bytecode's pc the frame shows there and the slots live there. sum
-   has no landing: its self tail call is a jump back, polled, and its
+   has no landing: its self tail call is a jump back, whose poll is the
+   allocation of the pair it passes (no helper poll), and its
    arithmetic's slow paths call primitives, not functions. Across apply's
    call through the closure only x is live (slot 1: 2), across safe's call
    of sum in the handler nothing; the top level's two calls share a
