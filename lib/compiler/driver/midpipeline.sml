@@ -130,6 +130,10 @@ struct
         unknown calls) *)
      {name = "lift", from = 1, run = fn m => Lift.program (targetInfo ()) m,
       gate = fn () => Pass.enabled ("simplify", 1) andalso partEnabled "inline"},
+     (* Workers again, on what Simplify's specialisation made, with the
+        tuples loops carry flattened too (ir-and-optimization M8, D16 B:
+        flat), from -O2, for whole programs *)
+     {name = "reworkers", from = 2, run = fn m => Workers.again (targetInfo ()) m, gate = fn () => !Pass.whole},
      (* a global whose value the inliner and Lift made a function of the
         top level is that function where it is used: its calls known, for
         resimplify (M3, D2 A). From -O2: at -O1, where nothing simplifies

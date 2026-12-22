@@ -18,6 +18,7 @@ ones still to come, is [plans/middle-end.md](plans/middle-end.md).
 | `mono` | `Mid` | `Mid`, polymorphic functions that test equality or are given functions copied at the closed types they are used at (`lib/compiler/core/mono.sml`), from `-O1` | `MidLint` |
 | `workers` | `Mid` | `Mid`, tupled and curried functions split into workers and wrappers (`lib/compiler/core/workers.sml`), from `-O1` | `MidLint` |
 | `simplify` | `Mid` | `Mid`, shrunk (`lib/compiler/core/simplify.sml`), from `-O1` | `MidLint` |
+| `reworkers` | `Mid` | `Mid`, `workers` again on what `simplify` made, the tuples loops carry flattened too (`Workers.again`), from `-O2` on a whole program, after `lift`'s second run | `MidLint` |
 | `valfun` | `Mid` | `Mid`, a global bound to a function of the top level that function where it is used (`Mono.valfun`), from `-O2`, after `lift`'s second run | `MidLint` |
 | `resimplify` | `Mid` | `Mid`, shrunk again (`simplify` once more), from `-O2` | `MidLint` |
 | `refs` | `Mid` | `Mid`, a loop's local refs as values (`lib/compiler/core/refs.sml`), from `-O1` | `MidLint` |
@@ -46,7 +47,7 @@ representation, and says what it cost. An optional pass, one that only
 optimises, says from which level it runs (`Pass.enabled`): `trees`, which
 is how `translate` compiles a match (see *Matches*), then `expand` (under
 *Functors compiled once*), `shake`, `lift`, `mono`,
-`workers`, `simplify`, `valfun`, `resimplify` and `refs`, in that order, and `shake` again where `simplify`
+`workers`, `simplify`, `reworkers`, `valfun`, `resimplify` and `refs`, in that order, and `shake` again where `simplify`
 inlined (see *The optimisations of Mid*); `inline` and `specialise` are
 what `simplify` does besides shrinking, each of which may be left out, as
 are `equality`, `fspec`, its specialisation for functions given a
@@ -127,7 +128,7 @@ otherwise:
 |---|---|---|
 | `-O0` | `trees`, `shake` (a whole program) | -- (no `simplify`, no `mono`) |
 | `-O1` | those, `expand`, `lift` (twice), `mono`, `workers`, `simplify` with `inline`, `specialise`, `equality` and `fspec`, `refs`, `uncurry`, and `shake` again | 12, 64, 100%, 2, on; 150% |
-| `-O2` | those, `once`, `valfun`, `resimplify` and `results` | 16, 64, 100%, 3, on; 150% |
+| `-O2` | those, `once`, `reworkers`, `valfun`, `resimplify` and `results` | 16, 64, 100%, 3, on; 150% |
 | `-O3`, `-O4` | those of `-O2` | those of `-O2`, for now (below) |
 
 What they cost and gain, measured as the milestone landed
@@ -1527,6 +1528,30 @@ does.
   bound to the parameter or to such a field is the same
   ([plans/performance.md](plans/performance.md), M8): a function of two
   vectors of three reals takes six reals.
+* **`reworkers`** (from `-O2`, on a whole program, after `lift`'s second
+  run; ir-and-optimization M8, D16 B: `flat`): `workers` again
+  (`Workers.again`), on what `simplify`'s inlining and specialisation
+  made, where a tuple may also go whole to the place it came in by (a
+  loop that carries it), or to a place whose function the first run's
+  rule gives a worker that takes it apart, or be returned whole, which
+  the worker makes it again for, once, where the loop ends
+  (`tests/ir/reworkers.sml`); a worker of more than 16 parameters keeps the
+  first run's rule, and one that passes a tuple to a function given no
+  worker (`--fuel`) is given none either. `psdes-random`'s loop carries
+  its two words and makes none of its 27 GB of pairs. At `-O2`, against
+  it without `reworkers`, MLton's programs but `psdes-random` ran 1.3%
+  fewer instructions at tier 2 in the geometric mean (`knuth-bendix`
+  32.8%, `tensor` 12.4%, `life`, `logic` and `model-elimination` 9.4%,
+  `md5-s` 7.4%, `matrix-multiply` 5.5%) for 1.2% more of their compile
+  and 0.7% more code, and the compiler compiled at `-O2` compiling itself
+  0.9% more, for 3.2% more of the compile; `nucleic` ran 20.1% more,
+  `raytrace` 7.7%, `barnes-hut` 5.6%, `vliw` 2.2%, `pidigits` 2.0% (a run
+  of 45 million instructions, mostly the JIT's, R46) and `mlyacc` 1.1%,
+  none for a function of more than 64 registers, which tier 2 gives no
+  machine register: no program has one it did not have without
+  `reworkers` (the budget of 16 parameters; with none, `nucleic` had ten,
+  and lost 18.9%). Why they lose is not established. Workers again with
+  the first run's rule gained 0.4%, and lost the compiler 3.1%.
 * **`simplify`** (shrinking, after Appel and Jim): as many rounds over
   each definition as the level says (`MidOptions.atLevel`: two at `-O1`,
   three from `-O2`; `--rounds`), each after a census of the uses of every variable and jumps
