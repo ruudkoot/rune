@@ -235,7 +235,9 @@ the program's code are not in the heap.
   run ends with `runevm: out of memory`.
 * The value stack is not in the heap, but a full collection takes it all
   (*The roots*): a run a million frames deep pays for its frames' roots at
-  every full collection, however little its heap holds. `runevm
+  every full collection, however little its heap holds, and the throughput
+  collector counts them where it chooses between a full collection and a
+  minor one (*The garbage collector*). `runevm
   --heap-stack M` counts the stack as live data beside the heap's where the
   heap's size is worked out (not where `--heap-limit` is held to): `roots`,
   the slots the last full collection took as roots, a word each; `all`,
@@ -243,9 +245,10 @@ the program's code are not in the heap.
   sizes so -- the two, the copier, and the low-pause collector at the end
   of its cycle -- and a native program takes it from `RUNEVM_OPTIONS`. A
   deep stack then makes fewer full collections in a larger heap: a
-  recursion 10^6 deep that keeps 48 MB of lists live a while makes 37 full
-  collections in a heap of 48 MB, 26 in 63 MB with `roots`, and 7 in
-  208 MB with `all`. It is a run's setting, which an image does not keep.
+  recursion 10^6 deep at whose bottom two lists of 24 MB at a time are
+  live, forty made in all, makes 14 full collections in a heap of 139 MB,
+  12 in 158 MB with `roots`, and 5 in 277 MB with `all`. It is a run's
+  setting, which an image does not keep.
 * It never shrinks. With the copier the memory a run takes moves in
   doubling steps: the compiler compiling itself keeps 42 MB at most and
   runs in a heap of 134 MB, from the 64 MiB `bin/rune` starts it with
@@ -312,15 +315,33 @@ Both have the same nursery, barrier and large-object space, and:
   nothing marked, and the large objects it did not reach (`mark.c`,
   `los.c`). The throughput collector also moves the objects of its
   sparsest blocks into free ones, as many as the nursery holds (below).
-  It makes one in place of a minor collection too, where the nursery is
-  full while the last minor collection promoted more than the last full
-  one left live, so that the full one marks less than the minor one would
-  copy (`heap.c`, `full_cheaper`). A lazy program's thunks, promoted and
-  then updated, make a minor collection promote what of the nursery they
-  point to, dead or not: nofib's imaginary_exp3_8 at tier 2 promoted
-  1.6 MB a minor collection where a full one left 88 KB live, in 2.1
-  times the instructions of full collections alone (the
-  ir-and-optimization roadmap's M10).
+  It makes one in place of a minor collection too, where that costs less
+  (below).
+
+**A full collection in place of a minor one.** The throughput collector
+collects a full nursery by a full collection while the last minor one
+promoted more bytes than the last full one left live and took of the
+stack, a word for each of its roots (`heap.c`, `full_cheaper`). A lazy
+program's thunks, promoted and then updated, make a minor collection
+promote what of the nursery they point to, dead or not: nofib's
+imaginary_exp3_8 at tier 2 promoted 1.6 MB a minor collection where a full
+one left 88 KB live, in 2.1 times the instructions of full collections
+alone. A byte promoted and a byte marked cost the same (about 8
+instructions, in cells of 24 bytes). A full collection also takes every
+root of the stack, at what 2 bytes marked cost where it is an int and 11
+where it is a pointer; a minor one takes only those above the watermark
+(*The roots*). So a program that passes cells through a short queue at the
+bottom of a recursion 10^6 deep, which leaves 57 KB live and promotes
+263 KB a minor collection, is collected by minor ones: by full ones it
+took 2.5 times the instructions.
+
+What a minor collection would promote now is not known without making one,
+so the choice is not kept for ever: once the full collections chosen since
+the last minor one have cost as much as marking eight nurseries of live
+data, a minor one is tried again. A program that made a list of 3.6 MB,
+kept 2.9 MB of it and then made only garbage marked the list at every
+nursery before this, in 2.7 times the instructions it takes now (the
+ir-and-optimization roadmap's M10).
 
 The low-pause collector makes a full collection only where it must. Where
 the old space has filled half of the room the last collection left, a
