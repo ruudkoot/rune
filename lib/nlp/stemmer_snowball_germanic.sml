@@ -690,6 +690,7 @@ struct
                val ch = E.charAt (e, c)
              in
                E.setBra (e, c);
+               E.setLb (e, 0);
                if E.eqListB (e, [ch]) then (E.sliceDel e; true) else false
              end
            else false));
@@ -1194,6 +1195,9 @@ struct
       ("\215\152", 1, NONE),
       ("\215\161\215\152\215\162", 5, NONE),
       ("\215\161\215\152", 1, NONE),
+      ("\215\152\215\160", 1, NONE), (* tn *)
+      ("\215\162\215\152\215\160", 6, NONE), (* etn *)
+      ("\215\162\215\152", 6, NONE), (* et *)
       ("\215\148\215\178\215\152", 1, NONE), (* heyt *)
       ("\215\167\215\178\215\152", 1, NONE), (* keyt *)
       ("\215\149\215\160\215\146", 1, NONE), (* ung *)
@@ -1262,6 +1266,7 @@ struct
                      (E.sliceDel e; true)
                    else false
                | SOME 5 => if E.getC e >= 3 then (E.sliceDel e; true) else false
+               | SOME 6 => if E.getC e >= 3 then (E.sliceDel e; true) else false
                | _ => false)))
           else ()
         end;

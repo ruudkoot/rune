@@ -143,7 +143,7 @@ struct
       ("iant", 1, NONE), ("iar", 1, NONE), ("iars", 1, NONE), ("iat", 1, NONE),
       ("iats", 1, NONE), ("iava", 1, NONE), ("iaven", 1, NONE), ("iaves", 1, NONE),
       ("ibilitat", 1, NONE), ("ibilitats", 1, NONE), ("ible", 1, NONE), ("ibles", 1, NONE),
-      ("ica", 1, NONE), ("icament", 1, NONE), ("ics", 1, NONE), ("ida", 1, NONE),
+      ("ica", 1, NONE), ("icament", 1, NONE), ("ics", 6, NONE), ("ida", 1, NONE),
       ("ides", 1, NONE), ("idor", 1, NONE), ("idora", 1, NONE), ("idores", 1, NONE),
       ("idors", 1, NONE), ("ient", 1, NONE), ("ients", 1, NONE),
       ("ier", 1, NONE), ("iera", 1, NONE), ("ieres", 1, NONE), ("iers", 1, NONE),
@@ -222,6 +222,7 @@ struct
           | SOME 3 => if r2 e then (E.sliceFrom (e, "ic"); true) else false
           | SOME 4 => if r1 e then (E.sliceFrom (e, "qu"); true) else false
           | SOME 5 => if r1 e then (E.sliceFrom (e, "c"); true) else false
+          | SOME 6 => if r1 e then (E.sliceFrom (e, "ic"); true) else false
           | _ => false
         val _ =
           if not didStd then

@@ -359,7 +359,7 @@ struct
       ("em", 1, NONE), ("om", 1, NONE), ("og", 1, NONE), ("ih", 1, NONE), ("im", 1, NONE),
       ("a\196\141", 1, NONE), ("stvo", 6, NONE), ("stva", 6, NONE), ("stvu", 6, NONE), ("stvima", 6, NONE),
       ("ost", 1, NONE), ("osti", 1, NONE), ("ostima", 1, NONE),
-      ("ti", 1, NONE), ("anje", 2, NONE), ("enje", 2, NONE), ("anja", 2, NONE), ("enja", 2, NONE),
+      ("ti", 7, NONE), ("vati", 8, NONE), ("anje", 2, NONE), ("enje", 2, NONE), ("anja", 2, NONE), ("enja", 2, NONE),
       ("sk", 3, NONE), ("ska", 3, NONE), ("ske", 3, NONE), ("ski", 3, NONE), ("skih", 3, NONE),
       ("skim", 3, NONE), ("skima", 3, NONE), ("sko", 3, NONE), ("skog", 3, NONE), ("skom", 3, NONE), ("sku", 3, NONE),
       ("nji", 4, NONE), ("ni", 5, NONE), ("nih", 5, NONE), ("nim", 5, NONE), ("na", 5, NONE), ("ne", 5, NONE), ("no", 5, NONE), ("nu", 5, NONE)
@@ -432,6 +432,10 @@ struct
           | SOME 4 => (E.sliceFrom (e, "nj"); true)
           | SOME 5 => (E.sliceFrom (e, "n"); true)
           | SOME 6 => (E.sliceFrom (e, "stv"); true)
+          | SOME 7 =>
+              if E.eqSB (e, "a") orelse E.eqSB (e, "i") then (E.sliceDel e; true)
+              else (E.setBra (e, E.getKet e - 1); E.sliceDel e; true)
+          | SOME 8 => (E.sliceFrom (e, "vat"); true)
           | _ => false))
       in
         E.finish e
@@ -456,18 +460,18 @@ struct
       ("im", 1, NONE), ("ime", 1, NONE), ("ims", 1, NONE), ("is", 1, NONE), ("iu", 1, NONE), ("ius", 1, NONE), ("iuose", 1, NONE),
       ("k", 1, NONE),
       ("o", 1, NONE), ("oje", 1, NONE), ("omis", 1, NONE), ("oms", 1, NONE), ("os", 1, NONE), ("ose", 1, NONE), ("otis", 1, NONE),
-      ("s", 1, NONE), ("si", 1, NONE), ("sime", 1, NONE), ("site", 1, NONE), ("ti", 1, NONE), ("tis", 1, NONE),
+      ("s", 1, NONE), ("si", 1, NONE), ("sime", 1, NONE), ("site", 1, NONE), ("ti", 1, NONE),
       ("u", 1, NONE), ("ui", 1, NONE), ("umis", 1, NONE), ("ums", 1, NONE), ("uose", 1, NONE), ("us", 1, NONE),
       ("\196\133", 1, NONE), ("\196\153", 1, NONE), ("\196\175", 1, NONE), ("\197\179", 1, NONE), ("\197\171", 1, NONE),
       ("\197\179s", 1, NONE), ("\197\171s", 1, NONE), ("yje", 1, NONE), ("ym", 1, NONE), ("yms", 1, NONE), ("ys", 1, NONE), ("yse", 1, NONE)
     ]
 
     val step2Trie = E.compileAmongB [
-      ("auj", 1, NONE), ("av", 1, NONE), ("dav", 1, NONE), ("ej", 1, NONE), ("\196\151j", 1, NONE),
-      ("ik", 1, NONE), ("in", 1, NONE), ("ing", 1, NONE),
-      ("isk", 1, NONE), ("i\197\161k", 1, NONE), ("yst", 1, NONE),
+      ("auj", 1, NONE), ("av", 1, NONE), ("ant", 1, NONE), ("dav", 1, NONE), ("ej", 1, NONE), ("\196\151j", 1, NONE),
+      ("ing", 1, NONE),
+      ("isk", 1, NONE), ("i\197\161k", 1, NONE),
       ("oj", 1, NONE), ("on", 1, NONE), ("ot", 1, NONE), ("ov", 1, NONE),
-      ("t", 1, NONE), ("toj", 1, NONE), ("uk", 1, NONE), ("ul", 1, NONE),
+      ("ytoj", 1, NONE), ("uk", 1, NONE), ("ul", 1, NONE),
       ("ut", 1, NONE), ("yb", 1, NONE), ("yk", 1, NONE), ("yn", 1, NONE)
     ]
   in
@@ -516,7 +520,6 @@ struct
       ("n", 12, NONE),
       ("a", 13, NONE), ("\195\164", 13, NONE),
       ("ta", 16, NONE), ("t\195\164", 16, NONE),
-      ("en", 16, NONE),
       ("tta", 15, NONE), ("tt\195\164", 15, NONE),
       ("ssa", 16, NONE), ("ss\195\164", 16, NONE),
       ("sta", 16, NONE), ("st\195\164", 16, NONE),
@@ -604,7 +607,12 @@ struct
                     (ignore (E.hopB (e, 1)); E.setBra (e, E.getC e); E.sliceDel e; true)
                   else false)));
                true)
-          | SOME 13 => (E.setLb (e, 0); if E.inGroupingB (e, v) andalso E.outGroupingB (e, v) then (E.sliceDel e; E.setBool (e, 0, true); true) else false)
+          | SOME 13 =>
+              (E.setLb (e, 0);
+               if (E.eqSB (e, "j") andalso E.inGroupingB (e, v))
+                  orelse (E.inGroupingB (e, v) andalso E.outGroupingB (e, v))
+               then (E.sliceDel e; E.setBool (e, 0, true); true)
+               else false)
           | SOME 14 => (E.setLb (e, 0); if E.inGroupingB (e, v) then (E.sliceDel e; E.setBool (e, 0, true); true) else false)
           | SOME 15 => (E.setLb (e, 0); if E.eqSB (e, "e") then (E.sliceDel e; E.setBool (e, 0, true); true) else false)
           | SOME 16 => (E.sliceDel e; E.setBool (e, 0, true); true)
@@ -645,7 +653,6 @@ struct
              (E.setKet (e, E.getC e);
               if E.inGroupingB (e, aeiSet) then
                 (E.setBra (e, E.getC e);
-                 E.setLb (e, 0);
                  if E.outGroupingB (e, v) then (E.sliceDel e; true) else false)
               else false)));
            ignore (E.tryCmdB (e, fn e =>

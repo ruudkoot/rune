@@ -24,7 +24,7 @@ struct
     val pref1Trie = E.compileAmong [
       ("di", 1, NONE), ("ke", 1, NONE), ("se", 1, NONE),
       ("meng", 1, NONE), ("meny", 2, NONE), ("men", 3, NONE), ("mem", 4, NONE), ("me", 1, NONE),
-      ("peng", 1, NONE), ("peny", 2, NONE), ("pen", 3, NONE), ("pem", 4, NONE), ("pe", 1, NONE),
+      ("peng", 1, NONE), ("peny", 2, NONE), ("pen", 3, NONE), ("pem", 4, NONE),
       ("ter", 1, NONE)
     ]
 
@@ -79,9 +79,7 @@ struct
                 else false)
            | SOME 3 =>
                (E.setKet (e, E.getC e);
-                if E.testCmd (e, fn e => E.inGrouping (e, v)) then
-                  (E.sliceFrom (e, "t"); decMeasure e; true)
-                else (E.sliceDel e; decMeasure e; true))
+                E.sliceDel e; decMeasure e; true)
            | SOME 4 =>
                (E.setKet (e, E.getC e);
                 if E.testCmd (e, fn e => E.inGrouping (e, v)) then
@@ -151,10 +149,10 @@ struct
 
     val nounTrieClean = E.compileAmongB [
       ("a", 1, NONE), ("i", 1, NONE), ("o", 1, NONE), ("u", 1, NONE),
-      ("ach", 1, NONE), ("each", 1, NONE), ("acha", 1, NONE), ("eacha", 1, NONE),
-      ("a\195\173", 1, NONE), ("e\195\173", 1, NONE),
+      ("ach", 1, NONE), ("each", 1, NONE), ("acha", 2, NONE), ("eacha", 2, NONE),
+      ("a\195\173ocht", 1, NONE),
       ("aire", 1, NONE), ("aigh", 1, NONE), ("igh", 1, NONE),
-      ("anna", 1, NONE), ("eanna", 1, NONE),
+      ("anna", 2, NONE), ("eanna", 2, NONE),
       ("eacht", 2, NONE), ("acht", 2, NONE), ("arc", 2, NONE),
       ("a\195\173ocht", 2, NONE), ("\195\173ocht", 2, NONE),
       ("a\195\173ochta", 2, NONE), ("eachtanna", 2, NONE), ("achtanna", 2, NONE)
@@ -178,7 +176,7 @@ struct
       ("faidh", 1, NONE), ("fidh", 1, NONE), ("faimid", 1, NONE), ("fimid", 1, NONE),
       ("fa\195\173", 1, NONE), ("f\195\173", 1, NONE), ("fear", 1, NONE), ("far", 1, NONE),
       ("adh", 2, NONE), ("eadh", 2, NONE),
-      ("a\195\173", 2, NONE), ("amar", 2, NONE), ("eamar", 2, NONE),
+      ("a\195\173", 3, NONE), ("amar", 2, NONE), ("eamar", 2, NONE),
       ("a\195\173odh", 2, NONE), ("\195\173odh", 2, NONE), ("a\195\173dis", 2, NONE), ("\195\173dis", 2, NONE),
       ("ainn", 2, NONE), ("inn", 2, NONE), ("t\195\161", 2, NONE), ("te\195\161", 2, NONE)
     ]
@@ -235,6 +233,7 @@ struct
           case E.amongSliceB (e, verbTrie) of
             SOME 1 => if rv e then (E.sliceDel e; true) else false
           | SOME 2 => if r1 e then (E.sliceDel e; true) else false
+          | SOME 3 => if r2 e then (E.sliceDel e; true) else false
           | _ => false))
       in
         E.finish e
@@ -259,6 +258,7 @@ struct
       ("tasun", 1, NONE), ("keria", 1, NONE), ("eria", 1, NONE),
       ("keta", 1, NONE), ("eta", 1, NONE), ("tze", 1, NONE),
       ("te", 1, NONE), ("tu", 1, NONE), ("du", 1, NONE),
+      ("na", 1, NONE), ("una", 1, NONE),
       ("kiko", 1, NONE), ("rekiko", 1, NONE),
       ("garren", 1, NONE), ("ago", 1, NONE), ("egi", 1, NONE)
     ]
@@ -270,12 +270,11 @@ struct
     val izenArruntaClean = E.compileAmongB [
       ("ak", 1, NONE), ("ek", 1, NONE),
       ("ok", 1, NONE), ("oa", 1, NONE),
-      ("na", 1, NONE), ("una", 1, NONE), ("narekin", 1, NONE),
       ("tasuna", 1, NONE), ("osuna", 1, NONE), ("tatea", 1, NONE), ("kuntza", 1, NONE),
       ("tate", 1, NONE), ("kuntz", 1, NONE), ("tz", 1, NONE), ("le", 1, NONE),
-      ("aren", 1, NONE), ("en", 1, NONE), ("ena", 1, NONE), ("ren", 1, NONE),
+      ("en", 1, NONE), ("ena", 1, NONE), ("ren", 2, NONE),
       ("ari", 1, NONE), ("oi", 1, NONE),
-      ("arekin", 1, NONE), ("ekin", 1, NONE), ("rekin", 1, NONE), ("okin", 1, NONE), ("kin", 1, NONE),
+      ("rekin", 1, NONE), ("okin", 1, NONE), ("kin", 1, NONE),
       ("arentzat", 1, NONE), ("entzat", 1, NONE), ("rentzat", 1, NONE), ("ontzat", 1, NONE), ("tzat", 1, NONE),
       ("agatik", 1, NONE), ("engatik", 1, NONE), ("gatik", 1, NONE),
       ("az", 1, NONE), ("ez", 1, NONE), ("z", 1, NONE), ("oz", 1, NONE),
@@ -335,6 +334,7 @@ struct
         val _ = ignore (E.doCmdB (e, fn e =>
           case E.amongSliceB (e, izenArruntaClean) of
             SOME 1 => if rv e then (E.sliceDel e; true) else false
+          | SOME 2 => if r2 e then (E.sliceDel e; true) else false
           | _ => false))
         val _ = E.toEnd e
         val _ = ignore (E.doCmdB (e, fn e =>
@@ -377,6 +377,7 @@ struct
       ("\213\178\213\161\213\171\213\165\213\172", 1, NONE), ("\213\178\213\165\213\171\213\165\213\172", 1, NONE),
       ("\213\161\213\184\213\165\213\172", 1, NONE), ("\213\165\213\184\213\165\213\172", 1, NONE),
       ("\213\171\213\165\213\172", 1, NONE), ("\213\161\213\171\213\165\213\172", 1, NONE),
+      ("\214\129\213\171", 1, NONE),
       ("\213\184\214\130\213\180", 1, NONE), ("\213\161\214\132", 1, NONE)
     ]
 
@@ -468,7 +469,7 @@ struct
   local
     (* Devanagari vowel/matra deletion suffixes *)
     val sufTrie = E.compileAmongB [
-      ("\224\164\190", 1, NONE), ("\224\164\191", 1, NONE), ("\224\165\128", 1, NONE),
+      ("\224\164\190", 1, NONE), ("\224\164\191", 1, NONE), ("\224\165\128", 1, NONE), ("\224\164\136", 1, NONE),
       ("\224\165\129", 1, NONE), ("\224\165\130", 1, NONE), ("\224\165\135", 1, NONE),
       ("\224\165\136", 1, NONE), ("\224\165\139", 1, NONE), ("\224\165\140", 1, NONE),
       ("\224\164\130", 1, NONE), ("\224\164\129", 1, NONE),
@@ -476,9 +477,9 @@ struct
       ("\224\165\139\224\164\130", 1, NONE), ("\224\165\128\224\164\130", 1, NONE),
       ("\224\164\191\224\164\175\224\164\190\224\164\130", 1, NONE),
       ("\224\164\191\224\164\175\224\165\139\224\164\130", 1, NONE),
-      ("\224\164\164\224\164\190", 1, NONE), ("\224\164\164\224\165\128", 1, NONE),
-      ("\224\164\164\224\165\135", 1, NONE), ("\224\164\168\224\164\190", 1, NONE),
-      ("\224\164\168\224\165\128", 1, NONE), ("\224\164\168\224\165\135", 1, NONE),
+      ("\224\164\164\224\164\190", 2, NONE), ("\224\164\164\224\165\128", 2, NONE),
+      ("\224\164\164\224\165\135", 2, NONE), ("\224\164\168\224\164\190", 2, NONE),
+      ("\224\164\168\224\165\128", 2, NONE), ("\224\164\168\224\165\135", 2, NONE),
       ("\224\164\175\224\164\190\224\164\130", 1, NONE), ("\224\164\175\224\165\139\224\164\130", 1, NONE),
       ("\224\164\175\224\164\190\224\164\129", 1, NONE),
       ("\224\164\175\224\165\135", 1, NONE), ("\224\164\175\224\164\190", 1, NONE)
@@ -493,6 +494,12 @@ struct
           (ignore (E.repeatCmd (e, fn e =>
              case E.amongSliceB (e, sufTrie) of
                SOME 1 => if E.getC e >= 1 then (E.sliceDel e; true) else false
+             | SOME 2 =>
+                 if E.getC e >= 1 then
+                   if E.eqSB (e, "\224\165\141") then
+                     (E.setBra (e, E.getKet e - 1); E.sliceDel e; true)
+                   else (E.sliceDel e; true)
+                 else false
              | _ => false)))
         else ();
         E.finish e
@@ -639,6 +646,12 @@ struct
       ("\207\133\207\132\206\181\207\129\207\137\206\189", 1, NONE),
       ("\206\191\207\133\206\188\206\181", 1, NONE), ("\206\181\207\132\206\181", 1, NONE),
       ("\206\191\207\133\206\189", 1, NONE), ("\206\181\206\185\207\131", 1, NONE), ("\206\181\206\185", 1, NONE),
+      ("\206\191\206\189\207\132\206\177\206\185", 1, NONE), ("\206\191\206\189\207\132\206\177\206\189", 1, NONE),
+      ("\206\191\206\188\206\177\206\185", 1, NONE), ("\206\181\207\131\206\177\206\185", 1, NONE),
+      ("\206\181\207\132\206\177\206\185", 1, NONE), ("\206\191\206\188\206\177\207\131\207\132\206\181", 1, NONE),
+      ("\206\181\207\131\207\132\206\181", 1, NONE), ("\206\191\207\133\206\188\206\177\206\185", 1, NONE),
+      ("\206\177\207\132\206\177\206\185", 1, NONE), ("\206\177\207\131\206\177\206\185", 1, NONE),
+      ("\206\177\206\189", 1, NONE), ("\206\177\206\188\206\181", 1, NONE), ("\206\177\207\132\206\181", 1, NONE),
       ("\206\177\207\131", 1, NONE), ("\206\181\207\131", 1, NONE), ("\206\183\207\131", 1, NONE),
       ("\206\177", 1, NONE), ("\206\181", 1, NONE), ("\206\183", 1, NONE), ("\206\185", 1, NONE),
       ("\206\191", 1, NONE), ("\207\137", 1, NONE),
@@ -720,6 +733,11 @@ struct
       ("\224\174\168\224\175\141\224\174\164\224\174\190\224\174\179\224\175\141", 1, NONE),
       ("\224\174\168\224\175\141\224\174\164\224\174\190\224\174\176\224\175\141", 1, NONE),
       ("\224\174\168\224\175\141\224\174\164\224\174\190\224\174\176\224\175\141\224\174\149\224\174\179\224\175\141", 1, NONE),
+      ("\224\174\181\224\174\176\224\175\141", 2, NONE),
+      ("\224\174\170\224\174\176\224\175\141", 2, NONE),
+      ("\224\174\149\224\174\191\224\174\177\224\174\190\224\174\176\224\175\141", 1, NONE),
+      ("\224\174\169\224\175\141\224\174\177\224\174\190\224\174\176\224\175\141\224\174\149\224\174\179\224\175\141", 3, NONE),
+      ("\224\174\169\224\175\141\224\174\177\224\174\190\224\174\176\224\175\141", 3, NONE),
       ("\224\174\164\224\175\129", 1, NONE)
     ]
 
@@ -746,13 +764,15 @@ struct
            E.toEnd e;
            ignore (E.doCmdB (e, fn e =>
              case E.amongSliceB (e, caseTrie) of
-               SOME 1 => if E.getC e >= 3 then (E.sliceDel e; true) else false
-             | SOME 2 => if E.getC e >= 3 then (E.sliceFrom (e, "\224\174\174\224\175\141"); true) else false
+               SOME 1 => if E.getC e >= 2 then (E.sliceDel e; true) else false
+             | SOME 2 => if E.getC e >= 2 then (E.sliceFrom (e, "\224\174\174\224\175\141"); true) else false
              | _ => false));
            E.toEnd e;
            ignore (E.doCmdB (e, fn e =>
              case E.amongSliceB (e, verbTrie) of
                SOME 1 => if E.getC e >= 1 then (E.sliceDel e; true) else false
+             | SOME 2 => if E.getC e >= 3 then (E.sliceDel e; true) else false
+             | SOME 3 => if E.getC e >= 1 then (E.sliceFrom (e, "\224\174\178\224\175\141"); true) else false
              | _ => false));
            E.toEnd e;
            ignore (E.doCmdB (e, fn e =>
@@ -772,8 +792,19 @@ struct
     fun hasMinSyllables e =
       E.testCmd (e, fn e => (E.setC (e, 0); E.goPast (e, v) andalso E.goPast (e, v)))
 
+    fun hasMinSyllablesUpTo (e, lim) =
+      let
+        fun lp (i, cnt) =
+          if i >= lim then false
+          else if v (E.charAt (e, i)) then
+            if cnt >= 1 then true else lp (i + 1, 1)
+          else lp (i + 1, cnt)
+      in
+        lp (0, 0)
+      end
+
     val verbTrie = E.compileAmongB [
-      ("um", 1, NONE), ("sun", 1, NONE), ("sunuz", 1, NONE), ("lar", 1, NONE), ("ler", 1, NONE),
+      ("um", 1, NONE), ("sun", 1, NONE), ("sunuz", 1, NONE),
       ("m\196\177\197\159", 1, NONE), ("mi\197\159", 1, NONE), ("mu\197\159", 1, NONE), ("m\195\188\197\159", 1, NONE),
       ("d\196\177", 1, NONE), ("di", 1, NONE), ("du", 1, NONE), ("d\195\188", 1, NONE),
       ("t\196\177", 1, NONE), ("ti", 1, NONE), ("tu", 1, NONE), ("t\195\188", 1, NONE)
@@ -813,7 +844,9 @@ struct
              case E.amongSliceB (e, trie) of
                SOME 1 => if E.getC e >= 2 then (E.sliceDel e; true) else false
              | SOME 2 =>
-                 if E.getC e >= 2 andalso not (E.testCmdB (e, fn e => E.eqSB (e, "\195\167"))) then
+                 if E.getC e >= 2 andalso not (E.testCmdB (e, fn e => E.eqSB (e, "\195\167"))) andalso
+                    E.testCmdB (e, fn e => E.outGroupingB (e, v) andalso E.inGroupingB (e, v)) andalso
+                    hasMinSyllablesUpTo (e, E.getC e) then
                    (E.sliceDel e; true)
                  else false
              | _ => false
