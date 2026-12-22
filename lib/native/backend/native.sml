@@ -460,7 +460,9 @@ struct
   fun runnable (path : string) : unit =
     let
       val mode = Posix.FileSys.ST.mode (Posix.FileSys.stat path)
-      fun run (r, x) = if Posix.FileSys.S.allSet (r, mode) then SOME x else NONE
+      (* a flag of one bit: anySet says what allSet does, whose arguments
+         MLton takes the other way round (tests/basis/deviations.txt) *)
+      fun run (r, x) = if Posix.FileSys.S.anySet (r, mode) then SOME x else NONE
     in
       Posix.FileSys.chmod (path, Posix.FileSys.S.flags (mode :: List.mapPartial run
         [(Posix.FileSys.S.irusr, Posix.FileSys.S.ixusr), (Posix.FileSys.S.irgrp, Posix.FileSys.S.ixgrp),
