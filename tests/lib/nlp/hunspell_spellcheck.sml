@@ -312,10 +312,36 @@ struct
         "PFX P Y 1\nPFX P 0 un/Q .\n",
         "PFX R Y 1\nPFX R 0 re/F .\n",
         "SFX S Y 1\nSFX S 0 s/Q .\n",
+        "SFX T Y 1\nSFX T 0 ing/F .\n",
         "SFX Z Y 1\nSFX Z 0 ed .\n"
       ]
-      val dicPermit = "2\ncat/CPRS\ndog/CPRS\n"
+      val dicPermit = "2\ncat/CPRSTZ\ndog/CPRSTZ\n"
       val dPermit = H.loadStrings {limits = L.strict, aff = affPermit, dic = dicPermit}
+
+      val affBmeForbid = String.concat [
+        "SET UTF-8\n",
+        "COMPOUNDBEGIN B\n",
+        "COMPOUNDEND E\n",
+        "COMPOUNDPERMITFLAG Q\n",
+        "COMPOUNDFORBIDFLAG F\n",
+        "COMPOUNDMIN 2\n",
+        "SFX S Y 1\nSFX S 0 s/Q .\n",
+        "SFX T Y 1\nSFX T 0 ing/F .\n"
+      ]
+      val dicBmeForbid = "2\ncat/BS\ndog/ET\n"
+      val dBmeForbid = H.loadStrings {limits = L.strict, aff = affBmeForbid, dic = dicBmeForbid}
+
+      val affRuleForbid = String.concat [
+        "SET UTF-8\n",
+        "COMPOUNDMIN 2\n",
+        "COMPOUNDFORBIDFLAG F\n",
+        "COMPOUNDRULE 1\n",
+        "COMPOUNDRULE AB\n",
+        "PFX P Y 1\nPFX P 0 un/F .\n",
+        "SFX S Y 1\nSFX S 0 s/F .\n"
+      ]
+      val dicRuleForbid = "2\ncat/AP\ndog/BS\n"
+      val dRuleForbid = H.loadStrings {limits = L.strict, aff = affRuleForbid, dic = dicRuleForbid}
 
       (* Regression 2: BREAK must not drop empty segments on repeated break tokens *)
       val affBreak = "SET UTF-8\nBREAK 2\nBREAK -\nBREAK --\n"
@@ -338,7 +364,16 @@ struct
         H.check dPermit "catsdog"
         andalso H.check dPermit "catsdogs"
         andalso H.check dPermit "catundog"
+        andalso H.check dPermit "catdoged"
         andalso not (H.check dPermit "recatdog")
+        andalso not (H.check dPermit "catdoging")
+        andalso not (H.check dPermit "catsdoging")
+        andalso H.check dBmeForbid "catdog"
+        andalso H.check dBmeForbid "catsdog"
+        andalso not (H.check dBmeForbid "catdoging")
+        andalso H.check dRuleForbid "catdog"
+        andalso not (H.check dRuleForbid "uncatdog")
+        andalso not (H.check dRuleForbid "catdogs")
         andalso not (H.check (H.loadStrings {
           limits = L.strict,
           aff = "SET UTF-8\nCOMPOUNDFLAG C\nCOMPOUNDPERMITFLAG Q\nCOMPOUNDMIN 2\nSFX Z Y 1\nSFX Z 0 ed .\n",

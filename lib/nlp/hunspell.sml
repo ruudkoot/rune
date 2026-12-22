@@ -1722,7 +1722,9 @@ struct
           end
       val compoundPermitOk =
         if not inCompound then true
-        else not (hasOptFlag (eFlags, #compoundForbidFlag aff))
+        else
+          not (hasOptFlag (eFlags, #compoundForbidFlag aff))
+          andalso not (anyRuleFlag (#compoundForbidFlag aff))
     in
       (not forbidden) andalso (not keepCaseFail) andalso (not onlyComp)
       andalso circumOk andalso needAffixOk andalso compoundPermitOk
@@ -1889,17 +1891,17 @@ struct
                     List.all (fn r =>
                       hasFlag (#contFlags r, pf)
                       andalso not (hasOptFlag (#contFlags r, #compoundForbidFlag aff))) rs
-          fun outerPfxOk rs =
+          fun outerAffixOk rs =
             List.all (fn r => not (hasOptFlag (#contFlags r, #compoundForbidFlag aff))) rs
         in
           if pos = 0 andalso not isLast then
-            outerPfxOk (#pfxs rm) andalso innerAffixOk (#sfxs rm)
+            outerAffixOk (#pfxs rm) andalso innerAffixOk (#sfxs rm)
           else if pos > 0 andalso isLast then
-            innerAffixOk (#pfxs rm)
+            innerAffixOk (#pfxs rm) andalso outerAffixOk (#sfxs rm)
           else if pos > 0 andalso not isLast then
             innerAffixOk (#pfxs rm) andalso innerAffixOk (#sfxs rm)
           else
-            outerPfxOk (#pfxs rm)
+            outerAffixOk (#pfxs rm) andalso outerAffixOk (#sfxs rm)
         end
     in
       required andalso permitOk
